@@ -35,18 +35,19 @@ Khi có DBA xác nhận 2 cột trên, bổ sung tiếp vào VIEW `vw_PMH_FullBa
 (mục 2) rồi chạy lại `node rp-server/scripts/seedPmhFullBarcodeReport.js`
 để báo cáo nhận cột mới — không cần đổi kiến trúc đã có.
 
-**6 sheet khác của file mẫu gốc "Mẫu Báo Cáo PMH.xlsx" CHƯA LÀM** (chờ
-DBA xác nhận nguồn, hoặc đã có sẵn ở báo cáo khác):
+**6 sheet khác của file mẫu gốc "Mẫu Báo Cáo PMH.xlsx"** — rà soát lại
+(29/11/2026) theo đúng dữ liệu/báo cáo ĐÃ CÓ trong hệ thống trước khi hỏi
+DBA thêm, tránh hỏi lại cái đã có sẵn:
 
 | Sheet mẫu gốc | Trạng thái |
 |---|---|
 | Thay đổi giá bán tức thời | ĐÃ CÓ — báo cáo riêng `bc-thay-doi-gia-tuc-thoi` (xem "bc-thay-doi-gia.md"), không cần làm thêm gì. |
 | Thay đổi giá bán từ thời điểm | ĐÃ CÓ — báo cáo riêng `bc-thay-doi-gia-tu-thoi-diem` (cùng file trên). |
-| Giá mua theo NCC | CHƯA LÀM — DSMART16 không có khái niệm "NCC mặc định/lịch sử giá mua theo NCC" ở bảng danh mục, chỉ có giao dịch mua (`STRANS`), không có bảng LỊCH SỬ. Cần DBA chỉ đúng bảng/cách tính. |
-| BC thay đổi GBKM (giá bán khuyến mãi) | CHƯA LÀM — chỉ có giá KM HIỆN TẠI (`RTPRICE.DISC_RTPR`), không có bảng LỊCH SỬ thay đổi giá KM. |
-| BC thay đổi GN KM (giá nhập khuyến mãi) | CHƯA LÀM — tương tự, không có bảng lịch sử. |
-| BC thay đổi GN thường (giá nhập thường) | CHƯA LÀM — tương tự, không có bảng lịch sử giá nhập. |
-| Báo cáo trạng thái mã hàng theo kho | CHƯA LÀM — cần cột "Trạng Thái" (xem mục trên), chưa tìm thấy nguồn. |
+| Giá mua theo NCC | **ĐÃ CÓ DỮ LIỆU, KHÔNG CẦN HỎI DBA** — báo cáo "Đơn đặt hàng"/"Đơn nhập hàng" (`bc-don-dat-hang`/`bc-don-nhap-hang`, bản 8.75) đã có đủ Mã NCC + Tên NCC + Đơn giá + Mã hàng (nguồn `STRANS` JOIN `SUPPLIER` — ĐÚNG nguồn vừa dùng cho "Mã NCC"/"Giá nhập theo NCC" ở sheet "Full Barcode"). Chỉ cần viết 1 báo cáo mới đọc lại domain `don_dat_hang` đã có (liệt kê theo NCC + lấy giao dịch gần nhất/mã hàng), KHÔNG cần VIEW/nguồn mới. |
+| BC thay đổi GBKM (giá bán khuyến mãi, lên lịch trước) | **CHƯA CHẮC — tự kiểm tra trước khi hỏi DBA**. Báo cáo "Thay đổi giá từ thời điểm" (`bc-thay-doi-gia-tu-thoi-diem`) đọc TOÀN BỘ `RTPRPRG`, KHÔNG lọc tách đợt "giá thường" / "giá khuyến mãi" — nếu `RTPRPRG` dùng CHUNG cho cả 2 loại đợt thì dữ liệu sheet này CÓ THỂ đã nằm sẵn trong báo cáo đó, chỉ chưa tách cột hiển thị. Cần kiểm tra thật (lọc cột `DESCRIPT`/"Mô tả đợt" coi có đợt nào ghi "KM" không) trước khi hỏi DBA có bảng khác. |
+| BC thay đổi GN KM (giá nhập khuyến mãi) | **THẬT SỰ CHƯA CÓ — cần hỏi DBA.** Khác giá BÁN — không có bảng log lịch sử giá NHẬP nào (`HISIMPPR`, bảng nghi là nguồn này, đã được DBA xác nhận RỖNG HOÀN TOÀN 2 lần, kể cả quét không lọc mã hàng). Dữ liệu gần nhất có chỉ là giá nhập TỪNG LẦN giao dịch (trong `bc-don-nhap-hang`), không phải bảng "giá cũ→giá mới" sẵn có. |
+| BC thay đổi GN thường (giá nhập thường) | **THẬT SỰ CHƯA CÓ — cần hỏi DBA.** Cùng lý do trên (không có bảng lịch sử giá nhập, HISIMPPR rỗng). |
+| Báo cáo trạng thái mã hàng theo kho | **THẬT SỰ CHƯA CÓ — cần hỏi DBA.** Đã rà lại mọi cột đã dùng từ `SKU_DEF`/`STK_INFO` trong các VIEW hiện có — không có cột "trạng thái mã hàng". Cột `STATUS`/`TrangThai` dùng ở báo cáo "Đơn đặt hàng" là trạng thái CHỨNG TỪ (đơn hàng), KHÔNG phải trạng thái kinh doanh của mã hàng tại 1 kho. |
 | Sheet7 (báo cáo doanh số KM) | BỎ QUA — sheet mẫu không có cột nào, người dùng xác nhận bỏ qua. |
 
 ## 2. Nguồn dữ liệu
