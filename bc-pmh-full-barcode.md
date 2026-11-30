@@ -39,16 +39,15 @@ số %, chưa có bảng tra TAX_CODE → % nào được xác nhận). Lấy đ
 SPPRICE của NCC đã xác định ở cột "Mã NCC" (không tự chọn NCC khác).
 **ĐẾN ĐÂY BÁO CÁO "FULL BARCODE" ĐÃ ĐỦ TOÀN BỘ CỘT CỦA FILE MẪU GỐC.**
 
-**Phát hiện quan trọng kèm theo (bản 11.60, CHƯA ÁP DỤNG, cần xác nhận
-thêm)** — `dbo.SPPRICE` (khoá theo `SUPP_ID + SKU_ID`, có cờ `ISDEFAULT`)
-RẤT CÓ THỂ chính là bảng "NCC mặc định của mã hàng" mà trước đây kết
-luận KHÔNG CÓ (xem mục "Giá mua theo NCC" bên dưới — đã sửa lại) — nếu
-`ISDEFAULT = 1` đúng nghĩa "NCC mặc định", nên ĐỔI cột "Mã NCC"/"Giá nhập
-theo NCC" của CHÍNH báo cáo này từ cách lấy hiện tại (giao dịch mua gần
-nhất `STRANS`) sang lấy THẲNG `SPPRICE WHERE ISDEFAULT = 1` — chính xác
-hơn (danh mục thật, không suy ra từ giao dịch). CHƯA ĐỔI ở bản này — chờ
-xác nhận ý nghĩa `ISDEFAULT` + SPPRICE có theo từng kho hay không (xem
-"Giá mua theo NCC" bên dưới).
+**Phát hiện kèm theo lúc làm bản 11.60, người dùng QUYẾT ĐỊNH BỎ QUA** —
+đã từng cân nhắc `dbo.SPPRICE` (khoá theo `SUPP_ID + SKU_ID`, có cờ
+`ISDEFAULT`) có thể là bảng "NCC mặc định của mã hàng", đặt câu hỏi liệu
+có nên ĐỔI cột "Mã NCC"/"Giá nhập theo NCC" từ cách lấy hiện tại (giao
+dịch mua gần nhất `STRANS`) sang `SPPRICE WHERE ISDEFAULT = 1` cho chính
+xác hơn — người dùng xác nhận **"Bỏ qua 2 thông tin trên không cần
+thiết"** (không cần xác nhận ý nghĩa `ISDEFAULT`/SPPRICE có theo từng kho
+hay không) — GIỮ NGUYÊN cách lấy NCC/giá nhập hiện tại (qua `STRANS`),
+KHÔNG đổi. Không mở lại câu hỏi này trừ khi người dùng tự nêu lại.
 
 **6 sheet khác của file mẫu gốc "Mẫu Báo Cáo PMH.xlsx"** — rà soát lại
 (29/11/2026) theo đúng dữ liệu/báo cáo ĐÃ CÓ trong hệ thống trước khi hỏi
@@ -58,7 +57,7 @@ DBA thêm, tránh hỏi lại cái đã có sẵn:
 |---|---|
 | Thay đổi giá bán tức thời | ĐÃ CÓ — báo cáo riêng `bc-thay-doi-gia-tuc-thoi` (xem "bc-thay-doi-gia.md"), không cần làm thêm gì. |
 | Thay đổi giá bán từ thời điểm | ĐÃ CÓ — báo cáo riêng `bc-thay-doi-gia-tu-thoi-diem` (cùng file trên). |
-| Giá mua theo NCC | **CẬP NHẬT bản 11.60 — TÌM RA NGUỒN TỐT HƠN, cần xác nhận thêm trước khi làm.** Trước đó (29/11/2026) kết luận dùng tạm `STRANS` (giao dịch mua gần nhất, qua `bc-don-dat-hang`/`bc-don-nhap-hang`) vì tưởng KHÔNG có bảng danh mục "NCC mặc định". Người dùng vừa chỉ ra **`dbo.SPPRICE`** (Supplier Price) — khoá đúng `(SUPP_ID, SKU_ID)`, có cờ `ISDEFAULT` (rất có thể = "đây là NCC mặc định của mã hàng") và `MODI_DATE` ("Ngày thay đổi gần nhất" — đúng cột sheet mẫu cần!) — ĐÂY MỚI LÀ bảng danh mục thật, CHÍNH XÁC HƠN suy ra từ giao dịch. CẦN xác nhận thêm trước khi viết VIEW: (1) `ISDEFAULT = 1` có đúng nghĩa "NCC mặc định" không; (2) cột `STK_ID`/`ZONE_CODE` trong SPPRICE luôn rỗng (giá mua cấp công ty) hay có thể khác theo từng kho. |
+| Giá mua theo NCC | **CHƯA LÀM, SẴN SÀNG LÀM BẰNG NGUỒN ĐÃ CÓ** — người dùng xác nhận bỏ qua việc xác minh thêm `dbo.SPPRICE`/`ISDEFAULT` (xem mục trên) — quay lại kết luận gốc (29/11/2026): báo cáo "Đơn đặt hàng"/"Đơn nhập hàng" (`bc-don-dat-hang`/`bc-don-nhap-hang`, domain `don_dat_hang`) đã có đủ Mã NCC + Tên NCC + Đơn giá + Mã hàng — chỉ cần viết 1 báo cáo mới đọc lại domain đó (liệt kê theo NCC + lấy giao dịch gần nhất/mã hàng), KHÔNG cần VIEW/nguồn mới. Làm khi người dùng yêu cầu. |
 | BC thay đổi GBKM (giá bán khuyến mãi, lên lịch trước) | **CHƯA CHẮC — tự kiểm tra trước khi hỏi DBA**. Báo cáo "Thay đổi giá từ thời điểm" (`bc-thay-doi-gia-tu-thoi-diem`) đọc TOÀN BỘ `RTPRPRG`, KHÔNG lọc tách đợt "giá thường" / "giá khuyến mãi" — nếu `RTPRPRG` dùng CHUNG cho cả 2 loại đợt thì dữ liệu sheet này CÓ THỂ đã nằm sẵn trong báo cáo đó, chỉ chưa tách cột hiển thị. Cần kiểm tra thật (lọc cột `DESCRIPT`/"Mô tả đợt" coi có đợt nào ghi "KM" không) trước khi hỏi DBA có bảng khác. |
 | BC thay đổi GN KM (giá nhập khuyến mãi) | **THẬT SỰ CHƯA CÓ — cần hỏi DBA.** Khác giá BÁN — không có bảng log lịch sử giá NHẬP nào (`HISIMPPR`, bảng nghi là nguồn này, đã được DBA xác nhận RỖNG HOÀN TOÀN 2 lần, kể cả quét không lọc mã hàng). Dữ liệu gần nhất có chỉ là giá nhập TỪNG LẦN giao dịch (trong `bc-don-nhap-hang`), không phải bảng "giá cũ→giá mới" sẵn có. |
 | BC thay đổi GN thường (giá nhập thường) | **THẬT SỰ CHƯA CÓ — cần hỏi DBA.** Cùng lý do trên (không có bảng lịch sử giá nhập, HISIMPPR rỗng). |

@@ -93,6 +93,14 @@ sau khi sửa, xác nhận FROM/OUTER APPLY đúng thứ tự, đúng scope, 1 d
 vẫn chỉ có 12 mục (Thuế Nhập được cộng thêm riêng, giống Ngày mở mã/Trạng
 thái) — ĐÃ SỬA LẠI "12 cột" cho khớp.
 
+**Cập nhật ngay sau đó** — người dùng xác nhận **"Bỏ qua 2 thông tin trên
+không cần thiết"** (câu hỏi `ISDEFAULT`/SPPRICE có theo từng kho hay
+không ở mục "Phát hiện quan trọng kèm theo" trên) — GIỮ NGUYÊN cách lấy
+Mã NCC/Giá nhập theo NCC hiện tại (qua `STRANS`), KHÔNG đổi sang SPPRICE.
+Sheet "Giá mua theo NCC" (còn thiếu) quay lại kết luận gốc — làm bằng
+domain `don_dat_hang` đã có, không cần SPPRICE. Đã cập nhật
+"bc-pmh-full-barcode.md" theo đúng quyết định này (không còn để ngỏ).
+
 ## 11.59 — Xác nhận "Trạng thái mã hàng" + báo cáo MỚI "Trạng thái mã hàng theo kho"
 
 **Theo yêu cầu người dùng** — sau khi hỏi lại và xác nhận bằng dữ liệu
