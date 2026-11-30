@@ -1816,5 +1816,5 @@ cập nhật nếu chỉ sửa báo cáo đã có (file hướng dẫn riêng t�
 | `bc-doanhthu-mtd-all` | Theo dõi doanh thu MTD theo kế hoạch (nhóm "Báo cáo vận hành", bản 11.33 — GỘP 3 ReportId Toàn chuỗi/LFL/NSO thành 1 ở bản 11.52, hiện cả 3 góc nhìn trong 1 bảng) | `bc-doanhthu-mtd-ke-hoach.md` |
 | `bc-phu-hang-core-chi-tiet` | Phủ hàng Core - Chi tiết (nhóm "Báo cáo vận hành", bản 11.34) | `bc-phu-hang-core.md` |
 | `bc-phu-hang-core-recap` | Phủ hàng Core - Recap ST | `bc-phu-hang-core.md` (dùng chung runner/domain với báo cáo trên) |
-| `bc-pmh-full-barcode` | Full Barcode (Phòng Mua Hàng, bản 11.57, SỬA bản 11.58 — tách thành báo cáo riêng; bản 11.59 thêm cột Trạng thái/Ngày mở mã; bản 11.60 thêm cột Thuế Nhập — ĐỦ TOÀN BỘ cột file mẫu) | `bc-pmh-full-barcode.md` |
-| `bc-pmh-trangthai-makho` | Báo cáo trạng thái mã hàng theo kho (Phòng Mua Hàng, bản 11.59, bản 11.60 thêm cột Thuế Nhập — ĐỦ TOÀN BỘ cột file mẫu) | `bc-pmh-trangthai-makho.md` |
+| `bc-pmh-full-barcode` | Full Barcode (Phòng Mua Hàng, bản 11.57, SỬA bản 11.58 — tách thành báo cáo riêng; bản 11.59 thêm cột Trạng thái/Ngày mở mã; bản 11.60 thêm cột Thuế Nhập; bản 11.63 BỎ cột Tên nhóm — lỗi font, GRP_NAME không Unicode) | `bc-pmh-full-barcode.md` |
+| `bc-pmh-trangthai-makho` | Báo cáo trạng thái mã hàng theo kho (Phòng Mua Hàng, bản 11.59, bản 11.60 thêm cột Thuế Nhập; bản 11.63 BỎ cột Tên nhóm — lỗi font, GRP_NAME không Unicode) | `bc-pmh-trangthai-makho.md` |

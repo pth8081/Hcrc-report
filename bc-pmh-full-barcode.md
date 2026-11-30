@@ -19,12 +19,13 @@ Danh mục TOÀN BỘ barcode đã đăng ký trên DSMART16 (1 mã hàng có th
 NHIỀU barcode — mỗi barcode 1 dòng riêng) kèm thông tin cơ bản + giá,
 snapshot MỖI NGÀY (không giữ lịch sử thay đổi — xem đồng bộ).
 
-16 cột dữ liệu — ĐỦ TOÀN BỘ cột của file mẫu gốc (khớp tên cột — riêng
-"Trạng Thái" của file mẫu TÁCH thành 2 cột trong báo cáo thực tế: mã thô
-"Trạng thái (mã)" + nhãn dịch sẵn "Trạng thái", để vừa lọc được theo mã
-vừa đọc được chữ): Barcode, SKU_ID, Mã hàng, Tên hàng, Mã nhóm, Tên nhóm,
-Mã NCC, Tên nhà cung cấp, ĐVT, Giá bán lẻ, Giá nhập theo NCC, Giá Vốn chỉ
-định, Ngày mở mã, Trạng thái (mã), Trạng thái, Thuế Nhập.
+15 cột dữ liệu (xem bản 11.63 — BỎ "Tên nhóm" so với mô tả ban đầu, còn
+15/16 cột file mẫu, xem lý do bên dưới) — khớp tên cột (riêng "Trạng
+Thái" của file mẫu TÁCH thành 2 cột trong báo cáo thực tế: mã thô "Trạng
+thái (mã)" + nhãn dịch sẵn "Trạng thái", để vừa lọc được theo mã vừa đọc
+được chữ): Barcode, SKU_ID, Mã hàng, Tên hàng, Mã nhóm, Mã NCC, Tên nhà
+cung cấp, ĐVT, Giá bán lẻ, Giá nhập theo NCC, Giá Vốn chỉ định, Ngày mở
+mã, Trạng thái (mã), Trạng thái, Thuế Nhập.
 
 **Bản 11.59** (theo yêu cầu người dùng, DBA xác nhận bằng dữ liệu thật
 29-30/11/2026 — dump đủ 96 cột `SKU_DEF`) — đã THÊM 2 cột **Trạng thái**
@@ -37,7 +38,24 @@ bạn" rồi xác nhận "Tax_code đây nhé") — đã THÊM cột cuối cùn
 **Thuế Nhập** = `dbo.SPPRICE.TAX_CODE` (mã thô, vd `T5` — KHÔNG dịch sang
 số %, chưa có bảng tra TAX_CODE → % nào được xác nhận). Lấy đúng dòng
 SPPRICE của NCC đã xác định ở cột "Mã NCC" (không tự chọn NCC khác).
-**ĐẾN ĐÂY BÁO CÁO "FULL BARCODE" ĐÃ ĐỦ TOÀN BỘ CỘT CỦA FILE MẪU GỐC.**
+**ĐẾN ĐÂY BÁO CÁO "FULL BARCODE" ĐÃ ĐỦ TOÀN BỘ CỘT CỦA FILE MẪU GỐC**
+(xem bản 11.63 ngay dưới — sau đó BỎ LẠI 1 cột do phát hiện lỗi thật).
+
+**Bản 11.63 (BUG THẬT phát hiện trên production 30/11/2026, người dùng
+báo cột "Tên nhóm" hiện sai font — vd "B¸nh biscuit, cracker" thay vì
+"Bánh biscuit, cracker")** — đã **BỎ HẲN cột "Tên nhóm"**. Nguyên nhân:
+`dbo.SKU_DEF.GRP_NAME` là cột KHÔNG Unicode (DBA xác nhận bằng lỗi SQL
+thật `Invalid column name 'GRP_NAME_U'` — không có cột Unicode thay thế
+trên chính bảng `SKU_DEF`). Đối chiếu `bc-thay-doi-gia.md` (bản 10.84)
+cho thấy báo cáo "Thay đổi giá bán tức thời" trước đó CHỈ từng thêm
+`MaNhomHang` (mã), KHÔNG thêm tên — đúng cách né lỗi này; VIEW này lúc
+mới tạo (bản 11.57/11.59) lỡ thêm cả "Tên nhóm", lọt qua review độc lập
+(lỗi font chỉ thấy khi nhìn DỮ LIỆU THẬT, không phát hiện được qua đọc
+code). Giữ nguyên **Mã nhóm** (`GRP_ID`, không phải cột text nên không
+lỗi font). Hiện CHƯA có bảng danh mục Unicode nào khác cho "Nhóm hàng" —
+nếu sau này cần lại cột "Tên nhóm", phải hỏi DBA xác nhận đúng bảng/cột
+bằng dữ liệu thật trước (không đoán). Báo cáo hiện còn **15/16 cột** của
+file mẫu gốc, thiếu đúng 1 cột "Tên nhóm" này.
 
 **Phát hiện kèm theo lúc làm bản 11.60, người dùng QUYẾT ĐỊNH BỎ QUA** —
 đã từng cân nhắc `dbo.SPPRICE` (khoá theo `SUPP_ID + SKU_ID`, có cờ
@@ -83,10 +101,19 @@ cho Thuế Nhập khi SKU có nhiều dòng SPPRICE) tại:
 | 4 | Chạy `node rp-server/scripts/seedPmhFullBarcodeReport.js [menuCode]` (thư mục `rp-server/`) — tạo báo cáo `bc-pmh-full-barcode` trong danh mục; mặc định đặt ở menu `reports-mua-hang` ("Báo cáo Mua hàng") | Admin rp-user / IT-Dev |
 | 5 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-pmh-full-barcode` cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin | Admin rp-user |
 
+**Triển khai LẠI bản 11.63 (nếu server đã chạy bản 11.59/11.60 trước đó)**:
+chạy lại ĐÚNG THỨ TỰ bước 1 → 2 → 4 ở trên (file `.sql` VIEW/script ETL/
+script báo cáo đều `CREATE OR ALTER`/idempotent, chạy lại an toàn) rồi
+bấm "Chạy thử" job đồng bộ 1 lần — domain này `KeepHistory=0` (xoá dữ
+liệu CŨ không khớp ngày hiện tại mỗi lượt chạy), nên KHÔNG cần resync/đổi
+watermark gì thêm, chỉ cần chạy lại là cột "Tên nhóm" biến mất khỏi dữ
+liệu.
+
 ## 4. Cách kiểm tra sau khi triển khai xong
 
-Mở báo cáo "Full Barcode" (menu "Báo cáo Mua hàng") — phải thấy đủ 16 cột
-có dữ liệu (ĐỦ TOÀN BỘ, không còn cột nào thiếu), Giá bán lẻ/Giá Vốn chỉ
+Mở báo cáo "Full Barcode" (menu "Báo cáo Mua hàng") — phải thấy đủ 15 cột
+có dữ liệu (xem bản 11.63 — đã bỏ "Tên nhóm", không còn cột nào khác bị
+thiếu), Giá bán lẻ/Giá Vốn chỉ
 định/Giá nhập theo NCC có số (không NULL hàng loạt trừ mã hàng thật sự
 chưa từng bán/nhập). Cột "Trạng thái" phải hiện ĐÚNG 1 trong 4 nhãn (xem
 mục 1), cột "Trạng thái (mã)" hiện đúng mã thô '01'-'04', cột "Thuế Nhập"

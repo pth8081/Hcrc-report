@@ -14,6 +14,40 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.63 — SỬA LỖI THẬT production: cột "Tên nhóm" hiện sai font ở 2 báo cáo PMH
+
+**Bối cảnh**: người dùng báo trên production cột "Tên nhóm" hiện sai font
+(vd "B¸nh biscuit, cracker" thay vì "Bánh biscuit, cracker") ở 2 báo cáo
+"Full Barcode"/"Báo cáo trạng thái mã hàng theo kho" vừa triển khai bản
+11.59/11.60. Nguyên nhân: VIEW lấy `SKU_DEF.GRP_NAME` — cột KHÔNG
+Unicode, không có `GRP_NAME_U` thay thế (DBA xác nhận bằng lỗi SQL thật).
+Đã BỎ HẲN cột "Tên nhóm" ở cả 2 báo cáo, giữ "Mã nhóm".
+
+**Các bước (chạy LẠI đúng thứ tự, server đã chạy bản 11.59/11.60 rồi)**:
+1. `git pull origin main`.
+2. DBA chạy lại 2 file `.sql` VIEW trên CSDL `DSMART16` (an toàn, `CREATE
+   OR ALTER`):
+   - `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW PMH Full Barcode (DSMART16 trung tâm).sql`
+   - `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW PMH Trạng thái mã hàng theo kho (DSMART16 trung tâm).sql`
+3. `cd etl && node scripts/seedPmhFullBarcodeSync.js && node scripts/seedPmhTrangThaiMaHangSync.js`
+   (cập nhật lại `DimensionColumnsJson` của 2 job, bỏ `TenNhom`).
+4. Vào etl-admin → Đồng bộ, bấm "Chạy thử" cho cả 2 job "PMH - Full
+   Barcode..."/"PMH - Trạng thái mã hàng theo kho..." — domain
+   `KeepHistory=0` nên lượt chạy này tự xoá sạch dữ liệu cũ (có
+   "Tên nhóm" lỗi font) và ghi lại đúng, KHÔNG cần resync/đổi watermark gì
+   thêm.
+5. `cd rp-server && node scripts/seedPmhFullBarcodeReport.js && node scripts/seedPmhTrangThaiMaHangReport.js`
+   (cập nhật `DefinitionJson`, bỏ cột "Tên nhóm").
+6. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra**: mở lại 2 báo cáo trên — KHÔNG còn cột "Tên nhóm" nào (chỉ
+còn "Mã nhóm"), các cột còn lại (Tên hàng, Tên NCC, Tên kho hàng...) vẫn
+hiện đúng tiếng Việt có dấu như trước (không bị ảnh hưởng).
+
+Xem "VERSION.md" mục bản 11.63.
+
+---
+
 ## 11.62 — Báo cáo mới "Giá mua theo NCC" (sheet PMH còn thiếu cuối cùng dùng được ngay)
 
 **KHÔNG có bước DBA** — tái dùng nguyên domain `don_dat_hang` đã đồng bộ

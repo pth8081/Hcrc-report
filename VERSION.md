@@ -52,6 +52,53 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.63 — SỬA LỖI THẬT production: cột "Tên nhóm" hiện sai font ở 2 báo cáo PMH (GRP_NAME không Unicode)
+
+**Phát hiện lỗi thật trên production 30/11/2026** — người dùng báo cột
+"Tên nhóm" của báo cáo "Báo cáo trạng thái mã hàng theo kho" hiện sai
+font tiếng Việt, vd `"B¸nh biscuit, cracker"` thay vì `"Bánh biscuit,
+cracker"`. Cùng lỗi ở báo cáo "Full Barcode" (dùng chung cách lấy cột).
+
+**Nguyên nhân**: VIEW nguồn của cả 2 báo cáo PMH mới (bản 11.57/11.59) lấy
+`dbo.SKU_DEF.GRP_NAME` làm "Tên nhóm" — cột này KHÔNG Unicode. Đã thử
+`GRP_NAME_U` (đúng quy ước "_U" đã ghi trong CLAUDE.md, bản 10.37) nhưng
+DBA xác nhận bằng lỗi SQL thật `Invalid column name 'GRP_NAME_U'` —
+KHÔNG tồn tại trên `SKU_DEF`, không có cột Unicode thay thế trên chính
+bảng này. Đối chiếu `bc-thay-doi-gia.md` (bản 10.84) cho thấy báo cáo
+"Thay đổi giá bán tức thời" trước đó khi cần "nhóm hàng" CHỈ thêm
+`MaNhomHang` (mã `GRP_ID`), KHÔNG thêm tên — đúng cách tránh lỗi này từ
+trước; 2 VIEW PMH mới lỡ thêm cả "Tên nhóm", lọt qua review độc lập bắt
+buộc (lỗi font chỉ thấy được khi nhìn DỮ LIỆU THẬT hiển thị trên báo cáo,
+không phát hiện được qua đọc code).
+
+**Sửa**: BỎ HẲN cột "Tên nhóm" khỏi 2 VIEW + 2 domain (dimensionColumns)
++ 2 báo cáo (cột `tenNhom`) — GIỮ NGUYÊN "Mã nhóm" (`GRP_ID`, cột số/mã,
+không lỗi font). "Full Barcode" còn 15/16 cột file mẫu gốc (thiếu đúng 1
+cột này), "Báo cáo trạng thái mã hàng theo kho" còn 12/13 cột. CHƯA có
+bảng danh mục Unicode nào khác được xác nhận cho "Nhóm hàng" — nếu sau
+này cần lại cột "Tên nhóm", phải hỏi DBA xác nhận đúng bảng/cột bằng dữ
+liệu thật trước (không đoán).
+
+**Sửa file**: 2 VIEW `.sql` (`deploy/VIEW DSMART16 (trung tâm)/Thiết lập
+VIEW PMH Full Barcode...sql`, `...PMH Trạng thái mã hàng theo kho...sql`),
+`etl/scripts/seedPmhFullBarcodeSync.js`,
+`etl/scripts/seedPmhTrangThaiMaHangSync.js`,
+`rp-server/scripts/seedPmhFullBarcodeReport.js`,
+`rp-server/scripts/seedPmhTrangThaiMaHangReport.js`,
+`bc-pmh-full-barcode.md`, `bc-pmh-trangthai-makho.md`,
+`hướng_dẫn_báo_cáo.md`.
+
+**Triển khai lại** (server đã chạy bản 11.59/11.60 trước đó): chạy lại
+ĐÚNG THỨ TỰ — (1) file `.sql` VIEW trên DSMART16 (DBA, `CREATE OR ALTER`
+an toàn), (2) `node etl/scripts/seedPmhFullBarcodeSync.js` +
+`node etl/scripts/seedPmhTrangThaiMaHangSync.js`, (3)
+`node rp-server/scripts/seedPmhFullBarcodeReport.js` +
+`node rp-server/scripts/seedPmhTrangThaiMaHangReport.js` + `pm2 restart
+hcrc-rp-server` — rồi bấm "Chạy thử" 2 job đồng bộ 1 lần. Cả 2 domain
+`KeepHistory=0` (tự xoá dữ liệu cũ không khớp ngày hiện tại mỗi lượt
+chạy) nên KHÔNG cần resync/đổi watermark gì thêm, chạy lại là đủ để cột
+"Tên nhóm" biến mất khỏi dữ liệu đã lưu.
+
 ## 11.62 — Báo cáo mới "Giá mua theo NCC" (sheet PMH còn thiếu cuối cùng dùng được ngay)
 
 **Theo yêu cầu người dùng** ("Bạn xử lý các bc kỳ PMH và bc core nhé") —

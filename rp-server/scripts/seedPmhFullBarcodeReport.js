@@ -50,8 +50,9 @@ const COLUMNS = [
   { key: 'skuId', label: 'SKU_ID', formula: 'SkuId' },
   { key: 'maHang', label: 'Mã hàng', formula: 'MaHangHienThi' },
   { key: 'tenHang', label: 'Tên hàng', formula: 'TenHang' },
+  // BỎ "Tên nhóm" (bản 11.63, BUG THẬT — GRP_NAME không Unicode, hiện sai
+  // font trên production, xem VIEW nguồn) — chỉ còn "Mã nhóm".
   { key: 'maNhom', label: 'Mã nhóm', formula: 'MaNhom' },
-  { key: 'tenNhom', label: 'Tên nhóm', formula: 'TenNhom' },
   { key: 'maNCC', label: 'Mã NCC', formula: 'MaNCC' },
   { key: 'tenNCC', label: 'Tên nhà cung cấp', formula: 'TenNCC' },
   { key: 'donVi', label: 'ĐVT', formula: 'DonVi' },

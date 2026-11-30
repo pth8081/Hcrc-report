@@ -17,9 +17,10 @@
        domain `mavach_mahang` đã có sẵn — ĐÚNG mẫu VIEW
        `dbo.vw_MaVachTheoSKU`, "Thiết lập VIEW Mã vạch theo SKU
        (DSMART16).sql").
-     - Mã hàng/Tên hàng/Mã nhóm/Tên nhóm — `dbo.SKU_DEF` (SKU_CODE,
-       FULL_NAME_U, GRP_ID, GRP_NAME — đã xác nhận có sẵn, xem
-       "bc-thay-doi-gia.md" mục ghi chú GRP_ID/GRP_NAME).
+     - Mã hàng/Tên hàng/Mã nhóm — `dbo.SKU_DEF` (SKU_CODE, FULL_NAME_U,
+       GRP_ID — đã xác nhận có sẵn, xem "bc-thay-doi-gia.md" mục ghi chú
+       GRP_ID/GRP_NAME). KHÔNG có cột "Tên nhóm" — xem ghi chú bản 11.63
+       bên dưới (GRP_NAME không Unicode, GRP_NAME_U không tồn tại).
      - Mã NCC/Tên NCC/Đơn vị/Giá nhập — ĐÚNG mẫu
        `dbo.vw_TonKhoChiTietTheoSKU` ("Thiết lập VIEW Tồn kho Chi tiết theo
        SKU (DSMART16).sql") — DSMART16 KHÔNG có khái niệm "NCC mặc định
@@ -73,6 +74,21 @@
    KHÔNG tự chọn lại 1 NCC khác (tránh Mã NCC/Giá nhập theo NCC và Thuế
    Nhập lệch nhau giữa 2 nguồn khác nhau cho CÙNG 1 dòng).
 
+   SỬA bản 11.63 (BUG THẬT phát hiện trên production 30/11/2026 — người
+   dùng báo cột "Tên nhóm" hiện sai font, vd "B¸nh biscuit, cracker" thay
+   vì "Bánh biscuit, cracker") — BỎ HẲN cột `TenNhom` (`k.GRP_NAME`).
+   NGUYÊN NHÂN: `GRP_NAME` là cột KHÔNG Unicode (đã thử `GRP_NAME_U` trên
+   `SKU_DEF` — DBA xác nhận bằng lỗi SQL thật "Invalid column name
+   'GRP_NAME_U'" — KHÔNG tồn tại). Đối chiếu "bc-thay-doi-gia.md" (bản
+   10.84) — báo cáo "Thay đổi giá bán tức thời" trước đó CHỈ thêm
+   `MaNhomHang` (mã `GRP_ID`), KHÔNG thêm tên — đúng cách né lỗi này.
+   VIEW này lỡ thêm CẢ `TenNhom` khi mới tạo (bản 11.59), lọt qua review
+   độc lập (lỗi font chỉ thấy được khi nhìn DỮ LIỆU THẬT, không phải đọc
+   code) — nay bỏ lại cho ĐÚNG, giữ nguyên `MaNhom` (`GRP_ID`, vẫn đúng,
+   không phải cột text nên không lỗi font). CHƯA tìm ra bảng danh mục
+   Unicode nào khác cho "Nhóm hàng" — nếu sau này cần lại cột "Tên nhóm",
+   phải hỏi DBA xác nhận ĐÚNG bảng/cột trước (không đoán).
+
    ⚠️ GIẢ ĐỊNH CHƯA CHỐT (SPPRICE) — mẫu dữ liệu thật đã xem (5 dòng) đều
    có `STK_ID`/`ZONE_CODE` RỖNG (không phải NULL — khả năng SPPRICE là
    giá mua CẤP CÔNG TY, không theo từng kho) — CHƯA XÁC NHẬN đây có phải
@@ -114,7 +130,6 @@ SELECT
     k.SKU_CODE                      AS MaHangHienThi,
     k.FULL_NAME_U                   AS TenHang,
     k.GRP_ID                        AS MaNhom,
-    k.GRP_NAME                      AS TenNhom,
     latest.SUPP_ID                   AS MaNCC,
     s.SUPP_NAME_U                    AS TenNCC,
     RTRIM(latest.UNIT_SYMB)          AS DonVi,

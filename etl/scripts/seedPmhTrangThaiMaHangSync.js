@@ -118,8 +118,10 @@ async function main() {
     sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'EventDate',
     // ThueNhap (bản 11.60, theo yêu cầu người dùng — "Bảng spprice có thuế
     // nhập nhé bạn"/"Tax_code đây nhé") — thêm vào dimensionColumns.
+    // BỎ TenNhom (bản 11.63, BUG THẬT — VIEW nguồn đã bỏ cột này vì
+    // GRP_NAME không Unicode, lỗi font trên production — xem VIEW).
     dimensionColumns: [
-      'MaKho', 'TenKhoHang', 'MaHangHienThi', 'TenHang', 'MaNhom', 'TenNhom', 'MaNCC', 'TenNCC', 'DonVi',
+      'MaKho', 'TenKhoHang', 'MaHangHienThi', 'TenHang', 'MaNhom', 'MaNCC', 'TenNCC', 'DonVi',
       'TrangThai', 'TrangThaiLabel', 'NgayMoMa', 'ThueNhap'
     ],
     measureColumns: ['GiaNhapTheoNCC', 'GiaBanLe', 'GiaVonChiDinh'],

@@ -17,8 +17,10 @@
      - Mã kho/Tên kho hàng — `dbo.STOCK` (STK_ID/STK_NAME_U), ĐÚNG mẫu đã
        dùng ở `dbo.vw_TonKhoChiTietTheoSKU` ("Thiết lập VIEW Tồn kho Chi
        tiết theo SKU (DSMART16).sql").
-     - Mã hàng/Tên hàng/Mã nhóm/Tên nhóm/Ngày mở mã — `dbo.SKU_DEF`
-       (SKU_CODE/FULL_NAME_U/GRP_ID/GRP_NAME/OPEN_DATE).
+     - Mã hàng/Tên hàng/Mã nhóm/Ngày mở mã — `dbo.SKU_DEF`
+       (SKU_CODE/FULL_NAME_U/GRP_ID/OPEN_DATE). KHÔNG có cột "Tên nhóm" —
+       xem ghi chú bản 11.63 bên dưới (GRP_NAME không Unicode,
+       GRP_NAME_U không tồn tại — DBA xác nhận bằng lỗi SQL thật).
      - Trạng Thái — `dbo.SKU_DEF.STATUS` (char(2); '01'=Hoạt động,
        '02'=Khoá cả mua và bán, '03'=Khoá mua vẫn bán được, '04'=Khoá bán
        vẫn mua được — người dùng xác nhận bằng dữ liệu thật 29-30/11/2026,
@@ -52,6 +54,13 @@
    dòng MỚI SỬA GẦN NHẤT ở kho khác — xem OUTER APPLY `tax` bên dưới
    (⚠️ GIẢ ĐỊNH CHƯA CHỐT về SPPRICE có/không theo từng kho — như VIEW kia).
 
+   SỬA bản 11.63 (BUG THẬT phát hiện trên production 30/11/2026 — người
+   dùng báo cột "Tên nhóm" hiện sai font, vd "B¸nh biscuit, cracker" thay
+   vì "Bánh biscuit, cracker") — BỎ HẲN cột `TenNhom` (`k.GRP_NAME`), ĐÚNG
+   lý do/cách sửa như "Thiết lập VIEW PMH Full Barcode (DSMART16 trung
+   tâm).sql" cùng bản — xem chú thích chi tiết ở file đó. Giữ nguyên
+   `MaNhom` (`GRP_ID`).
+
    ‼️ LƯU Ý HIỆU NĂNG ‼️ — OUTER APPLY chạy 1 lần/dòng `dbo.STK_INFO` (mỗi
    kho × mỗi mã hàng ĐANG CÓ tồn kho) — ĐÚNG mẫu `vw_TonKhoChiTietTheoSKU`
    đã chạy ổn định trong sản xuất, không phải mẫu "Full Barcode" (toàn
@@ -73,7 +82,6 @@ SELECT
     k.SKU_CODE                       AS MaHangHienThi,
     k.FULL_NAME_U                     AS TenHang,
     k.GRP_ID                         AS MaNhom,
-    k.GRP_NAME                       AS TenNhom,
     latest.SUPP_ID                    AS MaNCC,
     s.SUPP_NAME_U                     AS TenNCC,
     RTRIM(latest.UNIT_SYMB)           AS DonVi,

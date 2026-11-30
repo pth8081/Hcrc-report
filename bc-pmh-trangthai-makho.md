@@ -33,12 +33,28 @@ nghĩa là: liệt kê những KHO NÀO đang có mã hàng đó (qua hồ sơ t
 `STK_INFO`), không phải "trạng thái khác nhau theo từng kho".
 
 12 cột đã có nguồn (Mã kho, Tên kho hàng, Mã hàng, Tên hàng, Mã nhóm,
-Tên nhóm, Mã NCC, Tên nhà cung cấp, ĐVT, Giá bán lẻ, Giá nhập theo NCC,
-Giá Vốn chỉ định) + **Ngày mở mã** + **Trạng thái/Trạng thái (mã)** +
+Mã NCC, Tên nhà cung cấp, ĐVT, Giá bán lẻ, Giá nhập theo NCC, Giá Vốn
+chỉ định) + **Ngày mở mã** + **Trạng thái/Trạng thái (mã)** +
 **Thuế Nhập** (`dbo.SPPRICE.TAX_CODE`, bản 11.60, theo yêu cầu người
 dùng — "Bảng spprice có thuế nhập nhé bạn"/"Tax_code đây nhé" — mã thô
 vd `T5`, lấy đúng dòng SPPRICE của NCC đã xác định ở cột "Mã NCC") —
-**ĐỦ TOÀN BỘ CỘT CỦA FILE MẪU GỐC.**
+**ĐỦ TOÀN BỘ CỘT CỦA FILE MẪU GỐC**, TRỪ "Tên nhóm" (xem bản 11.63 ngay
+dưới đây — BỎ HẲN, không có nguồn Unicode).
+
+**Bản 11.63 (BUG THẬT phát hiện trên production 30/11/2026, người dùng
+báo cột "Tên nhóm" hiện sai font — vd "B¸nh biscuit, cracker" thay vì
+"Bánh biscuit, cracker")** — đã **BỎ HẲN cột "Tên nhóm"** khỏi VIEW/domain/
+báo cáo. Nguyên nhân: `dbo.SKU_DEF.GRP_NAME` là cột KHÔNG Unicode (DBA xác
+nhận bằng lỗi SQL thật `Invalid column name 'GRP_NAME_U'` — không có cột
+Unicode thay thế trên chính bảng `SKU_DEF`). Đối chiếu `bc-thay-doi-gia.md`
+(bản 10.84) cho thấy báo cáo "Thay đổi giá bán tức thời" trước đó CHỈ
+từng thêm `MaNhomHang` (mã), KHÔNG thêm tên — đúng cách né lỗi này; VIEW
+PMH lúc mới tạo (bản 11.59) lỡ thêm cả "Tên nhóm", lọt qua review độc lập
+(lỗi font chỉ thấy khi nhìn DỮ LIỆU THẬT, không phát hiện được qua đọc
+code). Giữ nguyên **Mã nhóm** (`GRP_ID`, không phải cột text nên không
+lỗi font). Hiện CHƯA có bảng danh mục Unicode nào khác cho "Nhóm hàng" —
+nếu sau này cần lại cột "Tên nhóm", phải hỏi DBA xác nhận đúng bảng/cột
+bằng dữ liệu thật trước (không đoán).
 
 **Khác "Full Barcode" (chính xác hơn, không cần giả định)**: báo cáo này
 BIẾT ĐÚNG kho đang xem nên lấy ĐÚNG giá bán lẻ theo vùng giá của kho đó
@@ -63,6 +79,14 @@ CHƯA CHỐT về cột Thuế Nhập khi 1 SKU có nhiều dòng `SPPRICE`) t�
 | 3 | Chờ job đồng bộ chạy xong ít nhất 1 lượt (etl-admin → Đồng bộ → xem "Lần chạy gần nhất") | IT/Dev |
 | 4 | Chạy `node rp-server/scripts/seedPmhTrangThaiMaHangReport.js [menuCode]` (thư mục `rp-server/`) — tạo báo cáo `bc-pmh-trangthai-makho` trong danh mục; mặc định đặt ở menu `reports-mua-hang` ("Báo cáo Mua hàng") | Admin rp-user / IT-Dev |
 | 5 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-pmh-trangthai-makho` cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin | Admin rp-user |
+
+**Triển khai LẠI bản 11.63 (nếu server đã chạy bản 11.59/11.60 trước đó)**:
+chạy lại ĐÚNG THỨ TỰ bước 1 → 2 → 4 ở trên (file `.sql` VIEW/script ETL/
+script báo cáo đều `CREATE OR ALTER`/idempotent, chạy lại an toàn) rồi
+bấm "Chạy thử" job đồng bộ 1 lần — domain này `KeepHistory=0` (xoá dữ
+liệu CŨ không khớp ngày hiện tại mỗi lượt chạy), nên KHÔNG cần resync/đổi
+watermark gì thêm, chỉ cần chạy lại là cột "Tên nhóm" biến mất khỏi dữ
+liệu.
 
 ## 4. Cách kiểm tra sau khi triển khai xong
 
