@@ -84,6 +84,14 @@ loại `TRANG_THAI_FILTER` cho kiểu gộp mới), `bc-don-dat-hang.md`,
 hcrc-rp-server` + gán quyền xem `bc-gia-mua-theo-ncc` — KHÔNG cần DBA làm
 gì (domain đã đồng bộ sẵn).
 
+**Đã chạy review độc lập** (agent mới, không mang bối cảnh phiên viết
+code — theo quy trình bắt buộc từ bản 11.56) trên diff bản này — không
+phát hiện lỗi thật (xác nhận: nhánh dispatch mới không xung đột với 3
+kiểu gộp cũ, bộ lọc Trạng thái/Kênh mua không gây lỗi khi kết hợp, so
+sánh `eventDate` đúng vì cột nguồn `NOT NULL`, cột "Ngày thay đổi gần
+nhất" dùng ĐÚNG đường dẫn `formula: 'eventDate'` đã chạy ổn định ở 6 báo
+cáo khác).
+
 ## 11.61 — "Core stock = 0": sửa "Ngày nhập cuối" (luôn rỗng), bỏ 3 cột Mã NCC/Nhà cung cấp/Luồng giao hàng
 
 **Theo yêu cầu người dùng**, kèm file Excel export thật của "Core stock =
