@@ -75,10 +75,15 @@ năm) — ĐÚNG lớp lỗi đã từng xảy ra và sửa ở bản 9.87 (xem
 bị ảnh hưởng/chậm ăn theo.
 
 **Sửa**: thêm index MỚI `IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi`
-trên `dwh.ReportFacts (LoaiGiaoDich, MaDiem, MaHangHienThi) INCLUDE
-(Domain, EventDate)` (xem `dwh/schema.sql`) — SQL Server seek thẳng theo
-đúng 3 cột lọc/PARTITION BY của hàm, không cần key-lookup lại nữa. KHÔNG
-đổi code `rp-server` (chỉ thêm index CSDL, logic/kết quả giữ nguyên).
+trên `dwh.ReportFacts (LoaiGiaoDich, MaDiem, MaHangHienThi, EventDate DESC)
+INCLUDE (Domain)` (xem `dwh/schema.sql`) — SQL Server seek thẳng theo
+đúng 3 cột lọc/PARTITION BY, không cần key-lookup lại nữa, VÀ đã sẵn đúng
+thứ tự `ORDER BY EventDate DESC` trong mỗi nhóm nên không cần Sort thêm
+cho window function (đúng mẫu `IX_ReportFacts_Domain_Entity_Date`, bản
+9.87). KHÔNG đổi code `rp-server` (chỉ thêm index CSDL, logic/kết quả
+giữ nguyên). (Sửa tiếp theo review độc lập — bản đầu ghi nhầm "lớp lỗi
+đã sửa ở bản 11.51", đúng ra là **bản 9.87**; đã sửa lại chú thích + đưa
+`EventDate DESC` vào KEY thay vì chỉ INCLUDE.)
 
 **Sửa file**: `dwh/schema.sql`, `rp-server/lib/donDatHangTonKhoHelper.js`
 (cập nhật chú thích), `bc-core-ton-kho-0.md`.

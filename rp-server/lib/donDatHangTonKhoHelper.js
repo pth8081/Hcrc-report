@@ -156,7 +156,8 @@ async function queryDaNhapHomNayNcc(pool, today) {
 // cột LoaiGiaoDich/MaDiem/MaHangHienThi hiện có không đủ, buộc SQL Server
 // key-lookup lại cho mỗi dòng khớp LoaiGiaoDich='333') — xem
 // `IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi` mới thêm ở
-// dwh/schema.sql, ĐÚNG lớp lỗi/cách sửa như bản 11.51.
+// dwh/schema.sql, ĐÚNG lớp lỗi/cách sửa như bản 9.87 (không phải 11.51 —
+// đó là lớp lỗi khác, JSON_VALUE() không SARGable, đã sửa trước đó).
 async function loadLatestReceivedDateByEntity(pool) {
   const req = pool.request();
   req.input('domain', sql.VarChar(50), DON_DAT_HANG_DOMAIN);

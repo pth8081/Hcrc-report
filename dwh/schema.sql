@@ -438,15 +438,20 @@ GO
 -- INCLUDE Domain/EventDate) không đủ để SQL Server seek thẳng + lấy đủ
 -- MaDiem/MaHangHienThi cho window function — buộc phải tra lại qua
 -- clustered index (key lookup) cho MỖI dòng khớp LoaiGiaoDich='333', có
--- thể RẤT CHẬM nếu domain lớn — ĐÚNG lớp lỗi đã sửa ở bản 11.51 (nhưng
--- hàm này MỚI thêm sau đó, chưa được xét lúc đó). Thêm 1 index composite
--- khớp ĐÚNG mẫu lọc/PARTITION BY của hàm này — SQL Server seek thẳng theo
--- (LoaiGiaoDich, MaDiem, MaHangHienThi), không cần lookup lại
--- Domain/EventDate (đã có sẵn trong INCLUDE).
+-- thể RẤT CHẬM nếu domain lớn — ĐÚNG lớp lỗi đã sửa ở bản 9.87 (xem
+-- IX_ReportFacts_Domain_Entity_Date ở trên — chỗ ĐÚNG, SỬA LẠI theo review
+-- độc lập bản 11.64: lúc đầu ghi nhầm "bản 11.51", đó là lớp lỗi KHÁC —
+-- JSON_VALUE() không SARGable, đã sửa trước đó, không phải lỗi đang sửa ở
+-- đây), nhưng hàm `loadLatestReceivedDateByEntity()` (bản 11.61) MỚI thêm
+-- SAU bản 9.87, chưa được xét lúc đó. Thêm 1 index composite khớp ĐÚNG
+-- mẫu lọc/PARTITION BY/ORDER BY của hàm này — ĐƯA LUÔN `EventDate DESC`
+-- vào KEY (không chỉ INCLUDE) để SQL Server seek thẳng VÀ đọc đã có sẵn
+-- thứ tự ORDER BY EventDate DESC trong mỗi nhóm, không cần Sort thêm cho
+-- window function (ĐÚNG mẫu IX_ReportFacts_Domain_Entity_Date ở trên).
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi' AND object_id = OBJECT_ID('dwh.ReportFacts'))
 BEGIN
     CREATE INDEX IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi
-        ON dwh.ReportFacts (LoaiGiaoDich, MaDiem, MaHangHienThi) INCLUDE (Domain, EventDate)
+        ON dwh.ReportFacts (LoaiGiaoDich, MaDiem, MaHangHienThi, EventDate DESC) INCLUDE (Domain)
       WITH (SORT_IN_TEMPDB = ON);
 END
 GO

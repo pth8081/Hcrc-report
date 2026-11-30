@@ -457,9 +457,10 @@ dòng, tích luỹ nhiều năm) — y hệt cách lỗi bản 9.87 đã xảy r
 hàm/truy vấn cụ thể.
 
 **Đã sửa**: thêm index MỚI `IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi`
-trên `dwh.ReportFacts (LoaiGiaoDich, MaDiem, MaHangHienThi) INCLUDE
-(Domain, EventDate)` (xem `dwh/schema.sql`) — SQL Server seek thẳng theo
-đúng 3 cột lọc/PARTITION BY của hàm, không cần key-lookup nữa.
+trên `dwh.ReportFacts (LoaiGiaoDich, MaDiem, MaHangHienThi, EventDate DESC)
+INCLUDE (Domain)` (xem `dwh/schema.sql`) — SQL Server seek thẳng theo
+đúng 3 cột lọc/PARTITION BY, không cần key-lookup nữa, VÀ đã sẵn đúng thứ
+tự `ORDER BY EventDate DESC` nên không cần Sort thêm cho window function.
 
 **Việc cần làm trên server**: chạy lại `dwh/schema.sql` trên `HCRC_DWH`
 (an toàn, chỉ tạo thêm 1 index mới, không đụng dữ liệu/index cũ). KHÔNG
