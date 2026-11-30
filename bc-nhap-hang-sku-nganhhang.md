@@ -1,0 +1,88 @@
+# Báo cáo `bc-nhap-hang-sku-nganhhang` — "Báo cáo nhập hàng theo ngành hàng - theo mã hàng"
+
+Tài liệu triển khai riêng cho báo cáo MỚI (bản 11.66, theo yêu cầu người
+dùng — "Bc nhập theo ngành hàng cần thêm siêu thị nhập và mã ncc và mã
+hàng (theo quy tắc vẫn là copy nhiều mã ncc và mã hàng tự tìm kiếm) và có
+lọc theo mã ncc và mã hàng theo kiểu copy nhiều mã để tìm kiếm"). Mirror
+ĐÚNG kiến trúc đã làm cho "Doanh thu theo ngành hàng - theo mã hàng" (xem
+"bc-doanh-thu-sku-nganhhang.md") — đọc file đó trước nếu cần hiểu bối
+cảnh chung của mẫu "domain gốc gộp sẵn → domain mới giữ chi tiết".
+
+## 1. Báo cáo này làm gì
+
+Báo cáo **"Báo cáo nhập hàng theo ngành hàng"** đã có từ trước
+(`bc-nhap-hang-nganhhang`, xem "báo cáo doanh thu-nhập hàng theo ngành
+hàng.md") CỘNG GỘP SẴN theo (siêu thị, ngành hàng, ngày) — KHÔNG lọc được
+theo Mã hàng/Mã NCC (dữ liệu đã mất khi gộp).
+
+Báo cáo MỚI này là bản XEM CHI TIẾT TỪNG MÃ HÀNG + TỪNG NHÀ CUNG CẤP (1
+dòng = 1 siêu thị + 1 mã hàng + 1 NCC + 1 ngày) của ĐÚNG domain Nhập hàng
+theo ngành hàng — cho phép lọc thêm theo **Mã hàng** và **Mã NCC** (đa
+chọn + tìm kiếm + dán danh sách nhiều mã cùng lúc, giống các báo cáo mua
+hàng/đơn đặt hàng đã có), ngoài Ngành hàng/Siêu thị/Khoảng ngày sẵn có.
+Đây là báo cáo HOÀN TOÀN MỚI, KHÔNG sửa/ảnh hưởng báo cáo gốc
+`bc-nhap-hang-nganhhang` (vẫn chạy y nguyên, không đổi gì).
+
+**Công thức Nhập hàng**: NGUYÊN BẢN giống báo cáo gốc — `dbo.STRANS`,
+`TRANS_CODE='333'` (nhập hàng mua chung qua Fuji — ĐÚNG phạm vi đã chốt ở
+"báo cáo doanh thu-nhập hàng theo ngành hàng.md", KHÔNG mở rộng thêm
+`133`), `STATUS NOT IN ('D','E')`. CHỈ KHÁC: KHÔNG gộp `SKU_ID`/`SUPP_ID`
+vào `GROUP BY` — giữ lại từng mã hàng + từng NCC làm 1 dòng riêng.
+
+⚠️ **Đánh đổi dung lượng** (giống hệt "Doanh thu theo ngành hàng - theo
+mã hàng"): VIEW gốc ra ~1 dòng/(siêu thị, ngành hàng, ngày); VIEW này ra
+~1 dòng/(siêu thị, MÃ HÀNG, NCC, ngày) — nhiều hơn hàng trăm/hàng nghìn
+lần số dòng đồng bộ mỗi ngày.
+
+⚠️ **Cột "Mã kho" hiện MÃ TRẦN (STK_ID), KHÔNG dịch tên siêu thị thật**
+(xác nhận với người dùng qua câu hỏi trực tiếp lúc làm bản này) —
+rp-server hiện CHƯA có cơ chế dịch STK_ID → tên siêu thị cho CỘT KẾT QUẢ
+hiển thị trong bảng (chỉ dịch được cho dropdown bộ lọc "Siêu thị", qua
+`translateStkViaDiemStkMapping`) — ĐÚNG giới hạn đã chấp nhận ở
+"bc-doanh-thu-sku-nganhhang.md"/`seedBanBuonChiTietReport.js`. Muốn xem
+đúng siêu thị nào, dùng bộ lọc "Siêu thị" (chọn theo tên thật) thay vì
+đọc cột "Mã kho". Nếu sau này cần cột tên siêu thị thật, đây là tính năng
+MỚI cần xây thêm ở `rp-server/lib/reportEngine.js` (áp dụng chung cho mọi
+báo cáo `directDb`), không phải riêng báo cáo này.
+
+## 2. Nguồn dữ liệu
+
+Domain `nhaphang_sku_nganhhang`, VIEW MỚI `dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG`
+trên CSDL `DSMART16` — xem đầy đủ chú thích nguồn từng cột tại:
+`deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Nhập hàng theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql`
+
+Mã NCC lấy TRỰC TIẾP từ `STRANS.SUPP_ID` trên CHÍNH dòng giao dịch nhập
+(KHÔNG cần `OUTER APPLY` "giao dịch gần nhất" như các VIEW PMH — mỗi dòng
+NHẬP đã tự mang đúng NCC của chính lần nhập đó). `SUPP_ID` có thể NULL ở
+vài dòng (LEFT JOIN `SUPPLIER`) — vẫn giữ lại dòng đó, không loại bỏ.
+
+## 3. Các bước triển khai (theo đúng thứ tự)
+
+| # | Việc | Ai làm |
+|---|---|---|
+| 1 | Chạy file `.sql` ở mục 2 trên CSDL `DSMART16` — kiểm tra ngay bằng 3 câu `SELECT` cuối file (tốc độ + đối chiếu TỔNG khớp với VIEW gốc + 1 mã hàng nhập từ nhiều NCC) | DBA |
+| 2 | Chạy `node etl/scripts/seedNhapHangSkuNganhHangSync.js` (thư mục `etl/`) — tạo job đồng bộ domain `nhaphang_sku_nganhhang`, tái dùng Nguồn dữ liệu "DSMART16 - Live" đã có | Admin etl-admin / IT-Dev |
+| 3 | Chờ job đồng bộ chạy xong ít nhất 1 lượt (etl-admin → Đồng bộ → xem "Lần chạy gần nhất") | IT/Dev |
+| 4 | Chạy `node rp-server/scripts/seedNhapHangSkuNganhHangReport.js [menuCode]` (thư mục `rp-server/`) — tạo báo cáo `bc-nhap-hang-sku-nganhhang` trong danh mục; mặc định đặt ở menu `reports-mua-hang` ("Báo cáo Mua hàng") | Admin rp-user / IT-Dev |
+| 5 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-nhap-hang-sku-nganhhang` cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin | Admin rp-user |
+
+## 4. Cách kiểm tra sau khi triển khai xong
+
+Mở báo cáo "Báo cáo nhập hàng theo ngành hàng - theo mã hàng" (menu "Báo
+cáo Mua hàng") — phải thấy đủ cột (Mã kho, Mã hàng, Tên hàng, Ngành
+hàng, Mã NCC, Tên NCC, SL nhập, Giá trị nhập), có số liệu (không rỗng
+toàn bộ).
+
+**Đối chiếu tổng với báo cáo gốc** "Báo cáo nhập hàng theo ngành hàng"
+(`bc-nhap-hang-nganhhang`) — chọn ĐÚNG 1 ngày, cộng TẤT CẢ dòng "Giá trị
+nhập" của báo cáo MỚI này PHẢI khớp TUYỆT ĐỐI tổng "Thực nhập" của báo
+cáo gốc cho CÙNG ngày đó (cùng 1 nguồn `STRANS`/`TRANS_CODE='333'`, chỉ
+khác mức độ gộp — lệch số nghĩa là có lỗi).
+
+**Kiểm tra bộ lọc**: gõ/dán nhiều mã vào ô "Mã hàng" hoặc "Mã NCC" (thử
+copy 1 danh sách mã từ Excel, dán thẳng vào ô tìm kiếm) — phải tự tách
+đúng từng mã và lọc đúng CHỈ những dòng khớp 1 trong các mã đã dán, đúng
+hành vi `SearchableSelect.jsx` đã dùng ở các báo cáo "Đơn đặt hàng".
+
+Lọc theo "Siêu thị" (chọn theo tên thật trong dropdown) — kết quả CHỈ
+còn đúng Mã kho (STK_ID) tương ứng với siêu thị đã chọn.

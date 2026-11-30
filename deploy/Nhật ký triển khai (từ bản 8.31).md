@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.66 — Báo cáo mới "Nhập hàng theo ngành hàng - theo mã hàng"
+
+**KHÔNG đụng báo cáo "Nhập hàng theo ngành hàng" hiện có** — báo cáo
+HOÀN TOÀN MỚI, domain/VIEW riêng.
+
+**Các bước**:
+1. `git pull origin main`.
+2. DBA chạy "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Nhập hàng
+   theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql" trên CSDL `DSMART16`
+   — kiểm tra ngay bằng 3 câu `SELECT` cuối file.
+3. `cd etl && node scripts/seedNhapHangSkuNganhHangSync.js` (tạo job
+   đồng bộ domain `nhaphang_sku_nganhhang`).
+4. Chờ job đồng bộ chạy xong ít nhất 1 lượt (etl-admin → Đồng bộ).
+5. `cd rp-server && node scripts/seedNhapHangSkuNganhHangReport.js`
+   (tạo báo cáo `bc-nhap-hang-sku-nganhhang`, mặc định menu "Báo cáo Mua
+   hàng").
+6. Vào rp-user → Hệ thống → Phân quyền, gán quyền xem
+   `bc-nhap-hang-sku-nganhhang` cho đúng vai trò cần dùng.
+
+**Kiểm tra**: mở báo cáo mới — đối chiếu TỔNG "Giá trị nhập" (1 ngày) với
+báo cáo gốc "Báo cáo nhập hàng theo ngành hàng" (`bc-nhap-hang-nganhhang`)
+cho CÙNG ngày đó, phải khớp TUYỆT ĐỐI. Thử dán nhiều mã vào ô "Mã hàng"/
+"Mã NCC" — phải lọc đúng.
+
+Xem "VERSION.md" mục bản 11.66.
+
+---
+
 ## 11.65 — "BRG Weekly Post": loại trừ bán buôn khỏi Số lượng/Doanh thu thực tế
 
 **Bối cảnh**: theo yêu cầu người dùng, 3 báo cáo MKT phải CÙNG quy ước

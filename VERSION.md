@@ -52,6 +52,52 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.66 — Báo cáo mới "Nhập hàng theo ngành hàng - theo mã hàng" (lọc Mã hàng/Mã NCC, dán danh sách)
+
+**Theo yêu cầu người dùng** ("Bc nhập theo ngành hàng cần thêm siêu thị
+nhập và mã ncc và mã hàng (theo quy tắc vẫn là copy nhiều mã ncc và mã
+hàng tự tìm kiếm) và có lọc theo mã ncc và mã hàng theo kiểu copy nhiều
+mã để tìm kiếm nhé") — báo cáo "Báo cáo nhập hàng theo ngành hàng"
+(`bc-nhap-hang-nganhhang`) hiện có CỘNG GỘP SẴN theo (siêu thị, ngành
+hàng, ngày), không lọc được theo Mã hàng/NCC vì dữ liệu đã mất khi gộp —
+ĐÚNG tình huống đã gặp trước đây với "Doanh thu theo ngành hàng" (xem
+"bc-doanh-thu-sku-nganhhang.md"). Người dùng xác nhận qua
+`AskUserQuestion`: (1) tạo báo cáo MỚI mirror đúng kiến trúc đó (không
+sửa báo cáo gốc), (2) cột "Mã kho" chỉ cần hiện mã trần (hệ thống chưa có
+cơ chế dịch STK_ID → tên siêu thị cho cột kết quả, chỉ dịch được cho
+dropdown bộ lọc).
+
+**Thêm báo cáo MỚI** `bc-nhap-hang-sku-nganhhang` — domain MỚI
+`nhaphang_sku_nganhhang`, VIEW MỚI `dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG`
+trên DSMART16 (nguồn `STRANS`, `TRANS_CODE='333'`, ĐÚNG phạm vi đã chốt
+cho "Nhập hàng theo ngành hàng" — không mở rộng thêm `133`) — GIỮ LẠI
+`SKU_ID`/`SUPP_ID` trong `GROUP BY` (khác VIEW gốc `V_HCRC_NHAPHANG_NGANHHANG`
+đã gộp mất 2 cột này) để lọc/hiện được theo Mã hàng VÀ Mã NCC. Mã NCC lấy
+TRỰC TIẾP từ `STRANS.SUPP_ID` trên chính dòng giao dịch nhập (không cần
+`OUTER APPLY` tìm giao dịch gần nhất như các VIEW PMH, vì mỗi dòng NHẬP
+đã tự mang đúng NCC của chính lần nhập đó).
+
+Bộ lọc "Mã hàng"/"Mã NCC" dùng ĐÚNG `SearchableSelect.jsx` dùng chung
+toàn hệ thống (multiSelect + tìm kiếm + dán danh sách nhiều mã cùng lúc,
+mirror `MA_HANG_FILTER`/`NCC_FILTER` của `seedPurchaseOrderReports.js`).
+KHÔNG đụng báo cáo/domain/VIEW "Nhập hàng theo ngành hàng" hiện có.
+
+**Thêm file**: "Thiết lập VIEW Nhập hàng theo Mã hàng-Ngành hàng
+(DSMART16 trung tâm).sql", `etl/scripts/seedNhapHangSkuNganhHangSync.js`,
+`rp-server/scripts/seedNhapHangSkuNganhHangReport.js`,
+`bc-nhap-hang-sku-nganhhang.md`. Sửa `hướng_dẫn_báo_cáo.md` (thêm dòng
+danh mục).
+
+**Triển khai**: (1) DBA chạy file `.sql` VIEW trên `DSMART16`; (2)
+`node etl/scripts/seedNhapHangSkuNganhHangSync.js` (thư mục `etl/`); (3)
+`node rp-server/scripts/seedNhapHangSkuNganhHangReport.js` (thư mục
+`rp-server/`); (4) gán quyền xem báo cáo `bc-nhap-hang-sku-nganhhang`
+(Hệ thống → Phân quyền) — mặc định KHÔNG ai xem được, kể cả admin.
+
+**Kiểm tra**: đối chiếu TỔNG "Giá trị nhập" của báo cáo mới (1 ngày) PHẢI
+khớp TUYỆT ĐỐI tổng "Thực nhập" của báo cáo gốc `bc-nhap-hang-nganhhang`
+cho CÙNG ngày đó (cùng nguồn, chỉ khác mức độ gộp).
+
 ## 11.65 — "BRG Weekly Post": loại trừ bán buôn khỏi Số lượng/Doanh thu thực tế (đồng bộ quy ước 3 báo cáo MKT)
 
 **Theo yêu cầu người dùng** ("kiểm tra những cái mẫu báo cáo của
