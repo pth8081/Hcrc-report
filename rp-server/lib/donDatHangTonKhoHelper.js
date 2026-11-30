@@ -122,29 +122,35 @@ async function queryDaNhapHomNayNcc(pool, today) {
   return result.recordset;
 }
 
-// loadLatestNccReceivedByEntity (bản 10.3, theo yêu cầu người dùng —
-// "Core stock = 0" thêm Mã NCC/Tên NCC TỰ ĐỘNG) — khác hẳn
-// loadDonDatHangPendingReceivedByEntity() ở trên (dùng cho "Chờ nhập/Đã
-// nhập (NCC)", có cửa sổ `pendingWindowDays`): ở đây lấy NHÀ CUNG CẤP ĐÃ
-// TỪNG NHẬP (`LoaiGiaoDich='333'`) đúng mã hàng đó, dòng GẦN NHẤT TRONG
-// SỐ ĐÃ CÓ — KHÔNG giới hạn trong khung ngày gần đây (mặt hàng Core có
-// thể tồn tại lâu, lâu chưa nhập lại — người dùng xác nhận bản 10.3
-// "không phải NCC nhập gần nhất [trong 1 khung ngày hẹp] vì có thể mã
-// hàng tồn tại lâu rồi và lâu chưa nhập") — KHÁC "NCC đặt/mua gần đây"
-// (lọc theo dòng `133`) mà người dùng đã chỉ rõ KHÔNG phải ý muốn.
+// loadLatestReceivedDateByEntity (bản 10.3, theo yêu cầu người dùng —
+// "Core stock = 0" thêm NGÀY NHẬP CUỐI tự động) — lấy NGÀY của lần NHẬP
+// (`LoaiGiaoDich='333'`) GẦN NHẤT TRONG SỐ ĐÃ CÓ cho đúng mã hàng đó —
+// KHÔNG giới hạn trong khung ngày gần đây (mặt hàng Core có thể tồn tại
+// lâu, lâu chưa nhập lại — người dùng xác nhận bản 10.3 "không phải NCC
+// nhập gần nhất [trong 1 khung ngày hẹp] vì có thể mã hàng tồn tại lâu
+// rồi và lâu chưa nhập", CÙNG LÝ DO áp dụng cho ngày nhập cuối).
+//
+// SỬA bản 11.61 (theo yêu cầu người dùng, kèm file Excel export thật —
+// "Ngày nhập cuối" trong báo cáo "Core stock = 0" luôn RỖNG vì
+// `lastReceivedDomain: 'core_ngay_nhap_cuoi'` KHAI SẴN tên domain nhưng
+// CHƯA TỪNG có job/VIEW thật nào đồng bộ domain đó — "Bỏ cột mã ncc, nhà
+// cung cấp và luồng giao hàng") — HÀM NÀY đổi mục đích từ "tra Mã NCC/Tên
+// NCC" (KHÔNG còn dùng, đã bỏ 3 cột đó khỏi báo cáo — xem
+// lib/coreZeroStockRunner.js) sang TRẢ VỀ NGÀY NHẬP CUỐI, dùng CHUNG ĐÚNG
+// nguồn dữ liệu `don_dat_hang` đã có sẵn (không cần DBA xây VIEW/job mới).
 //
 // ‼️ LƯU Ý HIỆU NĂNG ‼️ domain `don_dat_hang` có "Giữ lịch sử theo ngày"
 // (KeepHistory=1), có thể tích luỹ RẤT NHIỀU dòng qua nhiều năm — quét
 // KHÔNG giới hạn ngày (đúng yêu cầu nghiệp vụ, không bounded được) có thể
 // CHẬM trên domain lớn. ĐÃ XẢY RA (bản 11.51, báo cáo người dùng "Core
 // stock = 0" tải rất chậm) — lọc/PARTITION BY ĐÃ ĐƯỢC chuyển sang cột
-// persisted-như-không-PERSISTED LoaiGiaoDich/MaDiem/MaHangHienThi/MaNCC
-// (xem dwh/schema.sql), SQL Server seek thẳng theo `LoaiGiaoDich='333'`
-// (tập con NHỎ HƠN NHIỀU so với TOÀN domain gồm cả dòng đặt 130/133/330)
-// thay vì quét hết + tính JSON_VALUE() từng dòng — vẫn KHÔNG giới hạn ngày
-// (đúng yêu cầu nghiệp vụ), chỉ đổi CÁCH LỌC/PARTITION cho nhanh hơn, không
-// đổi kết quả.
-async function loadLatestNccReceivedByEntity(pool) {
+// persisted-như-không-PERSISTED LoaiGiaoDich/MaDiem/MaHangHienThi (xem
+// dwh/schema.sql), SQL Server seek thẳng theo `LoaiGiaoDich='333'` (tập
+// con NHỎ HƠN NHIỀU so với TOÀN domain gồm cả dòng đặt 130/133/330) thay
+// vì quét hết + tính JSON_VALUE() từng dòng — vẫn KHÔNG giới hạn ngày
+// (đúng yêu cầu nghiệp vụ), chỉ đổi CÁCH LỌC/PARTITION cho nhanh hơn,
+// không đổi kết quả.
+async function loadLatestReceivedDateByEntity(pool) {
   const req = pool.request();
   req.input('domain', sql.VarChar(50), DON_DAT_HANG_DOMAIN);
   const result = await req.query(`
@@ -152,8 +158,6 @@ async function loadLatestNccReceivedByEntity(pool) {
       SELECT
         MaDiem AS BuId,
         MaHangHienThi AS SkuCode,
-        MaNCC,
-        JSON_VALUE(Dimensions, '$.TenNCC') AS TenNCC,
         EventDate,
         ROW_NUMBER() OVER (
           PARTITION BY MaDiem, MaHangHienThi
@@ -164,18 +168,17 @@ async function loadLatestNccReceivedByEntity(pool) {
         AND LoaiGiaoDich = '333'
         AND MaHangHienThi IS NOT NULL
     )
-    SELECT BuId, SkuCode, MaNCC, TenNCC FROM Nhap333 WHERE rn = 1
+    SELECT BuId, SkuCode, EventDate FROM Nhap333 WHERE rn = 1
   `);
   return result.recordset;
 }
 
 // Dịch (BU_ID, SkuCode) -> EntityCode "<STK_ID>_<SkuCode>", trả Map thẳng
-// {maNCC, tenNCC} (KHÁC expandToEntityMap() bên dưới — đó dành cho số
-// lượng, đây là 2 trường chuỗi) — dùng CHUNG diemMapping ĐÃ NẠP SẴN từ
-// nơi gọi (coreZeroStockRunner.js đã tự nạp cho mục đích khác, tránh nạp
-// lại 2 lần/lượt chạy).
-async function loadLatestNccReceivedMapByEntity(pool, diemMapping) {
-  const rows = await loadLatestNccReceivedByEntity(pool);
+// EventDate (ngày nhập cuối) — dùng CHUNG diemMapping ĐÃ NẠP SẴN từ nơi
+// gọi (coreZeroStockRunner.js đã tự nạp cho mục đích khác, tránh nạp lại
+// 2 lần/lượt chạy).
+async function loadLatestReceivedDateMapByEntity(pool, diemMapping) {
+  const rows = await loadLatestReceivedDateByEntity(pool);
   const buIdToMaDiem = new Map();
   for (const [maDiem, info] of diemMapping) {
     if (info.buId) buIdToMaDiem.set(info.buId, maDiem);
@@ -188,7 +191,7 @@ async function loadLatestNccReceivedMapByEntity(pool, diemMapping) {
     const info = diemMapping.get(maDiem);
     if (!info || !info.maStkMoi.length) continue;
     for (const stk of info.maStkMoi) {
-      map.set(`${stk}_${row.SkuCode}`, { maNCC: row.MaNCC || null, tenNCC: row.TenNCC || null });
+      map.set(`${stk}_${row.SkuCode}`, row.EventDate);
     }
   }
   return map;
@@ -241,4 +244,4 @@ async function loadDonDatHangPendingReceivedByEntity(pool, { today, pendingWindo
   };
 }
 
-module.exports = { loadDonDatHangPendingReceivedByEntity, DEFAULT_PENDING_WINDOW_DAYS, loadLatestNccReceivedMapByEntity };
+module.exports = { loadDonDatHangPendingReceivedByEntity, DEFAULT_PENDING_WINDOW_DAYS, loadLatestReceivedDateMapByEntity };

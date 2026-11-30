@@ -52,6 +52,43 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.61 — "Core stock = 0": sửa "Ngày nhập cuối" (luôn rỗng), bỏ 3 cột Mã NCC/Nhà cung cấp/Luồng giao hàng
+
+**Theo yêu cầu người dùng**, kèm file Excel export thật của "Core stock =
+0 (Mart)" — "Bạn thêm các thông tin ngày nhập cuối cùng của mã hàng nhé.
+Bỏ cột mã ncc, nhà cung cấp và luồng giao hàng."
+
+**Phát hiện lỗi thật**: cột "Ngày nhập cuối" trong báo cáo "Core stock =
+0" LUÔN RỖNG trên thực tế (xác nhận qua file export) — cơ chế cũ
+(`lastReceivedDomain: 'core_ngay_nhap_cuoi'`, bản 9.x) chỉ khai SẴN TÊN 1
+domain quy ước, nhưng CHƯA TỪNG có DBA xây VIEW/job thật nào đồng bộ
+domain đó — tính năng CHƯA TỪNG được dựng xong, không phải lỗi phát sinh
+mới.
+
+**Sửa**: ĐỔI nguồn "Ngày nhập cuối" sang domain `don_dat_hang` ĐÃ CÓ SẴN
+(đã đồng bộ cho 6 báo cáo "Đơn đặt hàng"/"Đơn nhập hàng") — ĐÚNG mẫu cơ
+chế "Mã NCC tự động" (bản 10.3) vốn đã tái dùng domain này thành công cho
+chính báo cáo "Core stock = 0" — lấy ngày của lần NHẬP (`333`) GẦN NHẤT
+trong số đã có, KHÔNG cần DBA xây VIEW/job mới. Cấu hình mới:
+`useDonDatHangForNgayNhapCuoi: true` (THAY `lastReceivedDomain` đã bỏ
+hẳn).
+
+**Bỏ 3 cột theo yêu cầu**: Mã NCC, Nhà cung cấp, Luồng giao hàng — không
+nằm trong khuôn file mẫu Excel gốc (chỉ thêm sau theo yêu cầu riêng bản
+9.46). Cơ chế "Mã NCC tự động" (bản 10.3, cũng dùng domain `don_dat_hang`)
+bị GỠ BỎ theo — hàm `loadLatestNccReceivedMapByEntity()` đổi mục đích
+thành `loadLatestReceivedDateMapByEntity()` (cùng khoá nối, đổi sang trả
+về ngày thay vì Mã NCC/Tên NCC). Trang "Danh sách hàng Core" (upload)
+KHÔNG đổi gì — vẫn cho khai các cột đó khi upload, chỉ là báo cáo không
+còn hiển thị lại.
+
+**Sửa**: `lib/coreZeroStockRunner.js`, `lib/donDatHangTonKhoHelper.js`,
+`scripts/seedCoreZeroStockReports.js`, `bc-core-ton-kho-0.md`.
+
+**Lưu ý triển khai**: CHỈ cần chạy lại `node scripts/seedCoreZeroStockReports.js`
+(cập nhật `DefinitionJson` của 2 báo cáo đã có) + `pm2 restart
+hcrc-rp-server` — KHÔNG cần DBA làm gì (không có VIEW/job mới).
+
 ## 11.60 — "Full Barcode"/"Trạng thái mã hàng theo kho" đủ toàn bộ cột file mẫu + phát hiện bảng SPPRICE
 
 **Theo yêu cầu người dùng** — "Bảng spprice có thuế nhập nhé bạn", rồi

@@ -14,7 +14,10 @@
 // Cột hiển thị KHỚP ĐÚNG khuôn file mẫu "Stock_Core_....xlsx" khách hàng
 // đang dùng (Mã điểm/Mã kho/Tên kho/Mã hàng/Tên hàng/Đvt/Mã ngành/Tên
 // ngành/Tồn Kho/Ngày bán cuối/Ngày nhập cuối/SL đang đặt/Ngày đặt/Mã đang
-// đặt) — xem bc-core-ton-kho-0.md mục "So khớp với file mẫu Excel".
+// đặt) — xem bc-core-ton-kho-0.md mục "So khớp với file mẫu Excel". SỬA
+// bản 11.61 (theo yêu cầu người dùng, kèm file Excel export thật) — BỎ 3
+// cột "Mã NCC"/"Nhà cung cấp"/"Luồng giao hàng" (không nằm trong khuôn
+// file mẫu gốc này, chỉ thêm sau theo yêu cầu riêng bản 9.46 — nay bỏ lại).
 //
 // Các bước:
 //   1. Nạp bản đầy đủ danh sách Core (MaHang + mh/tenHang/dvt/maNganh/
@@ -38,16 +41,15 @@
 //        "SL đang đặt"/"Ngày đặt" (measure + EventDate của dòng gần nhất)
 //        VÀ "Mã đang đặt" (0/1, tự suy ra từ SL đang đặt > 0) — THUẦN THAM
 //        KHẢO, không ảnh hưởng việc lọc tồn=0.
-//      - lastReceivedDomain (measure 'SoLuongDaNhap') — hiển thị thêm
-//        "Ngày nhập cuối" (EventDate của dòng gần nhất, KHÔNG giới hạn
-//        "hôm nay" — khác 4 domain "Đã nhập hôm nay" ở topZeroStock).
-//      - useDonDatHangForNcc (bản 10.3, theo yêu cầu người dùng) — TỰ
-//        ĐỘNG lấy Mã NCC/Tên NCC từ domain don_dat_hang (nhà cung cấp đã
-//        TỪNG NHẬP mã hàng đó, dòng NHẬP gần nhất TRONG SỐ ĐÃ CÓ, KHÔNG
-//        giới hạn khung ngày gần đây — xem lib/donDatHangTonKhoHelper.js:
-//        loadLatestNccReceivedMapByEntity()) — CHỈ dùng khi dòng Core đó
-//        CHƯA khai tay maNCC/tenNCC trong "Danh sách hàng Core" (khai tay
-//        LUÔN ưu tiên hơn, coi là admin chủ động ghi đè).
+//      - useDonDatHangForNgayNhapCuoi (bản 11.61, THAY `lastReceivedDomain`
+//        — domain đó KHAI SẴN TÊN nhưng CHƯA TỪNG có job/VIEW thật đồng bộ,
+//        "Ngày nhập cuối" luôn rỗng trên thực tế) — hiển thị thêm "Ngày
+//        nhập cuối", TỰ ĐỘNG lấy từ domain `don_dat_hang` ĐÃ CÓ SẴN (ngày
+//        của lần NHẬP gần nhất TRONG SỐ ĐÃ CÓ, KHÔNG giới hạn khung ngày
+//        gần đây — xem lib/donDatHangTonKhoHelper.js:
+//        loadLatestReceivedDateMapByEntity()), KHÔNG cần DBA xây VIEW/job
+//        mới nào — ĐÚNG nguyên tắc tái dùng domain này đã áp dụng cho "Chờ
+//        nhập/Đã nhập (NCC)" ở topSellingZeroStockRunner.js.
 //   6. "Ngày bán cuối" LUÔN hiển thị (không tuỳ chọn, đọc từ
 //      definition.salesDomain đã bắt buộc cấu hình) — ngày gần nhất mặt
 //      hàng đó CÓ bán tại đúng kho, không giới hạn khoảng thời gian.
@@ -58,8 +60,8 @@
 //
 // DefinitionJson bắt buộc: { loaiDiem: 'MART'|'MINIMART', stockDomain,
 // salesDomain, chainDomain }. Tuỳ chọn: threshold (mặc định 0), dataSourceId,
-// lockAllDomain, lockByStoreDomain, pendingOrderDomain, lastReceivedDomain,
-// useDonDatHangForNcc (bản 10.3, boolean).
+// lockAllDomain, lockByStoreDomain, pendingOrderDomain,
+// useDonDatHangForNgayNhapCuoi (bản 11.61, boolean).
 //
 // filterValues: { branches: [STK_ID,...] (rỗng/bỏ trống = tất cả STK_ID
 // thuộc đúng loaiDiem) }.
@@ -72,7 +74,7 @@ const {
 const { loadCoreItemListByKho, getLastLoadError } = require('./coreItemList');
 const { loadDiemStkMapping } = require('./diemStkMapping');
 const { assignSttIfPresent } = require('./reportCellFormat');
-const { loadLatestNccReceivedMapByEntity } = require('./donDatHangTonKhoHelper');
+const { loadLatestReceivedDateMapByEntity } = require('./donDatHangTonKhoHelper');
 
 async function resolvePool(definition) {
   if (definition.dataSourceId) return getPoolForDataSource(definition.dataSourceId);
@@ -93,17 +95,10 @@ function describeColumns(definition) {
     { key: 'dvt', label: 'Đvt', width: 0.6 },
     { key: 'maNganh', label: 'Mã ngành', width: 0.8 },
     { key: 'tenNganh', label: 'Tên ngành', width: 1.4 },
-    // maNCC/tenNCC/luongGiaoHang (bản 9.46, theo yêu cầu người dùng — lấy từ
-    // chính file "Danh sách hàng Core" đã upload, xem etl/lib/coreItemListImport.js)
-    // — THUẦN THAM KHẢO, không ảnh hưởng việc lọc tồn=0, có thể để trống nếu
-    // dòng Core đó không khai (không bắt buộc).
-    { key: 'maNCC', label: 'Mã NCC', width: 0.8 },
-    { key: 'tenNCC', label: 'Nhà cung cấp', width: 1.4 },
-    { key: 'luongGiaoHang', label: 'Luồng giao hàng', width: 1 },
     { key: 'tonKho', label: 'Tồn Kho', width: 0.8 },
     { key: 'ngayBanCuoi', label: 'Ngày bán cuối', width: 1 }
   ];
-  if (definition.lastReceivedDomain) columns.push({ key: 'ngayNhapCuoi', label: 'Ngày nhập cuối', width: 1 });
+  if (definition.useDonDatHangForNgayNhapCuoi) columns.push({ key: 'ngayNhapCuoi', label: 'Ngày nhập cuối', width: 1 });
   if (definition.pendingOrderDomain) {
     columns.push({ key: 'slDangDat', label: 'SL đang đặt', width: 0.8 });
     columns.push({ key: 'ngayDat', label: 'Ngày đặt', width: 0.9 });
@@ -309,16 +304,16 @@ async function runCoreZeroStockReport(definition, filterValues = {}) {
   ]);
 
   // Bước 5+6 (tuỳ chọn).
-  const [lockAllByEntity, lockByStoreByEntity, pendingOrderByEntity, lastReceivedByEntity, lastSaleByEntity, autoNccByEntity] = await Promise.all([
+  const [lockAllByEntity, lockByStoreByEntity, pendingOrderByEntity, lastSaleByEntity, ngayNhapCuoiByEntity] = await Promise.all([
     definition.lockAllDomain ? loadLatestMeasure(pool, definition.lockAllDomain, entityCodes, 'KhoaAll') : Promise.resolve(new Map()),
     definition.lockByStoreDomain ? loadLatestMeasure(pool, definition.lockByStoreDomain, entityCodes, 'KhoaTheoKho') : Promise.resolve(new Map()),
     definition.pendingOrderDomain ? loadLatestMeasureWithDate(pool, definition.pendingOrderDomain, entityCodes, 'SoLuongDangDat') : Promise.resolve(new Map()),
-    definition.lastReceivedDomain ? loadLatestMeasureWithDate(pool, definition.lastReceivedDomain, entityCodes, 'SoLuongDaNhap') : Promise.resolve(new Map()),
     loadLatestMeasureWithDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan'),
-    // useDonDatHangForNcc (bản 10.3) — quét TOÀN BỘ domain don_dat_hang
-    // (không theo entityCodes của báo cáo này, vì khoá nối khác nhau —
-    // xem loadLatestNccReceivedMapByEntity()), chỉ gọi khi bật cờ.
-    definition.useDonDatHangForNcc ? loadLatestNccReceivedMapByEntity(pool, diemMapping) : Promise.resolve(new Map())
+    // useDonDatHangForNgayNhapCuoi (bản 11.61) — quét TOÀN BỘ domain
+    // don_dat_hang (không theo entityCodes của báo cáo này, vì khoá nối
+    // khác nhau — xem loadLatestReceivedDateMapByEntity()), chỉ gọi khi
+    // bật cờ.
+    definition.useDonDatHangForNgayNhapCuoi ? loadLatestReceivedDateMapByEntity(pool, diemMapping) : Promise.resolve(new Map())
   ]);
 
   const rows = [];
@@ -334,7 +329,6 @@ async function runCoreZeroStockReport(definition, filterValues = {}) {
     if (lockAllByEntity.get(c.entityCode) === 1 || lockByStoreByEntity.get(c.entityCode) === 1) { lockedCount += 1; continue; }
 
     const pendingOrder = pendingOrderByEntity.get(c.entityCode);
-    const lastReceived = lastReceivedByEntity.get(c.entityCode);
     const lastSale = lastSaleByEntity.get(c.entityCode);
     // maDiem (bản 9.46) — ƯU TIÊN đúng mã điểm NGƯỜI DÙNG đã khai trong file
     // Core upload (coreRef.maDiem — vì đó là nguồn trực tiếp nhất, không qua
@@ -348,10 +342,6 @@ async function runCoreZeroStockReport(definition, filterValues = {}) {
     // cáo LDTD/HCRC); KHÔNG tìm thấy (mã Điểm chưa khai ánh xạ) thì dùng lại
     // TenChiNhanh tự động như trước, không đổi hành vi cũ.
     const diemInfo = effectiveMaDiem ? diemMapping.get(effectiveMaDiem) : null;
-    // useDonDatHangForNcc (bản 10.3) — CHỈ dùng làm dự phòng khi dòng Core
-    // đó CHƯA khai tay maNCC/tenNCC trong "Danh sách hàng Core" (khai tay
-    // luôn ưu tiên hơn — xem header comment ở trên).
-    const autoNcc = (!c.coreRef.maNCC && !c.coreRef.tenNCC) ? autoNccByEntity.get(c.entityCode) : null;
     rows.push({
       maDiem: effectiveMaDiem,
       maKho: c.MaChiNhanh,
@@ -361,13 +351,10 @@ async function runCoreZeroStockReport(definition, filterValues = {}) {
       dvt: c.coreRef.dvt || null,
       maNganh: c.coreRef.maNganh || null,
       tenNganh: c.coreRef.tenNganh || null,
-      maNCC: c.coreRef.maNCC || (autoNcc ? autoNcc.maNCC : null) || null,
-      tenNCC: c.coreRef.tenNCC || (autoNcc ? autoNcc.tenNCC : null) || null,
-      luongGiaoHang: c.coreRef.luongGiaoHang || null,
       tonKho: estimatedStock,
       ngayBanCuoi: lastSale ? formatDateOnly(lastSale.eventDate) : null,
-      ...(definition.lastReceivedDomain ? {
-        ngayNhapCuoi: lastReceived ? formatDateOnly(lastReceived.eventDate) : null
+      ...(definition.useDonDatHangForNgayNhapCuoi ? {
+        ngayNhapCuoi: formatDateOnly(ngayNhapCuoiByEntity.get(c.entityCode) || null)
       } : {}),
       ...(definition.pendingOrderDomain ? {
         slDangDat: pendingOrder ? pendingOrder.value : null,

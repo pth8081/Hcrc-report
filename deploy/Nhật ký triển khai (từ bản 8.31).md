@@ -14,6 +14,32 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.61 — "Core stock = 0": sửa "Ngày nhập cuối" (luôn rỗng), bỏ 3 cột Mã NCC/Nhà cung cấp/Luồng giao hàng
+
+**KHÔNG có bước DBA** — thuần sửa code `rp-server` + cấu hình lại báo cáo
+đã có (không VIEW/job mới).
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedCoreZeroStockReports.js` (cập nhật
+   `DefinitionJson` của 2 báo cáo `bc-core-ton-kho-0-mart`/`-minimart` đã
+   có — bỏ `lastReceivedDomain`, thêm `useDonDatHangForNgayNhapCuoi: true`,
+   không cần đổi menu).
+3. `pm2 restart hcrc-rp-server` (nạp lại `lib/coreZeroStockRunner.js`/
+   `lib/donDatHangTonKhoHelper.js`).
+
+**Kiểm tra**:
+1. Mở "Core stock = 0 (Mart)" / "(Minimart)" — KHÔNG còn 3 cột "Mã NCC"/
+   "Nhà cung cấp"/"Luồng giao hàng".
+2. Cột "Ngày nhập cuối" phải có dữ liệu thật ở các mã hàng đã TỪNG nhập
+   qua NCC (dòng `333` trong domain `don_dat_hang`) — trống ở mã hàng
+   chưa từng nhập qua NCC (chỉ điều chuyển nội bộ) là bình thường, không
+   phải lỗi.
+
+Xem "VERSION.md" mục bản 11.61.
+
+---
+
 ## 11.60 — Thêm cột Thuế Nhập (SPPRICE.TAX_CODE) — đủ toàn bộ cột file mẫu PMH
 
 **Có bước DBA** — sửa LẠI 2 VIEW đã có (không tạo VIEW mới).

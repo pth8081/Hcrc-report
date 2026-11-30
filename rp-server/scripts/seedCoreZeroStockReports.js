@@ -14,14 +14,16 @@
 //      nào, KHÔNG cần job/VIEW mới.
 //   3. Admin đã upload danh sách hàng Core (etl-admin → "Danh sách hàng
 //      Core") cho đúng LoaiĐiểm — không upload thì báo cáo luôn trả rỗng.
-//   4. (Tuỳ chọn) job/domain "Khóa All"/"Khóa theo kho"/"SL đang đặt"/
-//      "Ngày nhập cuối" nếu muốn loại hàng đang khoá / hiển thị thêm cột
-//      tham khảo — xem bc-core-ton-kho-0.md.
-//   5. Mã NCC/Tên NCC (bản 10.3) — TỰ ĐỘNG lấy từ domain "don_dat_hang" khi
-//      dòng Core chưa khai tay (useDonDatHangForNcc, xem bc-core-ton-kho-0.md).
-//      Domain "don_dat_hang" đã có sẵn (bc-don-dat-hang.md) — không cần job
-//      riêng, nhưng NẾU job đó chưa từng đồng bộ với cột MaHangHienThi (bản
-//      9.95) thì cần chạy etl/scripts/resyncDonDatHangLiveForSkuCode.js 1 lần.
+//   4. (Tuỳ chọn) job/domain "Khóa All"/"Khóa theo kho"/"SL đang đặt" nếu
+//      muốn loại hàng đang khoá / hiển thị thêm cột tham khảo — xem
+//      bc-core-ton-kho-0.md.
+//   5. "Ngày nhập cuối" (bản 11.61, THAY cơ chế `lastReceivedDomain` cũ —
+//      domain đó CHƯA TỪNG có job thật, cột luôn rỗng) — TỰ ĐỘNG lấy từ
+//      domain "don_dat_hang" (useDonDatHangForNgayNhapCuoi, xem
+//      bc-core-ton-kho-0.md). Domain "don_dat_hang" đã có sẵn
+//      (bc-don-dat-hang.md) — không cần job riêng, nhưng NẾU job đó chưa
+//      từng đồng bộ với cột MaHangHienThi (bản 9.95) thì cần chạy
+//      etl/scripts/resyncDonDatHangLiveForSkuCode.js 1 lần.
 //
 // CHƯA gán quyền xem (Hệ thống → Phân quyền) — admin tự làm sau.
 //
@@ -38,10 +40,12 @@ const REPORTS = [
 // Khớp CHÍNH XÁC tên domain đã dùng ở bc-ton-kho-0.md (banhang_sku/
 // tonkho_sku) và hướng_dẫn_báo_cáo.md mục 1 (doanhthu_chinhanh) — đổi tên
 // domain khác lúc tạo job etl-admin thì phải sửa lại đúng tương ứng ở đây.
-// 4 domain tuỳ chọn (khoaAll/khoaTheoKho/choDat/ngayNhapCuoi) CHƯA có job
-// thật nào — để sẵn tên quy ước, DBA/admin tự tạo VIEW/job khi cần (xem
+// 3 domain tuỳ chọn (khoaAll/khoaTheoKho/choDat) CHƯA có job thật nào — để
+// sẵn tên quy ước, DBA/admin tự tạo VIEW/job khi cần (xem
 // bc-core-ton-kho-0.md) — không tạo thì báo cáo vẫn chạy bình thường, chỉ
-// là không lọc khoá/không có các cột tham khảo tương ứng.
+// là không lọc khoá/không có các cột tham khảo tương ứng. "Ngày nhập cuối"
+// (bản 11.61) KHÔNG cần job riêng nữa — đọc thẳng domain "don_dat_hang" đã
+// có sẵn (useDonDatHangForNgayNhapCuoi).
 function buildDefinition({ loaiDiem, title }) {
   return {
     title,
@@ -52,14 +56,15 @@ function buildDefinition({ loaiDiem, title }) {
     lockAllDomain: 'core_khoa_all',
     lockByStoreDomain: 'core_khoa_theo_kho',
     pendingOrderDomain: 'core_dang_dat',
-    lastReceivedDomain: 'core_ngay_nhap_cuoi',
     threshold: 0,
-    // useDonDatHangForNcc (bản 10.3, theo yêu cầu người dùng) — TỰ ĐỘNG lấy
-    // Mã NCC/Tên NCC từ domain "don_dat_hang" (đã đồng bộ sẵn cho 6 báo cáo
-    // "Đơn đặt hàng"/"Đơn nhập hàng") khi dòng Core đó CHƯA khai tay cột Mã
-    // NCC/Tên NCC trong "Danh sách hàng Core" — xem lib/coreZeroStockRunner.js
-    // và lib/donDatHangTonKhoHelper.js:loadLatestNccReceivedMapByEntity().
-    useDonDatHangForNcc: true,
+    // useDonDatHangForNgayNhapCuoi (bản 11.61, theo yêu cầu người dùng, THAY
+    // `lastReceivedDomain: 'core_ngay_nhap_cuoi'` — domain đó khai sẵn tên
+    // nhưng CHƯA TỪNG có job/VIEW thật nào đồng bộ, "Ngày nhập cuối" luôn
+    // rỗng trên thực tế) — TỰ ĐỘNG lấy Ngày nhập cuối từ domain
+    // "don_dat_hang" ĐÃ CÓ SẴN (đã đồng bộ sẵn cho 6 báo cáo "Đơn đặt hàng"/
+    // "Đơn nhập hàng") — xem lib/coreZeroStockRunner.js và
+    // lib/donDatHangTonKhoHelper.js:loadLatestReceivedDateMapByEntity().
+    useDonDatHangForNgayNhapCuoi: true,
     filters: [
       {
         // optionsSource.coreZeroStockBranches (bản 9.54, theo yêu cầu
@@ -136,7 +141,7 @@ async function main() {
   console.log('   3. Cần đã có job banhang_sku/tonkho_sku (bc-ton-kho-0.md) + doanh thu chi');
   console.log('      nhánh có Dimension "chain" (hướng_dẫn_báo_cáo.md mục 1) — xem đầy đủ ở');
   console.log('      bc-core-ton-kho-0.md.');
-  console.log('   4. Mã NCC/Tên NCC tự động (bản 10.3) dùng domain "don_dat_hang" đã có sẵn —');
+  console.log('   4. "Ngày nhập cuối" tự động (bản 11.61) dùng domain "don_dat_hang" đã có sẵn —');
   console.log('      nếu job đó chưa đồng bộ MaHangHienThi (bản 9.95), chạy 1 lần');
   console.log('      etl/scripts/resyncDonDatHangLiveForSkuCode.js --confirm.');
   process.exit(0);

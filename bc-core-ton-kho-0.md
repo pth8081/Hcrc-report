@@ -50,7 +50,7 @@ nghĩa nghiệp vụ với người xem báo cáo):
 | — (đã lọc, không hiện cột) | Khóa theo kho | Như trên |
 | Tồn Kho | Tồn Kho | |
 | Ngày bán cuối | Ngày bán cuối | LUÔN hiện (không tuỳ chọn) |
-| Ngày nhập cuối | Ngày nhập cuối | Tuỳ chọn — cần khai `lastReceivedDomain` |
+| Ngày nhập cuối | Ngày nhập cuối | Tuỳ chọn — cần bật `useDonDatHangForNgayNhapCuoi` (bản 11.61, dùng domain `don_dat_hang` đã có sẵn, KHÔNG cần VIEW/job riêng) |
 | SL đang đặt | SL đang đặt | Tuỳ chọn — cần khai `pendingOrderDomain` |
 | Ngày đặt | Ngày đặt | Tuỳ chọn — đi kèm SL đang đặt |
 | Mã đang đặt | Mã đang đặt | Tuỳ chọn — tự suy ra = 1 nếu SL đang đặt > 0 |
@@ -73,7 +73,7 @@ trong yêu cầu ban đầu).
 | 1 | Đã có 2 job `banhang_sku`/`tonkho_sku` chưa? — chạy `node scripts/seedZeroStockSkuSync.js` (thư mục `etl`) nếu chưa có | Admin etl-admin / IT-Dev (dùng lại từ `bc-ton-kho-0.md`, KHÔNG tạo job mới) |
 | 2 | Đã có job doanh thu chi nhánh với Dimension `chain` chưa? | Admin etl-admin (dùng lại, KHÔNG tạo job mới) |
 | 3 | Khai danh sách hàng Core (Mart + Minimart) | Admin etl-admin |
-| 4 | (Tuỳ chọn) Khóa All/Khóa theo kho/SL đang đặt/Ngày nhập cuối | DBA + Admin etl-admin |
+| 4 | (Tuỳ chọn) Khóa All/Khóa theo kho/SL đang đặt | DBA + Admin etl-admin |
 | 5 | Chạy script tạo 2 báo cáo | IT/Dev |
 | 6 | Gán quyền xem 2 báo cáo + quyền Sửa trang "Danh sách hàng Core" | Admin rp-user/etl-admin |
 | 7 | Kiểm tra báo cáo có số liệu | IT/Dev |
@@ -134,11 +134,15 @@ upload 1 sheet "Core Mart") thì danh sách hiện tại của loại điểm ki
 Có nút **"Xuất tất cả (Excel)"** để tải lại đúng danh sách đang lưu (cùng
 khuôn file mẫu) — dùng để đối chiếu/chỉnh sửa rồi upload lại.
 
-## Bước 4 (TUỲ CHỌN) — Khóa All / Khóa theo kho / SL đang đặt / Ngày nhập cuối
+## Bước 4 (TUỲ CHỌN) — Khóa All / Khóa theo kho / SL đang đặt
 
 Bỏ qua bước này thì 2 báo cáo VẪN CHẠY BÌNH THƯỜNG, chỉ là không lọc được
 mặt hàng đang khoá và không có các cột tham khảo "SL đang đặt"/"Ngày
-đặt"/"Mã đang đặt"/"Ngày nhập cuối".
+đặt"/"Mã đang đặt".
+
+**"Ngày nhập cuối" KHÔNG còn ở bước này** (bản 11.61 — xem mục "Ngày nhập
+cuối tự động" bên dưới, dùng domain `don_dat_hang` đã có sẵn, không cần
+VIEW/job riêng nữa).
 
 ```sql
 -- "Khóa All"/"Khóa theo kho" — Measures = 1 nghĩa là ĐANG khoá (mặt hàng bị
@@ -174,29 +178,34 @@ FROM dbo.RV_ORDER
 WHERE STATUS <> 'X'
 GROUP BY STK_ID, SKU_ID, CAST(ORDER_DT AS DATE);
 
--- "Ngày nhập cuối" — ngày GẦN NHẤT mặt hàng được nhập kho (bất kỳ lúc nào,
--- KHÔNG giới hạn "hôm nay" — khác 4 domain "Đã nhập hôm nay" ở
--- bc-ton-kho-0.md). Có thể dùng lại đúng nguồn RV_ORDER/DLVTRANS đã có,
--- chỉ cần giữ lịch sử nhiều ngày (không SUM về 1 dòng "hôm nay").
-CREATE VIEW dbo.vw_NgayNhapCuoiTheoSKU AS
-SELECT
-    STK_ID + '_' + CAST(SKU_ID AS VARCHAR(50)) AS MaThucThe,
-    CAST(DELIVER_DT AS DATE) AS EventDate,
-    SUM(QTY) AS SoLuongDaNhap,
-    MAX(UPDATED) AS UpdatedAt
-FROM dbo.RV_ORDER
-WHERE STATUS <> 'X' AND DELIVER_DT IS NOT NULL
-GROUP BY STK_ID, SKU_ID, CAST(DELIVER_DT AS DATE);
 ```
 
 **etl-admin**: tạo job "Theo bảng" (nếu dùng) trỏ đúng VIEW trên, EntityCode
-= `MaThucThe`, Measures tick đúng `KhoaAll`/`KhoaTheoKho`/`SoLuongDangDat`/
-`SoLuongDaNhap` (ĐÚNG TÊN — hệ thống đọc cố định các tên Measures này),
-KHÔNG cần Dimensions (đã có sẵn từ `banhang_sku`/`tonkho_sku`). Domain đặt
-tên tuỳ ý, ví dụ `core_khoa_all`/`core_khoa_theo_kho`/`core_dang_dat`/
-`core_ngay_nhap_cuoi`. Job "Ngày nhập cuối" cần **BẬT "Giữ lịch sử theo
-ngày"** (cần nhiều ngày để tìm đúng ngày GẦN NHẤT); 3 job còn lại bật/tắt
-đều được (chỉ đọc dòng mới nhất). **CẢ 4 domain này ĐỀU TUỲ CHỌN.**
+= `MaThucThe`, Measures tick đúng `KhoaAll`/`KhoaTheoKho`/`SoLuongDangDat`
+(ĐÚNG TÊN — hệ thống đọc cố định các tên Measures này), KHÔNG cần
+Dimensions (đã có sẵn từ `banhang_sku`/`tonkho_sku`). Domain đặt tên tuỳ
+ý, ví dụ `core_khoa_all`/`core_khoa_theo_kho`/`core_dang_dat`. **CẢ 3
+domain này ĐỀU TUỲ CHỌN** (bật/tắt "Giữ lịch sử theo ngày" đều được, chỉ
+đọc dòng mới nhất).
+
+## Ngày nhập cuối (tự động, không cần VIEW/job riêng)
+
+**SỬA bản 11.61** (theo yêu cầu người dùng, kèm file Excel export thật —
+cột "Ngày nhập cuối" LUÔN RỖNG vì cơ chế cũ `lastReceivedDomain:
+'core_ngay_nhap_cuoi'` chỉ khai SẴN TÊN domain nhưng CHƯA TỪNG có DBA xây
+VIEW/job thật nào đồng bộ nó) — ĐỔI sang dùng domain `don_dat_hang` ĐÃ CÓ
+SẴN (đã đồng bộ cho 6 báo cáo "Đơn đặt hàng"/"Đơn nhập hàng", xem
+`bc-don-dat-hang.md`), ĐÚNG mẫu cơ chế "Mã NCC tự động" (bản 10.3) đã
+dùng trước đây cho báo cáo này — lấy NGÀY của lần NHẬP (`333`) GẦN NHẤT
+TRONG SỐ ĐÃ CÓ cho đúng mã hàng đó, KHÔNG giới hạn khung ngày gần đây (xem
+`lib/donDatHangTonKhoHelper.js:loadLatestReceivedDateMapByEntity()`).
+
+Bật bằng cấu hình `"useDonDatHangForNgayNhapCuoi": true` trong
+`DefinitionJson` — KHÔNG cần tạo VIEW/job `core_ngay_nhap_cuoi` nào cả
+(đã bỏ hẳn cơ chế cũ). Cùng giới hạn như "Mã NCC tự động" cũ: domain
+`don_dat_hang` CHỈ có dữ liệu từ NHÀ CUNG CẤP (NCC), KHÔNG có "Điều
+chuyển" nội bộ — mã hàng CHỈ TỪNG được điều chuyển nội bộ (không qua NCC)
+sẽ hiện "Ngày nhập cuối" trống.
 
 ## Bước 5 — Tạo 2 báo cáo (IT/Dev)
 
@@ -223,9 +232,8 @@ Script tạo báo cáo `bc-core-ton-kho-0-mart` với `DefinitionJson`:
   "lockAllDomain": "core_khoa_all",
   "lockByStoreDomain": "core_khoa_theo_kho",
   "pendingOrderDomain": "core_dang_dat",
-  "lastReceivedDomain": "core_ngay_nhap_cuoi",
   "threshold": 0,
-  "useDonDatHangForNcc": true,
+  "useDonDatHangForNgayNhapCuoi": true,
   "filters": [
     {
       "field": "branches",
@@ -278,68 +286,39 @@ kho đó có Dimension `chain` đúng loại điểm (MART/MINIMART) không; (3)
 hàng đó có bị "Khóa All"/"Khóa theo kho" không (nếu có khai Bước 4) —
 đang khoá thì LOẠI HẲN, đây là hành vi ĐÚNG THIẾT KẾ, không phải lỗi.
 
-**"Mã NCC"/"Nhà cung cấp"/"Luồng giao hàng" và "Ngày nhập cuối"/"SL đang
-đặt"/"Ngày đặt"/"Mã đang đặt" trống HẾT ở mọi dòng?** (báo cáo người dùng,
-kiểm tra file PDF xuất thật, 92 dòng đều trống cả 2 nhóm cột) — 2 NGUYÊN
-NHÂN HOÀN TOÀN KHÁC NHAU, không phải cùng 1 lỗi:
+**"Mã NCC"/"Nhà cung cấp"/"Luồng giao hàng" không còn thấy trong báo cáo?**
+ĐÃ BỎ HẲN theo yêu cầu người dùng (bản 11.61, không nằm trong khuôn file
+mẫu Excel gốc — xem mục 2) — không phải lỗi, mặc định mới của báo cáo
+KHÔNG còn 3 cột này. Trang "Danh sách hàng Core" VẪN cho khai các cột
+`MaNCC`/`TenNCC`/`LuongGiaoHang` khi upload (không đụng tới cơ chế upload)
+— chỉ là báo cáo không còn HIỂN THỊ lại 3 cột đó nữa.
 
-1. **"Mã NCC"/"Tên NCC"/"Luồng giao hàng"** — ĐÃ ĐƯỢC KHẮC PHỤC PHẦN "Mã
-   NCC"/"Tên NCC" từ bản 10.3 (xem mục riêng ngay dưới) — chỉ còn
-   "Luồng giao hàng" là THIẾU DỮ LIỆU KHAI BÁO thật, không phải lỗi code.
-   3 cột này lấy từ chính file Excel "Danh sách hàng Core" (etl-admin), 3
-   cột TUỲ CHỌN tên `MaNCC`/`TenNCC`/`LuongGiaoHang` (hoặc `Mã NCC`/`Tên
-   NCC`/`Luồng giao hàng` — xem `etl/lib/coreItemListImport.js`). Trống ở
-   "Luồng giao hàng" (cột này KHÔNG có nguồn tự động) nghĩa là file đang
-   upload chưa điền cột đó — khắc phục: bổ sung cột đó vào file "Danh sách
-   hàng Core" (lấy từ báo cáo nhân viên nội bộ đang dùng), upload lại
-   (riêng cho từng loại điểm Mart/Minimart). "Mã NCC"/"Tên NCC" vẫn trống
-   dù đã lên bản 10.3 → xem chẩn đoán ở mục riêng dưới đây (KHÁC nguyên
-   nhân "thiếu khai báo" — domain `don_dat_hang` auto có thể chưa có dữ
-   liệu đúng mã hàng/kho đó).
-2. **"Ngày nhập cuối"/"SL đang đặt"/"Ngày đặt"/"Mã đang đặt"** — TÍNH NĂNG
-   CHƯA TỪNG ĐƯỢC DỰNG XONG, không phải lỗi phát sinh mới. 4 cột này đọc từ
-   4 "nguồn dữ liệu" tuỳ chọn (`core_khoa_all`/`core_khoa_theo_kho`/
-   `core_dang_dat`/`core_ngay_nhap_cuoi`, xem Bước 4 ở trên) — nhưng xác
-   nhận qua code (`rp-server/scripts/seedCoreZeroStockReports.js`, chính
-   ghi chú lúc tạo báo cáo): **CHƯA CÓ VIEW/job thật nào cho 4 nguồn này**
-   — khung cột đã khai sẵn trên báo cáo nhưng chưa từng có dữ liệu đổ vào.
-   Khắc phục: cần DBA xác nhận lại đúng bảng/cột thật (VD mẫu SQL ở Bước 4
-   dùng `SKU_LOCK_INFO`/`RV_ORDER` CHỈ LÀ VÍ DỤ, ghi rõ trong chính SQL đó
-   — PHẢI đối chiếu lại với DBA xem đúng bảng nào mới dùng được), viết VIEW
-   thật trên DSMART16, rồi admin tạo job "Theo bảng" tương ứng ở etl-admin
-   theo đúng hướng dẫn Bước 4 — việc này CHƯA ai làm từ trước tới nay, cần
-   làm mới hoàn toàn, không phải "sửa lại" 1 cấu hình đã có.
+**"Ngày nhập cuối" vẫn trống?** (bản 11.61 đã sửa cơ chế lấy dữ liệu — xem
+mục "Ngày nhập cuối (tự động...)" ở trên) — kiểm tra theo đúng thứ tự: (1)
+báo cáo đã chạy lại `seedCoreZeroStockReports.js` để nhận cấu hình
+`useDonDatHangForNgayNhapCuoi: true` mới chưa (bản CŨ hơn 11.61 dùng cơ
+chế khác, luôn trống); (2) job "Đơn đặt hàng - nhập hàng (DSMART16)" đã
+từng đồng bộ dòng NHẬP (333) cho ĐÚNG mã hàng/kho đó chưa (chưa từng nhập
+qua NCC thì KHÔNG có dữ liệu để tra, không phải lỗi — mã hàng CHỈ từng
+"Điều chuyển" nội bộ không qua NCC cũng rơi vào trường hợp này); (3) BU_ID
+của kho đó đã khai "Ánh xạ Điểm - STK_ID" chưa (chưa khai thì bị bỏ qua,
+không đoán bừa); (4) job đó đã đồng bộ VỚI cột `MaHangHienThi` (bản 9.95)
+chưa — job CŨ (trước 9.95) cần chạy 1 lần
+`etl/scripts/resyncDonDatHangLiveForSkuCode.js --confirm` để kéo lại.
+Công thức/khoá nối chi tiết: xem `rp-server/lib/donDatHangTonKhoHelper.js`
+hàm `loadLatestReceivedDateMapByEntity()`.
 
-**Bản 10.3 — "Mã NCC"/"Tên NCC" TỰ ĐỘNG lấy từ domain `don_dat_hang` khi
-chưa khai tay?** Theo yêu cầu người dùng: "Mã NCC"/"Tên NCC" không BẮT
-BUỘC phải khai tay trong "Danh sách hàng Core" nữa (khai tay vẫn LUÔN
-ưu tiên hơn nếu có) — khi 1 dòng Core CHƯA khai tay cả 2 cột này, báo cáo
-TỰ TRA ngược domain `don_dat_hang` (đã đồng bộ sẵn cho 6 báo cáo "Đơn đặt
-hàng"/"Đơn nhập hàng", xem `bc-don-dat-hang.md` — KHÔNG cần VIEW/job mới
-cho tính năng này), lấy NHÀ CUNG CẤP của dòng NHẬP (`LoaiGiaoDich='333'`)
-GẦN NHẤT **trong số đã có, KHÔNG giới hạn khung ngày gần đây** (mặt hàng
-Core có thể tồn tại lâu, lâu chưa nhập lại vẫn phải ra đúng NCC — KHÁC
-"NCC đặt/mua gần đây" bị bó trong 1 khung ngày hẹp).
-
-- Cấu hình: `useDonDatHangForNcc: true` trong `DefinitionJson` (đã có sẵn
-  trong 2 báo cáo tạo bởi `seedCoreZeroStockReports.js` — không cần khai
-  tay).
-- Công thức/khoá nối chi tiết: xem
-  `rp-server/lib/donDatHangTonKhoHelper.js` hàm
-  `loadLatestNccReceivedMapByEntity()` (dùng CHUNG khoá nối BU_ID → mã
-  Điểm → STK_ID qua "Ánh xạ Điểm - STK_ID" đã giải thích ở đầu file đó,
-  giống hệt cơ chế "Chờ nhập/Đã nhập (NCC)" ở `bc-ton-kho-0.md`).
-- Vẫn trống dù đã bật cờ? Kiểm tra theo đúng thứ tự: (1) job "Đơn đặt
-  hàng - nhập hàng (DSMART16)" đã từng đồng bộ dòng NHẬP (333) cho ĐÚNG
-  mã hàng/kho đó chưa (chưa từng nhập qua NCC thì KHÔNG có dữ liệu để
-  tra, không phải lỗi); (2) BU_ID của kho đó đã khai "Ánh xạ Điểm -
-  STK_ID" chưa (chưa khai thì bị bỏ qua, không đoán bừa — xem Bước 1 ở
-  `bc-ton-kho-0.md` mục liên quan); (3) job đó đã đồng bộ VỚI cột
-  `MaHangHienThi` (bản 9.95) chưa — job CŨ (trước 9.95) cần chạy 1 lần
-  `etl/scripts/resyncDonDatHangLiveForSkuCode.js --confirm` để kéo lại.
-- Domain `don_dat_hang` CHỈ có dữ liệu từ NHÀ CUNG CẤP (NCC) — mặt hàng
-  CHỈ từng "Điều chuyển" nội bộ (không qua NCC) sẽ KHÔNG có Mã NCC/Tên
-  NCC tự động (giới hạn đã biết, giống `bc-ton-kho-0.md`).
+**"SL đang đặt"/"Ngày đặt"/"Mã đang đặt" trống hết?** TÍNH NĂNG CHƯA TỪNG
+ĐƯỢC DỰNG XONG, không phải lỗi phát sinh mới. 3 cột này đọc từ
+`pendingOrderDomain` (domain `core_dang_dat`, xem Bước 4 ở trên) — nhưng
+CHƯA CÓ VIEW/job thật nào cho domain này — khung cột đã khai sẵn trên báo
+cáo nhưng chưa từng có dữ liệu đổ vào. Khắc phục: cần DBA xác nhận lại
+đúng bảng/cột thật (mẫu SQL ở Bước 4 dùng `RV_ORDER` CHỈ LÀ VÍ DỤ, ghi rõ
+trong chính SQL đó — PHẢI đối chiếu lại với DBA xem đúng bảng nào mới
+dùng được), viết VIEW thật trên DSMART16, rồi admin tạo job "Theo bảng"
+tương ứng ở etl-admin theo đúng hướng dẫn Bước 4 — việc này CHƯA ai làm
+từ trước tới nay, cần làm mới hoàn toàn. (Tương tự "Khóa All"/"Khóa theo
+kho" nếu muốn lọc mặt hàng đang khoá.)
 
 **Cột "Mã điểm" luôn trống?**
 Kho đó CHƯA khai "Ánh xạ Điểm - STK_ID" — không bắt buộc phải khai (báo
@@ -472,11 +451,11 @@ lại thử báo cáo ngay để xác nhận hết Timeout.
   cần job/cấu hình riêng).
 - Các hàm đọc `dwh.ReportFacts` dùng chung với báo cáo "Top bán chạy tồn
   kho=0": `rp-server/lib/reportFactsHelpers.js`.
-- Mã NCC/Tên NCC tự động (bản 10.3, domain `don_dat_hang`):
+- "Ngày nhập cuối" tự động (bản 11.61, domain `don_dat_hang`):
   `rp-server/lib/donDatHangTonKhoHelper.js` (hàm
-  `loadLatestNccReceivedMapByEntity()`, dùng CHUNG với cơ chế "Chờ nhập/
-  Đã nhập (NCC)" ở `bc-ton-kho-0.md`) — xem `bc-don-dat-hang.md` cho VIEW/
-  job nguồn.
+  `loadLatestReceivedDateMapByEntity()`, dùng CHUNG khoá nối với cơ chế
+  "Chờ nhập/Đã nhập (NCC)" ở `bc-ton-kho-0.md`) — xem `bc-don-dat-hang.md`
+  cho VIEW/job nguồn.
 - Import/xuất danh sách Core: `etl/lib/coreItemListImport.js`,
   `etl/routes/admin/coreItemList.js`.
 - Script tạo báo cáo: `rp-server/scripts/seedCoreZeroStockReports.js`.
