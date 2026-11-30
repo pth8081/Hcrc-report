@@ -14,15 +14,17 @@
 //     mẫu — 1 mốc giờ CHUNG cho mọi siêu thị, không phải watermark riêng
 //     từng dòng).
 //
-// ⚠️ GIẢ ĐỊNH CHƯA XÁC NHẬN (xem "bc-brg-weekly-post.md" mục ghi chú) —
-// "Số lượng"/"Doanh thu" dùng số GỘP CHUNG bán lẻ+bán buôn (measures
-// SoLuongBan/DoanhThu của domain doanhthu_sku_nganhhang) — domain đó
-// KHÔNG tách được SỐ LƯỢNG riêng bán lẻ (chỉ tách được DOANH THU qua
-// DoanhThuBanLe/DoanhThuBanBuon) — khác quy ước "loại trừ bán buôn" đã
-// áp cho domain `doanhthu_the_chinhanh` (2 báo cáo "theo tuần") vì đó là
-// quyết định RIÊNG cho 2 báo cáo đó, KHÔNG áp dụng ngầm định cho báo cáo
-// này (file mẫu BRG Weekly Post không có ghi chú nào về loại trừ bán
-// buôn) — báo lại nếu cần tách.
+// SỬA bản 11.65 (theo yêu cầu người dùng — "các mẫu báo cáo của
+// marketing loại trừ bán buôn đi, chỉ để bán lẻ thôi") — "Số lượng"/
+// "Doanh thu" thực tế giờ dùng ĐÚNG số BÁN LẺ (measures SoLuongBanLe/
+// DoanhThuBanLe của domain doanhthu_sku_nganhhang — VIEW nguồn mới thêm
+// SoLuongBanLe ở bản này, mirror cách tách DoanhThuBanLe đã có từ trước,
+// xem "Thiết lập VIEW Doanh thu theo Mã hàng-Ngành hàng (DSMART16 trung
+// tâm).sql"), ĐỒNG BỘ với quy ước "loại trừ bán buôn" đã áp cho 2 báo
+// cáo "theo tuần" (domain `doanhthu_the_chinhanh`) — cả 3 báo cáo MKT
+// giờ CÙNG quy ước. TRƯỚC bản này dùng tạm số GỘP CHUNG bán lẻ+bán buôn
+// (SoLuongBan/DoanhThu) vì domain CHỈ tách được DOANH THU, chưa tách
+// được SỐ LƯỢNG.
 //
 // Mã Điểm/Siêu thị: domain `doanhthu_sku_nganhhang`/`tonkho_chitiet_sku`
 // khoá theo STK_ID/MaChiNhanh THÔ — dịch sang mã Điểm chuẩn qua
@@ -292,8 +294,8 @@ async function fetchActualSales(dwhPool, skuMaster, from, to) {
     const dims = JSON.parse(row.Dimensions || '{}');
     const measures = row.Measures ? JSON.parse(row.Measures) : {};
     const stkId = dims.STK_ID && dims.STK_ID.trim();
-    const qty = measures.SoLuongBan || 0;
-    const revenue = measures.DoanhThu || 0;
+    const qty = measures.SoLuongBanLe || 0;
+    const revenue = measures.DoanhThuBanLe || 0;
     if (!byMaHangTotal.has(maHang)) byMaHangTotal.set(maHang, { qty: 0, revenue: 0 });
     const totalAcc = byMaHangTotal.get(maHang);
     totalAcc.qty += qty; totalAcc.revenue += revenue;
@@ -465,9 +467,9 @@ async function fetchStoreWideTotals(dwhPool, diemMapping, from, to) {
       // Measures thật trong dwh.ReportFacts, báo cáo người dùng — "Tính
       // tự động" trọng số siêu thị RA 0 HẾT dù đã khớp đúng mã kho) — domain
       // `doanhthu_chinhanh` lưu measure "doanhThu" chữ "d" THƯỜNG (xem
-      // measureColumns ở seedLdtdHcrcSync.js), KHÔNG PHẢI "DoanhThu" chữ
-      // "D" HOA như domain `doanhthu_sku_nganhhang` (SALES_DOMAIN, measure
-      // "DoanhThu" ĐÚNG — KHÔNG đổi, xem fetchActualSales() ở trên) — 2
+      // measureColumns ở seedLdtdHcrcSync.js), KHÔNG PHẢI "DoanhThu"/
+      // "DoanhThuBanLe" chữ "D" HOA như domain `doanhthu_sku_nganhhang`
+      // (SALES_DOMAIN, xem fetchActualSales() ở trên) — 2
       // domain khác nhau dùng 2 quy ước viết hoa/thường KHÁC NHAU cho cùng
       // 1 khái niệm, đọc nhầm khoá JSON này khiến KHÔNG BAO GIỜ ra đúng số
       // (luôn `undefined` -> về 0) dù mọi bước khớp mã (STK_ID/BU_ID/mã

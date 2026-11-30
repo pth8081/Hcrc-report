@@ -61,8 +61,17 @@ Cột quan trọng: `MaThucThe` (khoá, `STK_ID + '_' + SKU_ID`), `STK_ID`,
 `MaHang` (=`SKU_ID`), `MaHangHienThi` (=`SKU_CODE`, mã hiển thị),
 `TenHang` (=`SKU_DEF.FULL_NAME_U`), `MaNganhHang` (=`DEPT_ID`),
 `TenNganhHang` (=`DEPTLIST.DEPT_NAME_U`), `WORK_DATE`, và các cột đo
-(`SoLuongBan`/`DoanhThu`/`DoanhThuBanLe`/`DoanhThuBanBuon`/`LaiGop`/
-`LaiGopBanLe`/`LaiGopBanBuon`/`GiaTriHongHuy`).
+(`SoLuongBan`/`SoLuongBanLe`/`DoanhThu`/`DoanhThuBanLe`/`DoanhThuBanBuon`/
+`LaiGop`/`LaiGopBanLe`/`LaiGopBanBuon`/`GiaTriHongHuy`).
+
+**Bản 11.65** (theo yêu cầu người dùng — "mẫu báo cáo marketing loại trừ
+bán buôn, chỉ bán lẻ") — thêm cột `SoLuongBanLe` (mirror cách tách
+`DoanhThuBanLe` đã có: chỉ `TRANS_CODE='221'` bán trừ `'222'` trả hàng) —
+phục vụ "BRG Weekly Post" (xem "bc-brg-weekly-post.md"), KHÔNG đổi gì ở 2
+báo cáo `bc-doanh-thu-sku-nganhhang`/`-ldtd` (chỉ THÊM cột, 2 báo cáo đó
+không dùng cột mới). Sau khi tạo lại VIEW, PHẢI chạy
+`node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm` để
+backfill cột mới cho dữ liệu lịch sử đã đồng bộ trước đó.
 
 **Siêu thị**: báo cáo lọc theo `STK_ID` thô của VIEW, dịch sang tên thật
 qua "Ánh xạ Điểm - STK_ID" (`etl.DiemStkMapping`, `lib/diemStkMapping.js`

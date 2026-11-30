@@ -26,6 +26,29 @@
 
    Nếu CSDL không đặt tên "DSMART16", sửa lại dòng "USE DSMART16;" cho khớp
    tên thật trước khi chạy.
+
+   SỬA bản 11.65 (theo yêu cầu người dùng — "các mẫu báo cáo của
+   marketing loại trừ bán buôn đi, chỉ để bán lẻ thôi") — THÊM cột
+   `SoLuongBanLe` (SỐ LƯỢNG bán lẻ riêng, mirror ĐÚNG cách tách
+   `DoanhThuBanLe` đã có — chỉ tính `TRANS_CODE = '221'` bán trừ `'222'`
+   trả hàng, KHÔNG gồm `'211'/'212'` bán buôn hay `'232'` bán buôn đại
+   lý). TRƯỚC bản này, VIEW CHỈ tách được DOANH THU riêng bán lẻ
+   (`DoanhThuBanLe`), KHÔNG tách được SỐ LƯỢNG — "BRG Weekly Post" (báo
+   cáo DUY NHẤT dùng domain này cần cả Số lượng LẪN Doanh thu thực tế)
+   phải dùng tạm số GỘP CHUNG bán lẻ+bán buôn cho CẢ 2 cột để nhất quán
+   đơn vị — nay dùng được `SoLuongBanLe`/`DoanhThuBanLe` cho CẢ 2, xem
+   `rp-server/lib/brgWeeklyPostCore.js:fetchActualSales()`. KHÔNG đổi 2
+   báo cáo đã có `bc-doanh-thu-sku-nganhhang`/`-ldtd` (chỉ THÊM 1 cột
+   mới, không đổi/xoá cột cũ nào).
+
+   ⚠️ CẦN RESYNC SAU KHI SỬA VIEW NÀY — domain `doanhthu_sku_nganhhang`
+   `KeepHistory=1`, dữ liệu LỊCH SỬ đã đồng bộ trước bản 11.65 KHÔNG có
+   sẵn `SoLuongBanLe` (đọc ra sẽ là `undefined`/thiếu, không phải 0 thật)
+   — PHẢI chạy `node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js
+   --confirm` sau khi tạo lại VIEW, để job tự quét lại TOÀN BỘ nguồn và
+   backfill cột mới cho dữ liệu cũ (đúng quy ước bắt buộc CLAUDE.md bản
+   10.37 — sửa VIEW không tự cập nhật lại dữ liệu CŨ đã nằm trong
+   `dwh.ReportFacts`).
    ============================================================================ */
 
 USE DSMART16;
@@ -43,6 +66,8 @@ SELECT
     CAST(s.TRAN_DATE AS DATE)  AS WORK_DATE,
     SUM(CASE WHEN s.TRANS_CODE IN ('211','221','232') THEN s.QTY ELSE 0 END)
       - SUM(CASE WHEN s.TRANS_CODE IN ('212','222') THEN s.QTY ELSE 0 END) AS SoLuongBan,
+    SUM(CASE WHEN s.TRANS_CODE = '221' THEN s.QTY ELSE 0 END)
+      - SUM(CASE WHEN s.TRANS_CODE = '222' THEN s.QTY ELSE 0 END) AS SoLuongBanLe,
     SUM(CASE WHEN s.TRANS_CODE IN ('211','221','232') THEN s.AMOUNT + s.SURPLUS ELSE 0 END)
       - SUM(CASE WHEN s.TRANS_CODE IN ('212','222') THEN s.AMOUNT + s.SURPLUS ELSE 0 END) AS DoanhThu,
     SUM(CASE WHEN s.TRANS_CODE = '221' THEN s.AMOUNT + s.SURPLUS ELSE 0 END)
@@ -62,3 +87,13 @@ LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = d.DEPT_ID
 WHERE s.STATUS <> 'D' AND s.TRANS_CODE IN ('211','221','232','212','222','318')
 GROUP BY s.STK_ID, s.SKU_ID, d.SKU_CODE, d.FULL_NAME_U, d.DEPT_ID, dl.DEPT_NAME_U, CAST(s.TRAN_DATE AS DATE);
 GO
+
+-- Bản 11.65 — kiểm tra cột SoLuongBanLe mới: phải <= SoLuongBan (bán lẻ
+-- là tập con của gộp chung), và với SKU có cả bán buôn lẫn bán lẻ thì
+-- SoLuongBanLe PHẢI NHỎ HƠN HẲN SoLuongBan (nếu bằng nhau ở MỌI dòng —
+-- nghĩa là chưa có giao dịch bán buôn nào trong dữ liệu đang xem, không
+-- phải lỗi):
+SELECT TOP 20 MaHangHienThi, TenHang, SoLuongBan, SoLuongBanLe, DoanhThu, DoanhThuBanLe
+FROM dbo.V_HCRC_DOANHTHU_SKU_NGANHHANG
+WHERE SoLuongBan <> SoLuongBanLe
+ORDER BY WORK_DATE DESC;

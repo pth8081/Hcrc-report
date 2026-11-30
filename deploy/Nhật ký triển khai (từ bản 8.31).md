@@ -14,6 +14,35 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.65 — "BRG Weekly Post": loại trừ bán buôn khỏi Số lượng/Doanh thu thực tế
+
+**Bối cảnh**: theo yêu cầu người dùng, 3 báo cáo MKT phải CÙNG quy ước
+"chỉ bán lẻ" — 2 báo cáo "theo tuần" đã đúng từ trước, riêng "BRG Weekly
+Post" còn dùng số gộp chung bán lẻ+bán buôn (giới hạn kỹ thuật tạm thời
+đã ghi chú từ đầu). Đã thêm cột `SoLuongBanLe` vào VIEW nguồn để sửa dứt
+điểm.
+
+**Các bước**:
+1. `git pull origin main`.
+2. DBA chạy lại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh
+   thu theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql" trên CSDL
+   `DSMART16` (an toàn, `CREATE OR ALTER`).
+3. `cd etl && node scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm`
+   (backfill cột `SoLuongBanLe` cho dữ liệu lịch sử đã đồng bộ trước đó —
+   domain lớn, có thể mất vài chục phút, theo dõi qua etl-admin → Log).
+4. `pm2 restart hcrc-rp-server` (nạp lại `lib/brgWeeklyPostCore.js`).
+
+KHÔNG cần chạy lại script seed báo cáo/schema nào khác.
+
+**Kiểm tra**: mở "BRG Weekly Post" (menu "Báo cáo MKT"), sheet "Theo mã
+hàng" — đối chiếu 1 SKU có cả bán buôn với `bc-doanh-thu-sku-nganhhang`:
+Số lượng/Doanh thu thực tế PHẢI khớp đúng cột "bán lẻ" (nhỏ hơn tổng gộp
+chung, nếu SKU đó có giao dịch bán buôn).
+
+Xem "VERSION.md" mục bản 11.65.
+
+---
+
 ## 11.64 — SỬA LỖI HIỆU NĂNG THẬT production: "Core stock = 0"/"Top bán chạy đang tồn kho = 0" chậm/timeout
 
 **Bối cảnh**: người dùng báo trên production "Core stock = 0

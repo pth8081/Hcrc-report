@@ -126,7 +126,10 @@ async function main() {
     name: 'Doanh thu theo Mã hàng-Ngành hàng - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
     sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
     dimensionColumns: ['STK_ID', 'MaHang', 'MaHangHienThi', 'TenHang', 'MaNganhHang', 'TenNganhHang'],
-    measureColumns: ['SoLuongBan', 'DoanhThu', 'DoanhThuBanLe', 'DoanhThuBanBuon', 'LaiGop', 'LaiGopBanLe', 'LaiGopBanBuon', 'GiaTriHongHuy'],
+    // SoLuongBanLe (bản 11.65, theo yêu cầu người dùng — "mẫu báo cáo
+    // marketing loại trừ bán buôn, chỉ bán lẻ") — thêm vào measureColumns,
+    // dùng cho "BRG Weekly Post" (xem lib/brgWeeklyPostCore.js:fetchActualSales()).
+    measureColumns: ['SoLuongBan', 'SoLuongBanLe', 'DoanhThu', 'DoanhThuBanLe', 'DoanhThuBanBuon', 'LaiGop', 'LaiGopBanLe', 'LaiGopBanBuon', 'GiaTriHongHuy'],
     targetDomain: TARGET_DOMAIN, cronExpression: '*/15 * * * *'
   };
 

@@ -108,11 +108,17 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
 - **Chỉ tiêu theo siêu thị** = Chỉ tiêu CẢ CHUỖI của 1 SKU × (Trọng số
   siêu thị đó ÷ tổng trọng số CÁC SIÊU THỊ CÓ ÁP DỤNG SKU đó — SKU chỉ
   áp dụng Mart thì KHÔNG chia cho Mini Mart) — xem mục 2.
-- **Số lượng/Doanh thu thực tế** dùng số GỘP CHUNG bán lẻ+bán buôn
-  (domain `doanhthu_sku_nganhhang` không tách được SỐ LƯỢNG riêng bán
-  lẻ) — ⚠️ KHÁC quy ước "loại trừ bán buôn" đã áp cho 2 báo cáo "theo
-  tuần" (`bc-kinh-doanh-theo-tuan`), đây là lựa chọn RIÊNG cho báo cáo
-  này vì không có cách tách số lượng.
+- **Số lượng/Doanh thu thực tế dùng ĐÚNG số BÁN LẺ** (bản 11.65, theo yêu
+  cầu người dùng — "mẫu báo cáo marketing loại trừ bán buôn, chỉ bán
+  lẻ") — measures `SoLuongBanLe`/`DoanhThuBanLe` của domain
+  `doanhthu_sku_nganhhang` (xem `lib/brgWeeklyPostCore.js:fetchActualSales()`),
+  ĐỒNG BỘ với quy ước "loại trừ bán buôn" đã áp cho 2 báo cáo "theo tuần"
+  (`bc-kinh-doanh-theo-tuan`/`bc-khach-hang-theo-tuan`) — cả 3 báo cáo
+  MKT giờ CÙNG quy ước bán lẻ. TRƯỚC bản 11.65, domain CHỈ tách được
+  DOANH THU riêng bán lẻ (chưa tách được SỐ LƯỢNG), nên dùng tạm số GỘP
+  CHUNG bán lẻ+bán buôn cho CẢ 2 cột để nhất quán đơn vị — đã thêm cột
+  `SoLuongBanLe` vào VIEW nguồn (mirror cách tách `DoanhThuBanLe`) để sửa
+  dứt điểm, xem "bc-doanh-thu-sku-nganhhang.md".
 - **KHÔNG replicate** khối "TRỪ DS BÁN BUÔN BIA 333" (sheet Recap) —
   xác nhận qua đối chiếu số liệu đây là điều chỉnh TAY, MỘT LẦN, CHỈ
   riêng SKU "Bia 333" của ĐÚNG chiến dịch mẫu đó, không có quy tắc chung
@@ -314,6 +320,18 @@ dòng `app.ReportCatalog` cũ đó (cascade xoá luôn mọi quyền đã gán c
 chúng) — không cần chạy gì thêm để dọn, script tự lo, chỉ cần làm lại
 bước 8 (gán quyền MỚI cho báo cáo gộp).
 
+⚠️ **Nếu đang nâng cấp lên bản 11.65** (thêm cột `SoLuongBanLe`, loại trừ
+bán buôn khỏi "Số lượng/Doanh thu thực tế")**:
+1. DBA chạy lại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh
+   thu theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql" (`CREATE OR
+   ALTER`, an toàn).
+2. Chạy `node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm`
+   (backfill `SoLuongBanLe` cho dữ liệu lịch sử — xem
+   "bc-doanh-thu-sku-nganhhang.md").
+3. `pm2 restart hcrc-rp-server` (nạp lại `lib/brgWeeklyPostCore.js`).
+KHÔNG cần chạy lại bước 2/3/5/6/7/8 ở trên (không đổi schema/chiến dịch/
+báo cáo, chỉ đổi nguồn số liệu).
+
 ## 4. Cách kiểm tra sau khi triển khai
 
 1. Mở menu "Báo cáo MKT" — CHỈ còn ĐÚNG 1 dòng "BRG Weekly Post" (không
@@ -324,6 +342,9 @@ bước 8 (gán quyền MỚI cho báo cáo gộp).
 3. "Theo mã hàng": đối chiếu 1-2 SKU — Số lượng/Doanh thu thực tế phải
    khớp số bán hàng thật (so với `bc-doanh-thu-sku-nganhhang`, lọc đúng
    mã hàng + khoảng ngày chiến dịch), Tồn kho khớp `bc-ton-kho-chi-tiet`.
+   **Từ bản 11.65**: đối chiếu đúng cột "Số lượng BÁN LẺ"/"Doanh thu BÁN
+   LẺ" ở `bc-doanh-thu-sku-nganhhang` (KHÔNG so với tổng gộp chung) — nếu
+   SKU đó có cả bán buôn, 2 số này phải NHỎ HƠN tổng gộp chung.
 4. "Theo siêu thị": TỔNG "Doanh thu thực tế" của mọi siêu thị PHẢI khớp
    TUYỆT ĐỐI tổng "Doanh thu thực tế" ở sheet "Theo mã hàng" (cùng 1 số
    liệu, 2 cách cộng dồn khác nhau — lệch số nghĩa là có lỗi).

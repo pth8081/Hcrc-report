@@ -52,6 +52,45 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.65 — "BRG Weekly Post": loại trừ bán buôn khỏi Số lượng/Doanh thu thực tế (đồng bộ quy ước 3 báo cáo MKT)
+
+**Theo yêu cầu người dùng** ("kiểm tra những cái mẫu báo cáo của
+marketing thì loại trừ bán buôn đi nhá, chỉ để bán lẻ thôi") — rà soát
+3 báo cáo menu "Báo cáo MKT": `bc-kinh-doanh-theo-tuan`/
+`bc-khach-hang-theo-tuan` ĐÃ loại trừ bán buôn từ trước (xác nhận qua
+tài liệu riêng từng báo cáo), CHỈ `bc-brg-weekly-post` còn dùng số GỘP
+CHUNG bán lẻ+bán buôn cho "Số lượng"/"Doanh thu thực tế" (đã ghi rõ là
+giới hạn kỹ thuật tạm thời trong `bc-brg-weekly-post.md`).
+
+**Nguyên nhân giới hạn cũ**: domain `doanhthu_sku_nganhhang` (nguồn số
+liệu thực tế của BRG Weekly Post) CHỈ tách được DOANH THU riêng bán lẻ
+(`DoanhThuBanLe`, VIEW đã có từ bản 10.40), KHÔNG tách được SỐ LƯỢNG —
+dùng tạm số gộp chung cho CẢ 2 cột để nhất quán đơn vị.
+
+**Sửa**: thêm cột `SoLuongBanLe` vào VIEW
+`dbo.V_HCRC_DOANHTHU_SKU_NGANHHANG` (mirror ĐÚNG cách tách `DoanhThuBanLe`
+đã có — chỉ `TRANS_CODE='221'` bán trừ `'222'` trả hàng, không gồm
+`'211'/'212'` bán buôn/`'232'` bán buôn đại lý) — `fetchActualSales()`
+(`lib/brgWeeklyPostCore.js`) đổi sang đọc `SoLuongBanLe`/`DoanhThuBanLe`
+thay vì `SoLuongBan`/`DoanhThu`. KHÔNG đổi 2 báo cáo
+`bc-doanh-thu-sku-nganhhang`/`-ldtd` (chỉ thêm 1 cột mới vào domain,
+không đụng cột cũ).
+
+**Sửa file**: "Thiết lập VIEW Doanh thu theo Mã hàng-Ngành hàng (DSMART16
+trung tâm).sql", `etl/scripts/seedDoanhThuSkuNganhHangSync.js`,
+`rp-server/lib/brgWeeklyPostCore.js`, `bc-doanh-thu-sku-nganhhang.md`,
+`bc-brg-weekly-post.md`. Thêm file MỚI
+`etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js` (backfill dữ liệu
+lịch sử — domain `doanhthu_sku_nganhhang` `KeepHistory=1`, sửa VIEW không
+tự cập nhật lại dữ liệu CŨ đã nằm trong `dwh.ReportFacts`, đúng quy ước
+bắt buộc CLAUDE.md bản 10.37).
+
+**Triển khai**: (1) DBA chạy lại file `.sql` VIEW trên `DSMART16`; (2)
+`node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm`
+(backfill lịch sử — domain lớn, có thể mất vài chục phút); (3) `pm2
+restart hcrc-rp-server`. KHÔNG cần chạy lại script seed báo cáo/schema
+nào khác (không đổi `app.ReportCatalog`/`dwh` schema).
+
 ## 11.64 — SỬA LỖI HIỆU NĂNG THẬT production: "Core stock = 0"/"Top bán chạy đang tồn kho = 0" chậm/timeout (thiếu index cho hàm mới bản 11.61)
 
 **Phát hiện lỗi thật trên production 30/11/2026** — người dùng báo "Core
