@@ -94,7 +94,12 @@ hàng. 1 cột Thuế Nhập cũng CHƯA có, cùng lý do Full Barcode.
 
 **Đã chạy review độc lập** (agent mới, không mang bối cảnh phiên viết
 code — theo quy trình bắt buộc từ bản 11.56) trên diff bản này trước khi
-merge.
+merge — không phát hiện lỗi dữ liệu/logic nào (đối chiếu kỹ tên cột xuyên
+suốt VIEW → ETL seed script → report seed script cho cả 2 báo cáo, kiểm
+tra SQL JOIN/OUTER APPLY, CASE trạng thái khớp nhau giữa 2 VIEW). Phát
+hiện 1 lỗi tài liệu (không phải code) — "bc-pmh-full-barcode.md" ghi sai
+số cột ("13 cột" trong khi thực tế 15 cột, do đếm gộp "Trạng thái (mã)"/
+"Trạng thái" thành 1) — ĐÃ SỬA NGAY, đúng quy trình.
 
 ## 11.58 — "PMH": ĐỔI LẠI từ 1 báo cáo nhiều sheet thành 3 báo cáo riêng
 

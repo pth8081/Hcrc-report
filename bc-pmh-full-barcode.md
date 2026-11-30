@@ -19,9 +19,12 @@ Danh mục TOÀN BỘ barcode đã đăng ký trên DSMART16 (1 mã hàng có th
 NHIỀU barcode — mỗi barcode 1 dòng riêng) kèm thông tin cơ bản + giá,
 snapshot MỖI NGÀY (không giữ lịch sử thay đổi — xem đồng bộ).
 
-13 cột đã có nguồn (khớp tên cột trong file mẫu gốc): Barcode, SKU_ID, Mã
-hàng, Tên hàng, Mã nhóm, Tên nhóm, Mã NCC, Tên nhà cung cấp, ĐVT, Giá bán
-lẻ, Giá nhập theo NCC, Giá Vốn chỉ định, Ngày mở mã, Trạng thái.
+15 cột dữ liệu đã có nguồn (khớp tên cột trong file mẫu gốc — riêng
+"Trạng Thái" của file mẫu TÁCH thành 2 cột trong báo cáo thực tế: mã thô
+"Trạng thái (mã)" + nhãn dịch sẵn "Trạng thái", để vừa lọc được theo mã
+vừa đọc được chữ): Barcode, SKU_ID, Mã hàng, Tên hàng, Mã nhóm, Tên nhóm,
+Mã NCC, Tên nhà cung cấp, ĐVT, Giá bán lẻ, Giá nhập theo NCC, Giá Vốn chỉ
+định, Ngày mở mã, Trạng thái (mã), Trạng thái.
 
 **Bản 11.59** (theo yêu cầu người dùng, DBA xác nhận bằng dữ liệu thật
 29-30/11/2026 — dump đủ 96 cột `SKU_DEF`) — đã THÊM 2 cột **Trạng thái**
@@ -76,11 +79,11 @@ nhánh, NCC của giao dịch mua gần nhất TOÀN CHUỖI) tại:
 
 ## 4. Cách kiểm tra sau khi triển khai xong
 
-Mở báo cáo "Full Barcode" (menu "Báo cáo Mua hàng") — phải thấy đủ 13 cột
+Mở báo cáo "Full Barcode" (menu "Báo cáo Mua hàng") — phải thấy đủ 15 cột
 có dữ liệu (1 cột Thuế Nhập CHƯA có, không hiện), Giá bán lẻ/Giá Vốn chỉ
 định/Giá nhập theo NCC có số (không NULL hàng loạt trừ mã hàng thật sự
 chưa từng bán/nhập). Cột "Trạng thái" phải hiện ĐÚNG 1 trong 4 nhãn (xem
-mục 1), không hiện mã trần. Lọc/xem 1 mã hàng CÓ NHIỀU barcode (đối
+mục 1), cột "Trạng thái (mã)" hiện đúng mã thô '01'-'04'. Lọc/xem 1 mã hàng CÓ NHIỀU barcode (đối
 chiếu với câu `SELECT` thứ 2 ở cuối file VIEW) — phải thấy đủ các dòng,
 mỗi dòng 1 barcode khác nhau, còn lại các cột khác GIỐNG NHAU (vì cùng 1
 mã hàng).
