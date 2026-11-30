@@ -12,10 +12,16 @@
 // lượt, dùng `EventDate = CAST(GETDATE() AS DATE)` làm CẢ DateColumn lẫn
 // UpdatedAtColumn, KeepHistory=0 (snapshot, không giữ lịch sử).
 //
+// SỬA bản 11.59 (theo yêu cầu người dùng — "Bạn xử lý báo cáo mã hàng
+// luôn nhé", sau khi DBA xác nhận cột `SKU_DEF.STATUS`/`OPEN_DATE` bằng
+// dữ liệu thật) — thêm 3 cột `TrangThai`/`TrangThaiLabel`/`NgayMoMa` vào
+// `dimensionColumns` (VIEW đã tự thêm, xem file VIEW ở trên).
+//
 // ĐIỀU KIỆN TRƯỚC KHI CHẠY:
 //   1. Đã chạy xong `seedLdtdHcrcSync.js` ít nhất 1 lần (cần sẵn Nguồn dữ
 //      liệu "DSMART16 - Live").
-//   2. Đã tạo xong VIEW `vw_PMH_FullBarcode` trên CSDL `DSMART16`.
+//   2. Đã tạo xong VIEW `vw_PMH_FullBarcode` trên CSDL `DSMART16` (bản
+//      11.59 trở lên, có đủ cột TrangThai/TrangThaiLabel/NgayMoMa).
 //
 // Cách dùng:
 //   node scripts/seedPmhFullBarcodeSync.js
@@ -117,7 +123,13 @@ async function main() {
   const job = {
     name: 'PMH - Full Barcode - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
     sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'EventDate',
-    dimensionColumns: ['MaVach', 'SkuId', 'MaHangHienThi', 'TenHang', 'MaNhom', 'TenNhom', 'MaNCC', 'TenNCC', 'DonVi'],
+    // TrangThai/TrangThaiLabel/NgayMoMa (bản 11.59, theo yêu cầu người
+    // dùng, DBA xác nhận cột SKU_DEF.STATUS/OPEN_DATE bằng dữ liệu thật) —
+    // thêm vào dimensionColumns (không phải số, không gộp/tính toán).
+    dimensionColumns: [
+      'MaVach', 'SkuId', 'MaHangHienThi', 'TenHang', 'MaNhom', 'TenNhom', 'MaNCC', 'TenNCC', 'DonVi',
+      'TrangThai', 'TrangThaiLabel', 'NgayMoMa'
+    ],
     measureColumns: ['GiaNhapTheoNCC', 'GiaBanLe', 'GiaVonChiDinh'],
     targetDomain: DOMAIN, cronExpression: '0 */4 * * *' // 4 giờ/lần — danh mục/giá không cần cập nhật theo phút, giảm tải nguồn (OUTER APPLY chạy trên STRANS cả chuỗi, xem lưu ý hiệu năng ở VIEW).
   };

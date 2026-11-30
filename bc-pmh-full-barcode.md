@@ -19,19 +19,25 @@ Danh mục TOÀN BỘ barcode đã đăng ký trên DSMART16 (1 mã hàng có th
 NHIỀU barcode — mỗi barcode 1 dòng riêng) kèm thông tin cơ bản + giá,
 snapshot MỖI NGÀY (không giữ lịch sử thay đổi — xem đồng bộ).
 
-11 cột đã có nguồn (khớp tên cột trong file mẫu gốc): Barcode, SKU_ID, Mã
+13 cột đã có nguồn (khớp tên cột trong file mẫu gốc): Barcode, SKU_ID, Mã
 hàng, Tên hàng, Mã nhóm, Tên nhóm, Mã NCC, Tên nhà cung cấp, ĐVT, Giá bán
-lẻ, Giá nhập theo NCC, Giá Vốn chỉ định.
+lẻ, Giá nhập theo NCC, Giá Vốn chỉ định, Ngày mở mã, Trạng thái.
 
-**2 cột CHƯA CÓ NGUỒN XÁC NHẬN** (để trống/NULL, KHÔNG đoán — xem VIEW
-nguồn mục 2 cho chi tiết đã tìm ở đâu):
-- **Thuế Nhập** (thuế suất nhập khẩu) — chưa tìm thấy cột nào trên
-  `SKU_DEF`/`STK_INFO`/`STRANS` qua các VIEW đã xây trước đây.
-- **Trạng Thái** (mã hàng, vd '01'/'03' trong file mẫu) — chưa tìm thấy
-  cột trạng thái MÃ HÀNG nào (`STRANS.STATUS`/`STOCK.TYPE` là trạng thái
-  CHỨNG TỪ/LOẠI CHI NHÁNH, khác hẳn trạng thái mã hàng).
+**Bản 11.59** (theo yêu cầu người dùng, DBA xác nhận bằng dữ liệu thật
+29-30/11/2026 — dump đủ 96 cột `SKU_DEF`) — đã THÊM 2 cột **Trạng thái**
+(`SKU_DEF.STATUS`: `01`=Hoạt động, `02`=Khoá cả mua và bán, `03`=Khoá
+mua vẫn bán được, `04`=Khoá bán vẫn mua được) và **Ngày mở mã**
+(`SKU_DEF.OPEN_DATE`) — trước đó 2 cột này để NULL/thiếu, chờ DBA.
 
-Khi có DBA xác nhận 2 cột trên, bổ sung tiếp vào VIEW `vw_PMH_FullBarcode`
+**1 cột CÒN CHƯA CÓ NGUỒN XÁC NHẬN** (để trống/NULL, KHÔNG đoán — xem
+VIEW nguồn mục 2 cho chi tiết):
+- **Thuế Nhập** (thuế suất nhập khẩu) — dump 96 cột `SKU_DEF` CÓ thấy
+  `TAX_CODE`/`TAX_RATE` (mẫu `TAX_RATE = 8.0`) nhưng CHƯA XÁC NHẬN đây có
+  đúng là thuế NHẬP KHẨU hay là thuế GTGT/VAT (8% trùng mức VAT phổ
+  thông — rất có thể là VAT). Cần hỏi DBA/người dùng xác nhận ý nghĩa
+  thật của `TAX_RATE` trước khi thêm.
+
+Khi có xác nhận cột Thuế Nhập, bổ sung tiếp vào VIEW `vw_PMH_FullBarcode`
 (mục 2) rồi chạy lại `node rp-server/scripts/seedPmhFullBarcodeReport.js`
 để báo cáo nhận cột mới — không cần đổi kiến trúc đã có.
 
@@ -47,7 +53,7 @@ DBA thêm, tránh hỏi lại cái đã có sẵn:
 | BC thay đổi GBKM (giá bán khuyến mãi, lên lịch trước) | **CHƯA CHẮC — tự kiểm tra trước khi hỏi DBA**. Báo cáo "Thay đổi giá từ thời điểm" (`bc-thay-doi-gia-tu-thoi-diem`) đọc TOÀN BỘ `RTPRPRG`, KHÔNG lọc tách đợt "giá thường" / "giá khuyến mãi" — nếu `RTPRPRG` dùng CHUNG cho cả 2 loại đợt thì dữ liệu sheet này CÓ THỂ đã nằm sẵn trong báo cáo đó, chỉ chưa tách cột hiển thị. Cần kiểm tra thật (lọc cột `DESCRIPT`/"Mô tả đợt" coi có đợt nào ghi "KM" không) trước khi hỏi DBA có bảng khác. |
 | BC thay đổi GN KM (giá nhập khuyến mãi) | **THẬT SỰ CHƯA CÓ — cần hỏi DBA.** Khác giá BÁN — không có bảng log lịch sử giá NHẬP nào (`HISIMPPR`, bảng nghi là nguồn này, đã được DBA xác nhận RỖNG HOÀN TOÀN 2 lần, kể cả quét không lọc mã hàng). Dữ liệu gần nhất có chỉ là giá nhập TỪNG LẦN giao dịch (trong `bc-don-nhap-hang`), không phải bảng "giá cũ→giá mới" sẵn có. |
 | BC thay đổi GN thường (giá nhập thường) | **THẬT SỰ CHƯA CÓ — cần hỏi DBA.** Cùng lý do trên (không có bảng lịch sử giá nhập, HISIMPPR rỗng). |
-| Báo cáo trạng thái mã hàng theo kho | **THẬT SỰ CHƯA CÓ — cần hỏi DBA.** Đã rà lại mọi cột đã dùng từ `SKU_DEF`/`STK_INFO` trong các VIEW hiện có — không có cột "trạng thái mã hàng". Cột `STATUS`/`TrangThai` dùng ở báo cáo "Đơn đặt hàng" là trạng thái CHỨNG TỪ (đơn hàng), KHÔNG phải trạng thái kinh doanh của mã hàng tại 1 kho. |
+| Báo cáo trạng thái mã hàng theo kho | **ĐÃ LÀM (bản 11.59)** — báo cáo riêng `bc-pmh-trangthai-makho` (xem "bc-pmh-trangthai-makho.md"). Nguồn: `SKU_DEF.STATUS` (DBA xác nhận bằng dữ liệu thật). |
 | Sheet7 (báo cáo doanh số KM) | BỎ QUA — sheet mẫu không có cột nào, người dùng xác nhận bỏ qua. |
 
 ## 2. Nguồn dữ liệu
@@ -70,10 +76,11 @@ nhánh, NCC của giao dịch mua gần nhất TOÀN CHUỖI) tại:
 
 ## 4. Cách kiểm tra sau khi triển khai xong
 
-Mở báo cáo "Full Barcode" (menu "Báo cáo Mua hàng") — phải thấy đủ 11 cột
-có dữ liệu (2 cột Thuế Nhập/Trạng Thái CHƯA có, không hiện), Giá bán lẻ/
-Giá Vốn chỉ định/Giá nhập theo NCC có số (không NULL hàng loạt trừ mã
-hàng thật sự chưa từng bán/nhập). Lọc/xem 1 mã hàng CÓ NHIỀU barcode (đối
+Mở báo cáo "Full Barcode" (menu "Báo cáo Mua hàng") — phải thấy đủ 13 cột
+có dữ liệu (1 cột Thuế Nhập CHƯA có, không hiện), Giá bán lẻ/Giá Vốn chỉ
+định/Giá nhập theo NCC có số (không NULL hàng loạt trừ mã hàng thật sự
+chưa từng bán/nhập). Cột "Trạng thái" phải hiện ĐÚNG 1 trong 4 nhãn (xem
+mục 1), không hiện mã trần. Lọc/xem 1 mã hàng CÓ NHIỀU barcode (đối
 chiếu với câu `SELECT` thứ 2 ở cuối file VIEW) — phải thấy đủ các dòng,
 mỗi dòng 1 barcode khác nhau, còn lại các cột khác GIỐNG NHAU (vì cùng 1
 mã hàng).

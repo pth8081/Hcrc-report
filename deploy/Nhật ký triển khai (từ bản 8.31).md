@@ -14,6 +14,43 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.59 — Xác nhận "Trạng thái mã hàng" + báo cáo MỚI "Trạng thái mã hàng theo kho"
+
+**Có bước DBA mới** — 1 VIEW mới + sửa 1 VIEW đã có + 2 script seed mới.
+Xem "bc-pmh-trangthai-makho.md"/"bc-pmh-full-barcode.md" cho tài liệu
+đầy đủ.
+
+**Các bước** (theo đúng thứ tự):
+1. `git pull origin main`.
+2. DBA chạy LẠI file "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW
+   PMH Full Barcode (DSMART16 trung tâm).sql" trên CSDL `DSMART16` (an
+   toàn `CREATE OR ALTER VIEW` — thêm 2 cột Trạng thái/Ngày mở mã).
+3. DBA chạy file MỚI "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW
+   PMH Trạng thái mã hàng theo kho (DSMART16 trung tâm).sql" trên CSDL
+   `DSMART16` — kiểm tra ngay bằng 3 câu `SELECT` cuối file.
+4. `cd etl && node scripts/seedPmhFullBarcodeSync.js` (cập nhật job đã
+   có, thêm 3 dimensionColumns mới).
+5. `cd etl && node scripts/seedPmhTrangThaiMaHangSync.js` (tạo job MỚI,
+   domain `pmh_trangthai_makho`).
+6. Chờ cả 2 job đồng bộ chạy xong ít nhất 1 lượt.
+7. `cd rp-server && node scripts/seedPmhFullBarcodeReport.js` (cập nhật
+   báo cáo đã có, thêm 3 cột + 1 bộ lọc).
+8. `cd rp-server && node scripts/seedPmhTrangThaiMaHangReport.js` (tạo
+   báo cáo MỚI `bc-pmh-trangthai-makho`, menu `reports-mua-hang`).
+9. `pm2 restart hcrc-rp-server` (không đổi code server, bước này phòng
+   khi cache định nghĩa báo cáo — có thể bỏ qua nếu server tự nạp lại).
+10. Vào Hệ thống → Phân quyền (rp-user), gán quyền xem
+    `bc-pmh-trangthai-makho` cho đúng vai trò cần dùng (mặc định KHÔNG ai
+    xem được, kể cả admin) — báo cáo `bc-pmh-full-barcode` ĐÃ có quyền từ
+    trước, không cần gán lại.
+
+**Kiểm tra**: xem "bc-pmh-trangthai-makho.md" mục 4 + "bc-pmh-full-barcode.md"
+mục 4 (đã cập nhật, kiểm tra thêm cột Trạng thái/Ngày mở mã).
+
+Xem "VERSION.md" mục bản 11.59.
+
+---
+
 ## 11.58 — "PMH": ĐỔI LẠI từ 1 báo cáo nhiều sheet thành 3 báo cáo riêng
 
 **Có bước DBA** CHỈ nếu server CHƯA triển khai bản 11.57 (VIEW/job đồng

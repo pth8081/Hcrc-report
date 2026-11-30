@@ -15,6 +15,10 @@
 // SourceType='directDb' THUẦN (KHÔNG cần runner riêng, đúng mẫu
 // scripts/seedThayDoiGiaReports.js) cho ĐÚNG sheet "Full Barcode".
 //
+// SỬA bản 11.59 (theo yêu cầu người dùng — DBA xác nhận
+// `SKU_DEF.STATUS`/`OPEN_DATE` bằng dữ liệu thật) — thêm 3 cột "Ngày mở
+// mã"/"Trạng thái (mã)"/"Trạng thái" + 1 bộ lọc "Trạng thái" mới.
+//
 // 2 sheet "Thay đổi giá bán tức thời"/"từ thời điểm" của file mẫu PMH
 // KHÔNG cần script riêng — đã là 2 báo cáo ĐỘC LẬP sẵn có từ trước
 // (`bc-thay-doi-gia-tuc-thoi`/`bc-thay-doi-gia-tu-thoi-diem`, xem
@@ -53,7 +57,12 @@ const COLUMNS = [
   { key: 'donVi', label: 'ĐVT', formula: 'DonVi' },
   { key: 'giaBanLe', label: 'Giá bán lẻ', formula: 'measures.GiaBanLe' },
   { key: 'giaNhapTheoNCC', label: 'Giá nhập theo NCC', formula: 'measures.GiaNhapTheoNCC' },
-  { key: 'giaVonChiDinh', label: 'Giá Vốn chỉ định', formula: 'measures.GiaVonChiDinh' }
+  { key: 'giaVonChiDinh', label: 'Giá Vốn chỉ định', formula: 'measures.GiaVonChiDinh' },
+  // 3 cột MỚI (bản 11.59, theo yêu cầu người dùng — DBA xác nhận
+  // SKU_DEF.STATUS/OPEN_DATE bằng dữ liệu thật, xem VIEW nguồn).
+  { key: 'ngayMoMa', label: 'Ngày mở mã', formula: 'NgayMoMa' },
+  { key: 'trangThai', label: 'Trạng thái (mã)', formula: 'TrangThai' },
+  { key: 'trangThaiLabel', label: 'Trạng thái', formula: 'TrangThaiLabel' }
 ];
 
 function buildDefinition() {
@@ -61,7 +70,11 @@ function buildDefinition() {
     title: TITLE,
     domain: DOMAIN,
     filters: [
-      { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo' }
+      { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo' },
+      // Bản 11.59 — lọc theo trạng thái mã hàng (vd chỉ xem mã "Khoá mua"
+      // để rà soát nhập hàng) — optionsSource đọc thẳng giá trị thật đã
+      // đồng bộ, không khai tay danh sách cố định.
+      { field: 'trangThai', type: 'multiSelect', label: 'Trạng thái', optionsSource: { domain: DOMAIN, valueField: 'TrangThai', labelField: 'TrangThaiLabel' } }
     ],
     columns: COLUMNS
   };

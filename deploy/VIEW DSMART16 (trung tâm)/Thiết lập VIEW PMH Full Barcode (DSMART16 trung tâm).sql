@@ -49,13 +49,29 @@
        (AVG(AVERIMPPR)) làm đại diện — CHƯA CHỐT, có thể lệch so với giá
        vốn THẬT tại 1 chi nhánh cụ thể.
 
-   ⚠️ CHƯA CÓ NGUỒN XÁC NHẬN (để NULL, chờ DBA xác nhận bảng/cột thật —
-   KHÔNG đoán, xem "bc-pmh.md" mục "Chưa có nguồn"):
-     - Thuế Nhập (import tax) — chưa tìm thấy cột thuế suất nào trên
-       SKU_DEF/STK_INFO/STRANS trong các VIEW đã xây trước đây.
-     - Trạng Thái (mã hàng, vd '01'/'03' trong file mẫu) — chưa tìm thấy
-       cột trạng thái mã hàng nào (STRANS.STATUS/STOCK.TYPE là trạng thái
-       CHỨNG TỪ/LOẠI CHI NHÁNH, không phải trạng thái MÃ HÀNG).
+   SỬA bản 11.59 (theo yêu cầu người dùng, DBA xác nhận bằng dữ liệu thật
+   29-30/11/2026 — dump đủ 96 cột `dbo.SKU_DEF`, đối chiếu tên cột với
+   value theo ĐÚNG thứ tự cột) — THÊM 2 cột:
+     - Trạng Thái — `dbo.SKU_DEF.STATUS` (char(2), KHÁC HẲN `STRANS.STATUS`
+       — đó là trạng thái CHỨNG TỪ, cột này mới đúng là trạng thái MÃ HÀNG).
+       Người dùng xác nhận 4 giá trị: '01'=Hoạt động, '02'=Khoá cả mua và
+       bán, '03'=Khoá mua (vẫn bán được), '04'=Khoá bán (vẫn mua được) —
+       thêm `TrangThaiLabel` dịch sẵn, mirror mẫu `TrangThaiLabel` đã có ở
+       "Thiết lập VIEW Đơn đặt hàng-Nhập hàng-So sánh (DSMART16 trung
+       tâm).sql". CỘT NÀY LÀ THUỘC TÍNH CHUNG CHO CẢ CHUỖI (SKU_DEF không
+       có cột STK_ID nào — đã xác nhận qua dump đủ 96 cột) — 1 mã hàng chỉ
+       có ĐÚNG 1 trạng thái, không khác nhau theo từng kho/chi nhánh.
+     - Ngày mở mã (OPEN_DATE) — `dbo.SKU_DEF.OPEN_DATE` (cũng thấy trong
+       dump 96 cột, SKU_DEF đã JOIN sẵn, không JOIN thêm bảng nào).
+
+   ⚠️ VẪN CHƯA CÓ NGUỒN XÁC NHẬN (để NULL — xem "bc-pmh-full-barcode.md"
+   mục "Chưa có nguồn"):
+     - Thuế Nhập (import tax) — dump 96 cột `SKU_DEF` CÓ thấy `TAX_CODE`/
+       `TAX_RATE` (vd giá trị mẫu `TAX_RATE = 8.0`) nhưng CHƯA XÁC NHẬN
+       đây có đúng là "Thuế Nhập" (thuế NHẬP KHẨU) hay là thuế GTGT/VAT
+       bán ra (8% trùng mức thuế GTGT phổ thông của Việt Nam, rất có thể
+       là VAT chứ không phải thuế nhập khẩu) — CHƯA thêm cột này tới khi
+       xác nhận rõ ý nghĩa thật của `TAX_RATE`.
 
    ‼️ LƯU Ý HIỆU NĂNG ‼️ — OUTER APPLY tìm giao dịch gần nhất chạy 1 lần/
    dòng `dbo.BARCODE` (91.260 dòng, xem domain `mavach_mahang` đã đồng bộ)
@@ -87,6 +103,15 @@ SELECT
     latest.DonGia                    AS GiaNhapTheoNCC,
     price.RTPRICE                    AS GiaBanLe,
     vonAvg.GiaVonBinhQuan             AS GiaVonChiDinh,
+    k.STATUS                         AS TrangThai,
+    CASE k.STATUS
+        WHEN '01' THEN N'Hoạt động'
+        WHEN '02' THEN N'Khoá cả mua và bán'
+        WHEN '03' THEN N'Khoá mua, vẫn bán được'
+        WHEN '04' THEN N'Khoá bán, vẫn mua được'
+        ELSE k.STATUS
+    END                               AS TrangThaiLabel,
+    CAST(k.OPEN_DATE AS DATE)        AS NgayMoMa,
     CAST(GETDATE() AS DATE)          AS EventDate
 FROM dbo.BARCODE b
 JOIN dbo.SKU_DEF k ON k.SKU_ID = b.SKU_ID
@@ -121,3 +146,8 @@ SELECT TOP 20 * FROM dbo.vw_PMH_FullBarcode;
 SELECT * FROM dbo.vw_PMH_FullBarcode WHERE MaHangHienThi = (
   SELECT TOP 1 MaHangHienThi FROM dbo.vw_PMH_FullBarcode GROUP BY MaHangHienThi HAVING COUNT(*) > 1
 );
+-- Bản 11.59 — kiểm tra cột TrangThai/TrangThaiLabel mới, phải thấy đủ 4
+-- giá trị '01'/'02'/'03'/'04' map đúng nhãn, KHÔNG có mã lạ nào khác rơi
+-- vào nhánh ELSE (nếu có, báo lại — nghĩa là còn mã trạng thái CHƯA xác
+-- nhận ý nghĩa):
+SELECT TrangThai, TrangThaiLabel, COUNT(*) AS SoLuong FROM dbo.vw_PMH_FullBarcode GROUP BY TrangThai, TrangThaiLabel;

@@ -52,6 +52,50 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.59 — Xác nhận "Trạng thái mã hàng" + báo cáo MỚI "Trạng thái mã hàng theo kho"
+
+**Theo yêu cầu người dùng** — sau khi hỏi lại và xác nhận bằng dữ liệu
+thật (29-30/11/2026, dump đủ 96 cột `dbo.SKU_DEF`, đối chiếu tên cột với
+giá trị theo đúng thứ tự): cột **`SKU_DEF.STATUS`** (char(2)) chính là
+"Trạng thái mã hàng" — `01`=Hoạt động, `02`=Khoá cả mua và bán, `03`=Khoá
+mua vẫn bán được, `04`=Khoá bán vẫn mua được. Cột này là thuộc tính
+CHUNG CHO CẢ CHUỖI (`SKU_DEF` không có cột mã kho) — "Bạn xử lý báo cáo
+mã hàng luôn nhé".
+
+**Full Barcode (`bc-pmh-full-barcode`) — thêm 2 cột còn thiếu từ bản
+11.57**: **Trạng thái** (+ `TrangThaiLabel` dịch sẵn) và **Ngày mở mã**
+(`SKU_DEF.OPEN_DATE`, cũng thấy trong dump 96 cột, trước đây bị bỏ sót
+hoàn toàn dù là 1 cột trong file mẫu gốc). Thêm bộ lọc "Trạng thái" mới.
+Chỉ còn ĐÚNG 1 cột chưa có nguồn: **Thuế Nhập** — dump 96 cột có thấy
+`TAX_CODE`/`TAX_RATE` nhưng CHƯA XÁC NHẬN đó là thuế nhập khẩu hay VAT
+(8% trùng mức VAT phổ thông) — chưa thêm, chờ xác nhận ý nghĩa.
+
+**Báo cáo MỚI `bc-pmh-trangthai-makho`** ("Báo cáo trạng thái mã hàng
+theo kho", đúng tên sheet thứ 7/8 còn lại của file mẫu PMH) — domain MỚI
+`pmh_trangthai_makho`, VIEW MỚI `vw_PMH_TrangThaiMaHangTheoKho` (mirror
+`vw_TonKhoChiTietTheoSKU` — per (STK_ID, SKU_ID) từ `STK_INFO`, CHÍNH XÁC
+HƠN "Full Barcode" ở 3 điểm: giá bán lẻ theo ĐÚNG vùng giá của kho đang
+xem — qua `STOCK.ZONE_CODE` — thay vì giả định vùng giá nhỏ nhất; giá vốn
+TRỰC TIẾP của kho đó thay vì trung bình nhiều chi nhánh; NCC/giá nhập của
+giao dịch gần nhất TẠI kho đó thay vì bất kỳ chi nhánh nào). "Theo kho"
+nghĩa là liệt kê những kho NÀO đang có mã hàng đó (qua hồ sơ `STK_INFO`),
+Trạng thái vẫn là thuộc tính chung, GIỐNG NHAU ở mọi kho của cùng 1 mã
+hàng. 1 cột Thuế Nhập cũng CHƯA có, cùng lý do Full Barcode.
+
+**Thêm mới**: VIEW "Thiết lập VIEW PMH Trạng thái mã hàng theo kho
+(DSMART16 trung tâm).sql"; `etl/scripts/seedPmhTrangThaiMaHangSync.js`;
+`rp-server/scripts/seedPmhTrangThaiMaHangReport.js`; `bc-pmh-trangthai-makho.md`.
+
+**Sửa**: VIEW "Thiết lập VIEW PMH Full Barcode" (thêm `TrangThai`/
+`TrangThaiLabel`/`NgayMoMa`); `etl/scripts/seedPmhFullBarcodeSync.js`
+(thêm 3 dimensionColumns); `rp-server/scripts/seedPmhFullBarcodeReport.js`
+(thêm 3 cột + 1 bộ lọc); `bc-pmh-full-barcode.md`;
+`hướng_dẫn_báo_cáo.md` (thêm dòng báo cáo mới).
+
+**Đã chạy review độc lập** (agent mới, không mang bối cảnh phiên viết
+code — theo quy trình bắt buộc từ bản 11.56) trên diff bản này trước khi
+merge.
+
 ## 11.58 — "PMH": ĐỔI LẠI từ 1 báo cáo nhiều sheet thành 3 báo cáo riêng
 
 **Theo yêu cầu người dùng** — ngay sau bản 11.57 (gộp sheet "Full
