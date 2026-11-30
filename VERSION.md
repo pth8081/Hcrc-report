@@ -89,6 +89,14 @@ còn hiển thị lại.
 (cập nhật `DefinitionJson` của 2 báo cáo đã có) + `pm2 restart
 hcrc-rp-server` — KHÔNG cần DBA làm gì (không có VIEW/job mới).
 
+**Đã chạy review độc lập** (agent mới, không mang bối cảnh phiên viết
+code — theo quy trình bắt buộc từ bản 11.56) trên diff bản này — không
+phát hiện lỗi thật (xác nhận: thứ tự destructuring `Promise.all` đúng vị
+trí, `formatDateOnly` nhận đúng kiểu dữ liệu mới (Date thô, không còn bọc
+object), không còn tham chiếu "chết" nào tới tên/hàm cũ, báo cáo
+"Top bán chạy đang tồn kho = 0" dùng CÙNG tên cờ `useDonDatHangForNcc`
+cũ cho mục đích khác — KHÔNG bị ảnh hưởng, vẫn hoạt động độc lập).
+
 ## 11.60 — "Full Barcode"/"Trạng thái mã hàng theo kho" đủ toàn bộ cột file mẫu + phát hiện bảng SPPRICE
 
 **Theo yêu cầu người dùng** — "Bảng spprice có thuế nhập nhé bạn", rồi
