@@ -142,14 +142,21 @@ async function queryDaNhapHomNayNcc(pool, today) {
 // ‼️ LƯU Ý HIỆU NĂNG ‼️ domain `don_dat_hang` có "Giữ lịch sử theo ngày"
 // (KeepHistory=1), có thể tích luỹ RẤT NHIỀU dòng qua nhiều năm — quét
 // KHÔNG giới hạn ngày (đúng yêu cầu nghiệp vụ, không bounded được) có thể
-// CHẬM trên domain lớn. ĐÃ XẢY RA (bản 11.51, báo cáo người dùng "Core
-// stock = 0" tải rất chậm) — lọc/PARTITION BY ĐÃ ĐƯỢC chuyển sang cột
-// persisted-như-không-PERSISTED LoaiGiaoDich/MaDiem/MaHangHienThi (xem
-// dwh/schema.sql), SQL Server seek thẳng theo `LoaiGiaoDich='333'` (tập
-// con NHỎ HƠN NHIỀU so với TOÀN domain gồm cả dòng đặt 130/133/330) thay
-// vì quét hết + tính JSON_VALUE() từng dòng — vẫn KHÔNG giới hạn ngày
-// (đúng yêu cầu nghiệp vụ), chỉ đổi CÁCH LỌC/PARTITION cho nhanh hơn,
-// không đổi kết quả.
+// CHẬM trên domain lớn. Lọc/PARTITION BY dùng cột persisted-như-không-
+// PERSISTED LoaiGiaoDich/MaDiem/MaHangHienThi (xem dwh/schema.sql), SQL
+// Server seek thẳng theo `LoaiGiaoDich='333'` (tập con NHỎ HƠN NHIỀU so
+// với TOÀN domain gồm cả dòng đặt 130/133/330) thay vì quét hết + tính
+// JSON_VALUE() từng dòng — vẫn KHÔNG giới hạn ngày (đúng yêu cầu nghiệp
+// vụ), chỉ đổi CÁCH LỌC/PARTITION cho nhanh hơn, không đổi kết quả.
+//
+// SỬA LỖI HIỆU NĂNG THẬT (bản 11.64, người dùng báo "Core stock = 0
+// (Mart/Minimart)"/"Top bán chạy đang tồn kho = 0" chậm/timeout trên
+// production sau khi bản 11.61 thêm HÀM NÀY) — lúc bản 11.61 thêm hàm,
+// CHƯA thêm index composite đúng mẫu lọc/PARTITION BY của nó (3 index đơn
+// cột LoaiGiaoDich/MaDiem/MaHangHienThi hiện có không đủ, buộc SQL Server
+// key-lookup lại cho mỗi dòng khớp LoaiGiaoDich='333') — xem
+// `IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi` mới thêm ở
+// dwh/schema.sql, ĐÚNG lớp lỗi/cách sửa như bản 11.51.
 async function loadLatestReceivedDateByEntity(pool) {
   const req = pool.request();
   req.input('domain', sql.VarChar(50), DON_DAT_HANG_DOMAIN);

@@ -441,6 +441,31 @@ MỚI chứ không đổi dữ liệu hiện có). KHÔNG cần restart rp-serve
 CSDL, không đổi code application) — nhưng SAU KHI tạo index xong, chạy
 lại thử báo cáo ngay để xác nhận hết Timeout.
 
+**Chậm/timeout TRỞ LẠI sau bản 11.61 (bản 11.64 — ĐÚNG LỚP LỖI như bản
+9.87, lần này do hàm MỚI chưa có index)**: người dùng báo "Core stock = 0
+(Mart/Minimart)" VÀ "Top bán chạy đang tồn kho = 0" chậm/timeout trên
+production. Nguyên nhân: bản 11.61 thêm hàm
+`loadLatestReceivedDateByEntity()` (`lib/donDatHangTonKhoHelper.js`, cho
+cột "Ngày nhập cuối") — lọc `Domain + LoaiGiaoDich='333'` rồi
+`PARTITION BY MaDiem, MaHangHienThi ORDER BY EventDate DESC` trên domain
+`don_dat_hang` (`KeepHistory=1`, tích luỹ nhiều năm, KHÔNG giới hạn ngày —
+đúng yêu cầu nghiệp vụ, không bounded được). Lúc thêm hàm, CHƯA thêm
+index composite đúng mẫu lọc/PARTITION BY của nó — 3 index đơn cột sẵn có
+(`LoaiGiaoDich`/`MaDiem`/`MaHangHienThi`) không đủ, SQL Server phải
+key-lookup lại cho MỖI dòng khớp `LoaiGiaoDich='333'` (có thể rất nhiều
+dòng, tích luỹ nhiều năm) — y hệt cách lỗi bản 9.87 đã xảy ra, chỉ khác ở
+hàm/truy vấn cụ thể.
+
+**Đã sửa**: thêm index MỚI `IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi`
+trên `dwh.ReportFacts (LoaiGiaoDich, MaDiem, MaHangHienThi) INCLUDE
+(Domain, EventDate)` (xem `dwh/schema.sql`) — SQL Server seek thẳng theo
+đúng 3 cột lọc/PARTITION BY của hàm, không cần key-lookup nữa.
+
+**Việc cần làm trên server**: chạy lại `dwh/schema.sql` trên `HCRC_DWH`
+(an toàn, chỉ tạo thêm 1 index mới, không đụng dữ liệu/index cũ). KHÔNG
+cần restart rp-server. Chạy lại thử "Core stock = 0" và "Top bán chạy
+đang tồn kho = 0" ngay sau khi tạo index xong để xác nhận hết chậm/timeout.
+
 ## Ghi chú kỹ thuật (cho ai cần đọc code)
 
 - Bộ máy tính toán: `rp-server/lib/coreZeroStockRunner.js`

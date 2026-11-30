@@ -424,6 +424,33 @@ BEGIN
 END
 GO
 
+-- IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi (bản 11.64, SỬA LỖI
+-- HIỆU NĂNG THẬT — người dùng báo "Core stock = 0 (Mart/Minimart)" VÀ
+-- "Top bán chạy đang tồn kho = 0" chậm/timeout trên production sau khi
+-- triển khai bản 11.61) — bản 11.61 thêm hàm
+-- `loadLatestReceivedDateByEntity()` (lib/donDatHangTonKhoHelper.js, cho
+-- cột "Ngày nhập cuối") lọc `Domain + LoaiGiaoDich='333'` rồi
+-- `PARTITION BY MaDiem, MaHangHienThi ORDER BY EventDate DESC` — ĐÚNG
+-- hàm MỚI, quét KHÔNG GIỚI HẠN NGÀY (đúng yêu cầu nghiệp vụ, không bounded
+-- được — mặt hàng Core có thể lâu chưa nhập lại) trên domain `don_dat_hang`
+-- (`KeepHistory=1`, tích luỹ nhiều năm) — nhưng 3 index đơn cột hiện có
+-- (`IX_ReportFacts_LoaiGiaoDich`/`MaDiem`/`MaHangHienThi`, mỗi cái CHỈ
+-- INCLUDE Domain/EventDate) không đủ để SQL Server seek thẳng + lấy đủ
+-- MaDiem/MaHangHienThi cho window function — buộc phải tra lại qua
+-- clustered index (key lookup) cho MỖI dòng khớp LoaiGiaoDich='333', có
+-- thể RẤT CHẬM nếu domain lớn — ĐÚNG lớp lỗi đã sửa ở bản 11.51 (nhưng
+-- hàm này MỚI thêm sau đó, chưa được xét lúc đó). Thêm 1 index composite
+-- khớp ĐÚNG mẫu lọc/PARTITION BY của hàm này — SQL Server seek thẳng theo
+-- (LoaiGiaoDich, MaDiem, MaHangHienThi), không cần lookup lại
+-- Domain/EventDate (đã có sẵn trong INCLUDE).
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi' AND object_id = OBJECT_ID('dwh.ReportFacts'))
+BEGIN
+    CREATE INDEX IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi
+        ON dwh.ReportFacts (LoaiGiaoDich, MaDiem, MaHangHienThi) INCLUDE (Domain, EventDate)
+      WITH (SORT_IN_TEMPDB = ON);
+END
+GO
+
 -- ============================================================================
 -- Báo cáo 3 MKT — "BRG Weekly Post" (bản 11.24, theo yêu cầu đội MKT, dựa
 -- trên file mẫu thật "BRG_Weekly_Post_T6K1_BC1.xlsx") — xem

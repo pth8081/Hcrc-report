@@ -14,6 +14,30 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.64 — SỬA LỖI HIỆU NĂNG THẬT production: "Core stock = 0"/"Top bán chạy đang tồn kho = 0" chậm/timeout
+
+**Bối cảnh**: người dùng báo trên production "Core stock = 0
+(Mart/Minimart)" và "Top bán chạy đang tồn kho = 0" chậm/lọc bị timeout.
+Nguyên nhân: hàm mới ở bản 11.61 (cột "Ngày nhập cuối") quét domain
+`don_dat_hang` không giới hạn ngày nhưng thiếu index phù hợp — ĐÚNG lớp
+lỗi đã sửa ở bản 9.87, lần này do hàm MỚI chưa được xét lúc đó.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy lại `dwh/schema.sql` trên CSDL `HCRC_DWH` (an toàn, `IF NOT
+   EXISTS`, chỉ TẠO THÊM 1 index mới `IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi`,
+   không đụng dữ liệu/index cũ — bảng lớn nên TẠO INDEX có thể mất vài
+   phút, ưu tiên chạy lúc ít người dùng báo cáo nếu được).
+3. KHÔNG cần restart `rp-server`/`pm2` (không đổi code, chỉ đổi CSDL).
+
+**Kiểm tra**: mở lại "Core stock = 0 (Mart)"/"(Minimart)" và "Top bán
+chạy đang tồn kho = 0" (menu "Báo cáo vận hành") — bấm "Lọc" phải ra kết
+quả nhanh, không còn timeout/"Failed to fetch".
+
+Xem "VERSION.md" mục bản 11.64.
+
+---
+
 ## 11.63 — SỬA LỖI THẬT production: cột "Tên nhóm" hiện sai font ở 2 báo cáo PMH
 
 **Bối cảnh**: người dùng báo trên production cột "Tên nhóm" hiện sai font

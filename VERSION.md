@@ -52,6 +52,44 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.64 — SỬA LỖI HIỆU NĂNG THẬT production: "Core stock = 0"/"Top bán chạy đang tồn kho = 0" chậm/timeout (thiếu index cho hàm mới bản 11.61)
+
+**Phát hiện lỗi thật trên production 30/11/2026** — người dùng báo "Core
+stock = 0 (Mart/Minimart)" và "Top bán chạy đang tồn kho = 0" chậm/lọc bị
+timeout, kèm "Failed to fetch" ở trang Báo cáo.
+
+**Nguyên nhân**: bản 11.61 thêm hàm `loadLatestReceivedDateByEntity()`
+(`rp-server/lib/donDatHangTonKhoHelper.js`, phục vụ cột "Ngày nhập cuối"
+mới của "Core stock = 0") — lọc `Domain + LoaiGiaoDich='333'` rồi
+`PARTITION BY MaDiem, MaHangHienThi ORDER BY EventDate DESC` trên domain
+`don_dat_hang` (`KeepHistory=1`, tích luỹ dữ liệu nhiều năm), KHÔNG giới
+hạn ngày (đúng yêu cầu nghiệp vụ, không bounded được — mặt hàng Core có
+thể lâu chưa nhập lại). Lúc thêm hàm này (bản 11.61), CHƯA thêm index
+composite đúng mẫu lọc/PARTITION BY của nó — 3 index đơn cột sẵn có
+(`IX_ReportFacts_LoaiGiaoDich`/`MaDiem`/`MaHangHienThi`, mỗi cái chỉ
+INCLUDE Domain/EventDate) không đủ, buộc SQL Server key-lookup lại cho
+MỖI dòng khớp `LoaiGiaoDich='333'` (có thể rất nhiều dòng tích luỹ nhiều
+năm) — ĐÚNG lớp lỗi đã từng xảy ra và sửa ở bản 9.87 (xem
+"bc-core-ton-kho-0.md"), lần này do hàm MỚI (bản 11.61) chưa được xét lúc
+đó. "Top bán chạy đang tồn kho = 0" đọc CHUNG bảng `dwh.ReportFacts` nên
+bị ảnh hưởng/chậm ăn theo.
+
+**Sửa**: thêm index MỚI `IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi`
+trên `dwh.ReportFacts (LoaiGiaoDich, MaDiem, MaHangHienThi) INCLUDE
+(Domain, EventDate)` (xem `dwh/schema.sql`) — SQL Server seek thẳng theo
+đúng 3 cột lọc/PARTITION BY của hàm, không cần key-lookup lại nữa. KHÔNG
+đổi code `rp-server` (chỉ thêm index CSDL, logic/kết quả giữ nguyên).
+
+**Sửa file**: `dwh/schema.sql`, `rp-server/lib/donDatHangTonKhoHelper.js`
+(cập nhật chú thích), `bc-core-ton-kho-0.md`.
+
+**Triển khai**: chạy lại `dwh/schema.sql` trên `HCRC_DWH` (an toàn, chỉ
+tạo thêm 1 index mới, `IF NOT EXISTS`, không đụng dữ liệu/index cũ —
+nhưng TẠO INDEX trên bảng lớn có thể mất vài phút, nên chạy lúc ít người
+dùng báo cáo nếu có thể). KHÔNG cần restart `rp-server` (chỉ đổi CSDL).
+Chạy lại thử "Core stock = 0"/"Top bán chạy đang tồn kho = 0" ngay sau
+khi tạo index xong để xác nhận hết chậm/timeout.
+
 ## 11.63 — SỬA LỖI THẬT production: cột "Tên nhóm" hiện sai font ở 2 báo cáo PMH (GRP_NAME không Unicode)
 
 **Phát hiện lỗi thật trên production 30/11/2026** — người dùng báo cột
