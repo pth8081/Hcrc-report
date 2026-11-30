@@ -74,7 +74,8 @@ không phát hiện được qua đọc code).
 **Sửa**: BỎ HẲN cột "Tên nhóm" khỏi 2 VIEW + 2 domain (dimensionColumns)
 + 2 báo cáo (cột `tenNhom`) — GIỮ NGUYÊN "Mã nhóm" (`GRP_ID`, cột số/mã,
 không lỗi font). "Full Barcode" còn 15/16 cột file mẫu gốc (thiếu đúng 1
-cột này), "Báo cáo trạng thái mã hàng theo kho" còn 12/13 cột. CHƯA có
+cột này), "Báo cáo trạng thái mã hàng theo kho" còn 15/16 cột (cùng mức
+giảm, cùng lý do). CHƯA có
 bảng danh mục Unicode nào khác được xác nhận cho "Nhóm hàng" — nếu sau
 này cần lại cột "Tên nhóm", phải hỏi DBA xác nhận đúng bảng/cột bằng dữ
 liệu thật trước (không đoán).

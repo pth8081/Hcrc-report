@@ -32,13 +32,13 @@ trạng thái, GIỐNG NHAU ở mọi kho đang bán/nhập mã đó. "Theo kho"
 nghĩa là: liệt kê những KHO NÀO đang có mã hàng đó (qua hồ sơ tồn kho
 `STK_INFO`), không phải "trạng thái khác nhau theo từng kho".
 
-12 cột đã có nguồn (Mã kho, Tên kho hàng, Mã hàng, Tên hàng, Mã nhóm,
+11 cột đã có nguồn (Mã kho, Tên kho hàng, Mã hàng, Tên hàng, Mã nhóm,
 Mã NCC, Tên nhà cung cấp, ĐVT, Giá bán lẻ, Giá nhập theo NCC, Giá Vốn
 chỉ định) + **Ngày mở mã** + **Trạng thái/Trạng thái (mã)** +
 **Thuế Nhập** (`dbo.SPPRICE.TAX_CODE`, bản 11.60, theo yêu cầu người
 dùng — "Bảng spprice có thuế nhập nhé bạn"/"Tax_code đây nhé" — mã thô
 vd `T5`, lấy đúng dòng SPPRICE của NCC đã xác định ở cột "Mã NCC") —
-**ĐỦ TOÀN BỘ CỘT CỦA FILE MẪU GỐC**, TRỪ "Tên nhóm" (xem bản 11.63 ngay
+= **15 cột dữ liệu** (16 trước khi bỏ "Tên nhóm" — xem bản 11.63 ngay
 dưới đây — BỎ HẲN, không có nguồn Unicode).
 
 **Bản 11.63 (BUG THẬT phát hiện trên production 30/11/2026, người dùng
