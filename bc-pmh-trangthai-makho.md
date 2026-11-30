@@ -32,13 +32,13 @@ trạng thái, GIỐNG NHAU ở mọi kho đang bán/nhập mã đó. "Theo kho"
 nghĩa là: liệt kê những KHO NÀO đang có mã hàng đó (qua hồ sơ tồn kho
 `STK_INFO`), không phải "trạng thái khác nhau theo từng kho".
 
-**12 cột đã có nguồn** (Mã kho, Tên kho hàng, Mã hàng, Tên hàng, Mã nhóm,
+12 cột đã có nguồn (Mã kho, Tên kho hàng, Mã hàng, Tên hàng, Mã nhóm,
 Tên nhóm, Mã NCC, Tên nhà cung cấp, ĐVT, Giá bán lẻ, Giá nhập theo NCC,
-Giá Vốn chỉ định) + **Ngày mở mã** + **Trạng thái/Trạng thái (mã)**.
-
-**1 cột CHƯA CÓ NGUỒN XÁC NHẬN**: **Thuế Nhập** — xem "bc-pmh-full-barcode.md"
-mục "Chưa có nguồn" (cùng lý do: `SKU_DEF.TAX_RATE` có dữ liệu nhưng chưa
-xác nhận đó là thuế nhập khẩu hay thuế GTGT/VAT).
+Giá Vốn chỉ định) + **Ngày mở mã** + **Trạng thái/Trạng thái (mã)** +
+**Thuế Nhập** (`dbo.SPPRICE.TAX_CODE`, bản 11.60, theo yêu cầu người
+dùng — "Bảng spprice có thuế nhập nhé bạn"/"Tax_code đây nhé" — mã thô
+vd `T5`, lấy đúng dòng SPPRICE của NCC đã xác định ở cột "Mã NCC") —
+**ĐỦ TOÀN BỘ CỘT CỦA FILE MẪU GỐC.**
 
 **Khác "Full Barcode" (chính xác hơn, không cần giả định)**: báo cáo này
 BIẾT ĐÚNG kho đang xem nên lấy ĐÚNG giá bán lẻ theo vùng giá của kho đó
@@ -50,7 +50,8 @@ trong chuỗi).
 ## 2. Nguồn dữ liệu
 
 Domain `pmh_trangthai_makho`, VIEW MỚI `dbo.vw_PMH_TrangThaiMaHangTheoKho`
-trên CSDL `DSMART16` — xem đầy đủ chú thích nguồn từng cột tại:
+trên CSDL `DSMART16` — xem đầy đủ chú thích nguồn từng cột (+ 1 giả định
+CHƯA CHỐT về cột Thuế Nhập khi 1 SKU có nhiều dòng `SPPRICE`) tại:
 `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW PMH Trạng thái mã hàng theo kho (DSMART16 trung tâm).sql`
 
 ## 3. Các bước triển khai (theo đúng thứ tự)
@@ -73,4 +74,5 @@ vẫn bán được" — phải CHỈ còn các dòng mã `03`.
 Tìm 1 mã hàng xuất hiện ở NHIỀU kho (vd lọc Mã hàng cùng 1 giá trị) — cột
 "Trạng thái" phải GIỐNG NHAU ở mọi dòng của mã đó (vì là thuộc tính
 chung), nhưng Giá bán lẻ/Giá Vốn chỉ định CÓ THỂ khác nhau giữa các kho
-(vì theo đúng vùng giá/chi nhánh của từng kho).
+(vì theo đúng vùng giá/chi nhánh của từng kho). Cột "Thuế Nhập" hiện mã
+thô (vd "T5") ở các dòng có Mã NCC.

@@ -52,6 +52,47 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.60 — "Full Barcode"/"Trạng thái mã hàng theo kho" đủ toàn bộ cột file mẫu + phát hiện bảng SPPRICE
+
+**Theo yêu cầu người dùng** — "Bảng spprice có thuế nhập nhé bạn", rồi
+xác nhận đúng cột "Tax_code đây nhé". Thêm cột cuối cùng còn thiếu **Thuế
+Nhập** = `dbo.SPPRICE.TAX_CODE` (mã thô, vd `T5`, KHÔNG dịch sang số % —
+chưa có bảng tra xác nhận) cho CẢ 2 báo cáo `bc-pmh-full-barcode`/
+`bc-pmh-trangthai-makho` — lấy đúng dòng SPPRICE của NCC đã xác định ở
+cột "Mã NCC" (không tự chọn lại NCC khác, tránh 2 cột lệch nguồn).
+
+**ĐẾN ĐÂY CẢ 2 BÁO CÁO ĐÃ ĐỦ TOÀN BỘ CỘT CỦA FILE MẪU GỐC "Mẫu Báo Cáo
+PMH.xlsx"** cho đúng 2 sheet đã làm.
+
+**Phát hiện quan trọng kèm theo (CHƯA ÁP DỤNG)**: `dbo.SPPRICE` (Supplier
+Price, khoá theo `SUPP_ID + SKU_ID`, có cờ `ISDEFAULT` + `MODI_DATE`) RẤT
+CÓ THỂ là bảng danh mục "NCC mặc định của mã hàng" mà trước đây (bản
+11.59/bc-pmh-full-barcode.md) kết luận KHÔNG CÓ — nếu đúng, nên:
+1. Đổi cột "Mã NCC"/"Giá nhập theo NCC" của CẢ 2 báo cáo PMH từ cách lấy
+   hiện tại (giao dịch mua gần nhất `STRANS`) sang `SPPRICE WHERE
+   ISDEFAULT = 1` — chính xác hơn (danh mục thật, không suy ra từ giao
+   dịch).
+2. Viết tiếp sheet "Giá mua theo NCC" (còn thiếu trong file mẫu PMH)
+   dùng thẳng domain này thay vì domain `don_dat_hang`.
+
+CHƯA làm cả 2 việc trên — đang chờ xác nhận: (a) `ISDEFAULT = 1` đúng
+nghĩa "NCC mặc định" không; (b) `STK_ID`/`ZONE_CODE` trong SPPRICE luôn
+rỗng (giá mua cấp công ty) hay có thể khác theo từng kho.
+
+**Sửa**: 2 VIEW "Thiết lập VIEW PMH Full Barcode"/"...Trạng thái mã hàng
+theo kho" (DSMART16 trung tâm).sql (thêm `OUTER APPLY` SPPRICE); 2 ETL
+seed script (thêm `ThueNhap` vào `dimensionColumns`); 2 report seed script
+(thêm cột "Thuế Nhập"); `bc-pmh-full-barcode.md`/`bc-pmh-trangthai-makho.md`.
+
+**Đã chạy review độc lập** (agent mới, không mang bối cảnh phiên viết
+code — theo quy trình bắt buộc từ bản 11.56) trên diff bản này trước khi
+merge — không phát hiện lỗi SQL/code nào (đọc toàn bộ nội dung cả 2 VIEW
+sau khi sửa, xác nhận FROM/OUTER APPLY đúng thứ tự, đúng scope, 1 dấu
+`;` duy nhất ở cuối, không lệch cú pháp). Phát hiện 1 lỗi tài liệu —
+"bc-pmh-trangthai-makho.md" ghi "13 cột" nhưng danh sách liệt kê ngay sau
+vẫn chỉ có 12 mục (Thuế Nhập được cộng thêm riêng, giống Ngày mở mã/Trạng
+thái) — ĐÃ SỬA LẠI "12 cột" cho khớp.
+
 ## 11.59 — Xác nhận "Trạng thái mã hàng" + báo cáo MỚI "Trạng thái mã hàng theo kho"
 
 **Theo yêu cầu người dùng** — sau khi hỏi lại và xác nhận bằng dữ liệu

@@ -14,6 +14,37 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.60 — Thêm cột Thuế Nhập (SPPRICE.TAX_CODE) — đủ toàn bộ cột file mẫu PMH
+
+**Có bước DBA** — sửa LẠI 2 VIEW đã có (không tạo VIEW mới).
+
+**Các bước** (theo đúng thứ tự):
+1. `git pull origin main`.
+2. DBA chạy LẠI CẢ 2 file sau trên CSDL `DSMART16` (an toàn `CREATE OR
+   ALTER VIEW` — thêm cột `ThueNhap`):
+   - "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW PMH Full Barcode
+     (DSMART16 trung tâm).sql"
+   - "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW PMH Trạng thái mã
+     hàng theo kho (DSMART16 trung tâm).sql"
+3. `cd etl && node scripts/seedPmhFullBarcodeSync.js` (cập nhật job đã
+   có, thêm `ThueNhap` vào dimensionColumns).
+4. `cd etl && node scripts/seedPmhTrangThaiMaHangSync.js` (cập nhật job
+   đã có, cùng lý do).
+5. Chờ cả 2 job đồng bộ chạy xong ít nhất 1 lượt.
+6. `cd rp-server && node scripts/seedPmhFullBarcodeReport.js` (cập nhật
+   báo cáo đã có, thêm cột "Thuế Nhập").
+7. `cd rp-server && node scripts/seedPmhTrangThaiMaHangReport.js` (cập
+   nhật báo cáo đã có, cùng lý do).
+8. `pm2 restart hcrc-rp-server` (không bắt buộc, phòng khi cache định
+   nghĩa báo cáo).
+
+**Kiểm tra**: xem "bc-pmh-full-barcode.md"/"bc-pmh-trangthai-makho.md"
+mục 4 (đã cập nhật, kiểm tra thêm cột Thuế Nhập).
+
+Xem "VERSION.md" mục bản 11.60.
+
+---
+
 ## 11.59 — Xác nhận "Trạng thái mã hàng" + báo cáo MỚI "Trạng thái mã hàng theo kho"
 
 **Có bước DBA mới** — 1 VIEW mới + sửa 1 VIEW đã có + 2 script seed mới.

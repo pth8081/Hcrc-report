@@ -64,14 +64,32 @@
      - Ngày mở mã (OPEN_DATE) — `dbo.SKU_DEF.OPEN_DATE` (cũng thấy trong
        dump 96 cột, SKU_DEF đã JOIN sẵn, không JOIN thêm bảng nào).
 
-   ⚠️ VẪN CHƯA CÓ NGUỒN XÁC NHẬN (để NULL — xem "bc-pmh-full-barcode.md"
-   mục "Chưa có nguồn"):
-     - Thuế Nhập (import tax) — dump 96 cột `SKU_DEF` CÓ thấy `TAX_CODE`/
-       `TAX_RATE` (vd giá trị mẫu `TAX_RATE = 8.0`) nhưng CHƯA XÁC NHẬN
-       đây có đúng là "Thuế Nhập" (thuế NHẬP KHẨU) hay là thuế GTGT/VAT
-       bán ra (8% trùng mức thuế GTGT phổ thông của Việt Nam, rất có thể
-       là VAT chứ không phải thuế nhập khẩu) — CHƯA thêm cột này tới khi
-       xác nhận rõ ý nghĩa thật của `TAX_RATE`.
+   SỬA bản 11.60 (theo yêu cầu người dùng — "Bảng spprice có thuế nhập
+   nhé bạn", rồi xác nhận đúng cột "Tax_code đây nhé") — THÊM cột Thuế
+   Nhập — `dbo.SPPRICE.TAX_CODE` (char, giá trị mẫu `T5` — lấy NGUYÊN
+   dạng mã, KHÔNG dịch sang số % — chưa có bảng tra TAX_CODE -> tỷ lệ %
+   nào được xác nhận). Lấy đúng dòng SPPRICE của NCC đã dùng ở
+   `latest.SUPP_ID` (NCC đã xác định ở OUTER APPLY STRANS phía trên), ĐỂ
+   KHÔNG tự chọn lại 1 NCC khác (tránh Mã NCC/Giá nhập theo NCC và Thuế
+   Nhập lệch nhau giữa 2 nguồn khác nhau cho CÙNG 1 dòng).
+
+   ⚠️ GIẢ ĐỊNH CHƯA CHỐT (SPPRICE) — mẫu dữ liệu thật đã xem (5 dòng) đều
+   có `STK_ID`/`ZONE_CODE` RỖNG (không phải NULL — khả năng SPPRICE là
+   giá mua CẤP CÔNG TY, không theo từng kho) — CHƯA XÁC NHẬN đây có phải
+   LUÔN ĐÚNG cho MỌI dòng hay chỉ RIÊNG 5 dòng mẫu (có thể có dòng khác
+   SPPRICE RIÊNG theo từng kho/vùng). TẠM ưu tiên dòng `STK_ID` RỖNG (cấp
+   công ty) nếu CÓ, nếu KHÔNG mới lấy dòng MỚI SỬA GẦN NHẤT (`MODI_DATE`
+   giảm dần) BẤT KỲ kho nào — xem OUTER APPLY `tax` bên dưới. Nếu DBA xác
+   nhận SPPRICE CÓ giá theo từng kho, "Full Barcode" (danh mục cấp công
+   ty, không có khái niệm kho) vẫn cần 1 đại diện duy nhất nên GIẢ ĐỊNH
+   này vẫn hợp lý — "Trạng thái mã hàng theo kho" (CÓ khái niệm kho) có
+   thể cần sửa lại để lấy ĐÚNG dòng theo từng kho thay vì đại diện này.
+
+   ⚠️ VẪN CHƯA CÓ NGUỒN XÁC NHẬN khác (xem "bc-pmh-full-barcode.md" mục
+   "Chưa có nguồn"): `SKU_DEF.TAX_RATE` (dump 96 cột, giá trị mẫu `8.0`)
+   CÓ THỂ là tỷ lệ % THẬT ứng với `TAX_CODE` (hoặc là VAT bán ra, khác
+   hẳn thuế nhập khẩu) — CHƯA xác nhận, CHƯA dùng cho cột Thuế Nhập này
+   (chỉ dùng mã `TAX_CODE` thô theo đúng yêu cầu người dùng).
 
    ‼️ LƯU Ý HIỆU NĂNG ‼️ — OUTER APPLY tìm giao dịch gần nhất chạy 1 lần/
    dòng `dbo.BARCODE` (91.260 dòng, xem domain `mavach_mahang` đã đồng bộ)
@@ -112,6 +130,7 @@ SELECT
         ELSE k.STATUS
     END                               AS TrangThaiLabel,
     CAST(k.OPEN_DATE AS DATE)        AS NgayMoMa,
+    tax.TAX_CODE                     AS ThueNhap,
     CAST(GETDATE() AS DATE)          AS EventDate
 FROM dbo.BARCODE b
 JOIN dbo.SKU_DEF k ON k.SKU_ID = b.SKU_ID
@@ -124,6 +143,12 @@ OUTER APPLY (
     ORDER BY x.TRAN_DATE DESC
 ) latest
 LEFT JOIN dbo.SUPPLIER s ON s.SUPP_ID = latest.SUPP_ID
+OUTER APPLY (
+    SELECT TOP 1 RTRIM(sp.TAX_CODE) AS TAX_CODE
+    FROM dbo.SPPRICE sp
+    WHERE sp.SUPP_ID = latest.SUPP_ID AND sp.SKU_ID = b.SKU_ID
+    ORDER BY CASE WHEN RTRIM(sp.STK_ID) = '' THEN 0 ELSE 1 END, sp.MODI_DATE DESC
+) tax
 OUTER APPLY (
     SELECT TOP 1 p.RTPRICE
     FROM dbo.RTPRICE p
@@ -151,3 +176,7 @@ SELECT * FROM dbo.vw_PMH_FullBarcode WHERE MaHangHienThi = (
 -- vào nhánh ELSE (nếu có, báo lại — nghĩa là còn mã trạng thái CHƯA xác
 -- nhận ý nghĩa):
 SELECT TrangThai, TrangThaiLabel, COUNT(*) AS SoLuong FROM dbo.vw_PMH_FullBarcode GROUP BY TrangThai, TrangThaiLabel;
+-- Bản 11.60 — kiểm tra cột ThueNhap mới, phải thấy vài dòng có mã (vd
+-- "T5"), vài dòng NULL (mã hàng chưa xác định được NCC/giá SPPRICE — vẫn
+-- bình thường, không phải lỗi):
+SELECT TOP 20 MaHangHienThi, TenHang, MaNCC, ThueNhap FROM dbo.vw_PMH_FullBarcode WHERE ThueNhap IS NOT NULL;

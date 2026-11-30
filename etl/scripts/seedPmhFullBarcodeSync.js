@@ -126,9 +126,11 @@ async function main() {
     // TrangThai/TrangThaiLabel/NgayMoMa (bản 11.59, theo yêu cầu người
     // dùng, DBA xác nhận cột SKU_DEF.STATUS/OPEN_DATE bằng dữ liệu thật) —
     // thêm vào dimensionColumns (không phải số, không gộp/tính toán).
+    // ThueNhap (bản 11.60, theo yêu cầu người dùng — "Bảng spprice có thuế
+    // nhập nhé bạn"/"Tax_code đây nhé") — thêm vào dimensionColumns.
     dimensionColumns: [
       'MaVach', 'SkuId', 'MaHangHienThi', 'TenHang', 'MaNhom', 'TenNhom', 'MaNCC', 'TenNCC', 'DonVi',
-      'TrangThai', 'TrangThaiLabel', 'NgayMoMa'
+      'TrangThai', 'TrangThaiLabel', 'NgayMoMa', 'ThueNhap'
     ],
     measureColumns: ['GiaNhapTheoNCC', 'GiaBanLe', 'GiaVonChiDinh'],
     targetDomain: DOMAIN, cronExpression: '0 */4 * * *' // 4 giờ/lần — danh mục/giá không cần cập nhật theo phút, giảm tải nguồn (OUTER APPLY chạy trên STRANS cả chuỗi, xem lưu ý hiệu năng ở VIEW).

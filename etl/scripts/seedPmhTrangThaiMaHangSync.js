@@ -116,9 +116,11 @@ async function main() {
   const job = {
     name: 'PMH - Trạng thái mã hàng theo kho - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
     sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'EventDate',
+    // ThueNhap (bản 11.60, theo yêu cầu người dùng — "Bảng spprice có thuế
+    // nhập nhé bạn"/"Tax_code đây nhé") — thêm vào dimensionColumns.
     dimensionColumns: [
       'MaKho', 'TenKhoHang', 'MaHangHienThi', 'TenHang', 'MaNhom', 'TenNhom', 'MaNCC', 'TenNCC', 'DonVi',
-      'TrangThai', 'TrangThaiLabel', 'NgayMoMa'
+      'TrangThai', 'TrangThaiLabel', 'NgayMoMa', 'ThueNhap'
     ],
     measureColumns: ['GiaNhapTheoNCC', 'GiaBanLe', 'GiaVonChiDinh'],
     targetDomain: DOMAIN, cronExpression: '0 */4 * * *' // 4 giờ/lần — danh mục/trạng thái/giá không cần cập nhật theo phút, giảm tải nguồn.

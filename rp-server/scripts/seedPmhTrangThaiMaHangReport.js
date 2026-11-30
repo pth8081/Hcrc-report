@@ -38,7 +38,10 @@ const COLUMNS = [
   { key: 'giaVonChiDinh', label: 'Giá Vốn chỉ định', formula: 'measures.GiaVonChiDinh' },
   { key: 'ngayMoMa', label: 'Ngày mở mã', formula: 'NgayMoMa' },
   { key: 'trangThai', label: 'Trạng thái (mã)', formula: 'TrangThai' },
-  { key: 'trangThaiLabel', label: 'Trạng thái', formula: 'TrangThaiLabel' }
+  { key: 'trangThaiLabel', label: 'Trạng thái', formula: 'TrangThaiLabel' },
+  // Thuế Nhập (bản 11.60, theo yêu cầu người dùng — "Bảng spprice có thuế
+  // nhập nhé bạn"/"Tax_code đây nhé") — mã thô (vd "T5"), KHÔNG dịch %.
+  { key: 'thueNhap', label: 'Thuế Nhập', formula: 'ThueNhap' }
 ];
 
 function buildDefinition() {

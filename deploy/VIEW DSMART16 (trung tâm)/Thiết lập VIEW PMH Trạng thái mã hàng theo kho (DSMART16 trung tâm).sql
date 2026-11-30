@@ -42,9 +42,15 @@
        (STK_ID, SKU_ID) của dòng đó (CHÍNH XÁC HƠN "Full Barcode", không
        cần lấy trung bình nhiều chi nhánh).
 
-   ⚠️ CHƯA CÓ NGUỒN XÁC NHẬN — Thuế Nhập (xem "bc-pmh-full-barcode.md" mục
-   "Chưa có nguồn" — CÙNG lý do, SKU_DEF có `TAX_CODE`/`TAX_RATE` nhưng
-   chưa xác nhận đó là thuế NHẬP KHẨU hay thuế GTGT/VAT).
+   SỬA bản 11.60 (theo yêu cầu người dùng — "Bảng spprice có thuế nhập
+   nhé bạn"/"Tax_code đây nhé") — THÊM cột Thuế Nhập — `dbo.SPPRICE.TAX_CODE`
+   (lấy nguyên mã, KHÔNG dịch % — xem "Thiết lập VIEW PMH Full Barcode
+   (DSMART16 trung tâm).sql" cùng chú thích chi tiết). KHÁC "Full Barcode"
+   ở chỗ VIEW này CÓ sẵn đúng `STK_ID` (kho đang xem) nên ưu tiên dòng
+   SPPRICE CÓ KHAI ĐÚNG kho đó trước (nếu DBA xác nhận SPPRICE có giá theo
+   từng kho), rồi mới tới dòng cấp công ty (`STK_ID` rỗng), rồi mới tới
+   dòng MỚI SỬA GẦN NHẤT ở kho khác — xem OUTER APPLY `tax` bên dưới
+   (⚠️ GIẢ ĐỊNH CHƯA CHỐT về SPPRICE có/không theo từng kho — như VIEW kia).
 
    ‼️ LƯU Ý HIỆU NĂNG ‼️ — OUTER APPLY chạy 1 lần/dòng `dbo.STK_INFO` (mỗi
    kho × mỗi mã hàng ĐANG CÓ tồn kho) — ĐÚNG mẫu `vw_TonKhoChiTietTheoSKU`
@@ -83,6 +89,7 @@ SELECT
         ELSE k.STATUS
     END                               AS TrangThaiLabel,
     CAST(k.OPEN_DATE AS DATE)        AS NgayMoMa,
+    tax.TAX_CODE                     AS ThueNhap,
     CAST(GETDATE() AS DATE)          AS EventDate
 FROM dbo.STK_INFO d
 JOIN dbo.SKU_DEF k ON k.SKU_ID = d.SKU_ID
@@ -96,7 +103,17 @@ OUTER APPLY (
     ORDER BY x.TRAN_DATE DESC
 ) latest
 LEFT JOIN dbo.SUPPLIER s ON s.SUPP_ID = latest.SUPP_ID
-LEFT JOIN dbo.RTPRICE price ON price.SKU_ID = d.SKU_ID AND RTRIM(price.ZONE_CODE) = RTRIM(st.ZONE_CODE);
+LEFT JOIN dbo.RTPRICE price ON price.SKU_ID = d.SKU_ID AND RTRIM(price.ZONE_CODE) = RTRIM(st.ZONE_CODE)
+OUTER APPLY (
+    SELECT TOP 1 RTRIM(sp.TAX_CODE) AS TAX_CODE
+    FROM dbo.SPPRICE sp
+    WHERE sp.SUPP_ID = latest.SUPP_ID AND sp.SKU_ID = d.SKU_ID
+    ORDER BY
+        CASE WHEN RTRIM(sp.STK_ID) = RTRIM(d.STK_ID) THEN 0
+             WHEN RTRIM(sp.STK_ID) = '' THEN 1
+             ELSE 2 END,
+        sp.MODI_DATE DESC
+) tax;
 GO
 
 -- Kiểm tra nhanh sau khi tạo — phải thấy đủ cột, Mã kho/Tên kho hàng khớp
@@ -110,3 +127,5 @@ SELECT TrangThai, TrangThaiLabel, COUNT(*) AS SoLuong FROM dbo.vw_PMH_TrangThaiM
 SELECT * FROM dbo.vw_PMH_TrangThaiMaHangTheoKho WHERE MaHangHienThi = (
   SELECT TOP 1 MaHangHienThi FROM dbo.vw_PMH_TrangThaiMaHangTheoKho GROUP BY MaHangHienThi HAVING COUNT(*) > 1
 );
+-- Bản 11.60 — kiểm tra cột ThueNhap mới:
+SELECT TOP 20 MaKho, MaHangHienThi, TenHang, MaNCC, ThueNhap FROM dbo.vw_PMH_TrangThaiMaHangTheoKho WHERE ThueNhap IS NOT NULL;
