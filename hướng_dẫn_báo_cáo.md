@@ -1794,6 +1794,7 @@ cập nhật nếu chỉ sửa báo cáo đã có (file hướng dẫn riêng t�
 | `bc-gia-tri-dat-theo-don` | Giá trị đặt hàng theo đơn | `bc-don-dat-hang.md` |
 | `bc-gia-tri-nhap-theo-don` | Giá trị nhập hàng theo đơn | `bc-don-dat-hang.md` |
 | `bc-so-sanh-gia-tri-ncc` | So sánh giá trị đặt–nhập theo NCC | `bc-don-dat-hang.md` |
+| `bc-gia-mua-theo-ncc` | Giá mua theo NCC (bản 11.62, sheet PMH) | `bc-don-dat-hang.md` |
 | `bc-ton-kho-0` | Top bán chạy đang tồn kho = 0 | `bc-ton-kho-0.md` |
 | `bc-core-ton-kho-0-mart` | Core stock = 0 (Mart) | `bc-core-ton-kho-0.md` |
 | `bc-core-ton-kho-0-minimart` | Core stock = 0 (Minimart) | `bc-core-ton-kho-0.md` |

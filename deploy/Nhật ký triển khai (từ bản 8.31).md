@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.62 — Báo cáo mới "Giá mua theo NCC" (sheet PMH còn thiếu cuối cùng dùng được ngay)
+
+**KHÔNG có bước DBA** — tái dùng nguyên domain `don_dat_hang` đã đồng bộ
+sẵn, thuần sửa code `rp-server` + tạo thêm 1 báo cáo.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedPurchaseOrderReports.js` (cập nhật
+   lại 6 báo cáo cũ — không đổi gì — + tạo MỚI `bc-gia-mua-theo-ncc`).
+3. `pm2 restart hcrc-rp-server` (nạp lại `lib/purchaseOrderRunner.js`).
+4. Vào rp-user → Hệ thống → Phân quyền, gán quyền xem `bc-gia-mua-theo-ncc`
+   cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin.
+
+**Kiểm tra**: mở báo cáo "Giá mua theo NCC" (menu "Báo cáo Mua hàng") —
+nếu 1 mã hàng từng mua từ nhiều NCC, phải thấy NHIỀU dòng (1 dòng/NCC),
+cột "Giá mua"/"Ngày thay đổi gần nhất" khớp đúng lần NHẬP (không phải
+lần ĐẶT) gần nhất của đúng cặp (mã hàng, NCC) đó.
+
+Xem "VERSION.md" mục bản 11.62.
+
+---
+
 ## 11.61 — "Core stock = 0": sửa "Ngày nhập cuối" (luôn rỗng), bỏ 3 cột Mã NCC/Nhà cung cấp/Luồng giao hàng
 
 **KHÔNG có bước DBA** — thuần sửa code `rp-server` + cấu hình lại báo cáo

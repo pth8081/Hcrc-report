@@ -19,14 +19,20 @@
 // TRANS_CODE_NHAP trong lib/purchaseOrderRunner.js.
 //
 // LƯU Ý QUAN TRỌNG — chạy script này KHÔNG đủ để báo cáo CÓ SỐ LIỆU: đây
-// chỉ là bước tạo "khung" 3 báo cáo trong app.ReportCatalog. Báo cáo chỉ
+// chỉ là bước tạo "khung" các báo cáo trong app.ReportCatalog. Báo cáo chỉ
 // thật sự chạy được sau khi:
 //   1. DBA tạo VIEW dbo.vw_DonDatHangChiNhanh trên DSMART16, nguồn STRANS
 //      (xem bc-don-dat-hang.md mục 2 để biết VIEW chính xác cần tạo).
 //   2. Chạy `node scripts/seedDonDatHangSync.js` (thư mục etl/) để tạo job
 //      đồng bộ domain "don_dat_hang".
-// Không có 2 bước trên chạy trước, cả 3 báo cáo sẽ luôn trả về rỗng (không
-// lỗi, không có dữ liệu để tính) — xem lib/purchaseOrderRunner.js.
+// Không có 2 bước trên chạy trước, mọi báo cáo trong file này sẽ luôn trả
+// về rỗng (không lỗi, không có dữ liệu để tính) — xem
+// lib/purchaseOrderRunner.js.
+//
+// MỞ RỘNG bản 11.62 (theo yêu cầu người dùng) — thêm báo cáo thứ 7
+// "Giá mua theo NCC" (`bc-gia-mua-theo-ncc`), tái dùng NGUYÊN domain
+// `don_dat_hang` đã có sẵn ở trên (KHÔNG cần VIEW/job nào mới cho báo cáo
+// này) — xem `aggregateLatestPriceBySupplier` trong REPORTS bên dưới.
 //
 // CHƯA gán quyền xem (Hệ thống → Phân quyền) — script này chỉ tạo báo cáo.
 //
@@ -294,6 +300,23 @@ const REPORTS = [
       { key: 'chenhLechGiaTriNcc', label: 'Chênh lệch giá trị', formula: 'measures.GiaTriDat - measures.GiaTriNhap' },
       { key: 'tyLeGiaoHangNcc', label: 'Tỷ lệ giao hàng (%)', format: 'percent', formula: 'ROUND(measures.GiaTriNhap / measures.GiaTriDat * 100, 1)' }
     ]
+  },
+  // Bản 11.62, theo yêu cầu người dùng — sheet "Giá mua theo NCC" còn
+  // thiếu của file mẫu PMH (xem "bc-pmh-full-barcode.md"). TÁI DÙNG NGUYÊN
+  // domain `don_dat_hang` đã có sẵn (KHÔNG cần VIEW/job mới) — xem
+  // lib/purchaseOrderRunner.js:aggregateLatestPriceBySupplier().
+  {
+    reportId: 'bc-gia-mua-theo-ncc', title: 'Giá mua theo NCC', aggregateLatestPriceBySupplier: true,
+    columns: [
+      STT_COL,
+      { key: 'MaHang', label: 'Mã hàng', formula: 'MaHang' },
+      { key: 'TenHang', label: 'Tên hàng', formula: 'TenHang' },
+      { key: 'DVT', label: 'ĐVT', formula: 'DVT' },
+      { key: 'MaNCC', label: 'Mã NCC', formula: 'MaNCC' },
+      { key: 'TenNCC', label: 'Nhà cung cấp', formula: 'TenNCC' },
+      { key: 'donGia', label: 'Giá mua', formula: 'measures.DonGia' },
+      { key: 'ngayThayDoi', label: 'Ngày thay đổi gần nhất', formula: 'eventDate' }
+    ]
   }
 ];
 
@@ -301,31 +324,37 @@ function buildDefinition(report) {
   return {
     title: report.title,
     // exportTitle (bản 11.35, theo yêu cầu người dùng — bổ sung hiển thị
-    // khoảng ngày đang xem khi xuất Excel/PDF, áp dụng chung cả 6 báo cáo
-    // nhóm này) — xem lib/reportTitleDate.js.
+    // khoảng ngày đang xem khi xuất Excel/PDF, áp dụng chung cả nhóm báo
+    // cáo này) — xem lib/reportTitleDate.js.
     exportTitle: `${report.title} ({ngayBaoCao})`,
     domain: DOMAIN,
     ...(report.transCode ? { transCode: report.transCode } : {}),
     ...(report.aggregateByOrder ? { aggregateByOrder: true } : {}),
     ...(report.aggregateOrderTotal ? { aggregateOrderTotal: true } : {}),
     ...(report.aggregateBySupplier ? { aggregateBySupplier: true } : {}),
+    // aggregateLatestPriceBySupplier (bản 11.62) — xem REPORTS["bc-gia-mua-theo-ncc"].
+    ...(report.aggregateLatestPriceBySupplier ? { aggregateLatestPriceBySupplier: true } : {}),
     ...(report.showGrandTotal ? { showGrandTotal: true } : {}),
     columns: report.columns,
     filters: [
       { field: 'eventDate', type: 'dateRange', label: 'Ngày đặt' },
       NCC_FILTER,
-      // Siêu thị (bản 9.14, theo yêu cầu người dùng — mở rộng ra CẢ 6 báo
-      // cáo, trước đây bản 9.13 chỉ gắn cho báo cáo So sánh theo NCC):
-      // không chọn gì = tất cả siêu thị, chọn 1/nhiều = chỉ đúng (các)
-      // siêu thị đó.
+      // Siêu thị (bản 9.14, theo yêu cầu người dùng — mở rộng ra CẢ nhóm
+      // báo cáo này, trước đây bản 9.13 chỉ gắn cho báo cáo So sánh theo
+      // NCC): không chọn gì = tất cả siêu thị, chọn 1/nhiều = chỉ đúng
+      // (các) siêu thị đó.
       SIEU_THI_FILTER,
-      // Kênh mua (bản 9.27) — gắn cho CẢ 6 báo cáo theo yêu cầu người dùng.
+      // Kênh mua (bản 9.27) — gắn cho CẢ nhóm báo cáo này theo yêu cầu người dùng.
       KENH_MUA_FILTER,
-      // Ngành hàng (bản 10.2) — gắn cho CẢ 6 báo cáo, theo yêu cầu người dùng.
+      // Ngành hàng (bản 10.2) — gắn cho CẢ nhóm báo cáo này, theo yêu cầu người dùng.
       NGANH_HANG_FILTER,
-      // Mã hàng (bản 10.31) — gắn cho CẢ 6 báo cáo, theo yêu cầu người dùng.
+      // Mã hàng (bản 10.31) — gắn cho CẢ nhóm báo cáo này, theo yêu cầu người dùng.
       MA_HANG_FILTER,
-      ...(report.aggregateBySupplier ? [] : [TRANG_THAI_FILTER])
+      // TRANG_THAI_FILTER — bỏ cho 2 kiểu gộp KHÔNG giữ lại field TrangThai
+      // đại diện nào trong cột hiển thị (aggregateBySupplier/
+      // aggregateLatestPriceBySupplier) — lọc theo 1 trạng thái không có ý
+      // nghĩa khi đã gộp xuyên nhiều đơn/trạng thái khác nhau.
+      ...((report.aggregateBySupplier || report.aggregateLatestPriceBySupplier) ? [] : [TRANG_THAI_FILTER])
     ]
   };
 }

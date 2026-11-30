@@ -52,6 +52,38 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.62 — Báo cáo mới "Giá mua theo NCC" (sheet PMH còn thiếu cuối cùng dùng được ngay)
+
+**Theo yêu cầu người dùng** ("Bạn xử lý các bc kỳ PMH và bc core nhé") —
+làm nốt sheet "Giá mua theo NCC" của file mẫu PMH (xem
+"bc-pmh-full-barcode.md") — sheet DUY NHẤT trong 4 sheet còn thiếu có thể
+làm NGAY, không cần hỏi DBA (3 sheet còn lại — BC thay đổi GBKM/GN KM/GN
+thường — vẫn đang chờ xác nhận thêm, xem hội thoại trước).
+
+**Thêm báo cáo MỚI** `bc-gia-mua-theo-ncc` — TÁI DÙNG NGUYÊN domain
+`don_dat_hang` đã có sẵn (6 báo cáo "Đơn đặt hàng"/... đang dùng, xem
+"bc-don-dat-hang.md") — KHÔNG cần VIEW/job mới nào. Thêm kiểu gộp MỚI
+`aggregateLatestPriceBySupplier` trong `lib/purchaseOrderRunner.js`: CHỈ
+xét dòng NHẬP (133/333 — giá mua THẬT), gộp theo (Mã NCC, Mã hàng) — mỗi
+cặp giữ ĐÚNG 1 dòng (lần nhập GẦN NHẤT), ra Giá mua + Ngày thay đổi gần
+nhất — KHÁC `aggregateBySupplier` đã có (gộp cả hệ thống về 1 dòng/NCC,
+mất chi tiết theo mã hàng) — đúng mục đích sheet mẫu (1 mã hàng có thể có
+NHIỀU dòng nếu từng mua từ nhiều NCC khác nhau).
+
+Đã kiểm chứng hàm gộp mới bằng test độc lập (mock dữ liệu 2 NCC × 1 mã
+hàng, có cả dòng ĐẶT lẫn NHẬP) — ra đúng 2 dòng, mỗi dòng lấy đúng giá của
+lần NHẬP gần nhất, bỏ qua dòng ĐẶT.
+
+**Sửa**: `lib/purchaseOrderRunner.js` (thêm hàm gộp mới + nhánh dispatch),
+`scripts/seedPurchaseOrderReports.js` (thêm báo cáo thứ 7 vào REPORTS,
+loại `TRANG_THAI_FILTER` cho kiểu gộp mới), `bc-don-dat-hang.md`,
+`bc-pmh-full-barcode.md`, `hướng_dẫn_báo_cáo.md`.
+
+**Triển khai**: CHỈ cần chạy lại `node rp-server/scripts/seedPurchaseOrderReports.js`
+(tạo thêm báo cáo mới, KHÔNG đổi 6 báo cáo cũ) + `pm2 restart
+hcrc-rp-server` + gán quyền xem `bc-gia-mua-theo-ncc` — KHÔNG cần DBA làm
+gì (domain đã đồng bộ sẵn).
+
 ## 11.61 — "Core stock = 0": sửa "Ngày nhập cuối" (luôn rỗng), bỏ 3 cột Mã NCC/Nhà cung cấp/Luồng giao hàng
 
 **Theo yêu cầu người dùng**, kèm file Excel export thật của "Core stock =

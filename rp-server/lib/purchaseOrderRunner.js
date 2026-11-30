@@ -64,6 +64,12 @@
 // `measures.GiaTriDat`/`measures.GiaTriNhap`. Dùng cho "So sánh giá trị
 // đặt–nhập theo NCC".
 //
+// `definition.aggregateLatestPriceBySupplier` (`true`, bản 11.62, theo yêu
+// cầu người dùng — báo cáo "Giá mua theo NCC", PMH) — CHỈ xét mã NHẬP
+// (`133`/`333`), gộp theo (MaNCC, MaHang) — KHÁC `aggregateBySupplier`
+// (đó gộp CẢ hệ thống về 1 dòng/NCC, bỏ qua mã hàng) — mỗi (NCC, mã hàng)
+// giữ ĐÚNG 1 dòng: lần nhập GẦN NHẤT, ra Đơn giá + Ngày thay đổi gần nhất.
+//
 // KHÁC `directDb` (lib/reportEngine.js) thường ở ĐÚNG 1 điểm: Dimensions.MaDiem
 // đồng bộ từ DSMART16 là mã BU_ID THÔ (CSDL trung tâm, không phải mã Điểm
 // chuẩn) — runner này tự tra "Ánh xạ Điểm - STK_ID" (lib/diemStkMapping.js)
@@ -202,6 +208,29 @@ function aggregateBySupplier(rows) {
   return Array.from(groups.values());
 }
 
+// aggregateLatestPriceBySupplier (bản 11.62, theo yêu cầu người dùng —
+// báo cáo MỚI "Giá mua theo NCC", sheet còn thiếu của file mẫu PMH, xem
+// "bc-pmh-full-barcode.md" mục "Giá mua theo NCC") — CHỈ xét dòng NHẬP
+// (133/333 — giá mua THẬT đã trả, KHÁC giá ĐẶT có thể chưa đúng giá cuối
+// cùng), gộp theo (MaNCC, MaHang) — 1 mã hàng có thể có NHIỀU dòng nếu
+// từng mua từ NHIỀU NCC khác nhau (đúng mục đích sheet, KHÁC
+// aggregateBySupplier() ở trên — đó gộp CẢ hệ thống về 1 dòng/NCC, mất
+// hẳn chi tiết theo mã hàng). MỖI cặp (NCC, mã hàng) giữ ĐÚNG 1 dòng: lần
+// NHẬP GẦN NHẤT (so `eventDate`), ra Đơn giá + chính `eventDate` đó làm
+// "Ngày thay đổi gần nhất".
+function aggregateLatestPriceBySupplier(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!TRANS_CODE_NHAP.includes(row.dimensions.LoaiGiaoDich)) continue;
+    const key = `${row.dimensions.MaNCC}|${row.dimensions.MaHang}`;
+    const existing = groups.get(key);
+    if (!existing || new Date(row.eventDate) > new Date(existing.eventDate)) {
+      groups.set(key, row);
+    }
+  }
+  return Array.from(groups.values());
+}
+
 // Dòng "Tổng cộng" cuối báo cáo (bản 9.15, theo yêu cầu người dùng — "phải
 // có tổng cộng giá trị để phần so sánh giá nhập và đặt chính xác hơn") —
 // cộng dồn MỌI measures số đang có thành 1 dòng cuối, nhãn "Tổng cộng" ở
@@ -328,6 +357,8 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
     mappedRows = aggregateOrderTotal(mappedRows);
   } else if (definition.aggregateBySupplier) {
     mappedRows = aggregateBySupplier(mappedRows);
+  } else if (definition.aggregateLatestPriceBySupplier) {
+    mappedRows = aggregateLatestPriceBySupplier(mappedRows);
   }
 
   // Lọc Trạng thái SAU KHI gộp (xem chú thích trangThaiFilter ở trên) —
