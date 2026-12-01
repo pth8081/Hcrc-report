@@ -319,23 +319,51 @@ KHÔNG còn 3 cột này. Trang "Danh sách hàng Core" VẪN cho khai các cộ
 — chỉ là báo cáo không còn HIỂN THỊ lại 3 cột đó nữa.
 
 **"Ngày nhập cuối" vẫn trống?** (bản 11.61 đã sửa cơ chế lấy dữ liệu, bản
-11.69 sửa tiếp — lọc thiếu mã `133` — xem mục "Ngày nhập cuối (tự
-động...)" ở trên) — kiểm tra theo đúng thứ tự: (1) báo cáo đã chạy lại
-`seedCoreZeroStockReports.js` để nhận cấu hình
-`useDonDatHangForNgayNhapCuoi: true` mới chưa (bản CŨ hơn 11.61 dùng cơ
-chế khác, luôn trống); (2) đã `pm2 restart hcrc-rp-server` sau khi lên
-bản 11.69 chưa (sửa code JS, không đổi VIEW/domain — CHỈ CẦN restart,
-KHÔNG cần resync gì, vì domain `don_dat_hang` đã có sẵn dữ liệu `133` từ
-trước, chỉ là code chưa đọc tới); (3) job "Đơn đặt hàng - nhập hàng
-(DSMART16)" đã từng đồng bộ dòng NHẬP (133 hoặc 333) cho ĐÚNG mã hàng/kho
-đó chưa (chưa từng nhập qua NCC thì KHÔNG có dữ liệu để tra, không phải
-lỗi — mã hàng CHỈ từng "Điều chuyển" nội bộ không qua NCC cũng rơi vào
-trường hợp này); (4) BU_ID của kho đó đã khai "Ánh xạ Điểm - STK_ID"
-chưa (chưa khai thì bị bỏ qua, không đoán bừa); (5) job đó đã đồng bộ VỚI
-cột `MaHangHienThi` (bản 9.95) chưa — job CŨ (trước 9.95) cần chạy 1 lần
-`etl/scripts/resyncDonDatHangLiveForSkuCode.js --confirm` để kéo lại.
-Công thức/khoá nối chi tiết: xem `rp-server/lib/donDatHangTonKhoHelper.js`
-hàm `loadLatestReceivedDateMapByEntity()`.
+11.69 sửa tiếp — lọc thiếu mã `133`, bản 11.70 đổi khoá BU_ID→STK_ID — xem
+mục "Ngày nhập cuối (tự động...)" ở trên)
+
+**BUG THẬT đã tìm ra và SỬA ở bản 11.71** (người dùng báo kèm ảnh chụp
+thật production — "Ngày nhập cuối"/"SL đang đặt"/"Ngày đang đặt" VẪN
+trống dù đã lên đủ bản 11.61/11.64/11.69/11.70) — NGUYÊN NHÂN THẬT, khác
+HẲN mọi giả thuyết trước đó (domain sai tên/thiếu mã giao dịch/khoá sai
+BU_ID): `lib/coreZeroStockRunner.js`/`lib/topSellingZeroStockRunner.js`
+tra `ngayNhapCuoiByEntity`/`choNhapNccByEntity`/`daNhapNccByEntity` (từ
+`lib/donDatHangTonKhoHelper.js`) BẰNG `entityCode`/`EntityCode` của domain
+`tonkho_sku`/`banhang_sku` — đúng khoá `"<STK_ID>_<SKU_ID>"` (SKU_ID THÔ,
+số nội bộ SKU_DEF, xem `MaThucThe` trong VIEW nguồn domain đó). Nhưng
+domain `don_dat_hang` KHÔNG có cột SKU_ID thô ở đâu cả — chỉ có
+`MaHangHienThi = SKU_DEF.SKU_CODE` (mã hàng HIỂN THỊ, vd "1002321389") —
+nên `lib/donDatHangTonKhoHelper.js` chỉ dựng được khoá
+`"<STK_ID>_<SKU_CODE>"`. SKU_ID và SKU_CODE là 2 cột HOÀN TOÀN KHÁC NHAU
+trong `SKU_DEF` (JOIN qua SKU_ID nhưng giá trị khác hẳn) — 2 khoá này
+KHÔNG BAO GIỜ khớp nhau, nên `.get(entityCode)` LUÔN trả `undefined` ở
+MỌI dòng, bất kể dữ liệu nguồn đã đồng bộ đủ hay chưa — giải thích đúng
+vì sao 4 lần sửa trước (11.61/11.64/11.69/11.70), dù mỗi lần đều sửa
+ĐÚNG 1 lỗi thật khác trong luồng dữ liệu, "Ngày nhập cuối" vẫn trống
+100% số dòng không trừ dòng nào.
+
+**Cách sửa**: đổi khoá tra cứu ở 2 nơi gọi sang ĐÚNG không gian
+`"<STK_ID>_<SKU_CODE>"` — dùng thẳng `MaChiNhanh`/`MaHangHienThi` (đã có
+sẵn trên mỗi dòng tồn kho/bán hàng, cùng nguồn STK_ID/SKU_CODE với
+`donDatHangTonKhoHelper.js`) thay vì `entityCode`/`EntityCode`. KHÔNG cần
+sửa VIEW/schema/ETL gì — chỉ sửa code JS 2 file trên, `pm2 restart
+hcrc-rp-server` là đủ, domain `don_dat_hang` đã có sẵn dữ liệu từ trước.
+
+Nếu "Ngày nhập cuối"/"Chờ nhập (NCC)"/"Đã nhập hôm nay (NCC)" VẪN trống
+sau khi lên bản 11.71 (restart đủ), kiểm tra tiếp theo đúng thứ tự: (1)
+job "Đơn đặt hàng - nhập hàng (DSMART16)" đã từng đồng bộ dòng NHẬP (133
+hoặc 333) cho ĐÚNG mã hàng/kho đó chưa (chưa từng nhập qua NCC thì KHÔNG
+có dữ liệu để tra, không phải lỗi — mã hàng CHỈ từng "Điều chuyển" nội bộ
+không qua NCC cũng rơi vào trường hợp này); (2) job đó đã đồng bộ VỚI cột
+`MaKho` (bản 11.70)/`MaHangHienThi` (bản 9.95) chưa — job CŨ cần resync
+lại (xem bc-don-dat-hang.md). Công thức/khoá nối chi tiết: xem
+`rp-server/lib/donDatHangTonKhoHelper.js` hàm
+`loadLatestReceivedDateMapByEntity()`/`expandToEntityMap()`.
+
+**"SL đang đặt"/"Ngày đặt"/"Mã đang đặt" trống?** KHÔNG liên quan bug
+11.71 ở trên — xem mục riêng "SL đang đặt"/"Ngày đặt"/"Mã đang đặt" trống
+hết?" ngay dưới đây (tính năng CHƯA TỪNG được dựng xong, cần DBA xây VIEW
+mới từ đầu, không phải lỗi code).
 
 **"SL đang đặt"/"Ngày đặt"/"Mã đang đặt" trống hết?** TÍNH NĂNG CHƯA TỪNG
 ĐƯỢC DỰNG XONG, không phải lỗi phát sinh mới. 3 cột này đọc từ

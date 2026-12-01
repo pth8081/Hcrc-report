@@ -353,8 +353,20 @@ async function runCoreZeroStockReport(definition, filterValues = {}) {
       tenNganh: c.coreRef.tenNganh || null,
       tonKho: estimatedStock,
       ngayBanCuoi: lastSale ? formatDateOnly(lastSale.eventDate) : null,
+      // SỬA LỖI THẬT (bản 11.71, theo báo cáo người dùng kèm ảnh chụp thật —
+      // "Ngày nhập cuối" LUÔN RỖNG dù đã sửa domain/trans code/khoá kho ở
+      // bản 11.61/11.64/11.69/11.70) — `ngayNhapCuoiByEntity` (từ
+      // lib/donDatHangTonKhoHelper.js) khoá theo "<STK_ID>_<SKU_CODE>" (domain
+      // `don_dat_hang` KHÔNG có cột SKU_ID thô, chỉ có MaHangHienThi=SKU_CODE
+      // — xem VIEW nguồn), còn `c.entityCode` (từ domain `tonkho_sku`) khoá
+      // theo "<STK_ID>_<SKU_ID>" (SKU_ID thô, KHÁC SKU_CODE — 2 cột riêng
+      // biệt trong SKU_DEF, JOIN qua SKU_ID nhưng giá trị khác hẳn SKU_CODE
+      // hiển thị) — 2 khoá KHÁC KHÔNG GIAN GIÁ TRỊ, không bao giờ khớp nên
+      // `.get(c.entityCode)` LUÔN trả undefined. Tra lại ĐÚNG không gian khoá
+      // "<STK_ID>_<SKU_CODE>" bằng chính c.MaChiNhanh/c.MaHangHienThi (đã có
+      // sẵn trên candidate, cùng nguồn STK_ID/SKU_CODE với donDatHangTonKhoHelper).
       ...(definition.useDonDatHangForNgayNhapCuoi ? {
-        ngayNhapCuoi: formatDateOnly(ngayNhapCuoiByEntity.get(c.entityCode) || null)
+        ngayNhapCuoi: formatDateOnly(ngayNhapCuoiByEntity.get(`${c.MaChiNhanh}_${c.MaHangHienThi}`) || null)
       } : {}),
       ...(definition.pendingOrderDomain ? {
         slDangDat: pendingOrder ? pendingOrder.value : null,

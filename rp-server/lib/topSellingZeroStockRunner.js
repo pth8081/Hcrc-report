@@ -253,15 +253,30 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
       tonKhoHomQua: yesterdayStock,
       soLuongBanHomNay: todaySales,
       tonKho: estimatedStock,
+      // SỬA LỖI THẬT (bản 11.71, CÙNG LỖI phát hiện qua "Ngày nhập cuối" ở
+      // lib/coreZeroStockRunner.js — xem chú thích đầy đủ ở đó) —
+      // `donDatHangNcc.choNhapNccByEntity`/`daNhapNccByEntity` (từ
+      // lib/donDatHangTonKhoHelper.js, khoá "<STK_ID>_<SKU_CODE>" vì domain
+      // `don_dat_hang` không có SKU_ID thô) KHÔNG thể tra bằng `row.EntityCode`
+      // (khoá "<STK_ID>_<SKU_ID>" của domain tonkho_sku/banhang_sku, khác hẳn
+      // SKU_CODE) — LUÔN trả undefined, "Chờ nhập (NCC)"/"Đã nhập hôm nay
+      // (NCC)" hiện trống dù dùng cờ `useDonDatHangForNcc`. Tra lại bằng
+      // `${row.BranchCode}_${row.SkuCode}` (BranchCode=STK_ID, SkuCode=SKU_CODE
+      // — đã có sẵn trên row, cùng khoá donDatHangTonKhoHelper.js tạo ra).
+      // .trim() BranchCode (bản 11.71) — MaChiNhanh KHÔNG tự trim ở câu SQL
+      // phía trên (khác c.MaChiNhanh ở coreZeroStockRunner.js, đã tự trim qua
+      // loadLatestDimensionsForDomain()) — STK_ID nguồn DSMART16 là CHAR cố
+      // định độ dài, có thể đệm khoảng trắng, phải trim mới khớp khoá đã trim
+      // ở donDatHangTonKhoHelper.js.
       ...((definition.pendingSupplierDomain || definition.useDonDatHangForNcc) ? {
         choNhapNCC: definition.useDonDatHangForNcc
-          ? (donDatHangNcc.choNhapNccByEntity.get(row.EntityCode) ?? null)
+          ? (donDatHangNcc.choNhapNccByEntity.get(`${String(row.BranchCode || '').trim()}_${row.SkuCode}`) ?? null)
           : (pendingSupplierByEntity.get(row.EntityCode) ?? null)
       } : {}),
       ...(definition.pendingTransferDomain ? { choNhapDieuChuyen: pendingTransferByEntity.get(row.EntityCode) ?? null } : {}),
       ...((definition.receivedSupplierDomain || definition.useDonDatHangForNcc) ? {
         daNhapNCC: definition.useDonDatHangForNcc
-          ? (donDatHangNcc.daNhapNccByEntity.get(row.EntityCode) ?? null)
+          ? (donDatHangNcc.daNhapNccByEntity.get(`${String(row.BranchCode || '').trim()}_${row.SkuCode}`) ?? null)
           : (receivedSupplierByEntity.get(row.EntityCode) ?? null)
       } : {}),
       ...(definition.receivedTransferDomain ? { daNhapDieuChuyen: receivedTransferByEntity.get(row.EntityCode) ?? null } : {})

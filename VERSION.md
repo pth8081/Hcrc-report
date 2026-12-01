@@ -52,6 +52,63 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.71 — SỬA LỖI THẬT: "Ngày nhập cuối"/"Chờ nhập (NCC)"/"Đã nhập hôm nay (NCC)" LUÔN trống — khoá tra sai SKU_ID thay vì SKU_CODE
+
+**Theo báo cáo người dùng** kèm ảnh chụp thật production — báo cáo "Core
+stock = 0 (Mart)" VẪN hiện trống cột "Ngày nhập cuối" (và "SL đang đặt"/
+"Ngày đang đặt") dù đã lên đủ bản 11.61/11.64/11.69/11.70, nguyên văn:
+*"Báo cáo này chứa có cột ngày nhập cuối, làm mấy lần mà chưa được bạn
+ơi"*.
+
+**Nguyên nhân THẬT** (khác HẲN 4 giả thuyết đã sửa trước đó — domain sai
+tên/thiếu mã giao dịch 133/khoá sai BU_ID — những lỗi đó ĐỀU CÓ THẬT và
+ĐÃ SỬA ĐÚNG, nhưng KHÔNG PHẢI nguyên nhân khiến cột LUÔN trống 100% số
+dòng): `lib/coreZeroStockRunner.js`/`lib/topSellingZeroStockRunner.js`
+tra các Map trả về từ `lib/donDatHangTonKhoHelper.js`
+(`ngayNhapCuoiByEntity`/`choNhapNccByEntity`/`daNhapNccByEntity`) BẰNG
+`entityCode`/`EntityCode` của domain `tonkho_sku`/`banhang_sku` — đúng
+khoá `"<STK_ID>_<SKU_ID>"` (SKU_ID THÔ, số nội bộ của `SKU_DEF`, xem cột
+`MaThucThe` trong VIEW nguồn domain đó, vd "Thiết lập VIEW Tồn kho Chi
+tiết theo SKU"). Nhưng domain `don_dat_hang` (nguồn của
+`donDatHangTonKhoHelper.js`) KHÔNG có cột SKU_ID thô ở BẤT KỲ đâu — chỉ
+có `MaHangHienThi = SKU_DEF.SKU_CODE` (mã hàng HIỂN THỊ, vd
+"1002321389") — nên `donDatHangTonKhoHelper.js` chỉ dựng được khoá
+`"<STK_ID>_<SKU_CODE>"`. **SKU_ID và SKU_CODE là 2 CỘT HOÀN TOÀN KHÁC
+NHAU** trong `SKU_DEF` (JOIN qua SKU_ID nhưng giá trị khác hẳn, xem chú
+thích "KHÁC MaHang (SKU_ID thô)" ở VIEW đơn đặt hàng) — 2 khoá này KHÔNG
+BAO GIỜ khớp nhau, nên `.get(entityCode)` LUÔN trả `undefined` ở MỌI
+dòng, bất kể job đồng bộ đủ hay chưa. Lỗi tồn tại từ bản 10.3 (khi hàm
+này mới thêm), lọt qua CẢ 4 lần sửa + review độc lập trước đó vì mỗi lần
+đều đúng hướng SỬA 1 lỗi thật khác trong luồng dữ liệu nguồn, không ai
+kiểm tra lại ĐỊNH DẠNG khoá tra cứu ở tầng gọi.
+
+**Sửa**: đổi khoá tra cứu ở 2 nơi gọi sang ĐÚNG không gian
+`"<STK_ID>_<SKU_CODE>"` — dùng thẳng `MaChiNhanh`/`MaHangHienThi`
+(`BranchCode`/`SkuCode` ở `topSellingZeroStockRunner.js`) đã có sẵn trên
+mỗi dòng tồn kho/bán hàng, thay vì `entityCode`/`EntityCode`. Thêm
+`.trim()` phòng thủ ở cả 2 đầu khoá (STK_ID nguồn DSMART16 là CHAR cố
+định độ dài, có thể đệm khoảng trắng — đúng lớp lỗi đã gặp ở
+`loadLatestDimensionsForDomain()` bản 9.58). KHÔNG đổi VIEW/schema/ETL
+gì — chỉ sửa code JS, `pm2 restart hcrc-rp-server` là đủ.
+
+**Sửa file**: `rp-server/lib/coreZeroStockRunner.js`,
+`rp-server/lib/topSellingZeroStockRunner.js`,
+`rp-server/lib/donDatHangTonKhoHelper.js`, `bc-core-ton-kho-0.md`,
+`bc-ton-kho-0.md`.
+
+**Triển khai**: `pm2 restart hcrc-rp-server` — KHÔNG cần resync/đổi VIEW
+gì (domain `don_dat_hang`/`tonkho_sku`/`banhang_sku` đã có sẵn dữ liệu từ
+trước, chỉ là code tra sai khoá).
+
+**Kiểm tra**: mở "Core stock = 0 (Mart)"/"(Minimart)" — cột "Ngày nhập
+cuối" phải có ngày cho những mã hàng ĐÃ từng nhập qua NCC (mã `133`/`333`)
+tại đúng kho đó; mở "Top bán chạy đang tồn kho = 0" — cột "Chờ nhập
+(NCC)"/"Đã nhập hôm nay (NCC)" tương tự. Riêng "SL đang đặt"/"Ngày đặt"/
+"Mã đang đặt" ở "Core stock = 0" VẪN trống SAU bản này — KHÔNG phải lỗi
+này, tính năng đó CHƯA TỪNG được dựng xong (domain `core_dang_dat` chưa
+có VIEW/job thật, xem `bc-core-ton-kho-0.md` mục "SL đang đặt"/"Ngày
+đặt"/"Mã đang đặt" trống hết?").
+
 ## 11.70 — SỬA LỖI THẬT: domain `don_dat_hang` đổi khoá chính BU_ID → STK_ID (mã kho)
 
 **Theo yêu cầu người dùng**, nguyên văn: *"Doanh thu, nhập hàng đều về

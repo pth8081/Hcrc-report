@@ -430,12 +430,26 @@ Sửa `threshold` trong `DefinitionJson` qua rp-user (Hệ thống → Biểu m�
 không cần sửa code/deploy lại.
 
 **Cột "Chờ nhập (NCC)"/"Đã nhập hôm nay (NCC)" trống trơn (bản 9.95)?**
-Kiểm tra theo đúng thứ tự: (1) đã chạy lại VIEW `vw_DonDatHangChiNhanh`
-(thêm cột `MaHangHienThi`) chưa; (2) đã chạy
-`resyncDonDatHangLiveForSkuCode.js --confirm` + đợi job "Live" chạy xong 1
-lượt chưa (dữ liệu CŨ đã đồng bộ trước đó KHÔNG tự có `MaHangHienThi`); (3)
-`DefinitionJson` có đúng `useDonDatHangForNcc: true` không (chạy lại
-`seedTopZeroStockReport.js` nếu chưa) — xem đủ ở Bước 2c.
+
+**BUG THẬT đã tìm ra và SỬA ở bản 11.71** (phát hiện qua báo cáo tương tự
+ở "Core stock = 0" — xem `bc-core-ton-kho-0.md` mục "Ngày nhập cuối" cho
+nguyên nhân đầy đủ) — `lib/topSellingZeroStockRunner.js` tra
+`choNhapNccByEntity`/`daNhapNccByEntity` (từ
+`lib/donDatHangTonKhoHelper.js`, khoá `"<STK_ID>_<SKU_CODE>"` vì domain
+`don_dat_hang` không có cột SKU_ID thô) BẰNG `row.EntityCode` của domain
+`tonkho_sku`/`banhang_sku` (khoá `"<STK_ID>_<SKU_ID>"`, SKU_ID THÔ — KHÁC
+HẲN SKU_CODE) — 2 khoá không bao giờ khớp, LUÔN trả trống dù dữ liệu
+nguồn đã đồng bộ đủ. Đã sửa: tra lại bằng `${row.BranchCode}_${row.SkuCode}`
+(cùng khoá `"<STK_ID>_<SKU_CODE>"` với `donDatHangTonKhoHelper.js`) thay
+vì `row.EntityCode`. KHÔNG cần sửa VIEW/schema/ETL — chỉ `pm2 restart
+hcrc-rp-server` sau khi lên bản 11.71.
+
+Nếu VẪN trống sau khi lên bản 11.71, kiểm tra tiếp theo đúng thứ tự: (1)
+đã chạy lại VIEW `vw_DonDatHangChiNhanh` (thêm cột `MaHangHienThi`) chưa;
+(2) đã chạy `resyncDonDatHangLiveForSkuCode.js --confirm` + đợi job
+"Live" chạy xong 1 lượt chưa (dữ liệu CŨ đã đồng bộ trước đó KHÔNG tự có
+`MaHangHienThi`); (3) `DefinitionJson` có đúng `useDonDatHangForNcc: true`
+không (chạy lại `seedTopZeroStockReport.js` nếu chưa) — xem đủ ở Bước 2c.
 
 **Đổi số ngày tính "Chờ nhập" (khác 90 ngày)?**
 Sửa `pendingWindowDays` trong `DefinitionJson` qua rp-user (Hệ thống →

@@ -14,6 +14,30 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.71 — SỬA LỖI THẬT: "Ngày nhập cuối"/"Chờ nhập (NCC)"/"Đã nhập hôm nay (NCC)" LUÔN trống — khoá tra sai SKU_ID thay vì SKU_CODE
+
+**Bối cảnh**: 4 lần sửa trước (11.61/11.64/11.69/11.70) đều sửa ĐÚNG 1
+lỗi thật khác, nhưng "Ngày nhập cuối" (Core stock = 0) vẫn trống 100% số
+dòng — nguyên nhân THẬT: `lib/coreZeroStockRunner.js`/
+`lib/topSellingZeroStockRunner.js` tra Map của
+`lib/donDatHangTonKhoHelper.js` bằng `entityCode` kiểu
+`"<STK_ID>_<SKU_ID>"` (domain tonkho_sku/banhang_sku), trong khi Map đó
+chỉ dựng được khoá `"<STK_ID>_<SKU_CODE>"` (domain don_dat_hang không có
+SKU_ID thô) — xem VERSION.md mục 11.71.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+Hết — KHÔNG cần resync/VIEW/schema gì (chỉ sửa code JS tra khoá, dữ liệu
+nguồn đã có sẵn từ trước).
+
+**Kiểm tra**: mở "Core stock = 0 (Mart)"/"(Minimart)" — "Ngày nhập cuối"
+phải có số với mã hàng đã từng nhập qua NCC; mở "Top bán chạy đang tồn
+kho = 0" — "Chờ nhập (NCC)"/"Đã nhập hôm nay (NCC)" tương tự.
+
+---
+
 ## 11.70 — SỬA LỖI THẬT: domain `don_dat_hang` đổi khoá chính BU_ID → STK_ID (mã kho)
 
 **Bối cảnh**: "Ngày nhập cuối"/"Đơn đặt hàng"/"Đơn nhập hàng" LOẠI HẲN

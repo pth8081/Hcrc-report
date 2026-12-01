@@ -223,8 +223,14 @@ async function loadLatestReceivedDateMapByEntity(pool, diemMapping) {
     // cần dịch qua mã Điểm/MaStkMoi nữa (xem chú thích "KHOÁ NỐI" đầu
     // file). DỰ PHÒNG qua BU_ID CHỈ cho dòng CŨ (đồng bộ trước bản 11.70,
     // VIEW lúc đó chưa có cột MaKho) — sẽ tự hết dần sau khi resync đầy đủ.
+    // .trim() (bản 11.71) — m.STK_ID trong VIEW nguồn là CHAR cố định độ dài
+    // (DSMART16), có thể đệm khoảng trắng cuối chuỗi giống lỗi đã gặp ở
+    // loadLatestDimensionsForDomain() (bản 9.58) — khoá nối PHẢI khớp CHÍNH
+    // XÁC ký tự với c.MaChiNhanh bên lib/coreZeroStockRunner.js (đã tự trim
+    // qua loadLatestDimensionsForDomain()), không trim ở đây sẽ lệch khoá.
     if (row.MaKho) {
-      map.set(`${row.MaKho}_${row.SkuCode}`, row.EventDate);
+      const maKho = String(row.MaKho).trim();
+      map.set(`${maKho}_${row.SkuCode}`, row.EventDate);
       continue;
     }
     const maDiem = buIdToMaDiem.get(row.BuId);
@@ -249,9 +255,12 @@ function expandToEntityMap(rows, qtyField, buIdToMaDiem, diemMapping) {
     if (!row.SkuCode) continue;
     const qty = Number(row[qtyField]) || 0;
     // bản 11.70 — ưu tiên MaKho, dự phòng BU_ID — xem chú thích đầy đủ ở
-    // loadLatestReceivedDateMapByEntity().
+    // loadLatestReceivedDateMapByEntity(). .trim() (bản 11.71) — cùng lý do
+    // trim ở loadLatestReceivedDateMapByEntity() (khớp khoá với
+    // lib/topSellingZeroStockRunner.js:row.BranchCode).
     if (row.MaKho) {
-      map.set(`${row.MaKho}_${row.SkuCode}`, qty);
+      const maKho = String(row.MaKho).trim();
+      map.set(`${maKho}_${row.SkuCode}`, qty);
       continue;
     }
     const maDiem = buIdToMaDiem.get(row.BuId);
