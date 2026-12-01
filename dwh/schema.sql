@@ -456,6 +456,44 @@ BEGIN
 END
 GO
 
+-- MaKho (bản 11.70, theo yêu cầu người dùng — "Doanh thu, nhập hàng đều về
+-- kho nên sẽ tính theo mã kho") — STK_ID thô của domain `don_dat_hang`
+-- (xem VIEW `dbo.vw_DonDatHangChiNhanh`), khoá CHÍNH MỚI cho "Ngày nhập
+-- cuối"/"Chờ nhập"/"Đã nhập hôm nay" (lib/donDatHangTonKhoHelper.js) +
+-- dịch tên hiển thị trong lib/purchaseOrderRunner.js, THAY cho đường dịch
+-- qua BU_ID (yêu cầu khai "BuId" tường minh, loại dòng nếu chưa khai —
+-- SAI với dữ liệu nhập hàng, xem chú thích "quy tắc mã BU_ID và
+-- STK_ID.md"). Cột computed-không-PERSISTED + index, ĐÚNG mẫu MaDiem ở
+-- trên — BẮT BUỘC có cột này TRƯỚC khi chạy code bản 11.70 (lib/donDatHangTonKhoHelper.js
+-- tham chiếu thẳng cột `MaKho` trong câu SQL, không qua JSON_VALUE()).
+IF COL_LENGTH('dwh.ReportFacts', 'MaKho') IS NULL
+BEGIN
+    ALTER TABLE dwh.ReportFacts
+      ADD MaKho AS CAST(JSON_VALUE(Dimensions, '$.MaKho') AS NVARCHAR(50));
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReportFacts_MaKho' AND object_id = OBJECT_ID('dwh.ReportFacts'))
+BEGIN
+    CREATE INDEX IX_ReportFacts_MaKho ON dwh.ReportFacts (MaKho) INCLUDE (Domain, EventDate)
+      WITH (SORT_IN_TEMPDB = ON);
+END
+GO
+
+-- IX_ReportFacts_LoaiGiaoDich_MaKho_MaDiem_MaHangHienThi (bản 11.70) —
+-- loadLatestReceivedDateByEntity() giờ PARTITION BY (MaKho, MaDiem,
+-- MaHangHienThi) thay vì (MaDiem, MaHangHienThi) — index composite CŨ
+-- (IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi, bản 11.64) KHÔNG còn
+-- khớp ĐỦ mẫu lọc mới (thiếu MaKho trong key) — THÊM index MỚI khớp đúng,
+-- GIỮ NGUYÊN index cũ (vẫn có ích cho truy vấn khác lọc theo MaDiem trước
+-- MaKho, không xoá để tránh rủi ro, chấp nhận dư 1 index).
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReportFacts_LoaiGiaoDich_MaKho_MaDiem_MaHangHienThi' AND object_id = OBJECT_ID('dwh.ReportFacts'))
+BEGIN
+    CREATE INDEX IX_ReportFacts_LoaiGiaoDich_MaKho_MaDiem_MaHangHienThi
+        ON dwh.ReportFacts (LoaiGiaoDich, MaKho, MaDiem, MaHangHienThi, EventDate DESC) INCLUDE (Domain)
+      WITH (SORT_IN_TEMPDB = ON);
+END
+GO
+
 -- ============================================================================
 -- Báo cáo 3 MKT — "BRG Weekly Post" (bản 11.24, theo yêu cầu đội MKT, dựa
 -- trên file mẫu thật "BRG_Weekly_Post_T6K1_BC1.xlsx") — xem

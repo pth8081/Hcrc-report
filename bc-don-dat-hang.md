@@ -509,6 +509,28 @@ chuẩn, mirror đúng cách `lib/compositeReportRunner.js` áp storeScope sau
 riêng cho domain dùng STK_ID) — người dùng bị giới hạn 1/nhiều siêu thị
 chỉ thấy đúng đơn hàng của siêu thị đó.
 
+**SỬA bản 11.70 (theo yêu cầu người dùng, nguyên văn: "Doanh thu, nhập
+hàng đều về kho nên sẽ tính theo mã kho, còn BU_ID và mã điểm dùng để
+hiển thị cho chính xác siêu thị hiện tại...")** — đoạn trên (bản 8.91) mô
+tả ĐÚNG BU_ID thật sự tồn tại trong nguồn (`ST_ORDER`/`STRANS`), nhưng
+dùng BU_ID làm KHOÁ CHÍNH (và LOẠI dòng chưa khai `BuId`) hoá ra SAI với
+quy tắc "nhập hàng tính theo mã kho" — `STRANS`/`ON_ORDER`/`FN_ORDER`
+CŨNG có sẵn cột `STK_ID` (giống domain doanh thu), VIEW
+`vw_DonDatHangChiNhanh` nay THÊM `m.STK_ID AS MaKho` (ADDITIVE, GIỮ
+NGUYÊN `BU_ID AS MaDiem`). `purchaseOrderRunner.js` đổi sang dịch ƯU TIÊN
+qua `MaKho` (`lib/diemStkMapping.js:buildStkIdLookup()` — ĐÃ CÓ SẴN từ
+trước, chú thích hàm ghi rõ dùng cho file này nhưng CHƯA từng được nối
+vào), dự phòng BU_ID (`buildBuIdLookup()`) cho dòng CŨ đồng bộ TRƯỚC bản
+11.70 — **KHÔNG CÒN LOẠI DÒNG** chỉ vì chưa khai ánh xạ: mã kho/BU_ID thô
+vẫn hiện làm "mã Điểm" tạm, nhãn `"<mã> (chưa khai tên)"`, mirror mẫu đã
+dùng ở "Core stock = 0"/"Nhập hàng theo ngành hàng". `lib/donDatHangTonKhoHelper.js`
+("Ngày nhập cuối"/"Chờ nhập (NCC)"/"Đã nhập hôm nay (NCC)") đổi tương tự
+— entityCode nay ghép TRỰC TIẾP `${MaKho}_${SkuCode}`, không còn cần
+vòng dịch BU_ID → mã Điểm → (các) STK_ID (MaStkMoi) qua "Ánh xạ Điểm -
+STK_ID" như trước. Cột `dwh.ReportFacts.MaKho` (computed + index) mới
+thêm ở `dwh/schema.sql` — xem VERSION.md bản 11.70 để biết đủ bước triển
+khai (VIEW mới + resync).
+
 ## 5. 6 báo cáo — CÙNG 1 domain, khác `transCode`/`aggregateByOrder`/
 `aggregateOrderTotal`/`aggregateBySupplier` (SỬA bản 8.92, thêm 3 báo cáo
 giá trị ở bản 9.08)

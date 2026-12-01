@@ -52,6 +52,81 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.70 — SỬA LỖI THẬT: domain `don_dat_hang` đổi khoá chính BU_ID → STK_ID (mã kho)
+
+**Theo yêu cầu người dùng**, nguyên văn: *"Doanh thu, nhập hàng đều về
+kho nên sẽ tính theo mã kho, còn BU_ID và mã điểm dùng để hiển thị cho
+chính xác siêu thị hiện tại vì hệ thống dùng lại mã siêu thị nhưng tên
+có thể thay đổi và mã kho mới sẽ áp dụng cho siêu thị tái sử dụng. Cái
+này bạn có note vào hệ thống trước đây tôi báo rồi"*.
+
+**Nguyên nhân**: bản 11.69 sửa đúng mã giao dịch (133/333) nhưng "Ngày
+nhập cuối" (Core stock = 0) VẪN trống với nhiều mã hàng — vì
+`lib/donDatHangTonKhoHelper.js`/`lib/purchaseOrderRunner.js` dịch mã kho
+nguồn (BU_ID, đọc từ VIEW `vw_DonDatHangChiNhanh`) sang mã Điểm qua cột
+`BuId` tường minh trong "Ánh xạ Điểm - STK_ID", **LOẠI HẲN** dòng nào
+BU_ID chưa khai ánh xạ đó. Đúng theo "quy tắc mã BU_ID và STK_ID.md" (đã
+ghi từ trước): domain DOANH THU (STRANS, `V_HCRC_DOANHTHU_CHINHANH`)
+khoá theo **STK_ID** (mã kho), chỉ domain GIAO DỊCH (TRANSHDR) mới khoá
+theo BU_ID — nhưng `vw_DonDatHangChiNhanh` (cũng nguồn STRANS/ON_ORDER/
+FN_ORDER, có sẵn cả 2 cột BU_ID và STK_ID) lại chọn `BU_ID AS MaDiem` làm
+khoá chính từ đầu (bản 8.91) — SAI với quy tắc "nhập hàng tính theo mã
+kho" cho domain NÀY.
+
+**Sửa**:
+- VIEW `vw_DonDatHangChiNhanh` (cả bản Live DSMART16 lẫn Lịch sử
+  DSMART16_EOM, cả 3 nhánh UNION ALL mỗi bản) THÊM `STK_ID AS MaKho`
+  (ADDITIVE — GIỮ NGUYÊN `BU_ID AS MaDiem`, không xoá cột nào).
+- `etl/scripts/seedDonDatHangSync.js`/`seedDonDatHangHistorySync.js` —
+  thêm `'MaKho'` vào `dimensionColumns`.
+- `dwh/schema.sql` — thêm cột computed `MaKho` (CAST JSON_VALUE, giống
+  mẫu `MaDiem`) + index đơn `IX_ReportFacts_MaKho` + index composite
+  `IX_ReportFacts_LoaiGiaoDich_MaKho_MaDiem_MaHangHienThi` (khớp đúng
+  PARTITION BY mới của `loadLatestReceivedDateByEntity()`, mirror mẫu
+  bản 11.64).
+- `rp-server/lib/purchaseOrderRunner.js` — dịch ƯU TIÊN qua `MaKho`
+  (`lib/diemStkMapping.js:buildStkIdLookup()` — ĐÃ CÓ SẴN từ trước, chú
+  thích hàm ghi rõ dùng cho file này nhưng CHƯA từng được nối vào, nay
+  nối đúng như đã ghi), dự phòng BU_ID (`buildBuIdLookup()`) cho dòng CŨ
+  đồng bộ TRƯỚC bản 11.70 — **KHÔNG CÒN LOẠI DÒNG** vì chưa khai ánh xạ,
+  mã kho/BU_ID thô vẫn hiện làm "mã Điểm" tạm, nhãn
+  `"<mã> (chưa khai tên)"` (mirror mẫu "Core stock = 0"/"Nhập hàng theo
+  ngành hàng").
+- `rp-server/lib/donDatHangTonKhoHelper.js` — "Ngày nhập cuối"/"Chờ nhập
+  (NCC)"/"Đã nhập hôm nay (NCC)" đổi sang ghép entityCode TRỰC TIẾP
+  `${MaKho}_${SkuCode}`, KHÔNG CÒN vòng dịch BU_ID → mã Điểm → (các)
+  STK_ID (MaStkMoi) qua "Ánh xạ Điểm - STK_ID" như trước.
+
+**Sửa file**: 2 file VIEW .sql (`deploy/VIEW DSMART16 (trung tâm)/Thiết
+lập VIEW Đơn đặt hàng-Nhập hàng-So sánh...sql`, `deploy/VIEW
+DSMART16_EOM/Thiết lập VIEW Đơn đặt hàng Lịch sử...sql`),
+`etl/scripts/seedDonDatHangSync.js`, `etl/scripts/seedDonDatHangHistorySync.js`,
+`dwh/schema.sql`, `rp-server/lib/purchaseOrderRunner.js`,
+`rp-server/lib/donDatHangTonKhoHelper.js`, `bc-don-dat-hang.md`,
+`bc-core-ton-kho-0.md`.
+
+**Triển khai (ĐÚNG THỨ TỰ)**: (1) DBA chạy lại 2 file VIEW .sql trên
+ĐÚNG server DSMART16/DSMART16_EOM tương ứng (an toàn, `CREATE OR ALTER`,
+chỉ thêm cột); (2) `node rp-server/../dwh/schema.sql` — chạy lại trên
+CSDL DWH để thêm cột `MaKho` + 2 index mới (an toàn, idempotent, có
+`IF COL_LENGTH(...) IS NULL`/`IF NOT EXISTS` canh trước mỗi bước); (3)
+`cd etl && node scripts/seedDonDatHangSync.js && node scripts/seedDonDatHangHistorySync.js`;
+(4) `pm2 restart hcrc-rp-server`.
+
+**Resync**: domain `don_dat_hang` giữ lịch sử nhiều năm — dữ liệu CŨ đã
+đồng bộ trước bản 11.70 KHÔNG tự có cột `MaKho` (Dimensions không có
+khoá này) — code có dự phòng qua BU_ID nên KHÔNG bắt buộc resync ngay,
+nhưng nếu muốn "Ngày nhập cuối" hiện đúng NGAY cho MỌI mã kho (kể cả mã
+BU_ID chưa khai ánh xạ), chạy resync đầy đủ domain `don_dat_hang`:
+`node etl/scripts/resyncDonDatHangWatermark.js --confirm` (NẶNG — xem
+cảnh báo trong chính script đó).
+
+**Kiểm tra**: mở "Core stock = 0 (Mart)"/"(Minimart)" — "Ngày nhập cuối"
+phải có số liệu kể cả với mã hàng chỉ nhập ở kho CHƯA khai `BuId` trong
+"Ánh xạ Điểm - STK_ID"; mở "Đơn đặt hàng"/"Đơn nhập hàng" — không còn
+MẤT HẲN dòng nào của mã kho chưa khai ánh xạ, cột "Siêu thị/Cửa hàng"
+hiện `"<mã> (chưa khai tên)"` thay vì biến mất.
+
 ## 11.69 — SỬA LỖI THẬT: "Ngày nhập cuối" (Core stock = 0) bỏ sót mã giao dịch 133
 
 **Theo yêu cầu người dùng**, kèm file Excel export thật — "Ngày nhập

@@ -70,20 +70,35 @@
 // (đó gộp CẢ hệ thống về 1 dòng/NCC, bỏ qua mã hàng) — mỗi (NCC, mã hàng)
 // giữ ĐÚNG 1 dòng: lần nhập GẦN NHẤT, ra Đơn giá + Ngày thay đổi gần nhất.
 //
-// KHÁC `directDb` (lib/reportEngine.js) thường ở ĐÚNG 1 điểm: Dimensions.MaDiem
-// đồng bộ từ DSMART16 là mã BU_ID THÔ (CSDL trung tâm, không phải mã Điểm
+// KHÁC `directDb` (lib/reportEngine.js) thường ở ĐÚNG 1 điểm: Dimensions.MaKho
+// đồng bộ từ DSMART16 là mã STK_ID THÔ (CSDL trung tâm, không phải mã Điểm
 // chuẩn) — runner này tự tra "Ánh xạ Điểm - STK_ID" (lib/diemStkMapping.js)
 // để GHI ĐÈ MaDiem/TenDiem bằng mã Điểm + tên siêu thị CHUẨN của HCRC
-// TRƯỚC khi chiếu cột, dùng buildBuIdLookup() (đọc cột `BuId` tường minh,
-// KHÔNG tự suy "+00" — xem "quy tắc mã BU_ID và STK_ID.md"), mirror ĐÚNG
-// cách lib/compositeReportRunner.js xử lý domain giaodich_chinhanh
-// (block.mapBuIdToMaDiem). Mọi thứ khác (filters dateRange/multiSelect,
-// cột công thức) TÁI DÙNG NGUYÊN lib/reportEngine.js, không viết lại.
+// TRƯỚC khi chiếu cột, dùng buildStkIdLookup() — mirror ĐÚNG cách domain
+// `doanhthu_chinhanh` (khoá STK_ID) dịch tên, KHÁC domain `giaodich_chinhanh`
+// (khoá BU_ID). Mọi thứ khác (filters dateRange/multiSelect, cột công
+// thức) TÁI DÙNG NGUYÊN lib/reportEngine.js, không viết lại.
 //
-// BU_ID CHƯA khai tường minh (cột `BuId`) trong bảng ánh xạ bị LOẠI KHỎI
-// báo cáo (không hiện mã thô lẫn với mã Điểm chuẩn, không tự suy "+00" —
-// cùng triết lý useDiemStkMapping/mapBuIdToMaDiem ở
-// lib/compositeReportRunner.js: "không chắc chắn thì KHÔNG hiện").
+// SỬA LẠI bản 11.70 (theo yêu cầu người dùng, nguyên văn: "Doanh thu, nhập
+// hàng đều về kho nên sẽ tính theo mã kho, còn BU_ID và mã điểm dùng để
+// hiển thị cho chính xác siêu thị hiện tại vì hệ thống dùng lại mã siêu
+// thị nhưng tên có thể thay đổi và mã kho mới sẽ áp dụng cho siêu thị tái
+// sử dụng" — quy tắc này đã ghi ở "quy tắc mã BU_ID và STK_ID.md" cho
+// domain doanh thu/giao dịch, NHƯNG runner này TRƯỚC bản 11.70 vẫn dịch
+// qua BU_ID (buildBuIdLookup(), LOẠI HẲN dòng nào BU_ID chưa khai `BuId`
+// tường minh) — SAI với quy tắc trên cho dữ liệu NHẬP HÀNG, gây mất dữ
+// liệu THẬT (vd "Ngày nhập cuối" ở "Core stock = 0" trống dù đã nhập thật,
+// dù mã kho đó có dữ liệu rõ ràng trong STRANS).
+//
+// GIỜ dịch ƯU TIÊN theo `MaKho` (STK_ID, qua buildStkIdLookup() — ĐÃ CÓ
+// SẴN trong lib/diemStkMapping.js từ trước, chú thích hàm đó ghi đúng "dùng
+// cho lib/purchaseOrderRunner.js" nhưng CHƯA từng được nối vào, nay nối
+// đúng như đã ghi), DỰ PHÒNG BU_ID (buildBuIdLookup(), cho dữ liệu đồng bộ
+// TRƯỚC bản 11.70 mà VIEW cũ chưa có MaKho) nếu MaKho không dịch được —
+// KHÔNG CÒN LOẠI DÒNG nào chỉ vì chưa khai ánh xạ: mã kho/BU_ID thô vẫn
+// giữ làm "mã Điểm" tạm, hiện nhãn "<mã> (chưa khai tên)", mirror ĐÚNG mẫu
+// đã dùng ở "Core stock = 0"/"Nhập hàng theo ngành hàng". CHỈ loại dòng nào
+// HOÀN TOÀN không có cả MaKho lẫn BU_ID (dữ liệu rác, cực hiếm).
 //
 // __storeScope (bản 8.51) so khớp TRỰC TIẾP theo mã Điểm CHUẨN SAU khi đã
 // dịch BU_ID -> mã Điểm (filterValues.__storeScope vốn LÀ mảng mã Điểm,
@@ -92,7 +107,7 @@
 // lib/compositeReportRunner.js áp storeScope SAU mapBuIdToMaDiem.
 const { getPool } = require('../db');
 const { runReport, projectColumns, describeColumns } = require('./reportEngine');
-const { loadDiemStkMapping, buildBuIdLookup } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildBuIdLookup, buildStkIdLookup } = require('./diemStkMapping');
 const { assignSttIfPresent } = require('./reportCellFormat');
 
 const DOMAIN = 'don_dat_hang';
@@ -277,6 +292,10 @@ function appendGrandTotal(displayRows, allRows) {
 async function runPurchaseOrderReport(definition, filterValues = {}, pagination = {}) {
   const pool = await getPool('DWH');
   const diemMapping = await loadDiemStkMapping();
+  // bản 11.70 — stkIdLookup là đường dịch CHÍNH (STK_ID/MaKho), buIdLookup
+  // GIỮ LẠI làm dự phòng cho dữ liệu đồng bộ TRƯỚC bản 11.70 — xem chú
+  // thích đầy đủ ở đầu file.
+  const stkIdLookup = buildStkIdLookup(diemMapping);
   const buIdLookup = buildBuIdLookup(diemMapping);
   const storeScope = Array.isArray(filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
   // Bộ lọc "Siêu thị" NGƯỜI DÙNG chủ động chọn trên form (bản 9.13, theo
@@ -322,23 +341,24 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
 
   let mappedRows = rawRows
     .map((row) => {
+      const stkId = row.dimensions.MaKho;
       const buId = row.dimensions.MaDiem;
-      const maDiem = buIdLookup.get(buId);
-      if (!maDiem) return null; // BU_ID chưa khai tường minh trong bảng Ánh xạ Điểm-STK_ID — loại khỏi báo cáo, xem chú thích đầu file
-      const info = diemMapping.get(maDiem);
-      // Chưa khai "Tên siêu thị" cho mã Điểm này (bản 10.36, cùng lý do
-      // sửa ở routes/reports.js:optionsSource.storeCatalog) — VIEW nguồn
-      // (vw_DonDatHangChiNhanh) LUÔN để TenDiem = NULL có chủ đích (hệ
-      // thống ưu tiên tên trong bảng Ánh xạ Điểm-STK), nên
-      // `row.dimensions.TenDiem` ở đây gần như luôn rỗng khi info.tenSieuThi
-      // cũng rỗng — ghi chú rõ thay vì hiện giá trị rỗng/gây hiểu nhầm.
-      const tenDiem = info?.tenSieuThi || row.dimensions.TenDiem || `${maDiem} (chưa khai tên)`;
+      // bản 11.70 — ưu tiên dịch qua MaKho (STK_ID, "nhập hàng về kho"),
+      // dự phòng BU_ID nếu MaKho rỗng (dòng đồng bộ TRƯỚC bản 11.70, VIEW
+      // cũ chưa có cột MaKho) — KHÔNG loại dòng nếu không dịch được cả 2,
+      // giữ nguyên mã thô làm "mã Điểm" tạm (xem chú thích đầu file).
+      const stkInfo = stkId ? stkIdLookup.get(stkId) : null;
+      const buMaDiem = !stkInfo && buId ? buIdLookup.get(buId) : null;
+      const maDiem = (stkInfo && stkInfo.maDiem) || buMaDiem || stkId || buId || null;
+      const tenSieuThi = (stkInfo && stkInfo.tenSieuThi)
+        || (buMaDiem ? diemMapping.get(buMaDiem)?.tenSieuThi : null);
+      const tenDiem = tenSieuThi || row.dimensions.TenDiem || (maDiem ? `${maDiem} (chưa khai tên)` : null);
       return {
         ...row,
         dimensions: { ...row.dimensions, MaDiem: maDiem, TenDiem: tenDiem }
       };
     })
-    .filter(Boolean)
+    .filter((row) => row.dimensions.MaDiem) // chỉ loại dòng HOÀN TOÀN không có cả MaKho lẫn BU_ID (dữ liệu rác, cực hiếm)
     .filter((row) => !storeScope || storeScope.has(row.dimensions.MaDiem))
     .filter((row) => !userStoreFilter || userStoreFilter.has(row.dimensions.MaDiem));
 

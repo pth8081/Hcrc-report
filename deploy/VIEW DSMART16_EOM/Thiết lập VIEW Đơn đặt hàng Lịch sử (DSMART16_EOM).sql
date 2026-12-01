@@ -119,7 +119,7 @@ DECLARE @sql NVARCHAR(MAX);
 -- (đã xác nhận THẬT bằng SQL, bản 10.24), lấy riêng từ FN_ORDER_ARC bên
 -- dưới thay vì lẫn vào đây.
 SELECT @sql = STRING_AGG(
-    CAST('SELECT TRANS_NUM, IDX, TRAN_DATE, BU_ID, CAST(REF AS VARCHAR(50)) AS SoDonRaw, TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS, QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw FROM '
+    CAST('SELECT TRANS_NUM, IDX, TRAN_DATE, BU_ID, STK_ID, CAST(REF AS VARCHAR(50)) AS SoDonRaw, TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS, QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw FROM '
     + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS NOT IN (''D'',''E'') AND TRANS_CODE IN (''133'',''333'')' AS NVARCHAR(MAX)),
     ' UNION ALL '
 )
@@ -135,7 +135,11 @@ WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]' OR name = 'STRANS_EOM'
 -- dùng được (kiểm tra SQL thật ra toàn 0 cho TRANS_CODE 130/330, dù DBA mô
 -- tả khác) — dùng QTY/AMOUNT÷QTY giống hệt nhánh nhập hàng — xem ghi chú
 -- đầy đủ ở VIEW Live.
-SET @sql = @sql + N' UNION ALL SELECT TRANS_NUM, IDX, TRAN_DATE, BU_ID, ISNULL(NULLIF(RTRIM(CAST(REF AS VARCHAR(50))), ''''), CAST(TRANS_NUM AS VARCHAR(50))) AS SoDonRaw, TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS, QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw FROM dbo.FN_ORDER_ARC WITH (NOLOCK) WHERE STATUS NOT IN (''D'',''E'') AND TRANS_CODE IN (''130'',''330'')';
+-- THÊM bản 11.70 — STK_ID (xem ghi chú đầy đủ ở VIEW Live, cùng thư mục
+-- "DSMART16 (trung tâm)") — GIẢ ĐỊNH FN_ORDER_ARC có cột STK_ID giống
+-- FN_ORDER (CHƯA xác nhận riêng cho bảng ARC — nếu lỗi "Invalid column
+-- name 'STK_ID'" khi chạy, báo lại để sửa).
+SET @sql = @sql + N' UNION ALL SELECT TRANS_NUM, IDX, TRAN_DATE, BU_ID, STK_ID, ISNULL(NULLIF(RTRIM(CAST(REF AS VARCHAR(50))), ''''), CAST(TRANS_NUM AS VARCHAR(50))) AS SoDonRaw, TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS, QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw FROM dbo.FN_ORDER_ARC WITH (NOLOCK) WHERE STATUS NOT IN (''D'',''E'') AND TRANS_CODE IN (''130'',''330'')';
 
 -- Cùng khuôn cột/alias với VIEW "Live" (dbo.vw_DonDatHangChiNhanh trên
 -- DSMART16) — rp-server/lib/purchaseOrderRunner.js không cần biết dữ liệu
@@ -145,6 +149,7 @@ CREATE OR ALTER VIEW dbo.vw_DonDatHangChiNhanh AS
 SELECT
     CAST(d.TRANS_NUM AS VARCHAR(50)) + ''|'' + CAST(d.IDX AS VARCHAR(10)) AS MaThucThe,
     CAST(d.TRAN_DATE AS DATE)   AS EventDate,
+    d.STK_ID                    AS MaKho,           -- THÊM bản 11.70 — xem ghi chú đầy đủ ở VIEW Live
     d.BU_ID                     AS MaDiem,
     NULL                        AS TenDiem,
     d.SoDonRaw                  AS SoDon,
@@ -194,7 +199,7 @@ BEGIN
     DECLARE @sql NVARCHAR(MAX);
 
     SELECT @sql = STRING_AGG(
-        CAST('SELECT TRANS_NUM, IDX, TRAN_DATE, BU_ID, CAST(REF AS VARCHAR(50)) AS SoDonRaw, TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS, QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw FROM '
+        CAST('SELECT TRANS_NUM, IDX, TRAN_DATE, BU_ID, STK_ID, CAST(REF AS VARCHAR(50)) AS SoDonRaw, TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS, QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw FROM '
         + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS NOT IN (''D'',''E'') AND TRANS_CODE IN (''133'',''333'')' AS NVARCHAR(MAX)),
         ' UNION ALL '
     )
@@ -203,14 +208,15 @@ BEGIN
 
     -- SỬA NGAY TRONG NGÀY 28/10/2026 (cùng bản 10.24) — QTY/AMOUNT÷QTY thay
     -- ORD_QTY/PRICE (kiểm tra SQL thật ra toàn 0) — xem ghi chú ở đoạn tạo
-    -- VIEW lần đầu phía trên cùng file.
-    SET @sql = @sql + N' UNION ALL SELECT TRANS_NUM, IDX, TRAN_DATE, BU_ID, ISNULL(NULLIF(RTRIM(CAST(REF AS VARCHAR(50))), ''''), CAST(TRANS_NUM AS VARCHAR(50))) AS SoDonRaw, TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS, QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw FROM dbo.FN_ORDER_ARC WITH (NOLOCK) WHERE STATUS NOT IN (''D'',''E'') AND TRANS_CODE IN (''130'',''330'')';
+    -- VIEW lần đầu phía trên cùng file. STK_ID — THÊM bản 11.70, xem VIEW Live.
+    SET @sql = @sql + N' UNION ALL SELECT TRANS_NUM, IDX, TRAN_DATE, BU_ID, STK_ID, ISNULL(NULLIF(RTRIM(CAST(REF AS VARCHAR(50))), ''''), CAST(TRANS_NUM AS VARCHAR(50))) AS SoDonRaw, TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS, QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw FROM dbo.FN_ORDER_ARC WITH (NOLOCK) WHERE STATUS NOT IN (''D'',''E'') AND TRANS_CODE IN (''130'',''330'')';
 
     DECLARE @sqlView NVARCHAR(MAX) = N'
     CREATE OR ALTER VIEW dbo.vw_DonDatHangChiNhanh AS
     SELECT
         CAST(d.TRANS_NUM AS VARCHAR(50)) + ''|'' + CAST(d.IDX AS VARCHAR(10)) AS MaThucThe,
         CAST(d.TRAN_DATE AS DATE)   AS EventDate,
+        d.STK_ID                    AS MaKho,           -- THÊM bản 11.70
         d.BU_ID                     AS MaDiem,
         NULL                        AS TenDiem,
         d.SoDonRaw                  AS SoDon,

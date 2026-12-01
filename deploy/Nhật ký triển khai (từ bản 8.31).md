@@ -14,6 +14,40 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.70 — SỬA LỖI THẬT: domain `don_dat_hang` đổi khoá chính BU_ID → STK_ID (mã kho)
+
+**Bối cảnh**: "Ngày nhập cuối"/"Đơn đặt hàng"/"Đơn nhập hàng" LOẠI HẲN
+dòng nào mã kho chưa khai `BuId` tường minh trong "Ánh xạ Điểm - STK_ID"
+— sai quy tắc "nhập hàng tính theo mã kho" (xem VERSION.md mục 11.70).
+
+**Các bước**:
+1. `git pull origin main`.
+2. DBA chạy lại file `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW
+   Đơn đặt hàng-Nhập hàng-So sánh (DSMART16 trung tâm).sql` trên CSDL
+   `DSMART16` (an toàn, `CREATE OR ALTER`, chỉ thêm cột `MaKho`).
+3. DBA chạy lại file `deploy/VIEW DSMART16_EOM/Thiết lập VIEW Đơn đặt
+   hàng Lịch sử (DSMART16_EOM).sql` trên CSDL `DSMART16_EOM` (CHÚ Ý —
+   đúng server production, dùng `SELECT @@SERVERNAME, DB_NAME();` xác
+   nhận trước khi chạy nếu có nhiều kết nối SSMS).
+4. Chạy lại `dwh/schema.sql` trên CSDL DWH (thêm cột `MaKho` + 2 index —
+   an toàn, idempotent).
+5. `cd etl && node scripts/seedDonDatHangSync.js && node scripts/seedDonDatHangHistorySync.js`.
+6. `pm2 restart hcrc-rp-server`.
+
+**Resync**: KHÔNG bắt buộc (code có dự phòng qua BU_ID cho dòng cũ) —
+nếu muốn đúng NGAY cho mọi mã kho, chạy
+`node etl/scripts/resyncDonDatHangWatermark.js --confirm` (NẶNG, xem
+cảnh báo trong script).
+
+**Kiểm tra**: "Core stock = 0 (Mart)"/"(Minimart)" — "Ngày nhập cuối" có
+số liệu cho mã hàng ở kho CHƯA khai `BuId`; "Đơn đặt hàng"/"Đơn nhập
+hàng" — không còn mất dòng, cột "Siêu thị/Cửa hàng" hiện
+`"<mã> (chưa khai tên)"` thay vì biến mất.
+
+Xem "VERSION.md" mục bản 11.70.
+
+---
+
 ## 11.69 — SỬA LỖI THẬT: "Ngày nhập cuối" (Core stock = 0) bỏ sót mã giao dịch 133
 
 **Bối cảnh**: cột "Ngày nhập cuối" chỉ lọc mã `333`, bỏ sót `133` (nhập

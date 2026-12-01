@@ -157,6 +157,31 @@
 
    Nếu CSDL không đặt tên "DSMART16" (tên khác do lịch sử), sửa lại dòng
    "USE DSMART16;" ngay dưới đây cho khớp tên thật trước khi chạy.
+
+   ‼️ THÊM 01/12/2026 (bản 11.70) — CỘT `MaKho` (STK_ID), KHOÁ CHÍNH MỚI
+   CHO "NGÀY NHẬP CUỐI"/"CHỜ NHẬP"/"ĐÃ NHẬP HÔM NAY" ‼️
+   Theo yêu cầu người dùng, nguyên văn: *"Doanh thu, nhập hàng đều về kho
+   nên sẽ tính theo mã kho, còn BU_ID và mã điểm dùng để hiển thị cho
+   chính xác siêu thị hiện tại vì hệ thống dùng lại mã siêu thị nhưng tên
+   có thể thay đổi và mã kho mới sẽ áp dụng cho siêu thị tái sử dụng"* —
+   quy tắc này ĐÃ ĐƯỢC GHI trong "quy tắc mã BU_ID và STK_ID.md" (domain
+   DOANH THU khoá STK_ID, domain GIAO DỊCH khoá BU_ID) nhưng VIEW này
+   (`vw_DonDatHangChiNhanh`) trước bản 11.70 CHỈ chọn `BU_ID AS MaDiem` —
+   khiến `rp-server/lib/purchaseOrderRunner.js` phải dịch BU_ID → mã Điểm
+   qua cột `BuId` tường minh trong "Ánh xạ Điểm - STK_ID", LOẠI HẲN dòng
+   nào BU_ID chưa khai ánh xạ (`if (!maDiem) return null`) — SAI với quy
+   tắc trên: "nhập hàng về kho" phải LUÔN hiện theo đúng mã kho đã nhập
+   thật, KHÔNG được phụ thuộc việc đã khai BuId hay chưa.
+
+   THÊM `m.STK_ID AS MaKho` (ADDITIVE — GIỮ NGUYÊN `BU_ID AS MaDiem`,
+   KHÔNG xoá cột nào, 6 báo cáo cũ không vỡ) — tầng ứng dụng (bản 11.70)
+   đổi sang dùng `MaKho` làm khoá CHÍNH (JOIN/GROUP/entityCode), dịch sang
+   Mã Điểm/Tên siêu thị CHỈ để HIỂN THỊ qua `buildStkIdLookup()`
+   (lib/diemStkMapping.js, ĐÃ CÓ SẴN từ trước — chú thích hàm đó ghi rõ
+   "dùng cho lib/purchaseOrderRunner.js" nhưng CHƯA từng được nối vào,
+   đây là lúc nối vào đúng như đã ghi) — KHÔNG loại dòng nào, mã kho chưa
+   khai tên vẫn hiện ra dạng "<mã> (chưa khai tên)", mirror ĐÚNG mẫu đã
+   dùng ở "Core stock = 0"/"Nhập hàng theo ngành hàng".
    ============================================================================ */
 
 USE DSMART16;
@@ -167,7 +192,8 @@ SELECT
     CAST(m.TRANS_NUM AS VARCHAR(50)) + '|' + CAST(m.IDX AS VARCHAR(10)) AS MaThucThe,  -- khoá 1 dòng giao dịch (1 lần đặt HOẶC 1 lần nhận)
     CAST(m.TRAN_DATE AS DATE)   AS EventDate,
     m.STOPED_DT                 AS UpdatedAt,        -- watermark — chưa chắc, xem cảnh báo ở trên (tầng ứng dụng dùng EventDate, không dùng cột này — xem seedDonDatHangSync.js)
-    m.BU_ID                     AS MaDiem,           -- ánh xạ ra mã Điểm chuẩn ở tầng rp-server (buildBuIdLookup())
+    m.STK_ID                    AS MaKho,            -- THÊM bản 11.70 (theo yêu cầu người dùng — "Doanh thu, nhập hàng đều về kho nên sẽ tính theo mã kho") — khoá CHÍNH để tính "Ngày nhập cuối"/"Chờ nhập"/"Đã nhập hôm nay", mirror ĐÚNG domain doanh thu (V_HCRC_DOANHTHU_CHINHANH khoá STK_ID). KHÔNG cần khai "BuId" tường minh mới có dữ liệu — khác hẳn MaDiem bên dưới.
+    m.BU_ID                     AS MaDiem,           -- GIỮ NGUYÊN (bản 11.70 CHỈ THÊM MaKho, không xoá cột này) — chỉ còn dùng để DỊCH TÊN hiển thị (buildStkIdLookup() ưu tiên theo MaKho trước, MaDiem là dự phòng), KHÔNG còn là điều kiện loại dòng
     NULL                        AS TenDiem,          -- hệ thống LUÔN ưu tiên tên trong bảng Ánh xạ Điểm-STK
     m.SoDonRaw                  AS SoDon,            -- MÃ ĐƠN HÀNG GỐC — xem cách tính riêng từng nhánh bên dưới
     m.TRANS_CODE                AS LoaiGiaoDich,     -- '130'/'330'=đặt hàng, '133'/'333'=nhập hàng — đã xác nhận lại, xem ghi chú 26/10/2026 (bản 10.12) ở trên
@@ -197,7 +223,7 @@ FROM (
     -- STRANS không có cột PRICE, DonGia suy từ AMOUNT/QTY. CAST SoDonRaw về
     -- VARCHAR(50) tường minh — ĐỒNG NHẤT kiểu với 2 nhánh dưới (tránh SQL
     -- Server tự suy kiểu lệch giữa các nhánh UNION ALL).
-    SELECT TRANS_NUM, IDX, TRAN_DATE, STOPED_DT, BU_ID, CAST(REF AS VARCHAR(50)) AS SoDonRaw, TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS,
+    SELECT TRANS_NUM, IDX, TRAN_DATE, STOPED_DT, BU_ID, STK_ID, CAST(REF AS VARCHAR(50)) AS SoDonRaw, TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS,
            QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw
     FROM dbo.STRANS
     WHERE TRANS_CODE IN ('133','333') AND STATUS NOT IN ('D','E')
@@ -218,7 +244,7 @@ FROM (
     -- tránh lỗi cắt ngắn ký tự nếu REF là char NGẮN HƠN TRANS_NUM (ISNULL
     -- lấy độ dài theo tham số ĐẦU); NULLIF(RTRIM(REF),'') coi REF toàn dấu
     -- cách (char rỗng kiểu cũ, không phải NULL thật) cũng là "chưa có".
-    SELECT TRANS_NUM, IDX, TRAN_DATE, STOPED_DT, BU_ID,
+    SELECT TRANS_NUM, IDX, TRAN_DATE, STOPED_DT, BU_ID, STK_ID,
            ISNULL(NULLIF(RTRIM(CAST(REF AS VARCHAR(50))), ''), CAST(TRANS_NUM AS VARCHAR(50))) AS SoDonRaw,
            TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS,
            QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw
@@ -231,7 +257,7 @@ FROM (
     -- KHÔNG trùng dòng với nhánh 2 (trùng ở cấp ĐƠN là bình thường — khác
     -- dòng mặt hàng (IDX) của cùng 1 đơn, không trùng khi so cả TRANS_NUM+IDX).
     -- SoLuongRaw/DonGiaRaw: dùng QTY/AMOUNT giống nhánh 2 — xem ghi chú ở trên.
-    SELECT TRANS_NUM, IDX, TRAN_DATE, STOPED_DT, BU_ID,
+    SELECT TRANS_NUM, IDX, TRAN_DATE, STOPED_DT, BU_ID, STK_ID,
            ISNULL(NULLIF(RTRIM(CAST(REF AS VARCHAR(50))), ''), CAST(TRANS_NUM AS VARCHAR(50))) AS SoDonRaw,
            TRANS_CODE, DUE_DATE, SUPP_ID, STAFF_ID, SKU_ID, UNIT_SYMB, STATUS,
            QTY AS SoLuongRaw, AMOUNT / NULLIF(QTY, 0) AS DonGiaRaw, AMOUNT AS ThanhTienRaw
@@ -242,6 +268,10 @@ LEFT JOIN dbo.SUPPLIER s ON s.SUPP_ID = m.SUPP_ID
 LEFT JOIN dbo.SKU_DEF k ON k.SKU_ID = m.SKU_ID        -- THÊM bản 9.95 — lấy SKU_CODE (mã hàng hiển thị)
 LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = k.DEPT_ID;   -- THÊM bản 10.2 — lấy tên ngành hàng
 GO
+
+-- Kiểm tra nhanh bản 11.70 — cột MaKho phải có giá trị thật (không NULL
+-- hàng loạt) cho CẢ 3 nhánh (nhập hàng/đặt mở/đặt đóng):
+-- SELECT TOP 20 MaKho, MaDiem, LoaiGiaoDich, EventDate FROM dbo.vw_DonDatHangChiNhanh ORDER BY EventDate DESC;
 
 /* ===================== (Tuỳ chọn) Cấp quyền đọc cho tài khoản đồng bộ ===================== */
 -- CHỈ chạy nếu đồng bộ đơn đặt hàng dùng 1 tài khoản CHỈ ĐỌC riêng (khác

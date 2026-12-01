@@ -27,24 +27,22 @@
 // chuyển)"/"Đã nhập hôm nay (Điều chuyển)" ở bc-ton-kho-0.md VẪN CẦN domain
 // riêng do DBA xây (chưa có), KHÔNG xử lý được bằng helper này.
 //
-// KHOÁ NỐI (JOIN KEY) — don_dat_hang gắn theo BU_ID (mã Điểm thô) +
-// MaHangHienThi (= SKU_CODE, THÊM bản 9.95 — xem VIEW
-// `dbo.vw_DonDatHangChiNhanh` ở bc-don-dat-hang.md mục 2, JOIN thêm
-// SKU_DEF), trong khi domain `banhang_sku`/`tonkho_sku` (dùng cho báo cáo
-// "Top bán chạy đang tồn kho = 0") khoá theo STK_ID (mã KHO, KHÔNG phải mã
-// Điểm) + MaHangHienThi — PHẢI dịch BU_ID → mã Điểm → (các) STK_ID qua
-// bảng "Ánh xạ Điểm - STK_ID" (`lib/diemStkMapping.js`) mới ghép được, xem
-// expandToEntityMap() bên dưới. 1 mã Điểm có thể ứng với NHIỀU STK_ID (vd
-// nhiều ngành/khối hàng trong cùng 1 siêu thị) — cùng 1 số "Chờ/Đã nhập"
-// của 1 mã Điểm được gán cho MỌI STK_ID thuộc mã Điểm đó mang ĐÚNG mã hàng
-// — KHÔNG phải lỗi trùng lặp: 1 mã hàng thực tế chỉ tồn tại ở ĐÚNG 1 STK_ID
-// trong số đó (theo cấu trúc ngành hàng DSMART16), nên chỉ ĐÚNG 1 trong số
-// các entityCode "nhân bản" này thật sự được báo cáo tra tới (các entityCode
-// còn lại đơn giản không khớp dòng tồn/bán nào, không bao giờ hiện ra).
+// KHOÁ NỐI (JOIN KEY) — SỬA LẠI bản 11.70 (theo yêu cầu người dùng, nguyên
+// văn: "Doanh thu, nhập hàng đều về kho nên sẽ tính theo mã kho, còn BU_ID
+// và mã điểm dùng để hiển thị..." — xem chú thích đầy đủ ở
+// lib/purchaseOrderRunner.js VÀ VIEW `dbo.vw_DonDatHangChiNhanh`). VIEW
+// nay CÓ SẴN cột `MaKho` (STK_ID thô) — domain `don_dat_hang` gắn TRỰC TIẾP
+// theo MaKho + MaHangHienThi, ĐÚNG format entityCode "<STK_ID>_<SkuCode>"
+// domain `banhang_sku`/`tonkho_sku` dùng — KHÔNG CÒN CẦN dịch BU_ID → mã
+// Điểm → (các) STK_ID (MaStkMoi) qua "Ánh xạ Điểm - STK_ID" nữa cho đường
+// chính. `diemMapping` CHỈ còn dùng làm DỰ PHÒNG (buIdToMaDiem) cho dòng
+// CŨ đồng bộ TRƯỚC bản 11.70 (VIEW lúc đó chưa có cột MaKho, Dimensions
+// không có khoá này) — resync đầy đủ sau khi lên bản 11.70 sẽ dần loại bỏ
+// hẳn nhu cầu dự phòng này.
 //
-// BU_ID CHƯA KHAI trong bảng "Ánh xạ Điểm - STK_ID" (cột BuId để trống) ->
-// đơn đặt hàng của mã Điểm đó BỊ BỎ QUA ở đây (không đoán bừa) — ĐÚNG hành
-// vi `buildBuIdLookup()` đã áp dụng cho purchaseOrderRunner.js.
+// KHÔNG CÒN BỎ QUA dòng nào chỉ vì BU_ID chưa khai "BuId" tường minh (khác
+// HẲN hành vi trước bản 11.70) — chỉ dòng nào vừa thiếu MaKho vừa không dự
+// phòng được qua BU_ID mới bị bỏ qua (cực hiếm, dữ liệu rác).
 const { sql } = require('../db');
 const { loadDiemStkMapping } = require('./diemStkMapping');
 
@@ -84,6 +82,10 @@ async function queryChoNhapNcc(pool, pendingFrom, today) {
     ),
     PerOrder AS (
       SELECT ro.BuId, ro.SoDon, f.MaHangHienThi AS SkuCode,
+        -- MaKho (bản 11.70) — MAX() thay vì đưa vào RecentOrders/JOIN key,
+        -- TRÁNH fan-out nếu 1 đơn (hiếm) có dòng lệch MaKho — xem chú thích
+        -- đầu file. 1 đơn thực tế chỉ về đúng 1 kho nên MAX() luôn đúng.
+        MAX(f.MaKho) AS MaKho,
         SUM(CASE WHEN f.LoaiGiaoDich IN ('133','130','330')
                  THEN CAST(JSON_VALUE(f.Measures, '$.SoLuong') AS DECIMAL(18,4)) ELSE 0 END) AS SoLuongTheoDon,
         SUM(CASE WHEN f.LoaiGiaoDich = '333'
@@ -95,11 +97,11 @@ async function queryChoNhapNcc(pool, pendingFrom, today) {
       WHERE f.Domain = @domain
       GROUP BY ro.BuId, ro.SoDon, f.MaHangHienThi
     )
-    SELECT BuId, SkuCode,
+    SELECT BuId, MaKho, SkuCode,
       SUM(CASE WHEN SoLuongTheoDon - SoLuongThucNhan > 0 THEN SoLuongTheoDon - SoLuongThucNhan ELSE 0 END) AS ChoNhap
     FROM PerOrder
     WHERE SkuCode IS NOT NULL
-    GROUP BY BuId, SkuCode
+    GROUP BY BuId, MaKho, SkuCode
   `);
   return result.recordset;
 }
@@ -111,13 +113,13 @@ async function queryDaNhapHomNayNcc(pool, today) {
   req.input('domain', sql.VarChar(50), DON_DAT_HANG_DOMAIN);
   req.input('today', sql.Date, today);
   const result = await req.query(`
-    SELECT MaDiem AS BuId, MaHangHienThi AS SkuCode,
+    SELECT MaDiem AS BuId, MaKho, MaHangHienThi AS SkuCode,
       SUM(CAST(JSON_VALUE(Measures, '$.SoLuong') AS DECIMAL(18,4))) AS DaNhap
     FROM dwh.ReportFacts
     WHERE Domain = @domain AND EventDate = @today
       AND LoaiGiaoDich = '333'
       AND MaHangHienThi IS NOT NULL
-    GROUP BY MaDiem, MaHangHienThi
+    GROUP BY MaDiem, MaKho, MaHangHienThi
   `);
   return result.recordset;
 }
@@ -180,10 +182,18 @@ async function loadLatestReceivedDateByEntity(pool) {
     WITH NhapHang AS (
       SELECT
         MaDiem AS BuId,
+        MaKho,
         MaHangHienThi AS SkuCode,
         EventDate,
+        -- MaKho vào PARTITION BY (bản 11.70) — tách riêng "lần nhập gần
+        -- nhất" theo TỪNG KHO thay vì theo mã Điểm gộp chung (1 mã Điểm có
+        -- thể có nhiều kho/STK_ID) — khớp đúng quy tắc "nhập hàng tính
+        -- theo mã kho". Dòng cũ (đồng bộ TRƯỚC bản 11.70, MaKho NULL) tự
+        -- rơi vào 1 nhóm PARTITION riêng (SQL Server coi NULL=NULL khi so
+        -- khớp PARTITION BY) — vẫn tính đúng "gần nhất" trong nhóm đó, xử
+        -- lý dự phòng ở tầng JS (loadLatestReceivedDateMapByEntity()).
         ROW_NUMBER() OVER (
-          PARTITION BY MaDiem, MaHangHienThi
+          PARTITION BY MaKho, MaDiem, MaHangHienThi
           ORDER BY EventDate DESC
         ) AS rn
       FROM dwh.ReportFacts
@@ -191,7 +201,7 @@ async function loadLatestReceivedDateByEntity(pool) {
         AND LoaiGiaoDich IN ('133','333')
         AND MaHangHienThi IS NOT NULL
     )
-    SELECT BuId, SkuCode, EventDate FROM NhapHang WHERE rn = 1
+    SELECT BuId, MaKho, SkuCode, EventDate FROM NhapHang WHERE rn = 1
   `);
   return result.recordset;
 }
@@ -209,12 +219,20 @@ async function loadLatestReceivedDateMapByEntity(pool, diemMapping) {
   const map = new Map();
   for (const row of rows) {
     if (!row.SkuCode) continue;
+    // bản 11.70 — ƯU TIÊN MaKho (STK_ID) làm entityCode TRỰC TIẾP, KHÔNG
+    // cần dịch qua mã Điểm/MaStkMoi nữa (xem chú thích "KHOÁ NỐI" đầu
+    // file). DỰ PHÒNG qua BU_ID CHỈ cho dòng CŨ (đồng bộ trước bản 11.70,
+    // VIEW lúc đó chưa có cột MaKho) — sẽ tự hết dần sau khi resync đầy đủ.
+    if (row.MaKho) {
+      map.set(`${row.MaKho}_${row.SkuCode}`, row.EventDate);
+      continue;
+    }
     const maDiem = buIdToMaDiem.get(row.BuId);
-    if (!maDiem) continue; // BU_ID chưa khai ánh xạ — bỏ qua, không đoán bừa
+    if (!maDiem) continue; // Không dịch được qua cả MaKho lẫn BU_ID — bỏ qua, không đoán bừa
     const info = diemMapping.get(maDiem);
     if (!info || !info.maStkMoi.length) continue;
     for (const stk of info.maStkMoi) {
-      map.set(`${stk}_${row.SkuCode}`, row.EventDate);
+      if (!map.has(`${stk}_${row.SkuCode}`)) map.set(`${stk}_${row.SkuCode}`, row.EventDate);
     }
   }
   return map;
@@ -229,11 +247,17 @@ function expandToEntityMap(rows, qtyField, buIdToMaDiem, diemMapping) {
   const map = new Map();
   for (const row of rows) {
     if (!row.SkuCode) continue;
+    const qty = Number(row[qtyField]) || 0;
+    // bản 11.70 — ưu tiên MaKho, dự phòng BU_ID — xem chú thích đầy đủ ở
+    // loadLatestReceivedDateMapByEntity().
+    if (row.MaKho) {
+      map.set(`${row.MaKho}_${row.SkuCode}`, qty);
+      continue;
+    }
     const maDiem = buIdToMaDiem.get(row.BuId);
-    if (!maDiem) continue; // BU_ID chưa khai ánh xạ — bỏ qua, không đoán bừa
+    if (!maDiem) continue; // Không dịch được qua cả MaKho lẫn BU_ID — bỏ qua, không đoán bừa
     const info = diemMapping.get(maDiem);
     if (!info || !info.maStkMoi.length) continue;
-    const qty = Number(row[qtyField]) || 0;
     for (const stk of info.maStkMoi) {
       map.set(`${stk}_${row.SkuCode}`, qty);
     }

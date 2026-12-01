@@ -212,6 +212,19 @@ cáo "Đơn nhập hàng" (`bc-don-nhap-hang`). Mã hàng CHỈ TỪNG nhập qu
 "mua riêng" (133) — trước bản này LUÔN hiện trống dù đã nhập thật — nay
 đã hiện đúng.
 
+**SỬA LỖI THẬT (bản 11.70, theo yêu cầu người dùng, nguyên văn: "Doanh
+thu, nhập hàng đều về kho nên sẽ tính theo mã kho, còn BU_ID và mã điểm
+dùng để hiển thị...")** — bản 11.69 sửa đúng mã `133`/`333` nhưng VẪN còn
+trống với nhiều mã hàng, vì `loadLatestReceivedDateMapByEntity()` dịch
+BU_ID → mã Điểm qua cột `BuId` tường minh trong "Ánh xạ Điểm - STK_ID",
+BỎ QUA HẲN dòng nào BU_ID chưa khai ánh xạ đó — SAI với quy tắc "nhập
+hàng tính theo mã kho" (xem `bc-don-dat-hang.md` mục 4). VIEW
+`vw_DonDatHangChiNhanh` nay thêm cột `MaKho` (STK_ID) — helper đổi sang
+ghép entityCode TRỰC TIẾP `${MaKho}_${SkuCode}`, KHÔNG CÒN cần dịch qua
+mã Điểm/BuId nữa (dự phòng BU_ID chỉ cho dòng CŨ chưa resync) — "Ngày
+nhập cuối" nay hiện đúng cho MỌI mã kho có dữ liệu nhập thật, không phụ
+thuộc "Ánh xạ Điểm - STK_ID" đã khai `BuId` hay chưa.
+
 Bật bằng cấu hình `"useDonDatHangForNgayNhapCuoi": true` trong
 `DefinitionJson` — KHÔNG cần tạo VIEW/job `core_ngay_nhap_cuoi` nào cả
 (đã bỏ hẳn cơ chế cũ). Cùng giới hạn như "Mã NCC tự động" cũ: domain

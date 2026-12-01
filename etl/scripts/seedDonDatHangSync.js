@@ -201,7 +201,11 @@ async function main() {
   // mẫu ở bc-don-dat-hang.md mục 2 (đã thêm JOIN SKU_DEF).
   // MaNganhHang/TenNganhHang (bản 10.2) — THÊM để lọc 6 báo cáo mua hàng
   // theo ngành hàng (JOIN thêm DEPTLIST).
-  const dimensionColumns = ['MaDiem', 'TenDiem', 'SoDon', 'LoaiGiaoDich', 'NgayGiao', 'MaNCC', 'TenNCC', 'NguoiDat', 'MaHang', 'TenHang', 'MaHangHienThi', 'MaNganhHang', 'TenNganhHang', 'DVT', 'TrangThai', 'TrangThaiLabel'];
+  // MaKho (bản 11.70, theo yêu cầu người dùng — "Doanh thu, nhập hàng đều
+  // về kho nên sẽ tính theo mã kho") — STK_ID thô, khoá CHÍNH mới cho
+  // "Ngày nhập cuối"/"Chờ nhập"/"Đã nhập hôm nay" (lib/donDatHangTonKhoHelper.js)
+  // + dịch tên hiển thị trong lib/purchaseOrderRunner.js — xem VIEW .sql.
+  const dimensionColumns = ['MaKho', 'MaDiem', 'TenDiem', 'SoDon', 'LoaiGiaoDich', 'NgayGiao', 'MaNCC', 'TenNCC', 'NguoiDat', 'MaHang', 'TenHang', 'MaHangHienThi', 'MaNganhHang', 'TenNganhHang', 'DVT', 'TrangThai', 'TrangThaiLabel'];
   const measureColumns = ['SoLuong', 'DonGia', 'ThanhTien'];
   // SỬA 06/10/2026 (theo yêu cầu người dùng, sau khi chạy thử VIEW thật):
   // cột UpdatedAt (STOPED_DT) ra NULL hết — dùng làm watermark sẽ khiến job

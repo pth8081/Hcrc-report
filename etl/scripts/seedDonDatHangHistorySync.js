@@ -182,7 +182,8 @@ async function main() {
   // — VIEW Lịch sử (DSMART16_EOM) trả về ĐÚNG khuôn cột/alias y hệt VIEW Live.
   // MaHangHienThi (bản 9.95), MaNganhHang/TenNganhHang (bản 10.2) — xem
   // seedDonDatHangSync.js.
-  const dimensionColumns = ['MaDiem', 'TenDiem', 'SoDon', 'LoaiGiaoDich', 'NgayGiao', 'MaNCC', 'TenNCC', 'NguoiDat', 'MaHang', 'TenHang', 'MaHangHienThi', 'MaNganhHang', 'TenNganhHang', 'DVT', 'TrangThai', 'TrangThaiLabel'];
+  // MaKho (bản 11.70) — xem seedDonDatHangSync.js.
+  const dimensionColumns = ['MaKho', 'MaDiem', 'TenDiem', 'SoDon', 'LoaiGiaoDich', 'NgayGiao', 'MaNCC', 'TenNCC', 'NguoiDat', 'MaHang', 'TenHang', 'MaHangHienThi', 'MaNganhHang', 'TenNganhHang', 'DVT', 'TrangThai', 'TrangThaiLabel'];
   const measureColumns = ['SoLuong', 'DonGia', 'ThanhTien'];
   const job = {
     name: JOB_NAME, sourceTable: VIEW_NAME,
