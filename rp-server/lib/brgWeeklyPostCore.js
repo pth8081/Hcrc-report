@@ -43,8 +43,8 @@ const STOCK_DOMAIN = 'tonkho_chitiet_sku';
 // THỊ (mọi mặt hàng, không riêng SKU khuyến mãi), ĐÃ CÓ SẴN domain dùng
 // chung với báo cáo "Doanh thu tổng hợp HCRC" (xem
 // lib/doanhThuTongHopHcrcRunner.js) — tái dùng NGUYÊN, không viết lại.
-const STORE_REVENUE_DOMAIN = 'doanhthu_chinhanh'; // khoá STK_ID trực tiếp (entityCode), measure 'DoanhThu'.
-const TRANSACTION_DOMAIN = 'giaodich_chinhanh'; // khoá BU_ID trực tiếp (entityCode, KHÁC STK_ID — 1 mã Điểm = ĐÚNG 1 BU_ID), measure 'SoGiaoDich'.
+const STORE_REVENUE_DOMAIN = 'doanhthu_chinhanh'; // khoá STK_ID trực tiếp (entityCode), measure 'doanhThuBanLe' (bản 11.68 — KHÔNG dùng 'doanhThu', gộp cả bán buôn).
+const TRANSACTION_DOMAIN = 'giaodich_chinhanh'; // khoá BU_ID trực tiếp (entityCode, KHÁC STK_ID — 1 mã Điểm = ĐÚNG 1 BU_ID), measure 'SoGiaoDichBanLe' (bản 11.68 — KHÔNG dùng 'SoGiaoDich', gộp cả bán buôn).
 
 async function loadCampaign(pool, campaignId) {
   const result = await pool.request().input('id', sql.Int, campaignId).query(`
@@ -457,8 +457,14 @@ async function fetchStoreWideTotals(dwhPool, diemMapping, from, to) {
   for (const row of aggregateDailyRowsByEntity(transactionRaw)) {
     const maDiem = buIdLookup.get(row.entityCode);
     if (!maDiem) continue;
-    const soGiaoDich = (row.measures && row.measures.SoGiaoDich) || 0;
-    transactionByDiem.set(maDiem, (transactionByDiem.get(maDiem) || 0) + soGiaoDich);
+    // SỬA LỖI THẬT (bản 11.68, theo yêu cầu người dùng — rà soát lại toàn
+    // bộ chỗ loại trừ bán buôn, phát hiện: measure `SoGiaoDich` GỘP CHUNG
+    // bán lẻ (221/222) + bán buôn (211/212/232), dù biến/nhãn ở đây ghi
+    // "soLuongBillBanLe"/"Số lượng Bill bán lẻ") — đổi sang
+    // `SoGiaoDichBanLe` (CHỈ 221 trừ 222, VIEW đã có sẵn cột này, xem
+    // "báo cáo doanh thu cuối ngày.md").
+    const soGiaoDichBanLe = (row.measures && row.measures.SoGiaoDichBanLe) || 0;
+    transactionByDiem.set(maDiem, (transactionByDiem.get(maDiem) || 0) + soGiaoDichBanLe);
   }
   const out = new Map();
   for (const r of revenueByDiem) {
@@ -474,7 +480,12 @@ async function fetchStoreWideTotals(dwhPool, diemMapping, from, to) {
       // 1 khái niệm, đọc nhầm khoá JSON này khiến KHÔNG BAO GIỜ ra đúng số
       // (luôn `undefined` -> về 0) dù mọi bước khớp mã (STK_ID/BU_ID/mã
       // Điểm) đều đúng từ đầu.
-      tongDoanhThuBanLe: r.measures.doanhThu || 0,
+      //
+      // SỬA LỖI THẬT (bản 11.68) — `r.measures.doanhThu` GỘP CHUNG bán lẻ+
+      // bán buôn (dù tên biến/nhãn ghi "bán lẻ") — đổi sang
+      // `r.measures.doanhThuBanLe` (CHỈ 221 trừ 222, measure MỚI thêm,
+      // cùng quy ước chữ "d" thường của domain này).
+      tongDoanhThuBanLe: r.measures.doanhThuBanLe || 0,
       soLuongBillBanLe: transactionByDiem.get(r.entityCode) || 0
     });
   }

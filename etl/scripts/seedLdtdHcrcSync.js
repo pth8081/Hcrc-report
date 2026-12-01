@@ -210,7 +210,12 @@ async function main() {
     {
       name: 'Doanh thu chi nhánh - Live (DSMART16)', dataSourceId: liveId, sourceName: config.live.name,
       sourceTable: DOANHTHU_VIEW, keyColumn: 'STK_ID', dateColumn: 'WORK_DATE',
-      dimensionColumns: ['dienTich', 'chain'], measureColumns: ['doanhThu', 'laiGop'],
+      // doanhThuBanLe (bản 11.68, theo yêu cầu người dùng — phát hiện lỗi
+      // thật: BRG Weekly Post "Theo siêu thị" đang hiện NHẦM "Tổng doanh
+      // thu bán lẻ thực tế" bằng đúng `doanhThu` ở đây, GỘP CẢ bán buôn —
+      // xem "bc-brg-weekly-post.md"/VERSION.md bản 11.68) — thêm vào
+      // measureColumns, VIEW đã có sẵn cột này (CHỈ 221 trừ 222).
+      dimensionColumns: ['dienTich', 'chain'], measureColumns: ['doanhThu', 'doanhThuBanLe', 'laiGop'],
       targetDomain: 'doanhthu_chinhanh',
       // cronExpression RÚT XUỐNG 2 phút (bản 10.34, theo yêu cầu người
       // dùng — phát hiện thật 29/10/2026: Lãi gộp gốc/Thành viên ĐÃ lệch
@@ -241,7 +246,8 @@ async function main() {
     {
       name: 'Doanh thu chi nhánh - Lịch sử (DSMART16_EOM)', dataSourceId: eomId, sourceName: config.eom.name,
       sourceTable: DOANHTHU_VIEW, keyColumn: 'STK_ID', dateColumn: 'WORK_DATE',
-      dimensionColumns: ['dienTich', 'chain'], measureColumns: ['doanhThu', 'laiGop'],
+      // doanhThuBanLe (bản 11.68) — cùng lý do job "Live" ở trên.
+      dimensionColumns: ['dienTich', 'chain'], measureColumns: ['doanhThu', 'doanhThuBanLe', 'laiGop'],
       targetDomain: 'doanhthu_chinhanh', cronExpression: '0 3 * * *',
       // RescanLookbackDays=40 (bản 10.38, theo yêu cầu người dùng — "sau
       // khi hết tháng dữ liệu chuyển về DSMART16_EOM, nhưng dữ liệu này
@@ -262,13 +268,15 @@ async function main() {
     {
       name: 'Giao dịch chi nhánh - Live (DSMART16)', dataSourceId: liveId, sourceName: config.live.name,
       sourceTable: GIAODICH_VIEW, keyColumn: 'BU_ID', dateColumn: 'TRAN_DATE',
-      dimensionColumns: [], measureColumns: ['SoGiaoDich'],
+      // SoGiaoDichBanLe (bản 11.68) — cùng lý do doanhThuBanLe ở trên,
+      // dùng cho "Số lượng Bill bán lẻ" ở BRG Weekly Post.
+      dimensionColumns: [], measureColumns: ['SoGiaoDich', 'SoGiaoDichBanLe'],
       targetDomain: 'giaodich_chinhanh', cronExpression: '*/15 * * * *'
     },
     {
       name: 'Giao dịch chi nhánh - Lịch sử (DSMART16_EOM)', dataSourceId: eomId, sourceName: config.eom.name,
       sourceTable: GIAODICH_VIEW, keyColumn: 'BU_ID', dateColumn: 'TRAN_DATE',
-      dimensionColumns: [], measureColumns: ['SoGiaoDich'],
+      dimensionColumns: [], measureColumns: ['SoGiaoDich', 'SoGiaoDichBanLe'],
       targetDomain: 'giaodich_chinhanh', cronExpression: '0 3 * * *',
       rescanLookbackDays: 40 // bản 10.38 — cùng lý do job "Doanh thu chi nhánh - Lịch sử" ở trên
     }

@@ -52,6 +52,59 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.68 — SỬA LỖI THẬT: "Tổng doanh thu bán lẻ thực tế"/"Số lượng Bill bán lẻ" ở BRG Weekly Post vẫn gộp bán buôn
+
+**Theo yêu cầu người dùng** ("vào báo cáo của marketing tôi đã bảo bạn là
+loại bỏ phần doanh thu bán buôn đi... nếu mà chưa xử lý những phần đấy
+thì xử lý luôn") — rà soát lại TOÀN BỘ nơi loại trừ bán buôn trong 3 báo
+cáo MKT.
+
+**Xác nhận ĐÃ ĐÚNG, không cần sửa**: biểu đồ "Giá trị/Số lượng hoá đơn
+theo khoảng giá trị" (`bc-khach-hang-theo-tuan`, domain
+`hoadon_khoanggia_chinhanh`) và 6 nhóm chỉ số chính của 2 báo cáo "theo
+tuần" (domain `doanhthu_the_chinhanh`) — đọc trực tiếp VIEW nguồn xác
+nhận CHỈ tính `TRANS_CODE='221'`/`'222'` (bán lẻ), KHÔNG gồm
+`'211'/'212'/'232'` (bán buôn) — ĐÃ ĐÚNG từ trước, không phải lỗi.
+
+**Phát hiện lỗi thật**: 3 cột "Số lượng Bill bán lẻ"/"Tổng doanh thu bán
+lẻ thực tế"/"Tỷ trọng DS KM/Tổng DS bán lẻ" ở sheet "Theo siêu thị" (BRG
+Weekly Post, bản 11.42) đọc measure `doanhThu` (domain `doanhthu_chinhanh`)
+và `SoGiaoDich` (domain `giaodich_chinhanh`) — ĐỀU LÀ SỐ GỘP CHUNG bán
+lẻ+bán buôn (`TRANS_CODE IN ('211','221','232')` trừ `('212','222')`
+ngay từ VIEW nguồn `V_HCRC_DOANHTHU_CHINHANH`/`V_HCRC_GIAODICH_CHINHANH`),
+dù tên biến/nhãn cột ghi "bán lẻ" — khác hẳn `doanhthu_the_chinhanh`/
+`doanhthu_sku_nganhhang` (2 domain CHỈ tính 221/222 ngay từ nguồn). Lỗi
+tồn tại từ bản 11.42, không ai phát hiện vì số liệu VẪN RA (không phải
+lỗi "ra 0" như bản 11.46), chỉ SAI (cao hơn thực tế nếu siêu thị có bán
+buôn).
+
+**Sửa**: thêm 2 measure MỚI `doanhThuBanLe`/`SoGiaoDichBanLe` (CHỈ 221
+trừ 222) vào VIEW `V_HCRC_DOANHTHU_CHINHANH`/`V_HCRC_GIAODICH_CHINHANH`
+(cả 3 bản trong file: Script A, Script B, stored procedure
+`sp_HCRC_RebuildDoanhThuView`) — KHÔNG đổi 2 measure cũ `doanhThu`/
+`SoGiaoDich` (GIỮ NGUYÊN số gộp chung, vì NHIỀU báo cáo KHÁC — "Báo cáo
+tổng hợp doanh thu HCRC", "Doanh thu MTD kế hoạch", "Top 5 chi nhánh",
+"Core stock = 0"... — đang dùng ĐÚNG số gộp chung này cho mục đích khác,
+KHÔNG được đụng, chỉ ADDITIVE). `fetchStoreWideTotals()`
+(`lib/brgWeeklyPostCore.js`) đổi sang đọc `measures.doanhThuBanLe`/
+`measures.SoGiaoDichBanLe`.
+
+**Sửa file**: "Thiết lập VIEW Doanh thu-Giao dịch chi nhánh (Script A+B,
+DSMART16 + DSMART16_EOM).sql", "báo cáo doanh thu cuối ngày.md" (tài
+liệu gốc, VIEW SQL copy nguyên văn từ đây), `etl/scripts/seedLdtdHcrcSync.js`,
+`rp-server/lib/brgWeeklyPostCore.js`, `bc-brg-weekly-post.md`.
+
+**Triển khai**: (1) DBA chạy lại Script A (phần `USE DSMART16`) trong
+file VIEW trên CSDL `DSMART16`; (2) `node etl/scripts/seedLdtdHcrcSync.js`
+(thư mục `etl/`); (3) `pm2 restart hcrc-rp-server`. KHÔNG cần resync thủ
+công — 4 job đồng bộ domain `doanhthu_chinhanh`/`giaodich_chinhanh` đều
+có `RescanLookbackDays` > 0, TỰ quét lại đúng khoảng gần đây MỖI LẦN
+CHẠY (không chỉ 1 lần) — 2 measure mới tự xuất hiện trong vài ngày mà
+không cần làm gì thêm (script `resyncDoanhThuChinhanh.js`/
+`resyncGiaodichChinhanh.js` ĐÃ CÓ SẴN, chỉ cần dùng nếu cần số liệu
+chiến dịch CŨ hơn 40 ngày ngay lập tức — nặng, có thể mất vài giờ, tạm
+trống số liệu nhiều báo cáo khác trong lúc chạy).
+
 ## 11.67 — Báo cáo mới "BC thay đổi GBKM" (sheet PMH còn thiếu, giải quyết bằng dữ liệu đã có sẵn)
 
 **Theo yêu cầu người dùng** ("Bạn quay lại các báo cáo chưa làm của PMH

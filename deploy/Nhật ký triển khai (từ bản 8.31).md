@@ -14,6 +14,44 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.68 — SỬA LỖI THẬT: "Tổng doanh thu bán lẻ thực tế"/"Số lượng Bill bán lẻ" ở BRG Weekly Post vẫn gộp bán buôn
+
+**Bối cảnh**: rà soát theo yêu cầu người dùng, phát hiện 3 cột "Theo siêu
+thị" của BRG Weekly Post đọc nhầm measure gộp chung bán lẻ+bán buôn dù
+nhãn ghi "bán lẻ". Đã thêm 2 measure mới riêng, KHÔNG đổi measure cũ
+(nhiều báo cáo khác dùng đúng số gộp chung cho mục đích khác).
+
+**Các bước**:
+1. `git pull origin main`.
+2. DBA chạy lại **Script A** (phần đầu file, `USE DSMART16`) trong
+   "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu-Giao dịch
+   chi nhánh (Script A+B, DSMART16 + DSMART16_EOM).sql" trên CSDL
+   `DSMART16` (an toàn, `CREATE OR ALTER`, chỉ thêm cột mới).
+   - Tuỳ chọn: nếu muốn `DSMART16_EOM` có 2 cột mới NGAY (không đợi lịch
+     tự chạy lại), chạy thêm khối "BẢO TRÌ LÂU DÀI" (cập nhật
+     `sp_HCRC_RebuildDoanhThuView`) rồi `EXEC dbo.sp_HCRC_RebuildDoanhThuView;`
+     trên `DSMART16_EOM`.
+3. `cd etl && node scripts/seedLdtdHcrcSync.js` (cập nhật 4 job đồng bộ
+   domain `doanhthu_chinhanh`/`giaodich_chinhanh`, thêm measure mới).
+4. `pm2 restart hcrc-rp-server`.
+
+**KHÔNG cần resync thủ công** — 4 job có `RescanLookbackDays` > 0 (7/40
+ngày), tự quét lại trong vài ngày tới. Nếu cần ngay cho chiến dịch CŨ hơn
+40 ngày, chạy thêm (NẶNG, có thể mất vài giờ):
+```
+node etl/scripts/resyncDoanhThuChinhanh.js --confirm
+node etl/scripts/resyncGiaodichChinhanh.js --confirm
+```
+
+**Kiểm tra**: mở "BRG Weekly Post" → sheet "Theo siêu thị" — cột "Tổng
+doanh thu bán lẻ thực tế"/"Số lượng Bill bán lẻ" phải NHỎ HƠN (không
+bằng) số liệu gộp chung ở "Báo cáo tổng hợp doanh thu HCRC" cùng siêu
+thị/khoảng ngày, nếu siêu thị đó có giao dịch bán buôn thật.
+
+Xem "VERSION.md" mục bản 11.68.
+
+---
+
 ## 11.67 — Báo cáo mới "BC thay đổi GBKM"
 
 **KHÔNG đụng báo cáo "Thay đổi giá từ thời điểm" hiện có** — báo cáo

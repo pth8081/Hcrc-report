@@ -159,6 +159,23 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
   `doanhthu_sku_nganhhang`, không phải domain này) — 2 domain dùng 2
   quy ước viết hoa/thường khác nhau cho cùng khái niệm "doanh thu". Đã
   sửa đúng khoá `measures.doanhThu`.
+
+  ⚠️ **SỬA LỖI THẬT (bản 11.68, theo yêu cầu người dùng — rà soát lại
+  toàn bộ chỗ loại trừ bán buôn trong báo cáo MKT, phát hiện qua đọc trực
+  tiếp 3 lần CREATE VIEW `V_HCRC_DOANHTHU_CHINHANH`/`V_HCRC_GIAODICH_CHINHANH`
+  trong "báo cáo doanh thu cuối ngày.md")** — measure `doanhThu`
+  (domain `doanhthu_chinhanh`) và `SoGiaoDich` (domain `giaodich_chinhanh`)
+  **ĐỀU LÀ SỐ GỘP CHUNG bán lẻ (221/222) + bán buôn (211/212/232)**, dù
+  tên biến/nhãn cột ở đây ghi "bán lẻ" — khác hẳn 2 domain khác trong
+  cùng hệ thống (`doanhthu_the_chinhanh`/`doanhthu_sku_nganhhang`) vốn
+  CHỈ tính 221/222 ngay từ VIEW nguồn. Đã THÊM 2 measure MỚI
+  `doanhThuBanLe`/`SoGiaoDichBanLe` (CHỈ 221 trừ 222) vào 2 VIEW gốc —
+  KHÔNG đổi 2 measure cũ `doanhThu`/`SoGiaoDich` (vẫn GỘP CHUNG như cũ,
+  vì NHIỀU báo cáo KHÁC — "Báo cáo tổng hợp doanh thu HCRC", "Doanh thu
+  MTD kế hoạch", "Top 5 chi nhánh"... — đang dùng ĐÚNG số gộp chung này
+  cho mục đích khác, KHÔNG được đụng). `fetchStoreWideTotals()` đổi sang
+  đọc `measures.doanhThuBanLe`/`measures.SoGiaoDichBanLe`.
+
   **VẪN KHÔNG LÀM** "Doanh số chỉ tiêu theo kế hoạch công ty tháng..."
   (2 cột + 2 cột phụ thuộc) — số liệu phòng Vận Hành (VH) TỰ NHẬP TAY
   hàng tháng, KHÔNG nằm trong bất kỳ domain nào hệ thống đồng bộ được —
@@ -332,6 +349,36 @@ bán buôn khỏi "Số lượng/Doanh thu thực tế")**:
 KHÔNG cần chạy lại bước 2/3/5/6/7/8 ở trên (không đổi schema/chiến dịch/
 báo cáo, chỉ đổi nguồn số liệu).
 
+⚠️ **Nếu đang nâng cấp lên bản 11.68** (sửa lỗi thật — "Tổng doanh thu
+bán lẻ thực tế"/"Số lượng Bill bán lẻ" ở sheet "Theo siêu thị" trước đó
+đang lấy nhầm số GỘP CHUNG bán lẻ+bán buôn)**:
+1. DBA chạy lại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh
+   thu-Giao dịch chi nhánh (Script A+B, DSMART16 + DSMART16_EOM).sql" —
+   CHỈ CẦN chạy lại **Script A** (phần đầu file, `USE DSMART16`) trên CSDL
+   `DSMART16` (an toàn, `CREATE OR ALTER`, chỉ thêm cột mới). **KHÔNG BẮT
+   BUỘC** chạy lại Script B/stored procedure trên `DSMART16_EOM` ngay —
+   job "Lịch sử" tự gọi lại `sp_HCRC_RebuildDoanhThuView` theo lịch sẵn có
+   (đọc "BẢO TRÌ LÂU DÀI" trong file đó) — nhưng nếu muốn có ngay cho dữ
+   liệu lịch sử, chạy thủ công `EXEC dbo.sp_HCRC_RebuildDoanhThuView;`
+   trên `DSMART16_EOM` sau khi đã cập nhật procedure (chạy cả khối "BẢO
+   TRÌ LÂU DÀI" 1 lần nếu procedure cũ chưa có 2 cột mới).
+2. `cd etl && node scripts/seedLdtdHcrcSync.js` (cập nhật lại 4 job đồng
+   bộ domain `doanhthu_chinhanh`/`giaodich_chinhanh`, thêm 2 measure mới
+   `doanhThuBanLe`/`SoGiaoDichBanLe` vào `DimensionColumnsJson`).
+3. `pm2 restart hcrc-rp-server` (nạp lại `lib/brgWeeklyPostCore.js`).
+
+**KHÔNG cần resync thủ công** — cả 4 job đều có `RescanLookbackDays` > 0
+(7 ngày job "Live", 40 ngày job "Lịch sử"), TỰ quét lại đúng khoảng đó
+MỖI LẦN CHẠY (không chỉ 1 lần) — 2 measure mới tự xuất hiện trong vài
+ngày tới mà không cần làm gì thêm. Nếu cần SỐ LIỆU CHIẾN DỊCH CŨ (ngoài
+~40 ngày gần nhất) ngay lập tức, chạy thêm (CHẬM, có thể mất VÀI GIỜ,
+tạm trống số liệu "Doanh thu tổng hợp HCRC"/"Top 5 chi nhánh" khác trong
+lúc chạy — xem cảnh báo ngay trong 2 file này):
+```
+node etl/scripts/resyncDoanhThuChinhanh.js --confirm
+node etl/scripts/resyncGiaodichChinhanh.js --confirm
+```
+
 ## 4. Cách kiểm tra sau khi triển khai
 
 1. Mở menu "Báo cáo MKT" — CHỈ còn ĐÚNG 1 dòng "BRG Weekly Post" (không
@@ -347,7 +394,12 @@ báo cáo, chỉ đổi nguồn số liệu).
    SKU đó có cả bán buôn, 2 số này phải NHỎ HƠN tổng gộp chung.
 4. "Theo siêu thị": TỔNG "Doanh thu thực tế" của mọi siêu thị PHẢI khớp
    TUYỆT ĐỐI tổng "Doanh thu thực tế" ở sheet "Theo mã hàng" (cùng 1 số
-   liệu, 2 cách cộng dồn khác nhau — lệch số nghĩa là có lỗi).
+   liệu, 2 cách cộng dồn khác nhau — lệch số nghĩa là có lỗi). **Từ bản
+   11.68**: cột "Tổng doanh thu bán lẻ thực tế"/"Số lượng Bill bán lẻ"
+   PHẢI NHỎ HƠN HẲN (không bằng) tổng doanh thu/số bill ở "Báo cáo tổng
+   hợp doanh thu HCRC" cùng siêu thị/khoảng ngày (báo cáo đó là số GỘP
+   CHUNG bán lẻ+bán buôn) — nếu bằng nhau TUYỆT ĐỐI ở siêu thị có giao
+   dịch bán buôn thật, nghĩa là vẫn chưa lọc đúng.
 5. "Xếp hạng sản phẩm": Top SL/DS/KH đúng 20 dòng (hoặc ít hơn nếu
    chiến dịch có dưới 20 SKU), sắp xếp giảm dần đúng cột tương ứng.
 6. "Tổng hợp (Recap)": dòng "Toàn chuỗi" = TỔNG dòng "Mart" + "Mini
