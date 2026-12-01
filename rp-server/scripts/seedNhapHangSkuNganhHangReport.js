@@ -100,7 +100,12 @@ function buildDefinition() {
       SIEU_THI_FILTER
     ],
     columns: COLUMNS,
-    resultCacheTtlMs: RESULT_CACHE_TTL_MS
+    resultCacheTtlMs: RESULT_CACHE_TTL_MS,
+    // showGrandTotal (bản 11.73, theo yêu cầu người dùng — "cho tôi thêm
+    // dòng tổng tiền ở bên dưới", áp dụng cả web/Excel/PDF) — cộng SL
+    // nhập + Giá trị nhập qua TOÀN BỘ dòng khớp bộ lọc (không chỉ 200 dòng
+    // đang xem trên web) — xem lib/reportEngine.js:fetchGrandTotal().
+    showGrandTotal: { sumColumns: ['soLuongNhap', 'giaTriNhap'], labelColumn: 'tenHang', label: 'Tổng' }
   };
 }
 

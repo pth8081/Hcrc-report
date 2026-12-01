@@ -66,12 +66,23 @@ vài dòng (LEFT JOIN `SUPPLIER`) — vẫn giữ lại dòng đó, không loạ
 | 4 | Chạy `node rp-server/scripts/seedNhapHangSkuNganhHangReport.js [menuCode]` (thư mục `rp-server/`) — tạo báo cáo `bc-nhap-hang-sku-nganhhang` trong danh mục; mặc định đặt ở menu `reports-mua-hang` ("Báo cáo Mua hàng") | Admin rp-user / IT-Dev |
 | 5 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-nhap-hang-sku-nganhhang` cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin | Admin rp-user |
 
+**Bản 11.73** (theo yêu cầu người dùng — "cho tôi thêm dòng tổng tiền ở
+bên dưới", áp dụng cả web/Excel/PDF) — thêm `DefinitionJson.showGrandTotal:
+{ sumColumns: ['soLuongNhap','giaTriNhap'], labelColumn: 'tenHang', label:
+'Tổng' }` — 1 dòng "Tổng" cuối bảng, cộng SL nhập + Giá trị nhập qua TOÀN
+BỘ dòng khớp bộ lọc (không chỉ 200 dòng đang xem trên web — tính riêng
+qua SQL `SUM()`, xem `lib/reportEngine.js:fetchGrandTotal()`). Cơ chế
+chung `showGrandTotal` (`lib/reportRunner.js`) áp dụng được cho BẤT KỲ
+báo cáo `SourceType='directDb'` nào khác cần dòng Tổng tương tự — chỉ cần
+thêm field này vào `DefinitionJson`, không cần sửa code.
+
 ## 4. Cách kiểm tra sau khi triển khai xong
 
 Mở báo cáo "Báo cáo nhập hàng theo ngành hàng - theo mã hàng" (menu "Báo
 cáo Mua hàng") — phải thấy đủ cột (Mã kho, Mã hàng, Tên hàng, Ngành
 hàng, Mã NCC, Tên NCC, SL nhập, Giá trị nhập), có số liệu (không rỗng
-toàn bộ).
+toàn bộ), VÀ 1 dòng "Tổng" ở cuối bảng (web/Excel/PDF) cộng đúng SL nhập/
+Giá trị nhập của TOÀN BỘ dòng đang lọc.
 
 **Đối chiếu tổng với báo cáo gốc** "Báo cáo nhập hàng theo ngành hàng"
 (`bc-nhap-hang-nganhhang`) — chọn ĐÚNG 1 ngày, cộng TẤT CẢ dòng "Giá trị

@@ -52,7 +52,77 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.73 — Dòng "Tổng" cuối bảng cho báo cáo "Nhập hàng theo ngành hàng"/"...theo mã hàng"
+
+**Theo yêu cầu người dùng** — "Hai báo cáo này cho tôi thêm dòng tổng
+tiền ở bên dưới. Xem trên web và excel, pdf đều được nhé" — cho 2 báo
+cáo:
+- `bc-nhap-hang-sku-nganhhang` ("...theo mã hàng", `SourceType='directDb'`
+  phẳng) — cộng SL nhập + Giá trị nhập.
+- `bc-nhap-hang-nganhhang` ("Nhập hàng theo ngành hàng", `SourceType=
+  'composite'`) — cộng Chỉ tiêu + Thực nhập + Cùng kỳ năm trước, Tỷ lệ
+  đạt/% LFL TÍNH LẠI từ tổng (không cộng %).
+
+**Thiết kế**:
+- `bc-nhap-hang-nganhhang` (composite) — KHÔNG cần code mới, chỉ thêm
+  `DefinitionJson.groupBy` với `groups: []` (cơ chế dòng "Tổng cộng" đã
+  có sẵn từ lâu ở `lib/compositeReportRunner.js`, đã dùng cho
+  `seedLdtdHcrcReports.js` — groups rỗng = không nhóm gì thật, chỉ lấy
+  dòng Tổng toàn báo cáo). Cột formula (Tỷ lệ đạt/% LFL) tự được TÍNH LẠI
+  từ tử/mẫu ĐÃ CỘNG DỒN ở dòng Tổng, không cộng % trực tiếp (xem
+  `sumMergedRows()`/`projectCompositeRow()`).
+- `bc-nhap-hang-sku-nganhhang` (directDb phẳng) — domain `SourceType=
+  'directDb'` (dùng `lib/reportEngine.js`) TRƯỚC ĐÂY KHÔNG CÓ cơ chế dòng
+  Tổng nào — thêm MỚI, DÙNG CHUNG được cho mọi báo cáo `directDb` khác
+  sau này: `DefinitionJson.showGrandTotal: { sumColumns, labelColumn,
+  label }` (TUỲ CHỌN, không đổi hành vi báo cáo chưa khai) —
+  `lib/reportEngine.js:fetchGrandTotal()` chạy 1 câu SQL `SUM()` RIÊNG
+  (tách `buildFilterConditions()` DÙNG CHUNG với `runReport()` khỏi lặp
+  logic WHERE) cộng ĐÚNG TOÀN BỘ dòng khớp bộ lọc — KHÔNG phụ thuộc trang
+  web đang xem (chỉ tải 200 dòng đầu) hay batch export (5000 dòng/lượt).
+  `lib/reportRunner.js` thêm `buildGrandTotalRow()` (dùng chung web `/run`
+  + Excel/PDF `/export`) — export lặp NHIỀU batch nên PHẢI tắt
+  `skipGrandTotal` ở mỗi batch trung gian (tránh trùng lặp dòng Tổng/lệch
+  điều kiện dừng vòng lặp), chỉ thêm ĐÚNG 1 dòng Tổng SAU khi đã gom đủ
+  toàn bộ dữ liệu. Dùng ĐÚNG quy ước `__isSubtotal`/`__isGrandTotal` đã có
+  sẵn (mirror `lib/purchaseOrderRunner.js:appendGrandTotal()`) —
+  DataTable.jsx/exportExcel.js/exportPdf.js đã TỰ nhận diện 2 cờ này,
+  KHÔNG cần sửa gì ở tầng hiển thị; `lib/anomalyAlertRunner.js`/
+  `routes/dashboards.js` ĐÃ SẴN lọc bỏ `__isSubtotal` (xây từ trước cho
+  composite groupBy) nên KHÔNG bị ảnh hưởng nếu sau này 1 báo cáo
+  `showGrandTotal` được dùng làm nguồn Dashboard/Cảnh báo bất thường.
+
+**Sửa file**: `rp-server/lib/reportEngine.js` (thêm `fetchGrandTotal()` +
+tách `buildFilterConditions()`), `rp-server/lib/reportRunner.js` (thêm
+`buildGrandTotalRow()`, wiring web + export), `rp-server/scripts/
+seedNhapHangSkuNganhHangReport.js`, `rp-server/scripts/seedNganhHangReports.js`,
+`bc-nhap-hang-sku-nganhhang.md`, `báo cáo doanh thu-nhập hàng theo ngành
+hàng.md`.
+
+**Triển khai**: (1) `git pull origin main`; (2) `pm2 restart hcrc-rp-server`;
+(3) `cd rp-server && node scripts/seedNhapHangSkuNganhHangReport.js && node scripts/seedNganhHangReports.js`.
+
+**Kiểm tra**: mở 2 báo cáo trên (web/Excel/PDF) — phải thấy 1 dòng "Tổng"
+cuối bảng, số liệu khớp tổng cộng dồn đúng.
+
 ## 11.72 — Báo cáo MỚI "Doanh thu ngành hàng theo MTD" (Báo cáo vận hành)
+
+**⚠️ BUG THẬT phát hiện qua review độc lập TRƯỚC KHI merge, đã SỬA NGAY
+trong cùng bản này** (đúng quy trình bắt buộc "review độc lập trước khi
+báo sẵn sàng merge") — `lib/salesTargetsReader.js:aggregateTargetRowsByEntity()`
+cộng MỌI field như SỐ (kể cả field CHUỖI như `MaNganhHang`/`MaSieuThi` —
+`etl/lib/salesTargetsImport.js:parseGenericShape()` tự ghi 2 field này vào
+`TargetsJson`), khiến field chuỗi LUÔN bị "cộng" ra `0` — báo cáo MỚI này
+là nơi ĐẦU TIÊN đọc lại `target.MaNganhHang` sau khi gộp
+(`lib/doanhThuNganhHangMtdKeHoachRunner.js:sumTargetsByNganhHang()`), nên
+MỌI dòng Chỉ tiêu bị coi "thiếu MaNganhHang" và bị bỏ qua — "Chỉ tiêu"
+LUÔN trống dù nhập đủ. Sửa: CHỈ cộng field nào THẬT SỰ xuất hiện dạng số
+ở ít nhất 1 kỳ (giữ nguyên hành vi cộng dồn cũ); field KHÔNG BAO GIỜ là số
+(hằng định theo entityCode, vd MaNganhHang/MaSieuThi) giữ giá trị KHÔNG
+RỖNG đầu tiên gặp được thay vì cộng — ĐÚNG mẫu xử lý field không phải số
+đã dùng ở `lib/nganhHangBrgRunner.js`. Sửa chung ở helper DÙNG CHUNG (không
+chỉ sửa riêng runner mới) để mọi domain khác đọc field chuỗi qua
+`runSalesTargetsBlockRange()` sau này không gặp lại lỗi này.
 
 **Theo yêu cầu người dùng** — "Thêm phần báo cáo doanh thu ngành hàng
 theo TMD của vận hành" — mirror cấu trúc báo cáo "Theo dõi doanh thu MTD

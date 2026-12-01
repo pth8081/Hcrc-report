@@ -459,6 +459,14 @@ chú thích đầy đủ (code + lý do) ở `rp-server/lib/compositeReportRunne
   `DefinitionJson`.
 - `bc-nhap-hang-nganhhang`: `SourceType = 'composite'`, giữ nguyên 3 khối
   `current`/`lastYear`/`target` + `columns` như trước (không đổi).
+  **Bản 11.73** (theo yêu cầu người dùng — "thêm dòng tổng tiền ở cuối") —
+  thêm `DefinitionJson.groupBy` với `groups: []` (KHÔNG nhóm gì thật —
+  dùng CHỈ để có dòng "Tổng" cuối bảng MIỄN PHÍ từ cơ chế
+  `lib/compositeReportRunner.js` đã có sẵn, xem chú thích đầy đủ trong
+  `seedNganhHangReports.js`) — "Chỉ tiêu"/"Thực nhập"/"Cùng kỳ năm trước"
+  cộng dồn, "Tỷ lệ đạt"/"Tỷ lệ % LFL" TÍNH LẠI từ tổng (không cộng %). Thứ
+  tự sắp xếp (entityCode tăng dần) chuyển từ `definition.sortBy` cũ sang
+  `groupBy.sortBy` (nhánh groupBy không đọc `definition.sortBy` nữa).
 
 ```
 node rp-server/scripts/seedNganhHangReports.js [menuCode]   # mặc định reports-mua-hang

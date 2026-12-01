@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.73 — Dòng "Tổng" cuối bảng cho báo cáo "Nhập hàng theo ngành hàng"/"...theo mã hàng"
+
+**Bối cảnh**: theo yêu cầu người dùng — xem VERSION.md mục 11.73 cho đầy
+đủ. Cơ chế `showGrandTotal` (báo cáo `directDb` phẳng) DÙNG CHUNG được
+cho báo cáo khác sau này, chỉ cần khai trong `DefinitionJson`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (nạp `lib/reportEngine.js`/`lib/reportRunner.js` mới).
+3. `cd rp-server && node scripts/seedNhapHangSkuNganhHangReport.js`.
+4. `cd rp-server && node scripts/seedNganhHangReports.js`.
+
+**Kiểm tra**: mở "Báo cáo nhập hàng theo ngành hàng - theo mã hàng" +
+"Báo cáo nhập hàng theo ngành hàng" — mỗi báo cáo phải có 1 dòng "Tổng"
+cuối bảng (web, Xuất Excel, Xuất PDF).
+
+---
+
 ## 11.72 — Báo cáo MỚI "Doanh thu ngành hàng theo MTD" (Báo cáo vận hành)
 
 **Bối cảnh**: báo cáo mới theo yêu cầu người dùng — mirror "Theo dõi

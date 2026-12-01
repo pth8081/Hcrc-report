@@ -62,8 +62,32 @@ function aggregateTargetRowsByEntity(rows) {
         if (k !== 'entityCode' && k !== 'periodMonth' && k !== 'TrangThai') keys.add(k);
       }
     }
+    // SỬA LỖI THẬT (bản 11.72, phát hiện qua review độc lập — báo cáo
+    // "Doanh thu ngành hàng theo MTD" "Chỉ tiêu" LUÔN TRỐNG dù đã nhập đủ)
+    // — TRƯỚC ĐÂY cộng MỌI key như SỐ (`typeof r[k] === 'number' ? r[k] :
+    // 0`), kể cả field CHUỖI (vd `MaNganhHang`/`MaSieuThi` —
+    // etl/lib/salesTargetsImport.js:parseGenericShape() tự ghi 2 field này
+    // vào TargetsJson khi file nhập có cột MaNganhHang) — field chuỗi ĐÓ
+    // LUÔN bị "cộng" ra 0 (không phải field số nào), làm hỏng giá trị gốc.
+    // Domain MỚI `sales-targets-doanhthu-nganhhang-mtd` là nơi ĐẦU TIÊN đọc
+    // lại `target.MaNganhHang` sau khi gộp (lib/doanhThuNganhHangMtdKeHoachRunner.js:
+    // sumTargetsByNganhHang()) — `row.MaNganhHang` luôn = 0 (falsy) khiến
+    // MỌI dòng chỉ tiêu bị coi "thiếu MaNganhHang" và bị bỏ qua, "Chỉ tiêu"
+    // không bao giờ có số dù nhập đủ. CHỈ cộng field nào THẬT SỰ xuất hiện
+    // dạng số ở ÍT NHẤT 1 kỳ (giữ NGUYÊN hành vi cộng dồn cũ cho mọi field
+    // Chỉ tiêu số thật — kỳ nào thiếu/không phải số vẫn coi là 0, không đổi)
+    // — field KHÔNG BAO GIỜ là số ở bất kỳ kỳ nào (vd MaNganhHang/MaSieuThi,
+    // hằng định theo entityCode, không đổi theo kỳ) GIỮ giá trị KHÔNG RỖNG
+    // đầu tiên gặp được thay vì cộng — ĐÚNG mẫu xử lý field không phải số
+    // đã dùng ở lib/nganhHangBrgRunner.js (loại hẳn khỏi vòng cộng dồn).
     for (const k of keys) {
-      summed[k] = openPeriods.reduce((sum, r) => sum + (typeof r[k] === 'number' ? r[k] : 0), 0);
+      const isNumericField = openPeriods.some(r => typeof r[k] === 'number');
+      if (isNumericField) {
+        summed[k] = openPeriods.reduce((sum, r) => sum + (typeof r[k] === 'number' ? r[k] : 0), 0);
+      } else {
+        const firstNonEmpty = openPeriods.find(r => r[k] !== undefined && r[k] !== null && r[k] !== '');
+        if (firstNonEmpty) summed[k] = firstNonEmpty[k];
+      }
     }
     if (allClosed) summed.TrangThai = 'DaDong';
     out.push(summed);

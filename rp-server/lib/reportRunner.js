@@ -5,7 +5,7 @@
 // có request HTTP từ rp-user).
 const { sql, getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
-const { runReport, projectColumns, describeColumns } = require('./reportEngine');
+const { runReport, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
 const { runApiReport } = require('./apiReportClient');
 const { runExternalReport } = require('./externalReportClient');
 const { runCompositeReport } = require('./compositeReportRunner');
@@ -233,11 +233,53 @@ async function runDefinition(definition, filterValues, pagination) {
   const projectableColumns = definition.columns.filter(c => (typeof c === 'string' ? c : c.key) !== 'stt');
   const columns = describeColumns(definition.columns);
   const projectedRows = rows.map(r => projectColumns(r, projectableColumns));
+  // showGrandTotal (bản 11.73) — xem buildGrandTotalRow() bên dưới. Thêm
+  // TRƯỚC assignSttIfPresent() (hàm đó tự để trống STT cho dòng
+  // __isSubtotal, xem reportCellFormat.js:computeSttValues()). Web `/run`
+  // CHỈ tải `pagination.pageSize` dòng đầu (mặc định 200) — dòng "Tổng" vẫn
+  // PHẢI cộng ĐÚNG TOÀN BỘ dữ liệu khớp bộ lọc (không chỉ trang đang xem),
+  // nên fetchGrandTotal() tự chạy 1 câu SQL SUM() riêng, KHÔNG cộng trên
+  // `rows` đã tải (xem chú thích đầy đủ ở reportEngine.js:fetchGrandTotal()).
+  // `pagination.skipGrandTotal` (bản 11.73) — runDefinitionForExport() tự
+  // gọi runDefinition() NHIỀU LẦN (1 lần/batch 5000 dòng) để gom đủ dữ liệu
+  // lớn — nếu KHÔNG tắt ở đây, mỗi batch sẽ tự thêm 1 dòng "Tổng" riêng
+  // (trùng lặp + có thể làm lệch điều kiện dừng vòng lặp dựa trên đúng
+  // EXPORT_BATCH_SIZE dòng/trang) — xem runDefinitionForExport() bên dưới,
+  // nơi ĐÓ tự thêm ĐÚNG 1 dòng "Tổng" sau khi đã gom xong TOÀN BỘ dữ liệu.
+  if (definition.showGrandTotal && !pagination.skipGrandTotal) {
+    const totalRow = await buildGrandTotalRow(pool, definition, filterValues);
+    if (totalRow) projectedRows.push(totalRow);
+  }
   assignSttIfPresent(projectedRows, columns);
   return {
     columns, rows: projectedRows,
     columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null
   };
+}
+
+// buildGrandTotalRow (bản 11.73, theo yêu cầu người dùng — "cho tôi thêm
+// dòng tổng tiền ở bên dưới" — "Xem trên web và excel, pdf đều được") —
+// DÙNG CHUNG cho CẢ runDefinition() (web `/run`) LẪN runDefinitionForExport()
+// (Excel/PDF `/export`) để KHÔNG lặp lại logic 2 nơi. `definition.showGrandTotal`
+// (TUỲ CHỌN trong DefinitionJson — KHÔNG đổi hành vi báo cáo nào chưa khai):
+//   sumColumns  — mảng KEY cột cần cộng (PHẢI trỏ formula "measures.XXX",
+//                 xem fetchGrandTotal() ở reportEngine.js).
+//   labelColumn — key cột (trong definition.columns) sẽ gán nhãn "Tổng"
+//                 (hoặc `label` nếu có) ở dòng tổng.
+//   label       — nhãn hiển thị (mặc định "Tổng").
+// Dùng ĐÚNG quy ước __isSubtotal/__isGrandTotal đã có sẵn
+// (lib/compositeReportRunner.js) — DataTable.jsx (web)/exportExcel.js/
+// exportPdf.js đã TỰ nhận diện 2 cờ này để tô màu/in đậm, KHÔNG cần đổi gì
+// thêm ở tầng hiển thị (mirror purchaseOrderRunner.js:appendGrandTotal()).
+async function buildGrandTotalRow(pool, definition, filterValues) {
+  const { sumColumns, labelColumn, label } = definition.showGrandTotal;
+  const totals = await fetchGrandTotal(pool, definition, filterValues, sumColumns || []);
+  if (!totals) return null;
+  const row = { ...totals };
+  if (labelColumn) row[labelColumn] = label || 'Tổng';
+  row.__isSubtotal = true;
+  row.__isGrandTotal = true;
+  return row;
 }
 
 // runDefinitionForExport (bản 11.30, SỬA LỖI THẬT phát hiện qua audit hiệu
@@ -274,13 +316,25 @@ async function runDefinitionForExport(definition, filterValues) {
   let result;
   let allRows = [];
   for (;;) {
-    result = await runDefinition(definition, filterValues, { page, pageSize: EXPORT_BATCH_SIZE });
+    // skipGrandTotal:true (bản 11.73) — xem chú thích đầy đủ ở
+    // runDefinition() nhánh directDb; dòng "Tổng" được thêm ĐÚNG 1 LẦN bên
+    // dưới, sau khi đã gom xong TOÀN BỘ dữ liệu, KHÔNG phải mỗi batch.
+    result = await runDefinition(definition, filterValues, { page, pageSize: EXPORT_BATCH_SIZE, skipGrandTotal: true });
     allRows = allRows.concat(result.rows);
     if (result.rows.length < EXPORT_BATCH_SIZE || allRows.length >= EXPORT_SAFETY_CAP) break;
     page += 1;
   }
   if (allRows.length >= EXPORT_SAFETY_CAP) {
     console.warn(`⚠️  [export "${definition.title}"] đạt trần an toàn ${EXPORT_SAFETY_CAP} dòng — có thể vẫn còn dữ liệu chưa xuất, thu hẹp bộ lọc nếu cần đủ.`);
+  }
+  // showGrandTotal (bản 11.73) — thêm ĐÚNG 1 dòng "Tổng" ở cuối, SAU KHI đã
+  // gom đủ allRows (cộng dồn qua SQL riêng — fetchGrandTotal() ở
+  // reportEngine.js — không phụ thuộc allRows đã tải, luôn đúng dù bị cắt ở
+  // EXPORT_SAFETY_CAP) — xem buildGrandTotalRow() ở trên.
+  if (isDirectDbSourceType(definition) && definition.showGrandTotal) {
+    const pool = await resolveFactsPool(definition);
+    const totalRow = await buildGrandTotalRow(pool, definition, filterValues);
+    if (totalRow) allRows.push(totalRow);
   }
   // SỬA bản 11.57 (LỖI THẬT phát hiện qua review độc lập) — mỗi `result`
   // của 1 trang ĐÃ tự đánh số cột 'stt' 1..N riêng (xem runDefinition()

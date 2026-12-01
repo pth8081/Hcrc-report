@@ -154,8 +154,15 @@ function describeColumns(columns) {
 // timeout -> 500) — domain GIỮ LỊCH SỬ MỖI NGÀY, triệu dòng, chỉ bật cho
 // báo cáo nào thật sự cần ĐÚNG ngày gần nhất (vd "tồn kho LIVE"), KHÔNG đổi
 // hành vi mặc định (false) của bất kỳ báo cáo nào khác.
-async function runReport(pool, definition, filterValues = {}, { page = 1, pageSize = 200 } = {}) {
-  const request = pool.request();
+// buildFilterConditions (bản 11.73, tách ra từ runReport() — theo yêu cầu
+// người dùng, thêm dòng "Tổng" cuối bảng cho báo cáo SourceType='directDb'
+// phẳng, xem fetchGrandTotal() bên dưới) — ĐÚNG NGUYÊN VẸN logic dựng WHERE
+// trước đây nằm trực tiếp trong runReport(), tách thành hàm riêng để
+// fetchGrandTotal() DÙNG CHUNG (tính tổng PHẢI lọc ĐÚNG y hệt điều kiện của
+// báo cáo, không viết lại/chép lại — tránh lệch kết quả nếu sau này sửa 1
+// nơi quên sửa nơi kia). KHÔNG đổi hành vi runReport() hiện có — chỉ đổi
+// CÁCH TỔ CHỨC code.
+function buildFilterConditions(request, definition, filterValues) {
   const conditions = ['Domain = @domain'];
   request.input('domain', sql.VarChar(50), definition.domain);
 
@@ -230,6 +237,13 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
     }
   });
 
+  return conditions;
+}
+
+async function runReport(pool, definition, filterValues = {}, { page = 1, pageSize = 200 } = {}) {
+  const request = pool.request();
+  const conditions = buildFilterConditions(request, definition, filterValues);
+
   const offset = Math.max(0, (page - 1) * pageSize);
   request.input('offset', sql.Int, offset);
   request.input('pageSize', sql.Int, pageSize);
@@ -245,8 +259,54 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   return result.recordset.map(parseRow);
 }
 
+// fetchGrandTotal (bản 11.73, theo yêu cầu người dùng — "cho tôi thêm dòng
+// tổng tiền ở bên dưới" cho báo cáo SourceType='directDb' phẳng, trên CẢ
+// web/Excel/PDF) — CỘNG DỒN qua SQL (SUM trên TOÀN BỘ dòng khớp bộ lọc,
+// KHÔNG phụ thuộc trang/giới hạn hiển thị đang xem — mirror đúng nguyên tắc
+// "Tổng cộng phải cộng đúng TOÀN BỘ dữ liệu đã lọc" đã áp dụng ở
+// lib/purchaseOrderRunner.js:appendGrandTotal(), nhưng ở ĐÂY dùng 1 câu SQL
+// SUM() thay vì cộng trên mảng JS đã tải về — vì web/`/run` CHỈ tải 200 dòng
+// đầu (OFFSET/FETCH thật, xem runReport() ở trên) — cộng trên mảng JS sẽ ra
+// SAI nếu bộ lọc khớp hơn 200 dòng).
+//
+// `sumColumns` — mảng KEY cột (trong definition.columns) cần cộng — PHẢI
+// trỏ đúng formula dạng "measures.<tên>" (cột tiền/số lượng thật, không
+// phải đơn giá/tỷ lệ — xem chú thích appendGrandTotal() ở
+// purchaseOrderRunner.js cho lý do không cộng đơn giá). Field formula khác
+// dạng "measures.X" bị BỎ QUA (không cộng được an toàn qua SQL, tránh cộng
+// nhầm 1 cột không phải số tiền/số lượng thật).
+//
+// Trả về `null` nếu KHÔNG có dòng nào khớp bộ lọc (COUNT(*)=0) — nơi gọi
+// dùng để QUYẾT ĐỊNH có thêm dòng "Tổng" hay không (không thêm dòng toàn số
+// 0 gây hiểu nhầm là có dữ liệu, ĐÚNG mẫu purchaseOrderRunner.js).
+async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
+  const columnByKey = new Map((definition.columns || []).map(c => [typeof c === 'string' ? c : c.key, c]));
+  const sumExprs = [];
+  for (const key of sumColumns) {
+    const col = columnByKey.get(key);
+    const formula = col && typeof col === 'object' ? col.formula : null;
+    if (!formula || !formula.startsWith('measures.')) continue; // cột không hợp lệ để cộng -- bỏ qua, không đoán bừa
+    sumExprs.push({ key, expr: resolveColumn(formula) });
+  }
+  if (!sumExprs.length) return null;
+
+  const request = pool.request();
+  const conditions = buildFilterConditions(request, definition, filterValues);
+  const selectList = sumExprs.map(s => `SUM(TRY_CAST(${s.expr} AS DECIMAL(18,4))) AS [${s.key}]`).join(', ');
+  const result = await request.query(`
+    SELECT COUNT(*) AS RowCount, ${selectList}
+    FROM dwh.ReportFacts
+    WHERE ${conditions.join(' AND ')};
+  `);
+  const row = result.recordset[0];
+  if (!row || !row.RowCount) return null;
+  const totals = {};
+  for (const s of sumExprs) totals[s.key] = row[s.key] === null ? 0 : Number(row[s.key]);
+  return totals;
+}
+
 // FIELD_NAME_RE xuất thêm CHỈ để lib/adhocReportEngine.js dùng lại đúng 1
 // quy tắc validate tên field JSON (chữ/số/gạch dưới) — cùng service, không
 // có lý do "mỗi server tự chứa đủ code khi triển khai riêng" như 2 bản sao
 // rp-server/api-server nói ở đầu file, nên tái dùng thẳng thay vì chép lại.
-module.exports = { runReport, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS };
+module.exports = { runReport, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS };

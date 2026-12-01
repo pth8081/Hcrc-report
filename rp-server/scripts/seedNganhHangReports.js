@@ -113,7 +113,26 @@ function buildCompositeDefinition({ title, domain, targetDomain, exportFileCode,
       { key: 'target', isTarget: true, targetDomain }
     ],
     requireTargetMatch: false,
-    sortBy: { field: 'entityCode', direction: 'asc' },
+    // groupBy (bản 11.73, theo yêu cầu người dùng — "thêm dòng Tổng ở
+    // cuối, cộng Chỉ tiêu + Thực nhập + Cùng kỳ năm trước (Tỷ lệ đạt/% LFL
+    // tính lại từ tổng, không cộng %)") — groups:[] = KHÔNG nhóm gì (mọi
+    // dòng đều "không khớp nhóm nào", vẫn hiện bình thường), CHỈ dùng
+    // groupBy để có dòng "Tổng cộng toàn báo cáo" (__isGrandTotal) MIỄN PHÍ
+    // từ lib/compositeReportRunner.js — cột formula (tyLeDat/lfl) tự được
+    // TÍNH LẠI từ tử/mẫu ĐÃ CỘNG DỒN ở dòng Tổng (xem sumMergedRows()/
+    // projectCompositeRow()), KHÔNG cộng % trực tiếp. `field` ở đây không
+    // có tác dụng lọc thật (groups rỗng) nhưng BẮT BUỘC phải khai 1 path
+    // hợp lệ. sortBy CHUYỂN VÀO ĐÂY (thay top-level `sortBy` cũ, nhánh
+    // groupBy KHÔNG đọc `definition.sortBy` nữa — xem compositeReportRunner.js)
+    // — GIỮ NGUYÊN thứ tự entityCode tăng dần như trước (groupBy.sortBy mặc
+    // định DESC, phải khai rõ 'asc').
+    groupBy: {
+      field: 'current.dimensions.TenNganhHang',
+      groups: [],
+      grandTotalLabel: 'Tổng',
+      labelColumn: 'tenNganhHang',
+      sortBy: { field: 'entityCode', direction: 'asc' }
+    },
     columns: [
       { key: 'stt', label: 'TT' },
       { key: 'entityCode' },
