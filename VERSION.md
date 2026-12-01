@@ -52,6 +52,53 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.67 — Báo cáo mới "BC thay đổi GBKM" (sheet PMH còn thiếu, giải quyết bằng dữ liệu đã có sẵn)
+
+**Theo yêu cầu người dùng** ("Bạn quay lại các báo cáo chưa làm của PMH
+nhé") — tiếp tục điều tra sheet "BC thay đổi GBKM" còn treo từ trước.
+
+**Điều tra qua dữ liệu thật** (29/11-01/12/2026, phối hợp chạy SQL với
+người dùng): ban đầu nghi ngờ `RTPRPRG.RS_CODE` phân biệt đợt khuyến mãi/
+thường — SAI, cột này có ĐÚNG 1 giá trị duy nhất cho TOÀN BỘ 644.485
+dòng. Dò tiếp qua tiền tố `PR_DOC` (`100`/`400`/`000`/`300`) — không rõ
+ràng. Cuối cùng xác nhận qua `DESCRIPT` ("Mô tả đợt"): CÓ SẴN đợt ghi rõ
+"KM" (vd "KM gia ban NCC 54070", "TDG hung KM Fuji - L1"), TRỘN LẪN đợt
+giá thường trong CÙNG bảng `RTPRPRG` mà "Thay đổi giá từ thời điểm"
+(`bc-thay-doi-gia-tu-thoi-diem`, bản 10.79) đã dùng — **KHÔNG CẦN nguồn
+mới, không cần hỏi DBA**, chỉ cần lọc thêm `DESCRIPT LIKE '%KM%'`.
+
+**Thêm báo cáo MỚI** `bc-thay-doi-gia-ban-km` ("BC thay đổi GBKM") —
+VIEW MỚI `dbo.vw_ThayDoiGiaBanKhuyenMai` MIRROR TUYỆT ĐỐI
+`vw_ThayDoiGiaTuThoiDiem`, CHỈ THÊM 1 điều kiện `WHERE DESCRIPT LIKE
+'%KM%'`. Domain MỚI `thaydoigia_bankhuyenmai`, báo cáo CÙNG cột/bộ lọc
+với "Thay đổi giá từ thời điểm". KHÔNG đụng VIEW/domain/báo cáo "Thay đổi
+giá từ thời điểm" hiện có — 2 domain hoàn toàn tách biệt, dù cùng đọc 1
+bảng `RTPRPRG`.
+
+⚠️ **GIẢ ĐỊNH CHƯA CHỐT TUYỆT ĐỐI** — lọc "KM" dựa trên mẫu dữ liệu thật
+đã xem (5 mô tả), chưa phải xác nhận chính thức của DBA rằng "KM" LUÔN
+ĐÚNG = "khuyến mãi" cho MỌI đợt.
+
+**Thêm file**: "Thiết lập VIEW BC thay đổi GBKM (DSMART16 trung tâm).sql",
+`etl/scripts/seedThayDoiGiaBanKmSync.js`,
+`rp-server/scripts/seedThayDoiGiaBanKmReport.js`,
+`bc-thay-doi-gia-ban-km.md`. Sửa `bc-pmh-full-barcode.md`/
+`hướng_dẫn_báo_cáo.md` (cập nhật trạng thái/danh mục).
+
+**Triển khai**: (1) DBA chạy file `.sql` VIEW trên `DSMART16`; (2)
+`node etl/scripts/seedThayDoiGiaBanKmSync.js` (thư mục `etl/`); (3)
+`node rp-server/scripts/seedThayDoiGiaBanKmReport.js` (thư mục
+`rp-server/`); (4) gán quyền xem `bc-thay-doi-gia-ban-km` (Hệ thống →
+Phân quyền).
+
+**Kiểm tra**: cột "Mô tả đợt" phải chứa "KM" ở MỌI dòng; tổng số dòng
+phải nhỏ hơn hẳn "Thay đổi giá từ thời điểm"; đối chiếu CÙNG 1 Mã đợt ở
+2 báo cáo phải khớp tuyệt đối Giá cũ/Giá mới/Ngày áp dụng.
+
+Còn lại 2/8 sheet PMH CHƯA làm được (BC thay đổi GN KM/GN thường — thật
+sự chưa có nguồn, `HISIMPPR` rỗng, vẫn đang chờ DBA trả lời câu hỏi đã
+soạn sẵn).
+
 ## 11.66 — Báo cáo mới "Nhập hàng theo ngành hàng - theo mã hàng" (lọc Mã hàng/Mã NCC, dán danh sách)
 
 **Theo yêu cầu người dùng** ("Bc nhập theo ngành hàng cần thêm siêu thị

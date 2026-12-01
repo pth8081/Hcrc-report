@@ -14,6 +14,32 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.67 — Báo cáo mới "BC thay đổi GBKM"
+
+**KHÔNG đụng báo cáo "Thay đổi giá từ thời điểm" hiện có** — báo cáo
+HOÀN TOÀN MỚI, chỉ lọc thêm "KM" từ CÙNG nguồn `RTPRPRG`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. DBA chạy "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW BC thay đổi
+   GBKM (DSMART16 trung tâm).sql" trên CSDL `DSMART16` — kiểm tra ngay
+   bằng 3 câu `SELECT` cuối file.
+3. `cd etl && node scripts/seedThayDoiGiaBanKmSync.js` (tạo job đồng bộ
+   domain `thaydoigia_bankhuyenmai`).
+4. Chờ job đồng bộ chạy xong ít nhất 1 lượt (etl-admin → Đồng bộ).
+5. `cd rp-server && node scripts/seedThayDoiGiaBanKmReport.js` (tạo báo
+   cáo `bc-thay-doi-gia-ban-km`, mặc định menu "Báo cáo Mua hàng").
+6. Vào rp-user → Hệ thống → Phân quyền, gán quyền xem
+   `bc-thay-doi-gia-ban-km`.
+
+**Kiểm tra**: mở báo cáo mới — cột "Mô tả đợt" phải chứa "KM" ở mọi
+dòng; đối chiếu 1 Mã đợt với "Thay đổi giá từ thời điểm" phải khớp tuyệt
+đối Giá cũ/Giá mới/Ngày áp dụng.
+
+Xem "VERSION.md" mục bản 11.67.
+
+---
+
 ## 11.66 — Báo cáo mới "Nhập hàng theo ngành hàng - theo mã hàng"
 
 **KHÔNG đụng báo cáo "Nhập hàng theo ngành hàng" hiện có** — báo cáo
