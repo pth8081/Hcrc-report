@@ -239,6 +239,17 @@ Tái dùng NGUYÊN VẸN 2 "Nguồn dữ liệu" đã có sẵn từ
 `seedLdtdHcrcSync.js` ("DSMART16 - Live"/"DSMART16 - Lịch sử") — không tạo
 nguồn dữ liệu mới.
 
+**⚠️ Resync bắt buộc 1 lần sau bản 11.74** (thêm cột 133/333) — job Live
+dùng `WORK_DATE` làm watermark (quét TIẾN, không tự quay lại), nên dữ
+liệu ngày ĐÃ đồng bộ TRƯỚC bản 11.74 sẽ KHÔNG BAO GIỜ tự có đủ cột
+133/333 dù chạy lại `seedNganhHangSync.js` bao nhiêu lần — xem comment
+đầy đủ trong `etl/scripts/resyncNhapHangNganhHangLive.js`/
+`resyncNhapHangSkuNganhHangLive.js` (mirror đúng mẫu
+`resyncDoanhThuNganhHangLive.js` bản 9.68 — dry-run mặc định, `--confirm`
+mới thực sự xoá+resync, CHỈ job Live, vài phút, KHÔNG đụng job Lịch sử).
+CHẠY XÁC NHẬN với người dùng TRƯỚC (thao tác xoá dữ liệu đã đồng bộ, dù
+phạm vi hẹp) — không tự ý chạy `--confirm`.
+
 **"Giá trị hàng hỏng hủy" + Bán lẻ/Bán buôn** (bản 9.63 → GIẢI QUYẾT bản
 9.68) — KHÔNG CÒN domain/job riêng (`hanghonghuy_nganhhang`/
 `seedHangHongHuySync.js` đã XOÁ bỏ) — GỘP LUÔN vào `measureColumns` của 2
