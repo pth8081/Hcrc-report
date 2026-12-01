@@ -196,9 +196,21 @@ cột "Ngày nhập cuối" LUÔN RỖNG vì cơ chế cũ `lastReceivedDomain:
 VIEW/job thật nào đồng bộ nó) — ĐỔI sang dùng domain `don_dat_hang` ĐÃ CÓ
 SẴN (đã đồng bộ cho 6 báo cáo "Đơn đặt hàng"/"Đơn nhập hàng", xem
 `bc-don-dat-hang.md`), ĐÚNG mẫu cơ chế "Mã NCC tự động" (bản 10.3) đã
-dùng trước đây cho báo cáo này — lấy NGÀY của lần NHẬP (`333`) GẦN NHẤT
-TRONG SỐ ĐÃ CÓ cho đúng mã hàng đó, KHÔNG giới hạn khung ngày gần đây (xem
+dùng trước đây cho báo cáo này — lấy NGÀY của lần NHẬP GẦN NHẤT TRONG SỐ
+ĐÃ CÓ cho đúng mã hàng đó, KHÔNG giới hạn khung ngày gần đây (xem
 `lib/donDatHangTonKhoHelper.js:loadLatestReceivedDateMapByEntity()`).
+
+**SỬA LỖI THẬT (bản 11.69, theo yêu cầu người dùng, kèm file Excel export
+thật — "Ngày nhập cuối" vẫn THIẾU/sai sau bản 11.61/11.64, người dùng xác
+nhận "Ngày nhập cuối theo mã hàng là ở STRANS, loại GD là 133 và 333")**
+— bản 11.61 CHỈ lọc `LoaiGiaoDich = '333'` (nhập hàng mua CHUNG qua Fuji),
+BỎ SÓT `'133'` (nhập hàng mua RIÊNG — xem `bc-don-dat-hang.md`:
+`130`=Đặt hàng mua riêng, `133`=NHẬP HÀNG mua riêng, `330`=Đặt hàng mua
+chung, `333`=NHẬP HÀNG mua chung) — ĐÃ SỬA thành `LoaiGiaoDich IN
+('133','333')`, mirror ĐÚNG `transCode: ['133','333']` đã dùng cho báo
+cáo "Đơn nhập hàng" (`bc-don-nhap-hang`). Mã hàng CHỈ TỪNG nhập qua kênh
+"mua riêng" (133) — trước bản này LUÔN hiện trống dù đã nhập thật — nay
+đã hiện đúng.
 
 Bật bằng cấu hình `"useDonDatHangForNgayNhapCuoi": true` trong
 `DefinitionJson` — KHÔNG cần tạo VIEW/job `core_ngay_nhap_cuoi` nào cả
@@ -293,17 +305,21 @@ KHÔNG còn 3 cột này. Trang "Danh sách hàng Core" VẪN cho khai các cộ
 `MaNCC`/`TenNCC`/`LuongGiaoHang` khi upload (không đụng tới cơ chế upload)
 — chỉ là báo cáo không còn HIỂN THỊ lại 3 cột đó nữa.
 
-**"Ngày nhập cuối" vẫn trống?** (bản 11.61 đã sửa cơ chế lấy dữ liệu — xem
-mục "Ngày nhập cuối (tự động...)" ở trên) — kiểm tra theo đúng thứ tự: (1)
-báo cáo đã chạy lại `seedCoreZeroStockReports.js` để nhận cấu hình
+**"Ngày nhập cuối" vẫn trống?** (bản 11.61 đã sửa cơ chế lấy dữ liệu, bản
+11.69 sửa tiếp — lọc thiếu mã `133` — xem mục "Ngày nhập cuối (tự
+động...)" ở trên) — kiểm tra theo đúng thứ tự: (1) báo cáo đã chạy lại
+`seedCoreZeroStockReports.js` để nhận cấu hình
 `useDonDatHangForNgayNhapCuoi: true` mới chưa (bản CŨ hơn 11.61 dùng cơ
-chế khác, luôn trống); (2) job "Đơn đặt hàng - nhập hàng (DSMART16)" đã
-từng đồng bộ dòng NHẬP (333) cho ĐÚNG mã hàng/kho đó chưa (chưa từng nhập
-qua NCC thì KHÔNG có dữ liệu để tra, không phải lỗi — mã hàng CHỈ từng
-"Điều chuyển" nội bộ không qua NCC cũng rơi vào trường hợp này); (3) BU_ID
-của kho đó đã khai "Ánh xạ Điểm - STK_ID" chưa (chưa khai thì bị bỏ qua,
-không đoán bừa); (4) job đó đã đồng bộ VỚI cột `MaHangHienThi` (bản 9.95)
-chưa — job CŨ (trước 9.95) cần chạy 1 lần
+chế khác, luôn trống); (2) đã `pm2 restart hcrc-rp-server` sau khi lên
+bản 11.69 chưa (sửa code JS, không đổi VIEW/domain — CHỈ CẦN restart,
+KHÔNG cần resync gì, vì domain `don_dat_hang` đã có sẵn dữ liệu `133` từ
+trước, chỉ là code chưa đọc tới); (3) job "Đơn đặt hàng - nhập hàng
+(DSMART16)" đã từng đồng bộ dòng NHẬP (133 hoặc 333) cho ĐÚNG mã hàng/kho
+đó chưa (chưa từng nhập qua NCC thì KHÔNG có dữ liệu để tra, không phải
+lỗi — mã hàng CHỈ từng "Điều chuyển" nội bộ không qua NCC cũng rơi vào
+trường hợp này); (4) BU_ID của kho đó đã khai "Ánh xạ Điểm - STK_ID"
+chưa (chưa khai thì bị bỏ qua, không đoán bừa); (5) job đó đã đồng bộ VỚI
+cột `MaHangHienThi` (bản 9.95) chưa — job CŨ (trước 9.95) cần chạy 1 lần
 `etl/scripts/resyncDonDatHangLiveForSkuCode.js --confirm` để kéo lại.
 Công thức/khoá nối chi tiết: xem `rp-server/lib/donDatHangTonKhoHelper.js`
 hàm `loadLatestReceivedDateMapByEntity()`.

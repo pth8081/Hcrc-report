@@ -158,11 +158,26 @@ async function queryDaNhapHomNayNcc(pool, today) {
 // `IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi` mới thêm ở
 // dwh/schema.sql, ĐÚNG lớp lỗi/cách sửa như bản 9.87 (không phải 11.51 —
 // đó là lớp lỗi khác, JSON_VALUE() không SARGable, đã sửa trước đó).
+//
+// SỬA LỖI THẬT (bản 11.69, theo yêu cầu người dùng, kèm file Excel export
+// thật — "Ngày nhập cuối" vẫn THIẾU/sai sau bản 11.61/11.64, người dùng
+// xác nhận: "Ngày nhập cuối theo mã hàng là ở STRANS, loại GD là 133 và
+// 333") — bản 11.61 CHỈ lọc `LoaiGiaoDich = '333'` (nhập hàng mua CHUNG
+// qua Fuji), BỎ SÓT `'133'` (nhập hàng mua RIÊNG — xem bc-don-dat-hang.md:
+// `130`=Đặt hàng mua riêng, `133`=NHẬP HÀNG mua riêng, `330`=Đặt hàng mua
+// chung, `333`=NHẬP HÀNG mua chung) — ĐÚNG 2 mã `133`/`333` mới là "nhập
+// hàng" thật, `130`/`330` chỉ là "đặt hàng" (chưa chắc đã nhận hàng) —
+// mirror ĐÚNG `transCode: ['133','333']` đã dùng cho báo cáo "Đơn nhập
+// hàng" (`bc-don-nhap-hang`, xem `lib/purchaseOrderRunner.js`/
+// "bc-don-dat-hang.md"). Đổi `LoaiGiaoDich = '333'` thành
+// `LoaiGiaoDich IN ('133','333')` — index composite bản 11.64 VẪN dùng
+// được (SQL Server seek 2 lần, 1 lần/giá trị IN, rồi gộp), KHÔNG cần đổi
+// index.
 async function loadLatestReceivedDateByEntity(pool) {
   const req = pool.request();
   req.input('domain', sql.VarChar(50), DON_DAT_HANG_DOMAIN);
   const result = await req.query(`
-    WITH Nhap333 AS (
+    WITH NhapHang AS (
       SELECT
         MaDiem AS BuId,
         MaHangHienThi AS SkuCode,
@@ -173,10 +188,10 @@ async function loadLatestReceivedDateByEntity(pool) {
         ) AS rn
       FROM dwh.ReportFacts
       WHERE Domain = @domain
-        AND LoaiGiaoDich = '333'
+        AND LoaiGiaoDich IN ('133','333')
         AND MaHangHienThi IS NOT NULL
     )
-    SELECT BuId, SkuCode, EventDate FROM Nhap333 WHERE rn = 1
+    SELECT BuId, SkuCode, EventDate FROM NhapHang WHERE rn = 1
   `);
   return result.recordset;
 }
