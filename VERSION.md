@@ -52,6 +52,85 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.77 — Script resync phạm vi hẹp cho dữ liệu nhập hàng thiếu cột 133/333
+
+**Phát hiện qua báo cáo thật của người dùng** (01/12/2026, sau khi triển
+khai bản 11.74 trên production) — báo cáo "Nhập hàng theo ngành hàng"
+ngày 01/11/2026: cột "Thực nhập — Tổng" đúng số, nhưng 2 cột MỚI
+"Mua riêng (133)"/"Mua chung (333)" TRỐNG. Nguyên nhân: job đồng bộ
+"Nhập hàng theo ngành hàng - Live"/"...theo Mã hàng-Ngành hàng - Live"
+dùng cột `WORK_DATE` làm mốc watermark (quét TIẾN, không tự quay lại) —
+dữ liệu ngày ĐÃ đồng bộ TRƯỚC khi VIEW thêm 133/333 (bản 11.74) không
+bao giờ tự được kéo lại dù chạy lại job bao nhiêu lần.
+
+**Sửa**: thêm 2 script resync phạm vi hẹp (dry-run mặc định, `--confirm`
+mới thực sự xoá+resync, CHỈ job Live, vài phút, KHÔNG đụng job Lịch sử —
+mirror đúng mẫu `resyncDoanhThuNganhHangLive.js` bản 9.68):
+- `etl/scripts/resyncNhapHangNganhHangLive.js` (domain `nhaphang_nganhhang`)
+- `etl/scripts/resyncNhapHangSkuNganhHangLive.js` (domain
+  `nhaphang_sku_nganhhang` — nặng hơn, VIEW còn đổi `MaThucThe` (thêm hậu
+  tố `_133`/`_333`) nên dữ liệu cũ còn thành dòng "mồ côi", xoá sạch+resync
+  giải quyết luôn cả 2 vấn đề).
+
+**Sửa file MỚI**: 2 script trên. **Sửa file**: "báo cáo doanh thu-nhập
+hàng theo ngành hàng.md" (thêm mục cảnh báo cần resync).
+
+**Triển khai**: `git pull origin main` → xem trước (không truyền cờ) →
+nếu số dòng hợp lý, chạy `--confirm` cho CẢ 2 script → đợi job Live tự
+chạy lại (tối đa 15 phút, lịch `*/15 * * * *`) → kiểm tra lại 2 báo cáo.
+**⚠️ Thao tác ảnh hưởng dữ liệu đã đồng bộ (xoá+đồng bộ lại)** — đã hỏi
+và được người dùng xác nhận trước khi viết script, CHƯA tự chạy
+`--confirm` (người dùng tự chạy trên production).
+
+## 11.76 — SỬA LỖI THẬT: "RowCount" là từ khoá dành riêng SQL Server
+
+**Phát hiện qua log lỗi thật trên production** (01/12/2026, ngay sau khi
+triển khai bản 11.73): `fetchGrandTotal()` (`rp-server/lib/reportEngine.js`,
+bản 11.73, dòng "Tổng") dùng `SELECT COUNT(*) AS RowCount, ...` — `RowCount`
+không ngoặc vuông là TỪ KHOÁ DÀNH RIÊNG của SQL Server (dùng trong
+`SET ROWCOUNT`), gây lỗi cú pháp "Incorrect syntax near the keyword
+'RowCount'." (SQL Server error 156), **chặn hẳn báo cáo "Nhập hàng theo
+ngành hàng - theo mã hàng"** (báo cáo duy nhất đang dùng `showGrandTotal`
+lúc đó) trả về lỗi 500 trên production.
+
+**Sửa**: ngoặc vuông `[RowCount]`. **Sửa file**: `rp-server/lib/reportEngine.js`.
+
+**Triển khai**: `git pull origin main` → `pm2 restart hcrc-rp-server`.
+Không cần chạy script/sửa CSDL nào khác.
+
+## 11.75 — SỬA LỖI THẬT: SourceType vượt VARCHAR(20) + thiếu VIEW tổng hợp trong deploy/
+
+**Phát hiện qua log lỗi thật trên production** (01/12/2026, khi người
+dùng chạy các bước triển khai bản 11.72/11.74):
+
+1. `node scripts/seedDoanhThuNganhHangMtdKeHoachReport.js` báo
+   "String or binary data would be truncated." — SourceType đặt ban đầu
+   `'doanhThuNganhHangMtdKeHoach'` (27 ký tự) vượt
+   `app.ReportCatalog.SourceType VARCHAR(20)` VÀ không có trong CHECK
+   constraint whitelist (`rp-db/schema.sql`) — ĐÚNG lặp lại lỗi đã rút
+   kinh nghiệm 3 lần trước (bản 8.75/9.71/10.85/11.24, xem comment
+   `rp-db/schema.sql`), lần này là LẦN ĐẦU vừa vượt độ dài CỘT vừa thiếu
+   whitelist cùng lúc. Sửa: đổi tên ngắn lại `doanhThuMtdNHang` (16 ký
+   tự), thêm vào whitelist, đồng bộ `reportRunner.js` dispatch.
+2. `node scripts/seedNganhHangSync.js --with-history` báo VIEW
+   "V_HCRC_NHAPHANG_NGANHHANG" thiếu cột SoLuongNhap133/GiaTriNhap133/
+   SoLuongNhap333/GiaTriNhap333 — VIEW tổng hợp này (bản 11.74) trước đó
+   CHỈ nằm dạng markdown trong
+   "báo cáo doanh thu-nhập hàng theo ngành hàng.md", KHÔNG có file `.sql`
+   riêng trong `deploy/`, nên checklist triển khai bỏ sót không bảo chạy.
+   Sửa: trích ra file
+   `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu-Nhập hàng theo Ngành hàng (DSMART16 trung tâm).sql`.
+
+**Sửa file**: `rp-server/scripts/seedDoanhThuNganhHangMtdKeHoachReport.js`,
+`rp-server/lib/reportRunner.js`, `rp-server/lib/doanhThuNganhHangMtdKeHoachRunner.js`,
+`rp-db/schema.sql`. **Sửa file MỚI**:
+`deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu-Nhập hàng theo Ngành hàng (DSMART16 trung tâm).sql`.
+
+**Triển khai**: `git pull origin main` → chạy `rp-db/schema.sql` trên
+CSDL `HCRC_RP` (an toàn chạy lại nhiều lần) → chạy lại
+`node scripts/seedDoanhThuNganhHangMtdKeHoachReport.js` → chạy file VIEW
+mới trên DSMART16 Live → chạy lại `node scripts/seedNganhHangSync.js --with-history`.
+
 ## 11.74 — SỬA LỖI THẬT: "Nhập hàng theo ngành hàng"/"...theo mã hàng" thiếu hẳn mã giao dịch 133 (mua riêng)
 
 **Theo báo cáo người dùng** — "nghiệp vụ báo bị lệch số" — phát hiện qua

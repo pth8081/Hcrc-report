@@ -14,6 +14,54 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.77 — Script resync phạm vi hẹp cho dữ liệu nhập hàng thiếu cột 133/333
+
+**Bối cảnh**: người dùng báo cột "Mua riêng (133)"/"Mua chung (333)"
+trống trên production dù "Tổng" đúng — job Live quét watermark theo
+`WORK_DATE` (quét tiến), dữ liệu đồng bộ TRƯỚC bản 11.74 không tự có 2
+cột mới. Xem VERSION.md mục 11.77.
+
+**⚠️ CẢNH BÁO — xoá + đồng bộ lại dữ liệu đã có** (phạm vi hẹp, chỉ 2
+domain nhập hàng, chỉ job Live, vài phút) — nên làm ngoài giờ cao điểm,
+báo trước người xem 2 báo cáo "Nhập hàng theo ngành hàng"/"...theo mã
+hàng".
+
+**Các bước**:
+1. `git pull origin main`.
+2. Xem trước (an toàn, KHÔNG đổi gì):
+   `cd etl && node scripts/resyncNhapHangNganhHangLive.js` và
+   `node scripts/resyncNhapHangSkuNganhHangLive.js`.
+3. Nếu số dòng hợp lý, chạy thật: thêm `--confirm` vào cả 2 lệnh trên.
+4. Đợi job Live tự chạy lại (tối đa 15 phút, etl-admin → Đồng bộ → Log).
+5. Mở lại 2 báo cáo, kiểm tra cột 133/333 có số cho mọi ngày.
+
+## 11.76 — SỬA LỖI THẬT: "RowCount" là từ khoá dành riêng SQL Server
+
+**Bối cảnh**: báo cáo "Nhập hàng theo ngành hàng - theo mã hàng" lỗi 500
+trên production ngay sau triển khai bản 11.73 (dòng "Tổng") — SQL Server
+error 156 "Incorrect syntax near the keyword 'RowCount'.". Xem VERSION.md
+mục 11.76.
+
+**Các bước**: 1. `git pull origin main`. 2. `pm2 restart hcrc-rp-server`.
+Không cần sửa CSDL.
+
+## 11.75 — SỬA LỖI THẬT: SourceType vượt VARCHAR(20) + thiếu VIEW tổng hợp trong deploy/
+
+**Bối cảnh**: 2 lỗi thật khi người dùng triển khai bản 11.72/11.74 trên
+production — "String or binary data would be truncated" (SourceType dài
+27 ký tự vượt `VARCHAR(20)`) và VIEW "V_HCRC_NHAPHANG_NGANHHANG" báo
+thiếu cột (file `.sql` của VIEW này trước đó chỉ nằm trong markdown,
+checklist bỏ sót). Xem VERSION.md mục 11.75.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` (an toàn chạy lại nhiều lần).
+3. `cd rp-server && node scripts/seedDoanhThuNganhHangMtdKeHoachReport.js`.
+4. Chạy file
+   `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu-Nhập hàng theo Ngành hàng (DSMART16 trung tâm).sql`
+   trên CSDL `DSMART16` (server Live, xác nhận IP 172.16.70.20).
+5. `cd ../etl && node scripts/seedNganhHangSync.js --with-history`.
+
 ## 11.74 — SỬA LỖI THẬT: "Nhập hàng theo ngành hàng"/"...theo mã hàng" thiếu mã giao dịch 133
 
 **Bối cảnh**: theo báo cáo người dùng — "nghiệp vụ báo bị lệch số" —
