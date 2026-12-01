@@ -54,7 +54,14 @@ const PERSISTED_DIMENSION_COLUMNS = {
   // lẫn /filter-options/nganhHang ở báo cáo Đơn đặt hàng) — xem
   // seedPurchaseOrderReports.js (NGANH_HANG_FILTER thêm `column:
   // 'MaNganhHang'` cùng bản này) + ALTER TABLE tương ứng ở dwh/schema.sql.
-  MaNganhHang: 'MaNganhHang'
+  MaNganhHang: 'MaNganhHang',
+  // Bản 11.74, theo yêu cầu người dùng — thêm bộ lọc "Kênh mua" (133/333)
+  // cho domain `nhaphang_sku_nganhhang` (domain lớn, hàng trăm/nghìn lần
+  // số dòng thường, cùng lớp lỗi hiệu năng đã sửa ở trên) — `LoaiGiaoDich`
+  // ĐÃ CÓ SẴN cột computed+index CHUNG ở dwh.ReportFacts từ bản 11.51 (xem
+  // dwh/schema.sql, domain don_dat_hang dùng tên này trước), chỉ cần thêm
+  // alias vào đây để resolveColumn() dùng cột thật thay vì JSON_VALUE(...).
+  LoaiGiaoDich: 'LoaiGiaoDich'
 };
 
 // "measures.<tên>" (bản 9.43, theo yêu cầu người dùng — báo cáo Tồn kho cần

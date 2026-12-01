@@ -76,13 +76,24 @@ chung `showGrandTotal` (`lib/reportRunner.js`) áp dụng được cho BẤT K�
 báo cáo `SourceType='directDb'` nào khác cần dòng Tổng tương tự — chỉ cần
 thêm field này vào `DefinitionJson`, không cần sửa code.
 
+**Bản 11.74** (SỬA LỖI THẬT, theo báo cáo người dùng — "nghiệp vụ báo bị
+lệch số", xem VERSION.md mục 11.74 cho đầy đủ) — VIEW nguồn mở rộng
+`TRANS_CODE` từ chỉ `333` sang CẢ `133`/`333` — thêm cột **"Kênh mua"**
+(nhãn đầy đủ "Mua riêng (133)"/"Mua chung (333)") + **bộ lọc "Kênh mua"**
+(lọc thật qua `LoaiGiaoDich`) + **dòng ghi chú** trên đầu báo cáo. ⚠️
+**`MaThucThe` (khoá chính) ĐỔI CÔNG THỨC** (thêm `TRANS_CODE`) — dữ liệu
+CŨ đã đồng bộ trước bản này có khoá KHÁC hẳn, **PHẢI resync lại TOÀN BỘ
+domain `nhaphang_sku_nganhhang`** sau khi triển khai, không chỉ chạy lại
+VIEW/job là đủ.
+
 ## 4. Cách kiểm tra sau khi triển khai xong
 
 Mở báo cáo "Báo cáo nhập hàng theo ngành hàng - theo mã hàng" (menu "Báo
 cáo Mua hàng") — phải thấy đủ cột (Mã kho, Mã hàng, Tên hàng, Ngành
-hàng, Mã NCC, Tên NCC, SL nhập, Giá trị nhập), có số liệu (không rỗng
-toàn bộ), VÀ 1 dòng "Tổng" ở cuối bảng (web/Excel/PDF) cộng đúng SL nhập/
-Giá trị nhập của TOÀN BỘ dòng đang lọc.
+hàng, Mã NCC, Tên NCC, **Kênh mua**, SL nhập, Giá trị nhập), có số liệu
+(không rỗng toàn bộ), VÀ 1 dòng "Tổng" ở cuối bảng (web/Excel/PDF) cộng
+đúng SL nhập/Giá trị nhập của TOÀN BỘ dòng đang lọc. Lọc "Kênh mua" =
+"Mua riêng (133)" — phải CHỈ còn các dòng mã 133.
 
 **Đối chiếu tổng với báo cáo gốc** "Báo cáo nhập hàng theo ngành hàng"
 (`bc-nhap-hang-nganhhang`) — chọn ĐÚNG 1 ngày, cộng TẤT CẢ dòng "Giá trị

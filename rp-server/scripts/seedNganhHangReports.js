@@ -82,12 +82,13 @@ function buildNganhHangBrgDefinition({ title, exportFileCode, exportTitle, domai
 
 // Định dạng CŨ (bản 9.41+) — SourceType='composite', dùng cho "Nhập hàng
 // theo ngành hàng" (giữ nguyên, không đổi).
-function buildCompositeDefinition({ title, domain, targetDomain, exportFileCode, exportTitle, thucDatField, chiTieuField, thucDatLabel }) {
+function buildCompositeDefinition({ title, domain, targetDomain, exportFileCode, exportTitle, thucDatField, chiTieuField, thucDatLabel, note }) {
   return {
     title,
     exportTitle,
     exportFileCode,
     domain,
+    note,
     filters: [
       { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo' },
       {
@@ -138,13 +139,30 @@ function buildCompositeDefinition({ title, domain, targetDomain, exportFileCode,
       { key: 'entityCode' },
       { key: 'tenNganhHang', label: 'Ngành hàng', formula: 'current.dimensions.TenNganhHang || lastYear.dimensions.TenNganhHang || entityCode', width: 2 },
       { key: 'chiTieu', label: 'Chỉ tiêu', formula: `target.${chiTieuField}`, width: 1.2 },
-      { key: 'thucDat', label: thucDatLabel, formula: `current.measures.${thucDatField}`, width: 1.2 },
+      // thucDat133/thucDat333 (bản 11.74, theo yêu cầu người dùng —
+      // "nghiệp vụ báo bị lệch số"/"có cột thể hiện giao dịch 133 và 333")
+      // — CHỈ áp dụng khi domain THẬT SỰ có 2 measure này (báo cáo
+      // `bc-nhap-hang-nganhhang`, domain `nhaphang_nganhhang` — xem VIEW
+      // nguồn "báo cáo doanh thu-nhập hàng theo ngành hàng.md"). KHÔNG
+      // tham số hoá tên measure qua `thucDatField` như 2 cột trên — hàm
+      // `buildCompositeDefinition()` này HIỆN CHỈ có 1 nơi gọi
+      // (`bc-nhap-hang-nganhhang`), nếu sau này dùng lại cho domain KHÁC
+      // không có 2 measure này thì 2 cột này tự hiện trống (không lỗi,
+      // formula trả null khi measure không tồn tại), không cần sửa code.
+      { key: 'thucDat133', label: 'Thực nhập — Mua riêng (133)', formula: 'current.measures.GiaTriNhap133', width: 1.3 },
+      { key: 'thucDat333', label: 'Thực nhập — Mua chung (333)', formula: 'current.measures.GiaTriNhap333', width: 1.3 },
+      { key: 'thucDat', label: `${thucDatLabel} — Tổng`, formula: `current.measures.${thucDatField}`, width: 1.2 },
       { key: 'tyLeDat', label: 'Tỷ lệ đạt', formula: `ROUND(current.measures.${thucDatField} / target.${chiTieuField} * 100, 1)`, format: 'percent', width: 0.9 },
       { key: 'cungKy', label: 'Cùng kỳ năm trước', formula: `lastYear.measures.${thucDatField}`, width: 1.2 },
       { key: 'lfl', label: 'Tỷ lệ % LFL', formula: `ROUND(current.measures.${thucDatField} / lastYear.measures.${thucDatField} * 100, 1)`, format: 'percent', width: 0.9 }
     ]
   };
 }
+
+// note (bản 11.74) — ĐÚNG mẫu rp-server/scripts/seedNhapHangSkuNganhHangReport.js
+// (xem chú thích đầy đủ ở đó) — CHỈ gắn cho báo cáo nhập hàng (xem REPORTS
+// bên dưới, truyền qua spec.note).
+const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333).';
 
 const REPORTS = [
   {
@@ -157,7 +175,8 @@ const REPORTS = [
     reportId: 'bc-nhap-hang-nganhhang', title: 'Báo cáo nhập hàng theo ngành hàng',
     sourceType: 'composite',
     exportFileCode: 'BCNHAPHANGNGANHHANG', domain: 'nhaphang_nganhhang', targetDomain: 'sales-targets-nganhhang-nh',
-    exportTitle: EXPORT_TITLE_NHAP_HANG, thucDatField: 'GiaTriNhap', chiTieuField: 'ChiTieuGiaTriNhap', thucDatLabel: 'Thực nhập'
+    exportTitle: EXPORT_TITLE_NHAP_HANG, thucDatField: 'GiaTriNhap', chiTieuField: 'ChiTieuGiaTriNhap', thucDatLabel: 'Thực nhập',
+    note: NOTE_133_333
   },
   // Bản 9.43 — báo cáo "(LDTD)" RIÊNG của đội Lãnh đạo Tập đoàn, DÙNG
   // CHUNG domain thực đạt `doanhthu_nganhhang` (cùng 1 nguồn dữ liệu Thực

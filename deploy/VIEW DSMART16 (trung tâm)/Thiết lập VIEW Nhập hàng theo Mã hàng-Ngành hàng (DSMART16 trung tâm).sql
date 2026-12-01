@@ -23,13 +23,34 @@
    có thể nhiều hơn HÀNG TRĂM/HÀNG NGHÌN LẦN số dòng đồng bộ mỗi ngày (tuỳ
    số mã hàng/NCC đang hoạt động).
 
+   ‼️ THÊM 01/12/2026 (bản 11.74, theo yêu cầu người dùng — "nghiệp vụ báo
+   bị lệch số") ‼️ — TRƯỚC ĐÂY VIEW này CHỈ lấy `TRANS_CODE='333'` (mua
+   chung qua Fuji), THIẾU HẲN `133` (mua riêng) — xác nhận bằng dữ liệu
+   thật (tháng 11/2026): `133` = 7,847,580,545đ (25.799 dòng), `333` =
+   58,129,495,550đ (103.400 dòng) — thiếu khoảng 12% giá trị, 20% số dòng.
+   SỬA: `WHERE TRANS_CODE IN ('133','333')` (thay vì `= '333'`), THÊM cột
+   `LoaiGiaoDich` (= TRANS_CODE thô, '133'/'333') VÀO GROUP BY — 1 dòng
+   trước đây ("STK_ID, SKU_ID, SUPP_ID, ngày") giờ TÁCH thành 2 dòng nếu
+   CÙNG lúc có cả 133 lẫn 333 (đúng ý — người dùng cần lọc/xem riêng từng
+   kênh) — `MaThucThe` (khoá chính) THÊM `TRANS_CODE` vào cuối để KHÔNG
+   trùng khoá giữa 2 dòng mới tách ra (xem SELECT bên dưới).
+   ⚠️ ẢNH HƯỞNG RESYNC: đổi công thức `MaThucThe` nghĩa là MỌI dòng dữ liệu
+   CŨ đã đồng bộ trước bản 11.74 có khoá KHÁC hẳn dòng mới — PHẢI resync lại
+   TOÀN BỘ domain `nhaphang_sku_nganhhang` (xem hướng dẫn triển khai) để dữ
+   liệu lịch sử không bị trùng/thiếu.
+
    NGUỒN TỪNG CỘT:
-     - Nhập hàng (SoLuongNhap/GiaTriNhap) — `dbo.STRANS`, `TRANS_CODE='333'`,
-       `STATUS NOT IN ('D','E')` — ĐÚNG xác nhận đã chốt ở
+     - Nhập hàng (SoLuongNhap/GiaTriNhap) — `dbo.STRANS`, `TRANS_CODE IN
+       ('133','333')`, `STATUS NOT IN ('D','E')` — nguồn đã xác nhận ở
        "báo cáo doanh thu-nhập hàng theo ngành hàng.md" (KHÔNG phải
-       `RV_ORDER`). CHỈ `333` (nhập hàng mua chung qua Fuji) — GIỮ NGUYÊN
-       phạm vi y hệt VIEW gốc `V_HCRC_NHAPHANG_NGANHHANG` (không mở rộng
-       thêm `133`), để tổng số 2 báo cáo khớp nhau khi đối chiếu.
+       `RV_ORDER`). SỬA bản 11.74 — MỞ RỘNG từ chỉ `333` (mua chung qua
+       Fuji) sang CẢ `133` (mua riêng), ĐÚNG CÙNG phạm vi mới của VIEW gốc
+       `V_HCRC_NHAPHANG_NGANHHANG` (cũng sửa đồng thời ở bản 11.74, xem
+       "báo cáo doanh thu-nhập hàng theo ngành hàng.md") — tổng số 2 báo
+       cáo VẪN khớp nhau khi đối chiếu (cả 2 cùng mở rộng phạm vi).
+     - "Kênh mua" (`LoaiGiaoDich` = TRANS_CODE thô, '133'/'330' không bao
+       giờ xuất hiện ở VIEW này vì WHERE chỉ cho qua '133'/'333') — cột
+       MỚI bản 11.74, để báo cáo lọc/hiện riêng từng kênh.
      - Mã hàng/Tên hàng/Mã ngành hàng/Tên ngành hàng — `dbo.SKU_DEF`
        (SKU_CODE/FULL_NAME_U/DEPT_ID) JOIN `dbo.DEPTLIST` (DEPT_NAME_U,
        Unicode — KHÔNG dùng DEPT_NAME, lỗi font).
@@ -56,7 +77,7 @@ GO
 
 CREATE OR ALTER VIEW dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG AS
 SELECT
-    m.STK_ID + '_' + CAST(m.SKU_ID AS VARCHAR(50)) + '_' + ISNULL(RTRIM(m.SUPP_ID), 'KHONGCO') AS MaThucThe,
+    m.STK_ID + '_' + CAST(m.SKU_ID AS VARCHAR(50)) + '_' + ISNULL(RTRIM(m.SUPP_ID), 'KHONGCO') + '_' + m.TRANS_CODE AS MaThucThe,
     m.STK_ID,
     m.SKU_ID                   AS MaHang,
     d.SKU_CODE                 AS MaHangHienThi,
@@ -65,6 +86,7 @@ SELECT
     dl.DEPT_NAME_U               AS TenNganhHang,
     m.SUPP_ID                   AS MaNCC,
     s.SUPP_NAME_U                AS TenNCC,
+    m.TRANS_CODE                AS LoaiGiaoDich,          -- MỚI bản 11.74 — '133'=mua riêng, '333'=mua chung qua Fuji
     CAST(m.TRAN_DATE AS DATE)  AS WORK_DATE,
     SUM(m.QTY)                  AS SoLuongNhap,
     SUM(m.AMOUNT)                AS GiaTriNhap
@@ -72,21 +94,25 @@ FROM dbo.STRANS m
 JOIN dbo.SKU_DEF d ON d.SKU_ID = m.SKU_ID
 LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = d.DEPT_ID
 LEFT JOIN dbo.SUPPLIER s ON s.SUPP_ID = m.SUPP_ID
-WHERE m.TRANS_CODE = '333' AND m.STATUS NOT IN ('D','E')
-GROUP BY m.STK_ID, m.SKU_ID, d.SKU_CODE, d.FULL_NAME_U, d.DEPT_ID, dl.DEPT_NAME_U, m.SUPP_ID, s.SUPP_NAME_U, CAST(m.TRAN_DATE AS DATE);
+WHERE m.TRANS_CODE IN ('133','333') AND m.STATUS NOT IN ('D','E')
+GROUP BY m.STK_ID, m.SKU_ID, d.SKU_CODE, d.FULL_NAME_U, d.DEPT_ID, dl.DEPT_NAME_U, m.SUPP_ID, s.SUPP_NAME_U, m.TRANS_CODE, CAST(m.TRAN_DATE AS DATE);
 GO
 
 -- Kiểm tra nhanh sau khi tạo — phải thấy đủ cột, Giá trị nhập/Số lượng
 -- nhập có số (không NULL/0 hàng loạt):
 SELECT TOP 20 * FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG;
 -- Đối chiếu TỔNG với VIEW gốc (PHẢI khớp TUYỆT ĐỐI cho CÙNG 1 ngày — nếu
--- lệch nghĩa là có lỗi, vì cùng 1 nguồn STRANS/TRANS_CODE='333', chỉ khác
--- mức độ gộp):
+-- lệch nghĩa là có lỗi, vì cùng 1 nguồn STRANS/TRANS_CODE IN ('133','333'),
+-- chỉ khác mức độ gộp):
 SELECT CAST(m.TRAN_DATE AS DATE) AS Ngay, SUM(m.AMOUNT) AS TongGiaTriNhap
-FROM dbo.STRANS m WHERE m.TRANS_CODE = '333' AND m.STATUS NOT IN ('D','E')
+FROM dbo.STRANS m WHERE m.TRANS_CODE IN ('133','333') AND m.STATUS NOT IN ('D','E')
 GROUP BY CAST(m.TRAN_DATE AS DATE);
 SELECT WORK_DATE, SUM(GiaTriNhap) AS TongGiaTriNhap
 FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG GROUP BY WORK_DATE;
+-- Đối chiếu riêng 133 vs 333 (bản 11.74) — phải thấy 2 dòng/ngày (1/kênh)
+-- nếu ngày đó có cả 2 kênh phát sinh:
+SELECT WORK_DATE, LoaiGiaoDich, SUM(GiaTriNhap) AS TongGiaTriNhap
+FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG GROUP BY WORK_DATE, LoaiGiaoDich ORDER BY WORK_DATE DESC;
 -- Đối chiếu 1 mã hàng từng nhập từ NHIỀU NCC trong CÙNG 1 ngày — phải
 -- thấy NHIỀU dòng riêng (1 dòng/NCC), không gộp chung:
 SELECT * FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG WHERE MaHangHienThi = (

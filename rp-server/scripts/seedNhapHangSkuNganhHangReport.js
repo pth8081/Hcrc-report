@@ -65,6 +65,21 @@ const SIEU_THI_FILTER = {
   optionsSource: { domain: DOMAIN, valueField: 'STK_ID', translateStkViaDiemStkMapping: true }
 };
 
+// Bộ lọc "Kênh mua" (MỚI, bản 11.74, theo yêu cầu người dùng — "nghiệp vụ
+// báo bị lệch số" sau khi VIEW mở rộng TRANS_CODE IN ('133','333'), trước
+// đó CHỈ '333') — options TĨNH (chỉ 2 giá trị cố định, không cần
+// optionsSource đọc dữ liệu thật, mirror KENH_MUA_FILTER ở
+// seedPurchaseOrderReports.js). `column: 'LoaiGiaoDich'` (xem
+// lib/reportEngine.js:PERSISTED_DIMENSION_COLUMNS) ĐỂ TRỐNG — field
+// 'LoaiGiaoDich' đã trùng tên cột persisted, không cần khai riêng.
+const KENH_MUA_FILTER = {
+  field: 'LoaiGiaoDich', type: 'multiSelect', label: 'Kênh mua',
+  options: [
+    { value: '133', label: 'Mua riêng (133)' },
+    { value: '333', label: 'Mua chung qua Fuji (333)' }
+  ]
+};
+
 const COLUMNS = [
   { key: 'stt', label: 'TT' },
   { key: 'eventDate', label: 'Ngày', formula: 'eventDate' },
@@ -77,6 +92,11 @@ const COLUMNS = [
   { key: 'tenNganhHang', label: 'Ngành hàng', formula: 'TenNganhHang' },
   { key: 'maNCC', label: 'Mã NCC', formula: 'MaNCC' },
   { key: 'tenNCC', label: 'Tên NCC', formula: 'TenNCC' },
+  // kenhMua (bản 11.74) — hiện nhãn ĐẦY ĐỦ (không chỉ mã thô '133'/'333')
+  // qua formula SWITCH-kiểu-IF lồng nhau (lib/formulaEngine.js không hỗ
+  // trợ SWITCH thật — dùng IF/ELSE IF, xem formulaEngine.js:evaluateFormula()
+  // đã dùng mẫu này ở báo cáo khác, vd TrangThaiLabel).
+  { key: 'kenhMua', label: 'Kênh mua', formula: "IF(LoaiGiaoDich == '133', 'Mua riêng (133)', IF(LoaiGiaoDich == '333', 'Mua chung (333)', LoaiGiaoDich))" },
   { key: 'soLuongNhap', label: 'SL nhập', formula: 'measures.SoLuongNhap' },
   { key: 'giaTriNhap', label: 'Giá trị nhập', formula: 'measures.GiaTriNhap' }
 ];
@@ -87,17 +107,25 @@ const COLUMNS = [
 // phút thay vì 30 giây mặc định.
 const RESULT_CACHE_TTL_MS = 5 * 60 * 1000;
 
+// note (bản 11.74, theo yêu cầu người dùng — "có dòng note ở trên báo
+// cáo") — text TĨNH, hiện ngay dưới tiêu đề báo cáo (xem
+// rp-user/src/modules/reports/ReportsPage.jsx, DÙNG CHUNG được cho BẤT KỲ
+// báo cáo nào khác sau này — chỉ cần thêm field này vào DefinitionJson).
+const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333).';
+
 function buildDefinition() {
   return {
     title: TITLE,
     exportTitle: `${TITLE} ({ngayBaoCao})`,
     domain: DOMAIN,
+    note: NOTE_133_333,
     filters: [
       { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo' },
       MA_HANG_FILTER,
       MA_NCC_FILTER,
       NGANH_HANG_FILTER,
-      SIEU_THI_FILTER
+      SIEU_THI_FILTER,
+      KENH_MUA_FILTER
     ],
     columns: COLUMNS,
     resultCacheTtlMs: RESULT_CACHE_TTL_MS,

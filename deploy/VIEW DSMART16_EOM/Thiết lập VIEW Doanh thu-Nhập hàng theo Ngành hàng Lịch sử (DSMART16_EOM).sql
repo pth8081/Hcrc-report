@@ -29,6 +29,19 @@
    vào WHERE/TRANS_CODE IN). KHÔNG đổi VIEW `V_HCRC_NHAPHANG_NGANHHANG`
    (không có khái niệm Lãi gộp/Bán lẻ-Bán buôn cho nhập hàng).
 
+   ‼️ SỬA bản 11.74 (01/12/2026, theo yêu cầu người dùng — "nghiệp vụ báo
+   bị lệch số") ‼️ — VIEW `V_HCRC_NHAPHANG_NGANHHANG` (CẢ 2 chỗ trong file
+   này — khối @sqlNhapHangView đầu tiên VÀ bên trong
+   `sp_HCRC_RebuildNganhHangView`) MỞ RỘNG `TRANS_CODE = '333'` thành
+   `TRANS_CODE IN ('133','333')` (trước đó thiếu hẳn `133` — mua riêng,
+   xác nhận bằng dữ liệu thật ~12% giá trị/tháng), THÊM 4 measure tách
+   riêng `SoLuongNhap133`/`GiaTriNhap133`/`SoLuongNhap333`/`GiaTriNhap333`
+   (GIỮ NGUYÊN GROUP BY — không thêm TRANS_CODE, xem chú thích đầy đủ tại
+   khối SQL tương ứng). SAU KHI chạy lại file này, PHẢI chạy lại
+   `node etl/scripts/seedNganhHangSync.js --with-history` (thêm measure
+   mới vào cấu hình job) RỒI resync lại domain `nhaphang_nganhhang` (CẢ
+   Live lẫn Lịch sử) để dữ liệu cũ cũng được tính đủ `133`.
+
    Sau khi chạy xong file này, chạy:
      node etl/scripts/seedNganhHangSync.js --with-history
    để tạo 2 job đồng bộ "Lịch sử (DSMART16_EOM)" (cùng TargetDomain
@@ -99,12 +112,16 @@ USE DSMART16_EOM;
 GO
 DECLARE @sqlNhapHangSrc NVARCHAR(MAX);
 
--- TRANS_CODE='333', STATUS NOT IN ('D','E') — khớp ĐÚNG VIEW Live
--- (V_HCRC_NHAPHANG_NGANHHANG trên DSMART16) + bc-don-dat-hang.md (nguồn
--- nhập hàng xác nhận là STRANS, không phải RV_ORDER).
+-- SỬA bản 11.74 (theo yêu cầu người dùng, 01/12/2026 — "nghiệp vụ báo bị
+-- lệch số") — TRANS_CODE IN ('133','333') (TRƯỚC ĐÂY chỉ '333') — khớp
+-- ĐÚNG VIEW Live (V_HCRC_NHAPHANG_NGANHHANG trên DSMART16, sửa đồng thời
+-- bản 11.74) + bc-don-dat-hang.md (nguồn nhập hàng xác nhận là STRANS,
+-- không phải RV_ORDER). THÊM TRANS_CODE vào SELECT inner (để SUM(CASE...)
+-- tách 133/333 ở outer) — GIỮ NGUYÊN GROUP BY outer (không thêm
+-- TRANS_CODE — cùng lý do đã ghi ở VIEW Live, tránh phá EntityCode).
 SELECT @sqlNhapHangSrc = STRING_AGG(
-    CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, QTY, AMOUNT FROM '
-    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE = ''333'' AND STATUS NOT IN (''D'',''E'')' AS NVARCHAR(MAX)),
+    CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT FROM '
+    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'') AND STATUS NOT IN (''D'',''E'')' AS NVARCHAR(MAX)),
     ' UNION ALL '
 )
 FROM sys.tables
@@ -119,7 +136,11 @@ SELECT
     dl.DEPT_NAME_U AS TenNganhHang,
     CAST(m.TRAN_DATE AS DATE) AS WORK_DATE,
     SUM(m.QTY) AS SoLuongNhap,
-    SUM(m.AMOUNT) AS GiaTriNhap
+    SUM(m.AMOUNT) AS GiaTriNhap,
+    SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.QTY ELSE 0 END) AS SoLuongNhap133,
+    SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap133,
+    SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.QTY ELSE 0 END) AS SoLuongNhap333,
+    SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333
 FROM (' + @sqlNhapHangSrc + N') m
 JOIN DSMART16.dbo.SKU_DEF sd ON sd.SKU_ID = m.SKU_ID
 LEFT JOIN DSMART16.dbo.DEPTLIST dl ON dl.DEPT_ID = sd.DEPT_ID
@@ -184,9 +205,11 @@ BEGIN
     EXEC sp_executesql @sqlDoanhThuView;
 
     DECLARE @sqlNhapHangSrc NVARCHAR(MAX);
+    -- SỬA bản 11.74 — TRANS_CODE IN ('133','333'), xem chú thích đầy đủ ở
+    -- khối DECLARE @sqlNhapHangSrc đầu tiên trong file này.
     SELECT @sqlNhapHangSrc = STRING_AGG(
-        CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, QTY, AMOUNT FROM '
-        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE = ''333'' AND STATUS NOT IN (''D'',''E'')' AS NVARCHAR(MAX)),
+        CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT FROM '
+        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'') AND STATUS NOT IN (''D'',''E'')' AS NVARCHAR(MAX)),
         ' UNION ALL '
     )
     FROM sys.tables
@@ -201,7 +224,11 @@ BEGIN
         dl.DEPT_NAME_U AS TenNganhHang,
         CAST(m.TRAN_DATE AS DATE) AS WORK_DATE,
         SUM(m.QTY) AS SoLuongNhap,
-        SUM(m.AMOUNT) AS GiaTriNhap
+        SUM(m.AMOUNT) AS GiaTriNhap,
+        SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.QTY ELSE 0 END) AS SoLuongNhap133,
+        SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap133,
+        SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.QTY ELSE 0 END) AS SoLuongNhap333,
+        SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333
     FROM (' + @sqlNhapHangSrc + N') m
     JOIN DSMART16.dbo.SKU_DEF sd ON sd.SKU_ID = m.SKU_ID
     LEFT JOIN DSMART16.dbo.DEPTLIST dl ON dl.DEPT_ID = sd.DEPT_ID

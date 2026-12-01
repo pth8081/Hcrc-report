@@ -147,7 +147,13 @@ async function main() {
     {
       name: 'Nhập hàng theo ngành hàng - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
       sourceTable: NHAPHANG_VIEW, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
-      dimensionColumns: ['STK_ID', 'DEPT_ID', 'TenNganhHang'], measureColumns: ['SoLuongNhap', 'GiaTriNhap'],
+      dimensionColumns: ['STK_ID', 'DEPT_ID', 'TenNganhHang'],
+      // SoLuongNhap133/GiaTriNhap133/SoLuongNhap333/GiaTriNhap333 (bản
+      // 11.74, theo yêu cầu người dùng — "nghiệp vụ báo bị lệch số",
+      // "có cột thể hiện giao dịch 133 và 333") — VIEW nguồn mở rộng
+      // TRANS_CODE IN ('133','333') (trước đó chỉ '333') + thêm 4 measure
+      // tách riêng, xem "báo cáo doanh thu-nhập hàng theo ngành hàng.md".
+      measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333'],
       targetDomain: 'nhaphang_nganhhang', cronExpression: '*/15 * * * *'
     }
   ];
@@ -173,7 +179,9 @@ async function main() {
       {
         name: 'Nhập hàng theo ngành hàng - Lịch sử (DSMART16_EOM)', dataSourceId: eomId, sourceName: 'DSMART16 - Lịch sử',
         sourceTable: NHAPHANG_VIEW, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
-        dimensionColumns: ['STK_ID', 'DEPT_ID', 'TenNganhHang'], measureColumns: ['SoLuongNhap', 'GiaTriNhap'],
+        dimensionColumns: ['STK_ID', 'DEPT_ID', 'TenNganhHang'],
+        // Measure mới bản 11.74 — xem chú thích đầy đủ ở job "Live" trên.
+        measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333'],
         targetDomain: 'nhaphang_nganhhang', cronExpression: '0 3 * * *', rescanLookbackDays: 40
       }
     );

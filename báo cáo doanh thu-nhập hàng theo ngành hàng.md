@@ -132,9 +132,10 @@ Xác nhận qua SQL thật (không đoán):
   `V_HCRC_HANGHONGHUY_NGANHHANG` — hoá ra KHÔNG CẦN, cùng nguồn STRANS/
   STK_ID với doanh thu).
 - **Nhập hàng theo ngành hàng** — nguồn là **`STRANS`** (KHÔNG phải
-  `RV_ORDER`), `TRANS_CODE='333'`, `STATUS NOT IN ('D','E')` — ĐÃ XÁC NHẬN
-  lại qua bc-don-dat-hang.md (từng giả định sai là `RV_ORDER` ở bản nháp
-  đầu, đã sửa).
+  `RV_ORDER`), `TRANS_CODE IN ('133','333')` (SỬA bản 11.74 — TRƯỚC ĐÂY
+  chỉ `'333'`, thiếu `133`, xem chú thích VIEW bên dưới), `STATUS NOT IN
+  ('D','E')` — ĐÃ XÁC NHẬN lại qua bc-don-dat-hang.md (từng giả định sai
+  là `RV_ORDER` ở bản nháp đầu, đã sửa).
 - Join ngành hàng: `SKU_DEF.SKU_ID` → `DEPT_ID`, `DEPTLIST.DEPT_ID` →
   `DEPT_NAME_U` (tên Unicode, KHÔNG dùng `DEPT_NAME` — cột garbled font cũ).
 
@@ -175,16 +176,30 @@ LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = d.DEPT_ID
 WHERE s.STATUS <> 'D' AND s.TRANS_CODE IN ('211','221','232','212','222','318')
 GROUP BY s.STK_ID, d.DEPT_ID, dl.DEPT_NAME_U, CAST(s.TRAN_DATE AS DATE);
 
+-- SỬA bản 11.74 (theo yêu cầu người dùng, 01/12/2026 — "nghiệp vụ báo bị
+-- lệch số") — TRƯỚC ĐÂY CHỈ TRANS_CODE='333' (mua chung qua Fuji), THIẾU
+-- '133' (mua riêng) — xác nhận bằng dữ liệu thật tháng 11/2026: 133 =
+-- 7.847.580.545đ, 333 = 58.129.495.550đ (thiếu ~12% giá trị). MỞ RỘNG
+-- WHERE sang CẢ 2 mã, THÊM 4 measure tách riêng 133/333 (GIỮ NGUYÊN
+-- GROUP BY — KHÔNG thêm TRANS_CODE vào GROUP BY ở VIEW NÀY, khác hẳn
+-- V_HCRC_NHAPHANG_SKU_NGANHHANG — đổi GROUP BY ở ĐÂY sẽ đổi luôn MaThucThe/
+-- EntityCode, phá vỡ cơ chế khử trùng (entity,ngày) của
+-- compositeReportRunner.js:aggregateDailyRowsByEntity() dùng cho báo cáo
+-- "Nhập hàng theo ngành hàng" — xem rp-server/lib/compositeReportRunner.js).
 CREATE OR ALTER VIEW dbo.V_HCRC_NHAPHANG_NGANHHANG AS
 SELECT
     m.STK_ID + '_' + d.DEPT_ID AS MaThucThe,
     m.STK_ID, d.DEPT_ID, dl.DEPT_NAME_U AS TenNganhHang,
     CAST(m.TRAN_DATE AS DATE) AS WORK_DATE,
-    SUM(m.QTY) AS SoLuongNhap, SUM(m.AMOUNT) AS GiaTriNhap
+    SUM(m.QTY) AS SoLuongNhap, SUM(m.AMOUNT) AS GiaTriNhap,
+    SUM(CASE WHEN m.TRANS_CODE = '133' THEN m.QTY ELSE 0 END) AS SoLuongNhap133,
+    SUM(CASE WHEN m.TRANS_CODE = '133' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap133,
+    SUM(CASE WHEN m.TRANS_CODE = '333' THEN m.QTY ELSE 0 END) AS SoLuongNhap333,
+    SUM(CASE WHEN m.TRANS_CODE = '333' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333
 FROM dbo.STRANS m
 JOIN dbo.SKU_DEF d ON d.SKU_ID = m.SKU_ID
 LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = d.DEPT_ID
-WHERE m.TRANS_CODE = '333' AND m.STATUS NOT IN ('D','E')
+WHERE m.TRANS_CODE IN ('133','333') AND m.STATUS NOT IN ('D','E')
 GROUP BY m.STK_ID, d.DEPT_ID, dl.DEPT_NAME_U, CAST(m.TRAN_DATE AS DATE);
 ```
 
@@ -467,6 +482,15 @@ chú thích đầy đủ (code + lý do) ở `rp-server/lib/compositeReportRunne
   cộng dồn, "Tỷ lệ đạt"/"Tỷ lệ % LFL" TÍNH LẠI từ tổng (không cộng %). Thứ
   tự sắp xếp (entityCode tăng dần) chuyển từ `definition.sortBy` cũ sang
   `groupBy.sortBy` (nhánh groupBy không đọc `definition.sortBy` nữa).
+  **Bản 11.74** (SỬA LỖI THẬT — "nghiệp vụ báo bị lệch số", xem VERSION.md
+  mục 11.74) — VIEW nguồn mở rộng `TRANS_CODE IN ('133','333')` (trước đó
+  chỉ `333`), thêm 2 cột MỚI "Thực nhập — Mua riêng (133)"/"...Mua chung
+  (333)" (`current.measures.GiaTriNhap133`/`GiaTriNhap333`) + dòng ghi
+  chú `definition.note`. KHÔNG có bộ lọc "Kênh mua" cho báo cáo này (kiến
+  trúc `composite` không hỗ trợ công thức cột đổi theo filter — xem chú
+  thích đầy đủ trong `seedNganhHangReports.js`); báo cáo "...theo mã
+  hàng" (`bc-nhap-hang-sku-nganhhang`, `directDb`) CÓ bộ lọc thật — xem
+  "bc-nhap-hang-sku-nganhhang.md".
 
 ```
 node rp-server/scripts/seedNganhHangReports.js [menuCode]   # mặc định reports-mua-hang

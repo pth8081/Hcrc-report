@@ -325,6 +325,13 @@ export default function ReportsPage() {
               run...Report() tương ứng ở rp-server/lib/. */}
           <h2 className="report-title">{displayResult?.displayTitle || definition.title}</h2>
           {displayResult?.periodLabel && <p className="hint report-period-label">{displayResult.periodLabel}</p>}
+          {/* definition.note (bản 11.74, theo yêu cầu người dùng — "có dòng
+              note ở trên báo cáo") — text TĨNH khai sẵn trong DefinitionJson
+              (KHÁC periodLabel — đó là runtime, chỉ có SAU KHI chạy báo cáo;
+              note có NGAY khi mở báo cáo, không cần bấm "Lọc") — cơ chế
+              CHUNG, báo cáo nào khác cũng dùng được, chỉ cần thêm field
+              "note" vào DefinitionJson. */}
+          {definition.note && <p className="hint report-note">{definition.note}</p>}
           <FilterForm reportId={selectedId} filters={definition.filters} values={filterValues} onChange={setFilterValues} onSubmit={runReport} loading={loading} />
           {result && (
             <>

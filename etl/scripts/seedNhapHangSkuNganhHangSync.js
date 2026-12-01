@@ -125,7 +125,13 @@ async function main() {
   const job = {
     name: 'Nhập hàng theo Mã hàng-Ngành hàng - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
     sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
-    dimensionColumns: ['STK_ID', 'MaHang', 'MaHangHienThi', 'TenHang', 'MaNganhHang', 'TenNganhHang', 'MaNCC', 'TenNCC'],
+    // LoaiGiaoDich (bản 11.74, theo yêu cầu người dùng — "nghiệp vụ báo bị
+    // lệch số" — VIEW mở rộng TRANS_CODE IN ('133','333'), trước đó chỉ
+    // '333' — thêm cột này để lọc/hiện riêng từng kênh) — DÙNG LẠI ĐÚNG
+    // TÊN dimension "LoaiGiaoDich" đã có cột computed+index CHUNG sẵn ở
+    // dwh.ReportFacts (xem dwh/schema.sql, domain don_dat_hang đã dùng
+    // tên này từ bản 11.51) — KHÔNG cần thêm cột/index mới.
+    dimensionColumns: ['STK_ID', 'MaHang', 'MaHangHienThi', 'TenHang', 'MaNganhHang', 'TenNganhHang', 'MaNCC', 'TenNCC', 'LoaiGiaoDich'],
     measureColumns: ['SoLuongNhap', 'GiaTriNhap'],
     targetDomain: TARGET_DOMAIN, cronExpression: '*/15 * * * *'
   };

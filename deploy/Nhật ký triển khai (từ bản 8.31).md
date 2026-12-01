@@ -14,6 +14,43 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.74 — SỬA LỖI THẬT: "Nhập hàng theo ngành hàng"/"...theo mã hàng" thiếu mã giao dịch 133
+
+**Bối cảnh**: theo báo cáo người dùng — "nghiệp vụ báo bị lệch số" —
+VIEW nguồn chỉ tính `TRANS_CODE='333'`, thiếu `133` (~12% giá trị/tháng,
+xác nhận bằng dữ liệu thật) — xem VERSION.md mục 11.74 cho đầy đủ.
+
+**⚠️ CẢNH BÁO — TRIỂN KHAI NẶNG, ẢNH HƯỞNG DỮ LIỆU LỊCH SỬ**: domain
+`nhaphang_sku_nganhhang` đổi công thức khoá chính (`MaThucThe`) — dữ liệu
+CŨ KHÔNG tự cập nhật, PHẢI resync lại TOÀN BỘ lịch sử cả 2 domain
+(`nhaphang_nganhhang`/`nhaphang_sku_nganhhang`, Live lẫn Lịch sử
+DSMART16_EOM) sau khi triển khai VIEW/job mới — **CHƯA có script
+resync sẵn cho 2 domain này** (khác 4 báo cáo "Doanh thu cuối ngày" đã có
+quy trình riêng) — hỏi lại trước khi tự ý xoá/reset watermark domain lớn,
+nên làm ngoài giờ cao điểm.
+
+**Các bước**:
+1. DBA chạy lại 2 file VIEW trên ĐÚNG server đã xác nhận (`SELECT
+   @@SERVERNAME, DB_NAME();` trước — nhắc lại do đã có tiền lệ nhầm
+   server trong đợt triển khai trước):
+   - `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Nhập hàng theo Mã
+     hàng-Ngành hàng (DSMART16 trung tâm).sql` (CSDL `DSMART16`).
+   - `deploy/VIEW DSMART16_EOM/Thiết lập VIEW Doanh thu-Nhập hàng theo
+     Ngành hàng Lịch sử (DSMART16_EOM).sql` (CSDL `DSMART16_EOM`).
+2. `git pull origin main`.
+3. `pm2 restart hcrc-rp-server`.
+4. `cd etl && node scripts/seedNganhHangSync.js --with-history && node scripts/seedNhapHangSkuNganhHangSync.js`.
+5. `cd rp-server && node scripts/seedNganhHangReports.js && node scripts/seedNhapHangSkuNganhHangReport.js`.
+6. **DỪNG LẠI, hỏi người dùng trước khi resync lịch sử** (xem cảnh báo
+   trên) — CHƯA tự chạy bước này.
+
+**Kiểm tra**: mở 2 báo cáo "Nhập hàng theo ngành hàng"/"...theo mã hàng"
+— thấy cột/bộ lọc "Kênh mua" (báo cáo theo mã hàng) hoặc 2 cột Thực nhập
+133/333 (báo cáo tổng hợp) + dòng ghi chú trên đầu — đối chiếu tổng tháng
+11 khớp đúng 133=7.847.580.545đ/333=58.129.495.550đ đã xác nhận thật.
+
+---
+
 ## 11.73 — Dòng "Tổng" cuối bảng cho báo cáo "Nhập hàng theo ngành hàng"/"...theo mã hàng"
 
 **Bối cảnh**: theo yêu cầu người dùng — xem VERSION.md mục 11.73 cho đầy

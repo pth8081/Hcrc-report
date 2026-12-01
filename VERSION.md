@@ -52,6 +52,78 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.74 — SỬA LỖI THẬT: "Nhập hàng theo ngành hàng"/"...theo mã hàng" thiếu hẳn mã giao dịch 133 (mua riêng)
+
+**Theo báo cáo người dùng** — "nghiệp vụ báo bị lệch số" — phát hiện qua
+điều tra thật (01/12/2026): VIEW `V_HCRC_NHAPHANG_NGANHHANG`/
+`V_HCRC_NHAPHANG_SKU_NGANHHANG` (2 báo cáo "Nhập hàng theo ngành hàng"/
+"...theo mã hàng") từ khi tạo (bản 9.41/11.66) CHỈ lọc `TRANS_CODE='333'`
+(mua chung qua Fuji), THIẾU HẲN `133` (mua riêng) — quyết định phạm vi có
+chủ đích từ trước ("để khớp VIEW gốc khi đối chiếu"), nhưng nghiệp vụ xác
+nhận cần tính CẢ 2. Xác nhận bằng dữ liệu thật tháng 11/2026: `133` =
+7.847.580.545đ (25.799 dòng), `333` = 58.129.495.550đ (103.400 dòng) —
+thiếu ~12% giá trị, ~20% số dòng.
+
+**Thiết kế** (đã gửi demo bằng số liệu thật, người dùng xác nhận qua
+AskUserQuestion + "ok bạn làm đi"):
+- VIEW mở rộng `WHERE TRANS_CODE IN ('133','333')` (cả Live DSMART16 lẫn
+  Lịch sử DSMART16_EOM, cả 2 chỗ trong file EOM — khối 1 lần + bên trong
+  `sp_HCRC_RebuildNganhHangView`).
+- **"...theo mã hàng"** (chi tiết, `SourceType='directDb'`) — THÊM
+  `TRANS_CODE` vào GROUP BY + `MaThucThe` (an toàn, mỗi dòng vốn là 1
+  giao dịch, không có khái niệm khử trùng theo entityCode) — 1 dòng
+  trước đây TÁCH thành 2 nếu cùng lúc có cả 133/333. Cột MỚI "Kênh mua"
+  (nhãn đầy đủ qua formula IF/ELSE) + bộ lọc "Kênh mua" (133/333, lọc
+  thật qua SQL WHERE trên `LoaiGiaoDich` — dimension MỚI, tái dùng ĐÚNG
+  tên cột computed+index CHUNG đã có sẵn ở `dwh.ReportFacts` từ bản 11.51,
+  không cần thêm schema mới).
+- **"Nhập hàng theo ngành hàng"** (tổng hợp, `SourceType='composite'`) —
+  **KHÔNG** thêm TRANS_CODE vào GROUP BY (sẽ phá `MaThucThe`/EntityCode,
+  xung đột cơ chế khử trùng (entity,ngày) của
+  `compositeReportRunner.js:aggregateDailyRowsByEntity()`) — thay vào đó
+  THÊM 4 measure tách riêng `SoLuongNhap133`/`GiaTriNhap133`/
+  `SoLuongNhap333`/`GiaTriNhap333` trong CÙNG 1 dòng (mirror mẫu
+  `DoanhThuBanLe`/`DoanhThuBanBuon` đã có ở domain `doanhthu_nganhhang`).
+  2 cột MỚI "Thực nhập — Mua riêng (133)"/"...Mua chung (333)" — **KHÔNG
+  có bộ lọc "Kênh mua" cho báo cáo này** (đã giải thích rõ với người dùng:
+  kiến trúc `composite` không hỗ trợ công thức cột đổi theo filter — họ
+  đồng ý dùng cột song song thay thế).
+- Dòng ghi chú (`definition.note`, cơ chế MỚI CHUNG — `rp-user/.../ReportsPage.jsx`
+  hiện ngay dưới tiêu đề, bất kỳ báo cáo nào khác khai field này cũng
+  dùng được) — "Lưu ý: Từ bản 11.74... tính CẢ Mua riêng (133) và Mua
+  chung (333)..." — hiện trên WEB. **CHƯA làm cho Excel/PDF** (rủi ro đổi
+  cách vẽ tiêu đề dùng chung mọi báo cáo khác, cần cẩn trọng hơn — báo
+  lại nếu cần, sẽ làm riêng).
+
+**Sửa file**: `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Nhập hàng
+theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql`, `deploy/VIEW
+DSMART16_EOM/Thiết lập VIEW Doanh thu-Nhập hàng theo Ngành hàng Lịch sử
+(DSMART16_EOM).sql`, `báo cáo doanh thu-nhập hàng theo ngành hàng.md`,
+`etl/scripts/seedNganhHangSync.js`, `etl/scripts/seedNhapHangSkuNganhHangSync.js`,
+`rp-server/lib/reportEngine.js` (thêm alias `LoaiGiaoDich` vào
+`PERSISTED_DIMENSION_COLUMNS`), `rp-server/scripts/seedNhapHangSkuNganhHangReport.js`,
+`rp-server/scripts/seedNganhHangReports.js`, `rp-user/src/modules/reports/ReportsPage.jsx`.
+
+**⚠️ TRIỂN KHAI NẶNG — PHẢI RESYNC TOÀN BỘ LỊCH SỬ**: đổi `MaThucThe` của
+domain `nhaphang_sku_nganhhang` (thêm TRANS_CODE vào khoá) — dữ liệu CŨ
+đã đồng bộ có khoá KHÁC hẳn, PHẢI resync lại TOÀN BỘ 2 domain
+`nhaphang_nganhhang`/`nhaphang_sku_nganhhang` (Live + Lịch sử) để dữ liệu
+133 lịch sử được tính đủ, không chỉ dữ liệu từ nay trở đi.
+
+**Triển khai**: (1) DBA chạy lại 2 file VIEW trên ĐÚNG server đã xác
+nhận; (2) `git pull origin main`; (3) `pm2 restart hcrc-rp-server`; (4)
+`cd etl && node scripts/seedNganhHangSync.js --with-history && node scripts/seedNhapHangSkuNganhHangSync.js`;
+(5) `cd rp-server && node scripts/seedNganhHangReports.js && node scripts/seedNhapHangSkuNganhHangReport.js`;
+(6) resync lịch sử CẢ 2 domain (script resync tương ứng — xem etl/scripts/,
+hỏi lại nếu chưa có script `resync*` riêng cho 2 domain này, có thể cần
+viết mới theo mẫu `resyncDonDatHangWatermark.js`).
+
+**Kiểm tra**: mở "Nhập hàng theo ngành hàng - theo mã hàng" — thấy cột
+"Kênh mua", lọc riêng 133/333 ra đúng dòng; mở "Nhập hàng theo ngành
+hàng" — thấy 2 cột Thực nhập 133/333 + dòng Tổng cộng đúng = 133+333;
+đối chiếu tổng tháng 11 phải khớp đúng số liệu đã xác nhận thật
+(133=7.847.580.545đ, 333=58.129.495.550đ).
+
 ## 11.73 — Dòng "Tổng" cuối bảng cho báo cáo "Nhập hàng theo ngành hàng"/"...theo mã hàng"
 
 **Theo yêu cầu người dùng** — "Hai báo cáo này cho tôi thêm dòng tổng
