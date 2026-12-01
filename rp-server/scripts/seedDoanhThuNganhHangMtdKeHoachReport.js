@@ -1,6 +1,12 @@
 // scripts/seedDoanhThuNganhHangMtdKeHoachReport.js — Tạo/CẬP NHẬT idempotent
 // báo cáo MỚI "Doanh thu ngành hàng theo MTD" (bc-doanhthu-nganhhang-mtd,
-// SourceType='doanhThuNganhHangMtdKeHoach', bản 11.72, nhóm "Báo cáo vận
+// SourceType='doanhThuMtdNHang' (bản 11.72 dùng
+// 'doanhThuNganhHangMtdKeHoach' — 27 ký tự, LỖI THẬT: cột
+// app.ReportCatalog.SourceType là VARCHAR(20), CHECK constraint cũng chỉ
+// nhận đúng danh sách giá trị khai trong rp-db/schema.sql — chạy script
+// này trên production báo "String or binary data would be truncated",
+// đã đổi lại tên ngắn còn 16 ký tự + thêm vào whitelist, xem schema.sql
+// dòng gần CK_ReportCatalog_SourceType), nhóm "Báo cáo vận
 // hành", theo yêu cầu người dùng — "Thêm phần báo cáo doanh thu ngành
 // hàng theo TMD của vận hành") — xem bc-doanhthu-nganhhang-mtd.md. MIRROR
 // ĐÚNG mẫu scripts/seedDoanhThuMtdKeHoachReports.js (báo cáo gốc theo
@@ -51,7 +57,7 @@ async function upsertReport(pool, menuItemId) {
       .query(`
         UPDATE app.ReportCatalog SET
           Title = @title, Domain = @domain, MenuItemId = @menuItemId, DataSourceId = NULL,
-          SourceType = 'doanhThuNganhHangMtdKeHoach', ApiConnectionId = NULL, ApiTarget = NULL, ExternalConnectionId = NULL,
+          SourceType = 'doanhThuMtdNHang', ApiConnectionId = NULL, ApiTarget = NULL, ExternalConnectionId = NULL,
           DefinitionJson = @definitionJson, IsActive = 1
         WHERE ReportId = @reportId
       `);
@@ -65,7 +71,7 @@ async function upsertReport(pool, menuItemId) {
       .input('definitionJson', sql.NVarChar(sql.MAX), definitionJson)
       .query(`
         INSERT INTO app.ReportCatalog (ReportId, Title, Domain, MenuItemId, SourceType, DefinitionJson)
-        VALUES (@reportId, @title, @domain, @menuItemId, 'doanhThuNganhHangMtdKeHoach', @definitionJson)
+        VALUES (@reportId, @title, @domain, @menuItemId, 'doanhThuMtdNHang', @definitionJson)
       `);
     console.log(`✅ Đã tạo báo cáo "${TITLE}" (${REPORT_ID}).`);
   }

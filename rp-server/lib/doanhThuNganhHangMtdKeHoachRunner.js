@@ -1,4 +1,7 @@
-// lib/doanhThuNganhHangMtdKeHoachRunner.js — SourceType='doanhThuNganhHangMtdKeHoach':
+// lib/doanhThuNganhHangMtdKeHoachRunner.js — SourceType='doanhThuMtdNHang'
+// (ban đầu đặt 'doanhThuNganhHangMtdKeHoach' — 27 ký tự, vượt
+// app.ReportCatalog.SourceType VARCHAR(20), gây lỗi truncate thật trên
+// production, đã đổi ngắn lại — xem rp-db/schema.sql):
 // báo cáo "Doanh thu ngành hàng theo MTD" (bản 11.72, nhóm "Báo cáo vận
 // hành", theo yêu cầu người dùng — "Thêm phần báo cáo doanh thu ngành hàng
 // theo TMD của vận hành") — xem bc-doanhthu-nganhhang-mtd.md.

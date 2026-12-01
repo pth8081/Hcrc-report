@@ -199,11 +199,16 @@ async function runDefinition(definition, filterValues, pagination) {
   if (definition.sourceType === 'doanhThuMtdKeHoach') {
     return runDoanhThuMtdKeHoachReport(definition, filterValues, pagination);
   }
-  // 'doanhThuNganhHangMtdKeHoach' (bản 11.72, báo cáo "Doanh thu ngành
-  // hàng theo MTD" — theo yêu cầu người dùng, mirror ĐÚNG
-  // 'doanhThuMtdKeHoach' ở trên nhưng đổi trục sang ngành hàng) — xem
-  // lib/doanhThuNganhHangMtdKeHoachRunner.js.
-  if (definition.sourceType === 'doanhThuNganhHangMtdKeHoach') {
+  // 'doanhThuMtdNHang' (bản 11.72, báo cáo "Doanh thu ngành hàng theo
+  // MTD" — theo yêu cầu người dùng, mirror ĐÚNG 'doanhThuMtdKeHoach' ở
+  // trên nhưng đổi trục sang ngành hàng) — xem
+  // lib/doanhThuNganhHangMtdKeHoachRunner.js. LƯU Ý: giá trị SourceType
+  // này PHẢI khớp ĐÚNG chuỗi dùng trong
+  // scripts/seedDoanhThuNganhHangMtdKeHoachReport.js (ban đầu dùng tên
+  // dài 'doanhThuNganhHangMtdKeHoach' — 27 ký tự, vượt
+  // app.ReportCatalog.SourceType VARCHAR(20), gây lỗi "String or binary
+  // data would be truncated" thật trên production — đã đổi ngắn lại).
+  if (definition.sourceType === 'doanhThuMtdNHang') {
     return runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues, pagination);
   }
   // 'phuHangCoreChiTiet'/'phuHangCoreRecap' (bản 11.34, báo cáo 4/4 "Báo

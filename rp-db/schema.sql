@@ -583,8 +583,16 @@ END
 --
 -- Bản 11.34 — 'phuHangCoreChiTiet'/'phuHangCoreRecap' (báo cáo "Phủ hàng
 -- Core", báo cáo 4/4 — scripts/seedPhuHangCoreReports.js).
+--
+-- Bản 11.72 — 'doanhThuMtdNHang' (báo cáo "Doanh thu ngành hàng theo
+-- MTD", scripts/seedDoanhThuNganhHangMtdKeHoachReport.js) — LẦN LẶP LẠI
+-- THỨ 4 CỦA LỖI RIÊNG (khác 3 lần trước là THIẾU giá trị trong whitelist):
+-- ban đầu đặt tên 'doanhThuNganhHangMtdKeHoach' (27 ký tự) — VỪA vượt độ
+-- dài cột SourceType VARCHAR(20) ở trên VỪA không có trong whitelist này,
+-- lỗi thật "String or binary data would be truncated" khi chạy script
+-- trên production — đã đổi tên ngắn lại còn 16 ký tự + thêm vào đây.
 ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
-    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap'));
+    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang'));
 GO
 
 IF OBJECT_ID('app.RoleReportAccess', 'U') IS NULL

@@ -230,7 +230,10 @@ thị báo cáo.
 `rp-server/scripts/seedDoanhThuNganhHangMtdKeHoachReport.js`,
 `bc-doanhthu-nganhhang-mtd.md`.
 **Sửa file**: `rp-server/lib/reportRunner.js` (thêm SourceType
-`doanhThuNganhHangMtdKeHoach`), `etl/server.js` (mount route
+`doanhThuMtdNHang` — ban đầu đặt `doanhThuNganhHangMtdKeHoach`, 27 ký tự,
+vượt `app.ReportCatalog.SourceType VARCHAR(20)` + không có trong CHECK
+constraint, gây lỗi truncate thật trên production, đã đổi ngắn lại và
+thêm vào whitelist `rp-db/schema.sql`), `etl/server.js` (mount route
 `/admin/sales-targets-doanhthu-nganhhang-mtd`), `etl/routes/admin/roles.js`
 (MENU_CATALOG), `etl-admin/src/App.jsx`/`etl-admin/src/components/Layout.jsx`
 (trang "Chỉ tiêu Doanh thu ngành hàng theo MTD"), `hướng_dẫn_báo_cáo.md`

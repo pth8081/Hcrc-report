@@ -207,6 +207,12 @@ GROUP BY m.STK_ID, d.DEPT_ID, dl.DEPT_NAME_U, CAST(m.TRAN_DATE AS DATE);
 tươi, Hoá phẩm, Tạp hoá, Đồ uống/Thuốc lá, Mỹ phẩm, Hoá chất, Giấy vệ
 sinh, Nông sản, Gia dụng, Thời trang, Phi thực phẩm khác, Vận chuyển).
 
+**File .sql riêng** (bản 11.74, trích ra cho đúng quy ước — trước đó CHỈ
+nằm ở đây dạng markdown, khiến checklist triển khai bản 11.74 BỎ SÓT
+không bảo chạy, gây lỗi "VIEW thiếu cột" thật trên production):
+`deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu-Nhập hàng theo Ngành hàng (DSMART16 trung tâm).sql`
+— SQL ở 2 file giống nhau, chạy 1 trong 2 đều được.
+
 ### VIEW Lịch sử (CSDL `DSMART16_EOM`)
 
 `SKU_DEF`/`DEPTLIST` **KHÔNG có** trên `DSMART16_EOM` (xác nhận qua
