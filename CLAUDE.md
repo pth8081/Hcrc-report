@@ -446,3 +446,51 @@ thật trên production — rủi ro thật đã xảy ra (bug bản 11.52 lọt
 khi người dùng tự phát hiện). Thêm 1 lớp review độc lập trước khi merge
 giúp bắt lỗi SỚM HƠN, ngay trong phiên làm việc, thay vì đợi người dùng
 phát hiện ở production.
+
+## Bất kỳ thao tác nào ảnh hưởng dữ liệu LỊCH SỬ của domain `doanhthu_chinhanh`/`giaodich_chinhanh` (4 báo cáo "Doanh thu cuối ngày") PHẢI CẢNH BÁO RÕ RÀNG trước, KHÔNG được để người dùng tự chạy như 1 bước deploy thường
+
+**Theo yêu cầu người dùng (01/12/2026, sau sự cố thật trên production) —
+nguyên văn: "sau này bạn đụng đến doanh thu, giao dịch lịch sử của 4 bc
+doanh thu cuối ngày bạn phải gửi cảnh báo cho mình nhé và ko nên đụng đến
+nhé, bạn làm như này là không đúng khi chạy prod rồi".**
+
+**Sự cố xảy ra**: hướng dẫn triển khai bản 11.68 liệt kê
+`node etl/scripts/resyncDoanhThuChinhanh.js --confirm`/
+`resyncGiaodichChinhanh.js --confirm` ở mục "Nếu cần số liệu chiến dịch
+CŨ hơn 40 ngày ngay lập tức" — dù đã ghi chú "NẶNG, có thể mất vài giờ,
+tạm trống số liệu nhiều báo cáo khác trong lúc chạy", cách trình bày vẫn
+đọc như 1 BƯỚC TUỲ CHỌN bình thường trong quy trình deploy — người dùng
+chạy luôn trên production, 2 script này XOÁ TOÀN BỘ dữ liệu domain rồi
+đặt lại watermark về EPOCH để quét lại từ đầu (~93 tháng dữ liệu lịch
+sử), khiến "Cùng kỳ năm trước"/"Tỷ lệ % LFL" của CẢ 4 báo cáo "Doanh thu
+cuối ngày" (đọc TRỰC TIẾP domain này qua `dateOffsetYears: -1`) TRỐNG
+HOÀN TOÀN trên production trong lúc job "Lịch sử (DSMART16_EOM)" quét lại
+— ảnh hưởng thật, không phải giả định.
+
+**BẮT BUỘC từ nay về sau**, với MỌI thao tác (script/SQL/hướng dẫn triển
+khai) có khả năng:
+- XOÁ hoặc reset watermark dữ liệu đã đồng bộ của domain
+  `doanhthu_chinhanh`/`giaodich_chinhanh`/`doanhthu_chinhanh_thanhvien`/
+  `giaodich_chinhanh_thanhvien` (nguồn của 4 báo cáo "Doanh thu cuối
+  ngày" — HCRC/LĐTĐ × gốc/Thành viên), HOẶC
+- Bất kỳ domain/VIEW/job nào khác người dùng xác nhận là "lịch sử" quan
+  trọng tương tự:
+
+1. **KHÔNG liệt kê lệnh đó như 1 bước deploy bình thường trong hướng dẫn
+   triển khai** (dù có ghi "tuỳ chọn"/"nếu cần") — PHẢI tách riêng thành
+   1 CẢNH BÁO RÕ RÀNG, nổi bật, giải thích ĐÚNG hậu quả thật (báo cáo nào
+   sẽ trống, trống bao lâu, ảnh hưởng gì) — KHÔNG để người dùng tự đọc
+   lướt qua rồi chạy như bước thường.
+2. **PHẢI hỏi xác nhận TRỰC TIẾP** (không chỉ ghi trong tài liệu) trước
+   khi đề xuất/hướng dẫn chạy — nêu rõ thời điểm NÀO nên chạy (vd ngoài
+   giờ cao điểm, báo trước cho người xem báo cáo) để giảm thiểu ảnh hưởng
+   production.
+3. **ƯU TIÊN KHÔNG đề xuất chạy lại toàn bộ lịch sử** nếu có cách khác ít
+   rủi ro hơn đạt được mục đích (vd chỉ cần measure MỚI cho dữ liệu GẦN
+   ĐÂY thì dùng `RescanLookbackDays`/resync phạm vi hẹp — xem các script
+   `resync*Live.js` — thay vì resync toàn bộ lịch sử).
+
+**Lý do**: dữ liệu lịch sử của 4 báo cáo "Doanh thu cuối ngày" là dữ liệu
+NHẠY CẢM, đội Lãnh đạo Tập đoàn xem trực tiếp — mất dữ liệu dù chỉ TẠM
+THỜI (vài giờ trong lúc resync) vẫn là sự cố thật trên production, không
+được coi nhẹ như 1 bước deploy tuỳ chọn thông thường.
