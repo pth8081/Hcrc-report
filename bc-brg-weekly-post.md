@@ -354,26 +354,39 @@ bán lẻ thực tế"/"Số lượng Bill bán lẻ" ở sheet "Theo siêu th�
 đang lấy nhầm số GỘP CHUNG bán lẻ+bán buôn)**:
 1. DBA chạy lại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh
    thu-Giao dịch chi nhánh (Script A+B, DSMART16 + DSMART16_EOM).sql" —
-   CHỈ CẦN chạy lại **Script A** (phần đầu file, `USE DSMART16`) trên CSDL
-   `DSMART16` (an toàn, `CREATE OR ALTER`, chỉ thêm cột mới). **KHÔNG BẮT
-   BUỘC** chạy lại Script B/stored procedure trên `DSMART16_EOM` ngay —
-   job "Lịch sử" tự gọi lại `sp_HCRC_RebuildDoanhThuView` theo lịch sẵn có
-   (đọc "BẢO TRÌ LÂU DÀI" trong file đó) — nhưng nếu muốn có ngay cho dữ
-   liệu lịch sử, chạy thủ công `EXEC dbo.sp_HCRC_RebuildDoanhThuView;`
-   trên `DSMART16_EOM` sau khi đã cập nhật procedure (chạy cả khối "BẢO
-   TRÌ LÂU DÀI" 1 lần nếu procedure cũ chưa có 2 cột mới).
-2. `cd etl && node scripts/seedLdtdHcrcSync.js` (cập nhật lại 4 job đồng
+   chạy **Script A** (phần đầu file, `USE DSMART16`) trên CSDL `DSMART16`
+   (an toàn, `CREATE OR ALTER`, chỉ thêm cột mới).
+2. DBA chạy TIẾP **Script B + khối "BẢO TRÌ LÂU DÀI"** (cập nhật lại CODE
+   lưu trong `sp_HCRC_RebuildDoanhThuView`) rồi
+   `EXEC dbo.sp_HCRC_RebuildDoanhThuView;` trên CSDL `DSMART16_EOM` —
+   **BẮT BUỘC làm NGAY ở bước này, KHÔNG để "sau"/"đợi job Lịch sử tự gọi
+   lại theo lịch"**: bước 3 dưới đây (`seedLdtdHcrcSync.js`) gọi
+   `assertViewReady()` kiểm tra schema LIVE (không cache) của CẢ 4 job
+   TRƯỚC KHI ghi job nào — nếu `DSMART16_EOM` chưa có 2 cột mới (vì bước
+   này chưa chạy), script sẽ lỗi ngay ở job "Lịch sử" và DỪNG LẠI, khiến
+   CẢ 2 job "Live" (dù VIEW trên `DSMART16` ở bước 1 đã đúng) cũng KHÔNG
+   được cập nhật — bỏ qua bước này làm bước 3 không áp dụng được gì hết,
+   không chỉ riêng phần EOM.
+3. `cd etl && node scripts/seedLdtdHcrcSync.js` (cập nhật lại 4 job đồng
    bộ domain `doanhthu_chinhanh`/`giaodich_chinhanh`, thêm 2 measure mới
    `doanhThuBanLe`/`SoGiaoDichBanLe` vào `DimensionColumnsJson`).
-3. `pm2 restart hcrc-rp-server` (nạp lại `lib/brgWeeklyPostCore.js`).
+4. `pm2 restart hcrc-rp-server` (nạp lại `lib/brgWeeklyPostCore.js`).
 
-**KHÔNG cần resync thủ công** — cả 4 job đều có `RescanLookbackDays` > 0
-(7 ngày job "Live", 40 ngày job "Lịch sử"), TỰ quét lại đúng khoảng đó
-MỖI LẦN CHẠY (không chỉ 1 lần) — 2 measure mới tự xuất hiện trong vài
-ngày tới mà không cần làm gì thêm. Nếu cần SỐ LIỆU CHIẾN DỊCH CŨ (ngoài
-~40 ngày gần nhất) ngay lập tức, chạy thêm (CHẬM, có thể mất VÀI GIỜ,
-tạm trống số liệu "Doanh thu tổng hợp HCRC"/"Top 5 chi nhánh" khác trong
-lúc chạy — xem cảnh báo ngay trong 2 file này):
+**Resync thủ công**: CHỈ 3/4 job có `RescanLookbackDays` > 0 ("Doanh thu
+chi nhánh - Live": 7 ngày; cả 2 job "Lịch sử (DSMART16_EOM)": 40 ngày) —
+3 job này TỰ quét lại đúng khoảng đó MỖI LẦN CHẠY (không chỉ 1 lần), 2
+measure mới tự xuất hiện trong vài ngày tới mà không cần làm gì thêm.
+RIÊNG job **"Giao dịch chi nhánh - Live (DSMART16)"** KHÔNG có
+`RescanLookbackDays` (mặc định 0) — measure mới `SoGiaoDichBanLe` sẽ
+KHÔNG tự backfill cho dữ liệu gần đây đã đồng bộ trước đó; nếu cần số
+liệu "Số lượng Bill bán lẻ" đúng NGAY, chạy thêm riêng job này:
+```
+node etl/scripts/resyncGiaodichChinhanhLive.js --confirm
+```
+Nếu cần SỐ LIỆU CHIẾN DỊCH CŨ (ngoài ~40 ngày gần nhất) ngay lập tức,
+chạy thêm (CHẬM, có thể mất VÀI GIỜ, tạm trống số liệu "Doanh thu tổng
+hợp HCRC"/"Top 5 chi nhánh" khác trong lúc chạy — xem cảnh báo ngay
+trong 2 file này):
 ```
 node etl/scripts/resyncDoanhThuChinhanh.js --confirm
 node etl/scripts/resyncGiaodichChinhanh.js --confirm

@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.69 — SỬA LỖI THẬT: "Ngày nhập cuối" (Core stock = 0) bỏ sót mã giao dịch 133
+
+**Bối cảnh**: cột "Ngày nhập cuối" chỉ lọc mã `333`, bỏ sót `133` (nhập
+hàng mua riêng) — mã hàng chỉ từng nhập qua kênh này luôn hiện trống.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` — CHỈ VẬY, không cần chạy script/VIEW/
+   resync nào (sửa code JS thuần, domain đã có sẵn dữ liệu `133`).
+
+**Kiểm tra**: mở "Core stock = 0 (Mart)"/"(Minimart)" — cột "Ngày nhập
+cuối" phải có số liệu.
+
+Xem "VERSION.md" mục bản 11.69.
+
+---
+
 ## 11.68 — SỬA LỖI THẬT: "Tổng doanh thu bán lẻ thực tế"/"Số lượng Bill bán lẻ" ở BRG Weekly Post vẫn gộp bán buôn
 
 **Bối cảnh**: rà soát theo yêu cầu người dùng, phát hiện 3 cột "Theo siêu
@@ -21,23 +38,38 @@ thị" của BRG Weekly Post đọc nhầm measure gộp chung bán lẻ+bán bu
 nhãn ghi "bán lẻ". Đã thêm 2 measure mới riêng, KHÔNG đổi measure cũ
 (nhiều báo cáo khác dùng đúng số gộp chung cho mục đích khác).
 
-**Các bước**:
+**Các bước (ĐÚNG THỨ TỰ — bước 2 BẮT BUỘC, KHÔNG phải tuỳ chọn)**:
 1. `git pull origin main`.
 2. DBA chạy lại **Script A** (phần đầu file, `USE DSMART16`) trong
    "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu-Giao dịch
    chi nhánh (Script A+B, DSMART16 + DSMART16_EOM).sql" trên CSDL
    `DSMART16` (an toàn, `CREATE OR ALTER`, chỉ thêm cột mới).
-   - Tuỳ chọn: nếu muốn `DSMART16_EOM` có 2 cột mới NGAY (không đợi lịch
-     tự chạy lại), chạy thêm khối "BẢO TRÌ LÂU DÀI" (cập nhật
-     `sp_HCRC_RebuildDoanhThuView`) rồi `EXEC dbo.sp_HCRC_RebuildDoanhThuView;`
-     trên `DSMART16_EOM`.
-3. `cd etl && node scripts/seedLdtdHcrcSync.js` (cập nhật 4 job đồng bộ
+3. DBA chạy tiếp **Script B + khối "BẢO TRÌ LÂU DÀI"** (cập nhật lại
+   CODE lưu trong `sp_HCRC_RebuildDoanhThuView`) rồi
+   `EXEC dbo.sp_HCRC_RebuildDoanhThuView;` trên CSDL `DSMART16_EOM` —
+   **BẮT BUỘC làm NGAY ở bước này, không để "sau"/"đợi lịch tự chạy"**:
+   bước 4 (`seedLdtdHcrcSync.js`) gọi `assertViewReady()` kiểm tra schema
+   LIVE của CẢ 4 job TRƯỚC KHI ghi job nào — nếu `DSMART16_EOM` chưa có
+   2 cột mới, script sẽ lỗi ngay ở job "Lịch sử" và DỪNG LẠI, khiến CẢ 2
+   job "Live" (dù VIEW trên `DSMART16` ở bước 2 đã đúng) cũng KHÔNG được
+   cập nhật — bỏ qua bước này làm bước 4 không áp dụng được gì hết, không
+   chỉ riêng phần EOM.
+4. `cd etl && node scripts/seedLdtdHcrcSync.js` (cập nhật 4 job đồng bộ
    domain `doanhthu_chinhanh`/`giaodich_chinhanh`, thêm measure mới).
-4. `pm2 restart hcrc-rp-server`.
+5. `pm2 restart hcrc-rp-server`.
 
-**KHÔNG cần resync thủ công** — 4 job có `RescanLookbackDays` > 0 (7/40
-ngày), tự quét lại trong vài ngày tới. Nếu cần ngay cho chiến dịch CŨ hơn
-40 ngày, chạy thêm (NẶNG, có thể mất vài giờ):
+**Resync thủ công**: CHỈ 3/4 job có `RescanLookbackDays` > 0 ("Doanh thu
+chi nhánh - Live": 7 ngày; cả 2 job "Lịch sử (DSMART16_EOM)": 40 ngày) —
+3 job này tự quét lại trong vài ngày tới, không cần làm gì thêm. RIÊNG
+job **"Giao dịch chi nhánh - Live (DSMART16)"** KHÔNG có
+`RescanLookbackDays` (mặc định 0) — measure mới `SoGiaoDichBanLe` sẽ
+KHÔNG tự backfill cho dữ liệu gần đây đã đồng bộ trước đó; nếu cần số
+liệu "Số lượng Bill bán lẻ" đúng NGAY, chạy thêm riêng job này:
+```
+node etl/scripts/resyncGiaodichChinhanhLive.js --confirm
+```
+Nếu cần số liệu chiến dịch CŨ hơn 40 ngày ngay lập tức (NẶNG, có thể mất
+vài giờ, tạm trống số liệu nhiều báo cáo khác trong lúc chạy):
 ```
 node etl/scripts/resyncDoanhThuChinhanh.js --confirm
 node etl/scripts/resyncGiaodichChinhanh.js --confirm

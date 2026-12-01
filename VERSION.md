@@ -52,6 +52,38 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.69 — SỬA LỖI THẬT: "Ngày nhập cuối" (Core stock = 0) bỏ sót mã giao dịch 133
+
+**Theo yêu cầu người dùng**, kèm file Excel export thật — "Ngày nhập
+cuối" vẫn thiếu/sai sau bản 11.61/11.64 — xác nhận: *"Ngày nhập cuối
+theo mã hàng là ở STRANS, loại GD là 133 và 333"*.
+
+**Nguyên nhân**: hàm `loadLatestReceivedDateByEntity()`
+(`rp-server/lib/donDatHangTonKhoHelper.js`, bản 11.61) CHỈ lọc
+`LoaiGiaoDich = '333'` (nhập hàng mua CHUNG qua Fuji), BỎ SÓT `'133'`
+(nhập hàng mua RIÊNG) — xem `bc-don-dat-hang.md`: `130`=Đặt hàng mua
+riêng, `133`=NHẬP HÀNG mua riêng, `330`=Đặt hàng mua chung, `333`=NHẬP
+HÀNG mua chung. Mã hàng CHỈ TỪNG nhập qua kênh "mua riêng" (133) trước
+bản này LUÔN hiện "Ngày nhập cuối" trống dù đã nhập thật.
+
+**Sửa**: đổi `LoaiGiaoDich = '333'` thành `LoaiGiaoDich IN ('133','333')`
+— mirror ĐÚNG `transCode: ['133','333']` đã dùng cho báo cáo "Đơn nhập
+hàng" (`bc-don-nhap-hang`). Index composite bản 11.64
+(`IX_ReportFacts_LoaiGiaoDich_MaDiem_MaHangHienThi`) VẪN dùng được cho
+truy vấn `IN (...)` này, KHÔNG cần đổi index. KHÔNG đổi VIEW/domain nào
+(domain `don_dat_hang` ĐÃ CÓ SẴN dữ liệu `133` từ trước, chỉ là code
+query chưa đọc tới) — chỉ sửa code JS, KHÔNG cần resync.
+
+**Sửa file**: `rp-server/lib/donDatHangTonKhoHelper.js`,
+`bc-core-ton-kho-0.md`.
+
+**Triển khai**: CHỈ cần `pm2 restart hcrc-rp-server` — KHÔNG cần chạy lại
+script seed/VIEW/resync nào (domain đã có sẵn dữ liệu, chỉ đổi cách đọc).
+
+**Kiểm tra**: mở "Core stock = 0 (Mart)"/"(Minimart)" — cột "Ngày nhập
+cuối" phải có số liệu (không còn trống toàn bộ), kể cả với mã hàng chỉ
+từng nhập qua kênh "mua riêng".
+
 ## 11.68 — SỬA LỖI THẬT: "Tổng doanh thu bán lẻ thực tế"/"Số lượng Bill bán lẻ" ở BRG Weekly Post vẫn gộp bán buôn
 
 **Theo yêu cầu người dùng** ("vào báo cáo của marketing tôi đã bảo bạn là
@@ -94,16 +126,33 @@ DSMART16 + DSMART16_EOM).sql", "báo cáo doanh thu cuối ngày.md" (tài
 liệu gốc, VIEW SQL copy nguyên văn từ đây), `etl/scripts/seedLdtdHcrcSync.js`,
 `rp-server/lib/brgWeeklyPostCore.js`, `bc-brg-weekly-post.md`.
 
-**Triển khai**: (1) DBA chạy lại Script A (phần `USE DSMART16`) trong
-file VIEW trên CSDL `DSMART16`; (2) `node etl/scripts/seedLdtdHcrcSync.js`
-(thư mục `etl/`); (3) `pm2 restart hcrc-rp-server`. KHÔNG cần resync thủ
-công — 4 job đồng bộ domain `doanhthu_chinhanh`/`giaodich_chinhanh` đều
-có `RescanLookbackDays` > 0, TỰ quét lại đúng khoảng gần đây MỖI LẦN
-CHẠY (không chỉ 1 lần) — 2 measure mới tự xuất hiện trong vài ngày mà
-không cần làm gì thêm (script `resyncDoanhThuChinhanh.js`/
-`resyncGiaodichChinhanh.js` ĐÃ CÓ SẴN, chỉ cần dùng nếu cần số liệu
-chiến dịch CŨ hơn 40 ngày ngay lập tức — nặng, có thể mất vài giờ, tạm
-trống số liệu nhiều báo cáo khác trong lúc chạy).
+**Triển khai (ĐÚNG THỨ TỰ — BẮT BUỘC, không phải tuỳ chọn)**: (1) DBA
+chạy lại Script A (phần `USE DSMART16`) trong file VIEW trên CSDL
+`DSMART16`; (2) DBA chạy lại Script B + block "BẢO TRÌ LÂU DÀI" (cập
+nhật lại CODE lưu trong stored procedure `sp_HCRC_RebuildDoanhThuView`)
+rồi `EXEC dbo.sp_HCRC_RebuildDoanhThuView;` trên CSDL `DSMART16_EOM` —
+**BƯỚC NÀY KHÔNG ĐƯỢC BỎ QUA/LÀM SAU**: `seedLdtdHcrcSync.js` gọi
+`assertViewReady()` kiểm tra schema LIVE (không cache) của CẢ 4 job
+TRƯỚC KHI ghi job nào — nếu VIEW trên `DSMART16_EOM` chưa có 2 cột mới
+(vì chưa chạy bước này), script sẽ `process.exit(1)` ngay ở job
+"Lịch sử" và DỪNG LẠI TRƯỚC KHI kịp cập nhật CẢ 2 job "Live" (dù VIEW
+Live trên `DSMART16` đã đúng từ bước 1) — bỏ qua bước 2 khiến TOÀN BỘ
+bước 3 không áp dụng được gì, không chỉ riêng phần EOM; (3)
+`node etl/scripts/seedLdtdHcrcSync.js` (thư mục `etl/`); (4)
+`pm2 restart hcrc-rp-server`. Về resync thủ công: CHỈ 3/4 job có
+`RescanLookbackDays` > 0 (Doanh thu chi nhánh - Live: 7 ngày; cả 2 job
+"Lịch sử (DSMART16_EOM)": 40 ngày) — 3 job này tự quét lại đúng khoảng
+gần đây MỖI LẦN CHẠY, 2 measure mới tự xuất hiện trong vài ngày mà
+không cần làm gì thêm. RIÊNG job **"Giao dịch chi nhánh - Live
+(DSMART16)"** KHÔNG có `RescanLookbackDays` (mặc định 0) — measure mới
+`SoGiaoDichBanLe` sẽ KHÔNG tự backfill cho dữ liệu gần đây đã đồng bộ
+trước đó; nếu cần số liệu "Số lượng Bill bán lẻ" đúng ngay (không đợi
+dữ liệu MỚI phát sinh tự chảy vào), chạy thêm
+`node etl/scripts/resyncGiaodichChinhanhLive.js --confirm` (riêng cho
+job này). Script `resyncDoanhThuChinhanh.js`/`resyncGiaodichChinhanh.js`
+(bản ĐẦY ĐỦ, reset toàn bộ lịch sử) chỉ cần dùng nếu cần số liệu chiến
+dịch CŨ hơn 40 ngày ngay lập tức — nặng, có thể mất vài giờ, tạm trống
+số liệu nhiều báo cáo khác trong lúc chạy.
 
 ## 11.67 — Báo cáo mới "BC thay đổi GBKM" (sheet PMH còn thiếu, giải quyết bằng dữ liệu đã có sẵn)
 
