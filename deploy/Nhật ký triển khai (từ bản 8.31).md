@@ -14,6 +14,29 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.72 — Báo cáo MỚI "Doanh thu ngành hàng theo MTD" (Báo cáo vận hành)
+
+**Bối cảnh**: báo cáo mới theo yêu cầu người dùng — mirror "Theo dõi
+doanh thu MTD theo kế hoạch" nhưng đổi trục sang ngành hàng, Chỉ tiêu
+nhập theo siêu thị+ngành hàng rồi cộng dồn — xem VERSION.md mục 11.72 +
+`bc-doanhthu-nganhhang-mtd.md`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-etl` (mount route `/admin/sales-targets-doanhthu-nganhhang-mtd` mới).
+3. `pm2 restart hcrc-rp-server` (nạp `lib/doanhThuNganhHangMtdKeHoachRunner.js`).
+4. `cd rp-server && node scripts/seedDoanhThuNganhHangMtdKeHoachReport.js`.
+5. Hệ thống → Phân quyền (rp-user): gán quyền xem `bc-doanhthu-nganhhang-mtd`.
+6. etl-admin → Vai trò: gán quyền SỬA menu `sales-targets-doanhthu-nganhhang-mtd`.
+7. etl-admin → "Chỉ tiêu Doanh thu ngành hàng theo MTD" → tải file mẫu MỚI
+   (KHÔNG dùng `mau-sales-targets-doanhthu-mtd.xlsx` cũ) → điền Chỉ tiêu.
+
+**Kiểm tra**: mở "Doanh thu ngành hàng theo MTD" — thấy dòng "Tổng toàn
+ngành hàng" ở đầu bảng + chi tiết từng ngành hàng, cột "Thực đạt" tự có
+số ngay (không cần nhập Chỉ tiêu).
+
+---
+
 ## 11.71 — SỬA LỖI THẬT: "Ngày nhập cuối"/"Chờ nhập (NCC)"/"Đã nhập hôm nay (NCC)" LUÔN trống — khoá tra sai SKU_ID thay vì SKU_CODE
 
 **Bối cảnh**: 4 lần sửa trước (11.61/11.64/11.69/11.70) đều sửa ĐÚNG 1

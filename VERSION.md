@@ -52,6 +52,59 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.72 — Báo cáo MỚI "Doanh thu ngành hàng theo MTD" (Báo cáo vận hành)
+
+**Theo yêu cầu người dùng** — "Thêm phần báo cáo doanh thu ngành hàng
+theo TMD của vận hành" — mirror cấu trúc báo cáo "Theo dõi doanh thu MTD
+theo kế hoạch" (`bc-doanhthu-mtd-all`, xem `bc-doanhthu-mtd-ke-hoach.md`)
+nhưng đổi trục từ SIÊU THỊ sang NGÀNH HÀNG — xem
+`bc-doanhthu-nganhhang-mtd.md` cho đầy đủ.
+
+**Xác nhận qua AskUserQuestion**: (1) cần ĐỦ cột phong phú như báo cáo
+gốc (Ước thực hiện cuối tháng, GAP 80%, so M-1/N-1) — không chỉ bộ cột
+cơ bản; (2) Chỉ tiêu nhập THEO TỪNG SIÊU THỊ + ngành hàng (không phải
+company-wide), rồi CỘNG DỒN mọi siêu thị về 1 dòng/ngành hàng khi hiển
+thị báo cáo.
+
+**Thiết kế**:
+- Mỗi dòng = 1 NGÀNH HÀNG (DEPT_ID), cộng dồn Thực đạt/Chỉ tiêu qua MỌI
+  siêu thị — 1 dòng tổng hợp "Tổng toàn ngành hàng" ở đầu bảng (KHÔNG có
+  NSO/LFL — khái niệm phân loại siêu thị, không áp dụng ngành hàng).
+- "Thực đạt" (Bán lẻ/Bán buôn/Tổng) + so (M-1)/(N-1) — domain ĐÃ CÓ
+  `doanhthu_nganhhang` (CÙNG domain báo cáo gốc dùng tách Bán lẻ/B2B),
+  cộng dồn theo DEPT_ID (NGƯỢC chiều cộng dồn STK_ID của báo cáo gốc).
+  "Tổng" = Bán lẻ + Bán buôn tự cộng (domain `doanhthu_chinhanh` của báo
+  cáo gốc khoá BU_ID, KHÔNG có Dimension ngành hàng nên không dùng được).
+- "Chỉ tiêu" CHỈ 2 ô nhập Bán lẻ/Bán buôn (KHÔNG có ô Tổng riêng như báo
+  cáo gốc — theo đúng yêu cầu người dùng) — domain MỚI
+  `sales-targets-doanhthu-nganhhang-mtd` (etl-admin, format "generic" ĐÃ
+  CÓ SẴN cơ chế 3 cột khoá MaSieuThi+Thang+MaNganhHang, KHÔNG viết code
+  import mới — xem `etl/lib/salesTargetsImport.js:parseGenericShape()`).
+- BỎ "Bill" (không có Dimension ngành hàng ở domain `giaodich_chinhanh`)
+  và CTTV/Horeca/Khách buôn (không có khái niệm tương đương theo ngành
+  hàng, chỉ có ở báo cáo theo siêu thị).
+
+**Sửa file MỚI**: `rp-server/lib/doanhThuNganhHangMtdKeHoachRunner.js`,
+`rp-server/scripts/seedDoanhThuNganhHangMtdKeHoachReport.js`,
+`bc-doanhthu-nganhhang-mtd.md`.
+**Sửa file**: `rp-server/lib/reportRunner.js` (thêm SourceType
+`doanhThuNganhHangMtdKeHoach`), `etl/server.js` (mount route
+`/admin/sales-targets-doanhthu-nganhhang-mtd`), `etl/routes/admin/roles.js`
+(MENU_CATALOG), `etl-admin/src/App.jsx`/`etl-admin/src/components/Layout.jsx`
+(trang "Chỉ tiêu Doanh thu ngành hàng theo MTD"), `hướng_dẫn_báo_cáo.md`
+(danh mục báo cáo).
+
+**Triển khai**: (1) `git pull origin main`; (2) `pm2 restart hcrc-etl`
+(mount route mới); (3) `pm2 restart hcrc-rp-server` (nạp runner mới); (4)
+`cd rp-server && node scripts/seedDoanhThuNganhHangMtdKeHoachReport.js`;
+(5) gán quyền xem báo cáo (rp-user) + quyền sửa menu Chỉ tiêu (etl-admin)
+— xem `bc-doanhthu-nganhhang-mtd.md` mục 3 đầy đủ.
+
+**⚠️ LƯU Ý khi nhập Chỉ tiêu**: file mẫu CŨ
+(`mau-sales-targets-doanhthu-mtd.xlsx`, để trống MaSieuThi, chỉ có
+`ChiTieuDoanhThu`) KHÔNG DÙNG ĐƯỢC cho domain này — tải file mẫu MỚI ngay
+trên trang etl-admin, điền ĐỦ `MaSieuThi`+`ChiTieuBanLe`+`ChiTieuBanBuon`.
+
 ## 11.71 — SỬA LỖI THẬT: "Ngày nhập cuối"/"Chờ nhập (NCC)"/"Đã nhập hôm nay (NCC)" LUÔN trống — khoá tra sai SKU_ID thay vì SKU_CODE
 
 **Theo báo cáo người dùng** kèm ảnh chụp thật production — báo cáo "Core

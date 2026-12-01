@@ -222,6 +222,29 @@ app.use('/admin/sales-targets-doanhthu-mtd', createSalesTargetsRouter(
   [{ key: 'ChiTieuDoanhThu', sample: 2000000000 }],
   false
 ));
+// Chỉ tiêu "Doanh thu ngành hàng theo MTD" (bản 11.72, báo cáo vận hành
+// MỚI, theo yêu cầu người dùng — "Thêm phần báo cáo doanh thu ngành hàng
+// theo TMD của vận hành", xác nhận qua AskUserQuestion: Chỉ tiêu nhập
+// THEO TỪNG SIÊU THỊ + ngành hàng — KHÁC domain "theo ngành hàng" khác ở
+// trên (company-wide, genericNoStoreCode=true) — xem
+// rp-server/bc-doanhthu-nganhhang-mtd.md). Target THEO TỪNG SIÊU THỊ (giữ
+// cột MaSieuThi, genericNoStoreCode=false, ĐÚNG mẫu
+// 'sales-targets-doanhthu-mtd' ở trên) + MaNganhHang (BẮT BUỘC, parseGenericShape()
+// tự ghép EntityCode="<MaSieuThi>_<MaNganhHang>") — report runner cộng dồn
+// MỌI siêu thị về 1 dòng/ngành hàng. CHỈ 2 chỉ tiêu Bán lẻ/Bán buôn (KHÔNG
+// có ChiTieuDoanhThu/Tổng riêng — "Tổng" LUÔN tự cộng = Bán lẻ + Bán buôn,
+// theo đúng yêu cầu người dùng, bản 11.72) + 2 cột "Ước thực hiện cuối
+// tháng" TUỲ CHỌN (mirror 'sales-targets-doanhthu-mtd').
+app.use('/admin/sales-targets-doanhthu-nganhhang-mtd', createSalesTargetsRouter(
+  'sales-targets-doanhthu-nganhhang-mtd', 'sales-targets-doanhthu-nganhhang-mtd', undefined, 'generic',
+  [
+    { key: 'ChiTieuBanLe', sample: 1000000000 },
+    { key: 'ChiTieuBanBuon', sample: 500000000 },
+    { key: 'UocThucHienBanLe', sample: 1050000000 },
+    { key: 'UocThucHienBanBuon', sample: 520000000 }
+  ],
+  false
+));
 app.use('/admin/diem-stk-mapping', adminDiemStkMappingRoutes);
 app.use('/admin/promo-campaigns', adminPromoCampaignsRoutes);
 app.use('/admin/nso-stores', adminNsoStoresRoutes);

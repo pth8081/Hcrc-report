@@ -30,7 +30,7 @@ import AccountPage from './pages/AccountPage';
 // MENU_CATALOG) — trước đây thiếu roles/log/audit-log, khiến 1 tài khoản
 // CHỈ được cấp 1 trong các trang này bị điều hướng về '/dashboard' (trang
 // không thấy được) ngay sau đăng nhập thay vì vào đúng trang mình có quyền.
-const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'nso-stores', 'core-item-list', 'stock-alert-thresholds', 'log', 'audit-log', 'users', 'roles', 'huong-dan'];
+const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-nganhhang-mtd', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'nso-stores', 'core-item-list', 'stock-alert-thresholds', 'log', 'audit-log', 'users', 'roles', 'huong-dan'];
 
 function IndexRedirect() {
   const { can } = useAuth();
@@ -86,6 +86,14 @@ export default function App() {
               rp-server/bc-doanhthu-mtd-ke-hoach.md. */}
           <Route path="/sales-targets-doanhthu-mtd" element={
             <SalesTargetsPage menuCode="sales-targets-doanhthu-mtd" apiBase="/sales-targets-doanhthu-mtd" title="Chỉ tiêu Doanh thu MTD theo kế hoạch" />
+          } />
+          {/* Bản 11.72 — Chỉ tiêu "Doanh thu ngành hàng theo MTD" (báo cáo
+              vận hành MỚI), THEO TỪNG SIÊU THỊ + ngành hàng (giữ cột
+              MaSieuThi, BẮT BUỘC thêm MaNganhHang — KHÁC domain
+              "...nganhhang-dt" ở trên, công ty-wide không tách siêu thị) —
+              xem rp-server/bc-doanhthu-nganhhang-mtd.md. */}
+          <Route path="/sales-targets-doanhthu-nganhhang-mtd" element={
+            <SalesTargetsPage menuCode="sales-targets-doanhthu-nganhhang-mtd" apiBase="/sales-targets-doanhthu-nganhhang-mtd" title="Chỉ tiêu Doanh thu ngành hàng theo MTD" />
           } />
           <Route path="/diem-stk-mapping" element={<DiemStkMappingPage />} />
           <Route path="/promo-campaigns" element={<PromoCampaignsPage />} />

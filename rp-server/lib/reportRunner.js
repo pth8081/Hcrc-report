@@ -26,6 +26,7 @@ const { runBrgPostDetailReport } = require('./brgPostDetailRunner');
 const { runBrgWeeklyPostReport } = require('./brgWeeklyPostRunner');
 const { runDioNganhHangReport } = require('./dioNganhHangRunner');
 const { runDoanhThuMtdKeHoachReport } = require('./doanhThuMtdKeHoachRunner');
+const { runDoanhThuNganhHangMtdKeHoachReport } = require('./doanhThuNganhHangMtdKeHoachRunner');
 const { runPhuHangCoreChiTietReport, runPhuHangCoreRecapReport } = require('./phuHangCoreRunner');
 const { assignSttIfPresent } = require('./reportCellFormat');
 
@@ -197,6 +198,13 @@ async function runDefinition(definition, filterValues, pagination) {
   // nhỏ" như lúc mới viết, đúng mẫu dioNganhHang/brgWeeklyPost).
   if (definition.sourceType === 'doanhThuMtdKeHoach') {
     return runDoanhThuMtdKeHoachReport(definition, filterValues, pagination);
+  }
+  // 'doanhThuNganhHangMtdKeHoach' (bản 11.72, báo cáo "Doanh thu ngành
+  // hàng theo MTD" — theo yêu cầu người dùng, mirror ĐÚNG
+  // 'doanhThuMtdKeHoach' ở trên nhưng đổi trục sang ngành hàng) — xem
+  // lib/doanhThuNganhHangMtdKeHoachRunner.js.
+  if (definition.sourceType === 'doanhThuNganhHangMtdKeHoach') {
+    return runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues, pagination);
   }
   // 'phuHangCoreChiTiet'/'phuHangCoreRecap' (bản 11.34, báo cáo 4/4 "Báo
   // cáo vận hành" mới, theo yêu cầu người dùng — CHỈ 2 sheet "Chi

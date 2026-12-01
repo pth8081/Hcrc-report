@@ -1,0 +1,291 @@
+// lib/doanhThuNganhHangMtdKeHoachRunner.js — SourceType='doanhThuNganhHangMtdKeHoach':
+// báo cáo "Doanh thu ngành hàng theo MTD" (bản 11.72, nhóm "Báo cáo vận
+// hành", theo yêu cầu người dùng — "Thêm phần báo cáo doanh thu ngành hàng
+// theo TMD của vận hành") — xem bc-doanhthu-nganhhang-mtd.md.
+//
+// MIRROR CẤU TRÚC "Theo dõi doanh thu MTD theo kế hoạch"
+// (lib/doanhThuMtdKeHoachRunner.js, xem file đó cho bối cảnh đầy đủ) —
+// CHỈ ĐỔI TRỤC từ SIÊU THỊ sang NGÀNH HÀNG:
+//   - Mỗi dòng = 1 NGÀNH HÀNG (DEPT_ID), CỘNG DỒN Thực đạt/Chỉ tiêu qua
+//     MỌI siêu thị (không phải 1 dòng/siêu thị như báo cáo gốc).
+//   - 1 dòng tổng hợp "Tổng toàn ngành hàng" Ở ĐẦU bảng (= tổng mọi ngành
+//     hàng) — KHÔNG có NSO/LFL (khái niệm phân loại SIÊU THỊ, không áp
+//     dụng cho trục ngành hàng).
+//   - BỎ "Bill"/CTTV/Horeca/Khách buôn — "Bill" (số giao dịch) không có ý
+//     nghĩa theo ngành hàng (1 giao dịch có thể gồm NHIỀU ngành hàng khác
+//     nhau, domain `giaodich_chinhanh` cũng không có Dimension ngành
+//     hàng); CTTV/Horeca/Khách buôn là 3 thành phần B2B riêng của báo cáo
+//     theo siêu thị (file mẫu gốc), không có khái niệm tương đương theo
+//     ngành hàng — báo lại nếu sau này cần.
+//
+// NGUỒN DỮ LIỆU — PHẦN TỰ ĐỘNG:
+//   - "Thực đạt" (Tổng/Bán lẻ/Bán buôn) — domain ĐÃ CÓ `doanhthu_nganhhang`
+//     (1 dòng/siêu thị/NGÀNH HÀNG/ngày, measure DoanhThuBanLe/
+//     DoanhThuBanBuon — xem lib/doanhThuMtdKeHoachRunner.js mục 2b) — CỘNG
+//     DỒN theo DEPT_ID (bỏ STK_ID, NGƯỢC chiều cộng dồn của báo cáo gốc).
+//     "Tổng" = Bán lẻ + Bán buôn (KHÔNG có nguồn "Tổng" riêng như
+//     `doanhthu_chinhanh` ở báo cáo gốc — domain đó khoá BU_ID/mã Điểm,
+//     không có Dimension ngành hàng nên KHÔNG dùng được ở đây).
+//   - So (M-1)/(N-1) — CÙNG domain `doanhthu_nganhhang`, dịch khoảng ngày
+//     lùi 1 tháng/1 năm, CỘNG DỒN theo DEPT_ID giống "Thực đạt" hiện tại.
+//
+// NGUỒN DỮ LIỆU — PHẦN NHẬP TAY: domain MỚI
+// `sales-targets-doanhthu-nganhhang-mtd` (etl-admin → "Chỉ tiêu Doanh thu
+// ngành hàng theo MTD", ĐỊNH DẠNG "generic" ĐÃ CÓ SẴN cơ chế — xem
+// etl/lib/salesTargetsImport.js:parseGenericShape() — 3 cột bắt buộc
+// "MaSieuThi"+"Thang"+"MaNganhHang" — THEO YÊU CẦU NGƯỜI DÙNG (bản 11.72,
+// trả lời câu hỏi xác nhận — "theo siêu thị thôi nhé"): Chỉ tiêu nhập
+// THEO TỪNG SIÊU THỊ + ngành hàng (KHÔNG phải company-wide như domain
+// `sales-targets-nganhhang-dt`), rồi CỘNG DỒN mọi siêu thị về 1 dòng/ngành
+// hàng khi hiển thị báo cáo này — giống hệt cách báo cáo gốc cộng dồn
+// NSO/LFL từ các dòng siêu thị). 4 cột chỉ tiêu: `ChiTieuBanLe`/
+// `ChiTieuBanBuon` (BẮT BUỘC nếu muốn có %hoàn thành/GAP — CHỈ 2 chỉ tiêu,
+// "Tổng" KHÔNG nhập tay, LUÔN tự cộng = Bán lẻ + Bán buôn, theo đúng yêu
+// cầu người dùng), `UocThucHienBanLe`/`UocThucHienBanBuon` (TUỲ CHỌN,
+// "Ước thực hiện cuối tháng" QLKV tự ước — mirror báo cáo gốc).
+// parseGenericShape() TỰ GHÉP EntityCode = "<MaSieuThi>_<MaNganhHang>" VÀ
+// tự ghi THÊM field `MaNganhHang` (+ `MaSieuThi` nếu có) NGUYÊN VẸN vào
+// TargetsJson — đọc thẳng `target.MaNganhHang` để gộp theo ngành hàng ở
+// đây, KHÔNG cần tự tách chuỗi EntityCode.
+const { getPool } = require('../db');
+const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } = require('./compositeReportRunner');
+const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
+const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+
+const NGANHHANG_DOMAIN = 'doanhthu_nganhhang';
+const TARGET_DOMAIN = 'sales-targets-doanhthu-nganhhang-mtd';
+
+function firstOfMonth(dateStr) {
+  return `${dateStr.slice(0, 7)}-01`;
+}
+
+// vietnamTodayISO/shiftYearISO/shiftMonthISO/formatDateVN/resolveMtdRange/
+// pctOrNull/num — ĐÚNG Y HỆT lib/doanhThuMtdKeHoachRunner.js (viết lại ở
+// đây, không import — mỗi runner tự chứa logic riêng, ĐÚNG quy ước đang
+// dùng khắp rp-server/lib/*.js, xem chú thích đầu file đó).
+function vietnamTodayISO() {
+  const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return now.toISOString().slice(0, 10);
+}
+
+function shiftYearISO(dateStr, years) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y + years, m - 1, d)).toISOString().slice(0, 10);
+}
+
+function shiftMonthISO(dateStr, months) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + months, d)).toISOString().slice(0, 10);
+}
+
+function formatDateVN(iso) {
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function resolveMtdRange(filterValues) {
+  if (filterValues.eventDate && (filterValues.eventDate.from || filterValues.eventDate.to)) {
+    return resolveRequestedRange(filterValues);
+  }
+  const today = vietnamTodayISO();
+  return { from: firstOfMonth(today), to: today };
+}
+
+function pctOrNull(numerator, denominator) {
+  if (!denominator) return null;
+  return Math.round((numerator / denominator) * 1000) / 10;
+}
+
+function num(v) {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+// sumNganhHangByDept — ĐÚNG mẫu sumNganhHangByStk() ở báo cáo gốc, nhưng
+// cộng dồn theo DEPT_ID (bỏ STK_ID) — NGƯỢC trục. Giữ lại TenNganhHang (1
+// dòng Dimensions bất kỳ cùng DEPT_ID — tên không đổi theo siêu thị).
+function sumNganhHangByDept(rows) {
+  const byDept = new Map();
+  for (const row of rows) {
+    const dims = row.dimensions || {};
+    const deptId = dims.DEPT_ID && String(dims.DEPT_ID).trim();
+    if (!deptId) continue;
+    let acc = byDept.get(deptId);
+    if (!acc) { acc = { tenNganhHang: dims.TenNganhHang || null, DoanhThuBanLe: 0, DoanhThuBanBuon: 0 }; byDept.set(deptId, acc); }
+    if (!acc.tenNganhHang && dims.TenNganhHang) acc.tenNganhHang = dims.TenNganhHang;
+    const m = row.measures || {};
+    acc.DoanhThuBanLe += (m.DoanhThuBanLe || 0);
+    acc.DoanhThuBanBuon += (m.DoanhThuBanBuon || 0);
+  }
+  return byDept;
+}
+
+// sumTargetsByNganhHang — gộp CÁC DÒNG CHỈ TIÊU theo (siêu thị, ngành
+// hàng) ĐÃ CỘNG DỒN THEO KỲ (runSalesTargetsBlockRange() trả về 1 dòng/
+// entityCode "<MaSieuThi>_<MaNganhHang>") THÀNH 1 dòng/ngành hàng — cộng
+// dồn MỌI siêu thị đã nhập chỉ tiêu cho đúng ngành hàng đó. target.TrangThai
+// (nếu CẢ kỳ đã đóng cho 1 siêu thị) đã được xử lý SẴN ở
+// aggregateTargetRowsByEntity() (lib/salesTargetsReader.js — field số của
+// entity đó = 0, không cần xử lý lại ở đây).
+function sumTargetsByNganhHang(targetRows) {
+  const byDept = new Map();
+  for (const row of targetRows) {
+    const deptId = row.MaNganhHang && String(row.MaNganhHang).trim();
+    if (!deptId) continue; // dòng chỉ tiêu thiếu MaNganhHang (lỗi nhập liệu) — bỏ qua, không đoán bừa
+    let acc = byDept.get(deptId);
+    if (!acc) { acc = { ChiTieuBanLe: 0, ChiTieuBanBuon: 0, UocThucHienBanLe: 0, UocThucHienBanBuon: 0, hasChiTieu: false, hasUocThucHien: false }; byDept.set(deptId, acc); }
+    if (typeof row.ChiTieuBanLe === 'number') { acc.ChiTieuBanLe += row.ChiTieuBanLe; acc.hasChiTieu = true; }
+    if (typeof row.ChiTieuBanBuon === 'number') { acc.ChiTieuBanBuon += row.ChiTieuBanBuon; acc.hasChiTieu = true; }
+    if (typeof row.UocThucHienBanLe === 'number') { acc.UocThucHienBanLe += row.UocThucHienBanLe; acc.hasUocThucHien = true; }
+    if (typeof row.UocThucHienBanBuon === 'number') { acc.UocThucHienBanBuon += row.UocThucHienBanBuon; acc.hasUocThucHien = true; }
+  }
+  return byDept;
+}
+
+function describeColumns() {
+  return [
+    { key: 'stt', label: 'TT', width: 0.5 },
+    { key: 'maNganhHang', label: 'Mã ngành hàng', width: 0.8 },
+    { key: 'tenNganhHang', label: 'Tên ngành hàng', width: 1.8 },
+    { key: 'chiTieuTong', label: 'Chỉ tiêu — Tổng', width: 1.1 },
+    { key: 'chiTieuBanLe', label: 'Chỉ tiêu — Bán lẻ', width: 1.1 },
+    { key: 'chiTieuBanBuon', label: 'Chỉ tiêu — Bán buôn', width: 1.1 },
+    { key: 'thucDatTong', label: 'Thực đạt (MTD) — Tổng', width: 1.1 },
+    { key: 'thucDatBanLe', label: 'Thực đạt (MTD) — Bán lẻ', width: 1.1 },
+    { key: 'thucDatBanBuon', label: 'Thực đạt (MTD) — Bán buôn', width: 1.1 },
+    { key: 'tyLeDat', label: '% hoàn thành', width: 1, format: 'percent' },
+    { key: 'gap80', label: 'GAP 80% (Thực đạt − Chỉ tiêu×80%)', width: 1.2 },
+    { key: 'uocThucHienBanLe', label: 'Ước thực hiện cuối tháng — Bán lẻ', width: 1.2 },
+    { key: 'uocThucHienBanBuon', label: 'Ước thực hiện cuối tháng — Bán buôn', width: 1.2 },
+    { key: 'uocThucHienTong', label: 'Ước thực hiện cuối tháng — Tổng', width: 1.2 },
+    { key: 'gapVsUth', label: 'GAP vs Ước thực hiện', width: 1.1 },
+    { key: 'thucDatThangTruoc', label: '(M-1) Thực hiện', width: 1.1 },
+    { key: 'tySoThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
+    { key: 'thucDatCungKyNamTruoc', label: '(N-1) Thực hiện cùng kỳ', width: 1.1 },
+    { key: 'tySoCungKyNamTruoc', label: '% +/- (N-1) cùng kỳ', width: 1, format: 'percent' }
+  ];
+}
+
+// buildSummaryRow — ĐÚNG mẫu buildGroupRow() ở báo cáo gốc (cộng dồn từng
+// field số, % tính lại từ tử/mẫu đã cộng dồn) — CHỈ 1 dòng tổng hợp duy
+// nhất ("Tổng toàn ngành hàng", không có NSO/LFL).
+function buildSummaryRow(rows) {
+  const sum = (key) => rows.reduce((acc, r) => acc + (num(r[key]) || 0), 0);
+  const anyNonNull = (key) => rows.some(r => r[key] !== null && r[key] !== undefined);
+  const chiTieuTong = anyNonNull('chiTieuTong') ? sum('chiTieuTong') : null;
+  const thucDatTong = anyNonNull('thucDatTong') ? sum('thucDatTong') : null;
+  const uocThucHienTong = anyNonNull('uocThucHienTong') ? sum('uocThucHienTong') : null;
+  const thucDatThangTruoc = anyNonNull('thucDatThangTruoc') ? sum('thucDatThangTruoc') : null;
+  const thucDatCungKyNamTruoc = anyNonNull('thucDatCungKyNamTruoc') ? sum('thucDatCungKyNamTruoc') : null;
+  return {
+    maNganhHang: '',
+    tenNganhHang: 'Tổng toàn ngành hàng',
+    chiTieuTong,
+    chiTieuBanLe: anyNonNull('chiTieuBanLe') ? sum('chiTieuBanLe') : null,
+    chiTieuBanBuon: anyNonNull('chiTieuBanBuon') ? sum('chiTieuBanBuon') : null,
+    thucDatTong,
+    thucDatBanLe: anyNonNull('thucDatBanLe') ? sum('thucDatBanLe') : null,
+    thucDatBanBuon: anyNonNull('thucDatBanBuon') ? sum('thucDatBanBuon') : null,
+    tyLeDat: (thucDatTong !== null && chiTieuTong) ? pctOrNull(thucDatTong, chiTieuTong) : null,
+    gap80: (thucDatTong !== null && chiTieuTong !== null) ? thucDatTong - chiTieuTong * 0.8 : null,
+    uocThucHienBanLe: anyNonNull('uocThucHienBanLe') ? sum('uocThucHienBanLe') : null,
+    uocThucHienBanBuon: anyNonNull('uocThucHienBanBuon') ? sum('uocThucHienBanBuon') : null,
+    uocThucHienTong,
+    gapVsUth: (thucDatTong !== null && uocThucHienTong !== null) ? thucDatTong - uocThucHienTong : null,
+    thucDatThangTruoc,
+    tySoThangTruoc: (thucDatTong !== null && thucDatThangTruoc) ? pctOrNull(thucDatTong - thucDatThangTruoc, thucDatThangTruoc) : null,
+    thucDatCungKyNamTruoc,
+    tySoCungKyNamTruoc: (thucDatTong !== null && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null
+  };
+}
+
+async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {}, pagination = {}) {
+  const pool = await getPool('DWH');
+  const range = resolveMtdRange(filterValues);
+  const fromPeriod = firstOfMonth(range.from);
+  const toPeriod = firstOfMonth(range.to);
+  const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
+  const lastMonthRange = { from: shiftMonthISO(range.from, -1), to: shiftMonthISO(range.to, -1) };
+
+  const [nganhHangRaw, lastYearRaw, lastMonthRaw, targetRows] = await Promise.all([
+    fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
+    fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastYearRange }),
+    fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastMonthRange }),
+    runSalesTargetsBlockRange(pool, TARGET_DOMAIN, fromPeriod, toPeriod)
+  ]);
+
+  // aggregateDailyRowsByEntity() trước (ĐÚNG mẫu báo cáo gốc — khử trùng
+  // (entity, ngày) theo syncedAt mới nhất TRƯỚC KHI cộng dồn cả khoảng
+  // ngày, xem lib/compositeReportRunner.js:aggregateDailyRowsByEntity()).
+  const byDeptNow = sumNganhHangByDept(aggregateDailyRowsByEntity(nganhHangRaw));
+  const byDeptLastYear = sumNganhHangByDept(aggregateDailyRowsByEntity(lastYearRaw));
+  const byDeptLastMonth = sumNganhHangByDept(aggregateDailyRowsByEntity(lastMonthRaw));
+  const targetByDept = sumTargetsByNganhHang(targetRows);
+
+  const deptIds = new Set([...byDeptNow.keys(), ...targetByDept.keys()]);
+
+  const rows = [];
+  for (const deptId of deptIds) {
+    const actual = byDeptNow.get(deptId);
+    const target = targetByDept.get(deptId);
+    const lastYear = byDeptLastYear.get(deptId);
+    const lastMonth = byDeptLastMonth.get(deptId);
+
+    const hasThucDat = !!actual;
+    const thucDatBanLe = hasThucDat ? actual.DoanhThuBanLe : null;
+    const thucDatBanBuon = hasThucDat ? actual.DoanhThuBanBuon : null;
+    const thucDatTong = hasThucDat ? thucDatBanLe + thucDatBanBuon : null;
+    const hasChiTieu = !!target && target.hasChiTieu;
+    const chiTieuBanLe = hasChiTieu ? target.ChiTieuBanLe : null;
+    const chiTieuBanBuon = hasChiTieu ? target.ChiTieuBanBuon : null;
+    const chiTieuTong = hasChiTieu ? (chiTieuBanLe || 0) + (chiTieuBanBuon || 0) : null;
+    const hasLastYear = !!lastYear;
+    const thucDatCungKyNamTruoc = hasLastYear ? lastYear.DoanhThuBanLe + lastYear.DoanhThuBanBuon : null;
+    const hasLastMonth = !!lastMonth;
+    const thucDatThangTruoc = hasLastMonth ? lastMonth.DoanhThuBanLe + lastMonth.DoanhThuBanBuon : null;
+
+    if (!hasThucDat && !hasChiTieu) continue; // ngành hàng chưa có dữ liệu Thực đạt lẫn Chỉ tiêu trong kỳ này -- bỏ qua, không hiện dòng trống.
+
+    const hasUocThucHien = !!target && target.hasUocThucHien;
+    const uocThucHienBanLe = hasUocThucHien ? num(target.UocThucHienBanLe) : null;
+    const uocThucHienBanBuon = hasUocThucHien ? num(target.UocThucHienBanBuon) : null;
+    const uocThucHienTong = (uocThucHienBanLe !== null || uocThucHienBanBuon !== null)
+      ? (uocThucHienBanLe || 0) + (uocThucHienBanBuon || 0) : null;
+
+    rows.push({
+      maNganhHang: deptId,
+      tenNganhHang: actual?.tenNganhHang || `${deptId} (chưa khai tên)`,
+      chiTieuTong,
+      chiTieuBanLe,
+      chiTieuBanBuon,
+      thucDatTong,
+      thucDatBanLe,
+      thucDatBanBuon,
+      tyLeDat: (hasThucDat && hasChiTieu) ? pctOrNull(thucDatTong, chiTieuTong) : null,
+      gap80: (hasThucDat && hasChiTieu) ? thucDatTong - chiTieuTong * 0.8 : null,
+      uocThucHienBanLe,
+      uocThucHienBanBuon,
+      uocThucHienTong,
+      gapVsUth: (hasThucDat && uocThucHienTong !== null) ? thucDatTong - uocThucHienTong : null,
+      thucDatThangTruoc,
+      tySoThangTruoc: (hasThucDat && hasLastMonth && thucDatThangTruoc) ? pctOrNull(thucDatTong - thucDatThangTruoc, thucDatThangTruoc) : null,
+      thucDatCungKyNamTruoc,
+      tySoCungKyNamTruoc: (hasThucDat && hasLastYear && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null
+    });
+  }
+
+  rows.sort((a, b) => (a.tenNganhHang || '').localeCompare(b.tenNganhHang || '', 'vi'));
+
+  const summaryRow = buildSummaryRow(rows);
+  const allRows = [summaryRow, ...rows];
+  const columns = describeColumns();
+  assignSttIfPresent(allRows, columns);
+
+  const { rows: cappedRows, warnings } = applyDisplayCap(allRows, pagination, { entityLabel: 'dòng' });
+
+  const periodLabel = `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
+    + ` · So tháng trước: ${formatDateVN(lastMonthRange.from)} – ${formatDateVN(lastMonthRange.to)}`
+    + ` · So cùng kỳ năm trước: ${formatDateVN(lastYearRange.from)} – ${formatDateVN(lastYearRange.to)}`;
+  return { columns, rows: cappedRows, warnings, columnGroups: null, standaloneColumnColors: null, periodLabel };
+}
+
+module.exports = { runDoanhThuNganhHangMtdKeHoachReport, describeColumns };
