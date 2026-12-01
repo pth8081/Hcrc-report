@@ -300,8 +300,12 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
   const request = pool.request();
   const conditions = buildFilterConditions(request, definition, filterValues);
   const selectList = sumExprs.map(s => `SUM(TRY_CAST(${s.expr} AS DECIMAL(18,4))) AS [${s.key}]`).join(', ');
+  // LỖI THẬT trên production (01/12/2026) — `RowCount` KHÔNG ngoặc vuông là
+  // TỪ KHOÁ DÀNH RIÊNG của SQL Server (dùng trong `SET ROWCOUNT`), dùng làm
+  // tên cột alias trần gây lỗi "Incorrect syntax near the keyword
+  // 'RowCount'." (SQL Server error 156) — PHẢI ngoặc vuông `[RowCount]`.
   const result = await request.query(`
-    SELECT COUNT(*) AS RowCount, ${selectList}
+    SELECT COUNT(*) AS [RowCount], ${selectList}
     FROM dwh.ReportFacts
     WHERE ${conditions.join(' AND ')};
   `);
