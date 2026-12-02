@@ -11,9 +11,10 @@
 // map sang UTC VẪN CÙNG NGÀY nhưng giờ > 00:00, tức LỚN HƠN mốc "to" sai
 // này); dùng THẲNG làm ranh giới "from" (CreatedAt >= from) lại MUỘN HƠN
 // thật 7 tiếng (loại mất đúng khung giờ Việt Nam 00:00-06:59 của ngày
-// bắt đầu). Lỗi này có ở 6 trang Log/Nhật ký thao tác (etl/rp-server/
-// api-server, mỗi service tự chứa code riêng — xem tài liệu kiến trúc)
-// — sửa ĐỒNG THỜI cả 6 nơi dùng CHUNG helper này (1 bản/service).
+// bắt đầu). Lỗi này có ở 7 trang Log/Nhật ký thao tác/Lịch sử (etl/
+// rp-server/api-server, mỗi service tự chứa code riêng — xem tài liệu
+// kiến trúc; api-server còn thêm trang "Lịch sử" api.RequestLog) — sửa
+// ĐỒNG THỜI cả 7 nơi dùng CHUNG helper này (1 bản/service).
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
