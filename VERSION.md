@@ -52,6 +52,16 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.89 — THÊM cột "Trạng thái giao dịch" cho báo cáo "...theo mã hàng"
+
+**Theo yêu cầu người dùng** — "phải cho tôi một cột trạng thái giao
+dịch... để tôi biết cái nào là cái trả lại. Để khi tôi filter theo cái
+loại giao dịch ấy, thì nó hiển thị rất rõ ràng rồi" — báo cáo
+`bc-nhap-hang-sku-nganhhang` ("...theo mã hàng") thêm cột **"Trạng thái
+giao dịch"** — phân loại nhị phân đơn giản ("Nhập hàng" cho 133/333,
+"Trả lại" cho 114/115/314/315), bổ sung cho cột "Kênh mua" đã có (6 giá
+trị chi tiết).
+
 ## 11.88 — SỬA: 2 báo cáo "Nhập hàng theo ngành hàng" trừ đúng hàng trả lại
 
 **Theo yêu cầu người dùng** — "Hai báo cáo này bộ lọc bạn thêm cac giao

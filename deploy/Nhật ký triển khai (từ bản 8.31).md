@@ -14,6 +14,15 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.89 — THÊM cột "Trạng thái giao dịch" cho báo cáo "...theo mã hàng"
+
+**Bối cảnh**: thêm cột hiện rõ "Nhập hàng"/"Trả lại" ở
+`bc-nhap-hang-sku-nganhhang`. Xem VERSION.md mục 11.89.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedNhapHangSkuNganhHangReport.js`.
+
 ## 11.88 — SỬA: 2 báo cáo "Nhập hàng theo ngành hàng" trừ đúng hàng trả lại
 
 **Bối cảnh**: thêm bộ lọc/trừ 4 mã trả lại (114/115/314/315) khỏi tổng

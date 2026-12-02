@@ -141,3 +141,11 @@ mã (133/333/114/115/314/315) — dòng "Tổng" ở cuối bảng PHẢI = tổ
 (VIEW gốc đã trừ sẵn — xem bản 11.88 ở "báo cáo doanh thu-nhập hàng theo
 ngành hàng.md"). Lọc RIÊNG mã "114" (hoặc 115/314/315) — cột "Giá trị
 nhập"/"SL nhập" PHẢI hiện số ÂM ở MỌI dòng.
+
+**Bản 11.89** (theo yêu cầu người dùng — "phải cho tôi một cột trạng
+thái giao dịch... để tôi biết cái nào là cái trả lại") — THÊM cột MỚI
+**"Trạng thái giao dịch"** — phân loại NHỊ PHÂN đơn giản ("Nhập hàng" cho
+133/333, "Trả lại" cho 114/115/314/315), KHÁC cột "Kênh mua" đã có (6 giá
+trị chi tiết riêng/chung) — dễ quét mắt hơn khi đang lọc nhiều mã Kênh
+mua cùng lúc. Kiểm tra: lọc "Kênh mua" chọn cả 2 mã trả lại mua riêng
+(114/115) — cột "Trạng thái giao dịch" PHẢI hiện "Trả lại" ở MỌI dòng.

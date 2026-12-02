@@ -108,6 +108,13 @@ const COLUMNS = [
   // trợ SWITCH thật — dùng IF/ELSE IF, xem formulaEngine.js:evaluateFormula()
   // đã dùng mẫu này ở báo cáo khác, vd TrangThaiLabel).
   { key: 'kenhMua', label: 'Kênh mua', formula: "IF(LoaiGiaoDich == '133', 'Mua riêng (133)', IF(LoaiGiaoDich == '333', 'Mua chung (333)', IF(LoaiGiaoDich == '114', 'Trả lại mua riêng (114)', IF(LoaiGiaoDich == '115', 'Trả lại mua riêng (115)', IF(LoaiGiaoDich == '314', 'Trả lại mua chung (314)', IF(LoaiGiaoDich == '315', 'Trả lại mua chung (315)', LoaiGiaoDich))))))" },
+  // trangThaiGiaoDich (MỚI, bản 11.89, theo yêu cầu người dùng — "phải
+  // cho tôi một cột trạng thái giao dịch... để tôi biết cái nào là cái
+  // trả lại. Để khi tôi filter theo cái loại giao dịch ấy, thì nó hiển
+  // thị rất rõ ràng rồi") — PHÂN LOẠI NHỊ PHÂN đơn giản (chỉ "Nhập hàng"/
+  // "Trả lại"), KHÁC "Kênh mua" ở trên (6 giá trị chi tiết riêng/chung) —
+  // dễ quét mắt hơn khi lọc nhiều mã cùng lúc, không cần đọc kỹ nhãn.
+  { key: 'trangThaiGiaoDich', label: 'Trạng thái giao dịch', formula: "IF(LoaiGiaoDich == '114' || LoaiGiaoDich == '115' || LoaiGiaoDich == '314' || LoaiGiaoDich == '315', 'Trả lại', 'Nhập hàng')" },
   { key: 'soLuongNhap', label: 'SL nhập', formula: 'measures.SoLuongNhap' },
   { key: 'giaTriNhap', label: 'Giá trị nhập', formula: 'measures.GiaTriNhap' }
 ];
