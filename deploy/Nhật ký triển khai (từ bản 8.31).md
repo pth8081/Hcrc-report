@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.82 — SỬA LỖI THẬT: bộ lọc khoảng ngày trang Log/Nhật ký thao tác/Lịch sử sai múi giờ (7 trang)
+
+**Bối cảnh**: lọc "hôm nay" ra "Không có dữ liệu" do `to`/`from` tính
+theo UTC thay vì giờ Việt Nam, lặp lại ở 7 trang cả 3 service. Xem
+VERSION.md mục 11.82.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-etl hcrc-rp-server hcrc-api-server`.
+3. `cd etl-admin && npm run build`.
+4. `cd ../api-admin && npm run build`.
+5. `cd ../rp-user && npm run build`.
+
 ## 11.81 — SỬA LỖI THẬT: job "PMH Trạng thái mã hàng theo kho" chỉ ra 2/97 kho
 
 **Bối cảnh**: job timeout âm thầm (90 giây/lượt, không đủ quét 841.671

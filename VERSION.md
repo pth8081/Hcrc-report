@@ -52,6 +52,49 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.82 — SỬA LỖI THẬT: bộ lọc khoảng ngày trang Log/Nhật ký thao tác/Lịch sử sai múi giờ (7 trang)
+
+**Phát hiện qua báo cáo người dùng** (02/12/2026) — lọc trang Log theo
+"hôm nay" ra "Không có dữ liệu" dù log vừa ghi vài phút trước.
+
+**Nguyên nhân**: `new Date("2026-12-02")` luôn được JS hiểu là mốc UTC
+`2026-12-02T00:00:00.000Z` — dùng THẲNG làm ranh giới "to"
+(`CreatedAt <= to`, `CreatedAt` lưu UTC qua `SYSUTCDATETIME()`) loại mất
+GẦN TRỌN NGÀY (giờ Việt Nam 07:00-23:59 cùng ngày map sang UTC vẫn cùng
+ngày nhưng giờ > 00:00, tức LỚN HƠN mốc "to" sai này); dùng THẲNG làm
+ranh giới "from" lại MUỘN HƠN thật 7 tiếng (loại mất giờ Việt Nam
+00:00-06:59 của ngày bắt đầu). Lỗi này COPY-PASTE giống hệt ở **7 trang**
+Log/Nhật ký thao tác/Lịch sử trên CẢ 3 service (mỗi service tự chứa code
+riêng — xem tài liệu kiến trúc):
+- etl: Log, Nhật ký thao tác
+- rp-server/rp-user: Log, Nhật ký thao tác
+- api-server/api-admin: Log, Nhật ký thao tác, **Lịch sử** (api.RequestLog
+  — review độc lập phát hiện bị bỏ sót ở lượt sửa đầu, đã soát lại toàn
+  bộ repo bằng grep xác nhận không còn sót nơi nào khác).
+
+**Sửa**: thêm `lib/vnDateRange.js` (1 bản/service) với
+`parseVnDayStart()`/`parseVnDayEnd()` quy đổi đúng ranh giới ngày lịch
+Việt Nam (UTC+7) sang UTC, dùng ở cả 7 route.
+
+**Đồng thời sửa thêm** (theo phản ánh người dùng — "nút ấn kiểu phản hồi
+hơi mờ") — nút "Lọc" của cả 7 trang trên THIẾU trạng thái "đang xử lý"
+(vi phạm quy ước bắt buộc của dự án) — thêm `loading` + `disabled` +
+đổi chữ "Đang lọc..." cho đủ cả 7.
+
+**Sửa file**: `etl/lib/vnDateRange.js` (mới), `etl/routes/admin/log.js`,
+`etl/routes/admin/auditLog.js`, `rp-server/lib/vnDateRange.js` (mới),
+`rp-server/routes/systemLog.js`, `rp-server/routes/auditLog.js`,
+`api-server/lib/vnDateRange.js` (mới),
+`api-server/routes/admin/systemLog.js`,
+`api-server/routes/admin/auditLog.js`,
+`api-server/routes/admin/history.js`, và 7 file trang tương ứng ở
+`etl-admin`/`api-admin`/`rp-user`.
+
+**Triển khai**: `git pull origin main` → `pm2 restart hcrc-etl
+hcrc-rp-server hcrc-api-server` → `cd etl-admin && npm run build` →
+`cd ../api-admin && npm run build` → `cd ../rp-user && npm run build`
+(deploy `dist/` mới cho cả 3). Không cần sửa CSDL.
+
 ## 11.81 — SỬA LỖI THẬT: job "PMH Trạng thái mã hàng theo kho" chỉ ra 2/97 kho
 
 **Điều tra cùng người dùng trên production** (01-02/12/2026), tuần tự
