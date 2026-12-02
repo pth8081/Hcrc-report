@@ -19,29 +19,25 @@
    đã xác nhận `IDX` KHÔNG phải số thứ tự duy nhất trong 1 đợt, nhiều mã
    hàng khác nhau cùng đợt có thể trùng `IDX`).
 
-   ‼️ SỬA bản 11.91 (02/12/2026, theo yêu cầu người dùng, phát hiện lỗi
-   thật qua báo cáo người dùng — lọc "Khoảng ngày báo cáo" 01/07-02/12/2026
-   ra "Không có dữ liệu", bỏ hẳn bộ lọc ngày thì chỉ thấy dữ liệu "năm cũ")
-   ‼️ — `EventDate` TRƯỚC ĐÂY = `MODI_DATE` (ngày đợt giá được NHẬP/SỬA
-   vào DSMART — quyết định đã chốt ở bản 11.11, dùng cho 3 nút preset
-   "Ngày hôm trước"/"Trong ngày"/"Trong tháng"), khiến bộ lọc "Khoảng ngày
-   báo cáo" (lọc theo `EventDate`) KHÔNG thể tìm theo "đợt sẽ ÁP DỤNG
-   trong khoảng ngày X" — đúng nhu cầu thật của người dùng — mà chỉ tìm
-   được "đợt được NHẬP/SỬA trong khoảng ngày X" (ý nghĩa cũ, ít dùng hơn
-   hẳn). SỬA LẠI: `EventDate` ĐỔI sang = `A_DATE` (Ngày áp dụng, TRÙNG
-   với cột `NgayApDung` sẵn có bên dưới) — "Khoảng ngày báo cáo" giờ lọc
-   ĐÚNG theo Ngày áp dụng. `CapNhatLuc` (= MODI_DATE, cột "Lên lịch lúc")
-   GIỮ NGUYÊN không đổi — vẫn dùng làm `UpdatedAtColumn` (mốc đồng bộ
-   watermark, KHÔNG liên quan tới `EventDate`/bộ lọc ngày — xem
-   `etl/lib/tableSyncEngine.js`, `WHERE updatedCol >= lastSyncedAt` dùng
-   RIÊNG `UpdatedAtColumn`, hoàn toàn tách biệt cột `DateColumn`/`EventDate`
-   dùng để LƯU/LỌC hiển thị) — đổi `EventDate` KHÔNG ảnh hưởng gì tới cách
-   job đồng bộ tăng dần, chỉ đổi GIÁ TRỊ cột lưu vào `dwh.ReportFacts`.
-   ⚠️ ẢNH HƯỞNG RESYNC: dữ liệu ĐÃ đồng bộ trước bản 11.91 vẫn giữ
-   `EventDate` CŨ (=MODI_DATE) cho tới khi resync lại — xem hướng dẫn
-   triển khai (`node etl/scripts/resyncThayDoiGiaWatermark.js --confirm`,
-   script NÀY ĐÃ CÓ SẴN từ bản 11.21, chỉ THÊM domain
-   `thaydoigia_bankhuyenmai` vào danh sách, dùng lại NGUYÊN VẸN).
+   ‼️ BẢN 11.91 (02/12/2026) — ĐÃ THỬ đổi `EventDate` sang `A_DATE` (Ngày
+   áp dụng) sau báo cáo người dùng ("Khoảng ngày báo cáo" lọc ra "Không
+   có dữ liệu" dù thực tế có khuyến mãi đang áp dụng). ‼️ BẢN 11.92 (NGAY
+   SAU ĐÓ, theo yêu cầu người dùng — "Bạn hoãn lại nhé... tôi cần ngày
+   cải giá thôi, chứ không phải ngày áp dụng đâu... vẫn giữ nguyên cái
+   yêu cầu cũ nhưng mà thêm cái phần ngày áp dụng nữa") ‼️ — REVERT HẲN
+   bản 11.91: `EventDate` TRỞ LẠI = `MODI_DATE` (ngày đợt giá được
+   NHẬP/SỬA — "ngày cải giá", ĐÚNG ý nghĩa đã chốt ở bản 11.11, "Khoảng
+   ngày báo cáo" lọc theo cột này như TRƯỚC bản 11.91). THAY VÌ đổi ý
+   nghĩa filter có sẵn, giải pháp ĐÚNG là THÊM 1 bộ lọc khoảng ngày RIÊNG
+   cho "Ngày áp dụng" (`NgayApDung`, cột ĐÃ CÓ SẴN, không đổi VIEW gì
+   thêm) — xem `rp-server/scripts/seedThayDoiGiaReports.js`/
+   `seedThayDoiGiaBanKmReport.js` (filter MỚI `ngayApDungRange`). Báo cáo
+   này ("Thay đổi giá từ thời điểm") CHỈ CẦN lọc theo ngày cải giá (theo
+   đúng yêu cầu người dùng); "BC thay đổi GBKM" cần lọc được CẢ 2 (ngày
+   cải giá VÀ ngày áp dụng) — 2 filter ĐỘC LẬP, chọn cái nào dùng cái đó,
+   không bắt buộc cả 2.
+   ⚠️ Dữ liệu đã đồng bộ ở bản 11.91 (EventDate=A_DATE) — RESYNC LẠI LẦN
+   NỮA (xem hướng dẫn triển khai) để `EventDate` trở về đúng MODI_DATE.
 
    AN TOÀN CHẠY LẠI NHIỀU LẦN — `CREATE OR ALTER VIEW`.
    ============================================================================ */
@@ -52,7 +48,7 @@ GO
 CREATE OR ALTER VIEW dbo.vw_ThayDoiGiaTuThoiDiem AS
 SELECT
     RTRIM(p.PR_DOC) + '_' + RTRIM(p.SKU_ID) + '_' + RTRIM(p.ZONE_CODE) AS MaThucThe,
-    CAST(p.A_DATE AS DATE)       AS EventDate,
+    CAST(p.MODI_DATE AS DATE)   AS EventDate,
     p.MODI_DATE                  AS CapNhatLuc,
     RTRIM(p.ZONE_CODE)          AS MaVungGia,
     k.SKU_CODE                  AS MaHangHienThi,
@@ -70,7 +66,6 @@ LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = k.DEPT_ID
 WHERE RTRIM(p.ZONE_CODE) <> '';
 GO
 
--- Kiểm tra nhanh sau khi tạo:
+-- Kiểm tra nhanh sau khi tạo — EventDate PHẢI khớp CapNhatLuc (cùng =
+-- MODI_DATE, chỉ khác kiểu DATE/DATETIME), KHÁC NgayApDung (cột riêng):
 SELECT TOP 20 * FROM dbo.vw_ThayDoiGiaTuThoiDiem ORDER BY CapNhatLuc DESC;
--- Kiểm tra bản 11.91 — EventDate PHẢI LUÔN khớp TUYỆT ĐỐI NgayApDung (0 dòng lệch):
-SELECT COUNT(*) AS SoDongLech FROM dbo.vw_ThayDoiGiaTuThoiDiem WHERE EventDate <> NgayApDung;

@@ -32,10 +32,23 @@ function buildDefinition() {
     exportTitle: `${TITLE} ({ngayBaoCao})`,
     domain: DOMAIN,
     filters: [
-      { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo', quickPresets: true },
+      // 'eventDate' = EventDate = MODI_DATE = "ngày cải giá" (ngày đợt
+      // giá được NHẬP/SỬA vào DSMART) — xem chú thích đầy đủ (lịch sử
+      // bản 11.91/11.92) ở "Thiết lập VIEW BC thay đổi GBKM (DSMART16
+      // trung tâm).sql"/seedThayDoiGiaReports.js.
+      { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày cải giá', quickPresets: true },
       { field: 'MaNganhHang', type: 'multiSelect', label: 'Ngành hàng', optionsSource: { domain: DOMAIN, valueField: 'MaNganhHang', labelField: 'TenNganhHang' } },
       { field: 'MaHangHienThi', type: 'multiSelect', label: 'Mã hàng', optionsSource: { domain: DOMAIN, valueField: 'MaHangHienThi', labelField: 'TenHang' } },
       { field: 'MaVungGia', type: 'multiSelect', label: 'Vùng giá', optionsSource: { domain: DOMAIN, valueField: 'MaVungGia' } },
+      // ngayApDungRange (MỚI, bản 11.92, theo yêu cầu người dùng — "BC
+      // thay đổi GBKM" cần lọc được CẢ ngày cải giá LẪN ngày áp dụng,
+      // khác "Thay đổi giá từ thời điểm" chỉ cần ngày cải giá) — bộ lọc
+      // khoảng ngày ĐỘC LẬP với 'eventDate' ở trên, dùng
+      // `filterDef.column` trỏ sang cột `NgayApDung` (ĐÃ CÓ SẴN trong
+      // VIEW, không đổi gì thêm — xem reportEngine.js:buildFilterConditions(),
+      // type 'dateRange' đã hỗ trợ sẵn `column` override). Chọn cái nào
+      // dùng cái đó, KHÔNG bắt buộc điền cả 2 cùng lúc.
+      { field: 'ngayApDungRange', type: 'dateRange', label: 'Khoảng ngày áp dụng', column: 'NgayApDung' },
       // Mirror ĐÚNG bộ lọc "Chỉ hiện giá áp dụng trong tương lai" của
       // "Thay đổi giá từ thời điểm" — CÙNG khái niệm NgayApDung ở tương lai.
       {

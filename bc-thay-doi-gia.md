@@ -92,48 +92,61 @@ Cả 2 báo cáo: lọc theo Khoảng ngày/Ngành hàng/Mã hàng/Vùng giá đ
 hoạt động đúng (bộ lọc tự đọc danh sách thật từ dữ liệu đã đồng bộ, không
 cần khai tay).
 
-## 5. Bản 11.91 — SỬA LỖI THẬT: "Khoảng ngày báo cáo" ("Thay đổi giá từ thời điểm") lọc sai theo ngày nhập/sửa, KHÔNG phải Ngày áp dụng
+## 5. Bản 11.91/11.92 — "Khoảng ngày báo cáo" ("Thay đổi giá từ thời điểm"/"BC thay đổi GBKM") và bộ lọc "Ngày áp dụng" riêng cho GBKM
 
-**Phát hiện qua báo cáo người dùng** — lọc "Khoảng ngày báo cáo"
-01/07-02/12/2026 ở "BC thay đổi GBKM" ra "Không có dữ liệu", bỏ hẳn bộ
-lọc ngày thì chỉ thấy dữ liệu "năm cũ" — dù thực tế vẫn có khuyến mãi
+**Phát hiện qua báo cáo người dùng (bản 11.91)** — lọc "Khoảng ngày báo
+cáo" 01/07-02/12/2026 ở "BC thay đổi GBKM" ra "Không có dữ liệu", bỏ hẳn
+bộ lọc ngày thì chỉ thấy dữ liệu "năm cũ" — dù thực tế vẫn có khuyến mãi
 đang áp dụng ngoài cửa hàng trong khoảng ngày đó.
 
 **Nguyên nhân** (CHỈ áp dụng domain `thaydoigia_tuthoidiem`/
 `thaydoigia_bankhuyenmai` — "Thay đổi giá bán tức thời" KHÔNG liên quan,
 không có khái niệm "Ngày áp dụng" tương lai): VIEW `vw_ThayDoiGiaTuThoiDiem`/
 `vw_ThayDoiGiaBanKhuyenMai` gán `EventDate = MODI_DATE` (ngày đợt giá được
-NHẬP/SỬA vào DSMART — quyết định đã CHỐT ở bản 11.11, dùng cho 3 nút
-preset "Ngày hôm trước"/"Trong ngày"/"Trong tháng"). "Khoảng ngày báo
-cáo" lọc theo `EventDate`, nên thực chất đang tìm "các đợt được NHẬP/SỬA
-trong khoảng ngày X" — KHÔNG PHẢI "các đợt SẼ ÁP DỤNG trong khoảng ngày
-X" như người dùng thật sự cần. 1 đợt khuyến mãi được nhập từ lâu (hoặc
-sau khoảng ngày lọc) nhưng Ngày áp dụng rơi đúng vào khoảng đang lọc vẫn
-bị loại bỏ sai.
+NHẬP/SỬA vào DSMART, gọi là "ngày cải giá" — quyết định đã CHỐT ở bản
+11.11). "Khoảng ngày báo cáo" lọc theo `EventDate`, nên thực chất đang
+tìm "các đợt được NHẬP/SỬA trong khoảng ngày X" — KHÁC "các đợt SẼ ÁP
+DỤNG trong khoảng ngày X".
 
-**Đã hỏi lại người dùng xác nhận hướng sửa** (đổi hẳn ý nghĩa bộ lọc,
-chấp nhận bỏ ý nghĩa cũ đã chốt ở bản 11.11 — "nếu sau này cần tìm 'các
-đợt vừa nhập hôm qua' thì không dùng bộ lọc này được nữa"):
+**Bản 11.91 — ĐÃ THỬ đổi hẳn ý nghĩa**: `EventDate` đổi sang `A_DATE`
+(Ngày áp dụng). **Bản 11.92 (NGAY SAU ĐÓ, theo yêu cầu người dùng —
+"Bạn hoãn lại nhé... tôi cần ngày cải giá thôi, chứ không phải ngày áp
+dụng đâu... Báo cáo thay đổi giá bán khuyến mại thì tôi cần cả ngày cải
+giá lẫn ngày áp dụng... vẫn giữ nguyên cái yêu cầu cũ nhưng mà thêm cái
+phần ngày áp dụng nữa") — REVERT HẲN bản 11.91**:
 
-**Sửa**: `EventDate` ĐỔI sang = `A_DATE` (Ngày áp dụng, TRÙNG giá trị cột
-`NgayApDung` sẵn có) ở CẢ 2 VIEW — "Khoảng ngày báo cáo" giờ lọc ĐÚNG
-theo Ngày áp dụng. Cột "Lên lịch lúc" (`CapNhatLuc` = MODI_DATE) GIỮ
-NGUYÊN, vẫn hiện riêng để biết đợt được nhập/sửa lúc nào — chỉ KHÔNG còn
-dùng làm field lọc chính. `UpdatedAtColumn` (mốc đồng bộ watermark, vẫn
-`CapNhatLuc`/MODI_DATE) KHÔNG đổi — đổi `EventDate` không ảnh hưởng cách
-job đồng bộ tăng dần (xem `etl/lib/tableSyncEngine.js`, 2 cột tách biệt
-hoàn toàn).
+- `EventDate` TRỞ LẠI = `MODI_DATE` ("ngày cải giá", ĐÚNG ý nghĩa bản
+  11.11) ở CẢ 2 VIEW. "Thay đổi giá từ thời điểm" CHỈ cần lọc theo ngày
+  cải giá — KHÔNG thêm filter nào khác cho báo cáo này.
+- "BC thay đổi GBKM" cần lọc được CẢ 2 — THÊM filter MỚI, ĐỘC LẬP:
+  `ngayApDungRange` (`type: 'dateRange'`, `column: 'NgayApDung'`, nhãn
+  "Khoảng ngày áp dụng") — cột `NgayApDung` ĐÃ CÓ SẴN trong VIEW từ bản
+  10.79, KHÔNG đổi gì thêm ở VIEW, chỉ thêm 1 entry filter trong
+  `seedThayDoiGiaBanKmReport.js` (cơ chế `filterDef.column` override đã
+  hỗ trợ sẵn ở `reportEngine.js:buildFilterConditions()`, dùng lại
+  NGUYÊN VẸN, không sửa code chung). 2 bộ lọc ngày (cải giá/áp dụng) ĐỘC
+  LẬP nhau, chọn cái nào dùng cái đó, không bắt buộc điền cả 2.
+- Nhãn filter "Khoảng ngày báo cáo" (cả 3 báo cáo "thay đổi giá") ĐỔI
+  thành **"Khoảng ngày cải giá"** cho rõ nghĩa, tránh nhầm lẫn lặp lại.
+- `CapNhatLuc`/`UpdatedAtColumn` (mốc đồng bộ watermark) KHÔNG đổi gì —
+  tách biệt hoàn toàn với `EventDate`/bộ lọc hiển thị (xem
+  `etl/lib/tableSyncEngine.js`).
 
-**Triển khai**:
+**Triển khai (bản 11.92, thay thế hẳn bước triển khai bản 11.91 — CHƯA
+ai chạy bước đó thì bỏ qua, chỉ cần làm đúng 1 lần theo bước dưới đây)**:
 1. Chạy lại CẢ 2 file `.sql` ở mục 2 + "Thiết lập VIEW BC thay đổi GBKM
-   (DSMART16 trung tâm).sql" trên `DSMART16`.
+   (DSMART16 trung tâm).sql" trên `DSMART16` (EventDate đã về lại
+   MODI_DATE).
 2. `cd rp-server && node scripts/seedThayDoiGiaReports.js && node scripts/seedThayDoiGiaBanKmReport.js`
-   (chỉ cập nhật chú thích filter, không bắt buộc nhưng nên chạy lại).
-3. ⚠️ **Resync bắt buộc** (dữ liệu đã đồng bộ trước bản này vẫn giữ
-   `EventDate` CŨ cho tới khi resync) — `node etl/scripts/resyncThayDoiGiaWatermark.js
-   --confirm` (script đã có sẵn từ bản 11.21, THÊM domain
-   `thaydoigia_bankhuyenmai` vào danh sách, dùng lại nguyên vẹn, quét
-   nhanh vì domain nhỏ, chỉ job Live).
+   (cập nhật nhãn filter + thêm filter "Khoảng ngày áp dụng" cho GBKM).
+3. ⚠️ **Resync bắt buộc** (dữ liệu đã đồng bộ trước bản này — kể cả nếu
+   đã lỡ chạy bước resync của bản 11.91 — vẫn cần resync LẠI LẦN NỮA để
+   `EventDate` trở về đúng MODI_DATE) — `node etl/scripts/resyncThayDoiGiaWatermark.js
+   --confirm` (script đã có sẵn từ bản 11.21, quét nhanh vì domain nhỏ,
+   chỉ job Live).
 
-**Kiểm tra**: mở lại "BC thay đổi GBKM" với khoảng ngày đã lọc trước đó
-— phải ra đúng các đợt khuyến mãi có "Ngày áp dụng" trong khoảng đó.
+**Kiểm tra**: "Thay đổi giá từ thời điểm" — lọc "Khoảng ngày cải giá"
+khớp ngày THẬT đợt được nhập/sửa (không phải ngày áp dụng). "BC thay
+đổi GBKM" — lọc riêng "Khoảng ngày áp dụng" 01/07-02/12/2026 (ví dụ của
+người dùng) phải ra đúng các đợt khuyến mãi có "Ngày áp dụng" trong
+khoảng đó, kể cả khi đợt đó được nhập/sửa từ rất lâu trước hoặc sau.

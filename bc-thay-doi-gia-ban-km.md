@@ -70,12 +70,20 @@ hiện đợt KM).
 Tổng số dòng của báo cáo này PHẢI NHỎ HƠN HẲN tổng số dòng "Thay đổi giá
 từ thời điểm" (vì chỉ là tập con).
 
-## 5. Bản 11.91 — SỬA LỖI THẬT: "Khoảng ngày báo cáo" lọc sai theo ngày nhập/sửa
+## 5. Bản 11.91/11.92 — THÊM bộ lọc "Khoảng ngày áp dụng" riêng (KHÔNG đổi ý nghĩa "Khoảng ngày báo cáo")
 
-**Theo báo cáo người dùng** — lọc "Khoảng ngày báo cáo" 01/07-02/12/2026
-ra "Không có dữ liệu", bỏ bộ lọc ngày thì chỉ thấy dữ liệu "năm cũ". MIRROR
-ĐÚNG lỗi + cách sửa ở "bc-thay-doi-gia.md" mục "Bản 11.91" (VIEW nguồn
-đổi `EventDate` từ `MODI_DATE` sang `A_DATE`/Ngày áp dụng) — KHÔNG lặp lại
-chi tiết ở đây. Cần resync domain `thaydoigia_bankhuyenmai` sau khi chạy
-lại VIEW — dùng lại `node etl/scripts/resyncThayDoiGiaWatermark.js --confirm`
-(script đã gộp đủ cả 3 domain "thay đổi giá").
+**Theo báo cáo người dùng (bản 11.91)** — lọc "Khoảng ngày báo cáo"
+01/07-02/12/2026 ra "Không có dữ liệu", bỏ bộ lọc ngày thì chỉ thấy dữ
+liệu "năm cũ". Bản 11.91 ban đầu ĐỔI HẲN `EventDate` sang Ngày áp dụng —
+**bản 11.92 (ngay sau đó, theo yêu cầu người dùng) REVERT LẠI**: báo cáo
+này cần lọc được CẢ "ngày cải giá" (ngày nhập/sửa) LẪN "Ngày áp dụng",
+nên GIỮ NGUYÊN `EventDate = MODI_DATE` ("Khoảng ngày cải giá" — đổi nhãn
+cho rõ, không đổi ý nghĩa), THÊM filter MỚI ĐỘC LẬP "Khoảng ngày áp
+dụng" (`ngayApDungRange`, cột `NgayApDung` đã có sẵn). Xem chi tiết đầy
+đủ ở "bc-thay-doi-gia.md" mục 5 — KHÔNG lặp lại ở đây.
+
+**Triển khai**: chạy lại VIEW "Thiết lập VIEW BC thay đổi GBKM (DSMART16
+trung tâm).sql" + `node rp-server/scripts/seedThayDoiGiaBanKmReport.js`
++ resync domain `thaydoigia_bankhuyenmai` (dùng lại
+`node etl/scripts/resyncThayDoiGiaWatermark.js --confirm`, script đã
+gộp đủ cả 3 domain "thay đổi giá").

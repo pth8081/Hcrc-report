@@ -52,7 +52,21 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
-## 11.91 — SỬA LỖI THẬT: "Khoảng ngày báo cáo" lọc sai theo ngày nhập/sửa thay vì Ngày áp dụng
+## 11.92 — REVERT bản 11.91 + THÊM bộ lọc "Khoảng ngày áp dụng" riêng cho GBKM
+
+**Theo yêu cầu người dùng** — "Bạn hoãn lại nhé... tôi cần ngày cải giá
+thôi, chứ không phải ngày áp dụng đâu. Báo cáo thay đổi giá bán khuyến
+mại thì tôi cần cả ngày cải giá lẫn ngày áp dụng... vẫn giữ nguyên cái
+yêu cầu cũ nhưng mà thêm cái phần ngày áp dụng nữa. Không phải thay đổi
+logic đâu." — REVERT HẲN bản 11.91 (`EventDate` trở lại = `MODI_DATE`/
+"ngày cải giá" ở cả 2 VIEW), THAY VÀO ĐÓ thêm filter MỚI, ĐỘC LẬP
+"Khoảng ngày áp dụng" (`NgayApDung`) CHỈ cho "BC thay đổi GBKM" — "Thay
+đổi giá từ thời điểm" chỉ cần lọc theo ngày cải giá như cũ, không thêm
+filter nào. Nhãn "Khoảng ngày báo cáo" đổi thành "Khoảng ngày cải giá"
+cho rõ nghĩa. Vẫn cần resync (EventDate đổi 2 lần liên tiếp) — xem
+"bc-thay-doi-gia.md" mục 5.
+
+## 11.91 — SỬA LỖI THẬT: "Khoảng ngày báo cáo" lọc sai theo ngày nhập/sửa thay vì Ngày áp dụng (REVERT ở bản 11.92)
 
 **Phát hiện qua báo cáo người dùng** — "BC thay đổi GBKM" lọc 01/07-
 02/12/2026 ra "Không có dữ liệu", bỏ bộ lọc ngày thì chỉ thấy dữ liệu

@@ -14,7 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
-## 11.91 — SỬA LỖI THẬT: "Khoảng ngày báo cáo" lọc sai theo ngày nhập/sửa
+## 11.92 — REVERT bản 11.91 + THÊM bộ lọc "Khoảng ngày áp dụng" riêng cho GBKM
+
+**Bối cảnh**: hoãn/revert bản 11.91 theo yêu cầu người dùng — EventDate
+trở lại = ngày cải giá (MODI_DATE); thêm filter "Khoảng ngày áp dụng"
+riêng chỉ cho "BC thay đổi GBKM". Xem VERSION.md mục 11.92 +
+"bc-thay-doi-gia.md" mục 5. **THAY THẾ HẲN bước triển khai bản 11.91** —
+nếu CHƯA làm bước đó thì bỏ qua, chỉ cần làm đúng các bước dưới đây 1 lần.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy lại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Thay đổi
+   giá từ thời điểm (DSMART16 trung tâm).sql" trên `DSMART16`.
+3. Chạy lại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW BC thay đổi
+   GBKM (DSMART16 trung tâm).sql" trên `DSMART16`.
+4. `cd rp-server && node scripts/seedThayDoiGiaReports.js && node scripts/seedThayDoiGiaBanKmReport.js`.
+5. `pm2 restart hcrc-rp-server`.
+6. ⚠️ **Resync bắt buộc** (kể cả nếu đã lỡ resync ở bản 11.91, vẫn cần
+   chạy LẠI LẦN NỮA) — `node etl/scripts/resyncThayDoiGiaWatermark.js --confirm`.
+
+## 11.91 — SỬA LỖI THẬT: "Khoảng ngày báo cáo" lọc sai theo ngày nhập/sửa (REVERT ở bản 11.92)
 
 **Bối cảnh**: EventDate đổi từ MODI_DATE sang Ngày áp dụng (A_DATE) cho
 "Thay đổi giá từ thời điểm"/"BC thay đổi GBKM". Xem VERSION.md mục 11.91

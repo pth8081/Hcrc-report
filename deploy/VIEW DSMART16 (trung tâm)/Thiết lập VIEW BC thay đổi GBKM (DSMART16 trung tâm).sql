@@ -33,11 +33,16 @@
    KHÔNG phải khuyến mãi thật (hoặc ngược lại, đợt khuyến mãi thật không
    ghi "KM"), cần sửa lại điều kiện lọc này.
 
-   SỬA bản 11.91 (02/12/2026, theo yêu cầu người dùng) — MIRROR ĐÚNG fix
-   ở `vw_ThayDoiGiaTuThoiDiem` (xem chú thích đầy đủ "Thiết lập VIEW Thay
-   đổi giá từ thời điểm (DSMART16 trung tâm).sql") — `EventDate` ĐỔI từ
-   `MODI_DATE` sang `A_DATE` (Ngày áp dụng), để "Khoảng ngày báo cáo" lọc
-   ĐÚNG theo ngày đợt khuyến mãi SẼ ÁP DỤNG thay vì ngày được nhập/sửa.
+   BẢN 11.91 (02/12/2026) — ĐÃ THỬ đổi `EventDate` sang `A_DATE` (Ngày
+   áp dụng). BẢN 11.92 (NGAY SAU ĐÓ, theo yêu cầu người dùng) — REVERT
+   HẲN: `EventDate` TRỞ LẠI = `MODI_DATE` (ngày cải giá) — MIRROR ĐÚNG
+   revert ở `vw_ThayDoiGiaTuThoiDiem` (xem chú thích đầy đủ "Thiết lập
+   VIEW Thay đổi giá từ thời điểm (DSMART16 trung tâm).sql"). Báo cáo
+   này ("BC thay đổi GBKM") cần lọc được CẢ ngày cải giá LẪN ngày áp
+   dụng — giải quyết bằng 2 bộ lọc khoảng ngày ĐỘC LẬP ở tầng báo cáo
+   (`eventDate` = ngày cải giá, `ngayApDungRange` = Ngày áp dụng — cột
+   `NgayApDung` đã có sẵn, KHÔNG đổi gì thêm ở VIEW), KHÔNG đổi ý nghĩa
+   `EventDate`.
 
    AN TOÀN CHẠY LẠI NHIỀU LẦN — `CREATE OR ALTER VIEW`.
    ============================================================================ */
@@ -48,7 +53,7 @@ GO
 CREATE OR ALTER VIEW dbo.vw_ThayDoiGiaBanKhuyenMai AS
 SELECT
     RTRIM(p.PR_DOC) + '_' + RTRIM(p.SKU_ID) + '_' + RTRIM(p.ZONE_CODE) AS MaThucThe,
-    CAST(p.A_DATE AS DATE)       AS EventDate,
+    CAST(p.MODI_DATE AS DATE)   AS EventDate,
     p.MODI_DATE                  AS CapNhatLuc,
     RTRIM(p.ZONE_CODE)          AS MaVungGia,
     k.SKU_CODE                  AS MaHangHienThi,

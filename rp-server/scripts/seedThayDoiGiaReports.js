@@ -82,20 +82,24 @@ function buildDefinition(report) {
       // xem rp-user/src/components/FilterForm.jsx. KHÔNG ảnh hưởng cách
       // lưu lịch gửi email (dùng CHUNG đúng field 'eventDate' kiểu
       // 'dateRange' này, cơ chế preset riêng đã có sẵn từ trước — xem
-      // lib/reportEmailFilters.js, không cần sửa gì thêm).
+      // lib/reportEmailFilters.js, không cần sửa gì thêm). Lọc theo cột
+      // EventDate = MODI_DATE ("ngày cải giá" — ngày đợt giá được NHẬP/
+      // SỬA vào DSMART, xem VIEW `vw_ThayDoiGiaTuThoiDiem`), KHÔNG phải
+      // Ngày áp dụng — "Ngày hôm trước" nghĩa là "các đợt được NHẬP/SỬA
+      // hôm qua", đúng tên cột nguồn CapNhatLuc/MODI_DATE.
       //
-      // SỬA bản 11.91 (theo yêu cầu người dùng, 02/12/2026, SỬA LỖI THẬT —
-      // "lọc 01/07-02/12/2026 ra Không có dữ liệu, bỏ lọc thì toàn dữ
-      // liệu năm cũ") — TRƯỚC ĐÂY (bản 11.11) EventDate = MODI_DATE (ngày
-      // NHẬP/SỬA đợt giá), khiến "Ngày hôm trước"/"Trong ngày"/"Trong
-      // tháng" nghĩa là "các đợt được NHẬP/SỬA" chứ KHÔNG PHẢI "các đợt SẼ
-      // ÁP DỤNG" — đúng nhu cầu thật của người dùng khi tra cứu. ĐỔI LẠI:
-      // VIEW nguồn (`vw_ThayDoiGiaTuThoiDiem`) giờ gán `EventDate = A_DATE`
-      // (Ngày áp dụng, TRÙNG cột `NgayApDung` hiện có) — "Khoảng ngày báo
-      // cáo" lọc ĐÚNG theo Ngày áp dụng. Cột "Lên lịch lúc" (`CapNhatLuc`
-      // = MODI_DATE) GIỮ NGUYÊN, vẫn hiện riêng để biết đợt được nhập/sửa
-      // lúc nào, chỉ KHÔNG còn dùng làm field lọc chính nữa.
-      { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo', quickPresets: true },
+      // BẢN 11.91 (theo yêu cầu người dùng, SỬA LỖI THẬT "lọc ra Không có
+      // dữ liệu dù thực tế có khuyến mãi") — ĐÃ THỬ đổi EventDate sang
+      // Ngày áp dụng. BẢN 11.92 (NGAY SAU ĐÓ, theo yêu cầu người dùng —
+      // "tôi cần ngày cải giá thôi, chứ không phải ngày áp dụng đâu") —
+      // REVERT lại ĐÚNG ý nghĩa bản 11.11 này (báo cáo "Thay đổi giá từ
+      // thời điểm" CHỈ cần lọc theo ngày cải giá, KHÔNG thêm filter "Ngày
+      // áp dụng" dạng khoảng ngày — khác "BC thay đổi GBKM" cần CẢ 2, xem
+      // "rp-server/scripts/seedThayDoiGiaBanKmReport.js").
+      // Nhãn "Khoảng ngày cải giá" (đổi từ "Khoảng ngày báo cáo" ở bản
+      // 11.92, theo yêu cầu người dùng — làm rõ ý nghĩa, tránh nhầm với
+      // "Ngày áp dụng" đã thêm riêng ở "BC thay đổi GBKM").
+      { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày cải giá', quickPresets: true },
       nganhHangFilter(report.domain),
       maHangFilter(report.domain),
       vungGiaFilter(report.domain),
