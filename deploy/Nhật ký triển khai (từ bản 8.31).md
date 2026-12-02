@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.86 — SỬA LỖI THẬT: "Bỏ chọn tất cả" bộ lọc nhiều lựa chọn ra "Không có dữ liệu"
+
+**Bối cảnh**: mảng rỗng từ nút "Bỏ chọn tất cả" sinh điều kiện SQL sai,
+ảnh hưởng MỌI báo cáo directDb có multiSelect. Xem VERSION.md mục
+11.86.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server hcrc-api-server`.
+3. `cd rp-server && node scripts/seedPmhTrangThaiMaHangReport.js`.
+
 ## 11.85 — SỬA THÊM: 4 cột "Mã" (Vai trò/Danh mục) bị lỗi font tiếng Việt, rà soát toàn diện
 
 **Bối cảnh**: rà soát toàn bộ 3 service sau khi phát hiện vai trò "Cấu

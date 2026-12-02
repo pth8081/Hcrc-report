@@ -52,6 +52,36 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.86 — SỬA LỖI THẬT: "Bỏ chọn tất cả" bộ lọc nhiều lựa chọn ra "Không có dữ liệu"
+
+**Phát hiện qua báo cáo người dùng** — báo cáo "Trạng thái mã hàng theo
+kho", bấm "Bỏ chọn tất cả" ở bộ lọc Kho/Trạng thái ra "Không có dữ
+liệu", dù lúc mới mở trang (chưa đụng bộ lọc) vẫn có dữ liệu bình
+thường.
+
+**Nguyên nhân**: `buildFilterConditions()` (`rp-server/lib/reportEngine.js`
++ bản sao `api-server/lib/reportEngine.js`) chỉ bỏ qua filter khi giá
+trị là `undefined`/`null`/`''` — mảng RỖNG `[]` (nút "Bỏ chọn tất cả"
+gửi lên) không khớp điều kiện này, cũng không khớp nhánh `multiSelect`
+(yêu cầu `value.length`), rơi xuống nhánh `else` cuối cùng — `String([])`
+= `''`, sinh điều kiện SAI `<cột> = ''`, không bao giờ khớp dòng nào.
+**Ảnh hưởng MỌI báo cáo `SourceType='directDb'` có bộ lọc nhiều lựa
+chọn + nút "Bỏ chọn tất cả"**, không riêng báo cáo nào.
+
+**Sửa**: bỏ qua thêm cả mảng rỗng ở điều kiện đầu `buildFilterConditions()`.
+
+**Đồng thời** thêm `column: 'MaKho'`/`'TrangThai'` tường minh cho báo
+cáo PMH (loại rủi ro field lowerCamel không khớp key Dimensions
+PascalCase tuỳ collation CSDL — đúng mẫu `NGANH_HANG_FILTER` bản 11.19).
+
+**Sửa file**: `rp-server/lib/reportEngine.js`,
+`api-server/lib/reportEngine.js`,
+`rp-server/scripts/seedPmhTrangThaiMaHangReport.js`.
+
+**Triển khai**: `git pull origin main` → `pm2 restart hcrc-rp-server
+hcrc-api-server` → `cd rp-server && node scripts/seedPmhTrangThaiMaHangReport.js`
+(cập nhật lại định nghĩa filter có `column`). Không cần sửa CSDL.
+
 ## 11.85 — SỬA THÊM: 4 cột "Mã" (Vai trò/Danh mục) bị lỗi font tiếng Việt, rà soát toàn diện
 
 **Theo yêu cầu người dùng** — "rà soát lại hết cả api, rp và etl để xử
