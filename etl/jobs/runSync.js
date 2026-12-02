@@ -78,8 +78,19 @@ function needsLongRequestTimeout(lastSyncedAt) {
 // tại, qua needsLongRequestTimeout() ở trên).
 const INCREMENTAL_REQUEST_TIMEOUT_MS = parseInt(process.env.DATASOURCE_INCREMENTAL_REQUEST_TIMEOUT_MS || '90000', 10);
 
-function requestTimeoutFor(lastSyncedAt) {
-  return needsLongRequestTimeout(lastSyncedAt) ? undefined : INCREMENTAL_REQUEST_TIMEOUT_MS; // undefined = dùng mặc định dài của adapter
+// job (tuỳ chọn) — LỖI THẬT phát hiện bản 11.81 (xem etl-db/schema.sql,
+// cột ForceLongTimeout): needsLongRequestTimeout() CHỈ xét watermark có
+// "cũ" (> 365 ngày) hay không — SAI cho domain "snapshot" (DateColumn/
+// UpdatedAtColumn = ngày HIỆN TẠI cho MỌI dòng, vd CAST(GETDATE() AS
+// DATE)) — watermark của loại job này KHÔNG BAO GIỜ "cũ" (luôn = hôm
+// nay) dù MỖI LƯỢT CHẠY vẫn phải quét lại TOÀN BỘ VIEW nguồn (không có
+// watermark thật để lọc bớt) — 90 giây không đủ cho VIEW nặng, job dừng
+// ngang giữa chừng mỗi lượt, không bao giờ tiến xa hơn vài lô đầu. Job
+// nào BẬT `ForceLongTimeout` (etl.SyncJobs) LUÔN dùng timeout dài, bất kể
+// watermark.
+function requestTimeoutFor(lastSyncedAt, job) {
+  if (job && job.ForceLongTimeout) return undefined; // undefined = dùng mặc định dài của adapter
+  return needsLongRequestTimeout(lastSyncedAt) ? undefined : INCREMENTAL_REQUEST_TIMEOUT_MS;
 }
 
 // Nhận diện lỗi MẠNG TẠM THỜI (đáng thử lại) — KHÁC lỗi dữ liệu/cấu hình
@@ -301,7 +312,7 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection) {
         logWarn(`⏳ [${job.Name}] Lỗi mạng khi trích xuất lô dữ liệu (lần ${attempt}/${EXTRACT_RETRY_ATTEMPTS - 1}): ${describeSyncError(err)} — làm mới kết nối, thử lại sau ${Math.round(EXTRACT_RETRY_DELAY_MS / 1000)}s...`);
         await invalidateDataSource(job.DataSourceId);
         await sleep(EXTRACT_RETRY_DELAY_MS);
-        conn = await getConnection(job.DataSourceId, { requestTimeout: requestTimeoutFor(lastSyncedAt) });
+        conn = await getConnection(job.DataSourceId, { requestTimeout: requestTimeoutFor(lastSyncedAt, job) });
       }
     }
   }
@@ -449,7 +460,7 @@ async function runJobObject(job, { allowConnectRetry = true } = {}) {
       // (vốn cũng tự đọc lại giá trị này — 1 truy vấn rẻ, KHÔNG đáng để
       // luồn tham số qua nhiều lớp hàm chỉ để tránh đọc 2 lần).
       const lastSyncedAt = await getLastSyncedAt(job.Id);
-      connection = await getConnectionWithRetry(job, allowConnectRetry, requestTimeoutFor(lastSyncedAt));
+      connection = await getConnectionWithRetry(job, allowConnectRetry, requestTimeoutFor(lastSyncedAt, job));
     } catch (err) {
       await recordFailure(job, err, startedAt);
       return;

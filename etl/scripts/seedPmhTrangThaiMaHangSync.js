@@ -68,6 +68,7 @@ async function upsertSyncJob(pool, job) {
       .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
+      .input('forceLongTimeout', sql.Bit, job.forceLongTimeout ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -75,7 +76,7 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 0,
-          BranchCodeMapType = NULL, IsActive = 1
+          BranchCodeMapType = NULL, IsActive = 1, ForceLongTimeout = @forceLongTimeout
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -93,15 +94,16 @@ async function upsertSyncJob(pool, job) {
     .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
+    .input('forceLongTimeout', sql.Bit, job.forceLongTimeout ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, ForceLongTimeout
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 0
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 0, @forceLongTimeout
       )
     `);
   const id = result.recordset[0].Id;
@@ -125,7 +127,20 @@ async function main() {
       'TrangThai', 'TrangThaiLabel', 'NgayMoMa', 'ThueNhap'
     ],
     measureColumns: ['GiaNhapTheoNCC', 'GiaBanLe', 'GiaVonChiDinh'],
-    targetDomain: DOMAIN, cronExpression: '0 */4 * * *' // 4 giờ/lần — danh mục/trạng thái/giá không cần cập nhật theo phút, giảm tải nguồn.
+    targetDomain: DOMAIN, cronExpression: '0 */4 * * *', // 4 giờ/lần — danh mục/trạng thái/giá không cần cập nhật theo phút, giảm tải nguồn.
+    // forceLongTimeout (bản 11.81, LỖI THẬT production — báo cáo chỉ ra
+    // đúng 2/97 kho dù job không lỗi lần nào) — VIEW nguồn (`EventDate =
+    // CAST(GETDATE() AS DATE)` cho MỌI dòng, xem VIEW .sql) khiến job NÀY
+    // KHÔNG BAO GIỜ thực sự "incremental" — MỖI lượt chạy đều phải quét
+    // lại TOÀN BỘ 841.671+ dòng (2 lần OUTER APPLY/dòng, rất nặng), nhưng
+    // requestTimeoutFor() (jobs/runSync.js) chỉ cấp timeout dài cho lượt
+    // "đầu tiên" (watermark > 365 ngày) — watermark của job này LUÔN =
+    // "hôm nay", không bao giờ bị coi là "cũ" — mọi lượt SAU lượt đầu chỉ
+    // có 90 giây, không đủ quét hết, job dừng ngang mỗi lượt sau khi ghi
+    // được vài kho đầu (theo ORDER BY). forceLongTimeout=1 dùng timeout
+    // dài (10 phút) cho MỌI lượt chạy — xem etl-db/schema.sql cột
+    // ForceLongTimeout.
+    forceLongTimeout: true
   };
 
   const requiredColumns = [job.keyColumn, job.dateColumn, ...job.dimensionColumns, ...job.measureColumns];

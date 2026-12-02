@@ -142,6 +142,27 @@ BEGIN
         -- thành 1 dòng riêng, không bị ngày sau ghi đè. Xem etl/lib/upsert.js
         -- + dwh/schema.sql (mục nâng cấp khoá UNIQUE dwh.ReportFacts).
         KeepHistory                BIT           NOT NULL DEFAULT 0,
+        -- TẮT mặc định (bản 11.81, LỖI THẬT phát hiện trên production —
+        -- job "PMH - Trạng thái mã hàng theo kho - Live" chỉ ra đúng 2/97
+        -- kho dù không báo lỗi lần nào). Nguyên nhân gốc:
+        -- requestTimeoutFor() (jobs/runSync.js) chỉ cấp timeout DÀI (10
+        -- phút) cho lượt chạy ĐẦU TIÊN (watermark cách hiện tại > 365
+        -- ngày) — MỌI lượt SAU đều chỉ có 90 giây, giả định đúng cho job
+        -- "incremental" thông thường (mỗi lượt chỉ vài dòng mới). Job NÀY
+        -- (và các domain "snapshot" tương tự — DateColumn/UpdatedAtColumn
+        -- = ngày HIỆN TẠI cho MỌI dòng, vd CAST(GETDATE() AS DATE)) KHÔNG
+        -- BAO GIỜ thực sự "incremental" — MỖI lượt chạy đều phải quét lại
+        -- TOÀN BỘ VIEW nguồn (ở đây 841.671 dòng, 2 lần OUTER APPLY/dòng,
+        -- RẤT nặng) vì watermark luôn = "hôm nay", không bao giờ vượt quá
+        -- 365 ngày để được coi là "lượt đầu". 90 giây không đủ cho 1 lượt
+        -- quét đầy đủ — job bị dừng ngang (lỗi mạng/timeout được xử lý
+        -- như transient, thử lại rồi vẫn timeout) sau khi chỉ kịp ghi vài
+        -- lô đầu (2 kho đầu theo thứ tự ORDER BY), KHÔNG BAO GIỜ tiến xa
+        -- hơn vì mỗi lượt chạy mới lại bắt đầu lại offset=0 quét full. BẬT
+        -- cờ này cho job nào biết trước luôn cần timeout DÀI (snapshot,
+        -- không có watermark thật) — xem requestTimeoutFor() ở
+        -- jobs/runSync.js.
+        ForceLongTimeout           BIT           NOT NULL DEFAULT 0,
         CreatedAt                  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME()
     );
 END
@@ -152,6 +173,16 @@ GO
 IF COL_LENGTH('etl.SyncJobs', 'KeepHistory') IS NULL
 BEGIN
     ALTER TABLE etl.SyncJobs ADD KeepHistory BIT NOT NULL DEFAULT 0;
+END
+GO
+
+-- Nâng cấp từ bản trước (bảng đã tồn tại nhưng thiếu cột ForceLongTimeout,
+-- bản 11.81) — an toàn chạy lại nhiều lần, DEFAULT 0 giữ nguyên hành vi cũ
+-- cho mọi job đã có sẵn (chỉ job nào admin/seed script chủ động bật mới bị
+-- ảnh hưởng).
+IF COL_LENGTH('etl.SyncJobs', 'ForceLongTimeout') IS NULL
+BEGIN
+    ALTER TABLE etl.SyncJobs ADD ForceLongTimeout BIT NOT NULL DEFAULT 0;
 END
 GO
 
