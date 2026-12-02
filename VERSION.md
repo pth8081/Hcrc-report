@@ -52,6 +52,45 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.81 — SỬA LỖI THẬT: job "PMH Trạng thái mã hàng theo kho" chỉ ra 2/97 kho
+
+**Điều tra cùng người dùng trên production** (01-02/12/2026), tuần tự
+loại trừ từng khả năng bằng chứng thật:
+1. Báo cáo "Tồn kho" (cùng dùng `dbo.STK_INFO`) hiện đủ rất nhiều kho —
+   loại trừ khả năng dữ liệu nguồn thật sự chỉ có 2 kho.
+2. `SELECT COUNT(DISTINCT MaKho), COUNT(*) FROM dbo.vw_PMH_TrangThaiMaHangTheoKho`
+   chạy trực tiếp trên DSMART16 ra **97 kho, 841.671 dòng** — xác nhận
+   VIEW nguồn ĐÚNG, đủ dữ liệu — loại trừ khả năng lỗi VIEW.
+3. Tra `etl.SystemLog` (sau khi thêm ô tìm kiếm bản 11.80) — KHÔNG có
+   lỗi/timeout nào của job này — loại trừ khả năng job báo lỗi rõ ràng.
+
+**Nguyên nhân gốc**: `requestTimeoutFor()` (`etl/jobs/runSync.js`) chỉ
+cấp timeout DÀI (10 phút) cho lượt chạy "đầu tiên" (watermark cách hiện
+tại > 365 ngày) — giả định đúng cho job "incremental" thông thường. VIEW
+nguồn gán `EventDate = CAST(GETDATE() AS DATE)` cho MỌI dòng (kiểu
+"snapshot", không phải mốc thời gian thật) — watermark của job này LUÔN
+= "hôm nay", không bao giờ bị coi là "cũ" dù MỖI LƯỢT CHẠY vẫn phải quét
+lại TOÀN BỘ 841.671 dòng (2 lần `OUTER APPLY`/dòng, rất nặng). Mọi lượt
+SAU lượt đầu chỉ có 90 giây — không đủ, job dừng ngang giữa chừng (bị
+coi là lỗi mạng tạm thời, thử lại rồi vẫn timeout, không ghi log lỗi rõ
+ràng), chỉ kịp ghi 2 kho đầu theo `ORDER BY` — lượt sau lại bắt đầu lại
+từ `offset=0`, không bao giờ tiến xa hơn.
+
+**Sửa**: thêm cột `etl.SyncJobs.ForceLongTimeout` (BIT, mặc định 0 —
+KHÔNG ảnh hưởng job khác) — job nào bật cờ này LUÔN dùng timeout dài bất
+kể watermark. Bật cho job "PMH - Trạng thái mã hàng theo kho - Live".
+
+**Sửa file**: `etl-db/schema.sql`, `etl/jobs/runSync.js`,
+`etl/scripts/seedPmhTrangThaiMaHangSync.js`.
+
+**Triển khai**: `git pull origin main` → chạy `etl-db/schema.sql` trên
+CSDL `HCRC_ETL` (an toàn chạy lại nhiều lần) → `cd etl && pm2 restart
+hcrc-etl` → `node scripts/seedPmhTrangThaiMaHangSync.js` (bật cờ
+`ForceLongTimeout` cho job) → vào etl-admin → Đồng bộ, bấm "Chạy thử"
+job "PMH - Trạng thái mã hàng theo kho - Live" (có thể mất vài phút,
+VIEW nặng) → kiểm tra lại báo cáo, "Kho" phải có đủ nhiều kho (gần 97,
+tuỳ kho nào thật sự có hồ sơ tồn kho).
+
 ## 11.80 — Thêm ô tìm kiếm tự do cho trang Log (etl-admin)
 
 **Theo yêu cầu người dùng** — "cho lọc thêm các trường thông tin để tìm

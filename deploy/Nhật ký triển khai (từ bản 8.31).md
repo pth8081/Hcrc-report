@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.81 — SỬA LỖI THẬT: job "PMH Trạng thái mã hàng theo kho" chỉ ra 2/97 kho
+
+**Bối cảnh**: job timeout âm thầm (90 giây/lượt, không đủ quét 841.671
+dòng VIEW nặng) mỗi lượt chạy sau lượt đầu, không bao giờ ghi đủ dữ
+liệu, không báo lỗi rõ ràng. Xem VERSION.md mục 11.81.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy `etl-db/schema.sql` trên CSDL `HCRC_ETL` (an toàn chạy lại
+   nhiều lần — thêm cột `ForceLongTimeout`).
+3. `cd etl && pm2 restart hcrc-etl`.
+4. `node scripts/seedPmhTrangThaiMaHangSync.js` (bật cờ cho job).
+5. etl-admin → Đồng bộ → job "PMH - Trạng thái mã hàng theo kho - Live"
+   → "Chạy thử" (có thể mất vài phút, VIEW nặng — theo dõi Log).
+6. Mở lại báo cáo "Trạng thái mã hàng theo kho", kiểm tra "Kho" có đủ
+   nhiều kho.
+
 ## 11.80 — Thêm ô tìm kiếm tự do cho trang Log (etl-admin)
 
 **Bối cảnh**: cần tra log job "PMH - Trạng thái mã hàng theo kho" (đang
