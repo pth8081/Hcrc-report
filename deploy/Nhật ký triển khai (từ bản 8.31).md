@@ -14,6 +14,15 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.79 — Nâng tiếp giới hạn custIds/skuIds: 2000 → 10000 + sửa giới hạn body JSON
+
+**Bối cảnh**: file thật ~2000 dòng sát ngay giới hạn bản 11.78; review
+độc lập phát hiện thêm giới hạn body JSON Express chưa đủ. Xem
+VERSION.md mục 11.79.
+
+**Các bước**: 1. `git pull origin main`. 2. `pm2 restart hcrc-api-server`.
+Không cần sửa CSDL.
+
 ## 11.78 — Nâng giới hạn custIds/skuIds API "Giá Bán Buôn" /validate: 500 → 2000
 
 **Bối cảnh**: `hws.hcrc.vn` báo lỗi "skuIds vượt quá 500 mã mỗi lượt

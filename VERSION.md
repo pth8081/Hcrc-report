@@ -52,6 +52,26 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.79 — Nâng tiếp giới hạn custIds/skuIds: 2000 → 10000 + sửa giới hạn body JSON
+
+**Bối cảnh**: ngay sau bản 11.78, người dùng xác nhận file Excel thật
+~2000 dòng — sát ngay giới hạn 2000 vừa nâng, dễ vượt lại khi file tăng
+thêm. Nâng hẳn lên 10000 (an toàn nhờ cơ chế chia lô SQL đã có từ bản
+11.78) để không phải lặp lại việc nâng mỗi khi file lớn thêm.
+
+**Review độc lập phát hiện 1 lỗi thật**: nâng `MAX_VALIDATE_IDS` lên
+10000 nhưng giới hạn body JSON Express (`api-server/server.js`) vẫn
+`1mb` — payload worst-case (10000 mã x 2 mảng, mỗi mã tối đa 50 ký tự)
+có thể vượt 1mb, gây lỗi 413 "Payload Too Large" mơ hồ thay vì thông báo
+rõ "vượt quá N mã" như ý đồ sửa. Đã sửa ngay: nâng lên `5mb`.
+
+**Sửa file**: `api-server/lib/wholesalePriceEngine.js`,
+`api-server/server.js`, `deploy/api/Tài liệu API Giá Bán Buôn DSmart.md`.
+
+**Triển khai**: `git pull origin main` → `pm2 restart hcrc-api-server`.
+Không cần sửa CSDL, không cần báo đối tác (giới hạn mới chỉ nới rộng
+hơn, tương thích ngược).
+
 ## 11.78 — Nâng giới hạn custIds/skuIds API "Giá Bán Buôn" /validate: 500 → 2000
 
 **Phát hiện qua lỗi thật trên production** (01/12/2026) — hệ thống
