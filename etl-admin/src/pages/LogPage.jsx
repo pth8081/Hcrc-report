@@ -16,6 +16,7 @@ export default function LogPage() {
   const [rows, setRows] = useState([]);
   const [level, setLevel] = useState('');
   const [range, setRange] = useState({ from: '', to: '' });
+  const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
 
@@ -25,7 +26,8 @@ export default function LogPage() {
       page,
       ...(level ? { level } : {}),
       ...(range.from ? { from: range.from } : {}),
-      ...(range.to ? { to: range.to } : {})
+      ...(range.to ? { to: range.to } : {}),
+      ...(q ? { q } : {})
     });
     try {
       const data = await api.get(`/log/system?${params.toString()}`);
@@ -48,6 +50,12 @@ export default function LogPage() {
       </div>
 
       <form className="inline-form" onSubmit={(e) => { e.preventDefault(); setPage(1); load(); }}>
+        <input
+          type="text"
+          placeholder="Tìm trong nội dung (vd tên job)..."
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
         <DateInput value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
         <DateInput value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
         <button type="submit">Lọc</button>
