@@ -77,8 +77,8 @@ DBA thêm, tránh hỏi lại cái đã có sẵn:
 | Thay đổi giá bán từ thời điểm | ĐÃ CÓ — báo cáo riêng `bc-thay-doi-gia-tu-thoi-diem` (cùng file trên). |
 | Giá mua theo NCC | **ĐÃ LÀM (bản 11.62)** — báo cáo riêng `bc-gia-mua-theo-ncc` (xem "bc-don-dat-hang.md", tái dùng NGUYÊN domain `don_dat_hang` đã có, KHÔNG cần VIEW/nguồn mới). |
 | BC thay đổi GBKM (giá bán khuyến mãi, lên lịch trước) | **ĐÃ LÀM (bản 11.67)** — báo cáo riêng `bc-thay-doi-gia-ban-km` (xem "bc-thay-doi-gia-ban-km.md"). Xác nhận qua dữ liệu thật: `RTPRPRG` (nguồn CHUNG với "Thay đổi giá từ thời điểm") có sẵn đợt khuyến mãi đánh dấu "KM" trong `DESCRIPT`, không cần nguồn mới — chỉ cần thêm 1 VIEW lọc `DESCRIPT LIKE '%KM%'`. |
-| BC thay đổi GN KM (giá nhập khuyến mãi) | **THẬT SỰ CHƯA CÓ — cần hỏi DBA.** Khác giá BÁN — không có bảng log lịch sử giá NHẬP nào (`HISIMPPR`, bảng nghi là nguồn này, đã được DBA xác nhận RỖNG HOÀN TOÀN 2 lần, kể cả quét không lọc mã hàng). Dữ liệu gần nhất có chỉ là giá nhập TỪNG LẦN giao dịch (trong `bc-don-nhap-hang`), không phải bảng "giá cũ→giá mới" sẵn có. |
-| BC thay đổi GN thường (giá nhập thường) | **THẬT SỰ CHƯA CÓ — cần hỏi DBA.** Cùng lý do trên (không có bảng lịch sử giá nhập, HISIMPPR rỗng). |
+| BC thay đổi GN KM (giá nhập khuyến mãi) | **ĐÃ LÀM (bản 11.87)** — báo cáo riêng `bc-pmh-gianhap-km` (xem "bc-pmh-gianhap.md"). Phát hiện mới (02/12/2026, theo người dùng): KHÔNG cần `HISIMPPR` — `dbo.STRANS` đã có sẵn `MDISC_CODE`/`MDISC_AMT` ngay trên từng dòng giao dịch nhập, tự tính được giá trước/sau khuyến mãi. |
+| BC thay đổi GN thường (giá nhập thường) | **ĐÃ LÀM (bản 11.87)** — báo cáo riêng `bc-pmh-gianhap-thuong` (cùng file trên). Cùng nguồn STRANS trên, lấy đúng các dòng KHÔNG có `MDISC_CODE`. |
 | Báo cáo trạng thái mã hàng theo kho | **ĐÃ LÀM (bản 11.59)** — báo cáo riêng `bc-pmh-trangthai-makho` (xem "bc-pmh-trangthai-makho.md"). Nguồn: `SKU_DEF.STATUS` (DBA xác nhận bằng dữ liệu thật). |
 | Sheet7 (báo cáo doanh số KM) | BỎ QUA — sheet mẫu không có cột nào, người dùng xác nhận bỏ qua. |
 

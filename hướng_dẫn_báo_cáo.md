@@ -1820,4 +1820,6 @@ cập nhật nếu chỉ sửa báo cáo đã có (file hướng dẫn riêng t�
 | `bc-phu-hang-core-recap` | Phủ hàng Core - Recap ST | `bc-phu-hang-core.md` (dùng chung runner/domain với báo cáo trên) |
 | `bc-pmh-full-barcode` | Full Barcode (Phòng Mua Hàng, bản 11.57, SỬA bản 11.58 — tách thành báo cáo riêng; bản 11.59 thêm cột Trạng thái/Ngày mở mã; bản 11.60 thêm cột Thuế Nhập; bản 11.63 BỎ cột Tên nhóm — lỗi font, GRP_NAME không Unicode) | `bc-pmh-full-barcode.md` |
 | `bc-pmh-trangthai-makho` | Báo cáo trạng thái mã hàng theo kho (Phòng Mua Hàng, bản 11.59, bản 11.60 thêm cột Thuế Nhập; bản 11.63 BỎ cột Tên nhóm — lỗi font, GRP_NAME không Unicode) | `bc-pmh-trangthai-makho.md` |
+| `bc-pmh-gianhap-km` | BC thay đổi GN KM (Phòng Mua Hàng, bản 11.87, giá nhập khuyến mãi — nguồn `STRANS.MDISC_CODE`) | `bc-pmh-gianhap.md` |
+| `bc-pmh-gianhap-thuong` | BC thay đổi GN thường (Phòng Mua Hàng, bản 11.87, giá nhập không khuyến mãi — cùng nguồn trên) | `bc-pmh-gianhap.md` |
 | `bc-doanhthu-nganhhang-mtd` | Doanh thu ngành hàng theo MTD (nhóm "Báo cáo vận hành", bản 11.72 — mirror `bc-doanhthu-mtd-all` nhưng đổi trục sang ngành hàng, Chỉ tiêu nhập theo siêu thị+ngành hàng rồi cộng dồn) | `bc-doanhthu-nganhhang-mtd.md` |
