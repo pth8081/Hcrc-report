@@ -52,6 +52,51 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.85 — SỬA THÊM: 4 cột "Mã" (Vai trò/Danh mục) bị lỗi font tiếng Việt, rà soát toàn diện
+
+**Theo yêu cầu người dùng** — "rà soát lại hết cả api, rp và etl để xử
+lý vấn đề nhập thông tin bằng tiếng việt có lỗi font ko nhé. Làm một
+lần kỹ để xử lý công việc triệt để", sau khi phát hiện thêm 1 trường
+hợp: trang "Phân quyền" → "Vai trò", vai trò "Cấu hình báo cáo" hiện
+cột "Mã" thành `C?u hình cao cáo` — cùng lớp lỗi `admin.AuditLog.Module`
+đã sửa ở bản 11.84 (cột `VARCHAR` cắt chữ có dấu tiếng Việt).
+
+**Đã rà soát toàn bộ** cột `VARCHAR` còn lại ở cả 3 schema (`etl-db`/
+`api-db`/`rp-db`) — xác nhận MỌI cột `Name`/`Title`/`Description`/
+`Label` khác ĐÃ là `NVARCHAR` từ trước (không sót). Chỉ còn đúng **4
+cột "Mã" (Code)** bị lỗi (cho phép nhập tự do, không bắt buộc ASCII
+thuần):
+- `admin.Roles.Code` (`etl-db`, `api-db`)
+- `app.Roles.Code`, `app.Categories.Code` (`rp-db`)
+
+**Sửa**: đổi `VARCHAR(50)` → `NVARCHAR(50)` cho cả 4 cột, đổi
+`sql.VarChar` → `sql.NVarChar` ở 4 route tương ứng. Cả 4 cột đều nằm
+trong `CONSTRAINT UNIQUE` — SQL Server KHÔNG cho `ALTER COLUMN` đổi
+kiểu nền (varchar → nvarchar) khi cột đang tham gia UNIQUE constraint,
+nên migration DROP rồi ADD lại constraint. `CategoryType` GIỮ NGUYÊN
+VARCHAR (mã kỹ thuật hệ thống tự gán, không phải dữ liệu người dùng
+nhập).
+
+**⚠️ Lưu ý**: dữ liệu lịch sử đã ghi "?" KHÔNG tự phục hồi được (như bản
+11.84). Riêng vai trò "Cấu hình báo cáo" (Mã đang là `C?u hình cao
+cáo`) — giao diện "Sửa tên" KHÔNG đổi được Code (route PUT /:id chỉ ghi
+lại Name, không ghi Code — xem `etl/routes/admin/roles.js`), và XOÁ+TẠO
+LẠI vai trò sẽ mất hết phân quyền menu/báo cáo đã gán (gắn theo Id, Id
+mới sẽ khác) — nên sửa TRỰC TIẾP bằng SQL sau khi deploy xong (đổi
+`'<mã đúng>'` thành giá trị thật, vd `cau-hinh-bao-cao`):
+```sql
+UPDATE admin.Roles SET Code = N'<mã đúng>' WHERE Id = <id vai trò "Cấu hình báo cáo">;
+```
+
+**Sửa file**: `etl-db/schema.sql`, `api-db/schema.sql`, `rp-db/schema.sql`,
+`etl/routes/admin/roles.js`, `api-server/routes/admin/roles.js`,
+`rp-server/routes/roles.js`, `rp-server/routes/categories.js`.
+
+**Triển khai**: `git pull origin main` → chạy lại `etl-db/schema.sql`
+trên `HCRC_ETL`, `api-db/schema.sql` trên `HCRC_API`, `rp-db/schema.sql`
+trên `HCRC_RP` (an toàn chạy lại nhiều lần) → `pm2 restart hcrc-etl
+hcrc-rp-server hcrc-api-server`.
+
 ## 11.84 — SỬA LỖI THẬT: cột "Module" trang Nhật ký thao tác hiện "??ng nh?p"
 
 **Phát hiện qua báo cáo người dùng** (screenshot trang "Nhật ký thao

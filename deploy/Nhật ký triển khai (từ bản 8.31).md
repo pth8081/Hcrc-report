@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.85 — SỬA THÊM: 4 cột "Mã" (Vai trò/Danh mục) bị lỗi font tiếng Việt, rà soát toàn diện
+
+**Bối cảnh**: rà soát toàn bộ 3 service sau khi phát hiện vai trò "Cấu
+hình báo cáo" hiện Mã thành "C?u hình cao cáo" — cùng lớp lỗi bản
+11.84. Xem VERSION.md mục 11.85 (có cả lệnh SQL sửa tay dòng đã hỏng).
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy lại `etl-db/schema.sql` trên `HCRC_ETL`.
+3. Chạy lại `api-db/schema.sql` trên `HCRC_API`.
+4. Chạy lại `rp-db/schema.sql` trên `HCRC_RP`.
+5. `pm2 restart hcrc-etl hcrc-rp-server hcrc-api-server`.
+6. Sửa tay dòng vai trò "Cấu hình báo cáo" theo lệnh SQL ở VERSION.md.
+
 ## 11.84 — SỬA LỖI THẬT: cột "Module" trang Nhật ký thao tác hiện "??ng nh?p"
 
 **Bối cảnh**: cột Module VARCHAR(50) cắt mất chữ có dấu tiếng Việt
