@@ -665,11 +665,27 @@ IF OBJECT_ID('admin.Roles', 'U') IS NULL
 BEGIN
     CREATE TABLE admin.Roles (
         Id           INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-        Code         VARCHAR(50)   NOT NULL,
+        Code         NVARCHAR(50)  NOT NULL,
         Name         NVARCHAR(200) NOT NULL,
         IsSystemRole BIT           NOT NULL DEFAULT 0,
         CONSTRAINT UX_Roles_Code UNIQUE (Code)
     );
+END
+GO
+
+-- Nâng cấp từ bản trước (bảng đã tồn tại, Code còn VARCHAR — bản 11.85,
+-- LỖI THẬT phát hiện qua báo cáo người dùng: vai trò "Cấu hình báo cáo"
+-- hiện cột "Mã" thành "C?u hình cao cáo" — VARCHAR cắt chữ có dấu tiếng
+-- Việt, đúng lớp lỗi đã sửa ở admin.AuditLog.Module bản 11.84. "Mã" vai
+-- trò KHÔNG bắt buộc ASCII thuần (giao diện cho nhập tự do, admin có thể
+-- gõ tiếng Việt). Code có CONSTRAINT UNIQUE (UX_Roles_Code) — SQL Server
+-- KHÔNG cho ALTER COLUMN đổi kiểu nền (varchar -> nvarchar) khi cột đang
+-- tham gia 1 UNIQUE constraint, phải DROP rồi ADD lại.
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('admin.Roles') AND name = 'Code' AND TYPE_NAME(system_type_id) = 'varchar')
+BEGIN
+    ALTER TABLE admin.Roles DROP CONSTRAINT UX_Roles_Code;
+    ALTER TABLE admin.Roles ALTER COLUMN Code NVARCHAR(50) NOT NULL;
+    ALTER TABLE admin.Roles ADD CONSTRAINT UX_Roles_Code UNIQUE (Code);
 END
 GO
 

@@ -39,7 +39,12 @@ router.post('/', async (req, res, next) => {
     const pool = await getPool('RP');
     const result = await pool.request()
       .input('categoryType', sql.VarChar(50), categoryType)
-      .input('code', sql.VarChar(50), code)
+      // sql.NVarChar (bản 11.85, LỖI THẬT — "Mã" danh mục cho nhập tự do,
+      // có thể chứa chữ có dấu tiếng Việt, bị VarChar cắt thành "?") — cột
+      // app.Categories.Code cũng đã đổi NVARCHAR (rp-db/schema.sql).
+      // categoryType GIỮ NGUYÊN VarChar (luôn mã kỹ thuật chữ hoa không
+      // dấu, hệ thống tự gán).
+      .input('code', sql.NVarChar(50), code)
       .input('name', sql.NVarChar(200), name)
       .input('parentId', sql.Int, parentId)
       .input('sortOrder', sql.Int, sortOrder)

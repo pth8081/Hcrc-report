@@ -283,11 +283,25 @@ IF OBJECT_ID('app.Roles', 'U') IS NULL
 BEGIN
     CREATE TABLE app.Roles (
         Id           INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-        Code         VARCHAR(50)   NOT NULL,
+        Code         NVARCHAR(50)  NOT NULL,
         Name         NVARCHAR(200) NOT NULL,
         IsSystemRole BIT           NOT NULL DEFAULT 0,
         CONSTRAINT UX_Roles_Code UNIQUE (Code)
     );
+END
+GO
+
+-- Nâng cấp từ bản trước (bảng đã tồn tại, Code còn VARCHAR — bản 11.85,
+-- LỖI THẬT phát hiện qua báo cáo người dùng, cùng lớp lỗi app.AuditLog.Module
+-- bản 11.84 — "Mã" vai trò cho nhập tự do, có thể chứa chữ có dấu tiếng
+-- Việt, VARCHAR cắt thành "?"). Code có CONSTRAINT UNIQUE (UX_Roles_Code)
+-- — SQL Server KHÔNG cho ALTER COLUMN đổi kiểu nền khi cột đang tham gia
+-- 1 UNIQUE constraint, phải DROP rồi ADD lại.
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('app.Roles') AND name = 'Code' AND TYPE_NAME(system_type_id) = 'varchar')
+BEGIN
+    ALTER TABLE app.Roles DROP CONSTRAINT UX_Roles_Code;
+    ALTER TABLE app.Roles ALTER COLUMN Code NVARCHAR(50) NOT NULL;
+    ALTER TABLE app.Roles ADD CONSTRAINT UX_Roles_Code UNIQUE (Code);
 END
 GO
 
@@ -801,13 +815,29 @@ BEGIN
     CREATE TABLE app.Categories (
         Id           INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         CategoryType VARCHAR(50)   NOT NULL,
-        Code         VARCHAR(50)   NOT NULL,
+        Code         NVARCHAR(50)  NOT NULL,
         Name         NVARCHAR(200) NOT NULL,
         ParentId     INT           NULL REFERENCES app.Categories(Id),
         SortOrder    INT           NOT NULL DEFAULT 0,
         IsActive     BIT           NOT NULL DEFAULT 1,
         CONSTRAINT UX_Categories_Type_Code UNIQUE (CategoryType, Code)
     );
+END
+GO
+
+-- Nâng cấp từ bản trước (bảng đã tồn tại, Code còn VARCHAR — bản 11.85,
+-- LỖI THẬT cùng lớp đã sửa ở app.Roles.Code/admin.AuditLog.Module — "Mã"
+-- danh mục cho nhập tự do, có thể chứa chữ có dấu tiếng Việt, VARCHAR cắt
+-- thành "?"). CategoryType GIỮ NGUYÊN VARCHAR (luôn mã kỹ thuật chữ hoa
+-- không dấu, hệ thống tự gán — KHÔNG phải dữ liệu người dùng nhập). Code
+-- nằm trong CONSTRAINT UNIQUE ghép (UX_Categories_Type_Code) — SQL Server
+-- KHÔNG cho ALTER COLUMN đổi kiểu nền khi cột đang tham gia constraint
+-- này, phải DROP rồi ADD lại.
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('app.Categories') AND name = 'Code' AND TYPE_NAME(system_type_id) = 'varchar')
+BEGIN
+    ALTER TABLE app.Categories DROP CONSTRAINT UX_Categories_Type_Code;
+    ALTER TABLE app.Categories ALTER COLUMN Code NVARCHAR(50) NOT NULL;
+    ALTER TABLE app.Categories ADD CONSTRAINT UX_Categories_Type_Code UNIQUE (CategoryType, Code);
 END
 GO
 

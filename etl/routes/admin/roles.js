@@ -79,7 +79,10 @@ router.post('/', requireMenuEdit('roles'), async (req, res, next) => {
     if (!code || !name) return res.status(400).json({ error: 'Thiếu code/name' });
     const pool = await getPool('ADMIN');
     const result = await pool.request()
-      .input('code', sql.VarChar(50), code)
+      // sql.NVarChar (bản 11.85, LỖI THẬT — "Mã" vai trò cho nhập tự do,
+      // có thể chứa chữ có dấu tiếng Việt, bị VarChar cắt thành "?") — cột
+      // admin.Roles.Code cũng đã đổi NVARCHAR (etl-db/schema.sql).
+      .input('code', sql.NVarChar(50), code)
       .input('name', sql.NVarChar(200), name)
       .query('INSERT INTO admin.Roles (Code, Name) OUTPUT INSERTED.Id VALUES (@code, @name)');
     await logAction(req, { module: 'Vai trò', actionType: 'TAO_VAI_TRO', targetObject: code, description: `Tạo vai trò "${name}" (${code})` });
