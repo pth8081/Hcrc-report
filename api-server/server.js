@@ -94,7 +94,13 @@ app.use(compression());
 // phải ký/kiểm tra trên đúng bytes đối tác gửi, không phải bản JS đã
 // parse-rồi-serialize-lại (có thể lệch thứ tự khoá/khoảng trắng, sai chữ ký
 // dù nội dung logic giống hệt) — xem lib/hmacAuth.js.
-app.use(express.json({ limit: '1mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
+// LỖI THẬT phát hiện qua review độc lập (01/12/2026, cùng đợt nâng
+// MAX_VALIDATE_IDS lên 10000 ở lib/wholesalePriceEngine.js) — giới hạn
+// '1mb' KHÔNG đủ cho payload worst-case của /wholesale-price/validate
+// (custIds + skuIds, mỗi mã tối đa 50 ký tự, tới 10000 mã/mảng ⇒ có thể
+// tới ~1.1MB) — nâng lên '5mb' để dư margin, tránh lỗi 413 (Payload Too
+// Large) mơ hồ thay vì thông báo rõ "vượt quá N mã" như mong muốn.
+app.use(express.json({ limit: '5mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: false })); // POST /api/v1/oauth/token dùng form body theo chuẩn OAuth2
 app.use(cookieParser());
 
