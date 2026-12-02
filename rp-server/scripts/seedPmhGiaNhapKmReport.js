@@ -67,7 +67,7 @@ const COLUMNS = [
   { key: 'mucGiamDonVi', label: 'Mức giảm/đơn vị', formula: 'measures.MucGiamDonVi' },
   { key: 'tongTienGiam', label: 'Tổng tiền giảm', formula: 'measures.TongTienGiam' },
   { key: 'giaNhapSauKM', label: 'Giá nhập sau KM', formula: 'measures.GiaNhapSauKM' },
-  { key: 'phanTramGiam', label: '% giảm', format: 'percent1', formula: 'measures.PhanTramGiam' }
+  { key: 'phanTramGiam', label: '% giảm', format: 'percent', formula: 'measures.PhanTramGiam' }
 ];
 
 const RESULT_CACHE_TTL_MS = 5 * 60 * 1000;
