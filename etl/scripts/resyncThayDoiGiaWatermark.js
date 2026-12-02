@@ -7,10 +7,16 @@
 // tự quét lại TOÀN BỘ nguồn 1 lần nữa, mirror đúng mẫu đã dùng ở
 // resyncDonDatHangWatermark.js.
 //
+// THÊM domain `thaydoigia_bankhuyenmai` (bản 11.91, theo yêu cầu người
+// dùng — SỬA LỖI THẬT "Khoảng ngày báo cáo" lọc theo MODI_DATE thay vì
+// Ngày áp dụng, xem VIEW `vw_ThayDoiGiaTuThoiDiem`/`vw_ThayDoiGiaBanKhuyenMai`)
+// — CÙNG LÝ DO cần quét lại toàn bộ (EventDate đổi công thức), DÙNG LẠI
+// NGUYÊN VẸN script này (generic theo domain, không cần script riêng).
+//
 // AN TOÀN cho dữ liệu đã có — upsertReportFacts() (etl/lib/upsert.js) MERGE
-// theo khoá nghiệp vụ, quét lại chỉ CẬP NHẬT (bổ sung 2 field còn thiếu),
-// không tạo trùng/mất dòng nào. 2 domain này CHỈ có job "Live" (không có
-// job "Lịch sử" riêng như don_dat_hang), nên quét lại toàn bộ thường NHANH
+// theo khoá nghiệp vụ, quét lại chỉ CẬP NHẬT (bổ sung/sửa field), không
+// tạo trùng/mất dòng nào. Cả 3 domain CHỈ có job "Live" (không có job
+// "Lịch sử" riêng như don_dat_hang), nên quét lại toàn bộ thường NHANH
 // (không phải chờ hàng giờ).
 //
 // AN TOÀN: mặc định (không truyền cờ) chỉ XEM TRƯỚC, KHÔNG đổi gì
@@ -20,7 +26,7 @@
 require('dotenv').config();
 const { sql, getPool } = require('../db');
 
-const DOMAINS = ['thaydoigia_tucthoi', 'thaydoigia_tuthoidiem'];
+const DOMAINS = ['thaydoigia_tucthoi', 'thaydoigia_tuthoidiem', 'thaydoigia_bankhuyenmai'];
 const EPOCH = new Date('1970-01-01T00:00:00.000Z');
 
 async function main() {
@@ -35,7 +41,7 @@ async function main() {
   console.log(`${DOMAINS.length} domain liên quan: ${jobs.length} job đồng bộ (${jobs.map(j => j.Name).join(', ') || '(không có)'}).`);
 
   if (!jobs.length) {
-    console.error(`⛔ Không tìm thấy job đồng bộ nào trỏ 2 domain trên — kiểm tra lại đã chạy "node scripts/seedThayDoiGiaSync.js" chưa.`);
+    console.error(`⛔ Không tìm thấy job đồng bộ nào trỏ các domain trên — kiểm tra lại đã chạy "node scripts/seedThayDoiGiaSync.js"/"node scripts/seedThayDoiGiaBanKmSync.js" chưa.`);
     process.exit(1);
   }
 

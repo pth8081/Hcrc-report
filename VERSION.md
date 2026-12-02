@@ -52,6 +52,24 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.91 — SỬA LỖI THẬT: "Khoảng ngày báo cáo" lọc sai theo ngày nhập/sửa thay vì Ngày áp dụng
+
+**Phát hiện qua báo cáo người dùng** — "BC thay đổi GBKM" lọc 01/07-
+02/12/2026 ra "Không có dữ liệu", bỏ bộ lọc ngày thì chỉ thấy dữ liệu
+"năm cũ" — dù thực tế vẫn có khuyến mãi đang áp dụng.
+
+**Nguyên nhân**: VIEW `vw_ThayDoiGiaTuThoiDiem`/`vw_ThayDoiGiaBanKhuyenMai`
+gán `EventDate = MODI_DATE` (ngày NHẬP/SỬA đợt giá — chốt ở bản 11.11),
+trong khi "Khoảng ngày báo cáo" người dùng thực sự cần lọc theo "Ngày áp
+dụng" (`A_DATE`). Đã hỏi lại người dùng xác nhận trước khi đổi ý nghĩa
+bộ lọc.
+
+**Sửa**: `EventDate` đổi sang = `A_DATE` ở CẢ 2 VIEW (áp dụng domain
+`thaydoigia_tuthoidiem`/`thaydoigia_bankhuyenmai` — "Thay đổi giá bán
+tức thời" không liên quan). `CapNhatLuc`/watermark giữ nguyên không đổi.
+Cần resync (dùng lại `resyncThayDoiGiaWatermark.js` đã có từ bản 11.21,
+thêm domain mới vào danh sách). Xem "bc-thay-doi-gia.md" mục 5.
+
 ## 11.90 — THÊM dòng "Tổng cộng" cho "Đơn đặt hàng"/"Đơn nhập hàng"
 
 **Theo yêu cầu người dùng** — "cho mình giá trị tổng nha, giống... báo

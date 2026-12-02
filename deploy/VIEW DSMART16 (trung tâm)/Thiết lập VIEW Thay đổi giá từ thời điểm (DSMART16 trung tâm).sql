@@ -19,6 +19,30 @@
    đã xác nhận `IDX` KHÔNG phải số thứ tự duy nhất trong 1 đợt, nhiều mã
    hàng khác nhau cùng đợt có thể trùng `IDX`).
 
+   ‼️ SỬA bản 11.91 (02/12/2026, theo yêu cầu người dùng, phát hiện lỗi
+   thật qua báo cáo người dùng — lọc "Khoảng ngày báo cáo" 01/07-02/12/2026
+   ra "Không có dữ liệu", bỏ hẳn bộ lọc ngày thì chỉ thấy dữ liệu "năm cũ")
+   ‼️ — `EventDate` TRƯỚC ĐÂY = `MODI_DATE` (ngày đợt giá được NHẬP/SỬA
+   vào DSMART — quyết định đã chốt ở bản 11.11, dùng cho 3 nút preset
+   "Ngày hôm trước"/"Trong ngày"/"Trong tháng"), khiến bộ lọc "Khoảng ngày
+   báo cáo" (lọc theo `EventDate`) KHÔNG thể tìm theo "đợt sẽ ÁP DỤNG
+   trong khoảng ngày X" — đúng nhu cầu thật của người dùng — mà chỉ tìm
+   được "đợt được NHẬP/SỬA trong khoảng ngày X" (ý nghĩa cũ, ít dùng hơn
+   hẳn). SỬA LẠI: `EventDate` ĐỔI sang = `A_DATE` (Ngày áp dụng, TRÙNG
+   với cột `NgayApDung` sẵn có bên dưới) — "Khoảng ngày báo cáo" giờ lọc
+   ĐÚNG theo Ngày áp dụng. `CapNhatLuc` (= MODI_DATE, cột "Lên lịch lúc")
+   GIỮ NGUYÊN không đổi — vẫn dùng làm `UpdatedAtColumn` (mốc đồng bộ
+   watermark, KHÔNG liên quan tới `EventDate`/bộ lọc ngày — xem
+   `etl/lib/tableSyncEngine.js`, `WHERE updatedCol >= lastSyncedAt` dùng
+   RIÊNG `UpdatedAtColumn`, hoàn toàn tách biệt cột `DateColumn`/`EventDate`
+   dùng để LƯU/LỌC hiển thị) — đổi `EventDate` KHÔNG ảnh hưởng gì tới cách
+   job đồng bộ tăng dần, chỉ đổi GIÁ TRỊ cột lưu vào `dwh.ReportFacts`.
+   ⚠️ ẢNH HƯỞNG RESYNC: dữ liệu ĐÃ đồng bộ trước bản 11.91 vẫn giữ
+   `EventDate` CŨ (=MODI_DATE) cho tới khi resync lại — xem hướng dẫn
+   triển khai (`node etl/scripts/resyncThayDoiGiaWatermark.js --confirm`,
+   script NÀY ĐÃ CÓ SẴN từ bản 11.21, chỉ THÊM domain
+   `thaydoigia_bankhuyenmai` vào danh sách, dùng lại NGUYÊN VẸN).
+
    AN TOÀN CHẠY LẠI NHIỀU LẦN — `CREATE OR ALTER VIEW`.
    ============================================================================ */
 
@@ -28,7 +52,7 @@ GO
 CREATE OR ALTER VIEW dbo.vw_ThayDoiGiaTuThoiDiem AS
 SELECT
     RTRIM(p.PR_DOC) + '_' + RTRIM(p.SKU_ID) + '_' + RTRIM(p.ZONE_CODE) AS MaThucThe,
-    CAST(p.MODI_DATE AS DATE)   AS EventDate,
+    CAST(p.A_DATE AS DATE)       AS EventDate,
     p.MODI_DATE                  AS CapNhatLuc,
     RTRIM(p.ZONE_CODE)          AS MaVungGia,
     k.SKU_CODE                  AS MaHangHienThi,
@@ -48,3 +72,5 @@ GO
 
 -- Kiểm tra nhanh sau khi tạo:
 SELECT TOP 20 * FROM dbo.vw_ThayDoiGiaTuThoiDiem ORDER BY CapNhatLuc DESC;
+-- Kiểm tra bản 11.91 — EventDate PHẢI LUÔN khớp TUYỆT ĐỐI NgayApDung (0 dòng lệch):
+SELECT COUNT(*) AS SoDongLech FROM dbo.vw_ThayDoiGiaTuThoiDiem WHERE EventDate <> NgayApDung;

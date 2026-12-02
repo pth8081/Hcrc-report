@@ -91,3 +91,49 @@ giá sẽ áp dụng.
 Cả 2 báo cáo: lọc theo Khoảng ngày/Ngành hàng/Mã hàng/Vùng giá đều phải
 hoạt động đúng (bộ lọc tự đọc danh sách thật từ dữ liệu đã đồng bộ, không
 cần khai tay).
+
+## 5. Bản 11.91 — SỬA LỖI THẬT: "Khoảng ngày báo cáo" ("Thay đổi giá từ thời điểm") lọc sai theo ngày nhập/sửa, KHÔNG phải Ngày áp dụng
+
+**Phát hiện qua báo cáo người dùng** — lọc "Khoảng ngày báo cáo"
+01/07-02/12/2026 ở "BC thay đổi GBKM" ra "Không có dữ liệu", bỏ hẳn bộ
+lọc ngày thì chỉ thấy dữ liệu "năm cũ" — dù thực tế vẫn có khuyến mãi
+đang áp dụng ngoài cửa hàng trong khoảng ngày đó.
+
+**Nguyên nhân** (CHỈ áp dụng domain `thaydoigia_tuthoidiem`/
+`thaydoigia_bankhuyenmai` — "Thay đổi giá bán tức thời" KHÔNG liên quan,
+không có khái niệm "Ngày áp dụng" tương lai): VIEW `vw_ThayDoiGiaTuThoiDiem`/
+`vw_ThayDoiGiaBanKhuyenMai` gán `EventDate = MODI_DATE` (ngày đợt giá được
+NHẬP/SỬA vào DSMART — quyết định đã CHỐT ở bản 11.11, dùng cho 3 nút
+preset "Ngày hôm trước"/"Trong ngày"/"Trong tháng"). "Khoảng ngày báo
+cáo" lọc theo `EventDate`, nên thực chất đang tìm "các đợt được NHẬP/SỬA
+trong khoảng ngày X" — KHÔNG PHẢI "các đợt SẼ ÁP DỤNG trong khoảng ngày
+X" như người dùng thật sự cần. 1 đợt khuyến mãi được nhập từ lâu (hoặc
+sau khoảng ngày lọc) nhưng Ngày áp dụng rơi đúng vào khoảng đang lọc vẫn
+bị loại bỏ sai.
+
+**Đã hỏi lại người dùng xác nhận hướng sửa** (đổi hẳn ý nghĩa bộ lọc,
+chấp nhận bỏ ý nghĩa cũ đã chốt ở bản 11.11 — "nếu sau này cần tìm 'các
+đợt vừa nhập hôm qua' thì không dùng bộ lọc này được nữa"):
+
+**Sửa**: `EventDate` ĐỔI sang = `A_DATE` (Ngày áp dụng, TRÙNG giá trị cột
+`NgayApDung` sẵn có) ở CẢ 2 VIEW — "Khoảng ngày báo cáo" giờ lọc ĐÚNG
+theo Ngày áp dụng. Cột "Lên lịch lúc" (`CapNhatLuc` = MODI_DATE) GIỮ
+NGUYÊN, vẫn hiện riêng để biết đợt được nhập/sửa lúc nào — chỉ KHÔNG còn
+dùng làm field lọc chính. `UpdatedAtColumn` (mốc đồng bộ watermark, vẫn
+`CapNhatLuc`/MODI_DATE) KHÔNG đổi — đổi `EventDate` không ảnh hưởng cách
+job đồng bộ tăng dần (xem `etl/lib/tableSyncEngine.js`, 2 cột tách biệt
+hoàn toàn).
+
+**Triển khai**:
+1. Chạy lại CẢ 2 file `.sql` ở mục 2 + "Thiết lập VIEW BC thay đổi GBKM
+   (DSMART16 trung tâm).sql" trên `DSMART16`.
+2. `cd rp-server && node scripts/seedThayDoiGiaReports.js && node scripts/seedThayDoiGiaBanKmReport.js`
+   (chỉ cập nhật chú thích filter, không bắt buộc nhưng nên chạy lại).
+3. ⚠️ **Resync bắt buộc** (dữ liệu đã đồng bộ trước bản này vẫn giữ
+   `EventDate` CŨ cho tới khi resync) — `node etl/scripts/resyncThayDoiGiaWatermark.js
+   --confirm` (script đã có sẵn từ bản 11.21, THÊM domain
+   `thaydoigia_bankhuyenmai` vào danh sách, dùng lại nguyên vẹn, quét
+   nhanh vì domain nhỏ, chỉ job Live).
+
+**Kiểm tra**: mở lại "BC thay đổi GBKM" với khoảng ngày đã lọc trước đó
+— phải ra đúng các đợt khuyến mãi có "Ngày áp dụng" trong khoảng đó.

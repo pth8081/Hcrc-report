@@ -82,11 +82,19 @@ function buildDefinition(report) {
       // xem rp-user/src/components/FilterForm.jsx. KHÔNG ảnh hưởng cách
       // lưu lịch gửi email (dùng CHUNG đúng field 'eventDate' kiểu
       // 'dateRange' này, cơ chế preset riêng đã có sẵn từ trước — xem
-      // lib/reportEmailFilters.js, không cần sửa gì thêm). Lọc theo cột
-      // EventDate = MODI_DATE (ngày đợt giá được LÊN LỊCH/ghi nhận — xem
-      // VIEW vw_ThayDoiGiaTuThoiDiem), KHÔNG phải Ngày áp dụng — "Ngày hôm
-      // trước" nghĩa là "các đợt được NHẬP/SỬA hôm qua", đúng như tên cột
-      // nguồn CapNhatLuc/MODI_DATE, đã xác nhận với người dùng (bản 11.11).
+      // lib/reportEmailFilters.js, không cần sửa gì thêm).
+      //
+      // SỬA bản 11.91 (theo yêu cầu người dùng, 02/12/2026, SỬA LỖI THẬT —
+      // "lọc 01/07-02/12/2026 ra Không có dữ liệu, bỏ lọc thì toàn dữ
+      // liệu năm cũ") — TRƯỚC ĐÂY (bản 11.11) EventDate = MODI_DATE (ngày
+      // NHẬP/SỬA đợt giá), khiến "Ngày hôm trước"/"Trong ngày"/"Trong
+      // tháng" nghĩa là "các đợt được NHẬP/SỬA" chứ KHÔNG PHẢI "các đợt SẼ
+      // ÁP DỤNG" — đúng nhu cầu thật của người dùng khi tra cứu. ĐỔI LẠI:
+      // VIEW nguồn (`vw_ThayDoiGiaTuThoiDiem`) giờ gán `EventDate = A_DATE`
+      // (Ngày áp dụng, TRÙNG cột `NgayApDung` hiện có) — "Khoảng ngày báo
+      // cáo" lọc ĐÚNG theo Ngày áp dụng. Cột "Lên lịch lúc" (`CapNhatLuc`
+      // = MODI_DATE) GIỮ NGUYÊN, vẫn hiện riêng để biết đợt được nhập/sửa
+      // lúc nào, chỉ KHÔNG còn dùng làm field lọc chính nữa.
       { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo', quickPresets: true },
       nganhHangFilter(report.domain),
       maHangFilter(report.domain),

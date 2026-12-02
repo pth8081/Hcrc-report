@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.91 — SỬA LỖI THẬT: "Khoảng ngày báo cáo" lọc sai theo ngày nhập/sửa
+
+**Bối cảnh**: EventDate đổi từ MODI_DATE sang Ngày áp dụng (A_DATE) cho
+"Thay đổi giá từ thời điểm"/"BC thay đổi GBKM". Xem VERSION.md mục 11.91
++ "bc-thay-doi-gia.md" mục 5.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy lại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Thay đổi
+   giá từ thời điểm (DSMART16 trung tâm).sql" trên `DSMART16`.
+3. Chạy lại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW BC thay đổi
+   GBKM (DSMART16 trung tâm).sql" trên `DSMART16`.
+4. `cd rp-server && node scripts/seedThayDoiGiaReports.js && node scripts/seedThayDoiGiaBanKmReport.js`.
+5. `pm2 restart hcrc-rp-server`.
+6. ⚠️ **Resync bắt buộc** — `node etl/scripts/resyncThayDoiGiaWatermark.js --confirm`
+   (đã có sẵn từ bản 11.21, chỉ thêm domain mới vào danh sách).
+
 ## 11.90 — THÊM dòng "Tổng cộng" cho "Đơn đặt hàng"/"Đơn nhập hàng"
 
 **Bối cảnh**: thêm dòng Tổng cộng (loại riêng cột Đơn giá khỏi phép

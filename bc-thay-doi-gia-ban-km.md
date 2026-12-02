@@ -69,3 +69,13 @@ hiện đợt KM).
 
 Tổng số dòng của báo cáo này PHẢI NHỎ HƠN HẲN tổng số dòng "Thay đổi giá
 từ thời điểm" (vì chỉ là tập con).
+
+## 5. Bản 11.91 — SỬA LỖI THẬT: "Khoảng ngày báo cáo" lọc sai theo ngày nhập/sửa
+
+**Theo báo cáo người dùng** — lọc "Khoảng ngày báo cáo" 01/07-02/12/2026
+ra "Không có dữ liệu", bỏ bộ lọc ngày thì chỉ thấy dữ liệu "năm cũ". MIRROR
+ĐÚNG lỗi + cách sửa ở "bc-thay-doi-gia.md" mục "Bản 11.91" (VIEW nguồn
+đổi `EventDate` từ `MODI_DATE` sang `A_DATE`/Ngày áp dụng) — KHÔNG lặp lại
+chi tiết ở đây. Cần resync domain `thaydoigia_bankhuyenmai` sau khi chạy
+lại VIEW — dùng lại `node etl/scripts/resyncThayDoiGiaWatermark.js --confirm`
+(script đã gộp đủ cả 3 domain "thay đổi giá").
