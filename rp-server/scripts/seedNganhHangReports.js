@@ -151,6 +151,12 @@ function buildCompositeDefinition({ title, domain, targetDomain, exportFileCode,
       // formula trả null khi measure không tồn tại), không cần sửa code.
       { key: 'thucDat133', label: 'Thực nhập — Mua riêng (133)', formula: 'current.measures.GiaTriNhap133', width: 1.3 },
       { key: 'thucDat333', label: 'Thực nhập — Mua chung (333)', formula: 'current.measures.GiaTriNhap333', width: 1.3 },
+      // traMuaRieng/traMuaChung (bản 11.88, theo yêu cầu người dùng —
+      // "tổng giá trị bạn lấy hai giao dịch (133+333) - (114,115,314,315)")
+      // — hiện breakdown trả lại để đối chiếu/giải thích vì sao "Thực nhập
+      // — Tổng" (dưới đây) đã TRỪ 2 giá trị này, không chỉ cộng 133+333 nữa.
+      { key: 'traMuaRieng', label: 'Trả lại — Mua riêng (114/115)', formula: 'current.measures.GiaTriTraMuaRieng', width: 1.3 },
+      { key: 'traMuaChung', label: 'Trả lại — Mua chung (314/315)', formula: 'current.measures.GiaTriTraMuaChung', width: 1.3 },
       { key: 'thucDat', label: `${thucDatLabel} — Tổng`, formula: `current.measures.${thucDatField}`, width: 1.2 },
       { key: 'tyLeDat', label: 'Tỷ lệ đạt', formula: `ROUND(current.measures.${thucDatField} / target.${chiTieuField} * 100, 1)`, format: 'percent', width: 0.9 },
       { key: 'cungKy', label: 'Cùng kỳ năm trước', formula: `lastYear.measures.${thucDatField}`, width: 1.2 },
@@ -162,7 +168,7 @@ function buildCompositeDefinition({ title, domain, targetDomain, exportFileCode,
 // note (bản 11.74) — ĐÚNG mẫu rp-server/scripts/seedNhapHangSkuNganhHangReport.js
 // (xem chú thích đầy đủ ở đó) — CHỈ gắn cho báo cáo nhập hàng (xem REPORTS
 // bên dưới, truyền qua spec.note).
-const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333).';
+const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333). Từ bản 11.88 (02/12/2026) "Thực nhập — Tổng" ĐÃ TRỪ giá trị trả lại (mã 114/115 = trả lại mua riêng, 314/315 = trả lại mua chung) — xem 2 cột "Trả lại — Mua riêng"/"Trả lại — Mua chung" để đối chiếu.';
 
 const REPORTS = [
   {

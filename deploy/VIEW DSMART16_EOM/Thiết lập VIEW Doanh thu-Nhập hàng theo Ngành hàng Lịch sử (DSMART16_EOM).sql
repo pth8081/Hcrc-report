@@ -53,6 +53,21 @@
    lib/compositeReportRunner.js:fetchSplitDomainRows()) để "Cùng kỳ năm
    trước" có số liệu.
 
+   ‼️ SỬA bản 11.88 (02/12/2026, theo yêu cầu người dùng) ‼️ — VIEW
+   `V_HCRC_NHAPHANG_NGANHHANG` (CẢ 2 chỗ trong file này — khối
+   `@sqlNhapHangSrc`/`@sqlNhapHangView` đầu tiên VÀ bên trong
+   `sp_HCRC_RebuildNganhHangView`) MỞ RỘNG TRANS_CODE thêm 4 mã trả lại
+   ('114'/'115'=trả lại mua riêng, '314'/'315'=trả lại mua chung), TRỪ
+   TRỰC TIẾP vào `SoLuongNhap`/`GiaTriNhap` + THÊM 4 measure breakdown
+   trả lại — xem chú thích đầy đủ tại file
+   "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu-Nhập hàng
+   theo Ngành hàng (DSMART16 trung tâm).sql" (CÙNG công thức, chỉ khác kỹ
+   thuật UNION ALL nhiều bảng). KHÔNG đổi `V_HCRC_DOANHTHU_NGANHHANG`.
+   SAU KHI chạy lại file này, PHẢI chạy lại
+   `node etl/scripts/seedNganhHangSync.js --with-history` (thêm 4 measure
+   mới vào cấu hình job) RỒI resync lại domain `nhaphang_nganhhang` (CẢ
+   Live lẫn Lịch sử — xem hướng dẫn triển khai bản 11.88).
+
    AN TOÀN CHẠY LẠI NHIỀU LẦN — `CREATE OR ALTER VIEW`/`PROCEDURE`.
    ============================================================================ */
 
@@ -119,14 +134,17 @@ DECLARE @sqlNhapHangSrc NVARCHAR(MAX);
 -- không phải RV_ORDER). THÊM TRANS_CODE vào SELECT inner (để SUM(CASE...)
 -- tách 133/333 ở outer) — GIỮ NGUYÊN GROUP BY outer (không thêm
 -- TRANS_CODE — cùng lý do đã ghi ở VIEW Live, tránh phá EntityCode).
+-- Bản 11.88 — MỞ RỘNG thêm 4 mã trả lại ('114'/'115'/'314'/'315').
 SELECT @sqlNhapHangSrc = STRING_AGG(
     CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT FROM '
-    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'') AND STATUS NOT IN (''D'',''E'')' AS NVARCHAR(MAX)),
+    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'',''114'',''115'',''314'',''315'') AND STATUS NOT IN (''D'',''E'')' AS NVARCHAR(MAX)),
     ' UNION ALL '
 )
 FROM sys.tables
 WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]' OR name = 'STRANS_EOM';
 
+-- Bản 11.88 — TRỪ TRỰC TIẾP 4 mã trả lại vào SoLuongNhap/GiaTriNhap +
+-- THÊM 4 measure breakdown trả lại (xem chú thích đầy đủ ở VIEW Live).
 DECLARE @sqlNhapHangView NVARCHAR(MAX) = N'
 CREATE OR ALTER VIEW dbo.V_HCRC_NHAPHANG_NGANHHANG AS
 SELECT
@@ -135,12 +153,16 @@ SELECT
     sd.DEPT_ID,
     dl.DEPT_NAME_U AS TenNganhHang,
     CAST(m.TRAN_DATE AS DATE) AS WORK_DATE,
-    SUM(m.QTY) AS SoLuongNhap,
-    SUM(m.AMOUNT) AS GiaTriNhap,
+    SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'') THEN m.QTY ELSE -m.QTY END) AS SoLuongNhap,
+    SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'') THEN m.AMOUNT ELSE -m.AMOUNT END) AS GiaTriNhap,
     SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.QTY ELSE 0 END) AS SoLuongNhap133,
     SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap133,
     SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.QTY ELSE 0 END) AS SoLuongNhap333,
-    SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333
+    SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333,
+    SUM(CASE WHEN m.TRANS_CODE IN (''114'',''115'') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaRieng,
+    SUM(CASE WHEN m.TRANS_CODE IN (''114'',''115'') THEN m.AMOUNT ELSE 0 END) AS GiaTriTraMuaRieng,
+    SUM(CASE WHEN m.TRANS_CODE IN (''314'',''315'') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaChung,
+    SUM(CASE WHEN m.TRANS_CODE IN (''314'',''315'') THEN m.AMOUNT ELSE 0 END) AS GiaTriTraMuaChung
 FROM (' + @sqlNhapHangSrc + N') m
 JOIN DSMART16.dbo.SKU_DEF sd ON sd.SKU_ID = m.SKU_ID
 LEFT JOIN DSMART16.dbo.DEPTLIST dl ON dl.DEPT_ID = sd.DEPT_ID
@@ -205,11 +227,12 @@ BEGIN
     EXEC sp_executesql @sqlDoanhThuView;
 
     DECLARE @sqlNhapHangSrc NVARCHAR(MAX);
-    -- SỬA bản 11.74 — TRANS_CODE IN ('133','333'), xem chú thích đầy đủ ở
-    -- khối DECLARE @sqlNhapHangSrc đầu tiên trong file này.
+    -- SỬA bản 11.74 — TRANS_CODE IN ('133','333'); bản 11.88 — THÊM
+    -- '114'/'115'/'314'/'315' (trả lại), xem chú thích đầy đủ ở khối
+    -- DECLARE @sqlNhapHangSrc đầu tiên trong file này.
     SELECT @sqlNhapHangSrc = STRING_AGG(
         CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT FROM '
-        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'') AND STATUS NOT IN (''D'',''E'')' AS NVARCHAR(MAX)),
+        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'',''114'',''115'',''314'',''315'') AND STATUS NOT IN (''D'',''E'')' AS NVARCHAR(MAX)),
         ' UNION ALL '
     )
     FROM sys.tables
@@ -223,12 +246,16 @@ BEGIN
         sd.DEPT_ID,
         dl.DEPT_NAME_U AS TenNganhHang,
         CAST(m.TRAN_DATE AS DATE) AS WORK_DATE,
-        SUM(m.QTY) AS SoLuongNhap,
-        SUM(m.AMOUNT) AS GiaTriNhap,
+        SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'') THEN m.QTY ELSE -m.QTY END) AS SoLuongNhap,
+        SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'') THEN m.AMOUNT ELSE -m.AMOUNT END) AS GiaTriNhap,
         SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.QTY ELSE 0 END) AS SoLuongNhap133,
         SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap133,
         SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.QTY ELSE 0 END) AS SoLuongNhap333,
-        SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333
+        SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333,
+        SUM(CASE WHEN m.TRANS_CODE IN (''114'',''115'') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaRieng,
+        SUM(CASE WHEN m.TRANS_CODE IN (''114'',''115'') THEN m.AMOUNT ELSE 0 END) AS GiaTriTraMuaRieng,
+        SUM(CASE WHEN m.TRANS_CODE IN (''314'',''315'') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaChung,
+        SUM(CASE WHEN m.TRANS_CODE IN (''314'',''315'') THEN m.AMOUNT ELSE 0 END) AS GiaTriTraMuaChung
     FROM (' + @sqlNhapHangSrc + N') m
     JOIN DSMART16.dbo.SKU_DEF sd ON sd.SKU_ID = m.SKU_ID
     LEFT JOIN DSMART16.dbo.DEPTLIST dl ON dl.DEPT_ID = sd.DEPT_ID

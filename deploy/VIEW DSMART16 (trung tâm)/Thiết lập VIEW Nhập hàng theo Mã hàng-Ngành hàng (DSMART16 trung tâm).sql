@@ -69,6 +69,34 @@
    "bc-doanh-thu-sku-nganhhang.md"/"bc-ban-buon-chi-tiet.md"). Bộ lọc
    "Siêu thị" vẫn chọn được theo tên thật qua "Ánh xạ Điểm - STK_ID".
 
+   ‼️ THÊM bản 11.88 (theo yêu cầu người dùng, 02/12/2026) ‼️ — mở rộng
+   WHERE sang CẢ 4 mã "trả lại" (`114`/`115` = trả lại MUA RIÊNG, `314`/
+   `315` = trả lại MUA CHUNG qua Fuji — xác nhận qua AskUserQuestion với
+   người dùng, `315` trùng đúng mã RV_ORDER đã xác nhận ở
+   "bc-check-lech-thue-rvorder.md"). THEO YÊU CẦU NGƯỜI DÙNG NGUYÊN VĂN:
+   "tổng giá trị bạn lấy hai giao dịch (133+333) - (114,115,314,315) nếu
+   tôi chọn hết các giao dịch này... Còn bộ lọc filter giao dịch nào thì
+   tổng của giao dịch đó" — nghĩa là: (1) chọn ĐỦ cả 6 mã ở bộ lọc "Kênh
+   mua" → "SL nhập"/"Giá trị nhập" PHẢI RA ĐÚNG (133+333) trừ đi
+   (114+115+314+315); (2) chọn RIÊNG 1 mã bất kỳ → vẫn ra ĐÚNG tổng của
+   riêng mã đó, không bị trộn số của mã khác.
+   CÁCH GIẢI QUYẾT — ĐỔI DẤU `SoLuongNhap`/`GiaTriNhap` thành ÂM cho 4 mã
+   "trả lại" NGAY TẠI VIEW (mỗi dòng VẪN ĐÚNG 1 mã giao dịch, vì
+   `TRANS_CODE` đã có sẵn trong GROUP BY từ bản 11.74) — nhờ vậy, bộ lọc
+   "Kênh mua"/dòng "Tổng" (`showGrandTotal`, cơ chế `SUM()` thuần, xem
+   `rp-server/lib/reportEngine.js:fetchGrandTotal()`) tự động CỘNG DỒN ra
+   ĐÚNG số NET mà KHÔNG CẦN sửa code báo cáo — chọn mã trả lại RIÊNG LẺ sẽ
+   thấy "SL nhập"/"Giá trị nhập" ÂM (đúng bản chất: dòng đó LÀM GIẢM số
+   nhập ròng), chọn ĐỦ 6 mã tự nhiên ra kết quả NET đúng công thức trên.
+   KHÔNG đổi `MaThucThe`/GROUP BY — mỗi mã giao dịch MỚI chỉ sinh THÊM
+   dòng mới (TRANS_CODE khác nhau → MaThucThe khác nhau), KHÔNG trùng/đụng
+   dữ liệu 133/333 cũ đã đồng bộ trước đó.
+   ⚠️ ẢNH HƯỞNG RESYNC: dữ liệu LỊCH SỬ (các ngày ĐÃ đồng bộ trước bản
+   11.88) sẽ KHÔNG tự có 4 mã trả lại mới này (watermark chỉ quét TIẾN) —
+   PHẢI resync lại domain `nhaphang_sku_nganhhang` sau khi triển khai (xem
+   hướng dẫn triển khai — `node etl/scripts/resyncNhapHangSkuNganhHangLive.js
+   --confirm`, script NÀY ĐÃ CÓ SẴN từ bản 11.74, dùng lại NGUYÊN VẸN).
+
    AN TOÀN CHẠY LẠI NHIỀU LẦN — `CREATE OR ALTER VIEW`.
    ============================================================================ */
 
@@ -86,15 +114,19 @@ SELECT
     dl.DEPT_NAME_U               AS TenNganhHang,
     m.SUPP_ID                   AS MaNCC,
     s.SUPP_NAME_U                AS TenNCC,
-    m.TRANS_CODE                AS LoaiGiaoDich,          -- MỚI bản 11.74 — '133'=mua riêng, '333'=mua chung qua Fuji
+    -- MỚI bản 11.74 — '133'=mua riêng, '333'=mua chung qua Fuji. THÊM bản
+    -- 11.88 — '114'/'115'=trả lại mua riêng, '314'/'315'=trả lại mua chung.
+    m.TRANS_CODE                AS LoaiGiaoDich,
     CAST(m.TRAN_DATE AS DATE)  AS WORK_DATE,
-    SUM(m.QTY)                  AS SoLuongNhap,
-    SUM(m.AMOUNT)                AS GiaTriNhap
+    -- Bản 11.88 — ĐỔI DẤU ÂM cho 4 mã trả lại (xem chú thích đầu file) để
+    -- SUM() (dòng Tổng/grand total) tự netting đúng mà không cần sửa code.
+    CASE WHEN m.TRANS_CODE IN ('133','333') THEN SUM(m.QTY) ELSE -SUM(m.QTY) END AS SoLuongNhap,
+    CASE WHEN m.TRANS_CODE IN ('133','333') THEN SUM(m.AMOUNT) ELSE -SUM(m.AMOUNT) END AS GiaTriNhap
 FROM dbo.STRANS m
 JOIN dbo.SKU_DEF d ON d.SKU_ID = m.SKU_ID
 LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = d.DEPT_ID
 LEFT JOIN dbo.SUPPLIER s ON s.SUPP_ID = m.SUPP_ID
-WHERE m.TRANS_CODE IN ('133','333') AND m.STATUS NOT IN ('D','E')
+WHERE m.TRANS_CODE IN ('133','333','114','115','314','315') AND m.STATUS NOT IN ('D','E')
 GROUP BY m.STK_ID, m.SKU_ID, d.SKU_CODE, d.FULL_NAME_U, d.DEPT_ID, dl.DEPT_NAME_U, m.SUPP_ID, s.SUPP_NAME_U, m.TRANS_CODE, CAST(m.TRAN_DATE AS DATE);
 GO
 
@@ -102,13 +134,18 @@ GO
 -- nhập có số (không NULL/0 hàng loạt):
 SELECT TOP 20 * FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG;
 -- Đối chiếu TỔNG với VIEW gốc (PHẢI khớp TUYỆT ĐỐI cho CÙNG 1 ngày — nếu
--- lệch nghĩa là có lỗi, vì cùng 1 nguồn STRANS/TRANS_CODE IN ('133','333'),
--- chỉ khác mức độ gộp):
-SELECT CAST(m.TRAN_DATE AS DATE) AS Ngay, SUM(m.AMOUNT) AS TongGiaTriNhap
-FROM dbo.STRANS m WHERE m.TRANS_CODE IN ('133','333') AND m.STATUS NOT IN ('D','E')
+-- lệch nghĩa là có lỗi, vì cùng 1 nguồn STRANS/TRANS_CODE IN
+-- ('133','333','114','115','314','315'), chỉ khác mức độ gộp — lưu ý
+-- GiaTriNhap ở VIEW đã ÂM cho 4 mã trả lại nên SUM() tự netting, trong khi
+-- câu dưới cộng thẳng AMOUNT KHÔNG đổi dấu — ĐỂ KHỚP phải tự trừ tay):
+SELECT CAST(m.TRAN_DATE AS DATE) AS Ngay,
+  SUM(CASE WHEN m.TRANS_CODE IN ('133','333') THEN m.AMOUNT ELSE -m.AMOUNT END) AS TongGiaTriNhapNet
+FROM dbo.STRANS m WHERE m.TRANS_CODE IN ('133','333','114','115','314','315') AND m.STATUS NOT IN ('D','E')
 GROUP BY CAST(m.TRAN_DATE AS DATE);
-SELECT WORK_DATE, SUM(GiaTriNhap) AS TongGiaTriNhap
+SELECT WORK_DATE, SUM(GiaTriNhap) AS TongGiaTriNhapNet
 FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG GROUP BY WORK_DATE;
+-- Kiểm tra riêng 1 mã trả lại (vd '114') — PHẢI thấy GiaTriNhap ÂM:
+SELECT TOP 10 * FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG WHERE LoaiGiaoDich = '114';
 -- Đối chiếu riêng 133 vs 333 (bản 11.74) — phải thấy 2 dòng/ngày (1/kênh)
 -- nếu ngày đó có cả 2 kênh phát sinh:
 SELECT WORK_DATE, LoaiGiaoDich, SUM(GiaTriNhap) AS TongGiaTriNhap

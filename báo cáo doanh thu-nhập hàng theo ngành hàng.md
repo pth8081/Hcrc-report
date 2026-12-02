@@ -186,20 +186,40 @@ GROUP BY s.STK_ID, d.DEPT_ID, dl.DEPT_NAME_U, CAST(s.TRAN_DATE AS DATE);
 -- EntityCode, phá vỡ cơ chế khử trùng (entity,ngày) của
 -- compositeReportRunner.js:aggregateDailyRowsByEntity() dùng cho báo cáo
 -- "Nhập hàng theo ngành hàng" — xem rp-server/lib/compositeReportRunner.js).
+--
+-- SỬA bản 11.88 (theo yêu cầu người dùng, 02/12/2026 — "tổng giá trị bạn
+-- lấy hai giao dịch (133+333) - (114,115,314,315)") — MỞ RỘNG WHERE thêm
+-- 4 mã trả lại ('114'/'115'=trả lại mua riêng, '314'/'315'=trả lại mua
+-- chung qua Fuji, xác nhận qua AskUserQuestion), TRỪ TRỰC TIẾP vào
+-- SoLuongNhap/GiaTriNhap (y hệt công thức V_HCRC_DOANHTHU_NGANHHANG đã
+-- làm cho bán/trả hàng), THÊM 4 measure breakdown
+-- SoLuongTraMuaRieng/GiaTriTraMuaRieng/SoLuongTraMuaChung/GiaTriTraMuaChung.
+-- Báo cáo "Nhập hàng theo ngành hàng" KHÔNG có bộ lọc "Kênh mua" (kiến
+-- trúc `composite` không hỗ trợ công thức đổi theo filter) nên việc trừ
+-- áp dụng CỐ ĐỊNH — khác "...theo mã hàng" (`V_HCRC_NHAPHANG_SKU_NGANHHANG`,
+-- có bộ lọc thật, netting qua đổi dấu từng dòng, xem
+-- "bc-nhap-hang-sku-nganhhang.md"). ⚠️ ĐỔI GIÁ TRỊ `GiaTriNhap`/
+-- `SoLuongNhap` của MỌI ngày đã đồng bộ trước đó (khác bản 11.74 chỉ
+-- thêm cột mới) — PHẢI resync domain `nhaphang_nganhhang` (xem mục 3).
 CREATE OR ALTER VIEW dbo.V_HCRC_NHAPHANG_NGANHHANG AS
 SELECT
     m.STK_ID + '_' + d.DEPT_ID AS MaThucThe,
     m.STK_ID, d.DEPT_ID, dl.DEPT_NAME_U AS TenNganhHang,
     CAST(m.TRAN_DATE AS DATE) AS WORK_DATE,
-    SUM(m.QTY) AS SoLuongNhap, SUM(m.AMOUNT) AS GiaTriNhap,
+    SUM(CASE WHEN m.TRANS_CODE IN ('133','333') THEN m.QTY ELSE -m.QTY END) AS SoLuongNhap,
+    SUM(CASE WHEN m.TRANS_CODE IN ('133','333') THEN m.AMOUNT ELSE -m.AMOUNT END) AS GiaTriNhap,
     SUM(CASE WHEN m.TRANS_CODE = '133' THEN m.QTY ELSE 0 END) AS SoLuongNhap133,
     SUM(CASE WHEN m.TRANS_CODE = '133' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap133,
     SUM(CASE WHEN m.TRANS_CODE = '333' THEN m.QTY ELSE 0 END) AS SoLuongNhap333,
-    SUM(CASE WHEN m.TRANS_CODE = '333' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333
+    SUM(CASE WHEN m.TRANS_CODE = '333' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333,
+    SUM(CASE WHEN m.TRANS_CODE IN ('114','115') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaRieng,
+    SUM(CASE WHEN m.TRANS_CODE IN ('114','115') THEN m.AMOUNT ELSE 0 END) AS GiaTriTraMuaRieng,
+    SUM(CASE WHEN m.TRANS_CODE IN ('314','315') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaChung,
+    SUM(CASE WHEN m.TRANS_CODE IN ('314','315') THEN m.AMOUNT ELSE 0 END) AS GiaTriTraMuaChung
 FROM dbo.STRANS m
 JOIN dbo.SKU_DEF d ON d.SKU_ID = m.SKU_ID
 LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = d.DEPT_ID
-WHERE m.TRANS_CODE IN ('133','333') AND m.STATUS NOT IN ('D','E')
+WHERE m.TRANS_CODE IN ('133','333','114','115','314','315') AND m.STATUS NOT IN ('D','E')
 GROUP BY m.STK_ID, d.DEPT_ID, dl.DEPT_NAME_U, CAST(m.TRAN_DATE AS DATE);
 ```
 
@@ -249,6 +269,23 @@ liệu ngày ĐÃ đồng bộ TRƯỚC bản 11.74 sẽ KHÔNG BAO GIỜ tự c
 mới thực sự xoá+resync, CHỈ job Live, vài phút, KHÔNG đụng job Lịch sử).
 CHẠY XÁC NHẬN với người dùng TRƯỚC (thao tác xoá dữ liệu đã đồng bộ, dù
 phạm vi hẹp) — không tự ý chạy `--confirm`.
+
+**⚠️ Resync bắt buộc 1 lần sau bản 11.88** (THÊM 4 mã trả lại, TRỪ TRỰC
+TIẾP vào `GiaTriNhap`/`SoLuongNhap` của domain `nhaphang_nganhhang` VÀ
+`nhaphang_sku_nganhhang`) — DÙNG LẠI NGUYÊN VẸN 2 script resync ở trên
+(KHÔNG cần script mới, generic theo domain/tên job, không hardcode tên
+cột) — CHẠY CẢ 2:
+```
+node etl/scripts/resyncNhapHangNganhHangLive.js --confirm
+node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm
+```
+KHÁC bản 11.74 (chỉ thêm cột mới, dữ liệu cũ vẫn ĐÚNG) — bản 11.88 ĐỔI
+GIÁ TRỊ `GiaTriNhap`/`SoLuongNhap` của domain `nhaphang_nganhhang` cho
+MỌI ngày đã đồng bộ trước đó (từ "chỉ cộng 133+333" sang "đã trừ trả
+lại") — KHÔNG resync thì báo cáo "Nhập hàng theo ngành hàng" hiện SỐ SAI
+(thiếu phần trừ) cho mọi ngày lịch sử, không chỉ thiếu cột mới như bản
+11.74. CHẠY XÁC NHẬN với người dùng TRƯỚC (thao tác xoá dữ liệu đã đồng
+bộ) — không tự ý chạy `--confirm`.
 
 **"Giá trị hàng hỏng hủy" + Bán lẻ/Bán buôn** (bản 9.63 → GIẢI QUYẾT bản
 9.68) — KHÔNG CÒN domain/job riêng (`hanghonghuy_nganhhang`/
@@ -508,6 +545,13 @@ chú thích đầy đủ (code + lý do) ở `rp-server/lib/compositeReportRunne
   thích đầy đủ trong `seedNganhHangReports.js`); báo cáo "...theo mã
   hàng" (`bc-nhap-hang-sku-nganhhang`, `directDb`) CÓ bộ lọc thật — xem
   "bc-nhap-hang-sku-nganhhang.md".
+  **Bản 11.88** (theo yêu cầu người dùng, 02/12/2026) — VIEW nguồn THÊM 4
+  mã trả lại, TRỪ TRỰC TIẾP vào `GiaTriNhap`/`SoLuongNhap` ("Thực nhập —
+  Tổng" từ bản này là số ĐÃ TRỪ trả lại, CỐ ĐỊNH — không có bộ lọc để bật/
+  tắt, vì lý do kiến trúc `composite` đã nêu trên), thêm 2 cột MỚI "Trả
+  lại — Mua riêng (114/115)"/"...Mua chung (314/315)"
+  (`current.measures.GiaTriTraMuaRieng`/`GiaTriTraMuaChung`) để đối
+  chiếu + cập nhật `definition.note`.
 
 ```
 node rp-server/scripts/seedNganhHangReports.js [menuCode]   # mặc định reports-mua-hang

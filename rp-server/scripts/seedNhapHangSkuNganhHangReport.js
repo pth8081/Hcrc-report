@@ -67,16 +67,27 @@ const SIEU_THI_FILTER = {
 
 // Bộ lọc "Kênh mua" (MỚI, bản 11.74, theo yêu cầu người dùng — "nghiệp vụ
 // báo bị lệch số" sau khi VIEW mở rộng TRANS_CODE IN ('133','333'), trước
-// đó CHỈ '333') — options TĨNH (chỉ 2 giá trị cố định, không cần
-// optionsSource đọc dữ liệu thật, mirror KENH_MUA_FILTER ở
-// seedPurchaseOrderReports.js). `column: 'LoaiGiaoDich'` (xem
-// lib/reportEngine.js:PERSISTED_DIMENSION_COLUMNS) ĐỂ TRỐNG — field
-// 'LoaiGiaoDich' đã trùng tên cột persisted, không cần khai riêng.
+// đó CHỈ '333') — options TĨNH (không cần optionsSource đọc dữ liệu thật,
+// mirror KENH_MUA_FILTER ở seedPurchaseOrderReports.js). `column:
+// 'LoaiGiaoDich'` (xem lib/reportEngine.js:PERSISTED_DIMENSION_COLUMNS) ĐỂ
+// TRỐNG — field 'LoaiGiaoDich' đã trùng tên cột persisted, không cần khai
+// riêng.
+// THÊM bản 11.88 (theo yêu cầu người dùng, 02/12/2026) — 4 mã "trả lại"
+// ('114'/'115'=trả lại mua riêng, '314'/'315'=trả lại mua chung qua Fuji
+// — xác nhận qua AskUserQuestion với người dùng). VIEW nguồn ĐÃ đổi dấu
+// ÂM cho "SL nhập"/"Giá trị nhập" của 4 mã này (xem SQL — "Thiết lập VIEW
+// Nhập hàng theo Mã hàng-Ngành hàng") — chọn ĐỦ cả 6 mã → dòng "Tổng" tự
+// ra ĐÚNG (133+333) trừ (114+115+314+315); chọn RIÊNG 1 mã trả lại → thấy
+// số ÂM (đúng bản chất, không phải lỗi).
 const KENH_MUA_FILTER = {
   field: 'LoaiGiaoDich', type: 'multiSelect', label: 'Kênh mua',
   options: [
     { value: '133', label: 'Mua riêng (133)' },
-    { value: '333', label: 'Mua chung qua Fuji (333)' }
+    { value: '333', label: 'Mua chung qua Fuji (333)' },
+    { value: '114', label: 'Trả lại mua riêng (114)' },
+    { value: '115', label: 'Trả lại mua riêng (115)' },
+    { value: '314', label: 'Trả lại mua chung (314)' },
+    { value: '315', label: 'Trả lại mua chung (315)' }
   ]
 };
 
@@ -96,7 +107,7 @@ const COLUMNS = [
   // qua formula SWITCH-kiểu-IF lồng nhau (lib/formulaEngine.js không hỗ
   // trợ SWITCH thật — dùng IF/ELSE IF, xem formulaEngine.js:evaluateFormula()
   // đã dùng mẫu này ở báo cáo khác, vd TrangThaiLabel).
-  { key: 'kenhMua', label: 'Kênh mua', formula: "IF(LoaiGiaoDich == '133', 'Mua riêng (133)', IF(LoaiGiaoDich == '333', 'Mua chung (333)', LoaiGiaoDich))" },
+  { key: 'kenhMua', label: 'Kênh mua', formula: "IF(LoaiGiaoDich == '133', 'Mua riêng (133)', IF(LoaiGiaoDich == '333', 'Mua chung (333)', IF(LoaiGiaoDich == '114', 'Trả lại mua riêng (114)', IF(LoaiGiaoDich == '115', 'Trả lại mua riêng (115)', IF(LoaiGiaoDich == '314', 'Trả lại mua chung (314)', IF(LoaiGiaoDich == '315', 'Trả lại mua chung (315)', LoaiGiaoDich))))))" },
   { key: 'soLuongNhap', label: 'SL nhập', formula: 'measures.SoLuongNhap' },
   { key: 'giaTriNhap', label: 'Giá trị nhập', formula: 'measures.GiaTriNhap' }
 ];
@@ -111,7 +122,7 @@ const RESULT_CACHE_TTL_MS = 5 * 60 * 1000;
 // cáo") — text TĨNH, hiện ngay dưới tiêu đề báo cáo (xem
 // rp-user/src/modules/reports/ReportsPage.jsx, DÙNG CHUNG được cho BẤT KỲ
 // báo cáo nào khác sau này — chỉ cần thêm field này vào DefinitionJson).
-const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333).';
+const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333). Từ bản 11.88 (02/12/2026) báo cáo thêm bộ lọc "Kênh mua" cho CẢ 4 mã trả lại (114/115 = trả lại mua riêng, 314/315 = trả lại mua chung) — chọn ĐỦ cả 6 mã, "SL nhập"/"Giá trị nhập" (dòng Tổng) tự ra số ĐÃ TRỪ trả lại; chọn riêng 1 mã trả lại, số hiện ÂM (đúng bản chất, không phải lỗi).';
 
 function buildDefinition() {
   return {

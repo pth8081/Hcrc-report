@@ -52,6 +52,31 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.88 — SỬA: 2 báo cáo "Nhập hàng theo ngành hàng" trừ đúng hàng trả lại
+
+**Theo yêu cầu người dùng** — "Hai báo cáo này bộ lọc bạn thêm cac giao
+dịch 114,115,314,315 và tổng giá trị bạn lấy hai giao dịch (133+333) -
+(114,115,314,315) nếu tôi chọn hết các giao dịch này nhé. Còn bộ lọc
+filter giao dịch nào thì tổng của giao dịch đó, các giao dịch kia là
+trả lại, hủy..." — áp dụng cho "Báo cáo nhập hàng theo ngành hàng" VÀ
+"...theo mã hàng".
+
+Xác nhận qua AskUserQuestion: `114`/`115` = trả lại MUA RIÊNG, `314`/
+`315` = trả lại MUA CHUNG qua Fuji.
+
+- **"...theo mã hàng"** (`bc-nhap-hang-sku-nganhhang`, có bộ lọc "Kênh
+  mua" thật) — mở rộng bộ lọc thêm 4 mã trả lại; VIEW nguồn ĐỔI DẤU ÂM
+  cho "SL nhập"/"Giá trị nhập" của 4 mã này → chọn đủ 6 mã tự netting
+  đúng công thức, chọn riêng 1 mã trả lại hiện số âm (đúng bản chất).
+- **"Nhập hàng theo ngành hàng"** (`bc-nhap-hang-nganhhang`, KHÔNG có bộ
+  lọc Kênh mua — kiến trúc composite không hỗ trợ) — VIEW nguồn TRỪ TRỰC
+  TIẾP, CỐ ĐỊNH vào "Thực nhập — Tổng"; thêm 2 cột "Trả lại — Mua riêng"/
+  "...Mua chung" để đối chiếu.
+
+⚠️ Resync bắt buộc (dùng lại 2 script resync đã có từ bản 11.74,
+KHÔNG tạo script mới) — xem chi tiết "bc-nhap-hang-sku-nganhhang.md"/
+"báo cáo doanh thu-nhập hàng theo ngành hàng.md".
+
 ## 11.87 — THÊM 2 báo cáo PMH: "BC thay đổi GN KM" / "BC thay đổi GN thường"
 
 **Theo yêu cầu người dùng** — 2 sheet CUỐI CÙNG còn thiếu của file mẫu

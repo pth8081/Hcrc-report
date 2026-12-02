@@ -153,7 +153,12 @@ async function main() {
       // "có cột thể hiện giao dịch 133 và 333") — VIEW nguồn mở rộng
       // TRANS_CODE IN ('133','333') (trước đó chỉ '333') + thêm 4 measure
       // tách riêng, xem "báo cáo doanh thu-nhập hàng theo ngành hàng.md".
-      measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333'],
+      // SoLuongTraMuaRieng/GiaTriTraMuaRieng/SoLuongTraMuaChung/
+      // GiaTriTraMuaChung (bản 11.88, theo yêu cầu người dùng — "tổng giá
+      // trị bạn lấy hai giao dịch (133+333) - (114,115,314,315)") — VIEW
+      // nguồn mở rộng thêm 4 mã trả lại, TRỪ TRỰC TIẾP vào
+      // SoLuongNhap/GiaTriNhap + thêm 4 measure breakdown mới.
+      measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333', 'SoLuongTraMuaRieng', 'GiaTriTraMuaRieng', 'SoLuongTraMuaChung', 'GiaTriTraMuaChung'],
       targetDomain: 'nhaphang_nganhhang', cronExpression: '*/15 * * * *'
     }
   ];
@@ -180,8 +185,8 @@ async function main() {
         name: 'Nhập hàng theo ngành hàng - Lịch sử (DSMART16_EOM)', dataSourceId: eomId, sourceName: 'DSMART16 - Lịch sử',
         sourceTable: NHAPHANG_VIEW, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
         dimensionColumns: ['STK_ID', 'DEPT_ID', 'TenNganhHang'],
-        // Measure mới bản 11.74 — xem chú thích đầy đủ ở job "Live" trên.
-        measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333'],
+        // Measure mới bản 11.74/11.88 — xem chú thích đầy đủ ở job "Live" trên.
+        measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333', 'SoLuongTraMuaRieng', 'GiaTriTraMuaRieng', 'SoLuongTraMuaChung', 'GiaTriTraMuaChung'],
         targetDomain: 'nhaphang_nganhhang', cronExpression: '0 3 * * *', rescanLookbackDays: 40
       }
     );

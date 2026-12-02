@@ -86,6 +86,32 @@ CŨ đã đồng bộ trước bản này có khoá KHÁC hẳn, **PHẢI resync
 domain `nhaphang_sku_nganhhang`** sau khi triển khai, không chỉ chạy lại
 VIEW/job là đủ.
 
+**Bản 11.88** (theo yêu cầu người dùng, 02/12/2026 — nguyên văn: "Hai báo
+cáo này bộ lọc bạn thêm cac giao dịch 114,115,314,315 và tổng giá trị bạn
+lấy hai giao dịch (133+333) - (114,115,314,315) nếu tôi chọn hết các
+giao dịch này nhé. Còn bộ lọc filter giao dịch nào thì tổng của giao
+dịch đó, các giao dịch kia là trả lại, hủy...") — bộ lọc "Kênh mua" THÊM
+4 mã **"trả lại"** (xác nhận qua AskUserQuestion với người dùng): `114`/
+`115` = trả lại MUA RIÊNG, `314`/`315` = trả lại MUA CHUNG qua Fuji
+(`315` trùng đúng mã RV_ORDER đã xác nhận ở "bc-check-lech-thue-rvorder.md").
+
+VIEW nguồn MỞ RỘNG `WHERE` sang cả 6 mã, **ĐỔI DẤU ÂM** cho
+"SL nhập"/"Giá trị nhập" của 4 mã trả lại (mỗi dòng vẫn ĐÚNG 1 mã giao
+dịch, vì `TRANS_CODE` đã có sẵn trong GROUP BY từ bản 11.74) — nhờ vậy
+dòng "Tổng" (cơ chế `SUM()` thuần có sẵn, không cần sửa code báo cáo) tự
+netting đúng:
+- Chọn ĐỦ cả 6 mã → "Tổng" = (133+333) trừ (114+115+314+315), đúng công
+  thức người dùng yêu cầu.
+- Chọn RIÊNG 1 mã bất kỳ → "Tổng" = ĐÚNG tổng của riêng mã đó — với 4 mã
+  trả lại, số hiện RA ÂM (đúng bản chất: dòng đó làm GIẢM nhập ròng,
+  không phải lỗi).
+
+⚠️ **ẢNH HƯỞNG RESYNC**: dữ liệu LỊCH SỬ đã đồng bộ trước bản 11.88 sẽ
+KHÔNG tự có 4 mã trả lại mới (watermark chỉ quét TIẾN) — PHẢI chạy
+`node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm` (script
+ĐÃ CÓ SẴN từ bản 11.74, dùng lại NGUYÊN VẸN, chỉ domain Live — vài phút)
+sau khi triển khai VIEW mới.
+
 ## 4. Cách kiểm tra sau khi triển khai xong
 
 Mở báo cáo "Báo cáo nhập hàng theo ngành hàng - theo mã hàng" (menu "Báo
@@ -108,3 +134,10 @@ hành vi `SearchableSelect.jsx` đã dùng ở các báo cáo "Đơn đặt hàn
 
 Lọc theo "Siêu thị" (chọn theo tên thật trong dropdown) — kết quả CHỈ
 còn đúng Mã kho (STK_ID) tương ứng với siêu thị đã chọn.
+
+**Kiểm tra bản 11.88 (netting trả lại)**: bộ lọc "Kênh mua" chọn ĐỦ cả 6
+mã (133/333/114/115/314/315) — dòng "Tổng" ở cuối bảng PHẢI = tổng
+"Giá trị nhập" của báo cáo gốc "Nhập hàng theo ngành hàng" cho CÙNG ngày
+(VIEW gốc đã trừ sẵn — xem bản 11.88 ở "báo cáo doanh thu-nhập hàng theo
+ngành hàng.md"). Lọc RIÊNG mã "114" (hoặc 115/314/315) — cột "Giá trị
+nhập"/"SL nhập" PHẢI hiện số ÂM ở MỌI dòng.

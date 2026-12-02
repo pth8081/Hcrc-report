@@ -14,6 +14,36 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.88 — SỬA: 2 báo cáo "Nhập hàng theo ngành hàng" trừ đúng hàng trả lại
+
+**Bối cảnh**: thêm bộ lọc/trừ 4 mã trả lại (114/115/314/315) khỏi tổng
+nhập hàng (133+333). Xem VERSION.md mục 11.88 +
+"bc-nhap-hang-sku-nganhhang.md" + "báo cáo doanh thu-nhập hàng theo
+ngành hàng.md".
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy lại file `.sql` "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW
+   Nhập hàng theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql" trên
+   `DSMART16`.
+3. Chạy lại file `.sql` "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW
+   Doanh thu-Nhập hàng theo Ngành hàng (DSMART16 trung tâm).sql" trên
+   `DSMART16`.
+4. NẾU đã có job "Lịch sử (DSMART16_EOM)" — chạy lại file `.sql` "deploy/
+   VIEW DSMART16_EOM/Thiết lập VIEW Doanh thu-Nhập hàng theo Ngành hàng
+   Lịch sử (DSMART16_EOM).sql" trên `DSMART16_EOM`.
+5. `cd etl && node scripts/seedNhapHangSkuNganhHangSync.js && node scripts/seedNganhHangSync.js`
+   (thêm `--with-history` ở lệnh sau NẾU đã có job Lịch sử).
+6. `cd rp-server && node scripts/seedNhapHangSkuNganhHangReport.js && node scripts/seedNganhHangReports.js`.
+7. `pm2 restart hcrc-etl hcrc-rp-server`.
+8. ⚠️ **Resync bắt buộc** (ĐÃ CÓ sẵn script từ bản 11.74, hỏi người dùng
+   xác nhận thời điểm chạy trước — xoá dữ liệu đã đồng bộ, dù phạm vi
+   hẹp):
+   ```
+   node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm
+   node etl/scripts/resyncNhapHangNganhHangLive.js --confirm
+   ```
+
 ## 11.87 — THÊM 2 báo cáo PMH: "BC thay đổi GN KM" / "BC thay đổi GN thường"
 
 **Bối cảnh**: 2 sheet cuối còn thiếu của "Mẫu Báo Cáo PMH.xlsx", làm
