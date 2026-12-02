@@ -52,6 +52,33 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.83 — Thêm ô tìm kiếm tự do cho toàn bộ trang Log/Nhật ký thao tác/Lịch sử còn lại
+
+**Theo yêu cầu người dùng** — mở rộng ô tìm kiếm tự do (đã thêm ở trang
+Log etl-admin bản 11.80) ra toàn bộ trang Log/Nhật ký thao tác/Lịch sử
+còn lại trên cả 3 service (nơi lưu cả log đăng nhập/đăng xuất — "Log hệ
+thống, log đăng nhập người dùng, các loại log"):
+- etl: Nhật ký thao tác (Log đã có `q` từ bản 11.80).
+- rp-server/rp-user: Log, Nhật ký thao tác.
+- api-server/api-admin: Log, Nhật ký thao tác, Lịch sử.
+
+**Sửa**: `LIKE` trên các cột text chính mỗi bảng — `Message` (SystemLog);
+`Username`/`Module`/`ActionType`/`TargetObject`/`Description`
+(AuditLog); `Endpoint`/`Method`/tên đối tác (Lịch sử, `api.RequestLog`)
+— tham số hoá tránh chèn SQL.
+
+**Sửa file**: `etl/routes/admin/auditLog.js`,
+`rp-server/routes/systemLog.js`, `rp-server/routes/auditLog.js`,
+`api-server/routes/admin/systemLog.js`,
+`api-server/routes/admin/auditLog.js`,
+`api-server/routes/admin/history.js`, và 6 file trang tương ứng ở
+`etl-admin`/`api-admin`/`rp-user`.
+
+**Triển khai**: `git pull origin main` → `pm2 restart hcrc-etl
+hcrc-rp-server hcrc-api-server` → `cd etl-admin && npm run build` →
+`cd ../api-admin && npm run build` → `cd ../rp-user && npm run build`.
+Không cần sửa CSDL.
+
 ## 11.82 — SỬA LỖI THẬT: bộ lọc khoảng ngày trang Log/Nhật ký thao tác/Lịch sử sai múi giờ (7 trang)
 
 **Phát hiện qua báo cáo người dùng** (02/12/2026) — lọc trang Log theo
