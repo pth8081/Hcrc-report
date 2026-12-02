@@ -52,6 +52,37 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.84 — SỬA LỖI THẬT: cột "Module" trang Nhật ký thao tác hiện "??ng nh?p"
+
+**Phát hiện qua báo cáo người dùng** (screenshot trang "Nhật ký thao
+tác" rp-user) — cột "Module" hiện `??ng nh?p` thay vì `Đăng nhập`.
+
+**Nguyên nhân**: cột `Module` (`admin.AuditLog`/`app.AuditLog`, cả 3
+service) là `VARCHAR(50)` — không lưu được chữ có dấu tiếng Việt, dù
+`lib/auditLog.js` vẫn truyền ĐÚNG chuỗi Unicode (`'Đăng nhập'`,
+`'Chiến dịch khuyến mãi'`, `'Phân quyền'`...) — SQL Server cắt ký tự
+không-ASCII thành `?` ngay ở tầng tham số hoá `sql.VarChar`. Ảnh hưởng
+RẤT NHIỀU module khác dùng tiếng Việt có dấu, không chỉ "Đăng nhập"
+(soát bằng grep `module: '...'` xác nhận).
+
+**Sửa**: đổi cột `Module` `VARCHAR(50)` → `NVARCHAR(50)` cả 3 CSDL
+(`etl-db`/`api-db`/`rp-db`), đổi `sql.VarChar` → `sql.NVarChar` ở cả 3
+`lib/auditLog.js`. `ActionType` KHÔNG đổi (luôn chữ hoa không dấu + gạch
+dưới, an toàn với VARCHAR).
+
+**⚠️ Lưu ý**: dữ liệu LỊCH SỬ đã ghi "?" KHÔNG tự phục hồi được (ký tự
+gốc đã mất ngay lúc ghi, không phải lỗi hiển thị) — chỉ các dòng MỚI
+sau khi deploy mới hiện đúng.
+
+**Sửa file**: `etl-db/schema.sql`, `api-db/schema.sql`, `rp-db/schema.sql`,
+`etl/lib/auditLog.js`, `api-server/lib/auditLog.js`,
+`rp-server/lib/auditLog.js`.
+
+**Triển khai**: `git pull origin main` → chạy `etl-db/schema.sql` trên
+`HCRC_ETL`, `api-db/schema.sql` trên `HCRC_API`, `rp-db/schema.sql` trên
+`HCRC_RP` (an toàn chạy lại nhiều lần) → `pm2 restart hcrc-etl
+hcrc-rp-server hcrc-api-server`.
+
 ## 11.83 — Thêm ô tìm kiếm tự do cho toàn bộ trang Log/Nhật ký thao tác/Lịch sử còn lại
 
 **Theo yêu cầu người dùng** — mở rộng ô tìm kiếm tự do (đã thêm ở trang

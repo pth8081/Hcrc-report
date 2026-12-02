@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.84 — SỬA LỖI THẬT: cột "Module" trang Nhật ký thao tác hiện "??ng nh?p"
+
+**Bối cảnh**: cột Module VARCHAR(50) cắt mất chữ có dấu tiếng Việt
+("Đăng nhập" → "??ng nh?p"). Xem VERSION.md mục 11.84. Dữ liệu lịch sử
+đã ghi "?" không phục hồi được.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy `etl-db/schema.sql` trên `HCRC_ETL`.
+3. Chạy `api-db/schema.sql` trên `HCRC_API`.
+4. Chạy `rp-db/schema.sql` trên `HCRC_RP`.
+5. `pm2 restart hcrc-etl hcrc-rp-server hcrc-api-server`.
+
 ## 11.83 — Thêm ô tìm kiếm tự do cho toàn bộ trang Log/Nhật ký thao tác/Lịch sử còn lại
 
 **Bối cảnh**: mở rộng ô tìm kiếm (bản 11.80) ra hết các trang Log/Nhật
