@@ -52,6 +52,23 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.80 — Thêm ô tìm kiếm tự do cho trang Log (etl-admin)
+
+**Theo yêu cầu người dùng** — "cho lọc thêm các trường thông tin để tìm
+kiếm cho nhanh nhé", phát sinh trong lúc tra log job "PMH - Trạng thái
+mã hàng theo kho" (chỉ ra đúng 2/97 kho, đang điều tra tiếp) — trước đó
+trang Log chỉ lọc được mức độ (Thông tin/Cảnh báo/Lỗi) + khoảng ngày,
+phải lướt tay từng trang để tìm đúng tên job/từ khoá.
+
+**Sửa**: thêm tham số `q` (LIKE trên `Message`, tham số hoá tránh chèn
+SQL) ở `GET /admin/log/system`, thêm ô nhập tương ứng trên `LogPage.jsx`.
+
+**Sửa file**: `etl/routes/admin/log.js`, `etl-admin/src/pages/LogPage.jsx`.
+
+**Triển khai**: `git pull origin main` → `cd etl && pm2 restart hcrc-etl`
+(route backend mới `q`) → `cd ../etl-admin && npm run build` (deploy
+`dist/` mới — ô tìm kiếm). Không cần sửa CSDL.
+
 ## 11.79 — Nâng tiếp giới hạn custIds/skuIds: 2000 → 10000 + sửa giới hạn body JSON
 
 **Bối cảnh**: ngay sau bản 11.78, người dùng xác nhận file Excel thật

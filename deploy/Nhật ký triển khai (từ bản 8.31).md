@@ -14,6 +14,16 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.80 — Thêm ô tìm kiếm tự do cho trang Log (etl-admin)
+
+**Bối cảnh**: cần tra log job "PMH - Trạng thái mã hàng theo kho" (đang
+điều tra lỗi thật "chỉ 2/97 kho có dữ liệu") nhưng trang Log chỉ lọc
+được mức độ + khoảng ngày, không tìm theo từ khoá được. Xem VERSION.md
+mục 11.80.
+
+**Các bước**: 1. `git pull origin main`. 2. `cd etl && pm2 restart
+hcrc-etl`. 3. `cd ../etl-admin && npm run build`.
+
 ## 11.79 — Nâng tiếp giới hạn custIds/skuIds: 2000 → 10000 + sửa giới hạn body JSON
 
 **Bối cảnh**: file thật ~2000 dòng sát ngay giới hạn bản 11.78; review
