@@ -54,7 +54,7 @@ BEGIN
         Id           BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         UserId       INT           NULL REFERENCES admin.AdminUsers(Id),
         Username     NVARCHAR(50)  NOT NULL,
-        Module       VARCHAR(50)   NOT NULL,
+        Module       NVARCHAR(50)  NOT NULL,
         ActionType   VARCHAR(100)  NOT NULL,
         TargetObject NVARCHAR(200) NULL,
         Description  NVARCHAR(MAX) NOT NULL,
@@ -63,6 +63,20 @@ BEGIN
         CreatedAt    DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME()
     );
     CREATE INDEX IX_AuditLog_CreatedAt ON admin.AuditLog(CreatedAt DESC);
+END
+GO
+
+-- Nâng cấp từ bản trước (bảng đã tồn tại, Module còn VARCHAR — bản 11.84,
+-- LỖI THẬT phát hiện qua báo cáo người dùng: cột "Module" hiện "??ng nh?p"
+-- thay vì "Đăng nhập" — VARCHAR không lưu được chữ có dấu tiếng Việt, dù
+-- lib/auditLog.js vẫn TRUYỀN ĐÚNG chuỗi Unicode, bị cắt ngay tại tầng CSDL.
+-- Rất nhiều module khác cũng dùng tiếng Việt có dấu làm giá trị Module
+-- ("Chiến dịch khuyến mãi", "Phân quyền"...) — cùng bị lỗi này, chỉ là
+-- "Đăng nhập" dễ thấy nhất vì ai cũng gặp. ActionType KHÔNG đổi (luôn chữ
+-- hoa không dấu + gạch dưới, vd "DANG_NHAP" — an toàn với VARCHAR).
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('admin.AuditLog') AND name = 'Module' AND TYPE_NAME(system_type_id) = 'varchar')
+BEGIN
+    ALTER TABLE admin.AuditLog ALTER COLUMN Module NVARCHAR(50) NOT NULL;
 END
 GO
 

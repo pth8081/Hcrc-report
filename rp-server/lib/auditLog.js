@@ -10,7 +10,12 @@ async function logAction(req, { module, actionType, targetObject = null, descrip
     await pool.request()
       .input('userId', sql.Int, req.user?.sub || null)
       .input('username', sql.NVarChar(50), req.user?.username || 'unknown')
-      .input('module', sql.VarChar(50), module)
+      // sql.NVarChar (bản 11.84, LỖI THẬT — "Đăng nhập" hiện thành
+      // "??ng nh?p"): module hay là tiếng Việt có dấu (vd "Đăng nhập",
+      // "Chiến dịch khuyến mãi") — VarChar cắt ký tự không ASCII thành
+      // "?" ngay ở tầng SQL Server, không liên quan gì tới bản thân chuỗi
+      // JS. Cột app.AuditLog.Module cũng đã đổi NVARCHAR (rp-db/schema.sql).
+      .input('module', sql.NVarChar(50), module)
       .input('actionType', sql.VarChar(100), actionType)
       .input('targetObject', sql.NVarChar(200), targetObject)
       .input('description', sql.NVarChar(sql.MAX), description)

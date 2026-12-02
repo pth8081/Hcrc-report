@@ -13,7 +13,11 @@ async function logAction(req, { module, actionType, targetObject = null, descrip
     await pool.request()
       .input('userId', sql.Int, req.admin?.sub || null)
       .input('username', sql.NVarChar(50), req.admin?.username || 'unknown')
-      .input('module', sql.VarChar(50), module)
+      // sql.NVarChar (bản 11.84, LỖI THẬT — module tiếng Việt có dấu, vd
+      // "Chiến dịch khuyến mãi"/"Phân quyền", bị cắt thành "?" ở tầng SQL
+      // Server khi dùng VarChar) — cột admin.AuditLog.Module cũng đã đổi
+      // NVARCHAR (etl-db/schema.sql).
+      .input('module', sql.NVarChar(50), module)
       .input('actionType', sql.VarChar(100), actionType)
       .input('targetObject', sql.NVarChar(200), targetObject)
       .input('description', sql.NVarChar(sql.MAX), description)
