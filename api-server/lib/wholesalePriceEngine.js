@@ -83,9 +83,27 @@ function validateDeleteInput(body) {
 // skuIds mỗi cái là mảng chuỗi, CHO PHÉP RỖNG/thiếu 1 trong 2 (đối tác có
 // thể chỉ cần kiểm tra riêng custId hoặc riêng skuId 1 lượt), nhưng PHẢI
 // có ÍT NHẤT 1 mã ở 1 trong 2 mảng — gọi mà cả 2 rỗng không có ý nghĩa gì.
-// Giới hạn 500 mã/mảng — đủ cho 1 lượt "xem trước file tải lên" thông
-// thường, tránh IN(...) quá dài nếu lỡ gửi nhầm cả danh sách khổng lồ.
-const MAX_VALIDATE_IDS = 500;
+//
+// SỬA giới hạn 500 → 2000 (01/12/2026, lỗi thật production — đối tác
+// "hws.hcrc.vn" gửi 1 lượt validate cho file Excel tải lên có nhiều hơn
+// 500 mã hàng, bị chặn "skuIds vượt quá 500 mã mỗi lượt gọi" ngay bước
+// xem trước, không validate được file thật). Giới hạn 500 CŨ dựa trên
+// giả định "đủ cho 1 lượt xem trước thông thường" — KHÔNG đúng với file
+// Giá Bán Buôn thật (nhiều SKU hơn dự kiến). Nâng lên 2000 (vẫn còn ý
+// nghĩa chặn nhầm gửi danh sách khổng lồ) — AN TOÀN vì validateCustIds()/
+// validateSkuIds() bên dưới giờ CHIA LÔ câu truy vấn SQL (BATCH_SIZE,
+// xem dưới) thay vì 1 câu IN(...) duy nhất — SQL Server giới hạn CỨNG tối
+// đa 2100 tham số/1 lượt gọi (request.input), chia lô giữ mỗi câu truy
+// vấn luôn DƯỚI xa ngưỡng đó dù MAX_VALIDATE_IDS tăng tiếp sau này.
+const MAX_VALIDATE_IDS = 2000;
+// SQL Server giới hạn CỨNG 2100 tham số/1 lượt gọi — chia lô 1000/câu
+// truy vấn để luôn an toàn, không phụ thuộc MAX_VALIDATE_IDS hiện tại.
+const VALIDATE_QUERY_BATCH_SIZE = 1000;
+function chunkArray(arr, size) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
 function assertIdArray(value, field) {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new ValidationError(`${field} phải là mảng chuỗi`);
@@ -270,13 +288,16 @@ async function runOnAllTargets(targets, fn) {
 async function validateCustIds(pool, custIds) {
   const results = {};
   if (!custIds.length) return results;
-  const request = pool.request();
-  const placeholders = custIds.map((id, i) => {
-    request.input(`c${i}`, sql.NVarChar(50), id);
-    return `@c${i}`;
-  });
-  const rows = await request.query(`SELECT CUST_ID, BLOCK_CODE FROM dbo.DEALER WHERE CUST_ID IN (${placeholders.join(',')})`);
-  const byId = new Map(rows.recordset.map(r => [r.CUST_ID, r.BLOCK_CODE]));
+  const byId = new Map();
+  for (const batch of chunkArray(custIds, VALIDATE_QUERY_BATCH_SIZE)) {
+    const request = pool.request();
+    const placeholders = batch.map((id, i) => {
+      request.input(`c${i}`, sql.NVarChar(50), id);
+      return `@c${i}`;
+    });
+    const rows = await request.query(`SELECT CUST_ID, BLOCK_CODE FROM dbo.DEALER WHERE CUST_ID IN (${placeholders.join(',')})`);
+    for (const r of rows.recordset) byId.set(r.CUST_ID, r.BLOCK_CODE);
+  }
   for (const id of custIds) {
     if (!byId.has(id)) {
       results[id] = { valid: false, reason: `custId "${id}" không tồn tại trong danh mục khách hàng (DEALER)` };
@@ -292,13 +313,16 @@ async function validateCustIds(pool, custIds) {
 async function validateSkuIds(pool, skuIds) {
   const results = {};
   if (!skuIds.length) return results;
-  const request = pool.request();
-  const placeholders = skuIds.map((id, i) => {
-    request.input(`s${i}`, sql.NVarChar(50), id);
-    return `@s${i}`;
-  });
-  const rows = await request.query(`SELECT SKU_ID FROM dbo.SKU_DEF WHERE SKU_ID IN (${placeholders.join(',')})`);
-  const found = new Set(rows.recordset.map(r => r.SKU_ID));
+  const found = new Set();
+  for (const batch of chunkArray(skuIds, VALIDATE_QUERY_BATCH_SIZE)) {
+    const request = pool.request();
+    const placeholders = batch.map((id, i) => {
+      request.input(`s${i}`, sql.NVarChar(50), id);
+      return `@s${i}`;
+    });
+    const rows = await request.query(`SELECT SKU_ID FROM dbo.SKU_DEF WHERE SKU_ID IN (${placeholders.join(',')})`);
+    for (const r of rows.recordset) found.add(r.SKU_ID);
+  }
   for (const id of skuIds) {
     results[id] = found.has(id)
       ? { valid: true }
