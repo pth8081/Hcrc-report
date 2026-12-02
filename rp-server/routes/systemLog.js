@@ -7,6 +7,7 @@
 const express = require('express');
 const { sql, getPool } = require('../db');
 const { requireAuth, requireMenuAccess } = require('../lib/auth');
+const { parseVnDayStart, parseVnDayEnd } = require('../lib/vnDateRange');
 
 const router = express.Router();
 router.use(requireAuth, requireMenuAccess('system-log'));
@@ -21,15 +22,17 @@ router.get('/', async (req, res, next) => {
       request.input('level', sql.VarChar(10), req.query.level);
       conditions.push('Level = @level');
     }
+    // Quy đổi theo ngày lịch Việt Nam (bản 11.82, sửa lỗi thật — xem
+    // lib/vnDateRange.js).
     if (req.query.from) {
-      const from = new Date(req.query.from);
-      if (isNaN(from.getTime())) return res.status(400).json({ error: '"from" không phải ngày hợp lệ' });
+      const from = parseVnDayStart(req.query.from);
+      if (!from) return res.status(400).json({ error: '"from" không phải ngày hợp lệ' });
       request.input('from', sql.DateTime2, from);
       conditions.push('CreatedAt >= @from');
     }
     if (req.query.to) {
-      const to = new Date(req.query.to);
-      if (isNaN(to.getTime())) return res.status(400).json({ error: '"to" không phải ngày hợp lệ' });
+      const to = parseVnDayEnd(req.query.to);
+      if (!to) return res.status(400).json({ error: '"to" không phải ngày hợp lệ' });
       request.input('to', sql.DateTime2, to);
       conditions.push('CreatedAt <= @to');
     }

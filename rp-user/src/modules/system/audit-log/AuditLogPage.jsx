@@ -11,14 +11,16 @@ export default function AuditLogPage() {
   const [rows, setRows] = useState([]);
   const [filters, setFilters] = useState({ username: '', module: '', from: '', to: '' });
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   async function load() {
     setError('');
+    setLoading(true);
     const params = new URLSearchParams(Object.fromEntries(Object.entries(filters).filter(([, v]) => v)));
     try {
       const data = await api.get(`/system/audit-log?${params.toString()}`);
       setRows(data.rows);
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(err.message); } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -32,7 +34,7 @@ export default function AuditLogPage() {
         <input placeholder="Module" value={filters.module} onChange={(e) => setFilters({ ...filters, module: e.target.value })} />
         <DateInput value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />
         <DateInput value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />
-        <button type="submit">Lọc</button>
+        <button type="submit" disabled={loading}>{loading ? 'Đang lọc...' : 'Lọc'}</button>
       </form>
 
       <DataTable

@@ -16,9 +16,11 @@ export default function LogPage() {
   const [range, setRange] = useState({ from: '', to: '' });
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   async function load() {
     setError('');
+    setLoading(true);
     const params = new URLSearchParams({
       page,
       ...(level ? { level } : {}),
@@ -28,7 +30,7 @@ export default function LogPage() {
     try {
       const data = await api.get(`/log?${params.toString()}`);
       setRows(data.rows);
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(err.message); } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, [page, level]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -48,7 +50,7 @@ export default function LogPage() {
       <form className="inline-form" onSubmit={(e) => { e.preventDefault(); setPage(1); load(); }}>
         <DateInput value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
         <DateInput value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
-        <button type="submit">Lọc</button>
+        <button type="submit" disabled={loading}>{loading ? 'Đang lọc...' : 'Lọc'}</button>
       </form>
 
       <DataTable
