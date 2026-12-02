@@ -181,7 +181,13 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
 
   (definition.filters || []).forEach((filterDef, idx) => {
     const value = filterValues[filterDef.field];
-    if (value === undefined || value === null || value === '') return;
+    // LỖI THẬT (bản 11.86, mirror đúng fix ở rp-server/lib/reportEngine.js
+    // — phát hiện qua báo cáo người dùng ở rp-user, nhưng cùng 1 hàm
+    // buildFilterConditions() trùng lặp ở đây): mảng RỖNG `[]` (nút "Bỏ
+    // chọn tất cả" ở bộ lọc multiSelect) không khớp điều kiện bỏ qua ở
+    // trên, rơi xuống nhánh `else` cuối cùng — `String([])` = `''`, sinh
+    // điều kiện SAI `<cột> = ''`, không bao giờ khớp dòng nào.
+    if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) return;
     const column = resolveColumn(filterDef.field);
     const p = `f${idx}`;
 

@@ -51,8 +51,18 @@ function buildDefinition() {
     domain: DOMAIN,
     filters: [
       { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo' },
-      { field: 'maKho', type: 'multiSelect', label: 'Kho', optionsSource: { domain: DOMAIN, valueField: 'MaKho', labelField: 'TenKhoHang' } },
-      { field: 'trangThai', type: 'multiSelect', label: 'Trạng thái', optionsSource: { domain: DOMAIN, valueField: 'TrangThai', labelField: 'TrangThaiLabel' } }
+      // column: 'MaKho'/'TrangThai' (bản 11.86, thêm tường minh — field
+      // 'maKho'/'trangThai' (lowerCamel) KHÁC tên cột THẬT lưu trong
+      // Dimensions JSON ('MaKho'/'TrangThai', PascalCase — xem
+      // etl/scripts/seedPmhTrangThaiMaHangSync.js dimensionColumns).
+      // resolveColumn() không khai column sẽ rơi về
+      // JSON_VALUE(Dimensions,'$.maKho') — hành vi phụ thuộc collation
+      // CSDL có phân biệt hoa/thường cho path JSON_VALUE hay không,
+      // KHÔNG chắc chắn đúng trong mọi môi trường. Khai column đúng mẫu
+      // NGANH_HANG_FILTER đã dùng ở seedPurchaseOrderReports.js (bản
+      // 11.19) — loại hẳn rủi ro này, không cần biết collation là gì.
+      { field: 'maKho', column: 'MaKho', type: 'multiSelect', label: 'Kho', optionsSource: { domain: DOMAIN, valueField: 'MaKho', labelField: 'TenKhoHang' } },
+      { field: 'trangThai', column: 'TrangThai', type: 'multiSelect', label: 'Trạng thái', optionsSource: { domain: DOMAIN, valueField: 'TrangThai', labelField: 'TrangThaiLabel' } }
     ],
     columns: COLUMNS
   };

@@ -179,7 +179,17 @@ function buildFilterConditions(request, definition, filterValues) {
 
   (definition.filters || []).forEach((filterDef, idx) => {
     const value = filterValues[filterDef.field];
-    if (value === undefined || value === null || value === '') return;
+    // LỖI THẬT (bản 11.86, phát hiện qua báo cáo người dùng — báo cáo
+    // "Trạng thái mã hàng theo kho" ra "Không có dữ liệu" khi bấm "Bỏ
+    // chọn tất cả" ở bộ lọc multiSelect): mảng RỖNG `[]` không khớp điều
+    // kiện bỏ qua ở trên (không phải undefined/null/''), lọt xuống nhánh
+    // `multiSelect` (yêu cầu `value.length` nên KHÔNG khớp, mảng rỗng có
+    // length=0) rồi RƠI TIẾP xuống nhánh `else` cuối cùng — `String([])`
+    // = `''`, sinh điều kiện SAI `<cột> = ''`, KHÔNG BAO GIỜ khớp dòng
+    // nào. Ảnh hưởng MỌI báo cáo SourceType='directDb' có multiSelect +
+    // nút "Bỏ chọn tất cả" (SearchableSelect.jsx:clearAll() gửi đúng
+    // mảng rỗng này), không riêng báo cáo nào.
+    if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) return;
     // filterDef.column (TUỲ CHỌN, bản 9.43) — cột THẬT dùng để dựng SQL,
     // KHÁC filterDef.field (khoá đọc trong filterValues) khi 2 filter cần
     // CÙNG 1 cột nhưng filterValues riêng (vd "điều kiện lớn hơn"/"điều
