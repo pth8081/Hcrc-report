@@ -52,6 +52,34 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.87 — THÊM 2 báo cáo PMH: "BC thay đổi GN KM" / "BC thay đổi GN thường"
+
+**Theo yêu cầu người dùng** — 2 sheet CUỐI CÙNG còn thiếu của file mẫu
+thật "Mẫu Báo Cáo PMH.xlsx", trước đây đánh dấu "THẬT SỰ CHƯA CÓ — cần
+hỏi DBA" vì tưởng cần bảng `HISIMPPR` (DBA xác nhận RỖNG HOÀN TOÀN 2
+lần).
+
+**Phát hiện mới (theo người dùng)**: KHÔNG CẦN `HISIMPPR` — `dbo.STRANS`
+(cùng nguồn `TRANS_CODE IN ('133','333')` đã dùng cho các báo cáo nhập
+hàng theo mã hàng/ngành hàng) đã có sẵn cột `MDISC_CODE` (mã đợt khuyến
+mãi)/`MDISC_AMT` (số tiền giảm THẬT) ngay trên từng dòng giao dịch
+nhập, tự tính được giá nhập trước/sau khuyến mãi mà không cần bảng lịch
+sử "giá cũ→giá mới" riêng.
+
+- 2 VIEW mới trên `DSMART16`: `vw_PMH_GiaNhapKhuyenMai` (chỉ dòng CÓ
+  `MDISC_CODE`)/`vw_PMH_GiaNhapThuong` (chỉ dòng KHÔNG có) — chia đúng
+  toàn bộ `STRANS` theo khuyến mãi, không trùng không thiếu.
+- 2 job đồng bộ ETL mới (`pmh_gianhap_km`/`pmh_gianhap_thuong`), tái
+  dùng Nguồn dữ liệu "DSMART16 - Live" đã có.
+- 2 báo cáo mới `bc-pmh-gianhap-km`/`bc-pmh-gianhap-thuong` (menu "Báo
+  cáo Mua hàng").
+
+⚠️ Giả định chưa chốt tuyệt đối: mẫu dữ liệu thật đã xem toàn bộ
+`TRANS_CODE='133'` — chưa xác nhận `'333'` có bao giờ mang `MDISC_CODE`
+hay không (xem "bc-pmh-gianhap.md").
+
+Xem chi tiết: `bc-pmh-gianhap.md`.
+
 ## 11.86 — SỬA LỖI THẬT: "Bỏ chọn tất cả" bộ lọc nhiều lựa chọn ra "Không có dữ liệu"
 
 **Phát hiện qua báo cáo người dùng** — báo cáo "Trạng thái mã hàng theo

@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.87 — THÊM 2 báo cáo PMH: "BC thay đổi GN KM" / "BC thay đổi GN thường"
+
+**Bối cảnh**: 2 sheet cuối còn thiếu của "Mẫu Báo Cáo PMH.xlsx", làm
+được nhờ phát hiện `STRANS.MDISC_CODE`/`MDISC_AMT` — không cần
+`HISIMPPR`. Xem VERSION.md mục 11.87 + "bc-pmh-gianhap.md".
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy file `.sql` "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW PMH
+   Giá nhập khuyến mãi (DSMART16 trung tâm).sql" trên `DSMART16`.
+3. Chạy file `.sql` "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW PMH
+   Giá nhập thường (DSMART16 trung tâm).sql" trên `DSMART16`.
+4. `cd etl && node scripts/seedPmhGiaNhapKmSync.js && node scripts/seedPmhGiaNhapThuongSync.js`.
+5. Chờ 2 job đồng bộ chạy xong ít nhất 1 lượt (etl-admin → Đồng bộ).
+6. `cd rp-server && node scripts/seedPmhGiaNhapKmReport.js && node scripts/seedPmhGiaNhapThuongReport.js`.
+7. Vào Hệ thống → Phân quyền, gán quyền xem 2 báo cáo mới.
+
 ## 11.86 — SỬA LỖI THẬT: "Bỏ chọn tất cả" bộ lọc nhiều lựa chọn ra "Không có dữ liệu"
 
 **Bối cảnh**: mảng rỗng từ nút "Bỏ chọn tất cả" sinh điều kiện SQL sai,
