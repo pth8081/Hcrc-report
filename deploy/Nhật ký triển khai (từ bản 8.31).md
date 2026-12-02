@@ -14,6 +14,16 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.90 — THÊM dòng "Tổng cộng" cho "Đơn đặt hàng"/"Đơn nhập hàng"
+
+**Bối cảnh**: thêm dòng Tổng cộng (loại riêng cột Đơn giá khỏi phép
+cộng). Xem VERSION.md mục 11.90 + "bc-don-dat-hang.md" mục 6.8.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedPurchaseOrderReports.js`.
+3. `pm2 restart hcrc-rp-server`.
+
 ## 11.89 — THÊM cột "Trạng thái giao dịch" cho báo cáo "...theo mã hàng"
 
 **Bối cảnh**: thêm cột hiện rõ "Nhập hàng"/"Trả lại" ở

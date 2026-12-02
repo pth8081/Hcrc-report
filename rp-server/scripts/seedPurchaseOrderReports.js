@@ -232,7 +232,14 @@ function orderTotalHead(eventDateLabel) {
 
 const REPORTS = [
   {
+    // showGrandTotal (bản 11.90, theo yêu cầu người dùng — "cho mình giá
+    // trị tổng nha, giống... báo cáo nhập hàng theo ngành hàng... có giá
+    // trị") — showGrandTotalExcludeMeasures: ['DonGia'] loại RIÊNG đơn giá
+    // khỏi phép cộng (cộng đơn giá nhiều mặt hàng khác nhau ra số vô
+    // nghĩa, xem lịch sử bản 9.15 ở purchaseOrderRunner.js:appendGrandTotal()),
+    // VẪN cộng đúng SL đặt/Thành tiền.
     reportId: 'bc-don-dat-hang', title: 'Đơn đặt hàng', transCode: ['130', '330'],
+    showGrandTotal: true, showGrandTotalExcludeMeasures: ['DonGia'],
     columns: [
       ...commonHead('Ngày đặt'), NGAY_GIAO_COL,
       { key: 'soLuongDat', label: 'SL đặt', formula: 'measures.SoLuong' },
@@ -242,7 +249,9 @@ const REPORTS = [
     ]
   },
   {
+    // showGrandTotal (bản 11.90) — xem chú thích đầy đủ ở "Đơn đặt hàng" trên.
     reportId: 'bc-don-nhap-hang', title: 'Đơn nhập hàng', transCode: ['133', '333'],
+    showGrandTotal: true, showGrandTotalExcludeMeasures: ['DonGia'],
     columns: [
       ...commonHead('Ngày nhận'),
       { key: 'soLuongNhan', label: 'SL nhận', formula: 'measures.SoLuong' },
@@ -267,8 +276,10 @@ const REPORTS = [
   // tiền nhập/đặt của NCC theo đơn hàng, giá trị so sánh theo NCC").
   {
     // showGrandTotal (bản 9.15, theo yêu cầu người dùng — "phải có tổng
-    // cộng giá trị") — CHỈ 3 báo cáo "giá trị" (TongGiaTri/GiaTriDat/
-    // GiaTriNhap, không có cột Đơn giá) mới bật, xem chú thích
+    // cộng giá trị") — 3 báo cáo "giá trị" dưới đây (TongGiaTri/GiaTriDat/
+    // GiaTriNhap, không có cột Đơn giá) không cần loại measure nào; từ bản
+    // 11.90, "Đơn đặt hàng"/"Đơn nhập hàng" cũng bật được, CHỈ loại riêng
+    // `DonGia` qua `showGrandTotalExcludeMeasures` — xem chú thích đầy đủ
     // lib/purchaseOrderRunner.js:appendGrandTotal().
     reportId: 'bc-gia-tri-dat-theo-don', title: 'Giá trị đặt hàng theo đơn', transCode: ['130', '330'], aggregateOrderTotal: true, showGrandTotal: true,
     columns: [
@@ -335,6 +346,9 @@ function buildDefinition(report) {
     // aggregateLatestPriceBySupplier (bản 11.62) — xem REPORTS["bc-gia-mua-theo-ncc"].
     ...(report.aggregateLatestPriceBySupplier ? { aggregateLatestPriceBySupplier: true } : {}),
     ...(report.showGrandTotal ? { showGrandTotal: true } : {}),
+    // showGrandTotalExcludeMeasures (bản 11.90) — xem chú thích đầy đủ ở
+    // REPORTS["bc-don-dat-hang"]/lib/purchaseOrderRunner.js:appendGrandTotal().
+    ...(report.showGrandTotalExcludeMeasures ? { showGrandTotalExcludeMeasures: report.showGrandTotalExcludeMeasures } : {}),
     columns: report.columns,
     filters: [
       { field: 'eventDate', type: 'dateRange', label: 'Ngày đặt' },

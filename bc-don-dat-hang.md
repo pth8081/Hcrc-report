@@ -691,6 +691,25 @@ thô) đang dùng cho 6 báo cáo mua hàng ở đây. Xem đầy đủ công th
 triển khai (gồm resync watermark job Live) ở `bc-ton-kho-0.md`, KHÔNG chép
 lại ở đây.
 
+## 6.8. Bản 11.90 — THÊM dòng "Tổng cộng" cho "Đơn đặt hàng"/"Đơn nhập hàng"
+
+**Theo yêu cầu người dùng** — "Với cả báo cáo đơn nhập hàng với cả báo
+cáo đơn đặt hàng này cho mình giá trị tổng nha, giống... báo cáo nhập
+hàng theo ngành hàng... có giá trị." TRƯỚC ĐÂY 2 báo cáo này KHÔNG bật
+`showGrandTotal` chút nào (xem lịch sử bản 9.15 ở
+`lib/purchaseOrderRunner.js:appendGrandTotal()`) vì measures có cả
+`DonGia` (đơn giá/1 đơn vị) — cộng dồn đơn giá của NHIỀU mặt hàng khác
+nhau trong cùng 1 kỳ ra số vô nghĩa.
+
+**Giải quyết**: thêm tham số `excludeMeasureKeys` cho `appendGrandTotal()`
+— `definition.showGrandTotalExcludeMeasures: ['DonGia']` loại RIÊNG đơn
+giá khỏi phép cộng (cột "Đơn giá" ở dòng "Tổng cộng" hiện trống/"—",
+KHÔNG phải 0), VẪN cộng đúng "SL đặt"/"SL nhận"/"Thành tiền" (có ý nghĩa
+thật). KHÔNG áp dụng cho "So sánh đặt–nhận" (không được yêu cầu, vẫn giữ
+nguyên không có dòng Tổng).
+
+**Triển khai**: `cd rp-server && node scripts/seedPurchaseOrderReports.js`.
+
 ## 5b. Kênh mua riêng/mua chung — mã giao dịch (SỬA LẠI bản 10.12, 26/10/2026)
 
 **Bản 9.27** (trước đây, theo yêu cầu người dùng lúc đó) phát hiện VIEW

@@ -257,23 +257,31 @@ function aggregateLatestPriceBySupplier(rows) {
 // resolveRowFillColor — nhánh __isGrandTotal không phụ thuộc columnGroups).
 //
 // CHỈ gọi hàm này cho báo cáo có TOÀN BỘ measures là số CỘNG DỒN ĐƯỢC
-// (giá trị tiền/số lượng) — KHÔNG gọi cho "Đơn đặt hàng"/"Đơn nhập hàng"/
-// "So sánh đặt–nhận" (có cột `DonGia` = đơn giá/1 đơn vị, cộng dồn đơn giá
-// của nhiều mặt hàng khác nhau ra số vô nghĩa, còn gây hiểu lầm là "tổng
-// giá trị" — xem definition.showGrandTotal ở seedPurchaseOrderReports.js,
-// chỉ bật cho 3 báo cáo "giá trị" không có đơn giá).
+// (giá trị tiền/số lượng) — mặc định (3 báo cáo "giá trị" TongGiaTri/
+// GiaTriDat/GiaTriNhap) không có cột Đơn giá nên cộng tất cả đều hợp lý.
 // Không có dòng dữ liệu nào thì KHÔNG thêm dòng Tổng cộng (tránh hiện toàn
 // số 0 gây hiểu nhầm là có dữ liệu).
+//
+// `excludeMeasureKeys` (MỚI, bản 11.90, theo yêu cầu người dùng — "cho
+// mình giá trị tổng... giống báo cáo nhập hàng theo ngành hàng... có giá
+// trị" — áp dụng cho "Đơn đặt hàng"/"Đơn nhập hàng") — TRƯỚC ĐÂY 2 báo
+// cáo này KHÔNG bật `showGrandTotal` CHÚT NÀO vì measures có cả `DonGia`
+// (đơn giá/1 đơn vị — cộng dồn đơn giá của NHIỀU mặt hàng khác nhau ra số
+// vô nghĩa, xem lịch sử bản 9.15) — giờ CHỈ loại RIÊNG `DonGia` khỏi phép
+// cộng (cột "Đơn giá" ở dòng Tổng cộng hiện trống/"—", KHÔNG phải 0),
+// VẪN cộng đúng `SoLuong`/`ThanhTien` (có ý nghĩa thật) — xem
+// `definition.showGrandTotalExcludeMeasures` ở seedPurchaseOrderReports.js.
 //
 // `displayRows`/`allRows` TÁCH RIÊNG (bản 9.23) — khi web xem bị cắt bớt
 // (xem capForDisplay ở runPurchaseOrderReport bên dưới), tổng cộng vẫn PHẢI
 // cộng đúng TOÀN BỘ dữ liệu đã lọc (allRows), không phải chỉ phần đang hiện
 // ra (displayRows) — nếu không "Tổng cộng" sẽ hiện SAI (chỉ cộng vài trăm
 // dòng đầu), còn gây hiểu lầm nặng hơn cả việc thiếu dòng chi tiết.
-function appendGrandTotal(displayRows, allRows) {
+function appendGrandTotal(displayRows, allRows, excludeMeasureKeys = []) {
   if (!allRows.length) return displayRows;
+  const excluded = new Set(excludeMeasureKeys);
   const measureKeys = new Set();
-  for (const r of allRows) for (const k of Object.keys(r.measures || {})) measureKeys.add(k);
+  for (const r of allRows) for (const k of Object.keys(r.measures || {})) { if (!excluded.has(k)) measureKeys.add(k); }
   const totalMeasures = {};
   for (const k of measureKeys) {
     totalMeasures[k] = allRows.reduce((sum, r) => sum + (typeof r.measures[k] === 'number' ? r.measures[k] : 0), 0);
@@ -420,7 +428,7 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
   }
 
   if (definition.showGrandTotal) {
-    mappedRows = appendGrandTotal(mappedRows, fullMappedRows);
+    mappedRows = appendGrandTotal(mappedRows, fullMappedRows, definition.showGrandTotalExcludeMeasures || []);
   }
 
   // Cột 'stt' (bản 9.44) — không phải field/measures nào thật, lọc RA trước

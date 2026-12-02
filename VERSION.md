@@ -52,6 +52,16 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.90 — THÊM dòng "Tổng cộng" cho "Đơn đặt hàng"/"Đơn nhập hàng"
+
+**Theo yêu cầu người dùng** — "cho mình giá trị tổng nha, giống... báo
+cáo nhập hàng theo ngành hàng... có giá trị" — 2 báo cáo "Đơn đặt hàng"/
+"Đơn nhập hàng" (domain `don_dat_hang`) trước đây KHÔNG có dòng Tổng vì
+measures có cả `DonGia` (đơn giá, cộng dồn nhiều mặt hàng ra số vô
+nghĩa) — giờ loại RIÊNG `DonGia` khỏi phép cộng (`showGrandTotalExcludeMeasures`),
+vẫn cộng đúng "SL đặt"/"SL nhận"/"Thành tiền". Xem "bc-don-dat-hang.md"
+mục 6.8.
+
 ## 11.89 — THÊM cột "Trạng thái giao dịch" cho báo cáo "...theo mã hàng"
 
 **Theo yêu cầu người dùng** — "phải cho tôi một cột trạng thái giao
