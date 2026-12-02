@@ -37,6 +37,13 @@ router.get('/', async (req, res, next) => {
       request.input('to', sql.DateTime2, to);
       conditions.push('CreatedAt <= @to');
     }
+    // Tìm kiếm tự do (bản 11.83, theo yêu cầu người dùng — "cho lọc thêm
+    // các trường thông tin để tìm kiếm cho nhanh") — LIKE trên Message,
+    // tham số hoá tránh chèn SQL.
+    if (req.query.q) {
+      request.input('q', sql.NVarChar(200), `%${req.query.q}%`);
+      conditions.push('Message LIKE @q');
+    }
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(Math.max(1, parseInt(req.query.pageSize, 10) || 50), 500);

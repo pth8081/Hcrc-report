@@ -6,7 +6,7 @@ import DateInput from '../components/DateInput';
 
 export default function HistoryPage() {
   const [rows, setRows] = useState([]);
-  const [filters, setFilters] = useState({ endpoint: '', from: '', to: '' });
+  const [filters, setFilters] = useState({ endpoint: '', from: '', to: '', q: '' });
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -28,6 +28,7 @@ export default function HistoryPage() {
       {error && <p className="form-error">{error}</p>}
 
       <form className="inline-form" onSubmit={(e) => { e.preventDefault(); setPage(1); load(); }}>
+        <input placeholder="Tìm kiếm tự do (endpoint/method/đối tác)..." value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} />
         <input placeholder="Endpoint chứa..." value={filters.endpoint} onChange={(e) => setFilters({ ...filters, endpoint: e.target.value })} />
         <DateInput value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />
         <DateInput value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />

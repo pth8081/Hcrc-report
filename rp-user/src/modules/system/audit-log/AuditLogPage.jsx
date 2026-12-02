@@ -9,7 +9,7 @@ import DateInput from '../../../components/DateInput';
 
 export default function AuditLogPage() {
   const [rows, setRows] = useState([]);
-  const [filters, setFilters] = useState({ username: '', module: '', from: '', to: '' });
+  const [filters, setFilters] = useState({ username: '', module: '', from: '', to: '', q: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -30,6 +30,7 @@ export default function AuditLogPage() {
       {error && <p className="form-error">{error}</p>}
 
       <form className="inline-form" onSubmit={(e) => { e.preventDefault(); load(); }}>
+        <input placeholder="Tìm kiếm tự do (username/module/hành động/mô tả)..." value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} />
         <input placeholder="Username" value={filters.username} onChange={(e) => setFilters({ ...filters, username: e.target.value })} />
         <input placeholder="Module" value={filters.module} onChange={(e) => setFilters({ ...filters, module: e.target.value })} />
         <DateInput value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />

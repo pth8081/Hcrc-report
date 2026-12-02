@@ -37,6 +37,13 @@ router.get('/', async (req, res, next) => {
       request.input('to', sql.DateTime2, to);
       conditions.push('l.RequestedAt <= @to');
     }
+    // Tìm kiếm tự do (bản 11.83, theo yêu cầu người dùng — "cho lọc thêm
+    // các trường thông tin để tìm kiếm cho nhanh") — LIKE trên Endpoint/
+    // Method/tên đối tác, tham số hoá tránh chèn SQL.
+    if (req.query.q) {
+      request.input('q', sql.NVarChar(200), `%${req.query.q}%`);
+      conditions.push('(l.Endpoint LIKE @q OR l.Method LIKE @q OR c.Name LIKE @q)');
+    }
 
     // Math.max(1, ...) chặn page/pageSize âm/0/NaN (query param không hợp
     // lệ) tạo ra OFFSET âm hoặc NaN — trước đây rơi thẳng vào SQL, trả 500

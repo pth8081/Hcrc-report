@@ -39,6 +39,14 @@ router.get('/', async (req, res, next) => {
       request.input('to', sql.DateTime2, to);
       conditions.push('CreatedAt <= @to');
     }
+    // Tìm kiếm tự do (bản 11.83, theo yêu cầu người dùng — áp dụng cùng
+    // kiểu ô tìm kiếm đã thêm ở trang Log cho trang Nhật ký thao tác, nơi
+    // lưu cả log đăng nhập/đăng xuất) — LIKE trên các cột text chính,
+    // tham số hoá tránh chèn SQL.
+    if (req.query.q) {
+      request.input('q', sql.NVarChar(200), `%${req.query.q}%`);
+      conditions.push('(Username LIKE @q OR Module LIKE @q OR ActionType LIKE @q OR TargetObject LIKE @q OR Description LIKE @q)');
+    }
 
     // Math.max(1, ...) chặn page/pageSize âm/0/NaN (query param không hợp
     // lệ) tạo ra OFFSET âm hoặc NaN — trước đây rơi thẳng vào SQL, trả 500
