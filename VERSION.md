@@ -52,6 +52,28 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.78 — Nâng giới hạn custIds/skuIds API "Giá Bán Buôn" /validate: 500 → 2000
+
+**Phát hiện qua lỗi thật trên production** (01/12/2026) — hệ thống
+`hws.hcrc.vn` ("Hệ thống Văn phòng số HCRC", gọi API `/wholesale-price/validate`
+lúc xem trước file Excel tải lên) báo lỗi "API đối tác báo lỗi
+(status 400): skuIds vượt quá 500 mã mỗi lượt gọi" — file Giá Bán Buôn
+thật có nhiều hơn 500 mã hàng, không validate được ngay bước xem trước.
+
+**Sửa**: nâng `MAX_VALIDATE_IDS` (`api-server/lib/wholesalePriceEngine.js`)
+từ 500 lên 2000, đồng thời chia lô câu truy vấn SQL
+(`VALIDATE_QUERY_BATCH_SIZE=1000`) trong `validateCustIds()`/
+`validateSkuIds()` — AN TOÀN vì không còn phụ thuộc 1 câu `IN(...)` duy
+nhất (SQL Server giới hạn cứng 2100 tham số/1 lượt gọi), chia lô giữ mỗi
+câu truy vấn luôn dưới xa ngưỡng đó dù sau này cần nâng giới hạn cao hơn
+nữa. Cập nhật tài liệu API đã gửi đối tác khớp giới hạn mới.
+
+**Sửa file**: `api-server/lib/wholesalePriceEngine.js`,
+`deploy/api/Tài liệu API Giá Bán Buôn DSmart.md`.
+
+**Triển khai**: `git pull origin main` → `pm2 restart hcrc-api-server`.
+Không cần sửa CSDL.
+
 ## 11.77 — Script resync phạm vi hẹp cho dữ liệu nhập hàng thiếu cột 133/333
 
 **Phát hiện qua báo cáo thật của người dùng** (01/12/2026, sau khi triển

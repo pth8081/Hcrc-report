@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.78 — Nâng giới hạn custIds/skuIds API "Giá Bán Buôn" /validate: 500 → 2000
+
+**Bối cảnh**: `hws.hcrc.vn` báo lỗi "skuIds vượt quá 500 mã mỗi lượt
+gọi" khi validate file Excel Giá Bán Buôn tải lên. Xem VERSION.md mục
+11.78.
+
+**Các bước**: 1. `git pull origin main`. 2. `pm2 restart hcrc-api-server`.
+Không cần sửa CSDL. Không cần báo đối tác đổi gì (giới hạn MỚI cao hơn
+giới hạn CŨ, tương thích ngược — lượt gọi trước đây ≤500 vẫn hoạt động
+bình thường).
+
 ## 11.77 — Script resync phạm vi hẹp cho dữ liệu nhập hàng thiếu cột 133/333
 
 **Bối cảnh**: người dùng báo cột "Mua riêng (133)"/"Mua chung (333)"
