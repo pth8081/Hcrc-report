@@ -201,10 +201,11 @@ mã sai ngay từ bước xem trước thay vì đợi tới lúc ghi. KHÔNG c�
 storeScope (DEALER/SKU_DEF là danh mục CHUNG, không theo từng siêu thị).
 
 7.1. Request --- custIds và/hoặc skuIds (ít nhất 1 trong 2 phải có mã, có
-thể chỉ gửi 1 trong 2 nếu chỉ cần kiểm tra riêng loại đó), tối đa 2000
-mã/mảng mỗi lượt gọi (NÂNG từ 500 lên 2000 ngày 01/12/2026 — lỗi thật
-production, file Excel tải lên thường có nhiều hơn 500 mã hàng, bị chặn
-ngay bước xem trước):
+thể chỉ gửi 1 trong 2 nếu chỉ cần kiểm tra riêng loại đó), tối đa 10000
+mã/mảng mỗi lượt gọi (NÂNG từ 500 → 2000 → 10000 ngày 01/12/2026 — lỗi
+thật production, file Excel tải lên thường có nhiều hơn 500 mã hàng, có
+lúc gần 2000, bị chặn ngay bước xem trước; nâng dư nhiều để tránh lặp
+lại việc phải nâng tiếp):
 
 { \"custIds\": \[\"C001\", \"C002\"\], \"skuIds\": \[\"SKU001\"\] }
 

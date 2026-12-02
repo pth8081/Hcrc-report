@@ -84,18 +84,22 @@ function validateDeleteInput(body) {
 // thể chỉ cần kiểm tra riêng custId hoặc riêng skuId 1 lượt), nhưng PHẢI
 // có ÍT NHẤT 1 mã ở 1 trong 2 mảng — gọi mà cả 2 rỗng không có ý nghĩa gì.
 //
-// SỬA giới hạn 500 → 2000 (01/12/2026, lỗi thật production — đối tác
-// "hws.hcrc.vn" gửi 1 lượt validate cho file Excel tải lên có nhiều hơn
-// 500 mã hàng, bị chặn "skuIds vượt quá 500 mã mỗi lượt gọi" ngay bước
-// xem trước, không validate được file thật). Giới hạn 500 CŨ dựa trên
-// giả định "đủ cho 1 lượt xem trước thông thường" — KHÔNG đúng với file
-// Giá Bán Buôn thật (nhiều SKU hơn dự kiến). Nâng lên 2000 (vẫn còn ý
-// nghĩa chặn nhầm gửi danh sách khổng lồ) — AN TOÀN vì validateCustIds()/
-// validateSkuIds() bên dưới giờ CHIA LÔ câu truy vấn SQL (BATCH_SIZE,
-// xem dưới) thay vì 1 câu IN(...) duy nhất — SQL Server giới hạn CỨNG tối
-// đa 2100 tham số/1 lượt gọi (request.input), chia lô giữ mỗi câu truy
-// vấn luôn DƯỚI xa ngưỡng đó dù MAX_VALIDATE_IDS tăng tiếp sau này.
-const MAX_VALIDATE_IDS = 2000;
+// SỬA giới hạn 500 → 2000 → 10000 (01/12/2026, lỗi thật production —
+// đối tác "hws.hcrc.vn" gửi 1 lượt validate cho file Excel tải lên có
+// nhiều hơn 500 mã hàng, bị chặn "skuIds vượt quá 500 mã mỗi lượt gọi"
+// ngay bước xem trước, không validate được file thật; file thật của
+// người dùng ~2000 dòng — SÁT NGAY giới hạn 2000 lúc đầu, dễ vượt lại
+// nếu file tăng thêm vài dòng). Giới hạn 500/2000 CŨ dựa trên giả định
+// "đủ cho 1 lượt xem trước thông thường" — KHÔNG đúng với file Giá Bán
+// Buôn thật (nhiều SKU hơn dự kiến, có xu hướng tăng theo thời gian).
+// Nâng hẳn lên 10000 (dư nhiều so với quy mô danh mục SKU thật của hệ
+// thống, vẫn còn ý nghĩa chặn nhầm gửi danh sách khổng lồ ngoài dự kiến)
+// — AN TOÀN vì validateCustIds()/validateSkuIds() bên dưới CHIA LÔ câu
+// truy vấn SQL (BATCH_SIZE, xem dưới) thay vì 1 câu IN(...) duy nhất —
+// SQL Server giới hạn CỨNG tối đa 2100 tham số/1 lượt gọi
+// (request.input), chia lô giữ mỗi câu truy vấn luôn DƯỚI xa ngưỡng đó
+// bất kể MAX_VALIDATE_IDS là bao nhiêu.
+const MAX_VALIDATE_IDS = 10000;
 // SQL Server giới hạn CỨNG 2100 tham số/1 lượt gọi — chia lô 1000/câu
 // truy vấn để luôn an toàn, không phụ thuộc MAX_VALIDATE_IDS hiện tại.
 const VALIDATE_QUERY_BATCH_SIZE = 1000;
