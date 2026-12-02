@@ -9,14 +9,16 @@ export default function HistoryPage() {
   const [filters, setFilters] = useState({ endpoint: '', from: '', to: '' });
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   async function load() {
     setError('');
+    setLoading(true);
     const params = new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), page });
     try {
       const data = await api.get(`/history?${params.toString()}`);
       setRows(data.rows);
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(err.message); } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -29,7 +31,7 @@ export default function HistoryPage() {
         <input placeholder="Endpoint chứa..." value={filters.endpoint} onChange={(e) => setFilters({ ...filters, endpoint: e.target.value })} />
         <DateInput value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />
         <DateInput value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />
-        <button type="submit">Lọc</button>
+        <button type="submit" disabled={loading}>{loading ? 'Đang lọc...' : 'Lọc'}</button>
       </form>
 
       <DataTable
