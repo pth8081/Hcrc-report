@@ -25,6 +25,13 @@ const MENU_CATALOG = [
   { code: 'schema-monitor', label: 'Giám sát cấu trúc CSDL' },
   { code: 'diem-stk-mapping', label: 'Ánh xạ Điểm - STK_ID' },
   { code: 'promo-campaigns', label: 'Chiến dịch khuyến mãi (BRG Weekly Post)' },
+  // Bản 12.4, theo yêu cầu người dùng — thiếu dòng này khiến trang "Vai
+  // trò" không vẽ được checkbox "Chiến dịch Push Sale", nên 1 vai trò
+  // THƯỜNG (không phải IsSystemRole) không thể được gán quyền
+  // requireMenuEdit('push-sale-campaigns') dù route/trang đã yêu cầu đúng
+  // quyền này (xem routes/admin/pushSaleCampaigns.js) — phát hiện qua
+  // review độc lập cho bản 12.4.
+  { code: 'push-sale-campaigns', label: 'Chiến dịch Push Sale' },
   { code: 'nso-stores', label: 'Siêu thị NSO' },
   { code: 'core-item-list', label: 'Danh sách hàng Core' },
   { code: 'stock-alert-thresholds', label: 'Cảnh báo hàng tồn' },
