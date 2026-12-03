@@ -1824,3 +1824,4 @@ cập nhật nếu chỉ sửa báo cáo đã có (file hướng dẫn riêng t�
 | `bc-pmh-gianhap-thuong` | BC thay đổi GN thường (Phòng Mua Hàng, bản 11.87, giá nhập không khuyến mãi — cùng nguồn trên) | `bc-pmh-gianhap.md` |
 | `bc-doanhthu-nganhhang-mtd` | Doanh thu ngành hàng theo MTD (nhóm "Báo cáo vận hành", bản 11.72 — mirror `bc-doanhthu-mtd-all` nhưng đổi trục sang ngành hàng, Chỉ tiêu nhập theo siêu thị+ngành hàng rồi cộng dồn) | `bc-doanhthu-nganhhang-mtd.md` |
 | `bc-voucher-thu-hoi` | Báo cáo thu hồi Voucher (Phòng MKT, bản 11.96 — nhật ký thu hồi voucher gốc DSMART16, nguồn `PMCRDRCV`, KHÔNG join STRANS) | `bc-voucher-thu-hoi.md` |
+| `bc-push-sale` | Báo cáo Push Sale (Phòng Mua hàng, bản 12.4 — chỉ tiêu theo mã hàng do admin khai, đối chiếu domain `doanhthu_sku_nganhhang` đã có sẵn, 2 sheet Recap/Theo mã hàng, so sánh M/M-1/N-1) | `bc-push-sale.md` |

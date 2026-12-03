@@ -110,6 +110,12 @@ GO
 GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.PromoCampaigns TO dwh_promo_importer;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.PromoCampaignSkus TO dwh_promo_importer;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.PromoCampaignStoreWeights TO dwh_promo_importer;
+-- Push Sale (bản 12.4) — TÁI DÙNG NGUYÊN login dwh_promo_importer (cùng
+-- pool DWH_PROMO_IMPORTER, etl/routes/admin/pushSaleCampaigns.js) thay vì
+-- tạo login riêng — cùng tinh thần "admin tự nhập dữ liệu gốc 1 chiến
+-- dịch" như PromoCampaigns*, không cần tách biệt thêm.
+GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.PushSaleCampaigns TO dwh_promo_importer;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.PushSaleCampaignSkus TO dwh_promo_importer;
 -- SELECT-ONLY dwh.ReportFacts (bản 11.44, theo yêu cầu người dùng — "Trọng
 -- số siêu thị" tự tính từ doanh thu thật thay vì bắt gõ tay) — MIRROR ĐÚNG
 -- lý do/cách làm đã áp dụng cho dwh_target_importer ở trên: route

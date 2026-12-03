@@ -30,6 +30,18 @@ const { resolveTitleWithDate, resolveExportFileBaseName } = require('../lib/repo
 const { exportExcel, exportExcelWithChartSheet, exportMultiSheetExcel } = require('../lib/exportExcel');
 const { buildChartImages, buildHoaDonChartImages } = require('../lib/khachHangTuanRunner');
 const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
+const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
+
+// MULTI_SHEET_SOURCE_TYPES (bản 12.4, theo yêu cầu người dùng — "Báo cáo
+// Push Sale" cũng cần xuất gộp nhiều sheet "giống cái báo cáo post của bên
+// marketing") — TỔNG QUÁT HOÁ route POST /:reportId/export-sheets bên dưới,
+// trước đây hardcode CHỈ 'brgWeeklyPost' (bản 11.26/11.58) — giờ tra theo
+// SourceType, dễ thêm SourceType multi-sheet MỚI sau này (chỉ cần thêm 1
+// dòng ở đây, KHÔNG sửa logic route).
+const MULTI_SHEET_SOURCE_TYPES = {
+  brgWeeklyPost: { sheetOptions: SHEET_OPTIONS, fileNamePrefix: 'BRG-Weekly-Post' },
+  pushSale: { sheetOptions: PUSH_SALE_SHEET_OPTIONS, fileNamePrefix: 'Push-Sale' }
+};
 const { exportPdf } = require('../lib/exportPdf');
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');
 const { filterColumns, filterGroups, computeSummaryCards } = require('../lib/reportCellFormat');
@@ -266,6 +278,16 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
         value: String(c.id),
         label: `${c.name} (${(c.startDate || '').toString().slice(0, 10)} - ${(c.endDate || '').toString().slice(0, 10)})${c.isActive ? '' : ' — Đã đóng'}`
       })));
+    }
+
+    // optionsSource.pushSaleCampaigns (bản 12.4, "Báo cáo Push Sale") — bộ
+    // lọc "Chiến dịch Push Sale" đọc thẳng dwh.PushSaleCampaigns, mirror
+    // ĐÚNG nhánh optionsSource.promoCampaigns ở trên nhưng không có
+    // StartDate/EndDate (chiến dịch Push Sale không cố định khoảng ngày —
+    // xem lib/pushSaleCore.js).
+    if (filterDef.optionsSource.pushSaleCampaigns) {
+      const list = await listPushSaleCampaignsForFilter();
+      return res.json(list);
     }
 
     const { domain, valueField, labelField } = filterDef.optionsSource;
@@ -630,7 +652,7 @@ router.post('/:reportId/export-month', async (req, res, next) => {
 
 // Bản 11.26 (theo yêu cầu người dùng — "Sao bạn không gộp vào một file
 // Excel và nhiều sheet? ... chức năng xuất file báo cáo gộp nhiều báo cáo
-// thành nhiều sheet") — CHỈ báo cáo "BRG Weekly Post" (SourceType=
+// thành nhiều sheet") — ban đầu CHỈ báo cáo "BRG Weekly Post" (SourceType=
 // 'brgWeeklyPost', xem lib/brgWeeklyPostRunner.js) dùng route này: chạy
 // ĐỦ CẢ 5 "sheet" nội bộ (campaignId giữ nguyên, chỉ đổi `sheet`) rồi gộp
 // thành 1 file .xlsx nhiều sheet (lib/exportExcel.js:exportMultiSheetExcel,
@@ -641,20 +663,26 @@ router.post('/:reportId/export-month', async (req, res, next) => {
 //
 // SỬA bản 11.58 (theo yêu cầu người dùng — "mỗi một sheet đấy là thành
 // một báo cáo riêng") — báo cáo "PMH" KHÔNG còn dùng route này nữa (đã bỏ
-// hẳn SourceType 'pmh'/lib/pmhRunner.js — xem VERSION.md bản 11.58); route
-// này quay lại CHỈ phục vụ 'brgWeeklyPost' như bản 11.26 ban đầu.
+// hẳn SourceType 'pmh'/lib/pmhRunner.js — xem VERSION.md bản 11.58).
+//
+// SỬA bản 12.4 (theo yêu cầu người dùng — "Báo cáo Push Sale" cũng cần
+// xuất gộp nhiều sheet) — TỔNG QUÁT HOÁ: tra SourceType qua
+// MULTI_SHEET_SOURCE_TYPES (khai ở đầu file) thay vì hardcode đúng 1
+// SourceType — thêm SourceType multi-sheet MỚI sau này chỉ cần thêm 1
+// dòng ở bảng đó, KHÔNG sửa logic route này.
 router.post('/:reportId/export-sheets', async (req, res, next) => {
   try {
     const context = await requireReportAccess(req, res, req.params.reportId);
     if (!context) return;
     const definition = await loadDefinition(req.params.reportId);
-    if (!definition || !definition.isActive || definition.sourceType !== 'brgWeeklyPost') {
+    const multiSheetEntry = definition && definition.isActive ? MULTI_SHEET_SOURCE_TYPES[definition.sourceType] : null;
+    if (!multiSheetEntry) {
       return res.status(400).json({ error: 'Báo cáo này không hỗ trợ xuất gộp nhiều sheet' });
     }
     const baseFilters = { ...(req.body?.filters || {}), __storeScope: context.storeScope };
 
     const sheets = [];
-    for (const opt of SHEET_OPTIONS) {
+    for (const opt of multiSheetEntry.sheetOptions) {
       const filters = { ...baseFilters, sheet: opt.value };
       const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, displayTitle, periodLabel } =
         await runDefinition(definition, filters, { page: 1, pageSize: 5000 });
@@ -681,7 +709,7 @@ router.post('/:reportId/export-sheets', async (req, res, next) => {
       module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId,
       description: `Xuất Excel gộp ${sheets.length} sheet báo cáo "${definition.title}"`
     });
-    res.attachment(`BRG-Weekly-Post${campaignLabel}.xlsx`);
+    res.attachment(`${multiSheetEntry.fileNamePrefix}${campaignLabel}.xlsx`);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     return res.send(buffer);
   } catch (err) { next(err); }

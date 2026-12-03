@@ -52,6 +52,25 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.4 — Báo cáo Push Sale (mới, menu "Báo cáo Mua hàng")
+
+Theo yêu cầu người dùng — admin khai danh sách mã hàng tham gia 1 chiến
+dịch Push Sale kèm chỉ tiêu CẢ CHUỖI (SL/Doanh số/Lợi nhuận dự kiến, Tổng
+đầu tư, Đầu tư NCC) qua etl-admin → "Chiến dịch Push Sale"
+(`dwh.PushSaleCampaigns`/`PushSaleCampaignSkus`, mirror "BRG Weekly Post"
+nhưng CHAIN-WIDE, không phân bổ theo siêu thị). Báo cáo mới `bc-push-sale`
+(SourceType `pushSale`) đối chiếu với domain `doanhthu_sku_nganhhang` đã
+có sẵn, 2 sheet "Recap (theo Ngành hàng)" (Ngành hàng TỰ suy ra từ dữ liệu
+bán hàng, không nhập tay) / "Theo mã hàng", so sánh 3 kỳ M (chọn ở bộ
+lọc)/M-1 (liền trước, cùng số ngày)/N-1 (đúng ngày này năm trước) — xem
+"bc-push-sale.md". Xuất gộp cả 2 sheet qua nút "Xuất Excel (tất cả sheet)"
+— route `/:reportId/export-sheets` (trước đây hardcode CHỈ 'brgWeeklyPost')
+TỔNG QUÁT HOÁ qua bảng `MULTI_SHEET_SOURCE_TYPES`, dễ mở rộng thêm
+SourceType multi-sheet khác sau này.
+
+**NHỚ chạy `rp-db/schema.sql`** trước khi chạy `seedPushSaleReport.js` —
+`CK_ReportCatalog_SourceType` đã thêm `pushSale` vào whitelist.
+
 ## 12.3 — SỬA LỖI THẬT: bộ lọc "Mã hàng" không dán được danh sách mã (thêm 2 báo cáo PMH)
 
 Phát hiện qua review độc lập cho bản 12.2 — CÙNG lỗi hệt (thiếu

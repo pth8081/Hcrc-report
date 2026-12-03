@@ -29,6 +29,7 @@ const { runDoanhThuMtdKeHoachReport } = require('./doanhThuMtdKeHoachRunner');
 const { runDoanhThuNganhHangMtdKeHoachReport } = require('./doanhThuNganhHangMtdKeHoachRunner');
 const { runPhuHangCoreChiTietReport, runPhuHangCoreRecapReport } = require('./phuHangCoreRunner');
 const { runVoucherThuHoiReport } = require('./voucherThuHoiRunner');
+const { runPushSaleReport } = require('./pushSaleRunner');
 const { assignSttIfPresent } = require('./reportCellFormat');
 
 async function loadDefinition(reportId) {
@@ -228,6 +229,15 @@ async function runDefinition(definition, filterValues, pagination) {
   // đầu file đó).
   if (definition.sourceType === 'voucherThuHoi') {
     return runVoucherThuHoiReport(definition, filterValues, pagination);
+  }
+  // 'pushSale' (bản 12.4, theo yêu cầu người dùng — "Báo cáo Push Sale",
+  // menu "Báo cáo Mua hàng") — 2 sheet "Recap"/"Theo mã hàng" chọn qua bộ
+  // lọc nội bộ `sheet`, mirror ĐÚNG cơ chế 'brgWeeklyPost' ở trên nhưng
+  // CHAIN-WIDE (không phân bổ/tổng hợp theo siêu thị) và khoảng ngày "M"
+  // chọn NGAY LÚC XEM báo cáo (không cố định ở chiến dịch) — xem
+  // lib/pushSaleRunner.js + lib/pushSaleCore.js.
+  if (definition.sourceType === 'pushSale') {
+    return runPushSaleReport(definition, filterValues, pagination);
   }
   if (definition.sourceType && definition.sourceType !== 'directDb') {
     return runApiReport(definition, filterValues, pagination);

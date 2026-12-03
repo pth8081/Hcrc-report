@@ -14,6 +14,29 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.4 — Báo cáo Push Sale (mới, menu "Báo cáo Mua hàng")
+
+**Bối cảnh**: xem VERSION.md mục 12.4 + `bc-push-sale.md`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` (tạo bảng mới
+   `dwh.PushSaleCampaigns`/`PushSaleCampaignSkus`) + `dwh/grants.sql`
+   (cấp quyền login `dwh_promo_importer` trên 2 bảng mới — login này đã
+   có sẵn, không tạo mới).
+3. Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` — BẮT BUỘC trước bước 5
+   (thêm `pushSale` vào whitelist `CK_ReportCatalog_SourceType`, thiếu
+   bước này sẽ lỗi "CHECK constraint" khi chạy script seed).
+4. `pm2 restart hcrc-etl` (nạp route mới `/admin/push-sale-campaigns`).
+5. `cd rp-server && node scripts/seedPushSaleReport.js` (mặc định menu
+   `reports-mua-hang`).
+6. `pm2 restart hcrc-rp-server` (nạp `lib/pushSaleCore.js`/`lib/pushSaleRunner.js`
+   + thay đổi tổng quát hoá route `/:reportId/export-sheets`).
+7. Vào etl-admin → "Chiến dịch Push Sale", tạo 1 chiến dịch + upload file
+   mã hàng/chỉ tiêu.
+8. Vào Hệ thống → Phân quyền (rp-user), gán quyền xem `bc-push-sale` —
+   mặc định KHÔNG ai xem được.
+
 ## 12.3 — SỬA LỖI THẬT: bộ lọc "Mã hàng" không dán được danh sách mã (thêm 2 báo cáo PMH)
 
 **Bối cảnh**: xem VERSION.md mục 12.3.

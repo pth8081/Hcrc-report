@@ -603,3 +603,65 @@ BEGIN
     CREATE INDEX IX_PromoCampaignStoreWeights_Campaign ON dwh.PromoCampaignStoreWeights (CampaignId);
 END
 GO
+
+-- ============================================================================
+-- Báo cáo Push Sale (bản 12.4, theo yêu cầu người dùng — menu "Báo cáo Mua
+-- hàng") — xem "bc-push-sale.md". 2 bảng MỚI lưu "dữ liệu gốc" (chỉ tiêu)
+-- của TỪNG chiến dịch Push Sale — mirror ĐÚNG tinh thần dwh.PromoCampaigns/
+-- PromoCampaignSkus ở trên (admin tự nhập/upload, số liệu THỰC TẾ đọc từ
+-- domain `doanhthu_sku_nganhhang` đã có sẵn, KHÔNG lưu lại ở đây).
+--
+-- KHÁC dwh.PromoCampaigns ở 2 điểm:
+--   1. KHÔNG có StartDate/EndDate/DataUpdatedThrough trên chiến dịch — Push
+--      Sale CHỈ có 1 danh sách mã hàng + chỉ tiêu CẢ CHUỖI, không gắn với 1
+--      khoảng ngày cố định nào; khoảng ngày "M" (và M-1/N-1 tự suy ra) chọn
+--      NGAY LÚC XEM báo cáo qua bộ lọc "Khoảng ngày áp dụng (M)" (giống cách
+--      chọn ngày của "BRG Weekly Post"/báo cáo "theo tuần"), không cố định
+--      lúc tạo chiến dịch — 1 chiến dịch Push Sale có thể xem lại nhiều kỳ
+--      khác nhau mà không cần tạo lại.
+--   2. KHÔNG có bảng "trọng số siêu thị" — Push Sale CHỈ có số liệu CẢ CHUỖI
+--      (không phân bổ/xem riêng theo từng siêu thị như BRG Weekly Post).
+IF OBJECT_ID('dwh.PushSaleCampaigns', 'U') IS NULL
+BEGIN
+    CREATE TABLE dwh.PushSaleCampaigns (
+        Id         INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        Name       NVARCHAR(200) NOT NULL,
+        IsActive   BIT           NOT NULL DEFAULT 1,
+        CreatedAt  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        CreatedBy  NVARCHAR(50)  NULL
+    );
+END
+GO
+
+-- 1 dòng/mã hàng/chiến dịch — chỉ tiêu Push Sale (Số lượng/Doanh số/Lợi
+-- nhuận dự kiến + Tổng đầu tư/Đầu tư NCC). KHÔNG lưu "Ngành hàng" (tự suy ra
+-- từ domain `doanhthu_sku_nganhhang` lúc chạy báo cáo, KHÔNG nhập tay — theo
+-- yêu cầu người dùng: "nhập theo từng mã hàng, hệ thống tự cộng dồn lên
+-- Ngành hàng") — SkuName CHỈ dùng làm tên hiển thị DỰ PHÒNG khi mã hàng CHƯA
+-- có dữ liệu bán hàng trong domain (SKU mới, chưa phát sinh giao dịch).
+IF OBJECT_ID('dwh.PushSaleCampaignSkus', 'U') IS NULL
+BEGIN
+    CREATE TABLE dwh.PushSaleCampaignSkus (
+        Id               BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        CampaignId       INT           NOT NULL,
+        -- MaHang = SKU_CODE (mã hiển thị người dùng thật nhập/dán, KHÁC
+        -- SKU_ID nội bộ — cùng quy ước đã dùng ở dwh.PromoCampaignSkus.MaHang,
+        -- xem chú thích đầy đủ tại đó) — khớp sang domain
+        -- `doanhthu_sku_nganhhang` qua CẢ 2 cột MaHang/MaHangHienThi (mirror
+        -- lib/brgWeeklyPostCore.js:fetchActualSales, bản 11.49/11.50).
+        MaHang           NVARCHAR(50)  NOT NULL,
+        SkuName          NVARCHAR(300) NULL,
+        SoLuongKeHoach   DECIMAL(18,3) NULL,
+        DoanhThuKeHoach  DECIMAL(18,2) NULL,
+        LoiNhuanKeHoach  DECIMAL(18,2) NULL,
+        TongDauTu        DECIMAL(18,2) NULL,
+        DauTuNcc         DECIMAL(18,2) NULL,
+        ImportedAt       DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        ImportedBy       NVARCHAR(50)  NULL,
+        CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang UNIQUE (CampaignId, MaHang),
+        CONSTRAINT FK_PushSaleCampaignSkus_Campaign FOREIGN KEY (CampaignId)
+            REFERENCES dwh.PushSaleCampaigns (Id)
+    );
+    CREATE INDEX IX_PushSaleCampaignSkus_Campaign ON dwh.PushSaleCampaignSkus (CampaignId);
+END
+GO

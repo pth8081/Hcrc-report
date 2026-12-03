@@ -613,8 +613,13 @@ END
 -- the CHECK constraint 'CK_ReportCatalog_SourceType'". Soát lại NGAY
 -- LÚC THÊM từ nay, không chờ gặp lỗi thật trên server (đã nhắc đi nhắc
 -- lại nhiều lần ở các bản trên).
+--
+-- Bản 12.4 — 'pushSale' (báo cáo "Báo cáo Push Sale",
+-- scripts/seedPushSaleReport.js) — SOÁT NGAY LÚC THÊM theo đúng rút kinh
+-- nghiệm các bản trên, tránh lặp lại đúng lỗi CHECK constraint đã gặp thật
+-- ở bản 11.96 ('voucherThuHoi').
 ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
-    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi'));
+    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale'));
 GO
 
 IF OBJECT_ID('app.RoleReportAccess', 'U') IS NULL
