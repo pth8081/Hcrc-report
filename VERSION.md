@@ -52,6 +52,22 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.99 — THÊM job "Lịch sử" cho "Báo cáo thu hồi Voucher" (dữ liệu tháng cũ)
+
+Theo báo cáo người dùng — báo cáo chỉ thấy dữ liệu GẦN ĐÂY (tra trực
+tiếp `DSMART16` không còn thấy trạng thái `N` của tháng 11/2026). Nguyên
+nhân giống hệt lỗi đã gặp + đã sửa ở báo cáo doanh thu/đơn đặt hàng:
+`dbo.PMCRDRCV` (nguồn VIEW Live) chỉ giữ giao dịch gần đây, dữ liệu cũ
+hơn đã chuyển sang CSDL `DSMART16_EOM`. Đã xác nhận thật (qua
+`INFORMATION_SCHEMA`): bảng lưu trữ là `dbo.PMCRDRCV_ARC` (1 bảng DUY
+NHẤT, cùng khuôn cột — KHÔNG tách theo tháng như `STRANS_YYYYMM`).
+
+Thêm VIEW thứ 2 CÙNG TÊN `vw_VoucherThuHoi` trên `DSMART16_EOM` (xem
+`deploy/VIEW DSMART16_EOM/Thiết lập VIEW Voucher thu hồi Lịch sử (DSMART16_EOM).sql`)
++ job đồng bộ "Lịch sử" thứ 2 (`etl/scripts/seedVoucherThuHoiHistorySync.js`,
+cùng domain `voucher_thu_hoi`, tái dùng Nguồn dữ liệu "DSMART16 - Lịch
+sử"). Xem `bc-voucher-thu-hoi.md`.
+
 ## 11.98 — SỬA LỖI THẬT: thiếu `voucherThuHoi` trong whitelist CK_ReportCatalog_SourceType
 
 Chạy `seedVoucherThuHoiReport.js` trên production báo lỗi "The INSERT

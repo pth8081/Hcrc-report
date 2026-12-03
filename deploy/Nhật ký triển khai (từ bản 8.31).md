@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.99 — THÊM job "Lịch sử" cho "Báo cáo thu hồi Voucher"
+
+**Bối cảnh**: bảng `PMCRDRCV` chỉ giữ giao dịch gần đây; dữ liệu cũ nằm
+ở `DSMART16_EOM.dbo.PMCRDRCV_ARC`. Xem VERSION.md mục 11.99,
+`bc-voucher-thu-hoi.md`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy "deploy/VIEW DSMART16_EOM/Thiết lập VIEW Voucher thu hồi Lịch
+   sử (DSMART16_EOM).sql" trên `DSMART16_EOM`.
+3. `cd etl && node scripts/seedVoucherThuHoiHistorySync.js` — lần chạy
+   đầu tiên quét toàn bộ `PMCRDRCV_ARC`, có thể mất khá lâu.
+4. Không cần pm2 restart (ETL tự nạp job mới trong tối đa 60 giây).
+
 ## 11.98 — SỬA LỖI THẬT: thiếu `voucherThuHoi` trong whitelist CK_ReportCatalog_SourceType
 
 **Bối cảnh**: xem VERSION.md mục 11.98.
