@@ -28,6 +28,7 @@ const { runDioNganhHangReport } = require('./dioNganhHangRunner');
 const { runDoanhThuMtdKeHoachReport } = require('./doanhThuMtdKeHoachRunner');
 const { runDoanhThuNganhHangMtdKeHoachReport } = require('./doanhThuNganhHangMtdKeHoachRunner');
 const { runPhuHangCoreChiTietReport, runPhuHangCoreRecapReport } = require('./phuHangCoreRunner');
+const { runVoucherThuHoiReport } = require('./voucherThuHoiRunner');
 const { assignSttIfPresent } = require('./reportCellFormat');
 
 async function loadDefinition(reportId) {
@@ -220,6 +221,13 @@ async function runDefinition(definition, filterValues, pagination) {
   }
   if (definition.sourceType === 'phuHangCoreRecap') {
     return runPhuHangCoreRecapReport(definition, filterValues, pagination);
+  }
+  // 'voucherThuHoi' (bản 11.96, theo yêu cầu người dùng — "Báo cáo thu
+  // hồi Voucher") — xem lib/voucherThuHoiRunner.js (cột "Siêu thị" suy ra
+  // qua "Ánh xạ Điểm - STK_ID", KHÔNG đọc pagination thật — xem chú thích
+  // đầu file đó).
+  if (definition.sourceType === 'voucherThuHoi') {
+    return runVoucherThuHoiReport(definition, filterValues, pagination);
   }
   if (definition.sourceType && definition.sourceType !== 'directDb') {
     return runApiReport(definition, filterValues, pagination);

@@ -52,6 +52,23 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.96 — THÊM báo cáo MỚI "Báo cáo thu hồi Voucher"
+
+Theo yêu cầu người dùng, dựa trên file Excel mẫu "Báo cáo thu hồi
+Voucher.xlsx". Nguồn dữ liệu: VIEW `dbo.vw_VoucherThuHoi` trên DSMART16,
+đọc thẳng `dbo.PMCRDRCV` (giao dịch nhận/đổi voucher gốc) — KHÔNG cần
+join `STRANS` (đã điều tra thật qua `INFORMATION_SCHEMA.COLUMNS` + dữ
+liệu thật 03/12/2026, không đoán — bảng `PMCRDRCV` đã có sẵn đủ cột
+TRANS_NUM/TRANS_CODE/TRAN_DATE/STATUS/BU_ID/STK_ID/CUST_ID/CARD_ID/
+VALUE_AMT). Domain MỚI `voucher_thu_hoi` (KeepHistory=1, nhật ký giao
+dịch thật — khác domain snapshot).
+
+Cột "Siêu thị" suy ra qua "Ánh xạ Điểm - STK_ID" (etl.DiemStkMapping) —
+cần 1 SourceType MỚI `voucherThuHoi` (`rp-server/lib/voucherThuHoiRunner.js`,
+đăng ký ở `lib/reportRunner.js`) vì cơ chế cột/công thức chung của
+`directDb` không có khái niệm tra bảng ánh xạ này. Xem
+`bc-voucher-thu-hoi.md`.
+
 ## 11.95 — SỬA LỖI THẬT: job "Trạng thái mã hàng theo kho" lên rất chậm (OFFSET/FETCH sắp lại toàn bộ mỗi lô)
 
 Theo báo cáo người dùng — báo cáo "Trạng thái mã hàng theo kho"

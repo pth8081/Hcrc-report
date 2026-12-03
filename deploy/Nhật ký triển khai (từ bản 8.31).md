@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.96 — THÊM báo cáo MỚI "Báo cáo thu hồi Voucher"
+
+**Bối cảnh**: báo cáo nhật ký thu hồi voucher (nguồn `PMCRDRCV`, DSMART16).
+Xem VERSION.md mục 11.96, `bc-voucher-thu-hoi.md`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Voucher thu
+   hồi (DSMART16 trung tâm).sql" trên `DSMART16`.
+3. `cd etl && node scripts/seedVoucherThuHoiSync.js`.
+4. `cd rp-server && node scripts/seedVoucherThuHoiReport.js`.
+5. `pm2 restart hcrc-rp-server` (nạp runner mới).
+6. Vào Hệ thống → Phân quyền, gán quyền xem `bc-voucher-thu-hoi` cho vai
+   trò cần dùng.
+
 ## 11.95 — SỬA LỖI THẬT: job "Trạng thái mã hàng theo kho" lên rất chậm
 
 **Bối cảnh**: job đọc theo lô bằng OFFSET/FETCH buộc SQL Server sắp lại

@@ -1,0 +1,124 @@
+// lib/voucherThuHoiRunner.js — SourceType='voucherThuHoi': báo cáo "Báo
+// cáo thu hồi Voucher" (bản 11.96, theo yêu cầu người dùng — domain
+// `voucher_thu_hoi`, xem "bc-voucher-thu-hoi.md").
+//
+// KHÔNG dùng SourceType='directDb' (dù đây cũng là 1 danh sách PHẲNG đọc
+// thẳng dwh.ReportFacts) — vì cột "Siêu thị" PHẢI suy ra từ `StkId` qua
+// "Ánh xạ Điểm - STK_ID" (etl.DiemStkMapping, theo yêu cầu người dùng —
+// xem CLAUDE.md "Tên hiển thị ... PHẢI lấy từ đúng bảng danh mục nguồn"),
+// mà hệ thống cột/công thức chung của 'directDb' (lib/reportEngine.js)
+// KHÔNG có khái niệm tra bảng ánh xạ này — CHỈ đọc thẳng JSON đã lưu sẵn
+// trong Dimensions. Mirror đúng kỹ thuật buildStkIdLookup() đã dùng ở
+// lib/purchaseOrderRunner.js (báo cáo CHI TIẾT theo từng dòng/chứng từ,
+// KHÔNG gộp nhiều kho về 1 dòng như lib/compositeReportRunner.js).
+//
+// KHÔNG đọc `pagination` như 'directDb' thật (OFFSET/FETCH SQL, xem
+// lib/reportEngine.js:runReport()) — tải TOÀN BỘ dòng khớp bộ lọc trong 1
+// lượt (giống 14 SourceType tuỳ biến khác, xem chú thích
+// isDirectDbSourceType() ở lib/reportRunner.js), rồi applyDisplayCap() chỉ
+// cắt hiển thị trên web — Excel/PDF (/export) luôn nhận ĐỦ. An toàn ở quy
+// mô domain này (nhật ký giao dịch thật nhưng KHÔNG lớn như doanh thu/giao
+// dịch chi nhánh — quan sát thực tế ~5-6 nghìn dòng/tháng) — nếu sau này
+// domain phình to hơn nhiều, cần đổi sang true SQL pagination như
+// 'directDb', KHÔNG dùng mẫu này nữa.
+const { sql, getPool } = require('../db');
+const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
+const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+
+const DOMAIN = 'voucher_thu_hoi';
+const SAFETY_CAP = 50000; // trần an toàn tuyệt đối — xem EXPORT_SAFETY_CAP ở lib/reportRunner.js cho nguyên tắc tương tự.
+
+function describeColumns() {
+  return [
+    { key: 'stt', label: 'TT', width: 0.5 },
+    { key: 'soGiaoDich', label: 'Số giao dịch', width: 1.6 },
+    { key: 'maGiaoDich', label: 'Mã giao dịch', width: 0.8 },
+    { key: 'ngayGiaoDich', label: 'Ngày giao dịch', width: 1 },
+    { key: 'trangThai', label: 'Trạng thái', width: 0.8 },
+    { key: 'buId', label: 'BU_ID', width: 0.8 },
+    { key: 'stkId', label: 'STK_ID', width: 0.8 },
+    { key: 'sieuThi', label: 'Siêu thị', width: 1.8 },
+    { key: 'maKhachHang', label: 'Mã khách hàng', width: 1.2 },
+    { key: 'maThe', label: 'Mã thẻ', width: 1.2 },
+    { key: 'giaTri', label: 'Giá trị', width: 1 }
+  ];
+}
+
+function formatDateOnly(value) {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return value;
+  return value.toISOString().slice(0, 10);
+}
+
+function parseRow(dbRow) {
+  return {
+    entityCode: dbRow.EntityCode,
+    eventDate: dbRow.EventDate,
+    dimensions: dbRow.Dimensions ? JSON.parse(dbRow.Dimensions) : {},
+    measures: dbRow.Measures ? JSON.parse(dbRow.Measures) : {}
+  };
+}
+
+// filterValues.eventDate = {from,to} (dateRange, như 'directDb' — xem
+// lib/reportEngine.js). filterValues.maKho = [STK_ID,...] (multiSelect) —
+// lọc Ở JS SAU khi tải (KHÔNG persisted column riêng cho StkId trong
+// dwh.ReportFacts, xem dwh/schema.sql) — chấp nhận được ở quy mô domain
+// này, xem chú thích đầu file.
+async function runVoucherThuHoiReport(definition, filterValues = {}, pagination) {
+  const pool = await getPool('DWH');
+  const request = pool.request().input('domain', sql.VarChar(50), DOMAIN);
+  const conditions = ['Domain = @domain'];
+  const eventDate = filterValues.eventDate;
+  if (eventDate && eventDate.from) {
+    request.input('fromDate', sql.Date, eventDate.from);
+    conditions.push('EventDate >= @fromDate');
+  }
+  if (eventDate && eventDate.to) {
+    request.input('toDate', sql.Date, eventDate.to);
+    conditions.push('EventDate <= @toDate');
+  }
+
+  const result = await request.query(`
+    SELECT TOP (${SAFETY_CAP}) EntityCode, EventDate, Dimensions, Measures
+    FROM dwh.ReportFacts
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY EventDate DESC, Id DESC;
+  `);
+  if (result.recordset.length >= SAFETY_CAP) {
+    console.warn(`⚠️  [voucherThuHoi] Đạt trần an toàn ${SAFETY_CAP} dòng — thu hẹp "Khoảng ngày báo cáo" nếu thiếu dữ liệu.`);
+  }
+
+  const maKhoFilter = Array.isArray(filterValues.maKho) && filterValues.maKho.length ? new Set(filterValues.maKho) : null;
+
+  const diemMapping = await loadDiemStkMapping();
+  const stkIdLookup = buildStkIdLookup(diemMapping);
+
+  const rows = [];
+  for (const dbRow of result.recordset) {
+    const r = parseRow(dbRow);
+    const stkId = r.dimensions.StkId || null;
+    if (maKhoFilter && !maKhoFilter.has(stkId)) continue;
+    const info = stkId ? stkIdLookup.get(stkId) : null;
+    rows.push({
+      soGiaoDich: r.dimensions.TransNum,
+      maGiaoDich: r.dimensions.TransCode,
+      ngayGiaoDich: formatDateOnly(r.eventDate),
+      trangThai: r.dimensions.Status,
+      buId: r.dimensions.BuId,
+      stkId,
+      // "(chưa khai tên)" — ĐÚNG quy ước đã chốt (bản 10.36, xem
+      // CLAUDE.md "Tên hiển thị ... PHẢI lấy từ đúng bảng danh mục
+      // nguồn") — KHÔNG hiện mã trần gây hiểu nhầm là lỗi đọc sai nguồn.
+      sieuThi: stkId ? (info ? info.tenSieuThi || `${stkId} (chưa khai tên)` : `${stkId} (chưa khai tên)`) : null,
+      maKhachHang: r.dimensions.CustId,
+      maThe: r.entityCode,
+      giaTri: r.measures.ValueAmt
+    });
+  }
+
+  const columns = describeColumns();
+  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
+  assignSttIfPresent(cappedRows, columns);
+  return { columns, rows: cappedRows, warnings };
+}
+
+module.exports = { runVoucherThuHoiReport };
