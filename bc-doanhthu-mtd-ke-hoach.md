@@ -155,7 +155,7 @@ LFL.
    MTD...") cho các cột ĐÃ LÀM — báo lại nếu số lệch nhiều (ngoài phần
    CHƯA LÀM đã nêu ở mục 1).
 
-**Bản 11.93 — SỬA LỖI THẬT: file mẫu/xuất Chỉ tiêu thừa cột "MaNganhHang" +
+**Bản 11.94 — SỬA LỖI THẬT: file mẫu/xuất Chỉ tiêu thừa cột "MaNganhHang" +
 note sai** — domain này (`sales-targets-doanhthu-mtd`) KHÔNG có khái niệm
 ngành hàng, chỉ theo TỪNG SIÊU THỊ (bắt buộc điền `MaSieuThi` = mã Điểm) —
 nhưng `buildGenericTemplate()`/`buildGenericExport()` (dùng CHUNG cho

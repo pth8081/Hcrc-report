@@ -713,7 +713,7 @@ function buildHcrcDailyExport(rows) {
 // cho domain CHẮC CHẮN LUÔN "theo toàn công ty" (các domain Chỉ tiêu Doanh
 // thu/Nhập hàng theo ngành hàng gốc/LDTD — xem server.js).
 //
-// includeNganhHang (TUỲ CHỌN, bản 11.93, SỬA LỖI THẬT — phát hiện qua
+// includeNganhHang (TUỲ CHỌN, bản 11.94, SỬA LỖI THẬT — phát hiện qua
 // người dùng tải 2 file mẫu thật rồi báo "đảo ngược"/"không có ngành
 // hàng" dù tên domain ngược lại) — TRƯỚC ĐÂY khi `noStoreCode=false`,
 // hàm này LUÔN thêm cột "MaNganhHang" + dùng CHUNG đúng 1 câu note "để
@@ -765,7 +765,7 @@ function periodDateToYYYYMM(periodMonth) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-// includeNganhHang (bản 11.93 — xem chú thích đầy đủ ở buildGenericTemplate())
+// includeNganhHang (bản 11.94 — xem chú thích đầy đủ ở buildGenericTemplate())
 // — domain KHÔNG có khái niệm ngành hàng (vd `sales-targets-doanhthu-mtd`)
 // TRƯỚC ĐÂY vẫn bị thêm THỪA cột "MaNganhHang" (luôn rỗng) vào file xuất.
 function buildGenericExport(rows, targetColumns, opts = {}) {

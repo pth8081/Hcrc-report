@@ -217,7 +217,7 @@ app.use('/admin/sales-targets-nganhhang-dt-ldtd', createSalesTargetsRouter(
 // này là mã Điểm (MaDiem), KHÁC granularity STK_ID thô của
 // 'doanhthu_chinhanh', đối chiếu "mã không khớp" sẽ báo sai cho MỌI dòng
 // (cùng lý do 'sales-targets-nganhhang-*' để undefined ở trên).
-// genericIncludeNganhHang=false (bản 11.93, SỬA LỖI THẬT — phát hiện qua
+// genericIncludeNganhHang=false (bản 11.94, SỬA LỖI THẬT — phát hiện qua
 // người dùng tải file mẫu thật thấy cột "MaNganhHang" THỪA + note sai
 // "để trống MaSieuThi" dù domain này BẮT BUỘC điền MaSieuThi và KHÔNG hề
 // có khái niệm ngành hàng — xem chú thích đầy đủ

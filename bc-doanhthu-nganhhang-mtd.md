@@ -109,7 +109,7 @@ etl-admin (nút "Tải file mẫu"), KHÔNG dùng lại file cũ.
 5. Xác nhận cột "(M-1) Thực hiện"/"% +/-" có số (so với cùng khoảng ngày
    tháng trước) và "(N-1)" tương tự so cùng kỳ năm trước.
 
-**Bản 11.93 — SỬA LỖI THẬT: note file mẫu Chỉ tiêu sai "để trống
+**Bản 11.94 — SỬA LỖI THẬT: note file mẫu Chỉ tiêu sai "để trống
 MaSieuThi"** — domain này (`sales-targets-doanhthu-nganhhang-mtd`) BẮT
 BUỘC điền CẢ `MaSieuThi` (mã Điểm) LẪN `MaNganhHang` (chỉ tiêu theo TỪNG
 SIÊU THỊ + NGÀNH HÀNG, KHÔNG phải theo toàn công ty) — nhưng file mẫu

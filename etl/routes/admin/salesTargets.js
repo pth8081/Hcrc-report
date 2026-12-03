@@ -85,7 +85,7 @@ const upload = multer({
 // buildGenericExport()/matchShape() trong lib/salesTargetsImport.js). MẶC
 // ĐỊNH false (giữ nguyên hành vi cũ, có cột MaSieuThi) — domain "Nhập hàng
 // theo ngành hàng" KHÔNG đổi, không có yêu cầu riêng cho domain đó.
-// genericIncludeNganhHang (TUỲ CHỌN, bản 11.93, SỬA LỖI THẬT — xem chú
+// genericIncludeNganhHang (TUỲ CHỌN, bản 11.94, SỬA LỖI THẬT — xem chú
 // thích đầy đủ ở lib/salesTargetsImport.js:buildGenericTemplate()) — CHỈ
 // có tác dụng khi `genericNoStoreCode=false`: false = domain KHÔNG có
 // khái niệm ngành hàng (vd 'sales-targets-doanhthu-mtd', bỏ hẳn cột
