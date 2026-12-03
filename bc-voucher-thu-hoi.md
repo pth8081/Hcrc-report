@@ -10,9 +10,10 @@ lúc — khi đó mỗi voucher là 1 dòng riêng, cùng "Số giao dịch").
 
 Cột hiển thị: Số giao dịch, Mã giao dịch (luôn `221`), Ngày giao dịch,
 Trạng thái (giá trị thô `N`/`1` — XÁC NHẬN với người dùng: CẢ HAI giá trị
-đều có nghĩa "đã thu hồi", không dịch/lọc gì thêm), BU_ID, STK_ID, Siêu
-thị (suy ra từ STK_ID), Mã khách hàng (thường trống), Mã thẻ (mã
-voucher), Giá trị (số tiền voucher).
+đều có nghĩa "đã thu hồi" — xem mục "Lọc Trạng thái" ngay dưới đây về các
+giá trị KHÁC đã bị loại khỏi báo cáo), BU_ID, STK_ID, Siêu thị (suy ra
+từ STK_ID), Mã khách hàng (thường trống), Mã thẻ (mã voucher), Giá trị
+(số tiền voucher).
 
 **Lọc Trạng thái — bản 12.0 (LỖI THẬT phát hiện qua dữ liệu lưu trữ
 thật)**: ngoài `N`/`1`, bảng nguồn còn có `D` (giao dịch ĐÃ BỊ HUỶ —
