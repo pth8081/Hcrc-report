@@ -52,6 +52,28 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.2 — SỬA LỖI THẬT: bộ lọc "Mã hàng" không dán được danh sách mã (2 báo cáo)
+
+Theo báo cáo người dùng — "copy paste nhiều mã hàng vào bộ lọc không
+được" ở "Báo cáo nhập hàng theo ngành hàng - theo mã hàng". Nguyên
+nhân: `MA_HANG_FILTER.optionsSource` chỉ khai `valueField: 'MaHang'`
+(= `SKU_ID` nội bộ, cột persisted+index để lọc nhanh), KHÔNG khai
+`labelField` — dropdown hiện/so khớp dán THEO ĐÚNG `SKU_ID`, trong khi
+mã hàng người dùng thực tế có (và cũng là mã chính báo cáo hiện ở cột
+"Mã hàng" của nó) là `MaHangHienThi`/`SKU_CODE` — MÃ KHÁC hẳn, không
+bao giờ khớp. Cùng lớp lỗi `SKU_ID`/`SKU_CODE` đã gặp nhiều lần trước
+(bản 11.48/11.49/11.71) nhưng chưa từng áp dụng cho bộ lọc này.
+
+Đã sửa: thêm `labelField: 'MaHangHienThi'` vào `MA_HANG_FILTER` ở CẢ
+`seedNhapHangSkuNganhHangReport.js` (báo cáo người dùng báo lỗi) VÀ
+`seedDoanhThuSkuNganhHangReports.js` (cùng pattern lỗi y hệt, phát hiện
+khi audit lại — chưa có báo cáo lỗi riêng nhưng cùng 1 lỗi). CHỈ đổi
+NHÃN hiển thị/so khớp dán — `value` gửi lên server vẫn là `MaHang`
+(giữ nguyên lọc nhanh qua cột đã persisted+index, không đổi hiệu năng).
+`seedPurchaseOrderReports.js` ĐÃ kiểm tra — KHÔNG có lỗi này (cột "Mã
+hàng" của báo cáo đó hiện đúng `MaHang`/SKU_ID, khớp với filter, không
+cần sửa).
+
 ## 12.1 — THÊM `storeName` vào API "Giá Bán Buôn" cho đối tác
 
 Theo yêu cầu người dùng — API `/wholesale-price/apply`/`/delete` trả về

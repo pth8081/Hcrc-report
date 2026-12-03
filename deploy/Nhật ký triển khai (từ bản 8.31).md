@@ -14,6 +14,16 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.2 — SỬA LỖI THẬT: bộ lọc "Mã hàng" không dán được danh sách mã
+
+**Bối cảnh**: xem VERSION.md mục 12.2.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedNhapHangSkuNganhHangReport.js && node scripts/seedDoanhThuSkuNganhHangReports.js`.
+3. `pm2 restart hcrc-rp-server`.
+4. Không cần đổi VIEW/dữ liệu — chỉ đổi cấu hình bộ lọc (DefinitionJson).
+
 ## 12.1 — THÊM `storeName` vào API "Giá Bán Buôn" cho đối tác
 
 **Bối cảnh**: xem VERSION.md mục 12.1.

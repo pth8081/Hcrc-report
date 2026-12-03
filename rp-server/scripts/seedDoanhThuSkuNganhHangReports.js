@@ -47,10 +47,20 @@ const DOMAIN = 'doanhthu_sku_nganhhang';
 // CHỈ hiện MÃ (bản 11.18, theo báo cáo người dùng — dropdown hiện tên
 // mặt hàng quá dài, phải lọc/tìm theo MÃ hàng — mirror đúng
 // MA_HANG_FILTER đã sửa ở seedPurchaseOrderReports.js bản 11.15) — bỏ
-// labelField, dropdown hiện đúng value (MaHang) làm label luôn.
+// labelField (TenHang, tên đầy đủ), dropdown hiện đúng value (MaHang)
+// làm label luôn.
+//
+// labelField: 'MaHangHienThi' (bản 12.2, LỖI THẬT — cùng lớp lỗi phát
+// hiện qua báo cáo người dùng ở báo cáo "Nhập hàng theo Mã hàng - Ngành
+// hàng", xem seedNhapHangSkuNganhHangReport.js chú thích đầy đủ) —
+// KHÁC HẲN `TenHang` đã bỏ ở bản 11.18 nói trên (đó là TÊN mặt hàng dài,
+// cái NÀY là MÃ NGẮN khác — `SKU_CODE`, cột người dùng thực tế copy/dán
+// vào, KHÁC `MaHang`=`SKU_ID` nội bộ dùng để lọc nhanh) — KHÔNG lặp lại
+// lỗi 11.18. `value` gửi lên server VẪN là `MaHang` (lọc nhanh qua cột
+// đã persisted+index, không đổi), chỉ đổi NHÃN hiển thị/so khớp dán.
 const MA_HANG_FILTER = {
   field: 'MaHang', type: 'multiSelect', label: 'Mã hàng',
-  optionsSource: { domain: DOMAIN, valueField: 'MaHang' }
+  optionsSource: { domain: DOMAIN, valueField: 'MaHang', labelField: 'MaHangHienThi' }
 };
 
 const NGANH_HANG_FILTER = {

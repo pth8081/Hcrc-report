@@ -37,10 +37,26 @@ const DOMAIN = 'nhaphang_sku_nganhhang';
 // seedDoanhThuSkuNganhHangReports.js/seedPurchaseOrderReports.js —
 // multiSelect, searchable + dán danh sách để tự chọn, vì
 // SearchableSelect.jsx dùng CHUNG toàn hệ thống). CHỈ hiện MÃ (không kèm
-// tên — mirror quy ước đã chốt, tên hàng dài khó tìm theo mã).
+// TÊN mặt hàng dài — mirror quy ước đã chốt ở bản 11.18, xem
+// seedDoanhThuSkuNganhHangReports.js).
+//
+// labelField: 'MaHangHienThi' (bản 12.2, LỖI THẬT theo báo cáo người
+// dùng — "copy paste nhiều mã hàng vào bộ lọc không được") — field lọc
+// `MaHang` CHÍNH LÀ `SKU_ID` nội bộ (cột đã persisted+index, xem
+// PERSISTED_DIMENSION_COLUMNS ở lib/reportEngine.js — GIỮ NGUYÊN để lọc
+// báo cáo vẫn nhanh), nhưng "Mã hàng" người dùng THẤY/COPY (cả ở cột kết
+// quả báo cáo NÀY lẫn trên thực tế) là `MaHangHienThi` = `SKU_CODE` —
+// MÃ KHÁC hẳn `SKU_ID` (xem VIEW nguồn). Trước đây dropdown chỉ hiện/so
+// khớp theo `MaHang` (SKU_ID) nên dán mã SKU_CODE thật vào KHÔNG BAO GIỜ
+// khớp được — đây là MÃ NGẮN (SKU_CODE), KHÁC HẲN tên mặt hàng dài
+// (TenHang) đã bị bỏ ở bản 11.18 nói trên — KHÔNG lặp lại lỗi đó.
+// SearchableSelect.jsx:handlePaste() so khớp token dán vào với CẢ
+// option.value (MaHang/SKU_ID) LẪN option.label (MaHangHienThi/SKU_CODE)
+// — nên dán SKU_CODE giờ khớp đúng, mà vẫn GIỮ `value` gửi lên server =
+// MaHang (lọc nhanh, không đổi cột lọc).
 const MA_HANG_FILTER = {
   field: 'MaHang', type: 'multiSelect', label: 'Mã hàng',
-  optionsSource: { domain: DOMAIN, valueField: 'MaHang' }
+  optionsSource: { domain: DOMAIN, valueField: 'MaHang', labelField: 'MaHangHienThi' }
 };
 
 // Bộ lọc "Mã NCC" (MỚI, bản 11.66, theo yêu cầu người dùng) — mirror ĐÚNG

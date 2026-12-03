@@ -99,9 +99,11 @@ khi tạo job — báo lỗi rõ ràng nếu chưa chạy bước 1.
 1. Mở "Báo cáo kinh doanh" (hoặc menu đã chọn ở bước 4) → phải thấy 2
    báo cáo mới: "Báo cáo doanh thu theo ngành hàng - theo mã hàng" và
    "Báo cáo doanh thu theo ngành hàng (LDTD) - theo mã hàng".
-2. Mở bộ lọc "Mã hàng" → phải hiện đúng tên hàng thật (không phải mã
-   trần/NULL) — thử dán 1 danh sách nhiều mã hàng (mỗi mã 1 dòng) vào ô
-   tìm kiếm → phải tự chọn đúng các mã khớp (giống báo cáo mua hàng).
+2. Mở bộ lọc "Mã hàng" → phải hiện đúng MÃ hàng hiển thị (`MaHangHienThi`/
+   SKU_CODE — bản 12.2, KHÔNG phải mã SKU_ID nội bộ, cũng KHÔNG phải tên
+   hàng đầy đủ — xem chú thích MA_HANG_FILTER trong script) — thử dán 1
+   danh sách nhiều MÃ HÀNG THẬT (copy từ cột "Mã hàng" của chính báo cáo
+   này, mỗi mã 1 dòng) vào ô tìm kiếm → phải tự chọn đúng các mã khớp.
 3. Mở bộ lọc "Siêu thị" → phải hiện tên siêu thị thật (không phải mã
    kho trần/`"(chưa khai tên)"` cho mã ĐÃ khai tên trong Ánh xạ Điểm -
    STK_ID).

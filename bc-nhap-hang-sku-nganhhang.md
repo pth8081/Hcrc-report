@@ -132,6 +132,14 @@ copy 1 danh sách mã từ Excel, dán thẳng vào ô tìm kiếm) — phải t
 đúng từng mã và lọc đúng CHỈ những dòng khớp 1 trong các mã đã dán, đúng
 hành vi `SearchableSelect.jsx` đã dùng ở các báo cáo "Đơn đặt hàng".
 
+**LỖI THẬT đã gặp (bản 12.2)**: dán mã hàng copy từ cột "Mã hàng" của
+chính báo cáo này (hoặc từ Excel/hệ thống khác, đều là `MaHangHienThi`/
+SKU_CODE) KHÔNG khớp được gì — nguyên nhân: dropdown trước đó chỉ so
+khớp theo `SKU_ID` nội bộ (khác hẳn mã hiển thị). Đã sửa (thêm
+`labelField: 'MaHangHienThi'` ở `MA_HANG_FILTER`, xem
+`seedNhapHangSkuNganhHangReport.js`) — dán ĐÚNG mã lấy từ cột "Mã hàng"
+của báo cáo (KHÔNG phải mã SKU_ID nội bộ) để kiểm tra lại.
+
 Lọc theo "Siêu thị" (chọn theo tên thật trong dropdown) — kết quả CHỈ
 còn đúng Mã kho (STK_ID) tương ứng với siêu thị đã chọn.
 
