@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.93 — SỬA LỖI THẬT: script resync treo "Failed to cancel request in 5000ms"
+
+**Bối cảnh**: xoá 1 lệnh DUY NHẤT cho bảng dwh.ReportFacts nhiều dòng dễ
+treo/timeout — đổi sang xoá theo từng đợt 5000 dòng. Xem VERSION.md mục
+11.93.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy lại (hoặc chạy lần đầu, nếu lần trước bị lỗi) đúng script resync
+   cần dùng, ví dụ: `node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm`.
+3. KHÔNG cần pm2 restart gì (các script này tự chạy rồi thoát, không phải service).
+
 ## 11.92 — REVERT bản 11.91 + THÊM bộ lọc "Khoảng ngày áp dụng" riêng cho GBKM
 
 **Bối cảnh**: hoãn/revert bản 11.91 theo yêu cầu người dùng — EventDate

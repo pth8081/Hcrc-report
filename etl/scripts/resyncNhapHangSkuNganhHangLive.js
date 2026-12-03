@@ -73,11 +73,34 @@ async function main() {
     process.exit(0);
   }
 
-  await dwhPool.request()
-    .input('domain', sql.VarChar(50), DOMAIN)
-    .input('sourceSystem', sql.VarChar(50), sourceSystem)
-    .query('DELETE FROM dwh.ReportFacts WHERE Domain = @domain AND SourceSystem = @sourceSystem');
-  console.log(`✅ Đã xoá ${soLuong} dòng (SourceSystem="${sourceSystem}").`);
+  // Xoá THEO TỪNG ĐỢT NHỎ (bản 11.93, SỬA LỖI THẬT — báo cáo người dùng:
+  // "Lỗi: Failed to cancel request in 5000ms" khi chạy --confirm thật trên
+  // production, domain này 134.633 dòng) — mirror ĐÚNG mẫu đã sửa trước đó
+  // ở resyncDoanhThuNganhHangLichSu.js (bản 9.96b): xoá 1 lệnh DUY NHẤT cho
+  // hàng trăm nghìn dòng dễ VƯỢT QUÁ request timeout (mặc định 30 giây,
+  // `DWH_REQUEST_TIMEOUT_MS`) — mssql tự cố HUỶ (cancel) câu lệnh khi hết
+  // timeout, nhưng chính thao tác huỷ đó CŨNG có thể thất bại (tedious hard-code
+  // 5000ms cho cancel) nếu SQL Server còn đang bận ghi log giao dịch/cập nhật
+  // CẢ CHỤC non-clustered index trên bảng này — kết quả: lệnh treo, KHÔNG xoá
+  // được dòng nào, KHÔNG rõ ràng là lỗi gì nếu không đọc kỹ message. Xoá mỗi
+  // lượt tối đa BATCH_SIZE dòng, lặp lại tới khi hết — mỗi lượt là 1
+  // transaction riêng, ngắn, nhả khoá giữa các lượt (an toàn hơn cho các báo
+  // cáo khác đang đọc CÙNG bảng dwh.ReportFacts song song).
+  const BATCH_SIZE = 5000;
+  let totalDeleted = 0;
+  for (;;) {
+    const deleteResult = await dwhPool.request()
+      .input('domain', sql.VarChar(50), DOMAIN)
+      .input('sourceSystem', sql.VarChar(50), sourceSystem)
+      .query(`DELETE TOP (${BATCH_SIZE}) FROM dwh.ReportFacts WHERE Domain = @domain AND SourceSystem = @sourceSystem`);
+    const batchDeleted = deleteResult.rowsAffected[0] || 0;
+    totalDeleted += batchDeleted;
+    if (totalDeleted % (BATCH_SIZE * 20) === 0 || batchDeleted < BATCH_SIZE) {
+      console.log(`   ... đã xoá ${totalDeleted}/${soLuong} dòng`);
+    }
+    if (batchDeleted < BATCH_SIZE) break;
+  }
+  console.log(`✅ Đã xoá ${totalDeleted} dòng (SourceSystem="${sourceSystem}").`);
 
   await adminPool.request()
     .input('id', sql.Int, job.Id)

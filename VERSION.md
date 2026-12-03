@@ -52,6 +52,38 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.93 — SỬA LỖI THẬT: script resync xoá 1 lệnh DUY NHẤT bị treo "Failed to cancel request in 5000ms" trên bảng lớn
+
+**Phát hiện qua báo cáo người dùng** — chạy
+`node scripts/resyncNhapHangSkuNganhHangLive.js --confirm` (bước resync
+bắt buộc của bản 11.88) trên production, domain 134.633 dòng, ra lỗi
+`Failed to cancel request in 5000ms`, KHÔNG xoá được dòng nào.
+
+**Nguyên nhân**: câu `DELETE FROM dwh.ReportFacts WHERE ...` xoá 1 LƯỢT
+DUY NHẤT cho hàng trăm nghìn dòng — bảng này có tới CHỤC non-clustered
+index (MaNCC/MaHang/MaNganhHang/MaHangHienThi/MaChiNhanh/LoaiGiaoDich/
+SoDon/MaDiem/MaKho + vài composite), mỗi dòng xoá phải cập nhật TẤT CẢ
+các index đó — dễ vượt quá request timeout (`DWH_REQUEST_TIMEOUT_MS`,
+mặc định 30 giây); mssql tự HUỶ câu lệnh khi hết timeout, nhưng chính
+thao tác huỷ đó cũng thất bại (tedious hard-code 5000ms cho cancel) nếu
+SQL Server còn đang bận — kết quả: lệnh treo, không rõ ràng là lỗi gì.
+
+**Sửa**: đổi sang xoá THEO TỪNG ĐỢT NHỎ (5000 dòng/lượt, lặp tới khi
+hết) — mirror ĐÚNG mẫu đã sửa trước đó ở `resyncDoanhThuNganhHangLichSu.js`
+(bản 9.96b) — áp dụng cho 4 script: `resyncNhapHangSkuNganhHangLive.js`,
+`resyncNhapHangNganhHangLive.js` (cùng họ bản 11.88),
+`resyncDonDatHangLiveForSkuCode.js`, `resyncDoanhThuNganhHangLive.js`
+(2 script sau phát hiện khi rà soát toàn bộ script resync cùng lớp lỗi).
+
+⚠️ **CÒN 6 script resync KHÁC cùng lớp lỗi CHƯA sửa** —
+`resyncDoanhThuChinhanh.js`/`resyncDoanhThuChinhanhHistory.js`/
+`resyncDoanhThuChinhanhLive.js`/`resyncGiaodichChinhanh.js`/
+`resyncGiaodichChinhanhHistory.js`/`resyncGiaodichChinhanhLive.js` —
+đụng tới domain `doanhthu_chinhanh`/`giaodich_chinhanh` (4 báo cáo
+"Doanh thu cuối ngày", theo quy ước bắt buộc `CLAUDE.md` PHẢI hỏi xác
+nhận rõ ràng trước khi sửa/chạy, KHÔNG tự ý) — CHƯA sửa trong bản này,
+chờ người dùng xác nhận.
+
 ## 11.92 — REVERT bản 11.91 + THÊM bộ lọc "Khoảng ngày áp dụng" riêng cho GBKM
 
 **Theo yêu cầu người dùng** — "Bạn hoãn lại nhé... tôi cần ngày cải giá
