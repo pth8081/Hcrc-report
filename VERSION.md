@@ -52,6 +52,35 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.94 — SỬA LỖI THẬT: file mẫu/xuất "Nhập chỉ tiêu" sai cột + sai hướng dẫn cho 2 domain MTD
+
+**Phát hiện qua người dùng** — tải file mẫu thật của "Chỉ tiêu Doanh thu
+MTD theo kế hoạch" (`sales-targets-doanhthu-mtd`) VÀ "Chỉ tiêu Doanh thu
+ngành hàng theo MTD" (`sales-targets-doanhthu-nganhhang-mtd`) để so sánh
+— phát hiện 2 lỗi NGƯỢC NHAU cùng lúc, cùng 1 nguyên nhân gốc:
+
+- `sales-targets-doanhthu-mtd` (chỉ tiêu THEO TỪNG SIÊU THỊ, KHÔNG có
+  khái niệm ngành hàng) — file mẫu/xuất bị thêm THỪA cột "MaNganhHang",
+  note còn ghi "để trống MaSieuThi" — SAI, domain này bắt buộc điền
+  MaSieuThi.
+- `sales-targets-doanhthu-nganhhang-mtd` (chỉ tiêu BẮT BUỘC theo CẢ siêu
+  thị LẪN ngành hàng) — note lại ghi ĐÚNG câu "để trống MaSieuThi... theo
+  toàn công ty" của domain KHÁC — cũng SAI, domain này không được để
+  trống MaSieuThi.
+
+**Nguyên nhân**: `buildGenericTemplate()`/`buildGenericExport()`
+(`etl/lib/salesTargetsImport.js`, dùng CHUNG cho 5 domain "generic")
+trước đây CHỈ có 1 cờ `noStoreCode` — nhánh `!noStoreCode` LUÔN thêm cột
+"MaNganhHang" + dùng CHUNG đúng 1 câu note "theo toàn công ty, để trống
+MaSieuThi", viết ban đầu CHỈ đúng cho domain "theo ngành hàng" gốc/LDTD/
+Nhập hàng — không còn đúng khi 2 domain MTD mới (bản 11.33/11.72) cũng
+dùng chung nhánh này nhưng có yêu cầu hoàn toàn khác nhau.
+
+**Sửa**: thêm tham số `includeNganhHang` (mặc định `true`, giữ nguyên
+hành vi cũ) — tách `!noStoreCode` thành 2 nhánh rõ ràng: có/không cột
+"MaNganhHang", mỗi nhánh 1 câu note đúng riêng. `sales-targets-doanhthu-mtd`
+truyền `includeNganhHang=false` (xem `etl/server.js`).
+
 ## 11.93 — SỬA LỖI THẬT: script resync xoá 1 lệnh DUY NHẤT bị treo "Failed to cancel request in 5000ms" trên bảng lớn
 
 **Phát hiện qua báo cáo người dùng** — chạy

@@ -108,3 +108,14 @@ etl-admin (nút "Tải file mẫu"), KHÔNG dùng lại file cũ.
    siêu thị khác CÙNG ngành hàng → số phải TĂNG THÊM đúng phần mới nhập).
 5. Xác nhận cột "(M-1) Thực hiện"/"% +/-" có số (so với cùng khoảng ngày
    tháng trước) và "(N-1)" tương tự so cùng kỳ năm trước.
+
+**Bản 11.93 — SỬA LỖI THẬT: note file mẫu Chỉ tiêu sai "để trống
+MaSieuThi"** — domain này (`sales-targets-doanhthu-nganhhang-mtd`) BẮT
+BUỘC điền CẢ `MaSieuThi` (mã Điểm) LẪN `MaNganhHang` (chỉ tiêu theo TỪNG
+SIÊU THỊ + NGÀNH HÀNG, KHÔNG phải theo toàn công ty) — nhưng file mẫu
+tải về TRƯỚC ĐÂY ghi note "để TRỐNG MaSieuThi... theo toàn công ty" (SAI,
+copy nhầm từ domain "theo ngành hàng gốc/LDTD" — domain đó MỚI thật sự
+"theo toàn công ty"). Phát hiện qua người dùng tải file mẫu thật, thấy
+note ngược với tên domain. Đã sửa `buildGenericTemplate()` (xem
+`etl/lib/salesTargetsImport.js`) — note giờ đúng "điền ĐỦ CẢ MaSieuThi
+VÀ MaNganhHang".

@@ -85,7 +85,14 @@ const upload = multer({
 // buildGenericExport()/matchShape() trong lib/salesTargetsImport.js). MẶC
 // ĐỊNH false (giữ nguyên hành vi cũ, có cột MaSieuThi) — domain "Nhập hàng
 // theo ngành hàng" KHÔNG đổi, không có yêu cầu riêng cho domain đó.
-function createSalesTargetsRouter(menuCode, domain, actualDataDomain, shape, genericTargetColumns, genericNoStoreCode = false) {
+// genericIncludeNganhHang (TUỲ CHỌN, bản 11.93, SỬA LỖI THẬT — xem chú
+// thích đầy đủ ở lib/salesTargetsImport.js:buildGenericTemplate()) — CHỈ
+// có tác dụng khi `genericNoStoreCode=false`: false = domain KHÔNG có
+// khái niệm ngành hàng (vd 'sales-targets-doanhthu-mtd', bỏ hẳn cột
+// "MaNganhHang" khỏi file mẫu/xuất). MẶC ĐỊNH true (giữ nguyên hành vi cũ
+// — có cột "MaNganhHang" — cho domain nào không truyền, vd
+// 'sales-targets-doanhthu-nganhhang-mtd').
+function createSalesTargetsRouter(menuCode, domain, actualDataDomain, shape, genericTargetColumns, genericNoStoreCode = false, genericIncludeNganhHang = true) {
 const router = express.Router();
 router.use(requireAdminAuth);
 
@@ -159,7 +166,7 @@ router.get('/template', requireMenuAccess(menuCode), async (req, res, next) => {
   try {
     const buffer = await (
       shape === 'generic'
-        ? buildGenericTemplate(genericTargetColumns.map(c => c.key), genericTargetColumns.map(c => c.sample), { noStoreCode: genericNoStoreCode })
+        ? buildGenericTemplate(genericTargetColumns.map(c => c.key), genericTargetColumns.map(c => c.sample), { noStoreCode: genericNoStoreCode, includeNganhHang: genericIncludeNganhHang })
         : (shape === 'hcrc-daily' ? buildHcrcDailyTemplate() : buildLdtdDailyTemplate())
     );
     sendXlsx(res, buffer, `mau-${menuCode}.xlsx`);
@@ -185,7 +192,7 @@ router.get('/export', requireMenuAccess(menuCode), async (req, res, next) => {
     const rows = result.recordset.map(r => ({ entityCode: r.EntityCode, periodMonth: r.PeriodMonth, targets: JSON.parse(r.TargetsJson) }));
     const buffer = await (
       shape === 'generic'
-        ? buildGenericExport(rows, genericTargetColumns.map(c => c.key), { noStoreCode: genericNoStoreCode })
+        ? buildGenericExport(rows, genericTargetColumns.map(c => c.key), { noStoreCode: genericNoStoreCode, includeNganhHang: genericIncludeNganhHang })
         : (shape === 'hcrc-daily' ? buildHcrcDailyExport(rows) : buildLdtdDailyExport(rows))
     );
     sendXlsx(res, buffer, `${menuCode}.xlsx`);

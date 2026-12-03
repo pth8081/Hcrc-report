@@ -710,18 +710,47 @@ function buildHcrcDailyExport(rows) {
 // sau này cần tới, báo cáo hiện tại không dùng trường hợp này.
 // noStoreCode (TUỲ CHỌN, bản 9.73 — theo yêu cầu người dùng: "không cần mã
 // siêu thị đâu nhé") — BỎ HẲN cột "MaSieuThi" khỏi file mẫu/file xuất, dùng
-// cho domain CHẮC CHẮN LUÔN "theo toàn công ty" (2 domain Chỉ tiêu Doanh
-// thu theo ngành hàng gốc/LDTD — xem server.js). KHÔNG đổi mặc định (domain
-// "Nhập hàng theo ngành hàng" vẫn giữ cột MaSieuThi như cũ, dù hiện cũng
-// luôn để trống — không có yêu cầu đổi domain đó, giữ nguyên hành vi cũ cho
-// an toàn/nhất quán tới khi có yêu cầu riêng).
+// cho domain CHẮC CHẮN LUÔN "theo toàn công ty" (các domain Chỉ tiêu Doanh
+// thu/Nhập hàng theo ngành hàng gốc/LDTD — xem server.js).
+//
+// includeNganhHang (TUỲ CHỌN, bản 11.93, SỬA LỖI THẬT — phát hiện qua
+// người dùng tải 2 file mẫu thật rồi báo "đảo ngược"/"không có ngành
+// hàng" dù tên domain ngược lại) — TRƯỚC ĐÂY khi `noStoreCode=false`,
+// hàm này LUÔN thêm cột "MaNganhHang" + dùng CHUNG đúng 1 câu note "để
+// TRỐNG MaSieuThi... THEO TOÀN CÔNG TY", bất kể domain gọi tới có thật
+// sự cần ngành hàng hay không — gây ra ĐÚNG 2 lỗi ngược nhau cùng lúc:
+//   - `sales-targets-doanhthu-mtd` (chỉ tiêu THEO TỪNG SIÊU THỊ, KHÔNG hề
+//     có khái niệm ngành hàng) vẫn bị thêm THỪA cột "MaNganhHang" vào file
+//     mẫu, note còn bảo "để trống MaSieuThi" — SAI, domain này bắt buộc
+//     phải điền MaSieuThi.
+//   - `sales-targets-doanhthu-nganhhang-mtd` (chỉ tiêu BẮT BUỘC theo CẢ
+//     siêu thị LẪN ngành hàng) lại dùng ĐÚNG note "để trống MaSieuThi...
+//     theo toàn công ty" — cũng SAI, domain này không được để trống
+//     MaSieuThi.
+// Giờ `!noStoreCode` tách riêng theo `includeNganhHang` (mặc định true,
+// giữ hành vi cũ cho domain nào không truyền) — và LUÔN hiểu
+// `!noStoreCode` là "MaSieuThi BẮT BUỘC điền" (đúng thực tế 2 domain đang
+// dùng nhánh này, KHÔNG còn domain nào cần "MaSieuThi tuỳ chọn, thường để
+// trống" như lịch sử cũ của `sales-targets-nganhhang-nh` — domain đó đã
+// chuyển hẳn sang `noStoreCode=true` từ bản 10.13).
 function buildGenericTemplate(targetColumns, sampleTargetValues, opts = {}) {
   const noStoreCode = !!opts.noStoreCode;
-  const headers = noStoreCode ? ['Thang', 'MaNganhHang', ...targetColumns] : ['MaSieuThi', 'Thang', 'MaNganhHang', ...targetColumns];
-  const sampleRow = noStoreCode ? ['2026-01', 'VIDU_NGANHHANG', ...sampleTargetValues] : ['', '2026-01', 'VIDU_NGANHHANG', ...sampleTargetValues];
-  const note = noStoreCode
-    ? 'XOÁ dòng ví dụ (mã "VIDU_NGANHHANG") trước khi nhập — điền đúng "MaNganhHang" (chỉ tiêu THEO TOÀN CÔNG TY, không tách chi nhánh — domain này không có khái niệm theo siêu thị). "Thang" dạng YYYY-MM.'
-    : 'XOÁ dòng ví dụ (mã "VIDU_NGANHHANG") trước khi nhập — để TRỐNG "MaSieuThi" + điền "MaNganhHang" = chỉ tiêu THEO TOÀN CÔNG TY cho đúng ngành hàng đó (không tách chi nhánh). "Thang" dạng YYYY-MM.';
+  const includeNganhHang = opts.includeNganhHang !== false;
+  if (noStoreCode) {
+    const headers = ['Thang', 'MaNganhHang', ...targetColumns];
+    const sampleRow = ['2026-01', 'VIDU_NGANHHANG', ...sampleTargetValues];
+    const note = 'XOÁ dòng ví dụ (mã "VIDU_NGANHHANG") trước khi nhập — điền đúng "MaNganhHang" (chỉ tiêu THEO TOÀN CÔNG TY, không tách chi nhánh — domain này không có khái niệm theo siêu thị). "Thang" dạng YYYY-MM.';
+    return buildWorkbook('Chi tieu', headers, [sampleRow], note);
+  }
+  if (!includeNganhHang) {
+    const headers = ['MaSieuThi', 'Thang', ...targetColumns];
+    const sampleRow = ['VIDU', '2026-01', ...sampleTargetValues];
+    const note = 'XOÁ dòng ví dụ (mã "VIDU") trước khi nhập — điền "MaSieuThi" (mã Điểm) = chỉ tiêu THEO TỪNG SIÊU THỊ (domain này không có khái niệm theo ngành hàng). "Thang" dạng YYYY-MM.';
+    return buildWorkbook('Chi tieu', headers, [sampleRow], note);
+  }
+  const headers = ['MaSieuThi', 'Thang', 'MaNganhHang', ...targetColumns];
+  const sampleRow = ['VIDU', '2026-01', 'VIDU_NGANHHANG', ...sampleTargetValues];
+  const note = 'XOÁ dòng ví dụ (mã "VIDU"/"VIDU_NGANHHANG") trước khi nhập — điền ĐỦ CẢ "MaSieuThi" (mã Điểm) VÀ "MaNganhHang" = chỉ tiêu THEO TỪNG SIÊU THỊ + NGÀNH HÀNG (KHÔNG được để trống "MaSieuThi"). "Thang" dạng YYYY-MM.';
   return buildWorkbook('Chi tieu', headers, [sampleRow], note);
 }
 
@@ -736,24 +765,35 @@ function periodDateToYYYYMM(periodMonth) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+// includeNganhHang (bản 11.93 — xem chú thích đầy đủ ở buildGenericTemplate())
+// — domain KHÔNG có khái niệm ngành hàng (vd `sales-targets-doanhthu-mtd`)
+// TRƯỚC ĐÂY vẫn bị thêm THỪA cột "MaNganhHang" (luôn rỗng) vào file xuất.
 function buildGenericExport(rows, targetColumns, opts = {}) {
   const noStoreCode = !!opts.noStoreCode; // xem chú thích buildGenericTemplate() ở trên
+  const includeNganhHang = opts.includeNganhHang !== false;
   const dataRows = rows.map(r => {
-    const prefix = noStoreCode
-      ? [periodDateToYYYYMM(r.periodMonth), r.targets.MaNganhHang || '']
-      : [
-          // targets.MaSieuThi/MaNganhHang CHỈ được ghi lúc nhập khi dòng gốc CÓ
-          // MaNganhHang (xem parseGenericShape() ở trên, giữ nguyên hành vi cũ) —
-          // dòng "thuần theo siêu thị" (không ngành hàng) không có field này
-          // trong TargetsJson, EntityCode CHÍNH LÀ MaSieuThi -> dùng thẳng
-          // r.entityCode làm MaSieuThi cho đúng trường hợp đó.
-          r.targets.MaNganhHang ? (r.targets.MaSieuThi || '') : r.entityCode,
-          periodDateToYYYYMM(r.periodMonth),
-          r.targets.MaNganhHang || ''
-        ];
+    let prefix;
+    if (noStoreCode) {
+      prefix = [periodDateToYYYYMM(r.periodMonth), r.targets.MaNganhHang || ''];
+    } else if (!includeNganhHang) {
+      prefix = [r.entityCode, periodDateToYYYYMM(r.periodMonth)];
+    } else {
+      // targets.MaSieuThi/MaNganhHang CHỈ được ghi lúc nhập khi dòng gốc CÓ
+      // MaNganhHang (xem parseGenericShape() ở trên, giữ nguyên hành vi cũ) —
+      // dòng "thuần theo siêu thị" (không ngành hàng) không có field này
+      // trong TargetsJson, EntityCode CHÍNH LÀ MaSieuThi -> dùng thẳng
+      // r.entityCode làm MaSieuThi cho đúng trường hợp đó.
+      prefix = [
+        r.targets.MaNganhHang ? (r.targets.MaSieuThi || '') : r.entityCode,
+        periodDateToYYYYMM(r.periodMonth),
+        r.targets.MaNganhHang || ''
+      ];
+    }
     return [...prefix, ...targetColumns.map(c => r.targets[c] ?? '')];
   });
-  const headers = noStoreCode ? ['Thang', 'MaNganhHang', ...targetColumns] : ['MaSieuThi', 'Thang', 'MaNganhHang', ...targetColumns];
+  const headers = noStoreCode
+    ? ['Thang', 'MaNganhHang', ...targetColumns]
+    : (includeNganhHang ? ['MaSieuThi', 'Thang', 'MaNganhHang', ...targetColumns] : ['MaSieuThi', 'Thang', ...targetColumns]);
   return buildWorkbook('Chi tieu', headers, dataRows);
 }
 

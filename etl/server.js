@@ -217,10 +217,15 @@ app.use('/admin/sales-targets-nganhhang-dt-ldtd', createSalesTargetsRouter(
 // này là mã Điểm (MaDiem), KHÁC granularity STK_ID thô của
 // 'doanhthu_chinhanh', đối chiếu "mã không khớp" sẽ báo sai cho MỌI dòng
 // (cùng lý do 'sales-targets-nganhhang-*' để undefined ở trên).
+// genericIncludeNganhHang=false (bản 11.93, SỬA LỖI THẬT — phát hiện qua
+// người dùng tải file mẫu thật thấy cột "MaNganhHang" THỪA + note sai
+// "để trống MaSieuThi" dù domain này BẮT BUỘC điền MaSieuThi và KHÔNG hề
+// có khái niệm ngành hàng — xem chú thích đầy đủ
+// lib/salesTargetsImport.js:buildGenericTemplate()).
 app.use('/admin/sales-targets-doanhthu-mtd', createSalesTargetsRouter(
   'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-mtd', undefined, 'generic',
   [{ key: 'ChiTieuDoanhThu', sample: 2000000000 }],
-  false
+  false, false
 ));
 // Chỉ tiêu "Doanh thu ngành hàng theo MTD" (bản 11.72, báo cáo vận hành
 // MỚI, theo yêu cầu người dùng — "Thêm phần báo cáo doanh thu ngành hàng

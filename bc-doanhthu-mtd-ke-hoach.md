@@ -154,3 +154,15 @@ LFL.
 8. Đối chiếu vài dòng với file Excel mẫu người dùng gửi ("0_Thực đạt
    MTD...") cho các cột ĐÃ LÀM — báo lại nếu số lệch nhiều (ngoài phần
    CHƯA LÀM đã nêu ở mục 1).
+
+**Bản 11.93 — SỬA LỖI THẬT: file mẫu/xuất Chỉ tiêu thừa cột "MaNganhHang" +
+note sai** — domain này (`sales-targets-doanhthu-mtd`) KHÔNG có khái niệm
+ngành hàng, chỉ theo TỪNG SIÊU THỊ (bắt buộc điền `MaSieuThi` = mã Điểm) —
+nhưng `buildGenericTemplate()`/`buildGenericExport()` (dùng CHUNG cho
+nhiều domain "generic" khác) trước đây LUÔN thêm cột "MaNganhHang" + ghi
+note "để TRỐNG MaSieuThi... theo toàn công ty" (SAI cho domain này — bản
+copy từ domain "theo ngành hàng" khác). Phát hiện qua người dùng tải file
+mẫu thật, thấy cột thừa + note ngược. Đã thêm tham số
+`includeNganhHang=false` cho domain này (xem
+`etl/lib/salesTargetsImport.js`/`etl/server.js`) — file mẫu/xuất giờ
+CHỈ còn `MaSieuThi`/`Thang`/các cột chỉ tiêu, note đúng "điền MaSieuThi".

@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.94 — SỬA LỖI THẬT: file mẫu/xuất "Nhập chỉ tiêu" sai cột + sai hướng dẫn
+
+**Bối cảnh**: 2 domain Chỉ tiêu MTD (doanhthu-mtd/doanhthu-nganhhang-mtd)
+có file mẫu/xuất sai cột + note ngược nhau. Xem VERSION.md mục 11.94.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-etl`.
+3. Không cần chạy script/VIEW nào khác — chỉ đổi code sinh file mẫu/xuất,
+   không đổi dữ liệu đã lưu.
+
 ## 11.93 — SỬA LỖI THẬT: script resync treo "Failed to cancel request in 5000ms"
 
 **Bối cảnh**: xoá 1 lệnh DUY NHẤT cho bảng dwh.ReportFacts nhiều dòng dễ
