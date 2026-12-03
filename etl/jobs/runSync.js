@@ -303,10 +303,10 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection) {
   let inserted = 0;
   let updated = 0;
 
-  async function extractBatch(currentOffset) {
+  async function extractBatch(pagination) {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await extractTable(conn, job, lastSyncedAt, { offset: currentOffset, limit: EXTRACT_BATCH_SIZE });
+        return await extractTable(conn, job, lastSyncedAt, pagination);
       } catch (err) {
         if (!isTransientNetworkError(err) || attempt >= EXTRACT_RETRY_ATTEMPTS) throw err;
         logWarn(`⏳ [${job.Name}] Lỗi mạng khi trích xuất lô dữ liệu (lần ${attempt}/${EXTRACT_RETRY_ATTEMPTS - 1}): ${describeSyncError(err)} — làm mới kết nối, thử lại sau ${Math.round(EXTRACT_RETRY_DELAY_MS / 1000)}s...`);
@@ -317,10 +317,11 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection) {
     }
   }
 
-  for (;;) {
-    const { rows, ...meta } = await extractBatch(offset);
-    if (!rows.length) break;
-
+  // Ghi 1 lô (tối đa EXTRACT_BATCH_SIZE dòng) vào dwh.ReportFacts + lưu tạm
+  // watermark — TÁCH RIÊNG khỏi việc đọc (extractBatch) để dùng chung được
+  // cho cả 2 chiến lược đọc bên dưới (đọc nhiều lô qua OFFSET, hoặc đọc 1
+  // lần rồi chia lô ở Node — xem ForceSinglePassExtract).
+  async function writeBatch(rows, meta) {
     rawCount += rows.length;
     for (const r of rows) {
       const v = r[`m_${meta.updatedCol}`];
@@ -334,6 +335,32 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection) {
 
     // Lưu TẠM watermark ngay sau lô này — xem chú thích đầu hàm.
     await setLastSyncedAt(job.Id, applyWatermarkSafetyLag(rawMaxUpdatedAt));
+  }
+
+  // ForceSinglePassExtract (bản 11.95, LỖI THẬT production — xem chú thích
+  // đầy đủ ở etl-db/schema.sql cột này): job BẬT cờ này đọc nguồn 1 LẦN DUY
+  // NHẤT, KHÔNG OFFSET/FETCH (gọi extractTable() với pagination=null —
+  // tableSyncEngine.js tự bỏ hẳn mệnh đề OFFSET/FETCH khi pagination rỗng)
+  // — SQL Server chỉ phải sắp xếp 1 lần cho TOÀN BỘ kết quả, giống 1 câu
+  // SELECT thường, KHÔNG phải sắp lại từ đầu cho MỖI lô như đường OFFSET
+  // bên dưới. Rồi mới chia nhỏ TRONG BỘ NHỚ NODE theo đúng EXTRACT_BATCH_SIZE
+  // để ghi vào dwh.ReportFacts — cách ghi/lưu watermark mỗi lô GIỮ NGUYÊN
+  // không đổi (writeBatch() dùng chung). CHỈ bật cho job đã biết trước tổng
+  // số dòng ở mức vừa phải (hàng trăm nghìn) — toàn bộ kết quả đọc nằm tạm
+  // trong bộ nhớ Node 1 lúc trước khi ghi lô đầu tiên.
+  if (job.ForceSinglePassExtract) {
+    const { rows, ...meta } = await extractBatch(null);
+    for (let i = 0; i < rows.length; i += EXTRACT_BATCH_SIZE) {
+      await writeBatch(rows.slice(i, i + EXTRACT_BATCH_SIZE), meta);
+    }
+    return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated };
+  }
+
+  for (;;) {
+    const { rows, ...meta } = await extractBatch({ offset, limit: EXTRACT_BATCH_SIZE });
+    if (!rows.length) break;
+
+    await writeBatch(rows, meta);
 
     if (rows.length < EXTRACT_BATCH_SIZE) break;
     offset += EXTRACT_BATCH_SIZE;

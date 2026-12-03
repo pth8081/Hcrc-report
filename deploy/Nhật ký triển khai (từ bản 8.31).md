@@ -14,6 +14,32 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.95 — SỬA LỖI THẬT: job "Trạng thái mã hàng theo kho" lên rất chậm
+
+**Bối cảnh**: job đọc theo lô bằng OFFSET/FETCH buộc SQL Server sắp lại
+TOÀN BỘ ~841.671+ dòng cho MỖI LÔ (khoá sắp xếp phụ là biểu thức tính ra,
+watermark luôn = "hôm nay" không lọc bớt được dòng nào). Thêm cờ
+`ForceSinglePassExtract` (etl.SyncJobs) đọc nguồn 1 lần, chia lô ở Node
+khi ghi. Xem VERSION.md mục 11.95, `bc-pmh-trangthai-makho.md` mục
+"Triển khai LẠI bản 11.95".
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy migration cột mới (DBA, trên CSDL `ETL` — xem
+   `etl-db/schema.sql`, cột `ForceSinglePassExtract`):
+   ```sql
+   IF COL_LENGTH('etl.SyncJobs', 'ForceSinglePassExtract') IS NULL
+   BEGIN
+       ALTER TABLE etl.SyncJobs ADD ForceSinglePassExtract BIT NOT NULL DEFAULT 0;
+   END
+   ```
+3. `node etl/scripts/seedPmhTrangThaiMaHangSync.js` (thư mục `etl/`) —
+   idempotent, tự bật cờ mới cho job "PMH - Trạng thái mã hàng theo kho".
+4. `pm2 restart hcrc-etl`.
+5. Ở etl-admin → Đồng bộ, bấm "Chạy thử" job "PMH - Trạng thái mã hàng
+   theo kho - Live (DSMART16)" 1 lần, theo dõi tiến nhanh hơn hẳn (không
+   còn dừng ở vài kho đầu).
+
 ## 11.94 — SỬA LỖI THẬT: file mẫu/xuất "Nhập chỉ tiêu" sai cột + sai hướng dẫn
 
 **Bối cảnh**: 2 domain Chỉ tiêu MTD (doanhthu-mtd/doanhthu-nganhhang-mtd)

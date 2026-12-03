@@ -200,6 +200,42 @@ BEGIN
 END
 GO
 
+-- Nâng cấp từ bản trước (bảng đã tồn tại nhưng thiếu cột
+-- ForceSinglePassExtract, bản 11.95) — an toàn chạy lại nhiều lần,
+-- DEFAULT 0 giữ nguyên hành vi cũ cho mọi job đã có sẵn (chỉ job nào
+-- admin/seed script chủ động bật mới bị ảnh hưởng).
+--
+-- LÝ DO (LỖI THẬT production — báo cáo "Trạng thái mã hàng theo kho"
+-- (pmh_trangthai_makho) lên rất chậm, chỉ 5/97 kho sau thời gian dài, dù
+-- ForceLongTimeout (bản 11.81) ĐÃ đúng — ForceLongTimeout chỉ giải quyết
+-- việc job KHÔNG BỊ TIMEOUT giữa chừng, KHÔNG giải quyết việc TỪNG LÔ
+-- CÀNG VỀ SAU CÀNG CHẬM): job đọc theo lô bằng `OFFSET ... FETCH NEXT`
+-- (xem lib/dbAdapters/mssql.js, lib/tableSyncEngine.js) — cú pháp này ĐÒI
+-- HỎI SQL Server sắp xếp TOÀN BỘ kết quả theo ORDER BY TRƯỚC KHI bỏ qua
+-- (OFFSET) để lấy đúng lô kế tiếp, và vì mỗi lô là 1 câu SELECT RIÊNG
+-- (không có cursor giữ trạng thái giữa 2 lượt gọi), SQL Server phải LÀM
+-- LẠI TOÀN BỘ việc sắp xếp đó MỖI LÔ. Với domain "snapshot" (DateColumn/
+-- UpdatedAtColumn = ngày HIỆN TẠI cho MỌI dòng — watermark không bao giờ
+-- lọc bớt được dòng nào giữa các lô) + khoá sắp xếp là BIỂU THỨC TÍNH RA
+-- từ VIEW (không có index hỗ trợ, vd `MaThucThe = STK_ID + '_' + SKU_ID`
+-- ở VIEW pmh_trangthai_makho) + VIEW nặng (2 OUTER APPLY/dòng) — tổng chi
+-- phí ETL ≈ (số lô) × (chi phí quét+sắp toàn bộ 1 lần), có thể chậm hơn
+-- hàng trăm lần so với 1 câu SELECT KHÔNG phân lô (đúng như người dùng
+-- phản ánh: tra trực tiếp theo SKU thì nhanh, ETL thì bò rất chậm).
+--
+-- Job nào BẬT `ForceSinglePassExtract` sẽ đọc dữ liệu nguồn 1 LẦN DUY
+-- NHẤT (KHÔNG OFFSET/FETCH — SQL Server chỉ sắp xếp 1 lần), rồi mới chia
+-- nhỏ ở phía Node để ghi vào dwh.ReportFacts theo từng lô như cũ (xem
+-- runTableJob() ở jobs/runSync.js) — KHÔNG đổi cách ghi/lưu watermark.
+-- Đánh đổi: toàn bộ kết quả nằm tạm trong bộ nhớ Node 1 lúc trước khi ghi
+-- — CHỈ bật cho job biết trước tổng số dòng ở mức vừa phải (hàng trăm
+-- nghìn, không phải hàng chục triệu — job "Lịch sử" KHÔNG dùng cờ này).
+IF COL_LENGTH('etl.SyncJobs', 'ForceSinglePassExtract') IS NULL
+BEGIN
+    ALTER TABLE etl.SyncJobs ADD ForceSinglePassExtract BIT NOT NULL DEFAULT 0;
+END
+GO
+
 -- Nâng cấp từ bản trước (bảng đã tồn tại nhưng thiếu cột RescanLookbackDays,
 -- bản 10.33) — an toàn chạy lại nhiều lần, DEFAULT 0 giữ nguyên hành vi cũ
 -- cho mọi job đã có sẵn.

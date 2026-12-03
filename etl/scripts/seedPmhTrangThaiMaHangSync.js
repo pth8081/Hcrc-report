@@ -69,6 +69,7 @@ async function upsertSyncJob(pool, job) {
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
       .input('forceLongTimeout', sql.Bit, job.forceLongTimeout ? 1 : 0)
+      .input('forceSinglePassExtract', sql.Bit, job.forceSinglePassExtract ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -76,7 +77,8 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 0,
-          BranchCodeMapType = NULL, IsActive = 1, ForceLongTimeout = @forceLongTimeout
+          BranchCodeMapType = NULL, IsActive = 1, ForceLongTimeout = @forceLongTimeout,
+          ForceSinglePassExtract = @forceSinglePassExtract
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -95,15 +97,18 @@ async function upsertSyncJob(pool, job) {
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
     .input('forceLongTimeout', sql.Bit, job.forceLongTimeout ? 1 : 0)
+    .input('forceSinglePassExtract', sql.Bit, job.forceSinglePassExtract ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, ForceLongTimeout
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, ForceLongTimeout,
+        ForceSinglePassExtract
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 0, @forceLongTimeout
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 0, @forceLongTimeout,
+        @forceSinglePassExtract
       )
     `);
   const id = result.recordset[0].Id;
@@ -140,7 +145,19 @@ async function main() {
     // được vài kho đầu (theo ORDER BY). forceLongTimeout=1 dùng timeout
     // dài (10 phút) cho MỌI lượt chạy — xem etl-db/schema.sql cột
     // ForceLongTimeout.
-    forceLongTimeout: true
+    forceLongTimeout: true,
+    // forceSinglePassExtract (bản 11.95, LỖI THẬT production SAU bản
+    // 11.81 — "chỉ ra đúng 5/97 kho sau thời gian dài" dù không còn báo
+    // lỗi timeout nào) — ForceLongTimeout chỉ giúp job KHÔNG BỊ TIMEOUT
+    // giữa chừng, KHÔNG giúp từng lô nhanh hơn: job đọc theo lô bằng
+    // OFFSET/FETCH, mà khoá sắp xếp phụ `MaThucThe` là BIỂU THỨC TÍNH RA
+    // (không có index), nên SQL Server phải sắp lại TOÀN BỘ ~841.671+
+    // dòng (2 OUTER APPLY/dòng) cho MỖI LÔ MỚI — tổng chi phí ETL ≈ (số
+    // lô) × (chi phí quét+sắp 1 lần), gấp hàng trăm lần so với 1 câu
+    // SELECT không phân lô. forceSinglePassExtract=1 đọc nguồn 1 LẦN DUY
+    // NHẤT (không OFFSET/FETCH), chỉ chia lô ở phía Node khi ghi — xem
+    // etl-db/schema.sql cột ForceSinglePassExtract.
+    forceSinglePassExtract: true
   };
 
   const requiredColumns = [job.keyColumn, job.dateColumn, ...job.dimensionColumns, ...job.measureColumns];

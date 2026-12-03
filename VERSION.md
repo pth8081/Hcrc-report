@@ -52,6 +52,28 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.95 — SỬA LỖI THẬT: job "Trạng thái mã hàng theo kho" lên rất chậm (OFFSET/FETCH sắp lại toàn bộ mỗi lô)
+
+Theo báo cáo người dùng — báo cáo "Trạng thái mã hàng theo kho"
+(`pmh_trangthai_makho`) chỉ hiện 5/97 kho sau thời gian dài, dù bản 11.81
+(`ForceLongTimeout`) đã đúng. Nguyên nhân THẬT KHÁC: `ForceLongTimeout`
+chỉ giúp job không bị TIMEOUT giữa chừng, không giúp từng lô NHANH hơn —
+job đọc theo lô bằng `OFFSET ... FETCH NEXT` (`jobs/runSync.js`), mà khoá
+sắp xếp phụ `MaThucThe` (VIEW `vw_PMH_TrangThaiMaHangTheoKho`) là BIỂU
+THỨC TÍNH RA (`STK_ID + '_' + SKU_ID`, không có index), và watermark
+(`EventDate`) luôn = "hôm nay" cho MỌI dòng (domain snapshot, không lô
+nào lọc bớt được dòng nào) — SQL Server phải sắp lại TOÀN BỘ ~841.671+
+dòng (2 OUTER APPLY/dòng) cho MỖI LÔ MỚI, tổng chi phí ETL ≈ (số lô) ×
+(chi phí quét+sắp 1 lần), gấp hàng trăm lần so với 1 câu SELECT không
+phân lô (đúng như người dùng phản ánh: tra trực tiếp theo SKU thì nhanh).
+
+Thêm cờ mới `ForceSinglePassExtract` (`etl.SyncJobs`, mặc định 0, không
+ảnh hưởng job khác) — job BẬT cờ này đọc nguồn 1 LẦN DUY NHẤT (không
+OFFSET/FETCH), chỉ chia lô ở phía Node khi ghi vào `dwh.ReportFacts` (xem
+`runTableJob()` ở `jobs/runSync.js`) — cách ghi/lưu watermark mỗi lô GIỮ
+NGUYÊN không đổi. Đã bật cờ này cho job "PMH - Trạng thái mã hàng theo
+kho - Live (DSMART16)" (`etl/scripts/seedPmhTrangThaiMaHangSync.js`).
+
 ## 11.94 — SỬA LỖI THẬT: file mẫu/xuất "Nhập chỉ tiêu" sai cột + sai hướng dẫn cho 2 domain MTD
 
 **Phát hiện qua người dùng** — tải file mẫu thật của "Chỉ tiêu Doanh thu

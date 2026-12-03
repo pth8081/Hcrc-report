@@ -88,6 +88,22 @@ liệu CŨ không khớp ngày hiện tại mỗi lượt chạy), nên KHÔNG c
 watermark gì thêm, chỉ cần chạy lại là cột "Tên nhóm" biến mất khỏi dữ
 liệu.
 
+**Triển khai LẠI bản 11.95 (LỖI THẬT production — báo cáo lên rất chậm,
+chỉ 5/97 kho sau thời gian dài dù bản 11.81 đã đúng)**: job đọc theo lô
+bằng OFFSET/FETCH buộc SQL Server sắp xếp lại TOÀN BỘ ~841.671+ dòng
+(khoá sắp xếp phụ `MaThucThe` là biểu thức tính ra, không có index) cho
+MỖI LÔ MỚI — vì watermark (`EventDate`) luôn = "hôm nay" cho mọi dòng
+(domain snapshot), không lô nào lọc bớt được dòng nào, nên tổng chi phí
+ETL ≈ (số lô) × (chi phí quét+sắp 1 lần). Đã thêm cờ mới
+`ForceSinglePassExtract` (etl.SyncJobs) — job BẬT cờ này đọc nguồn 1 LẦN
+DUY NHẤT (không OFFSET/FETCH), chỉ chia lô ở phía Node khi ghi. Chạy lại
+bước 1 (nếu VIEW chưa đổi, có thể bỏ) → chạy lại bước 2
+(`node etl/scripts/seedPmhTrangThaiMaHangSync.js`, idempotent, tự bật
+cờ mới cho job đã có) → `pm2 restart hcrc-etl` (hoặc tương đương, để
+tiến trình ETL nạp code `jobs/runSync.js` mới) → bấm "Chạy thử" job đồng
+bộ 1 lần ở etl-admin, theo dõi "Lần chạy gần nhất" tiến nhanh hơn hẳn
+(không còn dừng ở vài kho đầu).
+
 ## 4. Cách kiểm tra sau khi triển khai xong
 
 Mở báo cáo "Báo cáo trạng thái mã hàng theo kho" (menu "Báo cáo Mua
