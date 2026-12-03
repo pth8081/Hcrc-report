@@ -22,7 +22,7 @@
 // domain phình to hơn nhiều, cần đổi sang true SQL pagination như
 // 'directDb', KHÔNG dùng mẫu này nữa.
 const { sql, getPool } = require('../db');
-const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildStkIdLookup, resolveStoreScopeStkIds } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 const DOMAIN = 'voucher_thu_hoi';
@@ -63,7 +63,22 @@ function parseRow(dbRow) {
 // lọc Ở JS SAU khi tải (KHÔNG persisted column riêng cho StkId trong
 // dwh.ReportFacts, xem dwh/schema.sql) — chấp nhận được ở quy mô domain
 // này, xem chú thích đầu file.
+//
+// filterValues.__storeScope (bản 11.97, theo yêu cầu người dùng — "siêu
+// thị nào chỉ xem được báo cáo voucher của siêu thị đó") — SERVER tự gắn
+// theo app.UserStoreAccess của người đang gọi (xem routes/reports.js,
+// KHÔNG tin client tự khai) — null = "Toàn bộ" (HO), mảng MaDiem = CHỈ
+// xem đúng các siêu thị đó. Dịch sang tập STK_ID qua
+// resolveStoreScopeStkIds() (lib/diemStkMapping.js, MIRROR đúng cách
+// lib/stockThresholdRunner.js đã làm) rồi lọc TRỰC TIẾP theo StkId —
+// KHÁC lib/compositeReportRunner.js (báo cáo đó remap theo mã Điểm
+// TRƯỚC khi lọc), vì báo cáo này vẫn hiển thị Ở CẤP KHO (STK_ID), không
+// gộp lên cấp Điểm.
 async function runVoucherThuHoiReport(definition, filterValues = {}, pagination) {
+  const columns = describeColumns();
+  const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [] };
+
   const pool = await getPool('DWH');
   const request = pool.request().input('domain', sql.VarChar(50), DOMAIN);
   const conditions = ['Domain = @domain'];
@@ -96,6 +111,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
   for (const dbRow of result.recordset) {
     const r = parseRow(dbRow);
     const stkId = r.dimensions.StkId || null;
+    if (scopeStkIds && !scopeStkIds.has(stkId)) continue;
     if (maKhoFilter && !maKhoFilter.has(stkId)) continue;
     const info = stkId ? stkIdLookup.get(stkId) : null;
     rows.push({
@@ -115,7 +131,6 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
     });
   }
 
-  const columns = describeColumns();
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
   assignSttIfPresent(cappedRows, columns);
   return { columns, rows: cappedRows, warnings };

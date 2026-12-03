@@ -14,6 +14,16 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.97 — THÊM phân quyền theo siêu thị cho "Báo cáo thu hồi Voucher"
+
+**Bối cảnh**: bản 11.96 chưa áp dụng `__storeScope`. Xem VERSION.md mục
+11.97.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+3. Không cần chạy script/VIEW nào khác — chỉ sửa code runner.
+
 ## 11.96 — THÊM báo cáo MỚI "Báo cáo thu hồi Voucher"
 
 **Bối cảnh**: báo cáo nhật ký thu hồi voucher (nguồn `PMCRDRCV`, DSMART16).

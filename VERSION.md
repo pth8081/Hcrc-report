@@ -52,6 +52,17 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.97 — THÊM phân quyền theo siêu thị cho "Báo cáo thu hồi Voucher"
+
+Theo yêu cầu người dùng — tài khoản đã giới hạn "Phạm vi dữ liệu" (Hệ
+thống → Phân quyền → Tài khoản) chỉ 1/vài siêu thị thì mở "Báo cáo thu
+hồi Voucher" (bản 11.96) CHỈ thấy đúng các siêu thị đó, giống các báo
+cáo khác — bản 11.96 ban đầu CHƯA áp dụng `__storeScope` (lỗ hổng thật,
+mọi tài khoản có quyền xem báo cáo đều thấy TOÀN BỘ siêu thị bất kể
+"Phạm vi dữ liệu" đã gán). Sửa ở `rp-server/lib/voucherThuHoiRunner.js`
+— dùng `resolveStoreScopeStkIds()` (mirror đúng cách
+`lib/stockThresholdRunner.js` đã làm). Xem `bc-voucher-thu-hoi.md`.
+
 ## 11.96 — THÊM báo cáo MỚI "Báo cáo thu hồi Voucher"
 
 Theo yêu cầu người dùng, dựa trên file Excel mẫu "Báo cáo thu hồi
