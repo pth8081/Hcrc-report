@@ -41,9 +41,10 @@ thái mã hàng theo kho" dùng tên kho vật lý gốc) — xem
 | 1 | Chạy file `.sql` ở mục 2 trên CSDL `DSMART16` — kiểm tra ngay bằng 3 câu `SELECT` cuối file (dữ liệu mẫu + CardId không trùng + đủ giá trị Status) | DBA |
 | 2 | Chạy `node etl/scripts/seedVoucherThuHoiSync.js` (thư mục `etl/`) — tạo job đồng bộ domain `voucher_thu_hoi`, tái dùng Nguồn dữ liệu "DSMART16 - Live" đã có | Admin etl-admin / IT-Dev |
 | 3 | Chờ job đồng bộ chạy xong ít nhất 1 lượt (etl-admin → Đồng bộ → xem "Lần chạy gần nhất") | IT/Dev |
-| 4 | Chạy `node rp-server/scripts/seedVoucherThuHoiReport.js [menuCode]` (thư mục `rp-server/`) — tạo báo cáo `bc-voucher-thu-hoi`; mặc định đặt ở menu `reports-adhoc` ("Báo cáo MKT") | Admin rp-user / IT-Dev |
-| 5 | `pm2 restart hcrc-rp-server` (nạp code runner mới — `lib/voucherThuHoiRunner.js`) | IT/Dev |
-| 6 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-voucher-thu-hoi` cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin | Admin rp-user |
+| 4 | Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` nếu dựng server MỚI/CSDL CHƯA có SourceType `voucherThuHoi` trong whitelist `CK_ReportCatalog_SourceType` (xem bản 11.98 — chạy thiếu bước này sẽ lỗi "CHECK constraint" khi chạy bước 5) | DBA |
+| 5 | Chạy `node rp-server/scripts/seedVoucherThuHoiReport.js [menuCode]` (thư mục `rp-server/`) — tạo báo cáo `bc-voucher-thu-hoi`; mặc định đặt ở menu `reports-adhoc` ("Báo cáo MKT") | Admin rp-user / IT-Dev |
+| 6 | `pm2 restart hcrc-rp-server` (nạp code runner mới — `lib/voucherThuHoiRunner.js`) | IT/Dev |
+| 7 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-voucher-thu-hoi` cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin | Admin rp-user |
 
 **Bảo trì — nếu admin cập nhật "Tên siêu thị" ở "Ánh xạ Điểm - STK_ID"
 sau này**: tên hiển thị trên báo cáo này đổi NGAY lượt chạy báo cáo kế

@@ -605,8 +605,16 @@ END
 -- dài cột SourceType VARCHAR(20) ở trên VỪA không có trong whitelist này,
 -- lỗi thật "String or binary data would be truncated" khi chạy script
 -- trên production — đã đổi tên ngắn lại còn 16 ký tự + thêm vào đây.
+-- Bản 11.96 — 'voucherThuHoi' (báo cáo "Báo cáo thu hồi Voucher",
+-- scripts/seedVoucherThuHoiReport.js) — LẶP LẠI ĐÚNG lỗi đã rút kinh
+-- nghiệm ở các bản trên (thêm SourceType mới nhưng QUÊN cập nhật
+-- whitelist này) — LỖI THẬT đã xảy ra trên production: chạy
+-- seedVoucherThuHoiReport.js báo "The INSERT statement conflicted with
+-- the CHECK constraint 'CK_ReportCatalog_SourceType'". Soát lại NGAY
+-- LÚC THÊM từ nay, không chờ gặp lỗi thật trên server (đã nhắc đi nhắc
+-- lại nhiều lần ở các bản trên).
 ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
-    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang'));
+    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi'));
 GO
 
 IF OBJECT_ID('app.RoleReportAccess', 'U') IS NULL

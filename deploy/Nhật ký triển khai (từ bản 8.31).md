@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 11.98 — SỬA LỖI THẬT: thiếu `voucherThuHoi` trong whitelist CK_ReportCatalog_SourceType
+
+**Bối cảnh**: xem VERSION.md mục 11.98.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy SQL sau trên CSDL `HCRC_RP` (DBA):
+   ```sql
+   IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_ReportCatalog_SourceType')
+   BEGIN
+       ALTER TABLE app.ReportCatalog DROP CONSTRAINT CK_ReportCatalog_SourceType;
+   END
+   ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
+       CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi'));
+   ```
+3. Chạy lại `node rp-server/scripts/seedVoucherThuHoiReport.js` (nếu bước
+   này trước đó bị lỗi do thiếu bước 2).
+
 ## 11.97 — THÊM phân quyền theo siêu thị cho "Báo cáo thu hồi Voucher"
 
 **Bối cảnh**: bản 11.96 chưa áp dụng `__storeScope`. Xem VERSION.md mục

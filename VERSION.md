@@ -52,6 +52,14 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 11.98 — SỬA LỖI THẬT: thiếu `voucherThuHoi` trong whitelist CK_ReportCatalog_SourceType
+
+Chạy `seedVoucherThuHoiReport.js` trên production báo lỗi "The INSERT
+statement conflicted with the CHECK constraint 'CK_ReportCatalog_SourceType'"
+— LẶP LẠI ĐÚNG lớp lỗi đã rút kinh nghiệm nhiều lần trước (thêm
+SourceType mới nhưng quên cập nhật whitelist CHECK constraint ở
+`rp-db/schema.sql`). Đã thêm `'voucherThuHoi'` vào whitelist.
+
 ## 11.97 — THÊM phân quyền theo siêu thị cho "Báo cáo thu hồi Voucher"
 
 Theo yêu cầu người dùng — tài khoản đã giới hạn "Phạm vi dữ liệu" (Hệ
