@@ -64,8 +64,7 @@ Lọc "Khoảng ngày báo cáo" 1 ngày cụ thể — đối chiếu số dòn
 `SELECT COUNT(*) FROM dbo.vw_VoucherThuHoi WHERE TranDate = '<ngày đó>'`
 chạy trực tiếp trên DSMART16.
 
-**Giới hạn đã biết**: bộ lọc "Kho" (dropdown) hiện mã `STK_ID` thô (chưa
-dịch tên) — do cơ chế liệt kê lựa chọn lọc (`optionsSource`) đọc trực
-tiếp giá trị đã lưu trong `dwh.ReportFacts`, không qua "Ánh xạ Điểm -
-STK_ID" như cột hiển thị trong bảng kết quả. Không ảnh hưởng tới ĐÚNG số
-liệu, chỉ là tên hiện trong Ô LỌC chưa thân thiện bằng cột kết quả.
+Bộ lọc "Kho" (dropdown) phải hiện ĐÚNG tên siêu thị (qua
+`translateStkViaDiemStkMapping`, bản 10.39 — xem
+`rp-server/scripts/seedVoucherThuHoiReport.js`), KHÔNG hiện mã `STK_ID`
+trần — giống mọi bộ lọc "Kho"/"Chi nhánh" khác trong hệ thống.

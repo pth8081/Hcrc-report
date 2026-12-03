@@ -22,7 +22,10 @@ function buildDefinition() {
     sourceType: 'voucherThuHoi',
     filters: [
       { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo' },
-      { field: 'maKho', type: 'multiSelect', label: 'Kho', optionsSource: { domain: DOMAIN, valueField: 'StkId', labelField: 'StkId' } }
+      // translateStkViaDiemStkMapping (bản 10.39) — dịch NHÃN qua "Ánh xạ
+      // Điểm - STK_ID" thay vì hiện mã STK_ID trần, GIỮ NGUYÊN value =
+      // STK_ID thô (báo cáo lọc đúng theo StkId này — xem lib/voucherThuHoiRunner.js).
+      { field: 'maKho', type: 'multiSelect', label: 'Kho', optionsSource: { domain: DOMAIN, valueField: 'StkId', translateStkViaDiemStkMapping: true } }
     ]
   };
 }
