@@ -46,7 +46,16 @@ SELECT
     r.VALUE_AMT                      AS ValueAmt
 FROM dbo.PMCRDRCV_ARC r
 WHERE r.TRANS_CODE = '221'
-  AND r.CARD_ID IS NOT NULL AND RTRIM(r.CARD_ID) <> '';
+  AND r.CARD_ID IS NOT NULL AND RTRIM(r.CARD_ID) <> ''
+  -- STATUS IN ('N','1') — bản 12.0, LỖI THẬT phát hiện qua dữ liệu thật
+  -- (người dùng chạy GROUP BY Status trên bảng này) — ngoài 'N'/'1' (đã
+  -- xác nhận = ĐÃ thu hồi thật, 605627+1480 dòng) còn có 'D' (10 dòng,
+  -- giao dịch BỊ HUỶ — quan sát thật: nguyên 1 TRANS_NUM, 5 CARD_ID cùng
+  -- bị đánh dấu 'D' đồng loạt), 'R' (3 dòng, giao dịch ĐÃ HOÀN LẠI) và
+  -- trống/NULL (728 dòng, dữ liệu thiếu trạng thái) — người dùng xác
+  -- nhận CẢ 3 loại này KHÔNG tính là "đã thu hồi thật", loại hẳn khỏi
+  -- báo cáo.
+  AND r.STATUS IN ('N', '1');
 GO
 
 -- Kiểm tra nhanh sau khi tạo:

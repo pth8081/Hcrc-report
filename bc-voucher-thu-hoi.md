@@ -14,6 +14,14 @@ Trạng thái (giá trị thô `N`/`1` — XÁC NHẬN với người dùng: C�
 thị (suy ra từ STK_ID), Mã khách hàng (thường trống), Mã thẻ (mã
 voucher), Giá trị (số tiền voucher).
 
+**Lọc Trạng thái — bản 12.0 (LỖI THẬT phát hiện qua dữ liệu lưu trữ
+thật)**: ngoài `N`/`1`, bảng nguồn còn có `D` (giao dịch ĐÃ BỊ HUỶ —
+quan sát thật: nguyên 1 "Số giao dịch" có NHIỀU voucher cùng bị đánh dấu
+`D` đồng loạt), `R` (giao dịch ĐÃ HOÀN LẠI) và trống/NULL (dữ liệu thiếu
+trạng thái) — người dùng xác nhận CẢ 3 loại này KHÔNG tính là "đã thu
+hồi thật". VIEW (cả Live lẫn Lịch sử) CHỈ lấy dòng `STATUS IN ('N','1')`
+— `D`/`R`/trống KHÔNG BAO GIỜ xuất hiện trong báo cáo.
+
 **KHÔNG liên quan tới báo cáo voucher đã có** (mục 13 `hướng_dẫn_báo_cáo.md`
 — API check/redeem cho app ngoài, đọc `PMCRDINF.STATUS` + `api.VoucherRedemptions`
 — đó là kênh redeem CỦA APP, báo cáo NÀY đọc nhật ký redeem GỐC của

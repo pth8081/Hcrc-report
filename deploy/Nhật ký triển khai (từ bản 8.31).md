@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.0 — SỬA LỖI THẬT: "Báo cáo thu hồi Voucher" lẫn giao dịch đã HUỶ/HOÀN LẠI
+
+**Bối cảnh**: xem VERSION.md mục 12.0.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy lại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Voucher
+   thu hồi (DSMART16 trung tâm).sql" trên `DSMART16`.
+3. Chạy lại "deploy/VIEW DSMART16_EOM/Thiết lập VIEW Voucher thu hồi
+   Lịch sử (DSMART16_EOM).sql" trên `DSMART16_EOM` — **BẮT BUỘC làm
+   TRƯỚC khi chạy `seedVoucherThuHoiHistorySync.js` lần đầu** (bản
+   11.99) nếu chưa chạy, để không đồng bộ nhầm dữ liệu đã huỷ/hoàn lại.
+4. Không cần resync/pm2 restart gì khác — chỉ đổi điều kiện lọc VIEW,
+   job "Live" chưa từng đồng bộ dòng `D`/`R`/trống nào (chỉ thấy `1`).
+
 ## 11.99 — THÊM job "Lịch sử" cho "Báo cáo thu hồi Voucher"
 
 **Bối cảnh**: bảng `PMCRDRCV` chỉ giữ giao dịch gần đây; dữ liệu cũ nằm

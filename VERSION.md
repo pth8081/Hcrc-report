@@ -52,6 +52,19 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.0 — SỬA LỖI THẬT: "Báo cáo thu hồi Voucher" lẫn cả giao dịch đã HUỶ/HOÀN LẠI
+
+Theo dữ liệu thật người dùng kiểm tra (`GROUP BY Status` trên
+`DSMART16_EOM.dbo.PMCRDRCV_ARC`) — ngoài `N`/`1` (đã xác nhận = ĐÃ thu
+hồi thật) còn có `D` (10 dòng, giao dịch BỊ HUỶ — quan sát thật: 1 "Số
+giao dịch" có nhiều voucher cùng bị đánh dấu `D` đồng loạt), `R` (3
+dòng, giao dịch ĐÃ HOÀN LẠI) và trống/NULL (728 dòng, dữ liệu thiếu
+trạng thái). Người dùng xác nhận CẢ 3 loại này KHÔNG tính là "đã thu hồi
+thật". Thêm điều kiện `STATUS IN ('N','1')` vào CẢ 2 VIEW (Live +
+Lịch sử). Không cần resync — 2 VIEW chưa từng được job "Lịch sử" đồng bộ
+lần nào (job mới tạo ở bản 11.99), job "Live" chưa từng thấy `D`/`R`/trống
+trong dữ liệu đã đồng bộ (chỉ `1`). Xem `bc-voucher-thu-hoi.md`.
+
 ## 11.99 — THÊM job "Lịch sử" cho "Báo cáo thu hồi Voucher" (dữ liệu tháng cũ)
 
 Theo báo cáo người dùng — báo cáo chỉ thấy dữ liệu GẦN ĐÂY (tra trực

@@ -53,7 +53,17 @@ SELECT
     r.VALUE_AMT                      AS ValueAmt
 FROM dbo.PMCRDRCV r
 WHERE r.TRANS_CODE = '221'
-  AND r.CARD_ID IS NOT NULL AND RTRIM(r.CARD_ID) <> '';
+  AND r.CARD_ID IS NOT NULL AND RTRIM(r.CARD_ID) <> ''
+  -- STATUS IN ('N','1') — bản 12.0, LỖI THẬT phát hiện qua dữ liệu lưu
+  -- trữ thật (DSMART16_EOM.dbo.PMCRDRCV_ARC) — ngoài 'N'/'1' (đã xác
+  -- nhận = ĐÃ thu hồi thật) còn có 'D' (giao dịch BỊ HUỶ — quan sát
+  -- thật: nguyên 1 TRANS_NUM, NHIỀU CARD_ID cùng bị đánh dấu 'D' đồng
+  -- loạt), 'R' (giao dịch ĐÃ HOÀN LẠI) và trống/NULL (dữ liệu thiếu
+  -- trạng thái) — người dùng xác nhận CẢ 3 loại này KHÔNG tính là "đã
+  -- thu hồi thật", loại hẳn khỏi báo cáo. VIEW "Live" (file này) chưa
+  -- từng thấy 3 giá trị này trong dữ liệu thật (chỉ '1'), nhưng filter
+  -- cho AN TOÀN, nhất quán với VIEW "Lịch sử" (DSMART16_EOM).
+  AND r.STATUS IN ('N', '1');
 GO
 
 -- Kiểm tra nhanh sau khi tạo:
