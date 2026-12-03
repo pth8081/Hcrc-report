@@ -240,10 +240,39 @@ function parseStaleHistoryGuardError(err) {
 // trùng (Map ghi đè tự nhiên theo thứ tự duyệt) — hợp lý vì trùng khoá
 // nghĩa là CÙNG 1 thực thể/ngày, bản nào trong lô cũng đại diện đúng giá
 // trị hiện tại, không cần phân biệt "đúng hơn".
+// entityKey chuẩn hoá .trim().toUpperCase() (bản 12.5, SỬA LỖI THẬT — báo
+// cáo người dùng: job "Voucher - Thu hồi - Lịch sử (DSMART16_EOM)" lỗi
+// liên tục "The MERGE statement attempted to UPDATE or DELETE the same
+// row more than once" (SQL error 8672), KHÁC HẲN lỗi UNIQUE KEY (2627/2601)
+// mà isDuplicateKeyError()/nhánh chia-đôi-lô bên dưới vốn xử lý).
+//
+// NGUYÊN NHÂN: hàm này TRƯỚC ĐÂY so khớp EntityCode bằng String() THUẦN —
+// PHÂN BIỆT hoa/thường và khoảng trắng — trong khi câu MERGE_SQL's ON
+// clause (bên dưới) so khớp target.EntityCode = src.EntityCode theo
+// collation MẶC ĐỊNH của SQL Server, thường KHÔNG phân biệt hoa/thường
+// (vd "_CI_") VÀ bỏ qua khoảng trắng ĐUÔI (quy tắc ANSI padding cho
+// CHAR/VARCHAR). 2 dòng "AA0000000001" và "aa0000000001" (hoặc khác nhau
+// mỗi khoảng trắng đuôi) bị hàm này coi là 2 THỰC THỂ KHÁC NHAU (không
+// gộp), nhưng khi cả 2 cùng lọt vào 1 lô #Staging, SQL Server lại thấy
+// CẢ 2 cùng khớp ĐÚNG 1 dòng đích — "2 dòng nguồn khớp 1 dòng đích", đúng
+// lỗi 8672. Dữ liệu LỊCH SỬ (PMCRDRCV_ARC, nhiều năm, nhập liệu cũ) dễ có
+// biến thể hoa/thường Mã thẻ hơn hẳn dữ liệu "Live" gần đây — đúng lý do
+// CHỈ job "Lịch sử" gặp lỗi này, job "Live" (seedVoucherThuHoiSync.js)
+// không gặp.
+//
+// SỬA: chuẩn hoá .trim().toUpperCase() cho entityKey — chỉ ảnh hưởng tới
+// CHÍNH giá trị dùng để SO SÁNH/GỘP TRÙNG ở đây, KHÔNG đổi giá trị
+// entityCode THẬT được lưu vào CSDL (map.set() vẫn giữ nguyên object `r`
+// gốc, nơi gọi UI vẫn hiện đúng Mã thẻ như nguồn trả về — xem
+// lib/voucherThuHoiRunner.js:maThe). An toàn cho MỌI domain khác dùng
+// chung hàm này (STK_ID/BU_ID... thường đã thuần số/hoa sẵn, chuẩn hoá
+// không đổi hành vi) — chỉ thật sự "gộp thêm" khi 2 dòng khác biệt ĐÚNG ở
+// hoa/thường/khoảng trắng đuôi, mà bản thân SQL Server cũng coi 2 dòng đó
+// là 1 (gộp ở đây chỉ là làm sớm hơn, tránh lỗi, không gộp sai).
 function dedupeByBusinessKey(rows) {
   const map = new Map();
   for (const r of rows) {
-    const entityKey = r.entityCode === null || r.entityCode === undefined ? '\u0000' : String(r.entityCode);
+    const entityKey = r.entityCode === null || r.entityCode === undefined ? '\u0000' : String(r.entityCode).trim().toUpperCase();
     const dateKey = (r.eventDate instanceof Date ? r.eventDate : new Date(r.eventDate)).toISOString().slice(0, 10);
     map.set(`${r.sourceSystem}|${r.domain}|${entityKey}|${dateKey}`, r);
   }
@@ -273,8 +302,15 @@ function dedupeByBusinessKey(rows) {
 // (nửa xử lý trước INSERT, nửa xử lý sau thấy khoá đã có nên UPDATE, không
 // còn 2 dòng trùng khoá cùng 1 câu MERGE nữa) — tự đệ quy chia tiếp nếu 2
 // dòng trùng khoá tình cờ vẫn rơi cùng 1 nửa, hội tụ dần tới quy mô nhỏ.
+// 8672 (bản 12.5) — "The MERGE statement attempted to UPDATE or DELETE the
+// same row more than once" — LƯỚI AN TOÀN THỨ 2 cho lỗi này (xem chú
+// thích đầy đủ ở dedupeByBusinessKey() phía trên, nơi SỬA TẬN GỐC) —
+// nếu vẫn còn lọt trường hợp nào đó dedupeByBusinessKey() chưa lường hết
+// (vd biến thể chuẩn hoá khác), cơ chế "chia đôi lô, thử lại từng nửa"
+// VỐN ĐÃ CÓ sẵn (xem upsertReportFactsChunk() bên dưới) tự áp dụng luôn
+// cho lỗi này — không cần viết thêm logic chia lô riêng.
 function isDuplicateKeyError(err) {
-  return err && (err.number === 2627 || err.number === 2601);
+  return err && (err.number === 2627 || err.number === 2601 || err.number === 8672);
 }
 
 async function upsertReportFacts(pool, rows, { keepHistory = false } = {}) {
