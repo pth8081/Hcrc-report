@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.1 — THÊM `storeName` vào API "Giá Bán Buôn" cho đối tác
+
+**Bối cảnh**: xem VERSION.md mục 12.1.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-api-server`.
+3. Không cần chạy script/VIEW nào khác — chỉ đổi code API, không đổi dữ
+   liệu/cấu hình. Gửi lại tài liệu `.md` (hoặc regenerate `.docx` nếu
+   đối tác cần đúng định dạng) cho đối tác nếu họ cần đọc field mới.
+
 ## 12.0 — SỬA LỖI THẬT: "Báo cáo thu hồi Voucher" lẫn giao dịch đã HUỶ/HOÀN LẠI
 
 **Bối cảnh**: xem VERSION.md mục 12.0.

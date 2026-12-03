@@ -119,18 +119,22 @@ Ví dụ:
 5.2. Response thành công (HTTP 200)
 
 { \"ok\": true, \"custId\": \"C001\", \"skuId\": \"SKU001\",
-\"overwritten\": false, \"results\": \[ { \"storeCode\": \"HO\", \"ok\":
-true, \"overwritten\": false }, { \"storeCode\": \"001\", \"ok\": true,
-\"overwritten\": false } \] }
+\"overwritten\": false, \"results\": \[ { \"storeCode\": \"HO\",
+\"storeName\": \"DSmart16 Trung tâm\", \"ok\": true, \"overwritten\":
+false }, { \"storeCode\": \"001\", \"storeName\": \"Siêu thị 001\",
+\"ok\": true, \"overwritten\": false } \] }
 
 overwritten=false: đây là giá MỚI (chưa từng có dòng giá cho cặp
 custId+skuId này). overwritten=true: đã GHI ĐÈ giá cũ.
 
-**results (mới, bản 23/11/2026)**: mảng chi tiết TỪNG nơi đã ghi (LUÔN
-có HO + đúng các storeCode trong storeScope đã gửi) --- mỗi phần tử {
-\"storeCode\", \"ok\", \"overwritten\" } khi ok=true. Field này LUÔN có
-mặt kể cả khi response thành công (allOk) --- dùng để biết CHÍNH XÁC nơi
-nào vừa ghi đè/ghi mới.
+**results (mới, bản 23/11/2026; thêm storeName bản 12.1)**: mảng chi
+tiết TỪNG nơi đã ghi (LUÔN có HO + đúng các storeCode trong storeScope
+đã gửi) --- mỗi phần tử { \"storeCode\", \"storeName\", \"ok\",
+\"overwritten\" } khi ok=true. Field này LUÔN có mặt kể cả khi response
+thành công (allOk) --- dùng để biết CHÍNH XÁC nơi nào vừa ghi đè/ghi
+mới. **storeName** (bản 12.1): tên siêu thị tương ứng (lấy từ cấu hình
+"Nguồn dữ liệu" bên hệ thống HCRC) --- `null` nếu storeCode đó chưa được
+cấu hình tên.
 
 5.3. Response lỗi
 
@@ -152,8 +156,9 @@ nơi khác đã ghi thành công. response lỗi (ok=false) vẫn kèm field
 **results** (mới, bản 23/11/2026) liệt kê ĐẦY ĐỦ từng nơi, ví dụ:
 
 { \"ok\": false, \"error\": \"Ghi giá thất bại tại 1 hoặc nhiều nơi: HO:
-\<lý do\>\", \"results\": \[ { \"storeCode\": \"HO\", \"ok\": false,
-\"error\": \"\<lý do\>\" }, { \"storeCode\": \"001\", \"ok\": true,
+\<lý do\>\", \"results\": \[ { \"storeCode\": \"HO\", \"storeName\":
+\"DSmart16 Trung tâm\", \"ok\": false, \"error\": \"\<lý do\>\" }, {
+\"storeCode\": \"001\", \"storeName\": \"Siêu thị 001\", \"ok\": true,
 \"overwritten\": false } \] }
 
 Hệ thống HCC NÊN đọc `results` để biết CHÍNH XÁC nơi nào đã ghi thành
@@ -181,13 +186,14 @@ cần gọi lại apply cho đúng storeCode đó, qua storeScope.mode=\"SPECIFI
 6.2. Response thành công (HTTP 200)
 
 { \"ok\": true, \"alreadyGone\": false, \"results\": \[ { \"storeCode\":
-\"HO\", \"ok\": true, \"alreadyGone\": false } \] }
+\"HO\", \"storeName\": \"DSmart16 Trung tâm\", \"ok\": true,
+\"alreadyGone\": false } \] }
 
 alreadyGone=true: dòng giá này KHÔNG tồn tại sẵn (đã bị xoá từ trước)
 --- vẫn coi là THÀNH CÔNG, không báo lỗi.
 
-**results**: giống mục 5.2, mỗi phần tử { \"storeCode\", \"ok\",
-\"alreadyGone\" } khi ok=true.
+**results**: giống mục 5.2, mỗi phần tử { \"storeCode\", \"storeName\",
+\"ok\", \"alreadyGone\" } khi ok=true.
 
 6.3. Response lỗi
 

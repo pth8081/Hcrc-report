@@ -52,6 +52,17 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.1 — THÊM `storeName` vào API "Giá Bán Buôn" cho đối tác
+
+Theo yêu cầu người dùng — API `/wholesale-price/apply`/`/delete` trả về
+`results` (chi tiết từng siêu thị thành công/thất bại) nhưng chỉ có
+`storeCode`, đối tác không biết TÊN siêu thị tương ứng. Thêm field MỚI
+`storeName` vào mỗi phần tử `results` (lấy từ cột "Tên" trên trang
+"Nguồn dữ liệu", api-admin — KHÔNG đổi/xoá field cũ nào, tương thích
+ngược hoàn toàn với tài liệu đã gửi đối tác). `null` nếu storeCode chưa
+cấu hình Nguồn dữ liệu. Cập nhật
+`deploy/api/Tài liệu API Giá Bán Buôn DSmart.md`.
+
 ## 12.0 — SỬA LỖI THẬT: "Báo cáo thu hồi Voucher" lẫn cả giao dịch đã HUỶ/HOÀN LẠI
 
 Theo dữ liệu thật người dùng kiểm tra (`GROUP BY Status` trên

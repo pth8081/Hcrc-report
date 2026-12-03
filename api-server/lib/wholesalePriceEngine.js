@@ -135,17 +135,25 @@ async function loadStoreDataSources(storeCodes) {
     return `@c${i}`;
   });
   const result = await request.query(`
-    SELECT Id, StoreCode FROM api.DataSources WHERE IsActive = 1 AND StoreCode IN (${placeholders.join(',')})
+    SELECT Id, StoreCode, Name FROM api.DataSources WHERE IsActive = 1 AND StoreCode IN (${placeholders.join(',')})
   `);
-  const byCode = new Map(result.recordset.map(r => [r.StoreCode, r.Id]));
+  // Name (bản 12.1, theo yêu cầu người dùng — đối tác cần biết TÊN siêu
+  // thị thành công/thất bại, không chỉ mã) — lấy ĐÚNG cột "Tên" admin đã
+  // đặt cho dòng "Nguồn dữ liệu" tương ứng (trang "Nguồn dữ liệu",
+  // api-admin) — KHÔNG qua "Ánh xạ Điểm - STK_ID" (etl.DiemStkMapping,
+  // dùng cho báo cáo rp-server) vì api-server KHÔNG có kết nối sẵn tới
+  // CSDL đó — đủ dùng cho mục đích hiển thị tên cho đối tác ở đây.
+  const byCode = new Map(result.recordset.map(r => [r.StoreCode, { id: r.Id, name: r.Name }]));
 
   if (!byCode.has(HO_STORE_CODE)) {
     throw new StoreConfigError(`Chưa cấu hình Nguồn dữ liệu cho HO (StoreCode="${HO_STORE_CODE}") ở trang "Nguồn dữ liệu"`);
   }
-  const targets = [{ storeCode: HO_STORE_CODE, dataSourceId: byCode.get(HO_STORE_CODE) }];
+  const ho = byCode.get(HO_STORE_CODE);
+  const targets = [{ storeCode: HO_STORE_CODE, dataSourceId: ho.id, storeName: ho.name }];
   const missingStoreCodes = [];
   for (const code of storeCodes) {
-    if (byCode.has(code)) targets.push({ storeCode: code, dataSourceId: byCode.get(code) });
+    const found = byCode.get(code);
+    if (found) targets.push({ storeCode: code, dataSourceId: found.id, storeName: found.name });
     else missingStoreCodes.push(code);
   }
   return { targets, missingStoreCodes };
@@ -266,11 +274,11 @@ async function runOnAllTargets(targets, fn) {
     return fn(pool, t);
   }));
   const results = settled.map((s, i) => {
-    const storeCode = targets[i].storeCode;
-    if (s.status === 'fulfilled') return { storeCode, ok: true, ...s.value };
+    const { storeCode, storeName } = targets[i];
+    if (s.status === 'fulfilled') return { storeCode, storeName, ok: true, ...s.value };
     const err = s.reason;
     const kind = (err instanceof ValidationError || err instanceof SkuNotFoundError) ? 'data' : 'system';
-    return { storeCode, ok: false, error: err.message, kind };
+    return { storeCode, storeName, ok: false, error: err.message, kind };
   });
   return { results, allOk: results.every(r => r.ok) };
 }

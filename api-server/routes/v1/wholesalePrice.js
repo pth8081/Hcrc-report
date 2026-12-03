@@ -57,8 +57,10 @@ function handleValidationError(err, res) {
 function withMissingStoreResults(results, missingStoreCodes) {
   return [
     ...results,
+    // storeName: null — chưa cấu hình "Nguồn dữ liệu" cho storeCode này nên
+    // KHÔNG có tên nào để trả (xem toPublicResult() bên dưới).
     ...missingStoreCodes.map(storeCode => ({
-      storeCode, ok: false, kind: 'system',
+      storeCode, storeName: null, ok: false, kind: 'system',
       error: `StoreCode "${storeCode}" chưa cấu hình Nguồn dữ liệu (trang "Nguồn dữ liệu", cột Mã Siêu Thị)`
     }))
   ];
@@ -79,8 +81,11 @@ function errorSummary(results) {
 // tài liệu đã gửi đối tác — hệ thống đối tác chỉ đọc field cũ vẫn chạy y
 // hệt, hệ thống nào đọc thêm `results` sẽ biết CHÍNH XÁC nơi nào đã áp/xoá
 // được để tự đánh dấu "đã áp giá" dù response tổng là ok:false).
+// storeName (bản 12.1, theo yêu cầu người dùng — đối tác cần biết TÊN
+// siêu thị thành công/thất bại, không chỉ mã) — CHỈ THÊM field mới, đúng
+// nguyên tắc đã ghi ở chú thích trên (KHÔNG đổi/xoá field cũ).
 function toPublicResult(r) {
-  const out = { storeCode: r.storeCode, ok: r.ok };
+  const out = { storeCode: r.storeCode, storeName: r.storeName ?? null, ok: r.ok };
   if (r.ok) {
     if ('overwritten' in r) out.overwritten = r.overwritten;
     if ('alreadyGone' in r) out.alreadyGone = r.alreadyGone;
