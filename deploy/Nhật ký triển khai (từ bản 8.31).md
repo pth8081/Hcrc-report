@@ -14,6 +14,15 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.3 — SỬA LỖI THẬT: bộ lọc "Mã hàng" không dán được danh sách mã (thêm 2 báo cáo PMH)
+
+**Bối cảnh**: xem VERSION.md mục 12.3.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedPmhGiaNhapKmReport.js && node scripts/seedPmhGiaNhapThuongReport.js`.
+3. `pm2 restart hcrc-rp-server`.
+
 ## 12.2 — SỬA LỖI THẬT: bộ lọc "Mã hàng" không dán được danh sách mã
 
 **Bối cảnh**: xem VERSION.md mục 12.2.

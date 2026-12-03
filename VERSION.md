@@ -52,6 +52,19 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.3 — SỬA LỖI THẬT: bộ lọc "Mã hàng" không dán được danh sách mã (thêm 2 báo cáo PMH)
+
+Phát hiện qua review độc lập cho bản 12.2 — CÙNG lỗi hệt (thiếu
+`labelField: 'MaHangHienThi'` ở `MA_HANG_FILTER`) còn sót ở 2 báo cáo
+"BC thay đổi GN KM" (`seedPmhGiaNhapKmReport.js`, domain
+`pmh_gianhap_km`) và "BC thay đổi GN thường"
+(`seedPmhGiaNhapThuongReport.js`, domain `pmh_gianhap_thuong`) — cả 2
+cũng hiện cột "Mã hàng" bằng `MaHangHienThi` nhưng bộ lọc lại so khớp
+theo `MaHang` (SKU_ID). Đã sửa giống đúng cách bản 12.2. Đã quét lại
+toàn bộ `rp-server/scripts/*.js` — không còn trường hợp nào khác (chỉ
+`seedPurchaseOrderReports.js` không có `labelField`, nhưng ĐÚNG vì
+không bị lỗi — cột "Mã hàng" của báo cáo đó hiện thẳng `MaHang`).
+
 ## 12.2 — SỬA LỖI THẬT: bộ lọc "Mã hàng" không dán được danh sách mã (2 báo cáo)
 
 Theo báo cáo người dùng — "copy paste nhiều mã hàng vào bộ lọc không

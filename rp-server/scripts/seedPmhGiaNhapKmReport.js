@@ -23,9 +23,15 @@ const REPORT_ID = 'bc-pmh-gianhap-km';
 const TITLE = 'BC thay đổi GN KM';
 const DOMAIN = 'pmh_gianhap_km';
 
+// labelField: 'MaHangHienThi' (bản 12.3, LỖI THẬT — cùng lớp lỗi phát
+// hiện ở seedNhapHangSkuNganhHangReport.js/seedDoanhThuSkuNganhHangReports.js
+// bản 12.2, xem chú thích đầy đủ ở đó) — `MaHang` = SKU_ID nội bộ (cột
+// lọc, giữ nguyên để lọc nhanh), `MaHangHienThi` = SKU_CODE (mã người
+// dùng thực tế có/dán, KHỚP đúng cột "Mã hàng" báo cáo này hiện ở dòng
+// 59 bên dưới) — thiếu labelField khiến dán mã thật không bao giờ khớp.
 const MA_HANG_FILTER = {
   field: 'MaHang', type: 'multiSelect', label: 'Mã hàng',
-  optionsSource: { domain: DOMAIN, valueField: 'MaHang' }
+  optionsSource: { domain: DOMAIN, valueField: 'MaHang', labelField: 'MaHangHienThi' }
 };
 
 const MA_NCC_FILTER = {
