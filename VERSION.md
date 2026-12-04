@@ -52,6 +52,15 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.18 — Đổi nhãn cột "N-1" → "Y-1" (Month/Year, đúng chuẩn tiếng Anh)
+
+Theo yêu cầu người dùng — "M" (Month) đã đúng chuẩn tiếng Anh, nhưng "N"
+(viết tắt tiếng Việt "Năm") không nhất quán — đổi thành "Y" (Year). Áp
+dụng cho 3 báo cáo đang dùng cách so sánh M/M-1/N-1: "Theo dõi doanh thu
+MTD theo kế hoạch", "Doanh thu ngành hàng theo MTD", "Báo cáo Push Sale"
+(cả 2 sheet) — CHỈ đổi NHÃN cột hiển thị, KHÔNG đổi tên field nội bộ
+(`doanhSoN1`/`thucDatCungKyNamTruoc`/...) hay công thức tính.
+
 ## 12.17 — SỬA LỖI THẬT: "Báo cáo Push Sale" sheet "Recap" thiếu cột %so Kế hoạch + sai thứ tự cột
 
 Người dùng gửi ĐÚNG file mẫu thật của đơn vị, yêu cầu đối chiếu lại cột

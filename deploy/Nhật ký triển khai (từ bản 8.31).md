@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.18 — Đổi nhãn cột "N-1" → "Y-1" (Month/Year, đúng chuẩn tiếng Anh)
+
+**Bối cảnh**: xem VERSION.md mục 12.18 — chỉ sửa nhãn hiển thị, không
+đổi schema/công thức.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (nạp cả 3 file `lib/doanhThuMtdKeHoachRunner.js`/
+   `lib/doanhThuNganhHangMtdKeHoachRunner.js`/`lib/pushSaleRunner.js`).
+
+**Kiểm tra**: mở 3 báo cáo "Theo dõi doanh thu MTD theo kế hoạch"/"Doanh
+thu ngành hàng theo MTD"/"Báo cáo Push Sale" — mọi cột trước đây ghi
+"N-1" nay phải ghi "Y-1".
+
 ## 12.17 — SỬA LỖI THẬT: "Báo cáo Push Sale" sheet "Recap" thiếu cột %so Kế hoạch + sai thứ tự cột
 
 **Bối cảnh**: xem VERSION.md mục 12.17 — chỉ sửa code, không đổi schema
