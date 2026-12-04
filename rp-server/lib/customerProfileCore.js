@@ -79,12 +79,20 @@ async function loadTransactionsInRange(dwhPool, from, to, storeScopeStkIds, stkF
   return rows;
 }
 
-// loadCardTenure(dwhPool, cardIds) -> Map<CardId, {firstDate, lastDate}> —
-// ALL-TIME (KHÔNG giới hạn theo kỳ báo cáo đang xem — "ngày giao dịch đầu
-// tiên/gần nhất" của khách hàng, khác số liệu trong kỳ). Seek qua cột
-// CardId persisted+index (xem dwh/schema.sql) — CHỈ đúng tập CardId thuộc
-// các khách hàng đã lọc ra trong kỳ, KHÔNG quét nguyên domain.
-async function loadCardTenure(dwhPool, cardIds) {
+// loadCardTenure(dwhPool, cardIds, storeScopeStkIds) -> Map<CardId,
+// {firstDate, lastDate}> — ALL-TIME (KHÔNG giới hạn theo kỳ báo cáo đang
+// xem, và KHÔNG áp dụng bộ lọc "Siêu thị" người dùng tự chọn — stkFilter —
+// vì đây là chỉ số TOÀN CỤC của khách hàng, "từ bao giờ tới giờ", không
+// phải số liệu riêng theo sheet đang lọc). VẪN BẮT BUỘC lọc theo
+// storeScopeStkIds (QUYỀN XEM theo siêu thị, __storeScope) — THIẾU sẽ lộ
+// ngày giao dịch đầu/cuối TÍNH TRÊN GIAO DỊCH Ở SIÊU THỊ NGOÀI PHẠM VI
+// quyền xem (CÙNG lớp lỗ hổng đã phát hiện/sửa ở loadVoucherUsageByCustId
+// phía dưới — StkId KHÔNG persisted thành cột riêng như CardId, lọc qua
+// JSON_VALUE ngay trong câu SQL, danh sách STK_ID trong phạm vi luôn nhỏ
+// nên KHÔNG ảnh hưởng hiệu năng seek theo cột CardId persisted+index, xem
+// dwh/schema.sql). Seek qua cột CardId persisted+index — CHỈ đúng tập
+// CardId thuộc các khách hàng đã lọc ra trong kỳ, KHÔNG quét nguyên domain.
+async function loadCardTenure(dwhPool, cardIds, storeScopeStkIds) {
   const map = new Map();
   const uniqueIds = [...new Set(cardIds.filter(Boolean))];
   if (!uniqueIds.length) return map;
@@ -92,10 +100,21 @@ async function loadCardTenure(dwhPool, cardIds) {
   for (const batch of chunk(uniqueIds, IN_BATCH_SIZE)) {
     const request = dwhPool.request().input('domain', sql.VarChar(50), TRANSACTION_DOMAIN);
     const placeholders = batch.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `@card${i}`; });
+    const conditions = ['Domain = @domain', `CardId IN (${placeholders.join(',')})`];
+    if (storeScopeStkIds) {
+      const stkPlaceholders = [...storeScopeStkIds].map((stkId, i) => {
+        request.input(`stk${i}`, sql.NVarChar(50), stkId);
+        return `@stk${i}`;
+      });
+      // Set rỗng (storeScopeStkIds.size === 0) -> IN () không hợp lệ, nhưng
+      // nơi gọi (customerProfileRunner.js) đã trả rỗng SỚM trước khi tới
+      // đây nếu scopeStkIds rỗng — xem resolveStoreScopeStkIds().
+      conditions.push(`JSON_VALUE(Dimensions, '$.StkId') IN (${stkPlaceholders.join(',')})`);
+    }
     const result = await request.query(`
       SELECT CardId, MIN(EventDate) AS FirstDate, MAX(EventDate) AS LastDate
       FROM dwh.ReportFacts
-      WHERE Domain = @domain AND CardId IN (${placeholders.join(',')})
+      WHERE ${conditions.join(' AND ')}
       GROUP BY CardId
     `);
     for (const row of result.recordset) {
@@ -192,7 +211,7 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
   const allCustCardIds = [];
   for (const acc of summaryByCust.values()) for (const c of acc.cardIds) allCustCardIds.push(c);
   const [tenureMap, voucherMap] = await Promise.all([
-    loadCardTenure(dwhPool, allCustCardIds),
+    loadCardTenure(dwhPool, allCustCardIds, storeScopeStkIds),
     loadVoucherUsageByCustId(dwhPool, periods.m.from, periods.m.to, storeScopeStkIds, stkFilter)
   ]);
 
