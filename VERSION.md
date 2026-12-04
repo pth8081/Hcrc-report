@@ -52,6 +52,71 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.13 — etl-admin: đồng bộ tài khoản HCRC Workspace (mirror rp-server) + Ma trận quyền báo cáo Xuất/Nhập Excel + Kích hoạt hàng loạt (cả 2 app)
+
+Theo yêu cầu người dùng, gửi demo trước, xác nhận "Bạn thực hiện đi nhé"
+mới thực hiện — gồm 3 phần:
+
+1. **rp-user, tab "Ma trận" > "Theo Người dùng (quyền riêng)"** — 2 nút mới
+   "Xuất Excel"/"Nhập Excel" (`rp-server/lib/accessMatrixImport.js`,
+   `routes/users.js` các route `/access-matrix/export`/`/import-preview`/
+   `/import-apply`) — xuất/nhập lại HÀNG LOẠT quyền báo cáo riêng
+   (`app.UserReportAccess`, CỘNG DỒN vào quyền theo Vai trò, KHÔNG thay
+   thế) theo đúng cơ chế đã có của ma trận trên màn hình — cột Excel là
+   TÊN BÁO CÁO lấy từ danh mục báo cáo hệ thống đang có, **KHÔNG phải tên
+   Vai trò** (người dùng đã xác nhận rõ điểm này sau khi xem demo lần
+   đầu bị hiểu nhầm).
+2. **"Kích hoạt hàng loạt (Excel)"** — nút mới ở trang "Người dùng" (cả
+   rp-user LẪN etl-admin) — tải lên file Excel 1 cột Username (mã nhân
+   viên), xem trước rồi "Xác nhận kích hoạt" mới áp dụng `IsActive=1`
+   hàng loạt — dùng ngay sau "Đồng bộ tài khoản" (mục 3) để khỏi phải bấm
+   "Cho phép kết nối"/"Mở khoá" từng dòng.
+3. **etl-admin: mirror TOÀN BỘ cơ chế "Đồng bộ tài khoản HCRC Workspace"
+   đã có sẵn bên rp-server** (theo yêu cầu người dùng — "giống hệt con
+   report luôn"), RIÊNG/độc lập với cấu hình bên rp-server (CSDL khác
+   nhau):
+   - Bảng mới `admin.HcrcWorkspaceSettings` + cột mới trên
+     `admin.AdminUsers` (`AuthSource`, `Email`/`Phone`/`Department`/
+     `Position`/`WorkLocation`, `LastSyncedAt`, `CachedPasswordHash(At)`,
+     `PasswordHash` chuyển sang NULLable).
+   - `etl/lib/hcrcWorkspaceClient.js` (mới) + trang cấu hình mới "Xác
+     thực HCRC Workspace" (`etl-admin/src/pages/HcrcWorkspaceSettingsPage.jsx`,
+     menu `system-hcrc-workspace`).
+   - `etl/lib/adminAuth.js:verifyCredentials()` — hỗ trợ đăng nhập qua
+     HCRC Workspace + mật khẩu dự phòng cục bộ khi HWS tạm không gọi
+     được (y hệt cơ chế `rp-server/lib/auth.js`).
+   - Nút "Đồng bộ tài khoản (HCRC Workspace)" + "Nguồn xác thực" + "Xoá
+     mật khẩu dự phòng" ở trang "Phân quyền" (etl-admin), route
+     `POST /users/sync` mirror đúng `rp-server/routes/users.js`.
+
+**Sửa bổ sung (phát hiện qua 6 vòng review độc lập, SỬA NGAY trước khi
+merge, không chỉ báo cáo)** — các lỗi đáng chú ý nhất:
+- Ô Excel kiểu boolean `FALSE`/công thức (`=FALSE()`)/rich text trong ma
+  trận quyền báo cáo bị đọc nhầm thành "đã tick" (ép chuỗi
+  `String(false)`/`String({...})` đều ra chuỗi không rỗng) — cấp nhầm
+  quyền báo cáo ngoài ý muốn admin. Đã thêm kiểm tra kiểu + hàm
+  `resolveCellValue()` (mirror `etl/lib/pushSaleImport.js`) trước khi
+  đọc giá trị ô, áp dụng cho cả 2 file nhập Excel ở cả 2 app.
+- "Đồng bộ tài khoản" (cả 2 app): nếu HCRC Workspace trả về danh bạ RỖNG
+  (lỗi tạm thời, vẫn HTTP 200) thay vì báo lỗi thật, code CŨ (có từ
+  trước, không chỉ bản mới) sẽ hiểu nhầm "toàn bộ nhân viên đã nghỉ
+  việc" và TỰ KHOÁ HÀNG LOẠT mọi tài khoản AuthSource='hcrcWorkspace'
+  đang hoạt động trong 1 lần bấm — đã chặn hẳn, từ chối đồng bộ kèm
+  thông báo rõ thay vì tự khoá. Đồng thời sửa: FullName/Department/
+  Position/WorkLocation/Phone bị xoá trắng/thay bằng mã nhân viên trần
+  khi HWS trả rỗng 1 lần cho đúng người đó (trước đây chỉ Email được bảo
+  vệ giữ giá trị cũ).
+- `PUT /:id/auth-source`: guard "đang giữ vai trò hệ thống thì không cho
+  chuyển sang xác thực HCRC Workspace" trước đây tra qua
+  `getUserContext`/`getAdminContext` — hàm này trả `null` cho tài khoản
+  ĐANG BỊ KHOÁ, nên 1 tài khoản vai trò hệ thống đang khoá tạm có thể lọt
+  qua guard — đổi sang tra trực tiếp vai trò, không phụ thuộc trạng thái
+  khoá/mở.
+
+Chi tiết đầy đủ các lượt sửa xem lịch sử commit nhánh
+`claude/new-session-9ddx6e` (6 commit "Fix review findings...") và
+`deploy/Nhật ký triển khai (từ bản 8.31).md`.
+
 ## 12.12 — "Báo cáo chân dung khách hàng": thêm Lợi nhuận/%Tỷ lệ lợi nhuận/Ngành hàng mua nhiều nhất
 
 Theo yêu cầu người dùng (gửi demo trước, xác nhận "Làm luôn nhé" cả 3 cột

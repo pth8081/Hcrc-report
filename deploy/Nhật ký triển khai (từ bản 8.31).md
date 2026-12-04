@@ -14,6 +14,57 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.13 — etl-admin: đồng bộ tài khoản HCRC Workspace (mirror rp-server) + Ma trận quyền báo cáo Xuất/Nhập Excel + Kích hoạt hàng loạt (cả 2 app)
+
+**Bối cảnh**: xem VERSION.md mục 12.13. 3 phần ĐỘC LẬP, triển khai được
+riêng lẻ nhưng khuyến nghị làm cả 3 cùng lượt.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy `etl-db/schema.sql` trên CSDL ETL (HCRC_ETL) — thêm cột mới vào
+   `admin.AdminUsers` (`AuthSource`, `Email`/`Phone`/`Department`/
+   `Position`/`WorkLocation`, `LastSyncedAt`, `CachedPasswordHash(At)`,
+   `PasswordHash` chuyển NULLable) + bảng mới `admin.HcrcWorkspaceSettings`
+   — toàn bộ script đều IDEMPOTENT (chạy lại không lỗi nếu đã có).
+3. `pm2 restart hcrc-etl` (nạp `lib/adminAuth.js`/`lib/hcrcWorkspaceClient.js`/
+   route `/admin/hcrc-workspace`/`/admin/users` mới).
+4. `pm2 restart hcrc-rp-server` (nạp `lib/accessMatrixImport.js`/
+   `lib/usernameListImport.js`/route `/system/users/access-matrix/*` và
+   `/system/users/bulk-activate/*` mới — KHÔNG đổi schema `rp-db`, bảng
+   `app.UserReportAccess` đã có sẵn từ trước).
+5. Build lại CẢ 2 frontend rồi deploy lại như thường lệ:
+   ```
+   cd etl-admin && npm run build
+   cd ../rp-user && npm run build
+   ```
+6. Vào etl-admin → "Vai trò" → gán menu **"Xác thực HCRC Workspace"**
+   (`system-hcrc-workspace`) cho đúng nhóm quyền Admin hệ thống (hoặc
+   nhóm cần cấu hình) — menu MỚI, chưa vai trò nào có sẵn.
+7. Vào etl-admin → "Xác thực HCRC Workspace" — khai Base URL + Khoá API
+   (CÙNG thông tin đã khai bên rp-user "Xác thực HCRC Workspace", nhưng
+   đây là cấu hình RIÊNG, phải khai lại — 2 CSDL khác nhau), bật "Bật xác
+   thực HCRC Workspace cho tài khoản ETL", bấm "Kiểm tra kết nối" trước
+   khi "Lưu cấu hình".
+8. Kiểm tra:
+   - rp-user → "Phân quyền" → "Ma trận" → "Theo Người dùng (quyền riêng)"
+     — thấy 2 nút "Xuất Excel"/"Nhập Excel"; "Người dùng" — thấy nút
+     "Kích hoạt hàng loạt (Excel)".
+   - etl-admin → "Phân quyền" — thấy đủ 3 nút mới "Đồng bộ tài khoản
+     (HCRC Workspace)"/"Kích hoạt hàng loạt (Excel)"/"Nguồn xác thực"
+     (trên từng dòng).
+   - Bấm "Đồng bộ tài khoản" ở etl-admin — đối chiếu số thêm/cập nhật/tự
+     khoá với danh bạ HWS thật; tài khoản mới tạo mặc định "Chưa cho phép
+     kết nối", dùng ngay "Kích hoạt hàng loạt (Excel)" để mở hàng loạt
+     thay vì bấm từng dòng.
+
+**CẢNH BÁO** (đã sửa trong chính bản này, nêu lại để IT biết nếu gặp khi
+vận hành): nếu lần "Đồng bộ tài khoản" nào đó báo lỗi 502 "Danh bạ HCRC
+Workspace trả về RỖNG" — đây là hành vi ĐÚNG Ý (chặn chủ động, không tự
+khoá nhầm hàng loạt tài khoản đang hoạt động) khi API HWS trả lỗi tạm
+thời kiểu "200 kèm mảng rỗng" thay vì mã lỗi thật — kiểm tra lại kết
+nối/cấu hình HWS rồi thử đồng bộ lại, KHÔNG phải lỗi ở phía hệ thống
+HCRC-report.
+
 ## 12.12 — "Báo cáo chân dung khách hàng": thêm Lợi nhuận/%Tỷ lệ lợi nhuận/Ngành hàng mua nhiều nhất
 
 **Bối cảnh**: xem VERSION.md mục 12.12 và `bc-chan-dung-khach-hang.md`
