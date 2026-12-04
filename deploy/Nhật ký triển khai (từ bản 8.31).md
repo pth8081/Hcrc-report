@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.15 — etl-admin: thêm ô tìm kiếm người dùng + "Import gán vai trò hàng loạt" (cả 2 app)
+
+**Bối cảnh**: xem VERSION.md mục 12.15 — tính năng mới, không đổi schema.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-etl` (nạp `lib/roleAssignmentImport.js`/route
+   `/users/bulk-assign-roles/*` mới + ô tìm kiếm trang "Phân quyền").
+3. `pm2 restart hcrc-rp-server` (nạp `lib/roleAssignmentImport.js`/route
+   `/system/users/bulk-assign-roles/*` mới).
+4. Build lại CẢ 2 frontend rồi deploy lại như thường lệ:
+   ```
+   cd etl-admin && npm run build
+   cd ../rp-user && npm run build
+   ```
+
+**Kiểm tra**:
+- etl-admin → "Phân quyền" — thấy ô tìm kiếm người dùng + nút "Import gán
+  vai trò (Excel)".
+- rp-user → "Phân quyền" → "Người dùng" — thấy nút "Import gán vai trò
+  (Excel)" cạnh "Kích hoạt hàng loạt (Excel)".
+- Bấm "Tải file mẫu" ở 1 trong 2 app — ra đúng file 2 cột
+  Username/Vai trò + vài dòng ví dụ.
+- Thử import 1 file nhỏ — xem trước đúng trạng thái từng dòng (sẽ gán/đã
+  có sẵn/không thấy Username/không thấy Vai trò/trùng trong file), bấm
+  "Xác nhận gán" — vào lại "Gán vai trò" của đúng người đó, thấy vai trò
+  MỚI đã CỘNG THÊM, các vai trò CŨ vẫn còn nguyên (không bị xoá).
+
 ## 12.14 — SỬA LỖI THẬT: "Báo cáo chân dung khách hàng" không ra Tên/SĐT (nguồn tra danh tính sai bảng từ bản 12.8)
 
 **Bối cảnh**: xem VERSION.md mục 12.14 — điều tra xác nhận `dbo.PMCRDCODE`

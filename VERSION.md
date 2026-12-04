@@ -52,6 +52,31 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.15 — etl-admin: thêm ô tìm kiếm người dùng + "Import gán vai trò hàng loạt" (cả 2 app)
+
+Trang "Phân quyền" etl-admin trước đây thiếu ô tìm kiếm người dùng đã có
+sẵn bên rp-user — thêm đúng mẫu `normalizeSearch`/`filteredUsers` đã dùng
+bên rp-user.
+
+Thêm tính năng mới "Import gán vai trò hàng loạt" (theo yêu cầu người
+dùng, đã yêu cầu file mẫu/upload cho tính năng này từ trước) ở CẢ 2 app
+(etl-admin/rp-user) — tải lên file Excel 2 cột "Username"/"Vai trò", mỗi
+dòng 1 cặp, CỘNG DỒN vào vai trò hiện có (KHÔNG xoá vai trò cũ không có
+trong file — khác hẳn "Gán vai trò" từng người vốn THAY THẾ toàn bộ). Có
+nút "Tải file mẫu" + bước xem trước (đánh dấu rõ dòng không thấy
+Username/Vai trò, dòng đã có sẵn vai trò đó, dòng bị chặn vì vai trò hệ
+thống yêu cầu tài khoản Local, dòng trùng lặp trong CHÍNH file) trước khi
+áp dụng thật.
+
+Qua 3 vòng review độc lập, đã sửa: lỗi thật khiến 1 cặp username-vai trò
+trùng lặp trong file làm ROLLBACK TOÀN BỘ lượt áp dụng (đụng UNIQUE
+constraint PK_UserRoles/PK_AdminUserRoles — khử trùng ngay trong route
+`/bulk-assign-roles/apply`); chặn import khi 2 vai trò trùng tên chỉ khác
+hoa/thường (tránh gán nhầm vai trò do khớp tên không phân biệt hoa/thường);
+giới hạn số dòng/lượt áp dụng giống file upload; kiểm tra phạm vi số
+nguyên SQL; đánh dấu dòng trùng lặp trong CHÍNH file ngay ở bước xem
+trước (để số "Sẽ gán thêm" hiện đúng khớp số thật sự áp dụng).
+
 ## 12.14 — SỬA LỖI THẬT: "Báo cáo chân dung khách hàng" không ra Tên/SĐT (nguồn tra danh tính sai bảng từ bản 12.8)
 
 **Sự cố production**: người dùng báo cột "Tên khách hàng"/"Số điện thoại"
