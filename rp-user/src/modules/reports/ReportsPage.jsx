@@ -22,14 +22,24 @@ import { resolveQuickDatePreset } from '../../lib/dateRange';
 const MONTHLY_EXPORT_REPORT_IDS = ['bc-doanh-thu-tong-hop-hcrc', 'bc-doanh-thu-tong-hop-ldtd'];
 
 // Bản 11.26 (theo yêu cầu người dùng — "chức năng xuất file báo cáo gộp
-// nhiều báo cáo thành nhiều sheet") — nút RIÊNG chỉ cho báo cáo "BRG Weekly
-// Post" (xem routes/reports.js:POST /:reportId/export-sheets), gộp đủ 5
-// "sheet" nội bộ thành 1 file .xlsx, KHÁC "Xuất Excel" (1 sheet đang xem).
+// nhiều báo cáo thành nhiều sheet") — nút RIÊNG cho các báo cáo NHIỀU SHEET
+// nội bộ (xem routes/reports.js:POST /:reportId/export-sheets,
+// MULTI_SHEET_SOURCE_TYPES), gộp ĐỦ các "sheet" thành 1 file .xlsx, KHÁC
+// "Xuất Excel" (chỉ 1 sheet đang xem theo bộ lọc "Chọn sheet" hiện tại).
 // LƯU Ý bản 11.57-11.58 — báo cáo "PMH" từng dùng thử kiến trúc này (1
 // báo cáo gộp nhiều sheet) rồi được người dùng yêu cầu ĐỔI LẠI thành
-// NHIỀU báo cáo riêng (xem VERSION.md bản 11.58) — danh sách này quay về
-// CHỈ 'bc-brg-weekly-post' như bản 11.26 ban đầu.
-const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post'];
+// NHIỀU báo cáo riêng (xem VERSION.md bản 11.58) — danh sách này KHÔNG
+// tự động theo mọi SourceType nhiều sheet, phải khai TƯỜNG MINH từng
+// ReportId ở đây mới hiện nút, đúng tinh thần "mặc định KHÔNG gộp".
+//
+// SỬA LỖI THẬT (bản 12.9, báo cáo người dùng — "Báo cáo Push Sale" ĐÃ hỗ
+// trợ xuất gộp sẵn ở phía server (routes/reports.js) từ bản 12.4 nhưng
+// KHÔNG ai thêm 'bc-push-sale' vào danh sách NÀY — nút không bao giờ hiện
+// trên giao diện dù server đã sẵn sàng) — thêm đủ 'bc-push-sale' (bản
+// 12.4) và 'bc-chan-dung-khach-hang' (bản 12.8, số sheet ĐỘNG theo số
+// "Hạng" admin khai — xem chú thích nhãn nút bên dưới, KHÔNG còn hardcode
+// số lượng sheet trong chữ hiển thị).
+const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang'];
 
 export default function ReportsPage() {
   const { me } = useAuth();
@@ -244,19 +254,20 @@ export default function ReportsPage() {
     }
   }
 
-  // exportSheets (bản 11.26) — gộp đủ 5 "sheet" nội bộ của BRG Weekly Post
-  // thành 1 file .xlsx (campaignId đang chọn giữ nguyên, server tự chạy
-  // lại với từng `sheet`, xem routes/reports.js:POST /:reportId/export-sheets).
-  // Tên file THẬT lấy từ Content-Disposition server trả về
-  // ("BRG-Weekly-Post.xlsx") — fallback dưới CHỈ dùng khi thiếu header đó
-  // (không xảy ra trong vận hành thường).
+  // exportSheets (bản 11.26) — gộp ĐỦ các "sheet" nội bộ của báo cáo thành
+  // 1 file .xlsx (filterValues khác giữ nguyên, server tự chạy lại với
+  // từng `sheet`, xem routes/reports.js:POST /:reportId/export-sheets).
+  // Tên file THẬT lấy từ Content-Disposition server trả về (vd
+  // "BRG-Weekly-Post.xlsx"/"Push-Sale.xlsx") — fallback dưới CHỈ dùng khi
+  // thiếu header đó (không xảy ra trong vận hành thường). Fallback KHÔNG
+  // còn hardcode "5 sheet" (bản 12.9, cùng lý do sửa nhãn nút ở trên).
   async function exportSheets() {
     setExportingSheets(true);
     try {
       await downloadFile(
         `/reports/${selectedId}/export-sheets`,
         { filters: filterValues },
-        `${displayResult?.displayTitle || definition?.title || 'bao-cao'}-du-5-sheet.xlsx`
+        `${displayResult?.displayTitle || definition?.title || 'bao-cao'}-gop-nhieu-sheet.xlsx`
       );
     } catch (err) {
       setError(err.message);
@@ -348,12 +359,16 @@ export default function ReportsPage() {
                     {exportingMonth ? 'Đang xuất...' : 'Xuất Excel theo tháng (1 sheet/ngày)'}
                   </button>
                 )}
-                {/* Bản 11.26 — nút RIÊNG chỉ cho "BRG Weekly Post" (gộp 5
+                {/* Bản 11.26 — nút RIÊNG cho báo cáo nhiều sheet (gộp hết
                     sheet nội bộ thành 1 file), KHÁC hẳn "Xuất Excel" (1
-                    sheet đang xem theo bộ lọc "Chọn sheet" hiện tại). */}
+                    sheet đang xem theo bộ lọc "Chọn sheet" hiện tại). Nhãn
+                    nút KHÔNG hardcode số lượng sheet (bản 12.9, SỬA LỖI —
+                    "đủ 5 sheet" chỉ đúng với BRG Weekly Post; Push Sale có
+                    2 sheet, "Chân dung khách hàng" có SỐ SHEET THAY ĐỔI
+                    tuỳ số "Hạng" admin đang khai, không phải hằng số). */}
                 {MULTI_SHEET_EXPORT_REPORT_IDS.includes(selectedId) && (
                   <button type="button" onClick={exportSheets} disabled={exportingSheets}>
-                    {exportingSheets ? 'Đang xuất...' : 'Xuất Excel đủ 5 sheet'}
+                    {exportingSheets ? 'Đang xuất...' : 'Xuất Excel gộp tất cả sheet'}
                   </button>
                 )}
                 {/* Chỉ hiện nút chuyển đổi khi báo cáo THẬT SỰ có biểu đồ để
