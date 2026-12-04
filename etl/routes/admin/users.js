@@ -616,19 +616,27 @@ router.post('/bulk-assign-roles/preview', requireMenuEdit('users'), upload.singl
       currentRoleKeys = new Set(currentRoles.recordset.map(r => `${r.AdminUserId}:${r.RoleId}`));
     }
 
+    // seenInFile — mirror rp-server (xem chú thích đầy đủ ở đó) — review phát
+    // hiện: số "Sẽ gán thêm" ở preview trước đây CAO HƠN số thật sự được áp
+    // dụng sau khi bấm "Xác nhận gán" nếu file có dòng trùng.
+    const seenInFile = new Set();
     const rows = parsedRows.map(({ username, roleName }) => {
       const user = userByUsername.get(username);
       const role = roleByNameLower.get(roleName.toLowerCase());
       const alreadyAssigned = !!(user && role && currentRoleKeys.has(`${user.Id}:${role.Id}`));
+      const key = user && role ? `${user.Id}:${role.Id}` : null;
+      const duplicateInFile = !!(key && !alreadyAssigned && seenInFile.has(key));
       let blockedReason = null;
-      if (user && role && !alreadyAssigned && role.IsSystemRole && user.AuthSource !== 'local') {
+      if (user && role && !alreadyAssigned && !duplicateInFile && role.IsSystemRole && user.AuthSource !== 'local') {
         blockedReason = 'Vai trò hệ thống chỉ gán được cho tài khoản xác thực Local';
       }
+      const willAssign = !!(user && role && !alreadyAssigned && !duplicateInFile && !blockedReason);
+      if (willAssign) seenInFile.add(key);
       return {
         username, fullName: user ? user.FullName : null, userMatched: !!user, userId: user ? user.Id : null,
         roleName, roleMatched: !!role, roleId: role ? role.Id : null,
-        alreadyAssigned, blockedReason,
-        willAssign: !!(user && role && !alreadyAssigned && !blockedReason)
+        alreadyAssigned, duplicateInFile, blockedReason,
+        willAssign
       };
     });
     res.json({ rows });

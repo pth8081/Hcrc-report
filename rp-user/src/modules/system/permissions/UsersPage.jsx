@@ -489,6 +489,7 @@ export default function UsersPage() {
                         {!r.userMatched && <span style={{ color: '#b3261e', fontWeight: 700 }}>Không thấy Username</span>}
                         {r.userMatched && !r.roleMatched && <span style={{ color: '#b3261e', fontWeight: 700 }}>Không thấy Vai trò</span>}
                         {r.userMatched && r.roleMatched && r.alreadyAssigned && 'Không đổi (đã có vai trò này)'}
+                        {r.userMatched && r.roleMatched && !r.alreadyAssigned && r.duplicateInFile && 'Trùng với dòng khác trong file — chỉ gán 1 lần'}
                         {r.userMatched && r.roleMatched && !r.alreadyAssigned && r.blockedReason && <span style={{ color: '#b3261e', fontWeight: 700 }}>{r.blockedReason}</span>}
                         {r.willAssign && 'Sẽ gán thêm'}
                       </td>

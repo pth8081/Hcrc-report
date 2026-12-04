@@ -926,19 +926,30 @@ router.post('/bulk-assign-roles/preview', upload.single('file'), async (req, res
       currentRoleKeys = new Set(currentRoles.recordset.map(r => `${r.UserId}:${r.RoleId}`));
     }
 
+    // seenInFile — cặp (userId, roleId) ĐÃ gặp ở 1 dòng TRƯỚC đó trong CHÍNH
+    // file này (vd admin dán trùng 1 dòng) — route /apply đã tự khử trùng
+    // loại này (seenKeys), nhưng /preview trước đây KHÔNG đánh dấu, nên số
+    // "Sẽ gán thêm" hiện ở preview CAO HƠN số thật sự được áp dụng sau khi
+    // bấm "Xác nhận gán" (review phát hiện) — đánh dấu NGAY ở đây để preview
+    // khớp đúng với kết quả apply.
+    const seenInFile = new Set();
     const rows = parsed.rows.map(({ username, roleName }) => {
       const user = userByUsername.get(username);
       const role = roleByNameLower.get(roleName.toLowerCase());
       const alreadyAssigned = !!(user && role && currentRoleKeys.has(`${user.Id}:${role.Id}`));
+      const key = user && role ? `${user.Id}:${role.Id}` : null;
+      const duplicateInFile = !!(key && !alreadyAssigned && seenInFile.has(key));
       let blockedReason = null;
-      if (user && role && !alreadyAssigned && role.IsSystemRole && user.AuthSource !== 'local') {
+      if (user && role && !alreadyAssigned && !duplicateInFile && role.IsSystemRole && user.AuthSource !== 'local') {
         blockedReason = 'Vai trò hệ thống chỉ gán được cho tài khoản xác thực Local';
       }
+      const willAssign = !!(user && role && !alreadyAssigned && !duplicateInFile && !blockedReason);
+      if (willAssign) seenInFile.add(key);
       return {
         username, fullName: user ? user.FullName : null, userMatched: !!user, userId: user ? user.Id : null,
         roleName, roleMatched: !!role, roleId: role ? role.Id : null,
-        alreadyAssigned, blockedReason,
-        willAssign: !!(user && role && !alreadyAssigned && !blockedReason)
+        alreadyAssigned, duplicateInFile, blockedReason,
+        willAssign
       };
     });
     res.json({ rows });

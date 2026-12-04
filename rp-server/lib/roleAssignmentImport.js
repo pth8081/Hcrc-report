@@ -54,7 +54,10 @@ async function parseRoleAssignmentFile(buffer) {
 
   // Bỏ dòng trống (thiếu 1 trong 2 cột) — KHÔNG loại trùng ở đây (1 cặp
   // username-vai trò lặp lại trong file chỉ cần hiện/áp dụng 1 lần, nhưng
-  // việc đó do route tự khử khi so khớp DB, giữ hàm này THUẦN parse).
+  // việc đó do route tự khử — CẢ `/preview` (đánh dấu `duplicateInFile`, bản
+  // sửa sau review — bản đầu CHỈ `/apply` khử trùng, khiến số "Sẽ gán thêm"
+  // ở preview cao hơn số thật sự áp dụng) LẪN `/apply` (seenKeys) — giữ hàm
+  // này THUẦN parse, không đụng DB).
   const rows = [];
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
