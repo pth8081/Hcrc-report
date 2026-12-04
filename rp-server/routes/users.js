@@ -13,7 +13,7 @@ const { fetchDirectory } = require('../lib/hcrcWorkspaceClient');
 const { loadDiemStkMapping } = require('../lib/diemStkMapping');
 const { resolveMaDiemForDepartment } = require('../lib/departmentStoreMapping');
 const { hasZipSignature } = require('../lib/fileSignature');
-const { buildAccessMatrixExportFile, parseAccessMatrixImportFile } = require('../lib/accessMatrixImport');
+const { buildAccessMatrixExportFile, parseAccessMatrixImportFile, findDuplicateTitles } = require('../lib/accessMatrixImport');
 const { parseUsernameListFile } = require('../lib/usernameListImport');
 
 const router = express.Router();
@@ -372,11 +372,11 @@ router.post('/access-matrix/export', async (req, res, next) => {
     const { users, reports, access } = await loadAccessMatrixData(pool);
 
     // 2 báo cáo trùng Title -> không phân biệt được cột nào ứng với báo cáo
-    // nào khi NHẬP LẠI (import-preview khớp theo đúng Title) — chặn sớm,
-    // báo rõ tên trùng, không âm thầm sinh file mẫu không dùng lại được.
-    const titleCounts = new Map();
-    for (const r of reports) titleCounts.set(r.Title, (titleCounts.get(r.Title) || 0) + 1);
-    const duplicateTitles = [...titleCounts.entries()].filter(([, c]) => c > 1).map(([t]) => t);
+    // nào khi NHẬP LẠI (import-preview khớp theo đúng Title, cũng tự chặn
+    // lại bằng ĐÚNG hàm findDuplicateTitles() này — xem lib/accessMatrixImport.js)
+    // — chặn sớm ở đây, báo rõ tên trùng, không âm thầm sinh file mẫu không
+    // dùng lại được.
+    const duplicateTitles = findDuplicateTitles(reports.map(r => ({ title: r.Title })));
     if (duplicateTitles.length) {
       return res.status(400).json({
         error: `Có báo cáo trùng tên trong danh mục, không xuất được file ma trận (trùng tên gây nhầm lẫn khi nhập lại): ${duplicateTitles.join(', ')}`
@@ -450,15 +450,31 @@ router.post('/access-matrix/import-apply', requireSystemRoleActor, async (req, r
     const pool = await getPool('RP');
     let applied = 0;
     const failed = [];
+
+    const candidateIds = entries
+      .map(entry => parseInt(entry?.userId, 10))
+      .filter(id => Number.isInteger(id));
+    // Re-check NGAY TẠI LÚC ÁP DỤNG — không tin nguyên trạng thái "matched"
+    // client gửi lên (có thể user đã bị xoá/đổi giữa lúc xem preview và lúc
+    // bấm xác nhận) — gom 1 câu SELECT ... WHERE Id IN (...) thay vì 1 lượt
+    // riêng cho từng entry (review phát hiện: tới MAX_IMPORT_ROWS=2000 lượt
+    // round-trip riêng lẻ chỉ để kiểm tra tồn tại, trong khi mỗi người dùng
+    // vẫn cần 1 giao dịch replaceUserReportAccess() RIÊNG ở dưới vì dữ liệu
+    // reportIds khác nhau theo từng người — không gộp được phần ghi, chỉ gộp
+    // được phần kiểm tra tồn tại).
+    const existingIds = new Set();
+    if (candidateIds.length) {
+      const checkReq = pool.request();
+      const inClause = candidateIds.map((id, i) => { checkReq.input(`id${i}`, sql.Int, id); return `@id${i}`; }).join(', ');
+      const existingResult = await checkReq.query(`SELECT Id FROM app.Users WHERE Id IN (${inClause})`);
+      for (const row of existingResult.recordset) existingIds.add(row.Id);
+    }
+
     for (const entry of entries) {
       const userId = parseInt(entry?.userId, 10);
       if (!Number.isInteger(userId)) { failed.push({ userId: entry?.userId ?? null, error: 'userId không hợp lệ' }); continue; }
+      if (!existingIds.has(userId)) { failed.push({ userId, error: 'Người dùng không còn tồn tại' }); continue; }
       try {
-        // Re-check NGAY TẠI LÚC ÁP DỤNG — không tin nguyên trạng thái
-        // "matched" client gửi lên (có thể user đã bị xoá/đổi giữa lúc xem
-        // preview và lúc bấm xác nhận).
-        const existing = await pool.request().input('id', sql.Int, userId).query('SELECT Id FROM app.Users WHERE Id = @id');
-        if (!existing.recordset.length) { failed.push({ userId, error: 'Người dùng không còn tồn tại' }); continue; }
         await replaceUserReportAccess(pool, userId, Array.isArray(entry.reportIds) ? entry.reportIds : []);
         invalidateUser(userId);
         applied++;

@@ -33,6 +33,18 @@ async function buildAccessMatrixExportFile(users, reports, accessByUserId) {
   return workbook.xlsx.writeBuffer();
 }
 
+// 2 báo cáo trùng Title -> không phân biệt được cột nào ứng với báo cáo nào
+// cả LÚC XUẤT (route export tự chọn Title làm tên cột) LẪN LÚC NHẬP LẠI
+// (parseAccessMatrixImportFile khớp cột theo đúng Title) — dùng CHUNG 1 hàm
+// ở cả 2 chiều, tránh lặp logic dễ lệch nhau (review phát hiện: trước đây
+// chỉ chặn ở route export, import-preview không chặn, cùng 1 rủi ro nhưng
+// chỉ vá được 1 nửa).
+function findDuplicateTitles(reportCatalog) {
+  const titleCounts = new Map();
+  for (const r of reportCatalog) titleCounts.set(r.title, (titleCounts.get(r.title) || 0) + 1);
+  return [...titleCounts.entries()].filter(([, c]) => c > 1).map(([t]) => t);
+}
+
 // reportCatalog = [{reportId, title}] CỦA ĐÚNG lúc này (route tự truy vấn
 // fresh rồi truyền vào) — hàm này CHỈ parse, KHÔNG đụng DB (giữ tách biệt
 // đúng tinh thần lib/stockAlertThresholdsUpload.js: DB matching luôn ở
@@ -45,6 +57,13 @@ async function parseAccessMatrixImportFile(buffer, reportCatalog) {
   if (!sheet) throw new Error('File không có sheet nào');
   if (sheet.rowCount > MAX_IMPORT_ROWS) {
     throw new Error(`File có ${sheet.rowCount} dòng, vượt giới hạn ${MAX_IMPORT_ROWS} dòng/lượt nhập — chia nhỏ file rồi nhập nhiều lượt`);
+  }
+
+  // Map dưới đây âm thầm chỉ GIỮ 1 reportId cho mỗi Title trùng (cái ghi
+  // sau đè cái trước) nếu không chặn trước — xem findDuplicateTitles() ở trên.
+  const duplicateTitles = findDuplicateTitles(reportCatalog);
+  if (duplicateTitles.length) {
+    throw new Error(`Có báo cáo trùng tên trong danh mục, không nhập lại được file ma trận (trùng tên gây nhầm lẫn khi khớp cột): ${duplicateTitles.join(', ')}`);
   }
 
   const titleToReportId = new Map(reportCatalog.map(r => [r.title, r.reportId]));
@@ -116,4 +135,4 @@ async function parseAccessMatrixImportFile(buffer, reportCatalog) {
   return { rows, unknownColumns, rowErrors };
 }
 
-module.exports = { buildAccessMatrixExportFile, parseAccessMatrixImportFile, MAX_IMPORT_ROWS };
+module.exports = { buildAccessMatrixExportFile, parseAccessMatrixImportFile, findDuplicateTitles, MAX_IMPORT_ROWS };
