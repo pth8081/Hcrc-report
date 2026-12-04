@@ -140,6 +140,33 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
   // trống STT cho dòng __isSubtotal, không đánh số nhầm dòng Tổng.
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
   if (rows.length) {
+    // Tóm tắt theo loại voucher (bản 12.9, theo yêu cầu người dùng —
+    // "đếm số lượng từng loại voucher là bao nhiêu" — xác nhận "loại" =
+    // ĐÚNG mệnh giá cột "Giá trị" (giaTri) ĐÃ có sẵn trên từng dòng, KHÔNG
+    // cần cột/nguồn dữ liệu mới, chỉ GROUP lại) — sắp xếp GIẢM DẦN theo
+    // mệnh giá cho dễ đọc. Đặt TRƯỚC dòng "Tổng cộng" chung — dùng CHUNG
+    // __isSubtotal (tô màu/in đậm, xem DataTable.jsx/exportExcel.js/
+    // exportPdf.js) nhưng KHÔNG gắn __isGrandTotal (chỉ dòng "Tổng cộng"
+    // CUỐI CÙNG mới là tổng chung thật sự).
+    const byLoai = new Map(); // mệnh giá (giaTri) -> {count, tong}
+    for (const r of rows) {
+      const key = typeof r.giaTri === 'number' ? r.giaTri : null;
+      let acc = byLoai.get(key);
+      if (!acc) { acc = { count: 0, tong: 0 }; byLoai.set(key, acc); }
+      acc.count += 1;
+      acc.tong += key || 0;
+    }
+    const loaiRows = [...byLoai.entries()]
+      .sort((a, b) => (b[0] ?? -Infinity) - (a[0] ?? -Infinity))
+      .map(([giaTri, acc]) => ({
+        soGiaoDich: giaTri === null
+          ? `Loại khác (${acc.count.toLocaleString('en-US')} giao dịch)`
+          : `Loại ${giaTri.toLocaleString('en-US')}đ (${acc.count.toLocaleString('en-US')} giao dịch)`,
+        giaTri: acc.tong,
+        __isSubtotal: true
+      }));
+    cappedRows.push(...loaiRows);
+
     const tongGiaTri = rows.reduce((sum, r) => sum + (typeof r.giaTri === 'number' ? r.giaTri : 0), 0);
     cappedRows.push({
       soGiaoDich: `Tổng cộng (${rows.length.toLocaleString('en-US')} giao dịch)`,
