@@ -165,8 +165,10 @@ function describeColumns() {
     { key: 'gapVsUth', label: 'GAP vs Ước thực hiện', width: 1.1 },
     { key: 'thucDatThangTruoc', label: '(M-1) Thực hiện', width: 1.1 },
     { key: 'tySoThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
-    { key: 'thucDatCungKyNamTruoc', label: '(N-1) Thực hiện cùng kỳ', width: 1.1 },
-    { key: 'tySoCungKyNamTruoc', label: '% +/- (N-1) cùng kỳ', width: 1, format: 'percent' }
+    // M = Month, Y = Year (bản 12.18, theo yêu cầu người dùng — mirror
+    // doanhThuMtdKeHoachRunner.js, xem chú thích đầy đủ ở đó).
+    { key: 'thucDatCungKyNamTruoc', label: '(Y-1) Thực hiện cùng kỳ', width: 1.1 },
+    { key: 'tySoCungKyNamTruoc', label: '% +/- (Y-1) cùng kỳ', width: 1, format: 'percent' }
   ];
 }
 

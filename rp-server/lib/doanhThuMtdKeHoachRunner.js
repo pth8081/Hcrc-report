@@ -200,10 +200,13 @@ function describeColumns() {
     { key: 'uocThucHienBanBuon', label: 'Ước thực hiện cuối tháng — Bán buôn', width: 1.2 },
     { key: 'uocThucHienTong', label: 'Ước thực hiện cuối tháng — Tổng', width: 1.2 },
     { key: 'gapVsUth', label: 'GAP vs Ước thực hiện', width: 1.1 },
+    // (M-1)/(Y-1) — M = Month, Y = Year (bản 12.18, theo yêu cầu người
+    // dùng — ĐÚNG chuẩn tiếng Anh, trước đó dùng "N" (viết tắt tiếng Việt
+    // "Năm") không nhất quán với "M" (Month) đã dùng ngay cột trước).
     { key: 'thucDatThangTruoc', label: '(M-1) Thực hiện', width: 1.1 },
     { key: 'tySoThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
-    { key: 'thucDatCungKyNamTruoc', label: '(N-1) Thực hiện cùng kỳ', width: 1.1 },
-    { key: 'tySoCungKyNamTruoc', label: '% +/- (N-1) cùng kỳ', width: 1, format: 'percent' }
+    { key: 'thucDatCungKyNamTruoc', label: '(Y-1) Thực hiện cùng kỳ', width: 1.1 },
+    { key: 'tySoCungKyNamTruoc', label: '% +/- (Y-1) cùng kỳ', width: 1, format: 'percent' }
   ];
 }
 

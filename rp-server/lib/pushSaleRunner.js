@@ -41,16 +41,20 @@ function recapColumns() {
     { key: 'tyLeDauTuNcc', label: 'Tỷ lệ đầu tư NCC', format: 'percent' },
     { key: 'doanhSoM', label: 'Doanh số M' },
     { key: 'doanhSoM1', label: 'Doanh số M-1' },
-    { key: 'doanhSoN1', label: 'Doanh số N-1' },
+    // doanhSoN1/loiNhuanN1/... (field nội bộ, GIỮ NGUYÊN) hiển thị nhãn
+    // "Y-1" (bản 12.18, theo yêu cầu người dùng) — M = Month, Y = Year,
+    // ĐÚNG chuẩn tiếng Anh, thay cho "N" (viết tắt "Năm" tiếng Việt) lệch
+    // với "M" (Month) đã dùng ngay cột trước.
+    { key: 'doanhSoN1', label: 'Doanh số Y-1' },
     { key: 'phanTramDoanhSoSoKeHoach', label: '% Doanh số M so Kế hoạch', format: 'percent' },
     { key: 'phanTramDoanhSoSoM1', label: '%Doanh số so M-1', format: 'percent' },
-    { key: 'phanTramDoanhSoSoN1', label: '%Doanh số so N-1', format: 'percent' },
+    { key: 'phanTramDoanhSoSoN1', label: '%Doanh số so Y-1', format: 'percent' },
     { key: 'loiNhuanM', label: 'Lợi nhuận M' },
     { key: 'loiNhuanM1', label: 'Lợi nhuận M-1' },
-    { key: 'loiNhuanN1', label: 'Lợi nhuận N-1' },
+    { key: 'loiNhuanN1', label: 'Lợi nhuận Y-1' },
     { key: 'phanTramLoiNhuanSoKeHoach', label: '% Lợi nhuận M so Kế hoạch', format: 'percent' },
     { key: 'phanTramLoiNhuanSoM1', label: '%Lợi nhuận so M-1', format: 'percent' },
-    { key: 'phanTramLoiNhuanSoN1', label: '%Lợi nhuận so N-1', format: 'percent' }
+    { key: 'phanTramLoiNhuanSoN1', label: '%Lợi nhuận so Y-1', format: 'percent' }
   ];
 }
 
@@ -147,14 +151,16 @@ function byItemColumns() {
     { key: 'soLuongM1', label: 'Số lượng M-1' },
     { key: 'doanhThuM1', label: 'Doanh số M-1' },
     { key: 'loiNhuanM1', label: 'Lợi nhuận M-1' },
-    { key: 'soLuongN1', label: 'Số lượng N-1' },
-    { key: 'doanhThuN1', label: 'Doanh số N-1' },
-    { key: 'loiNhuanN1', label: 'Lợi nhuận N-1' },
+    // Y-1 (bản 12.18, theo yêu cầu người dùng) — mirror ĐÚNG phía trên
+    // (M = Month, Y = Year).
+    { key: 'soLuongN1', label: 'Số lượng Y-1' },
+    { key: 'doanhThuN1', label: 'Doanh số Y-1' },
+    { key: 'loiNhuanN1', label: 'Lợi nhuận Y-1' },
     { key: 'phanTramSlThucHien', label: '%SL Thực hiện/KH', format: 'percent' },
     { key: 'chenhLechDoanhSoM1', label: 'Chênh lệch Doanh số (so M-1)' },
     { key: 'chenhLechLoiNhuanM1', label: 'Chênh lệch Lợi nhuận (so M-1)' },
-    { key: 'chenhLechDoanhSoN1', label: 'Chênh lệch Doanh số (so N-1)' },
-    { key: 'chenhLechLoiNhuanN1', label: 'Chênh lệch Lợi nhuận (so N-1)' }
+    { key: 'chenhLechDoanhSoN1', label: 'Chênh lệch Doanh số (so Y-1)' },
+    { key: 'chenhLechLoiNhuanN1', label: 'Chênh lệch Lợi nhuận (so Y-1)' }
   ];
 }
 

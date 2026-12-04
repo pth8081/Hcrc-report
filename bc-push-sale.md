@@ -10,8 +10,8 @@ BÁN LẺ thực tế đã đồng bộ, so sánh 3 kỳ:
   1 tháng hay 1 khoảng ngày bất kỳ đều dùng CHUNG 1 bộ lọc này).
 - **M-1** — kỳ liền TRƯỚC M, CÙNG số ngày (vd M = 26-30/11 (5 ngày) thì
   M-1 = 21-25/11).
-- **N-1** — ĐÚNG khoảng ngày này của NĂM TRƯỚC (vd M = 26-30/11/2026 thì
-  N-1 = 26-30/11/2025).
+- **Y-1** — ĐÚNG khoảng ngày này của NĂM TRƯỚC (vd M = 26-30/11/2026 thì
+  Y-1 = 26-30/11/2025).
 
 Xem được 2 sheet (chọn qua bộ lọc "Chọn sheet"), và xuất gộp CẢ 2 sheet vào
 1 file Excel (nút "Xuất Excel (tất cả sheet)", giống "BRG Weekly Post"):
@@ -33,18 +33,18 @@ thì để TRỐNG (không chia cho 0, không hiện `0%` gây hiểu nhầm):
   bản 12.17, theo yêu cầu người dùng — đối chiếu đúng file mẫu thật) =
   Doanh số M ÷ Doanh số kế hoạch (tương tự Lợi nhuận M ÷ Lợi nhuận kế
   hoạch) — **TỶ LỆ HOÀN THÀNH TRỰC TIẾP**, giống hệt công thức
-  `%SL Thực hiện/KH` bên dưới, KHÁC HẲN 2 cột `%so M-1`/`so N-1` ngay sau
+  `%SL Thực hiện/KH` bên dưới, KHÁC HẲN 2 cột `%so M-1`/`so Y-1` ngay sau
   đây (so sánh CHÊNH LỆCH kỳ, không phải % hoàn thành kế hoạch).
-- `%Doanh số so M-1`/`so N-1` = (Doanh số M − Doanh số kỳ so sánh) ÷ Doanh
-  số kỳ so sánh (tương tự cho `%Lợi nhuận so M-1`/`so N-1`).
+- `%Doanh số so M-1`/`so Y-1` = (Doanh số M − Doanh số kỳ so sánh) ÷ Doanh
+  số kỳ so sánh (tương tự cho `%Lợi nhuận so M-1`/`so Y-1`).
 - `%SL Thực hiện/KH` (sheet "Theo mã hàng") = Số lượng M ÷ SL dự kiến bán.
 - 4 cột "Chênh lệch ..." (sheet "Theo mã hàng") là **hiệu số thường** (M
   trừ kỳ so sánh), KHÔNG phải tỷ lệ.
 
 **Thứ tự + tên cột sheet "Recap" (bản 12.17)** — đối chiếu ĐÚNG file mẫu
 thật đơn vị gửi ("Push-Sale-chiến dịch...xlsx"): khối "Doanh số" gồm ĐỦ
-3 cột Doanh số M/M-1/N-1 RỒI MỚI tới 3 cột `%` (so Kế hoạch/so M-1/so
-N-1) ngay sau — KHÔNG tách 3 cột `%Doanh số` ra cuối bảng như bản 12.4
+3 cột Doanh số M/M-1/Y-1 RỒI MỚI tới 3 cột `%` (so Kế hoạch/so M-1/so
+Y-1) ngay sau — KHÔNG tách 3 cột `%Doanh số` ra cuối bảng như bản 12.4
 ban đầu; khối "Lợi nhuận" theo ĐÚNG cấu trúc tương tự. Nhãn cột cũng đổi
 theo file mẫu: "Doanh số dự kiến"/"Lợi nhuận dự kiến"/"% Lợi nhuận dự
 kiến" (bản 12.4) → "Doanh số kế hoạch"/"Lợi nhuận kế hoạch"/"% Lợi nhuận
@@ -69,7 +69,7 @@ cùng lớp vấn đề đã gặp ở "BRG Weekly Post", xem `lib/pushSaleCore.
 
 **KHÔNG có VIEW/ETL job mới nào cho báo cáo này** — nếu domain
 `doanhthu_sku_nganhhang` chưa đồng bộ xong (job lỗi/chưa chạy), báo cáo này
-cũng sẽ thiếu số liệu thực tế M/M-1/N-1 (chỉ tiêu admin nhập vẫn hiện bình
+cũng sẽ thiếu số liệu thực tế M/M-1/Y-1 (chỉ tiêu admin nhập vẫn hiện bình
 thường, cột thực tế về 0).
 
 ## 3. Các bước triển khai (theo đúng thứ tự)
@@ -108,8 +108,8 @@ Sheet "Recap (theo Ngành hàng)" — tổng từng ngành hàng phải khớp t
 dồn các mã hàng thuộc đúng ngành hàng đó ở sheet "Theo mã hàng"; dòng
 "Tổng" cuối bảng phải khớp tổng tất cả ngành hàng.
 
-Đổi "Khoảng ngày áp dụng (M)" sang 1 khoảng khác — cột M-1/N-1 phải tự đổi
-theo đúng công thức ở mục 1 (M-1 = liền trước cùng số ngày, N-1 = đúng
+Đổi "Khoảng ngày áp dụng (M)" sang 1 khoảng khác — cột M-1/Y-1 phải tự đổi
+theo đúng công thức ở mục 1 (M-1 = liền trước cùng số ngày, Y-1 = đúng
 ngày này năm trước), KHÔNG đổi theo M.
 
 Nút "Xuất Excel (tất cả sheet)" phải ra 1 file `.xlsx` có ĐỦ 2 sheet

@@ -37,11 +37,11 @@ Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 | Ước thực hiện cuối tháng | Bán lẻ / Bán buôn / Tổng | Bán lẻ, Bán buôn: nhập tay (TUỲ CHỌN, mới bản 11.52 — số NHẬN ĐỊNH kinh doanh của QLKV, không tính tự động được). Tổng = Bán lẻ + Bán buôn |
 | — | GAP vs Ước thực hiện (= Thực đạt − Ước thực hiện Tổng) | Tính tự động (mới bản 11.52) |
 | (M-1) | Thực hiện / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 tháng (mới bản 11.52) |
-| (N-1) | Thực hiện cùng kỳ / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 năm |
+| (Y-1) | Thực hiện cùng kỳ / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 năm |
 
 **Khoảng ngày MTD (bản 11.35)** — cả khi xem trên web VÀ xuất Excel/PDF,
 báo cáo hiện thêm 1 dòng `periodLabel` ngay dưới tiêu đề, ghi rõ khoảng
-MTD đang xem + khoảng (M-1)/(N-1) tương ứng.
+MTD đang xem + khoảng (M-1)/(Y-1) tương ứng.
 
 **⚠️ PHẠM VI v1 (bản 11.52) — CHƯA làm, có cân nhắc rõ lý do** (xem
 VERSION.md bản 11.52 cho đầy đủ):
@@ -60,7 +60,7 @@ VERSION.md bản 11.52 cho đầy đủ):
 
 ## 2. Nguồn dữ liệu
 
-### 2a. "Thực đạt" Tổng + so (M-1)/(N-1) — domain ĐÃ CÓ `doanhthu_chinhanh`
+### 2a. "Thực đạt" Tổng + so (M-1)/(Y-1) — domain ĐÃ CÓ `doanhthu_chinhanh`
 
 Dùng CHUNG domain gốc đang phục vụ 4 báo cáo "Doanh thu cuối ngày"
 LDTD/HCRC (xem "báo cáo doanh thu cuối ngày.md") — KHÔNG cần VIEW/job mới.
@@ -150,7 +150,7 @@ LFL.
    thị — xác nhận ĐÚNG các cột đó + "GAP vs Ước thực hiện" có số ở ĐÚNG
    siêu thị vừa nhập, các siêu thị khác vẫn "—".
 6. Xác nhận cột "(M-1) Thực hiện"/"% +/-" có số (so với cùng khoảng ngày
-   tháng trước) và "(N-1)" vẫn đúng như trước (không bị đổi do refactor).
+   tháng trước) và "(Y-1)" vẫn đúng như trước (không bị đổi do refactor).
 7. Vào "Siêu thị NSO", thêm 1 mã Điểm mới — mở lại báo cáo, xác nhận mã đó
    chuyển từ dòng "LFL" sang được TÍNH vào dòng "NSO" (và dòng "LFL" giảm
    tương ứng).

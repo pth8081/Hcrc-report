@@ -4,7 +4,7 @@ Tài liệu triển khai riêng cho báo cáo MỚI (bản 11.72, theo yêu cầ
 dùng — "Thêm phần báo cáo doanh thu ngành hàng theo TMD của vận hành").
 **MIRROR CẤU TRÚC** báo cáo "Theo dõi doanh thu MTD theo kế hoạch"
 (`bc-doanhthu-mtd-all`, xem `bc-doanhthu-mtd-ke-hoach.md` — ĐỌC file đó
-TRƯỚC để hiểu bối cảnh/công thức MTD/so M-1/N-1 đầy đủ, tài liệu này chỉ
+TRƯỚC để hiểu bối cảnh/công thức MTD/so M-1/Y-1 đầy đủ, tài liệu này chỉ
 nêu ĐIỂM KHÁC), **CHỈ ĐỔI TRỤC** từ SIÊU THỊ sang NGÀNH HÀNG.
 
 ## 1. Báo cáo này làm gì
@@ -18,7 +18,7 @@ VERSION.md bản 12.16).
 
 **KHÁC báo cáo gốc** (xem `bc-doanhthu-mtd-ke-hoach.md` mục 1 cho đầy đủ ý
 nghĩa từng cột còn lại — Chỉ tiêu/Thực đạt/% hoàn thành/GAP 80%/Ước thực
-hiện cuối tháng/so M-1-N-1):
+hiện cuối tháng/so M-1-Y-1):
 - **KHÔNG có NSO/LFL** — khái niệm phân loại SIÊU THỊ, không áp dụng cho
   trục ngành hàng.
 - **KHÔNG có "Bill"** — số giao dịch (domain `giaodich_chinhanh`) không có
@@ -42,7 +42,7 @@ hiện cuối tháng/so M-1-N-1):
 
 ## 2. Nguồn dữ liệu
 
-### 2a. "Thực đạt" (Bán lẻ/Bán buôn/Tổng) + so (M-1)/(N-1) — domain ĐÃ CÓ `doanhthu_nganhhang`
+### 2a. "Thực đạt" (Bán lẻ/Bán buôn/Tổng) + so (M-1)/(Y-1) — domain ĐÃ CÓ `doanhthu_nganhhang`
 
 CÙNG domain đang phục vụ `bc-doanhthu-mtd-all` mục 2b (xem
 `bc-doanhthu-mtd-ke-hoach.md`) — KHÔNG cần VIEW/job mới. 1 dòng/siêu thị/
@@ -110,7 +110,7 @@ etl-admin (nút "Tải file mẫu"), KHÔNG dùng lại file cũ.
    = TỔNG chỉ tiêu đã nhập của MỌI siêu thị cho ngành hàng đó (nhập thêm 1
    siêu thị khác CÙNG ngành hàng → số phải TĂNG THÊM đúng phần mới nhập).
 5. Xác nhận cột "(M-1) Thực hiện"/"% +/-" có số (so với cùng khoảng ngày
-   tháng trước) và "(N-1)" tương tự so cùng kỳ năm trước.
+   tháng trước) và "(Y-1)" tương tự so cùng kỳ năm trước.
 
 **Bản 11.94 — SỬA LỖI THẬT: note file mẫu Chỉ tiêu sai "để trống
 MaSieuThi"** — domain này (`sales-targets-doanhthu-nganhhang-mtd`) BẮT
