@@ -14,6 +14,44 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.14 — SỬA LỖI THẬT: "Báo cáo chân dung khách hàng" không ra Tên/SĐT (nguồn tra danh tính sai bảng từ bản 12.8)
+
+**Bối cảnh**: xem VERSION.md mục 12.14 — điều tra xác nhận `dbo.PMCRDCODE`
+(nguồn tra danh tính từ bản 12.8) là bảng SAI hoàn toàn (0% join với mã
+thẻ thật), đổi sang `dbo.CRD_INFO` (100% join được).
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy LẠI `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Thẻ khách hàng (DSMART16 trung tâm).sql`
+   trên `DSMART16` — đổi nguồn VIEW `vw_TheKhachHang` từ `dbo.PMCRDCODE`
+   sang `dbo.CRD_INFO` (`CREATE OR ALTER`, an toàn chạy lại). File đã kèm
+   sẵn các câu kiểm tra nhanh (join rate với STRANS, kiểm tra trùng
+   CARD_ID) — chạy thử trước khi qua bước 3.
+3. ⚠️ **BẮT BUỘC, KHÔNG được bỏ qua** — vào etl-admin → "Đồng bộ", tìm job
+   **"Thẻ khách hàng - Live (DSMART16)"**, bấm **"Chạy thử"** để đồng bộ
+   lại NGAY. Job này chỉ chạy cron 1 lần/tuần (Chủ nhật 4h20 sáng) — nếu
+   bỏ qua bước này, `dwh.ReportFacts` vẫn giữ dữ liệu CŨ (sai) tối đa 7
+   ngày, báo cáo tiếp tục hiện "(Chưa xác định)" cho gần như toàn bộ
+   khách hàng dù VIEW đã sửa đúng từ bước 2. AN TOÀN chạy lại bất kỳ lúc
+   nào (job snapshot danh mục, không phải dữ liệu lịch sử nhạy cảm như 4
+   báo cáo "Doanh thu cuối ngày").
+4. `pm2 restart hcrc-rp-server` (nạp `lib/customerProfileCore.js`/
+   `lib/customerProfileRunner.js` đã sửa — gộp
+   `resolveCustomerIdentity()` dùng chung 2 sheet).
+
+**Kiểm tra sau triển khai**: mở "Báo cáo chân dung khách hàng" (menu "Báo
+cáo MKT") sau khi job ở bước 3 chạy xong — cột "Tên khách hàng"/"Số điện
+thoại" phải ra đúng tên thật cho phần lớn khách hàng (không còn trống
+trơn/"(Chưa xác định)" tràn lan như trước), đối chiếu vài khách hàng quen
+thuộc để xác nhận đúng Tên/SĐT thật.
+
+**KHÔNG cần xoá dữ liệu CŨ trong `dwh.ReportFacts`** trước khi chạy bước
+3 — ~320.000 dòng tra theo PMCRDCODE sai nằm KHÁC không gian khoá `CardId`
+(format `AA.../C3.../C4...`) với dữ liệu đúng từ CRD_INFO/STRANS (format
+`E1...`), không đụng/ghi đè lẫn nhau, vô hại.
+
+---
+
 ## 12.13 — etl-admin: đồng bộ tài khoản HCRC Workspace (mirror rp-server) + Ma trận quyền báo cáo Xuất/Nhập Excel + Kích hoạt hàng loạt (cả 2 app)
 
 **Bối cảnh**: xem VERSION.md mục 12.13. 3 phần ĐỘC LẬP, triển khai được

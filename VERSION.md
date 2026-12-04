@@ -52,6 +52,38 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.14 — SỬA LỖI THẬT: "Báo cáo chân dung khách hàng" không ra Tên/SĐT (nguồn tra danh tính sai bảng từ bản 12.8)
+
+**Sự cố production**: người dùng báo cột "Tên khách hàng"/"Số điện thoại"
+trống trơn ở gần như MỌI dòng, cả 2 sheet Chi tiết/Tổng hợp. Điều tra thật
+(chạy SQL trực tiếp trên `DSMART16`, nhiều vòng đối chiếu cùng người dùng)
+xác nhận `dbo.PMCRDCODE` — bảng dùng tra CARD_ID→CUST_ID từ bản 12.8 — là
+1 bảng/chương trình thẻ HOÀN TOÀN KHÁC, **0% JOIN được** với mã thẻ thật
+dùng ở quầy thu ngân (`dbo.STRANS.CARD_ID`), kể cả giao dịch từ 2020 —
+không phải lỗi sync lag hay lô thẻ mới, mà SAI BẢNG NGAY TỪ ĐẦU. Đổi
+nguồn sang `dbo.CRD_INFO` (xác nhận **100% JOIN được** qua test thật).
+
+Xem đầy đủ quá trình điều tra + công thức + bước kiểm tra tại
+`bc-chan-dung-khach-hang.md` mục 2.1 và chú thích đầu file
+`deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Thẻ khách hàng (DSMART16 trung tâm).sql`.
+
+Nhân tiện sửa thêm (phát hiện qua review độc lập bắt buộc trước merge,
+theo quy ước mới nhất của dự án):
+- VIEW thêm khử trùng `ROW_NUMBER()` theo `CardId` — phòng `CRD_INFO` có
+  >1 dòng/1 CARD_ID (chưa kiểm chứng được tuyệt đối trên toàn bộ 537.273
+  dòng), tránh VIEW nhân đôi dòng rồi job ETL chọn NHẦM khách hàng một
+  cách ÂM THẦM khi đụng UNIQUE constraint ở `dwh.ReportFacts`.
+- Gộp logic "chưa tra được danh tính thì hiện gì" (Tên/SĐT →
+  `(Chưa xác định)`, Mã khách hàng → tạm dùng Mã thẻ) về 1 hàm DUY NHẤT
+  `resolveCustomerIdentity()` ở `rp-server/lib/customerProfileCore.js` —
+  trước đó 2 sheet Chi tiết/Tổng hợp tự lặp lại logic này riêng, có thể
+  lệch nhau nếu sửa 1 nơi quên nơi kia (đúng lớp lỗi gây ra sự cố này).
+
+**Triển khai**: xem `bc-chan-dung-khach-hang.md` mục 3.2 — LƯU Ý bước bắt
+buộc bấm "Chạy thử" job đồng bộ `the_khach_hang` ở etl-admin NGAY sau khi
+deploy VIEW mới (job này chỉ chạy cron 1 lần/tuần, nếu bỏ qua bước này
+báo cáo vẫn trống tối đa 7 ngày dù VIEW đã sửa đúng).
+
 ## 12.13 — etl-admin: đồng bộ tài khoản HCRC Workspace (mirror rp-server) + Ma trận quyền báo cáo Xuất/Nhập Excel + Kích hoạt hàng loạt (cả 2 app)
 
 Theo yêu cầu người dùng, gửi demo trước, xác nhận "Bạn thực hiện đi nhé"
