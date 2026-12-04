@@ -168,6 +168,30 @@ bước 14/17 cần domain/measure có SẴN mới chạy lại ETL ở bước 
 (bước 10) — báo cáo `bc-chan-dung-khach-hang` không đổi đăng ký, chỉ đổi
 cột hiển thị trong code runner.
 
+⚠️ **CẢNH BÁO — bước 16/17 KHÔNG đủ để "Lợi nhuận trong kỳ" đúng số ngay,
+ĐỌC KỸ trước khi coi bước 14-22 là xong**: 2 job đồng bộ domain
+`khach_hang_giao_dich` dùng watermark tăng dần (`WHERE UpdatedAt >=
+watermark`, xem `etl/lib/tableSyncEngine.js`) — bước 16/17 chỉ đổi CẤU
+HÌNH job (đọc thêm measure `LoiNhuan` cho lượt quét TIẾP THEO), KHÔNG tự
+quay lại lấy bù `LoiNhuan` cho các bill ĐÃ nằm sẵn trong `dwh.ReportFacts`
+TRƯỚC thời điểm chạy bước 16/17 — Measures JSON của các dòng đó mãi mãi
+THIẾU key `LoiNhuan`, nên "Lợi nhuận trong kỳ"/"%Tỷ lệ lợi nhuận" đọc ra
+**0** cho MỌI khoảng ngày đã đồng bộ trước đó (CÙNG LỚP lỗi đã gặp thật ở
+bản 9.96 khi thêm số đo mới vào 1 domain đang sống — xem
+`etl/scripts/resyncDoanhThuNganhHangLichSu.js`).
+
+| # | Việc | Ai làm |
+|---|---|---|
+| 23 | `node etl/scripts/resyncKhachHangGiaoDichWatermark.js` (xem trước, KHÔNG đổi gì) rồi `node etl/scripts/resyncKhachHangGiaoDichWatermark.js --confirm` (thực sự reset watermark domain `khach_hang_giao_dich` về EPOCH) để 2 job quét lại TOÀN BỘ, lấy bù `LoiNhuan` cho dữ liệu đã đồng bộ trước đó — **CHỈ chạy SAU KHI đã xong bước 16/17** (job phải đang đọc đúng `["DoanhSo","LoiNhuan"]` trước khi quét lại, không thì quét lại cũng vô ích) | Admin etl-admin / IT-Dev |
+
+**Lưu ý khi chạy bước 23 trên production**: job "Live" quét lại nhanh
+(vài phút, chỉ vài tháng gần đây); job "Lịch sử" (DSMART16_EOM) quét lại
+~93 bảng `STRANS_YYYYMM`/`STRANS_EOM` CÓ THỂ MẤT VÀI GIỜ. Không mất dữ
+liệu (MERGE idempotent — Doanh số/ngày giao dịch vẫn đúng như trước)
+nhưng "Lợi nhuận trong kỳ" của khoảng ngày CHƯA quét lại tới sẽ tạm hiện
+0 trong lúc chờ — nên chạy ngoài giờ cao điểm xem "Báo cáo chân dung
+khách hàng" và báo trước cho phòng MKT nếu chạy giờ hành chính.
+
 ## 4. Cách kiểm tra sau khi triển khai xong
 
 Mở "Báo cáo chân dung khách hàng" (menu "Báo cáo MKT") — sheet "Chi tiết"

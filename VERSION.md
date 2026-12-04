@@ -82,6 +82,16 @@ chân dung khách hàng" (`bc-chan-dung-khach-hang`, xem chi tiết đầy đủ
   `tongHopColumns()` (dùng chung cho cả sheet "Tổng hợp" và mọi sheet
   "Hạng - X").
 
+**Sửa bổ sung (phát hiện qua review độc lập)** — bước 16/17 (chạy lại
+`seedKhachHangGiaoDichSync.js`/`...HistorySync.js`) chỉ đổi CẤU HÌNH job,
+KHÔNG tự lấy bù `LoiNhuan` cho bill ĐÃ đồng bộ TRƯỚC thời điểm đó (watermark
+tăng dần, không tự quay lại — CÙNG LỚP lỗi đã gặp ở bản 9.96) — "Lợi nhuận
+trong kỳ" sẽ đọc ra 0 cho mọi khoảng ngày đã đồng bộ cũ nếu bỏ qua bước
+này. Thêm script `etl/scripts/resyncKhachHangGiaoDichWatermark.js`
+(dry-run mặc định, `--confirm` mới thực sự reset watermark domain
+`khach_hang_giao_dich` về EPOCH) + bước 23 (mục 3.1, cảnh báo rõ) trong
+`bc-chan-dung-khach-hang.md`.
+
 ## 12.11 — Thêm dòng "Tổng cộng" cho các báo cáo có giá trị tiền còn thiếu
 
 Theo yêu cầu người dùng — rà soát toàn bộ báo cáo có cột giá trị tiền,
