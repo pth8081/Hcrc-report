@@ -374,6 +374,45 @@ function resolveRequestedRange(filterValues) {
   return { from: day, to: day };
 }
 
+// formatDateVN — bản copy cục bộ (KHÔNG import từ lib/reportTitleDate.js dù
+// hàm đó y hệt) — lib/reportTitleDate.js TỰ require('./compositeReportRunner')
+// (lấy resolveRequestedRange() ở trên) nên import ngược lại ở ĐÂY sẽ tạo
+// VÒNG LẶP require (circular dependency): tuỳ module nào được require TRƯỚC,
+// 1 trong 2 phía sẽ nhận object exports RỖNG lúc còn dở dang nạp (Node trả
+// về bản exports hiện có tại THỜI ĐIỂM require, không đợi nạp xong), khiến
+// `formatDateVN` hoặc `resolveRequestedRange` thành `undefined` NGẦM — lỗi
+// rất khó phát hiện (chỉ lộ ra khi gọi tới, không lỗi lúc require). ĐÚNG quy
+// ước đã dùng ở NHIỀU runner khác (doanhThuMtdKeHoachRunner.js/
+// kinhDoanhTuanRunner.js/khachHangTuanRunner.js/
+// doanhThuNganhHangMtdKeHoachRunner.js) — mỗi file TỰ chứa bản copy nhỏ này
+// thay vì import, tránh đúng rủi ro vòng lặp trên.
+function formatDateVN(iso) {
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+// buildCompositePeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề
+// các báo cáo đều phải thể hiện lấy từ khoảng thời gian nào đến khoảng thời
+// gian nào") — mọi báo cáo SourceType='composite' ĐỀU có khái niệm 1 khoảng
+// ngày rõ ràng (requestedRange, luôn có giá trị — resolveRequestedRange() ở
+// trên mặc định "hôm nay" khi bỏ trống bộ lọc, KHÁC hẳn ý nghĩa "không lọc"
+// của báo cáo 'directDb' thường, xem lib/reportRunner.js:buildDirectDbPeriodLabel())
+// — nên LUÔN tính được periodLabel, không cần kiểm tra "có bộ lọc dateRange
+// không" như directDb. BỎ QUA khi `exportTitle` (hoặc `title` nếu không có
+// exportTitle) đã dùng token "{ngayBaoCao}" — ĐÚNG lý do/vị trí đã sửa ở
+// lib/reportRunner.js:buildDirectDbPeriodLabel() (token luôn nằm ở
+// exportTitle, không phải title — xem rp-server/scripts/seedLdtdHcrcReports.js/
+// seedTop5ChiNhanhReports.js/seedNganhHangReports.js, 3 nơi ĐANG dùng
+// SourceType='composite' KÈM token này) — tránh lặp lại ngày 2 lần ở tiêu đề
+// xuất Excel/PDF.
+function buildCompositePeriodLabel(definition, range) {
+  const titleWithToken = definition.exportTitle || definition.title;
+  if (titleWithToken?.includes('{ngayBaoCao}')) return null;
+  return range.from === range.to
+    ? `Dữ liệu ngày ${formatDateVN(range.from)}`
+    : `Dữ liệu từ ${formatDateVN(range.from)} đến ${formatDateVN(range.to)}`;
+}
+
 function eventDateKey(eventDate) {
   if (eventDate instanceof Date) return eventDate.toISOString().slice(0, 10);
   return String(eventDate).slice(0, 10);
@@ -807,6 +846,7 @@ async function runCompositeReport(definition, filterValues = {}) {
   }
   warnUnknownFormulaFields(definition);
   const requestedRange = resolveRequestedRange(filterValues);
+  const periodLabel = buildCompositePeriodLabel(definition, requestedRange);
 
   // Chạy TẤT CẢ khối song song — Promise.all giữ nguyên đúng thứ tự kết quả
   // theo definition.blocks (không phải thứ tự khối nào resolve trước), nên
@@ -958,7 +998,7 @@ async function runCompositeReport(definition, filterValues = {}) {
       return (va - vb) * rankDir;
     }).slice(0, limit);
     const rows = ranked.map((r, i) => ({ ...projectCompositeRow(r, visibleColumns), stt: i + 1 }));
-    return { columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null };
+    return { columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel };
   }
 
   if (!definition.groupBy) {
@@ -985,7 +1025,7 @@ async function runCompositeReport(definition, filterValues = {}) {
       });
     }
     const flatRows = assignSttIfPresent(sortedRows.map(r => projectCompositeRow(r, visibleColumns)), columns);
-    return { columns, rows: flatRows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null };
+    return { columns, rows: flatRows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel };
   }
 
   const { field, groups = [], grandTotalLabel, labelColumn, sortBy, excludeValues = [] } = definition.groupBy;
@@ -1043,7 +1083,7 @@ async function runCompositeReport(definition, filterValues = {}) {
 
   // columnGroups (bản 8.53) — xem chú thích ở lib/reportRunner.js, cùng lý
   // do an toàn để lộ.
-  return { columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null };
+  return { columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel };
 }
 
 // fetchAllReportRows/remapEntityCode (bản 9.63) — lộ thêm cho

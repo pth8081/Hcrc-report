@@ -6,6 +6,7 @@
 const { getPool } = require('../db');
 const { loadPushSaleData, listCampaigns, pctOrNull } = require('./pushSaleCore');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { formatDateVN } = require('./reportTitleDate');
 
 function requireCampaignAndRange(filterValues) {
   const campaignId = Number(filterValues && filterValues.campaignId);
@@ -13,6 +14,15 @@ function requireCampaignAndRange(filterValues) {
   const eventDate = filterValues.eventDate;
   if (!eventDate || !eventDate.from || !eventDate.to) throw new Error('Thiếu "Khoảng ngày áp dụng (M)"');
   return { campaignId, from: eventDate.from, to: eventDate.to };
+}
+
+// buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
+// cáo đều phải thể hiện khoảng thời gian") — "Khoảng ngày áp dụng (M)" LUÔN
+// bắt buộc (requireCampaignAndRange() ném lỗi nếu thiếu). Báo cáo này không
+// khai exportTitle/token "{ngayBaoCao}" nào — an toàn tính luôn, không cần
+// kiểm tra trùng lặp.
+function buildPeriodLabel(from, to) {
+  return from === to ? `Dữ liệu ngày ${formatDateVN(from, '/')}` : `Dữ liệu từ ${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}`;
 }
 
 // SỬA bản 12.17 (theo yêu cầu người dùng, đối chiếu ĐÚNG file mẫu thật
@@ -132,7 +142,7 @@ async function runPushSaleRecap(definition, filterValues) {
   }
 
   assignSttIfPresent(rows, columns);
-  return { columns, rows };
+  return { columns, rows, periodLabel: buildPeriodLabel(from, to) };
 }
 
 function byItemColumns() {
@@ -192,7 +202,7 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
-  return { columns, rows: cappedRows, warnings };
+  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
 }
 
 const PUSH_SALE_SHEET_OPTIONS = [

@@ -14,6 +14,31 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.21 — Thêm "khoảng thời gian dữ liệu" (periodLabel) cho 9 báo cáo dùng runner riêng
+
+**Bối cảnh**: xem VERSION.md mục 12.21 — chỉ sửa code
+(`lib/compositeReportRunner.js`/`lib/customerProfileRunner.js`/
+`lib/pushSaleRunner.js`/`lib/voucherThuHoiRunner.js`/
+`lib/purchaseOrderRunner.js`/`lib/nganhHangBrgRunner.js`/
+`lib/doanhThuTongHopHcrcRunner.js`/`lib/dioNganhHangRunner.js`/
+`lib/topSellingZeroStockRunner.js`/`lib/reportTitleDate.js`/
+`lib/reportRunner.js`), không đổi schema CSDL. Hoàn tất Phần 3/3 (Phần
+1-2 xem bản 12.19).
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (nạp toàn bộ 11 file đã sửa).
+
+**Kiểm tra**: mở lần lượt vài báo cáo đại diện mỗi nhóm — "Chân dung khách
+hàng", "Báo cáo Push Sale", "Báo cáo thu hồi Voucher", 1 trong 6 báo cáo
+"Mua hàng", "Doanh thu theo ngành hàng", "Doanh thu tổng hợp", "DIO theo
+ngành hàng", "Top bán chạy đang tồn kho = 0", và 1 báo cáo bất kỳ
+`SourceType='composite'` (vd "Báo cáo nhanh doanh thu chi nhánh") — phải
+thấy dòng chữ nhỏ thể hiện khoảng thời gian ngay dưới tiêu đề trên web.
+Với báo cáo đã có ngày trong tiêu đề xuất Excel/PDF (vd 2 báo cáo "Doanh
+thu theo ngành hàng", 2 báo cáo "Doanh thu tổng hợp", 6 báo cáo "Mua
+hàng") — xuất thử, xác nhận tiêu đề tài liệu chỉ hiện ngày ĐÚNG 1 LẦN.
+
 ## 12.20 — SỬA LỖI THẬT: file mẫu + file xuất lại "Chỉ tiêu Doanh thu MTD theo kế hoạch" thiếu 7 cột tuỳ chọn
 
 **Bối cảnh**: xem VERSION.md mục 12.20 — chỉ sửa code (`etl/server.js`),

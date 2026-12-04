@@ -109,6 +109,14 @@ const { getPool } = require('../db');
 const { runReport, projectColumns, describeColumns } = require('./reportEngine');
 const { loadDiemStkMapping, buildBuIdLookup, buildStkIdLookup } = require('./diemStkMapping');
 const { assignSttIfPresent } = require('./reportCellFormat');
+// buildDateRangeFilterPeriodLabel (bản 12.22, dùng chung — xem
+// lib/reportTitleDate.js) — báo cáo này dùng CHUNG lib/reportEngine.js:
+// runReport() để chạy filter dateRange (xem fetchAllReportRows() dưới
+// đây), ĐÚNG cùng ý nghĩa "bỏ trống = không lọc theo ngày, hiện mọi dữ
+// liệu" mà hàm dùng chung này áp dụng — trước đây (bản 12.21) tự chép lại
+// NGUYÊN VĂN logic này, review độc lập phát hiện trùng lặp với
+// lib/reportRunner.js:buildDirectDbPeriodLabel() nên gộp về 1 nơi.
+const { buildDateRangeFilterPeriodLabel } = require('./reportTitleDate');
 
 const DOMAIN = 'don_dat_hang';
 // TRANS_CODE (bản 9.27, MỞ RỘNG theo yêu cầu người dùng — trước đây CHỈ có
@@ -456,7 +464,8 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
   return {
     columns,
     rows: projectedRows,
-    warnings
+    warnings,
+    periodLabel: buildDateRangeFilterPeriodLabel(definition, filterValues)
   };
 }
 

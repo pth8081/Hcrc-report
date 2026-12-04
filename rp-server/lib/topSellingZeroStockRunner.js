@@ -87,6 +87,21 @@ function resolveDateRange(rankWindow) {
   return { from, to };
 }
 
+function formatDateVN(d) {
+  return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+}
+
+// buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
+// cáo đều phải thể hiện khoảng thời gian") — báo cáo này CÓ 2 khái niệm
+// thời gian KHÁC NHAU (xem chú thích đầu file): khoảng XẾP HẠNG doanh số
+// bán (rankWindow, người xem tự chọn) VÀ tồn kho ước tính LUÔN tính tại
+// "hôm nay" (độc lập rankWindow) — periodLabel nêu RÕ CẢ 2, tránh hiểu
+// nhầm "khoảng ngày" áp dụng luôn cho số tồn kho hiển thị.
+function buildPeriodLabel(from, to) {
+  const rangeLabel = from.getTime() === to.getTime() ? `ngày ${formatDateVN(from)}` : `từ ${formatDateVN(from)} đến ${formatDateVN(to)}`;
+  return `Xếp hạng theo doanh số bán ${rangeLabel} · Tồn kho tính tại hôm nay`;
+}
+
 // width — trọng số bề rộng cột lúc XUẤT Excel/PDF (mặc định 1 nếu bỏ
 // trống, xem lib/compositeReportRunner.js đầu file cho quy ước chung) — tên
 // chi nhánh/tên hàng cần RỘNG HƠN hẳn cột số, không khai thì lib/exportPdf.js
@@ -197,7 +212,7 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
     GROUP BY EntityCode
     HAVING SUM(CAST(JSON_VALUE(Measures, '$.SoLuongBan') AS DECIMAL(18,4))) > 0
   `);
-  if (!salesResult.recordset.length) return { columns: describeColumns(definition), rows: [] };
+  if (!salesResult.recordset.length) return { columns: describeColumns(definition), rows: [], periodLabel: buildPeriodLabel(from, to) };
 
   // Bản 9.43 (theo yêu cầu người dùng) — TRƯỚC ĐÂY cắt Top N theo Qty NGAY
   // Ở ĐÂY (trước khi biết tồn kho), rồi mới lọc trong đúng Top N đó xem ai
@@ -306,7 +321,7 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
   const columns = describeColumns(definition);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
   assignSttIfPresent(cappedRows, columns);
-  return { columns, rows: cappedRows, warnings };
+  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
 }
 
 module.exports = { runTopZeroStockReport, resolveDateRange, RANK_WINDOWS };
