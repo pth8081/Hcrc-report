@@ -350,32 +350,42 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
 
   rows.sort((a, b) => (a.tenDiem || '').localeCompare(b.tenDiem || '', 'vi'));
 
-  // 3 dòng tổng hợp ĐẦU BẢNG (bản 11.52) — ĐÚNG bố cục file mẫu "Grand
-  // Total"/"Phố Nối..." (= NSO)/"LFL" (= Grand Total - NSO). Luôn hiện cả
-  // 3, KHÔNG phụ thuộc bộ lọc nào — đây CHÍNH LÀ lý do gộp 3 ReportId cũ
-  // (loaiSieuThi='ALL'/'LFL'/'NSO') thành 1: người xem thấy CẢ 3 góc nhìn
-  // cùng lúc thay vì phải đổi báo cáo.
+  // 3 dòng tổng hợp "Tổng toàn chuỗi"/"NSO"/"LFL" (bản 11.52 — ban đầu đặt
+  // ĐẦU BẢNG theo ĐÚNG bố cục file mẫu gốc, bản 12.16 đổi xuống CUỐI BẢNG
+  // theo yêu cầu người dùng, xem chú thích ở chỗ ráp `cappedRows` bên
+  // dưới). Luôn hiện cả 3, KHÔNG phụ thuộc bộ lọc nào — đây CHÍNH LÀ lý do
+  // gộp 3 ReportId cũ (loaiSieuThi='ALL'/'LFL'/'NSO') thành 1: người xem
+  // thấy CẢ 3 góc nhìn cùng lúc thay vì phải đổi báo cáo.
   const nsoRows = rows.filter(r => r.isNso);
   const lflRows = rows.filter(r => !r.isNso);
+  // __isSubtotal/__isGrandTotal — ĐÚNG field name quy ước chung đã dùng ở
+  // lib/compositeReportRunner.js (xem lib/reportCellFormat.js:
+  // resolveRowFillColor/computeSttValues) để Xuất Excel/PDF tô màu dòng
+  // Tổng + để trống cột TT đúng dòng này, dù báo cáo này KHÔNG qua
+  // compositeReportRunner.js (tự xây 3 dòng tổng hợp riêng) — vẫn gắn ĐÚNG
+  // 2 field đó để hưởng chung hạ tầng tô màu/đánh STT, không viết lại.
   const summaryRows = [
-    buildGroupRow('Tổng toàn chuỗi', rows),
-    buildGroupRow('NSO', nsoRows),
-    buildGroupRow('LFL', lflRows)
+    { ...buildGroupRow('Tổng toàn chuỗi', rows), __isSubtotal: true, __isGrandTotal: true },
+    { ...buildGroupRow('NSO', nsoRows), __isSubtotal: true },
+    { ...buildGroupRow('LFL', lflRows), __isSubtotal: true }
   ];
   for (const r of rows) delete r.isNso; // field nội bộ, không thuộc describeColumns()
 
-  const allRows = [...summaryRows, ...rows];
   const columns = describeColumns();
-  assignSttIfPresent(allRows, columns);
-
-  // applyDisplayCap() (bản 11.55, theo yêu cầu người dùng — "mấy báo cáo
-  // này vẫn phải theo quy tắc chỉ hiện 200 dòng trên web và xuất file
-  // Excel mới đủ") — TRƯỚC ĐÂY bỏ qua vì "số dòng nhỏ (bằng số siêu
-  // thị)" lúc mới viết (bản 11.33) — áp dụng LẠI cho ĐÚNG mọi báo cáo,
-  // không phụ thuộc giả định số dòng nhỏ còn đúng mãi (chuỗi có thể mở
-  // rộng thêm nhiều siêu thị). 3 dòng tổng hợp LUÔN ở ĐẦU mảng nên vẫn
-  // hiện đủ kể cả khi bị cắt trang.
-  const { rows: cappedRows, warnings } = applyDisplayCap(allRows, pagination, { entityLabel: 'dòng' });
+  // SỬA bản 12.16 (theo yêu cầu người dùng — "nên cho xuống cuối chứ") —
+  // 3 dòng tổng hợp ĐỔI sang CUỐI bảng thay vì ĐẦU (bản 11.52 đặt ở đầu
+  // theo ĐÚNG bố cục file mẫu gốc, nhưng người dùng xem trên web dễ tưởng
+  // "báo cáo không có Tổng" khi cuộn qua mất 3 dòng đầu — xem
+  // VERSION.md bản 12.16). Đánh STT trên ĐÚNG thứ tự cuối cùng (data rồi
+  // mới tới 3 dòng tổng hợp) TRƯỚC KHI cắt trang — giữ ĐÚNG STT liên tục
+  // qua nhiều trang như trước (bản 11.55), chỉ đổi VỊ TRÍ hiển thị. Sau đó
+  // applyDisplayCap() CHỈ cắt `rows` (dữ liệu từng siêu thị, đã có .stt
+  // sẵn) rồi MỚI nối 3 dòng tổng hợp (cũng đã có .stt sẵn) vào SAU — đảm
+  // bảo 3 dòng này LUÔN hiện đủ trên web dù bộ lọc quá rộng bị cắt trang
+  // (giữ ĐÚNG ý đảm bảo hiển thị của bản 11.55, chỉ đổi ĐẦU → CUỐI).
+  assignSttIfPresent([...rows, ...summaryRows], columns);
+  const { rows: cappedDataRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
+  const cappedRows = [...cappedDataRows, ...summaryRows];
 
   const periodLabel = `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
     + ` · So tháng trước: ${formatDateVN(lastMonthRange.from)} – ${formatDateVN(lastMonthRange.to)}`

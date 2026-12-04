@@ -278,12 +278,20 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
 
   rows.sort((a, b) => (a.tenNganhHang || '').localeCompare(b.tenNganhHang || '', 'vi'));
 
-  const summaryRow = buildSummaryRow(rows);
-  const allRows = [summaryRow, ...rows];
+  // __isSubtotal/__isGrandTotal — mirror doanhThuMtdKeHoachRunner.js (xem
+  // chú thích đầy đủ ở đó) — ĐÚNG field name quy ước chung
+  // lib/compositeReportRunner.js/lib/reportCellFormat.js.
+  const summaryRow = { ...buildSummaryRow(rows), __isSubtotal: true, __isGrandTotal: true };
   const columns = describeColumns();
-  assignSttIfPresent(allRows, columns);
-
-  const { rows: cappedRows, warnings } = applyDisplayCap(allRows, pagination, { entityLabel: 'dòng' });
+  // SỬA bản 12.16 (theo yêu cầu người dùng — "nên cho xuống cuối chứ") —
+  // dòng "Tổng toàn ngành hàng" ĐỔI sang CUỐI bảng thay vì ĐẦU — mirror
+  // ĐÚNG doanhThuMtdKeHoachRunner.js (xem chú thích đầy đủ ở đó): đánh STT
+  // trên thứ tự CUỐI CÙNG trước khi cắt trang, applyDisplayCap() CHỈ cắt
+  // `rows` (dữ liệu từng ngành hàng) rồi MỚI nối dòng tổng hợp vào SAU —
+  // đảm bảo dòng này LUÔN hiện đủ trên web dù bị cắt trang.
+  assignSttIfPresent([...rows, summaryRow], columns);
+  const { rows: cappedDataRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
+  const cappedRows = [...cappedDataRows, summaryRow];
 
   const periodLabel = `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
     + ` · So tháng trước: ${formatDateVN(lastMonthRange.from)} – ${formatDateVN(lastMonthRange.to)}`
