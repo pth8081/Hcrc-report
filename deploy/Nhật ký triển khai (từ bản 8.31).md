@@ -14,6 +14,27 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.19 — Thêm "khoảng thời gian dữ liệu" (periodLabel) cho báo cáo 'directDb' có bộ lọc ngày
+
+**Bối cảnh**: xem VERSION.md mục 12.19 — chỉ sửa code (`lib/reportRunner.js`,
+`lib/reportTitleDate.js`), không đổi schema CSDL. Mới làm Phần 1/2 (nhóm
+báo cáo `directDb` dùng chung) — các báo cáo dùng runner riêng (Chân
+dung khách hàng, Push Sale...) sẽ bổ sung ở bản sau.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (nạp `lib/reportRunner.js`/
+   `lib/reportTitleDate.js` đã sửa).
+
+**Kiểm tra**: mở bất kỳ báo cáo `SourceType='directDb'` có bộ lọc
+"Khoảng ngày báo cáo" (vd "Bán buôn chi tiết theo khách hàng") trên
+web, lọc 1 khoảng ngày bất kỳ — phải thấy dòng chữ nhỏ "Dữ liệu từ
+.../... đến .../..." ngay dưới tiêu đề. Với báo cáo đã có sẵn ngày
+trong tiêu đề xuất Excel/PDF (vd 4 báo cáo "Doanh thu cuối ngày", "Bán
+buôn chi tiết theo khách hàng"...) — xuất thử Excel/PDF, xác nhận tiêu
+đề tài liệu CHỈ hiện ngày ĐÚNG 1 LẦN (không lặp lại 2 định dạng khác
+nhau).
+
 ## 12.18 — Đổi nhãn cột "N-1" → "Y-1" (Month/Year, đúng chuẩn tiếng Anh)
 
 **Bối cảnh**: xem VERSION.md mục 12.18 — chỉ sửa nhãn hiển thị, không
