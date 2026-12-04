@@ -4,7 +4,7 @@
 // filterValues.campaignId (bắt buộc) + filterValues.eventDate (dateRange —
 // khoảng ngày áp dụng "M", xem lib/pushSaleCore.js:computePeriods).
 const { getPool } = require('../db');
-const { loadPushSaleData, listCampaigns, divOrNull } = require('./pushSaleCore');
+const { loadPushSaleData, listCampaigns, pctOrNull } = require('./pushSaleCore');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 function requireCampaignAndRange(filterValues) {
@@ -71,12 +71,12 @@ async function runPushSaleRecap(definition, filterValues) {
     .sort((a, b) => a.nganhHang.localeCompare(b.nganhHang, 'vi'))
     .map(acc => ({
       ...acc,
-      phanTramLoiNhuanDuKien: divOrNull(acc.loiNhuanDuKien, acc.doanhSoDuKien),
-      tyLeDauTuNcc: divOrNull(acc.dauTuNcc, acc.tongDauTu),
-      phanTramDoanhSoSoM1: divOrNull(acc.doanhSoM - acc.doanhSoM1, acc.doanhSoM1),
-      phanTramDoanhSoSoN1: divOrNull(acc.doanhSoM - acc.doanhSoN1, acc.doanhSoN1),
-      phanTramLoiNhuanSoM1: divOrNull(acc.loiNhuanM - acc.loiNhuanM1, acc.loiNhuanM1),
-      phanTramLoiNhuanSoN1: divOrNull(acc.loiNhuanM - acc.loiNhuanN1, acc.loiNhuanN1)
+      phanTramLoiNhuanDuKien: pctOrNull(acc.loiNhuanDuKien, acc.doanhSoDuKien),
+      tyLeDauTuNcc: pctOrNull(acc.dauTuNcc, acc.tongDauTu),
+      phanTramDoanhSoSoM1: pctOrNull(acc.doanhSoM - acc.doanhSoM1, acc.doanhSoM1),
+      phanTramDoanhSoSoN1: pctOrNull(acc.doanhSoM - acc.doanhSoN1, acc.doanhSoN1),
+      phanTramLoiNhuanSoM1: pctOrNull(acc.loiNhuanM - acc.loiNhuanM1, acc.loiNhuanM1),
+      phanTramLoiNhuanSoN1: pctOrNull(acc.loiNhuanM - acc.loiNhuanN1, acc.loiNhuanN1)
     }));
 
   // Dòng "Tổng" — cộng dồn mọi ngành hàng (__isSubtotal/__isGrandTotal mirror
@@ -92,12 +92,12 @@ async function runPushSaleRecap(definition, filterValues) {
     }, {});
     rows.push({
       nganhHang: 'Tổng', ...total,
-      phanTramLoiNhuanDuKien: divOrNull(total.loiNhuanDuKien, total.doanhSoDuKien),
-      tyLeDauTuNcc: divOrNull(total.dauTuNcc, total.tongDauTu),
-      phanTramDoanhSoSoM1: divOrNull(total.doanhSoM - total.doanhSoM1, total.doanhSoM1),
-      phanTramDoanhSoSoN1: divOrNull(total.doanhSoM - total.doanhSoN1, total.doanhSoN1),
-      phanTramLoiNhuanSoM1: divOrNull(total.loiNhuanM - total.loiNhuanM1, total.loiNhuanM1),
-      phanTramLoiNhuanSoN1: divOrNull(total.loiNhuanM - total.loiNhuanN1, total.loiNhuanN1),
+      phanTramLoiNhuanDuKien: pctOrNull(total.loiNhuanDuKien, total.doanhSoDuKien),
+      tyLeDauTuNcc: pctOrNull(total.dauTuNcc, total.tongDauTu),
+      phanTramDoanhSoSoM1: pctOrNull(total.doanhSoM - total.doanhSoM1, total.doanhSoM1),
+      phanTramDoanhSoSoN1: pctOrNull(total.doanhSoM - total.doanhSoN1, total.doanhSoN1),
+      phanTramLoiNhuanSoM1: pctOrNull(total.loiNhuanM - total.loiNhuanM1, total.loiNhuanM1),
+      phanTramLoiNhuanSoN1: pctOrNull(total.loiNhuanM - total.loiNhuanN1, total.loiNhuanN1),
       __isSubtotal: true, __isGrandTotal: true
     });
   }
@@ -152,7 +152,7 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
     soLuongM: sku.soLuongM, doanhThuM: sku.doanhThuM, loiNhuanM: sku.loiNhuanM,
     soLuongM1: sku.soLuongM1, doanhThuM1: sku.doanhThuM1, loiNhuanM1: sku.loiNhuanM1,
     soLuongN1: sku.soLuongN1, doanhThuN1: sku.doanhThuN1, loiNhuanN1: sku.loiNhuanN1,
-    phanTramSlThucHien: divOrNull(sku.soLuongM, sku.soLuongKeHoach),
+    phanTramSlThucHien: pctOrNull(sku.soLuongM, sku.soLuongKeHoach),
     chenhLechDoanhSoM1: sku.doanhThuM - sku.doanhThuM1,
     chenhLechLoiNhuanM1: sku.loiNhuanM - sku.loiNhuanM1,
     chenhLechDoanhSoN1: sku.doanhThuM - sku.doanhThuN1,

@@ -197,6 +197,13 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
 
   rows.sort((a, b) => (a.tenDiem || '').localeCompare(b.tenDiem || '') || (a.maNganhHang || '').localeCompare(b.maNganhHang || ''));
   const columns = describeColumns();
+  // assignSttIfPresent() PHẢI chạy TRƯỚC applyDisplayCap() (SỬA LỖI THẬT
+  // phát hiện qua review độc lập bản 12.11 — trước đó vô tình đổi thứ tự
+  // khi thêm dòng "Tổng cộng", khiến STT đánh số LẠI TỪ 1 mỗi trang thay vì
+  // đúng vị trí thật nếu sau này có `pagination.page > 1`) — đánh số trên
+  // TOÀN BỘ `rows` trước, applyDisplayCap() chỉ cắt mảng, giữ nguyên STT đã
+  // gán đúng theo từng dòng.
+  assignSttIfPresent(rows, columns);
 
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   // Dòng "Tổng cộng" (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
@@ -215,7 +222,6 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
       __isGrandTotal: true
     });
   }
-  assignSttIfPresent(cappedRows, columns);
   return { columns, rows: cappedRows, warnings, columnGroups: null, standaloneColumnColors: null };
 }
 

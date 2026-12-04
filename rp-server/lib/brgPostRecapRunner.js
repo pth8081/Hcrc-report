@@ -19,6 +19,7 @@
 // khớp đúng số liệu mẫu thật ở cả 2 khối.
 const { loadCampaignData, buildStoreRows, divOrNull, buildCampaignHeader } = require('./brgWeeklyPostCore');
 const { describeColumns } = require('./reportEngine');
+const { sumNumericField } = require('./reportCellFormat');
 
 const LOAI_LABEL = { MART: 'Mart', MINIMART: 'Mini Mart' };
 
@@ -136,10 +137,10 @@ async function runBrgPostRecapReport(definition, filterValues) {
   // lên khi đang xem riêng khối ngành hàng.
   const deptTotal = deptRows.length ? {
     chuoi: 'Tổng cộng',
-    doanhSoPost: deptRows.reduce((s, r) => s + (r.doanhSoPost || 0), 0),
-    keHoachDoanhSo: deptRows.reduce((s, r) => s + (r.keHoachDoanhSo || 0), 0),
-    soLuongTon: deptRows.reduce((s, r) => s + (r.soLuongTon || 0), 0),
-    giaTriTon: deptRows.reduce((s, r) => s + (r.giaTriTon || 0), 0),
+    doanhSoPost: sumNumericField(deptRows, 'doanhSoPost'),
+    keHoachDoanhSo: sumNumericField(deptRows, 'keHoachDoanhSo'),
+    soLuongTon: sumNumericField(deptRows, 'soLuongTon'),
+    giaTriTon: sumNumericField(deptRows, 'giaTriTon'),
     __isSubtotal: true, __isGrandTotal: true
   } : null;
 

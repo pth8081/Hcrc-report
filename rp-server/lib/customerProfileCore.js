@@ -14,7 +14,7 @@
 const { sql, getPool } = require('../db');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
-const { computePeriods, divOrNull } = require('./pushSaleCore');
+const { computePeriods, divOrNull, pctOrNull } = require('./pushSaleCore');
 
 const TRANSACTION_DOMAIN = 'khach_hang_giao_dich';
 const VOUCHER_DOMAIN = 'voucher_thu_hoi';
@@ -324,10 +324,10 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
       soBill: acc.soBill,
       doanhSo: acc.doanhSo,
       loiNhuanTrongKy: acc.loiNhuan,
-      tyLeLoiNhuan: divOrNull(acc.loiNhuan, acc.doanhSo),
+      tyLeLoiNhuan: pctOrNull(acc.loiNhuan, acc.doanhSo),
       giaTriBillTrungBinh: divOrNull(acc.doanhSo, acc.soBill),
       doanhSoKyTruoc,
-      phanTramTangGiam: divOrNull(acc.doanhSo - doanhSoKyTruoc, doanhSoKyTruoc),
+      phanTramTangGiam: pctOrNull(acc.doanhSo - doanhSoKyTruoc, doanhSoKyTruoc),
       soLanDungVoucher: voucherMap.get(acc.custId) || 0
     });
   }

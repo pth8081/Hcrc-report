@@ -36,6 +36,24 @@ function divOrNull(numerator, denominator) {
   return numerator / denominator;
 }
 
+// pctOrNull (bản 12.12, SỬA LỖI THẬT phát hiện qua review độc lập — cột
+// `format: 'percent'` trên TOÀN HỆ THỐNG (xem lib/reportCellFormat.js:
+// formatCellText()) BẮT BUỘC giá trị đã tự nhân 100 sẵn (vd 87.3 cho
+// "87.3%") — web/PDF CHỈ thêm dấu "%" khi hiển thị, numFmt Excel cũng
+// CHỈ ghép literal "%" (KHÔNG tự nhân 100 như numFmt phần trăm chuẩn của
+// Excel). divOrNull() ở trên trả về TỶ LỆ THÔ (vd 0.371 cho 37.1%) — mọi
+// cột `format: 'percent'` TỪNG dùng divOrNull() trực tiếp (pushSaleRunner.js
+// bản 12.4, customerProfileRunner.js bản 12.8/12.12) ĐÃ hiện SAI trên
+// production (vd 37.1% hiện thành "0%" do Math.round(0.371) = 0) — xem
+// mirror đúng pctOrNull() đã có sẵn ở lib/nganhHangBrgRunner.js (tiền lệ
+// ĐÚNG, chỉ không export dùng chung được). CHỈ dùng hàm NÀY cho cột khai
+// `format: 'percent'` — cột tỷ lệ KHÔNG phải % (vd AOV = Doanh số/Số bill,
+// đơn vị tiền) VẪN dùng divOrNull() thô như cũ, KHÔNG đổi.
+function pctOrNull(numerator, denominator) {
+  const ratio = divOrNull(numerator, denominator);
+  return ratio === null ? null : ratio * 100;
+}
+
 async function loadCampaign(pool, campaignId) {
   const result = await pool.request().input('id', sql.Int, campaignId).query(`
     SELECT Id, Name, IsActive FROM dwh.PushSaleCampaigns WHERE Id = @id
@@ -193,5 +211,5 @@ async function loadPushSaleData(campaignId, from, to) {
 
 module.exports = {
   SALES_DOMAIN, loadCampaign, listCampaigns, loadSkuMaster, fetchActuals,
-  computePeriods, loadPushSaleData, divOrNull
+  computePeriods, loadPushSaleData, divOrNull, pctOrNull
 };

@@ -228,6 +228,10 @@ async function runPhuHangCoreChiTietReport(definition, filterValues = {}, pagina
     .slice()
     .sort((a, b) => (a.tenKho || '').localeCompare(b.tenKho || '', 'vi') || (a.maHang || '').localeCompare(b.maHang || '', 'vi'));
   const columns = describeChiTietColumns();
+  // assignSttIfPresent() PHẢI chạy TRƯỚC applyDisplayCap() (SỬA LỖI THẬT
+  // phát hiện qua review độc lập bản 12.11 — xem chú thích đầy đủ ở
+  // lib/dioNganhHangRunner.js, cùng lớp lỗi).
+  assignSttIfPresent(rows, columns);
   // applyDisplayCap() (bản 11.55, theo yêu cầu người dùng — "mấy báo cáo
   // này vẫn phải theo quy tắc chỉ hiện 200 dòng trên web") — TRƯỚC ĐÂY bỏ
   // qua vì "số dòng nhỏ (Core MART)" lúc mới viết — áp dụng LẠI, không
@@ -249,7 +253,6 @@ async function runPhuHangCoreChiTietReport(definition, filterValues = {}, pagina
       __isSubtotal: true, __isGrandTotal: true
     });
   }
-  assignSttIfPresent(cappedRows, columns);
   return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups: null, standaloneColumnColors: null, periodLabel: buildPeriodLabel(data) };
 }
 
@@ -345,6 +348,10 @@ async function runPhuHangCoreRecapReport(definition, filterValues = {}, paginati
 
   rows.sort((a, b) => (a.tenKho || '').localeCompare(b.tenKho || '', 'vi'));
   const columns = describeRecapColumns();
+  // assignSttIfPresent() PHẢI chạy TRƯỚC applyDisplayCap() (SỬA LỖI THẬT
+  // phát hiện qua review độc lập bản 12.11 — xem chú thích đầy đủ ở
+  // lib/dioNganhHangRunner.js, cùng lớp lỗi).
+  assignSttIfPresent(rows, columns);
   // applyDisplayCap() (bản 11.55) — ĐÚNG lý do đã ghi ở runPhuHangCoreChiTietReport().
   const { rows: cappedRows, warnings: capWarnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   // Dòng "Tổng cộng" (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
@@ -361,7 +368,6 @@ async function runPhuHangCoreRecapReport(definition, filterValues = {}, paginati
       __isSubtotal: true, __isGrandTotal: true
     });
   }
-  assignSttIfPresent(cappedRows, columns);
   return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups: null, standaloneColumnColors: null, periodLabel: buildPeriodLabel(data) };
 }
 
