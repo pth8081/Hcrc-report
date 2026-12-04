@@ -266,6 +266,16 @@ function computeSummaryCards(definition, rows) {
 // `__isSubtotal`/`__isGrandTotal`) — cắt kiểu `slice()` đơn giản sẽ cắt đứt
 // giữa nhóm, mất dòng Tổng cộng (xem mục A.3 "phuong-an-xu-ly-hieu-nang-bao-cao.md")
 // — báo cáo có nhóm cần thiết kế riêng, chưa làm ở bản này.
+// sumNumericField (bản 12.11, rút ra từ 3 bản copy y hệt lặp lại ở
+// lib/brgPostDetailRunner.js/lib/phuHangCoreRunner.js lúc thêm dòng "Tổng
+// cộng" cho các báo cáo runner riêng — DÙNG CHUNG thay vì định nghĩa lại
+// `const sumKey = (key) => rows.reduce(...)` mỗi nơi). Bỏ qua giá trị
+// không phải số (null/undefined/chuỗi) — coi như 0, KHÔNG làm NaN lan ra
+// cả dòng Tổng cộng.
+function sumNumericField(rows, key) {
+  return (rows || []).reduce((sum, r) => sum + (typeof r[key] === 'number' ? r[key] : 0), 0);
+}
+
 function applyDisplayCap(rows, pagination, { entityLabel = 'dòng' } = {}) {
   const warnings = [];
   if (!pagination || !pagination.capForDisplay || !pagination.pageSize || rows.length <= pagination.pageSize) {
@@ -296,5 +306,5 @@ module.exports = {
   GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
   resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, computeZebraFlags,
   computeSttValues, assignSttIfPresent, formatCellText, filterColumns, filterGroups,
-  computeSummaryCards, SUMMARY_CARD_COLORS, applyDisplayCap
+  computeSummaryCards, SUMMARY_CARD_COLORS, applyDisplayCap, sumNumericField
 };

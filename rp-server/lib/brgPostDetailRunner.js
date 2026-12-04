@@ -16,7 +16,7 @@
 // chính file mẫu).
 const { loadCampaignData, buildDetailRows, buildCampaignHeader } = require('./brgWeeklyPostCore');
 const { describeColumns } = require('./reportEngine');
-const { applyDisplayCap } = require('./reportCellFormat');
+const { applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 
 function buildColumns() {
   return [
@@ -53,7 +53,7 @@ async function runBrgPostDetailReport(definition, filterValues, pagination) {
   // tồn, KHÔNG cộng "Tình trạng tồn kho" (cột chữ, không phải số). Cộng
   // trên TOÀN BỘ `allRows` (trước khi applyDisplayCap() cắt hiển thị web).
   if (allRows.length) {
-    const sumKey = (key) => allRows.reduce((sum, r) => sum + (typeof r[key] === 'number' ? r[key] : 0), 0);
+    const sumKey = (key) => sumNumericField(allRows, key);
     rows.push({
       tenSieuThi: 'Tổng cộng',
       soLuongThucTe: sumKey('soLuongThucTe'), soLuongKeHoach: sumKey('soLuongKeHoach'),

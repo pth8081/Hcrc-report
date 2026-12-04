@@ -46,7 +46,7 @@
 const { getPool } = require('../db');
 const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
 const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
-const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 
 const COGS_WINDOW_DAYS = 90;
 const DAYS_PER_MONTH = 30;
@@ -207,7 +207,7 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
   // lib/purchaseOrderRunner.js:appendGrandTotal()). Cộng trên TOÀN BỘ
   // `rows` (trước khi applyDisplayCap() cắt hiển thị web).
   if (rows.length) {
-    const tongGiaTriTon = rows.reduce((sum, r) => sum + (typeof r.giaTriTon === 'number' ? r.giaTriTon : 0), 0);
+    const tongGiaTriTon = sumNumericField(rows, 'giaTriTon');
     cappedRows.push({
       tenDiem: 'Tổng cộng',
       giaTriTon: tongGiaTriTon,

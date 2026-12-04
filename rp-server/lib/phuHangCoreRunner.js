@@ -59,7 +59,7 @@ const {
 const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
 const { loadCoreItemListByKho, getLastLoadError } = require('./coreItemList');
 const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
-const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 
 const STOCK_DOMAIN = 'tonkho_sku';
 const TODAY_SALES_DOMAIN = 'banhang_sku';
@@ -241,7 +241,7 @@ async function runPhuHangCoreChiTietReport(definition, filterValues = {}, pagina
   // tồn" rõ ràng như cộng doanh số/số lượng BÁN trong kỳ). Cộng trên TOÀN
   // BỘ `rows` (trước khi applyDisplayCap() cắt hiển thị web).
   if (rows.length) {
-    const sumKey = (key) => rows.reduce((sum, r) => sum + (typeof r[key] === 'number' ? r[key] : 0), 0);
+    const sumKey = (key) => sumNumericField(rows, key);
     cappedRows.push({
       tenKho: 'Tổng cộng',
       slBanW1: sumKey('slBanW1'), slBanW: sumKey('slBanW'),
@@ -353,7 +353,7 @@ async function runPhuHangCoreRecapReport(definition, filterValues = {}, paginati
   // Doanh số Core/Doanh số toàn ST (W-1), KHÔNG cộng "% phủ"/"Tỷ trọng"/
   // "Tăng trưởng" (đều là TỶ LỆ, cộng dồn qua nhiều siêu thị vô nghĩa).
   if (rows.length) {
-    const sumKey = (key) => rows.reduce((sum, r) => sum + (typeof r[key] === 'number' ? r[key] : 0), 0);
+    const sumKey = (key) => sumNumericField(rows, key);
     cappedRows.push({
       tenKho: 'Tổng cộng',
       soMaQuyHoach: sumKey('soMaQuyHoach'), soMaCoHang: sumKey('soMaCoHang'),
