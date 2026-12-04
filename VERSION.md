@@ -52,6 +52,18 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.7 — Giới hạn hiển thị web cho sheet "Theo mã hàng" (Push Sale)
+
+Theo yêu cầu người dùng — mọi báo cáo PHẲNG nhiều dòng phải giới hạn
+hiển thị trên web (mặc định ~200 dòng/trang), Excel/xuất gộp nhiều sheet
+vẫn phải xuất ĐỦ dữ liệu để xem nhanh trên web. Sheet "Theo mã hàng" của
+"Báo cáo Push Sale" (`lib/pushSaleRunner.js`, 1 dòng/SKU — có thể nhiều
+dòng với chiến dịch lớn) trước đây trả nguyên toàn bộ dòng không giới
+hạn — áp dụng `applyDisplayCap()` đúng mẫu đã dùng ở các báo cáo PHẲNG
+khác (vd `lib/dioNganhHangRunner.js`). Sheet "Recap" (có dòng Tổng) GIỮ
+NGUYÊN không cắt — đúng quy tắc `applyDisplayCap()` không áp dụng cho
+báo cáo có nhóm/dòng Tổng.
+
 ## 12.6 — "Hạng khách hàng" (mới, quản trị etl-admin — chuẩn bị cho báo cáo "Chân dung khách hàng")
 
 Theo yêu cầu người dùng — trang quản trị mới etl-admin → "Hạng khách

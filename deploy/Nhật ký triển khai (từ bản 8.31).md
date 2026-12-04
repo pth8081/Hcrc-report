@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.7 — Giới hạn hiển thị web cho sheet "Theo mã hàng" (Push Sale)
+
+**Bối cảnh**: xem VERSION.md mục 12.7.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (nạp lại `lib/pushSaleRunner.js`) — KHÔNG
+   cần đổi CSDL/schema, KHÔNG cần chạy script nào.
+3. Kiểm tra: mở "Báo cáo Push Sale" → sheet "Theo mã hàng" với chiến dịch
+   nhiều mã hàng — web chỉ hiện tối đa ~200 dòng kèm dòng nhắc "Xuất
+   Excel để xem đầy đủ"; "Xuất Excel" (cả 1 sheet lẫn xuất gộp nhiều
+   sheet) vẫn ra đủ toàn bộ mã hàng.
+
 ## 12.6 — "Hạng khách hàng" (mới, quản trị etl-admin)
 
 **Bối cảnh**: xem VERSION.md mục 12.6.
