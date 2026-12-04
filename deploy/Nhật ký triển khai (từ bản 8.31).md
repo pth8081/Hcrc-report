@@ -14,6 +14,37 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.16 — SỬA LỖI THẬT: dòng Tổng hiện ở đầu bảng gây hiểu nhầm "không có" + "chọn nhiều rồi xoá không ăn thua" ở 22 trang CRUD
+
+**Bối cảnh**: xem VERSION.md mục 12.16 — 2 lỗi thật người dùng báo cáo,
+không đổi schema CSDL.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (nạp `lib/doanhThuMtdKeHoachRunner.js`/
+   `lib/doanhThuNganhHangMtdKeHoachRunner.js` đã sửa — đổi vị trí dòng
+   Tổng).
+3. Build lại CẢ 3 frontend rồi deploy lại như thường lệ (22 trang sửa
+   trải khắp cả 3 app):
+   ```
+   cd etl-admin && npm run build
+   cd ../rp-user && npm run build
+   cd ../api-admin && npm run build
+   ```
+
+**Kiểm tra**:
+- Mở "Theo dõi doanh thu MTD theo kế hoạch" và "Doanh thu ngành hàng
+  theo MTD" — dòng "Tổng toàn chuỗi"/"NSO"/"LFL"/"Tổng toàn ngành hàng"
+  phải nằm Ở CUỐI bảng (sau chi tiết từng siêu thị/ngành hàng), không
+  còn ở đầu.
+- Vào bất kỳ trang có checkbox chọn nhiều + nút "Xoá N mục đã chọn" (vd
+  etl-admin → "Chỉ tiêu ..."/"Nguồn dữ liệu"/"Vai trò", rp-user → "Phân
+  quyền" → "Vai trò", api-admin → "Đối tác API"...) — chọn vài dòng,
+  trong đó CỐ Ý để 1 dòng đã bị xoá sẵn ở tab khác (hoặc bất kỳ dòng nào
+  gây lỗi), bấm "Xoá N mục đã chọn" — PHẢI thấy các dòng KHÁC vẫn xoá
+  được bình thường, chỉ dòng lỗi được báo riêng tên + lý do (KHÔNG còn
+  dừng cả loạt ở dòng lỗi đầu tiên).
+
 ## 12.15 — etl-admin: thêm ô tìm kiếm người dùng + "Import gán vai trò hàng loạt" (cả 2 app)
 
 **Bối cảnh**: xem VERSION.md mục 12.15 — tính năng mới, không đổi schema.
