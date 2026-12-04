@@ -1,0 +1,234 @@
+// lib/customerProfileCore.js — Lõi dùng CHUNG cho 3 loại sheet của "Báo cáo
+// chân dung khách hàng" (bản 12.8, theo yêu cầu người dùng, menu "Báo cáo
+// MKT") — đọc domain `khach_hang_giao_dich` (dwh.ReportFacts, xem "deploy/
+// VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng giao dịch (DSMART16
+// trung tâm).sql"), gắn danh tính khách hàng qua lib/customerLookup.js
+// (domain RIÊNG `the_khach_hang`, KHÔNG JOIN trực tiếp PMCRDCODE/CUSTOMER
+// lúc chạy báo cáo — xem chú thích đầy đủ ở customerLookup.js).
+//
+// KHÔNG làm "ngành hàng ưu tiên" (favorite department) ở bản này — cần 1
+// VIEW chi tiết từng dòng hàng (STRANS JOIN SKU_DEF/DEPTLIST) MỚI, ngoài
+// phạm vi bản này (đã trao đổi với người dùng, xem bc-chan-dung-khach-hang.md
+// mục "Chưa làm").
+const { sql, getPool } = require('../db');
+const { loadCustomerInfoByCardIds } = require('./customerLookup');
+const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
+const { computePeriods, divOrNull } = require('./pushSaleCore');
+
+const TRANSACTION_DOMAIN = 'khach_hang_giao_dich';
+const VOUCHER_DOMAIN = 'voucher_thu_hoi';
+// SAFETY_CAP (mirror lib/voucherThuHoiRunner.js) — trần an toàn tuyệt đối,
+// không phải mức "bình thường" mong đợi.
+const SAFETY_CAP = 100000;
+const IN_BATCH_SIZE = 400;
+
+function chunk(arr, size) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+function formatDateOnly(value) {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return value;
+  return value.toISOString().slice(0, 10);
+}
+
+function parseTransactionRow(dbRow) {
+  const dims = dbRow.Dimensions ? JSON.parse(dbRow.Dimensions) : {};
+  const measures = dbRow.Measures ? JSON.parse(dbRow.Measures) : {};
+  return {
+    transNum: dbRow.EntityCode,
+    eventDate: dbRow.EventDate,
+    cardId: dims.CardId || null,
+    stkId: dims.StkId || null,
+    doanhSo: measures.DoanhSo || 0
+  };
+}
+
+// loadTransactionsInRange — tải TOÀN BỘ bill khớp [from,to] (BẮT BUỘC
+// CardId khác rỗng — VIEW nguồn đã lọc sẵn, đây là lớp phòng thủ thứ 2),
+// lọc theo storeScopeStkIds (QUYỀN XEM theo siêu thị, __storeScope — BẮT
+// BUỘC enforce, mirror ĐÚNG lib/voucherThuHoiRunner.js — lỗ hổng CÙNG LỚP
+// đã phát hiện/sửa ở báo cáo Voucher trong phiên này, KHÔNG lặp lại) +
+// stkFilter (bộ lọc "Siêu thị" người dùng tự chọn, TUỲ CHỌN).
+async function loadTransactionsInRange(dwhPool, from, to, storeScopeStkIds, stkFilter) {
+  const request = dwhPool.request().input('domain', sql.VarChar(50), TRANSACTION_DOMAIN);
+  const conditions = ['Domain = @domain'];
+  if (from) { request.input('fromDate', sql.Date, from); conditions.push('EventDate >= @fromDate'); }
+  if (to) { request.input('toDate', sql.Date, to); conditions.push('EventDate <= @toDate'); }
+
+  const result = await request.query(`
+    SELECT TOP (${SAFETY_CAP}) EntityCode, EventDate, Dimensions, Measures
+    FROM dwh.ReportFacts
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY EventDate DESC, Id DESC;
+  `);
+  if (result.recordset.length >= SAFETY_CAP) {
+    console.warn(`⚠️  [customerProfile] Đạt trần an toàn ${SAFETY_CAP} dòng — thu hẹp "Khoảng ngày báo cáo" nếu thiếu dữ liệu.`);
+  }
+
+  const stkFilterSet = Array.isArray(stkFilter) && stkFilter.length ? new Set(stkFilter) : null;
+  const rows = [];
+  for (const dbRow of result.recordset) {
+    const r = parseTransactionRow(dbRow);
+    if (!r.cardId) continue;
+    if (storeScopeStkIds && !storeScopeStkIds.has(r.stkId)) continue;
+    if (stkFilterSet && !stkFilterSet.has(r.stkId)) continue;
+    rows.push(r);
+  }
+  return rows;
+}
+
+// loadCardTenure(dwhPool, cardIds) -> Map<CardId, {firstDate, lastDate}> —
+// ALL-TIME (KHÔNG giới hạn theo kỳ báo cáo đang xem — "ngày giao dịch đầu
+// tiên/gần nhất" của khách hàng, khác số liệu trong kỳ). Seek qua cột
+// CardId persisted+index (xem dwh/schema.sql) — CHỈ đúng tập CardId thuộc
+// các khách hàng đã lọc ra trong kỳ, KHÔNG quét nguyên domain.
+async function loadCardTenure(dwhPool, cardIds) {
+  const map = new Map();
+  const uniqueIds = [...new Set(cardIds.filter(Boolean))];
+  if (!uniqueIds.length) return map;
+
+  for (const batch of chunk(uniqueIds, IN_BATCH_SIZE)) {
+    const request = dwhPool.request().input('domain', sql.VarChar(50), TRANSACTION_DOMAIN);
+    const placeholders = batch.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `@card${i}`; });
+    const result = await request.query(`
+      SELECT CardId, MIN(EventDate) AS FirstDate, MAX(EventDate) AS LastDate
+      FROM dwh.ReportFacts
+      WHERE Domain = @domain AND CardId IN (${placeholders.join(',')})
+      GROUP BY CardId
+    `);
+    for (const row of result.recordset) {
+      map.set(row.CardId, { firstDate: row.FirstDate, lastDate: row.LastDate });
+    }
+  }
+  return map;
+}
+
+// loadVoucherUsageByCustId(dwhPool, from, to) -> Map<CustId, soLan> — đếm
+// số lần dùng voucher TRONG KỲ, tái dùng domain `voucher_thu_hoi` ĐÃ CÓ
+// SẴN CustId trong Dimensions (xem lib/voucherThuHoiRunner.js:maKhachHang).
+async function loadVoucherUsageByCustId(dwhPool, from, to) {
+  const map = new Map();
+  const request = dwhPool.request().input('domain', sql.VarChar(50), VOUCHER_DOMAIN);
+  const conditions = ['Domain = @domain'];
+  if (from) { request.input('fromDate', sql.Date, from); conditions.push('EventDate >= @fromDate'); }
+  if (to) { request.input('toDate', sql.Date, to); conditions.push('EventDate <= @toDate'); }
+  const result = await request.query(`
+    SELECT Dimensions FROM dwh.ReportFacts WHERE ${conditions.join(' AND ')};
+  `);
+  for (const row of result.recordset) {
+    const dims = row.Dimensions ? JSON.parse(row.Dimensions) : {};
+    const custId = dims.CustId;
+    if (!custId) continue;
+    map.set(custId, (map.get(custId) || 0) + 1);
+  }
+  return map;
+}
+
+// aggregateByCustomer — gộp bill (đã lọc theo kỳ) VỀ TỪNG KHÁCH HÀNG
+// (CustId — 1 khách hàng có thể có NHIỀU CardId, CỘNG DỒN tất cả). Trả
+// Map<CustId, {soBill, doanhSo, cardIds:Set, byStore:Map<StkId,doanhSo>, lastCardId, lastCardDate}>.
+// CardId KHÔNG tra được danh tính (customerInfoMap thiếu, vd thẻ mới chưa
+// kịp đồng bộ snapshot tuần) -> GOM TẠM theo CHÍNH CardId đó (coi như
+// CustId = CardId, TenKhachHang/SoDienThoai = null) — KHÔNG bỏ sót dòng.
+function aggregateByCustomer(transactions, customerInfoMap) {
+  const byCustId = new Map();
+  for (const t of transactions) {
+    const info = customerInfoMap.get(t.cardId);
+    const custId = (info && info.custId) || t.cardId;
+    let acc = byCustId.get(custId);
+    if (!acc) {
+      acc = {
+        custId, cardIds: new Set(), soBill: 0, doanhSo: 0,
+        byStore: new Map(), lastCardId: null, lastCardDate: null,
+        tenKhachHang: (info && info.tenKhachHang) || null,
+        soDienThoai: (info && info.soDienThoai) || null
+      };
+      byCustId.set(custId, acc);
+    }
+    acc.cardIds.add(t.cardId);
+    acc.soBill += 1;
+    acc.doanhSo += t.doanhSo;
+    acc.byStore.set(t.stkId, (acc.byStore.get(t.stkId) || 0) + t.doanhSo);
+    // "Mã thẻ" hiển thị — thẻ có giao dịch GẦN NHẤT trong kỳ (lựa chọn đơn
+    // giản nhất khi 1 khách hàng dùng nhiều thẻ, xem chú thích đầu file).
+    if (!acc.lastCardDate || t.eventDate > acc.lastCardDate) {
+      acc.lastCardDate = t.eventDate;
+      acc.lastCardId = t.cardId;
+    }
+  }
+  return byCustId;
+}
+
+// loadCustomerSummary — dùng CHUNG cho sheet "Tổng hợp" VÀ mọi sheet
+// "Hạng - X" (lọc THÊM theo ngưỡng SAU khi đã có đủ số liệu, xem
+// lib/customerProfileRunner.js) — trả mảng 1 dòng/khách hàng.
+async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
+  const dwhPool = await getPool('DWH');
+  const periods = computePeriods(from, to);
+
+  const [transactions, prevTransactions, diemMapping] = await Promise.all([
+    loadTransactionsInRange(dwhPool, periods.m.from, periods.m.to, storeScopeStkIds, stkFilter),
+    loadTransactionsInRange(dwhPool, periods.m1.from, periods.m1.to, storeScopeStkIds, stkFilter),
+    loadDiemStkMapping()
+  ]);
+  const stkIdLookup = buildStkIdLookup(diemMapping);
+
+  const allCardIds = [...new Set([...transactions, ...prevTransactions].map(t => t.cardId))];
+  const customerInfoMap = await loadCustomerInfoByCardIds(dwhPool, allCardIds);
+
+  const summaryByCust = aggregateByCustomer(transactions, customerInfoMap);
+  const prevByCust = aggregateByCustomer(prevTransactions, customerInfoMap);
+
+  const allCustCardIds = [];
+  for (const acc of summaryByCust.values()) for (const c of acc.cardIds) allCustCardIds.push(c);
+  const [tenureMap, voucherMap] = await Promise.all([
+    loadCardTenure(dwhPool, allCustCardIds),
+    loadVoucherUsageByCustId(dwhPool, periods.m.from, periods.m.to)
+  ]);
+
+  const rows = [];
+  for (const acc of summaryByCust.values()) {
+    let firstDate = null, lastDate = null;
+    for (const cardId of acc.cardIds) {
+      const t = tenureMap.get(cardId);
+      if (!t) continue;
+      if (!firstDate || t.firstDate < firstDate) firstDate = t.firstDate;
+      if (!lastDate || t.lastDate > lastDate) lastDate = t.lastDate;
+    }
+    let mainStoreStkId = null, mainStoreDoanhSo = -Infinity;
+    for (const [stkId, doanhSo] of acc.byStore) {
+      if (doanhSo > mainStoreDoanhSo) { mainStoreDoanhSo = doanhSo; mainStoreStkId = stkId; }
+    }
+    const mainStoreInfo = mainStoreStkId ? stkIdLookup.get(mainStoreStkId) : null;
+    const prevAcc = prevByCust.get(acc.custId);
+    const doanhSoKyTruoc = prevAcc ? prevAcc.doanhSo : 0;
+
+    rows.push({
+      maKhachHang: acc.custId,
+      maThe: acc.lastCardId,
+      tenKhachHang: acc.tenKhachHang,
+      soDienThoai: acc.soDienThoai,
+      sieuThiChinh: mainStoreStkId
+        ? (mainStoreInfo ? mainStoreInfo.tenSieuThi || `${mainStoreStkId} (chưa khai tên)` : `${mainStoreStkId} (chưa khai tên)`)
+        : null,
+      soSieuThiDaMua: acc.byStore.size,
+      ngayGiaoDichDauTien: formatDateOnly(firstDate),
+      ngayGiaoDichGanNhat: formatDateOnly(lastDate),
+      soBill: acc.soBill,
+      doanhSo: acc.doanhSo,
+      giaTriBillTrungBinh: divOrNull(acc.doanhSo, acc.soBill),
+      doanhSoKyTruoc,
+      phanTramTangGiam: divOrNull(acc.doanhSo - doanhSoKyTruoc, doanhSoKyTruoc),
+      soLanDungVoucher: voucherMap.get(acc.custId) || 0
+    });
+  }
+  return rows;
+}
+
+module.exports = {
+  TRANSACTION_DOMAIN, VOUCHER_DOMAIN,
+  loadTransactionsInRange, loadCardTenure, loadVoucherUsageByCustId,
+  aggregateByCustomer, loadCustomerSummary
+};

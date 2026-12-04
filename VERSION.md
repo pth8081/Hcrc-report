@@ -52,6 +52,31 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.8 — Báo cáo chân dung khách hàng (mới, menu "Báo cáo MKT")
+
+Theo yêu cầu người dùng — gồm sheet "Chi tiết" (từng bill), "Tổng hợp"
+(theo khách hàng, chỉ số kiểu RFM: Recency/Frequency/Monetary + AOV +
+siêu thị mua chính + xu hướng so kỳ trước + dùng voucher), và N sheet
+"Hạng - `<Tên>`" ĐỘNG theo `dwh.CustomerTiers` đang bật (bản 12.6) — admin
+thêm/sửa/xoá hạng ở etl-admin, báo cáo tự cập nhật đúng sheet, KHÔNG cần
+chạy lại script. 2 domain MỚI: `the_khach_hang` (snapshot Mã thẻ -> Mã
+khách hàng/Tên/SĐT, đồng bộ 1 lần/tuần — VIEW join `PMCRDCODE`/`CUSTOMER`
+MỘT LẦN không lọc, TRÁNH được việc `PMCRDCODE.CARD_ID` không có index
+trên DSMART16, đã xác nhận thật/tái hiện lúc điều tra — xem
+`bc-chan-dung-khach-hang.md` mục 2.1) và `khach_hang_giao_dich` (nhật ký
+bill, gom từ `STRANS` theo `TRANS_NUM`, quy tắc lọc 221/222/STATUS<>'D'
+MIRROR ĐÚNG domain `doanhthu_the_chinhanh` đã có — chỉ tính bán lẻ gắn
+thẻ, loại bán buôn). Thêm cột+index `CardId` persisted-như-không-PERSISTED
+trên `dwh.ReportFacts` (mirror mẫu MaNCC/MaHang bản 11.15/11.16) — tránh
+lặp lại lớp lỗi hiệu năng JSON_VALUE không index khi tra "ngày giao dịch
+đầu/cuối" theo thẻ. Tổng quát hoá tiếp route `/:reportId/export-sheets`
+(bản 12.4) — `MULTI_SHEET_SOURCE_TYPES` giờ dùng `getSheetOptions` ASYNC
+(thay `sheetOptions` mảng tĩnh) để hỗ trợ danh sách sheet ĐỘNG theo CSDL,
+không chỉ campaignId/sheet cố định như Push Sale/BRG Weekly Post.
+
+**CHƯA LÀM** — "Ngành hàng ưu tiên" (cần VIEW chi tiết từng dòng hàng
+riêng, ngoài phạm vi bản này — xem `bc-chan-dung-khach-hang.md` mục 1).
+
 ## 12.7 — Giới hạn hiển thị web cho sheet "Theo mã hàng" (Push Sale)
 
 Theo yêu cầu người dùng — mọi báo cáo PHẲNG nhiều dòng phải giới hạn

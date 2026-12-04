@@ -30,6 +30,7 @@ const { runDoanhThuNganhHangMtdKeHoachReport } = require('./doanhThuNganhHangMtd
 const { runPhuHangCoreChiTietReport, runPhuHangCoreRecapReport } = require('./phuHangCoreRunner');
 const { runVoucherThuHoiReport } = require('./voucherThuHoiRunner');
 const { runPushSaleReport } = require('./pushSaleRunner');
+const { runCustomerProfileReport } = require('./customerProfileRunner');
 const { assignSttIfPresent } = require('./reportCellFormat');
 
 async function loadDefinition(reportId) {
@@ -238,6 +239,15 @@ async function runDefinition(definition, filterValues, pagination) {
   // lib/pushSaleRunner.js + lib/pushSaleCore.js.
   if (definition.sourceType === 'pushSale') {
     return runPushSaleReport(definition, filterValues, pagination);
+  }
+  // 'khachHangChanDung' (bản 12.8, theo yêu cầu người dùng — "Báo cáo
+  // chân dung khách hàng", menu "Báo cáo MKT") — 3 LOẠI sheet chọn qua bộ
+  // lọc nội bộ `sheet`: 'chiTiet' (từng bill, PHẲNG), 'tongHop' (theo
+  // khách hàng), 'hang_<Id>' (ĐỘNG theo dwh.CustomerTiers đang bật, tra
+  // lại MỖI LẦN gọi — KHÁC campaignId/sheet TĨNH của pushSale/brgWeeklyPost
+  // ở trên) — xem lib/customerProfileRunner.js + lib/customerProfileCore.js.
+  if (definition.sourceType === 'khachHangChanDung') {
+    return runCustomerProfileReport(definition, filterValues, pagination);
   }
   if (definition.sourceType && definition.sourceType !== 'directDb') {
     return runApiReport(definition, filterValues, pagination);

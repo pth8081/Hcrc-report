@@ -61,7 +61,11 @@ const PERSISTED_DIMENSION_COLUMNS = {
   // ĐÃ CÓ SẴN cột computed+index CHUNG ở dwh.ReportFacts từ bản 11.51 (xem
   // dwh/schema.sql, domain don_dat_hang dùng tên này trước), chỉ cần thêm
   // alias vào đây để resolveColumn() dùng cột thật thay vì JSON_VALUE(...).
-  LoaiGiaoDich: 'LoaiGiaoDich'
+  LoaiGiaoDich: 'LoaiGiaoDich',
+  // Bản 12.8, "Báo cáo chân dung khách hàng" (lib/customerProfileCore.js —
+  // tra "ngày giao dịch đầu tiên/gần nhất" theo Mã thẻ, domain
+  // `khach_hang_giao_dich`) — xem ALTER TABLE tương ứng ở dwh/schema.sql.
+  CardId: 'CardId'
 };
 
 // "measures.<tên>" (bản 9.43, theo yêu cầu người dùng — báo cáo Tồn kho cần

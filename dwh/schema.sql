@@ -494,6 +494,28 @@ BEGIN
 END
 GO
 
+-- CardId (bản 12.8, "Báo cáo chân dung khách hàng") — lib/customerProfileCore.js
+-- cần tra "ngày giao dịch đầu tiên/gần nhất" CỦA ĐÚNG 1 TẬP Mã thẻ (thuộc
+-- các khách hàng đã lọc ra trong kỳ báo cáo — vài trăm/vài nghìn thẻ,
+-- KHÔNG PHẢI toàn bộ domain `khach_hang_giao_dich` — xem đọc ĐẦU TOÀN file
+-- này về vì sao field CHƯA có nhu cầu KHÔNG được thêm "phòng khi cần") —
+-- domain này là nhật ký giao dịch (có thể nhiều năm lịch sử, giống
+-- don_dat_hang), lọc qua JSON_VALUE(...) sẽ lặp lại ĐÚNG lớp lỗi hiệu năng
+-- đã sửa ở MaNCC/MaHang (bản 11.15/11.16) — thêm cột + index CÙNG MẪU
+-- ngay từ đầu, không đợi gặp lỗi thật trên production.
+IF COL_LENGTH('dwh.ReportFacts', 'CardId') IS NULL
+BEGIN
+    ALTER TABLE dwh.ReportFacts
+      ADD CardId AS CAST(JSON_VALUE(Dimensions, '$.CardId') AS NVARCHAR(100));
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReportFacts_CardId' AND object_id = OBJECT_ID('dwh.ReportFacts'))
+BEGIN
+    CREATE INDEX IX_ReportFacts_CardId ON dwh.ReportFacts (CardId) INCLUDE (Domain, EventDate)
+      WITH (SORT_IN_TEMPDB = ON);
+END
+GO
+
 -- ============================================================================
 -- Báo cáo 3 MKT — "BRG Weekly Post" (bản 11.24, theo yêu cầu đội MKT, dựa
 -- trên file mẫu thật "BRG_Weekly_Post_T6K1_BC1.xlsx") — xem

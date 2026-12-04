@@ -38,7 +38,10 @@ const PERSISTED_DIMENSION_COLUMNS = {
   MaNCC: 'MaNCC',
   MaHang: 'MaHang',
   // Bản 11.19 — mirror (xem rp-server/lib/reportEngine.js).
-  MaNganhHang: 'MaNganhHang'
+  MaNganhHang: 'MaNganhHang',
+  // Bản 12.8 — mirror (xem rp-server/lib/reportEngine.js, "Báo cáo chân
+  // dung khách hàng").
+  CardId: 'CardId'
 };
 
 function resolveColumn(field) {

@@ -1,0 +1,57 @@
+/* deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng giao dịch (DSMART16 trung tâm).sql
+   ============================================================================
+   BẢN 12.8 — Nguồn GIAO DỊCH cho báo cáo "Báo cáo chân dung khách hàng"
+   (bc-chan-dung-khach-hang, Phòng MKT) — xem "bc-chan-dung-khach-hang.md".
+
+   NGUỒN: `dbo.STRANS` — bảng CHI TIẾT TỪNG DÒNG HÀNG (có cột IDX, nhiều
+   dòng/1 TRANS_NUM) — VIEW này GOM về ĐÚNG 1 DÒNG/BILL (GROUP BY TRANS_NUM).
+
+   QUY TẮC LỌC/CÔNG THỨC — MIRROR ĐÚNG domain `doanhthu_the_chinhanh` đã
+   CÓ SẴN VÀ ĐÃ XÁC NHẬN với đội MKT (xem "deploy/VIEW DSMART16 (trung
+   tâm)/Thiết lập VIEW Doanh thu theo Thẻ chi nhánh (Script A+B, DSMART16 +
+   DSMART16_EOM).sql" — ĐỐI CHIẾU file đó nếu sửa công thức ở đây, KHÔNG
+   suy luận lại từ đầu):
+     - TRANS_CODE IN ('221','222') — 221 = bán lẻ, 222 = trả hàng bán lẻ.
+       LOẠI HẲN bán buôn (211/212/232) — "Chân dung khách hàng" là báo cáo
+       MKT, CHỈ đo khách hàng cá nhân mua lẻ, ĐÚNG quy ước "mẫu báo cáo
+       MKT loại trừ bán buôn" đã chốt (xem lib/brgWeeklyPostCore.js).
+     - STATUS <> 'D' — loại giao dịch huỷ (CÙNG quy ước `doanhthu_the_chinhanh`).
+     - CARD_ID IS NOT NULL — CHỈ giao dịch gắn thẻ thành viên (không thẻ =
+       không có danh tính khách hàng để gắn vào "chân dung", loại đúng
+       theo phạm vi báo cáo).
+     - "Doanh số" = AMOUNT + SURPLUS + VAT_AMT (GỒM VAT — quy ước MKT đã
+       chốt ở `doanhthu_the_chinhanh`, KHÁC "Doanh thu" CHƯA gồm VAT của
+       domain `doanhthu_chinhanh` KHÔNG LIÊN QUAN) — 222 (trả hàng) trừ đi.
+
+   KHOÁ DÒNG (KeyColumn ở job ETL) = TransNum, EventDate = TranDate — đây
+   là NHẬT KÝ GIAO DỊCH THẬT (1 bill không lặp lại), KeepHistory=1 (KHÁC
+   `vw_TheKhachHang` — bảng đó là snapshot danh mục).
+
+   AN TOÀN CHẠY LẠI NHIỀU LẦN — `CREATE OR ALTER VIEW`.
+   ============================================================================ */
+
+USE DSMART16;
+GO
+
+CREATE OR ALTER VIEW dbo.vw_KhachHangGiaoDich AS
+SELECT
+    RTRIM(s.TRANS_NUM)               AS TransNum,
+    RTRIM(s.CARD_ID)                 AS CardId,
+    RTRIM(s.STK_ID)                  AS StkId,
+    CAST(s.TRAN_DATE AS DATE)        AS TranDate,
+    SUM(CASE
+          WHEN s.TRANS_CODE = '221' THEN s.AMOUNT + s.SURPLUS + s.VAT_AMT
+          WHEN s.TRANS_CODE = '222' THEN -(s.AMOUNT + s.SURPLUS + s.VAT_AMT)
+          ELSE 0
+        END)                        AS DoanhSo
+FROM dbo.STRANS s
+WHERE s.STATUS <> 'D'
+  AND s.TRANS_CODE IN ('221', '222')
+  AND s.CARD_ID IS NOT NULL AND RTRIM(s.CARD_ID) <> ''
+GROUP BY s.TRANS_NUM, s.CARD_ID, s.STK_ID, CAST(s.TRAN_DATE AS DATE);
+GO
+
+-- Kiểm tra nhanh sau khi tạo:
+SELECT TOP 20 * FROM dbo.vw_KhachHangGiaoDich ORDER BY TranDate DESC;
+-- Đối chiếu TransNum KHÔNG trùng dòng nào (khoá tự nhiên):
+SELECT TransNum, COUNT(*) AS SoLuong FROM dbo.vw_KhachHangGiaoDich GROUP BY TransNum HAVING COUNT(*) > 1;

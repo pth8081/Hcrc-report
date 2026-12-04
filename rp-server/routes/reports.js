@@ -31,6 +31,7 @@ const { exportExcel, exportExcelWithChartSheet, exportMultiSheetExcel } = requir
 const { buildChartImages, buildHoaDonChartImages } = require('../lib/khachHangTuanRunner');
 const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
 const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
+const { listCustomerProfileSheetOptions } = require('../lib/customerProfileRunner');
 
 // MULTI_SHEET_SOURCE_TYPES (bản 12.4, theo yêu cầu người dùng — "Báo cáo
 // Push Sale" cũng cần xuất gộp nhiều sheet "giống cái báo cáo post của bên
@@ -38,9 +39,19 @@ const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../
 // trước đây hardcode CHỈ 'brgWeeklyPost' (bản 11.26/11.58) — giờ tra theo
 // SourceType, dễ thêm SourceType multi-sheet MỚI sau này (chỉ cần thêm 1
 // dòng ở đây, KHÔNG sửa logic route).
+//
+// SỬA bản 12.8 ("Báo cáo chân dung khách hàng") — `getSheetOptions` giờ
+// LUÔN là 1 hàm ASYNC (KHÔNG còn `sheetOptions` mảng TĨNH) — danh sách
+// sheet của báo cáo MỚI này ĐỘNG theo `dwh.CustomerTiers` (hạng có thể
+// thêm/sửa/xoá bất kỳ lúc nào qua etl-admin, không cố định như campaignId/
+// sheet của brgWeeklyPost/pushSale) — gộp về 1 GIAO DIỆN DUY NHẤT thay vì
+// 2 cách (mảng tĩnh + hàm động), đơn giản hơn cho người đọc sau này. 2
+// entry CŨ chỉ cần bọc mảng tĩnh có sẵn thành `async () => ARRAY`, KHÔNG
+// đổi hành vi.
 const MULTI_SHEET_SOURCE_TYPES = {
-  brgWeeklyPost: { sheetOptions: SHEET_OPTIONS, fileNamePrefix: 'BRG-Weekly-Post' },
-  pushSale: { sheetOptions: PUSH_SALE_SHEET_OPTIONS, fileNamePrefix: 'Push-Sale' }
+  brgWeeklyPost: { getSheetOptions: async () => SHEET_OPTIONS, fileNamePrefix: 'BRG-Weekly-Post' },
+  pushSale: { getSheetOptions: async () => PUSH_SALE_SHEET_OPTIONS, fileNamePrefix: 'Push-Sale' },
+  khachHangChanDung: { getSheetOptions: listCustomerProfileSheetOptions, fileNamePrefix: 'Chan-Dung-Khach-Hang' }
 };
 const { exportPdf } = require('../lib/exportPdf');
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');
@@ -287,6 +298,16 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // xem lib/pushSaleCore.js).
     if (filterDef.optionsSource.pushSaleCampaigns) {
       const list = await listPushSaleCampaignsForFilter();
+      return res.json(list);
+    }
+
+    // optionsSource.customerProfileSheets (bản 12.8, "Báo cáo chân dung
+    // khách hàng") — bộ lọc "Chọn sheet" ĐỘNG theo dwh.CustomerTiers đang
+    // bật — KHÔNG lưu `options` TĨNH trong DefinitionJson như brgWeeklyPost/
+    // pushSale (hạng đổi thường xuyên, không muốn phải chạy lại script
+    // seed mỗi lần thêm/sửa/xoá hạng) — xem lib/customerProfileRunner.js.
+    if (filterDef.optionsSource.customerProfileSheets) {
+      const list = await listCustomerProfileSheetOptions();
       return res.json(list);
     }
 
@@ -681,8 +702,13 @@ router.post('/:reportId/export-sheets', async (req, res, next) => {
     }
     const baseFilters = { ...(req.body?.filters || {}), __storeScope: context.storeScope };
 
+    // getSheetOptions() (bản 12.8) — LUÔN async, kể cả 2 entry cũ chỉ bọc
+    // mảng tĩnh (xem MULTI_SHEET_SOURCE_TYPES đầu file) — entry MỚI
+    // (khachHangChanDung) đọc dwh.CustomerTiers SỐNG mỗi lần xuất, không
+    // phụ thuộc danh sách đã lưu sẵn trong DefinitionJson.
+    const sheetOptions = await multiSheetEntry.getSheetOptions();
     const sheets = [];
-    for (const opt of multiSheetEntry.sheetOptions) {
+    for (const opt of sheetOptions) {
       const filters = { ...baseFilters, sheet: opt.value };
       const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, displayTitle, periodLabel } =
         await runDefinition(definition, filters, { page: 1, pageSize: 5000 });

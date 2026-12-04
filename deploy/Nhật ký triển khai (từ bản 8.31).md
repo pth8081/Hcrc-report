@@ -14,6 +14,33 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.8 — Báo cáo chân dung khách hàng (mới, menu "Báo cáo MKT")
+
+**Bối cảnh**: xem VERSION.md mục 12.8 + `bc-chan-dung-khach-hang.md`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Thẻ khách hàng (DSMART16 trung tâm).sql` trên `DSMART16`.
+3. Chạy `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng giao dịch (DSMART16 trung tâm).sql` trên `DSMART16`.
+4. Chạy `dwh/schema.sql` trên `HCRC_DWH` (thêm cột+index `CardId`).
+5. `node etl/scripts/seedTheKhachHangSync.js` (thư mục `etl/`) — lượt đầu
+   quét ~1 triệu+ dòng, có thể mất vài phút.
+6. `node etl/scripts/seedKhachHangGiaoDichSync.js` (thư mục `etl/`).
+7. **(Tuỳ chọn, cho dữ liệu lịch sử — CÓ THỂ LÀM SAU)**: chạy
+   `deploy/VIEW DSMART16_EOM/Thiết lập VIEW Khách hàng giao dịch Lịch sử (DSMART16_EOM).sql`
+   trên `DSMART16_EOM`, rồi `node etl/scripts/seedKhachHangGiaoDichHistorySync.js`
+   — lượt đầu quét TOÀN BỘ ~93 bảng lưu trữ, có thể mất NHIỀU GIỜ.
+8. `pm2 restart hcrc-etl`.
+9. Chạy `rp-db/schema.sql` trên `HCRC_RP` (thêm `khachHangChanDung` vào
+   whitelist `CK_ReportCatalog_SourceType`) — BẮT BUỘC trước bước 10.
+10. `cd rp-server && node scripts/seedKhachHangChanDungReport.js` (mặc
+    định menu `reports-adhoc`).
+11. `pm2 restart hcrc-rp-server`.
+12. Vào etl-admin → "Hạng khách hàng", tạo thử ít nhất 1 hạng (nếu chưa
+    tạo ở bản 12.6).
+13. Vào Hệ thống → Phân quyền (rp-user), gán quyền xem
+    `bc-chan-dung-khach-hang`.
+
 ## 12.7 — Giới hạn hiển thị web cho sheet "Theo mã hàng" (Push Sale)
 
 **Bối cảnh**: xem VERSION.md mục 12.7.
