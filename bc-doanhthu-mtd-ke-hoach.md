@@ -15,10 +15,12 @@ hiện LUÔN CẢ 3 góc nhìn cùng lúc — KHÔNG còn cần đổi báo cáo
 từng góc (bản 11.52 gộp lại từ 3 ReportId cũ `bc-doanhthu-mtd-all`/`-lfl`/
 `-nso`, 2 ReportId sau đã chuyển `IsActive=0`, ẩn khỏi menu):
 
-- **3 dòng tổng hợp Ở ĐẦU BẢNG**: "Tổng toàn chuỗi" (mọi siêu thị) / "NSO"
-  ("New Store Opening" — CHỈ siêu thị trong danh sách "Siêu thị NSO") /
-  "LFL" ("Like For Like" — phần CÒN LẠI, = Tổng toàn chuỗi trừ NSO).
-- **Chi tiết từng siêu thị (mã Điểm)** bên dưới 3 dòng tổng hợp.
+- **Chi tiết từng siêu thị (mã Điểm)**, rồi **3 dòng tổng hợp Ở CUỐI
+  BẢNG** (bản 11.52 ban đầu đặt ở ĐẦU bảng, bản 12.16 đổi xuống CUỐI theo
+  yêu cầu người dùng — xem VERSION.md bản 12.16): "Tổng toàn chuỗi" (mọi
+  siêu thị) / "NSO" ("New Store Opening" — CHỈ siêu thị trong danh sách
+  "Siêu thị NSO") / "LFL" ("Like For Like" — phần CÒN LẠI, = Tổng toàn
+  chuỗi trừ NSO).
 
 Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 `doanhThuMtdKeHoachRunner.js:describeColumns()`):
@@ -134,8 +136,9 @@ LFL.
 ## 4. Kiểm tra sau khi triển khai
 
 1. Mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch" — không chọn bộ lọc,
-   phải thấy 3 dòng tổng hợp "Tổng toàn chuỗi"/"NSO"/"LFL" Ở ĐẦU bảng,
-   dưới là chi tiết từng siêu thị — số MTD (đầu tháng hiện tại → hôm nay).
+   phải thấy chi tiết từng siêu thị, rồi 3 dòng tổng hợp "Tổng toàn
+   chuỗi"/"NSO"/"LFL" Ở CUỐI bảng (bản 12.16 — trước đó ở ĐẦU bảng) — số
+   MTD (đầu tháng hiện tại → hôm nay).
 2. Xác nhận "Tổng toàn chuỗi" = "NSO" + "LFL" ở MỌI cột số (cộng dồn đúng).
 3. Cột "Bán lẻ"/"B2B" (Thực đạt) + "Bill" phải tự có số NGAY (không cần
    nhập gì thêm) — nếu ra "—"/0 toàn bộ, kiểm tra lại domain

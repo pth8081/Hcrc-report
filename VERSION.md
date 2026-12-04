@@ -52,6 +52,34 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.16 — SỬA LỖI THẬT: dòng Tổng hiện ở đầu bảng gây hiểu nhầm "không có" + "chọn nhiều rồi xoá không ăn thua" ở 16 trang CRUD
+
+**Phần 1 — Dòng Tổng đổi xuống cuối bảng**: người dùng báo cáo "Theo dõi
+doanh thu MTD theo kế hoạch" và "Doanh thu ngành hàng theo MTD" trông như
+"không có dòng Tổng". Thực ra 2 báo cáo này ĐÃ CÓ dòng tổng hợp ("Tổng
+toàn chuỗi"/"NSO"/"LFL" và "Tổng toàn ngành hàng" — đặt từ bản 11.52/
+11.72, đúng bố cục file mẫu gốc lúc đó), nhưng đặt Ở ĐẦU bảng thay vì
+CUỐI bảng như quy ước "Tổng cộng luôn đứng cuối" đang dùng xuyên suốt dự
+án (xem `lib/compositeReportRunner.js`) — dễ bị cuộn qua mà không nhận
+ra. Đổi xuống CUỐI bảng theo yêu cầu người dùng, đồng thời gắn đúng cờ
+`__isSubtotal`/`__isGrandTotal` (quy ước chung của dự án) để Xuất Excel/
+PDF tô màu dòng này đúng như mọi báo cáo khác có dòng Tổng cộng. Đảm bảo
+dòng Tổng KHÔNG bị cắt mất nếu bộ lọc quá rộng bị giới hạn hiển thị trên
+web (STT đánh số trên thứ tự CUỐI CÙNG trước khi cắt trang, dòng Tổng
+LUÔN nối vào SAU khi cắt xong).
+
+**Phần 2 — "Chọn nhiều rồi xoá, báo lỗi"**: người dùng báo lỗi này ở
+trang "Chỉ tiêu" — điều tra xác nhận ĐÚNG lớp lỗi đã gặp và sửa ở bản
+8.80 (trang Nguồn dữ liệu/Đồng bộ ETL): vòng lặp xoá hàng loạt dừng NGAY
+khi gặp 1 dòng lỗi (vd dòng đã bị xoá sẵn ở tab/phiên khác), khiến MỌI
+dòng SAU trong danh sách đã chọn KHÔNG được thử xoá — đúng triệu chứng
+"chọn nhiều, ấn xoá không ăn thua". Fix bản 8.80 chưa từng được áp dụng
+cho 16 trang khác dùng chung hạ tầng `useRowSelection`/`DataTable` (6
+trang etl-admin gồm cả "Chỉ tiêu" (`SalesTargetsPage.jsx`) + 10 trang
+rp-user) — áp dụng lại ĐÚNG fix đó cho cả 16 trang: xoá TỪNG DÒNG ĐỘC
+LẬP, lỗi 1 dòng không chặn các dòng khác, gộp báo lỗi rõ tên dòng thất
+bại + lý do thật.
+
 ## 12.15 — etl-admin: thêm ô tìm kiếm người dùng + "Import gán vai trò hàng loạt" (cả 2 app)
 
 Trang "Phân quyền" etl-admin trước đây thiếu ô tìm kiếm người dùng đã có

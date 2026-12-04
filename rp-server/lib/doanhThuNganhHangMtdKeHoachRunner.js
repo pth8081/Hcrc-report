@@ -11,9 +11,11 @@
 // CHỈ ĐỔI TRỤC từ SIÊU THỊ sang NGÀNH HÀNG:
 //   - Mỗi dòng = 1 NGÀNH HÀNG (DEPT_ID), CỘNG DỒN Thực đạt/Chỉ tiêu qua
 //     MỌI siêu thị (không phải 1 dòng/siêu thị như báo cáo gốc).
-//   - 1 dòng tổng hợp "Tổng toàn ngành hàng" Ở ĐẦU bảng (= tổng mọi ngành
-//     hàng) — KHÔNG có NSO/LFL (khái niệm phân loại SIÊU THỊ, không áp
-//     dụng cho trục ngành hàng).
+//   - 1 dòng tổng hợp "Tổng toàn ngành hàng" (= tổng mọi ngành hàng) —
+//     KHÔNG có NSO/LFL (khái niệm phân loại SIÊU THỊ, không áp dụng cho
+//     trục ngành hàng). ĐẶT Ở CUỐI bảng (bản 11.72 ban đầu đặt ĐẦU bảng
+//     mirror báo cáo gốc; bản 12.16 đổi xuống CUỐI theo yêu cầu người
+//     dùng, mirror đúng doanhThuMtdKeHoachRunner.js).
 //   - BỎ "Bill"/CTTV/Horeca/Khách buôn — "Bill" (số giao dịch) không có ý
 //     nghĩa theo ngành hàng (1 giao dịch có thể gồm NHIỀU ngành hàng khác
 //     nhau, domain `giaodich_chinhanh` cũng không có Dimension ngành

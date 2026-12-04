@@ -12,7 +12,9 @@ nêu ĐIỂM KHÁC), **CHỈ ĐỔI TRỤC** từ SIÊU THỊ sang NGÀNH HÀNG.
 So doanh thu **MTD** (tích lũy từ đầu tháng tới ngày đang xem) với **Chỉ
 tiêu tháng** — mỗi dòng là **1 NGÀNH HÀNG** (CỘNG DỒN qua MỌI siêu thị),
 thay vì 1 dòng/siêu thị như báo cáo gốc. 1 dòng tổng hợp **"Tổng toàn
-ngành hàng"** Ở ĐẦU bảng (= tổng mọi ngành hàng).
+ngành hàng"** (= tổng mọi ngành hàng) Ở CUỐI bảng (bản 11.72 ban đầu đặt
+ĐẦU bảng, bản 12.16 đổi xuống CUỐI theo yêu cầu người dùng — xem
+VERSION.md bản 12.16).
 
 **KHÁC báo cáo gốc** (xem `bc-doanhthu-mtd-ke-hoach.md` mục 1 cho đầy đủ ý
 nghĩa từng cột còn lại — Chỉ tiêu/Thực đạt/% hoàn thành/GAP 80%/Ước thực
@@ -95,8 +97,9 @@ etl-admin (nút "Tải file mẫu"), KHÔNG dùng lại file cũ.
 ## 4. Cách kiểm tra sau khi triển khai xong
 
 1. Mở báo cáo "Doanh thu ngành hàng theo MTD" — không chọn bộ lọc, phải
-   thấy 1 dòng "Tổng toàn ngành hàng" Ở ĐẦU bảng, dưới là chi tiết từng
-   ngành hàng — số MTD (đầu tháng hiện tại → hôm nay).
+   thấy chi tiết từng ngành hàng, rồi 1 dòng "Tổng toàn ngành hàng" Ở
+   CUỐI bảng (bản 12.16 — trước đó ở ĐẦU bảng) — số MTD (đầu tháng hiện
+   tại → hôm nay).
 2. Cột "Thực đạt — Bán lẻ/Bán buôn" phải tự có số NGAY (không cần nhập gì
    thêm) — nếu ra "—"/0 toàn bộ, kiểm tra lại domain `doanhthu_nganhhang`
    đã đồng bộ đủ chưa.

@@ -3,10 +3,13 @@
 // chuỗi/LFL/NSO) THÀNH 1 (bản 11.52, theo yêu cầu người dùng — đối chiếu
 // file mẫu thật "0_Thực đạt MTD..." đơn vị gửi) — xem
 // bc-doanhthu-mtd-ke-hoach.md. 3 dòng tổng hợp (Tổng toàn chuỗi/NSO/LFL)
-// LUÔN hiện Ở ĐẦU bảng CÙNG 1 báo cáo, đúng bố cục file mẫu — KHÔNG còn cần
-// chọn riêng từng ReportId theo loaiSieuThi như trước (2 ReportId cũ
-// `bc-doanhthu-mtd-lfl`/`bc-doanhthu-mtd-nso` đã chuyển IsActive=0, xem
-// scripts/seedDoanhThuMtdKeHoachReports.js).
+// LUÔN hiện CÙNG 1 báo cáo (KHÔNG còn cần chọn riêng từng ReportId theo
+// loaiSieuThi như trước — 2 ReportId cũ `bc-doanhthu-mtd-lfl`/
+// `bc-doanhthu-mtd-nso` đã chuyển IsActive=0, xem
+// scripts/seedDoanhThuMtdKeHoachReports.js) — ĐẶT Ở CUỐI bảng (bản 11.52
+// ban đầu đặt ĐẦU bảng theo đúng bố cục file mẫu gốc; bản 12.16 đổi xuống
+// CUỐI theo yêu cầu người dùng — xem chú thích chi tiết tại nơi ráp
+// `cappedRows` bên dưới).
 //
 // NGUỒN DỮ LIỆU — PHẦN TỰ ĐỘNG (không cần nhập tay gì thêm):
 //   - "Thực đạt" TỔNG — domain ĐÃ CÓ `doanhthu_chinhanh` (dùng CHUNG 4 báo
