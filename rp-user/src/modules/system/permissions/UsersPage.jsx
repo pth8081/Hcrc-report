@@ -2,7 +2,7 @@
 // khoá/mở, đặt lại mật khẩu, gán vai trò. Không có nút xoá (xem
 // rp-server/routes/users.js — lý do: giữ dấu vết AuditLog).
 import { useEffect, useState } from 'react';
-import { api } from '../../../lib/api';
+import { api, downloadFile } from '../../../lib/api';
 import { useAuth } from '../../../lib/AuthContext';
 import DataTable from '../../../components/DataTable';
 import PasswordInput from '../../../components/PasswordInput';
@@ -41,6 +41,16 @@ export default function UsersPage() {
   const [bulkActivatePreview, setBulkActivatePreview] = useState(null);
   const [uploadingBulkActivate, setUploadingBulkActivate] = useState(false);
   const [applyingBulkActivate, setApplyingBulkActivate] = useState(false);
+  // "Import gán vai trò hàng loạt" (theo yêu cầu người dùng — đã yêu cầu
+  // file mẫu/upload cho tính năng này từ trước) — xem
+  // rp-server/lib/roleAssignmentImport.js cho khuôn file 2 cột
+  // Username/Vai trò. CỘNG DỒN vào vai trò hiện có (KHÔNG thay thế — khác
+  // "Gán vai trò" từng người ở dưới, vốn THAY THẾ toàn bộ).
+  const [showBulkAssignRoles, setShowBulkAssignRoles] = useState(false);
+  const [bulkAssignRolesPreview, setBulkAssignRolesPreview] = useState(null);
+  const [downloadingRoleTemplate, setDownloadingRoleTemplate] = useState(false);
+  const [uploadingBulkAssignRoles, setUploadingBulkAssignRoles] = useState(false);
+  const [applyingBulkAssignRoles, setApplyingBulkAssignRoles] = useState(false);
   const [resettingPasswordFor, setResettingPasswordFor] = useState(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -161,6 +171,44 @@ export default function UsersPage() {
       setShowBulkActivate(false);
       reload();
     } catch (err) { setError(err.message); } finally { setApplyingBulkActivate(false); }
+  }
+
+  async function downloadRoleTemplate() {
+    setDownloadingRoleTemplate(true);
+    try {
+      await downloadFile('/system/users/bulk-assign-roles/template', {}, 'mau-gan-vai-tro-hang-loat.xlsx');
+    } catch (err) { setError(err.message); } finally { setDownloadingRoleTemplate(false); }
+  }
+
+  async function handleBulkAssignRolesFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    setBulkAssignRolesPreview(null);
+    const formData = new FormData();
+    formData.append('file', file);
+    setUploadingBulkAssignRoles(true);
+    try {
+      const result = await api.upload('/system/users/bulk-assign-roles/preview', formData);
+      setBulkAssignRolesPreview(result);
+    } catch (err) { setError(err.message); } finally { setUploadingBulkAssignRoles(false); }
+  }
+
+  async function confirmBulkAssignRoles() {
+    const pairs = (bulkAssignRolesPreview?.rows || [])
+      .filter(r => r.willAssign)
+      .map(r => ({ userId: r.userId, roleId: r.roleId }));
+    if (!pairs.length) return;
+    setError('');
+    setApplyingBulkAssignRoles(true);
+    try {
+      const result = await api.post('/system/users/bulk-assign-roles/apply', { pairs });
+      alert(`Đã gán thêm ${result.count} cặp người dùng-vai trò.`);
+      setBulkAssignRolesPreview(null);
+      setShowBulkAssignRoles(false);
+      reload();
+    } catch (err) { setError(err.message); } finally { setApplyingBulkAssignRoles(false); }
   }
 
   function openInfoEditor(user) {
@@ -351,6 +399,9 @@ export default function UsersPage() {
           <button type="button" onClick={syncAccounts} disabled={syncing}>{syncing ? 'Đang đồng bộ...' : 'Đồng bộ tài khoản (HCRC Workspace)'}</button>{' '}
           <button type="button" onClick={() => setShowBulkActivate(v => !v)}>
             {showBulkActivate ? 'Đóng kích hoạt hàng loạt' : 'Kích hoạt hàng loạt (Excel)'}
+          </button>{' '}
+          <button type="button" onClick={() => setShowBulkAssignRoles(v => !v)}>
+            {showBulkAssignRoles ? 'Đóng import gán vai trò' : 'Import gán vai trò (Excel)'}
           </button>
         </div>
       )}
@@ -397,6 +448,60 @@ export default function UsersPage() {
                     : `Xác nhận kích hoạt (${bulkActivatableCount})`}
                 </button>
                 <button type="button" onClick={() => setBulkActivatePreview(null)}>Huỷ</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {me?.isSystemRole && showBulkAssignRoles && (
+        <div>
+          <p className="form-hint">
+            Tải lên file Excel có 2 cột "Username" và "Vai trò" (đúng tên vai trò hiển thị ở trang
+            "Vai trò") — mỗi dòng 1 cặp Username-Vai trò, 1 người có nhiều vai trò thì lặp lại nhiều
+            dòng cùng Username. CỘNG DỒN vào vai trò hiện có của từng người, KHÔNG xoá vai trò cũ
+            không có trong file.{' '}
+            <button type="button" onClick={downloadRoleTemplate} disabled={downloadingRoleTemplate}>
+              {downloadingRoleTemplate ? 'Đang tải...' : 'Tải file mẫu'}
+            </button>
+          </p>
+          <input type="file" accept=".xlsx" onChange={handleBulkAssignRolesFile} disabled={uploadingBulkAssignRoles} />
+          {uploadingBulkAssignRoles && <span className="form-hint">Đang tải lên...</span>}
+
+          {bulkAssignRolesPreview && (
+            <div className="import-result">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Username</th><th>Họ tên</th><th>Vai trò</th><th>Kết quả</th></tr>
+                </thead>
+                <tbody>
+                  {bulkAssignRolesPreview.rows.map((r, i) => (
+                    <tr key={i}>
+                      <td>{r.username}</td>
+                      <td>{r.fullName || '—'}</td>
+                      <td>{r.roleName}</td>
+                      <td>
+                        {!r.userMatched && <span style={{ color: '#b3261e', fontWeight: 700 }}>Không thấy Username</span>}
+                        {r.userMatched && !r.roleMatched && <span style={{ color: '#b3261e', fontWeight: 700 }}>Không thấy Vai trò</span>}
+                        {r.userMatched && r.roleMatched && r.alreadyAssigned && 'Không đổi (đã có vai trò này)'}
+                        {r.userMatched && r.roleMatched && !r.alreadyAssigned && r.blockedReason && <span style={{ color: '#b3261e', fontWeight: 700 }}>{r.blockedReason}</span>}
+                        {r.willAssign && 'Sẽ gán thêm'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="inline-actions">
+                <button
+                  type="button"
+                  onClick={confirmBulkAssignRoles}
+                  disabled={applyingBulkAssignRoles || !bulkAssignRolesPreview.rows.some(r => r.willAssign)}
+                >
+                  {applyingBulkAssignRoles
+                    ? 'Đang gán...'
+                    : `Xác nhận gán (${bulkAssignRolesPreview.rows.filter(r => r.willAssign).length})`}
+                </button>
+                <button type="button" onClick={() => setBulkAssignRolesPreview(null)}>Huỷ</button>
               </div>
             </div>
           )}

@@ -15,6 +15,7 @@ const { resolveMaDiemForDepartment } = require('../lib/departmentStoreMapping');
 const { hasZipSignature } = require('../lib/fileSignature');
 const { buildAccessMatrixExportFile, parseAccessMatrixImportFile, findDuplicateTitles } = require('../lib/accessMatrixImport');
 const { parseUsernameListFile } = require('../lib/usernameListImport');
+const { parseRoleAssignmentFile, buildRoleAssignmentTemplateFile } = require('../lib/roleAssignmentImport');
 
 const router = express.Router();
 router.use(requireAuth, requireMenuAccess('system-permissions'));
@@ -861,6 +862,129 @@ router.post('/bulk-activate/apply', requireSystemRoleActor, async (req, res, nex
 
     await logAction(req, { module: 'Phân quyền', actionType: 'KICH_HOAT_HANG_LOAT', description: `Kích hoạt hàng loạt qua Excel: ${count} tài khoản` });
     res.json({ count });
+  } catch (err) { next(err); }
+});
+
+// "Import gán vai trò hàng loạt" (theo yêu cầu người dùng, đã yêu cầu file
+// mẫu/upload cho tính năng này từ trước) — xem lib/roleAssignmentImport.js
+// cho khuôn file. POST (không phải GET) để tái dùng ĐÚNG helper
+// downloadFile() có sẵn ở frontend (mirror /access-matrix/export ở trên).
+router.post('/bulk-assign-roles/template', async (req, res, next) => {
+  try {
+    const buffer = await buildRoleAssignmentTemplateFile();
+    res.attachment('mau-gan-vai-tro-hang-loat.xlsx');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(buffer);
+  } catch (err) { next(err); }
+});
+
+// Xem trước (đọc thuần, chưa ghi gì) — so khớp Username với app.Users VÀ
+// Vai trò (theo Name, không phân biệt hoa/thường — người nhập có thể gõ
+// khác hoa/thường so với tên lưu ở trang "Vai trò") với app.Roles, đánh dấu
+// rõ dòng nào ĐÃ có sẵn vai trò đó (sẽ bỏ qua, KHÔNG gán lại) và dòng nào bị
+// chặn vì vai trò hệ thống yêu cầu tài khoản Local (ĐÚNG quy tắc ở PUT
+// /:id/roles phía trên — không lặp logic khác đi giữa gán lẻ và gán hàng
+// loạt).
+router.post('/bulk-assign-roles/preview', upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Thiếu file (.xlsx)' });
+    if (!hasZipSignature(req.file.buffer)) {
+      return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
+    }
+
+    let parsed;
+    try {
+      parsed = await parseRoleAssignmentFile(req.file.buffer);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    if (!parsed.rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file (thiếu Username hoặc Vai trò)' });
+
+    const pool = await getPool('RP');
+    const usersResult = await pool.request().query('SELECT Id, Username, FullName, AuthSource FROM app.Users');
+    const userByUsername = new Map(usersResult.recordset.map(u => [u.Username, u]));
+    const rolesResult = await pool.request().query('SELECT Id, Name, IsSystemRole FROM app.Roles');
+    const roleByNameLower = new Map(rolesResult.recordset.map(r => [r.Name.toLowerCase(), r]));
+    const currentRoles = await pool.request().query('SELECT UserId, RoleId FROM app.UserRoles');
+    const currentRoleKeys = new Set(currentRoles.recordset.map(r => `${r.UserId}:${r.RoleId}`));
+
+    const rows = parsed.rows.map(({ username, roleName }) => {
+      const user = userByUsername.get(username);
+      const role = roleByNameLower.get(roleName.toLowerCase());
+      const alreadyAssigned = !!(user && role && currentRoleKeys.has(`${user.Id}:${role.Id}`));
+      let blockedReason = null;
+      if (user && role && !alreadyAssigned && role.IsSystemRole && user.AuthSource !== 'local') {
+        blockedReason = 'Vai trò hệ thống chỉ gán được cho tài khoản xác thực Local';
+      }
+      return {
+        username, fullName: user ? user.FullName : null, userMatched: !!user, userId: user ? user.Id : null,
+        roleName, roleMatched: !!role, roleId: role ? role.Id : null,
+        alreadyAssigned, blockedReason,
+        willAssign: !!(user && role && !alreadyAssigned && !blockedReason)
+      };
+    });
+    res.json({ rows });
+  } catch (err) { next(err); }
+});
+
+// Áp dụng thật — THAO TÁC NHẠY CẢM (gán vai trò), CÙNG mức
+// requireSystemRoleActor với PUT /:id/roles ở trên (bản hàng loạt của CHÍNH
+// route đó không được lỏng hơn). CỘNG DỒN (chỉ INSERT cặp CHƯA có, KHÔNG
+// DELETE/thay thế vai trò cũ — khác hẳn PUT /:id/roles, theo đúng yêu cầu
+// người dùng cho tính năng import này). Re-kiểm tra MỌI điều kiện ở server
+// (không tin dữ liệu "willAssign" client gửi lên — phòng client cũ/bị sửa).
+router.post('/bulk-assign-roles/apply', requireSystemRoleActor, async (req, res, next) => {
+  try {
+    const { pairs = [] } = req.body || {};
+    const validPairs = pairs
+      .map(p => ({ userId: parseInt(p?.userId, 10), roleId: parseInt(p?.roleId, 10) }))
+      .filter(p => Number.isInteger(p.userId) && Number.isInteger(p.roleId));
+    if (!validPairs.length) return res.json({ count: 0 });
+
+    const pool = await getPool('RP');
+    const userIds = [...new Set(validPairs.map(p => p.userId))];
+    const usersReq = pool.request();
+    const userInClause = userIds.map((id, i) => { usersReq.input(`u${i}`, sql.Int, id); return `@u${i}`; }).join(', ');
+    const usersResult = await usersReq.query(`SELECT Id, AuthSource FROM app.Users WHERE Id IN (${userInClause})`);
+    const authSourceByUserId = new Map(usersResult.recordset.map(u => [u.Id, u.AuthSource]));
+
+    const roleIds = [...new Set(validPairs.map(p => p.roleId))];
+    const rolesReq = pool.request();
+    const roleInClause = roleIds.map((id, i) => { rolesReq.input(`r${i}`, sql.Int, id); return `@r${i}`; }).join(', ');
+    const rolesResult = await rolesReq.query(`SELECT Id, IsSystemRole FROM app.Roles WHERE Id IN (${roleInClause})`);
+    const isSystemRoleByRoleId = new Map(rolesResult.recordset.map(r => [r.Id, !!r.IsSystemRole]));
+
+    const existingResult = await pool.request().query('SELECT UserId, RoleId FROM app.UserRoles');
+    const existingKeys = new Set(existingResult.recordset.map(r => `${r.UserId}:${r.RoleId}`));
+
+    const toInsert = validPairs.filter(p => {
+      if (!authSourceByUserId.has(p.userId) || !isSystemRoleByRoleId.has(p.roleId)) return false;
+      if (existingKeys.has(`${p.userId}:${p.roleId}`)) return false;
+      if (isSystemRoleByRoleId.get(p.roleId) && authSourceByUserId.get(p.userId) !== 'local') return false;
+      return true;
+    });
+    if (!toInsert.length) return res.json({ count: 0 });
+
+    const tx = new sql.Transaction(pool);
+    await tx.begin();
+    try {
+      for (const { userId, roleId } of toInsert) {
+        await new sql.Request(tx).input('userId', sql.Int, userId).input('roleId', sql.Int, roleId)
+          .query('INSERT INTO app.UserRoles (UserId, RoleId) VALUES (@userId, @roleId)');
+      }
+      await tx.commit();
+    } catch (err) {
+      await tx.rollback().catch(() => {});
+      throw err;
+    }
+
+    const affectedUserIds = [...new Set(toInsert.map(p => p.userId))];
+    for (const userId of affectedUserIds) {
+      invalidateUser(userId);
+      await revokeSessions(userId);
+    }
+    await logAction(req, { module: 'Phân quyền', actionType: 'GAN_VAI_TRO_HANG_LOAT', description: `Gán vai trò hàng loạt qua Excel: ${toInsert.length} cặp người dùng-vai trò` });
+    res.json({ count: toInsert.length });
   } catch (err) { next(err); }
 });
 
