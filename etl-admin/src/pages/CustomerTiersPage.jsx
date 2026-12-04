@@ -39,7 +39,7 @@ export default function CustomerTiersPage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
-  const selection = useRowSelection();
+  const selection = useRowSelection(row => row.id);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function reload() {
