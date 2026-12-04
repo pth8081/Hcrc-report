@@ -208,6 +208,37 @@ nhưng "Lợi nhuận trong kỳ" của khoảng ngày CHƯA quét lại tới s
 0 trong lúc chờ — nên chạy ngoài giờ cao điểm xem "Báo cáo chân dung
 khách hàng" và báo trước cho phòng MKT nếu chạy giờ hành chính.
 
+### 3.2. Bản 12.14 — Sửa nguồn danh tính khách hàng (CRD_INFO thay PMCRDCODE)
+
+Áp dụng khi server ĐÃ CHẠY bước 1-13 (báo cáo đã sống, đang gặp lỗi
+Tên/SĐT trống trơn mô tả ở mục 2.1) — KHÔNG áp dụng cho server dựng MỚI
+(dựng mới chỉ cần chạy bước 1-13 ở trên, VIEW đã sửa đúng sẵn từ bản
+12.14 rồi, không cần làm lại các bước dưới đây).
+
+| # | Việc | Ai làm |
+|---|---|---|
+| 24 | Chạy LẠI `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Thẻ khách hàng (DSMART16 trung tâm).sql` trên `DSMART16` (đổi nguồn `dbo.PMCRDCODE` → `dbo.CRD_INFO` — `CREATE OR ALTER`, chạy lại AN TOÀN) | DBA |
+| 25 | ⚠️ **BẮT BUỘC, KHÔNG được bỏ qua** — vào etl-admin → "Đồng bộ", tìm job **"Thẻ khách hàng - Live (DSMART16)"**, bấm **"Chạy thử"** để kích hoạt đồng bộ lại NGAY | Admin etl-admin |
+
+**Vì sao bước 25 BẮT BUỘC, không chỉ là "tuỳ chọn cho nhanh"**: job này
+chạy theo cron **1 lần/tuần duy nhất** (Chủ nhật 4h20 sáng — xem
+`etl/scripts/seedTheKhachHangSync.js`). Nếu CHỈ sửa VIEW ở bước 24 mà
+KHÔNG bấm "Chạy thử" ở bước 25, `dwh.ReportFacts` domain `the_khach_hang`
+VẪN giữ dữ liệu CŨ (lấy từ PMCRDCODE sai) cho tới tối đa 7 NGÀY sau khi
+deploy — "Báo cáo chân dung khách hàng" tiếp tục hiện "(Chưa xác định)"
+cho gần như toàn bộ khách hàng suốt cả tuần, giống hệt lỗi vừa sửa, dù
+code/VIEW đã đúng từ lúc deploy. Bước 25 ghi đè TOÀN BỘ domain này ngay
+lập tức (`ForceSinglePassExtract`, `KeepHistory=0` — job này là snapshot
+danh mục, không phải dữ liệu lịch sử nhạy cảm, AN TOÀN chạy lại bất kỳ
+lúc nào, không cần cảnh báo như 4 báo cáo "Doanh thu cuối ngày").
+
+~320.000 dòng CŨ (tra theo PMCRDCODE sai) đã nằm sẵn trong
+`dwh.ReportFacts` trước bản 12.14 — KHÔNG cần xoá trước khi chạy bước 25
+(không gian khoá `CardId` của 2 nguồn hoàn toàn khác nhau — PMCRDCODE
+dùng format `AA...`/`C3...`/`C4...`, CRD_INFO/STRANS dùng format thật
+`E1...` — không đụng/ghi đè lẫn nhau, dữ liệu CŨ chỉ nằm im vô hại, không
+hiện ra báo cáo vì không có bill nào CardId khớp format đó).
+
 ## 4. Cách kiểm tra sau khi triển khai xong
 
 Mở "Báo cáo chân dung khách hàng" (menu "Báo cáo MKT") — sheet "Chi tiết"

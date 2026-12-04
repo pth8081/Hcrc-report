@@ -115,8 +115,11 @@ GO
 -- Kiểm tra nhanh sau khi tạo (kỳ vọng chạy DƯỚI VÀI GIÂY — nếu chậm, báo
 -- lại ngay, đừng chạy job ETL thật trước khi xác nhận):
 SELECT TOP 20 * FROM dbo.vw_TheKhachHang;
--- Đối chiếu CardId KHÔNG trùng dòng nào (PHẢI 0 dòng — ROW_NUMBER() ở trên
--- đã đảm bảo, câu này CHỈ để tự kiểm tra lại cho chắc):
+-- Đối chiếu CardId của VIEW không trùng dòng nào (LUÔN ra 0 dòng — ROW_NUMBER()
+-- ở trên ĐÃ đảm bảo điều này theo đúng CẤU TRÚC câu lệnh, câu này KHÔNG dùng
+-- để "kiểm tra lại logic ROW_NUMBER() có đúng không" — muốn biết CRD_INFO
+-- THẬT SỰ có trùng CARD_ID hay không, nhìn câu dưới chạy trực tiếp trên
+-- CRD_INFO, chứ không phải câu này):
 SELECT CardId, COUNT(*) AS SoLuong FROM dbo.vw_TheKhachHang GROUP BY CardId HAVING COUNT(*) > 1;
 -- Đối chiếu tỷ lệ JOIN THẬT với giao dịch gần đây (PHẢI gần 100%, KHÔNG
 -- chỉ kiểm tra VIEW chạy được — xem bài học ở trên):
@@ -128,8 +131,10 @@ LEFT JOIN dbo.vw_TheKhachHang v ON v.CardId = RTRIM(s.CARD_ID)
 WHERE s.TRAN_DATE >= DATEADD(DAY, -7, CAST(GETDATE() AS DATE))
   AND s.STATUS <> 'D' AND s.TRANS_CODE IN ('221','222')
   AND s.CARD_ID IS NOT NULL AND RTRIM(s.CARD_ID) <> '';
--- (TUỲ CHỌN, chỉ để biết mức độ trùng thật của CRD_INFO — KHÔNG ảnh hưởng
--- VIEW ở trên vì đã khử trùng sẵn) — nếu ra > 0 dòng, xác nhận đúng nghi
--- ngờ CRD_INFO có thật nhiều dòng/1 CARD_ID (vô hại nhờ ROW_NUMBER() ở
--- trên, chỉ để biết):
+-- ⚠️ CÂU KIỂM TRA THẬT SỰ hữu ích cho nghi ngờ ở đầu file — chạy TRỰC TIẾP
+-- trên dbo.CRD_INFO (KHÔNG qua VIEW, vì VIEW đã khử trùng nên lúc nào cũng
+-- "sạch") — nếu ra > 0 dòng, xác nhận đúng nghi ngờ CRD_INFO có thật nhiều
+-- dòng/1 CARD_ID (vẫn AN TOÀN cho báo cáo nhờ ROW_NUMBER() ở trên, câu này
+-- chỉ để BIẾT và xem lại tiêu chí chọn "CUST_ID nhỏ nhất" có hợp lý không
+-- với đúng các dòng trùng thật đó):
 SELECT CARD_ID, COUNT(*) AS SoLuong FROM dbo.CRD_INFO GROUP BY CARD_ID HAVING COUNT(*) > 1;

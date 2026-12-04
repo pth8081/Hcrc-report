@@ -3,7 +3,7 @@
 // MKT") — đọc domain `khach_hang_giao_dich` (dwh.ReportFacts, xem "deploy/
 // VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng giao dịch (DSMART16
 // trung tâm).sql"), gắn danh tính khách hàng qua lib/customerLookup.js
-// (domain RIÊNG `the_khach_hang`, KHÔNG JOIN trực tiếp PMCRDCODE/CUSTOMER
+// (domain RIÊNG `the_khach_hang`, KHÔNG JOIN trực tiếp CRD_INFO/CUSTOMER
 // lúc chạy báo cáo — xem chú thích đầy đủ ở customerLookup.js).
 //
 // "Ngành hàng ưu tiên" (favorite department, bản 12.12) — ĐÃ LÀM, xem
@@ -19,6 +19,11 @@ const { computePeriods, divOrNull, pctOrNull } = require('./pushSaleCore');
 
 const TRANSACTION_DOMAIN = 'khach_hang_giao_dich';
 const VOUCHER_DOMAIN = 'voucher_thu_hoi';
+const DEPT_DOMAIN = 'khach_hang_nganh_hang';
+// SAFETY_CAP (mirror lib/voucherThuHoiRunner.js) — trần an toàn tuyệt đối,
+// không phải mức "bình thường" mong đợi.
+const SAFETY_CAP = 100000;
+const IN_BATCH_SIZE = 400;
 
 // UNKNOWN_LABEL (bản 12.14, theo yêu cầu người dùng, sau sự cố thật —
 // PMCRDCODE (bảng CŨ dùng tra danh tính) hoá ra KHÔNG liên quan thẻ thật,
@@ -47,11 +52,6 @@ function resolveCustomerIdentity(info, cardId) {
     soDienThoai: (info && info.soDienThoai) || UNKNOWN_LABEL
   };
 }
-const DEPT_DOMAIN = 'khach_hang_nganh_hang';
-// SAFETY_CAP (mirror lib/voucherThuHoiRunner.js) — trần an toàn tuyệt đối,
-// không phải mức "bình thường" mong đợi.
-const SAFETY_CAP = 100000;
-const IN_BATCH_SIZE = 400;
 
 function chunk(arr, size) {
   const out = [];

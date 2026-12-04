@@ -151,7 +151,7 @@ async function main() {
 
   console.log('');
   console.log('✅ Xong — job đồng bộ (the_khach_hang) đã sẵn sàng.');
-  console.log('   Lần chạy ĐẦU TIÊN quét ~1 triệu+ dòng PMCRDCODE/CUSTOMER — có thể mất');
+  console.log('   Lần chạy ĐẦU TIÊN quét ~500 nghìn+ dòng CRD_INFO/CUSTOMER — có thể mất');
   console.log('   vài phút, theo dõi ở etl-admin → Đồng bộ.');
   console.log('   Tiếp theo: node scripts/seedKhachHangGiaoDichSync.js (etl/scripts/).');
   process.exit(0);
