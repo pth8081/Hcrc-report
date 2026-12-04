@@ -11,6 +11,16 @@
 // (VIEW riêng "Khách hàng theo ngành hàng", khác hẳn domain
 // `khach_hang_giao_dich` ở trên — bảng đó CHỈ có 1 dòng/bill, không có
 // SKU_ID/ngành hàng).
+//
+// UNKNOWN_LABEL (bản 12.14, theo yêu cầu người dùng, sau sự cố thật —
+// PMCRDCODE (bảng CŨ dùng tra danh tính) hoá ra KHÔNG liên quan thẻ thật,
+// khiến 99,98% khách hàng không tra ra Tên/SĐT, hiện TRỐNG TRƠN trên báo
+// cáo trông như lỗi hiển thị) — đã sửa VIEW nguồn
+// (vw_TheKhachHang, đổi sang dbo.CRD_INFO), nhưng VẪN giữ nhãn rõ ràng này
+// cho các trường hợp KHÔNG tra được danh tính CÒN SÓT LẠI (thẻ thật sự mới
+// chưa kịp đồng bộ snapshot tuần, hoặc khách hàng không có tên/SĐT trong
+// CUSTOMER) — tránh lặp lại cảm giác "trống trơn = lỗi" một lần nữa.
+const UNKNOWN_LABEL = 'Chưa xác định';
 const { sql, getPool } = require('../db');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
@@ -243,8 +253,8 @@ function aggregateByCustomer(transactions, customerInfoMap) {
       acc = {
         custId, cardIds: new Set(), soBill: 0, doanhSo: 0, loiNhuan: 0,
         byStore: new Map(), lastCardId: null, lastCardDate: null,
-        tenKhachHang: (info && info.tenKhachHang) || null,
-        soDienThoai: (info && info.soDienThoai) || null
+        tenKhachHang: (info && info.tenKhachHang) || UNKNOWN_LABEL,
+        soDienThoai: (info && info.soDienThoai) || UNKNOWN_LABEL
       };
       byCustId.set(custId, acc);
     }
@@ -335,7 +345,7 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
 }
 
 module.exports = {
-  TRANSACTION_DOMAIN, VOUCHER_DOMAIN,
+  TRANSACTION_DOMAIN, VOUCHER_DOMAIN, UNKNOWN_LABEL,
   loadTransactionsInRange, loadCardTenure, loadVoucherUsageByCustId,
   aggregateByCustomer, loadCustomerSummary
 };

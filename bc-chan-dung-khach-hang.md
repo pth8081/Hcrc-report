@@ -38,23 +38,37 @@ khách hàng" (etl-admin tự định nghĩa, xem mục 2.3):
 
 ### 2.1. Danh tính khách hàng — domain `the_khach_hang`
 
-VIEW MỚI `dbo.vw_TheKhachHang` trên `DSMART16` — JOIN `dbo.PMCRDCODE`
+VIEW `dbo.vw_TheKhachHang` trên `DSMART16` — JOIN `dbo.CRD_INFO`
 (Mã thẻ -> Mã khách hàng) với `dbo.CUSTOMER` (Tên/SĐT) — xem:
 `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Thẻ khách hàng (DSMART16 trung tâm).sql`
 
-**KHÔNG JOIN trực tiếp lúc chạy báo cáo** — `PMCRDCODE.CARD_ID` KHÔNG CÓ
-INDEX trên DSMART16 (đã xác nhận qua `sys.indexes` thật, chỉ có khoá
-chính CLUSTERED trên `PASSCODE`), nên JOIN lọc theo 1 CARD_ID cụ thể (vd
-nối với giao dịch) quét toàn bộ ~1 triệu+ dòng, treo hàng phút (đã tái
-hiện thật). VIEW này đồng bộ ĐỊNH KỲ (1 lần/tuần, snapshot — xem
+⚠️ **SỬA LẠI BẢN 12.14** — nguồn CARD_ID->CUST_ID ban đầu (bản 12.8) dùng
+`dbo.PMCRDCODE`, nhưng sau khi lên production phát hiện 99,98% khách hàng
+không tra ra được Tên/SĐT — điều tra thật (chạy SQL trực tiếp trên
+DSMART16) xác nhận `PMCRDCODE` **0% JOIN được** với mã thẻ thật dùng ở
+quầy thu ngân (`dbo.STRANS.CARD_ID`), kể cả giao dịch từ 2020 — PMCRDCODE
+là 1 bảng/chương trình thẻ KHÁC, không liên quan hệ thống bán lẻ đang
+chạy. Đổi sang `dbo.CRD_INFO` (xác nhận **100% JOIN được** qua test thật)
+— đọc chú thích đầy đủ ngay trong file VIEW ở trên (có ghi lại toàn bộ
+quá trình điều tra + bài học, KHÔNG lặp lại nhầm lẫn này cho domain khác).
+
+**KHÔNG JOIN trực tiếp lúc chạy báo cáo** — `CRD_INFO.CARD_ID` không đảm
+bảo tốc độ khi lọc theo 1 CARD_ID cụ thể nối với giao dịch khối lượng
+lớn. VIEW này đồng bộ ĐỊNH KỲ (1 lần/tuần, snapshot — xem
 `etl/scripts/seedTheKhachHangSync.js`) về `dwh.ReportFacts` CỦA HỆ THỐNG
 MÌNH (tự đánh index được) — báo cáo tra cứu CardId -> CustId/Tên/SĐT qua
-ĐÓ (xem `rp-server/lib/customerLookup.js`), không đụng PMCRDCODE/CUSTOMER
+ĐÓ (xem `rp-server/lib/customerLookup.js`), không đụng CRD_INFO/CUSTOMER
 lúc chạy báo cáo.
 
-**KHÔNG có VIEW "Lịch sử" (DSMART16_EOM) cho phần này** — PMCRDCODE/
+**KHÔNG có VIEW "Lịch sử" (DSMART16_EOM) cho phần này** — CRD_INFO/
 CUSTOMER là bảng DANH MỤC/THAM CHIẾU, KHÔNG lưu trữ theo tháng như
 STRANS — 1 nguồn Live là đủ.
+
+**Không tra được danh tính** (thẻ thật sự mới chưa kịp đồng bộ snapshot
+tuần, hoặc khách hàng không có Tên/SĐT trong CUSTOMER) — báo cáo hiện rõ
+"Chưa xác định" (Tên/SĐT) và tạm dùng Mã thẻ làm Mã khách hàng (cả 2
+sheet Chi tiết/Tổng hợp, nhất quán) — KHÔNG để trống trơn gây hiểu nhầm
+là lỗi (xem `UNKNOWN_LABEL` ở `rp-server/lib/customerProfileCore.js`).
 
 ### 2.2. Giao dịch — domain `khach_hang_giao_dich`
 

@@ -12,7 +12,7 @@
 const { sql, getPool } = require('../db');
 const { resolveStoreScopeStkIds, loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
-const { loadTransactionsInRange, loadCustomerSummary } = require('./customerProfileCore');
+const { loadTransactionsInRange, loadCustomerSummary, UNKNOWN_LABEL } = require('./customerProfileCore');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 function requireRange(filterValues) {
@@ -63,10 +63,16 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
     const info = customerInfoMap.get(t.cardId);
     const stkInfo = t.stkId ? stkIdLookup.get(t.stkId) : null;
     return {
-      maKhachHang: (info && info.custId) || null,
+      // maKhachHang fallback về CHÍNH CardId khi chưa tra được danh tính
+      // (bản 12.14, theo yêu cầu người dùng — tránh để trống trông như
+      // lỗi) — mirror ĐÚNG cách sheet "Tổng hợp" đã làm
+      // (customerProfileCore.js:aggregateByCustomer), cho nhất quán giữa 2
+      // sheet (trước đây Chi tiết để trống, Tổng hợp lại hiện CardId, gây
+      // hiểu nhầm là 2 hành vi khác nhau/lỗi khi người dùng đối chiếu).
+      maKhachHang: (info && info.custId) || t.cardId,
       maThe: t.cardId,
-      tenKhachHang: (info && info.tenKhachHang) || null,
-      soDienThoai: (info && info.soDienThoai) || null,
+      tenKhachHang: (info && info.tenKhachHang) || UNKNOWN_LABEL,
+      soDienThoai: (info && info.soDienThoai) || UNKNOWN_LABEL,
       sieuThi: t.stkId ? (stkInfo ? stkInfo.tenSieuThi || `${t.stkId} (chưa khai tên)` : `${t.stkId} (chưa khai tên)`) : null,
       ngayGiaoDich: formatDateOnly(t.eventDate),
       soChungTu: t.transNum,
