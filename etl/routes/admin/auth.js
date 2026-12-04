@@ -147,9 +147,18 @@ router.post('/me/change-password', requireAdminAuth, async (req, res, next) => {
 
     const pool = await getPool('ADMIN');
     const result = await pool.request().input('id', sql.Int, req.admin.sub)
-      .query('SELECT PasswordHash FROM admin.AdminUsers WHERE Id = @id');
+      .query('SELECT PasswordHash, AuthSource FROM admin.AdminUsers WHERE Id = @id');
     const row = result.recordset[0];
     if (!row) return res.status(404).json({ error: 'Không tìm thấy tài khoản' });
+    // Tài khoản AuthSource='hcrcWorkspace' (đồng bộ từ HCRC Workspace) có
+    // PasswordHash=NULL — bcrypt.compare() ném lỗi "Illegal arguments" (KHÔNG
+    // trả về false) khi so với NULL, vỡ thành lỗi 500 khó hiểu thay vì thông
+    // báo rõ ràng (review phát hiện: mirror thiếu đúng guard đã có ở
+    // rp-server/routes/me.js:POST /change-password cho CÙNG tình huống —
+    // diff này vừa làm PasswordHash nullable được, phải chặn đúng chỗ).
+    if (row.AuthSource !== 'local' || !row.PasswordHash) {
+      return res.status(400).json({ error: 'Tài khoản xác thực qua HCRC Workspace — đổi mật khẩu ở đó, không đổi được ở đây' });
+    }
     if (!(await bcrypt.compare(currentPassword, row.PasswordHash))) {
       return res.status(400).json({ error: 'Mật khẩu hiện tại không đúng' });
     }
