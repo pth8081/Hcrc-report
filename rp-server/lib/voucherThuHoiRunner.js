@@ -23,7 +23,7 @@
 // 'directDb', KHÔNG dùng mẫu này nữa.
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, buildStkIdLookup, resolveStoreScopeStkIds } = require('./diemStkMapping');
-const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 
 const DOMAIN = 'voucher_thu_hoi';
 const SAFETY_CAP = 50000; // trần an toàn tuyệt đối — xem EXPORT_SAFETY_CAP ở lib/reportRunner.js cho nguyên tắc tương tự.
@@ -167,7 +167,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
       }));
     cappedRows.push(...loaiRows);
 
-    const tongGiaTri = rows.reduce((sum, r) => sum + (typeof r.giaTri === 'number' ? r.giaTri : 0), 0);
+    const tongGiaTri = sumNumericField(rows, 'giaTri');
     cappedRows.push({
       soGiaoDich: `Tổng cộng (${rows.length.toLocaleString('en-US')} giao dịch)`,
       giaTri: tongGiaTri,
