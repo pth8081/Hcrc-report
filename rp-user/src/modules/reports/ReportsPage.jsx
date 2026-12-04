@@ -73,7 +73,7 @@ export default function ReportsPage() {
   // MULTI_SHEET_EXPORT_REPORT_IDS — BRG Weekly Post/Push Sale/Chân dung
   // khách hàng), TÁCH RIÊNG khỏi exportingFormat/exportingMonth theo đúng
   // quy ước khoá nút của dự án (xem chú thích exportingMonth ở trên).
-  const [exportingSheets, setExportingSheets] = useState(false);
+  const [exportingSheets, setExportingSheets] = useState(null);
   // visibleColumnKeys (bản 8.97, theo yêu cầu người dùng: "cho phép mình
   // chọn các trường ẩn đi khi xem báo cáo trên web hoặc xuất excel/pdf") —
   // CHỈ áp dụng cho báo cáo có columnGroups (hiện 4 báo cáo "Doanh thu cuối
@@ -256,25 +256,31 @@ export default function ReportsPage() {
     }
   }
 
-  // exportSheets (bản 11.26) — gộp ĐỦ các "sheet" nội bộ của báo cáo thành
-  // 1 file .xlsx (filterValues khác giữ nguyên, server tự chạy lại với
-  // từng `sheet`, xem routes/reports.js:POST /:reportId/export-sheets).
+  // exportSheets (bản 11.26, thêm format 'pdf' ở bản 12.10 theo yêu cầu
+  // người dùng — "những cái báo cáo xuất ra nhiều file ấy, thêm cả xuất
+  // ra nhiều file PDF") — gộp ĐỦ các "sheet" nội bộ của báo cáo thành 1
+  // file .xlsx/.pdf (filterValues khác giữ nguyên, server tự chạy lại với
+  // từng `sheet` rồi ghép, xem routes/reports.js:POST /:reportId/export-sheets).
   // Tên file THẬT lấy từ Content-Disposition server trả về (vd
-  // "BRG-Weekly-Post.xlsx"/"Push-Sale.xlsx") — fallback dưới CHỈ dùng khi
+  // "BRG-Weekly-Post.xlsx"/"Push-Sale.pdf") — fallback dưới CHỈ dùng khi
   // thiếu header đó (không xảy ra trong vận hành thường). Fallback KHÔNG
   // còn hardcode "5 sheet" (bản 12.9, cùng lý do sửa nhãn nút ở trên).
-  async function exportSheets() {
-    setExportingSheets(true);
+  // exportingSheets GIỜ GIỮ format đang xuất ('excel'/'pdf'/null) thay vì
+  // boolean (bản 12.10) — mirror ĐÚNG mẫu exportingFormat ở exportAs() bên
+  // trên (2 nút dùng CHUNG 1 state, khoá CẢ HAI trong lúc 1 nút đang chạy,
+  // chỉ nút ĐANG BẤM hiện "Đang xuất...").
+  async function exportSheets(format) {
+    setExportingSheets(format);
     try {
       await downloadFile(
         `/reports/${selectedId}/export-sheets`,
-        { filters: filterValues },
-        `${displayResult?.displayTitle || definition?.title || 'bao-cao'}-gop-nhieu-sheet.xlsx`
+        { filters: filterValues, format },
+        `${displayResult?.displayTitle || definition?.title || 'bao-cao'}-gop-nhieu-sheet.${format === 'pdf' ? 'pdf' : 'xlsx'}`
       );
     } catch (err) {
       setError(err.message);
     } finally {
-      setExportingSheets(false);
+      setExportingSheets(null);
     }
   }
 
@@ -362,16 +368,27 @@ export default function ReportsPage() {
                   </button>
                 )}
                 {/* Bản 11.26 — nút RIÊNG cho báo cáo nhiều sheet (gộp hết
-                    sheet nội bộ thành 1 file), KHÁC hẳn "Xuất Excel" (1
-                    sheet đang xem theo bộ lọc "Chọn sheet" hiện tại). Nhãn
-                    nút KHÔNG hardcode số lượng sheet (bản 12.9, SỬA LỖI —
-                    "đủ 5 sheet" chỉ đúng với BRG Weekly Post; Push Sale có
-                    2 sheet, "Chân dung khách hàng" có SỐ SHEET THAY ĐỔI
-                    tuỳ số "Hạng" admin đang khai, không phải hằng số). */}
+                    sheet nội bộ thành 1 file), KHÁC hẳn "Xuất Excel"/"Xuất
+                    PDF" (1 sheet đang xem theo bộ lọc "Chọn sheet" hiện
+                    tại). Nhãn nút KHÔNG hardcode số lượng sheet (bản 12.9,
+                    SỬA LỖI — "đủ 5 sheet" chỉ đúng với BRG Weekly Post;
+                    Push Sale có 2 sheet, "Chân dung khách hàng" có SỐ
+                    SHEET THAY ĐỔI tuỳ số "Hạng" admin đang khai, không
+                    phải hằng số). Thêm nút "Xuất PDF gộp tất cả sheet" ở
+                    bản 12.10 (theo yêu cầu người dùng) — CÙNG 1 state
+                    exportingSheets (giữ format đang chạy) khoá CẢ HAI nút
+                    trong lúc 1 trong 2 đang xuất, mirror ĐÚNG mẫu
+                    exportingFormat của "Xuất Excel"/"Xuất PDF" (1 sheet)
+                    ở trên. */}
                 {MULTI_SHEET_EXPORT_REPORT_IDS.includes(selectedId) && (
-                  <button type="button" onClick={exportSheets} disabled={exportingSheets}>
-                    {exportingSheets ? 'Đang xuất...' : 'Xuất Excel gộp tất cả sheet'}
-                  </button>
+                  <>
+                    <button type="button" onClick={() => exportSheets('excel')} disabled={!!exportingSheets}>
+                      {exportingSheets === 'excel' ? 'Đang xuất...' : 'Xuất Excel gộp tất cả sheet'}
+                    </button>
+                    <button type="button" onClick={() => exportSheets('pdf')} disabled={!!exportingSheets}>
+                      {exportingSheets === 'pdf' ? 'Đang xuất...' : 'Xuất PDF gộp tất cả sheet'}
+                    </button>
+                  </>
                 )}
                 {/* Chỉ hiện nút chuyển đổi khi báo cáo THẬT SỰ có biểu đồ để
                     chuyển sang/về — báo cáo không khai visualization luôn ở

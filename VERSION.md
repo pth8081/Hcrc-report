@@ -52,6 +52,41 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.10 — "Chọn tháng" cho bộ lọc ngày (Push Sale) + Xuất PDF gộp nhiều sheet
+
+Theo yêu cầu người dùng, sau khi xem trực tiếp màn hình "Báo cáo Push
+Sale" trên production:
+- Ô "Chọn tháng" MỚI (`<input type="month">`) cạnh 2 ô ngày của bộ lọc
+  "Khoảng ngày áp dụng (M)" — chọn 1 tháng BẤT KỲ (quá khứ/tương lai, KHÁC
+  nút "Trong tháng" sẵn có CHỈ cho tháng hiện tại), tự điền NGUYÊN tháng
+  đó (ngày 1 → ngày cuối tháng) vào 2 ô ngày, vẫn sửa tay lại được như cũ
+  (`rp-user/src/components/FilterForm.jsx`, cờ `monthPicker: true` mới
+  — hiện CHỈ bật cho báo cáo Push Sale, báo cáo khác không đổi gì).
+- Nút "Xuất PDF gộp tất cả sheet" MỚI — cạnh nút "Xuất Excel gộp tất cả
+  sheet" đã có (BRG Weekly Post/Push Sale/Chân dung khách hàng) — ghép
+  từng sheet qua `exportPdf()` rồi `mergePdfBuffers()` thành 1 file PDF
+  nhiều trang (TÁI DÙNG nguyên cơ chế đã có sẵn ở Dashboard, không cần
+  thư viện mới) — `routes/reports.js:POST /:reportId/export-sheets` nhận
+  thêm field `format` ('excel' mặc định, giữ nguyên hành vi cũ cho client
+  cũ chưa gửi field này).
+
+## 12.9 — Sửa 2 lỗi thật phát hiện qua phản hồi người dùng (production)
+
+**LƯU Ý**: mục này được bổ sung SAU (lúc làm bản 12.10, phát hiện 4 commit
+đã dùng "bản 12.9" trong message nhưng CHƯA từng có mục ở đây/Nhật ký
+triển khai — cùng lớp thiếu sót đã gặp ở bản 12.5, bổ sung lại cho đủ).
+
+- **Nút "Xuất Excel gộp tất cả sheet" không hiện cho "Báo cáo Push Sale"**
+  — backend đã hỗ trợ xuất gộp từ bản 12.4 (`routes/reports.js`), nhưng
+  danh sách gate hiện nút ở rp-user (`MULTI_SHEET_EXPORT_REPORT_IDS`)
+  chưa từng thêm `bc-push-sale` — nút không bao giờ hiện trên giao diện
+  dù server đã sẵn sàng. Thêm luôn `bc-chan-dung-khach-hang` (bản 12.8,
+  cùng lớp thiếu sót). Đồng thời sửa nhãn nút/tên file tải về đang
+  hardcode "5 sheet" (chỉ đúng BRG Weekly Post) thành nhãn chung.
+- **"Báo cáo thu hồi Voucher" thiếu dòng Tổng cộng** — thêm dòng cộng dồn
+  số giao dịch + tổng giá trị trên TOÀN BỘ dữ liệu khớp bộ lọc (không chỉ
+  phần hiện trên web), mirror `appendGrandTotal()` ở `purchaseOrderRunner.js`.
+
 ## 12.8 — Báo cáo chân dung khách hàng (mới, menu "Báo cáo MKT")
 
 Theo yêu cầu người dùng — gồm sheet "Chi tiết" (từng bill), "Tổng hợp"

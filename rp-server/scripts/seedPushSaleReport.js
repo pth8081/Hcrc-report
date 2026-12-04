@@ -20,7 +20,11 @@ const TITLE = 'Báo cáo Push Sale';
 const DOMAIN = 'push_sale';
 const FILTERS = [
   { field: 'campaignId', type: 'select', label: 'Chiến dịch Push Sale', optionsSource: { pushSaleCampaigns: true } },
-  { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày áp dụng (M)' },
+  // monthPicker (bản 12.10, theo yêu cầu người dùng — "chọn một tháng để
+  // tự động nó sẽ theo tháng") — thêm ô "Chọn tháng" bên cạnh 2 ô ngày
+  // thường, tự điền nguyên tháng đã chọn (ngày 1 -> ngày cuối tháng) —
+  // xem rp-user/src/components/FilterForm.jsx.
+  { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày áp dụng (M)', monthPicker: true },
   {
     field: 'sheet', type: 'select', label: 'Chọn sheet', default: PUSH_SALE_DEFAULT_SHEET,
     options: PUSH_SALE_SHEET_OPTIONS.map(s => ({ value: s.value, label: s.label }))

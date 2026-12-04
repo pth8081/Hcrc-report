@@ -53,7 +53,7 @@ const MULTI_SHEET_SOURCE_TYPES = {
   pushSale: { getSheetOptions: async () => PUSH_SALE_SHEET_OPTIONS, fileNamePrefix: 'Push-Sale' },
   khachHangChanDung: { getSheetOptions: listCustomerProfileSheetOptions, fileNamePrefix: 'Chan-Dung-Khach-Hang' }
 };
-const { exportPdf } = require('../lib/exportPdf');
+const { exportPdf, mergePdfBuffers } = require('../lib/exportPdf');
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');
 const { filterColumns, filterGroups, computeSummaryCards } = require('../lib/reportCellFormat');
 const { getUserContext } = require('../lib/permissions');
@@ -729,8 +729,32 @@ router.post('/:reportId/export-sheets', async (req, res, next) => {
         sheetName: opt.label
       });
     }
-    const buffer = await exportMultiSheetExcel(sheets);
     const campaignLabel = baseFilters.campaignId ? `-chien-dich-${baseFilters.campaignId}` : '';
+
+    // format (bản 12.10, theo yêu cầu người dùng — "những cái mà báo cáo
+    // xuất ra nhiều file ấy, thì thêm cả phần xuất ra nhiều file PDF" —
+    // mặc định 'excel' GIỮ NGUYÊN hành vi cũ cho client chưa gửi field này)
+    // — 'pdf' GHÉP từng sheet (đã có sẵn `sheet.definition`/`sheet.rows` ở
+    // vòng lặp trên, DÙNG LẠI nguyên, không build lại) qua exportPdf() RỒI
+    // mergePdfBuffers() thành 1 file PDF nhiều trang — mirror ĐÚNG mẫu
+    // routes/dashboards.js (POST /:dashboardId/export, đã dùng y hệt cơ
+    // chế này cho "Xuất PDF dashboard" từ trước).
+    const format = req.body?.format === 'pdf' ? 'pdf' : 'excel';
+
+    if (format === 'pdf') {
+      const pdfBuffers = [];
+      for (const s of sheets) pdfBuffers.push(await exportPdf(s.definition, s.rows));
+      const merged = await mergePdfBuffers(pdfBuffers);
+      await logAction(req, {
+        module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId,
+        description: `Xuất PDF gộp ${sheets.length} sheet báo cáo "${definition.title}"`
+      });
+      res.attachment(`${multiSheetEntry.fileNamePrefix}${campaignLabel}.pdf`);
+      res.setHeader('Content-Type', 'application/pdf');
+      return res.send(merged);
+    }
+
+    const buffer = await exportMultiSheetExcel(sheets);
     await logAction(req, {
       module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId,
       description: `Xuất Excel gộp ${sheets.length} sheet báo cáo "${definition.title}"`

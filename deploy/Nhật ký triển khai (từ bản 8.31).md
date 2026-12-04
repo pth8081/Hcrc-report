@@ -14,6 +14,40 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.10 — "Chọn tháng" (Push Sale) + Xuất PDF gộp nhiều sheet
+
+**Bối cảnh**: xem VERSION.md mục 12.10.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedPushSaleReport.js` (nạp cờ
+   `monthPicker: true` mới vào DefinitionJson — KHÔNG đổi schema/ETL).
+3. `pm2 restart hcrc-rp-server` (nạp `routes/reports.js` — field `format`
+   mới ở `/export-sheets`).
+4. `cd rp-user && npm run build` rồi deploy lại như thường lệ (ô "Chọn
+   tháng" + nút "Xuất PDF gộp tất cả sheet" mới).
+5. Kiểm tra: mở "Báo cáo Push Sale" — thấy ô "Chọn tháng" cạnh 2 ô ngày;
+   mở 1 trong 3 báo cáo nhiều sheet (BRG Weekly Post/Push Sale/Chân dung
+   khách hàng) — thấy ĐỦ 2 nút "Xuất Excel gộp tất cả sheet"/"Xuất PDF
+   gộp tất cả sheet", cả 2 đều tải file đúng (PDF nhiều trang, mỗi trang
+   tương ứng 1 sheet).
+
+## 12.9 — Sửa 2 lỗi thật phát hiện qua phản hồi người dùng (production)
+
+**LƯU Ý**: mục này bổ sung SAU (cùng lúc viết mục 12.10 — 4 commit đã
+dùng "bản 12.9" nhưng chưa có mục ở đây, cùng lớp thiếu sót đã gặp ở bản
+12.5). KHÔNG có bước triển khai CSDL/ETL nào — chỉ code rp-server/rp-user.
+
+**Các bước**:
+1. `git pull origin main` (nếu chưa làm ở bản 12.10).
+2. `pm2 restart hcrc-rp-server` (nạp `lib/voucherThuHoiRunner.js` — dòng
+   Tổng cộng mới).
+3. `cd rp-user && npm run build` rồi deploy lại (nút xuất gộp sheet hiện
+   đúng cho Push Sale/Chân dung khách hàng).
+4. Kiểm tra: mở "Báo cáo thu hồi Voucher" — thấy dòng "Tổng cộng (N giao
+   dịch)" ở cuối bảng/Excel/PDF; mở "Báo cáo Push Sale" — thấy nút "Xuất
+   Excel gộp tất cả sheet".
+
 ## 12.8 — Báo cáo chân dung khách hàng (mới, menu "Báo cáo MKT")
 
 **Bối cảnh**: xem VERSION.md mục 12.8 + `bc-chan-dung-khach-hang.md`.

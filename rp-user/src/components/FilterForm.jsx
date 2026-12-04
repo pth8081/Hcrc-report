@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import SearchableSelect from './SearchableSelect';
 import DateInput from './DateInput';
-import { resolveQuickDatePreset, quickDatePresetOptions } from '../lib/dateRange';
+import { resolveQuickDatePreset, quickDatePresetOptions, firstOfMonth, lastOfMonth } from '../lib/dateRange';
 
 export default function FilterForm({ reportId, filters, values, onChange, onSubmit, loading }) {
   const [dynamicOptions, setDynamicOptions] = useState({});
@@ -76,6 +76,29 @@ export default function FilterForm({ reportId, filters, values, onChange, onSubm
                       {opt.label}
                     </button>
                   ))}
+                </span>
+              )}
+              {/* monthPicker (bản 12.10, theo yêu cầu người dùng — "chọn
+                  một tháng để tự động nó sẽ theo tháng") — KHÁC quickPresets
+                  ở trên (quickPresets.'thisMonth' CHỈ cho đúng tháng HIỆN
+                  TẠI, từ đầu tháng tới hôm nay) — đây là lựa chọn 1 THÁNG
+                  BẤT KỲ (quá khứ/tương lai), tự điền ĐỦ 2 ô ngày bên dưới
+                  thành NGUYÊN THÁNG đó (ngày 1 tới ngày cuối tháng), vẫn
+                  sửa tay lại được như cũ sau khi chọn — CHỈ hiện khi
+                  definition.filters[].monthPicker = true (báo cáo khác
+                  không đổi gì, hiện tại CHỈ "Khoảng ngày áp dụng (M)" của
+                  Báo cáo Push Sale khai cờ này, xem seedPushSaleReport.js). */}
+              {f.monthPicker && (
+                <span className="inline-actions">
+                  <span className="hint">Chọn tháng:</span>
+                  <input
+                    type="month"
+                    onChange={(e) => {
+                      if (!e.target.value) return;
+                      const firstDay = `${e.target.value}-01`;
+                      setValue(f.field, { from: firstOfMonth(firstDay), to: lastOfMonth(firstDay) });
+                    }}
+                  />
                 </span>
               )}
               <span className="date-range">
