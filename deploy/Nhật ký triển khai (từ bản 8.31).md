@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.6 — "Hạng khách hàng" (mới, quản trị etl-admin)
+
+**Bối cảnh**: xem VERSION.md mục 12.6. Lưu ý VERSION.md thiếu mục bản
+12.5 (sửa MERGE 8672 job Voucher Lịch sử) — không thuộc phạm vi bản này.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` (tạo bảng mới
+   `dwh.CustomerTiers`) + `dwh/grants.sql` (cấp quyền login
+   `dwh_promo_importer` trên bảng mới — login này đã có sẵn, không tạo
+   mới).
+3. `pm2 restart hcrc-etl` (nạp route mới `/admin/customer-tiers` +
+   `MENU_CATALOG` thêm mục "Hạng khách hàng").
+4. `cd etl-admin && npm run build` rồi deploy lại như thường lệ (trang
+   mới `CustomerTiersPage.jsx`).
+5. Vào Hệ thống → Vai trò (etl-admin), gán quyền sửa `customer-tiers`
+   cho vai trò cần quản lý trang này — mặc định chỉ tài khoản hệ thống
+   (IsSystemRole) dùng được.
+6. Vào etl-admin → "Hạng khách hàng", tạo thử ít nhất 1 hạng để kiểm tra
+   (báo cáo "Chân dung khách hàng" tiêu thụ danh sách này sẽ hoàn thiện
+   ở bản sau).
+
 ## 12.4 — Báo cáo Push Sale (mới, menu "Báo cáo Mua hàng")
 
 **Bối cảnh**: xem VERSION.md mục 12.4 + `bc-push-sale.md`.

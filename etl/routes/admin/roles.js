@@ -32,6 +32,12 @@ const MENU_CATALOG = [
   // quyền này (xem routes/admin/pushSaleCampaigns.js) — phát hiện qua
   // review độc lập cho bản 12.4.
   { code: 'push-sale-campaigns', label: 'Chiến dịch Push Sale' },
+  // customer-tiers (bản 12.6) — khai NGAY từ đầu, tránh đúng lỗi thiếu
+  // MENU_CATALOG đã gặp ở 'push-sale-campaigns' (bản 12.4, phát hiện qua
+  // review độc lập — xem chú thích ngay trên) cho ĐÚNG lớp lỗi: route
+  // requireMenuEdit('customer-tiers') (etl/routes/admin/customerTiers.js)
+  // cần menu này tồn tại ở đây để trang "Vai trò" vẽ được checkbox.
+  { code: 'customer-tiers', label: 'Hạng khách hàng' },
   { code: 'nso-stores', label: 'Siêu thị NSO' },
   { code: 'core-item-list', label: 'Danh sách hàng Core' },
   { code: 'stock-alert-thresholds', label: 'Cảnh báo hàng tồn' },

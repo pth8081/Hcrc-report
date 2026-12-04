@@ -28,6 +28,7 @@ const { createSalesTargetsRouter } = require('./routes/admin/salesTargets');
 const adminDiemStkMappingRoutes = require('./routes/admin/diemStkMapping');
 const adminPromoCampaignsRoutes = require('./routes/admin/promoCampaigns');
 const adminPushSaleCampaignsRoutes = require('./routes/admin/pushSaleCampaigns');
+const adminCustomerTiersRoutes = require('./routes/admin/customerTiers');
 const adminNsoStoresRoutes = require('./routes/admin/nsoStores');
 const adminCoreItemListRoutes = require('./routes/admin/coreItemList');
 const adminStockAlertThresholdsRoutes = require('./routes/admin/stockAlertThresholds');
@@ -254,6 +255,7 @@ app.use('/admin/sales-targets-doanhthu-nganhhang-mtd', createSalesTargetsRouter(
 app.use('/admin/diem-stk-mapping', adminDiemStkMappingRoutes);
 app.use('/admin/promo-campaigns', adminPromoCampaignsRoutes);
 app.use('/admin/push-sale-campaigns', adminPushSaleCampaignsRoutes);
+app.use('/admin/customer-tiers', adminCustomerTiersRoutes);
 app.use('/admin/nso-stores', adminNsoStoresRoutes);
 app.use('/admin/core-item-list', adminCoreItemListRoutes);
 app.use('/admin/stock-alert-thresholds', adminStockAlertThresholdsRoutes);

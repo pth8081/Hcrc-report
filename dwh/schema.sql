@@ -665,3 +665,37 @@ BEGIN
     CREATE INDEX IX_PushSaleCampaignSkus_Campaign ON dwh.PushSaleCampaignSkus (CampaignId);
 END
 GO
+
+-- ============================================================================
+-- "Hạng khách hàng" (bản 12.6, theo yêu cầu người dùng — báo cáo "Chân dung
+-- khách hàng", menu "Báo cáo MKT") — danh sách hạng phân khúc khách hàng DO
+-- ADMIN TỰ ĐỊNH NGHĨA (tên tuỳ ý + ngưỡng Doanh số/Số bill), KHÔNG phải 1 bộ
+-- cố định — mỗi hạng ĐANG BẬT (IsActive=1) tự thành 1 sheet "Hạng - <Name>"
+-- trong báo cáo (runner/registration của báo cáo này làm ở lần khác, xem
+-- hướng_dẫn_báo_cáo.md mục "Danh mục báo cáo" khi đã có).
+--
+-- 4 cột ngưỡng (DoanhSoMin/Max, SoBillMin/Max) ĐỀU cho phép NULL = "không
+-- giới hạn" — mirror ĐÚNG ngữ nghĩa filter 'numberMin'/'numberMax' đã dùng ở
+-- các báo cáo khác (xem rp-server/scripts/seedTonKhoChiTietReport.js) — CHỈ
+-- khai Min = "lớn hơn X", chỉ Max = "nhỏ hơn Y", khai CẢ 2 = "trong khoảng".
+-- KHÔNG xây bộ máy điều kiện/toán tử tổng quát — đúng 2 chỉ số (Doanh số/Số
+-- bill) này là đủ theo yêu cầu người dùng ban đầu.
+IF OBJECT_ID('dwh.CustomerTiers', 'U') IS NULL
+BEGIN
+    CREATE TABLE dwh.CustomerTiers (
+        Id           INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        Name         NVARCHAR(100) NOT NULL,
+        DoanhSoMin   DECIMAL(18,2) NULL,
+        DoanhSoMax   DECIMAL(18,2) NULL,
+        SoBillMin    INT           NULL,
+        SoBillMax    INT           NULL,
+        -- Thứ tự hiển thị danh sách + thứ tự sheet "Hạng - X" trong báo cáo.
+        SortOrder    INT           NOT NULL DEFAULT 0,
+        IsActive     BIT           NOT NULL DEFAULT 1,
+        CreatedAt    DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        CreatedBy    NVARCHAR(50)  NULL,
+        UpdatedAt    DATETIME2(3)  NULL,
+        UpdatedBy    NVARCHAR(50)  NULL
+    );
+END
+GO

@@ -52,6 +52,24 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.6 — "Hạng khách hàng" (mới, quản trị etl-admin — chuẩn bị cho báo cáo "Chân dung khách hàng")
+
+Theo yêu cầu người dùng — trang quản trị mới etl-admin → "Hạng khách
+hàng" (`dwh.CustomerTiers`) cho phép admin tự thêm/sửa/xoá danh sách hạng
+phân khúc khách hàng (tên tuỳ ý + ngưỡng Doanh số/Số bill giao dịch, kiểu
+lớn hơn/nhỏ hơn/trong khoảng — mirror filter `numberMin`/`numberMax` đã
+dùng ở các báo cáo khác) — KHÔNG phải 1 bộ hạng cố định. Đây là PHẦN NỀN
+TẢNG đầu tiên của báo cáo "Chân dung khách hàng" (menu "Báo cáo MKT") —
+mỗi hạng đang bật sẽ tự thành 1 sheet "Hạng - <Tên>" trong báo cáo đó khi
+runner/đăng ký báo cáo hoàn tất ở bản sau. Bảng mới nằm trong `dwh`, tái
+dùng login `dwh_promo_importer` (pool `DWH_PROMO_IMPORTER`) sẵn có, không
+tạo login riêng.
+
+**LƯU Ý**: VERSION.md thiếu mục cho bản 12.5 (sửa lỗi MERGE 8672 job
+"Voucher - Thu hồi - Lịch sử", `etl/lib/upsert.js`, đã merge vào `main`
+trước bản này) — cần bổ sung mục đó riêng, không thuộc phạm vi thay đổi
+của bản 12.6 này.
+
 ## 12.4 — Báo cáo Push Sale (mới, menu "Báo cáo Mua hàng")
 
 Theo yêu cầu người dùng — admin khai danh sách mã hàng tham gia 1 chiến

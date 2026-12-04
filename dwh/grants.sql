@@ -116,6 +116,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.PromoCampaignStoreWeights TO dwh_pro
 -- dịch" như PromoCampaigns*, không cần tách biệt thêm.
 GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.PushSaleCampaigns TO dwh_promo_importer;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.PushSaleCampaignSkus TO dwh_promo_importer;
+-- "Hạng khách hàng" (bản 12.6) — TÁI DÙNG NGUYÊN login dwh_promo_importer
+-- (etl/routes/admin/customerTiers.js) — cùng tinh thần "bảng cấu hình báo
+-- cáo admin tự quản lý" như PromoCampaigns*/PushSaleCampaigns* ở trên,
+-- không cần login riêng cho 1 bảng cấu hình nhỏ. dwh.ReportFacts KHÔNG liên
+-- quan bảng này (không cần thêm GRANT nào) — xem dwh.CustomerTiers ở
+-- dwh/schema.sql. rpt_reader đã có sẵn GRANT SELECT ON SCHEMA::dwh (xem
+-- mục "rpt_reader" ở trên trong chính file này) nên tự động đọc được bảng
+-- này, không cần khai riêng.
+GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.CustomerTiers TO dwh_promo_importer;
 -- SELECT-ONLY dwh.ReportFacts (bản 11.44, theo yêu cầu người dùng — "Trọng
 -- số siêu thị" tự tính từ doanh thu thật thay vì bắt gõ tay) — MIRROR ĐÚNG
 -- lý do/cách làm đã áp dụng cho dwh_target_importer ở trên: route
