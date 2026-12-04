@@ -14,6 +14,51 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.12 — "Báo cáo chân dung khách hàng": thêm Lợi nhuận/%Tỷ lệ lợi nhuận/Ngành hàng mua nhiều nhất
+
+**Bối cảnh**: xem VERSION.md mục 12.12 và `bc-chan-dung-khach-hang.md`
+mục 3.1/4.1 (hướng dẫn đầy đủ nhất, có kèm bước kiểm tra chi tiết).
+
+**Các bước** (server ĐÃ CÓ "Báo cáo chân dung khách hàng" sống từ bản
+12.8 — làm tiếp từ đây; dựng server HOÀN TOÀN MỚI thì làm hết bước 1-13
+ở `bc-chan-dung-khach-hang.md` mục 3 trước):
+1. `git pull origin main`.
+2. Chạy LẠI trên `DSMART16`: `deploy/VIEW DSMART16 (trung tâm)/Thiết lập
+   VIEW Khách hàng giao dịch (DSMART16 trung tâm).sql` (thêm measure
+   `LoiNhuan` vào VIEW đã có — `CREATE OR ALTER`, an toàn).
+3. **(Chỉ nếu server đã đồng bộ dữ liệu lịch sử)** Chạy LẠI trên
+   `DSMART16_EOM`: `deploy/VIEW DSMART16_EOM/Thiết lập VIEW Khách hàng
+   giao dịch Lịch sử (DSMART16_EOM).sql` (cùng lý do bước 2).
+4. `cd etl` rồi chạy LẠI 2 script seed CŨ (BẮT BUỘC, không chạy lại thì
+   cột "Lợi nhuận trong kỳ" ra 0 cho dữ liệu đồng bộ SAU thời điểm này):
+   - `node scripts/seedKhachHangGiaoDichSync.js`
+   - `node scripts/seedKhachHangGiaoDichHistorySync.js` (chỉ nếu đã làm
+     bước 3)
+5. Chạy MỚI trên `DSMART16`: `deploy/VIEW DSMART16 (trung tâm)/Thiết lập
+   VIEW Khách hàng theo ngành hàng (DSMART16 trung tâm).sql` (tạo VIEW
+   MỚI `vw_KhachHangNganhHang`).
+6. Vẫn ở `etl`, chạy script seed MỚI: `node
+   scripts/seedKhachHangNganhHangSync.js` (tạo job đồng bộ Live MỚI,
+   domain `khach_hang_nganh_hang`).
+7. **(Tuỳ chọn, cho dữ liệu lịch sử)** Chạy trên `DSMART16_EOM`:
+   `deploy/VIEW DSMART16_EOM/Thiết lập VIEW Khách hàng theo ngành hàng
+   Lịch sử (DSMART16_EOM).sql`, sau đó `node
+   scripts/seedKhachHangNganhHangHistorySync.js` — lượt đầu quét TOÀN BỘ
+   ~93 bảng lưu trữ, CHẬM HƠN job `khach_hang_giao_dich` lịch sử cùng
+   loại vì có thêm JOIN SKU_DEF/DEPTLIST, theo dõi ở etl-admin → Đồng bộ
+   → "Lịch sử".
+8. `pm2 restart hcrc-etl` (khuyến nghị, không bắt buộc — scheduler tự
+   nạp job mới trong tối đa 60 giây).
+9. `pm2 restart hcrc-rp-server` (nạp `lib/customerProfileCore.js`/
+   `lib/customerProfileRunner.js` — 3 cột mới). KHÔNG cần chạy lại
+   `rp-server/scripts/seedKhachHangChanDungReport.js` (không đổi đăng ký
+   báo cáo). KHÔNG cần build lại `rp-user` (frontend không đổi, chỉ thêm
+   cột dữ liệu do `DataTable.jsx` tự vẽ theo `columns` trả về từ API).
+10. Kiểm tra: mở "Báo cáo chân dung khách hàng" → sheet "Tổng hợp" —
+    thấy 3 cột mới "Ngành hàng mua nhiều nhất"/"Lợi nhuận trong kỳ"/
+    "%Tỷ lệ lợi nhuận"; đối chiếu số liệu + phân quyền siêu thị theo
+    đúng hướng dẫn chi tiết ở `bc-chan-dung-khach-hang.md` mục 4.1.
+
 ## 12.11 — Thêm dòng "Tổng cộng" cho các báo cáo có giá trị tiền còn thiếu
 
 **Bối cảnh**: xem VERSION.md mục 12.11.

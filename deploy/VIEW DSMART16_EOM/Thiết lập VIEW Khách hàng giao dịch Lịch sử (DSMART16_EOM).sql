@@ -29,6 +29,8 @@ SELECT @sql = STRING_AGG(
 FROM sys.tables
 WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]' OR name = 'STRANS_EOM';
 
+-- LoiNhuan = SURPLUS (bản 12.12) — xem chú thích đầy đủ ở VIEW "Live"
+-- (DSMART16 trung tâm), cùng công thức/lý do, chỉ khác nguồn UNION ALL.
 -- RTRIM(TRANS_NUM/CARD_ID/STK_ID) — BẮT BUỘC khớp ĐÚNG VIEW "Live" (DSMART16
 -- trung tâm), vốn RTRIM cả 3 cột (CARD_ID/STK_ID char cố định độ dài, có
 -- khoảng trắng đệm) — THIẾU sẽ làm CardId/StkId lịch sử LỆCH khoảng trắng so
@@ -47,7 +49,12 @@ SELECT
           WHEN d.TRANS_CODE = ''221'' THEN d.AMOUNT + d.SURPLUS + d.VAT_AMT
           WHEN d.TRANS_CODE = ''222'' THEN -(d.AMOUNT + d.SURPLUS + d.VAT_AMT)
           ELSE 0
-        END) AS DoanhSo
+        END) AS DoanhSo,
+    SUM(CASE
+          WHEN d.TRANS_CODE = ''221'' THEN d.SURPLUS
+          WHEN d.TRANS_CODE = ''222'' THEN -d.SURPLUS
+          ELSE 0
+        END) AS LoiNhuan
 FROM (' + @sql + N') d
 GROUP BY RTRIM(d.TRANS_NUM), RTRIM(d.CARD_ID), RTRIM(d.STK_ID), CAST(d.TRAN_DATE AS DATE);';
 
@@ -90,7 +97,12 @@ BEGIN
               WHEN d.TRANS_CODE = ''221'' THEN d.AMOUNT + d.SURPLUS + d.VAT_AMT
               WHEN d.TRANS_CODE = ''222'' THEN -(d.AMOUNT + d.SURPLUS + d.VAT_AMT)
               ELSE 0
-            END) AS DoanhSo
+            END) AS DoanhSo,
+        SUM(CASE
+              WHEN d.TRANS_CODE = ''221'' THEN d.SURPLUS
+              WHEN d.TRANS_CODE = ''222'' THEN -d.SURPLUS
+              ELSE 0
+            END) AS LoiNhuan
     FROM (' + @sql + N') d
     GROUP BY RTRIM(d.TRANS_NUM), RTRIM(d.CARD_ID), RTRIM(d.STK_ID), CAST(d.TRAN_DATE AS DATE);';
 

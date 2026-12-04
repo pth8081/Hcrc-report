@@ -6,10 +6,11 @@
 // (domain RIÊNG `the_khach_hang`, KHÔNG JOIN trực tiếp PMCRDCODE/CUSTOMER
 // lúc chạy báo cáo — xem chú thích đầy đủ ở customerLookup.js).
 //
-// KHÔNG làm "ngành hàng ưu tiên" (favorite department) ở bản này — cần 1
-// VIEW chi tiết từng dòng hàng (STRANS JOIN SKU_DEF/DEPTLIST) MỚI, ngoài
-// phạm vi bản này (đã trao đổi với người dùng, xem bc-chan-dung-khach-hang.md
-// mục "Chưa làm").
+// "Ngành hàng ưu tiên" (favorite department, bản 12.12) — ĐÃ LÀM, xem
+// loadDeptSalesByCardId()/favoriteDeptFromCards() bên dưới + domain MỚI `khach_hang_nganh_hang`
+// (VIEW riêng "Khách hàng theo ngành hàng", khác hẳn domain
+// `khach_hang_giao_dich` ở trên — bảng đó CHỈ có 1 dòng/bill, không có
+// SKU_ID/ngành hàng).
 const { sql, getPool } = require('../db');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
@@ -17,6 +18,7 @@ const { computePeriods, divOrNull } = require('./pushSaleCore');
 
 const TRANSACTION_DOMAIN = 'khach_hang_giao_dich';
 const VOUCHER_DOMAIN = 'voucher_thu_hoi';
+const DEPT_DOMAIN = 'khach_hang_nganh_hang';
 // SAFETY_CAP (mirror lib/voucherThuHoiRunner.js) — trần an toàn tuyệt đối,
 // không phải mức "bình thường" mong đợi.
 const SAFETY_CAP = 100000;
@@ -41,7 +43,8 @@ function parseTransactionRow(dbRow) {
     eventDate: dbRow.EventDate,
     cardId: dims.CardId || null,
     stkId: dims.StkId || null,
-    doanhSo: measures.DoanhSo || 0
+    doanhSo: measures.DoanhSo || 0,
+    loiNhuan: measures.LoiNhuan || 0 // bản 12.12
   };
 }
 
@@ -153,6 +156,77 @@ async function loadVoucherUsageByCustId(dwhPool, from, to, storeScopeStkIds, stk
   return map;
 }
 
+// loadDeptSalesByCardId(dwhPool, cardIds, from, to, storeScopeStkIds) ->
+// Map<CardId, Map<TenNganhHang, doanhSo>> — TRONG KỲ [from,to] (bản
+// 12.12, nguồn "Ngành hàng mua nhiều nhất" — domain `khach_hang_nganh_hang`,
+// xem "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng theo
+// ngành hàng (DSMART16 trung tâm).sql"). Lọc theo CardId IN (...) (cột
+// persisted+index, xem dwh/schema.sql) thay vì quét cả domain như
+// loadVoucherUsageByCustId() — domain này LỚN HƠN voucher_thu_hoi nhiều
+// (1 dòng/thẻ×ngành hàng×siêu thị×ngày, không phải 1 dòng/giao dịch).
+//
+// BẮT BUỘC lọc storeScopeStkIds (QUYỀN XEM theo siêu thị, __storeScope) —
+// domain NÀY CÓ StkId RIÊNG trong Dimensions (khác domain
+// `khach_hang_giao_dich` không có cột persisted cho StkId) nên lọc TRỰC
+// TIẾP ở JS sau khi đọc Dimensions, CÙNG nguyên tắc "không được lộ dữ
+// liệu ngoài phạm vi quyền xem" đã áp dụng cho loadCardTenure()/
+// loadVoucherUsageByCustId() ở trên (2 lỗ hổng CÙNG LỚP đã phát hiện/sửa
+// qua review độc lập trong phiên làm việc trước). KHÔNG áp dụng
+// `stkFilter` (bộ lọc "Siêu thị" người dùng TỰ CHỌN) — "Ngành hàng mua
+// nhiều nhất" là đặc điểm chung của khách hàng TRONG KỲ đang xem, không
+// phải số liệu CHỈ TÍNH riêng ở đúng siêu thị đang lọc (mirror lý do
+// loadCardTenure() cũng không áp stkFilter — CHỈ khác ở việc hàm NÀY vẫn
+// giới hạn đúng [from,to] thay vì ALL-TIME, vì đây là số liệu THEO KỲ).
+async function loadDeptSalesByCardId(dwhPool, cardIds, from, to, storeScopeStkIds) {
+  const map = new Map();
+  const uniqueIds = [...new Set(cardIds.filter(Boolean))];
+  if (!uniqueIds.length) return map;
+
+  for (const batch of chunk(uniqueIds, IN_BATCH_SIZE)) {
+    const request = dwhPool.request().input('domain', sql.VarChar(50), DEPT_DOMAIN);
+    const placeholders = batch.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `@card${i}`; });
+    const conditions = ['Domain = @domain', `CardId IN (${placeholders.join(',')})`];
+    if (from) { request.input('fromDate', sql.Date, from); conditions.push('EventDate >= @fromDate'); }
+    if (to) { request.input('toDate', sql.Date, to); conditions.push('EventDate <= @toDate'); }
+    const result = await request.query(`
+      SELECT CardId, Dimensions, Measures
+      FROM dwh.ReportFacts
+      WHERE ${conditions.join(' AND ')}
+    `);
+    for (const row of result.recordset) {
+      const dims = row.Dimensions ? JSON.parse(row.Dimensions) : {};
+      const stkId = dims.StkId || null;
+      if (storeScopeStkIds && !storeScopeStkIds.has(stkId)) continue;
+      const deptName = dims.TenNganhHang;
+      if (!deptName) continue;
+      const measures = row.Measures ? JSON.parse(row.Measures) : {};
+      const doanhSo = measures.DoanhSo || 0;
+      let deptMap = map.get(row.CardId);
+      if (!deptMap) { deptMap = new Map(); map.set(row.CardId, deptMap); }
+      deptMap.set(deptName, (deptMap.get(deptName) || 0) + doanhSo);
+    }
+  }
+  return map;
+}
+
+// favoriteDeptFromCards — gộp Map dept->doanhSo của NHIỀU thẻ (1 khách
+// hàng) rồi chọn ngành hàng DOANH SỐ CAO NHẤT. Hoà ngang nhau -> chọn tên
+// ngành hàng xếp trước theo thứ tự chữ cái (lựa chọn đơn giản nhất, không
+// có tiêu chí "đúng hơn" nào khác để phân biệt).
+function favoriteDeptFromCards(cardIds, deptSalesMap) {
+  const totals = new Map();
+  for (const cardId of cardIds) {
+    const deptMap = deptSalesMap.get(cardId);
+    if (!deptMap) continue;
+    for (const [dept, amt] of deptMap) totals.set(dept, (totals.get(dept) || 0) + amt);
+  }
+  let best = null, bestAmt = -Infinity;
+  for (const [dept, amt] of [...totals.entries()].sort((a, b) => a[0].localeCompare(b[0], 'vi'))) {
+    if (amt > bestAmt) { bestAmt = amt; best = dept; }
+  }
+  return best;
+}
+
 // aggregateByCustomer — gộp bill (đã lọc theo kỳ) VỀ TỪNG KHÁCH HÀNG
 // (CustId — 1 khách hàng có thể có NHIỀU CardId, CỘNG DỒN tất cả). Trả
 // Map<CustId, {soBill, doanhSo, cardIds:Set, byStore:Map<StkId,doanhSo>, lastCardId, lastCardDate}>.
@@ -167,7 +241,7 @@ function aggregateByCustomer(transactions, customerInfoMap) {
     let acc = byCustId.get(custId);
     if (!acc) {
       acc = {
-        custId, cardIds: new Set(), soBill: 0, doanhSo: 0,
+        custId, cardIds: new Set(), soBill: 0, doanhSo: 0, loiNhuan: 0,
         byStore: new Map(), lastCardId: null, lastCardDate: null,
         tenKhachHang: (info && info.tenKhachHang) || null,
         soDienThoai: (info && info.soDienThoai) || null
@@ -177,6 +251,7 @@ function aggregateByCustomer(transactions, customerInfoMap) {
     acc.cardIds.add(t.cardId);
     acc.soBill += 1;
     acc.doanhSo += t.doanhSo;
+    acc.loiNhuan += t.loiNhuan;
     acc.byStore.set(t.stkId, (acc.byStore.get(t.stkId) || 0) + t.doanhSo);
     // "Mã thẻ" hiển thị — thẻ có giao dịch GẦN NHẤT trong kỳ (lựa chọn đơn
     // giản nhất khi 1 khách hàng dùng nhiều thẻ, xem chú thích đầu file).
@@ -210,9 +285,10 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
 
   const allCustCardIds = [];
   for (const acc of summaryByCust.values()) for (const c of acc.cardIds) allCustCardIds.push(c);
-  const [tenureMap, voucherMap] = await Promise.all([
+  const [tenureMap, voucherMap, deptSalesMap] = await Promise.all([
     loadCardTenure(dwhPool, allCustCardIds, storeScopeStkIds),
-    loadVoucherUsageByCustId(dwhPool, periods.m.from, periods.m.to, storeScopeStkIds, stkFilter)
+    loadVoucherUsageByCustId(dwhPool, periods.m.from, periods.m.to, storeScopeStkIds, stkFilter),
+    loadDeptSalesByCardId(dwhPool, allCustCardIds, periods.m.from, periods.m.to, storeScopeStkIds)
   ]);
 
   const rows = [];
@@ -231,6 +307,7 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
     const mainStoreInfo = mainStoreStkId ? stkIdLookup.get(mainStoreStkId) : null;
     const prevAcc = prevByCust.get(acc.custId);
     const doanhSoKyTruoc = prevAcc ? prevAcc.doanhSo : 0;
+    const nganhHangMuaNhieuNhat = favoriteDeptFromCards(acc.cardIds, deptSalesMap);
 
     rows.push({
       maKhachHang: acc.custId,
@@ -241,10 +318,13 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
         ? (mainStoreInfo ? mainStoreInfo.tenSieuThi || `${mainStoreStkId} (chưa khai tên)` : `${mainStoreStkId} (chưa khai tên)`)
         : null,
       soSieuThiDaMua: acc.byStore.size,
+      nganhHangMuaNhieuNhat,
       ngayGiaoDichDauTien: formatDateOnly(firstDate),
       ngayGiaoDichGanNhat: formatDateOnly(lastDate),
       soBill: acc.soBill,
       doanhSo: acc.doanhSo,
+      loiNhuanTrongKy: acc.loiNhuan,
+      tyLeLoiNhuan: divOrNull(acc.loiNhuan, acc.doanhSo),
       giaTriBillTrungBinh: divOrNull(acc.doanhSo, acc.soBill),
       doanhSoKyTruoc,
       phanTramTangGiam: divOrNull(acc.doanhSo - doanhSoKyTruoc, doanhSoKyTruoc),

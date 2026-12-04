@@ -14,10 +14,16 @@ khách hàng" (etl-admin tự định nghĩa, xem mục 2.3):
 - **"Tổng hợp"** — 1 dòng/KHÁCH HÀNG (gộp TẤT CẢ thẻ của cùng 1 khách hàng
   — xem mục "Mã khách hàng vs Mã thẻ" bên dưới), các chỉ số kiểu RFM:
   - Siêu thị mua chính (doanh số cao nhất trong kỳ) + Số siêu thị đã mua.
+  - **Ngành hàng mua nhiều nhất trong kỳ** (bản 12.12 — doanh số cao nhất,
+    hoà ngang nhau chọn tên ngành hàng xếp trước theo chữ cái — xem mục
+    2.5 nguồn dữ liệu).
   - Ngày giao dịch đầu tiên/gần nhất — **ALL-TIME**, KHÔNG giới hạn theo
     khoảng ngày báo cáo đang chọn (khác mọi số liệu khác trong sheet này).
   - Số bill/Doanh số **trong kỳ** đang chọn + Giá trị bill trung bình
     (= Doanh số ÷ Số bill).
+  - **Lợi nhuận trong kỳ** (bản 12.12, = SURPLUS, "Lãi gộp" — KHÔNG gồm
+    AMOUNT/VAT_AMT, khác "Doanh số") + **%Tỷ lệ lợi nhuận** (= Lợi nhuận ÷
+    Doanh số, trong kỳ).
   - Doanh số kỳ trước (= khoảng NGAY TRƯỚC, CÙNG số ngày, mirror
     `lib/pushSaleCore.js:computePeriods`) + %Tăng/giảm so kỳ trước.
   - Số lần dùng voucher trong kỳ (đọc domain `voucher_thu_hoi` đã có sẵn).
@@ -27,14 +33,6 @@ khách hàng" (etl-admin tự định nghĩa, xem mục 2.3):
   đó (Min/Max, để trống = không giới hạn phía đó). Thêm/sửa/xoá hạng ở
   etl-admin → sheet trong báo cáo này tự cập nhật theo, KHÔNG cần sửa
   code/chạy lại script seed.
-
-**CHƯA LÀM (phạm vi ngoài bản 12.8)** — "Ngành hàng ưu tiên" (đề xuất
-trong lúc phân tích ban đầu, người dùng tạm đồng ý nhưng chưa chốt thiết
-kế chi tiết): cần 1 VIEW CHI TIẾT TỪNG DÒNG HÀNG (`STRANS` JOIN
-`SKU_DEF`/`DEPTLIST`) để biết khách mua ngành hàng nào — khác hẳn VIEW
-`vw_KhachHangGiaoDich` (đã GOM theo bill, mất thông tin từng dòng hàng).
-KHÔNG có stub/code dở dang nào cho phần này — làm ở bản sau nếu người
-dùng xác nhận cần.
 
 ## 2. Nguồn dữ liệu
 
@@ -77,6 +75,10 @@ từng dòng hàng, có cột `IDX`) về ĐÚNG 1 DÒNG/BILL (`GROUP BY TRANS_N
 - "Doanh số" = `AMOUNT + SURPLUS + VAT_AMT` (GỒM VAT, quy ước MKT đã
   chốt ở `doanhthu_the_chinhanh` — KHÁC "Doanh thu" CHƯA gồm VAT của
   domain `doanhthu_chinhanh` KHÔNG LIÊN QUAN) — 222 trừ đi.
+- "Lợi nhuận" (bản 12.12) = `SURPLUS` (CHỈ phần lãi gộp, KHÔNG gồm
+  AMOUNT/VAT_AMT — đúng quy ước "Lãi gộp" = SURPLUS dùng xuyên suốt dự
+  án, vd measure `LaiGop` của domain `doanhthu_sku_nganhhang`) — 222 trừ
+  đi.
 
 **Dữ liệu LỊCH SỬ** — `STRANS` (Live) chỉ giữ giao dịch gần đây, dữ liệu
 cũ hơn nằm ở `DSMART16_EOM` (~93 bảng `STRANS_YYYYMM`/`STRANS_EOM`) —
@@ -84,13 +86,38 @@ VIEW thứ 2 CÙNG TÊN + job đồng bộ "Lịch sử" THỨ 2 (cùng domain
 `khach_hang_giao_dich`) — xem:
 `deploy/VIEW DSMART16_EOM/Thiết lập VIEW Khách hàng giao dịch Lịch sử (DSMART16_EOM).sql`
 
-### 2.3. "Hạng khách hàng" — `dwh.CustomerTiers`
+### 2.3. "Ngành hàng mua nhiều nhất" — domain `khach_hang_nganh_hang`
+
+VIEW MỚI `dbo.vw_KhachHangNganhHang` (bản 12.12) — KHÁC HẲN
+`vw_KhachHangGiaoDich` (đã GOM theo bill, mất thông tin từng dòng hàng) —
+VIEW này đọc `dbo.STRANS` Ở CẤP DÒNG HÀNG (giữ nguyên `SKU_ID`, KHÔNG
+group theo `TRANS_NUM`) rồi JOIN `dbo.SKU_DEF`/`dbo.DEPTLIST` để biết
+đúng ngành hàng (`DEPT_NAME_U`) — đúng quy ước bắt buộc của dự án ("Tên
+hiển thị ... PHẢI lấy từ đúng bảng danh mục nguồn") — xem:
+`deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng theo ngành hàng (DSMART16 trung tâm).sql`
+
+Cùng quy tắc lọc/công thức "Doanh số" với `vw_KhachHangGiaoDich` (mục
+2.2) — GROUP BY THÊM `STK_ID` (khác domain kia) để tầng báo cáo lọc được
+đúng phạm vi siêu thị người xem được phép khi tính "Ngành hàng mua nhiều
+nhất" — xem `rp-server/lib/customerProfileCore.js:loadDeptSalesByCardId()`
+(tránh lặp lại đúng lớp lỗ hổng phạm vi siêu thị đã phát hiện/sửa 2 lần ở
+`loadCardTenure()`/`loadVoucherUsageByCustId()` trong phiên làm trước).
+Khoá dòng ghép 3 phần `CardId_DeptId_StkId` (`CardDeptStoreKey`, tính sẵn
+trong VIEW) — mirror tinh thần khoá ghép `<STK_ID>_<DEPT_ID>` đã dùng ở
+domain `doanhthu_nganhhang`/`nhaphang_nganhhang`.
+
+Cũng có VIEW "Lịch sử" (DSMART16_EOM) — thêm JOIN CHÉO
+`DSMART16.dbo.SKU_DEF`/`DSMART16.dbo.DEPTLIST` (2 bảng CHỈ có ở
+`DSMART16`, đã xác nhận bằng tiền lệ thật cùng dự án) — xem:
+`deploy/VIEW DSMART16_EOM/Thiết lập VIEW Khách hàng theo ngành hàng Lịch sử (DSMART16_EOM).sql`
+
+### 2.4. "Hạng khách hàng" — `dwh.CustomerTiers`
 
 Admin tự thêm/sửa/xoá qua etl-admin → "Hạng khách hàng" (bản 12.6, xem
 VERSION.md mục đó) — Tên tuỳ ý + ngưỡng Doanh số/Số bill (Min/Max, để
 trống = không giới hạn phía đó).
 
-### 2.4. Mã khách hàng vs Mã thẻ
+### 2.5. Mã khách hàng vs Mã thẻ
 
 1 khách hàng (CUST_ID) có thể có NHIỀU thẻ (CARD_ID) — ĐÃ xác nhận thật
 (5 CARD_ID liên tiếp cùng 1 CUST_ID trong dữ liệu mẫu). Sheet "Tổng hợp"/
@@ -117,6 +144,30 @@ nhất khi 1 khách hàng dùng nhiều thẻ trong cùng kỳ, xem
 | 12 | Vào etl-admin → "Hạng khách hàng", tạo thử ít nhất 1 hạng (nếu CHƯA tạo ở bản 12.6) | Admin etl-admin |
 | 13 | Vào Hệ thống → Phân quyền (rp-user), gán quyền xem `bc-chan-dung-khach-hang` — mặc định KHÔNG ai xem được | Admin rp-user |
 
+### 3.1. Bổ sung bản 12.12 — "Lợi nhuận trong kỳ"/"%Tỷ lệ lợi nhuận"/"Ngành hàng mua nhiều nhất"
+
+Các bước 14-20 dưới đây CHỈ áp dụng khi triển khai bổ sung bản 12.12 (3
+cột mới ở sheet "Tổng hợp"/"Hạng - X") — server ĐÃ CHẠY bước 1-13 ở trên
+rồi (báo cáo đã sống) thì làm tiếp từ đây; dựng server HOÀN TOÀN MỚI thì
+làm bước 1-13 xong mới làm tiếp bước 14-20 (thứ tự này KHÔNG đổi được —
+bước 14/17 cần domain/measure có SẴN mới chạy lại ETL ở bước 15/18 được).
+
+| # | Việc | Ai làm |
+|---|---|---|
+| 14 | Chạy LẠI `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng giao dịch (DSMART16 trung tâm).sql` trên `DSMART16` (VIEW `vw_KhachHangGiaoDich` vừa thêm measure `LoiNhuan`, bản 12.12 — `CREATE OR ALTER`, chạy lại AN TOÀN, không mất dữ liệu) | DBA |
+| 15 | **(Nếu đã làm bước 6-7 ở trên, tức CÓ dữ liệu lịch sử)** Chạy LẠI `deploy/VIEW DSMART16_EOM/Thiết lập VIEW Khách hàng giao dịch Lịch sử (DSMART16_EOM).sql` trên `DSMART16_EOM` (cùng lý do — thêm `LoiNhuan`) | DBA |
+| 16 | `node etl/scripts/seedKhachHangGiaoDichSync.js` (thư mục `etl/`) — chạy LẠI script CŨ (idempotent, chỉ UPDATE job đã có) để job Live đọc thêm cột `LoiNhuan` từ VIEW — **BẮT BUỘC**, không chạy lại thì cột "Lợi nhuận trong kỳ" sẽ LUÔN ra 0 cho dữ liệu đồng bộ SAU thời điểm này (ETL không tự phát hiện VIEW đổi) | Admin etl-admin / IT-Dev |
+| 17 | **(Chỉ nếu đã làm bước 15)** `node etl/scripts/seedKhachHangGiaoDichHistorySync.js` — chạy LẠI, cùng lý do bước 16 nhưng cho job Lịch sử | Admin etl-admin / IT-Dev |
+| 18 | Chạy `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng theo ngành hàng (DSMART16 trung tâm).sql` trên `DSMART16` — tạo VIEW MỚI `vw_KhachHangNganhHang` (cần cho cột "Ngành hàng mua nhiều nhất") | DBA |
+| 19 | `node etl/scripts/seedKhachHangNganhHangSync.js` (thư mục `etl/`) — tạo job đồng bộ Live MỚI, domain `khach_hang_nganh_hang` | Admin etl-admin / IT-Dev |
+| 20 | **(Tuỳ chọn, cho dữ liệu lịch sử)** Chạy `deploy/VIEW DSMART16_EOM/Thiết lập VIEW Khách hàng theo ngành hàng Lịch sử (DSMART16_EOM).sql` trên `DSMART16_EOM`, sau đó `node etl/scripts/seedKhachHangNganhHangHistorySync.js` — lượt đầu quét TOÀN BỘ ~93 bảng lưu trữ (có JOIN thêm SKU_DEF/DEPTLIST nên CHẬM HƠN bước 7/17 cùng loại), theo dõi ở etl-admin → Đồng bộ → "Lịch sử" | Admin etl-admin / IT-Dev |
+| 21 | `pm2 restart hcrc-etl` (nạp 2 job mới ở bước 19/20 — thực ra scheduler tự nạp trong tối đa 60s, KHÔNG BẮT BUỘC, nhưng khuyến nghị để chắc chắn) | IT/Dev |
+| 22 | `pm2 restart hcrc-rp-server` (nạp `lib/customerProfileCore.js`/`lib/customerProfileRunner.js` đã sửa — 3 cột mới ở sheet "Tổng hợp"/"Hạng - X") | IT/Dev |
+
+**KHÔNG cần chạy lại** `rp-server/scripts/seedKhachHangChanDungReport.js`
+(bước 10) — báo cáo `bc-chan-dung-khach-hang` không đổi đăng ký, chỉ đổi
+cột hiển thị trong code runner.
+
 ## 4. Cách kiểm tra sau khi triển khai xong
 
 Mở "Báo cáo chân dung khách hàng" (menu "Báo cáo MKT") — sheet "Chi tiết"
@@ -136,3 +187,43 @@ triệu, KHÔNG khách hàng nào ngoài ngưỡng lọt vào.
 "Phạm vi dữ liệu" (`app.UserStoreAccess`) — mở báo cáo này (cả 3 loại
 sheet) CHỈ thấy đúng khách hàng có giao dịch ở các siêu thị được phép,
 giống hệt cơ chế đã áp dụng cho báo cáo Voucher thu hồi.
+
+### 4.1. Kiểm tra bổ sung bản 12.12 (3 cột mới ở sheet "Tổng hợp"/"Hạng - X")
+
+**"Lợi nhuận trong kỳ"/"%Tỷ lệ lợi nhuận"** — chọn 1 khách hàng bất kỳ ở
+sheet "Tổng hợp", đối chiếu cột "Lợi nhuận trong kỳ" với:
+```sql
+SELECT SUM(LoiNhuan) FROM dbo.vw_KhachHangGiaoDich
+WHERE CardId = '<mã thẻ của khách đó>' AND TranDate BETWEEN ... AND ...
+```
+chạy trực tiếp trên DSMART16 cho cùng khoảng ngày (nếu khách có giao dịch
+NGOÀI phạm vi Live — vd hơn 40 ngày trước — và server CHƯA chạy bước 15/17
+ở mục 3.1 thì đối chiếu tạm trên `vw_KhachHangGiaoDich` thường sẽ ra số
+khác do thiếu dữ liệu lịch sử, không phải lỗi code). "%Tỷ lệ lợi nhuận"
+phải bằng đúng Lợi nhuận/Doanh số (vd Lợi nhuận 2 triệu, Doanh số 10
+triệu → 20%) và là số HỢP LÝ (thường dưới 100%, có thể âm nếu khách trả
+hàng nhiều hơn mua trong kỳ — không phải lỗi).
+
+**"Ngành hàng mua nhiều nhất"** — chọn 1 khách hàng có giao dịch RÕ RÀNG
+nghiêng về 1 ngành hàng cụ thể (vd hỏi admin biết trước 1 khách hay mua
+"Thực phẩm"), đối chiếu bằng:
+```sql
+SELECT TenNganhHang, SUM(DoanhSo) AS Tong
+FROM dbo.vw_KhachHangNganhHang
+WHERE CardId = '<mã thẻ>' AND TranDate BETWEEN ... AND ...
+GROUP BY TenNganhHang ORDER BY Tong DESC;
+```
+dòng ĐẦU TIÊN (Tong cao nhất) phải khớp đúng tên ngành hàng hiện trong
+báo cáo. Nếu kết quả trống (NULL) — kiểm tra lại đã làm bước 18-19 (mục
+3.1) và job `khach_hang_nganh_hang` đã chạy ít nhất 1 lần chưa.
+
+**Phân quyền theo siêu thị cho cột "Ngành hàng mua nhiều nhất"** — đăng
+nhập tài khoản bị giới hạn 1 vài siêu thị, chọn 1 khách hàng có giao dịch
+ở CẢ siêu thị được phép VÀ siêu thị KHÔNG được phép — "Ngành hàng mua
+nhiều nhất" hiển thị PHẢI chỉ tính trên doanh số ở (các) siêu thị được
+phép (đối chiếu lại câu SQL trên nhưng thêm `AND StkId IN (...)` đúng
+phạm vi siêu thị được phép) — nếu ngành hàng đổi khác khi so với tài
+khoản admin xem KHÔNG giới hạn phạm vi, đúng là lỗi rò rỉ dữ liệu
+(`lib/customerProfileCore.js:loadDeptSalesByCardId` phải lọc đúng
+`storeScopeStkIds`, giống 2 lỗi đã phát hiện/sửa trước đó ở
+`loadCardTenure`/`loadVoucherUsageByCustId`).

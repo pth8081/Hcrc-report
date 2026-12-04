@@ -115,7 +115,7 @@ async function main() {
     name: 'Khách hàng giao dịch - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
     sourceTable: VIEW_NAME, keyColumn: 'TransNum', dateColumn: 'TranDate',
     dimensionColumns: ['CardId', 'StkId'],
-    measureColumns: ['DoanhSo'],
+    measureColumns: ['DoanhSo', 'LoiNhuan'], // LoiNhuan (bản 12.12) — thêm cột "Lợi nhuận trong kỳ"/"%Tỷ lệ lợi nhuận" ở báo cáo.
     targetDomain: DOMAIN, cronExpression: '*/15 * * * *' // 15 phút/lần — nhật ký giao dịch thật, cần tương đối mới (mirror voucher_thu_hoi).
   };
 

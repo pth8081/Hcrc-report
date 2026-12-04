@@ -22,6 +22,11 @@
      - "Doanh số" = AMOUNT + SURPLUS + VAT_AMT (GỒM VAT — quy ước MKT đã
        chốt ở `doanhthu_the_chinhanh`, KHÁC "Doanh thu" CHƯA gồm VAT của
        domain `doanhthu_chinhanh` KHÔNG LIÊN QUAN) — 222 (trả hàng) trừ đi.
+     - "Lợi nhuận" = SURPLUS (CHỈ phần lãi gộp, KHÔNG gồm AMOUNT/VAT_AMT —
+       ĐÚNG quy ước "Lãi gộp" = SURPLUS đã dùng xuyên suốt dự án, vd
+       measure LaiGop của domain `doanhthu_sku_nganhhang` — xem
+       lib/pushSaleCore.js/lib/brgWeeklyPostCore.js) — bản 12.12, theo yêu
+       cầu người dùng, thêm cột "Lợi nhuận trong kỳ"/"%Tỷ lệ lợi nhuận".
 
    KHOÁ DÒNG (KeyColumn ở job ETL) = TransNum, EventDate = TranDate — đây
    là NHẬT KÝ GIAO DỊCH THẬT (1 bill không lặp lại), KeepHistory=1 (KHÁC
@@ -43,7 +48,12 @@ SELECT
           WHEN s.TRANS_CODE = '221' THEN s.AMOUNT + s.SURPLUS + s.VAT_AMT
           WHEN s.TRANS_CODE = '222' THEN -(s.AMOUNT + s.SURPLUS + s.VAT_AMT)
           ELSE 0
-        END)                        AS DoanhSo
+        END)                        AS DoanhSo,
+    SUM(CASE
+          WHEN s.TRANS_CODE = '221' THEN s.SURPLUS
+          WHEN s.TRANS_CODE = '222' THEN -s.SURPLUS
+          ELSE 0
+        END)                        AS LoiNhuan
 FROM dbo.STRANS s
 WHERE s.STATUS <> 'D'
   AND s.TRANS_CODE IN ('221', '222')

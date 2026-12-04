@@ -52,6 +52,36 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.12 — "Báo cáo chân dung khách hàng": thêm Lợi nhuận/%Tỷ lệ lợi nhuận/Ngành hàng mua nhiều nhất
+
+Theo yêu cầu người dùng (gửi demo trước, xác nhận "Làm luôn nhé" cả 3 cột
+cùng lúc) — thêm 3 cột mới vào sheet "Tổng hợp"/"Hạng - X" của "Báo cáo
+chân dung khách hàng" (`bc-chan-dung-khach-hang`, xem chi tiết đầy đủ ở
+`bc-chan-dung-khach-hang.md` mục 2.2-2.3 và 3.1-4.1):
+- **"Lợi nhuận trong kỳ"**/**"%Tỷ lệ lợi nhuận"** — thêm measure
+  `LoiNhuan` (= `SURPLUS`, cùng công thức dấu 221/222 đã dùng cho
+  `DoanhSo`) vào VIEW `vw_KhachHangGiaoDich` (Live + Lịch sử) và 2 script
+  ETL `seedKhachHangGiaoDichSync.js`/`...HistorySync.js` (đã có SẴN,
+  CHẠY LẠI để nạp measure mới — xem mục 3.1 bước 14-17 trong tài liệu
+  riêng).
+- **"Ngành hàng mua nhiều nhất"** — domain MỚI `khach_hang_nganh_hang`
+  (VIEW mới `vw_KhachHangNganhHang`, Live + Lịch sử, JOIN
+  `SKU_DEF`/`DEPTLIST` — Lịch sử JOIN CHÉO sang `DSMART16` vì 2 bảng này
+  không có ở `DSMART16_EOM`) + 2 script ETL MỚI
+  `seedKhachHangNganhHangSync.js`/`...HistorySync.js`. Khoá ghép 3 phần
+  `CardId_DeptId_StkId` (có `StkId` để giữ đúng cơ chế phân quyền theo
+  siêu thị — tránh lặp lại lớp lỗi rò rỉ dữ liệu đã phát hiện/sửa ở
+  `loadCardTenure`/`loadVoucherUsageByCustId` bản 12.8-12.9).
+- `rp-server/lib/customerProfileCore.js` — hàm MỚI
+  `loadDeptSalesByCardId()`/`favoriteDeptFromCards()`, enforce đúng
+  `storeScopeStkIds` (phạm vi phân quyền BẮT BUỘC) nhưng KHÔNG áp dụng
+  bộ lọc "Siêu thị" tuỳ chọn của người xem (giống lý do `loadCardTenure`
+  — ngành hàng ưu tiên tính trên TOÀN BỘ phạm vi được phép, không chỉ
+  đúng siêu thị đang lọc).
+- `rp-server/lib/customerProfileRunner.js` — 3 cột mới trong
+  `tongHopColumns()` (dùng chung cho cả sheet "Tổng hợp" và mọi sheet
+  "Hạng - X").
+
 ## 12.11 — Thêm dòng "Tổng cộng" cho các báo cáo có giá trị tiền còn thiếu
 
 Theo yêu cầu người dùng — rà soát toàn bộ báo cáo có cột giá trị tiền,

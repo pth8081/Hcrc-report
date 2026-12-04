@@ -175,7 +175,7 @@ async function main() {
   const dataSourceId = await resolveDataSourceId(pool, config);
 
   const dimensionColumns = ['CardId', 'StkId'];
-  const measureColumns = ['DoanhSo'];
+  const measureColumns = ['DoanhSo', 'LoiNhuan']; // LoiNhuan (bản 12.12) — mirror Live, xem seedKhachHangGiaoDichSync.js.
   const job = {
     name: JOB_NAME, sourceTable: VIEW_NAME,
     keyColumn: 'TransNum', dateColumn: 'TranDate',
