@@ -4,6 +4,7 @@
 // cáo qua email theo lịch cũng cần chạy đúng logic này, không phải chỉ khi
 // có request HTTP từ rp-user).
 const { sql, getPool } = require('../db');
+const { formatDateVN } = require('./reportTitleDate');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { runReport, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
 const { runApiReport } = require('./apiReportClient');
@@ -309,21 +310,29 @@ async function runDefinition(definition, filterValues, pagination) {
 // — tự bịa "hôm nay" ở đây sẽ hiện SAI, nói dối người xem là báo cáo chỉ
 // có dữ liệu hôm nay trong khi thật ra là TOÀN BỘ).
 //
-// BỎ QUA nếu definition.title đã có token "{ngayBaoCao}" — tiêu đề TĨNH đó
-// (sau khi routes/reports.js:POST /:reportId/run SỬA bản 12.19 cũng resolve
-// lại theo filters thật) đã hiện đúng ngày rồi, periodLabel thêm vào sẽ
-// LẶP LẠI thông tin (vd "Báo cáo ngày 04/12/2026 — Khoảng ngày: 04/12/2026").
+// BỎ QUA nếu định nghĩa đã dùng token "{ngayBaoCao}" ở `exportTitle` — ĐÚNG
+// NƠI token này THẬT SỰ được khai (xem scripts/seedBanBuonChiTietReport.js,
+// seedLdtdHcrcReports.js... — TOÀN BỘ báo cáo dùng token đều khai ở
+// `exportTitle`, KHÔNG BAO GIỜ ở `definition.title` tĩnh, xem
+// routes/reports.js:POST /:reportId/export — `titleSource =
+// runnerDisplayTitle || definition.exportTitle || definition.title`). LỖI
+// ĐÃ SỬA (phát hiện qua review độc lập): kiểm tra nhầm `definition.title`
+// (không bao giờ chứa token trong thực tế) khiến guard này KHÔNG BAO GIỜ
+// chặn được — periodLabel vẫn bị tính rồi NỐI THÊM vào `resolvedTitle` ở
+// routes/reports.js dòng `displayTitle = periodLabel ? ... resolvedTitle
+// ... : resolvedTitle` khi xuất Excel/PDF, LẶP LẠI ngày 2 LẦN, 2 ĐỊNH DẠNG
+// khác nhau (vd "...ngày 04/12/2026 — Dữ liệu ngày 04/12/2026").
 function buildDirectDbPeriodLabel(definition, filterValues) {
-  if (typeof definition.title === 'string' && definition.title.includes('{ngayBaoCao}')) return null;
+  const titleWithToken = definition.exportTitle || definition.title;
+  if (titleWithToken?.includes('{ngayBaoCao}')) return null;
   const dateRangeFilter = (definition.filters || []).find(f => f.type === 'dateRange');
   if (!dateRangeFilter) return null;
   const value = filterValues[dateRangeFilter.field];
   if (!value || typeof value !== 'object' || (!value.from && !value.to)) return null;
-  const fmt = (iso) => { const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
   if (value.from && value.to) {
-    return value.from === value.to ? `Dữ liệu ngày ${fmt(value.from)}` : `Dữ liệu từ ${fmt(value.from)} đến ${fmt(value.to)}`;
+    return value.from === value.to ? `Dữ liệu ngày ${formatDateVN(value.from, '/')}` : `Dữ liệu từ ${formatDateVN(value.from, '/')} đến ${formatDateVN(value.to, '/')}`;
   }
-  return value.from ? `Dữ liệu từ ${fmt(value.from)}` : `Dữ liệu đến ${fmt(value.to)}`;
+  return value.from ? `Dữ liệu từ ${formatDateVN(value.from, '/')}` : `Dữ liệu đến ${formatDateVN(value.to, '/')}`;
 }
 
 // buildGrandTotalRow (bản 11.73, theo yêu cầu người dùng — "cho tôi thêm
