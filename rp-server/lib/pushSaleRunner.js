@@ -5,7 +5,7 @@
 // khoảng ngày áp dụng "M", xem lib/pushSaleCore.js:computePeriods).
 const { getPool } = require('../db');
 const { loadPushSaleData, listCampaigns, divOrNull } = require('./pushSaleCore');
-const { assignSttIfPresent } = require('./reportCellFormat');
+const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 function requireCampaignAndRange(filterValues) {
   const campaignId = Number(filterValues && filterValues.campaignId);
@@ -133,7 +133,14 @@ function byItemColumns() {
   ];
 }
 
-async function runPushSaleByItem(definition, filterValues) {
+// applyDisplayCap (bản 12.7, theo yêu cầu người dùng — mọi báo cáo PHẲNG
+// nhiều dòng phải giới hạn hiển thị web (mặc định ~200 dòng), Excel xuất
+// ĐỦ — xem lib/reportCellFormat.js:applyDisplayCap(), mirror ĐÚNG mẫu
+// lib/dioNganhHangRunner.js). Sheet "Theo mã hàng" PHẲNG (1 dòng/SKU,
+// KHÔNG nhóm/subtotal — an toàn để cắt đơn giản), KHÁC sheet "Recap"
+// (CÓ dòng __isSubtotal/__isGrandTotal — KHÔNG được applyDisplayCap, xem
+// chú thích đầy đủ ở applyDisplayCap()).
+async function runPushSaleByItem(definition, filterValues, pagination) {
   const columns = byItemColumns();
   const { campaignId, from, to } = requireCampaignAndRange(filterValues);
   const { skuRows } = await loadPushSaleData(campaignId, from, to);
@@ -153,7 +160,8 @@ async function runPushSaleByItem(definition, filterValues) {
   })).sort((a, b) => a.maHang.localeCompare(b.maHang, 'vi'));
 
   assignSttIfPresent(rows, columns);
-  return { columns, rows };
+  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
+  return { columns, rows: cappedRows, warnings };
 }
 
 const PUSH_SALE_SHEET_OPTIONS = [
@@ -163,10 +171,14 @@ const PUSH_SALE_SHEET_OPTIONS = [
 const PUSH_SALE_SHEET_RUNNERS = Object.fromEntries(PUSH_SALE_SHEET_OPTIONS.map(s => [s.value, s.runFn]));
 const PUSH_SALE_DEFAULT_SHEET = PUSH_SALE_SHEET_OPTIONS[0].value;
 
-async function runPushSaleReport(definition, filterValues) {
+// pagination truyền NGUYÊN VẸN xuống sheet đang chọn — CHỈ sheet "byItem"
+// (runPushSaleByItem, PHẲNG) thực sự đọc tham số này; sheet "recap" (CÓ
+// nhóm/dòng Tổng) nhận thêm tham số thứ 3 nhưng bỏ qua, mirror ĐÚNG mẫu
+// lib/brgWeeklyPostRunner.js.
+async function runPushSaleReport(definition, filterValues, pagination) {
   const sheet = (filterValues && filterValues.sheet) || PUSH_SALE_DEFAULT_SHEET;
   const runFn = PUSH_SALE_SHEET_RUNNERS[sheet] || PUSH_SALE_SHEET_RUNNERS[PUSH_SALE_DEFAULT_SHEET];
-  return runFn(definition, filterValues);
+  return runFn(definition, filterValues, pagination);
 }
 
 // listPushSaleCampaigns — dùng cho optionsSource.pushSaleCampaigns (xem
