@@ -261,14 +261,21 @@ const REPORTS = [
     ]
   },
   {
+    // showGrandTotal (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
+    // báo cáo có giá trị tiền, thiếu dòng Tổng) — loại riêng `DonGia`
+    // (đơn giá, cộng dồn vô nghĩa, mirror ĐÚNG "Đơn đặt hàng"/"Đơn nhập
+    // hàng" ở trên). `chenhLechGiaTri` ĐỔI sang measure THẬT
+    // (ChenhLechGiaTri) thay vì công thức tính lại — xem chú thích đầy đủ
+    // ở lib/purchaseOrderRunner.js:aggregateByOrder().
     reportId: 'bc-so-sanh-dat-nhan', title: 'So sánh đặt–nhận', aggregateByOrder: true,
+    showGrandTotal: true, showGrandTotalExcludeMeasures: ['DonGia'],
     columns: [
       ...commonHead('Ngày đặt'),
       { key: 'soLuongTheoDon', label: 'SL đặt', formula: 'measures.SoLuongTheoDon' },
       { key: 'soLuongThucNhan', label: 'SL thực nhận', formula: 'measures.SoLuongThucNhan' },
       { key: 'chenhLechSoLuong', label: 'Chênh lệch SL', formula: 'measures.SoLuongTheoDon - measures.SoLuongThucNhan' },
       { key: 'tyLeHoanThanh', label: 'Tỷ lệ hoàn thành (%)', format: 'percent', formula: 'ROUND(measures.SoLuongThucNhan / measures.SoLuongTheoDon * 100, 1)' },
-      { key: 'chenhLechGiaTri', label: 'Chênh lệch giá trị', formula: '(measures.SoLuongTheoDon - measures.SoLuongThucNhan) * measures.DonGia' },
+      { key: 'chenhLechGiaTri', label: 'Chênh lệch giá trị', formula: 'measures.ChenhLechGiaTri' },
       ...COMMON_TAIL
     ]
   },

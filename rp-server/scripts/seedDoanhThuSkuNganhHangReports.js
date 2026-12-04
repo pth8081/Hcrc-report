@@ -118,7 +118,15 @@ function buildDefinition(title) {
       SIEU_THI_FILTER
     ],
     columns: COLUMNS,
-    resultCacheTtlMs: RESULT_CACHE_TTL_MS
+    resultCacheTtlMs: RESULT_CACHE_TTL_MS,
+    // showGrandTotal (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
+    // báo cáo có giá trị tiền, thiếu dòng Tổng) — cộng SL bán + mọi cột
+    // Doanh thu/Lãi gộp/Giá trị hàng hỏng hủy, đều cộng dồn được, không có
+    // cột đơn giá/tỷ lệ nào cần loại trừ ở báo cáo này.
+    showGrandTotal: {
+      sumColumns: ['soLuongBan', 'doanhThu', 'doanhThuBanLe', 'doanhThuBanBuon', 'laiGop', 'laiGopBanLe', 'laiGopBanBuon', 'giaTriHongHuy'],
+      labelColumn: 'tenHang', label: 'Tổng'
+    }
   };
 }
 

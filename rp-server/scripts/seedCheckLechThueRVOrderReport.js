@@ -34,6 +34,9 @@ const DEFINITION = {
     { field: 'MaNccThucGiao', type: 'multiSelect', label: 'Nhà cung cấp thực giao', optionsSource: { domain: DOMAIN, valueField: 'MaNccThucGiao', labelField: 'TenNccThucGiao' } },
     { field: 'MaHangHienThi', type: 'multiSelect', label: 'Mã hàng', optionsSource: { domain: DOMAIN, valueField: 'MaHangHienThi', labelField: 'TenHang' } }
   ],
+  // showGrandTotal (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
+  // báo cáo có giá trị tiền, thiếu dòng Tổng).
+  showGrandTotal: { sumColumns: ['tongGiaTri', 'giaTriThue'], labelColumn: 'tenHang', label: 'Tổng' },
   columns: [
     { key: 'stt', label: 'TT' },
     { key: 'eventDate', label: 'Ngày', formula: 'eventDate' },

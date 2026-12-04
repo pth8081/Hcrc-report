@@ -179,6 +179,21 @@ function aggregateByOrder(rows) {
       group.measures.SoLuongThucNhan += qty;
     }
   }
+  // ChenhLechGiaTri (bản 12.11, theo yêu cầu người dùng — thêm dòng "Tổng
+  // cộng" cho báo cáo "So sánh đặt–nhận") — TÍNH SẴN thành 1 measure THẬT
+  // (KHÔNG để nguyên công thức "(SoLuongTheoDon - SoLuongThucNhan) *
+  // DonGia" tính lúc hiển thị như trước) — LÝ DO: appendGrandTotal() bên
+  // dưới chỉ CỘNG ĐƯỢC đúng các measure THẬT trong `r.measures`, không biết
+  // tính lại công thức/cột — nếu để nguyên công thức, dòng "Tổng cộng" sẽ
+  // tính SAI thành (ΣSoLuongTheoDon − ΣSoLuongThucNhan) × DonGia (nhân với
+  // 1 đơn giá DUY NHẤT của dòng cuối cùng, SAI hoàn toàn so với tổng đúng
+  // Σ((SoLuongTheoDon_i − SoLuongThucNhan_i) × DonGia_i) — phép nhân KHÔNG
+  // phân phối được qua tổng như phép trừ ở "Chênh lệch SL"). Tính NGAY ở
+  // đây (đúng 1 lần/nhóm, dùng ĐÚNG DonGia của CHÍNH nhóm đó) để vừa hiển
+  // thị đúng từng dòng, vừa cộng đúng được ở dòng Tổng cộng.
+  for (const group of groups.values()) {
+    group.measures.ChenhLechGiaTri = (group.measures.SoLuongTheoDon - group.measures.SoLuongThucNhan) * (group.measures.DonGia || 0);
+  }
   return Array.from(groups.values());
 }
 

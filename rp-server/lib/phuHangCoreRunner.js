@@ -228,13 +228,28 @@ async function runPhuHangCoreChiTietReport(definition, filterValues = {}, pagina
     .slice()
     .sort((a, b) => (a.tenKho || '').localeCompare(b.tenKho || '', 'vi') || (a.maHang || '').localeCompare(b.maHang || '', 'vi'));
   const columns = describeChiTietColumns();
-  assignSttIfPresent(rows, columns);
   // applyDisplayCap() (bản 11.55, theo yêu cầu người dùng — "mấy báo cáo
   // này vẫn phải theo quy tắc chỉ hiện 200 dòng trên web") — TRƯỚC ĐÂY bỏ
   // qua vì "số dòng nhỏ (Core MART)" lúc mới viết — áp dụng LẠI, không
   // phụ thuộc giả định đó còn đúng mãi (danh mục Core/số siêu thị có thể
   // mở rộng).
   const { rows: cappedRows, warnings: capWarnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
+  // Dòng "Tổng cộng" (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
+  // báo cáo có giá trị tiền, thiếu dòng Tổng) — cộng SL bán/Doanh số (W,
+  // W-1), KHÔNG cộng "SL tồn"/"Có hàng" (tồn kho là SNAPSHOT tại 1 thời
+  // điểm — cộng dồn qua nhiều mã hàng khác nhau không có ý nghĩa "tổng
+  // tồn" rõ ràng như cộng doanh số/số lượng BÁN trong kỳ). Cộng trên TOÀN
+  // BỘ `rows` (trước khi applyDisplayCap() cắt hiển thị web).
+  if (rows.length) {
+    const sumKey = (key) => rows.reduce((sum, r) => sum + (typeof r[key] === 'number' ? r[key] : 0), 0);
+    cappedRows.push({
+      tenKho: 'Tổng cộng',
+      slBanW1: sumKey('slBanW1'), slBanW: sumKey('slBanW'),
+      doanhSoW1: sumKey('doanhSoW1'), doanhSoW: sumKey('doanhSoW'),
+      __isSubtotal: true, __isGrandTotal: true
+    });
+  }
+  assignSttIfPresent(cappedRows, columns);
   return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups: null, standaloneColumnColors: null, periodLabel: buildPeriodLabel(data) };
 }
 
@@ -330,9 +345,23 @@ async function runPhuHangCoreRecapReport(definition, filterValues = {}, paginati
 
   rows.sort((a, b) => (a.tenKho || '').localeCompare(b.tenKho || '', 'vi'));
   const columns = describeRecapColumns();
-  assignSttIfPresent(rows, columns);
   // applyDisplayCap() (bản 11.55) — ĐÚNG lý do đã ghi ở runPhuHangCoreChiTietReport().
   const { rows: cappedRows, warnings: capWarnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
+  // Dòng "Tổng cộng" (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
+  // báo cáo có giá trị tiền, thiếu dòng Tổng) — cộng Số mã quy hoạch/Số mã
+  // có hàng (đếm được, có ý nghĩa thật — "tổng số mã Core toàn chuỗi") +
+  // Doanh số Core/Doanh số toàn ST (W-1), KHÔNG cộng "% phủ"/"Tỷ trọng"/
+  // "Tăng trưởng" (đều là TỶ LỆ, cộng dồn qua nhiều siêu thị vô nghĩa).
+  if (rows.length) {
+    const sumKey = (key) => rows.reduce((sum, r) => sum + (typeof r[key] === 'number' ? r[key] : 0), 0);
+    cappedRows.push({
+      tenKho: 'Tổng cộng',
+      soMaQuyHoach: sumKey('soMaQuyHoach'), soMaCoHang: sumKey('soMaCoHang'),
+      doanhSoCoreW1: sumKey('doanhSoCoreW1'), doanhSoToanStW1: sumKey('doanhSoToanStW1'),
+      __isSubtotal: true, __isGrandTotal: true
+    });
+  }
+  assignSttIfPresent(cappedRows, columns);
   return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups: null, standaloneColumnColors: null, periodLabel: buildPeriodLabel(data) };
 }
 

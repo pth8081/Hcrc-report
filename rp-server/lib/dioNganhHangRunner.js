@@ -197,9 +197,25 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
 
   rows.sort((a, b) => (a.tenDiem || '').localeCompare(b.tenDiem || '') || (a.maNganhHang || '').localeCompare(b.maNganhHang || ''));
   const columns = describeColumns();
-  assignSttIfPresent(rows, columns);
 
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
+  // Dòng "Tổng cộng" (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
+  // báo cáo có giá trị tiền, thiếu dòng Tổng) — CHỈ cộng "Giá trị tồn",
+  // KHÔNG cộng "DIO (ngày)"/"Giá vốn BQ/tháng" (đều là chỉ số BÌNH QUÂN/
+  // tỷ lệ theo thời gian, cộng dồn qua nhiều mã Điểm×ngành hàng ra số vô
+  // nghĩa — mirror đúng nguyên tắc loại `DonGia` ở
+  // lib/purchaseOrderRunner.js:appendGrandTotal()). Cộng trên TOÀN BỘ
+  // `rows` (trước khi applyDisplayCap() cắt hiển thị web).
+  if (rows.length) {
+    const tongGiaTriTon = rows.reduce((sum, r) => sum + (typeof r.giaTriTon === 'number' ? r.giaTriTon : 0), 0);
+    cappedRows.push({
+      tenDiem: 'Tổng cộng',
+      giaTriTon: tongGiaTriTon,
+      __isSubtotal: true,
+      __isGrandTotal: true
+    });
+  }
+  assignSttIfPresent(cappedRows, columns);
   return { columns, rows: cappedRows, warnings, columnGroups: null, standaloneColumnColors: null };
 }
 

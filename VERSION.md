@@ -52,6 +52,55 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.11 — Thêm dòng "Tổng cộng" cho các báo cáo có giá trị tiền còn thiếu
+
+Theo yêu cầu người dùng — rà soát toàn bộ báo cáo có cột giá trị tiền,
+báo cáo nào thiếu hàng tổng ở cuối bảng thì bổ sung. Rà soát phát hiện
+10 báo cáo thiếu, trong đó 2 báo cáo (`bc-doanhthu-mtd-all`,
+`bc-doanhthu-nganhhang-mtd`) thực ra ĐÃ CÓ tổng chuỗi dạng dòng tóm tắt ở
+ĐẦU bảng ("Tổng toàn chuỗi"/"NSO"/"LFL") — không phải thiếu, không sửa gì
+thêm cho 2 báo cáo này. 8 báo cáo còn lại được bổ sung dòng "Tổng cộng" ở
+CUỐI bảng (cờ `__isSubtotal`/`__isGrandTotal`, `DataTable.jsx`/
+`lib/exportExcel.js`/`lib/exportPdf.js` tự nhận và in đậm, không cần sửa
+gì ở frontend):
+- `bc-ban-buon-chi-tiet` — `showGrandTotal` (DefinitionJson, SourceType=
+  'directDb') — tổng Số lượng bán/Doanh số/Doanh thu.
+- `bc-check-lech-thue-rvorder` — `showGrandTotal` — tổng Tổng giá trị/Giá
+  trị thuế.
+- `bc-doanh-thu-sku-nganhhang` + `bc-doanh-thu-sku-nganhhang-ldtd` (dùng
+  chung 1 hàm định nghĩa) — `showGrandTotal` — tổng SL bán/Doanh thu
+  (tổng+bán lẻ+bán buôn)/Lãi gộp (tổng+bán lẻ+bán buôn)/Giá trị hỏng huỷ.
+- `bc-so-sanh-dat-nhan` — `showGrandTotal` (mẫu `showGrandTotalExcludeMeasures:
+  ['DonGia']` đã có ở `bc-don-dat-hang`/`bc-don-nhap-hang`) — SỬA THÊM:
+  cột "Chênh lệch giá trị" trước đó công thức nhân trực tiếp 2 measure
+  (`(SoLuongTheoDon - SoLuongThucNhan) * DonGia`) — nhân KHÔNG phân phối
+  đúng qua tổng khi DonGia khác nhau từng dòng, nên đã tính SẴN 1 measure
+  `ChenhLechGiaTri` ngay trong `aggregateByOrder()`
+  (`lib/purchaseOrderRunner.js`), cột chỉ còn tham chiếu đơn giản
+  `measures.ChenhLechGiaTri` — tổng mới ra ĐÚNG.
+- `bc-dio-nganhhang` (runner riêng) — tổng Giá trị tồn, KHÔNG cộng DIO/
+  Giá vốn bình quân (tỷ lệ/bình quân).
+- `bc-phu-hang-core-chi-tiet` — tổng SL bán W-1/W, Doanh số W-1/W, KHÔNG
+  cộng Tồn kho/Còn hàng (trạng thái tức thời).
+- `bc-phu-hang-core-recap` — tổng Số mã quy hoạch/Số mã có hàng/Doanh số
+  Core W-1/Doanh số toàn ST W-1, KHÔNG cộng Tỷ lệ phủ/Tỷ trọng/Tăng
+  trưởng (%).
+- BRG Weekly Post — sheet "Chi tiết" (`lib/brgPostDetailRunner.js`) —
+  tổng SL/Doanh thu thực đạt+kế hoạch+thiếu hụt, SL tồn, Giá trị tồn,
+  KHÔNG cộng "Tình trạng tồn kho" (cột chữ).
+- BRG Weekly Post — sheet "Tổng hợp (Recap)" (`lib/brgPostRecapRunner.js`)
+  — thêm dòng "Tổng cộng" cuối khối "DOANH SỐ THEO NGÀNH HÀNG" — tổng
+  Doanh số Post/Kế hoạch doanh số/SL-Giá trị tồn, KHÔNG cộng các cột Tỷ
+  lệ/Xu hướng (bình quân theo ngày).
+
+Tổng đều tính trên TOÀN BỘ số dòng (trước khi cắt hiển thị web
+`applyDisplayCap`/phân trang) — đúng số liệu thật cả khi báo cáo có
+nhiều dòng hơn mức hiển thị web.
+
+2 mục NGƯỜI DÙNG ĐÃ TỪ CHỐI, KHÔNG làm (theo đúng xác nhận trước khi thực
+hiện): "Top 5 chi nhánh" (bảng xếp hạng, khái niệm "tổng" không áp dụng),
+sheet "Xếp hạng sản phẩm" của BRG Weekly Post (bảng xếp hạng).
+
 ## 12.10 — "Chọn tháng" cho bộ lọc ngày (Push Sale) + Xuất PDF gộp nhiều sheet
 
 Theo yêu cầu người dùng, sau khi xem trực tiếp màn hình "Báo cáo Push

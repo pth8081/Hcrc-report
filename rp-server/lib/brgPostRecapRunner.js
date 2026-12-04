@@ -126,11 +126,29 @@ async function runBrgPostRecapReport(definition, filterValues) {
     .map(([deptName, rows]) => buildDeptRow(deptName, rows, data))
     .sort((a, b) => (a.tyLeHoanThanhDoanhSo || 0) - (b.tyLeHoanThanhDoanhSo || 0));
 
+  // Dòng "Tổng cộng" cuối khối "DOANH SỐ THEO NGÀNH HÀNG" (bản 12.11, theo
+  // yêu cầu người dùng — rà soát toàn bộ báo cáo có giá trị tiền, thiếu
+  // dòng Tổng) — cộng Doanh số Post/Kế hoạch/SL-Giá trị tồn, KHÔNG cộng
+  // "Tỷ lệ hoàn thành"/"Xu hướng"/"Tỷ lệ xu hướng" (đều là TỶ LỆ/chỉ số
+  // bình quân theo ngày, cộng dồn qua nhiều ngành hàng vô nghĩa). Số này
+  // khớp đúng dòng "Toàn chuỗi" ở khối TỔNG QUAN phía trên (cùng 1 chiến
+  // dịch, chỉ khác góc nhìn) — vẫn thêm ở đây để người xem không phải cuộn
+  // lên khi đang xem riêng khối ngành hàng.
+  const deptTotal = deptRows.length ? {
+    chuoi: 'Tổng cộng',
+    doanhSoPost: deptRows.reduce((s, r) => s + (r.doanhSoPost || 0), 0),
+    keHoachDoanhSo: deptRows.reduce((s, r) => s + (r.keHoachDoanhSo || 0), 0),
+    soLuongTon: deptRows.reduce((s, r) => s + (r.soLuongTon || 0), 0),
+    giaTriTon: deptRows.reduce((s, r) => s + (r.giaTriTon || 0), 0),
+    __isSubtotal: true, __isGrandTotal: true
+  } : null;
+
   const allRows = [
     { __isSectionHeader: true, __sectionLabel: 'TỔNG QUAN TOÀN CHUỖI' },
     ...overview,
     { __isSectionHeader: true, __sectionLabel: 'DOANH SỐ THEO NGÀNH HÀNG' },
-    ...deptRows
+    ...deptRows,
+    ...(deptTotal ? [deptTotal] : [])
   ];
 
   const columns = describeColumns(buildColumns());

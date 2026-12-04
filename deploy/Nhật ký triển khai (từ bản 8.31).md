@@ -14,6 +14,35 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.11 — Thêm dòng "Tổng cộng" cho các báo cáo có giá trị tiền còn thiếu
+
+**Bối cảnh**: xem VERSION.md mục 12.11.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-server` rồi chạy LẠI đúng 4 script seed sau (nạp cờ
+   `showGrandTotal` mới vào DefinitionJson — KHÔNG đổi schema/ETL, CHỈ
+   update bản ghi `app.ReportCatalog`):
+   - `node scripts/seedBanBuonChiTietReport.js`
+   - `node scripts/seedCheckLechThueRVOrderReport.js`
+   - `node scripts/seedDoanhThuSkuNganhHangReports.js`
+   - `node scripts/seedPurchaseOrderReports.js`
+3. `pm2 restart hcrc-rp-server` (nạp code runner mới —
+   `lib/purchaseOrderRunner.js`, `lib/dioNganhHangRunner.js`,
+   `lib/phuHangCoreRunner.js`, `lib/brgPostRecapRunner.js`,
+   `lib/brgPostDetailRunner.js` — các báo cáo dùng DefinitionJson
+   `showGrandTotal` ở bước 2 CŨNG cần restart này, route `/run` đọc code
+   `buildGrandTotalRow()` mới nạp).
+4. Không cần build lại `rp-user` (frontend không đổi — `DataTable.jsx`/
+   `lib/exportExcel.js`/`lib/exportPdf.js` đã tự nhận cờ
+   `__isSubtotal`/`__isGrandTotal` từ trước).
+5. Kiểm tra: mở từng báo cáo trong 8 báo cáo đã sửa (xem danh sách ở
+   VERSION.md 12.11) — cuối bảng web PHẢI có 1 dòng "Tổng cộng"/"Tổng" in
+   đậm, số tổng khớp đúng tổng cộng dồn tay các dòng (đối chiếu vài cột
+   bằng Excel/tính tay); xuất Excel/PDF báo cáo đó — dòng tổng cũng phải
+   xuất hiện và in đậm trong file xuất. 2 báo cáo `bc-doanhthu-mtd-all`/
+   `bc-doanhthu-nganhhang-mtd` KHÔNG đổi gì — không cần kiểm tra lại.
+
 ## 12.10 — "Chọn tháng" (Push Sale) + Xuất PDF gộp nhiều sheet
 
 **Bối cảnh**: xem VERSION.md mục 12.10.

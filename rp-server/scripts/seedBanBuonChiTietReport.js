@@ -59,6 +59,11 @@ const DEFINITION = {
     MA_HANG_FILTER
   ],
   resultCacheTtlMs: RESULT_CACHE_TTL_MS,
+  // showGrandTotal (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
+  // báo cáo có giá trị tiền, thiếu dòng Tổng) — chỉ cộng SL bán/Doanh số/
+  // Doanh thu (đều cộng dồn được), KHÔNG có cột đơn giá/tỷ lệ nào cần loại
+  // trừ ở báo cáo này.
+  showGrandTotal: { sumColumns: ['soLuongBan', 'doanhSo', 'doanhThu'], labelColumn: 'tenKhach', label: 'Tổng' },
   columns: [
     { key: 'stt', label: 'TT' },
     { key: 'eventDate', label: 'Ngày', formula: 'eventDate' },

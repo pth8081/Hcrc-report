@@ -48,6 +48,22 @@ async function runBrgPostDetailReport(definition, filterValues, pagination) {
     (a.tenSieuThi || '').localeCompare(b.tenSieuThi || '', 'vi') || (a.skuName || '').localeCompare(b.skuName || '', 'vi'));
   const { rows, warnings } = applyDisplayCap(allRows, pagination);
 
+  // Dòng "Tổng cộng" (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
+  // báo cáo có giá trị tiền, thiếu dòng Tổng) — cộng SL/Doanh thu/Giá trị
+  // tồn, KHÔNG cộng "Tình trạng tồn kho" (cột chữ, không phải số). Cộng
+  // trên TOÀN BỘ `allRows` (trước khi applyDisplayCap() cắt hiển thị web).
+  if (allRows.length) {
+    const sumKey = (key) => allRows.reduce((sum, r) => sum + (typeof r[key] === 'number' ? r[key] : 0), 0);
+    rows.push({
+      tenSieuThi: 'Tổng cộng',
+      soLuongThucTe: sumKey('soLuongThucTe'), soLuongKeHoach: sumKey('soLuongKeHoach'),
+      doanhThuThucTe: sumKey('doanhThuThucTe'), doanhThuKeHoach: sumKey('doanhThuKeHoach'),
+      doanhThuThieuHut: sumKey('doanhThuThieuHut'),
+      tonKho: sumKey('tonKho'), giaTriTon: sumKey('giaTriTon'),
+      __isSubtotal: true, __isGrandTotal: true
+    });
+  }
+
   const columns = describeColumns(buildColumns());
   // displayTitle/periodLabel (bản 11.35) — xem buildCampaignHeader() ở
   // brgWeeklyPostCore.js.
