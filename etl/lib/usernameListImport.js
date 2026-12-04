@@ -12,6 +12,20 @@ const { guardZipBombSize } = require('./fileSignature');
 const MAX_IMPORT_ROWS = 2000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 
+// resolveCellValue — mirror ĐÚNG lib/pushSaleImport.js (bản 11.38 — LỖI
+// THẬT "[object Object]" khi cột dùng công thức/rich text) — phòng cột
+// Username lỡ bị gõ công thức, tránh đọc ra "[object Object]" thay vì
+// username thật (review phát hiện cùng lớp lỗi này ở rp-server, mirror vá
+// luôn sang đây cho nhất quán).
+function resolveCellValue(v) {
+  if (v && typeof v === 'object') {
+    if (Object.prototype.hasOwnProperty.call(v, 'result')) return v.result;
+    if (Array.isArray(v.richText)) return v.richText.map(t => t.text).join('');
+    if (Object.prototype.hasOwnProperty.call(v, 'text')) return v.text;
+  }
+  return v;
+}
+
 // Trả về mảng Username (đã trim, bỏ dòng trống, KHÔNG loại trùng — route gọi
 // tự xử lý trùng qua Map khi so khớp admin.AdminUsers).
 async function parseUsernameListFile(buffer) {
@@ -26,7 +40,7 @@ async function parseUsernameListFile(buffer) {
 
   const headers = [];
   sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => {
-    headers[colNumber] = String(cell.value ?? '').trim();
+    headers[colNumber] = String(resolveCellValue(cell.value) ?? '').trim();
   });
   const usernameCol = headers.indexOf('Username');
   if (usernameCol === -1) throw new Error('File thiếu cột bắt buộc "Username"');
@@ -34,7 +48,7 @@ async function parseUsernameListFile(buffer) {
   const usernames = [];
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
-    const raw = row.getCell(usernameCol).value;
+    const raw = resolveCellValue(row.getCell(usernameCol).value);
     const username = raw != null ? String(raw).trim() : '';
     if (username) usernames.push(username);
   });

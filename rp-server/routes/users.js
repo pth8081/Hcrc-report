@@ -584,8 +584,19 @@ router.put('/:id/auth-source', requireSystemRoleActor, async (req, res, next) =>
     if (!existing.recordset.length) return res.status(404).json({ error: 'Không tìm thấy người dùng' });
 
     if (authSource === 'hcrcWorkspace') {
-      const targetContext = await getUserContext(targetId);
-      if (targetContext?.isSystemRole) {
+      // Tra TRỰC TIẾP vai trò đang giữ (KHÔNG qua getUserContext()) — hàm đó
+      // trả về null cho tài khoản ĐANG BỊ KHOÁ (IsActive=0, xem
+      // lib/permissions.js), nên nếu dùng ở đây, 1 tài khoản Admin (hệ
+      // thống) đang bị khoá TẠM THỜI sẽ lọt qua guard này (review phát hiện
+      // khi mirror sang etl) — đổi AuthSource sang hcrcWorkspace ngay cả khi
+      // đang giữ vai trò Admin, tới lúc mở khoá lại sẽ không đăng nhập được
+      // nếu username không khớp/không có trong HCRC Workspace, vi phạm đúng
+      // bất biến "vai trò Admin luôn AuthSource='local'".
+      const systemRoleCheck = await pool.request().input('id', sql.Int, targetId).query(`
+        SELECT COUNT(*) AS Cnt FROM app.UserRoles ur JOIN app.Roles r ON r.Id = ur.RoleId
+        WHERE ur.UserId = @id AND r.IsSystemRole = 1
+      `);
+      if (systemRoleCheck.recordset[0].Cnt > 0) {
         return res.status(400).json({ error: 'Tài khoản đang giữ vai trò Admin (hệ thống) — gỡ vai trò Admin trước khi chuyển sang xác thực HCRC Workspace' });
       }
       await pool.request().input('id', sql.Int, targetId)
@@ -663,6 +674,20 @@ router.post('/sync', requireSystemRoleActor, async (req, res, next) => {
     const existingResult = await pool.request().query(`
       SELECT Id, Username, IsActive, FullName, Department, Position, WorkLocation, Phone, Email FROM app.Users WHERE AuthSource = 'hcrcWorkspace'
     `);
+    // Danh bạ trả về RỖNG (0 người) trong khi ĐANG có tài khoản hoạt động từ
+    // lần đồng bộ trước — fetchDirectory() CHỈ ném lỗi khi response không
+    // phải mảng (lib/hcrcWorkspaceClient.js), KHÔNG coi mảng rỗng là lỗi
+    // (review phát hiện khi mirror sang etl: 1 lần API chập chờn trả 200 kèm
+    // [] thay vì lỗi thật sẽ bị vòng lặp tự khoá bên dưới hiểu nhầm là "TOÀN
+    // BỘ nhân viên đã nghỉ việc", khoá hàng loạt NGAY mọi tài khoản
+    // AuthSource='hcrcWorkspace' đang hoạt động trong 1 lần bấm) — từ chối
+    // hẳn, không tự khoá ai, yêu cầu kiểm tra lại kết nối/cấu hình rồi thử lại.
+    if (!activeItems.length && existingResult.recordset.some(r => r.IsActive)) {
+      return res.status(502).json({
+        error: 'Danh bạ HCRC Workspace trả về RỖNG (0 người) trong khi đang có tài khoản hoạt động từ lần đồng bộ trước — nhiều khả năng do lỗi tạm thời phía HWS, KHÔNG tự khoá hàng loạt tài khoản. Kiểm tra lại kết nối/cấu hình rồi thử lại.'
+      });
+    }
+
     const byUsername = new Map(existingResult.recordset.map(r => [r.Username, r]));
     // preExistingNonHwsUsernames — CHỈ username đã có sẵn TRƯỚC lượt đồng bộ
     // này mà KHÔNG phải AuthSource='hcrcWorkspace' (vd tài khoản local
@@ -678,6 +703,12 @@ router.post('/sync', requireSystemRoleActor, async (req, res, next) => {
       if (!byUsername.has(r.Username)) preExistingNonHwsUsernames.add(r.Username);
     }
     const insertedThisRun = new Set();
+    // Chỉ báo "bỏ qua" 1 LẦN cho mỗi username, dù username đó lặp lại NHIỀU
+    // lần trong activeItems (review phát hiện khi mirror sang etl: không có
+    // Set này, mỗi lần lặp lại đều rơi lại đúng nhánh
+    // preExistingNonHwsUsernames, đẩy nhiều dòng "bỏ qua" TRÙNG Ý vào
+    // `skipped`/Audit Log cho đúng 1 xung đột duy nhất).
+    const reportedSkipUsernames = new Set();
 
     let added = 0, updated = 0;
     const skipped = [];
@@ -704,9 +735,15 @@ router.post('/sync', requireSystemRoleActor, async (req, res, next) => {
         invalidateUser(existing.Id);
         updated++;
       } else if (preExistingNonHwsUsernames.has(item.username)) {
-        skipped.push(`${item.username} (trùng username với tài khoản đã có sẵn không phải từ HCRC Workspace)`);
+        if (!reportedSkipUsernames.has(item.username)) {
+          reportedSkipUsernames.add(item.username);
+          skipped.push(`${item.username} (trùng username với tài khoản đã có sẵn không phải từ HCRC Workspace)`);
+        }
       } else if (insertedThisRun.has(item.username)) {
-        skipped.push(`${item.username} (trùng username xuất hiện nhiều lần trong danh bạ HCRC Workspace vừa lấy về — chỉ thêm 1 lần)`);
+        if (!reportedSkipUsernames.has(item.username)) {
+          reportedSkipUsernames.add(item.username);
+          skipped.push(`${item.username} (trùng username xuất hiện nhiều lần trong danh bạ HCRC Workspace vừa lấy về — chỉ thêm 1 lần)`);
+        }
       } else {
         await pool.request()
           .input('username', sql.NVarChar(50), item.username)

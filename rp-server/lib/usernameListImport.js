@@ -13,6 +13,18 @@ const MAX_IMPORT_ROWS = 2000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 const USERNAME_HEADER = 'Username';
 
+// resolveCellValue — mirror ĐÚNG lib/accessMatrixImport.js (xem chú thích
+// đầy đủ ở đó) — phòng cột Username lỡ bị gõ công thức/rich text, tránh đọc
+// ra "[object Object]" thay vì username thật.
+function resolveCellValue(v) {
+  if (v && typeof v === 'object') {
+    if (Object.prototype.hasOwnProperty.call(v, 'result')) return v.result;
+    if (Array.isArray(v.richText)) return v.richText.map(t => t.text).join('');
+    if (Object.prototype.hasOwnProperty.call(v, 'text')) return v.text;
+  }
+  return v;
+}
+
 async function parseUsernameListFile(buffer) {
   guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
   const workbook = new ExcelJS.Workbook();
@@ -25,7 +37,7 @@ async function parseUsernameListFile(buffer) {
 
   const headers = [];
   sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => {
-    headers[colNumber] = String(cell.value ?? '').trim();
+    headers[colNumber] = String(resolveCellValue(cell.value) ?? '').trim();
   });
   const usernameCol = headers.indexOf(USERNAME_HEADER);
   if (usernameCol === -1) throw new Error(`File thiếu cột bắt buộc "${USERNAME_HEADER}"`);
@@ -36,7 +48,7 @@ async function parseUsernameListFile(buffer) {
   const seen = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
-    const username = String(row.getCell(usernameCol).value ?? '').trim();
+    const username = String(resolveCellValue(row.getCell(usernameCol).value) ?? '').trim();
     if (!username || seen.has(username)) return;
     seen.add(username);
     usernames.push(username);

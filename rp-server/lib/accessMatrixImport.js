@@ -17,6 +17,23 @@ const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 const USERNAME_HEADER = 'Username';
 const FULLNAME_HEADER = 'Họ tên';
 
+// resolveCellValue — mirror ĐÚNG etl/lib/pushSaleImport.js (bản 11.38 — LỖI
+// THẬT "[object Object]" khi cột dùng công thức/rich text). CẦN Ở ĐÂY: nếu
+// không resolve, 1 ô công thức (vd admin gõ "=FALSE()") là 1 object
+// {formula,result}, typeof ra 'object' — rơi thẳng vào nhánh String(value)
+// ở ticked-detection bên dưới, String({...}) ra "[object Object]" (chuỗi
+// không rỗng) nên LUÔN bị coi là "đã tick" bất kể kết quả công thức thật là
+// gì (review phát hiện — đúng lớp lỗi với ô boolean FALSE đã vá trước đó,
+// nhưng ở DẠNG Ô KHÁC chưa được bắt).
+function resolveCellValue(v) {
+  if (v && typeof v === 'object') {
+    if (Object.prototype.hasOwnProperty.call(v, 'result')) return v.result;
+    if (Array.isArray(v.richText)) return v.richText.map(t => t.text).join('');
+    if (Object.prototype.hasOwnProperty.call(v, 'text')) return v.text;
+  }
+  return v;
+}
+
 // users = [{Id, Username, FullName}], reports = [{ReportId, Title, Domain}]
 // (ĐÚNG thứ tự đã sắp — xem routes/users.js:loadAccessMatrixData(), cùng
 // nguồn dữ liệu/thứ tự với lưới web), accessByUserId = { [userId]: Set<ReportId> }.
@@ -70,7 +87,7 @@ async function parseAccessMatrixImportFile(buffer, reportCatalog) {
 
   const headers = [];
   sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => {
-    headers[colNumber] = String(cell.value ?? '').trim();
+    headers[colNumber] = String(resolveCellValue(cell.value) ?? '').trim();
   });
   const usernameCol = headers.indexOf(USERNAME_HEADER);
   if (usernameCol === -1) throw new Error(`File thiếu cột bắt buộc "${USERNAME_HEADER}"`);
@@ -96,7 +113,7 @@ async function parseAccessMatrixImportFile(buffer, reportCatalog) {
     row.eachCell({ includeEmpty: false }, () => { hasAnyValue = true; });
     if (!hasAnyValue) return; // dòng trống bỏ qua
 
-    const username = String(row.getCell(usernameCol).value ?? '').trim();
+    const username = String(resolveCellValue(row.getCell(usernameCol).value) ?? '').trim();
     if (!username) { rowErrors.push(`Dòng ${rowNumber}: thiếu Username`); return; }
     // Username trùng ở NHIỀU dòng trong file (review phát hiện: trước đây
     // không kiểm tra — dòng SAU âm thầm ĐÈ LÊN reportIds của dòng TRƯỚC khi
@@ -117,7 +134,10 @@ async function parseAccessMatrixImportFile(buffer, reportCatalog) {
     // app.UserReportAccess lúc INSERT (review phát hiện).
     const reportIds = new Set();
     for (const [colIndex, reportId] of colReportId) {
-      const value = row.getCell(colIndex).value;
+      // resolveCellValue() TRƯỚC — ô công thức/rich text là object
+      // {formula,result}/{richText:[...]}, cần lấy ra giá trị THẬT trước khi
+      // soi kiểu/ép chuỗi (xem chú thích resolveCellValue() đầu file).
+      const value = resolveCellValue(row.getCell(colIndex).value);
       // Kiểm tra kiểu boolean TRƯỚC khi ép chuỗi (bản review phát hiện: ô
       // Excel kiểu boolean FALSE bị String(false)="false" (chuỗi không
       // rỗng) coi nhầm là "đã tick", cấp nhầm quyền báo cáo mà admin không
