@@ -56,6 +56,13 @@ const MENU_CATALOG = [
   { code: 'audit-log', label: 'Nhật ký thao tác' },
   { code: 'users', label: 'Phân quyền' },
   { code: 'roles', label: 'Vai trò' },
+  // system-hcrc-workspace (xem routes/admin/hcrcWorkspaceSettings.js) —
+  // thiếu dòng này khiến trang "Vai trò" không vẽ được checkbox "Xác thực
+  // HCRC Workspace", nên 1 vai trò THƯỜNG (không phải IsSystemRole) không
+  // thể được gán quyền requireMenuAccess('system-hcrc-workspace') dù
+  // route/trang đã yêu cầu đúng quyền này — cùng đúng lớp lỗi đã gặp ở
+  // 'push-sale-campaigns'/'customer-tiers' phía trên.
+  { code: 'system-hcrc-workspace', label: 'Xác thực HCRC Workspace' },
   { code: 'huong-dan', label: 'Hướng dẫn' }
 ];
 

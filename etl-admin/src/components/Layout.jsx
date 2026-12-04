@@ -57,6 +57,15 @@ const NAV = [
   { path: '/nso-stores', label: 'Siêu thị NSO', icon: '🏬', menuCode: 'nso-stores', editOnly: true, group: 'config' },
   { path: '/core-item-list', label: 'Danh sách hàng Core', icon: '📦', menuCode: 'core-item-list', editOnly: true, group: 'config' },
   { path: '/stock-alert-thresholds', label: 'Cảnh báo hàng tồn', icon: '⚠️', menuCode: 'stock-alert-thresholds', editOnly: true, group: 'config' },
+  // Xác thực HCRC Workspace (mirror rp-user) — KHÔNG editOnly như các mục
+  // "Cấu hình khác" khác ở trên: trang tự gate form Lưu/Kiểm tra kết nối
+  // theo `isSystemRole` (không theo canEdit(menuCode) — xem
+  // pages/HcrcWorkspaceSettingsPage.jsx), nên 1 tài khoản chỉ có quyền XEM
+  // menu này vẫn thấy được trạng thái cấu hình hiện tại (read-only), đúng
+  // mẫu 'users'/'roles' ở trên — group:'config' vẫn đặt ở đây (cạnh các mục
+  // cấu hình ít dùng khác) để gộp vào CÙNG 1 khối accordion "Cấu hình khác"
+  // thay vì tách thành 1 khối riêng chỉ có 1 mục.
+  { path: '/system-hcrc-workspace', label: 'Xác thực HCRC Workspace', icon: '🔑', menuCode: 'system-hcrc-workspace', group: 'config' },
   { path: '/users', label: 'Phân quyền', icon: '🔐', menuCode: 'users' },
   { path: '/roles', label: 'Vai trò', icon: '🛡️', menuCode: 'roles' },
   // Chứng chỉ TLS (bản 8.71) — KHÔNG đi qua hệ thống RoleMenuAccess thông

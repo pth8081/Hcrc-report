@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { sql, getPool } = require('../db');
 const { isSessionRevoked, setCurrentSession, wasRecentlyLoggedIn } = require('./sessionRevocation');
+const { verifyPassword: verifyHcrcWorkspacePassword, getFallbackMaxAgeDays } = require('./hcrcWorkspaceClient');
 
 const COOKIE_NAME = 'hcrc_etl_admin_token';
 const TOKEN_TTL = '2h';
@@ -55,24 +56,68 @@ function getSecret() {
   return secret;
 }
 
+// AuthSource='local' (mặc định, hành vi cũ) -> so PasswordHash tại đây.
+// AuthSource='hcrcWorkspace' -> KHÔNG có PasswordHash local, gọi
+// lib/hcrcWorkspaceClient.js MỖI LẦN đăng nhập — lỗi mạng/timeout/HTTP lỗi
+// từ đó ném err.isServiceUnavailable=true. Vai trò hệ thống (IsSystemRole)
+// LUÔN bị ép AuthSource='local' lúc gán vai trò (xem routes/admin/users.js)
+// — không phụ thuộc uptime HCRC Workspace để đăng nhập được tài khoản hệ
+// thống. Mirror NGUYÊN rp-server/lib/auth.js:verifyCredentials() — xem chú
+// thích đầy đủ ở đó cho cơ chế mật khẩu DỰ PHÒNG (CachedPasswordHash/
+// CachedPasswordHashAt, chỉ dùng được trong hạn FallbackMaxAgeDays kể từ
+// lần xác thực ONLINE thành công gần nhất, xem
+// lib/hcrcWorkspaceClient.js:getFallbackMaxAgeDays()).
 async function verifyCredentials(username, password) {
   if (!username || !password) return null;
   const pool = await getPool('ADMIN');
   const result = await pool.request()
     .input('username', sql.NVarChar(50), username)
-    .query('SELECT Id, Username, PasswordHash, IsActive, TwoFactorEnabled FROM admin.AdminUsers WHERE Username = @username');
+    .query(`
+      SELECT Id, Username, PasswordHash, AuthSource, IsActive, TwoFactorEnabled,
+             CachedPasswordHash, CachedPasswordHashAt
+      FROM admin.AdminUsers WHERE Username = @username
+    `);
   const user = result.recordset[0];
   if (!user || !user.IsActive) {
     await bcrypt.compare(password, DUMMY_HASH);
     return null;
   }
-  const ok = await bcrypt.compare(password, user.PasswordHash);
+
+  let ok;
+  let viaFallback = false;
+  if (user.AuthSource === 'hcrcWorkspace') {
+    try {
+      ok = await verifyHcrcWorkspacePassword(user.Username, password);
+      if (ok) {
+        // Cache lại NGAY mật khẩu vừa xác thực đúng qua mạng, dùng dần cho
+        // lần dịch vụ sập sau này — không chờ ghi xong mới trả kết quả đăng
+        // nhập (fire-and-forget), lỗi ghi cache ở đây (hiếm, CSDL ADMIN
+        // đang trục trặc) không được làm hỏng 1 lượt đăng nhập vốn đã đúng.
+        bcrypt.hash(password, 10)
+          .then(hash => pool.request().input('id', sql.Int, user.Id).input('hash', sql.NVarChar(200), hash)
+            .query('UPDATE admin.AdminUsers SET CachedPasswordHash = @hash, CachedPasswordHashAt = SYSUTCDATETIME() WHERE Id = @id'))
+          .catch(() => {});
+      }
+    } catch (err) {
+      if (!err.isServiceUnavailable) throw err;
+      const maxAgeDays = await getFallbackMaxAgeDays();
+      const cacheAgeDays = user.CachedPasswordHashAt ? (Date.now() - new Date(user.CachedPasswordHashAt).getTime()) / 86400000 : Infinity;
+      if (user.CachedPasswordHash && maxAgeDays != null && cacheAgeDays <= maxAgeDays) {
+        ok = await bcrypt.compare(password, user.CachedPasswordHash);
+        viaFallback = ok;
+      } else {
+        throw err;
+      }
+    }
+  } else {
+    ok = await bcrypt.compare(password, user.PasswordHash || DUMMY_HASH);
+  }
   if (!ok) return null;
 
   await pool.request().input('id', sql.Int, user.Id)
     .query('UPDATE admin.AdminUsers SET LastLoginAt = SYSUTCDATETIME() WHERE Id = @id');
 
-  return { id: user.Id, username: user.Username, twoFactorEnabled: !!user.TwoFactorEnabled };
+  return { id: user.Id, username: user.Username, twoFactorEnabled: !!user.TwoFactorEnabled, viaFallback };
 }
 
 // Token phiên ĐẦY ĐỦ (đặt vào cookie, xem requireAdminAuth) — KHÔNG bao giờ

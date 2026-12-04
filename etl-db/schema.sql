@@ -965,3 +965,65 @@ BEGIN
     CREATE INDEX IX_SchemaChangeLog_Table ON etl.SchemaChangeLog (DataSourceId, SchemaName, TableName, DetectedAt);
 END
 GO
+
+-- ===== Xác thực ngoài qua "HCRC Workspace" cho admin.AdminUsers — GIỐNG HỆT
+-- cơ chế đã có ở rp-server/rp-db (app.Users/app.HcrcWorkspaceSettings), chỉ
+-- đổi bảng/pool sang của etl ('ADMIN', etl/lib/hcrcWorkspaceClient.js). Xem
+-- chú thích đầy đủ tại rp-db/schema.sql (app.Users: cột AuthSource/
+-- CachedPasswordHash/app.HcrcWorkspaceSettings) — không lặp lại ở đây,
+-- không khác gì về Ý NGHĨA từng cột. =====
+IF COL_LENGTH('admin.AdminUsers', 'AuthSource') IS NULL
+BEGIN
+    ALTER TABLE admin.AdminUsers ADD
+        AuthSource   VARCHAR(20)   NOT NULL DEFAULT 'local'
+            CONSTRAINT CK_AdminUsers_AuthSource CHECK (AuthSource IN ('local', 'hcrcWorkspace')),
+        Phone        NVARCHAR(50)  NULL,
+        Department   NVARCHAR(200) NULL,
+        Position     NVARCHAR(200) NULL,
+        WorkLocation NVARCHAR(50)  NULL,
+        LastSyncedAt DATETIME2(3)  NULL;
+END
+GO
+
+-- PasswordHash trước đây NOT NULL (mọi tài khoản đều local) — tài khoản
+-- AuthSource='hcrcWorkspace' (tạo qua "Đồng bộ tài khoản") không có mật khẩu
+-- local nào để lưu — mirror rp-db/schema.sql.
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('admin.AdminUsers') AND name = 'PasswordHash' AND is_nullable = 0)
+BEGIN
+    ALTER TABLE admin.AdminUsers ALTER COLUMN PasswordHash NVARCHAR(200) NULL;
+END
+GO
+
+-- Mật khẩu DỰ PHÒNG cho tài khoản AuthSource='hcrcWorkspace' — mirror
+-- rp-db/schema.sql app.Users.CachedPasswordHash/CachedPasswordHashAt, xem
+-- chú thích đầy đủ ở đó + etl/lib/adminAuth.js:verifyCredentials().
+IF COL_LENGTH('admin.AdminUsers', 'CachedPasswordHash') IS NULL
+BEGIN
+    ALTER TABLE admin.AdminUsers ADD
+        CachedPasswordHash   NVARCHAR(200) NULL,
+        CachedPasswordHashAt DATETIME2(3)  NULL;
+END
+GO
+
+-- Cấu hình DUY NHẤT (Id=1) cho tích hợp "HCRC Workspace" phía etl-admin —
+-- mirror app.HcrcWorkspaceSettings (rp-db/schema.sql) Y HỆT, kể cả
+-- FallbackMaxAgeDays NGAY TRONG CREATE TABLE (bảng MỚI hoàn toàn ở đây,
+-- không cần mirror lại bước ALTER lịch sử riêng của rp-db cho cột đó). Xem
+-- etl/lib/hcrcWorkspaceClient.js + etl/routes/admin/hcrcWorkspaceSettings.js.
+IF OBJECT_ID('admin.HcrcWorkspaceSettings', 'U') IS NULL
+BEGIN
+    CREATE TABLE admin.HcrcWorkspaceSettings (
+        Id                 INT            NOT NULL PRIMARY KEY CHECK (Id = 1),
+        BaseUrl            NVARCHAR(300)  NOT NULL,
+        ApiKeyEncrypted    NVARCHAR(500)  NOT NULL,
+        VerifyPath         NVARCHAR(200)  NOT NULL DEFAULT '/api/external/verify-credentials',
+        DirectoryPath      NVARCHAR(200)  NOT NULL DEFAULT '/api/external/users',
+        IsEnabled          BIT            NOT NULL DEFAULT 0,
+        LastSyncAt         DATETIME2(3)   NULL,
+        LastSyncStatus     VARCHAR(20)    NULL,
+        LastSyncError      NVARCHAR(1000) NULL,
+        FallbackMaxAgeDays INT            NOT NULL DEFAULT 14,
+        UpdatedAt          DATETIME2(3)   NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+END
+GO

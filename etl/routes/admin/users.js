@@ -9,20 +9,35 @@
 // rp-server/routes/users.js).
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const multer = require('multer');
 const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuAccess, requireMenuEdit, requireSystemRoleActor, getAdminContext, invalidateUser } = require('../../lib/adminPermissions');
 const { revokeSessions } = require('../../lib/sessionRevocation');
 const { logAction } = require('../../lib/auditLog');
+const { fetchDirectory } = require('../../lib/hcrcWorkspaceClient');
+const { hasZipSignature } = require('../../lib/fileSignature');
+const { parseUsernameListFile } = require('../../lib/usernameListImport');
 
 const router = express.Router();
 router.use(requireAdminAuth);
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = /\.xlsx$/i.test(file.originalname);
+    cb(ok ? null : new Error('Chỉ nhận file .xlsx'), ok);
+  }
+});
 
 router.get('/', requireMenuAccess('users'), async (req, res, next) => {
   try {
     const pool = await getPool('ADMIN');
     const users = await pool.request().query(`
-      SELECT Id, Username, FullName, Email, IsActive, TwoFactorEnabled, CreatedAt, LastLoginAt FROM admin.AdminUsers ORDER BY Username
+      SELECT Id, Username, FullName, Email, Phone, Department, Position, WorkLocation, AuthSource, LastSyncedAt,
+             IsActive, TwoFactorEnabled, CreatedAt, LastLoginAt, CachedPasswordHashAt
+      FROM admin.AdminUsers ORDER BY Username
     `);
     const roles = await pool.request().query(`
       SELECT aur.AdminUserId, r.Id AS RoleId, r.Code, r.Name, r.IsSystemRole
@@ -113,10 +128,32 @@ router.put('/:id', requireMenuEdit('users'), async (req, res, next) => {
 
 // Gán/đổi vai trò của 1 tài khoản — thao tác NHẠY CẢM, xem chú thích đầu
 // file (requireSystemRoleActor, không phải chỉ requireMenuEdit('users')).
+// Vai trò IsSystemRole=1 BẮT BUỘC AuthSource='local' (mirror
+// rp-server/routes/users.js) — chặn gán ở đây, không đợi tới lúc đăng nhập
+// mới phát hiện tài khoản vừa lên vai trò hệ thống nhưng AuthSource vẫn
+// 'hcrcWorkspace' (PasswordHash=NULL nếu tài khoản tạo qua "Đồng bộ tài
+// khoản") KHÔNG BAO GIỜ đăng nhập được (không phụ thuộc uptime hệ thống
+// ngoài để vào được tài khoản hệ thống) — LỖI THẬT thiếu guard này sẽ khiến
+// tài khoản đó bị khoá truy cập vĩnh viễn cho tới khi 1 tài khoản hệ thống
+// KHÁC vào đổi lại "Nguồn xác thực" giúp.
 router.put('/:id/roles', requireSystemRoleActor, async (req, res, next) => {
   try {
     const { roleIds = [] } = req.body || {};
     const pool = await getPool('ADMIN');
+
+    if (roleIds.length) {
+      const checkReq = pool.request();
+      const inClause = roleIds.map((id, i) => { checkReq.input(`r${i}`, sql.Int, id); return `@r${i}`; }).join(', ');
+      const systemRoleCheck = await checkReq.query(`SELECT COUNT(*) AS Cnt FROM admin.Roles WHERE Id IN (${inClause}) AND IsSystemRole = 1`);
+      if (systemRoleCheck.recordset[0].Cnt > 0) {
+        const authSourceCheck = await pool.request().input('id', sql.Int, req.params.id)
+          .query('SELECT AuthSource FROM admin.AdminUsers WHERE Id = @id');
+        if (authSourceCheck.recordset[0]?.AuthSource !== 'local') {
+          return res.status(400).json({ error: 'Vai trò hệ thống chỉ gán được cho tài khoản xác thực local — đổi "Nguồn xác thực" sang Local (kèm đặt mật khẩu) trước' });
+        }
+      }
+    }
+
     const tx = new sql.Transaction(pool);
     await tx.begin();
     try {
@@ -228,6 +265,237 @@ router.post('/:id/reset-2fa', requireSystemRoleActor, async (req, res, next) => 
       description: `Đặt lại 2FA cho tài khoản "${target.Username}" (#${req.params.id}) — lần đăng nhập kế tiếp phải đăng ký lại`
     });
     res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+// Đổi "Nguồn xác thực" của MỘT tài khoản — THAO TÁC NHẠY CẢM (quyết định
+// mật khẩu của account đó do ai xác thực), chỉ tài khoản vai trò hệ thống
+// thật mới làm được, giống reset-2fa. 'hcrcWorkspace' -> 'local': password
+// BẮT BUỘC nếu account chưa có PasswordHash nào (account tạo qua "Đồng bộ
+// tài khoản" luôn NULL) — không thì đổi xong không đăng nhập được bằng cách
+// nào. Chặn đổi sang 'hcrcWorkspace' nếu account đang giữ vai trò hệ thống
+// (mirror rp-server/routes/users.js).
+router.put('/:id/auth-source', requireSystemRoleActor, async (req, res, next) => {
+  try {
+    const { authSource, password } = req.body || {};
+    if (!['local', 'hcrcWorkspace'].includes(authSource)) {
+      return res.status(400).json({ error: 'authSource phải là "local" hoặc "hcrcWorkspace"' });
+    }
+    const targetId = parseInt(req.params.id, 10);
+    const pool = await getPool('ADMIN');
+    const existing = await pool.request().input('id', sql.Int, targetId)
+      .query('SELECT PasswordHash FROM admin.AdminUsers WHERE Id = @id');
+    if (!existing.recordset.length) return res.status(404).json({ error: 'Không tìm thấy tài khoản' });
+
+    if (authSource === 'hcrcWorkspace') {
+      const targetContext = await getAdminContext(targetId);
+      if (targetContext?.isSystemRole) {
+        return res.status(400).json({ error: 'Tài khoản đang giữ vai trò hệ thống — gỡ vai trò hệ thống trước khi chuyển sang xác thực HCRC Workspace' });
+      }
+      await pool.request().input('id', sql.Int, targetId)
+        .query("UPDATE admin.AdminUsers SET AuthSource = 'hcrcWorkspace' WHERE Id = @id");
+    } else {
+      if (!password && !existing.recordset[0].PasswordHash) {
+        return res.status(400).json({ error: 'Tài khoản chưa có mật khẩu local nào — nhập mật khẩu khi chuyển sang xác thực Local' });
+      }
+      const request = pool.request().input('id', sql.Int, targetId);
+      if (password) {
+        request.input('passwordHash', sql.NVarChar(200), await bcrypt.hash(password, 10));
+        await request.query("UPDATE admin.AdminUsers SET AuthSource = 'local', PasswordHash = @passwordHash WHERE Id = @id");
+      } else {
+        await request.query("UPDATE admin.AdminUsers SET AuthSource = 'local' WHERE Id = @id");
+      }
+    }
+
+    invalidateUser(targetId);
+    // Đổi nguồn xác thực (đổi luôn mật khẩu local nếu có) -> thu hồi phiên cũ
+    // (xem lib/sessionRevocation.js).
+    await revokeSessions(targetId);
+    await logAction(req, { module: 'Phân quyền', actionType: 'DOI_NGUON_XAC_THUC', targetObject: req.params.id, description: `Đổi nguồn xác thực tài khoản #${targetId} sang "${authSource}"` });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+// Xoá mật khẩu dự phòng cục bộ — thu hồi NGAY khả năng đăng nhập qua
+// fallback (xem lib/adminAuth.js:verifyCredentials()) mà KHÔNG cần đợi hết
+// hạn FallbackMaxAgeDays — dùng khi 1 nhân viên nghỉ việc/bị thu hồi quyền
+// ĐỘT XUẤT đúng lúc HCRC Workspace đang sập, không tin tưởng được đồng bộ
+// tài khoản (POST /sync bên dưới) sẽ tự khoá kịp vì nó cũng gọi HCRC
+// Workspace. requireSystemRoleActor — cùng mức nhạy cảm với reset-password.
+router.post('/:id/clear-fallback-password', requireSystemRoleActor, async (req, res, next) => {
+  try {
+    const targetId = parseInt(req.params.id, 10);
+    const pool = await getPool('ADMIN');
+    await pool.request().input('id', sql.Int, targetId)
+      .query('UPDATE admin.AdminUsers SET CachedPasswordHash = NULL, CachedPasswordHashAt = NULL WHERE Id = @id');
+    await logAction(req, { module: 'Phân quyền', actionType: 'XOA_MK_DU_PHONG', targetObject: req.params.id, description: `Xoá mật khẩu dự phòng cục bộ của tài khoản #${targetId}` });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+// "Đồng bộ tài khoản" — bấm tay, KHÔNG tự chạy theo giờ (khác job đồng bộ
+// dữ liệu nghiệp vụ) vì đây là thao tác cấp phát/thu hồi quyền TRUY CẬP,
+// muốn tài khoản hệ thống chủ động biết mỗi lần có gì thay đổi (xem tổng
+// kết trả về). API thật HCRC Workspace (GET /api/external/users) chỉ có
+// "username" (chính là mã nhân viên — định danh duy nhất/không đổi, theo
+// tài liệu HCRC Workspace) -> khớp trực tiếp theo Username trong tập tài
+// khoản AuthSource='hcrcWorkspace'. Username trùng với 1 tài khoản KHÁC đã
+// có (vd tài khoản AuthSource='local' như admin) -> BỎ QUA, không tự gộp —
+// tài khoản hệ thống tự xử lý tay nếu đúng là cùng 1 người. Tài khoản MỚI:
+// AuthSource='hcrcWorkspace', PasswordHash=NULL, IsActive=0 (CHƯA cho phép
+// kết nối — admin phải bấm "Mở khoá" tay). Tài khoản ĐÃ đồng bộ trước đó
+// cập nhật FullName/Department/Position/WorkLocation/Phone/Email — KHÔNG
+// đụng AuthSource/IsActive/PasswordHash (giữ nguyên lựa chọn admin đã đổi
+// tay, vd đã chuyển sang local). Tài khoản đã đồng bộ trước nhưng LẦN NÀY
+// không còn thấy trong danh bạ (nghỉ việc/đổi username) -> tự khoá
+// (IsActive=0) — API không có field trạng thái hoạt động riêng, chỉ dựa
+// vào "còn xuất hiện trong danh bạ hay không" — an toàn hơn để hở quyền
+// truy cập của người đã nghỉ, ghi audit log rõ từng tài khoản bị khoá.
+// Mirror NGUYÊN rp-server/routes/users.js POST /sync.
+router.post('/sync', requireSystemRoleActor, async (req, res, next) => {
+  try {
+    const directory = await fetchDirectory();
+    const activeItems = directory.filter(item => item && item.username);
+    const seenUsernames = new Set(activeItems.map(item => item.username));
+
+    const pool = await getPool('ADMIN');
+    const existingResult = await pool.request().query(`
+      SELECT Id, Username, IsActive, Email FROM admin.AdminUsers WHERE AuthSource = 'hcrcWorkspace'
+    `);
+    const byUsername = new Map(existingResult.recordset.map(r => [r.Username, r]));
+    const usernamesInUse = new Set();
+    const allUsernames = await pool.request().query('SELECT Username FROM admin.AdminUsers');
+    for (const r of allUsernames.recordset) usernamesInUse.add(r.Username);
+
+    let added = 0, updated = 0;
+    const skipped = [];
+    for (const item of activeItems) {
+      const existing = byUsername.get(item.username);
+      if (existing) {
+        await pool.request()
+          .input('id', sql.Int, existing.Id)
+          .input('fullName', sql.NVarChar(200), item.fullName || existing.Username)
+          .input('department', sql.NVarChar(200), item.department || null)
+          .input('position', sql.NVarChar(200), item.position || null)
+          .input('workLocation', sql.NVarChar(50), item.workLocation || null)
+          .input('phone', sql.NVarChar(50), item.phone || null)
+          .input('email', sql.NVarChar(200), item.email || existing.Email || null)
+          .query('UPDATE admin.AdminUsers SET FullName = @fullName, Department = @department, Position = @position, WorkLocation = @workLocation, Phone = @phone, Email = @email, LastSyncedAt = SYSUTCDATETIME() WHERE Id = @id');
+        invalidateUser(existing.Id);
+        updated++;
+      } else if (usernamesInUse.has(item.username)) {
+        skipped.push(`${item.username} (trùng username với tài khoản đã có sẵn không phải từ HCRC Workspace)`);
+      } else {
+        await pool.request()
+          .input('username', sql.NVarChar(50), item.username)
+          .input('fullName', sql.NVarChar(200), item.fullName || item.username)
+          .input('department', sql.NVarChar(200), item.department || null)
+          .input('position', sql.NVarChar(200), item.position || null)
+          .input('workLocation', sql.NVarChar(50), item.workLocation || null)
+          .input('phone', sql.NVarChar(50), item.phone || null)
+          .input('email', sql.NVarChar(200), item.email || null)
+          .query(`
+            INSERT INTO admin.AdminUsers (Username, PasswordHash, FullName, Department, Position, WorkLocation, Phone, Email, AuthSource, IsActive, LastSyncedAt)
+            VALUES (@username, NULL, @fullName, @department, @position, @workLocation, @phone, @email, 'hcrcWorkspace', 0, SYSUTCDATETIME())
+          `);
+        usernamesInUse.add(item.username);
+        added++;
+      }
+    }
+
+    const autoLocked = [];
+    for (const row of existingResult.recordset) {
+      if (row.IsActive && !seenUsernames.has(row.Username)) {
+        await pool.request().input('id', sql.Int, row.Id).query('UPDATE admin.AdminUsers SET IsActive = 0 WHERE Id = @id');
+        invalidateUser(row.Id);
+        autoLocked.push(row.Username);
+      }
+    }
+
+    await pool.request()
+      .input('added', sql.Int, added).input('updated', sql.Int, updated).input('autoLocked', sql.Int, autoLocked.length)
+      .query(`
+        UPDATE admin.HcrcWorkspaceSettings
+        SET LastSyncAt = SYSUTCDATETIME(), LastSyncStatus = 'SUCCESS', LastSyncError = NULL
+        WHERE Id = 1
+      `);
+
+    await logAction(req, {
+      module: 'Phân quyền', actionType: 'DONG_BO_TAI_KHOAN',
+      description: `Đồng bộ tài khoản HCRC Workspace: thêm ${added}, cập nhật ${updated}, tự khoá ${autoLocked.length}${skipped.length ? `, bỏ qua ${skipped.length} (trùng username)` : ''}`
+    });
+    res.json({ added, updated, autoLocked, skipped });
+  } catch (err) {
+    if (err.isServiceUnavailable) {
+      const pool = await getPool('ADMIN');
+      await pool.request().input('error', sql.NVarChar(1000), err.message)
+        .query("UPDATE admin.HcrcWorkspaceSettings SET LastSyncAt = SYSUTCDATETIME(), LastSyncStatus = 'FAILED', LastSyncError = @error WHERE Id = 1")
+        .catch(() => {});
+      return res.status(503).json({ error: err.message });
+    }
+    next(err);
+  }
+});
+
+// "Kích hoạt hàng loạt (Excel)" — danh sách Username (1 cột, header
+// "Username") -> xem trước khớp đúng (các) tài khoản nào trước khi bật
+// IsActive=1 thật, tránh gõ/chọn sai hàng loạt. CÙNG mức nhạy cảm với nút
+// "Sửa" từng dòng đã có của trang này (requireMenuEdit('users'), KHÔNG
+// "nâng cấp" lên requireSystemRoleActor — chỉ bật IsActive, không đụng
+// AuthSource/PasswordHash/vai trò, đúng mức rủi ro PUT /:id hiện có).
+router.post('/bulk-activate/preview', requireMenuEdit('users'), upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Thiếu file (.xlsx)' });
+    if (!hasZipSignature(req.file.buffer)) {
+      return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
+    }
+    let usernames;
+    try {
+      usernames = await parseUsernameListFile(req.file.buffer);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    if (!usernames.length) return res.status(400).json({ error: 'Không có Username hợp lệ nào trong file' });
+
+    const pool = await getPool('ADMIN');
+    const req2 = pool.request();
+    const inClause = usernames.map((u, i) => { req2.input(`u${i}`, sql.NVarChar(50), u); return `@u${i}`; }).join(', ');
+    const result = await req2.query(`
+      SELECT Id, Username, FullName, IsActive FROM admin.AdminUsers WHERE Username IN (${inClause})
+    `);
+    const byUsername = new Map(result.recordset.map(r => [r.Username, r]));
+
+    const rows = usernames.map(username => {
+      const match = byUsername.get(username);
+      return {
+        username,
+        fullName: match?.FullName || null,
+        currentlyActive: match ? !!match.IsActive : null,
+        matched: !!match,
+        userId: match?.Id || null
+      };
+    });
+    res.json({ rows });
+  } catch (err) { next(err); }
+});
+
+router.post('/bulk-activate/apply', requireMenuEdit('users'), async (req, res, next) => {
+  try {
+    const { ids = [] } = req.body || {};
+    if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ error: 'Thiếu ids (danh sách Id tài khoản cần kích hoạt)' });
+
+    const pool = await getPool('ADMIN');
+    let count = 0;
+    for (const id of ids) {
+      const result = await pool.request().input('id', sql.Int, id)
+        .query('UPDATE admin.AdminUsers SET IsActive = 1 OUTPUT INSERTED.Id WHERE Id = @id');
+      if (result.recordset.length) {
+        invalidateUser(id);
+        count++;
+      }
+    }
+    await logAction(req, { module: 'Phân quyền', actionType: 'KICH_HOAT_HANG_LOAT', description: `Kích hoạt hàng loạt ${count} tài khoản (từ danh sách Excel)` });
+    res.json({ count });
   } catch (err) { next(err); }
 });
 

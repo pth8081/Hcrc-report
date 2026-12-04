@@ -22,6 +22,7 @@ import NsoStoresPage from './pages/NsoStoresPage';
 import CoreItemListPage from './pages/CoreItemListPage';
 import StockAlertThresholdsPage from './pages/StockAlertThresholdsPage';
 import TlsCertificatePage from './pages/TlsCertificatePage';
+import HcrcWorkspaceSettingsPage from './pages/HcrcWorkspaceSettingsPage';
 import HuongDanPage from './pages/HuongDanPage';
 import AccountPage from './pages/AccountPage';
 
@@ -32,7 +33,7 @@ import AccountPage from './pages/AccountPage';
 // MENU_CATALOG) — trước đây thiếu roles/log/audit-log, khiến 1 tài khoản
 // CHỈ được cấp 1 trong các trang này bị điều hướng về '/dashboard' (trang
 // không thấy được) ngay sau đăng nhập thay vì vào đúng trang mình có quyền.
-const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-nganhhang-mtd', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'push-sale-campaigns', 'customer-tiers', 'nso-stores', 'core-item-list', 'stock-alert-thresholds', 'log', 'audit-log', 'users', 'roles', 'huong-dan'];
+const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-nganhhang-mtd', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'push-sale-campaigns', 'customer-tiers', 'nso-stores', 'core-item-list', 'stock-alert-thresholds', 'log', 'audit-log', 'users', 'roles', 'system-hcrc-workspace', 'huong-dan'];
 
 function IndexRedirect() {
   const { can } = useAuth();
@@ -106,6 +107,7 @@ export default function App() {
           <Route path="/stock-alert-thresholds" element={<StockAlertThresholdsPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/roles" element={<RolesPage />} />
+          <Route path="/system-hcrc-workspace" element={<HcrcWorkspaceSettingsPage />} />
           <Route path="/tls-certificate" element={<TlsCertificatePage />} />
           <Route path="/huong-dan" element={<HuongDanPage />} />
           <Route path="/account" element={<AccountPage />} />

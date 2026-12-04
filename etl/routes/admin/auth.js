@@ -55,6 +55,12 @@ router.post('/login', async (req, res, next) => {
     }
     recordSuccess(req.ip, username);
 
+    // viaFallback — đăng nhập qua mật khẩu DỰ PHÒNG cục bộ vì HCRC Workspace
+    // không gọi được (xem lib/adminAuth.js:verifyCredentials()) — ghi rõ vào
+    // mô tả Audit Log để tài khoản hệ thống biết đang có sự cố, không lẫn
+    // với đăng nhập bình thường (mirror rp-server/server.js).
+    const fallbackNote = admin.viaFallback ? ' (dùng mật khẩu dự phòng — HCRC Workspace tạm không gọi được)' : '';
+
     // 2FA BẮT BUỘC cho vai trò HỆ THỐNG (IsSystemRole, xem lib/adminPermissions.js
     // — thay kiểm tra Role='admin' cố định trước đây) — vai trò khác KHÔNG
     // áp dụng, đăng nhập xong ngay như trước đây. Đúng mật khẩu nhưng CHƯA
@@ -63,7 +69,7 @@ router.post('/login', async (req, res, next) => {
     if (context?.isSystemRole) {
       await logAction({ ip: req.ip, admin: { sub: admin.id, username: admin.username } }, {
         module: 'Đăng nhập', actionType: 'DANG_NHAP_CHO_2FA',
-        description: admin.twoFactorEnabled ? 'Đúng mật khẩu, chờ xác thực hai yếu tố' : 'Đúng mật khẩu, chưa bật 2FA — bắt buộc đăng ký trước khi vào hệ thống'
+        description: (admin.twoFactorEnabled ? 'Đúng mật khẩu, chờ xác thực hai yếu tố' : 'Đúng mật khẩu, chưa bật 2FA — bắt buộc đăng ký trước khi vào hệ thống') + fallbackNote
       });
       if (admin.twoFactorEnabled) {
         return res.json({ twofa: 'pending', token: issuePending2FAToken(admin) });
@@ -72,7 +78,7 @@ router.post('/login', async (req, res, next) => {
     }
 
     await logAction({ ip: req.ip, admin: { sub: admin.id, username: admin.username } }, {
-      module: 'Đăng nhập', actionType: 'DANG_NHAP', description: 'Đăng nhập thành công'
+      module: 'Đăng nhập', actionType: 'DANG_NHAP', description: 'Đăng nhập thành công' + fallbackNote
     });
     try {
       setSessionCookie(res, await issueToken(admin, { checkConflict: true }));
@@ -81,7 +87,17 @@ router.post('/login', async (req, res, next) => {
       if (!(conflictErr instanceof SessionConflictError)) throw conflictErr;
       res.status(409).json({ error: conflictErr.message, sessionConflict: true, overrideToken: issueSessionOverrideToken(admin) });
     }
-  } catch (err) { next(err); }
+  } catch (err) {
+    // Tài khoản AuthSource='hcrcWorkspace' nhưng dịch vụ ngoài không phản
+    // hồi được (mạng/timeout/HTTP lỗi, xem lib/hcrcWorkspaceClient.js) —
+    // KHÁC "sai mật khẩu" (401 ở trên), không tính vào brute-force, không
+    // ghi log "đăng nhập thất bại" (không phải người dùng gõ sai) — mirror
+    // rp-server/server.js.
+    if (err.isServiceUnavailable) {
+      return res.status(503).json({ error: 'Hệ thống xác thực HCRC Workspace tạm thời không khả dụng, vui lòng thử lại sau' });
+    }
+    next(err);
+  }
 });
 
 // POST /admin/auth/confirm-session (bản 10.68) — mirror rp-server/server.js,

@@ -38,6 +38,23 @@ export default function UsersPage() {
   const [savingStores, setSavingStores] = useState(false);
   const [savingResetPassword, setSavingResetPassword] = useState(false);
   const [resetting2faId, setResetting2faId] = useState(null);
+  // "Đồng bộ tài khoản (HCRC Workspace)" — mirror rp-user, xem
+  // etl/routes/admin/users.js POST /sync.
+  const [syncing, setSyncing] = useState(false);
+  // "Nguồn xác thực" — mirror rp-user openAuthEditor/saveAuthSource, xem
+  // etl/routes/admin/users.js PUT /:id/auth-source.
+  const [editingAuthFor, setEditingAuthFor] = useState(null);
+  const [authForm, setAuthForm] = useState({ authSource: 'local', password: '' });
+  const [savingAuthSource, setSavingAuthSource] = useState(false);
+  // "Xoá mật khẩu dự phòng" — mirror rp-user clearFallbackPassword, xem
+  // etl/routes/admin/users.js POST /:id/clear-fallback-password.
+  const [clearingFallbackId, setClearingFallbackId] = useState(null);
+  // "Kích hoạt hàng loạt (Excel)" — preview NGAY khi chọn file (không cần
+  // nút "Xem trước" riêng), rồi "Xác nhận kích hoạt (N)" mới ghi thật — xem
+  // etl/routes/admin/users.js POST /bulk-activate/preview + /apply.
+  const [bulkPreviewRows, setBulkPreviewRows] = useState(null);
+  const [bulkPreviewing, setBulkPreviewing] = useState(false);
+  const [bulkApplying, setBulkApplying] = useState(false);
 
   function reload() {
     api.get('/users').then(setUsers).catch(err => setError(err.message));
@@ -139,10 +156,93 @@ export default function UsersPage() {
     } catch (err) { setError(err.message); } finally { setResetting2faId(null); }
   }
 
+  // "Đồng bộ tài khoản" — bấm tay, gọi API HCRC Workspace lấy danh bạ (xem
+  // trang "Xác thực HCRC Workspace" để cấu hình trước). Tài khoản mới luôn
+  // IsActive=0 — vẫn phải bấm "Cho phép kết nối" (nút "Sửa") tay từng người
+  // mới cho kết nối được. Mirror rp-user.
+  async function syncAccounts() {
+    setSyncing(true);
+    setError('');
+    try {
+      const result = await api.post('/users/sync', {});
+      let msg = `Đồng bộ xong: thêm ${result.added}, cập nhật ${result.updated}, tự khoá ${result.autoLocked.length}.`;
+      if (result.skipped?.length) msg += ` Bỏ qua ${result.skipped.length} (trùng username) — xem log.`;
+      alert(msg);
+      reload();
+    } catch (err) { setError(err.message); } finally { setSyncing(false); }
+  }
+
+  // tài khoản tạo qua "Đồng bộ tài khoản" mặc định IsActive=0 (chưa cho phép
+  // kết nối) — nút "Sửa" (toggle isActive) chính là "cho phép kết nối" —
+  // KHÔNG hiện cho tài khoản đang giữ vai trò hệ thống (mirror rp-user
+  // `!u.roles.some(r => r.isSystemRole)`).
+  function openAuthEditor(user) {
+    setEditingAuthFor(user);
+    setAuthForm({ authSource: user.AuthSource, password: '' });
+  }
+
+  async function saveAuthSource() {
+    setSavingAuthSource(true);
+    try {
+      await api.put(`/users/${editingAuthFor.Id}/auth-source`, authForm);
+      setEditingAuthFor(null);
+      reload();
+    } catch (err) { setError(err.message); } finally { setSavingAuthSource(false); }
+  }
+
+  // Xoá mật khẩu dự phòng cục bộ — mirror rp-user, chỉ hiện khi tài khoản
+  // ĐANG có dự phòng (CachedPasswordHashAt khác null).
+  async function clearFallbackPassword(user) {
+    if (!confirm(`Xoá mật khẩu dự phòng cục bộ của "${user.Username}"? Nếu HCRC Workspace đang sập, người này sẽ KHÔNG đăng nhập được nữa cho tới khi HCRC Workspace sống lại.`)) return;
+    setClearingFallbackId(user.Id);
+    try {
+      await api.post(`/users/${user.Id}/clear-fallback-password`, {});
+      reload();
+    } catch (err) { setError(err.message); } finally { setClearingFallbackId(null); }
+  }
+
+  // "Kích hoạt hàng loạt (Excel)" — chọn file -> xem trước NGAY (so khớp
+  // Username với admin.AdminUsers, chưa ghi gì) -> "Xác nhận kích hoạt (N)"
+  // mới thật sự bật IsActive=1.
+  async function handleBulkFileChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // cho chọn lại ĐÚNG file cũ ở lượt sau (input không tự bắn onChange nếu value không đổi)
+    if (!file) return;
+    setError('');
+    setBulkPreviewRows(null);
+    setBulkPreviewing(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const result = await api.post('/users/bulk-activate/preview', formData, true);
+      setBulkPreviewRows(result.rows);
+    } catch (err) { setError(err.message); } finally { setBulkPreviewing(false); }
+  }
+
+  async function confirmBulkActivate() {
+    const ids = (bulkPreviewRows || []).filter(r => r.matched && !r.currentlyActive).map(r => r.userId);
+    if (!ids.length) return;
+    setBulkApplying(true);
+    try {
+      const result = await api.post('/users/bulk-activate/apply', { ids });
+      alert(`Đã kích hoạt ${result.count} tài khoản.`);
+      setBulkPreviewRows(null);
+      reload();
+    } catch (err) { setError(err.message); } finally { setBulkApplying(false); }
+  }
+
+  const bulkActivatableCount = (bulkPreviewRows || []).filter(r => r.matched && !r.currentlyActive).length;
+
   return (
     <div className="page">
       <h1>Phân quyền</h1>
       {error && <p className="form-error">{error}</p>}
+
+      {isSystemRole && (
+        <div className="inline-form">
+          <button type="button" onClick={syncAccounts} disabled={syncing}>{syncing ? 'Đang đồng bộ...' : 'Đồng bộ tài khoản (HCRC Workspace)'}</button>
+        </div>
+      )}
 
       {canManage && (
         <form className="inline-form" onSubmit={createUser}>
@@ -154,11 +254,65 @@ export default function UsersPage() {
       )}
       {canManage && <p className="form-hint">Tài khoản mới chưa thấy trang nào — vào "Vai trò" hoặc bấm "Gán vai trò" bên dưới để cấp quyền.</p>}
 
+      {canManage && (
+        <div className="inline-form">
+          <label>
+            Kích hoạt hàng loạt (Excel — 1 cột "Username"):{' '}
+            <input type="file" accept=".xlsx" onChange={handleBulkFileChange} disabled={bulkPreviewing} />
+          </label>
+          {bulkPreviewing && <span className="form-hint">Đang xem trước...</span>}
+        </div>
+      )}
+      {canManage && bulkPreviewRows && (
+        <div className="page">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Họ tên</th>
+                <th>Trạng thái hiện tại</th>
+                <th>Kết quả</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bulkPreviewRows.map((r, i) => (
+                <tr key={`${r.username}-${i}`}>
+                  <td>{r.username}</td>
+                  <td>{r.fullName || '—'}</td>
+                  <td>{!r.matched ? '—' : (r.currentlyActive ? 'Hoạt động' : 'Đã khoá')}</td>
+                  <td>
+                    {!r.matched ? 'Không tìm thấy tài khoản' : (r.currentlyActive ? 'Đã hoạt động — bỏ qua' : 'Sẽ kích hoạt')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="inline-actions">
+            <button type="button" onClick={confirmBulkActivate} disabled={bulkApplying || !bulkActivatableCount}>
+              {bulkApplying ? 'Đang kích hoạt...' : `Xác nhận kích hoạt (${bulkActivatableCount})`}
+            </button>
+            <button type="button" onClick={() => setBulkPreviewRows(null)}>Huỷ</button>
+          </div>
+        </div>
+      )}
+
       <DataTable
         columns={[
           { key: 'Username', label: 'Username' },
           { key: 'FullName', label: 'Họ tên' },
+          { key: 'Department', label: 'Phòng ban', render: (u) => u.Department || '—' },
+          { key: 'Position', label: 'Chức danh', render: (u) => u.Position || '—' },
+          { key: 'WorkLocation', label: 'Nơi làm việc', render: (u) => u.WorkLocation || '—' },
+          { key: 'Phone', label: 'Điện thoại', render: (u) => u.Phone || '—' },
           { key: 'Email', label: 'Email', render: (u) => u.Email || '—' },
+          { key: 'AuthSource', label: 'Nguồn xác thực', render: (u) => (u.AuthSource === 'local' ? 'Local' : 'HCRC Workspace') },
+          {
+            key: 'CachedPasswordHashAt', label: 'Mật khẩu dự phòng', render: (u) => (
+              u.AuthSource === 'hcrcWorkspace' && u.CachedPasswordHashAt
+                ? `Có (cập nhật ${new Date(u.CachedPasswordHashAt).toLocaleDateString('vi-VN')})`
+                : '—'
+            )
+          },
           { key: 'roles', label: 'Vai trò', render: (u) => (u.roles?.length ? u.roles.map(r => r.name).join(', ') : '—') },
           { key: 'stores', label: 'Phạm vi siêu thị', render: (u) => (u.stores?.length ? u.stores.join(', ') : 'Toàn bộ') },
           { key: 'IsActive', label: 'Trạng thái', render: (u) => (u.IsActive ? 'Hoạt động' : 'Đã khoá') },
@@ -170,9 +324,15 @@ export default function UsersPage() {
                 {isSystemRole && <button type="button" onClick={() => openAssignRoles(u)}>Gán vai trò</button>}{' '}
                 {isSystemRole && <button type="button" onClick={() => openAssignStores(u)}>Gán siêu thị</button>}{' '}
                 {isSystemRole && <button type="button" onClick={() => openResetPassword(u)}>Đặt lại mật khẩu</button>}{' '}
+                {isSystemRole && !u.roles?.some(r => r.isSystemRole) && <button type="button" onClick={() => openAuthEditor(u)}>Nguồn xác thực</button>}{' '}
                 {isSystemRole && u.roles?.some(r => r.isSystemRole) && (
                   <button type="button" onClick={() => reset2fa(u)} disabled={resetting2faId === u.Id}>
                     {resetting2faId === u.Id ? 'Đang xử lý...' : 'Đặt lại 2FA'}
+                  </button>
+                )}{' '}
+                {isSystemRole && u.AuthSource === 'hcrcWorkspace' && u.CachedPasswordHashAt && (
+                  <button type="button" onClick={() => clearFallbackPassword(u)} disabled={clearingFallbackId === u.Id}>
+                    {clearingFallbackId === u.Id ? 'Đang xoá...' : 'Xoá mật khẩu dự phòng'}
                   </button>
                 )}
               </>
@@ -265,6 +425,32 @@ export default function UsersPage() {
                 <button type="button" onClick={() => setResettingPasswordFor(null)}>Huỷ</button>
               </div>
             </form>
+          </div>
+        </Modal>
+      )}
+
+      {editingAuthFor && (
+        <Modal>
+          <div className="modal-body">
+            <h3>Nguồn xác thực — {editingAuthFor.Username}</h3>
+            <label className="checkbox-row">
+              <input type="radio" name="authSource" checked={authForm.authSource === 'local'}
+                onChange={() => setAuthForm({ ...authForm, authSource: 'local' })} />
+              Local (mật khẩu quản lý ở ETL Server)
+            </label>
+            <label className="checkbox-row">
+              <input type="radio" name="authSource" checked={authForm.authSource === 'hcrcWorkspace'}
+                onChange={() => setAuthForm({ ...authForm, authSource: 'hcrcWorkspace' })} />
+              HCRC Workspace (mật khẩu quản lý bên hệ thống HCRC Workspace)
+            </label>
+            {authForm.authSource === 'local' && (
+              <PasswordInput placeholder="Mật khẩu (bỏ trống nếu tài khoản đã có mật khẩu local)"
+                value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} autoComplete="new-password" />
+            )}
+            <div className="modal-actions">
+              <button type="button" onClick={saveAuthSource} disabled={savingAuthSource}>{savingAuthSource ? 'Đang lưu...' : 'Lưu'}</button>
+              <button type="button" onClick={() => setEditingAuthFor(null)}>Huỷ</button>
+            </div>
           </div>
         </Modal>
       )}
