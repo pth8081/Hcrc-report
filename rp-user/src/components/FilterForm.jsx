@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import SearchableSelect from './SearchableSelect';
 import DateInput from './DateInput';
-import { resolveQuickDatePreset, quickDatePresetOptions, firstOfMonth, lastOfMonth } from '../lib/dateRange';
+import { resolveQuickDatePreset, quickDatePresetOptions, lastOfMonth } from '../lib/dateRange';
 
 export default function FilterForm({ reportId, filters, values, onChange, onSubmit, loading }) {
   const [dynamicOptions, setDynamicOptions] = useState({});
@@ -96,7 +96,7 @@ export default function FilterForm({ reportId, filters, values, onChange, onSubm
                     onChange={(e) => {
                       if (!e.target.value) return;
                       const firstDay = `${e.target.value}-01`;
-                      setValue(f.field, { from: firstOfMonth(firstDay), to: lastOfMonth(firstDay) });
+                      setValue(f.field, { from: firstDay, to: lastOfMonth(firstDay) });
                     }}
                   />
                 </span>

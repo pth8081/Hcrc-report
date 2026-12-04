@@ -742,8 +742,11 @@ router.post('/:reportId/export-sheets', async (req, res, next) => {
     const format = req.body?.format === 'pdf' ? 'pdf' : 'excel';
 
     if (format === 'pdf') {
-      const pdfBuffers = [];
-      for (const s of sheets) pdfBuffers.push(await exportPdf(s.definition, s.rows));
+      // Promise.all (không await TUẦN TỰ trong vòng lặp) — mỗi exportPdf()
+      // là 1 PDFDocument.create() ĐỘC LẬP (không chia sẻ state có thể đổi
+      // giữa các lượt gọi, chỉ CÙNG ĐỌC fontBytesCache đã cache sẵn), nên
+      // chạy đồng thời an toàn và nhanh hơn khi có nhiều sheet.
+      const pdfBuffers = await Promise.all(sheets.map(s => exportPdf(s.definition, s.rows)));
       const merged = await mergePdfBuffers(pdfBuffers);
       await logAction(req, {
         module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId,
