@@ -99,17 +99,28 @@ export default function DataSourcesPanel() {
     } catch (err) { setError(err.message); } finally { setDeletingId(null); }
   }
 
+  // SỬA bản 12.16 — ĐÚNG lớp lỗi đã gặp + sửa ở bản 8.80 (etl-admin
+  // DataSourcesPage.jsx/SyncJobsPage.jsx): vòng lặp TRƯỚC ĐÂY dừng NGAY khi
+  // gặp 1 dòng lỗi, khiến MỌI dòng SAU không được thử xoá — đúng triệu
+  // chứng "chọn nhiều, ấn xoá không ăn thua". Xoá TỪNG DÒNG ĐỘC LẬP.
   async function deleteSelected() {
     if (selection.selectedIds.size === 0) return;
     if (!confirm(`Xoá ${selection.selectedIds.size} nguồn đã chọn?`)) return;
     setBulkDeleting(true);
+    const failed = [];
     try {
       for (const id of selection.selectedIds) {
-        await api.del(`/system/data-sources/${id}`);
+        try {
+          await api.del(`/system/data-sources/${id}`);
+        } catch (err) {
+          const s = sources.find(x => x.Id === id);
+          failed.push(`${s?.Name || id}: ${err.message}`);
+        }
       }
+      setError(failed.length ? `Không xoá được ${failed.length} nguồn — ${failed.join('; ')}` : '');
       selection.clear();
       reload();
-    } catch (err) { setError(err.message); } finally { setBulkDeleting(false); }
+    } finally { setBulkDeleting(false); }
   }
 
   return (

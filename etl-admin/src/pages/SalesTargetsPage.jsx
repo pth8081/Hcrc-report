@@ -115,17 +115,31 @@ export default function SalesTargetsPage({ menuCode, apiBase, title }) {
     } catch (err) { setError(err.message); } finally { setDeletingId(null); }
   }
 
+  // SỬA bản 12.16 (theo báo cáo người dùng — "chọn nhiều và xóa, báo lỗi")
+  // — ĐÚNG lớp lỗi đã gặp + sửa ở bản 8.80 (DataSourcesPage.jsx/
+  // SyncJobsPage.jsx): vòng lặp xoá hàng loạt TRƯỚC ĐÂY dừng NGAY khi gặp
+  // 1 dòng bị lỗi (vd đã bị xoá sẵn ở tab khác, 404), khiến MỌI dòng SAU
+  // trong danh sách đã chọn KHÔNG được thử xoá — đúng triệu chứng "chọn
+  // nhiều, ấn xoá không ăn thua". Xoá TỪNG DÒNG ĐỘC LẬP, lỗi 1 dòng KHÔNG
+  // còn chặn các dòng khác, gộp báo lỗi rõ tên dòng thất bại + lý do thật.
   async function deleteSelected() {
     if (selection.selectedIds.size === 0) return;
     if (!confirm(`Xoá ${selection.selectedIds.size} chỉ tiêu đã chọn?`)) return;
     setBulkDeleting(true);
+    const failed = [];
     try {
       for (const id of selection.selectedIds) {
-        await api.del(`${apiBase}/${id}`);
+        try {
+          await api.del(`${apiBase}/${id}`);
+        } catch (err) {
+          const row = rows.find(r => r.id === id);
+          failed.push(`${row?.entityCode || id}: ${err.message}`);
+        }
       }
+      setError(failed.length ? `Không xoá được ${failed.length} chỉ tiêu — ${failed.join('; ')}` : '');
       selection.clear();
       reload();
-    } catch (err) { setError(err.message); } finally { setBulkDeleting(false); }
+    } finally { setBulkDeleting(false); }
   }
 
   // Điền sẵn dữ liệu HIỆN CÓ của dòng đó lên form — sửa xong gửi lại NGUYÊN

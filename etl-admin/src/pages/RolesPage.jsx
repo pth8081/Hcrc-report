@@ -74,17 +74,28 @@ export default function RolesPage() {
     } catch (err) { setError(err.message); } finally { setDeletingId(null); }
   }
 
+  // SỬA bản 12.16 — ĐÚNG lớp lỗi đã gặp + sửa ở bản 8.80 (DataSourcesPage.jsx/
+  // SyncJobsPage.jsx): vòng lặp TRƯỚC ĐÂY dừng NGAY khi gặp 1 dòng lỗi,
+  // khiến MỌI dòng SAU không được thử xoá — đúng triệu chứng "chọn nhiều,
+  // ấn xoá không ăn thua". Xoá TỪNG DÒNG ĐỘC LẬP.
   async function deleteSelected() {
     if (selection.selectedIds.size === 0) return;
     if (!confirm(`Xoá ${selection.selectedIds.size} vai trò đã chọn?`)) return;
     setBulkDeleting(true);
+    const failed = [];
     try {
       for (const id of selection.selectedIds) {
-        await api.del(`/roles/${id}`);
+        try {
+          await api.del(`/roles/${id}`);
+        } catch (err) {
+          const role = roles.find(r => r.Id === id);
+          failed.push(`${role?.Name || id}: ${err.message}`);
+        }
       }
+      setError(failed.length ? `Không xoá được ${failed.length} vai trò — ${failed.join('; ')}` : '');
       selection.clear();
       reload();
-    } catch (err) { setError(err.message); } finally { setBulkDeleting(false); }
+    } finally { setBulkDeleting(false); }
   }
 
   async function openAccessEditor(role) {

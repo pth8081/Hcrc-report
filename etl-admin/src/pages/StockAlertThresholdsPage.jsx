@@ -49,17 +49,28 @@ export default function StockAlertThresholdsPage() {
     }
   }
 
+  // SỬA bản 12.16 — ĐÚNG lớp lỗi đã gặp + sửa ở bản 8.80 (DataSourcesPage.jsx/
+  // SyncJobsPage.jsx): vòng lặp TRƯỚC ĐÂY dừng NGAY khi gặp 1 dòng lỗi,
+  // khiến MỌI dòng SAU không được thử xoá — đúng triệu chứng "chọn nhiều,
+  // ấn xoá không ăn thua". Xoá TỪNG DÒNG ĐỘC LẬP.
   async function deleteSelected() {
     if (selection.selectedIds.size === 0) return;
     if (!confirm(`Xoá ${selection.selectedIds.size} ngưỡng cảnh báo đã chọn?`)) return;
     setBulkDeleting(true);
+    const failed = [];
     try {
       for (const id of selection.selectedIds) {
-        await api.del(`/stock-alert-thresholds/${id}`);
+        try {
+          await api.del(`/stock-alert-thresholds/${id}`);
+        } catch (err) {
+          const row = rows.find(r => r.id === id);
+          failed.push(`${row?.maHang || id}: ${err.message}`);
+        }
       }
+      setError(failed.length ? `Không xoá được ${failed.length} ngưỡng — ${failed.join('; ')}` : '');
       selection.clear();
       reload();
-    } catch (err) { setError(err.message); } finally { setBulkDeleting(false); }
+    } finally { setBulkDeleting(false); }
   }
 
   async function submitImport(e) {
