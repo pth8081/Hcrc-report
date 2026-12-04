@@ -109,6 +109,29 @@ const { getPool } = require('../db');
 const { runReport, projectColumns, describeColumns } = require('./reportEngine');
 const { loadDiemStkMapping, buildBuIdLookup, buildStkIdLookup } = require('./diemStkMapping');
 const { assignSttIfPresent } = require('./reportCellFormat');
+const { formatDateVN } = require('./reportTitleDate');
+
+// buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
+// cáo đều phải thể hiện khoảng thời gian") — mirror ĐÚNG
+// lib/reportRunner.js:buildDirectDbPeriodLabel() (báo cáo này dùng CHUNG
+// lib/reportEngine.js:runReport() để chạy filter dateRange, xem
+// fetchAllReportRows() ở trên — CÙNG ý nghĩa "bỏ trống = không lọc theo
+// ngày, hiện mọi dữ liệu", KHÔNG tự suy ra "hôm nay"). BỎ QUA khi
+// `exportTitle` đã dùng token "{ngayBaoCao}" (CẢ 6 báo cáo "Mua hàng" dùng
+// runner này, xem scripts/seedPurchaseOrderReports.js, ĐỀU khai token
+// này).
+function buildPeriodLabel(definition, filterValues) {
+  const titleWithToken = definition.exportTitle || definition.title;
+  if (titleWithToken?.includes('{ngayBaoCao}')) return null;
+  const dateRangeFilter = (definition.filters || []).find((f) => f.type === 'dateRange');
+  if (!dateRangeFilter) return null;
+  const value = filterValues[dateRangeFilter.field];
+  if (!value || typeof value !== 'object' || (!value.from && !value.to)) return null;
+  if (value.from && value.to) {
+    return value.from === value.to ? `Dữ liệu ngày ${formatDateVN(value.from, '/')}` : `Dữ liệu từ ${formatDateVN(value.from, '/')} đến ${formatDateVN(value.to, '/')}`;
+  }
+  return value.from ? `Dữ liệu từ ${formatDateVN(value.from, '/')}` : `Dữ liệu đến ${formatDateVN(value.to, '/')}`;
+}
 
 const DOMAIN = 'don_dat_hang';
 // TRANS_CODE (bản 9.27, MỞ RỘNG theo yêu cầu người dùng — trước đây CHỈ có
@@ -456,7 +479,8 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
   return {
     columns,
     rows: projectedRows,
-    warnings
+    warnings,
+    periodLabel: buildPeriodLabel(definition, filterValues)
   };
 }
 

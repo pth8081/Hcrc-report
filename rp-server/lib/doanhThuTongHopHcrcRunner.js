@@ -54,6 +54,20 @@ const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup } = require('./diem
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
 const { resolveMaDiemForDepartment } = require('./departmentStoreMapping');
+const { formatDateVN } = require('./reportTitleDate');
+
+// buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
+// cáo đều phải thể hiện khoảng thời gian") — báo cáo này so sánh ĐỒNG THỜI
+// 3 khối Ngày/Tháng/Năm từ CÙNG 1 ngày mốc (`today`, xem đầu
+// runDoanhThuTongHopHcrcReport()) — nêu rõ cả 3 khoảng, không chỉ "ngày".
+// BỎ QUA khi `exportTitle` đã dùng token "{ngayBaoCao}" (CẢ 2 báo cáo dùng
+// runner này, xem scripts/seedDoanhThuTongHopHcrcReport.js, ĐỀU khai token
+// này) — tránh lặp lại ngày.
+function buildPeriodLabel(definition, dayFrom, monthFrom, monthTo, yearFrom, yearTo) {
+  const titleWithToken = definition.exportTitle || definition.title;
+  if (titleWithToken?.includes('{ngayBaoCao}')) return null;
+  return `Ngày: ${formatDateVN(dayFrom, '/')} · Tháng: ${formatDateVN(monthFrom, '/')} - ${formatDateVN(monthTo, '/')} · Năm: ${formatDateVN(yearFrom, '/')} - ${formatDateVN(yearTo, '/')}`;
+}
 
 // Bản 10.86 — 2 domain ĐÃ CÓ SẴN, KHÔNG dùng domain mới doanhthu_tonghop_hcrc.
 const AREA_DOMAIN = 'doanhthu_chinhanh'; // chỉ lấy dienTich/chain (dimensions, camelCase)
@@ -755,7 +769,8 @@ async function runDoanhThuTongHopHcrcReport(definition, filterValues) {
     columns,
     rows: groupedRows,
     columnGroups: buildColumnGroups(labels),
-    columnSuperGroups: null
+    columnSuperGroups: null,
+    periodLabel: buildPeriodLabel(definition, dayFrom, monthFrom, monthTo, yearFrom, yearTo)
   };
 }
 

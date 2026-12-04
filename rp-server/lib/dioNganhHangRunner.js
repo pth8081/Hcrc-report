@@ -47,6 +47,7 @@ const { getPool } = require('../db');
 const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
 const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
+const { formatDateVN } = require('./reportTitleDate');
 
 const COGS_WINDOW_DAYS = 90;
 const DAYS_PER_MONTH = 30;
@@ -222,7 +223,14 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
       __isGrandTotal: true
     });
   }
-  return { columns, rows: cappedRows, warnings, columnGroups: null, standaloneColumnColors: null };
+  // periodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo cáo
+  // đều phải thể hiện khoảng thời gian") — báo cáo này KHÔNG có bộ lọc
+  // ngày (chỉ maDiem/maNganhHang) — "Giá vốn BQ/tháng" LUÔN tính theo
+  // COGS_WINDOW_DAYS ngày gần nhất TÍNH ĐẾN HÔM NAY (from/to ở trên), còn
+  // "Giá trị tồn" là snapshot TẠI THỜI ĐIỂM HIỆN TẠI — nêu rõ cả 2 để
+  // tránh hiểu nhầm DIO áp dụng cho 1 "kỳ" cố định như báo cáo khác.
+  const periodLabel = `Giá vốn BQ tính theo ${COGS_WINDOW_DAYS} ngày gần nhất (${formatDateVN(from, '/')} - ${formatDateVN(to, '/')}) · Giá trị tồn tại thời điểm hiện tại`;
+  return { columns, rows: cappedRows, warnings, columnGroups: null, standaloneColumnColors: null, periodLabel };
 }
 
 module.exports = { runDioNganhHangReport, describeColumns };

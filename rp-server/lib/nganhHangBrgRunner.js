@@ -82,6 +82,24 @@ const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
 const { loadLatestDimensionsForDomain } = require('./reportFactsHelpers');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
+const { formatDateVN } = require('./reportTitleDate');
+
+// buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
+// cáo đều phải thể hiện khoảng thời gian") — `range` ở đây LUÔN có giá trị
+// (resolveRequestedRange() mặc định "hôm nay" khi bỏ trống bộ lọc, ĐÚNG
+// tinh thần báo cáo SourceType='composite' cũ mà runner này thay thế — xem
+// lib/compositeReportRunner.js:buildCompositePeriodLabel()). BỎ QUA khi
+// `exportTitle` đã dùng token "{ngayBaoCao}" — CẢ 2 báo cáo dùng runner
+// này (`bc-doanh-thu-nganhhang`/`bc-doanh-thu-nganhhang-ldtd`, xem
+// scripts/seedNganhHangReports.js) ĐỀU khai token này — tránh lặp lại
+// ngày 2 lần ở tiêu đề xuất Excel/PDF.
+function buildPeriodLabel(definition, range) {
+  const titleWithToken = definition.exportTitle || definition.title;
+  if (titleWithToken?.includes('{ngayBaoCao}')) return null;
+  return range.from === range.to
+    ? `Dữ liệu ngày ${formatDateVN(range.from, '/')}`
+    : `Dữ liệu từ ${formatDateVN(range.from, '/')} đến ${formatDateVN(range.to, '/')}`;
+}
 
 const DOANHTHU_DOMAIN = 'doanhthu_nganhhang';
 
@@ -841,7 +859,8 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     rows,
     columnGroups: COLUMN_GROUPS,
     columnSuperGroups: COLUMN_SUPER_GROUPS,
-    warnings
+    warnings,
+    periodLabel: buildPeriodLabel(definition, range)
   };
 }
 

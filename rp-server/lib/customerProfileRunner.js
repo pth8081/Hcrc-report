@@ -14,11 +14,23 @@ const { resolveStoreScopeStkIds, loadDiemStkMapping, buildStkIdLookup } = requir
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadTransactionsInRange, loadCustomerSummary, resolveCustomerIdentity } = require('./customerProfileCore');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { formatDateVN } = require('./reportTitleDate');
 
 function requireRange(filterValues) {
   const eventDate = filterValues && filterValues.eventDate;
   if (!eventDate || !eventDate.from || !eventDate.to) throw new Error('Thiếu "Khoảng ngày báo cáo"');
   return { from: eventDate.from, to: eventDate.to };
+}
+
+// buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
+// cáo đều phải thể hiện khoảng thời gian", xuất phát TRỰC TIẾP từ báo cáo
+// NÀY — người dùng lọc 01/08-04/12/2026 nhưng chỉ thấy dữ liệu tháng
+// 12/2026, cần tiêu đề hiện RÕ khoảng ngày ĐANG XEM để không hiểu nhầm là
+// lỗi) — "Khoảng ngày báo cáo" LUÔN bắt buộc (requireRange() ném lỗi nếu
+// thiếu), không cần kiểm tra "có lọc không" như báo cáo 'directDb' thường.
+// Không trùng token "{ngayBaoCao}" nào (báo cáo này không khai exportTitle).
+function buildPeriodLabel(from, to) {
+  return from === to ? `Dữ liệu ngày ${formatDateVN(from, '/')}` : `Dữ liệu từ ${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}`;
 }
 
 function formatDateOnly(value) {
@@ -49,7 +61,7 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
   const columns = chiTietColumns();
   const { from, to } = requireRange(filterValues);
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [] };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], periodLabel: buildPeriodLabel(from, to) };
 
   const dwhPool = await getPool('DWH');
   const [transactions, diemMapping] = await Promise.all([
@@ -84,7 +96,7 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'bill' });
-  return { columns, rows: cappedRows, warnings };
+  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
 }
 
 // ---- Sheet "Tổng hợp" / "Hạng - X" (theo khách hàng) ----
@@ -115,12 +127,12 @@ async function runCustomerProfileTongHop(definition, filterValues, pagination) {
   const columns = tongHopColumns();
   const { from, to } = requireRange(filterValues);
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [] };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], periodLabel: buildPeriodLabel(from, to) };
 
   const rows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'khách hàng' });
-  return { columns, rows: cappedRows, warnings };
+  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
 }
 
 // ---- Sheet động "Hạng - <Id>" ----
@@ -150,13 +162,13 @@ async function runCustomerProfileTier(tierId, definition, filterValues, paginati
   }
   const { from, to } = requireRange(filterValues);
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [] };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], periodLabel: buildPeriodLabel(from, to) };
 
   const allRows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues));
   const rows = allRows.filter(r => matchesTier(r, tier));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'khách hàng' });
-  return { columns, rows: cappedRows, warnings };
+  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
 }
 
 // listCustomerProfileSheetOptions — DANH SÁCH ĐỘNG (KHÁC mảng TĨNH

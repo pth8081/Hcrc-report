@@ -24,8 +24,23 @@
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, buildStkIdLookup, resolveStoreScopeStkIds } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
+const { formatDateVN } = require('./reportTitleDate');
 
 const DOMAIN = 'voucher_thu_hoi';
+
+// buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
+// cáo đều phải thể hiện khoảng thời gian") — "Khoảng ngày báo cáo" ở đây
+// TUỲ CHỌN (như 'directDb' thật, KHÁC customerProfileRunner.js/
+// pushSaleRunner.js bắt buộc) — bỏ trống nghĩa là "không lọc theo ngày,
+// hiện mọi dữ liệu", KHÔNG tự suy ra "hôm nay" (mirror ĐÚNG lý do ở
+// lib/reportRunner.js:buildDirectDbPeriodLabel()).
+function buildPeriodLabel(eventDate) {
+  if (!eventDate || (!eventDate.from && !eventDate.to)) return null;
+  if (eventDate.from && eventDate.to) {
+    return eventDate.from === eventDate.to ? `Dữ liệu ngày ${formatDateVN(eventDate.from, '/')}` : `Dữ liệu từ ${formatDateVN(eventDate.from, '/')} đến ${formatDateVN(eventDate.to, '/')}`;
+  }
+  return eventDate.from ? `Dữ liệu từ ${formatDateVN(eventDate.from, '/')}` : `Dữ liệu đến ${formatDateVN(eventDate.to, '/')}`;
+}
 const SAFETY_CAP = 50000; // trần an toàn tuyệt đối — xem EXPORT_SAFETY_CAP ở lib/reportRunner.js cho nguyên tắc tương tự.
 
 function describeColumns() {
@@ -77,7 +92,7 @@ function parseRow(dbRow) {
 async function runVoucherThuHoiReport(definition, filterValues = {}, pagination) {
   const columns = describeColumns();
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [] };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], periodLabel: buildPeriodLabel(filterValues.eventDate) };
 
   const pool = await getPool('DWH');
   const request = pool.request().input('domain', sql.VarChar(50), DOMAIN);
@@ -176,7 +191,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
     });
   }
   assignSttIfPresent(cappedRows, columns);
-  return { columns, rows: cappedRows, warnings };
+  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(filterValues.eventDate) };
 }
 
 module.exports = { runVoucherThuHoiReport };
