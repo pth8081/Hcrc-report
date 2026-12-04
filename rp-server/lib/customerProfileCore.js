@@ -105,10 +105,14 @@ async function loadCardTenure(dwhPool, cardIds) {
   return map;
 }
 
-// loadVoucherUsageByCustId(dwhPool, from, to) -> Map<CustId, soLan> — đếm
-// số lần dùng voucher TRONG KỲ, tái dùng domain `voucher_thu_hoi` ĐÃ CÓ
-// SẴN CustId trong Dimensions (xem lib/voucherThuHoiRunner.js:maKhachHang).
-async function loadVoucherUsageByCustId(dwhPool, from, to) {
+// loadVoucherUsageByCustId(dwhPool, from, to, storeScopeStkIds, stkFilter) ->
+// Map<CustId, soLan> — đếm số lần dùng voucher TRONG KỲ, tái dùng domain
+// `voucher_thu_hoi` ĐÃ CÓ SẴN CustId/StkId trong Dimensions (xem
+// lib/voucherThuHoiRunner.js:maKhachHang/stkId). PHẢI lọc storeScopeStkIds +
+// stkFilter GIỐNG loadTransactionsInRange() ở trên — THIẾU sẽ lộ số lần
+// dùng voucher Ở SIÊU THỊ NGOÀI PHẠM VI quyền xem (CÙNG lớp lỗ hổng đã
+// phát hiện/sửa ở báo cáo Voucher, xem chú thích loadTransactionsInRange()).
+async function loadVoucherUsageByCustId(dwhPool, from, to, storeScopeStkIds, stkFilter) {
   const map = new Map();
   const request = dwhPool.request().input('domain', sql.VarChar(50), VOUCHER_DOMAIN);
   const conditions = ['Domain = @domain'];
@@ -117,10 +121,14 @@ async function loadVoucherUsageByCustId(dwhPool, from, to) {
   const result = await request.query(`
     SELECT Dimensions FROM dwh.ReportFacts WHERE ${conditions.join(' AND ')};
   `);
+  const stkFilterSet = Array.isArray(stkFilter) && stkFilter.length ? new Set(stkFilter) : null;
   for (const row of result.recordset) {
     const dims = row.Dimensions ? JSON.parse(row.Dimensions) : {};
     const custId = dims.CustId;
     if (!custId) continue;
+    const stkId = dims.StkId || null;
+    if (storeScopeStkIds && !storeScopeStkIds.has(stkId)) continue;
+    if (stkFilterSet && !stkFilterSet.has(stkId)) continue;
     map.set(custId, (map.get(custId) || 0) + 1);
   }
   return map;
@@ -185,7 +193,7 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
   for (const acc of summaryByCust.values()) for (const c of acc.cardIds) allCustCardIds.push(c);
   const [tenureMap, voucherMap] = await Promise.all([
     loadCardTenure(dwhPool, allCustCardIds),
-    loadVoucherUsageByCustId(dwhPool, periods.m.from, periods.m.to)
+    loadVoucherUsageByCustId(dwhPool, periods.m.from, periods.m.to, storeScopeStkIds, stkFilter)
   ]);
 
   const rows = [];

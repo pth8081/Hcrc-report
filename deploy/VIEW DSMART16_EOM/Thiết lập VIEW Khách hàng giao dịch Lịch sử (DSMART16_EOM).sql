@@ -29,12 +29,19 @@ SELECT @sql = STRING_AGG(
 FROM sys.tables
 WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]' OR name = 'STRANS_EOM';
 
+-- RTRIM(TRANS_NUM/CARD_ID/STK_ID) — BẮT BUỘC khớp ĐÚNG VIEW "Live" (DSMART16
+-- trung tâm), vốn RTRIM cả 3 cột (CARD_ID/STK_ID char cố định độ dài, có
+-- khoảng trắng đệm) — THIẾU sẽ làm CardId/StkId lịch sử LỆCH khoảng trắng so
+-- với Live: lib/customerLookup.js (tra Mã thẻ -> Khách hàng) + storeScope
+-- (quyền xem theo siêu thị) đều so khớp CHÍNH XÁC chuỗi, không RTRIM lại ở
+-- tầng ứng dụng — LỖI THẬT đã rút kinh nghiệm từ lớp bug GROUP BY/so khớp
+-- chuỗi không trim trên dữ liệu char cố định độ dài của DSMART16.
 DECLARE @sqlView NVARCHAR(MAX) = N'
 CREATE OR ALTER VIEW dbo.vw_KhachHangGiaoDich AS
 SELECT
-    d.TRANS_NUM AS TransNum,
-    d.CARD_ID AS CardId,
-    d.STK_ID AS StkId,
+    RTRIM(d.TRANS_NUM) AS TransNum,
+    RTRIM(d.CARD_ID) AS CardId,
+    RTRIM(d.STK_ID) AS StkId,
     CAST(d.TRAN_DATE AS DATE) AS TranDate,
     SUM(CASE
           WHEN d.TRANS_CODE = ''221'' THEN d.AMOUNT + d.SURPLUS + d.VAT_AMT
@@ -42,7 +49,7 @@ SELECT
           ELSE 0
         END) AS DoanhSo
 FROM (' + @sql + N') d
-GROUP BY d.TRANS_NUM, d.CARD_ID, d.STK_ID, CAST(d.TRAN_DATE AS DATE);';
+GROUP BY RTRIM(d.TRANS_NUM), RTRIM(d.CARD_ID), RTRIM(d.STK_ID), CAST(d.TRAN_DATE AS DATE);';
 
 EXEC sp_executesql @sqlView;
 GO
@@ -70,12 +77,14 @@ BEGIN
     FROM sys.tables
     WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]' OR name = 'STRANS_EOM';
 
+    -- RTRIM — xem chú thích đầy đủ ở khối SCRIPT phía trên (khớp ĐÚNG VIEW
+    -- "Live", tránh lệch khoảng trắng CardId/StkId lịch sử vs Live).
     DECLARE @sqlView NVARCHAR(MAX) = N'
     CREATE OR ALTER VIEW dbo.vw_KhachHangGiaoDich AS
     SELECT
-        d.TRANS_NUM AS TransNum,
-        d.CARD_ID AS CardId,
-        d.STK_ID AS StkId,
+        RTRIM(d.TRANS_NUM) AS TransNum,
+        RTRIM(d.CARD_ID) AS CardId,
+        RTRIM(d.STK_ID) AS StkId,
         CAST(d.TRAN_DATE AS DATE) AS TranDate,
         SUM(CASE
               WHEN d.TRANS_CODE = ''221'' THEN d.AMOUNT + d.SURPLUS + d.VAT_AMT
@@ -83,7 +92,7 @@ BEGIN
               ELSE 0
             END) AS DoanhSo
     FROM (' + @sql + N') d
-    GROUP BY d.TRANS_NUM, d.CARD_ID, d.STK_ID, CAST(d.TRAN_DATE AS DATE);';
+    GROUP BY RTRIM(d.TRANS_NUM), RTRIM(d.CARD_ID), RTRIM(d.STK_ID), CAST(d.TRAN_DATE AS DATE);';
 
     EXEC sp_executesql @sqlView;
 END
