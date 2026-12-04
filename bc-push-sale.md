@@ -26,13 +26,30 @@ Xem được 2 sheet (chọn qua bộ lọc "Chọn sheet"), và xuất gộp C�
 
 Công thức tỷ lệ (mọi cột `%`) dùng quy ước chia an toàn — mẫu số = 0/rỗng
 thì để TRỐNG (không chia cho 0, không hiện `0%` gây hiểu nhầm):
-- `% Lợi nhuận dự kiến` = Lợi nhuận dự kiến ÷ Doanh số dự kiến.
+- `% Lợi nhuận KH` (sheet "Recap", tên cột `phanTramLoiNhuanDuKien`) =
+  Lợi nhuận kế hoạch ÷ Doanh số kế hoạch.
 - `Tỷ lệ đầu tư NCC` = Đầu tư NCC ÷ Tổng đầu tư.
+- `% Doanh số M so Kế hoạch`/`% Lợi nhuận M so Kế hoạch` (sheet "Recap",
+  bản 12.17, theo yêu cầu người dùng — đối chiếu đúng file mẫu thật) =
+  Doanh số M ÷ Doanh số kế hoạch (tương tự Lợi nhuận M ÷ Lợi nhuận kế
+  hoạch) — **TỶ LỆ HOÀN THÀNH TRỰC TIẾP**, giống hệt công thức
+  `%SL Thực hiện/KH` bên dưới, KHÁC HẲN 2 cột `%so M-1`/`so N-1` ngay sau
+  đây (so sánh CHÊNH LỆCH kỳ, không phải % hoàn thành kế hoạch).
 - `%Doanh số so M-1`/`so N-1` = (Doanh số M − Doanh số kỳ so sánh) ÷ Doanh
   số kỳ so sánh (tương tự cho `%Lợi nhuận so M-1`/`so N-1`).
 - `%SL Thực hiện/KH` (sheet "Theo mã hàng") = Số lượng M ÷ SL dự kiến bán.
 - 4 cột "Chênh lệch ..." (sheet "Theo mã hàng") là **hiệu số thường** (M
   trừ kỳ so sánh), KHÔNG phải tỷ lệ.
+
+**Thứ tự + tên cột sheet "Recap" (bản 12.17)** — đối chiếu ĐÚNG file mẫu
+thật đơn vị gửi ("Push-Sale-chiến dịch...xlsx"): khối "Doanh số" gồm ĐỦ
+3 cột Doanh số M/M-1/N-1 RỒI MỚI tới 3 cột `%` (so Kế hoạch/so M-1/so
+N-1) ngay sau — KHÔNG tách 3 cột `%Doanh số` ra cuối bảng như bản 12.4
+ban đầu; khối "Lợi nhuận" theo ĐÚNG cấu trúc tương tự. Nhãn cột cũng đổi
+theo file mẫu: "Doanh số dự kiến"/"Lợi nhuận dự kiến"/"% Lợi nhuận dự
+kiến" (bản 12.4) → "Doanh số kế hoạch"/"Lợi nhuận kế hoạch"/"% Lợi nhuận
+KH" (bản 12.17) — CHỈ đổi NHÃN hiển thị, tên field nội bộ
+(`doanhSoDuKien`/`loiNhuanDuKien`/`phanTramLoiNhuanDuKien`) giữ nguyên.
 
 ## 2. Nguồn dữ liệu
 

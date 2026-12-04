@@ -15,24 +15,40 @@ function requireCampaignAndRange(filterValues) {
   return { campaignId, from: eventDate.from, to: eventDate.to };
 }
 
+// SỬA bản 12.17 (theo yêu cầu người dùng, đối chiếu ĐÚNG file mẫu thật
+// "Push-Sale-chiến dịch...xlsx" đơn vị gửi, sheet "Recap (theo Ngành
+// hàng)") — bản đầu (12.4) THIẾU 2 cột "% Doanh số M so Kế hoạch"/"%
+// Lợi nhuận M so Kế hoạch" (chỉ có %so M-1/so N-1, chưa đối chiếu Thực
+// đạt M với CHÍNH kế hoạch đã đặt ra — mất hẳn ý nghĩa "đạt bao nhiêu %
+// kế hoạch" của cả khối "Doanh số"/"Lợi nhuận"), và đặt SAI THỨ TỰ cột so
+// với file mẫu (file mẫu nhóm ĐỦ 3 cột % (so Kế hoạch/so M-1/so N-1) liền
+// nhau trong CHÍNH khối "Doanh số"/"Lợi nhuận" của nó, không tách riêng
+// 2 khối %Doanh số/%Lợi nhuận ra cuối bảng như bản cũ). Đổi lại ĐÚNG thứ
+// tự + nhãn cột theo file mẫu ("Doanh số/Lợi nhuận kế hoạch" thay vì "dự
+// kiến", "% Lợi nhuận KH" thay vì "% Lợi nhuận dự kiến") — KHÔNG đổi tên
+// field nội bộ (doanhSoDuKien/loiNhuanDuKien/phanTramLoiNhuanDuKien vẫn
+// giữ nguyên, chỉ đổi `label` hiển thị, tránh đổi vỡ chỗ khác đang dùng
+// field này).
 function recapColumns() {
   return [
     { key: 'stt', label: 'STT' },
     { key: 'nganhHang', label: 'Ngành hàng' },
-    { key: 'doanhSoDuKien', label: 'Doanh số dự kiến' },
-    { key: 'loiNhuanDuKien', label: 'Lợi nhuận dự kiến' },
-    { key: 'phanTramLoiNhuanDuKien', label: '% Lợi nhuận dự kiến', format: 'percent' },
+    { key: 'doanhSoDuKien', label: 'Doanh số kế hoạch' },
+    { key: 'loiNhuanDuKien', label: 'Lợi nhuận kế hoạch' },
+    { key: 'phanTramLoiNhuanDuKien', label: '% Lợi nhuận KH', format: 'percent' },
     { key: 'tongDauTu', label: 'Tổng đầu tư' },
     { key: 'dauTuNcc', label: 'Đầu tư NCC' },
     { key: 'tyLeDauTuNcc', label: 'Tỷ lệ đầu tư NCC', format: 'percent' },
     { key: 'doanhSoM', label: 'Doanh số M' },
     { key: 'doanhSoM1', label: 'Doanh số M-1' },
     { key: 'doanhSoN1', label: 'Doanh số N-1' },
+    { key: 'phanTramDoanhSoSoKeHoach', label: '% Doanh số M so Kế hoạch', format: 'percent' },
+    { key: 'phanTramDoanhSoSoM1', label: '%Doanh số so M-1', format: 'percent' },
+    { key: 'phanTramDoanhSoSoN1', label: '%Doanh số so N-1', format: 'percent' },
     { key: 'loiNhuanM', label: 'Lợi nhuận M' },
     { key: 'loiNhuanM1', label: 'Lợi nhuận M-1' },
     { key: 'loiNhuanN1', label: 'Lợi nhuận N-1' },
-    { key: 'phanTramDoanhSoSoM1', label: '%Doanh số so M-1', format: 'percent' },
-    { key: 'phanTramDoanhSoSoN1', label: '%Doanh số so N-1', format: 'percent' },
+    { key: 'phanTramLoiNhuanSoKeHoach', label: '% Lợi nhuận M so Kế hoạch', format: 'percent' },
     { key: 'phanTramLoiNhuanSoM1', label: '%Lợi nhuận so M-1', format: 'percent' },
     { key: 'phanTramLoiNhuanSoN1', label: '%Lợi nhuận so N-1', format: 'percent' }
   ];
@@ -73,8 +89,15 @@ async function runPushSaleRecap(definition, filterValues) {
       ...acc,
       phanTramLoiNhuanDuKien: pctOrNull(acc.loiNhuanDuKien, acc.doanhSoDuKien),
       tyLeDauTuNcc: pctOrNull(acc.dauTuNcc, acc.tongDauTu),
+      // phanTramDoanhSoSoKeHoach/phanTramLoiNhuanSoKeHoach (bản 12.17) — TỶ
+      // LỆ trực tiếp Thực đạt M ÷ Kế hoạch (mirror ĐÚNG công thức
+      // phanTramSlThucHien ở sheet "Theo mã hàng" — "% hoàn thành kế
+      // hoạch"), KHÁC hẳn phanTramDoanhSoSoM1/N1 bên dưới (chênh lệch %
+      // SO VỚI kỳ trước, không phải % hoàn thành).
+      phanTramDoanhSoSoKeHoach: pctOrNull(acc.doanhSoM, acc.doanhSoDuKien),
       phanTramDoanhSoSoM1: pctOrNull(acc.doanhSoM - acc.doanhSoM1, acc.doanhSoM1),
       phanTramDoanhSoSoN1: pctOrNull(acc.doanhSoM - acc.doanhSoN1, acc.doanhSoN1),
+      phanTramLoiNhuanSoKeHoach: pctOrNull(acc.loiNhuanM, acc.loiNhuanDuKien),
       phanTramLoiNhuanSoM1: pctOrNull(acc.loiNhuanM - acc.loiNhuanM1, acc.loiNhuanM1),
       phanTramLoiNhuanSoN1: pctOrNull(acc.loiNhuanM - acc.loiNhuanN1, acc.loiNhuanN1)
     }));
@@ -94,8 +117,10 @@ async function runPushSaleRecap(definition, filterValues) {
       nganhHang: 'Tổng', ...total,
       phanTramLoiNhuanDuKien: pctOrNull(total.loiNhuanDuKien, total.doanhSoDuKien),
       tyLeDauTuNcc: pctOrNull(total.dauTuNcc, total.tongDauTu),
+      phanTramDoanhSoSoKeHoach: pctOrNull(total.doanhSoM, total.doanhSoDuKien),
       phanTramDoanhSoSoM1: pctOrNull(total.doanhSoM - total.doanhSoM1, total.doanhSoM1),
       phanTramDoanhSoSoN1: pctOrNull(total.doanhSoM - total.doanhSoN1, total.doanhSoN1),
+      phanTramLoiNhuanSoKeHoach: pctOrNull(total.loiNhuanM, total.loiNhuanDuKien),
       phanTramLoiNhuanSoM1: pctOrNull(total.loiNhuanM - total.loiNhuanM1, total.loiNhuanM1),
       phanTramLoiNhuanSoN1: pctOrNull(total.loiNhuanM - total.loiNhuanN1, total.loiNhuanN1),
       __isSubtotal: true, __isGrandTotal: true
