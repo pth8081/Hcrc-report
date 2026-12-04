@@ -65,10 +65,24 @@ runner/đăng ký báo cáo hoàn tất ở bản sau. Bảng mới nằm trong 
 dùng login `dwh_promo_importer` (pool `DWH_PROMO_IMPORTER`) sẵn có, không
 tạo login riêng.
 
-**LƯU Ý**: VERSION.md thiếu mục cho bản 12.5 (sửa lỗi MERGE 8672 job
-"Voucher - Thu hồi - Lịch sử", `etl/lib/upsert.js`, đã merge vào `main`
-trước bản này) — cần bổ sung mục đó riêng, không thuộc phạm vi thay đổi
-của bản 12.6 này.
+## 12.5 — Sửa lỗi MERGE 8672 job "Voucher - Thu hồi - Lịch sử"
+
+Lỗi thật trên production — job "Voucher - Thu hồi - Lịch sử (DSMART16_EOM)"
+báo "The MERGE statement attempted to UPDATE or DELETE the same row more
+than once" (SQL 8672) liên tục, job "Live" không gặp. Nguyên nhân:
+`dedupeByBusinessKey()` (`etl/lib/upsert.js`, dùng CHUNG cho mọi job đồng
+bộ) so khớp Mã thẻ (EntityCode) bằng `String()` thuần — phân biệt hoa/
+thường — trong khi câu MERGE so khớp theo collation mặc định của SQL
+Server (không phân biệt hoa/thường, bỏ qua khoảng trắng ĐUÔI theo quy tắc
+ANSI padding) — 2 dòng JS coi là 2 thực thể khác nhau nhưng SQL Server
+coi là CÙNG 1 dòng đích, dữ liệu lưu trữ nhiều năm (PMCRDRCV_ARC) dễ gặp
+biến thể hoa/thường hơn hẳn dữ liệu "Live" gần đây. Sửa: chuẩn hoá
+`.trimEnd().toUpperCase()` khi gộp trùng (CHỈ bỏ khoảng trắng đuôi —
+đúng ngữ nghĩa SQL, KHÔNG dùng `.trim()` vốn bỏ cả khoảng trắng đầu, sẽ
+gộp nhầm 2 dòng SQL Server vẫn coi là khác nhau thật) + thêm mã lỗi 8672
+vào cơ chế "chia đôi lô, thử lại từng nửa" sẵn có (lưới an toàn thứ 2).
+An toàn cho mọi domain khác dùng chung hàm này — không đổi/xoá dữ liệu
+nào đã có, chỉ sửa logic xử lý LÔ MỚI sắp ghi.
 
 ## 12.4 — Báo cáo Push Sale (mới, menu "Báo cáo Mua hàng")
 

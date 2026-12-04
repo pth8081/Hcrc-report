@@ -16,8 +16,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ## 12.6 — "Hạng khách hàng" (mới, quản trị etl-admin)
 
-**Bối cảnh**: xem VERSION.md mục 12.6. Lưu ý VERSION.md thiếu mục bản
-12.5 (sửa MERGE 8672 job Voucher Lịch sử) — không thuộc phạm vi bản này.
+**Bối cảnh**: xem VERSION.md mục 12.6.
 
 **Các bước**:
 1. `git pull origin main`.
@@ -35,6 +34,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 6. Vào etl-admin → "Hạng khách hàng", tạo thử ít nhất 1 hạng để kiểm tra
    (báo cáo "Chân dung khách hàng" tiêu thụ danh sách này sẽ hoàn thiện
    ở bản sau).
+
+## 12.5 — Sửa lỗi MERGE 8672 job "Voucher - Thu hồi - Lịch sử"
+
+**Bối cảnh**: xem VERSION.md mục 12.5.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-etl` (nạp lại `etl/lib/upsert.js`) — KHÔNG cần đổi
+   CSDL/schema, KHÔNG cần resync gì thêm.
+3. Theo dõi job "Voucher - Thu hồi - Lịch sử (DSMART16_EOM)" ở etl-admin
+   → "Đồng bộ" ở lượt chạy tiếp theo (lịch 3h05 sáng, hoặc bấm "Chạy thử")
+   — xác nhận không còn lỗi "MERGE statement attempted to UPDATE or
+   DELETE the same row more than once".
 
 ## 12.4 — Báo cáo Push Sale (mới, menu "Báo cáo Mua hàng")
 
