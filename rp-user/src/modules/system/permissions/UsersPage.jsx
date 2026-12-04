@@ -388,6 +388,11 @@ export default function UsersPage() {
   const bulkActivatableCount = bulkActivatePreview
     ? bulkActivatePreview.rows.filter(r => r.matched && !r.currentlyActive).length
     : 0;
+  // Tính 1 lần — CÙNG lý do bulkActivatableCount ở trên (review phát hiện:
+  // bản đầu gọi .some()/.filter() riêng ở disabled và nhãn nút).
+  const bulkAssignableRoleCount = bulkAssignRolesPreview
+    ? bulkAssignRolesPreview.rows.filter(r => r.willAssign).length
+    : 0;
 
   return (
     <div className="page">
@@ -495,11 +500,11 @@ export default function UsersPage() {
                 <button
                   type="button"
                   onClick={confirmBulkAssignRoles}
-                  disabled={applyingBulkAssignRoles || !bulkAssignRolesPreview.rows.some(r => r.willAssign)}
+                  disabled={applyingBulkAssignRoles || bulkAssignableRoleCount === 0}
                 >
                   {applyingBulkAssignRoles
                     ? 'Đang gán...'
-                    : `Xác nhận gán (${bulkAssignRolesPreview.rows.filter(r => r.willAssign).length})`}
+                    : `Xác nhận gán (${bulkAssignableRoleCount})`}
                 </button>
                 <button type="button" onClick={() => setBulkAssignRolesPreview(null)}>Huỷ</button>
               </div>

@@ -18,7 +18,7 @@ const { logAction } = require('../../lib/auditLog');
 const { fetchDirectory } = require('../../lib/hcrcWorkspaceClient');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { parseUsernameListFile } = require('../../lib/usernameListImport');
-const { parseRoleAssignmentFile, buildRoleAssignmentTemplateFile } = require('../../lib/roleAssignmentImport');
+const { parseRoleAssignmentFile, buildRoleAssignmentTemplateFile, findDuplicateRoleNames, MAX_IMPORT_ROWS: ROLE_ASSIGN_MAX_ROWS } = require('../../lib/roleAssignmentImport');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
 const router = express.Router();
@@ -594,9 +594,27 @@ router.post('/bulk-assign-roles/preview', requireMenuEdit('users'), upload.singl
     const usersResult = await pool.request().query('SELECT Id, Username, FullName, AuthSource FROM admin.AdminUsers');
     const userByUsername = new Map(usersResult.recordset.map(u => [u.Username, u]));
     const rolesResult = await pool.request().query('SELECT Id, Name, IsSystemRole FROM admin.Roles');
+    // 2 vai trò trùng Name (chỉ khác hoa/thường) -> không phân biệt được khớp
+    // vào vai trò nào khi tra theo roleByNameLower bên dưới — chặn sớm, mirror
+    // rp-server (xem chú thích đầy đủ ở đó).
+    const duplicateRoleNames = findDuplicateRoleNames(rolesResult.recordset.map(r => r.Name));
+    if (duplicateRoleNames.length) {
+      return res.status(400).json({
+        error: `Có vai trò trùng tên (không phân biệt hoa/thường), không import được an toàn — đổi tên cho khác nhau trước: ${duplicateRoleNames.join(', ')}`
+      });
+    }
     const roleByNameLower = new Map(rolesResult.recordset.map(r => [r.Name.toLowerCase(), r]));
-    const currentRoles = await pool.request().query('SELECT AdminUserId, RoleId FROM admin.AdminUserRoles');
-    const currentRoleKeys = new Set(currentRoles.recordset.map(r => `${r.AdminUserId}:${r.RoleId}`));
+
+    // Chỉ tra AdminUserRoles của ĐÚNG những user có trong file — mirror
+    // rp-server (xem chú thích đầy đủ ở đó).
+    const matchedUserIds = [...new Set(parsedRows.map(r => userByUsername.get(r.username)?.Id).filter(Boolean))];
+    let currentRoleKeys = new Set();
+    if (matchedUserIds.length) {
+      const currentRolesReq = pool.request();
+      const userInClause = matchedUserIds.map((id, i) => { currentRolesReq.input(`cu${i}`, sql.Int, id); return `@cu${i}`; }).join(', ');
+      const currentRoles = await currentRolesReq.query(`SELECT AdminUserId, RoleId FROM admin.AdminUserRoles WHERE AdminUserId IN (${userInClause})`);
+      currentRoleKeys = new Set(currentRoles.recordset.map(r => `${r.AdminUserId}:${r.RoleId}`));
+    }
 
     const rows = parsedRows.map(({ username, roleName }) => {
       const user = userByUsername.get(username);
@@ -622,9 +640,16 @@ router.post('/bulk-assign-roles/preview', requireMenuEdit('users'), upload.singl
 router.post('/bulk-assign-roles/apply', requireSystemRoleActor, async (req, res, next) => {
   try {
     const { pairs = [] } = req.body || {};
+    // Giới hạn CÙNG mức với file upload — mirror rp-server (xem chú thích
+    // đầy đủ ở đó).
+    if (pairs.length > ROLE_ASSIGN_MAX_ROWS) {
+      return res.status(400).json({ error: `Danh sách vượt giới hạn ${ROLE_ASSIGN_MAX_ROWS} cặp/lượt áp dụng — chia nhỏ rồi áp dụng nhiều lượt` });
+    }
+    const SQL_INT_MAX = 2147483647;
     const validPairs = pairs
       .map(p => ({ userId: parseInt(p?.userId, 10), roleId: parseInt(p?.roleId, 10) }))
-      .filter(p => Number.isInteger(p.userId) && Number.isInteger(p.roleId));
+      .filter(p => Number.isInteger(p.userId) && Number.isInteger(p.roleId)
+        && p.userId > 0 && p.userId <= SQL_INT_MAX && p.roleId > 0 && p.roleId <= SQL_INT_MAX);
     if (!validPairs.length) return res.json({ count: 0 });
 
     const pool = await getPool('ADMIN');
@@ -640,15 +665,26 @@ router.post('/bulk-assign-roles/apply', requireSystemRoleActor, async (req, res,
     const rolesResult = await rolesReq.query(`SELECT Id, IsSystemRole FROM admin.Roles WHERE Id IN (${roleInClause})`);
     const isSystemRoleByRoleId = new Map(rolesResult.recordset.map(r => [r.Id, !!r.IsSystemRole]));
 
-    const existingResult = await pool.request().query('SELECT AdminUserId, RoleId FROM admin.AdminUserRoles');
-    const existingKeys = new Set(existingResult.recordset.map(r => `${r.AdminUserId}:${r.RoleId}`));
+    // Chỉ tra AdminUserRoles của ĐÚNG userIds liên quan — mirror rp-server
+    // (xem chú thích đầy đủ ở đó).
+    const existingReq = pool.request();
+    const existingInClause = userIds.map((id, i) => { existingReq.input(`eu${i}`, sql.Int, id); return `@eu${i}`; }).join(', ');
+    const existingResult = await existingReq.query(`SELECT AdminUserId, RoleId FROM admin.AdminUserRoles WHERE AdminUserId IN (${existingInClause})`);
 
-    const toInsert = validPairs.filter(p => {
-      if (!authSourceByUserId.has(p.userId) || !isSystemRoleByRoleId.has(p.roleId)) return false;
-      if (existingKeys.has(`${p.userId}:${p.roleId}`)) return false;
-      if (isSystemRoleByRoleId.get(p.roleId) && authSourceByUserId.get(p.userId) !== 'local') return false;
-      return true;
-    });
+    // seenKeys chặn CẢ cặp đã có sẵn trong DB LẪN cặp trùng lặp NGAY trong
+    // lượt này — mirror rp-server (xem chú thích đầy đủ ở đó, lỗi thật phát
+    // hiện qua review: thiếu vế sau làm PK_AdminUserRoles ném lỗi giữa
+    // transaction, ROLLBACK TOÀN BỘ lượt).
+    const seenKeys = new Set(existingResult.recordset.map(r => `${r.AdminUserId}:${r.RoleId}`));
+    const toInsert = [];
+    for (const p of validPairs) {
+      if (!authSourceByUserId.has(p.userId) || !isSystemRoleByRoleId.has(p.roleId)) continue;
+      const key = `${p.userId}:${p.roleId}`;
+      if (seenKeys.has(key)) continue;
+      if (isSystemRoleByRoleId.get(p.roleId) && authSourceByUserId.get(p.userId) !== 'local') continue;
+      seenKeys.add(key);
+      toInsert.push(p);
+    }
     if (!toInsert.length) return res.json({ count: 0 });
 
     const tx = new sql.Transaction(pool);

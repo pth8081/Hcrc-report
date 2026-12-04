@@ -73,4 +73,17 @@ async function buildRoleAssignmentTemplateFile() {
   return workbook.xlsx.writeBuffer();
 }
 
-module.exports = { parseRoleAssignmentFile, buildRoleAssignmentTemplateFile, MAX_IMPORT_ROWS };
+// findDuplicateRoleNames — mirror ĐÚNG rp-server/lib/roleAssignmentImport.js
+// (xem chú thích đầy đủ ở đó) — admin.Roles cũng chỉ UNIQUE theo Code,
+// KHÔNG theo Name.
+function findDuplicateRoleNames(names) {
+  const byLower = new Map();
+  for (const name of names) {
+    const key = name.toLowerCase();
+    if (!byLower.has(key)) byLower.set(key, []);
+    byLower.get(key).push(name);
+  }
+  return [...byLower.values()].filter(arr => arr.length > 1).map(arr => arr[0]);
+}
+
+module.exports = { parseRoleAssignmentFile, buildRoleAssignmentTemplateFile, findDuplicateRoleNames, MAX_IMPORT_ROWS };

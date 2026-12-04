@@ -82,4 +82,21 @@ async function buildRoleAssignmentTemplateFile() {
   return workbook.xlsx.writeBuffer();
 }
 
-module.exports = { parseRoleAssignmentFile, buildRoleAssignmentTemplateFile, MAX_IMPORT_ROWS };
+// findDuplicateRoleNames — app.Roles chỉ UNIQUE theo Code, KHÔNG theo Name
+// (xem rp-db/schema.sql) — nếu 2 vai trò trùng Name chỉ khác hoa/thường
+// (vd "Nhân viên Kho" và "nhân viên kho"), route preview/apply khớp theo
+// Name không phân biệt hoa/thường sẽ ÂM THẦM chỉ nhận 1 trong 2 (review
+// phát hiện), gán NHẦM vai trò mà không ai biết. Chặn sớm ở route — mirror
+// findDuplicateTitles() ở lib/accessMatrixImport.js (CÙNG lớp rủi ro: khớp
+// theo tên hiển thị, tên trùng làm sai kết quả).
+function findDuplicateRoleNames(names) {
+  const byLower = new Map();
+  for (const name of names) {
+    const key = name.toLowerCase();
+    if (!byLower.has(key)) byLower.set(key, []);
+    byLower.get(key).push(name);
+  }
+  return [...byLower.values()].filter(arr => arr.length > 1).map(arr => arr[0]);
+}
+
+module.exports = { parseRoleAssignmentFile, buildRoleAssignmentTemplateFile, findDuplicateRoleNames, MAX_IMPORT_ROWS };

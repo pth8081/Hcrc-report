@@ -15,7 +15,7 @@ const { resolveMaDiemForDepartment } = require('../lib/departmentStoreMapping');
 const { hasZipSignature } = require('../lib/fileSignature');
 const { buildAccessMatrixExportFile, parseAccessMatrixImportFile, findDuplicateTitles } = require('../lib/accessMatrixImport');
 const { parseUsernameListFile } = require('../lib/usernameListImport');
-const { parseRoleAssignmentFile, buildRoleAssignmentTemplateFile } = require('../lib/roleAssignmentImport');
+const { parseRoleAssignmentFile, buildRoleAssignmentTemplateFile, findDuplicateRoleNames, MAX_IMPORT_ROWS: ROLE_ASSIGN_MAX_ROWS } = require('../lib/roleAssignmentImport');
 
 const router = express.Router();
 router.use(requireAuth, requireMenuAccess('system-permissions'));
@@ -904,9 +904,27 @@ router.post('/bulk-assign-roles/preview', upload.single('file'), async (req, res
     const usersResult = await pool.request().query('SELECT Id, Username, FullName, AuthSource FROM app.Users');
     const userByUsername = new Map(usersResult.recordset.map(u => [u.Username, u]));
     const rolesResult = await pool.request().query('SELECT Id, Name, IsSystemRole FROM app.Roles');
+    // 2 vai trò trùng Name (chỉ khác hoa/thường) -> không phân biệt được khớp
+    // vào vai trò nào khi tra theo roleByNameLower bên dưới — chặn sớm, báo
+    // rõ tên trùng, mirror findDuplicateTitles() ở /access-matrix/export.
+    const duplicateRoleNames = findDuplicateRoleNames(rolesResult.recordset.map(r => r.Name));
+    if (duplicateRoleNames.length) {
+      return res.status(400).json({
+        error: `Có vai trò trùng tên (không phân biệt hoa/thường), không import được an toàn — đổi tên cho khác nhau trước: ${duplicateRoleNames.join(', ')}`
+      });
+    }
     const roleByNameLower = new Map(rolesResult.recordset.map(r => [r.Name.toLowerCase(), r]));
-    const currentRoles = await pool.request().query('SELECT UserId, RoleId FROM app.UserRoles');
-    const currentRoleKeys = new Set(currentRoles.recordset.map(r => `${r.UserId}:${r.RoleId}`));
+
+    // Chỉ tra UserRoles của ĐÚNG những user có trong file (không kéo toàn bộ
+    // bảng — review phát hiện, bảng này có thể rất lớn so với 1 lượt import).
+    const matchedUserIds = [...new Set(parsed.rows.map(r => userByUsername.get(r.username)?.Id).filter(Boolean))];
+    let currentRoleKeys = new Set();
+    if (matchedUserIds.length) {
+      const currentRolesReq = pool.request();
+      const userInClause = matchedUserIds.map((id, i) => { currentRolesReq.input(`cu${i}`, sql.Int, id); return `@cu${i}`; }).join(', ');
+      const currentRoles = await currentRolesReq.query(`SELECT UserId, RoleId FROM app.UserRoles WHERE UserId IN (${userInClause})`);
+      currentRoleKeys = new Set(currentRoles.recordset.map(r => `${r.UserId}:${r.RoleId}`));
+    }
 
     const rows = parsed.rows.map(({ username, roleName }) => {
       const user = userByUsername.get(username);
@@ -936,9 +954,24 @@ router.post('/bulk-assign-roles/preview', upload.single('file'), async (req, res
 router.post('/bulk-assign-roles/apply', requireSystemRoleActor, async (req, res, next) => {
   try {
     const { pairs = [] } = req.body || {};
+    // Giới hạn CÙNG mức với file upload (MAX_IMPORT_ROWS) — pairs đến từ JSON
+    // thẳng từ client, không qua multer/giới hạn kích thước file như
+    // /preview, nên phải tự chặn ở đây (review phát hiện: body JSON lớn vẫn
+    // lọt qua giới hạn 2MB chung của express.json(), đủ chứa hàng chục nghìn
+    // cặp, có thể làm câu IN (...) bên dưới vượt giới hạn tham số của SQL
+    // Server).
+    if (pairs.length > ROLE_ASSIGN_MAX_ROWS) {
+      return res.status(400).json({ error: `Danh sách vượt giới hạn ${ROLE_ASSIGN_MAX_ROWS} cặp/lượt áp dụng — chia nhỏ rồi áp dụng nhiều lượt` });
+    }
+    // Number.isSafeInteger + giới hạn INT của SQL Server — parseInt() đơn
+    // thuần vẫn nhận "5abc" (cắt phần rác) và số vượt phạm vi INT (tràn khi
+    // bind @userId/@roleId, ném lỗi driver khó hiểu thay vì bỏ qua gọn cặp
+    // đó) — review phát hiện.
+    const SQL_INT_MAX = 2147483647;
     const validPairs = pairs
       .map(p => ({ userId: parseInt(p?.userId, 10), roleId: parseInt(p?.roleId, 10) }))
-      .filter(p => Number.isInteger(p.userId) && Number.isInteger(p.roleId));
+      .filter(p => Number.isInteger(p.userId) && Number.isInteger(p.roleId)
+        && p.userId > 0 && p.userId <= SQL_INT_MAX && p.roleId > 0 && p.roleId <= SQL_INT_MAX);
     if (!validPairs.length) return res.json({ count: 0 });
 
     const pool = await getPool('RP');
@@ -954,15 +987,30 @@ router.post('/bulk-assign-roles/apply', requireSystemRoleActor, async (req, res,
     const rolesResult = await rolesReq.query(`SELECT Id, IsSystemRole FROM app.Roles WHERE Id IN (${roleInClause})`);
     const isSystemRoleByRoleId = new Map(rolesResult.recordset.map(r => [r.Id, !!r.IsSystemRole]));
 
-    const existingResult = await pool.request().query('SELECT UserId, RoleId FROM app.UserRoles');
-    const existingKeys = new Set(existingResult.recordset.map(r => `${r.UserId}:${r.RoleId}`));
+    // Chỉ tra UserRoles của ĐÚNG userIds liên quan (không kéo toàn bộ bảng —
+    // review phát hiện, mirror tối ưu tương tự ở /preview phía trên).
+    const existingReq = pool.request();
+    const existingInClause = userIds.map((id, i) => { existingReq.input(`eu${i}`, sql.Int, id); return `@eu${i}`; }).join(', ');
+    const existingResult = await existingReq.query(`SELECT UserId, RoleId FROM app.UserRoles WHERE UserId IN (${existingInClause})`);
 
-    const toInsert = validPairs.filter(p => {
-      if (!authSourceByUserId.has(p.userId) || !isSystemRoleByRoleId.has(p.roleId)) return false;
-      if (existingKeys.has(`${p.userId}:${p.roleId}`)) return false;
-      if (isSystemRoleByRoleId.get(p.roleId) && authSourceByUserId.get(p.userId) !== 'local') return false;
-      return true;
-    });
+    // seenKeys bắt đầu từ các cặp ĐÃ có sẵn trong DB, rồi CẬP NHẬT DẦN ngay
+    // trong lúc duyệt validPairs — chặn CẢ 2 trường hợp trùng: (1) cặp đã có
+    // sẵn trong DB (existingResult), VÀ (2) file/client gửi TRÙNG LẶP cùng 1
+    // cặp nhiều lần trong CHÍNH lượt này (review phát hiện lỗi thật: thiếu vế
+    // (2) trước đây khiến INSERT thứ 2 của cùng 1 cặp đụng UNIQUE constraint
+    // PK_UserRoles, ném lỗi giữa transaction, làm ROLLBACK TOÀN BỘ lượt kể cả
+    // các cặp hợp lệ khác — "mỗi dòng 1 username" của file gốc không hề loại
+    // trùng, xem lib/roleAssignmentImport.js).
+    const seenKeys = new Set(existingResult.recordset.map(r => `${r.UserId}:${r.RoleId}`));
+    const toInsert = [];
+    for (const p of validPairs) {
+      if (!authSourceByUserId.has(p.userId) || !isSystemRoleByRoleId.has(p.roleId)) continue;
+      const key = `${p.userId}:${p.roleId}`;
+      if (seenKeys.has(key)) continue;
+      if (isSystemRoleByRoleId.get(p.roleId) && authSourceByUserId.get(p.userId) !== 'local') continue;
+      seenKeys.add(key);
+      toInsert.push(p);
+    }
     if (!toInsert.length) return res.json({ count: 0 });
 
     const tx = new sql.Transaction(pool);
