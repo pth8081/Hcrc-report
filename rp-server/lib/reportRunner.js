@@ -286,8 +286,44 @@ async function runDefinition(definition, filterValues, pagination) {
   assignSttIfPresent(projectedRows, columns);
   return {
     columns, rows: projectedRows,
-    columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null
+    columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null,
+    periodLabel: buildDirectDbPeriodLabel(definition, filterValues)
   };
+}
+
+// buildDirectDbPeriodLabel (bản 12.19, theo yêu cầu người dùng — "tiêu đề
+// các báo cáo đều phải thể hiện lấy từ khoảng thời gian nào đến khoảng
+// thời gian nào") — ĐA SỐ báo cáo SourceType='directDb' (không có runner
+// riêng) KHÔNG tự trả `periodLabel` nào — ReportsPage.jsx ĐÃ SẴN hiện
+// `result.periodLabel` ngay dưới tiêu đề (xem rp-server/lib/doanhThuMtdKeHoachRunner.js
+// và các runner khác đã làm từ bản 11.35), nhưng chỉ ÁP DỤNG cho vài chục
+// báo cáo có runner riêng — phần LỚN báo cáo 'directDb' (đi thẳng qua
+// hàm này) chưa có, khiến người xem KHÔNG biết chắc dữ liệu đang xem lấy
+// từ ngày nào tới ngày nào nếu không tự nhớ lại bộ lọc vừa gõ.
+//
+// CHỈ tính khi có bộ lọc "dateRange" ĐÃ ĐƯỢC CHỌN GIÁ TRỊ THẬT (không tự
+// suy ra "hôm nay" khi bỏ trống như resolveRequestedRange() ở
+// lib/compositeReportRunner.js dùng cho token "{ngayBaoCao}" — Ý NGHĨA
+// KHÁC HẲN: bỏ trống bộ lọc ở ĐÂY nghĩa là "KHÔNG lọc theo ngày, hiện MỌI
+// dữ liệu", không phải "mặc định hôm nay", xem reportEngine.js:buildFilterConditions()
+// — tự bịa "hôm nay" ở đây sẽ hiện SAI, nói dối người xem là báo cáo chỉ
+// có dữ liệu hôm nay trong khi thật ra là TOÀN BỘ).
+//
+// BỎ QUA nếu definition.title đã có token "{ngayBaoCao}" — tiêu đề TĨNH đó
+// (sau khi routes/reports.js:POST /:reportId/run SỬA bản 12.19 cũng resolve
+// lại theo filters thật) đã hiện đúng ngày rồi, periodLabel thêm vào sẽ
+// LẶP LẠI thông tin (vd "Báo cáo ngày 04/12/2026 — Khoảng ngày: 04/12/2026").
+function buildDirectDbPeriodLabel(definition, filterValues) {
+  if (typeof definition.title === 'string' && definition.title.includes('{ngayBaoCao}')) return null;
+  const dateRangeFilter = (definition.filters || []).find(f => f.type === 'dateRange');
+  if (!dateRangeFilter) return null;
+  const value = filterValues[dateRangeFilter.field];
+  if (!value || typeof value !== 'object' || (!value.from && !value.to)) return null;
+  const fmt = (iso) => { const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
+  if (value.from && value.to) {
+    return value.from === value.to ? `Dữ liệu ngày ${fmt(value.from)}` : `Dữ liệu từ ${fmt(value.from)} đến ${fmt(value.to)}`;
+  }
+  return value.from ? `Dữ liệu từ ${fmt(value.from)}` : `Dữ liệu đến ${fmt(value.to)}`;
 }
 
 // buildGrandTotalRow (bản 11.73, theo yêu cầu người dùng — "cho tôi thêm

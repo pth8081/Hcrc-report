@@ -522,6 +522,25 @@ router.post('/:reportId/run', async (req, res, next) => {
     if (definition.summaryCards) {
       result = { ...result, summaryCards: computeSummaryCards(definition, result.rows) };
     }
+    // resolveTitleWithDate() (bản 12.19, theo yêu cầu người dùng — "tiêu đề
+    // báo cáo phải thể hiện đúng khoảng thời gian") — SỬA LỖI THẬT: trước
+    // đây "{ngayBaoCao}" trong definition.title CHỈ được thay bằng ngày
+    // THẬT lúc XUẤT Excel/PDF (POST /:reportId/export bên dưới, dùng ĐÚNG
+    // filters vừa gửi) — còn XEM TRÊN WEB thì frontend (ReportsPage.jsx)
+    // chỉ tải definition.title MỘT LẦN DUY NHẤT lúc mở báo cáo (GET
+    // /:reportId, filters={} rỗng -> mặc định "hôm nay"), KHÔNG tự tải lại
+    // khi người dùng đổi "Khoảng ngày báo cáo" rồi bấm "Lọc" — tiêu đề
+    // trên web ĐỨNG YÊN mãi ở ngày hôm MỞ TRANG, dù bảng bên dưới đã đổi
+    // đúng theo bộ lọc mới (SAI, có thể gây hiểu nhầm ngày dữ liệu). Tính
+    // LẠI mỗi lần (KHÔNG cache cùng `result` ở trên — rẻ, chỉ ghép chuỗi,
+    // không truy vấn gì) rồi trả thêm field `displayTitle` — ReportsPage.jsx
+    // ĐÃ SẴN `displayResult?.displayTitle || definition.title` nên tự hiện
+    // ĐÚNG ngay, không cần sửa gì ở frontend. KHÔNG ghi đè nếu runner đã tự
+    // trả displayTitle riêng (vd "BRG Weekly Post — <tên chiến dịch>").
+    if (!result.displayTitle) {
+      const resolvedTitle = resolveTitleWithDate(definition.title, filters, '/');
+      if (resolvedTitle !== definition.title) result = { ...result, displayTitle: resolvedTitle };
+    }
     res.json(result);
   } catch (err) { next(err); }
 });
