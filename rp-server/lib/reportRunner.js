@@ -4,6 +4,7 @@
 // cáo qua email theo lịch cũng cần chạy đúng logic này, không phải chỉ khi
 // có request HTTP từ rp-user).
 const { sql, getPool } = require('../db');
+const { formatDateVN } = require('./reportTitleDate');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { runReport, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
 const { runApiReport } = require('./apiReportClient');
@@ -286,8 +287,52 @@ async function runDefinition(definition, filterValues, pagination) {
   assignSttIfPresent(projectedRows, columns);
   return {
     columns, rows: projectedRows,
-    columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null
+    columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null,
+    periodLabel: buildDirectDbPeriodLabel(definition, filterValues)
   };
+}
+
+// buildDirectDbPeriodLabel (bản 12.19, theo yêu cầu người dùng — "tiêu đề
+// các báo cáo đều phải thể hiện lấy từ khoảng thời gian nào đến khoảng
+// thời gian nào") — ĐA SỐ báo cáo SourceType='directDb' (không có runner
+// riêng) KHÔNG tự trả `periodLabel` nào — ReportsPage.jsx ĐÃ SẴN hiện
+// `result.periodLabel` ngay dưới tiêu đề (xem rp-server/lib/doanhThuMtdKeHoachRunner.js
+// và các runner khác đã làm từ bản 11.35), nhưng chỉ ÁP DỤNG cho vài chục
+// báo cáo có runner riêng — phần LỚN báo cáo 'directDb' (đi thẳng qua
+// hàm này) chưa có, khiến người xem KHÔNG biết chắc dữ liệu đang xem lấy
+// từ ngày nào tới ngày nào nếu không tự nhớ lại bộ lọc vừa gõ.
+//
+// CHỈ tính khi có bộ lọc "dateRange" ĐÃ ĐƯỢC CHỌN GIÁ TRỊ THẬT (không tự
+// suy ra "hôm nay" khi bỏ trống như resolveRequestedRange() ở
+// lib/compositeReportRunner.js dùng cho token "{ngayBaoCao}" — Ý NGHĨA
+// KHÁC HẲN: bỏ trống bộ lọc ở ĐÂY nghĩa là "KHÔNG lọc theo ngày, hiện MỌI
+// dữ liệu", không phải "mặc định hôm nay", xem reportEngine.js:buildFilterConditions()
+// — tự bịa "hôm nay" ở đây sẽ hiện SAI, nói dối người xem là báo cáo chỉ
+// có dữ liệu hôm nay trong khi thật ra là TOÀN BỘ).
+//
+// BỎ QUA nếu định nghĩa đã dùng token "{ngayBaoCao}" ở `exportTitle` — ĐÚNG
+// NƠI token này THẬT SỰ được khai (xem scripts/seedBanBuonChiTietReport.js,
+// seedLdtdHcrcReports.js... — TOÀN BỘ báo cáo dùng token đều khai ở
+// `exportTitle`, KHÔNG BAO GIỜ ở `definition.title` tĩnh, xem
+// routes/reports.js:POST /:reportId/export — `titleSource =
+// runnerDisplayTitle || definition.exportTitle || definition.title`). LỖI
+// ĐÃ SỬA (phát hiện qua review độc lập): kiểm tra nhầm `definition.title`
+// (không bao giờ chứa token trong thực tế) khiến guard này KHÔNG BAO GIỜ
+// chặn được — periodLabel vẫn bị tính rồi NỐI THÊM vào `resolvedTitle` ở
+// routes/reports.js dòng `displayTitle = periodLabel ? ... resolvedTitle
+// ... : resolvedTitle` khi xuất Excel/PDF, LẶP LẠI ngày 2 LẦN, 2 ĐỊNH DẠNG
+// khác nhau (vd "...ngày 04/12/2026 — Dữ liệu ngày 04/12/2026").
+function buildDirectDbPeriodLabel(definition, filterValues) {
+  const titleWithToken = definition.exportTitle || definition.title;
+  if (titleWithToken?.includes('{ngayBaoCao}')) return null;
+  const dateRangeFilter = (definition.filters || []).find(f => f.type === 'dateRange');
+  if (!dateRangeFilter) return null;
+  const value = filterValues[dateRangeFilter.field];
+  if (!value || typeof value !== 'object' || (!value.from && !value.to)) return null;
+  if (value.from && value.to) {
+    return value.from === value.to ? `Dữ liệu ngày ${formatDateVN(value.from, '/')}` : `Dữ liệu từ ${formatDateVN(value.from, '/')} đến ${formatDateVN(value.to, '/')}`;
+  }
+  return value.from ? `Dữ liệu từ ${formatDateVN(value.from, '/')}` : `Dữ liệu đến ${formatDateVN(value.to, '/')}`;
 }
 
 // buildGrandTotalRow (bản 11.73, theo yêu cầu người dùng — "cho tôi thêm

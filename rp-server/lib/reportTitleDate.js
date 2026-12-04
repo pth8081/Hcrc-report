@@ -53,4 +53,4 @@ function resolveExportFileBaseName(exportFileCode, filterValues, fallbackBaseNam
     : `${exportFileCode}-${formatDateCompact(from)}-${formatDateCompact(to)}`;
 }
 
-module.exports = { resolveTitleWithDate, resolveExportFileBaseName };
+module.exports = { resolveTitleWithDate, resolveExportFileBaseName, formatDateVN };

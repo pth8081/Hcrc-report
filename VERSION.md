@@ -52,6 +52,28 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.19 — Thêm "khoảng thời gian dữ liệu" (periodLabel) cho báo cáo 'directDb' có bộ lọc ngày
+
+Theo yêu cầu người dùng — "tiêu đề các báo cáo đều phải thể hiện lấy từ
+khoảng thời gian nào đến khoảng thời gian nào là quy tắc chung", áp dụng
+TOÀN BỘ hệ thống (không riêng báo cáo nào) — bước đầu cho nhóm báo cáo
+`SourceType='directDb'` (không có runner riêng, phần LỚN số báo cáo của
+hệ thống): nhánh `directDb` dùng chung trong `lib/reportRunner.js` nay
+tự tính thêm `periodLabel` (vd "Dữ liệu từ 01/08/2026 đến 04/12/2026")
+từ bộ lọc `dateRange` của chính báo cáo đó (nếu có) — ReportsPage.jsx đã
+sẵn hiện field này ngay dưới tiêu đề từ bản 11.35 (dùng cho nhóm báo cáo
+"theo tuần"/BRG Weekly Post), không cần sửa gì ở frontend. KHÔNG tự suy
+ra "hôm nay" khi bỏ trống bộ lọc (bỏ trống nghĩa là "không lọc theo
+ngày, hiện mọi dữ liệu", không phải "hôm nay"). BỎ QUA báo cáo đã có
+`exportTitle` chứa token "{ngayBaoCao}" (tiêu đề xuất Excel/PDF của
+nhóm báo cáo này đã tự hiện đúng ngày qua token đó rồi, tránh lặp lại
+2 lần ở tiêu đề xuất file).
+
+**CHƯA XONG — chỉ Phần 1/2 của việc nhỏ**: còn ~14 báo cáo dùng runner
+riêng (vd Chân dung khách hàng, Push Sale, Cảnh báo bất thường, Mua
+hàng, Tồn kho/Voucher...) CHƯA có `periodLabel` — sẽ bổ sung dần ở các
+bản sau, từng runner một.
+
 ## 12.18 — Đổi nhãn cột "N-1" → "Y-1" (Month/Year, đúng chuẩn tiếng Anh)
 
 Theo yêu cầu người dùng — "M" (Month) đã đúng chuẩn tiếng Anh, nhưng "N"
