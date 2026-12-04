@@ -63,7 +63,7 @@ const { formatDateVN } = require('./reportTitleDate');
 // BỎ QUA khi `exportTitle` đã dùng token "{ngayBaoCao}" (CẢ 2 báo cáo dùng
 // runner này, xem scripts/seedDoanhThuTongHopHcrcReport.js, ĐỀU khai token
 // này) — tránh lặp lại ngày.
-function buildPeriodLabel(definition, dayFrom, monthFrom, monthTo, yearFrom, yearTo) {
+function buildPeriodLabel(definition, { dayFrom, monthFrom, monthTo, yearFrom, yearTo }) {
   const titleWithToken = definition.exportTitle || definition.title;
   if (titleWithToken?.includes('{ngayBaoCao}')) return null;
   return `Ngày: ${formatDateVN(dayFrom, '/')} · Tháng: ${formatDateVN(monthFrom, '/')} - ${formatDateVN(monthTo, '/')} · Năm: ${formatDateVN(yearFrom, '/')} - ${formatDateVN(yearTo, '/')}`;
@@ -770,7 +770,7 @@ async function runDoanhThuTongHopHcrcReport(definition, filterValues) {
     rows: groupedRows,
     columnGroups: buildColumnGroups(labels),
     columnSuperGroups: null,
-    periodLabel: buildPeriodLabel(definition, dayFrom, monthFrom, monthTo, yearFrom, yearTo)
+    periodLabel: buildPeriodLabel(definition, { dayFrom, monthFrom, monthTo, yearFrom, yearTo })
   };
 }
 

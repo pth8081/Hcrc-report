@@ -53,4 +53,33 @@ function resolveExportFileBaseName(exportFileCode, filterValues, fallbackBaseNam
     : `${exportFileCode}-${formatDateCompact(from)}-${formatDateCompact(to)}`;
 }
 
-module.exports = { resolveTitleWithDate, resolveExportFileBaseName, formatDateVN };
+// buildDateRangeFilterPeriodLabel (bản 12.22, theo yêu cầu người dùng —
+// "tiêu đề các báo cáo đều phải thể hiện khoảng thời gian") — DÙNG CHUNG
+// cho BẤT KỲ runner nào lọc theo 1 field kiểu "dateRange" khai trong
+// `definition.filters` và coi "bỏ trống bộ lọc" = "không lọc theo ngày,
+// hiện mọi dữ liệu" (KHÁC resolveRequestedRange() ở trên, dùng cho token
+// "{ngayBaoCao}", LUÔN mặc định "hôm nay" khi bỏ trống — 2 Ý NGHĨA KHÁC
+// HẲN NHAU, không dùng lẫn). Tách ra từ lib/reportRunner.js (bản 12.19,
+// nhánh 'directDb') sau khi review độc lập bản 12.21 phát hiện
+// lib/purchaseOrderRunner.js chép lại NGUYÊN VĂN đúng hàm này — gộp về 1
+// nơi DUY NHẤT, dùng chung cho CẢ 2 (và bất kỳ runner tương tự nào sau
+// này), tránh sửa 1 nơi quên sửa nơi kia.
+//
+// BỎ QUA nếu `exportTitle` (hoặc `title` nếu không có exportTitle) đã dùng
+// token "{ngayBaoCao}" — tiêu đề xuất Excel/PDF của báo cáo đó đã tự hiện
+// đúng ngày qua token rồi, thêm periodLabel sẽ LẶP LẠI ngày 2 LẦN, 2 ĐỊNH
+// DẠNG khác nhau.
+function buildDateRangeFilterPeriodLabel(definition, filterValues) {
+  const titleWithToken = definition.exportTitle || definition.title;
+  if (titleWithToken?.includes(TITLE_DATE_TOKEN)) return null;
+  const dateRangeFilter = (definition.filters || []).find(f => f.type === 'dateRange');
+  if (!dateRangeFilter) return null;
+  const value = filterValues[dateRangeFilter.field];
+  if (!value || typeof value !== 'object' || (!value.from && !value.to)) return null;
+  if (value.from && value.to) {
+    return value.from === value.to ? `Dữ liệu ngày ${formatDateVN(value.from, '/')}` : `Dữ liệu từ ${formatDateVN(value.from, '/')} đến ${formatDateVN(value.to, '/')}`;
+  }
+  return value.from ? `Dữ liệu từ ${formatDateVN(value.from, '/')}` : `Dữ liệu đến ${formatDateVN(value.to, '/')}`;
+}
+
+module.exports = { resolveTitleWithDate, resolveExportFileBaseName, formatDateVN, buildDateRangeFilterPeriodLabel };
