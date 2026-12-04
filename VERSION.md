@@ -52,6 +52,36 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.21 — Thêm "khoảng thời gian dữ liệu" (periodLabel) cho 9 báo cáo dùng runner riêng
+
+Tiếp nối bản 12.19 (Phần 1/2 — nhóm báo cáo `directDb` dùng chung) — Phần
+3/3: thêm `periodLabel` cho 9 runner riêng có khái niệm khoảng ngày rõ
+ràng: `compositeReportRunner.js` (ÁP DỤNG CHUNG cho TOÀN BỘ báo cáo
+`SourceType='composite'`), `customerProfileRunner.js` ("Chân dung khách
+hàng" — báo cáo gốc khiến người dùng phát hiện ra vấn đề này),
+`pushSaleRunner.js`, `voucherThuHoiRunner.js`, `purchaseOrderRunner.js`
+(6 báo cáo "Mua hàng"), `nganhHangBrgRunner.js` (2 báo cáo "Doanh thu
+theo ngành hàng"), `doanhThuTongHopHcrcRunner.js` (2 báo cáo "Doanh thu
+tổng hợp"), `dioNganhHangRunner.js`, `topSellingZeroStockRunner.js`. Mọi
+báo cáo đã có sẵn `exportTitle` dùng token "{ngayBaoCao}" (tiêu đề xuất
+Excel/PDF tự hiện đúng ngày) được BỎ QUA periodLabel để tránh lặp lại
+ngày 2 lần, 2 định dạng khác nhau.
+
+**Chủ động KHÔNG làm** (xác nhận không có khái niệm "khoảng ngày" để
+hiện): `coreZeroStockRunner.js`/`stockAlertRunner.js`/
+`stockThresholdRunner.js` (3 báo cáo tồn kho đều tính "tại thời điểm hiện
+tại", không có bộ lọc ngày). `brgWeeklyPostRunner.js` không cần sửa — chỉ
+điều phối sang 5 runner "BRG Weekly Post" đã có periodLabel từ bản 11.35.
+`anomalyAlertRunner.js` (Cảnh báo bất thường) KHÔNG đi qua ReportsPage.jsx
+— là job nội bộ gửi email riêng, không dùng cơ chế periodLabel này (có
+thể cải thiện riêng nội dung email báo khoảng ngày so sánh sau, nếu cần).
+
+**Review độc lập phát hiện 1 lỗi trùng lặp code thật** (không phải lỗi
+hành vi) — sửa ngay: `lib/purchaseOrderRunner.js` ban đầu CHÉP LẠI NGUYÊN
+VĂN hàm `buildDirectDbPeriodLabel()` đã có ở `lib/reportRunner.js` — gộp
+về 1 hàm dùng chung `buildDateRangeFilterPeriodLabel()` tại
+`lib/reportTitleDate.js`, cả 2 nơi cùng gọi lại.
+
 ## 12.20 — SỬA LỖI THẬT: file mẫu + file xuất lại "Chỉ tiêu Doanh thu MTD theo kế hoạch" thiếu 7 cột tuỳ chọn
 
 **Phát hiện qua người dùng** — tải file mẫu `sales-targets-doanhthu-mtd`
