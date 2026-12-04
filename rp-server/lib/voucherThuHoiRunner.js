@@ -131,7 +131,23 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
     });
   }
 
+  // Dòng "Tổng cộng" (bản 12.9, theo yêu cầu người dùng — "đếm số lượng
+  // [giao dịch] là bao nhiêu, giá trị giao dịch là bao nhiêu") — cộng dồn
+  // trên TOÀN BỘ `rows` (TRƯỚC khi applyDisplayCap() cắt hiển thị web),
+  // KHÔNG phải chỉ phần hiện ra — mirror đúng appendGrandTotal() ở
+  // lib/purchaseOrderRunner.js (cùng lý do: "Tổng cộng" sai nếu chỉ cộng
+  // vài trăm dòng đầu). Đặt TRƯỚC assignSttIfPresent() — hàm đó tự để
+  // trống STT cho dòng __isSubtotal, không đánh số nhầm dòng Tổng.
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
+  if (rows.length) {
+    const tongGiaTri = rows.reduce((sum, r) => sum + (typeof r.giaTri === 'number' ? r.giaTri : 0), 0);
+    cappedRows.push({
+      soGiaoDich: `Tổng cộng (${rows.length.toLocaleString('vi-VN')} giao dịch)`,
+      giaTri: tongGiaTri,
+      __isSubtotal: true,
+      __isGrandTotal: true
+    });
+  }
   assignSttIfPresent(cappedRows, columns);
   return { columns, rows: cappedRows, warnings };
 }
