@@ -31,6 +31,16 @@ export default function UsersPage() {
   const [infoForm, setInfoForm] = useState({ fullName: '', email: '', phone: '', department: '', position: '', workLocation: '', allowMultipleSessions: false });
   const [savingInfo, setSavingInfo] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  // "Kích hoạt hàng loạt (Excel)" (bản mới, theo yêu cầu người dùng) — bật
+  // IsActive=1 cho nhiều tài khoản cùng lúc từ 1 file Excel 1 cột Username,
+  // chủ yếu dùng NGAY SAU "Đồng bộ tài khoản" ở trên (tài khoản mới luôn
+  // IsActive=0, xem rp-server/routes/users.js). KHÔNG phải modal (chỉ cần
+  // mở/đóng 1 khối trên trang, không phải hộp thoại nổi — không áp dụng quy
+  // ước Portal của CLAUDE.md).
+  const [showBulkActivate, setShowBulkActivate] = useState(false);
+  const [bulkActivatePreview, setBulkActivatePreview] = useState(null);
+  const [uploadingBulkActivate, setUploadingBulkActivate] = useState(false);
+  const [applyingBulkActivate, setApplyingBulkActivate] = useState(false);
   const [resettingPasswordFor, setResettingPasswordFor] = useState(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -119,6 +129,38 @@ export default function UsersPage() {
       alert(msg);
       reload();
     } catch (err) { setError(err.message); } finally { setSyncing(false); }
+  }
+
+  // "Kích hoạt hàng loạt (Excel)" — xem trước (đọc thuần, không ghi gì) rồi
+  // phải bấm "Xác nhận kích hoạt" mới thật sự ghi (xem
+  // rp-server/routes/users.js:POST /system/users/bulk-activate/apply).
+  async function handleBulkActivateFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    setBulkActivatePreview(null);
+    const formData = new FormData();
+    formData.append('file', file);
+    setUploadingBulkActivate(true);
+    try {
+      const result = await api.upload('/system/users/bulk-activate/preview', formData);
+      setBulkActivatePreview(result);
+    } catch (err) { setError(err.message); } finally { setUploadingBulkActivate(false); }
+  }
+
+  async function confirmBulkActivate() {
+    const toActivate = bulkActivatePreview?.rows.filter(r => r.matched && !r.currentlyActive) || [];
+    if (!toActivate.length) return;
+    setError('');
+    setApplyingBulkActivate(true);
+    try {
+      const result = await api.post('/system/users/bulk-activate/apply', { userIds: toActivate.map(r => r.userId) });
+      alert(`Đã kích hoạt ${result.count} tài khoản.`);
+      setBulkActivatePreview(null);
+      setShowBulkActivate(false);
+      reload();
+    } catch (err) { setError(err.message); } finally { setApplyingBulkActivate(false); }
   }
 
   function openInfoEditor(user) {
@@ -299,7 +341,58 @@ export default function UsersPage() {
 
       {me?.isSystemRole && (
         <div className="inline-form">
-          <button type="button" onClick={syncAccounts} disabled={syncing}>{syncing ? 'Đang đồng bộ...' : 'Đồng bộ tài khoản (HCRC Workspace)'}</button>
+          <button type="button" onClick={syncAccounts} disabled={syncing}>{syncing ? 'Đang đồng bộ...' : 'Đồng bộ tài khoản (HCRC Workspace)'}</button>{' '}
+          <button type="button" onClick={() => setShowBulkActivate(v => !v)}>
+            {showBulkActivate ? 'Đóng kích hoạt hàng loạt' : 'Kích hoạt hàng loạt (Excel)'}
+          </button>
+        </div>
+      )}
+
+      {me?.isSystemRole && showBulkActivate && (
+        <div>
+          <p className="form-hint">
+            Tải lên file Excel có cột "Username" (mã nhân viên) — mỗi dòng 1 username, các cột khác
+            bị bỏ qua. Dùng để kích hoạt nhanh nhiều tài khoản vừa được "Đồng bộ tài khoản" tạo
+            (mặc định chưa cho phép kết nối) mà không cần bấm "Cho phép kết nối" từng dòng.
+          </p>
+          <input type="file" accept=".xlsx" onChange={handleBulkActivateFile} disabled={uploadingBulkActivate} />
+          {uploadingBulkActivate && <span className="form-hint">Đang tải lên...</span>}
+
+          {bulkActivatePreview && (
+            <div className="import-result">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Username</th><th>Họ tên</th><th>Trạng thái hiện tại</th><th>Kết quả</th></tr>
+                </thead>
+                <tbody>
+                  {bulkActivatePreview.rows.map((r, i) => (
+                    <tr key={i}>
+                      <td>{r.username}</td>
+                      <td>{r.fullName || '—'}</td>
+                      <td>{r.matched ? (r.currentlyActive ? 'Hoạt động' : 'Chưa cho phép kết nối') : '—'}</td>
+                      <td>
+                        {!r.matched
+                          ? <span style={{ color: '#b3261e', fontWeight: 700 }}>Không thấy Username</span>
+                          : (r.currentlyActive ? 'Không đổi (đã hoạt động)' : 'Sẽ kích hoạt')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="inline-actions">
+                <button
+                  type="button"
+                  onClick={confirmBulkActivate}
+                  disabled={applyingBulkActivate || bulkActivatePreview.rows.filter(r => r.matched && !r.currentlyActive).length === 0}
+                >
+                  {applyingBulkActivate
+                    ? 'Đang kích hoạt...'
+                    : `Xác nhận kích hoạt (${bulkActivatePreview.rows.filter(r => r.matched && !r.currentlyActive).length})`}
+                </button>
+                <button type="button" onClick={() => setBulkActivatePreview(null)}>Huỷ</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

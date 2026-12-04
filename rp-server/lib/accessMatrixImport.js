@@ -1,0 +1,96 @@
+// lib/accessMatrixImport.js — Xuất/nhập lại "Ma trận phân quyền báo cáo
+// riêng" (tab "Theo Người dùng (quyền riêng)" ở
+// rp-user/src/modules/system/permissions/PermissionMatrixPage.jsx) — khuôn
+// file: header Username/Họ tên rồi 1 cột/báo cáo (tiêu đề = ĐÚNG
+// app.ReportCatalog.Title), ô giao giữa 1 người dùng và 1 báo cáo có giá trị
+// (bất kỳ chuỗi/số không rỗng, không bắt buộc đúng 'x') = CÓ quyền riêng
+// (app.UserReportAccess) — mirror cùng tinh thần parse-thuần-không-đụng-DB
+// của lib/stockAlertThresholdsUpload.js (route gọi DB riêng, truyền kết quả
+// vào đây). File XUẤT RA cũng CHÍNH LÀ file mẫu nhập lại (đã điền sẵn trạng
+// thái hiện tại) — không có endpoint mẫu trống riêng, xem
+// routes/users.js:POST /system/users/access-matrix/export.
+const ExcelJS = require('exceljs');
+const { guardZipBombSize } = require('./fileSignature');
+
+const MAX_IMPORT_ROWS = 2000;
+const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
+const USERNAME_HEADER = 'Username';
+const FULLNAME_HEADER = 'Họ tên';
+
+// users = [{Id, Username, FullName}], reports = [{ReportId, Title, Domain}]
+// (ĐÚNG thứ tự đã sắp — xem routes/users.js:loadAccessMatrixData(), cùng
+// nguồn dữ liệu/thứ tự với lưới web), accessByUserId = { [userId]: Set<ReportId> }.
+async function buildAccessMatrixExportFile(users, reports, accessByUserId) {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Ma trận quyền báo cáo');
+  const headerRow = sheet.addRow([USERNAME_HEADER, FULLNAME_HEADER, ...reports.map(r => r.Title)]);
+  headerRow.font = { bold: true };
+  for (const user of users) {
+    const granted = accessByUserId[user.Id] || new Set();
+    sheet.addRow([user.Username, user.FullName, ...reports.map(r => (granted.has(r.ReportId) ? 'x' : ''))]);
+  }
+  sheet.columns.forEach((col, i) => { col.width = i < 2 ? 22 : 18; });
+  return workbook.xlsx.writeBuffer();
+}
+
+// reportCatalog = [{reportId, title}] CỦA ĐÚNG lúc này (route tự truy vấn
+// fresh rồi truyền vào) — hàm này CHỈ parse, KHÔNG đụng DB (giữ tách biệt
+// đúng tinh thần lib/stockAlertThresholdsUpload.js: DB matching luôn ở
+// route, lib chỉ lo đọc file).
+async function parseAccessMatrixImportFile(buffer, reportCatalog) {
+  guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+  const sheet = workbook.worksheets[0];
+  if (!sheet) throw new Error('File không có sheet nào');
+  if (sheet.rowCount > MAX_IMPORT_ROWS) {
+    throw new Error(`File có ${sheet.rowCount} dòng, vượt giới hạn ${MAX_IMPORT_ROWS} dòng/lượt nhập — chia nhỏ file rồi nhập nhiều lượt`);
+  }
+
+  const titleToReportId = new Map(reportCatalog.map(r => [r.title, r.reportId]));
+
+  const headers = [];
+  sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => {
+    headers[colNumber] = String(cell.value ?? '').trim();
+  });
+  const usernameCol = headers.indexOf(USERNAME_HEADER);
+  if (usernameCol === -1) throw new Error(`File thiếu cột bắt buộc "${USERNAME_HEADER}"`);
+
+  // Cột KHÔNG phải Username/Họ tên và KHÔNG khớp đúng Title báo cáo nào
+  // hiện có -> unknownColumns (danh sách CẤP FILE, không phải lỗi từng
+  // dòng) — bỏ qua hẳn khi đọc giá trị tick, không cố đoán.
+  const colReportId = new Map();
+  const unknownColumns = [];
+  headers.forEach((header, colIndex) => {
+    if (!header || header === USERNAME_HEADER || header === FULLNAME_HEADER) return;
+    const reportId = titleToReportId.get(header);
+    if (reportId) colReportId.set(colIndex, reportId);
+    else unknownColumns.push(header);
+  });
+
+  const rows = [];
+  const rowErrors = [];
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    let hasAnyValue = false;
+    row.eachCell({ includeEmpty: false }, () => { hasAnyValue = true; });
+    if (!hasAnyValue) return; // dòng trống bỏ qua
+
+    const username = String(row.getCell(usernameCol).value ?? '').trim();
+    if (!username) { rowErrors.push(`Dòng ${rowNumber}: thiếu Username`); return; }
+
+    // "Tick" = bất kỳ chuỗi không rỗng hoặc số khác 0 — KHÔNG bắt buộc
+    // đúng chữ 'x' (dễ nhầm khi người dùng gõ tay/copy dữ liệu từ nơi khác).
+    const reportIds = [];
+    for (const [colIndex, reportId] of colReportId) {
+      const value = row.getCell(colIndex).value;
+      const ticked = typeof value === 'number' ? value !== 0 : !!String(value ?? '').trim();
+      if (ticked) reportIds.push(reportId);
+    }
+    rows.push({ username, reportIds });
+  });
+
+  return { rows, unknownColumns, rowErrors };
+}
+
+module.exports = { buildAccessMatrixExportFile, parseAccessMatrixImportFile, MAX_IMPORT_ROWS };

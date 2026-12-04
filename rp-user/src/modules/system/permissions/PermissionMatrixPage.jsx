@@ -22,7 +22,7 @@
 // trên client, bấm 1 ô chỉ cần tính lại mảng đầy đủ của hàng đó rồi gọi
 // LẠI ĐÚNG route cũ, không cần thêm route "sửa 1 ô" riêng ở backend.
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { api } from '../../../lib/api';
+import { api, downloadFile } from '../../../lib/api';
 
 function groupReportsByDomain(reports) {
   const groups = [];
@@ -234,8 +234,131 @@ function DashboardMatrix() {
   );
 }
 
+// UserMatrixImportExportTools — "Xuất Excel"/"Nhập Excel" riêng cho tab
+// "Theo Người dùng (quyền riêng)" (bản mới, theo yêu cầu người dùng) —
+// file xuất ra CŨNG CHÍNH LÀ file mẫu nhập lại (đã điền sẵn trạng thái hiện
+// tại, xem routes/users.js:POST /system/users/access-matrix/export). Nhập
+// lại CHỈ xem trước (import-preview, không ghi gì) rồi phải bấm "Xác nhận
+// áp dụng" mới thật sự ghi (import-apply) — không âm thầm ghi ngay khi vừa
+// chọn file. `onApplied` — báo cho PermissionMatrixPage biết để làm mới
+// ĐÚNG lưới `ReportMatrix` của tab này (xem usersMatrixRefreshKey bên dưới).
+function UserMatrixImportExportTools({ onApplied }) {
+  const [error, setError] = useState('');
+  const [exportingMatrix, setExportingMatrix] = useState(false);
+  const [importingPreview, setImportingPreview] = useState(false);
+  const [matrixImportPreview, setMatrixImportPreview] = useState(null);
+  const [applyingMatrix, setApplyingMatrix] = useState(false);
+
+  async function exportMatrix() {
+    setError('');
+    setExportingMatrix(true);
+    try {
+      await downloadFile('/system/users/access-matrix/export', {}, 'ma-tran-phan-quyen-bao-cao.xlsx');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setExportingMatrix(false);
+    }
+  }
+
+  async function handleFileChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // cho chọn lại ĐÚNG file đó lần nữa nếu cần (vd sau khi sửa lại file rồi upload lại)
+    if (!file) return;
+    setError('');
+    setMatrixImportPreview(null);
+    const formData = new FormData();
+    formData.append('file', file);
+    setImportingPreview(true);
+    try {
+      const result = await api.upload('/system/users/access-matrix/import-preview', formData);
+      setMatrixImportPreview(result);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setImportingPreview(false);
+    }
+  }
+
+  const matchedRows = matrixImportPreview ? matrixImportPreview.rows.filter(r => r.matched) : [];
+
+  async function confirmApply() {
+    if (!matchedRows.length) return;
+    setError('');
+    setApplyingMatrix(true);
+    try {
+      const entries = matchedRows.map(r => ({ userId: r.userId, reportIds: r.reportIds }));
+      const result = await api.post('/system/users/access-matrix/import-apply', { entries });
+      let msg = `Đã áp dụng cho ${result.applied} người dùng.`;
+      if (result.failed?.length) {
+        const usernameByUserId = new Map(matrixImportPreview.rows.map(r => [r.userId, r.username]));
+        msg += ` Lỗi ở ${result.failed.length} người dùng: ${result.failed.map(f => `${usernameByUserId.get(f.userId) || f.userId} (${f.error})`).join('; ')}`;
+      }
+      alert(msg);
+      setMatrixImportPreview(null);
+      onApplied();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setApplyingMatrix(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="inline-actions">
+        <button type="button" onClick={exportMatrix} disabled={exportingMatrix}>
+          {exportingMatrix ? 'Đang xuất...' : '⬇ Xuất Excel'}
+        </button>
+        <input type="file" accept=".xlsx" onChange={handleFileChange} disabled={importingPreview} />
+        {importingPreview && <span className="form-hint">Đang tải lên...</span>}
+      </div>
+      {error && <p className="form-error">{error}</p>}
+      {matrixImportPreview && (
+        <div className="import-result">
+          {matrixImportPreview.unknownColumns?.length > 0 && (
+            <p className="form-hint">
+              Bỏ qua {matrixImportPreview.unknownColumns.length} cột không khớp tên báo cáo nào hiện có: {matrixImportPreview.unknownColumns.join(', ')}
+            </p>
+          )}
+          {matrixImportPreview.rowErrors?.length > 0 && (
+            <ul>{matrixImportPreview.rowErrors.map((e, i) => <li key={i} className="form-error">{e}</li>)}</ul>
+          )}
+          <table className="data-table">
+            <thead>
+              <tr><th>Username</th><th>Họ tên</th><th>Số báo cáo được tick</th><th>Kết quả</th></tr>
+            </thead>
+            <tbody>
+              {matrixImportPreview.rows.map((r, i) => (
+                <tr key={i}>
+                  <td>{r.username}</td>
+                  <td>{r.fullName || '—'}</td>
+                  <td>{r.reportIds.length}</td>
+                  <td>{r.matched ? 'Sẽ cập nhật' : <span style={{ color: '#b3261e', fontWeight: 700 }}>Không thấy Username</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="inline-actions">
+            <button type="button" onClick={confirmApply} disabled={applyingMatrix || matchedRows.length === 0}>
+              {applyingMatrix ? 'Đang áp dụng...' : `Xác nhận áp dụng (${matchedRows.length} người dùng)`}
+            </button>
+            <button type="button" onClick={() => setMatrixImportPreview(null)}>Huỷ</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function PermissionMatrixPage() {
   const [tab, setTab] = useState('roles');
+  // usersMatrixRefreshKey — bump sau khi "Nhập Excel" áp dụng xong để buộc
+  // ReportMatrix của tab "Theo Người dùng" REMOUNT (đổi key -> React tạo lại
+  // từ đầu -> useEffect tải lại đúng /access-matrix) — reload() hiện đang
+  // SỐNG BÊN TRONG ReportMatrix, không lifting state lên đây được dễ dàng
+  // hơn cách này.
+  const [usersMatrixRefreshKey, setUsersMatrixRefreshKey] = useState(0);
 
   return (
     <div>
@@ -260,7 +383,9 @@ export default function PermissionMatrixPage() {
             Quyền ở đây CỘNG THÊM vào quyền theo vai trò đang giữ, không thay thế — giống hệt nút
             "Gán quyền riêng" ở trang "Người dùng", chỉ xem được tổng quan nhiều người cùng lúc.
           </p>
+          <UserMatrixImportExportTools onApplied={() => setUsersMatrixRefreshKey(k => k + 1)} />
           <ReportMatrix
+            key={usersMatrixRefreshKey}
             rowsLabel="người dùng"
             loadUrl="/system/users/access-matrix"
             saveUrlFor={(id) => `/system/users/${id}/report-access`}

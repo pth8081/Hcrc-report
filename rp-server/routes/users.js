@@ -3,6 +3,7 @@
 // xoá cứng sẽ mất dấu vết nhật ký của chính người đó đã từng làm gì.
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const multer = require('multer');
 const { sql, getPool } = require('../db');
 const { requireAuth, requireMenuAccess, requireSystemRoleActor } = require('../lib/auth');
 const { invalidateUser, getUserContext } = require('../lib/permissions');
@@ -11,9 +12,58 @@ const { logAction } = require('../lib/auditLog');
 const { fetchDirectory } = require('../lib/hcrcWorkspaceClient');
 const { loadDiemStkMapping } = require('../lib/diemStkMapping');
 const { resolveMaDiemForDepartment } = require('../lib/departmentStoreMapping');
+const { hasZipSignature, guardZipBombSize } = require('../lib/fileSignature');
+const { buildAccessMatrixExportFile, parseAccessMatrixImportFile } = require('../lib/accessMatrixImport');
+const { parseUsernameListFile } = require('../lib/usernameListImport');
 
 const router = express.Router();
 router.use(requireAuth, requireMenuAccess('system-permissions'));
+
+// upload — dùng chung cho MỌI route nhận file .xlsx ở file này (ma trận
+// quyền báo cáo riêng + kích hoạt hàng loạt) — mirror ĐÚNG cấu hình multer
+// của routes/stockAlertThresholdsUpload.js (memoryStorage, 10MB, chỉ .xlsx —
+// fileFilter chỉ soi đuôi file, lớp kiểm tra chữ ký ZIP thật nằm ở
+// hasZipSignature()/guardZipBombSize() trong từng route bên dưới).
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = /\.xlsx$/i.test(file.originalname);
+    cb(ok ? null : new Error('Chỉ nhận file .xlsx'), ok);
+  }
+});
+
+// replaceUserReportAccess() — tách ra từ PUT /:id/report-access (bản dưới)
+// để dùng LẠI ở POST /access-matrix/import-apply (nhập hàng loạt từ Excel) —
+// ĐÚNG 1 giao dịch DELETE-rồi-INSERT, không viết lại logic 2 lần.
+async function replaceUserReportAccess(pool, userId, reportIds) {
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
+  try {
+    await new sql.Request(tx).input('id', sql.Int, userId).query('DELETE FROM app.UserReportAccess WHERE UserId = @id');
+    for (const reportId of reportIds) {
+      await new sql.Request(tx)
+        .input('id', sql.Int, userId)
+        .input('reportId', sql.VarChar(80), reportId)
+        .query('INSERT INTO app.UserReportAccess (UserId, ReportId) VALUES (@id, @reportId)');
+    }
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback().catch(() => {});
+    throw err;
+  }
+}
+
+// loadAccessMatrixData() — tách ra từ GET /access-matrix (bản dưới) để dùng
+// LẠI ở POST /access-matrix/export (xuất file Excel đúng ma trận hiện có) —
+// 1 nguồn dữ liệu duy nhất, tránh lặp lại 3 câu SQL ở 2 nơi rồi lệch nhau
+// dần theo thời gian.
+async function loadAccessMatrixData(pool) {
+  const users = await pool.request().query('SELECT Id, Username, FullName FROM app.Users ORDER BY FullName');
+  const reports = await pool.request().query('SELECT ReportId, Title, Domain FROM app.ReportCatalog ORDER BY Domain, Title');
+  const access = await pool.request().query('SELECT UserId, ReportId FROM app.UserReportAccess');
+  return { users: users.recordset, reports: reports.recordset, access: access.recordset };
+}
 
 // requireSystemRoleActor (lib/auth.js) CHẶT hơn requireMenuAccess
 // ('system-permissions') ở trên (menu đó có thể được cấp cho user KHÔNG
@@ -289,18 +339,137 @@ router.get('/:id/access', async (req, res, next) => {
 router.get('/access-matrix', async (req, res, next) => {
   try {
     const pool = await getPool('RP');
-    const users = await pool.request().query('SELECT Id, Username, FullName FROM app.Users ORDER BY FullName');
-    const reports = await pool.request().query('SELECT ReportId, Title, Domain FROM app.ReportCatalog ORDER BY Domain, Title');
-    const access = await pool.request().query('SELECT UserId, ReportId FROM app.UserReportAccess');
+    const { users, reports, access } = await loadAccessMatrixData(pool);
     const accessByUser = {};
-    for (const row of access.recordset) {
+    for (const row of access) {
       (accessByUser[row.UserId] ||= []).push(row.ReportId);
     }
     res.json({
-      users: users.recordset.map(u => ({ id: u.Id, username: u.Username, fullName: u.FullName })),
-      reports: reports.recordset.map(r => ({ reportId: r.ReportId, title: r.Title, domain: r.Domain || '' })),
+      users: users.map(u => ({ id: u.Id, username: u.Username, fullName: u.FullName })),
+      reports: reports.map(r => ({ reportId: r.ReportId, title: r.Title, domain: r.Domain || '' })),
       access: accessByUser
     });
+  } catch (err) { next(err); }
+});
+
+// Xuất Excel ma trận quyền báo cáo riêng (bản mới, theo yêu cầu người dùng —
+// tab "Theo Người dùng (quyền riêng)" ở PermissionMatrixPage.jsx) — file này
+// CŨNG CHÍNH LÀ file mẫu nhập lại (đã điền sẵn trạng thái hiện tại), không
+// có endpoint mẫu trống riêng. Chỉ cần quyền xem menu 'system-permissions'
+// (giống GET /access-matrix ở trên — thao tác ĐỌC, không ghi gì).
+//
+// POST (không phải GET dù đây là đọc thuần) — rp-user/src/lib/api.js:
+// downloadFile() luôn gửi POST (khớp quy ước các trang xuất file khác của
+// rp-user, vd routes/departmentStoreMapping.js:/export) — ĐÂY LÀ ĐIỂM KHÁC
+// SO VỚI SPEC BAN ĐẦU (ghi "GET /system/users/access-matrix/export"), đổi
+// sang POST để tái dùng ĐÚNG helper downloadFile() đã có sẵn ở frontend
+// thay vì viết thêm 1 cơ chế tải file khác chỉ cho riêng route này.
+router.post('/access-matrix/export', async (req, res, next) => {
+  try {
+    const pool = await getPool('RP');
+    const { users, reports, access } = await loadAccessMatrixData(pool);
+
+    // 2 báo cáo trùng Title -> không phân biệt được cột nào ứng với báo cáo
+    // nào khi NHẬP LẠI (import-preview khớp theo đúng Title) — chặn sớm,
+    // báo rõ tên trùng, không âm thầm sinh file mẫu không dùng lại được.
+    const titleCounts = new Map();
+    for (const r of reports) titleCounts.set(r.Title, (titleCounts.get(r.Title) || 0) + 1);
+    const duplicateTitles = [...titleCounts.entries()].filter(([, c]) => c > 1).map(([t]) => t);
+    if (duplicateTitles.length) {
+      return res.status(400).json({
+        error: `Có báo cáo trùng tên trong danh mục, không xuất được file ma trận (trùng tên gây nhầm lẫn khi nhập lại): ${duplicateTitles.join(', ')}`
+      });
+    }
+
+    const accessByUserId = {};
+    for (const row of access) (accessByUserId[row.UserId] ||= new Set()).add(row.ReportId);
+
+    const buffer = await buildAccessMatrixExportFile(users, reports, accessByUserId);
+    res.attachment('ma-tran-phan-quyen-bao-cao.xlsx');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(buffer);
+  } catch (err) { next(err); }
+});
+
+// Xem trước file nhập lại (KHÔNG ghi DB) — chỉ cần quyền xem menu
+// 'system-permissions', giống route export ở trên (đọc thuần/parse file,
+// chưa đụng gì tới quyền thật của ai).
+router.post('/access-matrix/import-preview', upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Thiếu file (.xlsx)' });
+    if (!hasZipSignature(req.file.buffer)) {
+      return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
+    }
+    try {
+      guardZipBombSize(req.file.buffer, 200 * 1024 * 1024);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+
+    const pool = await getPool('RP');
+    const reportsResult = await pool.request().query('SELECT ReportId, Title FROM app.ReportCatalog');
+    const reportCatalog = reportsResult.recordset.map(r => ({ reportId: r.ReportId, title: r.Title }));
+
+    let parsed;
+    try {
+      parsed = await parseAccessMatrixImportFile(req.file.buffer, reportCatalog);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    const { rows, unknownColumns, rowErrors } = parsed;
+
+    // FullName TRONG FILE chỉ mang tính thông tin (cột "Họ tên") — khớp
+    // người dùng LUÔN theo Username, FullName hiển thị lại ở đây LÀ GIÁ TRỊ
+    // THẬT đang có trong app.Users (không phải giá trị đọc từ file), theo
+    // đúng yêu cầu "Họ tên NEVER used for matching".
+    const usersResult = await pool.request().query('SELECT Id, Username, FullName FROM app.Users');
+    const userByUsername = new Map(usersResult.recordset.map(u => [u.Username, u]));
+
+    const resultRows = rows.map(row => {
+      const user = userByUsername.get(row.username);
+      return {
+        username: row.username,
+        fullName: user ? user.FullName : null,
+        matched: !!user,
+        reportIds: row.reportIds,
+        userId: user ? user.Id : null
+      };
+    });
+
+    res.json({ reportColumns: reportCatalog, unknownColumns, rowErrors, rows: resultRows });
+  } catch (err) { next(err); }
+});
+
+// Áp dụng thật (ghi DB) — THAO TÁC NHẠY CẢM, bản hàng loạt của ĐÚNG
+// PUT /:id/report-access ở dưới (cùng mức requireSystemRoleActor — thiếu
+// chặn này sẽ là lỗ hổng leo thang quyền vượt qua route đơn đã chặn).
+router.post('/access-matrix/import-apply', requireSystemRoleActor, async (req, res, next) => {
+  try {
+    const { entries = [] } = req.body || {};
+    const pool = await getPool('RP');
+    let applied = 0;
+    const failed = [];
+    for (const entry of entries) {
+      const userId = parseInt(entry?.userId, 10);
+      if (!Number.isInteger(userId)) { failed.push({ userId: entry?.userId ?? null, error: 'userId không hợp lệ' }); continue; }
+      try {
+        // Re-check NGAY TẠI LÚC ÁP DỤNG — không tin nguyên trạng thái
+        // "matched" client gửi lên (có thể user đã bị xoá/đổi giữa lúc xem
+        // preview và lúc bấm xác nhận).
+        const existing = await pool.request().input('id', sql.Int, userId).query('SELECT Id FROM app.Users WHERE Id = @id');
+        if (!existing.recordset.length) { failed.push({ userId, error: 'Người dùng không còn tồn tại' }); continue; }
+        await replaceUserReportAccess(pool, userId, Array.isArray(entry.reportIds) ? entry.reportIds : []);
+        invalidateUser(userId);
+        applied++;
+      } catch (err) {
+        failed.push({ userId, error: err.message });
+      }
+    }
+    await logAction(req, {
+      module: 'Phân quyền', actionType: 'NHAP_MA_TRAN_QUYEN_BAO_CAO',
+      description: `Nhập Excel ma trận quyền báo cáo riêng: áp dụng cho ${applied} người dùng`
+    });
+    res.json({ applied, failed });
   } catch (err) { next(err); }
 });
 
@@ -311,21 +480,7 @@ router.put('/:id/report-access', requireSystemRoleActor, async (req, res, next) 
   try {
     const { reportIds = [] } = req.body || {};
     const pool = await getPool('RP');
-    const tx = new sql.Transaction(pool);
-    await tx.begin();
-    try {
-      await new sql.Request(tx).input('id', sql.Int, req.params.id).query('DELETE FROM app.UserReportAccess WHERE UserId = @id');
-      for (const reportId of reportIds) {
-        await new sql.Request(tx)
-          .input('id', sql.Int, req.params.id)
-          .input('reportId', sql.VarChar(80), reportId)
-          .query('INSERT INTO app.UserReportAccess (UserId, ReportId) VALUES (@id, @reportId)');
-      }
-      await tx.commit();
-    } catch (err) {
-      await tx.rollback().catch(() => {});
-      throw err;
-    }
+    await replaceUserReportAccess(pool, req.params.id, reportIds);
     invalidateUser(parseInt(req.params.id, 10));
     await logAction(req, { module: 'Phân quyền', actionType: 'GAN_QUYEN_BAO_CAO_CA_NHAN', targetObject: req.params.id, description: `Cập nhật quyền báo cáo riêng của người dùng #${req.params.id}` });
     res.json({ ok: true });
@@ -564,6 +719,72 @@ router.post('/sync', requireSystemRoleActor, async (req, res, next) => {
     }
     next(err);
   }
+});
+
+// "Kích hoạt hàng loạt (Excel)" (bản mới, theo yêu cầu người dùng) — bật
+// IsActive=1 cho nhiều tài khoản cùng lúc từ 1 file Excel 1 cột Username,
+// chủ yếu dùng NGAY SAU "Đồng bộ tài khoản" (POST /sync ở trên — tài khoản
+// mới luôn IsActive=0). Xem trước (đọc thuần, menu-access only).
+router.post('/bulk-activate/preview', upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Thiếu file (.xlsx)' });
+    if (!hasZipSignature(req.file.buffer)) {
+      return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
+    }
+    try {
+      guardZipBombSize(req.file.buffer, 200 * 1024 * 1024);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+
+    let parsed;
+    try {
+      parsed = await parseUsernameListFile(req.file.buffer);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+
+    const pool = await getPool('RP');
+    const usersResult = await pool.request().query('SELECT Id, Username, FullName, IsActive FROM app.Users');
+    const userByUsername = new Map(usersResult.recordset.map(u => [u.Username, u]));
+
+    const rows = parsed.usernames.map(username => {
+      const user = userByUsername.get(username);
+      return {
+        username,
+        fullName: user ? user.FullName : null,
+        currentlyActive: user ? !!user.IsActive : null,
+        matched: !!user,
+        userId: user ? user.Id : null
+      };
+    });
+    res.json({ rows });
+  } catch (err) { next(err); }
+});
+
+// Áp dụng thật — THAO TÁC NHẠY CẢM (mở quyền kết nối cho nhiều tài khoản
+// cùng lúc), cùng mức requireSystemRoleActor với PUT /:id (route đơn thực
+// sự lật IsActive hôm nay) — bản hàng loạt của CHÍNH route đó không được
+// lỏng hơn. CHỈ set IsActive=1, KHÔNG gọi revokeSessions (mirror đúng
+// toggleActive()/PUT /:id ở trên — revoke chỉ cần khi KHOÁ, không cần khi
+// MỞ KHOÁ).
+router.post('/bulk-activate/apply', requireSystemRoleActor, async (req, res, next) => {
+  try {
+    const { userIds = [] } = req.body || {};
+    const pool = await getPool('RP');
+    let count = 0;
+    for (const rawId of userIds) {
+      const id = parseInt(rawId, 10);
+      if (!Number.isInteger(id)) continue;
+      const result = await pool.request().input('id', sql.Int, id).query('UPDATE app.Users SET IsActive = 1 WHERE Id = @id');
+      if (result.rowsAffected[0]) {
+        invalidateUser(id);
+        count++;
+      }
+    }
+    await logAction(req, { module: 'Phân quyền', actionType: 'KICH_HOAT_HANG_LOAT', description: `Kích hoạt hàng loạt qua Excel: ${count} tài khoản` });
+    res.json({ count });
+  } catch (err) { next(err); }
 });
 
 module.exports = router;
