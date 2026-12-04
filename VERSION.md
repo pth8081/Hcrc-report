@@ -52,7 +52,25 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
-## 12.16 — SỬA LỖI THẬT: dòng Tổng hiện ở đầu bảng gây hiểu nhầm "không có" + "chọn nhiều rồi xoá không ăn thua" ở 16 trang CRUD
+## 12.17 — SỬA LỖI THẬT: "Báo cáo Push Sale" sheet "Recap" thiếu cột %so Kế hoạch + sai thứ tự cột
+
+Người dùng gửi ĐÚNG file mẫu thật của đơn vị, yêu cầu đối chiếu lại cột
+báo cáo "Báo cáo Push Sale" — sheet "Recap (theo Ngành hàng)" (bản 12.4)
+xác nhận 2 lỗi thật:
+1. THIẾU hẳn 2 cột "% Doanh số M so Kế hoạch"/"% Lợi nhuận M so Kế
+   hoạch" — trước đó chỉ so Thực đạt M với M-1/N-1, bỏ sót đối chiếu với
+   CHÍNH kế hoạch đã đặt ra (mất ý nghĩa "đạt bao nhiêu % kế hoạch").
+2. SAI thứ tự cột — file mẫu gom đủ 3 cột `%` (so Kế hoạch/so M-1/so
+   N-1) liền ngay trong khối "Doanh số"/"Lợi nhuận" của nó, bản cũ tách
+   riêng 3 cột `%Doanh số` ra cuối bảng.
+
+Đã sửa: thêm 2 cột còn thiếu (công thức = Thực đạt M ÷ Kế hoạch, mirror
+ĐÚNG `%SL Thực hiện/KH` đã có ở sheet "Theo mã hàng"), sắp lại ĐÚNG thứ
+tự theo file mẫu, đổi nhãn 3 cột ("dự kiến" → "kế hoạch" theo đúng file
+mẫu). Sheet "Theo mã hàng" đối chiếu ĐÚNG 100% với file mẫu, không cần
+sửa.
+
+## 12.16 — SỬA LỖI THẬT: dòng Tổng hiện ở đầu bảng gây hiểu nhầm "không có" + "chọn nhiều rồi xoá không ăn thua" ở 22 trang CRUD (6 etl-admin + 10 rp-user + 6 api-admin)
 
 **Phần 1 — Dòng Tổng đổi xuống cuối bảng**: người dùng báo cáo "Theo dõi
 doanh thu MTD theo kế hoạch" và "Doanh thu ngành hàng theo MTD" trông như

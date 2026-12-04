@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.17 — SỬA LỖI THẬT: "Báo cáo Push Sale" sheet "Recap" thiếu cột %so Kế hoạch + sai thứ tự cột
+
+**Bối cảnh**: xem VERSION.md mục 12.17 — chỉ sửa code, không đổi schema
+CSDL.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (nạp `lib/pushSaleRunner.js` đã sửa).
+
+**Kiểm tra**: mở "Báo cáo Push Sale" → sheet "Recap (theo Ngành hàng)" —
+phải thấy đủ 2 cột mới "% Doanh số M so Kế hoạch"/"% Lợi nhuận M so Kế
+hoạch" nằm ngay trong khối Doanh số/Lợi nhuận (không còn tách riêng 3
+cột %Doanh số ra cuối bảng như trước), nhãn cột "Doanh số kế hoạch"/"Lợi
+nhuận kế hoạch"/"% Lợi nhuận KH" (không còn "dự kiến").
+
 ## 12.16 — SỬA LỖI THẬT: dòng Tổng hiện ở đầu bảng gây hiểu nhầm "không có" + "chọn nhiều rồi xoá không ăn thua" ở 22 trang CRUD
 
 **Bối cảnh**: xem VERSION.md mục 12.16 — 2 lỗi thật người dùng báo cáo,
