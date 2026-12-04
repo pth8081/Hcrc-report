@@ -142,7 +142,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
   if (rows.length) {
     const tongGiaTri = rows.reduce((sum, r) => sum + (typeof r.giaTri === 'number' ? r.giaTri : 0), 0);
     cappedRows.push({
-      soGiaoDich: `Tổng cộng (${rows.length.toLocaleString('vi-VN')} giao dịch)`,
+      soGiaoDich: `Tổng cộng (${rows.length.toLocaleString('en-US')} giao dịch)`,
       giaTri: tongGiaTri,
       __isSubtotal: true,
       __isGrandTotal: true
