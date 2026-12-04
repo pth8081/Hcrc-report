@@ -12,7 +12,7 @@ const { logAction } = require('../lib/auditLog');
 const { fetchDirectory } = require('../lib/hcrcWorkspaceClient');
 const { loadDiemStkMapping } = require('../lib/diemStkMapping');
 const { resolveMaDiemForDepartment } = require('../lib/departmentStoreMapping');
-const { hasZipSignature, guardZipBombSize } = require('../lib/fileSignature');
+const { hasZipSignature } = require('../lib/fileSignature');
 const { buildAccessMatrixExportFile, parseAccessMatrixImportFile } = require('../lib/accessMatrixImport');
 const { parseUsernameListFile } = require('../lib/usernameListImport');
 
@@ -23,7 +23,9 @@ router.use(requireAuth, requireMenuAccess('system-permissions'));
 // quyền báo cáo riêng + kích hoạt hàng loạt) — mirror ĐÚNG cấu hình multer
 // của routes/stockAlertThresholdsUpload.js (memoryStorage, 10MB, chỉ .xlsx —
 // fileFilter chỉ soi đuôi file, lớp kiểm tra chữ ký ZIP thật nằm ở
-// hasZipSignature()/guardZipBombSize() trong từng route bên dưới).
+// hasZipSignature() trong từng route bên dưới — guardZipBombSize() đã
+// chạy trong lib/accessMatrixImport.js và lib/usernameListImport.js, không
+// gọi trùng ở route nữa, xem chú thích tại 2 route import-preview).
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
@@ -781,17 +783,21 @@ router.post('/bulk-activate/preview', upload.single('file'), async (req, res, ne
 router.post('/bulk-activate/apply', requireSystemRoleActor, async (req, res, next) => {
   try {
     const { userIds = [] } = req.body || {};
+    const validIds = userIds.map(id => parseInt(id, 10)).filter(id => Number.isInteger(id));
+    if (!validIds.length) return res.json({ count: 0 });
+
+    // 1 câu UPDATE ... WHERE Id IN (...) thay vì lặp UPDATE từng dòng một
+    // (review phát hiện khi mirror sang etl: lặp round-trip riêng cho mỗi
+    // Id, có thể lên tới MAX_IMPORT_ROWS=2000 lượt/yêu cầu, giữ slot pool
+    // kết nối lâu không cần thiết) — mirror đúng mẫu inClause đã dùng ở
+    // PUT /:id/roles phía trên trong CHÍNH file này.
     const pool = await getPool('RP');
-    let count = 0;
-    for (const rawId of userIds) {
-      const id = parseInt(rawId, 10);
-      if (!Number.isInteger(id)) continue;
-      const result = await pool.request().input('id', sql.Int, id).query('UPDATE app.Users SET IsActive = 1 WHERE Id = @id');
-      if (result.rowsAffected[0]) {
-        invalidateUser(id);
-        count++;
-      }
-    }
+    const request = pool.request();
+    const inClause = validIds.map((id, i) => { request.input(`id${i}`, sql.Int, id); return `@id${i}`; }).join(', ');
+    const result = await request.query(`UPDATE app.Users SET IsActive = 1 OUTPUT INSERTED.Id WHERE Id IN (${inClause})`);
+    const count = result.recordset.length;
+    for (const row of result.recordset) invalidateUser(row.Id);
+
     await logAction(req, { module: 'Phân quyền', actionType: 'KICH_HOAT_HANG_LOAT', description: `Kích hoạt hàng loạt qua Excel: ${count} tài khoản` });
     res.json({ count });
   } catch (err) { next(err); }

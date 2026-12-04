@@ -495,18 +495,25 @@ router.post('/bulk-activate/preview', requireMenuEdit('users'), upload.single('f
 router.post('/bulk-activate/apply', requireMenuEdit('users'), async (req, res, next) => {
   try {
     const { ids = [] } = req.body || {};
-    if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ error: 'Thiếu ids (danh sách Id tài khoản cần kích hoạt)' });
+    // Lọc Id không phải số nguyên hợp lệ TRƯỚC khi vào SQL — tránh 1 phần
+    // tử lạ (vd client gửi nhầm "abc") làm NÉM LỖI giữa chừng (review phát
+    // hiện: trước đây không lọc, 1 Id hỏng làm hỏng NGUYÊN batch dù các Id
+    // khác hợp lệ, trong khi bản rp-server song song đã lọc đúng).
+    const validIds = ids.map(id => parseInt(id, 10)).filter(id => Number.isInteger(id));
+    if (!validIds.length) return res.status(400).json({ error: 'Thiếu ids (danh sách Id tài khoản cần kích hoạt)' });
 
+    // 1 câu UPDATE ... WHERE Id IN (...) thay vì lặp UPDATE từng dòng một
+    // (review phát hiện: lặp round-trip riêng cho mỗi Id, có thể lên tới
+    // MAX_IMPORT_ROWS=2000 lượt/yêu cầu, giữ slot pool kết nối lâu không
+    // cần thiết) — mirror đúng mẫu inClause đã dùng ở PUT /:id/roles phía
+    // trên trong CHÍNH file này.
     const pool = await getPool('ADMIN');
-    let count = 0;
-    for (const id of ids) {
-      const result = await pool.request().input('id', sql.Int, id)
-        .query('UPDATE admin.AdminUsers SET IsActive = 1 OUTPUT INSERTED.Id WHERE Id = @id');
-      if (result.recordset.length) {
-        invalidateUser(id);
-        count++;
-      }
-    }
+    const request = pool.request();
+    const inClause = validIds.map((id, i) => { request.input(`id${i}`, sql.Int, id); return `@id${i}`; }).join(', ');
+    const result = await request.query(`UPDATE admin.AdminUsers SET IsActive = 1 OUTPUT INSERTED.Id WHERE Id IN (${inClause})`);
+    const count = result.recordset.length;
+    for (const row of result.recordset) invalidateUser(row.Id);
+
     await logAction(req, { module: 'Phân quyền', actionType: 'KICH_HOAT_HANG_LOAT', description: `Kích hoạt hàng loạt ${count} tài khoản (từ danh sách Excel)` });
     res.json({ count });
   } catch (err) { next(err); }
