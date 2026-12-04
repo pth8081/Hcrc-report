@@ -260,19 +260,25 @@ function parseStaleHistoryGuardError(err) {
 // CHỈ job "Lịch sử" gặp lỗi này, job "Live" (seedVoucherThuHoiSync.js)
 // không gặp.
 //
-// SỬA: chuẩn hoá .trim().toUpperCase() cho entityKey — chỉ ảnh hưởng tới
-// CHÍNH giá trị dùng để SO SÁNH/GỘP TRÙNG ở đây, KHÔNG đổi giá trị
-// entityCode THẬT được lưu vào CSDL (map.set() vẫn giữ nguyên object `r`
-// gốc, nơi gọi UI vẫn hiện đúng Mã thẻ như nguồn trả về — xem
-// lib/voucherThuHoiRunner.js:maThe). An toàn cho MỌI domain khác dùng
-// chung hàm này (STK_ID/BU_ID... thường đã thuần số/hoa sẵn, chuẩn hoá
-// không đổi hành vi) — chỉ thật sự "gộp thêm" khi 2 dòng khác biệt ĐÚNG ở
-// hoa/thường/khoảng trắng đuôi, mà bản thân SQL Server cũng coi 2 dòng đó
-// là 1 (gộp ở đây chỉ là làm sớm hơn, tránh lỗi, không gộp sai).
+// SỬA: chuẩn hoá .trimEnd().toUpperCase() cho entityKey — CHỈ bỏ khoảng
+// trắng ĐUÔI (ĐÚNG quy tắc ANSI padding của SQL Server, KHÔNG dùng .trim()
+// bỏ CẢ khoảng trắng ĐẦU — phát hiện qua review độc lập: khoảng trắng ĐẦU
+// vẫn được SQL Server coi là KHÁC NHAU thật khi so sánh CHAR/VARCHAR,
+// .trim() sẽ gộp NHẦM 2 dòng SQL Server coi là 2 thực thể khác nhau,
+// mất dữ liệu ÂM THẦM — case này hiếm nhưng CHAR(12)/VARCHAR không loại
+// trừ được). Chỉ ảnh hưởng tới CHÍNH giá trị dùng để SO SÁNH/GỘP TRÙNG ở
+// đây, KHÔNG đổi giá trị entityCode THẬT được lưu vào CSDL (map.set() vẫn
+// giữ nguyên object `r` gốc, nơi gọi UI vẫn hiện đúng Mã thẻ như nguồn
+// trả về — xem lib/voucherThuHoiRunner.js:maThe). An toàn cho MỌI domain
+// khác dùng chung hàm này (STK_ID/BU_ID... thường đã thuần số/hoa sẵn,
+// chuẩn hoá không đổi hành vi) — chỉ thật sự "gộp thêm" khi 2 dòng khác
+// biệt ĐÚNG ở hoa/thường/khoảng trắng đuôi, mà bản thân SQL Server cũng
+// coi 2 dòng đó là 1 (gộp ở đây chỉ là làm sớm hơn, tránh lỗi, không gộp
+// sai).
 function dedupeByBusinessKey(rows) {
   const map = new Map();
   for (const r of rows) {
-    const entityKey = r.entityCode === null || r.entityCode === undefined ? '\u0000' : String(r.entityCode).trim().toUpperCase();
+    const entityKey = r.entityCode === null || r.entityCode === undefined ? '\u0000' : String(r.entityCode).trimEnd().toUpperCase();
     const dateKey = (r.eventDate instanceof Date ? r.eventDate : new Date(r.eventDate)).toISOString().slice(0, 10);
     map.set(`${r.sourceSystem}|${r.domain}|${entityKey}|${dateKey}`, r);
   }
