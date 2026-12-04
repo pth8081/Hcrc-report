@@ -226,9 +226,37 @@ app.use('/admin/sales-targets-nganhhang-dt-ldtd', createSalesTargetsRouter(
 // "để trống MaSieuThi" dù domain này BẮT BUỘC điền MaSieuThi và KHÔNG hề
 // có khái niệm ngành hàng — xem chú thích đầy đủ
 // lib/salesTargetsImport.js:buildGenericTemplate()).
+//
+// SỬA LỖI THẬT (bản 12.20, phát hiện qua người dùng tải lại file mẫu —
+// "sao thiếu cột") — danh sách targetColumns ở ĐÂY trước đây CHỈ có
+// `ChiTieuDoanhThu`, dù `lib/doanhThuMtdKeHoachRunner.js` (từ bản 11.52)
+// ĐÃ ĐỌC thêm 7 cột TUỲ CHỌN khác (xem bảng đầy đủ ở
+// rp-server/bc-doanhthu-mtd-ke-hoach.md mục 2d) — vì CẢ file mẫu tải về
+// (buildGenericTemplate) LẪN file xuất lại dữ liệu đã nhập (buildGenericExport)
+// đều dùng CHUNG đúng 1 danh sách này (xem routes/admin/salesTargets.js),
+// thiếu cột ở đây gây ra 2 hậu quả: (1) file mẫu tải về thiếu hướng dẫn 7
+// cột tuỳ chọn, người nhập phải tự nhớ gõ đúng tên cột theo tài liệu; (2)
+// NGHIÊM TRỌNG HƠN — xuất lại dữ liệu ĐÃ NHẬP để xem/sửa cũng ÂM THẦM BỎ
+// MẤT 7 cột này (dù đã lưu đúng trong TargetsJson) — nếu người dùng tải
+// file xuất này về sửa 1 ô rồi NHẬP LẠI, 7 giá trị đã nhập trước đó (CTTV/
+// Horeca/Khách buôn/Chỉ tiêu Bán lẻ-B2B/Ước thực hiện) sẽ bị XOÁ MẤT (MERGE
+// ghi đè NGUYÊN VĂN TargetsJson theo đúng cột có trong file mới, xem
+// lib/salesTargetsImport.js:MERGE_TARGETS_SQL), không phải chỉ thiếu hiển
+// thị. Domain song song `sales-targets-doanhthu-nganhhang-mtd` (ngay dưới)
+// đã khai ĐỦ ngay từ đầu — domain này bị bỏ sót khi thêm 7 cột ở bản 11.52
+// (chỉ sửa runner, quên sửa danh sách targetColumns ở route).
 app.use('/admin/sales-targets-doanhthu-mtd', createSalesTargetsRouter(
   'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-mtd', undefined, 'generic',
-  [{ key: 'ChiTieuDoanhThu', sample: 2000000000 }],
+  [
+    { key: 'ChiTieuDoanhThu', sample: 2000000000 },
+    { key: 'ChiTieuBanLe', sample: 1500000000 },
+    { key: 'ChiTieuB2B', sample: 500000000 },
+    { key: 'CTTV', sample: 300000000 },
+    { key: 'Horeca', sample: 150000000 },
+    { key: 'KhachBuon', sample: 50000000 },
+    { key: 'UocThucHienBanLe', sample: 1600000000 },
+    { key: 'UocThucHienBanBuon', sample: 550000000 }
+  ],
   false, false
 ));
 // Chỉ tiêu "Doanh thu ngành hàng theo MTD" (bản 11.72, báo cáo vận hành

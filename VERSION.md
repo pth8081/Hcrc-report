@@ -52,6 +52,33 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.20 — SỬA LỖI THẬT: file mẫu + file xuất lại "Chỉ tiêu Doanh thu MTD theo kế hoạch" thiếu 7 cột tuỳ chọn
+
+**Phát hiện qua người dùng** — tải file mẫu `sales-targets-doanhthu-mtd`
+thấy chỉ có 3 cột (`MaSieuThi`/`Thang`/`ChiTieuDoanhThu`), hỏi lại có phải
+đã fix thêm cột ở bản 11.52 rồi không. Kiểm tra `etl/server.js` xác nhận:
+danh sách `genericTargetColumns` đăng ký cho route này CHỈ khai
+`ChiTieuDoanhThu`, dù `lib/doanhThuMtdKeHoachRunner.js` (từ bản 11.52) ĐÃ
+đọc thêm 7 cột tuỳ chọn khác (`ChiTieuBanLe`/`ChiTieuB2B`/`CTTV`/`Horeca`/
+`KhachBuon`/`UocThucHienBanLe`/`UocThucHienBanBuon`, xem
+`bc-doanhthu-mtd-ke-hoach.md` mục 2d) — bản 11.52 chỉ sửa runner, QUÊN
+cập nhật danh sách cột ở route đăng ký. Domain song song
+`sales-targets-doanhthu-nganhhang-mtd` đã khai đủ ngay từ đầu — chỉ domain
+này bị bỏ sót.
+
+**Hậu quả NẶNG hơn chỉ thiếu cột ở file mẫu** — vì file mẫu tải về VÀ file
+xuất lại dữ liệu ĐÃ NHẬP dùng CHUNG đúng 1 danh sách cột này: xuất lại dữ
+liệu đã nhập để xem/sửa cũng ÂM THẦM BỎ MẤT 7 cột đó (dù đã lưu đúng trong
+CSDL) — nếu người dùng tải file xuất này về sửa 1 ô rồi nhập lại, 7 giá
+trị đã nhập trước đó sẽ bị **XOÁ MẤT** (cơ chế MERGE ghi đè nguyên văn
+theo đúng cột có trong file mới nhập).
+
+**Đã sửa**: thêm đủ 7 cột còn thiếu vào `genericTargetColumns` của route
+`/admin/sales-targets-doanhthu-mtd` (`etl/server.js`) — ĐÚNG tên cột/thứ
+tự theo `bc-doanhthu-mtd-ke-hoach.md` mục 2d. Review độc lập xác nhận
+không ảnh hưởng dữ liệu đã nhập trước đó (cột thiếu trong CSDL cũ hiện
+rỗng khi xuất, không lỗi).
+
 ## 12.19 — Thêm "khoảng thời gian dữ liệu" (periodLabel) cho báo cáo 'directDb' có bộ lọc ngày
 
 Theo yêu cầu người dùng — "tiêu đề các báo cáo đều phải thể hiện lấy từ

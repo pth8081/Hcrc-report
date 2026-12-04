@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.20 — SỬA LỖI THẬT: file mẫu + file xuất lại "Chỉ tiêu Doanh thu MTD theo kế hoạch" thiếu 7 cột tuỳ chọn
+
+**Bối cảnh**: xem VERSION.md mục 12.20 — chỉ sửa code (`etl/server.js`),
+không đổi schema CSDL, không cần resync gì.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-etl` (nạp `etl/server.js` đã sửa).
+
+**Kiểm tra**: etl-admin → "Chỉ tiêu Doanh thu MTD theo kế hoạch" → Tải
+file mẫu → phải thấy đủ 10 cột (`MaSieuThi`/`Thang`/`ChiTieuDoanhThu`/
+`ChiTieuBanLe`/`ChiTieuB2B`/`CTTV`/`Horeca`/`KhachBuon`/
+`UocThucHienBanLe`/`UocThucHienBanBuon`). Nếu trước đây đã nhập dữ liệu
+có 7 cột này — tải "Xuất" lại, xác nhận các giá trị đã nhập trước đó vẫn
+hiện đúng (không bị mất).
+
 ## 12.19 — Thêm "khoảng thời gian dữ liệu" (periodLabel) cho báo cáo 'directDb' có bộ lọc ngày
 
 **Bối cảnh**: xem VERSION.md mục 12.19 — chỉ sửa code (`lib/reportRunner.js`,
