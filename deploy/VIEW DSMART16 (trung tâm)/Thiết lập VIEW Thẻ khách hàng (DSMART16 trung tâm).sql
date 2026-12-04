@@ -79,21 +79,45 @@
 USE DSMART16;
 GO
 
+-- ⚠️ ROW_NUMBER() khử trùng CARD_ID (bản 12.14, phát hiện qua review độc
+-- lập) — CRD_INFO có cột IDX (như STRANS có IDX cho "nhiều dòng/1
+-- TRANS_NUM") GỢI Ý CÓ THỂ có nhiều dòng/1 CARD_ID, nhưng CHƯA kiểm chứng
+-- được chắc chắn trên dữ liệu thật quy mô đầy đủ (chỉ xác nhận ĐÚNG 1
+-- CUST_ID cho đúng 1 mã thẻ mẫu lúc điều tra, không phải TOÀN BỘ 537.273
+-- dòng). Nếu KHÔNG khử trùng ở đây mà CRD_INFO thật sự có >1 dòng cho 1
+-- CARD_ID, VIEW sẽ nhân đôi dòng ra NGOÀI, và job ETL (ForceSinglePassExtract,
+-- KeepHistory=0 — xem etl/scripts/seedTheKhachHangSync.js) sẽ chọn NGẪU
+-- NHIÊN 1 trong các dòng trùng đó khi ghi vào dwh.ReportFacts (do đụng
+-- UNIQUE constraint SourceSystem+Domain+EntityCode+EventDate — xem
+-- etl/lib/upsert.js:dedupeByBusinessKey(), thắng/thua theo THỨ TỰ ĐỌC,
+-- KHÔNG có ORDER BY ở VIEW này nên không đoán trước được) — ÂM THẦM gán
+-- SAI khách hàng cho 1 mã thẻ, không có lỗi/cảnh báo gì để phát hiện. Khử
+-- trùng NGAY TẠI VIEW (ROW_NUMBER, chọn CUST_ID nhỏ nhất — tiêu chí tuỳ ý
+-- nhưng ỔN ĐỊNH/lặp lại được) để AN TOÀN bất kể CRD_INFO có trùng thật hay
+-- không — không cần biết trước câu trả lời vẫn đúng.
 CREATE OR ALTER VIEW dbo.vw_TheKhachHang AS
-SELECT
-    RTRIM(pc.CARD_ID)                AS CardId,
-    RTRIM(pc.CUST_ID)                AS CustId,
-    cu.CUST_NAME_U                   AS TenKhachHang,
-    COALESCE(NULLIF(RTRIM(cu.MOBI), ''), NULLIF(RTRIM(cu.PHONE), '')) AS SoDienThoai,
-    CAST(GETDATE() AS DATE)          AS EventDate
-FROM dbo.CRD_INFO pc
-JOIN dbo.CUSTOMER cu ON cu.CUST_ID = pc.CUST_ID
-WHERE pc.CARD_ID IS NOT NULL AND RTRIM(pc.CARD_ID) <> '';
+SELECT CardId, CustId, TenKhachHang, SoDienThoai, EventDate
+FROM (
+    SELECT
+        RTRIM(pc.CARD_ID)                AS CardId,
+        RTRIM(pc.CUST_ID)                AS CustId,
+        cu.CUST_NAME_U                    AS TenKhachHang,
+        COALESCE(NULLIF(RTRIM(cu.MOBI), ''), NULLIF(RTRIM(cu.PHONE), '')) AS SoDienThoai,
+        CAST(GETDATE() AS DATE)          AS EventDate,
+        ROW_NUMBER() OVER (PARTITION BY RTRIM(pc.CARD_ID) ORDER BY pc.CUST_ID) AS Rn
+    FROM dbo.CRD_INFO pc
+    JOIN dbo.CUSTOMER cu ON cu.CUST_ID = pc.CUST_ID
+    WHERE pc.CARD_ID IS NOT NULL AND RTRIM(pc.CARD_ID) <> ''
+) x
+WHERE Rn = 1;
 GO
 
 -- Kiểm tra nhanh sau khi tạo (kỳ vọng chạy DƯỚI VÀI GIÂY — nếu chậm, báo
 -- lại ngay, đừng chạy job ETL thật trước khi xác nhận):
 SELECT TOP 20 * FROM dbo.vw_TheKhachHang;
+-- Đối chiếu CardId KHÔNG trùng dòng nào (PHẢI 0 dòng — ROW_NUMBER() ở trên
+-- đã đảm bảo, câu này CHỈ để tự kiểm tra lại cho chắc):
+SELECT CardId, COUNT(*) AS SoLuong FROM dbo.vw_TheKhachHang GROUP BY CardId HAVING COUNT(*) > 1;
 -- Đối chiếu tỷ lệ JOIN THẬT với giao dịch gần đây (PHẢI gần 100%, KHÔNG
 -- chỉ kiểm tra VIEW chạy được — xem bài học ở trên):
 SELECT
@@ -104,3 +128,8 @@ LEFT JOIN dbo.vw_TheKhachHang v ON v.CardId = RTRIM(s.CARD_ID)
 WHERE s.TRAN_DATE >= DATEADD(DAY, -7, CAST(GETDATE() AS DATE))
   AND s.STATUS <> 'D' AND s.TRANS_CODE IN ('221','222')
   AND s.CARD_ID IS NOT NULL AND RTRIM(s.CARD_ID) <> '';
+-- (TUỲ CHỌN, chỉ để biết mức độ trùng thật của CRD_INFO — KHÔNG ảnh hưởng
+-- VIEW ở trên vì đã khử trùng sẵn) — nếu ra > 0 dòng, xác nhận đúng nghi
+-- ngờ CRD_INFO có thật nhiều dòng/1 CARD_ID (vô hại nhờ ROW_NUMBER() ở
+-- trên, chỉ để biết):
+SELECT CARD_ID, COUNT(*) AS SoLuong FROM dbo.CRD_INFO GROUP BY CARD_ID HAVING COUNT(*) > 1;

@@ -12,15 +12,6 @@
 // `khach_hang_giao_dich` ở trên — bảng đó CHỈ có 1 dòng/bill, không có
 // SKU_ID/ngành hàng).
 //
-// UNKNOWN_LABEL (bản 12.14, theo yêu cầu người dùng, sau sự cố thật —
-// PMCRDCODE (bảng CŨ dùng tra danh tính) hoá ra KHÔNG liên quan thẻ thật,
-// khiến 99,98% khách hàng không tra ra Tên/SĐT, hiện TRỐNG TRƠN trên báo
-// cáo trông như lỗi hiển thị) — đã sửa VIEW nguồn
-// (vw_TheKhachHang, đổi sang dbo.CRD_INFO), nhưng VẪN giữ nhãn rõ ràng này
-// cho các trường hợp KHÔNG tra được danh tính CÒN SÓT LẠI (thẻ thật sự mới
-// chưa kịp đồng bộ snapshot tuần, hoặc khách hàng không có tên/SĐT trong
-// CUSTOMER) — tránh lặp lại cảm giác "trống trơn = lỗi" một lần nữa.
-const UNKNOWN_LABEL = 'Chưa xác định';
 const { sql, getPool } = require('../db');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
@@ -28,6 +19,34 @@ const { computePeriods, divOrNull, pctOrNull } = require('./pushSaleCore');
 
 const TRANSACTION_DOMAIN = 'khach_hang_giao_dich';
 const VOUCHER_DOMAIN = 'voucher_thu_hoi';
+
+// UNKNOWN_LABEL (bản 12.14, theo yêu cầu người dùng, sau sự cố thật —
+// PMCRDCODE (bảng CŨ dùng tra danh tính) hoá ra KHÔNG liên quan thẻ thật,
+// khiến 99,98% khách hàng không tra ra Tên/SĐT, hiện TRỐNG TRƠN trên báo
+// cáo trông như lỗi hiển thị) — đã sửa VIEW nguồn (vw_TheKhachHang, đổi
+// sang dbo.CRD_INFO), nhưng VẪN giữ nhãn rõ ràng này cho các trường hợp
+// KHÔNG tra được danh tính CÒN SÓT LẠI (thẻ thật sự mới chưa kịp đồng bộ
+// snapshot tuần, hoặc khách hàng không có tên/SĐT trong CUSTOMER) — tránh
+// lặp lại cảm giác "trống trơn = lỗi" một lần nữa. Dùng ĐÚNG khuôn
+// "(Chưa xác định)" (có ngoặc) đã có sẵn ở lib/pushSaleCore.js (CHÍNH file
+// này đã require() ngay bên trên) — không bịa thêm 1 biến thể chữ khác
+// (review phát hiện: bản đầu dùng "Chưa xác định" không ngoặc, lệch tiền
+// lệ ngay trong CÙNG 1 file).
+const UNKNOWN_LABEL = '(Chưa xác định)';
+
+// resolveCustomerIdentity(info, cardId) — DÙNG CHUNG cho CẢ 2 sheet "Chi
+// tiết" (customerProfileRunner.js) VÀ "Tổng hợp" (aggregateByCustomer()
+// ngay dưới đây) — review phát hiện: trước đó 2 nơi tự lặp lại Y HỆT 3
+// dòng fallback, đúng lớp lỗi "sửa 1 nơi quên nơi kia" đã từng gây ra sự
+// khác biệt Chi tiết/Tổng hợp mà bản sửa này đang vá — gom về 1 hàm DUY
+// NHẤT để không lặp lại lần nữa.
+function resolveCustomerIdentity(info, cardId) {
+  return {
+    custId: (info && info.custId) || cardId,
+    tenKhachHang: (info && info.tenKhachHang) || UNKNOWN_LABEL,
+    soDienThoai: (info && info.soDienThoai) || UNKNOWN_LABEL
+  };
+}
 const DEPT_DOMAIN = 'khach_hang_nganh_hang';
 // SAFETY_CAP (mirror lib/voucherThuHoiRunner.js) — trần an toàn tuyệt đối,
 // không phải mức "bình thường" mong đợi.
@@ -247,14 +266,13 @@ function aggregateByCustomer(transactions, customerInfoMap) {
   const byCustId = new Map();
   for (const t of transactions) {
     const info = customerInfoMap.get(t.cardId);
-    const custId = (info && info.custId) || t.cardId;
+    const { custId, tenKhachHang, soDienThoai } = resolveCustomerIdentity(info, t.cardId);
     let acc = byCustId.get(custId);
     if (!acc) {
       acc = {
         custId, cardIds: new Set(), soBill: 0, doanhSo: 0, loiNhuan: 0,
         byStore: new Map(), lastCardId: null, lastCardDate: null,
-        tenKhachHang: (info && info.tenKhachHang) || UNKNOWN_LABEL,
-        soDienThoai: (info && info.soDienThoai) || UNKNOWN_LABEL
+        tenKhachHang, soDienThoai
       };
       byCustId.set(custId, acc);
     }
@@ -345,7 +363,7 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
 }
 
 module.exports = {
-  TRANSACTION_DOMAIN, VOUCHER_DOMAIN, UNKNOWN_LABEL,
+  TRANSACTION_DOMAIN, VOUCHER_DOMAIN, resolveCustomerIdentity,
   loadTransactionsInRange, loadCardTenure, loadVoucherUsageByCustId,
   aggregateByCustomer, loadCustomerSummary
 };

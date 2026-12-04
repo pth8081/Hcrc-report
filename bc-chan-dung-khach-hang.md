@@ -66,9 +66,11 @@ STRANS — 1 nguồn Live là đủ.
 
 **Không tra được danh tính** (thẻ thật sự mới chưa kịp đồng bộ snapshot
 tuần, hoặc khách hàng không có Tên/SĐT trong CUSTOMER) — báo cáo hiện rõ
-"Chưa xác định" (Tên/SĐT) và tạm dùng Mã thẻ làm Mã khách hàng (cả 2
-sheet Chi tiết/Tổng hợp, nhất quán) — KHÔNG để trống trơn gây hiểu nhầm
-là lỗi (xem `UNKNOWN_LABEL` ở `rp-server/lib/customerProfileCore.js`).
+"(Chưa xác định)" (Tên/SĐT, đúng khuôn dấu ngoặc đã có sẵn ở
+`lib/pushSaleCore.js`) và tạm dùng Mã thẻ làm Mã khách hàng (cả 2 sheet
+Chi tiết/Tổng hợp, nhất quán — DÙNG CHUNG 1 hàm
+`resolveCustomerIdentity()` ở `rp-server/lib/customerProfileCore.js`,
+không lặp lại logic ở 2 nơi) — KHÔNG để trống trơn gây hiểu nhầm là lỗi.
 
 ### 2.2. Giao dịch — domain `khach_hang_giao_dich`
 

@@ -12,7 +12,7 @@
 const { sql, getPool } = require('../db');
 const { resolveStoreScopeStkIds, loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
-const { loadTransactionsInRange, loadCustomerSummary, UNKNOWN_LABEL } = require('./customerProfileCore');
+const { loadTransactionsInRange, loadCustomerSummary, resolveCustomerIdentity } = require('./customerProfileCore');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 function requireRange(filterValues) {
@@ -61,18 +61,20 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
 
   const rows = transactions.map(t => {
     const info = customerInfoMap.get(t.cardId);
+    // resolveCustomerIdentity() DÙNG CHUNG với sheet "Tổng hợp"
+    // (customerProfileCore.js:aggregateByCustomer) — bản 12.14, theo yêu
+    // cầu người dùng: trước đây Chi tiết tự để maKhachHang=null khi chưa
+    // tra được danh tính, còn Tổng hợp lại tạm dùng CardId, gây hiểu nhầm
+    // là 2 hành vi khác nhau/lỗi khi người dùng đối chiếu 2 sheet — gộp về
+    // 1 hàm DUY NHẤT (thay vì lặp lại tay ở cả 2 nơi) để tránh lệch lại
+    // lần nữa nếu quy tắc fallback đổi trong tương lai.
     const stkInfo = t.stkId ? stkIdLookup.get(t.stkId) : null;
+    const { custId: maKhachHang, tenKhachHang, soDienThoai } = resolveCustomerIdentity(info, t.cardId);
     return {
-      // maKhachHang fallback về CHÍNH CardId khi chưa tra được danh tính
-      // (bản 12.14, theo yêu cầu người dùng — tránh để trống trông như
-      // lỗi) — mirror ĐÚNG cách sheet "Tổng hợp" đã làm
-      // (customerProfileCore.js:aggregateByCustomer), cho nhất quán giữa 2
-      // sheet (trước đây Chi tiết để trống, Tổng hợp lại hiện CardId, gây
-      // hiểu nhầm là 2 hành vi khác nhau/lỗi khi người dùng đối chiếu).
-      maKhachHang: (info && info.custId) || t.cardId,
+      maKhachHang,
       maThe: t.cardId,
-      tenKhachHang: (info && info.tenKhachHang) || UNKNOWN_LABEL,
-      soDienThoai: (info && info.soDienThoai) || UNKNOWN_LABEL,
+      tenKhachHang,
+      soDienThoai,
       sieuThi: t.stkId ? (stkInfo ? stkInfo.tenSieuThi || `${t.stkId} (chưa khai tên)` : `${t.stkId} (chưa khai tên)`) : null,
       ngayGiaoDich: formatDateOnly(t.eventDate),
       soChungTu: t.transNum,
