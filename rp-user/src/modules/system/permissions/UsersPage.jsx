@@ -334,6 +334,13 @@ export default function UsersPage() {
         .some(field => normalizeSearch(field).includes(searchKeyword)))
     : users;
 
+  // Tính 1 lần (không lặp lại .filter() ở cả disabled lẫn nhãn nút — review
+  // phát hiện, mirror đúng tên biến "bulkActivatableCount" đã dùng ở bản
+  // etl-admin/src/pages/UsersPage.jsx).
+  const bulkActivatableCount = bulkActivatePreview
+    ? bulkActivatePreview.rows.filter(r => r.matched && !r.currentlyActive).length
+    : 0;
+
   return (
     <div className="page">
       <h2>Người dùng</h2>
@@ -383,11 +390,11 @@ export default function UsersPage() {
                 <button
                   type="button"
                   onClick={confirmBulkActivate}
-                  disabled={applyingBulkActivate || bulkActivatePreview.rows.filter(r => r.matched && !r.currentlyActive).length === 0}
+                  disabled={applyingBulkActivate || bulkActivatableCount === 0}
                 >
                   {applyingBulkActivate
                     ? 'Đang kích hoạt...'
-                    : `Xác nhận kích hoạt (${bulkActivatePreview.rows.filter(r => r.matched && !r.currentlyActive).length})`}
+                    : `Xác nhận kích hoạt (${bulkActivatableCount})`}
                 </button>
                 <button type="button" onClick={() => setBulkActivatePreview(null)}>Huỷ</button>
               </div>

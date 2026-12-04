@@ -360,7 +360,7 @@ router.post('/sync', requireSystemRoleActor, async (req, res, next) => {
 
     const pool = await getPool('ADMIN');
     const existingResult = await pool.request().query(`
-      SELECT Id, Username, IsActive, Email FROM admin.AdminUsers WHERE AuthSource = 'hcrcWorkspace'
+      SELECT Id, Username, IsActive, FullName, Department, Position, WorkLocation, Phone, Email FROM admin.AdminUsers WHERE AuthSource = 'hcrcWorkspace'
     `);
     const byUsername = new Map(existingResult.recordset.map(r => [r.Username, r]));
     // preExistingNonHwsUsernames — CHỈ username đã có sẵn TRƯỚC lượt đồng bộ
@@ -383,13 +383,21 @@ router.post('/sync', requireSystemRoleActor, async (req, res, next) => {
     for (const item of activeItems) {
       const existing = byUsername.get(item.username);
       if (existing) {
+        // Giữ nguyên giá trị CŨ nếu lần đồng bộ này API trả rỗng/thiếu field
+        // cho đúng người đó (review phát hiện: trước đây CHỈ Email được bảo
+        // vệ kiểu này, FullName/Department/Position/WorkLocation bị XOÁ
+        // TRẮNG/thay bằng mã nhân viên trần ngay khi HWS trả rỗng 1 lần —
+        // dữ liệu thật đã đồng bộ đúng trước đó mất oan vì 1 lần API chập
+        // chờn) — mirror ĐÚNG cách Email đã làm, áp dụng thêm cho 4 field còn
+        // lại. FullName fallback cuối cùng là Username — CHỈ khi CẢ 2 đều
+        // rỗng (tài khoản rất cũ chưa từng có FullName thật nào).
         await pool.request()
           .input('id', sql.Int, existing.Id)
-          .input('fullName', sql.NVarChar(200), item.fullName || existing.Username)
-          .input('department', sql.NVarChar(200), item.department || null)
-          .input('position', sql.NVarChar(200), item.position || null)
-          .input('workLocation', sql.NVarChar(50), item.workLocation || null)
-          .input('phone', sql.NVarChar(50), item.phone || null)
+          .input('fullName', sql.NVarChar(200), item.fullName || existing.FullName || existing.Username)
+          .input('department', sql.NVarChar(200), item.department || existing.Department || null)
+          .input('position', sql.NVarChar(200), item.position || existing.Position || null)
+          .input('workLocation', sql.NVarChar(50), item.workLocation || existing.WorkLocation || null)
+          .input('phone', sql.NVarChar(50), item.phone || existing.Phone || null)
           .input('email', sql.NVarChar(200), item.email || existing.Email || null)
           .query('UPDATE admin.AdminUsers SET FullName = @fullName, Department = @department, Position = @position, WorkLocation = @workLocation, Phone = @phone, Email = @email, LastSyncedAt = SYSUTCDATETIME() WHERE Id = @id');
         invalidateUser(existing.Id);
