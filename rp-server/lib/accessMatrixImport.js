@@ -70,6 +70,7 @@ async function parseAccessMatrixImportFile(buffer, reportCatalog) {
 
   const rows = [];
   const rowErrors = [];
+  const seenUsernames = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     let hasAnyValue = false;
@@ -78,10 +79,24 @@ async function parseAccessMatrixImportFile(buffer, reportCatalog) {
 
     const username = String(row.getCell(usernameCol).value ?? '').trim();
     if (!username) { rowErrors.push(`Dòng ${rowNumber}: thiếu Username`); return; }
+    // Username trùng ở NHIỀU dòng trong file (review phát hiện: trước đây
+    // không kiểm tra — dòng SAU âm thầm ĐÈ LÊN reportIds của dòng TRƯỚC khi
+    // áp dụng, báo "thành công" cho cả 2 dòng nhưng mất nửa thay đổi admin
+    // định làm) — mirror đúng cách lib/stockAlertThresholdsUpload.js báo lỗi
+    // trùng khoá trong file, bắt admin tự sửa file thay vì đoán dòng nào đúng.
+    if (seenUsernames.has(username)) {
+      rowErrors.push(`Dòng ${rowNumber}: Username "${username}" đã xuất hiện ở dòng khác trong file`);
+      return;
+    }
+    seenUsernames.add(username);
 
     // "Tick" = bất kỳ chuỗi không rỗng hoặc số khác 0 — KHÔNG bắt buộc
     // đúng chữ 'x' (dễ nhầm khi người dùng gõ tay/copy dữ liệu từ nơi khác).
-    const reportIds = [];
+    // Set (không phải mảng) — PHÒNG 2 cột khác nhau trong file lỡ trùng
+    // header (cùng tên báo cáo) cùng trỏ về 1 reportId: không gộp lại sẽ
+    // đẩy reportId trùng lặp vào reportIds, vỡ UNIQUE (UserId, ReportId) ở
+    // app.UserReportAccess lúc INSERT (review phát hiện).
+    const reportIds = new Set();
     for (const [colIndex, reportId] of colReportId) {
       const value = row.getCell(colIndex).value;
       // Kiểm tra kiểu boolean TRƯỚC khi ép chuỗi (bản review phát hiện: ô
@@ -93,9 +108,9 @@ async function parseAccessMatrixImportFile(buffer, reportCatalog) {
       if (typeof value === 'number') ticked = value !== 0;
       else if (typeof value === 'boolean') ticked = value;
       else ticked = !!String(value ?? '').trim();
-      if (ticked) reportIds.push(reportId);
+      if (ticked) reportIds.add(reportId);
     }
-    rows.push({ username, reportIds });
+    rows.push({ username, reportIds: [...reportIds] });
   });
 
   return { rows, unknownColumns, rowErrors };

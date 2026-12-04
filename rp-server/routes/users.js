@@ -646,9 +646,20 @@ router.post('/sync', requireSystemRoleActor, async (req, res, next) => {
       SELECT Id, Username, IsActive, Email FROM app.Users WHERE AuthSource = 'hcrcWorkspace'
     `);
     const byUsername = new Map(existingResult.recordset.map(r => [r.Username, r]));
-    const usernamesInUse = new Set();
+    // preExistingNonHwsUsernames — CHỈ username đã có sẵn TRƯỚC lượt đồng bộ
+    // này mà KHÔNG phải AuthSource='hcrcWorkspace' (vd tài khoản local
+    // "admin") — tách riêng khỏi insertedThisRun bên dưới (phát hiện qua
+    // review khi mirror cơ chế này sang etl: trước đây gộp chung 1 Set
+    // "usernamesInUse", khiến 2 dòng TRÙNG NHAU NGAY TRONG CHÍNH danh bạ
+    // HWS vừa lấy về (không phải trùng với tài khoản local) vẫn bị báo nhầm
+    // là "trùng với tài khoản đã có sẵn không phải từ HCRC Workspace" — sai
+    // nguyên nhân, dễ khiến admin đi tìm nhầm hướng khi debug).
     const allUsernames = await pool.request().query('SELECT Username FROM app.Users');
-    for (const r of allUsernames.recordset) usernamesInUse.add(r.Username);
+    const preExistingNonHwsUsernames = new Set();
+    for (const r of allUsernames.recordset) {
+      if (!byUsername.has(r.Username)) preExistingNonHwsUsernames.add(r.Username);
+    }
+    const insertedThisRun = new Set();
 
     let added = 0, updated = 0;
     const skipped = [];
@@ -666,8 +677,10 @@ router.post('/sync', requireSystemRoleActor, async (req, res, next) => {
           .query('UPDATE app.Users SET FullName = @fullName, Department = @department, Position = @position, WorkLocation = @workLocation, Phone = @phone, Email = @email, LastSyncedAt = SYSUTCDATETIME() WHERE Id = @id');
         invalidateUser(existing.Id);
         updated++;
-      } else if (usernamesInUse.has(item.username)) {
+      } else if (preExistingNonHwsUsernames.has(item.username)) {
         skipped.push(`${item.username} (trùng username với tài khoản đã có sẵn không phải từ HCRC Workspace)`);
+      } else if (insertedThisRun.has(item.username)) {
+        skipped.push(`${item.username} (trùng username xuất hiện nhiều lần trong danh bạ HCRC Workspace vừa lấy về — chỉ thêm 1 lần)`);
       } else {
         await pool.request()
           .input('username', sql.NVarChar(50), item.username)
@@ -681,7 +694,7 @@ router.post('/sync', requireSystemRoleActor, async (req, res, next) => {
             INSERT INTO app.Users (Username, PasswordHash, FullName, Department, Position, WorkLocation, Phone, Email, AuthSource, IsActive, LastSyncedAt)
             VALUES (@username, NULL, @fullName, @department, @position, @workLocation, @phone, @email, 'hcrcWorkspace', 0, SYSUTCDATETIME())
           `);
-        usernamesInUse.add(item.username);
+        insertedThisRun.add(item.username);
         added++;
       }
     }
