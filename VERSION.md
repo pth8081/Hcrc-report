@@ -70,11 +70,12 @@ Sale" trên production:
   thêm field `format` ('excel' mặc định, giữ nguyên hành vi cũ cho client
   cũ chưa gửi field này).
 
-## 12.9 — Sửa 2 lỗi thật phát hiện qua phản hồi người dùng (production)
+## 12.9 — Sửa 2 lỗi thật + thêm tóm tắt theo loại voucher (production)
 
-**LƯU Ý**: mục này được bổ sung SAU (lúc làm bản 12.10, phát hiện 4 commit
-đã dùng "bản 12.9" trong message nhưng CHƯA từng có mục ở đây/Nhật ký
-triển khai — cùng lớp thiếu sót đã gặp ở bản 12.5, bổ sung lại cho đủ).
+**LƯU Ý**: mục này được bổ sung SAU (lúc làm bản 12.10, phát hiện nhiều
+commit đã dùng "bản 12.9" trong message nhưng CHƯA từng có mục ở đây/
+Nhật ký triển khai — cùng lớp thiếu sót đã gặp ở bản 12.5, bổ sung lại
+cho đủ, gộp cả 1 thay đổi khác xảy ra song song lúc viết mục này).
 
 - **Nút "Xuất Excel gộp tất cả sheet" không hiện cho "Báo cáo Push Sale"**
   — backend đã hỗ trợ xuất gộp từ bản 12.4 (`routes/reports.js`), nhưng
@@ -86,6 +87,12 @@ triển khai — cùng lớp thiếu sót đã gặp ở bản 12.5, bổ sung l
 - **"Báo cáo thu hồi Voucher" thiếu dòng Tổng cộng** — thêm dòng cộng dồn
   số giao dịch + tổng giá trị trên TOÀN BỘ dữ liệu khớp bộ lọc (không chỉ
   phần hiện trên web), mirror `appendGrandTotal()` ở `purchaseOrderRunner.js`.
+- **"Báo cáo thu hồi Voucher" thêm tóm tắt theo loại voucher** — theo yêu
+  cầu người dùng ("đếm số lượng từng loại voucher là bao nhiêu"). "Loại
+  voucher" ở đây dùng ĐÚNG mệnh giá cột "Giá trị" đã có sẵn trên từng
+  dòng (KHÔNG cần cột/nguồn dữ liệu mới, không join thêm bảng nào) — thêm
+  1 dòng tóm tắt/mệnh giá (số giao dịch + tổng giá trị, sắp xếp mệnh giá
+  giảm dần), đặt NGAY TRƯỚC dòng "Tổng cộng" chung.
 
 ## 12.8 — Báo cáo chân dung khách hàng (mới, menu "Báo cáo MKT")
 

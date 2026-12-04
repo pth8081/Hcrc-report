@@ -41,12 +41,12 @@ dùng "bản 12.9" nhưng chưa có mục ở đây, cùng lớp thiếu sót đ
 **Các bước**:
 1. `git pull origin main` (nếu chưa làm ở bản 12.10).
 2. `pm2 restart hcrc-rp-server` (nạp `lib/voucherThuHoiRunner.js` — dòng
-   Tổng cộng mới).
+   Tổng cộng + tóm tắt theo mệnh giá mới).
 3. `cd rp-user && npm run build` rồi deploy lại (nút xuất gộp sheet hiện
    đúng cho Push Sale/Chân dung khách hàng).
-4. Kiểm tra: mở "Báo cáo thu hồi Voucher" — thấy dòng "Tổng cộng (N giao
-   dịch)" ở cuối bảng/Excel/PDF; mở "Báo cáo Push Sale" — thấy nút "Xuất
-   Excel gộp tất cả sheet".
+4. Kiểm tra: mở "Báo cáo thu hồi Voucher" — thấy các dòng tóm tắt theo
+   mệnh giá + dòng "Tổng cộng (N giao dịch)" ở cuối bảng/Excel/PDF; mở
+   "Báo cáo Push Sale" — thấy nút "Xuất Excel gộp tất cả sheet".
 
 ## 12.8 — Báo cáo chân dung khách hàng (mới, menu "Báo cáo MKT")
 
