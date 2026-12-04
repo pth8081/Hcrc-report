@@ -400,11 +400,10 @@ router.post('/access-matrix/import-preview', upload.single('file'), async (req, 
     if (!hasZipSignature(req.file.buffer)) {
       return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
     }
-    try {
-      guardZipBombSize(req.file.buffer, 200 * 1024 * 1024);
-    } catch (err) {
-      return res.status(400).json({ error: err.message });
-    }
+    // guardZipBombSize() đã chạy LẠI ngay trong parseAccessMatrixImportFile()
+    // (lib/accessMatrixImport.js) — không cần gọi trùng ở đây, try/catch
+    // dưới khi gọi hàm đó đã bắt đúng lỗi này rồi (review phát hiện: gọi 2
+    // lần cùng 1 buffer/cùng ngưỡng chỉ tốn CPU quét ZIP vô ích).
 
     const pool = await getPool('RP');
     const reportsResult = await pool.request().query('SELECT ReportId, Title FROM app.ReportCatalog');
@@ -731,11 +730,9 @@ router.post('/bulk-activate/preview', upload.single('file'), async (req, res, ne
     if (!hasZipSignature(req.file.buffer)) {
       return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
     }
-    try {
-      guardZipBombSize(req.file.buffer, 200 * 1024 * 1024);
-    } catch (err) {
-      return res.status(400).json({ error: err.message });
-    }
+    // guardZipBombSize() đã chạy LẠI ngay trong parseUsernameListFile() (lib/
+    // usernameListImport.js) — không gọi trùng ở đây, xem chú thích tương tự
+    // ở route /access-matrix/import-preview phía trên.
 
     let parsed;
     try {

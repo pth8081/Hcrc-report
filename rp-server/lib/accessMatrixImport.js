@@ -84,7 +84,15 @@ async function parseAccessMatrixImportFile(buffer, reportCatalog) {
     const reportIds = [];
     for (const [colIndex, reportId] of colReportId) {
       const value = row.getCell(colIndex).value;
-      const ticked = typeof value === 'number' ? value !== 0 : !!String(value ?? '').trim();
+      // Kiểm tra kiểu boolean TRƯỚC khi ép chuỗi (bản review phát hiện: ô
+      // Excel kiểu boolean FALSE bị String(false)="false" (chuỗi không
+      // rỗng) coi nhầm là "đã tick", cấp nhầm quyền báo cáo mà admin không
+      // hề muốn) — number khác 0 = tick, boolean đọc nguyên giá trị, còn lại
+      // (chuỗi/khác) coi bất kỳ chuỗi không rỗng nào là tick.
+      let ticked;
+      if (typeof value === 'number') ticked = value !== 0;
+      else if (typeof value === 'boolean') ticked = value;
+      else ticked = !!String(value ?? '').trim();
       if (ticked) reportIds.push(reportId);
     }
     rows.push({ username, reportIds });
