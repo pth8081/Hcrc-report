@@ -68,9 +68,11 @@ export default function ReportsPage() {
   // trạng thái TÁCH RIÊNG khỏi exportingFormat (nút khác, không khoá nhầm
   // nhau theo đúng quy ước khoá nút của dự án).
   const [exportingMonth, setExportingMonth] = useState(false);
-  // exportingSheets (bản 11.26) — nút "Xuất Excel đủ 5 sheet" (BRG Weekly
-  // Post), TÁCH RIÊNG khỏi exportingFormat/exportingMonth theo đúng quy
-  // ước khoá nút của dự án (xem chú thích exportingMonth ở trên).
+  // exportingSheets (bản 11.26, nhãn tổng quát hoá ở bản 12.9) — nút
+  // "Xuất Excel gộp tất cả sheet" (mọi báo cáo trong
+  // MULTI_SHEET_EXPORT_REPORT_IDS — BRG Weekly Post/Push Sale/Chân dung
+  // khách hàng), TÁCH RIÊNG khỏi exportingFormat/exportingMonth theo đúng
+  // quy ước khoá nút của dự án (xem chú thích exportingMonth ở trên).
   const [exportingSheets, setExportingSheets] = useState(false);
   // visibleColumnKeys (bản 8.97, theo yêu cầu người dùng: "cho phép mình
   // chọn các trường ẩn đi khi xem báo cáo trên web hoặc xuất excel/pdf") —
