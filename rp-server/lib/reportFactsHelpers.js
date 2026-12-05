@@ -155,6 +155,16 @@ async function loadLatestMeasureWithDate(pool, domain, entityCodes, measureKey) 
 // Dòng ĐÚNG 1 ngày cụ thể (dùng cho "Số lượng bán hôm nay"/"Đã nhập hôm
 // nay" — LUÔN đúng nghĩa "hôm nay", không lùi ngày nếu chưa có dữ liệu).
 // Domain có nhiều dòng cùng ngày (vd nhiều chứng từ) thì SUM lại.
+//
+// Khử trùng (EntityCode,EventDate) qua subquery TRƯỚC khi SUM (bản 12.27,
+// phát hiện qua review độc lập — lib/phuHangCoreRunner.js đọc domain
+// `doanhthu_sku_nganhhang` qua loadSumOverRange() bên dưới, domain này từ
+// bản 12.27 có 2 job Live+Lịch sử chồng lấn; xem chú thích đầy đủ ở
+// lib/reportEngine.js:DEDUP_PARTITION_KEY) — AN TOÀN/KHÔNG đổi kết quả cho
+// domain chỉ có 1 SourceSystem (khoá UNIQUE đảm bảo không bao giờ 2 dòng
+// trùng (EntityCode,EventDate)). KHÔNG cần nhánh NULL-EntityCode như
+// DEDUP_PARTITION_KEY (entityCodes luôn là danh sách giá trị THẬT truyền
+// vào WHERE EntityCode IN (...), không bao giờ khớp dòng EntityCode NULL).
 async function loadSumOnDate(pool, domain, entityCodes, measureKey, onDate) {
   assertSafeFieldKey(measureKey);
   if (!entityCodes.length) return new Map();
@@ -165,8 +175,11 @@ async function loadSumOnDate(pool, domain, entityCodes, measureKey, onDate) {
     const codeParams = buildEntityCodeParams(request, chunk);
     const result = await request.query(`
       SELECT EntityCode, SUM(CAST(JSON_VALUE(Measures, '$.${measureKey}') AS DECIMAL(18,4))) AS Value
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate = @onDate
+      FROM (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+        FROM dwh.ReportFacts
+        WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate = @onDate
+      ) Deduped WHERE __rn = 1
       GROUP BY EntityCode
     `);
     return result.recordset.map(r => [r.EntityCode, r.Value]);
@@ -180,6 +193,11 @@ async function loadSumOnDate(pool, domain, entityCodes, measureKey, onDate) {
 // có báo cáo nào khác cần "tổng NHIỀU measure theo khoảng ngày" trước bản
 // này nên viết hàm mới thay vì gọi loadSumOnDate() nhiều lần (tốn round-trip
 // CSDL hơn, mỗi lần 1 measure).
+// Khử trùng (EntityCode,EventDate) qua subquery TRƯỚC khi SUM — cùng lý do
+// đầy đủ ở loadSumOnDate() phía trên (bản 12.27) — hàm NÀY chính là chỗ
+// lib/phuHangCoreRunner.js đọc domain `doanhthu_sku_nganhhang` (SL
+// bán/Doanh thu tuần W/W-1), LUÔN rơi trong vùng đệm 40 ngày gần nhất của
+// job Lịch sử — PHẢI sửa, không chỉ "phòng xa" như loadSumOnDate().
 async function loadSumOverRange(pool, domain, entityCodes, measureKeys, fromDate, toDate) {
   measureKeys.forEach(assertSafeFieldKey);
   if (!entityCodes.length) return new Map();
@@ -194,8 +212,11 @@ async function loadSumOverRange(pool, domain, entityCodes, measureKeys, fromDate
     const codeParams = buildEntityCodeParams(request, chunk);
     const result = await request.query(`
       SELECT EntityCode, ${selectCols}
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate BETWEEN @fromDate AND @toDate
+      FROM (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+        FROM dwh.ReportFacts
+        WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate BETWEEN @fromDate AND @toDate
+      ) Deduped WHERE __rn = 1
       GROUP BY EntityCode
     `);
     return result.recordset.map(r => {
