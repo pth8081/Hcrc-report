@@ -30,6 +30,10 @@ function sanitizeFileNamePart(name) {
   return String(name).replace(/[\\/:*?"<>|]/g, '-');
 }
 
+// AMBIGUOUS_STK — sentinel đánh dấu 1 mã kho (so KHÔNG phân biệt hoa/
+// thường) trỏ về >1 mã Điểm KHÁC NHAU — xem loadDiemStkLookup() bên dưới.
+const AMBIGUOUS_STK = Symbol('ambiguous-stk');
+
 // loadDiemStkLookup — ĐÚNG pool 'ADMIN' (etl.DiemStkMapping KHÔNG nằm trong
 // DWH_PROMO_IMPORTER — xem routes/admin/diemStkMapping.js). Trả về
 // { byMaDiem, byStk } — 2 Map tra cứu KHÔNG phân biệt hoa/thường, value
@@ -42,11 +46,14 @@ function sanitizeFileNamePart(name) {
 //     nghiệp vụ gửi file đôi khi dán NHẦM mã kho (STK_ID) thay vì Mã Điểm
 //     vào cột "Mã ST" (xem resolveMaDiemRows() bên dưới) — hệ thống TỰ
 //     NỘI SUY về đúng Mã Điểm của siêu thị đó thay vì chặn hẳn, SỬA LỖI
-//     THAY người dùng. Mã kho trùng ở 2 mã Điểm khác nhau (hiếm, lỗi khai
-//     tay — đã bị `findDuplicateStkIds` ở routes/admin/diemStkMapping.js
-//     chặn ngay lúc nhập "Ánh xạ Điểm - STK_ID" rồi, không nên còn xảy ra
-//     tới đây) thì mã Điểm SAU (theo thứ tự recordset) ghi đè — cùng giới
-//     hạn đã biết như rp-server/lib/diemStkMapping.js:buildStkIdLookup().
+//     THAY người dùng. Mã kho trùng ở 2 mã Điểm khác nhau SAU KHI quy về
+//     HOA (vd "abc1" ở mã Điểm A, "ABC1" ở mã Điểm B — hiếm, lỗi khai tay)
+//     KHÔNG được `findDuplicateStkIds` ở routes/admin/diemStkMapping.js
+//     bắt (hàm đó so khớp PHÂN BIỆT hoa/thường — SỬA LỖI THẬT phát hiện
+//     qua review độc lập: comment bản đầu ghi NHẦM là "đã bị chặn" rồi
+//     ghi đè im lặng, có thể gán NHẦM mã hàng sang siêu thị khác mà không
+//     ai biết) — đánh dấu AMBIGUOUS_STK, resolveMaDiemRows() coi như
+//     KHÔNG khớp (an toàn hơn đoán sai 1 trong 2 mã Điểm).
 async function loadDiemStkLookup() {
   const adminPool = await getPool('ADMIN');
   const result = await adminPool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi, TenSieuThi FROM etl.DiemStkMapping WHERE IsActive = 1');
@@ -56,7 +63,12 @@ async function loadDiemStkLookup() {
     const maDiem = String(r.MaDiem).trim();
     const info = { maDiem, tenSieuThi: r.TenSieuThi };
     byMaDiem.set(maDiem.toUpperCase(), info);
-    for (const stk of [...parseStkList(r.MaStkCu), ...parseStkList(r.MaStkMoi)]) byStk.set(stk.toUpperCase(), info);
+    for (const stkRaw of [...parseStkList(r.MaStkCu), ...parseStkList(r.MaStkMoi)]) {
+      const stk = stkRaw.toUpperCase();
+      const existing = byStk.get(stk);
+      if (existing === undefined) byStk.set(stk, info);
+      else if (existing !== AMBIGUOUS_STK && existing.maDiem !== maDiem) byStk.set(stk, AMBIGUOUS_STK);
+    }
   }
   return { byMaDiem, byStk };
 }
@@ -65,12 +77,15 @@ async function loadDiemStkLookup() {
 // ST" như 1 MÃ ĐIỂM trước (ghi đè về ĐÚNG case chuẩn); KHÔNG khớp -> thử
 // khớp như 1 MÃ KHO (STK_ID, bản 12.24 — xem chú thích loadDiemStkLookup())
 // và TỰ NỘI SUY về đúng Mã Điểm của siêu thị đó (ghi đè LUÔN, không chỉ
-// báo lỗi); KHÔNG khớp CẢ 2 kiểu -> đẩy vào danh sách `invalid`, nơi gọi
-// tự chặn. `autoMapped` — mô tả CÁC dòng đã tự nội suy từ mã kho, trả về
-// cho admin biết hệ thống đã tự sửa gì (minh bạch, không âm thầm đổi dữ
-// liệu mà không ai biết).
+// báo lỗi); KHÔNG khớp CẢ 2 kiểu, HOẶC khớp mã kho nhưng AMBIGUOUS_STK ->
+// đẩy vào danh sách `invalid` (so khớp/dedup KHÔNG phân biệt hoa/thường,
+// giữ case gốc admin gõ để hiện lại cho dễ đối chiếu), nơi gọi tự chặn.
+// `autoMapped` — mô tả CÁC dòng đã tự nội suy từ mã kho, trả về cho admin
+// biết hệ thống đã tự sửa gì (minh bạch, không âm thầm đổi dữ liệu mà
+// không ai biết).
 function resolveMaDiemRows(rows, diemLookup) {
   const invalid = [];
+  const seenInvalid = new Set();
   const autoMapped = [];
   for (const r of rows) {
     if (r.maDiem === ALL_STORES_SENTINEL) continue;
@@ -78,14 +93,14 @@ function resolveMaDiemRows(rows, diemLookup) {
     const byDiem = diemLookup.byMaDiem.get(upper);
     if (byDiem) { r.maDiem = byDiem.maDiem; continue; }
     const byStk = diemLookup.byStk.get(upper);
-    if (byStk) {
+    if (byStk && byStk !== AMBIGUOUS_STK) {
       autoMapped.push(`Mã hàng "${r.maHang}": mã kho "${r.maDiem}" -> Mã Điểm "${byStk.maDiem}"${byStk.tenSieuThi ? ` (${byStk.tenSieuThi})` : ''}`);
       r.maDiem = byStk.maDiem;
       continue;
     }
-    invalid.push(r.maDiem);
+    if (!seenInvalid.has(upper)) { invalid.push(r.maDiem); seenInvalid.add(upper); }
   }
-  return { invalid: [...new Set(invalid)], autoMapped };
+  return { invalid, autoMapped };
 }
 
 async function loadCampaignActiveStatus(pool, campaignId) {
