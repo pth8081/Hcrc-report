@@ -92,19 +92,35 @@ hoạch nhập hàng" (menu `sales-targets-kehoach-nhap-hang`).
 ### 2c. "GT chờ giao"
 
 Domain `don_dat_hang` ĐÃ CÓ (xem "bc-don-dat-hang.md"). **SỬA LẠI qua
-review độc lập** — bản ĐẦU lọc theo dimension `TrangThai` ('C'/'P') rồi
-`SUM(ThanhTien)` thẳng là SAI (1 đơn "Đã nhập 1 phần" có CẢ dòng ĐẶT lẫn
-dòng NHẬN cùng mang `TrangThai` đó, cộng chung ra GẤP ĐÔI). Công thức
-ĐÚNG, mirror Y HỆT `lib/purchaseOrderRunner.js:aggregateByOrder()` ("So
-sánh đặt–nhận", đã chốt với người dùng bản 10.12):
-- Gộp theo ĐÚNG 1 đơn (`MaKho` + `SoDon`, dimension `LoaiGiaoDich`).
-- `GiaTriDat` = SUM(`ThanhTien`) của dòng ĐẶT (`LoaiGiaoDich` 130/330).
-- `GiaTriNhap` = SUM(`ThanhTien`) của dòng NHẬN (`LoaiGiaoDich` 133/333).
-- "Còn chờ giao" = `GiaTriDat − GiaTriNhap` (CHỈ giữ > 0 — đơn đã nhận ĐỦ
-  hoặc nhận THỪA không tính là "còn chờ").
-- `NgayGiao` (= `DUE_DATE`, ngày giao DỰ KIẾN) lấy từ DÒNG ĐẶT của đơn —
-  lọc trong khoảng [ngày "đến" của bộ lọc báo cáo trừ 7, ngày "đến" đó] —
-  **7 NGÀY VỪA QUA (quá khứ)**, KHÔNG phải 7 ngày tới.
+review độc lập, 2 VÒNG**:
+- Vòng 1: bản ĐẦU lọc theo dimension `TrangThai` ('C'/'P') rồi
+  `SUM(ThanhTien)` thẳng là SAI (1 đơn "Đã nhập 1 phần" có CẢ dòng ĐẶT lẫn
+  dòng NHẬN cùng mang `TrangThai` đó, cộng chung ra GẤP ĐÔI).
+- Vòng 2: bản sửa lần 1 gộp theo ĐÚNG 1 đơn (`MaKho`+`SoDon`, bỏ qua
+  `MaHang`) vẫn SAI với đơn CÓ NHIỀU MÃ HÀNG — 1 mã hàng giao THỪA
+  (`GiaTriNhap` > `GiaTriDat` của riêng mã đó) bị cộng gộp CHUNG với mã
+  hàng khác còn THIẾU trong CÙNG đơn trước khi trừ, gây BÙ TRỪ ẢO giữa 2
+  mã hàng khác nhau → ẩn bớt phần còn thiếu thật của mã hàng kia (ĐÚNG
+  cảnh báo PHẢI trừ ở cấp MÃ HÀNG rồi mới cộng phần dương, KHÔNG cộng dồn
+  trước rồi mới trừ ở cấp đơn — ghi rõ trong `lib/purchaseOrderRunner.js`
+  tại `aggregateByOrder()`).
+
+Công thức ĐÚNG (bản hiện tại), mirror Y HỆT
+`lib/purchaseOrderRunner.js:aggregateByOrder()` ("So sánh đặt–nhận", đã
+chốt với người dùng bản 10.12) — gộp theo ĐÚNG TỪNG MÃ HÀNG trong đơn:
+- Gộp theo (`MaKho` + `SoDon` + `MaHang`, dimension `LoaiGiaoDich`).
+- `GiaTriDat` = SUM(`ThanhTien`) của dòng ĐẶT (`LoaiGiaoDich` 130/330)
+  CỦA ĐÚNG MÃ HÀNG đó trong đơn.
+- `GiaTriNhap` = SUM(`ThanhTien`) của dòng NHẬN (`LoaiGiaoDich` 133/333)
+  CỦA ĐÚNG MÃ HÀNG đó trong đơn.
+- "Còn thiếu của mã hàng" = `GiaTriDat − GiaTriNhap` (CHỈ giữ > 0 — mã
+  hàng đã nhận ĐỦ hoặc nhận THỪA không tính là "còn chờ"), rồi CỘNG các
+  phần còn thiếu (đã lọc dương) của MỌI mã hàng trong đơn/siêu thị lên
+  thành "GT chờ giao" — KHÔNG cộng `GiaTriDat`/`GiaTriNhap` thô ở cấp đơn
+  trước khi trừ.
+- `NgayGiao` (= `DUE_DATE`, ngày giao DỰ KIẾN) lấy từ DÒNG ĐẶT của mã
+  hàng đó trong đơn — lọc trong khoảng [ngày "đến" của bộ lọc báo cáo trừ
+  7, ngày "đến" đó] — **7 NGÀY VỪA QUA (quá khứ)**, KHÔNG phải 7 ngày tới.
 
 ⚠️ `don_dat_hang` có **2 SourceSystem chồng lấn** (job Live + "Lịch sử
 (DSMART16_EOM)", xem `etl/scripts/seedDonDatHangHistorySync.js`) — PHẢI

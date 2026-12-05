@@ -74,17 +74,26 @@ async function fetchNhapNccHub(dwhPool, from, to) {
 }
 
 // fetchChoGiao — "còn chờ giao" = Giá trị ĐẶT (130/330) TRỪ Giá trị ĐÃ
-// NHẬN (133/333), gộp theo ĐÚNG 1 đơn (MaKho+SoDon) — SỬA LỖI THẬT phát
-// hiện qua review độc lập (bản ĐẦU dùng `TrangThai IN ('C','P')` rồi
-// SUM() thẳng ThanhTien MỌI dòng khớp — SAI vì 1 đơn "Đã nhập 1 phần" có
-// CẢ dòng ĐẶT lẫn dòng NHẬN cùng mang TrangThai đó, cộng chung ra GẤP ĐÔI
-// giá trị thật). Mirror ĐÚNG công thức đã chốt với người dùng ở
-// lib/purchaseOrderRunner.js:aggregateByOrder() ("So sánh đặt–nhận" —
-// `SoLuongTheoDon` từ dòng ĐẶT 130/330, `SoLuongThucNhan` từ dòng NHẬN
-// 133/333, xem bản 10.12/bc-don-dat-hang.md) — ở ĐÂY tính theo GIÁ TRỊ
-// (ThanhTien) thay vì số lượng, và CHỈ giữ đơn còn > 0 (chưa nhận đủ).
-// NgayGiao (ngày giao DỰ KIẾN) lấy từ DÒNG ĐẶT của đơn (MAX() — 1 đơn chỉ
-// 1 dòng đặt/mã hàng, an toàn nếu có nhiều dòng do đặt lại).
+// NHẬN (133/333), gộp theo ĐÚNG TỪNG MÃ HÀNG trong đơn (MaKho+SoDon+MaHang)
+// — SỬA LỖI THẬT phát hiện qua review độc lập, 2 VÒNG:
+//   Vòng 1: bản ĐẦU dùng `TrangThai IN ('C','P')` rồi SUM() thẳng ThanhTien
+//     MỌI dòng khớp — SAI vì 1 đơn "Đã nhập 1 phần" có CẢ dòng ĐẶT lẫn dòng
+//     NHẬN cùng mang TrangThai đó, cộng chung ra GẤP ĐÔI giá trị thật.
+//   Vòng 2: bản SỬA LẦN 1 gộp CHỈ theo (MaKho+SoDon) — vẫn SAI với đơn CÓ
+//     NHIỀU MÃ HÀNG: 1 mã hàng giao THỪA (GiaTriNhap > GiaTriDat của mã đó)
+//     bị cộng gộp CHUNG VỚI mã hàng khác còn THIẾU trong CÙNG đơn trước khi
+//     trừ, làm BÙ TRỪ ẢO giữa 2 mã hàng khác nhau → ẩn bớt phần còn thiếu
+//     thật (xem đúng cảnh báo tại lib/purchaseOrderRunner.js dòng ~192-198:
+//     PHẢI trừ ở cấp MÃ HÀNG rồi mới SUM phần dương, KHÔNG SUM trước rồi
+//     mới trừ ở cấp đơn).
+// Mirror ĐÚNG công thức đã chốt với người dùng ở
+// lib/purchaseOrderRunner.js:aggregateByOrder() ("So sánh đặt–nhận" — gộp
+// theo MaDiem+SoDon+MaHang, `SoLuongTheoDon` từ dòng ĐẶT 130/330,
+// `SoLuongThucNhan` từ dòng NHẬN 133/333, xem bản 10.12/bc-don-dat-hang.md)
+// — ở ĐÂY tính theo GIÁ TRỊ (ThanhTien) thay vì số lượng, và CHỈ giữ phần
+// dương (còn thiếu) của TỪNG MÃ HÀNG trước khi cộng lên cấp siêu thị.
+// NgayGiao (ngày giao DỰ KIẾN) lấy từ DÒNG ĐẶT của mã hàng đó trong đơn
+// (MAX() — an toàn nếu có nhiều dòng do đặt lại cùng mã hàng).
 //
 // domain `don_dat_hang` CÓ 2 SourceSystem chồng lấn (Live + "Lịch sử
 // (DSMART16_EOM)", xem seedDonDatHangHistorySync.js) — PHẢI khử trùng
@@ -111,23 +120,24 @@ async function fetchChoGiao(dwhPool, toDate) {
         SELECT
           JSON_VALUE(Dimensions, '$.MaKho') AS MaKho,
           JSON_VALUE(Dimensions, '$.SoDon') AS SoDon,
+          JSON_VALUE(Dimensions, '$.MaHang') AS MaHang,
           JSON_VALUE(Dimensions, '$.LoaiGiaoDich') AS LoaiGiaoDich,
           TRY_CONVERT(DATE, JSON_VALUE(Dimensions, '$.NgayGiao')) AS NgayGiao,
           CAST(JSON_VALUE(Measures, '$.ThanhTien') AS DECIMAL(18,4)) AS ThanhTien
         FROM Deduped WHERE __rn = 1
       ),
-      PerOrder AS (
-        SELECT MaKho, SoDon,
+      PerItem AS (
+        SELECT MaKho, SoDon, MaHang,
           MAX(CASE WHEN LoaiGiaoDich IN ('130', '330') THEN NgayGiao END) AS NgayGiaoDon,
           SUM(CASE WHEN LoaiGiaoDich IN ('130', '330') THEN ThanhTien ELSE 0 END) AS GiaTriDat,
           SUM(CASE WHEN LoaiGiaoDich IN ('133', '333') THEN ThanhTien ELSE 0 END) AS GiaTriNhap
         FROM Rows
-        WHERE MaKho IS NOT NULL AND SoDon IS NOT NULL
-        GROUP BY MaKho, SoDon
+        WHERE MaKho IS NOT NULL AND SoDon IS NOT NULL AND MaHang IS NOT NULL
+        GROUP BY MaKho, SoDon, MaHang
       )
       SELECT MaKho,
              SUM(CASE WHEN (GiaTriDat - GiaTriNhap) > 0 THEN GiaTriDat - GiaTriNhap ELSE 0 END) AS GiaTriChoGiao
-      FROM PerOrder
+      FROM PerItem
       WHERE NgayGiaoDon BETWEEN @fromDate AND @toDate
       GROUP BY MaKho
     `);
