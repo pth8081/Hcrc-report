@@ -25,6 +25,13 @@ const FILTERS = [
   // thường, tự điền nguyên tháng đã chọn (ngày 1 -> ngày cuối tháng) —
   // xem rp-user/src/components/FilterForm.jsx.
   { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày áp dụng (M)', monthPicker: true },
+  // maDiem (bản 12.23, theo yêu cầu nghiệp vụ mua hàng — chỉ tiêu Push
+  // Sale giờ có thể khai theo từng siêu thị) — mirror ĐÚNG SIEU_THI_FILTER
+  // ở scripts/seedPurchaseOrderReports.js (multiSelect, optionsSource.
+  // storeCatalog — rp-server/routes/reports.js tự resolve qua
+  // loadDiemStkMapping(), KHÔNG cần sửa gì thêm ở routes). Rỗng = cả
+  // chuỗi (hành vi cũ, KHÔNG đổi) — xem lib/pushSaleCore.js:loadPushSaleData().
+  { field: 'maDiem', type: 'multiSelect', label: 'Siêu thị', optionsSource: { storeCatalog: true } },
   {
     field: 'sheet', type: 'select', label: 'Chọn sheet', default: PUSH_SALE_DEFAULT_SHEET,
     options: PUSH_SALE_SHEET_OPTIONS.map(s => ({ value: s.value, label: s.label }))

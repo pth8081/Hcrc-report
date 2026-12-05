@@ -8,12 +8,16 @@ const { loadPushSaleData, listCampaigns, pctOrNull } = require('./pushSaleCore')
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 
+// storeFilter (bản 12.23) — mirror ĐÚNG quy ước đã dùng ở
+// lib/purchaseOrderRunner.js:userStoreFilter (filterValues.maDiem luôn là
+// mảng vì field khai type: 'multiSelect' — xem seedPushSaleReport.js).
 function requireCampaignAndRange(filterValues) {
   const campaignId = Number(filterValues && filterValues.campaignId);
   if (!campaignId) throw new Error('Thiếu "Chiến dịch Push Sale"');
   const eventDate = filterValues.eventDate;
   if (!eventDate || !eventDate.from || !eventDate.to) throw new Error('Thiếu "Khoảng ngày áp dụng (M)"');
-  return { campaignId, from: eventDate.from, to: eventDate.to };
+  const storeFilter = Array.isArray(filterValues.maDiem) && filterValues.maDiem.length ? filterValues.maDiem : null;
+  return { campaignId, from: eventDate.from, to: eventDate.to, storeFilter };
 }
 
 // buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
@@ -72,8 +76,8 @@ function recapColumns() {
 // loadPushSaleData() — KHÔNG nhập tay, xem lib/pushSaleCore.js).
 async function runPushSaleRecap(definition, filterValues) {
   const columns = recapColumns();
-  const { campaignId, from, to } = requireCampaignAndRange(filterValues);
-  const { skuRows } = await loadPushSaleData(campaignId, from, to);
+  const { campaignId, from, to, storeFilter } = requireCampaignAndRange(filterValues);
+  const { skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter);
 
   const byDept = new Map();
   function getAcc(dept) {
@@ -183,8 +187,8 @@ function byItemColumns() {
 // chú thích đầy đủ ở applyDisplayCap()).
 async function runPushSaleByItem(definition, filterValues, pagination) {
   const columns = byItemColumns();
-  const { campaignId, from, to } = requireCampaignAndRange(filterValues);
-  const { skuRows } = await loadPushSaleData(campaignId, from, to);
+  const { campaignId, from, to, storeFilter } = requireCampaignAndRange(filterValues);
+  const { skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter);
 
   const rows = skuRows.map(sku => ({
     maHang: sku.maHang, tenHang: sku.tenHang, tenNganhHang: sku.tenNganhHang,

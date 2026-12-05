@@ -16,7 +16,8 @@ const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
   parsePushSaleSkuFile, upsertPushSaleSkus,
-  buildPushSaleSkuTemplate, buildPushSaleSkuExport
+  buildPushSaleSkuTemplate, buildPushSaleSkuExport,
+  normalizeMaDiem, validateNoMixedMaDiem, ALL_STORES_SENTINEL
 } = require('../../lib/pushSaleImport');
 const { logAction } = require('../../lib/auditLog');
 const { hasZipSignature } = require('../../lib/fileSignature');
@@ -26,6 +27,19 @@ const POOL = 'DWH_PROMO_IMPORTER';
 
 function sanitizeFileNamePart(name) {
   return String(name).replace(/[\\/:*?"<>|]/g, '-');
+}
+
+// loadActiveDiemMap — ĐÚNG pool 'ADMIN' (etl.DiemStkMapping KHÔNG nằm trong
+// DWH_PROMO_IMPORTER — xem routes/admin/diemStkMapping.js). Trả về
+// Map<maDiem(IN HOA), tenSieuThi> CHỈ gồm mã Điểm ĐANG BẬT (IsActive=1) —
+// validate "Mã ST" lúc nhập file PHẢI là 1 trong các mã này (hoặc "All"),
+// KHÔNG BAO GIỜ nhận mã kho/STK_ID thô (xem chú thích lib/pushSaleImport.js).
+async function loadActiveDiemMap() {
+  const adminPool = await getPool('ADMIN');
+  const result = await adminPool.request().query('SELECT MaDiem, TenSieuThi FROM etl.DiemStkMapping WHERE IsActive = 1');
+  const map = new Map();
+  for (const r of result.recordset) map.set(String(r.MaDiem).trim().toUpperCase(), r.TenSieuThi);
+  return map;
 }
 
 async function loadCampaignActiveStatus(pool, campaignId) {
@@ -149,12 +163,17 @@ router.delete('/:id', async (req, res, next) => {
 router.get('/:id/skus', async (req, res, next) => {
   try {
     const pool = await getPool(POOL);
-    const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-      SELECT Id, MaHang, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedAt, ImportedBy
-      FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang
-    `);
+    const [result, diemMap] = await Promise.all([
+      pool.request().input('campaignId', sql.Int, req.params.id).query(`
+        SELECT Id, MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedAt, ImportedBy
+        FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+      `),
+      loadActiveDiemMap()
+    ]);
     res.json(result.recordset.map(r => ({
       id: r.Id, maHang: r.MaHang, skuName: r.SkuName,
+      maDiem: r.MaDiem,
+      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? 'Tất cả siêu thị' : (diemMap.get(r.MaDiem) || `${r.MaDiem} (chưa khai tên)`),
       soLuongKeHoach: r.SoLuongKeHoach, doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach,
       tongDauTu: r.TongDauTu, dauTuNcc: r.DauTuNcc,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
@@ -167,12 +186,17 @@ router.get('/:id/skus/export', async (req, res, next) => {
     const pool = await getPool(POOL);
     const campaign = await pool.request().input('id', sql.Int, req.params.id).query('SELECT Name FROM dwh.PushSaleCampaigns WHERE Id = @id');
     if (!campaign.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
-    const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-      SELECT MaHang, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc
-      FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang
-    `);
+    const [result, diemMap] = await Promise.all([
+      pool.request().input('campaignId', sql.Int, req.params.id).query(`
+        SELECT MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc
+        FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+      `),
+      loadActiveDiemMap()
+    ]);
     const rows = result.recordset.map(r => ({
-      maHang: r.MaHang, skuName: r.SkuName, soLuongKeHoach: r.SoLuongKeHoach,
+      maHang: r.MaHang, maDiem: r.MaDiem,
+      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? '' : (diemMap.get(r.MaDiem) || `${r.MaDiem} (chưa khai tên)`),
+      skuName: r.SkuName, soLuongKeHoach: r.SoLuongKeHoach,
       doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach,
       tongDauTu: r.TongDauTu, dauTuNcc: r.DauTuNcc
     }));
@@ -203,10 +227,45 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     const { rows, rowErrors } = parsed;
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
 
+    // Validate "Mã ST" — PHẢI là 1 mã Điểm ĐANG BẬT trong "Ánh xạ Điểm -
+    // STK_ID" (hoặc "All") — KHÔNG BAO GIỜ chấp nhận mã kho/STK_ID thô (xem
+    // chú thích lib/pushSaleImport.js). Chặn HẲN toàn bộ file nếu có dòng
+    // sai, cùng tinh thần diemStkMapping.js (lỗi cấu hình nghiêm trọng, dễ
+    // cộng nhầm/thiếu doanh thu nếu chỉ bỏ qua đúng dòng lỗi).
+    const diemMap = await loadActiveDiemMap();
+    const invalidMaDiem = [...new Set(rows.filter(r => r.maDiem !== ALL_STORES_SENTINEL && !diemMap.has(r.maDiem)).map(r => r.maDiem))];
+    if (invalidMaDiem.length) {
+      return res.status(400).json({
+        error: `"Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm ĐANG BẬT trong "Ánh xạ Điểm - STK_ID" hoặc chữ "All" (KHÔNG phải mã kho/STK_ID)`,
+        rowErrors
+      });
+    }
+
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);
     if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
     if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
+
+    // Quy tắc KHÔNG TRỘN: ghép trạng thái Mã ST ĐANG CÓ trong DB của đúng
+    // các Mã hàng xuất hiện trong file mới + Mã ST sắp nhập — không được
+    // vừa có "All" vừa có Mã ST cụ thể cho CÙNG 1 Mã hàng (xem chú thích
+    // đầy đủ lib/pushSaleImport.js:validateNoMixedMaDiem).
+    const maHangList = [...new Set(rows.map(r => r.maHang))];
+    const existingRows = maHangList.length
+      ? await pool.request().input('campaignId', sql.Int, req.params.id).query(`
+          SELECT MaHang, MaDiem FROM dwh.PushSaleCampaignSkus
+          WHERE CampaignId = @campaignId AND MaHang IN (${maHangList.map(m => `N'${String(m).replace(/'/g, "''")}'`).join(',')})
+        `)
+      : { recordset: [] };
+    const existingMaDiemByMaHang = new Map();
+    for (const r of existingRows.recordset) {
+      if (!existingMaDiemByMaHang.has(r.MaHang)) existingMaDiemByMaHang.set(r.MaHang, new Set());
+      existingMaDiemByMaHang.get(r.MaHang).add(r.MaDiem);
+    }
+    const mixErrors = validateNoMixedMaDiem(rows, existingMaDiemByMaHang);
+    if (mixErrors.length) {
+      return res.status(400).json({ error: mixErrors.join(' \n'), rowErrors });
+    }
 
     const result = await upsertPushSaleSkus(pool, Number(req.params.id), rows, req.admin.username);
     await logAction(req, { module: 'Chiến dịch Push Sale', actionType: 'NHAP_SKU_PUSHSALE', targetObject: `Campaign ${req.params.id}`, description: `Nhập file mã hàng Push Sale: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng` });
