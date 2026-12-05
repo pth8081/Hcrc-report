@@ -91,16 +91,32 @@ const SKU_FIELDS = [
   { key: 'DauTuNcc', label: 'Đầu tư NCC' }
 ];
 
+// normalizeMaDiem — CHỈ nhận diện "All" (không phân biệt hoa/thường) ->
+// sentinel chuẩn 'ALL'; mã cụ thể khác GIỮ NGUYÊN case người nhập gõ — SAU
+// ĐÓ routes/admin/pushSaleCampaigns.js (ĐÚNG nơi có pool đọc
+// etl.DiemStkMapping) sẽ DỊCH LẠI về ĐÚNG case chuẩn đang lưu trong bảng
+// "Ánh xạ Điểm - STK_ID" trước khi ghi DB — BẮT BUỘC làm vậy (không tự
+// uppercase ở đây) để `dwh.PushSaleCampaignSkus.MaDiem` LUÔN cùng 1 case
+// với `etl.DiemStkMapping.MaDiem` — lib/pushSaleCore.js (rp-server) so
+// khớp bộ lọc "Siêu thị" (lấy từ CHÍNH etl.DiemStkMapping qua
+// optionsSource.storeCatalog) với cột này bằng so sánh CHUỖI THƯỜNG,
+// KHÔNG tự uppercase lại — 2 bên lệch case sẽ làm bộ lọc "biến mất" sai
+// mã hàng mà không báo lỗi gì (rút kinh nghiệm phát hiện qua review độc
+// lập bản 12.23 — Mã Điểm KHÔNG đảm bảo luôn là số/chữ hoa, admin tự khai
+// tay ở "Ánh xạ Điểm - STK_ID", xem etl/lib/diemStkMappingImport.js).
+// Trả '' nếu rỗng — gọi nơi CẦN BẮT BUỘC (parsePushSaleSkuFile bên dưới) tự
+// báo lỗi, hàm này KHÔNG tự bịa ra 'ALL' cho ô bỏ trống.
 function normalizeMaDiem(raw) {
   const v = raw != null ? String(raw).trim() : '';
-  if (!v || v.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
-  return v.toUpperCase();
+  if (v.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
+  return v;
 }
 
 // { rows: [{maHang, maDiem, skuName, ...}], rowErrors: string[] }
 // Lưu ý: KHÔNG validate "maDiem có phải Mã Điểm hợp lệ không" ở đây (file
-// này không có pool CSDL) — việc đó làm ở routes/admin/pushSaleCampaigns.js
-// qua pool 'ADMIN' (bảng etl.DiemStkMapping), SAU khi parse.
+// này không có pool CSDL) — việc đó (VÀ dịch lại đúng case chuẩn) làm ở
+// routes/admin/pushSaleCampaigns.js qua pool 'ADMIN' (bảng
+// etl.DiemStkMapping), SAU khi parse — xem chú thích normalizeMaDiem().
 async function parsePushSaleSkuFile(buffer) {
   const sheet = await readSheet(buffer);
   const { col } = readHeaders(sheet, SKU_FIELDS);
@@ -117,7 +133,12 @@ async function parsePushSaleSkuFile(buffer) {
     const maHang = str(cell(col.MaHang));
     if (!maHang) return; // dòng trống bỏ qua
     const maDiem = normalizeMaDiem(cell(col.MaDiem));
-    const seenKey = `${maHang}\u0000${maDiem}`;
+    // "Mã ST" BẮT BUỘC (bc-push-sale.md) — ô trống KHÔNG được tự hiểu
+    // thành "All" (SỬA LỖI THẬT phát hiện qua review độc lập: admin bỏ
+    // trống nhầm 1 dòng lẽ ra khai theo siêu thị cụ thể sẽ bị hiểu SAI
+    // thành chỉ tiêu CẢ CHUỖI mà KHÔNG báo lỗi gì).
+    if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu "Mã ST" (mã hàng "${maHang}") — bắt buộc gõ "All" hoặc 1 Mã Điểm cụ thể`); return; }
+    const seenKey = `${maHang}\u0000${maDiem.toUpperCase()}`;
     if (seenInFile.has(seenKey)) { rowErrors.push(`Dòng ${rowNumber}: Mã hàng "${maHang}" + Mã ST "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH file này`); return; }
     seenInFile.add(seenKey);
 
@@ -240,10 +261,20 @@ async function buildWorkbook(sheetName, headers, dataRows, guideLines) {
   return workbook.xlsx.writeBuffer();
 }
 
+// TEMPLATE_EXPORT_HEADERS — khuôn cột HIỂN THỊ thật trên file mẫu/file
+// xuất (9 cột, gồm "Tên ST áp dụng" CHỈ ĐỂ THAM KHẢO — xem chú thích ở
+// SKU_FIELDS) — TÁCH RIÊNG khỏi SKU_FIELDS.map(f=>f.label) (8 cột, dùng
+// để PARSE/khớp cột lúc đọc file, KHÔNG gồm "Tên ST áp dụng") — SỬA LỖI
+// THẬT phát hiện qua review độc lập bản 12.23: dùng CHUNG 1 danh sách cho
+// cả header hiển thị (9 cột, có "Tên ST áp dụng") VÀ dataRows (9 giá trị)
+// trong khi header lấy từ SKU_FIELDS (chỉ 8 cột) làm LỆCH toàn bộ cột từ
+// "Mã hàng" trở đi 1 vị trí trên file mẫu/file xuất.
+const TEMPLATE_EXPORT_HEADERS = ['Mã ST', 'Tên ST áp dụng', ...SKU_FIELDS.filter(f => f.key !== 'MaDiem').map(f => f.label)];
+
 async function buildPushSaleSkuTemplate() {
   return buildWorkbook(
     'Ma hang',
-    SKU_FIELDS.map(f => f.label),
+    TEMPLATE_EXPORT_HEADERS,
     [
       ['All', '', '2001312155', 'Nestle_Thức uống Milo Lốc 8 có đường hộp 180ml', 2800, 210000000, 4000000, 35000000, 20800000],
       ['001', 'Siêu thị ví dụ (xem đúng tên ở "Ánh xạ Điểm - STK_ID")', '2001327033', 'Nestle_Lốc thức uống Milo uống liền 180mlx4', 3000, 195000000, 3100000, 58000000, 20900000]
@@ -265,7 +296,7 @@ async function buildPushSaleSkuTemplate() {
 async function buildPushSaleSkuExport(rows) {
   return buildWorkbook(
     'Ma hang',
-    SKU_FIELDS.map(f => f.label),
+    TEMPLATE_EXPORT_HEADERS,
     rows.map(r => [r.maDiem, r.tenSieuThi || '', r.maHang, r.skuName, r.soLuongKeHoach, r.doanhThuKeHoach, r.loiNhuanKeHoach, r.tongDauTu, r.dauTuNcc])
   );
 }

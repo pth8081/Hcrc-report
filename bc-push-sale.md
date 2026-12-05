@@ -62,6 +62,12 @@ upload — không phân biệt hoa/thường, tự bỏ khoảng trắng dư —
   dụng cho (các) siêu thị đang xem).
 - **KHÔNG được trộn** "All" và Mã ST cụ thể cho CÙNG 1 mã hàng trong 1
   chiến dịch — chặn ngay lúc nhập file (xem mục 2).
+- **Sheet "Recap (theo Ngành hàng)"** — nếu 1 ngành hàng có BẤT KỲ mã hàng
+  "All" nào bị ảnh hưởng (Kế hoạch trống) khi đang lọc siêu thị, CẢ khối
+  Kế hoạch/Tổng đầu tư/Đầu tư NCC của ĐÚNG ngành hàng đó (và dòng "Tổng"
+  cuối bảng, nếu ngành hàng đó tồn tại) hiện TRỐNG — KHÔNG cộng dồn thành
+  1 số TRÔNG như đủ nhưng thực ra ĐÃ BỎ SÓT phần "All" chưa biết (tránh
+  hiểu nhầm số liệu thiếu thành số liệu đủ).
 
 **Thứ tự + tên cột sheet "Recap" (bản 12.17)** — đối chiếu ĐÚNG file mẫu
 thật đơn vị gửi ("Push-Sale-chiến dịch...xlsx"): khối "Doanh số" gồm ĐỦ
@@ -103,7 +109,11 @@ tên hiển thị LUÔN lấy lại từ "Ánh xạ Điểm - STK_ID" theo "Mã 
 ở `etl/routes/admin/pushSaleCampaigns.js` (pool `'ADMIN'`, đọc
 `etl.DiemStkMapping`): Mã ST sai (không phải "All"/Mã Điểm hợp lệ) hoặc
 TRỘN "All" + Mã Điểm cụ thể cho cùng 1 mã hàng → chặn HẲN toàn bộ file,
-không lưu dòng nào.
+không lưu dòng nào. Gõ Mã Điểm KHÔNG đúng hoa/thường như trong "Ánh xạ
+Điểm - STK_ID" vẫn được NHẬN (validate không phân biệt hoa/thường) — hệ
+thống TỰ dịch lại về ĐÚNG case chuẩn đang lưu trước khi ghi DB (BẮT BUỘC
+làm vậy để cột lọc "Siêu thị" ở báo cáo luôn khớp đúng case, xem
+`canonicalizeMaDiem()`).
 
 **Khoá chính đổi từ (CampaignId, MaHang) sang (CampaignId, MaHang, MaDiem)**
 — 1 mã hàng giờ có thể có NHIỀU dòng (mỗi dòng 1 siêu thị khác nhau),

@@ -17,7 +17,7 @@ const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
   parsePushSaleSkuFile, upsertPushSaleSkus,
   buildPushSaleSkuTemplate, buildPushSaleSkuExport,
-  normalizeMaDiem, validateNoMixedMaDiem, ALL_STORES_SENTINEL
+  validateNoMixedMaDiem, ALL_STORES_SENTINEL
 } = require('../../lib/pushSaleImport');
 const { logAction } = require('../../lib/auditLog');
 const { hasZipSignature } = require('../../lib/fileSignature');
@@ -31,15 +31,40 @@ function sanitizeFileNamePart(name) {
 
 // loadActiveDiemMap — ĐÚNG pool 'ADMIN' (etl.DiemStkMapping KHÔNG nằm trong
 // DWH_PROMO_IMPORTER — xem routes/admin/diemStkMapping.js). Trả về
-// Map<maDiem(IN HOA), tenSieuThi> CHỈ gồm mã Điểm ĐANG BẬT (IsActive=1) —
-// validate "Mã ST" lúc nhập file PHẢI là 1 trong các mã này (hoặc "All"),
-// KHÔNG BAO GIỜ nhận mã kho/STK_ID thô (xem chú thích lib/pushSaleImport.js).
+// Map<maDiem viết HOA (khoá tra cứu, không phân biệt hoa/thường), {maDiem,
+// tenSieuThi}> CHỈ gồm mã Điểm ĐANG BẬT (IsActive=1) — validate "Mã ST"
+// lúc nhập file PHẢI là 1 trong các mã này (hoặc "All"), KHÔNG BAO GIỜ
+// nhận mã kho/STK_ID thô (xem chú thích lib/pushSaleImport.js). `maDiem`
+// trong VALUE giữ ĐÚNG case THẬT đang lưu trong etl.DiemStkMapping (khoá
+// trong Map chỉ dùng để TRA CỨU không phân biệt hoa/thường, KHÔNG dùng để
+// lưu DB) — canonicalizeMaDiem() bên dưới dùng giá trị NÀY để ghi đè lại
+// "Mã ST" admin gõ về ĐÚNG case chuẩn TRƯỚC khi lưu
+// dwh.PushSaleCampaignSkus, đảm bảo LUÔN khớp case với
+// etl.DiemStkMapping.MaDiem — rp-server/lib/pushSaleCore.js lọc báo cáo
+// theo "Siêu thị" so sánh CHUỖI THƯỜNG (không tự uppercase lại) với cột
+// MaDiem này, lệch case sẽ làm bộ lọc bỏ sót mã hàng mà KHÔNG báo lỗi gì
+// (SỬA LỖI THẬT phát hiện qua review độc lập bản 12.23).
 async function loadActiveDiemMap() {
   const adminPool = await getPool('ADMIN');
   const result = await adminPool.request().query('SELECT MaDiem, TenSieuThi FROM etl.DiemStkMapping WHERE IsActive = 1');
   const map = new Map();
-  for (const r of result.recordset) map.set(String(r.MaDiem).trim().toUpperCase(), r.TenSieuThi);
+  for (const r of result.recordset) {
+    const maDiem = String(r.MaDiem).trim();
+    map.set(maDiem.toUpperCase(), { maDiem, tenSieuThi: r.TenSieuThi });
+  }
   return map;
+}
+
+// canonicalizeMaDiem — ghi đè r.maDiem (case admin gõ, đã trim) về ĐÚNG
+// case chuẩn trong etl.DiemStkMapping (qua diemMap, tra theo UPPER) — mã
+// 'ALL' giữ nguyên (không phải mã Điểm thật). KHÔNG đổi nếu không tìm
+// thấy (để invalidMaDiem ở nơi gọi tự phát hiện/báo lỗi).
+function canonicalizeMaDiem(rows, diemMap) {
+  for (const r of rows) {
+    if (r.maDiem === ALL_STORES_SENTINEL) continue;
+    const found = diemMap.get(r.maDiem.toUpperCase());
+    if (found) r.maDiem = found.maDiem;
+  }
 }
 
 async function loadCampaignActiveStatus(pool, campaignId) {
@@ -173,7 +198,7 @@ router.get('/:id/skus', async (req, res, next) => {
     res.json(result.recordset.map(r => ({
       id: r.Id, maHang: r.MaHang, skuName: r.SkuName,
       maDiem: r.MaDiem,
-      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? 'Tất cả siêu thị' : (diemMap.get(r.MaDiem) || `${r.MaDiem} (chưa khai tên)`),
+      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? 'Tất cả siêu thị' : (diemMap.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),
       soLuongKeHoach: r.SoLuongKeHoach, doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach,
       tongDauTu: r.TongDauTu, dauTuNcc: r.DauTuNcc,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
@@ -195,7 +220,7 @@ router.get('/:id/skus/export', async (req, res, next) => {
     ]);
     const rows = result.recordset.map(r => ({
       maHang: r.MaHang, maDiem: r.MaDiem,
-      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? '' : (diemMap.get(r.MaDiem) || `${r.MaDiem} (chưa khai tên)`),
+      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? '' : (diemMap.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),
       skuName: r.SkuName, soLuongKeHoach: r.SoLuongKeHoach,
       doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach,
       tongDauTu: r.TongDauTu, dauTuNcc: r.DauTuNcc
@@ -233,10 +258,34 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     // sai, cùng tinh thần diemStkMapping.js (lỗi cấu hình nghiêm trọng, dễ
     // cộng nhầm/thiếu doanh thu nếu chỉ bỏ qua đúng dòng lỗi).
     const diemMap = await loadActiveDiemMap();
-    const invalidMaDiem = [...new Set(rows.filter(r => r.maDiem !== ALL_STORES_SENTINEL && !diemMap.has(r.maDiem)).map(r => r.maDiem))];
+    const invalidMaDiem = [...new Set(rows.filter(r => r.maDiem !== ALL_STORES_SENTINEL && !diemMap.has(r.maDiem.toUpperCase())).map(r => r.maDiem))];
     if (invalidMaDiem.length) {
       return res.status(400).json({
         error: `"Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm ĐANG BẬT trong "Ánh xạ Điểm - STK_ID" hoặc chữ "All" (KHÔNG phải mã kho/STK_ID)`,
+        rowErrors
+      });
+    }
+    // Dịch "Mã ST" admin gõ về ĐÚNG case chuẩn đang lưu trong
+    // etl.DiemStkMapping (admin có thể gõ case khác, vd "hcrc1" trong khi
+    // bảng ánh xạ lưu "Hcrc1") — BẮT BUỘC làm TRƯỚC khi lưu DB, xem chú
+    // thích đầy đủ ở loadActiveDiemMap()/canonicalizeMaDiem() — tránh lệch
+    // case giữa dwh.PushSaleCampaignSkus.MaDiem và etl.DiemStkMapping.MaDiem
+    // làm bộ lọc "Siêu thị" của báo cáo (rp-server/lib/pushSaleCore.js) bỏ
+    // sót mã hàng mà không báo lỗi gì.
+    canonicalizeMaDiem(rows, diemMap);
+    // Sau khi dịch về case chuẩn, 2 dòng case-khác-nhau-nhưng-cùng-1-mã-Điểm
+    // (vd "hcrc1" và "HCRC1" cùng trỏ về "Hcrc1") sẽ TRÙNG NHAU — chặn HẲN
+    // (không chỉ bỏ qua 1 dòng) vì không rõ dòng nào mới đúng ý admin.
+    const dedupAfterCanonicalize = new Map();
+    const dupeMaHangMaDiem = [];
+    for (const r of rows) {
+      const key = `${r.maHang}\u0000${r.maDiem}`;
+      if (dedupAfterCanonicalize.has(key)) dupeMaHangMaDiem.push(`${r.maHang} / ${r.maDiem}`);
+      dedupAfterCanonicalize.set(key, true);
+    }
+    if (dupeMaHangMaDiem.length) {
+      return res.status(400).json({
+        error: `Trùng Mã hàng + Mã ST sau khi quy về đúng case chuẩn (có thể do gõ hoa/thường khác nhau cho CÙNG 1 Mã Điểm): ${[...new Set(dupeMaHangMaDiem)].join(', ')}`,
         rowErrors
       });
     }
