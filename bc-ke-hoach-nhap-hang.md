@@ -56,6 +56,40 @@ hiện có KHÔNG tách được việc này. Người xem báo cáo cần tự 
 "Là kho HUB = Có" khỏi phép tính "tổng hàng nhập từ bên ngoài vào toàn
 chuỗi" nếu cần con số đó — báo cáo KHÔNG tự làm việc này thay.
 
+### ⚠️ CẢNH BÁO QUAN TRỌNG — "Nhận từ HUB" tính TẤT CẢ giao dịch 310, KHÔNG lọc được theo đúng 5 kho HUB
+
+**ĐÃ ĐIỀU TRA KỸ, KHÔNG PHẢI THIẾU SÓT** — ý định BAN ĐẦU (theo đúng yêu
+cầu người dùng) là CHỈ tính giao dịch `TRANS_CODE='310'` có NGUỒN (kho đã
+chuyển hàng đi) nằm trong đúng 5 siêu thị HUB (`etl.HubStores`), KHÔNG
+phải MỌI giao dịch 310 bất kể nguồn. Đã thử NHIỀU cách xác định "kho
+nguồn" của 1 dòng 310 trên `dbo.STRANS` (DSMART16) qua SQL thật, TẤT CẢ
+ĐỀU KHÔNG RA:
+1. `SUPP_ID` của dòng 310 — LUÔN TRỐNG.
+2. `REF` của dòng 310 (dạng `"<4 số>-<chuỗi 18 ký tự>"`, vd
+   `3079-306003342612000007`) — JOIN phần sau dấu `-` vào `TRANS_NUM` của
+   CHÍNH bảng `STRANS` (cả 2 chiều: dòng 310 tham chiếu TỚI, hoặc có dòng
+   khác tham chiếu NGƯỢC LẠI) — KHÔNG khớp dòng nào.
+3. Phần `"<4 số>"` trước dấu `-` trong `REF` — THỬ xem có phải mã kho
+   (`STK_ID`) bị mất số 0 đầu không (`RTRIM(STK_ID) LIKE '%3079'`...) —
+   KHÔNG khớp dòng nào trong `dbo.STOCK`.
+
+**NGƯỜI DÙNG XÁC NHẬN SAU KHI THẤY KẾT QUẢ ĐIỀU TRA TRÊN** (nguyên văn):
+"Chọn 1 [tính TẤT CẢ giao dịch 310] vì ncc ghi thẳng về khi đích nên chọn
+hub để biết nguồn hub tổng là bao nhiêu nhé. Dsmart có đích giao dịch
+310" — tức DSmart CHỈ ghi nhận ĐÍCH (kho nhận) của giao dịch 310, KHÔNG
+ghi nhận nguồn theo cách có thể tra cứu được qua SQL — vậy KHÔNG THỂ lọc
+theo nguồn ở tầng VIEW/dữ liệu. **CHẤP NHẬN** dùng công thức RỘNG (tính
+MỌI giao dịch 310 ở MỌI siêu thị, không phân biệt nguồn) làm con số XẤP
+XỈ "tổng điều chuyển nội bộ nhận được" — cột "Là kho HUB" (`etl.HubStores`)
+CHỈ còn ý nghĩa THAM KHẢO (biết siêu thị nào đóng vai trò HUB để tự loại
+trừ khi tính Tổng, xem cảnh báo phía trên), KHÔNG dùng để lọc giao dịch
+310 theo nguồn (không làm được).
+
+Nếu SAU NÀY bên vận hành/triển khai DSmart xác định được đúng bảng/cột
+lưu "kho nguồn" của giao dịch điều chuyển nội bộ — có thể sửa lại
+`V_HCRC_NHAPHANG_CHINHANH` để lọc chính xác hơn, không cần đổi cấu trúc gì
+khác (chỉ thêm điều kiện `WHERE` cho `GiaTriNhapHub`).
+
 ## 2. Nguồn dữ liệu
 
 ### 2a. "Đã nhập NCC" / "Nhận từ HUB"

@@ -29,10 +29,20 @@
        tương ứng) — NGƯỜI DÙNG XÁC NHẬN dùng ĐÚNG công thức này (không
        thêm mã '113').
      - `GiaTriNhapHub` — CÙNG bảng `STRANS`, `TRANS_CODE = '310'` (nhận
-       điều chuyển nội bộ từ HUB — NGƯỜI DÙNG XÁC NHẬN mã này nguyên văn:
-       "Giá trị nhập hàng: 333+133-314-315-114-115+310"). KHÔNG trừ mã trả
-       lại nào cho 310 — CHƯA xác nhận có mã "trả lại điều chuyển" riêng
-       hay không, nếu phát sinh cần bổ sung sau.
+       điều chuyển nội bộ — NGƯỜI DÙNG XÁC NHẬN mã này nguyên văn: "Giá
+       trị nhập hàng: 333+133-314-315-114-115+310"). KHÔNG trừ mã trả lại
+       nào cho 310 — CHƯA xác nhận có mã "trả lại điều chuyển" riêng hay
+       không, nếu phát sinh cần bổ sung sau.
+       ⚠️ TÍNH TẤT CẢ giao dịch 310, KHÔNG lọc được theo đúng NGUỒN là 1
+       trong 5 siêu thị HUB (`etl.HubStores`) — Ý ĐỊNH BAN ĐẦU là CHỈ tính
+       310 có nguồn từ HUB, nhưng đã điều tra kỹ (SUPP_ID trống, REF
+       không JOIN được ngược lại TRANS_NUM nào trong STRANS theo cả 2
+       chiều, phần số trước dấu "-" của REF không khớp STK_ID nào trong
+       dbo.STOCK) và NGƯỜI DÙNG XÁC NHẬN: DSmart chỉ ghi nhận ĐÍCH của
+       giao dịch 310, không có cách nào tra cứu được NGUỒN qua SQL — xem
+       đầy đủ phần "CẢNH BÁO QUAN TRỌNG — Nhận từ HUB tính TẤT CẢ giao
+       dịch 310" trong bc-ke-hoach-nhap-hang.md. CHẤP NHẬN dùng công thức
+       RỘNG này làm số liệu XẤP XỈ.
      - `STATUS NOT IN ('D','E')` — loại chứng từ huỷ, ĐÚNG quy ước mọi VIEW
        STRANS khác trong dự án.
 
