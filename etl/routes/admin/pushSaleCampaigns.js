@@ -271,24 +271,12 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     // thích đầy đủ ở loadActiveDiemMap()/canonicalizeMaDiem() — tránh lệch
     // case giữa dwh.PushSaleCampaignSkus.MaDiem và etl.DiemStkMapping.MaDiem
     // làm bộ lọc "Siêu thị" của báo cáo (rp-server/lib/pushSaleCore.js) bỏ
-    // sót mã hàng mà không báo lỗi gì.
+    // sót mã hàng mà không báo lỗi gì. KHÔNG cần dedup lại sau bước này —
+    // parsePushSaleSkuFile() đã so khớp "Mã hàng + Mã ST" KHÔNG phân biệt
+    // hoa/thường ngay lúc parse (seenKey dùng maDiem.toUpperCase()), nên 2
+    // dòng case-khác-nhau-cùng-1-mã-Điểm trong CHÍNH 1 file đã bị chặn ở
+    // đó rồi, không thể còn sống sót tới đây để cần kiểm tra lại.
     canonicalizeMaDiem(rows, diemMap);
-    // Sau khi dịch về case chuẩn, 2 dòng case-khác-nhau-nhưng-cùng-1-mã-Điểm
-    // (vd "hcrc1" và "HCRC1" cùng trỏ về "Hcrc1") sẽ TRÙNG NHAU — chặn HẲN
-    // (không chỉ bỏ qua 1 dòng) vì không rõ dòng nào mới đúng ý admin.
-    const dedupAfterCanonicalize = new Map();
-    const dupeMaHangMaDiem = [];
-    for (const r of rows) {
-      const key = `${r.maHang}\u0000${r.maDiem}`;
-      if (dedupAfterCanonicalize.has(key)) dupeMaHangMaDiem.push(`${r.maHang} / ${r.maDiem}`);
-      dedupAfterCanonicalize.set(key, true);
-    }
-    if (dupeMaHangMaDiem.length) {
-      return res.status(400).json({
-        error: `Trùng Mã hàng + Mã ST sau khi quy về đúng case chuẩn (có thể do gõ hoa/thường khác nhau cho CÙNG 1 Mã Điểm): ${[...new Set(dupeMaHangMaDiem)].join(', ')}`,
-        rowErrors
-      });
-    }
 
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);
