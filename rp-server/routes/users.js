@@ -11,7 +11,7 @@ const { revokeSessions, invalidateSessionState } = require('../lib/sessionRevoca
 const { logAction } = require('../lib/auditLog');
 const { fetchDirectory } = require('../lib/hcrcWorkspaceClient');
 const { loadDiemStkMapping } = require('../lib/diemStkMapping');
-const { resolveMaDiemForDepartment } = require('../lib/departmentStoreMapping');
+const { resolveMaDiemForDepartment, resolveMaDiemListForDepartment } = require('../lib/departmentStoreMapping');
 const { hasZipSignature } = require('../lib/fileSignature');
 const { buildAccessMatrixExportFile, parseAccessMatrixImportFile, findDuplicateTitles } = require('../lib/accessMatrixImport');
 const { parseUsernameListFile } = require('../lib/usernameListImport');
@@ -121,8 +121,8 @@ router.get('/', async (req, res, next) => {
     for (const u of users_) {
       const isSystemRole = (rolesByUser.get(u.Id) || []).some(r => r.isSystemRole);
       if (storeAccessByUser.has(u.Id) || u.StoreScopeManuallySet || u.WorkLocation !== 'Siêu Thị' || isSystemRole) continue;
-      const resolved = await resolveMaDiemForDepartment(u.Department);
-      if (resolved) autoStoreAccessByUser.set(u.Id, resolved.split(',').map(s => s.trim()).filter(Boolean));
+      const resolved = await resolveMaDiemListForDepartment(u.Department);
+      if (resolved.length) autoStoreAccessByUser.set(u.Id, resolved);
     }
     res.json(users_.map(u => ({
       ...u, roles: rolesByUser.get(u.Id) || [], storeAccess: storeAccessByUser.get(u.Id) || [],
@@ -149,24 +149,41 @@ router.get('/store-catalog', async (req, res, next) => {
 // Phạm vi dữ liệu hiện có CỦA 1 người + gợi ý tự động (bản 8.50) — gợi ý
 // CHỈ hiện khi WorkLocation="Siêu Thị" VÀ hiện CHƯA gán siêu thị nào (đã
 // gán rồi thì giữ nguyên lựa chọn admin, không gợi ý đè lên).
+//
+// autoMaDiems (bản 12.25) — phạm vi ĐANG THỰC SỰ áp dụng tự động cho
+// user này (ĐÚNG điều kiện lib/permissions.js dùng để lọc dữ liệu thật:
+// CHƯA có dòng app.UserStoreAccess nào + CHƯA từng được admin tự tay lưu
+// màn này (StoreScopeManuallySet=0) + KHÔNG có vai trò hệ thống). rp-user
+// dùng giá trị này để TỰ ĐỘNG TICK SẴN đúng lựa chọn khi mở màn sửa — SỬA
+// LỖI THẬT phát hiện qua review độc lập: KHÔNG làm vậy thì Admin chỉ mở
+// xem rồi bấm "Lưu" (không đổi gì) sẽ VÔ TÌNH ghi "Toàn bộ" tường minh,
+// XOÁ MẤT giới hạn đang áp dụng thật — lặp lại ĐÚNG lỗi gốc đã sửa.
 router.get('/:id/store-access', async (req, res, next) => {
   try {
     const targetId = parseInt(req.params.id, 10);
     const pool = await getPool('RP');
     const userResult = await pool.request().input('id', sql.Int, targetId)
-      .query('SELECT Department, WorkLocation FROM app.Users WHERE Id = @id');
+      .query('SELECT Department, WorkLocation, StoreScopeManuallySet FROM app.Users WHERE Id = @id');
     if (!userResult.recordset.length) return res.status(404).json({ error: 'Không tìm thấy người dùng' });
-    const { Department, WorkLocation } = userResult.recordset[0];
+    const { Department, WorkLocation, StoreScopeManuallySet } = userResult.recordset[0];
 
     const accessResult = await pool.request().input('id', sql.Int, targetId)
       .query('SELECT MaDiem FROM app.UserStoreAccess WHERE UserId = @id');
     const maDiems = accessResult.recordset.map(r => r.MaDiem);
 
+    const roleResult = await pool.request().input('id', sql.Int, targetId)
+      .query('SELECT TOP (1) 1 AS x FROM app.UserRoles ur JOIN app.Roles r ON ur.RoleId = r.Id WHERE ur.UserId = @id AND r.IsSystemRole = 1');
+    const isSystemRole = roleResult.recordset.length > 0;
+
     let suggestedMaDiem = null;
+    let autoMaDiems = [];
     if (!maDiems.length && WorkLocation === 'Siêu Thị') {
       suggestedMaDiem = await resolveMaDiemForDepartment(Department);
+      if (!StoreScopeManuallySet && !isSystemRole) {
+        autoMaDiems = await resolveMaDiemListForDepartment(Department);
+      }
     }
-    res.json({ maDiems, suggestedMaDiem });
+    res.json({ maDiems, suggestedMaDiem, autoMaDiems });
   } catch (err) { next(err); }
 });
 

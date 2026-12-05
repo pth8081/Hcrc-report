@@ -304,8 +304,13 @@ export default function UsersPage() {
   async function openStoreAccessEditor(user) {
     setEditingStoreAccessFor(user);
     try {
-      const { maDiems, suggestedMaDiem: suggestion } = await api.get(`/system/users/${user.Id}/store-access`);
-      setSelectedMaDiems(maDiems);
+      const { maDiems, suggestedMaDiem: suggestion, autoMaDiems } = await api.get(`/system/users/${user.Id}/store-access`);
+      // autoMaDiems (bản 12.25) — PRE-SELECT đúng phạm vi ĐANG ÁP DỤNG TỰ
+      // ĐỘNG khi maDiems rỗng (admin chưa từng tự tay gán) — SỬA LỖI THẬT
+      // phát hiện qua review độc lập: không làm vậy, Admin chỉ MỞ xem rồi
+      // bấm "Lưu" (không đổi gì) sẽ VÔ TÌNH ghi "Toàn bộ" tường minh, XOÁ
+      // MẤT giới hạn đang áp dụng thật — xem chú thích đầy đủ ở routes/users.js.
+      setSelectedMaDiems(maDiems.length ? maDiems : (autoMaDiems || []));
       setSuggestedMaDiem(suggestion);
     } catch (err) { setError(err.message); }
   }
@@ -727,7 +732,9 @@ export default function UsersPage() {
               Nếu CHƯA từng bấm "Lưu" ở màn này cho tài khoản "Siêu Thị" (Nơi làm việc) VÀ Phòng ban
               khớp đúng tên 1 siêu thị trong "Ánh xạ Điểm - STK_ID" — hệ thống TỰ áp dụng đúng siêu thị
               đó (bản 12.25, không cần bấm "Dùng gợi ý này" + Lưu nữa) — xem cột "Phạm vi dữ liệu"
-              ở bảng danh sách ("Giới hạn (tự động theo Phòng ban): ...").
+              ở bảng danh sách ("Giới hạn (tự động theo Phòng ban): ..."). Màn này TỰ ĐỘNG tick sẵn
+              đúng siêu thị đang áp dụng tự động đó (nếu có) — bấm "Lưu" ngay sẽ CHỐT LẠI tường minh
+              đúng lựa chọn đang có (không đổi gì), KHÔNG xoá mất giới hạn hiện tại.
             </p>
             {suggestedMaDiem && !selectedMaDiems.includes(suggestedMaDiem) && (
               <p className="form-hint">

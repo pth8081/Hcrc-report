@@ -46,9 +46,14 @@ const SAFETY_CAP = 50000; // trần an toàn tuyệt đối — xem EXPORT_SAFET
 function describeColumns() {
   return [
     { key: 'stt', label: 'TT', width: 0.5 },
-    { key: 'soGiaoDich', label: 'Số giao dịch', width: 1.6 },
-    { key: 'maGiaoDich', label: 'Mã giao dịch', width: 0.8 },
-    { key: 'ngayGiaoDich', label: 'Ngày giao dịch', width: 1 },
+    // Nhãn "Số voucher"/"Mã voucher"/"Ngày voucher" (bản 12.25, theo yêu
+    // cầu người dùng — đổi chữ "giao dịch" thành "voucher", tránh nhầm với
+    // domain giao dịch BÁN HÀNG thật (giaodich_chinhanh) — CHỈ đổi NHÃN
+    // hiển thị, tên field nội bộ (soGiaoDich/maGiaoDich/ngayGiaoDich) GIỮ
+    // NGUYÊN, tránh đổi vỡ chỗ khác đang dùng field này).
+    { key: 'soGiaoDich', label: 'Số voucher', width: 1.6 },
+    { key: 'maGiaoDich', label: 'Mã voucher', width: 0.8 },
+    { key: 'ngayGiaoDich', label: 'Ngày voucher', width: 1 },
     { key: 'trangThai', label: 'Trạng thái', width: 0.8 },
     { key: 'buId', label: 'BU_ID', width: 0.8 },
     { key: 'stkId', label: 'STK_ID', width: 0.8 },
@@ -175,8 +180,8 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
       .sort((a, b) => (b[0] ?? -Infinity) - (a[0] ?? -Infinity))
       .map(([giaTri, acc]) => ({
         soGiaoDich: giaTri === null
-          ? `Loại khác (${acc.count.toLocaleString('en-US')} giao dịch)`
-          : `Loại ${giaTri.toLocaleString('en-US')}đ (${acc.count.toLocaleString('en-US')} giao dịch)`,
+          ? `Loại khác (${acc.count.toLocaleString('en-US')} voucher)`
+          : `Loại ${giaTri.toLocaleString('en-US')}đ (${acc.count.toLocaleString('en-US')} voucher)`,
         giaTri: acc.tong,
         __isSubtotal: true
       }));
@@ -184,7 +189,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
 
     const tongGiaTri = sumNumericField(rows, 'giaTri');
     cappedRows.push({
-      soGiaoDich: `Tổng cộng (${rows.length.toLocaleString('en-US')} giao dịch)`,
+      soGiaoDich: `Tổng cộng (${rows.length.toLocaleString('en-US')} voucher)`,
       giaTri: tongGiaTri,
       __isSubtotal: true,
       __isGrandTotal: true

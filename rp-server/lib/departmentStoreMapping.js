@@ -44,8 +44,24 @@ async function resolveMaDiemForDepartment(department) {
   return null;
 }
 
+// resolveMaDiemListForDepartment (bản 12.25) — mirror ĐÚNG
+// resolveMaDiemForDepartment() nhưng trả LUÔN mảng ĐÃ TÁCH theo dấu phẩy
+// (1 Department có thể gộp NHIỀU Mã Điểm, vd 1 bộ phận phụ trách chung 2
+// siêu thị liền kề — xem lib/doanhThuTongHopHcrcRunner.js) — DÙNG CHUNG ở
+// mọi nơi cần trực tiếp DANH SÁCH Mã Điểm thay vì chuỗi thô (trước đây mỗi
+// nơi tự `split(',').map(s=>s.trim()).filter(Boolean)` riêng — lib/permissions.js,
+// routes/users.js, lib/doanhThuTongHopHcrcRunner.js — dễ lệch nếu sau này
+// đổi quy tắc tách chuỗi mà quên sửa đủ cả 3 chỗ, phát hiện qua review độc
+// lập). Rỗng `[]` khi không khớp gì (KHÔNG phải null — an toàn dùng ngay
+// trong vòng lặp `for...of` mà không cần kiểm tra null trước).
+async function resolveMaDiemListForDepartment(department) {
+  const resolved = await resolveMaDiemForDepartment(department);
+  if (!resolved) return [];
+  return resolved.split(',').map(s => s.trim()).filter(Boolean);
+}
+
 function invalidateDepartmentStoreMappingCache() {
   cache = null;
 }
 
-module.exports = { resolveMaDiemForDepartment, invalidateDepartmentStoreMappingCache };
+module.exports = { resolveMaDiemForDepartment, resolveMaDiemListForDepartment, invalidateDepartmentStoreMappingCache };

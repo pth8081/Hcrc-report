@@ -4,7 +4,7 @@
 // JWT) — để admin thu hồi/đổi quyền có hiệu lực gần như ngay, không phải
 // chờ người dùng đăng xuất/đăng nhập lại (xem tài liệu kiến trúc, mục 07).
 const { sql, getPool } = require('../db');
-const { resolveMaDiemForDepartment } = require('./departmentStoreMapping');
+const { resolveMaDiemListForDepartment } = require('./departmentStoreMapping');
 
 const CACHE_TTL_MS = 60 * 1000;
 const cache = new Map(); // userId -> { expiresAt, context }
@@ -165,11 +165,13 @@ async function loadContext(userId) {
   // dùng cho gợi ý ở routes/users.js — tránh suy nhầm phạm vi cho nhân
   // viên văn phòng/HO chỉ vì tên Phòng ban trùng tên 1 siêu thị nào đó).
   if (!isSystemRole && storeScope === null && !user.StoreScopeManuallySet && user.WorkLocation === 'Siêu Thị') {
-    const resolved = await resolveMaDiemForDepartment(user.Department);
-    // 1 Department có thể gộp NHIỀU Mã Điểm, cách nhau bởi dấu phẩy (mirror
-    // ĐÚNG cách lib/doanhThuTongHopHcrcRunner.js:fetchStaffCountByMaDiem()
-    // đã xử lý cho CHÍNH field Department này).
-    if (resolved) storeScope = resolved.split(',').map(s => s.trim()).filter(Boolean);
+    // resolveMaDiemListForDepartment() (lib/departmentStoreMapping.js) tự
+    // tách sẵn 1 Department gộp NHIỀU Mã Điểm theo dấu phẩy (mirror ĐÚNG
+    // cách lib/doanhThuTongHopHcrcRunner.js:fetchStaffCountByMaDiem() đã
+    // xử lý cho CHÍNH field Department này — dùng CHUNG 1 hàm, KHÔNG tự
+    // tách riêng ở đây nữa).
+    const resolved = await resolveMaDiemListForDepartment(user.Department);
+    if (resolved.length) storeScope = resolved;
   }
 
   return {
