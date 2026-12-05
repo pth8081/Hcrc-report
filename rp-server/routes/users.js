@@ -107,16 +107,20 @@ router.get('/', async (req, res, next) => {
     // autoStoreAccess (bản 12.25) — mảng Mã Điểm ĐANG ĐƯỢC TỰ ÁP DỤNG theo
     // Department (xem lib/permissions.js:loadContext()), CHỈ tính cho user
     // thực sự rơi vào nhánh tự suy (storeAccess rỗng + WorkLocation="Siêu
-    // Thị" + CHƯA từng được admin tự tay lưu màn "Phạm vi dữ liệu") — KHÁC
-    // `suggestedMaDiem` ở GET /:id/store-access (đó CHỈ là gợi ý lúc admin
-    // đang MỞ màn sửa cho 1 người, đây là trạng thái ĐANG ÁP DỤNG THẬT cho
-    // CẢ danh sách, để cột "Phạm vi dữ liệu" không hiện SAI "Toàn bộ" cho
-    // user đang thực sự bị giới hạn tự động — tránh admin hiểu nhầm, SỬA
-    // LỖI THẬT phát hiện qua review độc lập cùng đợt).
+    // Thị" + CHƯA từng được admin tự tay lưu màn "Phạm vi dữ liệu" + KHÔNG
+    // có vai trò hệ thống — mirror ĐÚNG điều kiện `!isSystemRole` ở
+    // lib/permissions.js, thiếu điều kiện này sẽ hiện SAI "Giới hạn..."
+    // cho 1 tài khoản Admin thực ra vẫn xem được Toàn bộ, SỬA LỖI THẬT
+    // phát hiện qua review độc lập) — KHÁC `suggestedMaDiem` ở GET
+    // /:id/store-access (đó CHỈ là gợi ý lúc admin đang MỞ màn sửa cho 1
+    // người, đây là trạng thái ĐANG ÁP DỤNG THẬT cho CẢ danh sách, để cột
+    // "Phạm vi dữ liệu" không hiện SAI "Toàn bộ" cho user đang thực sự bị
+    // giới hạn tự động — tránh admin hiểu nhầm).
     const users_ = users.recordset;
     const autoStoreAccessByUser = new Map();
     for (const u of users_) {
-      if (storeAccessByUser.has(u.Id) || u.StoreScopeManuallySet || u.WorkLocation !== 'Siêu Thị') continue;
+      const isSystemRole = (rolesByUser.get(u.Id) || []).some(r => r.isSystemRole);
+      if (storeAccessByUser.has(u.Id) || u.StoreScopeManuallySet || u.WorkLocation !== 'Siêu Thị' || isSystemRole) continue;
       const resolved = await resolveMaDiemForDepartment(u.Department);
       if (resolved) autoStoreAccessByUser.set(u.Id, resolved.split(',').map(s => s.trim()).filter(Boolean));
     }

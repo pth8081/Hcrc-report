@@ -795,6 +795,20 @@ GO
 -- này BẬT ở MỌI lượt gọi PUT /users/:id/store-access (routes/users.js),
 -- BẤT KỂ maDiems rỗng hay không — lib/permissions.js CHỈ tự suy khi cờ
 -- này = 0 (Admin thật sự CHƯA TỪNG lưu màn này cho người dùng đó).
+--
+-- LƯU Ý KHI TRIỂN KHAI (cột MỚI mặc định = 0 cho MỌI tài khoản ĐÃ CÓ sẵn,
+-- không phân biệt được) — CHỈ ảnh hưởng tài khoản "Siêu Thị" nào TRƯỚC ĐÂY
+-- đã được Admin CHỦ Ý bấm "Lưu" với 0 siêu thị nào được tick (tường minh
+-- "Toàn bộ") MÀ Department của họ LẠI khớp đúng tên 1 siêu thị khác trong
+-- "Ánh xạ Điểm - STK_ID" — nhóm này (nếu có) sẽ bị tự suy thu hẹp lại
+-- đúng siêu thị đó sau khi deploy bản 12.25, cho tới khi Admin vào lại
+-- "Phạm vi dữ liệu" bấm "Lưu" thêm 1 lần (dù vẫn chọn "Toàn bộ") để BẬT
+-- lại cờ này tường minh. Theo quan sát thực tế trước bản 12.25 (xem chú
+-- thích CREATE TABLE UserStoreAccess ở trên — "bảng này gần như luôn RỖNG
+-- trong thực tế"), tính năng "Phạm vi dữ liệu" HẦU NHƯ CHƯA ĐƯỢC DÙNG nên
+-- rủi ro này RẤT HIẾM, nhưng IT/Admin NÊN rà soát lại các tài khoản "Siêu
+-- Thị" sau khi deploy bản này (cột "Phạm vi dữ liệu" ở trang "Người dùng"
+-- — hiện rõ "Giới hạn (tự động theo Phòng ban): ..." cho ca tự suy).
 IF COL_LENGTH('app.Users', 'StoreScopeManuallySet') IS NULL
 BEGIN
     ALTER TABLE app.Users ADD StoreScopeManuallySet BIT NOT NULL DEFAULT 0;
