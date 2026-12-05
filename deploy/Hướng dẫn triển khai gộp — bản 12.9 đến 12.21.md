@@ -7,17 +7,15 @@ thay vì làm riêng từng bản). Xem đầy đủ chi tiết kỹ thuật/lý
 ở `VERSION.md` và `deploy/Nhật ký triển khai (từ bản 8.31).md`.
 
 13 bản trong khoảng này rơi vào 3 nhóm:
-- **Nhóm A — chỉ code, `git pull` + khởi động lại là đủ** (8 bản):
-  12.9, 12.10, 12.15, 12.16, 12.17, 12.18, 12.19, 12.20, 12.21.
+- **Nhóm A — chỉ code (+ 2 bản cần chạy lại script đăng ký báo cáo,
+  KHÔNG đổi schema/VIEW)** (10 bản): 12.9, 12.10, 12.11, 12.15, 12.16,
+  12.17, 12.18, 12.19, 12.20, 12.21.
 - **Nhóm B — có đổi VIEW/CSDL nguồn + CẦN chạy lại script ETL** (2 bản):
   12.12 (Lợi nhuận + Ngành hàng mua nhiều nhất), 12.14 (**SỬA LỖI THẬT**
   — sai nguồn tra Tên/SĐT khách hàng, ưu tiên làm TRƯỚC các bản khác nếu
   đang gấp).
 - **Nhóm C — đổi CSDL `HCRC_ETL` + cấu hình tay trên giao diện** (1 bản):
   12.13 (đăng nhập ETL qua HCRC Workspace).
-
-Còn lại (12.11) chỉ cần chạy lại 4 script đăng ký báo cáo (không đổi
-schema/VIEW).
 
 **Không có bước nào trong khoảng 12.9-12.21 đụng tới dữ liệu lịch sử
 domain `doanhthu_chinhanh`/`giaodich_chinhanh`/4 báo cáo "Doanh thu cuối
@@ -54,13 +52,18 @@ git pull origin main
 
 ---
 
-## B. Nhóm A — chỉ code (12.9/12.10/12.15/12.16/12.17/12.18/12.19/12.20/12.21)
+## B. Nhóm A — chỉ code, không đổi schema/VIEW (12.9/12.10/12.11/12.15/12.16/12.17/12.18/12.19/12.20/12.21)
 
-### B1. Chạy lại script đăng ký báo cáo (nạp cờ mới vào `DefinitionJson`)
+### B1. Chạy lại script đăng ký báo cáo (nạp cờ mới vào `DefinitionJson` — KHÔNG đổi schema/ETL)
 
 ```bash
 cd rp-server
 node scripts/seedPushSaleReport.js                  # bản 12.10 — cờ monthPicker
+# Bản 12.11 — cờ showGrandTotal mới (dòng "Tổng cộng" cho 8 báo cáo):
+node scripts/seedBanBuonChiTietReport.js
+node scripts/seedCheckLechThueRVOrderReport.js
+node scripts/seedDoanhThuSkuNganhHangReports.js
+node scripts/seedPurchaseOrderReports.js
 ```
 
 ### B2. Khởi động lại dịch vụ
@@ -140,8 +143,7 @@ node scripts/seedKhachHangNganhHangHistorySync.js
 "Lợi nhuận trong kỳ" ra 0 cho MỌI bill đã đồng bộ TRƯỚC thời điểm chạy
 lại này.
 
-### C4. (TUỲ CHỌN — chỉ khi cần số "Lợi nhuận trong kỳ" đúng NGAY cho dữ
-liệu CŨ đã đồng bộ trước bước C3) Resync watermark
+### C4. Resync watermark (TUỲ CHỌN — chỉ khi cần số "Lợi nhuận trong kỳ" đúng NGAY cho dữ liệu CŨ đã đồng bộ trước bước C3)
 
 ```bash
 # dry-run mặc định — xem trước ảnh hưởng, KHÔNG đổi gì
