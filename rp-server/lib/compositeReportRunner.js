@@ -298,6 +298,7 @@ const { loadDiemStkMapping, remapRowsToDiem, stkListsMatch, buildBuIdLookup } = 
 // ĐÚNG 1 hàm dùng chung (nguồn trả JSON cho MỌI nơi tiêu thụ) để các nơi
 // (web/Excel/PDF/email) LUÔN khớp số nhau tuyệt đối, không tính riêng rẽ.
 const { assignSttIfPresent } = require('./reportCellFormat');
+const { eventDateKey } = require('./reportFactsHelpers');
 
 function formatDateISO(d) {
   return d.toISOString().slice(0, 10);
@@ -413,10 +414,9 @@ function buildCompositePeriodLabel(definition, range) {
     : `Dữ liệu từ ${formatDateVN(range.from)} đến ${formatDateVN(range.to)}`;
 }
 
-function eventDateKey(eventDate) {
-  if (eventDate instanceof Date) return eventDate.toISOString().slice(0, 10);
-  return String(eventDate).slice(0, 10);
-}
+// eventDateKey chuyển sang lib/reportFactsHelpers.js (bản 12.27 — dùng
+// chung với dedupeRowsByEntityDate() ở đó, tránh trùng lặp 2 bản cùng 1
+// logic trong CÙNG service rp-server, xem require() đầu file).
 
 // Gộp NHIỀU DÒNG THEO NGÀY (kết quả thô của runReport trên 1 khoảng ngày,
 // có thể nhiều dòng/entityCode — 1 dòng/ngày) thành ĐÚNG 1 dòng/entityCode —

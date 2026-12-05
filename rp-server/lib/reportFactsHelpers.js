@@ -350,29 +350,41 @@ async function loadLatestDimensionsForDomainByCode(pool, domain, dimensionKeys, 
   });
 }
 
-// eventDateKey/dedupeRowsByEntityDate (bản 12.27, mirror ĐÚNG
-// lib/compositeReportRunner.js:eventDateKey()/aggregateDailyRowsByEntity()
-// — xem chú thích đầy đủ ở lib/reportEngine.js:DEDUP_PARTITION_KEY cho lý
-// do CẦN khử trùng) — dùng cho nơi gọi TỰ chạy SQL thô trên
-// dwh.ReportFacts (không qua reportEngine.js, vd lib/pushSaleCore.js/
-// lib/brgWeeklyPostCore.js) rồi tự cộng dồn measures trong JS — PHẢI khử
-// trùng (EntityCode, EventDate) TRƯỚC khi cộng, giữ bản ghi SyncedAt MỚI
-// NHẤT, nếu KHÔNG MUỐN tính gấp đôi đúng những ngày bị 2 SourceSystem
-// chồng lấn đồng bộ (domain KeepHistory=1 có cả job Live lẫn job Lịch sử).
-// `rows` — mảng object CÓ field `EntityCode`/`EventDate`/`SyncedAt` (tên
-// cột SQL thô, CHƯA parseRow) — trả về mảng con giữ ĐÚNG 1 dòng/
-// (EntityCode,EventDate), thứ tự KHÔNG đảm bảo giữ nguyên.
+// eventDateKey (bản 12.27 — chuyển từ lib/compositeReportRunner.js sang
+// ĐÂY, hàm đó giờ require() lại từ file này, tránh trùng lặp 2 bản cùng 1
+// logic trong CÙNG service rp-server — khác hẳn kiểu "cố ý trùng lặp" giữa
+// rp-server/api-server vì lý do triển khai riêng server, xem đầu file
+// reportEngine.js) — dùng chung cho CẢ aggregateDailyRowsByEntity() (gộp
+// nhiều ngày thành 1 dòng/entity cho báo cáo composite) LẪN
+// dedupeRowsByEntityDate() bên dưới (khử trùng do 2 SourceSystem chồng
+// lấn — 2 MỤC ĐÍCH KHÁC NHAU, chỉ dùng chung cách CHUẨN HOÁ 1 ngày thành
+// chuỗi để so sánh/làm khoá Map).
 function eventDateKey(eventDate) {
   if (eventDate instanceof Date) return eventDate.toISOString().slice(0, 10);
   return String(eventDate).slice(0, 10);
 }
 
+// dedupeRowsByEntityDate (bản 12.27 — xem chú thích đầy đủ ở
+// lib/reportEngine.js:DEDUP_PARTITION_KEY cho lý do CẦN khử trùng) — dùng
+// cho nơi gọi TỰ chạy SQL thô trên dwh.ReportFacts (không qua
+// reportEngine.js, vd lib/pushSaleCore.js/lib/brgWeeklyPostCore.js) rồi tự
+// cộng dồn measures trong JS — PHẢI khử trùng (EntityCode, EventDate)
+// TRƯỚC khi cộng, giữ bản ghi SyncedAt MỚI NHẤT, nếu KHÔNG MUỐN tính gấp
+// đôi đúng những ngày bị 2 SourceSystem chồng lấn đồng bộ (domain
+// KeepHistory=1 có cả job Live lẫn job Lịch sử). `rows` — mảng object CÓ
+// field `EntityCode`/`EventDate`/`SyncedAt` (tên cột SQL thô, CHƯA
+// parseRow) — trả về mảng con giữ ĐÚNG 1 dòng/(EntityCode,EventDate), thứ
+// tự KHÔNG đảm bảo giữ nguyên.
 function dedupeRowsByEntityDate(rows) {
   const byKey = new Map();
   for (const row of rows) {
-    // EntityCode rỗng/null (hiếm) -> không khử trùng được theo thực thể,
-    // giữ NGUYÊN mọi dòng loại này (mirror aggregateDailyRowsByEntity()
-    // bỏ qua hẳn dòng không có entityCode).
+    // EntityCode rỗng/null (hiếm) -> KHÁC HẲN aggregateDailyRowsByEntity()
+    // (hàm đó BỎ QUA HẲN dòng không có entityCode, vì mục đích là gộp
+    // NHIỀU NGÀY thành 1 dòng/entity — dòng không entity không gộp được
+    // vào đâu) — ở ĐÂY mục đích chỉ là khử trùng, không gộp, nên GIỮ
+    // NGUYÊN mọi dòng loại này (không entityCode -> không thể xác định có
+    // trùng dòng nào khác hay không, an toàn hơn là GIỮ LẠI thay vì bỏ
+    // sót dữ liệu thật).
     if (!row.EntityCode) {
       byKey.set(`__noentity_${byKey.size}`, row);
       continue;
@@ -390,5 +402,5 @@ module.exports = {
   todayUTC, daysAgoUTC, assertSafeFieldKey, buildEntityCodeParams,
   loadLatestMeasureBefore, loadLatestMeasure, loadLatestMeasureWithDate, loadSumOnDate, loadSumOverRange,
   loadLatestDimensionsForDomain, loadLatestDimensionsForDomainByCode,
-  dedupeRowsByEntityDate
+  eventDateKey, dedupeRowsByEntityDate
 };
