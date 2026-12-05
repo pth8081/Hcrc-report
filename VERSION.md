@@ -52,6 +52,52 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.24 — Push Sale: cột "Mã ST" tự nội suy mã kho (STK_ID) sang đúng Mã Điểm
+
+Nối tiếp bản 12.23 — theo yêu cầu người dùng: "tất cả match với mã STK,
+kể cả họ gửi mã kho thì bạn match luôn vào, tự động match vào mã điểm để
+ra đúng siêu thị". Trước đây "Mã ST" chỉ nhận Mã Điểm (hoặc "All"), gõ
+nhầm mã kho bị chặn hẳn. Giờ hệ thống thử khớp Mã Điểm trước; không khớp
+thì thử khớp như mã kho (STK_ID, cả `MaStkCu`/`MaStkMoi` của "Ánh xạ Điểm
+- STK_ID") và TỰ dịch về đúng Mã Điểm của siêu thị đó trước khi lưu DB —
+báo lại rõ cho admin đã tự sửa gì (`autoMapped`, hiện ở etl-admin ngay
+dưới nút "Nhập file mã hàng"). Mã kho khớp nhiều hơn 1 mã Điểm khác nhau
+(sau khi quy về không phân biệt hoa/thường — hiếm, lỗi khai tay ở "Ánh xạ
+Điểm - STK_ID" mà `findDuplicateStkIds` không bắt được vì so khớp PHÂN
+BIỆT hoa/thường) → KHÔNG tự nội suy (an toàn hơn đoán sai), coi như không
+khớp, chặn như mã lạ bình thường. 2 dòng gõ khác nhau (vd 1 Mã Điểm, 1 mã
+kho của CHÍNH siêu thị đó) quy về cùng 1 Mã Điểm sau khi nội suy → chặn
+trùng, không tự chọn dòng nào.
+
+## 12.23 — Push Sale: chỉ tiêu theo từng siêu thị + bộ lọc "Siêu thị"
+
+Theo yêu cầu nghiệp vụ mua hàng: chỉ tiêu Push Sale giờ khai được theo
+từng siêu thị cụ thể (trước đây CHỈ có chỉ tiêu cả chuỗi). File nhập
+"chỉ tiêu theo mã hàng" thêm cột **"Mã ST"** (BẮT BUỘC — chữ "All" = cả
+chuỗi, hoặc 1 Mã Điểm cụ thể) + "Tên ST áp dụng" (chỉ tham khảo, không
+lưu DB). 1 Mã hàng trong 1 chiến dịch CHỈ được khai TOÀN BỘ bằng "All"
+HOẶC TOÀN BỘ theo siêu thị cụ thể — không được trộn, chặn ngay lúc nhập.
+
+Báo cáo "Báo cáo Push Sale" thêm bộ lọc **"Siêu thị"** (multiSelect, rỗng
+= cả chuỗi, hành vi gốc không đổi). Khi có lọc: mã hàng "All" (chỉ tiêu
+cả chuỗi, không chia nhỏ được theo 1 siêu thị cụ thể — xác nhận với
+người dùng qua AskUserQuestion) hiện Kế hoạch/Tổng đầu tư/Đầu tư NCC
+TRỐNG (không phải 0) nhưng Thực đạt M/M-1/Y-1 vẫn đúng số của (các) siêu
+thị đã chọn; mã hàng khai theo siêu thị cụ thể chỉ tính nếu khớp bộ lọc,
+loại hẳn nếu không khớp. Sheet "Recap" blank cả khối Kế hoạch của 1 ngành
+hàng nếu ngành hàng đó có SKU "All" bị ảnh hưởng (tránh hiện 1 số TRÔNG
+đủ nhưng thực ra đã bỏ sót phần chưa biết).
+
+**Kỹ thuật**: `dwh.PushSaleCampaignSkus` thêm cột `MaDiem` (migrate
+idempotent, default `'ALL'` cho dữ liệu cũ); `dwh.ReportFacts` thêm cột
+computed `StkId` (trích `Dimensions.$.STK_ID`, ĐÃ có sẵn trong domain
+`doanhthu_sku_nganhhang`, không đổi VIEW/ETL) + index, mirror đúng mẫu
+`MaKho` — tránh `JSON_VALUE()` không SARGable trong WHERE (lớp lỗi hiệu
+năng đã gặp nhiều lần, xem bản 9.95/10.3/11.38/11.50/11.51). Lọc Thực
+đạt theo siêu thị dịch Mã Điểm sang mã kho thật qua
+`rp-server/lib/diemStkMapping.js:resolveStoreScopeStkIds()` (dùng chung
+cơ chế đã có).
+
 ## 12.22 — SỬA LỖI THẬT: "Theo dõi doanh thu MTD theo kế hoạch" — cột "Thực đạt (MTD) — Tổng"/"(M-1)"/"(Y-1)" trống hoàn toàn
 
 **Phát hiện qua người dùng** — sau khi nhập đủ Chỉ tiêu, 3 cột "Thực đạt

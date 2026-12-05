@@ -14,6 +14,50 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.24 — Push Sale: cột "Mã ST" tự nội suy mã kho (STK_ID) sang đúng Mã Điểm
+
+**Bối cảnh**: xem VERSION.md mục 12.24 — chỉ sửa code
+(`etl/routes/admin/pushSaleCampaigns.js` + text hướng dẫn
+`etl/lib/pushSaleImport.js`/etl-admin), không đổi schema CSDL, không cần
+chạy lại script gì.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd etl-admin && npm run build`, copy `dist/` mới (hiện thêm cảnh báo
+   "đã tự nội suy N dòng" sau khi nhập file).
+3. `pm2 restart hcrc-etl`.
+
+**Kiểm tra**: etl-admin → "Chiến dịch Push Sale" → nhập 1 file có 1 dòng
+gõ MÃ KHO (STK_ID, xem "Ánh xạ Điểm - STK_ID") thay vì Mã Điểm ở cột "Mã
+ST" — phải nhập thành công kèm thông báo "đã tự nội suy..." ghi rõ mã kho
+nào -> Mã Điểm nào; cột "Siêu thị" ở bảng Mã hàng phải hiện ĐÚNG tên siêu
+thị đó (không phải mã kho trần).
+
+## 12.23 — Push Sale: chỉ tiêu theo từng siêu thị + bộ lọc "Siêu thị"
+
+**Bối cảnh**: xem VERSION.md mục 12.23 — ĐỔI SCHEMA (`dwh.PushSaleCampaignSkus`
+thêm cột `MaDiem`, `dwh.ReportFacts` thêm cột computed `StkId` + index —
+cả 2 migrate idempotent, an toàn chạy lại, KHÔNG xoá/đổi dữ liệu đã có).
+
+**Các bước**:
+1. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` (DBA).
+2. `git pull origin main`.
+3. `cd etl-admin && npm run build`, copy `dist/` mới (cột "Siêu thị" mới
+   ở bảng Mã hàng, file mẫu/file xuất thêm cột "Mã ST"/"Tên ST áp dụng").
+4. `pm2 restart hcrc-etl` (nạp route mới `etl/routes/admin/pushSaleCampaigns.js`
+   + frontend etl-admin mới build).
+5. `node rp-server/scripts/seedPushSaleReport.js` (thư mục `rp-server/`) —
+   cập nhật `DefinitionJson` của báo cáo `bc-push-sale`, thêm bộ lọc
+   "Siêu thị".
+6. `pm2 restart hcrc-rp-server` (nạp `lib/pushSaleCore.js`/`lib/pushSaleRunner.js`
+   mới).
+
+**Kiểm tra**: xem đầy đủ mục "Cách kiểm tra" trong `bc-push-sale.md` —
+tối thiểu: nhập 1 mã hàng "All" + 1 mã hàng theo 2 Mã Điểm cụ thể khác
+nhau; mở báo cáo không lọc (kết quả như cũ) rồi lọc "Siêu thị" = 1 Mã
+Điểm cụ thể (mã hàng "All" hiện Kế hoạch trống nhưng Thực đạt vẫn đúng
+số của siêu thị đó; mã hàng khai siêu thị khác biến mất khỏi bảng).
+
 ## 12.22 — SỬA LỖI THẬT: "Theo dõi doanh thu MTD theo kế hoạch" — cột "Thực đạt (MTD) — Tổng"/"(M-1)"/"(Y-1)" trống hoàn toàn
 
 **Bối cảnh**: xem VERSION.md mục 12.22 — chỉ sửa code
