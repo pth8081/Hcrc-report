@@ -113,6 +113,16 @@ async function fetchNhapNccHub(dwhPool, from, to) {
 // (EntityCode,EventDate) TRƯỚC khi gộp theo đơn, cùng kỹ thuật
 // lib/reportEngine.js:DEDUP_PARTITION_KEY (CTE ROW_NUMBER(), giữ SyncedAt
 // mới nhất).
+//
+// EventDate PHẢI chặn CẢ 2 ĐẦU (>= eventDateBound VÀ <= toDate) — SỬA LỖI
+// THẬT phát hiện qua review độc lập: bản ĐẦU chỉ chặn ĐẦU DƯỚI, khiến khi
+// chạy báo cáo cho 1 kỳ QUÁ KHỨ, dòng NHẬN (133/333) phát sinh SAU ngày
+// "đến" của kỳ đó (nhưng trước "hôm nay") vẫn bị tính vào `GiaTriNhap`,
+// làm giảm ảo "GT chờ giao" của kỳ quá khứ đó — đơn THẬT SỰ còn chờ giao
+// tại đúng thời điểm "đến ngày" lại biến mất khỏi báo cáo vì đã được nhận
+// sau đó. Chặn `EventDate <= @toDate` để chỉ tính đúng các dòng ĐÃ PHÁT
+// SINH tại thời điểm báo cáo, cho kết quả ĐÚNG với cả báo cáo CHẠY CHO
+// NGÀY HIỆN TẠI lẫn chạy LẠI cho 1 kỳ quá khứ.
 async function fetchChoGiao(dwhPool, toDate) {
   const fromDate = addDaysISO(toDate, -CHO_GIAO_LOOKBACK_DAYS);
   const eventDateBound = addDaysISO(toDate, -CHO_GIAO_EVENTDATE_SAFETY_BOUND_DAYS);
@@ -127,7 +137,7 @@ async function fetchChoGiao(dwhPool, toDate) {
         SELECT EntityCode, EventDate, Dimensions, Measures,
                ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
         FROM dwh.ReportFacts
-        WHERE Domain = @domain AND EventDate >= @eventDateBound
+        WHERE Domain = @domain AND EventDate >= @eventDateBound AND EventDate <= @toDate
       ),
       Rows AS (
         SELECT
@@ -166,9 +176,21 @@ async function fetchChoGiao(dwhPool, toDate) {
 // MỚI 'kehoachNhapHang', xem đăng ký ở rp-server/scripts/seedKeHoachNhapHangReport.js).
 // Trả về mảng phẳng, 1 dòng/mã Điểm — đã có đủ Mã Điểm/Tên siêu thị/Là kho
 // HUB/4 cột số, sẵn sàng cho reportEngine chung chiếu columns.
+//
+// filterValues.__storeScope (SỬA LỖI THẬT phát hiện qua review độc lập —
+// bản ĐẦU bỏ sót, lộ số liệu MỌI siêu thị cho người dùng bị giới hạn chỉ
+// xem 1 siêu thị) — SERVER tự gắn theo app.UserStoreAccess (xem
+// routes/reports.js, KHÔNG tin client tự khai), null = "Toàn bộ" (HO),
+// mảng MaDiem = CHỈ xem đúng các siêu thị đó. Dữ liệu báo cáo này đã ở
+// ĐÚNG cấp mã Điểm chuẩn (`for (const [maDiem, ...] of diemMapping)`,
+// KHÁC lib/voucherThuHoiRunner.js hiển thị ở cấp STK_ID) — lọc TRỰC TIẾP
+// theo `storeScope.has(maDiem)`, KHÔNG cần resolveStoreScopeStkIds().
 async function loadKeHoachNhapHangData(dwhPool, filterValues) {
   const range = filterValues.eventDate || {};
   if (!range.from || !range.to) return [];
+
+  const storeScope = Array.isArray(filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
+  if (storeScope && !storeScope.size) return [];
 
   const [diemMapping, hubMaDiemSet, targetRows, nhapRows, choGiaoRows] = await Promise.all([
     loadDiemStkMapping(),
@@ -184,6 +206,7 @@ async function loadKeHoachNhapHangData(dwhPool, filterValues) {
 
   const out = [];
   for (const [maDiem, info] of diemMapping) {
+    if (storeScope && !storeScope.has(maDiem)) continue;
     const nhap = nhapByDiem.get(maDiem) || {};
     const choGiao = choGiaoByDiem.get(maDiem) || {};
     const target = targetsByDiem.get(maDiem);

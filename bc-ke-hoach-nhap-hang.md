@@ -134,6 +134,16 @@ chốt với người dùng bản 10.12) — gộp theo ĐÚNG TỪNG MÃ HÀNG 
   hàng đó trong đơn — lọc trong khoảng [ngày "đến" của bộ lọc báo cáo trừ
   7, ngày "đến" đó] — **7 NGÀY VỪA QUA (quá khứ)**, KHÔNG phải 7 ngày tới.
 
+⚠️ **SỬA LỖI THẬT phát hiện qua review độc lập** — bản ĐẦU chỉ chặn ĐẦU
+DƯỚI của `EventDate` (`>= eventDateBound`), KHÔNG chặn đầu trên. Khi chạy
+báo cáo cho 1 kỳ QUÁ KHỨ, dòng NHẬN (133/333) phát sinh SAU ngày "đến"
+của kỳ đó (nhưng trước lúc chạy báo cáo) vẫn bị cộng vào `GiaTriNhap`,
+làm "Còn thiếu của mã hàng" GIẢM ẢO — đơn THẬT SỰ còn chờ giao tại đúng
+thời điểm "đến ngày" biến mất khỏi báo cáo vì sau đó mới nhận. Đã sửa:
+thêm `AND EventDate <= @toDate` vào điều kiện lọc domain `don_dat_hang`
+TRƯỚC khi khử trùng/gộp theo mã hàng — chỉ tính đúng các dòng ĐÃ PHÁT
+SINH tại/trước thời điểm báo cáo.
+
 ⚠️ `don_dat_hang` có **2 SourceSystem chồng lấn** (job Live + "Lịch sử
 (DSMART16_EOM)", xem `etl/scripts/seedDonDatHangHistorySync.js`) — PHẢI
 khử trùng (EntityCode,EventDate) TRƯỚC khi lọc/cộng dồn (xem
@@ -158,6 +168,21 @@ cơ chế khử trùng SourceSystem — CÓ THỂ đang tính gấp đôi trên 
 
 `etl.HubStores` (trang "Siêu thị HUB", etl-admin) — mirror Y HỆT
 `etl.NsoStores`/"Siêu thị NSO" đã có, xem `etl-db/schema.sql`.
+
+### 2e. Phạm vi siêu thị theo người dùng (`__storeScope`)
+
+⚠️ **SỬA LỖI THẬT phát hiện qua review độc lập** — bản ĐẦU
+`loadKeHoachNhapHangData()` bỏ sót hoàn toàn `filterValues.__storeScope`
+(SERVER tự gắn theo `app.UserStoreAccess` của người đang gọi, xem
+`routes/reports.js`, KHÔNG tin client tự khai — null = "Toàn bộ" (HO),
+mảng MaDiem = CHỈ xem đúng các siêu thị đó) — khiến người dùng bị giới
+hạn chỉ xem 1/vài siêu thị vẫn thấy ĐỦ số liệu MỌI siêu thị trong báo
+cáo này (cả trên màn hình lẫn khi xuất Excel/PDF) — RÒ RỈ dữ liệu. Đã
+sửa: dữ liệu báo cáo này đã ở ĐÚNG cấp mã Điểm chuẩn
+(`for (const [maDiem, ...] of diemMapping)`) — lọc TRỰC TIẾP
+`storeScope.has(maDiem)` ngay trong vòng lặp, KHÔNG cần
+`resolveStoreScopeStkIds()` (hàm đó dùng cho báo cáo hiển thị ở cấp
+STK_ID như `lib/voucherThuHoiRunner.js`, KHÁC báo cáo này).
 
 ## 3. Các bước triển khai (theo đúng thứ tự)
 
