@@ -10,34 +10,48 @@
 // Tái dùng NGUYÊN VẸN "Nguồn dữ liệu" "DSMART16 - Live" đã có sẵn từ
 // seedLdtdHcrcSync.js — KHÔNG tạo nguồn dữ liệu mới.
 //
-// ⚠️ CHỈ "Phase 1 — hệ gốc/trung tâm" (domain mới `doanhthu_sku_nganhhang`,
-// đọc DSMART16 trung tâm) — CHƯA làm bản "Lịch sử (DSMART16_EOM)"/"(Thành
-// viên)" ở bản này, theo đúng phạm vi đã thống nhất với người dùng (có thể
-// thêm sau nếu cần, mirror seedNganhHangSync.js --with-history/
-// seedThanhVienHistorySync.js).
+// Bản 10.40/10.41 CHỈ làm "Phase 1 — hệ gốc/trung tâm" (domain
+// `doanhthu_sku_nganhhang`, đọc DSMART16 trung tâm) — CHƯA làm bản "Lịch
+// sử (DSMART16_EOM)" ở bản đó.
+//
+// SỬA bản 12.27 (theo yêu cầu người dùng, phát hiện qua Push Sale — cột
+// "Y-1" trống hoàn toàn) — THÊM cờ `--with-history`, mirror ĐÚNG
+// seedNganhHangSync.js --with-history: tạo THÊM 1 job đọc "DSMART16 -
+// Lịch sử" (VIEW tương đương trên DSMART16_EOM — xem Script B ở file SQL
+// dưới đây), CÙNG TargetDomain `doanhthu_sku_nganhhang` với job Live (dữ
+// liệu gộp chung vào CÙNG domain, job Live lo gần đây, job Lịch sử lo xa
+// — không đụng gì tới job Live đã có). "(Thành viên)" vẫn CHƯA làm ở bản
+// này.
 //
 // ĐIỀU KIỆN TRƯỚC KHI CHẠY:
 //   1. Đã chạy xong `seedLdtdHcrcSync.js` ít nhất 1 lần (cần sẵn Nguồn dữ
-//      liệu "DSMART16 - Live" — script này DỪNG LẠI báo lỗi rõ ràng nếu
-//      chưa có).
+//      liệu "DSMART16 - Live"/"DSMART16 - Lịch sử" — script này DỪNG LẠI
+//      báo lỗi rõ ràng nếu chưa có).
 //   2. Đã tạo xong VIEW `V_HCRC_DOANHTHU_SKU_NGANHHANG` trên CSDL
 //      `DSMART16` — xem "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW
-//      Doanh thu theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql".
+//      Doanh thu theo Mã hàng-Ngành hàng (Script A+B, DSMART16 +
+//      DSMART16_EOM).sql" (Script A).
+//   3. (TUỲ CHỌN, cho "Cùng kỳ năm trước") — đã chạy Script B (CÙNG file
+//      trên) trên CSDL `DSMART16_EOM` — chưa có thì chỉ tạo job Live,
+//      "Cùng kỳ năm trước" tạm trống cho tới khi chạy lại script này kèm
+//      `--with-history`.
 //
 // Cách dùng:
 //   node scripts/seedDoanhThuSkuNganhHangSync.js
+//   node scripts/seedDoanhThuSkuNganhHangSync.js --with-history   (khi ĐÃ có VIEW Lịch sử)
 require('dotenv').config();
 const { sql, getPool } = require('../db');
 const schemaBrowser = require('../lib/schemaBrowser');
 
 const VIEW_NAME = 'V_HCRC_DOANHTHU_SKU_NGANHHANG';
 const TARGET_DOMAIN = 'doanhthu_sku_nganhhang';
+const WITH_HISTORY = process.argv.includes('--with-history');
 
 async function findDataSourceId(pool, name) {
   const result = await pool.request().input('name', sql.NVarChar(200), name)
     .query('SELECT Id FROM etl.DataSources WHERE Name = @name');
   if (!result.recordset.length) {
-    console.error(`⛔ Chưa có Nguồn dữ liệu "${name}" — chạy "node scripts/seedLdtdHcrcSync.js" trước (tạo sẵn Nguồn dữ liệu DSMART16 Live).`);
+    console.error(`⛔ Chưa có Nguồn dữ liệu "${name}" — chạy "node scripts/seedLdtdHcrcSync.js" trước (tạo sẵn 2 Nguồn dữ liệu DSMART16 Live/Lịch sử).`);
     process.exit(1);
   }
   return result.recordset[0].Id;
@@ -49,7 +63,7 @@ async function assertViewReady(dataSourceId, sourceName, tableName, requiredColu
   const tables = await schemaBrowser.listTables(dataSourceId);
   const exists = tables.some(t => t.schemaName === 'dbo' && t.tableName === tableName);
   if (!exists) {
-    throw new Error(`Không tìm thấy VIEW "dbo.${tableName}" trên nguồn "${sourceName}" — tạo VIEW này trước (xem "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql") rồi chạy lại script.`);
+    throw new Error(`Không tìm thấy VIEW "dbo.${tableName}" trên nguồn "${sourceName}" — tạo VIEW này trước (xem "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu theo Mã hàng-Ngành hàng (Script A+B, DSMART16 + DSMART16_EOM).sql") rồi chạy lại script.`);
   }
   const cols = await schemaBrowser.listColumns(dataSourceId, 'dbo', tableName);
   const colNames = new Set(cols.map(c => c.columnName));
@@ -78,13 +92,15 @@ async function upsertSyncJob(pool, job) {
       .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
+      .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
           KeyColumn = @keyColumn, DateColumn = @dateColumn, UpdatedAtColumn = @updatedAtColumn,
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
-          TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1, IsActive = 1
+          TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1, IsActive = 1,
+          RescanLookbackDays = @rescanLookbackDays
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -102,15 +118,16 @@ async function upsertSyncJob(pool, job) {
     .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
+    .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays
       )
     `);
   const id = result.recordset[0].Id;
@@ -118,33 +135,60 @@ async function upsertSyncJob(pool, job) {
   return id;
 }
 
+const DIMENSION_COLUMNS = ['STK_ID', 'MaHang', 'MaHangHienThi', 'TenHang', 'MaNganhHang', 'TenNganhHang'];
+// SoLuongBanLe (bản 11.65, theo yêu cầu người dùng — "mẫu báo cáo
+// marketing loại trừ bán buôn, chỉ bán lẻ") — thêm vào measureColumns,
+// dùng cho "BRG Weekly Post" (xem lib/brgWeeklyPostCore.js:fetchActualSales()).
+const MEASURE_COLUMNS = ['SoLuongBan', 'SoLuongBanLe', 'DoanhThu', 'DoanhThuBanLe', 'DoanhThuBanBuon', 'LaiGop', 'LaiGopBanLe', 'LaiGopBanBuon', 'GiaTriHongHuy'];
+
 async function main() {
   const pool = await getPool('ADMIN');
   const liveId = await findDataSourceId(pool, 'DSMART16 - Live');
 
-  const job = {
-    name: 'Doanh thu theo Mã hàng-Ngành hàng - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
-    sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
-    dimensionColumns: ['STK_ID', 'MaHang', 'MaHangHienThi', 'TenHang', 'MaNganhHang', 'TenNganhHang'],
-    // SoLuongBanLe (bản 11.65, theo yêu cầu người dùng — "mẫu báo cáo
-    // marketing loại trừ bán buôn, chỉ bán lẻ") — thêm vào measureColumns,
-    // dùng cho "BRG Weekly Post" (xem lib/brgWeeklyPostCore.js:fetchActualSales()).
-    measureColumns: ['SoLuongBan', 'SoLuongBanLe', 'DoanhThu', 'DoanhThuBanLe', 'DoanhThuBanBuon', 'LaiGop', 'LaiGopBanLe', 'LaiGopBanBuon', 'GiaTriHongHuy'],
-    targetDomain: TARGET_DOMAIN, cronExpression: '*/15 * * * *'
-  };
+  const jobs = [
+    {
+      name: 'Doanh thu theo Mã hàng-Ngành hàng - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
+      sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
+      dimensionColumns: DIMENSION_COLUMNS, measureColumns: MEASURE_COLUMNS,
+      targetDomain: TARGET_DOMAIN, cronExpression: '*/15 * * * *'
+    }
+  ];
 
-  const requiredColumns = [job.keyColumn, job.dateColumn, ...job.dimensionColumns, ...job.measureColumns];
-  try {
-    await assertViewReady(job.dataSourceId, job.sourceName, job.sourceTable, requiredColumns);
-  } catch (err) {
-    console.error(`⛔ ${err.message}`);
-    process.exit(1);
-    return;
+  if (WITH_HISTORY) {
+    const eomId = await findDataSourceId(pool, 'DSMART16 - Lịch sử');
+    jobs.push({
+      name: 'Doanh thu theo Mã hàng-Ngành hàng - Lịch sử (DSMART16_EOM)', dataSourceId: eomId, sourceName: 'DSMART16 - Lịch sử',
+      sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
+      dimensionColumns: DIMENSION_COLUMNS, measureColumns: MEASURE_COLUMNS,
+      targetDomain: TARGET_DOMAIN, cronExpression: '0 3 * * *',
+      // RescanLookbackDays=40 — mirror ĐÚNG job "Lịch sử" của
+      // seedNganhHangSync.js (xem chú thích đầy đủ ở đó): dữ liệu đã
+      // chuyển sang DSMART16_EOM cuối tháng vẫn có thể bị sửa sau đó, quét
+      // lại ~40 ngày gần nhất mỗi đêm để tự bắt kịp dần.
+      rescanLookbackDays: 40
+    });
   }
-  await upsertSyncJob(pool, job);
+
+  // Kiểm tra ĐỦ mọi job trước khi ghi bất kỳ job nào — không lỡ tạo nửa vời.
+  for (const job of jobs) {
+    const requiredColumns = [job.keyColumn, job.dateColumn, ...job.dimensionColumns, ...job.measureColumns];
+    try {
+      await assertViewReady(job.dataSourceId, job.sourceName, job.sourceTable, requiredColumns);
+    } catch (err) {
+      console.error(`⛔ ${err.message}`);
+      process.exit(1);
+      return;
+    }
+  }
+  for (const job of jobs) {
+    await upsertSyncJob(pool, job);
+  }
 
   console.log('');
-  console.log('✅ Xong — job đồng bộ "Doanh thu theo Mã hàng-Ngành hàng" đã sẵn sàng.');
+  console.log(`✅ Xong — ${jobs.length} job đồng bộ "Doanh thu theo Mã hàng-Ngành hàng" đã sẵn sàng.`);
+  if (!WITH_HISTORY) {
+    console.log('ℹ️  Chưa tạo job Lịch sử (DSMART16_EOM) — "Cùng kỳ năm trước" (Y-1) tạm trống. Tạo xong Script B rồi chạy lại: node scripts/seedDoanhThuSkuNganhHangSync.js --with-history');
+  }
   console.log('   Chạy tiếp "node scripts/seedDoanhThuSkuNganhHangReports.js" (thư mục rp-server/) để tạo 2 báo cáo.');
   process.exit(0);
 }
