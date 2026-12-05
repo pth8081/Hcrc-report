@@ -21,6 +21,18 @@ const router = express.Router();
 // /system/* khác.
 router.use(requireAuth, requireMenuAccess('dashboard'));
 
+// extendExportTimeout — mirror ĐÚNG routes/reports.js (bản 12.26, xem chú
+// thích đầy đủ ở đó — xuất nhiều Ô/báo cáo lớn ghép 1 file dễ vượt timeout
+// mặc định 60-120s của Nginx/Node, bị cắt kết nối giữa chừng dù backend vẫn
+// xử lý bình thường). Khai LẶP LẠI ở đây (không import chéo giữa 2 route
+// file) — cùng tinh thần "mỗi file route tự chứa đủ code" đã dùng xuyên
+// suốt dự án.
+const EXPORT_TIMEOUT_MS = 10 * 60 * 1000;
+function extendExportTimeout(req, res, next) {
+  req.setTimeout(EXPORT_TIMEOUT_MS);
+  next();
+}
+
 router.get('/', async (req, res, next) => {
   try {
     const pool = await getPool('RP');
@@ -199,7 +211,7 @@ function buildSheetName(tile) {
 // LỌC LẠI tileKeys theo ĐÚNG quyền báo cáo (như GET /:dashboardId ở trên) —
 // KHÔNG tin thẳng danh sách key client gửi lên, phòng gọi thẳng API bỏ qua
 // giao diện.
-router.post('/:dashboardId/export', async (req, res, next) => {
+router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) => {
   try {
     const { tileKeys, format = 'excel' } = req.body || {};
     // fromDate/toDate (TUỲ CHỌN) — CHỈ áp dụng cho tile có khai dateMode (xem
@@ -472,7 +484,7 @@ router.post('/:dashboardId/realtime-compare', async (req, res, next) => {
 // ĐÚNG những entity đã tick, không quan tâm là siêu thị hay nhóm (đều nằm
 // chung trong result.series). includeLastYear BẬT -> mỗi entity xuất
 // THÊM 1 cột "<tên> (Cùng kỳ)" ngay cạnh cột "<tên> (Năm nay)".
-router.post('/:dashboardId/realtime-compare/export', async (req, res, next) => {
+router.post('/:dashboardId/realtime-compare/export', extendExportTimeout, async (req, res, next) => {
   try {
     const { format = 'excel', entities: requestedEntities, stores: requestedStores, scopeLabel } = req.body || {};
     if (!['excel', 'pdf'].includes(format)) return res.status(400).json({ error: `Định dạng xuất "${format}" chưa được hỗ trợ` });

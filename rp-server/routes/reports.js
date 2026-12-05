@@ -65,6 +65,29 @@ const { logAction } = require('../lib/auditLog');
 const router = express.Router();
 router.use(requireAuth);
 
+// extendExportTimeout (bản 12.26, SỬA LỖI THẬT — người dùng báo cáo xuất
+// Excel/PDF của báo cáo NHIỀU DÒNG (vd "Doanh thu theo ngành hàng - theo mã
+// hàng", "Báo cáo nhập hàng theo ngành hàng - theo mã hàng" — domain 1 dòng/
+// (siêu thị, MÃ HÀNG, NCC, ngày), có thể gấp hàng trăm/hàng nghìn lần số
+// dòng domain gộp theo ngành hàng thường) báo lỗi mạng ("Failed to fetch")
+// giữa chừng — KHÔNG phải lỗi dữ liệu/code xử lý, mà do Nginx
+// (deploy/nginx.conf, `location /api/`) VÀ Node (server.js:
+// `server.timeout`) đều đặt timeout CHUNG 60-120s cho MỌI route — build +
+// gửi file Excel/PDF hàng chục/trăm nghìn dòng dễ vượt mốc đó, bị cắt kết
+// nối giữa chừng dù backend vẫn đang xử lý bình thường. ĐÚNG lớp lỗi đã gặp
+// 1 lần trước đây ở etl-admin "Nhập hàng loạt Sync Job/Nguồn dữ liệu" (xem
+// deploy/nginx.conf, location riêng cho 2 route đó) — áp dụng lại ĐÚNG
+// hướng sửa: nới riêng timeout cho 3 route xuất báo cáo (CHỈ các route
+// này, KHÔNG đổi mặc định 120s chung của server.js — mặc định đó là lớp
+// phòng thủ slow-loris cho MỌI route khác, không nên nới chung). PHẢI nới
+// cả Nginx (deploy/nginx.conf, location riêng mới thêm) — thiếu 1 trong 2
+// bên thì bên còn lại vẫn cắt trước.
+const EXPORT_TIMEOUT_MS = 10 * 60 * 1000; // 10 phút — dư so với quy mô thật, khớp tinh thần mốc Nhập hàng loạt ở nginx.conf
+function extendExportTimeout(req, res, next) {
+  req.setTimeout(EXPORT_TIMEOUT_MS);
+  next();
+}
+
 async function requireReportAccess(req, res, reportId) {
   const context = await getUserContext(req.user.sub);
   if (!context) {
@@ -526,7 +549,7 @@ router.post('/:reportId/run', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/:reportId/export', async (req, res, next) => {
+router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => {
   try {
     const context = await requireReportAccess(req, res, req.params.reportId);
     if (!context) return;
@@ -641,7 +664,7 @@ router.post('/:reportId/export', async (req, res, next) => {
 // tháng chứa "ngày neo" (eventDate) — KHÁC HẲN /export ở trên (1 sheet duy
 // nhất, đúng filter đang xem) — chỉ báo cáo bc-doanh-thu-tong-hop-hcrc
 // dùng route này, xem lib/doanhThuTongHopHcrcMonthlyExport.js.
-router.post('/:reportId/export-month', async (req, res, next) => {
+router.post('/:reportId/export-month', extendExportTimeout, async (req, res, next) => {
   try {
     const context = await requireReportAccess(req, res, req.params.reportId);
     if (!context) return;
@@ -691,7 +714,7 @@ router.post('/:reportId/export-month', async (req, res, next) => {
 // MULTI_SHEET_SOURCE_TYPES (khai ở đầu file) thay vì hardcode đúng 1
 // SourceType — thêm SourceType multi-sheet MỚI sau này chỉ cần thêm 1
 // dòng ở bảng đó, KHÔNG sửa logic route này.
-router.post('/:reportId/export-sheets', async (req, res, next) => {
+router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, next) => {
   try {
     const context = await requireReportAccess(req, res, req.params.reportId);
     if (!context) return;
