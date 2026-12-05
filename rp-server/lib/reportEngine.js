@@ -261,6 +261,38 @@ function buildFilterConditions(request, definition, filterValues) {
   return conditions;
 }
 
+// DEDUP_CTE (bản 12.27, theo lỗi THẬT phát hiện qua review độc lập khi
+// thêm job "Lịch sử" cho domain `doanhthu_sku_nganhhang` — xem chú thích
+// đầy đủ ở etl/scripts/seedDoanhThuSkuNganhHangSync.js) — 1 domain
+// `KeepHistory=1` có thể được đồng bộ bởi NHIỀU job khác nhau (khác
+// SourceSystem, vd "... - Live (DSMART16)" và "... - Lịch sử
+// (DSMART16_EOM)") mà khoảng ngày nguồn CHỒNG LẤN NHAU (CSDL Lịch sử có
+// "vùng đệm" vài tháng gần nhất, vẫn đồng bộ được cả những ngày job Live
+// cũng đã đồng bộ) — dwh.ReportFacts cho phép 2 dòng cùng
+// (EntityCode,EventDate) MIỄN LÀ khác SourceSystem (khoá UNIQUE gồm cả
+// SourceSystem, xem dwh/schema.sql) — SELECT trần ở đây trước giờ trả về
+// CẢ 2 dòng cho cùng 1 ngày thật, bị TÍNH GẤP ĐÔI khi cộng dồn (sumColumns/
+// fetchGrandTotal bên dưới, hoặc nơi gọi tự cộng dồn như
+// lib/pushSaleCore.js). lib/compositeReportRunner.js:aggregateDailyRowsByEntity()/
+// lib/nganhHangBrgRunner.js ĐÃ xử lý đúng việc này ở tầng JS cho domain
+// doanhthu_chinhanh/doanhthu_nganhhang từ lâu — reportEngine.js (dùng
+// CHUNG cho MỌI báo cáo SourceType='directDb') lại CHƯA có, vì trước bản
+// 12.27 CHƯA domain nào dùng SourceType='directDb' có 2 job chồng lấn.
+// ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt
+// DESC) chỉ giữ ĐÚNG 1 dòng/(EntityCode,EventDate) — ưu tiên bản ghi mới
+// đồng bộ nhất (SyncedAt), mirror ĐÚNG tiêu chí aggregateDailyRowsByEntity()
+// đã dùng. AN TOÀN cho MỌI domain CHỈ có 1 SourceSystem (toàn bộ domain
+// 'directDb' khác hiện có) — khoá UNIQUE (SourceSystem,Domain,EntityCode,
+// EventDate) đảm bảo domain đó KHÔNG BAO GIỜ có 2 dòng cùng
+// (EntityCode,EventDate), nên ROW_NUMBER() luôn = 1, KHÔNG đổi kết quả nào
+// đã có — chỉ có tác dụng ĐÚNG lúc domain thật sự có 2 SourceSystem chồng
+// lấn. PARTITION BY dùng CASE thay vì EntityCode trần khi EntityCode NULL
+// (hiếm, 1 vài domain không khai EntityCode) — SQL Server coi NHIỀU dòng
+// NULL là "cùng 1 nhóm" trong PARTITION BY, sẽ xoá nhầm dữ liệu của NHIỀU
+// thực thể khác nhau nếu không có nhánh này (Id luôn khác nhau -> mỗi dòng
+// NULL tự thành 1 nhóm riêng, không dedup nhầm).
+const DEDUP_PARTITION_KEY = "CASE WHEN EntityCode IS NULL THEN CAST(Id AS NVARCHAR(30)) ELSE EntityCode END";
+
 async function runReport(pool, definition, filterValues = {}, { page = 1, pageSize = 200 } = {}) {
   const request = pool.request();
   const conditions = buildFilterConditions(request, definition, filterValues);
@@ -270,9 +302,15 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   request.input('pageSize', sql.Int, pageSize);
 
   const result = await request.query(`
+    WITH Deduped AS (
+      SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt,
+             ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+      FROM dwh.ReportFacts
+      WHERE ${conditions.join(' AND ')}
+    )
     SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
-    FROM dwh.ReportFacts
-    WHERE ${conditions.join(' AND ')}
+    FROM Deduped
+    WHERE __rn = 1
     ORDER BY EventDate DESC, Id DESC
     OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
   `);
@@ -318,10 +356,22 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
   // TỪ KHOÁ DÀNH RIÊNG của SQL Server (dùng trong `SET ROWCOUNT`), dùng làm
   // tên cột alias trần gây lỗi "Incorrect syntax near the keyword
   // 'RowCount'." (SQL Server error 156) — PHẢI ngoặc vuông `[RowCount]`.
+  //
+  // DEDUP_CTE — xem chú thích đầy đủ ở runReport() phía trên (bản 12.27) —
+  // SUM() trực tiếp trên dwh.ReportFacts trần sẽ CỘNG GẤP ĐÔI đúng những
+  // (EntityCode,EventDate) bị 2 SourceSystem chồng lấn cùng đồng bộ — PHẢI
+  // qua CÙNG 1 lớp khử trùng trước khi SUM()/COUNT(), không chỉ riêng
+  // runReport() (2 hàm đọc CÙNG 1 bảng, phải nhất quán).
   const result = await request.query(`
+    WITH Deduped AS (
+      SELECT Measures,
+             ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+      FROM dwh.ReportFacts
+      WHERE ${conditions.join(' AND ')}
+    )
     SELECT COUNT(*) AS [RowCount], ${selectList}
-    FROM dwh.ReportFacts
-    WHERE ${conditions.join(' AND ')};
+    FROM Deduped
+    WHERE __rn = 1;
   `);
   const row = result.recordset[0];
   if (!row || !row.RowCount) return null;

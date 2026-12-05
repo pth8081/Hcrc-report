@@ -329,8 +329,45 @@ async function loadLatestDimensionsForDomainByCode(pool, domain, dimensionKeys, 
   });
 }
 
+// eventDateKey/dedupeRowsByEntityDate (bản 12.27, mirror ĐÚNG
+// lib/compositeReportRunner.js:eventDateKey()/aggregateDailyRowsByEntity()
+// — xem chú thích đầy đủ ở lib/reportEngine.js:DEDUP_PARTITION_KEY cho lý
+// do CẦN khử trùng) — dùng cho nơi gọi TỰ chạy SQL thô trên
+// dwh.ReportFacts (không qua reportEngine.js, vd lib/pushSaleCore.js/
+// lib/brgWeeklyPostCore.js) rồi tự cộng dồn measures trong JS — PHẢI khử
+// trùng (EntityCode, EventDate) TRƯỚC khi cộng, giữ bản ghi SyncedAt MỚI
+// NHẤT, nếu KHÔNG MUỐN tính gấp đôi đúng những ngày bị 2 SourceSystem
+// chồng lấn đồng bộ (domain KeepHistory=1 có cả job Live lẫn job Lịch sử).
+// `rows` — mảng object CÓ field `EntityCode`/`EventDate`/`SyncedAt` (tên
+// cột SQL thô, CHƯA parseRow) — trả về mảng con giữ ĐÚNG 1 dòng/
+// (EntityCode,EventDate), thứ tự KHÔNG đảm bảo giữ nguyên.
+function eventDateKey(eventDate) {
+  if (eventDate instanceof Date) return eventDate.toISOString().slice(0, 10);
+  return String(eventDate).slice(0, 10);
+}
+
+function dedupeRowsByEntityDate(rows) {
+  const byKey = new Map();
+  for (const row of rows) {
+    // EntityCode rỗng/null (hiếm) -> không khử trùng được theo thực thể,
+    // giữ NGUYÊN mọi dòng loại này (mirror aggregateDailyRowsByEntity()
+    // bỏ qua hẳn dòng không có entityCode).
+    if (!row.EntityCode) {
+      byKey.set(`__noentity_${byKey.size}`, row);
+      continue;
+    }
+    const key = `${row.EntityCode}|${eventDateKey(row.EventDate)}`;
+    const existing = byKey.get(key);
+    if (!existing || (row.SyncedAt && (!existing.SyncedAt || row.SyncedAt > existing.SyncedAt))) {
+      byKey.set(key, row);
+    }
+  }
+  return [...byKey.values()];
+}
+
 module.exports = {
   todayUTC, daysAgoUTC, assertSafeFieldKey, buildEntityCodeParams,
   loadLatestMeasureBefore, loadLatestMeasure, loadLatestMeasureWithDate, loadSumOnDate, loadSumOverRange,
-  loadLatestDimensionsForDomain, loadLatestDimensionsForDomainByCode
+  loadLatestDimensionsForDomain, loadLatestDimensionsForDomainByCode,
+  dedupeRowsByEntityDate
 };
