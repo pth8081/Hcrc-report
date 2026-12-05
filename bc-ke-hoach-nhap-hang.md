@@ -91,11 +91,20 @@ hoạch nhập hàng" (menu `sales-targets-kehoach-nhap-hang`).
 
 ### 2c. "GT chờ giao"
 
-Domain `don_dat_hang` ĐÃ CÓ (xem "bc-don-dat-hang.md") — dimension
-`TrangThai` ('C'=Chưa nhập, 'P'=Đã nhập 1 phần — 2 giá trị ĐANG CÒN MỞ,
-loại 'F'=Đã nhập hết), dimension `NgayGiao` (= `DUE_DATE`, ngày giao DỰ
-KIẾN). Lọc `NgayGiao` trong khoảng [ngày "đến" của bộ lọc báo cáo trừ 7,
-ngày "đến" đó] — **7 NGÀY VỪA QUA (quá khứ)**, KHÔNG phải 7 ngày tới.
+Domain `don_dat_hang` ĐÃ CÓ (xem "bc-don-dat-hang.md"). **SỬA LẠI qua
+review độc lập** — bản ĐẦU lọc theo dimension `TrangThai` ('C'/'P') rồi
+`SUM(ThanhTien)` thẳng là SAI (1 đơn "Đã nhập 1 phần" có CẢ dòng ĐẶT lẫn
+dòng NHẬN cùng mang `TrangThai` đó, cộng chung ra GẤP ĐÔI). Công thức
+ĐÚNG, mirror Y HỆT `lib/purchaseOrderRunner.js:aggregateByOrder()` ("So
+sánh đặt–nhận", đã chốt với người dùng bản 10.12):
+- Gộp theo ĐÚNG 1 đơn (`MaKho` + `SoDon`, dimension `LoaiGiaoDich`).
+- `GiaTriDat` = SUM(`ThanhTien`) của dòng ĐẶT (`LoaiGiaoDich` 130/330).
+- `GiaTriNhap` = SUM(`ThanhTien`) của dòng NHẬN (`LoaiGiaoDich` 133/333).
+- "Còn chờ giao" = `GiaTriDat − GiaTriNhap` (CHỈ giữ > 0 — đơn đã nhận ĐỦ
+  hoặc nhận THỪA không tính là "còn chờ").
+- `NgayGiao` (= `DUE_DATE`, ngày giao DỰ KIẾN) lấy từ DÒNG ĐẶT của đơn —
+  lọc trong khoảng [ngày "đến" của bộ lọc báo cáo trừ 7, ngày "đến" đó] —
+  **7 NGÀY VỪA QUA (quá khứ)**, KHÔNG phải 7 ngày tới.
 
 ⚠️ `don_dat_hang` có **2 SourceSystem chồng lấn** (job Live + "Lịch sử
 (DSMART16_EOM)", xem `etl/scripts/seedDonDatHangHistorySync.js`) — PHẢI

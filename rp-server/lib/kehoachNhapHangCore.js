@@ -31,12 +31,15 @@ const CHO_GIAO_LOOKBACK_DAYS = 7;
 // CHO_GIAO_EVENTDATE_SAFETY_BOUND_DAYS — don_dat_hang là domain LỊCH SỬ
 // NHIỀU NĂM (KeepHistory, có cả job Live lẫn "Lịch sử (DSMART16_EOM)") —
 // lọc theo dimension NgayGiao (JSON_VALUE, không SARGable) trên TOÀN BỘ
-// domain sẽ quét rất nặng. Đơn hàng hiếm khi đặt trước ngày giao dự kiến
-// quá vài tháng — bound thêm EventDate (ngày TẠO chứng từ, cột THẬT có
-// index, xem dwh/schema.sql) trong 90 ngày gần nhất để SQL Server seek
-// trước, chỉ còn quét JSON_VALUE trên tập đã thu hẹp nhiều — KHÔNG ảnh
-// hưởng kết quả (giả định hợp lý, không phải cắt bớt dữ liệu cần).
-const CHO_GIAO_EVENTDATE_SAFETY_BOUND_DAYS = 90;
+// domain sẽ quét rất nặng. Đơn hàng hiếm khi còn MỞ (chưa nhận xong) quá
+// vài tháng kể từ lúc đặt — bound thêm EventDate (ngày TẠO chứng từ, cột
+// THẬT có index, xem dwh/schema.sql) trong 180 ngày gần nhất để SQL Server
+// seek trước, chỉ còn quét JSON_VALUE trên tập đã thu hẹp nhiều (180 thay
+// vì 90 — RỘNG hơn mốc đơn thuần đặt-nhận, vì ở đây cần GIỮ ĐỦ CẢ dòng
+// ĐẶT ban đầu của 1 đơn CŨ vẫn còn dở dang, không chỉ dòng gần nhất) —
+// KHÔNG ảnh hưởng kết quả (giả định hợp lý, không phải cắt bớt dữ liệu
+// cần).
+const CHO_GIAO_EVENTDATE_SAFETY_BOUND_DAYS = 180;
 
 function addDaysISO(iso, days) {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -70,14 +73,24 @@ async function fetchNhapNccHub(dwhPool, from, to) {
   }));
 }
 
-// fetchChoGiao — domain `don_dat_hang` CÓ 2 SourceSystem chồng lấn (Live +
-// "Lịch sử (DSMART16_EOM)", xem seedDonDatHangHistorySync.js) — PHẢI khử
-// trùng (EntityCode,EventDate) TRƯỚC khi lọc/cộng dồn, cùng kỹ thuật
+// fetchChoGiao — "còn chờ giao" = Giá trị ĐẶT (130/330) TRỪ Giá trị ĐÃ
+// NHẬN (133/333), gộp theo ĐÚNG 1 đơn (MaKho+SoDon) — SỬA LỖI THẬT phát
+// hiện qua review độc lập (bản ĐẦU dùng `TrangThai IN ('C','P')` rồi
+// SUM() thẳng ThanhTien MỌI dòng khớp — SAI vì 1 đơn "Đã nhập 1 phần" có
+// CẢ dòng ĐẶT lẫn dòng NHẬN cùng mang TrangThai đó, cộng chung ra GẤP ĐÔI
+// giá trị thật). Mirror ĐÚNG công thức đã chốt với người dùng ở
+// lib/purchaseOrderRunner.js:aggregateByOrder() ("So sánh đặt–nhận" —
+// `SoLuongTheoDon` từ dòng ĐẶT 130/330, `SoLuongThucNhan` từ dòng NHẬN
+// 133/333, xem bản 10.12/bc-don-dat-hang.md) — ở ĐÂY tính theo GIÁ TRỊ
+// (ThanhTien) thay vì số lượng, và CHỈ giữ đơn còn > 0 (chưa nhận đủ).
+// NgayGiao (ngày giao DỰ KIẾN) lấy từ DÒNG ĐẶT của đơn (MAX() — 1 đơn chỉ
+// 1 dòng đặt/mã hàng, an toàn nếu có nhiều dòng do đặt lại).
+//
+// domain `don_dat_hang` CÓ 2 SourceSystem chồng lấn (Live + "Lịch sử
+// (DSMART16_EOM)", xem seedDonDatHangHistorySync.js) — PHẢI khử trùng
+// (EntityCode,EventDate) TRƯỚC khi gộp theo đơn, cùng kỹ thuật
 // lib/reportEngine.js:DEDUP_PARTITION_KEY (CTE ROW_NUMBER(), giữ SyncedAt
-// mới nhất) — KHÔNG dùng được dedupeRowsByEntityDate() JS-side ở đây vì
-// cần GROUP BY theo 1 DIMENSION field (MaKho, không phải EntityCode thật)
-// — khử trùng PHẢI làm Ở SQL trước GROUP BY đó, không làm được sau khi đã
-// gộp theo MaKho.
+// mới nhất).
 async function fetchChoGiao(dwhPool, toDate) {
   const fromDate = addDaysISO(toDate, -CHO_GIAO_LOOKBACK_DAYS);
   const eventDateBound = addDaysISO(toDate, -CHO_GIAO_EVENTDATE_SAFETY_BOUND_DAYS);
@@ -93,14 +106,30 @@ async function fetchChoGiao(dwhPool, toDate) {
                ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
         FROM dwh.ReportFacts
         WHERE Domain = @domain AND EventDate >= @eventDateBound
+      ),
+      Rows AS (
+        SELECT
+          JSON_VALUE(Dimensions, '$.MaKho') AS MaKho,
+          JSON_VALUE(Dimensions, '$.SoDon') AS SoDon,
+          JSON_VALUE(Dimensions, '$.LoaiGiaoDich') AS LoaiGiaoDich,
+          TRY_CONVERT(DATE, JSON_VALUE(Dimensions, '$.NgayGiao')) AS NgayGiao,
+          CAST(JSON_VALUE(Measures, '$.ThanhTien') AS DECIMAL(18,4)) AS ThanhTien
+        FROM Deduped WHERE __rn = 1
+      ),
+      PerOrder AS (
+        SELECT MaKho, SoDon,
+          MAX(CASE WHEN LoaiGiaoDich IN ('130', '330') THEN NgayGiao END) AS NgayGiaoDon,
+          SUM(CASE WHEN LoaiGiaoDich IN ('130', '330') THEN ThanhTien ELSE 0 END) AS GiaTriDat,
+          SUM(CASE WHEN LoaiGiaoDich IN ('133', '333') THEN ThanhTien ELSE 0 END) AS GiaTriNhap
+        FROM Rows
+        WHERE MaKho IS NOT NULL AND SoDon IS NOT NULL
+        GROUP BY MaKho, SoDon
       )
-      SELECT JSON_VALUE(Dimensions, '$.MaKho') AS MaKho,
-             SUM(CAST(JSON_VALUE(Measures, '$.ThanhTien') AS DECIMAL(18,4))) AS GiaTriChoGiao
-      FROM Deduped
-      WHERE __rn = 1
-        AND JSON_VALUE(Dimensions, '$.TrangThai') IN ('C', 'P')
-        AND TRY_CONVERT(DATE, JSON_VALUE(Dimensions, '$.NgayGiao')) BETWEEN @fromDate AND @toDate
-      GROUP BY JSON_VALUE(Dimensions, '$.MaKho')
+      SELECT MaKho,
+             SUM(CASE WHEN (GiaTriDat - GiaTriNhap) > 0 THEN GiaTriDat - GiaTriNhap ELSE 0 END) AS GiaTriChoGiao
+      FROM PerOrder
+      WHERE NgayGiaoDon BETWEEN @fromDate AND @toDate
+      GROUP BY MaKho
     `);
   return result.recordset
     .filter(r => r.MaKho)
