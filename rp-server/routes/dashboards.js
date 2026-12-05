@@ -24,21 +24,14 @@ router.use(requireAuth, requireMenuAccess('dashboard'));
 // extendExportTimeout — mirror ĐÚNG routes/reports.js (bản 12.26, xem chú
 // thích đầy đủ ở đó — xuất nhiều Ô/báo cáo lớn ghép 1 file dễ vượt timeout
 // mặc định 60-120s của Nginx/Node, bị cắt kết nối giữa chừng dù backend vẫn
-// xử lý bình thường). Khai LẶP LẠI ở đây (không import chéo giữa 2 route
+// xử lý bình thường, VÀ vì sao KHÔNG cần tự trả lại timeout mặc định sau
+// khi response xong dù dùng chung socket qua `upstream hcrc_rp_server
+// { keepalive 32; }`). Khai LẶP LẠI ở đây (không import chéo giữa 2 route
 // file) — cùng tinh thần "mỗi file route tự chứa đủ code" đã dùng xuyên
-// suốt dự án. PHẢI trả lại timeout mặc định sau khi response xong ('finish'/
-// 'close') — req.setTimeout() đổi timeout của CẢ SOCKET TCP dùng chung qua
-// `upstream hcrc_rp_server { keepalive 32; }` (deploy/nginx.conf), không
-// trả lại sẽ làm YẾU lớp phòng thủ slow-loris cho request KHÁC tái sử dụng
-// đúng socket đó sau này (SỬA LỖI THẬT phát hiện qua review độc lập, xem
-// chú thích đầy đủ ở routes/reports.js).
+// suốt dự án.
 const EXPORT_TIMEOUT_MS = 10 * 60 * 1000;
-const SERVER_DEFAULT_TIMEOUT_MS = 120 * 1000; // PHẢI khớp ĐÚNG server.timeout ở server.js
 function extendExportTimeout(req, res, next) {
   req.setTimeout(EXPORT_TIMEOUT_MS);
-  const restore = () => req.socket.setTimeout(SERVER_DEFAULT_TIMEOUT_MS);
-  res.on('finish', restore);
-  res.on('close', restore);
   next();
 }
 
