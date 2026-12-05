@@ -101,19 +101,33 @@ cũng sẽ thiếu số liệu thực tế M/M-1/Y-1 (chỉ tiêu admin nhập v
 thường, cột thực tế về 0).
 
 **Cột "Mã ST" (bản 12.23)** — file Excel nhập chỉ tiêu có thêm 2 cột ở
-ĐẦU: "Mã ST" (BẮT BUỘC — chữ "All" hoặc 1 **Mã Điểm** thật đang BẬT trong
-"Ánh xạ Điểm - STK_ID", etl-admin — KHÔNG BAO GIỜ là mã kho/STK_ID thô, vì
-1 siêu thị có thể có NHIỀU mã kho, xem `etl/lib/pushSaleImport.js`) và
-"Tên ST áp dụng" (CHỈ để tham khảo lúc gõ file, KHÔNG lưu vào hệ thống —
-tên hiển thị LUÔN lấy lại từ "Ánh xạ Điểm - STK_ID" theo "Mã ST"). Validate
-ở `etl/routes/admin/pushSaleCampaigns.js` (pool `'ADMIN'`, đọc
-`etl.DiemStkMapping`): Mã ST sai (không phải "All"/Mã Điểm hợp lệ) hoặc
-TRỘN "All" + Mã Điểm cụ thể cho cùng 1 mã hàng → chặn HẲN toàn bộ file,
-không lưu dòng nào. Gõ Mã Điểm KHÔNG đúng hoa/thường như trong "Ánh xạ
-Điểm - STK_ID" vẫn được NHẬN (validate không phân biệt hoa/thường) — hệ
-thống TỰ dịch lại về ĐÚNG case chuẩn đang lưu trước khi ghi DB (BẮT BUỘC
-làm vậy để cột lọc "Siêu thị" ở báo cáo luôn khớp đúng case, xem
-`canonicalizeMaDiem()`).
+ĐẦU: "Mã ST" (BẮT BUỘC — chữ "All" hoặc 1 **Mã Điểm**/**mã kho (STK_ID)**
+thật đang BẬT trong "Ánh xạ Điểm - STK_ID", etl-admin) và "Tên ST áp dụng"
+(CHỈ để tham khảo lúc gõ file, KHÔNG lưu vào hệ thống — tên hiển thị LUÔN
+lấy lại từ "Ánh xạ Điểm - STK_ID" theo "Mã ST"). Validate ở
+`etl/routes/admin/pushSaleCampaigns.js` (pool `'ADMIN'`, đọc
+`etl.DiemStkMapping`).
+
+**Tự nội suy mã kho -> Mã Điểm (bản 12.24, theo yêu cầu người dùng)** — bên
+nghiệp vụ mua hàng đôi khi dán NHẦM mã kho (STK_ID) thay vì Mã Điểm vào cột
+"Mã ST" (1 siêu thị có thể có NHIỀU mã kho). Thay vì chặn hẳn, hệ thống
+TỰ khớp theo thứ tự: (1) Mã Điểm (khớp cả `MaStkCu`/`MaStkMoi` của bảng
+"Ánh xạ Điểm - STK_ID" nếu không khớp Mã Điểm nào) (2) mã kho — khớp được
+thì TỰ dịch "Mã ST" về đúng Mã Điểm của CHÍNH siêu thị đó trước khi lưu
+DB, báo lại cho admin biết đã tự sửa gì (`autoMapped` trong response, hiện
+ở etl-admin ngay dưới nút "Nhập file mã hàng") — KHÔNG khớp được CẢ 2 kiểu
+mới chặn hẳn toàn bộ file (lỗi cấu hình thật). TRỘN "All" + Mã Điểm cụ thể
+cho cùng 1 mã hàng (sau khi đã nội suy) cũng chặn hẳn toàn bộ file, không
+lưu dòng nào.
+
+Gõ Mã Điểm (hoặc mã kho) KHÔNG đúng hoa/thường như trong "Ánh xạ Điểm -
+STK_ID" vẫn được NHẬN (validate không phân biệt hoa/thường) — hệ thống TỰ
+dịch lại về ĐÚNG case chuẩn/Mã Điểm chuẩn đang lưu trước khi ghi DB (BẮT
+BUỘC làm vậy để cột lọc "Siêu thị" ở báo cáo luôn khớp đúng, xem
+`resolveMaDiemRows()`/`loadDiemStkLookup()`). 2 dòng gõ KHÁC NHAU (vd 1
+dòng gõ Mã Điểm, 1 dòng gõ mã kho của CHÍNH siêu thị đó) quy về CÙNG 1 Mã
+Điểm sau khi nội suy → cũng bị chặn (trùng, không rõ dòng nào đúng ý
+admin).
 
 **Khoá chính đổi từ (CampaignId, MaHang) sang (CampaignId, MaHang, MaDiem)**
 — 1 mã hàng giờ có thể có NHIỀU dòng (mỗi dòng 1 siêu thị khác nhau),

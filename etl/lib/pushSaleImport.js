@@ -7,12 +7,15 @@
 // siêu thị qua cột "Mã ST" ngay trong CHÍNH file này, bản 12.23).
 //
 // "Mã ST" (bản 12.23, theo yêu cầu nghiệp vụ mua hàng) — BẮT BUỘC là 1 Mã
-// Điểm thật (etl.DiemStkMapping.MaDiem) hoặc chữ "All" (không phân biệt
+// Điểm thật (etl.DiemStkMapping.MaDiem) HOẶC chữ "All" (không phân biệt
 // hoa/thường, tự trim khoảng trắng) = chỉ tiêu CẢ CHUỖI cho mã hàng đó.
-// KHÔNG BAO GIỜ nhận mã kho/STK_ID thô (1 siêu thị có thể có NHIỀU mã kho —
-// xem "anh-xa-diem-stk_1.xlsx"/CLAUDE.md mục "Tên hiển thị... PHẢI lấy từ
-// đúng bảng danh mục nguồn"). Validate thật (có phải Mã Điểm hợp lệ không)
-// làm ở routes/admin/pushSaleCampaigns.js (cần pool 'ADMIN' đọc
+// Bản 12.24 (theo yêu cầu người dùng) — CŨNG chấp nhận mã kho/STK_ID thô
+// (1 siêu thị có thể có NHIỀU mã kho — xem "anh-xa-diem-stk_1.xlsx"), hệ
+// thống TỰ NỘI SUY về đúng Mã Điểm của siêu thị đó (routes/admin/
+// pushSaleCampaigns.js:resolveMaDiemRows()) thay vì chặn hẳn — SỬA LỖI
+// THAY người dùng, có báo lại rõ đã tự sửa gì (`autoMapped`). Validate
+// thật (khớp Mã Điểm hay mã kho, dịch về case/Mã Điểm chuẩn) làm ở
+// routes/admin/pushSaleCampaigns.js (cần pool 'ADMIN' đọc
 // etl.DiemStkMapping — file này KHÔNG có pool, chỉ parse + chuẩn hoá chuỗi).
 // QUY TẮC KHÔNG TRỘN: 1 Mã hàng trong 1 chiến dịch chỉ được khai TOÀN BỘ
 // bằng "All" HOẶC TOÀN BỘ bằng Mã Điểm cụ thể — không được vừa có dòng
@@ -285,7 +288,7 @@ async function buildPushSaleSkuTemplate() {
       '"Tên hàng" CHỈ dùng hiển thị tạm nếu mã hàng này CHƯA có dữ liệu bán hàng trong kỳ xem báo cáo (SKU mới) — có dữ liệu bán hàng rồi thì báo cáo tự lấy đúng tên hàng thật từ dữ liệu đã đồng bộ, bỏ qua cột này.',
       'KHÔNG có cột "Ngành hàng" — hệ thống TỰ XÁC ĐỊNH ngành hàng của từng mã hàng từ dữ liệu bán hàng đã đồng bộ, rồi tự cộng dồn lên sheet "Recap (theo Ngành hàng)" — không nhập tay.',
       'TUYỆT ĐỐI KHÔNG tự thêm/dán các cột: "Số lượng M", "Doanh số M", "Lợi nhuận M", hay bất kỳ cột "M-1"/"N-1" nào — đây là CỘT ĐẦU RA, báo cáo TỰ TÍNH từ dữ liệu bán hàng đã đồng bộ theo đúng khoảng ngày chọn lúc xem báo cáo, không phải thứ admin cung cấp.',
-      '"Mã ST" (bản 12.23) = chữ "All" (chỉ tiêu CẢ CHUỖI cho mã hàng đó) HOẶC đúng 1 "Mã Điểm" lấy từ trang "Ánh xạ Điểm - STK_ID" (etl-admin) — KHÔNG được gõ mã kho/STK_ID (1 siêu thị có thể có nhiều mã kho, mã kho KHÔNG dùng để định danh siêu thị ở đây).',
+      '"Mã ST" (bản 12.23) = chữ "All" (chỉ tiêu CẢ CHUỖI cho mã hàng đó) HOẶC 1 "Mã Điểm"/mã kho (STK_ID) lấy từ trang "Ánh xạ Điểm - STK_ID" (etl-admin) — NÊN dùng Mã Điểm, nhưng gõ nhầm mã kho hệ thống SẼ TỰ nhận ra và tự nội suy về đúng Mã Điểm của siêu thị đó (bản 12.24), báo lại sau khi nhập.',
       '"Tên ST áp dụng" CHỈ để tham khảo lúc gõ file — KHÔNG lưu vào hệ thống, báo cáo/màn hình LUÔN hiện lại đúng tên thật từ "Ánh xạ Điểm - STK_ID" theo "Mã ST" đã nhập.',
       'KHÔNG được trộn: 1 Mã hàng trong 1 chiến dịch CHỈ được khai TOÀN BỘ bằng "All" HOẶC TOÀN BỘ bằng Mã ST cụ thể (nhiều dòng, mỗi dòng 1 siêu thị) — không được vừa có dòng "All" vừa có dòng Mã ST cụ thể cho CÙNG 1 Mã hàng. Hệ thống sẽ báo lỗi và không nhập nếu trộn.',
       '5 cột chỉ tiêu (SL/Doanh số/Lợi nhuận dự kiến, Tổng đầu tư, Đầu tư NCC) áp dụng cho đúng "Mã ST" của dòng đó — dòng "All" là CẢ CHUỖI, dòng Mã ST cụ thể là CHỈ siêu thị đó.'

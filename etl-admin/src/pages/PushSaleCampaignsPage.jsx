@@ -279,6 +279,12 @@ function SkuPanel({ campaignId, isActive }) {
       {importResult && (
         <div className="import-result">
           <p>✅ Đã thêm mới {importResult.inserted}, cập nhật {importResult.updated} dòng.</p>
+          {importResult.autoMapped?.length > 0 && (
+            <>
+              <p>ℹ️ Đã tự động nội suy {importResult.autoMapped.length} dòng gõ mã kho (STK_ID) sang đúng Mã Điểm:</p>
+              <ul>{importResult.autoMapped.map((e, i) => <li key={i}>{e}</li>)}</ul>
+            </>
+          )}
           {importResult.rowErrors?.length > 0 && (
             <>
               <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>

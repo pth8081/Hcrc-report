@@ -19,6 +19,7 @@ const {
   buildPushSaleSkuTemplate, buildPushSaleSkuExport,
   validateNoMixedMaDiem, ALL_STORES_SENTINEL
 } = require('../../lib/pushSaleImport');
+const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -29,42 +30,62 @@ function sanitizeFileNamePart(name) {
   return String(name).replace(/[\\/:*?"<>|]/g, '-');
 }
 
-// loadActiveDiemMap — ĐÚNG pool 'ADMIN' (etl.DiemStkMapping KHÔNG nằm trong
+// loadDiemStkLookup — ĐÚNG pool 'ADMIN' (etl.DiemStkMapping KHÔNG nằm trong
 // DWH_PROMO_IMPORTER — xem routes/admin/diemStkMapping.js). Trả về
-// Map<maDiem viết HOA (khoá tra cứu, không phân biệt hoa/thường), {maDiem,
-// tenSieuThi}> CHỈ gồm mã Điểm ĐANG BẬT (IsActive=1) — validate "Mã ST"
-// lúc nhập file PHẢI là 1 trong các mã này (hoặc "All"), KHÔNG BAO GIỜ
-// nhận mã kho/STK_ID thô (xem chú thích lib/pushSaleImport.js). `maDiem`
-// trong VALUE giữ ĐÚNG case THẬT đang lưu trong etl.DiemStkMapping (khoá
-// trong Map chỉ dùng để TRA CỨU không phân biệt hoa/thường, KHÔNG dùng để
-// lưu DB) — canonicalizeMaDiem() bên dưới dùng giá trị NÀY để ghi đè lại
-// "Mã ST" admin gõ về ĐÚNG case chuẩn TRƯỚC khi lưu
-// dwh.PushSaleCampaignSkus, đảm bảo LUÔN khớp case với
-// etl.DiemStkMapping.MaDiem — rp-server/lib/pushSaleCore.js lọc báo cáo
-// theo "Siêu thị" so sánh CHUỖI THƯỜNG (không tự uppercase lại) với cột
-// MaDiem này, lệch case sẽ làm bộ lọc bỏ sót mã hàng mà KHÔNG báo lỗi gì
-// (SỬA LỖI THẬT phát hiện qua review độc lập bản 12.23).
-async function loadActiveDiemMap() {
+// { byMaDiem, byStk } — 2 Map tra cứu KHÔNG phân biệt hoa/thường, value
+// LUÔN giữ case THẬT {maDiem, tenSieuThi} đang lưu trong "Ánh xạ Điểm -
+// STK_ID":
+//   - byMaDiem: khoá = Mã Điểm viết HOA.
+//   - byStk: khoá = mã kho (STK_ID, CẢ MaStkCu VÀ MaStkMoi) viết HOA — bản
+//     12.24, theo yêu cầu người dùng: "tất cả match với mã STK, kể cả họ
+//     gửi mã kho thì bạn match luôn vào, tự động match vào mã điểm" — admin
+//     nghiệp vụ gửi file đôi khi dán NHẦM mã kho (STK_ID) thay vì Mã Điểm
+//     vào cột "Mã ST" (xem resolveMaDiemRows() bên dưới) — hệ thống TỰ
+//     NỘI SUY về đúng Mã Điểm của siêu thị đó thay vì chặn hẳn, SỬA LỖI
+//     THAY người dùng. Mã kho trùng ở 2 mã Điểm khác nhau (hiếm, lỗi khai
+//     tay — đã bị `findDuplicateStkIds` ở routes/admin/diemStkMapping.js
+//     chặn ngay lúc nhập "Ánh xạ Điểm - STK_ID" rồi, không nên còn xảy ra
+//     tới đây) thì mã Điểm SAU (theo thứ tự recordset) ghi đè — cùng giới
+//     hạn đã biết như rp-server/lib/diemStkMapping.js:buildStkIdLookup().
+async function loadDiemStkLookup() {
   const adminPool = await getPool('ADMIN');
-  const result = await adminPool.request().query('SELECT MaDiem, TenSieuThi FROM etl.DiemStkMapping WHERE IsActive = 1');
-  const map = new Map();
+  const result = await adminPool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi, TenSieuThi FROM etl.DiemStkMapping WHERE IsActive = 1');
+  const byMaDiem = new Map();
+  const byStk = new Map();
   for (const r of result.recordset) {
     const maDiem = String(r.MaDiem).trim();
-    map.set(maDiem.toUpperCase(), { maDiem, tenSieuThi: r.TenSieuThi });
+    const info = { maDiem, tenSieuThi: r.TenSieuThi };
+    byMaDiem.set(maDiem.toUpperCase(), info);
+    for (const stk of [...parseStkList(r.MaStkCu), ...parseStkList(r.MaStkMoi)]) byStk.set(stk.toUpperCase(), info);
   }
-  return map;
+  return { byMaDiem, byStk };
 }
 
-// canonicalizeMaDiem — ghi đè r.maDiem (case admin gõ, đã trim) về ĐÚNG
-// case chuẩn trong etl.DiemStkMapping (qua diemMap, tra theo UPPER) — mã
-// 'ALL' giữ nguyên (không phải mã Điểm thật). KHÔNG đổi nếu không tìm
-// thấy (để invalidMaDiem ở nơi gọi tự phát hiện/báo lỗi).
-function canonicalizeMaDiem(rows, diemMap) {
+// resolveMaDiemRows — với MỖI dòng (trừ 'ALL', giữ nguyên): thử khớp "Mã
+// ST" như 1 MÃ ĐIỂM trước (ghi đè về ĐÚNG case chuẩn); KHÔNG khớp -> thử
+// khớp như 1 MÃ KHO (STK_ID, bản 12.24 — xem chú thích loadDiemStkLookup())
+// và TỰ NỘI SUY về đúng Mã Điểm của siêu thị đó (ghi đè LUÔN, không chỉ
+// báo lỗi); KHÔNG khớp CẢ 2 kiểu -> đẩy vào danh sách `invalid`, nơi gọi
+// tự chặn. `autoMapped` — mô tả CÁC dòng đã tự nội suy từ mã kho, trả về
+// cho admin biết hệ thống đã tự sửa gì (minh bạch, không âm thầm đổi dữ
+// liệu mà không ai biết).
+function resolveMaDiemRows(rows, diemLookup) {
+  const invalid = [];
+  const autoMapped = [];
   for (const r of rows) {
     if (r.maDiem === ALL_STORES_SENTINEL) continue;
-    const found = diemMap.get(r.maDiem.toUpperCase());
-    if (found) r.maDiem = found.maDiem;
+    const upper = r.maDiem.toUpperCase();
+    const byDiem = diemLookup.byMaDiem.get(upper);
+    if (byDiem) { r.maDiem = byDiem.maDiem; continue; }
+    const byStk = diemLookup.byStk.get(upper);
+    if (byStk) {
+      autoMapped.push(`Mã hàng "${r.maHang}": mã kho "${r.maDiem}" -> Mã Điểm "${byStk.maDiem}"${byStk.tenSieuThi ? ` (${byStk.tenSieuThi})` : ''}`);
+      r.maDiem = byStk.maDiem;
+      continue;
+    }
+    invalid.push(r.maDiem);
   }
+  return { invalid: [...new Set(invalid)], autoMapped };
 }
 
 async function loadCampaignActiveStatus(pool, campaignId) {
@@ -188,17 +209,17 @@ router.delete('/:id', async (req, res, next) => {
 router.get('/:id/skus', async (req, res, next) => {
   try {
     const pool = await getPool(POOL);
-    const [result, diemMap] = await Promise.all([
+    const [result, { byMaDiem }] = await Promise.all([
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
         SELECT Id, MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedAt, ImportedBy
         FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
       `),
-      loadActiveDiemMap()
+      loadDiemStkLookup()
     ]);
     res.json(result.recordset.map(r => ({
       id: r.Id, maHang: r.MaHang, skuName: r.SkuName,
       maDiem: r.MaDiem,
-      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? 'Tất cả siêu thị' : (diemMap.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),
+      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? 'Tất cả siêu thị' : (byMaDiem.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),
       soLuongKeHoach: r.SoLuongKeHoach, doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach,
       tongDauTu: r.TongDauTu, dauTuNcc: r.DauTuNcc,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
@@ -211,16 +232,16 @@ router.get('/:id/skus/export', async (req, res, next) => {
     const pool = await getPool(POOL);
     const campaign = await pool.request().input('id', sql.Int, req.params.id).query('SELECT Name FROM dwh.PushSaleCampaigns WHERE Id = @id');
     if (!campaign.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
-    const [result, diemMap] = await Promise.all([
+    const [result, { byMaDiem }] = await Promise.all([
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
         SELECT MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc
         FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
       `),
-      loadActiveDiemMap()
+      loadDiemStkLookup()
     ]);
     const rows = result.recordset.map(r => ({
       maHang: r.MaHang, maDiem: r.MaDiem,
-      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? '' : (diemMap.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),
+      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? '' : (byMaDiem.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),
       skuName: r.SkuName, soLuongKeHoach: r.SoLuongKeHoach,
       doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach,
       tongDauTu: r.TongDauTu, dauTuNcc: r.DauTuNcc
@@ -252,31 +273,38 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     const { rows, rowErrors } = parsed;
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
 
-    // Validate "Mã ST" — PHẢI là 1 mã Điểm ĐANG BẬT trong "Ánh xạ Điểm -
-    // STK_ID" (hoặc "All") — KHÔNG BAO GIỜ chấp nhận mã kho/STK_ID thô (xem
-    // chú thích lib/pushSaleImport.js). Chặn HẲN toàn bộ file nếu có dòng
-    // sai, cùng tinh thần diemStkMapping.js (lỗi cấu hình nghiêm trọng, dễ
+    // Validate + TỰ NỘI SUY "Mã ST" (bản 12.24, theo yêu cầu người dùng) —
+    // khớp như Mã Điểm trước; KHÔNG khớp thì thử khớp như MÃ KHO (STK_ID)
+    // và TỰ dịch về đúng Mã Điểm của siêu thị đó (xem chú thích đầy đủ
+    // resolveMaDiemRows()/loadDiemStkLookup()) — KHÔNG khớp CẢ 2 kiểu mới
+    // chặn hẳn (lỗi cấu hình thật, cùng tinh thần diemStkMapping.js: dễ
     // cộng nhầm/thiếu doanh thu nếu chỉ bỏ qua đúng dòng lỗi).
-    const diemMap = await loadActiveDiemMap();
-    const invalidMaDiem = [...new Set(rows.filter(r => r.maDiem !== ALL_STORES_SENTINEL && !diemMap.has(r.maDiem.toUpperCase())).map(r => r.maDiem))];
+    const diemLookup = await loadDiemStkLookup();
+    const { invalid: invalidMaDiem, autoMapped } = resolveMaDiemRows(rows, diemLookup);
     if (invalidMaDiem.length) {
       return res.status(400).json({
-        error: `"Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm ĐANG BẬT trong "Ánh xạ Điểm - STK_ID" hoặc chữ "All" (KHÔNG phải mã kho/STK_ID)`,
+        error: `"Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID", hoặc chữ "All"`,
         rowErrors
       });
     }
-    // Dịch "Mã ST" admin gõ về ĐÚNG case chuẩn đang lưu trong
-    // etl.DiemStkMapping (admin có thể gõ case khác, vd "hcrc1" trong khi
-    // bảng ánh xạ lưu "Hcrc1") — BẮT BUỘC làm TRƯỚC khi lưu DB, xem chú
-    // thích đầy đủ ở loadActiveDiemMap()/canonicalizeMaDiem() — tránh lệch
-    // case giữa dwh.PushSaleCampaignSkus.MaDiem và etl.DiemStkMapping.MaDiem
-    // làm bộ lọc "Siêu thị" của báo cáo (rp-server/lib/pushSaleCore.js) bỏ
-    // sót mã hàng mà không báo lỗi gì. KHÔNG cần dedup lại sau bước này —
-    // parsePushSaleSkuFile() đã so khớp "Mã hàng + Mã ST" KHÔNG phân biệt
-    // hoa/thường ngay lúc parse (seenKey dùng maDiem.toUpperCase()), nên 2
-    // dòng case-khác-nhau-cùng-1-mã-Điểm trong CHÍNH 1 file đã bị chặn ở
-    // đó rồi, không thể còn sống sót tới đây để cần kiểm tra lại.
-    canonicalizeMaDiem(rows, diemMap);
+    // Sau khi khớp/nội suy, 2 dòng gõ KHÁC NHAU (vd 1 dòng gõ Mã Điểm, 1
+    // dòng gõ mã kho của CHÍNH siêu thị đó) có thể quy về CÙNG 1 Mã Điểm —
+    // parsePushSaleSkuFile() chỉ phát hiện trùng dựa trên chuỗi gõ NGUYÊN
+    // VĂN (chưa nội suy), nên KHÔNG bắt được trường hợp này — chặn HẲN ở
+    // đây (không rõ dòng nào mới đúng ý admin).
+    const seenAfterResolve = new Map();
+    const dupeAfterResolve = [];
+    for (const r of rows) {
+      const key = `${r.maHang}\u0000${r.maDiem}`;
+      if (seenAfterResolve.has(key)) dupeAfterResolve.push(`${r.maHang} / ${r.maDiem}`);
+      seenAfterResolve.set(key, true);
+    }
+    if (dupeAfterResolve.length) {
+      return res.status(400).json({
+        error: `Trùng Mã hàng + Mã ST sau khi quy về đúng Mã Điểm (có thể do 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho của CHÍNH siêu thị đó): ${[...new Set(dupeAfterResolve)].join(', ')}`,
+        rowErrors
+      });
+    }
 
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);
@@ -305,8 +333,14 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     }
 
     const result = await upsertPushSaleSkus(pool, Number(req.params.id), rows, req.admin.username);
-    await logAction(req, { module: 'Chiến dịch Push Sale', actionType: 'NHAP_SKU_PUSHSALE', targetObject: `Campaign ${req.params.id}`, description: `Nhập file mã hàng Push Sale: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng` });
-    res.json({ ...result, rowErrors });
+    await logAction(req, {
+      module: 'Chiến dịch Push Sale', actionType: 'NHAP_SKU_PUSHSALE', targetObject: `Campaign ${req.params.id}`,
+      description: `Nhập file mã hàng Push Sale: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng${autoMapped.length ? `; tự nội suy ${autoMapped.length} dòng từ mã kho sang Mã Điểm` : ''}`
+    });
+    // autoMapped (bản 12.24) — trả về cho admin biết RÕ hệ thống đã tự sửa
+    // gì (minh bạch, không âm thầm đổi "Mã ST" admin gõ mà không ai biết) —
+    // etl-admin hiện cảnh báo riêng, KHÁC `rowErrors` (đây KHÔNG phải lỗi).
+    res.json({ ...result, rowErrors, autoMapped });
   } catch (err) { next(err); }
 });
 
