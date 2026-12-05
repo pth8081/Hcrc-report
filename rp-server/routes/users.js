@@ -82,7 +82,7 @@ router.get('/', async (req, res, next) => {
     const pool = await getPool('RP');
     const users = await pool.request().query(`
       SELECT Id, Username, FullName, Email, Phone, Department, Position, WorkLocation, AuthSource, LastSyncedAt,
-             IsActive, TwoFactorEnabled, CreatedAt, LastLoginAt, CachedPasswordHashAt, AllowMultipleSessions
+             IsActive, TwoFactorEnabled, CreatedAt, LastLoginAt, CachedPasswordHashAt, AllowMultipleSessions, StoreScopeManuallySet
       FROM app.Users ORDER BY Username
     `);
     const roles = await pool.request().query(`
@@ -94,16 +94,36 @@ router.get('/', async (req, res, next) => {
       if (!rolesByUser.has(r.UserId)) rolesByUser.set(r.UserId, []);
       rolesByUser.get(r.UserId).push({ id: r.RoleId, code: r.Code, name: r.Name, isSystemRole: !!r.IsSystemRole });
     }
-    // storeAccess (bản 8.50) — CHỈ để hiện cột "Phạm vi dữ liệu" (bao nhiêu
-    // siêu thị đã gán, [] = "Toàn bộ") — CHƯA có tầng nào đọc để lọc dữ liệu
-    // thật (dự kiến bản sau), xem app.UserStoreAccess.
+    // storeAccess (bản 8.50) — hiện cột "Phạm vi dữ liệu" (bao nhiêu siêu thị
+    // đã gán, [] = "Toàn bộ" NẾU admin chưa tự tay gán gì — xem
+    // app.UserStoreAccess). Từ bản 12.25: lib/permissions.js ĐÃ đọc bảng
+    // này để lọc dữ liệu thật (không còn "CHƯA có tầng nào đọc" như trước).
     const storeAccess = await pool.request().query('SELECT UserId, MaDiem FROM app.UserStoreAccess');
     const storeAccessByUser = new Map();
     for (const r of storeAccess.recordset) {
       if (!storeAccessByUser.has(r.UserId)) storeAccessByUser.set(r.UserId, []);
       storeAccessByUser.get(r.UserId).push(r.MaDiem);
     }
-    res.json(users.recordset.map(u => ({ ...u, roles: rolesByUser.get(u.Id) || [], storeAccess: storeAccessByUser.get(u.Id) || [] })));
+    // autoStoreAccess (bản 12.25) — mảng Mã Điểm ĐANG ĐƯỢC TỰ ÁP DỤNG theo
+    // Department (xem lib/permissions.js:loadContext()), CHỈ tính cho user
+    // thực sự rơi vào nhánh tự suy (storeAccess rỗng + WorkLocation="Siêu
+    // Thị" + CHƯA từng được admin tự tay lưu màn "Phạm vi dữ liệu") — KHÁC
+    // `suggestedMaDiem` ở GET /:id/store-access (đó CHỈ là gợi ý lúc admin
+    // đang MỞ màn sửa cho 1 người, đây là trạng thái ĐANG ÁP DỤNG THẬT cho
+    // CẢ danh sách, để cột "Phạm vi dữ liệu" không hiện SAI "Toàn bộ" cho
+    // user đang thực sự bị giới hạn tự động — tránh admin hiểu nhầm, SỬA
+    // LỖI THẬT phát hiện qua review độc lập cùng đợt).
+    const users_ = users.recordset;
+    const autoStoreAccessByUser = new Map();
+    for (const u of users_) {
+      if (storeAccessByUser.has(u.Id) || u.StoreScopeManuallySet || u.WorkLocation !== 'Siêu Thị') continue;
+      const resolved = await resolveMaDiemForDepartment(u.Department);
+      if (resolved) autoStoreAccessByUser.set(u.Id, resolved.split(',').map(s => s.trim()).filter(Boolean));
+    }
+    res.json(users_.map(u => ({
+      ...u, roles: rolesByUser.get(u.Id) || [], storeAccess: storeAccessByUser.get(u.Id) || [],
+      autoStoreAccess: autoStoreAccessByUser.get(u.Id) || []
+    })));
   } catch (err) { next(err); }
 });
 
@@ -149,6 +169,16 @@ router.get('/:id/store-access', async (req, res, next) => {
 // Gán phạm vi dữ liệu — THAO TÁC NHẠY CẢM (quyết định người này thấy đúng
 // dữ liệu siêu thị nào), chỉ Admin hệ thống thật, cùng mức requireSystemRoleActor
 // với /:id/roles. maDiems=[] = "Toàn bộ" (xoá hết giới hạn).
+//
+// StoreScopeManuallySet (bản 12.25) — BẬT LUÔN ở lượt gọi NÀY, BẤT KỂ
+// maDiems rỗng hay không — đánh dấu "Admin ĐÃ CHỦ ĐỘNG quyết định" (kể cả
+// quyết định đó là "Toàn bộ" tường minh), PHÂN BIỆT với "Admin CHƯA BAO
+// GIỜ đụng tới" (cờ vẫn 0, mặc định lúc tạo tài khoản) — lib/permissions.js
+// CHỈ tự suy phạm vi từ Department khi cờ này = 0, xem chú thích đầy đủ ở
+// rp-db/schema.sql. KHÔNG bật cờ này sẽ khiến Admin bỏ tick hết để trả về
+// "Toàn bộ" tường minh cho 1 tài khoản "Siêu Thị" bị ÂM THẦM suy ngược lại
+// về đúng siêu thị cũ ở lượt tải quyền kế tiếp — SỬA LỖI THẬT phát hiện
+// qua review độc lập.
 router.put('/:id/store-access', requireSystemRoleActor, async (req, res, next) => {
   try {
     const { maDiems = [] } = req.body || {};
@@ -163,6 +193,8 @@ router.put('/:id/store-access', requireSystemRoleActor, async (req, res, next) =
           .input('maDiem', sql.NVarChar(50), maDiem)
           .query('INSERT INTO app.UserStoreAccess (UserId, MaDiem) VALUES (@id, @maDiem)');
       }
+      await new sql.Request(tx).input('id', sql.Int, req.params.id)
+        .query('UPDATE app.Users SET StoreScopeManuallySet = 1 WHERE Id = @id');
       await tx.commit();
     } catch (err) {
       await tx.rollback().catch(() => {});

@@ -14,7 +14,7 @@ async function loadContext(userId) {
 
   const userResult = await pool.request()
     .input('id', sql.Int, userId)
-    .query('SELECT Id, Username, FullName, IsActive, Department, WorkLocation FROM app.Users WHERE Id = @id');
+    .query('SELECT Id, Username, FullName, IsActive, Department, WorkLocation, StoreScopeManuallySet FROM app.Users WHERE Id = @id');
   const user = userResult.recordset[0];
   if (!user || !user.IsActive) return null;
 
@@ -154,12 +154,17 @@ async function loadContext(userId) {
   // "Phạm vi dữ liệu" cho TỪNG người — trước đây resolveMaDiemForDepartment()
   // CHỈ dùng làm gợi ý hiển thị ở trang "Người dùng" (routes/users.js:GET
   // /:id/store-access), KHÔNG tầng nào áp dụng để lọc dữ liệu thật).
-  // CHỈ áp dụng khi (1) KHÔNG có dòng app.UserStoreAccess nào (admin CHƯA
-  // tự tay gán — gán rồi thì đúng ý admin, KHÔNG ghi đè) và (2)
-  // WorkLocation = "Siêu Thị" (ĐÚNG điều kiện đã dùng cho gợi ý ở
-  // routes/users.js — tránh suy nhầm phạm vi cho nhân viên văn phòng/HO
-  // chỉ vì tên Phòng ban trùng tên 1 siêu thị nào đó).
-  if (!isSystemRole && storeScope === null && user.WorkLocation === 'Siêu Thị') {
+  // CHỈ áp dụng khi (1) Admin CHƯA BAO GIỜ tự tay lưu màn "Phạm vi dữ liệu"
+  // cho người này (`StoreScopeManuallySet = 0` — PHÂN BIỆT RÕ với "Admin
+  // ĐÃ CHỦ ĐỘNG bỏ tick hết để trả về Toàn bộ tường minh", 2 trường hợp
+  // ĐỀU cho `storeScope === null` nếu chỉ xét theo số dòng UserStoreAccess
+  // — SỬA LỖI THẬT phát hiện qua review độc lập: thiếu cờ này sẽ khiến
+  // quyết định "Toàn bộ" tường minh của Admin bị ÂM THẦM ghi đè ngược lại
+  // về đúng siêu thị ở lượt tải quyền kế tiếp, xem routes/users.js:PUT
+  // /:id/store-access) và (2) WorkLocation = "Siêu Thị" (ĐÚNG điều kiện đã
+  // dùng cho gợi ý ở routes/users.js — tránh suy nhầm phạm vi cho nhân
+  // viên văn phòng/HO chỉ vì tên Phòng ban trùng tên 1 siêu thị nào đó).
+  if (!isSystemRole && storeScope === null && !user.StoreScopeManuallySet && user.WorkLocation === 'Siêu Thị') {
     const resolved = await resolveMaDiemForDepartment(user.Department);
     // 1 Department có thể gộp NHIỀU Mã Điểm, cách nhau bởi dấu phẩy (mirror
     // ĐÚNG cách lib/doanhThuTongHopHcrcRunner.js:fetchStaffCountByMaDiem()

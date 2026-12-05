@@ -782,6 +782,25 @@ BEGIN
 END
 GO
 
+-- StoreScopeManuallySet (bản 12.25, SỬA LỖI THẬT — người dùng báo cáo tài
+-- khoản "Siêu Thị" CHƯA được Admin tự tay gán "Phạm vi dữ liệu" vẫn xem
+-- được TOÀN BỘ dữ liệu mọi siêu thị, dù Department (đồng bộ từ HCRC
+-- Workspace) đã khớp ĐÚNG tên 1 siêu thị trong "Ánh xạ Điểm - STK_ID") —
+-- lib/permissions.js giờ TỰ SUY storeScope từ Department khi
+-- app.UserStoreAccess CHƯA có dòng nào, NHƯNG cần phân biệt RÕ 2 trường
+-- hợp đều cho ra 0 dòng ở app.UserStoreAccess: (1) Admin CHƯA BAO GIỜ đụng
+-- tới màn "Phạm vi dữ liệu" của người này (tự suy ĐÚNG ý muốn), và (2)
+-- Admin ĐÃ CHỦ ĐỘNG bỏ tick hết + lưu để trả về "Toàn bộ" tường minh (giữ
+-- NGUYÊN "Toàn bộ", KHÔNG được tự suy đè lên quyết định của Admin). Cờ
+-- này BẬT ở MỌI lượt gọi PUT /users/:id/store-access (routes/users.js),
+-- BẤT KỂ maDiems rỗng hay không — lib/permissions.js CHỈ tự suy khi cờ
+-- này = 0 (Admin thật sự CHƯA TỪNG lưu màn này cho người dùng đó).
+IF COL_LENGTH('app.Users', 'StoreScopeManuallySet') IS NULL
+BEGIN
+    ALTER TABLE app.Users ADD StoreScopeManuallySet BIT NOT NULL DEFAULT 0;
+END
+GO
+
 -- Cá nhân hoá Dashboard (bản 8.45, theo yêu cầu người dùng) — MỖI NGƯỜI tự
 -- lưu riêng cho mình: Ô nào ẩn/hiện, thứ tự Ô, nhóm/tab đã xem lần trước,
 -- số ngày mặc định khi mở lại Dashboard — KHÔNG ảnh hưởng người khác, KHÔNG
