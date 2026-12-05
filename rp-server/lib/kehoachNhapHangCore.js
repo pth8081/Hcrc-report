@@ -137,7 +137,11 @@ async function loadKeHoachNhapHangData(dwhPool, filterValues) {
     const target = targetsByDiem.get(maDiem);
     out.push({
       maDiem,
-      tenSieuThi: info.tenSieuThi || null,
+      // "<mã> (chưa khai tên)" — ĐÚNG quy ước bắt buộc (bản 10.36, xem
+      // CLAUDE.md "Tên hiển thị ... PHẢI lấy từ đúng bảng danh mục nguồn")
+      // — KHÔNG để trống/hiện mã trần gây hiểu nhầm là lỗi đọc sai nguồn,
+      // mirror đúng lib/voucherThuHoiRunner.js.
+      tenSieuThi: info.tenSieuThi || `${maDiem} (chưa khai tên)`,
       laKhoHub: hubMaDiemSet.has(maDiem),
       keHoach: target && typeof target.KeHoachNhap === 'number' ? target.KeHoachNhap : null,
       daNhapNcc: nhap.GiaTriNhapNcc || 0,
