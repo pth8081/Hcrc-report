@@ -32,6 +32,7 @@ const { runPhuHangCoreChiTietReport, runPhuHangCoreRecapReport } = require('./ph
 const { runVoucherThuHoiReport } = require('./voucherThuHoiRunner');
 const { runPushSaleReport } = require('./pushSaleRunner');
 const { runCustomerProfileReport } = require('./customerProfileRunner');
+const { runKeHoachNhapHangReport } = require('./kehoachNhapHangRunner');
 const { assignSttIfPresent } = require('./reportCellFormat');
 
 async function loadDefinition(reportId) {
@@ -249,6 +250,14 @@ async function runDefinition(definition, filterValues, pagination) {
   // ở trên) — xem lib/customerProfileRunner.js + lib/customerProfileCore.js.
   if (definition.sourceType === 'khachHangChanDung') {
     return runCustomerProfileReport(definition, filterValues, pagination);
+  }
+  // 'kehoachNhapHang' (bản 12.28, theo yêu cầu người dùng — "Báo cáo Kế
+  // hoạch nhập hàng") — MỖI DÒNG/mã Điểm, ghép Kế hoạch (nhập tay/Excel,
+  // dwh.SalesTargets) + Đã nhập NCC/Nhận từ HUB (domain `nhaphang_chinhanh`
+  // MỚI) + GT chờ giao (domain `don_dat_hang` đã có, lọc NgayGiao trong 7
+  // ngày QUA KHỨ) — xem lib/kehoachNhapHangCore.js + bc-ke-hoach-nhap-hang.md.
+  if (definition.sourceType === 'kehoachNhapHang') {
+    return runKeHoachNhapHangReport(definition, filterValues, pagination);
   }
   if (definition.sourceType && definition.sourceType !== 'directDb') {
     return runApiReport(definition, filterValues, pagination);
