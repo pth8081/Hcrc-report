@@ -494,3 +494,46 @@ khai) có khả năng:
 NHẠY CẢM, đội Lãnh đạo Tập đoàn xem trực tiếp — mất dữ liệu dù chỉ TẠM
 THỜI (vài giờ trong lúc resync) vẫn là sự cố thật trên production, không
 được coi nhẹ như 1 bước deploy tuỳ chọn thông thường.
+
+## Merge xong 1 bản PHẢI CHỦ ĐỘNG gửi NGAY hướng dẫn triển khai trong chat — không chỉ ghi vào VERSION.md/nhật ký rồi chờ hỏi
+
+**Theo yêu cầu người dùng (05/12/2026, sau sự cố thật trên production) —
+nguyên văn: "Sau bản nào up lên chạy cái gì bạn phải gửi hướng dẫn luôn
+nhé."**
+
+**Sự cố xảy ra**: bản 12.25 đổi schema (`app.Users` thêm cột
+`StoreScopeManuallySet`). Hướng dẫn triển khai ĐÃ được viết đầy đủ, đúng
+thứ tự trong `VERSION.md`/`deploy/Nhật ký triển khai (từ bản 8.31).md`
+(bước 1: chạy `rp-db/schema.sql`, RỒI MỚI `git pull` + restart) — nhưng
+Claude CHỈ báo "đã merge xong" trong chat mà KHÔNG chủ động dán kèm NGAY
+các bước phải làm. Người dùng/IT đã `git pull` + `pm2 restart` TRƯỚC khi
+chạy schema.sql (không mở file tài liệu để xem thứ tự) → code mới SELECT
+cột `StoreScopeManuallySet` ngay lúc đăng nhập trong khi cột đó CHƯA tồn
+tại trên CSDL → lỗi `Invalid column name` → **KHÔNG AI đăng nhập được**
+trên production.
+
+**BẮT BUỘC từ nay về sau**: NGAY SAU KHI merge xong 1 bản vào `main` (ở
+CHÍNH câu trả lời báo "đã merge"), PHẢI dán kèm LUÔN trong chat — KHÔNG
+chỉ nói "xem VERSION.md"/"xem nhật ký triển khai":
+1. Bản này có cần đổi schema CSDL không — nếu có, ghi RÕ chạy file nào,
+   trên CSDL nào, và **PHẢI làm TRƯỚC khi** `git pull`/restart (thứ tự
+   sai là nguyên nhân sự cố 12.25 — SAI THỨ TỰ gây lỗi KHÔNG ĐĂNG NHẬP
+   ĐƯỢC, nghiêm trọng hơn nhiều so với 1 tính năng lỗi).
+2. Danh sách ĐẦY ĐỦ, THEO ĐÚNG THỨ TỰ các lệnh cần chạy (`git pull`, build
+   frontend nếu có, `pm2 restart <tên service>` — ghi rõ RESTART SERVICE
+   NÀO, không ghi chung chung "restart server").
+3. Cách kiểm tra nhanh sau khi deploy xong (1-2 dòng, không cần đầy đủ
+   như mục "Cách kiểm tra" trong file `bc-*.md`).
+
+Áp dụng cho MỌI lần merge từ nay về sau, kể cả bản "chỉ sửa code, không
+đổi schema" (vẫn phải nói RÕ "không cần đổi schema, chỉ cần git pull +
+restart <tên service>" — để người dùng KHÔNG phải tự đoán/tự mở file
+nhật ký mới biết).
+
+**Lý do**: tài liệu đầy đủ trong repo không có tác dụng nếu người triển
+khai không mở ra đọc ĐÚNG LÚC — đặc biệt với thao tác CÓ THỨ TỰ BẮT BUỘC
+(schema TRƯỚC code), sai thứ tự gây lỗi NGAY LẬP TỨC trên toàn bộ hệ
+thống (không đăng nhập được = không ai dùng được gì), không phải lỗi cục
+bộ 1 tính năng. Gửi hướng dẫn NGAY trong chat, không chờ được hỏi, là
+cách duy nhất đảm bảo người triển khai thấy đúng thứ tự TRƯỚC khi bắt tay
+vào làm.
