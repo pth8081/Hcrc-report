@@ -52,6 +52,33 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.22 — SỬA LỖI THẬT: "Theo dõi doanh thu MTD theo kế hoạch" — cột "Thực đạt (MTD) — Tổng"/"(M-1)"/"(Y-1)" trống hoàn toàn
+
+**Phát hiện qua người dùng** — sau khi nhập đủ Chỉ tiêu, 3 cột "Thực đạt
+(MTD) — Tổng"/"(M-1) Thực hiện"/"(Y-1) Thực hiện cùng kỳ" vẫn trống TẠI
+MỌI siêu thị, MỌI kỳ. Ban đầu nghi ngờ domain `doanhthu_chinhanh` thiếu
+dữ liệu (cùng lớp sự cố lịch sử 01/12/2026) — **SAI**, đối chiếu trực
+tiếp với 2 trong 4 báo cáo "Doanh thu cuối ngày" (CÙNG domain, CÙNG
+ngày) do người dùng gửi cho thấy dữ liệu vẫn đầy đủ, bác bỏ giả thuyết
+đó.
+
+**Nguyên nhân THẬT**: domain `doanhthu_chinhanh` đồng bộ measure doanh
+thu dưới tên `doanhThu` (chữ thường, xem
+`etl/scripts/seedLdtdHcrcSync.js` mục `measureColumns`) — nhưng
+`lib/doanhThuMtdKeHoachRunner.js` lại kiểm tra/đọc `measures.DoanhThu`
+(chữ hoa "D", ĐÚNG quy ước của domain KHÁC `doanhthu_nganhhang`, SAI cho
+domain này) — `hasOwnProperty` kiểm tra sai tên khoá nên LUÔN trả
+`false`, khiến 3 cột này trống ở MỌI báo cáo/MỌI kỳ kể từ khi báo cáo này
+được tạo (bản 11.52), không phải lỗi dữ liệu/ETL. 2 domain `doanhthu_chinhanh`/
+`doanhthu_nganhhang` dùng 2 quy ước viết hoa khác nhau cho measure — dễ
+nhầm lẫn khi 1 runner đọc cả 2 domain cùng lúc (như báo cáo này).
+
+**Đã sửa**: đổi đúng 3 cặp `hasOwnProperty`/đọc giá trị từ `'DoanhThu'`/
+`.DoanhThu` sang `'doanhThu'`/`.doanhThu`. KHÔNG đụng tới cột "Thực đạt
+— Bán lẻ"/"Bán buôn" (đọc đúng từ domain `doanhthu_nganhhang`, quy ước
+PascalCase ĐÚNG, không đổi). Review độc lập xác nhận không còn chỗ nào
+khác trong file đọc sai tên khoá này.
+
 ## 12.21 — Thêm "khoảng thời gian dữ liệu" (periodLabel) cho 9 báo cáo dùng runner riêng
 
 Tiếp nối bản 12.19 (Phần 1/2 — nhóm báo cáo `directDb` dùng chung) — Phần
