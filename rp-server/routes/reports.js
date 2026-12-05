@@ -83,8 +83,25 @@ router.use(requireAuth);
 // cả Nginx (deploy/nginx.conf, location riêng mới thêm) — thiếu 1 trong 2
 // bên thì bên còn lại vẫn cắt trước.
 const EXPORT_TIMEOUT_MS = 10 * 60 * 1000; // 10 phút — dư so với quy mô thật, khớp tinh thần mốc Nhập hàng loạt ở nginx.conf
+// SERVER_DEFAULT_TIMEOUT_MS — PHẢI khớp ĐÚNG server.timeout ở server.js
+// (KHÔNG import chéo route<->server.js để tránh phụ thuộc vòng — sửa 1 bên
+// thì nhớ sửa bên kia, đã ghi chú chéo ở cả 2 nơi).
+const SERVER_DEFAULT_TIMEOUT_MS = 120 * 1000;
+// req.setTimeout() đổi timeout CỦA CẢ SOCKET TCP (req.socket), KHÔNG RIÊNG
+// request này — SỬA LỖI THẬT phát hiện qua review độc lập: deploy/nginx.conf
+// khai `upstream hcrc_rp_server { keepalive 32; }` (giữ sẵn kết nối Nginx<->
+// Node TÁI SỬ DỤNG cho NHIỀU request/NHIỀU client khác nhau theo thời gian)
+// — nếu không trả lại timeout mặc định sau khi request export này xong,
+// socket vẫn giữ nguyên 10 phút CHO TỚI request KHÁC (của client KHÁC) tái
+// sử dụng ĐÚNG socket đó, âm thầm làm YẾU lớp phòng thủ slow-loris 120s cho
+// route đó dù không liên quan gì tới export. PHẢI trả lại ở CẢ 'finish'
+// (xong bình thường) LẪN 'close' (client ngắt giữa chừng) — gọi 2 lần vô
+// hại (idempotent), chỉ cần 1 trong 2 bị bỏ sót là đủ để lọt lỗi này lại.
 function extendExportTimeout(req, res, next) {
   req.setTimeout(EXPORT_TIMEOUT_MS);
+  const restore = () => req.socket.setTimeout(SERVER_DEFAULT_TIMEOUT_MS);
+  res.on('finish', restore);
+  res.on('close', restore);
   next();
 }
 
