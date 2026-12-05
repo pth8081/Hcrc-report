@@ -159,6 +159,16 @@ function describeColumns(columns) {
 // false/không khai — KHÔNG đổi hành vi báo cáo nào khác đang chạy ổn định
 // (báo cáo nào thật sự cần đọc nhiều ngày, vd xuất lịch sử, KHÔNG được bật
 // cờ này).
+// DEDUP_PARTITION_KEY/`definition.dedupeOverlapSync` — mirror ĐÚNG
+// rp-server/lib/reportEngine.js (bản 12.27, xem chú thích đầy đủ ở đó) —
+// bản sao CÙNG NỘI DUNG ở đây (cố ý trùng lặp, xem đầu file) — 1 domain
+// `KeepHistory=1` có thể được đồng bộ bởi NHIỀU job khác nhau (khác
+// SourceSystem) chồng lấn ngày -> SUM/đếm trần sẽ tính gấp đôi. KHÔNG
+// domain nào qua api-server hiện có 2 job chồng lấn (tính đến bản 12.27),
+// nên cờ này hiện LUÔN tắt ở mọi definition — chỉ cần bật `true` đúng lúc
+// 1 domain lộ qua API đối tác sau này cũng rơi vào tình huống này.
+const DEDUP_PARTITION_KEY = "CASE WHEN EntityCode IS NULL THEN CAST(Id AS NVARCHAR(30)) ELSE EntityCode END";
+
 async function runReport(pool, definition, filterValues = {}, { page = 1, pageSize = 200 } = {}, forcedConditions = []) {
   const request = pool.request();
   const conditions = ['Domain = @domain'];
@@ -220,13 +230,29 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   request.input('offset', sql.Int, offset);
   request.input('pageSize', sql.Int, pageSize);
 
-  const result = await request.query(`
-    SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
-    FROM dwh.ReportFacts
-    WHERE ${conditions.join(' AND ')}
-    ORDER BY EventDate DESC, Id DESC
-    OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
-  `);
+  const sqlText = definition.dedupeOverlapSync
+    ? `
+      WITH Deduped AS (
+        SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt,
+               ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+        FROM dwh.ReportFacts
+        WHERE ${conditions.join(' AND ')}
+      )
+      SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
+      FROM Deduped
+      WHERE __rn = 1
+      ORDER BY EventDate DESC, Id DESC
+      OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
+    `
+    : `
+      SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
+      FROM dwh.ReportFacts
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY EventDate DESC, Id DESC
+      OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
+    `;
+
+  const result = await request.query(sqlText);
 
   return result.recordset.map(parseRow);
 }

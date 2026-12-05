@@ -155,6 +155,16 @@ async function loadLatestMeasureWithDate(pool, domain, entityCodes, measureKey) 
 // Dòng ĐÚNG 1 ngày cụ thể (dùng cho "Số lượng bán hôm nay"/"Đã nhập hôm
 // nay" — LUÔN đúng nghĩa "hôm nay", không lùi ngày nếu chưa có dữ liệu).
 // Domain có nhiều dòng cùng ngày (vd nhiều chứng từ) thì SUM lại.
+//
+// Khử trùng (EntityCode,EventDate) qua subquery TRƯỚC khi SUM (bản 12.27,
+// phát hiện qua review độc lập — lib/phuHangCoreRunner.js đọc domain
+// `doanhthu_sku_nganhhang` qua loadSumOverRange() bên dưới, domain này từ
+// bản 12.27 có 2 job Live+Lịch sử chồng lấn; xem chú thích đầy đủ ở
+// lib/reportEngine.js:DEDUP_PARTITION_KEY) — AN TOÀN/KHÔNG đổi kết quả cho
+// domain chỉ có 1 SourceSystem (khoá UNIQUE đảm bảo không bao giờ 2 dòng
+// trùng (EntityCode,EventDate)). KHÔNG cần nhánh NULL-EntityCode như
+// DEDUP_PARTITION_KEY (entityCodes luôn là danh sách giá trị THẬT truyền
+// vào WHERE EntityCode IN (...), không bao giờ khớp dòng EntityCode NULL).
 async function loadSumOnDate(pool, domain, entityCodes, measureKey, onDate) {
   assertSafeFieldKey(measureKey);
   if (!entityCodes.length) return new Map();
@@ -165,8 +175,11 @@ async function loadSumOnDate(pool, domain, entityCodes, measureKey, onDate) {
     const codeParams = buildEntityCodeParams(request, chunk);
     const result = await request.query(`
       SELECT EntityCode, SUM(CAST(JSON_VALUE(Measures, '$.${measureKey}') AS DECIMAL(18,4))) AS Value
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate = @onDate
+      FROM (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+        FROM dwh.ReportFacts
+        WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate = @onDate
+      ) Deduped WHERE __rn = 1
       GROUP BY EntityCode
     `);
     return result.recordset.map(r => [r.EntityCode, r.Value]);
@@ -180,6 +193,11 @@ async function loadSumOnDate(pool, domain, entityCodes, measureKey, onDate) {
 // có báo cáo nào khác cần "tổng NHIỀU measure theo khoảng ngày" trước bản
 // này nên viết hàm mới thay vì gọi loadSumOnDate() nhiều lần (tốn round-trip
 // CSDL hơn, mỗi lần 1 measure).
+// Khử trùng (EntityCode,EventDate) qua subquery TRƯỚC khi SUM — cùng lý do
+// đầy đủ ở loadSumOnDate() phía trên (bản 12.27) — hàm NÀY chính là chỗ
+// lib/phuHangCoreRunner.js đọc domain `doanhthu_sku_nganhhang` (SL
+// bán/Doanh thu tuần W/W-1), LUÔN rơi trong vùng đệm 40 ngày gần nhất của
+// job Lịch sử — PHẢI sửa, không chỉ "phòng xa" như loadSumOnDate().
 async function loadSumOverRange(pool, domain, entityCodes, measureKeys, fromDate, toDate) {
   measureKeys.forEach(assertSafeFieldKey);
   if (!entityCodes.length) return new Map();
@@ -194,8 +212,11 @@ async function loadSumOverRange(pool, domain, entityCodes, measureKeys, fromDate
     const codeParams = buildEntityCodeParams(request, chunk);
     const result = await request.query(`
       SELECT EntityCode, ${selectCols}
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate BETWEEN @fromDate AND @toDate
+      FROM (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+        FROM dwh.ReportFacts
+        WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate BETWEEN @fromDate AND @toDate
+      ) Deduped WHERE __rn = 1
       GROUP BY EntityCode
     `);
     return result.recordset.map(r => {
@@ -329,8 +350,57 @@ async function loadLatestDimensionsForDomainByCode(pool, domain, dimensionKeys, 
   });
 }
 
+// eventDateKey (bản 12.27 — chuyển từ lib/compositeReportRunner.js sang
+// ĐÂY, hàm đó giờ require() lại từ file này, tránh trùng lặp 2 bản cùng 1
+// logic trong CÙNG service rp-server — khác hẳn kiểu "cố ý trùng lặp" giữa
+// rp-server/api-server vì lý do triển khai riêng server, xem đầu file
+// reportEngine.js) — dùng chung cho CẢ aggregateDailyRowsByEntity() (gộp
+// nhiều ngày thành 1 dòng/entity cho báo cáo composite) LẪN
+// dedupeRowsByEntityDate() bên dưới (khử trùng do 2 SourceSystem chồng
+// lấn — 2 MỤC ĐÍCH KHÁC NHAU, chỉ dùng chung cách CHUẨN HOÁ 1 ngày thành
+// chuỗi để so sánh/làm khoá Map).
+function eventDateKey(eventDate) {
+  if (eventDate instanceof Date) return eventDate.toISOString().slice(0, 10);
+  return String(eventDate).slice(0, 10);
+}
+
+// dedupeRowsByEntityDate (bản 12.27 — xem chú thích đầy đủ ở
+// lib/reportEngine.js:DEDUP_PARTITION_KEY cho lý do CẦN khử trùng) — dùng
+// cho nơi gọi TỰ chạy SQL thô trên dwh.ReportFacts (không qua
+// reportEngine.js, vd lib/pushSaleCore.js/lib/brgWeeklyPostCore.js) rồi tự
+// cộng dồn measures trong JS — PHẢI khử trùng (EntityCode, EventDate)
+// TRƯỚC khi cộng, giữ bản ghi SyncedAt MỚI NHẤT, nếu KHÔNG MUỐN tính gấp
+// đôi đúng những ngày bị 2 SourceSystem chồng lấn đồng bộ (domain
+// KeepHistory=1 có cả job Live lẫn job Lịch sử). `rows` — mảng object CÓ
+// field `EntityCode`/`EventDate`/`SyncedAt` (tên cột SQL thô, CHƯA
+// parseRow) — trả về mảng con giữ ĐÚNG 1 dòng/(EntityCode,EventDate), thứ
+// tự KHÔNG đảm bảo giữ nguyên.
+function dedupeRowsByEntityDate(rows) {
+  const byKey = new Map();
+  for (const row of rows) {
+    // EntityCode rỗng/null (hiếm) -> KHÁC HẲN aggregateDailyRowsByEntity()
+    // (hàm đó BỎ QUA HẲN dòng không có entityCode, vì mục đích là gộp
+    // NHIỀU NGÀY thành 1 dòng/entity — dòng không entity không gộp được
+    // vào đâu) — ở ĐÂY mục đích chỉ là khử trùng, không gộp, nên GIỮ
+    // NGUYÊN mọi dòng loại này (không entityCode -> không thể xác định có
+    // trùng dòng nào khác hay không, an toàn hơn là GIỮ LẠI thay vì bỏ
+    // sót dữ liệu thật).
+    if (!row.EntityCode) {
+      byKey.set(`__noentity_${byKey.size}`, row);
+      continue;
+    }
+    const key = `${row.EntityCode}|${eventDateKey(row.EventDate)}`;
+    const existing = byKey.get(key);
+    if (!existing || (row.SyncedAt && (!existing.SyncedAt || row.SyncedAt > existing.SyncedAt))) {
+      byKey.set(key, row);
+    }
+  }
+  return [...byKey.values()];
+}
+
 module.exports = {
   todayUTC, daysAgoUTC, assertSafeFieldKey, buildEntityCodeParams,
   loadLatestMeasureBefore, loadLatestMeasure, loadLatestMeasureWithDate, loadSumOnDate, loadSumOverRange,
-  loadLatestDimensionsForDomain, loadLatestDimensionsForDomainByCode
+  loadLatestDimensionsForDomain, loadLatestDimensionsForDomainByCode,
+  eventDateKey, dedupeRowsByEntityDate
 };

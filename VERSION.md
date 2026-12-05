@@ -52,6 +52,109 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.28 — Báo cáo MỚI "Kế hoạch nhập hàng"
+
+**Theo yêu cầu người dùng** (gửi kèm file Excel mẫu "Báo cáo đặt hàng"
+đang dùng thủ công hàng tháng) — sau nhiều vòng trao đổi (AskUserQuestion)
+thu hẹp phạm vi xuống ĐÚNG 4 cột/siêu thị, 1 báo cáo MỚI hoàn toàn, KHÔNG
+đụng vào bất kỳ báo cáo/VIEW "nhập hàng" nào đã có:
+
+- **Kế hoạch** — nhập tay/upload Excel mỗi tháng, DÙNG LẠI NGUYÊN hạ tầng
+  "Chỉ tiêu bán" (`dwh.SalesTargets` định dạng "generic") — domain MỚI
+  `sales-targets-kehoach-nhap-hang`, trang etl-admin "Kế hoạch nhập hàng".
+- **Đã nhập NCC** / **Nhận từ HUB** — domain MỚI `nhaphang_chinhanh` (VIEW
+  MỚI `V_HCRC_NHAPHANG_CHINHANH` trên DSMART16, công thức
+  `333+133-314-315-114-115+310` theo đúng yêu cầu người dùng — có cộng mã
+  `310`, KHÁC công thức các báo cáo "nhập hàng" hiện có CHỈ dùng cho báo
+  cáo MỚI này, KHÔNG sửa lại báo cáo cũ theo xác nhận của người dùng).
+- **GT chờ giao (7 ngày QUA)** — đọc domain `don_dat_hang` đã có, lọc đơn
+  CÒN THIẾU hàng có `NgayGiao` (ngày giao dự kiến) trong **7 NGÀY VỪA QUA
+  (quá khứ)** — NGƯỜI DÙNG XÁC NHẬN RÕ: "không phải ngày báo cáo cộng 7,
+  mà trừ 7" (đơn TRỄ HẸN chưa nhận, không phải đơn sắp tới).
+- **"Là kho HUB"** — cột tham khảo, admin tự định nghĩa 5 siêu thị HUB qua
+  `etl.HubStores` (trang "Siêu thị HUB", mirror Y HỆT "Siêu thị NSO" đã
+  có) — KHÔNG tự loại trừ/cộng dồn gì dựa trên cờ này (dòng "Tổng" có thể
+  trùng số phần điều chuyển HUB→mini, đã cảnh báo rõ trong
+  `bc-ke-hoach-nhap-hang.md`, chấp nhận như hạn chế đã biết, không phải
+  lỗi).
+
+**SỬA LỖI THẬT phát hiện qua review độc lập (5 vòng)** — trước khi báo
+sẵn sàng merge:
+1. Tên siêu thị hiện trống/`null` thay vì `"<mã> (chưa khai tên)"` theo
+   đúng quy ước bắt buộc bản 10.36.
+2. "GT chờ giao" cộng chung dòng ĐẶT lẫn dòng NHẬN trong 1 đơn "Đã nhập 1
+   phần" → tính gấp đôi giá trị thật.
+3. Sửa lần 1 ở lỗi #2 gộp theo (MaKho+SoDon), bỏ qua MaHang → 1 mã hàng
+   giao THỪA trong đơn bù trừ ảo cho mã hàng khác còn THIẾU trong CÙNG
+   đơn, ẩn bớt phần còn thiếu thật — sửa lại gộp ĐÚNG theo
+   (MaKho+SoDon+MaHang), mirror đúng
+   `lib/purchaseOrderRunner.js:aggregateByOrder()`.
+4. CTE khử trùng SourceSystem chồng lấn (domain `don_dat_hang` có cả job
+   Live + "Lịch sử") dùng thẳng `PARTITION BY EntityCode` KHÔNG NULL-safe
+   → mọi đơn có `EntityCode` NULL (dữ liệu lịch sử cũ) trong cùng ngày bị
+   gộp chung, MẤT dữ liệu thật — sửa bằng IMPORT trực tiếp hằng số
+   `DEDUP_PARTITION_KEY` đã có ở `lib/reportEngine.js`.
+5. Cột "Kế hoạch" trống SAI khi khoảng ngày báo cáo không trọn tháng
+   (`dwh.SalesTargets` lưu theo ngày-1-của-tháng) — sửa bằng
+   `firstOfMonth()`, mirror đúng cách các báo cáo "MTD + Kế hoạch" khác
+   đã làm.
+6. `filterValues.__storeScope` (phạm vi siêu thị theo người dùng) bị bỏ
+   sót hoàn toàn — người dùng bị giới hạn 1 siêu thị vẫn thấy ĐỦ số liệu
+   MỌI siêu thị (RÒ RỈ dữ liệu) — đã sửa lọc trực tiếp theo mã Điểm.
+7. "GT chờ giao" chỉ chặn `EventDate` đầu dưới, không chặn đầu trên — khi
+   chạy báo cáo cho 1 kỳ QUÁ KHỨ, dòng nhận hàng phát sinh SAU ngày "đến"
+   của kỳ đó vẫn bị tính, làm giảm ảo giá trị còn chờ giao của kỳ quá
+   khứ đó — đã sửa thêm chặn đầu trên `EventDate <= @toDate`.
+
+Xem đầy đủ công thức/các bước triển khai/cách kiểm tra trong
+`bc-ke-hoach-nhap-hang.md` (file MỚI, theo đúng quy ước mỗi báo cáo 1 file
+riêng).
+
+## 12.27 — Push Sale "Số lượng"/"Y-1" trống + SỬA LỖI THẬT tính gấp đôi khi job Live/Lịch sử chồng lấn
+
+**Phát hiện qua người dùng** — báo cáo Push Sale: cột "Số lượng" (SL) = 0
+dù "Doanh số"/"Lợi nhuận" đúng; cột "Y-1" (cùng kỳ năm trước) trống HOÀN
+TOÀN dù đã chạy resync lịch sử.
+
+**Nguyên nhân 1 — "Số lượng" = 0**: cột `SoLuongBanLe` thêm vào VIEW từ
+bản 11.65, nhưng job đồng bộ sống trên production chưa được chạy lại
+`seedDoanhThuSkuNganhHangSync.js` nên cấu hình cột lưu trong
+`etl.SyncJobs.MeasureColumnsJson` vẫn là bản CŨ (thiếu `SoLuongBanLe`) —
+đã xác nhận bằng SQL thật trên production. Khắc phục qua thao tác của
+người dùng (chạy lại seed + resync), không cần sửa code.
+
+**Nguyên nhân 2 — "Y-1" trống**: domain `doanhthu_sku_nganhhang` (bản
+10.41) CHỈ làm "Phase 1 — Live", CHƯA làm "Lịch sử (DSMART16_EOM)" — "DSMART16
+- Live" chỉ giữ dữ liệu gần đây, không có dữ liệu "năm trước". **Đã sửa**:
+thêm Script B (VIEW tương đương trên `DSMART16_EOM`, UNION ALL ~93 bảng
+`STRANS_YYYYMM`/`STRANS_EOM`, JOIN chéo `DSMART16.dbo.SKU_DEF`/`DEPTLIST`)
++ cờ `--with-history` cho `etl/scripts/seedDoanhThuSkuNganhHangSync.js` —
+mirror đúng mẫu `seedNganhHangSync.js --with-history` đã có.
+
+**SỬA LỖI THẬT phát hiện qua review độc lập (3 vòng)** — thêm job Lịch sử
+khiến domain này LẦN ĐẦU có 2 SourceSystem (Live + Lịch sử) chồng lấn
+ngày đồng bộ (vùng đệm EOM ~40 ngày gần nhất) — dwh.ReportFacts cho phép 2
+dòng cùng (EntityCode,EventDate) khác SourceSystem, SUM/cộng dồn trần sẽ
+TÍNH GẤP ĐÔI đúng những ngày chồng lấn. Đã sửa ĐỦ mọi nơi đọc domain này:
+- `lib/reportEngine.js`/`api-server/lib/reportEngine.js` — CTE
+  `ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY
+  SyncedAt DESC)` qua cờ tuỳ chọn `definition.dedupeOverlapSync` (tránh
+  chậm `compositeReportRunner.js` phân trang domain khác không cần).
+- `lib/adhocReportEngine.js` ("Báo cáo tự do") — cùng kỹ thuật, áp dụng
+  vô điều kiện (không nằm trong vòng lặp phân trang).
+- `lib/pushSaleCore.js`/`lib/brgWeeklyPostCore.js`/`lib/phuHangCoreRunner.js`
+  (qua `reportFactsHelpers.js:loadSumOnDate`/`loadSumOverRange`) — khử
+  trùng ở tầng JS/SQL trước khi cộng dồn.
+
+An toàn cho MỌI domain khác (chỉ có 1 SourceSystem) — khoá UNIQUE
+(SourceSystem,Domain,EntityCode,EventDate) đảm bảo không bao giờ có 2
+dòng trùng, nên các sửa đổi trên là NO-OP, không đổi kết quả nào đã có.
+
+**Không đổi schema CSDL.** Cần: DBA chạy Script B trên `DSMART16_EOM`, rồi
+`node etl/scripts/seedDoanhThuSkuNganhHangSync.js --with-history` +
+`node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm` +
+`git pull` + `pm2 restart hcrc-rp-server`.
+
 ## 12.26 — SỬA LỖI THẬT: xuất Excel/PDF báo cáo/Dashboard nhiều dòng báo "Failed to fetch"
 
 **Phát hiện qua người dùng** — xuất Excel 1 số báo cáo nhiều dòng (Doanh

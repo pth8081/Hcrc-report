@@ -14,6 +14,133 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.26 + 12.27 + 12.28 — TRIỂN KHAI GỘP (cả 3 bản CHƯA lên server, làm 1 LƯỢT theo đúng thứ tự dưới đây)
+
+**Bối cảnh**: 3 bản merge liên tiếp (12.26/12.27/12.28) chưa bản nào được
+deploy — theo yêu cầu người dùng, gộp chung 1 lượt hướng dẫn triển khai
+thay vì làm riêng từng bản. Xem chi tiết tính năng ở VERSION.md các mục
+tương ứng. **ĐỔI SCHEMA CẢ 2 CSDL** (`HCRC_RP` + `HCRC_ETL`) — PHẢI chạy
+schema TRƯỚC `git pull`/restart (sai thứ tự gây lỗi `Invalid column
+name`/CHECK constraint ngay khi dùng tính năng liên quan — xem sự cố thật
+đã xảy ra ở bản 12.25, không được lặp lại).
+
+**Các bước, ĐÚNG THỨ TỰ**:
+
+1. **DBA** — Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` (thêm giá trị
+   `'kehoachNhapHang'` vào CHECK constraint `CK_ReportCatalog_SourceType`
+   — bản 12.28, migrate idempotent, KHÔNG xoá/đổi dữ liệu đã có).
+2. **DBA** — Chạy `etl-db/schema.sql` trên CSDL `HCRC_ETL` (tạo bảng mới
+   `etl.HubStores` — bản 12.28, idempotent).
+3. **DBA** — Chạy Script B trong "deploy/VIEW DSMART16 (trung tâm)/Thiết
+   lập VIEW Doanh thu theo Mã hàng-Ngành hàng (Script A+B, DSMART16 +
+   DSMART16_EOM).sql" trên CSDL `DSMART16_EOM` (bản 12.27 — VIEW Lịch sử
+   cho domain `doanhthu_sku_nganhhang`).
+4. **DBA** — Chạy "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Nhập
+   hàng chi nhánh (DSMART16 trung tâm).sql" trên CSDL `DSMART16` (VIEW
+   MỚI `V_HCRC_NHAPHANG_CHINHANH` — bản 12.28).
+5. **IT/Dev** — `git pull origin main`.
+6. **IT/Dev** — Áp lại nội dung MỚI của `deploy/nginx.conf` vào file cấu
+   hình Nginx thật trên server (bản 12.26 — thêm 1 `location` riêng cho 5
+   route export, timeout 600s), rồi:
+   ```
+   nginx -t && systemctl reload nginx
+   ```
+7. **IT/Dev** — `pm2 restart hcrc-etl` (nạp route `/admin/hub-stores`,
+   `/admin/sales-targets-kehoach-nhap-hang` mới — bản 12.28).
+8. **IT/Dev** — `cd etl-admin && npm run build`, copy `dist/` mới (2
+   trang mới "Siêu thị HUB"/"Kế hoạch nhập hàng" — bản 12.28).
+9. **IT/Dev hoặc Admin etl-admin** — Chạy
+   `node etl/scripts/seedDoanhThuSkuNganhHangSync.js --with-history`
+   (thư mục `etl/`) — tạo job đồng bộ Lịch sử cho `doanhthu_sku_nganhhang`
+   (bản 12.27, CẦN bước 3 đã chạy xong trước).
+10. **IT/Dev hoặc Admin etl-admin** — Chạy
+    `node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm`
+    (thư mục `etl/`) — reset watermark CẢ 2 job (Live + Lịch sử) của
+    domain `doanhthu_sku_nganhhang` để quét lại từ đầu, lấy dữ liệu Y-1
+    (bản 12.27). ⚠️ Domain NÀY KHÔNG thuộc nhóm "Doanh thu cuối ngày"
+    (`doanhthu_chinhanh`/`giaodich_chinhanh`...) nên KHÔNG cần tuân theo
+    quy trình cảnh báo riêng của nhóm đó — vẫn nên chạy ngoài giờ cao
+    điểm nếu thuận tiện (domain này có khối lượng dữ liệu tương đối nhỏ,
+    không phải lịch sử ~93 tháng).
+11. **IT/Dev hoặc Admin etl-admin** — Chạy
+    `node etl/scripts/seedNhapHangChinhanhSync.js` (thư mục `etl/`) — tạo
+    job đồng bộ domain MỚI `nhaphang_chinhanh` (bản 12.28, cần bước 4 đã
+    chạy xong trước).
+12. **Admin etl-admin** — Vào "Siêu thị HUB", khai đúng 5 Mã Điểm là kho
+    HUB (bản 12.28).
+13. **Admin etl-admin** — Vào "Kế hoạch nhập hàng", upload Excel kế
+    hoạch tháng hiện tại (MaSieuThi/Thang/KeHoachNhap) — có thể làm SAU,
+    báo cáo vẫn chạy được, chỉ thiếu cột "Kế hoạch" (bản 12.28).
+14. **IT/Dev** — `pm2 restart hcrc-rp-server` (nạp toàn bộ thay đổi
+    `lib/reportEngine.js`/`lib/adhocReportEngine.js`/`lib/pushSaleCore.js`/
+    `lib/brgWeeklyPostCore.js`/`lib/phuHangCoreRunner.js`/
+    `lib/reportFactsHelpers.js`/`lib/compositeReportRunner.js` (bản
+    12.27) + `routes/reports.js`/`routes/dashboards.js` (bản 12.26) +
+    SourceType `kehoachNhapHang` mới/`lib/kehoachNhapHangCore.js`/
+    `lib/kehoachNhapHangRunner.js`/`lib/hubStores.js` (bản 12.28)).
+15. **IT/Dev** — Restart `api-server` KHÔNG bắt buộc (bản 12.27 chỉ thêm
+    cờ tuỳ chọn ở `api-server/lib/reportEngine.js`, mặc định tắt) — nên
+    restart luôn cho nhất quán nếu tiện.
+16. **IT/Dev** — Chạy
+    `node rp-server/scripts/seedKeHoachNhapHangReport.js [menuCode]`
+    (thư mục `rp-server/`, mặc định menu `reports-mua-hang`) — tạo báo
+    cáo MỚI `bc-ke-hoach-nhap-hang` (bản 12.28).
+17. **Admin rp-user** — Gán quyền xem báo cáo `bc-ke-hoach-nhap-hang`
+    (Hệ thống → Phân quyền) (bản 12.28).
+
+**Kiểm tra sau khi deploy xong (combined)**:
+- **12.26**: mở 1 báo cáo nhiều dòng từng báo lỗi (vd Doanh thu ngành
+  hàng/Mã hàng, chọn khoảng thời gian dài) → "Xuất Excel" → chờ xong bình
+  thường, KHÔNG còn báo lỗi mạng giữa chừng. Thử tương tự với "Xuất Excel"
+  toàn bộ 1 Dashboard nhiều Ô.
+- **12.27**: mở báo cáo Push Sale 1 chiến dịch có dữ liệu → "Số lượng"
+  khác 0; với chiến dịch cách đây >1 năm → "Y-1" phải có số liệu (sau khi
+  job Lịch sử quét xong — theo dõi etl-admin → Log). Đối chiếu lại 1 ngày
+  cụ thể trong 40 ngày gần nhất ở "Doanh thu theo ngành hàng - theo mã
+  hàng"/BRG Weekly Post/"Phủ hàng Core" — số liệu KHÔNG tăng gấp đôi.
+- **12.28**: xem đầy đủ mục "4. Cách kiểm tra" trong `bc-ke-hoach-nhap-hang.md`
+  — mở báo cáo "Báo cáo Kế hoạch nhập hàng" (menu "Mua hàng"), kiểm tra cả
+  4 cột có số liệu đúng, cột "Là kho HUB" đúng 5 siêu thị đã khai.
+
+---
+
+## 12.27 — Push Sale "Số lượng"/"Y-1" + sửa lỗi tính gấp đôi khi job Live/Lịch sử chồng lấn
+
+**Bối cảnh**: xem VERSION.md mục 12.27. KHÔNG đổi schema CSDL. Việc 1
+(DBA tạo VIEW Lịch sử) PHẢI làm TRƯỚC việc 2 (chạy --with-history).
+
+**Các bước**:
+1. (Nếu chưa làm — sửa "Số lượng" = 0) Chạy lại
+   `node etl/scripts/seedDoanhThuSkuNganhHangSync.js` rồi
+   `node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm`
+   (xem hướng dẫn chi tiết đã gửi riêng khi phát hiện lỗi này).
+2. DBA chạy Script B trong "deploy/VIEW DSMART16 (trung tâm)/Thiết lập
+   VIEW Doanh thu theo Mã hàng-Ngành hàng (Script A+B, DSMART16 +
+   DSMART16_EOM).sql" trên CSDL `DSMART16_EOM`.
+3. `git pull origin main`.
+4. `node etl/scripts/seedDoanhThuSkuNganhHangSync.js --with-history`
+   (thư mục `etl/`) — tạo job đồng bộ Lịch sử.
+5. `node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm` —
+   reset watermark CẢ 2 job (Live + Lịch sử) để quét lại từ đầu, lấy dữ
+   liệu Y-1.
+6. `pm2 restart hcrc-rp-server` (nạp `lib/reportEngine.js`/
+   `lib/adhocReportEngine.js`/`lib/pushSaleCore.js`/
+   `lib/brgWeeklyPostCore.js`/`lib/phuHangCoreRunner.js`/
+   `lib/reportFactsHelpers.js`/`lib/compositeReportRunner.js` mới).
+7. Restart `api-server` KHÔNG bắt buộc (đổi `api-server/lib/reportEngine.js`
+   chỉ thêm cờ tuỳ chọn, mặc định tắt — nhưng restart luôn cho nhất quán
+   nếu tiện).
+
+**Kiểm tra**: mở báo cáo Push Sale 1 chiến dịch có dữ liệu → "Số lượng"
+khác 0 ở M/M-1; với chiến dịch có khoảng ngày cách đây >1 năm → "Y-1"
+cũng phải có số liệu khác 0 (sau khi job Lịch sử quét xong — theo dõi
+etl-admin → Log, domain nhiều dòng có thể mất lâu). Mở lại báo cáo "Doanh
+thu theo ngành hàng - theo mã hàng"/BRG Weekly Post/"Phủ hàng Core" — số
+liệu KHÔNG được tăng gấp đôi so với trước khi deploy (đối chiếu 1 ngày cụ
+thể trong 40 ngày gần nhất).
+
+---
+
 ## 12.26 — SỬA LỖI THẬT: xuất Excel/PDF báo cáo/Dashboard nhiều dòng báo "Failed to fetch"
 
 **Bối cảnh**: xem VERSION.md mục 12.26 — KHÔNG đổi schema CSDL. Cần đổi

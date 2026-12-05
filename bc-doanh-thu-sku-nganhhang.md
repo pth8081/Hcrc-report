@@ -30,11 +30,19 @@ dòng/(siêu thị, ngành hàng, ngày); VIEW này ra ~1 dòng/(siêu thị, M�
 HÀNG, ngày) — nhiều hơn hàng trăm/hàng nghìn lần số dòng đồng bộ mỗi
 ngày, tuỳ số mã hàng đang hoạt động.
 
-⚠️ **Phạm vi bản 10.41 — CHỈ "Phase 1 — hệ gốc/trung tâm"**: domain mới
-`doanhthu_sku_nganhhang` chỉ đọc DSMART16 trung tâm (Live). CHƯA làm bản
-"Lịch sử (DSMART16_EOM)"/"(Thành viên)" — có thể thêm sau nếu cần, mirror
-đúng `etl/scripts/seedNganhHangSync.js --with-history`/
-`seedThanhVienHistorySync.js`.
+**Bản 10.41 — CHỈ "Phase 1 — hệ gốc/trung tâm"**: domain `doanhthu_sku_nganhhang`
+ban đầu chỉ đọc DSMART16 trung tâm (Live) — "(Thành viên)" vẫn CHƯA làm,
+có thể thêm sau nếu cần (mirror `seedThanhVienHistorySync.js`).
+
+**Bản 12.27 — ĐÃ THÊM "Lịch sử (DSMART16_EOM)"** (theo yêu cầu người dùng,
+phát hiện qua Push Sale — cột "Y-1" trống HOÀN TOÀN cho MỌI chiến dịch, dù
+đã resync job Live nhiều lần). Nguyên nhân: domain này trước đó CHỈ đọc
+"DSMART16 - Live" (CSDL chỉ giữ dữ liệu GẦN ĐÂY) — KHÔNG job nào đọc
+"DSMART16 - Lịch sử" (CSDL giữ ĐỦ lịch sử nhiều năm), nên Y-1 KHÔNG BAO GIỜ
+có dữ liệu dù reset watermark job Live bao nhiêu lần — đây là 1 phần CHƯA
+LÀM từ bản 10.41, KHÔNG phải lỗi code Push Sale (hàm tính Y-1 đã đúng, chỉ
+thiếu nguồn dữ liệu). Đã thêm Script B (VIEW tương đương trên
+`DSMART16_EOM`) + job đồng bộ Lịch sử — xem mục 2/3 bên dưới.
 
 ⚠️ **Vị trí menu — khác với yêu cầu ban đầu của người dùng**: người dùng
 đề nghị đặt ở "Báo cáo tự do" — ĐÃ KIỂM TRA kỹ thuật: `reports-adhoc`
@@ -52,10 +60,15 @@ lại script nếu muốn đặt ở menu khác (`reports-kinh-doanh`/
 
 ## 2. Nguồn dữ liệu
 
-VIEW MỚI `dbo.V_HCRC_DOANHTHU_SKU_NGANHHANG` trên CSDL `DSMART16` — xem
-SQL đầy đủ tại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu
-theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql" (đã tạo + merge ở bản 10.40 cùng lúc với fix
-khác — file SQL có từ bản đó, báo cáo dùng nó mới thêm ở bản 10.41).
+VIEW `dbo.V_HCRC_DOANHTHU_SKU_NGANHHANG` — xem SQL đầy đủ tại "deploy/VIEW
+DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu theo Mã hàng-Ngành hàng
+(Script A+B, DSMART16 + DSMART16_EOM).sql":
+- **Script A** — chạy trên CSDL `DSMART16` (Live, đã tạo + merge ở bản
+  10.40, báo cáo dùng nó mới thêm ở bản 10.41).
+- **Script B** (bản 12.27) — VIEW TƯƠNG ĐƯƠNG trên `DSMART16_EOM` (Lịch
+  sử) — UNION ALL ~93 bảng `STRANS_YYYYMM`/`STRANS_EOM`, JOIN chéo sang
+  `DSMART16.dbo.SKU_DEF`/`DSMART16.dbo.DEPTLIST` (2 bảng danh mục này
+  không có trên EOM) — cần cho "Cùng kỳ năm trước" (Y-1).
 
 Cột quan trọng: `MaThucThe` (khoá, `STK_ID + '_' + SKU_ID`), `STK_ID`,
 `MaHang` (=`SKU_ID`), `MaHangHienThi` (=`SKU_CODE`, mã hiển thị),
@@ -84,8 +97,8 @@ hàng theo ngành hàng.md"), KHÔNG lặp lại giải thích ở đây.
 
 | # | Việc | Ai làm |
 |---|---|---|
-| 1 | Chạy "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql" trên CSDL `DSMART16` | DBA |
-| 2 | Chạy `node etl/scripts/seedDoanhThuSkuNganhHangSync.js` (thư mục `etl/`) — tạo job đồng bộ `doanhthu_sku_nganhhang`, tái dùng Nguồn dữ liệu "DSMART16 - Live" đã có | Admin etl-admin / IT-Dev |
+| 1 | Chạy Script A trong "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu theo Mã hàng-Ngành hàng (Script A+B, DSMART16 + DSMART16_EOM).sql" trên CSDL `DSMART16` | DBA |
+| 2 | Chạy `node etl/scripts/seedDoanhThuSkuNganhHangSync.js` (thư mục `etl/`) — tạo job đồng bộ Live `doanhthu_sku_nganhhang`, tái dùng Nguồn dữ liệu "DSMART16 - Live" đã có | Admin etl-admin / IT-Dev |
 | 3 | Chờ job đồng bộ chạy xong ít nhất 1 lượt (etl-admin → Đồng bộ → xem "Lần chạy gần nhất") | IT/Dev |
 | 4 | Chạy `node rp-server/scripts/seedDoanhThuSkuNganhHangReports.js [menuCode]` (thư mục `rp-server/`, mặc định `reports-kinh-doanh` nếu không truyền tham số) — tạo 2 báo cáo | IT/Dev |
 | 5 | Gán quyền xem 2 báo cáo (Hệ thống → Phân quyền → đúng vai trò) | Admin rp-user |
@@ -93,6 +106,18 @@ hàng theo ngành hàng.md"), KHÔNG lặp lại giải thích ở đây.
 
 Script ETL (bước 2) tự kiểm tra VIEW đã tồn tại đúng cột cần thiết trước
 khi tạo job — báo lỗi rõ ràng nếu chưa chạy bước 1.
+
+### 3b. Các bước BỔ SUNG để có "Cùng kỳ năm trước" (Y-1) — bản 12.27
+
+Làm SAU khi đã xong mục 3 ở trên (không bắt buộc ngay, báo cáo vẫn chạy
+bình thường nếu bỏ qua phần này — chỉ Y-1 tạm trống):
+
+| # | Việc | Ai làm |
+|---|---|---|
+| 1 | Chạy Script B (CÙNG file SQL trên) trên CSDL `DSMART16_EOM` — tạo VIEW `V_HCRC_DOANHTHU_SKU_NGANHHANG` trên EOM + stored procedure `sp_HCRC_RebuildDoanhThuSkuNganhHangView` (bảo trì khi EOM tự sinh thêm bảng `STRANS_YYYYMM` mới — xem ghi chú "BẢO TRÌ LÂU DÀI" trong file SQL) | DBA |
+| 2 | Chạy `node etl/scripts/seedDoanhThuSkuNganhHangSync.js --with-history` (thư mục `etl/`) — tạo THÊM job đồng bộ Lịch sử, tái dùng Nguồn dữ liệu "DSMART16 - Lịch sử" đã có | Admin etl-admin / IT-Dev |
+| 3 | Chạy `node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm` — reset watermark CẢ 2 job (Live + Lịch sử) để quét lại từ đầu, lấy dữ liệu Y-1 cho MỌI ngày đã có | IT/Dev |
+| 4 | Theo dõi tiến độ qua `etl-admin → Log` — domain ra nhiều dòng/(siêu thị, mã hàng, ngày), quét lại Lịch sử có thể mất lâu hơn Live | IT/Dev |
 
 ## 4. Cách kiểm tra sau khi triển khai
 
@@ -111,3 +136,7 @@ khi tạo job — báo lỗi rõ ràng nếu chưa chạy bước 1.
    Doanh thu/Lãi gộp của TỔNG các mã hàng đó, so với báo cáo gốc
    "Doanh thu theo ngành hàng" lọc cùng ngành hàng/siêu thị/khoảng ngày —
    2 số liệu PHẢI khớp (cùng công thức, chỉ khác mức chi tiết).
+5. (Sau khi làm mục 3b) — mở "Push Sale" (`bc-push-sale.md`, báo cáo DUY
+   NHẤT hiện dùng Y-1 của domain này) với 1 chiến dịch có khoảng ngày cách
+   đây hơn 1 năm → cột "Y-1" (Số lượng/Doanh số/Lợi nhuận) phải có số liệu
+   khác 0 (trước đây LUÔN = 0 do domain chỉ đọc Live).

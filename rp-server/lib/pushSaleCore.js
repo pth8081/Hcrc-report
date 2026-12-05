@@ -42,6 +42,7 @@
 //     nếu mã hàng chỉ áp dụng cho 1 phần các siêu thị đang xem).
 const { sql, getPool } = require('../db');
 const { resolveStoreScopeStkIds } = require('./diemStkMapping');
+const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const ALL_STORES_SENTINEL = 'ALL';
@@ -148,21 +149,15 @@ async function fetchActuals(dwhPool, maHangList, from, to, stkIds) {
   for (const m of maHangList) candidateToMaHang.set(m, m);
   const candidates = [...candidateToMaHang.keys()];
 
+  // seenIds — khử trùng 1 dòng khớp CẢ 2 cột MaHang/MaHangHienThi (2 câu
+  // SEEK riêng ở dưới), KHÔNG xử lý trùng do 2 SourceSystem (xem
+  // dedupeRowsByEntityDate() sau khi gom đủ dòng — bản 12.27).
   const seenIds = new Set();
-  function applyRow(row) {
+  const rawRows = [];
+  function collectRow(row) {
     if (seenIds.has(row.Id)) return;
     seenIds.add(row.Id);
-    const maHang = candidateToMaHang.get(row.MaHang) || candidateToMaHang.get(row.MaHangHienThi);
-    if (!maHang) return; // an toàn — không nên xảy ra vì WHERE đã lọc đúng ứng viên
-    const dims = JSON.parse(row.Dimensions || '{}');
-    const measures = row.Measures ? JSON.parse(row.Measures) : {};
-    if (!byMaHang.has(maHang)) byMaHang.set(maHang, emptyActual());
-    const acc = byMaHang.get(maHang);
-    acc.qty += measures.SoLuongBanLe || 0;
-    acc.revenue += measures.DoanhThuBanLe || 0;
-    acc.profit += measures.LaiGopBanLe || 0;
-    if (!acc.tenHang && dims.TenHang) acc.tenHang = dims.TenHang;
-    if (!acc.tenNganhHang && dims.TenNganhHang) acc.tenNganhHang = dims.TenNganhHang;
+    rawRows.push(row);
   }
 
   const stkIdArray = stkIds ? [...stkIds] : null;
@@ -180,13 +175,32 @@ async function fetchActuals(dwhPool, maHangList, from, to, stkIds) {
         stkClause = ` AND StkId IN (${stkPlaceholders.join(',')})`;
       }
       const result = await request.query(`
-        SELECT Id, MaHang, MaHangHienThi, Dimensions, Measures
+        SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
         FROM dwh.ReportFacts
         WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
           AND ${column} IN (${inClause})${stkClause}
       `);
-      for (const row of result.recordset) applyRow(row);
+      for (const row of result.recordset) collectRow(row);
     }
+  }
+
+  // Khử trùng (EntityCode, EventDate) TRƯỚC khi cộng dồn — domain này
+  // `KeepHistory=1`, từ bản 12.27 có THÊM job "Lịch sử (DSMART16_EOM)"
+  // chồng lấn vài tháng gần đây với job Live — 1 ngày thật có thể trả về 2
+  // dòng (khác SourceSystem), cộng thẳng sẽ TÍNH GẤP ĐÔI (xem chú thích đầy
+  // đủ ở lib/reportEngine.js:DEDUP_PARTITION_KEY).
+  for (const row of dedupeRowsByEntityDate(rawRows)) {
+    const maHang = candidateToMaHang.get(row.MaHang) || candidateToMaHang.get(row.MaHangHienThi);
+    if (!maHang) continue; // an toàn — không nên xảy ra vì WHERE đã lọc đúng ứng viên
+    const dims = JSON.parse(row.Dimensions || '{}');
+    const measures = row.Measures ? JSON.parse(row.Measures) : {};
+    if (!byMaHang.has(maHang)) byMaHang.set(maHang, emptyActual());
+    const acc = byMaHang.get(maHang);
+    acc.qty += measures.SoLuongBanLe || 0;
+    acc.revenue += measures.DoanhThuBanLe || 0;
+    acc.profit += measures.LaiGopBanLe || 0;
+    if (!acc.tenHang && dims.TenHang) acc.tenHang = dims.TenHang;
+    if (!acc.tenNganhHang && dims.TenNganhHang) acc.tenNganhHang = dims.TenNganhHang;
   }
   return byMaHang;
 }

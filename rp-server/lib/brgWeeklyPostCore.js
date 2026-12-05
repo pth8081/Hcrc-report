@@ -33,6 +33,7 @@
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup } = require('./diemStkMapping');
 const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
+const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const STOCK_DOMAIN = 'tonkho_chitiet_sku';
@@ -284,28 +285,15 @@ async function fetchActualSales(dwhPool, skuMaster, from, to) {
   // scan, dù cơ chế gây ra khác nhau). Sửa: TÁCH thành 2 query riêng, mỗi
   // query seek ĐÚNG 1 index theo đúng mẫu đơn-cột cũ, gộp kết quả bằng
   // `Id` (khoá chính dwh.ReportFacts) để khử trùng (hiếm khi 1 dòng vừa
-  // khớp MaHang vừa khớp MaHangHienThi ở 2 ứng viên khác nhau).
+  // khớp MaHang vừa khớp MaHangHienThi ở 2 ứng viên khác nhau) — KHÔNG xử
+  // lý trùng do 2 SourceSystem (xem dedupeRowsByEntityDate() sau khi gom
+  // đủ dòng — bản 12.27).
   const seenIds = new Set();
-  function applyRow(row) {
+  const rawRows = [];
+  function collectRow(row) {
     if (seenIds.has(row.Id)) return;
     seenIds.add(row.Id);
-    const maHang = candidateToMaHang.get(row.MaHang) || candidateToMaHang.get(row.MaHangHienThi);
-    if (!maHang) return; // an toàn — không nên xảy ra vì WHERE đã lọc đúng ứng viên
-    const dims = JSON.parse(row.Dimensions || '{}');
-    const measures = row.Measures ? JSON.parse(row.Measures) : {};
-    const stkId = dims.STK_ID && dims.STK_ID.trim();
-    const qty = measures.SoLuongBanLe || 0;
-    const revenue = measures.DoanhThuBanLe || 0;
-    if (!byMaHangTotal.has(maHang)) byMaHangTotal.set(maHang, { qty: 0, revenue: 0 });
-    const totalAcc = byMaHangTotal.get(maHang);
-    totalAcc.qty += qty; totalAcc.revenue += revenue;
-
-    if (!stkId) return;
-    if (!byMaHangStore.has(maHang)) byMaHangStore.set(maHang, new Map());
-    const storeMap = byMaHangStore.get(maHang);
-    if (!storeMap.has(stkId)) storeMap.set(stkId, { qty: 0, revenue: 0 });
-    const storeAcc = storeMap.get(stkId);
-    storeAcc.qty += qty; storeAcc.revenue += revenue;
+    rawRows.push(row);
   }
 
   for (const batch of chunk(candidates, SKU_BATCH_SIZE)) {
@@ -317,13 +305,36 @@ async function fetchActualSales(dwhPool, skuMaster, from, to) {
       const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
       const inClause = placeholders.join(',');
       const result = await request.query(`
-        SELECT Id, MaHang, MaHangHienThi, EntityCode, Dimensions, Measures
+        SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
         FROM dwh.ReportFacts
         WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
           AND ${column} IN (${inClause})
       `);
-      for (const row of result.recordset) applyRow(row);
+      for (const row of result.recordset) collectRow(row);
     }
+  }
+
+  // Khử trùng (EntityCode, EventDate) TRƯỚC khi cộng dồn — xem chú thích
+  // đầy đủ ở lib/pushSaleCore.js:fetchActuals() (cùng domain, cùng lớp
+  // lỗi, bản 12.27).
+  for (const row of dedupeRowsByEntityDate(rawRows)) {
+    const maHang = candidateToMaHang.get(row.MaHang) || candidateToMaHang.get(row.MaHangHienThi);
+    if (!maHang) continue; // an toàn — không nên xảy ra vì WHERE đã lọc đúng ứng viên
+    const dims = JSON.parse(row.Dimensions || '{}');
+    const measures = row.Measures ? JSON.parse(row.Measures) : {};
+    const stkId = dims.STK_ID && dims.STK_ID.trim();
+    const qty = measures.SoLuongBanLe || 0;
+    const revenue = measures.DoanhThuBanLe || 0;
+    if (!byMaHangTotal.has(maHang)) byMaHangTotal.set(maHang, { qty: 0, revenue: 0 });
+    const totalAcc = byMaHangTotal.get(maHang);
+    totalAcc.qty += qty; totalAcc.revenue += revenue;
+
+    if (!stkId) continue;
+    if (!byMaHangStore.has(maHang)) byMaHangStore.set(maHang, new Map());
+    const storeMap = byMaHangStore.get(maHang);
+    if (!storeMap.has(stkId)) storeMap.set(stkId, { qty: 0, revenue: 0 });
+    const storeAcc = storeMap.get(stkId);
+    storeAcc.qty += qty; storeAcc.revenue += revenue;
   }
   return { byMaHangTotal, byMaHangStore };
 }

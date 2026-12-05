@@ -50,11 +50,13 @@ const NAV = [
   { path: '/sales-targets-nganhhang-dt-ldtd', label: 'Chỉ tiêu Doanh thu theo ngành hàng (LDTD)', icon: '🎯', menuCode: 'sales-targets-nganhhang-dt-ldtd', editOnly: true, group: 'target' },
   { path: '/sales-targets-doanhthu-mtd', label: 'Chỉ tiêu Doanh thu MTD theo kế hoạch', icon: '🎯', menuCode: 'sales-targets-doanhthu-mtd', editOnly: true, group: 'target' },
   { path: '/sales-targets-doanhthu-nganhhang-mtd', label: 'Chỉ tiêu Doanh thu ngành hàng theo MTD', icon: '🎯', menuCode: 'sales-targets-doanhthu-nganhhang-mtd', editOnly: true, group: 'target' },
+  { path: '/sales-targets-kehoach-nhap-hang', label: 'Kế hoạch nhập hàng', icon: '🎯', menuCode: 'sales-targets-kehoach-nhap-hang', editOnly: true, group: 'target' },
   { path: '/diem-stk-mapping', label: 'Ánh xạ Điểm - STK_ID', icon: '🧩', menuCode: 'diem-stk-mapping', editOnly: true, group: 'config' },
   { path: '/promo-campaigns', label: 'Chiến dịch khuyến mãi (BRG Weekly Post)', icon: '🎁', menuCode: 'promo-campaigns', editOnly: true, group: 'config' },
   { path: '/push-sale-campaigns', label: 'Chiến dịch Push Sale', icon: '📣', menuCode: 'push-sale-campaigns', editOnly: true, group: 'config' },
   { path: '/customer-tiers', label: 'Hạng khách hàng', icon: '🏷️', menuCode: 'customer-tiers', editOnly: true, group: 'config' },
   { path: '/nso-stores', label: 'Siêu thị NSO', icon: '🏬', menuCode: 'nso-stores', editOnly: true, group: 'config' },
+  { path: '/hub-stores', label: 'Siêu thị HUB', icon: '🏭', menuCode: 'hub-stores', editOnly: true, group: 'config' },
   { path: '/core-item-list', label: 'Danh sách hàng Core', icon: '📦', menuCode: 'core-item-list', editOnly: true, group: 'config' },
   { path: '/stock-alert-thresholds', label: 'Cảnh báo hàng tồn', icon: '⚠️', menuCode: 'stock-alert-thresholds', editOnly: true, group: 'config' },
   // Xác thực HCRC Workspace (mirror rp-user) — KHÔNG editOnly như các mục

@@ -10,7 +10,7 @@
 // ngay trong module này (không chỉ ở route), không ghép thẳng chuỗi người
 // dùng gửi lên vào SQL dưới bất kỳ hình thức nào.
 const { sql, getPool } = require('../db');
-const { FIELD_NAME_RE } = require('./reportEngine');
+const { FIELD_NAME_RE, DEDUP_PARTITION_KEY } = require('./reportEngine');
 
 // Số dòng MẪU (mới nhất theo EventDate) dùng để dò field thật có trong 1
 // Domain — KHÔNG quét toàn bộ Domain (có thể hàng triệu dòng nếu bật "Giữ
@@ -130,16 +130,29 @@ async function runAdhocQuery({ domain, dimensionFields = [], measures = [], date
   selectParts.push(...measures.map(m => `${AGG_SQL[m.agg]}(CASE WHEN TRY_CONVERT(FLOAT, JSON_VALUE(Measures, '$.${m.field}')) IS NOT NULL THEN TRY_CONVERT(FLOAT, JSON_VALUE(Measures, '$.${m.field}')) END) AS [${m.field}_${m.agg}]`));
   const groupByParts = dimensionFields.map(dimensionColumnSql);
 
-  const sqlText = groupByParts.length
-    ? `SELECT TOP (${MAX_RESULT_ROWS}) ${selectParts.join(', ')}
+  // DEDUP_SUBQUERY (bản 12.27, cùng lý do đầy đủ ở
+  // lib/reportEngine.js:DEDUP_PARTITION_KEY) — "Báo cáo tự do" cho phép
+  // NGƯỜI DÙNG CUỐI chọn BẤT KỲ Domain nào họ có quyền, gồm cả domain
+  // `KeepHistory=1` có 2 SourceSystem chồng lấn (vd `doanhthu_sku_nganhhang`
+  // từ bản 12.27) — SUM/COUNT/AVG trần trên dwh.ReportFacts sẽ tính gấp đôi
+  // y hệt lỗi đã sửa ở lib/reportEngine.js. Áp dụng VÔ ĐIỀU KIỆN ở đây
+  // (KHÔNG cần cờ tuỳ chọn như reportEngine.js) — runAdhocQuery() CHỈ chạy
+  // ĐÚNG 1 câu SQL/lượt (không nằm trong vòng lặp phân trang nào như
+  // lib/compositeReportRunner.js), nên không có rủi ro hiệu năng tương tự.
+  const dedupSubquery = `(
+       SELECT *, ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
        FROM dwh.ReportFacts
        WHERE ${conditions.join(' AND ')}
+     ) AS Deduped WHERE __rn = 1`;
+
+  const sqlText = groupByParts.length
+    ? `SELECT TOP (${MAX_RESULT_ROWS}) ${selectParts.join(', ')}
+       FROM ${dedupSubquery}
        GROUP BY ${groupByParts.join(', ')}
        ORDER BY ${groupByParts.map((_, i) => i + 1).join(', ')}`
     // Không chọn dimension nào -> 1 dòng tổng cộng duy nhất, không GROUP BY.
     : `SELECT TOP (${MAX_RESULT_ROWS}) ${selectParts.join(', ')}
-       FROM dwh.ReportFacts
-       WHERE ${conditions.join(' AND ')}`;
+       FROM ${dedupSubquery}`;
 
   const result = await request.query(sqlText);
 

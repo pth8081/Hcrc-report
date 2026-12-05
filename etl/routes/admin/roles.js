@@ -39,6 +39,7 @@ const MENU_CATALOG = [
   // cần menu này tồn tại ở đây để trang "Vai trò" vẽ được checkbox.
   { code: 'customer-tiers', label: 'Hạng khách hàng' },
   { code: 'nso-stores', label: 'Siêu thị NSO' },
+  { code: 'hub-stores', label: 'Siêu thị HUB' },
   { code: 'core-item-list', label: 'Danh sách hàng Core' },
   { code: 'stock-alert-thresholds', label: 'Cảnh báo hàng tồn' },
   // Trước là 1 trang "sales-targets" chung, đổi thành 2 trang ĐỘC LẬP theo
@@ -52,6 +53,7 @@ const MENU_CATALOG = [
   { code: 'sales-targets-nganhhang-dt-ldtd', label: 'Chỉ tiêu Doanh thu theo ngành hàng (LDTD)' },
   { code: 'sales-targets-doanhthu-mtd', label: 'Chỉ tiêu Doanh thu MTD theo kế hoạch' },
   { code: 'sales-targets-doanhthu-nganhhang-mtd', label: 'Chỉ tiêu Doanh thu ngành hàng theo MTD' },
+  { code: 'sales-targets-kehoach-nhap-hang', label: 'Kế hoạch nhập hàng' },
   { code: 'log', label: 'Nhật ký đồng bộ' },
   { code: 'audit-log', label: 'Nhật ký thao tác' },
   { code: 'users', label: 'Phân quyền' },

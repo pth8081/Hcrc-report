@@ -427,6 +427,33 @@ BEGIN
 END
 GO
 
+-- Danh sách "Siêu thị HUB" (bản 12.28, theo yêu cầu người dùng — báo cáo
+-- "Kế hoạch nhập hàng" mới) — admin tự khai 5 siêu thị đóng vai trò kho
+-- trung chuyển ("HUB"), nhận hàng từ NCC rồi điều chuyển nội bộ (TRANS_CODE
+-- '310') xuống các kho mini — xem "bc-ke-hoach-nhap-hang.md". Mirror Y HỆT
+-- etl.NsoStores ở trên (cùng cấu trúc, cùng cột IsActive cho nút Khoá/Kích
+-- hoạt) — KHÔNG dùng CHUNG bảng NsoStores dù giống cấu trúc, vì 2 khái
+-- niệm nghiệp vụ HOÀN TOÀN khác nhau (NSO = siêu thị mới mở, HUB = kho
+-- trung chuyển) — gộp chung dễ nhầm lẫn khi 1 mã Điểm vừa là NSO vừa
+-- KHÔNG phải HUB hoặc ngược lại. Mã Điểm không có trong bảng này (hoặc
+-- IsActive=0) coi là kho mini thường — KHÔNG ảnh hưởng domain
+-- `nhaphang_chinhanh` (VIEW tính GiaTriNhapNcc/GiaTriNhapHub cho MỌI kho
+-- như nhau, bảng này CHỈ dùng để báo cáo hiển thị thêm cột "Là kho HUB"
+-- tham khảo, không tự động loại trừ/cộng dồn gì).
+IF OBJECT_ID('etl.HubStores', 'U') IS NULL
+BEGIN
+    CREATE TABLE etl.HubStores (
+        Id          INT           IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        MaDiem      NVARCHAR(50)  NOT NULL,
+        TenSieuThi  NVARCHAR(200) NULL,
+        IsActive    BIT           NOT NULL DEFAULT 1,
+        ImportedAt  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        ImportedBy  NVARCHAR(50)  NULL,
+        CONSTRAINT UX_HubStores_MaDiem UNIQUE (MaDiem)
+    );
+END
+GO
+
 -- Danh sách "hàng Core" (mặt hàng BẮT BUỘC luôn phải có hàng) do admin tự
 -- khai/upload — dùng cho báo cáo "Core stock = 0" (SourceType='coreZeroStock',
 -- xem rp-server/lib/coreZeroStockRunner.js + hướng_dẫn_báo_cáo.md mục 14).

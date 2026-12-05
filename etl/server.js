@@ -31,6 +31,7 @@ const adminPromoCampaignsRoutes = require('./routes/admin/promoCampaigns');
 const adminPushSaleCampaignsRoutes = require('./routes/admin/pushSaleCampaigns');
 const adminCustomerTiersRoutes = require('./routes/admin/customerTiers');
 const adminNsoStoresRoutes = require('./routes/admin/nsoStores');
+const adminHubStoresRoutes = require('./routes/admin/hubStores');
 const adminCoreItemListRoutes = require('./routes/admin/coreItemList');
 const adminStockAlertThresholdsRoutes = require('./routes/admin/stockAlertThresholds');
 const adminRolesRoutes = require('./routes/admin/roles');
@@ -259,6 +260,17 @@ app.use('/admin/sales-targets-doanhthu-mtd', createSalesTargetsRouter(
   ],
   false, false
 ));
+// "Kế hoạch nhập hàng" (bản 12.28, báo cáo MỚI, theo yêu cầu người dùng) —
+// Kế hoạch nhập tháng THEO TỪNG siêu thị (genericNoStoreCode=false, KHÔNG
+// theo ngành hàng) — mirror Y HỆT 'sales-targets-doanhthu-mtd' ở trên, CHỈ
+// 1 cột chỉ tiêu "KeHoachNhap". Admin upload Excel mỗi tháng (MaSieuThi +
+// Thang + KeHoachNhap) — xem bc-ke-hoach-nhap-hang.md, KHÔNG cần ETL/VIEW
+// riêng (dùng chung hạ tầng dwh.SalesTargets đã có).
+app.use('/admin/sales-targets-kehoach-nhap-hang', createSalesTargetsRouter(
+  'sales-targets-kehoach-nhap-hang', 'sales-targets-kehoach-nhap-hang', undefined, 'generic',
+  [{ key: 'KeHoachNhap', sample: 500000000 }],
+  false, false
+));
 // Chỉ tiêu "Doanh thu ngành hàng theo MTD" (bản 11.72, báo cáo vận hành
 // MỚI, theo yêu cầu người dùng — "Thêm phần báo cáo doanh thu ngành hàng
 // theo TMD của vận hành", xác nhận qua AskUserQuestion: Chỉ tiêu nhập
@@ -287,6 +299,7 @@ app.use('/admin/promo-campaigns', adminPromoCampaignsRoutes);
 app.use('/admin/push-sale-campaigns', adminPushSaleCampaignsRoutes);
 app.use('/admin/customer-tiers', adminCustomerTiersRoutes);
 app.use('/admin/nso-stores', adminNsoStoresRoutes);
+app.use('/admin/hub-stores', adminHubStoresRoutes);
 app.use('/admin/core-item-list', adminCoreItemListRoutes);
 app.use('/admin/stock-alert-thresholds', adminStockAlertThresholdsRoutes);
 app.use('/admin/roles', adminRolesRoutes);

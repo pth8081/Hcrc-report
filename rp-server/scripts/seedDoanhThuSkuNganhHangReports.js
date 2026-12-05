@@ -119,6 +119,13 @@ function buildDefinition(title) {
     ],
     columns: COLUMNS,
     resultCacheTtlMs: RESULT_CACHE_TTL_MS,
+    // dedupeOverlapSync (bản 12.27, theo lỗi THẬT phát hiện qua review độc
+    // lập khi thêm job "Lịch sử (DSMART16_EOM)" cho domain này — xem chú
+    // thích đầy đủ ở lib/reportEngine.js:DEDUP_PARTITION_KEY) — domain
+    // `doanhthu_sku_nganhhang` từ bản 12.27 có 2 job (Live + Lịch sử) có
+    // thể chồng lấn ngày đồng bộ — BẮT BUỘC bật cờ này để không tính gấp
+    // đôi Số lượng/Doanh thu/Lãi gộp cho những ngày cả 2 job cùng đồng bộ.
+    dedupeOverlapSync: true,
     // showGrandTotal (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
     // báo cáo có giá trị tiền, thiếu dòng Tổng) — cộng SL bán + mọi cột
     // Doanh thu/Lãi gộp/Giá trị hàng hỏng hủy, đều cộng dồn được, không có
