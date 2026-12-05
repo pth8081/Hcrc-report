@@ -6,18 +6,23 @@ Liệt kê TỪNG lần 1 voucher (thẻ) được THU HỒI (đã dùng) trên 
 theo yêu cầu người dùng, dựa trên file Excel mẫu "Báo cáo thu hồi
 Voucher.xlsx" (5811 dòng mẫu, tháng 11/2026). Mỗi dòng = 1 voucher được
 thu hồi trong 1 giao dịch (1 giao dịch có thể thu hồi NHIỀU voucher cùng
-lúc — khi đó mỗi voucher là 1 dòng riêng, cùng "Số giao dịch").
+lúc — khi đó mỗi voucher là 1 dòng riêng, cùng "Số voucher").
 
-Cột hiển thị: Số giao dịch, Mã giao dịch (luôn `221`), Ngày giao dịch,
-Trạng thái (giá trị thô `N`/`1` — XÁC NHẬN với người dùng: CẢ HAI giá trị
-đều có nghĩa "đã thu hồi" — xem mục "Lọc Trạng thái" ngay dưới đây về các
-giá trị KHÁC đã bị loại khỏi báo cáo), BU_ID, STK_ID, Siêu thị (suy ra
-từ STK_ID), Mã khách hàng (thường trống), Mã thẻ (mã voucher), Giá trị
-(số tiền voucher).
+Cột hiển thị (bản 12.25 — đổi nhãn "Số giao dịch"/"Mã giao dịch"/"Ngày
+giao dịch" thành "Số voucher"/"Mã voucher"/"Ngày voucher" theo yêu cầu
+người dùng, tránh nhầm với domain giao dịch BÁN HÀNG thật
+`giaodich_chinhanh` — CHỈ đổi nhãn hiển thị, tên field nội bộ
+`soGiaoDich`/`maGiaoDich`/`ngayGiaoDich` giữ nguyên, xem
+`rp-server/lib/voucherThuHoiRunner.js`): Số voucher, Mã voucher (luôn
+`221`), Ngày voucher, Trạng thái (giá trị thô `N`/`1` — XÁC NHẬN với
+người dùng: CẢ HAI giá trị đều có nghĩa "đã thu hồi" — xem mục "Lọc Trạng
+thái" ngay dưới đây về các giá trị KHÁC đã bị loại khỏi báo cáo), BU_ID,
+STK_ID, Siêu thị (suy ra từ STK_ID), Mã khách hàng (thường trống), Mã thẻ
+(mã voucher), Giá trị (số tiền voucher).
 
 **Lọc Trạng thái — bản 12.0 (LỖI THẬT phát hiện qua dữ liệu lưu trữ
 thật)**: ngoài `N`/`1`, bảng nguồn còn có `D` (giao dịch ĐÃ BỊ HUỶ —
-quan sát thật: nguyên 1 "Số giao dịch" có NHIỀU voucher cùng bị đánh dấu
+quan sát thật: nguyên 1 "Số voucher" có NHIỀU voucher cùng bị đánh dấu
 `D` đồng loạt), `R` (giao dịch ĐÃ HOÀN LẠI) và trống/NULL (dữ liệu thiếu
 trạng thái) — người dùng xác nhận CẢ 3 loại này KHÔNG tính là "đã thu
 hồi thật". VIEW (cả Live lẫn Lịch sử) CHỈ lấy dòng `STATUS IN ('N','1')`
@@ -74,7 +79,7 @@ tiếp (resolve tại thời điểm xem báo cáo, KHÔNG lưu cứng tên vào
 ## 4. Cách kiểm tra sau khi triển khai xong
 
 Mở "Báo cáo thu hồi Voucher" (menu "Báo cáo MKT") — số dòng, cột "Số
-giao dịch"/"Mã thẻ"/"Giá trị" phải khớp đối chiếu với file Excel mẫu
+voucher"/"Mã thẻ"/"Giá trị" phải khớp đối chiếu với file Excel mẫu
 người dùng đã gửi cho cùng khoảng ngày (vd tháng 11/2026).
 
 Cột "Siêu thị" phải hiện tên (hoặc `"<mã> (chưa khai tên)"` nếu admin

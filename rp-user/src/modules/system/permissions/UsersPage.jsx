@@ -304,8 +304,13 @@ export default function UsersPage() {
   async function openStoreAccessEditor(user) {
     setEditingStoreAccessFor(user);
     try {
-      const { maDiems, suggestedMaDiem: suggestion } = await api.get(`/system/users/${user.Id}/store-access`);
-      setSelectedMaDiems(maDiems);
+      const { maDiems, suggestedMaDiem: suggestion, autoMaDiems } = await api.get(`/system/users/${user.Id}/store-access`);
+      // autoMaDiems (bản 12.25) — PRE-SELECT đúng phạm vi ĐANG ÁP DỤNG TỰ
+      // ĐỘNG khi maDiems rỗng (admin chưa từng tự tay gán) — SỬA LỖI THẬT
+      // phát hiện qua review độc lập: không làm vậy, Admin chỉ MỞ xem rồi
+      // bấm "Lưu" (không đổi gì) sẽ VÔ TÌNH ghi "Toàn bộ" tường minh, XOÁ
+      // MẤT giới hạn đang áp dụng thật — xem chú thích đầy đủ ở routes/users.js.
+      setSelectedMaDiems(maDiems.length ? maDiems : (autoMaDiems || []));
       setSuggestedMaDiem(suggestion);
     } catch (err) { setError(err.message); }
   }
@@ -551,9 +556,18 @@ export default function UsersPage() {
           },
           { key: 'roles', label: 'Vai trò', render: (u) => u.roles.map(r => r.name).join(', ') || '—' },
           {
-            key: 'storeAccess', label: 'Phạm vi dữ liệu', render: (u) => (
-              u.storeAccess.length ? `Giới hạn: ${u.storeAccess.map(storeName).join(', ')}` : 'Toàn bộ'
-            )
+            // autoStoreAccess (bản 12.25) — khi admin CHƯA tự tay gán gì
+            // (storeAccess rỗng) NHƯNG hệ thống đang TỰ áp dụng giới hạn
+            // theo Phòng ban (WorkLocation="Siêu Thị" + Department khớp 1
+            // siêu thị) — PHẢI hiện rõ, KHÔNG được hiện "Toàn bộ" sai sự
+            // thật (SỬA LỖI THẬT phát hiện qua review độc lập: trước đây
+            // cột này chỉ xét `storeAccess` nên hiện "Toàn bộ" cho user
+            // ĐANG BỊ giới hạn thật, dễ khiến admin hiểu nhầm).
+            key: 'storeAccess', label: 'Phạm vi dữ liệu', render: (u) => {
+              if (u.storeAccess.length) return `Giới hạn: ${u.storeAccess.map(storeName).join(', ')}`;
+              if (u.autoStoreAccess?.length) return `Giới hạn (tự động theo Phòng ban): ${u.autoStoreAccess.map(storeName).join(', ')}`;
+              return 'Toàn bộ';
+            }
           },
           { key: 'IsActive', label: 'Trạng thái', render: (u) => (u.IsActive ? 'Hoạt động' : 'Chưa cho phép kết nối / đã khoá') },
           { key: 'TwoFactorEnabled', label: '2FA', render: (u) => (!u.roles.some(r => r.isSystemRole) ? '—' : (u.TwoFactorEnabled ? 'Đã bật' : 'Chưa bật')) },
@@ -709,10 +723,18 @@ export default function UsersPage() {
           <div className="modal-body">
             <h3>Phạm vi dữ liệu — {editingStoreAccessFor.Username}</h3>
             <p className="form-hint">
-              KHÔNG tick siêu thị nào = "Toàn bộ" (xem được mọi siêu thị, như hiện tại). Tick 1
-              hoặc nhiều siêu thị = CHỈ còn thấy đúng (các) siêu thị đó trong Dashboard "Top 5 chi
-              nhánh"/Realtime "Thành viên" — áp dụng NGAY sau khi Lưu (các báo cáo khác chưa áp
-              dụng được, xem VERSION.md bản 8.51).
+              Tick 1 hoặc nhiều siêu thị = CHỈ còn thấy đúng (các) siêu thị đó ở MỌI báo cáo/Dashboard
+              có áp dụng phạm vi này — áp dụng NGAY sau khi Lưu. KHÔNG tick siêu thị nào rồi bấm "Lưu"
+              = ghi rõ "Toàn bộ" (xem được mọi siêu thị) — lựa chọn này ĐƯỢC GIỮ NGUYÊN, không còn tự
+              đổi lại dù sau này tài khoản có Phòng ban khớp tên 1 siêu thị nào đó (bản 12.25).
+            </p>
+            <p className="form-hint">
+              Nếu CHƯA từng bấm "Lưu" ở màn này cho tài khoản "Siêu Thị" (Nơi làm việc) VÀ Phòng ban
+              khớp đúng tên 1 siêu thị trong "Ánh xạ Điểm - STK_ID" — hệ thống TỰ áp dụng đúng siêu thị
+              đó (bản 12.25, không cần bấm "Dùng gợi ý này" + Lưu nữa) — xem cột "Phạm vi dữ liệu"
+              ở bảng danh sách ("Giới hạn (tự động theo Phòng ban): ..."). Màn này TỰ ĐỘNG tick sẵn
+              đúng siêu thị đang áp dụng tự động đó (nếu có) — bấm "Lưu" ngay sẽ CHỐT LẠI tường minh
+              đúng lựa chọn đang có (không đổi gì), KHÔNG xoá mất giới hạn hiện tại.
             </p>
             {suggestedMaDiem && !selectedMaDiems.includes(suggestedMaDiem) && (
               <p className="form-hint">

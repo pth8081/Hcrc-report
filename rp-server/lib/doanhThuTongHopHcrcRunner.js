@@ -53,7 +53,7 @@ const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
 const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup } = require('./diemStkMapping');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
-const { resolveMaDiemForDepartment } = require('./departmentStoreMapping');
+const { resolveMaDiemListForDepartment } = require('./departmentStoreMapping');
 const { formatDateVN } = require('./reportTitleDate');
 
 // buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
@@ -374,14 +374,15 @@ async function fetchStaffCountByMaDiem() {
   `);
   const byMaDiem = new Map();
   for (const r of result.recordset) {
-    const maDiem = await resolveMaDiemForDepartment(r.Department);
-    if (!maDiem) continue;
-    // 1 Department có thể gộp NHIỀU Mã Điểm, cách nhau bởi dấu phẩy (bản
-    // 10.97, theo yêu cầu người dùng — vd 1 bộ phận phụ trách CHUNG 2 siêu
-    // thị liền kề, KHÔNG tách riêng theo từng điểm) — CỘNG ĐỦ số người đó
-    // vào MỖI mã trong danh sách (không chia đều), vì cùng 1 người vẫn tính
-    // là nhân sự phục vụ CẢ 2 điểm, không phải 1 nửa người mỗi điểm.
-    for (const code of maDiem.split(',').map(s => s.trim()).filter(Boolean)) {
+    // resolveMaDiemListForDepartment() (bản 12.25, lib/departmentStoreMapping.js)
+    // tự tách sẵn 1 Department gộp NHIỀU Mã Điểm theo dấu phẩy (bản 10.97,
+    // theo yêu cầu người dùng — vd 1 bộ phận phụ trách CHUNG 2 siêu thị
+    // liền kề, KHÔNG tách riêng theo từng điểm) — DÙNG CHUNG 1 hàm với
+    // lib/permissions.js/routes/users.js, KHÔNG tự tách riêng ở đây nữa.
+    // CỘNG ĐỦ số người đó vào MỖI mã trong danh sách (không chia đều), vì
+    // cùng 1 người vẫn tính là nhân sự phục vụ CẢ 2 điểm, không phải 1 nửa
+    // người mỗi điểm.
+    for (const code of await resolveMaDiemListForDepartment(r.Department)) {
       byMaDiem.set(code, (byMaDiem.get(code) || 0) + 1);
     }
   }

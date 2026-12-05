@@ -4,6 +4,7 @@
 // JWT) — để admin thu hồi/đổi quyền có hiệu lực gần như ngay, không phải
 // chờ người dùng đăng xuất/đăng nhập lại (xem tài liệu kiến trúc, mục 07).
 const { sql, getPool } = require('../db');
+const { resolveMaDiemListForDepartment } = require('./departmentStoreMapping');
 
 const CACHE_TTL_MS = 60 * 1000;
 const cache = new Map(); // userId -> { expiresAt, context }
@@ -13,7 +14,7 @@ async function loadContext(userId) {
 
   const userResult = await pool.request()
     .input('id', sql.Int, userId)
-    .query('SELECT Id, Username, FullName, IsActive FROM app.Users WHERE Id = @id');
+    .query('SELECT Id, Username, FullName, IsActive, Department, WorkLocation, StoreScopeManuallySet FROM app.Users WHERE Id = @id');
   const user = userResult.recordset[0];
   if (!user || !user.IsActive) return null;
 
@@ -135,11 +136,42 @@ async function loadContext(userId) {
   // thị đó. KHÔNG áp dụng cho IsSystemRole (Admin LUÔN thấy hết, bất kể lỡ
   // có dòng app.UserStoreAccess nào gán nhầm — phòng thủ chiều sâu, giống
   // cách reportIds/domains bỏ qua hẳn bảng Role* ở trên cho vai trò này).
+  // app.UserStoreAccess admin TỰ TAY gán LUÔN ƯU TIÊN — chỉ tự suy ở dưới
+  // khi bảng này CHƯA có dòng nào cho user.
   let storeScope = null;
   if (!isSystemRole) {
     const storeResult = await pool.request().input('id', sql.Int, userId)
       .query('SELECT MaDiem FROM app.UserStoreAccess WHERE UserId = @id');
     if (storeResult.recordset.length) storeScope = storeResult.recordset.map(r => r.MaDiem);
+  }
+
+  // Tự suy phạm vi từ Department (bản 12.25, SỬA LỖI THẬT — theo báo cáo
+  // người dùng: tài khoản "Siêu Thị" KHÔNG được admin tự tay gán gì ở
+  // app.UserStoreAccess (mặc định "Toàn bộ") vẫn xem được TOÀN BỘ dữ liệu
+  // mọi siêu thị ở báo cáo Voucher — trong khi người dùng đã cố tình đồng
+  // bộ "Department" từ HCRC Workspace khớp ĐÚNG tên siêu thị ở "Ánh xạ Điểm
+  // - STK_ID", kỳ vọng hệ thống TỰ hiểu luôn, KHÔNG cần admin vào tay gán
+  // "Phạm vi dữ liệu" cho TỪNG người — trước đây resolveMaDiemForDepartment()
+  // CHỈ dùng làm gợi ý hiển thị ở trang "Người dùng" (routes/users.js:GET
+  // /:id/store-access), KHÔNG tầng nào áp dụng để lọc dữ liệu thật).
+  // CHỈ áp dụng khi (1) Admin CHƯA BAO GIỜ tự tay lưu màn "Phạm vi dữ liệu"
+  // cho người này (`StoreScopeManuallySet = 0` — PHÂN BIỆT RÕ với "Admin
+  // ĐÃ CHỦ ĐỘNG bỏ tick hết để trả về Toàn bộ tường minh", 2 trường hợp
+  // ĐỀU cho `storeScope === null` nếu chỉ xét theo số dòng UserStoreAccess
+  // — SỬA LỖI THẬT phát hiện qua review độc lập: thiếu cờ này sẽ khiến
+  // quyết định "Toàn bộ" tường minh của Admin bị ÂM THẦM ghi đè ngược lại
+  // về đúng siêu thị ở lượt tải quyền kế tiếp, xem routes/users.js:PUT
+  // /:id/store-access) và (2) WorkLocation = "Siêu Thị" (ĐÚNG điều kiện đã
+  // dùng cho gợi ý ở routes/users.js — tránh suy nhầm phạm vi cho nhân
+  // viên văn phòng/HO chỉ vì tên Phòng ban trùng tên 1 siêu thị nào đó).
+  if (!isSystemRole && storeScope === null && !user.StoreScopeManuallySet && user.WorkLocation === 'Siêu Thị') {
+    // resolveMaDiemListForDepartment() (lib/departmentStoreMapping.js) tự
+    // tách sẵn 1 Department gộp NHIỀU Mã Điểm theo dấu phẩy (mirror ĐÚNG
+    // cách lib/doanhThuTongHopHcrcRunner.js:fetchStaffCountByMaDiem() đã
+    // xử lý cho CHÍNH field Department này — dùng CHUNG 1 hàm, KHÔNG tự
+    // tách riêng ở đây nữa).
+    const resolved = await resolveMaDiemListForDepartment(user.Department);
+    if (resolved.length) storeScope = resolved;
   }
 
   return {
