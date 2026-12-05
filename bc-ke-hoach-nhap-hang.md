@@ -89,6 +89,18 @@ hạ tầng đã có (`etl/lib/salesTargetsImport.js`/`etl/routes/admin/salesTar
 KHÔNG viết import/schema riêng. Admin upload qua etl-admin trang "Kế
 hoạch nhập hàng" (menu `sales-targets-kehoach-nhap-hang`).
 
+⚠️ **SỬA LỖI THẬT phát hiện qua review độc lập** — `dwh.SalesTargets` lưu
+`PeriodMonth` = NGÀY 1 của tháng. Nếu truyền thẳng khoảng ngày báo cáo
+(có thể là khoảng NGẮN giữa tháng, vd 7 ngày của cột "GT chờ giao") vào
+`runSalesTargetsBlockRange(..., range.from, range.to)` thì
+`PeriodMonth BETWEEN @from AND @to` sẽ KHÔNG khớp được dòng
+`PeriodMonth`=ngày-1 của tháng đó → cột "Kế hoạch" hiện TRỐNG SAI dù
+admin ĐÃ upload chỉ tiêu tháng đó. Đã sửa: đưa `range.from`/`range.to` về
+đầu tháng (`firstOfMonth()`) TRƯỚC khi gọi `runSalesTargetsBlockRange()`
+— mirror đúng cách `lib/doanhThuMtdKeHoachRunner.js`/
+`lib/doanhThuNganhHangMtdKeHoachRunner.js` đã làm khi đọc CÙNG định dạng
+"generic" này.
+
 ### 2c. "GT chờ giao"
 
 Domain `don_dat_hang` ĐÃ CÓ (xem "bc-don-dat-hang.md"). **SỬA LẠI qua

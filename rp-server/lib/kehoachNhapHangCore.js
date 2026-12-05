@@ -48,6 +48,18 @@ function addDaysISO(iso, days) {
   return d.toISOString().slice(0, 10);
 }
 
+// firstOfMonth — mirror ĐÚNG lib/doanhThuMtdKeHoachRunner.js/
+// lib/doanhThuNganhHangMtdKeHoachRunner.js: dwh.SalesTargets lưu
+// PeriodMonth = NGÀY 1 của tháng (format "generic", xem
+// etl/lib/salesTargetsImport.js) — PHẢI đưa khoảng ngày báo cáo (có thể
+// là 1 khoảng NGẮN giữa tháng, vd 7 ngày của cột "GT chờ giao") về đầu
+// tháng TRƯỚC khi query `PeriodMonth BETWEEN @from AND @to`, nếu không
+// khoảng ngắn giữa tháng sẽ KHÔNG khớp được dòng PeriodMonth=ngày-1, làm
+// "Kế hoạch" trống SAI dù admin ĐÃ upload chỉ tiêu tháng đó.
+function firstOfMonth(dateStr) {
+  return `${dateStr.slice(0, 7)}-01`;
+}
+
 // fetchNhapNccHub — cộng dồn GiaTriNhapNcc/GiaTriNhapHub theo STK_ID (=
 // EntityCode của domain này, xem seedNhapHangChinhanhSync.js) trong khoảng
 // ngày báo cáo. Domain NHỎ (1 dòng/siêu thị/ngày, CHỈ 1 SourceSystem — job
@@ -161,7 +173,7 @@ async function loadKeHoachNhapHangData(dwhPool, filterValues) {
   const [diemMapping, hubMaDiemSet, targetRows, nhapRows, choGiaoRows] = await Promise.all([
     loadDiemStkMapping(),
     loadHubMaDiemSet(),
-    runSalesTargetsBlockRange(dwhPool, TARGET_DOMAIN, range.from, range.to),
+    runSalesTargetsBlockRange(dwhPool, TARGET_DOMAIN, firstOfMonth(range.from), firstOfMonth(range.to)),
     fetchNhapNccHub(dwhPool, range.from, range.to),
     fetchChoGiao(dwhPool, range.to)
   ]);
