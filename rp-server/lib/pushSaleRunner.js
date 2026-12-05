@@ -8,12 +8,16 @@ const { loadPushSaleData, listCampaigns, pctOrNull } = require('./pushSaleCore')
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 
+// storeFilter (bản 12.23) — mirror ĐÚNG quy ước đã dùng ở
+// lib/purchaseOrderRunner.js:userStoreFilter (filterValues.maDiem luôn là
+// mảng vì field khai type: 'multiSelect' — xem seedPushSaleReport.js).
 function requireCampaignAndRange(filterValues) {
   const campaignId = Number(filterValues && filterValues.campaignId);
   if (!campaignId) throw new Error('Thiếu "Chiến dịch Push Sale"');
   const eventDate = filterValues.eventDate;
   if (!eventDate || !eventDate.from || !eventDate.to) throw new Error('Thiếu "Khoảng ngày áp dụng (M)"');
-  return { campaignId, from: eventDate.from, to: eventDate.to };
+  const storeFilter = Array.isArray(filterValues.maDiem) && filterValues.maDiem.length ? filterValues.maDiem : null;
+  return { campaignId, from: eventDate.from, to: eventDate.to, storeFilter };
 }
 
 // buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
@@ -72,8 +76,8 @@ function recapColumns() {
 // loadPushSaleData() — KHÔNG nhập tay, xem lib/pushSaleCore.js).
 async function runPushSaleRecap(definition, filterValues) {
   const columns = recapColumns();
-  const { campaignId, from, to } = requireCampaignAndRange(filterValues);
-  const { skuRows } = await loadPushSaleData(campaignId, from, to);
+  const { campaignId, from, to, storeFilter } = requireCampaignAndRange(filterValues);
+  const { skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter);
 
   const byDept = new Map();
   function getAcc(dept) {
@@ -81,7 +85,16 @@ async function runPushSaleRecap(definition, filterValues) {
     if (!acc) {
       acc = {
         nganhHang: dept, doanhSoDuKien: 0, loiNhuanDuKien: 0, tongDauTu: 0, dauTuNcc: 0,
-        doanhSoM: 0, doanhSoM1: 0, doanhSoN1: 0, loiNhuanM: 0, loiNhuanM1: 0, loiNhuanN1: 0
+        doanhSoM: 0, doanhSoM1: 0, doanhSoN1: 0, loiNhuanM: 0, loiNhuanM1: 0, loiNhuanN1: 0,
+        // __hasNullPlan (bản 12.23, SỬA LỖI THẬT phát hiện qua review độc
+        // lập) — true nếu NGÀNH HÀNG này gồm ít NHẤT 1 mã hàng kiểu "All"
+        // đang hiện Kế hoạch TRỐNG (không chia nhỏ được theo siêu thị đang
+        // lọc — xem lib/pushSaleCore.js). KHÔNG được cộng dồn Kế hoạch của
+        // ngành hàng này như 1 số ĐẦY ĐỦ nếu thiếu — `+=` thường trên
+        // null tự ép về 0, khiến "Doanh số kế hoạch"/"Tổng" hiện 1 số TRÔNG
+        // ĐẦY ĐỦ nhưng thực ra ĐÃ BỎ SÓT phần "All" chưa biết — PHẢI hiện
+        // TRỐNG cả khối Kế hoạch của ngành hàng đó để không gây hiểu nhầm.
+        __hasNullPlan: false
       };
       byDept.set(dept, acc);
     }
@@ -89,52 +102,66 @@ async function runPushSaleRecap(definition, filterValues) {
   }
   for (const sku of skuRows) {
     const acc = getAcc(sku.tenNganhHang);
-    acc.doanhSoDuKien += sku.doanhThuKeHoach;
-    acc.loiNhuanDuKien += sku.loiNhuanKeHoach;
-    acc.tongDauTu += sku.tongDauTu;
-    acc.dauTuNcc += sku.dauTuNcc;
+    if (sku.doanhThuKeHoach === null) acc.__hasNullPlan = true;
+    acc.doanhSoDuKien += sku.doanhThuKeHoach || 0;
+    acc.loiNhuanDuKien += sku.loiNhuanKeHoach || 0;
+    acc.tongDauTu += sku.tongDauTu || 0;
+    acc.dauTuNcc += sku.dauTuNcc || 0;
     acc.doanhSoM += sku.doanhThuM; acc.doanhSoM1 += sku.doanhThuM1; acc.doanhSoN1 += sku.doanhThuN1;
     acc.loiNhuanM += sku.loiNhuanM; acc.loiNhuanM1 += sku.loiNhuanM1; acc.loiNhuanN1 += sku.loiNhuanN1;
   }
 
   const rows = [...byDept.values()]
     .sort((a, b) => a.nganhHang.localeCompare(b.nganhHang, 'vi'))
-    .map(acc => ({
-      ...acc,
-      phanTramLoiNhuanDuKien: pctOrNull(acc.loiNhuanDuKien, acc.doanhSoDuKien),
-      tyLeDauTuNcc: pctOrNull(acc.dauTuNcc, acc.tongDauTu),
-      // phanTramDoanhSoSoKeHoach/phanTramLoiNhuanSoKeHoach (bản 12.17) — TỶ
-      // LỆ trực tiếp Thực đạt M ÷ Kế hoạch (mirror ĐÚNG công thức
-      // phanTramSlThucHien ở sheet "Theo mã hàng" — "% hoàn thành kế
-      // hoạch"), KHÁC hẳn phanTramDoanhSoSoM1/N1 bên dưới (chênh lệch %
-      // SO VỚI kỳ trước, không phải % hoàn thành).
-      phanTramDoanhSoSoKeHoach: pctOrNull(acc.doanhSoM, acc.doanhSoDuKien),
-      phanTramDoanhSoSoM1: pctOrNull(acc.doanhSoM - acc.doanhSoM1, acc.doanhSoM1),
-      phanTramDoanhSoSoN1: pctOrNull(acc.doanhSoM - acc.doanhSoN1, acc.doanhSoN1),
-      phanTramLoiNhuanSoKeHoach: pctOrNull(acc.loiNhuanM, acc.loiNhuanDuKien),
-      phanTramLoiNhuanSoM1: pctOrNull(acc.loiNhuanM - acc.loiNhuanM1, acc.loiNhuanM1),
-      phanTramLoiNhuanSoN1: pctOrNull(acc.loiNhuanM - acc.loiNhuanN1, acc.loiNhuanN1)
-    }));
+    .map((acc) => {
+      // __hasNullPlan -> hiện TRỐNG cả khối Kế hoạch (và mọi %/GAP suy từ
+      // đó) của ngành hàng này — xem chú thích ở getAcc() trên.
+      const doanhSoDuKien = acc.__hasNullPlan ? null : acc.doanhSoDuKien;
+      const loiNhuanDuKien = acc.__hasNullPlan ? null : acc.loiNhuanDuKien;
+      const tongDauTu = acc.__hasNullPlan ? null : acc.tongDauTu;
+      const dauTuNcc = acc.__hasNullPlan ? null : acc.dauTuNcc;
+      return {
+        ...acc, doanhSoDuKien, loiNhuanDuKien, tongDauTu, dauTuNcc,
+        phanTramLoiNhuanDuKien: pctOrNull(loiNhuanDuKien, doanhSoDuKien),
+        tyLeDauTuNcc: pctOrNull(dauTuNcc, tongDauTu),
+        // phanTramDoanhSoSoKeHoach/phanTramLoiNhuanSoKeHoach (bản 12.17) — TỶ
+        // LỆ trực tiếp Thực đạt M ÷ Kế hoạch (mirror ĐÚNG công thức
+        // phanTramSlThucHien ở sheet "Theo mã hàng" — "% hoàn thành kế
+        // hoạch"), KHÁC hẳn phanTramDoanhSoSoM1/N1 bên dưới (chênh lệch %
+        // SO VỚI kỳ trước, không phải % hoàn thành).
+        phanTramDoanhSoSoKeHoach: pctOrNull(acc.doanhSoM, doanhSoDuKien),
+        phanTramDoanhSoSoM1: pctOrNull(acc.doanhSoM - acc.doanhSoM1, acc.doanhSoM1),
+        phanTramDoanhSoSoN1: pctOrNull(acc.doanhSoM - acc.doanhSoN1, acc.doanhSoN1),
+        phanTramLoiNhuanSoKeHoach: pctOrNull(acc.loiNhuanM, loiNhuanDuKien),
+        phanTramLoiNhuanSoM1: pctOrNull(acc.loiNhuanM - acc.loiNhuanM1, acc.loiNhuanM1),
+        phanTramLoiNhuanSoN1: pctOrNull(acc.loiNhuanM - acc.loiNhuanN1, acc.loiNhuanN1)
+      };
+    });
 
   // Dòng "Tổng" — cộng dồn mọi ngành hàng (__isSubtotal/__isGrandTotal mirror
   // quy ước chung đã dùng ở lib/compositeReportRunner.js/lib/reportRunner.js:
   // buildGrandTotalRow — DataTable.jsx/exportExcel.js/exportPdf.js tự nhận
   // diện 2 cờ này để tô đậm, không cần đổi gì thêm ở tầng hiển thị).
   if (rows.length) {
+    const grandHasNullPlan = rows.some(r => r.__hasNullPlan);
     const total = rows.reduce((t, r) => {
       for (const k of ['doanhSoDuKien', 'loiNhuanDuKien', 'tongDauTu', 'dauTuNcc', 'doanhSoM', 'doanhSoM1', 'doanhSoN1', 'loiNhuanM', 'loiNhuanM1', 'loiNhuanN1']) {
-        t[k] = (t[k] || 0) + r[k];
+        t[k] = (t[k] || 0) + (r[k] || 0);
       }
       return t;
     }, {});
+    const doanhSoDuKien = grandHasNullPlan ? null : total.doanhSoDuKien;
+    const loiNhuanDuKien = grandHasNullPlan ? null : total.loiNhuanDuKien;
+    const tongDauTu = grandHasNullPlan ? null : total.tongDauTu;
+    const dauTuNcc = grandHasNullPlan ? null : total.dauTuNcc;
     rows.push({
-      nganhHang: 'Tổng', ...total,
-      phanTramLoiNhuanDuKien: pctOrNull(total.loiNhuanDuKien, total.doanhSoDuKien),
-      tyLeDauTuNcc: pctOrNull(total.dauTuNcc, total.tongDauTu),
-      phanTramDoanhSoSoKeHoach: pctOrNull(total.doanhSoM, total.doanhSoDuKien),
+      nganhHang: 'Tổng', ...total, doanhSoDuKien, loiNhuanDuKien, tongDauTu, dauTuNcc,
+      phanTramLoiNhuanDuKien: pctOrNull(loiNhuanDuKien, doanhSoDuKien),
+      tyLeDauTuNcc: pctOrNull(dauTuNcc, tongDauTu),
+      phanTramDoanhSoSoKeHoach: pctOrNull(total.doanhSoM, doanhSoDuKien),
       phanTramDoanhSoSoM1: pctOrNull(total.doanhSoM - total.doanhSoM1, total.doanhSoM1),
       phanTramDoanhSoSoN1: pctOrNull(total.doanhSoM - total.doanhSoN1, total.doanhSoN1),
-      phanTramLoiNhuanSoKeHoach: pctOrNull(total.loiNhuanM, total.loiNhuanDuKien),
+      phanTramLoiNhuanSoKeHoach: pctOrNull(total.loiNhuanM, loiNhuanDuKien),
       phanTramLoiNhuanSoM1: pctOrNull(total.loiNhuanM - total.loiNhuanM1, total.loiNhuanM1),
       phanTramLoiNhuanSoN1: pctOrNull(total.loiNhuanM - total.loiNhuanN1, total.loiNhuanN1),
       __isSubtotal: true, __isGrandTotal: true
@@ -183,8 +210,8 @@ function byItemColumns() {
 // chú thích đầy đủ ở applyDisplayCap()).
 async function runPushSaleByItem(definition, filterValues, pagination) {
   const columns = byItemColumns();
-  const { campaignId, from, to } = requireCampaignAndRange(filterValues);
-  const { skuRows } = await loadPushSaleData(campaignId, from, to);
+  const { campaignId, from, to, storeFilter } = requireCampaignAndRange(filterValues);
+  const { skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter);
 
   const rows = skuRows.map(sku => ({
     maHang: sku.maHang, tenHang: sku.tenHang, tenNganhHang: sku.tenNganhHang,

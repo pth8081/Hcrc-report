@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.22 — SỬA LỖI THẬT: "Theo dõi doanh thu MTD theo kế hoạch" — cột "Thực đạt (MTD) — Tổng"/"(M-1)"/"(Y-1)" trống hoàn toàn
+
+**Bối cảnh**: xem VERSION.md mục 12.22 — chỉ sửa code
+(`lib/doanhThuMtdKeHoachRunner.js`, đổi đúng tên khoá measure từ
+`DoanhThu` sang `doanhThu`), không đổi schema CSDL, không cần resync gì
+— domain `doanhthu_chinhanh` vẫn luôn có dữ liệu đúng, lỗi chỉ ở cách
+code đọc tên trường.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (nạp `lib/doanhThuMtdKeHoachRunner.js` đã sửa).
+
+**Kiểm tra**: mở "Theo dõi doanh thu MTD theo kế hoạch" — cột "Thực đạt
+(MTD) — Tổng", "(M-1) Thực hiện", "(Y-1) Thực hiện cùng kỳ" phải ra số
+bình thường cho mọi siêu thị đã có dữ liệu (không còn trống trơn như
+trước) — đối chiếu vài siêu thị với báo cáo "Doanh thu cuối ngày" (đã
+xác nhận đúng) để chắc chắn số khớp.
+
 ## 12.21 — Thêm "khoảng thời gian dữ liệu" (periodLabel) cho 9 báo cáo dùng runner riêng
 
 **Bối cảnh**: xem VERSION.md mục 12.21 — chỉ sửa code

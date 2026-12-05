@@ -3,9 +3,10 @@
 ## 1. Báo cáo này làm gì
 
 Theo dõi hiệu quả 1 chiến dịch Push Sale (đẩy bán theo mã hàng) — admin
-khai danh sách mã hàng tham gia kèm chỉ tiêu CẢ CHUỖI (SL/Doanh số/Lợi
-nhuận dự kiến, Tổng đầu tư, Đầu tư NCC), báo cáo tự đối chiếu với số liệu
-BÁN LẺ thực tế đã đồng bộ, so sánh 3 kỳ:
+khai danh sách mã hàng tham gia kèm chỉ tiêu CẢ CHUỖI HOẶC theo TỪNG siêu
+thị (SL/Doanh số/Lợi nhuận dự kiến, Tổng đầu tư, Đầu tư NCC — xem mục
+"Lọc theo siêu thị (bản 12.23)" bên dưới), báo cáo tự đối chiếu với số
+liệu BÁN LẺ thực tế đã đồng bộ, so sánh 3 kỳ:
 - **M** — kỳ đang xem (= đúng "Khoảng ngày áp dụng" chọn ở bộ lọc — chọn cả
   1 tháng hay 1 khoảng ngày bất kỳ đều dùng CHUNG 1 bộ lọc này).
 - **M-1** — kỳ liền TRƯỚC M, CÙNG số ngày (vd M = 26-30/11 (5 ngày) thì
@@ -41,6 +42,33 @@ thì để TRỐNG (không chia cho 0, không hiện `0%` gây hiểu nhầm):
 - 4 cột "Chênh lệch ..." (sheet "Theo mã hàng") là **hiệu số thường** (M
   trừ kỳ so sánh), KHÔNG phải tỷ lệ.
 
+### Lọc theo siêu thị (bản 12.23)
+
+Bộ lọc **"Siêu thị"** (multiSelect, rỗng = cả chuỗi — hành vi gốc, KHÔNG
+đổi) cho phép xem báo cáo CHỈ cho 1/nhiều siêu thị cụ thể. Mỗi dòng chỉ
+tiêu (`dwh.PushSaleCampaignSkus`) có cột `MaDiem` = 1 **Mã Điểm** cụ thể
+HOẶC sentinel `'ALL'` (nhập bằng cách gõ chữ **"All"** ở cột "Mã ST" lúc
+upload — không phân biệt hoa/thường, tự bỏ khoảng trắng dư — xem mục 2).
+
+- **Mã hàng khai kiểu "All"** (chỉ tiêu CẢ CHUỖI, không chia nhỏ được theo
+  1 siêu thị cụ thể nào — xác nhận với người dùng khi thiết kế tính
+  năng): khi CÓ lọc siêu thị, các cột Kế hoạch/Tổng đầu tư/Đầu tư NCC (và
+  mọi `%`/Chênh lệch suy ra từ đó) hiện **TRỐNG** (không phải "0" — không
+  có dữ liệu để chia nhỏ). Cột Thực đạt M/M-1/Y-1 VẪN hiện đúng số liệu
+  bán hàng THẬT của (các) siêu thị đã chọn.
+- **Mã hàng khai theo siêu thị cụ thể**: CHỈ tính (và cộng dồn Kế hoạch
+  của) các dòng mã hàng đó có Mã ST nằm TRONG bộ lọc đang chọn — mã hàng
+  không có dòng nào khớp bộ lọc **bị loại hẳn** khỏi kết quả (không áp
+  dụng cho (các) siêu thị đang xem).
+- **KHÔNG được trộn** "All" và Mã ST cụ thể cho CÙNG 1 mã hàng trong 1
+  chiến dịch — chặn ngay lúc nhập file (xem mục 2).
+- **Sheet "Recap (theo Ngành hàng)"** — nếu 1 ngành hàng có BẤT KỲ mã hàng
+  "All" nào bị ảnh hưởng (Kế hoạch trống) khi đang lọc siêu thị, CẢ khối
+  Kế hoạch/Tổng đầu tư/Đầu tư NCC của ĐÚNG ngành hàng đó (và dòng "Tổng"
+  cuối bảng, nếu ngành hàng đó tồn tại) hiện TRỐNG — KHÔNG cộng dồn thành
+  1 số TRÔNG như đủ nhưng thực ra ĐÃ BỎ SÓT phần "All" chưa biết (tránh
+  hiểu nhầm số liệu thiếu thành số liệu đủ).
+
 **Thứ tự + tên cột sheet "Recap" (bản 12.17)** — đối chiếu ĐÚNG file mẫu
 thật đơn vị gửi ("Push-Sale-chiến dịch...xlsx"): khối "Doanh số" gồm ĐỦ
 3 cột Doanh số M/M-1/Y-1 RỒI MỚI tới 3 cột `%` (so Kế hoạch/so M-1/so
@@ -72,15 +100,54 @@ cùng lớp vấn đề đã gặp ở "BRG Weekly Post", xem `lib/pushSaleCore.
 cũng sẽ thiếu số liệu thực tế M/M-1/Y-1 (chỉ tiêu admin nhập vẫn hiện bình
 thường, cột thực tế về 0).
 
+**Cột "Mã ST" (bản 12.23)** — file Excel nhập chỉ tiêu có thêm 2 cột ở
+ĐẦU: "Mã ST" (BẮT BUỘC — chữ "All" hoặc 1 **Mã Điểm**/**mã kho (STK_ID)**
+thật đang BẬT trong "Ánh xạ Điểm - STK_ID", etl-admin) và "Tên ST áp dụng"
+(CHỈ để tham khảo lúc gõ file, KHÔNG lưu vào hệ thống — tên hiển thị LUÔN
+lấy lại từ "Ánh xạ Điểm - STK_ID" theo "Mã ST"). Validate ở
+`etl/routes/admin/pushSaleCampaigns.js` (pool `'ADMIN'`, đọc
+`etl.DiemStkMapping`).
+
+**Tự nội suy mã kho -> Mã Điểm (bản 12.24, theo yêu cầu người dùng)** — bên
+nghiệp vụ mua hàng đôi khi dán NHẦM mã kho (STK_ID) thay vì Mã Điểm vào cột
+"Mã ST" (1 siêu thị có thể có NHIỀU mã kho). Thay vì chặn hẳn, hệ thống
+TỰ khớp theo thứ tự: (1) Mã Điểm (khớp cả `MaStkCu`/`MaStkMoi` của bảng
+"Ánh xạ Điểm - STK_ID" nếu không khớp Mã Điểm nào) (2) mã kho — khớp được
+thì TỰ dịch "Mã ST" về đúng Mã Điểm của CHÍNH siêu thị đó trước khi lưu
+DB, báo lại cho admin biết đã tự sửa gì (`autoMapped` trong response, hiện
+ở etl-admin ngay dưới nút "Nhập file mã hàng") — KHÔNG khớp được CẢ 2 kiểu
+mới chặn hẳn toàn bộ file (lỗi cấu hình thật). TRỘN "All" + Mã Điểm cụ thể
+cho cùng 1 mã hàng (sau khi đã nội suy) cũng chặn hẳn toàn bộ file, không
+lưu dòng nào.
+
+Gõ Mã Điểm (hoặc mã kho) KHÔNG đúng hoa/thường như trong "Ánh xạ Điểm -
+STK_ID" vẫn được NHẬN (validate không phân biệt hoa/thường) — hệ thống TỰ
+dịch lại về ĐÚNG case chuẩn/Mã Điểm chuẩn đang lưu trước khi ghi DB (BẮT
+BUỘC làm vậy để cột lọc "Siêu thị" ở báo cáo luôn khớp đúng, xem
+`resolveMaDiemRows()`/`loadDiemStkLookup()`). 2 dòng gõ KHÁC NHAU (vd 1
+dòng gõ Mã Điểm, 1 dòng gõ mã kho của CHÍNH siêu thị đó) quy về CÙNG 1 Mã
+Điểm sau khi nội suy → cũng bị chặn (trùng, không rõ dòng nào đúng ý
+admin).
+
+**Khoá chính đổi từ (CampaignId, MaHang) sang (CampaignId, MaHang, MaDiem)**
+— 1 mã hàng giờ có thể có NHIỀU dòng (mỗi dòng 1 siêu thị khác nhau),
+hoặc đúng 1 dòng "All". Lọc Thực đạt theo siêu thị đọc cột **`StkId`**
+MỚI trên `dwh.ReportFacts` (computed-không-PERSISTED, trích từ
+`Dimensions.$.STK_ID` — ĐÃ có sẵn trong domain `doanhthu_sku_nganhhang`,
+KHÔNG cần đổi VIEW/ETL) — xem `dwh/schema.sql`. Dịch Mã Điểm người dùng
+chọn sang (các) mã kho STK_ID thật qua
+`rp-server/lib/diemStkMapping.js:resolveStoreScopeStkIds()` (dùng CHUNG
+cơ chế đã có, không viết lại).
+
 ## 3. Các bước triển khai (theo đúng thứ tự)
 
 | # | Việc | Ai làm |
 |---|---|---|
-| 1 | Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` (tạo `dwh.PushSaleCampaigns`/`PushSaleCampaignSkus`, an toàn chạy lại) + `dwh/grants.sql` (cấp quyền cho login `dwh_promo_importer` — tái dùng, không tạo login mới) | DBA |
+| 1 | Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` (tạo `dwh.PushSaleCampaigns`/`PushSaleCampaignSkus`, an toàn chạy lại — bản 12.23 thêm cột `MaDiem` lên `PushSaleCampaignSkus` + cột `StkId` lên `ReportFacts`, tự migrate idempotent nếu bảng đã tồn tại) + `dwh/grants.sql` (cấp quyền cho login `dwh_promo_importer` — tái dùng, không tạo login mới) | DBA |
 | 2 | Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` (cập nhật whitelist `CK_ReportCatalog_SourceType` thêm `pushSale` — xem bản 12.4, chạy thiếu bước này sẽ lỗi "CHECK constraint" ở bước 5) | DBA |
-| 3 | `pm2 restart hcrc-etl` (nạp route mới `etl/routes/admin/pushSaleCampaigns.js`) | IT/Dev |
-| 4 | Vào etl-admin → "Chiến dịch Push Sale" — tạo 1 chiến dịch + "Tải file mẫu", điền mã hàng/chỉ tiêu rồi "Nhập file mã hàng" | Admin etl-admin |
-| 5 | Chạy `node rp-server/scripts/seedPushSaleReport.js [menuCode]` (thư mục `rp-server/`) — tạo báo cáo `bc-push-sale`; mặc định đặt ở menu `reports-mua-hang` ("Báo cáo Mua hàng") | Admin rp-user / IT-Dev |
+| 3 | `cd etl-admin && npm run build`, copy `dist/` mới (bản 12.23 — cột "Siêu thị" mới ở bảng Mã hàng) rồi `pm2 restart hcrc-etl` (nạp CẢ route mới `etl/routes/admin/pushSaleCampaigns.js` LẪN frontend etl-admin mới build) | IT/Dev |
+| 4 | Vào etl-admin → "Chiến dịch Push Sale" — tạo 1 chiến dịch + "Tải file mẫu" (bản 12.23 — file mẫu có thêm cột "Mã ST"/"Tên ST áp dụng", xem mục 2), điền mã hàng/chỉ tiêu rồi "Nhập file mã hàng" | Admin etl-admin |
+| 5 | Chạy `node rp-server/scripts/seedPushSaleReport.js [menuCode]` (thư mục `rp-server/`) — tạo/CẬP NHẬT báo cáo `bc-push-sale` (bản 12.23 — thêm bộ lọc "Siêu thị"); mặc định đặt ở menu `reports-mua-hang` ("Báo cáo Mua hàng") | Admin rp-user / IT-Dev |
 | 6 | `pm2 restart hcrc-rp-server` (nạp code runner mới — `lib/pushSaleCore.js`/`lib/pushSaleRunner.js`) | IT/Dev |
 | 7 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-push-sale` cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin | Admin rp-user |
 
@@ -88,6 +155,12 @@ thường, cột thực tế về 0).
 MỚI `push-sale-campaigns` (admin.RoleMenuAccess) — tài khoản vai trò hệ
 thống (IsSystemRole) tự động qua được, tài khoản vai trò THƯỜNG cần được
 gán thêm quyền này ở Vai trò (etl-admin → "Vai trò") nếu cần nhập liệu.
+
+**Server ĐÃ triển khai báo cáo này TRƯỚC bản 12.23** (đã có chiến dịch/
+dữ liệu) — CHỈ cần làm lại bước 1, 3, 5, 6 ở trên (bước 1 TỰ migrate cột
+`MaDiem` cho mọi dòng chỉ tiêu CŨ về `'ALL'` — đúng hành vi "cả chuỗi"
+chúng đang có, KHÔNG mất dữ liệu đã nhập) — KHÔNG cần tạo lại chiến dịch/
+nhập lại file.
 
 ## 4. Cách kiểm tra sau khi triển khai xong
 
@@ -114,3 +187,19 @@ ngày này năm trước), KHÔNG đổi theo M.
 
 Nút "Xuất Excel (tất cả sheet)" phải ra 1 file `.xlsx` có ĐỦ 2 sheet
 "Recap (theo Ngành hàng)"/"Theo mã hàng".
+
+**Lọc theo siêu thị (bản 12.23)**:
+- Nhập file mẫu mới với 1 mã hàng khai "All" + 1 mã hàng khai theo 2 Mã
+  Điểm cụ thể khác nhau (vd "001"/"002") — nhập file CÓ cả "All" và 1 Mã
+  Điểm cụ thể cho CÙNG 1 mã hàng phải bị TỪ CHỐI (không lưu dòng nào), báo
+  lỗi rõ tên mã hàng vi phạm.
+- Mở báo cáo KHÔNG chọn "Siêu thị" — kết quả giống hệt trước bản 12.23
+  (Kế hoạch cộng dồn CẢ mã hàng "All" và mã hàng theo siêu thị cụ thể).
+- Chọn "Siêu thị" = đúng Mã Điểm "001" — mã hàng "All" phải hiện CỘT Kế
+  hoạch/Tổng đầu tư/Đầu tư NCC TRỐNG (không phải 0), cột Thực đạt M vẫn có
+  số; mã hàng khai "002" (không khai "001") phải BIẾN MẤT khỏi bảng; mã
+  hàng khai "001" vẫn hiện ĐẦY ĐỦ Kế hoạch + Thực đạt đúng của riêng siêu
+  thị "001".
+- Đối chiếu Thực đạt đã lọc với truy vấn trực tiếp (thêm `AND StkId IN (<các
+  mã kho THẬT của Mã Điểm "001", xem "Ánh xạ Điểm - STK_ID">)` vào câu SQL
+  ở trên).

@@ -3,8 +3,26 @@
 // đầy đủ tại CREATE TABLE trong dwh/schema.sql + "bc-push-sale.md"). Mirror
 // ĐÚNG cấu trúc etl/lib/promoCampaignImport.js (resolveCellValue cho ô công
 // thức/rich text, staging-table MERGE upsert) — CHỈ 1 file duy nhất (không
-// có file "trọng số siêu thị" như BRG Weekly Post, Push Sale không phân bổ
-// theo siêu thị).
+// có file "trọng số siêu thị" như BRG Weekly Post — Push Sale phân bổ theo
+// siêu thị qua cột "Mã ST" ngay trong CHÍNH file này, bản 12.23).
+//
+// "Mã ST" (bản 12.23, theo yêu cầu nghiệp vụ mua hàng) — BẮT BUỘC là 1 Mã
+// Điểm thật (etl.DiemStkMapping.MaDiem) HOẶC chữ "All" (không phân biệt
+// hoa/thường, tự trim khoảng trắng) = chỉ tiêu CẢ CHUỖI cho mã hàng đó.
+// Bản 12.24 (theo yêu cầu người dùng) — CŨNG chấp nhận mã kho/STK_ID thô
+// (1 siêu thị có thể có NHIỀU mã kho — xem "anh-xa-diem-stk_1.xlsx"), hệ
+// thống TỰ NỘI SUY về đúng Mã Điểm của siêu thị đó (routes/admin/
+// pushSaleCampaigns.js:resolveMaDiemRows()) thay vì chặn hẳn — SỬA LỖI
+// THAY người dùng, có báo lại rõ đã tự sửa gì (`autoMapped`). Validate
+// thật (khớp Mã Điểm hay mã kho, dịch về case/Mã Điểm chuẩn) làm ở
+// routes/admin/pushSaleCampaigns.js (cần pool 'ADMIN' đọc
+// etl.DiemStkMapping — file này KHÔNG có pool, chỉ parse + chuẩn hoá chuỗi).
+// QUY TẮC KHÔNG TRỘN: 1 Mã hàng trong 1 chiến dịch chỉ được khai TOÀN BỘ
+// bằng "All" HOẶC TOÀN BỘ bằng Mã Điểm cụ thể — không được vừa có dòng
+// "All" vừa có dòng Mã Điểm cho CÙNG 1 Mã hàng (validate ở
+// validateNoMixedMaDiem(), gọi từ routes — cần biết cả dữ liệu ĐÃ CÓ trong
+// DB của chiến dịch, không chỉ trong file mới).
+const ALL_STORES_SENTINEL = 'ALL';
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
@@ -61,7 +79,12 @@ function readHeaders(sheet, fields) {
 // "Ngành hàng" (tự suy ra từ domain `doanhthu_sku_nganhhang` lúc chạy báo
 // cáo, không nhập tay — xem chú thích ở dwh/schema.sql) lẫn các cột ĐẦU RA
 // (Số lượng/Doanh số/Lợi nhuận thực tế M/M-1/N-1 — báo cáo TỰ TÍNH).
+// "Tên ST áp dụng" (bản 12.23) CỐ TÌNH KHÔNG có trong SKU_FIELDS/không lưu
+// DB — chỉ để người nhập dễ đối chiếu lúc gõ "Mã ST" trong Excel, tên hiển
+// thị thật LUÔN lấy lại từ etl.DiemStkMapping lúc hiện/xuất (đúng quy ước
+// CLAUDE.md "Tên hiển thị... PHẢI lấy từ đúng bảng danh mục nguồn").
 const SKU_FIELDS = [
+  { key: 'MaDiem', label: 'Mã ST' },
   { key: 'MaHang', label: 'Mã hàng' },
   { key: 'SkuName', label: 'Tên hàng' },
   { key: 'SoLuongKeHoach', label: 'SL dự kiến bán' },
@@ -71,7 +94,32 @@ const SKU_FIELDS = [
   { key: 'DauTuNcc', label: 'Đầu tư NCC' }
 ];
 
-// { rows: [{maHang, skuName, ...}], rowErrors: string[] }
+// normalizeMaDiem — CHỈ nhận diện "All" (không phân biệt hoa/thường) ->
+// sentinel chuẩn 'ALL'; mã cụ thể khác GIỮ NGUYÊN case người nhập gõ — SAU
+// ĐÓ routes/admin/pushSaleCampaigns.js (ĐÚNG nơi có pool đọc
+// etl.DiemStkMapping) sẽ DỊCH LẠI về ĐÚNG case chuẩn đang lưu trong bảng
+// "Ánh xạ Điểm - STK_ID" trước khi ghi DB — BẮT BUỘC làm vậy (không tự
+// uppercase ở đây) để `dwh.PushSaleCampaignSkus.MaDiem` LUÔN cùng 1 case
+// với `etl.DiemStkMapping.MaDiem` — lib/pushSaleCore.js (rp-server) so
+// khớp bộ lọc "Siêu thị" (lấy từ CHÍNH etl.DiemStkMapping qua
+// optionsSource.storeCatalog) với cột này bằng so sánh CHUỖI THƯỜNG,
+// KHÔNG tự uppercase lại — 2 bên lệch case sẽ làm bộ lọc "biến mất" sai
+// mã hàng mà không báo lỗi gì (rút kinh nghiệm phát hiện qua review độc
+// lập bản 12.23 — Mã Điểm KHÔNG đảm bảo luôn là số/chữ hoa, admin tự khai
+// tay ở "Ánh xạ Điểm - STK_ID", xem etl/lib/diemStkMappingImport.js).
+// Trả '' nếu rỗng — gọi nơi CẦN BẮT BUỘC (parsePushSaleSkuFile bên dưới) tự
+// báo lỗi, hàm này KHÔNG tự bịa ra 'ALL' cho ô bỏ trống.
+function normalizeMaDiem(raw) {
+  const v = raw != null ? String(raw).trim() : '';
+  if (v.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
+  return v;
+}
+
+// { rows: [{maHang, maDiem, skuName, ...}], rowErrors: string[] }
+// Lưu ý: KHÔNG validate "maDiem có phải Mã Điểm hợp lệ không" ở đây (file
+// này không có pool CSDL) — việc đó (VÀ dịch lại đúng case chuẩn) làm ở
+// routes/admin/pushSaleCampaigns.js qua pool 'ADMIN' (bảng
+// etl.DiemStkMapping), SAU khi parse — xem chú thích normalizeMaDiem().
 async function parsePushSaleSkuFile(buffer) {
   const sheet = await readSheet(buffer);
   const { col } = readHeaders(sheet, SKU_FIELDS);
@@ -87,11 +135,19 @@ async function parsePushSaleSkuFile(buffer) {
 
     const maHang = str(cell(col.MaHang));
     if (!maHang) return; // dòng trống bỏ qua
-    if (seenInFile.has(maHang)) { rowErrors.push(`Dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác trong CHÍNH file này`); return; }
-    seenInFile.add(maHang);
+    const maDiem = normalizeMaDiem(cell(col.MaDiem));
+    // "Mã ST" BẮT BUỘC (bc-push-sale.md) — ô trống KHÔNG được tự hiểu
+    // thành "All" (SỬA LỖI THẬT phát hiện qua review độc lập: admin bỏ
+    // trống nhầm 1 dòng lẽ ra khai theo siêu thị cụ thể sẽ bị hiểu SAI
+    // thành chỉ tiêu CẢ CHUỖI mà KHÔNG báo lỗi gì).
+    if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu "Mã ST" (mã hàng "${maHang}") — bắt buộc gõ "All" hoặc 1 Mã Điểm cụ thể`); return; }
+    const seenKey = `${maHang}\u0000${maDiem.toUpperCase()}`;
+    if (seenInFile.has(seenKey)) { rowErrors.push(`Dòng ${rowNumber}: Mã hàng "${maHang}" + Mã ST "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH file này`); return; }
+    seenInFile.add(seenKey);
 
     rows.push({
       maHang,
+      maDiem,
       skuName: str(cell(col.SkuName)) || null,
       soLuongKeHoach: cell(col.SoLuongKeHoach),
       doanhThuKeHoach: cell(col.DoanhThuKeHoach),
@@ -104,6 +160,29 @@ async function parsePushSaleSkuFile(buffer) {
   return { rows, rowErrors };
 }
 
+// validateNoMixedMaDiem — QUY TẮC KHÔNG TRỘN: với MỖI Mã hàng xuất hiện
+// trong `rows` (file mới), tập hợp TOÀN BỘ Mã ST sẽ có SAU KHI nhập (gồm cả
+// dòng CŨ đã có trong DB của chiến dịch này, trừ các dòng sẽ bị THAY bởi
+// file mới) không được vừa có 'ALL' vừa có Mã Điểm cụ thể khác 'ALL'.
+// `existingMaDiemByMaHang`: Map<maHang, Set<maDiem>> — trạng thái ĐANG CÓ
+// trong DB (KHÔNG tính dòng sẽ bị ghi đè — xem routes, truyền vào đã lọc).
+function validateNoMixedMaDiem(rows, existingMaDiemByMaHang) {
+  const errors = [];
+  const byMaHang = new Map();
+  for (const r of rows) {
+    if (!byMaHang.has(r.maHang)) byMaHang.set(r.maHang, new Set(existingMaDiemByMaHang?.get(r.maHang) || []));
+    byMaHang.get(r.maHang).add(r.maDiem);
+  }
+  for (const [maHang, maDiemSet] of byMaHang) {
+    const hasAll = maDiemSet.has(ALL_STORES_SENTINEL);
+    const hasSpecific = [...maDiemSet].some(d => d !== ALL_STORES_SENTINEL);
+    if (hasAll && hasSpecific) {
+      errors.push(`Mã hàng "${maHang}": không được trộn dòng "All" (cả chuỗi) với dòng Mã ST cụ thể trong cùng 1 chiến dịch — chọn 1 trong 2 cách.`);
+    }
+  }
+  return errors;
+}
+
 // ---- Staging + MERGE (mirror lib/promoCampaignImport.js).
 const ROWS_PER_TRANSACTION = 2000;
 const INSERT_BATCH_SIZE = 500;
@@ -112,8 +191,8 @@ function buildSkuInsertBatches(campaignId, rows, importedBy) {
   const batches = [];
   for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
     const chunk = rows.slice(i, i + INSERT_BATCH_SIZE);
-    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNumOrNull(r.soLuongKeHoach)}, ${sqlNumOrNull(r.doanhThuKeHoach)}, ${sqlNumOrNull(r.loiNhuanKeHoach)}, ${sqlNumOrNull(r.tongDauTu)}, ${sqlNumOrNull(r.dauTuNcc)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-    batches.push(`INSERT INTO #StagingPushSaleSkus (CampaignId, MaHang, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedBy) VALUES\n${values};`);
+    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStr(r.maDiem)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNumOrNull(r.soLuongKeHoach)}, ${sqlNumOrNull(r.doanhThuKeHoach)}, ${sqlNumOrNull(r.loiNhuanKeHoach)}, ${sqlNumOrNull(r.tongDauTu)}, ${sqlNumOrNull(r.dauTuNcc)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+    batches.push(`INSERT INTO #StagingPushSaleSkus (CampaignId, MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedBy) VALUES\n${values};`);
   }
   return batches;
 }
@@ -123,6 +202,7 @@ IF OBJECT_ID('tempdb..#StagingPushSaleSkus') IS NOT NULL DROP TABLE #StagingPush
 CREATE TABLE #StagingPushSaleSkus (
   CampaignId      INT NOT NULL,
   MaHang          NVARCHAR(50) NOT NULL,
+  MaDiem          NVARCHAR(10) NOT NULL,
   SkuName         NVARCHAR(300) NULL,
   SoLuongKeHoach  DECIMAL(18,3) NULL,
   DoanhThuKeHoach DECIMAL(18,2) NULL,
@@ -135,15 +215,15 @@ CREATE TABLE #StagingPushSaleSkus (
 const MERGE_SKU_SQL = `
 MERGE dwh.PushSaleCampaignSkus AS target
 USING #StagingPushSaleSkus AS src
-  ON target.CampaignId = src.CampaignId AND target.MaHang = src.MaHang
+  ON target.CampaignId = src.CampaignId AND target.MaHang = src.MaHang AND target.MaDiem = src.MaDiem
 WHEN MATCHED THEN
   UPDATE SET
     SkuName = src.SkuName, SoLuongKeHoach = src.SoLuongKeHoach, DoanhThuKeHoach = src.DoanhThuKeHoach,
     LoiNhuanKeHoach = src.LoiNhuanKeHoach, TongDauTu = src.TongDauTu, DauTuNcc = src.DauTuNcc,
     ImportedAt = SYSUTCDATETIME(), ImportedBy = src.ImportedBy
 WHEN NOT MATCHED THEN
-  INSERT (CampaignId, MaHang, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedAt, ImportedBy)
-  VALUES (src.CampaignId, src.MaHang, src.SkuName, src.SoLuongKeHoach, src.DoanhThuKeHoach, src.LoiNhuanKeHoach, src.TongDauTu, src.DauTuNcc, SYSUTCDATETIME(), src.ImportedBy)
+  INSERT (CampaignId, MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedAt, ImportedBy)
+  VALUES (src.CampaignId, src.MaHang, src.MaDiem, src.SkuName, src.SoLuongKeHoach, src.DoanhThuKeHoach, src.LoiNhuanKeHoach, src.TongDauTu, src.DauTuNcc, SYSUTCDATETIME(), src.ImportedBy)
 OUTPUT $action AS Action;`;
 
 async function upsertPushSaleSkus(pool, campaignId, rows, importedBy) {
@@ -184,13 +264,23 @@ async function buildWorkbook(sheetName, headers, dataRows, guideLines) {
   return workbook.xlsx.writeBuffer();
 }
 
+// TEMPLATE_EXPORT_HEADERS — khuôn cột HIỂN THỊ thật trên file mẫu/file
+// xuất (9 cột, gồm "Tên ST áp dụng" CHỈ ĐỂ THAM KHẢO — xem chú thích ở
+// SKU_FIELDS) — TÁCH RIÊNG khỏi SKU_FIELDS.map(f=>f.label) (8 cột, dùng
+// để PARSE/khớp cột lúc đọc file, KHÔNG gồm "Tên ST áp dụng") — SỬA LỖI
+// THẬT phát hiện qua review độc lập bản 12.23: dùng CHUNG 1 danh sách cho
+// cả header hiển thị (9 cột, có "Tên ST áp dụng") VÀ dataRows (9 giá trị)
+// trong khi header lấy từ SKU_FIELDS (chỉ 8 cột) làm LỆCH toàn bộ cột từ
+// "Mã hàng" trở đi 1 vị trí trên file mẫu/file xuất.
+const TEMPLATE_EXPORT_HEADERS = ['Mã ST', 'Tên ST áp dụng', ...SKU_FIELDS.filter(f => f.key !== 'MaDiem').map(f => f.label)];
+
 async function buildPushSaleSkuTemplate() {
   return buildWorkbook(
     'Ma hang',
-    SKU_FIELDS.map(f => f.label),
+    TEMPLATE_EXPORT_HEADERS,
     [
-      ['2001312155', 'Nestle_Thức uống Milo Lốc 8 có đường hộp 180ml', 2800, 210000000, 4000000, 35000000, 20800000],
-      ['2001327033', 'Nestle_Lốc thức uống Milo uống liền 180mlx4', 3000, 195000000, 3100000, 58000000, 20900000]
+      ['All', '', '2001312155', 'Nestle_Thức uống Milo Lốc 8 có đường hộp 180ml', 2800, 210000000, 4000000, 35000000, 20800000],
+      ['001', 'Siêu thị ví dụ (xem đúng tên ở "Ánh xạ Điểm - STK_ID")', '2001327033', 'Nestle_Lốc thức uống Milo uống liền 180mlx4', 3000, 195000000, 3100000, 58000000, 20900000]
     ],
     [
       'XOÁ 2 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
@@ -198,7 +288,10 @@ async function buildPushSaleSkuTemplate() {
       '"Tên hàng" CHỈ dùng hiển thị tạm nếu mã hàng này CHƯA có dữ liệu bán hàng trong kỳ xem báo cáo (SKU mới) — có dữ liệu bán hàng rồi thì báo cáo tự lấy đúng tên hàng thật từ dữ liệu đã đồng bộ, bỏ qua cột này.',
       'KHÔNG có cột "Ngành hàng" — hệ thống TỰ XÁC ĐỊNH ngành hàng của từng mã hàng từ dữ liệu bán hàng đã đồng bộ, rồi tự cộng dồn lên sheet "Recap (theo Ngành hàng)" — không nhập tay.',
       'TUYỆT ĐỐI KHÔNG tự thêm/dán các cột: "Số lượng M", "Doanh số M", "Lợi nhuận M", hay bất kỳ cột "M-1"/"N-1" nào — đây là CỘT ĐẦU RA, báo cáo TỰ TÍNH từ dữ liệu bán hàng đã đồng bộ theo đúng khoảng ngày chọn lúc xem báo cáo, không phải thứ admin cung cấp.',
-      '5 cột còn lại (SL/Doanh số/Lợi nhuận dự kiến, Tổng đầu tư, Đầu tư NCC) là CHỈ TIÊU CỦA CẢ CHUỖI cho đúng mã hàng đó trong chiến dịch Push Sale này — không tách riêng theo từng siêu thị.'
+      '"Mã ST" (bản 12.23) = chữ "All" (chỉ tiêu CẢ CHUỖI cho mã hàng đó) HOẶC 1 "Mã Điểm"/mã kho (STK_ID) lấy từ trang "Ánh xạ Điểm - STK_ID" (etl-admin) — NÊN dùng Mã Điểm, nhưng gõ nhầm mã kho hệ thống SẼ TỰ nhận ra và tự nội suy về đúng Mã Điểm của siêu thị đó (bản 12.24), báo lại sau khi nhập.',
+      '"Tên ST áp dụng" CHỈ để tham khảo lúc gõ file — KHÔNG lưu vào hệ thống, báo cáo/màn hình LUÔN hiện lại đúng tên thật từ "Ánh xạ Điểm - STK_ID" theo "Mã ST" đã nhập.',
+      'KHÔNG được trộn: 1 Mã hàng trong 1 chiến dịch CHỈ được khai TOÀN BỘ bằng "All" HOẶC TOÀN BỘ bằng Mã ST cụ thể (nhiều dòng, mỗi dòng 1 siêu thị) — không được vừa có dòng "All" vừa có dòng Mã ST cụ thể cho CÙNG 1 Mã hàng. Hệ thống sẽ báo lỗi và không nhập nếu trộn.',
+      '5 cột chỉ tiêu (SL/Doanh số/Lợi nhuận dự kiến, Tổng đầu tư, Đầu tư NCC) áp dụng cho đúng "Mã ST" của dòng đó — dòng "All" là CẢ CHUỖI, dòng Mã ST cụ thể là CHỈ siêu thị đó.'
     ]
   );
 }
@@ -206,12 +299,13 @@ async function buildPushSaleSkuTemplate() {
 async function buildPushSaleSkuExport(rows) {
   return buildWorkbook(
     'Ma hang',
-    SKU_FIELDS.map(f => f.label),
-    rows.map(r => [r.maHang, r.skuName, r.soLuongKeHoach, r.doanhThuKeHoach, r.loiNhuanKeHoach, r.tongDauTu, r.dauTuNcc])
+    TEMPLATE_EXPORT_HEADERS,
+    rows.map(r => [r.maDiem, r.tenSieuThi || '', r.maHang, r.skuName, r.soLuongKeHoach, r.doanhThuKeHoach, r.loiNhuanKeHoach, r.tongDauTu, r.dauTuNcc])
   );
 }
 
 module.exports = {
   parsePushSaleSkuFile, upsertPushSaleSkus,
-  buildPushSaleSkuTemplate, buildPushSaleSkuExport
+  buildPushSaleSkuTemplate, buildPushSaleSkuExport,
+  normalizeMaDiem, validateNoMixedMaDiem, ALL_STORES_SENTINEL
 };

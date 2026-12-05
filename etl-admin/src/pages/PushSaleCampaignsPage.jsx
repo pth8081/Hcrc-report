@@ -93,10 +93,12 @@ export default function PushSaleCampaignsPage() {
       <h1>Chiến dịch Push Sale</h1>
       <p>
         Mỗi chiến dịch Push Sale cần 1 file Excel (admin tự chuẩn bị) liệt kê các mã hàng tham gia
-        + chỉ tiêu CẢ CHUỖI (SL/Doanh số/Lợi nhuận dự kiến, Tổng đầu tư, Đầu tư NCC). Ngành hàng và
-        số liệu THỰC TẾ (M/M-1/N-1) KHÔNG upload ở đây — báo cáo "Báo cáo Push Sale" (menu "Báo cáo
-        Mua hàng") tự suy ra/tính từ dữ liệu bán hàng đã đồng bộ theo đúng khoảng ngày chọn lúc xem
-        báo cáo.
+        + chỉ tiêu (SL/Doanh số/Lợi nhuận dự kiến, Tổng đầu tư, Đầu tư NCC) — CẢ CHUỖI (cột "Mã ST"
+        = "All") hoặc theo TỪNG siêu thị (cột "Mã ST" = 1 Mã Điểm cụ thể, xem trang "Ánh xạ Điểm -
+        STK_ID" — KHÔNG được trộn "All" và Mã Điểm cụ thể cho cùng 1 mã hàng, xem chi tiết ở "Hướng
+        dẫn" trong file mẫu). Ngành hàng và số liệu THỰC TẾ (M/M-1/N-1) KHÔNG upload ở đây — báo cáo
+        "Báo cáo Push Sale" (menu "Báo cáo Mua hàng") tự suy ra/tính từ dữ liệu bán hàng đã đồng bộ
+        theo đúng khoảng ngày chọn lúc xem báo cáo (có thể lọc thêm theo siêu thị).
       </p>
       {error && <div className="form-error"><p>{error}</p></div>}
 
@@ -277,6 +279,12 @@ function SkuPanel({ campaignId, isActive }) {
       {importResult && (
         <div className="import-result">
           <p>✅ Đã thêm mới {importResult.inserted}, cập nhật {importResult.updated} dòng.</p>
+          {importResult.autoMapped?.length > 0 && (
+            <>
+              <p>ℹ️ Đã tự động nội suy {importResult.autoMapped.length} dòng gõ mã kho (STK_ID) sang đúng Mã Điểm:</p>
+              <ul>{importResult.autoMapped.map((e, i) => <li key={i}>{e}</li>)}</ul>
+            </>
+          )}
           {importResult.rowErrors?.length > 0 && (
             <>
               <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
@@ -288,6 +296,7 @@ function SkuPanel({ campaignId, isActive }) {
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
+          { key: 'tenSieuThi', label: 'Siêu thị' },
           { key: 'skuName', label: 'Tên hàng (dự phòng)' },
           { key: 'soLuongKeHoach', label: 'SL dự kiến bán' },
           { key: 'doanhThuKeHoach', label: 'Doanh số dự kiến' },

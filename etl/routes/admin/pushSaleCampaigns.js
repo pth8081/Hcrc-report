@@ -16,8 +16,10 @@ const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
   parsePushSaleSkuFile, upsertPushSaleSkus,
-  buildPushSaleSkuTemplate, buildPushSaleSkuExport
+  buildPushSaleSkuTemplate, buildPushSaleSkuExport,
+  validateNoMixedMaDiem, ALL_STORES_SENTINEL
 } = require('../../lib/pushSaleImport');
+const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -26,6 +28,79 @@ const POOL = 'DWH_PROMO_IMPORTER';
 
 function sanitizeFileNamePart(name) {
   return String(name).replace(/[\\/:*?"<>|]/g, '-');
+}
+
+// AMBIGUOUS_STK — sentinel đánh dấu 1 mã kho (so KHÔNG phân biệt hoa/
+// thường) trỏ về >1 mã Điểm KHÁC NHAU — xem loadDiemStkLookup() bên dưới.
+const AMBIGUOUS_STK = Symbol('ambiguous-stk');
+
+// loadDiemStkLookup — ĐÚNG pool 'ADMIN' (etl.DiemStkMapping KHÔNG nằm trong
+// DWH_PROMO_IMPORTER — xem routes/admin/diemStkMapping.js). Trả về
+// { byMaDiem, byStk } — 2 Map tra cứu KHÔNG phân biệt hoa/thường, value
+// LUÔN giữ case THẬT {maDiem, tenSieuThi} đang lưu trong "Ánh xạ Điểm -
+// STK_ID":
+//   - byMaDiem: khoá = Mã Điểm viết HOA.
+//   - byStk: khoá = mã kho (STK_ID, CẢ MaStkCu VÀ MaStkMoi) viết HOA — bản
+//     12.24, theo yêu cầu người dùng: "tất cả match với mã STK, kể cả họ
+//     gửi mã kho thì bạn match luôn vào, tự động match vào mã điểm" — admin
+//     nghiệp vụ gửi file đôi khi dán NHẦM mã kho (STK_ID) thay vì Mã Điểm
+//     vào cột "Mã ST" (xem resolveMaDiemRows() bên dưới) — hệ thống TỰ
+//     NỘI SUY về đúng Mã Điểm của siêu thị đó thay vì chặn hẳn, SỬA LỖI
+//     THAY người dùng. Mã kho trùng ở 2 mã Điểm khác nhau SAU KHI quy về
+//     HOA (vd "abc1" ở mã Điểm A, "ABC1" ở mã Điểm B — hiếm, lỗi khai tay)
+//     KHÔNG được `findDuplicateStkIds` ở routes/admin/diemStkMapping.js
+//     bắt (hàm đó so khớp PHÂN BIỆT hoa/thường — SỬA LỖI THẬT phát hiện
+//     qua review độc lập: comment bản đầu ghi NHẦM là "đã bị chặn" rồi
+//     ghi đè im lặng, có thể gán NHẦM mã hàng sang siêu thị khác mà không
+//     ai biết) — đánh dấu AMBIGUOUS_STK, resolveMaDiemRows() coi như
+//     KHÔNG khớp (an toàn hơn đoán sai 1 trong 2 mã Điểm).
+async function loadDiemStkLookup() {
+  const adminPool = await getPool('ADMIN');
+  const result = await adminPool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi, TenSieuThi FROM etl.DiemStkMapping WHERE IsActive = 1');
+  const byMaDiem = new Map();
+  const byStk = new Map();
+  for (const r of result.recordset) {
+    const maDiem = String(r.MaDiem).trim();
+    const info = { maDiem, tenSieuThi: r.TenSieuThi };
+    byMaDiem.set(maDiem.toUpperCase(), info);
+    for (const stkRaw of [...parseStkList(r.MaStkCu), ...parseStkList(r.MaStkMoi)]) {
+      const stk = stkRaw.toUpperCase();
+      const existing = byStk.get(stk);
+      if (existing === undefined) byStk.set(stk, info);
+      else if (existing !== AMBIGUOUS_STK && existing.maDiem !== maDiem) byStk.set(stk, AMBIGUOUS_STK);
+    }
+  }
+  return { byMaDiem, byStk };
+}
+
+// resolveMaDiemRows — với MỖI dòng (trừ 'ALL', giữ nguyên): thử khớp "Mã
+// ST" như 1 MÃ ĐIỂM trước (ghi đè về ĐÚNG case chuẩn); KHÔNG khớp -> thử
+// khớp như 1 MÃ KHO (STK_ID, bản 12.24 — xem chú thích loadDiemStkLookup())
+// và TỰ NỘI SUY về đúng Mã Điểm của siêu thị đó (ghi đè LUÔN, không chỉ
+// báo lỗi); KHÔNG khớp CẢ 2 kiểu, HOẶC khớp mã kho nhưng AMBIGUOUS_STK ->
+// đẩy vào danh sách `invalid` (so khớp/dedup KHÔNG phân biệt hoa/thường,
+// giữ case gốc admin gõ để hiện lại cho dễ đối chiếu), nơi gọi tự chặn.
+// `autoMapped` — mô tả CÁC dòng đã tự nội suy từ mã kho, trả về cho admin
+// biết hệ thống đã tự sửa gì (minh bạch, không âm thầm đổi dữ liệu mà
+// không ai biết).
+function resolveMaDiemRows(rows, diemLookup) {
+  const invalid = [];
+  const seenInvalid = new Set();
+  const autoMapped = [];
+  for (const r of rows) {
+    if (r.maDiem === ALL_STORES_SENTINEL) continue;
+    const upper = r.maDiem.toUpperCase();
+    const byDiem = diemLookup.byMaDiem.get(upper);
+    if (byDiem) { r.maDiem = byDiem.maDiem; continue; }
+    const byStk = diemLookup.byStk.get(upper);
+    if (byStk && byStk !== AMBIGUOUS_STK) {
+      autoMapped.push(`Mã hàng "${r.maHang}": mã kho "${r.maDiem}" -> Mã Điểm "${byStk.maDiem}"${byStk.tenSieuThi ? ` (${byStk.tenSieuThi})` : ''}`);
+      r.maDiem = byStk.maDiem;
+      continue;
+    }
+    if (!seenInvalid.has(upper)) { invalid.push(r.maDiem); seenInvalid.add(upper); }
+  }
+  return { invalid, autoMapped };
 }
 
 async function loadCampaignActiveStatus(pool, campaignId) {
@@ -149,12 +224,17 @@ router.delete('/:id', async (req, res, next) => {
 router.get('/:id/skus', async (req, res, next) => {
   try {
     const pool = await getPool(POOL);
-    const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-      SELECT Id, MaHang, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedAt, ImportedBy
-      FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang
-    `);
+    const [result, { byMaDiem }] = await Promise.all([
+      pool.request().input('campaignId', sql.Int, req.params.id).query(`
+        SELECT Id, MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedAt, ImportedBy
+        FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+      `),
+      loadDiemStkLookup()
+    ]);
     res.json(result.recordset.map(r => ({
       id: r.Id, maHang: r.MaHang, skuName: r.SkuName,
+      maDiem: r.MaDiem,
+      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? 'Tất cả siêu thị' : (byMaDiem.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),
       soLuongKeHoach: r.SoLuongKeHoach, doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach,
       tongDauTu: r.TongDauTu, dauTuNcc: r.DauTuNcc,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
@@ -167,12 +247,17 @@ router.get('/:id/skus/export', async (req, res, next) => {
     const pool = await getPool(POOL);
     const campaign = await pool.request().input('id', sql.Int, req.params.id).query('SELECT Name FROM dwh.PushSaleCampaigns WHERE Id = @id');
     if (!campaign.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
-    const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-      SELECT MaHang, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc
-      FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang
-    `);
+    const [result, { byMaDiem }] = await Promise.all([
+      pool.request().input('campaignId', sql.Int, req.params.id).query(`
+        SELECT MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc
+        FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+      `),
+      loadDiemStkLookup()
+    ]);
     const rows = result.recordset.map(r => ({
-      maHang: r.MaHang, skuName: r.SkuName, soLuongKeHoach: r.SoLuongKeHoach,
+      maHang: r.MaHang, maDiem: r.MaDiem,
+      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? '' : (byMaDiem.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),
+      skuName: r.SkuName, soLuongKeHoach: r.SoLuongKeHoach,
       doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach,
       tongDauTu: r.TongDauTu, dauTuNcc: r.DauTuNcc
     }));
@@ -203,14 +288,74 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     const { rows, rowErrors } = parsed;
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
 
+    // Validate + TỰ NỘI SUY "Mã ST" (bản 12.24, theo yêu cầu người dùng) —
+    // khớp như Mã Điểm trước; KHÔNG khớp thì thử khớp như MÃ KHO (STK_ID)
+    // và TỰ dịch về đúng Mã Điểm của siêu thị đó (xem chú thích đầy đủ
+    // resolveMaDiemRows()/loadDiemStkLookup()) — KHÔNG khớp CẢ 2 kiểu mới
+    // chặn hẳn (lỗi cấu hình thật, cùng tinh thần diemStkMapping.js: dễ
+    // cộng nhầm/thiếu doanh thu nếu chỉ bỏ qua đúng dòng lỗi).
+    const diemLookup = await loadDiemStkLookup();
+    const { invalid: invalidMaDiem, autoMapped } = resolveMaDiemRows(rows, diemLookup);
+    if (invalidMaDiem.length) {
+      return res.status(400).json({
+        error: `"Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID", hoặc chữ "All"`,
+        rowErrors
+      });
+    }
+    // Sau khi khớp/nội suy, 2 dòng gõ KHÁC NHAU (vd 1 dòng gõ Mã Điểm, 1
+    // dòng gõ mã kho của CHÍNH siêu thị đó) có thể quy về CÙNG 1 Mã Điểm —
+    // parsePushSaleSkuFile() chỉ phát hiện trùng dựa trên chuỗi gõ NGUYÊN
+    // VĂN (chưa nội suy), nên KHÔNG bắt được trường hợp này — chặn HẲN ở
+    // đây (không rõ dòng nào mới đúng ý admin).
+    const seenAfterResolve = new Map();
+    const dupeAfterResolve = [];
+    for (const r of rows) {
+      const key = `${r.maHang}\u0000${r.maDiem}`;
+      if (seenAfterResolve.has(key)) dupeAfterResolve.push(`${r.maHang} / ${r.maDiem}`);
+      seenAfterResolve.set(key, true);
+    }
+    if (dupeAfterResolve.length) {
+      return res.status(400).json({
+        error: `Trùng Mã hàng + Mã ST sau khi quy về đúng Mã Điểm (có thể do 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho của CHÍNH siêu thị đó): ${[...new Set(dupeAfterResolve)].join(', ')}`,
+        rowErrors
+      });
+    }
+
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);
     if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
     if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
 
+    // Quy tắc KHÔNG TRỘN: ghép trạng thái Mã ST ĐANG CÓ trong DB của đúng
+    // các Mã hàng xuất hiện trong file mới + Mã ST sắp nhập — không được
+    // vừa có "All" vừa có Mã ST cụ thể cho CÙNG 1 Mã hàng (xem chú thích
+    // đầy đủ lib/pushSaleImport.js:validateNoMixedMaDiem).
+    const maHangList = [...new Set(rows.map(r => r.maHang))];
+    const existingRows = maHangList.length
+      ? await pool.request().input('campaignId', sql.Int, req.params.id).query(`
+          SELECT MaHang, MaDiem FROM dwh.PushSaleCampaignSkus
+          WHERE CampaignId = @campaignId AND MaHang IN (${maHangList.map(m => `N'${String(m).replace(/'/g, "''")}'`).join(',')})
+        `)
+      : { recordset: [] };
+    const existingMaDiemByMaHang = new Map();
+    for (const r of existingRows.recordset) {
+      if (!existingMaDiemByMaHang.has(r.MaHang)) existingMaDiemByMaHang.set(r.MaHang, new Set());
+      existingMaDiemByMaHang.get(r.MaHang).add(r.MaDiem);
+    }
+    const mixErrors = validateNoMixedMaDiem(rows, existingMaDiemByMaHang);
+    if (mixErrors.length) {
+      return res.status(400).json({ error: mixErrors.join(' \n'), rowErrors });
+    }
+
     const result = await upsertPushSaleSkus(pool, Number(req.params.id), rows, req.admin.username);
-    await logAction(req, { module: 'Chiến dịch Push Sale', actionType: 'NHAP_SKU_PUSHSALE', targetObject: `Campaign ${req.params.id}`, description: `Nhập file mã hàng Push Sale: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng` });
-    res.json({ ...result, rowErrors });
+    await logAction(req, {
+      module: 'Chiến dịch Push Sale', actionType: 'NHAP_SKU_PUSHSALE', targetObject: `Campaign ${req.params.id}`,
+      description: `Nhập file mã hàng Push Sale: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng${autoMapped.length ? `; tự nội suy ${autoMapped.length} dòng từ mã kho sang Mã Điểm` : ''}`
+    });
+    // autoMapped (bản 12.24) — trả về cho admin biết RÕ hệ thống đã tự sửa
+    // gì (minh bạch, không âm thầm đổi "Mã ST" admin gõ mà không ai biết) —
+    // etl-admin hiện cảnh báo riêng, KHÁC `rowErrors` (đây KHÔNG phải lỗi).
+    res.json({ ...result, rowErrors, autoMapped });
   } catch (err) { next(err); }
 });
 

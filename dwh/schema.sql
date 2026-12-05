@@ -479,6 +479,28 @@ BEGIN
 END
 GO
 
+-- StkId (bản 12.23, theo yêu cầu nghiệp vụ mua hàng — báo cáo Push Sale cần
+-- lọc "Thực đạt" theo từng siêu thị) — STK_ID thô đã có sẵn trong Dimensions
+-- của domain `doanhthu_sku_nganhhang` (xem dimensionColumns ở
+-- etl/scripts/seedDoanhThuSkuNganhHangSync.js, KHÔNG cần đổi VIEW/ETL) —
+-- Cột computed-không-PERSISTED + index, ĐÚNG mẫu MaKho ở trên, để
+-- lib/pushSaleCore.js lọc theo mã kho KHÔNG qua JSON_VALUE() không SARGable
+-- trong WHERE (lỗi hiệu năng thật đã gặp nhiều lần — xem bản 9.95/10.3/
+-- 11.38/11.50/11.51). Map STK_ID → Mã Điểm (đơn vị lọc thật người dùng
+-- chọn) vẫn làm ở tầng ứng dụng qua etl.DiemStkMapping, KHÔNG làm trong VIEW.
+IF COL_LENGTH('dwh.ReportFacts', 'StkId') IS NULL
+BEGIN
+    ALTER TABLE dwh.ReportFacts
+      ADD StkId AS CAST(JSON_VALUE(Dimensions, '$.STK_ID') AS NVARCHAR(50));
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReportFacts_StkId' AND object_id = OBJECT_ID('dwh.ReportFacts'))
+BEGIN
+    CREATE INDEX IX_ReportFacts_StkId ON dwh.ReportFacts (StkId) INCLUDE (Domain, EventDate)
+      WITH (SORT_IN_TEMPDB = ON);
+END
+GO
+
 -- IX_ReportFacts_LoaiGiaoDich_MaKho_MaDiem_MaHangHienThi (bản 11.70) —
 -- loadLatestReceivedDateByEntity() giờ PARTITION BY (MaKho, MaDiem,
 -- MaHangHienThi) thay vì (MaDiem, MaHangHienThi) — index composite CŨ
@@ -672,6 +694,15 @@ BEGIN
         -- `doanhthu_sku_nganhhang` qua CẢ 2 cột MaHang/MaHangHienThi (mirror
         -- lib/brgWeeklyPostCore.js:fetchActualSales, bản 11.49/11.50).
         MaHang           NVARCHAR(50)  NOT NULL,
+        -- MaDiem (bản 12.23, theo yêu cầu nghiệp vụ mua hàng — chỉ tiêu Push
+        -- Sale giờ có thể khai RIÊNG theo từng siêu thị) — BẮT BUỘC là Mã
+        -- Điểm thật (etl.DiemStkMapping.MaDiem, validate ở etl/lib/pushSaleImport.js),
+        -- KHÔNG BAO GIỜ là mã kho/STK_ID thô (1 siêu thị có thể có NHIỀU mã
+        -- kho — xem CLAUDE.md mục "Tên hiển thị... PHẢI lấy từ đúng bảng danh
+        -- mục nguồn"). Sentinel 'ALL' = chỉ tiêu CẢ CHUỖI cho mã hàng này
+        -- (hành vi cũ, mặc định — KHÔNG được trộn 'ALL' và mã điểm cụ thể
+        -- trong cùng 1 Mã hàng/chiến dịch, validate ở tầng import).
+        MaDiem           NVARCHAR(10)  NOT NULL CONSTRAINT DF_PushSaleCampaignSkus_MaDiem DEFAULT 'ALL',
         SkuName          NVARCHAR(300) NULL,
         SoLuongKeHoach   DECIMAL(18,3) NULL,
         DoanhThuKeHoach  DECIMAL(18,2) NULL,
@@ -680,11 +711,33 @@ BEGIN
         DauTuNcc         DECIMAL(18,2) NULL,
         ImportedAt       DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
         ImportedBy       NVARCHAR(50)  NULL,
-        CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang UNIQUE (CampaignId, MaHang),
+        CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem UNIQUE (CampaignId, MaHang, MaDiem),
         CONSTRAINT FK_PushSaleCampaignSkus_Campaign FOREIGN KEY (CampaignId)
             REFERENCES dwh.PushSaleCampaigns (Id)
     );
     CREATE INDEX IX_PushSaleCampaignSkus_Campaign ON dwh.PushSaleCampaignSkus (CampaignId);
+END
+GO
+
+-- Migrate đã deploy TRƯỚC bản 12.23 (bảng đã tồn tại, chưa có cột MaDiem) —
+-- thêm cột với DEFAULT 'ALL' (= coi mọi dòng cũ là "cả chuỗi", ĐÚNG hành vi
+-- hiện tại của chúng trước khi có tính năng này), rồi đổi lại UNIQUE
+-- constraint từ (CampaignId, MaHang) sang (CampaignId, MaHang, MaDiem).
+IF COL_LENGTH('dwh.PushSaleCampaignSkus', 'MaDiem') IS NULL
+BEGIN
+    ALTER TABLE dwh.PushSaleCampaignSkus
+      ADD MaDiem NVARCHAR(10) NOT NULL CONSTRAINT DF_PushSaleCampaignSkus_MaDiem DEFAULT 'ALL' WITH VALUES;
+END
+GO
+IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_PushSaleCampaignSkus_Campaign_MaHang' AND parent_object_id = OBJECT_ID('dwh.PushSaleCampaignSkus'))
+BEGIN
+    ALTER TABLE dwh.PushSaleCampaignSkus DROP CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang;
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem' AND parent_object_id = OBJECT_ID('dwh.PushSaleCampaignSkus'))
+BEGIN
+    ALTER TABLE dwh.PushSaleCampaignSkus
+      ADD CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem UNIQUE (CampaignId, MaHang, MaDiem);
 END
 GO
 
