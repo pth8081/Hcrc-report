@@ -14,6 +14,33 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.26 — SỬA LỖI THẬT: xuất Excel/PDF báo cáo/Dashboard nhiều dòng báo "Failed to fetch"
+
+**Bối cảnh**: xem VERSION.md mục 12.26 — KHÔNG đổi schema CSDL. Cần đổi
+CẢ code (Node) VÀ hạ tầng (Nginx) — thiếu 1 trong 2 bên thì bên còn lại
+vẫn cắt kết nối trước, lỗi KHÔNG hết hoàn toàn.
+
+**Các bước**:
+1. `git pull origin main`.
+2. Áp lại nội dung MỚI của `deploy/nginx.conf` vào file cấu hình Nginx
+   thật trên server (thêm 1 `location` riêng cho 5 route export, timeout
+   600s) — rồi:
+   ```
+   nginx -t && systemctl reload nginx
+   ```
+3. `pm2 restart hcrc-rp-server` (nạp `routes/reports.js`/`routes/dashboards.js`
+   mới — middleware `extendExportTimeout`).
+4. Không cần build lại `rp-user` (không đổi gì ở frontend), không cần
+   restart etl/api-server.
+
+**Kiểm tra**: mở 1 báo cáo nhiều dòng từng báo lỗi (vd Doanh thu ngành
+hàng/Mã hàng, chọn khoảng thời gian dài) → bấm "Xuất Excel" → chờ xong
+bình thường (có thể vài phút với dữ liệu rất nhiều), KHÔNG còn báo lỗi
+mạng giữa chừng. Thử lại với 1 Dashboard có nhiều Ô cùng lúc → "Xuất
+Excel" toàn bộ Dashboard cũng phải xong bình thường.
+
+---
+
 ## 12.25 — SỬA LỖI THẬT: tài khoản "Siêu Thị" chưa gán "Phạm vi dữ liệu" xem được Toàn bộ + đổi nhãn "giao dịch" → "voucher"
 
 **Bối cảnh**: xem VERSION.md mục 12.25 — ĐỔI SCHEMA (`app.Users` thêm cột

@@ -52,6 +52,45 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.26 — SỬA LỖI THẬT: xuất Excel/PDF báo cáo/Dashboard nhiều dòng báo "Failed to fetch"
+
+**Phát hiện qua người dùng** — xuất Excel 1 số báo cáo nhiều dòng (Doanh
+thu ngành hàng/Mã hàng, và các báo cáo khác cùng cơ chế) báo lỗi mạng
+giữa chừng ("Failed to fetch"), dù backend vẫn đang xử lý bình thường —
+xác nhận đây là lỗi CHUNG của CƠ CHẾ xuất file khi dữ liệu nhiều, không
+phải lỗi riêng 1 báo cáo.
+
+**Nguyên nhân thật**: cả 2 tầng đều có mốc timeout CHUNG, thấp hơn thời
+gian thật cần để dựng file khi dữ liệu nhiều — Nginx (`location /api/`
+dùng chung `proxy_read_timeout` mặc định thấp) VÀ Node (`server.timeout`
+120s ở `rp-server/server.js`) — bên nào chạm mốc trước sẽ cắt kết nối
+giữa chừng trước, phía trình duyệt chỉ thấy lỗi mạng chung.
+
+**Đã sửa**:
+- `deploy/nginx.conf` — thêm 1 `location` riêng (regex, khớp đúng 5 route
+  export: báo cáo `export`/`export-month`/`export-sheets`, dashboard
+  `export`/`realtime-compare/export`) với `proxy_read_timeout`/
+  `proxy_send_timeout` 600s — theo ĐÚNG mốc đã dùng từ trước cho "Nhập
+  hàng loạt" (`location ~ ^/admin/(sync-jobs|data-sources)/import$`).
+- `rp-server/routes/reports.js`/`routes/dashboards.js` — middleware
+  `extendExportTimeout()` gắn vào ĐÚNG 5 route export, nâng
+  `req.setTimeout()` lên 10 phút cho riêng request export đó — không cần
+  tự "trả lại" timeout mặc định sau khi response xong: đã tự kiểm chứng
+  bằng thực nghiệm Node (`http.Agent` keep-alive, log ID socket) rằng
+  Node TỰ áp lại đúng `server.timeout` mặc định cho MỖI request mới trên
+  1 socket Nginx↔Node tái sử dụng (`upstream hcrc_rp_server { keepalive
+  32; }`), bất kể request trước đó tự đặt timeout riêng gì — không có lỗ
+  hổng "rò rỉ timeout" sang request khác như 1 lần nghi ngờ qua review độc
+  lập trước đó (đã thử thêm logic trả lại rồi tự gỡ bỏ sau khi kiểm chứng
+  tiền đề đó sai).
+
+**Không đổi schema CSDL.** Chỉ cần: `git pull` + áp lại `deploy/nginx.conf`
+(`nginx -t && systemctl reload nginx`) + `pm2 restart` service rp-server.
+
+Review độc lập bằng `/code-review` 2 lượt (lượt cuối sạch, không còn lỗi
+thật) trước khi merge, theo đúng quy ước "merge xong chủ động gửi hướng
+dẫn triển khai ngay trong chat".
+
 ## 12.25 — SỬA LỖI THẬT: tài khoản "Siêu Thị" chưa được Admin tự tay gán "Phạm vi dữ liệu" xem được TOÀN BỘ dữ liệu mọi siêu thị + đổi nhãn "giao dịch" → "voucher" ở Báo cáo thu hồi Voucher
 
 **Phát hiện qua người dùng** — test account "test-ch" (Department "Cửa
