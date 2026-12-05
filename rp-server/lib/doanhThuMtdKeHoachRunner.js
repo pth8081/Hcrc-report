@@ -302,15 +302,27 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
     const lastMonth = lastMonthMap.get(maDiem);
     const nganhHang = nganhHangByMaDiem.get(maDiem);
 
-    const hasThucDat = Object.prototype.hasOwnProperty.call(actualRow.measures, 'DoanhThu');
-    const thucDatTong = hasThucDat ? actualRow.measures.DoanhThu : null;
+    // SỬA LỖI THẬT (bản 12.22, phát hiện qua báo cáo người dùng — "Thực
+    // đạt (MTD) — Tổng"/"(M-1)"/"(Y-1)" trống hoàn toàn dù domain
+    // `doanhthu_chinhanh` ĐÃ CÓ dữ liệu, xác nhận qua đối chiếu trực tiếp
+    // với 4 báo cáo "Doanh thu cuối ngày" — CÙNG domain, CÙNG ngày, vẫn ra
+    // số bình thường) — measure thật của domain `doanhthu_chinhanh` tên
+    // `doanhThu` (chữ thường, xem etl/scripts/seedLdtdHcrcSync.js:
+    // measureColumns), KHÔNG PHẢI `DoanhThu` (chữ hoa, đúng quy ước của
+    // domain KHÁC `doanhthu_nganhhang` — xem NGANHHANG_MEASURE_KEYS/
+    // nganhHang.DoanhThuBanLe bên dưới, ĐÚNG, không đổi) — 2 domain dùng 2
+    // quy ước viết hoa measure KHÁC NHAU, dễ nhầm lẫn. `hasOwnProperty`
+    // kiểm tra SAI TÊN KHOÁ nên LUÔN trả `false`, khiến 3 cột này trống ở
+    // MỌI báo cáo/MỌI kỳ, không phải lỗi dữ liệu/ETL.
+    const hasThucDat = Object.prototype.hasOwnProperty.call(actualRow.measures, 'doanhThu');
+    const thucDatTong = hasThucDat ? actualRow.measures.doanhThu : null;
     const dangDong = !!target && target.TrangThai === 'DaDong';
     const hasChiTieu = !!target && !dangDong && target.ChiTieuDoanhThu !== undefined;
     const chiTieuTong = hasChiTieu ? target.ChiTieuDoanhThu : null;
-    const hasLastYear = !!lastYear && Object.prototype.hasOwnProperty.call(lastYear.measures, 'DoanhThu');
-    const thucDatCungKyNamTruoc = hasLastYear ? lastYear.measures.DoanhThu : null;
-    const hasLastMonth = !!lastMonth && Object.prototype.hasOwnProperty.call(lastMonth.measures, 'DoanhThu');
-    const thucDatThangTruoc = hasLastMonth ? lastMonth.measures.DoanhThu : null;
+    const hasLastYear = !!lastYear && Object.prototype.hasOwnProperty.call(lastYear.measures, 'doanhThu');
+    const thucDatCungKyNamTruoc = hasLastYear ? lastYear.measures.doanhThu : null;
+    const hasLastMonth = !!lastMonth && Object.prototype.hasOwnProperty.call(lastMonth.measures, 'doanhThu');
+    const thucDatThangTruoc = hasLastMonth ? lastMonth.measures.doanhThu : null;
 
     if (!hasThucDat && !hasChiTieu) continue; // mã Điểm chưa có dữ liệu Thực đạt lẫn Chỉ tiêu trong kỳ này -- bỏ qua, không hiện dòng trống.
 
