@@ -14,6 +14,43 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.27 — Push Sale "Số lượng"/"Y-1" + sửa lỗi tính gấp đôi khi job Live/Lịch sử chồng lấn
+
+**Bối cảnh**: xem VERSION.md mục 12.27. KHÔNG đổi schema CSDL. Việc 1
+(DBA tạo VIEW Lịch sử) PHẢI làm TRƯỚC việc 2 (chạy --with-history).
+
+**Các bước**:
+1. (Nếu chưa làm — sửa "Số lượng" = 0) Chạy lại
+   `node etl/scripts/seedDoanhThuSkuNganhHangSync.js` rồi
+   `node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm`
+   (xem hướng dẫn chi tiết đã gửi riêng khi phát hiện lỗi này).
+2. DBA chạy Script B trong "deploy/VIEW DSMART16 (trung tâm)/Thiết lập
+   VIEW Doanh thu theo Mã hàng-Ngành hàng (Script A+B, DSMART16 +
+   DSMART16_EOM).sql" trên CSDL `DSMART16_EOM`.
+3. `git pull origin main`.
+4. `node etl/scripts/seedDoanhThuSkuNganhHangSync.js --with-history`
+   (thư mục `etl/`) — tạo job đồng bộ Lịch sử.
+5. `node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm` —
+   reset watermark CẢ 2 job (Live + Lịch sử) để quét lại từ đầu, lấy dữ
+   liệu Y-1.
+6. `pm2 restart hcrc-rp-server` (nạp `lib/reportEngine.js`/
+   `lib/adhocReportEngine.js`/`lib/pushSaleCore.js`/
+   `lib/brgWeeklyPostCore.js`/`lib/phuHangCoreRunner.js`/
+   `lib/reportFactsHelpers.js`/`lib/compositeReportRunner.js` mới).
+7. Restart `api-server` KHÔNG bắt buộc (đổi `api-server/lib/reportEngine.js`
+   chỉ thêm cờ tuỳ chọn, mặc định tắt — nhưng restart luôn cho nhất quán
+   nếu tiện).
+
+**Kiểm tra**: mở báo cáo Push Sale 1 chiến dịch có dữ liệu → "Số lượng"
+khác 0 ở M/M-1; với chiến dịch có khoảng ngày cách đây >1 năm → "Y-1"
+cũng phải có số liệu khác 0 (sau khi job Lịch sử quét xong — theo dõi
+etl-admin → Log, domain nhiều dòng có thể mất lâu). Mở lại báo cáo "Doanh
+thu theo ngành hàng - theo mã hàng"/BRG Weekly Post/"Phủ hàng Core" — số
+liệu KHÔNG được tăng gấp đôi so với trước khi deploy (đối chiếu 1 ngày cụ
+thể trong 40 ngày gần nhất).
+
+---
+
 ## 12.26 — SỬA LỖI THẬT: xuất Excel/PDF báo cáo/Dashboard nhiều dòng báo "Failed to fetch"
 
 **Bối cảnh**: xem VERSION.md mục 12.26 — KHÔNG đổi schema CSDL. Cần đổi

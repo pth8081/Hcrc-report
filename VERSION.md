@@ -52,6 +52,51 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.27 — Push Sale "Số lượng"/"Y-1" trống + SỬA LỖI THẬT tính gấp đôi khi job Live/Lịch sử chồng lấn
+
+**Phát hiện qua người dùng** — báo cáo Push Sale: cột "Số lượng" (SL) = 0
+dù "Doanh số"/"Lợi nhuận" đúng; cột "Y-1" (cùng kỳ năm trước) trống HOÀN
+TOÀN dù đã chạy resync lịch sử.
+
+**Nguyên nhân 1 — "Số lượng" = 0**: cột `SoLuongBanLe` thêm vào VIEW từ
+bản 11.65, nhưng job đồng bộ sống trên production chưa được chạy lại
+`seedDoanhThuSkuNganhHangSync.js` nên cấu hình cột lưu trong
+`etl.SyncJobs.MeasureColumnsJson` vẫn là bản CŨ (thiếu `SoLuongBanLe`) —
+đã xác nhận bằng SQL thật trên production. Khắc phục qua thao tác của
+người dùng (chạy lại seed + resync), không cần sửa code.
+
+**Nguyên nhân 2 — "Y-1" trống**: domain `doanhthu_sku_nganhhang` (bản
+10.41) CHỈ làm "Phase 1 — Live", CHƯA làm "Lịch sử (DSMART16_EOM)" — "DSMART16
+- Live" chỉ giữ dữ liệu gần đây, không có dữ liệu "năm trước". **Đã sửa**:
+thêm Script B (VIEW tương đương trên `DSMART16_EOM`, UNION ALL ~93 bảng
+`STRANS_YYYYMM`/`STRANS_EOM`, JOIN chéo `DSMART16.dbo.SKU_DEF`/`DEPTLIST`)
++ cờ `--with-history` cho `etl/scripts/seedDoanhThuSkuNganhHangSync.js` —
+mirror đúng mẫu `seedNganhHangSync.js --with-history` đã có.
+
+**SỬA LỖI THẬT phát hiện qua review độc lập (3 vòng)** — thêm job Lịch sử
+khiến domain này LẦN ĐẦU có 2 SourceSystem (Live + Lịch sử) chồng lấn
+ngày đồng bộ (vùng đệm EOM ~40 ngày gần nhất) — dwh.ReportFacts cho phép 2
+dòng cùng (EntityCode,EventDate) khác SourceSystem, SUM/cộng dồn trần sẽ
+TÍNH GẤP ĐÔI đúng những ngày chồng lấn. Đã sửa ĐỦ mọi nơi đọc domain này:
+- `lib/reportEngine.js`/`api-server/lib/reportEngine.js` — CTE
+  `ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY
+  SyncedAt DESC)` qua cờ tuỳ chọn `definition.dedupeOverlapSync` (tránh
+  chậm `compositeReportRunner.js` phân trang domain khác không cần).
+- `lib/adhocReportEngine.js` ("Báo cáo tự do") — cùng kỹ thuật, áp dụng
+  vô điều kiện (không nằm trong vòng lặp phân trang).
+- `lib/pushSaleCore.js`/`lib/brgWeeklyPostCore.js`/`lib/phuHangCoreRunner.js`
+  (qua `reportFactsHelpers.js:loadSumOnDate`/`loadSumOverRange`) — khử
+  trùng ở tầng JS/SQL trước khi cộng dồn.
+
+An toàn cho MỌI domain khác (chỉ có 1 SourceSystem) — khoá UNIQUE
+(SourceSystem,Domain,EntityCode,EventDate) đảm bảo không bao giờ có 2
+dòng trùng, nên các sửa đổi trên là NO-OP, không đổi kết quả nào đã có.
+
+**Không đổi schema CSDL.** Cần: DBA chạy Script B trên `DSMART16_EOM`, rồi
+`node etl/scripts/seedDoanhThuSkuNganhHangSync.js --with-history` +
+`node etl/scripts/resyncDoanhThuSkuNganhHangWatermark.js --confirm` +
+`git pull` + `pm2 restart hcrc-rp-server`.
+
 ## 12.26 — SỬA LỖI THẬT: xuất Excel/PDF báo cáo/Dashboard nhiều dòng báo "Failed to fetch"
 
 **Phát hiện qua người dùng** — xuất Excel 1 số báo cáo nhiều dòng (Doanh
