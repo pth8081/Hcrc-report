@@ -21,6 +21,7 @@ const { sql } = require('../db');
 const { loadDiemStkMapping, remapRowsToDiem } = require('./diemStkMapping');
 const { loadHubMaDiemSet } = require('./hubStores');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
+const { DEDUP_PARTITION_KEY } = require('./reportEngine');
 
 const NHAPHANG_DOMAIN = 'nhaphang_chinhanh';
 const DON_DAT_HANG_DOMAIN = 'don_dat_hang';
@@ -112,7 +113,7 @@ async function fetchChoGiao(dwhPool, toDate) {
     .query(`
       WITH Deduped AS (
         SELECT EntityCode, EventDate, Dimensions, Measures,
-               ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+               ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
         FROM dwh.ReportFacts
         WHERE Domain = @domain AND EventDate >= @eventDateBound
       ),

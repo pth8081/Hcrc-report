@@ -128,7 +128,14 @@ khử trùng (EntityCode,EventDate) TRƯỚC khi lọc/cộng dồn (xem
 `lib/kehoachNhapHangCore.js:fetchChoGiao()`, cùng kỹ thuật
 `lib/reportEngine.js:DEDUP_PARTITION_KEY` đã sửa ở bản 12.27) — nếu KHÔNG
 khử trùng, "GT chờ giao" sẽ TÍNH GẤP ĐÔI cho những đơn rơi vào vùng đệm
-chồng lấn.
+chồng lấn. **Vòng 3 review độc lập** phát hiện bản ĐẦU `PARTITION BY
+EntityCode, EventDate` dùng thẳng cột gốc (KHÔNG qua CASE NULL-safe của
+`DEDUP_PARTITION_KEY`) — SQL Server coi MỌI dòng `EntityCode` NULL cùng 1
+nhóm, ROW_NUMBER() chỉ giữ 1 dòng/ngày cho TẤT CẢ đơn có `EntityCode`
+NULL (dữ liệu lịch sử cũ/lỗi), làm MẤT dữ liệu thật thay vì nhân đôi —
+sửa lại IMPORT trực tiếp hằng số `DEDUP_PARTITION_KEY` từ
+`lib/reportEngine.js` (không copy tay biểu thức) để tránh lệch nhau về
+sau nếu công thức NULL-safe đó đổi.
 
 **PHÁT HIỆN PHỤ, CHƯA SỬA Ở BẢN NÀY** — `lib/purchaseOrderRunner.js` (báo
 cáo "Đơn đặt hàng" hiện có) đọc CÙNG domain `don_dat_hang` nhưng KHÔNG có
