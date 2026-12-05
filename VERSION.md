@@ -52,6 +52,59 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.25 — SỬA LỖI THẬT: tài khoản "Siêu Thị" chưa được Admin tự tay gán "Phạm vi dữ liệu" xem được TOÀN BỘ dữ liệu mọi siêu thị + đổi nhãn "giao dịch" → "voucher" ở Báo cáo thu hồi Voucher
+
+**Phát hiện qua người dùng** — test account "test-ch" (Department "Cửa
+hàng 9 Lê Quý Đôn", khớp ĐÚNG tên siêu thị Mã Điểm 274 ở "Ánh xạ Điểm -
+STK_ID") vào xem "Báo cáo thu hồi Voucher" lại thấy dữ liệu của MỌI siêu
+thị. Người dùng xác nhận: Department đã được đồng bộ chính xác từ HCRC
+Workspace khớp đúng tên siêu thị, kỳ vọng hệ thống TỰ hiểu phạm vi —
+không cần Admin vào tay gán "Phạm vi dữ liệu" cho từng người.
+
+**Nguyên nhân thật**: `app.UserStoreAccess` (bảng quyết định phạm vi dữ
+liệu thật, đọc bởi `lib/permissions.js` rồi gắn vào `filterValues.__storeScope`
+cho MỌI báo cáo) KHÔNG hề được ghi gì khi đồng bộ HWS (`routes/users.js:
+POST /sync` chỉ ghi `FullName`/`Department`/`Position`/`WorkLocation`/...)
+— mặc định mọi tài khoản admin CHƯA tự tay gán ở trang "Người dùng" đều
+là "Toàn bộ". `resolveMaDiemForDepartment()` trước đây CHỈ dùng làm gợi ý
+hiển thị ở trang "Người dùng", không tầng nào áp dụng để lọc dữ liệu
+thật.
+
+**Đã sửa**: `lib/permissions.js:loadContext()` — khi `app.UserStoreAccess`
+CHƯA có dòng nào cho user (admin chưa tự tay gán) VÀ `WorkLocation = "Siêu
+Thị"`, tự suy `storeScope` từ `Department` qua `resolveMaDiemForDepartment()`
+đã có sẵn — áp dụng NGAY cho MỌI báo cáo dùng chung cơ chế `__storeScope`
+(Voucher, Mua hàng, Doanh thu...), không cần sửa từng báo cáo riêng lẻ.
+
+**Cờ mới `app.Users.StoreScopeManuallySet`** (phát hiện qua review độc
+lập) — phân biệt "Admin CHƯA BAO GIỜ đụng tới màn Phạm vi dữ liệu" (tự
+suy ĐÚNG ý muốn) với "Admin ĐÃ CHỦ ĐỘNG bỏ tick hết để trả về Toàn bộ
+tường minh" (2 trường hợp đều cho 0 dòng `UserStoreAccess` nếu không có
+cờ này) — BẬT ở MỌI lượt `PUT /users/:id/store-access`, bất kể `maDiems`
+rỗng hay không. Thiếu cờ này sẽ khiến quyết định "Toàn bộ" tường minh của
+Admin bị âm thầm ghi đè ngược lại về đúng siêu thị ở lượt tải quyền kế
+tiếp.
+
+**UI "Người dùng"** — cột "Phạm vi dữ liệu" hiện rõ "Giới hạn (tự động
+theo Phòng ban): ..." thay vì sai "Toàn bộ" cho tài khoản đang thực sự bị
+giới hạn tự động; màn sửa "Phạm vi dữ liệu" tự tick sẵn đúng phạm vi đang
+áp dụng tự động (nếu có) — tránh Admin mở xem rồi bấm "Lưu" (không đổi
+gì) vô tình xoá mất giới hạn đang áp dụng thật (phát hiện qua review độc
+lập, lặp đúng lớp lỗi vừa sửa).
+
+**Lưu ý khi triển khai**: cột `StoreScopeManuallySet` mặc định `0` cho
+MỌI tài khoản đã có sẵn, không phân biệt được "Admin đã từng chủ ý chọn
+Toàn bộ" với "chưa từng đụng tới" cho các tài khoản ĐÃ CÓ TRƯỚC bản này —
+rủi ro RẤT HIẾM (tính năng "Phạm vi dữ liệu" trước nay hầu như chưa được
+dùng), nhưng IT/Admin NÊN rà soát lại các tài khoản "Siêu Thị" sau khi
+deploy.
+
+**Đổi nhãn "giao dịch" → "voucher"** (theo yêu cầu người dùng, tránh nhầm
+với domain giao dịch bán hàng thật `giaodich_chinhanh`) — "Số giao dịch"/
+"Mã giao dịch"/"Ngày giao dịch" → "Số voucher"/"Mã voucher"/"Ngày voucher",
+dòng tóm tắt "(N giao dịch)" → "(N voucher)" ở "Báo cáo thu hồi Voucher"
+— CHỈ đổi nhãn hiển thị, tên field nội bộ giữ nguyên.
+
 ## 12.24 — Push Sale: cột "Mã ST" tự nội suy mã kho (STK_ID) sang đúng Mã Điểm
 
 Nối tiếp bản 12.23 — theo yêu cầu người dùng: "tất cả match với mã STK,

@@ -14,6 +14,37 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.25 — SỬA LỖI THẬT: tài khoản "Siêu Thị" chưa gán "Phạm vi dữ liệu" xem được Toàn bộ + đổi nhãn "giao dịch" → "voucher"
+
+**Bối cảnh**: xem VERSION.md mục 12.25 — ĐỔI SCHEMA (`app.Users` thêm cột
+`StoreScopeManuallySet`, migrate idempotent, KHÔNG xoá/đổi dữ liệu đã có).
+
+**Các bước**:
+1. Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` (DBA).
+2. `git pull origin main`.
+3. `cd rp-user && npm run build`, copy `dist/` mới (cột "Phạm vi dữ liệu"
+   + màn sửa ở trang "Người dùng" đổi hiển thị).
+4. `pm2 restart hcrc-rp-server` (nạp `lib/permissions.js`/`lib/departmentStoreMapping.js`/
+   `routes/users.js`/`lib/voucherThuHoiRunner.js`/`lib/doanhThuTongHopHcrcRunner.js`
+   mới).
+
+**Kiểm tra**: mở trang "Người dùng" (Hệ thống → Phân quyền) — tìm 1 tài
+khoản `WorkLocation="Siêu Thị"` CHƯA từng được gán "Phạm vi dữ liệu", có
+Department khớp đúng tên 1 siêu thị trong "Ánh xạ Điểm - STK_ID" — cột
+"Phạm vi dữ liệu" phải hiện "Giới hạn (tự động theo Phòng ban): <tên siêu
+thị>" (KHÔNG còn "Toàn bộ"). Đăng nhập bằng tài khoản đó (hoặc đợi > 60
+giây nếu vừa đổi), mở "Báo cáo thu hồi Voucher" — chỉ thấy đúng dữ liệu
+của siêu thị đó, cột "Số voucher"/"Mã voucher"/"Ngày voucher" đã đổi nhãn
+(không còn "giao dịch"). Mở lại "Phạm vi dữ liệu" cho tài khoản đó — phải
+thấy siêu thị đã tick SẴN; bấm "Lưu" ngay (không đổi gì) rồi kiểm tra lại
+báo cáo — vẫn phải CÒN giới hạn đúng siêu thị đó (không bị xoá về "Toàn
+bộ").
+
+**Rà soát sau deploy (khuyến nghị, không bắt buộc dừng deploy)**: các tài
+khoản "Siêu Thị" ĐÃ CÓ TRƯỚC bản này mà Admin từng chủ ý chọn "Toàn bộ"
+(hiếm) sẽ bị tự suy thu hẹp lại — xem VERSION.md mục 12.25 phần "Lưu ý
+khi triển khai".
+
 ## 12.24 — Push Sale: cột "Mã ST" tự nội suy mã kho (STK_ID) sang đúng Mã Điểm
 
 **Bối cảnh**: xem VERSION.md mục 12.24 — chỉ sửa code
