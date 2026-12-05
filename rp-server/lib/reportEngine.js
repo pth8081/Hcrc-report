@@ -291,6 +291,20 @@ function buildFilterConditions(request, definition, filterValues) {
 // NULL là "cùng 1 nhóm" trong PARTITION BY, sẽ xoá nhầm dữ liệu của NHIỀU
 // thực thể khác nhau nếu không có nhánh này (Id luôn khác nhau -> mỗi dòng
 // NULL tự thành 1 nhóm riêng, không dedup nhầm).
+//
+// `definition.dedupeOverlapSync` (CỜ TUỲ CHỌN, mặc định false/không khai —
+// KHÔNG tự bật cho MỌI báo cáo) — phát hiện qua review độc lập VÒNG 2: bật
+// CTE này VÔ ĐIỀU KIỆN cho MỌI lời gọi runReport() làm CHẬM hẳn
+// lib/compositeReportRunner.js:fetchAllReportRows() — hàm đó gọi
+// runReport() NHIỀU LƯỢT (phân trang OFFSET tăng dần) cho CÙNG 1 bộ lọc để
+// quét HẾT 1 domain lớn (khoảng ngày rộng, nhiều chi nhánh) — CTE tính lại
+// ROW_NUMBER() trên TOÀN BỘ tập đã lọc ở MỖI lượt gọi thay vì 1 lần, dù
+// compositeReportRunner.js đã TỰ khử trùng ĐÚNG việc này ở tầng JS
+// (aggregateDailyRowsByEntity(), xem chú thích ở đó) — vừa THỪA vừa CHẬM
+// cho domain đã an toàn. Chỉ khai `true` ở ĐÚNG definition cần (vd 2 báo
+// cáo "theo mã hàng" domain `doanhthu_sku_nganhhang`, xem
+// rp-server/scripts/seedDoanhThuSkuNganhHangReports.js) — definition KHÔNG
+// khai cờ này giữ NGUYÊN câu SELECT cũ, không tốn thêm chi phí nào.
 const DEDUP_PARTITION_KEY = "CASE WHEN EntityCode IS NULL THEN CAST(Id AS NVARCHAR(30)) ELSE EntityCode END";
 
 async function runReport(pool, definition, filterValues = {}, { page = 1, pageSize = 200 } = {}) {
@@ -301,19 +315,29 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   request.input('offset', sql.Int, offset);
   request.input('pageSize', sql.Int, pageSize);
 
-  const result = await request.query(`
-    WITH Deduped AS (
-      SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt,
-             ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+  const sqlText = definition.dedupeOverlapSync
+    ? `
+      WITH Deduped AS (
+        SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt,
+               ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+        FROM dwh.ReportFacts
+        WHERE ${conditions.join(' AND ')}
+      )
+      SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
+      FROM Deduped
+      WHERE __rn = 1
+      ORDER BY EventDate DESC, Id DESC
+      OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
+    `
+    : `
+      SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
       FROM dwh.ReportFacts
       WHERE ${conditions.join(' AND ')}
-    )
-    SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
-    FROM Deduped
-    WHERE __rn = 1
-    ORDER BY EventDate DESC, Id DESC
-    OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
-  `);
+      ORDER BY EventDate DESC, Id DESC
+      OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
+    `;
+
+  const result = await request.query(sqlText);
 
   return result.recordset.map(parseRow);
 }
@@ -357,22 +381,30 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
   // tên cột alias trần gây lỗi "Incorrect syntax near the keyword
   // 'RowCount'." (SQL Server error 156) — PHẢI ngoặc vuông `[RowCount]`.
   //
-  // DEDUP_CTE — xem chú thích đầy đủ ở runReport() phía trên (bản 12.27) —
-  // SUM() trực tiếp trên dwh.ReportFacts trần sẽ CỘNG GẤP ĐÔI đúng những
-  // (EntityCode,EventDate) bị 2 SourceSystem chồng lấn cùng đồng bộ — PHẢI
-  // qua CÙNG 1 lớp khử trùng trước khi SUM()/COUNT(), không chỉ riêng
-  // runReport() (2 hàm đọc CÙNG 1 bảng, phải nhất quán).
-  const result = await request.query(`
-    WITH Deduped AS (
-      SELECT Measures,
-             ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+  // DEDUP_CTE + `definition.dedupeOverlapSync` — xem chú thích đầy đủ ở
+  // runReport() phía trên (bản 12.27). fetchGrandTotal() CHỈ gọi 1
+  // lần/lượt chạy báo cáo (không nằm trong vòng lặp phân trang nào —
+  // KHÔNG có rủi ro hiệu năng như runReport()), nhưng vẫn theo CÙNG cờ để
+  // 2 hàm đọc CÙNG 1 bảng luôn nhất quán hành vi (1 báo cáo không thể vừa
+  // khử trùng ở "Tổng" vừa KHÔNG khử trùng ở từng dòng hiển thị).
+  const sqlText = definition.dedupeOverlapSync
+    ? `
+      WITH Deduped AS (
+        SELECT Measures,
+               ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+        FROM dwh.ReportFacts
+        WHERE ${conditions.join(' AND ')}
+      )
+      SELECT COUNT(*) AS [RowCount], ${selectList}
+      FROM Deduped
+      WHERE __rn = 1;
+    `
+    : `
+      SELECT COUNT(*) AS [RowCount], ${selectList}
       FROM dwh.ReportFacts
-      WHERE ${conditions.join(' AND ')}
-    )
-    SELECT COUNT(*) AS [RowCount], ${selectList}
-    FROM Deduped
-    WHERE __rn = 1;
-  `);
+      WHERE ${conditions.join(' AND ')};
+    `;
+  const result = await request.query(sqlText);
   const row = result.recordset[0];
   if (!row || !row.RowCount) return null;
   const totals = {};
@@ -384,4 +416,7 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
 // quy tắc validate tên field JSON (chữ/số/gạch dưới) — cùng service, không
 // có lý do "mỗi server tự chứa đủ code khi triển khai riêng" như 2 bản sao
 // rp-server/api-server nói ở đầu file, nên tái dùng thẳng thay vì chép lại.
-module.exports = { runReport, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS };
+// DEDUP_PARTITION_KEY xuất thêm CHỈ để lib/adhocReportEngine.js dùng lại
+// (cùng lý do FIELD_NAME_RE ở trên — cùng service, không phải 2 bản sao
+// triển khai riêng như rp-server/api-server).
+module.exports = { runReport, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };
