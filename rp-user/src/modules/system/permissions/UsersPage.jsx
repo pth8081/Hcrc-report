@@ -406,9 +406,18 @@ export default function UsersPage() {
       <h2>Người dùng</h2>
       {error && <p className="form-error">{error}</p>}
 
-      {me?.isSystemRole && (
+      {(me?.isSystemRole || me?.canManageUserAccounts) && (
         <div className="inline-form">
-          <button type="button" onClick={syncAccounts} disabled={syncing}>{syncing ? 'Đang đồng bộ...' : 'Đồng bộ tài khoản (HCRC Workspace)'}</button>{' '}
+          {/* "Đồng bộ tài khoản" GIỮ RIÊNG isSystemRole — route POST /sync vẫn
+              requireSystemRoleActor nguyên trạng (bản 12.29 KHÔNG mở rộng),
+              KHÁC 2 nút hàng loạt bên dưới (đã mở cho CanManageUserAccounts,
+              theo đúng yêu cầu người dùng áp dụng quyền hẹp cho CẢ thao tác
+              hàng loạt, không chỉ từng tài khoản 1). */}
+          {me?.isSystemRole && (
+            <>
+              <button type="button" onClick={syncAccounts} disabled={syncing}>{syncing ? 'Đang đồng bộ...' : 'Đồng bộ tài khoản (HCRC Workspace)'}</button>{' '}
+            </>
+          )}
           <button type="button" onClick={() => setShowBulkActivate(v => !v)}>
             {showBulkActivate ? 'Đóng kích hoạt hàng loạt' : 'Kích hoạt hàng loạt (Excel)'}
           </button>{' '}
@@ -418,7 +427,7 @@ export default function UsersPage() {
         </div>
       )}
 
-      {me?.isSystemRole && showBulkActivate && (
+      {(me?.isSystemRole || me?.canManageUserAccounts) && showBulkActivate && (
         <div>
           <p className="form-hint">
             Tải lên file Excel có cột "Username" (mã nhân viên) — mỗi dòng 1 username, các cột khác
@@ -466,7 +475,7 @@ export default function UsersPage() {
         </div>
       )}
 
-      {me?.isSystemRole && showBulkAssignRoles && (
+      {(me?.isSystemRole || me?.canManageUserAccounts) && showBulkAssignRoles && (
         <div>
           <p className="form-hint">
             Tải lên file Excel có 2 cột "Username" và "Vai trò" (đúng tên vai trò hiển thị ở trang
