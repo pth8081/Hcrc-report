@@ -296,11 +296,34 @@ router.put('/:id', requireSystemRoleActor, async (req, res, next) => {
 // (vai trò CÓ CanManageUserAccounts, KHÔNG phải Admin hệ thống thật) gọi
 // được route này mà không thể lợi dụng để sửa thông tin khác của người
 // khác (chỉ PUT /:id mới sửa được, vẫn requireSystemRoleActor nguyên trạng).
+//
+// SỬA LỖI THẬT phát hiện qua review độc lập — bản ĐẦU chỉ kiểm tra ACTOR
+// (requireAccountManagerActor) có quyền gọi route KHÔNG, KHÔNG kiểm tra
+// MỤC TIÊU (:id) có phải Admin hệ thống thật hay không — 1 actor chỉ có
+// CanManageUserAccounts (không phải Admin thật) có thể KHOÁ (IsActive=0)
+// BẤT KỲ tài khoản Admin hệ thống nào, kèm `revokeSessions()` đăng xuất
+// ngay lập tức — quyền hẹp (hạn chế) lại khoá được chính những người có
+// toàn quyền giám sát mình. Chặn: actor không phải Admin thật TUYỆT ĐỐI
+// không được đổi `IsActive` của 1 tài khoản đang giữ bất kỳ vai trò
+// IsSystemRole=1 nào (dù đang kích hoạt hay khoá — không phân biệt chiều,
+// vì "mở khoá nhầm" 1 tài khoản Admin bị khoá cũng là hành vi ngoài phạm
+// vi quyền hẹp này).
 router.put('/:id/active', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { isActive } = req.body || {};
     if (typeof isActive !== 'boolean') return res.status(400).json({ error: 'Thiếu isActive (boolean)' });
     const pool = await getPool('RP');
+
+    if (!req.userContext.isSystemRole) {
+      const targetSystemResult = await pool.request().input('id', sql.Int, req.params.id).query(`
+        SELECT COUNT(*) AS Cnt FROM app.UserRoles ur JOIN app.Roles r ON ur.RoleId = r.Id
+        WHERE ur.UserId = @id AND r.IsSystemRole = 1
+      `);
+      if (targetSystemResult.recordset[0].Cnt > 0) {
+        return res.status(403).json({ error: 'Chỉ vai trò Admin (hệ thống) mới đổi được trạng thái tài khoản Admin (hệ thống)' });
+      }
+    }
+
     await pool.request()
       .input('id', sql.Int, req.params.id)
       .input('isActive', sql.Bit, isActive ? 1 : 0)
@@ -345,27 +368,56 @@ router.post('/:id/reset-password', requireSystemRoleActor, async (req, res, next
 // requireAccountManagerActor (bản 12.29, THAY requireSystemRoleActor cũ) —
 // cho qua CẢ Admin hệ thống thật LẪN vai trò có CanManageUserAccounts, vì
 // quyền hẹp này ĐƯỢC gán vai trò THƯỜNG cho người khác (xem lib/auth.js).
-// NHƯNG actor không phải isSystemRole thật TUYỆT ĐỐI không được gán vai
-// trò IsSystemRole=1 (ngăn leo thang quyền, tự biến mình/người khác thành
-// Admin hệ thống) — kiểm tra NGAY dưới đây, TRƯỚC khi đụng tới DB.
+// NHƯNG actor không phải isSystemRole thật TUYỆT ĐỐI không được THAY ĐỔI
+// (THÊM MỚI hoặc GỠ BỎ) bất kỳ vai trò IsSystemRole=1 nào của người khác —
+// kiểm tra NGAY dưới đây, TRƯỚC khi đụng tới DB.
+//
+// SỬA LỖI THẬT phát hiện qua review độc lập — bản ĐẦU chỉ soi vai trò hệ
+// thống NẰM TRONG `roleIds` MỚI GỬI LÊN (SELECT ... WHERE Id IN (roleIds)
+// AND IsSystemRole=1), KHÔNG so với vai trò hệ thống NGƯỜI ĐÓ ĐANG CÓ SẴN —
+// route này DELETE-rồi-INSERT TOÀN BỘ vai trò (xem transaction bên dưới),
+// nên 1 actor chỉ có CanManageUserAccounts có thể GỠ vai trò Admin có sẵn
+// của 1 người khác chỉ bằng cách gửi `roleIds` KHÔNG CÒN chứa vai trò đó —
+// `systemRoleCheck` đếm 0 (vì vai trò Admin không nằm trong danh sách MỚI),
+// guard không chạy, DELETE+INSERT âm thầm hạ quyền người đó — ĐÚNG lỗ hổng
+// leo thang mà comment phía trên tuyên bố đã chặn "TUYỆT ĐỐI". Sửa bằng
+// cách SO SÁNH tập vai trò hệ thống HIỆN TẠI của người đó với tập vai trò
+// hệ thống sẽ có SAU khi lưu — actor không phải Admin thật CHỈ được lưu
+// nếu 2 tập đó GIỐNG HỆT NHAU (không thêm, không bớt) — vẫn tự do thêm/bớt
+// vai trò THƯỜNG khác. Cách này cũng sửa luôn 1 lỗi phụ: form "Gán vai
+// trò" ở frontend LUÔN gửi lại NGUYÊN `roleIds` đang chọn (kể cả ô vai trò
+// Admin đã bị ẨN khỏi giao diện với actor này) — bản ĐẦU vẫn báo lỗi 403
+// SAI dù actor không hề đụng tới phần vai trò Admin, chỉ thêm/bớt vai trò
+// thường của người đó.
 router.put('/:id/roles', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { roleIds = [] } = req.body || {};
     const pool = await getPool('RP');
 
+    let newSystemRoleIds = [];
     if (roleIds.length) {
       const checkReq = pool.request();
       const inClause = roleIds.map((id, i) => { checkReq.input(`r${i}`, sql.Int, id); return `@r${i}`; }).join(', ');
-      const systemRoleCheck = await checkReq.query(`SELECT COUNT(*) AS Cnt FROM app.Roles WHERE Id IN (${inClause}) AND IsSystemRole = 1`);
-      if (systemRoleCheck.recordset[0].Cnt > 0) {
-        if (!req.userContext.isSystemRole) {
-          return res.status(403).json({ error: 'Chỉ vai trò Admin (hệ thống) mới gán được vai trò Quản trị hệ thống' });
-        }
-        const authSourceCheck = await pool.request().input('id', sql.Int, req.params.id)
-          .query('SELECT AuthSource FROM app.Users WHERE Id = @id');
-        if (authSourceCheck.recordset[0]?.AuthSource !== 'local') {
-          return res.status(400).json({ error: 'Vai trò Admin (hệ thống) chỉ gán được cho tài khoản xác thực local — đổi "Nguồn xác thực" sang Local (kèm đặt mật khẩu) trước' });
-        }
+      const systemRoleResult = await checkReq.query(`SELECT Id FROM app.Roles WHERE Id IN (${inClause}) AND IsSystemRole = 1`);
+      newSystemRoleIds = systemRoleResult.recordset.map(r => r.Id);
+    }
+
+    if (!req.userContext.isSystemRole) {
+      const currentSystemResult = await pool.request().input('id', sql.Int, req.params.id).query(`
+        SELECT r.Id FROM app.UserRoles ur JOIN app.Roles r ON ur.RoleId = r.Id
+        WHERE ur.UserId = @id AND r.IsSystemRole = 1
+      `);
+      const currentSystemRoleIds = currentSystemResult.recordset.map(r => r.Id);
+      const sameSystemRoles = currentSystemRoleIds.length === newSystemRoleIds.length
+        && currentSystemRoleIds.every(id => newSystemRoleIds.includes(id));
+      if (!sameSystemRoles) {
+        return res.status(403).json({ error: 'Chỉ vai trò Admin (hệ thống) mới thêm/bớt được vai trò Quản trị hệ thống' });
+      }
+    } else if (newSystemRoleIds.length) {
+      const authSourceCheck = await pool.request().input('id', sql.Int, req.params.id)
+        .query('SELECT AuthSource FROM app.Users WHERE Id = @id');
+      if (authSourceCheck.recordset[0]?.AuthSource !== 'local') {
+        return res.status(400).json({ error: 'Vai trò Admin (hệ thống) chỉ gán được cho tài khoản xác thực local — đổi "Nguồn xác thực" sang Local (kèm đặt mật khẩu) trước' });
       }
     }
 
@@ -923,22 +975,42 @@ router.post('/bulk-activate/preview', upload.single('file'), async (req, res, ne
 // Áp dụng thật — THAO TÁC NHẠY CẢM (mở quyền kết nối cho nhiều tài khoản
 // cùng lúc), cùng mức requireAccountManagerActor với PUT /:id/active (bản
 // 12.29 — route đơn thực sự lật IsActive hôm nay, mở rộng CHO CẢ
-// CanManageUserAccounts an toàn vì route này VỐN ĐÃ CHỈ set IsActive=1,
-// không đụng trường nào khác — không cần thêm kiểm tra gì khác). CHỈ set
-// IsActive=1, KHÔNG gọi revokeSessions (mirror đúng toggleActive()/PUT
-// /:id/active ở trên — revoke chỉ cần khi KHOÁ, không cần khi MỞ KHOÁ).
+// CanManageUserAccounts). CHỈ set IsActive=1, KHÔNG gọi revokeSessions
+// (mirror đúng toggleActive()/PUT /:id/active ở trên — revoke chỉ cần khi
+// KHOÁ, không cần khi MỞ KHOÁ).
+//
+// SỬA LỖI THẬT phát hiện qua review độc lập (cùng lớp lỗi với PUT
+// /:id/active) — actor chỉ có CanManageUserAccounts (không phải Admin
+// thật) không được đụng tới trạng thái của tài khoản ĐANG GIỮ vai trò hệ
+// thống, kể cả chiều MỞ (reactivate) — lọc BỎ ÂM THẦM các Id đó khỏi
+// `validIds` TRƯỚC khi UPDATE (không hard-reject cả lượt — route này vốn
+// đã "tốt nhất có thể" với từng dòng, giống cách Username không khớp vẫn
+// bị bỏ qua, không làm hỏng cả file).
 router.post('/bulk-activate/apply', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { userIds = [] } = req.body || {};
-    const validIds = userIds.map(id => parseInt(id, 10)).filter(id => Number.isInteger(id));
+    let validIds = userIds.map(id => parseInt(id, 10)).filter(id => Number.isInteger(id));
     if (!validIds.length) return res.json({ count: 0 });
+
+    const pool = await getPool('RP');
+
+    if (!req.userContext.isSystemRole && validIds.length) {
+      const sysReq = pool.request();
+      const sysInClause = validIds.map((id, i) => { sysReq.input(`s${i}`, sql.Int, id); return `@s${i}`; }).join(', ');
+      const systemUserIds = await sysReq.query(`
+        SELECT DISTINCT ur.UserId FROM app.UserRoles ur JOIN app.Roles r ON ur.RoleId = r.Id
+        WHERE ur.UserId IN (${sysInClause}) AND r.IsSystemRole = 1
+      `);
+      const excluded = new Set(systemUserIds.recordset.map(r => r.UserId));
+      if (excluded.size) validIds = validIds.filter(id => !excluded.has(id));
+      if (!validIds.length) return res.json({ count: 0 });
+    }
 
     // 1 câu UPDATE ... WHERE Id IN (...) thay vì lặp UPDATE từng dòng một
     // (review phát hiện khi mirror sang etl: lặp round-trip riêng cho mỗi
     // Id, có thể lên tới MAX_IMPORT_ROWS=2000 lượt/yêu cầu, giữ slot pool
     // kết nối lâu không cần thiết) — mirror đúng mẫu inClause đã dùng ở
     // PUT /:id/roles phía trên trong CHÍNH file này.
-    const pool = await getPool('RP');
     const request = pool.request();
     const inClause = validIds.map((id, i) => { request.input(`id${i}`, sql.Int, id); return `@id${i}`; }).join(', ');
     const result = await request.query(`UPDATE app.Users SET IsActive = 1 OUTPUT INSERTED.Id WHERE Id IN (${inClause})`);
