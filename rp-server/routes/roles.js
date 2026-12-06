@@ -27,8 +27,12 @@ async function assertNotSystemRole(pool, roleId, res) {
 router.get('/', async (req, res, next) => {
   try {
     const pool = await getPool('RP');
-    const result = await pool.request().query('SELECT Id, Code, Name, IsSystemRole FROM app.Roles ORDER BY Name');
-    res.json(result.recordset);
+    const result = await pool.request().query('SELECT Id, Code, Name, IsSystemRole, CanManageUserAccounts FROM app.Roles ORDER BY Name');
+    // CanManageUserAccounts (bản 12.29) — map thành field camelCase riêng,
+    // GIỮ NGUYÊN các cột PascalCase khác (mirror cách FE đang đọc r.IsSystemRole
+    // thẳng trực tiếp ở RolesPage.jsx) để không phải sửa lại mọi chỗ FE đang
+    // đọc theo PascalCase hiện có.
+    res.json(result.recordset.map(r => ({ ...r, canManageUserAccounts: !!r.CanManageUserAccounts })));
   } catch (err) { next(err); }
 });
 
@@ -74,6 +78,29 @@ router.delete('/:id', async (req, res, next) => {
     await pool.request().input('id', sql.Int, req.params.id).query('DELETE FROM app.Roles WHERE Id = @id');
     invalidateAll();
     await logAction(req, { module: 'Phân quyền', actionType: 'XOA_VAI_TRO', targetObject: req.params.id, description: `Xoá vai trò #${req.params.id}` });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+// Cấp/thu "quyền hẹp" CanManageUserAccounts cho 1 vai trò (bản 12.29, theo
+// yêu cầu người dùng 06/12/2026) — CHỈ Admin hệ thống thật mới CẤP quyền
+// này cho vai trò khác (requireSystemRoleActor, không phải
+// requireAccountManagerActor — quyền này KHÔNG được tự cấp/lan truyền cho
+// nhau, ngăn leo thang quyền NGAY TỪ BƯỚC cấp quyền, trước cả khi dùng
+// quyền). assertNotSystemRole() chặn bật/tắt cờ này trên CHÍNH vai trò Admin
+// hệ thống — vô nghĩa, vai trò đó đã có mọi quyền (mirror các route
+// menu-access/report-access/... khác trong file).
+router.put('/:id/account-manager', requireSystemRoleActor, async (req, res, next) => {
+  try {
+    const pool = await getPool('RP');
+    if (!(await assertNotSystemRole(pool, req.params.id, res))) return;
+    const { canManageUserAccounts } = req.body || {};
+    await pool.request()
+      .input('id', sql.Int, req.params.id)
+      .input('v', sql.Bit, canManageUserAccounts ? 1 : 0)
+      .query('UPDATE app.Roles SET CanManageUserAccounts = @v WHERE Id = @id');
+    invalidateAll();
+    await logAction(req, { module: 'Phân quyền', actionType: 'GAN_QUYEN_QUAN_LY_TAI_KHOAN', targetObject: req.params.id, description: `${canManageUserAccounts ? 'Cấp' : 'Thu'} quyền kích hoạt tài khoản + gán vai trò thường cho vai trò #${req.params.id}` });
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
@@ -211,7 +238,7 @@ router.put('/:id/menu-access', requireSystemRoleActor, async (req, res, next) =>
 router.get('/access-matrix', async (req, res, next) => {
   try {
     const pool = await getPool('RP');
-    const roles = await pool.request().query('SELECT Id, Code, Name, IsSystemRole FROM app.Roles ORDER BY Name');
+    const roles = await pool.request().query('SELECT Id, Code, Name, IsSystemRole, CanManageUserAccounts FROM app.Roles ORDER BY Name');
     const reports = await pool.request().query('SELECT ReportId, Title, Domain FROM app.ReportCatalog ORDER BY Domain, Title');
     const access = await pool.request().query('SELECT RoleId, ReportId FROM app.RoleReportAccess');
     const accessByRole = {};
@@ -219,7 +246,7 @@ router.get('/access-matrix', async (req, res, next) => {
       (accessByRole[row.RoleId] ||= []).push(row.ReportId);
     }
     res.json({
-      roles: roles.recordset.map(r => ({ id: r.Id, code: r.Code, name: r.Name, isSystemRole: !!r.IsSystemRole })),
+      roles: roles.recordset.map(r => ({ id: r.Id, code: r.Code, name: r.Name, isSystemRole: !!r.IsSystemRole, canManageUserAccounts: !!r.CanManageUserAccounts })),
       reports: reports.recordset.map(r => ({ reportId: r.ReportId, title: r.Title, domain: r.Domain || '' })),
       access: accessByRole
     });
@@ -233,7 +260,7 @@ router.get('/access-matrix', async (req, res, next) => {
 router.get('/dashboard-access-matrix', async (req, res, next) => {
   try {
     const pool = await getPool('RP');
-    const roles = await pool.request().query('SELECT Id, Code, Name, IsSystemRole FROM app.Roles ORDER BY Name');
+    const roles = await pool.request().query('SELECT Id, Code, Name, IsSystemRole, CanManageUserAccounts FROM app.Roles ORDER BY Name');
     const access = await pool.request().query('SELECT RoleId, DashboardId, GroupKey, CanView, CanExport FROM app.RoleDashboardGroupAccess');
     const accessByRole = {};
     for (const row of access.recordset) {
@@ -241,7 +268,7 @@ router.get('/dashboard-access-matrix', async (req, res, next) => {
       (accessByRole[row.RoleId] ||= {})[key] = { canView: !!row.CanView, canExport: !!row.CanExport };
     }
     res.json({
-      roles: roles.recordset.map(r => ({ id: r.Id, code: r.Code, name: r.Name, isSystemRole: !!r.IsSystemRole })),
+      roles: roles.recordset.map(r => ({ id: r.Id, code: r.Code, name: r.Name, isSystemRole: !!r.IsSystemRole, canManageUserAccounts: !!r.CanManageUserAccounts })),
       access: accessByRole
     });
   } catch (err) { next(err); }

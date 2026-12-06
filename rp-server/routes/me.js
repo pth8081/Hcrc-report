@@ -41,6 +41,12 @@ router.get('/', async (req, res, next) => {
       fullName: context.fullName,
       roles: context.roles,
       isSystemRole: context.isSystemRole,
+      // canManageUserAccounts (bản 12.29) — "quyền hẹp": kích hoạt tài khoản
+      // + gán vai trò THƯỜNG (không phải Admin hệ thống), xem
+      // lib/permissions.js/lib/auth.js:requireAccountManagerActor. FE dùng
+      // field này để hiện/ẩn nút "Kích hoạt/Khoá" + "Lưu" ở màn "Gán vai
+      // trò" cho người KHÔNG phải Admin hệ thống (rp-user:UsersPage.jsx).
+      canManageUserAccounts: context.canManageUserAccounts,
       // storeScope (bản 8.70) — null = Toàn bộ, mảng MaDiem = CHỈ đúng (các)
       // siêu thị đó — an toàn để lộ cho CHÍNH người dùng đó (không phải của
       // người khác), dùng để hiện rõ "bạn đang upload cho siêu thị nào" ở

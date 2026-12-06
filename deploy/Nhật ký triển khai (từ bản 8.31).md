@@ -14,6 +14,52 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.29 — "Quyền hẹp" mới: kích hoạt tài khoản + gán vai trò thường
+
+**CÓ ĐỔI SCHEMA** (`rp-db/schema.sql`, cột mới `app.Roles.CanManageUserAccounts`)
+**PHẢI chạy TRƯỚC `git pull`/restart** — xem chi tiết tính năng ở
+VERSION.md mục 12.29.
+
+**Các bước, ĐÚNG THỨ TỰ**:
+
+1. **DBA** — Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` (thêm cột
+   `app.Roles.CanManageUserAccounts BIT NOT NULL DEFAULT 0`, migrate
+   idempotent, KHÔNG xoá/đổi dữ liệu đã có — mặc định `0`, không ảnh
+   hưởng vai trò nào đang có).
+2. **IT/Dev** — `git pull origin main`.
+3. **IT/Dev** — `cd rp-user && npm run build`, copy `dist/` mới (trang
+   "Vai trò" thêm checkbox cấp quyền hẹp, trang "Người dùng" thêm nút
+   "Kích hoạt"/"Khoá" riêng + ẩn vai trò Admin hệ thống khỏi màn "Gán vai
+   trò" khi người xem không phải Admin hệ thống thật).
+4. **IT/Dev** — `pm2 restart hcrc-rp-server` (nạp
+   `lib/auth.js`/`lib/permissions.js`/`routes/users.js`/`routes/roles.js`/
+   `routes/me.js` mới).
+
+**Không cần đổi gì ở `etl`/`etl-admin`/`api-server`/`api-admin` — bản này
+CHỈ ảnh hưởng `rp-server`/`rp-user`.**
+
+**Cách kiểm tra sau khi deploy**:
+1. Vào "Vai trò" (Admin hệ thống) → Thêm 1 vai trò test (vd "Test quản lý
+   TK") → "Gán quyền" → tick "Cho phép kích hoạt tài khoản + gán vai trò
+   thường" → Lưu.
+2. Vào "Người dùng" → Tạo/chọn 1 tài khoản test → "Gán vai trò" → tick
+   ĐÚNG vai trò test vừa tạo (không tick Admin) → Lưu.
+3. Đăng xuất, đăng nhập bằng tài khoản test đó (cần có menu "Phân quyền"
+   — gán thêm nếu tài khoản test chưa có). Xác nhận:
+   - Thấy nút "Kích hoạt"/"Khoá" ở mỗi dòng tài khoản (khác nút "Sửa" —
+     "Sửa" vẫn KHÔNG hiện, chỉ Admin hệ thống thật mới thấy).
+   - Bấm "Kích hoạt"/"Khoá" cho 1 tài khoản khác — THÀNH CÔNG, và tài
+     khoản đó KHÔNG bị đổi Email/Phòng ban/... gì khác.
+   - Mở "Gán vai trò" cho 1 tài khoản khác — KHÔNG thấy vai trò "Admin"
+     (Hệ thống) trong danh sách tick. Gán được 1 vai trò THƯỜNG khác —
+     THÀNH CÔNG.
+   - (Tuỳ chọn, kiểm tra server chặn thật) Gọi thẳng
+     `PUT /api/system/users/:id/roles` với `roleIds` chứa Id vai trò Admin
+     bằng tài khoản test này (vd qua DevTools) — PHẢI trả lỗi 403, KHÔNG
+     ghi gì vào CSDL.
+
+---
+
 ## 12.26 + 12.27 + 12.28 — TRIỂN KHAI GỘP (cả 3 bản CHƯA lên server, làm 1 LƯỢT theo đúng thứ tự dưới đây)
 
 **Bối cảnh**: 3 bản merge liên tiếp (12.26/12.27/12.28) chưa bản nào được

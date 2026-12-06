@@ -820,6 +820,21 @@ BEGIN
 END
 GO
 
+-- CanManageUserAccounts (bản 12.29, theo yêu cầu người dùng 06/12/2026) —
+-- cho phép 1 vai trò KHÔNG phải Admin hệ thống (IsSystemRole=0) vẫn được
+-- (1) kích hoạt/khoá tài khoản (CHỈ cột IsActive, xem PUT /:id/active) và
+-- (2) gán vai trò THƯỜNG cho người khác (PUT /:id/roles, bulk-assign-roles/
+-- apply) — TUYỆT ĐỐI KHÔNG được gán vai trò nào có IsSystemRole=1 (chặn ở
+-- lib/auth.js:requireAccountManagerActor + kiểm tra riêng trong
+-- routes/users.js, không phải cột này tự chặn) — tránh phải tạo hẳn 1 tài
+-- khoản Admin hệ thống (bắt buộc 2FA, thấy MỌI thứ) chỉ để giao đúng 2 việc
+-- hẹp này cho 1 người quản lý nhóm/bộ phận.
+IF COL_LENGTH('app.Roles', 'CanManageUserAccounts') IS NULL
+BEGIN
+    ALTER TABLE app.Roles ADD CanManageUserAccounts BIT NOT NULL DEFAULT 0;
+END
+GO
+
 -- Cá nhân hoá Dashboard (bản 8.45, theo yêu cầu người dùng) — MỖI NGƯỜI tự
 -- lưu riêng cho mình: Ô nào ẩn/hiện, thứ tự Ô, nhóm/tab đã xem lần trước,
 -- số ngày mặc định khi mở lại Dashboard — KHÔNG ảnh hưởng người khác, KHÔNG

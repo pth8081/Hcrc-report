@@ -387,6 +387,27 @@ function requireSystemRoleActor(req, res, next) {
     .catch(next);
 }
 
+// Dùng cho ĐÚNG 2 thao tác HẸP (bản 12.29, theo yêu cầu người dùng) —
+// kích hoạt/khoá tài khoản (PUT /:id/active, CHỈ cột IsActive) + gán vai
+// trò THƯỜNG (PUT /:id/roles, bulk-assign-roles/apply) — KHÁC
+// requireSystemRoleActor (chỉ cho isSystemRole): ở đây cho qua CẢ
+// isSystemRole LẪN canManageUserAccounts (vai trò được cấp cờ
+// app.Roles.CanManageUserAccounts, xem lib/permissions.js). Bản thân
+// middleware này KHÔNG chặn gán vai trò Admin hệ thống — route gọi nó
+// (routes/users.js) tự kiểm tra THÊM, chặn RIÊNG trường hợp actor không
+// phải isSystemRole thật mà gán vai trò IsSystemRole=1 (ngăn leo thang
+// quyền qua con đường gán vai trò).
+function requireAccountManagerActor(req, res, next) {
+  getUserContext(req.user.sub)
+    .then(context => {
+      if (!context?.isSystemRole && !context?.canManageUserAccounts) {
+        return res.status(403).json({ error: 'Bạn không có quyền thực hiện thao tác này' });
+      }
+      next();
+    })
+    .catch(next);
+}
+
 module.exports = {
   COOKIE_NAME,
   TOKEN_TTL,
@@ -398,6 +419,7 @@ module.exports = {
   requireSessionOverrideToken,
   verifyToken,
   requireSystemRoleActor,
+  requireAccountManagerActor,
   requireAuth,
   requireMenuAccess,
   issuePending2FAToken,

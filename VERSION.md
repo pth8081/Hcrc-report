@@ -52,6 +52,26 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.29 — "Quyền hẹp" mới: kích hoạt tài khoản + gán vai trò thường (không phải Admin hệ thống)
+
+**Theo yêu cầu người dùng 06/12/2026** (đã chốt qua AskUserQuestion) —
+thêm 1 cờ `app.Roles.CanManageUserAccounts` cho phép 1 vai trò KHÔNG phải
+Admin hệ thống (`IsSystemRole=0`) vẫn làm được ĐÚNG 2 việc hẹp, cả đơn lẻ
+lẫn hàng loạt (Excel):
+1. Bật/tắt `IsActive` của 1 tài khoản (route riêng `PUT /:id/active` —
+   KHÔNG sửa được trường nào khác như Email/Phòng ban, khác hẳn
+   `PUT /:id` đầy đủ chỉ Admin hệ thống mới dùng).
+2. Gán vai trò cho tài khoản khác — nhưng TUYỆT ĐỐI KHÔNG gán được vai
+   trò nào có `IsSystemRole=1` (chặn ở server, cả `PUT /:id/roles` lẫn
+   `POST /bulk-assign-roles/apply`, trước khi ghi bất kỳ dòng nào).
+
+Chỉ Admin hệ thống thật mới CẤP được cờ này cho 1 vai trò (route MỚI
+`PUT /system/roles/:id/account-manager`, trang "Vai trò" — checkbox riêng,
+không nằm trong "Menu được thấy"). Trang "Người dùng" thêm nút "Kích
+hoạt"/"Khoá" riêng (gọi route hẹp mới) cho người có cờ này, và ẨN vai trò
+Admin hệ thống khỏi danh sách chọn ở màn "Gán vai trò" khi người đang
+đăng nhập không phải Admin hệ thống thật.
+
 ## 12.28 — Báo cáo MỚI "Kế hoạch nhập hàng"
 
 **Theo yêu cầu người dùng** (gửi kèm file Excel mẫu "Báo cáo đặt hàng"

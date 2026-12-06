@@ -21,12 +21,17 @@ async function loadContext(userId) {
   const roleResult = await pool.request()
     .input('id', sql.Int, userId)
     .query(`
-      SELECT r.Id, r.Code, r.Name, r.IsSystemRole
+      SELECT r.Id, r.Code, r.Name, r.IsSystemRole, r.CanManageUserAccounts
       FROM app.UserRoles ur JOIN app.Roles r ON ur.RoleId = r.Id
       WHERE ur.UserId = @id
     `);
   const roles = roleResult.recordset;
   const isSystemRole = roles.some(r => r.IsSystemRole);
+  // "Quyền hẹp" (bản 12.29) — kích hoạt tài khoản + gán vai trò THƯỜNG, xem
+  // lib/auth.js:requireAccountManagerActor. isSystemRole LUÔN đi kèm quyền
+  // này (Admin hệ thống đã có mọi quyền), không cần CanManageUserAccounts=1
+  // riêng ở vai trò Admin.
+  const canManageUserAccounts = isSystemRole || roles.some(r => r.CanManageUserAccounts);
 
   let menuCodes, reportIds, domains, dashboardGroupAccess;
   if (isSystemRole) {
@@ -180,6 +185,7 @@ async function loadContext(userId) {
     fullName: user.FullName,
     roles: roles.map(r => ({ id: r.Id, code: r.Code, name: r.Name })),
     isSystemRole,
+    canManageUserAccounts,
     menuCodes,
     reportIds,
     domains,

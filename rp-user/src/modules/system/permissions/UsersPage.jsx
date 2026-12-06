@@ -98,13 +98,15 @@ export default function UsersPage() {
     } catch (err) { setError(err.message); } finally { setCreatingUser(false); }
   }
 
+  // Dùng route HẸP PUT /:id/active (bản 12.29, THAY PUT /:id đầy đủ trước
+  // đây) — CHỈ đổi IsActive, KHÔNG gửi kèm FullName/Email/... (không cần
+  // thiết, và để người có CHỈ "quyền hẹp" CanManageUserAccounts (KHÔNG phải
+  // Admin hệ thống) cũng gọi được nút này — xem điều kiện hiện nút ở nút
+  // bấm bên dưới, mirror lib/auth.js:requireAccountManagerActor).
   async function toggleActive(user) {
     setTogglingActiveId(user.Id);
     try {
-      await api.put(`/system/users/${user.Id}`, {
-        fullName: user.FullName, email: user.Email, phone: user.Phone, department: user.Department, position: user.Position,
-        workLocation: user.WorkLocation, isActive: !user.IsActive, allowMultipleSessions: !!user.AllowMultipleSessions
-      });
+      await api.put(`/system/users/${user.Id}/active`, { isActive: !user.IsActive });
       reload();
     } catch (err) { setError(err.message); } finally { setTogglingActiveId(null); }
   }
@@ -576,7 +578,11 @@ export default function UsersPage() {
             key: 'actions', label: '', render: (u) => (
               <>
                 {me?.isSystemRole && <button type="button" onClick={() => openInfoEditor(u)}>Sửa</button>}{' '}
-                {me?.isSystemRole && <button type="button" onClick={() => toggleActive(u)} disabled={togglingActiveId === u.Id}>{togglingActiveId === u.Id ? 'Đang xử lý...' : (u.IsActive ? 'Khoá' : 'Cho phép kết nối')}</button>}{' '}
+                {/* Nút HẸP (bản 12.29) — CHỈ đổi IsActive, xem toggleActive() —
+                    hiện cho CẢ Admin hệ thống LẪN vai trò có "quyền hẹp"
+                    CanManageUserAccounts (KHÁC nút "Sửa" ở trên, vẫn CHỈ Admin
+                    hệ thống như cũ). */}
+                {(me?.isSystemRole || me?.canManageUserAccounts) && <button type="button" onClick={() => toggleActive(u)} disabled={togglingActiveId === u.Id}>{togglingActiveId === u.Id ? 'Đang xử lý...' : (u.IsActive ? 'Khoá' : 'Cho phép kết nối')}</button>}{' '}
                 <button type="button" onClick={() => openRoleEditor(u)}>Gán vai trò</button>{' '}
                 <button type="button" onClick={() => openAccessEditor(u)}>Gán quyền riêng</button>{' '}
                 <button type="button" onClick={() => openStoreAccessEditor(u)}>Phạm vi dữ liệu</button>{' '}
@@ -629,7 +635,12 @@ export default function UsersPage() {
         <Modal>
           <div className="modal-body">
             <h3>Gán vai trò — {editingRolesFor.Username}</h3>
-            {roles.map(r => (
+            {/* Ẩn vai trò Admin hệ thống khỏi danh sách chọn khi người đang
+                đăng nhập CHỈ có "quyền hẹp" CanManageUserAccounts, KHÔNG phải
+                Admin hệ thống thật (bản 12.29) — phòng thủ ở TẦNG HIỂN THỊ,
+                server đã chặn thật ở routes/users.js:PUT /:id/roles (tránh
+                tick nhầm 1 vai trò hệ thống rồi nhận lỗi 403 khó hiểu lúc Lưu). */}
+            {roles.filter(r => me?.isSystemRole || !r.IsSystemRole).map(r => (
               <label key={r.Id} className="checkbox-row">
                 <input
                   type="checkbox"
@@ -641,12 +652,13 @@ export default function UsersPage() {
                 {r.Name}
               </label>
             ))}
-            {/* Gán vai trò chỉ Admin hệ thống thật mới làm được (server đã
-                chặn — xem lib/auth.js requireSystemRoleActor, tránh 1 user chỉ
-                có menu "Phân quyền" tự gán vai trò cho chính mình) — người
-                xem thường vẫn xem được vai trò hiện có, chỉ ẩn nút Lưu. */}
+            {/* Gán vai trò — Admin hệ thống thật HOẶC vai trò có "quyền hẹp"
+                CanManageUserAccounts mới làm được (server đã chặn — xem
+                lib/auth.js requireAccountManagerActor, vai trò hệ thống vẫn
+                luôn bị chặn riêng ở server dù lọt qua tầng hiển thị trên) —
+                người xem thường vẫn xem được vai trò hiện có, chỉ ẩn nút Lưu. */}
             <div className="modal-actions">
-              {me?.isSystemRole
+              {(me?.isSystemRole || me?.canManageUserAccounts)
                 ? <button type="button" onClick={saveRoles} disabled={savingRoles}>{savingRoles ? 'Đang lưu...' : 'Lưu'}</button>
                 : <span className="form-hint">Chỉ Admin hệ thống mới gán vai trò được.</span>}
               <button type="button" onClick={() => setEditingRolesFor(null)}>Đóng</button>

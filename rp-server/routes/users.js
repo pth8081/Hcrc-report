@@ -5,7 +5,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const { sql, getPool } = require('../db');
-const { requireAuth, requireMenuAccess, requireSystemRoleActor } = require('../lib/auth');
+const { requireAuth, requireMenuAccess, requireSystemRoleActor, requireAccountManagerActor } = require('../lib/auth');
 const { invalidateUser, getUserContext } = require('../lib/permissions');
 const { revokeSessions, invalidateSessionState } = require('../lib/sessionRevocation');
 const { logAction } = require('../lib/auditLog');
@@ -290,6 +290,30 @@ router.put('/:id', requireSystemRoleActor, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// "Quyền hẹp" (bản 12.29, theo yêu cầu người dùng 06/12/2026) — route RIÊNG,
+// phạm vi HẸP HƠN PUT /:id ở trên: CHỈ bật/tắt IsActive, KHÔNG đụng trường
+// nào khác (FullName/Email/Department/...) — để requireAccountManagerActor
+// (vai trò CÓ CanManageUserAccounts, KHÔNG phải Admin hệ thống thật) gọi
+// được route này mà không thể lợi dụng để sửa thông tin khác của người
+// khác (chỉ PUT /:id mới sửa được, vẫn requireSystemRoleActor nguyên trạng).
+router.put('/:id/active', requireAccountManagerActor, async (req, res, next) => {
+  try {
+    const { isActive } = req.body || {};
+    if (typeof isActive !== 'boolean') return res.status(400).json({ error: 'Thiếu isActive (boolean)' });
+    const pool = await getPool('RP');
+    await pool.request()
+      .input('id', sql.Int, req.params.id)
+      .input('isActive', sql.Bit, isActive ? 1 : 0)
+      .query('UPDATE app.Users SET IsActive = @isActive WHERE Id = @id');
+    invalidateUser(parseInt(req.params.id, 10));
+    // Khoá tài khoản -> thu hồi NGAY phiên đăng nhập đang có, mirror ĐÚNG
+    // PUT /:id ở trên (không revoke khi MỞ khoá, cùng lý do).
+    if (!isActive) await revokeSessions(parseInt(req.params.id, 10));
+    await logAction(req, { module: 'Phân quyền', actionType: 'KICH_HOAT_TAI_KHOAN', targetObject: req.params.id, description: `${isActive ? 'Kích hoạt' : 'Khoá'} tài khoản #${req.params.id}` });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
 // Thao tác NHẠY CẢM — requireSystemRoleActor, không phải chỉ menu
 // 'system-permissions' (menu đó có thể giao cho 1 user không phải Admin hệ
 // thống): nếu không chặn riêng, 1 user như vậy có thể đặt lại mật khẩu của
@@ -317,10 +341,14 @@ router.post('/:id/reset-password', requireSystemRoleActor, async (req, res, next
 // Vai trò Admin (IsSystemRole=1) BẮT BUỘC AuthSource='local' (xem
 // lib/auth.js) — chặn gán ở đây, không đợi tới lúc đăng nhập mới phát hiện
 // account "Admin" không đăng nhập được vì HCRC Workspace không xác thực
-// được vai trò Admin/không phụ thuộc uptime hệ thống ngoài. requireSystemRoleActor
-// chặn LUÔN việc gán BẤT KỲ vai trò nào (không chỉ vai trò Admin) — chỉ Admin
-// hệ thống thật mới gán được vai trò cho người khác, xem chú thích đầu file.
-router.put('/:id/roles', requireSystemRoleActor, async (req, res, next) => {
+// được vai trò Admin/không phụ thuộc uptime hệ thống ngoài.
+// requireAccountManagerActor (bản 12.29, THAY requireSystemRoleActor cũ) —
+// cho qua CẢ Admin hệ thống thật LẪN vai trò có CanManageUserAccounts, vì
+// quyền hẹp này ĐƯỢC gán vai trò THƯỜNG cho người khác (xem lib/auth.js).
+// NHƯNG actor không phải isSystemRole thật TUYỆT ĐỐI không được gán vai
+// trò IsSystemRole=1 (ngăn leo thang quyền, tự biến mình/người khác thành
+// Admin hệ thống) — kiểm tra NGAY dưới đây, TRƯỚC khi đụng tới DB.
+router.put('/:id/roles', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { roleIds = [] } = req.body || {};
     const pool = await getPool('RP');
@@ -330,6 +358,9 @@ router.put('/:id/roles', requireSystemRoleActor, async (req, res, next) => {
       const inClause = roleIds.map((id, i) => { checkReq.input(`r${i}`, sql.Int, id); return `@r${i}`; }).join(', ');
       const systemRoleCheck = await checkReq.query(`SELECT COUNT(*) AS Cnt FROM app.Roles WHERE Id IN (${inClause}) AND IsSystemRole = 1`);
       if (systemRoleCheck.recordset[0].Cnt > 0) {
+        if (!req.userContext.isSystemRole) {
+          return res.status(403).json({ error: 'Chỉ vai trò Admin (hệ thống) mới gán được vai trò Quản trị hệ thống' });
+        }
         const authSourceCheck = await pool.request().input('id', sql.Int, req.params.id)
           .query('SELECT AuthSource FROM app.Users WHERE Id = @id');
         if (authSourceCheck.recordset[0]?.AuthSource !== 'local') {
@@ -890,12 +921,13 @@ router.post('/bulk-activate/preview', upload.single('file'), async (req, res, ne
 });
 
 // Áp dụng thật — THAO TÁC NHẠY CẢM (mở quyền kết nối cho nhiều tài khoản
-// cùng lúc), cùng mức requireSystemRoleActor với PUT /:id (route đơn thực
-// sự lật IsActive hôm nay) — bản hàng loạt của CHÍNH route đó không được
-// lỏng hơn. CHỈ set IsActive=1, KHÔNG gọi revokeSessions (mirror đúng
-// toggleActive()/PUT /:id ở trên — revoke chỉ cần khi KHOÁ, không cần khi
-// MỞ KHOÁ).
-router.post('/bulk-activate/apply', requireSystemRoleActor, async (req, res, next) => {
+// cùng lúc), cùng mức requireAccountManagerActor với PUT /:id/active (bản
+// 12.29 — route đơn thực sự lật IsActive hôm nay, mở rộng CHO CẢ
+// CanManageUserAccounts an toàn vì route này VỐN ĐÃ CHỈ set IsActive=1,
+// không đụng trường nào khác — không cần thêm kiểm tra gì khác). CHỈ set
+// IsActive=1, KHÔNG gọi revokeSessions (mirror đúng toggleActive()/PUT
+// /:id/active ở trên — revoke chỉ cần khi KHOÁ, không cần khi MỞ KHOÁ).
+router.post('/bulk-activate/apply', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { userIds = [] } = req.body || {};
     const validIds = userIds.map(id => parseInt(id, 10)).filter(id => Number.isInteger(id));
@@ -1010,12 +1042,14 @@ router.post('/bulk-assign-roles/preview', upload.single('file'), async (req, res
 });
 
 // Áp dụng thật — THAO TÁC NHẠY CẢM (gán vai trò), CÙNG mức
-// requireSystemRoleActor với PUT /:id/roles ở trên (bản hàng loạt của CHÍNH
-// route đó không được lỏng hơn). CỘNG DỒN (chỉ INSERT cặp CHƯA có, KHÔNG
-// DELETE/thay thế vai trò cũ — khác hẳn PUT /:id/roles, theo đúng yêu cầu
-// người dùng cho tính năng import này). Re-kiểm tra MỌI điều kiện ở server
-// (không tin dữ liệu "willAssign" client gửi lên — phòng client cũ/bị sửa).
-router.post('/bulk-assign-roles/apply', requireSystemRoleActor, async (req, res, next) => {
+// requireAccountManagerActor với PUT /:id/roles ở trên (bản 12.29, bản hàng
+// loạt của CHÍNH route đó không được lỏng hơn — CÙNG kiểm tra riêng ngăn
+// leo thang quyền bên dưới, xem isSystemRoleByRoleId). CỘNG DỒN (chỉ INSERT
+// cặp CHƯA có, KHÔNG DELETE/thay thế vai trò cũ — khác hẳn PUT /:id/roles,
+// theo đúng yêu cầu người dùng cho tính năng import này). Re-kiểm tra MỌI
+// điều kiện ở server (không tin dữ liệu "willAssign" client gửi lên — phòng
+// client cũ/bị sửa).
+router.post('/bulk-assign-roles/apply', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { pairs = [] } = req.body || {};
     // Giới hạn CÙNG mức với file upload (MAX_IMPORT_ROWS) — pairs đến từ JSON
@@ -1050,6 +1084,16 @@ router.post('/bulk-assign-roles/apply', requireSystemRoleActor, async (req, res,
     const roleInClause = roleIds.map((id, i) => { rolesReq.input(`r${i}`, sql.Int, id); return `@r${i}`; }).join(', ');
     const rolesResult = await rolesReq.query(`SELECT Id, IsSystemRole FROM app.Roles WHERE Id IN (${roleInClause})`);
     const isSystemRoleByRoleId = new Map(rolesResult.recordset.map(r => [r.Id, !!r.IsSystemRole]));
+
+    // Ngăn leo thang quyền (bản 12.29, theo yêu cầu người dùng) — actor CHỈ
+    // có CanManageUserAccounts (không phải Admin hệ thống thật,
+    // req.userContext do requireMenuAccess ở đầu file set sẵn) TUYỆT ĐỐI
+    // không gán được vai trò Admin hệ thống qua import hàng loạt — chặn
+    // TOÀN BỘ lượt áp dụng NGAY ở đây, TRƯỚC khi ghi bất kỳ cặp nào trong
+    // file (không áp dụng 1 phần rồi mới phát hiện phần còn lại bị chặn).
+    if (!req.userContext.isSystemRole && validPairs.some(p => isSystemRoleByRoleId.get(p.roleId))) {
+      return res.status(403).json({ error: 'Chỉ vai trò Admin (hệ thống) mới gán được vai trò Quản trị hệ thống' });
+    }
 
     // Chỉ tra UserRoles của ĐÚNG userIds liên quan (không kéo toàn bộ bảng —
     // review phát hiện, mirror tối ưu tương tự ở /preview phía trên).

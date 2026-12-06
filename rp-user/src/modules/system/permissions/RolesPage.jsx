@@ -21,6 +21,12 @@ export default function RolesPage() {
   const [form, setForm] = useState({ code: '', name: '' });
   const [editingAccessFor, setEditingAccessFor] = useState(null);
   const [selectedMenuIds, setSelectedMenuIds] = useState([]);
+  // CanManageUserAccounts (bản 12.29, "quyền hẹp") — KHÔNG nằm trong khối
+  // "Menu được thấy" (theo yêu cầu người dùng, tách riêng vì đây là quyền
+  // HÀNH ĐỘNG, không phải quyền XEM menu) — lưu riêng qua
+  // PUT /:id/account-manager, KHÁC saveAccess() ở dưới (menu/báo cáo/domain/
+  // dashboard), xem saveAccountManager().
+  const [canManageUserAccounts, setCanManageUserAccounts] = useState(false);
   const [selectedReportIds, setSelectedReportIds] = useState([]);
   const [selectedDomains, setSelectedDomains] = useState([]);
   // dashboardGroupAccess: { "dashboardId::groupKey": { canView, canExport } }
@@ -145,6 +151,7 @@ export default function RolesPage() {
 
   async function openAccessEditor(role) {
     setEditingAccessFor(role);
+    setCanManageUserAccounts(!!role.canManageUserAccounts);
     const access = await api.get(`/system/roles/${role.Id}/access`);
     setSelectedMenuIds(access.menuItemIds);
     setSelectedReportIds(access.reportIds);
@@ -167,6 +174,12 @@ export default function RolesPage() {
         ...(dashboardGroupAccess[dashboardGroupKey(g.dashboardId, g.groupKey)] || { canView: false, canExport: false })
       }));
       await api.put(`/system/roles/${editingAccessFor.Id}/dashboard-group-access`, { entries });
+      // CanManageUserAccounts lưu CÙNG 1 lần bấm "Lưu" này (ít thay đổi nhất
+      // so với giao diện hiện có — không thêm nút Lưu riêng) — route riêng
+      // PUT /:id/account-manager, KHÔNG gộp vào 4 route trên.
+      if (!editingAccessFor.IsSystemRole) {
+        await api.put(`/system/roles/${editingAccessFor.Id}/account-manager`, { canManageUserAccounts });
+      }
       setEditingAccessFor(null);
     } catch (err) { setError(err.message); } finally { setSavingAccess(false); }
   }
@@ -227,6 +240,20 @@ export default function RolesPage() {
                 {m.Label}
               </label>
             ))}
+
+            {!editingAccessFor.IsSystemRole && (
+              <>
+                <h4>Quyền hẹp (quản lý tài khoản)</h4>
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={canManageUserAccounts}
+                    onChange={(e) => setCanManageUserAccounts(e.target.checked)}
+                  />
+                  Cho phép kích hoạt tài khoản + gán vai trò thường (không phải Admin hệ thống)
+                </label>
+              </>
+            )}
 
             {dashboardGroupCatalog.length > 0 && (
               <>
