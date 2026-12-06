@@ -72,6 +72,22 @@ hoạt"/"Khoá" riêng (gọi route hẹp mới) cho người có cờ này, và
 Admin hệ thống khỏi danh sách chọn ở màn "Gán vai trò" khi người đang
 đăng nhập không phải Admin hệ thống thật.
 
+**SỬA LỖI THẬT phát hiện qua review độc lập** — 3 lỗi LEO THANG QUYỀN
+NGHIÊM TRỌNG, sửa hết trước khi merge:
+1. `PUT /:id/roles` chỉ soi vai trò hệ thống trong `roleIds` MỚI gửi lên,
+   không so với vai trò hệ thống NGƯỜI ĐÓ ĐANG CÓ SẴN — route này
+   DELETE-rồi-INSERT TOÀN BỘ vai trò, nên actor chỉ có
+   `CanManageUserAccounts` có thể ÂM THẦM GỠ vai trò Admin có sẵn của
+   người khác chỉ bằng cách gửi `roleIds` không còn chứa vai trò đó. Sửa
+   bằng so sánh tập vai trò hệ thống HIỆN TẠI với tập SẼ CÓ sau khi lưu —
+   chỉ cho qua nếu GIỐNG HỆT NHAU (không thêm, không bớt).
+2. `PUT /:id/active` (và `POST /bulk-activate/apply`) chỉ kiểm tra ACTOR
+   có quyền gọi route không, KHÔNG kiểm tra MỤC TIÊU có phải Admin hệ
+   thống hay không — actor chỉ có quyền hẹp có thể KHOÁ (kèm đăng xuất
+   ngay) hoặc MỞ KHOÁ bất kỳ tài khoản Admin hệ thống nào. Chặn: actor
+   không phải Admin thật không được đổi `IsActive` của tài khoản đang giữ
+   vai trò hệ thống, cả 2 chiều.
+
 ## 12.28 — Báo cáo MỚI "Kế hoạch nhập hàng"
 
 **Theo yêu cầu người dùng** (gửi kèm file Excel mẫu "Báo cáo đặt hàng"
