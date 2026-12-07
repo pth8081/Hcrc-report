@@ -224,12 +224,19 @@ STK_ID như `lib/voucherThuHoiRunner.js`, KHÁC báo cáo này).
 cấu trúc 3 cấp Vùng QL > Mart/Minimart > siêu thị) — **NGƯỜI DÙNG XÁC
 NHẬN qua AskUserQuestion**: CHỈ làm 2 cấp (Mart/Minimart), BỎ cấp Vùng QL.
 
-- **Nhóm Mart/Minimart** — đọc `LoaiChuoi` ('MART'/'MINIMART', admin tự
-  khai ở etl-admin → "Ánh xạ Điểm - STK_ID") — DÙNG LẠI NGUYÊN cột đã có
-  sẵn trong hệ thống (đã dùng cho nhiều báo cáo khác, vd "Báo cáo kinh
-  doanh theo tuần", "Core stock = 0"), KHÔNG tạo cột/bảng mới. Siêu thị
-  CHƯA khai `LoaiChuoi` rơi vào nhóm "CHƯA PHÂN LOẠI MART/MINIMART" (không
-  bị ẩn/loại bỏ).
+- **Nhóm Mart/Minimart/Kho** — đọc `LoaiChuoi` ('MART'/'MINIMART'/'KHO',
+  admin tự khai ở etl-admin → "Ánh xạ Điểm - STK_ID") — DÙNG LẠI NGUYÊN
+  cột đã có sẵn trong hệ thống (đã dùng cho nhiều báo cáo khác, vd "Báo
+  cáo kinh doanh theo tuần", "Core stock = 0"), KHÔNG tạo cột/bảng mới.
+  Mã Điểm khai `LoaiChuoi='KHO'` (kho tổng/kho trung chuyển, vd 5 siêu
+  thị HUB) hiện ở NHÓM RIÊNG "KHO" — **KHÁC** `lib/kinhDoanhTuanRunner.js`/
+  `lib/khachHangTuanRunner.js` (2 báo cáo DOANH THU, LOẠI HẲN 'KHO' ra
+  khỏi báo cáo vì kho không có doanh thu bán lẻ) — báo cáo NÀY là "Kế
+  hoạch NHẬP HÀNG", kho/HUB VẪN có "Đã nhập NCC" thật (chính là tiền đề
+  của cột "Nhận từ HUB"/"Là kho HUB") nên KHÔNG loại bỏ, chỉ tách nhóm
+  riêng đúng tên. Siêu thị CHƯA khai `LoaiChuoi` (khác với ĐÃ khai
+  `KHO`) mới rơi vào nhóm "CHƯA PHÂN LOẠI MART/MINIMART" (không bị ẩn/
+  loại bỏ).
 - **"TỔNG LFL"** — dùng ĐÚNG quy ước "LFL" đã có sẵn trong hệ thống: Tổng
   chuỗi TRỪ các siêu thị nằm trong danh sách "Siêu thị NSO" (`etl.NsoStores`,
   admin tự khai ở etl-admin — siêu thị mới mở/chưa ổn định, không so sánh
@@ -242,9 +249,22 @@ NHẬN qua AskUserQuestion**: CHỈ làm 2 cấp (Mart/Minimart), BỎ cấp Vù
 
 Cấu trúc cuối cùng (từ trên xuống): tiêu đề nhóm "MART" → các siêu thị
 Mart → "TỔNG MART" → tiêu đề nhóm "MINIMART" → các siêu thị Minimart →
-"TỔNG MINIMART" → (nhóm "CHƯA PHÂN LOẠI..." nếu có) → "TỔNG LFL" → "Tổng
-chuỗi (N siêu thị)" (dòng Tổng cuối cùng, thay cho dòng "Tổng" đơn giản
-trước đây).
+"TỔNG MINIMART" → (nhóm "KHO" nếu có → "TỔNG KHO") → (nhóm "CHƯA PHÂN
+LOẠI..." nếu có) → "TỔNG LFL" → "Tổng chuỗi (N siêu thị)" (dòng Tổng cuối
+cùng, thay cho dòng "Tổng" đơn giản trước đây).
+
+⚠️ **SỬA LỖI THẬT phát hiện qua review độc lập** — bản ĐẦU dùng
+`applyDisplayCap()` (cơ chế cắt bớt số dòng hiện trên web khi bộ lọc quá
+rộng) TRƯỚC khi gộp nhóm — SAI, vì `lib/reportCellFormat.js` ghi RÕ hàm
+đó "DÙNG CHUNG cho MỌI runner PHẲNG (không có dòng
+`__isSectionHeader`/`__isSubtotal`)" — cắt trước rồi mới gộp nhóm khiến
+"TỔNG MART"/"TỔNG MINIMART" chỉ cộng đúng phần ĐÃ BỊ CẮT, trong khi "TỔNG
+LFL"/"Tổng chuỗi" vẫn cộng ĐỦ — 2 khối số không khớp nhau, gây hiểu nhầm.
+Đã sửa: BỎ HẲN `applyDisplayCap()` — mirror ĐÚNG mọi báo cáo có nhóm/
+subtotal khác trong dự án (`lib/kinhDoanhTuanRunner.js`/
+`lib/khachHangTuanRunner.js`...), KHÔNG báo cáo nào trong số đó dùng cơ
+chế cắt này (số siêu thị thực tế của 1 chuỗi bán lẻ không đủ lớn để cần
+cắt khi hiển thị web).
 
 Không cần đổi schema/API — CHỈ đổi `lib/kehoachNhapHangCore.js`
 (thêm `loaiChuoi`/`isNso` vào mỗi dòng, đọc từ `loadDiemStkMapping()`/
@@ -287,10 +307,11 @@ báo lỗi rõ ràng nếu chưa chạy bước 3.
    TUYỆT ĐỐI (cùng công thức, chỉ khác mức chi tiết).
 5. Nếu đã upload Kế hoạch (bước 9) — cột "Kế hoạch" phải hiện đúng số đã
    nhập cho đúng siêu thị/tháng đó.
-6. Bảng phải hiện tiêu đề nhóm "MART"/"MINIMART" (siêu thị CHƯA khai
-   `LoaiChuoi` ở "Ánh xạ Điểm - STK_ID" rơi vào nhóm "CHƯA PHÂN LOẠI
-   MART/MINIMART") + 1 dòng "TỔNG MART"/"TỔNG MINIMART" ngay sau mỗi
-   nhóm, và 2 dòng CUỐI BẢNG "TỔNG LFL"/"Tổng chuỗi (N siêu thị)".
+6. Bảng phải hiện tiêu đề nhóm "MART"/"MINIMART" (+ "KHO" nếu có mã Điểm
+   khai `LoaiChuoi='KHO'`; siêu thị CHƯA khai `LoaiChuoi` ở "Ánh xạ Điểm -
+   STK_ID" mới rơi vào nhóm "CHƯA PHÂN LOẠI MART/MINIMART") + 1 dòng
+   "TỔNG MART"/"TỔNG MINIMART"/"TỔNG KHO" ngay sau mỗi nhóm, và 2 dòng
+   CUỐI BẢNG "TỔNG LFL"/"Tổng chuỗi (N siêu thị)".
 7. "TỔNG LFL" phải NHỎ HƠN HOẶC BẰNG "Tổng chuỗi" (bằng nhau khi KHÔNG có
    siêu thị nào trong "Siêu thị NSO" ở khoảng ngày đang xem).
 6. Mở 1 siêu thị có đơn đặt hàng trễ hẹn thật (NgayGiao đã qua, chưa nhận

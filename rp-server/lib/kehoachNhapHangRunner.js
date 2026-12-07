@@ -8,7 +8,7 @@
 // KHÔNG dùng SourceType='directDb' — vì dữ liệu phải GHÉP TỪ 3 NGUỒN khác
 // nhau (dwh.SalesTargets + 2 domain dwh.ReportFacts khác domain báo cáo),
 // hệ thống cột/công thức chung của 'directDb' chỉ đọc ĐÚNG 1 domain.
-const { applyDisplayCap, sumNumericField, assignSttIfPresent } = require('./reportCellFormat');
+const { sumNumericField, assignSttIfPresent } = require('./reportCellFormat');
 const { buildDateRangeFilterPeriodLabel } = require('./reportTitleDate');
 const { loadKeHoachNhapHangData } = require('./kehoachNhapHangCore');
 
@@ -29,7 +29,19 @@ function describeColumns() {
 // 'directDb'/voucherThuHoi — "Kế hoạch" và "Đã nhập NCC"/"Nhận từ HUB"
 // CỘNG DỒN đúng khoảng ngày này, "Chờ giao" lấy "đến ngày" làm mốc trừ 7
 // ngày — xem lib/kehoachNhapHangCore.js:loadKeHoachNhapHangData()).
-async function runKeHoachNhapHangReport(definition, filterValues = {}, pagination) {
+// KHÔNG dùng applyDisplayCap() (bản 12.32 BỎ ĐI, đã CÓ ở bản 12.28-12.31)
+// — SỬA LỖI THẬT phát hiện qua review độc lập: báo cáo này từ bản 12.32
+// có dòng `__isSectionHeader`/`__isSubtotal` (nhóm Mart/Minimart) —
+// applyDisplayCap() CHỈ dành cho "runner PHẲNG (không có dòng
+// __isSectionHeader/__isSubtotal)" theo đúng chú thích đầu hàm đó
+// (lib/reportCellFormat.js) — cắt TRƯỚC khi gộp nhóm sẽ làm "TỔNG MART"/
+// "TỔNG MINIMART" chỉ cộng đúng phần ĐÃ BỊ CẮT, trong khi "TỔNG LFL"/
+// "Tổng chuỗi" vẫn cộng ĐỦ — 2 khối số không còn khớp nhau. Mirror ĐÚNG
+// MỌI runner có nhóm/subtotal khác trong dự án (lib/kinhDoanhTuanRunner.js,
+// lib/khachHangTuanRunner.js...) — KHÔNG runner nào trong số đó dùng
+// applyDisplayCap(), luôn trả ĐỦ (số siêu thị thực tế của 1 chuỗi bán lẻ
+// không đủ lớn để cần cắt khi hiển thị web).
+async function runKeHoachNhapHangReport(definition, filterValues = {}) {
   const columns = describeColumns();
   const eventDate = filterValues.eventDate;
   if (!eventDate || !eventDate.from || !eventDate.to) {
@@ -63,10 +75,9 @@ async function runKeHoachNhapHangReport(definition, filterValues = {}, paginatio
     r.daNhapNcc || r.nhanTuHub || r.choGiao
   ));
 
-  const finalRows = buildGroupedAndSummaryRows(visibleRows, pagination);
-  const { rows: cappedRows, warnings } = finalRows;
-  assignSttIfPresent(cappedRows, columns);
-  return { columns, rows: cappedRows, warnings, periodLabel: buildDateRangeFilterPeriodLabel(definition, filterValues) };
+  const { rows: finalRows, warnings } = buildGroupedAndSummaryRows(visibleRows);
+  assignSttIfPresent(finalRows, columns);
+  return { columns, rows: finalRows, warnings, periodLabel: buildDateRangeFilterPeriodLabel(definition, filterValues) };
 }
 
 // buildGroupedAndSummaryRows — nhóm chi tiết theo "Mart"/"Minimart"
@@ -84,8 +95,19 @@ async function runKeHoachNhapHangReport(definition, filterValues = {}, paginatio
 // hợp đặt Ở CUỐI (không phải đầu như file mẫu gốc) — theo ĐÚNG quyết định
 // đã chốt trước đó cho báo cáo khác (lib/doanhThuMtdKeHoachRunner.js bản
 // 12.16: "người dùng xem trên web dễ tưởng... nên cho xuống cuối chứ").
-const LOAI_CHUOI_GROUP_ORDER = ['MART', 'MINIMART'];
-const LOAI_CHUOI_LABEL = { MART: 'MART', MINIMART: 'MINIMART' };
+// 'KHO' — SỬA LỖI THẬT phát hiện qua review độc lập: bản ĐẦU chỉ nhận 2
+// khoá MART/MINIMART, khiến mã Điểm admin đã khai TƯỜNG MINH
+// LoaiChuoi='KHO' (kho tổng/kho trung chuyển, vd 5 siêu thị HUB) bị gộp
+// LẪN vào nhóm "CHƯA PHÂN LOẠI MART/MINIMART" — SAI, vì "chưa phân loại"
+// phải chỉ dành cho mã Điểm CHƯA khai gì cả, không phải mã ĐÃ khai rõ là
+// Kho. KHÁC `lib/kinhDoanhTuanRunner.js`/`lib/khachHangTuanRunner.js` (2
+// báo cáo DOANH THU, loại hẳn 'KHO' ra khỏi báo cáo vì kho không có doanh
+// thu bán lẻ) — báo cáo NÀY là "Kế hoạch NHẬP HÀNG", kho/HUB VẪN có
+// "Đã nhập NCC" thật (chính là tiền đề của cột "Nhận từ HUB"/"Là kho HUB"
+// — xem mục 2a/2d bc-ke-hoach-nhap-hang.md) nên KHÔNG loại bỏ, chỉ tách
+// thành 1 NHÓM RIÊNG đúng tên "KHO" thay vì lẫn vào "chưa phân loại".
+const LOAI_CHUOI_GROUP_ORDER = ['MART', 'MINIMART', 'KHO'];
+const LOAI_CHUOI_LABEL = { MART: 'MART', MINIMART: 'MINIMART', KHO: 'KHO' };
 
 function groupRowsByLoaiChuoi(rows) {
   const groups = new Map();
@@ -115,18 +137,11 @@ function stripInternalFields(rows) {
   return rows;
 }
 
-function buildGroupedAndSummaryRows(visibleRows, pagination) {
+function buildGroupedAndSummaryRows(visibleRows) {
   if (!visibleRows.length) return { rows: [], warnings: [] };
 
-  // applyDisplayCap() giới hạn SỐ SIÊU THỊ hiện trên web (như bản cũ) —
-  // nhóm/thêm dòng tiêu đề+tổng nhóm SAU KHI cắt, 2 dòng tổng hợp cuối
-  // bảng ("TỔNG LFL"/"Tổng chuỗi") LUÔN tính từ `visibleRows` ĐẦY ĐỦ
-  // (không bị cắt) — mirror đúng cách dòng "Tổng" cũ đã làm trước bản này
-  // (sum từ visibleRows, không phải cappedRows).
-  const { rows: cappedStoreRows, warnings } = applyDisplayCap(visibleRows, pagination);
-
   const detailRows = [];
-  for (const g of groupRowsByLoaiChuoi(cappedStoreRows)) {
+  for (const g of groupRowsByLoaiChuoi(visibleRows)) {
     const isOther = g.key === '__other';
     const label = isOther ? 'CHƯA PHÂN LOẠI MART/MINIMART' : LOAI_CHUOI_LABEL[g.key];
     detailRows.push({ __isSectionHeader: true, __sectionLabel: label });
@@ -138,7 +153,7 @@ function buildGroupedAndSummaryRows(visibleRows, pagination) {
   detailRows.push(buildSummaryRow(lflRows, 'TỔNG LFL'));
   detailRows.push(buildSummaryRow(visibleRows, `Tổng chuỗi (${visibleRows.length.toLocaleString('en-US')} siêu thị)`, { __isGrandTotal: true }));
 
-  return { rows: stripInternalFields(detailRows), warnings };
+  return { rows: stripInternalFields(detailRows), warnings: [] };
 }
 
 module.exports = { runKeHoachNhapHangReport };

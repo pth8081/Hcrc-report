@@ -67,6 +67,23 @@ NSO" — dùng ĐÚNG quy ước LFL đã có sẵn trong hệ thống, mirror
 `lib/kehoachNhapHangCore.js`/`lib/kehoachNhapHangRunner.js` — xem
 `bc-ke-hoach-nhap-hang.md` mục 2f.
 
+**SỬA LỖI THẬT phát hiện qua review độc lập**:
+1. Bản ĐẦU dùng `applyDisplayCap()` (cắt bớt dòng hiện web khi bộ lọc
+   quá rộng) TRƯỚC khi gộp nhóm — SAI, hàm đó CHỈ dành cho "runner PHẲNG"
+   (không có dòng `__isSectionHeader`/`__isSubtotal`, xem
+   `lib/reportCellFormat.js`) — cắt trước rồi mới gộp nhóm khiến "TỔNG
+   MART"/"TỔNG MINIMART" chỉ cộng đúng phần ĐÃ BỊ CẮT trong khi "TỔNG
+   LFL"/"Tổng chuỗi" vẫn cộng ĐỦ, 2 khối số không khớp nhau. Đã BỎ HẲN
+   `applyDisplayCap()`, mirror đúng mọi báo cáo có nhóm/subtotal khác
+   trong dự án (không báo cáo nào dùng cơ chế cắt này).
+2. Mã Điểm admin đã khai TƯỜNG MINH `LoaiChuoi='KHO'` (kho tổng/kho
+   trung chuyển, vd 5 siêu thị HUB) bị gộp LẪN vào nhóm "CHƯA PHÂN LOẠI
+   MART/MINIMART" — SAI, vì nhóm đó phải chỉ dành cho mã Điểm CHƯA khai
+   gì cả. Đã sửa: tách `KHO` thành 1 NHÓM RIÊNG — KHÁC
+   `lib/kinhDoanhTuanRunner.js`/`lib/khachHangTuanRunner.js` (loại hẳn
+   'KHO' vì là báo cáo DOANH THU), báo cáo này là "Kế hoạch NHẬP HÀNG",
+   kho/HUB vẫn có "Đã nhập NCC" thật nên giữ lại, chỉ tách nhóm đúng tên.
+
 ## 12.31 — Mở rộng "quyền hẹp" CanManageUserAccounts: thêm gán quyền xem báo cáo riêng
 
 **Theo yêu cầu người dùng 07/12/2026** — "quyền hẹp" (bản 12.29) vốn CHỈ
