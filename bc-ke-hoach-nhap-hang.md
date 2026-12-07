@@ -314,8 +314,8 @@ báo lỗi rõ ràng nếu chưa chạy bước 3.
    CUỐI BẢNG "TỔNG LFL"/"Tổng chuỗi (N siêu thị)".
 7. "TỔNG LFL" phải NHỎ HƠN HOẶC BẰNG "Tổng chuỗi" (bằng nhau khi KHÔNG có
    siêu thị nào trong "Siêu thị NSO" ở khoảng ngày đang xem).
-6. Mở 1 siêu thị có đơn đặt hàng trễ hẹn thật (NgayGiao đã qua, chưa nhận
+8. Mở 1 siêu thị có đơn đặt hàng trễ hẹn thật (NgayGiao đã qua, chưa nhận
    đủ) trong 7 ngày gần đây — cột "GT chờ giao" phải có số khác 0.
-7. Dòng "Tổng" ở cuối — xem lại CẢNH BÁO ở mục 1 TRƯỚC khi dùng số này báo
-   cáo lên cấp trên (có thể cao hơn thực tế nếu có siêu thị HUB trong kỳ
-   đang xem).
+9. Dòng "Tổng chuỗi" ở cuối — xem lại CẢNH BÁO ở mục 1 TRƯỚC khi dùng số
+   này báo cáo lên cấp trên (có thể cao hơn thực tế nếu có siêu thị HUB
+   trong kỳ đang xem).
