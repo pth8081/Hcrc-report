@@ -580,12 +580,17 @@ router.post('/access-matrix/import-preview', upload.single('file'), async (req, 
 
 // Áp dụng thật (ghi DB) — bản hàng loạt của ĐÚNG PUT /:id/report-access ở
 // dưới, CÙNG mức requireAccountManagerActor (bản 12.31, THAY
-// requireSystemRoleActor cũ — xem lý do đầy đủ ở chú thích PUT
-// /:id/report-access, không lặp lại ở đây).
+// requireSystemRoleActor cũ). CÙNG kiểu chặn "không cho cái mình không
+// sở hữu" — xem lý do đầy đủ ở chú thích PUT /:id/report-access, không
+// lặp lại ở đây — nhưng ở ĐÂY lọc ÂM THẦM bớt `reportIds` KHÔNG thuộc
+// quyền của actor (thay vì chặn hẳn cả dòng) — mirror đúng tinh thần
+// "tốt nhất có thể" đã dùng ở các route hàng loạt khác trong file này
+// (vd bulk-activate/apply lọc bớt Id thay vì chặn cả lượt).
 router.post('/access-matrix/import-apply', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { entries = [] } = req.body || {};
     const pool = await getPool('RP');
+    const actorReportIds = req.userContext.isSystemRole ? null : req.userContext.reportIds;
     let applied = 0;
     const failed = [];
 
@@ -613,7 +618,9 @@ router.post('/access-matrix/import-apply', requireAccountManagerActor, async (re
       if (!Number.isInteger(userId)) { failed.push({ userId: entry?.userId ?? null, error: 'userId không hợp lệ' }); continue; }
       if (!existingIds.has(userId)) { failed.push({ userId, error: 'Người dùng không còn tồn tại' }); continue; }
       try {
-        await replaceUserReportAccess(pool, userId, Array.isArray(entry.reportIds) ? entry.reportIds : []);
+        let reportIds = Array.isArray(entry.reportIds) ? entry.reportIds : [];
+        if (actorReportIds) reportIds = reportIds.filter(id => actorReportIds.has(id));
+        await replaceUserReportAccess(pool, userId, reportIds);
         invalidateUser(userId);
         applied++;
       } catch (err) {
@@ -631,14 +638,31 @@ router.post('/access-matrix/import-apply', requireAccountManagerActor, async (re
 // Cấp quyền riêng (vượt qua giới hạn vai trò của chính người đó) —
 // requireAccountManagerActor (bản 12.31, THAY requireSystemRoleActor cũ,
 // theo yêu cầu người dùng: mở rộng "quyền hẹp" CanManageUserAccounts sang
-// CHO PHÉP gán quyền XEM BÁO CÁO riêng từng người) — AN TOÀN, KHÁC HẲN
-// PUT /:id/roles ở trên: app.UserReportAccess CHỈ quyết định 1 người xem
-// được báo cáo nào (dữ liệu nghiệp vụ thuần tuý), KHÔNG mang theo menu/
-// năng lực hệ thống nào — không có nguy cơ leo thang quyền như gán VAI
-// TRÒ (vai trò có thể là Admin hệ thống, vẫn chặn riêng ở route đó).
+// CHO PHÉP gán quyền XEM BÁO CÁO riêng từng người).
+//
+// SỬA LỖI THẬT phát hiện qua review độc lập — route này KHÔNG giới hạn
+// `reportIds` theo BẤT KỲ điều kiện nào (mirror ĐÚNG hành vi gốc, đặc tả
+// ngay tên route "vượt qua giới hạn vai trò" — Admin hệ thống thật ĐƯỢC
+// PHÉP cấp MỌI báo cáo). Mở route này cho actor KHÔNG phải Admin thật mà
+// không giới hạn gì sẽ phá vỡ đúng tinh thần "hẹp" của quyền này — actor
+// đó có thể tự cấp cho MÌNH (hoặc bất kỳ ai) quyền xem BẤT KỲ báo cáo
+// nhạy cảm nào trong `app.ReportCatalog` (vd báo cáo riêng cho Lãnh đạo
+// Tập đoàn), dù chính actor đó CHƯA từng được cấp xem báo cáo đó. Chặn:
+// actor không phải Admin thật CHỈ được cấp lại NHỮNG báo cáo CHÍNH actor
+// đang có quyền xem (`req.userContext.reportIds`, đã gồm cả quyền theo
+// vai trò LẪN quyền riêng cộng dồn của actor) — không thể cấp phát thứ
+// mình không có ("không cho cái mình không sở hữu").
 router.put('/:id/report-access', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { reportIds = [] } = req.body || {};
+
+    if (!req.userContext.isSystemRole) {
+      const notOwned = reportIds.filter(id => !req.userContext.reportIds.has(id));
+      if (notOwned.length) {
+        return res.status(403).json({ error: `Bạn chỉ cấp được báo cáo mà chính mình đang có quyền xem — không có quyền với: ${notOwned.join(', ')}` });
+      }
+    }
+
     const pool = await getPool('RP');
     await replaceUserReportAccess(pool, req.params.id, reportIds);
     invalidateUser(parseInt(req.params.id, 10));

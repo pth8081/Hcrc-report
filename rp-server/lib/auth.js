@@ -387,16 +387,20 @@ function requireSystemRoleActor(req, res, next) {
     .catch(next);
 }
 
-// Dùng cho ĐÚNG 2 thao tác HẸP (bản 12.29, theo yêu cầu người dùng) —
-// kích hoạt/khoá tài khoản (PUT /:id/active, CHỈ cột IsActive) + gán vai
-// trò THƯỜNG (PUT /:id/roles, bulk-assign-roles/apply) — KHÁC
-// requireSystemRoleActor (chỉ cho isSystemRole): ở đây cho qua CẢ
-// isSystemRole LẪN canManageUserAccounts (vai trò được cấp cờ
-// app.Roles.CanManageUserAccounts, xem lib/permissions.js). Bản thân
-// middleware này KHÔNG chặn gán vai trò Admin hệ thống — route gọi nó
-// (routes/users.js) tự kiểm tra THÊM, chặn RIÊNG trường hợp actor không
-// phải isSystemRole thật mà gán vai trò IsSystemRole=1 (ngăn leo thang
-// quyền qua con đường gán vai trò).
+// Dùng cho CÁC thao tác HẸP (bản 12.29 + mở rộng bản 12.31, theo yêu cầu
+// người dùng) — kích hoạt/khoá tài khoản (PUT /:id/active, CHỈ cột
+// IsActive), gán vai trò THƯỜNG (PUT /:id/roles, bulk-assign-roles/apply),
+// và gán quyền XEM BÁO CÁO riêng (PUT /:id/report-access,
+// access-matrix/import-apply) — KHÁC requireSystemRoleActor (chỉ cho
+// isSystemRole): ở đây cho qua CẢ isSystemRole LẪN canManageUserAccounts
+// (vai trò được cấp cờ app.Roles.CanManageUserAccounts, xem
+// lib/permissions.js). Bản thân middleware này CHỈ kiểm tra ACTOR có
+// quyền GỌI route không — KHÔNG giới hạn NỘI DUNG actor được phép gán
+// (vai trò nào, báo cáo nào) — mỗi route gọi nó TỰ kiểm tra THÊM đúng
+// giới hạn của riêng mình (routes/users.js): PUT /:id/roles chặn gán vai
+// trò IsSystemRole=1; PUT /:id/report-access/access-matrix/import-apply
+// chặn cấp báo cáo actor CHÍNH MÌNH chưa có quyền xem — ngăn leo thang
+// quyền theo cả 2 hướng (vai trò LẪN dữ liệu báo cáo).
 function requireAccountManagerActor(req, res, next) {
   getUserContext(req.user.sub)
     .then(context => {

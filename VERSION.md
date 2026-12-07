@@ -58,10 +58,18 @@ với "11.0"/"11.1".
 cho kích hoạt tài khoản + gán vai trò thường, nay mở rộng thêm việc THỨ 3:
 gán quyền XEM báo cáo riêng cho từng người (`app.UserReportAccess`, nút
 "Gán quyền riêng" ở trang "Người dùng" + tab "Theo Người dùng" ở "Ma trận
-phân quyền"), cả đơn lẻ lẫn hàng loạt (Excel). AN TOÀN mở rộng — quyền
-xem báo cáo CHỈ là dữ liệu nghiệp vụ, không mang theo menu/năng lực hệ
-thống nào, khác hẳn gán VAI TRÒ (vẫn chặn riêng vai trò Admin hệ thống
-như bản 12.29).
+phân quyền"), cả đơn lẻ lẫn hàng loạt (Excel).
+
+**SỬA LỖI THẬT phát hiện qua review độc lập** — bản ĐẦU mở route cấp quyền
+báo cáo cho actor không phải Admin thật mà KHÔNG giới hạn gì (route gốc
+vốn "vượt qua giới hạn vai trò", nghĩa đen là cấp ĐƯỢC MỌI báo cáo) — phá
+vỡ đúng tinh thần "hẹp": actor đó có thể tự cấp cho MÌNH hoặc bất kỳ ai
+quyền xem BẤT KỲ báo cáo nhạy cảm nào (vd báo cáo riêng cho Lãnh đạo Tập
+đoàn), dù actor CHƯA từng được cấp xem báo cáo đó. Đã sửa: actor không
+phải Admin thật CHỈ cấp lại được NHỮNG báo cáo CHÍNH actor đang có quyền
+xem (không cấp phát được thứ mình không sở hữu) — áp dụng cả đơn lẻ
+(chặn hẳn, báo lỗi rõ) lẫn hàng loạt (lọc bớt báo cáo không thuộc quyền,
+vẫn áp dụng phần còn lại).
 
 KHÔNG mở rộng: gán quyền báo cáo theo VAI TRÒ (`app.RoleReportAccess`, tab
 "Theo Nhóm") và "Ma trận Dashboard" (`app.RoleDashboardGroupAccess`) —
