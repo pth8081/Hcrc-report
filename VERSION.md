@@ -60,16 +60,28 @@ gán quyền XEM báo cáo riêng cho từng người (`app.UserReportAccess`, n
 "Gán quyền riêng" ở trang "Người dùng" + tab "Theo Người dùng" ở "Ma trận
 phân quyền"), cả đơn lẻ lẫn hàng loạt (Excel).
 
-**SỬA LỖI THẬT phát hiện qua review độc lập** — bản ĐẦU mở route cấp quyền
-báo cáo cho actor không phải Admin thật mà KHÔNG giới hạn gì (route gốc
-vốn "vượt qua giới hạn vai trò", nghĩa đen là cấp ĐƯỢC MỌI báo cáo) — phá
-vỡ đúng tinh thần "hẹp": actor đó có thể tự cấp cho MÌNH hoặc bất kỳ ai
-quyền xem BẤT KỲ báo cáo nhạy cảm nào (vd báo cáo riêng cho Lãnh đạo Tập
-đoàn), dù actor CHƯA từng được cấp xem báo cáo đó. Đã sửa: actor không
-phải Admin thật CHỈ cấp lại được NHỮNG báo cáo CHÍNH actor đang có quyền
-xem (không cấp phát được thứ mình không sở hữu) — áp dụng cả đơn lẻ
-(chặn hẳn, báo lỗi rõ) lẫn hàng loạt (lọc bớt báo cáo không thuộc quyền,
-vẫn áp dụng phần còn lại).
+**SỬA LỖI THẬT phát hiện qua review độc lập (2 vòng)**:
+1. Bản ĐẦU mở route cấp quyền báo cáo cho actor không phải Admin thật mà
+   KHÔNG giới hạn gì (route gốc vốn "vượt qua giới hạn vai trò", nghĩa
+   đen là cấp ĐƯỢC MỌI báo cáo) — phá vỡ đúng tinh thần "hẹp": actor đó có
+   thể tự cấp cho MÌNH hoặc bất kỳ ai quyền xem BẤT KỲ báo cáo nhạy cảm
+   nào (vd báo cáo riêng cho Lãnh đạo Tập đoàn), dù actor CHƯA từng được
+   cấp xem báo cáo đó.
+2. Bản sửa lần 1 kiểm tra TOÀN BỘ danh sách gửi lên (cả báo cáo ĐÃ CÓ
+   SẴN, actor không hề đụng tới) phải nằm trong quyền actor — form "Gán
+   quyền riêng" LUÔN gửi lại nguyên danh sách đang chọn (kể cả báo cáo
+   Admin thật đã cấp từ trước), nên actor chỉ thêm 1 báo cáo thuộc quyền
+   mình vẫn bị chặn toàn bộ (đơn lẻ), hoặc bị ÂM THẦM THU HỒI báo cáo của
+   người khác không liên quan (hàng loạt/Excel, vì route REPLACE TOÀN BỘ
+   danh sách).
+
+Đã sửa ĐÚNG ở cả 2 route: chỉ so sánh phần THAY ĐỔI THẬT SỰ (thêm MỚI
+hoặc GỠ BỎ, so với báo cáo người dùng ĐANG CÓ SẴN trong CSDL) — actor
+không phải Admin thật CHỈ cần phần thay đổi đó nằm trong quyền xem của
+CHÍNH mình, báo cáo khác giữ nguyên (không đổi) đi qua bình thường dù
+actor không sở hữu. Đơn lẻ: chặn hẳn nếu phần thay đổi vượt quyền. Hàng
+loạt: bỏ qua HẲN dòng đó (không áp dụng gì, báo lỗi rõ trong kết quả),
+KHÔNG áp dụng 1 phần sai ý.
 
 KHÔNG mở rộng: gán quyền báo cáo theo VAI TRÒ (`app.RoleReportAccess`, tab
 "Theo Nhóm") và "Ma trận Dashboard" (`app.RoleDashboardGroupAccess`) —

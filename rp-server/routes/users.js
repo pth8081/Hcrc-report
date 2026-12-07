@@ -613,13 +613,48 @@ router.post('/access-matrix/import-apply', requireAccountManagerActor, async (re
       for (const row of existingResult.recordset) existingIds.add(row.Id);
     }
 
+    // SỬA LỖI THẬT phát hiện qua review độc lập — bản ĐẦU LỌC ÂM THẦM bớt
+    // `reportIds` không thuộc quyền actor trước khi REPLACE toàn bộ (giống
+    // hệt cách bulk-activate lọc bớt Id ở trên) — NHƯNG route này là THAY
+    // THẾ TOÀN BỘ danh sách (DELETE-rồi-INSERT, xem replaceUserReportAccess()),
+    // KHÁC bulk-activate chỉ SET IsActive=1: nếu file Excel xuất ra từ
+    // /access-matrix/export (liệt kê MỌI báo cáo, không lọc theo quyền
+    // actor) vẫn còn tick sẵn 1 báo cáo người dùng ĐÃ ĐƯỢC Admin thật cấp
+    // từ trước (actor không hề đụng tới, chỉ sửa báo cáo khác), lọc bớt sẽ
+    // ÂM THẦM THU HỒI đúng báo cáo đó — actor không hề biết mình vừa xoá
+    // mất quyền của người khác. Sửa ĐÚNG, mirror PUT /:id/report-access ở
+    // trên: so ĐÚNG phần THAY ĐỔI (thêm/bớt) so với báo cáo người dùng
+    // ĐANG CÓ SẴN trong CSDL — nếu phần thay đổi đó KHÔNG thuộc quyền
+    // actor, BỎ QUA HẲN dòng đó (không áp dụng gì, báo lỗi rõ trong
+    // `failed`) thay vì áp dụng 1 phần sai ý.
+    let currentByUserId = new Map();
+    if (existingIds.size && !req.userContext.isSystemRole) {
+      const curReq = pool.request();
+      const curInClause = [...existingIds].map((id, i) => { curReq.input(`cu${i}`, sql.Int, id); return `@cu${i}`; }).join(', ');
+      const curResult = await curReq.query(`SELECT UserId, ReportId FROM app.UserReportAccess WHERE UserId IN (${curInClause})`);
+      for (const row of curResult.recordset) {
+        if (!currentByUserId.has(row.UserId)) currentByUserId.set(row.UserId, new Set());
+        currentByUserId.get(row.UserId).add(row.ReportId);
+      }
+    }
+
     for (const entry of entries) {
       const userId = parseInt(entry?.userId, 10);
       if (!Number.isInteger(userId)) { failed.push({ userId: entry?.userId ?? null, error: 'userId không hợp lệ' }); continue; }
       if (!existingIds.has(userId)) { failed.push({ userId, error: 'Người dùng không còn tồn tại' }); continue; }
+      const reportIds = Array.isArray(entry.reportIds) ? entry.reportIds : [];
+      if (actorReportIds) {
+        const currentIds = currentByUserId.get(userId) || new Set();
+        const newIds = new Set(reportIds);
+        const changed = [...currentIds].filter(id => !newIds.has(id))
+          .concat([...newIds].filter(id => !currentIds.has(id)));
+        const notOwned = changed.filter(id => !actorReportIds.has(id));
+        if (notOwned.length) {
+          failed.push({ userId, error: `Chỉ thêm/bớt được báo cáo thuộc quyền của bạn — không có quyền với: ${notOwned.join(', ')}` });
+          continue;
+        }
+      }
       try {
-        let reportIds = Array.isArray(entry.reportIds) ? entry.reportIds : [];
-        if (actorReportIds) reportIds = reportIds.filter(id => actorReportIds.has(id));
         await replaceUserReportAccess(pool, userId, reportIds);
         invalidateUser(userId);
         applied++;
@@ -640,30 +675,43 @@ router.post('/access-matrix/import-apply', requireAccountManagerActor, async (re
 // theo yêu cầu người dùng: mở rộng "quyền hẹp" CanManageUserAccounts sang
 // CHO PHÉP gán quyền XEM BÁO CÁO riêng từng người).
 //
-// SỬA LỖI THẬT phát hiện qua review độc lập — route này KHÔNG giới hạn
-// `reportIds` theo BẤT KỲ điều kiện nào (mirror ĐÚNG hành vi gốc, đặc tả
-// ngay tên route "vượt qua giới hạn vai trò" — Admin hệ thống thật ĐƯỢC
-// PHÉP cấp MỌI báo cáo). Mở route này cho actor KHÔNG phải Admin thật mà
-// không giới hạn gì sẽ phá vỡ đúng tinh thần "hẹp" của quyền này — actor
-// đó có thể tự cấp cho MÌNH (hoặc bất kỳ ai) quyền xem BẤT KỲ báo cáo
-// nhạy cảm nào trong `app.ReportCatalog` (vd báo cáo riêng cho Lãnh đạo
-// Tập đoàn), dù chính actor đó CHƯA từng được cấp xem báo cáo đó. Chặn:
-// actor không phải Admin thật CHỈ được cấp lại NHỮNG báo cáo CHÍNH actor
-// đang có quyền xem (`req.userContext.reportIds`, đã gồm cả quyền theo
-// vai trò LẪN quyền riêng cộng dồn của actor) — không thể cấp phát thứ
-// mình không có ("không cho cái mình không sở hữu").
+// SỬA LỖI THẬT phát hiện qua review độc lập (2 VÒNG):
+//   Vòng 1: route này KHÔNG giới hạn `reportIds` theo BẤT KỲ điều kiện nào
+//     (mirror ĐÚNG hành vi gốc, đặc tả ngay tên route "vượt qua giới hạn
+//     vai trò" — Admin hệ thống thật ĐƯỢC PHÉP cấp MỌI báo cáo). Mở route
+//     này cho actor KHÔNG phải Admin thật mà không giới hạn gì sẽ phá vỡ
+//     đúng tinh thần "hẹp" — actor có thể tự cấp cho MÌNH (hoặc ai đó)
+//     quyền xem BẤT KỲ báo cáo nhạy cảm nào (vd báo cáo riêng Lãnh đạo Tập
+//     đoàn), dù actor CHƯA từng được cấp xem báo cáo đó.
+//   Vòng 2: bản sửa lần 1 so SAI đối tượng — kiểm tra TOÀN BỘ `reportIds`
+//     GỬI LÊN (gồm cả báo cáo đã có sẵn, KHÔNG đổi) phải nằm trong quyền
+//     actor, trong khi form "Gán quyền riêng" ở frontend LUÔN gửi lại
+//     NGUYÊN danh sách đang chọn (kể cả báo cáo người dùng này ĐÃ ĐƯỢC
+//     Admin thật cấp từ trước, actor không hề đụng tới) — route CHẶN NHẦM
+//     toàn bộ lượt lưu dù actor chỉ thêm 1 báo cáo THUỘC quyền mình, hệt
+//     lỗi đã sửa ở PUT /:id/roles phía trên. Sửa ĐÚNG: so sánh phần THAY
+//     ĐỔI THẬT SỰ (thêm MỚI hoặc GỠ BỎ so với báo cáo người dùng ĐANG CÓ
+//     SẴN trong CSDL) — actor không phải Admin thật CHỈ cần phần THAY ĐỔI
+//     đó nằm trong quyền xem của CHÍNH actor, báo cáo khác GIỮ NGUYÊN
+//     (không đổi) được phép đi qua dù actor không sở hữu.
 router.put('/:id/report-access', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { reportIds = [] } = req.body || {};
+    const pool = await getPool('RP');
 
     if (!req.userContext.isSystemRole) {
-      const notOwned = reportIds.filter(id => !req.userContext.reportIds.has(id));
+      const currentResult = await pool.request().input('id', sql.Int, req.params.id)
+        .query('SELECT ReportId FROM app.UserReportAccess WHERE UserId = @id');
+      const currentIds = new Set(currentResult.recordset.map(r => r.ReportId));
+      const newIds = new Set(reportIds);
+      const changed = [...currentIds].filter(id => !newIds.has(id))
+        .concat([...newIds].filter(id => !currentIds.has(id)));
+      const notOwned = changed.filter(id => !req.userContext.reportIds.has(id));
       if (notOwned.length) {
-        return res.status(403).json({ error: `Bạn chỉ cấp được báo cáo mà chính mình đang có quyền xem — không có quyền với: ${notOwned.join(', ')}` });
+        return res.status(403).json({ error: `Bạn chỉ thêm/bớt được báo cáo mà chính mình đang có quyền xem — không có quyền với: ${notOwned.join(', ')}` });
       }
     }
 
-    const pool = await getPool('RP');
     await replaceUserReportAccess(pool, req.params.id, reportIds);
     invalidateUser(parseInt(req.params.id, 10));
     await logAction(req, { module: 'Phân quyền', actionType: 'GAN_QUYEN_BAO_CAO_CA_NHAN', targetObject: req.params.id, description: `Cập nhật quyền báo cáo riêng của người dùng #${req.params.id}` });
