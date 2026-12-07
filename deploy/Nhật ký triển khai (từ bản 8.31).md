@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.30 — Chuyển "Báo cáo Kế hoạch nhập hàng" sang menu "Báo cáo vận hành"
+
+**Bối cảnh**: xem VERSION.md mục 12.30 — KHÔNG đổi schema CSDL, KHÔNG cần
+restart service nào.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedKeHoachNhapHangReport.js` (KHÔNG
+   truyền tham số — mặc định đã đổi sang `reports-van-hanh`) — script
+   idempotent, chỉ `UPDATE MenuItemId` của báo cáo `bc-ke-hoach-nhap-hang`
+   đã có sẵn, không tạo báo cáo mới, không ảnh hưởng quyền xem đã gán.
+
+**Kiểm tra**: tải lại trang báo cáo (F5) — "Báo cáo Kế hoạch nhập hàng"
+chuyển sang hiện ở tab "Báo cáo vận hành", KHÔNG còn ở "Báo cáo Mua hàng".
+
+---
+
 ## 12.29 — "Quyền hẹp" mới: kích hoạt tài khoản + gán vai trò thường
 
 **CÓ ĐỔI SCHEMA** (`rp-db/schema.sql`, cột mới `app.Roles.CanManageUserAccounts`)

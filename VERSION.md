@@ -52,6 +52,17 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.30 — Chuyển "Báo cáo Kế hoạch nhập hàng" sang menu "Báo cáo vận hành"
+
+**Theo yêu cầu người dùng 07/12/2026** — báo cáo `bc-ke-hoach-nhap-hang`
+(bản 12.28) ban đầu đặt ở menu "Báo cáo Mua hàng" (`reports-mua-hang`),
+đổi sang "Báo cáo vận hành" (`reports-van-hanh`) cho đúng nhóm nghiệp vụ.
+Chỉ đổi mặc định `menuCode` của `rp-server/scripts/seedKeHoachNhapHangReport.js`
+— chạy lại script này (idempotent, chỉ `UPDATE MenuItemId`) để chuyển
+đúng báo cáo ĐÃ CÓ trên production, không tạo báo cáo mới, không đổi
+schema/dữ liệu/quyền xem báo cáo (`UserReportAccess`/`RoleReportAccess`
+khoá theo `ReportId`, không theo menu).
+
 ## 12.29 — "Quyền hẹp" mới: kích hoạt tài khoản + gán vai trò thường (không phải Admin hệ thống)
 
 **Theo yêu cầu người dùng 06/12/2026** (đã chốt qua AskUserQuestion) —
