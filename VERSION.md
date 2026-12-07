@@ -52,6 +52,21 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.32 — Báo cáo "Kế hoạch nhập hàng": nhóm Mart/Minimart + dòng "TỔNG LFL"/"Tổng chuỗi"
+
+**Theo yêu cầu người dùng** (gửi kèm file Excel mẫu "Báo cáo nhập hàng" có
+cấu trúc Vùng QL > Mart/Minimart > siêu thị — qua AskUserQuestion, NGƯỜI
+DÙNG XÁC NHẬN chỉ cần 2 cấp Mart/Minimart, bỏ cấp Vùng QL) — báo cáo
+`bc-ke-hoach-nhap-hang` (bản 12.28) nay nhóm chi tiết theo `LoaiChuoi`
+('MART'/'MINIMART', cột ĐÃ CÓ SẴN ở "Ánh xạ Điểm - STK_ID", dùng lại
+nguyên vẹn, không tạo bảng/cột mới), mỗi nhóm có dòng "TỔNG <nhóm>" riêng;
+cuối bảng thêm "TỔNG LFL" (= Tổng chuỗi TRỪ siêu thị nằm trong "Siêu thị
+NSO" — dùng ĐÚNG quy ước LFL đã có sẵn trong hệ thống, mirror
+`lib/doanhThuMtdKeHoachRunner.js`) và "Tổng chuỗi" (thay cho dòng "Tổng"
+đơn giản trước đây). Không đổi schema/API, chỉ đổi 2 file
+`lib/kehoachNhapHangCore.js`/`lib/kehoachNhapHangRunner.js` — xem
+`bc-ke-hoach-nhap-hang.md` mục 2f.
+
 ## 12.31 — Mở rộng "quyền hẹp" CanManageUserAccounts: thêm gán quyền xem báo cáo riêng
 
 **Theo yêu cầu người dùng 07/12/2026** — "quyền hẹp" (bản 12.29) vốn CHỈ

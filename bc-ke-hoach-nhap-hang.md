@@ -218,6 +218,39 @@ sửa: dữ liệu báo cáo này đã ở ĐÚNG cấp mã Điểm chuẩn
 `resolveStoreScopeStkIds()` (hàm đó dùng cho báo cáo hiển thị ở cấp
 STK_ID như `lib/voucherThuHoiRunner.js`, KHÁC báo cáo này).
 
+### 2f. Nhóm "Mart"/"Minimart" + dòng "TỔNG LFL"/"Tổng chuỗi" (bản 12.32)
+
+**Theo yêu cầu người dùng** (gửi kèm file Excel mẫu "Báo cáo nhập hàng" có
+cấu trúc 3 cấp Vùng QL > Mart/Minimart > siêu thị) — **NGƯỜI DÙNG XÁC
+NHẬN qua AskUserQuestion**: CHỈ làm 2 cấp (Mart/Minimart), BỎ cấp Vùng QL.
+
+- **Nhóm Mart/Minimart** — đọc `LoaiChuoi` ('MART'/'MINIMART', admin tự
+  khai ở etl-admin → "Ánh xạ Điểm - STK_ID") — DÙNG LẠI NGUYÊN cột đã có
+  sẵn trong hệ thống (đã dùng cho nhiều báo cáo khác, vd "Báo cáo kinh
+  doanh theo tuần", "Core stock = 0"), KHÔNG tạo cột/bảng mới. Siêu thị
+  CHƯA khai `LoaiChuoi` rơi vào nhóm "CHƯA PHÂN LOẠI MART/MINIMART" (không
+  bị ẩn/loại bỏ).
+- **"TỔNG LFL"** — dùng ĐÚNG quy ước "LFL" đã có sẵn trong hệ thống: Tổng
+  chuỗi TRỪ các siêu thị nằm trong danh sách "Siêu thị NSO" (`etl.NsoStores`,
+  admin tự khai ở etl-admin — siêu thị mới mở/chưa ổn định, không so sánh
+  được) — mirror `lib/doanhThuMtdKeHoachRunner.js`/`lib/nganhHangBrgRunner.js`,
+  KHÔNG tự nghĩ định nghĩa LFL riêng cho báo cáo này.
+- **Vị trí 2 dòng tổng hợp** — đặt Ở CUỐI bảng (không phải đầu như file
+  mẫu gốc) — theo ĐÚNG quyết định đã chốt trước đó cho báo cáo khác
+  (`lib/doanhThuMtdKeHoachRunner.js` bản 12.16: người dùng xem trên web dễ
+  tưởng nhầm dòng tổng hợp là dữ liệu đầu tiên, nên chuyển xuống cuối).
+
+Cấu trúc cuối cùng (từ trên xuống): tiêu đề nhóm "MART" → các siêu thị
+Mart → "TỔNG MART" → tiêu đề nhóm "MINIMART" → các siêu thị Minimart →
+"TỔNG MINIMART" → (nhóm "CHƯA PHÂN LOẠI..." nếu có) → "TỔNG LFL" → "Tổng
+chuỗi (N siêu thị)" (dòng Tổng cuối cùng, thay cho dòng "Tổng" đơn giản
+trước đây).
+
+Không cần đổi schema/API — CHỈ đổi `lib/kehoachNhapHangCore.js`
+(thêm `loaiChuoi`/`isNso` vào mỗi dòng, đọc từ `loadDiemStkMapping()`/
+`lib/nsoStores.js:loadNsoMaDiemSet()` đã có sẵn) và
+`lib/kehoachNhapHangRunner.js` (gộp nhóm + 2 dòng tổng hợp cuối bảng).
+
 ## 3. Các bước triển khai (theo đúng thứ tự)
 
 | # | Việc | Ai làm |
@@ -254,6 +287,12 @@ báo lỗi rõ ràng nếu chưa chạy bước 3.
    TUYỆT ĐỐI (cùng công thức, chỉ khác mức chi tiết).
 5. Nếu đã upload Kế hoạch (bước 9) — cột "Kế hoạch" phải hiện đúng số đã
    nhập cho đúng siêu thị/tháng đó.
+6. Bảng phải hiện tiêu đề nhóm "MART"/"MINIMART" (siêu thị CHƯA khai
+   `LoaiChuoi` ở "Ánh xạ Điểm - STK_ID" rơi vào nhóm "CHƯA PHÂN LOẠI
+   MART/MINIMART") + 1 dòng "TỔNG MART"/"TỔNG MINIMART" ngay sau mỗi
+   nhóm, và 2 dòng CUỐI BẢNG "TỔNG LFL"/"Tổng chuỗi (N siêu thị)".
+7. "TỔNG LFL" phải NHỎ HƠN HOẶC BẰNG "Tổng chuỗi" (bằng nhau khi KHÔNG có
+   siêu thị nào trong "Siêu thị NSO" ở khoảng ngày đang xem).
 6. Mở 1 siêu thị có đơn đặt hàng trễ hẹn thật (NgayGiao đã qua, chưa nhận
    đủ) trong 7 ngày gần đây — cột "GT chờ giao" phải có số khác 0.
 7. Dòng "Tổng" ở cuối — xem lại CẢNH BÁO ở mục 1 TRƯỚC khi dùng số này báo

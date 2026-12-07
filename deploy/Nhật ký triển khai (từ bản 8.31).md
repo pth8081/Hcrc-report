@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.32 — Báo cáo "Kế hoạch nhập hàng": nhóm Mart/Minimart + TỔNG LFL/Tổng chuỗi
+
+**Bối cảnh**: xem VERSION.md mục 12.32 — KHÔNG đổi schema CSDL, KHÔNG cần
+chạy script seed lại (không đổi `DefinitionJson`/cấu trúc cột khai báo,
+chỉ đổi cách dựng DÒNG trong runner).
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (nạp `lib/kehoachNhapHangCore.js`/
+   `lib/kehoachNhapHangRunner.js` mới).
+
+**Kiểm tra**: mở "Báo cáo Kế hoạch nhập hàng" — phải thấy tiêu đề nhóm
+"MART"/"MINIMART" + dòng "TỔNG MART"/"TỔNG MINIMART" sau mỗi nhóm, và 2
+dòng cuối bảng "TỔNG LFL"/"Tổng chuỗi (N siêu thị)". Siêu thị chưa khai
+`LoaiChuoi` ở "Ánh xạ Điểm - STK_ID" rơi vào nhóm "CHƯA PHÂN LOẠI
+MART/MINIMART" (không bị ẩn). "TỔNG LFL" ≤ "Tổng chuỗi".
+
 ## 12.31 — Mở rộng "quyền hẹp": thêm gán quyền xem báo cáo riêng
 
 **Bối cảnh**: xem VERSION.md mục 12.31 — KHÔNG đổi schema CSDL (dùng lại

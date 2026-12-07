@@ -22,6 +22,7 @@ const { loadDiemStkMapping, remapRowsToDiem } = require('./diemStkMapping');
 const { loadHubMaDiemSet } = require('./hubStores');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
 const { DEDUP_PARTITION_KEY } = require('./reportEngine');
+const { loadNsoMaDiemSet } = require('./nsoStores');
 
 const NHAPHANG_DOMAIN = 'nhaphang_chinhanh';
 const DON_DAT_HANG_DOMAIN = 'don_dat_hang';
@@ -192,9 +193,15 @@ async function loadKeHoachNhapHangData(dwhPool, filterValues) {
   const storeScope = Array.isArray(filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
   if (storeScope && !storeScope.size) return [];
 
-  const [diemMapping, hubMaDiemSet, targetRows, nhapRows, choGiaoRows] = await Promise.all([
+  const [diemMapping, hubMaDiemSet, nsoMaDiemSet, targetRows, nhapRows, choGiaoRows] = await Promise.all([
     loadDiemStkMapping(),
     loadHubMaDiemSet(),
+    // nsoMaDiemSet (bản 12.32, theo yêu cầu người dùng — "phân ra Mart/
+    // Minimart, có Tổng chuỗi vs LFL") — dùng ĐÚNG quy ước "LFL" đã có sẵn
+    // trong hệ thống (Tổng chuỗi TRỪ các siêu thị nằm trong "Siêu thị NSO",
+    // mirror lib/doanhThuMtdKeHoachRunner.js/lib/nganhHangBrgRunner.js —
+    // KHÔNG tự nghĩ định nghĩa LFL riêng cho báo cáo này).
+    loadNsoMaDiemSet(),
     runSalesTargetsBlockRange(dwhPool, TARGET_DOMAIN, firstOfMonth(range.from), firstOfMonth(range.to)),
     fetchNhapNccHub(dwhPool, range.from, range.to),
     fetchChoGiao(dwhPool, range.to)
@@ -218,6 +225,12 @@ async function loadKeHoachNhapHangData(dwhPool, filterValues) {
       // mirror đúng lib/voucherThuHoiRunner.js.
       tenSieuThi: info.tenSieuThi || `${maDiem} (chưa khai tên)`,
       laKhoHub: hubMaDiemSet.has(maDiem),
+      // loaiChuoi ('MART'/'MINIMART', admin tự khai ở "Ánh xạ Điểm -
+      // STK_ID") + isNso — CHỈ dùng để gộp nhóm/tính "Tổng LFL" ở tầng
+      // runner (xem kehoachNhapHangRunner.js), KHÔNG phải cột hiển thị
+      // (không khai trong describeColumns()).
+      loaiChuoi: info.loaiChuoi || null,
+      isNso: nsoMaDiemSet.has(maDiem),
       keHoach: target && typeof target.KeHoachNhap === 'number' ? target.KeHoachNhap : null,
       daNhapNcc: nhap.GiaTriNhapNcc || 0,
       nhanTuHub: nhap.GiaTriNhapHub || 0,
