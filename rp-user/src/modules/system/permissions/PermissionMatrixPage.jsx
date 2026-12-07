@@ -23,6 +23,7 @@
 // LẠI ĐÚNG route cũ, không cần thêm route "sửa 1 ô" riêng ở backend.
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, downloadFile } from '../../../lib/api';
+import { useAuth } from '../../../lib/AuthContext';
 
 function groupReportsByDomain(reports) {
   const groups = [];
@@ -352,7 +353,14 @@ function UserMatrixImportExportTools({ onApplied }) {
 }
 
 export default function PermissionMatrixPage() {
-  const [tab, setTab] = useState('roles');
+  const { me } = useAuth();
+  // Tab "Theo Nhóm"/"Ma trận Dashboard" sửa app.RoleReportAccess/
+  // app.RoleDashboardGroupAccess — route lưu VẪN requireSystemRoleActor
+  // nguyên trạng (bản 12.31 CHỈ mở "Theo Người dùng" cho CanManageUserAccounts,
+  // xem routes/users.js:PUT /:id/report-access) — ẨN 2 tab đó khỏi actor
+  // chỉ có "quyền hẹp" để tránh bấm ô rồi nhận lỗi 403 khó hiểu, mặc định
+  // mở thẳng vào tab "Theo Người dùng" (tab DUY NHẤT họ dùng được).
+  const [tab, setTab] = useState(me?.isSystemRole ? 'roles' : 'users');
   // usersMatrixRefreshKey — bump sau khi "Nhập Excel" áp dụng xong để buộc
   // ReportMatrix của tab "Theo Người dùng" REMOUNT (đổi key -> React tạo lại
   // từ đầu -> useEffect tải lại đúng /access-matrix) — reload() hiện đang
@@ -364,11 +372,11 @@ export default function PermissionMatrixPage() {
     <div>
       <h2>Ma trận phân quyền báo cáo</h2>
       <div className="tabs">
-        <button type="button" className={tab === 'roles' ? 'active' : ''} onClick={() => setTab('roles')}>Theo Nhóm (Vai trò)</button>
+        {me?.isSystemRole && <button type="button" className={tab === 'roles' ? 'active' : ''} onClick={() => setTab('roles')}>Theo Nhóm (Vai trò)</button>}
         <button type="button" className={tab === 'users' ? 'active' : ''} onClick={() => setTab('users')}>Theo Người dùng (quyền riêng)</button>
-        <button type="button" className={tab === 'dashboards' ? 'active' : ''} onClick={() => setTab('dashboards')}>Ma trận Dashboard</button>
+        {me?.isSystemRole && <button type="button" className={tab === 'dashboards' ? 'active' : ''} onClick={() => setTab('dashboards')}>Ma trận Dashboard</button>}
       </div>
-      {tab === 'roles' && (
+      {tab === 'roles' && me?.isSystemRole && (
         <ReportMatrix
           rowsLabel="vai trò"
           loadUrl="/system/roles/access-matrix"
@@ -394,7 +402,7 @@ export default function PermissionMatrixPage() {
           />
         </>
       )}
-      {tab === 'dashboards' && <DashboardMatrix />}
+      {tab === 'dashboards' && me?.isSystemRole && <DashboardMatrix />}
     </div>
   );
 }

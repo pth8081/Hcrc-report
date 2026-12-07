@@ -14,6 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.31 — Mở rộng "quyền hẹp": thêm gán quyền xem báo cáo riêng
+
+**Bối cảnh**: xem VERSION.md mục 12.31 — KHÔNG đổi schema CSDL (dùng lại
+CHÍNH cờ `CanManageUserAccounts` đã có từ bản 12.29).
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-user && npm run build`, copy `dist/` mới (nhãn checkbox "Quyền
+   hẹp" đổi; modal "Gán quyền riêng" + tab "Ma trận phân quyền" ẩn/hiện
+   đúng phần theo quyền).
+3. `pm2 restart hcrc-rp-server` (nạp `routes/users.js` mới).
+
+**Kiểm tra**: đăng nhập bằng tài khoản có "quyền hẹp" (xem bản 12.29) —
+vào "Người dùng" → "Gán quyền riêng" cho 1 tài khoản khác → tick 1 báo
+cáo → Lưu — THÀNH CÔNG (không còn báo "Chỉ Admin hệ thống mới sửa được
+quyền này"), KHÔNG thấy khối "Dashboard được xem thêm". Vào "Ma trận
+phân quyền" — CHỈ thấy tab "Theo Người dùng" (không thấy "Theo Nhóm"/"Ma
+trận Dashboard") — tick được 1 ô báo cáo của 1 người dùng, lưu ngay
+thành công.
+
 ## 12.30 — Chuyển "Báo cáo Kế hoạch nhập hàng" sang menu "Báo cáo vận hành"
 
 **Bối cảnh**: xem VERSION.md mục 12.30 — KHÔNG đổi schema CSDL, KHÔNG cần

@@ -290,11 +290,19 @@ export default function UsersPage() {
     setSavingAccess(true);
     try {
       await api.put(`/system/users/${editingAccessFor.Id}/report-access`, { reportIds: selectedReportIds });
-      const entries = dashboardGroupCatalog.map(g => ({
-        dashboardId: g.dashboardId, groupKey: g.groupKey,
-        ...(dashboardGroupAccess[dashboardGroupKey(g.dashboardId, g.groupKey)] || { canView: false, canExport: false })
-      }));
-      await api.put(`/system/users/${editingAccessFor.Id}/dashboard-group-access`, { entries });
+      // Dashboard-group-access (bản 12.31) GIỮ RIÊNG isSystemRole — route
+      // PUT /:id/dashboard-group-access vẫn requireSystemRoleActor nguyên
+      // trạng (KHÁC report-access vừa mở cho CanManageUserAccounts ở
+      // trên) — actor chỉ có "quyền hẹp" gọi route này sẽ luôn bị 403, nên
+      // KHÔNG gọi (tránh báo lỗi dở dang sau khi report-access đã lưu
+      // thành công) — mirror đúng điều kiện ẩn khối UI tương ứng bên dưới.
+      if (me?.isSystemRole) {
+        const entries = dashboardGroupCatalog.map(g => ({
+          dashboardId: g.dashboardId, groupKey: g.groupKey,
+          ...(dashboardGroupAccess[dashboardGroupKey(g.dashboardId, g.groupKey)] || { canView: false, canExport: false })
+        }));
+        await api.put(`/system/users/${editingAccessFor.Id}/dashboard-group-access`, { entries });
+      }
       setEditingAccessFor(null);
     } catch (err) { setError(err.message); } finally { setSavingAccess(false); }
   }
@@ -687,7 +695,11 @@ export default function UsersPage() {
               thay vì lặp lại ở đây cho từng người.
             </p>
 
-            {dashboardGroupCatalog.length > 0 && (
+            {/* Ẩn hẳn khối Dashboard khi actor CHỈ có "quyền hẹp"
+                CanManageUserAccounts (bản 12.31) — route lưu khối này vẫn
+                requireSystemRoleActor, hiện ra rồi không lưu được sẽ gây
+                hiểu nhầm đã mất thao tác tick. */}
+            {me?.isSystemRole && dashboardGroupCatalog.length > 0 && (
               <>
                 <h4>Dashboard được xem thêm (theo nhóm)</h4>
                 {dashboardGroupCatalog.map(g => {
@@ -730,7 +742,7 @@ export default function UsersPage() {
             ))}
 
             <div className="modal-actions">
-              {me?.isSystemRole
+              {(me?.isSystemRole || me?.canManageUserAccounts)
                 ? <button type="button" onClick={saveAccess} disabled={savingAccess}>{savingAccess ? 'Đang lưu...' : 'Lưu'}</button>
                 : <span className="form-hint">Chỉ Admin hệ thống mới sửa được quyền này.</span>}
               <button type="button" onClick={() => setEditingAccessFor(null)}>Đóng</button>

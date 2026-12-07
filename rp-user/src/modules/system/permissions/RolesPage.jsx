@@ -250,7 +250,7 @@ export default function RolesPage() {
                     checked={canManageUserAccounts}
                     onChange={(e) => setCanManageUserAccounts(e.target.checked)}
                   />
-                  Cho phép kích hoạt tài khoản + gán vai trò thường (không phải Admin hệ thống)
+                  Cho phép kích hoạt tài khoản, gán vai trò thường, và gán quyền xem báo cáo riêng cho người dùng (không phải Admin hệ thống)
                 </label>
               </>
             )}

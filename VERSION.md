@@ -52,6 +52,25 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.31 — Mở rộng "quyền hẹp" CanManageUserAccounts: thêm gán quyền xem báo cáo riêng
+
+**Theo yêu cầu người dùng 07/12/2026** — "quyền hẹp" (bản 12.29) vốn CHỈ
+cho kích hoạt tài khoản + gán vai trò thường, nay mở rộng thêm việc THỨ 3:
+gán quyền XEM báo cáo riêng cho từng người (`app.UserReportAccess`, nút
+"Gán quyền riêng" ở trang "Người dùng" + tab "Theo Người dùng" ở "Ma trận
+phân quyền"), cả đơn lẻ lẫn hàng loạt (Excel). AN TOÀN mở rộng — quyền
+xem báo cáo CHỈ là dữ liệu nghiệp vụ, không mang theo menu/năng lực hệ
+thống nào, khác hẳn gán VAI TRÒ (vẫn chặn riêng vai trò Admin hệ thống
+như bản 12.29).
+
+KHÔNG mở rộng: gán quyền báo cáo theo VAI TRÒ (`app.RoleReportAccess`, tab
+"Theo Nhóm") và "Ma trận Dashboard" (`app.RoleDashboardGroupAccess`) —
+2 việc này ẢNH HƯỞNG NHIỀU NGƯỜI CÙNG LÚC (sửa 1 vai trò = đổi quyền của
+MỌI người đang giữ vai trò đó), vẫn CHỈ Admin hệ thống thật mới làm được
+— 2 tab này + khối "Dashboard được xem thêm" trong modal "Gán quyền
+riêng" ĐÃ ẨN khỏi giao diện cho actor chỉ có "quyền hẹp" (tránh bấm vào
+rồi nhận lỗi 403 khó hiểu).
+
 ## 12.30 — Chuyển "Báo cáo Kế hoạch nhập hàng" sang menu "Báo cáo vận hành"
 
 **Theo yêu cầu người dùng 07/12/2026** — báo cáo `bc-ke-hoach-nhap-hang`

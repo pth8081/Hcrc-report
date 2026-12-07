@@ -578,10 +578,11 @@ router.post('/access-matrix/import-preview', upload.single('file'), async (req, 
   } catch (err) { next(err); }
 });
 
-// Áp dụng thật (ghi DB) — THAO TÁC NHẠY CẢM, bản hàng loạt của ĐÚNG
-// PUT /:id/report-access ở dưới (cùng mức requireSystemRoleActor — thiếu
-// chặn này sẽ là lỗ hổng leo thang quyền vượt qua route đơn đã chặn).
-router.post('/access-matrix/import-apply', requireSystemRoleActor, async (req, res, next) => {
+// Áp dụng thật (ghi DB) — bản hàng loạt của ĐÚNG PUT /:id/report-access ở
+// dưới, CÙNG mức requireAccountManagerActor (bản 12.31, THAY
+// requireSystemRoleActor cũ — xem lý do đầy đủ ở chú thích PUT
+// /:id/report-access, không lặp lại ở đây).
+router.post('/access-matrix/import-apply', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { entries = [] } = req.body || {};
     const pool = await getPool('RP');
@@ -627,10 +628,15 @@ router.post('/access-matrix/import-apply', requireSystemRoleActor, async (req, r
   } catch (err) { next(err); }
 });
 
-// Cấp quyền riêng NHẠY CẢM (vượt qua giới hạn vai trò của chính người đó) —
-// chỉ Admin hệ thống thật mới làm được, cùng mức requireSystemRoleActor với
-// /:id/roles ở trên.
-router.put('/:id/report-access', requireSystemRoleActor, async (req, res, next) => {
+// Cấp quyền riêng (vượt qua giới hạn vai trò của chính người đó) —
+// requireAccountManagerActor (bản 12.31, THAY requireSystemRoleActor cũ,
+// theo yêu cầu người dùng: mở rộng "quyền hẹp" CanManageUserAccounts sang
+// CHO PHÉP gán quyền XEM BÁO CÁO riêng từng người) — AN TOÀN, KHÁC HẲN
+// PUT /:id/roles ở trên: app.UserReportAccess CHỈ quyết định 1 người xem
+// được báo cáo nào (dữ liệu nghiệp vụ thuần tuý), KHÔNG mang theo menu/
+// năng lực hệ thống nào — không có nguy cơ leo thang quyền như gán VAI
+// TRÒ (vai trò có thể là Admin hệ thống, vẫn chặn riêng ở route đó).
+router.put('/:id/report-access', requireAccountManagerActor, async (req, res, next) => {
   try {
     const { reportIds = [] } = req.body || {};
     const pool = await getPool('RP');
