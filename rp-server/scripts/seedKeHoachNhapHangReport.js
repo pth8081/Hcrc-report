@@ -73,7 +73,12 @@ async function upsertReport(pool, menuItemId) {
 }
 
 async function main() {
-  const menuCode = process.argv[2] || 'reports-mua-hang';
+  // Mặc định đổi sang 'reports-van-hanh' ("Báo cáo vận hành") — theo yêu
+  // cầu người dùng 07/12/2026, SAU KHI báo cáo đã lên production ở
+  // 'reports-mua-hang' (mặc định ban đầu lúc bản 12.28) — chạy LẠI script
+  // này (idempotent, UPDATE MenuItemId) để CHUYỂN báo cáo ĐÃ CÓ sang menu
+  // mới, không phải tạo báo cáo mới.
+  const menuCode = process.argv[2] || 'reports-van-hanh';
   const pool = await getPool('RP');
 
   const menuRow = await pool.request().input('code', sql.VarChar(50), menuCode)

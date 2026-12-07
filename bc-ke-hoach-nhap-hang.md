@@ -232,7 +232,7 @@ STK_ID như `lib/voucherThuHoiRunner.js`, KHÁC báo cáo này).
 | 8 | Vào etl-admin → "Siêu thị HUB", khai đúng 5 Mã Điểm là kho HUB | Admin nghiệp vụ |
 | 9 | Vào etl-admin → "Kế hoạch nhập hàng", upload Excel kế hoạch tháng hiện tại (MaSieuThi/Thang/KeHoachNhap) — có thể làm SAU, báo cáo vẫn chạy được, chỉ thiếu cột "Kế hoạch" | Admin nghiệp vụ |
 | 10 | `pm2 restart hcrc-rp-server` (nạp SourceType `kehoachNhapHang` mới) | IT/Dev |
-| 11 | Chạy `node rp-server/scripts/seedKeHoachNhapHangReport.js [menuCode]` (thư mục `rp-server/`, mặc định `reports-mua-hang`) — tạo báo cáo | IT/Dev |
+| 11 | Chạy `node rp-server/scripts/seedKeHoachNhapHangReport.js [menuCode]` (thư mục `rp-server/`, mặc định `reports-van-hanh` — "Báo cáo vận hành", đổi từ `reports-mua-hang` theo yêu cầu người dùng 07/12/2026 SAU KHI đã lên production ở menu cũ) — tạo/CẬP NHẬT báo cáo (chạy lại idempotent để CHUYỂN menu cho báo cáo đã có) | IT/Dev |
 | 12 | Gán quyền xem báo cáo `bc-ke-hoach-nhap-hang` (Hệ thống → Phân quyền) | Admin rp-user |
 | 13 | Kiểm tra theo mục 4 dưới đây | IT/Dev |
 
