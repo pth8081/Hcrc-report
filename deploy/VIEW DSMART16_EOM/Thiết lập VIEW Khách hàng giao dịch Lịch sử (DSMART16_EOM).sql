@@ -12,6 +12,12 @@
    ngày).
 
    CHẠY NGUYÊN KHỐI (không chèn GO giữa các dòng Script B).
+
+   ⚠️ SỬA BẢN 12.34 — BỎ điều kiện lọc `CARD_ID IS NOT NULL` (cả khối SCRIPT
+   lẫn stored procedure bảo trì bên dưới) — xem chú thích đầy đủ ở bản
+   "Live" (DSMART16 trung tâm), file cùng tên không có "Lịch sử". Chạy xong
+   PHẢI resync lại (`node scripts/resyncKhachHangGiaoDichWatermark.js
+   --confirm`) — xem hướng dẫn triển khai bản 12.34.
    ============================================================================ */
 
 
@@ -22,8 +28,7 @@ DECLARE @sql NVARCHAR(MAX);
 
 SELECT @sql = STRING_AGG(
     CAST('SELECT TRANS_NUM, CARD_ID, STK_ID, TRAN_DATE, TRANS_CODE, AMOUNT, SURPLUS, VAT_AMT FROM '
-    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''221'',''222'')'
-    + ' AND CARD_ID IS NOT NULL AND RTRIM(CARD_ID) <> ''''' AS NVARCHAR(MAX)),
+    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''221'',''222'')' AS NVARCHAR(MAX)),
     ' UNION ALL '
 )
 FROM sys.tables
@@ -77,8 +82,7 @@ BEGIN
     DECLARE @sql NVARCHAR(MAX);
     SELECT @sql = STRING_AGG(
         CAST('SELECT TRANS_NUM, CARD_ID, STK_ID, TRAN_DATE, TRANS_CODE, AMOUNT, SURPLUS, VAT_AMT FROM '
-        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''221'',''222'')'
-        + ' AND CARD_ID IS NOT NULL AND RTRIM(CARD_ID) <> ''''' AS NVARCHAR(MAX)),
+        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''221'',''222'')' AS NVARCHAR(MAX)),
         ' UNION ALL '
     )
     FROM sys.tables

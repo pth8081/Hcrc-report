@@ -20,7 +20,7 @@
 require('dotenv').config();
 const { sql, getPool } = require('../db');
 const { TRANSACTION_DOMAIN } = require('../lib/customerProfileCore');
-const { CUSTOMER_PROFILE_DEFAULT_SHEET } = require('../lib/customerProfileRunner');
+const { CUSTOMER_PROFILE_DEFAULT_SHEET, SO_SANH_REVENUE_FIELDS } = require('../lib/customerProfileRunner');
 
 const SOURCE_TYPE = 'khachHangChanDung';
 const REPORT_ID = 'bc-chan-dung-khach-hang';
@@ -41,8 +41,27 @@ const FILTERS = [
   { field: 'sheet', type: 'select', label: 'Chọn sheet', default: CUSTOMER_PROFILE_DEFAULT_SHEET, optionsSource: { customerProfileSheets: true } }
 ];
 
+// visualizationBySheet (bản 12.34, theo yêu cầu người dùng — "có biểu đồ
+// so sánh" cho sheet "So sánh Thẻ/App/Vãng lai") — CHỈ sheet này có biểu
+// đồ, 3 sheet kia (Chi tiết/Tổng hợp/Hạng-X) KHÔNG đổi gì (xem
+// routes/reports.js:GET /:reportId + rp-user/.../ReportsPage.jsx). Dòng
+// "Tổng" (__isSubtotal) tự động KHÔNG vẽ lên biểu đồ (ReportChart.jsx) —
+// chỉ 3 đường xu hướng doanh số/tuần như người dùng yêu cầu.
+//
+// valueFields: SO_SANH_REVENUE_FIELDS (import TỪ lib/customerProfileRunner.js,
+// KHÔNG tự gõ lại 3 tên field — SỬA theo review độc lập, tránh lệch tên field
+// nếu soSanhColumns() đổi tên cột sau này mà quên sửa chỗ này, biểu đồ sẽ vẽ
+// thiếu/sai chuỗi mà không có lỗi nào báo).
+const VISUALIZATION_BY_SHEET = {
+  soSanhTheApp: {
+    type: 'line',
+    xField: 'tuan',
+    valueFields: SO_SANH_REVENUE_FIELDS
+  }
+};
+
 function buildDefinition() {
-  return { title: TITLE, domain: DOMAIN, filters: FILTERS };
+  return { title: TITLE, domain: DOMAIN, filters: FILTERS, visualizationBySheet: VISUALIZATION_BY_SHEET };
 }
 
 async function upsertReport(pool, menuItemId) {

@@ -14,6 +14,61 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.34 — "Báo cáo chân dung khách hàng": sheet "So sánh Thẻ/App/Vãng lai" + biểu đồ
+
+**Bối cảnh**: xem VERSION.md mục 12.34 + `bc-chan-dung-khach-hang.md` mục
+2.5/3.3/4.2 (hướng dẫn ĐẦY ĐỦ, chi tiết hơn bản tóm tắt dưới đây). CÓ đổi
+VIEW nguồn (DSMART16 + DSMART16_EOM) VÀ cần tạo Nguồn dữ liệu/job đồng bộ
+MỚI (máy chủ KHÁC — `BRSERV-DBTG`/`Loyalty_SYNC`).
+
+⚠️ **Thao tác sửa VIEW + resync lịch sử (bước 3-4, 9 dưới đây) không nằm
+trong danh sách 4 domain "Doanh thu cuối ngày" bị ràng buộc cảnh báo bắt
+buộc của dự án, nhưng VẪN chạm dữ liệu lịch sử production — chọn giờ ít
+người xem "Báo cáo chân dung khách hàng", báo trước phòng MKT.**
+
+**Các bước**:
+1. `git pull origin main`.
+2. Chạy LẠI `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng
+   giao dịch (DSMART16 trung tâm).sql` trên `DSMART16`.
+3. **(Nếu đã có job "Lịch sử")** Chạy LẠI `deploy/VIEW DSMART16_EOM/Thiết
+   lập VIEW Khách hàng giao dịch Lịch sử (DSMART16_EOM).sql` trên
+   `DSMART16_EOM`.
+4. Chạy `deploy/VIEW BRSERV-DBTG (Loyalty_SYNC)/Thiết lập VIEW Thẻ sử
+   dụng App (Loyalty_SYNC).sql` trên máy chủ `BRSERV-DBTG`, CSDL
+   `Loyalty_SYNC`.
+5. etl-admin → "Nguồn dữ liệu" → "Thêm" — tạo Nguồn dữ liệu tên ĐÚNG
+   `BRSERV-DBTG - Loyalty_SYNC` (trỏ máy chủ/CSDL ở bước 4, tài khoản chỉ
+   cần quyền `SELECT`).
+6. `node etl/scripts/seedTheSuDungAppSync.js` (thư mục `etl/`).
+7. `node rp-server/scripts/seedKhachHangChanDungReport.js` (thư mục
+   `rp-server/`, KHÔNG truyền tham số — cập nhật `DefinitionJson` thêm
+   `visualizationBySheet`).
+8. `pm2 restart hcrc-etl` (nạp job mới ở bước 6).
+9. `cd rp-server && npm install && pm2 restart hcrc-rp-server`.
+10. `cd rp-user && npm install && npm run build`, deploy bản build mới.
+11. `node etl/scripts/resyncKhachHangGiaoDichWatermark.js` (xem trước) rồi
+    `--confirm` — resync lịch sử domain `khach_hang_giao_dich` (bù dữ liệu
+    khách vãng lai) — **CHỈ chạy SAU bước 2-3**, có thể làm SAU bước 4-6
+    (2 nhóm việc không bắt buộc đúng thứ tự lẫn nhau).
+
+**Kiểm tra**: xem đầy đủ `bc-chan-dung-khach-hang.md` mục 4.2 — tóm tắt:
+mở báo cáo → sheet "So sánh Thẻ/App/Vãng lai" → mặc định hiện biểu đồ
+đường 3 nhóm theo tuần, nút "Xem bảng chi tiết" chuyển qua bảng; 3 sheet
+cũ (Chi tiết/Tổng hợp/Hạng-X) KHÔNG có nút biểu đồ nào (không đổi gì).
+Nhóm "Dùng App" hiện 0 cho tới khi job ở bước 6 chạy xong lượt đầu — không
+phải lỗi.
+
+## 12.33 — Tách tài liệu API "Kiểm tra voucher" riêng khỏi tài liệu check+redeem
+
+**Bối cảnh**: xem VERSION.md mục 12.33 — tài liệu THUẦN TUÝ (`.md`), KHÔNG
+đổi code/schema, KHÔNG cần restart gì.
+
+**Các bước**: `git pull origin main`. (Không có bước nào khác.)
+
+**Kiểm tra**: file `deploy/api/api-voucher-kiem-tra-gui-doi-tac.md` tồn
+tại, chỉ có mục `/check` (không có `/redeem`); `deploy/api/Mục lục tài
+liệu API.md` có dòng mới trỏ đúng file này.
+
 ## 12.32 — Báo cáo "Kế hoạch nhập hàng": nhóm Mart/Minimart + TỔNG LFL/Tổng chuỗi
 
 **Bối cảnh**: xem VERSION.md mục 12.32 — KHÔNG đổi schema CSDL, KHÔNG cần

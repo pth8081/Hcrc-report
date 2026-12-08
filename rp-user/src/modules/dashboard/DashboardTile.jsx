@@ -65,6 +65,17 @@ export default function DashboardTile({ tile, crossFilters, fromDate, toDate, re
   const baseTitle = tile.title || definition?.title || tile.reportId;
   const periodLabel = tile.dateMode ? periodLabelFor(tile.dateMode, fromDate, toDate) : null;
   const displayTitle = periodLabel ? `${baseTitle} (${periodLabel})` : baseTitle;
+  // activeVisualization (bản 12.34) — mirror ĐÚNG cách tra
+  // `definition.visualizationBySheet` của ReportsPage.jsx (báo cáo nhiều
+  // sheet, mỗi sheet khai biểu đồ riêng — xem routes/reports.js) — tile
+  // HIỆN TẠI không có khái niệm "chọn sheet" riêng (`crossFilters` không
+  // có field `sheet`, luôn chạy đúng sheet MẶC ĐỊNH của báo cáo đó), nên
+  // `crossFilters?.sheet` LUÔN `undefined` ở bản này — thêm dòng tra này
+  // để KHÔNG lặp lại đúng lỗ hổng "quên cập nhật" nếu sau này tile có thêm
+  // khả năng chọn sheet, KHÔNG đổi hành vi hiện tại (mọi tile đang dùng
+  // `definition.visualization` tĩnh vẫn chạy y hệt, vì `visualizationBySheet`
+  // tra ra `undefined` -> rơi về `definition.visualization` như cũ).
+  const activeVisualization = definition?.visualizationBySheet?.[crossFilters?.sheet] || definition?.visualization || null;
   return (
     <div className={`dashboard-tile${toneClass}`}>
       <div className="dashboard-tile-header">
@@ -72,7 +83,7 @@ export default function DashboardTile({ tile, crossFilters, fromDate, toDate, re
         {/* Chỉ hiện nút chuyển đổi khi tile THẬT SỰ có biểu đồ để chuyển
             sang/về — tile không khai visualization luôn là bảng sẵn (xem
             ReportBody.jsx), không có gì để bấm. */}
-        {definition?.visualization && (
+        {activeVisualization && (
           <button type="button" className="dashboard-tile-toggle" onClick={() => setShowTable(v => !v)}>
             {showTable ? '📊 Xem biểu đồ' : '📋 Xem bảng'}
           </button>
@@ -82,7 +93,7 @@ export default function DashboardTile({ tile, crossFilters, fromDate, toDate, re
       {!error && !result && <p>Đang tải...</p>}
       {result && (
         <ReportBody
-          visualization={definition.visualization}
+          visualization={activeVisualization}
           showTable={showTable}
           result={result}
           onPointClick={(row, xField) => onPointClick(xField, row[xField])}

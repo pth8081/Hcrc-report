@@ -61,6 +61,18 @@ export default function ReportsPage() {
   // xem lại được dạng bảng). Báo cáo KHÔNG khai visualization thì luôn là
   // bảng, không có nút chuyển (không có gì để chuyển sang).
   const [showTable, setShowTable] = useState(false);
+  // appliedSheet (bản 12.34, SỬA LỖI THẬT phát hiện qua review độc lập) —
+  // giá trị `filterValues.sheet` ĐÚNG LÚC gọi "Lọc"/chạy báo cáo lần gần
+  // nhất (KHÁC `filterValues.sheet` — giá trị đó đổi NGAY khi người dùng
+  // chọn lại ô "Chọn sheet", TRƯỚC KHI bấm "Lọc"). `activeVisualization`
+  // bên dưới PHẢI tra theo `appliedSheet` (biểu đồ nào ĐANG VẼ ĐÚNG VỚI
+  // `result` đang hiện), không phải `filterValues.sheet` — nếu dùng
+  // `filterValues.sheet`, đổi ô "Chọn sheet" (vd từ "So sánh Thẻ/App/Vãng
+  // lai" sang "Chi tiết") NHƯNG CHƯA bấm "Lọc" sẽ khiến `activeVisualization`
+  // đổi NGAY (sheet "Chi tiết" không khai biểu đồ), ReportBody chuyển qua
+  // bảng — trong khi `result` vẫn còn dữ liệu TUẦN của sheet CŨ (có dòng
+  // "Tổng" `__isSubtotal`), hiện SAI dữ liệu dưới dạng bảng của sheet khác.
+  const [appliedSheet, setAppliedSheet] = useState('');
   const [exportingFormat, setExportingFormat] = useState(null);
   // exportingMonth (bản 10.87, theo yêu cầu người dùng) — nút RIÊNG "Xuất
   // Excel theo tháng (1 sheet/ngày)", CHỈ hiện cho đúng 1 báo cáo
@@ -159,6 +171,7 @@ export default function ReportsPage() {
     setFilterValues(drillFilters || {});
     setResult(null);
     setShowTable(false);
+    setAppliedSheet('');
     setVisibleColumnKeys([]);
     autoRunRef.current = !!drillFilters; // đến từ drill-through -> tự chạy ngay khi có definition, không đợi bấm "Lọc"
     api.get(`/reports/${selectedId}`).then(setDefinition).catch(err => setError(err.message));
@@ -195,6 +208,24 @@ export default function ReportsPage() {
     });
   }, [definition]);
 
+  // activeVisualization (bản 12.34, theo yêu cầu người dùng — "Báo cáo chân
+  // dung khách hàng" gộp NHIỀU sheet khác hẳn nhau trong CÙNG 1 báo cáo,
+  // nhưng chỉ 1 sheet hợp vẽ biểu đồ) — definition.visualizationBySheet
+  // (nếu khai, xem routes/reports.js) tra theo filterValues.sheet ĐANG XEM,
+  // rơi về definition.visualization (hành vi CŨ, toàn bộ báo cáo khác
+  // không khai visualizationBySheet đều đi thẳng nhánh này, KHÔNG đổi gì).
+  const activeVisualization = definition?.visualizationBySheet?.[appliedSheet] || definition?.visualization || null;
+
+  // Đổi SHEET ĐÃ ÁP DỤNG (sau 1 lượt "Lọc" mới) -> về lại mặc định "xem
+  // biểu đồ" cho sheet nào có khai (giống lúc mới mở báo cáo) — KHÔNG đổi
+  // gì nếu chạy LẠI CÙNG 1 sheet (vd chỉ đổi khoảng ngày rồi bấm Lọc lại):
+  // appliedSheet không đổi giá trị -> effect không chạy lại -> giữ nguyên
+  // lựa chọn xem bảng/biểu đồ người dùng đang chọn, đúng tinh thần "Power
+  // BI" đã ghi ở khai báo showTable phía trên.
+  useEffect(() => {
+    setShowTable(false);
+  }, [appliedSheet]);
+
   // Bấm 1 điểm trên biểu đồ có khai visualization.drillThrough — điều hướng
   // sang báo cáo đích, đặt SẴN 1 bộ lọc {field: value}. `field` lấy từ cấu
   // hình drillThrough — có thể KHÁC field đang vẽ trục X của biểu đồ nguồn
@@ -202,7 +233,7 @@ export default function ReportsPage() {
   // theo "maCuaHang") — nên đọc `value` từ NGUYÊN dòng dữ liệu của điểm vừa
   // bấm (`row`, xem ReportChart.jsx), không phải chỉ mỗi giá trị trục X.
   function handleDrillThrough(row) {
-    const { field, targetReportId } = definition.visualization.drillThrough;
+    const { field, targetReportId } = activeVisualization.drillThrough;
     setSearchParams({ reportId: targetReportId, filters: JSON.stringify({ [field]: row[field] }) });
   }
 
@@ -212,6 +243,12 @@ export default function ReportsPage() {
     try {
       const data = await api.post(`/reports/${selectedId}/run`, { filters: filterValues, page: 1, pageSize: 200 });
       setResult(data);
+      // appliedSheet (xem khai báo useState ở trên) — GHI NHẬN NGAY SAU KHI
+      // có `result` mới, cùng 1 lượt cập nhật — activeVisualization chỉ đổi
+      // ĐÚNG LÚC result (dữ liệu THẬT đang hiện) cũng đổi theo, không đổi
+      // SỚM HƠN theo filterValues.sheet (giá trị có thể đã đổi tiếp ở ô
+      // "Chọn sheet" trong lúc chờ API này trả về).
+      setAppliedSheet(filterValues.sheet || '');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -390,13 +427,14 @@ export default function ReportsPage() {
                     </button>
                   </>
                 )}
-                {/* Chỉ hiện nút chuyển đổi khi báo cáo THẬT SỰ có biểu đồ để
-                    chuyển sang/về — báo cáo không khai visualization luôn ở
-                    dạng bảng, không có gì để bấm. */}
-                {definition.visualization && (
+                {/* Chỉ hiện nút chuyển đổi khi SHEET ĐANG XEM thật sự có
+                    biểu đồ để chuyển sang/về (activeVisualization — xem
+                    định nghĩa ở trên) — sheet không khai visualization luôn
+                    ở dạng bảng, không có gì để bấm. */}
+                {activeVisualization && (
                   <button type="button" onClick={() => setShowTable(v => !v)}>
                     {showTable
-                      ? (definition.visualization.type === 'pivot' ? '🔀 Xem Pivot' : '📊 Xem biểu đồ')
+                      ? (activeVisualization.type === 'pivot' ? '🔀 Xem Pivot' : '📊 Xem biểu đồ')
                       : '📋 Xem bảng chi tiết'}
                   </button>
                 )}
@@ -439,10 +477,10 @@ export default function ReportsPage() {
               {/* result.columns đã là [{key,label}] — rp-server chuẩn hoá sẵn
                   (kể cả cột công thức), xem rp-server/lib/reportEngine.js:describeColumns(). */}
               <ReportBody
-                visualization={definition.visualization}
+                visualization={activeVisualization}
                 showTable={showTable}
                 result={displayResult}
-                onPointClick={definition.visualization?.drillThrough ? (row) => handleDrillThrough(row) : undefined}
+                onPointClick={activeVisualization?.drillThrough ? (row) => handleDrillThrough(row) : undefined}
               />
             </>
           )}

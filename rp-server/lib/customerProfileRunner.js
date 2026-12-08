@@ -12,8 +12,8 @@
 const { sql, getPool } = require('../db');
 const { resolveStoreScopeStkIds, loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
-const { loadTransactionsInRange, loadCustomerSummary, resolveCustomerIdentity } = require('./customerProfileCore');
-const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { loadTransactionsInRange, loadCustomerSummary, resolveCustomerIdentity, loadAppUsageFlagByCardIds } = require('./customerProfileCore');
+const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 
 function requireRange(filterValues) {
@@ -135,6 +135,151 @@ async function runCustomerProfileTongHop(definition, filterValues, pagination) {
   return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
 }
 
+// ---- Sheet "So sánh Thẻ/App/Vãng lai" (bản 12.34, theo yêu cầu người
+// dùng — xu hướng doanh số theo TUẦN, 3 nhóm LOẠI TRỪ LẪN NHAU trên MỖI
+// BILL: không có CardId -> "Khách vãng lai" (không dùng thẻ); có CardId VÀ
+// được đánh dấu "Có" ở domain `the_su_dung_app` -> "Dùng App"; có CardId
+// còn lại -> "Dùng thẻ" (có thẻ, chưa ghi nhận dùng app) — xem
+// lib/customerProfileCore.js:APP_USAGE_DOMAIN cho nguồn "Dùng App". Tuần
+// Thứ 2 - Chủ nhật (ISO-ish, không dùng DATEPART(WEEK) của SQL Server vì
+// tuỳ thuộc @@DATEFIRST server, tính thẳng ở Node cho NHẤT QUÁN mọi môi
+// trường). "Số khách hàng" đếm distinct CardId — nhóm "Vãng lai" KHÔNG có
+// cột này (không có CardId = không có danh tính để đếm, xem
+// soSanhColumns() bên dưới). ----
+// SO_SANH_REVENUE_FIELDS — 3 field key cột doanh số của sheet "So sánh
+// Thẻ/App/Vãng lai" (bản 12.34) — export để
+// rp-server/scripts/seedKhachHangChanDungReport.js dùng CHUNG đúng tên
+// field này khi khai `visualizationBySheet.soSanhTheApp.valueFields`
+// (SỬA theo review độc lập — trước đó seed script tự gõ lại y hệt 3 tên
+// field bằng chuỗi literal, đổi tên cột ở soSanhColumns() mà quên sửa
+// VALUE_FIELDS bên seed script sẽ khiến biểu đồ vẽ THIẾU/SAI chuỗi mà
+// không có lỗi nào báo).
+const SO_SANH_REVENUE_FIELDS = Object.freeze(['doanhSoThe', 'doanhSoApp', 'doanhSoVangLai']);
+
+function soSanhColumns() {
+  return [
+    { key: 'stt', label: 'TT', width: 0.5 },
+    { key: 'tuan', label: 'Tuần', width: 1.6 },
+    { key: 'doanhSoThe', label: 'Doanh số - Dùng thẻ', width: 1.4 },
+    { key: 'doanhSoApp', label: 'Doanh số - Dùng App', width: 1.4 },
+    { key: 'doanhSoVangLai', label: 'Doanh số - Khách vãng lai', width: 1.4 },
+    { key: 'soBillThe', label: 'Số bill - Dùng thẻ', width: 1 },
+    { key: 'soBillApp', label: 'Số bill - Dùng App', width: 1 },
+    { key: 'soBillVangLai', label: 'Số bill - Khách vãng lai', width: 1 },
+    { key: 'soKhachHangThe', label: 'Số khách hàng - Dùng thẻ', width: 1.2 },
+    { key: 'soKhachHangApp', label: 'Số khách hàng - Dùng App', width: 1.2 }
+  ];
+}
+
+// mondayOfWeek(dateStr) — "dateStr" dạng "YYYY-MM-DD" (xem formatDateOnly()
+// đầu file) -> Date tại 00:00 UTC của NGÀY THỨ 2 cùng tuần (tự lùi về nếu
+// dateStr không phải Thứ 2) — tính qua số NGUYÊN năm/tháng/ngày (KHÔNG qua
+// `new Date(dateStr)` parse chuỗi trực tiếp) để tránh lệch múi giờ của môi
+// trường chạy Node.
+function mondayOfWeek(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const dow = date.getUTCDay(); // 0=CN..6=T7
+  const diffToMonday = dow === 0 ? -6 : 1 - dow;
+  date.setUTCDate(date.getUTCDate() + diffToMonday);
+  return date;
+}
+
+// weekLabel — LUÔN kèm năm ở CẢ 2 đầu (SỬA LỖI THẬT phát hiện qua review
+// độc lập: bản đầu chỉ ghi "dd/mm", 2 tuần CÁCH NHAU ĐÚNG 1 NĂM nhưng cùng
+// ngày/tháng — vd "29/12" của cuối 2025 và cuối 2026 — hiện TRÙNG NHÃN
+// "Tuần 29/12-04/01", không phân biệt được năm nào khi "Khoảng ngày báo
+// cáo" trải dài hơn 12 tháng, dễ xảy ra với sheet XU HƯỚNG này).
+function weekLabel(monday) {
+  const sunday = new Date(monday);
+  sunday.setUTCDate(sunday.getUTCDate() + 6);
+  const fmt = (d) => `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+  return `Tuần ${fmt(monday)}-${fmt(sunday)}`;
+}
+
+async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
+  const columns = soSanhColumns();
+  const { from, to } = requireRange(filterValues);
+  const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], periodLabel: buildPeriodLabel(from, to) };
+
+  const dwhPool = await getPool('DWH');
+  // requireCardId=false (tham số thứ 6, bản 12.34) — GIỮ LẠI giao dịch
+  // "khách vãng lai" (CardId rỗng) thay vì bị loại như 3 sheet kia — xem
+  // chú thích loadTransactionsInRange() ở customerProfileCore.js.
+  const transactions = await loadTransactionsInRange(dwhPool, from, to, scopeStkIds, stkFilterOf(filterValues), false);
+  const cardIds = transactions.map(t => t.cardId).filter(Boolean);
+  const appFlagMap = await loadAppUsageFlagByCardIds(dwhPool, cardIds);
+
+  const weekBuckets = new Map(); // weekKey (ISO ngày Thứ 2) -> số liệu tuần đó
+
+  for (const t of transactions) {
+    const dateStr = formatDateOnly(t.eventDate);
+    if (!dateStr || typeof dateStr !== 'string') continue;
+    const monday = mondayOfWeek(dateStr);
+    const weekKey = monday.toISOString().slice(0, 10);
+    if (!weekBuckets.has(weekKey)) {
+      weekBuckets.set(weekKey, {
+        monday, doanhSoThe: 0, doanhSoApp: 0, doanhSoVangLai: 0,
+        soBillThe: 0, soBillApp: 0, soBillVangLai: 0,
+        custThe: new Set(), custApp: new Set()
+      });
+    }
+    const bucket = weekBuckets.get(weekKey);
+    if (!t.cardId) {
+      bucket.doanhSoVangLai += t.doanhSo;
+      bucket.soBillVangLai += 1;
+    } else if (appFlagMap.get(t.cardId)) {
+      bucket.doanhSoApp += t.doanhSo;
+      bucket.soBillApp += 1;
+      bucket.custApp.add(t.cardId);
+    } else {
+      bucket.doanhSoThe += t.doanhSo;
+      bucket.soBillThe += 1;
+      bucket.custThe.add(t.cardId);
+    }
+  }
+
+  const sortedWeeks = [...weekBuckets.values()].sort((a, b) => a.monday - b.monday);
+  const rows = sortedWeeks.map(w => ({
+    tuan: weekLabel(w.monday),
+    doanhSoThe: w.doanhSoThe, doanhSoApp: w.doanhSoApp, doanhSoVangLai: w.doanhSoVangLai,
+    soBillThe: w.soBillThe, soBillApp: w.soBillApp, soBillVangLai: w.soBillVangLai,
+    soKhachHangThe: w.custThe.size, soKhachHangApp: w.custApp.size
+  }));
+
+  // Dòng "Tổng" — doanh số/số bill CỘNG DỒN được qua các tuần (sumNumericField),
+  // RIÊNG "Số khách hàng" KHÔNG được cộng dồn số tuần lại (1 khách hàng mua
+  // nhiều tuần sẽ bị đếm trùng) — HỢP (union) lại từ ĐÚNG các Set đã đếm
+  // riêng từng tuần ở trên (custThe/custApp), KHÔNG duy trì thêm 1 cặp Set
+  // "global" cập nhật song song trong vòng lặp chính (SỬA ĐƠN GIẢN HOÁ theo
+  // review độc lập — 2 cấu trúc cùng ghi 1 lúc dễ lệch nhau nếu sau này có
+  // thêm nhóm thứ 4 mà quên cập nhật ĐỦ CẢ 2 nơi).
+  if (rows.length) {
+    const globalCustThe = new Set();
+    const globalCustApp = new Set();
+    for (const w of sortedWeeks) {
+      for (const cardId of w.custThe) globalCustThe.add(cardId);
+      for (const cardId of w.custApp) globalCustApp.add(cardId);
+    }
+    rows.push({
+      tuan: 'Tổng',
+      doanhSoThe: sumNumericField(rows, 'doanhSoThe'),
+      doanhSoApp: sumNumericField(rows, 'doanhSoApp'),
+      doanhSoVangLai: sumNumericField(rows, 'doanhSoVangLai'),
+      soBillThe: sumNumericField(rows, 'soBillThe'),
+      soBillApp: sumNumericField(rows, 'soBillApp'),
+      soBillVangLai: sumNumericField(rows, 'soBillVangLai'),
+      soKhachHangThe: globalCustThe.size,
+      soKhachHangApp: globalCustApp.size,
+      __isSubtotal: true
+    });
+  }
+
+  assignSttIfPresent(rows, columns);
+  return { columns, rows, periodLabel: buildPeriodLabel(from, to) };
+}
+
 // ---- Sheet động "Hạng - <Id>" ----
 function matchesTier(row, tier) {
   if (tier.DoanhSoMin !== null && row.doanhSo < tier.DoanhSoMin) return false;
@@ -183,7 +328,12 @@ async function listCustomerProfileSheetOptions() {
   return [
     { value: 'chiTiet', label: 'Chi tiết' },
     { value: 'tongHop', label: 'Tổng hợp' },
-    ...tierOptions
+    ...tierOptions,
+    // 'soSanhTheApp' (bản 12.34) — CỐ Ý đặt SAU danh sách hạng động (không
+    // xen giữa) để danh sách hạng không bị "nhảy vị trí" nếu admin thêm
+    // bớt hạng — mirror thói quen "thêm ở cuối" của dự án khi mở rộng 1
+    // danh sách optionsSource đã có.
+    { value: 'soSanhTheApp', label: 'So sánh Thẻ/App/Vãng lai' }
   ];
 }
 
@@ -193,6 +343,7 @@ async function runCustomerProfileReport(definition, filterValues, pagination) {
   const sheet = (filterValues && filterValues.sheet) || CUSTOMER_PROFILE_DEFAULT_SHEET;
   if (sheet === 'chiTiet') return runCustomerProfileChiTiet(definition, filterValues, pagination);
   if (sheet === 'tongHop') return runCustomerProfileTongHop(definition, filterValues, pagination);
+  if (sheet === 'soSanhTheApp') return runCustomerProfileSoSanh(definition, filterValues, pagination);
   if (sheet.startsWith('hang_')) {
     const tierId = Number(sheet.slice('hang_'.length));
     if (Number.isFinite(tierId)) return runCustomerProfileTier(tierId, definition, filterValues, pagination);
@@ -202,5 +353,6 @@ async function runCustomerProfileReport(definition, filterValues, pagination) {
 
 module.exports = {
   runCustomerProfileReport, listCustomerProfileSheetOptions, CUSTOMER_PROFILE_DEFAULT_SHEET,
-  runCustomerProfileChiTiet, runCustomerProfileTongHop, runCustomerProfileTier
+  runCustomerProfileChiTiet, runCustomerProfileTongHop, runCustomerProfileTier, runCustomerProfileSoSanh,
+  SO_SANH_REVENUE_FIELDS
 };

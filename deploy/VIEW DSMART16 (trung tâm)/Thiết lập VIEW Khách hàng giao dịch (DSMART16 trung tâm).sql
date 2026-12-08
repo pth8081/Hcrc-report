@@ -16,9 +16,6 @@
        MKT, CHỈ đo khách hàng cá nhân mua lẻ, ĐÚNG quy ước "mẫu báo cáo
        MKT loại trừ bán buôn" đã chốt (xem lib/brgWeeklyPostCore.js).
      - STATUS <> 'D' — loại giao dịch huỷ (CÙNG quy ước `doanhthu_the_chinhanh`).
-     - CARD_ID IS NOT NULL — CHỈ giao dịch gắn thẻ thành viên (không thẻ =
-       không có danh tính khách hàng để gắn vào "chân dung", loại đúng
-       theo phạm vi báo cáo).
      - "Doanh số" = AMOUNT + SURPLUS + VAT_AMT (GỒM VAT — quy ước MKT đã
        chốt ở `doanhthu_the_chinhanh`, KHÁC "Doanh thu" CHƯA gồm VAT của
        domain `doanhthu_chinhanh` KHÔNG LIÊN QUAN) — 222 (trả hàng) trừ đi.
@@ -33,6 +30,19 @@
    `vw_TheKhachHang` — bảng đó là snapshot danh mục).
 
    AN TOÀN CHẠY LẠI NHIỀU LẦN — `CREATE OR ALTER VIEW`.
+
+   ⚠️ SỬA BẢN 12.34 (theo yêu cầu người dùng — thêm sheet "So sánh
+   Thẻ/App/Vãng lai" cho "Báo cáo chân dung khách hàng") — BỎ điều kiện lọc
+   `CARD_ID IS NOT NULL` (trước đây loại HẲN giao dịch không gắn thẻ) — VIEW
+   giờ trả CẢ giao dịch "khách vãng lai" (CardId = NULL), CẦN để tính doanh
+   số không dùng thẻ. AN TOÀN cho 2 sheet cũ "Chi tiết"/"Tổng hợp"
+   (lib/customerProfileCore.js:loadTransactionsInRange() mặc định VẪN tự
+   lọc bỏ dòng CardId rỗng ở tầng ứng dụng — xem tham số requireCardId —
+   không đổi hành vi 2 sheet đó). SAU KHI deploy VIEW này (CẢ bản Live lẫn
+   Lịch sử dưới đây), BẮT BUỘC chạy lại
+   `node scripts/resyncKhachHangGiaoDichWatermark.js --confirm` (script ĐÃ
+   CÓ SẴN, không đổi gì) để quét lại lịch sử lấy bù dữ liệu khách vãng lai
+   — xem hướng dẫn triển khai bản 12.34.
    ============================================================================ */
 
 USE DSMART16;
@@ -57,7 +67,6 @@ SELECT
 FROM dbo.STRANS s
 WHERE s.STATUS <> 'D'
   AND s.TRANS_CODE IN ('221', '222')
-  AND s.CARD_ID IS NOT NULL AND RTRIM(s.CARD_ID) <> ''
 GROUP BY s.TRANS_NUM, s.CARD_ID, s.STK_ID, CAST(s.TRAN_DATE AS DATE);
 GO
 

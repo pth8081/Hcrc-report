@@ -86,8 +86,12 @@ từng dòng hàng, có cột `IDX`) về ĐÚNG 1 DÒNG/BILL (`GROUP BY TRANS_N
 - `TRANS_CODE IN ('221','222')` — 221 bán lẻ, 222 trả hàng bán lẻ. LOẠI
   HẲN bán buôn (211/212/232) — báo cáo MKT, chỉ đo khách cá nhân.
 - `STATUS <> 'D'` — loại giao dịch huỷ.
-- `CARD_ID IS NOT NULL` — chỉ giao dịch gắn thẻ (không thẻ = không có
-  danh tính để gắn "chân dung").
+- ~~`CARD_ID IS NOT NULL`~~ — **BỎ ở bản 12.34** (xem mục 2.5) — trước đây
+  VIEW chỉ giữ giao dịch gắn thẻ; từ bản 12.34 giữ CẢ giao dịch không gắn
+  thẻ (CardId NULL = "khách vãng lai") để sheet "So sánh Thẻ/App/Vãng lai"
+  tính được doanh số không dùng thẻ. 3 sheet "Chi tiết"/"Tổng hợp"/
+  "Hạng - X" KHÔNG đổi gì (vẫn tự lọc bỏ CardId rỗng ở tầng ứng dụng, xem
+  `rp-server/lib/customerProfileCore.js:loadTransactionsInRange()`).
 - "Doanh số" = `AMOUNT + SURPLUS + VAT_AMT` (GỒM VAT, quy ước MKT đã
   chốt ở `doanhthu_the_chinhanh` — KHÁC "Doanh thu" CHƯA gồm VAT của
   domain `doanhthu_chinhanh` KHÔNG LIÊN QUAN) — 222 trừ đi.
@@ -133,7 +137,63 @@ Admin tự thêm/sửa/xoá qua etl-admin → "Hạng khách hàng" (bản 12.6,
 VERSION.md mục đó) — Tên tuỳ ý + ngưỡng Doanh số/Số bill (Min/Max, để
 trống = không giới hạn phía đó).
 
-### 2.5. Mã khách hàng vs Mã thẻ
+### 2.5. Sheet "So sánh Thẻ/App/Vãng lai" — domain `the_su_dung_app` (bản 12.34)
+
+**Theo yêu cầu người dùng** — thêm sheet biểu đồ xu hướng DOANH SỐ THEO
+TUẦN, chia 3 nhóm LOẠI TRỪ LẪN NHAU trên MỖI BILL (1 bill chỉ rơi vào ĐÚNG
+1 nhóm):
+- **Khách vãng lai** — bill KHÔNG gắn thẻ (`CardId` rỗng, mục 2.2).
+- **Dùng App** — bill CÓ gắn thẻ VÀ thẻ đó được đánh dấu "Có" ở domain
+  `the_su_dung_app` (xem dưới).
+- **Dùng thẻ** — bill CÓ gắn thẻ, còn lại (có thẻ nhưng CHƯA ghi nhận
+  dùng app).
+
+**Nguồn "Dùng App"** — người dùng xác nhận trực tiếp (kèm mẫu dữ liệu
+thật, 12/2026): máy chủ `BRSERV-DBTG`, CSDL `Loyalty_SYNC`, bảng
+`dbo.CRM_CSCARD` — bảng NHẬT KÝ sự kiện thẻ (1 `CARD_ID` có nhiều dòng
+theo thời gian, cột `ACTION` ghi loại sự kiện).
+`ACTION IN ('new_card', 'confirm_card')` = khách hàng ĐÃ ĐĂNG KÝ APP (xác
+nhận trực tiếp — ban đầu chỉ `new_card`, người dùng xác nhận THÊM
+`confirm_card` cùng phiên làm việc trước khi deploy — KHÔNG gộp thêm
+`update_customer`/`change_phone`, nếu hiểu sai cần XÁC NHẬN LẠI trước khi
+đổi). `CARD_ID` ở bảng này ĐÃ ĐÚNG định dạng thật khớp
+`STRANS.CARD_ID`/`CRD_INFO.CARD_ID` của DSMART16 (vd `E14000207465`) —
+KHÔNG cần xử lý cắt ký tự như bảng voucher `PMCRDINF`.
+
+VIEW `dbo.vw_HCRC_TheSuDungApp` (trên CHÍNH `Loyalty_SYNC`, GOM về 1
+dòng/`CARD_ID`) — xem:
+`deploy/VIEW BRSERV-DBTG (Loyalty_SYNC)/Thiết lập VIEW Thẻ sử dụng App (Loyalty_SYNC).sql`
+
+HỢP ĐỒNG cột ĐÃ CỐ ĐỊNH trong code (xem
+`rp-server/lib/customerProfileCore.js:APP_USAGE_DOMAIN`/
+`loadAppUsageFlagByCardIds()`) — VIEW nguồn PHẢI alias ĐÚNG tên:
+`CardId` (khớp `CardId` của domain `khach_hang_giao_dich`),
+`DaSuDungApp` (`'Có'`/`'Không'`). Domain CHƯA đồng bộ lần nào -> nhóm
+"Dùng App" tạm hiện 0, KHÔNG lỗi (mirror tinh thần "1 nguồn phụ lỗi không
+chặn đứng cả báo cáo" ở `lib/diemStkMapping.js`).
+
+**"Số khách hàng"** (sheet này) đếm `CardId` phân biệt — nhóm "Khách vãng
+lai" KHÔNG có cột này (không có `CardId` = không có danh tính để đếm).
+Dòng "Tổng" cộng dồn đúng doanh số/số bill qua các tuần, nhưng "Số khách
+hàng" tính ĐỘC LẬP (đếm phân biệt trên TOÀN kỳ, không cộng dồn số tuần lại
+— tránh đếm trùng 1 khách hàng mua nhiều tuần).
+
+Biểu đồ (đường, trục ngang = Tuần) CHỈ gắn riêng cho sheet này (khai
+`visualizationBySheet` ở `DefinitionJson`, xem
+`rp-server/scripts/seedKhachHangChanDungReport.js`) — 3 sheet còn lại vẫn
+luôn ở dạng bảng như trước, không có gì đổi.
+
+**Giới hạn "Khoảng ngày báo cáo" quá rộng** — sheet này CÙNG dùng chung
+trần an toàn `SAFETY_CAP` (100.000 dòng) với 3 sheet kia
+(`lib/customerProfileCore.js:loadTransactionsInRange()`), nhưng là sheet
+DUY NHẤT đọc CẢ bill vãng lai lẫn bill có thẻ cùng lúc (xem cờ
+`requireCardId=false`) — chọn khoảng ngày QUÁ RỘNG (vd nhiều năm) có thể
+chạm trần này, âm thầm CẮT MẤT những NGÀY CŨ NHẤT trong khoảng đang xem
+(chỉ có cảnh báo trong log server, KHÔNG hiện trên giao diện) — nếu biểu
+đồ "mất" vài tuần đầu so với khoảng ngày đã chọn, thử thu hẹp lại khoảng
+ngày trước khi nghi ngờ lỗi dữ liệu.
+
+### 2.6. Mã khách hàng vs Mã thẻ
 
 1 khách hàng (CUST_ID) có thể có NHIỀU thẻ (CARD_ID) — ĐÃ xác nhận thật
 (5 CARD_ID liên tiếp cùng 1 CUST_ID trong dữ liệu mẫu). Sheet "Tổng hợp"/
@@ -239,6 +299,47 @@ dùng format `AA...`/`C3...`/`C4...`, CRD_INFO/STRANS dùng format thật
 `E1...` — không đụng/ghi đè lẫn nhau, dữ liệu CŨ chỉ nằm im vô hại, không
 hiện ra báo cáo vì không có bill nào CardId khớp format đó).
 
+### 3.3. Bản 12.34 — Sheet "So sánh Thẻ/App/Vãng lai"
+
+Áp dụng khi server ĐÃ CHẠY bước 1-13 (báo cáo đã sống) — dựng server HOÀN
+TOÀN MỚI thì làm bước 1-13 xong (VIEW mục 2.2 đã đúng sẵn, không cần làm
+lại bước 26-27 dưới đây) rồi làm tiếp bước 28 trở đi.
+
+⚠️ **BƯỚC 26/27 — ĐỔI DỮ LIỆU LỊCH SỬ domain `khach_hang_giao_dich`
+(CẦN RESYNC SAU ĐÓ, xem cảnh báo dưới bảng)** — KHÔNG phải 4 báo cáo
+"Doanh thu cuối ngày" bị ràng buộc bởi quy định cảnh báo bắt buộc của dự
+án, nhưng VẪN là thao tác sửa VIEW nguồn + reset watermark trên production
+— chọn thời điểm ít người xem "Báo cáo chân dung khách hàng"/"Báo cáo MKT"
+và báo trước cho phòng MKT, KHÔNG chạy tuỳ tiện giữa giờ hành chính.
+
+| # | Việc | Ai làm |
+|---|---|---|
+| 26 | Chạy LẠI `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng giao dịch (DSMART16 trung tâm).sql` trên `DSMART16` (bỏ điều kiện lọc `CARD_ID IS NOT NULL` — `CREATE OR ALTER`, chạy lại AN TOÀN) | DBA |
+| 27 | **(Nếu đã làm bước 6-7, tức CÓ dữ liệu lịch sử)** Chạy LẠI `deploy/VIEW DSMART16_EOM/Thiết lập VIEW Khách hàng giao dịch Lịch sử (DSMART16_EOM).sql` trên `DSMART16_EOM` (cùng lý do) | DBA |
+| 28 | Chạy `deploy/VIEW BRSERV-DBTG (Loyalty_SYNC)/Thiết lập VIEW Thẻ sử dụng App (Loyalty_SYNC).sql` trên máy chủ `BRSERV-DBTG`, CSDL `Loyalty_SYNC` — tạo VIEW `vw_HCRC_TheSuDungApp` | DBA (bên quản trị `Loyalty_SYNC`) |
+| 29 | Vào etl-admin → "Nguồn dữ liệu" → "Thêm" — tạo Nguồn dữ liệu MỚI tên ĐÚNG `BRSERV-DBTG - Loyalty_SYNC` (SQL Server, trỏ máy chủ `BRSERV-DBTG`, CSDL `Loyalty_SYNC`, tài khoản chỉ cần quyền `SELECT`) — đổi tên khác thì phải sửa `DATA_SOURCE_NAME` ở bước 30 cho khớp | Admin etl-admin |
+| 30 | `node etl/scripts/seedTheSuDungAppSync.js` (thư mục `etl/`) — tạo job đồng bộ `the_su_dung_app` | Admin etl-admin / IT-Dev |
+| 31 | `node rp-server/scripts/seedKhachHangChanDungReport.js` (thư mục `rp-server/`, KHÔNG truyền tham số — chạy LẠI script CŨ, idempotent) — cập nhật `DefinitionJson` thêm `visualizationBySheet` (biểu đồ cho sheet mới) | Admin rp-user / IT-Dev |
+| 32 | `pm2 restart hcrc-etl` (nạp job mới ở bước 30 — scheduler tự nạp trong tối đa 60s, không bắt buộc nhưng khuyến nghị để chắc chắn job chạy lượt đầu sớm) | IT/Dev |
+| 33 | `cd rp-server && npm install && pm2 restart hcrc-rp-server` (nạp `lib/customerProfileCore.js`/`lib/customerProfileRunner.js`/`routes/reports.js` đã sửa) | IT/Dev |
+| 34 | `cd rp-user && npm install && npm run build`, deploy bản build mới (nạp `ReportsPage.jsx` — biểu đồ riêng theo sheet) | IT/Dev |
+| 35 | `node etl/scripts/resyncKhachHangGiaoDichWatermark.js` (xem trước) rồi `--confirm` (thực sự reset watermark domain `khach_hang_giao_dich` về EPOCH) — quét lại TOÀN BỘ, lấy bù dữ liệu "khách vãng lai" cho lịch sử đã đồng bộ trước đó — **CHỈ chạy SAU KHI đã xong bước 26/27** | Admin etl-admin / IT-Dev |
+
+**Cảnh báo bước 35 (giống tinh thần bước 23, mục 3.1)**: job "Live" quét
+lại nhanh (vài phút); job "Lịch sử" (DSMART16_EOM, nếu có) CÓ THỂ MẤT VÀI
+GIỜ quét lại ~93 bảng `STRANS_YYYYMM`/`STRANS_EOM`. KHÔNG mất dữ liệu đã
+có (MERGE idempotent) — chỉ tạm THIẾU "khách vãng lai"/"Dùng App" cho
+khoảng ngày lịch sử CHƯA quét lại tới trong lúc chờ (sheet "Chi tiết"/
+"Tổng hợp"/"Hạng - X" KHÔNG bị ảnh hưởng gì — vẫn đọc đúng dữ liệu có thẻ
+như trước, chỉ sheet "So sánh Thẻ/App/Vãng lai" tạm thiếu phần vãng lai
+lịch sử).
+
+**Nhóm "Dùng App" hiện 0 TRƯỚC khi bước 28-30 hoàn tất** — không phải lỗi,
+chỉ là domain `the_su_dung_app` chưa có dữ liệu (xem mục 2.5). Có thể làm
+bước 26/27/35 (VIEW giao dịch + resync) TRƯỚC, bước 28-30 (nguồn App) SAU
+— không bắt buộc đúng thứ tự giữa 2 nhóm việc này, miễn trong nhóm giữ
+đúng thứ tự đã ghi.
+
 ## 4. Cách kiểm tra sau khi triển khai xong
 
 Mở "Báo cáo chân dung khách hàng" (menu "Báo cáo MKT") — sheet "Chi tiết"
@@ -298,3 +399,45 @@ khoản admin xem KHÔNG giới hạn phạm vi, đúng là lỗi rò rỉ dữ 
 (`lib/customerProfileCore.js:loadDeptSalesByCardId` phải lọc đúng
 `storeScopeStkIds`, giống 2 lỗi đã phát hiện/sửa trước đó ở
 `loadCardTenure`/`loadVoucherUsageByCustId`).
+
+### 4.2. Kiểm tra bản 12.34 (sheet "So sánh Thẻ/App/Vãng lai")
+
+1. Mở báo cáo "Chân dung khách hàng" → ô "Chọn sheet" → chọn
+   "So sánh Thẻ/App/Vãng lai" — mặc định hiện BIỂU ĐỒ ĐƯỜNG (3 nhóm theo
+   tuần), nút "📋 Xem bảng chi tiết" chuyển qua xem dạng bảng (có dòng
+   "Tổng" cuối bảng) — bấm lại thấy nút đổi thành "📊 Xem biểu đồ".
+2. Quay về sheet "Chi tiết"/"Tổng hợp"/"Hạng - X" — **KHÔNG** còn thấy nút
+   "Xem biểu đồ"/"Xem bảng chi tiết" nào (3 sheet này không khai biểu đồ
+   riêng) — nếu vẫn thấy nút đó, kiểm tra lại `activeVisualization` ở
+   `rp-user/src/modules/reports/ReportsPage.jsx` có đang lấy nhầm
+   `definition.visualization` chung thay vì tra theo `filterValues.sheet`.
+3. Đối chiếu "Doanh số - Khách vãng lai" của 1 tuần bất kỳ với:
+   ```sql
+   SELECT SUM(DoanhSo) FROM dbo.vw_KhachHangGiaoDich
+   WHERE CardId IS NULL AND TranDate BETWEEN '<Thứ 2>' AND '<Chủ nhật>';
+   ```
+   chạy trực tiếp trên DSMART16 — **nếu ra 0 dù chắc chắn có khách vãng
+   lai thật trong tuần đó**, kiểm tra lại đã chạy bước 26 (bỏ lọc
+   `CARD_ID IS NOT NULL`) VÀ bước 35 (resync lịch sử) ở mục 3.3 chưa — số
+   liệu GẦN ĐÂY (trong watermark Live, thường vài chục ngày) tự đúng ngay
+   sau bước 26 không cần chờ resync, chỉ dữ liệu LỊCH SỬ mới cần đợi bước
+   35 quét lại.
+4. Đối chiếu "Doanh số - Dùng App" với:
+   ```sql
+   SELECT SUM(g.DoanhSo)
+   FROM dbo.vw_KhachHangGiaoDich g
+   JOIN Loyalty_SYNC.dbo.vw_HCRC_TheSuDungApp a ON a.CardId = g.CardId
+   WHERE a.DaSuDungApp = N'Có' AND g.TranDate BETWEEN '<Thứ 2>' AND '<Chủ nhật>';
+   ```
+   (chạy trên DSMART16, có quyền truy vấn chéo `Loyalty_SYNC` — nếu 2 CSDL
+   khác máy chủ, chạy 2 câu riêng rồi so thủ công theo danh sách CardId).
+   Nếu nhóm "Dùng App" LUÔN ra 0 dù chắc chắn có khách đã đăng ký app —
+   kiểm tra đã làm xong bước 28-30 (mục 3.3) chưa, và domain
+   `the_su_dung_app` đã có dữ liệu chưa (etl-admin → Dashboard → tìm job
+   "Thẻ sử dụng App - Live (Loyalty_SYNC)", cột "Đồng bộ gần nhất" phải có
+   giá trị, không phải "Chưa chạy lần nào").
+5. "Số khách hàng - Dùng thẻ"/"Dùng App" ở dòng "Tổng" — đối chiếu KHÔNG
+   bằng tổng cộng dồn "Số khách hàng" của từng tuần (1 khách mua nhiều
+   tuần chỉ tính 1 lần ở dòng Tổng, xem mục 2.5) — nếu thấy dòng Tổng BẰNG
+   ĐÚNG tổng cộng các tuần dù rõ ràng có khách mua >1 tuần, đúng là lỗi (xem
+   `runCustomerProfileSoSanh()` ở `lib/customerProfileRunner.js`).

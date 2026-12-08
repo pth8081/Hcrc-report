@@ -20,6 +20,20 @@ const { computePeriods, divOrNull, pctOrNull } = require('./pushSaleCore');
 const TRANSACTION_DOMAIN = 'khach_hang_giao_dich';
 const VOUCHER_DOMAIN = 'voucher_thu_hoi';
 const DEPT_DOMAIN = 'khach_hang_nganh_hang';
+// APP_USAGE_DOMAIN (bản 12.34, theo yêu cầu người dùng — sheet "So sánh
+// Thẻ/App/Vãng lai") — đọc VIEW `vw_HCRC_TheSuDungApp` trên máy chủ
+// `BRSERV-DBTG`, CSDL `Loyalty_SYNC` (bảng gốc `dbo.CRM_CSCARD`, nhật ký sự
+// kiện thẻ — `ACTION IN ('new_card','confirm_card')` = đã đăng ký app, người dùng xác nhận
+// trực tiếp kèm mẫu dữ liệu thật) — xem "deploy/VIEW BRSERV-DBTG
+// (Loyalty_SYNC)/Thiết lập VIEW Thẻ sử dụng App (Loyalty_SYNC).sql" +
+// etl/scripts/seedTheSuDungAppSync.js. HỢP ĐỒNG cột (CỐ ĐỊNH trong code,
+// VIEW nguồn đã alias đúng): KeyColumn = CardId (khớp đúng CardId của domain
+// `khach_hang_giao_dich`), DimensionColumns = ['DaSuDungApp'] ('Có'/'Không').
+// Domain CHƯA được đồng bộ lần nào (job chưa chạy xong lượt đầu) ->
+// loadAppUsageFlagByCardIds() trả Map RỖNG, KHÔNG lỗi (mirror tinh thần "1
+// nguồn phụ lỗi không chặn đứng cả báo cáo" ở lib/diemStkMapping.js) — nhóm
+// "Dùng App" của báo cáo tạm hiện 0 cho tới khi job đồng bộ xong lượt đầu.
+const APP_USAGE_DOMAIN = 'the_su_dung_app';
 // SAFETY_CAP (mirror lib/voucherThuHoiRunner.js) — trần an toàn tuyệt đối,
 // không phải mức "bình thường" mong đợi.
 const SAFETY_CAP = 100000;
@@ -77,17 +91,50 @@ function parseTransactionRow(dbRow) {
   };
 }
 
-// loadTransactionsInRange — tải TOÀN BỘ bill khớp [from,to] (BẮT BUỘC
-// CardId khác rỗng — VIEW nguồn đã lọc sẵn, đây là lớp phòng thủ thứ 2),
-// lọc theo storeScopeStkIds (QUYỀN XEM theo siêu thị, __storeScope — BẮT
-// BUỘC enforce, mirror ĐÚNG lib/voucherThuHoiRunner.js — lỗ hổng CÙNG LỚP
-// đã phát hiện/sửa ở báo cáo Voucher trong phiên này, KHÔNG lặp lại) +
+// loadTransactionsInRange — tải TOÀN BỘ bill khớp [from,to], lọc theo
+// storeScopeStkIds (QUYỀN XEM theo siêu thị, __storeScope — BẮT BUỘC
+// enforce, mirror ĐÚNG lib/voucherThuHoiRunner.js — lỗ hổng CÙNG LỚP đã
+// phát hiện/sửa ở báo cáo Voucher trong phiên này, KHÔNG lặp lại) +
 // stkFilter (bộ lọc "Siêu thị" người dùng tự chọn, TUỲ CHỌN).
-async function loadTransactionsInRange(dwhPool, from, to, storeScopeStkIds, stkFilter) {
+//
+// requireCardId (mặc định true — GIỮ NGUYÊN hành vi CŨ cho MỌI nơi gọi có
+// sẵn, bản 12.8-12.33: sheet "Chi tiết"/"Tổng hợp"/"Hạng-X" đều cần có
+// CardId để gắn danh tính khách hàng) — true = loại bỏ dòng CardId rỗng ở
+// tầng ứng dụng (TRƯỚC bản 12.34 đây là lớp phòng thủ thứ 2, VIEW nguồn tự
+// lọc sẵn CARD_ID IS NOT NULL; TỪ bản 12.34, VIEW đã BỎ lọc này — xem
+// "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khách hàng giao dịch
+// (DSMART16 trung tâm).sql" — nên cờ này GIỜ LÀ nơi DUY NHẤT còn lọc CardId
+// rỗng, vẫn giữ default=true để 2 sheet cũ không đổi gì). Truyền false (sheet
+// "So sánh Thẻ/App/Vãng lai", bản 12.34) để GIỮ LẠI dòng CardId rỗng (giao
+// dịch khách vãng lai, không gắn thẻ) — xem runCustomerProfileSoSanh().
+async function loadTransactionsInRange(dwhPool, from, to, storeScopeStkIds, stkFilter, requireCardId = true) {
   const request = dwhPool.request().input('domain', sql.VarChar(50), TRANSACTION_DOMAIN);
   const conditions = ['Domain = @domain'];
   if (from) { request.input('fromDate', sql.Date, from); conditions.push('EventDate >= @fromDate'); }
   if (to) { request.input('toDate', sql.Date, to); conditions.push('EventDate <= @toDate'); }
+  // requireCardId=true -> lọc CardId NGAY TRONG SQL (cột CardId đã PERSISTED +
+  // có INDEX riêng, xem dwh/schema.sql:IX_ReportFacts_CardId) — SỬA LỖI THẬT
+  // phát hiện qua review độc lập (bản 12.34): TRƯỚC ĐÂY (VIEW nguồn còn tự lọc
+  // CARD_ID IS NOT NULL) cột `TOP (${SAFETY_CAP})` CHỈ đếm bill CÓ thẻ, đủ
+  // trần cho hầu hết khoảng ngày thực tế. Từ khi VIEW bỏ lọc (bản 12.34, mục
+  // 2.5), NẾU chỉ lọc CardId rỗng Ở TẦNG ỨNG DỤNG (SAU khi đã SELECT) thì
+  // TOP(SAFETY_CAP) tính CHUNG cả bill vãng lai — 3 sheet cũ (Chi tiết/Tổng
+  // hợp/Hạng-X, vốn chỉ cần bill CÓ thẻ) dễ ĐẠT TRẦN SỚM HƠN HẲN ngay trên
+  // CÙNG khoảng ngày trước đây vẫn đủ, bị cắt mất ĐÚNG những NGÀY CŨ NHẤT
+  // trong khoảng (ORDER BY EventDate DESC) — kể cả bill CÓ thẻ, ÂM THẦM
+  // thiếu dữ liệu không có cảnh báo gì cho người xem. Lọc NGAY TRONG SQL giữ
+  // ĐÚNG sức chứa cũ cho 3 sheet đó (chỉ còn đúng bill thẻ cạnh tranh trần),
+  // CHỈ sheet MỚI "So sánh Thẻ/App/Vãng lai" (requireCardId=false) mới chịu
+  // rủi ro trần chung cả 2 loại bill — PHẠM VI rủi ro thu hẹp lại đúng 1
+  // sheet mới, không ảnh hưởng 3 sheet đã có từ trước.
+  // CardId <> '' NGOÀI IS NOT NULL (SỬA theo review độc lập, vòng 2) — mirror
+  // ĐÚNG quy ước "IS NOT NULL AND RTRIM(...) <> ''" dùng xuyên suốt dự án cho
+  // CARD_ID (vw_TheKhachHang/vw_KhachHangNganhHang/vw_VoucherThuHoi...) —
+  // CardId rỗng-nhưng-KHÔNG-NULL (RTRIM(CARD_ID) ra '' ở VIEW nguồn, không
+  // phải NULL thật) vẫn lọt qua "IS NOT NULL" nếu thiếu điều kiện này, tiếp
+  // tục cạnh tranh trần SAFETY_CAP với bill có thẻ thật — ĐÚNG rủi ro bản sửa
+  // vòng 1 (thêm "IS NOT NULL") định đóng nhưng chưa đóng hết.
+  if (requireCardId) conditions.push("CardId IS NOT NULL AND CardId <> ''");
 
   const result = await request.query(`
     SELECT TOP (${SAFETY_CAP}) EntityCode, EventDate, Dimensions, Measures
@@ -103,7 +150,7 @@ async function loadTransactionsInRange(dwhPool, from, to, storeScopeStkIds, stkF
   const rows = [];
   for (const dbRow of result.recordset) {
     const r = parseTransactionRow(dbRow);
-    if (!r.cardId) continue;
+    if (requireCardId && !r.cardId) continue;
     if (storeScopeStkIds && !storeScopeStkIds.has(r.stkId)) continue;
     if (stkFilterSet && !stkFilterSet.has(r.stkId)) continue;
     rows.push(r);
@@ -181,6 +228,41 @@ async function loadVoucherUsageByCustId(dwhPool, from, to, storeScopeStkIds, stk
     if (storeScopeStkIds && !storeScopeStkIds.has(stkId)) continue;
     if (stkFilterSet && !stkFilterSet.has(stkId)) continue;
     map.set(custId, (map.get(custId) || 0) + 1);
+  }
+  return map;
+}
+
+// APP_USAGE_TRUTHY — giá trị thô nào COI LÀ "Có dùng app" (bản 12.34) —
+// KHOAN DUNG với nhiều kiểu dữ liệu nguồn khác nhau (người dùng tự đồng bộ,
+// không kiểm soát được nguồn ghi "Có"/1/"Y"/true kiểu nào) — ngoài danh
+// sách này (vd "Không"/0/"N"/rỗng/null) coi là CHƯA dùng app, KHÔNG báo lỗi.
+const APP_USAGE_TRUTHY = new Set(['có', '1', 'true', 'y', 'yes', 'da', 'đã sử dụng']);
+
+// loadAppUsageFlagByCardIds(dwhPool, cardIds) -> Map<CardId, boolean> — xem
+// chú thích APP_USAGE_DOMAIN ở trên cho HỢP ĐỒNG cột nguồn. Seek qua CardId
+// (EntityCode, UNIQUE theo (SourceSystem,Domain,EntityCode,EventDate) —
+// domain này mirror kiểu SNAPSHOT như `the_khach_hang`, 1 dòng/thẻ) — CHỈ
+// tra ĐÚNG tập CardId đang cần (mirror lib/customerLookup.js), KHÔNG tải
+// nguyên domain.
+async function loadAppUsageFlagByCardIds(dwhPool, cardIds) {
+  const map = new Map();
+  const uniqueIds = [...new Set(cardIds.filter(Boolean))];
+  if (!uniqueIds.length) return map;
+
+  for (const batch of chunk(uniqueIds, IN_BATCH_SIZE)) {
+    const request = dwhPool.request().input('domain', sql.VarChar(50), APP_USAGE_DOMAIN);
+    const placeholders = batch.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `@card${i}`; });
+    const result = await request.query(`
+      SELECT EntityCode, Dimensions
+      FROM dwh.ReportFacts
+      WHERE Domain = @domain AND EntityCode IN (${placeholders.join(',')})
+    `);
+    for (const row of result.recordset) {
+      const dims = row.Dimensions ? JSON.parse(row.Dimensions) : {};
+      const raw = dims.DaSuDungApp;
+      const usesApp = raw != null && APP_USAGE_TRUTHY.has(String(raw).trim().toLowerCase());
+      map.set(row.EntityCode, usesApp);
+    }
   }
   return map;
 }
@@ -365,5 +447,5 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
 module.exports = {
   TRANSACTION_DOMAIN, VOUCHER_DOMAIN, resolveCustomerIdentity,
   loadTransactionsInRange, loadCardTenure, loadVoucherUsageByCustId,
-  aggregateByCustomer, loadCustomerSummary
+  loadAppUsageFlagByCardIds, aggregateByCustomer, loadCustomerSummary
 };

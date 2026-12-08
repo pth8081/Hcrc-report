@@ -52,6 +52,58 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.34 — "Báo cáo chân dung khách hàng": sheet "So sánh Thẻ/App/Vãng lai" + biểu đồ
+
+**Theo yêu cầu người dùng** — thêm sheet MỚI ở báo cáo `bc-chan-dung-khach-hang`:
+xu hướng DOANH SỐ THEO TUẦN chia 3 nhóm LOẠI TRỪ LẪN NHAU trên MỖI BILL —
+"Khách vãng lai" (bill không gắn thẻ), "Dùng App" (có thẻ + đã đăng ký
+app), "Dùng thẻ" (có thẻ, còn lại) — vẽ biểu đồ đường, có nút chuyển qua
+xem bảng (kèm dòng "Tổng").
+
+- VIEW `vw_KhachHangGiaoDich` (domain `khach_hang_giao_dich`, cả bản Live
+  DSMART16 lẫn Lịch sử DSMART16_EOM) **BỎ** điều kiện lọc
+  `CARD_ID IS NOT NULL` — trước đây loại hẳn giao dịch không gắn thẻ, giờ
+  giữ lại để tính doanh số "khách vãng lai". AN TOÀN cho 3 sheet cũ (Chi
+  tiết/Tổng hợp/Hạng-X) — `lib/customerProfileCore.js:loadTransactionsInRange()`
+  thêm tham số `requireCardId` (mặc định `true`, GIỮ NGUYÊN hành vi lọc cũ
+  ở tầng ứng dụng cho 3 sheet đó), sheet mới truyền `false`.
+- Nguồn "Dùng App" — domain MỚI `the_su_dung_app`, đọc VIEW
+  `vw_HCRC_TheSuDungApp` TRÊN MÁY CHỦ KHÁC (`BRSERV-DBTG`, CSDL
+  `Loyalty_SYNC`, bảng gốc `dbo.CRM_CSCARD` — người dùng xác nhận trực
+  tiếp kèm mẫu dữ liệu thật: `ACTION IN ('new_card','confirm_card')` = đã
+  đăng ký app) — xem
+  `deploy/VIEW BRSERV-DBTG (Loyalty_SYNC)/Thiết lập VIEW Thẻ sử dụng App
+  (Loyalty_SYNC).sql` + `etl/scripts/seedTheSuDungAppSync.js`. Domain CHƯA
+  đồng bộ -> nhóm "Dùng App" tạm hiện 0, không lỗi.
+- Biểu đồ GẮN RIÊNG THEO SHEET (`visualizationBySheet` trong
+  `DefinitionJson`, mở rộng mới — KHÔNG đổi `visualization` cũ) —
+  `routes/reports.js` trả thêm field này, `ReportsPage.jsx` tự tra theo
+  `filterValues.sheet` đang xem (`activeVisualization`) thay vì dùng thẳng
+  `definition.visualization` tĩnh — 3 sheet cũ của báo cáo này và MỌI báo
+  cáo khác không khai `visualizationBySheet` đều giữ nguyên hành vi cũ.
+- Xem chi tiết đầy đủ (nguồn/công thức/các bước triển khai/cách kiểm tra)
+  ở `bc-chan-dung-khach-hang.md` mục 2.5, 3.3, 4.2.
+
+⚠️ **Bước sửa VIEW `vw_KhachHangGiaoDich` + resync lịch sử (mục 3.3) là
+thao tác chạm production** — không bắt buộc theo đúng quy định cảnh báo
+riêng của 4 báo cáo "Doanh thu cuối ngày", nhưng vẫn nên chọn thời điểm ít
+người xem "Báo cáo chân dung khách hàng" và báo trước phòng MKT.
+
+## 12.33 — Tách tài liệu API "Kiểm tra voucher" (chỉ check) riêng khỏi tài liệu check+redeem
+
+**Theo yêu cầu người dùng** — `deploy/api/api-voucher-check-redeem-gui-doi-tac.md`
+tài liệu hoá CẢ `/check` lẫn `/redeem`, gây hiểu nhầm cho đối tác CHỈ được
+cấp quyền kiểm tra (đọc tên file tưởng được phép thu hồi luôn). Tạo file
+MỚI `deploy/api/api-voucher-kiem-tra-gui-doi-tac.md` — CHỈ tài liệu hoá
+`POST /api/v1/vouchers/check`, có cảnh báo rõ ngay đầu "KHÔNG có quyền
+redeem", làm rõ app đối tác tự gửi mã voucher lên API (không qua máy quét/
+scan — đối tác này gọi API trực tiếp, không dùng thiết bị quét), và thêm
+bảng quy tắc kết hợp `status` + `expiryDate` (hệ thống HCRC hiện KHÔNG tự
+chặn thu hồi voucher quá hạn — đối tác phải tự so sánh). File gộp cũ GIỮ
+NGUYÊN (vẫn đúng cho đối tác CÓ quyền redeem thật). Cập nhật
+`deploy/api/Mục lục tài liệu API.md` thêm dòng cho file mới, phân biệt rõ
+2 nhóm đối tác. Tài liệu THUẦN TUÝ, không đổi code/schema.
+
 ## 12.32 — Báo cáo "Kế hoạch nhập hàng": nhóm Mart/Minimart + dòng "TỔNG LFL"/"Tổng chuỗi"
 
 **Theo yêu cầu người dùng** (gửi kèm file Excel mẫu "Báo cáo nhập hàng" có

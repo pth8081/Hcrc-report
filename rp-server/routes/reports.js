@@ -172,7 +172,17 @@ router.get('/:reportId', async (req, res, next) => {
     // title CÓ THỂ chứa token "{ngayBaoCao}" — trang này vẽ TIÊU ĐỀ trước khi
     // người dùng bấm "Chạy báo cáo" (chưa có filters thật), dùng mặc định
     // "hôm nay" cùng lý do ở GET /reports phía trên.
-    res.json({ title: resolveTitleWithDate(definition.title, {}, '/'), filters, visualization: definition.visualization || null });
+    // visualizationBySheet (bản 12.34, theo yêu cầu người dùng — "Báo cáo
+    // chân dung khách hàng" gộp NHIỀU sheet khác hẳn nhau trong CÙNG 1
+    // DefinitionJson, chỉ ĐÚNG 1 sheet mới hợp vẽ biểu đồ) — {sheetValue:
+    // {type,xField,valueFields,...}}, rp-user tự chọn ĐÚNG cấu hình theo
+    // filterValues.sheet đang xem, KHÔNG đổi gì cho báo cáo khác (field
+    // KHÔNG khai -> null, hành vi CŨ giữ nguyên y hệt).
+    res.json({
+      title: resolveTitleWithDate(definition.title, {}, '/'), filters,
+      visualization: definition.visualization || null,
+      visualizationBySheet: definition.visualizationBySheet || null
+    });
   } catch (err) { next(err); }
 });
 
