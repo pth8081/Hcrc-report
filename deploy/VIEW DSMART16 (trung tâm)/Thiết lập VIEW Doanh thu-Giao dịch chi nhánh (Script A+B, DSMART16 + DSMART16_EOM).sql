@@ -106,12 +106,38 @@ GO
 -- cả 2 VIEW, GO sẽ xoá biến giữa chừng.
 DECLARE @sql NVARCHAR(MAX);
 
+-- archivedMonths (bản mới — theo yêu cầu người dùng, phát hiện sự cố thật
+-- tháng 12/2026: DSMART archival dữ liệu tháng 11/2026 từ STRANS_EOM sang
+-- STRANS_202611 nhưng QUÊN XOÁ khỏi STRANS_EOM, khiến VIEW UNION ALL cả 2
+-- bảng, CỘNG TRÙNG gần như nguyên tháng 11 — xác nhận qua SQL thật, đối
+-- chiếu doanhThu từng bảng khớp chính xác tới từng đồng, xem VERSION.md)
+-- — PHÒNG NGỪA tái diễn: tự loại khỏi STRANS_EOM mọi THÁNG ĐÃ CÓ SẴN bảng
+-- STRANS_YYYYMM riêng (đã archival xong), dù DSMART có quên dọn bảng đệm
+-- lần sau cũng không còn trùng. Tháng CHƯA archival (chưa có bảng riêng)
+-- vẫn lấy đủ từ STRANS_EOM như trước, không mất dữ liệu "đang chờ archival".
+-- LƯU Ý (review độc lập): filter này GIẢ ĐỊNH "đã có bảng STRANS_YYYYMM"
+-- nghĩa là "tháng đó đã archival ĐẦY ĐỦ" — nếu DSMART tạo bảng tháng mới
+-- TRƯỚC khi archival xong hẳn (bảng rỗng/thiếu dữ liệu), filter sẽ VÔ TÌNH
+-- loại dữ liệu đó khỏi STRANS_EOM dù chưa kịp archival, gây THIẾU thay vì
+-- TRÙNG — rủi ro ngược lại sự cố đang sửa, CHƯA xác nhận DSMART có tạo
+-- bảng tháng mới sớm hay không, cần theo dõi nếu gặp báo cáo thiếu số liệu
+-- tháng mới archival.
+DECLARE @archivedMonths NVARCHAR(MAX);
+-- CAST(...AS NVARCHAR(MAX)) — ĐÚNG lý do đã ghi ở STRING_AGG xây @sql bên
+-- dưới (QUOTENAME() trả kiểu NVARCHAR(258) "hẹp", STRING_AGG ngầm suy luận
+-- theo kiểu đó nếu không ép, có thể tràn 8000 byte nếu rất nhiều tháng).
+SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+FROM sys.tables
+WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+SET @archivedMonths = COALESCE(@archivedMonths, '''000000'''); -- chưa có bảng tháng nào -> giá trị giả, không loại trừ gì
+
 -- CAST(... AS NVARCHAR(MAX)) BẮT BUỘC — thiếu ép kiểu này STRING_AGG suy
 -- luận nhầm kiểu ngắn, lỗi "aggregation result exceeded the limit of 8000
 -- bytes" khi ghép đủ ~93 bảng.
 SELECT @sql = STRING_AGG(
     CAST('SELECT STK_ID, SKU_ID, BU_ID, TRAN_DATE, TRANS_NUM, TRANS_CODE, QTY, AMOUNT, SURPLUS, VAT_AMT, DISCOUNT, COMM_AMT FROM '
-    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'')' AS NVARCHAR(MAX)),
+    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'')'
+    + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
     ' UNION ALL '
 )
 FROM sys.tables
@@ -182,9 +208,20 @@ CREATE OR ALTER PROCEDURE dbo.sp_HCRC_RebuildDoanhThuView AS
 BEGIN
     DECLARE @sql NVARCHAR(MAX);
 
+    -- archivedMonths — ĐÚNG mẫu đã sửa ở Script B phía trên (xem chú thích
+    -- đầy đủ ở đó) — PROCEDURE này là bản chạy TỰ ĐỘNG hàng tháng của cùng
+    -- logic, PHẢI sửa đồng thời để lần rebuild VIEW tự động kế tiếp không
+    -- đánh mất cơ chế phòng ngừa trùng dữ liệu STRANS_EOM.
+    DECLARE @archivedMonths NVARCHAR(MAX);
+    SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+    FROM sys.tables
+    WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+    SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
+
     SELECT @sql = STRING_AGG(
         CAST('SELECT STK_ID, SKU_ID, BU_ID, TRAN_DATE, TRANS_NUM, TRANS_CODE, QTY, AMOUNT, SURPLUS, VAT_AMT, DISCOUNT, COMM_AMT FROM '
-        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'')' AS NVARCHAR(MAX)),
+        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'')'
+        + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
         ' UNION ALL '
     )
     FROM sys.tables

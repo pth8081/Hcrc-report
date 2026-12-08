@@ -14,6 +14,45 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.36 — VIEW doanh thu chi nhánh Lịch sử: tự loại trừ `STRANS_EOM` của tháng đã archival
+
+**Bối cảnh**: xem VERSION.md mục 12.36 — sự cố thật tháng 11/2026 "Doanh
+thu cuối ngày"/"Doanh thu MTD theo kế hoạch" tăng gấp đôi bất thường, xác
+minh do DSMART archival dữ liệu tháng 11 sang `STRANS_202611` nhưng chưa
+xoá khỏi `STRANS_EOM`, VIEW Lịch sử cộng trùng cả 2 nơi.
+
+**KHÔNG đổi schema, KHÔNG đổi code `rp-server`/`etl`** — chỉ sửa VIEW
+nguồn trên `DSMART16_EOM`. **KHÔNG cần** `git pull`/`pm2 restart` gì để
+"áp dụng" bản này — nhưng BẮT BUỘC chạy lại VIEW trên đúng CSDL nguồn thì
+mới hết lỗi.
+
+**Các bước** (bạn/DBA DSMART tự làm, tôi không có kết nối production):
+1. **TRƯỚC KHI chạy lại VIEW**: DBA xác nhận `STRANS_202611` đã có ĐẦY ĐỦ
+   đúng dữ liệu tháng 11/2026 (không thiếu so với `STRANS_EOM`), rồi
+   **XOÁ dữ liệu tháng 11/2026 khỏi `STRANS_EOM`** (giữ nguyên
+   `STRANS_202611`) — làm bước này TRƯỚC, vì VIEW mới chỉ NGĂN lỗi LẶP LẠI
+   ở các tháng SAU, không tự sửa dữ liệu tháng 11 đã bị trùng từ trước.
+2. Chạy lại **Script B** (phần `DECLARE @sql...EXEC sp_executesql`) trong
+   `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu-Giao dịch
+   chi nhánh (Script A+B, DSMART16 + DSMART16_EOM).sql` trên `DSMART16_EOM`
+   — dựng lại CẢ 2 VIEW `V_HCRC_DOANHTHU_CHINHANH`/`V_HCRC_GIAODICH_CHINHANH`.
+3. Nếu đã có SQL Server Agent Job tự động (`HCRC - Cap nhat lai VIEW
+   V_HCRC_DOANHTHU_CHINHANH`, chạy ngày 2 hàng tháng) — chạy lại thủ công
+   `EXEC dbo.sp_HCRC_RebuildDoanhThuView;` ngay sau bước 1-2 để job tháng
+   sau dùng đúng bản procedure đã sửa (không cần tạo lại job, chỉ
+   `CREATE OR ALTER PROCEDURE` đã tự cập nhật nội dung).
+4. ⚠️ **SAU KHI** bước 1-3 xong (VIEW đã đúng + `STRANS_EOM` đã sạch) —
+   **MỚI** resync đúng phạm vi tháng 11/2026 cho domain `doanhthu_chinhanh`
+   (KHÔNG chạy resync TRƯỚC bước 1, dữ liệu sẽ vẫn bị kéo trùng y hệt) —
+   đây là domain nhạy cảm, tôi sẽ cảnh báo rõ + xin xác nhận giờ chạy
+   riêng khi bạn báo bước 1-3 đã xong.
+
+**Kiểm tra**: sau bước 1-3, chạy lại câu SQL đối chiếu
+(`SELECT STK_ID,WORK_DATE,SUM(doanhThu),COUNT(*) FROM
+V_HCRC_DOANHTHU_CHINHANH WHERE STK_ID='10011' AND WORK_DATE='2026-11-15'
+GROUP BY STK_ID,WORK_DATE`) — phải ra đúng ~271.473.240đ (không còn
+~542.946.481đ như trước).
+
 ## 12.35 — Cột "Kênh" + lọc Hạng theo Kênh + biểu đồ Excel
 
 **Bối cảnh**: xem VERSION.md mục 12.35 + `bc-chan-dung-khach-hang.md` mục

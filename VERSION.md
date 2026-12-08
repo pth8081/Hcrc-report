@@ -52,6 +52,53 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.36 — VIEW doanh thu chi nhánh Lịch sử: tự loại trừ `STRANS_EOM` của tháng đã archival
+
+**Sự cố thật phát hiện qua người dùng báo cáo** (08/12/2026) — báo cáo
+"Doanh thu MTD theo kế hoạch" tháng 11/2026 "Tăng 93% so với cùng kỳ" bất
+thường ở GẦN NHƯ MỌI siêu thị (bình thường ~90-110%), kéo theo CẢ 4 báo
+cáo "Doanh thu cuối ngày" (HCRC/LĐTĐ × gốc/Thành viên — đọc CHUNG domain
+`doanhthu_chinhanh`) đều sai số liệu "Thực đạt"/"Cùng kỳ năm trước" tháng
+11.
+
+**Nguyên nhân — đã xác minh qua SQL thật trên DSMART16_EOM**: dữ liệu
+tháng 11/2026 (mã kho 10011, ST 120 HÀNG TRỐNG) tồn tại **Y HỆT ở CẢ 2
+nơi cùng lúc** — bảng đệm `STRANS_EOM` (chưa dọn) VÀ bảng lưu trữ riêng
+`STRANS_202611` (đã archival xong) — đối chiếu doanhThu từng bảng khớp
+CHÍNH XÁC từng đồng (271.473.240,91đ cả 2 bảng, cộng lại = 542.946.481,70đ
+— ĐÚNG số VIEW trả về). VIEW `V_HCRC_DOANHTHU_CHINHANH`/
+`V_HCRC_GIAODICH_CHINHANH` (bản Lịch sử, DSMART16_EOM) UNION ALL TẤT CẢ
+bảng `STRANS_YYYYMM` + `STRANS_EOM` — thiết kế này tin tưởng DSMART tự
+xoá `STRANS_EOM` sau khi archival xong (dữ liệu CHỈ nằm ở ĐÚNG 1 nơi tại 1
+thời điểm); lần này quy trình archival phía DSMART archival (copy) xong
+nhưng QUÊN XOÁ khỏi bảng đệm — lỗi vận hành phía DSMART, không phải lỗi
+code hệ thống báo cáo.
+
+**Khắc phục (phòng ngừa tái diễn, không cần sửa code rp-server/etl)**:
+sửa 2 VIEW (`deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu-Giao
+dịch chi nhánh...sql`, đồng bộ với "báo cáo doanh thu cuối ngày.md") —
+TỰ LOẠI TRỪ khỏi `STRANS_EOM` mọi tháng ĐÃ CÓ SẴN bảng `STRANS_YYYYMM`
+riêng (`FORMAT(TRAN_DATE,'yyyyMM') NOT IN (<các tháng đã archival>)`), áp
+dụng cho CẢ đoạn Script B chạy tay LẪN stored procedure
+`sp_HCRC_RebuildDoanhThuView` (chạy tự động hàng tháng) — dù DSMART có
+quên dọn bảng đệm lần sau cũng không còn bị trùng; tháng CHƯA archival
+vẫn lấy đủ từ `STRANS_EOM` như trước, không mất dữ liệu "đang chờ
+archival".
+
+**Dữ liệu tháng 11/2026 hiện tại trong `dwh.ReportFacts` vẫn đang sai**
+(đã nhân đôi) — cần DBA/IT xoá dữ liệu tháng 11/2026 khỏi `STRANS_EOM`
+(giữ `STRANS_202611`) RỒI chạy lại VIEW đã sửa, sau đó mới resync đúng
+phạm vi tháng 11 (xem hướng dẫn triển khai) — **KHÔNG tự chạy resync**
+trước khi DBA xác nhận đã dọn sạch `STRANS_EOM`, nếu không dữ liệu vẫn sẽ
+bị trùng y hệt.
+
+⚠️ **LƯU Ý**: cùng mẫu UNION ALL `STRANS_YYYYMM` + `STRANS_EOM` này còn
+dùng ở 6 VIEW Lịch sử KHÁC (Khách hàng giao dịch, Khách hàng theo ngành
+hàng, Doanh thu Mã hàng-Ngành hàng, Doanh thu-Nhập hàng theo Ngành hàng,
+Đơn đặt hàng, Doanh thu theo Thẻ chi nhánh) — CÙNG rủi ro nếu DSMART lặp
+lại lỗi archival này ở tháng khác — CHƯA sửa ở bản này (ngoài phạm vi sự
+cố báo cáo), cần làm thêm nếu người dùng xác nhận.
+
 ## 12.35 — Cột "Kênh" ở Chi tiết/Tổng hợp/Hạng + lọc Hạng theo Kênh + biểu đồ Excel
 
 **Theo yêu cầu người dùng** (sau khi xem thử file Excel xuất ra của bản
