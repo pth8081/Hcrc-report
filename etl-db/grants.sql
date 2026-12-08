@@ -18,10 +18,11 @@
    2 tài khoản trong file này:
      - etl_admin           — tiến trình etl/ (đọc lẫn ghi cả 2 schema).
      - etl_diem_stk_reader (rp-server/.env.example ETL_DIEM_STK_USER) —
-       CHỈ ĐỌC, CHỈ ĐÚNG 4 BẢNG etl.DiemStkMapping + etl.CoreItemList +
-       etl.StockAlertThresholds + etl.NsoStores (dùng CHUNG 1 login/pool —
-       cả 4 bảng đều là dữ liệu rp-server cần ĐỌC từ CSDL etl để phục vụ báo
-       cáo, không cần tách login riêng) — chiều NGƯỢC với dwh_target_importer
+       CHỈ ĐỌC, CHỈ ĐÚNG 5 BẢNG etl.DiemStkMapping + etl.CoreItemList +
+       etl.StockAlertThresholds + etl.NsoStores + etl.B2BTrongLeSkus (dùng
+       CHUNG 1 login/pool — cả 5 bảng đều là dữ liệu rp-server cần ĐỌC từ
+       CSDL etl để phục vụ báo cáo, không cần tách login riêng) — chiều
+       NGƯỢC với dwh_target_importer
        (dwh/grants.sql: etl đọc/ghi CSDL dwh) — ở đây rp-server đọc CSDL etl
        để lấy ánh xạ mã Điểm (BU_ID) <-> nhiều mã kho STK_ID (xem
        rp-server/lib/diemStkMapping.js), danh sách hàng Core (xem
@@ -88,4 +89,8 @@ GRANT SELECT ON etl.DiemStkMapping TO etl_diem_stk_reader;
 GRANT SELECT ON etl.CoreItemList TO etl_diem_stk_reader;
 GRANT SELECT ON etl.StockAlertThresholds TO etl_diem_stk_reader;
 GRANT SELECT ON etl.NsoStores TO etl_diem_stk_reader;
+-- B2BTrongLeSkus (bản mới — "Doanh thu MTD theo kế hoạch" tách B2B trong
+-- lẻ, xem rp-server/lib/b2bTrongLeSkus.js) — DÙNG CHUNG login đọc này,
+-- KHÔNG tạo login riêng.
+GRANT SELECT ON etl.B2BTrongLeSkus TO etl_diem_stk_reader;
 GO

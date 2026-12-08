@@ -14,6 +14,44 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.37 — Báo cáo "Doanh thu MTD theo kế hoạch": tách doanh thu "B2B trong lẻ"
+
+**Bối cảnh**: xem VERSION.md mục 12.37 + `bc-doanhthu-mtd-ke-hoach.md` mục
+2f/3/4 (đầy đủ hơn). **CÓ ĐỔI SCHEMA** (`etl-db/schema.sql` — bảng
+`etl.B2BTrongLeSkus`).
+
+⚠️ **BẮT BUỘC chạy `etl-db/schema.sql` + `etl-db/grants.sql` TRƯỚC
+`git pull`/restart code mới** — sai thứ tự gây lỗi "Invalid object name
+'etl.B2BTrongLeSkus'" ngay khi mở trang "Danh sách B2B trong lẻ" (giống
+hệt lớp sự cố bản 12.25 đã rút kinh nghiệm).
+
+**Các bước**:
+1. Chạy `etl-db/schema.sql` trên CSDL ETL/ADMIN.
+2. Chạy `etl-db/grants.sql` (GRANT SELECT thêm cho `etl_diem_stk_reader`).
+3. Chạy Script A trong `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW
+   Đơn hàng SKU giá trị cao (Script A+B, DSMART16 + DSMART16_EOM).sql`
+   trên `DSMART16`.
+4. (TUỲ CHỌN, cho "(M-1)"/"(Y-1)" của khối B2B trong lẻ) — chạy Script B
+   (CÙNG file) trên `DSMART16_EOM` + thêm 1 step gọi
+   `sp_HCRC_RebuildDonHangSkuCaoGiaTriView` vào job SQL Agent đã có.
+5. `git pull origin main`.
+6. `pm2 restart hcrc-rp-server`.
+7. `pm2 restart hcrc-etl`.
+8. `cd etl-admin && npm install && npm run build`, deploy bản build mới.
+9. `cd etl && node scripts/seedDonHangSkuCaoGiaTriSync.js` (thêm
+   `--with-history` nếu đã làm bước 4).
+10. Vào etl-admin → "Vai trò", gán quyền menu "Danh sách B2B trong lẻ".
+11. Vào etl-admin → "Danh sách B2B trong lẻ", upload file danh sách mã
+    hàng B2B trong lẻ (điền "Giá trị điều kiện" nếu muốn khác 5.000.000đ
+    mặc định — đổi ngưỡng sau này CHỈ cần sửa số ở cột này rồi nhập lại
+    file, KHÔNG cần ai đụng tới VIEW/deploy lại gì cả).
+
+**Kiểm tra**: mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch" — có khối
+cột mới "So sánh sau khi lọc B2B trong lẻ" ở cuối bảng; siêu thị có mã
+hàng B2B trong lẻ đủ điều kiện trong kỳ phải thấy "Thực đạt — Bán lẻ"
+giảm/"— B2B" tăng tương ứng — xem đầy đủ mục 4 của
+`bc-doanhthu-mtd-ke-hoach.md`.
+
 ## 12.36 — VIEW doanh thu chi nhánh Lịch sử: tự loại trừ `STRANS_EOM` của tháng đã archival
 
 **Bối cảnh**: xem VERSION.md mục 12.36 — sự cố thật tháng 11/2026 "Doanh

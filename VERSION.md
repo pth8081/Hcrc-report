@@ -52,6 +52,40 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.37 — Báo cáo "Doanh thu MTD theo kế hoạch": tách doanh thu "B2B trong lẻ"
+
+**Theo yêu cầu người dùng** — 1 số mã hàng bán qua quầy bán lẻ nhưng thực
+ra là mua sỉ (giá trị mã hàng đó trong 1 đơn vượt 1 ngưỡng, mặc định 5
+triệu) đang bị tính nhầm vào "Bán lẻ", làm sai lệch chỉ số theo dõi.
+Thêm:
+
+1. **Danh sách mã hàng "B2B trong lẻ"** — bảng `etl.B2BTrongLeSkus` +
+   trang etl-admin mới **"Danh sách B2B trong lẻ"** (`/b2b-trongle-skus`)
+   — admin tự upload/bổ sung (cộng dồn theo Mã hàng, không thay hẳn), mỗi
+   mã hàng khai phạm vi áp dụng theo mã Điểm ("All" + danh sách loại trừ,
+   hoặc liệt kê mã Điểm cụ thể — đúng mẫu Push Sale) VÀ **"Giá trị điều
+   kiện" RIÊNG của mã đó** (cột `GiaTriDieuKien`, mặc định 5.000.000đ).
+2. **Ngưỡng kinh doanh ĐỔI ĐƯỢC không cần sửa code/VIEW** (theo yêu cầu
+   người dùng ngay trong bản này — "nhỡ sau này muốn đổi 5tr thành 6tr
+   thì chỉ cần điền vào file upload") — VIEW nguồn KHÔNG còn so ngưỡng
+   kinh doanh nữa, chỉ lọc 1 "sàn kỹ thuật" cố định 1.000.000đ để tránh
+   đồng bộ thừa; ngưỡng kinh doanh thật nằm hẳn ở `GiaTriDieuKien` (mục 1),
+   so sánh ở tầng rp-server — đổi ngưỡng CHỈ cần sửa số trong file upload,
+   KHÔNG cần ai sửa/chạy lại VIEW.
+3. **VIEW mới** `V_HCRC_DONHANG_SKU_CAOGIATRI` (DSMART16 Live + DSMART16_EOM
+   Lịch sử) — domain mới `donhang_sku_caogiatri`, MỖI ĐƠN HÀNG 1 dòng
+   riêng (mã kho+mã hàng+SỐ ĐƠN) vượt sàn kỹ thuật — CHỈ lọc theo sàn kỹ
+   thuật, KHÔNG lọc cứng danh sách mã hàng/ngưỡng kinh doanh trong SQL.
+4. **Báo cáo "Doanh thu MTD theo kế hoạch"**: trừ giá trị B2B trong lẻ
+   (đã lọc đúng ngưỡng riêng từng mã) khỏi "Thực đạt — Bán lẻ", cộng vào
+   "Thực đạt — B2B" (CẢ 3 kỳ hiện tại/M-1/Y-1 đều áp dụng); thêm khối cột
+   RIÊNG "So sánh sau khi lọc B2B trong lẻ" (Thực đạt M/M-1/Y-1 + % +/-)
+   theo dõi độ lớn/xu hướng của riêng phần này qua các kỳ.
+
+**CÓ ĐỔI SCHEMA** (`etl-db/schema.sql` — bảng `etl.B2BTrongLeSkus`) +
+**CẦN tạo VIEW mới trên DSMART16** — xem chi tiết đầy đủ ở
+`bc-doanhthu-mtd-ke-hoach.md` mục 2f/3/4.
+
 ## 12.36 — VIEW doanh thu chi nhánh Lịch sử: tự loại trừ `STRANS_EOM` của tháng đã archival
 
 **Sự cố thật phát hiện qua người dùng báo cáo** (08/12/2026) — báo cáo

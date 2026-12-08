@@ -64,14 +64,20 @@
 const { getPool } = require('../db');
 const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } = require('./compositeReportRunner');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
-const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup } = require('./diemStkMapping');
+const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup, buildStkIdLookup } = require('./diemStkMapping');
 const { loadNsoMaDiemSet } = require('./nsoStores');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { loadB2BTrongLeSkus, matchesScope, getLastLoadError: getB2BTrongLeLoadError } = require('./b2bTrongLeSkus');
 
 const ACTUAL_DOMAIN = 'doanhthu_chinhanh';
 const NGANHHANG_DOMAIN = 'doanhthu_nganhhang';
 const TRANSACTION_DOMAIN = 'giaodich_chinhanh';
 const TARGET_DOMAIN = 'sales-targets-doanhthu-mtd';
+// B2B_DOMAIN (bản mới, theo yêu cầu người dùng — tách doanh thu "B2B trong
+// lẻ" khỏi "Bán lẻ") — xem rp-server/lib/b2bTrongLeSkus.js +
+// "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị
+// cao (Script A+B, DSMART16 + DSMART16_EOM).sql".
+const B2B_DOMAIN = 'donhang_sku_caogiatri';
 const NGANHHANG_MEASURE_KEYS = ['DoanhThuBanLe', 'DoanhThuBanBuon'];
 
 function firstOfMonth(dateStr) {
@@ -179,6 +185,53 @@ async function fetchActualTotalMap(pool, diemMapping, range) {
   return new Map(remapRowsToDiem(aggregateDailyRowsByEntity(raw), diemMapping, false).map(r => [r.entityCode, r]));
 }
 
+// fetchB2BTrongLeByMaDiem (SỬA bản 12.37, theo yêu cầu người dùng — ngưỡng
+// kinh doanh "5 triệu"/"6 triệu" không còn cố định trong VIEW nữa, chuyển
+// hẳn sang cột GiaTriDieuKien RIÊNG từng mã hàng trong etl.B2BTrongLeSkus,
+// đổi được qua etl-admin KHÔNG cần sửa/chạy lại VIEW — xem chú thích đầu
+// "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị
+// cao...sql"). domain `donhang_sku_caogiatri` giờ khoá "STK_ID_MaHang_
+// NGÀY_TRANS_NUM" (CẢ NGÀY — thiếu ngày sẽ bị cộng gộp SAI 2 đơn hàng
+// khác ngày trùng TRANS_NUM, xem chú thích đầy đủ ở VIEW nguồn) — MỖI ĐƠN
+// HÀNG 1 dòng riêng (KHÔNG gộp theo ngày như trước) để so ĐÚNG giá trị
+// TỪNG đơn với GiaTriDieuKien của ĐÚNG mã hàng đó — VIEW
+// nguồn chỉ còn lọc 1 "sàn kỹ thuật" 1.000.000đ cố định (thấp hơn MỌI
+// ngưỡng kinh doanh hợp lệ), KHÔNG phải ngưỡng thật. Dịch STK_ID -> mã
+// Điểm qua buildStkIdLookup() (ĐÚNG mẫu dùng cho dữ liệu "vận hành" không
+// có khái niệm cùng kỳ năm trước riêng — xem chú thích hàm đó ở
+// diemStkMapping.js; báo cáo NÀY cũng dùng `useCu=false` thống nhất cho CẢ
+// 3 kỳ hiện tại/M-1/Y-1, giống actualByDiem/lastYearMap/lastMonthMap ở
+// trên, KHÔNG áp dụng kiểm tra "đổi mã kho" riêng cho Y-1).
+// b2bSkuMap = kết quả loadB2BTrongLeSkus() (Map<maHang, {maDiemApDung,
+// maDiemLoaiTru, nguongGiaTri}>) — mã hàng KHÔNG nằm trong danh sách này,
+// không áp dụng đúng mã Điểm, HOẶC giá trị đơn hàng KHÔNG vượt
+// nguongGiaTri của đúng mã hàng đó, bị loại khỏi tổng (CHƯA phải B2B
+// trong lẻ, vẫn tính nguyên vào Bán lẻ như cũ).
+async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap) {
+  const raw = await fetchAllReportRows(pool, { domain: B2B_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
+  const aggregated = aggregateDailyRowsByEntity(raw);
+  const byMaDiem = new Map();
+  for (const row of aggregated) {
+    const stkId = row.dimensions && row.dimensions.STK_ID;
+    const maHang = row.dimensions && row.dimensions.MaHang;
+    const stkInfo = stkId ? stkIdLookup.get(stkId) : null;
+    const maDiem = stkInfo ? stkInfo.maDiem : null;
+    if (!maDiem || !maHang) continue;
+    const skuInfo = b2bSkuMap.get(maHang);
+    if (!skuInfo || !matchesScope(skuInfo, maDiem)) continue;
+    // So ngưỡng với AmountSoNguong (= AMOUNT CHƯA gồm SURPLUS, ĐÚNG đơn vị
+    // người dùng xác nhận) — KHÁC value cộng dồn vào tổng (= GiaTriDonHang
+    // = AMOUNT+SURPLUS, ĐÚNG công thức "doanhThu" để cộng/trừ thẳng với cột
+    // "Thực đạt — Bán lẻ"/"Thực đạt — B2B"). 1 dòng/1 đơn hàng (xem VIEW
+    // nguồn) — so ĐÚNG giá trị đơn này với ngưỡng RIÊNG của mã hàng.
+    const amountSoSanh = (row.measures && row.measures.AmountSoNguong) || 0;
+    if (amountSoSanh <= skuInfo.nguongGiaTri) continue;
+    const value = (row.measures && row.measures.GiaTriDonHang) || 0;
+    byMaDiem.set(maDiem, (byMaDiem.get(maDiem) || 0) + value);
+  }
+  return byMaDiem;
+}
+
 function describeColumns() {
   return [
     { key: 'stt', label: 'TT', width: 0.5 },
@@ -206,9 +259,33 @@ function describeColumns() {
     { key: 'thucDatThangTruoc', label: '(M-1) Thực hiện', width: 1.1 },
     { key: 'tySoThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
     { key: 'thucDatCungKyNamTruoc', label: '(Y-1) Thực hiện cùng kỳ', width: 1.1 },
-    { key: 'tySoCungKyNamTruoc', label: '% +/- (Y-1) cùng kỳ', width: 1, format: 'percent' }
+    { key: 'tySoCungKyNamTruoc', label: '% +/- (Y-1) cùng kỳ', width: 1, format: 'percent' },
+    // Khối "So sánh sau khi lọc B2B trong lẻ" (bản mới) — THEO DÕI RIÊNG độ
+    // lớn/xu hướng của phần doanh thu B2B ẩn trong Bán lẻ qua các kỳ (xem
+    // B2B_DOMAIN_GROUP bên dưới) — KHÔNG phải "Bán lẻ đã trừ B2B" (cột
+    // thucDatBanLe ở TRÊN đã tự trừ phần này rồi, xem vòng lặp chính).
+    { key: 'b2bTrongLeHienTai', label: 'Thực đạt M', width: 1.1 },
+    { key: 'b2bTrongLeThangTruoc', label: 'Thực đạt M-1', width: 1.1 },
+    { key: 'b2bTrongLeNamTruoc', label: 'Thực đạt Y-1', width: 1.1 },
+    { key: 'tySoB2BTrongLeThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
+    { key: 'tySoB2BTrongLeNamTruoc', label: '% +/- (Y-1)', width: 1, format: 'percent' }
   ];
 }
+
+// B2B_DOMAIN_GROUP — columnGroups CHỈ gắn 5 cột mới ở trên vào 1 banner
+// riêng "So sánh sau khi lọc B2B trong lẻ" (ĐÚNG mẫu DataTable.jsx: cột
+// KHÔNG thuộc nhóm nào tự gộp dọc, không cần khai MỌI cột — xem
+// rp-user/src/components/DataTable.jsx:buildGroupedHeader()) — mọi cột cũ
+// (TT/Mã điểm/Chỉ tiêu.../(M-1)/(Y-1)) GIỮ NGUYÊN hiển thị phẳng như
+// trước, không đổi gì.
+const B2B_DOMAIN_GROUP = {
+  // color: tên có sẵn trong GROUP_COLORS (lib/reportCellFormat.js:resolveGroupColor())
+  // — 'green'/'yellow'/'orange'/'blue'/'red'/'gray'/'purple' — KHÔNG truyền
+  // mã HEX có dấu "#" (regex ở đó chỉ nhận ĐÚNG 6 ký tự hex KHÔNG dấu "#",
+  // có "#" sẽ rơi về "gray" lặng lẽ, không lỗi nhưng sai màu mong muốn).
+  label: 'So sánh sau khi lọc B2B trong lẻ', color: 'green',
+  keys: ['b2bTrongLeHienTai', 'b2bTrongLeThangTruoc', 'b2bTrongLeNamTruoc', 'tySoB2BTrongLeThangTruoc', 'tySoB2BTrongLeNamTruoc']
+};
 
 // buildGroupRow (bản 11.52) — gộp NHIỀU dòng siêu thị thành 1 dòng tổng
 // hợp (Tổng toàn chuỗi/NSO/LFL, xem file mẫu "0_Thực đạt MTD..." sheet
@@ -224,6 +301,9 @@ function buildGroupRow(label, rows) {
   const uocThucHienTong = anyNonNull('uocThucHienTong') ? sum('uocThucHienTong') : null;
   const thucDatThangTruoc = anyNonNull('thucDatThangTruoc') ? sum('thucDatThangTruoc') : null;
   const thucDatCungKyNamTruoc = anyNonNull('thucDatCungKyNamTruoc') ? sum('thucDatCungKyNamTruoc') : null;
+  const b2bTrongLeHienTai = anyNonNull('b2bTrongLeHienTai') ? sum('b2bTrongLeHienTai') : null;
+  const b2bTrongLeThangTruoc = anyNonNull('b2bTrongLeThangTruoc') ? sum('b2bTrongLeThangTruoc') : null;
+  const b2bTrongLeNamTruoc = anyNonNull('b2bTrongLeNamTruoc') ? sum('b2bTrongLeNamTruoc') : null;
   return {
     maDiem: '',
     tenDiem: label,
@@ -246,7 +326,12 @@ function buildGroupRow(label, rows) {
     thucDatThangTruoc,
     tySoThangTruoc: (thucDatTong !== null && thucDatThangTruoc) ? pctOrNull(thucDatTong - thucDatThangTruoc, thucDatThangTruoc) : null,
     thucDatCungKyNamTruoc,
-    tySoCungKyNamTruoc: (thucDatTong !== null && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null
+    tySoCungKyNamTruoc: (thucDatTong !== null && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null,
+    b2bTrongLeHienTai,
+    b2bTrongLeThangTruoc,
+    b2bTrongLeNamTruoc,
+    tySoB2BTrongLeThangTruoc: (b2bTrongLeHienTai !== null && b2bTrongLeThangTruoc) ? pctOrNull(b2bTrongLeHienTai - b2bTrongLeThangTruoc, b2bTrongLeThangTruoc) : null,
+    tySoB2BTrongLeNamTruoc: (b2bTrongLeHienTai !== null && b2bTrongLeNamTruoc) ? pctOrNull(b2bTrongLeHienTai - b2bTrongLeNamTruoc, b2bTrongLeNamTruoc) : null
   };
 }
 
@@ -258,20 +343,33 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
   const lastMonthRange = { from: shiftMonthISO(range.from, -1), to: shiftMonthISO(range.to, -1) };
 
-  const [diemMapping, nsoSet, nganhHangRaw, giaoDichRaw, targetRows] = await Promise.all([
+  const [diemMapping, nsoSet, nganhHangRaw, giaoDichRaw, targetRows, b2bSkuMap] = await Promise.all([
     loadDiemStkMapping(),
     loadNsoMaDiemSet(),
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
     fetchAllReportRows(pool, { domain: TRANSACTION_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
-    runSalesTargetsBlockRange(pool, TARGET_DOMAIN, fromPeriod, toPeriod)
+    runSalesTargetsBlockRange(pool, TARGET_DOMAIN, fromPeriod, toPeriod),
+    loadB2BTrongLeSkus()
   ]);
+  const stkIdLookup = buildStkIdLookup(diemMapping);
+  // b2bSkuMap rỗng có thể là THẬT (chưa upload danh sách B2B trong lẻ,
+  // bình thường) HOẶC do đọc lỗi (pool ETL_DIEM_STK tạm mất kết nối) —
+  // getB2BTrongLeLoadError() phân biệt rõ 2 trường hợp (cùng mẫu đã dùng ở
+  // lib/coreItemList.js/coreZeroStockRunner.js), tránh báo cáo "lặng lẽ" về
+  // lại số liệu CHƯA tách B2B trong lẻ mà không ai biết đang thiếu dữ liệu.
+  const b2bLoadErr = b2bSkuMap.size === 0 ? getB2BTrongLeLoadError() : null;
 
   // diemMapping PHẢI có trước mới remap đúng — 3 khối "Thực đạt" (hiện tại/
-  // M-1/N-1) cùng gọi domain `doanhthu_chinhanh`, chỉ khác khoảng ngày.
-  const [actualByDiem, lastYearMap, lastMonthMap] = await Promise.all([
+  // M-1/N-1) cùng gọi domain `doanhthu_chinhanh`, chỉ khác khoảng ngày. 3
+  // khối "B2B trong lẻ" (bản mới) tương tự — cùng domain `donhang_sku_caogiatri`,
+  // chỉ khác khoảng ngày, dùng CHUNG stkIdLookup/b2bSkuMap vừa tải.
+  const [actualByDiem, lastYearMap, lastMonthMap, b2bByMaDiem, b2bByMaDiemThangTruoc, b2bByMaDiemNamTruoc] = await Promise.all([
     fetchActualTotalMap(pool, diemMapping, range),
     fetchActualTotalMap(pool, diemMapping, lastYearRange),
-    fetchActualTotalMap(pool, diemMapping, lastMonthRange)
+    fetchActualTotalMap(pool, diemMapping, lastMonthRange),
+    fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap),
+    fetchB2BTrongLeByMaDiem(pool, lastMonthRange, stkIdLookup, b2bSkuMap),
+    fetchB2BTrongLeByMaDiem(pool, lastYearRange, stkIdLookup, b2bSkuMap)
   ]);
 
   // aggregateDailyRowsByEntity() trước (bản 11.52, SỬA ĐÚNG mẫu đã dùng
@@ -293,6 +391,19 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   // ra cặp [entityCode, row] thay vì row, gây "Cannot convert undefined or
   // null to object" ở actualRow.measures ngay dòng dưới — lỗi "Lỗi máy
   // chủ" người dùng báo cáo thật trên báo cáo này).
+  //
+  // GIỚI HẠN ĐÃ BIẾT (bản mới, review phát hiện) — vòng lặp CHỈ duyệt mã
+  // Điểm có mặt trong actualByDiem (domain `doanhthu_chinhanh`) — mã Điểm
+  // CHƯA CÓ dữ liệu domain đó (VÀ chưa có Chỉ tiêu) trong kỳ KHÔNG ra dòng
+  // nào (xem `if (!hasThucDat && !hasChiTieu) continue;` dưới — quy ước
+  // ĐÃ CÓ TỪ TRƯỚC, không phải do B2B trong lẻ), DÙ mã Điểm đó CÓ đơn hàng
+  // B2B trong lẻ đủ điều kiện (domain `donhang_sku_caogiatri`, đồng bộ
+  // ĐỘC LẬP) — hiếm (cần mã Điểm hoàn toàn chưa có Thực đạt/Chỉ tiêu
+  // NHƯNG đã có đơn B2B trong lẻ), tự hết khi domain `doanhthu_chinhanh`
+  // đồng bộ xong cho mã Điểm đó. KHÔNG sửa bằng cách đổi vòng lặp chính
+  // sang mã Điểm trong CẢ 4 domain — thay đổi cấu trúc dòng CHÍNH của báo
+  // cáo đã ổn định nhiều bản, rủi ro cao hơn lợi ích cho 1 trường hợp
+  // hiếm/tự hết.
   const rows = [];
   for (const actualRow of actualByDiem.values()) {
     const maDiem = actualRow.entityCode;
@@ -328,8 +439,43 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
 
     const chiTieuBanLe = target ? num(target.ChiTieuBanLe) : null;
     const chiTieuB2B = target ? num(target.ChiTieuB2B) : null;
-    const thucDatBanLe = nganhHang ? num(nganhHang.DoanhThuBanLe) : null;
-    const thucDatB2B = nganhHang ? num(nganhHang.DoanhThuBanBuon) : null;
+    // B2B trong lẻ (bản mới) — TRỪ khỏi Bán lẻ, CỘNG vào B2B (theo đúng xác
+    // nhận người dùng) — b2bTrongLeHienTai mặc định 0 (KHÔNG null) khi mã
+    // Điểm này không có đơn hàng nào đủ điều kiện trong kỳ, vì đây là sự
+    // kiện HIẾM/bình thường (không phải tín hiệu "thiếu dữ liệu nguồn" như
+    // các trường hợp null khác trong file này).
+    const banLeGoc = nganhHang ? num(nganhHang.DoanhThuBanLe) : null;
+    const b2bGoc = nganhHang ? num(nganhHang.DoanhThuBanBuon) : null;
+    const b2bTrongLeHienTai = b2bByMaDiem.get(maDiem) || 0;
+    const b2bTrongLeThangTruoc = b2bByMaDiemThangTruoc.get(maDiem) || 0;
+    const b2bTrongLeNamTruoc = b2bByMaDiemNamTruoc.get(maDiem) || 0;
+    // banLeGoc === null nghĩa là domain `doanhthu_nganhhang` CHƯA CÓ dữ
+    // liệu cho mã Điểm/kỳ này (đúng ý nghĩa "—" đã dùng trước khi có B2B
+    // trong lẻ) — PHẢI giữ null, KHÔNG suy ra số (dù có/không có
+    // b2bTrongLeHienTai) — SỬA LỖI do review phát hiện: bản trước lỡ trả
+    // 0 (qua Math.max(0,...) kẹp số âm) khi banLeGoc null mà
+    // b2bTrongLeHienTai > 0, hiện NHẦM thành "Bán lẻ = 0đ" (coi như ĐÃ CÓ
+    // dữ liệu, bằng 0) thay vì "chưa có dữ liệu". 2 domain đồng bộ ĐỘC LẬP
+    // (doanhthu_nganhhang vs donhang_sku_caogiatri), có thể lệch nhịp
+    // trong chốc lát (domain B2B mới hơn domain Bán lẻ gốc) khiến phép trừ
+    // ra ÂM dù về nghiệp vụ B2B trong lẻ luôn là 1 PHẦN của Bán lẻ gốc —
+    // kẹp về 0 để KHÔNG hiện số âm gây hiểu nhầm cho người xem (Lãnh đạo
+    // Tập đoàn), tự hết lệch ở lần đồng bộ kế tiếp — SỬA LỖI do review
+    // phát hiện: CHỈ kẹp khi banLeGoc (gốc, TRƯỚC khi trừ) KHÔNG âm —
+    // domain `doanhthu_nganhhang` VỐN CÓ THỂ ra số âm THẬT (ngày hoàn trả
+    // nhiều hơn bán, xem rp-server/lib/doanhThuNganhHangMtdKeHoachRunner.js
+    // dòng trả thẳng `actual.DoanhThuBanLe` KHÔNG kẹp) — kẹp VÔ ĐIỀU KIỆN
+    // (bản trước) sẽ ẩn mất số âm THẬT đó, hiện SAI thành 0đ dù KHÔNG liên
+    // quan gì tới lệch nhịp B2B trong lẻ.
+    const thucDatBanLeRaw = banLeGoc !== null ? banLeGoc - b2bTrongLeHienTai : null;
+    const thucDatBanLe = thucDatBanLeRaw !== null && banLeGoc >= 0 ? Math.max(0, thucDatBanLeRaw) : thucDatBanLeRaw;
+    // Gate ĐÚNG như thucDatBanLe ở trên (SỬA LỖI do review phát hiện) —
+    // b2bGoc === null nghĩa là domain `doanhthu_nganhhang` CHƯA CÓ dữ liệu
+    // cho mã Điểm/kỳ này, PHẢI giữ null dù b2bTrongLeHienTai (domain KHÁC,
+    // đồng bộ ĐỘC LẬP) đã có số — bản trước coi b2bTrongLeHienTai > 0 là
+    // đủ để suy ra B2B "có dữ liệu", gây lệch: "Bán lẻ" hiện "—" (chưa có
+    // dữ liệu) nhưng "B2B" lại hiện SỐ cho CÙNG mã Điểm/kỳ đó.
+    const thucDatB2B = b2bGoc !== null ? b2bGoc + b2bTrongLeHienTai : null;
     const cttv = target ? num(target.CTTV) : null;
     const horeca = target ? num(target.Horeca) : null;
     const khachBuon = target ? num(target.KhachBuon) : null;
@@ -362,7 +508,12 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
       thucDatThangTruoc,
       tySoThangTruoc: (hasThucDat && hasLastMonth) ? pctOrNull(thucDatTong - thucDatThangTruoc, thucDatThangTruoc) : null,
       thucDatCungKyNamTruoc,
-      tySoCungKyNamTruoc: (hasThucDat && hasLastYear) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null
+      tySoCungKyNamTruoc: (hasThucDat && hasLastYear) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null,
+      b2bTrongLeHienTai,
+      b2bTrongLeThangTruoc,
+      b2bTrongLeNamTruoc,
+      tySoB2BTrongLeThangTruoc: pctOrNull(b2bTrongLeHienTai - b2bTrongLeThangTruoc, b2bTrongLeThangTruoc),
+      tySoB2BTrongLeNamTruoc: pctOrNull(b2bTrongLeHienTai - b2bTrongLeNamTruoc, b2bTrongLeNamTruoc)
     });
   }
 
@@ -402,13 +553,16 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   // bảo 3 dòng này LUÔN hiện đủ trên web dù bộ lọc quá rộng bị cắt trang
   // (giữ ĐÚNG ý đảm bảo hiển thị của bản 11.55, chỉ đổi ĐẦU → CUỐI).
   assignSttIfPresent([...rows, ...summaryRows], columns);
-  const { rows: cappedDataRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
+  const { rows: cappedDataRows, warnings: capWarnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   const cappedRows = [...cappedDataRows, ...summaryRows];
+  const warnings = b2bLoadErr
+    ? [...capWarnings, `KHÔNG đọc được danh sách B2B trong lẻ (lỗi kết nối CSDL riêng cho báo cáo này — "${b2bLoadErr.message}") — các cột "So sánh sau khi lọc B2B trong lẻ" và việc trừ/cộng B2B trong lẻ vào Bán lẻ/B2B tạm thời KHÔNG áp dụng, số liệu đang hiện như CHƯA tách B2B trong lẻ. Kiểm tra cấu hình ETL_DIEM_STK_* trong .env của rp-server.`]
+    : capWarnings;
 
   const periodLabel = `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
     + ` · So tháng trước: ${formatDateVN(lastMonthRange.from)} – ${formatDateVN(lastMonthRange.to)}`
     + ` · So cùng kỳ năm trước: ${formatDateVN(lastYearRange.from)} – ${formatDateVN(lastYearRange.to)}`;
-  return { columns, rows: cappedRows, warnings, columnGroups: null, standaloneColumnColors: null, periodLabel };
+  return { columns, rows: cappedRows, warnings, columnGroups: [B2B_DOMAIN_GROUP], standaloneColumnColors: null, periodLabel };
 }
 
 module.exports = { runDoanhThuMtdKeHoachReport, describeColumns };

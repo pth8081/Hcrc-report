@@ -1,0 +1,221 @@
+/* ============================================================================
+   VIEW "Đơn hàng SKU giá trị cao" (bản 12.37, DSMART16 trung tâm — SỬA LẠI
+   NGAY TRONG bản 12.37, trước khi merge, theo yêu cầu người dùng)
+
+   MỤC ĐÍCH — theo yêu cầu người dùng: báo cáo "Doanh thu MTD theo kế
+   hoạch" cần tách riêng ra khỏi "Bán lẻ" phần doanh thu THỰC RA là mua sỉ
+   (khách mua số lượng lớn 1 mã hàng cụ thể qua quầy bán lẻ, KHÔNG qua kênh
+   B2B chính thức) — gọi là "B2B trong lẻ". Điều kiện xác định: trong 1
+   ĐƠN HÀNG (TRANS_NUM), có 1 mã hàng với giá trị (AMOUNT, CHƯA gồm SURPLUS
+   — đã xác nhận với người dùng) vượt 1 NGƯỠNG — ngưỡng này KHÔNG cố định
+   (ban đầu 5.000.000đ, người dùng xác nhận có thể đổi, vd 6.000.000đ, bất
+   kỳ lúc nào).
+
+   ⚠️ SỬA SO VỚI BẢN ĐẦU (vẫn trong 12.37) — người dùng yêu cầu: "nhỡ sau
+   này muốn đổi ngưỡng thì chỉ cần điền vào file upload, không cần đụng tới
+   VIEW/code nữa". VIEW này do đó KHÔNG so ngưỡng kinh doanh (5tr/6tr...)
+   nữa — ngưỡng kinh doanh chuyển hẳn sang cột `GiaTriDieuKien` (RIÊNG từng
+   mã hàng) của bảng `etl.B2BTrongLeSkus`, so sánh HOÀN TOÀN ở tầng
+   rp-server (xem lib/b2bTrongLeSkus.js + lib/doanhThuMtdKeHoachRunner.js).
+
+   VIEW này CHỈ còn áp 1 "SÀN KỸ THUẬT" cố định — 1.000.000đ (@sanKyThuat
+   dưới đây) — để domain KHÔNG phình to (đồng bộ MỌI đơn hàng/mã hàng có
+   giá trị vượt sàn này, dù mã đó CÓ nằm trong danh sách B2B trong lẻ hay
+   không — việc đối chiếu danh sách + ngưỡng RIÊNG từng mã + phạm vi áp
+   dụng/loại trừ theo siêu thị làm Ở TẦNG ỨNG DỤNG, SAU KHI đã lọc theo sàn
+   kỹ thuật này). SÀN NÀY PHẢI LUÔN ≤ ngưỡng kinh doanh THẤP NHẤT đang khai
+   trong etl.B2BTrongLeSkus.GiaTriDieuKien — etl/lib/b2bTrongLeSkusImport.js
+   CHẶN không cho nhập ngưỡng kinh doanh THẤP HƠN sàn này (xem chú thích ở
+   đó). Muốn đặt ngưỡng kinh doanh THẤP HƠN 1.000.000đ (hiếm) mới cần hạ
+   sàn này — sửa lại VIEW (cả Script A, Script B, stored procedure bảo trì
+   dưới) rồi chạy lại, GIỐNG CÁCH CŨ.
+
+   KHÁC bản đầu Ở CHỖ KHÔNG gộp (SUM) nhiều đơn hàng trong CÙNG 1 ngày của
+   CÙNG 1 mã hàng/siêu thị thành 1 dòng nữa — mỗi ĐƠN HÀNG (TRANS_NUM) ra
+   1 dòng riêng (MaThucThe ghép thêm NGÀY + TRANS_NUM — ⚠️ BẮT BUỘC ghép
+   CẢ NGÀY, KHÔNG CHỈ TRANS_NUM: xem "Thiết lập VIEW Hoá đơn theo khoảng
+   giá trị...sql" — TRANS_NUM CHỈ duy nhất khi đi CÙNG mã kho+NGÀY, tự lặp
+   lại qua các ngày khác nhau cùng 1 mã kho; thiếu NGÀY trong MaThucThe sẽ
+   khiến 2 đơn hàng THẬT KHÁC NHAU ở 2 ngày khác nhau trùng entityCode, bị
+   `aggregateDailyRowsByEntity()` (tầng rp-server) CỘNG GỘP lại thành 1 —
+   sai cả giá trị so ngưỡng LẪN giá trị cộng dồn hiển thị) — BẮT BUỘC phải
+   giữ riêng mỗi đơn như vậy để tầng ứng dụng so ĐÚNG giá trị TỪNG đơn với
+   ngưỡng kinh doanh (so sau khi đã gộp nhiều đơn lại thì không tách lại
+   được đơn nào đạt, đơn nào không). Đổi tên measure GiaTriB2BTrongLe ->
+   GiaTriDonHang (chưa quyết định B2B hay không ở VIEW này nữa — CHỈ là
+   "giá trị đơn hàng ứng với mã hàng đó, đã vượt sàn kỹ thuật", quyết định
+   THẬT nằm ở rp-server).
+
+   CÔNG THỨC: gộp theo (mã kho, mã hàng, ngày, SỐ ĐƠN HÀNG) để biết ĐÚNG
+   giá trị 1 mã hàng trong 1 đơn (1 đơn có thể có NHIỀU dòng cùng 1 mã hàng
+   — vd nhiều mức giá/khuyến mãi khác nhau trong cùng 1 lần mua — PHẢI cộng
+   dồn các dòng đó lại TRƯỚC khi so ngưỡng, không so từng dòng riêng lẻ).
+   Ngưỡng (GiaTriDieuKien, tầng rp-server) ÁP DỤNG cho AMOUNT (chưa gồm
+   SURPLUS, theo đúng yêu cầu người dùng) — VIEW vì vậy xuất RIÊNG 2 cột đo
+   lường: `AmountSoNguong` = AMOUNT (CHỈ dùng để SO với GiaTriDieuKien ở
+   rp-server, KHÔNG dùng để cộng dồn hiển thị) và `GiaTriDonHang` =
+   AMOUNT+SURPLUS (ĐÚNG công thức "doanhThu" đang dùng ở MỌI VIEW khác
+   trong dự án — CHỈ cộng dồn vào tổng SAU KHI đã so AmountSoNguong qua
+   ngưỡng, để cộng/trừ thẳng được với cột "Thực đạt — Bán lẻ"/"Thực đạt —
+   B2B" hiện có của báo cáo mà không lệch đơn vị). CHỈ tính TRANS_CODE='221'
+   (bán lẻ) — đúng ý nghĩa "trong lẻ" (hiện đang bị TÍNH NHẦM vào Bán lẻ,
+   cần tách ra), KHÔNG tính '211'/'232' (vốn đã là bán buôn/B2B từ nguồn,
+   không cần tách thêm) hay '212'/'222' (trả hàng).
+
+   MaThucThe = STK_ID + '_' + SKU_ID + '_' + NGÀY (CONVERT yyyyMMdd) + '_' +
+   TRANS_NUM — KHÁC domain `doanhthu_sku_nganhhang` (chỉ STK_ID+'_'+SKU_ID,
+   vì domain đó gộp theo NGÀY) — ở đây PHẢI thêm CẢ NGÀY LẪN TRANS_NUM để
+   mỗi đơn hàng ra 1 dòng riêng, TOÀN CỤC DUY NHẤT (xem giải thích "KHÁC
+   bản đầu" ở trên — ⚠️ chỉ thêm TRANS_NUM mà THIẾU NGÀY là SAI, vì
+   TRANS_NUM tự lặp lại qua các ngày khác nhau cùng 1 mã kho, xem "Thiết
+   lập VIEW Hoá đơn theo khoảng giá trị...sql"). aggregateDailyRowsByEntity()
+   (tầng rp-server) dedupe theo (entityCode, ngày) RỒI CỘNG DỒN measures
+   của MỌI ngày CHIA SẺ entityCode — entityCode phải TOÀN CỤC DUY NHẤT
+   (không chỉ duy nhất trong 1 ngày) để không bị cộng gộp nhầm 2 đơn hàng
+   THẬT KHÁC NHAU ở 2 ngày khác nhau.
+   ============================================================================ */
+
+-- ============================================================================
+-- SCRIPT A — chạy trên CSDL `DSMART16` (Live)
+-- ============================================================================
+USE DSMART16;
+GO
+
+CREATE OR ALTER VIEW dbo.V_HCRC_DONHANG_SKU_CAOGIATRI AS
+SELECT
+    x.STK_ID + '_' + x.SKU_ID + '_' + CONVERT(VARCHAR(8), x.WORK_DATE, 112) + '_' + CAST(x.TRANS_NUM AS NVARCHAR(50)) AS MaThucThe,
+    x.STK_ID,
+    x.SKU_ID AS MaHang,
+    x.WORK_DATE,
+    x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
+    x.AMOUNT AS AmountSoNguong
+FROM (
+    SELECT STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE) AS WORK_DATE, TRANS_NUM,
+        SUM(AMOUNT) AS AMOUNT, SUM(SURPLUS) AS SURPLUS
+    FROM STRANS
+    WHERE STATUS <> 'D' AND TRANS_CODE = '221'
+    GROUP BY STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE), TRANS_NUM
+) x
+WHERE x.AMOUNT > 1000000; -- SÀN KỸ THUẬT cố định, KHÔNG phải ngưỡng kinh doanh (xem chú thích đầu file)
+GO
+
+-- Kiểm tra: mở rộng DSMART16 → Views → thấy V_HCRC_DONHANG_SKU_CAOGIATRI.
+-- SELECT TOP 20 * FROM dbo.V_HCRC_DONHANG_SKU_CAOGIATRI ORDER BY WORK_DATE DESC;
+
+
+-- ============================================================================
+-- SCRIPT B — chạy trên CSDL `DSMART16_EOM` (Lịch sử) — CHẠY TAY 1 LẦN
+-- ============================================================================
+-- Mirror ĐÚNG kỹ thuật UNION ALL tự động ~93 bảng STRANS_YYYYMM + STRANS_EOM
+-- đã dùng ở "Thiết lập VIEW Doanh thu-Giao dịch chi nhánh (Script A+B...).sql"
+-- — XEM FILE ĐÓ để biết đầy đủ lý do kỹ thuật, KỂ CẢ cơ chế archivedMonths
+-- (bản 12.36, PHÒNG lỗi DSMART archival 1 tháng sang bảng STRANS_YYYYMM
+-- riêng nhưng quên xoá khỏi STRANS_EOM, gây cộng trùng dữ liệu — ĐÃ ÁP
+-- DỤNG NGAY TỪ ĐẦU ở VIEW MỚI này, không đợi gặp lại sự cố tương tự mới
+-- sửa).
+--
+-- Chạy NGUYÊN KHỐI (không chèn GO giữa các dòng) — biến @sql dùng chung.
+DECLARE @sql NVARCHAR(MAX);
+
+-- archivedMonths — xem chú thích đầy đủ ở "Thiết lập VIEW Doanh thu-Giao
+-- dịch chi nhánh (Script A+B...).sql" — tự loại khỏi STRANS_EOM mọi THÁNG
+-- ĐÃ CÓ SẴN bảng STRANS_YYYYMM riêng (đã archival xong), phòng DSMART quên
+-- dọn bảng đệm.
+DECLARE @archivedMonths NVARCHAR(MAX);
+SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+FROM sys.tables
+WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+SET @archivedMonths = COALESCE(@archivedMonths, '''000000'''); -- chưa có bảng tháng nào -> giá trị giả, không loại trừ gì
+
+-- CAST(... AS NVARCHAR(MAX)) BẮT BUỘC — thiếu ép kiểu này STRING_AGG suy
+-- luận nhầm kiểu ngắn, lỗi "aggregation result exceeded the limit of 8000
+-- bytes" khi ghép đủ ~93 bảng.
+SELECT @sql = STRING_AGG(
+    CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_NUM, AMOUNT, SURPLUS FROM '
+    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE = ''221'''
+    + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
+    ' UNION ALL '
+)
+FROM sys.tables
+WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]' OR name = 'STRANS_EOM';
+
+DECLARE @sqlView NVARCHAR(MAX) = N'
+CREATE OR ALTER VIEW dbo.V_HCRC_DONHANG_SKU_CAOGIATRI AS
+SELECT
+    x.STK_ID + ''_'' + x.SKU_ID + ''_'' + CONVERT(VARCHAR(8), x.WORK_DATE, 112) + ''_'' + CAST(x.TRANS_NUM AS NVARCHAR(50)) AS MaThucThe,
+    x.STK_ID,
+    x.SKU_ID AS MaHang,
+    x.WORK_DATE,
+    x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
+    x.AMOUNT AS AmountSoNguong
+FROM (
+    SELECT STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE) AS WORK_DATE, TRANS_NUM,
+        SUM(AMOUNT) AS AMOUNT, SUM(SURPLUS) AS SURPLUS
+    FROM (' + @sql + N') d
+    GROUP BY STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE), TRANS_NUM
+) x
+WHERE x.AMOUNT > 1000000;'; -- SÀN KỸ THUẬT, giống Script A
+
+EXEC sp_executesql @sqlView;
+GO
+
+-- Kiểm tra: mở rộng DSMART16_EOM → Views → thấy V_HCRC_DONHANG_SKU_CAOGIATRI.
+-- SELECT TOP 20 * FROM dbo.V_HCRC_DONHANG_SKU_CAOGIATRI ORDER BY WORK_DATE DESC;
+
+
+-- ============================================================================
+-- BẢO TRÌ LÂU DÀI (DSMART16_EOM) — QUAN TRỌNG, KHÔNG BỎ QUA
+-- ============================================================================
+-- Giống hệt lý do ở "Thiết lập VIEW Doanh thu-Giao dịch chi nhánh..."/
+-- "...Doanh thu theo Mã hàng-Ngành hàng..." — Script B phải chạy lại mỗi
+-- khi DSMART16 tự tạo thêm bảng STRANS_YYYYMM mới. Đóng gói thành stored
+-- procedure RIÊNG, gọi THÊM 1 step vào CHÍNH job "HCRC - Cap nhat lai
+-- VIEW V_HCRC_DOANHTHU_CHINHANH" đã có sẵn (KHÔNG tạo job mới).
+CREATE OR ALTER PROCEDURE dbo.sp_HCRC_RebuildDonHangSkuCaoGiaTriView AS
+BEGIN
+    DECLARE @sql NVARCHAR(MAX);
+
+    DECLARE @archivedMonths NVARCHAR(MAX);
+    SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+    FROM sys.tables
+    WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+    SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
+
+    SELECT @sql = STRING_AGG(
+        CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_NUM, AMOUNT, SURPLUS FROM '
+        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE = ''221'''
+        + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
+        ' UNION ALL '
+    )
+    FROM sys.tables
+    WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]' OR name = 'STRANS_EOM';
+
+    DECLARE @sqlView NVARCHAR(MAX) = N'
+    CREATE OR ALTER VIEW V_HCRC_DONHANG_SKU_CAOGIATRI AS
+    SELECT
+        x.STK_ID + ''_'' + x.SKU_ID + ''_'' + CONVERT(VARCHAR(8), x.WORK_DATE, 112) + ''_'' + CAST(x.TRANS_NUM AS NVARCHAR(50)) AS MaThucThe,
+        x.STK_ID,
+        x.SKU_ID AS MaHang,
+        x.WORK_DATE,
+        x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
+        x.AMOUNT AS AmountSoNguong
+    FROM (
+        SELECT STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE) AS WORK_DATE, TRANS_NUM,
+            SUM(AMOUNT) AS AMOUNT, SUM(SURPLUS) AS SURPLUS
+        FROM (' + @sql + N') d
+        GROUP BY STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE), TRANS_NUM
+    ) x
+    WHERE x.AMOUNT > 1000000;';
+
+    EXEC sp_executesql @sqlView;
+END
+GO
+
+-- Chạy thử ngay: EXEC dbo.sp_HCRC_RebuildDonHangSkuCaoGiaTriView; — không lỗi là xong.
+
+-- Thêm 1 step gọi procedure trên vào job "HCRC - Cap nhat lai VIEW
+-- V_HCRC_DOANHTHU_CHINHANH" đã có sẵn (SQL Server Agent → Jobs → đúng tên
+-- job → Steps → New Step):
+--   Step name: Goi stored procedure sinh lai VIEW Don hang SKU gia tri cao
+--   Database:  DSMART16_EOM
+--   Command:   EXEC dbo.sp_HCRC_RebuildDonHangSkuCaoGiaTriView;

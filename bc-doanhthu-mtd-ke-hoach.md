@@ -38,6 +38,7 @@ Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 | — | GAP vs Ước thực hiện (= Thực đạt − Ước thực hiện Tổng) | Tính tự động (mới bản 11.52) |
 | (M-1) | Thực hiện / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 tháng (mới bản 11.52) |
 | (Y-1) | Thực hiện cùng kỳ / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 năm |
+| So sánh sau khi lọc B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — domain MỚI `donhang_sku_caogiatri` (bản mới, xem mục 2f) |
 
 **Khoảng ngày MTD (bản 11.35)** — cả khi xem trên web VÀ xuất Excel/PDF,
 báo cáo hiện thêm 1 dòng `periodLabel` ngay dưới tiêu đề, ghi rõ khoảng
@@ -50,8 +51,13 @@ VERSION.md bản 11.52 cho đầy đủ):
   lẻ" + số ngày thực hiện thực tế trong kỳ) — CHƯA làm, vì giá trị thông
   tin tăng thêm không nhiều so với "Ước thực hiện cuối tháng" (đã có) +
   "GAP 80%" (đã có), trong khi độ phức tạp thêm đáng kể.
-- **"Buôn trong lẻ"** — điều chỉnh kỹ thuật riêng của file mẫu (tách phần
-  bán buôn núp trong giao dịch bán lẻ) — CHƯA làm, báo lại nếu cần.
+- **"Buôn trong lẻ" — ĐÃ LÀM (bản mới, gọi là "B2B trong lẻ")** — xem mục
+  2f. Tách doanh thu của 1 danh sách mã hàng (admin tự khai/upload qua
+  etl-admin) ra khỏi "Bán lẻ" khi 1 đơn hàng có dòng mã hàng đó giá trị
+  vượt "Giá trị điều kiện" khai RIÊNG cho mã hàng đó (mặc định 5 triệu,
+  ĐỔI ĐƯỢC qua etl-admin, không cố định) — khớp đúng ý "Buôn trong lẻ" đã
+  nêu ở bản 11.52, làm ở bản này theo yêu cầu người dùng cụ thể hơn (danh
+  sách mã hàng + ngưỡng rõ ràng, có thể đổi ngưỡng mà không cần sửa code).
 - **"Sữa 3A đợt 1"/"Sữa đã thực hiện đợt 1"** — theo dõi RIÊNG 1 đợt
   khuyến mãi sữa cụ thể trong file mẫu gốc, KHÔNG phải khái niệm chung của
   báo cáo MTD — KHÔNG đưa vào báo cáo này (nếu cần theo dõi lại, nên làm
@@ -121,6 +127,73 @@ ngành hàng" (`lib/nsoStores.js:loadNsoMaDiemSet()`) — KHÔNG tạo bảng/tr
 quản lý mới. Mã Điểm KHÔNG có trong danh sách (hoặc đã "Khoá") → mặc định
 LFL.
 
+### 2f. "B2B trong lẻ" — domain MỚI `donhang_sku_caogiatri` (bản mới)
+
+**Nghiệp vụ**: 1 số mã hàng (dầu ăn, bia, hoá mỹ phẩm số lượng lớn...) khi
+bán qua quầy bán lẻ với SỐ LƯỢNG LỚN thực ra là khách mua sỉ (quán ăn/cửa
+hàng nhỏ), không phải khách lẻ thật — "núp" trong doanh thu Bán lẻ, làm
+sai lệch các chỉ số theo dõi Bán lẻ/tăng trưởng cùng kỳ. Báo cáo tự phát
+hiện + tách riêng phần này dựa trên: **mã hàng nằm trong danh sách admin
+khai** VÀ **giá trị mã hàng đó TRONG 1 ĐƠN HÀNG (TRANS_NUM) vượt "Giá trị
+điều kiện" đã khai cho ĐÚNG mã hàng đó** (mặc định 5.000.000đ, NGƯỠNG
+NÀY KHÔNG CỐ ĐỊNH — xem "Ngưỡng cấu hình được" dưới đây).
+
+**VIEW nguồn** — `V_HCRC_DONHANG_SKU_CAOGIATRI` trên CẢ DSMART16 (Live)
+VÀ DSMART16_EOM (Lịch sử) — xem SQL đầy đủ + lý do công thức ở
+`deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị cao
+(Script A+B, DSMART16 + DSMART16_EOM).sql`. VIEW CHỈ lọc theo 1 "SÀN KỸ
+THUẬT" cố định 1.000.000đ (`WHERE x.AMOUNT > 1000000`) — KHÔNG lọc cứng
+theo mã hàng nào (để danh sách mã hàng tự quản lý được qua etl-admin mà
+không cần sửa VIEW) VÀ KHÔNG áp ngưỡng kinh doanh thật (5tr/6tr...) nữa —
+mỗi dòng ra đúng 1 ĐƠN HÀNG riêng (`MaThucThe` = STK_ID+SKU_ID+NGÀY+TRANS_NUM
+— PHẢI có NGÀY, TRANS_NUM riêng lẻ không duy nhất qua các ngày khác nhau,
+xem chú thích đầy đủ ở VIEW nguồn), kèm 2 cột đo lường `AmountSoNguong`
+(=AMOUNT, CHỈ dùng để so ngưỡng) và `GiaTriDonHang` (=AMOUNT+SURPLUS, dùng
+để cộng dồn hiển thị) — việc so ngưỡng kinh doanh thật làm Ở TẦNG
+rp-server (xem bước 3 dưới).
+
+**Ngưỡng cấu hình được (bản mới, theo yêu cầu người dùng)** — ngưỡng kinh
+doanh KHÔNG còn cố định "5 triệu" trong VIEW/code nữa, mà nằm ở cột
+`GiaTriDieuKien` của BẢNG `etl.B2BTrongLeSkus` — **RIÊNG TỪNG MÃ HÀNG**
+(không phải 1 số chung cho cả danh sách). Muốn đổi ngưỡng (vd "6 triệu"
+thay cho "5 triệu") — CHỈ cần sửa số ở cột "Giá trị điều kiện" trong file
+upload rồi nhập lại ở etl-admin, KHÔNG cần ai sửa/chạy lại VIEW hay deploy
+code. Giá trị này PHẢI ≥ "sàn kỹ thuật" 1.000.000đ của VIEW nguồn (thấp
+hơn sẽ bị từ chối ngay ở bước nhập file — xem
+`etl/lib/b2bTrongLeSkusImport.js:SAN_KY_THUAT`) — muốn đặt ngưỡng kinh
+doanh THẤP HƠN 1.000.000đ (hiếm) mới cần hạ sàn này, lúc đó MỚI cần sửa
+VIEW như cách cũ.
+
+**Danh sách mã hàng "B2B trong lẻ"** — bảng `etl.B2BTrongLeSkus`, quản lý
+qua etl-admin trang **"Danh sách B2B trong lẻ"** (`/b2b-trongle-skus`) —
+admin tự upload/bổ sung (CỘNG DỒN theo Mã hàng, KHÔNG thay hẳn như "Danh
+sách hàng Core"). Mỗi mã hàng khai phạm vi áp dụng theo mã Điểm:
+`MaDiemApDung` = "All" (mọi siêu thị, mặc định) hoặc danh sách mã Điểm cụ
+thể; `MaDiemLoaiTru` (CHỈ có ý nghĩa khi `MaDiemApDung`="All") = danh sách
+mã Điểm bị loại khỏi phạm vi "All" — xem
+`rp-server/lib/b2bTrongLeSkus.js:matchesScope()` — và `GiaTriDieuKien`
+(ngưỡng RIÊNG, xem mục trên).
+
+**Cách tính trong `doanhThuMtdKeHoachRunner.js`**:
+1. Đọc domain `donhang_sku_caogiatri` (1 dòng/mã kho/mã hàng/ĐƠN HÀNG) cho
+   CẢ 3 khoảng ngày (hiện tại/M-1/Y-1, giống domain `doanhthu_chinhanh`).
+2. Dịch mã kho (STK_ID) → mã Điểm qua `buildStkIdLookup()`.
+3. Đối chiếu từng (mã Điểm, mã hàng) với danh sách `etl.B2BTrongLeSkus` +
+   phạm vi áp dụng — mã hàng KHÔNG khớp danh sách/phạm vi bị loại (vẫn
+   tính nguyên vào Bán lẻ như trước, KHÔNG coi là B2B trong lẻ) — RỒI so
+   `AmountSoNguong` của ĐÚNG đơn hàng đó với `GiaTriDieuKien` của ĐÚNG mã
+   hàng đó, đơn hàng KHÔNG vượt ngưỡng cũng bị loại.
+4. Tổng `GiaTriDonHang` của các đơn hàng ĐẠT (bước 3) mỗi mã Điểm/kỳ —
+   **TRỪ khỏi "Thực đạt — Bán lẻ"**, **CỘNG vào "Thực đạt — B2B"** hiện có
+   (xác nhận người dùng) + hiện ở khối cột RIÊNG "So sánh sau khi lọc B2B
+   trong lẻ" (theo dõi độ lớn/xu hướng B2B trong lẻ qua các kỳ, ĐỘC LẬP
+   với cột Bán lẻ/B2B đã điều chỉnh).
+
+⚠️ Domain này dùng CHUNG `useCu=false` (mã kho hiện tại) cho CẢ 3 kỳ hiện
+tại/M-1/Y-1 — ĐÚNG quy ước đã có sẵn của báo cáo này (xem
+`fetchActualTotalMap()`), KHÔNG áp dụng kiểm tra "đổi mã kho" riêng cho
+Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
+
 ## 3. Các bước triển khai (theo đúng thứ tự)
 
 | # | Việc | Ai làm |
@@ -132,6 +205,13 @@ LFL.
 | 5 | Kiểm tra quyền xem ReportId `bc-doanhthu-mtd-all` (Hệ thống → Phân quyền) — GIỮ NGUYÊN nếu đã gán trước đó, không cần gán lại | Admin rp-user |
 | 6 | (TUỲ CHỌN) Vào etl-admin → "Chỉ tiêu Doanh thu MTD theo kế hoạch", tải lại file Excel THÊM các cột mới ở mục 2d nếu muốn có đủ CTTV/Horeca/Khách buôn/Ước thực hiện/Chỉ tiêu Bán lẻ-B2B | Người lập kế hoạch |
 | 7 | Vào etl-admin → "Siêu thị NSO", xác nhận đã khai đủ mã Điểm mới mở | Admin etl-admin |
+| 8 | Chạy `etl-db/schema.sql` (tạo bảng `etl.B2BTrongLeSkus`) — **CÓ ĐỔI SCHEMA, chạy TRƯỚC bước 2/3** | DBA |
+| 9 | Chạy `etl-db/grants.sql` (GRANT SELECT thêm cho `etl_diem_stk_reader`) | DBA |
+| 10 | Chạy Script A (`deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị cao (Script A+B, DSMART16 + DSMART16_EOM).sql`) trên `DSMART16` | DBA |
+| 11 | (TUỲ CHỌN, cho "(M-1)"/"(Y-1)" của khối B2B trong lẻ) — chạy Script B (CÙNG file trên) trên `DSMART16_EOM` + thêm 1 step gọi `sp_HCRC_RebuildDonHangSkuCaoGiaTriView` vào job SQL Agent đã có (xem chú thích cuối file SQL) | DBA |
+| 12 | `node etl/scripts/seedDonHangSkuCaoGiaTriSync.js` (hoặc `--with-history` nếu đã làm bước 11) | IT/Dev |
+| 13 | Vào etl-admin → "Vai trò", gán quyền xem/sửa menu "Danh sách B2B trong lẻ" cho nhóm cần dùng | Admin etl-admin |
+| 14 | Vào etl-admin → "Danh sách B2B trong lẻ", upload file danh sách mã hàng B2B trong lẻ (tải file mẫu, điền Mã hàng + phạm vi áp dụng/loại trừ + "Giá trị điều kiện" nếu muốn khác 5.000.000đ mặc định) | Người lập kế hoạch |
 
 ## 4. Kiểm tra sau khi triển khai
 
@@ -157,6 +237,30 @@ LFL.
 8. Đối chiếu vài dòng với file Excel mẫu người dùng gửi ("0_Thực đạt
    MTD...") cho các cột ĐÃ LÀM — báo lại nếu số lệch nhiều (ngoài phần
    CHƯA LÀM đã nêu ở mục 1).
+9. Vào etl-admin → "Danh sách B2B trong lẻ" — upload thử file mẫu (nút
+   "Tải file mẫu"), xác nhận hiện đúng danh sách vừa nhập + xoá được
+   từng dòng/xoá hàng loạt.
+10. Mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch" — xác nhận có khối
+    cột MỚI "So sánh sau khi lọc B2B trong lẻ" (banner riêng, 5 cột:
+    Thực đạt M/M-1/Y-1 + 2 cột %) ở CUỐI bảng — nếu danh sách B2B trong
+    lẻ vừa upload có mã hàng + siêu thị nào thật sự có đơn hàng vượt
+    "Giá trị điều kiện" đã khai cho mã hàng đó trong kỳ đang xem, cột
+    "Thực đạt M" phải có số >0 ở đúng siêu thị đó.
+11. Xác nhận cột "Thực đạt (MTD) — Bán lẻ"/"— B2B" ở ĐÚNG siêu thị có
+    B2B trong lẻ đã TỰ GIẢM/TĂNG tương ứng (so với trước khi có danh sách
+    B2B trong lẻ) — Bán lẻ + B2B trong lẻ phải cộng lại = Bán lẻ cũ (chưa
+    trừ), B2B mới = B2B cũ + B2B trong lẻ. **Lưu ý**: domain
+    `doanhthu_nganhhang` (Bán lẻ/B2B gốc) và `donhang_sku_caogiatri` (B2B
+    trong lẻ) đồng bộ ĐỘC LẬP (2 job khác nhau) — ngay SAU LẦN ĐẦU chạy
+    job mới, hoặc hiếm khi lệch nhịp đồng bộ, số có thể TẠM KHÔNG cộng
+    khớp tuyệt đối (code tự kẹp "Bán lẻ" về 0, không hiện số âm) — đợi vài
+    phút cho cả 2 job đồng bộ xong rồi kiểm tra lại mới kết luận là lỗi.
+12. Thử đổi "Giá trị điều kiện" của 1 mã hàng đã khai (vd từ 5.000.000đ
+    lên 6.000.000đ) — upload lại file, chờ tối đa 60 giây (cache TTL ở
+    `lib/b2bTrongLeSkus.js`) rồi mở lại báo cáo — xác nhận số ở khối "So
+    sánh sau khi lọc B2B trong lẻ" của mã hàng đó thay đổi tương ứng mà
+    KHÔNG cần ai đụng tới VIEW/restart gì — đây CHÍNH LÀ mục đích của thay
+    đổi kiến trúc bản này (xem phần "Ngưỡng cấu hình được" ở mục 2f).
 
 **Bản 11.94 — SỬA LỖI THẬT: file mẫu/xuất Chỉ tiêu thừa cột "MaNganhHang" +
 note sai** — domain này (`sales-targets-doanhthu-mtd`) KHÔNG có khái niệm

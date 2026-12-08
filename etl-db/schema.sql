@@ -533,6 +533,53 @@ BEGIN
 END
 GO
 
+-- Danh sách mã hàng "B2B trong lẻ" (bản mới, theo yêu cầu người dùng —
+-- báo cáo "Doanh thu MTD theo kế hoạch" cần tách riêng doanh thu của các
+-- mã hàng này ra khỏi "Bán lẻ" khi 1 ĐƠN HÀNG có dòng mã hàng đó với giá
+-- trị VƯỢT "GiaTriDieuKien" của ĐÚNG mã hàng đó (xem CREATE TABLE dưới —
+-- ngưỡng ĐỔI ĐƯỢC qua etl-admin, KHÔNG cố định/không cần sửa VIEW — VIEW
+-- nguồn "Thiết lập VIEW Đơn hàng SKU giá trị cao...sql" chỉ còn giữ 1 sàn
+-- kỹ thuật thấp cố định) — những mã hàng này về bản chất là mua sỉ (quán
+-- ăn/cửa hàng nhỏ mua số lượng lớn qua quầy bán lẻ thay vì kênh B2B chính
+-- thức), xem rp-server/lib/b2bTrongLeSkus.js.
+--
+-- MaDiemApDung (BẮT BUỘC) — ĐÚNG mẫu dwh.PushSaleCampaignSkus.MaDiem: giá
+-- trị "All" (không phân biệt hoa/thường) = áp dụng MỌI mã Điểm, HOẶC danh
+-- sách mã Điểm thật (etl.DiemStkMapping.MaDiem) cách nhau dấu phẩy = CHỈ
+-- áp dụng đúng các mã Điểm đó.
+-- MaDiemLoaiTru (TUỲ CHỌN) — CHỈ có ý nghĩa khi MaDiemApDung="All": danh
+-- sách mã Điểm (cách nhau dấu phẩy) bị LOẠI khỏi phạm vi "All" — tránh
+-- phải liệt kê tay hết các mã Điểm còn lại khi chỉ cần loại trừ vài siêu
+-- thị (vd theo đúng file mẫu người dùng gửi — 1 nhóm mã hàng áp dụng mọi
+-- siêu thị TRỪ "ST THANH XUÂN"/"ST 120 HÀNG TRỐNG"). Để trống khi
+-- MaDiemApDung KHÔNG phải "All" (không có ý nghĩa loại trừ khi đã liệt kê
+-- đích danh mã Điểm áp dụng).
+IF OBJECT_ID('etl.B2BTrongLeSkus', 'U') IS NULL
+BEGIN
+    CREATE TABLE etl.B2BTrongLeSkus (
+        Id            INT           NOT NULL IDENTITY(1,1) PRIMARY KEY,
+        MaHang        NVARCHAR(50)  NOT NULL,
+        TenHang       NVARCHAR(300) NULL,
+        MaDiemApDung  NVARCHAR(500) NOT NULL DEFAULT 'All',
+        MaDiemLoaiTru NVARCHAR(500) NULL,
+        -- GiaTriDieuKien (bản mới, theo yêu cầu người dùng — "nhỡ sau này họ
+        -- muốn đổi 5 triệu thành 6 triệu thì chỉ cần điền vào file upload") —
+        -- NGƯỠNG GIÁ TRỊ/1 ĐƠN HÀNG để coi mã này là "B2B trong lẻ", áp dụng
+        -- RIÊNG từng mã hàng, đọc + so sánh HOÀN TOÀN ở tầng rp-server (xem
+        -- lib/b2bTrongLeSkus.js + lib/doanhThuMtdKeHoachRunner.js) — KHÔNG
+        -- cần sửa/chạy lại VIEW trên DSMART16 khi đổi số này. VIEW nguồn chỉ
+        -- còn giữ 1 "SÀN KỸ THUẬT" 1.000.000đ cố định (xem "deploy/VIEW
+        -- DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị cao...sql")
+        -- để không đồng bộ thừa — GiaTriDieuKien CHỈ được đặt >= sàn đó,
+        -- validate ở etl/lib/b2bTrongLeSkusImport.js lúc nhập file.
+        GiaTriDieuKien DECIMAL(18,0) NOT NULL DEFAULT 5000000,
+        ImportedAt    DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        ImportedBy    NVARCHAR(50)  NULL,
+        CONSTRAINT UX_B2BTrongLeSkus_MaHang UNIQUE (MaHang)
+    );
+END
+GO
+
 -- Ngưỡng cảnh báo tồn kho do admin tự khai/upload (bản 8.68, theo yêu cầu
 -- người dùng) — dùng cho báo cáo "Cảnh báo hàng tồn"
 -- (SourceType='stockAlert', xem rp-server/lib/stockAlertRunner.js). KHÁC

@@ -1,0 +1,105 @@
+// routes/admin/b2bTrongLeSkus.js — Trang "Danh sách B2B trong lẻ": upload
+// file Excel ghi vào etl.B2BTrongLeSkus (xem chú thích đầy đủ tại CREATE
+// TABLE trong etl-db/schema.sql). Dùng cho báo cáo "Doanh thu MTD theo kế
+// hoạch" (rp-server/lib/doanhThuMtdKeHoachRunner.js, qua
+// rp-server/lib/b2bTrongLeSkus.js). Dùng pool "ADMIN" chung.
+//
+// KHÁC coreItemList.js — import ở ĐÂY là UPSERT cộng dồn theo MaHang
+// (KHÔNG thay hẳn toàn bộ danh sách), đúng yêu cầu người dùng ("cho up để
+// bổ sung thêm" — danh sách mã hàng có thể tăng dần theo thời gian, không
+// phải danh sách cố định định nghĩa lại từ đầu mỗi lần).
+const express = require('express');
+const multer = require('multer');
+const { sql, getPool } = require('../../db');
+const { requireAdminAuth } = require('../../lib/adminAuth');
+const { requireMenuEdit } = require('../../lib/adminPermissions');
+const {
+  parseB2BTrongLeSkusFile, upsertB2BTrongLeSkus,
+  buildB2BTrongLeSkusTemplate, buildB2BTrongLeSkusExport
+} = require('../../lib/b2bTrongLeSkusImport');
+const { logAction } = require('../../lib/auditLog');
+const { hasZipSignature } = require('../../lib/fileSignature');
+const { sendXlsx } = require('../../lib/xlsxResponse');
+
+const router = express.Router();
+router.use(requireAdminAuth);
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = /\.xlsx$/i.test(file.originalname);
+    cb(ok ? null : new Error('Chỉ nhận file .xlsx'), ok);
+  }
+});
+
+router.get('/', requireMenuEdit('b2b-trongle-skus'), async (req, res, next) => {
+  try {
+    const pool = await getPool('ADMIN');
+    const result = await pool.request().query(`
+      SELECT Id, MaHang, TenHang, MaDiemApDung, MaDiemLoaiTru, GiaTriDieuKien, ImportedAt, ImportedBy
+      FROM etl.B2BTrongLeSkus ORDER BY MaHang
+    `);
+    res.json(result.recordset.map(r => ({
+      id: r.Id, maHang: r.MaHang, tenHang: r.TenHang, maDiemApDung: r.MaDiemApDung, maDiemLoaiTru: r.MaDiemLoaiTru,
+      giaTriDieuKien: r.GiaTriDieuKien, importedAt: r.ImportedAt, importedBy: r.ImportedBy
+    })));
+  } catch (err) { next(err); }
+});
+
+router.delete('/:id', requireMenuEdit('b2b-trongle-skus'), async (req, res, next) => {
+  try {
+    const pool = await getPool('ADMIN');
+    const result = await pool.request().input('id', sql.Int, req.params.id)
+      .query('DELETE FROM etl.B2BTrongLeSkus OUTPUT DELETED.MaHang WHERE Id = @id');
+    if (!result.recordset.length) return res.status(404).json({ error: 'Không tìm thấy mã hàng' });
+    const { MaHang } = result.recordset[0];
+    await logAction(req, { module: 'Danh sách B2B trong lẻ', actionType: 'XOA_B2B_TRONGLE_SKU', targetObject: MaHang, description: `Xoá mã hàng B2B trong lẻ "${MaHang}"` });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+router.get('/template', requireMenuEdit('b2b-trongle-skus'), async (req, res, next) => {
+  try {
+    const buffer = await buildB2BTrongLeSkusTemplate();
+    sendXlsx(res, buffer, 'mau-danh-sach-b2b-trongle.xlsx');
+  } catch (err) { next(err); }
+});
+
+router.get('/export', requireMenuEdit('b2b-trongle-skus'), async (req, res, next) => {
+  try {
+    const pool = await getPool('ADMIN');
+    const result = await pool.request().query(`
+      SELECT MaHang, TenHang, MaDiemApDung, MaDiemLoaiTru, GiaTriDieuKien FROM etl.B2BTrongLeSkus ORDER BY MaHang
+    `);
+    const buffer = await buildB2BTrongLeSkusExport(result.recordset.map(r => ({
+      maHang: r.MaHang, tenHang: r.TenHang, maDiemApDung: r.MaDiemApDung, maDiemLoaiTru: r.MaDiemLoaiTru, giaTriDieuKien: r.GiaTriDieuKien
+    })));
+    sendXlsx(res, buffer, 'danh-sach-b2b-trongle.xlsx');
+  } catch (err) { next(err); }
+});
+
+router.post('/import', requireMenuEdit('b2b-trongle-skus'), upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Thiếu file (.xlsx)' });
+    if (!hasZipSignature(req.file.buffer)) {
+      return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
+    }
+
+    let parsed;
+    try {
+      parsed = await parseB2BTrongLeSkusFile(req.file.buffer);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    const { rows, rowErrors } = parsed;
+    if (!rows.length) return res.status(400).json({ error: 'Không có dòng dữ liệu hợp lệ nào trong file', rowErrors });
+
+    const pool = await getPool('ADMIN');
+    const { inserted, updated } = await upsertB2BTrongLeSkus(pool, rows, req.admin.username);
+    await logAction(req, { module: 'Danh sách B2B trong lẻ', actionType: 'NHAP_B2B_TRONGLE_SKU', targetObject: 'B2BTrongLeSkus', description: `Nhập file danh sách B2B trong lẻ (bổ sung/cập nhật): thêm mới ${inserted}, cập nhật ${updated}` });
+    res.json({ inserted, updated, rowErrors });
+  } catch (err) { next(err); }
+});
+
+module.exports = router;

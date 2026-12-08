@@ -58,6 +58,7 @@ const NAV = [
   { path: '/nso-stores', label: 'Siêu thị NSO', icon: '🏬', menuCode: 'nso-stores', editOnly: true, group: 'config' },
   { path: '/hub-stores', label: 'Siêu thị HUB', icon: '🏭', menuCode: 'hub-stores', editOnly: true, group: 'config' },
   { path: '/core-item-list', label: 'Danh sách hàng Core', icon: '📦', menuCode: 'core-item-list', editOnly: true, group: 'config' },
+  { path: '/b2b-trongle-skus', label: 'Danh sách B2B trong lẻ', icon: '🏷️', menuCode: 'b2b-trongle-skus', editOnly: true, group: 'config' },
   { path: '/stock-alert-thresholds', label: 'Cảnh báo hàng tồn', icon: '⚠️', menuCode: 'stock-alert-thresholds', editOnly: true, group: 'config' },
   // Xác thực HCRC Workspace (mirror rp-user) — KHÔNG editOnly như các mục
   // "Cấu hình khác" khác ở trên: trang tự gate form Lưu/Kiểm tra kết nối
