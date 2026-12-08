@@ -624,6 +624,52 @@ BEGIN
 END
 GO
 
+-- LastOffset/LastOffsetWindowStart (bản mới — SỬA LỖI THẬT, sự cố job
+-- "Doanh thu theo Mã hàng-Ngành hàng - Lịch sử (DSMART16_EOM)" kẹt ở
+-- watermark tháng 4/2020 nhiều ngày liền, log thật cho thấy 1 lượt chạy
+-- giữ khoá sp_getapplock liên tục 6+ tiếng rồi thất bại vì ECONNRESET khi
+-- trích xuất lô dữ liệu ở OFFSET lớn — xem jobs/runSync.js:runTableJob()).
+-- Job "Lịch sử" đọc VIEW gộp UNION ALL ~93 bảng (KHÔNG có index hỗ trợ
+-- ORDER BY/OFFSET) theo từng lô 5.000 dòng bằng OFFSET...FETCH — TRƯỚC ĐÂY
+-- biến offset CHỈ tồn tại trong bộ nhớ 1 lượt chạy, KHÔNG lưu lại — lượt
+-- chạy đêm sau (cron job "Lịch sử" chỉ chạy 1 lần/đêm) luôn phải bắt đầu
+-- lại offset=0, quét lại TOÀN BỘ phần ĐÃ XONG của cùng cửa sổ (vô hại vì
+-- MERGE idempotent, nhưng RẤT TỐN THỜI GIAN — OFFSET càng lớn SQL Server
+-- càng phải sắp lại toàn bộ kết quả từ đầu) rồi MỚI tới được dữ liệu MỚI —
+-- nếu lại gặp lỗi mạng ở gần ĐÚNG offset như lần trước (khả năng cao, vì
+-- cùng khối lượng việc phải làm lại mỗi lần), job gần như KHÔNG BAO GIỜ
+-- tiến xa hơn được. 2 cột MỚI này lưu lại CHÍNH XÁC vị trí (offset) +
+-- "cửa sổ" (mốc floor(ngày) của watermark lúc offset đó được ghi) đã quét
+-- xong của LƯỢT CHẠY GẦN NHẤT — lượt chạy SAU chỉ dùng lại offset đã lưu
+-- NẾU cửa sổ (LastOffsetWindowStart) vẫn khớp watermark hiện tại (chưa
+-- đổi ngày) — nếu đã đổi cửa sổ (watermark sang ngày khác, hoặc job khác
+-- loại/ForceSinglePassExtract không dùng offset) thì bắt đầu lại offset=0
+-- như cũ, AN TOÀN tuyệt đối (không bao giờ bỏ sót dòng, chỉ có thể quét
+-- lại NHIỀU HƠN mức cần thiết trong trường hợp xấu nhất, không bao giờ ÍT
+-- hơn). NULL ở CẢ 2 cột = chưa có gì cần tiếp tục (hành vi offset=0 y hệt
+-- trước khi có bản này).
+--
+-- ⚠️ LƯU Ý cho AI/người viết SAU NÀY — mọi script etl/scripts/resync*.js
+-- hiện có đều reset LastSyncedAt về EPOCH (1970) khi cần quét lại từ đầu —
+-- KHÔNG đụng tới 2 cột LastOffset/LastOffsetWindowStart này, AN TOÀN vì
+-- floor(EPOCH) không bao giờ trùng 1 cửa sổ thật còn sót lại. Nếu VIẾT
+-- MỚI 1 script resync KIỂU HẸP (reset về "N ngày trước" thay vì EPOCH hẳn
+-- — đúng kiểu CLAUDE.md khuyến khích để giảm rủi ro, xem các script
+-- resync*Live.js) — PHẢI tự UPDATE etl.SyncState SET LastOffset = NULL,
+-- LastOffsetWindowStart = NULL cho ĐÚNG job đó TRONG CÙNG script, nếu
+-- không, 1 offset "mồ côi" còn sót từ trước có thể TRÙNG NGÀY với mốc mới
+-- hẹp đó và bị dùng nhầm, bỏ sót dữ liệu vừa reset.
+IF COL_LENGTH('etl.SyncState', 'LastOffset') IS NULL
+BEGIN
+    ALTER TABLE etl.SyncState ADD LastOffset INT NULL;
+END
+GO
+IF COL_LENGTH('etl.SyncState', 'LastOffsetWindowStart') IS NULL
+BEGIN
+    ALTER TABLE etl.SyncState ADD LastOffsetWindowStart DATETIME2(3) NULL;
+END
+GO
+
 -- Chuyển từ dwh.SyncLog.
 IF OBJECT_ID('etl.SyncLog', 'U') IS NULL
 BEGIN

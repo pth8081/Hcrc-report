@@ -14,6 +14,32 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.38 — Sửa lỗi THẬT: job "Lịch sử" (DSMART16_EOM) kẹt ở watermark nhiều ngày liền
+
+**Bối cảnh**: xem VERSION.md mục 12.38 — sự cố thật, job "Doanh thu theo
+Mã hàng-Ngành hàng - Lịch sử (DSMART16_EOM)" đứng yên ở watermark
+2020-04-02 nhiều ngày liền. **CÓ ĐỔI SCHEMA** (`etl-db/schema.sql` — 2
+cột mới, AN TOÀN/additive).
+
+⚠️ **BẮT BUỘC chạy `etl-db/schema.sql` TRƯỚC `git pull`/restart code mới**
+— thiếu bước này job vẫn chạy được bình thường (có xử lý phòng hờ, không
+sập job khác) nhưng CHƯA có tác dụng sửa lỗi (vẫn quét lại từ đầu mỗi lượt
+như trước) cho tới khi chạy schema.
+
+**Các bước**:
+1. Chạy `etl-db/schema.sql` trên CSDL ETL/ADMIN.
+2. `git pull origin main`.
+3. `pm2 restart hcrc-etl`.
+
+**Kiểm tra**: theo dõi etl-admin → "Log"/"Đồng bộ" — job "Doanh thu theo
+Mã hàng-Ngành hàng - Lịch sử (DSMART16_EOM)" sau vài lượt chạy (vài đêm,
+cron `0 3 * * *`) phải thấy `LastSyncedAt` TIẾN DẦN thay vì đứng yên ở
+cùng 1 ngày — log có dòng "Tiếp tục đọc từ vị trí đã lưu (offset=...)"
+xác nhận tính năng mới đang hoạt động. Nếu sau vài lượt vẫn đứng yên y
+hệt, báo lại ngay (có thể lỗi nguồn khác, không phải lỗi offset).
+
+---
+
 ## 12.37 — Báo cáo "Doanh thu MTD theo kế hoạch": tách doanh thu "B2B trong lẻ"
 
 **Bối cảnh**: xem VERSION.md mục 12.37 + `bc-doanhthu-mtd-ke-hoach.md` mục

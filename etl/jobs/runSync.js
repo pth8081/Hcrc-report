@@ -9,7 +9,7 @@
 // có lỗi. Job nào lỗi chỉ dừng riêng job đó.
 const { sql, getPool } = require('../db');
 const { getConnection, invalidate: invalidateDataSource } = require('../lib/dataSourcePool');
-const { extractTable, transformRow } = require('../lib/tableSyncEngine');
+const { extractTable, transformRow, computeScanFrom } = require('../lib/tableSyncEngine');
 const { upsertReportFacts } = require('../lib/upsert');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
@@ -118,6 +118,25 @@ function isTransientNetworkError(err) {
   if (err.name === 'TimeoutError') return true; // tarn (pool) — xem chú thích ở trên
   const texts = [err.message, ...(Array.isArray(err.errors) ? err.errors.map(e => e && e.message) : []), ...(Array.isArray(err.precedingErrors) ? err.precedingErrors.map(e => e && e.message) : [])].filter(Boolean);
   return texts.some(t => TRANSIENT_MESSAGE_RE.test(t));
+}
+
+// isMissingSyncStateColumnError — NHẬN DIỆN ĐÚNG lỗi "chưa chạy
+// etl-db/schema.sql" (thiếu cột LastOffset/LastOffsetWindowStart, xem
+// getResumeOffset()/saveSyncProgress()/clearResumeOffset() bên dưới) —
+// SQL Server báo "Invalid column name 'X'" (mssql/tedious: err.number=207)
+// — SỬA theo review phát hiện: bản trước bắt TOÀN BỘ lỗi (kể cả lỗi mạng/
+// pool 'ADMIN' tạm thời) rồi ÂM THẦM coi như "chưa có offset", làm MẤT
+// tiến độ offset ĐÃ LƯU hợp lệ chỉ vì 1 lỗi thoáng qua không liên quan —
+// CHỈ đúng 2 hàm/thông điệp lỗi này mới được coi là "vô hại, bỏ qua được"
+// — MỌI lỗi khác (mạng, pool quá tải...) PHẢI ném tiếp ra ngoài để rơi
+// vào đúng cơ chế xử lý lỗi CHUNG đã có (recordFailure() ở
+// runJobObjectLocked(), ghi FAILED + gửi cảnh báo + lượt cron SAU tự thử
+// lại) — KHÔNG tự ý nuốt lỗi rồi coi là thành công một phần.
+function isMissingSyncStateColumnError(err) {
+  if (!err) return false;
+  if (err.number === 207) return true;
+  const texts = [err.message, ...(Array.isArray(err.errors) ? err.errors.map(e => e && e.message) : []), ...(Array.isArray(err.precedingErrors) ? err.precedingErrors.map(e => e && e.message) : [])].filter(Boolean);
+  return texts.some(t => /invalid column name/i.test(t));
 }
 
 // Bản 8.59 (theo yêu cầu người dùng, sau sự cố thật mất kết nối vài chi
@@ -237,6 +256,93 @@ async function setLastSyncedAt(jobId, timestamp) {
     `);
 }
 
+// getResumeOffset/saveSyncProgress/clearResumeOffset (bản mới — SỬA LỖI
+// THẬT, sự cố job "Doanh thu theo Mã hàng-Ngành hàng - Lịch sử
+// (DSMART16_EOM)" kẹt ở watermark tháng 4/2020 nhiều ngày liền — xem chú
+// thích đầy đủ ở etl-db/schema.sql cột etl.SyncState.LastOffset) — job
+// "Lịch sử" đọc theo OFFSET/FETCH (xem EXTRACT_BATCH_SIZE dưới); TRƯỚC ĐÂY
+// `offset` (biến cục bộ runTableJob()) KHÔNG lưu lại, nên 1 lượt chạy bị
+// ngắt giữa chừng (vd lỗi mạng sau 3 lần thử, xem EXTRACT_RETRY_ATTEMPTS)
+// buộc lượt SAU phải quét lại TỪ ĐẦU cùng 1 cửa sổ — rất tốn thời gian với
+// VIEW không có index hỗ trợ ORDER BY/OFFSET, khiến job gần như KHÔNG BAO
+// GIỜ tiến xa hơn nếu lỗi mạng lặp lại ở gần ĐÚNG vị trí cũ mỗi lượt.
+// try/catch RIÊNG (SỬA theo review phát hiện) — PHÒNG đúng lớp sự cố
+// "sai thứ tự deploy" đã từng gây lỗi thật (bản 12.25, xem CLAUDE.md) —
+// nếu ai đó lỡ git pull/restart TRƯỚC khi chạy etl-db/schema.sql (thiếu 2
+// cột LastOffset/LastOffsetWindowStart), hàm này KHÔNG được làm sập MỌI
+// job Type='table' đang chạy hằng ngày (chỉ job "Lịch sử" này mới cần tới
+// tính năng tiếp tục offset) — lỗi "Invalid column name" ở đây chỉ làm
+// MẤT tính năng tiếp tục offset (coi như chưa có gì để tiếp tục, giống hệt
+// hành vi TRƯỚC KHI có bản này), KHÔNG ném ra ngoài làm FAILED oan cả lượt
+// đồng bộ.
+async function getResumeOffset(jobId) {
+  try {
+    const pool = await getPool('ADMIN');
+    const result = await pool.request().input('id', sql.Int, jobId)
+      .query('SELECT LastOffset, LastOffsetWindowStart FROM etl.SyncState WHERE SyncJobId = @id');
+    const row = result.recordset[0];
+    return { lastOffset: row ? row.LastOffset : null, lastOffsetWindowStart: row ? row.LastOffsetWindowStart : null };
+  } catch (err) {
+    if (!isMissingSyncStateColumnError(err)) throw err;
+    logWarn(`⚠️  Không đọc được vị trí offset đã lưu (chưa chạy etl-db/schema.sql) — coi như chưa có gì để tiếp tục: ${err.message}`);
+    return { lastOffset: null, lastOffsetWindowStart: null };
+  }
+}
+
+// Lưu CÙNG LÚC watermark + vị trí offset + cửa sổ (scanFrom) đang áp dụng
+// — 1 lượt ghi etl.SyncState duy nhất mỗi lô, ĐÚNG tần suất setLastSyncedAt()
+// cũ (không thêm round-trip CSDL nào so với trước).
+// Lỗi "Invalid column name" (thiếu etl-db/schema.sql, giống chú thích ở
+// getResumeOffset()) RƠI VỀ LƯU watermark THÔI qua setLastSyncedAt() —
+// KHÔNG để mất luôn tiến độ watermark của CẢ lô dữ liệu vừa ghi thành công
+// chỉ vì 2 cột offset chưa tồn tại.
+async function saveSyncProgress(jobId, { lastSyncedAt, offset, windowStart }) {
+  try {
+    const pool = await getPool('ADMIN');
+    await pool.request()
+      .input('id', sql.Int, jobId)
+      .input('ts', sql.DateTime2, lastSyncedAt)
+      .input('offset', sql.Int, offset)
+      .input('windowStart', sql.DateTime2, windowStart)
+      .query(`
+        MERGE etl.SyncState AS target
+        USING (SELECT @id AS SyncJobId) AS src ON target.SyncJobId = src.SyncJobId
+        WHEN MATCHED THEN UPDATE SET LastSyncedAt = @ts, LastOffset = @offset, LastOffsetWindowStart = @windowStart
+        WHEN NOT MATCHED THEN INSERT (SyncJobId, LastSyncedAt, LastOffset, LastOffsetWindowStart) VALUES (@id, @ts, @offset, @windowStart);
+      `);
+  } catch (err) {
+    if (!isMissingSyncStateColumnError(err)) throw err;
+    logWarn(`⚠️  Không lưu được vị trí offset (chưa chạy etl-db/schema.sql) — chỉ lưu watermark: ${err.message}`);
+    await setLastSyncedAt(jobId, lastSyncedAt);
+  }
+}
+
+// Gọi khi 1 cửa sổ đã quét XONG HẲN (không phải bị lỗi giữa chừng) — lượt
+// chạy SAU (nếu còn việc, watermark đã tiến sang cửa sổ MỚI) bắt đầu lại
+// offset=0 bình thường, không dùng nhầm vị trí của cửa sổ CŨ đã xong.
+//
+// LUÔN best-effort (SỬA theo review phát hiện — KHÁC 2 hàm trên, vốn chỉ
+// nuốt ĐÚNG lỗi thiếu cột rồi ném tiếp lỗi khác): hàm này CHỈ gọi SAU KHI
+// dữ liệu + watermark của CẢ lượt chạy đã lưu THÀNH CÔNG (loop thoát bình
+// thường, KHÔNG phải do throw — xem các điểm gọi) — lỗi ở ĐÂY (thiếu cột,
+// HOẶC bất kỳ lỗi tạm thời nào khác của pool 'ADMIN') tuyệt đối KHÔNG
+// được làm cả lượt chạy ĐÃ THÀNH CÔNG biến thành FAILED oan (gửi cảnh báo
+// sai, trong khi dữ liệu đã đúng) — ĐÚNG tinh thần "giải phóng khoá là
+// best-effort" đã áp dụng cho sp_getapplock ở runWithCrossProcessLock().
+// Hậu quả xấu nhất nếu không xoá được: lượt chạy SAU tái sử dụng offset
+// CŨ (đã lùi 1 lô, xem logic resume) — quét lại TỐI ĐA 1 lô dữ liệu đã
+// xong, vô hại (MERGE idempotent) — rồi TỰ HẾT ngay khi lượt gọi
+// clearResumeOffset() kế tiếp thành công, KHÔNG "kẹt vĩnh viễn".
+async function clearResumeOffset(jobId) {
+  try {
+    const pool = await getPool('ADMIN');
+    await pool.request().input('id', sql.Int, jobId)
+      .query('UPDATE etl.SyncState SET LastOffset = NULL, LastOffsetWindowStart = NULL WHERE SyncJobId = @id');
+  } catch (err) {
+    logWarn(`⚠️  Không xoá được vị trí offset cũ sau khi đồng bộ THÀNH CÔNG (bỏ qua, không ảnh hưởng kết quả — lượt chạy sau tự khắc phục) — chi tiết: ${err.message}`);
+  }
+}
+
 async function logRun({ jobId, status, rowCount = 0, errorMessage = null, startedAt, finishedAt }) {
   const pool = await getPool('ADMIN');
   await pool.request()
@@ -295,7 +401,7 @@ const EXTRACT_RETRY_DELAY_MS = 5000;
 // BAN ĐẦU phải xảy ra TRƯỚC khi giữ khoá sp_getapplock, không phải bên
 // trong) — CÓ THỂ bị thay thế bằng connection MỚI giữa chừng nếu gặp lỗi
 // mạng tạm thời lúc trích xuất (xem EXTRACT_RETRY_ATTEMPTS ở trên).
-async function runTableJob(job, lastSyncedAt, dwhPool, connection) {
+async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset) {
   let conn = connection;
   let offset = 0;
   let rawCount = 0;
@@ -303,10 +409,13 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection) {
   let inserted = 0;
   let updated = 0;
 
-  async function extractBatch(pagination) {
+  // scanFrom — truyền TRỰC TIẾP cho extractTable() (SỬA theo review phát
+  // hiện: KHÔNG để extractTable tự tính lại từ `lastSyncedAt` — xem chú
+  // thích đầy đủ ở quyết định resume bên dưới và ở tableSyncEngine.js).
+  async function extractBatch(scanFrom, pagination) {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await extractTable(conn, job, lastSyncedAt, pagination);
+        return await extractTable(conn, job, scanFrom, pagination);
       } catch (err) {
         if (!isTransientNetworkError(err) || attempt >= EXTRACT_RETRY_ATTEMPTS) throw err;
         logWarn(`⏳ [${job.Name}] Lỗi mạng khi trích xuất lô dữ liệu (lần ${attempt}/${EXTRACT_RETRY_ATTEMPTS - 1}): ${describeSyncError(err)} — làm mới kết nối, thử lại sau ${Math.round(EXTRACT_RETRY_DELAY_MS / 1000)}s...`);
@@ -321,7 +430,13 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection) {
   // watermark — TÁCH RIÊNG khỏi việc đọc (extractBatch) để dùng chung được
   // cho cả 2 chiến lược đọc bên dưới (đọc nhiều lô qua OFFSET, hoặc đọc 1
   // lần rồi chia lô ở Node — xem ForceSinglePassExtract).
-  async function writeBatch(rows, meta) {
+  //
+  // resumeInfo (tuỳ chọn, bản mới — xem chú thích đầy đủ ở
+  // etl-db/schema.sql cột etl.SyncState.LastOffset) = { offset, windowStart }
+  // — CHỈ đường OFFSET/FETCH (không phải ForceSinglePassExtract) truyền vào,
+  // lưu CÙNG LÚC watermark + vị trí offset để lượt chạy SAU (nếu lượt này
+  // bị ngắt giữa chừng) tiếp tục ĐÚNG chỗ thay vì quét lại từ đầu.
+  async function writeBatch(rows, meta, resumeInfo) {
     rawCount += rows.length;
     for (const r of rows) {
       const v = r[`m_${meta.updatedCol}`];
@@ -333,8 +448,14 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection) {
     inserted += batchResult.inserted;
     updated += batchResult.updated;
 
-    // Lưu TẠM watermark ngay sau lô này — xem chú thích đầu hàm.
-    await setLastSyncedAt(job.Id, applyWatermarkSafetyLag(rawMaxUpdatedAt));
+    // Lưu TẠM watermark (+ offset nếu có) ngay sau lô này — xem chú thích
+    // đầu hàm.
+    const safeWatermark = applyWatermarkSafetyLag(rawMaxUpdatedAt);
+    if (resumeInfo) {
+      await saveSyncProgress(job.Id, { lastSyncedAt: safeWatermark, offset: resumeInfo.offset, windowStart: resumeInfo.windowStart });
+    } else {
+      await setLastSyncedAt(job.Id, safeWatermark);
+    }
   }
 
   // ForceSinglePassExtract (bản 11.95, LỖI THẬT production — xem chú thích
@@ -349,22 +470,81 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection) {
   // số dòng ở mức vừa phải (hàng trăm nghìn) — toàn bộ kết quả đọc nằm tạm
   // trong bộ nhớ Node 1 lúc trước khi ghi lô đầu tiên.
   if (job.ForceSinglePassExtract) {
-    const { rows, ...meta } = await extractBatch(null);
+    // Xoá vị trí offset CŨ NGAY TỪ ĐẦU (nếu có, từ lúc job này còn ở chế độ
+    // OFFSET/FETCH trước khi admin bật cờ này) — tránh để lại LastOffset
+    // "mồ côi" có thể bị DÙNG NHẦM nếu sau này admin tắt cờ lại trong khi
+    // watermark vẫn đang ở CÙNG cửa sổ (SỬA LỖI do review phát hiện — xoá
+    // ở ĐẦU thay vì CUỐI branch để KHÔNG bỏ sót dù chính lượt chạy single-
+    // pass này thất bại giữa chừng, trước khi tới được dòng xoá ở cuối).
+    await clearResumeOffset(job.Id);
+    const { rows, ...meta } = await extractBatch(computeScanFrom(job, lastSyncedAt), null);
     for (let i = 0; i < rows.length; i += EXTRACT_BATCH_SIZE) {
-      await writeBatch(rows.slice(i, i + EXTRACT_BATCH_SIZE), meta);
+      await writeBatch(rows.slice(i, i + EXTRACT_BATCH_SIZE), meta, null);
     }
     return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated };
   }
 
+  // resumeOffset (bản mới) — CHỈ dùng lại nếu đã có offset lưu VÀ cửa sổ
+  // (scanFrom) lúc offset đó được lưu KHÔNG SAU watermark hiện tại — SỬA
+  // theo review phát hiện (vòng trước so scanFrom CŨ === scanFrom tính
+  // LẠI từ watermark hiện tại — SAI, vì watermark TỰ TIẾN NGAY TRONG
+  // CHÍNH lượt chạy đã lưu offset đó qua writeBatch()/saveSyncProgress()
+  // mỗi lô — 1 lượt chạy dài [đã xác nhận thật, log cho thấy giữ khoá 6+
+  // tiếng] gần như LUÔN đẩy watermark tiến thêm vài ngày trước khi thất
+  // bại, khiến scanFrom tính lại ở lượt chạy SAU hầu như KHÔNG BAO GIỜ
+  // khớp CHÍNH XÁC scanFrom gốc — offset bị bỏ, tái diễn ĐÚNG lỗi "kẹt
+  // nhiều ngày" bản vá này định sửa).
+  //
+  // SỬA: DÙNG LẠI chính scanFrom ĐÃ LƯU (KHÔNG tính lại) khi tiếp tục —
+  // scanFrom gốc của 1 lượt chạy KHÔNG BAO GIỜ đổi trong suốt lượt chạy đó
+  // (tham số lastSyncedAt được chốt NGAY LÚC BẮT ĐẦU, xem runJobObjectLocked()),
+  // nên nó vẫn ĐÚNG để tiếp tục offset bất kể watermark đã tiến bao xa.
+  // Điều kiện windowStart <= watermark HIỆN TẠI (thay vì ===) xác nhận
+  // offset này ĐẾN TỪ 1 lượt chạy TRƯỚC còn hợp lệ (watermark chỉ TĂNG
+  // trong vận hành bình thường nên LUÔN đúng với offset "mồ côi" do lỗi
+  // mạng) — CHỈ sai (và đúng ý muốn loại bỏ offset cũ) khi 1 script resync
+  // đặt watermark LÙI VỀ TRƯỚC windowStart đã lưu (xem etl-db/schema.sql),
+  // lúc đó offset cũ hiển nhiên không còn ý nghĩa gì với dữ liệu vừa reset.
+  let scanFrom;
+  if (resumeOffset && resumeOffset.lastOffset != null && resumeOffset.lastOffsetWindowStart
+    && resumeOffset.lastOffsetWindowStart.getTime() <= lastSyncedAt.getTime()) {
+    scanFrom = resumeOffset.lastOffsetWindowStart;
+    // RESUME_OVERLAP (SỬA theo review phát hiện) — lùi lại 1 LÔ so với
+    // offset đã lưu thay vì dùng ĐÚNG offset đó: do mỗi lô là 1 câu SELECT
+    // RIÊNG (không phải 1 cursor giữ nguyên xuyên suốt, xem chú thích
+    // ORDER BY ở tableSyncEngine.js), nếu nguồn ĐIỀU CHỈNH updatedCol của
+    // 1 dòng đã xử lý (hiếm nhưng ĐÃ XÁC NHẬN xảy ra thật ở domain khác —
+    // xem chú thích RescanLookbackDays) khiến dòng đó "nhảy" ra sau vị trí
+    // đã lưu, dòng kế tiếp cũng dịch chuyển theo — dùng offset đã lưu
+    // CHÍNH XÁC có rủi ro BỎ SÓT đúng 1 dòng bị dịch chuyển đó. Lùi lại 1
+    // lô (quét lại tối đa EXTRACT_BATCH_SIZE dòng ĐÃ XỬ LÝ, vô hại vì
+    // MERGE idempotent) giảm đáng kể rủi ro này mà không cần đổi hẳn sang
+    // cơ chế cursor (đánh đổi RỦI RO BỎ SÓT KHÁC đã được cân nhắc và từ
+    // chối từ đầu) — KHÔNG loại bỏ hoàn toàn rủi ro, chấp nhận được vì đây
+    // vốn là hạn chế ĐÃ CÓ SẴN của thiết kế OFFSET (tồn tại y hệt GIỮA 2
+    // lô bất kỳ trong CÙNG 1 lượt chạy, không phải rủi ro MỚI riêng cho
+    // việc tiếp tục giữa 2 lượt chạy khác nhau).
+    offset = Math.max(0, resumeOffset.lastOffset - EXTRACT_BATCH_SIZE);
+    logInfo(`  [${job.Name}] Tiếp tục đọc từ vị trí đã lưu (offset=${offset}, lùi lại 1 lô so với ${resumeOffset.lastOffset} để an toàn) — KHÔNG quét lại từ đầu cửa sổ này.`);
+  } else {
+    scanFrom = computeScanFrom(job, lastSyncedAt);
+  }
+
   for (;;) {
-    const { rows, ...meta } = await extractBatch({ offset, limit: EXTRACT_BATCH_SIZE });
+    const { rows, ...meta } = await extractBatch(scanFrom, { offset, limit: EXTRACT_BATCH_SIZE });
     if (!rows.length) break;
 
-    await writeBatch(rows, meta);
+    const nextOffset = offset + rows.length;
+    await writeBatch(rows, meta, { offset: nextOffset, windowStart: scanFrom });
 
     if (rows.length < EXTRACT_BATCH_SIZE) break;
-    offset += EXTRACT_BATCH_SIZE;
+    offset = nextOffset;
   }
+
+  // Cửa sổ đã quét XONG HẲN (không phải ném lỗi giữa chừng, vì nếu throw
+  // thì các dòng dưới đây không bao giờ chạy tới) — xoá vị trí đã lưu, xem
+  // chú thích clearResumeOffset().
+  await clearResumeOffset(job.Id);
 
   return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated };
 }
@@ -567,7 +747,8 @@ async function runJobObjectLocked(job, connection) {
 
     let maxUpdatedAt, rawCount, inserted = 0, updated = 0;
     if (job.Type === 'table') {
-      ({ maxUpdatedAt, rawCount, inserted, updated } = await runTableJob(job, lastSyncedAt, dwhPool, connection));
+      const resumeOffset = await getResumeOffset(job.Id);
+      ({ maxUpdatedAt, rawCount, inserted, updated } = await runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset));
     } else {
       const custom = await runCustomJob(job, lastSyncedAt);
       maxUpdatedAt = custom.maxUpdatedAt;

@@ -43,6 +43,37 @@ function floorToDay(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+// RescanLookbackDays (bản 10.33, theo yêu cầu người dùng) — MỞ RỘNG biên
+// dưới của câu quét lùi thêm N ngày so với watermark hiện tại, để BẮT
+// LẠI những điều chỉnh dữ liệu nguồn PHÁT SINH SAU khi 1 ngày đã "đóng"
+// (watermark đã nhảy qua ngày mới) — ví dụ thật: STRANS.SURPLUS (lãi gộp
+// từng dòng, domain doanhthu_chinhanh) vẫn tiếp tục bị DSMART điều chỉnh
+// 1+ ngày SAU khi ngày đã đóng, nhưng hành vi watermark CŨ (chỉ quét
+// đúng ngày hiện tại — xem floorToDay() ở trên) sẽ "đóng băng" vĩnh viễn
+// giá trị đã quét lần đầu, không bao giờ bắt lại điều chỉnh về sau. CHỈ
+// mở rộng PHẠM VI QUÉT (WHERE), KHÔNG lùi watermark LƯU LẠI (vẫn tiến
+// bình thường theo updatedCol lớn nhất của dòng đã quét — xem
+// jobs/runSync.js:runTableJob(), rawMaxUpdatedAt chỉ tăng). 0 (mặc định)
+// = hành vi cũ, không đổi gì — chỉ job nào admin chủ động đặt > 0 mới bị
+// ảnh hưởng. upsertReportFacts() là MERGE idempotent nên quét lại dòng
+// đã có không tạo trùng/sai, chỉ tốn thêm thời gian quét N ngày/lượt.
+//
+// Tách thành hàm RIÊNG + export (bản mới, SỬA LỖI THẬT — xem chú thích đầy
+// đủ ở etl-db/schema.sql cột etl.SyncState.LastOffset) — jobs/runSync.js
+// CẦN tính ĐÚNG giá trị scanFrom này ở tầng NGOÀI (không chỉ bên trong
+// extractTable()) để biết 1 offset đã lưu từ lượt chạy TRƯỚC có còn ứng
+// với ĐÚNG "cửa sổ" (scanFrom) của lượt chạy HIỆN TẠI hay không — 2 lượt
+// gọi (ở đây và ở runTableJob()) PHẢI tính ra CÙNG 1 giá trị cho CÙNG
+// (job, lastSyncedAt), nên dùng CHUNG đúng 1 hàm, không viết lại công thức
+// 2 lần dễ lệch nhau.
+function computeScanFrom(job, lastSyncedAt) {
+  const lookbackDays = Number(job.RescanLookbackDays) || 0;
+  const scanFloor = floorToDay(lastSyncedAt);
+  return lookbackDays > 0
+    ? new Date(scanFloor.getTime() - lookbackDays * 24 * 60 * 60 * 1000)
+    : scanFloor;
+}
+
 // connection = { pool, adapter, engine } từ lib/dataSourcePool.js. pagination
 // (tuỳ chọn) = { offset, limit } — job "Lịch sử" đọc lần đầu (VIEW gộp UNION
 // ALL hàng chục triệu dòng không lọc ngày) không còn tải TOÀN BỘ kết quả vào
@@ -56,7 +87,15 @@ function floorToDay(date) {
 // ORDER BY cố định nên KHÔNG bỏ sót/lặp dòng nào bất kể trùng mốc — đánh đổi
 // tốc độ (OFFSET lớn phải quét lại từ đầu) để lấy đúng, chấp nhận được vì chỉ
 // áp dụng cho job Lịch sử chạy 1 lần, không phải job hàng ngày.
-async function extractTable(connection, job, lastSyncedAt, pagination) {
+// scanFrom — ĐÃ TÍNH SẴN (qua computeScanFrom(), xem export cuối file) —
+// hàm này KHÔNG tự tính lại từ lastSyncedAt nữa (SỬA theo review phát
+// hiện — xem chú thích đầy đủ ở jobs/runSync.js:runTableJob(), chỗ gọi
+// hàm này — khi TIẾP TỤC từ offset đã lưu của 1 lượt chạy TRƯỚC, scanFrom
+// PHẢI giữ NGUYÊN giá trị gốc của lượt chạy đó, KHÔNG được tính lại từ
+// watermark HIỆN TẠI — watermark đã tự tiến lên trong CHÍNH lượt chạy đã
+// lưu offset đó, tính lại sẽ cho ra scanFrom KHÁC, phá vỡ đúng ý nghĩa
+// của offset đã lưu).
+async function extractTable(connection, job, scanFrom, pagination) {
   const { pool, adapter, engine } = connection;
   const q = adapter.quoteIdent;
   const p = adapter.param;
@@ -85,25 +124,6 @@ async function extractTable(connection, job, lastSyncedAt, pagination) {
     joinClause = `${joinType} JOIN ${q(joinSchema)}.${q(joinTable)} j ON m.${q(mainJoinCol)} = j.${q(lookupJoinCol)}`;
   }
 
-  // RescanLookbackDays (bản 10.33, theo yêu cầu người dùng) — MỞ RỘNG biên
-  // dưới của câu quét lùi thêm N ngày so với watermark hiện tại, để BẮT
-  // LẠI những điều chỉnh dữ liệu nguồn PHÁT SINH SAU khi 1 ngày đã "đóng"
-  // (watermark đã nhảy qua ngày mới) — ví dụ thật: STRANS.SURPLUS (lãi gộp
-  // từng dòng, domain doanhthu_chinhanh) vẫn tiếp tục bị DSMART điều chỉnh
-  // 1+ ngày SAU khi ngày đã đóng, nhưng hành vi watermark CŨ (chỉ quét
-  // đúng ngày hiện tại — xem floorToDay() ở trên) sẽ "đóng băng" vĩnh viễn
-  // giá trị đã quét lần đầu, không bao giờ bắt lại điều chỉnh về sau. CHỈ
-  // mở rộng PHẠM VI QUÉT (WHERE), KHÔNG lùi watermark LƯU LẠI (vẫn tiến
-  // bình thường theo updatedCol lớn nhất của dòng đã quét — xem
-  // jobs/runSync.js:runTableJob(), rawMaxUpdatedAt chỉ tăng). 0 (mặc định)
-  // = hành vi cũ, không đổi gì — chỉ job nào admin chủ động đặt > 0 mới bị
-  // ảnh hưởng. upsertReportFacts() là MERGE idempotent nên quét lại dòng
-  // đã có không tạo trùng/sai, chỉ tốn thêm thời gian quét N ngày/lượt.
-  const lookbackDays = Number(job.RescanLookbackDays) || 0;
-  const scanFloor = floorToDay(lastSyncedAt);
-  const scanFrom = lookbackDays > 0
-    ? new Date(scanFloor.getTime() - lookbackDays * 24 * 60 * 60 * 1000)
-    : scanFloor;
   const params = { lastSyncedAt: scanFrom };
   let paginationClause = '';
   if (pagination) {
@@ -199,4 +219,4 @@ function transformRow(job, meta, row) {
   };
 }
 
-module.exports = { extractTable, transformRow, normalizeEventDate };
+module.exports = { extractTable, transformRow, normalizeEventDate, computeScanFrom };

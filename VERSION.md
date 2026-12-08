@@ -52,6 +52,34 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.38 — Sửa lỗi THẬT: job "Lịch sử" (DSMART16_EOM) kẹt ở watermark nhiều ngày liền
+
+**Sự cố thật phát hiện qua người dùng báo cáo** — job "Doanh thu theo Mã
+hàng-Ngành hàng - Lịch sử (DSMART16_EOM)" (domain `doanhthu_sku_nganhhang`)
+đứng yên ở watermark `2020-04-02` suốt nhiều ngày liền, log cho thấy 1
+lượt chạy giữ khoá sp_getapplock liên tục 6+ tiếng trước khi thất bại vì
+`ECONNRESET` khi trích xuất lô dữ liệu ở OFFSET lớn.
+
+**Nguyên nhân**: VIEW Lịch sử gộp UNION ALL ~93 bảng lưu trữ (không có
+index hỗ trợ ORDER BY/OFFSET) — job đọc theo lô 5.000 dòng bằng
+OFFSET/FETCH, nhưng vị trí `offset` TRƯỚC ĐÂY chỉ tồn tại trong bộ nhớ 1
+lượt chạy, KHÔNG lưu lại — mỗi lượt chạy đêm sau (cron `0 3 * * *`) phải
+bắt đầu lại từ offset=0, quét lại phần ĐÃ XONG của cùng cửa sổ (vô hại
+nhưng rất tốn thời gian trên VIEW nặng này) rồi mới tới dữ liệu MỚI — nếu
+lại gặp lỗi mạng ở gần cùng vị trí (khả năng cao, do phải làm lại y hệt
+khối lượng việc mỗi lần), job gần như không bao giờ tiến xa hơn được.
+
+**Khắc phục**: `etl.SyncState` thêm 2 cột `LastOffset`/`LastOffsetWindowStart`
+— lưu lại CHÍNH XÁC vị trí đã quét xong của lượt chạy gần nhất; lượt chạy
+sau tiếp tục ĐÚNG chỗ đó (lùi lại 1 lô để an toàn, phòng dữ liệu nguồn
+điều chỉnh muộn) thay vì quét lại từ đầu — áp dụng cho MỌI job Type='table'
+đọc theo OFFSET trong hệ thống, không chỉ domain này. Có xử lý phòng hờ
+nếu lỡ `git pull`/restart trước khi chạy schema mới (không làm sập các
+job đồng bộ khác).
+
+**CÓ ĐỔI SCHEMA** (`etl-db/schema.sql` — 2 cột mới `etl.SyncState.LastOffset`/
+`LastOffsetWindowStart`, AN TOÀN/additive, không ảnh hưởng job nào khác).
+
 ## 12.37 — Báo cáo "Doanh thu MTD theo kế hoạch": tách doanh thu "B2B trong lẻ"
 
 **Theo yêu cầu người dùng** — 1 số mã hàng bán qua quầy bán lẻ nhưng thực
