@@ -539,17 +539,34 @@ function shortenSheetName(rawName) {
   return `${name.slice(0, headLen)}…${name.slice(-tailLen)}`;
 }
 
-// sheets: [{ definition, rows, sheetName? }] — xuất NHIỀU báo cáo thành 1
-// file .xlsx, mỗi báo cáo 1 sheet riêng (dùng cho "Xuất Excel" ở Dashboard —
-// xem routes/dashboards.js). sheetName sau khi rút ngắn (xem
+// sheets: [{ definition, rows, sheetName?, chartImages? }] — xuất NHIỀU báo
+// cáo thành 1 file .xlsx, mỗi báo cáo 1 sheet riêng (dùng cho "Xuất Excel" ở
+// Dashboard — xem routes/dashboards.js). sheetName sau khi rút ngắn (xem
 // shortenSheetName()) vẫn trùng nhau (2 tiêu đề gốc khác nhau nhưng cùng 18
 // ký tự đầu + 12 ký tự cuối) thì đánh số hậu tố (2), (3)... để đảm bảo duy
 // nhất, tương tự cách Excel tự xử lý khi người dùng copy sheet trùng tên.
+//
+// chartImages (TUỲ CHỌN, bản 12.35, theo yêu cầu người dùng — "Báo cáo
+// chân dung khách hàng" sheet "So sánh Thẻ/App/Vãng lai" có biểu đồ TRÊN
+// WEB nhưng xuất Excel gộp nhiều sheet chỉ ra bảng số) — mảng ảnh (xem
+// lib/chartImage.js), nếu KHAI, thêm NGAY 1 sheet ảnh liền SAU sheet dữ
+// liệu tương ứng (mirror addChartImagesSheet() đã dùng ở
+// exportExcelWithChartSheet() bên dưới, chỉ khác là chèn NGAY SAU từng
+// sheet trong vòng lặp thay vì CUỐI CÙNG 1 sheet duy nhất). Entry KHÔNG
+// khai chartImages -> hành vi CŨ giữ nguyên y hệt (mọi lời gọi hiện có —
+// BRG Weekly Post/Push Sale/3 sheet khác của Chân dung khách hàng — không
+// cần sửa gì).
 async function exportMultiSheetExcel(sheets) {
   const workbook = new ExcelJS.Workbook();
   const usedNames = new Set();
-  for (const s of sheets) {
-    const shortened = shortenSheetName(s.sheetName || s.definition.title);
+  // pickUniqueName — tách riêng vòng lặp đánh số hậu tố (2)/(3)... DÙNG
+  // CHUNG cho CẢ sheet dữ liệu lẫn sheet ảnh biểu đồ (SỬA theo review độc
+  // lập: bản đầu chỉ thêm tên sheet DỮ LIỆU vào `usedNames`, bỏ sót tên
+  // sheet ẢNH `${name} - Biểu đồ}` — nếu 1 sheet KHÁC trong CÙNG lượt xuất
+  // rút gọn trùng đúng chuỗi đó, ExcelJS ném lỗi "duplicate worksheet name"
+  // làm hỏng CẢ file xuất, không chỉ riêng 2 sheet đụng tên).
+  function pickUniqueName(rawName) {
+    const shortened = shortenSheetName(rawName);
     let name = shortened;
     let suffix = 2;
     while (usedNames.has(name)) {
@@ -557,7 +574,15 @@ async function exportMultiSheetExcel(sheets) {
       suffix += 1;
     }
     usedNames.add(name);
+    return name;
+  }
+
+  for (const s of sheets) {
+    const name = pickUniqueName(s.sheetName || s.definition.title);
     addReportSheet(workbook, s.definition, s.rows, name);
+    if (s.chartImages && s.chartImages.length) {
+      addChartImagesSheet(workbook, s.chartImages, pickUniqueName(`${name} - Biểu đồ`));
+    }
   }
   return workbook.xlsx.writeBuffer();
 }

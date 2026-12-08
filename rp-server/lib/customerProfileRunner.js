@@ -12,7 +12,10 @@
 const { sql, getPool } = require('../db');
 const { resolveStoreScopeStkIds, loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
-const { loadTransactionsInRange, loadCustomerSummary, resolveCustomerIdentity, loadAppUsageFlagByCardIds } = require('./customerProfileCore');
+const {
+  loadTransactionsInRange, loadCustomerSummary, resolveCustomerIdentity, loadAppUsageFlagByCardIds,
+  KENH_VANG_LAI, KENH_APP, KENH_THE, classifyKenh
+} = require('./customerProfileCore');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 
@@ -43,9 +46,19 @@ function stkFilterOf(filterValues) {
 }
 
 // ---- Sheet "Chi tiết" (từng bill, PHẲNG) ----
+// Cột "Kênh" (bản 12.35, theo yêu cầu người dùng — xem báo cáo xuất Excel
+// sheet "So sánh Thẻ/App/Vãng lai" chỉ có số TỔNG HỢP theo tuần, không
+// biết ĐƯỢC TỪNG bill/khách hàng cụ thể nào thuộc nhóm nào) — thêm cột
+// "Kênh" (Dùng thẻ/Dùng App/Khách vãng lai, xem classifyKenh() ở
+// customerProfileCore.js) VÀO ĐÚNG sheet "Chi tiết" đã có (không tạo sheet
+// mới) + GIỮ LẠI bill "Khách vãng lai" (TRƯỚC ĐÂY sheet này dùng
+// requireCardId=true mặc định, loại hẳn bill không gắn thẻ — nay truyền
+// false để hiện ĐỦ cả 3 nhóm, khớp đúng nhu cầu "biết được" của người
+// dùng).
 function chiTietColumns() {
   return [
     { key: 'stt', label: 'TT' },
+    { key: 'kenh', label: 'Kênh' },
     { key: 'maKhachHang', label: 'Mã khách hàng' },
     { key: 'maThe', label: 'Mã thẻ' },
     { key: 'tenKhachHang', label: 'Tên khách hàng' },
@@ -64,29 +77,41 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
   if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], periodLabel: buildPeriodLabel(from, to) };
 
   const dwhPool = await getPool('DWH');
+  // requireCardId=false (tham số thứ 6, bản 12.35) — GIỮ LẠI bill "Khách
+  // vãng lai" (CardId rỗng) để cột "Kênh" hiện ĐỦ cả 3 nhóm — xem chú thích
+  // loadTransactionsInRange() ở customerProfileCore.js.
   const [transactions, diemMapping] = await Promise.all([
-    loadTransactionsInRange(dwhPool, from, to, scopeStkIds, stkFilterOf(filterValues)),
+    loadTransactionsInRange(dwhPool, from, to, scopeStkIds, stkFilterOf(filterValues), false),
     loadDiemStkMapping()
   ]);
   const stkIdLookup = buildStkIdLookup(diemMapping);
-  const customerInfoMap = await loadCustomerInfoByCardIds(dwhPool, transactions.map(t => t.cardId));
+  const cardIds = transactions.map(t => t.cardId).filter(Boolean);
+  const [customerInfoMap, appFlagMap] = await Promise.all([
+    loadCustomerInfoByCardIds(dwhPool, cardIds),
+    loadAppUsageFlagByCardIds(dwhPool, cardIds)
+  ]);
 
   const rows = transactions.map(t => {
-    const info = customerInfoMap.get(t.cardId);
-    // resolveCustomerIdentity() DÙNG CHUNG với sheet "Tổng hợp"
-    // (customerProfileCore.js:aggregateByCustomer) — bản 12.14, theo yêu
-    // cầu người dùng: trước đây Chi tiết tự để maKhachHang=null khi chưa
-    // tra được danh tính, còn Tổng hợp lại tạm dùng CardId, gây hiểu nhầm
-    // là 2 hành vi khác nhau/lỗi khi người dùng đối chiếu 2 sheet — gộp về
-    // 1 hàm DUY NHẤT (thay vì lặp lại tay ở cả 2 nơi) để tránh lệch lại
-    // lần nữa nếu quy tắc fallback đổi trong tương lai.
     const stkInfo = t.stkId ? stkIdLookup.get(t.stkId) : null;
-    const { custId: maKhachHang, tenKhachHang, soDienThoai } = resolveCustomerIdentity(info, t.cardId);
+    // Bill "Khách vãng lai" (t.cardId rỗng) — KHÔNG qua resolveCustomerIdentity()
+    // (hàm đó dành cho "CÓ thẻ nhưng chưa tra được danh tính", fallback ra
+    // UNKNOWN_LABEL "(Chưa xác định)" — DÙNG NHẦM cho vãng lai sẽ lẫn lộn 2
+    // lý do trống khác hẳn nhau: "chưa đồng bộ xong" vs "vốn dĩ không có
+    // thẻ") — gán thẳng nhãn "Khách vãng lai" riêng, rõ ràng không nhầm.
+    // "Tên khách hàng" dòng vãng lai — CHUỖI LITERAL RIÊNG (KHÔNG dùng lại
+    // KENH_VANG_LAI, SỬA theo review độc lập: hằng số đó đúng nghĩa cho cột
+    // "Kênh", dùng CHUNG cho cả "Tên khách hàng" sẽ vô tình ghép chung 2
+    // cột khác hẳn nhau — đổi câu chữ cột Kênh sau này sẽ âm thầm đổi luôn
+    // "Tên khách hàng" dù không ai đụng tới logic tên).
+    const identity = t.cardId
+      ? resolveCustomerIdentity(customerInfoMap.get(t.cardId), t.cardId)
+      : { custId: null, tenKhachHang: 'Khách vãng lai', soDienThoai: null };
     return {
-      maKhachHang,
+      kenh: classifyKenh(t.cardId, appFlagMap),
+      maKhachHang: identity.custId,
       maThe: t.cardId,
-      tenKhachHang,
-      soDienThoai,
+      tenKhachHang: identity.tenKhachHang,
+      soDienThoai: identity.soDienThoai,
       sieuThi: t.stkId ? (stkInfo ? stkInfo.tenSieuThi || `${t.stkId} (chưa khai tên)` : `${t.stkId} (chưa khai tên)`) : null,
       ngayGiaoDich: formatDateOnly(t.eventDate),
       soChungTu: t.transNum,
@@ -107,6 +132,11 @@ function tongHopColumns() {
     { key: 'maThe', label: 'Mã thẻ' },
     { key: 'tenKhachHang', label: 'Tên khách hàng' },
     { key: 'soDienThoai', label: 'Số điện thoại' },
+    // "Kênh" (bản 12.35) — Dùng App/Dùng thẻ, xem customerProfileCore.js:
+    // loadCustomerSummary() — sheet "Tổng hợp"/"Hạng - X" chỉ gồm khách CÓ
+    // thẻ (requireCardId mặc định true), KHÔNG có giá trị "Khách vãng lai"
+    // ở cột này (khác sheet "Chi tiết").
+    { key: 'kenh', label: 'Kênh' },
     { key: 'sieuThiChinh', label: 'Siêu thị mua chính' },
     { key: 'soSieuThiDaMua', label: 'Số siêu thị đã mua' },
     { key: 'nganhHangMuaNhieuNhat', label: 'Ngành hàng mua nhiều nhất' },
@@ -281,18 +311,27 @@ async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
 }
 
 // ---- Sheet động "Hạng - <Id>" ----
+// Kenh (bản 12.35, theo yêu cầu người dùng — thêm điều kiện lọc Hạng theo
+// "Dùng App"/"Chỉ dùng thẻ") — 'App' chỉ khớp row.kenh === KENH_APP, 'The'
+// chỉ khớp row.kenh === KENH_THE, NULL = không giới hạn (hành vi CŨ, mọi
+// Hạng đã tạo trước bản 12.35 đều có Kenh=NULL, không đổi gì). KHÔNG có
+// giá trị khớp KENH_VANG_LAI — sheet "Tổng hợp"/"Hạng-X" vốn đã loại bỏ
+// khách vãng lai từ khi tải dữ liệu (xem loadCustomerSummary()), "row.kenh"
+// không bao giờ là KENH_VANG_LAI ở đây.
 function matchesTier(row, tier) {
   if (tier.DoanhSoMin !== null && row.doanhSo < tier.DoanhSoMin) return false;
   if (tier.DoanhSoMax !== null && row.doanhSo > tier.DoanhSoMax) return false;
   if (tier.SoBillMin !== null && row.soBill < tier.SoBillMin) return false;
   if (tier.SoBillMax !== null && row.soBill > tier.SoBillMax) return false;
+  if (tier.Kenh === 'App' && row.kenh !== KENH_APP) return false;
+  if (tier.Kenh === 'The' && row.kenh !== KENH_THE) return false;
   return true;
 }
 
 async function loadTierById(tierId) {
   const pool = await getPool('DWH');
   const result = await pool.request().input('id', sql.Int, tierId)
-    .query('SELECT Id, Name, DoanhSoMin, DoanhSoMax, SoBillMin, SoBillMax FROM dwh.CustomerTiers WHERE Id = @id AND IsActive = 1');
+    .query('SELECT Id, Name, DoanhSoMin, DoanhSoMax, SoBillMin, SoBillMax, Kenh FROM dwh.CustomerTiers WHERE Id = @id AND IsActive = 1');
   return result.recordset[0] || null;
 }
 
@@ -351,8 +390,37 @@ async function runCustomerProfileReport(definition, filterValues, pagination) {
   return runCustomerProfileChiTiet(definition, filterValues, pagination);
 }
 
+// buildSoSanhTheAppChartImages (bản 12.35, theo yêu cầu người dùng — biểu
+// đồ trên web (visualizationBySheet, bản 12.34) KHÔNG tự nhúng vào file
+// Excel xuất ra, "Xuất Excel gộp tất cả sheet" chỉ có bảng số) — mirror
+// ĐÚNG cơ chế ảnh tĩnh đã có ở lib/khachHangTuanRunner.js:buildChartImages()
+// (xem lib/chartImage.js) — KHÔNG có hàm vẽ biểu đồ ĐƯỜNG sẵn, dùng TẠM
+// biểu đồ CỘT NHÓM (renderGroupedBarChart, cùng 1 hàm vẽ) thay cho đường —
+// mỗi TUẦN 1 nhóm cột, 3 cột con Thẻ/App/Vãng lai — đủ thể hiện đúng số
+// liệu so sánh, không cần viết thêm 1 hàm vẽ đường riêng cho đúng 1 chỗ
+// dùng. Bỏ qua dòng "Tổng" (__isSubtotal, mirror cách ReportChart.jsx bỏ
+// qua dòng này trên web — lẫn vào biểu đồ sẽ làm méo trục).
+function buildSoSanhTheAppChartImages(rows) {
+  const { renderGroupedBarChart } = require('./chartImage');
+  const weekRows = (rows || []).filter(r => !r.__isSubtotal);
+  if (!weekRows.length) return [];
+  const seriesDef = [
+    { key: 'the', label: 'Dùng thẻ', color: '#1c7566' },
+    { key: 'app', label: 'Dùng App', color: '#c0622a' },
+    { key: 'vangLai', label: 'Khách vãng lai', color: '#3a6ea5' }
+  ];
+  const categories = weekRows.map(r => ({
+    label: r.tuan,
+    values: { the: r.doanhSoThe, app: r.doanhSoApp, vangLai: r.doanhSoVangLai }
+  }));
+  return [{
+    name: 'Biểu đồ',
+    buffer: renderGroupedBarChart({ title: 'Doanh số theo Thẻ/App/Vãng lai (theo tuần)', categories, series: seriesDef, width: 1100 })
+  }];
+}
+
 module.exports = {
   runCustomerProfileReport, listCustomerProfileSheetOptions, CUSTOMER_PROFILE_DEFAULT_SHEET,
   runCustomerProfileChiTiet, runCustomerProfileTongHop, runCustomerProfileTier, runCustomerProfileSoSanh,
-  SO_SANH_REVENUE_FIELDS
+  SO_SANH_REVENUE_FIELDS, buildSoSanhTheAppChartImages
 };

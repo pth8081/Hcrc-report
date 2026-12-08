@@ -752,9 +752,20 @@ GO
 -- 4 cột ngưỡng (DoanhSoMin/Max, SoBillMin/Max) ĐỀU cho phép NULL = "không
 -- giới hạn" — mirror ĐÚNG ngữ nghĩa filter 'numberMin'/'numberMax' đã dùng ở
 -- các báo cáo khác (xem rp-server/scripts/seedTonKhoChiTietReport.js) — CHỈ
--- khai Min = "lớn hơn X", chỉ Max = "nhỏ hơn Y", khai CẢ 2 = "trong khoảng".
--- KHÔNG xây bộ máy điều kiện/toán tử tổng quát — đúng 2 chỉ số (Doanh số/Số
--- bill) này là đủ theo yêu cầu người dùng ban đầu.
+-- khai Min = "từ X" (BAO GỒM đúng giá trị X — khách Doanh số = X VẪN khớp,
+-- xem matchesTier() ở lib/customerProfileRunner.js: `row.doanhSo <
+-- tier.DoanhSoMin` mới bị loại, nghĩa là >= Min thì khớp), chỉ Max = "đến Y"
+-- (tương tự, BAO GỒM đúng Y), khai CẢ 2 = "từ...đến...". KHÔNG xây bộ máy
+-- điều kiện/toán tử tổng quát — đúng 2 chỉ số (Doanh số/Số bill) + Kenh
+-- (bản 12.35, xem dưới) là đủ theo yêu cầu người dùng.
+--
+-- Kenh (bản 12.35, theo yêu cầu người dùng — lọc Hạng theo "Dùng App"/"Chỉ
+-- dùng thẻ") — NULL = không giới hạn kênh (hành vi CŨ, mọi hạng tạo trước
+-- bản này đều NULL); 'App' = CHỈ khớp khách hàng có ÍT NHẤT 1 bill qua App
+-- trong kỳ; 'The' = CHỈ khớp khách hàng CÒN LẠI (có thẻ, không bill nào qua
+-- App). KHÔNG có giá trị khớp "Khách vãng lai" — sheet "Tổng hợp"/"Hạng-X"
+-- vốn đã loại bỏ khách không có thẻ từ khi tải dữ liệu (requireCardId mặc
+-- định true, xem lib/customerProfileCore.js:loadTransactionsInRange()).
 IF OBJECT_ID('dwh.CustomerTiers', 'U') IS NULL
 BEGIN
     CREATE TABLE dwh.CustomerTiers (
@@ -764,6 +775,7 @@ BEGIN
         DoanhSoMax   DECIMAL(18,2) NULL,
         SoBillMin    INT           NULL,
         SoBillMax    INT           NULL,
+        Kenh         NVARCHAR(10)  NULL CONSTRAINT CK_CustomerTiers_Kenh CHECK (Kenh IN ('App', 'The')),
         -- Thứ tự hiển thị danh sách + thứ tự sheet "Hạng - X" trong báo cáo.
         SortOrder    INT           NOT NULL DEFAULT 0,
         IsActive     BIT           NOT NULL DEFAULT 1,
@@ -772,5 +784,14 @@ BEGIN
         UpdatedAt    DATETIME2(3)  NULL,
         UpdatedBy    NVARCHAR(50)  NULL
     );
+END
+GO
+
+-- Nâng cấp từ bản TRƯỚC 12.35 (bảng đã tồn tại nhưng thiếu cột Kenh) — an
+-- toàn chạy lại nhiều lần.
+IF COL_LENGTH('dwh.CustomerTiers', 'Kenh') IS NULL
+BEGIN
+    ALTER TABLE dwh.CustomerTiers ADD Kenh NVARCHAR(10) NULL
+        CONSTRAINT CK_CustomerTiers_Kenh CHECK (Kenh IN ('App', 'The'));
 END
 GO

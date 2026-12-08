@@ -52,6 +52,38 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.35 — Cột "Kênh" ở Chi tiết/Tổng hợp/Hạng + lọc Hạng theo Kênh + biểu đồ Excel
+
+**Theo yêu cầu người dùng** (sau khi xem thử file Excel xuất ra của bản
+12.34) — 3 việc:
+
+1. **Cột "Kênh"** (Dùng thẻ/Dùng App/Khách vãng lai, xem
+   `classifyKenh()` ở `lib/customerProfileCore.js`) thêm vào sheet "Chi
+   tiết" (per-BILL) — sheet này TỪ ĐÂY gồm CẢ bill "Khách vãng lai" (trước
+   đó chỉ có bill có thẻ, mirror cách sheet "So sánh Thẻ/App/Vãng lai" bản
+   12.34 đã làm — `loadTransactionsInRange()` truyền `requireCardId=false`).
+   Sheet "Tổng hợp"/"Hạng - X" cũng thêm cột "Kênh" (chỉ Dùng App/Dùng thẻ
+   — không có Vãng lai, vì 2 sheet này vốn chỉ gồm khách CÓ thẻ).
+2. **Lọc "Hạng khách hàng" theo Kênh** — `dwh.CustomerTiers` thêm cột
+   `Kenh` (NULL/'App'/'The') — admin chọn qua etl-admin, 1 Hạng có thể yêu
+   cầu CHỈ khách "Dùng App" hoặc CHỈ "Dùng thẻ" (ngoài ngưỡng Doanh số/Số
+   bill cũ). **CÓ ĐỔI SCHEMA** (`dwh/schema.sql`).
+   - **Sửa nhãn "từ"/"đến"** (thay ">"/"<") cho ô ngưỡng Doanh số/Số bill —
+     logic khớp (`matchesTier()`) THỰC RA đã LUÔN bao gồm đúng giá trị
+     biên từ trước (`row.doanhSo < tier.DoanhSoMin` mới bị loại, nghĩa là
+     `>=` Min thì khớp) — chỉ CHỮ hiển thị gây hiểu nhầm là loại trừ biên,
+     KHÔNG có lỗi logic nào cần sửa, chỉ cần sửa nhãn.
+3. **Nhúng biểu đồ ảnh vào Excel xuất ra** — sheet "So sánh Thẻ/App/Vãng
+   lai" có biểu đồ TRÊN WEB (bản 12.34) nhưng "Xuất Excel gộp tất cả sheet"
+   trước đó chỉ ra bảng số — thêm 1 tab ảnh "... - Biểu đồ" (cột nhóm theo
+   tuần, mirror cơ chế đã có ở `lib/khachHangTuanRunner.js:buildChartImages()`
+   — KHÔNG có sẵn hàm vẽ biểu đồ đường, dùng TẠM biểu đồ cột nhóm) ngay
+   sau tab dữ liệu của sheet đó — `lib/exportExcel.js:exportMultiSheetExcel()`
+   thêm tham số `chartImages` TUỲ CHỌN mỗi sheet, không đổi hành vi báo cáo
+   nhiều sheet khác (BRG Weekly Post/Push Sale) không khai field này.
+
+Xem chi tiết đầy đủ ở `bc-chan-dung-khach-hang.md` mục 2.4/3.4/4.3.
+
 ## 12.34 — "Báo cáo chân dung khách hàng": sheet "So sánh Thẻ/App/Vãng lai" + biểu đồ
 
 **Theo yêu cầu người dùng** — thêm sheet MỚI ở báo cáo `bc-chan-dung-khach-hang`:

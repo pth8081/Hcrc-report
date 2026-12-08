@@ -2,17 +2,31 @@
 
 ## 1. Báo cáo này làm gì
 
-Phân tích khách hàng CÓ THẺ THÀNH VIÊN (Mã thẻ/CARD_ID) mua hàng bán lẻ,
-theo yêu cầu người dùng — gồm 2 sheet CỐ ĐỊNH + N sheet ĐỘNG theo "Hạng
-khách hàng" (etl-admin tự định nghĩa, xem mục 2.3):
+Phân tích khách hàng mua hàng bán lẻ — theo yêu cầu người dùng — gồm 3
+sheet CỐ ĐỊNH ("Chi tiết"/"Tổng hợp"/"So sánh Thẻ/App/Vãng lai", bản 12.34)
++ N sheet ĐỘNG theo "Hạng khách hàng" (etl-admin tự định nghĩa, xem mục
+2.4):
 
-- **"Chi tiết"** — PHẲNG, 1 dòng/BILL trong khoảng ngày báo cáo: Mã khách
-  hàng, Mã thẻ, Tên khách hàng, Số điện thoại, Siêu thị, Ngày giao dịch,
-  Số chứng từ, Doanh số. Web giới hạn hiển thị ~200 dòng đầu (theo đúng
-  quy tắc giới hạn hiển thị chung của hệ thống — xem
+- **"Chi tiết"** — PHẲNG, 1 dòng/BILL trong khoảng ngày báo cáo: **Kênh**
+  (bản 12.35 — "Dùng thẻ"/"Dùng App"/"Khách vãng lai", xem `classifyKenh()`
+  ở `lib/customerProfileCore.js`), Mã khách hàng, Mã thẻ, Tên khách hàng,
+  Số điện thoại, Siêu thị, Ngày giao dịch, Số chứng từ, Doanh số. TỪ bản
+  12.35, sheet này GỒM CẢ bill "Khách vãng lai" (không gắn thẻ — TRƯỚC ĐÓ
+  chỉ gồm bill có thẻ) — bill vãng lai có Mã khách hàng/Mã thẻ/SĐT = trống,
+  Tên khách hàng = "Khách vãng lai". Web giới hạn hiển thị ~200 dòng đầu
+  (theo đúng quy tắc giới hạn hiển thị chung của hệ thống — xem
   `lib/reportCellFormat.js:applyDisplayCap`), "Xuất Excel" luôn đủ.
+  **Giới hạn "Khoảng ngày báo cáo" quá rộng** — CÙNG lý do đã ghi ở mục 2.5
+  cho sheet "So sánh Thẻ/App/Vãng lai" (sheet này TỪ bản 12.35 cũng đọc CẢ
+  bill vãng lai lẫn bill có thẻ, dùng CHUNG trần an toàn `SAFETY_CAP` —
+  chọn khoảng ngày QUÁ RỘNG có thể âm thầm cắt mất NGÀY CŨ NHẤT trong
+  khoảng đang xem) — "Chi tiết" thường xem theo ngày/vài ngày nên ít gặp
+  hơn, nhưng vẫn nên thu hẹp khoảng ngày nếu thấy thiếu dữ liệu ở biên.
 - **"Tổng hợp"** — 1 dòng/KHÁCH HÀNG (gộp TẤT CẢ thẻ của cùng 1 khách hàng
   — xem mục "Mã khách hàng vs Mã thẻ" bên dưới), các chỉ số kiểu RFM:
+  - **Kênh** (bản 12.35 — "Dùng App"/"Dùng thẻ", KHÔNG có "Khách vãng lai"
+    ở sheet này — xem mục 2.4) — khách hàng có ÍT NHẤT 1 bill qua App
+    trong kỳ (dù dùng nhiều thẻ) tính là "Dùng App".
   - Siêu thị mua chính (doanh số cao nhất trong kỳ) + Số siêu thị đã mua.
   - **Ngành hàng mua nhiều nhất trong kỳ** (bản 12.12 — doanh số cao nhất,
     hoà ngang nhau chọn tên ngành hàng xếp trước theo chữ cái — xem mục
@@ -29,10 +43,12 @@ khách hàng" (etl-admin tự định nghĩa, xem mục 2.3):
   - Số lần dùng voucher trong kỳ (đọc domain `voucher_thu_hoi` đã có sẵn).
 - **"Hạng - `<Tên hạng>`"** — ĐỘNG, 1 sheet/hạng ĐANG BẬT trong
   `dwh.CustomerTiers` (etl-admin → "Hạng khách hàng") — CÙNG cột/số liệu
-  với "Tổng hợp", CHỈ lọc thêm theo ngưỡng Doanh số/Số bill của đúng hạng
-  đó (Min/Max, để trống = không giới hạn phía đó). Thêm/sửa/xoá hạng ở
-  etl-admin → sheet trong báo cáo này tự cập nhật theo, KHÔNG cần sửa
-  code/chạy lại script seed.
+  với "Tổng hợp", CHỈ lọc thêm theo ngưỡng Doanh số/Số bill (từ/đến, BAO
+  GỒM đúng giá trị biên) VÀ/HOẶC Kênh (bản 12.35) của đúng hạng đó — xem
+  mục 2.4. Thêm/sửa/xoá hạng ở etl-admin → sheet trong báo cáo này tự cập
+  nhật theo, KHÔNG cần sửa code/chạy lại script seed.
+- **"So sánh Thẻ/App/Vãng lai"** (bản 12.34) — xu hướng doanh số THEO TUẦN,
+  xem mục 2.5.
 
 ## 2. Nguồn dữ liệu
 
@@ -135,7 +151,20 @@ Cũng có VIEW "Lịch sử" (DSMART16_EOM) — thêm JOIN CHÉO
 
 Admin tự thêm/sửa/xoá qua etl-admin → "Hạng khách hàng" (bản 12.6, xem
 VERSION.md mục đó) — Tên tuỳ ý + ngưỡng Doanh số/Số bill (Min/Max, để
-trống = không giới hạn phía đó).
+trống = không giới hạn phía đó). **Min/Max BAO GỒM đúng giá trị biên**
+("từ X đến Y", xem `matchesTier()` ở `lib/customerProfileRunner.js`) — nhãn
+hiển thị "từ"/"đến" (SỬA bản 12.35, trước đó hiện ">"/"<" gây hiểu NHẦM là
+loại trừ đúng giá trị biên, dù logic khớp vốn đã BAO GỒM từ đầu — CHỈ sửa
+chữ hiển thị, không đổi logic).
+
+**Cột "Kênh" (bản 12.35, theo yêu cầu người dùng)** — ngoài Doanh số/Số
+bill, mỗi Hạng còn lọc thêm được theo Kênh: "Dùng App" (khách có ÍT NHẤT 1
+bill qua App trong kỳ) / "Chỉ dùng thẻ" (có thẻ, không bill nào qua App) /
+để trống = không giới hạn kênh. KHÔNG có lựa chọn "Khách vãng lai" — sheet
+"Tổng hợp"/"Hạng - X" vốn chỉ gồm khách CÓ thẻ (xem mục 2.2), "vãng lai"
+không có danh tính để xếp vào 1 khách hàng cụ thể. Cột "Kênh" cũng hiện
+THÊM ở sheet "Tổng hợp"/"Hạng - X" (không chỉ dùng để lọc) để người xem
+biết trực tiếp từng khách hàng thuộc nhóm nào.
 
 ### 2.5. Sheet "So sánh Thẻ/App/Vãng lai" — domain `the_su_dung_app` (bản 12.34)
 
@@ -339,6 +368,54 @@ chỉ là domain `the_su_dung_app` chưa có dữ liệu (xem mục 2.5). Có th
 bước 26/27/35 (VIEW giao dịch + resync) TRƯỚC, bước 28-30 (nguồn App) SAU
 — không bắt buộc đúng thứ tự giữa 2 nhóm việc này, miễn trong nhóm giữ
 đúng thứ tự đã ghi.
+
+### 3.4. Bản 12.35 — Cột "Kênh" ở Chi tiết/Tổng hợp/Hạng + nhúng biểu đồ Excel
+
+Áp dụng khi server ĐÃ CHẠY bước 1-35 (báo cáo đã sống, đã có bản 12.34) —
+dựng server HOÀN TOÀN MỚI thì làm hết bước 1-35 trước rồi làm tiếp từ đây.
+
+⚠️ **CÓ ĐỔI SCHEMA CSDL** — `dwh.CustomerTiers` thêm cột `Kenh` — PHẢI chạy
+`dwh/schema.sql` TRƯỚC khi `git pull`/restart code mới (đúng thứ tự BẮT
+BUỘC — sai thứ tự gây lỗi "Invalid column name 'Kenh'" ngay khi mở trang
+"Hạng khách hàng"/báo cáo "Tổng hợp", giống sự cố bản 12.25 đã rút kinh
+nghiệm).
+
+| # | Việc | Ai làm |
+|---|---|---|
+| 36 | Chạy `dwh/schema.sql` trên `HCRC_DWH` — thêm cột `Kenh` cho `dwh.CustomerTiers` (idempotent, an toàn chạy lại) — **TRƯỚC bước 37** | DBA |
+| 37 | `git pull origin main` | IT/Dev |
+| 38 | `pm2 restart hcrc-rp-server` (nạp `lib/customerProfileCore.js`/`lib/customerProfileRunner.js`/`lib/exportExcel.js`/`routes/reports.js` đã sửa) | IT/Dev |
+| 39 | `pm2 restart hcrc-etl` (nạp `routes/admin/customerTiers.js` đã sửa) | IT/Dev |
+| 40 | `cd etl-admin && npm install && npm run build`, deploy bản build mới (trang "Hạng khách hàng" có thêm ô "Kênh" + đổi nhãn "từ"/"đến") | IT/Dev |
+
+**KHÔNG cần** chạy lại `rp-server/scripts/seedKhachHangChanDungReport.js`
+(không đổi `DefinitionJson`, chỉ đổi cột/logic trong code runner).
+
+### 4.3. Kiểm tra bản 12.35
+
+1. Mở sheet "Chi tiết" — phải thấy cột "Kênh" đầu tiên (sau "TT"), có ĐỦ 3
+   giá trị "Dùng thẻ"/"Dùng App"/"Khách vãng lai" (nếu đã có dữ liệu App/
+   vãng lai — xem mục 3.3). Dòng "Khách vãng lai" có Mã khách hàng/Mã thẻ/
+   SĐT trống, Tên khách hàng = "Khách vãng lai" (KHÔNG phải "(Chưa xác
+   định)" — 2 nhãn khác nhau, tránh nhầm "vãng lai thật" với "có thẻ nhưng
+   chưa tra được danh tính" — xem `runCustomerProfileChiTiet()` ở
+   `lib/customerProfileRunner.js`).
+2. Mở sheet "Tổng hợp" — phải thấy cột "Kênh" (chỉ "Dùng App"/"Dùng thẻ",
+   KHÔNG có "Khách vãng lai" ở sheet này).
+3. etl-admin → "Hạng khách hàng" → "Sửa" 1 hạng bất kỳ — ô Doanh số/Số bill
+   đổi nhãn "từ"/"đến" (không còn ">"/"<"), có thêm ô chọn "Kênh". Tạo thử
+   1 hạng CHỈ chọn Kênh = "Dùng App" (không khai Doanh số/Số bill nào) —
+   PHẢI lưu được (trước đây bắt buộc có ít nhất 1 ngưỡng).
+4. Mở sheet "Hạng - `<tên hạng vừa tạo>`" trong báo cáo — MỌI dòng đều có
+   cột "Kênh" = "Dùng App", không dòng nào "Dùng thẻ" lọt vào.
+5. Đối chiếu dấu "=": tạo 1 hạng "Doanh số từ 3.000.000" (chỉ khai Min),
+   tìm 1 khách hàng có Doanh số ĐÚNG BẰNG 3.000.000 trong kỳ đang xem —
+   PHẢI xuất hiện trong sheet "Hạng" đó (không bị loại).
+6. "Xuất Excel gộp tất cả sheet" báo cáo "Chân dung khách hàng" — mở file
+   ra, PHẢI thấy 1 tab MỚI tên "So sánh Thẻ-App-Vãng lai - Biểu đồ" (ngay
+   sau tab dữ liệu "So sánh Thẻ-App-Vãng lai") chứa 1 ảnh biểu đồ cột nhóm
+   (Thẻ/App/Vãng lai theo tuần) — 4 sheet còn lại (Chi tiết/Tổng hợp/
+   Hạng-X) KHÔNG có tab biểu đồ nào thêm (không đổi gì).
 
 ## 4. Cách kiểm tra sau khi triển khai xong
 

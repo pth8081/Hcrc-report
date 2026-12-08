@@ -53,6 +53,27 @@ const IN_BATCH_SIZE = 400;
 // lệ ngay trong CÙNG 1 file).
 const UNKNOWN_LABEL = '(Chưa xác định)';
 
+// KENH_VANG_LAI/KENH_APP/KENH_THE (bản 12.35, theo yêu cầu người dùng —
+// thêm cột "Kênh" vào sheet "Chi tiết" để biết TỪNG BILL thuộc nhóm nào,
+// KHÁC sheet "So sánh Thẻ/App/Vãng lai" (bản 12.34) vốn chỉ có số TỔNG HỢP
+// theo tuần, không xem được chi tiết từng bill) — export CHUNG 3 nhãn này
+// để KHÔNG lặp lại chuỗi literal rải rác nhiều nơi (customerProfileRunner.js
+// dùng cho CẢ chiTietColumns() lẫn soSanhColumns(), tránh gõ sai chính tả
+// lệch nhau giữa 2 sheet).
+const KENH_VANG_LAI = 'Khách vãng lai';
+const KENH_APP = 'Dùng App';
+const KENH_THE = 'Dùng thẻ';
+
+// classifyKenh(cardId, appFlagMap) — PHÂN LOẠI 1 bill vào ĐÚNG 1 trong 3
+// kênh trên, LOẠI TRỪ LẪN NHAU — cardId rỗng = vãng lai (không thẻ); có
+// cardId + đánh dấu "Có" ở domain `the_su_dung_app` (appFlagMap, xem
+// loadAppUsageFlagByCardIds() bên dưới) = Dùng App; có cardId còn lại =
+// Dùng thẻ (có thẻ, chưa ghi nhận dùng app).
+function classifyKenh(cardId, appFlagMap) {
+  if (!cardId) return KENH_VANG_LAI;
+  return appFlagMap.get(cardId) ? KENH_APP : KENH_THE;
+}
+
 // resolveCustomerIdentity(info, cardId) — DÙNG CHUNG cho CẢ 2 sheet "Chi
 // tiết" (customerProfileRunner.js) VÀ "Tổng hợp" (aggregateByCustomer()
 // ngay dưới đây) — review phát hiện: trước đó 2 nơi tự lặp lại Y HỆT 3
@@ -344,7 +365,17 @@ function favoriteDeptFromCards(cardIds, deptSalesMap) {
 // CardId KHÔNG tra được danh tính (customerInfoMap thiếu, vd thẻ mới chưa
 // kịp đồng bộ snapshot tuần) -> GOM TẠM theo CHÍNH CardId đó (coi như
 // CustId = CardId, TenKhachHang/SoDienThoai = null) — KHÔNG bỏ sót dòng.
-function aggregateByCustomer(transactions, customerInfoMap) {
+// appFlagMap (TUỲ CHỌN, bản 12.35, theo yêu cầu người dùng — thêm cột
+// "Kênh" vào sheet "Tổng hợp"/"Hạng - X" + điều kiện lọc "Kênh" cho Hạng)
+// — KHÔNG khai -> hành vi CŨ giữ nguyên y hệt (acc.coDungApp luôn false —
+// xem loadCustomerSummary() CHỈ truyền tham số này cho "kỳ" (transactions),
+// KHÔNG cho "kỳ trước" (prevTransactions, chỉ cần doanhSoKyTruoc, không cần
+// phân loại Kênh của kỳ trước)). 1 khách hàng CÓ ÍT NHẤT 1 bill (trong CÓ
+// THỂ NHIỀU thẻ) được đánh dấu "Có dùng app" trong kỳ -> coi là "Dùng App"
+// (xem classifyKenh() — mirror ĐÚNG quy tắc đã dùng cho sheet "So sánh
+// Thẻ/App/Vãng lai", người dùng xác nhận qua AskUserQuestion: "Có ít nhất
+// 1 bill qua App trong kỳ -> Dùng App").
+function aggregateByCustomer(transactions, customerInfoMap, appFlagMap) {
   const byCustId = new Map();
   for (const t of transactions) {
     const info = customerInfoMap.get(t.cardId);
@@ -354,7 +385,7 @@ function aggregateByCustomer(transactions, customerInfoMap) {
       acc = {
         custId, cardIds: new Set(), soBill: 0, doanhSo: 0, loiNhuan: 0,
         byStore: new Map(), lastCardId: null, lastCardDate: null,
-        tenKhachHang, soDienThoai
+        tenKhachHang, soDienThoai, coDungApp: false
       };
       byCustId.set(custId, acc);
     }
@@ -363,6 +394,7 @@ function aggregateByCustomer(transactions, customerInfoMap) {
     acc.doanhSo += t.doanhSo;
     acc.loiNhuan += t.loiNhuan;
     acc.byStore.set(t.stkId, (acc.byStore.get(t.stkId) || 0) + t.doanhSo);
+    if (appFlagMap && appFlagMap.get(t.cardId)) acc.coDungApp = true;
     // "Mã thẻ" hiển thị — thẻ có giao dịch GẦN NHẤT trong kỳ (lựa chọn đơn
     // giản nhất khi 1 khách hàng dùng nhiều thẻ, xem chú thích đầu file).
     if (!acc.lastCardDate || t.eventDate > acc.lastCardDate) {
@@ -388,9 +420,16 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
   const stkIdLookup = buildStkIdLookup(diemMapping);
 
   const allCardIds = [...new Set([...transactions, ...prevTransactions].map(t => t.cardId))];
-  const customerInfoMap = await loadCustomerInfoByCardIds(dwhPool, allCardIds);
+  // appFlagMap (bản 12.35) — CHỈ cần cardIds của KỲ ĐANG XEM (transactions),
+  // không cần cardIds của kỳ trước (prevTransactions chỉ dùng tính
+  // doanhSoKyTruoc, không có cột "Kênh" riêng) — xem chú thích
+  // aggregateByCustomer() ở trên.
+  const [customerInfoMap, appFlagMap] = await Promise.all([
+    loadCustomerInfoByCardIds(dwhPool, allCardIds),
+    loadAppUsageFlagByCardIds(dwhPool, transactions.map(t => t.cardId).filter(Boolean))
+  ]);
 
-  const summaryByCust = aggregateByCustomer(transactions, customerInfoMap);
+  const summaryByCust = aggregateByCustomer(transactions, customerInfoMap, appFlagMap);
   const prevByCust = aggregateByCustomer(prevTransactions, customerInfoMap);
 
   const allCustCardIds = [];
@@ -438,7 +477,13 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
       giaTriBillTrungBinh: divOrNull(acc.doanhSo, acc.soBill),
       doanhSoKyTruoc,
       phanTramTangGiam: pctOrNull(acc.doanhSo - doanhSoKyTruoc, doanhSoKyTruoc),
-      soLanDungVoucher: voucherMap.get(acc.custId) || 0
+      soLanDungVoucher: voucherMap.get(acc.custId) || 0,
+      // kenh (bản 12.35) — KHÔNG dùng classifyKenh() thẳng (hàm đó cần
+      // 1 CardId cụ thể + có thể trả KENH_VANG_LAI) — ở đây đã CHẮC CHẮN
+      // có thẻ (sheet "Tổng hợp"/"Hạng-X" loại bỏ khách vãng lai từ khi tải
+      // dữ liệu, requireCardId mặc định true), chỉ còn phân biệt App/Thẻ
+      // theo acc.coDungApp đã gộp SẴN qua MỌI cardId của khách hàng này.
+      kenh: acc.coDungApp ? KENH_APP : KENH_THE
     });
   }
   return rows;
@@ -447,5 +492,6 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
 module.exports = {
   TRANSACTION_DOMAIN, VOUCHER_DOMAIN, resolveCustomerIdentity,
   loadTransactionsInRange, loadCardTenure, loadVoucherUsageByCustId,
-  loadAppUsageFlagByCardIds, aggregateByCustomer, loadCustomerSummary
+  loadAppUsageFlagByCardIds, aggregateByCustomer, loadCustomerSummary,
+  KENH_VANG_LAI, KENH_APP, KENH_THE, classifyKenh
 };

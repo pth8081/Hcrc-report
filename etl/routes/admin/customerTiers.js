@@ -17,10 +17,14 @@ const { logAction } = require('../../lib/auditLog');
 
 const POOL = 'DWH_PROMO_IMPORTER';
 
-// Ít nhất 1 trong 4 ngưỡng phải khai — tránh lưu nhầm 1 "hạng" không có điều
-// kiện nào (khớp MỌI khách hàng), và Min phải <= Max khi cả 2 cùng khai cho
-// đúng 1 cặp — báo lỗi rõ ràng thay vì lưu 1 hạng không bao giờ khớp được
-// dòng nào (Min > Max => khoảng rỗng).
+// Ít nhất 1 trong 4 ngưỡng HOẶC kênh phải khai (bản 12.35 — trước đây BẮT
+// BUỘC ít nhất 1 trong 4 ngưỡng, giờ cho phép 1 hạng CHỈ lọc theo Kênh,
+// không kèm ngưỡng nào) — tránh lưu nhầm 1 "hạng" không có điều kiện nào
+// (khớp MỌI khách hàng), và Min phải <= Max khi cả 2 cùng khai cho đúng 1
+// cặp (LƯU Ý: Min/Max BAO GỒM đúng giá trị biên — "từ X đến Y", xem
+// rp-server/lib/customerProfileRunner.js:matchesTier()) — báo lỗi rõ ràng
+// thay vì lưu 1 hạng không bao giờ khớp được dòng nào (Min > Max => khoảng
+// rỗng).
 function validateTierBody(body) {
   const name = String(body?.name ?? '').trim();
   if (!name) return { error: 'Thiếu tên hạng' };
@@ -30,18 +34,24 @@ function validateTierBody(body) {
   const doanhSoMax = toNumOrNull(body.doanhSoMax);
   const soBillMin = toNumOrNull(body.soBillMin);
   const soBillMax = toNumOrNull(body.soBillMax);
+  // kenh (bản 12.35) — 'App'/'The'/rỗng (= không giới hạn, lưu NULL).
+  const kenhRaw = body.kenh;
+  const kenh = kenhRaw === 'App' || kenhRaw === 'The' ? kenhRaw : null;
+  if (kenhRaw && kenhRaw !== 'App' && kenhRaw !== 'The') {
+    return { error: 'Kênh không hợp lệ — chỉ nhận "App"/"The"/để trống' };
+  }
 
   for (const [label, v] of [['Doanh số min', doanhSoMin], ['Doanh số max', doanhSoMax], ['Số bill min', soBillMin], ['Số bill max', soBillMax]]) {
     if (v !== null && !Number.isFinite(v)) return { error: `${label} không phải số hợp lệ` };
   }
-  if (doanhSoMin === null && doanhSoMax === null && soBillMin === null && soBillMax === null) {
-    return { error: 'Phải khai ít nhất 1 ngưỡng (Doanh số hoặc Số bill) — hạng không có điều kiện nào sẽ khớp mọi khách hàng' };
+  if (doanhSoMin === null && doanhSoMax === null && soBillMin === null && soBillMax === null && kenh === null) {
+    return { error: 'Phải khai ít nhất 1 điều kiện (Doanh số, Số bill, hoặc Kênh) — hạng không có điều kiện nào sẽ khớp mọi khách hàng' };
   }
   if (doanhSoMin !== null && doanhSoMax !== null && doanhSoMin > doanhSoMax) {
-    return { error: 'Doanh số: giá trị "lớn hơn" phải nhỏ hơn hoặc bằng giá trị "nhỏ hơn"' };
+    return { error: 'Doanh số: giá trị "từ" phải nhỏ hơn hoặc bằng giá trị "đến"' };
   }
   if (soBillMin !== null && soBillMax !== null && soBillMin > soBillMax) {
-    return { error: 'Số bill: giá trị "lớn hơn" phải nhỏ hơn hoặc bằng giá trị "nhỏ hơn"' };
+    return { error: 'Số bill: giá trị "từ" phải nhỏ hơn hoặc bằng giá trị "đến"' };
   }
 
   return {
@@ -49,6 +59,7 @@ function validateTierBody(body) {
       name, doanhSoMin, doanhSoMax,
       soBillMin: soBillMin === null ? null : Math.trunc(soBillMin),
       soBillMax: soBillMax === null ? null : Math.trunc(soBillMax),
+      kenh,
       sortOrder: Number.isFinite(Number(body.sortOrder)) ? Math.trunc(Number(body.sortOrder)) : 0
     }
   };
@@ -62,14 +73,14 @@ router.get('/', async (req, res, next) => {
   try {
     const pool = await getPool(POOL);
     const result = await pool.request().query(`
-      SELECT Id, Name, DoanhSoMin, DoanhSoMax, SoBillMin, SoBillMax, SortOrder, IsActive,
+      SELECT Id, Name, DoanhSoMin, DoanhSoMax, SoBillMin, SoBillMax, Kenh, SortOrder, IsActive,
         CreatedAt, CreatedBy, UpdatedAt, UpdatedBy
       FROM dwh.CustomerTiers
       ORDER BY SortOrder, Name
     `);
     res.json(result.recordset.map(r => ({
       id: r.Id, name: r.Name, doanhSoMin: r.DoanhSoMin, doanhSoMax: r.DoanhSoMax,
-      soBillMin: r.SoBillMin, soBillMax: r.SoBillMax, sortOrder: r.SortOrder, isActive: !!r.IsActive,
+      soBillMin: r.SoBillMin, soBillMax: r.SoBillMax, kenh: r.Kenh, sortOrder: r.SortOrder, isActive: !!r.IsActive,
       createdAt: r.CreatedAt, createdBy: r.CreatedBy, updatedAt: r.UpdatedAt, updatedBy: r.UpdatedBy
     })));
   } catch (err) { next(err); }
@@ -87,12 +98,13 @@ router.post('/', async (req, res, next) => {
       .input('doanhSoMax', sql.Decimal(18, 2), value.doanhSoMax)
       .input('soBillMin', sql.Int, value.soBillMin)
       .input('soBillMax', sql.Int, value.soBillMax)
+      .input('kenh', sql.NVarChar(10), value.kenh)
       .input('sortOrder', sql.Int, value.sortOrder)
       .input('createdBy', sql.NVarChar(50), req.admin.username)
       .query(`
-        INSERT INTO dwh.CustomerTiers (Name, DoanhSoMin, DoanhSoMax, SoBillMin, SoBillMax, SortOrder, CreatedBy)
+        INSERT INTO dwh.CustomerTiers (Name, DoanhSoMin, DoanhSoMax, SoBillMin, SoBillMax, Kenh, SortOrder, CreatedBy)
         OUTPUT INSERTED.Id
-        VALUES (@name, @doanhSoMin, @doanhSoMax, @soBillMin, @soBillMax, @sortOrder, @createdBy)
+        VALUES (@name, @doanhSoMin, @doanhSoMax, @soBillMin, @soBillMax, @kenh, @sortOrder, @createdBy)
       `);
     const id = result.recordset[0].Id;
     await logAction(req, { module: 'Hạng khách hàng', actionType: 'TAO_HANG_KHACH_HANG', targetObject: value.name, description: `Tạo hạng khách hàng "${value.name}" (Id ${id})` });
@@ -113,12 +125,13 @@ router.put('/:id', async (req, res, next) => {
       .input('doanhSoMax', sql.Decimal(18, 2), value.doanhSoMax)
       .input('soBillMin', sql.Int, value.soBillMin)
       .input('soBillMax', sql.Int, value.soBillMax)
+      .input('kenh', sql.NVarChar(10), value.kenh)
       .input('sortOrder', sql.Int, value.sortOrder)
       .input('updatedBy', sql.NVarChar(50), req.admin.username)
       .query(`
         UPDATE dwh.CustomerTiers SET
           Name = @name, DoanhSoMin = @doanhSoMin, DoanhSoMax = @doanhSoMax,
-          SoBillMin = @soBillMin, SoBillMax = @soBillMax, SortOrder = @sortOrder,
+          SoBillMin = @soBillMin, SoBillMax = @soBillMax, Kenh = @kenh, SortOrder = @sortOrder,
           UpdatedAt = SYSUTCDATETIME(), UpdatedBy = @updatedBy
         OUTPUT INSERTED.Id
         WHERE Id = @id

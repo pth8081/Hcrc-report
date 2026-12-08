@@ -31,7 +31,7 @@ const { exportExcel, exportExcelWithChartSheet, exportMultiSheetExcel } = requir
 const { buildChartImages, buildHoaDonChartImages } = require('../lib/khachHangTuanRunner');
 const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
 const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
-const { listCustomerProfileSheetOptions } = require('../lib/customerProfileRunner');
+const { listCustomerProfileSheetOptions, buildSoSanhTheAppChartImages } = require('../lib/customerProfileRunner');
 
 // MULTI_SHEET_SOURCE_TYPES (bản 12.4, theo yêu cầu người dùng — "Báo cáo
 // Push Sale" cũng cần xuất gộp nhiều sheet "giống cái báo cáo post của bên
@@ -763,10 +763,18 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
       const sheetTitle = displayTitle
         ? `${displayTitle} — ${opt.label}${periodLabel ? ` (${periodLabel})` : ''}`
         : opt.label;
+      // chartImages (bản 12.35) — CHỈ sheet "So sánh Thẻ/App/Vãng lai"
+      // (khachHangChanDung) có biểu đồ nhúng — opt.value khớp ĐÚNG giá trị
+      // sheet khai ở lib/customerProfileRunner.js:listCustomerProfileSheetOptions().
+      // Sheet khác (Chi tiết/Tổng hợp/Hạng-X/BRG Weekly Post/Push Sale)
+      // không đổi gì (chartImages undefined -> exportMultiSheetExcel() bỏ
+      // qua, exportPdf() cũng không đụng field này).
+      const chartImages = opt.value === 'soSanhTheApp' ? buildSoSanhTheAppChartImages(rows) : undefined;
       sheets.push({
         definition: { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, title: sheetTitle },
         rows,
-        sheetName: opt.label
+        sheetName: opt.label,
+        chartImages
       });
     }
     const campaignLabel = baseFilters.campaignId ? `-chien-dich-${baseFilters.campaignId}` : '';

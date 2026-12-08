@@ -14,6 +14,29 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.35 — Cột "Kênh" + lọc Hạng theo Kênh + biểu đồ Excel
+
+**Bối cảnh**: xem VERSION.md mục 12.35 + `bc-chan-dung-khach-hang.md` mục
+3.4/4.3 (đầy đủ hơn). **CÓ ĐỔI SCHEMA** `dwh.CustomerTiers` (thêm cột
+`Kenh`).
+
+⚠️ **BẮT BUỘC chạy `dwh/schema.sql` TRƯỚC `git pull`/restart code mới** —
+sai thứ tự gây lỗi "Invalid column name 'Kenh'" ngay khi mở trang "Hạng
+khách hàng"/sheet "Tổng hợp" của báo cáo "Chân dung khách hàng" (giống hệt
+lớp sự cố bản 12.25 đã rút kinh nghiệm).
+
+**Các bước**:
+1. Chạy `dwh/schema.sql` trên `HCRC_DWH`.
+2. `git pull origin main`.
+3. `pm2 restart hcrc-rp-server`.
+4. `pm2 restart hcrc-etl`.
+5. `cd etl-admin && npm install && npm run build`, deploy bản build mới.
+
+**Kiểm tra**: sheet "Chi tiết" có cột "Kênh" + có cả dòng "Khách vãng lai";
+etl-admin → "Hạng khách hàng" có ô "Kênh" + nhãn "từ"/"đến"; "Xuất Excel
+gộp tất cả sheet" có thêm tab ảnh biểu đồ ngay sau sheet "So sánh Thẻ-App-
+Vãng lai" — xem đầy đủ mục 4.3.
+
 ## 12.34 — "Báo cáo chân dung khách hàng": sheet "So sánh Thẻ/App/Vãng lai" + biểu đồ
 
 **Bối cảnh**: xem VERSION.md mục 12.34 + `bc-chan-dung-khach-hang.md` mục
