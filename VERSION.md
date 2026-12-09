@@ -52,6 +52,64 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.43 — Sửa lỗi THẬT: VIEW "Đơn hàng SKU giá trị cao" thiếu RTRIM, khiến "B2B trong lẻ" luôn = 0 trên báo cáo MTD
+
+**Sự cố thật phát hiện qua người dùng báo cáo** — khối "So sánh sau khi
+lọc B2B trong lẻ" trên báo cáo "Theo dõi doanh thu MTD theo kế hoạch"
+luôn hiện 0 cho MỌI siêu thị, dù domain `donhang_sku_caogiatri` đã có dữ
+liệu đồng bộ đầy đủ (hàng trăm dòng, đúng kỳ).
+
+**Nguyên nhân**: VIEW `V_HCRC_DONHANG_SKU_CAOGIATRI` (viết mới ở bản
+12.37) xuất `STK_ID`/`SKU_ID AS MaHang` TRỰC TIẾP từ `STRANS` — 2 cột
+này là `CHAR` cố định độ dài, LUÔN kèm khoảng trắng thừa cuối chuỗi (vd
+`"12801       "`) — THIẾU `RTRIM()`. Tầng rp-server
+(`lib/doanhThuMtdKeHoachRunner.js`/`lib/b2bTrongLeSkus.js`) so khớp 2 cột
+này với bảng ánh xạ Điểm (`etl.DiemStkMapping`)/danh sách B2B trong lẻ
+(`etl.B2BTrongLeSkus`) — cả 2 đều lưu giá trị ĐÃ TRIM — nên KHÔNG BAO GIỜ
+khớp được, mọi dòng bị âm thầm loại khỏi tổng. MỌI VIEW khác trong dự án
+đã RTRIM đúng 2 cột này từ đầu (vd "Thiết lập VIEW Bán buôn chi tiết theo
+khách hàng...sql") — chỉ riêng VIEW này bị bỏ sót.
+
+**Khắc phục**: thêm `RTRIM()` quanh `STK_ID`/`SKU_ID AS MaHang` ở CẢ 3
+nơi VIEW được định nghĩa (Script A trên DSMART16, Script B + stored
+procedure bảo trì trên DSMART16_EOM). KHÔNG đổi cách tính khoá đồng bộ
+`MaThucThe` (vẫn ghép STK_ID/SKU_ID chưa trim như cũ) — tránh phải resync
+lại toàn bộ domain; job "Live" (đã có `RescanLookbackDays=7` từ bản
+12.42) tự quét lại ĐÚNG giá trị đã trim cho ~7 ngày gần nhất.
+
+**KHÔNG đổi schema, KHÔNG đổi code `rp-server`/`etl`** — thuần sửa VIEW
+nguồn trên CSDL `DSMART16`/`DSMART16_EOM`, chạy tay (không qua git
+pull/restart).
+
+⚠️ **LƯU Ý CÒN TỒN ĐỌNG**: nếu job "Lịch sử (DSMART16_EOM)" của domain
+`donhang_sku_caogiatri` đã được tạo (`--with-history`), job đó chỉ tự
+quét lại 40 ngày gần nhất — dữ liệu CŨ HƠN 40 ngày (phục vụ cột
+"(M-1)"/"(Y-1)") sẽ vẫn giữ giá trị CHƯA trim vĩnh viễn, không tự lành.
+Chưa có script resync riêng cho domain này — viết thêm nếu cần.
+
+⚠️ **PHÁT HIỆN THÊM (đã xác nhận KHÔNG mất dữ liệu báo cáo, nhưng cần sửa
+lại 1 bản riêng sau này)**: trong lúc kiểm tra bản này, phát hiện cơ chế
+"chặn job Live đọc lùi quá đầu tháng đang mở" (thêm ở bản 12.42) VÔ TÌNH
+khiến việc reset watermark về EPOCH (dùng bởi mọi script `resync*Live.js`
+có sẵn trong dự án, cho MỌI domain trong 12 domain đã đổi
+`RescanLookbackDays=7`) KHÔNG còn kéo lại được dữ liệu TRƯỚC đầu tháng
+đang mở/tháng vừa đóng sổ nữa — script tưởng "resync toàn bộ" nhưng thực
+ra chỉ resync được tối đa ~1-2 tháng gần nhất. Đã xác nhận qua 1 lần chạy
+thật `resyncDoanhThuNganhHangLive.js --confirm` (job Live domain
+`doanhthu_nganhhang`, từ 27.586 dòng chỉ còn kéo lại 3.548 dòng) — kiểm
+tra ngay sau đó xác nhận `SourceSystem` của job "Lịch sử" domain này vẫn
+giữ ĐỦ **1.300.707 dòng, từ 2019-07-16 tới 2026-12-03** (đã catch up đầy
+đủ từ lâu) — dedupe tự lấy đúng dữ liệu "Lịch sử" cho mọi tháng Live
+không còn đọc tới được, **KHÔNG mất dữ liệu BÁO CÁO nào cả** (đã đối
+chiếu thật: "Tổng cộng toàn hệ thống BRG" kỳ 01-08/12 ra đúng
+16.305.187.145,05đ, khớp "Doanh thu cuối ngày"). Vẫn là HÀNH VI THAY ĐỔI
+ÂM THẦM của mọi script `resync*Live.js` hiện có so với tài liệu/chú thích
+gốc của chúng (không còn đúng nghĩa "resync toàn bộ" nữa) — cần sửa lại
+(vd thêm cờ bỏ qua monthFloor khi gọi resync tay) ở 1 bản riêng sau này,
+và PHẢI kiểm tra tương tự (đối chiếu SourceSystem "Lịch sử" còn đủ dữ
+liệu không) trước khi chạy `--confirm` cho bất kỳ domain nào khác trong
+12 domain này.
+
 ## 12.42 — Sửa lỗi THẬT: job "Lịch sử" (DSMART16_EOM) ghi đè SAI dữ liệu tháng CHƯA đóng sổ cho 9+ domain, gây thiếu doanh thu trên nhiều báo cáo
 
 **Sự cố thật phát hiện qua người dùng báo cáo** — "Báo cáo doanh thu theo

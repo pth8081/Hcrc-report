@@ -2,6 +2,33 @@
    VIEW "Đơn hàng SKU giá trị cao" (bản 12.37, DSMART16 trung tâm — SỬA LẠI
    NGAY TRONG bản 12.37, trước khi merge, theo yêu cầu người dùng)
 
+   ⚠️ SỬA LỖI bản 12.43 — phát hiện qua người dùng báo cáo "cột B2B trong
+   lẻ luôn = 0 dù dữ liệu đã đồng bộ đủ": VIEW gốc xuất `STK_ID`/`SKU_ID AS
+   MaHang` TRỰC TIẾP từ STRANS (cột CHAR cố định độ dài, luôn kèm khoảng
+   trắng thừa cuối chuỗi, vd "12801       ") — thiếu RTRIM khiến 2 cột này
+   KHÔNG BAO GIỜ khớp được với bảng ánh xạ Điểm (etl.DiemStkMapping)/danh
+   sách B2B trong lẻ (etl.B2BTrongLeSkus, cả 2 đều lưu giá trị ĐÃ TRIM) ở
+   tầng rp-server (lib/doanhThuMtdKeHoachRunner.js/lib/b2bTrongLeSkus.js)
+   — MỌI dòng bị loại khỏi tổng. Đã thêm RTRIM() quanh 2 cột này ở CẢ 3 nơi
+   VIEW được định nghĩa trong file (Script A, Script B, stored procedure
+   bảo trì) — MỌI VIEW khác trong dự án đã RTRIM đúng 2 cột này từ đầu (vd
+   "Thiết lập VIEW Bán buôn chi tiết theo khách hàng...sql"), chỉ riêng
+   VIEW này bị bỏ sót khi viết mới ở bản 12.37. KHÔNG đổi cách tính
+   `MaThucThe` (vẫn ghép STK_ID/SKU_ID CHƯA trim như cũ) — giữ NGUYÊN khoá
+   đồng bộ, tránh phải resync lại toàn bộ domain; job "Live" (đã có
+   RescanLookbackDays=7 từ bản 12.42) tự quét lại ĐÚNG giá trị đã trim cho
+   ~7 ngày gần nhất mà KHÔNG cần resync tay.
+
+   ⚠️ LƯU Ý QUAN TRỌNG — nếu job "Lịch sử (DSMART16_EOM)" của domain
+   `donhang_sku_caogiatri` ĐÃ được tạo (chạy kèm `--with-history`), job đó
+   CHỈ tự quét lại 40 ngày gần nhất (RescanLookbackDays=40) — dữ liệu CŨ
+   HƠN 40 ngày (phục vụ cột "(M-1)"/"(Y-1)" của khối B2B trong lẻ) sẽ VẪN
+   giữ STK_ID/MaHang CHƯA trim VĨNH VIỄN qua lần sửa này (không tự lành
+   theo thời gian) — cần 1 lần resync tay riêng cho domain này (xoá dòng +
+   reset watermark, ĐÚNG mẫu scripts/resyncDoanhThuNganhHangLive.js) nếu
+   muốn sửa dứt điểm cả (M-1)/(Y-1), hiện CHƯA có script này — viết thêm
+   nếu người dùng xác nhận cần.
+
    MỤC ĐÍCH — theo yêu cầu người dùng: báo cáo "Doanh thu MTD theo kế
    hoạch" cần tách riêng ra khỏi "Bán lẻ" phần doanh thu THỰC RA là mua sỉ
    (khách mua số lượng lớn 1 mã hàng cụ thể qua quầy bán lẻ, KHÔNG qua kênh
@@ -84,8 +111,20 @@ GO
 CREATE OR ALTER VIEW dbo.V_HCRC_DONHANG_SKU_CAOGIATRI AS
 SELECT
     x.STK_ID + '_' + x.SKU_ID + '_' + CONVERT(VARCHAR(8), x.WORK_DATE, 112) + '_' + CAST(x.TRANS_NUM AS NVARCHAR(50)) AS MaThucThe,
-    x.STK_ID,
-    x.SKU_ID AS MaHang,
+    -- RTRIM (SỬA LỖI THẬT bản 12.43, phát hiện qua người dùng báo cáo —
+    -- xem chú thích đầu file mục "SỬA LỖI bản 12.43") — STK_ID/SKU_ID gốc
+    -- là CHAR cố định độ dài, luôn kèm khoảng trắng thừa cuối chuỗi. THIẾU
+    -- RTRIM khiến 2 cột này KHÔNG BAO GIỜ khớp được với bảng ánh xạ Điểm
+    -- (etl.DiemStkMapping)/danh sách B2B trong lẻ (etl.B2BTrongLeSkus, đã
+    -- trim sẵn) ở tầng rp-server — MỌI dòng bị loại, "Thực đạt — B2B trong
+    -- lẻ" luôn = 0 bất kể dữ liệu thật. MỌI VIEW khác trong dự án đã RTRIM
+    -- đúng 2 cột này (xem "Thiết lập VIEW Bán buôn chi tiết theo khách
+    -- hàng...sql") — VIEW này bị bỏ sót khi viết mới ở bản 12.37.
+    -- KHÔNG trim trong MaThucThe ở trên (giữ NGUYÊN key cũ, tránh phải
+    -- resync lại toàn bộ domain — job Live tự RescanLookbackDays=7 sẽ tự
+    -- ghi đè đúng giá trị STK_ID/MaHang đã trim cho ~7 ngày gần nhất).
+    RTRIM(x.STK_ID) AS STK_ID,
+    RTRIM(x.SKU_ID) AS MaHang,
     x.WORK_DATE,
     x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
     x.AMOUNT AS AmountSoNguong
@@ -143,8 +182,8 @@ DECLARE @sqlView NVARCHAR(MAX) = N'
 CREATE OR ALTER VIEW dbo.V_HCRC_DONHANG_SKU_CAOGIATRI AS
 SELECT
     x.STK_ID + ''_'' + x.SKU_ID + ''_'' + CONVERT(VARCHAR(8), x.WORK_DATE, 112) + ''_'' + CAST(x.TRANS_NUM AS NVARCHAR(50)) AS MaThucThe,
-    x.STK_ID,
-    x.SKU_ID AS MaHang,
+    RTRIM(x.STK_ID) AS STK_ID,
+    RTRIM(x.SKU_ID) AS MaHang,
     x.WORK_DATE,
     x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
     x.AMOUNT AS AmountSoNguong
@@ -194,8 +233,8 @@ BEGIN
     CREATE OR ALTER VIEW V_HCRC_DONHANG_SKU_CAOGIATRI AS
     SELECT
         x.STK_ID + ''_'' + x.SKU_ID + ''_'' + CONVERT(VARCHAR(8), x.WORK_DATE, 112) + ''_'' + CAST(x.TRANS_NUM AS NVARCHAR(50)) AS MaThucThe,
-        x.STK_ID,
-        x.SKU_ID AS MaHang,
+        RTRIM(x.STK_ID) AS STK_ID,
+        RTRIM(x.SKU_ID) AS MaHang,
         x.WORK_DATE,
         x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
         x.AMOUNT AS AmountSoNguong

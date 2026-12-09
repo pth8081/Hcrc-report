@@ -14,6 +14,50 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.43 — Sửa lỗi THẬT: VIEW "Đơn hàng SKU giá trị cao" thiếu RTRIM, khiến "B2B trong lẻ" luôn = 0
+
+**Bối cảnh**: xem VERSION.md mục 12.43 — sự cố thật, khối "So sánh sau
+khi lọc B2B trong lẻ" trên báo cáo "Theo dõi doanh thu MTD theo kế
+hoạch" luôn hiện 0 cho mọi siêu thị. **KHÔNG đổi schema, KHÔNG đổi code
+`rp-server`/`etl`** — thuần sửa VIEW nguồn, chạy tay trên CSDL.
+
+**Các bước** (chạy tay trên SSMS, KHÔNG cần `git pull`/restart service
+nào):
+1. Trên `DSMART16` — chạy lại Script A (đã thêm `RTRIM()`) trong file
+   `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị
+   cao (Script A+B, DSMART16 + DSMART16_EOM).sql`.
+2. Trên `DSMART16_EOM` — chạy lại khối `CREATE OR ALTER PROCEDURE
+   dbo.sp_HCRC_RebuildDonHangSkuCaoGiaTriView` (đã thêm `RTRIM()`), rồi
+   `EXEC dbo.sp_HCRC_RebuildDonHangSkuCaoGiaTriView;`.
+
+**Kiểm tra**: đợi ~15-20 phút (job "Live" tự quét lại 7 ngày gần nhất
+theo `RescanLookbackDays=7` đã có từ bản 12.42) rồi mở báo cáo "Theo dõi
+doanh thu MTD theo kế hoạch" — cột "Thực đạt M" của khối "So sánh sau
+khi lọc B2B trong lẻ" phải có số (khác 0) cho siêu thị có đơn hàng đủ
+điều kiện trong kỳ.
+
+⚠️ Dữ liệu NGOÀI phạm vi 7 ngày gần nhất (vd ngày đầu tháng) có thể cần
+resync tay riêng — báo lại nếu sau khi kiểm tra vẫn còn sai.
+
+⚠️ **CẢNH BÁO RIÊNG cho ai định chạy BẤT KỲ script `resync*Live.js` nào**
+(cho 1 trong 12 domain đã đổi `RescanLookbackDays=7` ở bản 12.42) — xem
+mục "PHÁT HIỆN THÊM" ở VERSION.md 12.43: script KHÔNG còn kéo lại được
+dữ liệu quá đầu tháng đang mở/tháng vừa đóng sổ nữa (dù tài liệu script
+nói "resync toàn bộ"). TRƯỚC khi chạy `--confirm`, kiểm tra `SourceSystem`
+của job "Lịch sử" CÙNG domain còn đủ dữ liệu các kỳ cũ không (câu SQL
+mẫu — thay đúng domain/SourceSystem):
+```sql
+SELECT COUNT(*), MIN(EventDate), MAX(EventDate) FROM dwh.ReportFacts
+WHERE Domain='<domain>' AND SourceSystem='<ds của job Lịch sử>';
+```
+Nếu job "Lịch sử" đã catch up đầy đủ (như domain `doanhthu_nganhhang` —
+1.300.707 dòng, 2019-2026), an toàn để resync Live (dedupe tự lấy đúng
+dữ liệu Lịch sử cho phần Live không còn đọc tới). Nếu job "Lịch sử" CHƯA
+catch up đầy đủ (vd vẫn đang kéo lịch sử dở như domain
+`doanhthu_sku_nganhhang`), KHÔNG resync Live cho tới khi xác nhận lại.
+
+---
+
 ## 12.42 — Sửa lỗi THẬT: job "Lịch sử" (DSMART16_EOM) ghi đè sai dữ liệu tháng chưa đóng sổ cho 12 domain
 
 **Bối cảnh**: xem VERSION.md mục 12.42 — sự cố thật, báo cáo "Doanh thu
