@@ -52,6 +52,25 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.41 — Báo cáo "Theo dõi doanh thu MTD theo kế hoạch": thêm Bill M-1/Y-1, tạm để trống CTTV/Horeca/Khách buôn
+
+**Thêm cột Bill M-1/Y-1** — theo yêu cầu người dùng, thêm 2 cặp cột mới
+"(M-1) Thực hiện - bill"/% +/- và "(Y-1) Thực hiện - bill"/% +/- vào khối
+Thực đạt chính (lấy từ domain `giaodich_chinhanh` đã có sẵn, dịch lùi
+1 tháng/1 năm — CÙNG cách đã tính "(M-1) Thực hiện"/"(Y-1) Thực hiện cùng
+kỳ" của doanh thu, chỉ khác đang đếm số bill thay vì cộng tiền).
+
+**CTTV/Horeca/Khách buôn — TẠM ĐỂ TRỐNG ("—")**: sau khi điều tra kỹ
+(CARD_ID/CRD_INFO, CRD_INFO_CLS.CUST_TYPE, CUSTRANS, CTC_ID đều 0% áp
+dụng được cho giao dịch bán buôn trên DSMART16 — xem log điều tra) xác
+nhận 3 số này trước đây là NHẬP TAY qua Excel, KHÔNG liên hệ với "B2B"
+tính tự động (sự cố thật: B2B tính được 610tr nhưng CTTV/Horeca nhập tay
+cộng lại 5,5 tỷ) — GIỮ NGUYÊN 3 cột trên báo cáo (không ẩn, tránh hiểu
+lầm mất dữ liệu) nhưng KHÔNG còn đọc số nhập tay nữa, luôn hiện "—" cho
+tới khi có cơ chế tự động đáng tin cậy (hướng đang bàn: ánh xạ
+`CUSTOMER.GRP_ID` → CTTV/Horeca/Khách buôn qua file admin upload, CHƯA
+làm ở bản này, chờ người dùng xác nhận đúng mã GRP_ID).
+
 ## 12.40 — Báo cáo "Doanh thu theo ngành hàng"/"(LDTD)": thêm "% so cùng M-1" cho Doanh thu và Lãi gộp
 
 Theo yêu cầu người dùng (đối chiếu cấu trúc cột từ 1 file Excel tham khảo

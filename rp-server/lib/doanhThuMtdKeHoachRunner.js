@@ -243,6 +243,17 @@ function describeColumns() {
     { key: 'thucDatTong', label: 'Thực đạt (MTD) — Tổng', width: 1.1 },
     { key: 'thucDatBanLe', label: 'Thực đạt (MTD) — Bán lẻ', width: 1.1 },
     { key: 'thucDatB2B', label: 'Thực đạt (MTD) — B2B', width: 1.1 },
+    // CTTV/Horeca/Khách buôn (bản mới) — GIỮ NGUYÊN cả 3 cột này (người xem
+    // vẫn thấy đủ cấu trúc bảng như trước, KHÔNG hiểu nhầm là báo cáo MẤT
+    // hẳn 3 chỉ số) — CHỈ đổi GIÁ TRỊ bên trong LUÔN là `null` (hiện "—")
+    // thay vì đọc `target.CTTV`/`.Horeca`/`.KhachBuon` như cũ (xem chú
+    // thích đầy đủ ở chỗ gán `cttv`/`horeca`/`khachBuon` bên dưới) — theo
+    // yêu cầu người dùng (hôm nay, sau khi phát hiện 3 số nhập tay KHÔNG
+    // còn liên hệ đáng tin cậy với dữ liệu DSMART16 thật, sự cố đã gặp: 1
+    // mã Điểm B2B tính được 610tr nhưng CTTV+Horeca nhập tay tới 5,5 tỷ):
+    // "Không phải tạm ẩn mà vẫn để 3 cột đó nhưng dữ liệu để trống nhé, ko
+    // người dùng lại tưởng mấy thông tin báo cáo [bị mất]". TẠM THỜI —
+    // chờ người dùng cung cấp điều kiện CSDL đúng để tính tự động.
     { key: 'cttv', label: 'Thực đạt (MTD) — CTTV', width: 1.1 },
     { key: 'horeca', label: 'Thực đạt (MTD) — Horeca', width: 1.1 },
     { key: 'khachBuon', label: 'Thực đạt (MTD) — Khách buôn', width: 1.1 },
@@ -258,8 +269,17 @@ function describeColumns() {
     // "Năm") không nhất quán với "M" (Month) đã dùng ngay cột trước).
     { key: 'thucDatThangTruoc', label: '(M-1) Thực hiện', width: 1.1 },
     { key: 'tySoThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
+    // "Thực hiện - bill" M-1/Y-1 (bản mới, theo yêu cầu người dùng — "thêm
+    // cột thực hiện bill") — ĐẾM GIAO DỊCH (không phải doanh thu), CÙNG
+    // nguồn/cách tính với cột "Bill" hiện tại (billByMaDiem, domain
+    // `giaodich_chinhanh`) chỉ khác khoảng ngày — xem billByMaDiemThangTruoc/
+    // billByMaDiemNamTruoc nơi gọi báo cáo.
+    { key: 'billThangTruoc', label: '(M-1) Thực hiện - bill', width: 1.1 },
+    { key: 'tySoBillThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
     { key: 'thucDatCungKyNamTruoc', label: '(Y-1) Thực hiện cùng kỳ', width: 1.1 },
     { key: 'tySoCungKyNamTruoc', label: '% +/- (Y-1) cùng kỳ', width: 1, format: 'percent' },
+    { key: 'billCungKyNamTruoc', label: '(Y-1) Thực hiện - bill', width: 1.1 },
+    { key: 'tySoBillCungKyNamTruoc', label: '% +/- (Y-1)', width: 1, format: 'percent' },
     // Khối "So sánh sau khi lọc B2B trong lẻ" (bản mới) — THEO DÕI RIÊNG độ
     // lớn/xu hướng của phần doanh thu B2B ẩn trong Bán lẻ qua các kỳ (xem
     // B2B_DOMAIN_GROUP bên dưới) — KHÔNG phải "Bán lẻ đã trừ B2B" (cột
@@ -301,6 +321,9 @@ function buildGroupRow(label, rows) {
   const uocThucHienTong = anyNonNull('uocThucHienTong') ? sum('uocThucHienTong') : null;
   const thucDatThangTruoc = anyNonNull('thucDatThangTruoc') ? sum('thucDatThangTruoc') : null;
   const thucDatCungKyNamTruoc = anyNonNull('thucDatCungKyNamTruoc') ? sum('thucDatCungKyNamTruoc') : null;
+  const bill = anyNonNull('bill') ? sum('bill') : null;
+  const billThangTruoc = anyNonNull('billThangTruoc') ? sum('billThangTruoc') : null;
+  const billCungKyNamTruoc = anyNonNull('billCungKyNamTruoc') ? sum('billCungKyNamTruoc') : null;
   const b2bTrongLeHienTai = anyNonNull('b2bTrongLeHienTai') ? sum('b2bTrongLeHienTai') : null;
   const b2bTrongLeThangTruoc = anyNonNull('b2bTrongLeThangTruoc') ? sum('b2bTrongLeThangTruoc') : null;
   const b2bTrongLeNamTruoc = anyNonNull('b2bTrongLeNamTruoc') ? sum('b2bTrongLeNamTruoc') : null;
@@ -313,10 +336,15 @@ function buildGroupRow(label, rows) {
     thucDatTong,
     thucDatBanLe: anyNonNull('thucDatBanLe') ? sum('thucDatBanLe') : null,
     thucDatB2B: anyNonNull('thucDatB2B') ? sum('thucDatB2B') : null,
+    // cttv/horeca/khachBuon — mỗi dòng đều `null` (xem chú thích ở
+    // describeColumns()/chỗ gán giá trị trong vòng lặp chính), nên 3 dòng
+    // tổng hợp cũng tự ra `null` qua đúng công thức cộng dồn GIỮ NGUYÊN
+    // như trước (KHÔNG hardcode null riêng ở đây — giữ code đồng nhất,
+    // bật lại tính năng sau này không cần sửa chỗ này).
     cttv: anyNonNull('cttv') ? sum('cttv') : null,
     horeca: anyNonNull('horeca') ? sum('horeca') : null,
     khachBuon: anyNonNull('khachBuon') ? sum('khachBuon') : null,
-    bill: anyNonNull('bill') ? sum('bill') : null,
+    bill,
     tyLeDat: (thucDatTong !== null && chiTieuTong) ? pctOrNull(thucDatTong, chiTieuTong) : null,
     gap80: (thucDatTong !== null && chiTieuTong !== null) ? thucDatTong - chiTieuTong * 0.8 : null,
     uocThucHienBanLe: anyNonNull('uocThucHienBanLe') ? sum('uocThucHienBanLe') : null,
@@ -325,8 +353,12 @@ function buildGroupRow(label, rows) {
     gapVsUth: (thucDatTong !== null && uocThucHienTong !== null) ? thucDatTong - uocThucHienTong : null,
     thucDatThangTruoc,
     tySoThangTruoc: (thucDatTong !== null && thucDatThangTruoc) ? pctOrNull(thucDatTong - thucDatThangTruoc, thucDatThangTruoc) : null,
+    billThangTruoc,
+    tySoBillThangTruoc: (bill !== null && billThangTruoc) ? pctOrNull(bill - billThangTruoc, billThangTruoc) : null,
     thucDatCungKyNamTruoc,
     tySoCungKyNamTruoc: (thucDatTong !== null && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null,
+    billCungKyNamTruoc,
+    tySoBillCungKyNamTruoc: (bill !== null && billCungKyNamTruoc) ? pctOrNull(bill - billCungKyNamTruoc, billCungKyNamTruoc) : null,
     b2bTrongLeHienTai,
     b2bTrongLeThangTruoc,
     b2bTrongLeNamTruoc,
@@ -343,11 +375,18 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
   const lastMonthRange = { from: shiftMonthISO(range.from, -1), to: shiftMonthISO(range.to, -1) };
 
-  const [diemMapping, nsoSet, nganhHangRaw, giaoDichRaw, targetRows, b2bSkuMap] = await Promise.all([
+  const [diemMapping, nsoSet, nganhHangRaw, giaoDichRaw, giaoDichRawThangTruoc, giaoDichRawNamTruoc, targetRows, b2bSkuMap] = await Promise.all([
     loadDiemStkMapping(),
     loadNsoMaDiemSet(),
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
     fetchAllReportRows(pool, { domain: TRANSACTION_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
+    // giaoDichRawThangTruoc/giaoDichRawNamTruoc (bản mới) — "Bill" M-1/Y-1,
+    // CÙNG domain TRANSACTION_DOMAIN, chỉ khác khoảng ngày — ĐÚNG mẫu đã
+    // dùng cho ACTUAL_DOMAIN (actualByDiem/lastYearMap/lastMonthMap bên
+    // dưới), viết riêng thay vì tái dùng hàm đó vì khác domain/cách remap
+    // (buildBuIdLookup, không qua remapRowsToDiem) — xem chú thích đầu file.
+    fetchAllReportRows(pool, { domain: TRANSACTION_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastMonthRange }),
+    fetchAllReportRows(pool, { domain: TRANSACTION_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastYearRange }),
     runSalesTargetsBlockRange(pool, TARGET_DOMAIN, fromPeriod, toPeriod),
     loadB2BTrongLeSkus()
   ]);
@@ -383,6 +422,8 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   const buIdLookup = buildBuIdLookup(diemMapping);
   const nganhHangByMaDiem = remapStkMeasuresToMaDiem(sumNganhHangByStk(aggregateDailyRowsByEntity(nganhHangRaw)), diemMapping);
   const billByMaDiem = remapBuToMaDiem(sumTransactionsByBuId(aggregateDailyRowsByEntity(giaoDichRaw)), buIdLookup);
+  const billByMaDiemThangTruoc = remapBuToMaDiem(sumTransactionsByBuId(aggregateDailyRowsByEntity(giaoDichRawThangTruoc)), buIdLookup);
+  const billByMaDiemNamTruoc = remapBuToMaDiem(sumTransactionsByBuId(aggregateDailyRowsByEntity(giaoDichRawNamTruoc)), buIdLookup);
   const targetMap = new Map(targetRows.map(r => [r.entityCode, r]));
 
   // actualByDiem (bản 11.52): fetchActualTotalMap() trả về Map (để
@@ -476,10 +517,25 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
     // đủ để suy ra B2B "có dữ liệu", gây lệch: "Bán lẻ" hiện "—" (chưa có
     // dữ liệu) nhưng "B2B" lại hiện SỐ cho CÙNG mã Điểm/kỳ đó.
     const thucDatB2B = b2bGoc !== null ? b2bGoc + b2bTrongLeHienTai : null;
-    const cttv = target ? num(target.CTTV) : null;
-    const horeca = target ? num(target.Horeca) : null;
-    const khachBuon = target ? num(target.KhachBuon) : null;
+    // cttv/horeca/khachBuon (bản mới) — TẠM LUÔN `null` (hiện "—"), KHÔNG
+    // còn đọc `target.CTTV`/`.Horeca`/`.KhachBuon` (nhập tay qua Excel,
+    // domain `sales-targets-doanhthu-mtd` — hạ tầng nhập/lưu KHÔNG đổi,
+    // vẫn còn nguyên trong `target` nếu sau này cần đọc lại) — theo yêu cầu
+    // người dùng (hôm nay, phát hiện sự cố THẬT: 1 mã Điểm có B2B tính
+    // được 610tr nhưng CTTV+Horeca nhập tay tới 5,5 tỷ — 2 bên hoàn toàn
+    // độc lập, không có cách đối chiếu đáng tin cậy): "Không phải tạm ẩn mà
+    // vẫn để 3 cột đó nhưng dữ liệu để trống nhé, ko người dùng lại tưởng
+    // mấy thông tin báo cáo [bị mất]" — GIỮ NGUYÊN 3 cột trong báo cáo
+    // (describeColumns() không đổi) để người xem không hiểu nhầm là MẤT
+    // hẳn 3 chỉ số, chỉ TẠM để trống cho tới khi có điều kiện CSDL đúng để
+    // tính tự động đáng tin cậy. Bật lại CHỈ cần đổi 3 dòng dưới đây về lại
+    // `target ? num(target.CTTV) : null` (và tương tự Horeca/KhachBuon).
+    const cttv = null;
+    const horeca = null;
+    const khachBuon = null;
     const bill = billByMaDiem.has(maDiem) ? billByMaDiem.get(maDiem) : null;
+    const billThangTruoc = billByMaDiemThangTruoc.has(maDiem) ? billByMaDiemThangTruoc.get(maDiem) : null;
+    const billCungKyNamTruoc = billByMaDiemNamTruoc.has(maDiem) ? billByMaDiemNamTruoc.get(maDiem) : null;
     const uocThucHienBanLe = target ? num(target.UocThucHienBanLe) : null;
     const uocThucHienBanBuon = target ? num(target.UocThucHienBanBuon) : null;
     const uocThucHienTong = (uocThucHienBanLe !== null || uocThucHienBanBuon !== null)
@@ -507,8 +563,12 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
       gapVsUth: (hasThucDat && uocThucHienTong !== null) ? thucDatTong - uocThucHienTong : null,
       thucDatThangTruoc,
       tySoThangTruoc: (hasThucDat && hasLastMonth) ? pctOrNull(thucDatTong - thucDatThangTruoc, thucDatThangTruoc) : null,
+      billThangTruoc,
+      tySoBillThangTruoc: (bill !== null && billThangTruoc) ? pctOrNull(bill - billThangTruoc, billThangTruoc) : null,
       thucDatCungKyNamTruoc,
       tySoCungKyNamTruoc: (hasThucDat && hasLastYear) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null,
+      billCungKyNamTruoc,
+      tySoBillCungKyNamTruoc: (bill !== null && billCungKyNamTruoc) ? pctOrNull(bill - billCungKyNamTruoc, billCungKyNamTruoc) : null,
       b2bTrongLeHienTai,
       b2bTrongLeThangTruoc,
       b2bTrongLeNamTruoc,

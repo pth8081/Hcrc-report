@@ -226,9 +226,10 @@ Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
 4. Sau khi nhập Chỉ tiêu cho 1 vài siêu thị — mở lại báo cáo, xác nhận
    cột "Chỉ tiêu"/"% hoàn thành"/"GAP 80%" của ĐÚNG các siêu thị đó có số
    (siêu thị chưa nhập hiện "—", không phải 0/lỗi).
-5. Sau khi nhập thêm CTTV/Horeca/Khách buôn/Ước thực hiện cho 1 vài siêu
-   thị — xác nhận ĐÚNG các cột đó + "GAP vs Ước thực hiện" có số ở ĐÚNG
-   siêu thị vừa nhập, các siêu thị khác vẫn "—".
+5. Sau khi nhập thêm Ước thực hiện cho 1 vài siêu thị — xác nhận ĐÚNG cột
+   đó + "GAP vs Ước thực hiện" có số ở ĐÚNG siêu thị vừa nhập, các siêu
+   thị khác vẫn "—". **CTTV/Horeca/Khách buôn TẠM LUÔN "—" dù đã nhập**
+   (xem mục 2g, bản mới) — KHÔNG phải lỗi, đây là thay đổi CÓ CHỦ Ý.
 6. Xác nhận cột "(M-1) Thực hiện"/"% +/-" có số (so với cùng khoảng ngày
    tháng trước) và "(Y-1)" vẫn đúng như trước (không bị đổi do refactor).
 7. Vào "Siêu thị NSO", thêm 1 mã Điểm mới — mở lại báo cáo, xác nhận mã đó
@@ -246,6 +247,16 @@ Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
     lẻ vừa upload có mã hàng + siêu thị nào thật sự có đơn hàng vượt
     "Giá trị điều kiện" đã khai cho mã hàng đó trong kỳ đang xem, cột
     "Thực đạt M" phải có số >0 ở đúng siêu thị đó.
+11b. Xác nhận 4 cột MỚI "(M-1) Thực hiện - bill"/"% +/-"/"(Y-1) Thực
+    hiện - bill"/"% +/-" (bản mới, mục 2g bên dưới) đã có số NGAY (không
+    cần nhập gì thêm, cùng nguồn tự động `giaodich_chinhanh` như cột
+    "Bill" hiện tại) — đặt NGAY SAU "% +/- (M-1)"/"% +/- (Y-1)" của Thực
+    đạt, TRƯỚC khối "So sánh sau khi lọc B2B trong lẻ".
+11c. Xác nhận 3 cột "Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn" (bản mới,
+    mục 2g bên dưới) VẪN CÒN HIỂN THỊ ĐỦ trên báo cáo (đúng vị trí/tiêu đề
+    như trước) nhưng LUÔN hiện "—" (TẠM để trống, không còn đọc số nhập
+    tay từ Excel) — dù đã upload file có đủ CTTV/Horeca/KhachBuon cho đúng
+    mã Điểm/kỳ đang xem, 3 cột này vẫn phải ra "—", không phải lỗi.
 11. Xác nhận cột "Thực đạt (MTD) — Bán lẻ"/"— B2B" ở ĐÚNG siêu thị có
     B2B trong lẻ đã TỰ GIẢM/TĂNG tương ứng (so với trước khi có danh sách
     B2B trong lẻ) — Bán lẻ + B2B trong lẻ phải cộng lại = Bán lẻ cũ (chưa
@@ -261,6 +272,45 @@ Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
     sánh sau khi lọc B2B trong lẻ" của mã hàng đó thay đổi tương ứng mà
     KHÔNG cần ai đụng tới VIEW/restart gì — đây CHÍNH LÀ mục đích của thay
     đổi kiến trúc bản này (xem phần "Ngưỡng cấu hình được" ở mục 2f).
+
+## 2g. Bản mới — Thêm "Bill" M-1/Y-1 + tạm để trống CTTV/Horeca/Khách buôn
+
+**Thêm cột "(M-1) Thực hiện - bill" / "(Y-1) Thực hiện - bill"** (theo yêu
+cầu người dùng, kèm 2 cột "% +/-" tương ứng) — ĐẾM SỐ GIAO DỊCH (không
+phải doanh thu), cùng nguồn/cách tính với cột "Bill" hiện có (domain
+`giaodich_chinhanh`, khoá BU_ID dịch qua `buildBuIdLookup()` — xem mục 2),
+chỉ khác khoảng ngày (tháng trước/cùng kỳ năm trước, giống hệt cách tính
+"(M-1) Thực hiện"/"(Y-1) Thực hiện cùng kỳ" của Thực đạt). Vị trí: ngay
+sau "% +/- (M-1)"/"% +/- (Y-1) cùng kỳ" của khối Thực đạt, TRƯỚC khối "So
+sánh sau khi lọc B2B trong lẻ" — tự động có số ngay, không cần nhập gì
+thêm. Công thức % +/-: `(Bill kỳ hiện tại − Bill kỳ so sánh) ÷ Bill kỳ so
+sánh × 100`, làm tròn 1 chữ số thập phân — thiếu mẫu số (0 giao dịch kỳ
+so sánh) → "—".
+
+**TẠM ĐỂ TRỐNG 3 cột "Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn"**
+(luôn hiện "—") — phát hiện qua sự cố THẬT: 1 mã Điểm có "Thực đạt (MTD)
+— B2B" (tính tự động) chỉ 610 triệu nhưng CTTV nhập tay 1,7 tỷ + Horeca
+3,8 tỷ. **Nguyên nhân gốc (không phải lỗi code)**: `CTTV`/`Horeca`/
+`KhachBuon` là 3 SỐ NHẬP TAY qua Excel (domain `sales-targets-doanhthu-mtd`,
+xem mục 2d) — KHÔNG CÓ nguồn DSMART16 nào tách được 3 thành phần này (xác
+nhận từ bản 11.52), nên 2 bên (nhập tay vs "Thực đạt — B2B" tính tự động)
+HOÀN TOÀN ĐỘC LẬP, không có cách đối chiếu đáng tin cậy — người nhập Excel
+gõ sai số/nhầm kỳ sẽ ra số vô lý mà KHÔNG AI BIẾT cho tới khi Lãnh đạo Tập
+đoàn xem báo cáo.
+
+**Cách xử lý (theo đúng yêu cầu người dùng)**: "Không phải tạm ẩn mà vẫn
+để 3 cột đó nhưng dữ liệu để trống nhé, ko người dùng lại tưởng mấy thông
+tin báo cáo [bị mất]" — **GIỮ NGUYÊN cấu trúc 3 cột** trong báo cáo (vị
+trí, tiêu đề y hệt trước) để người xem KHÔNG hiểu nhầm là báo cáo đã MẤT
+hẳn 3 chỉ số này — CHỈ đổi phần TÍNH GIÁ TRỊ: `rp-server/lib/doanhThuMtdKeHoachRunner.js`
+không còn đọc `target.CTTV`/`.Horeca`/`.KhachBuon` nữa, LUÔN gán `null`
+(hiện "—", đúng quy ước "thiếu dữ liệu" đã dùng khắp báo cáo này). **Hạ
+tầng nhập tay (domain `sales-targets-doanhthu-mtd`, trang etl-admin upload
+Excel) KHÔNG đổi gì** — người dùng vẫn upload được bình thường, chỉ là
+báo cáo TẠM KHÔNG ĐỌC 3 trường đó nữa. Đây là trạng thái TẠM THỜI — chờ
+người dùng cung cấp điều kiện CSDL đúng để tính tự động 3 thành phần này
+(bật lại chỉ cần đổi 3 dòng gán giá trị về lại đọc từ `target`, không cần
+đổi cấu trúc cột).
 
 **Bản 11.94 — SỬA LỖI THẬT: file mẫu/xuất Chỉ tiêu thừa cột "MaNganhHang" +
 note sai** — domain này (`sales-targets-doanhthu-mtd`) KHÔNG có khái niệm

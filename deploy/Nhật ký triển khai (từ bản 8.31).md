@@ -14,6 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.41 — Báo cáo "Theo dõi doanh thu MTD theo kế hoạch": thêm Bill M-1/Y-1, tạm để trống CTTV/Horeca/Khách buôn
+
+**Bối cảnh**: xem VERSION.md mục 12.41. **KHÔNG đổi schema** — thuần đọc
+thêm domain `giaodich_chinhanh` đã có sẵn cho Bill M-1/Y-1; CTTV/Horeca/
+Khách buôn chỉ đổi cách TÍNH (không còn đọc `target.CTTV`/`.Horeca`/
+`.KhachBuon`), không đụng bảng/cơ chế nhập tay hiện có.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra**: mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch" — thấy
+thêm cột "(M-1) Thực hiện - bill"/"(Y-1) Thực hiện - bill" + % so sánh ở
+khối Thực đạt chính; 3 cột "CTTV"/"Horeca"/"Khách buôn" vẫn còn trên báo
+cáo nhưng giờ LUÔN hiện "—" (không còn hiện số nhập tay cũ, kể cả nếu
+file Excel chỉ tiêu vẫn còn cột đó) — đây là THAY ĐỔI CÓ CHỦ Ý, không
+phải lỗi.
+
+---
+
 ## 12.40 — Báo cáo "Doanh thu theo ngành hàng"/"(LDTD)": thêm "% so cùng M-1"
 
 **Bối cảnh**: xem VERSION.md mục 12.40 + mục 21 trong "báo cáo doanh thu-nhập
