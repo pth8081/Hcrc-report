@@ -80,17 +80,37 @@ async function loadJob(jobId) {
 // — truyền false từ routes/admin/syncJobs.js (nút "Chạy thử") để giữ đúng
 // hành vi thử 1 lần/báo lỗi ngay, không bắt admin chờ tới 10 phút retry khi
 // đang đứng chờ kết quả trên trình duyệt.
+// ChunkWindowDays (bản mới, xem etl-db/schema.sql + jobs/runSync.js) — job
+// "Lịch sử" đang bắt kịp lịch sử nhiều năm có thể cần NHIỀU lượt gọi
+// runJobObject() liên tiếp (mỗi lượt xử lý ĐÚNG 1 "chunk", trả về `hasMore`
+// khi còn chunk tiếp theo — xem jobs/runSync.js:runJobObject()). LẶP Ở ĐÂY
+// (không phải TRONG runJobObject()) — SỬA theo review phát hiện: lặp bên
+// trong runJobObject() sẽ giữ liên tục 1 slot (acquireSlot()) suốt toàn bộ
+// quá trình bắt kịp lịch sử (có thể hàng chục chunk, nhiều giờ), đúng vấn
+// đề MAX_CONCURRENT_JOBS được tạo ra để tránh (xem chú thích đầu file),
+// chỉ đổi hình thức. Lặp ở TẦNG NÀY để MỖI chunk tự xin/nhả slot RIÊNG —
+// job khác (vd 68 job "(TV)" mỗi 2 phút) vẫn có cơ hội chạy giữa các
+// chunk, không bị 1 job "Lịch sử" chiếm hết slot nhiều giờ. Job KHÔNG dùng
+// ChunkWindowDays chỉ lặp ĐÚNG 1 lần (hasMore luôn false) — KHÔNG đổi
+// hành vi cũ.
 async function runJobIfNotAlreadyRunning(job, options) {
   if (runningJobs.has(job.Id)) {
     console.warn(`⏭  [${job.Name}] bỏ qua lượt chạy này — lượt trước chưa xong (chạy lâu hơn chu kỳ cron)`);
     return;
   }
   runningJobs.add(job.Id);
-  await acquireSlot();
   try {
-    await runJobObject(job, options);
+    for (;;) {
+      await acquireSlot();
+      let hasMore;
+      try {
+        hasMore = await runJobObject(job, options);
+      } finally {
+        releaseSlot();
+      }
+      if (!hasMore) break;
+    }
   } finally {
-    releaseSlot();
     runningJobs.delete(job.Id);
   }
 }

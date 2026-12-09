@@ -14,6 +14,55 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.39 — Sửa lỗi THẬT (tiếp bản 12.38): job "Lịch sử" (DSMART16_EOM) vẫn đứng yên dù đã có cơ chế lưu offset
+
+**Bối cảnh**: xem VERSION.md mục 12.39 — bản 12.38 chỉ sửa đúng "mất tiến
+độ giữa 2 lượt chạy", KHÔNG giúp gì nếu CHÍNH câu truy vấn đầu tiên (từ
+watermark tới vô hạn trên) đã quá nặng để hoàn thành dù 1 lô. Bằng chứng
+thật: 3 lượt chạy liên tiếp sau khi deploy đủ bản 12.38 vẫn đứng yên NGUYÊN
+ở watermark 2020-04-02 (ECONNRESET ngay lô đầu). **CÓ ĐỔI SCHEMA**
+(`etl-db/schema.sql` — cột mới `etl.SyncJobs.ChunkWindowDays`, AN TOÀN/
+additive, mặc định 0 không ảnh hưởng job nào khác).
+
+⚠️ **BẮT BUỘC chạy `etl-db/schema.sql` TRƯỚC `git pull`/restart code mới**
+— cùng nguyên tắc như mọi bản đổi schema khác.
+
+⚠️ **BẮT BUỘC chạy script seed (bước 3) TRƯỚC `pm2 restart hcrc-etl`
+(bước 4) — NGƯỢC THỨ TỰ với cảm giác thông thường** (phát hiện qua review
+độc lập trước merge, CHƯA xảy ra thật): `jobs/scheduler.js` chỉ nạp lại
+lịch chạy (đăng ký lại closure trong bộ nhớ) khi **`CronExpression`** của
+1 job đổi — MỌI cột KHÁC (kể cả `ChunkWindowDays`) đổi thẳng dưới CSDL
+(như script seed làm) sẽ KHÔNG được tiến trình `hcrc-etl` ĐANG CHẠY nạp
+lại cho tới khi tiến trình đó KHỞI ĐỘNG LẠI. Nếu lỡ `pm2 restart` TRƯỚC
+khi chạy script seed — tiến trình khởi động lại sẽ đọc `ChunkWindowDays`
+CŨ (vẫn = 0, vì DB chưa kịp cập nhật) và "đóng băng" giá trị SAI đó cho
+lượt cron đêm sau, dù script seed chạy SAU ĐÓ có cập nhật đúng xuống DB —
+tái diễn CHÍNH XÁC triệu chứng "job đứng yên" mà bản vá này định sửa, chỉ
+khác là giờ do sai thứ tự deploy chứ không phải do code.
+
+**Các bước**:
+1. Chạy `etl-db/schema.sql` trên CSDL ETL/ADMIN.
+2. `git pull origin main`.
+3. `cd etl && node scripts/seedDoanhThuSkuNganhHangSync.js --with-history`
+   (BẮT BUỘC — bước này đặt `ChunkWindowDays = 30` cho ĐÚNG job "Doanh thu
+   theo Mã hàng-Ngành hàng - Lịch sử (DSMART16_EOM)" đang gặp sự cố; job
+   đã tồn tại từ trước nên lệnh này chỉ CẬP NHẬT, không tạo trùng — job
+   "Lịch sử" của domain khác KHÔNG bị đụng tới, vẫn `ChunkWindowDays = 0`
+   như cũ). Script này chỉ cần code MỚI (bước 2) đã có trên đĩa — KHÔNG
+   cần `hcrc-etl` đã restart, chạy độc lập như 1 tiến trình Node riêng.
+4. `pm2 restart hcrc-etl` — LÀM SAU CÙNG, để lúc khởi động lại, tiến
+   trình đọc ĐÚNG `ChunkWindowDays = 30` đã có sẵn dưới CSDL từ bước 3.
+
+**Kiểm tra**: theo dõi etl-admin → "Log"/"Đồng bộ" sau lượt chạy kế tiếp
+(cron `0 3 * * *`, hoặc bấm "Chạy thử" ngay) — `LastSyncedAt` của job
+"Doanh thu theo Mã hàng-Ngành hàng - Lịch sử (DSMART16_EOM)" phải TIẾN
+RÕ RÀNG (không còn đứng yên ở 2020-04-02) trong CÙNG 1 lượt chạy (không
+cần chờ nhiều đêm như bản 12.38 — mỗi khung 30 ngày giờ là 1 câu truy vấn
+nhanh, nhiều khung có thể hoàn thành ngay trong 1 lượt). Nếu vẫn đứng yên
+y hệt sau lượt chạy này, báo lại ngay kèm log mới nhất.
+
+---
+
 ## 12.38 — Sửa lỗi THẬT: job "Lịch sử" (DSMART16_EOM) kẹt ở watermark nhiều ngày liền
 
 **Bối cảnh**: xem VERSION.md mục 12.38 — sự cố thật, job "Doanh thu theo

@@ -9,7 +9,7 @@
 // có lỗi. Job nào lỗi chỉ dừng riêng job đó.
 const { sql, getPool } = require('../db');
 const { getConnection, invalidate: invalidateDataSource } = require('../lib/dataSourcePool');
-const { extractTable, transformRow, computeScanFrom } = require('../lib/tableSyncEngine');
+const { extractTable, transformRow, computeScanFrom, addDays } = require('../lib/tableSyncEngine');
 const { upsertReportFacts } = require('../lib/upsert');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
@@ -412,10 +412,10 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // scanFrom — truyền TRỰC TIẾP cho extractTable() (SỬA theo review phát
   // hiện: KHÔNG để extractTable tự tính lại từ `lastSyncedAt` — xem chú
   // thích đầy đủ ở quyết định resume bên dưới và ở tableSyncEngine.js).
-  async function extractBatch(scanFrom, pagination) {
+  async function extractBatch(scanFrom, pagination, scanUntil) {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await extractTable(conn, job, scanFrom, pagination);
+        return await extractTable(conn, job, scanFrom, pagination, scanUntil);
       } catch (err) {
         if (!isTransientNetworkError(err) || attempt >= EXTRACT_RETRY_ATTEMPTS) throw err;
         logWarn(`⏳ [${job.Name}] Lỗi mạng khi trích xuất lô dữ liệu (lần ${attempt}/${EXTRACT_RETRY_ATTEMPTS - 1}): ${describeSyncError(err)} — làm mới kết nối, thử lại sau ${Math.round(EXTRACT_RETRY_DELAY_MS / 1000)}s...`);
@@ -481,7 +481,7 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
     for (let i = 0; i < rows.length; i += EXTRACT_BATCH_SIZE) {
       await writeBatch(rows.slice(i, i + EXTRACT_BATCH_SIZE), meta, null);
     }
-    return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated };
+    return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated, hasMore: false };
   }
 
   // resumeOffset (bản mới) — CHỈ dùng lại nếu đã có offset lưu VÀ cửa sổ
@@ -505,6 +505,47 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // mạng) — CHỈ sai (và đúng ý muốn loại bỏ offset cũ) khi 1 script resync
   // đặt watermark LÙI VỀ TRƯỚC windowStart đã lưu (xem etl-db/schema.sql),
   // lúc đó offset cũ hiển nhiên không còn ý nghĩa gì với dữ liệu vừa reset.
+  // ChunkWindowDays kết hợp RescanLookbackDays (SỬA LỖI do review phát
+  // hiện LẦN 2 — bản đầu tính `stillDeepInHistory` rồi vẫn LUÔN áp dụng
+  // `chunkDays` lên SCANFROM CUỐI CÙNG (dù là bản lookback-shifted), nên
+  // khi đã gần bắt kịp hiện tại — scanFrom (CÓ lookback) + chunkDays vẫn
+  // có thể cho ra chunkEnd SỚM HƠN watermark hiện tại (xảy ra CHẮC CHẮN
+  // với job này: RescanLookbackDays=40 > ChunkWindowDays=30, xem
+  // seedDoanhThuSkuNganhHangSync.js) — `isBoundedChunk` mãi mãi là true,
+  // watermark không bao giờ tiến thêm, `hasMore` mãi mãi true -> vòng lặp
+  // `for(;;)` ở runJobObject() KHÔNG BAO GIỜ DỪNG (lặp lại vô hạn đúng 1
+  // chunk y hệt, giữ/nhả khoá liên tục) — TÁI DIỄN đúng lớp lỗi "job
+  // không bao giờ tiến" mà bản vá này định sửa, chỉ đổi hình thức.
+  //
+  // SỬA: tính `stillDeepInHistory` 1 LẦN DUY NHẤT từ watermark HIỆN TẠI
+  // (lastSyncedAt, KHÔNG phụ thuộc đang resume hay tính mới — đảm bảo
+  // NHẤT QUÁN giữa 2 nhánh), rồi dùng ĐÚNG 1 giá trị này để quyết định CẢ
+  // scanFrom (có áp dụng lookback hay không) VÀ có giới hạn trên
+  // (chunkEnd) hay không — "còn sâu trong lịch sử" (stillDeepInHistory)
+  // = KHÔNG áp dụng lookback + CÓ giới hạn trên (chunk tiến đều về phía
+  // trước); "đã gần bắt kịp hiện tại" = áp dụng lookback NHƯ CŨ + KHÔNG
+  // giới hạn trên (coi là cửa sổ CUỐI, y hệt hành vi gốc trước khi có
+  // ChunkWindowDays — vòng lặp DỪNG ở đây, lượt gọi SAU mới lặp lại từ
+  // đầu, đúng ý nghĩa "quét lại N ngày gần nhất MỖI LƯỢT CHẠY").
+  // GIỚI HẠN CÒN LẠI đã biết (review phát hiện, CHẤP NHẬN ĐƯỢC — giống
+  // tinh thần RESUME_OVERLAP ở trên, KHÔNG triệt tiêu hoàn toàn 1 rủi ro
+  // hiếm/nhẹ để tránh thêm 1 cột lưu trạng thái mới): khi ĐANG resume 1
+  // offset đã lưu (nhánh `if (resumeOffset...)` ngay dưới), `stillDeepInHistory`
+  // vẫn tính từ watermark HIỆN TẠI (có thể đã TIẾN một chút trong CHÍNH
+  // chunk đang resume, qua writeBatch()/saveSyncProgress() mỗi lô) — nếu
+  // watermark đó đã tiến tới SÁT ranh giới "gần bắt kịp hiện tại", lượt
+  // resume có thể bị tính NHẦM là `!stillDeepInHistory` dù chunk GỐC lúc
+  // bắt đầu rõ ràng còn sâu trong lịch sử — hệ quả: lượt resume đó chạy
+  // KHÔNG giới hạn trên (quét luôn tới "bây giờ") thay vì giữ đúng giới
+  // hạn `chunkEnd` ban đầu. CHỈ xảy ra ở ĐÚNG 1 chunk chuyển tiếp (ranh
+  // giới sâu lịch sử/gần hiện tại) VÀ CHỈ khi chunk đó thất bại giữa
+  // chừng rồi được resume — vô hại (MERGE idempotent, phạm vi "không giới
+  // hạn trên" lúc này đã RẤT hẹp, không còn là quét lại TOÀN BỘ lịch sử
+  // như sự cố gốc) và TỰ SỬA ở lượt kế tiếp.
+  const chunkDays = Number(job.ChunkWindowDays) || 0;
+  const noLookbackFloor = chunkDays > 0 ? computeScanFrom({ ...job, RescanLookbackDays: 0 }, lastSyncedAt) : null;
+  const stillDeepInHistory = chunkDays > 0 && addDays(noLookbackFloor, chunkDays).getTime() < Date.now();
+
   let scanFrom;
   if (resumeOffset && resumeOffset.lastOffset != null && resumeOffset.lastOffsetWindowStart
     && resumeOffset.lastOffsetWindowStart.getTime() <= lastSyncedAt.getTime()) {
@@ -526,12 +567,34 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
     // việc tiếp tục giữa 2 lượt chạy khác nhau).
     offset = Math.max(0, resumeOffset.lastOffset - EXTRACT_BATCH_SIZE);
     logInfo(`  [${job.Name}] Tiếp tục đọc từ vị trí đã lưu (offset=${offset}, lùi lại 1 lô so với ${resumeOffset.lastOffset} để an toàn) — KHÔNG quét lại từ đầu cửa sổ này.`);
+  } else if (stillDeepInHistory) {
+    scanFrom = noLookbackFloor;
   } else {
     scanFrom = computeScanFrom(job, lastSyncedAt);
   }
 
+  // ChunkWindowDays (bản mới — xem chú thích đầy đủ ở etl-db/schema.sql) —
+  // 0 (mặc định, hoặc đã gần bắt kịp hiện tại — !stillDeepInHistory) giữ
+  // NGUYÊN hành vi cũ: đúng 1 "cửa sổ" không giới hạn trên. CÒN sâu trong
+  // lịch sử (stillDeepInHistory): cửa sổ NÀY CÓ giới hạn trên (scanFrom +
+  // chunkDays ngày).
+  //
+  // CHỈ xử lý ĐÚNG 1 cửa sổ/chunk MỖI LẦN GỌI runTableJob() — SỬA theo
+  // review phát hiện (bản trước lặp qua TẤT CẢ chunk còn thiếu TRONG CÙNG
+  // 1 lượt giữ khoá sp_getapplock/kết nối pool 'ADMIN' — với ~93 tháng
+  // lịch sử, có thể giữ khoá LIÊN TỤC NHIỀU GIỜ, đúng vấn đề mà
+  // CONNECT_RETRY_WINDOW_MS ở trên đã cố tránh ở quy mô nhỏ hơn, "nhiều
+  // job cùng mất kết nối 1 lúc dễ chiếm hết pool 'ADMIN'"). Trả về
+  // `hasMore` để runJobObject() (bên NGOÀI khoá) tự lặp gọi lại — MỖI
+  // chunk xin khoá/kết nối pool 'ADMIN' RIÊNG, khoá được NHẢ RA hoàn toàn
+  // giữa các chunk — vẫn giữ được trải nghiệm "1 lượt chạy/1 lần bấm Chạy
+  // thử tự bắt kịp hết" như thiết kế ban đầu.
+  const chunkEnd = stillDeepInHistory ? addDays(scanFrom, chunkDays) : null;
+  const isBoundedChunk = chunkEnd !== null && chunkEnd.getTime() < Date.now();
+  const scanUntil = isBoundedChunk ? chunkEnd : undefined;
+
   for (;;) {
-    const { rows, ...meta } = await extractBatch(scanFrom, { offset, limit: EXTRACT_BATCH_SIZE });
+    const { rows, ...meta } = await extractBatch(scanFrom, { offset, limit: EXTRACT_BATCH_SIZE }, scanUntil);
     if (!rows.length) break;
 
     const nextOffset = offset + rows.length;
@@ -541,12 +604,22 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
     offset = nextOffset;
   }
 
-  // Cửa sổ đã quét XONG HẲN (không phải ném lỗi giữa chừng, vì nếu throw
-  // thì các dòng dưới đây không bao giờ chạy tới) — xoá vị trí đã lưu, xem
-  // chú thích clearResumeOffset().
+  // Cửa sổ/chunk NÀY đã quét XONG HẲN (không phải ném lỗi giữa chừng, vì
+  // nếu throw thì các dòng dưới đây không bao giờ chạy tới) — xoá vị trí
+  // đã lưu, xem chú thích clearResumeOffset().
   await clearResumeOffset(job.Id);
 
-  return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated };
+  // Chunk CÓ giới hạn trên đã quét XONG HẲN (dù có dòng nào hay không) —
+  // toàn bộ phạm vi [scanFrom, chunkEnd) chắc chắn đã được đồng bộ, nên
+  // tiến watermark tới chunkEnd NGAY CẢ KHI chunk này không có dòng nào
+  // (an toàn — "quét xong, không có gì" vẫn là 1 kết quả hợp lệ) — tránh
+  // lượt gọi KẾ TIẾP (runJobObject() tự lặp, xem trên) phải quét lại
+  // chunk ĐÃ XONG, trống rỗng này.
+  if (isBoundedChunk && chunkEnd.getTime() > rawMaxUpdatedAt.getTime()) {
+    rawMaxUpdatedAt = chunkEnd;
+  }
+
+  return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated, hasMore: isBoundedChunk };
 }
 
 async function runCustomJob(job, lastSyncedAt) {
@@ -584,6 +657,13 @@ function effectiveSourceSystem(job) {
 // 'ADMIN'), sp_getapplock là khoá phối hợp qua CSDL, không phụ thuộc bộ nhớ
 // tiến trình. LockTimeout=0 -> không chờ, job đang chạy dở thì bỏ qua ngay
 // lập tức (giống hành vi runningJobs Set), không xếp hàng chờ.
+// Trả về TRỊ BOOLEAN của fn() (SỬA, bản mới — ChunkWindowDays, xem chú
+// thích đầy đủ ở runJobObject()) — TRƯỚC ĐÂY bỏ qua kết quả của fn(), chỉ
+// dùng để BIẾT đã chạy xong hay chưa. GIỜ cần biết CÒN CHUNK NÀO CẦN XỬ LÝ
+// TIẾP không (runJobObjectLocked() trả về `hasMore`) để runJobObject() ở
+// NGOÀI quyết định có gọi lại (xin khoá MỚI, NHẢ khoá RA hoàn toàn giữa 2
+// lần gọi) hay dừng. false ở MỌI nhánh "không chạy được" (lỗi, bị job
+// khác giữ khoá) — CHỈ true khi fn() THẬT SỰ trả về true (còn việc).
 async function runWithCrossProcessLock(job, fn) {
   // Bản 8.87 (theo yêu cầu người dùng, sau sự cố thật nhiều job "(TV)" báo
   // "operation timed out for an unknown reason" trong pm2 log nhưng KHÔNG
@@ -604,7 +684,7 @@ async function runWithCrossProcessLock(job, fn) {
     await transaction.begin();
   } catch (err) {
     await recordFailure(job, err, startedAt);
-    return;
+    return false;
   }
 
   let lockResult;
@@ -621,22 +701,24 @@ async function runWithCrossProcessLock(job, fn) {
   } catch (err) {
     await transaction.rollback().catch(() => {});
     await recordFailure(job, err, startedAt);
-    return;
+    return false;
   }
 
   if (lockResult < 0) {
     logWarn(`⏭  [${job.Name}] bỏ qua lượt chạy này — 1 tiến trình khác đang ghi CÙNG nguồn+domain "${effectiveSourceSystem(job)}/${job.TargetDomain}" (chính job này chạy ở tiến trình khác, HOẶC 1 job KHÁC trỏ cùng nguồn+domain — server.js theo lịch, nút "Chạy thử", hoặc etl/index.js chạy tay)`);
     await transaction.rollback();
-    return;
+    return false;
   }
+  let hasMore = false;
   try {
-    await fn();
+    hasMore = await fn();
   } catch (err) {
     // fn() (runJobObjectLocked) tự bắt lỗi của chính nó rồi, KHÔNG BAO GIỜ
     // ném ra trong điều kiện bình thường — nhánh này chỉ đề phòng lỗi THẬT
     // BẤT THƯỜNG (lỗi lập trình, OOM...), vẫn ghi FAILED thay vì để thành
     // console.error vô hình như trước bản 8.87.
     await recordFailure(job, err, startedAt);
+    hasMore = false;
   } finally {
     // Giải phóng khoá là best-effort — lỗi ở ĐÂY (hiếm, vd mất kết nối
     // ngay lúc commit) chỉ cảnh báo, không ném tiếp (tránh che mất kết quả
@@ -646,6 +728,7 @@ async function runWithCrossProcessLock(job, fn) {
       logError(`⚠️  [${job.Name}] Không giải phóng được khoá sp_getapplock (bỏ qua, tiếp tục): ${err.message}`);
     });
   }
+  return hasMore;
 }
 
 // Lấy kết nối nguồn (+ retry nếu lỗi mạng, xem getConnectionWithRetry() ở
@@ -670,9 +753,29 @@ async function runJobObject(job, { allowConnectRetry = true } = {}) {
       connection = await getConnectionWithRetry(job, allowConnectRetry, requestTimeoutFor(lastSyncedAt, job));
     } catch (err) {
       await recordFailure(job, err, startedAt);
-      return;
+      return false;
     }
   }
+
+  // CHỈ xử lý ĐÚNG 1 "đơn vị công việc" MỖI LẦN GỌI hàm này — job KHÔNG
+  // dùng ChunkWindowDays (0, mọi job khác) luôn đúng 1 cửa sổ không giới
+  // hạn trên như hành vi gốc; job CÓ dùng (vd "Lịch sử" đang sửa ở bản
+  // này) có thể cần NHIỀU lượt gọi liên tiếp để bắt kịp hết lịch sử —
+  // runJobObjectLocked() trả về `hasMore` cho BÊN GỌI (xem
+  // jobs/scheduler.js:runJobIfNotAlreadyRunning()) tự lặp lại — SỬA theo
+  // review phát hiện: lặp NGAY TẠI ĐÂY (bản trước) khiến 1 lượt bắt kịp
+  // lịch sử (có thể hàng chục chunk, nhiều giờ) giữ liên tục 1 "slot"
+  // đồng thời của scheduler.js (MAX_CONCURRENT_JOBS, mặc định 4) suốt
+  // toàn bộ thời gian đó — đúng vấn đề mà chính MAX_CONCURRENT_JOBS được
+  // tạo ra để tránh, chỉ đổi hình thức (từ "68 job (TV) tranh pool ADMIN"
+  // sang "1 job Lịch sử chiếm hết slot của scheduler nhiều giờ"). Lặp ở
+  // TẦNG scheduler.js (ngoài CẢ runJobObject() này) để MỖI chunk cũng xin/
+  // nhả `acquireSlot()`/`releaseSlot()` RIÊNG — job khác có cơ hội chạy
+  // giữa các chunk. Gọi lại hàm NÀY cho chunk kế tiếp cũng tự lấy 1 kết
+  // nối MỚI qua getConnectionWithRetry() ở trên (KHÔNG tái dùng connection
+  // của chunk trước) — tránh đúng rủi ro review phát hiện: dùng nhầm 1
+  // connection đã bị invalidateDataSource() đóng từ 1 lỗi mạng tạm thời ở
+  // chunk TRƯỚC (xem EXTRACT_RETRY_ATTEMPTS ở extractBatch()).
   return runWithCrossProcessLock(job, () => runJobObjectLocked(job, connection));
 }
 
@@ -745,10 +848,10 @@ async function runJobObjectLocked(job, connection) {
     const lastSyncedAt = await getLastSyncedAt(job.Id);
     const dwhPool = await getPool('DWH');
 
-    let maxUpdatedAt, rawCount, inserted = 0, updated = 0;
+    let maxUpdatedAt, rawCount, inserted = 0, updated = 0, hasMore = false;
     if (job.Type === 'table') {
       const resumeOffset = await getResumeOffset(job.Id);
-      ({ maxUpdatedAt, rawCount, inserted, updated } = await runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset));
+      ({ maxUpdatedAt, rawCount, inserted, updated, hasMore } = await runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset));
     } else {
       const custom = await runCustomJob(job, lastSyncedAt);
       maxUpdatedAt = custom.maxUpdatedAt;
@@ -760,15 +863,26 @@ async function runJobObjectLocked(job, connection) {
 
     if (!rawCount) {
       logInfo(`  [${job.Name}] Không có dòng nào thay đổi kể từ ${lastSyncedAt.toISOString()}.`);
+      // ChunkWindowDays (bản mới) — dù KHÔNG có dòng nào, watermark vẫn có
+      // thể đã TIẾN (chunk NÀY trống nhưng vẫn quét xong hẳn — xem
+      // runTableJob()) — PHẢI lưu lại, nếu không lượt gọi KẾ TIẾP (xem
+      // runJobObject()) sẽ quét lại y hệt chunk trống này. Với MỌI job
+      // khác (chunkDays=0, không có rows thì maxUpdatedAt luôn ===
+      // lastSyncedAt) điều kiện dưới đây luôn false — KHÔNG đổi hành vi cũ.
+      if (maxUpdatedAt.getTime() > lastSyncedAt.getTime()) {
+        await setLastSyncedAt(job.Id, maxUpdatedAt);
+      }
       await logRun({ jobId: job.Id, status: 'SUCCESS', rowCount: 0, startedAt, finishedAt: new Date() });
-      return;
+      return hasMore;
     }
 
     await setLastSyncedAt(job.Id, maxUpdatedAt);
     await logRun({ jobId: job.Id, status: 'SUCCESS', rowCount: rawCount, startedAt, finishedAt: new Date() });
     logInfo(`✅ [${job.Name}] Xong — ${inserted} dòng mới, ${updated} dòng cập nhật.`);
+    return hasMore;
   } catch (err) {
     await recordFailure(job, err, startedAt);
+    return false;
   }
 }
 

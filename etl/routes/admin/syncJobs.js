@@ -20,6 +20,7 @@ const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuAccess, requireMenuEdit } = require('../../lib/adminPermissions');
 const sourcesRegistry = require('../../sources');
 const { rescheduleJob, runJobIfNotAlreadyRunning } = require('../../jobs/scheduler');
+const { logError } = require('../../lib/systemLog');
 const { assertTableConfigMatchesSchema, validateTableJobSchema } = require('../../lib/syncJobSchemaValidation');
 const { parseSyncJobsFile, upsertSyncJobs, buildSyncJobsTemplate, exportSyncJobs } = require('../../lib/syncJobsImport');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -291,19 +292,20 @@ router.post('/:id/duplicate', requireMenuEdit('sync-jobs'), async (req, res, nex
       .input('keepHistory', sql.Bit, src.KeepHistory)
       .input('branchCodeMapType', sql.VarChar(50), src.BranchCodeMapType)
       .input('rescanLookbackDays', sql.Int, src.RescanLookbackDays)
+      .input('chunkWindowDays', sql.Int, src.ChunkWindowDays)
       .query(`
         INSERT INTO etl.SyncJobs (
           Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
           DimensionColumnsJson, MeasureColumnsJson, JoinSchema, JoinTable, JoinType, MainJoinColumn,
           LookupJoinColumn, LookupDimensionColumnsJson, CustomConnectorKey, TargetDomain, CronExpression,
-          KeepHistory, BranchCodeMapType, RescanLookbackDays, IsActive
+          KeepHistory, BranchCodeMapType, RescanLookbackDays, ChunkWindowDays, IsActive
         )
         OUTPUT INSERTED.Id
         VALUES (
           @name, @type, @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
           @dimensionColumnsJson, @measureColumnsJson, @joinSchema, @joinTable, @joinType, @mainJoinColumn,
           @lookupJoinColumn, @lookupDimensionColumnsJson, @customConnectorKey, @targetDomain, @cronExpression,
-          @keepHistory, @branchCodeMapType, @rescanLookbackDays, 0
+          @keepHistory, @branchCodeMapType, @rescanLookbackDays, @chunkWindowDays, 0
         )
       `);
     const id = result.recordset[0].Id;
@@ -382,14 +384,40 @@ router.post('/:id/run-now', requireMenuEdit('sync-jobs'), async (req, res, next)
     const pool = await getPool('ADMIN');
     const result = await pool.request().input('id', sql.Int, jobId).query('SELECT * FROM etl.SyncJobs WHERE Id = @id');
     if (!result.recordset.length) return res.status(404).json({ error: 'Không tìm thấy job' });
+    const job = result.recordset[0];
+    await logAction(req, { module: 'Đồng bộ', actionType: 'CHAY_THU_JOB', targetObject: String(jobId), description: `Chạy thử job đồng bộ "${job.Name}"` });
+
+    // ChunkWindowDays > 0 (bản mới — xem etl-db/schema.sql + jobs/runSync.js)
+    // — job có thể cần NHIỀU lượt chunk liên tiếp để bắt kịp lịch sử (có
+    // thể hàng chục chunk, nhiều giờ với job "Lịch sử" đang sửa ở bản này)
+    // — SỬA theo review phát hiện: `await` NGUYÊN quá trình đó (như hành vi
+    // cũ bên dưới) dễ vượt quá `server.timeout` (120 giây, xem
+    // etl/server.js) của CHÍNH request HTTP này — admin bấm "Chạy thử" sẽ
+    // thấy lỗi mất kết nối/timeout trên trình duyệt dù job vẫn ĐANG CHẠY
+    // BÌNH THƯỜNG ở tiến trình nền, gây hiểu nhầm là lỗi thật. CHỈ loại job
+    // NÀY chạy Ở NỀN (không chờ, lỗi nếu có chỉ ghi log phía server, không
+    // báo qua response — admin xem tiến độ/kết quả ở trang "Log" như thông
+    // báo đã có sẵn dưới đây) — MỌI job khác (tuyệt đại đa số, thường xong
+    // trong vài giây) GIỮ NGUYÊN hành vi cũ (chờ xong mới trả lời, báo lỗi
+    // NGAY nếu có — vd lỗi kết nối khi admin đang thử cấu hình mới), không
+    // mất phản hồi tức thời quen thuộc.
+    if (job.ChunkWindowDays > 0) {
+      // allowConnectRetry: false (bản 8.59, giữ nguyên) — vẫn báo lỗi kết
+      // nối NGAY (không chờ 10 phút retry) dù giờ chạy nền, tránh giữ 1
+      // lượt chạy "treo" vô ích nếu nguồn mất kết nối hẳn.
+      runJobIfNotAlreadyRunning(job, { allowConnectRetry: false }).catch(err => {
+        logError(`⛔ [${job.Name}] Lỗi khi "Chạy thử" (chạy nền): ${err.message}`);
+      });
+      return res.json({ ok: true, background: true });
+    }
+
     // Đi qua ĐÚNG cơ chế chống chồng lấn của scheduler (jobs/scheduler.js) —
     // bấm "Chạy thử" khi job này đang tự chạy theo lịch cũng phải bị chặn
     // (bỏ qua lặng lẽ, ghi log), không chỉ 2 lượt cron tự động chồng nhau.
     // allowConnectRetry: false (bản 8.59) — admin đang CHỜ NGAY trên trình
     // duyệt, không bắt chờ tới 10 phút retry như job chạy nền tự động;
     // lỗi kết nối báo ngay như trước, retry chỉ áp dụng cho lịch cron.
-    await runJobIfNotAlreadyRunning(result.recordset[0], { allowConnectRetry: false });
-    await logAction(req, { module: 'Đồng bộ', actionType: 'CHAY_THU_JOB', targetObject: String(jobId), description: `Chạy thử job đồng bộ "${result.recordset[0].Name}"` });
+    await runJobIfNotAlreadyRunning(job, { allowConnectRetry: false });
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

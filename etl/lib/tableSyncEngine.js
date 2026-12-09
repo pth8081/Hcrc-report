@@ -74,6 +74,14 @@ function computeScanFrom(job, lastSyncedAt) {
     : scanFloor;
 }
 
+// addDays — dùng cho vòng lặp chunk theo ChunkWindowDays ở jobs/runSync.js
+// (xem chú thích đầy đủ ở extractTable() bên dưới, tham số scanUntil) — tách
+// riêng + export ở ĐÂY (cạnh computeScanFrom, cùng là hàm NGÀY thuần) để
+// runSync.js không tự viết lại phép tính "cộng N ngày" một lần nữa.
+function addDays(date, days) {
+  return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
 // connection = { pool, adapter, engine } từ lib/dataSourcePool.js. pagination
 // (tuỳ chọn) = { offset, limit } — job "Lịch sử" đọc lần đầu (VIEW gộp UNION
 // ALL hàng chục triệu dòng không lọc ngày) không còn tải TOÀN BỘ kết quả vào
@@ -95,7 +103,23 @@ function computeScanFrom(job, lastSyncedAt) {
 // watermark HIỆN TẠI — watermark đã tự tiến lên trong CHÍNH lượt chạy đã
 // lưu offset đó, tính lại sẽ cho ra scanFrom KHÁC, phá vỡ đúng ý nghĩa
 // của offset đã lưu).
-async function extractTable(connection, job, scanFrom, pagination) {
+// scanUntil (tuỳ chọn, bản mới — SỬA LỖI THẬT, sự cố job "Doanh thu theo
+// Mã hàng-Ngành hàng - Lịch sử (DSMART16_EOM)" — bằng chứng thật: NHIỀU
+// lượt chạy liên tiếp (03:05, 07:30, rồi "Chạy thử" tay) ĐỀU gặp lỗi mạng
+// ngay khi đang trích xuất LÔ ĐẦU TIÊN, KHÔNG lượt nào hoàn thành nổi dù 1
+// lô — xác nhận vấn đề KHÔNG PHẢI "mất tiến độ giữa các lượt chạy" (đã sửa
+// ở cột LastOffset) mà là CHÍNH 1 câu truy vấn "từ watermark tới VÔ HẠN
+// TRÊN" (không giới hạn trên) đã quá nặng để SQL Server trả về nổi dù 1 lô,
+// trên VIEW gộp UNION ALL ~93 bảng không có index — ORDER BY/OFFSET phải
+// sắp xếp TOÀN BỘ phần còn lại của lịch sử (có thể hàng chục triệu dòng)
+// mỗi lần, bất kể OFFSET nhỏ hay lớn. Thêm giới hạn TRÊN (xem
+// ChunkWindowDays ở jobs/runSync.js) giúp mỗi câu truy vấn CHỈ cần sắp xếp
+// đúng 1 khoảng ngày hẹp (vd 30 ngày) thay vì "từ đó tới nay", giảm mạnh
+// chi phí SORT dù vẫn phải quét đủ ~93 bảng (không có cách nào tránh quét
+// bảng do thiếu index theo tên bảng/CHECK CONSTRAINT liên kết tên bảng với
+// khoảng ngày). NULL (mặc định, MỌI job khác không đổi gì) = giữ nguyên
+// hành vi không giới hạn trên như trước.
+async function extractTable(connection, job, scanFrom, pagination, scanUntil) {
   const { pool, adapter, engine } = connection;
   const q = adapter.quoteIdent;
   const p = adapter.param;
@@ -132,6 +156,12 @@ async function extractTable(connection, job, scanFrom, pagination) {
     params.limit = pagination.limit;
   }
 
+  let upperBoundClause = '';
+  if (scanUntil) {
+    upperBoundClause = `AND m.${q(updatedCol)} < ${p('scanUntil')}`;
+    params.scanUntil = scanUntil;
+  }
+
   // ORDER BY kèm TIÊU CHÍ PHỤ keyCol (bản 9.29) — CHỈ sắp theo updatedCol
   // (cột NGÀY, nhiều dòng trùng giá trị trong 1 ngày) khiến SQL Server
   // KHÔNG đảm bảo thứ tự ổn định giữa các lượt OFFSET/FETCH riêng biệt
@@ -147,6 +177,7 @@ async function extractTable(connection, job, scanFrom, pagination) {
     FROM ${q(mainSchema)}.${q(mainTable)} m
     ${joinClause}
     WHERE m.${q(updatedCol)} >= ${p('lastSyncedAt')}
+    ${upperBoundClause}
     ORDER BY m.${q(updatedCol)} ASC, m.${q(keyCol)} ASC
     ${paginationClause}
   `;
@@ -219,4 +250,4 @@ function transformRow(job, meta, row) {
   };
 }
 
-module.exports = { extractTable, transformRow, normalizeEventDate, computeScanFrom };
+module.exports = { extractTable, transformRow, normalizeEventDate, computeScanFrom, addDays };

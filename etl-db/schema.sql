@@ -177,6 +177,34 @@ BEGIN
         -- không có watermark thật) — xem requestTimeoutFor() ở
         -- jobs/runSync.js.
         ForceLongTimeout           BIT           NOT NULL DEFAULT 0,
+        -- Số NGÀY mỗi "khung" quét (bản mới — SỬA LỖI THẬT, sự cố job "Doanh
+        -- thu theo Mã hàng-Ngành hàng - Lịch sử (DSMART16_EOM)" đứng yên
+        -- NHIỀU NGÀY ở watermark 2020-04-02, xác nhận qua log thật: 3 lượt
+        -- chạy liên tiếp — cron 03:05, 07:30, "Chạy thử" tay 08:31 — ĐỀU gặp
+        -- lỗi mạng (ECONNRESET/"Connection is closed") TRƯỚC KHI xong dù 1 lô
+        -- 5000 dòng, dù đã có cột LastOffset/LastOffsetWindowStart (bản
+        -- trước) lưu lại tiến độ GIỮA các lượt chạy — vì KHÔNG lượt nào có
+        -- tiến độ nào để lưu lại. Nguyên nhân thật: extractTable() (xem
+        -- etl/lib/tableSyncEngine.js) build "WHERE updatedCol >= scanFrom"
+        -- KHÔNG GIỚI HẠN TRÊN — trên VIEW "Lịch sử" (gộp UNION ALL ~93 bảng
+        -- lưu trữ theo tháng, không index hỗ trợ ORDER BY/OFFSET), SQL
+        -- Server phải SẮP XẾP TOÀN BỘ phần còn lại của lịch sử (có thể hàng
+        -- chục triệu dòng) cho MỖI lô, bất kể OFFSET nhỏ/lớn — quá nặng để
+        -- hoàn thành dù 1 lô trước khi kết nối bị cắt.
+        --
+        -- 0 (mặc định, TƯƠNG THÍCH NGƯỢC HOÀN TOÀN) = hành vi CŨ, không giới
+        -- hạn trên — KHÔNG đổi gì cho mọi job khác (kể cả job "Lịch sử" của
+        -- domain khác chưa gặp sự cố này). > 0 = jobs/runSync.js:runTableJob()
+        -- chia việc quét thành nhiều "khung" liên tiếp, mỗi khung chỉ quét
+        -- đúng N ngày (scanFrom tới scanFrom+N ngày) rồi mới tiến sang khung
+        -- kế — giảm mạnh số dòng phải SẮP XẾP mỗi câu truy vấn (vẫn phải quét
+        -- đủ ~93 bảng do UNION ALL không có cách lọc bảng theo tên/khoảng
+        -- ngày bằng CHECK CONSTRAINT, nhưng KHÔNG còn phải sắp toàn bộ phần
+        -- còn lại của lịch sử). Tái dùng NGUYÊN cơ chế lưu/tiếp tục offset đã
+        -- có (etl.SyncState.LastOffset/LastOffsetWindowStart) — mỗi khung
+        -- coi là 1 "cửa sổ" riêng, lưu/tiếp tục đúng như trước, chỉ khác là
+        -- khung tiếp theo có GIỚI HẠN TRÊN hẹp hơn "vô hạn".
+        ChunkWindowDays            INT           NOT NULL DEFAULT 0,
         CreatedAt                  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME()
     );
 END
@@ -242,6 +270,17 @@ GO
 IF COL_LENGTH('etl.SyncJobs', 'RescanLookbackDays') IS NULL
 BEGIN
     ALTER TABLE etl.SyncJobs ADD RescanLookbackDays INT NOT NULL DEFAULT 0;
+END
+GO
+
+-- Nâng cấp từ bản trước (bảng đã tồn tại nhưng thiếu cột ChunkWindowDays,
+-- bản mới) — an toàn chạy lại nhiều lần, DEFAULT 0 giữ nguyên hành vi cũ
+-- (không giới hạn trên) cho mọi job đã có sẵn — chỉ job nào admin/seed
+-- script chủ động đặt > 0 mới bị ảnh hưởng. Xem chú thích đầy đủ ở định
+-- nghĩa cột trong CREATE TABLE etl.SyncJobs phía trên.
+IF COL_LENGTH('etl.SyncJobs', 'ChunkWindowDays') IS NULL
+BEGIN
+    ALTER TABLE etl.SyncJobs ADD ChunkWindowDays INT NOT NULL DEFAULT 0;
 END
 GO
 

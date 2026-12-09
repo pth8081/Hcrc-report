@@ -52,6 +52,41 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.39 — Sửa lỗi THẬT (tiếp bản 12.38): job "Lịch sử" (DSMART16_EOM) vẫn đứng yên dù đã có cơ chế lưu offset
+
+**Sự cố thật phát hiện qua người dùng báo cáo** — sau khi đã triển khai
+bản 12.38 (chạy đủ schema + git pull + restart), job "Doanh thu theo Mã
+hàng-Ngành hàng - Lịch sử (DSMART16_EOM)" được bấm "Chạy thử" chạy khoảng
+40 phút vẫn đứng yên NGUYÊN ở watermark `2020-04-02`. Log xác nhận: CẢ 3
+lượt chạy liên tiếp kể từ lúc deploy (cron 03:05, cron 07:30, "Chạy thử"
+tay 08:31) đều gặp lỗi mạng (`ECONNRESET`/"Connection is closed") NGAY
+TRONG LÚC trích xuất LÔ ĐẦU TIÊN — KHÔNG lượt nào hoàn thành nổi dù 1 lô
+5.000 dòng để có tiến độ mà lưu lại.
+
+**Nguyên nhân**: bản 12.38 chỉ giải quyết đúng vấn đề "MẤT tiến độ GIỮA 2
+lượt chạy" — không giúp gì nếu CHÍNH 1 câu truy vấn của lượt chạy hiện tại
+quá nặng để hoàn thành dù 1 lần. `extractTable()` (etl/lib/tableSyncEngine.js)
+build `WHERE updatedCol >= scanFrom` KHÔNG GIỚI HẠN TRÊN — trên VIEW Lịch
+sử gộp UNION ALL ~93 bảng không có index hỗ trợ ORDER BY/OFFSET, SQL
+Server phải SẮP XẾP TOÀN BỘ phần còn lại của lịch sử (watermark 2020-04 →
+hiện tại, có thể hàng chục triệu dòng) cho MỌI lô, bất kể OFFSET nhỏ/lớn —
+quá nặng để trả về nổi dù 1 lô trước khi kết nối bị cắt.
+
+**Khắc phục**: thêm cột `etl.SyncJobs.ChunkWindowDays` (opt-in, mặc định 0
+= không đổi hành vi job khác) — khi > 0, mỗi câu truy vấn CHỈ sắp xếp đúng
+1 khung ngày hẹp (`scanFrom` tới `scanFrom + N ngày`) thay vì "từ đó tới
+nay", giảm mạnh chi phí SẮP XẾP; `runTableJob()` (etl/jobs/runSync.js) tự
+lặp qua các khung kế tiếp trong CÙNG 1 lượt chạy, tái dùng nguyên cơ chế
+lưu/tiếp tục offset đã có ở bản 12.38 cho mỗi khung — khung trống (không
+có dòng nào) vẫn tiến watermark qua khung đó, không quét lại các khung đã
+xong. Đặt `ChunkWindowDays = 30` cho ĐÚNG job đã gặp sự cố (job "Lịch sử"
+của domain khác KHÔNG đổi gì).
+
+**CÓ ĐỔI SCHEMA** (`etl-db/schema.sql` — cột mới `etl.SyncJobs.ChunkWindowDays`,
+AN TOÀN/additive, mặc định 0 không ảnh hưởng job nào khác).
+
+**CẦN CHẠY LẠI SCRIPT SEED** sau khi deploy — xem nhật ký triển khai.
+
 ## 12.38 — Sửa lỗi THẬT: job "Lịch sử" (DSMART16_EOM) kẹt ở watermark nhiều ngày liền
 
 **Sự cố thật phát hiện qua người dùng báo cáo** — job "Doanh thu theo Mã

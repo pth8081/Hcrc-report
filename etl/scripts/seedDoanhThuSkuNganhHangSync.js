@@ -93,6 +93,7 @@ async function upsertSyncJob(pool, job) {
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
       .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
+      .input('chunkWindowDays', sql.Int, job.chunkWindowDays || 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -100,7 +101,7 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1, IsActive = 1,
-          RescanLookbackDays = @rescanLookbackDays
+          RescanLookbackDays = @rescanLookbackDays, ChunkWindowDays = @chunkWindowDays
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -119,15 +120,16 @@ async function upsertSyncJob(pool, job) {
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
     .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
+    .input('chunkWindowDays', sql.Int, job.chunkWindowDays || 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays, ChunkWindowDays
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays, @chunkWindowDays
       )
     `);
   const id = result.recordset[0].Id;
@@ -165,7 +167,15 @@ async function main() {
       // seedNganhHangSync.js (xem chú thích đầy đủ ở đó): dữ liệu đã
       // chuyển sang DSMART16_EOM cuối tháng vẫn có thể bị sửa sau đó, quét
       // lại ~40 ngày gần nhất mỗi đêm để tự bắt kịp dần.
-      rescanLookbackDays: 40
+      rescanLookbackDays: 40,
+      // ChunkWindowDays=30 (bản mới — SỬA LỖI THẬT, xem chú thích đầy đủ ở
+      // etl-db/schema.sql) — job NÀY cụ thể là job đã gặp sự cố thật đứng
+      // yên ở watermark 2020-04-02 nhiều ngày liền, KHÔNG job "Lịch sử"
+      // nào khác (seedNganhHangSync.js không đổi, vẫn ChunkWindowDays=0
+      // mặc định) — chia việc quét ~93 tháng còn lại thành nhiều khung 30
+      // ngày để mỗi câu truy vấn chỉ cần sắp xếp 1 khoảng ngày hẹp, thay
+      // vì "từ watermark tới vô hạn" quá nặng không hoàn thành nổi dù 1 lô.
+      chunkWindowDays: 30
     });
   }
 
