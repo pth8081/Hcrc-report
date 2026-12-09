@@ -162,6 +162,13 @@ const COLUMNS = [
   { key: 'tyLeDatTotal', label: 'Total', format: 'percent', width: 0.9 },
   { key: 'tyLeDatBanLe', label: 'Bán lẻ', format: 'percent', width: 0.9 },
   { key: 'tyLeDatBanBuon', label: 'Bán buôn', format: 'percent', width: 0.9 },
+  // m1* (bản mới, theo yêu cầu người dùng — "% so cùng M-1") — ĐẶT NGAY
+  // SAU "% so chỉ tiêu", TRƯỚC "% so cùng kỳ năm trước" (đúng thứ tự người
+  // dùng chỉ rõ) — mirror HOÀN TOÀN công thức/quy ước "—" của cungKy* ngay
+  // dưới đây, chỉ khác kỳ so sánh (lùi 1 THÁNG thay vì 1 NĂM).
+  { key: 'm1Total', label: 'Total', format: 'percent', width: 0.9 },
+  { key: 'm1BanLe', label: 'Bán lẻ', format: 'percent', width: 0.9 },
+  { key: 'm1BanBuon', label: 'Bán buôn', format: 'percent', width: 0.9 },
   { key: 'cungKyTotal', label: 'Total', format: 'percent', width: 0.9 },
   { key: 'cungKyBanLe', label: 'Bán lẻ', format: 'percent', width: 0.9 },
   { key: 'cungKyBanBuon', label: 'Bán buôn', format: 'percent', width: 0.9 },
@@ -193,6 +200,14 @@ const COLUMNS = [
   { key: 'giaTriLaiGopTotal', label: 'Total', width: 1.2 },
   { key: 'giaTriLaiGopBanLe', label: 'Bán lẻ', width: 1.2 },
   { key: 'giaTriLaiGopBanBuon', label: 'Bán buôn', width: 1.2 },
+  // laiGopM1* (bản mới, theo yêu cầu người dùng) — ĐẶT NGAY SAU "Giá trị",
+  // TRƯỚC "% so cùng kỳ năm trước" cuối nhóm (đúng thứ tự người dùng chỉ
+  // rõ) — mirror HOÀN TOÀN công thức/quy ước "—" của laiGopCungKy* ngay
+  // dưới đây (so Lãi gộp Giá trị ĐÃ TRỪ hàng hỏng hủy với CÙNG kỳ đó của
+  // M-1, cũng đã trừ hàng hỏng hủy của M-1 — xem computeRowFields()).
+  { key: 'laiGopM1Total', label: 'Total', format: 'percent', width: 0.9 },
+  { key: 'laiGopM1BanLe', label: 'Bán lẻ', format: 'percent', width: 0.9 },
+  { key: 'laiGopM1BanBuon', label: 'Bán buôn', format: 'percent', width: 0.9 },
   { key: 'laiGopCungKyTotal', label: 'Total', format: 'percent', width: 0.9 },
   { key: 'laiGopCungKyBanLe', label: 'Bán lẻ', format: 'percent', width: 0.9 },
   { key: 'laiGopCungKyBanBuon', label: 'Bán buôn', format: 'percent', width: 0.9 }
@@ -220,7 +235,10 @@ const COLUMNS = [
 const COLUMN_SUPER_GROUPS = [
   {
     label: 'Doanh thu', color: '1F3B57',
-    groupLabels: ['Doanh thu — Chỉ tiêu', 'Doanh thu — Thực đạt', 'Doanh thu — % so chỉ tiêu', 'Doanh thu — % so cùng kỳ năm trước']
+    // 'Doanh thu — % so cùng M-1' (bản mới, theo yêu cầu người dùng) —
+    // chèn ĐÚNG vị trí giữa "% so chỉ tiêu" và "% so cùng kỳ năm trước",
+    // khớp thứ tự cột thật ở COLUMNS/COLUMN_GROUPS.
+    groupLabels: ['Doanh thu — Chỉ tiêu', 'Doanh thu — Thực đạt', 'Doanh thu — % so chỉ tiêu', 'Doanh thu — % so cùng M-1', 'Doanh thu — % so cùng kỳ năm trước']
   },
   {
     // Mã hex riêng (không dùng tên 'red' có sẵn) — GIỐNG CÁCH 2 super-group
@@ -237,7 +255,10 @@ const COLUMN_SUPER_GROUPS = [
     // gộp (theo yêu cầu người dùng), khớp đúng thứ tự mới trong
     // COLUMNS/COLUMN_GROUPS.
     label: 'Lãi gộp', color: '7A3E13',
-    groupLabels: ['Lãi gộp — Chỉ tiêu', 'Lãi gộp — % so chỉ tiêu', 'Lãi gộp — Tỷ lệ', 'Lãi gộp — Giá trị', 'Lãi gộp — % so cùng kỳ năm trước']
+    // 'Lãi gộp — % so M-1' (bản mới, theo yêu cầu người dùng) — chèn ĐÚNG
+    // vị trí giữa "Giá trị" và "% so cùng kỳ năm trước", khớp thứ tự cột
+    // thật ở COLUMNS/COLUMN_GROUPS.
+    groupLabels: ['Lãi gộp — Chỉ tiêu', 'Lãi gộp — % so chỉ tiêu', 'Lãi gộp — Tỷ lệ', 'Lãi gộp — Giá trị', 'Lãi gộp — % so M-1', 'Lãi gộp — % so cùng kỳ năm trước']
   }
 ];
 
@@ -245,12 +266,14 @@ const COLUMN_GROUPS = [
   { label: 'Doanh thu — Chỉ tiêu', color: 'green', keys: ['chiTieuTotal', 'chiTieuBanLe', 'chiTieuBanBuon'] },
   { label: 'Doanh thu — Thực đạt', color: 'green', keys: ['thucDatTotal', 'thucDatBanLe', 'thucDatBanBuon'] },
   { label: 'Doanh thu — % so chỉ tiêu', color: 'green', keys: ['tyLeDatTotal', 'tyLeDatBanLe', 'tyLeDatBanBuon'] },
+  { label: 'Doanh thu — % so cùng M-1', color: 'green', keys: ['m1Total', 'm1BanLe', 'm1BanBuon'] },
   { label: 'Doanh thu — % so cùng kỳ năm trước', color: 'green', keys: ['cungKyTotal', 'cungKyBanLe', 'cungKyBanBuon'] },
   { label: 'Giá trị hàng hỏng hủy', color: 'red', keys: ['giaTriHongHuyTotal', 'giaTriHongHuyBanLe', 'giaTriHongHuyBanBuon'] },
   { label: 'Lãi gộp — Chỉ tiêu', color: 'orange', keys: ['chiTieuLaiGopTotal', 'chiTieuLaiGopBanLe', 'chiTieuLaiGopBanBuon'] },
   { label: 'Lãi gộp — % so chỉ tiêu', color: 'orange', keys: ['tyLeLaiGopSoChiTieuTotal', 'tyLeLaiGopSoChiTieuBanLe', 'tyLeLaiGopSoChiTieuBanBuon'] },
   { label: 'Lãi gộp — Tỷ lệ', color: 'orange', keys: ['tyLeLaiGopTotal', 'tyLeLaiGopBanLe', 'tyLeLaiGopBanBuon'] },
   { label: 'Lãi gộp — Giá trị', color: 'orange', keys: ['giaTriLaiGopTotal', 'giaTriLaiGopBanLe', 'giaTriLaiGopBanBuon'] },
+  { label: 'Lãi gộp — % so M-1', color: 'orange', keys: ['laiGopM1Total', 'laiGopM1BanLe', 'laiGopM1BanBuon'] },
   { label: 'Lãi gộp — % so cùng kỳ năm trước', color: 'orange', keys: ['laiGopCungKyTotal', 'laiGopCungKyBanLe', 'laiGopCungKyBanBuon'] }
 ];
 
@@ -277,6 +300,25 @@ function shiftYearMinus1(dateStr) {
 
 function firstOfMonth(dateStr) {
   return `${dateStr.slice(0, 7)}-01`;
+}
+
+// shiftMonthMinus1 (bản mới — "% so cùng M-1", theo yêu cầu người dùng) —
+// dịch LÙI ĐÚNG 1 THÁNG THEO LỊCH (KHÔNG PHẢI 30 ngày — khác hẳn
+// pushSaleCore.js:computePeriods(), nơi "M-1" = "cùng SỐ NGÀY ngay trước
+// kỳ M", phù hợp cho báo cáo đó nhưng SAI Ý NGHĨA cho báo cáo này — người
+// dùng xác nhận rõ "lùi về 1 THÁNG trước", vd kỳ 01/11-08/12 thì M-1 phải
+// là 01/10-08/11, KHÔNG phải "38 ngày ngay trước 01/11"). Giữ nguyên
+// NGÀY-TRONG-THÁNG, chỉ lùi THÁNG (và NĂM nếu tháng hiện tại là tháng 1) —
+// ngày không tồn tại ở tháng đích (vd 31 ở tháng chỉ có 30 ngày) tự kẹp về
+// ngày CUỐI CÙNG của tháng đó (dùng CHUNG daysInMonth() đã có ở trên, mirror
+// đúng cách shiftYearMinus1() xử lý 29/02 không nhuận).
+function shiftMonthMinus1(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  let targetYear = y;
+  let targetMonth = m - 1;
+  if (targetMonth < 1) { targetMonth = 12; targetYear -= 1; }
+  const day = Math.min(d, daysInMonth(targetYear, targetMonth));
+  return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 function daysInMonth(year, month) { // month: 1-12
@@ -458,7 +500,12 @@ function groupByDeptId(rows, stkIdFilterSet) {
 // về 0) — CHỈ đổi cách nó ảnh hưởng tới Lãi gộp, không đổi dữ liệu hiển
 // thị của chính cột đó (minh bạch — người xem vẫn biết có bao nhiêu hàng
 // hỏng hủy, chỉ là Lãi gộp không còn trừ đi).
-function computeRowFields({ thucDat, lastYearThucDat, hasLastYear, giaTriHongHuy, lastYearGiaTriHongHuy, laiGopGross, lastYearLaiGopGross, hasLastYearLaiGop, chiTieu, hasChiTieuBanLe, hasChiTieuBanBuon, chiTieuLaiGop, hasChiTieuLaiGopBanLe, hasChiTieuLaiGopBanBuon, excludeHongHuy }) {
+// m1ThucDat/hasM1/m1GiaTriHongHuy/m1LaiGopGross/hasM1LaiGop (bản mới,
+// theo yêu cầu người dùng — "% so cùng M-1") — mirror HOÀN TOÀN cách 5
+// tham số lastYear*/hasLastYear* ở trên đã làm cho "% so cùng kỳ năm
+// trước", chỉ khác kỳ so sánh là M-1 (lùi 1 THÁNG, xem shiftMonthMinus1())
+// thay vì Y-1 (lùi 1 năm).
+function computeRowFields({ thucDat, lastYearThucDat, hasLastYear, m1ThucDat, hasM1, giaTriHongHuy, lastYearGiaTriHongHuy, m1GiaTriHongHuy, laiGopGross, lastYearLaiGopGross, hasLastYearLaiGop, m1LaiGopGross, hasM1LaiGop, chiTieu, hasChiTieuBanLe, hasChiTieuBanBuon, chiTieuLaiGop, hasChiTieuLaiGopBanLe, hasChiTieuLaiGopBanBuon, excludeHongHuy }) {
   // Chỉ tiêu Bán lẻ/Bán buôn (bản 9.73, theo yêu cầu người dùng — "tách chỉ
   // tiêu bán buôn, bán lẻ") — TRƯỚC ĐÂY hệ thống chỉ có 1 số Chỉ tiêu THEO
   // TOÀN BỘ (Total), 2 cột Bán lẻ/Bán buôn LUÔN "—" (null cố định). Giờ file
@@ -484,11 +531,17 @@ function computeRowFields({ thucDat, lastYearThucDat, hasLastYear, giaTriHongHuy
   const hhTotalLY = lastYearGiaTriHongHuy.total;
   const hhBanLeLY = lastYearGiaTriHongHuy.total;
   const hhBanBuonLY = 0;
+  // hhBanLeM1/hhBanBuonM1 (bản mới) — mirror HOÀN TOÀN 2 biến *LY ngay
+  // trên, chỉ khác kỳ so sánh (M-1 thay vì Y-1).
+  const hhBanLeM1 = m1GiaTriHongHuy.total;
+  const hhBanBuonM1 = 0;
   const calcHhTotal = excludeHongHuy ? 0 : hhTotal;
   const calcHhBanLe = excludeHongHuy ? 0 : hhBanLe;
   const calcHhBanBuon = excludeHongHuy ? 0 : hhBanBuon;
   const calcHhBanLeLY = excludeHongHuy ? 0 : hhBanLeLY;
   const calcHhBanBuonLY = excludeHongHuy ? 0 : hhBanBuonLY;
+  const calcHhBanLeM1 = excludeHongHuy ? 0 : hhBanLeM1;
+  const calcHhBanBuonM1 = excludeHongHuy ? 0 : hhBanBuonM1;
 
   const doanhThuCuoiTotal = thucDat.total - calcHhTotal;
 
@@ -500,6 +553,13 @@ function computeRowFields({ thucDat, lastYearThucDat, hasLastYear, giaTriHongHuy
   const lastYearLaiGopBanBuon = hasLastYearLaiGop ? (lastYearLaiGopGross.banBuon - calcHhBanBuonLY) : null;
   const lastYearLaiGopTotal = hasLastYearLaiGop ? (lastYearLaiGopBanLe + lastYearLaiGopBanBuon) : null;
 
+  // m1LaiGop* (bản mới, theo yêu cầu người dùng) — mirror HOÀN TOÀN 3 biến
+  // lastYearLaiGop* ngay trên (Lãi gộp Giá trị ĐÃ TRỪ hàng hỏng hủy của
+  // ĐÚNG kỳ M-1, không phải trừ hàng hỏng hủy của kỳ hiện tại).
+  const m1LaiGopBanLe = hasM1LaiGop ? (m1LaiGopGross.banLe - calcHhBanLeM1) : null;
+  const m1LaiGopBanBuon = hasM1LaiGop ? (m1LaiGopGross.banBuon - calcHhBanBuonM1) : null;
+  const m1LaiGopTotal = hasM1LaiGop ? (m1LaiGopBanLe + m1LaiGopBanBuon) : null;
+
   return {
     chiTieuTotal: hasChiTieu ? chiTieuTotal : null,
     chiTieuBanLe: hasChiTieuBanLe ? chiTieu.banLe : null,
@@ -508,6 +568,12 @@ function computeRowFields({ thucDat, lastYearThucDat, hasLastYear, giaTriHongHuy
     tyLeDatTotal: hasChiTieu ? pctOrNull(thucDat.total, chiTieuTotal) : null,
     tyLeDatBanLe: hasChiTieuBanLe ? pctOrNull(thucDat.banLe, chiTieu.banLe) : null,
     tyLeDatBanBuon: hasChiTieuBanBuon ? pctOrNull(thucDat.banBuon, chiTieu.banBuon) : null,
+    // m1Total/m1BanLe/m1BanBuon (bản mới, theo yêu cầu người dùng) — mirror
+    // HOÀN TOÀN 3 dòng cungKy* ngay dưới đây, chỉ khác kỳ so sánh (M-1
+    // thay vì Y-1).
+    m1Total: hasM1 ? pctOrNull(thucDat.total, m1ThucDat.total) : null,
+    m1BanLe: hasM1 ? pctOrNull(thucDat.banLe, m1ThucDat.banLe) : null,
+    m1BanBuon: hasM1 ? pctOrNull(thucDat.banBuon, m1ThucDat.banBuon) : null,
     cungKyTotal: hasLastYear ? pctOrNull(thucDat.total, lastYearThucDat.total) : null,
     cungKyBanLe: hasLastYear ? pctOrNull(thucDat.banLe, lastYearThucDat.banLe) : null,
     cungKyBanBuon: hasLastYear ? pctOrNull(thucDat.banBuon, lastYearThucDat.banBuon) : null,
@@ -532,6 +598,13 @@ function computeRowFields({ thucDat, lastYearThucDat, hasLastYear, giaTriHongHuy
     tyLeLaiGopSoChiTieuTotal: hasChiTieuLaiGop ? pctOrNull(giaTriLaiGopTotal, chiTieuLaiGopTotal) : null,
     tyLeLaiGopSoChiTieuBanLe: hasChiTieuLaiGopBanLe ? pctOrNull(giaTriLaiGopBanLe, chiTieuLaiGop.banLe) : null,
     tyLeLaiGopSoChiTieuBanBuon: hasChiTieuLaiGopBanBuon ? pctOrNull(giaTriLaiGopBanBuon, chiTieuLaiGop.banBuon) : null,
+    // laiGopM1* (bản mới, theo yêu cầu người dùng) — mirror HOÀN TOÀN 3
+    // dòng laiGopCungKy* ngay dưới đây, chỉ khác kỳ so sánh (M-1 thay vì
+    // Y-1) — cả 2 đều so Lãi gộp Giá trị ĐÃ TRỪ hàng hỏng hủy với CÙNG kỳ
+    // đó của kỳ so sánh (cũng đã trừ hàng hỏng hủy của ĐÚNG kỳ so sánh).
+    laiGopM1Total: hasM1LaiGop ? pctOrNull(giaTriLaiGopTotal, m1LaiGopTotal) : null,
+    laiGopM1BanLe: hasM1LaiGop ? pctOrNull(giaTriLaiGopBanLe, m1LaiGopBanLe) : null,
+    laiGopM1BanBuon: hasM1LaiGop ? pctOrNull(giaTriLaiGopBanBuon, m1LaiGopBanBuon) : null,
     laiGopCungKyTotal: hasLastYearLaiGop ? pctOrNull(giaTriLaiGopTotal, lastYearLaiGopTotal) : null,
     laiGopCungKyBanLe: hasLastYearLaiGop ? pctOrNull(giaTriLaiGopBanLe, lastYearLaiGopBanLe) : null,
     laiGopCungKyBanBuon: hasLastYearLaiGop ? pctOrNull(giaTriLaiGopBanBuon, lastYearLaiGopBanBuon) : null,
@@ -552,14 +625,19 @@ function computeRowFields({ thucDat, lastYearThucDat, hasLastYear, giaTriHongHuy
 // thị người dùng đã chọn ở bộ lọc riêng của khối đó — xem
 // runNganhHangBrgReport() nơi tính giá trị này. CHỈ áp dụng ở dòng Tổng
 // cộng, KHÔNG đụng từng dòng ngành hàng (đúng yêu cầu người dùng).
-function buildSegmentRows(section, currentMap, lastYearMap, targetMap, nganhHangList, excludeHongHuy, overrideChiTieuTotal) {
+function buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, nganhHangList, excludeHongHuy, overrideChiTieuTotal) {
   const rows = [{ __isSectionHeader: true, __sectionLabel: section.headerLabel, __sectionColor: section.color }];
 
   const sums = {
     thucDat: { total: 0, banLe: 0, banBuon: 0 },
     lastYearThucDat: { total: 0, banLe: 0, banBuon: 0 }, hasLastYear: false,
-    giaTriHongHuy: { total: 0 }, lastYearGiaTriHongHuy: { total: 0 },
+    // m1ThucDat/hasM1/m1GiaTriHongHuy/m1LaiGopGross/hasM1LaiGop (bản mới,
+    // theo yêu cầu người dùng) — mirror HOÀN TOÀN các trường lastYear*
+    // ngay trên/dưới, chỉ khác kỳ so sánh (M-1 thay vì Y-1).
+    m1ThucDat: { total: 0, banLe: 0, banBuon: 0 }, hasM1: false,
+    giaTriHongHuy: { total: 0 }, lastYearGiaTriHongHuy: { total: 0 }, m1GiaTriHongHuy: { total: 0 },
     laiGopGross: { banLe: 0, banBuon: 0 }, lastYearLaiGopGross: { banLe: 0, banBuon: 0 }, hasLastYearLaiGop: false,
+    m1LaiGopGross: { banLe: 0, banBuon: 0 }, hasM1LaiGop: false,
     chiTieu: { banLe: 0, banBuon: 0 }, hasChiTieuBanLe: false, hasChiTieuBanBuon: false,
     chiTieuLaiGop: { banLe: 0, banBuon: 0 }, hasChiTieuLaiGopBanLe: false, hasChiTieuLaiGopBanBuon: false
   };
@@ -568,6 +646,7 @@ function buildSegmentRows(section, currentMap, lastYearMap, targetMap, nganhHang
   for (const item of nganhHangList) {
     const current = currentMap.get(item.code);
     const lastYear = lastYearMap.get(item.code);
+    const m1 = m1Map.get(item.code);
     const target = targetMap.get(item.code);
 
     const thucDat = {
@@ -581,11 +660,23 @@ function buildSegmentRows(section, currentMap, lastYearMap, targetMap, nganhHang
       banLe: lastYear?.measures?.DoanhThuBanLe || 0,
       banBuon: lastYear?.measures?.DoanhThuBanBuon || 0
     };
+    // m1/hasM1/m1ThucDat (bản mới, theo yêu cầu người dùng) — mirror
+    // HOÀN TOÀN lastYear/hasLastYear/lastYearThucDat ngay trên, chỉ khác
+    // kỳ so sánh (M-1 thay vì Y-1).
+    const hasM1 = m1?.measures?.DoanhThu != null;
+    const m1ThucDat = {
+      total: m1?.measures?.DoanhThu || 0,
+      banLe: m1?.measures?.DoanhThuBanLe || 0,
+      banBuon: m1?.measures?.DoanhThuBanBuon || 0
+    };
     const giaTriHongHuy = { total: current?.measures?.GiaTriHongHuy || 0 };
     const lastYearGiaTriHongHuy = { total: lastYear?.measures?.GiaTriHongHuy || 0 };
+    const m1GiaTriHongHuy = { total: m1?.measures?.GiaTriHongHuy || 0 };
     const laiGopGross = { banLe: current?.measures?.LaiGopBanLe || 0, banBuon: current?.measures?.LaiGopBanBuon || 0 };
     const hasLastYearLaiGop = lastYear?.measures?.LaiGop != null;
     const lastYearLaiGopGross = { banLe: lastYear?.measures?.LaiGopBanLe || 0, banBuon: lastYear?.measures?.LaiGopBanBuon || 0 };
+    const hasM1LaiGop = m1?.measures?.LaiGop != null;
+    const m1LaiGopGross = { banLe: m1?.measures?.LaiGopBanLe || 0, banBuon: m1?.measures?.LaiGopBanBuon || 0 };
     // Chỉ tiêu Bán lẻ/Bán buôn (bản 9.73) — ChiTieuDoanhThu/ChiTieuLaiGop
     // CŨ (1 số Total duy nhất) ĐỔI thành 2 field riêng mỗi bên, xem
     // etl/server.js + chú thích computeRowFields() ở trên.
@@ -600,8 +691,9 @@ function buildSegmentRows(section, currentMap, lastYearMap, targetMap, nganhHang
     const chiTieuLaiGop = { banLe: target?.[`ChiTieuLaiGopBanLe${suf}`] || 0, banBuon: target?.[`ChiTieuLaiGopBanBuon${suf}`] || 0 };
 
     const fields = computeRowFields({
-      thucDat, lastYearThucDat, hasLastYear, giaTriHongHuy, lastYearGiaTriHongHuy,
-      laiGopGross, lastYearLaiGopGross, hasLastYearLaiGop,
+      thucDat, lastYearThucDat, hasLastYear, m1ThucDat, hasM1,
+      giaTriHongHuy, lastYearGiaTriHongHuy, m1GiaTriHongHuy,
+      laiGopGross, lastYearLaiGopGross, hasLastYearLaiGop, m1LaiGopGross, hasM1LaiGop,
       chiTieu, hasChiTieuBanLe, hasChiTieuBanBuon, chiTieuLaiGop, hasChiTieuLaiGopBanLe, hasChiTieuLaiGopBanBuon,
       excludeHongHuy
     });
@@ -619,13 +711,27 @@ function buildSegmentRows(section, currentMap, lastYearMap, targetMap, nganhHang
       sums.lastYearThucDat.banLe += lastYearThucDat.banLe;
       sums.lastYearThucDat.banBuon += lastYearThucDat.banBuon;
     }
+    // m1* (bản mới, theo yêu cầu người dùng) — mirror HOÀN TOÀN các khối
+    // lastYear*/hasLastYear* ngay trên/dưới.
+    if (hasM1) {
+      sums.hasM1 = true;
+      sums.m1ThucDat.total += m1ThucDat.total;
+      sums.m1ThucDat.banLe += m1ThucDat.banLe;
+      sums.m1ThucDat.banBuon += m1ThucDat.banBuon;
+    }
     sums.giaTriHongHuy.total += giaTriHongHuy.total;
     sums.lastYearGiaTriHongHuy.total += lastYearGiaTriHongHuy.total;
+    sums.m1GiaTriHongHuy.total += m1GiaTriHongHuy.total;
     sums.laiGopGross.banLe += laiGopGross.banLe; sums.laiGopGross.banBuon += laiGopGross.banBuon;
     if (hasLastYearLaiGop) {
       sums.hasLastYearLaiGop = true;
       sums.lastYearLaiGopGross.banLe += lastYearLaiGopGross.banLe;
       sums.lastYearLaiGopGross.banBuon += lastYearLaiGopGross.banBuon;
+    }
+    if (hasM1LaiGop) {
+      sums.hasM1LaiGop = true;
+      sums.m1LaiGopGross.banLe += m1LaiGopGross.banLe;
+      sums.m1LaiGopGross.banBuon += m1LaiGopGross.banBuon;
     }
     if (hasChiTieuBanLe) { sums.chiTieu.banLe += chiTieu.banLe; sums.hasChiTieuBanLe = true; }
     if (hasChiTieuBanBuon) { sums.chiTieu.banBuon += chiTieu.banBuon; sums.hasChiTieuBanBuon = true; }
@@ -635,8 +741,10 @@ function buildSegmentRows(section, currentMap, lastYearMap, targetMap, nganhHang
 
   const totalFields = computeRowFields({
     thucDat: sums.thucDat, lastYearThucDat: sums.lastYearThucDat, hasLastYear: sums.hasLastYear,
-    giaTriHongHuy: sums.giaTriHongHuy, lastYearGiaTriHongHuy: sums.lastYearGiaTriHongHuy,
+    m1ThucDat: sums.m1ThucDat, hasM1: sums.hasM1,
+    giaTriHongHuy: sums.giaTriHongHuy, lastYearGiaTriHongHuy: sums.lastYearGiaTriHongHuy, m1GiaTriHongHuy: sums.m1GiaTriHongHuy,
     laiGopGross: sums.laiGopGross, lastYearLaiGopGross: sums.lastYearLaiGopGross, hasLastYearLaiGop: sums.hasLastYearLaiGop,
+    m1LaiGopGross: sums.m1LaiGopGross, hasM1LaiGop: sums.hasM1LaiGop,
     chiTieu: sums.chiTieu, hasChiTieuBanLe: sums.hasChiTieuBanLe, hasChiTieuBanBuon: sums.hasChiTieuBanBuon,
     chiTieuLaiGop: sums.chiTieuLaiGop, hasChiTieuLaiGopBanLe: sums.hasChiTieuLaiGopBanLe, hasChiTieuLaiGopBanBuon: sums.hasChiTieuLaiGopBanBuon,
     excludeHongHuy
@@ -700,6 +808,9 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
   const dwhPool = await getPool('DWH');
   const range = resolveRequestedRange(filterValues);
   const lastYearRange = { from: shiftYearMinus1(range.from), to: shiftYearMinus1(range.to) };
+  // monthMinus1Range (bản mới, theo yêu cầu người dùng — "% so cùng M-1")
+  // — xem chú thích đầy đủ ở shiftMonthMinus1().
+  const monthMinus1Range = { from: shiftMonthMinus1(range.from), to: shiftMonthMinus1(range.to) };
 
   const fetchDomain = async (domain, dateRange) => {
     const blockDefinition = { domain, filters: [{ field: 'eventDate', type: 'dateRange' }] };
@@ -707,9 +818,10 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     return aggregateDailyRowsByEntity(raw, dateRange.to);
   };
 
-  const [currentRows, lastYearRows] = await Promise.all([
+  const [currentRows, lastYearRows, m1Rows] = await Promise.all([
     fetchDomain(DOANHTHU_DOMAIN, range),
-    fetchDomain(DOANHTHU_DOMAIN, lastYearRange)
+    fetchDomain(DOANHTHU_DOMAIN, lastYearRange),
+    fetchDomain(DOANHTHU_DOMAIN, monthMinus1Range)
   ]);
 
   // loadNganhHangTargetsProportional (bản 10.1) THAY cho
@@ -739,7 +851,7 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
 
   const lflStkIds = new Set();
   const nsoStkIds = new Set();
-  for (const r of [...currentRows, ...lastYearRows]) {
+  for (const r of [...currentRows, ...lastYearRows, ...m1Rows]) {
     const stk = String(r.dimensions?.STK_ID ?? '').trim(); // xem chú thích .trim() ở groupByDeptId()
     if (!stk) continue;
     if (isNsoStk(stk)) nsoStkIds.add(stk); else lflStkIds.add(stk);
@@ -841,7 +953,8 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     const stkFilter = stkFilterBySection[section.key];
     const currentMap = groupByDeptId(currentRows, stkFilter);
     const lastYearMap = groupByDeptId(lastYearRows, stkFilter);
-    rows = rows.concat(buildSegmentRows(section, currentMap, lastYearMap, targetMap, nganhHangToShow, excludeHongHuy, dailyStoreOverrideBySection[section.key]));
+    const m1Map = groupByDeptId(m1Rows, stkFilter);
+    rows = rows.concat(buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, nganhHangToShow, excludeHongHuy, dailyStoreOverrideBySection[section.key]));
   }
 
   const columns = describeColumns(COLUMNS);

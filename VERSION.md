@@ -52,6 +52,26 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.40 — Báo cáo "Doanh thu theo ngành hàng"/"(LDTD)": thêm "% so cùng M-1" cho Doanh thu và Lãi gộp
+
+Theo yêu cầu người dùng (đối chiếu cấu trúc cột từ 1 file Excel tham khảo
+của hệ thống khác) — thêm 2 cụm cột mới "Doanh thu — % so cùng M-1" và
+"Lãi gộp — % so M-1" (mỗi cụm 3 cột con Total/Bán lẻ/Bán buôn) vào ĐÚNG 2
+báo cáo `bc-doanh-thu-nganhhang`/`bc-doanh-thu-nganhhang-ldtd` — xem mục
+21 trong "báo cáo doanh thu-nhập hàng theo ngành hàng.md" cho công thức/
+vị trí cột đầy đủ.
+
+Công thức mirror HOÀN TOÀN "% so cùng kỳ năm trước" đã có, chỉ khác dịch
+lùi ĐÚNG 1 THÁNG THEO LỊCH (hàm `shiftMonthMinus1()` mới, KHÁC cách tính
+M-1 "lùi cùng số ngày" đã dùng ở báo cáo Push Sale — 2 ý nghĩa khác nhau,
+mỗi báo cáo dùng đúng cách của mình). Đọc THÊM 1 lần domain
+`doanhthu_nganhhang` đã có sẵn, chạy song song — KHÔNG có VIEW/ETL/schema
+mới, KHÔNG cần resync.
+
+**KHÔNG áp dụng** cho 2 báo cáo "...theo mã hàng" (`bc-doanh-thu-sku-nganhhang`/
+`-ldtd`) — kiến trúc khác hẳn (bảng phẳng, không khối/Chỉ tiêu), người
+dùng đã xác nhận bỏ qua 2 báo cáo này.
+
 ## 12.39 — Sửa lỗi THẬT (tiếp bản 12.38): job "Lịch sử" (DSMART16_EOM) vẫn đứng yên dù đã có cơ chế lưu offset
 
 **Sự cố thật phát hiện qua người dùng báo cáo** — sau khi đã triển khai

@@ -1179,3 +1179,73 @@ tổng 11/11 PASS; `node --check` qua.
 
 **Việc cần làm trên server**: `git pull origin main` rồi `pm2 restart`
 đúng tiến trình `rp-server`. Không cần đổi CSDL/ETL gì thêm.
+
+## 21. Thêm "% so cùng M-1" cho Doanh thu VÀ Lãi gộp — bản 12.40
+
+**Theo yêu cầu người dùng** (gửi kèm 1 file Excel tham khảo của hệ thống
+KHÁC "BRGMART" — chỉ dùng để đối chiếu CẤU TRÚC cột cần thêm, KHÔNG phải
+định dạng chính thức của HCRC): thêm đúng 2 cụm cột MỚI — "Doanh thu — %
+so cùng M-1" và "Lãi gộp — % so M-1" — vào **2 báo cáo** "Doanh thu theo
+ngành hàng"/"(LDTD)" (`bc-doanh-thu-nganhhang`/`-ldtd`, runner
+`lib/nganhHangBrgRunner.js`).
+
+⚠️ **KHÔNG áp dụng cho 2 báo cáo "...theo mã hàng"**
+(`bc-doanh-thu-sku-nganhhang`/`-ldtd`, xem "bc-doanh-thu-sku-nganhhang.md")
+— ĐÃ KIỂM TRA kỹ thuật: 2 báo cáo đó `SourceType='directDb'`, bảng PHẲNG 1
+dòng/(siêu thị, mã hàng, ngày), KHÔNG có Chỉ tiêu/khối BRG-LFL-NSO/"% so
+cùng kỳ năm trước" nào cả (khác HẲN 2 báo cáo "ngành hàng" ở mục này) —
+thêm "% so M-1" theo ĐÚNG kiểu cột phần trăm như ở đây sẽ cần THIẾT KẾ LẠI
+hẳn kiến trúc báo cáo đó (đổi SourceType, thêm đọc nhiều kỳ, nhóm theo
+siêu thị/ngành hàng thay vì phẳng theo mã hàng...), KHÔNG đơn thuần "thêm
+cột" — CẦN XÁC NHẬN LẠI RÕ RÀNG với người dùng trước khi làm (có thể người
+dùng chỉ nhầm tên 2 cặp báo cáo với nhau), chưa làm ở bản này.
+
+**Công thức "% so cùng M-1"** — mirror HOÀN TOÀN công thức "% so cùng kỳ
+năm trước" đã có (xem mục 5), CHỈ khác kỳ so sánh:
+- **"Doanh thu — % so cùng M-1"** = Thực đạt (Total/Bán lẻ/Bán buôn) kỳ
+  hiện tại ÷ Thực đạt CÙNG kênh đó của kỳ **M-1** (LÙI ĐÚNG 1 THÁNG THEO
+  LỊCH — vd kỳ đang xem 01/11-08/12 thì M-1 là 01/10-08/11, KHÔNG PHẢI
+  "lùi 38 ngày" — khác hẳn cách tính "M-1" ở `bc-push-sale.md`/
+  `lib/pushSaleCore.js:computePeriods()`, nơi M-1 = cùng SỐ NGÀY ngay
+  trước kỳ M, phù hợp cho báo cáo đó nhưng SAI Ý NGHĨA ở đây — xem
+  `shiftMonthMinus1()`) × 100.
+- **"Lãi gộp — % so M-1"** = Lãi gộp Giá trị (ĐÃ TRỪ hàng hỏng hủy đúng
+  kỳ đang xem) ÷ Lãi gộp Giá trị CÙNG kênh đó của kỳ M-1 (CŨNG ĐÃ TRỪ hàng
+  hỏng hủy của ĐÚNG kỳ M-1, không phải trừ hàng hỏng hủy kỳ hiện tại) ×
+  100.
+- Làm tròn 1 chữ số thập phân; thiếu mẫu số (kỳ M-1 không có dữ liệu Thực
+  đạt/Lãi gộp cho ngành hàng đó) → `null`, hiển thị "—", giống HỆT quy ước
+  "% so cùng kỳ năm trước".
+- Áp dụng ĐỒNG NHẤT cả 3 khối BRG/LFL/NSO, dòng "Tổng cộng" mỗi khối tính
+  LẠI từ tổng (không lấy trung bình cộng %) — mirror đúng cách "% so cùng
+  kỳ năm trước" đã làm.
+
+**Vị trí cột** (theo đúng chỉ định người dùng, đối chiếu file tham khảo):
+- "Doanh thu — % so cùng M-1" (Total/Bán lẻ/Bán buôn) — đứng NGAY SAU
+  "Doanh thu — % so chỉ tiêu", TRƯỚC "Doanh thu — % so cùng kỳ năm
+  trước".
+- "Lãi gộp — % so M-1" (Total/Bán lẻ/Bán buôn) — đứng NGAY SAU "Lãi gộp —
+  Giá trị", TRƯỚC "Lãi gộp — % so cùng kỳ năm trước" (cột cuối nhóm).
+
+**Nguồn dữ liệu — KHÔNG có VIEW/ETL/schema mới**: đọc THÊM 1 lần domain
+`doanhthu_nganhhang` đã có sẵn (dịch `range` lùi 1 tháng qua
+`shiftMonthMinus1()`), CÙNG cách đã đọc cho "cùng kỳ năm trước" (dịch 1
+năm) — 3 lần đọc domain chạy song song (`Promise.all`), không tăng thêm
+round-trip tuần tự nào. Màu cột dùng ĐÚNG màu của cụm liền kề (`green` cho
+nhóm Doanh thu, `orange` cho nhóm Lãi gộp) — nhất quán với MỌI cụm con
+khác trong CÙNG 1 super-group, không có cụm nào tự ý đổi màu riêng.
+
+**Việc cần làm trên server**: `git pull origin main` rồi `pm2 restart`
+đúng tiến trình `rp-server`. Không cần đổi CSDL/ETL gì thêm (thuần đọc
+thêm dữ liệu đã có sẵn trong `dwh.ReportFacts`, không cần resync/VIEW
+mới).
+
+**Cách kiểm tra**: mở lại 2 báo cáo "Doanh thu theo ngành hàng"/"(LDTD)"
+— phải thấy 2 cụm cột mới "Doanh thu — % so cùng M-1"/"Lãi gộp — % so
+M-1" (3 cột con Total/Bán lẻ/Bán buôn mỗi cụm) ở ĐÚNG vị trí trên — số
+liệu hiện ra khi tháng liền trước có phát sinh doanh thu/lãi gộp cho đúng
+ngành hàng đó, "—" nếu tháng đó chưa có dữ liệu. Đối chiếu nhanh: chọn
+khoảng ngày TRÙNG hẳn 1 tháng (vd cả tháng 12) — % so cùng M-1 của 1 ngành
+hàng bất kỳ phải = Thực đạt tháng 12 ÷ Thực đạt NGUYÊN THÁNG 11 × 100 (xem
+lại báo cáo CHÍNH báo cáo này với khoảng ngày tháng 11 để đối chiếu đúng
+mẫu số).

@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.40 — Báo cáo "Doanh thu theo ngành hàng"/"(LDTD)": thêm "% so cùng M-1"
+
+**Bối cảnh**: xem VERSION.md mục 12.40 + mục 21 trong "báo cáo doanh thu-nhập
+hàng theo ngành hàng.md". **KHÔNG đổi schema** — thuần đọc thêm 1 lần domain
+`doanhthu_nganhhang` đã có sẵn trong `dwh.ReportFacts`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra**: mở lại báo cáo "Doanh thu theo ngành hàng"/"(LDTD)" — thấy 2
+cụm cột mới "Doanh thu — % so cùng M-1"/"Lãi gộp — % so M-1" (3 cột con
+Total/Bán lẻ/Bán buôn mỗi cụm) đúng vị trí: Doanh thu M-1 sau "% so chỉ
+tiêu", Lãi gộp M-1 sau "Giá trị" — xem mục 21 của tài liệu để đối chiếu số
+liệu mẫu.
+
+---
+
 ## 12.39 — Sửa lỗi THẬT (tiếp bản 12.38): job "Lịch sử" (DSMART16_EOM) vẫn đứng yên dù đã có cơ chế lưu offset
 
 **Bối cảnh**: xem VERSION.md mục 12.39 — bản 12.38 chỉ sửa đúng "mất tiến
