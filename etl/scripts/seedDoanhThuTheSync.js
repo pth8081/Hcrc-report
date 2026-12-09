@@ -78,6 +78,7 @@ async function upsertSyncJob(pool, job) {
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
       .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
+      .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -85,7 +86,8 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1,
-          BranchCodeMapType = NULL, IsActive = 1, RescanLookbackDays = @rescanLookbackDays
+          BranchCodeMapType = NULL, IsActive = 1, RescanLookbackDays = @rescanLookbackDays,
+          ExcludeCurrentMonth = @excludeCurrentMonth
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -104,15 +106,18 @@ async function upsertSyncJob(pool, job) {
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
     .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
+    .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays,
+        ExcludeCurrentMonth
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays,
+        @excludeCurrentMonth
       )
     `);
   const id = result.recordset[0].Id;
@@ -145,7 +150,12 @@ async function main() {
       // RescanLookbackDays=40 — cùng lý do các job "Lịch sử" khác (xem
       // seedLdtdHcrcSync.js): dữ liệu đã chuyển sang DSMART16_EOM vẫn có
       // thể bị sửa ngày quá khứ/sửa đơn/huỷ đơn sau đó.
-      rescanLookbackDays: 40
+      //
+      // excludeCurrentMonth=true (bản mới — xem chú thích đầy đủ ở
+      // etl-db/schema.sql cột này) — domain NÀY đã AN TOÀN từ trước (job
+      // Live ở trên rescanLookbackDays=7) — bật cờ này THÊM cho AN TOÀN
+      // TUYỆT ĐỐI + NHẤT QUÁN với mọi domain khác, không có tác dụng phụ.
+      rescanLookbackDays: 40, excludeCurrentMonth: true
     });
   }
 

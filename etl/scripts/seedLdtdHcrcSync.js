@@ -157,6 +157,7 @@ async function upsertSyncJob(pool, job) {
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
       .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
+      .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -164,7 +165,8 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1,
-          BranchCodeMapType = NULL, IsActive = 1, RescanLookbackDays = @rescanLookbackDays
+          BranchCodeMapType = NULL, IsActive = 1, RescanLookbackDays = @rescanLookbackDays,
+          ExcludeCurrentMonth = @excludeCurrentMonth
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -183,15 +185,18 @@ async function upsertSyncJob(pool, job) {
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
     .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
+    .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays,
+        ExcludeCurrentMonth
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays,
+        @excludeCurrentMonth
       )
     `);
   const id = result.recordset[0].Id;
@@ -260,7 +265,17 @@ async function main() {
       // resyncDoanhThuChinhanhHistory.js — reset TOÀN BỘ ~93 tháng về
       // EPOCH) vì quá nặng để chạy ĐỊNH KỲ hàng tháng, chỉ phù hợp chạy
       // TAY 1 lần khi có thay đổi công thức/cấu trúc lớn.
-      rescanLookbackDays: 40
+      //
+      // excludeCurrentMonth=true (bản mới — xem chú thích đầy đủ ở
+      // etl-db/schema.sql cột này) — domain NÀY trong thực tế đã AN TOÀN
+      // từ trước (job Live ở trên rescanLookbackDays=7, chạy mỗi 2 phút —
+      // SyncedAt của nó LUÔN mới hơn job Lịch sử trong vòng tối đa 2 phút
+      // sau mỗi lần Lịch sử chạy đêm, nên hầu như KHÔNG bao giờ bị chọn
+      // nhầm — đối chiếu thật: báo cáo "Doanh thu cuối ngày" khớp gần
+      // đúng 100% với tổng VIEW nguồn). Bật cờ này THÊM cho AN TOÀN TUYỆT
+      // ĐỐI + NHẤT QUÁN với mọi domain khác (loại bỏ HẲN khoảng hở lý
+      // thuyết ~2 phút đó), không có tác dụng phụ nào.
+      rescanLookbackDays: 40, excludeCurrentMonth: true
     },
     // keyColumn: 'BU_ID' — GIỮ NGUYÊN làm entityCode, KHÔNG dịch qua
     // etl.BranchCodeMap nữa (bỏ hẳn tính năng đó — xem VERSION.md): BU_ID
@@ -271,14 +286,30 @@ async function main() {
       // SoGiaoDichBanLe (bản 11.68) — cùng lý do doanhThuBanLe ở trên,
       // dùng cho "Số lượng Bill bán lẻ" ở BRG Weekly Post.
       dimensionColumns: [], measureColumns: ['SoGiaoDich', 'SoGiaoDichBanLe'],
-      targetDomain: 'giaodich_chinhanh', cronExpression: '*/15 * * * *'
+      targetDomain: 'giaodich_chinhanh', cronExpression: '*/15 * * * *',
+      // rescanLookbackDays=7 (bản mới — mirror "Doanh thu chi nhánh -
+      // Live" ở trên, xem chú thích đầy đủ ở etl-db/schema.sql cột
+      // ExcludeCurrentMonth) — job "Lịch sử" bên dưới KHÔNG còn được sửa
+      // SỐ GIAO DỊCH của tháng đang mở nữa — job Live phải tự quét lại
+      // vài ngày gần nhất để bắt điều chỉnh/huỷ giao dịch muộn (domain
+      // NÀY trước đây KHÔNG có rescan nào, khác "Doanh thu chi nhánh"
+      // cùng file — LỖI THẬT xác nhận: job Live chỉ ghi 1 lần/ngày, không
+      // bao giờ tự sửa lại).
+      rescanLookbackDays: 7
     },
     {
       name: 'Giao dịch chi nhánh - Lịch sử (DSMART16_EOM)', dataSourceId: eomId, sourceName: config.eom.name,
       sourceTable: GIAODICH_VIEW, keyColumn: 'BU_ID', dateColumn: 'TRAN_DATE',
       dimensionColumns: [], measureColumns: ['SoGiaoDich', 'SoGiaoDichBanLe'],
       targetDomain: 'giaodich_chinhanh', cronExpression: '0 3 * * *',
-      rescanLookbackDays: 40 // bản 10.38 — cùng lý do job "Doanh thu chi nhánh - Lịch sử" ở trên
+      // rescanLookbackDays=40 (bản 10.38) — cùng lý do job "Doanh thu chi
+      // nhánh - Lịch sử" ở trên.
+      // excludeCurrentMonth=true (bản mới) — domain NÀY xác nhận THỰC SỰ
+      // bị ảnh hưởng (khác domain "Doanh thu chi nhánh" ở trên) — job
+      // Live KHÔNG có rescan nào trước bản này, nên job này CHẮC CHẮN
+      // từng ghi đè sai SỐ GIAO DỊCH của những ngày gần đây bằng dữ liệu
+      // CSDL Lịch sử (DSMART16_EOM) chưa chắc đầy đủ cho tháng đang mở.
+      rescanLookbackDays: 40, excludeCurrentMonth: true
     }
   ];
 

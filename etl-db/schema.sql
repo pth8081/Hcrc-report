@@ -205,6 +205,48 @@ BEGIN
         -- coi là 1 "cửa sổ" riêng, lưu/tiếp tục đúng như trước, chỉ khác là
         -- khung tiếp theo có GIỚI HẠN TRÊN hẹp hơn "vô hạn".
         ChunkWindowDays            INT           NOT NULL DEFAULT 0,
+        -- ExcludeCurrentMonth (bản mới) — CHỈ bật cho job "Lịch sử
+        -- (DSMART16_EOM)" (RescanLookbackDays>0, mirror dữ liệu từ CSDL
+        -- LƯU TRỮ/ARCHIVE). 0 (mặc định) = hành vi CŨ, không đổi gì.
+        --
+        -- LÝ DO (LỖI THẬT phát hiện qua đối chiếu số liệu thật — báo cáo
+        -- "Doanh thu theo ngành hàng (LDTD)" 01-08/12/2026 chỉ ra
+        -- 14.957.557.929đ, TRONG KHI "Báo cáo nhanh doanh thu" (domain
+        -- khác, cùng kỳ) ra 16.305.213.071đ — lệch ~1,35 tỷ): domain có
+        -- CẢ job "Live" lẫn job "Lịch sử (DSMART16_EOM)" cùng ghi (xem
+        -- etl.DataSources — Lịch sử trỏ CSDL DSMART16_EOM, Live trỏ
+        -- DSMART16) — mọi nơi ĐỌC dữ liệu (lib/reportEngine.js,
+        -- lib/compositeReportRunner.js, lib/reportFactsHelpers.js...) khử
+        -- trùng (EntityCode,EventDate) bằng cách giữ dòng SyncedAt MỚI
+        -- NHẤT (coi 2 nguồn "số liệu gần như nhau" — ĐÚNG với THÁNG ĐÃ
+        -- ĐÓNG SỔ, vì Lịch sử là bản sửa đúng sau khi đóng sổ). Job
+        -- "Lịch sử" có RescanLookbackDays>0 QUÉT LẠI N ngày gần nhất MỖI
+        -- ĐÊM (kể cả ngày thuộc THÁNG ĐANG MỞ) — SyncedAt của nó LUÔN mới
+        -- hơn job Live (chỉ ghi 1 lần khi watermark đi qua, KHÔNG tự quét
+        -- lại — xem cột RescanLookbackDays của job Live, mirror sự cố
+        -- này cùng bản) — nên bị CHỌN NHẦM, dù CSDL DSMART16_EOM cho
+        -- THÁNG CHƯA ĐÓNG SỔ CHƯA CHẮC đã mirror đầy đủ từ DSMART16 (xác
+        -- nhận qua SQL thật: thiếu đúng ~1,35 tỷ cho 3 ngày đầu tháng
+        -- 12/2026 lúc CSDL DSMART16 đã có đủ).
+        --
+        -- SỬA (cách tiếp cận GỐC RỄ, KHÔNG sửa từng nơi ĐỌC — tránh rủi
+        -- ro bỏ sót 1 trong hơn 6 hàm/file đang đọc dwh.ReportFacts theo
+        -- cách riêng): job "Lịch sử" BẬT cờ này sẽ KHÔNG BAO GIỜ ghi dữ
+        -- liệu cho ngày thuộc THÁNG HIỆN TẠI (chặn trên ở
+        -- lib/tableSyncEngine.js:startOfCurrentMonthUTC(), áp dụng ở
+        -- jobs/runSync.js:runTableJob()) — không còn 2 nguồn CHỒNG LẤN
+        -- THẬT cho tháng đang mở, nên mọi nơi đọc ở trên tự động đúng mà
+        -- KHÔNG cần sửa gì. Tháng đã đóng sổ (trước tháng hiện tại) GIỮ
+        -- NGUYÊN hành vi cũ — Lịch sử vẫn tự do rescan/sửa lại như trước.
+        --
+        -- LƯU Ý (theo người dùng xác nhận — "Thường sẽ chốt sổ từ mùng 6
+        -- đến mùng 10 hàng tháng") — "tháng hiện tại" ở đây KHÔNG đơn
+        -- thuần là lịch dương mùng 1: lib/tableSyncEngine.js:
+        -- startOfCurrentMonthUTC() LÙI THÊM 1 THÁNG trong khoảng mùng
+        -- 1-10 (tháng NGAY TRƯỚC coi như CHƯA CHẮC đóng sổ xong), chỉ
+        -- tính tháng trước là "đã đóng" từ mùng 11 trở đi — xem chú thích
+        -- đầy đủ ở hàm đó.
+        ExcludeCurrentMonth         BIT           NOT NULL DEFAULT 0,
         CreatedAt                  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME()
     );
 END
@@ -281,6 +323,17 @@ GO
 IF COL_LENGTH('etl.SyncJobs', 'ChunkWindowDays') IS NULL
 BEGIN
     ALTER TABLE etl.SyncJobs ADD ChunkWindowDays INT NOT NULL DEFAULT 0;
+END
+GO
+
+-- Nâng cấp từ bản trước (bảng đã tồn tại nhưng thiếu cột
+-- ExcludeCurrentMonth, bản mới) — an toàn chạy lại nhiều lần, DEFAULT 0
+-- giữ nguyên hành vi cũ cho mọi job đã có sẵn — chỉ job nào admin/seed
+-- script chủ động đặt = 1 mới bị ảnh hưởng. Xem chú thích đầy đủ ở định
+-- nghĩa cột trong CREATE TABLE etl.SyncJobs phía trên.
+IF COL_LENGTH('etl.SyncJobs', 'ExcludeCurrentMonth') IS NULL
+BEGIN
+    ALTER TABLE etl.SyncJobs ADD ExcludeCurrentMonth BIT NOT NULL DEFAULT 0;
 END
 GO
 

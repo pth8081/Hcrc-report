@@ -69,9 +69,29 @@ function floorToDay(date) {
 function computeScanFrom(job, lastSyncedAt) {
   const lookbackDays = Number(job.RescanLookbackDays) || 0;
   const scanFloor = floorToDay(lastSyncedAt);
-  return lookbackDays > 0
+  const raw = lookbackDays > 0
     ? new Date(scanFloor.getTime() - lookbackDays * 24 * 60 * 60 * 1000)
     : scanFloor;
+  // Chặn DƯỚI ở đầu THÁNG HIỆN TẠI (bản mới — review độc lập phát hiện,
+  // xem chú thích đầy đủ ở etl-db/schema.sql cột ExcludeCurrentMonth) —
+  // job "Live" (KHÔNG bật ExcludeCurrentMonth) có RescanLookbackDays>0 (vd
+  // =7, để tự bắt điều chỉnh/huỷ giao dịch muộn cho vài ngày gần nhất)
+  // KHÔNG được phép lùi quá đầu tháng hiện tại — nếu không, 7 NGÀY ĐẦU
+  // MỖI THÁNG, cửa sổ lùi 7 ngày của job Live sẽ LẤN NGƯỢC vào đúng vài
+  // ngày cuối THÁNG TRƯỚC đã đóng sổ, ghi đè lại bằng SyncedAt MỚI HƠN hẳn
+  // job "Lịch sử" (EOM, giờ không còn được chạm tới tháng hiện tại nhưng
+  // VẪN đáng tin cho tháng ĐÃ đóng) — tái diễn ĐÚNG lớp lỗi gốc (chọn nhầm
+  // nguồn) ở QUY MÔ NHỎ HƠN (chỉ vài ngày cuối tháng trước, tự "lành" lại
+  // sau 1 đêm job Lịch sử chạy lại — KHÔNG kẹt mãi như lỗi gốc, nhưng vẫn
+  // là 1 khoảng hở không cần thiết). Job "Lịch sử" (ExcludeCurrentMonth=
+  // true) KHÔNG bị ảnh hưởng — giữ nguyên quyền tự do lùi sâu vào lịch sử
+  // như thiết kế ban đầu (chặn TRÊN của nó đã xử lý riêng ở nơi gọi, xem
+  // jobs/runSync.js:hardCap).
+  if (lookbackDays > 0 && !job.ExcludeCurrentMonth) {
+    const monthFloor = startOfCurrentMonthUTC();
+    if (raw.getTime() < monthFloor.getTime()) return monthFloor;
+  }
+  return raw;
 }
 
 // addDays — dùng cho vòng lặp chunk theo ChunkWindowDays ở jobs/runSync.js
@@ -80,6 +100,36 @@ function computeScanFrom(job, lastSyncedAt) {
 // runSync.js không tự viết lại phép tính "cộng N ngày" một lần nữa.
 function addDays(date, days) {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+// startOfCurrentMonthUTC — ngày đầu THÁNG HIỆN TẠI (UTC, 00:00:00) — MỐC
+// CHẶN TRÊN cho job "Lịch sử (DSMART16_EOM)" bật ExcludeCurrentMonth (xem
+// chú thích đầy đủ ở etl-db/schema.sql cột này + jobs/runSync.js:
+// runTableJob()) — job đó KHÔNG BAO GIỜ được quét/ghi dữ liệu có WORK_DATE
+// >= mốc này (tháng đang mở, job Live mới là nguồn đáng tin cho khoảng
+// này). Nhận `now` TUỲ CHỌN (mặc định new Date()) — CHO PHÉP test truyền
+// thời điểm giả lập thay vì phải mock Date toàn cục.
+//
+// SỬA (theo người dùng xác nhận — "Thường sẽ chốt sổ từ mùng 6 đến mùng
+// 10 hàng tháng") — TRƯỚC ĐÂY hàm này coi tháng TRƯỚC đã "đóng sổ" (đáng
+// tin cậy để job Lịch sử đọc lại) NGAY TỪ MÙNG 1 tháng sau — SAI theo thực
+// tế nghiệp vụ: DSMART KHÔNG đóng sổ xong ngay mùng 1, mà rải rác tới tận
+// mùng 6-10. Nếu giữ nguyên mùng 1, đúng 10 NGÀY ĐẦU MỖI THÁNG, job Lịch
+// sử sẽ được phép đọc lại dữ liệu tháng VỪA QUA từ CSDL DSMART16_EOM —
+// trong khi CSDL đó CHƯA CHẮC đã đóng sổ xong cho đúng tháng đó — tái
+// diễn ĐÚNG lớp lỗi gốc (EOM chưa đầy đủ bị chọn nhầm làm nguồn đáng tin)
+// nhưng dịch sang cửa sổ "mùng 1-10 mỗi tháng" thay vì "cả tháng đang mở".
+//
+// SỬA: lấy mốc AN TOÀN HƠN trong khoảng mùng 6-10 người dùng cho biết —
+// dùng mùng 10 (ngày trễ nhất có thể đóng sổ xong, "đo 2 lần cắt 1 lần") —
+// từ mùng 1 ĐẾN HẾT mùng 10, tháng NGAY TRƯỚC tháng hiện tại VẪN bị coi
+// là "chưa chắc đóng sổ xong", nên mốc trả về LÙI THÊM 1 THÁNG trong
+// khoảng này. Từ mùng 11 trở đi, tháng trước coi như đã đóng sổ xong,
+// mốc trở lại đúng đầu tháng hiện tại như trước.
+function startOfCurrentMonthUTC(now = new Date()) {
+  const stillClosingPreviousMonth = now.getUTCDate() <= 10;
+  const monthsBack = stillClosingPreviousMonth ? 1 : 0;
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack, 1));
 }
 
 // connection = { pool, adapter, engine } từ lib/dataSourcePool.js. pagination
@@ -250,4 +300,4 @@ function transformRow(job, meta, row) {
   };
 }
 
-module.exports = { extractTable, transformRow, normalizeEventDate, computeScanFrom, addDays };
+module.exports = { extractTable, transformRow, normalizeEventDate, computeScanFrom, addDays, startOfCurrentMonthUTC };

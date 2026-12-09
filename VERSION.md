@@ -52,6 +52,86 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.42 — Sửa lỗi THẬT: job "Lịch sử" (DSMART16_EOM) ghi đè SAI dữ liệu tháng CHƯA đóng sổ cho 9+ domain, gây thiếu doanh thu trên nhiều báo cáo
+
+**Sự cố thật phát hiện qua người dùng báo cáo** — "Báo cáo doanh thu theo
+ngành hàng"/"(LDTD)" cho kỳ 01-08/12/2026 hiện ~14,96 tỷ, trong khi "Báo
+cáo nhanh doanh thu" (Doanh thu cuối ngày) cùng kỳ hiện đúng ~16,3 tỷ —
+lệch ~1,35 tỷ. Điều tra bằng SQL trực tiếp trên `DSMART16` xác nhận tổng
+doanh thu THẬT của 01-03/12 (3 ngày đầu kỳ) đúng theo Live, không thiếu
+ngành hàng nào (chỉ thiếu đúng 1 ngành hàng "Vận chuyển" ~26 nghìn đồng,
+không đáng kể).
+
+**Nguyên nhân THẬT (ở tầng đọc dữ liệu, không phải ở VIEW/SQL nguồn)**:
+hàm `dedupeRowsByEntityDate()` (`rp-server/lib/reportFactsHelpers.js`) —
+dùng CHUNG cho hầu hết báo cáo đọc `dwh.ReportFacts` — khi 1 ngày có dữ
+liệu ghi từ CẢ 2 nguồn (job "Live" + job "Lịch sử (DSMART16_EOM)" của
+CÙNG 1 domain), chọn dòng có `SyncedAt` (thời điểm ghi vào kho) MỚI NHẤT,
+không phân biệt nguồn nào đáng tin hơn. Với ~9 domain, job "Live" có
+`RescanLookbackDays=0` (không bao giờ tự quét lại ngày cũ sau khi
+watermark đã đi qua) trong khi job "Lịch sử" có `RescanLookbackDays=40`
+VÀ chạy lại MỖI ĐÊM — nên với các ngày thuộc tháng ĐANG MỞ (chưa đóng
+sổ), `SyncedAt` của "Lịch sử" LUÔN mới hơn "Live" → hàm dedupe chọn NHẦM
+số liệu từ CSDL Lịch sử (DSMART16_EOM) cho tháng đang mở, trong khi CSDL
+Lịch sử vốn chỉ dành cho dữ liệu ĐÃ ĐÓNG SỔ — với tháng đang mở, dữ liệu/
+JOIN danh mục bên DSMART16_EOM chưa chắc đầy đủ/khớp Live 100%.
+
+**Phát hiện thêm quan trọng (theo yêu cầu người dùng kiểm tra toàn hệ
+thống)**: đây KHÔNG phải lỗi riêng của 1 domain — rà soát toàn bộ
+`etl.SyncJobs` cho thấy đúng MẪU LỖI NÀY (Live `RescanLookbackDays=0` +
+Lịch sử `RescanLookbackDays=40`, chạy đè nhau mỗi đêm) lặp lại ở ÍT NHẤT
+12 domain: `doanhthu_chinhanh`, `doanhthu_chinhanh_thanhvien` (gồm các
+job riêng từng siêu thị thành viên), `doanhthu_nganhhang`,
+`doanhthu_sku_nganhhang`, `doanhthu_the_chinhanh`, `don_dat_hang`,
+`giaodich_chinhanh`, `giaodich_chinhanh_thanhvien` (38 job riêng từng
+siêu thị), `khach_hang_giao_dich`, `khach_hang_nganh_hang`,
+`nhaphang_nganhhang`, `voucher_thu_hoi` — ảnh hưởng gần như MỌI báo cáo
+đọc dữ liệu gần đây của tháng đang mở trên toàn hệ thống.
+
+**Khắc phục (sửa ở TẦNG GHI, không phải sửa 6+ nơi ĐỌC dùng chung)**:
+thêm cột `etl.SyncJobs.ExcludeCurrentMonth` (opt-in, mặc định 0 = không
+đổi hành vi job khác) — khi = 1, job "Lịch sử" KHÔNG BAO GIỜ ghi dữ liệu
+cho giai đoạn CHƯA đóng sổ nữa (chặn tận gốc việc 2 nguồn ghi đè nhau cho
+cùng ngày), loại bỏ hoàn toàn race condition này. Đối xứng: job "Live" của
+các domain đang có `RescanLookbackDays=0` được nâng lên `=7` (giống đúng
+domain `doanhthu_chinhanh` đã làm trước đó) để tự quét lại 7 ngày gần
+nhất, bù lại việc "Lịch sử" không còn được phép sửa dữ liệu giai đoạn này.
+2 chặn (hardCap của Lịch sử, floor của Live) dùng CHUNG 1 hàm
+`startOfCurrentMonthUTC()` (`etl/lib/tableSyncEngine.js`) nên luôn khớp
+nhau, không hở/chồng.
+
+**Mốc đóng sổ THEO ĐÚNG THỰC TẾ (theo yêu cầu người dùng, có sự cố thật
+làm bằng chứng)**: "chốt sổ" tháng sang DSMART16_EOM KHÔNG xảy ra ngay
+mùng 1 — thực tế diễn ra trong khoảng mùng 6 đến mùng 10 tháng sau, và đã
+từng có sự cố thật (đóng sổ xong nhưng CHƯA xoá/dọn xong DSMART16_EOM,
+phải IT xử lý tay). Vì vậy `startOfCurrentMonthUTC()` coi CẢ tháng vừa
+kết thúc là CHƯA đóng sổ xong trong 10 ngày đầu tháng sau — chỉ từ mùng
+11 mới cho phép "Lịch sử" ghi/sửa dữ liệu của tháng vừa kết thúc.
+
+**Đã qua 2 vòng review độc lập đầy đủ (agent khác, không tự viết tự kiểm
+— theo đúng quy ước bắt buộc)**: vòng 1 (4 agent song song) phát hiện và
+đã sửa: (1) seed script `seedLdtdHcrcSync.js` vô tình xoá mất
+`rescanLookbackDays: 40` đã có sẵn của job `doanhthu_chinhanh` khi thêm
+`excludeCurrentMonth` — đã khôi phục; (2) thiếu chặn dưới cho job Live
+(nếu không chặn, 7 ngày đầu mỗi tháng Live sẽ tự quét ngược vào tháng
+TRƯỚC đã đóng sổ, tái tạo lại đúng lỗi gốc ở quy mô nhỏ) — đã thêm; (3)
+route `POST /:id/duplicate` (`etl/routes/admin/syncJobs.js`) thiếu copy
+cột `ExcludeCurrentMonth` khi nhân bản job — vi phạm quy ước "Nhân bản
+phải copy nguyên vẹn mọi cột" — đã sửa. Vòng 2 xác minh lại toàn bộ vòng
+1 + review riêng thay đổi mốc mùng 6-10: không phát hiện lỗi chặn merge
+(chỉ có 1 lưu ý mức thấp — lệch UTC/giờ VN ~7 tiếng, 2 lần/tháng, điều
+kiện kích hoạt hiếm + tự lành, không tái hiện sự cố gốc — không cần sửa
+ngay).
+
+**CÓ ĐỔI SCHEMA** (`etl-db/schema.sql` — cột mới
+`etl.SyncJobs.ExcludeCurrentMonth`, AN TOÀN/additive, mặc định 0 không
+ảnh hưởng job nào chưa được bật).
+
+**CẦN CHẠY SQL CẬP NHẬT CẤU HÌNH JOB** sau khi deploy — xem nhật ký
+triển khai (có kèm câu SQL xem trước + câu UPDATE thật, đã được người
+dùng xác nhận đúng phạm vi 12 domain qua câu xem trước trước khi áp
+dụng).
+
 ## 12.41 — Báo cáo "Theo dõi doanh thu MTD theo kế hoạch": thêm Bill M-1/Y-1, tạm để trống CTTV/Horeca/Khách buôn
 
 **Thêm cột Bill M-1/Y-1** — theo yêu cầu người dùng, thêm 2 cặp cột mới

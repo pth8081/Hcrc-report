@@ -14,6 +14,61 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.42 — Sửa lỗi THẬT: job "Lịch sử" (DSMART16_EOM) ghi đè sai dữ liệu tháng chưa đóng sổ cho 12 domain
+
+**Bối cảnh**: xem VERSION.md mục 12.42 — sự cố thật, báo cáo "Doanh thu
+theo ngành hàng"/"(LDTD)" thiếu ~1,35 tỷ so với "Doanh thu cuối ngày"
+cùng kỳ, do dedupe chọn nhầm dữ liệu từ job "Lịch sử (DSMART16_EOM)" thay
+vì "Live" cho tháng ĐANG MỞ. Ảnh hưởng 12 domain, không chỉ 1 báo cáo.
+**CÓ ĐỔI SCHEMA** (`etl-db/schema.sql` — cột mới `etl.SyncJobs.ExcludeCurrentMonth`,
+AN TOÀN/additive, mặc định 0).
+
+⚠️ **LƯU Ý QUAN TRỌNG (theo đúng quy ước CLAUDE.md)**: bước 3 dưới đây
+ĐỔI CẤU HÌNH ĐỒNG BỘ của domain `doanhthu_chinhanh`/`giaodich_chinhanh`
+(nằm trong 12 domain, là 2/4 domain nguồn của báo cáo "Doanh thu cuối
+ngày") — nhưng CHỈ đổi `RescanLookbackDays`/`ExcludeCurrentMonth` của
+JOB ĐỒNG BỘ (job Live tự quét lại 7 ngày gần nhất, job Lịch sử không ghi
+đè tháng đang mở), **KHÔNG xoá/reset watermark, KHÔNG resync lại lịch sử**
+— không có bước nào làm trống số liệu hiện có. Vẫn nên áp dụng ngoài giờ
+ít tải (như các lần đổi cấu hình trước) để tiện theo dõi ngay nếu có bất
+thường.
+
+**BẮT BUỘC chạy `etl-db/schema.sql` TRƯỚC** bước 3 (tạo cột
+`ExcludeCurrentMonth` — thiếu cột, bước 3 báo lỗi "Invalid column name").
+
+**Các bước** (ĐÚNG THỨ TỰ):
+1. Chạy `etl-db/schema.sql` trên CSDL ETL/ADMIN.
+2. `git pull origin main`.
+3. Chạy 2 câu SQL sau trên CSDL ETL/ADMIN (đã được xem trước và xác nhận
+   đúng phạm vi 12 domain — xem trước bằng câu SELECT tương tự nếu muốn
+   kiểm tra lại trước khi UPDATE):
+   ```sql
+   UPDATE j SET j.ExcludeCurrentMonth = 1
+   FROM etl.SyncJobs j
+   WHERE j.Name LIKE N'%Lịch sử%'
+     AND EXISTS (SELECT 1 FROM etl.SyncJobs j2 WHERE j2.TargetDomain = j.TargetDomain AND j2.Id <> j.Id AND j2.Name NOT LIKE N'%Lịch sử%');
+
+   UPDATE j SET j.RescanLookbackDays = 7
+   FROM etl.SyncJobs j
+   WHERE j.RescanLookbackDays = 0 AND j.Name NOT LIKE N'%Lịch sử%'
+     AND EXISTS (SELECT 1 FROM etl.SyncJobs j2 WHERE j2.TargetDomain = j.TargetDomain AND j2.Id <> j.Id AND j2.Name LIKE N'%Lịch sử%');
+   ```
+4. `pm2 restart hcrc-etl`.
+5. `pm2 restart hcrc-rp-server` (các báo cáo đọc `dwh.ReportFacts` cần
+   chạy lại để lấy đúng dữ liệu mới nếu có cache trong tiến trình — an
+   toàn, không bắt buộc cứng nhưng nên làm cùng lượt).
+
+**Kiểm tra**:
+- Chạy lại `SELECT Id, Name, ExcludeCurrentMonth, RescanLookbackDays FROM etl.SyncJobs WHERE TargetDomain = 'doanhthu_nganhhang'` — job "Lịch sử" phải có `ExcludeCurrentMonth=1`, job "Live" phải có `RescanLookbackDays=7`.
+- Đợi job "Lịch sử" chạy lượt kế tiếp (cron `0 3 * * *` hoặc bấm "Chạy
+  thử") — xác nhận nó KHÔNG còn ghi dữ liệu cho tháng đang mở (log không
+  còn dòng ghi domain này cho ngày thuộc tháng hiện tại).
+- Mở lại báo cáo "Doanh thu theo ngành hàng"/"(LDTD)" cho kỳ 01-08/12 —
+  tổng doanh thu phải khớp (hoặc rất gần, lệch dưới sai số làm tròn) với
+  "Doanh thu cuối ngày" cùng kỳ (~16,3 tỷ), không còn thiếu ~1,35 tỷ.
+
+---
+
 ## 12.41 — Báo cáo "Theo dõi doanh thu MTD theo kế hoạch": thêm Bill M-1/Y-1, tạm để trống CTTV/Horeca/Khách buôn
 
 **Bối cảnh**: xem VERSION.md mục 12.41. **KHÔNG đổi schema** — thuần đọc

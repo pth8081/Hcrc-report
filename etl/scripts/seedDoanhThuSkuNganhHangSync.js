@@ -94,6 +94,7 @@ async function upsertSyncJob(pool, job) {
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
       .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
       .input('chunkWindowDays', sql.Int, job.chunkWindowDays || 0)
+      .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -101,7 +102,8 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1, IsActive = 1,
-          RescanLookbackDays = @rescanLookbackDays, ChunkWindowDays = @chunkWindowDays
+          RescanLookbackDays = @rescanLookbackDays, ChunkWindowDays = @chunkWindowDays,
+          ExcludeCurrentMonth = @excludeCurrentMonth
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -121,15 +123,18 @@ async function upsertSyncJob(pool, job) {
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
     .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
     .input('chunkWindowDays', sql.Int, job.chunkWindowDays || 0)
+    .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays, ChunkWindowDays
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays, ChunkWindowDays,
+        ExcludeCurrentMonth
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays, @chunkWindowDays
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays, @chunkWindowDays,
+        @excludeCurrentMonth
       )
     `);
   const id = result.recordset[0].Id;
@@ -152,7 +157,13 @@ async function main() {
       name: 'Doanh thu theo Mã hàng-Ngành hàng - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
       sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
       dimensionColumns: DIMENSION_COLUMNS, measureColumns: MEASURE_COLUMNS,
-      targetDomain: TARGET_DOMAIN, cronExpression: '*/15 * * * *'
+      targetDomain: TARGET_DOMAIN, cronExpression: '*/15 * * * *',
+      // rescanLookbackDays=7 (bản mới — mirror seedNganhHangSync.js, xem
+      // chú thích đầy đủ ở etl-db/schema.sql cột ExcludeCurrentMonth) —
+      // job "Lịch sử" bên dưới KHÔNG còn được sửa dữ liệu tháng đang mở
+      // nữa, job Live phải tự quét lại vài ngày gần nhất để bắt điều
+      // chỉnh/huỷ giao dịch muộn (nguồn Push Sale đọc domain này).
+      rescanLookbackDays: 7
     }
   ];
 
@@ -172,10 +183,29 @@ async function main() {
       // etl-db/schema.sql) — job NÀY cụ thể là job đã gặp sự cố thật đứng
       // yên ở watermark 2020-04-02 nhiều ngày liền, KHÔNG job "Lịch sử"
       // nào khác (seedNganhHangSync.js không đổi, vẫn ChunkWindowDays=0
-      // mặc định) — chia việc quét ~93 tháng còn lại thành nhiều khung 30
+      // mặc định) — chia việc quét ~93 tháng còn lại thành nhiều khung
       // ngày để mỗi câu truy vấn chỉ cần sắp xếp 1 khoảng ngày hẹp, thay
       // vì "từ watermark tới vô hạn" quá nặng không hoàn thành nổi dù 1 lô.
-      chunkWindowDays: 30
+      //
+      // chunkWindowDays=7 (GIẢM từ 30 — SỬA LỖI THẬT production cùng
+      // ngày: domain NÀY có khối lượng dòng/ngày lớn hơn hẳn các domain
+      // "Lịch sử" khác — vd theo MÃ HÀNG + ngành hàng, không chỉ ngành
+      // hàng — nên dù đã chunking, khung 30 ngày vẫn liên tục gặp
+      // ECONNRESET ở offset cao trước khi hoàn thành 1 khung; 7 ngày đủ
+      // nhỏ để luôn hoàn thành) — ĐÃ áp dụng trực tiếp trên production qua
+      // `UPDATE etl.SyncJobs SET ChunkWindowDays = 7 WHERE Id = 115`, SỬA
+      // LẠI Ở ĐÂY cho khớp (seed script trước đó CHƯA cập nhật theo, dù
+      // production đã đổi — chạy lại script này trên 1 server MỚI sẽ ra
+      // đúng giá trị đã xác nhận hoạt động tốt, không phải giá trị 30 cũ
+      // từng gây lỗi).
+      chunkWindowDays: 7,
+      // excludeCurrentMonth=true (bản mới — xem chú thích đầy đủ ở
+      // etl-db/schema.sql cột này) — job này KHÔNG BAO GIỜ được ghi dữ
+      // liệu của THÁNG ĐANG MỞ nữa (job Live ở trên, rescanLookbackDays=7,
+      // giờ lo phần này) — KHÔNG ảnh hưởng mục đích chính của job (bắt
+      // kịp LỊCH SỬ nhiều năm cho "Cùng kỳ năm trước"/"M-1") — tự dừng
+      // đúng ở đầu tháng hiện tại, tự tiếp tục khi tháng đó đóng sổ.
+      excludeCurrentMonth: true
     });
   }
 

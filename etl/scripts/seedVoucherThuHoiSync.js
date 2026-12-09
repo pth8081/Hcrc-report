@@ -70,6 +70,7 @@ async function upsertSyncJob(pool, job) {
       .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
+      .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -77,7 +78,7 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1,
-          BranchCodeMapType = NULL, IsActive = 1
+          BranchCodeMapType = NULL, IsActive = 1, RescanLookbackDays = @rescanLookbackDays
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -95,15 +96,16 @@ async function upsertSyncJob(pool, job) {
     .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
+    .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays
       )
     `);
   const id = result.recordset[0].Id;
@@ -120,7 +122,12 @@ async function main() {
     sourceTable: VIEW_NAME, keyColumn: 'CardId', dateColumn: 'TranDate',
     dimensionColumns: ['TransNum', 'TransCode', 'Status', 'BuId', 'StkId', 'CustId'],
     measureColumns: ['ValueAmt'],
-    targetDomain: DOMAIN, cronExpression: '*/15 * * * *' // 15 phút/lần — nhật ký giao dịch thật, cần tương đối mới.
+    targetDomain: DOMAIN, cronExpression: '*/15 * * * *', // 15 phút/lần — nhật ký giao dịch thật, cần tương đối mới.
+    // rescanLookbackDays=7 (bản mới — xem chú thích đầy đủ ở
+    // etl-db/schema.sql cột ExcludeCurrentMonth) — job "Lịch sử"
+    // (seedVoucherThuHoiHistorySync.js) KHÔNG còn được sửa dữ liệu tháng
+    // đang mở nữa, job Live phải tự quét lại vài ngày gần nhất.
+    rescanLookbackDays: 7
   };
 
   const requiredColumns = [job.keyColumn, job.dateColumn, ...job.dimensionColumns, ...job.measureColumns];

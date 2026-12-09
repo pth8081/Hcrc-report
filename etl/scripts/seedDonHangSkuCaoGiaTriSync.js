@@ -74,6 +74,7 @@ async function upsertSyncJob(pool, job) {
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
       .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
+      .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -81,7 +82,7 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1, IsActive = 1,
-          RescanLookbackDays = @rescanLookbackDays
+          RescanLookbackDays = @rescanLookbackDays, ExcludeCurrentMonth = @excludeCurrentMonth
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -100,15 +101,18 @@ async function upsertSyncJob(pool, job) {
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
     .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
+    .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays,
+        ExcludeCurrentMonth
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays,
+        @excludeCurrentMonth
       )
     `);
   const id = result.recordset[0].Id;
@@ -131,7 +135,11 @@ async function main() {
       name: 'Đơn hàng SKU giá trị cao - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
       sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
       dimensionColumns: DIMENSION_COLUMNS, measureColumns: MEASURE_COLUMNS,
-      targetDomain: TARGET_DOMAIN, cronExpression: '*/15 * * * *'
+      targetDomain: TARGET_DOMAIN, cronExpression: '*/15 * * * *',
+      // rescanLookbackDays=7 (bản mới — xem chú thích đầy đủ ở
+      // etl-db/schema.sql cột ExcludeCurrentMonth) — job "Lịch sử" bên
+      // dưới KHÔNG còn được sửa dữ liệu tháng đang mở nữa.
+      rescanLookbackDays: 7
     }
   ];
 
@@ -142,7 +150,11 @@ async function main() {
       sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
       dimensionColumns: DIMENSION_COLUMNS, measureColumns: MEASURE_COLUMNS,
       targetDomain: TARGET_DOMAIN, cronExpression: '0 3 * * *',
-      rescanLookbackDays: 40 // mirror đúng job "Lịch sử" của seedDoanhThuSkuNganhHangSync.js
+      // rescanLookbackDays=40 — mirror đúng job "Lịch sử" của
+      // seedDoanhThuSkuNganhHangSync.js.
+      // excludeCurrentMonth=true (bản mới) — job "Live" ở trên
+      // (rescanLookbackDays=7) giờ lo phần tháng đang mở.
+      rescanLookbackDays: 40, excludeCurrentMonth: true
     });
   }
 

@@ -84,6 +84,10 @@ async function upsertSyncJob(pool, job) {
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
       .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
+      // excludeCurrentMonth (bản mới, xem etl-db/schema.sql cột
+      // ExcludeCurrentMonth) — CHỈ job "Lịch sử (DSMART16_EOM)" khai
+      // true, job "Live" giữ mặc định false.
+      .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -91,7 +95,8 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1,
-          BranchCodeMapType = NULL, IsActive = 1, RescanLookbackDays = @rescanLookbackDays
+          BranchCodeMapType = NULL, IsActive = 1, RescanLookbackDays = @rescanLookbackDays,
+          ExcludeCurrentMonth = @excludeCurrentMonth
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -110,15 +115,18 @@ async function upsertSyncJob(pool, job) {
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
     .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
+    .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays,
+        ExcludeCurrentMonth
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays,
+        @excludeCurrentMonth
       )
     `);
   const id = result.recordset[0].Id;
@@ -142,7 +150,16 @@ async function main() {
       // hanghonghuy_nganhhang/seedHangHongHuySync.js cũ, vì hàng hỏng hủy
       // giờ CÙNG nguồn STRANS/STK_ID với doanh thu, không cần tách job).
       measureColumns: ['SoLuongBan', 'DoanhThu', 'DoanhThuBanLe', 'DoanhThuBanBuon', 'LaiGop', 'LaiGopBanLe', 'LaiGopBanBuon', 'GiaTriHongHuy'],
-      targetDomain: 'doanhthu_nganhhang', cronExpression: '*/15 * * * *'
+      targetDomain: 'doanhthu_nganhhang', cronExpression: '*/15 * * * *',
+      // rescanLookbackDays=7 (bản mới, mirror seedLdtdHcrcSync.js —
+      // doanhthu_chinhanh — xem chú thích đầy đủ ở etl-db/schema.sql cột
+      // ExcludeCurrentMonth) — job Live cũng cần TỰ quét lại vài ngày gần
+      // nhất, vì giờ job "Lịch sử" KHÔNG còn được phép sửa dữ liệu tháng
+      // đang mở nữa (ExcludeCurrentMonth bên dưới) — thiếu cờ này job
+      // Live sẽ KHÔNG BAO GIỜ bắt được điều chỉnh/huỷ giao dịch muộn cho
+      // ngày vừa qua (xác nhận LỖI THẬT — ngày 8/12/2026 chỉ được ghi
+      // ĐÚNG 1 LẦN lúc 00:52 ngày 9, không bao giờ cập nhật lại).
+      rescanLookbackDays: 7
     },
     {
       name: 'Nhập hàng theo ngành hàng - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
@@ -159,7 +176,10 @@ async function main() {
       // nguồn mở rộng thêm 4 mã trả lại, TRỪ TRỰC TIẾP vào
       // SoLuongNhap/GiaTriNhap + thêm 4 measure breakdown mới.
       measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333', 'SoLuongTraMuaRieng', 'GiaTriTraMuaRieng', 'SoLuongTraMuaChung', 'GiaTriTraMuaChung'],
-      targetDomain: 'nhaphang_nganhhang', cronExpression: '*/15 * * * *'
+      targetDomain: 'nhaphang_nganhhang', cronExpression: '*/15 * * * *',
+      // rescanLookbackDays=7 (bản mới) — xem chú thích ở job "Doanh thu
+      // theo ngành hàng - Live" phía trên, cùng lý do.
+      rescanLookbackDays: 7
     }
   ];
 
@@ -179,7 +199,14 @@ async function main() {
         // (job này đã chạy sẵn 1 lần/ngày lúc 3h sáng), đủ phủ TRỌN tháng
         // vừa đóng + vài ngày đầu tháng mới, không cần chờ tới đầu tháng
         // mới "nhớ" chạy tay — tự động bắt kịp dần theo thời gian.
-        rescanLookbackDays: 40
+        //
+        // excludeCurrentMonth=true (bản mới — xem chú thích đầy đủ ở
+        // etl-db/schema.sql cột ExcludeCurrentMonth) — job này KHÔNG BAO
+        // GIỜ được ghi dữ liệu của THÁNG ĐANG MỞ nữa (CSDL DSMART16_EOM
+        // chưa chắc mirror đầy đủ cho tháng chưa đóng sổ — LỖI THẬT xác
+        // nhận qua SQL thật, thiếu ~1,35 tỷ cho 3 ngày đầu tháng 12/2026)
+        // — job "Live" ở trên (rescanLookbackDays=7) giờ lo phần này.
+        rescanLookbackDays: 40, excludeCurrentMonth: true
       },
       {
         name: 'Nhập hàng theo ngành hàng - Lịch sử (DSMART16_EOM)', dataSourceId: eomId, sourceName: 'DSMART16 - Lịch sử',
@@ -187,7 +214,10 @@ async function main() {
         dimensionColumns: ['STK_ID', 'DEPT_ID', 'TenNganhHang'],
         // Measure mới bản 11.74/11.88 — xem chú thích đầy đủ ở job "Live" trên.
         measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333', 'SoLuongTraMuaRieng', 'GiaTriTraMuaRieng', 'SoLuongTraMuaChung', 'GiaTriTraMuaChung'],
-        targetDomain: 'nhaphang_nganhhang', cronExpression: '0 3 * * *', rescanLookbackDays: 40
+        targetDomain: 'nhaphang_nganhhang', cronExpression: '0 3 * * *', rescanLookbackDays: 40,
+        // excludeCurrentMonth=true — cùng lý do job "Doanh thu theo ngành
+        // hàng - Lịch sử" phía trên.
+        excludeCurrentMonth: true
       }
     );
   }

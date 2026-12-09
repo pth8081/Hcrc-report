@@ -9,7 +9,7 @@
 // có lỗi. Job nào lỗi chỉ dừng riêng job đó.
 const { sql, getPool } = require('../db');
 const { getConnection, invalidate: invalidateDataSource } = require('../lib/dataSourcePool');
-const { extractTable, transformRow, computeScanFrom, addDays } = require('../lib/tableSyncEngine');
+const { extractTable, transformRow, computeScanFrom, addDays, startOfCurrentMonthUTC } = require('../lib/tableSyncEngine');
 const { upsertReportFacts } = require('../lib/upsert');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
@@ -409,6 +409,13 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   let inserted = 0;
   let updated = 0;
 
+  // hardCap (bản mới — ExcludeCurrentMonth, xem chú thích đầy đủ ở
+  // etl-db/schema.sql cột này) — job "Lịch sử" bật cờ này KHÔNG BAO GIỜ
+  // được quét/ghi dữ liệu có WORK_DATE >= đầu THÁNG HIỆN TẠI (tháng đang
+  // mở, job Live mới là nguồn đáng tin). `null` = không giới hạn gì thêm
+  // (hành vi CŨ, mọi job khác không bật cờ này).
+  const hardCap = job.ExcludeCurrentMonth ? startOfCurrentMonthUTC() : null;
+
   // scanFrom — truyền TRỰC TIẾP cho extractTable() (SỬA theo review phát
   // hiện: KHÔNG để extractTable tự tính lại từ `lastSyncedAt` — xem chú
   // thích đầy đủ ở quyết định resume bên dưới và ở tableSyncEngine.js).
@@ -477,9 +484,24 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
     // ở ĐẦU thay vì CUỐI branch để KHÔNG bỏ sót dù chính lượt chạy single-
     // pass này thất bại giữa chừng, trước khi tới được dòng xoá ở cuối).
     await clearResumeOffset(job.Id);
-    const { rows, ...meta } = await extractBatch(computeScanFrom(job, lastSyncedAt), null);
+    // hardCap (ExcludeCurrentMonth) truyền vào ĐÂY cho ĐỦ (dù job "Lịch sử"
+    // hiện KHÔNG dùng ForceSinglePassExtract — xem chú thích cột này ở
+    // etl-db/schema.sql — chỉ để nhánh này LUÔN tôn trọng cờ đúng như 2
+    // nhánh kia, phòng khi sau này có job cấu hình cả 2 cờ cùng lúc).
+    const singlePassScanFrom = computeScanFrom(job, lastSyncedAt);
+    const { rows, ...meta } = await extractBatch(singlePassScanFrom, null, hardCap || undefined);
     for (let i = 0; i < rows.length; i += EXTRACT_BATCH_SIZE) {
       await writeBatch(rows.slice(i, i + EXTRACT_BATCH_SIZE), meta, null);
+    }
+    // SỬA theo review độc lập phát hiện — mirror ĐÚNG logic "tiến watermark
+    // tới hardCap dù không có dòng nào" ở đường OFFSET/chunking bên dưới
+    // (xem chú thích ở đó) — thiếu nhánh này, nếu sau này có job cấu hình
+    // CẢ ForceSinglePassExtract LẪN ExcludeCurrentMonth, 1 lượt chạy không
+    // có dòng mới nào sẽ KHÔNG tiến watermark, khiến lượt chạy SAU quét lại
+    // y hệt phạm vi ĐÃ XONG, trống rỗng này mãi mãi (không có job nào dùng
+    // cả 2 cờ hiện tại — vô hại NGAY LÚC NÀY, chỉ để tránh lỗ hổng tiềm ẩn).
+    if (hardCap && singlePassScanFrom.getTime() <= hardCap.getTime() && hardCap.getTime() > rawMaxUpdatedAt.getTime()) {
+      rawMaxUpdatedAt = hardCap;
     }
     return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated, hasMore: false };
   }
@@ -544,7 +566,18 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // như sự cố gốc) và TỰ SỬA ở lượt kế tiếp.
   const chunkDays = Number(job.ChunkWindowDays) || 0;
   const noLookbackFloor = chunkDays > 0 ? computeScanFrom({ ...job, RescanLookbackDays: 0 }, lastSyncedAt) : null;
-  const stillDeepInHistory = chunkDays > 0 && addDays(noLookbackFloor, chunkDays).getTime() < Date.now();
+  // effectiveNow (bản mới — ExcludeCurrentMonth, xem hardCap ở đầu hàm) —
+  // hardCap (nếu có) đứng vai trò "bây giờ" cho MỌI so sánh dưới đây, để
+  // job "Lịch sử" bật cờ này KHÔNG BAO GIỜ coi dữ liệu >= đầu tháng hiện
+  // tại là "còn phải quét" — tự nhiên dừng đúng ở ranh giới đó (giống hệt
+  // cách ChunkWindowDays đã tự dừng ở "bây giờ" thật, chỉ đổi mốc "bây
+  // giờ" hẹp hơn). Job KHÔNG bật ExcludeCurrentMonth (hardCap=null) giữ
+  // NGUYÊN `Date.now()` — KHÔNG đổi hành vi nào đã có.
+  // hardCap (startOfCurrentMonthUTC()) LUÔN <= Date.now() (là đầu THÁNG
+  // CHỨA "bây giờ"), nên không cần Math.min — ĐƠN GIẢN HOÁ theo review
+  // độc lập phát hiện (bản Math.min trước đó không sai, chỉ thừa).
+  const effectiveNow = hardCap ? hardCap.getTime() : Date.now();
+  const stillDeepInHistory = chunkDays > 0 && addDays(noLookbackFloor, chunkDays).getTime() < effectiveNow;
 
   let scanFrom;
   if (resumeOffset && resumeOffset.lastOffset != null && resumeOffset.lastOffsetWindowStart
@@ -590,8 +623,14 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // giữa các chunk — vẫn giữ được trải nghiệm "1 lượt chạy/1 lần bấm Chạy
   // thử tự bắt kịp hết" như thiết kế ban đầu.
   const chunkEnd = stillDeepInHistory ? addDays(scanFrom, chunkDays) : null;
-  const isBoundedChunk = chunkEnd !== null && chunkEnd.getTime() < Date.now();
-  const scanUntil = isBoundedChunk ? chunkEnd : undefined;
+  const isBoundedChunk = chunkEnd !== null && chunkEnd.getTime() < effectiveNow;
+  // scanUntil — ưu tiên chunkEnd (ChunkWindowDays, nếu CÒN giới hạn) —
+  // KHÔNG thì dùng THẲNG hardCap làm giới hạn trên (bản mới —
+  // ExcludeCurrentMonth — job KHÔNG dùng ChunkWindowDays, hoặc đã bắt kịp
+  // hết lịch sử/!stillDeepInHistory, nhưng VẪN phải chặn không cho vượt
+  // qua đầu tháng hiện tại). `undefined` (không giới hạn gì, hành vi CŨ)
+  // chỉ khi CẢ 2 đều không áp dụng.
+  const scanUntil = isBoundedChunk ? chunkEnd : (hardCap || undefined);
 
   for (;;) {
     const { rows, ...meta } = await extractBatch(scanFrom, { offset, limit: EXTRACT_BATCH_SIZE }, scanUntil);
@@ -615,8 +654,18 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // (an toàn — "quét xong, không có gì" vẫn là 1 kết quả hợp lệ) — tránh
   // lượt gọi KẾ TIẾP (runJobObject() tự lặp, xem trên) phải quét lại
   // chunk ĐÃ XONG, trống rỗng này.
-  if (isBoundedChunk && chunkEnd.getTime() > rawMaxUpdatedAt.getTime()) {
-    rawMaxUpdatedAt = chunkEnd;
+  // GỘP 2 nhánh cũ (isBoundedChunk/chunkEnd VÀ !isBoundedChunk/hardCap)
+  // thành 1 — ĐƠN GIẢN HOÁ theo review độc lập phát hiện: cả 2 nhánh cũ
+  // đều là "tiến watermark tới đúng giới hạn trên đã quét xong, dù không
+  // có dòng nào" — `scanUntil` (tính ở trên) ĐÃ LÀ chính giới hạn đó
+  // (chunkEnd khi isBoundedChunk, hardCap khi không) nên dùng THẲNG, không
+  // cần lặp lại logic rẽ nhánh 1 lần nữa. `scanFrom <= scanUntil` LUÔN
+  // đúng ở nhánh chunkEnd (chunkEnd = scanFrom + chunkDays ngày, chunkDays
+  // > 0) nên không đổi hành vi nhánh đó — chỉ có tác dụng THẬT ở nhánh
+  // hardCap (ngăn lùi watermark nếu watermark hiện tại đã ở sau hardCap —
+  // hiếm, vd dữ liệu cũ từ trước khi bật cờ này, hoặc sau 1 lần resync).
+  if (scanUntil && scanFrom.getTime() <= scanUntil.getTime() && scanUntil.getTime() > rawMaxUpdatedAt.getTime()) {
+    rawMaxUpdatedAt = scanUntil;
   }
 
   return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated, hasMore: isBoundedChunk };

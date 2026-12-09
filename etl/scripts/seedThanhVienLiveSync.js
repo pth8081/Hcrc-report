@@ -223,17 +223,23 @@ function buildJobsForStore(store, dataSourceId) {
       // hiện thật 28-29/10/2026: STRANS.SURPLUS/laiGop của 1 ngày ĐÃ ĐÓNG
       // vẫn tiếp tục bị DSMART điều chỉnh, nhưng job trước đây chỉ quét
       // đúng ngày watermark hiện tại nên "đóng băng" vĩnh viễn giá trị lần
-      // đầu — xem etl/lib/tableSyncEngine.js). CHỈ áp dụng domain
-      // doanhthu_chinhanh(_thanhvien) (có laiGop) — KHÔNG áp dụng
-      // giaodich_chinhanh_thanhvien bên dưới (chỉ đếm SoGiaoDich, không có
-      // lãi gộp, không cần quét lại).
+      // đầu — xem etl/lib/tableSyncEngine.js).
       rescanLookbackDays: 7
     },
     {
       name: `Giao dịch (TV) - ${store.name}`, dataSourceId,
       sourceTable: GIAODICH_VIEW, keyColumn: 'BU_ID', dateColumn: 'TRAN_DATE',
       dimensionColumns: [], measureColumns: ['SoGiaoDich'],
-      targetDomain: 'giaodich_chinhanh_thanhvien', cronExpression: LIVE_CRON
+      targetDomain: 'giaodich_chinhanh_thanhvien', cronExpression: LIVE_CRON,
+      // rescanLookbackDays=7 (bản mới — SỬA LẠI giả định ở bản 10.33 rằng
+      // domain này "chỉ đếm SoGiaoDich, không cần quét lại": SoGiaoDich
+      // VẪN có thể đổi nếu 1 giao dịch bị huỷ SAU khi watermark đã qua
+      // ngày đó. Quan trọng hơn: job "Giao dịch chi nhánh (Thành viên) -
+      // Lịch sử" (seedThanhVienHistorySync.js) giờ KHÔNG còn được sửa dữ
+      // liệu tháng đang mở nữa (excludeCurrentMonth=true) — job Live NÀY
+      // phải tự quét lại, nếu không sẽ "đóng băng" vĩnh viễn giống đúng
+      // lỗi đã sửa cho domain doanhthu_chinhanh_thanhvien ở trên.
+      rescanLookbackDays: 7
     }
   ];
 }
