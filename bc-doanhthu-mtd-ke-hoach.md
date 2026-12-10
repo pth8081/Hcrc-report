@@ -40,6 +40,14 @@ Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 | (Y-1) | Thực hiện cùng kỳ / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 năm |
 | So sánh sau khi lọc B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — domain MỚI `donhang_sku_caogiatri` (bản mới, xem mục 2f) |
 
+**Cột "Chỉ tiêu" lấy từ đâu (dành cho người xem báo cáo, không rành
+kỹ thuật)** — số Chỉ tiêu KHÔNG tự tính được, do con người tự nhập mỗi
+tháng tại etl-admin → **"Chỉ tiêu Doanh thu MTD theo kế hoạch"** (xem
+mục 2d bên dưới để biết đúng cột cần điền). Nếu 1 siêu thị/tháng hiện
+"—" ở cột Chỉ tiêu/"% hoàn thành"/"GAP 80%" — nghĩa là **CHƯA ai nhập
+Chỉ tiêu cho ĐÚNG siêu thị/tháng đó**, KHÔNG phải lỗi báo cáo. Liên hệ
+người lập kế hoạch để nhập bổ sung, không cần báo IT/Dev.
+
 **Khoảng ngày MTD (bản 11.35)** — cả khi xem trên web VÀ xuất Excel/PDF,
 báo cáo hiện thêm 1 dòng `periodLabel` ngay dưới tiêu đề, ghi rõ khoảng
 MTD đang xem + khoảng (M-1)/(Y-1) tương ứng.

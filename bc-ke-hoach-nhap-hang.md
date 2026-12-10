@@ -32,6 +32,14 @@ bày tối thiểu/Chỉ tiêu bán+Giá vốn tạm tính (công thức riêng)
 tháng/"Add in"/tỷ trọng FF/cờ điều chỉnh thủ công/sheet "DIO MCH2")
 **KHÔNG làm** — NGƯỜI DÙNG XÁC NHẬN bỏ qua hẳn, không phải thiếu sót.
 
+**Cột "Kế hoạch" lấy từ đâu (dành cho người xem báo cáo, không rành kỹ
+thuật)** — số Kế hoạch KHÔNG tự tính được, do con người tự nhập mỗi tháng
+tại etl-admin → **"Kế hoạch nhập hàng"** (xem mục 2b bên dưới để biết
+đúng cột cần điền). Nếu 1 siêu thị/tháng hiện trống ở cột "Kế hoạch" —
+nghĩa là **CHƯA ai nhập Kế hoạch cho ĐÚNG siêu thị/tháng đó**, KHÔNG phải
+lỗi báo cáo. Liên hệ người lập kế hoạch để nhập bổ sung, không cần báo
+IT/Dev.
+
 **"Là kho HUB"** — cột THAM KHẢO thêm (không có trong yêu cầu gốc nhưng
 cần để người xem tự nhận biết dòng nào là 1 trong 5 siêu thị đóng vai trò
 kho trung chuyển) — đọc từ `etl.HubStores` (trang "Siêu thị HUB",

@@ -537,3 +537,43 @@ thống (không đăng nhập được = không ai dùng được gì), không p
 bộ 1 tính năng. Gửi hướng dẫn NGAY trong chat, không chờ được hỏi, là
 cách duy nhất đảm bảo người triển khai thấy đúng thứ tự TRƯỚC khi bắt tay
 vào làm.
+
+## Báo cáo nào dùng dữ liệu "Chỉ tiêu" (target/KPI nhập tay) PHẢI diễn giải RÕ ở CẢ trang etl-admin lẫn file `bc-*.md`
+
+**Theo yêu cầu người dùng (10/12/2026, sau khi xem demo bản 12.52 — trang
+etl-admin tự hiện đúng báo cáo/cột theo từng `menuCode`)** — nguyên văn:
+*"Quy định sau báo cáo nào cần chỉ tiêu thì diễn giải như thế này nhé và
+trong report cũng cập nhật vào hướng dẫn chi tiết dễ hiểu nhé. Để người
+xem báo cáo hiểu được bc ntn."*
+
+Bất kỳ báo cáo MỚI nào đọc dữ liệu "Chỉ tiêu" (nhập tay qua 1 trang
+`SalesTargetsPage.jsx` ở etl-admin, ghi vào `dwh.SalesTargets`, hoặc cơ
+chế nhập tay tương tự làm sau này) PHẢI có ĐỦ CẢ 2 chỗ sau — thiếu 1
+trong 2 coi như CHƯA xong việc "làm báo cáo mới":
+
+1. **Trang etl-admin** — thêm 1 entry vào `PAGE_INFO` (xem
+   `etl-admin/src/pages/SalesTargetsPage.jsx`, mẫu chuẩn bản 12.52) ghi
+   rõ: (a) tên (các) báo cáo dùng số liệu nhập ở trang đó, (b) ĐÚNG định
+   dạng/tên cột của file Excel áp dụng cho CHÍNH trang đó (không chép
+   lại mọi định dạng của các trang khác) — người ĐANG NHẬP số liệu biết
+   ngay đang làm cho báo cáo nào, cột nào bắt buộc/tuỳ chọn.
+2. **File `bc-<reportId>.md` của báo cáo đó** — PHẢI có 1 đoạn ở gần mục
+   "1. Báo cáo này làm gì" (không chỉ chôn trong mục "2. Nguồn dữ liệu"
+   kỹ thuật) viết bằng NGÔN NGỮ DỄ HIỂU cho NGƯỜI XEM BÁO CÁO (không
+   phải người viết code) — nêu RÕ: tên menu etl-admin cần vào để nhập
+   Chỉ tiêu, và CÂU TRẢ LỜI cho câu hỏi "vì sao 1 dòng/kỳ hiện '—' hoặc
+   số không như mong đợi ở cột Chỉ tiêu/% hoàn thành" (thường là "CHƯA ai
+   nhập Chỉ tiêu cho đúng siêu thị/tháng đó" — không phải lỗi báo cáo).
+
+Áp dụng từ nay về sau cho MỌI báo cáo mới có "Chỉ tiêu" — không bắt buộc
+viết lại toàn bộ các báo cáo CŨ (đã có phần giải thích kỹ thuật riêng,
+chỉ cần bổ sung thêm đoạn dễ hiểu ở mục 1 nếu CHƯA có khi có dịp sửa file
+đó).
+
+**Lý do**: 2 chỗ phục vụ 2 đối tượng KHÁC NHAU — trang etl-admin giúp
+NGƯỜI NHẬP số liệu không gõ sai cột; đoạn dễ hiểu trong `bc-*.md` giúp
+NGƯỜI XEM báo cáo (thường không biết etl-admin/code) tự hiểu được TẠI
+SAO 1 ô trống/sai mà KHÔNG CẦN hỏi lại IT/Dev mỗi lần — thiếu 1 trong 2
+vẫn để lại đúng khoảng trống đã phát hiện ở bản 12.52 (3 trang etl-admin
+từng hoàn toàn không giải thích gì, và nhiều file `bc-*.md` chỉ giải
+thích kỹ thuật cho dev, không có đoạn dễ hiểu cho người xem báo cáo).

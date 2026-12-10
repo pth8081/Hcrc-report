@@ -40,6 +40,14 @@ hiện cuối tháng/so M-1-Y-1):
   AskUserQuestion bản 11.72: "theo siêu thị thôi nhé") — report CỘNG DỒN
   mọi siêu thị đã nhập chỉ tiêu về 1 dòng/ngành hàng khi hiển thị.
 
+**Cột "Chỉ tiêu" lấy từ đâu (dành cho người xem báo cáo, không rành
+kỹ thuật)** — số Chỉ tiêu KHÔNG tự tính được, do con người tự nhập mỗi
+tháng tại etl-admin → **"Chỉ tiêu Doanh thu ngành hàng theo MTD"** (xem
+mục 2b bên dưới để biết đúng cột cần điền). Nếu 1 ngành hàng/tháng hiện
+"—" ở cột Chỉ tiêu/"% hoàn thành"/"GAP" — nghĩa là **CHƯA ai nhập Chỉ
+tiêu cho ĐÚNG siêu thị + ngành hàng đó**, KHÔNG phải lỗi báo cáo. Liên hệ
+người lập kế hoạch để nhập bổ sung, không cần báo IT/Dev.
+
 ## 2. Nguồn dữ liệu
 
 ### 2a. "Thực đạt" (Bán lẻ/Bán buôn/Tổng) + so (M-1)/(Y-1) — domain ĐÃ CÓ `doanhthu_nganhhang`

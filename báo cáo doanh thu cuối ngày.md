@@ -922,6 +922,13 @@ NGUYÊN VĂN file mẫu thật lên, không cần đổi tên cột gì cả. C�
 nhập) và **"Xuất Excel"** (tải về đúng chỉ tiêu đang lưu, đúng khuôn cột
 gốc — kể cả mẫu HCRC dạng bảng "dài" — để sửa tiếp rồi nhập lại).
 
+**Dành cho người xem báo cáo, không rành kỹ thuật**: số Chỉ tiêu KHÔNG tự
+tính được, do con người tự nhập MỖI NGÀY tại đúng 1 trong 2 trang etl-admin
+nêu trên. Nếu 1 ngày hiện "—"/0 ở cột "Chỉ tiêu"/"% hoàn thành" — nghĩa là
+**CHƯA ai nhập Chỉ tiêu cho ĐÚNG ngày đó**, KHÔNG phải lỗi báo cáo. Liên
+hệ đội Lãnh đạo Tập đoàn/HCRC (tuỳ đúng báo cáo) để nhập bổ sung, không
+cần báo IT/Dev.
+
 ### Chỉ tiêu Lãnh đạo Tập đoàn
 
 Vào menu **"Chỉ tiêu Lãnh đạo Tập đoàn"** (sidebar). Trang KHÔNG có ô nhập

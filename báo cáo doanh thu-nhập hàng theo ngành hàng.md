@@ -84,6 +84,16 @@ khác chưa dùng cờ này) — theo đúng góp ý người dùng. Xem mục 1
    Chọn bộ lọc "Chi nhánh" ở báo cáo "Nhập hàng theo ngành hàng" KHÔNG làm
    thay đổi cột "Chỉ tiêu" — chỉ thay đổi cột "Thực đạt"/"Thực nhập" (cộng
    dồn đúng phạm vi đã chọn).
+
+   **Cột "Chỉ tiêu" lấy từ đâu (dành cho người xem báo cáo, không rành kỹ
+   thuật)** — số Chỉ tiêu KHÔNG tự tính được, do con người tự nhập mỗi
+   tháng tại etl-admin → **"Chỉ tiêu Doanh thu theo ngành hàng"**/**"Chỉ
+   tiêu Doanh thu theo ngành hàng (LDTD)"**/**"Chỉ tiêu Nhập hàng theo
+   ngành hàng"** (đúng trang ứng với báo cáo đang xem — xem mục 4 bên
+   dưới để biết đúng cột cần điền). Nếu 1 ngành hàng/tháng hiện "—" ở cột
+   Chỉ tiêu/"% so chỉ tiêu" — nghĩa là **CHƯA ai nhập Chỉ tiêu cho ĐÚNG
+   ngành hàng/tháng đó**, KHÔNG phải lỗi báo cáo. Liên hệ người lập kế
+   hoạch để nhập bổ sung, không cần báo IT/Dev.
 6. **2 báo cáo DOANH THU thêm cụm "Lãi gộp"** (bản 9.63/9.67, SỬA LẠI bản
    9.68) — "Tỷ lệ" (= Giá trị lãi gộp ÷ **Doanh thu cuối** × 100, ÁP DỤNG
    CẢ 3 KHỐI từ bản 9.68 — trước đây CHỈ khối "Toàn hệ thống BRG" vì hàng
