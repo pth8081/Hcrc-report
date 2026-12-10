@@ -14,7 +14,7 @@ const { resolveStoreScopeStkIds, loadDiemStkMapping, buildStkIdLookup } = requir
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const {
   loadTransactionsInRange, loadCustomerSummary, resolveCustomerIdentity, loadAppUsageFlagByCardIds,
-  KENH_VANG_LAI, KENH_APP, KENH_THE, classifyKenh
+  KENH_VANG_LAI, KENH_APP, KENH_THE, classifyKenh, appendSafetyCapWarning
 } = require('./customerProfileCore');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
@@ -140,7 +140,11 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'bill' });
-  return { columns, rows: cappedRows, warnings, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
+  // appendSafetyCapWarning() (bản 12.47) — đọc cờ NGAY TRÊN `transactions`
+  // (mảng gốc loadTransactionsInRange() trả về), KHÔNG đọc trên `rows`
+  // (mảng MỚI tạo ra từ .map(), không mang theo cờ __safetyCapHit).
+  const periodLabel = appendSafetyCapWarning(buildPeriodLabel(from, to), transactions.__safetyCapHit);
+  return { columns, rows: cappedRows, warnings, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
 }
 
 // ---- Sheet "Tổng hợp" / "Hạng - X" (theo khách hàng) ----
@@ -181,13 +185,18 @@ async function runCustomerProfileTongHop(definition, filterValues, pagination) {
     : [];
   const columns = [...tongHopColumns(), ...customColumns];
   const { from, to } = requireRange(filterValues);
-  const periodLabel = appendCustomComparisonNote(buildPeriodLabel(from, to), customRange);
+  const basePeriodLabel = appendCustomComparisonNote(buildPeriodLabel(from, to), customRange);
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: basePeriodLabel };
 
   const rows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues), customRange);
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'khách hàng' });
+  // appendSafetyCapWarning() (bản 12.47) — đọc cờ trên `rows` (mảng
+  // loadCustomerSummary() trả về, ĐÃ cộng dồn __safetyCapHit từ cả 3 khối
+  // fetch bên trong), KHÔNG đọc trên `cappedRows` (.slice() ở applyDisplayCap()
+  // tạo mảng MỚI, không mang theo cờ).
+  const periodLabel = appendSafetyCapWarning(basePeriodLabel, rows.__safetyCapHit);
   const columnGroups = customRange
     ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
     : undefined;
@@ -336,7 +345,10 @@ async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
   }
 
   assignSttIfPresent(rows, columns);
-  return { columns, rows, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
+  // appendSafetyCapWarning() (bản 12.47) — đọc cờ trên `transactions` (mảng
+  // gốc loadTransactionsInRange() trả về), xem chú thích ở runCustomerProfileChiTiet().
+  const periodLabel = appendSafetyCapWarning(buildPeriodLabel(from, to), transactions.__safetyCapHit);
+  return { columns, rows, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
 }
 
 // ---- Sheet động "Hạng - <Id>" ----
@@ -413,14 +425,18 @@ async function runCustomerProfileTier(tierId, definition, filterValues, paginati
   // sheet "Chi tiết"/"Tổng hợp" (hiện MỌI khách hàng, không theo 1 Hạng
   // nào) — xem formatTierCriteria(). appendCustomComparisonNote() nối
   // THÊM vào SAU CÙNG (bản 12.46), không phá vỡ cách ghép tiêu chí hạng cũ.
-  const periodLabel = appendCustomComparisonNote(
+  const basePeriodLabel = appendCustomComparisonNote(
     [buildPeriodLabel(from, to), formatTierCriteria(tier)].filter(Boolean).join(' · '),
     customRange,
   );
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: basePeriodLabel };
 
   const allRows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues), customRange);
+  // appendSafetyCapWarning() (bản 12.47) — đọc cờ NGAY TRÊN `allRows`
+  // (TRƯỚC .filter() theo Hạng — .filter() tạo mảng MỚI, không mang theo
+  // cờ __safetyCapHit).
+  const periodLabel = appendSafetyCapWarning(basePeriodLabel, allRows.__safetyCapHit);
   const rows = allRows.filter(r => matchesTier(r, tier));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'khách hàng' });

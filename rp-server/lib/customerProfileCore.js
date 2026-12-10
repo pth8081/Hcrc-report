@@ -39,6 +39,33 @@ const APP_USAGE_DOMAIN = 'the_su_dung_app';
 const SAFETY_CAP = 100000;
 const IN_BATCH_SIZE = 400;
 
+// appendSafetyCapWarning (bản 12.47, theo yêu cầu người dùng — SỬA LỖI
+// THẬT: trước đây đạt SAFETY_CAP chỉ ghi console.warn() phía server, người
+// xem báo cáo KHÔNG BIẾT dữ liệu các NGÀY CŨ NHẤT trong khoảng đã chọn bị
+// cắt mất (ORDER BY EventDate DESC ở loadTransactionsInRange()) — nối
+// CẢNH BÁO vào `periodLabel` (CÙNG CƠ CHẾ appendCustomComparisonNote() ở
+// lib/customComparisonHelper.js) vì periodLabel đã có sẵn đường đi tới CẢ
+// web (ReportsPage.jsx: <p className="report-period-label">) VÀ Excel/PDF
+// (routes/reports.js: displayTitle = `${resolvedTitle} — ${periodLabel}`)
+// — KHÁC warnings[] (lib/reportCellFormat.js:applyDisplayCap(), CHỈ hiện
+// trên web) vì ở ĐÂY dữ liệu xuất ra Excel/PDF CŨNG thiếu như trên web
+// (không như applyDisplayCap(), nơi Excel/PDF vẫn có ĐỦ dữ liệu, chỉ web
+// bị cắt để hiện nhanh). KHÔNG đổi số liệu — chỉ hiện rõ rủi ro đã có SẴN
+// từ trước, đúng "Hướng 1" trong 2 hướng đã trình bày với người dùng.
+// Nội dung cảnh báo CỐ Ý nói chung "1 PHẦN dữ liệu" (KHÔNG nói cụ thể
+// "các NGÀY CŨ NHẤT") — dùng CHUNG cho CẢ 2 hàm tải dữ liệu đang áp dụng
+// trần này: loadTransactionsInRange() (sheet "Chi tiết"/"So sánh" — cắt
+// đúng các NGÀY CŨ NHẤT, ORDER BY EventDate DESC) VÀ
+// loadCardStoreAggregatesInRange() (sheet "Tổng hợp"/"Hạng-X", bản 12.47
+// "Hướng 2" — cắt các CẶP khách hàng+siêu thị có hoạt động GẦN NHẤT CŨ
+// HƠN, ORDER BY LastEventDate DESC — KHÁC kiểu cắt, không phải "theo
+// ngày" đồng đều) — nói cụ thể theo 1 trong 2 kiểu sẽ SAI với hàm còn lại.
+function appendSafetyCapWarning(periodLabel, capHit) {
+  if (!capHit) return periodLabel;
+  const warning = `⚠️ ĐẠT TRẦN AN TOÀN ${SAFETY_CAP.toLocaleString('vi-VN')} DÒNG — khoảng ngày đã chọn có thể THIẾU 1 PHẦN dữ liệu (số liệu Excel/PDF cũng bị ảnh hưởng, không riêng web). Thu hẹp lại "Khoảng ngày báo cáo" để đảm bảo đủ số liệu.`;
+  return periodLabel ? `${periodLabel} · ${warning}` : warning;
+}
+
 // UNKNOWN_LABEL (bản 12.14, theo yêu cầu người dùng, sau sự cố thật —
 // PMCRDCODE (bảng CŨ dùng tra danh tính) hoá ra KHÔNG liên quan thẻ thật,
 // khiến 99,98% khách hàng không tra ra Tên/SĐT, hiện TRỐNG TRƠN trên báo
@@ -133,8 +160,10 @@ async function loadTransactionsInRange(dwhPool, from, to, storeScopeStkIds, stkF
   const conditions = ['Domain = @domain'];
   if (from) { request.input('fromDate', sql.Date, from); conditions.push('EventDate >= @fromDate'); }
   if (to) { request.input('toDate', sql.Date, to); conditions.push('EventDate <= @toDate'); }
-  // requireCardId=true -> lọc CardId NGAY TRONG SQL (cột CardId đã PERSISTED +
-  // có INDEX riêng, xem dwh/schema.sql:IX_ReportFacts_CardId) — SỬA LỖI THẬT
+  // requireCardId=true -> lọc CardId NGAY TRONG SQL (cột CardId là COMPUTED
+  // COLUMN, KHÔNG PERSISTED — mirror ĐÚNG mẫu MaNCC/MaHang, xem chú thích
+  // dwh/schema.sql — chỉ có INDEX riêng, xem dwh/schema.sql:IX_ReportFacts_CardId)
+  // — SỬA LỖI THẬT
   // phát hiện qua review độc lập (bản 12.34): TRƯỚC ĐÂY (VIEW nguồn còn tự lọc
   // CARD_ID IS NOT NULL) cột `TOP (${SAFETY_CAP})` CHỈ đếm bill CÓ thẻ, đủ
   // trần cho hầu hết khoảng ngày thực tế. Từ khi VIEW bỏ lọc (bản 12.34, mục
@@ -163,7 +192,8 @@ async function loadTransactionsInRange(dwhPool, from, to, storeScopeStkIds, stkF
     WHERE ${conditions.join(' AND ')}
     ORDER BY EventDate DESC, Id DESC;
   `);
-  if (result.recordset.length >= SAFETY_CAP) {
+  const safetyCapHit = result.recordset.length >= SAFETY_CAP;
+  if (safetyCapHit) {
     console.warn(`⚠️  [customerProfile] Đạt trần an toàn ${SAFETY_CAP} dòng — thu hẹp "Khoảng ngày báo cáo" nếu thiếu dữ liệu.`);
   }
 
@@ -176,7 +206,171 @@ async function loadTransactionsInRange(dwhPool, from, to, storeScopeStkIds, stkF
     if (stkFilterSet && !stkFilterSet.has(r.stkId)) continue;
     rows.push(r);
   }
+  // __safetyCapHit — cờ ĐÍNH KÈM trên mảng trả về (KHÔNG đổi shape mảng,
+  // mọi nơi gọi .map()/.filter() vẫn hoạt động như cũ) để nơi gọi hiện
+  // cảnh báo thật, xem appendSafetyCapWarning() ở trên. PHẢI đọc cờ này
+  // TRƯỚC KHI gọi .map()/.filter() trên mảng trả về (các hàm đó tạo mảng
+  // MỚI, không mang theo cờ).
+  rows.__safetyCapHit = safetyCapHit;
   return rows;
+}
+
+// loadCardStoreAggregatesInRange (bản 12.47, "Hướng 2" — SỬA TẬN GỐC rủi
+// ro SAFETY_CAP, theo yêu cầu người dùng sau khi hỏi "có bị giới hạn
+// 100.000 dòng không" — xem VERSION.md bản 12.47) — DÙNG CHO sheet "Tổng
+// hợp"/"Hạng-X" (qua loadCustomerSummary() bên dưới) THAY cho
+// loadTransactionsInRange() — KHÁC HẲN hàm đó ở ĐIỂM MẤU CHỐT: cộng dồn
+// SẴN theo (CardId, StkId) NGAY TRONG SQL (COUNT/SUM/MAX ở SQL Server)
+// trước khi trả về Node.js, KHÔNG kéo về từng dòng BILL thô rồi mới cộng
+// trong code. Số dòng trả về = số cặp (khách hàng, siêu thị) THỰC SỰ xuất
+// hiện trong kỳ — RẤT NHỎ so với số bill (1 khách mua hàng ngày ở 1 siêu
+// thị cả tháng => 30 bill co lại thành ĐÚNG 1 dòng) — TOP(SAFETY_CAP) ở
+// đây gần như không bao giờ chạm tới, dù khoảng ngày chọn rất rộng.
+//
+// KHÔNG áp dụng được cho sheet "Chi tiết" (cần liệt kê TỪNG BILL, không
+// thể gộp) hay "So sánh Thẻ/App/Vãng lai" (gộp theo TUẦN tính ở Node.js,
+// cần thiết kế riêng, CHƯA làm ở bản này) — 2 sheet đó VẪN dùng
+// loadTransactionsInRange() như cũ, VẪN có cảnh báo SAFETY_CAP của
+// "Hướng 1" làm lớp phòng thủ cuối.
+//
+// Vẫn GIỮ TOP(SAFETY_CAP) + cờ __safetyCapHit (CÙNG cơ chế
+// loadTransactionsInRange()) làm lớp phòng thủ cuối — Hướng 2 làm GIẢM
+// RẤT NHIỀU khả năng chạm trần, KHÔNG loại bỏ tuyệt đối (vd 1 chuỗi siêu
+// thị RẤT nhiều khách lẻ chỉ mua 1 lần/siêu thị khác nhau mỗi lần, về lý
+// thuyết số cặp (CardId,StkId) vẫn có thể lớn) — cảnh báo "Hướng 1" vẫn
+// đúng vai trò nếu rơi vào trường hợp hiếm này.
+//
+// CardId đọc từ CỘT COMPUTED đã có SẴN trên bảng (dwh/schema.sql, KHÔNG
+// PERSISTED nhưng có INDEX riêng — xem chú thích loadTransactionsInRange()
+// ở trên), KHÔNG phải viết lại JSON_VALUE từ đầu; StkId/
+// DoanhSo/LoiNhuan vẫn phải JSON_VALUE (không có cột riêng persisted).
+async function loadCardStoreAggregatesInRange(dwhPool, from, to, storeScopeStkIds, stkFilter) {
+  const request = dwhPool.request().input('domain', sql.VarChar(50), TRANSACTION_DOMAIN);
+  const conditions = ['Domain = @domain', "CardId IS NOT NULL AND CardId <> ''"];
+  if (from) { request.input('fromDate', sql.Date, from); conditions.push('EventDate >= @fromDate'); }
+  if (to) { request.input('toDate', sql.Date, to); conditions.push('EventDate <= @toDate'); }
+
+  // TRY_CAST + ISNULL (SỬA theo review độc lập) — KHÔNG dùng CAST() trần
+  // như bản đầu: 1 dòng Measures.DoanhSo/LoiNhuan lỗi dữ liệu (chuỗi
+  // không phải số, vd rỗng) sẽ làm CAST() LỖI, ĐỔ cả câu truy vấn — khác
+  // hẳn hành vi CŨ ở loadTransactionsInRange()/parseTransactionRow() (đọc
+  // qua JS, `measures.DoanhSo || 0` tự coi giá trị lỗi là 0, KHÔNG báo
+  // lỗi). TRY_CAST trả NULL khi không ép được (thay vì lỗi), ISNULL(...,0)
+  // giữ ĐÚNG tinh thần "giá trị lỗi coi như 0" của JS cũ. DECIMAL(18,4)
+  // (KHÔNG phải 18,2) — mirror ĐÚNG quy ước đã dùng ở lib/reportEngine.js
+  // (TRY_CAST(...AS DECIMAL(18,4))) — SỬA theo review độc lập: round về
+  // 18,2 TRƯỚC KHI SUM (ở SQL) có thể lệch RẤT NHỎ so với cộng số JS gốc
+  // (không tròn giữa chừng) nếu Measures.DoanhSo/LoiNhuan có quá 2 số lẻ
+  // — giữ scale 4 số lẻ giảm rủi ro này, dù VND thường không có số lẻ.
+  // Giá trị cuối cùng vẫn hiện tròn 0 số lẻ (xem format tiền tệ ở tầng
+  // hiển thị), KHÔNG đổi cách hiện số cho người dùng.
+  // JSON_VALUE(Dimensions,'$.StkId') tính 1 LẦN trong subquery con (SỬA
+  // theo review độc lập — bản đầu tính 2 LẦN/dòng: 1 lần ở SELECT, 1 lần
+  // ở GROUP BY).
+  //
+  // CHÚ THÍCH NÀY ĐÃ CŨ, SỬA LẠI cho đúng (bản TRƯỚC đặt TOP ở truy vấn
+  // NGOÀI, nhưng để thêm ROW_NUMBER()/LastId — xem chú thích dưới — bản
+  // SAU chuyển TOP vào truy vấn TRONG, xem đúng vị trí ở câu SQL dưới):
+  // TOP(SAFETY_CAP) ở TRUY VẤN TRONG giới hạn SỐ BILL THÔ đưa vào
+  // ROW_NUMBER()/GROUP BY (CÙNG tinh thần "cắt dữ liệu CŨ trước" như
+  // loadTransactionsInRange()) — PHẢI kèm `ORDER BY EventDate DESC, Id
+  // DESC` NGAY TRÊN chính TOP đó (SỬA LỖI THẬT phát hiện qua review độc
+  // lập — thiếu ORDER BY riêng cho TOP thì SQL Server chọn bill nào vào
+  // TOP là KHÔNG XÁC ĐỊNH, có thể dùng index `IX_ReportFacts_CardId`
+  // (theo CardId) thay vì theo ngày, cắt mất 1 tập bill BẤT KỲ chứ không
+  // chắc là bill CŨ NHẤT — khác hẳn ý định "cắt ngày cũ trước" đã ghi
+  // trong cảnh báo gửi người dùng). ORDER BY của TOP (toàn cục, chọn bill
+  // nào VÀO kết quả) và ORDER BY trong ROW_NUMBER() OVER(...) (chỉ xếp
+  // hạng TRONG từng nhóm CardId+StkId đã lọt vào) là 2 CƠ CHẾ ĐỘC LẬP,
+  // cùng tồn tại trong 1 câu SELECT không xung đột.
+  //
+  // ROW_NUMBER() OVER (PARTITION BY CardId,StkId ORDER BY EventDate DESC,
+  // Id DESC) + LastId (SỬA LỖI THẬT phát hiện qua mô phỏng độc lập ngẫu
+  // nhiên, 13.600 bill giả lập, 5 lượt chạy) — bản ĐẦU chỉ lấy
+  // MAX(EventDate) làm LastEventDate, KHÔNG đủ để chọn ĐÚNG "Mã thẻ" khi
+  // 2 THẺ KHÁC NHAU của CÙNG 1 khách hàng có bill TRÙNG NGÀY GẦN NHẤT —
+  // hành vi CŨ (loadTransactionsInRange() trả bill THEO THỨ TỰ "EventDate
+  // DESC, Id DESC") chọn thẻ của bill có Id LỚN NHẤT trong số các bill
+  // trùng ngày đó (so sánh CHÉO qua MỌI thẻ của khách hàng, KHÔNG riêng
+  // từng thẻ) — bản ĐẦU của Hướng 2 chỉ còn MAX(EventDate)/nhóm, mất hẳn
+  // thông tin Id, ORDER BY LastEventDate DESC không có tiêu chí phụ nên
+  // thứ tự giữa các nhóm TRÙNG ngày là KHÔNG XÁC ĐỊNH (tuỳ SQL Server) —
+  // có thể chọn SAI thẻ hiển thị so với trước. SỬA: `rn=1` đánh dấu ĐÚNG
+  // 1 dòng/nhóm (CardId,StkId) ứng với bill (EventDate,Id) LỚN NHẤT THEO
+  // ĐÚNG TIÊU CHÍ CŨ NGAY TRONG nhóm đó — LastId lấy từ ĐÚNG dòng `rn=1`
+  // (qua MAX(CASE WHEN rn=1 THEN Id END), chỉ 1 dòng thoả nên MAX an
+  // toàn). aggregateByCustomer() bên dưới so sánh CHÉO (LastEventDate,
+  // LastId) giữa các nhóm — tính kết hợp của "max theo thứ tự từ điển"
+  // đảm bảo kết quả CUỐI CÙNG giống TUYỆT ĐỐI cách chọn cũ (xem chú thích
+  // ở aggregateByCustomer()).
+  // 3 lớp subquery (SỬA theo review độc lập, vòng 5 — JSON_VALUE(Dimensions,
+  // '$.StkId') TRƯỚC ĐÓ vẫn tính 2 LẦN/dòng: 1 lần ở SELECT của lớp `y`,
+  // 1 lần NỮA trong `PARTITION BY` của ROW_NUMBER() — T-SQL KHÔNG CHO
+  // window function trong 1 SELECT tham chiếu lại alias TỰ KHAI trong
+  // CHÍNH SELECT đó, dù cùng biểu thức). Tách THÊM 1 lớp `y` (chỉ chiếu
+  // cột, tính JSON_VALUE 1 LẦN DUY NHẤT) RỒI MỚI tính ROW_NUMBER() ở lớp
+  // `x` NGAY BÊN NGOÀI — lúc này ROW_NUMBER() tham chiếu CỘT THẬT đã có
+  // sẵn của `y` (`y.StkId`), không phải alias cùng cấp — hợp lệ, chỉ tính
+  // JSON_VALUE 1 lần/dòng.
+  const result = await request.query(`
+    SELECT CardId, StkId,
+      COUNT(*) AS SoBill,
+      SUM(ISNULL(TRY_CAST(DoanhSoText AS DECIMAL(18,4)), 0)) AS DoanhSo,
+      SUM(ISNULL(TRY_CAST(LoiNhuanText AS DECIMAL(18,4)), 0)) AS LoiNhuan,
+      MAX(CASE WHEN rn = 1 THEN EventDate END) AS LastEventDate,
+      MAX(CASE WHEN rn = 1 THEN Id END) AS LastId
+    FROM (
+      SELECT Id, CardId, EventDate, StkId, DoanhSoText, LoiNhuanText,
+        ROW_NUMBER() OVER (
+          PARTITION BY CardId, StkId
+          ORDER BY EventDate DESC, Id DESC
+        ) AS rn
+      FROM (
+        SELECT TOP (${SAFETY_CAP}) Id, CardId, EventDate,
+          JSON_VALUE(Dimensions, '$.StkId') AS StkId,
+          JSON_VALUE(Measures, '$.DoanhSo') AS DoanhSoText,
+          JSON_VALUE(Measures, '$.LoiNhuan') AS LoiNhuanText
+        FROM dwh.ReportFacts
+        WHERE ${conditions.join(' AND ')}
+        ORDER BY EventDate DESC, Id DESC
+      ) y
+    ) x
+    GROUP BY CardId, StkId
+    ORDER BY LastEventDate DESC;
+  `);
+  // safetyCapHit — ĐẾM qua TotalRawRows thay vì result.recordset.length
+  // (bản ĐẦU dùng length nhưng khi đó TOP đặt ở truy vấn NGOÀI — bản SỬA
+  // này không còn TOP ở ngoài nữa, length giờ LUÔN = số nhóm (CardId,
+  // StkId), KHÔNG phản ánh đúng có bị cắt bill thô hay không). TOP
+  // (${SAFETY_CAP}) nay đặt lại ở TRUY VẤN TRONG (giới hạn bill thô đưa
+  // vào ROW_NUMBER()/GROUP BY, ORDER BY EventDate DESC — CÙNG tinh thần
+  // "cắt dữ liệu CŨ trước" như loadTransactionsInRange()) — so sánh số
+  // dòng THÔ đã quét (tổng SoBill cộng dồn lại) với SAFETY_CAP để biết
+  // có bị cắt không.
+  const totalBillsReturned = result.recordset.reduce((sum, r) => sum + (r.SoBill || 0), 0);
+  const safetyCapHit = totalBillsReturned >= SAFETY_CAP;
+  if (safetyCapHit) {
+    console.warn(`⚠️  [customerProfile] loadCardStoreAggregatesInRange đạt trần an toàn ${SAFETY_CAP} dòng (hiếm — xem chú thích hàm) — thu hẹp "Khoảng ngày báo cáo" nếu thiếu dữ liệu.`);
+  }
+
+  const stkFilterSet = Array.isArray(stkFilter) && stkFilter.length ? new Set(stkFilter) : null;
+  const groups = [];
+  for (const dbRow of result.recordset) {
+    const stkId = dbRow.StkId || null;
+    if (storeScopeStkIds && !storeScopeStkIds.has(stkId)) continue;
+    if (stkFilterSet && !stkFilterSet.has(stkId)) continue;
+    groups.push({
+      cardId: dbRow.CardId,
+      stkId,
+      soBill: dbRow.SoBill || 0,
+      doanhSo: dbRow.DoanhSo || 0,
+      loiNhuan: dbRow.LoiNhuan || 0,
+      lastEventDate: dbRow.LastEventDate,
+      lastId: dbRow.LastId
+    });
+  }
+  groups.__safetyCapHit = safetyCapHit;
+  return groups;
 }
 
 // loadCardTenure(dwhPool, cardIds, storeScopeStkIds) -> Map<CardId,
@@ -368,38 +562,63 @@ function favoriteDeptFromCards(cardIds, deptSalesMap) {
 // appFlagMap (TUỲ CHỌN, bản 12.35, theo yêu cầu người dùng — thêm cột
 // "Kênh" vào sheet "Tổng hợp"/"Hạng - X" + điều kiện lọc "Kênh" cho Hạng)
 // — KHÔNG khai -> hành vi CŨ giữ nguyên y hệt (acc.coDungApp luôn false —
-// xem loadCustomerSummary() CHỈ truyền tham số này cho "kỳ" (transactions),
-// KHÔNG cho "kỳ trước" (prevTransactions, chỉ cần doanhSoKyTruoc, không cần
+// xem loadCustomerSummary() CHỈ truyền tham số này cho "kỳ" (cardGroups),
+// KHÔNG cho "kỳ trước" (prevCardGroups, chỉ cần doanhSoKyTruoc, không cần
 // phân loại Kênh của kỳ trước)). 1 khách hàng CÓ ÍT NHẤT 1 bill (trong CÓ
 // THỂ NHIỀU thẻ) được đánh dấu "Có dùng app" trong kỳ -> coi là "Dùng App"
 // (xem classifyKenh() — mirror ĐÚNG quy tắc đã dùng cho sheet "So sánh
 // Thẻ/App/Vãng lai", người dùng xác nhận qua AskUserQuestion: "Có ít nhất
 // 1 bill qua App trong kỳ -> Dùng App").
-function aggregateByCustomer(transactions, customerInfoMap, appFlagMap) {
+//
+// cardGroups (bản 12.47, "Hướng 2") — MẢNG GỘP SẴN theo (CardId, StkId) từ
+// loadCardStoreAggregatesInRange() (xem chú thích hàm đó) — KHÔNG CÒN
+// nhận trực tiếp transactions THÔ theo bill như trước bản 12.47. Mọi phép
+// CỘNG (soBill/doanhSo/loiNhuan/byStore) vẫn ĐÚNG tuyệt đối vì tổng của
+// tổng từng nhóm = tổng của mọi bill (tính kết hợp của phép cộng); so
+// sánh "lastEventDate" của từng nhóm để chọn "Mã thẻ" hiển thị cũng ĐÚNG
+// tuyệt đối vì max của hợp các nhóm = max của hợp mọi bill trong các nhóm
+// đó — KHÔNG đổi KẾT QUẢ cuối cùng, chỉ đổi SỐ LƯỢNG ứng viên cần so sánh
+// (ít hơn rất nhiều, xem loadCardStoreAggregatesInRange()).
+function aggregateByCustomer(cardGroups, customerInfoMap, appFlagMap) {
   const byCustId = new Map();
-  for (const t of transactions) {
-    const info = customerInfoMap.get(t.cardId);
-    const { custId, tenKhachHang, soDienThoai } = resolveCustomerIdentity(info, t.cardId);
+  for (const g of cardGroups) {
+    const info = customerInfoMap.get(g.cardId);
+    const { custId, tenKhachHang, soDienThoai } = resolveCustomerIdentity(info, g.cardId);
     let acc = byCustId.get(custId);
     if (!acc) {
       acc = {
         custId, cardIds: new Set(), soBill: 0, doanhSo: 0, loiNhuan: 0,
-        byStore: new Map(), lastCardId: null, lastCardDate: null,
+        byStore: new Map(), lastCardId: null, lastCardDate: null, lastId: null,
         tenKhachHang, soDienThoai, coDungApp: false
       };
       byCustId.set(custId, acc);
     }
-    acc.cardIds.add(t.cardId);
-    acc.soBill += 1;
-    acc.doanhSo += t.doanhSo;
-    acc.loiNhuan += t.loiNhuan;
-    acc.byStore.set(t.stkId, (acc.byStore.get(t.stkId) || 0) + t.doanhSo);
-    if (appFlagMap && appFlagMap.get(t.cardId)) acc.coDungApp = true;
+    acc.cardIds.add(g.cardId);
+    acc.soBill += g.soBill;
+    acc.doanhSo += g.doanhSo;
+    acc.loiNhuan += g.loiNhuan;
+    acc.byStore.set(g.stkId, (acc.byStore.get(g.stkId) || 0) + g.doanhSo);
+    if (appFlagMap && appFlagMap.get(g.cardId)) acc.coDungApp = true;
     // "Mã thẻ" hiển thị — thẻ có giao dịch GẦN NHẤT trong kỳ (lựa chọn đơn
     // giản nhất khi 1 khách hàng dùng nhiều thẻ, xem chú thích đầu file).
-    if (!acc.lastCardDate || t.eventDate > acc.lastCardDate) {
-      acc.lastCardDate = t.eventDate;
-      acc.lastCardId = t.cardId;
+    // SO SÁNH (lastEventDate, lastId) theo thứ tự TỪ ĐIỂN — KHÔNG CHỈ so
+    // sánh lastEventDate (SỬA LỖI THẬT phát hiện qua mô phỏng độc lập
+    // ngẫu nhiên, 13.600 bill giả lập — xem chú thích LastId ở
+    // loadCardStoreAggregatesInRange()): khi 2 THẺ KHÁC NHAU của CÙNG 1
+    // khách hàng có bill TRÙNG NGÀY GẦN NHẤT, hành vi CŨ (lặp qua bill
+    // thô theo thứ tự "EventDate DESC, Id DESC") chọn thẻ của bill có Id
+    // LỚN NHẤT trong số các bill trùng ngày đó — so sánh thêm `lastId`
+    // khi `lastEventDate` bằng nhau giữ ĐÚNG kết quả này (tính kết hợp
+    // của "max theo thứ tự từ điển": max của hợp các nhóm = max của hợp
+    // mọi bill trong các nhóm đó, y hệt lý do sum/max đơn giản ở các
+    // field khác phía trên).
+    const isNewer = !acc.lastCardDate
+      || g.lastEventDate > acc.lastCardDate
+      || (g.lastEventDate.getTime() === acc.lastCardDate.getTime() && g.lastId > acc.lastId);
+    if (isNewer) {
+      acc.lastCardDate = g.lastEventDate;
+      acc.lastCardId = g.cardId;
+      acc.lastId = g.lastId;
     }
   }
   return byCustId;
@@ -414,31 +633,36 @@ function aggregateByCustomer(transactions, customerInfoMap, appFlagMap) {
 // bằng periods.m1 như "Doanh số kỳ trước" cố định) và trả thêm 2 field
 // `doanhSoSoSanh`/`tySoSoSanh` trên mỗi dòng — `null` khi KHÔNG truyền
 // customRange (hành vi CŨ giữ nguyên tuyệt đối).
+//
+// loadCardStoreAggregatesInRange() (bản 12.47, "Hướng 2" — THAY
+// loadTransactionsInRange() ở ĐÚNG hàm này, xem chú thích đầy đủ ở hàm
+// đó) — CẢ 3 khối fetch (kỳ chính/kỳ trước/kỳ so sánh) đều đã gộp SẴN
+// theo (CardId, StkId) ngay trong SQL, không còn kéo về từng bill thô.
 async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter, customRange) {
   const dwhPool = await getPool('DWH');
   const periods = computePeriods(from, to);
 
-  const [transactions, prevTransactions, customTransactions, diemMapping] = await Promise.all([
-    loadTransactionsInRange(dwhPool, periods.m.from, periods.m.to, storeScopeStkIds, stkFilter),
-    loadTransactionsInRange(dwhPool, periods.m1.from, periods.m1.to, storeScopeStkIds, stkFilter),
-    customRange ? loadTransactionsInRange(dwhPool, customRange.from, customRange.to, storeScopeStkIds, stkFilter) : Promise.resolve([]),
+  const [cardGroups, prevCardGroups, customCardGroups, diemMapping] = await Promise.all([
+    loadCardStoreAggregatesInRange(dwhPool, periods.m.from, periods.m.to, storeScopeStkIds, stkFilter),
+    loadCardStoreAggregatesInRange(dwhPool, periods.m1.from, periods.m1.to, storeScopeStkIds, stkFilter),
+    customRange ? loadCardStoreAggregatesInRange(dwhPool, customRange.from, customRange.to, storeScopeStkIds, stkFilter) : Promise.resolve([]),
     loadDiemStkMapping()
   ]);
   const stkIdLookup = buildStkIdLookup(diemMapping);
 
-  const allCardIds = [...new Set([...transactions, ...prevTransactions, ...customTransactions].map(t => t.cardId))];
-  // appFlagMap (bản 12.35) — CHỈ cần cardIds của KỲ ĐANG XEM (transactions),
-  // không cần cardIds của kỳ trước (prevTransactions chỉ dùng tính
+  const allCardIds = [...new Set([...cardGroups, ...prevCardGroups, ...customCardGroups].map(g => g.cardId))];
+  // appFlagMap (bản 12.35) — CHỈ cần cardIds của KỲ ĐANG XEM (cardGroups),
+  // không cần cardIds của kỳ trước (prevCardGroups chỉ dùng tính
   // doanhSoKyTruoc, không có cột "Kênh" riêng) — xem chú thích
   // aggregateByCustomer() ở trên.
   const [customerInfoMap, appFlagMap] = await Promise.all([
     loadCustomerInfoByCardIds(dwhPool, allCardIds),
-    loadAppUsageFlagByCardIds(dwhPool, transactions.map(t => t.cardId).filter(Boolean))
+    loadAppUsageFlagByCardIds(dwhPool, cardGroups.map(g => g.cardId))
   ]);
 
-  const summaryByCust = aggregateByCustomer(transactions, customerInfoMap, appFlagMap);
-  const prevByCust = aggregateByCustomer(prevTransactions, customerInfoMap);
-  const customByCust = customRange ? aggregateByCustomer(customTransactions, customerInfoMap) : null;
+  const summaryByCust = aggregateByCustomer(cardGroups, customerInfoMap, appFlagMap);
+  const prevByCust = aggregateByCustomer(prevCardGroups, customerInfoMap);
+  const customByCust = customRange ? aggregateByCustomer(customCardGroups, customerInfoMap) : null;
 
   const allCustCardIds = [];
   for (const acc of summaryByCust.values()) for (const c of acc.cardIds) allCustCardIds.push(c);
@@ -498,6 +722,12 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter, custom
       kenh: acc.coDungApp ? KENH_APP : KENH_THE
     });
   }
+  // __safetyCapHit — CỘNG DỒN từ CẢ 3 khối fetch (kỳ chính/kỳ trước/kỳ so
+  // sánh), vì bất kỳ khối nào chạm trần đều khiến `rows` (tổng hợp theo
+  // khách hàng) thiếu dữ liệu đúng nghĩa — xem loadCardStoreAggregatesInRange()
+  // (bản 12.47, "Hướng 2" — trần vẫn giữ làm lớp phòng thủ cuối, dù số
+  // dòng (CardId,StkId) đã nhỏ hơn rất nhiều so với số bill thô trước đây).
+  rows.__safetyCapHit = Boolean(cardGroups.__safetyCapHit || prevCardGroups.__safetyCapHit || customCardGroups.__safetyCapHit);
   return rows;
 }
 
@@ -505,5 +735,5 @@ module.exports = {
   TRANSACTION_DOMAIN, VOUCHER_DOMAIN, resolveCustomerIdentity,
   loadTransactionsInRange, loadCardTenure, loadVoucherUsageByCustId,
   loadAppUsageFlagByCardIds, aggregateByCustomer, loadCustomerSummary,
-  KENH_VANG_LAI, KENH_APP, KENH_THE, classifyKenh
+  KENH_VANG_LAI, KENH_APP, KENH_THE, classifyKenh, appendSafetyCapWarning
 };

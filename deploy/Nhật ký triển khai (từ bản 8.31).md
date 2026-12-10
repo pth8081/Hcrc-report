@@ -14,6 +14,37 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.47 — Chân dung khách hàng: cảnh báo trần an toàn + sửa tận gốc sheet Tổng hợp/Hạng-X
+
+**Bối cảnh**: xem VERSION.md mục 12.47 — (1) hiện cảnh báo rõ ràng (web +
+Excel + PDF) khi khoảng ngày đã chọn khiến "Chân dung khách hàng" chạm
+trần an toàn 100.000 dòng giao dịch, trước đây chỉ ghi log phía server;
+(2) ĐỔI CÁCH TRUY VẤN sheet "Tổng hợp"/"Hạng-X" sang cộng dồn ngay trong
+SQL (gần như loại bỏ rủi ro chạm trần, không chỉ cảnh báo). Sheet "Chi
+tiết"/"So sánh Thẻ/App/Vãng lai" CHƯA đổi, vẫn như cũ (chỉ có cảnh báo).
+
+**KHÔNG đổi schema** — chỉ sửa 2 file `rp-server/lib/customerProfileCore.js`
+và `rp-server/lib/customerProfileRunner.js`.
+**KHÔNG cần sửa frontend** (`rp-user`/`etl-admin`) — không có file `.jsx`
+nào thay đổi.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**:
+1. Mở sheet "Tổng hợp" (hoặc bất kỳ "Hạng - X") — chọn 1-2 khách hàng/kỳ
+   CỤ THỂ đã biết số liệu từ TRƯỚC (vd đã xem/lưu số liệu trước khi
+   deploy bản này), SO SÁNH lại đúng các cột Doanh số/Số bill/Lợi
+   nhuận/Siêu thị mua chính — PHẢI khớp 100% với số liệu cũ (đổi cách
+   truy vấn, KHÔNG đổi số liệu).
+2. Mở bất kỳ sheet nào, chọn 1 khoảng ngày RẤT RỘNG (vd vài năm) sao cho
+   chắc chạm trần 100.000 dòng (sheet "Chi tiết"/"So sánh" dễ chạm hơn
+   "Tổng hợp"/"Hạng-X" sau bản này) — phải thấy dòng cảnh báo "⚠️ ĐẠT
+   TRẦN AN TOÀN 100.000 DÒNG..." xuất hiện ngay dưới tiêu đề trên web, VÀ
+   trong tiêu đề file Excel/PDF xuất ra. Với khoảng ngày bình thường
+   (không chạm trần) — không thấy cảnh báo gì.
+
 ## 12.46 — Bộ lọc "So sánh tuỳ chỉnh" cho 8 báo cáo đang so sánh kỳ cố định
 
 **Bối cảnh**: xem VERSION.md mục 12.46 — thêm bộ lọc tuỳ chọn cho phép

@@ -536,3 +536,43 @@ filter riêng theo sheet) — vẫn hiện trên sheet "Chi tiết"/"So sánh" n
 KHÔNG có tác dụng gì ở 2 sheet đó. Hạ tầng dùng chung ở
 `rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
 cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46).
+
+## Bản 12.47 — Cảnh báo khi đạt trần an toàn 100.000 dòng (theo yêu cầu
+người dùng, "Hướng 1" trong 2 hướng đã trình bày)
+
+Hàm `loadTransactionsInRange()` (dùng CHUNG cho CẢ 4 sheet) có trần cứng
+`SAFETY_CAP = 100000` dòng giao dịch/bill mỗi lần tải (`TOP (100000) ...
+ORDER BY EventDate DESC`) — nếu khoảng ngày đã chọn có NHIỀU HƠN 100.000
+bill, dữ liệu các NGÀY CŨ NHẤT trong khoảng sẽ bị cắt mất (vì sắp xếp mới
+nhất trước). TRƯỚC bản này, việc này CHỈ ghi `console.warn()` phía server
+— người xem báo cáo KHÔNG BIẾT, dễ hiểu nhầm số liệu đã đủ. Từ bản 12.47,
+khi chạm trần, cả 4 sheet tự nối THÊM 1 dòng cảnh báo rõ ràng vào
+`periodLabel` (y hệt cơ chế `appendCustomComparisonNote()` ở bản 12.46) —
+hiện ra ở CẢ web (dòng gợi ý dưới tiêu đề) VÀ Excel/PDF (nối vào tiêu đề
+tài liệu xuất ra), vì khác với cảnh báo phân trang web-only của
+`applyDisplayCap()`, dữ liệu Excel/PDF ở trường hợp này CŨNG bị thiếu như
+trên web (không có "xuất Excel để xem đủ"). KHÔNG đổi số liệu nào — chỉ
+làm rõ rủi ro đã có SẴN từ trước, để người xem tự thu hẹp "Khoảng ngày báo
+cáo" khi cần số liệu chính xác cho khoảng rộng.
+
+Xem `appendSafetyCapWarning()`/cờ `__safetyCapHit` ở
+`rp-server/lib/customerProfileCore.js`.
+
+**"Hướng 2" — sửa tận gốc bằng cách cộng dồn NGAY TRONG SQL** — ĐÃ LÀM
+NGAY trong CÙNG bản này cho sheet "Tổng hợp"/"Hạng-X" (qua
+`loadCustomerSummary()`): thay `loadTransactionsInRange()` (kéo về từng
+BILL thô) bằng `loadCardStoreAggregatesInRange()` MỚI — cộng dồn SẴN
+theo `(CardId, StkId)` ngay trong SQL (`COUNT`/`SUM`/`MAX` ở SQL Server)
+trước khi trả về Node.js. Số dòng trả về = số cặp (khách hàng, siêu thị)
+THỰC SỰ xuất hiện trong kỳ — rất nhỏ so với số bill (1 khách mua hàng
+ngày ở 1 siêu thị cả tháng co lại thành ĐÚNG 1 dòng) — trần 100.000 gần
+như không bao giờ chạm tới nữa dù chọn khoảng ngày rất rộng. Vẫn GIỮ
+trần + cảnh báo (Hướng 1) làm lớp phòng thủ cuối, không loại bỏ hẳn.
+
+**CHƯA áp dụng được cho sheet "Chi tiết"** (cần liệt kê TỪNG BILL, không
+thể gộp mà vẫn giữ đúng ý nghĩa sheet) và **"So sánh Thẻ/App/Vãng lai"**
+(gộp theo TUẦN tính ở Node.js, cần 1 cách gộp SQL khác — theo
+`(CardId, Ngày)` kết hợp lọc `StkId` — chưa đủ tự tin thiết kế đúng mà
+không kiểm tra được trên SQL Server thật trong phiên làm việc này) — 2
+sheet đó VẪN dùng `loadTransactionsInRange()` như cũ, vẫn chỉ có cảnh
+báo của Hướng 1.

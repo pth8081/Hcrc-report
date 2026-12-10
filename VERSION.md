@@ -52,6 +52,114 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.47 — Chân dung khách hàng: cảnh báo rõ khi đạt trần an toàn 100.000 dòng (web + Excel + PDF)
+
+Theo yêu cầu người dùng, sau khi hỏi về rủi ro "Chân dung khách hàng" có bị
+giới hạn 100.000 dòng không (*"Bạn xem báo cáo chân dung khách hàng ấy có
+bị giới hạn 100.000 dòng không?"*) và xác nhận lo ngại đúng (*"Thế thì có
+thể bị thiếu số, vì họ lấy cái giải thời gian dài ấy. Bạn xem xử lý như
+nào nhỉ?"*) — đã trình bày 2 hướng xử lý và người dùng chọn làm cả 2
+(*"Làm cả 2 — vá nhanh hiện cảnh báo trước, rồi thiết kế sửa tận gốc
+(Recommended)"*) — rồi xác nhận làm Hướng 2 LUÔN trong cùng phiên
+(*"Làm Hướng 2 luôn trong phiên này"*). Bản này làm CẢ 2 hướng.
+
+**Lỗi/rủi ro xác nhận**: `rp-server/lib/customerProfileCore.js:loadTransactionsInRange()`
+(hàm tải giao dịch dùng CHUNG cho cả 4 sheet của báo cáo) có trần cứng
+`SAFETY_CAP = 100000` (`SELECT TOP (100000) ... ORDER BY EventDate DESC`)
+— nếu khoảng ngày đã chọn có hơn 100.000 bill, dữ liệu các NGÀY CŨ NHẤT
+trong khoảng bị cắt mất ÂM THẦM, trước đây CHỈ ghi `console.warn()` phía
+server, không hiện gì cho người xem.
+
+**Đã sửa**:
+- `loadTransactionsInRange()` tag cờ `rows.__safetyCapHit` (true/false)
+  trên mảng trả về — không đổi shape mảng, mọi nơi gọi `.map()`/`.filter()`
+  vẫn hoạt động như cũ.
+- `loadCustomerSummary()` (dùng bởi sheet "Tổng hợp"/"Hạng-X", gọi
+  `loadTransactionsInRange()` 3 lần cho kỳ chính/kỳ trước/kỳ so sánh tuỳ
+  chỉnh) cộng dồn cờ từ cả 3 khối fetch vào `rows.__safetyCapHit` của kết
+  quả cuối.
+- Hàm mới `appendSafetyCapWarning(periodLabel, capHit)` (export từ
+  `customerProfileCore.js`) — khi `capHit=true`, nối thêm 1 dòng cảnh báo
+  rõ ràng vào `periodLabel` (CÙNG cơ chế `appendCustomComparisonNote()` ở
+  bản 12.46) — **CỐ Ý dùng `periodLabel` chứ KHÔNG dùng `warnings[]`**
+  (cơ chế cảnh báo phân trang có sẵn, CHỈ hiện trên web) vì `periodLabel`
+  đã có sẵn đường đi tới CẢ web (`ReportsPage.jsx`) VÀ Excel/PDF
+  (`routes/reports.js`: `displayTitle = resolvedTitle — periodLabel`) —
+  ở trường hợp này, Excel/PDF xuất ra CŨNG thiếu dữ liệu như trên web
+  (khác `applyDisplayCap()`, nơi Excel/PDF luôn có đủ).
+- Áp dụng cho CẢ 4 sheet (`runCustomerProfileChiTiet`/`TongHop`/`SoSanh`/
+  `Tier`) ở `rp-server/lib/customerProfileRunner.js` — mỗi nơi đọc cờ
+  NGAY trên mảng gốc hàm tải dữ liệu trả về, TRƯỚC khi gọi
+  `.map()`/`.filter()`/`applyDisplayCap()` (các hàm đó tạo mảng MỚI,
+  không mang theo cờ).
+
+**Review độc lập Hướng 1**: 1 vòng `/code-review` (high effort) trên diff
+— không tìm thấy lỗi thật.
+
+**Hướng 2 — sửa tận gốc (cộng dồn NGAY TRONG SQL)**: ÁP DỤNG cho sheet
+"Tổng hợp"/"Hạng-X" (qua `loadCustomerSummary()`), KHÔNG áp dụng được
+cho "Chi tiết" (cần liệt kê từng bill, không thể gộp) hay "So sánh
+Thẻ/App/Vãng lai" (cần cách gộp SQL khác — theo `(CardId, Ngày)` — chưa
+đủ tự tin thiết kế đúng mà không kiểm tra được trên SQL Server thật
+trong phiên này, ĐỂ SAU).
+
+- Hàm mới `loadCardStoreAggregatesInRange()` — THAY
+  `loadTransactionsInRange()` ở `loadCustomerSummary()` — cộng dồn SẴN
+  theo `(CardId, StkId)` ngay trong SQL (`COUNT`/`SUM`/`MAX`) trước khi
+  trả về Node.js, dùng `TRY_CAST(... AS DECIMAL) + ISNULL(...,0)` (KHÔNG
+  dùng `CAST()` trần — 1 giá trị lỗi dữ liệu sẽ làm ĐỔ cả câu truy vấn,
+  khác hành vi JS cũ "giá trị lỗi coi như 0"). Số dòng trả về = số cặp
+  (khách hàng, siêu thị) THỰC SỰ xuất hiện trong kỳ — rất nhỏ so với số
+  bill (1 khách mua hàng ngày ở 1 siêu thị cả tháng co lại thành ĐÚNG 1
+  dòng) — trần 100.000 gần như không bao giờ chạm tới nữa. VẪN GIỮ trần +
+  cảnh báo (Hướng 1) làm lớp phòng thủ cuối, không loại bỏ hẳn.
+- `aggregateByCustomer()` viết lại để nhận mảng đã gộp sẵn thay vì
+  transactions thô — ĐÃ CHỨNG MINH phép cộng/so sánh cho kết quả GIỐNG
+  TUYỆT ĐỐI cách tính cũ (tính kết hợp của phép cộng: tổng-của-tổng-từng-
+  nhóm = tổng-của-mọi-bill; max-của-hợp-các-nhóm = max-của-hợp-mọi-bill)
+  — xác nhận bằng mô phỏng độc lập (dữ liệu giả lập nhiều thẻ/nhiều siêu
+  thị/1 khách gộp nhiều thẻ), kết quả 2 cách tính giống nhau 100%.
+
+**Review độc lập Hướng 2** (theo yêu cầu người dùng — *"Làm cẩn thận theo
+quy tắc nhiều agent test kỹ mới merge"*): **6 vòng `/code-review`** (high
+effort) + **4 agent độc lập chạy song song, mỗi agent 1 góc riêng** (review
+cú pháp/logic SQL; mô phỏng ngẫu nhiên đối chiếu cách tính CŨ/MỚI — 13.600
+bill giả lập, 5 lượt chạy; review tích hợp xuyên 4 sheet + quyền xem theo
+siêu thị; review đối nghịch toàn diff không biết trước bối cảnh) trước khi
+merge. Tổng cộng tìm ra **5 vấn đề thật**, đã sửa hết:
+
+1. `CAST()` trần có thể làm ĐỔ truy vấn nếu dữ liệu lỗi (khác hành vi cũ)
+   → sửa `TRY_CAST` + `ISNULL(...,0)`.
+2. `JSON_VALUE` tính StkId 2 LẦN/dòng (SELECT + `PARTITION BY`, T-SQL
+   không cho window function tham chiếu alias cùng cấp) → tách thêm 1
+   lớp subquery, tính StkId đúng 1 lần, `ROW_NUMBER()` tham chiếu cột
+   thật.
+3. Câu cảnh báo nói cụ thể "NGÀY CŨ NHẤT" không đúng với kiểu cắt của
+   hàm mới → đổi câu cảnh báo sang chung "1 PHẦN dữ liệu", đúng cho cả
+   2 hàm.
+4. **(Lỗi nghiêm trọng nhất, phát hiện qua mô phỏng ngẫu nhiên)** — khi 2
+   THẺ KHÁC NHAU của CÙNG 1 khách hàng có bill TRÙNG đúng NGÀY GẦN NHẤT,
+   cách gộp SQL ban đầu (chỉ giữ `MAX(EventDate)`) có thể chọn SAI "Mã
+   thẻ" hiển thị so với trước (mất thông tin Id để phân định) → thêm
+   `ROW_NUMBER() OVER (PARTITION BY CardId,StkId ORDER BY EventDate DESC,
+   Id DESC)` + `LastId`, so sánh CHÉO `(LastEventDate,LastId)` theo thứ
+   tự từ điển ở `aggregateByCustomer()` — đã xác nhận lại bằng mô phỏng
+   ngẫu nhiên LẦN 2 (ép tỷ lệ trùng ngày cao), khớp 100% cả 13.600 bill.
+5. `TOP(SAFETY_CAP)` ở subquery trong KHÔNG có `ORDER BY` riêng → SQL
+   Server có thể chọn MỘT TẬP BILL BẤT KỲ (không chắc là bill CŨ NHẤT bị
+   cắt) khi thật sự chạm trần, khác tinh thần cảnh báo đã hiện cho người
+   dùng → thêm `ORDER BY EventDate DESC, Id DESC` ngay trên TOP đó.
+   Tiện sửa luôn 1 comment cũ SAI (nói CardId là cột PERSISTED — thật ra
+   là computed column KHÔNG persisted, chỉ có index riêng).
+
+Vòng review CUỐI (vòng 6) — sạch, không còn vấn đề nào.
+
+**KHÔNG đổi schema — chỉ cần `git pull` + `pm2 restart hcrc-rp-server`.**
+Lưu ý: Hướng 2 đổi CÁCH TRUY VẤN cho sheet "Tổng hợp"/"Hạng-X" — nên đối
+chiếu lại 1-2 khách hàng/kỳ CỤ THỂ trên production SAU KHI deploy (so với
+số liệu trước đó) để chắc chắn khớp, vì không có quyền chạy thử SQL thật
+trong phiên làm việc này.
+
 ## 12.46 — Bộ lọc "So sánh tuỳ chỉnh" cho 8 báo cáo đang so sánh kỳ cố định (W-1/M-1/Y-1/LFL)
 
 **Yêu cầu người dùng**: rất nhiều báo cáo đang so sánh theo kỳ CỐ ĐỊNH
