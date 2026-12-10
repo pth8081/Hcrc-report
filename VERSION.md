@@ -200,6 +200,17 @@ theo CLAUDE.md — để đợt sau, cần kiểm tra kỹ dữ liệu lịch s�
 **KHÔNG đổi schema** — chỉ thêm 1 file `.js` mới + sửa logic/filters trong các file đã có.
 **KHÔNG cần sửa frontend** (`rp-user`/`etl-admin`) — filter UI + màu cột đều tự động theo cơ chế dùng chung đã có sẵn.
 
+**BỔ SUNG SAU KHI PHÁT HIỆN LỖI THẬT (người dùng báo deploy xong nhưng
+không thấy bộ lọc mới)**: `pm2 restart` CHỈ nạp lại code — `filters` của
+mỗi báo cáo lưu RIÊNG thành cột `DefinitionJson` trong CSDL
+(`app.ReportCatalog`), CHỈ cập nhật khi chạy LẠI đúng script tạo báo cáo
+đó. **Thiếu bước chạy lại 8 script sau `git pull` là NGUYÊN NHÂN THẬT**
+khiến bộ lọc không hiện — xem bước 3 (mới bổ sung) ở mục deploy trong
+`deploy/Nhật ký triển khai (từ bản 8.31).md`. Đây là quy tắc CHUNG, áp
+dụng cho MỌI lần đổi `filters`/`DefinitionJson` của 1 báo cáo ĐÃ CÓ sẵn
+(không chỉ bản này) — `git pull` + `pm2 restart` KHÔNG BAO GIỜ đủ, LUÔN
+phải chạy lại đúng script seed của báo cáo đó.
+
 ## 12.45 — Rà soát toàn bộ báo cáo theo yêu cầu người dùng: thêm tên chiến dịch vào tiêu đề Push Sale + tiêu chí xếp hạng vào sheet "Hạng-X", và sửa lỗi THẬT phát hiện thêm — Chân dung khách hàng chưa hiện được khoảng thời gian trên file Excel xuất ra
 
 **Yêu cầu người dùng**: rà soát lại TOÀN BỘ báo cáo (trừ 4 báo cáo "Doanh

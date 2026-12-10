@@ -59,6 +59,27 @@ nào thay đổi.
 **Các bước**:
 1. `git pull origin main`.
 2. `pm2 restart hcrc-rp-server`.
+3. **BẮT BUỘC chạy lại ĐỦ 8 script dưới đây** (SỬA LỖI THẬT — thiếu bước
+   này ở lần viết hướng dẫn đầu tiên, khiến bộ lọc "So sánh tuỳ chỉnh"
+   KHÔNG xuất hiện dù đã `pm2 restart` — `restart` chỉ nạp lại CODE, danh
+   sách bộ lọc `filters` của mỗi báo cáo lại lưu thành 1 cột JSON
+   `DefinitionJson` RIÊNG trong CSDL, CHỈ cập nhật khi chạy lại đúng
+   script tạo báo cáo đó — không tự đổi theo code mới):
+   ```
+   cd rp-server
+   node scripts/seedDoanhThuMtdKeHoachReports.js
+   node scripts/seedDoanhThuNganhHangMtdKeHoachReport.js
+   node scripts/seedKhachHangChanDungReport.js
+   node scripts/seedKhachHangTuanReport.js
+   node scripts/seedKinhDoanhTuanReport.js
+   node scripts/seedNganhHangReports.js
+   node scripts/seedPhuHangCoreReports.js
+   node scripts/seedPushSaleReport.js
+   ```
+   Mỗi script in `↻ Đã cập nhật báo cáo "..."` — an toàn, KHÔNG tạo
+   trùng (chỉ UPDATE đúng báo cáo đã có sẵn). KHÔNG cần restart lại sau
+   bước này (server đọc `DefinitionJson` trực tiếp từ CSDL mỗi lần mở
+   báo cáo, không cache) — chỉ cần tải lại trang (F5) trên trình duyệt.
 
 **Kiểm tra sau deploy** (mở bất kỳ 1-2 trong 8 báo cáo sau, để trống bộ
 lọc mới trước, rồi điền thử sau):
