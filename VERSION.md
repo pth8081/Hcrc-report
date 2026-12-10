@@ -52,6 +52,36 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.52 — etl-admin: giải thích rõ "Chỉ tiêu" đổ vào báo cáo nào + cột nào
+
+**Theo yêu cầu người dùng** — *"Bạn xem các chỉ tiêu trong ETL. Tôi muốn
+bạn nói rõ hơn là các chỉ tiêu này phục vụ cho báo cáo nào? để người đọc
+có thể hiểu rõ và giải thích các cột trong chỉ tiêu up lên nhé."*
+
+8 trang "Chỉ tiêu" (+ "Kế hoạch nhập hàng") ở etl-admin DÙNG CHUNG 1
+component (`SalesTargetsPage.jsx`), nhưng TRƯỚC ĐÂY chỉ có 1 khối text
+TĨNH liệt kê ĐỦ cả 3 định dạng cột + mọi trường hợp đặc biệt CÙNG LÚC trên
+MỌI trang — dù mỗi trang server CHỈ chấp nhận ĐÚNG 1 định dạng cố định.
+3 trang (MTD theo kế hoạch/Doanh thu ngành hàng theo MTD/Kế hoạch nhập
+hàng) KHÔNG hề có đoạn giải thích cột nào.
+
+Thêm `PAGE_INFO` (map theo `menuCode`) — mỗi trang CHỈ hiện:
+1. Tên (các) báo cáo dùng số liệu nhập ở đây (tra theo `targetDomain` ở
+   các seed script `rp-server/scripts/seed*.js`) + tên file tài liệu.
+2. ĐÚNG định dạng cột áp dụng cho CHÍNH trang đó (không còn liệt kê cả 3
+   định dạng mỗi lần).
+
+Chỉ sửa frontend (`etl-admin/src/pages/SalesTargetsPage.jsx`) — KHÔNG đổi
+API/schema/logic import. Review độc lập 3 vòng, 4 lỗi tìm thấy và sửa
+trước khi merge: tính năng "cột `TrangThai` bulk-đóng siêu thị qua Excel"
+bị bỏ sót khi viết lại (bản cũ có giải thích, bản mới lần đầu chỉ còn ô
+"Sửa" từng dòng — đã thêm lại, chỉ hiện cho 6 trang shape `generic` thật
+sự hỗ trợ cột này); thuật ngữ "Số hoá đơn" (tự đặt) không nhất quán với
+"Giao dịch" dùng xuyên suốt code/báo cáo cho cùng 1 field; 2 tên báo cáo
+ghi sai so với tiêu đề đăng ký thật (`seedDoanhThuMtdKeHoachReports.js`/
+`seedDoanhThuNganhHangMtdKeHoachReport.js`); 2 chỗ thiếu `{' '}` giữa dòng
+JSX khiến chữ dính liền nhau khi hiển thị.
+
 ## 12.51 — Báo cáo "Chân dung khách hàng": thêm Hạng Kênh="Khách vãng lai"
 
 **Theo yêu cầu người dùng** — *"Phân hạng khách hàng vãng lai cho tôi

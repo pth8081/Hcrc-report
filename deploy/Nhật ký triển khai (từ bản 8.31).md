@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.52 — etl-admin: giải thích rõ "Chỉ tiêu" đổ vào báo cáo nào + cột nào
+
+**Bối cảnh**: xem VERSION.md mục 12.52. CHỈ sửa frontend etl-admin — KHÔNG
+đổi schema, KHÔNG đổi API/backend.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd etl-admin && npm install && npm run build`, deploy bản build mới.
+
+**KHÔNG cần** restart `hcrc-etl`/`hcrc-rp-server` (không đổi code backend
+nào).
+
+**Kiểm tra sau deploy**: mở etl-admin → bất kỳ trang "Chỉ tiêu" nào (vd
+"Chỉ tiêu Doanh thu MTD theo kế hoạch") — đoạn mở đầu phải ghi rõ tên báo
+cáo dùng số liệu + danh sách ĐÚNG cột áp dụng cho CHÍNH trang đó (không
+còn liệt kê cả 3 định dạng cột như trước).
+
 ## 12.51 — Báo cáo "Chân dung khách hàng": thêm Hạng Kênh="Khách vãng lai"
 
 **Bối cảnh**: xem VERSION.md mục 12.51; chi tiết nghiệp vụ xem

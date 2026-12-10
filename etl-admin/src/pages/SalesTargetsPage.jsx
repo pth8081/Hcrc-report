@@ -31,6 +31,140 @@ import { useRowSelection } from '../lib/useRowSelection';
 
 const EMPTY_EDIT_FORM = { entityCode: '', periodMonth: '', trangThai: false, otherTargetsJson: '{}' };
 
+// PAGE_INFO (bản 12.52, theo yêu cầu người dùng — "nói rõ hơn là các chỉ
+// tiêu này phục vụ cho báo cáo nào, giải thích các cột trong chỉ tiêu up
+// lên") — TRƯỚC ĐÂY 1 khối text/danh sách TĨNH DUY NHẤT liệt kê ĐỦ CẢ 3
+// định dạng cột (ldtd-daily/hcrc-daily/generic) + MỌI trường hợp đặc biệt
+// CÙNG LÚC trên MỌI trang (dù mỗi route server CHỈ CHẤP NHẬN ĐÚNG 1 định
+// dạng cố định, xem `shape` ở `etl/server.js`/`routes/admin/salesTargets.js`)
+// — gây rối: (1) người đọc phải tự suy ra đoạn nào áp dụng cho ĐÚNG trang
+// đang mở; (2) 3 trang (MTD theo kế hoạch/Doanh thu ngành hàng theo MTD/
+// Kế hoạch nhập hàng) KHÔNG hề có đoạn giải thích cột nào trong khối cũ —
+// admin phải tự đoán/đọc source code. Tách theo ĐÚNG `menuCode` — mỗi
+// trang CHỈ hiện định dạng cột THẬT SỰ áp dụng cho CHÍNH trang đó + tên
+// (các) báo cáo dùng số liệu này (tra theo `targetDomain` ở các seed
+// script `rp-server/scripts/seed*.js`, xem "Danh mục báo cáo" ở
+// hướng_dẫn_báo_cáo.md để đối chiếu lại nếu có báo cáo mới dùng chung).
+const PAGE_INFO = {
+  'sales-targets-corp': {
+    reports: 'Báo cáo doanh thu cuối ngày LDTD, Báo cáo doanh thu cuối ngày LDTD (Thành viên)',
+    docs: '"báo cáo doanh thu cuối ngày.md", "báo cáo doanh thu thành viên.md"',
+    columns: (
+      <ul>
+        <li>Cột <code>Ngày/tháng</code> (hoặc <code>Ngày</code>) + <code>Điểm</code> (mã siêu
+          thị) — BẮT BUỘC, chỉ tiêu THEO NGÀY.</li>
+        <li>Cột <code>Nhóm điểm</code> (TUỲ CHỌN) — ghi chú tham khảo, báo cáo hiện KHÔNG
+          dùng.</li>
+        <li>Cột <code>Doanh thu</code> + <code>Bill</code> — PHẢI điền ĐỦ CẢ 2 CÙNG LÚC trên
+          1 dòng (không điền riêng lẻ) — chỉ lấy số nguyên, không lấy phần lẻ.</li>
+      </ul>
+    )
+  },
+  'sales-targets-hcrc': {
+    reports: 'Báo cáo doanh thu cuối ngày HCRC, Báo cáo doanh thu cuối ngày HCRC (Thành viên)',
+    docs: '"báo cáo doanh thu cuối ngày.md", "báo cáo doanh thu thành viên.md"',
+    columns: (
+      <ul>
+        <li>Cột <code>Kỳ</code> (ngày áp dụng) + <code>Mã đối tượng chứa</code> (mã siêu thị)
+          — BẮT BUỘC, chỉ tiêu THEO NGÀY.</li>
+        <li>Cột <code>Mã loại chỉ tiêu</code>: <code>"01"</code> = Doanh thu, <code>"03"</code> =
+          Giao dịch (Bill) — mỗi DÒNG chỉ mang 1 loại, hệ thống tự GHÉP các dòng cùng (Kỳ, Mã đối
+          tượng chứa) lại.</li>
+        <li>Cột <code>Giá trị chỉ tiêu</code> — giá trị tương ứng với "Mã loại chỉ tiêu" ở
+          đúng dòng đó.</li>
+      </ul>
+    )
+  },
+  'sales-targets-nganhhang-dt': {
+    reports: 'Báo cáo doanh thu theo ngành hàng',
+    docs: '"báo cáo doanh thu-nhập hàng theo ngành hàng.md"',
+    columns: <NganhHangDoanhThuColumns />
+  },
+  'sales-targets-nganhhang-dt-ldtd': {
+    reports: 'Báo cáo doanh thu theo ngành hàng (LDTD)',
+    docs: '"báo cáo doanh thu-nhập hàng theo ngành hàng.md"',
+    columns: <NganhHangDoanhThuColumns />
+  },
+  'sales-targets-nganhhang-nh': {
+    reports: 'Báo cáo nhập hàng theo ngành hàng',
+    docs: '"báo cáo doanh thu-nhập hàng theo ngành hàng.md"',
+    columns: (
+      <ul>
+        <li>Cột <code>Thang</code> (dạng <code>YYYY-MM</code>) — BẮT BUỘC.</li>
+        <li>Cột <code>MaNganhHang</code> — mã ngành hàng, BẮT BUỘC (KHÔNG có cột{' '}
+          <code>MaSieuThi</code> — chỉ tiêu luôn "theo toàn công ty", không tách chi
+          nhánh).</li>
+        <li>Cột <code>ChiTieuGiaTriNhap</code> — chỉ tiêu giá trị nhập hàng tháng đó.</li>
+      </ul>
+    )
+  },
+  'sales-targets-doanhthu-mtd': {
+    reports: 'Theo dõi doanh thu MTD theo kế hoạch',
+    docs: 'bc-doanhthu-mtd-ke-hoach.md',
+    columns: (
+      <ul>
+        <li>Cột <code>MaSieuThi</code> + <code>Thang</code> (<code>YYYY-MM</code>) — BẮT
+          BUỘC cả 2 (chỉ tiêu THEO TỪNG siêu thị).</li>
+        <li>Cột <code>ChiTieuDoanhThu</code>, <code>ChiTieuBanLe</code>, <code>ChiTieuB2B</code> —
+          chỉ tiêu doanh thu Tổng/Bán lẻ/B2B.</li>
+        <li>Cột <code>CTTV</code>, <code>Horeca</code>, <code>KhachBuon</code> (TUỲ CHỌN) —
+          chỉ tiêu 3 kênh con trong B2B.</li>
+        <li>Cột <code>UocThucHienBanLe</code>, <code>UocThucHienBanBuon</code> (TUỲ CHỌN) —
+          ước thực hiện cuối tháng.</li>
+      </ul>
+    )
+  },
+  'sales-targets-doanhthu-nganhhang-mtd': {
+    reports: 'Doanh thu ngành hàng theo MTD',
+    docs: 'bc-doanhthu-nganhhang-mtd.md',
+    columns: (
+      <ul>
+        <li>Cột <code>MaSieuThi</code> + <code>Thang</code> (<code>YYYY-MM</code>) +{' '}
+          <code>MaNganhHang</code> — BẮT BUỘC cả 3 (mã thực thể tự ghép{' '}
+          <code>&lt;MaSieuThi&gt;_&lt;MaNganhHang&gt;</code>; báo cáo cộng dồn MỌI siêu thị
+          về 1 dòng/ngành hàng).</li>
+        <li>Cột <code>ChiTieuBanLe</code>, <code>ChiTieuBanBuon</code> — "Tổng" trên báo cáo
+          TỰ CỘNG = Bán lẻ + Bán buôn (KHÔNG có cột Tổng riêng để điền).</li>
+        <li>Cột <code>UocThucHienBanLe</code>, <code>UocThucHienBanBuon</code> (TUỲ CHỌN) —
+          ước thực hiện cuối tháng.</li>
+      </ul>
+    )
+  },
+  'sales-targets-kehoach-nhap-hang': {
+    reports: 'Báo cáo Kế hoạch nhập hàng',
+    docs: 'bc-ke-hoach-nhap-hang.md',
+    columns: (
+      <ul>
+        <li>Cột <code>MaSieuThi</code> + <code>Thang</code> (<code>YYYY-MM</code>) — BẮT
+          BUỘC cả 2.</li>
+        <li>Cột <code>KeHoachNhap</code> — kế hoạch nhập hàng (giá trị) tháng đó.</li>
+      </ul>
+    )
+  }
+};
+
+// NganhHangDoanhThuColumns — tách riêng component nhỏ (DÙNG CHUNG cho
+// 'sales-targets-nganhhang-dt'/'...-dt-ldtd' ở PAGE_INFO trên — 2 trang
+// CÙNG shape/cột, chỉ khác domain/báo cáo tiêu thụ) thay vì chép lặp JSX.
+function NganhHangDoanhThuColumns() {
+  return (
+    <ul>
+      <li>Cột <code>Thang</code> (dạng <code>YYYY-MM</code>) — BẮT BUỘC.</li>
+      <li>Cột <code>MaNganhHang</code> — mã ngành hàng, BẮT BUỘC (KHÔNG có cột{' '}
+        <code>MaSieuThi</code> — chỉ tiêu luôn "theo toàn công ty", không tách chi
+        nhánh).</li>
+      <li>4 cột chỉ tiêu khối <strong>"Toàn hệ thống BRG"</strong> (Total):{' '}
+        <code>ChiTieuDoanhThuBanLe</code>, <code>ChiTieuDoanhThuBanBuon</code>,{' '}
+        <code>ChiTieuLaiGopBanLe</code>, <code>ChiTieuLaiGopBanBuon</code> ("Total" trên báo
+        cáo tự cộng 2 cột Bán lẻ + Bán buôn, không cần điền riêng).</li>
+      <li>8 cột TƯƠNG TỰ, thêm hậu tố <code>_LFL</code>/<code>_NSO</code> cho 2 khối còn lại
+        (vd <code>ChiTieuDoanhThuBanLe_LFL</code>) — tổng 12 cột chỉ tiêu, 3 khối ĐỘC LẬP
+        (KHÔNG tự cộng Tổng = LFL + NSO, admin tự nhập đúng kế hoạch của từng khối). Khối
+        CHƯA điền đủ bộ cột riêng sẽ hiện "—" ở "% so chỉ tiêu" của đúng khối đó.</li>
+    </ul>
+  );
+}
+
 export default function SalesTargetsPage({ menuCode, apiBase, title }) {
   // Server đã chặn đúng (requireMenuEdit(menuCode)) nếu tài khoản chỉ được
   // cấp quyền XEM trang này — nhưng trước đây giao diện vẫn hiện đủ 2 form
@@ -52,6 +186,16 @@ export default function SalesTargetsPage({ menuCode, apiBase, title }) {
   // niệm siêu thị — genericNoStoreCode cũng đã bật `true` tương ứng ở
   // etl/server.js (route '/admin/sales-targets-nganhhang-nh').
   const isNganhHangOnly = menuCode === 'sales-targets-nganhhang-dt' || menuCode === 'sales-targets-nganhhang-dt-ldtd' || menuCode === 'sales-targets-nganhhang-nh';
+  // pageInfo (bản 12.52) — fallback AN TOÀN nếu 1 trang MỚI quên khai
+  // PAGE_INFO (hiếm, nhưng tránh crash trắng trang thay vì chỉ thiếu
+  // đoạn giải thích) — xem PAGE_INFO ở đầu file.
+  const pageInfo = PAGE_INFO[menuCode] || { reports: title, docs: 'hướng_dẫn_báo_cáo.md', columns: null };
+  // isGenericShape (bản 12.52) — 2 trang 'sales-targets-corp'/'sales-targets-hcrc' dùng
+  // shape 'ldtd-daily'/'hcrc-daily' RIÊNG (parseLdtdDailyShape()/parseHcrcDailyShape()),
+  // KHÔNG nhận cột "TrangThai" — CHỈ shape 'generic' (parseGenericShape(), 6 trang còn
+  // lại) mới hỗ trợ bulk-đóng qua Excel bằng cột này (ngoài ô "Sửa" từng dòng, áp dụng
+  // CHUNG cho MỌI trang — xem đoạn text bên dưới).
+  const isGenericShape = menuCode !== 'sales-targets-corp' && menuCode !== 'sales-targets-hcrc';
   const entityLabel = isNganhHangOnly ? 'ngành hàng' : 'siêu thị';
   const [file, setFile] = useState(null);
   const [importResult, setImportResult] = useState(null);
@@ -245,63 +389,31 @@ export default function SalesTargetsPage({ menuCode, apiBase, title }) {
     <div className="page">
       <h1>{title}</h1>
       <p>
-        Tải lên file Excel (.xlsx) chỉ tiêu cho từng siêu thị — nhập lại đúng ngày/tháng sẽ
-        GHI ĐÈ số liệu cũ, không cộng dồn. Chỉ tiêu nhập ở trang này ĐỘC LẬP hoàn toàn với
-        chỉ tiêu ở trang kia (2 domain khác nhau đã khoá cứng sẵn, không thể trùng) — không
-        cần lo ghi đè lẫn nhau. Hệ thống tự nhận diện định dạng file theo tên cột, hỗ trợ
-        nguyên văn file mẫu thật đang dùng — không cần đổi tên cột trước khi tải lên. Bấm{' '}
-        <strong>Tải file mẫu</strong> để lấy file .xlsx đúng khuôn cột của trang này (xoá dòng ví
-        dụ mã "VIDU" rồi điền số liệu thật), hoặc <strong>Xuất Excel</strong> ở bảng bên dưới để
-        tải về đúng dữ liệu đang lưu (mở sửa tiếp rồi nhập lại được luôn):
+        <strong>Số liệu nhập ở trang này đổ thẳng vào:</strong> {pageInfo.reports}{' '}
+        (xem {pageInfo.docs}).
       </p>
-      <ul>
-        <li>Mẫu <strong>Lãnh đạo Tập đoàn</strong>: cột <code>Ngày/tháng</code>,{' '}
-          <code>Điểm</code>, <code>Nhóm điểm</code> (tuỳ chọn), <code>Doanh thu</code>,{' '}
-          <code>Bill</code> — chỉ tiêu THEO NGÀY.</li>
-        <li>Mẫu <strong>HCRC</strong>: cột <code>Kỳ</code>, <code>Mã đối tượng chứa</code>,{' '}
-          <code>Mã loại chỉ tiêu</code>, <code>Giá trị chỉ tiêu</code> — chỉ tiêu THEO NGÀY
-          (mỗi dòng 1 loại chỉ tiêu, hệ thống tự ghép các dòng cùng ngày/chi nhánh).</li>
-        <li>Mẫu tổng quát (cũ): dòng 1 header, cột <code>MaSieuThi</code> +{' '}
-          <code>Thang</code> (dạng <code>YYYY-MM</code>), các cột sau tuỳ ý trở thành tên
-          chỉ tiêu — chỉ tiêu THEO THÁNG.</li>
-      </ul>
       <p>
-        Cột <code>TrangThai</code>/<code>MaNganhHang</code> (cả 2 TUỲ CHỌN, CHỈ áp dụng cho
-        mẫu tổng quát ở trên — 2 mẫu thật Lãnh đạo Tập đoàn/HCRC không có 2 cột này): ghi{' '}
-        <code>DaDong</code> ở cột <code>TrangThai</code> để LOẠI HẲN siêu thị đó khỏi báo cáo
-        tháng này (để trống/<code>HoatDong</code> = hiện bình thường, bỏ trống KHÔNG loại —
-        chỉ đánh dấu rõ <code>DaDong</code> mới loại). Cột <code>MaNganhHang</code> điền chỉ
-        tiêu THEO NGÀNH HÀNG thay vì cả siêu thị:
+        Tải lên file Excel (.xlsx) — nhập lại đúng siêu thị/ngày (tháng) sẽ GHI ĐÈ số liệu
+        cũ, không cộng dồn. Chỉ tiêu nhập ở trang này ĐỘC LẬP hoàn toàn với chỉ tiêu ở các
+        trang "Chỉ tiêu" khác (mỗi trang khoá cứng riêng 1 domain, không thể ghi đè lẫn
+        nhau). Bấm <strong>Tải file mẫu</strong> để lấy file .xlsx đúng khuôn cột của TRANG
+        NÀY (xoá dòng ví dụ mã "VIDU" rồi điền số liệu thật), hoặc <strong>Xuất Excel</strong>{' '}
+        ở bảng bên dưới để tải về đúng dữ liệu đang lưu (mở sửa tiếp rồi nhập lại được
+        luôn). Các cột trong file:
       </p>
-      <ul>
-        <li>Điền CẢ <code>MaSieuThi</code> VÀ <code>MaNganhHang</code> — mã thực thể lưu lại
-          thành <code>&lt;MaSieuThi&gt;_&lt;MaNganhHang&gt;</code> (chỉ tiêu riêng 1 chi
-          nhánh + 1 ngành hàng), PHẢI khớp đúng "Cột khoá" ETL của domain thực đạt tương ứng
-          (xem hướng_dẫn_báo_cáo.md mục 5).</li>
-        <li>Để TRỐNG <code>MaSieuThi</code>, CHỈ điền <code>MaNganhHang</code> — chỉ tiêu
-          THEO TOÀN CÔNG TY cho đúng ngành hàng đó (không tách chi nhánh), mã thực thể lưu
-          lại CHÍNH LÀ <code>MaNganhHang</code> — dùng cho trang{' '}
-          <strong>Chỉ tiêu Doanh thu/Nhập hàng theo ngành hàng</strong> (xem báo cáo "Doanh
-          thu/Nhập hàng theo ngành hàng.md").</li>
-        <li>
-          <strong>Riêng trang "Chỉ tiêu Doanh thu theo ngành hàng"/"(LDTD)"</strong> (bản
-          9.73) — file mẫu/xuất KHÔNG CÒN cột <code>MaSieuThi</code> nữa (luôn "theo toàn
-          công ty", không có khái niệm siêu thị ở 2 trang này) — chỉ còn{' '}
-          <code>Thang</code>, <code>MaNganhHang</code>, và 4 cột chỉ tiêu tách riêng Bán
-          lẻ/Bán buôn: <code>ChiTieuDoanhThuBanLe</code>, <code>ChiTieuDoanhThuBanBuon</code>,{' '}
-          <code>ChiTieuLaiGopBanLe</code>, <code>ChiTieuLaiGopBanBuon</code> (cột "Total"
-          trên báo cáo tự cộng 2 cột Bán lẻ + Bán buôn, không cần điền riêng).{' '}
-          <strong>Bản 9.89</strong> — báo cáo có 3 khối riêng (Toàn hệ thống BRG/LFL/NSO),
-          mỗi khối cần 1 bộ chỉ tiêu RIÊNG (3 số ĐỘC LẬP, KHÔNG tự cộng Tổng = LFL + NSO) —
-          4 cột trên là chỉ tiêu khối <strong>"Toàn hệ thống BRG"</strong> (Total), thêm
-          hậu tố <code>_LFL</code>/<code>_NSO</code> cho 2 khối còn lại: {' '}
-          <code>ChiTieuDoanhThuBanLe_LFL</code>, <code>ChiTieuDoanhThuBanBuon_LFL</code>,{' '}
-          <code>ChiTieuLaiGopBanLe_LFL</code>, <code>ChiTieuLaiGopBanBuon_LFL</code> (khối
-          LFL), và tương tự đổi <code>_LFL</code> thành <code>_NSO</code> cho khối NSO — tổng
-          12 cột chỉ tiêu. Khối nào CHƯA điền đủ bộ cột riêng sẽ hiện "—" ở "% so chỉ tiêu"
-          của đúng khối đó (không còn dùng tạm số của khối khác như trước bản 9.89).
-        </li>
-      </ul>
+      {pageInfo.columns}
+      <p>
+        Mỗi dòng ở bảng bên dưới còn "Sửa" được riêng — form sửa có ô{' '}
+        <strong>{isNganhHangOnly ? `Ngừng áp dụng (loại ${entityLabel} này khỏi báo cáo tháng này)` : 'Đã đóng cửa (loại khỏi báo cáo tháng này)'}</strong>{' '}
+        — tick ô này để LOẠI HẲN đúng {entityLabel} đó khỏi báo cáo THÁNG ĐANG SỬA (không
+        xoá dòng, không ảnh hưởng tháng khác) — ÁP DỤNG CHUNG cho mọi trang "Chỉ tiêu", không
+        riêng trang này.{isGenericShape && (
+          <>{' '}Có thể làm HÀNG LOẠT ngay trong file Excel thay vì sửa từng dòng — thêm cột{' '}
+          <code>TrangThai</code> (TUỲ CHỌN, không có trong file mẫu tải sẵn — tự gõ thêm tên
+          cột này), ghi <code>DaDong</code> ở dòng nào thì đúng dòng đó bị loại (để trống/
+          <code>HoatDong</code> = hiện bình thường).</>
+        )}
+      </p>
       {error && <p className="form-error">{error}</p>}
 
       {isEditor && (
