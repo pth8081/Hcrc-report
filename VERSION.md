@@ -52,6 +52,46 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.49 — Báo cáo Push Sale, sheet "Theo mã hàng": tách M-1/Y-1 theo "Bán khuyến mại"/"Bán thường" + khối "So với M-1/Y-1" quy đổi theo số ngày
+
+Theo yêu cầu người dùng, qua nhiều vòng demo xác nhận (ảnh mockup + file
+Excel người dùng tự chỉnh tay để chốt đúng layout) — biết số liệu M-1/Y-1
+của 1 mã hàng đến từ lúc có áp dụng giá khuyến mãi hay bán giá thường, để
+so sánh công bằng hơn với kỳ M.
+
+**KHÔNG đổi schema CSDL** — tái dùng NGUYÊN domain `thaydoigia_bankhuyenmai`
+đã có sẵn từ bản 11.67 (VIEW `vw_ThayDoiGiaBanKhuyenMai`, đã đồng bộ).
+
+**Thay hẳn** (không giữ song song) 6 cột `Số lượng/Doanh số/Lợi nhuận
+M-1`/`Y-1` cũ + 4 cột "Chênh lệch ..." + cột `%SL Thực hiện/KH` ở sheet
+"Theo mã hàng" bằng bố cục 38 cột, tiêu đề 3 cấp (`columnSuperGroups`/
+`columnGroups` có sẵn, không viết thêm code hiển thị mới):
+- **"Kế hoạch chương trình"**/**"Thực hiện"** — banner đơn, gộp lại các
+  cột cũ (SL/Doanh số/Lợi nhuận dự kiến.../Số lượng M...).
+- **"M-1"**/**"Y-1"** — tách "Bán khuyến mại"/"Bán thường" × Số lượng/
+  Doanh số/Lợi nhuận (12 cột). Định nghĩa "Bán khuyến mại" = có ÍT NHẤT 1
+  ngày trong kỳ ghi nhận đổi giá KM (domain trên, khớp qua
+  `MaHangHienThi` — domain này KHÔNG có dimension `MaHang`) — đếm NGÀY
+  GHI NHẬN, KHÔNG dựng lại khoảng thời gian giá thật sự có hiệu lực
+  (người dùng đã chọn phương án đơn giản này).
+- **"So sánh với Kế hoạch"** — Thực hiện M trừ Kế hoạch (chênh lệch
+  tuyệt đối, không phải %).
+- **"So với M-1"**/**"So với Y-1" (quy đổi theo số ngày áp dụng bán KM
+  TB)** — CHỈ quy đổi vế M-1/Y-1: `Thực hiện M − (M-1[hoặc Y-1] ÷ Số
+  ngày ĐÚNG trạng thái của kỳ đó × Số ngày CÙNG trạng thái của M)` — "M
+  lấy số ngày thế nào thì M-1/Y-1 lấy đúng số ngày như vậy, không lấy
+  full" (nguyên văn người dùng) — M-1/Y-1 vốn LUÔN cùng số ngày với M
+  (cơ chế `computePeriods()` có sẵn từ trước, không đổi).
+
+**Review độc lập** (5 agent, 8 góc nhìn) tìm và sửa 3 lỗi: (1) sheet
+"Recap" chạy thừa 3 truy vấn promo không dùng tới (phát hiện độc lập bởi
+2 agent khác nhau) — thêm tham số `needsPromoSplit` chỉ bật ở sheet "Theo
+mã hàng"; (2) `TRY_CAST(JSON_VALUE(...))` tính trùng 2 lần/dòng trong
+SQL — gộp vào subquery con tính 1 lần; (3) 1 comment trỏ sai tên hàm.
+
+`rp-server/lib/pushSaleCore.js`, `rp-server/lib/pushSaleRunner.js`,
+`bc-push-sale.md`.
+
 ## 12.48 — Báo cáo Push Sale: thêm chế độ "Theo chiến dịch" cho khoảng ngày áp dụng (M)
 
 Theo yêu cầu người dùng (*"tôi muốn bạn có thêm start date và enddate

@@ -47,6 +47,18 @@ const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const ALL_STORES_SENTINEL = 'ALL';
 
+// PROMO_DOMAIN (bản mới, theo yêu cầu người dùng — tách cột M-1/Y-1 sheet
+// "Theo mã hàng" theo "Bán khuyến mại"/"Bán thường") — domain ĐÃ CÓ SẴN từ
+// bản 11.67 (etl/scripts/seedThayDoiGiaBanKmSync.js), đọc VIEW
+// vw_ThayDoiGiaBanKhuyenMai (lọc DESCRIPT LIKE '%KM%' — xem chú thích ĐẦY
+// ĐỦ ở VIEW đó về giả định "KM" = khuyến mãi thật, CHƯA chốt tuyệt đối với
+// DBA). Domain này CHỈ có dimension MaHangHienThi (KHÔNG có MaHang, KHÔNG
+// có MaDiem/STK_ID — giá KM áp dụng theo VÙNG GIÁ, không theo siêu thị cụ
+// thể) — khác hẳn SALES_DOMAIN ở trên (có CẢ 2 cột MaHang/MaHangHienThi +
+// StkId) — nên fetchPromoDayCounts() bên dưới CHỈ khớp qua MaHangHienThi,
+// KHÔNG lọc storeFilter (không áp dụng được cho domain này).
+const PROMO_DOMAIN = 'thaydoigia_bankhuyenmai';
+
 // SKU_BATCH_SIZE (mirror lib/brgWeeklyPostCore.js — SỬA LỖI HIỆU NĂNG THẬT
 // bản 11.38, xem chú thích đầy đủ ở đó: tránh hàng nghìn tham số/câu lệnh
 // khiến SQL Server biên dịch chậm).
@@ -210,6 +222,45 @@ async function fetchActuals(dwhPool, maHangList, from, to, stkIds) {
   return byMaHang;
 }
 
+// fetchPromoDayCounts (bản mới, theo yêu cầu người dùng — tách cột M-1/Y-1
+// theo "Bán khuyến mại"/"Bán thường", và tính "So với M-1/Y-1 (quy đổi
+// theo số ngày áp dụng bán KM TB)") — trả Map<maHang (canonical), số ngày
+// CÓ ÍT NHẤT 1 đợt đổi giá KM với "Ngày áp dụng" (NgayApDung, dimension —
+// KHÁC EventDate = ngày CẢI GIÁ/MODI_DATE, xem chú thích đầy đủ ở
+// PROMO_DOMAIN) rơi trong [from, to]. Đếm THEO NGÀY (COUNT DISTINCT ngày,
+// KHÔNG phải số ĐỢT — 1 ngày có thể có nhiều đợt đổi giá, vẫn tính 1
+// ngày — mirror đúng định nghĩa đơn giản đã chốt cho "Áp dụng": không
+// dựng lại khoảng thời gian giá THẬT SỰ có hiệu lực, chỉ đếm NGÀY GHI
+// NHẬN đổi giá KM). Mã hàng KHÔNG xuất hiện trong Map = 0 ngày (không có
+// đợt KM nào trong kỳ) — gọi nơi dùng tự `|| 0` khi tra cứu.
+async function fetchPromoDayCounts(dwhPool, maHangList, from, to) {
+  const byMaHang = new Map();
+  if (!maHangList.length) return byMaHang;
+  for (const batch of chunk(maHangList, SKU_BATCH_SIZE)) {
+    const request = dwhPool.request();
+    request.input('domain', sql.VarChar(50), PROMO_DOMAIN);
+    request.input('from', sql.Date, from);
+    request.input('to', sql.Date, to);
+    const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
+    // Subquery con tính TRY_CAST(JSON_VALUE(...)) ĐÚNG 1 LẦN/dòng (mirror
+    // bài học đã rút ra ở lib/customerProfileCore.js — tính 2 lần/dòng
+    // trong CẢ SELECT lẫn WHERE khiến SQL Server phải parse JSON + CAST
+    // lại 2 lần cho mỗi dòng quét qua, dù kết quả như nhau).
+    const result = await request.query(`
+      SELECT MaHangHienThi, COUNT(DISTINCT NgayApDungDate) AS SoNgay
+      FROM (
+        SELECT MaHangHienThi, TRY_CAST(JSON_VALUE(Dimensions, '$.NgayApDung') AS DATE) AS NgayApDungDate
+        FROM dwh.ReportFacts
+        WHERE Domain = @domain AND MaHangHienThi IN (${placeholders.join(',')})
+      ) x
+      WHERE x.NgayApDungDate BETWEEN @from AND @to
+      GROUP BY MaHangHienThi
+    `);
+    for (const row of result.recordset) byMaHang.set(row.MaHangHienThi, row.SoNgay);
+  }
+  return byMaHang;
+}
+
 function addDaysISO(iso, days) {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -228,11 +279,24 @@ function addYearsISO(iso, years) {
 // trước `from`. N-1 = ĐÚNG khoảng ngày này của năm trước (from/to trừ 1
 // năm) — mirror cách tính ngày UTC thuần của
 // brgWeeklyPostCore.js:loadCampaignData (totalCampaignDays).
-function computePeriods(from, to) {
+// periodDayCount — tách riêng khỏi computePeriods() (bản mới, cần DÙNG LẠI
+// cho "So với M-1/Y-1 (quy đổi theo số ngày áp dụng bán KM TB)" — xem
+// fetchPromoDayCounts()/loadPushSaleData() bên dưới. computePeriods()
+// ĐẢM BẢO M-1 (cùng số ngày với M, LÙI đúng 1 lần) và Y-1 (ĐÚNG khoảng
+// ngày này, lùi 1 năm) LUÔN CÙNG SỐ NGÀY với M — nên periodDayCount(m1)
+// === periodDayCount(m) === periodDayCount(n1) TRONG MỌI TRƯỜNG HỢP (theo
+// đúng yêu cầu người dùng: "M lấy số ngày như thế nào thì M-1 và Y-1 lấy
+// đúng số ngày như vậy không lấy full" — KHÔNG có kỳ nào tự ý mở rộng ra
+// "cả tháng"/"full kỳ" khác với 2 kỳ còn lại).
+function periodDayCount(from, to) {
   const msPerDay = 86400000;
   const fromUTC = new Date(`${from}T00:00:00Z`);
   const toUTC = new Date(`${to}T00:00:00Z`);
-  const dayCount = Math.max(1, Math.round((toUTC - fromUTC) / msPerDay) + 1);
+  return Math.max(1, Math.round((toUTC - fromUTC) / msPerDay) + 1);
+}
+
+function computePeriods(from, to) {
+  const dayCount = periodDayCount(from, to);
   const prevTo = addDaysISO(from, -1);
   const prevFrom = addDaysISO(prevTo, -(dayCount - 1));
   return {
@@ -288,7 +352,16 @@ function sumPlanField(planRows, field) {
 // qua tham số TUỲ CHỌN này thay vì tải lại) — `null`/thiếu (mặc định,
 // periodMode='custom' hoặc nơi gọi khác chưa có sẵn) -> hành vi CŨ,
 // tự tải như trước.
-async function loadPushSaleData(campaignId, from, to, storeFilter, customRange = null, preloadedCampaign = null) {
+// needsPromoSplit (SỬA theo review độc lập, phát hiện ĐỘC LẬP bởi 2 agent
+// khác nhau — bản mới, tách cột M-1/Y-1 theo Bán khuyến mại/Bán thường):
+// `false` (mặc định, sheet "Recap" đang dùng — KHÔNG đổi lời gọi ở
+// runPushSaleRecap()) -> BỎ QUA HẲN fetchPromoDayCounts() (3 câu truy vấn
+// domain thaydoigia_bankhuyenmai), vì sheet "Recap" KHÔNG đọc
+// m1Applied/n1Applied/*PromoDays/*PlainDays ở skuRows nào cả — gọi mà
+// không dùng tốn 3 round-trip DWH vô ích mỗi lần xem/xuất Recap, nhất là
+// chiến dịch nhiều mã hàng (nhiều batch SKU_BATCH_SIZE). `true` (CHỈ
+// runPushSaleByItem() truyền) -> chạy như cũ.
+async function loadPushSaleData(campaignId, from, to, storeFilter, customRange = null, preloadedCampaign = null, needsPromoSplit = false) {
   const dwhPool = await getPool('DWH');
   const campaign = preloadedCampaign || await loadCampaign(dwhPool, campaignId);
   if (!campaign) throw new Error(`Không tìm thấy chiến dịch Push Sale Id=${campaignId}`);
@@ -302,6 +375,20 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
     rowsByMaHang.get(r.maHang).push(r);
   }
   const plans = planMaHangRows(rowsByMaHang, storeFilter).filter(p => !p.excluded);
+
+  // promoCountsPromise (bản mới, theo yêu cầu người dùng — tách cột M-1/Y-1
+  // theo "Bán khuyến mại"/"Bán thường" + "So với M-1/Y-1 quy đổi theo số
+  // ngày") — KHỞI CHẠY SONG SONG với vòng lặp fetchActuals() bên dưới
+  // (không await ngay — PROMO_DOMAIN không có storeFilter nên chỉ cần 3
+  // câu truy vấn TỔNG, không cần gộp theo nhóm Mã Điểm như actualM/M1/N1).
+  const allMaHangs = plans.map(p => p.maHang);
+  const promoCountsPromise = needsPromoSplit
+    ? Promise.all([
+        fetchPromoDayCounts(dwhPool, allMaHangs, periods.m.from, periods.m.to),
+        fetchPromoDayCounts(dwhPool, allMaHangs, periods.m1.from, periods.m1.to),
+        fetchPromoDayCounts(dwhPool, allMaHangs, periods.n1.from, periods.n1.to)
+      ])
+    : Promise.resolve([new Map(), new Map(), new Map()]);
 
   // Gộp theo CÙNG 1 tập Mã Điểm lọc Thực đạt (null = cả chuỗi) để chỉ gọi
   // fetchActuals() 1 lần/nhóm (tránh N câu truy vấn riêng nếu nhiều mã hàng
@@ -337,6 +424,15 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
     for (const [k, v] of custom) actualCustom.set(k, v);
   }
 
+  const [promoDaysM, promoDaysM1, promoDaysN1] = await promoCountsPromise;
+  // mDayCount/m1DayCount/n1DayCount — LUÔN BẰNG NHAU theo đúng cách
+  // computePeriods() dựng M-1/Y-1 (cùng số ngày với M — xem chú thích đầy
+  // đủ ở periodDayCount()) — tính riêng từng kỳ (không giả định bằng
+  // nhau) để tự đúng cả khi cơ chế computePeriods() đổi sau này.
+  const mDayCount = periodDayCount(periods.m.from, periods.m.to);
+  const m1DayCount = periodDayCount(periods.m1.from, periods.m1.to);
+  const n1DayCount = periodDayCount(periods.n1.from, periods.n1.to);
+
   const skuRows = plans.map(p => {
     const sku = p.rows[0];
     const m = actualM.get(p.maHang) || emptyActual();
@@ -347,6 +443,15 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
     // chính/sheet) — `null` khi KHÔNG chọn customRange (khác 0 — tránh hiểu
     // nhầm "kỳ so sánh ra đúng 0đ" khi thực ra chưa bật tính năng).
     const custom = customRange ? (actualCustom.get(p.maHang) || emptyActual()) : null;
+    // m1Applied/n1Applied + *PromoDays/*PlainDays (bản mới, theo yêu cầu
+    // người dùng) — "Áp dụng"/"Bán khuyến mại" = CÓ ít nhất 1 ngày đổi giá
+    // KM rơi trong kỳ đó (promoDays > 0, xem fetchPromoDayCounts()).
+    // *PlainDays ("Bán thường") = số ngày CÒN LẠI của ĐÚNG kỳ đó (cùng số
+    // ngày với M — xem periodDayCount()) — KHÔNG bao giờ âm vì promoDays
+    // luôn ≤ tổng số ngày của kỳ (COUNT DISTINCT trong đúng khoảng ngày).
+    const mPromoDays = promoDaysM.get(p.maHang) || 0;
+    const m1PromoDays = promoDaysM1.get(p.maHang) || 0;
+    const n1PromoDays = promoDaysN1.get(p.maHang) || 0;
     return {
       maHang: p.maHang, skuName: sku.skuName,
       soLuongKeHoach: sumPlanField(p.planRows, 'soLuongKeHoach'),
@@ -359,7 +464,11 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
       soLuongM: m.qty, doanhThuM: m.revenue, loiNhuanM: m.profit,
       soLuongM1: m1.qty, doanhThuM1: m1.revenue, loiNhuanM1: m1.profit,
       soLuongN1: n1.qty, doanhThuN1: n1.revenue, loiNhuanN1: n1.profit,
-      doanhThuSoSanh: custom ? custom.revenue : null
+      doanhThuSoSanh: custom ? custom.revenue : null,
+      m1Applied: m1PromoDays > 0, n1Applied: n1PromoDays > 0,
+      mPromoDays, mPlainDays: Math.max(0, mDayCount - mPromoDays),
+      m1PromoDays, m1PlainDays: Math.max(0, m1DayCount - m1PromoDays),
+      n1PromoDays, n1PlainDays: Math.max(0, n1DayCount - n1PromoDays)
     };
   });
 
@@ -367,6 +476,6 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
 }
 
 module.exports = {
-  SALES_DOMAIN, ALL_STORES_SENTINEL, loadCampaign, listCampaigns, loadSkuMaster, fetchActuals,
-  computePeriods, loadPushSaleData, divOrNull, pctOrNull
+  SALES_DOMAIN, ALL_STORES_SENTINEL, PROMO_DOMAIN, loadCampaign, listCampaigns, loadSkuMaster, fetchActuals,
+  fetchPromoDayCounts, periodDayCount, computePeriods, loadPushSaleData, divOrNull, pctOrNull
 };

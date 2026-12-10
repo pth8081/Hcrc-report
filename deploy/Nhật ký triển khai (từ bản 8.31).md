@@ -14,6 +14,31 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.49 — Báo cáo Push Sale, sheet "Theo mã hàng": tách M-1/Y-1 theo "Bán khuyến mại"/"Bán thường" + khối "So với M-1/Y-1" quy đổi theo số ngày
+
+**Bối cảnh**: xem VERSION.md mục 12.49.
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi frontend** — chỉ 2 file backend
+`rp-server/lib/pushSaleCore.js`/`lib/pushSaleRunner.js` thay đổi. **KHÔNG
+cần chạy lại `seedPushSaleReport.js`** — bản này KHÔNG đổi `filters`
+(DefinitionJson), chỉ đổi `columns`/`columnGroups` (tự đọc mới mỗi lần
+chạy báo cáo, không lưu DB).
+
+**Các bước (CHỈ 2 bước)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**:
+1. Mở "Báo cáo Push Sale" → sheet "Recap (theo Ngành hàng)" — PHẢI giữ
+   nguyên y hệt trước deploy (sheet này không đổi gì).
+2. Mở sheet "Theo mã hàng" — PHẢI thấy bố cục MỚI: "Kế hoạch chương
+   trình"/"Thực hiện" (banner đơn) → "M-1"/"Y-1" (tách "Bán khuyến mại"/
+   "Bán thường" × Số lượng/Doanh số/Lợi nhuận) → "So sánh với Kế hoạch"
+   → "So với M-1"/"So với Y-1 (quy đổi theo số ngày áp dụng bán KM TB)".
+   1 mã hàng chỉ CÓ SỐ ở ĐÚNG 1 trong 2 cột "Bán khuyến mại"/"Bán thường"
+   mỗi kỳ (cột kia để trống, không phải 0).
+3. Xuất Excel — kiểm tra tiêu đề 3 cấp hiện đúng, không lỗi merge cell.
+
 ## 12.48 — Báo cáo Push Sale: thêm chế độ "Theo chiến dịch" cho khoảng ngày áp dụng (M)
 
 ⚠️ **BẮT BUỘC chạy `dwh/schema.sql` TRƯỚC `git pull`/restart code mới** —
