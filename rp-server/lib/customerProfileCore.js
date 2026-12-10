@@ -408,18 +408,25 @@ function aggregateByCustomer(transactions, customerInfoMap, appFlagMap) {
 // loadCustomerSummary — dùng CHUNG cho sheet "Tổng hợp" VÀ mọi sheet
 // "Hạng - X" (lọc THÊM theo ngưỡng SAU khi đã có đủ số liệu, xem
 // lib/customerProfileRunner.js) — trả mảng 1 dòng/khách hàng.
-async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
+// customRange (THAM SỐ TUỲ CHỌN, bản 12.46, "So sánh tuỳ chỉnh" — xem
+// lib/customComparisonHelper.js) — {from,to} hoặc null/undefined. Khi có
+// giá trị, THÊM 1 khối fetch/gộp giao dịch NỮA (độ dài kỳ TỰ DO, không ép
+// bằng periods.m1 như "Doanh số kỳ trước" cố định) và trả thêm 2 field
+// `doanhSoSoSanh`/`tySoSoSanh` trên mỗi dòng — `null` khi KHÔNG truyền
+// customRange (hành vi CŨ giữ nguyên tuyệt đối).
+async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter, customRange) {
   const dwhPool = await getPool('DWH');
   const periods = computePeriods(from, to);
 
-  const [transactions, prevTransactions, diemMapping] = await Promise.all([
+  const [transactions, prevTransactions, customTransactions, diemMapping] = await Promise.all([
     loadTransactionsInRange(dwhPool, periods.m.from, periods.m.to, storeScopeStkIds, stkFilter),
     loadTransactionsInRange(dwhPool, periods.m1.from, periods.m1.to, storeScopeStkIds, stkFilter),
+    customRange ? loadTransactionsInRange(dwhPool, customRange.from, customRange.to, storeScopeStkIds, stkFilter) : Promise.resolve([]),
     loadDiemStkMapping()
   ]);
   const stkIdLookup = buildStkIdLookup(diemMapping);
 
-  const allCardIds = [...new Set([...transactions, ...prevTransactions].map(t => t.cardId))];
+  const allCardIds = [...new Set([...transactions, ...prevTransactions, ...customTransactions].map(t => t.cardId))];
   // appFlagMap (bản 12.35) — CHỈ cần cardIds của KỲ ĐANG XEM (transactions),
   // không cần cardIds của kỳ trước (prevTransactions chỉ dùng tính
   // doanhSoKyTruoc, không có cột "Kênh" riêng) — xem chú thích
@@ -431,6 +438,7 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
 
   const summaryByCust = aggregateByCustomer(transactions, customerInfoMap, appFlagMap);
   const prevByCust = aggregateByCustomer(prevTransactions, customerInfoMap);
+  const customByCust = customRange ? aggregateByCustomer(customTransactions, customerInfoMap) : null;
 
   const allCustCardIds = [];
   for (const acc of summaryByCust.values()) for (const c of acc.cardIds) allCustCardIds.push(c);
@@ -456,6 +464,8 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
     const mainStoreInfo = mainStoreStkId ? stkIdLookup.get(mainStoreStkId) : null;
     const prevAcc = prevByCust.get(acc.custId);
     const doanhSoKyTruoc = prevAcc ? prevAcc.doanhSo : 0;
+    const customAcc = customByCust ? customByCust.get(acc.custId) : null;
+    const doanhSoSoSanh = customByCust ? (customAcc ? customAcc.doanhSo : 0) : null;
     const nganhHangMuaNhieuNhat = favoriteDeptFromCards(acc.cardIds, deptSalesMap);
 
     rows.push({
@@ -477,6 +487,8 @@ async function loadCustomerSummary(from, to, storeScopeStkIds, stkFilter) {
       giaTriBillTrungBinh: divOrNull(acc.doanhSo, acc.soBill),
       doanhSoKyTruoc,
       phanTramTangGiam: pctOrNull(acc.doanhSo - doanhSoKyTruoc, doanhSoKyTruoc),
+      doanhSoSoSanh,
+      tySoSoSanh: customByCust ? pctOrNull(acc.doanhSo - doanhSoSoSanh, doanhSoSoSanh) : null,
       soLanDungVoucher: voucherMap.get(acc.custId) || 0,
       // kenh (bản 12.35) — KHÔNG dùng classifyKenh() thẳng (hàm đó cần
       // 1 CardId cụ thể + có thể trả KENH_VANG_LAI) — ở đây đã CHẮC CHẮN

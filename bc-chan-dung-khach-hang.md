@@ -518,3 +518,21 @@ khoản admin xem KHÔNG giới hạn phạm vi, đúng là lỗi rò rỉ dữ 
    tuần chỉ tính 1 lần ở dòng Tổng, xem mục 2.5) — nếu thấy dòng Tổng BẰNG
    ĐÚNG tổng cộng các tuần dù rõ ràng có khách mua >1 tuần, đúng là lỗi (xem
    `runCustomerProfileSoSanh()` ở `lib/customerProfileRunner.js`).
+
+## Bản 12.46 — Bộ lọc "So sánh tuỳ chỉnh" (theo yêu cầu người dùng)
+
+CHỈ áp dụng cho sheet "Tổng hợp"/"Hạng - X" (đang có sẵn cột "Doanh số kỳ
+trước"/"%Tăng giảm" cố định — khoảng NGAY TRƯỚC, cùng số ngày) — KHÔNG áp
+dụng cho sheet "Chi tiết" (phẳng, không có khái niệm so sánh kỳ) hay "So
+sánh Thẻ/App/Vãng lai" (biểu đồ xu hướng theo tuần). Thêm 1 bộ lọc TUỲ
+CHỌN "So sánh tuỳ chỉnh (tuỳ chọn — để trống dùng mặc định)" — KHÔNG chọn
+thì chạy ĐÚNG như trước. CÓ chọn (điền khoảng ngày tự do) → tự thêm 2 cột
+mới "Doanh số kỳ so sánh"/"% so kỳ so sánh" ĐẶT CẠNH cột "Doanh số kỳ
+trước" đã có, tô màu xanh đậm hơn 1 chút, và thêm dòng giải thích vào
+periodLabel (ở sheet "Hạng - X", nối SAU phần tiêu chí xếp hạng — xem
+`formatTierCriteria()`, giữ nguyên `displayTitle` tĩnh, bản 12.45). Lưu ý:
+bộ lọc này dùng CHUNG 1 mảng `filters` cho cả 4 sheet (không có cơ chế
+filter riêng theo sheet) — vẫn hiện trên sheet "Chi tiết"/"So sánh" nhưng
+KHÔNG có tác dụng gì ở 2 sheet đó. Hạ tầng dùng chung ở
+`rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
+cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46).

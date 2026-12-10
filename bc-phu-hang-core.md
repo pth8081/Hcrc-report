@@ -85,3 +85,14 @@ trên web VÀ xuất Excel/PDF (2 sheet), báo cáo hiện thêm 1 dòng
 3. Báo lại nếu số lệch nhiều so với file mẫu — các điểm GIẢ ĐỊNH (ngưỡng
    5, tồn ước tính thay vì đúng 14h thứ 6, doanh số kỳ W-1) có thể cần
    điều chỉnh.
+
+## Bản 12.46 — Bộ lọc "So sánh tuỳ chỉnh" (theo yêu cầu người dùng)
+
+Thêm 1 bộ lọc TUỲ CHỌN "So sánh tuỳ chỉnh (tuỳ chọn — để trống dùng mặc
+định)" — KHÔNG chọn thì báo cáo chạy ĐÚNG như trước (cột W-1 không đổi
+gì). CÓ chọn (điền khoảng ngày tự do) → tự thêm 2 cột mới "Doanh số kỳ so
+sánh"/"% so kỳ so sánh" ở CẢ 2 sheet Chi tiết/Recap ST, ĐẶT CẠNH cột
+W-1, tô màu xanh đậm hơn 1 chút, và thêm dòng giải thích vào periodLabel.
+Hạ tầng dùng chung ở `rp-server/lib/customComparisonHelper.js` (áp dụng
+đồng thời cho 8 báo cáo khác có so sánh kỳ cố định — xem VERSION.md bản
+12.46).

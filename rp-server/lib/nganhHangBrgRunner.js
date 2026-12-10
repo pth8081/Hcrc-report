@@ -83,6 +83,10 @@ const { assignSttIfPresent } = require('./reportCellFormat');
 const { loadLatestDimensionsForDomain } = require('./reportFactsHelpers');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
 const { formatDateVN } = require('./reportTitleDate');
+const {
+  getCustomComparisonRange, buildCustomComparisonColumns,
+  buildCustomComparisonGroup, appendCustomComparisonNote,
+} = require('./customComparisonHelper');
 
 // buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
 // cáo đều phải thể hiện khoảng thời gian") — `range` ở đây LUÔN có giá trị
@@ -625,12 +629,19 @@ function computeRowFields({ thucDat, lastYearThucDat, hasLastYear, m1ThucDat, ha
 // thị người dùng đã chọn ở bộ lọc riêng của khối đó — xem
 // runNganhHangBrgReport() nơi tính giá trị này. CHỈ áp dụng ở dòng Tổng
 // cộng, KHÔNG đụng từng dòng ngành hàng (đúng yêu cầu người dùng).
-function buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, nganhHangList, excludeHongHuy, overrideChiTieuTotal) {
+// customMap (bản 12.46, "So sánh tuỳ chỉnh") — CHỈ tính cho "Doanh thu —
+// Thực đạt Total" (KHÔNG nhân ra Bán lẻ/Bán buôn/Lãi gộp như M-1/Y-1 —
+// computeRowFields() đã có 20 tham số, mở rộng thêm 1 bộ tỷ lệ kênh nữa
+// cho 1 tính năng TUỲ CHỌN sẽ làm hàm khó đọc quá mức cần thiết; "Total"
+// là đủ để người xem so sánh nhanh) — tính RIÊNG ở đây, merge thẳng vào
+// row/totalFields, không đi qua computeRowFields().
+function buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, nganhHangList, excludeHongHuy, overrideChiTieuTotal, customMap) {
   const rows = [{ __isSectionHeader: true, __sectionLabel: section.headerLabel, __sectionColor: section.color }];
 
   const sums = {
     thucDat: { total: 0, banLe: 0, banBuon: 0 },
     lastYearThucDat: { total: 0, banLe: 0, banBuon: 0 }, hasLastYear: false,
+    customThucDatTotal: 0, hasCustom: false,
     // m1ThucDat/hasM1/m1GiaTriHongHuy/m1LaiGopGross/hasM1LaiGop (bản mới,
     // theo yêu cầu người dùng) — mirror HOÀN TOÀN các trường lastYear*
     // ngay trên/dưới, chỉ khác kỳ so sánh (M-1 thay vì Y-1).
@@ -648,6 +659,9 @@ function buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, ng
     const lastYear = lastYearMap.get(item.code);
     const m1 = m1Map.get(item.code);
     const target = targetMap.get(item.code);
+    const custom = customMap ? customMap.get(item.code) : null;
+    const hasCustom = custom?.measures?.DoanhThu != null;
+    const customThucDatTotal = custom?.measures?.DoanhThu || 0;
 
     const thucDat = {
       total: current?.measures?.DoanhThu || 0,
@@ -701,9 +715,12 @@ function buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, ng
     rows.push({
       maNganhHang: item.code,
       tenNganhHang: current?.dimensions?.TenNganhHang || lastYear?.dimensions?.TenNganhHang || item.name,
-      ...fields
+      ...fields,
+      thucDatSoSanh: hasCustom ? customThucDatTotal : null,
+      tySoSoSanh: hasCustom ? pctOrNull(thucDat.total, customThucDatTotal) : null
     });
 
+    if (hasCustom) { sums.hasCustom = true; sums.customThucDatTotal += customThucDatTotal; }
     sums.thucDat.total += thucDat.total; sums.thucDat.banLe += thucDat.banLe; sums.thucDat.banBuon += thucDat.banBuon;
     if (hasLastYear) {
       sums.hasLastYear = true;
@@ -769,6 +786,8 @@ function buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, ng
   rows.push({
     maNganhHang: null, tenNganhHang: section.totalLabel,
     ...totalFields,
+    thucDatSoSanh: sums.hasCustom ? sums.customThucDatTotal : null,
+    tySoSoSanh: sums.hasCustom ? pctOrNull(sums.thucDat.total, sums.customThucDatTotal) : null,
     __isSubtotal: true,
     __isGrandTotal: section.isGrandTotal
   });
@@ -811,6 +830,9 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
   // monthMinus1Range (bản mới, theo yêu cầu người dùng — "% so cùng M-1")
   // — xem chú thích đầy đủ ở shiftMonthMinus1().
   const monthMinus1Range = { from: shiftMonthMinus1(range.from), to: shiftMonthMinus1(range.to) };
+  // customRange (bản 12.46, "So sánh tuỳ chỉnh") — null nếu người xem
+  // KHÔNG chọn bộ lọc, báo cáo chạy ĐÚNG như trước.
+  const customRange = getCustomComparisonRange(filterValues);
 
   const fetchDomain = async (domain, dateRange) => {
     const blockDefinition = { domain, filters: [{ field: 'eventDate', type: 'dateRange' }] };
@@ -818,10 +840,11 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     return aggregateDailyRowsByEntity(raw, dateRange.to);
   };
 
-  const [currentRows, lastYearRows, m1Rows] = await Promise.all([
+  const [currentRows, lastYearRows, m1Rows, customRows] = await Promise.all([
     fetchDomain(DOANHTHU_DOMAIN, range),
     fetchDomain(DOANHTHU_DOMAIN, lastYearRange),
-    fetchDomain(DOANHTHU_DOMAIN, monthMinus1Range)
+    fetchDomain(DOANHTHU_DOMAIN, monthMinus1Range),
+    customRange ? fetchDomain(DOANHTHU_DOMAIN, customRange) : Promise.resolve([])
   ]);
 
   // loadNganhHangTargetsProportional (bản 10.1) THAY cho
@@ -851,7 +874,7 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
 
   const lflStkIds = new Set();
   const nsoStkIds = new Set();
-  for (const r of [...currentRows, ...lastYearRows, ...m1Rows]) {
+  for (const r of [...currentRows, ...lastYearRows, ...m1Rows, ...customRows]) {
     const stk = String(r.dimensions?.STK_ID ?? '').trim(); // xem chú thích .trim() ở groupByDeptId()
     if (!stk) continue;
     if (isNsoStk(stk)) nsoStkIds.add(stk); else lflStkIds.add(stk);
@@ -954,10 +977,18 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     const currentMap = groupByDeptId(currentRows, stkFilter);
     const lastYearMap = groupByDeptId(lastYearRows, stkFilter);
     const m1Map = groupByDeptId(m1Rows, stkFilter);
-    rows = rows.concat(buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, nganhHangToShow, excludeHongHuy, dailyStoreOverrideBySection[section.key]));
+    const customMap = customRange ? groupByDeptId(customRows, stkFilter) : null;
+    rows = rows.concat(buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, nganhHangToShow, excludeHongHuy, dailyStoreOverrideBySection[section.key], customMap));
   }
 
-  const columns = describeColumns(COLUMNS);
+  // customColumns/customGroup/customSuperGroup (bản 12.46, "So sánh tuỳ
+  // chỉnh") — CHỈ thêm khi customRange có giá trị; mirror cách "Giá trị
+  // hàng hỏng hủy" tự có 1 banner CẤP 1 riêng ở trên (groupLabels chỉ 1
+  // phần tử) để dải màu banner không bị hở.
+  const customColumns = customRange
+    ? buildCustomComparisonColumns({ valueKey: 'thucDatSoSanh', percentKey: 'tySoSoSanh', valueLabel: 'Doanh thu — Thực đạt (Total)' })
+    : [];
+  const columns = describeColumns([...COLUMNS, ...customColumns]);
   assignSttIfPresent(rows, columns);
 
   const warnings = [
@@ -967,13 +998,21 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     ...dailyStoreOverrideWarnings
   ];
 
+  const customGroup = customRange
+    ? buildCustomComparisonGroup({ keys: ['thucDatSoSanh', 'tySoSoSanh'], baseColor: 'blue' })
+    : null;
+  const columnGroups = customGroup ? [...COLUMN_GROUPS, customGroup] : COLUMN_GROUPS;
+  const columnSuperGroups = customGroup
+    ? [...COLUMN_SUPER_GROUPS, { label: customGroup.label, color: customGroup.color, groupLabels: [customGroup.label] }]
+    : COLUMN_SUPER_GROUPS;
+
   return {
     columns,
     rows,
-    columnGroups: COLUMN_GROUPS,
-    columnSuperGroups: COLUMN_SUPER_GROUPS,
+    columnGroups,
+    columnSuperGroups,
     warnings,
-    periodLabel: buildPeriodLabel(definition, range)
+    periodLabel: appendCustomComparisonNote(buildPeriodLabel(definition, range), customRange)
   };
 }
 

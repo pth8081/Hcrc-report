@@ -14,6 +14,41 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.46 — Bộ lọc "So sánh tuỳ chỉnh" cho 8 báo cáo đang so sánh kỳ cố định
+
+**Bối cảnh**: xem VERSION.md mục 12.46 — thêm bộ lọc tuỳ chọn cho phép
+chọn khoảng ngày so sánh tự do thay vì chỉ có W-1/M-1/Y-1/LFL cố định,
+cho 8 báo cáo đã rà soát (CHƯA áp dụng 4 báo cáo "Doanh thu cuối ngày").
+
+**KHÔNG đổi schema** — chỉ thêm `rp-server/lib/customComparisonHelper.js`
+(file mới) + sửa logic/filters trong các file `.js` đã có.
+**KHÔNG cần sửa frontend** (`rp-user`/`etl-admin`) — không có file `.jsx`
+nào thay đổi.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy** (mở bất kỳ 1-2 trong 8 báo cáo sau, để trống bộ
+lọc mới trước, rồi điền thử sau):
+- Theo dõi doanh thu MTD theo kế hoạch
+- Doanh thu theo ngành hàng (HCRC/LDTD)
+- Doanh thu ngành hàng theo MTD
+- Báo cáo kinh doanh theo tuần
+- Báo cáo khách hàng theo tuần
+- Báo cáo Push Sale
+- Báo cáo chân dung khách hàng (sheet Tổng hợp/Hạng-X)
+- Phủ hàng Core (Chi tiết/Recap ST)
+
+1. Mở báo cáo, chưa chọn bộ lọc "So sánh tuỳ chỉnh" — số liệu/cột PHẢI
+   giống hệt trước khi deploy (không đổi gì).
+2. Điền bộ lọc "So sánh tuỳ chỉnh" (vd khoảng 10 ngày tháng trước) — bấm
+   "Lọc" lại — PHẢI thấy xuất hiện thêm 2 cột mới (giá trị kỳ so sánh +
+   % so kỳ so sánh), màu header đậm hơn 1 chút so với cột liền kề, và
+   dòng mô tả kỳ (dưới tiêu đề) có thêm "Đã thêm cột so sánh theo yêu
+   cầu: ...".
+3. Xuất Excel/PDF — màu cột mới + dòng mô tả phải hiện ĐÚNG như trên web.
+
 ## 12.45 — Push Sale: thêm tên chiến dịch vào tiêu đề; Chân dung khách hàng: sửa lỗi THẬT thiếu khoảng thời gian trên file Excel xuất ra + thêm tiêu chí xếp hạng
 
 **Bối cảnh**: xem VERSION.md mục 12.45 — rà soát toàn bộ báo cáo theo yêu

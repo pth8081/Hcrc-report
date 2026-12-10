@@ -122,3 +122,15 @@ copy nhầm từ domain "theo ngành hàng gốc/LDTD" — domain đó MỚI th�
 note ngược với tên domain. Đã sửa `buildGenericTemplate()` (xem
 `etl/lib/salesTargetsImport.js`) — note giờ đúng "điền ĐỦ CẢ MaSieuThi
 VÀ MaNganhHang".
+
+## Bản 12.46 — Bộ lọc "So sánh tuỳ chỉnh" (theo yêu cầu người dùng)
+
+Thêm 1 bộ lọc TUỲ CHỌN "So sánh tuỳ chỉnh (tuỳ chọn — để trống dùng mặc
+định)" — KHÔNG chọn thì báo cáo chạy ĐÚNG như trước (cột "(M-1)"/"(Y-1)"
+không đổi gì). CÓ chọn (điền khoảng ngày tự do, độ dài KHÔNG cần bằng
+khoảng ngày MTD đang xem) → tự thêm 2 cột mới "Thực đạt kỳ so sánh"/"%
+so kỳ so sánh" ĐẶT CẠNH nhóm cột so sánh cố định, tô màu xanh đậm hơn 1
+chút, và thêm dòng giải thích vào periodLabel. Hạ tầng dùng chung ở
+`rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
+cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46) — CHƯA áp
+dụng cho 4 báo cáo "Doanh thu cuối ngày" (domain nhạy cảm, làm đợt sau).

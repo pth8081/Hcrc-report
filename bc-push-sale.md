@@ -203,3 +203,16 @@ Nút "Xuất Excel (tất cả sheet)" phải ra 1 file `.xlsx` có ĐỦ 2 shee
 - Đối chiếu Thực đạt đã lọc với truy vấn trực tiếp (thêm `AND StkId IN (<các
   mã kho THẬT của Mã Điểm "001", xem "Ánh xạ Điểm - STK_ID">)` vào câu SQL
   ở trên).
+
+## Bản 12.46 — Bộ lọc "So sánh tuỳ chỉnh" (theo yêu cầu người dùng)
+
+Thêm 1 bộ lọc TUỲ CHỌN "So sánh tuỳ chỉnh (tuỳ chọn — để trống dùng mặc
+định)" — KHÔNG chọn thì báo cáo chạy ĐÚNG như trước (3 kỳ M/M-1/Y-1 cố
+định không đổi gì). CÓ chọn (điền khoảng ngày tự do) → tự thêm 2 cột mới
+"Doanh số kỳ so sánh"/"% so kỳ so sánh" (chỉ áp dụng cho Doanh số thực
+đạt, không nhân bản cho Lợi nhuận/SL) ở CẢ 2 sheet Recap/Theo mã hàng,
+ĐẶT CẠNH nhóm cột so sánh cố định, tô màu xanh đậm hơn 1 chút, và thêm
+dòng giải thích vào periodLabel (giữ nguyên `displayTitle` tên chiến
+dịch, bản 12.45). Hạ tầng dùng chung ở
+`rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
+cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46).

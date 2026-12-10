@@ -21,6 +21,7 @@ require('dotenv').config();
 const { sql, getPool } = require('../db');
 const { TRANSACTION_DOMAIN } = require('../lib/customerProfileCore');
 const { CUSTOMER_PROFILE_DEFAULT_SHEET, SO_SANH_REVENUE_FIELDS } = require('../lib/customerProfileRunner');
+const { CUSTOM_COMPARISON_FILTER_DEF } = require('../lib/customComparisonHelper');
 
 const SOURCE_TYPE = 'khachHangChanDung';
 const REPORT_ID = 'bc-chan-dung-khach-hang';
@@ -38,7 +39,14 @@ const FILTERS = [
   // pushSale — xem routes/reports.js) — KHÔNG khai `default` cũng ĐƯỢC:
   // lib/customerProfileRunner.js tự rơi về 'chiTiet' nếu filterValues.sheet
   // trống.
-  { field: 'sheet', type: 'select', label: 'Chọn sheet', default: CUSTOMER_PROFILE_DEFAULT_SHEET, optionsSource: { customerProfileSheets: true } }
+  { field: 'sheet', type: 'select', label: 'Chọn sheet', default: CUSTOMER_PROFILE_DEFAULT_SHEET, optionsSource: { customerProfileSheets: true } },
+  // CUSTOM_COMPARISON_FILTER_DEF (bản 12.46, "So sánh tuỳ chỉnh" — xem
+  // lib/customComparisonHelper.js) — CHỈ sheet "Tổng hợp"/"Hạng-X" dùng
+  // (lib/customerProfileRunner.js), vẫn hiện trên sheet "Chi tiết"/"So
+  // sánh Thẻ/App/Vãng lai" vì `filters` dùng CHUNG cho mọi sheet của báo
+  // cáo này (không có cơ chế filter riêng theo từng sheet) — vô hại, chỉ
+  // không có tác dụng ở 2 sheet đó.
+  CUSTOM_COMPARISON_FILTER_DEF
 ];
 
 // visualizationBySheet (bản 12.34, theo yêu cầu người dùng — "có biểu đồ

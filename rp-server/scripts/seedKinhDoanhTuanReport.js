@@ -20,6 +20,7 @@
 //   node scripts/seedKinhDoanhTuanReport.js [menuCode]
 require('dotenv').config();
 const { sql, getPool } = require('../db');
+const { CUSTOM_COMPARISON_FILTER_DEF } = require('../lib/customComparisonHelper');
 
 const SOURCE_TYPE = 'kinhDoanhTuan';
 const REPORT_ID = 'bc-kinh-doanh-theo-tuan';
@@ -37,7 +38,13 @@ const DOMAIN = 'doanhthu_the_chinhanh';
 // Để trống (hoặc thiếu 1 trong 2 ô) -> dùng "eventDate" như cũ.
 const FILTERS = [
   { field: 'eventDate', type: 'date', label: 'Ngày trong tuần muốn xem' },
-  { field: 'customRange', type: 'dateRange', label: 'Hoặc chọn khoảng ngày cộng dồn (tuỳ chọn)' }
+  { field: 'customRange', type: 'dateRange', label: 'Hoặc chọn khoảng ngày cộng dồn (tuỳ chọn)' },
+  // CUSTOM_COMPARISON_FILTER_DEF (bản 12.46, "So sánh tuỳ chỉnh" — xem
+  // lib/customComparisonHelper.js) — KHÁC HẲN filter `customRange` ở trên
+  // (field riêng `soSanhTuyChinh`, không ảnh hưởng cách tính W/W-1) — thêm
+  // 2 cột so sánh MỚI cho "Doanh số TOTAL" khi có chọn, không chọn thì báo
+  // cáo chạy như cũ.
+  CUSTOM_COMPARISON_FILTER_DEF
 ];
 
 function buildDefinition() {

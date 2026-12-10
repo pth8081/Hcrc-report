@@ -49,6 +49,10 @@ const { loadDiemStkMapping, remapRowsToDiem } = require('./diemStkMapping');
 const { fetchRawRows, bucketByDay, rowsInRange, vietnamTodayISO, divOrNull } = require('./doanhThuTongHopHcrcRunner');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
+const {
+  getCustomComparisonRange, buildCustomComparisonColumns,
+  buildCustomComparisonGroup, appendCustomComparisonNote,
+} = require('./customComparisonHelper');
 
 const DOMAIN = 'doanhthu_the_chinhanh';
 const MEASURE_KEYS = ['SoBillTotal', 'SoBillThe', 'DoanhSoTotal', 'DoanhSoThe'];
@@ -109,7 +113,15 @@ function remapToMaDiem(byStk, diemMapping, useCu) {
 // dùng xuyên suốt cho cả dòng dữ liệu LẪN dòng "TỔNG <nhóm>" (subtotal cộng
 // dồn đúng các trường thô này rồi tính lại derived — KHÔNG cộng trung bình
 // cộng các tỉ lệ/AOV đã tính sẵn của từng dòng, tránh sai số học).
-function buildRaw(w, w1, mtd, mtd1) {
+// soSanh (bản 12.46, "So sánh tuỳ chỉnh" — THAM SỐ THỨ 5, TUỲ CHỌN, mặc
+// định {} khi không chọn bộ lọc) — CHỈ cộng thêm field thô
+// `dsTotalSoSanh` (Doanh số TOTAL của khoảng ngày người dùng tự chọn) vào
+// HỆ RAW_KEYS sẵn có — nhờ vậy sumRaw()/buildSubtotalRow() TỰ ĐỘNG cộng
+// dồn đúng cho dòng "TỔNG <nhóm>"/"Tổng cộng" mà KHÔNG cần sửa riêng 2 hàm
+// đó (kiến trúc raw/derived dùng chung sẵn có của file này). KHÔNG làm đủ
+// cho cả 6 biến thể (Bill/AOV/Qua thẻ) — chỉ 1 chỉ số CHÍNH "Doanh số
+// TOTAL", theo đúng phạm vi đã thống nhất (tránh bảng quá rộng).
+function buildRaw(w, w1, mtd, mtd1, soSanh = {}) {
   return {
     dsTotalW: w.DoanhSoTotal || 0, billTotalW: w.SoBillTotal || 0,
     dsTheW: w.DoanhSoThe || 0, billTheW: w.SoBillThe || 0,
@@ -118,7 +130,8 @@ function buildRaw(w, w1, mtd, mtd1) {
     dsTotalMtd: mtd.DoanhSoTotal || 0, billTotalMtd: mtd.SoBillTotal || 0,
     dsTheMtd: mtd.DoanhSoThe || 0, billTheMtd: mtd.SoBillThe || 0,
     dsTotalMtd1: mtd1.DoanhSoTotal || 0, billTotalMtd1: mtd1.SoBillTotal || 0,
-    dsTheMtd1: mtd1.DoanhSoThe || 0, billTheMtd1: mtd1.SoBillThe || 0
+    dsTheMtd1: mtd1.DoanhSoThe || 0, billTheMtd1: mtd1.SoBillThe || 0,
+    dsTotalSoSanh: soSanh.DoanhSoTotal || 0
   };
 }
 
@@ -126,7 +139,8 @@ const RAW_KEYS = [
   'dsTotalW', 'billTotalW', 'dsTheW', 'billTheW',
   'dsTotalW1', 'billTotalW1', 'dsTheW1', 'billTheW1',
   'dsTotalMtd', 'billTotalMtd', 'dsTheMtd', 'billTheMtd',
-  'dsTotalMtd1', 'billTotalMtd1', 'dsTheMtd1', 'billTheMtd1'
+  'dsTotalMtd1', 'billTotalMtd1', 'dsTheMtd1', 'billTheMtd1',
+  'dsTotalSoSanh'
 ];
 
 function sumRaw(rows) {
@@ -154,6 +168,10 @@ function computeDerived(raw) {
 
     dsTotalRateW: ratePct(raw.dsTotalW, raw.dsTotalW1),
     dsTotalRateMtd: ratePct(raw.dsTotalMtd, raw.dsTotalMtd1),
+    // dsTotalRateSoSanh (bản 12.46) — so Doanh số TOTAL của "W" (kỳ đang
+    // xem) với kỳ so sánh tuỳ chỉnh đã chọn, KHÔNG so với W-1/MTD-1 (2 cột
+    // đó vẫn giữ nguyên, đây là cột THÊM, không thay thế).
+    dsTotalRateSoSanh: ratePct(raw.dsTotalW, raw.dsTotalSoSanh),
     billTotalRateW: ratePct(raw.billTotalW, raw.billTotalW1),
     billTotalRateMtd: ratePct(raw.billTotalMtd, raw.billTotalMtd1),
     aovTotalRateW: ratePct(aovTotalW, aovTotalW1),
@@ -177,7 +195,11 @@ const ROMAN = ['I', 'II', 'III'];
 // số lượng KHÔNG khai `format` gì cả, rơi về định dạng số mặc định
 // (`#,##0`, xem exportExcel.js) — KHÔNG có format 'currency' nào trong hệ
 // thống, không tự đặt ra giá trị mới ở đây.
-function buildColumns() {
+// includeComparison (bản 12.46, "So sánh tuỳ chỉnh") — TUỲ CHỌN, mặc định
+// false (describeColumns() gọi KHÔNG tham số ở nơi khác vẫn giữ hành vi
+// CŨ) — CHỈ `true` khi người xem CÓ chọn bộ lọc, thêm đúng 2 cột MỚI vào
+// CUỐI (sau nhóm "AOV QUA THẺ"), KHÔNG chen vào giữa các nhóm cũ.
+function buildColumns(includeComparison = false) {
   const metricCols = (prefix) => [
     { key: `${prefix}W`, label: 'W' },
     { key: `${prefix}W1`, label: 'W-1' },
@@ -186,6 +208,9 @@ function buildColumns() {
     { key: `${prefix}Mtd1`, label: 'MTD-1' },
     { key: `${prefix}RateMtd`, label: 'Tỷ lệ MTD/MTD-1', format: 'percent' }
   ];
+  const comparisonCols = includeComparison
+    ? buildCustomComparisonColumns({ valueKey: 'dsTotalSoSanh', percentKey: 'dsTotalRateSoSanh', valueLabel: 'Doanh số TOTAL' })
+    : [];
   return [
     { key: 'stt', label: 'TT' },
     { key: 'maDiem', label: 'MĐ' },
@@ -199,13 +224,14 @@ function buildColumns() {
     ...metricCols('aovTotal'),
     ...metricCols('dsThe'),
     ...metricCols('billThe'),
-    ...metricCols('aovThe')
+    ...metricCols('aovThe'),
+    ...comparisonCols
   ];
 }
 
-function buildColumnGroups() {
+function buildColumnGroups(includeComparison = false) {
   const keysFor = (prefix) => [`${prefix}W`, `${prefix}W1`, `${prefix}RateW`, `${prefix}Mtd`, `${prefix}Mtd1`, `${prefix}RateMtd`];
-  return [
+  const groups = [
     { label: 'DOANH SỐ TOTAL', color: 'green', keys: keysFor('dsTotal') },
     { label: 'SỐ BILL TOTAL', color: 'blue', keys: keysFor('billTotal') },
     { label: 'AOV TOTAL', color: 'orange', keys: keysFor('aovTotal') },
@@ -213,6 +239,10 @@ function buildColumnGroups() {
     { label: 'SỐ BILL QUA THẺ', color: 'purple', keys: keysFor('billThe') },
     { label: 'AOV QUA THẺ', color: 'yellow', keys: keysFor('aovThe') }
   ];
+  if (includeComparison) {
+    groups.push(buildCustomComparisonGroup({ keys: ['dsTotalSoSanh', 'dsTotalRateSoSanh'], baseColor: 'green' }));
+  }
+  return groups;
 }
 
 function groupRowsByChain(rows) {
@@ -277,12 +307,21 @@ async function runKinhDoanhTuanReport(definition, filterValues) {
   }
   const mtdFrom = firstOfMonth(anchor), mtdTo = anchor;
   const mtd1To = yearAgo(wTo), mtd1From = firstOfMonth(mtd1To);
+  // comparisonRange (bản 12.46, "So sánh tuỳ chỉnh" — xem
+  // lib/customComparisonHelper.js) — ĐẶT TÊN KHÁC `customRange` ở trên
+  // (field lọc riêng `soSanhTuyChinh`, KHÔNG liên quan tới
+  // `filterValues.customRange` đã có từ trước dùng để đổi khoảng W/W-1) —
+  // null nếu người xem không chọn, báo cáo chạy như cũ.
+  const comparisonRange = getCustomComparisonRange(filterValues);
 
   // periodLabel (bản 11.35) — hiển thị ĐÚNG khoảng ngày thật của W/W-1 (7
   // ngày hoặc khoảng tuỳ chỉnh, KHÔNG phải ngày neo đơn lẻ) — xem
   // rp-server/lib/reportTitleDate.js không áp dụng được cho báo cáo này
   // (field lọc "eventDate" chỉ là 1 NGÀY NEO, không phải khoảng thật).
-  const periodLabel = `Tuần này (W): ${formatDateVN(wFrom)} – ${formatDateVN(wTo)} · Tuần trước (W-1): ${formatDateVN(w1From)} – ${formatDateVN(w1To)}`;
+  const periodLabel = appendCustomComparisonNote(
+    `Tuần này (W): ${formatDateVN(wFrom)} – ${formatDateVN(wTo)} · Tuần trước (W-1): ${formatDateVN(w1From)} – ${formatDateVN(w1To)}`,
+    comparisonRange,
+  );
 
   const dwhPool = await getPool('DWH');
   const diemMapping = await loadDiemStkMapping();
@@ -291,19 +330,26 @@ async function runKinhDoanhTuanReport(definition, filterValues) {
   // RIÊNG cho khoảng NĂM TRƯỚC (MTD-1) — 2 khoảng này ở 2 năm khác nhau,
   // KHÔNG gộp chung bucket được (mirror cách doanhThuTongHopHcrcRunner.js
   // xử lý "fetch 1 lần rồi cắt lại trong bộ nhớ" cho PHẦN NĂM NAY, nhưng
-  // cần fetch RIÊNG cho năm trước).
+  // cần fetch RIÊNG cho năm trước). Lượt fetch thứ 3 (comparisonRange) —
+  // khoảng ngày TUỲ Ý người dùng chọn, có thể rơi vào năm/tháng bất kỳ
+  // không phủ bởi 2 khoảng trên — LUÔN fetch riêng, không cố gộp.
   const currentFrom = w1From < mtdFrom ? w1From : mtdFrom;
-  const [currentRawRows, priorYearRawRows] = await Promise.all([
+  const [currentRawRows, priorYearRawRows, comparisonRawRows] = await Promise.all([
     fetchRawRows(dwhPool, DOMAIN, currentFrom, wTo),
-    fetchRawRows(dwhPool, DOMAIN, mtd1From, mtd1To)
+    fetchRawRows(dwhPool, DOMAIN, mtd1From, mtd1To),
+    comparisonRange ? fetchRawRows(dwhPool, DOMAIN, comparisonRange.from, comparisonRange.to) : Promise.resolve([])
   ]);
   const currentByDay = bucketByDay(currentRawRows);
   const priorByDay = bucketByDay(priorYearRawRows);
+  const comparisonByDay = bucketByDay(comparisonRawRows);
 
   const wByMaDiem = remapToMaDiem(sumByStk(rowsInRange(currentByDay, wFrom, wTo)), diemMapping, false);
   const w1ByMaDiem = remapToMaDiem(sumByStk(rowsInRange(currentByDay, w1From, w1To)), diemMapping, false);
   const mtdByMaDiem = remapToMaDiem(sumByStk(rowsInRange(currentByDay, mtdFrom, mtdTo)), diemMapping, false);
   const mtd1ByMaDiem = remapToMaDiem(sumByStk(rowsInRange(priorByDay, mtd1From, mtd1To)), diemMapping, true);
+  const soSanhByMaDiem = comparisonRange
+    ? remapToMaDiem(sumByStk(rowsInRange(comparisonByDay, comparisonRange.from, comparisonRange.to)), diemMapping, false)
+    : new Map();
 
   // __storeScope (bản 8.51) — mirror ĐÚNG cách lib/doanhThuTongHopHcrcRunner.js
   // áp dụng (entityCode = mã Điểm chuẩn, không qua BU_ID/STK_ID thô).
@@ -321,7 +367,8 @@ async function runKinhDoanhTuanReport(definition, filterValues) {
     const w1 = w1ByMaDiem.get(maDiem) || {};
     const mtd = mtdByMaDiem.get(maDiem) || {};
     const mtd1 = mtd1ByMaDiem.get(maDiem) || {};
-    const raw = buildRaw(w, w1, mtd, mtd1);
+    const soSanh = soSanhByMaDiem.get(maDiem) || {};
+    const raw = buildRaw(w, w1, mtd, mtd1, soSanh);
     const derived = computeDerived(raw);
 
     storeRows.push({
@@ -336,14 +383,14 @@ async function runKinhDoanhTuanReport(definition, filterValues) {
     });
   }
 
-  const columns = describeColumns(buildColumns());
+  const columns = describeColumns(buildColumns(!!comparisonRange));
   const groupedRows = buildGroupedRows(storeRows);
   assignSttIfPresent(groupedRows, columns);
 
   return {
     columns,
     rows: groupedRows,
-    columnGroups: buildColumnGroups(),
+    columnGroups: buildColumnGroups(!!comparisonRange),
     columnSuperGroups: null,
     periodLabel
   };

@@ -271,7 +271,12 @@ function sumPlanField(planRows, field) {
 // thần mỗi lib/brgPost*Runner.js tự gọi loadCampaignData() riêng).
 // storeFilter (bản 12.23) — mảng Mã Điểm (rỗng/undefined = cả chuỗi, KHÔNG
 // đổi hành vi cũ) — xem chú thích đầy đủ ở đầu file.
-async function loadPushSaleData(campaignId, from, to, storeFilter) {
+// customRange (bản 12.46, "So sánh tuỳ chỉnh" — xem
+// lib/customComparisonHelper.js) — {from,to} TUỲ CHỌN, null nếu người xem
+// KHÔNG chọn bộ lọc. CÓ giá trị -> fetch THÊM 1 kỳ "Doanh số thực đạt" ở
+// ĐÚNG khoảng ngày này (cùng domain/cách lọc store với M/M-1/Y-1), KHÔNG
+// fetch gì thêm nếu null (tránh tốn query khi không dùng).
+async function loadPushSaleData(campaignId, from, to, storeFilter, customRange = null) {
   const dwhPool = await getPool('DWH');
   const campaign = await loadCampaign(dwhPool, campaignId);
   if (!campaign) throw new Error(`Không tìm thấy chiến dịch Push Sale Id=${campaignId}`);
@@ -305,17 +310,19 @@ async function loadPushSaleData(campaignId, from, to, storeFilter) {
     return stkIdCache.get(key);
   }
 
-  const actualM = new Map(), actualM1 = new Map(), actualN1 = new Map();
+  const actualM = new Map(), actualM1 = new Map(), actualN1 = new Map(), actualCustom = new Map();
   for (const group of groups.values()) {
     const stkIds = await resolveStkIds(group.actualMaDiem);
-    const [m, m1, n1] = await Promise.all([
+    const [m, m1, n1, custom] = await Promise.all([
       fetchActuals(dwhPool, group.maHangs, periods.m.from, periods.m.to, stkIds),
       fetchActuals(dwhPool, group.maHangs, periods.m1.from, periods.m1.to, stkIds),
-      fetchActuals(dwhPool, group.maHangs, periods.n1.from, periods.n1.to, stkIds)
+      fetchActuals(dwhPool, group.maHangs, periods.n1.from, periods.n1.to, stkIds),
+      customRange ? fetchActuals(dwhPool, group.maHangs, customRange.from, customRange.to, stkIds) : Promise.resolve(new Map())
     ]);
     for (const [k, v] of m) actualM.set(k, v);
     for (const [k, v] of m1) actualM1.set(k, v);
     for (const [k, v] of n1) actualN1.set(k, v);
+    for (const [k, v] of custom) actualCustom.set(k, v);
   }
 
   const skuRows = plans.map(p => {
@@ -323,6 +330,11 @@ async function loadPushSaleData(campaignId, from, to, storeFilter) {
     const m = actualM.get(p.maHang) || emptyActual();
     const m1 = actualM1.get(p.maHang) || emptyActual();
     const n1 = actualN1.get(p.maHang) || emptyActual();
+    // doanhThuSoSanh (bản 12.46, "So sánh tuỳ chỉnh") — CHỈ Doanh số (không
+    // nhân bản Số lượng/Lợi nhuận — theo đúng phạm vi đã chốt, 1 cặp chỉ số
+    // chính/sheet) — `null` khi KHÔNG chọn customRange (khác 0 — tránh hiểu
+    // nhầm "kỳ so sánh ra đúng 0đ" khi thực ra chưa bật tính năng).
+    const custom = customRange ? (actualCustom.get(p.maHang) || emptyActual()) : null;
     return {
       maHang: p.maHang, skuName: sku.skuName,
       soLuongKeHoach: sumPlanField(p.planRows, 'soLuongKeHoach'),
@@ -334,7 +346,8 @@ async function loadPushSaleData(campaignId, from, to, storeFilter) {
       tenNganhHang: m.tenNganhHang || m1.tenNganhHang || n1.tenNganhHang || '(Chưa xác định)',
       soLuongM: m.qty, doanhThuM: m.revenue, loiNhuanM: m.profit,
       soLuongM1: m1.qty, doanhThuM1: m1.revenue, loiNhuanM1: m1.profit,
-      soLuongN1: n1.qty, doanhThuN1: n1.revenue, loiNhuanN1: n1.profit
+      soLuongN1: n1.qty, doanhThuN1: n1.revenue, loiNhuanN1: n1.profit,
+      doanhThuSoSanh: custom ? custom.revenue : null
     };
   });
 

@@ -26,6 +26,7 @@
 //   node scripts/seedDoanhThuNganhHangMtdKeHoachReport.js [menuCode]
 require('dotenv').config();
 const { sql, getPool } = require('../db');
+const { CUSTOM_COMPARISON_FILTER_DEF } = require('../lib/customComparisonHelper');
 
 const REPORT_ID = 'bc-doanhthu-nganhhang-mtd';
 const TITLE = 'Doanh thu ngành hàng theo MTD';
@@ -37,7 +38,10 @@ function buildDefinition() {
     exportTitle: TITLE,
     exportFileCode: 'doanhthu-nganhhang-mtd',
     filters: [
-      { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày (bỏ trống = đầu tháng hiện tại → hôm nay)' }
+      { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày (bỏ trống = đầu tháng hiện tại → hôm nay)' },
+      // CUSTOM_COMPARISON_FILTER_DEF (bản 12.46, "So sánh tuỳ chỉnh" — xem
+      // lib/customComparisonHelper.js).
+      CUSTOM_COMPARISON_FILTER_DEF
     ]
   };
 }

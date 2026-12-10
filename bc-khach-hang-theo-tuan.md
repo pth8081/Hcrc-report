@@ -125,3 +125,17 @@ Bấm "Xuất Excel", mở file tải về — phải thấy ĐỦ 2 sheet ("Bá
 "TỔNG Mart"/"TỔNG Mini Mart" ở sheet "Báo cáo", chữ tiếng Việt hiển thị
 đúng (không ô vuông/dấu hỏi — nếu lỗi font, kiểm tra lại bước 2 ở mục 3
 đã `npm install` đủ gói `@napi-rs/canvas` chưa).
+
+## Bản 12.46 — Bộ lọc "So sánh tuỳ chỉnh" (theo yêu cầu người dùng)
+
+Thêm 1 bộ lọc TUỲ CHỌN "So sánh tuỳ chỉnh (tuỳ chọn — để trống dùng mặc
+định)" — KHÔNG chọn thì báo cáo chạy ĐÚNG như trước (cột W-1/LFL không
+đổi gì). CÓ chọn (điền khoảng ngày tự do) → tự thêm 2 cột mới "Doanh số
+kỳ so sánh"/"% so kỳ so sánh" (chỉ áp dụng cho Doanh số, không nhân bản
+cho Số Bill/AOV) ĐẶT CẠNH nhóm cột so sánh cố định, tô màu đậm hơn 1
+chút, và thêm dòng giải thích vào periodLabel. Field đọc bộ lọc đặt tên
+`comparisonRange` (KHÁC field `customRange` đã có sẵn từ trước — field
+đó là 1 cơ chế KHÁC, override độ dài cửa sổ W/W-1, không liên quan).
+Hạ tầng dùng chung ở `rp-server/lib/customComparisonHelper.js` (áp dụng
+đồng thời cho 8 báo cáo khác có so sánh kỳ cố định — xem VERSION.md bản
+12.46).

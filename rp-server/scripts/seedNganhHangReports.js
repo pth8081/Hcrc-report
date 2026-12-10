@@ -27,6 +27,7 @@
 //   node scripts/seedNganhHangReports.js [menuCode]
 require('dotenv').config();
 const { sql, getPool } = require('../db');
+const { CUSTOM_COMPARISON_FILTER_DEF } = require('../lib/customComparisonHelper');
 
 const EXPORT_TITLE_DOANH_THU = 'Hệ thống siêu thị BRGMART - Báo cáo doanh thu theo ngành hàng ngày {ngayBaoCao}';
 const EXPORT_TITLE_NHAP_HANG = 'Hệ thống siêu thị BRGMART - Báo cáo nhập hàng theo ngành hàng ngày {ngayBaoCao}';
@@ -75,7 +76,12 @@ function buildNganhHangBrgDefinition({ title, exportFileCode, exportTitle, domai
           { value: '', label: 'Có trừ (mặc định)' },
           { value: '1', label: 'Không trừ (bỏ hàng hỏng hủy khỏi Lãi gộp)' }
         ]
-      }
+      },
+      // CUSTOM_COMPARISON_FILTER_DEF (bản 12.46, "So sánh tuỳ chỉnh" — xem
+      // lib/customComparisonHelper.js) — KHÔNG chọn thì báo cáo chạy như
+      // cũ, chọn thì runner tự thêm cột "Doanh thu — Thực đạt (Total) kỳ
+      // so sánh"/"% so kỳ so sánh".
+      CUSTOM_COMPARISON_FILTER_DEF
     ]
   };
 }

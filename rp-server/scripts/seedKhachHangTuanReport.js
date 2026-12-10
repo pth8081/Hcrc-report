@@ -16,6 +16,7 @@
 //   node scripts/seedKhachHangTuanReport.js [menuCode]
 require('dotenv').config();
 const { sql, getPool } = require('../db');
+const { CUSTOM_COMPARISON_FILTER_DEF } = require('../lib/customComparisonHelper');
 
 const SOURCE_TYPE = 'khachHangTuan';
 const REPORT_ID = 'bc-khach-hang-theo-tuan';
@@ -27,9 +28,14 @@ const DOMAIN = 'doanhthu_the_chinhanh';
 //
 // customRange (bản 11.25, theo yêu cầu người dùng) — mirror ĐÚNG
 // "Báo cáo kinh doanh theo tuần", xem seedKinhDoanhTuanReport.js.
+// CUSTOM_COMPARISON_FILTER_DEF (bản 12.46, "So sánh tuỳ chỉnh" — xem
+// lib/customComparisonHelper.js) — field `soSanhTuyChinh`, KHÁC HẲN field
+// `customRange` ở trên (2 khái niệm độc lập, xem chú thích trong
+// lib/khachHangTuanRunner.js:runKhachHangTuanReport()).
 const FILTERS = [
   { field: 'eventDate', type: 'date', label: 'Ngày trong tuần muốn xem' },
-  { field: 'customRange', type: 'dateRange', label: 'Hoặc chọn khoảng ngày cộng dồn (tuỳ chọn)' }
+  { field: 'customRange', type: 'dateRange', label: 'Hoặc chọn khoảng ngày cộng dồn (tuỳ chọn)' },
+  CUSTOM_COMPARISON_FILTER_DEF
 ];
 
 function buildDefinition() {

@@ -60,6 +60,10 @@ const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeR
 const { loadCoreItemListByKho, getLastLoadError } = require('./coreItemList');
 const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
+const {
+  getCustomComparisonRange, buildCustomComparisonColumns,
+  buildCustomComparisonGroup, appendCustomComparisonNote,
+} = require('./customComparisonHelper');
 
 const STOCK_DOMAIN = 'tonkho_sku';
 const TODAY_SALES_DOMAIN = 'banhang_sku';
@@ -103,6 +107,10 @@ async function computeCoreData(filterValues) {
   const wTo = anchor;
   const w1From = addDays(anchor, -13);
   const w1To = addDays(anchor, -7);
+  // customRange (bản 12.46, "So sánh tuỳ chỉnh" — xem
+  // lib/customComparisonHelper.js) — null nếu người xem KHÔNG chọn bộ lọc,
+  // báo cáo chạy ĐÚNG như trước.
+  const customRange = getCustomComparisonRange(filterValues);
 
   const coreByKho = await loadCoreItemListByKho('MART');
   if (!coreByKho.size) {
@@ -110,7 +118,7 @@ async function computeCoreData(filterValues) {
     const warning = loadErr
       ? `KHÔNG đọc được danh sách hàng Core (lỗi kết nối CSDL riêng cho báo cáo này — "${loadErr.message}").`
       : 'Chưa có danh sách hàng Core cho MART — vào "Danh sách hàng Core" (etl-admin) để upload.';
-    return { candidates: [], warnings: [warning], wFrom, wTo, w1From, w1To };
+    return { candidates: [], warnings: [warning], wFrom, wTo, w1From, w1To, customRange };
   }
 
   // SỬA LỖI HIỆU NĂNG THẬT (bản 11.55, theo báo cáo người dùng — "Phủ hàng
@@ -142,17 +150,20 @@ async function computeCoreData(filterValues) {
     return {
       candidates: [], coreByKho,
       warnings: [`Danh mục Core (MART) có ${[...coreByKho.values()].reduce((s, m) => s + m.size, 0)} mã hàng, nhưng KHÔNG mã nào khớp dữ liệu tồn kho đã đồng bộ (domain "${STOCK_DOMAIN}") — kiểm tra lại mã kho/mã hàng trong "Danh sách hàng Core" có khớp CHÍNH XÁC với dữ liệu DSMART đã đồng bộ không.`],
-      wFrom, wTo, w1From, w1To
+      wFrom, wTo, w1From, w1To, customRange
     };
   }
   const entityCodes = candidates.map(c => c.entityCode);
   const today = todayUTC();
 
-  const [yesterdayStockByEntity, todaySalesByEntity, wSums, w1Sums, diemMapping] = await Promise.all([
+  const [yesterdayStockByEntity, todaySalesByEntity, wSums, w1Sums, customSums, diemMapping] = await Promise.all([
     loadLatestMeasureBefore(pool, STOCK_DOMAIN, entityCodes, 'SoLuongTon', today),
     loadSumOnDate(pool, TODAY_SALES_DOMAIN, entityCodes, 'SoLuongBan', today),
     loadSumOverRange(pool, SALES_DETAIL_DOMAIN, entityCodes, ['SoLuongBan', 'DoanhThu'], wFrom, wTo),
     loadSumOverRange(pool, SALES_DETAIL_DOMAIN, entityCodes, ['SoLuongBan', 'DoanhThu'], w1From, w1To),
+    customRange
+      ? loadSumOverRange(pool, SALES_DETAIL_DOMAIN, entityCodes, ['SoLuongBan', 'DoanhThu'], customRange.from, customRange.to)
+      : Promise.resolve(new Map()),
     loadDiemStkMapping()
   ]);
   const stkLookup = buildStkIdLookup(diemMapping);
@@ -163,6 +174,8 @@ async function computeCoreData(filterValues) {
     const tonKho = (yesterdayStock === undefined || yesterdayStock === null) ? null : (yesterdayStock - todaySales);
     const w = wSums.get(c.entityCode) || {};
     const w1 = w1Sums.get(c.entityCode) || {};
+    const custom = customSums.get(c.entityCode) || {};
+    const doanhSoSoSanh = customRange ? (custom.DoanhThu || 0) : null;
     const diemInfo = stkLookup.get(c.MaChiNhanh);
     return {
       maDiem: c.coreRef.maDiem || (diemInfo ? diemInfo.maDiem : null),
@@ -177,12 +190,14 @@ async function computeCoreData(filterValues) {
       slBanW: w.SoLuongBan || 0,
       doanhSoW1: w1.DoanhThu || 0,
       doanhSoW: w.DoanhThu || 0,
+      doanhSoSoSanh,
+      tySoSoSanh: (customRange && doanhSoSoSanh) ? pctOrNull((w.DoanhThu || 0) - doanhSoSoSanh, doanhSoSoSanh) : null,
       tonKho,
       coHang: tonKho !== null && tonKho >= STOCK_THRESHOLD_MART ? 1 : 0
     };
   });
 
-  return { candidates: rows, coreByKho, warnings: [], anchor, wFrom, wTo, w1From, w1To };
+  return { candidates: rows, coreByKho, warnings: [], anchor, wFrom, wTo, w1From, w1To, customRange };
 }
 
 function describeChiTietColumns() {
@@ -223,11 +238,16 @@ function describeRecapColumns() {
 
 async function runPhuHangCoreChiTietReport(definition, filterValues = {}, pagination = {}) {
   const data = await computeCoreData(filterValues);
-  const { candidates, warnings } = data;
+  const { candidates, warnings, customRange } = data;
   const rows = candidates
     .slice()
     .sort((a, b) => (a.tenKho || '').localeCompare(b.tenKho || '', 'vi') || (a.maHang || '').localeCompare(b.maHang || '', 'vi'));
-  const columns = describeChiTietColumns();
+  // customColumns (bản 12.46, "So sánh tuỳ chỉnh") — CHỈ thêm khi có chọn
+  // bộ lọc; KHÔNG chọn thì columns giữ NGUYÊN describeChiTietColumns().
+  const customColumns = customRange
+    ? buildCustomComparisonColumns({ valueKey: 'doanhSoSoSanh', percentKey: 'tySoSoSanh', valueLabel: 'Doanh số' })
+    : [];
+  const columns = [...describeChiTietColumns(), ...customColumns];
   // assignSttIfPresent() PHẢI chạy TRƯỚC applyDisplayCap() (SỬA LỖI THẬT
   // phát hiện qua review độc lập bản 12.11 — xem chú thích đầy đủ ở
   // lib/dioNganhHangRunner.js, cùng lớp lỗi).
@@ -246,14 +266,22 @@ async function runPhuHangCoreChiTietReport(definition, filterValues = {}, pagina
   // BỘ `rows` (trước khi applyDisplayCap() cắt hiển thị web).
   if (rows.length) {
     const sumKey = (key) => sumNumericField(rows, key);
+    const doanhSoWTotal = sumKey('doanhSoW');
+    const doanhSoSoSanhTotal = customRange ? sumKey('doanhSoSoSanh') : null;
     cappedRows.push({
       tenKho: 'Tổng cộng',
       slBanW1: sumKey('slBanW1'), slBanW: sumKey('slBanW'),
-      doanhSoW1: sumKey('doanhSoW1'), doanhSoW: sumKey('doanhSoW'),
+      doanhSoW1: sumKey('doanhSoW1'), doanhSoW: doanhSoWTotal,
+      doanhSoSoSanh: doanhSoSoSanhTotal,
+      tySoSoSanh: (customRange && doanhSoSoSanhTotal) ? pctOrNull(doanhSoWTotal - doanhSoSoSanhTotal, doanhSoSoSanhTotal) : null,
       __isSubtotal: true, __isGrandTotal: true
     });
   }
-  return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups: null, standaloneColumnColors: null, periodLabel: buildPeriodLabel(data) };
+  const columnGroups = customRange
+    ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
+    : null;
+  const periodLabel = appendCustomComparisonNote(buildPeriodLabel(data), customRange);
+  return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups, standaloneColumnColors: null, periodLabel };
 }
 
 async function runPhuHangCoreRecapReport(definition, filterValues = {}, pagination = {}) {
@@ -285,9 +313,9 @@ async function runPhuHangCoreRecapReport(definition, filterValues = {}, paginati
       { eventDate: { from: w1FromEarly, to: w1ToEarly } }
     )
   ]);
-  const { candidates, coreByKho, warnings, w1From, w1To } = data;
+  const { candidates, coreByKho, warnings, w1From, w1To, customRange } = data;
   if (!candidates.length) {
-    return { columns: describeRecapColumns(), rows: [], warnings, columnGroups: null, standaloneColumnColors: null, periodLabel: buildPeriodLabel(data) };
+    return { columns: describeRecapColumns(), rows: [], warnings, columnGroups: null, standaloneColumnColors: null, periodLabel: appendCustomComparisonNote(buildPeriodLabel(data), customRange) };
   }
 
   const byKho = new Map();
@@ -332,6 +360,10 @@ async function runPhuHangCoreRecapReport(definition, filterValues = {}, paginati
     const doanhSoCoreW1 = group.items.reduce((s, i) => s + i.doanhSoW1, 0);
     const doanhSoCoreW = group.items.reduce((s, i) => s + i.doanhSoW, 0);
     const doanhSoToanStW1 = storeRevenueByStk.get(maKho) || 0;
+    // doanhSoSoSanh (bản 12.46, "So sánh tuỳ chỉnh") — cộng dồn ĐÚNG như
+    // doanhSoCoreW1/doanhSoCoreW ở trên, từ field đã tính sẵn trên từng
+    // candidate (xem computeCoreData()).
+    const doanhSoSoSanh = customRange ? group.items.reduce((s, i) => s + (i.doanhSoSoSanh || 0), 0) : null;
     rows.push({
       maDiem: group.maDiem,
       maKho,
@@ -342,12 +374,17 @@ async function runPhuHangCoreRecapReport(definition, filterValues = {}, paginati
       doanhSoCoreW1: Math.round(doanhSoCoreW1),
       doanhSoToanStW1: Math.round(doanhSoToanStW1),
       tyTrong: pctOrNull(doanhSoCoreW1, doanhSoToanStW1),
-      tangTruongW: pctOrNull(doanhSoCoreW - doanhSoCoreW1, doanhSoCoreW1)
+      tangTruongW: pctOrNull(doanhSoCoreW - doanhSoCoreW1, doanhSoCoreW1),
+      doanhSoSoSanh: doanhSoSoSanh !== null ? Math.round(doanhSoSoSanh) : null,
+      tySoSoSanh: (customRange && doanhSoSoSanh) ? pctOrNull(doanhSoCoreW - doanhSoSoSanh, doanhSoSoSanh) : null
     });
   }
 
   rows.sort((a, b) => (a.tenKho || '').localeCompare(b.tenKho || '', 'vi'));
-  const columns = describeRecapColumns();
+  const customColumns = customRange
+    ? buildCustomComparisonColumns({ valueKey: 'doanhSoSoSanh', percentKey: 'tySoSoSanh', valueLabel: 'Doanh số Core' })
+    : [];
+  const columns = [...describeRecapColumns(), ...customColumns];
   // assignSttIfPresent() PHẢI chạy TRƯỚC applyDisplayCap() (SỬA LỖI THẬT
   // phát hiện qua review độc lập bản 12.11 — xem chú thích đầy đủ ở
   // lib/dioNganhHangRunner.js, cùng lớp lỗi).
@@ -361,14 +398,24 @@ async function runPhuHangCoreRecapReport(definition, filterValues = {}, paginati
   // "Tăng trưởng" (đều là TỶ LỆ, cộng dồn qua nhiều siêu thị vô nghĩa).
   if (rows.length) {
     const sumKey = (key) => sumNumericField(rows, key);
+    // doanhSoSoSanh (bản 12.46) cộng dồn được (giá trị tuyệt đối, đúng ý
+    // nghĩa "tổng Doanh số Core kỳ so sánh" của toàn chuỗi) — KHÔNG cộng
+    // tySoSoSanh (tỷ lệ, cùng lý do đã ghi ở comment trên — vô nghĩa khi
+    // cộng dồn qua nhiều siêu thị).
+    const doanhSoSoSanhTotal = customRange ? sumKey('doanhSoSoSanh') : null;
     cappedRows.push({
       tenKho: 'Tổng cộng',
       soMaQuyHoach: sumKey('soMaQuyHoach'), soMaCoHang: sumKey('soMaCoHang'),
       doanhSoCoreW1: sumKey('doanhSoCoreW1'), doanhSoToanStW1: sumKey('doanhSoToanStW1'),
+      doanhSoSoSanh: doanhSoSoSanhTotal,
       __isSubtotal: true, __isGrandTotal: true
     });
   }
-  return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups: null, standaloneColumnColors: null, periodLabel: buildPeriodLabel(data) };
+  const columnGroups = customRange
+    ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
+    : null;
+  const periodLabel = appendCustomComparisonNote(buildPeriodLabel(data), customRange);
+  return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups, standaloneColumnColors: null, periodLabel };
 }
 
 module.exports = { runPhuHangCoreChiTietReport, runPhuHangCoreRecapReport, describeChiTietColumns, describeRecapColumns };

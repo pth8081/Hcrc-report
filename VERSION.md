@@ -52,6 +52,46 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.46 — Bộ lọc "So sánh tuỳ chỉnh" cho 8 báo cáo đang so sánh kỳ cố định (W-1/M-1/Y-1/LFL)
+
+**Yêu cầu người dùng**: rất nhiều báo cáo đang so sánh theo kỳ CỐ ĐỊNH
+(tuần/tháng/năm trước) không thay đổi được — muốn thêm 1 bộ lọc cho phép
+tự chọn khoảng ngày so sánh BẤT KỲ. Nguyên văn: "Nếu mà không chọn cái bộ
+lọc so sánh đấy thì nó sẽ vẫn lấy fix trong báo cáo. Còn nếu chọn cái
+điều kiện so sánh đấy thì tự động nó sẽ tạo ra những cột so sánh... Và
+cái cột đấy chuyển màu một cái màu khác... chỉ đậm hơn cái màu của cái
+cột đấy một chút thôi." Đã gửi demo UI (artifact) để người dùng duyệt
+thiết kế TRƯỚC khi code — người dùng xác nhận: độ dài kỳ so sánh TỰ DO
+(không bắt buộc bằng kỳ đang xem), áp dụng cho 8/9 nhóm báo cáo đã rà
+soát, CHƯA áp dụng cho 4 báo cáo "Doanh thu cuối ngày" (domain nhạy cảm
+theo CLAUDE.md — để đợt sau, cần kiểm tra kỹ dữ liệu lịch sử trước).
+
+**Hạ tầng dùng chung mới** — `rp-server/lib/customComparisonHelper.js`:
+- `CUSTOM_COMPARISON_FILTER_DEF` — 1 filter `dateRange` field `soSanhTuyChinh`, TUỲ CHỌN (filter dateRange vốn đã optional ở tầng engine — không chọn = bỏ qua, không cần cờ `required` riêng).
+- `getCustomComparisonRange(filterValues)` → `{from,to}` hoặc `null`.
+- `darkenGroupColor(nameOrHex, amount=0.15)` → tính màu ĐẬM HƠN 15% từ 1 màu nhóm có sẵn (`GROUP_COLORS_CORPORATE`), trả hex 6 ký tự đúng định dạng `columnGroups[].color` đang dùng — KHÔNG cần sửa gì ở `rp-user/src/lib/reportGroupColors.js`/`exportExcel.js`/`exportPdf.js` (cả 3 đều đọc `columnGroups[].color` qua `resolveGroupColor()` đã hỗ trợ sẵn hex tự do, tự động nhất quán ở web/Excel/PDF).
+- `buildCustomComparisonColumns()`/`buildCustomComparisonGroup()`/`appendCustomComparisonNote()` — dựng 2 cột mới + columnGroups entry + nối thêm dòng giải thích vào periodLabel.
+
+**Phát hiện quan trọng khi khảo sát** (trước khi code): thêm 1 filter mới vào `definition.filters` của báo cáo KHÔNG cần sửa gì ở frontend (`rp-user/src/components/FilterForm.jsx` đã vẽ form ĐỘNG theo `definition.filters`, mọi filter `dateRange` đều tự optional) — toàn bộ tính năng chỉ cần sửa `rp-server/` (runner + seed script), không đụng 1 dòng `.jsx` nào.
+
+**8 báo cáo áp dụng** (mỗi báo cáo tự quyết định CÁCH TÍNH 2 cột mới — tái dùng ĐÚNG hàm tổng hợp đã có của domain đó, chỉ đổi khoảng ngày truyền vào — không gộp được về 1 hàm chung vì mỗi domain/kiến trúc khác nhau):
+- Theo dõi doanh thu MTD theo kế hoạch (`doanhThuMtdKeHoachRunner.js`) — bản THAM CHIẾU, làm đầu tiên.
+- Doanh thu theo ngành hàng (+LDTD) (`nganhHangBrgRunner.js`) — cả 3 khối Total/LFL/NSO.
+- Doanh thu ngành hàng theo MTD (`doanhThuNganhHangMtdKeHoachRunner.js`).
+- Báo cáo kinh doanh theo tuần (`kinhDoanhTuanRunner.js`) — chỉ chỉ số Doanh số TOTAL.
+- Báo cáo khách hàng theo tuần (`khachHangTuanRunner.js`) — field đặt tên `comparisonRange` (tránh đè field `customRange` đã có sẵn từ trước, dùng cho mục đích KHÁC — override độ dài cửa sổ W/W-1).
+- Báo cáo Push Sale (`pushSaleRunner.js`/`pushSaleCore.js`) — cả 2 sheet Recap/Theo mã hàng.
+- Báo cáo chân dung khách hàng (`customerProfileRunner.js`/`customerProfileCore.js`) — CHỈ sheet Tổng hợp/Hạng-X (sheet Chi tiết/So sánh không có khái niệm so sánh kỳ, bộ lọc hiện nhưng không có tác dụng ở 2 sheet đó).
+- Phủ hàng Core (`phuHangCoreRunner.js`) — cả 2 sheet Chi tiết/Recap ST.
+
+**Cách triển khai trong phiên này**: viết xong hạ tầng dùng chung + 1 báo cáo mẫu, sau đó chạy 7 agent ĐỘC LẬP song song (mỗi agent 1 báo cáo, theo ĐÚNG pattern mẫu) để tăng tốc — **đã qua 3 vòng review độc lập** trước khi gộp:
+- Vòng 1 (toàn bộ 19 file): phát hiện 1 lỗi THẬT NGHIÊM TRỌNG — `doanhThuNganhHangMtdKeHoachRunner.js`'s `buildSummaryRow()` dùng biến `thucDatSoSanh` nhưng KHÔNG khai báo trong đúng scope đó (biến chỉ tồn tại ở hàm khác) → `ReferenceError`, làm SẬP báo cáo này ở MỌI lượt chạy (không chỉ khi bật bộ lọc mới) — đã sửa ngay (thêm đúng 1 dòng khai báo, theo mẫu hàm `buildGroupRow()` tương ứng ở báo cáo "anh em").
+- Vòng 2 (riêng file vừa sửa): xác nhận lỗi đã hết, không phát sinh thêm.
+- Vòng 3 (toàn bộ 19 file lần nữa, tập trung dò lỗi CÙNG DẠNG ở 6 báo cáo còn lại — biến dùng trong hàm tính dòng Tổng nhưng không khai báo): không phát hiện thêm lỗi nào.
+
+**KHÔNG đổi schema** — chỉ thêm 1 file `.js` mới + sửa logic/filters trong các file đã có.
+**KHÔNG cần sửa frontend** (`rp-user`/`etl-admin`) — filter UI + màu cột đều tự động theo cơ chế dùng chung đã có sẵn.
+
 ## 12.45 — Rà soát toàn bộ báo cáo theo yêu cầu người dùng: thêm tên chiến dịch vào tiêu đề Push Sale + tiêu chí xếp hạng vào sheet "Hạng-X", và sửa lỗi THẬT phát hiện thêm — Chân dung khách hàng chưa hiện được khoảng thời gian trên file Excel xuất ra
 
 **Yêu cầu người dùng**: rà soát lại TOÀN BỘ báo cáo (trừ 4 báo cáo "Doanh

@@ -68,6 +68,10 @@ const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup, buildStkIdLookup }
 const { loadNsoMaDiemSet } = require('./nsoStores');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { loadB2BTrongLeSkus, matchesScope, getLastLoadError: getB2BTrongLeLoadError } = require('./b2bTrongLeSkus');
+const {
+  getCustomComparisonRange, buildCustomComparisonColumns,
+  buildCustomComparisonGroup, appendCustomComparisonNote,
+} = require('./customComparisonHelper');
 
 const ACTUAL_DOMAIN = 'doanhthu_chinhanh';
 const NGANHHANG_DOMAIN = 'doanhthu_nganhhang';
@@ -324,6 +328,7 @@ function buildGroupRow(label, rows) {
   const bill = anyNonNull('bill') ? sum('bill') : null;
   const billThangTruoc = anyNonNull('billThangTruoc') ? sum('billThangTruoc') : null;
   const billCungKyNamTruoc = anyNonNull('billCungKyNamTruoc') ? sum('billCungKyNamTruoc') : null;
+  const thucDatSoSanh = anyNonNull('thucDatSoSanh') ? sum('thucDatSoSanh') : null;
   const b2bTrongLeHienTai = anyNonNull('b2bTrongLeHienTai') ? sum('b2bTrongLeHienTai') : null;
   const b2bTrongLeThangTruoc = anyNonNull('b2bTrongLeThangTruoc') ? sum('b2bTrongLeThangTruoc') : null;
   const b2bTrongLeNamTruoc = anyNonNull('b2bTrongLeNamTruoc') ? sum('b2bTrongLeNamTruoc') : null;
@@ -359,6 +364,8 @@ function buildGroupRow(label, rows) {
     tySoCungKyNamTruoc: (thucDatTong !== null && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null,
     billCungKyNamTruoc,
     tySoBillCungKyNamTruoc: (bill !== null && billCungKyNamTruoc) ? pctOrNull(bill - billCungKyNamTruoc, billCungKyNamTruoc) : null,
+    thucDatSoSanh,
+    tySoSoSanh: (thucDatTong !== null && thucDatSoSanh) ? pctOrNull(thucDatTong - thucDatSoSanh, thucDatSoSanh) : null,
     b2bTrongLeHienTai,
     b2bTrongLeThangTruoc,
     b2bTrongLeNamTruoc,
@@ -374,6 +381,10 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   const toPeriod = firstOfMonth(range.to);
   const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
   const lastMonthRange = { from: shiftMonthISO(range.from, -1), to: shiftMonthISO(range.to, -1) };
+  // customRange (bản 12.46, theo yêu cầu người dùng — "So sánh tuỳ chỉnh",
+  // xem lib/customComparisonHelper.js) — null nếu người xem KHÔNG chọn bộ
+  // lọc, báo cáo chạy ĐÚNG như trước, không thêm cột/truy vấn gì.
+  const customRange = getCustomComparisonRange(filterValues);
 
   const [diemMapping, nsoSet, nganhHangRaw, giaoDichRaw, giaoDichRawThangTruoc, giaoDichRawNamTruoc, targetRows, b2bSkuMap] = await Promise.all([
     loadDiemStkMapping(),
@@ -402,10 +413,11 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   // M-1/N-1) cùng gọi domain `doanhthu_chinhanh`, chỉ khác khoảng ngày. 3
   // khối "B2B trong lẻ" (bản mới) tương tự — cùng domain `donhang_sku_caogiatri`,
   // chỉ khác khoảng ngày, dùng CHUNG stkIdLookup/b2bSkuMap vừa tải.
-  const [actualByDiem, lastYearMap, lastMonthMap, b2bByMaDiem, b2bByMaDiemThangTruoc, b2bByMaDiemNamTruoc] = await Promise.all([
+  const [actualByDiem, lastYearMap, lastMonthMap, customMap, b2bByMaDiem, b2bByMaDiemThangTruoc, b2bByMaDiemNamTruoc] = await Promise.all([
     fetchActualTotalMap(pool, diemMapping, range),
     fetchActualTotalMap(pool, diemMapping, lastYearRange),
     fetchActualTotalMap(pool, diemMapping, lastMonthRange),
+    customRange ? fetchActualTotalMap(pool, diemMapping, customRange) : Promise.resolve(new Map()),
     fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap),
     fetchB2BTrongLeByMaDiem(pool, lastMonthRange, stkIdLookup, b2bSkuMap),
     fetchB2BTrongLeByMaDiem(pool, lastYearRange, stkIdLookup, b2bSkuMap)
@@ -475,6 +487,14 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
     const thucDatCungKyNamTruoc = hasLastYear ? lastYear.measures.doanhThu : null;
     const hasLastMonth = !!lastMonth && Object.prototype.hasOwnProperty.call(lastMonth.measures, 'doanhThu');
     const thucDatThangTruoc = hasLastMonth ? lastMonth.measures.doanhThu : null;
+    // thucDatSoSanh/tySoSoSanh (bản 12.46, "So sánh tuỳ chỉnh") — CÙNG
+    // measure/domain với thucDatTong, chỉ khác khoảng ngày (customRange) —
+    // giữ `null` nguyên như mọi trường hợp "chưa chọn bộ lọc" khi
+    // customRange không có, KHÔNG rẽ nhánh riêng trong vòng lặp này (chỉ
+    // columns/columnGroups bên dưới quyết định có HIỆN cột hay không).
+    const customRow = customRange ? customMap.get(maDiem) : null;
+    const hasCustom = !!customRow && Object.prototype.hasOwnProperty.call(customRow.measures, 'doanhThu');
+    const thucDatSoSanh = hasCustom ? customRow.measures.doanhThu : null;
 
     if (!hasThucDat && !hasChiTieu) continue; // mã Điểm chưa có dữ liệu Thực đạt lẫn Chỉ tiêu trong kỳ này -- bỏ qua, không hiện dòng trống.
 
@@ -569,6 +589,8 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
       tySoCungKyNamTruoc: (hasThucDat && hasLastYear) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null,
       billCungKyNamTruoc,
       tySoBillCungKyNamTruoc: (bill !== null && billCungKyNamTruoc) ? pctOrNull(bill - billCungKyNamTruoc, billCungKyNamTruoc) : null,
+      thucDatSoSanh,
+      tySoSoSanh: (hasThucDat && hasCustom) ? pctOrNull(thucDatTong - thucDatSoSanh, thucDatSoSanh) : null,
       b2bTrongLeHienTai,
       b2bTrongLeThangTruoc,
       b2bTrongLeNamTruoc,
@@ -600,7 +622,14 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   ];
   for (const r of rows) delete r.isNso; // field nội bộ, không thuộc describeColumns()
 
-  const columns = describeColumns();
+  // customColumns/customGroup (bản 12.46) — CHỈ thêm vào columns/columnGroups
+  // khi customRange có giá trị; KHÔNG chọn bộ lọc thì columns giữ NGUYÊN
+  // describeColumns(), các field thucDatSoSanh/tySoSoSanh vẫn nằm sẵn trên
+  // row (luôn null) nhưng KHÔNG hiện cột nào cho chúng — vô hại.
+  const customColumns = customRange
+    ? buildCustomComparisonColumns({ valueKey: 'thucDatSoSanh', percentKey: 'tySoSoSanh', valueLabel: 'Thực đạt (MTD)' })
+    : [];
+  const columns = [...describeColumns(), ...customColumns];
   // SỬA bản 12.16 (theo yêu cầu người dùng — "nên cho xuống cuối chứ") —
   // 3 dòng tổng hợp ĐỔI sang CUỐI bảng thay vì ĐẦU (bản 11.52 đặt ở đầu
   // theo ĐÚNG bố cục file mẫu gốc, nhưng người dùng xem trên web dễ tưởng
@@ -619,10 +648,16 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
     ? [...capWarnings, `KHÔNG đọc được danh sách B2B trong lẻ (lỗi kết nối CSDL riêng cho báo cáo này — "${b2bLoadErr.message}") — các cột "So sánh sau khi lọc B2B trong lẻ" và việc trừ/cộng B2B trong lẻ vào Bán lẻ/B2B tạm thời KHÔNG áp dụng, số liệu đang hiện như CHƯA tách B2B trong lẻ. Kiểm tra cấu hình ETL_DIEM_STK_* trong .env của rp-server.`]
     : capWarnings;
 
-  const periodLabel = `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
-    + ` · So tháng trước: ${formatDateVN(lastMonthRange.from)} – ${formatDateVN(lastMonthRange.to)}`
-    + ` · So cùng kỳ năm trước: ${formatDateVN(lastYearRange.from)} – ${formatDateVN(lastYearRange.to)}`;
-  return { columns, rows: cappedRows, warnings, columnGroups: [B2B_DOMAIN_GROUP], standaloneColumnColors: null, periodLabel };
+  const periodLabel = appendCustomComparisonNote(
+    `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
+      + ` · So tháng trước: ${formatDateVN(lastMonthRange.from)} – ${formatDateVN(lastMonthRange.to)}`
+      + ` · So cùng kỳ năm trước: ${formatDateVN(lastYearRange.from)} – ${formatDateVN(lastYearRange.to)}`,
+    customRange,
+  );
+  const columnGroups = customRange
+    ? [B2B_DOMAIN_GROUP, buildCustomComparisonGroup({ keys: ['thucDatSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
+    : [B2B_DOMAIN_GROUP];
+  return { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel };
 }
 
 module.exports = { runDoanhThuMtdKeHoachReport, describeColumns };

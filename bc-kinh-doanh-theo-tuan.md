@@ -148,3 +148,16 @@ khai qua etl-admin, KHÔNG có nguồn DSMART16 nào cung cấp khái niệm nà
    Bill, AOV — và đặc biệt kiểm tra TOTAL ở đây KHÔNG lớn hơn con số
    "Doanh thu cuối ngày" của CÙNG siêu thị/ngày đó quá nhiều, vì đã loại
    bán buôn — ngược lại nếu bằng/lớn hơn thì khả năng công thức bị sai).
+
+## Bản 12.46 — Bộ lọc "So sánh tuỳ chỉnh" (theo yêu cầu người dùng)
+
+Thêm 1 bộ lọc TUỲ CHỌN "So sánh tuỳ chỉnh (tuỳ chọn — để trống dùng mặc
+định)" — KHÔNG chọn thì báo cáo chạy ĐÚNG như trước (cột W-1/MTD-1 không
+đổi gì). CÓ chọn (điền khoảng ngày tự do, độ dài KHÔNG cần bằng 7 ngày
+của W) → tự thêm 2 cột mới "Doanh số TOTAL kỳ so sánh"/"% so kỳ so sánh"
+(CHỈ áp dụng cho chỉ số Doanh số TOTAL, không nhân bản cho 5 biến thể
+Bill/AOV/QUA THẺ khác) ĐẶT CẠNH nhóm cột "DOANH SỐ TOTAL", tô màu xanh lá
+đậm hơn 1 chút (khớp đúng màu nhóm đó), và thêm dòng giải thích vào
+periodLabel. Hạ tầng dùng chung ở `rp-server/lib/customComparisonHelper.js`
+(áp dụng đồng thời cho 8 báo cáo khác có so sánh kỳ cố định — xem
+VERSION.md bản 12.46).

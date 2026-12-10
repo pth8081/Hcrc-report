@@ -1249,3 +1249,19 @@ khoảng ngày TRÙNG hẳn 1 tháng (vd cả tháng 12) — % so cùng M-1 củ
 hàng bất kỳ phải = Thực đạt tháng 12 ÷ Thực đạt NGUYÊN THÁNG 11 × 100 (xem
 lại báo cáo CHÍNH báo cáo này với khoảng ngày tháng 11 để đối chiếu đúng
 mẫu số).
+
+## Bản 12.46 — Bộ lọc "So sánh tuỳ chỉnh" (theo yêu cầu người dùng)
+
+Áp dụng cho CẢ 2 báo cáo "Doanh thu theo ngành hàng" (HCRC/LDTD, cùng
+runner `nganhHangBrgRunner.js`) — KHÔNG áp dụng cho "Nhập hàng theo
+ngành hàng" (runner khác, `compositeReportRunner.js`). Thêm 1 bộ lọc
+TUỲ CHỌN "So sánh tuỳ chỉnh (tuỳ chọn — để trống dùng mặc định)" — KHÔNG
+chọn thì báo cáo chạy ĐÚNG như trước (% so M-1/% so cùng kỳ năm trước
+không đổi gì). CÓ chọn (điền khoảng ngày tự do) → tự thêm 2 cột mới
+"Doanh thu — Thực đạt Total kỳ so sánh"/"% so kỳ so sánh" (CHỈ áp dụng
+cho khối "Total", KHÔNG nhân bản cho Bán lẻ/Bán buôn/Lãi gộp riêng — để
+hàm tính cột không phình quá mức cần thiết), ĐẶT CẠNH nhóm cột so sánh
+cố định ở CẢ 3 khối Total/LFL/NSO, tô màu xanh đậm hơn 1 chút, và thêm
+dòng giải thích vào periodLabel. Hạ tầng dùng chung ở
+`rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
+cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46).

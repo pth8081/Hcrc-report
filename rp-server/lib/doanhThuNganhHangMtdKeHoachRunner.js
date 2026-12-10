@@ -56,6 +56,10 @@ const { getPool } = require('../db');
 const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } = require('./compositeReportRunner');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const {
+  getCustomComparisonRange, buildCustomComparisonColumns,
+  buildCustomComparisonGroup, appendCustomComparisonNote,
+} = require('./customComparisonHelper');
 
 const NGANHHANG_DOMAIN = 'doanhthu_nganhhang';
 const TARGET_DOMAIN = 'sales-targets-doanhthu-nganhhang-mtd';
@@ -183,6 +187,7 @@ function buildSummaryRow(rows) {
   const uocThucHienTong = anyNonNull('uocThucHienTong') ? sum('uocThucHienTong') : null;
   const thucDatThangTruoc = anyNonNull('thucDatThangTruoc') ? sum('thucDatThangTruoc') : null;
   const thucDatCungKyNamTruoc = anyNonNull('thucDatCungKyNamTruoc') ? sum('thucDatCungKyNamTruoc') : null;
+  const thucDatSoSanh = anyNonNull('thucDatSoSanh') ? sum('thucDatSoSanh') : null;
   return {
     maNganhHang: '',
     tenNganhHang: 'Tổng toàn ngành hàng',
@@ -201,7 +206,9 @@ function buildSummaryRow(rows) {
     thucDatThangTruoc,
     tySoThangTruoc: (thucDatTong !== null && thucDatThangTruoc) ? pctOrNull(thucDatTong - thucDatThangTruoc, thucDatThangTruoc) : null,
     thucDatCungKyNamTruoc,
-    tySoCungKyNamTruoc: (thucDatTong !== null && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null
+    tySoCungKyNamTruoc: (thucDatTong !== null && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null,
+    thucDatSoSanh,
+    tySoSoSanh: (thucDatTong !== null && thucDatSoSanh) ? pctOrNull(thucDatTong - thucDatSoSanh, thucDatSoSanh) : null
   };
 }
 
@@ -212,11 +219,16 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   const toPeriod = firstOfMonth(range.to);
   const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
   const lastMonthRange = { from: shiftMonthISO(range.from, -1), to: shiftMonthISO(range.to, -1) };
+  // customRange (bản 12.46, "So sánh tuỳ chỉnh" — xem
+  // lib/customComparisonHelper.js) — null nếu người xem KHÔNG chọn bộ lọc,
+  // báo cáo chạy ĐÚNG như trước, không thêm cột/truy vấn gì.
+  const customRange = getCustomComparisonRange(filterValues);
 
-  const [nganhHangRaw, lastYearRaw, lastMonthRaw, targetRows] = await Promise.all([
+  const [nganhHangRaw, lastYearRaw, lastMonthRaw, customRaw, targetRows] = await Promise.all([
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastYearRange }),
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastMonthRange }),
+    customRange ? fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: customRange }) : Promise.resolve([]),
     runSalesTargetsBlockRange(pool, TARGET_DOMAIN, fromPeriod, toPeriod)
   ]);
 
@@ -226,6 +238,7 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   const byDeptNow = sumNganhHangByDept(aggregateDailyRowsByEntity(nganhHangRaw));
   const byDeptLastYear = sumNganhHangByDept(aggregateDailyRowsByEntity(lastYearRaw));
   const byDeptLastMonth = sumNganhHangByDept(aggregateDailyRowsByEntity(lastMonthRaw));
+  const byDeptCustom = customRange ? sumNganhHangByDept(aggregateDailyRowsByEntity(customRaw)) : new Map();
   const targetByDept = sumTargetsByNganhHang(targetRows);
 
   const deptIds = new Set([...byDeptNow.keys(), ...targetByDept.keys()]);
@@ -249,6 +262,9 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
     const thucDatCungKyNamTruoc = hasLastYear ? lastYear.DoanhThuBanLe + lastYear.DoanhThuBanBuon : null;
     const hasLastMonth = !!lastMonth;
     const thucDatThangTruoc = hasLastMonth ? lastMonth.DoanhThuBanLe + lastMonth.DoanhThuBanBuon : null;
+    const custom = customRange ? byDeptCustom.get(deptId) : null;
+    const hasCustom = !!custom;
+    const thucDatSoSanh = hasCustom ? custom.DoanhThuBanLe + custom.DoanhThuBanBuon : null;
 
     if (!hasThucDat && !hasChiTieu) continue; // ngành hàng chưa có dữ liệu Thực đạt lẫn Chỉ tiêu trong kỳ này -- bỏ qua, không hiện dòng trống.
 
@@ -276,7 +292,9 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
       thucDatThangTruoc,
       tySoThangTruoc: (hasThucDat && hasLastMonth && thucDatThangTruoc) ? pctOrNull(thucDatTong - thucDatThangTruoc, thucDatThangTruoc) : null,
       thucDatCungKyNamTruoc,
-      tySoCungKyNamTruoc: (hasThucDat && hasLastYear && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null
+      tySoCungKyNamTruoc: (hasThucDat && hasLastYear && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null,
+      thucDatSoSanh,
+      tySoSoSanh: (hasThucDat && hasCustom && thucDatSoSanh) ? pctOrNull(thucDatTong - thucDatSoSanh, thucDatSoSanh) : null
     });
   }
 
@@ -286,7 +304,12 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   // chú thích đầy đủ ở đó) — ĐÚNG field name quy ước chung
   // lib/compositeReportRunner.js/lib/reportCellFormat.js.
   const summaryRow = { ...buildSummaryRow(rows), __isSubtotal: true, __isGrandTotal: true };
-  const columns = describeColumns();
+  // customColumns (bản 12.46) — CHỈ thêm khi customRange có giá trị; KHÔNG
+  // chọn bộ lọc thì columns giữ NGUYÊN describeColumns().
+  const customColumns = customRange
+    ? buildCustomComparisonColumns({ valueKey: 'thucDatSoSanh', percentKey: 'tySoSoSanh', valueLabel: 'Thực đạt (MTD)' })
+    : [];
+  const columns = [...describeColumns(), ...customColumns];
   // SỬA bản 12.16 (theo yêu cầu người dùng — "nên cho xuống cuối chứ") —
   // dòng "Tổng toàn ngành hàng" ĐỔI sang CUỐI bảng thay vì ĐẦU — mirror
   // ĐÚNG doanhThuMtdKeHoachRunner.js (xem chú thích đầy đủ ở đó): đánh STT
@@ -297,10 +320,16 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   const { rows: cappedDataRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   const cappedRows = [...cappedDataRows, summaryRow];
 
-  const periodLabel = `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
-    + ` · So tháng trước: ${formatDateVN(lastMonthRange.from)} – ${formatDateVN(lastMonthRange.to)}`
-    + ` · So cùng kỳ năm trước: ${formatDateVN(lastYearRange.from)} – ${formatDateVN(lastYearRange.to)}`;
-  return { columns, rows: cappedRows, warnings, columnGroups: null, standaloneColumnColors: null, periodLabel };
+  const periodLabel = appendCustomComparisonNote(
+    `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
+      + ` · So tháng trước: ${formatDateVN(lastMonthRange.from)} – ${formatDateVN(lastMonthRange.to)}`
+      + ` · So cùng kỳ năm trước: ${formatDateVN(lastYearRange.from)} – ${formatDateVN(lastYearRange.to)}`,
+    customRange,
+  );
+  const columnGroups = customRange
+    ? [buildCustomComparisonGroup({ keys: ['thucDatSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
+    : null;
+  return { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel };
 }
 
 module.exports = { runDoanhThuNganhHangMtdKeHoachReport, describeColumns };

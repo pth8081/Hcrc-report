@@ -18,6 +18,10 @@ const {
 } = require('./customerProfileCore');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
+const {
+  getCustomComparisonRange, buildCustomComparisonColumns,
+  buildCustomComparisonGroup, appendCustomComparisonNote,
+} = require('./customComparisonHelper');
 
 // CHAN_DUNG_KH_DISPLAY_TITLE (bản 12.45, SỬA LỖI THẬT phát hiện khi rà
 // soát toàn bộ báo cáo — theo yêu cầu người dùng) — route xuất gộp nhiều
@@ -169,15 +173,25 @@ function tongHopColumns() {
 }
 
 async function runCustomerProfileTongHop(definition, filterValues, pagination) {
-  const columns = tongHopColumns();
+  // customRange (bản 12.46, "So sánh tuỳ chỉnh") — null nếu người xem KHÔNG
+  // chọn bộ lọc, sheet chạy ĐÚNG như trước, không thêm cột/truy vấn gì.
+  const customRange = getCustomComparisonRange(filterValues);
+  const customColumns = customRange
+    ? buildCustomComparisonColumns({ valueKey: 'doanhSoSoSanh', percentKey: 'tySoSoSanh', valueLabel: 'Doanh số' })
+    : [];
+  const columns = [...tongHopColumns(), ...customColumns];
   const { from, to } = requireRange(filterValues);
+  const periodLabel = appendCustomComparisonNote(buildPeriodLabel(from, to), customRange);
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
 
-  const rows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues));
+  const rows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues), customRange);
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'khách hàng' });
-  return { columns, rows: cappedRows, warnings, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
+  const columnGroups = customRange
+    ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
+    : undefined;
+  return { columns, rows: cappedRows, warnings, columnGroups, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
 }
 
 // ---- Sheet "So sánh Thẻ/App/Vãng lai" (bản 12.34, theo yêu cầu người
@@ -380,7 +394,12 @@ async function loadTierById(tierId) {
 }
 
 async function runCustomerProfileTier(tierId, definition, filterValues, pagination) {
-  const columns = tongHopColumns();
+  // customRange (bản 12.46, "So sánh tuỳ chỉnh") — xem runCustomerProfileTongHop().
+  const customRange = getCustomComparisonRange(filterValues);
+  const customColumns = customRange
+    ? buildCustomComparisonColumns({ valueKey: 'doanhSoSoSanh', percentKey: 'tySoSoSanh', valueLabel: 'Doanh số' })
+    : [];
+  const columns = [...tongHopColumns(), ...customColumns];
   const tier = await loadTierById(tierId);
   if (!tier) {
     // Hạng đã bị xoá/tắt sau khi người xem mở báo cáo (vd admin vừa sửa ở
@@ -392,16 +411,23 @@ async function runCustomerProfileTier(tierId, definition, filterValues, paginati
   // periodLabel ghép thêm tiêu chí xếp hạng (bản 12.45) — CHỈ sheet
   // "Hạng-X" này (lọc theo ĐÚNG 1 Hạng cụ thể) mới cần, KHÔNG áp dụng cho
   // sheet "Chi tiết"/"Tổng hợp" (hiện MỌI khách hàng, không theo 1 Hạng
-  // nào) — xem formatTierCriteria().
-  const periodLabel = [buildPeriodLabel(from, to), formatTierCriteria(tier)].filter(Boolean).join(' · ');
+  // nào) — xem formatTierCriteria(). appendCustomComparisonNote() nối
+  // THÊM vào SAU CÙNG (bản 12.46), không phá vỡ cách ghép tiêu chí hạng cũ.
+  const periodLabel = appendCustomComparisonNote(
+    [buildPeriodLabel(from, to), formatTierCriteria(tier)].filter(Boolean).join(' · '),
+    customRange,
+  );
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
   if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
 
-  const allRows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues));
+  const allRows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues), customRange);
   const rows = allRows.filter(r => matchesTier(r, tier));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'khách hàng' });
-  return { columns, rows: cappedRows, warnings, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
+  const columnGroups = customRange
+    ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
+    : undefined;
+  return { columns, rows: cappedRows, warnings, columnGroups, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
 }
 
 // listCustomerProfileSheetOptions — DANH SÁCH ĐỘNG (KHÁC mảng TĨNH

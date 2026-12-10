@@ -47,6 +47,10 @@ const {
 } = require('./doanhThuTongHopHcrcRunner');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
+const {
+  getCustomComparisonRange, buildCustomComparisonColumns,
+  buildCustomComparisonGroup, appendCustomComparisonNote,
+} = require('./customComparisonHelper');
 
 const DOMAIN = 'doanhthu_the_chinhanh';
 const MEASURE_KEYS = ['SoBillTotal', 'SoBillThe', 'DoanhSoTotal', 'DoanhSoThe'];
@@ -313,7 +317,19 @@ function buildSubtotalRow(groupRows, label, isGrandTotal, chainKey) {
   // niệm tỷ lệ/trung bình nào ở 2 nhóm cột này.
   const hoaDonSums = {};
   for (const k of HOADON_MEASURE_KEYS) hoaDonSums[k] = groupRows.reduce((sum, r) => sum + (r[k] || 0), 0);
-  return { tenCH: label, ...derived, ...hoaDonSums, __isSubtotal: true, __isGrandTotal: !!isGrandTotal, __chainKey: chainKey || null };
+  // dsTotalSoSanh/tySoSoSanh (bản 12.46, "So sánh tuỳ chỉnh" — xem
+  // lib/customComparisonHelper.js) — KHÔNG thuộc RAW_KEYS/buildRaw() (chỉ
+  // tính khi người xem CÓ chọn bộ lọc so sánh tuỳ chỉnh) nên cộng dồn
+  // RIÊNG ở đây, mirror đúng cách hoaDonSums cộng dồn 2 dòng trên — `null`
+  // ở MỌI dòng (chưa chọn bộ lọc) cho ra `null` ở dòng Tổng, đúng ý nghĩa
+  // "cột này không áp dụng", không phải "bằng 0".
+  const hasSoSanh = groupRows.some(r => r.dsTotalSoSanh !== null && r.dsTotalSoSanh !== undefined);
+  const dsTotalSoSanh = hasSoSanh ? groupRows.reduce((sum, r) => sum + (r.dsTotalSoSanh || 0), 0) : null;
+  const tySoSoSanh = (hasSoSanh && dsTotalSoSanh) ? ratePct(derived.dsTotalW, dsTotalSoSanh) : null;
+  return {
+    tenCH: label, ...derived, dsTotalSoSanh, tySoSoSanh, ...hoaDonSums,
+    __isSubtotal: true, __isGrandTotal: !!isGrandTotal, __chainKey: chainKey || null,
+  };
 }
 
 function buildGroupedRows(storeRows, grandTotalLabel) {
@@ -489,30 +505,46 @@ async function runKhachHangTuanReport(definition, filterValues) {
   const lflAnchor = yearAgo(wTo);
   const lflFrom = firstOfMonth(lflAnchor), lflTo = lastOfMonth(lflAnchor);
   const lflDivisor = daysInMonth(lflFrom) / 7;
+  // comparisonRange (bản 12.46, "So sánh tuỳ chỉnh" — xem
+  // lib/customComparisonHelper.js) — ĐẶT TÊN KHÁC `customRange` ở trên
+  // (field filterValues.customRange đã có SẴN từ trước, dùng cho "Từ ngày
+  // - Đến ngày" override W/W-1 — 2 khái niệm HOÀN TOÀN KHÁC NHAU, không
+  // được gộp/nhầm lẫn). null nếu người xem KHÔNG chọn bộ lọc mới này.
+  const comparisonRange = getCustomComparisonRange(filterValues);
 
   // periodLabel (bản 11.35) — xem chú thích đầy đủ ở
   // lib/kinhDoanhTuanRunner.js (mirror y hệt).
-  const periodLabel = `Tuần này (W): ${formatDateVN(wFrom)} – ${formatDateVN(wTo)} · Tuần trước (W-1): ${formatDateVN(w1From)} – ${formatDateVN(w1To)}`;
+  const periodLabel = appendCustomComparisonNote(
+    `Tuần này (W): ${formatDateVN(wFrom)} – ${formatDateVN(wTo)} · Tuần trước (W-1): ${formatDateVN(w1From)} – ${formatDateVN(w1To)}`,
+    comparisonRange,
+  );
 
   const dwhPool = await getPool('DWH');
   const diemMapping = await loadDiemStkMapping();
 
   // hoaDonRawRows (bản 11.47) — CHỈ cần đúng khoảng "W" (không có W-1/LFL
   // cho 2 nhóm cột này) — fetch RIÊNG domain `hoadon_khoanggia_chinhanh`,
-  // song song với domain chính.
-  const [currentRawRows, priorYearRawRows, hoaDonRawRows] = await Promise.all([
+  // song song với domain chính. comparisonRawRows (bản 12.46) — CÙNG
+  // DOMAIN chính, chỉ khác khoảng ngày — rỗng (KHÔNG query) nếu người xem
+  // chưa chọn bộ lọc so sánh tuỳ chỉnh.
+  const [currentRawRows, priorYearRawRows, hoaDonRawRows, comparisonRawRows] = await Promise.all([
     fetchRawRows(dwhPool, DOMAIN, w1From, wTo),
     fetchRawRows(dwhPool, DOMAIN, lflFrom, lflTo),
-    fetchRawRows(dwhPool, HOADON_DOMAIN, wFrom, wTo)
+    fetchRawRows(dwhPool, HOADON_DOMAIN, wFrom, wTo),
+    comparisonRange ? fetchRawRows(dwhPool, DOMAIN, comparisonRange.from, comparisonRange.to) : Promise.resolve([])
   ]);
   const currentByDay = bucketByDay(currentRawRows);
   const priorByDay = bucketByDay(priorYearRawRows);
   const hoaDonByDay = bucketByDay(hoaDonRawRows);
+  const comparisonByDay = bucketByDay(comparisonRawRows);
 
   const wByMaDiem = remapToMaDiem(sumByStk(rowsInRange(currentByDay, wFrom, wTo)), diemMapping, false);
   const w1ByMaDiem = remapToMaDiem(sumByStk(rowsInRange(currentByDay, w1From, w1To)), diemMapping, false);
   const lflByMaDiem = remapToMaDiem(sumByStk(rowsInRange(priorByDay, lflFrom, lflTo)), diemMapping, true);
   const hoaDonByMaDiem = remapToMaDiem(sumMeasuresByStk(rowsInRange(hoaDonByDay, wFrom, wTo), HOADON_MEASURE_KEYS), diemMapping, false);
+  const soSanhByMaDiem = comparisonRange
+    ? remapToMaDiem(sumByStk(rowsInRange(comparisonByDay, comparisonRange.from, comparisonRange.to)), diemMapping, false)
+    : new Map();
 
   const storeScope = Array.isArray(filterValues && filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
 
@@ -531,6 +563,14 @@ async function runKhachHangTuanReport(definition, filterValues) {
     const hoaDon = hoaDonByMaDiem.get(maDiem) || {};
     const hoaDonFields = {};
     for (const k of HOADON_MEASURE_KEYS) hoaDonFields[k] = hoaDon[k] || 0;
+    // dsTotalSoSanh/tySoSoSanh (bản 12.46) — CHỈ "Doanh số tổng" (chỉ số
+    // chính của báo cáo), KHÔNG nhân bản cho 5 chỉ số còn lại (Bill/AOV/
+    // "qua thẻ") — giữ đúng tinh thần "thêm 2 cột", không phải thêm 12.
+    // `null` (không phải 0) khi KHÔNG chọn bộ lọc — đúng ý nghĩa "không áp
+    // dụng", khớp cách mọi field "tuỳ chọn" khác trong hệ thống đang làm.
+    const soSanh = comparisonRange ? (soSanhByMaDiem.get(maDiem) || {}) : null;
+    const dsTotalSoSanh = soSanh ? (soSanh.DoanhSoTotal || 0) : null;
+    const tySoSoSanh = (soSanh && dsTotalSoSanh) ? ratePct(derived.dsTotalW, dsTotalSoSanh) : null;
 
     storeRows.push({
       maCH: (info.maStkMoi || []).join(', ') || null,
@@ -539,18 +579,30 @@ async function runKhachHangTuanReport(definition, filterValues) {
       tenCH: info.tenSieuThi || null,
       __loaiChuoi: info.loaiChuoi || null,
       ...derived,
+      dsTotalSoSanh,
+      tySoSoSanh,
       ...hoaDonFields
     });
   }
 
-  const columns = describeColumns(buildColumns());
+  // customColumns/customGroup (bản 12.46) — CHỈ thêm khi comparisonRange
+  // có giá trị; KHÔNG chọn bộ lọc thì columns/columnGroups giữ NGUYÊN như
+  // trước, 2 field trên vẫn nằm sẵn trên row (luôn null) nhưng không có
+  // cột nào hiện cho chúng — vô hại.
+  const customColumns = comparisonRange
+    ? buildCustomComparisonColumns({ valueKey: 'dsTotalSoSanh', percentKey: 'tySoSoSanh', valueLabel: 'Doanh số' })
+    : [];
+  const columns = describeColumns([...buildColumns(), ...customColumns]);
+  const columnGroups = comparisonRange
+    ? [...buildColumnGroups(), buildCustomComparisonGroup({ keys: ['dsTotalSoSanh', 'tySoSoSanh'], baseColor: 'green' })]
+    : buildColumnGroups();
   const groupedRows = buildGroupedRows(storeRows);
   assignSttIfPresent(groupedRows, columns);
 
   return {
     columns,
     rows: groupedRows,
-    columnGroups: buildColumnGroups(),
+    columnGroups,
     columnSuperGroups: null,
     periodLabel
   };

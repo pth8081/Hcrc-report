@@ -7,6 +7,10 @@ const { getPool } = require('../db');
 const { loadPushSaleData, listCampaigns, pctOrNull } = require('./pushSaleCore');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
+const {
+  getCustomComparisonRange, buildCustomComparisonColumns,
+  buildCustomComparisonGroup, appendCustomComparisonNote,
+} = require('./customComparisonHelper');
 
 // storeFilter (bản 12.23) — mirror ĐÚNG quy ước đã dùng ở
 // lib/purchaseOrderRunner.js:userStoreFilter (filterValues.maDiem luôn là
@@ -77,12 +81,15 @@ function recapColumns() {
 async function runPushSaleRecap(definition, filterValues) {
   const columns = recapColumns();
   const { campaignId, from, to, storeFilter } = requireCampaignAndRange(filterValues);
+  // customRange (bản 12.46, "So sánh tuỳ chỉnh") — null nếu người xem KHÔNG
+  // chọn bộ lọc, báo cáo chạy ĐÚNG như trước.
+  const customRange = getCustomComparisonRange(filterValues);
   // campaign (bản 12.45, theo yêu cầu người dùng — "tiêu đề Push Sale phải
   // có tên chiến dịch", tránh không biết số liệu là của chiến dịch nào khi
   // chạy nhiều chiến dịch khác nhau) — loadPushSaleData() ĐÃ load sẵn
   // object này (cần để tính Kế hoạch), chỉ việc lấy ra dùng, KHÔNG cần
   // truy vấn thêm.
-  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter);
+  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter, customRange);
 
   const byDept = new Map();
   function getAcc(dept) {
@@ -91,6 +98,13 @@ async function runPushSaleRecap(definition, filterValues) {
       acc = {
         nganhHang: dept, doanhSoDuKien: 0, loiNhuanDuKien: 0, tongDauTu: 0, dauTuNcc: 0,
         doanhSoM: 0, doanhSoM1: 0, doanhSoN1: 0, loiNhuanM: 0, loiNhuanM1: 0, loiNhuanN1: 0,
+        // doanhSoSoSanh (bản 12.46, "So sánh tuỳ chỉnh") — null khi KHÔNG
+        // chọn customRange (xem chú thích pushSaleCore.js:doanhThuSoSanh),
+        // CHUYỂN sang 0 ngay khi CÓ ít nhất 1 SKU có giá trị thật (cộng dồn
+        // bình thường) — mirror đúng tinh thần __hasNullPlan Ở TRÊN nhưng
+        // ĐẢO NGƯỢC (ở đây null là mặc định AN TOÀN khi tính năng tắt, có
+        // dữ liệu thật mới chuyển dần sang số).
+        doanhSoSoSanh: customRange ? 0 : null,
         // __hasNullPlan (bản 12.23, SỬA LỖI THẬT phát hiện qua review độc
         // lập) — true nếu NGÀNH HÀNG này gồm ít NHẤT 1 mã hàng kiểu "All"
         // đang hiện Kế hoạch TRỐNG (không chia nhỏ được theo siêu thị đang
@@ -114,6 +128,7 @@ async function runPushSaleRecap(definition, filterValues) {
     acc.dauTuNcc += sku.dauTuNcc || 0;
     acc.doanhSoM += sku.doanhThuM; acc.doanhSoM1 += sku.doanhThuM1; acc.doanhSoN1 += sku.doanhThuN1;
     acc.loiNhuanM += sku.loiNhuanM; acc.loiNhuanM1 += sku.loiNhuanM1; acc.loiNhuanN1 += sku.loiNhuanN1;
+    if (customRange) acc.doanhSoSoSanh += sku.doanhThuSoSanh || 0;
   }
 
   const rows = [...byDept.values()]
@@ -139,7 +154,8 @@ async function runPushSaleRecap(definition, filterValues) {
         phanTramDoanhSoSoN1: pctOrNull(acc.doanhSoM - acc.doanhSoN1, acc.doanhSoN1),
         phanTramLoiNhuanSoKeHoach: pctOrNull(acc.loiNhuanM, loiNhuanDuKien),
         phanTramLoiNhuanSoM1: pctOrNull(acc.loiNhuanM - acc.loiNhuanM1, acc.loiNhuanM1),
-        phanTramLoiNhuanSoN1: pctOrNull(acc.loiNhuanM - acc.loiNhuanN1, acc.loiNhuanN1)
+        phanTramLoiNhuanSoN1: pctOrNull(acc.loiNhuanM - acc.loiNhuanN1, acc.loiNhuanN1),
+        phanTramDoanhSoSoSanh: customRange ? pctOrNull(acc.doanhSoM - acc.doanhSoSoSanh, acc.doanhSoSoSanh) : null
       };
     });
 
@@ -150,7 +166,7 @@ async function runPushSaleRecap(definition, filterValues) {
   if (rows.length) {
     const grandHasNullPlan = rows.some(r => r.__hasNullPlan);
     const total = rows.reduce((t, r) => {
-      for (const k of ['doanhSoDuKien', 'loiNhuanDuKien', 'tongDauTu', 'dauTuNcc', 'doanhSoM', 'doanhSoM1', 'doanhSoN1', 'loiNhuanM', 'loiNhuanM1', 'loiNhuanN1']) {
+      for (const k of ['doanhSoDuKien', 'loiNhuanDuKien', 'tongDauTu', 'dauTuNcc', 'doanhSoM', 'doanhSoM1', 'doanhSoN1', 'loiNhuanM', 'loiNhuanM1', 'loiNhuanN1', 'doanhSoSoSanh']) {
         t[k] = (t[k] || 0) + (r[k] || 0);
       }
       return t;
@@ -169,12 +185,27 @@ async function runPushSaleRecap(definition, filterValues) {
       phanTramLoiNhuanSoKeHoach: pctOrNull(total.loiNhuanM, loiNhuanDuKien),
       phanTramLoiNhuanSoM1: pctOrNull(total.loiNhuanM - total.loiNhuanM1, total.loiNhuanM1),
       phanTramLoiNhuanSoN1: pctOrNull(total.loiNhuanM - total.loiNhuanN1, total.loiNhuanN1),
+      phanTramDoanhSoSoSanh: customRange ? pctOrNull(total.doanhSoM - total.doanhSoSoSanh, total.doanhSoSoSanh) : null,
       __isSubtotal: true, __isGrandTotal: true
     });
   }
 
   assignSttIfPresent(rows, columns);
-  return { columns, rows, displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`, periodLabel: buildPeriodLabel(from, to) };
+  // customColumns/customGroup (bản 12.46) — CHỈ thêm khi customRange có giá
+  // trị; KHÔNG chọn bộ lọc thì columns giữ NGUYÊN recapColumns().
+  const customColumns = customRange
+    ? buildCustomComparisonColumns({ valueKey: 'doanhSoSoSanh', percentKey: 'phanTramDoanhSoSoSanh', valueLabel: 'Doanh số' })
+    : [];
+  const columnGroups = customRange
+    ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'phanTramDoanhSoSoSanh'], baseColor: 'blue' })]
+    : [];
+  return {
+    columns: [...columns, ...customColumns],
+    rows,
+    columnGroups,
+    displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`,
+    periodLabel: appendCustomComparisonNote(buildPeriodLabel(from, to), customRange),
+  };
 }
 
 function byItemColumns() {
@@ -216,8 +247,10 @@ function byItemColumns() {
 async function runPushSaleByItem(definition, filterValues, pagination) {
   const columns = byItemColumns();
   const { campaignId, from, to, storeFilter } = requireCampaignAndRange(filterValues);
+  // customRange — xem chú thích đầy đủ ở runPushSaleRecap() (cùng lý do).
+  const customRange = getCustomComparisonRange(filterValues);
   // campaign — xem chú thích đầy đủ ở runPushSaleRecap() (cùng lý do).
-  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter);
+  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter, customRange);
 
   const rows = skuRows.map(sku => ({
     maHang: sku.maHang, tenHang: sku.tenHang, tenNganhHang: sku.tenNganhHang,
@@ -230,12 +263,29 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
     chenhLechDoanhSoM1: sku.doanhThuM - sku.doanhThuM1,
     chenhLechLoiNhuanM1: sku.loiNhuanM - sku.loiNhuanM1,
     chenhLechDoanhSoN1: sku.doanhThuM - sku.doanhThuN1,
-    chenhLechLoiNhuanN1: sku.loiNhuanM - sku.loiNhuanN1
+    chenhLechLoiNhuanN1: sku.loiNhuanM - sku.loiNhuanN1,
+    doanhSoSoSanh: sku.doanhThuSoSanh,
+    phanTramDoanhSoSoSanh: customRange ? pctOrNull(sku.doanhThuM - sku.doanhThuSoSanh, sku.doanhThuSoSanh) : null
   })).sort((a, b) => a.maHang.localeCompare(b.maHang, 'vi'));
 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
-  return { columns, rows: cappedRows, warnings, displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`, periodLabel: buildPeriodLabel(from, to) };
+  // customColumns/customGroup (bản 12.46) — xem chú thích đầy đủ ở
+  // runPushSaleRecap() (cùng pattern).
+  const customColumns = customRange
+    ? buildCustomComparisonColumns({ valueKey: 'doanhSoSoSanh', percentKey: 'phanTramDoanhSoSoSanh', valueLabel: 'Doanh số' })
+    : [];
+  const columnGroups = customRange
+    ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'phanTramDoanhSoSoSanh'], baseColor: 'blue' })]
+    : [];
+  return {
+    columns: [...columns, ...customColumns],
+    rows: cappedRows,
+    warnings,
+    columnGroups,
+    displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`,
+    periodLabel: appendCustomComparisonNote(buildPeriodLabel(from, to), customRange),
+  };
 }
 
 const PUSH_SALE_SHEET_OPTIONS = [

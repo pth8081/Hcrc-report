@@ -323,3 +323,15 @@ mẫu thật, thấy cột thừa + note ngược. Đã thêm tham số
 `includeNganhHang=false` cho domain này (xem
 `etl/lib/salesTargetsImport.js`/`etl/server.js`) — file mẫu/xuất giờ
 CHỈ còn `MaSieuThi`/`Thang`/các cột chỉ tiêu, note đúng "điền MaSieuThi".
+
+## 2h. Bản 12.46 — Bộ lọc "So sánh tuỳ chỉnh" (theo yêu cầu người dùng)
+
+Thêm 1 bộ lọc TUỲ CHỌN "So sánh tuỳ chỉnh (tuỳ chọn — để trống dùng mặc
+định)" — KHÔNG chọn thì báo cáo chạy ĐÚNG như trước (các cột "(M-1)"/
+"(Y-1)" không đổi gì). CÓ chọn (điền khoảng ngày tự do, độ dài KHÔNG cần
+bằng khoảng ngày MTD đang xem) → tự thêm 2 cột mới "Thực đạt (MTD) kỳ so
+sánh"/"% so kỳ so sánh" ĐẶT CẠNH nhóm cột so sánh cố định, tô màu xanh
+đậm hơn 1 chút, và thêm dòng giải thích vào periodLabel. Hạ tầng dùng
+chung ở `rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho
+8 báo cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46) — CHƯA
+áp dụng cho 4 báo cáo "Doanh thu cuối ngày" (domain nhạy cảm, làm đợt sau).

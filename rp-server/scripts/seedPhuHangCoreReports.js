@@ -17,6 +17,7 @@
 //   node scripts/seedPhuHangCoreReports.js [menuCode]
 require('dotenv').config();
 const { sql, getPool } = require('../db');
+const { CUSTOM_COMPARISON_FILTER_DEF } = require('../lib/customComparisonHelper');
 
 const REPORTS = [
   { reportId: 'bc-phu-hang-core-chi-tiet', title: 'Phủ hàng Core - Chi tiết', sourceType: 'phuHangCoreChiTiet', domain: 'tonkho_sku' },
@@ -29,7 +30,12 @@ function buildDefinition(spec) {
     exportTitle: spec.title,
     exportFileCode: spec.reportId,
     filters: [
-      { field: 'eventDate', type: 'date', label: 'Ngày neo (bỏ trống = hôm nay) — W = 7 ngày kết thúc ngày này' }
+      { field: 'eventDate', type: 'date', label: 'Ngày neo (bỏ trống = hôm nay) — W = 7 ngày kết thúc ngày này' },
+      // CUSTOM_COMPARISON_FILTER_DEF (bản 12.46, "So sánh tuỳ chỉnh" — xem
+      // lib/customComparisonHelper.js) — KHÔNG chọn thì báo cáo chạy như
+      // cũ, chọn thì runner tự thêm 2 cột so sánh mới (Doanh số kỳ so
+      // sánh/% so kỳ so sánh) cho cả 2 sheet Chi tiết/Recap ST.
+      CUSTOM_COMPARISON_FILTER_DEF
     ]
   };
 }

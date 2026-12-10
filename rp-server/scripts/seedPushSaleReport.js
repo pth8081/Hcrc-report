@@ -12,6 +12,7 @@
 require('dotenv').config();
 const { sql, getPool } = require('../db');
 const { PUSH_SALE_SHEET_OPTIONS, PUSH_SALE_DEFAULT_SHEET } = require('../lib/pushSaleRunner');
+const { CUSTOM_COMPARISON_FILTER_DEF } = require('../lib/customComparisonHelper');
 
 const SOURCE_TYPE = 'pushSale';
 const REPORT_ID = 'bc-push-sale';
@@ -35,7 +36,10 @@ const FILTERS = [
   {
     field: 'sheet', type: 'select', label: 'Chọn sheet', default: PUSH_SALE_DEFAULT_SHEET,
     options: PUSH_SALE_SHEET_OPTIONS.map(s => ({ value: s.value, label: s.label }))
-  }
+  },
+  // CUSTOM_COMPARISON_FILTER_DEF (bản 12.46, "So sánh tuỳ chỉnh" — xem
+  // lib/customComparisonHelper.js) — KHÔNG chọn thì báo cáo chạy như cũ.
+  CUSTOM_COMPARISON_FILTER_DEF
 ];
 
 function buildDefinition() {
