@@ -60,6 +60,18 @@ function formatDateOnly(value) {
   return value.toISOString().slice(0, 10);
 }
 
+// resolveSieuThiLabel (bản 12.51, SỬA theo review độc lập — tách thành
+// helper DÙNG CHUNG thay vì chép y nguyên ở cả runCustomerProfileChiTiet()
+// VÀ runCustomerProfileVangLaiTier(), tránh về sau sửa 1 chỗ quên sửa chỗ
+// kia) — trả tên siêu thị nếu stkIdLookup đã khai, hoặc `"<mã> (chưa khai
+// tên)"` nếu CÓ stkId nhưng CHƯA khai tên (bản 10.36, xem CLAUDE.md), hoặc
+// `null` nếu bill không có stkId.
+function resolveSieuThiLabel(stkId, stkIdLookup) {
+  if (!stkId) return null;
+  const stkInfo = stkIdLookup.get(stkId);
+  return (stkInfo && stkInfo.tenSieuThi) || `${stkId} (chưa khai tên)`;
+}
+
 function stkFilterOf(filterValues) {
   return Array.isArray(filterValues && filterValues.stkId) && filterValues.stkId.length ? filterValues.stkId : null;
 }
@@ -111,7 +123,6 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
   ]);
 
   const rows = transactions.map(t => {
-    const stkInfo = t.stkId ? stkIdLookup.get(t.stkId) : null;
     // Bill "Khách vãng lai" (t.cardId rỗng) — KHÔNG qua resolveCustomerIdentity()
     // (hàm đó dành cho "CÓ thẻ nhưng chưa tra được danh tính", fallback ra
     // UNKNOWN_LABEL "(Chưa xác định)" — DÙNG NHẦM cho vãng lai sẽ lẫn lộn 2
@@ -131,7 +142,7 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
       maThe: t.cardId,
       tenKhachHang: identity.tenKhachHang,
       soDienThoai: identity.soDienThoai,
-      sieuThi: t.stkId ? (stkInfo ? stkInfo.tenSieuThi || `${t.stkId} (chưa khai tên)` : `${t.stkId} (chưa khai tên)`) : null,
+      sieuThi: resolveSieuThiLabel(t.stkId, stkIdLookup),
       ngayGiaoDich: formatDateOnly(t.eventDate),
       soChungTu: t.transNum,
       doanhSo: t.doanhSo
@@ -359,6 +370,35 @@ async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
 // giá trị khớp KENH_VANG_LAI — sheet "Tổng hợp"/"Hạng-X" vốn đã loại bỏ
 // khách vãng lai từ khi tải dữ liệu (xem loadCustomerSummary()), "row.kenh"
 // không bao giờ là KENH_VANG_LAI ở đây.
+// vangLaiColumns (bản 12.51, theo yêu cầu người dùng — "thêm Hạng Khách
+// vãng lai, cho tôi chân dung khách hàng vãng lai thực sự") — KHÁC HẲN
+// tongHopColumns() (gộp THEO KHÁCH HÀNG, cần CardId): khách vãng lai KHÔNG
+// có mã thẻ nên KHÔNG gộp được nhiều bill thành 1 "khách hàng" — mỗi DÒNG
+// ở đây là 1 BILL vãng lai riêng lẻ (mirror cấu trúc chiTietColumns(),
+// BỎ các cột gắn danh tính khách hàng — Kênh/Mã khách hàng/Mã thẻ/Tên
+// khách hàng/Số điện thoại — vì vốn không có thẻ nên không có gì để hiện).
+function vangLaiColumns() {
+  return [
+    { key: 'stt', label: 'TT' },
+    { key: 'sieuThi', label: 'Siêu thị' },
+    { key: 'ngayGiaoDich', label: 'Ngày giao dịch' },
+    { key: 'soChungTu', label: 'Số chứng từ' },
+    { key: 'doanhSo', label: 'Doanh số' },
+    { key: 'loiNhuan', label: 'Lợi nhuận' }
+  ];
+}
+
+// matchesVangLaiTier (bản 12.51) — CHỈ xét Doanh số (mirror ĐÚNG phần
+// Doanh số của matchesTier() ở dưới) — "Số bill" KHÔNG áp dụng cho loại
+// Hạng này (mỗi dòng LUÔN là 1 bill, etl-admin đã khoá/ẩn 2 ô Số bill
+// từ/đến khi chọn Kênh="Khách vãng lai", nhưng vẫn PHÒNG THỦ bỏ qua ở đây
+// nếu 1 Hạng cũ lỡ có sẵn giá trị Số bill trước khi đổi Kênh sang VangLai).
+function matchesVangLaiTier(row, tier) {
+  if (tier.DoanhSoMin !== null && row.doanhSo < tier.DoanhSoMin) return false;
+  if (tier.DoanhSoMax !== null && row.doanhSo > tier.DoanhSoMax) return false;
+  return true;
+}
+
 function matchesTier(row, tier) {
   if (tier.DoanhSoMin !== null && row.doanhSo < tier.DoanhSoMin) return false;
   if (tier.DoanhSoMax !== null && row.doanhSo > tier.DoanhSoMax) return false;
@@ -386,15 +426,22 @@ function formatTierCriteria(tier) {
   } else if (tier.DoanhSoMax !== null) {
     parts.push(`Doanh số ≤ ${tier.DoanhSoMax.toLocaleString('vi-VN')}đ`);
   }
-  if (tier.SoBillMin !== null && tier.SoBillMax !== null) {
-    parts.push(`Số bill ${tier.SoBillMin} - ${tier.SoBillMax}`);
-  } else if (tier.SoBillMin !== null) {
-    parts.push(`Số bill ≥ ${tier.SoBillMin}`);
-  } else if (tier.SoBillMax !== null) {
-    parts.push(`Số bill ≤ ${tier.SoBillMax}`);
+  // "Số bill" KHÔNG hiện cho Kenh='VangLai' (bản 12.51) — DÙ 1 Hạng cũ lỡ
+  // có sẵn giá trị Số bill trước khi đổi Kênh sang VangLai, điều kiện đó
+  // KHÔNG được matchesVangLaiTier() xét tới (xem chú thích ở hàm đó) nên
+  // KHÔNG hiện ra đây để tránh gây hiểu nhầm "có áp dụng Số bill".
+  if (tier.Kenh !== 'VangLai') {
+    if (tier.SoBillMin !== null && tier.SoBillMax !== null) {
+      parts.push(`Số bill ${tier.SoBillMin} - ${tier.SoBillMax}`);
+    } else if (tier.SoBillMin !== null) {
+      parts.push(`Số bill ≥ ${tier.SoBillMin}`);
+    } else if (tier.SoBillMax !== null) {
+      parts.push(`Số bill ≤ ${tier.SoBillMax}`);
+    }
   }
   if (tier.Kenh === 'App') parts.push('Kênh: Dùng App');
   else if (tier.Kenh === 'The') parts.push('Kênh: Chỉ dùng thẻ');
+  else if (tier.Kenh === 'VangLai') parts.push('Kênh: Khách vãng lai');
   return parts.length ? `Tiêu chí: ${parts.join(' · ')}` : null;
 }
 
@@ -406,19 +453,33 @@ async function loadTierById(tierId) {
 }
 
 async function runCustomerProfileTier(tierId, definition, filterValues, pagination) {
+  const tier = await loadTierById(tierId);
+  if (!tier) {
+    // Hạng đã bị xoá/tắt sau khi người xem mở báo cáo (vd admin vừa sửa ở
+    // etl-admin) — trả rỗng kèm cảnh báo rõ ràng, KHÔNG báo lỗi 500 (mirror
+    // tinh thần "1 nguồn phụ lỗi không chặn đứng cả báo cáo" ở lib/diemStkMapping.js).
+    // tongHopColumns() làm cột mặc định — rows rỗng nên không quan trọng
+    // đúng cấu trúc cột của loại Hạng nào, chỉ cần route render được.
+    return { columns: tongHopColumns(), rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, warnings: [`Hạng #${tierId} không còn tồn tại hoặc đã tắt — vào "Hạng khách hàng" (etl-admin) kiểm tra lại.`] };
+  }
+
+  // Kenh='VangLai' (bản 12.51, theo yêu cầu người dùng — "chân dung khách
+  // hàng vãng lai thực sự") — NHÁNH RIÊNG HẲN: dữ liệu per-BILL (không
+  // phải per-KHÁCH HÀNG như nhánh dưới — khách vãng lai KHÔNG có mã thẻ
+  // nên KHÔNG gộp được nhiều bill thành 1 "khách hàng"). CHƯA hỗ trợ "So
+  // sánh tuỳ chỉnh" ở nhánh này (khái niệm "cùng 1 khách hàng ở 2 kỳ"
+  // không áp dụng được cho bill vãng lai rời rạc, không có danh tính để
+  // đối chiếu qua 2 kỳ).
+  if (tier.Kenh === 'VangLai') {
+    return runCustomerProfileVangLaiTier(tier, filterValues, pagination);
+  }
+
   // customRange (bản 12.46, "So sánh tuỳ chỉnh") — xem runCustomerProfileTongHop().
   const customRange = getCustomComparisonRange(filterValues);
   const customColumns = customRange
     ? buildCustomComparisonColumns({ valueKey: 'doanhSoSoSanh', percentKey: 'tySoSoSanh', valueLabel: 'Doanh số' })
     : [];
   const columns = [...tongHopColumns(), ...customColumns];
-  const tier = await loadTierById(tierId);
-  if (!tier) {
-    // Hạng đã bị xoá/tắt sau khi người xem mở báo cáo (vd admin vừa sửa ở
-    // etl-admin) — trả rỗng kèm cảnh báo rõ ràng, KHÔNG báo lỗi 500 (mirror
-    // tinh thần "1 nguồn phụ lỗi không chặn đứng cả báo cáo" ở lib/diemStkMapping.js).
-    return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, warnings: [`Hạng #${tierId} không còn tồn tại hoặc đã tắt — vào "Hạng khách hàng" (etl-admin) kiểm tra lại.`] };
-  }
   const { from, to } = requireRange(filterValues);
   // periodLabel ghép thêm tiêu chí xếp hạng (bản 12.45) — CHỈ sheet
   // "Hạng-X" này (lọc theo ĐÚNG 1 Hạng cụ thể) mới cần, KHÔNG áp dụng cho
@@ -444,6 +505,53 @@ async function runCustomerProfileTier(tierId, definition, filterValues, paginati
     ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
     : undefined;
   return { columns, rows: cappedRows, warnings, columnGroups, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
+}
+
+// runCustomerProfileVangLaiTier (bản 12.51) — sheet "Hạng - <Tên>" riêng
+// cho Hạng có Kenh='VangLai', gọi TỪ runCustomerProfileTier() ở trên khi
+// phát hiện đúng Kênh này. Mirror cấu trúc runCustomerProfileChiTiet()
+// (per-BILL, loadTransactionsInRange(requireCardId=false) + resolve tên
+// siêu thị qua buildStkIdLookup()), BỎ các cột gắn danh tính khách hàng
+// (vốn không có ở bill vãng lai) + lọc thêm theo matchesVangLaiTier().
+async function runCustomerProfileVangLaiTier(tier, filterValues, pagination) {
+  const columns = vangLaiColumns();
+  const { from, to } = requireRange(filterValues);
+  const basePeriodLabel = [buildPeriodLabel(from, to), formatTierCriteria(tier)].filter(Boolean).join(' · ');
+  const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: basePeriodLabel };
+
+  const dwhPool = await getPool('DWH');
+  // requireCardId=false (tham số thứ 6) — GIỮ LẠI bill "Khách vãng lai"
+  // (CardId rỗng) — xem chú thích loadTransactionsInRange() ở
+  // customerProfileCore.js. .filter(t => !t.cardId) NGAY SAU đó loại bỏ
+  // NGƯỢC LẠI mọi bill CÓ thẻ (hàm này CHỈ dành cho bill vãng lai).
+  const [transactions, diemMapping] = await Promise.all([
+    loadTransactionsInRange(dwhPool, from, to, scopeStkIds, stkFilterOf(filterValues), false),
+    loadDiemStkMapping()
+  ]);
+  const stkIdLookup = buildStkIdLookup(diemMapping);
+  // appendSafetyCapWarning() đọc cờ NGAY TRÊN `transactions` (mảng gốc
+  // loadTransactionsInRange() trả về, TRƯỚC .filter()/.map() — mirror
+  // ĐÚNG runCustomerProfileChiTiet()/runCustomerProfileTier() ở trên,
+  // .filter()/.map() tạo mảng MỚI không mang theo cờ __safetyCapHit).
+  const periodLabel = appendSafetyCapWarning(basePeriodLabel, transactions.__safetyCapHit);
+
+  const rows = transactions
+    .filter(t => !t.cardId)
+    .map(t => {
+      return {
+        sieuThi: resolveSieuThiLabel(t.stkId, stkIdLookup),
+        ngayGiaoDich: formatDateOnly(t.eventDate),
+        soChungTu: t.transNum,
+        doanhSo: t.doanhSo,
+        loiNhuan: t.loiNhuan
+      };
+    })
+    .filter(r => matchesVangLaiTier(r, tier));
+
+  assignSttIfPresent(rows, columns);
+  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'bill' });
+  return { columns, rows: cappedRows, warnings, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
 }
 
 // listCustomerProfileSheetOptions — DANH SÁCH ĐỘNG (KHÁC mảng TĨNH

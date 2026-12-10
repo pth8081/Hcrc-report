@@ -14,6 +14,33 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.51 — Báo cáo "Chân dung khách hàng": thêm Hạng Kênh="Khách vãng lai"
+
+**Bối cảnh**: xem VERSION.md mục 12.51; chi tiết nghiệp vụ xem
+`bc-chan-dung-khach-hang.md` mục 2.4.1/3.5.
+
+⚠️ **CÓ ĐỔI SCHEMA CSDL** — `dwh.CustomerTiers.Kenh` mở rộng CHECK
+constraint thêm `'VangLai'` — PHẢI chạy `dwh/schema.sql` TRƯỚC khi `git
+pull`/restart code mới (sai thứ tự khiến admin tạo Hạng Kênh="Khách vãng
+lai" bị lỗi CHECK constraint ngay khi Lưu).
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. Chạy `dwh/schema.sql` trên `HCRC_DWH` — DBA.
+2. `git pull origin main`.
+3. `pm2 restart hcrc-rp-server` (nạp `lib/customerProfileRunner.js` đã
+   sửa).
+4. `pm2 restart hcrc-etl` (nạp `routes/admin/customerTiers.js` đã sửa).
+5. `cd etl-admin && npm install && npm run build`, deploy bản build mới
+   (trang "Hạng khách hàng" có thêm lựa chọn Kênh "Khách vãng lai").
+
+**KHÔNG cần** chạy lại seed script báo cáo, **KHÔNG cần** chạy script
+resync/ETL nào — chỉ đổi CÁCH ĐỌC dữ liệu đã có sẵn ở tầng ứng dụng.
+
+**Kiểm tra sau deploy**: xem `bc-chan-dung-khach-hang.md` mục "Kiểm tra
+bản 12.51" (4 bước — tạo thử 1 Hạng Kênh="Khách vãng lai", xác nhận sheet
+"Hạng - X" tương ứng hiện đúng cấu trúc per-bill, không lẫn với các Hạng
+Kênh khác).
+
 ## 12.50 — Sửa lỗi THẬT: "B2B trong lẻ" luôn ra 0 do VIEW thiếu SKU_CODE
 
 **Bối cảnh**: xem VERSION.md mục 12.50.

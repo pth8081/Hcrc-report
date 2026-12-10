@@ -17,8 +17,9 @@ import Modal from '../components/Modal';
 const EMPTY_FORM = { name: '', doanhSoMin: '', doanhSoMax: '', soBillMin: '', soBillMax: '', kenh: '', sortOrder: 0 };
 
 // KENH_LABEL (bản 12.35, theo yêu cầu người dùng — thêm điều kiện lọc Hạng
-// theo "Dùng App"/"Chỉ dùng thẻ", xem etl/routes/admin/customerTiers.js).
-const KENH_LABEL = { App: 'Dùng App', The: 'Chỉ dùng thẻ' };
+// theo "Dùng App"/"Chỉ dùng thẻ"; bản 12.51 thêm "Khách vãng lai" — xem
+// etl/routes/admin/customerTiers.js).
+const KENH_LABEL = { App: 'Dùng App', The: 'Chỉ dùng thẻ', VangLai: 'Khách vãng lai' };
 
 function formatMoney(v) {
   return v === null || v === undefined ? '—' : Number(v).toLocaleString('vi-VN');
@@ -146,9 +147,11 @@ export default function CustomerTiersPage() {
         (menu "Báo cáo MKT") — mỗi hạng <strong>đang bật</strong> tự thành 1 sheet riêng ("Hạng -
         &lt;Tên&gt;") trong báo cáo đó. Đặt tên tuỳ ý (vd "VIP", "Thân thiết", "Tiềm năng") và khai
         ít nhất 1 trong 3 điều kiện: Doanh số, Số bill giao dịch trong kỳ báo cáo, và/hoặc Kênh
-        (Dùng App/Chỉ dùng thẻ) — để trống 1 ô trong cặp từ/đến nghĩa là không giới hạn phía đó (ô
-        "từ"/"đến" BAO GỒM đúng giá trị bạn nhập, vd "từ 3.000.000" vẫn khớp khách hàng có đúng
-        3.000.000).
+        (Dùng App/Chỉ dùng thẻ/Khách vãng lai) — để trống 1 ô trong cặp từ/đến nghĩa là không giới
+        hạn phía đó (ô "từ"/"đến" BAO GỒM đúng giá trị bạn nhập, vd "từ 3.000.000" vẫn khớp khách
+        hàng có đúng 3.000.000). Riêng Kênh <strong>"Khách vãng lai"</strong> cho ra 1 sheet KHÁC
+        HẲN cấu trúc (mỗi dòng là <strong>1 bill</strong>, không gộp theo khách hàng — khách vãng
+        lai không có mã thẻ để gộp) — điều kiện "Số bill" KHÔNG áp dụng cho loại Hạng này.
       </p>
       {error && <p className="form-error">{error}</p>}
 
@@ -162,7 +165,14 @@ export default function CustomerTiersPage() {
         columns={[
           { key: 'name', label: 'Tên hạng' },
           { key: 'doanhSo', label: 'Doanh số', render: (t) => describeThreshold(t.doanhSoMin, t.doanhSoMax, 'đ') },
-          { key: 'soBill', label: 'Số bill', render: (t) => describeThreshold(t.soBillMin, t.soBillMax, '') },
+          {
+            // "Không áp dụng" cho Kenh='VangLai' (bản 12.51) — KHÔNG hiện
+            // "—" (dễ hiểu nhầm là "chưa đặt" thay vì "loại Hạng này vốn
+            // không dùng điều kiện Số bill", xem matchesVangLaiTier() ở
+            // rp-server/lib/customerProfileRunner.js).
+            key: 'soBill', label: 'Số bill',
+            render: (t) => (t.kenh === 'VangLai' ? 'Không áp dụng' : describeThreshold(t.soBillMin, t.soBillMax, ''))
+          },
           { key: 'kenh', label: 'Kênh', render: (t) => KENH_LABEL[t.kenh] || '—' },
           { key: 'sortOrder', label: 'Thứ tự' },
           { key: 'isActive', label: 'Trạng thái', render: (t) => (t.isActive ? 'Đang bật' : 'Đang tắt') },
@@ -200,12 +210,22 @@ export default function CustomerTiersPage() {
               <input placeholder="Tên hạng (vd VIP)" value={addForm.name} onChange={(e) => setAddForm({ ...addForm, name: e.target.value })} required autoFocus />
               <input placeholder="Doanh số từ (đ, để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={addForm.doanhSoMin} onChange={(e) => setAddForm({ ...addForm, doanhSoMin: e.target.value })} />
               <input placeholder="Doanh số đến (đ, để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={addForm.doanhSoMax} onChange={(e) => setAddForm({ ...addForm, doanhSoMax: e.target.value })} />
-              <input placeholder="Số bill từ (để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={addForm.soBillMin} onChange={(e) => setAddForm({ ...addForm, soBillMin: e.target.value })} />
-              <input placeholder="Số bill đến (để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={addForm.soBillMax} onChange={(e) => setAddForm({ ...addForm, soBillMax: e.target.value })} />
+              <input placeholder="Số bill từ (để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={addForm.soBillMin} onChange={(e) => setAddForm({ ...addForm, soBillMin: e.target.value })} disabled={addForm.kenh === 'VangLai'} />
+              <input placeholder="Số bill đến (để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={addForm.soBillMax} onChange={(e) => setAddForm({ ...addForm, soBillMax: e.target.value })} disabled={addForm.kenh === 'VangLai'} />
+              {/* Kenh='VangLai' (bản 12.51) — 2 ô Số bill ở trên KHOÁ + ghi chú
+                  rõ lý do (xem matchesVangLaiTier()/chú thích dwh/schema.sql) —
+                  KHÔNG chỉ ẩn lặng lẽ, tránh người dùng tưởng nhầm bị lỗi. */}
+              {addForm.kenh === 'VangLai' && (
+                <p className="field-hint">
+                  Không áp dụng "Số bill" khi Kênh = Khách vãng lai — mỗi dòng báo cáo là 1 bill,
+                  không gộp theo khách hàng (khách vãng lai không có mã thẻ).
+                </p>
+              )}
               <select value={addForm.kenh} onChange={(e) => setAddForm({ ...addForm, kenh: e.target.value })}>
                 <option value="">Kênh: không giới hạn</option>
                 <option value="App">Chỉ khách Dùng App</option>
                 <option value="The">Chỉ khách dùng thẻ (không qua App)</option>
+                <option value="VangLai">Khách vãng lai (không có mã thẻ)</option>
               </select>
               <input placeholder="Thứ tự hiển thị (số nhỏ hơn hiện trước)" type="number" value={addForm.sortOrder} onChange={(e) => setAddForm({ ...addForm, sortOrder: e.target.value })} />
               <div className="inline-actions">
@@ -225,12 +245,19 @@ export default function CustomerTiersPage() {
               <input placeholder="Tên hạng" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
               <input placeholder="Doanh số từ (đ, để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={editing.doanhSoMin} onChange={(e) => setEditing({ ...editing, doanhSoMin: e.target.value })} />
               <input placeholder="Doanh số đến (đ, để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={editing.doanhSoMax} onChange={(e) => setEditing({ ...editing, doanhSoMax: e.target.value })} />
-              <input placeholder="Số bill từ (để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={editing.soBillMin} onChange={(e) => setEditing({ ...editing, soBillMin: e.target.value })} />
-              <input placeholder="Số bill đến (để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={editing.soBillMax} onChange={(e) => setEditing({ ...editing, soBillMax: e.target.value })} />
+              <input placeholder="Số bill từ (để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={editing.soBillMin} onChange={(e) => setEditing({ ...editing, soBillMin: e.target.value })} disabled={editing.kenh === 'VangLai'} />
+              <input placeholder="Số bill đến (để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={editing.soBillMax} onChange={(e) => setEditing({ ...editing, soBillMax: e.target.value })} disabled={editing.kenh === 'VangLai'} />
+              {editing.kenh === 'VangLai' && (
+                <p className="field-hint">
+                  Không áp dụng "Số bill" khi Kênh = Khách vãng lai — mỗi dòng báo cáo là 1 bill,
+                  không gộp theo khách hàng (khách vãng lai không có mã thẻ).
+                </p>
+              )}
               <select value={editing.kenh} onChange={(e) => setEditing({ ...editing, kenh: e.target.value })}>
                 <option value="">Kênh: không giới hạn</option>
                 <option value="App">Chỉ khách Dùng App</option>
                 <option value="The">Chỉ khách dùng thẻ (không qua App)</option>
+                <option value="VangLai">Khách vãng lai (không có mã thẻ)</option>
               </select>
               <input placeholder="Thứ tự hiển thị (số nhỏ hơn hiện trước)" type="number" value={editing.sortOrder} onChange={(e) => setEditing({ ...editing, sortOrder: e.target.value })} />
               <div className="inline-actions">

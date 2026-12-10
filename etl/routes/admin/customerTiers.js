@@ -35,30 +35,44 @@ function validateTierBody(body) {
   const soBillMin = toNumOrNull(body.soBillMin);
   const soBillMax = toNumOrNull(body.soBillMax);
   // kenh (bản 12.35) — 'App'/'The'/rỗng (= không giới hạn, lưu NULL).
+  // 'VangLai' (bản 12.51, theo yêu cầu người dùng — "chân dung khách hàng
+  // vãng lai thực sự") — xem chú thích đầy đủ ở dwh/schema.sql.
+  const KENH_VALUES = ['App', 'The', 'VangLai'];
   const kenhRaw = body.kenh;
-  const kenh = kenhRaw === 'App' || kenhRaw === 'The' ? kenhRaw : null;
-  if (kenhRaw && kenhRaw !== 'App' && kenhRaw !== 'The') {
-    return { error: 'Kênh không hợp lệ — chỉ nhận "App"/"The"/để trống' };
+  const kenh = KENH_VALUES.includes(kenhRaw) ? kenhRaw : null;
+  if (kenhRaw && !KENH_VALUES.includes(kenhRaw)) {
+    return { error: 'Kênh không hợp lệ — chỉ nhận "App"/"The"/"VangLai"/để trống' };
   }
-
   for (const [label, v] of [['Doanh số min', doanhSoMin], ['Doanh số max', doanhSoMax], ['Số bill min', soBillMin], ['Số bill max', soBillMax]]) {
     if (v !== null && !Number.isFinite(v)) return { error: `${label} không phải số hợp lệ` };
   }
-  if (doanhSoMin === null && doanhSoMax === null && soBillMin === null && soBillMax === null && kenh === null) {
+
+  // "Số bill" KHÔNG áp dụng cho Kenh='VangLai' (mỗi dòng báo cáo LUÔN là 1
+  // bill, xem matchesVangLaiTier() ở lib/customerProfileRunner.js) — ép về
+  // NULL NGAY TỪ ĐÂY (TRƯỚC các kiểm tra validate bên dưới dùng giá trị
+  // này — SỬA theo review độc lập: đặt SAU kiểm tra "từ phải <= đến" trước
+  // đây khiến etl-admin NGĂN NHẦM lưu 1 hạng vãng lai chỉ vì 2 ô Số bill
+  // bị khoá trên UI còn giữ giá trị lỗi thứ tự cũ) để etl-admin không hiện
+  // nhầm giá trị "tưởng có áp dụng" cho 1 hạng vãng lai (phòng thủ ở tầng
+  // lưu, không chỉ tầng hiển thị — xem thêm formatTierCriteria()).
+  const effectiveSoBillMin = kenh === 'VangLai' ? null : soBillMin;
+  const effectiveSoBillMax = kenh === 'VangLai' ? null : soBillMax;
+
+  if (doanhSoMin === null && doanhSoMax === null && effectiveSoBillMin === null && effectiveSoBillMax === null && kenh === null) {
     return { error: 'Phải khai ít nhất 1 điều kiện (Doanh số, Số bill, hoặc Kênh) — hạng không có điều kiện nào sẽ khớp mọi khách hàng' };
   }
   if (doanhSoMin !== null && doanhSoMax !== null && doanhSoMin > doanhSoMax) {
     return { error: 'Doanh số: giá trị "từ" phải nhỏ hơn hoặc bằng giá trị "đến"' };
   }
-  if (soBillMin !== null && soBillMax !== null && soBillMin > soBillMax) {
+  if (effectiveSoBillMin !== null && effectiveSoBillMax !== null && effectiveSoBillMin > effectiveSoBillMax) {
     return { error: 'Số bill: giá trị "từ" phải nhỏ hơn hoặc bằng giá trị "đến"' };
   }
 
   return {
     value: {
       name, doanhSoMin, doanhSoMax,
-      soBillMin: soBillMin === null ? null : Math.trunc(soBillMin),
-      soBillMax: soBillMax === null ? null : Math.trunc(soBillMax),
+      soBillMin: effectiveSoBillMin === null ? null : Math.trunc(effectiveSoBillMin),
+      soBillMax: effectiveSoBillMax === null ? null : Math.trunc(effectiveSoBillMax),
       kenh,
       sortOrder: Number.isFinite(Number(body.sortOrder)) ? Math.trunc(Number(body.sortOrder)) : 0
     }

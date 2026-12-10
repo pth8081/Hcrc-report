@@ -784,12 +784,20 @@ GO
 -- (bản 12.35, xem dưới) là đủ theo yêu cầu người dùng.
 --
 -- Kenh (bản 12.35, theo yêu cầu người dùng — lọc Hạng theo "Dùng App"/"Chỉ
--- dùng thẻ") — NULL = không giới hạn kênh (hành vi CŨ, mọi hạng tạo trước
--- bản này đều NULL); 'App' = CHỈ khớp khách hàng có ÍT NHẤT 1 bill qua App
--- trong kỳ; 'The' = CHỈ khớp khách hàng CÒN LẠI (có thẻ, không bill nào qua
--- App). KHÔNG có giá trị khớp "Khách vãng lai" — sheet "Tổng hợp"/"Hạng-X"
--- vốn đã loại bỏ khách không có thẻ từ khi tải dữ liệu (requireCardId mặc
--- định true, xem lib/customerProfileCore.js:loadTransactionsInRange()).
+-- dùng thẻ"; bản 12.51 THÊM 'VangLai' — xem chú thích ngay dưới) — NULL =
+-- không giới hạn kênh (hành vi CŨ, mọi hạng tạo trước bản 12.35 đều NULL);
+-- 'App' = CHỈ khớp khách hàng có ÍT NHẤT 1 bill qua App trong kỳ; 'The' =
+-- CHỈ khớp khách hàng CÒN LẠI (có thẻ, không bill nào qua App).
+--
+-- 'VangLai' (bản 12.51, theo yêu cầu người dùng — "chân dung khách hàng
+-- vãng lai thực sự") — sheet "Tổng hợp"/"Hạng-X" THƯỜNG (Kenh khác
+-- 'VangLai') vẫn loại bỏ khách không có thẻ như cũ (requireCardId mặc
+-- định true, xem lib/customerProfileCore.js:loadTransactionsInRange()) —
+-- 1 Hạng có Kenh='VangLai' đi theo NHÁNH RIÊNG HẲN (xem
+-- runCustomerProfileVangLaiTier() ở lib/customerProfileRunner.js): dữ
+-- liệu per-BILL (không gộp theo khách hàng, vì vãng lai không có mã thẻ
+-- để gộp), CHỈ xét điều kiện Doanh số (SoBillMin/Max KHÔNG áp dụng — luôn
+-- đúng 1 bill/dòng, xem matchesVangLaiTier()).
 IF OBJECT_ID('dwh.CustomerTiers', 'U') IS NULL
 BEGIN
     CREATE TABLE dwh.CustomerTiers (
@@ -799,7 +807,7 @@ BEGIN
         DoanhSoMax   DECIMAL(18,2) NULL,
         SoBillMin    INT           NULL,
         SoBillMax    INT           NULL,
-        Kenh         NVARCHAR(10)  NULL CONSTRAINT CK_CustomerTiers_Kenh CHECK (Kenh IN ('App', 'The')),
+        Kenh         NVARCHAR(10)  NULL CONSTRAINT CK_CustomerTiers_Kenh CHECK (Kenh IN ('App', 'The', 'VangLai')),
         -- Thứ tự hiển thị danh sách + thứ tự sheet "Hạng - X" trong báo cáo.
         SortOrder    INT           NOT NULL DEFAULT 0,
         IsActive     BIT           NOT NULL DEFAULT 1,
@@ -816,6 +824,39 @@ GO
 IF COL_LENGTH('dwh.CustomerTiers', 'Kenh') IS NULL
 BEGIN
     ALTER TABLE dwh.CustomerTiers ADD Kenh NVARCHAR(10) NULL
-        CONSTRAINT CK_CustomerTiers_Kenh CHECK (Kenh IN ('App', 'The'));
+        CONSTRAINT CK_CustomerTiers_Kenh CHECK (Kenh IN ('App', 'The', 'VangLai'));
+END
+GO
+
+-- Nâng cấp từ bản 12.35-12.50 (cột Kenh đã tồn tại nhưng CHECK constraint
+-- CŨ chỉ cho 'App'/'The', chưa có 'VangLai') — bản 12.51. KHÔNG thể ALTER
+-- CHECK trực tiếp (SQL Server không hỗ trợ sửa biểu thức 1 constraint có
+-- sẵn), phải DROP rồi ADD lại — AN TOÀN chạy lại nhiều lần (nếu
+-- constraint không tồn tại thì bỏ qua DROP; danh sách giá trị cho phép
+-- chỉ MỞ RỘNG thêm, không có dữ liệu Kenh cũ nào (NULL/'App'/'The') có
+-- thể vi phạm constraint MỚI rộng hơn).
+--
+-- Điều kiện NGOÀI (definition NOT LIKE '%VangLai%') — SỬA theo review độc
+-- lập: TRÁNH DROP+ADD THỪA trên database MỚI TẠO (CREATE TABLE ở trên đã
+-- có sẵn 'VangLai' trong CÙNG lần chạy schema.sql) — khối này CHỈ thật sự
+-- cần chạy khi constraint ĐANG CÓ (database CŨ, bản 12.35-12.50) còn là
+-- bản CŨ (chưa có 'VangLai'). Đọc THẲNG cột `definition` có sẵn trên
+-- sys.check_constraints (KHÔNG dùng OBJECT_ID('CK_CustomerTiers_Kenh') —
+-- SỬA LỖI THẬT phát hiện qua review độc lập, vòng 2: OBJECT_ID không
+-- schema-qualify sẽ phân giải theo schema MẶC ĐỊNH của connection đang
+-- chạy script — vd `sqlcmd` nối với schema mặc định `dbo` thay vì `dwh` —
+-- trả về NULL, khiến OBJECT_DEFINITION(NULL) = NULL, điều kiện AND thành
+-- UNKNOWN/false, khối DROP+ADD KHÔNG BAO GIỜ chạy trên production đang
+-- nâng cấp — Hạng Kenh='VangLai' admin tạo sẽ bị CHECK constraint CŨ
+-- chặn, lỗi 500 ngay đúng lúc dùng tính năng mới này).
+IF EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE name = 'CK_CustomerTiers_Kenh'
+      AND definition NOT LIKE '%VangLai%'
+)
+BEGIN
+    ALTER TABLE dwh.CustomerTiers DROP CONSTRAINT CK_CustomerTiers_Kenh;
+    ALTER TABLE dwh.CustomerTiers ADD CONSTRAINT CK_CustomerTiers_Kenh
+        CHECK (Kenh IN ('App', 'The', 'VangLai'));
 END
 GO

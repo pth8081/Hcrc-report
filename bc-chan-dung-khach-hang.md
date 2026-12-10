@@ -160,11 +160,41 @@ chữ hiển thị, không đổi logic).
 **Cột "Kênh" (bản 12.35, theo yêu cầu người dùng)** — ngoài Doanh số/Số
 bill, mỗi Hạng còn lọc thêm được theo Kênh: "Dùng App" (khách có ÍT NHẤT 1
 bill qua App trong kỳ) / "Chỉ dùng thẻ" (có thẻ, không bill nào qua App) /
-để trống = không giới hạn kênh. KHÔNG có lựa chọn "Khách vãng lai" — sheet
-"Tổng hợp"/"Hạng - X" vốn chỉ gồm khách CÓ thẻ (xem mục 2.2), "vãng lai"
-không có danh tính để xếp vào 1 khách hàng cụ thể. Cột "Kênh" cũng hiện
-THÊM ở sheet "Tổng hợp"/"Hạng - X" (không chỉ dùng để lọc) để người xem
-biết trực tiếp từng khách hàng thuộc nhóm nào.
+"Khách vãng lai" (bản 12.51, xem mục 2.4.1) / để trống = không giới hạn
+kênh. Cột "Kênh" cũng hiện THÊM ở sheet "Tổng hợp"/"Hạng - X" (không chỉ
+dùng để lọc) để người xem biết trực tiếp từng khách hàng thuộc nhóm nào.
+
+#### 2.4.1. Hạng Kênh="Khách vãng lai" (bản 12.51, theo yêu cầu người dùng)
+
+**Theo yêu cầu người dùng** — *"Phân hạng khách hàng vãng lai cho tôi
+thêm mục chọn lọc từ báo cáo ra với 3 tùy chọn khách hàng dùng thẻ, khách
+hàng dùng app, khách hàng vãng lai để tôi có chân dung khách hàng vãng lai
+thực sự"*.
+
+Khách vãng lai KHÔNG có `CardId` nên KHÔNG thể gộp nhiều bill thành "1
+khách hàng" như sheet "Tổng hợp"/"Hạng - X" thường làm (mục 2.4) — 1 Hạng
+có Kênh="Khách vãng lai" đi theo **CẤU TRÚC DỮ LIỆU KHÁC HẲN**, tự nhận ra
+qua `tier.Kenh === 'VangLai'` ở
+`lib/customerProfileRunner.js:runCustomerProfileTier()` rồi chuyển hẳn
+sang `runCustomerProfileVangLaiTier()`:
+
+- **Mỗi DÒNG = 1 BILL vãng lai** (không phải 1 khách hàng) — cột: TT, Siêu
+  thị, Ngày giao dịch, Số chứng từ, Doanh số, Lợi nhuận (KHÔNG có Mã khách
+  hàng/Mã thẻ/Tên khách hàng/Số điện thoại — vốn không tồn tại ở bill
+  vãng lai).
+- **"Số bill" KHÔNG áp dụng** cho loại Hạng này (luôn đúng 1 bill/dòng) —
+  CHỈ xét điều kiện Doanh số (`matchesVangLaiTier()`, mirror phần Doanh số
+  của `matchesTier()`). etl-admin tự khoá + ẩn 2 ô "Số bill từ/đến" khi
+  chọn Kênh này (kèm ghi chú lý do), và BẮT BUỘC lưu `NULL` ở tầng server
+  dù lỡ gửi lên giá trị khác (phòng thủ ở tầng lưu, không chỉ tầng hiển
+  thị — xem `etl/routes/admin/customerTiers.js`).
+- **CHƯA hỗ trợ bộ lọc "So sánh tuỳ chỉnh"** ở sheet này (khái niệm "cùng
+  1 khách hàng ở 2 kỳ" không áp dụng được cho bill vãng lai rời rạc,
+  không có danh tính để đối chiếu qua 2 kỳ).
+- Nguồn dữ liệu VẪN domain `khach_hang_giao_dich` (mục 2.2) — tái dùng
+  `loadTransactionsInRange(..., requireCardId=false)` rồi lọc riêng
+  `!t.cardId`, cùng cơ chế `SAFETY_CAP`/cảnh báo như sheet "Chi tiết" —
+  KHÔNG cần VIEW/domain/job đồng bộ MỚI nào.
 
 ### 2.5. Sheet "So sánh Thẻ/App/Vãng lai" — domain `the_su_dung_app` (bản 12.34)
 
@@ -416,6 +446,49 @@ nghiệm).
    sau tab dữ liệu "So sánh Thẻ-App-Vãng lai") chứa 1 ảnh biểu đồ cột nhóm
    (Thẻ/App/Vãng lai theo tuần) — 4 sheet còn lại (Chi tiết/Tổng hợp/
    Hạng-X) KHÔNG có tab biểu đồ nào thêm (không đổi gì).
+
+### 3.5. Bản 12.51 — Hạng Kênh="Khách vãng lai"
+
+Áp dụng khi server ĐÃ CHẠY bước 1-40 (báo cáo đã sống, đã có bản 12.35) —
+dựng server HOÀN TOÀN MỚI thì làm hết bước 1-40 trước rồi làm tiếp từ đây.
+
+⚠️ **CÓ ĐỔI SCHEMA CSDL** — `dwh.CustomerTiers.Kenh` mở rộng CHECK
+constraint thêm `'VangLai'` — PHẢI chạy `dwh/schema.sql` TRƯỚC khi `git
+pull`/restart code mới (đúng thứ tự BẮT BUỘC — sai thứ tự khiến admin tạo
+Hạng Kênh="Khách vãng lai" bị lỗi CHECK constraint, giống sự cố bản 12.25
+đã rút kinh nghiệm).
+
+| # | Việc | Ai làm |
+|---|---|---|
+| 41 | Chạy `dwh/schema.sql` trên `HCRC_DWH` — mở rộng CHECK constraint `CK_CustomerTiers_Kenh` thêm `'VangLai'` (idempotent, an toàn chạy lại) — **TRƯỚC bước 42** | DBA |
+| 42 | `git pull origin main` | IT/Dev |
+| 43 | `pm2 restart hcrc-rp-server` (nạp `lib/customerProfileRunner.js` đã sửa — thêm nhánh `runCustomerProfileVangLaiTier()`) | IT/Dev |
+| 44 | `pm2 restart hcrc-etl` (nạp `routes/admin/customerTiers.js` đã sửa — chấp nhận `kenh='VangLai'`) | IT/Dev |
+| 45 | `cd etl-admin && npm install && npm run build`, deploy bản build mới (trang "Hạng khách hàng" có thêm lựa chọn Kênh "Khách vãng lai", tự khoá 2 ô "Số bill" khi chọn) | IT/Dev |
+
+**KHÔNG cần** chạy lại `rp-server/scripts/seedKhachHangChanDungReport.js`
+(không đổi `DefinitionJson` — sheet "Hạng - X" vốn đã ĐỘNG theo
+`dwh.CustomerTiers`, xem mục 2.4). **KHÔNG cần** chạy script resync/ETL
+nào — nguồn dữ liệu VẪN domain `khach_hang_giao_dich` đã đồng bộ sẵn, chỉ
+đổi CÁCH ĐỌC ở tầng ứng dụng (xem mục 2.4.1).
+
+#### Kiểm tra bản 12.51
+
+1. etl-admin → "Hạng khách hàng" → "+ Thêm hạng mới" — chọn Kênh = "Khách
+   vãng lai (không có mã thẻ)" — 2 ô "Số bill từ/đến" PHẢI tự khoá xám +
+   hiện ghi chú giải thích ngay dưới. Khai Doanh số từ (vd 500.000), Lưu
+   — PHẢI tạo được.
+2. Mở báo cáo "Chân dung khách hàng" (menu "Báo cáo MKT") — chọn sheet
+   "Hạng - `<tên hạng vừa tạo>`" — MỌI dòng PHẢI có đúng cột TT/Siêu thị/
+   Ngày giao dịch/Số chứng từ/Doanh số/Lợi nhuận (KHÔNG có cột Mã khách
+   hàng/Mã thẻ/Tên khách hàng/SĐT), mỗi dòng Doanh số PHẢI ≥ ngưỡng đã
+   khai ở bước 1.
+3. Tiêu đề sheet PHẢI ghi rõ "Kênh: Khách vãng lai" (và KHÔNG ghi "Số
+   bill ..." dù lỡ có giá trị cũ trong CSDL).
+4. Sửa lại hạng đó, đổi Kênh sang "Dùng App"/"Chỉ dùng thẻ"/"không giới
+   hạn" — sheet "Hạng - X" PHẢI trở lại ĐÚNG cấu trúc cột cũ (gộp theo
+   khách hàng, có Mã khách hàng/Tên khách hàng...) — xác nhận 2 nhánh
+   không lẫn lộn nhau.
 
 ## 4. Cách kiểm tra sau khi triển khai xong
 

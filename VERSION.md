@@ -52,6 +52,53 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.51 — Báo cáo "Chân dung khách hàng": thêm Hạng Kênh="Khách vãng lai"
+
+**Theo yêu cầu người dùng** — *"Phân hạng khách hàng vãng lai cho tôi
+thêm mục chọn lọc từ báo cáo ra với 3 tùy chọn khách hàng dùng thẻ, khách
+hàng dùng app, khách hàng vãng lai để tôi có chân dung khách hàng vãng lai
+thực sự"*.
+
+Khách vãng lai KHÔNG có `CardId` nên KHÔNG thể gộp nhiều bill thành "1
+khách hàng" như sheet "Tổng hợp"/"Hạng - X" thường (bản 12.6) vẫn làm —
+đã gửi demo (ảnh + file Excel sheet báo cáo, ảnh mockup form cấu hình
+etl-admin) xin xác nhận TRƯỚC khi code, theo đúng quy ước.
+
+1. **`dwh.CustomerTiers.Kenh`** — mở rộng CHECK constraint thêm giá trị
+   `'VangLai'` (trước chỉ `'App'`/`'The'`) — xem `dwh/schema.sql`.
+2. **`etl/routes/admin/customerTiers.js`** — validate chấp nhận
+   `kenh='VangLai'`; ép `SoBillMin`/`SoBillMax` về `NULL` khi lưu 1 hạng
+   Kênh này (không áp dụng, xem bên dưới).
+3. **`etl-admin/src/pages/CustomerTiersPage.jsx`** — thêm lựa chọn "Khách
+   vãng lai (không có mã thẻ)" vào dropdown Kênh (cả form Thêm/Sửa); 2 ô
+   "Số bill từ/đến" tự khoá xám + hiện ghi chú khi chọn Kênh này; cột "Số
+   bill" ở bảng danh sách hiện "Không áp dụng" thay vì "—".
+4. **`rp-server/lib/customerProfileRunner.js`** — `runCustomerProfileTier()`
+   rẽ nhánh sang `runCustomerProfileVangLaiTier()` (MỚI) khi phát hiện
+   `tier.Kenh === 'VangLai'`: mỗi DÒNG báo cáo = **1 BILL vãng lai**
+   (không phải 1 khách hàng) — cột TT/Siêu thị/Ngày giao dịch/Số chứng
+   từ/Doanh số/Lợi nhuận, lọc theo `matchesVangLaiTier()` (CHỈ xét Doanh
+   số — "Số bill" không áp dụng, luôn đúng 1 bill/dòng). Tái dùng ĐÚNG
+   nguồn dữ liệu domain `khach_hang_giao_dich` đã có
+   (`loadTransactionsInRange(..., requireCardId=false)` lọc `!cardId`) —
+   KHÔNG cần VIEW/domain/job đồng bộ MỚI nào. Tách thêm
+   `resolveSieuThiLabel()` dùng CHUNG cho cả sheet "Chi tiết" lẫn sheet
+   mới này (tránh chép lại logic resolve tên siêu thị).
+
+**Review độc lập (3 vòng)** — phát hiện và sửa 4 lỗi trước khi merge:
+kiểm tra "Số bill từ phải ≤ đến" chạy TRƯỚC khi ép `NULL` cho Kênh=
+"VangLai" (1 hạng vãng lai có thể bị chặn lưu oan bởi giá trị Số bill cũ/
+lỗi thứ tự dù điều kiện đó không áp dụng — đã sửa đổi thứ tự); logic
+resolve tên siêu thị chép lặp giữa 2 sheet (đã tách hàm dùng chung); khối
+nâng cấp CHECK constraint chạy THỪA trên database mới tạo (đã thêm điều
+kiện chỉ chạy khi cần); và (vòng 2) điều kiện đó dùng
+`OBJECT_ID('CK_CustomerTiers_Kenh')` KHÔNG schema-qualify — trên
+production (constraint nằm ở schema `dwh`) sẽ phân giải SAI theo schema
+MẶC ĐỊNH của connection đang chạy script (thường là `dbo`), khiến điều
+kiện nâng cấp KHÔNG BAO GIỜ đúng, bỏ sót nâng cấp CHECK constraint và
+chặn nhầm việc tạo Hạng vãng lai bằng lỗi CSDL — đã sửa đọc thẳng cột
+`definition` có sẵn trên `sys.check_constraints` (không cần `OBJECT_ID`).
+
 ## 12.50 — Sửa lỗi THẬT: "B2B trong lẻ" (báo cáo Doanh thu MTD theo kế hoạch) luôn ra 0 do VIEW thiếu SKU_CODE
 
 Theo yêu cầu người dùng, sau khi nghiệp vụ báo cáo "nhiều mã B2B trong lẻ
