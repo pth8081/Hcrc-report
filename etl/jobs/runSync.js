@@ -413,8 +413,12 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // etl-db/schema.sql cột này) — job "Lịch sử" bật cờ này KHÔNG BAO GIỜ
   // được quét/ghi dữ liệu có WORK_DATE >= đầu THÁNG HIỆN TẠI (tháng đang
   // mở, job Live mới là nguồn đáng tin). `null` = không giới hạn gì thêm
-  // (hành vi CŨ, mọi job khác không bật cờ này).
-  const hardCap = job.ExcludeCurrentMonth ? startOfCurrentMonthUTC() : null;
+  // (hành vi CŨ, mọi job khác không bật cờ này). Truyền `job.StrictClosingLag`
+  // (bản 12.44) — CHỈ 4 domain "Doanh thu cuối ngày" giữ độ trễ an toàn
+  // mùng 6-10, MỌI domain khác (so M-1/tuần trước-tuần sau) được đọc lại
+  // tháng/tuần vừa đóng NGAY mùng 1 — xem chú thích đầy đủ ở
+  // lib/tableSyncEngine.js:startOfCurrentMonthUTC().
+  const hardCap = job.ExcludeCurrentMonth ? startOfCurrentMonthUTC(new Date(), !!job.StrictClosingLag) : null;
 
   // scanFrom — truyền TRỰC TIẾP cho extractTable() (SỬA theo review phát
   // hiện: KHÔNG để extractTable tự tính lại từ `lastSyncedAt` — xem chú

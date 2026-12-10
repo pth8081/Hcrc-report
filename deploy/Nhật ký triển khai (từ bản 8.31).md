@@ -14,6 +14,61 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.44 — Thêm StrictClosingLag: chỉ 4 domain "Doanh thu cuối ngày" giữ độ trễ mùng 6-10
+
+**Bối cảnh**: xem VERSION.md mục 12.44 — mọi domain có `ExcludeCurrentMonth=1`
+(bản 12.42) bị trống "% so M-1"/tuần trước-tuần sau đúng 10 ngày đầu mỗi
+tháng; người dùng yêu cầu CHỈ giữ độ trễ này cho 4 domain "Doanh thu cuối
+ngày". **CÓ ĐỔI SCHEMA** (`etl-db/schema.sql` — cột mới
+`etl.SyncJobs.StrictClosingLag`, mặc định 0).
+
+⚠️ **LƯU Ý QUAN TRỌNG VỀ THỨ TỰ**: chạy xong `etl-db/schema.sql`, MỌI
+domain (kể cả 4 domain "Doanh thu cuối ngày") sẽ TẠM THỜI bỏ qua độ trễ
+mùng 6-10 (mặc định cột = 0) cho tới khi chạy xong câu UPDATE ở bước 3 —
+nếu đang trong khoảng mùng 1-10 của tháng, có 1 khoảng ngắn (giữa bước 1
+và bước 3) 4 domain "Doanh thu cuối ngày" cũng đọc sớm tháng vừa đóng —
+**làm liền 3 bước dưới đây trong CÙNG 1 lượt, không để cách quãng** để
+giảm thiểu khoảng hở này.
+
+**Các bước**:
+1. Chạy `etl-db/schema.sql` trên CSDL ETL/ADMIN.
+2. `git pull origin main`.
+3. Chạy SQL sau trên CSDL ETL/ADMIN (bật lại đúng 4 domain cần giữ độ
+   trễ — xem trước bằng câu SELECT nếu muốn kiểm tra phạm vi trước khi
+   UPDATE):
+   ```sql
+   -- Xem trước
+   SELECT Id, Name, TargetDomain, StrictClosingLag
+   FROM etl.SyncJobs
+   WHERE Name LIKE N'%Lịch sử%'
+     AND TargetDomain IN ('doanhthu_chinhanh','giaodich_chinhanh','doanhthu_chinhanh_thanhvien','giaodich_chinhanh_thanhvien');
+
+   -- Cập nhật thật (phải ra đúng 4 dòng ở câu trên trước khi chạy)
+   UPDATE etl.SyncJobs SET StrictClosingLag = 1
+   WHERE Name LIKE N'%Lịch sử%'
+     AND TargetDomain IN ('doanhthu_chinhanh','giaodich_chinhanh','doanhthu_chinhanh_thanhvien','giaodich_chinhanh_thanhvien');
+   ```
+4. `pm2 restart hcrc-etl`.
+
+**Kiểm tra**:
+```sql
+SELECT Id, Name, TargetDomain, ExcludeCurrentMonth, StrictClosingLag
+FROM etl.SyncJobs
+WHERE Name LIKE N'%Lịch sử%' AND ExcludeCurrentMonth = 1
+ORDER BY TargetDomain;
+```
+Đúng 4 dòng (`doanhthu_chinhanh`/`giaodich_chinhanh`/2 domain Thành viên)
+có `StrictClosingLag=1`, các dòng còn lại (`doanhthu_nganhhang`,
+`doanhthu_sku_nganhhang`, `doanhthu_the_chinhanh`, `don_dat_hang`,
+`khach_hang_giao_dich`, `khach_hang_nganh_hang`, `nhaphang_nganhhang`,
+`voucher_thu_hoi`, `donhang_sku_caogiatri`...) đều `StrictClosingLag=0`.
+Sau đó mở báo cáo liên quan tới 1 trong các domain KHÔNG giữ độ trễ (vd
+MTD B2B trong lẻ, domain `donhang_sku_caogiatri`) — bấm "Chạy thử" job
+"Lịch sử" của domain đó, xác nhận watermark TIẾN ĐƯỢC qua tháng 11 ngay
+hôm nay (không còn kẹt ở 01/11 chờ tới mùng 11).
+
+---
+
 ## 12.43 — Sửa lỗi THẬT: VIEW "Đơn hàng SKU giá trị cao" thiếu RTRIM, khiến "B2B trong lẻ" luôn = 0
 
 **Bối cảnh**: xem VERSION.md mục 12.43 — sự cố thật, khối "So sánh sau

@@ -299,19 +299,25 @@ router.post('/:id/duplicate', requireMenuEdit('sync-jobs'), async (req, res, nex
       // bản sao của 1 job "Lịch sử" luôn bị reset về 0, tái diễn đúng lỗi
       // "ghi đè tháng đang mở" mà cờ này sinh ra để sửa).
       .input('excludeCurrentMonth', sql.Bit, src.ExcludeCurrentMonth)
+      // strictClosingLag (bản 12.44 — xem etl-db/schema.sql cột này) —
+      // PHẢI copy nguyên vẹn từ bản gốc, ĐÚNG lý do/mẫu đã sửa cho
+      // excludeCurrentMonth ở trên (tránh lặp lại đúng lỗi đó).
+      .input('strictClosingLag', sql.Bit, src.StrictClosingLag)
       .query(`
         INSERT INTO etl.SyncJobs (
           Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
           DimensionColumnsJson, MeasureColumnsJson, JoinSchema, JoinTable, JoinType, MainJoinColumn,
           LookupJoinColumn, LookupDimensionColumnsJson, CustomConnectorKey, TargetDomain, CronExpression,
-          KeepHistory, BranchCodeMapType, RescanLookbackDays, ChunkWindowDays, ExcludeCurrentMonth, IsActive
+          KeepHistory, BranchCodeMapType, RescanLookbackDays, ChunkWindowDays, ExcludeCurrentMonth,
+          StrictClosingLag, IsActive
         )
         OUTPUT INSERTED.Id
         VALUES (
           @name, @type, @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
           @dimensionColumnsJson, @measureColumnsJson, @joinSchema, @joinTable, @joinType, @mainJoinColumn,
           @lookupJoinColumn, @lookupDimensionColumnsJson, @customConnectorKey, @targetDomain, @cronExpression,
-          @keepHistory, @branchCodeMapType, @rescanLookbackDays, @chunkWindowDays, @excludeCurrentMonth, 0
+          @keepHistory, @branchCodeMapType, @rescanLookbackDays, @chunkWindowDays, @excludeCurrentMonth,
+          @strictClosingLag, 0
         )
       `);
     const id = result.recordset[0].Id;

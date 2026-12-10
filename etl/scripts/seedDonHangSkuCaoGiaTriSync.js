@@ -75,6 +75,7 @@ async function upsertSyncJob(pool, job) {
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
       .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
       .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
+      .input('strictClosingLag', sql.Bit, job.strictClosingLag ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -82,7 +83,8 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1, IsActive = 1,
-          RescanLookbackDays = @rescanLookbackDays, ExcludeCurrentMonth = @excludeCurrentMonth
+          RescanLookbackDays = @rescanLookbackDays, ExcludeCurrentMonth = @excludeCurrentMonth,
+          StrictClosingLag = @strictClosingLag
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -102,17 +104,18 @@ async function upsertSyncJob(pool, job) {
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
     .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
     .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
+    .input('strictClosingLag', sql.Bit, job.strictClosingLag ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
         DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays,
-        ExcludeCurrentMonth
+        ExcludeCurrentMonth, StrictClosingLag
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
         @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays,
-        @excludeCurrentMonth
+        @excludeCurrentMonth, @strictClosingLag
       )
     `);
   const id = result.recordset[0].Id;

@@ -88,7 +88,7 @@ function computeScanFrom(job, lastSyncedAt) {
   // như thiết kế ban đầu (chặn TRÊN của nó đã xử lý riêng ở nơi gọi, xem
   // jobs/runSync.js:hardCap).
   if (lookbackDays > 0 && !job.ExcludeCurrentMonth) {
-    const monthFloor = startOfCurrentMonthUTC();
+    const monthFloor = startOfCurrentMonthUTC(new Date(), !!job.StrictClosingLag);
     if (raw.getTime() < monthFloor.getTime()) return monthFloor;
   }
   return raw;
@@ -126,8 +126,25 @@ function addDays(date, days) {
 // là "chưa chắc đóng sổ xong", nên mốc trả về LÙI THÊM 1 THÁNG trong
 // khoảng này. Từ mùng 11 trở đi, tháng trước coi như đã đóng sổ xong,
 // mốc trở lại đúng đầu tháng hiện tại như trước.
-function startOfCurrentMonthUTC(now = new Date()) {
-  const stillClosingPreviousMonth = now.getUTCDate() <= 10;
+//
+// THAM SỐ `strict` (bản 12.44, theo yêu cầu người dùng — phát hiện qua
+// domain MỚI `donhang_sku_caogiatri`: độ trễ mùng 6-10 ở trên khiến CỘT
+// "% so cùng M-1"/"tuần trước-tuần sau" của MỌI báo cáo dùng domain có
+// `ExcludeCurrentMonth` LUÔN trống đúng 10 ngày đầu mỗi tháng — job
+// "Lịch sử" không được phép đọc tháng VỪA đóng cho tới mùng 11, dù tháng
+// đó CÓ THỂ đã đóng sổ xong sớm hơn nhiều). Người dùng xác nhận: ĐỘ TRỄ
+// MÙNG 6-10 chỉ thật sự CẦN THIẾT cho 4 domain "Doanh thu cuối ngày"
+// (doanhthu_chinhanh/giaodich_chinhanh/2 domain Thành viên — báo cáo đó
+// chủ yếu so Y-1, không gấp cần M-1, và ĐÂY ĐÚNG LÀ 4 domain từng xảy ra
+// sự cố thật DSMART16_EOM chưa dọn xong) — các domain KHÁC (so M-1/tuần
+// trước-tuần sau) nên được phép đọc tháng/tuần VỪA đóng NGAY TỪ MÙNG 1,
+// chỉ cần chặn ĐÚNG tháng ĐANG MỞ thật sự (an toàn gốc bản 12.42 vẫn giữ
+// nguyên, không đổi). `strict=true` (lấy từ `job.StrictClosingLag`,
+// etl.SyncJobs) -> áp dụng ĐÚNG hành vi mùng 6-10 ở trên; `strict=false`
+// (mặc định, MỌI domain khác) -> bỏ qua độ trễ này, luôn trả về đúng đầu
+// THÁNG HIỆN TẠI (monthsBack=0 vô điều kiện).
+function startOfCurrentMonthUTC(now = new Date(), strict = false) {
+  const stillClosingPreviousMonth = strict && now.getUTCDate() <= 10;
   const monthsBack = stillClosingPreviousMonth ? 1 : 0;
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack, 1));
 }

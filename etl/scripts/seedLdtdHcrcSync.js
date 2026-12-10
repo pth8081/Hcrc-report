@@ -158,6 +158,7 @@ async function upsertSyncJob(pool, job) {
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
       .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
       .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
+      .input('strictClosingLag', sql.Bit, job.strictClosingLag ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -166,7 +167,7 @@ async function upsertSyncJob(pool, job) {
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1,
           BranchCodeMapType = NULL, IsActive = 1, RescanLookbackDays = @rescanLookbackDays,
-          ExcludeCurrentMonth = @excludeCurrentMonth
+          ExcludeCurrentMonth = @excludeCurrentMonth, StrictClosingLag = @strictClosingLag
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -186,17 +187,18 @@ async function upsertSyncJob(pool, job) {
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
     .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
     .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
+    .input('strictClosingLag', sql.Bit, job.strictClosingLag ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
         DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays,
-        ExcludeCurrentMonth
+        ExcludeCurrentMonth, StrictClosingLag
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
         @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays,
-        @excludeCurrentMonth
+        @excludeCurrentMonth, @strictClosingLag
       )
     `);
   const id = result.recordset[0].Id;
@@ -275,7 +277,14 @@ async function main() {
       // đúng 100% với tổng VIEW nguồn). Bật cờ này THÊM cho AN TOÀN TUYỆT
       // ĐỐI + NHẤT QUÁN với mọi domain khác (loại bỏ HẲN khoảng hở lý
       // thuyết ~2 phút đó), không có tác dụng phụ nào.
-      rescanLookbackDays: 40, excludeCurrentMonth: true
+      // strictClosingLag=true (bản 12.44, theo yêu cầu người dùng) — ĐÚNG
+      // 1 trong 4 domain "Doanh thu cuối ngày" — GIỮ NGUYÊN độ trễ an
+      // toàn mùng 6-10 (xem chú thích đầy đủ ở
+      // lib/tableSyncEngine.js:startOfCurrentMonthUTC()) vì đây ĐÚNG LÀ
+      // domain từng xảy ra sự cố thật DSMART16_EOM chưa dọn xong; báo cáo
+      // "Doanh thu cuối ngày" chủ yếu so Y-1, không gấp cần M-1 trong 10
+      // ngày đầu tháng.
+      rescanLookbackDays: 40, excludeCurrentMonth: true, strictClosingLag: true
     },
     // keyColumn: 'BU_ID' — GIỮ NGUYÊN làm entityCode, KHÔNG dịch qua
     // etl.BranchCodeMap nữa (bỏ hẳn tính năng đó — xem VERSION.md): BU_ID
@@ -309,7 +318,10 @@ async function main() {
       // Live KHÔNG có rescan nào trước bản này, nên job này CHẮC CHẮN
       // từng ghi đè sai SỐ GIAO DỊCH của những ngày gần đây bằng dữ liệu
       // CSDL Lịch sử (DSMART16_EOM) chưa chắc đầy đủ cho tháng đang mở.
-      rescanLookbackDays: 40, excludeCurrentMonth: true
+      // strictClosingLag=true (bản 12.44) — xem chú thích đầy đủ ở job
+      // "Doanh thu chi nhánh - Lịch sử" phía trên (cùng lý do, 1 trong 4
+      // domain "Doanh thu cuối ngày").
+      rescanLookbackDays: 40, excludeCurrentMonth: true, strictClosingLag: true
     }
   ];
 

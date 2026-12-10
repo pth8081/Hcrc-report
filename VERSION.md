@@ -52,6 +52,57 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.44 — Thêm cột StrictClosingLag: chỉ 4 domain "Doanh thu cuối ngày" giữ độ trễ mùng 6-10, mọi domain khác đọc lại tháng/tuần vừa đóng ngay mùng 1
+
+**Vấn đề phát hiện qua người dùng báo cáo** — sau bản 12.42/12.43, cột
+"% so cùng M-1" (và tương tự tuần trước/tuần sau) của MỌI domain có
+`ExcludeCurrentMonth=1` LUÔN trống đúng **10 ngày đầu mỗi tháng** (mùng
+1-10) — job "Lịch sử" bị chặn không cho đọc tháng vừa đóng cho tới mùng
+11, dù tháng đó CÓ THỂ đã đóng sổ xong sớm hơn nhiều. Domain
+`donhang_sku_caogiatri` (mới tạo) lộ rõ nhất: job "Live" của domain này
+CHƯA từng tồn tại trong tháng 11 để tự ghi dữ liệu ngày qua ngày như các
+domain cũ — nên tháng 11 TRỐNG HẲN cho tới mùng 11. Người dùng xác nhận:
+"như này là bị miss báo cáo 10 ngày" — không chấp nhận được cho các báo
+cáo cần M-1 ngay từ đầu tháng.
+
+**Quyết định của người dùng**: CHỈ giữ độ trễ mùng 6-10 cho ĐÚNG 4 domain
+"Doanh thu cuối ngày" (`doanhthu_chinhanh`/`giaodich_chinhanh`/2 domain
+Thành viên — báo cáo đó chủ yếu so Y-1, không gấp cần M-1, và ĐÂY ĐÚNG LÀ
+4 domain từng xảy ra sự cố thật DSMART16_EOM chưa dọn xong khiến cần độ
+trễ này). MỌI domain khác (so M-1/tuần trước-tuần sau) được đọc lại
+tháng/tuần vừa đóng NGAY TỪ MÙNG 1 — chỉ chặn ĐÚNG tháng ĐANG MỞ thật sự
+(an toàn gốc bản 12.42 — không cho job "Lịch sử" ghi đè tháng chưa đóng
+sổ — VẪN GIỮ NGUYÊN cho MỌI domain, không đổi).
+
+**Khắc phục**: thêm cột `etl.SyncJobs.StrictClosingLag` (mặc định 0) —
+hàm dùng chung `startOfCurrentMonthUTC(now, strict)` (`etl/lib/tableSyncEngine.js`)
+CHỈ áp dụng độ trễ mùng 6-10 khi `strict=true` (đọc từ
+`job.StrictClosingLag`); mặc định (`strict=false`, MỌI domain trừ 4
+domain trên) trả về ĐÚNG đầu tháng hiện tại, không lùi thêm. Áp dụng
+TƯƠNG TỰ cho CẢ 2 nửa (`hardCap` của job "Lịch sử" trong `runSync.js` VÀ
+`monthFloor` của job "Live" trong `computeScanFrom()`) — luôn đối xứng
+cho đúng domain, không hở/chồng.
+
+**Đã qua review độc lập đầy đủ** (ưu tiên bắt lỗi copy-paste giữa 14 file
+sửa cùng lúc — 8 file chỉ thêm wiring, 2 file thêm cờ `strictClosingLag:
+true` cho đúng 4 domain, cộng `etl-db/schema.sql`/`runSync.js`/`tableSyncEngine.js`/
+route `/duplicate`): không phát hiện lỗi logic nào — xác nhận đối xứng
+Live/Lịch sử đúng cho mọi domain, đúng 4 domain (không thừa/thiếu) được
+gán `strictClosingLag: true`, số cột/placeholder SQL khớp đúng ở cả 8
+file wiring-only, route `/duplicate` copy đủ cột mới. Có sửa 1 chú thích
+cũ gây hiểu nhầm (mô tả độ trễ mùng 6-10 như áp dụng cho MỌI domain,
+chưa cập nhật theo cờ mới).
+
+**CÓ ĐỔI SCHEMA** (`etl-db/schema.sql` — cột mới
+`etl.SyncJobs.StrictClosingLag`, AN TOÀN/additive, mặc định 0 — nghĩa là
+MỌI domain hiện có SẼ TỰ ĐỘNG bỏ qua độ trễ mùng 6-10 ngay khi chạy
+schema, CHO TỚI KHI chạy thêm câu UPDATE bên dưới để bật lại riêng cho 4
+domain cần giữ).
+
+**CẦN CHẠY SQL CẬP NHẬT CẤU HÌNH JOB** sau khi deploy — xem nhật ký
+triển khai (bật `StrictClosingLag=1` cho đúng 4 domain "Doanh thu cuối
+ngày", 4 domain còn lại và MỌI domain khác giữ mặc định 0).
+
 ## 12.43 — Sửa lỗi THẬT: VIEW "Đơn hàng SKU giá trị cao" thiếu RTRIM, khiến "B2B trong lẻ" luôn = 0 trên báo cáo MTD
 
 **Sự cố thật phát hiện qua người dùng báo cáo** — khối "So sánh sau khi

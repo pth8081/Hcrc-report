@@ -240,13 +240,41 @@ BEGIN
         -- NGUYÊN hành vi cũ — Lịch sử vẫn tự do rescan/sửa lại như trước.
         --
         -- LƯU Ý (theo người dùng xác nhận — "Thường sẽ chốt sổ từ mùng 6
-        -- đến mùng 10 hàng tháng") — "tháng hiện tại" ở đây KHÔNG đơn
-        -- thuần là lịch dương mùng 1: lib/tableSyncEngine.js:
-        -- startOfCurrentMonthUTC() LÙI THÊM 1 THÁNG trong khoảng mùng
-        -- 1-10 (tháng NGAY TRƯỚC coi như CHƯA CHẮC đóng sổ xong), chỉ
-        -- tính tháng trước là "đã đóng" từ mùng 11 trở đi — xem chú thích
-        -- đầy đủ ở hàm đó.
+        -- đến mùng 10 hàng tháng") — "tháng hiện tại" ở đây KHÔNG LUÔN
+        -- LUÔN là lịch dương mùng 1: lib/tableSyncEngine.js:
+        -- startOfCurrentMonthUTC() CÓ THỂ lùi thêm 1 tháng trong khoảng
+        -- mùng 1-10 (tháng NGAY TRƯỚC coi như CHƯA CHẮC đóng sổ xong, chỉ
+        -- tính là "đã đóng" từ mùng 11 trở đi) — NHƯNG CHỈ khi job này
+        -- CÓ bật thêm cột `StrictClosingLag` (bản 12.44, xem chú thích
+        -- đầy đủ ở định nghĩa cột đó NGAY DƯỚI ĐÂY) — mặc định (cột đó
+        -- =0) KHÔNG còn lùi thêm nữa, "tháng hiện tại" là ĐÚNG lịch dương
+        -- mùng 1 như tên gọi. Xem chú thích đầy đủ ở hàm
+        -- startOfCurrentMonthUTC().
         ExcludeCurrentMonth         BIT           NOT NULL DEFAULT 0,
+        -- StrictClosingLag (bản 12.44, theo yêu cầu người dùng) — CHỈ có ý
+        -- nghĩa khi ExcludeCurrentMonth=1 (job "Lịch sử"). 0 (mặc định) =
+        -- startOfCurrentMonthUTC() BỎ QUA độ trễ an toàn mùng 6-10 ở trên,
+        -- luôn trả về ĐÚNG đầu THÁNG HIỆN TẠI — job được đọc lại THÁNG VỪA
+        -- ĐÓNG (tháng trước) NGAY TỪ MÙNG 1, không cần đợi tới mùng 11 (an
+        -- toàn gốc "không đọc tháng ĐANG MỞ" của ExcludeCurrentMonth VẪN
+        -- giữ nguyên, không đổi). 1 = áp dụng ĐÚNG độ trễ mùng 6-10 như
+        -- trước (lùi thêm 1 tháng trong khoảng mùng 1-10).
+        --
+        -- LÝ DO: phát hiện qua domain MỚI `donhang_sku_caogiatri` (báo cáo
+        -- "Theo dõi doanh thu MTD theo kế hoạch", khối B2B trong lẻ) —
+        -- job "Lịch sử" của domain này mới tạo, CHƯA từng có dữ liệu tháng
+        -- trước từ TRƯỚC khi bản 12.42 triển khai (khác các domain cũ đã
+        -- tự tích luỹ dần qua nhiều tháng) — độ trễ mùng 6-10 khiến cột
+        -- "% so cùng M-1" trống HẲN đúng 10 ngày đầu mỗi tháng, người dùng
+        -- xác nhận "như này là bị miss báo cáo 10 ngày". Người dùng yêu
+        -- cầu: CHỈ giữ độ trễ mùng 6-10 cho ĐÚNG 4 domain "Doanh thu cuối
+        -- ngày" (doanhthu_chinhanh/giaodich_chinhanh/2 domain Thành viên —
+        -- báo cáo đó chủ yếu so Y-1, không gấp cần M-1, và ĐÂY ĐÚNG LÀ 4
+        -- domain từng xảy ra sự cố thật DSMART16_EOM chưa dọn xong khiến
+        -- cần độ trễ này) — MỌI domain khác (so M-1/tuần trước-tuần sau)
+        -- để StrictClosingLag=0, đọc lại tháng/tuần vừa đóng ngay mùng 1.
+        -- Xem chú thích đầy đủ ở lib/tableSyncEngine.js:startOfCurrentMonthUTC().
+        StrictClosingLag           BIT           NOT NULL DEFAULT 0,
         CreatedAt                  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME()
     );
 END
@@ -334,6 +362,18 @@ GO
 IF COL_LENGTH('etl.SyncJobs', 'ExcludeCurrentMonth') IS NULL
 BEGIN
     ALTER TABLE etl.SyncJobs ADD ExcludeCurrentMonth BIT NOT NULL DEFAULT 0;
+END
+GO
+
+-- Nâng cấp từ bản trước (bảng đã tồn tại nhưng thiếu cột
+-- StrictClosingLag, bản 12.44) — an toàn chạy lại nhiều lần, DEFAULT 0
+-- giữ nguyên hành vi "bỏ qua độ trễ mùng 6-10" cho mọi job đã có sẵn —
+-- chỉ job nào admin/seed script chủ động đặt = 1 (4 domain "Doanh thu
+-- cuối ngày") mới áp dụng lại đúng độ trễ cũ. Xem chú thích đầy đủ ở
+-- định nghĩa cột trong CREATE TABLE etl.SyncJobs phía trên.
+IF COL_LENGTH('etl.SyncJobs', 'StrictClosingLag') IS NULL
+BEGIN
+    ALTER TABLE etl.SyncJobs ADD StrictClosingLag BIT NOT NULL DEFAULT 0;
 END
 GO
 
