@@ -77,7 +77,12 @@ function recapColumns() {
 async function runPushSaleRecap(definition, filterValues) {
   const columns = recapColumns();
   const { campaignId, from, to, storeFilter } = requireCampaignAndRange(filterValues);
-  const { skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter);
+  // campaign (bản 12.45, theo yêu cầu người dùng — "tiêu đề Push Sale phải
+  // có tên chiến dịch", tránh không biết số liệu là của chiến dịch nào khi
+  // chạy nhiều chiến dịch khác nhau) — loadPushSaleData() ĐÃ load sẵn
+  // object này (cần để tính Kế hoạch), chỉ việc lấy ra dùng, KHÔNG cần
+  // truy vấn thêm.
+  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter);
 
   const byDept = new Map();
   function getAcc(dept) {
@@ -169,7 +174,7 @@ async function runPushSaleRecap(definition, filterValues) {
   }
 
   assignSttIfPresent(rows, columns);
-  return { columns, rows, periodLabel: buildPeriodLabel(from, to) };
+  return { columns, rows, displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`, periodLabel: buildPeriodLabel(from, to) };
 }
 
 function byItemColumns() {
@@ -211,7 +216,8 @@ function byItemColumns() {
 async function runPushSaleByItem(definition, filterValues, pagination) {
   const columns = byItemColumns();
   const { campaignId, from, to, storeFilter } = requireCampaignAndRange(filterValues);
-  const { skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter);
+  // campaign — xem chú thích đầy đủ ở runPushSaleRecap() (cùng lý do).
+  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter);
 
   const rows = skuRows.map(sku => ({
     maHang: sku.maHang, tenHang: sku.tenHang, tenNganhHang: sku.tenNganhHang,
@@ -229,7 +235,7 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
-  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
+  return { columns, rows: cappedRows, warnings, displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`, periodLabel: buildPeriodLabel(from, to) };
 }
 
 const PUSH_SALE_SHEET_OPTIONS = [

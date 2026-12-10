@@ -14,6 +14,36 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.45 — Push Sale: thêm tên chiến dịch vào tiêu đề; Chân dung khách hàng: sửa lỗi THẬT thiếu khoảng thời gian trên file Excel xuất ra + thêm tiêu chí xếp hạng
+
+**Bối cảnh**: xem VERSION.md mục 12.45 — rà soát toàn bộ báo cáo theo yêu
+cầu người dùng, tìm ra 1 lỗi THẬT (không chỉ 2 việc người dùng yêu cầu):
+route xuất gộp nhiều sheet âm thầm bỏ qua `periodLabel` khi runner không
+có kèm `displayTitle` — khiến cả 4 sheet "Chân dung khách hàng" chưa bao
+giờ hiện được khoảng thời gian trên file Excel thật, dù code tính đúng từ
+lâu.
+
+**KHÔNG đổi schema, KHÔNG cần resync dữ liệu** — chỉ đổi 2 file
+`rp-server/lib/*.js` (cách hiển thị tiêu đề), không đổi logic tính số
+liệu nào.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**:
+- Mở báo cáo "Push Sale" (`bc-push-sale.md`), xuất Excel — tiêu đề sheet
+  "Recap"/"Theo mã hàng" phải có dạng "Báo cáo Push Sale — Chiến dịch:
+  &lt;Tên chiến dịch&gt; — ..." (trước đây không có tên chiến dịch).
+- Mở báo cáo "Chân dung khách hàng" (`bc-chan-dung-khach-hang.md`), xuất
+  Excel — CẢ 4 sheet (Chi tiết/Tổng hợp/So sánh Thẻ-App-Vãng lai/Hạng-X)
+  đều phải hiện khoảng ngày lấy dữ liệu trên tiêu đề sheet (trước đây
+  KHÔNG sheet nào hiện, dù chọn đúng khoảng ngày khi xuất) — riêng sheet
+  "Hạng - X" phải thêm hiện tiêu chí xếp hạng (vd "Doanh số ≥
+  50.000.000đ · Số bill ≥ 10 · Kênh: Dùng App") ngay sau khoảng ngày.
+
+---
+
 ## 12.44 — Thêm StrictClosingLag: chỉ 4 domain "Doanh thu cuối ngày" giữ độ trễ mùng 6-10
 
 **Bối cảnh**: xem VERSION.md mục 12.44 — mọi domain có `ExcludeCurrentMonth=1`

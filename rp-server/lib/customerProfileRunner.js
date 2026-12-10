@@ -19,6 +19,21 @@ const {
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 
+// CHAN_DUNG_KH_DISPLAY_TITLE (bản 12.45, SỬA LỖI THẬT phát hiện khi rà
+// soát toàn bộ báo cáo — theo yêu cầu người dùng) — route xuất gộp nhiều
+// sheet (routes/reports.js:/export-sheets, dùng CHUNG cho MỌI SourceType
+// trong MULTI_SHEET_SOURCE_TYPES, gồm cả báo cáo này) chỉ hiện `periodLabel`
+// khi runner CÓ trả thêm `displayTitle` đi kèm (`sheetTitle = displayTitle
+// ? ... : opt.label` — THIẾU displayTitle thì periodLabel bị ÂM THẦM BỎ
+// QUA, dù runner vẫn tính đúng). CẢ 4 sheet của báo cáo này (Chi tiết/Tổng
+// hợp/So sánh Thẻ-App-Vãng lai/Hạng-X) TRƯỚC ĐÂY đều THIẾU field này —
+// nghĩa là trên FILE EXCEL THẬT, không sheet nào hiện được khoảng thời
+// gian dữ liệu, dù code đã tính periodLabel đầy đủ từ lâu (bản 12.21).
+// Thêm `displayTitle` TĨNH (không theo chiến dịch như Push Sale/BRG Weekly
+// Post — báo cáo này không có khái niệm "chiến dịch") cho cả 4 sheet để
+// periodLabel THỰC SỰ hiện ra trên file xuất.
+const CHAN_DUNG_KH_DISPLAY_TITLE = 'Báo cáo chân dung khách hàng';
+
 function requireRange(filterValues) {
   const eventDate = filterValues && filterValues.eventDate;
   if (!eventDate || !eventDate.from || !eventDate.to) throw new Error('Thiếu "Khoảng ngày báo cáo"');
@@ -74,7 +89,7 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
   const columns = chiTietColumns();
   const { from, to } = requireRange(filterValues);
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], periodLabel: buildPeriodLabel(from, to) };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
 
   const dwhPool = await getPool('DWH');
   // requireCardId=false (tham số thứ 6, bản 12.35) — GIỮ LẠI bill "Khách
@@ -121,7 +136,7 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'bill' });
-  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
+  return { columns, rows: cappedRows, warnings, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
 }
 
 // ---- Sheet "Tổng hợp" / "Hạng - X" (theo khách hàng) ----
@@ -157,12 +172,12 @@ async function runCustomerProfileTongHop(definition, filterValues, pagination) {
   const columns = tongHopColumns();
   const { from, to } = requireRange(filterValues);
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], periodLabel: buildPeriodLabel(from, to) };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
 
   const rows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'khách hàng' });
-  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
+  return { columns, rows: cappedRows, warnings, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
 }
 
 // ---- Sheet "So sánh Thẻ/App/Vãng lai" (bản 12.34, theo yêu cầu người
@@ -231,7 +246,7 @@ async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
   const columns = soSanhColumns();
   const { from, to } = requireRange(filterValues);
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], periodLabel: buildPeriodLabel(from, to) };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
 
   const dwhPool = await getPool('DWH');
   // requireCardId=false (tham số thứ 6, bản 12.34) — GIỮ LẠI giao dịch
@@ -307,7 +322,7 @@ async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
   }
 
   assignSttIfPresent(rows, columns);
-  return { columns, rows, periodLabel: buildPeriodLabel(from, to) };
+  return { columns, rows, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
 }
 
 // ---- Sheet động "Hạng - <Id>" ----
@@ -328,6 +343,35 @@ function matchesTier(row, tier) {
   return true;
 }
 
+// formatTierCriteria (bản 12.45, theo yêu cầu người dùng — "sheet Hạng-X
+// phải hiện rõ tiêu chí xếp hạng, để người lấy báo cáo biết đây là lấy
+// theo tiêu chí gì") — liệt kê ĐÚNG các điều kiện CÓ GIÁ TRỊ (khác NULL)
+// của 1 Hạng, mirror ĐÚNG 6 điều kiện matchesTier() xét ở trên (chỉ hiện
+// chữ, không tự suy luận gì thêm — field nào NULL ở etl-admin thì KHÔNG
+// hiện, giữ đúng tinh thần "NULL = không giới hạn"). Trả về `null` nếu
+// Hạng không có điều kiện nào (hiếm, nhưng về lý thuyết 1 Hạng có thể để
+// trống hết — khi đó không có gì để hiện thêm).
+function formatTierCriteria(tier) {
+  const parts = [];
+  if (tier.DoanhSoMin !== null && tier.DoanhSoMax !== null) {
+    parts.push(`Doanh số ${tier.DoanhSoMin.toLocaleString('vi-VN')}đ - ${tier.DoanhSoMax.toLocaleString('vi-VN')}đ`);
+  } else if (tier.DoanhSoMin !== null) {
+    parts.push(`Doanh số ≥ ${tier.DoanhSoMin.toLocaleString('vi-VN')}đ`);
+  } else if (tier.DoanhSoMax !== null) {
+    parts.push(`Doanh số ≤ ${tier.DoanhSoMax.toLocaleString('vi-VN')}đ`);
+  }
+  if (tier.SoBillMin !== null && tier.SoBillMax !== null) {
+    parts.push(`Số bill ${tier.SoBillMin} - ${tier.SoBillMax}`);
+  } else if (tier.SoBillMin !== null) {
+    parts.push(`Số bill ≥ ${tier.SoBillMin}`);
+  } else if (tier.SoBillMax !== null) {
+    parts.push(`Số bill ≤ ${tier.SoBillMax}`);
+  }
+  if (tier.Kenh === 'App') parts.push('Kênh: Dùng App');
+  else if (tier.Kenh === 'The') parts.push('Kênh: Chỉ dùng thẻ');
+  return parts.length ? `Tiêu chí: ${parts.join(' · ')}` : null;
+}
+
 async function loadTierById(tierId) {
   const pool = await getPool('DWH');
   const result = await pool.request().input('id', sql.Int, tierId)
@@ -342,17 +386,22 @@ async function runCustomerProfileTier(tierId, definition, filterValues, paginati
     // Hạng đã bị xoá/tắt sau khi người xem mở báo cáo (vd admin vừa sửa ở
     // etl-admin) — trả rỗng kèm cảnh báo rõ ràng, KHÔNG báo lỗi 500 (mirror
     // tinh thần "1 nguồn phụ lỗi không chặn đứng cả báo cáo" ở lib/diemStkMapping.js).
-    return { columns, rows: [], warnings: [`Hạng #${tierId} không còn tồn tại hoặc đã tắt — vào "Hạng khách hàng" (etl-admin) kiểm tra lại.`] };
+    return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, warnings: [`Hạng #${tierId} không còn tồn tại hoặc đã tắt — vào "Hạng khách hàng" (etl-admin) kiểm tra lại.`] };
   }
   const { from, to } = requireRange(filterValues);
+  // periodLabel ghép thêm tiêu chí xếp hạng (bản 12.45) — CHỈ sheet
+  // "Hạng-X" này (lọc theo ĐÚNG 1 Hạng cụ thể) mới cần, KHÔNG áp dụng cho
+  // sheet "Chi tiết"/"Tổng hợp" (hiện MỌI khách hàng, không theo 1 Hạng
+  // nào) — xem formatTierCriteria().
+  const periodLabel = [buildPeriodLabel(from, to), formatTierCriteria(tier)].filter(Boolean).join(' · ');
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], periodLabel: buildPeriodLabel(from, to) };
+  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
 
   const allRows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues));
   const rows = allRows.filter(r => matchesTier(r, tier));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'khách hàng' });
-  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
+  return { columns, rows: cappedRows, warnings, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
 }
 
 // listCustomerProfileSheetOptions — DANH SÁCH ĐỘNG (KHÁC mảng TĨNH

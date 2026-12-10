@@ -52,6 +52,61 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.45 — Rà soát toàn bộ báo cáo theo yêu cầu người dùng: thêm tên chiến dịch vào tiêu đề Push Sale + tiêu chí xếp hạng vào sheet "Hạng-X", và sửa lỗi THẬT phát hiện thêm — Chân dung khách hàng chưa hiện được khoảng thời gian trên file Excel xuất ra
+
+**Yêu cầu người dùng**: rà soát lại TOÀN BỘ báo cáo (trừ 4 báo cáo "Doanh
+thu cuối ngày") — báo cáo/sheet nào thiếu tiêu đề thì thêm, thiếu khoảng
+thời gian lấy dữ liệu thì thêm; báo cáo Push Sale phải có tên chiến dịch
+trong tiêu đề; báo cáo Chân dung khách hàng phải hiện rõ tiêu chí định
+nghĩa khách hàng ở các sheet liên quan.
+
+**Kết quả rà soát**: 40/44 báo cáo đã đủ (cơ chế dùng chung
+`resolveTitleWithDate()`/`buildDateRangeFilterPeriodLabel()` đã lo cho
+~12 báo cáo dùng engine chung; các báo cáo bespoke còn lại tự tính
+`periodLabel` đúng). Chỉ còn 2 việc cần sửa + phát hiện thêm 1 lỗi THẬT
+khi truy tới tận khâu xuất Excel:
+
+1. **Push Sale** (`rp-server/lib/pushSaleRunner.js`) — `runPushSaleRecap`/
+   `runPushSaleByItem` gọi `loadPushSaleData()` nhưng chỉ lấy `skuRows`,
+   bỏ qua `campaign` (dù hàm đã trả sẵn) — tiêu đề không có tên chiến
+   dịch, không biết số liệu của chiến dịch nào khi chạy nhiều chiến dịch
+   song song. Sửa: lấy thêm `campaign`, thêm `displayTitle: "Báo cáo Push
+   Sale — Chiến dịch: <Tên>"` (cùng khuôn mẫu "BRG Weekly Post" đã làm
+   đúng từ trước qua `buildCampaignHeader()`).
+
+2. **LỖI THẬT phát hiện khi truy sâu, không phải chỉ đọc code runner** —
+   route xuất gộp nhiều sheet (`routes/reports.js`,
+   `/:reportId/export-sheets`, dùng CHUNG cho MỌI báo cáo nhiều sheet —
+   Push Sale, BRG Weekly Post, Chân dung khách hàng) chỉ hiện
+   `periodLabel` trên file Excel THẬT khi runner CÓ trả thêm
+   `displayTitle` đi kèm (`sheetTitle = displayTitle ? ... : opt.label`)
+   — THIẾU `displayTitle` thì `periodLabel` bị ÂM THẦM BỎ QUA dù runner
+   vẫn tính đúng giá trị. **CẢ 4 sheet** của "Chân dung khách hàng" (Chi
+   tiết/Tổng hợp/So sánh Thẻ-App-Vãng lai/Hạng-X) đều thiếu field này từ
+   trước — nghĩa là trên file Excel thật, KHÔNG sheet nào từng hiện được
+   khoảng thời gian dữ liệu, dù code đã tính `periodLabel` đúng từ bản
+   12.21. Đợt rà soát trước đó (chỉ đọc runner, chưa truy tới khâu render
+   cuối) đã báo nhầm là "đã ổn" — lần này truy thêm 1 bước mới phát hiện.
+   Sửa: thêm `displayTitle` TĨNH "Báo cáo chân dung khách hàng" cho cả 4
+   sheet (`rp-server/lib/customerProfileRunner.js`, 9 điểm return).
+
+3. **Sheet "Hạng - X"** — thêm hàm `formatTierCriteria(tier)` liệt kê
+   ĐÚNG các điều kiện CÓ GIÁ TRỊ (Doanh số/Số bill/Kênh — NULL thì không
+   hiện, giữ đúng tinh thần "NULL = không giới hạn" như `matchesTier()`
+   đang lọc), ghép vào `periodLabel` của sheet này — vd "01/12/2026 -
+   08/12/2026 · Tiêu chí: Doanh số ≥ 50.000.000đ · Số bill ≥ 10 · Kênh:
+   Dùng App".
+
+**Đã qua review độc lập**: không phát hiện lỗi logic nào — `campaign`
+không bao giờ null khi tới điểm dùng (`loadPushSaleData()` tự throw nếu
+không tìm thấy chiến dịch), `formatTierCriteria()` mirror đúng 6 điều
+kiện của `matchesTier()`, cả 9 điểm return của Chân dung khách hàng đều
+có `displayTitle`, không có nơi khác (`reportRunner.js`, export đơn-sheet)
+bị ảnh hưởng bởi field mới.
+
+**KHÔNG đổi schema, KHÔNG cần resync dữ liệu** — chỉ đổi cách hiển thị
+tiêu đề/periodLabel trên file Excel xuất ra, không đổi logic tính số liệu.
+
 ## 12.44 — Thêm cột StrictClosingLag: chỉ 4 domain "Doanh thu cuối ngày" giữ độ trễ mùng 6-10, mọi domain khác đọc lại tháng/tuần vừa đóng ngay mùng 1
 
 **Vấn đề phát hiện qua người dùng báo cáo** — sau bản 12.42/12.43, cột
