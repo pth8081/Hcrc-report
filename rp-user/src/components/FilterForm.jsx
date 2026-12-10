@@ -42,9 +42,27 @@ export default function FilterForm({ reportId, filters, values, onChange, onSubm
     onChange({ ...values, [field]: value });
   }
 
+  // visibleWhen (bản 12.48, theo yêu cầu người dùng — Báo cáo Push Sale,
+  // chế độ "Theo chiến dịch"/"Theo dải ngày") — 1 filter có thể khai
+  // `visibleWhen: {field, equals}` để ẨN HẲN đi (không vẽ, KHÔNG xoá giá
+  // trị đã chọn — chọn lại chế độ cũ vẫn còn nguyên) khi giá trị HIỆN TẠI
+  // của 1 filter KHÁC không khớp `equals`. KHÔNG khai `visibleWhen` ->
+  // LUÔN hiện (hành vi CŨ, mọi báo cáo khác không đổi gì). Đọc giá trị
+  // HIỆU LỰC của field được tham chiếu giống ĐÚNG cách mỗi loại filter tự
+  // resolve giá trị hiển thị của CHÍNH nó (`values[field] ?? default`) —
+  // để lúc người xem CHƯA ĐỘNG tới filter điều khiển (vẫn đang hiện giá
+  // trị `default`), các filter phụ thuộc vẫn ẨN/HIỆN ĐÚNG như khi đã chọn
+  // tay giá trị đó.
+  function isVisible(f) {
+    if (!f.visibleWhen) return true;
+    const controllingFilter = filters.find(x => x.field === f.visibleWhen.field);
+    const effectiveValue = values[f.visibleWhen.field] ?? controllingFilter?.default ?? '';
+    return effectiveValue === f.visibleWhen.equals;
+  }
+
   return (
     <form className="filter-form" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
-      {filters.map(f => (
+      {filters.filter(isVisible).map(f => (
         <label key={f.field} className="filter-field">
           <span>{f.label}</span>
           {/* f.hint (bản 9.27, theo yêu cầu người dùng) — ghi chú giải

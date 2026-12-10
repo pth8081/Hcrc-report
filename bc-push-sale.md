@@ -216,3 +216,46 @@ dòng giải thích vào periodLabel (giữ nguyên `displayTitle` tên chiến
 dịch, bản 12.45). Hạ tầng dùng chung ở
 `rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
 cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46).
+
+## Bản 12.48 — Thêm chế độ "Theo chiến dịch" cho "Khoảng ngày áp dụng (M)" (theo yêu cầu người dùng)
+
+Theo yêu cầu người dùng (*"tôi muốn bạn có thêm start date và enddate khi
+khai báo và khi chọn chiến dịch nó sẽ ra đúng ngày bắt đầu và ngày kết
+thúc, tuy nhiên tôi vẫn muốn giữ dải ngày... nếu chọn theo dải ngày thì
+sẽ hiện ra dải ngày để chọn và lấy theo đúng dải ngày"*) — mirror 1 phần
+cơ chế `StartDate`/`EndDate` của "BRG Weekly Post" (`dwh.PromoCampaigns`)
+nhưng **TUỲ CHỌN** (khác HẲN ở đó — BẮT BUỘC):
+
+- **etl-admin → "Chiến dịch Push Sale"**: form tạo/sửa chiến dịch có
+  thêm 2 ô "Ngày bắt đầu"/"Ngày kết thúc" — **KHÔNG BẮT BUỘC**, để trống
+  cả 2 vẫn lưu được (chỉ không cho khai NỬA VỜI — có 1 thiếu 1). Chiến
+  dịch tạo TRƯỚC bản này (chưa có ngày) vẫn dùng báo cáo bình thường, chỉ
+  không dùng được chế độ "Theo chiến dịch" cho tới khi bổ sung đủ 2 ngày.
+- **Báo cáo "Báo cáo Push Sale"**: thêm 1 bộ lọc MỚI **"Chọn khoảng ngày
+  theo"** (2 lựa chọn, mặc định **"Theo dải ngày (tự chọn)"** — GIỮ
+  NGUYÊN hành vi cũ tuyệt đối, không đổi gì nếu không đụng vào bộ lọc
+  này):
+  - **"Theo dải ngày (tự chọn)"** (mặc định) — hiện đúng ô "Khoảng ngày
+    áp dụng (M)" như trước, tự chọn khoảng ngày bất kỳ, không gắn với
+    chiến dịch nào — 1 chiến dịch vẫn xem lại được NHIỀU kỳ khác nhau mà
+    không cần tạo lại, giữ nguyên tinh thần gốc của báo cáo này.
+  - **"Theo chiến dịch (ngày bắt đầu/kết thúc đã khai)"** — ẨN HẲN ô
+    "Khoảng ngày áp dụng (M)" (không cần tự chọn), lấy ĐÚNG khoảng
+    `StartDate`–`EndDate` đã khai ở etl-admin làm kỳ "M" (và M-1/Y-1 tự
+    suy ra như cũ — CÙNG công thức, chỉ đổi NGUỒN của "M"). Chiến dịch
+    CHƯA khai đủ 2 ngày → báo lỗi rõ ràng ngay khi chạy báo cáo (không
+    âm thầm rơi về "Theo dải ngày").
+  - `periodLabel` tự thêm "(theo khoảng ngày chiến dịch)" khi dùng chế
+    độ này, để phân biệt với "Theo dải ngày" trên tiêu đề Excel/PDF.
+
+**Hạ tầng dùng chung MỚI** (có thể tái dùng cho báo cáo khác sau này):
+`rp-user/src/components/FilterForm.jsx` thêm cơ chế `visibleWhen:
+{field, equals}` trên 1 filter — ẨN filter đó khi giá trị HIỆN TẠI của 1
+filter KHÁC không khớp (KHÔNG xoá giá trị đã chọn, chỉ ẩn/hiện). KHÔNG
+khai `visibleWhen` → LUÔN hiện (mọi báo cáo khác không đổi gì).
+
+**Kiểm chứng**: 2 bộ test mô phỏng độc lập (các nhánh của hàm chọn
+khoảng ngày + cơ chế ẩn/hiện filter) đều khớp đúng kỳ vọng. Review độc
+lập (`/code-review`, high effort) 3 vòng — tìm 1 vấn đề (gọi 2 lần
+`loadCampaign()` không cần thiết khi dùng "Theo chiến dịch"), đã sửa
+(truyền thẳng object đã tải sẵn, không tải lại).

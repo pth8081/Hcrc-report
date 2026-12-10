@@ -10,7 +10,13 @@ import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
 
-const EMPTY_CAMPAIGN_FORM = { name: '' };
+// startDate/endDate (bản 12.48, theo yêu cầu người dùng — "tôi muốn bạn
+// có thêm start date và enddate khi khai báo") — TUỲ CHỌN (KHÁC HẲN
+// PromoCampaignsPage.jsx — BẮT BUỘC ở đó), chỉ cần khi admin muốn dùng
+// chế độ "Theo chiến dịch" ở báo cáo (xem lib/pushSaleRunner.js:
+// resolveCampaignAndRange()) — chiến dịch không khai vẫn xem báo cáo
+// bình thường qua "Theo dải ngày" như trước.
+const EMPTY_CAMPAIGN_FORM = { name: '', startDate: '', endDate: '' };
 
 export default function PushSaleCampaignsPage() {
   const [campaigns, setCampaigns] = useState([]);
@@ -29,7 +35,11 @@ export default function PushSaleCampaignsPage() {
 
   function startEditCampaign(c) {
     setEditingCampaignId(c.id);
-    setCampaignForm({ name: c.name });
+    setCampaignForm({
+      name: c.name,
+      startDate: (c.startDate || '').slice(0, 10),
+      endDate: (c.endDate || '').slice(0, 10)
+    });
   }
   function startAddCampaign() {
     setEditingCampaignId(null);
@@ -40,9 +50,18 @@ export default function PushSaleCampaignsPage() {
     e.preventDefault();
     setError('');
     if (!campaignForm.name.trim()) return setError('Thiếu tên chiến dịch');
+    // startDate/endDate TUỲ CHỌN (bản 12.48) — nhưng KHÔNG cho khai NỬA
+    // VỜI (có ngày này thiếu ngày kia), dễ gây hiểu nhầm là đã khai đủ.
+    if ((campaignForm.startDate && !campaignForm.endDate) || (!campaignForm.startDate && campaignForm.endDate)) {
+      return setError('Cần nhập ĐỦ cả Ngày bắt đầu và Ngày kết thúc, hoặc để trống cả 2 (không bắt buộc).');
+    }
     setSavingCampaign(true);
     try {
-      const payload = { name: campaignForm.name.trim() };
+      const payload = {
+        name: campaignForm.name.trim(),
+        startDate: campaignForm.startDate || null,
+        endDate: campaignForm.endDate || null
+      };
       if (editingCampaignId) {
         await api.put(`/push-sale-campaigns/${editingCampaignId}`, payload);
       } else {
@@ -98,7 +117,8 @@ export default function PushSaleCampaignsPage() {
         STK_ID" — KHÔNG được trộn "All" và Mã Điểm cụ thể cho cùng 1 mã hàng, xem chi tiết ở "Hướng
         dẫn" trong file mẫu). Ngành hàng và số liệu THỰC TẾ (M/M-1/N-1) KHÔNG upload ở đây — báo cáo
         "Báo cáo Push Sale" (menu "Báo cáo Mua hàng") tự suy ra/tính từ dữ liệu bán hàng đã đồng bộ
-        theo đúng khoảng ngày chọn lúc xem báo cáo (có thể lọc thêm theo siêu thị).
+        theo đúng khoảng ngày chọn lúc xem báo cáo (có thể lọc thêm theo siêu thị), HOẶC theo đúng
+        "Ngày bắt đầu/kết thúc" khai ở đây nếu chọn chế độ "Theo chiến dịch" (tuỳ chọn, xem bên dưới).
       </p>
       {error && <div className="form-error"><p>{error}</p></div>}
 
@@ -106,6 +126,8 @@ export default function PushSaleCampaignsPage() {
       <DataTable
         columns={[
           { key: 'name', label: 'Tên chiến dịch' },
+          { key: 'startDate', label: 'Bắt đầu', render: (r) => (r.startDate || '').slice(0, 10) || '—' },
+          { key: 'endDate', label: 'Kết thúc', render: (r) => (r.endDate || '').slice(0, 10) || '—' },
           { key: 'skuCount', label: 'Số mã hàng' },
           { key: 'isActive', label: 'Trạng thái', render: (r) => (r.isActive ? 'Đang hoạt động' : 'Đã khoá') },
           {
@@ -134,6 +156,14 @@ export default function PushSaleCampaignsPage() {
           onChange={(e) => setCampaignForm({ ...campaignForm, name: e.target.value })}
           required
         />
+        <label>
+          Ngày bắt đầu (tuỳ chọn — chỉ cần nếu muốn dùng chế độ "Theo chiến dịch" khi xem báo cáo)
+          <input type="date" value={campaignForm.startDate} onChange={(e) => setCampaignForm({ ...campaignForm, startDate: e.target.value })} />
+        </label>
+        <label>
+          Ngày kết thúc (tuỳ chọn)
+          <input type="date" value={campaignForm.endDate} onChange={(e) => setCampaignForm({ ...campaignForm, endDate: e.target.value })} />
+        </label>
         <div className="inline-actions">
           <button type="submit" disabled={savingCampaign}>{savingCampaign ? 'Đang lưu...' : 'Lưu'}</button>
           <button type="button" onClick={startAddCampaign}>Thêm chiến dịch mới (form trống)</button>

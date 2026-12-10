@@ -21,11 +21,30 @@ const TITLE = 'Báo cáo Push Sale';
 const DOMAIN = 'push_sale';
 const FILTERS = [
   { field: 'campaignId', type: 'select', label: 'Chiến dịch Push Sale', optionsSource: { pushSaleCampaigns: true } },
+  // periodMode (bản 12.48, theo yêu cầu người dùng — "tôi muốn bạn có
+  // thêm start date và enddate khi khai báo... nếu chọn theo dải ngày
+  // thì sẽ hiện ra dải ngày để chọn") — default 'custom' GIỮ NGUYÊN hành
+  // vi CŨ (bắt buộc tự chọn "Khoảng ngày áp dụng (M)" như trước bản này)
+  // — chỉ đổi khi người xem TỰ chọn "Theo chiến dịch". Xem
+  // lib/pushSaleRunner.js:resolveCampaignAndRange().
+  {
+    field: 'periodMode', type: 'select', label: 'Chọn khoảng ngày theo',
+    default: 'custom',
+    options: [
+      { value: 'custom', label: 'Theo dải ngày (tự chọn)' },
+      { value: 'campaign', label: 'Theo chiến dịch (ngày bắt đầu/kết thúc đã khai)' }
+    ]
+  },
   // monthPicker (bản 12.10, theo yêu cầu người dùng — "chọn một tháng để
   // tự động nó sẽ theo tháng") — thêm ô "Chọn tháng" bên cạnh 2 ô ngày
   // thường, tự điền nguyên tháng đã chọn (ngày 1 -> ngày cuối tháng) —
-  // xem rp-user/src/components/FilterForm.jsx.
-  { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày áp dụng (M)', monthPicker: true },
+  // xem rp-user/src/components/FilterForm.jsx. visibleWhen (bản 12.48) —
+  // ẨN HẲN ô này khi periodMode='campaign' (khoảng ngày lấy thẳng từ
+  // chiến dịch, không cần tự chọn) — xem FilterForm.jsx.
+  {
+    field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày áp dụng (M)', monthPicker: true,
+    visibleWhen: { field: 'periodMode', equals: 'custom' }
+  },
   // maDiem (bản 12.23, theo yêu cầu nghiệp vụ mua hàng — chỉ tiêu Push
   // Sale giờ có thể khai theo từng siêu thị) — mirror ĐÚNG SIEU_THI_FILTER
   // ở scripts/seedPurchaseOrderReports.js (multiSelect, optionsSource.

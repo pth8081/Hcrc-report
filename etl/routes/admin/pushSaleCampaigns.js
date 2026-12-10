@@ -124,17 +124,27 @@ router.use(requireAdminAuth);
 router.use(requireMenuEdit('push-sale-campaigns'));
 
 // ---- Chiến dịch ----
+// parseOptionalDate (bản 12.48, theo yêu cầu người dùng — StartDate/EndDate
+// TUỲ CHỌN) — '' hoặc thiếu -> null (KHÁC yêu cầu BẮT BUỘC của
+// routes/admin/promoCampaigns.js). KHÔNG validate định dạng chi tiết —
+// sql.Date tự báo lỗi SQL rõ ràng nếu chuỗi không parse được, đủ an toàn
+// cho input từ <input type="date"> (luôn đúng "YYYY-MM-DD" hoặc rỗng).
+function parseOptionalDate(value) {
+  return value ? value : null;
+}
+
 router.get('/', async (req, res, next) => {
   try {
     const pool = await getPool(POOL);
     const result = await pool.request().query(`
-      SELECT c.Id, c.Name, c.IsActive, c.CreatedAt, c.CreatedBy,
+      SELECT c.Id, c.Name, c.IsActive, c.StartDate, c.EndDate, c.CreatedAt, c.CreatedBy,
         (SELECT COUNT(*) FROM dwh.PushSaleCampaignSkus s WHERE s.CampaignId = c.Id) AS SkuCount
       FROM dwh.PushSaleCampaigns c
       ORDER BY c.CreatedAt DESC
     `);
     res.json(result.recordset.map(r => ({
       id: r.Id, name: r.Name, isActive: !!r.IsActive,
+      startDate: r.StartDate, endDate: r.EndDate,
       createdAt: r.CreatedAt, createdBy: r.CreatedBy, skuCount: r.SkuCount
     })));
   } catch (err) { next(err); }
@@ -142,17 +152,19 @@ router.get('/', async (req, res, next) => {
 
 router.post('/', async (req, res, next) => {
   try {
-    const { name } = req.body || {};
+    const { name, startDate, endDate } = req.body || {};
     if (!name || !String(name).trim()) return res.status(400).json({ error: 'Thiếu tên chiến dịch' });
 
     const pool = await getPool(POOL);
     const result = await pool.request()
       .input('name', sql.NVarChar(200), String(name).trim())
+      .input('startDate', sql.Date, parseOptionalDate(startDate))
+      .input('endDate', sql.Date, parseOptionalDate(endDate))
       .input('createdBy', sql.NVarChar(50), req.admin.username)
       .query(`
-        INSERT INTO dwh.PushSaleCampaigns (Name, CreatedBy)
+        INSERT INTO dwh.PushSaleCampaigns (Name, StartDate, EndDate, CreatedBy)
         OUTPUT INSERTED.Id
-        VALUES (@name, @createdBy)
+        VALUES (@name, @startDate, @endDate, @createdBy)
       `);
     const id = result.recordset[0].Id;
     await logAction(req, { module: 'Chiến dịch Push Sale', actionType: 'TAO_CHIEN_DICH_PUSHSALE', targetObject: name, description: `Tạo chiến dịch "${name}" (Id ${id})` });
@@ -162,7 +174,7 @@ router.post('/', async (req, res, next) => {
 
 router.put('/:id', async (req, res, next) => {
   try {
-    const { name } = req.body || {};
+    const { name, startDate, endDate } = req.body || {};
     if (!name || !String(name).trim()) return res.status(400).json({ error: 'Thiếu tên chiến dịch' });
 
     const pool = await getPool(POOL);
@@ -173,7 +185,9 @@ router.put('/:id', async (req, res, next) => {
     const result = await pool.request()
       .input('id', sql.Int, req.params.id)
       .input('name', sql.NVarChar(200), String(name).trim())
-      .query('UPDATE dwh.PushSaleCampaigns SET Name = @name OUTPUT INSERTED.Id WHERE Id = @id');
+      .input('startDate', sql.Date, parseOptionalDate(startDate))
+      .input('endDate', sql.Date, parseOptionalDate(endDate))
+      .query('UPDATE dwh.PushSaleCampaigns SET Name = @name, StartDate = @startDate, EndDate = @endDate OUTPUT INSERTED.Id WHERE Id = @id');
     if (!result.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
     await logAction(req, { module: 'Chiến dịch Push Sale', actionType: 'SUA_CHIEN_DICH_PUSHSALE', targetObject: name, description: `Sửa chiến dịch "${name}" (Id ${req.params.id})` });
     res.json({ ok: true });

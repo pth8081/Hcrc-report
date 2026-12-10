@@ -332,10 +332,14 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     }
 
     // optionsSource.pushSaleCampaigns (bản 12.4, "Báo cáo Push Sale") — bộ
-    // lọc "Chiến dịch Push Sale" đọc thẳng dwh.PushSaleCampaigns, mirror
-    // ĐÚNG nhánh optionsSource.promoCampaigns ở trên nhưng không có
-    // StartDate/EndDate (chiến dịch Push Sale không cố định khoảng ngày —
-    // xem lib/pushSaleCore.js).
+    // lọc "Chiến dịch Push Sale" đọc thẳng dwh.PushSaleCampaigns. KHÁC
+    // nhánh optionsSource.promoCampaigns ở trên: StartDate/EndDate ở đây
+    // TUỲ CHỌN (bản 12.48 — chiến dịch Push Sale KHÔNG bắt buộc gắn 1
+    // khoảng ngày cố định như BRG Weekly Post, chỉ cần khi admin muốn
+    // dùng chế độ "Theo chiến dịch" — xem lib/pushSaleRunner.js:
+    // resolveCampaignAndRange()). Việc ghép nhãn (gồm cả nối thêm ngày
+    // nếu CÓ khai) làm ở listPushSaleCampaignsForFilter(), không lặp lại
+    // ở đây.
     if (filterDef.optionsSource.pushSaleCampaigns) {
       const list = await listPushSaleCampaignsForFilter();
       return res.json(list);

@@ -14,6 +14,59 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.48 — Báo cáo Push Sale: thêm chế độ "Theo chiến dịch" cho khoảng ngày áp dụng (M)
+
+⚠️ **BẮT BUỘC chạy `dwh/schema.sql` TRƯỚC `git pull`/restart code mới** —
+bản này thêm cột `StartDate`/`EndDate` (NULLABLE) vào
+`dwh.PushSaleCampaigns` — code mới (SELECT 2 cột này) chạy TRƯỚC khi có
+cột sẽ lỗi `Invalid column name` (đúng lớp lỗi đã gặp ở bản 12.25, xem
+mục đó) — LÀM ĐÚNG THỨ TỰ dưới đây.
+
+**Bối cảnh**: xem VERSION.md mục 12.48 — thêm bộ lọc "Chọn khoảng ngày
+theo" (mặc định "Theo dải ngày" — KHÔNG đổi gì nếu không đụng vào) cho
+phép tuỳ chọn lấy "M" theo đúng Ngày bắt đầu/kết thúc đã khai cho chiến
+dịch, thay vì luôn phải tự chọn dải ngày mỗi lần xem.
+
+Bản này đụng tới CẢ 4 phần (schema + backend `rp-server` + backend `etl`
++ frontend `etl-admin` + frontend `rp-user`) — làm ĐỦ CẢ các bước dưới
+đây, thiếu bước nào cũng có thể khiến tính năng không hiện/hiện lỗi.
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` (DBA).
+2. `git pull origin main`.
+3. `cd etl-admin && npm install && npm run build` (đổi
+   `PushSaleCampaignsPage.jsx` — thêm 2 ô Ngày bắt đầu/kết thúc), copy
+   `dist/` mới.
+4. `cd rp-user && npm install && npm run build` (đổi `FilterForm.jsx` —
+   cơ chế ẩn/hiện filter MỚI, dùng chung cho cả hệ thống), copy `dist/`
+   mới.
+5. `pm2 restart hcrc-etl` (route `etl/routes/admin/pushSaleCampaigns.js`).
+6. `pm2 restart hcrc-rp-server` (toàn bộ phần sửa trong `rp-server/`).
+7. **BẮT BUỘC chạy lại script seed** (thêm filter mới `periodMode` vào
+   `DefinitionJson` — `pm2 restart` KHÔNG tự cập nhật, xem quy tắc chung
+   ghi ở bản 12.46):
+   ```
+   cd rp-server
+   node scripts/seedPushSaleReport.js
+   ```
+
+**Kiểm tra sau deploy**:
+1. etl-admin → "Chiến dịch Push Sale" — mở 1 chiến dịch, bấm "Sửa" —
+   phải thấy 2 ô "Ngày bắt đầu"/"Ngày kết thúc" (tuỳ chọn) — điền thử rồi
+   Lưu, mở lại thấy đúng ngày đã lưu.
+2. Mở "Báo cáo Push Sale" — phải thấy bộ lọc mới "Chọn khoảng ngày theo"
+   (mặc định "Theo dải ngày") — để nguyên, chạy báo cáo — số liệu PHẢI
+   giống hệt trước khi deploy (không đổi gì ở mặc định).
+3. Đổi sang "Theo chiến dịch" — ô "Khoảng ngày áp dụng (M)" phải TỰ ẨN
+   đi — chọn 1 chiến dịch ĐÃ khai đủ 2 ngày, chạy báo cáo — "M" phải
+   đúng khoảng ngày đã khai, `periodLabel` có thêm "(theo khoảng ngày
+   chiến dịch)". Chọn 1 chiến dịch CHƯA khai ngày — phải báo lỗi rõ
+   ràng, không chạy ra số liệu sai.
+4. Mở lại 1 báo cáo KHÁC có dùng `dateRange`/`select` (vd "Theo dõi
+   doanh thu MTD theo kế hoạch") — PHẢI hiện đúng như trước (cơ chế
+   `visibleWhen` mới ở `FilterForm.jsx` không ảnh hưởng báo cáo không
+   khai field này).
+
 ## 12.47 — Chân dung khách hàng: cảnh báo trần an toàn + sửa tận gốc sheet Tổng hợp/Hạng-X
 
 **Bối cảnh**: xem VERSION.md mục 12.47 — (1) hiện cảnh báo rõ ràng (web +

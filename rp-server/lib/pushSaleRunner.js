@@ -1,10 +1,12 @@
 // lib/pushSaleRunner.js — SourceType='pushSale' (bản 12.4, theo yêu cầu
 // người dùng — "Báo cáo Push Sale", menu "Báo cáo Mua hàng") — 2 sheet chọn
 // qua bộ lọc nội bộ `sheet`, mirror ĐÚNG cơ chế lib/brgWeeklyPostRunner.js.
-// filterValues.campaignId (bắt buộc) + filterValues.eventDate (dateRange —
-// khoảng ngày áp dụng "M", xem lib/pushSaleCore.js:computePeriods).
+// filterValues.campaignId (bắt buộc) + filterValues.periodMode ('custom'
+// mặc định/'campaign', bản 12.48, xem resolveCampaignAndRange() dưới) +
+// filterValues.eventDate (dateRange — khoảng ngày áp dụng "M" khi
+// periodMode='custom', xem lib/pushSaleCore.js:computePeriods).
 const { getPool } = require('../db');
-const { loadPushSaleData, listCampaigns, pctOrNull } = require('./pushSaleCore');
+const { loadPushSaleData, loadCampaign, listCampaigns, pctOrNull } = require('./pushSaleCore');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 const {
@@ -12,25 +14,69 @@ const {
   buildCustomComparisonGroup, appendCustomComparisonNote,
 } = require('./customComparisonHelper');
 
-// storeFilter (bản 12.23) — mirror ĐÚNG quy ước đã dùng ở
-// lib/purchaseOrderRunner.js:userStoreFilter (filterValues.maDiem luôn là
-// mảng vì field khai type: 'multiSelect' — xem seedPushSaleReport.js).
-function requireCampaignAndRange(filterValues) {
+// toIsoDate — Date (cột SQL `DATE`, driver `mssql` trả về Date lúc 00:00
+// UTC) -> "YYYY-MM-DD", ĐÚNG định dạng filterValues.eventDate.from/to
+// vẫn dùng xuyên suốt hàm này (chuỗi, không phải Date object).
+function toIsoDate(d) {
+  return d.toISOString().slice(0, 10);
+}
+
+// resolveCampaignAndRange (bản 12.48, theo yêu cầu người dùng — "tôi muốn
+// bạn có thêm start date và enddate khi khai báo và khi chọn chiến dịch
+// nó sẽ ra đúng ngày bắt đầu và ngày kết thúc, tuy nhiên tôi vẫn muốn giữ
+// dải ngày... nếu chọn theo dải ngày thì sẽ hiện ra dải ngày để chọn và
+// lấy theo đúng dải ngày") — THAY requireCampaignAndRange() cũ (đồng bộ,
+// chỉ đọc eventDate). `filterValues.periodMode`:
+//   - 'campaign' -> tải chiến dịch (loadCampaign(), đã có StartDate/
+//     EndDate TUỲ CHỌN — xem dwh/schema.sql), dùng ĐÚNG khoảng ngày của
+//     chiến dịch làm "M". Chiến dịch CHƯA khai đủ 2 ngày (cũ, tạo trước
+//     bản 12.48, hoặc admin để trống) -> báo lỗi RÕ RÀNG, KHÔNG âm thầm
+//     rơi về "Theo dải ngày" (người xem cần biết để tự đổi chế độ, không
+//     phải đoán tại sao số liệu "hụt" so với mong đợi).
+//   - KHÁC 'campaign' (mặc định 'custom', HOẶC THIẾU — API cũ/đã lưu
+//     trước bản 12.48 không gửi field này) -> hành vi CŨ NGUYÊN VẸN: bắt
+//     buộc "Khoảng ngày áp dụng (M)" (filterValues.eventDate).
+// `periodModeLabel` trả kèm để buildPeriodLabel() nối ghi chú rõ nguồn
+// khoảng ngày (bản 12.48) — KHÔNG đổi ý nghĩa from/to, chỉ thêm 1 dòng
+// giải thích.
+async function resolveCampaignAndRange(filterValues) {
   const campaignId = Number(filterValues && filterValues.campaignId);
   if (!campaignId) throw new Error('Thiếu "Chiến dịch Push Sale"');
+  const storeFilter = Array.isArray(filterValues.maDiem) && filterValues.maDiem.length ? filterValues.maDiem : null;
+
+  if (filterValues.periodMode === 'campaign') {
+    const dwhPool = await getPool('DWH');
+    const campaign = await loadCampaign(dwhPool, campaignId);
+    if (!campaign) throw new Error(`Không tìm thấy chiến dịch Push Sale Id=${campaignId}`);
+    if (!campaign.startDate || !campaign.endDate) {
+      throw new Error(`Chiến dịch "${campaign.name}" chưa khai Ngày bắt đầu/kết thúc — chọn "Theo dải ngày" hoặc bổ sung ngày cho chiến dịch ở etl-admin.`);
+    }
+    // preloadedCampaign (bản 12.48, SỬA theo review độc lập) — TRẢ KÈM
+    // object chiến dịch ĐÃ TẢI SẴN ở trên, để loadPushSaleData() dưới
+    // KHỎI gọi loadCampaign() lần 2 (xem chú thích đầy đủ ở
+    // lib/pushSaleCore.js:loadPushSaleData()).
+    return {
+      campaignId, from: toIsoDate(campaign.startDate), to: toIsoDate(campaign.endDate),
+      storeFilter, periodModeLabel: 'theo khoảng ngày chiến dịch', preloadedCampaign: campaign
+    };
+  }
+
   const eventDate = filterValues.eventDate;
   if (!eventDate || !eventDate.from || !eventDate.to) throw new Error('Thiếu "Khoảng ngày áp dụng (M)"');
-  const storeFilter = Array.isArray(filterValues.maDiem) && filterValues.maDiem.length ? filterValues.maDiem : null;
-  return { campaignId, from: eventDate.from, to: eventDate.to, storeFilter };
+  return { campaignId, from: eventDate.from, to: eventDate.to, storeFilter, periodModeLabel: null, preloadedCampaign: null };
 }
 
 // buildPeriodLabel (bản 12.21, theo yêu cầu người dùng — "tiêu đề các báo
 // cáo đều phải thể hiện khoảng thời gian") — "Khoảng ngày áp dụng (M)" LUÔN
-// bắt buộc (requireCampaignAndRange() ném lỗi nếu thiếu). Báo cáo này không
+// bắt buộc (resolveCampaignAndRange() ném lỗi nếu thiếu). Báo cáo này không
 // khai exportTitle/token "{ngayBaoCao}" nào — an toàn tính luôn, không cần
-// kiểm tra trùng lặp.
-function buildPeriodLabel(from, to) {
-  return from === to ? `Dữ liệu ngày ${formatDateVN(from, '/')}` : `Dữ liệu từ ${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}`;
+// kiểm tra trùng lặp. `periodModeLabel` (bản 12.48, TUỲ CHỌN — xem
+// resolveCampaignAndRange()) nối thêm trong ngoặc để người xem biết khoảng
+// ngày này đến từ ĐÂU (chiến dịch hay tự chọn) — `null`/thiếu thì bỏ qua,
+// giữ nguyên câu cũ (hành vi trước bản 12.48).
+function buildPeriodLabel(from, to, periodModeLabel) {
+  const base = from === to ? `Dữ liệu ngày ${formatDateVN(from, '/')}` : `Dữ liệu từ ${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}`;
+  return periodModeLabel ? `${base} (${periodModeLabel})` : base;
 }
 
 // SỬA bản 12.17 (theo yêu cầu người dùng, đối chiếu ĐÚNG file mẫu thật
@@ -80,7 +126,7 @@ function recapColumns() {
 // loadPushSaleData() — KHÔNG nhập tay, xem lib/pushSaleCore.js).
 async function runPushSaleRecap(definition, filterValues) {
   const columns = recapColumns();
-  const { campaignId, from, to, storeFilter } = requireCampaignAndRange(filterValues);
+  const { campaignId, from, to, storeFilter, periodModeLabel, preloadedCampaign } = await resolveCampaignAndRange(filterValues);
   // customRange (bản 12.46, "So sánh tuỳ chỉnh") — null nếu người xem KHÔNG
   // chọn bộ lọc, báo cáo chạy ĐÚNG như trước.
   const customRange = getCustomComparisonRange(filterValues);
@@ -89,7 +135,7 @@ async function runPushSaleRecap(definition, filterValues) {
   // chạy nhiều chiến dịch khác nhau) — loadPushSaleData() ĐÃ load sẵn
   // object này (cần để tính Kế hoạch), chỉ việc lấy ra dùng, KHÔNG cần
   // truy vấn thêm.
-  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter, customRange);
+  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter, customRange, preloadedCampaign);
 
   const byDept = new Map();
   function getAcc(dept) {
@@ -204,7 +250,7 @@ async function runPushSaleRecap(definition, filterValues) {
     rows,
     columnGroups,
     displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`,
-    periodLabel: appendCustomComparisonNote(buildPeriodLabel(from, to), customRange),
+    periodLabel: appendCustomComparisonNote(buildPeriodLabel(from, to, periodModeLabel), customRange),
   };
 }
 
@@ -246,11 +292,11 @@ function byItemColumns() {
 // chú thích đầy đủ ở applyDisplayCap()).
 async function runPushSaleByItem(definition, filterValues, pagination) {
   const columns = byItemColumns();
-  const { campaignId, from, to, storeFilter } = requireCampaignAndRange(filterValues);
+  const { campaignId, from, to, storeFilter, periodModeLabel, preloadedCampaign } = await resolveCampaignAndRange(filterValues);
   // customRange — xem chú thích đầy đủ ở runPushSaleRecap() (cùng lý do).
   const customRange = getCustomComparisonRange(filterValues);
   // campaign — xem chú thích đầy đủ ở runPushSaleRecap() (cùng lý do).
-  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter, customRange);
+  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter, customRange, preloadedCampaign);
 
   const rows = skuRows.map(sku => ({
     maHang: sku.maHang, tenHang: sku.tenHang, tenNganhHang: sku.tenNganhHang,
@@ -284,7 +330,7 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
     warnings,
     columnGroups,
     displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`,
-    periodLabel: appendCustomComparisonNote(buildPeriodLabel(from, to), customRange),
+    periodLabel: appendCustomComparisonNote(buildPeriodLabel(from, to, periodModeLabel), customRange),
   };
 }
 
@@ -313,7 +359,16 @@ async function runPushSaleReport(definition, filterValues, pagination) {
 async function listPushSaleCampaignsForFilter() {
   const dwhPool = await getPool('DWH');
   const list = await listCampaigns(dwhPool);
-  return list.map(c => ({ value: String(c.id), label: `${c.name}${c.isActive ? '' : ' — Đã đóng'}` }));
+  // Nối thêm (StartDate - EndDate) vào nhãn — CHỈ khi chiến dịch đã khai
+  // đủ 2 ngày (bản 12.48, TUỲ CHỌN — chiến dịch cũ/chưa khai không hiện gì
+  // thêm, mirror ĐÚNG optionsSource.promoCampaigns ở routes/reports.js
+  // nhưng đó LUÔN có ngày, ở đây có thể KHÔNG).
+  return list.map(c => {
+    const dateRange = (c.startDate && c.endDate)
+      ? ` (${toIsoDate(c.startDate)} - ${toIsoDate(c.endDate)})`
+      : '';
+    return { value: String(c.id), label: `${c.name}${dateRange}${c.isActive ? '' : ' — Đã đóng'}` };
+  });
 }
 
 module.exports = {

@@ -656,13 +656,21 @@ GO
 -- domain `doanhthu_sku_nganhhang` đã có sẵn, KHÔNG lưu lại ở đây).
 --
 -- KHÁC dwh.PromoCampaigns ở 2 điểm:
---   1. KHÔNG có StartDate/EndDate/DataUpdatedThrough trên chiến dịch — Push
---      Sale CHỈ có 1 danh sách mã hàng + chỉ tiêu CẢ CHUỖI, không gắn với 1
---      khoảng ngày cố định nào; khoảng ngày "M" (và M-1/N-1 tự suy ra) chọn
---      NGAY LÚC XEM báo cáo qua bộ lọc "Khoảng ngày áp dụng (M)" (giống cách
---      chọn ngày của "BRG Weekly Post"/báo cáo "theo tuần"), không cố định
---      lúc tạo chiến dịch — 1 chiến dịch Push Sale có thể xem lại nhiều kỳ
---      khác nhau mà không cần tạo lại.
+--   1. StartDate/EndDate TUỲ CHỌN (bản 12.48, theo yêu cầu người dùng —
+--      xem migration ADD StartDate/EndDate ngay dưới CREATE TABLE này),
+--      KHÁC HẲN dwh.PromoCampaigns.StartDate/EndDate (BẮT BUỘC ở đó) —
+--      khoảng ngày "M" của báo cáo Push Sale VẪN mặc định chọn NGAY LÚC
+--      XEM qua bộ lọc "Khoảng ngày áp dụng (M)" như trước (chế độ "Theo
+--      dải ngày", filter `periodMode`='custom', xem
+--      lib/pushSaleRunner.js:resolveCampaignAndRange()) — StartDate/
+--      EndDate ở ĐÂY CHỈ phục vụ chế độ TUỲ CHỌN "Theo chiến dịch"
+--      (`periodMode`='campaign', tự lấy ĐÚNG khoảng ngày này làm "M",
+--      KHÔNG cần tự gõ lại mỗi lần xem) — 1 chiến dịch vẫn xem lại được
+--      NHIỀU kỳ khác nhau bằng cách đổi sang "Theo dải ngày" bất kỳ lúc
+--      nào, không mất khả năng này như trước bản 12.48. Chiến dịch CŨ
+--      (tạo trước bản 12.48, StartDate/EndDate NULL) vẫn dùng được bình
+--      thường ở "Theo dải ngày" — CHỈ KHÔNG dùng được "Theo chiến dịch"
+--      cho tới khi admin bổ sung đủ 2 ngày ở etl-admin.
 --   2. KHÔNG có bảng "trọng số siêu thị" — Push Sale CHỈ có số liệu CẢ CHUỖI
 --      (không phân bổ/xem riêng theo từng siêu thị như BRG Weekly Post).
 IF OBJECT_ID('dwh.PushSaleCampaigns', 'U') IS NULL
@@ -738,6 +746,22 @@ IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_PushSaleCampai
 BEGIN
     ALTER TABLE dwh.PushSaleCampaignSkus
       ADD CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem UNIQUE (CampaignId, MaHang, MaDiem);
+END
+GO
+
+-- StartDate/EndDate (bản 12.48, theo yêu cầu người dùng — thêm chế độ TUỲ
+-- CHỌN "Theo chiến dịch" cho báo cáo Push Sale, xem chú thích đầy đủ ở
+-- CREATE TABLE dwh.PushSaleCampaigns phía trên) — NULLABLE, KHÔNG ép buộc
+-- chiến dịch cũ phải khai lại mới dùng được báo cáo (vẫn dùng "Theo dải
+-- ngày" bình thường, chỉ chế độ "Theo chiến dịch" cần đủ 2 ngày này).
+IF COL_LENGTH('dwh.PushSaleCampaigns', 'StartDate') IS NULL
+BEGIN
+    ALTER TABLE dwh.PushSaleCampaigns ADD StartDate DATE NULL;
+END
+GO
+IF COL_LENGTH('dwh.PushSaleCampaigns', 'EndDate') IS NULL
+BEGIN
+    ALTER TABLE dwh.PushSaleCampaigns ADD EndDate DATE NULL;
 END
 GO
 

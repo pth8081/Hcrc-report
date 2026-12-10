@@ -52,6 +52,65 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.48 — Báo cáo Push Sale: thêm chế độ "Theo chiến dịch" cho khoảng ngày áp dụng (M)
+
+Theo yêu cầu người dùng (*"tôi muốn bạn có thêm start date và enddate
+khi khai báo và khi chọn chiến dịch nó sẽ ra đúng ngày bắt đầu và ngày
+kết thúc, tuy nhiên tôi vẫn muốn giữ dải ngày... nếu chọn theo dải ngày
+thì sẽ hiện ra dải ngày để chọn và lấy theo đúng dải ngày"*) — bắt
+nguồn từ câu hỏi so sánh với cơ chế StartDate/EndDate của "BRG Weekly
+Post" (xem hỏi-đáp trước đó cùng phiên).
+
+**Schema** (`dwh/schema.sql`) — thêm `StartDate DATE NULL`/`EndDate DATE
+NULL` vào `dwh.PushSaleCampaigns` (idempotent, `COL_LENGTH` guard) —
+NULLABLE, chiến dịch cũ KHÔNG cần backfill, vẫn dùng được bình thường ở
+chế độ "Theo dải ngày" (chỉ không dùng được "Theo chiến dịch" cho tới
+khi bổ sung đủ 2 ngày).
+
+**etl-admin** (`PushSaleCampaignsPage.jsx` + `etl/routes/admin/pushSaleCampaigns.js`)
+— thêm 2 ô ngày TUỲ CHỌN vào form tạo/sửa chiến dịch (validate "đủ cả 2
+hoặc để trống cả 2", không cho khai nửa vời) + cột hiển thị trong bảng
+danh sách. Backend dùng ĐÚNG mẫu `parseOptionalDate`/`sql.Date` đã có sẵn
+ở `routes/admin/promoCampaigns.js` (field `dataUpdatedThrough`).
+
+**Báo cáo** (`rp-server/lib/pushSaleRunner.js`/`pushSaleCore.js`) — hàm
+`requireCampaignAndRange()` (đồng bộ) ĐỔI thành `resolveCampaignAndRange()`
+(bất đồng bộ) — thêm filter mới `periodMode` (mặc định `'custom'`, GIỮ
+NGUYÊN hành vi cũ tuyệt đối):
+- `'custom'` (mặc định) — như cũ, bắt buộc tự chọn "Khoảng ngày áp dụng
+  (M)".
+- `'campaign'` — lấy ĐÚNG `StartDate`–`EndDate` của chiến dịch làm "M"
+  (M-1/Y-1 tự suy ra CÙNG công thức cũ, chỉ đổi nguồn của "M"). Chiến
+  dịch chưa khai đủ 2 ngày → báo lỗi rõ ràng, KHÔNG âm thầm rơi về "Theo
+  dải ngày".
+
+**Hạ tầng dùng chung MỚI** (`rp-user/src/components/FilterForm.jsx`) —
+thêm cơ chế `visibleWhen: {field, equals}` trên 1 filter, ẨN filter đó
+khi giá trị HIỆN TẠI của 1 filter KHÁC không khớp (không xoá giá trị đã
+chọn) — dùng để ẨN "Khoảng ngày áp dụng (M)" khi `periodMode='campaign'`.
+KHÔNG khai `visibleWhen` → LUÔN hiện (mọi báo cáo khác không đổi gì) —
+tái dùng được cho báo cáo khác sau này.
+
+**Kiểm chứng**: 2 bộ mô phỏng độc lập (8 nhánh của `resolveCampaignAndRange()`
++ 4 trường hợp `visibleWhen`) đều khớp đúng kỳ vọng. Review độc lập
+(`/code-review`, high effort) 3 vòng — vòng 1 sạch về logic chính, tìm 1
+vấn đề hiệu năng (gọi `loadCampaign()` 2 LẦN/lượt chạy khi
+`periodMode='campaign'` — 1 lần ở `resolveCampaignAndRange()`, 1 lần nữa
+ở `loadPushSaleData()`), đã sửa (`loadPushSaleData()` nhận thêm tham số
+tuỳ chọn `preloadedCampaign`, dùng ngay object đã tải sẵn thay vì tải
+lại) — vòng 3 (sau sửa) sạch.
+
+**KHÔNG cần resync dữ liệu đã đồng bộ** (không đụng domain
+`doanhthu_sku_nganhhang`). **CÓ đổi schema** (`StartDate`/`EndDate` vào
+`dwh.PushSaleCampaigns`, NULLABLE) — **PHẢI chạy `dwh/schema.sql` TRƯỚC**
+`git pull`/restart code mới. Đụng CẢ 2 frontend (`etl-admin`:
+`PushSaleCampaignsPage.jsx`; `rp-user`: `FilterForm.jsx`) — CẦN
+`npm run build` cả 2. **CẦN chạy lại `node scripts/seedPushSaleReport.js`**
+sau khi restart (thêm filter mới `periodMode` vào `DefinitionJson` — xem
+quy tắc chung đã ghi ở mục 12.46 phía trên, `pm2 restart` KHÔNG tự cập
+nhật `DefinitionJson`). Xem đầy đủ thứ tự ở
+`deploy/Nhật ký triển khai (từ bản 8.31).md` mục 12.48.
+
 ## 12.47 — Chân dung khách hàng: cảnh báo rõ khi đạt trần an toàn 100.000 dòng (web + Excel + PDF)
 
 Theo yêu cầu người dùng, sau khi hỏi về rủi ro "Chân dung khách hàng" có bị

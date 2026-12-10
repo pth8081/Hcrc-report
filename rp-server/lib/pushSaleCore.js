@@ -81,13 +81,16 @@ function pctOrNull(numerator, denominator) {
   return ratio === null ? null : ratio * 100;
 }
 
+// startDate/endDate (bản 12.48, theo yêu cầu người dùng — chế độ "Theo
+// chiến dịch") — Date object hoặc `null` (chiến dịch cũ/chưa khai) — xem
+// chú thích đầy đủ ở CREATE TABLE dwh.PushSaleCampaigns (dwh/schema.sql).
 async function loadCampaign(pool, campaignId) {
   const result = await pool.request().input('id', sql.Int, campaignId).query(`
-    SELECT Id, Name, IsActive FROM dwh.PushSaleCampaigns WHERE Id = @id
+    SELECT Id, Name, IsActive, StartDate, EndDate FROM dwh.PushSaleCampaigns WHERE Id = @id
   `);
   if (!result.recordset.length) return null;
   const r = result.recordset[0];
-  return { id: r.Id, name: r.Name, isActive: !!r.IsActive };
+  return { id: r.Id, name: r.Name, isActive: !!r.IsActive, startDate: r.StartDate, endDate: r.EndDate };
 }
 
 // listCampaigns — liệt kê ĐỦ CẢ chiến dịch đã đóng (mirror
@@ -95,9 +98,11 @@ async function loadCampaign(pool, campaignId) {
 // chỉ chặn sửa/nhập thêm dữ liệu ở etl-admin).
 async function listCampaigns(pool) {
   const result = await pool.request().query(`
-    SELECT Id, Name, IsActive FROM dwh.PushSaleCampaigns ORDER BY CreatedAt DESC
+    SELECT Id, Name, IsActive, StartDate, EndDate FROM dwh.PushSaleCampaigns ORDER BY CreatedAt DESC
   `);
-  return result.recordset.map(r => ({ id: r.Id, name: r.Name, isActive: !!r.IsActive }));
+  return result.recordset.map(r => ({
+    id: r.Id, name: r.Name, isActive: !!r.IsActive, startDate: r.StartDate, endDate: r.EndDate
+  }));
 }
 
 // loadSkuMaster — trả về THÔ, 1 dòng/(MaHang, MaDiem) — mirror ĐÚNG cấu
@@ -276,9 +281,16 @@ function sumPlanField(planRows, field) {
 // KHÔNG chọn bộ lọc. CÓ giá trị -> fetch THÊM 1 kỳ "Doanh số thực đạt" ở
 // ĐÚNG khoảng ngày này (cùng domain/cách lọc store với M/M-1/Y-1), KHÔNG
 // fetch gì thêm nếu null (tránh tốn query khi không dùng).
-async function loadPushSaleData(campaignId, from, to, storeFilter, customRange = null) {
+// preloadedCampaign (bản 12.48, SỬA theo review độc lập — tránh gọi
+// loadCampaign() 2 LẦN/lượt chạy khi periodMode='campaign': 1 lần ở
+// resolveCampaignAndRange() [lib/pushSaleRunner.js] ĐỂ LẤY StartDate/
+// EndDate làm "M", 1 lần NỮA ở ngay đây — TRUYỀN THẲNG object đã tải SẴN
+// qua tham số TUỲ CHỌN này thay vì tải lại) — `null`/thiếu (mặc định,
+// periodMode='custom' hoặc nơi gọi khác chưa có sẵn) -> hành vi CŨ,
+// tự tải như trước.
+async function loadPushSaleData(campaignId, from, to, storeFilter, customRange = null, preloadedCampaign = null) {
   const dwhPool = await getPool('DWH');
-  const campaign = await loadCampaign(dwhPool, campaignId);
+  const campaign = preloadedCampaign || await loadCampaign(dwhPool, campaignId);
   if (!campaign) throw new Error(`Không tìm thấy chiến dịch Push Sale Id=${campaignId}`);
 
   const skuMasterRaw = await loadSkuMaster(dwhPool, campaignId);
