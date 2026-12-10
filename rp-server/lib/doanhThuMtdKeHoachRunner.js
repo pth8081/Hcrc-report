@@ -217,7 +217,16 @@ async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap) {
   const byMaDiem = new Map();
   for (const row of aggregated) {
     const stkId = row.dimensions && row.dimensions.STK_ID;
-    const maHang = row.dimensions && row.dimensions.MaHang;
+    // maHang/maHangHienThi (SỬA LỖI THẬT bản mới, phát hiện qua người dùng
+    // báo cáo nghiệp vụ thấy nhiều B2B trong lẻ mỗi tháng nhưng báo cáo ra
+    // 0, xác nhận bằng SQL thật đối chiếu SKU_DEF) — VIEW nguồn xuất CẢ 2:
+    // `MaHang` = SKU_ID (mã nội bộ DSMART, vd "292163670000"), `MaHangHienThi`
+    // = SKU_CODE (ĐÃ RTRIM, vd "2002216367" — mirror đúng tên cột đã dùng ở
+    // domain `doanhthu_sku_nganhhang`). etl.B2BTrongLeSkus.MaHang (66 mã
+    // người dùng khai) LUÔN là SKU_CODE — khớp qua CẢ 2 cột, ưu tiên
+    // MaHangHienThi trước (đúng ý nghĩa thật), rơi về MaHang nếu thiếu
+    // (dòng dữ liệu CŨ đồng bộ TRƯỚC khi sửa lỗi này, chưa resync lại).
+    const maHang = (row.dimensions && row.dimensions.MaHangHienThi) || (row.dimensions && row.dimensions.MaHang);
     const stkInfo = stkId ? stkIdLookup.get(stkId) : null;
     const maDiem = stkInfo ? stkInfo.maDiem : null;
     if (!maDiem || !maHang) continue;

@@ -14,6 +14,43 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.50 — Sửa lỗi THẬT: "B2B trong lẻ" luôn ra 0 do VIEW thiếu SKU_CODE
+
+**Bối cảnh**: xem VERSION.md mục 12.50.
+
+⚠️ **BẮT BUỘC chạy đúng thứ tự dưới đây** — thiếu bước 1 (chạy lại VIEW)
+thì code mới không có cột để đọc; thiếu bước 4 (resync) thì dữ liệu CŨ
+vẫn không có `MaHangHienThi`, "B2B trong lẻ" tiếp tục ra 0 dù mọi thứ
+khác đã đúng.
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. Chạy lại "Script A" (trên `DSMART16`) VÀ "Script B" + stored procedure
+   bảo trì (trên `DSMART16_EOM`, nếu đã có job Lịch sử) trong file
+   `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị
+   cao (Script A+B, DSMART16 + DSMART16_EOM).sql` — DBA.
+2. `git pull origin main`.
+3. `pm2 restart hcrc-etl` (nạp `dimensionColumns` mới của job đồng bộ).
+4. Chạy resync (BẮT BUỘC, sau khi 3 bước trên đã xong):
+   ```
+   cd etl
+   node scripts/resyncDonHangSkuCaoGiaTriWatermark.js            (xem trước, chưa đổi gì)
+   node scripts/resyncDonHangSkuCaoGiaTriWatermark.js --confirm  (thực sự chạy)
+   ```
+   ⚠️ Job "Lịch sử (DSMART16_EOM)" (nếu có) sẽ tự quét lại TOÀN BỘ STRANS
+   lịch sử ở lượt chạy kế tiếp (3h sáng, hoặc bấm "Chạy thử" ngay ở
+   etl-admin) — CHẬM HƠN HẲN job "Live" (chỉ ~7 ngày), có thể mất vài
+   chục phút tới vài giờ tuỳ khối lượng — nên làm ngoài giờ cao điểm nếu
+   có thể, theo dõi qua etl-admin → Đồng bộ → Log.
+5. `pm2 restart hcrc-rp-server` (nạp code đọc `MaHangHienThi` mới).
+
+**Kiểm tra sau deploy**:
+1. etl-admin → Đồng bộ → job "Đơn hàng SKU giá trị cao - Live/Lịch sử" —
+   chạy xong không lỗi.
+2. Mở báo cáo "Doanh thu MTD theo kế hoạch" — khối "So sánh sau khi lọc
+   B2B trong lẻ" phải CÓ SỐ (khác 0) cho những mã hàng/siêu thị thật sự
+   có đơn hàng vượt ngưỡng trong kỳ — đối chiếu lại với SQL đã dùng để
+   xác nhận lỗi (query trực tiếp VIEW nguồn) nếu còn nghi ngờ.
+
 ## 12.49 — Báo cáo Push Sale, sheet "Theo mã hàng": tách M-1/Y-1 theo "Bán khuyến mại"/"Bán thường" + khối "So với M-1/Y-1" quy đổi theo số ngày
 
 **Bối cảnh**: xem VERSION.md mục 12.49.

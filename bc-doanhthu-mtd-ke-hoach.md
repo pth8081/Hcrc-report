@@ -152,6 +152,23 @@ xem chú thích đầy đủ ở VIEW nguồn), kèm 2 cột đo lường `Amoun
 để cộng dồn hiển thị) — việc so ngưỡng kinh doanh thật làm Ở TẦNG
 rp-server (xem bước 3 dưới).
 
+**⚠️ SỬA LỖI THẬT (bản mới) — VIEW thiếu `MaHangHienThi` (SKU_CODE)** —
+phát hiện qua người dùng báo cáo "nghiệp vụ thấy nhiều B2B trong lẻ mỗi
+tháng nhưng báo cáo M/M-1 đều ra 0", xác nhận bằng SQL thật đối chiếu
+`SKU_DEF`: cột `MaHang` của VIEW xuất `SKU_ID` (mã nội bộ DSMART, vd
+"292163670000"), trong khi `etl.B2BTrongLeSkus.MaHang` (mã admin khai, vd
+"2002216367") là `SKU_CODE` — 2 ID KHÁC HẲN NHAU, không bao giờ khớp được
+dù dữ liệu KM thật rất nhiều mỗi ngày (ĐÚNG lớp lỗi "SKU_ID vs SKU_CODE"
+đã gặp ở domain `doanhthu_sku_nganhhang`). Đã thêm JOIN `SKU_DEF` + cột
+MỚI `MaHangHienThi` (=SKU_CODE, ĐÃ RTRIM) vào VIEW (giữ nguyên `MaHang`),
+thêm vào `dimensionColumns` của job đồng bộ
+(`etl/scripts/seedDonHangSkuCaoGiaTriSync.js`), và sửa
+`fetchB2BTrongLeByMaDiem()` (`lib/doanhThuMtdKeHoachRunner.js`) khớp qua
+CẢ 2 cột `MaHang`/`MaHangHienThi`. **BẮT BUỘC chạy
+`etl/scripts/resyncDonHangSkuCaoGiaTriWatermark.js --confirm` SAU KHI**
+chạy lại VIEW — dữ liệu ĐÃ đồng bộ trước đó KHÔNG tự có `MaHangHienThi`
+(không resync thì (M)/(M-1)/(Y-1) vẫn ra 0 dù VIEW đã sửa đúng).
+
 **Ngưỡng cấu hình được (bản mới, theo yêu cầu người dùng)** — ngưỡng kinh
 doanh KHÔNG còn cố định "5 triệu" trong VIEW/code nữa, mà nằm ở cột
 `GiaTriDieuKien` của BẢNG `etl.B2BTrongLeSkus` — **RIÊNG TỪNG MÃ HÀNG**

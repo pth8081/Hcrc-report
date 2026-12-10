@@ -52,6 +52,38 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.50 — Sửa lỗi THẬT: "B2B trong lẻ" (báo cáo Doanh thu MTD theo kế hoạch) luôn ra 0 do VIEW thiếu SKU_CODE
+
+Theo yêu cầu người dùng, sau khi nghiệp vụ báo cáo "nhiều mã B2B trong lẻ
+mỗi tháng nhưng báo cáo M/M-1 đều ra 0" — xác nhận bằng SQL thật đối
+chiếu `SKU_DEF` (không phán đoán).
+
+**Nguyên nhân**: VIEW `V_HCRC_DONHANG_SKU_CAOGIATRI` xuất cột `MaHang` =
+`SKU_ID` (mã nội bộ DSMART, vd "292163670000"), trong khi
+`etl.B2BTrongLeSkus.MaHang` (66 mã người dùng khai) là `SKU_CODE` (vd
+"2002216367") — 2 ID KHÁC HẲN NHAU, không bao giờ khớp được dù dữ liệu KM
+thật rất nhiều mỗi ngày. ĐÚNG lớp lỗi "SKU_ID vs SKU_CODE" đã gặp ở
+domain `doanhthu_sku_nganhhang`, nhưng VIEW này khi viết mới ở bản 12.37
+không JOIN `SKU_DEF` như các VIEW khác đã làm.
+
+**Sửa** (3 lớp + 1 script resync):
+1. VIEW (cả Script A trên DSMART16, Script B + stored procedure trên
+   DSMART16_EOM) — thêm JOIN `SKU_DEF`, thêm cột MỚI `MaHangHienThi`
+   (=SKU_CODE, đã RTRIM) — giữ nguyên `MaHang` (=SKU_ID).
+2. `etl/scripts/seedDonHangSkuCaoGiaTriSync.js` — thêm `MaHangHienThi`
+   vào `dimensionColumns`.
+3. `rp-server/lib/doanhThuMtdKeHoachRunner.js` (`fetchB2BTrongLeByMaDiem()`)
+   — khớp mã hàng qua CẢ 2 cột `MaHang`/`MaHangHienThi` (mirror
+   `fetchActuals()` ở Push Sale).
+4. File MỚI `etl/scripts/resyncDonHangSkuCaoGiaTriWatermark.js` — reset
+   watermark MỌI job của domain này (Live + Lịch sử), KHÔNG xoá dữ liệu
+   (MERGE upsert tự backfill `MaHangHienThi` cho dữ liệu cũ) — BẮT BUỘC
+   chạy `--confirm` sau khi chạy lại VIEW, nếu không (M)/(M-1)/(Y-1) vẫn
+   ra 0 dù VIEW đã sửa đúng.
+
+Review độc lập (1 agent, high effort) tìm 3 lỗi — đều là comment trỏ sai
+tên file (không ảnh hưởng hành vi chạy thật) — đã sửa cả 3.
+
 ## 12.49 — Báo cáo Push Sale, sheet "Theo mã hàng": tách M-1/Y-1 theo "Bán khuyến mại"/"Bán thường" + khối "So với M-1/Y-1" quy đổi theo số ngày
 
 Theo yêu cầu người dùng, qua nhiều vòng demo xác nhận (ảnh mockup + file

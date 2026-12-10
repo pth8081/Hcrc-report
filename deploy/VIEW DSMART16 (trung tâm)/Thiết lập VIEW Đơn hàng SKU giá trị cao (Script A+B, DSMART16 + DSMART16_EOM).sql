@@ -29,6 +29,35 @@
    muốn sửa dứt điểm cả (M-1)/(Y-1), hiện CHƯA có script này — viết thêm
    nếu người dùng xác nhận cần.
 
+   ⚠️ SỬA LỖI THẬT (bản mới, 10/12/2026, phát hiện qua người dùng báo cáo
+   "nghiệp vụ báo có nhiều mã B2B trong lẻ mỗi tháng nhưng báo cáo M/M-1
+   đều ra 0", xác nhận bằng SQL thật đối chiếu `SKU_DEF`) — cột `MaHang`
+   ở VIEW này xuất `SKU_ID` (mã nội bộ DSMART, vd "292163670000"), TRONG
+   KHI `etl.B2BTrongLeSkus.MaHang` (66 mã người dùng khai, vd
+   "2002216367") là `SKU_CODE` — 2 ID KHÁC HẲN NHAU, KHÔNG BAO GIỜ khớp
+   được (dù dữ liệu KM thật rất nhiều mỗi ngày, xác nhận qua
+   `dwh.ReportFacts`/VIEW gốc) — ĐÚNG lớp lỗi "SKU_ID vs SKU_CODE" đã gặp
+   nhiều lần ở domain khác (vd `doanhthu_sku_nganhhang`), nhưng VIEW này
+   khi viết mới ở bản 12.37 lại KHÔNG JOIN `SKU_DEF` để lấy `SKU_CODE`
+   như các VIEW khác đã làm. Đã thêm JOIN `SKU_DEF` + cột MỚI
+   `MaHangHienThi` (= `SKU_CODE`, ĐÃ RTRIM) ở CẢ 3 nơi VIEW định nghĩa
+   trong file này (Script A, Script B, stored procedure bảo trì) — GIỮ
+   NGUYÊN cột `MaHang` (= SKU_ID, không đổi) để KHÔNG phá vỡ `MaThucThe`/
+   dữ liệu đã đồng bộ trước đó. `lib/doanhThuMtdKeHoachRunner.js`
+   (`fetchB2BTrongLeByMaDiem()`, tầng rp-server) SỬA ĐỒNG THỜI để khớp
+   qua CẢ 2 cột `MaHang`/`MaHangHienThi` (mirror đúng kỹ thuật
+   `fetchActuals()` ở `lib/pushSaleCore.js`).
+
+   ⚠️ BẮT BUỘC RESYNC LẠI TOÀN BỘ domain `donhang_sku_caogiatri` SAU KHI
+   chạy lại VIEW này — dữ liệu ĐÃ đồng bộ trước đó (từ khi job chạy lần
+   đầu tới giờ) KHÔNG có cột `MaHangHienThi` (ETL job đồng bộ CHỈ ghi lại
+   dimensionColumns đã khai LÚC đồng bộ, không tự thêm cột mới cho dòng
+   CŨ) — không resync thì (M)/(M-1)/(Y-1) sẽ VẪN ra 0 dù VIEW đã sửa
+   đúng. Xem `etl/scripts/resyncDonHangSkuCaoGiaTriWatermark.js` (viết
+   kèm bản sửa này, mirror `resyncDoanhThuSkuNganhHangWatermark.js` —
+   CHỈ reset watermark, KHÔNG xoá dữ liệu, MERGE upsert tự backfill cột
+   mới) — chạy SAU khi đã chạy lại VIEW + restart `hcrc-etl`.
+
    MỤC ĐÍCH — theo yêu cầu người dùng: báo cáo "Doanh thu MTD theo kế
    hoạch" cần tách riêng ra khỏi "Bán lẻ" phần doanh thu THỰC RA là mua sỉ
    (khách mua số lượng lớn 1 mã hàng cụ thể qua quầy bán lẻ, KHÔNG qua kênh
@@ -125,15 +154,28 @@ SELECT
     -- ghi đè đúng giá trị STK_ID/MaHang đã trim cho ~7 ngày gần nhất).
     RTRIM(x.STK_ID) AS STK_ID,
     RTRIM(x.SKU_ID) AS MaHang,
+    -- MaHangHienThi (SỬA LỖI THẬT bản mới — xem chú thích đầu file) =
+    -- SKU_CODE (ĐÃ RTRIM), KHÁC HẲN MaHang (=SKU_ID) ở trên — admin khai
+    -- 66 mã B2B trong lẻ (etl.B2BTrongLeSkus) bằng SKU_CODE, PHẢI khớp
+    -- qua cột NÀY, không phải MaHang.
+    RTRIM(x.SKU_CODE) AS MaHangHienThi,
     x.WORK_DATE,
     x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
     x.AMOUNT AS AmountSoNguong
 FROM (
-    SELECT STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE) AS WORK_DATE, TRANS_NUM,
-        SUM(AMOUNT) AS AMOUNT, SUM(SURPLUS) AS SURPLUS
-    FROM STRANS
-    WHERE STATUS <> 'D' AND TRANS_CODE = '221'
-    GROUP BY STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE), TRANS_NUM
+    SELECT s.STK_ID, s.SKU_ID, sk.SKU_CODE, CAST(s.TRAN_DATE AS DATE) AS WORK_DATE, s.TRANS_NUM,
+        SUM(s.AMOUNT) AS AMOUNT, SUM(s.SURPLUS) AS SURPLUS
+    FROM STRANS s
+    -- INNER JOIN (mirror đúng quy ước 2 VIEW khác đã JOIN SKU_DEF —
+    -- "Doanh thu theo Mã hàng-Ngành hàng"/"Nhập hàng theo Mã hàng-Ngành
+    -- hàng") — đơn hàng với SKU_ID KHÔNG còn tồn tại trong SKU_DEF (mã
+    -- hàng đã xoá khỏi danh mục) sẽ bị LOẠI KHỎI VIEW hoàn toàn (khác
+    -- hành vi bản cũ, không JOIN gì) — chấp nhận được vì "B2B trong lẻ"
+    -- CẦN SKU_CODE để đối chiếu danh sách, mã hàng không còn trong danh
+    -- mục thì cũng không khớp được với etl.B2BTrongLeSkus.
+    JOIN dbo.SKU_DEF sk ON sk.SKU_ID = s.SKU_ID
+    WHERE s.STATUS <> 'D' AND s.TRANS_CODE = '221'
+    GROUP BY s.STK_ID, s.SKU_ID, sk.SKU_CODE, CAST(s.TRAN_DATE AS DATE), s.TRANS_NUM
 ) x
 WHERE x.AMOUNT > 1000000; -- SÀN KỸ THUẬT cố định, KHÔNG phải ngưỡng kinh doanh (xem chú thích đầu file)
 GO
@@ -184,14 +226,16 @@ SELECT
     x.STK_ID + ''_'' + x.SKU_ID + ''_'' + CONVERT(VARCHAR(8), x.WORK_DATE, 112) + ''_'' + CAST(x.TRANS_NUM AS NVARCHAR(50)) AS MaThucThe,
     RTRIM(x.STK_ID) AS STK_ID,
     RTRIM(x.SKU_ID) AS MaHang,
+    RTRIM(x.SKU_CODE) AS MaHangHienThi,
     x.WORK_DATE,
     x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
     x.AMOUNT AS AmountSoNguong
 FROM (
-    SELECT STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE) AS WORK_DATE, TRANS_NUM,
-        SUM(AMOUNT) AS AMOUNT, SUM(SURPLUS) AS SURPLUS
+    SELECT d.STK_ID, d.SKU_ID, sk.SKU_CODE, CAST(d.TRAN_DATE AS DATE) AS WORK_DATE, d.TRANS_NUM,
+        SUM(d.AMOUNT) AS AMOUNT, SUM(d.SURPLUS) AS SURPLUS
     FROM (' + @sql + N') d
-    GROUP BY STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE), TRANS_NUM
+    JOIN DSMART16.dbo.SKU_DEF sk ON sk.SKU_ID = d.SKU_ID
+    GROUP BY d.STK_ID, d.SKU_ID, sk.SKU_CODE, CAST(d.TRAN_DATE AS DATE), d.TRANS_NUM
 ) x
 WHERE x.AMOUNT > 1000000;'; -- SÀN KỸ THUẬT, giống Script A
 
@@ -235,14 +279,16 @@ BEGIN
         x.STK_ID + ''_'' + x.SKU_ID + ''_'' + CONVERT(VARCHAR(8), x.WORK_DATE, 112) + ''_'' + CAST(x.TRANS_NUM AS NVARCHAR(50)) AS MaThucThe,
         RTRIM(x.STK_ID) AS STK_ID,
         RTRIM(x.SKU_ID) AS MaHang,
+        RTRIM(x.SKU_CODE) AS MaHangHienThi,
         x.WORK_DATE,
         x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
         x.AMOUNT AS AmountSoNguong
     FROM (
-        SELECT STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE) AS WORK_DATE, TRANS_NUM,
-            SUM(AMOUNT) AS AMOUNT, SUM(SURPLUS) AS SURPLUS
+        SELECT d.STK_ID, d.SKU_ID, sk.SKU_CODE, CAST(d.TRAN_DATE AS DATE) AS WORK_DATE, d.TRANS_NUM,
+            SUM(d.AMOUNT) AS AMOUNT, SUM(d.SURPLUS) AS SURPLUS
         FROM (' + @sql + N') d
-        GROUP BY STK_ID, SKU_ID, CAST(TRAN_DATE AS DATE), TRANS_NUM
+        JOIN DSMART16.dbo.SKU_DEF sk ON sk.SKU_ID = d.SKU_ID
+        GROUP BY d.STK_ID, d.SKU_ID, sk.SKU_CODE, CAST(d.TRAN_DATE AS DATE), d.TRANS_NUM
     ) x
     WHERE x.AMOUNT > 1000000;';
 

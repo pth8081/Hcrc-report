@@ -123,7 +123,12 @@ async function upsertSyncJob(pool, job) {
   return id;
 }
 
-const DIMENSION_COLUMNS = ['STK_ID', 'MaHang'];
+// MaHangHienThi (SỬA LỖI THẬT bản mới — VIEW gốc thiếu cột này, xem chú
+// thích đầy đủ ở "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn
+// hàng SKU giá trị cao...sql") = SKU_CODE, KHÁC HẲN MaHang (=SKU_ID) —
+// etl.B2BTrongLeSkus.MaHang (66 mã người dùng khai) là SKU_CODE, PHẢI
+// khớp qua cột NÀY (xem rp-server/lib/doanhThuMtdKeHoachRunner.js:fetchB2BTrongLeByMaDiem()).
+const DIMENSION_COLUMNS = ['STK_ID', 'MaHang', 'MaHangHienThi'];
 // AmountSoNguong (bản mới) = AMOUNT CHƯA gồm SURPLUS — ĐỂ RIÊNG dùng so
 // với GiaTriDieuKien (etl.B2BTrongLeSkus, ngưỡng RIÊNG từng mã hàng) ở
 // tầng rp-server — xem lib/doanhThuMtdKeHoachRunner.js:fetchB2BTrongLeByMaDiem().
