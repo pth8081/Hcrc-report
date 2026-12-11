@@ -24,9 +24,11 @@ trước.
 1. Chạy file sau trên **DSMART16** (SSMS) — DBA:
    `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khuyến mại SKU theo
    điểm (DSMART16).sql`. 3 câu `SELECT` kiểm tra ở cuối file phải CÓ dòng.
-2. Chạy `rp-db/schema.sql` trên CSDL chứa `dwh.ReportFacts` — thêm 3 cột
-   computed mới `NgayBatDau`/`NgayKetThuc`/`TrangThai` (an toàn chạy lại
-   nhiều lần).
+2. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` (chứa `dwh.ReportFacts`) —
+   ⚠️ KHÔNG PHẢI `rp-db/schema.sql` (đó là CSDL `HCRC_RP`, sai CSDL — lỗi
+   thật đã gặp trên production: "Invalid column name 'NgayKetThuc'" vì
+   chạy nhầm file). Thêm 3 cột computed mới `NgayBatDau`/`NgayKetThuc`/
+   `TrangThai` (an toàn chạy lại nhiều lần).
 3. `git pull origin main`.
 4. `cd etl && node scripts/seedKhuyenMaiSkuDiemSync.js` — tạo job đồng bộ
    domain mới `khuyenmai_sku_diem`.
