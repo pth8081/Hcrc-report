@@ -551,30 +551,35 @@ GO
 -- domain này cũng là "liệt kê theo khoảng ngày", lọc qua JSON_VALUE() sẽ
 -- lặp lại đúng lớp lỗi hiệu năng đã sửa ở MaNCC/MaHang.
 --
--- ⚠️ PERSISTED BẮT BUỘC — SỬA LỖI THẬT (11/12/2026): `TRY_CAST` (KHÁC
--- `CAST` thường dùng ở MaHangHienThi/MaDiem/StkId — những cột đó ép kiểu
--- NVARCHAR, không bao giờ lỗi) được SQL Server coi là hàm KHÔNG XÁC ĐỊNH
--- (non-deterministic) — tạo INDEX trực tiếp trên computed column dùng
--- TRY_CAST báo lỗi "Msg 2729 ... cannot be used in an index ... because
--- it is non-deterministic". Thêm `PERSISTED` (lưu giá trị vật lý thay vì
--- tính lại mỗi lần đọc) là cách CHUẨN của SQL Server để vẫn index được
--- computed column non-deterministic. Dùng TRY_CAST (không phải CAST)
--- NGAY TỪ ĐẦU vì đây là 2 cột DÙNG CHUNG cho TOÀN BỘ `dwh.ReportFacts`
--- (mọi domain, không chỉ `khuyenmai_sku_diem`) — CAST thường sẽ NÉM LỖI
--- cứng nếu BẤT KỲ dòng nào (domain khác, hoặc dữ liệu lỗi) có giá trị
--- `$.NgayBatDau`/`$.NgayKetThuc` không phải ngày hợp lệ, làm HỎNG MỌI
--- truy vấn đụng tới bảng này — TRY_CAST trả NULL thay vì lỗi, an toàn
--- hơn cho 1 cột dùng chung toàn bảng.
+-- ⚠️ SỬA LỖI THẬT 2 LẦN LIÊN TIẾP (11/12/2026) — LẦN 1: dùng `TRY_CAST`
+-- (khác `CAST` thường dùng ở MaHangHienThi/MaDiem/StkId) để AN TOÀN cho
+-- 1 cột DÙNG CHUNG toàn bảng (domain khác có giá trị `$.NgayBatDau`
+-- không phải ngày hợp lệ sẽ ra NULL thay vì lỗi cứng) — NHƯNG SQL Server
+-- coi TRY_CAST là hàm KHÔNG XÁC ĐỊNH (non-deterministic), báo lỗi "Msg
+-- 2729 ... cannot be used in an index ... because it is
+-- non-deterministic" khi tạo INDEX. LẦN 2: THÊM `PERSISTED` tưởng lách
+-- được — SAI, PERSISTED CHỈ cho phép với computed column deterministic,
+-- báo tiếp "Msg 4936 ... cannot be persisted because the column is
+-- non-deterministic" — PERSISTED KHÔNG PHẢI cách bỏ qua tính
+-- non-deterministic như đã tưởng ban đầu.
+-- SỬA ĐÚNG: quay lại `CAST` thường (deterministic + precise, giống
+-- MaHangHienThi/MaDiem/StkId — INDEX được NGAY, KHÔNG cần PERSISTED).
+-- Rủi ro "lỗi cứng nếu dữ liệu xấu" CHẤP NHẬN ĐƯỢC vì 2 khoá JSON
+-- `NgayBatDau`/`NgayKetThuc` CHỈ do 2 domain MỚI của CHÍNH dự án này ghi
+-- (`khuyenmai_sku_diem`/`chuong_trinh_khuyen_mai`, xem VIEW nguồn), luôn
+-- qua `CAST(... AS DATE)` ở VIEW TRƯỚC khi ghi xuống — không phải dữ
+-- liệu tự do; domain KHÁC không ghi khoá này, JSON_VALUE trả NULL (không
+-- lỗi) như bình thường.
 IF COL_LENGTH('dwh.ReportFacts', 'NgayBatDau') IS NULL
 BEGIN
     ALTER TABLE dwh.ReportFacts
-      ADD NgayBatDau AS TRY_CAST(JSON_VALUE(Dimensions, '$.NgayBatDau') AS DATE) PERSISTED;
+      ADD NgayBatDau AS CAST(JSON_VALUE(Dimensions, '$.NgayBatDau') AS DATE);
 END
 GO
 IF COL_LENGTH('dwh.ReportFacts', 'NgayKetThuc') IS NULL
 BEGIN
     ALTER TABLE dwh.ReportFacts
-      ADD NgayKetThuc AS TRY_CAST(JSON_VALUE(Dimensions, '$.NgayKetThuc') AS DATE) PERSISTED;
+      ADD NgayKetThuc AS CAST(JSON_VALUE(Dimensions, '$.NgayKetThuc') AS DATE);
 END
 GO
 -- TrangThai (SỬA theo review độc lập — xem chú thích đầy đủ ở VIEW nguồn
