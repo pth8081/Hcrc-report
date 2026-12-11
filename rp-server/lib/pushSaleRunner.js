@@ -6,7 +6,7 @@
 // filterValues.eventDate (dateRange — khoảng ngày áp dụng "M" khi
 // periodMode='custom', xem lib/pushSaleCore.js:computePeriods).
 const { getPool } = require('../db');
-const { loadPushSaleData, loadCampaign, listCampaigns, pctOrNull, divOrNull } = require('./pushSaleCore');
+const { loadPushSaleData, loadCampaign, listCampaigns, pctOrNull } = require('./pushSaleCore');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 const {
@@ -191,19 +191,17 @@ async function runPushSaleRecap(definition, filterValues) {
         phanTramLoiNhuanDuKien: pctOrNull(loiNhuanDuKien, doanhSoDuKien),
         tyLeDauTuNcc: pctOrNull(dauTuNcc, tongDauTu),
         // phanTramDoanhSoSoKeHoach/phanTramLoiNhuanSoKeHoach (bản 12.17) — TỶ
-        // LỆ trực tiếp Thực đạt M ÷ Kế hoạch ("% hoàn thành kế hoạch"),
-        // KHÁC hẳn phanTramDoanhSoSoM1/N1 bên dưới (chênh lệch % SO VỚI kỳ
-        // trước, không phải % hoàn thành). Sheet "Theo mã hàng" (bản mới)
-        // đổi sang CHÊNH LỆCH TUYỆT ĐỐI cho "So sánh với Kế hoạch" (xem
-        // diffOrNull() ở runPushSaleByItem()) — KHÔNG đồng bộ ngược lại
-        // sheet "Recap" này (2 sheet có thể khác đơn vị hiển thị, đã xác
-        // nhận với người dùng — sheet Recap giữ NGUYÊN % như cũ).
+        // LỆ trực tiếp Thực đạt M ÷ Kế hoạch ("% hoàn thành kế hoạch").
+        // phanTramDoanhSoSoM1/N1 (SỬA theo mẫu file Excel người dùng gửi,
+        // bản mới — ĐỒNG BỘ công thức với sheet "Theo mã hàng": TỶ LỆ
+        // ĐƠN GIẢN Thực đạt M ÷ M-1/Y-1 — KHÔNG còn %-CHÊNH-LỆCH
+        // (Thực đạt M − M-1)÷M-1 như bản trước).
         phanTramDoanhSoSoKeHoach: pctOrNull(acc.doanhSoM, doanhSoDuKien),
-        phanTramDoanhSoSoM1: pctOrNull(acc.doanhSoM - acc.doanhSoM1, acc.doanhSoM1),
-        phanTramDoanhSoSoN1: pctOrNull(acc.doanhSoM - acc.doanhSoN1, acc.doanhSoN1),
+        phanTramDoanhSoSoM1: pctOrNull(acc.doanhSoM, acc.doanhSoM1),
+        phanTramDoanhSoSoN1: pctOrNull(acc.doanhSoM, acc.doanhSoN1),
         phanTramLoiNhuanSoKeHoach: pctOrNull(acc.loiNhuanM, loiNhuanDuKien),
-        phanTramLoiNhuanSoM1: pctOrNull(acc.loiNhuanM - acc.loiNhuanM1, acc.loiNhuanM1),
-        phanTramLoiNhuanSoN1: pctOrNull(acc.loiNhuanM - acc.loiNhuanN1, acc.loiNhuanN1),
+        phanTramLoiNhuanSoM1: pctOrNull(acc.loiNhuanM, acc.loiNhuanM1),
+        phanTramLoiNhuanSoN1: pctOrNull(acc.loiNhuanM, acc.loiNhuanN1),
         phanTramDoanhSoSoSanh: customRange ? pctOrNull(acc.doanhSoM - acc.doanhSoSoSanh, acc.doanhSoSoSanh) : null
       };
     });
@@ -229,11 +227,11 @@ async function runPushSaleRecap(definition, filterValues) {
       phanTramLoiNhuanDuKien: pctOrNull(loiNhuanDuKien, doanhSoDuKien),
       tyLeDauTuNcc: pctOrNull(dauTuNcc, tongDauTu),
       phanTramDoanhSoSoKeHoach: pctOrNull(total.doanhSoM, doanhSoDuKien),
-      phanTramDoanhSoSoM1: pctOrNull(total.doanhSoM - total.doanhSoM1, total.doanhSoM1),
-      phanTramDoanhSoSoN1: pctOrNull(total.doanhSoM - total.doanhSoN1, total.doanhSoN1),
+      phanTramDoanhSoSoM1: pctOrNull(total.doanhSoM, total.doanhSoM1),
+      phanTramDoanhSoSoN1: pctOrNull(total.doanhSoM, total.doanhSoN1),
       phanTramLoiNhuanSoKeHoach: pctOrNull(total.loiNhuanM, loiNhuanDuKien),
-      phanTramLoiNhuanSoM1: pctOrNull(total.loiNhuanM - total.loiNhuanM1, total.loiNhuanM1),
-      phanTramLoiNhuanSoN1: pctOrNull(total.loiNhuanM - total.loiNhuanN1, total.loiNhuanN1),
+      phanTramLoiNhuanSoM1: pctOrNull(total.loiNhuanM, total.loiNhuanM1),
+      phanTramLoiNhuanSoN1: pctOrNull(total.loiNhuanM, total.loiNhuanN1),
       phanTramDoanhSoSoSanh: customRange ? pctOrNull(total.doanhSoM - total.doanhSoSoSanh, total.doanhSoSoSanh) : null,
       __isSubtotal: true, __isGrandTotal: true
     });
@@ -257,21 +255,22 @@ async function runPushSaleRecap(definition, filterValues) {
   };
 }
 
-// byItemColumns/BY_ITEM_COLUMN_GROUPS/BY_ITEM_COLUMN_SUPER_GROUPS (bản
-// mới, theo yêu cầu người dùng — tách cột M-1/Y-1 theo "Bán khuyến mại"/
-// "Bán thường" dựa trên domain `thaydoigia_bankhuyenmai`, PHẠM VI ĐÃ CHỐT
-// gồm CẢ 3 chỉ số SL/Doanh số/Lợi nhuận, cộng thêm "So sánh với Kế hoạch"
-// (3 cột, = Thực hiện M − Kế hoạch) và "So với M-1/Y-1" (tách tương tự,
-// CHÊNH LỆCH ĐÃ QUY ĐỔI — xem quyDoiSoVoiPrev() ở dưới, dùng trong
-// runPushSaleByItem()).
-// THAY HẲN 6 cột M-1/Y-1 + 4 cột "Chênh lệch"/1 cột "%SL Thực hiện/KH" cũ
-// (không giữ song song — người dùng xác nhận qua demo, xem
-// deploy/Nhật ký triển khai...). "Kế hoạch chương trình"/"Thực hiện"/
-// "So sánh với Kế hoạch" là columnGroups THƯỜNG (KHÔNG liệt kê trong
-// BY_ITEM_COLUMN_SUPER_GROUPS[].groupLabels) — exportExcel.js/DataTable.jsx/
-// exportPdf.js tự PROMOTE nhóm KHÔNG thuộc super nào lên banner 2 dòng
-// (r0:r1) — xem chú thích "groups"/`superLabelSet` ở lib/exportExcel.js,
-// KHÔNG cần thêm super-group riêng cho 3 khối này.
+// byItemColumns/BY_ITEM_COLUMN_GROUPS/BY_ITEM_COLUMN_SUPER_GROUPS (SỬA theo
+// mẫu file Excel thật người dùng gửi — bản mới ĐƠN GIẢN HOÁ lại phần so
+// sánh, THAY HẲN "So với M-1/Y-1 (quy đổi theo số ngày áp dụng bán KM TB)"
+// của bản trước (giữ nguyên phần LỊCH SỬ M-1/Y-1 tách Bán khuyến mại/Bán
+// thường — KHÔNG đổi): (1) "So sánh với Kế hoạch" đổi từ CHÊNH LỆCH TUYỆT
+// ĐỐI (TH−KH) sang TỶ LỆ % (TH÷KH, pctOrNull() — khớp đúng số liệu mẫu,
+// vd 17.788/100=0.17788 ~ "18%"); (2) BỎ HẲN 2 cột so sánh với "Bán
+// khuyến mại" (mẫu không có) — "So với M-1/Y-1" giờ CHỈ còn so với "Bán
+// thường", cũng đổi sang TỶ LỆ % ĐƠN GIẢN (TH÷M-1-Thường, không còn quy
+// đổi theo số ngày áp dụng KM nữa).
+// "Kế hoạch chương trình"/"Thực hiện"/"So sánh với Kế hoạch"/"So với M-1 —
+// Bán thường"/"So với Y-1 — Bán thường" là columnGroups THƯỜNG (KHÔNG liệt
+// kê trong BY_ITEM_COLUMN_SUPER_GROUPS[].groupLabels) — exportExcel.js/
+// DataTable.jsx/exportPdf.js tự PROMOTE nhóm KHÔNG thuộc super nào lên
+// banner 2 dòng (r0:r1) — xem chú thích "groups"/`superLabelSet` ở
+// lib/exportExcel.js, KHÔNG cần thêm super-group riêng cho 5 khối này.
 function byItemColumns() {
   return [
     { key: 'maHang', label: 'Mã hàng' },
@@ -297,28 +296,20 @@ function byItemColumns() {
     { key: 'soLuongN1Thuong', label: 'Số lượng' },
     { key: 'doanhThuN1Thuong', label: 'Doanh số' },
     { key: 'loiNhuanN1Thuong', label: 'Lợi nhuận' },
-    { key: 'slSoVoiKeHoach', label: 'Số lượng' },
-    { key: 'doanhSoSoVoiKeHoach', label: 'Doanh số' },
-    { key: 'loiNhuanSoVoiKeHoach', label: 'Lợi nhuận' },
-    { key: 'slSoVoiM1KhuyenMai', label: 'Số lượng' },
-    { key: 'doanhSoSoVoiM1KhuyenMai', label: 'Doanh số' },
-    { key: 'loiNhuanSoVoiM1KhuyenMai', label: 'Lợi nhuận' },
-    { key: 'slSoVoiM1Thuong', label: 'Số lượng' },
-    { key: 'doanhSoSoVoiM1Thuong', label: 'Doanh số' },
-    { key: 'loiNhuanSoVoiM1Thuong', label: 'Lợi nhuận' },
-    { key: 'slSoVoiN1KhuyenMai', label: 'Số lượng' },
-    { key: 'doanhSoSoVoiN1KhuyenMai', label: 'Doanh số' },
-    { key: 'loiNhuanSoVoiN1KhuyenMai', label: 'Lợi nhuận' },
-    { key: 'slSoVoiN1Thuong', label: 'Số lượng' },
-    { key: 'doanhSoSoVoiN1Thuong', label: 'Doanh số' },
-    { key: 'loiNhuanSoVoiN1Thuong', label: 'Lợi nhuận' }
+    { key: 'slSoVoiKeHoach', label: 'Số lượng', format: 'percent' },
+    { key: 'doanhSoSoVoiKeHoach', label: 'Doanh số', format: 'percent' },
+    { key: 'loiNhuanSoVoiKeHoach', label: 'Lợi nhuận', format: 'percent' },
+    { key: 'slSoVoiM1Thuong', label: 'Số lượng', format: 'percent' },
+    { key: 'doanhSoSoVoiM1Thuong', label: 'Doanh số', format: 'percent' },
+    { key: 'loiNhuanSoVoiM1Thuong', label: 'Lợi nhuận', format: 'percent' },
+    { key: 'slSoVoiN1Thuong', label: 'Số lượng', format: 'percent' },
+    { key: 'doanhSoSoVoiN1Thuong', label: 'Doanh số', format: 'percent' },
+    { key: 'loiNhuanSoVoiN1Thuong', label: 'Lợi nhuận', format: 'percent' }
   ];
 }
 
-const SO_VOI_M1_KM_LABEL = 'So với M-1 — Bán khuyến mại ( quy đổi theo số ngày áp dụng bán KM TB)';
-const SO_VOI_M1_THUONG_LABEL = 'So với M-1 — Bán thường ( quy đổi theo số ngày áp dụng bán TB)';
-const SO_VOI_N1_KM_LABEL = 'So với Y-1 — Bán khuyến mại ( quy đổi theo số ngày áp dụng bán KM TB)';
-const SO_VOI_N1_THUONG_LABEL = 'So với Y-1 — Bán thường ( quy đổi theo số ngày áp dụng bán TB)';
+const SO_VOI_M1_THUONG_LABEL = 'So với M-1 — Bán thường';
+const SO_VOI_N1_THUONG_LABEL = 'So với Y-1 — Bán thường';
 
 function byItemColumnGroups() {
   return [
@@ -329,9 +320,7 @@ function byItemColumnGroups() {
     { label: 'Y-1 — Bán khuyến mại', color: 'blue', keys: ['soLuongN1KhuyenMai', 'doanhThuN1KhuyenMai', 'loiNhuanN1KhuyenMai'] },
     { label: 'Y-1 — Bán thường', color: 'gray', keys: ['soLuongN1Thuong', 'doanhThuN1Thuong', 'loiNhuanN1Thuong'] },
     { label: 'So sánh với Kế hoạch', color: 'orange', keys: ['slSoVoiKeHoach', 'doanhSoSoVoiKeHoach', 'loiNhuanSoVoiKeHoach'] },
-    { label: SO_VOI_M1_KM_LABEL, color: 'blue', keys: ['slSoVoiM1KhuyenMai', 'doanhSoSoVoiM1KhuyenMai', 'loiNhuanSoVoiM1KhuyenMai'] },
     { label: SO_VOI_M1_THUONG_LABEL, color: 'gray', keys: ['slSoVoiM1Thuong', 'doanhSoSoVoiM1Thuong', 'loiNhuanSoVoiM1Thuong'] },
-    { label: SO_VOI_N1_KM_LABEL, color: 'blue', keys: ['slSoVoiN1KhuyenMai', 'doanhSoSoVoiN1KhuyenMai', 'loiNhuanSoVoiN1KhuyenMai'] },
     { label: SO_VOI_N1_THUONG_LABEL, color: 'gray', keys: ['slSoVoiN1Thuong', 'doanhSoSoVoiN1Thuong', 'loiNhuanSoVoiN1Thuong'] }
   ];
 }
@@ -339,38 +328,24 @@ function byItemColumnGroups() {
 function byItemColumnSuperGroups() {
   return [
     { label: 'M-1', color: '1F4E78', groupLabels: ['M-1 — Bán khuyến mại', 'M-1 — Bán thường'] },
-    { label: 'Y-1', color: '1F4E78', groupLabels: ['Y-1 — Bán khuyến mại', 'Y-1 — Bán thường'] },
-    { label: 'So với M-1', color: '7F5F00', groupLabels: [SO_VOI_M1_KM_LABEL, SO_VOI_M1_THUONG_LABEL] },
-    { label: 'So với Y-1', color: '7F5F00', groupLabels: [SO_VOI_N1_KM_LABEL, SO_VOI_N1_THUONG_LABEL] }
+    { label: 'Y-1', color: '1F4E78', groupLabels: ['Y-1 — Bán khuyến mại', 'Y-1 — Bán thường'] }
+    // KHÔNG còn super-group "So với M-1"/"So với Y-1" (SỬA theo mẫu file
+    // Excel người dùng gửi) — mỗi khối so sánh giờ chỉ còn ĐÚNG 1 columnGroup
+    // ("So với M-1/Y-1 — Bán thường", không còn cặp Bán khuyến mại nữa) nên
+    // để nó tự PROMOTE lên banner 2 dòng như "So sánh với Kế hoạch", không
+    // cần bọc thêm 1 super-group chỉ chứa 1 phần tử.
   ];
 }
 
-// diffOrNull — "So sánh với Kế hoạch" = Thực hiện M − Kế hoạch (CHÊNH LỆCH
-// TUYỆT ĐỐI, theo yêu cầu người dùng) — `null` khi Kế hoạch null (mã hàng
-// kiểu 'ALL' + có storeFilter, KHÔNG chia nhỏ được — xem chú thích đầy đủ
-// ở lib/pushSaleCore.js đầu file), KHÔNG tự ép về 0 (tránh hiểu nhầm "đạt
-// đúng kế hoạch" khi thực ra KHÔNG CÓ kế hoạch để so).
-function diffOrNull(actual, plan) {
-  return (plan === null || plan === undefined) ? null : actual - plan;
-}
-
-// quyDoiSoVoiPrev — "So với M-1/Y-1 (quy đổi theo số ngày áp dụng bán KM
-// TB)" (theo yêu cầu người dùng, CHỈ quy đổi vế M-1/Y-1): Metric_M −
-// (Metric_Prev ÷ Số ngày ĐÚNG TRẠNG THÁI của kỳ Prev × Số ngày CÙNG
-// TRẠNG THÁI của kỳ M) — "M lấy số ngày thế nào thì M-1/Y-1 lấy đúng số
-// ngày như vậy, không lấy full" (nguyên văn người dùng): `daysM`/`daysPrev`
-// LUÔN là số ngày THẬT trong ĐÚNG khoảng ngày của từng kỳ (xem
-// lib/pushSaleCore.js:periodDayCount() — M-1/Y-1 vốn CÙNG SỐ NGÀY với M
-// theo computePeriods(), không phải "cả tháng"). `applied` = đúng trạng
-// thái (m1Applied/n1Applied) của DÒNG NÀY cho kỳ Prev — KHÔNG đúng trạng
-// thái thì trả `null` (cột kia mới có số, mirror đúng cách tách SL/Doanh
-// số/Lợi nhuận M-1/Y-1 ở trên — 1 dòng chỉ ở 1 trạng thái/kỳ).
-function quyDoiSoVoiPrev(applied, metricM, metricPrev, daysPrev, daysM) {
-  if (!applied) return null;
-  const perDay = divOrNull(metricPrev, daysPrev);
-  if (perDay === null) return null;
-  return metricM - perDay * daysM;
-}
+// "So sánh với Kế hoạch"/"So với M-1/Y-1 — Bán thường" (SỬA theo mẫu file
+// Excel người dùng gửi, THAY HẲN diffOrNull()/quyDoiSoVoiPrev() của bản
+// trước) = TỶ LỆ % ĐƠN GIẢN Thực hiện M ÷ (Kế hoạch hoặc M-1/Y-1 — Bán
+// thường), KHÔNG còn quy đổi theo số ngày áp dụng KM — dùng lại đúng
+// pctOrNull() đã import từ lib/pushSaleCore.js ở đầu file (xem dòng
+// require phía trên), KHÔNG định nghĩa lại hàm trùng tên ở đây. `null`
+// khi mẫu số null/0 (Kế hoạch không chia nhỏ được, hoặc SKU không ở
+// trạng thái "Bán thường" đúng kỳ đó — split3() ở runPushSaleByItem() đã
+// trả `null` sẵn cho trường hợp này, không cần gate thêm ở đây).
 
 // applyDisplayCap (bản 12.7, theo yêu cầu người dùng — mọi báo cáo PHẲNG
 // nhiều dòng phải giới hạn hiển thị web (mặc định ~200 dòng), Excel xuất
@@ -415,21 +390,15 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
       soLuongM1Thuong, doanhThuM1Thuong, loiNhuanM1Thuong,
       soLuongN1KhuyenMai, doanhThuN1KhuyenMai, loiNhuanN1KhuyenMai,
       soLuongN1Thuong, doanhThuN1Thuong, loiNhuanN1Thuong,
-      slSoVoiKeHoach: diffOrNull(sku.soLuongM, sku.soLuongKeHoach),
-      doanhSoSoVoiKeHoach: diffOrNull(sku.doanhThuM, sku.doanhThuKeHoach),
-      loiNhuanSoVoiKeHoach: diffOrNull(sku.loiNhuanM, sku.loiNhuanKeHoach),
-      slSoVoiM1KhuyenMai: quyDoiSoVoiPrev(sku.m1Applied, sku.soLuongM, sku.soLuongM1, sku.m1PromoDays, sku.mPromoDays),
-      doanhSoSoVoiM1KhuyenMai: quyDoiSoVoiPrev(sku.m1Applied, sku.doanhThuM, sku.doanhThuM1, sku.m1PromoDays, sku.mPromoDays),
-      loiNhuanSoVoiM1KhuyenMai: quyDoiSoVoiPrev(sku.m1Applied, sku.loiNhuanM, sku.loiNhuanM1, sku.m1PromoDays, sku.mPromoDays),
-      slSoVoiM1Thuong: quyDoiSoVoiPrev(!sku.m1Applied, sku.soLuongM, sku.soLuongM1, sku.m1PlainDays, sku.mPlainDays),
-      doanhSoSoVoiM1Thuong: quyDoiSoVoiPrev(!sku.m1Applied, sku.doanhThuM, sku.doanhThuM1, sku.m1PlainDays, sku.mPlainDays),
-      loiNhuanSoVoiM1Thuong: quyDoiSoVoiPrev(!sku.m1Applied, sku.loiNhuanM, sku.loiNhuanM1, sku.m1PlainDays, sku.mPlainDays),
-      slSoVoiN1KhuyenMai: quyDoiSoVoiPrev(sku.n1Applied, sku.soLuongM, sku.soLuongN1, sku.n1PromoDays, sku.mPromoDays),
-      doanhSoSoVoiN1KhuyenMai: quyDoiSoVoiPrev(sku.n1Applied, sku.doanhThuM, sku.doanhThuN1, sku.n1PromoDays, sku.mPromoDays),
-      loiNhuanSoVoiN1KhuyenMai: quyDoiSoVoiPrev(sku.n1Applied, sku.loiNhuanM, sku.loiNhuanN1, sku.n1PromoDays, sku.mPromoDays),
-      slSoVoiN1Thuong: quyDoiSoVoiPrev(!sku.n1Applied, sku.soLuongM, sku.soLuongN1, sku.n1PlainDays, sku.mPlainDays),
-      doanhSoSoVoiN1Thuong: quyDoiSoVoiPrev(!sku.n1Applied, sku.doanhThuM, sku.doanhThuN1, sku.n1PlainDays, sku.mPlainDays),
-      loiNhuanSoVoiN1Thuong: quyDoiSoVoiPrev(!sku.n1Applied, sku.loiNhuanM, sku.loiNhuanN1, sku.n1PlainDays, sku.mPlainDays),
+      slSoVoiKeHoach: pctOrNull(sku.soLuongM, sku.soLuongKeHoach),
+      doanhSoSoVoiKeHoach: pctOrNull(sku.doanhThuM, sku.doanhThuKeHoach),
+      loiNhuanSoVoiKeHoach: pctOrNull(sku.loiNhuanM, sku.loiNhuanKeHoach),
+      slSoVoiM1Thuong: pctOrNull(sku.soLuongM, soLuongM1Thuong),
+      doanhSoSoVoiM1Thuong: pctOrNull(sku.doanhThuM, doanhThuM1Thuong),
+      loiNhuanSoVoiM1Thuong: pctOrNull(sku.loiNhuanM, loiNhuanM1Thuong),
+      slSoVoiN1Thuong: pctOrNull(sku.soLuongM, soLuongN1Thuong),
+      doanhSoSoVoiN1Thuong: pctOrNull(sku.doanhThuM, doanhThuN1Thuong),
+      loiNhuanSoVoiN1Thuong: pctOrNull(sku.loiNhuanM, loiNhuanN1Thuong),
       doanhSoSoSanh: sku.doanhThuSoSanh,
       phanTramDoanhSoSoSanh: customRange ? pctOrNull(sku.doanhThuM - sku.doanhThuSoSanh, sku.doanhThuSoSanh) : null
     };

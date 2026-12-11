@@ -52,6 +52,40 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.61 — Push Sale "Theo mã hàng"/"Recap": đơn giản hoá công thức so sánh theo đúng mẫu Excel người dùng gửi
+
+**Theo yêu cầu người dùng** — gửi kèm 1 file Excel export thật từ chiến
+dịch "TPTS L4 SÀI ĐỒNG 04.12-31.12", yêu cầu làm lại đúng cột/công thức
+theo mẫu đó. So với bản trước (12.56+), ĐƠN GIẢN HOÁ LẠI phần so sánh ở
+sheet "Theo mã hàng":
+
+1. **"So sánh với Kế hoạch"** đổi từ CHÊNH LỆCH TUYỆT ĐỐI (Thực hiện M −
+   Kế hoạch) sang **TỶ LỆ %** (Thực hiện M ÷ Kế hoạch) — khớp đúng số liệu
+   thật trong file mẫu (vd 17.788/100 = 17.79%).
+2. **BỎ HẲN** 2 cột so sánh với "Bán khuyến mại" của M-1/Y-1 (mẫu không
+   có) — "So với M-1/Y-1" giờ CHỈ còn so với "Bán thường", và đổi công
+   thức từ "quy đổi theo số ngày áp dụng bán KM TB" (bản 12.56) sang
+   **TỶ LỆ % ĐƠN GIẢN** (Thực hiện M ÷ M-1/Y-1 — Bán thường, không còn quy
+   đổi theo ngày).
+3. Sheet "Recap" cũng đổi đồng bộ: `%Doanh số so M-1/Y-1` (và Lợi nhuận)
+   đổi từ %-CHÊNH-LỆCH ((Thực hiện M − M-1)÷M-1) sang TỶ LỆ % ĐƠN GIẢN
+   (Thực hiện M ÷ M-1), theo xác nhận trực tiếp của người dùng.
+
+Phần LỊCH SỬ M-1/Y-1 tách "Bán khuyến mại"/"Bán thường" (bản 12.56) giữ
+NGUYÊN không đổi — chỉ đổi cách SO SÁNH, không đổi cách hiển thị số liệu
+lịch sử gốc.
+
+Dọn dẹp theo review độc lập (/code-review, high) — sau khi bỏ công thức
+"quy đổi theo ngày", bớt đi 1 trong 3 câu `fetchPromoDayCounts()` mỗi
+nhóm siêu thị (kỳ M không còn cần đếm ngày khuyến mãi nữa — tiết kiệm 1
+round-trip DWH mỗi lần xem/xuất sheet "Theo mã hàng"), xoá `divOrNull`
+import không còn dùng, sửa lại màu banner 2 khối "So với M-1/Y-1 — Bán
+thường" (trùng màu với "So sánh với Kế hoạch", khó phân biệt trên Excel/
+PDF).
+
+Chỉ sửa code backend (`rp-server`), KHÔNG đổi schema CSDL, KHÔNG đổi biến
+`.env`, KHÔNG đổi frontend.
+
 ## 12.60 — Đổi tên hiển thị "Báo cáo AI" → "Hỏi đáp AI"
 
 **Theo yêu cầu người dùng** — tên "Báo cáo AI" dễ gây hiểu nhầm là 1 phím

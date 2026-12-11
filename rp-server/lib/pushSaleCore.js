@@ -354,15 +354,11 @@ function addYearsISO(iso, years) {
 // trước `from`. N-1 = ĐÚNG khoảng ngày này của năm trước (from/to trừ 1
 // năm) — mirror cách tính ngày UTC thuần của
 // brgWeeklyPostCore.js:loadCampaignData (totalCampaignDays).
-// periodDayCount — tách riêng khỏi computePeriods() (bản mới, cần DÙNG LẠI
-// cho "So với M-1/Y-1 (quy đổi theo số ngày áp dụng bán KM TB)" — xem
-// fetchPromoDayCounts()/loadPushSaleData() bên dưới. computePeriods()
-// ĐẢM BẢO M-1 (cùng số ngày với M, LÙI đúng 1 lần) và Y-1 (ĐÚNG khoảng
-// ngày này, lùi 1 năm) LUÔN CÙNG SỐ NGÀY với M — nên periodDayCount(m1)
-// === periodDayCount(m) === periodDayCount(n1) TRONG MỌI TRƯỜNG HỢP (theo
-// đúng yêu cầu người dùng: "M lấy số ngày như thế nào thì M-1 và Y-1 lấy
-// đúng số ngày như vậy không lấy full" — KHÔNG có kỳ nào tự ý mở rộng ra
-// "cả tháng"/"full kỳ" khác với 2 kỳ còn lại).
+// periodDayCount — tách riêng khỏi computePeriods() vì CŨNG dùng lại ở
+// mergeIntervalDayCount() (đếm tổng số ngày riêng biệt 1 chương trình KM
+// áp dụng, cho fetchPromoDayCounts() bên dưới — quyết định "Áp dụng"/
+// m1Applied/n1Applied ở loadPushSaleData()), ngoài việc tính dayCount cho
+// M-1/Y-1 ngay trong hàm này.
 function periodDayCount(from, to) {
   const msPerDay = 86400000;
   const fromUTC = new Date(`${from}T00:00:00Z`);
@@ -430,12 +426,12 @@ function sumPlanField(planRows, field) {
 // needsPromoSplit (SỬA theo review độc lập, phát hiện ĐỘC LẬP bởi 2 agent
 // khác nhau — bản mới, tách cột M-1/Y-1 theo Bán khuyến mại/Bán thường):
 // `false` (mặc định, sheet "Recap" đang dùng — KHÔNG đổi lời gọi ở
-// runPushSaleRecap()) -> BỎ QUA HẲN fetchPromoDayCounts() (3 câu truy vấn
-// domain thaydoigia_bankhuyenmai), vì sheet "Recap" KHÔNG đọc
-// m1Applied/n1Applied/*PromoDays/*PlainDays ở skuRows nào cả — gọi mà
-// không dùng tốn 3 round-trip DWH vô ích mỗi lần xem/xuất Recap, nhất là
-// chiến dịch nhiều mã hàng (nhiều batch SKU_BATCH_SIZE). `true` (CHỈ
-// runPushSaleByItem() truyền) -> chạy như cũ.
+// runPushSaleRecap()) -> BỎ QUA HẲN fetchPromoDayCounts() (2 câu truy vấn
+// domain PROMO_DOMAIN — CHỈ còn kỳ M-1/Y-1, xem comment promoDaysM1/N1 ở
+// dưới), vì sheet "Recap" KHÔNG đọc m1Applied/n1Applied ở skuRows nào cả
+// — gọi mà không dùng tốn round-trip DWH vô ích mỗi lần xem/xuất Recap,
+// nhất là chiến dịch nhiều mã hàng (nhiều batch SKU_BATCH_SIZE). `true`
+// (CHỈ runPushSaleByItem() truyền) -> chạy như cũ.
 async function loadPushSaleData(campaignId, from, to, storeFilter, customRange = null, preloadedCampaign = null, needsPromoSplit = false) {
   const dwhPool = await getPool('DWH');
   const campaign = preloadedCampaign || await loadCampaign(dwhPool, campaignId);
@@ -471,21 +467,26 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
   }
 
   const actualM = new Map(), actualM1 = new Map(), actualN1 = new Map(), actualCustom = new Map();
-  // promoDaysM/M1/N1 (bản mới, theo yêu cầu người dùng — "chỉ tính KM ở
+  // promoDaysM1/N1 (bản mới, theo yêu cầu người dùng — "chỉ tính KM ở
   // ĐÚNG siêu thị thuộc phạm vi chiến dịch") — tính TRONG CÙNG vòng lặp
   // theo group, dùng CHUNG `stkIds` đã resolveStkIds() cho Thực đạt của
   // ĐÚNG nhóm đó (KHÁC bản cũ — gọi 1 LẦN DUY NHẤT cho allMaHang, không
   // lọc siêu thị gì cả). `needsPromoSplit=false` (sheet "Recap") -> bỏ
-  // qua hẳn 3 câu fetchPromoDayCounts()/nhóm (giữ nguyên tối ưu cũ).
-  const promoDaysM = new Map(), promoDaysM1 = new Map(), promoDaysN1 = new Map();
+  // qua hẳn 2 câu fetchPromoDayCounts()/nhóm (giữ nguyên tối ưu cũ).
+  // CHỈ còn fetch cho kỳ M-1/Y-1 (SỬA theo review độc lập — kỳ M không
+  // còn dùng quy đổi theo ngày nữa, bản mới dùng mẫu người dùng gửi, "So
+  // với M-1/Y-1" đổi sang TỶ LỆ ĐƠN GIẢN TH÷M-1-Thường — xem
+  // byItemColumnGroups()/runPushSaleByItem() ở lib/pushSaleRunner.js —
+  // fetch thêm kỳ M là tốn 1 round-trip DWH vô ích vì không còn ai đọc
+  // mPromoDays/mPlainDays).
+  const promoDaysM1 = new Map(), promoDaysN1 = new Map();
   for (const group of groups.values()) {
     const stkIds = await resolveStkIds(group.actualMaDiem);
-    const [m, m1, n1, custom, pM, pM1, pN1] = await Promise.all([
+    const [m, m1, n1, custom, pM1, pN1] = await Promise.all([
       fetchActuals(dwhPool, group.maHangs, periods.m.from, periods.m.to, stkIds),
       fetchActuals(dwhPool, group.maHangs, periods.m1.from, periods.m1.to, stkIds),
       fetchActuals(dwhPool, group.maHangs, periods.n1.from, periods.n1.to, stkIds),
       customRange ? fetchActuals(dwhPool, group.maHangs, customRange.from, customRange.to, stkIds) : Promise.resolve(new Map()),
-      needsPromoSplit ? fetchPromoDayCounts(dwhPool, group.maHangs, periods.m.from, periods.m.to, stkIds) : Promise.resolve(new Map()),
       needsPromoSplit ? fetchPromoDayCounts(dwhPool, group.maHangs, periods.m1.from, periods.m1.to, stkIds) : Promise.resolve(new Map()),
       needsPromoSplit ? fetchPromoDayCounts(dwhPool, group.maHangs, periods.n1.from, periods.n1.to, stkIds) : Promise.resolve(new Map())
     ]);
@@ -493,18 +494,9 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
     for (const [k, v] of m1) actualM1.set(k, v);
     for (const [k, v] of n1) actualN1.set(k, v);
     for (const [k, v] of custom) actualCustom.set(k, v);
-    for (const [k, v] of pM) promoDaysM.set(k, v);
     for (const [k, v] of pM1) promoDaysM1.set(k, v);
     for (const [k, v] of pN1) promoDaysN1.set(k, v);
   }
-
-  // mDayCount/m1DayCount/n1DayCount — LUÔN BẰNG NHAU theo đúng cách
-  // computePeriods() dựng M-1/Y-1 (cùng số ngày với M — xem chú thích đầy
-  // đủ ở periodDayCount()) — tính riêng từng kỳ (không giả định bằng
-  // nhau) để tự đúng cả khi cơ chế computePeriods() đổi sau này.
-  const mDayCount = periodDayCount(periods.m.from, periods.m.to);
-  const m1DayCount = periodDayCount(periods.m1.from, periods.m1.to);
-  const n1DayCount = periodDayCount(periods.n1.from, periods.n1.to);
 
   const skuRows = plans.map(p => {
     const sku = p.rows[0];
@@ -516,15 +508,14 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
     // chính/sheet) — `null` khi KHÔNG chọn customRange (khác 0 — tránh hiểu
     // nhầm "kỳ so sánh ra đúng 0đ" khi thực ra chưa bật tính năng).
     const custom = customRange ? (actualCustom.get(p.maHang) || emptyActual()) : null;
-    // m1Applied/n1Applied + *PromoDays/*PlainDays (bản mới, theo yêu cầu
-    // người dùng) — "Áp dụng"/"Bán khuyến mại" = CÓ ít nhất 1 ngày đổi giá
-    // KM rơi trong kỳ đó (promoDays > 0, xem fetchPromoDayCounts()).
-    // *PlainDays ("Bán thường") = số ngày CÒN LẠI của ĐÚNG kỳ đó (cùng số
-    // ngày với M — xem periodDayCount()) — KHÔNG bao giờ âm vì promoDays
-    // luôn ≤ tổng số ngày của kỳ (COUNT DISTINCT trong đúng khoảng ngày).
-    const mPromoDays = promoDaysM.get(p.maHang) || 0;
-    const m1PromoDays = promoDaysM1.get(p.maHang) || 0;
-    const n1PromoDays = promoDaysN1.get(p.maHang) || 0;
+    // m1Applied/n1Applied (bản mới, theo yêu cầu người dùng) — "Áp dụng"/
+    // "Bán khuyến mại" = CÓ ít nhất 1 ngày đổi giá KM rơi trong kỳ đó
+    // (promoDays > 0, xem fetchPromoDayCounts()) — CHỈ còn dùng flag này
+    // để tách cột M-1/Y-1 "Bán khuyến mại"/"Bán thường" (split3() ở
+    // lib/pushSaleRunner.js); số ngày thô không còn ai đọc (xem comment
+    // promoDaysM1/N1 ở trên), KHÔNG lộ ra object trả về nữa.
+    const m1Applied = (promoDaysM1.get(p.maHang) || 0) > 0;
+    const n1Applied = (promoDaysN1.get(p.maHang) || 0) > 0;
     return {
       maHang: p.maHang, skuName: sku.skuName,
       soLuongKeHoach: sumPlanField(p.planRows, 'soLuongKeHoach'),
@@ -538,10 +529,7 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
       soLuongM1: m1.qty, doanhThuM1: m1.revenue, loiNhuanM1: m1.profit,
       soLuongN1: n1.qty, doanhThuN1: n1.revenue, loiNhuanN1: n1.profit,
       doanhThuSoSanh: custom ? custom.revenue : null,
-      m1Applied: m1PromoDays > 0, n1Applied: n1PromoDays > 0,
-      mPromoDays, mPlainDays: Math.max(0, mDayCount - mPromoDays),
-      m1PromoDays, m1PlainDays: Math.max(0, m1DayCount - m1PromoDays),
-      n1PromoDays, n1PlainDays: Math.max(0, n1DayCount - n1PromoDays)
+      m1Applied, n1Applied
     };
   });
 

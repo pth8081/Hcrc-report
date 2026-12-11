@@ -34,14 +34,16 @@ thì để TRỐNG (không chia cho 0, không hiện `0%` gây hiểu nhầm):
   bản 12.17, theo yêu cầu người dùng — đối chiếu đúng file mẫu thật) =
   Doanh số M ÷ Doanh số kế hoạch (tương tự Lợi nhuận M ÷ Lợi nhuận kế
   hoạch) — **TỶ LỆ HOÀN THÀNH TRỰC TIẾP**, giống hệt công thức
-  `%SL Thực hiện/KH` bên dưới, KHÁC HẲN 2 cột `%so M-1`/`so Y-1` ngay sau
-  đây (so sánh CHÊNH LỆCH kỳ, không phải % hoàn thành kế hoạch).
-- `%Doanh số so M-1`/`so Y-1` = (Doanh số M − Doanh số kỳ so sánh) ÷ Doanh
-  số kỳ so sánh (tương tự cho `%Lợi nhuận so M-1`/`so Y-1`).
+  `%SL Thực hiện/KH` bên dưới.
+- `%Doanh số so M-1`/`so Y-1` (SỬA theo mẫu file Excel người dùng gửi, bản
+  mới — ĐỒNG BỘ công thức với sheet "Theo mã hàng") = Doanh số M ÷ Doanh
+  số kỳ so sánh (TỶ LỆ ĐƠN GIẢN, KHÔNG còn %-chênh-lệch (Doanh số M −
+  Doanh số kỳ so sánh)÷Doanh số kỳ so sánh như bản trước) — tương tự cho
+  `%Lợi nhuận so M-1`/`so Y-1`.
 - `%SL Thực hiện/KH` (sheet "Recap" — bản 12.17) = Số lượng M ÷ SL dự kiến
-  bán. Sheet "Theo mã hàng" (bản mới — xem mục "Tách M-1/Y-1 theo Bán
-  khuyến mại/Bán thường" bên dưới) đổi thành khối "So sánh với Kế hoạch"
-  (chênh lệch tuyệt đối, không phải %).
+  bán. Sheet "Theo mã hàng" (xem mục "Tách M-1/Y-1 theo Bán khuyến mại/Bán
+  thường" bên dưới) đổi tên thành khối "So sánh với Kế hoạch" (vẫn CÙNG
+  công thức tỷ lệ %, chỉ khác tên cột).
 
 ### Tách M-1/Y-1 theo "Bán khuyến mại"/"Bán thường" (bản mới, sheet "Theo mã hàng")
 
@@ -79,37 +81,36 @@ kỳ, nên LUÔN chỉ 1 trong 2 cột con có số, cột kia **ĐỂ TRỐNG**
 "0" — tránh hiểu nhầm "bán được 0" khi thực ra mã hàng đó không ở trạng
 thái này trong kỳ).
 
-**3. Khối "So sánh với Kế hoạch"** (3 cột Số lượng/Doanh số/Lợi nhuận) =
-Thực hiện M **trừ** Kế hoạch (chênh lệch tuyệt đối, cùng đơn vị với 2 cột
-bên cạnh — KHÁC `%SL Thực hiện/KH` cũ, nay đã bỏ khỏi sheet này).
+**3. Khối "So sánh với Kế hoạch"** (3 cột Số lượng/Doanh số/Lợi nhuận, SỬA
+theo mẫu file Excel người dùng gửi, bản mới) = **TỶ LỆ %** Thực hiện M ÷
+Kế hoạch (vd Thực hiện 17.788, Kế hoạch 100 → hiện "18%") — **KHÔNG còn
+chênh lệch tuyệt đối** (Thực hiện M **trừ** Kế hoạch) như bản trước.
 
-**4. Khối "So với M-1"/"So với Y-1 (quy đổi theo số ngày áp dụng bán KM
-TB)"** — theo yêu cầu người dùng: so M với M-1/Y-1 TRỰC TIẾP là KHÔNG
-công bằng nếu 2 kỳ có SỐ NGÀY áp dụng khuyến mãi khác nhau (vd M-1 khuyến
-mãi nguyên 30 ngày nhưng M chỉ khuyến mãi 5 ngày — trừ thẳng sẽ luôn ra
-âm rất lớn, không phản ánh đúng "có bán tốt hơn không"). Công thức (CHỈ
-quy đổi vế M-1/Y-1, GIỮ NGUYÊN M thật):
+**4. Khối "So với M-1 — Bán thường"/"So với Y-1 — Bán thường"** (SỬA theo
+mẫu file Excel người dùng gửi, bản mới — ĐƠN GIẢN HOÁ, THAY HẲN "quy đổi
+theo số ngày áp dụng bán KM TB" của bản trước):
 
 ```
-So với M-1 (Bán khuyến mại) = Thực hiện M − (M-1 Bán khuyến mại ÷ Số ngày
-  KM của M-1 × Số ngày KM của M)
-So với M-1 (Bán thường)     = Thực hiện M − (M-1 Bán thường ÷ Số ngày
-  THƯỜNG của M-1 × Số ngày THƯỜNG của M)
+So với M-1 — Bán thường = Thực hiện M ÷ M-1 Bán thường   (TỶ LỆ %)
+So với Y-1 — Bán thường = Thực hiện M ÷ Y-1 Bán thường   (TỶ LỆ %)
 ```
-(tương tự cho "So với Y-1", dùng Y-1 thay M-1). "Số ngày KM"/"Số ngày
-thường" của 1 kỳ = đếm NGÀY (xem mục 1) trong ĐÚNG khoảng ngày của kỳ đó
-— **M-1/Y-1 LUÔN CÙNG SỐ NGÀY với M** (cơ chế tính kỳ đã có từ trước, xem
-`computePeriods()`/`periodDayCount()` ở `lib/pushSaleCore.js` — KHÔNG kỳ
-nào lấy "cả tháng"/"full kỳ" khác số ngày của M). Áp dụng CẢ 3 chỉ số
-SL/Doanh số/Lợi nhuận, và CHỈ hiện số ở ĐÚNG cột con khớp trạng thái của
-mã hàng đó trong kỳ M-1/Y-1 (mirror đúng cách tách ở mục 2 — cột còn lại
-để trống).
 
-**5. Tiêu đề cột ở Excel/web/PDF** — 3 cấp (vd "M-1" → "Bán khuyến mại" →
-"Số lượng"/"Doanh số"/"Lợi nhuận"), dùng cơ chế `columnSuperGroups`/
-`columnGroups` ĐÃ CÓ SẴN (xem `lib/exportExcel.js`), KHÔNG viết thêm code
-hiển thị mới. 3 khối "Kế hoạch chương trình"/"Thực hiện"/"So sánh với Kế
-hoạch" là banner ĐƠN (không tách Bán khuyến mại/Bán thường).
+**KHÔNG còn** cột "So với M-1/Y-1 — Bán khuyến mại" (mẫu không có) —
+CHỈ còn so với đúng "Bán thường" của M-1/Y-1, và KHÔNG còn quy đổi theo số
+ngày áp dụng khuyến mãi nữa (TRỰC TIẾP lấy Thực hiện M chia cho M-1/Y-1 —
+Bán thường, dù 2 kỳ có số ngày khuyến mãi khác nhau). Chỉ hiện số khi mã
+hàng đó ở trạng thái "Bán thường" trong kỳ M-1/Y-1 tương ứng (mirror đúng
+cách tách ở mục 2 — mã hàng đang ở "Bán khuyến mại" kỳ đó thì cột này để
+trống, vì không có mẫu số "Bán thường" để so).
+
+**5. Tiêu đề cột ở Excel/web/PDF** — 2 cấp (vd "M-1" → "Bán khuyến mại" →
+"Số lượng"/"Doanh số"/"Lợi nhuận" cho khối LỊCH SỬ M-1/Y-1; "So với M-1 —
+Bán thường" → "Số lượng"/"Doanh số"/"Lợi nhuận" cho khối SO SÁNH, không
+còn banner cha "So với M-1" bọc ngoài vì chỉ còn đúng 1 khối con), dùng cơ
+chế `columnSuperGroups`/`columnGroups` ĐÃ CÓ SẴN (xem `lib/exportExcel.js`),
+KHÔNG viết thêm code hiển thị mới. 5 khối "Kế hoạch chương trình"/
+"Thực hiện"/"So sánh với Kế hoạch"/"So với M-1 — Bán thường"/"So với Y-1 —
+Bán thường" là banner ĐƠN (không tách Bán khuyến mại/Bán thường).
 
 ### Lọc theo siêu thị (bản 12.23)
 

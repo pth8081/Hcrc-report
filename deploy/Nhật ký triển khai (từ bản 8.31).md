@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.61 — Push Sale: đơn giản hoá công thức so sánh theo mẫu Excel người dùng gửi
+
+**Bối cảnh**: xem VERSION.md mục 12.61. CHỈ sửa code backend
+(`rp-server`) — KHÔNG đổi schema CSDL, KHÔNG đổi biến `.env`, KHÔNG đổi
+frontend (không cần build lại).
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: mở báo cáo "Push Sale" → sheet "Theo mã hàng" —
+cột "So sánh với Kế hoạch" hiện DẠNG % (vd "18%"), không còn số âm/dương
+lớn dạng tiền; cột "So với M-1"/"So với Y-1" chỉ còn ĐÚNG 1 khối con "Bán
+thường" (không còn khối "Bán khuyến mại" ở phần so sánh — phần LỊCH SỬ
+M-1/Y-1 gốc vẫn tách Bán khuyến mại/Bán thường như cũ, không đổi).
+
+---
+
 ## 12.60 — Đổi tên hiển thị "Báo cáo AI" → "Hỏi đáp AI"
 
 **Bối cảnh**: xem VERSION.md mục 12.60. CÓ 1 câu `UPDATE` trên CSDL `HCRC_RP`
