@@ -538,6 +538,52 @@ BEGIN
 END
 GO
 
+-- NgayBatDau/NgayKetThuc (bản mới — SỬA LỖI THẬT domain Push Sale "Bán
+-- khuyến mại", xem chú thích đầy đủ ở rp-server/lib/pushSaleCore.js hằng
+-- số PROMO_DOMAIN) — domain MỚI `khuyenmai_sku_diem` (VIEW nguồn
+-- `vw_KhuyenMaiSkuDiem`) cần LỌC THEO KHOẢNG (overlap test
+-- NgayBatDau<=@to AND NgayKetThuc>=@from, xem fetchPromoDayCounts()) —
+-- 2 cột computed kiểu DATE THẬT (KHÔNG phải NVARCHAR như MaHang/MaDiem ở
+-- trên — so sánh < <= > >= trên NVARCHAR vẫn ĐÚNG vì định dạng ISO
+-- 'YYYY-MM-DD', nhưng ép kiểu DATE ngay từ computed column giúp tối ưu
+-- hoá truy vấn tốt hơn và tránh nhầm lẫn khi dùng tham số sql.Date) —
+-- CÙNG mẫu MaHangHienThi/MaDiem ở trên, thêm cột + index ngay từ đầu vì
+-- domain này cũng là "liệt kê theo khoảng ngày", lọc qua JSON_VALUE() sẽ
+-- lặp lại đúng lớp lỗi hiệu năng đã sửa ở MaNCC/MaHang.
+IF COL_LENGTH('dwh.ReportFacts', 'NgayBatDau') IS NULL
+BEGIN
+    ALTER TABLE dwh.ReportFacts
+      ADD NgayBatDau AS TRY_CAST(JSON_VALUE(Dimensions, '$.NgayBatDau') AS DATE);
+END
+GO
+IF COL_LENGTH('dwh.ReportFacts', 'NgayKetThuc') IS NULL
+BEGIN
+    ALTER TABLE dwh.ReportFacts
+      ADD NgayKetThuc AS TRY_CAST(JSON_VALUE(Dimensions, '$.NgayKetThuc') AS DATE);
+END
+GO
+-- TrangThai (SỬA theo review độc lập — xem chú thích đầy đủ ở VIEW nguồn
+-- "Thiết lập VIEW Khuyến mại SKU theo điểm (DSMART16).sql": domain
+-- `khuyenmai_sku_diem` KHÔNG lọc STATUS ở VIEW nữa — nếu lọc ở VIEW, 1
+-- chương trình bị huỷ sẽ để lại dòng CŨ sai mãi mãi trong bảng này vì
+-- upsertReportFacts() không bao giờ xoá dòng. Lọc LẠI đúng TrangThai='1'
+-- ở TẦNG ỨNG DỤNG lúc đọc — xem fetchPromoDayCounts(), lib/pushSaleCore.js)
+-- — cột computed THẬT (không qua JSON_VALUE mỗi lần đọc) vì đây là điều
+-- kiện WHERE nóng, mirror đúng lớp lỗi hiệu năng đã sửa ở MaNCC/MaHang.
+IF COL_LENGTH('dwh.ReportFacts', 'TrangThai') IS NULL
+BEGIN
+    ALTER TABLE dwh.ReportFacts
+      ADD TrangThai AS CAST(JSON_VALUE(Dimensions, '$.TrangThai') AS VARCHAR(1));
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReportFacts_NgayBatDau_NgayKetThuc' AND object_id = OBJECT_ID('dwh.ReportFacts'))
+BEGIN
+    CREATE INDEX IX_ReportFacts_NgayBatDau_NgayKetThuc
+        ON dwh.ReportFacts (Domain, MaHangHienThi, MaDiem, TrangThai, NgayBatDau, NgayKetThuc)
+      WITH (SORT_IN_TEMPDB = ON);
+END
+GO
+
 -- ============================================================================
 -- Báo cáo 3 MKT — "BRG Weekly Post" (bản 11.24, theo yêu cầu đội MKT, dựa
 -- trên file mẫu thật "BRG_Weekly_Post_T6K1_BC1.xlsx") — xem

@@ -47,17 +47,23 @@ const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const ALL_STORES_SENTINEL = 'ALL';
 
-// PROMO_DOMAIN (bản mới, theo yêu cầu người dùng — tách cột M-1/Y-1 sheet
-// "Theo mã hàng" theo "Bán khuyến mại"/"Bán thường") — domain ĐÃ CÓ SẴN từ
-// bản 11.67 (etl/scripts/seedThayDoiGiaBanKmSync.js), đọc VIEW
-// vw_ThayDoiGiaBanKhuyenMai (lọc DESCRIPT LIKE '%KM%' — xem chú thích ĐẦY
-// ĐỦ ở VIEW đó về giả định "KM" = khuyến mãi thật, CHƯA chốt tuyệt đối với
-// DBA). Domain này CHỈ có dimension MaHangHienThi (KHÔNG có MaHang, KHÔNG
-// có MaDiem/STK_ID — giá KM áp dụng theo VÙNG GIÁ, không theo siêu thị cụ
-// thể) — khác hẳn SALES_DOMAIN ở trên (có CẢ 2 cột MaHang/MaHangHienThi +
-// StkId) — nên fetchPromoDayCounts() bên dưới CHỈ khớp qua MaHangHienThi,
-// KHÔNG lọc storeFilter (không áp dụng được cho domain này).
-const PROMO_DOMAIN = 'thaydoigia_bankhuyenmai';
+// PROMO_DOMAIN (SỬA LỖI THẬT, 11/12/2026 — xem chú thích đầy đủ ở "deploy/
+// VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khuyến mại SKU theo điểm
+// (DSMART16).sql") — domain CŨ `thaydoigia_bankhuyenmai` (bản 11.67, lọc
+// `RTPRPRG.DESCRIPT LIKE '%KM%'`) đã KHÔNG còn khớp dữ liệu thật từ
+// 2024-03-29 (quy ước mô tả đổi gì ở nguồn, xác nhận qua điều tra SQL
+// trực tiếp trên DSMART16 — ĐÚNG giả định "chưa chốt tuyệt đối" đã cảnh
+// báo sẵn trong VIEW đó) — khiến cột "Bán khuyến mại" LUÔN ra 0% cho MỌI
+// mã hàng/kỳ. Thay bằng domain MỚI `khuyenmai_sku_diem`, nguồn
+// `dbo.RDISCINF` (bảng chương trình khuyến mãi THẬT, khác hẳn RTPRPRG) —
+// VIEW mới ĐÃ DÃN SẴN theo từng SIÊU THỊ (cột `MaDiem` = STK_ID) nên
+// fetchPromoDayCounts() bên dưới GIỜ LỌC ĐƯỢC theo đúng phạm vi siêu thị
+// của chiến dịch (tham số `stkIds` — mirror đúng cách fetchActuals() lọc
+// `StkId` — theo yêu cầu người dùng: "chỉ tính KM ở ĐÚNG siêu thị thuộc
+// phạm vi chiến dịch"), KHÁC HẲN domain cũ (không có khái niệm siêu thị,
+// áp dụng chung cả vùng giá). Domain CŨ `thaydoigia_bankhuyenmai` ĐỂ
+// NGUYÊN (không xoá/không đụng) — dự phòng đối chiếu/rollback.
+const PROMO_DOMAIN = 'khuyenmai_sku_diem';
 
 // SKU_BATCH_SIZE (mirror lib/brgWeeklyPostCore.js — SỬA LỖI HIỆU NĂNG THẬT
 // bản 11.38, xem chú thích đầy đủ ở đó: tránh hàng nghìn tham số/câu lệnh
@@ -227,38 +233,107 @@ async function fetchActuals(dwhPool, maHangList, from, to, stkIds) {
 // theo số ngày áp dụng bán KM TB)") — trả Map<maHang (canonical), số ngày
 // CÓ ÍT NHẤT 1 đợt đổi giá KM với "Ngày áp dụng" (NgayApDung, dimension —
 // KHÁC EventDate = ngày CẢI GIÁ/MODI_DATE, xem chú thích đầy đủ ở
-// PROMO_DOMAIN) rơi trong [from, to]. Đếm THEO NGÀY (COUNT DISTINCT ngày,
-// KHÔNG phải số ĐỢT — 1 ngày có thể có nhiều đợt đổi giá, vẫn tính 1
-// ngày — mirror đúng định nghĩa đơn giản đã chốt cho "Áp dụng": không
-// dựng lại khoảng thời gian giá THẬT SỰ có hiệu lực, chỉ đếm NGÀY GHI
-// NHẬN đổi giá KM). Mã hàng KHÔNG xuất hiện trong Map = 0 ngày (không có
-// đợt KM nào trong kỳ) — gọi nơi dùng tự `|| 0` khi tra cứu.
-async function fetchPromoDayCounts(dwhPool, maHangList, from, to) {
+// PROMO_DOMAIN, bản mới — xem chú thích đầy đủ ở hằng số PROMO_DOMAIN phía
+// trên) có khoảng NGÀY HIỆU LỰC THẬT (NgayBatDau/NgayKetThuc — KHÁC domain
+// cũ chỉ có 1 "ngày ghi nhận" duy nhất) VÀ đã dãn sẵn theo từng SIÊU THỊ
+// (MaDiem). Đếm "Áp dụng" = số ngày trong [from,to] có ÍT NHẤT 1 siêu thị
+// trong `stkIds` đang trong 1 chương trình khuyến mãi của mã hàng đó — vì
+// 1 mã hàng có thể có NHIỀU chương trình/NHIỀU siêu thị chồng lấn ngày
+// nhau, PHẢI HỢP (union) các khoảng ngày lại trước khi đếm (KHÔNG cộng dồn
+// độ dài từng khoảng riêng — sẽ đếm TRÙNG ngày chồng lấn), xem
+// mergeIntervalDayCount() bên dưới. Mã hàng KHÔNG xuất hiện trong Map = 0
+// ngày — gọi nơi dùng tự `|| 0` khi tra cứu.
+// stkIds — CÙNG tập STK_ID đã resolveStoreScopeStkIds() cho Thực đạt của
+// ĐÚNG nhóm đó (xem loadPushSaleData() — gọi hàm này TRONG vòng lặp theo
+// group, không còn gọi 1 LẦN DUY NHẤT cho allMaHang như bản cũ) — `null` =
+// không giới hạn siêu thị (áp dụng CẢ CHUỖI, storeFilter rỗng/không chọn).
+// Set RỖNG (storeFilter có chọn nhưng không khớp mã kho nào) -> trả rỗng
+// NGAY, mirror ĐÚNG quy ước đã dùng ở fetchActuals().
+async function fetchPromoDayCounts(dwhPool, maHangList, from, to, stkIds) {
   const byMaHang = new Map();
   if (!maHangList.length) return byMaHang;
+  if (stkIds && stkIds.size === 0) return byMaHang;
+  const stkIdArray = stkIds ? [...stkIds] : null;
+
+  const intervalsByMaHang = new Map();
   for (const batch of chunk(maHangList, SKU_BATCH_SIZE)) {
     const request = dwhPool.request();
     request.input('domain', sql.VarChar(50), PROMO_DOMAIN);
     request.input('from', sql.Date, from);
     request.input('to', sql.Date, to);
     const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
-    // Subquery con tính TRY_CAST(JSON_VALUE(...)) ĐÚNG 1 LẦN/dòng (mirror
-    // bài học đã rút ra ở lib/customerProfileCore.js — tính 2 lần/dòng
-    // trong CẢ SELECT lẫn WHERE khiến SQL Server phải parse JSON + CAST
-    // lại 2 lần cho mỗi dòng quét qua, dù kết quả như nhau).
+    let stkClause = '';
+    if (stkIdArray) {
+      const stkPlaceholders = stkIdArray.map((stk, i) => { request.input(`stk${i}`, sql.NVarChar(50), stk); return `@stk${i}`; });
+      stkClause = ` AND MaDiem IN (${stkPlaceholders.join(',')})`;
+    }
+    // Lọc GIAO (overlap) khoảng [NgayBatDau,NgayKetThuc] với [@from,@to] —
+    // KHÔNG cần CAST(... AS DATE) qua JSON_VALUE như bản cũ vì VIEW nguồn
+    // đã expose sẵn 2 cột computed `NgayBatDau`/`NgayKetThuc` kiểu DATE
+    // thật (xem dwh/schema.sql — mirror đúng cách StkId đã làm, THÊM 2 cột
+    // computed mới nếu CHƯA có — xem phần cập nhật dwh/schema.sql cùng bản).
+    // TrangThai = '1' (SỬA theo review độc lập, phát hiện lỗi THẬT) — VIEW
+    // nguồn KHÔNG còn lọc STATUS=1 nữa (xem chú thích đầy đủ ở VIEW nguồn:
+    // lọc ở VIEW khiến 1 chương trình bị HUỶ để lại dòng cũ SAI mãi mãi
+    // trong dwh.ReportFacts vì upsertReportFacts() không bao giờ xoá dòng)
+    // — LỌC LẠI ĐÚNG ở đây, lúc đọc, để 1 chương trình vừa bị huỷ (dòng đã
+    // được quét lại + cập nhật TrangThai='0') không còn bị tính là đang áp
+    // dụng nữa.
     const result = await request.query(`
-      SELECT MaHangHienThi, COUNT(DISTINCT NgayApDungDate) AS SoNgay
-      FROM (
-        SELECT MaHangHienThi, TRY_CAST(JSON_VALUE(Dimensions, '$.NgayApDung') AS DATE) AS NgayApDungDate
-        FROM dwh.ReportFacts
-        WHERE Domain = @domain AND MaHangHienThi IN (${placeholders.join(',')})
-      ) x
-      WHERE x.NgayApDungDate BETWEEN @from AND @to
-      GROUP BY MaHangHienThi
+      SELECT MaHangHienThi, NgayBatDau, NgayKetThuc
+      FROM dwh.ReportFacts
+      WHERE Domain = @domain AND MaHangHienThi IN (${placeholders.join(',')})${stkClause}
+        AND TrangThai = '1' AND NgayBatDau <= @to AND NgayKetThuc >= @from
     `);
-    for (const row of result.recordset) byMaHang.set(row.MaHangHienThi, row.SoNgay);
+    for (const row of result.recordset) {
+      if (!intervalsByMaHang.has(row.MaHangHienThi)) intervalsByMaHang.set(row.MaHangHienThi, []);
+      intervalsByMaHang.get(row.MaHangHienThi).push([toISODate(row.NgayBatDau), toISODate(row.NgayKetThuc)]);
+    }
+  }
+  for (const [maHang, intervals] of intervalsByMaHang) {
+    byMaHang.set(maHang, mergeIntervalDayCount(intervals, from, to));
   }
   return byMaHang;
+}
+
+// toISODate — driver mssql trả JS Date cho cột kiểu DATE; chuẩn hoá về
+// chuỗi ISO 'YYYY-MM-DD' (UTC) để so sánh/`addDaysISO` bằng PHÉP SO SÁNH
+// CHUỖI thuần (ĐÚNG thứ tự ngày tháng vì định dạng ISO) — mirror đúng quy
+// ước addDaysISO()/addYearsISO() đã dùng xuyên suốt file này.
+function toISODate(value) {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
+
+// mergeIntervalDayCount — HỢP (union) các khoảng ngày [start,end] (chuỗi
+// ISO, CÓ THỂ chồng lấn — nhiều siêu thị/nhiều chương trình cho CÙNG 1 mã
+// hàng), CẮT từng khoảng về đúng [from,to] trước, rồi đếm TỔNG SỐ NGÀY
+// riêng biệt bị phủ (không đếm trùng ngày 2 khoảng chồng nhau). An toàn
+// với khoảng "không giới hạn" (vd NgayKetThuc năm 2217 — xem chú thích ở
+// VIEW nguồn) vì luôn CẮT về `to` trước khi tính.
+function mergeIntervalDayCount(intervals, from, to) {
+  const clipped = [];
+  for (const [s, e] of intervals) {
+    const start = s < from ? from : s;
+    const end = e > to ? to : e;
+    if (start <= end) clipped.push([start, end]);
+  }
+  if (!clipped.length) return 0;
+  clipped.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  let total = 0;
+  let [curStart, curEnd] = clipped[0];
+  for (let i = 1; i < clipped.length; i++) {
+    const [s, e] = clipped[i];
+    // s <= curEnd+1 ngày -> chồng lấn HOẶC liền kề -> gộp làm 1 khoảng.
+    if (s <= addDaysISO(curEnd, 1)) {
+      if (e > curEnd) curEnd = e;
+    } else {
+      total += periodDayCount(curStart, curEnd);
+      curStart = s; curEnd = e;
+    }
+  }
+  total += periodDayCount(curStart, curEnd);
+  return total;
 }
 
 function addDaysISO(iso, days) {
@@ -376,20 +451,6 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
   }
   const plans = planMaHangRows(rowsByMaHang, storeFilter).filter(p => !p.excluded);
 
-  // promoCountsPromise (bản mới, theo yêu cầu người dùng — tách cột M-1/Y-1
-  // theo "Bán khuyến mại"/"Bán thường" + "So với M-1/Y-1 quy đổi theo số
-  // ngày") — KHỞI CHẠY SONG SONG với vòng lặp fetchActuals() bên dưới
-  // (không await ngay — PROMO_DOMAIN không có storeFilter nên chỉ cần 3
-  // câu truy vấn TỔNG, không cần gộp theo nhóm Mã Điểm như actualM/M1/N1).
-  const allMaHangs = plans.map(p => p.maHang);
-  const promoCountsPromise = needsPromoSplit
-    ? Promise.all([
-        fetchPromoDayCounts(dwhPool, allMaHangs, periods.m.from, periods.m.to),
-        fetchPromoDayCounts(dwhPool, allMaHangs, periods.m1.from, periods.m1.to),
-        fetchPromoDayCounts(dwhPool, allMaHangs, periods.n1.from, periods.n1.to)
-      ])
-    : Promise.resolve([new Map(), new Map(), new Map()]);
-
   // Gộp theo CÙNG 1 tập Mã Điểm lọc Thực đạt (null = cả chuỗi) để chỉ gọi
   // fetchActuals() 1 lần/nhóm (tránh N câu truy vấn riêng nếu nhiều mã hàng
   // CÙNG dùng 1 tập siêu thị — vd storeFilter 1 siêu thị thì MỌI mã hàng
@@ -410,21 +471,33 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
   }
 
   const actualM = new Map(), actualM1 = new Map(), actualN1 = new Map(), actualCustom = new Map();
+  // promoDaysM/M1/N1 (bản mới, theo yêu cầu người dùng — "chỉ tính KM ở
+  // ĐÚNG siêu thị thuộc phạm vi chiến dịch") — tính TRONG CÙNG vòng lặp
+  // theo group, dùng CHUNG `stkIds` đã resolveStkIds() cho Thực đạt của
+  // ĐÚNG nhóm đó (KHÁC bản cũ — gọi 1 LẦN DUY NHẤT cho allMaHang, không
+  // lọc siêu thị gì cả). `needsPromoSplit=false` (sheet "Recap") -> bỏ
+  // qua hẳn 3 câu fetchPromoDayCounts()/nhóm (giữ nguyên tối ưu cũ).
+  const promoDaysM = new Map(), promoDaysM1 = new Map(), promoDaysN1 = new Map();
   for (const group of groups.values()) {
     const stkIds = await resolveStkIds(group.actualMaDiem);
-    const [m, m1, n1, custom] = await Promise.all([
+    const [m, m1, n1, custom, pM, pM1, pN1] = await Promise.all([
       fetchActuals(dwhPool, group.maHangs, periods.m.from, periods.m.to, stkIds),
       fetchActuals(dwhPool, group.maHangs, periods.m1.from, periods.m1.to, stkIds),
       fetchActuals(dwhPool, group.maHangs, periods.n1.from, periods.n1.to, stkIds),
-      customRange ? fetchActuals(dwhPool, group.maHangs, customRange.from, customRange.to, stkIds) : Promise.resolve(new Map())
+      customRange ? fetchActuals(dwhPool, group.maHangs, customRange.from, customRange.to, stkIds) : Promise.resolve(new Map()),
+      needsPromoSplit ? fetchPromoDayCounts(dwhPool, group.maHangs, periods.m.from, periods.m.to, stkIds) : Promise.resolve(new Map()),
+      needsPromoSplit ? fetchPromoDayCounts(dwhPool, group.maHangs, periods.m1.from, periods.m1.to, stkIds) : Promise.resolve(new Map()),
+      needsPromoSplit ? fetchPromoDayCounts(dwhPool, group.maHangs, periods.n1.from, periods.n1.to, stkIds) : Promise.resolve(new Map())
     ]);
     for (const [k, v] of m) actualM.set(k, v);
     for (const [k, v] of m1) actualM1.set(k, v);
     for (const [k, v] of n1) actualN1.set(k, v);
     for (const [k, v] of custom) actualCustom.set(k, v);
+    for (const [k, v] of pM) promoDaysM.set(k, v);
+    for (const [k, v] of pM1) promoDaysM1.set(k, v);
+    for (const [k, v] of pN1) promoDaysN1.set(k, v);
   }
 
-  const [promoDaysM, promoDaysM1, promoDaysN1] = await promoCountsPromise;
   // mDayCount/m1DayCount/n1DayCount — LUÔN BẰNG NHAU theo đúng cách
   // computePeriods() dựng M-1/Y-1 (cùng số ngày với M — xem chú thích đầy
   // đủ ở periodDayCount()) — tính riêng từng kỳ (không giả định bằng

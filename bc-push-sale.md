@@ -54,12 +54,24 @@ giữ song song):
 
 **1. Định nghĩa "Bán khuyến mại"/"Bán thường"** — 1 mã hàng, ở 1 kỳ (M-1
 hoặc Y-1), được tính **"Bán khuyến mại"** nếu có **ÍT NHẤT 1 ngày** trong
-kỳ đó ghi nhận 1 đợt đổi giá khuyến mãi (domain `thaydoigia_bankhuyenmai`
-— xem mục 2 bên dưới) với **"Ngày áp dụng"** rơi vào đúng khoảng ngày của
-kỳ đó; KHÔNG có ngày nào như vậy → **"Bán thường"**. Đây là định nghĩa
-ĐƠN GIẢN (đếm NGÀY GHI NHẬN đổi giá KM, KHÔNG dựng lại khoảng thời gian
-giá đó THẬT SỰ có hiệu lực tới khi nào) — người dùng đã xác nhận chọn
-cách này thay vì phương án phức tạp hơn.
+kỳ đó, tại ÍT NHẤT 1 siêu thị thuộc đúng phạm vi chiến dịch (bộ lọc "Siêu
+thị", xem mục dưới), đang có 1 chương trình khuyến mãi THẬT SỰ CÒN HIỆU
+LỰC (domain `khuyenmai_sku_diem`, nguồn `dbo.RDISCINF` — xem mục 2 bên
+dưới); KHÔNG có ngày nào như vậy → **"Bán thường"**.
+
+⚠️ **SỬA LỖI THẬT (bản mới, 11/12/2026)** — ĐỊNH NGHĨA BAN ĐẦU (đếm NGÀY
+GHI NHẬN đổi giá có chữ "KM" trong mô tả, domain `thaydoigia_bankhuyenmai`)
+đã SAI HẲN kể từ 2024-03-29 (quy ước mô tả đổi giá ở nguồn DSMART đã đổi,
+không còn ghi "KM" — xem chú thích đầy đủ ở "deploy/VIEW DSMART16 (trung
+tâm)/Thiết lập VIEW Khuyến mại SKU theo điểm (DSMART16).sql") — khiến cột
+"Bán khuyến mại" LUÔN ra 0% cho MỌI mã hàng/kỳ dù thực tế CÓ khuyến mãi.
+Domain `khuyenmai_sku_diem` (nguồn `RDISCINF`, bảng CHƯƠNG TRÌNH khuyến
+mãi THẬT, khác hẳn bảng cải giá `RTPRPRG` cũ) thay thế hoàn toàn, đồng
+thời ĐÚNG HƠN domain cũ ở 2 điểm: (a) có khoảng NGÀY HIỆU LỰC THẬT
+(FR_DATE/TO_DATE), không chỉ 1 "ngày ghi nhận" đơn lẻ; (b) đếm ngày ĐÚNG
+theo phạm vi SIÊU THỊ của chiến dịch (trước đây không lọc được, áp dụng
+chung CẢ CHUỖI). Domain CŨ `thaydoigia_bankhuyenmai` vẫn còn trong hệ
+thống (không xoá) nhưng KHÔNG còn được báo cáo này đọc nữa.
 
 **2. Cột SL/Doanh số/Lợi nhuận M-1 (và Y-1) tách thành 2 cột con** —
 "Bán khuyến mại"/"Bán thường" — 1 mã hàng chỉ ở ĐÚNG 1 trong 2 trạng thái/
@@ -156,6 +168,42 @@ cùng lớp vấn đề đã gặp ở "BRG Weekly Post", xem `lib/pushSaleCore.
 `doanhthu_sku_nganhhang` chưa đồng bộ xong (job lỗi/chưa chạy), báo cáo này
 cũng sẽ thiếu số liệu thực tế M/M-1/Y-1 (chỉ tiêu admin nhập vẫn hiện bình
 thường, cột thực tế về 0).
+
+**Cột "Bán khuyến mại"/"Bán thường" (M-1/Y-1, sheet "Theo mã hàng") — CÓ**
+VIEW/ETL job MỚI — domain `khuyenmai_sku_diem`, VIEW `dbo.vw_KhuyenMaiSkuDiem`
+trên DSMART16, nguồn `dbo.RDISCINF` (bảng chương trình khuyến mãi, lọc
+`OBJ_CODE='05'` = áp dụng theo mã hàng cụ thể, `STATUS=1` = đang hiệu lực)
+JOIN `dbo.vw_VungGiaTheoSieuThi` (VIEW đã có sẵn từ bản 10.73) để DÃN SẴN
+1 chương trình ra NHIỀU dòng (1 dòng/siêu thị áp dụng — khớp `NODE_ID` nếu
+có, hoặc khớp CẢ vùng giá `ZONE_CODE` nếu `NODE_ID` rỗng). Xem đầy đủ SQL +
+lý do sửa tại "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khuyến mại
+SKU theo điểm (DSMART16).sql". Job đồng bộ: `node etl/scripts/seedKhuyenMaiSkuDiemSync.js`
+(thư mục `etl/`) — domain này KHÔNG có báo cáo riêng, chỉ phục vụ nội bộ
+cho báo cáo Push Sale (`lib/pushSaleCore.js`:`fetchPromoDayCounts()`).
+
+**`TrangThai` (đang hiệu lực/đã huỷ) lọc ở TẦNG ĐỌC, KHÔNG lọc ở VIEW** —
+SỬA theo review độc lập trước khi merge: VIEW nguồn đồng bộ MỌI chương
+trình (bất kể `STATUS`), lưu `TrangThai` làm dimension; `fetchPromoDayCounts()`
+(`lib/pushSaleCore.js`) mới lọc `TrangThai='1'` lúc đọc. Lý do — nếu lọc
+`STATUS=1` NGAY Ở VIEW (cách làm ban đầu), 1 chương trình bị HUỶ sẽ biến
+mất khỏi kết quả VIEW vĩnh viễn, nhưng `upsertReportFacts()` KHÔNG BAO GIỜ
+xoá dòng đã đồng bộ trước đó — dòng CŨ (lúc còn hiệu lực) sẽ nằm lại SAI
+MÃI MÃI trong `dwh.ReportFacts`, không tự sửa dù resync lại bao nhiêu
+lần. Lọc lại đúng lúc ĐỌC giải quyết đúng vấn đề này — 1 chương trình vừa
+bị huỷ, miễn còn được QUÉT LẠI (xem hạn chế watermark bên dưới), sẽ tự
+cập nhật `TrangThai='0'` vào dòng đã lưu.
+
+**Hạn chế ĐÃ BIẾT** — `RDISCINF` KHÔNG có cột "cập nhật lúc" thật (xem chú
+thích đầy đủ ở VIEW nguồn) — job đồng bộ dùng `FR_DATE` (ngày bắt đầu hiệu
+lực) làm cả mốc lọc NGÀY lẫn mốc "đã đồng bộ", quét lùi thêm 45 ngày mỗi
+lượt để bắt kịp hầu hết chỉnh sửa GẦN ĐÂY. Một chương trình có `FR_DATE`
+RẤT CŨ (ngoài 45 ngày) bị HUỶ MUỘN (`STATUS` 1→0) sau đó vẫn có thể KHÔNG
+được tự động bắt lại (dòng đó không còn nằm trong cửa sổ quét lại nào
+nữa, nên lượt quét không bao giờ "nhìn thấy" lại nó để cập nhật
+`TrangThai`) — nếu nghi ngờ cột "Bán khuyến mại" sai cho 1 mã hàng/kỳ CŨ,
+cần resync thủ công domain này (chạy lại job, không có script `resync*.js`
+riêng — domain mới, dữ liệu KHÔNG nhạy cảm như 4 báo cáo "Doanh thu cuối
+ngày").
 
 **Cột "Mã ST" (bản 12.23)** — file Excel nhập chỉ tiêu có thêm 2 cột ở
 ĐẦU: "Mã ST" (BẮT BUỘC — chữ "All" hoặc 1 **Mã Điểm**/**mã kho (STK_ID)**
