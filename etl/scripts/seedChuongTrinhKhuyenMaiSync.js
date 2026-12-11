@@ -107,13 +107,13 @@ async function upsertSyncJob(pool, job) {
 }
 
 // DIMENSION_COLUMNS — đúng cột VIEW `vw_ChuongTrinhKhuyenMai` đã SELECT.
-// MEASURE_COLUMNS rỗng — domain này chỉ liệt kê chương trình, không có số
-// đo cộng dồn (mirror đúng mẫu seedVungGiaSync.js/seedMaVachSync.js).
+// MEASURE_COLUMNS — chỉ GiaBanThuong (số, tham khảo — xem chú thích đầy
+// đủ ở VIEW nguồn), KHÔNG cộng dồn/tính toán gì thêm, chỉ hiển thị thẳng.
 const DIMENSION_COLUMNS = [
   'MaHangHienThi', 'TenHang', 'MaNganhHang', 'TenNganhHang',
   'MaVungGia', 'MaDiemApDung', 'NgayBatDau', 'NgayKetThuc', 'MaChuongTrinh', 'TrangThai'
 ];
-const MEASURE_COLUMNS = [];
+const MEASURE_COLUMNS = ['GiaBanThuong'];
 
 async function main() {
   const pool = await getPool('ADMIN');

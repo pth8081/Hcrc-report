@@ -72,7 +72,13 @@ function buildDefinition() {
       { key: 'ngayBatDau', label: 'Ngày bắt đầu', formula: 'NgayBatDau' },
       { key: 'ngayKetThuc', label: 'Ngày kết thúc', formula: 'NgayKetThuc' },
       { key: 'maChuongTrinh', label: 'Mã chương trình', formula: 'MaChuongTrinh' },
-      { key: 'trangThai', label: 'Trạng thái', formula: "IF(TrangThai == '1', 'Đang áp dụng', IF(TrangThai == '0', 'Đã huỷ', 'Không rõ'))" }
+      { key: 'trangThai', label: 'Trạng thái', formula: "IF(TrangThai == '1', 'Đang áp dụng', IF(TrangThai == '0', 'Đã huỷ', 'Không rõ'))" },
+      // giaBanThuong (MỚI, theo xác nhận người dùng — "RTPRICE bảng này
+      // lấy giá bán thường") — giá bán THƯỜNG tham khảo tại thời điểm
+      // Ngày bắt đầu, KHÔNG phải giá khuyến mãi (xem VIEW nguồn) — trống
+      // (NULL) nếu SKU/vùng giá chưa từng có lịch sử đổi giá trong
+      // RTPRPRG, KHÔNG phải lỗi.
+      { key: 'giaBanThuong', label: 'Giá bán thường (tham khảo)', formula: 'measures.GiaBanThuong' }
     ]
   };
 }

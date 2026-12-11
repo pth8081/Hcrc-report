@@ -40,6 +40,15 @@ tự do nào thay thế được "Mô tả đợt" cũ.
 Domain cũ `thaydoigia_bankhuyenmai`/VIEW `vw_ThayDoiGiaBanKhuyenMai` ĐỂ
 NGUYÊN (không xoá) — chỉ không còn được báo cáo này đọc nữa.
 
+**CÓ "Giá bán thường" (tham khảo, theo xác nhận người dùng 12/12/2026)** —
+KHÁC HẲN "Giá cũ"/"Giá mới" đã bỏ ở trên (2 cái đó VẪN bỏ, không liên
+quan tới cột này) — đây CHỈ là giá bán THƯỜNG (ngoài khuyến mãi) đang áp
+dụng tại đúng thời điểm "Ngày bắt đầu" của chương trình, để đối chiếu —
+lấy từ `dbo.RTPRPRG.RTPRICE`/`A_RTPR` (CÙNG bảng/cột đã dùng cho báo cáo
+"Thay đổi giá từ thời điểm"), khớp theo SKU + vùng giá + đợt cải giá GẦN
+NHẤT trước đó. Trống (`—`) nếu SKU/vùng giá chưa từng có lịch sử đổi giá
+— KHÔNG phải lỗi.
+
 ## 2. Nguồn dữ liệu
 
 Domain MỚI `chuong_trinh_khuyen_mai`, VIEW MỚI `dbo.vw_ChuongTrinhKhuyenMai`
@@ -79,8 +88,8 @@ giả định chắc chắn đã gán — xác nhận qua màn hình Phân quy�
 
 Mở báo cáo "BC thay đổi GBKM" (menu "Báo cáo Mua hàng") — phải thấy các
 cột: Mã hàng/Tên hàng/Ngành hàng, Vùng giá, Điểm áp dụng (trống = cả vùng
-giá), Ngày bắt đầu/Ngày kết thúc, Mã chương trình, Trạng thái (KHÔNG còn
-"Giá cũ"/"Giá mới"/"Mô tả đợt").
+giá), Ngày bắt đầu/Ngày kết thúc, Mã chương trình, Trạng thái, Giá bán
+thường (tham khảo) — KHÔNG còn "Giá cũ"/"Giá mới"/"Mô tả đợt".
 
 Lọc bộ lọc "Trạng thái" = "Đang áp dụng" — số dòng phải khớp với câu
 `SELECT COUNT(*) ... WHERE TrangThai='1'` ở VIEW (mục 2).
