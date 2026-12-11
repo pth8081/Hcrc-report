@@ -303,13 +303,21 @@ router.post('/:id/duplicate', requireMenuEdit('sync-jobs'), async (req, res, nex
       // PHẢI copy nguyên vẹn từ bản gốc, ĐÚNG lý do/mẫu đã sửa cho
       // excludeCurrentMonth ở trên (tránh lặp lại đúng lỗi đó).
       .input('strictClosingLag', sql.Bit, src.StrictClosingLag)
+      // destinationDataSourceId (bản mới — xem etl-db/schema.sql cột này,
+      // dùng cho job Type='push', xem etl/jobs/pushCsPointSync.js) — PHẢI
+      // copy nguyên vẹn từ bản gốc, ĐÚNG lý do/mẫu đã sửa cho
+      // excludeCurrentMonth/strictClosingLag ở trên (SỬA theo review độc
+      // lập — thiếu dòng này sẽ khiến bản sao của job 'push' tạo ra với
+      // DestinationDataSourceId=NULL, lỗi ngay lượt chạy đầu "Không tìm
+      // thấy nguồn dữ liệu #null").
+      .input('destinationDataSourceId', sql.Int, src.DestinationDataSourceId)
       .query(`
         INSERT INTO etl.SyncJobs (
           Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
           DimensionColumnsJson, MeasureColumnsJson, JoinSchema, JoinTable, JoinType, MainJoinColumn,
           LookupJoinColumn, LookupDimensionColumnsJson, CustomConnectorKey, TargetDomain, CronExpression,
           KeepHistory, BranchCodeMapType, RescanLookbackDays, ChunkWindowDays, ExcludeCurrentMonth,
-          StrictClosingLag, IsActive
+          StrictClosingLag, DestinationDataSourceId, IsActive
         )
         OUTPUT INSERTED.Id
         VALUES (
@@ -317,7 +325,7 @@ router.post('/:id/duplicate', requireMenuEdit('sync-jobs'), async (req, res, nex
           @dimensionColumnsJson, @measureColumnsJson, @joinSchema, @joinTable, @joinType, @mainJoinColumn,
           @lookupJoinColumn, @lookupDimensionColumnsJson, @customConnectorKey, @targetDomain, @cronExpression,
           @keepHistory, @branchCodeMapType, @rescanLookbackDays, @chunkWindowDays, @excludeCurrentMonth,
-          @strictClosingLag, 0
+          @strictClosingLag, @destinationDataSourceId, 0
         )
       `);
     const id = result.recordset[0].Id;

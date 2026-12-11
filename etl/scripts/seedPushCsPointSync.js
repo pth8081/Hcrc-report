@@ -69,6 +69,22 @@ async function upsertSyncJob(pool, { sourceDataSourceId, destDataSourceId }) {
     VALUES (@name, 'push', @dataSourceId, @destDataSourceId, @targetDomain, @cronExpression, 1)
   `);
   const id = result.recordset[0].Id;
+  // Watermark BAN ĐẦU = NGAY LÚC TẠO job (SỬA theo review độc lập) —
+  // KHÔNG để mặc định EPOCH (1970) như mọi job 'table'/'custom' khác: lượt
+  // chạy ĐẦU TIÊN của job 'push' này sẽ khớp GẦN NHƯ TOÀN BỘ ~537.000 thẻ
+  // (mọi thẻ CÓ giao dịch điểm TỪ TRƯỚC TỚI GIỜ), tạo 1 lượt backfill rất
+  // nặng ngay lúc kích hoạt (dù đã an toàn về mặt kỹ thuật nhờ CHUNK_SIZE
+  // ở pushCsPointSync.js, vẫn hàng trăm lượt query liên tiếp, không cần
+  // thiết — CRM chỉ cần điểm THEO DÕI TỪ NAY VỀ SAU, không cần backfill
+  // lịch sử). Cần backfill lại từ đầu thì tự tay UPDATE
+  // etl.SyncState.LastSyncedAt của job này về ngày xa trong quá khứ rồi
+  // chạy lại (AN TOÀN làm vậy, chỉ chạy nhiều lượt liên tiếp hơn).
+  await pool.request().input('id', sql.Int, id).query(`
+    MERGE etl.SyncState AS target
+    USING (SELECT @id AS SyncJobId) AS src ON target.SyncJobId = src.SyncJobId
+    WHEN MATCHED THEN UPDATE SET LastSyncedAt = GETUTCDATE()
+    WHEN NOT MATCHED THEN INSERT (SyncJobId, LastSyncedAt) VALUES (@id, GETUTCDATE());
+  `);
   console.log(`✅ Đã tạo job "${JOB_NAME}" (Id ${id}) — scheduler nạp lại trong tối đa 60 giây, không cần khởi động lại ETL.`);
   return id;
 }

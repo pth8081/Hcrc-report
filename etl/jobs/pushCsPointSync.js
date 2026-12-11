@@ -10,10 +10,17 @@
 // INCREMENTAL theo CRD_INFO.LAST_DATE (ĐÚNG tinh thần watermark của mọi
 // job khác trong hệ thống, xem etl/jobs/runSync.js:getLastSyncedAt()) —
 // job này chạy mỗi 2 phút (CronExpression của job, xem seed script) nên
-// CHỈ tính lại + đẩy đúng những CARD_ID có LAST_DATE mới hơn lần chạy
-// trước — KHÔNG quét lại toàn bộ ~537.000 thẻ mỗi lượt (theo yêu cầu người
-// dùng, tránh lặp lại đúng lớp sự cố tải nặng DSMART16_EOM đã gặp tuần
-// này, lần này sẽ xảy ra mỗi 2 phút thay vì 1 lần nếu quét toàn bộ).
+// CHỈ tính lại + đẩy đúng những KHÁCH có LAST_DATE mới hơn lần chạy trước —
+// KHÔNG quét lại toàn bộ ~537.000 thẻ mỗi lượt (theo yêu cầu người dùng,
+// tránh lặp lại đúng lớp sự cố tải nặng DSMART16_EOM đã gặp tuần này, lần
+// này sẽ xảy ra mỗi 2 phút thay vì 1 lần nếu quét toàn bộ). Seed script
+// chủ động đặt watermark BAN ĐẦU = thời điểm tạo job (xem
+// seedPushCsPointSync.js) — KHÔNG backfill lịch sử cũ (lượt chạy ĐẦU TIÊN
+// sẽ không khớp TOÀN BỘ ~537.000 thẻ, tránh 1 lượt quá nặng ngay lúc kích
+// hoạt) — nếu sau này cần backfill lại từ đầu, tự tay reset
+// etl.SyncState.LastSyncedAt của job này về EPOCH rồi chạy lại (AN TOÀN
+// làm vậy nhờ cơ chế chia lô ở CHUNK_SIZE bên dưới, dù sẽ chạy nhiều lượt
+// liên tiếp mới quét hết).
 //
 // GHI ĐÈ ĐÚNG 1 DÒNG/KHÁCH Ở ĐÍCH (xoá dòng cũ theo CUST_ID rồi ghi dòng
 // mới, cả 2 trong CÙNG 1 batch SQL) — theo yêu cầu người dùng ("mình nghĩ
@@ -22,21 +29,50 @@
 // nhất") — AN TOÀN HƠN, tránh bảng trung gian phình to vô hạn theo thời
 // gian nếu bên đối tác có vấn đề gì đó không MERGE kịp.
 //
-// CÔNG THỨC ĐIỂM — SUM(RFN_AMT) GROUP BY CARD_ID trên dbo.CRD_INFO — DO
-// NGƯỜI DÙNG/DBA QUYẾT ĐỊNH VÀ XÁC NHẬN TRỰC TIẾP (không phải suy luận từ
-// tên cột của Claude — đã nêu nghi ngại RFN_AMT có thể chỉ là 1 chiều trừ,
-// thiếu phần BUY_AMT/BEG_BAMT cộng, nhưng người dùng xác nhận đây là công
-// thức ĐÃ CHỐT với DBA, không cần xác minh lại qua đối chiếu 1 thẻ cụ thể)
-// — nếu sau này phát hiện SAI, CHỈ cần sửa đúng câu SELECT ở
-// fetchChangedTotals() bên dưới, không ảnh hưởng phần còn lại (watermark/
-// ghi đích).
+// CÔNG THỨC ĐIỂM — SUM(RFN_AMT) trên dbo.CRD_INFO — DO NGƯỜI DÙNG/DBA
+// QUYẾT ĐỊNH VÀ XÁC NHẬN TRỰC TIẾP (không phải suy luận từ tên cột của
+// Claude — đã nêu nghi ngại RFN_AMT có thể chỉ là 1 chiều trừ, thiếu phần
+// BUY_AMT/BEG_BAMT cộng, nhưng người dùng xác nhận đây là công thức ĐÃ
+// CHỐT với DBA, không cần xác minh lại qua đối chiếu 1 thẻ cụ thể) — nếu
+// sau này phát hiện SAI, CHỈ cần sửa đúng câu SELECT ở fetchTotalsByCustId()
+// bên dưới, không ảnh hưởng phần còn lại (watermark/ghi đích).
+//
+// GỘP THEO CUST_ID, KHÔNG PHẢI CARD_ID (SỬA LỖI THẬT, phát hiện qua review
+// độc lập) — 1 KHÁCH CÓ THỂ CÓ NHIỀU THẺ (đổi/cấp lại thẻ, hoặc giữ 2 thẻ).
+// Đích `HCRC_CSPOINT` là "1 dòng/KHÁCH" (xoá theo CUST_ID) — nếu tính tổng
+// theo CARD_ID rồi đẩy TUẦN TỰ nhiều thẻ CÙNG 1 khách, thẻ đẩy SAU sẽ XOÁ
+// mất dòng thẻ đẩy TRƯỚC (cùng CUST_ID), chỉ còn lại điểm của ĐÚNG 1 thẻ —
+// SAI, THIẾU điểm các thẻ khác của khách đó, mà KHÔNG BÁO LỖI gì (kiểm tra
+// "mỗi khách 1 dòng" ở tài liệu triển khai vẫn PASS dù số điểm sai). Sửa
+// bằng cách: bước 1 tìm THẺ vừa đổi -> bước 1b suy ra đúng tập KHÁCH bị
+// ảnh hưởng (1 thẻ đổi = khách sở hữu thẻ đó bị ảnh hưởng) -> bước 2 cộng
+// dồn lại TOÀN BỘ CRD_INFO theo ĐÚNG CUST_ID đó (gồm CẢ các thẻ KHÁC của
+// cùng khách, không chỉ thẻ vừa đổi) — ra đúng tổng điểm của khách.
 const { sql } = require('../db');
 const { getConnection } = require('../lib/dataSourcePool');
+
+// CHUNK_SIZE (SỬA LỖI THẬT, phát hiện qua review độc lập) — SQL Server
+// giới hạn CỨNG 2100 tham số/batch; dựng mệnh đề `IN (@c0,@c1,...)` với 1
+// tham số/giá trị sẽ VỠ ngay nếu danh sách vượt quá giới hạn này — CHẮC
+// CHẮN xảy ra ở lượt chạy nào xử lý hơn ~2100 thẻ/khách cùng lúc (vd mới
+// kích hoạt job, hoặc ETL dừng lâu rồi chạy lại, dồn nhiều thay đổi). Chia
+// nhỏ danh sách thành từng lô ≤ CHUNK_SIZE, chạy TUẦN TỰ từng lô, gộp kết
+// quả lại — AN TOÀN với MỌI kích cỡ danh sách, kể cả quét lại toàn bộ
+// ~537.000 thẻ (chỉ chậm hơn, không còn lỗi).
+const CHUNK_SIZE = 1800;
+
+function chunkArray(arr, size) {
+  const chunks = [];
+  for (let i = 0; i < arr.length; i += size) chunks.push(arr.slice(i, i + size));
+  return chunks;
+}
 
 // fetchChangedCardIds — bước 1: tìm CÁC THẺ vừa có giao dịch điểm mới kể
 // từ lần chạy trước (chỉ để BIẾT THẺ NÀO cần tính lại — KHÔNG dùng số liệu
 // của chính các dòng này, vì 1 thẻ có thể có NHIỀU dòng CRD_INFO theo thời
-// gian, cần CỘNG DỒN lại TOÀN BỘ ở bước 2 mới ra đúng tổng điểm).
+// gian, cần CỘNG DỒN lại TOÀN BỘ ở bước 2 mới ra đúng tổng điểm). Đây là 1
+// câu SELECT thường (không dựng danh sách tham số động) nên KHÔNG bị giới
+// hạn 2100 tham số dù trả về rất nhiều dòng.
 async function fetchChangedCardIds(srcPool, lastSyncedAt) {
   const result = await srcPool.request()
     .input('since', sql.DateTime2, lastSyncedAt)
@@ -53,40 +89,64 @@ async function fetchChangedCardIds(srcPool, lastSyncedAt) {
   return { cardIds, maxUpdatedAt };
 }
 
-// fetchChangedTotals — bước 2: với ĐÚNG các CARD_ID ở bước 1, cộng dồn LẠI
-// TOÀN BỘ lịch sử CRD_INFO của thẻ đó (không chỉ riêng dòng mới) để ra
-// đúng tổng điểm hiện tại. MAX(CUST_ID) — "chọn 1" an toàn cho trường hợp
-// hiếm 1 CARD_ID có nhiều dòng CUST_ID không nhất quán (xem bài học
-// ROW_NUMBER() đã rút ra ở "Thiết lập VIEW Thẻ khách hàng (DSMART16 trung
-// tâm).sql" bản 12.14 — CRD_INFO CÓ THỂ có dòng trùng/lệch) — CHƯA xử lý
-// kỹ như VIEW đó (job này ưu tiên đơn giản/nhẹ cho tần suất 2 phút/lần),
-// nếu phát hiện sai lệch thật cần đối chiếu lại đúng theo mẫu VIEW đó.
-async function fetchChangedTotals(srcPool, cardIds) {
-  if (!cardIds.length) return [];
-  const request = srcPool.request();
-  const placeholders = cardIds.map((id, i) => {
-    request.input(`c${i}`, sql.Char(12), id);
-    return `@c${i}`;
-  });
-  const result = await request.query(`
-    SELECT RTRIM(CARD_ID) AS CardId, MAX(RTRIM(CUST_ID)) AS CustId, SUM(RFN_AMT) AS Point
-    FROM dbo.CRD_INFO
-    WHERE RTRIM(CARD_ID) IN (${placeholders.join(',')})
-    GROUP BY RTRIM(CARD_ID)
-  `);
-  return result.recordset;
+// fetchAffectedCustIds — bước 1b: từ ĐÚNG các CARD_ID vừa đổi (bước 1),
+// suy ra đúng TẬP KHÁCH (CUST_ID) bị ảnh hưởng — 1 khách đổi điểm Ở BẤT KỲ
+// thẻ nào của họ đều cần tính lại TOÀN BỘ tổng điểm của khách đó (bước 2),
+// không chỉ riêng thẻ vừa đổi.
+async function fetchAffectedCustIds(srcPool, cardIds) {
+  const custIds = new Set();
+  for (const chunk of chunkArray(cardIds, CHUNK_SIZE)) {
+    const request = srcPool.request();
+    const placeholders = chunk.map((id, i) => {
+      request.input(`c${i}`, sql.Char(12), id);
+      return `@c${i}`;
+    });
+    const result = await request.query(`
+      SELECT DISTINCT RTRIM(CUST_ID) AS CustId
+      FROM dbo.CRD_INFO
+      WHERE RTRIM(CARD_ID) IN (${placeholders.join(',')}) AND RTRIM(CUST_ID) <> ''
+    `);
+    for (const row of result.recordset) custIds.add(row.CustId);
+  }
+  return [...custIds];
+}
+
+// fetchTotalsByCustId — bước 2: với ĐÚNG các CUST_ID ở bước 1b, cộng dồn
+// LẠI TOÀN BỘ lịch sử CRD_INFO của khách đó (MỌI thẻ của khách, không chỉ
+// thẻ vừa đổi) để ra đúng tổng điểm hiện tại. MAX(CARD_ID) — "chọn 1" thẻ
+// đại diện cho khách ở cột CARD_ID của đích (đích chỉ cần 1 giá trị/khách,
+// không cần liệt kê hết các thẻ).
+async function fetchTotalsByCustId(srcPool, custIds) {
+  const rows = [];
+  for (const chunk of chunkArray(custIds, CHUNK_SIZE)) {
+    const request = srcPool.request();
+    const placeholders = chunk.map((id, i) => {
+      request.input(`u${i}`, sql.Char(12), id);
+      return `@u${i}`;
+    });
+    const result = await request.query(`
+      SELECT RTRIM(CUST_ID) AS CustId, MAX(RTRIM(CARD_ID)) AS CardId, SUM(RFN_AMT) AS Point
+      FROM dbo.CRD_INFO
+      WHERE RTRIM(CUST_ID) IN (${placeholders.join(',')})
+      GROUP BY RTRIM(CUST_ID)
+    `);
+    rows.push(...result.recordset);
+  }
+  return rows;
 }
 
 // pushToLoyaltySync — bước 3: GHI ĐÈ đúng 1 dòng/khách ở đích (xoá dòng cũ
 // theo CUST_ID rồi ghi dòng mới) — tuần tự từng khách (KHÔNG Promise.all
-// song song, tránh dồn tải lên pool đích trong trường hợp hiếm số khách
-// thay đổi 1 lượt lớn bất thường) — khối lượng mỗi lượt (2 phút/lần) kỳ
-// vọng nhỏ (vài chục/vài trăm khách), tuần tự là đủ nhanh, an toàn hơn.
+// song song, tránh dồn tải lên pool đích) — AN TOÀN dù 1 khách xuất hiện ở
+// NHIỀU lô khác nhau (không thể xảy ra ở đây vì bước 1b đã gộp vào 1 Set
+// theo CUST_ID trước khi chia lô ở bước 2), và vì tổng điểm bước 2 ĐÃ cộng
+// dồn đúng TOÀN BỘ thẻ của khách nên xoá+ghi lại không còn làm mất điểm
+// thẻ nào.
 async function pushToLoyaltySync(destPool, totals) {
   let pushed = 0;
   for (const row of totals) {
     const custId = row.CustId && row.CustId.trim();
-    if (!custId) continue; // CRD_INFO thiếu CUST_ID cho thẻ này — bỏ qua, không đẩy dòng vô danh sang đối tác.
+    if (!custId) continue; // CRD_INFO thiếu CUST_ID cho khách này — bỏ qua, không đẩy dòng vô danh sang đối tác.
     await destPool.request()
       .input('custId', sql.Char(12), custId)
       .input('cardId', sql.Char(12), row.CardId)
@@ -111,7 +171,8 @@ async function runPushCsPointJob(job, lastSyncedAt) {
   const { cardIds, maxUpdatedAt } = await fetchChangedCardIds(srcPool, lastSyncedAt);
   if (!cardIds.length) return { rowCount: 0, maxUpdatedAt: lastSyncedAt };
 
-  const totals = await fetchChangedTotals(srcPool, cardIds);
+  const custIds = await fetchAffectedCustIds(srcPool, cardIds);
+  const totals = await fetchTotalsByCustId(srcPool, custIds);
   const { pool: destPool } = await getConnection(job.DestinationDataSourceId);
   const rowCount = await pushToLoyaltySync(destPool, totals);
   return { rowCount, maxUpdatedAt };
