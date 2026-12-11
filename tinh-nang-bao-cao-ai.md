@@ -51,7 +51,9 @@ tự do", `routes/adhocReports.js`) — đã có sẵn: whitelist field/domain
    được trong đúng các domain đã gán ở đây, KHÔNG có bảng phân quyền domain
    riêng cho "Báo cáo AI". Vai trò chưa có quyền Domain nào → vào trang vẫn
    được nhưng mọi câu hỏi đều báo lỗi "chưa được cấp quyền truy vấn Domain
-   nào".
+   nào". **NGOẠI LỆ** — domain có dữ liệu khách hàng cá nhân (xem mục 5
+   bên dưới) LUÔN bị chặn ở "Báo cáo AI" dù có gán quyền "Báo cáo tự do"
+   cho domain đó hay không.
 
 ## 4. Cách kiểm tra sau khi triển khai
 
@@ -65,16 +67,39 @@ tự do", `routes/adhocReports.js`) — đã có sẵn: whitelist field/domain
 
 ## 5. Bảo mật/phân quyền
 
-- AI chỉ đọc dữ liệu TỔNG HỢP (GROUP BY), không có domain khách hàng cá
-  nhân (PII) nào được mở ở Giai đoạn 1.
-- Dữ liệu gửi ra Claude API (Anthropic) — theo xác nhận của người dùng,
-  KHÔNG cần che mã siêu thị/mã hàng/số liệu kinh doanh, CHỈ cần đảm bảo
-  KHÔNG BAO GIỜ gửi thông tin khách hàng cá nhân (tên/SĐT/mã thẻ) — hiện
-  tại domain mở ở Giai đoạn 1 vốn không có các trường này nên chưa cần
-  thêm bước lọc riêng; PHẢI thêm bước che (mask) nếu sau này mở thêm domain
-  có dữ liệu khách hàng cá nhân cho tool này.
+- AI chỉ đọc dữ liệu TỔNG HỢP (GROUP BY) qua `truy_van_tong_hop`/
+  `xem_truong_du_lieu` — cả 2 đều chặn ở `assertDomainAllowed()`
+  (`lib/aiReportAgent.js`) nếu domain nằm trong `PII_EXCLUDED_DOMAINS`
+  (`lib/aiReportKnowledge.js`) — HIỆN TẠI gồm `khach_hang_giao_dich`,
+  `khach_hang_nganh_hang`, `the_khach_hang`, `the_su_dung_app`,
+  `voucher_thu_hoi`, `banbuon_chitiet` (xác nhận qua DIMENSION_COLUMNS
+  thật của từng domain — có cột tên/SĐT/mã thẻ/mã khách hàng). Chặn NGAY
+  TẦNG THỰC THI TOOL, KHÔNG PHẢI chỉ ở chỗ gửi Claude API — vì chính
+  `discoverDomainFields()` (`lib/adhocReportEngine.js`) cũng trả về MẪU
+  THẬT tới 500 `EntityCode` (với các domain trên, EntityCode CHÍNH LÀ mã
+  thẻ/mã khách hàng) — nếu chỉ lọc lúc gửi API thì vẫn lộ qua kênh này.
+- Domain KHÔNG nằm trong `PII_EXCLUDED_DOMAINS` gửi thẳng ra Claude API
+  không cần che gì thêm — theo đúng xác nhận của người dùng (11/12/2026):
+  "chỉ che thông tin KHÁCH HÀNG cá nhân, KHÔNG cần che mã siêu
+  thị/mã hàng/số liệu kinh doanh".
+- **Domain MỚI có dữ liệu khách hàng cá nhân PHẢI thêm vào
+  `PII_EXCLUDED_DOMAINS` NGAY khi tạo** — xem quy định ở CLAUDE.md mục
+  "Mọi domain/báo cáo mới... đều phải training cho Báo cáo AI".
 - Mọi câu hỏi/câu trả lời được ghi vào `app.AiReportLog` để tra lại khi
   nghi ngờ AI trả lời sai.
+
+## 5b. Kiến thức nghiệp vụ ("training")
+
+AI không chỉ biết TÊN field kỹ thuật — `xem_truong_du_lieu` còn trả kèm
+`nghiepVu`: nội dung đọc THẲNG từ (các) file `bc-*.md` đã ánh xạ cho domain
+đó trong `lib/aiReportKnowledge.js:DOMAIN_DOCS` (cắt bớt ~3000 ký tự đầu —
+luôn trúng đúng mục "1. Báo cáo này làm gì"/"2. Nguồn dữ liệu" theo cấu
+trúc bắt buộc của file `bc-*.md`, xem đầu CLAUDE.md). KHÔNG chép lại nội
+dung — đọc trực tiếp mỗi lần dùng, nên **mọi lần sửa file `bc-*.md` của 1
+báo cáo đã có đều TỰ ĐỘNG "cập nhật kiến thức" cho AI, không cần sửa gì
+thêm**. Domain MỚI (chưa có dòng trong `DOMAIN_DOCS`) vẫn truy vấn được
+bình thường, chỉ là AI không có phần giải thích nghiệp vụ kèm theo — xem
+quy định bắt buộc bổ sung ở CLAUDE.md.
 
 ## 6. Vì sao không dùng app.ReportCatalog
 
@@ -94,10 +119,11 @@ trang không phải báo cáo khác (vd "Upload cảnh báo hàng tồn") đã l
   theo mã hàng/mã điểm/ngày với dữ liệu đã có).
 - **Giai đoạn 3**: mở cổng tích hợp AI/dịch vụ phân tích bên ngoài (vd dự
   báo xu hướng bán hàng) — MỌI dữ liệu đẩy RA NGOÀI công ty (không chỉ
-  Claude API) đều phải qua đúng 1 lớp lọc PII dùng chung (chưa cần xây ở
-  Giai đoạn 1 vì domain hiện tại không có PII, nhưng kiến trúc tool-calling
-  hiện tại đã tách riêng tầng "thực thi tool" khỏi tầng "gọi AI" — thêm lớp
-  lọc này sau không cần đổi kiến trúc).
+  Claude API) đều phải đi qua đúng cơ chế `PII_EXCLUDED_DOMAINS` đã có sẵn
+  từ Giai đoạn 1 (`assertDomainAllowed()`) — kiến trúc tool-calling hiện
+  tại đã tách riêng tầng "thực thi tool" khỏi tầng "gọi AI" nên dịch vụ
+  ngoài mới chỉ cần gọi qua CÙNG tầng thực thi tool này, không cần đổi
+  kiến trúc hay xây lại lớp lọc PII riêng.
 
 Demo giao diện (UI mockup, số liệu minh hoạ, chưa phải sản phẩm thật) đã
 gửi trong hội thoại: https://claude.ai/artifact/FmeArENZrGx7AGpqGZR5WN

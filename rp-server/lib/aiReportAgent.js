@@ -15,17 +15,20 @@
 // adhocReportEngine.js (phòng thủ chiều sâu — adhocReportEngine.js tự nó
 // KHÔNG biết gì về quyền người dùng, chỉ validate field/domain CÓ TỒN TẠI).
 //
-// PII — Giai đoạn 1 CHƯA mở domain có dữ liệu khách hàng cá nhân
-// (khach_hang_giao_dich/khach_hang_nganh_hang...) cho tool này — nếu sau
-// này mở thêm, PHẢI thêm bước che (mask) tên/SĐT/mã thẻ trước khi đưa vào
-// nội dung gửi Claude API (xem thêm ghi chú "MASK_FIELDS" cuối file — đã
-// chừa sẵn chỗ, chưa cần dùng tới ở bản này).
+// PII — (SỬA theo review độc lập, bỏ chú thích cũ nhắc "MASK_FIELDS" không
+// còn đúng — bản này KHÔNG che/mask, mà CHẶN HẲN) domain có dữ liệu khách
+// hàng cá nhân (tên/SĐT/mã thẻ/mã khách hàng cụ thể) bị CHẶN VĨNH VIỄN ở
+// assertDomainAllowed() qua `PII_EXCLUDED_DOMAINS`
+// (lib/aiReportKnowledge.js) — DÙ admin đã cấp quyền "Báo cáo tự do" cho
+// domain đó vì mục đích KHÁC. Domain mới có dữ liệu loại này PHẢI thêm vào
+// đúng Set đó NGAY khi tạo — xem CLAUDE.md.
 //
 // MÔ HÌNH — đọc từ biến môi trường ANTHROPIC_MODEL, mặc định Claude Sonnet
 // (rẻ/nhanh, đủ cho tác vụ tổng hợp số liệu + diễn giải — không cần model
 // mạnh nhất). Cần ANTHROPIC_API_KEY trong .env của rp-server (xem
 // .env.example) — THIẾU sẽ báo lỗi rõ ràng, không fallback âm thầm.
 const { discoverDomainFields, runAdhocQuery, AGGS } = require('./adhocReportEngine');
+const { PII_EXCLUDED_DOMAINS, loadDomainKnowledge } = require('./aiReportKnowledge');
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 // DEFAULT_MODEL — SỬA theo review độc lập: chỉ dùng ID model đã XÁC NHẬN
@@ -104,7 +107,21 @@ const TOOLS = [
   }
 ];
 
+// assertDomainAllowed — SỬA (bản mới, theo yêu cầu người dùng "training
+// cho AI") — thêm chặn PII_EXCLUDED_DOMAINS TRƯỚC CẢ allowedDomains, phòng
+// thủ chiều sâu: domain có dữ liệu khách hàng cá nhân (tên/SĐT/mã thẻ)
+// KHÔNG BAO GIỜ cho Báo cáo AI truy vấn DÙ admin đã lỡ cấp quyền "Báo cáo
+// tự do" cho domain đó vì mục đích KHÁC (không liên quan tính năng này) —
+// xem chú thích đầy đủ ở lib/aiReportKnowledge.js:PII_EXCLUDED_DOMAINS.
 function assertDomainAllowed(domain, allowedDomains) {
+  if (PII_EXCLUDED_DOMAINS.has(domain)) {
+    // SỬA theo review độc lập — KHÔNG gợi ý cố định "Chân dung khách hàng"
+    // (domain `banbuon_chitiet` không liên quan báo cáo đó) — chỉ nói
+    // chung dùng báo cáo THƯỜNG tương ứng, tránh chỉ sai hướng.
+    const err = new Error(`Domain "${domain}" có dữ liệu khách hàng cá nhân — Báo cáo AI không được phép truy vấn domain này (gửi dữ liệu ra ngoài qua Claude API), bất kể quyền "Báo cáo tự do" đã gán. Dùng đúng báo cáo thường tương ứng (xem menu "Báo cáo") cho nhu cầu này.`);
+    err.status = 403;
+    throw err;
+  }
   if (!allowedDomains.has(domain)) {
     const err = new Error(`Domain "${domain}" không nằm trong quyền truy vấn của bạn (xem Hệ thống → Phân quyền → Báo cáo tự do).`);
     err.status = 403;
@@ -118,7 +135,12 @@ async function executeTool(name, input, { allowedDomains, dwhListDomains }) {
   }
   if (name === 'xem_truong_du_lieu') {
     assertDomainAllowed(input.domain, allowedDomains);
-    return discoverDomainFields(input.domain);
+    const fields = await discoverDomainFields(input.domain);
+    // nghiepVu (bản mới) — nội dung tài liệu bc-*.md ánh xạ cho domain này
+    // (xem lib/aiReportKnowledge.js) — giúp AI hiểu Ý NGHĨA NGHIỆP VỤ của
+    // field/domain, không chỉ tên kỹ thuật (vd biết "DoanhThuBanBuon" dựa
+    // trên TRANS_CODE nào, "GiaTriDieuKien" là ngưỡng B2B trong lẻ...).
+    return { ...fields, nghiepVu: await loadDomainKnowledge(input.domain) };
   }
   if (name === 'truy_van_tong_hop') {
     assertDomainAllowed(input.domain, allowedDomains);

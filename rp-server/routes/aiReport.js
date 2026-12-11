@@ -9,6 +9,7 @@ const express = require('express');
 const { sql, getPool } = require('../db');
 const { requireAuth, requireMenuAccess } = require('../lib/auth');
 const { askAi, MAX_HISTORY_TURNS } = require('../lib/aiReportAgent');
+const { PII_EXCLUDED_DOMAINS } = require('../lib/aiReportKnowledge');
 const { logWarn } = require('../lib/systemLog');
 
 const router = express.Router();
@@ -25,10 +26,15 @@ router.use(requireAuth, requireMenuAccess('ai-report'));
 // để ước lượng "domain có dữ liệu hay rỗng", KHÔNG dùng làm số liệu báo
 // cáo.
 async function dwhListDomains(allowedDomains) {
-  if (!allowedDomains.size) return [];
+  // Loại PII_EXCLUDED_DOMAINS NGAY TỪ DANH SÁCH (bản mới) — không chỉ chặn
+  // ở assertDomainAllowed() của 2 tool kia (xem lib/aiReportAgent.js) —
+  // tránh AI thấy domain này trong "liet_ke_domain" rồi vẫn thử gọi (ra
+  // lỗi 403 lãng phí 1 lượt tool) — lọc sạch ngay từ đầu rõ ràng hơn.
+  const queryableDomains = [...allowedDomains].filter(d => !PII_EXCLUDED_DOMAINS.has(d));
+  if (!queryableDomains.length) return [];
   const dwhPool = await getPool('DWH');
   const request = dwhPool.request();
-  const names = [...allowedDomains].map((d, i) => {
+  const names = queryableDomains.map((d, i) => {
     request.input(`d${i}`, sql.VarChar(50), d);
     return `@d${i}`;
   });
@@ -102,7 +108,14 @@ router.post('/ask', async (req, res, next) => {
   }
 
   const allowedDomains = req.userContext.domains;
-  if (!allowedDomains.size) {
+  // SỬA theo review độc lập — kiểm tra "còn domain NÀO DÙNG ĐƯỢC" phải
+  // loại PII_EXCLUDED_DOMAINS trước khi đếm, không chỉ đếm allowedDomains
+  // thô — nếu không, 1 vai trò CHỈ được cấp quyền "Báo cáo tự do" đúng 1
+  // domain PII (hiếm nhưng có thể, vd cấp cho mục đích khác) sẽ qua được
+  // chặn này rồi mới nhận lỗi mơ hồ ở từng câu hỏi, thay vì thông báo rõ
+  // ngay từ đầu.
+  const hasUsableDomain = [...allowedDomains].some(d => !PII_EXCLUDED_DOMAINS.has(d));
+  if (!hasUsableDomain) {
     return res.status(403).json({ error: 'Bạn chưa được cấp quyền truy vấn Domain nào — liên hệ admin ở trang Phân quyền (mục "Báo cáo tự do").' });
   }
 

@@ -14,6 +14,27 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.59 — "Báo cáo AI": chặn PII cứng + "training" tự động từ bc-*.md
+
+**Bối cảnh**: xem VERSION.md mục 12.59. CHỈ sửa code backend
+(`rp-server`) — KHÔNG đổi schema CSDL, KHÔNG đổi biến `.env`, KHÔNG đổi
+frontend `rp-user` (không cần build lại).
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+(Hết — không có bước nào khác, không cần đổi quyền/schema.)
+
+**Kiểm tra sau deploy**: vào menu "Báo cáo AI", hỏi 1 câu về domain đã
+được gán quyền trước đó (vd "doanh thu theo ngành hàng tháng này") — câu
+trả lời vẫn ra số liệu như trước, không đổi hành vi với domain thường.
+Thử hỏi về 1 domain nhạy cảm (vd "liệt kê khách hàng theo mã thẻ") — phải
+bị chặn với thông báo rõ "có dữ liệu khách hàng cá nhân — Báo cáo AI
+không được phép truy vấn domain này", không phải lỗi mơ hồ.
+
+---
+
 ## 12.58 — "Báo cáo AI": khung ban đầu
 
 **Bối cảnh**: xem VERSION.md mục 12.58 + `tinh-nang-bao-cao-ai.md` (tài

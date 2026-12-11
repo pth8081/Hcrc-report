@@ -52,6 +52,50 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.59 — "Báo cáo AI": chặn PII cứng + "training" tự động từ tài liệu bc-*.md
+
+**Theo yêu cầu người dùng** — nguyên văn: *"Bạn nhớ training cho con AI
+này tất cả những điều bạn đã làm nhé. Và tất cả những update sau này đều
+phải training cho nó."* Bản này làm 2 việc:
+
+1. **"Training" kiến thức nghiệp vụ** — tool `xem_truong_du_lieu` giờ đọc
+   THẲNG nội dung (các) file `bc-*.md` đã ánh xạ cho domain đó (bảng ánh xạ
+   mới `lib/aiReportKnowledge.js:DOMAIN_DOCS`) và trả về cho AI cùng với
+   danh sách field — AI hiểu ý nghĩa nghiệp vụ (không chỉ tên cột kỹ thuật)
+   mà KHÔNG cần chép lại nội dung vào nơi khác (tránh 2 nguồn sự thật lệch
+   nhau — sửa đúng 1 file `bc-*.md` đã bắt buộc từ trước là tự "training"
+   lại AI, không cần thêm bước nào khác).
+2. **Chặn CỨNG domain có dữ liệu khách hàng cá nhân** — phát hiện giữa lúc
+   làm: `discoverDomainFields()` (tool `xem_truong_du_lieu`) trả về mẫu
+   500 `EntityCode` thật, mà với 1 số domain (`khach_hang_giao_dich`,
+   `khach_hang_nganh_hang`...) CHÍNH LÀ mã thẻ khách hàng — nếu chỉ định
+   "Giai đoạn 1 chưa mở PII" bằng COMMENT (như bản 12.58 ghi) mà không chặn
+   thật trong code, 1 vai trò được gán quyền "Báo cáo tự do" cho domain đó
+   vì mục đích KHÁC vẫn có thể khiến AI gửi dữ liệu khách hàng ra ngoài qua
+   Claude API. Đã thêm `PII_EXCLUDED_DOMAINS` (6 domain:
+   `khach_hang_giao_dich`, `khach_hang_nganh_hang`, `the_khach_hang`,
+   `the_su_dung_app`, `voucher_thu_hoi`, `banbuon_chitiet`) — chặn ở TẦNG
+   THỰC THI tool (`assertDomainAllowed()`), KHÔNG chỉ ở tầng gửi API, áp
+   dụng bất kể quyền "Báo cáo tự do" đã gán gì.
+
+Thêm quy định mới vào CLAUDE.md: mọi domain/báo cáo mới hoặc phát hiện
+nghiệp vụ mới ĐỀU PHẢI cập nhật `DOMAIN_DOCS`/`PII_EXCLUDED_DOMAINS` —
+xem mục cuối CLAUDE.md.
+
+Review độc lập (/code-review, high) phát hiện 1 lỗi quan trọng + 4 nit,
+đã sửa cả 5: (1) kiểm tra "còn domain nào dùng được" ở đầu route chưa loại
+PII_EXCLUDED_DOMAINS trước khi đếm; (2) comment đầu file nhắc 1 mục
+"MASK_FIELDS" không tồn tại (thiết kế cũ đã bỏ); (3) thông báo lỗi khi bị
+chặn PII luôn gợi ý cố định báo cáo "Chân dung khách hàng" dù domain đó
+(vd `banbuon_chitiet`) không liên quan — đổi thành gợi ý chung; (4)
+`loadDomainKnowledge()` dùng `fs.readFileSync` đồng bộ trong route Express
+— đổi sang `fs.promises.readFile` (bất đồng bộ); (5) lỗi đọc file tài
+liệu bị bỏ qua im lặng, không ai biết `DOMAIN_DOCS` có bị gõ sai đường dẫn
+— thêm `logWarn()`.
+
+Chỉ sửa code backend (`rp-server`), KHÔNG đổi schema CSDL, KHÔNG đổi biến
+`.env`, KHÔNG đổi frontend `rp-user`.
+
 ## 12.58 — "Báo cáo AI": khung ban đầu — hỏi đáp tự do bằng AI trên Data Warehouse
 
 **Theo yêu cầu người dùng** — thêm 1 mục riêng "Báo cáo AI" cho người dùng
