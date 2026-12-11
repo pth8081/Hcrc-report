@@ -3,3 +3,4 @@ node_modules/
 *.log
 exports/
 certs/
+.khuyenmai-backfill-checkpoint.json

@@ -222,15 +222,23 @@ trình đã hết hạn (không bị dọn/xoá), nên KHÔNG cần tạo VIEW/j
 VIEW `vw_KhuyenMaiSkuDiem` (DSMART16 Live). **Khắc phục**: chạy 1 lần duy
 nhất (xem đầy đủ trong chính file script):
 ```
-cd etl && node scripts/backfillKhuyenMaiSkuDiemHistory.js           (xem trước, không ghi gì)
-cd etl && node scripts/backfillKhuyenMaiSkuDiemHistory.js --confirm (thực sự ghi)
+cd etl && node scripts/backfillKhuyenMaiSkuDiemHistory.js           (xem trước lô đầu, không ghi gì)
+cd etl && node scripts/backfillKhuyenMaiSkuDiemHistory.js --confirm (thực sự chạy hết, ghi vào dwh.ReportFacts)
 ```
 Script này gọi thẳng `extractTable()`/`transformRow()` (đúng hàm job Live
-vẫn dùng) với mốc quét = EPOCH (bỏ qua chặn-đầu-tháng), lấy TOÀN BỘ dữ liệu
-VIEW đang có 1 lần, KHÔNG đụng `etl.SyncState` của job "Live" — job đó vẫn
-tiếp tục đồng bộ bình thường mỗi 15 phút cho dữ liệu gần đây sau đó. Chỉ
-cần chạy LẠI script này nếu sau này phát hiện vẫn thiếu 1 giai đoạn lịch sử
-khác (hiếm, vì script lấy toàn bộ VIEW không giới hạn ngày).
+vẫn dùng) với mốc quét = EPOCH (bỏ qua chặn-đầu-tháng), đọc+ghi THEO TỪNG
+CỬA SỔ 180 NGÀY × lô 5.000 dòng (KHÔNG tải cả lịch sử vào bộ nhớ 1 lần —
+bản đầu tiên làm vậy đã OOM crash thật trên production vì tổng số dòng lớn
+hơn dự kiến nhiều, xem chú thích đầy đủ đầu file script), KHÔNG đụng
+`etl.SyncState` của job "Live" — job đó vẫn tiếp tục đồng bộ bình thường
+mỗi 15 phút cho dữ liệu gần đây sau đó.
+
+**Checkpoint** — script tự lưu lại cửa sổ đã xong vào file
+`etl/.khuyenmai-backfill-checkpoint.json` (không commit vào git) — nếu
+`--confirm` bị ngắt giữa chừng (mất mạng VPN...), chạy lại ĐÚNG lệnh cũ sẽ
+tự tiếp tục từ cửa sổ dở dang, KHÔNG quét lại từ 1970. Truyền thêm
+`--restart` nếu muốn bỏ checkpoint, quét lại toàn bộ từ đầu (hiếm khi cần).
+Checkpoint tự xoá khi script chạy xong trọn vẹn.
 
 **Cột "Mã ST" (bản 12.23)** — file Excel nhập chỉ tiêu có thêm 2 cột ở
 ĐẦU: "Mã ST" (BẮT BUỘC — chữ "All" hoặc 1 **Mã Điểm**/**mã kho (STK_ID)**

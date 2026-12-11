@@ -30,31 +30,90 @@
 // `transformRow()` (etl/lib/tableSyncEngine.js — ĐÚNG hàm job "Live" vẫn
 // dùng mỗi 15 phút, không viết lại logic trích xuất/transform) với
 // `scanFrom` = EPOCH (bỏ qua HẲN computeScanFrom() + chặn-đầu-tháng của
-// nó) để lấy 1 LẦN DUY NHẤT TOÀN BỘ dữ liệu VIEW đang có (VIEW không lọc
-// theo ngày/trạng thái — xem "Thiết lập VIEW Khuyến mại SKU theo điểm
-// (DSMART16).sql" — nên 1 lần SELECT là đủ, domain này không có quy mô
-// hàng chục triệu dòng như doanhthu_sku_nganhhang phải chia theo
-// ChunkWindowDays). KHÔNG đụng `etl.SyncState` của job "Live" — lượt chạy
-// 15 phút tiếp theo của job đó vẫn tiếp tục BÌNH THƯỜNG với cửa sổ hẹp
-// RescanLookbackDays=45 (đủ bắt các chương trình MỚI/SỬA/HUỶ gần đây),
-// script này CHỈ bù đắp phần lịch sử cũ hơn mà job Live không bao giờ với
-// tới được.
+// nó) để lấy 1 LẦN DUY NHẤT TOÀN BỘ dữ liệu VIEW đang có. KHÔNG đụng
+// `etl.SyncState` của job "Live" — lượt chạy 15 phút tiếp theo của job đó
+// vẫn tiếp tục BÌNH THƯỜNG với cửa sổ hẹp RescanLookbackDays=45 (đủ bắt
+// các chương trình MỚI/SỬA/HUỶ gần đây), script này CHỈ bù đắp phần lịch
+// sử cũ hơn mà job Live không bao giờ với tới được.
 //
-// AN TOÀN: mặc định (không truyền cờ) chỉ ĐẾM/xem trước, KHÔNG ghi gì cả
-// (dry-run). Truyền đúng --confirm mới thực sự ghi vào dwh.ReportFacts:
-//   node scripts/backfillKhuyenMaiSkuDiemHistory.js           (xem trước)
-//   node scripts/backfillKhuyenMaiSkuDiemHistory.js --confirm (thực sự chạy)
+// ⚠️ SỬA LỖI THẬT (chạy thật trên production, 11/12/2026) — bản ĐẦU TIÊN
+// của script này gọi `extractTable(..., pagination=null)` (1 câu SELECT
+// DUY NHẤT, không giới hạn số dòng) rồi `.map()` TOÀN BỘ kết quả vào bộ
+// nhớ cùng lúc — SAI giả định ở bình luận cũ "domain này không có quy mô
+// lớn" (review độc lập trước khi merge CŨNG đã gắn cờ y hệt thiếu sót này
+// là "nit", đánh giá nhầm mức độ nghiêm trọng) — bảng `RDISCINF` giữ
+// nguyên LỊCH SỬ KHÔNG GIỚI HẠN (theo đúng xác nhận của người dùng ở
+// trên) CỘNG VỚI việc VIEW `vw_KhuyenMaiSkuDiem` DÃN 1 chương trình ÁP
+// DỤNG CẢ VÙNG GIÁ ra NHIỀU dòng/siêu thị — tổng số dòng THẬT lớn hơn dự
+// kiến rất nhiều, khiến tiến trình Node chạy hết heap mặc định, crash
+// "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap
+// out of memory" ngay cả khi CHƯA ghi được dòng nào. SỬA: đọc + ghi THEO
+// TỪNG LÔ (OFFSET/FETCH qua `pagination` của `extractTable()`, đúng
+// EXTRACT_BATCH_SIZE jobs/runSync.js đang dùng cho job "Lịch sử") — KHÔNG
+// giữ toàn bộ kết quả trong 1 mảng, mỗi lô đọc xong ghi luôn rồi giải
+// phóng khỏi bộ nhớ trước khi đọc lô tiếp theo.
+//
+// AN TOÀN: mặc định (không truyền cờ) chỉ xem trước 1 LÔ ĐẦU (không ghi
+// gì cả — dry-run). Truyền đúng --confirm mới thực sự chạy hết toàn bộ +
+// ghi vào dwh.ReportFacts:
+//   node scripts/backfillKhuyenMaiSkuDiemHistory.js           (xem trước lô đầu)
+//   node scripts/backfillKhuyenMaiSkuDiemHistory.js --confirm (thực sự chạy hết)
+//
+// CHECKPOINT (bản mới — SỬA theo review độc lập, phát hiện lỗi thật: bản
+// trước lỡ hẹn "chạy lại để tiếp tục" lúc lỗi giữa chừng, NHƯNG không lưu
+// vị trí đã xong ở đâu cả — chạy lại LUÔN quét lại từ 1970, gấp đôi chi
+// phí nếu lỗi mạng (VPN chập chờn, đã gặp nhiều lần trong dự án) xảy ra
+// gần cuối 1 lượt chạy dài) — ghi file `.khuyenmai-backfill-checkpoint.json`
+// CẠNH chính file script này sau khi xong MỖI cửa sổ (`CHUNK_DAYS`) — lần
+// chạy `--confirm` SAU tự đọc lại, bỏ qua các cửa sổ ĐÃ XONG, tiếp tục
+// đúng chỗ dở dang thay vì quét lại từ đầu. Xoá file này khi chạy xong
+// TOÀN BỘ (không còn gì để resume). Truyền thêm `--restart` để bỏ qua
+// checkpoint, quét lại từ 1970 (hiếm khi cần — chỉ khi nghi ngờ checkpoint
+// sai).
 require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
 const { sql, getPool } = require('../db');
 const { getConnection } = require('../lib/dataSourcePool');
-const { extractTable, transformRow } = require('../lib/tableSyncEngine');
+const { extractTable, transformRow, addDays } = require('../lib/tableSyncEngine');
 const { upsertReportFacts } = require('../lib/upsert');
 
 const LIVE_JOB_NAME = 'Khuyến mại SKU theo điểm - Live (DSMART16)';
 const EPOCH = new Date('1970-01-01T00:00:00.000Z');
+const BATCH_SIZE = 5000; // mirror EXTRACT_BATCH_SIZE (jobs/runSync.js)
+const CHECKPOINT_FILE = path.join(__dirname, '.khuyenmai-backfill-checkpoint.json');
+
+function readCheckpoint() {
+  try {
+    const raw = fs.readFileSync(CHECKPOINT_FILE, 'utf8');
+    const data = JSON.parse(raw);
+    if (!data.lastCompletedWindowEnd) return null;
+    const parsed = new Date(data.lastCompletedWindowEnd);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  } catch {
+    return null; // không có file/file hỏng — coi như chưa có checkpoint, quét lại từ EPOCH
+  }
+}
+
+function writeCheckpoint(windowEnd) {
+  fs.writeFileSync(CHECKPOINT_FILE, JSON.stringify({ lastCompletedWindowEnd: windowEnd.toISOString() }), 'utf8');
+}
+
+function clearCheckpoint() {
+  try { fs.unlinkSync(CHECKPOINT_FILE); } catch { /* không có file — bỏ qua */ }
+}
+// CHUNK_DAYS (bản mới — SỬA LỖI THẬT lần 2, xem chú thích đầy đủ ở trên) —
+// chia theo khoảng NGÀY (EventDate=FR_DATE) thay vì OFFSET không giới hạn
+// trên TOÀN BỘ lịch sử — mirror ĐÚNG lý do ChunkWindowDays đã xây cho job
+// "Lịch sử" (etl/lib/tableSyncEngine.js) — OFFSET lớn trên 1 câu truy vấn
+// KHÔNG giới hạn trên buộc SQL Server sắp lại TOÀN BỘ phần còn lại của
+// lịch sử mỗi lần, tốn kém dần theo offset — giới hạn mỗi cửa sổ 180 ngày
+// giữ chi phí sắp xếp ổn định, không phụ thuộc offset đã quét được bao xa.
+const CHUNK_DAYS = 180;
 
 async function main() {
   const confirmed = process.argv.includes('--confirm');
+  const restart = process.argv.includes('--restart');
 
   const adminPool = await getPool('ADMIN');
   const dwhPool = await getPool('DWH');
@@ -69,38 +128,80 @@ async function main() {
     return;
   }
 
-  console.log(`Job "${job.Name}" (Id ${job.Id}) — đang trích xuất TOÀN BỘ dữ liệu VIEW nguồn (bỏ qua chặn-đầu-tháng, scanFrom=EPOCH)...`);
+  console.log(`Job "${job.Name}" (Id ${job.Id}) — đang trích xuất dữ liệu VIEW nguồn theo từng cửa sổ ${CHUNK_DAYS} ngày, mỗi cửa sổ theo lô ${BATCH_SIZE} dòng (bỏ qua chặn-đầu-tháng, scanFrom=EPOCH)...`);
 
   // requestTimeout: undefined — DÙNG mặc định DÀI của adapter (10 phút, xem
   // etl/lib/dbAdapters/mssql.js:DEFAULT_REQUEST_TIMEOUT_MS), ĐÚNG quy ước
   // jobs/runSync.js:requestTimeoutFor() áp dụng cho MỌI lượt quét KHÔNG
-  // nhỏ/incremental (ở đây là quét TOÀN BỘ VIEW, scanFrom=EPOCH, không
-  // scanUntil) — SỬA theo review độc lập, timeout ngắn cố định (120000ms)
-  // ban đầu có thể làm script này TỰ TIMEOUT giữa đường trên VPN chập chờn
-  // (xem lịch sử bản 8.86), khiến KHÔNG ghi được dòng nào dù VIEW trả về
-  // đúng.
+  // nhỏ/incremental.
   const connection = await getConnection(job.DataSourceId, { requestTimeout: undefined });
-  const { rows, ...meta } = await extractTable(connection, job, EPOCH, null, null);
-  console.log(`   VIEW trả về ${rows.length} dòng.`);
 
-  if (rows.length === 0) {
+  let totalRows = 0;
+  let totalInserted = 0;
+  let totalUpdated = 0;
+
+  try {
+    const now = new Date();
+    const checkpoint = restart ? null : readCheckpoint();
+    let windowStart = checkpoint || EPOCH;
+    if (checkpoint) {
+      console.log(`   Tìm thấy checkpoint từ lần chạy trước — tiếp tục từ ${windowStart.toISOString().slice(0, 10)} (bỏ qua các cửa sổ đã xong). Truyền --restart nếu muốn quét lại từ đầu.`);
+    }
+
+    while (windowStart.getTime() < now.getTime()) {
+      const windowEnd = addDays(windowStart, CHUNK_DAYS);
+      let offset = 0;
+
+      for (;;) {
+        const { rows, ...meta } = await extractTable(connection, job, windowStart, { offset, limit: BATCH_SIZE }, windowEnd);
+        if (rows.length === 0) break;
+
+        const transformed = rows.map(r => transformRow(job, meta, r));
+
+        if (!confirmed) {
+          const sample = transformed.slice(0, 3).map(r => ({ entityCode: r.entityCode, eventDate: r.eventDate, maChuongTrinh: r.dimensions.MaChuongTrinh, ngayBatDau: r.dimensions.NgayBatDau, ngayKetThuc: r.dimensions.NgayKetThuc }));
+          console.log(`   Lô đầu (cửa sổ ${windowStart.toISOString().slice(0, 10)} → ${windowEnd.toISOString().slice(0, 10)}): ${rows.length} dòng. Mẫu 3 dòng đầu:`, JSON.stringify(sample, null, 2));
+          console.log('\n(Chưa ghi gì cả — đây CHỈ xem trước lô đầu của cửa sổ đầu tiên, KHÔNG đọc hết toàn bộ lịch sử để tránh tốn bộ nhớ. Truyền --confirm để thực sự chạy hết toàn bộ + ghi vào dwh.ReportFacts.)');
+          process.exit(0);
+          return;
+        }
+
+        const result = await upsertReportFacts(dwhPool, transformed, { keepHistory: !!job.KeepHistory });
+        totalRows += rows.length;
+        totalInserted += result.inserted;
+        totalUpdated += result.updated;
+        console.log(`   ... đã xử lý ${totalRows} dòng (${totalInserted} mới, ${totalUpdated} cập nhật) — đang ở cửa sổ ${windowStart.toISOString().slice(0, 10)} → ${windowEnd.toISOString().slice(0, 10)}`);
+
+        if (rows.length < BATCH_SIZE) break; // lô cuối CỦA CỬA SỔ NÀY (ít hơn BATCH_SIZE) — sang cửa sổ tiếp theo
+        offset += BATCH_SIZE;
+      }
+
+      // Cửa sổ NÀY đã xong (mọi lô của nó đã ghi) — lưu checkpoint TRƯỚC
+      // KHI sang cửa sổ tiếp theo, để lỗi (vd mạng VPN chập chờn) ở cửa sổ
+      // SAU chỉ phải quét lại ĐÚNG 1 cửa sổ dở dang đó, không phải lại từ
+      // 1970 (xem chú thích CHECKPOINT đầu file).
+      if (confirmed) writeCheckpoint(windowEnd);
+      windowStart = windowEnd;
+    }
+  } catch (err) {
+    console.error(`⛔ Lỗi giữa chừng (đã xử lý ĐƯỢC ${totalRows} dòng — ${totalInserted} mới, ${totalUpdated} cập nhật — TRƯỚC KHI lỗi xảy ra): ${err.message}`);
+    console.error('Chạy lại script này (--confirm, giữ nguyên) để tiếp tục — đã lưu checkpoint, CHỈ phải quét lại ĐÚNG 1 cửa sổ đang dở dang lúc lỗi, KHÔNG quét lại từ đầu.');
+    process.exit(1);
+    return;
+  }
+
+  // Xong TOÀN BỘ (vòng lặp kết thúc tự nhiên, không qua catch ở trên) —
+  // xoá checkpoint, không còn gì để resume cho lần chạy SAU (nếu có, vd
+  // backfill lại do nghi ngờ thiếu sót, nên quét lại từ đầu).
+  clearCheckpoint();
+
+  if (totalRows === 0) {
     console.log('ℹ️  VIEW không trả về dòng nào — kiểm tra lại VIEW nguồn/kết nối trước khi kết luận có lỗi.');
     process.exit(0);
     return;
   }
 
-  const transformed = rows.map(r => transformRow(job, meta, r));
-
-  if (!confirmed) {
-    const sample = transformed.slice(0, 3).map(r => ({ entityCode: r.entityCode, eventDate: r.eventDate, maChuongTrinh: r.dimensions.MaChuongTrinh, ngayBatDau: r.dimensions.NgayBatDau, ngayKetThuc: r.dimensions.NgayKetThuc }));
-    console.log('   Mẫu 3 dòng đầu:', JSON.stringify(sample, null, 2));
-    console.log('\n(Chưa ghi gì cả — đây là xem trước. Truyền --confirm để thực sự ghi vào dwh.ReportFacts.)');
-    process.exit(0);
-    return;
-  }
-
-  const result = await upsertReportFacts(dwhPool, transformed, { keepHistory: !!job.KeepHistory });
-  console.log(`✅ Đã ghi xong — ${result.inserted} dòng mới, ${result.updated} dòng cập nhật (tổng ${transformed.length} dòng xử lý).`);
+  console.log(`✅ Đã ghi xong — ${totalInserted} dòng mới, ${totalUpdated} dòng cập nhật (tổng ${totalRows} dòng xử lý).`);
   console.log('\nKHÔNG đụng etl.SyncState của job "Live" — job vẫn tiếp tục đồng bộ bình thường mỗi 15 phút (cửa sổ RescanLookbackDays=45) cho dữ liệu GẦN ĐÂY. Mở lại báo cáo Push Sale (sheet "Theo mã hàng") — cột "Bán khuyến mại" ở M-1/Y-1 phải ra số, không còn trống nữa.');
   process.exit(0);
 }
