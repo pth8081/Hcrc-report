@@ -1,4 +1,4 @@
-// routes/aiReport.js — "Báo cáo AI": hỏi đáp tự do bằng AI trên Data
+// routes/aiReport.js — "Hỏi đáp AI": hỏi đáp tự do bằng AI trên Data
 // Warehouse (khung ban đầu, bản mới — xem lib/aiReportAgent.js cho phần
 // gọi Claude API/tool-calling). Phân quyền XEM trang qua MenuItem
 // 'ai-report' (app.RoleMenuAccess, giống mọi trang khác) + phạm vi Domain

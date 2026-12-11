@@ -763,7 +763,7 @@ table.matrix tbody tr:nth-child(even) td.on { background: #dcefe4; }
 .legend-box { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; }
 .legend-box--on { background: #e8f6ee; }
 
-/* "Báo cáo AI" (bản mới, khung ban đầu) — modules/ai-report/AiReportPage.jsx */
+/* "Hỏi đáp AI" (bản mới, khung ban đầu) — modules/ai-report/AiReportPage.jsx */
 .ai-chat { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
 .ai-chat__history { display: flex; flex-direction: column; gap: 16px; min-height: 120px; }
 .ai-chat__empty { color: var(--ink-soft); font-size: 13.5px; font-style: italic; padding: 10px 0; }

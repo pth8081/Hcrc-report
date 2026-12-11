@@ -1,4 +1,4 @@
-// modules/ai-report/AiReportPage.jsx — "Báo cáo AI" (khung ban đầu, bản
+// modules/ai-report/AiReportPage.jsx — "Hỏi đáp AI" (khung ban đầu, bản
 // mới — theo yêu cầu người dùng "xây dựng bộ khung này và học dần",
 // 11/12/2026). Hỏi đáp tự do bằng AI (Claude API) trên Data Warehouse —
 // xem rp-server/routes/aiReport.js + lib/aiReportAgent.js. Phạm vi domain
@@ -36,7 +36,7 @@ export default function AiReportPage() {
     <div className="page">
       <div className="page-header">
         <div>
-          <h1>🤖 Báo cáo AI</h1>
+          <h1>🤖 Hỏi đáp AI</h1>
           <p>
             Hỏi đáp tự do bằng số liệu đã có trong Data Warehouse — chỉ trả lời trong đúng phạm vi Domain bạn
             đã được cấp quyền ở mục "Báo cáo tự do" (Hệ thống → Phân quyền). Đang ở giai đoạn khung ban đầu —

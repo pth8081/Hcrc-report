@@ -578,14 +578,15 @@ vẫn để lại đúng khoảng trống đã phát hiện ở bản 12.52 (3 t
 từng hoàn toàn không giải thích gì, và nhiều file `bc-*.md` chỉ giải
 thích kỹ thuật cho dev, không có đoạn dễ hiểu cho người xem báo cáo).
 
-## Mọi domain/báo cáo mới hoặc phát hiện nghiệp vụ mới ĐỀU PHẢI "training" cho "Báo cáo AI"
+## Mọi domain/báo cáo mới hoặc phát hiện nghiệp vụ mới ĐỀU PHẢI "training" cho "Hỏi đáp AI"
 
-**Theo yêu cầu người dùng (bản 12.58, sau khi "Báo cáo AI" được xây khung
-đầu tiên)** — nguyên văn: *"Bạn nhớ training cho con AI này tất cả những
+**Theo yêu cầu người dùng (bản 12.58, sau khi "Hỏi đáp AI" — lúc đó còn
+tên "Báo cáo AI", đổi tên hiển thị ở bản 12.60 — được xây khung đầu
+tiên)** — nguyên văn: *"Bạn nhớ training cho con AI này tất cả những
 điều bạn đã làm nhé. Và tất cả những update sau này đều phải training cho
 nó."*
 
-"Báo cáo AI" (`rp-server/lib/aiReportAgent.js`) đọc kiến thức nghiệp vụ
+"Hỏi đáp AI" (`rp-server/lib/aiReportAgent.js`) đọc kiến thức nghiệp vụ
 qua `rp-server/lib/aiReportKnowledge.js:DOMAIN_DOCS` — bảng ánh xạ
 domain → (các) file `bc-*.md`/tài liệu báo cáo đã có sẵn (đọc THẲNG nội
 dung file đó lúc trả lời, KHÔNG chép lại nội dung vào nơi khác — tránh 2
@@ -599,17 +600,17 @@ nguồn sự thật lệch nhau). Vì vậy:
 2. **Mọi domain MỚI có dữ liệu KHÁCH HÀNG CÁ NHÂN** (tên/SĐT/mã thẻ/mã
    khách hàng cụ thể — xem danh sách field đã xác nhận ở chú thích
    `PII_EXCLUDED_DOMAINS`) — PHẢI thêm NGAY vào `PII_EXCLUDED_DOMAINS`
-   (CÙNG file) — "Báo cáo AI" chặn domain này ở TẦNG THỰC THI tool
+   (CÙNG file) — "Hỏi đáp AI" chặn domain này ở TẦNG THỰC THI tool
    (`assertDomainAllowed()`), KHÔNG BAO GIỜ gửi dữ liệu khách hàng cá nhân
    ra Claude API, DÙ admin lỡ cấp quyền "Báo cáo tự do" cho domain đó vì
    mục đích khác.
 3. **Mọi phát hiện nghiệp vụ mới** (quy tắc tính, giới hạn dữ liệu, lưu ý
    dễ hiểu nhầm — đúng loại nội dung đã ghi trong các file `bc-*.md`) —
    cập nhật đúng vào file `bc-*.md` tương ứng NHƯ BÌNH THƯỜNG (quy định đã
-   có từ đầu file này) — "Báo cáo AI" tự động "biết" theo vì đọc thẳng
+   có từ đầu file này) — "Hỏi đáp AI" tự động "biết" theo vì đọc thẳng
    file đó, KHÔNG cần sửa thêm ở đâu khác.
 
-**Lý do**: tránh "Báo cáo AI" trả lời SAI/THIẾU bối cảnh nghiệp vụ dù số
+**Lý do**: tránh "Hỏi đáp AI" trả lời SAI/THIẾU bối cảnh nghiệp vụ dù số
 liệu kỹ thuật đúng (vd không biết "B2B trong lẻ" cần ngưỡng riêng từng mã
 hàng, không biết 1 cột đang cố ý để trống vì chờ điều kiện xác nhận...) —
 và tránh rò rỉ dữ liệu khách hàng cá nhân ra dịch vụ AI bên ngoài một cách

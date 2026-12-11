@@ -1,4 +1,4 @@
-# Tính năng "Báo cáo AI" — khung ban đầu
+# Tính năng "Hỏi đáp AI" — khung ban đầu
 
 **Trạng thái: khung ban đầu (Giai đoạn 1/MVP), xây dần theo yêu cầu người
 dùng ("xây dựng bộ khung này và học dần", 11/12/2026).** Tài liệu này mô tả
@@ -6,9 +6,15 @@ kiến trúc đã triển khai + các giai đoạn mở rộng dự kiến — K
 cáo thường (không có `ReportId`/`app.ReportCatalog`, xem lý do ở mục
 "Vì sao không dùng app.ReportCatalog" bên dưới).
 
+**Đổi tên hiển thị (bản 12.60)**: ban đầu (bản 12.58) tên hiển thị trên
+menu là "Báo cáo AI" — theo yêu cầu người dùng, đổi thành "Hỏi đáp AI" (rõ
+hơn: đây là hỏi đáp tự do bằng ngôn ngữ tự nhiên, không phải chọn nhanh 1
+báo cáo có sẵn). Mã menu (`Code = 'ai-report'`), đường dẫn (`/ai-report`)
+và tên file code giữ nguyên — chỉ đổi chữ hiển thị (`Label`).
+
 ## 1. Tính năng này làm gì
 
-Trang "Báo cáo AI" (menu `ai-report`) cho người dùng hỏi đáp TỰ DO bằng
+Trang "Hỏi đáp AI" (menu `ai-report`) cho người dùng hỏi đáp TỰ DO bằng
 tiếng Việt về số liệu kinh doanh đã có sẵn trong Data Warehouse (doanh thu,
 giao dịch, tồn kho, khuyến mãi, nhập hàng...) — thay vì phải chọn đúng 1
 báo cáo định sẵn cột/bộ lọc như các báo cáo khác.
@@ -49,15 +55,15 @@ tự do", `routes/adhocReports.js`) — đã có sẵn: whitelist field/domain
 5. **Gán quyền Domain** cho đúng vai trò đó ở mục **"Báo cáo tự do"** (CÙNG
    1 chỗ phân quyền đã dùng cho `routes/adhocReports.js`) — AI CHỈ trả lời
    được trong đúng các domain đã gán ở đây, KHÔNG có bảng phân quyền domain
-   riêng cho "Báo cáo AI". Vai trò chưa có quyền Domain nào → vào trang vẫn
+   riêng cho "Hỏi đáp AI". Vai trò chưa có quyền Domain nào → vào trang vẫn
    được nhưng mọi câu hỏi đều báo lỗi "chưa được cấp quyền truy vấn Domain
    nào". **NGOẠI LỆ** — domain có dữ liệu khách hàng cá nhân (xem mục 5
-   bên dưới) LUÔN bị chặn ở "Báo cáo AI" dù có gán quyền "Báo cáo tự do"
+   bên dưới) LUÔN bị chặn ở "Hỏi đáp AI" dù có gán quyền "Báo cáo tự do"
    cho domain đó hay không.
 
 ## 4. Cách kiểm tra sau khi triển khai
 
-1. Đăng nhập tài khoản đã gán đủ quyền (bước 4+5), vào menu "Báo cáo AI".
+1. Đăng nhập tài khoản đã gán đủ quyền (bước 4+5), vào menu "Hỏi đáp AI".
 2. Hỏi 1 câu đơn giản về domain đã gán quyền (vd "Doanh thu ngành hàng ...
    tuần này là bao nhiêu?") — câu trả lời phải có số liệu + dòng "Nguồn:
    domain ... · từ ngày – đến ngày".
@@ -84,7 +90,7 @@ tự do", `routes/adhocReports.js`) — đã có sẵn: whitelist field/domain
   thị/mã hàng/số liệu kinh doanh".
 - **Domain MỚI có dữ liệu khách hàng cá nhân PHẢI thêm vào
   `PII_EXCLUDED_DOMAINS` NGAY khi tạo** — xem quy định ở CLAUDE.md mục
-  "Mọi domain/báo cáo mới... đều phải training cho Báo cáo AI".
+  "Mọi domain/báo cáo mới... đều phải training cho Hỏi đáp AI".
 - Mọi câu hỏi/câu trả lời được ghi vào `app.AiReportLog` để tra lại khi
   nghi ngờ AI trả lời sai.
 
@@ -104,7 +110,7 @@ quy định bắt buộc bổ sung ở CLAUDE.md.
 ## 6. Vì sao không dùng app.ReportCatalog
 
 Mọi báo cáo khác đăng ký qua `app.ReportCatalog` (1 `ReportId`, cột/bộ lọc
-cố định trong `DefinitionJson`, chạy qua `routes/reports.js`). "Báo cáo AI"
+cố định trong `DefinitionJson`, chạy qua `routes/reports.js`). "Hỏi đáp AI"
 không có cột/bộ lọc cố định (hội thoại tự do, nhiều lượt) — không khớp mô
 hình đó. Thay vào đó chỉ cần 1 `MenuItem` riêng (`ai-report`) để tái dùng
 NGUYÊN hệ thống phân quyền hiện có (`app.RoleMenuAccess`) — giống cách các

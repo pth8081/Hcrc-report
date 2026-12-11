@@ -1288,7 +1288,13 @@ IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'huong-dan')
 -- req.userContext.domains của người hỏi (app.RoleDomainAccess) — KHÔNG
 -- thêm bảng phân quyền domain riêng, dùng lại của "Báo cáo tự do".
 IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'ai-report')
-    INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('ai-report', NULL, N'Báo cáo AI', '/ai-report', 9);
+    INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('ai-report', NULL, N'Hỏi đáp AI', '/ai-report', 9);
+GO
+-- Đổi tên hiển thị (bản 12.60, theo yêu cầu người dùng) — UPDATE riêng cho
+-- các bản cài đặt ĐÃ CÓ sẵn dòng này từ bản 12.58 (INSERT ở trên chỉ chạy
+-- lần đầu, không tự đổi lại Label đã có). Code/Path giữ nguyên 'ai-report'
+-- — không đổi, tránh ảnh hưởng quyền đã gán theo Code cũ.
+UPDATE app.MenuItems SET Label = N'Hỏi đáp AI' WHERE Code = 'ai-report' AND Label = N'Báo cáo AI';
 GO
 
 -- app.AiReportLog — ghi lại MỖI câu hỏi/trả lời của "Báo cáo AI" (câu hỏi,

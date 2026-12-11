@@ -1,4 +1,4 @@
-// lib/aiReportAgent.js — "Báo cáo AI": khung ban đầu cho tính năng hỏi đáp
+// lib/aiReportAgent.js — "Hỏi đáp AI": khung ban đầu cho tính năng hỏi đáp
 // tự do bằng AI trên Data Warehouse (theo yêu cầu người dùng — "xây dựng
 // bộ khung này và học dần", 11/12/2026). KHÔNG để AI tự viết SQL — AI CHỈ
 // được gọi 3 "tool" dùng lại NGUYÊN logic đã kiểm chứng của
@@ -9,7 +9,7 @@
 // PHÂN QUYỀN — tái dùng NGUYÊN `req.userContext.domains` (app.RoleDomainAccess,
 // xem routes/adhocReports.js) — AI chỉ được truy vấn ĐÚNG domain người hỏi
 // đã được admin cấp quyền "Báo cáo tự do", KHÔNG có bảng phân quyền domain
-// riêng cho "Báo cáo AI". `allowedDomains` (tham số bắt buộc của askAi())
+// riêng cho "Hỏi đáp AI". `allowedDomains` (tham số bắt buộc của askAi())
 // PHẢI là 1 Set do route tự tính (KHÔNG tin client gửi lên) — mọi lệnh gọi
 // tool đều re-check domain nằm trong Set này TRƯỚC khi chạm tới
 // adhocReportEngine.js (phòng thủ chiều sâu — adhocReportEngine.js tự nó
@@ -110,7 +110,7 @@ const TOOLS = [
 // assertDomainAllowed — SỬA (bản mới, theo yêu cầu người dùng "training
 // cho AI") — thêm chặn PII_EXCLUDED_DOMAINS TRƯỚC CẢ allowedDomains, phòng
 // thủ chiều sâu: domain có dữ liệu khách hàng cá nhân (tên/SĐT/mã thẻ)
-// KHÔNG BAO GIỜ cho Báo cáo AI truy vấn DÙ admin đã lỡ cấp quyền "Báo cáo
+// KHÔNG BAO GIỜ cho Hỏi đáp AI truy vấn DÙ admin đã lỡ cấp quyền "Báo cáo
 // tự do" cho domain đó vì mục đích KHÁC (không liên quan tính năng này) —
 // xem chú thích đầy đủ ở lib/aiReportKnowledge.js:PII_EXCLUDED_DOMAINS.
 function assertDomainAllowed(domain, allowedDomains) {
@@ -118,7 +118,7 @@ function assertDomainAllowed(domain, allowedDomains) {
     // SỬA theo review độc lập — KHÔNG gợi ý cố định "Chân dung khách hàng"
     // (domain `banbuon_chitiet` không liên quan báo cáo đó) — chỉ nói
     // chung dùng báo cáo THƯỜNG tương ứng, tránh chỉ sai hướng.
-    const err = new Error(`Domain "${domain}" có dữ liệu khách hàng cá nhân — Báo cáo AI không được phép truy vấn domain này (gửi dữ liệu ra ngoài qua Claude API), bất kể quyền "Báo cáo tự do" đã gán. Dùng đúng báo cáo thường tương ứng (xem menu "Báo cáo") cho nhu cầu này.`);
+    const err = new Error(`Domain "${domain}" có dữ liệu khách hàng cá nhân — Hỏi đáp AI không được phép truy vấn domain này (gửi dữ liệu ra ngoài qua Claude API), bất kể quyền "Báo cáo tự do" đã gán. Dùng đúng báo cáo thường tương ứng (xem menu "Báo cáo") cho nhu cầu này.`);
     err.status = 403;
     throw err;
   }
@@ -163,7 +163,7 @@ function extractText(content) {
 async function callClaude(messages) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    throw new Error('Thiếu ANTHROPIC_API_KEY trong .env của rp-server — xem hướng dẫn triển khai "Báo cáo AI".');
+    throw new Error('Thiếu ANTHROPIC_API_KEY trong .env của rp-server — xem hướng dẫn triển khai "Hỏi đáp AI".');
   }
   let res;
   try {

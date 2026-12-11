@@ -52,6 +52,24 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.60 — Đổi tên hiển thị "Báo cáo AI" → "Hỏi đáp AI"
+
+**Theo yêu cầu người dùng** — tên "Báo cáo AI" dễ gây hiểu nhầm là 1 phím
+tắt tới 1 báo cáo quen thuộc, trong khi tính năng thực chất là hỏi đáp tự
+do bằng ngôn ngữ tự nhiên (không chọn cột/bộ lọc cố định như mọi báo cáo
+khác). Chỉ đổi CHỮ HIỂN THỊ (`MenuItem.Label`, tiêu đề trang, thông báo
+lỗi hiển thị cho người dùng) — giữ nguyên mã menu (`Code = 'ai-report'`),
+đường dẫn (`/ai-report`), tên file code — không ảnh hưởng quyền đã gán.
+
+Tiện thể sửa 1 lỗi nhỏ phát hiện khi rà soát: comment trong
+`rp-server/.env.example` vẫn ghi model mặc định là `claude-sonnet-5-5`
+(tên cũ, đã sửa ở bản 12.58) — cập nhật đúng `claude-sonnet-5` cho khớp
+hằng số `DEFAULT_MODEL` thật trong code.
+
+Review độc lập (/code-review, high): không phát hiện lỗi nào — diff chỉ
+đổi chuỗi hiển thị, không có logic nào đọc giá trị `Label` để quyết định
+hành vi (routing/phân quyền đều dựa vào `Code`/`Path`, giữ nguyên).
+
 ## 12.59 — "Báo cáo AI": chặn PII cứng + "training" tự động từ tài liệu bc-*.md
 
 **Theo yêu cầu người dùng** — nguyên văn: *"Bạn nhớ training cho con AI

@@ -14,6 +14,30 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.60 — Đổi tên hiển thị "Báo cáo AI" → "Hỏi đáp AI"
+
+**Bối cảnh**: xem VERSION.md mục 12.60. CÓ 1 câu `UPDATE` trên CSDL `HCRC_RP`
+để đổi lại `Label` cho các bản ĐÃ chạy schema.sql của bản 12.58 trước đó
+(nếu cài MỚI hoàn toàn thì INSERT đã dùng luôn tên mới, không cần bước
+này). KHÔNG đổi biến `.env` (chỉ sửa comment, không bắt buộc), KHÔNG cần
+build lại gì thêm ngoài build frontend thường.
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` (chỉ chạy câu `UPDATE
+   app.MenuItems SET Label = N'Hỏi đáp AI' WHERE Code = 'ai-report' AND
+   Label = N'Báo cáo AI'` — an toàn chạy lại nhiều lần, không ảnh hưởng gì
+   nếu trước đó chưa từng chạy bản 12.58).
+2. `git pull origin main`.
+3. `cd rp-user && npm run build` (đổi tiêu đề trang — cần build lại
+   frontend).
+4. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: vào menu bên trái — mục trước đây tên "Báo cáo
+AI" giờ hiện "Hỏi đáp AI"; vào trang đó tiêu đề cũng đổi thành "🤖 Hỏi đáp
+AI". Chức năng hỏi đáp không đổi gì khác.
+
+---
+
 ## 12.59 — "Báo cáo AI": chặn PII cứng + "training" tự động từ bc-*.md
 
 **Bối cảnh**: xem VERSION.md mục 12.59. CHỈ sửa code backend

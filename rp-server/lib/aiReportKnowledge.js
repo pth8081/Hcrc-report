@@ -1,11 +1,11 @@
-// lib/aiReportKnowledge.js — "Kiến thức nghiệp vụ" cho Báo cáo AI (bản
+// lib/aiReportKnowledge.js — "Kiến thức nghiệp vụ" cho Hỏi đáp AI (bản
 // mới, theo yêu cầu người dùng — "training cho con AI này tất cả những
 // điều bạn đã làm... tất cả những update sau này đều phải training cho
 // nó"). KHÔNG chép lại nội dung các file bc-*.md vào đây (sẽ lệch dần,
 // phải sửa 2 nơi mỗi lần cập nhật báo cáo) — CHỈ giữ 1 BẢNG ÁNH XẠ domain
 // -> (các) file tài liệu `.md` đã có sẵn ở gốc repo (vốn ĐÃ BẮT BUỘC phải
 // cập nhật mỗi khi sửa báo cáo, theo đúng quy định đầu CLAUDE.md) — đọc
-// THẲNG nội dung file đó lúc cần, Báo cáo AI LUÔN "biết" đúng những gì tài
+// THẲNG nội dung file đó lúc cần, Hỏi đáp AI LUÔN "biết" đúng những gì tài
 // liệu báo cáo thường đang ghi, không có 2 nguồn sự thật lệch nhau.
 //
 // ⚠️ CẬP NHẬT FILE NÀY LÀ BẮT BUỘC mỗi khi: (1) thêm domain MỚI có file
@@ -24,7 +24,7 @@ const REPO_ROOT = path.join(__dirname, '..', '..');
 // có thể xuất hiện ở NHIỀU file (dùng chung cho nhiều báo cáo) — đọc gộp
 // TẤT CẢ, ưu tiên file đầu tiên nếu cần cắt bớt (xem MAX_KNOWLEDGE_CHARS).
 // Xây dựng bằng cách rà soát toàn bộ bc-*.md hiện có (11/12/2026) — domain
-// MỚI sau này nếu không thêm vào đây, Báo cáo AI vẫn TRUY VẤN được số liệu
+// MỚI sau này nếu không thêm vào đây, Hỏi đáp AI vẫn TRUY VẤN được số liệu
 // bình thường (xem_truong_du_lieu/truy_van_tong_hop không phụ thuộc bảng
 // này), chỉ là KHÔNG có phần giải thích nghiệp vụ kèm theo — admin PHẢI bổ
 // sung sớm nhất có thể để câu trả lời AI đúng ý nghĩa nghiệp vụ, không chỉ
@@ -59,7 +59,7 @@ const DOMAIN_DOCS = {
 };
 
 // PII_EXCLUDED_DOMAINS — domain có dữ liệu KHÁCH HÀNG CÁ NHÂN (tên/SĐT/mã
-// thẻ/mã khách hàng cụ thể) — KHÔNG BAO GIỜ cho Báo cáo AI truy vấn, DÙ
+// thẻ/mã khách hàng cụ thể) — KHÔNG BAO GIỜ cho Hỏi đáp AI truy vấn, DÙ
 // admin đã lỡ cấp quyền "Báo cáo tự do" cho domain này vì mục đích KHÁC
 // (vd xuất báo cáo nội bộ) — theo đúng quyết định người dùng đã xác nhận
 // (11/12/2026): "chỉ che thông tin KHÁCH HÀNG cá nhân (PII)... KHÔNG cần
