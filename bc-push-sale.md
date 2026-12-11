@@ -205,6 +205,33 @@ cần resync thủ công domain này (chạy lại job, không có script `resyn
 riêng — domain mới, dữ liệu KHÔNG nhạy cảm như 4 báo cáo "Doanh thu cuối
 ngày").
 
+**⚠️ SỰ CỐ THẬT ĐÃ GẶP — "Bán khuyến mại" LUÔN trống cho M-1/Y-1 (mọi mã
+hàng), dù "Bán thường" vẫn ra số đúng** (phát hiện 11/12/2026, qua file
+Excel thật của chiến dịch "TPTS L4 SÀI ĐỒNG 04.12-31.12") — NGUYÊN NHÂN:
+domain `khuyenmai_sku_diem` CHỈ có 1 job "Live" (ở trên), KHÔNG có job
+"Lịch sử (DSMART16_EOM)" đi kèm như mọi domain khác (vd `doanhthu_nganhhang`).
+`etl/lib/tableSyncEngine.js:computeScanFrom()` có 1 chặn CHUNG cho MỌI job
+"Live" (`RescanLookbackDays>0`, không bật `ExcludeCurrentMonth`) — KHÔNG
+BAO GIỜ cho phép quét lùi quá ĐẦU THÁNG HIỆN TẠI (giả định luôn có 1 job
+"Lịch sử" khác lo phần tháng trước) — domain này không có job đó, nên job
+"Live" KHÔNG BAO GIỜ đọc được 1 dòng `RDISCINF` nào có `FR_DATE` ở tháng
+trước trở về trước, dù reset watermark bao nhiêu lần. Bảng nguồn
+`dbo.RDISCINF` (DSMART16 — LIVE) được XÁC NHẬN vẫn giữ nguyên các chương
+trình đã hết hạn (không bị dọn/xoá), nên KHÔNG cần tạo VIEW/job Lịch sử
+(DSMART16_EOM) riêng — chỉ cần lấy lại lịch sử 1 LẦN DUY NHẤT trực tiếp từ
+VIEW `vw_KhuyenMaiSkuDiem` (DSMART16 Live). **Khắc phục**: chạy 1 lần duy
+nhất (xem đầy đủ trong chính file script):
+```
+cd etl && node scripts/backfillKhuyenMaiSkuDiemHistory.js           (xem trước, không ghi gì)
+cd etl && node scripts/backfillKhuyenMaiSkuDiemHistory.js --confirm (thực sự ghi)
+```
+Script này gọi thẳng `extractTable()`/`transformRow()` (đúng hàm job Live
+vẫn dùng) với mốc quét = EPOCH (bỏ qua chặn-đầu-tháng), lấy TOÀN BỘ dữ liệu
+VIEW đang có 1 lần, KHÔNG đụng `etl.SyncState` của job "Live" — job đó vẫn
+tiếp tục đồng bộ bình thường mỗi 15 phút cho dữ liệu gần đây sau đó. Chỉ
+cần chạy LẠI script này nếu sau này phát hiện vẫn thiếu 1 giai đoạn lịch sử
+khác (hiếm, vì script lấy toàn bộ VIEW không giới hạn ngày).
+
 **Cột "Mã ST" (bản 12.23)** — file Excel nhập chỉ tiêu có thêm 2 cột ở
 ĐẦU: "Mã ST" (BẮT BUỘC — chữ "All" hoặc 1 **Mã Điểm**/**mã kho (STK_ID)**
 thật đang BẬT trong "Ánh xạ Điểm - STK_ID", etl-admin) và "Tên ST áp dụng"
