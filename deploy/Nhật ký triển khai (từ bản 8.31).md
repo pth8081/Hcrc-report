@@ -14,6 +14,38 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.53 — Push Sale: sửa lỗi "Bán khuyến mại" luôn ra 0% — đổi nguồn sang RDISCINF
+
+**Bối cảnh**: xem VERSION.md mục 12.53. CÓ đổi schema CSDL (DWH) + CÓ VIEW
+mới trên DSMART16 — PHẢI làm ĐÚNG THỨ TỰ dưới đây, KHÔNG `git pull`/restart
+trước.
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. Chạy file sau trên **DSMART16** (SSMS) — DBA:
+   `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khuyến mại SKU theo
+   điểm (DSMART16).sql`. 3 câu `SELECT` kiểm tra ở cuối file phải CÓ dòng.
+2. Chạy `rp-db/schema.sql` trên CSDL chứa `dwh.ReportFacts` — thêm 3 cột
+   computed mới `NgayBatDau`/`NgayKetThuc`/`TrangThai` (an toàn chạy lại
+   nhiều lần).
+3. `git pull origin main`.
+4. `cd etl && node scripts/seedKhuyenMaiSkuDiemSync.js` — tạo job đồng bộ
+   domain mới `khuyenmai_sku_diem`.
+5. `pm2 restart hcrc-etl` (nạp job mới + `tableSyncEngine.js` không đổi
+   nhưng an toàn restart luôn).
+6. `pm2 restart hcrc-rp-server` (nạp `lib/pushSaleCore.js` đã sửa).
+
+**KHÔNG cần** chạy lại seed script báo cáo Push Sale, **KHÔNG cần** gán lại
+quyền xem — domain mới chỉ phục vụ nội bộ, không phải báo cáo riêng.
+
+**Kiểm tra sau deploy**: chờ job "Khuyến mại SKU theo điểm - Live
+(DSMART16)" chạy ít nhất 1 lượt (15 phút, xem etl-admin → Đồng bộ → Log).
+Mở báo cáo Push Sale, sheet "Theo mã hàng", cho 1 chiến dịch có mã hàng
+biết chắc đang khuyến mãi — cột "Bán khuyến mại" (M/M-1/Y-1) phải có số,
+không còn 100% "Bán thường" như trước.
+
+Domain cũ `thaydoigia_bankhuyenmai` vẫn còn trong hệ thống, không xoá, chỉ
+không còn được báo cáo này đọc nữa — không cần tắt/dọn gì thêm.
+
 ## 12.52 — etl-admin: giải thích rõ "Chỉ tiêu" đổ vào báo cáo nào + cột nào
 
 **Bối cảnh**: xem VERSION.md mục 12.52. CHỈ sửa frontend etl-admin — KHÔNG

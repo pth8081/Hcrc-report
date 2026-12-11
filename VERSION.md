@@ -52,6 +52,37 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.53 — Sửa lỗi THẬT: Push Sale "Bán khuyến mại" luôn ra 0% do giả định "KM" trong mô tả cải giá đã lỗi thời
+
+**Theo báo cáo người dùng** — *"Bạn kiểm tra tại sao các cột M-1 và Y-1 mà
+toàn bán thường, không có bán khuyến mại. Chắc chắn phải có khuyến mại như
+mã này."*
+
+Domain `thaydoigia_bankhuyenmai` (bản 11.67, lọc `RTPRPRG.DESCRIPT LIKE
+'%KM%'`) đã KHÔNG còn khớp dữ liệu thật kể từ 2024-03-29 — xác nhận qua
+điều tra SQL trực tiếp trên DSMART16 (bỏ qua ETL hoàn toàn): quy ước mô tả
+đợt cải giá ở nguồn DSMART đã đổi, không còn ghi chữ "KM" nữa — ĐÚNG cảnh
+báo "⚠️ GIẢ ĐỊNH CHƯA CHỐT TUYỆT ĐỐI" đã ghi sẵn trong VIEW từ lúc viết.
+ETL không hề lỗi — job vẫn chạy đúng mỗi 15 phút, chỉ là VIEW nguồn không
+còn trả về gì để đồng bộ.
+
+Người dùng tự xác định đúng nguồn THẬT của "chương trình khuyến mãi" là
+`dbo.RDISCINF` (bảng chương trình khuyến mãi có khoảng ngày hiệu lực
+`FR_DATE`/`TO_DATE` + phạm vi áp dụng theo điểm/vùng giá — hoàn toàn khác
+bảng cải giá `RTPRPRG`). Thêm domain MỚI `khuyenmai_sku_diem` (VIEW
+`vw_KhuyenMaiSkuDiem`, JOIN `vw_VungGiaTheoSieuThi` đã có sẵn để DÃN SẴN
+1 chương trình ra nhiều dòng theo từng siêu thị áp dụng), cho phép
+`fetchPromoDayCounts()` (`lib/pushSaleCore.js`) đếm đúng số ngày áp dụng
+khuyến mãi THEO KHOẢNG NGÀY HIỆU LỰC THẬT và THEO ĐÚNG PHẠM VI SIÊU THỊ
+của chiến dịch (trước đây áp dụng chung cả chuỗi, không lọc được). Domain
+cũ giữ nguyên, không xoá/không đụng.
+
+Review độc lập phát hiện 1 lỗi quan trọng trước khi merge: lọc
+`STATUS=1` ngay ở VIEW khiến 1 chương trình bị huỷ sau đó để lại dòng cũ
+SAI mãi mãi trong `dwh.ReportFacts` (vì ETL không bao giờ xoá dòng) — đã
+sửa bằng cách đồng bộ MỌI chương trình (bất kể trạng thái), lưu cột
+`TrangThai`, lọc lại đúng lúc ĐỌC thay vì lúc đồng bộ.
+
 ## 12.52 — etl-admin: giải thích rõ "Chỉ tiêu" đổ vào báo cáo nào + cột nào
 
 **Theo yêu cầu người dùng** — *"Bạn xem các chỉ tiêu trong ETL. Tôi muốn
