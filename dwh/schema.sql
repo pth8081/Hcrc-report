@@ -551,35 +551,43 @@ GO
 -- domain này cũng là "liệt kê theo khoảng ngày", lọc qua JSON_VALUE() sẽ
 -- lặp lại đúng lớp lỗi hiệu năng đã sửa ở MaNCC/MaHang.
 --
--- ⚠️ SỬA LỖI THẬT 2 LẦN LIÊN TIẾP (11/12/2026) — LẦN 1: dùng `TRY_CAST`
--- (khác `CAST` thường dùng ở MaHangHienThi/MaDiem/StkId) để AN TOÀN cho
--- 1 cột DÙNG CHUNG toàn bảng (domain khác có giá trị `$.NgayBatDau`
--- không phải ngày hợp lệ sẽ ra NULL thay vì lỗi cứng) — NHƯNG SQL Server
--- coi TRY_CAST là hàm KHÔNG XÁC ĐỊNH (non-deterministic), báo lỗi "Msg
--- 2729 ... cannot be used in an index ... because it is
--- non-deterministic" khi tạo INDEX. LẦN 2: THÊM `PERSISTED` tưởng lách
--- được — SAI, PERSISTED CHỈ cho phép với computed column deterministic,
--- báo tiếp "Msg 4936 ... cannot be persisted because the column is
--- non-deterministic" — PERSISTED KHÔNG PHẢI cách bỏ qua tính
--- non-deterministic như đã tưởng ban đầu.
--- SỬA ĐÚNG: quay lại `CAST` thường (deterministic + precise, giống
--- MaHangHienThi/MaDiem/StkId — INDEX được NGAY, KHÔNG cần PERSISTED).
--- Rủi ro "lỗi cứng nếu dữ liệu xấu" CHẤP NHẬN ĐƯỢC vì 2 khoá JSON
--- `NgayBatDau`/`NgayKetThuc` CHỈ do 2 domain MỚI của CHÍNH dự án này ghi
--- (`khuyenmai_sku_diem`/`chuong_trinh_khuyen_mai`, xem VIEW nguồn), luôn
--- qua `CAST(... AS DATE)` ở VIEW TRƯỚC khi ghi xuống — không phải dữ
--- liệu tự do; domain KHÁC không ghi khoá này, JSON_VALUE trả NULL (không
--- lỗi) như bình thường.
+-- ⚠️ SỬA LỖI THẬT 3 LẦN LIÊN TIẾP (11/12/2026) trước khi ra đúng nguyên
+-- nhân gốc — LẦN 1: dùng `TRY_CAST` (khác `CAST` thường dùng ở
+-- MaHangHienThi/MaDiem/StkId) — SQL Server coi TRY_CAST LUÔN LUÔN
+-- KHÔNG XÁC ĐỊNH (non-deterministic, không phụ thuộc kiểu đích), báo lỗi
+-- "Msg 2729 ... cannot be used in an index". LẦN 2: thêm `PERSISTED`
+-- tưởng lách được — SAI, PERSISTED CHỈ cho phép với computed column đã
+-- xác định SẴN, báo tiếp "Msg 4936 ... cannot be persisted because the
+-- column is non-deterministic". LẦN 3: quay lại `CAST` thường (bỏ
+-- PERSISTED) — VẪN báo "Msg 2729" y hệt lần 1 — NGUYÊN NHÂN THẬT (khác
+-- hẳn 2 lần trước): ép kiểu CHUỖI SANG DATE (CAST/CONVERT style ngầm
+-- định = 0) LUÔN không xác định vì KẾT QUẢ PHỤ THUỘC cài đặt
+-- DATEFORMAT/LANGUAGE của phiên kết nối (vd '01/02/2026' hiểu khác nhau
+-- tuỳ ngôn ngữ máy chủ) — ĐÂY LÀ LÝ DO THẬT, không liên quan gì tới
+-- TRY_CAST hay PERSISTED. KHÁC HẲN MaHangHienThi/MaDiem (ép sang
+-- NVARCHAR — không phụ thuộc định dạng, luôn xác định).
+-- SỬA ĐÚNG: `CONVERT(DATE, ..., 127)` — chỉ định RÕ style (KHÔNG nằm
+-- trong danh sách style "không xác định" 0/100/9/109 của SQL Server) nên
+-- deterministic + precise, index được NGAY, không cần PERSISTED. DÙNG
+-- STYLE 127 (ISO8601 CÓ giờ+'Z', vd "2026-12-11T00:00:00.000Z") — KHÔNG
+-- PHẢI 23 (chỉ "yyyy-mm-dd" thuần) — vì giá trị JSON THẬT ghi xuống là
+-- CẢ CHUỖI ISO ĐẦY ĐỦ: cột nguồn ở VIEW là kiểu DATE, nhưng driver mssql
+-- đọc về thành đối tượng JS `Date`, và `JSON.stringify()` (xem
+-- etl/lib/upsert.js, KHÔNG có replacer riêng) tự gọi `.toISOString()`
+-- cho MỌI `Date` — LUÔN ra dạng đầy đủ kèm giờ+`Z`, KHÔNG BAO GIỜ ra
+-- "yyyy-mm-dd" trần — dùng nhầm style 23 ở đây sẽ ném lỗi "Msg 241:
+-- Conversion failed when converting date ... from character string" vì
+-- chuỗi thật không khớp đúng khuôn style 23.
 IF COL_LENGTH('dwh.ReportFacts', 'NgayBatDau') IS NULL
 BEGIN
     ALTER TABLE dwh.ReportFacts
-      ADD NgayBatDau AS CAST(JSON_VALUE(Dimensions, '$.NgayBatDau') AS DATE);
+      ADD NgayBatDau AS CONVERT(DATE, JSON_VALUE(Dimensions, '$.NgayBatDau'), 127);
 END
 GO
 IF COL_LENGTH('dwh.ReportFacts', 'NgayKetThuc') IS NULL
 BEGIN
     ALTER TABLE dwh.ReportFacts
-      ADD NgayKetThuc AS CAST(JSON_VALUE(Dimensions, '$.NgayKetThuc') AS DATE);
+      ADD NgayKetThuc AS CONVERT(DATE, JSON_VALUE(Dimensions, '$.NgayKetThuc'), 127);
 END
 GO
 -- TrangThai (SỬA theo review độc lập — xem chú thích đầy đủ ở VIEW nguồn
