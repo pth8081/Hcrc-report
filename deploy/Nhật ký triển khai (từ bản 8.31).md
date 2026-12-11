@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.62 — SỬA LỖI THẬT: job "Đơn hàng SKU giá trị cao - Lịch sử" thiếu ChunkWindowDays (B2B trong lẻ M-1/Y-1 ra 0)
+
+**Bối cảnh**: xem VERSION.md mục 12.62. CHỈ sửa code (`etl`) — KHÔNG đổi
+schema CSDL. CÓ 1 bước BẮT BUỘC chạy script để áp dụng ngay cho job đã
+tồn tại trên production (job Id có thể khác 119 tuỳ server, script tự
+tìm theo tên).
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `cd etl && node scripts/seedDonHangSkuCaoGiaTriSync.js --with-history`
+   (idempotent — job đã có sẽ được **cập nhật** `ChunkWindowDays=7`,
+   KHÔNG tạo job trùng, KHÔNG đụng watermark/dữ liệu đã có).
+3. `pm2 restart hcrc-etl` (không bắt buộc — job đọc cấu hình mới ngay từ
+   CSDL ở lượt chạy kế tiếp, nhưng restart cho chắc + đồng bộ với code
+   mới vừa pull).
+
+**Kiểm tra sau deploy**: chạy lại câu lệnh kiểm tra `etl.SyncJobs` cho
+domain `donhang_sku_caogiatri` (đã gửi trong hội thoại) — cột
+`ChunkWindowDays` của job "Lịch sử (DSMART16_EOM)" phải ra **7** (không
+còn 0). Bấm "Chạy thử" job này ở etl-admin vài lần (hoặc đợi lịch 3h
+sáng) — `LastSyncedAt` phải TIẾN DẦN lên (không còn đứng yên ở
+1970-01-01). Sau vài lượt chạy (có thể cần nhiều lượt — mỗi lượt chỉ
+tiến 1 cửa sổ 7 ngày từ 1970, cần tới ~56 năm mới bắt kịp hiện tại — xem
+ghi chú VERSION.md), mở lại báo cáo "Doanh thu MTD theo kế hoạch" —
+B2B trong lẻ cột M-1/Y-1 phải bắt đầu ra số, không còn toàn 0 nữa.
+
+---
+
 ## 12.61 — Push Sale: đơn giản hoá công thức so sánh theo mẫu Excel người dùng gửi
 
 **Bối cảnh**: xem VERSION.md mục 12.61. CHỈ sửa code backend

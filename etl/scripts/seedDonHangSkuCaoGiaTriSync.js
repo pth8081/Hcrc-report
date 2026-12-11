@@ -76,6 +76,7 @@ async function upsertSyncJob(pool, job) {
       .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
       .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
       .input('strictClosingLag', sql.Bit, job.strictClosingLag ? 1 : 0)
+      .input('chunkWindowDays', sql.Int, job.chunkWindowDays || 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -84,7 +85,7 @@ async function upsertSyncJob(pool, job) {
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 1, IsActive = 1,
           RescanLookbackDays = @rescanLookbackDays, ExcludeCurrentMonth = @excludeCurrentMonth,
-          StrictClosingLag = @strictClosingLag
+          StrictClosingLag = @strictClosingLag, ChunkWindowDays = @chunkWindowDays
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -105,17 +106,18 @@ async function upsertSyncJob(pool, job) {
     .input('rescanLookbackDays', sql.Int, job.rescanLookbackDays || 0)
     .input('excludeCurrentMonth', sql.Bit, job.excludeCurrentMonth ? 1 : 0)
     .input('strictClosingLag', sql.Bit, job.strictClosingLag ? 1 : 0)
+    .input('chunkWindowDays', sql.Int, job.chunkWindowDays || 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
         DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, RescanLookbackDays,
-        ExcludeCurrentMonth, StrictClosingLag
+        ExcludeCurrentMonth, StrictClosingLag, ChunkWindowDays
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
         @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 1, @rescanLookbackDays,
-        @excludeCurrentMonth, @strictClosingLag
+        @excludeCurrentMonth, @strictClosingLag, @chunkWindowDays
       )
     `);
   const id = result.recordset[0].Id;
@@ -162,7 +164,20 @@ async function main() {
       // seedDoanhThuSkuNganhHangSync.js.
       // excludeCurrentMonth=true (bản mới) — job "Live" ở trên
       // (rescanLookbackDays=7) giờ lo phần tháng đang mở.
-      rescanLookbackDays: 40, excludeCurrentMonth: true
+      // chunkWindowDays=7 (SỬA LỖI THẬT production, bản mới — job này bị
+      // BỎ SÓT khi tạo, khác hẳn job "Lịch sử" tương đương của
+      // seedDoanhThuSkuNganhHangSync.js đã có ChunkWindowDays=7 từ trước)
+      // — xem chú thích đầy đủ ở etl/jobs/runSync.js:stillDeepInHistory.
+      // THIẾU cột này khiến job coi MỖI lượt chạy là 1 cửa sổ KHÔNG GIỚI
+      // HẠN TRÊN (quét thẳng từ watermark tới đầu tháng hiện tại, có thể
+      // là TOÀN BỘ hàng chục năm lịch sử) — watermark CHỈ tiến đúng bằng
+      // max(UpdatedAtColumn) THẬT SỰ tìm thấy trong dữ liệu nguồn của lượt
+      // chạy đó, nên nếu nguồn không có dữ liệu rải đều/liên tục (hoặc lượt
+      // chạy bị ngắt giữa chừng trước khi quét hết cửa sổ khổng lồ) thì
+      // watermark không tiến được đúng như kỳ vọng. ChunkWindowDays=7 giúp
+      // job tiến đều từng cửa sổ 7 ngày/lượt, mirror đúng domain
+      // doanhthu_sku_nganhhang.
+      rescanLookbackDays: 40, excludeCurrentMonth: true, chunkWindowDays: 7
     });
   }
 

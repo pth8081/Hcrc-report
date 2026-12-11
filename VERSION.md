@@ -52,6 +52,38 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.62 — SỬA LỖI THẬT: job "Đơn hàng SKU giá trị cao - Lịch sử (DSMART16_EOM)" thiếu ChunkWindowDays, watermark kẹt ở EPOCH (1970) — nguyên nhân B2B trong lẻ M-1/Y-1 ra 0
+
+**Phát hiện khi điều tra** (người dùng gửi ảnh chụp kết quả câu lệnh kiểm
+tra `etl.SyncJobs`/`etl.SyncState` cho job này) — watermark
+(`LastSyncedAt`) của job "Lịch sử" domain `donhang_sku_caogiatri" (nguồn
+B2B trong lẻ cho báo cáo "Doanh thu MTD theo kế hoạch") kẹt cứng ở
+**1970-01-01**, dù log cho thấy job vẫn báo "Xong" + ghi/cập nhật thành
+công hàng chục nghìn dòng mỗi lượt chạy.
+
+**Nguyên nhân**: `etl/scripts/seedDonHangSkuCaoGiaTriSync.js` (job được
+tạo ở bản 12.x khi xây tính năng B2B trong lẻ) **bị bỏ sót** cột
+`ChunkWindowDays` — khác hẳn job "Lịch sử" tương đương của domain
+`doanhthu_sku_nganhhang` (`seedDoanhThuSkuNganhHangSync.js`) đã có
+`ChunkWindowDays=7` từ trước (bản 12.46, sửa đúng lớp lỗi này cho domain
+kia). Thiếu cột này khiến `etl/jobs/runSync.js` coi MỌI lượt chạy là 1
+cửa sổ KHÔNG GIỚI HẠN TRÊN (`stillDeepInHistory` luôn `false` khi
+`ChunkWindowDays=0`) — job cố quét thẳng từ watermark (1970) tới đầu
+tháng hiện tại trong 1 lượt, thay vì chia nhỏ theo từng cửa sổ 7 ngày
+tiến đều như domain kia.
+
+**Sửa**: thêm `chunkWindowDays: 7` vào job "Lịch sử" trong
+`seedDonHangSkuCaoGiaTriSync.js` (mirror đúng domain
+`doanhthu_sku_nganhhang`, cùng tỷ lệ `RescanLookbackDays=40 >
+ChunkWindowDays=7` đã chứng minh chạy đúng trên production cho domain
+đó) + wire cột `ChunkWindowDays` qua cả 2 câu INSERT/UPDATE của hàm
+`upsertSyncJob()`.
+
+Review độc lập (/code-review, high): không phát hiện lỗi.
+
+**CHỈ sửa code (`etl`), KHÔNG đổi schema CSDL** (cột `ChunkWindowDays` đã
+có sẵn trên `etl.SyncJobs` từ bản 12.46).
+
 ## 12.61 — Push Sale "Theo mã hàng"/"Recap": đơn giản hoá công thức so sánh theo đúng mẫu Excel người dùng gửi
 
 **Theo yêu cầu người dùng** — gửi kèm 1 file Excel export thật từ chiến
