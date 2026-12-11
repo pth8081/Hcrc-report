@@ -1,19 +1,27 @@
 // scripts/seedThayDoiGiaBanKmReport.js — Tạo/CẬP NHẬT idempotent báo cáo
-// MỚI "BC thay đổi GBKM" (bc-thay-doi-gia-ban-km, SourceType='directDb',
+// "BC thay đổi GBKM" (bc-thay-doi-gia-ban-km, SourceType='directDb',
 // bản 11.67, theo yêu cầu người dùng — dựa trên sheet "BC thay đổi GBKM"
 // của file mẫu thật "Mẫu Báo Cáo PMH.xlsx") — xem "bc-thay-doi-gia-ban-km.md".
-// Mirror ĐÚNG mẫu `bc-thay-doi-gia-tu-thoi-diem`
-// (rp-server/scripts/seedThayDoiGiaReports.js) — CÙNG cột/bộ lọc, chỉ
-// khác domain (đã lọc sẵn "KM" ngay từ VIEW nguồn).
+//
+// ⚠️ THIẾT KẾ LẠI (bản mới, 12/12/2026) — CÙNG gốc sửa lỗi với Push Sale
+// (domain cũ `thaydoigia_bankhuyenmai` lọc `RTPRPRG.DESCRIPT LIKE '%KM%'`
+// đã KHÔNG còn khớp dữ liệu thật từ 2024-03-29, xem chú thích đầy đủ ở
+// "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Chương trình khuyến
+// mại (DSMART16).sql"). Domain MỚI `chuong_trinh_khuyen_mai` (nguồn
+// `dbo.RDISCINF` — bảng chương trình khuyến mãi THẬT) thay thế hoàn toàn
+// — KHÔNG còn mirror "Thay đổi giá từ thời điểm" nữa (2 nguồn/2 nghiệp vụ
+// khác hẳn nhau: đợt cải giá đơn lẻ vs. chương trình khuyến mãi có
+// khoảng ngày hiệu lực). KHÔNG CÒN cột "Giá cũ"/"Giá mới"/"Mô tả đợt"
+// (DBA xác nhận BỎ QUA `CHG_TYPE`/`CHG_VALUE` — không có bảng mã chính
+// thức để tra ý nghĩa, RDISCINF cũng không có cột mô tả tự do nào) — xem
+// "bc-thay-doi-gia-ban-km.md" mục 1 để hiểu đầy đủ.
 //
 // LƯU Ý QUAN TRỌNG — chạy script này KHÔNG đủ để báo cáo CÓ SỐ LIỆU:
-//   1. DBA chạy "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW BC thay
-//      đổi GBKM (DSMART16 trung tâm).sql".
-//   2. Chạy `node etl/scripts/seedThayDoiGiaBanKmSync.js` (tạo job đồng
-//      bộ).
+//   1. DBA chạy "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Chương
+//      trình khuyến mại (DSMART16).sql".
+//   2. Chạy `node etl/scripts/seedChuongTrinhKhuyenMaiSync.js` (tạo job
+//      đồng bộ).
 // Không làm đủ 2 bước trên, báo cáo luôn trả về rỗng (không lỗi).
-//
-// CHƯA gán quyền xem (Hệ thống → Phân quyền) — admin tự làm sau.
 //
 // Cách dùng:
 //   node scripts/seedThayDoiGiaBanKmReport.js [menuCode]
@@ -24,7 +32,7 @@ const REPORT_ID = 'bc-thay-doi-gia-ban-km';
 // Title ĐÚNG tên sheet trong file mẫu "Mẫu Báo Cáo PMH.xlsx" — theo yêu
 // cầu người dùng, KHÔNG đổi/diễn giải lại.
 const TITLE = 'BC thay đổi GBKM';
-const DOMAIN = 'thaydoigia_bankhuyenmai';
+const DOMAIN = 'chuong_trinh_khuyen_mai';
 
 function buildDefinition() {
   return {
@@ -32,43 +40,39 @@ function buildDefinition() {
     exportTitle: `${TITLE} ({ngayBaoCao})`,
     domain: DOMAIN,
     filters: [
-      // 'eventDate' = EventDate = MODI_DATE = "ngày cải giá" (ngày đợt
-      // giá được NHẬP/SỬA vào DSMART) — xem chú thích đầy đủ (lịch sử
-      // bản 11.91/11.92) ở "Thiết lập VIEW BC thay đổi GBKM (DSMART16
-      // trung tâm).sql"/seedThayDoiGiaReports.js.
-      { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày cải giá', quickPresets: true },
+      // 'eventDate' = EventDate = FR_DATE = "Ngày bắt đầu" (mirror đúng
+      // kỹ thuật DateColumn/UpdatedAtColumn đã dùng ở VIEW nguồn).
+      { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày bắt đầu CT', quickPresets: true },
+      // ngayKetThucRange (MỚI, thay 'ngayApDungRange'/'chiApDungTuongLai'
+      // cũ — domain mới có khoảng NGÀY HIỆU LỰC THẬT, không phải 1 "ngày
+      // áp dụng" đơn lẻ) — dùng `column` override lọc riêng NgayKetThuc,
+      // ĐỘC LẬP với 'eventDate' (NgayBatDau) ở trên.
+      { field: 'ngayKetThucRange', type: 'dateRange', label: 'Khoảng ngày kết thúc CT', column: 'NgayKetThuc' },
       { field: 'MaNganhHang', type: 'multiSelect', label: 'Ngành hàng', optionsSource: { domain: DOMAIN, valueField: 'MaNganhHang', labelField: 'TenNganhHang' } },
       { field: 'MaHangHienThi', type: 'multiSelect', label: 'Mã hàng', optionsSource: { domain: DOMAIN, valueField: 'MaHangHienThi', labelField: 'TenHang' } },
       { field: 'MaVungGia', type: 'multiSelect', label: 'Vùng giá', optionsSource: { domain: DOMAIN, valueField: 'MaVungGia' } },
-      // ngayApDungRange (MỚI, bản 11.92, theo yêu cầu người dùng — "BC
-      // thay đổi GBKM" cần lọc được CẢ ngày cải giá LẪN ngày áp dụng,
-      // khác "Thay đổi giá từ thời điểm" chỉ cần ngày cải giá) — bộ lọc
-      // khoảng ngày ĐỘC LẬP với 'eventDate' ở trên, dùng
-      // `filterDef.column` trỏ sang cột `NgayApDung` (ĐÃ CÓ SẴN trong
-      // VIEW, không đổi gì thêm — xem reportEngine.js:buildFilterConditions(),
-      // type 'dateRange' đã hỗ trợ sẵn `column` override). Chọn cái nào
-      // dùng cái đó, KHÔNG bắt buộc điền cả 2 cùng lúc.
-      { field: 'ngayApDungRange', type: 'dateRange', label: 'Khoảng ngày áp dụng', column: 'NgayApDung' },
-      // Mirror ĐÚNG bộ lọc "Chỉ hiện giá áp dụng trong tương lai" của
-      // "Thay đổi giá từ thời điểm" — CÙNG khái niệm NgayApDung ở tương lai.
+      // TrangThai (MỚI) — mặc định KHÔNG lọc gì (hiện CẢ chương trình đang
+      // áp dụng lẫn đã huỷ) — người xem tự chọn nếu chỉ muốn xem 1 loại.
       {
-        field: 'chiApDungTuongLai', type: 'onlyFutureDate', column: 'NgayApDung',
-        label: 'Chỉ hiện giá áp dụng trong tương lai',
-        hint: 'Tick để ẩn các đợt có Ngày áp dụng TRƯỚC hôm nay (đã áp dụng) — chỉ còn Ngày áp dụng từ hôm nay trở đi (gồm cả hôm nay).'
+        field: 'TrangThai', type: 'multiSelect', label: 'Trạng thái',
+        options: [
+          { value: '1', label: 'Đang áp dụng' },
+          { value: '0', label: 'Đã huỷ' }
+        ]
       }
     ],
     columns: [
       { key: 'stt', label: 'TT' },
-      { key: 'capNhatLuc', label: 'Lên lịch lúc', formula: 'CapNhatLuc' },
-      { key: 'ngayApDung', label: 'Ngày áp dụng', formula: 'NgayApDung' },
-      { key: 'maVungGia', label: 'Vùng giá', formula: 'MaVungGia' },
       { key: 'maHang', label: 'Mã hàng', formula: 'MaHangHienThi' },
       { key: 'tenHang', label: 'Tên hàng', formula: 'TenHang' },
       { key: 'tenNganhHang', label: 'Ngành hàng', formula: 'TenNganhHang' },
-      { key: 'giaCu', label: 'Giá cũ', formula: 'measures.GiaCu' },
-      { key: 'giaMoi', label: 'Giá mới', formula: 'measures.GiaMoi' },
-      { key: 'maDotThayDoi', label: 'Mã đợt', formula: 'MaDotThayDoi' },
-      { key: 'moTaDot', label: 'Mô tả đợt', formula: 'MoTaDot' }
+      { key: 'maVungGia', label: 'Vùng giá', formula: 'MaVungGia' },
+      // maDiemApDung — trống (NULL) = áp dụng CẢ vùng giá (xem VIEW nguồn).
+      { key: 'maDiemApDung', label: 'Điểm áp dụng (trống = cả vùng giá)', formula: 'MaDiemApDung' },
+      { key: 'ngayBatDau', label: 'Ngày bắt đầu', formula: 'NgayBatDau' },
+      { key: 'ngayKetThuc', label: 'Ngày kết thúc', formula: 'NgayKetThuc' },
+      { key: 'maChuongTrinh', label: 'Mã chương trình', formula: 'MaChuongTrinh' },
+      { key: 'trangThai', label: 'Trạng thái', formula: "IF(TrangThai == '1', 'Đang áp dụng', IF(TrangThai == '0', 'Đã huỷ', 'Không rõ'))" }
     ]
   };
 }
@@ -126,10 +130,13 @@ async function main() {
   await upsertReport(pool, menuItemId);
 
   console.log('');
-  console.log('✅ Xong. NHỚ: Vào Hệ thống → Phân quyền, gán quyền xem cho báo cáo');
-  console.log('   bc-thay-doi-gia-ban-km — mặc định KHÔNG ai xem được, kể cả admin.');
+  console.log('✅ Xong — báo cáo "BC thay đổi GBKM" đã chuyển sang domain mới');
+  console.log('   chuong_trinh_khuyen_mai.');
+  console.log('   KIỂM TRA LẠI quyền xem (Hệ thống → Phân quyền) — nếu chưa ai xem');
+  console.log('   được báo cáo này, gán quyền cho đúng vai trò cần dùng (không giả');
+  console.log('   định đã gán sẵn từ bản 11.67, kiểm tra thực tế trước).');
   console.log('   Báo cáo CHƯA CÓ SỐ LIỆU cho tới khi tạo xong VIEW trên DSMART16 +');
-  console.log('   chạy node etl/scripts/seedThayDoiGiaBanKmSync.js.');
+  console.log('   chạy node etl/scripts/seedChuongTrinhKhuyenMaiSync.js.');
   process.exit(0);
 }
 

@@ -1,89 +1,94 @@
 # Báo cáo `bc-thay-doi-gia-ban-km` — "BC thay đổi GBKM"
 
-Tài liệu triển khai riêng cho báo cáo MỚI (bản 11.67, Phòng Mua Hàng,
-theo yêu cầu người dùng, dựa trên sheet "BC thay đổi GBKM" của file mẫu
-thật "Mẫu Báo Cáo PMH.xlsx"). Báo cáo này **DÙNG CHUNG domain/VIEW gốc**
-với báo cáo "Thay đổi giá từ thời điểm" (`bc-thay-doi-gia-tu-thoi-diem`,
-xem "bc-thay-doi-gia.md") — chỉ khác đúng 1 điều kiện lọc, nên tài liệu
-này NGẮN GỌN, trỏ sang file gốc cho mọi phần dùng chung (đúng ngoại lệ
-cho phép ở quy ước bắt buộc).
+Tài liệu triển khai riêng cho báo cáo (bản 11.67, Phòng Mua Hàng, theo yêu
+cầu người dùng, dựa trên sheet "BC thay đổi GBKM" của file mẫu thật "Mẫu
+Báo Cáo PMH.xlsx") — **THIẾT KẾ LẠI HOÀN TOÀN bản mới (12/12/2026)**, xem
+mục 1 để biết lý do.
 
 ## 1. Báo cáo này làm gì
 
-Liệt kê các **đợt thay đổi giá bán ĐƯỢC LÊN LỊCH TRƯỚC có đánh dấu khuyến
-mãi** ("KM") — ĐÚNG cùng nghiệp vụ/công thức/cột với "Thay đổi giá từ
-thời điểm" (xem "bc-thay-doi-gia.md" mục 1 để hiểu đầy đủ ý nghĩa Giá cũ/
-Giá mới/Ngày áp dụng/Mã đợt/Mô tả đợt — KHÔNG lặp lại ở đây), **CHỈ LỌC
-RIÊNG** các đợt có cột "Mô tả đợt" chứa chữ "KM".
+Liệt kê các **chương trình khuyến mãi** đang/đã áp dụng cho từng mã hàng —
+mỗi dòng là 1 chương trình, cho biết mã hàng/ngành hàng nào, áp dụng ở
+vùng giá hay 1 điểm cụ thể, khoảng ngày hiệu lực (bắt đầu/kết thúc), và
+còn đang áp dụng hay đã huỷ.
 
-**Phát hiện qua điều tra thật (29/11-01/12/2026)** — ban đầu nghi ngờ cần
-nguồn/VIEW hoàn toàn mới (thử cột `RTPRPRG.RS_CODE` — SAI, cột này có
-ĐÚNG 1 giá trị duy nhất cho TOÀN BỘ dữ liệu, không phân biệt được gì; thử
-tiền tố `PR_DOC` — không rõ ràng). Dò tiếp qua cột `DESCRIPT` ("Mô tả
-đợt") — xác nhận bằng dữ liệu thật: CÓ SẴN các đợt ghi rõ chữ "KM" (vd
-"KM gia ban NCC 54070", "TDG hung KM Fuji - L1"), TRỘN LẪN với đợt giá
-thường trong CÙNG 1 bảng `RTPRPRG` mà "Thay đổi giá từ thời điểm" đã
-dùng từ bản 10.79 — **KHÔNG CẦN nguồn mới, không cần hỏi DBA gì thêm**,
-chỉ cần thêm đúng 1 điều kiện `WHERE DESCRIPT LIKE '%KM%'`.
+⚠️ **SỬA LỖI THẬT, THIẾT KẾ LẠI HOÀN TOÀN (12/12/2026)** — thiết kế BAN
+ĐẦU (bản 11.67) dùng domain `thaydoigia_bankhuyenmai`, lọc
+`RTPRPRG.DESCRIPT LIKE '%KM%'` (bảng CẢI GIÁ thường, không phải bảng
+khuyến mãi) — đã **SAI HẲN kể từ 2024-03-29**: quy ước mô tả đợt cải giá
+ở nguồn DSMART đã đổi, không còn ghi chữ "KM" nữa, khiến báo cáo này
+TRỐNG HOÀN TOÀN cho mọi dữ liệu sau mốc đó — xác nhận qua điều tra SQL
+trực tiếp trên DSMART16 (không phải lỗi ETL, VIEW nguồn thật sự không
+còn khớp gì). Đây ĐÚNG như cảnh báo "⚠️ GIẢ ĐỊNH CHƯA CHỐT TUYỆT ĐỐI" đã
+ghi sẵn trong thiết kế ban đầu.
 
-⚠️ **GIẢ ĐỊNH CHƯA CHỐT TUYỆT ĐỐI** — lọc "KM" dựa trên mẫu dữ liệu thật
-đã xem (5 mô tả), KHÔNG phải xác nhận chính thức của DBA rằng "KM" LUÔN
-ĐÚNG = "khuyến mãi" cho MỌI đợt. Nếu sau này phát hiện đợt ghi "KM" nhưng
-không phải khuyến mãi thật (hoặc ngược lại), báo lại để sửa điều kiện lọc
-ở VIEW.
+**Nguồn ĐÚNG được DBA xác nhận**: `dbo.RDISCINF` — bảng CHƯƠNG TRÌNH
+khuyến mãi thật (hoàn toàn khác `RTPRPRG`), có khoảng NGÀY HIỆU LỰC THẬT
+(`FR_DATE`/`TO_DATE`, không phải 1 "ngày áp dụng" đơn lẻ) + phạm vi áp
+dụng theo điểm (`NODE_ID`) hoặc cả vùng giá (`ZONE_CODE`, khi `NODE_ID`
+rỗng).
+
+⚠️ **KHÔNG CÒN cột "Giá cũ"/"Giá mới"/"Mô tả đợt"** (so với thiết kế cũ) —
+DBA xác nhận (11-12/12/2026) **BỎ QUA** 2 cột `CHG_TYPE`/`CHG_VALUE` của
+`RDISCINF` (loại giảm giá + mức giảm, KHÔNG phải giá tuyệt đối) — không có
+bảng mã chính thức nào (`ALLCODE` rỗng cho nhóm này) để tra đúng ý nghĩa
+từng mã `CHG_TYPE` (01-05), nên KHÔNG đoán/ước lượng (đoán sai sẽ hiện SAI
+% giảm giá mà nhìn vẫn hợp lý — nguy hiểm hơn hẳn thiếu cột). `USERDEF1`-
+`USERDEF9` (kiểm tra mẫu thật) cũng TRỐNG hoàn toàn — không có cột mô tả
+tự do nào thay thế được "Mô tả đợt" cũ.
+
+Domain cũ `thaydoigia_bankhuyenmai`/VIEW `vw_ThayDoiGiaBanKhuyenMai` ĐỂ
+NGUYÊN (không xoá) — chỉ không còn được báo cáo này đọc nữa.
 
 ## 2. Nguồn dữ liệu
 
-Domain MỚI `thaydoigia_bankhuyenmai`, VIEW MỚI `dbo.vw_ThayDoiGiaBanKhuyenMai`
-trên CSDL `DSMART16` — **MIRROR TUYỆT ĐỐI** VIEW `vw_ThayDoiGiaTuThoiDiem`
-(xem "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Thay đổi giá từ
-thời điểm (DSMART16 trung tâm).sql" để hiểu đầy đủ từng cột), **CHỈ THÊM
-ĐÚNG 1 điều kiện** `AND p.DESCRIPT LIKE N'%KM%'` vào `WHERE` — xem SQL
-đầy đủ tại:
-`deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW BC thay đổi GBKM (DSMART16 trung tâm).sql`
+Domain MỚI `chuong_trinh_khuyen_mai`, VIEW MỚI `dbo.vw_ChuongTrinhKhuyenMai`
+trên CSDL `DSMART16`, nguồn `dbo.RDISCINF WHERE OBJ_CODE = '05'` (áp dụng
+theo mã hàng cụ thể) JOIN `dbo.SKU_DEF`/`dbo.DEPTLIST` (lấy tên hàng/ngành
+hàng, ĐÚNG quy ước bắt buộc "Tên hiển thị PHẢI lấy từ bảng danh mục
+nguồn") — xem SQL đầy đủ + lý do kỹ thuật tại:
+`deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Chương trình khuyến mại (DSMART16).sql`
 
-KHÔNG đụng VIEW/domain/báo cáo "Thay đổi giá từ thời điểm" hiện có — 2
-VIEW hoàn toàn độc lập (dù cùng đọc 1 bảng `RTPRPRG`), đồng bộ bằng 2 job
-ETL riêng biệt (dữ liệu bị trùng lặp giữa 2 domain CHO ĐÚNG các đợt KM —
-chấp nhận được vì domain KM nhỏ hơn hẳn domain gốc).
+**DÙNG CHUNG gốc sửa lỗi** với domain `khuyenmai_sku_diem` (báo cáo Push
+Sale, xem "bc-push-sale.md") — CÙNG đọc `RDISCINF`, nhưng domain NÀY
+KHÔNG dãn theo từng siêu thị (1 dòng/chương trình, giữ nguyên
+`ZONE_CODE`/`NODE_ID` thô) vì báo cáo này cần hiển thị GỌN đúng 1 dòng/
+đợt — KHÁC domain của Push Sale (cần dãn theo điểm để đếm ngày áp dụng
+đúng phạm vi 1 chiến dịch).
+
+Domain KHÔNG lọc `STATUS` ở VIEW (đồng bộ MỌI chương trình, kể cả đã
+huỷ) — lưu cột `TrangThai`, báo cáo tự lọc/hiển thị ở tầng ứng dụng (xem
+bộ lọc "Trạng thái" ở mục 3) — tránh lỗi "chương trình bị huỷ để lại dòng
+cũ sai mãi mãi" (ETL không bao giờ xoá dòng đã đồng bộ).
 
 ## 3. Các bước triển khai (theo đúng thứ tự)
 
 | # | Việc | Ai làm |
 |---|---|---|
-| 1 | Chạy file `.sql` ở mục 2 trên CSDL `DSMART16` — kiểm tra ngay bằng 3 câu `SELECT` cuối file (mọi dòng `MoTaDot` phải chứa "KM"; tổng số dòng phải nhỏ hơn hẳn `vw_ThayDoiGiaTuThoiDiem`) | DBA |
-| 2 | Chạy `node etl/scripts/seedThayDoiGiaBanKmSync.js` (thư mục `etl/`) — tạo job đồng bộ domain `thaydoigia_bankhuyenmai`, tái dùng Nguồn dữ liệu "DSMART16 - Live" đã có | Admin etl-admin / IT-Dev |
+| 1 | Chạy file `.sql` ở mục 2 trên CSDL `DSMART16` — kiểm tra ngay bằng 2 câu `SELECT` cuối file (phải CÓ dòng) | DBA |
+| 2 | Chạy `node etl/scripts/seedChuongTrinhKhuyenMaiSync.js` (thư mục `etl/`) — tạo job đồng bộ domain `chuong_trinh_khuyen_mai`, tái dùng Nguồn dữ liệu "DSMART16 - Live" đã có | Admin etl-admin / IT-Dev |
 | 3 | Chờ job đồng bộ chạy xong ít nhất 1 lượt (etl-admin → Đồng bộ → xem "Lần chạy gần nhất") | IT/Dev |
-| 4 | Chạy `node rp-server/scripts/seedThayDoiGiaBanKmReport.js [menuCode]` (thư mục `rp-server/`) — tạo báo cáo `bc-thay-doi-gia-ban-km`; mặc định đặt ở menu `reports-mua-hang` ("Báo cáo Mua hàng", mirror các sheet PMH khác — truyền `reports-kinh-doanh` nếu muốn đặt cạnh "Thay đổi giá từ thời điểm") | Admin rp-user / IT-Dev |
-| 5 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-thay-doi-gia-ban-km` cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin | Admin rp-user |
+| 4 | Chạy `node rp-server/scripts/seedThayDoiGiaBanKmReport.js [menuCode]` (thư mục `rp-server/`) — CẬP NHẬT báo cáo `bc-thay-doi-gia-ban-km` sang domain/cột mới | Admin rp-user / IT-Dev |
+
+**Kiểm tra lại quyền xem** (Hệ thống → Phân quyền) — báo cáo đã có sẵn từ
+bản 11.67, quyền xem (nếu đã gán) GIỮ NGUYÊN không đổi khi chạy script
+này, nhưng NÊN kiểm tra thực tế trước khi báo người dùng là xong (không
+giả định chắc chắn đã gán — xác nhận qua màn hình Phân quyền).
 
 ## 4. Cách kiểm tra sau khi triển khai xong
 
-Mở báo cáo "BC thay đổi GBKM" (menu "Báo cáo Mua hàng") — cột "Mô tả đợt"
-PHẢI chứa chữ "KM" ở MỌI dòng (không có dòng nào thiếu).
+Mở báo cáo "BC thay đổi GBKM" (menu "Báo cáo Mua hàng") — phải thấy các
+cột: Mã hàng/Tên hàng/Ngành hàng, Vùng giá, Điểm áp dụng (trống = cả vùng
+giá), Ngày bắt đầu/Ngày kết thúc, Mã chương trình, Trạng thái (KHÔNG còn
+"Giá cũ"/"Giá mới"/"Mô tả đợt").
 
-**Đối chiếu với "Thay đổi giá từ thời điểm"**: lọc CÙNG 1 Mã đợt (cột "Mã
-đợt") ở cả 2 báo cáo — phải thấy y hệt Giá cũ/Giá mới/Ngày áp dụng (vì
-cùng 1 nguồn `RTPRPRG`, chỉ khác 1 báo cáo hiện TẤT CẢ đợt, 1 báo cáo chỉ
-hiện đợt KM).
+Lọc bộ lọc "Trạng thái" = "Đang áp dụng" — số dòng phải khớp với câu
+`SELECT COUNT(*) ... WHERE TrangThai='1'` ở VIEW (mục 2).
 
-Tổng số dòng của báo cáo này PHẢI NHỎ HƠN HẲN tổng số dòng "Thay đổi giá
-từ thời điểm" (vì chỉ là tập con).
+## 5. Lịch sử bản 11.91/11.92 (thiết kế CŨ — đã thay thế hoàn toàn ở mục 1-4)
 
-## 5. Bản 11.91/11.92 — THÊM bộ lọc "Khoảng ngày áp dụng" riêng (KHÔNG đổi ý nghĩa "Khoảng ngày báo cáo")
-
-**Theo báo cáo người dùng (bản 11.91)** — lọc "Khoảng ngày báo cáo"
-01/07-02/12/2026 ra "Không có dữ liệu", bỏ bộ lọc ngày thì chỉ thấy dữ
-liệu "năm cũ". Bản 11.91 ban đầu ĐỔI HẲN `EventDate` sang Ngày áp dụng —
-**bản 11.92 (ngay sau đó, theo yêu cầu người dùng) REVERT LẠI**: báo cáo
-này cần lọc được CẢ "ngày cải giá" (ngày nhập/sửa) LẪN "Ngày áp dụng",
-nên GIỮ NGUYÊN `EventDate = MODI_DATE` ("Khoảng ngày cải giá" — đổi nhãn
-cho rõ, không đổi ý nghĩa), THÊM filter MỚI ĐỘC LẬP "Khoảng ngày áp
-dụng" (`ngayApDungRange`, cột `NgayApDung` đã có sẵn). Xem chi tiết đầy
-đủ ở "bc-thay-doi-gia.md" mục 5 — KHÔNG lặp lại ở đây.
-
-**Triển khai**: chạy lại VIEW "Thiết lập VIEW BC thay đổi GBKM (DSMART16
-trung tâm).sql" + `node rp-server/scripts/seedThayDoiGiaBanKmReport.js`
-+ resync domain `thaydoigia_bankhuyenmai` (dùng lại
-`node etl/scripts/resyncThayDoiGiaWatermark.js --confirm`, script đã
-gộp đủ cả 3 domain "thay đổi giá").
+Bản 11.91/11.92 từng thêm/revert bộ lọc "Khoảng ngày áp dụng" riêng cho
+thiết kế CŨ (domain `thaydoigia_bankhuyenmai`, cột `NgayApDung`/`MODI_DATE`)
+— đã KHÔNG còn áp dụng, domain mới dùng khoảng ngày `NgayBatDau`/
+`NgayKetThuc` thay thế (xem mục 2/3). Giữ mục này làm bản ghi lịch sử,
+không xoá.
