@@ -116,7 +116,7 @@ BEGIN
     CREATE TABLE etl.SyncJobs (
         Id                         INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         Name                       NVARCHAR(200) NOT NULL,
-        Type                       VARCHAR(10)   NOT NULL,   -- 'table' | 'custom'
+        Type                       VARCHAR(10)   NOT NULL,   -- 'table' | 'custom' | 'push' (xem DestinationDataSourceId bên dưới + etl/jobs/pushCsPointSync.js)
         DataSourceId               INT           NOT NULL REFERENCES etl.DataSources(Id),
 
         SourceSchema               NVARCHAR(100) NULL,
@@ -1277,5 +1277,19 @@ BEGIN
         FallbackMaxAgeDays INT            NOT NULL DEFAULT 14,
         UpdatedAt          DATETIME2(3)   NOT NULL DEFAULT SYSUTCDATETIME()
     );
+END
+GO
+
+-- DestinationDataSourceId (bản mới, theo yêu cầu người dùng — "Đồng bộ
+-- điểm khách hàng" sang Loyalty_SYNC.dbo.HCRC_CSPOINT) — CHỈ dùng cho job
+-- Type='push' (ĐẦU TIÊN của hệ thống ĐẨY dữ liệu RA 1 CSDL bên ngoài thay
+-- vì chỉ đọc VÀO dwh.ReportFacts, xem etl/jobs/pushCsPointSync.js):
+-- DataSourceId (cột ĐÃ CÓ) vẫn đóng vai NGUỒN (DSMART16 - Live) đúng như
+-- job Type='table'; cột MỚI này trỏ ĐÍCH (vd "BRSERV-DBTG - Loyalty_SYNC")
+-- — NULL cho mọi job Type='table'/'custom' hiện có (không ảnh hưởng gì).
+-- An toàn chạy lại nhiều lần.
+IF COL_LENGTH('etl.SyncJobs', 'DestinationDataSourceId') IS NULL
+BEGIN
+    ALTER TABLE etl.SyncJobs ADD DestinationDataSourceId INT NULL REFERENCES etl.DataSources(Id);
 END
 GO

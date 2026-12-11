@@ -330,7 +330,7 @@ export default function SyncJobsPage() {
     return [
       { key: 'Name', label: 'Tên' },
       showStore && { key: 'store', label: 'Nguồn dữ liệu', render: (j) => dataSourceName(j.DataSourceId) },
-      { key: 'Type', label: 'Loại', render: (j) => (j.Type === 'table' ? 'Theo bảng' : 'Tuỳ biến') },
+      { key: 'Type', label: 'Loại', render: (j) => (j.Type === 'table' ? 'Theo bảng' : j.Type === 'push' ? 'Đẩy ra ngoài' : 'Tuỳ biến') },
       { key: 'TargetDomain', label: 'Domain' },
       { key: 'CronExpression', label: 'Lịch chạy' },
       { key: 'KeepHistory', label: 'Giữ lịch sử', render: (j) => (j.KeepHistory ? 'Có' : 'Không') },

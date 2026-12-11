@@ -14,6 +14,7 @@ const { upsertReportFacts } = require('../lib/upsert');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
 const sourcesRegistry = require('../sources');
+const { runPushCsPointJob } = require('./pushCsPointSync');
 
 const EPOCH = new Date('1970-01-01T00:00:00.000Z');
 const WATERMARK_SAFETY_LAG_MS = 5000;
@@ -697,8 +698,13 @@ async function runCustomJob(job, lastSyncedAt) {
 // job.DataSourceId (job Type='table') hoặc CustomConnectorKey (Type='custom')
 // — PHẢI khớp đúng cách etl/lib/tableSyncEngine.js:transformRow() và
 // etl/sources/*.js tự gán SourceSystem cho từng dòng.
+// job.Type === 'push' (bản mới — xem jobs/pushCsPointSync.js) dùng CHUNG
+// nhánh với 'table': job này CŨNG có DataSourceId (nguồn, DSMART16 - Live)
+// làm khoá khoá chặn trùng lượt chạy là đủ ý nghĩa (không cần phân biệt
+// riêng đích Loyalty_SYNC — chỉ 1 job 'push' duy nhất hiện tại, không có
+// rủi ro 2 job 'push' khác nhau trỏ CÙNG 1 DataSourceId nguồn như 'table').
 function effectiveSourceSystem(job) {
-  return job.Type === 'table' ? `ds${job.DataSourceId}` : job.CustomConnectorKey;
+  return (job.Type === 'table' || job.Type === 'push') ? `ds${job.DataSourceId}` : job.CustomConnectorKey;
 }
 
 // Khoá chồng lấn CẤP CSDL (sp_getapplock) — khác runningJobs Set trong
@@ -899,6 +905,27 @@ async function runJobObjectLocked(job, connection) {
   logInfo(`▶ [${job.Name}] Bắt đầu đồng bộ...`);
   try {
     const lastSyncedAt = await getLastSyncedAt(job.Id);
+
+    // job.Type === 'push' (bản mới — xem jobs/pushCsPointSync.js) KHÔNG ghi
+    // vào dwh.ReportFacts (khác HẲN 'table'/'custom' — mở hẳn nhánh RIÊNG
+    // sớm, không chạm `dwhPool`/upsertReportFacts()/getResumeOffset() bên
+    // dưới, vốn chỉ có ý nghĩa cho job ghi vào DWH).
+    if (job.Type === 'push') {
+      const { rowCount, maxUpdatedAt: pushMaxUpdatedAt } = await runPushCsPointJob(job, lastSyncedAt);
+      if (!rowCount) {
+        logInfo(`  [${job.Name}] Không có khách hàng nào thay đổi điểm kể từ ${lastSyncedAt.toISOString()}.`);
+        if (pushMaxUpdatedAt.getTime() > lastSyncedAt.getTime()) {
+          await setLastSyncedAt(job.Id, pushMaxUpdatedAt);
+        }
+        await logRun({ jobId: job.Id, status: 'SUCCESS', rowCount: 0, startedAt, finishedAt: new Date() });
+        return false;
+      }
+      await setLastSyncedAt(job.Id, pushMaxUpdatedAt);
+      await logRun({ jobId: job.Id, status: 'SUCCESS', rowCount, startedAt, finishedAt: new Date() });
+      logInfo(`✅ [${job.Name}] Xong — đẩy ${rowCount} khách hàng sang Loyalty_SYNC.`);
+      return false;
+    }
+
     const dwhPool = await getPool('DWH');
 
     let maxUpdatedAt, rawCount, inserted = 0, updated = 0, hasMore = false;
