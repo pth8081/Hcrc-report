@@ -52,6 +52,86 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.56 — Push Sale: sửa "Bán khuyến mại" ở M-1/Y-1 luôn trống (domain khuyenmai_sku_diem thiếu job Lịch sử)
+
+**Theo báo cáo người dùng** — file Excel thật chiến dịch "TPTS L4 SÀI ĐỒNG
+04.12-31.12" cho thấy 51/51 mã hàng đều trống ở "Bán khuyến mại" của CẢ
+M-1 lẫn Y-1, trong khi "Bán thường" vẫn ra số đúng.
+
+Domain `khuyenmai_sku_diem` (bản 12.53) chỉ có job "Live", KHÔNG có job
+"Lịch sử (DSMART16_EOM)" đi kèm như các domain khác —
+`etl/lib/tableSyncEngine.js:computeScanFrom()` có 1 chặn CHUNG cho mọi
+job Live (RescanLookbackDays>0, không bật ExcludeCurrentMonth): KHÔNG BAO
+GIỜ cho quét lùi quá đầu THÁNG HIỆN TẠI (giả định luôn có 1 job "Lịch sử"
+khác lo quá khứ) — domain này không có job đó nên không bao giờ thấy được
+dữ liệu của tháng trước/năm trước, dù reset watermark bao nhiêu lần.
+
+Người dùng xác nhận `dbo.RDISCINF` (DSMART16 **Live**, không cần
+DSMART16_EOM) vẫn giữ nguyên các chương trình đã hết hạn — không cần
+VIEW/job Lịch sử riêng. Thêm script chạy 1 lần
+`etl/scripts/backfillKhuyenMaiSkuDiemHistory.js`, gọi thẳng
+`extractTable()`/`transformRow()` (đúng hàm job Live đang dùng) với mốc
+quét = EPOCH (bỏ qua chặn-đầu-tháng), lấy TOÀN BỘ dữ liệu VIEW hiện có 1
+lần, KHÔNG đụng `etl.SyncState` của job Live — job đó vẫn tiếp tục đồng
+bộ bình thường mỗi 15 phút cho dữ liệu gần đây.
+
+Review độc lập phát hiện 1 lỗi thật trước khi merge: `requestTimeout` cố
+định 120000ms cho lượt quét KHÔNG giới hạn ngày có thể tự timeout trên
+VPN chập chờn — sửa thành mặc định dài của adapter (10 phút), đúng quy
+ước `jobs/runSync.js:requestTimeoutFor()` đã dùng cho mọi lượt quét toàn
+bộ tương tự.
+
+## 12.55 — Báo cáo "BC thay đổi GBKM": thiết kế lại hoàn toàn, đổi nguồn sang RDISCINF + thêm cột "Giá bán thường"
+
+**Theo yêu cầu người dùng** — cùng gốc với bản 12.53 (Push Sale): domain
+`thaydoigia_bankhuyenmai` (bản 11.67, lọc `RTPRPRG.DESCRIPT LIKE '%KM%'`)
+đã lỗi thời từ 2024, DBA xác nhận bỏ qua `CHG_TYPE`/`CHG_VALUE` của
+`RDISCINF` (không đáng tin để tính "Giá khuyến mãi").
+
+Thiết kế lại báo cáo trên domain MỚI `chuong_trinh_khuyen_mai` (VIEW
+`vw_ChuongTrinhKhuyenMai` — 1 dòng/chương trình, KHÔNG dãn theo siêu thị
+như `khuyenmai_sku_diem` dùng cho Push Sale, vì báo cáo này cần đúng 1
+dòng/đợt). Bỏ hẳn cột "Giá cũ"/"Giá mới" cũ (không còn dữ liệu đáng tin)
+và "Mô tả đợt" (RDISCINF không có mô tả tự do như RTPRPRG) — còn lại: Mã
+hàng/Tên hàng/Ngành hàng, Vùng giá, Điểm áp dụng, Ngày bắt đầu/kết thúc,
+Mã chương trình, Trạng thái. Thêm cột tham khảo "Giá bán thường" — lấy từ
+`RTPRPRG.RTPRICE`/`A_RTPR` (CÙNG bảng/cột đã dùng làm "Giá cũ" ở báo cáo
+"Thay đổi giá từ thời điểm") qua `OUTER APPLY` khớp SKU + vùng giá + ngày
+gần nhất trước ngày bắt đầu chương trình — KHÔNG tính "Giá khuyến mãi"
+(theo đúng chỉ dẫn DBA).
+
+Review độc lập phát hiện 3 lỗi trước khi merge: (1) quan trọng, đã sửa —
+console.log sai khẳng định quyền xem "đã gán từ trước" không có bằng
+chứng, đổi thành nhắc KIỂM TRA LẠI; (2) quan trọng, CHẤP NHẬN bỏ qua có
+ghi chú — cột "Điểm áp dụng" hiện mã kho thô không tên, giống báo cáo "Bán
+buôn chi tiết" đã làm từ trước (hạn chế đã biết, chưa sửa); (3) nit, đã
+sửa — nhãn "Trạng thái" hiển thị sai "Đã huỷ" khi giá trị NULL.
+
+## 12.54 — Sửa lỗi triển khai bản 12.53: cột tính toán NgayBatDau/NgayKetThuc không tạo được index (non-deterministic)
+
+**Sự cố thật khi triển khai production** — người dùng chạy `dwh/schema.sql`
+(sau khi tôi ghi NHẦM `rp-db/schema.sql` trong hướng dẫn + nhật ký triển
+khai, đã sửa riêng) gặp liên tiếp 3 lỗi SQL Server khi tạo 2 cột tính toán
+mới `NgayBatDau`/`NgayKetThuc` (`dwh.ReportFacts`, phục vụ bộ lọc "So sánh
+tuỳ chỉnh" của domain `khuyenmai_sku_diem`/`chuong_trinh_khuyen_mai`):
+
+1. `TRY_CAST` LUÔN không xác định (non-deterministic) bất kể kiểu đích —
+   không thể đánh index trực tiếp (`Msg 2729`).
+2. Thêm `PERSISTED` KHÔNG lách được — `PERSISTED` YÊU CẦU cột đã xác định
+   sẵn, không phải cách để BIẾN một cột non-deterministic thành
+   deterministic (`Msg 4936`).
+3. Quay lại `CAST` thường (bỏ `TRY_CAST`/`PERSISTED`) VẪN lỗi y hệt lần 1
+   — nguyên nhân THẬT (khác hẳn 2 lần trước): ép kiểu CHUỖI sang DATE
+   không chỉ định rõ `style` (ngầm định = `CONVERT(...,0)`) LUÔN không xác
+   định vì phụ thuộc cài đặt `DATEFORMAT`/`LANGUAGE` của phiên kết nối —
+   áp dụng cho CẢ `CAST` thường, không riêng `TRY_CAST`.
+
+**Sửa đúng**: `CONVERT(DATE, JSON_VALUE(...), 127)` — chỉ định rõ style
+127 (ISO8601 CÓ giờ+'Z', đúng định dạng `JSON.stringify()` thật sự ghi
+xuống cho 1 `Date` JS — xác nhận qua `etl/lib/upsert.js`, không có
+replacer riêng nên luôn gọi `.toISOString()` đầy đủ, KHÔNG phải
+"yyyy-mm-dd" thuần như style 23).
+
 ## 12.53 — Sửa lỗi THẬT: Push Sale "Bán khuyến mại" luôn ra 0% do giả định "KM" trong mô tả cải giá đã lỗi thời
 
 **Theo báo cáo người dùng** — *"Bạn kiểm tra tại sao các cột M-1 và Y-1 mà

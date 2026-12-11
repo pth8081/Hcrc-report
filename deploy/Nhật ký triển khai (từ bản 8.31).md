@@ -14,6 +14,102 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.56 — Push Sale: sửa "Bán khuyến mại" ở M-1/Y-1 luôn trống (backfill lịch sử domain khuyenmai_sku_diem)
+
+**Bối cảnh**: xem VERSION.md mục 12.56. KHÔNG đổi schema CSDL, KHÔNG có
+VIEW mới — chỉ thêm 1 script chạy 1 LẦN DUY NHẤT.
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-etl` (không bắt buộc — script chạy độc lập qua
+   `node`, không qua tiến trình pm2 — nhưng restart cho đồng bộ với bước 3).
+3. `pm2 restart hcrc-rp-server` (không đổi code ở service này, restart cho
+   chắc chắn — không bắt buộc).
+4. Chạy script backfill 1 lần (xem trước rồi mới `--confirm`):
+   ```
+   cd etl
+   node scripts/backfillKhuyenMaiSkuDiemHistory.js           (xem trước, không ghi gì)
+   node scripts/backfillKhuyenMaiSkuDiemHistory.js --confirm (thực sự ghi)
+   ```
+   KHÔNG cần chạy lại nếu đã chạy đúng 1 lần — script không ảnh hưởng job
+   "Live" đang chạy mỗi 15 phút, có thể chạy lại an toàn (idempotent, MERGE
+   qua `upsertReportFacts()`) nếu nghi ngờ thiếu sót.
+
+**Kiểm tra sau deploy**: mở lại báo cáo Push Sale, sheet "Theo mã hàng",
+cho 1 chiến dịch cũ (có M-1/Y-1 đã qua) — cột "Bán khuyến mại" của M-1/Y-1
+phải ra số cho các mã hàng THẬT SỰ có khuyến mãi trong kỳ đó, không còn
+trống hoàn toàn.
+
+## 12.55 — Báo cáo "BC thay đổi GBKM": thiết kế lại hoàn toàn (RDISCINF + Giá bán thường)
+
+**Bối cảnh**: xem VERSION.md mục 12.55. CÓ VIEW mới trên DSMART16, CÓ job
+đồng bộ mới — PHẢI làm ĐÚNG THỨ TỰ dưới đây.
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. Chạy file sau trên **DSMART16** (SSMS) — DBA:
+   `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Chương trình khuyến
+   mại (DSMART16).sql`. Câu `SELECT` kiểm tra ở cuối file phải CÓ dòng.
+2. `git pull origin main`.
+3. `cd etl && node scripts/seedChuongTrinhKhuyenMaiSync.js` — tạo job
+   đồng bộ domain mới `chuong_trinh_khuyen_mai`.
+4. `cd rp-server && node scripts/seedThayDoiGiaBanKmReport.js` — cập nhật
+   lại cấu hình báo cáo "BC thay đổi GBKM" (đổi nguồn + cột mới).
+5. `pm2 restart hcrc-etl`.
+6. `pm2 restart hcrc-rp-server`.
+
+**KIỂM TRA LẠI quyền xem** (Hệ thống → Phân quyền, rp-user) cho báo cáo
+"BC thay đổi GBKM" — KHÔNG giả định đã gán sẵn từ bản 11.67, xác nhận
+thực tế trước khi báo người dùng xem được.
+
+**Kiểm tra sau deploy**: chờ job "Chương trình khuyến mại - Live
+(DSMART16)" chạy ít nhất 1 lượt. Mở báo cáo "BC thay đổi GBKM" — phải
+thấy cột mới "Giá bán thường (tham khảo)", KHÔNG còn cột "Giá cũ"/"Giá
+mới"/"Mô tả đợt" cũ.
+
+## 12.54 — Sửa lỗi triển khai bản 12.53: cột NgayBatDau/NgayKetThuc không tạo được index
+
+**Bối cảnh**: xem VERSION.md mục 12.54. CÓ đổi schema CSDL (DWH) — sửa
+LẠI đúng 2 cột đã thêm ở bản 12.53 (lần `dwh/schema.sql` đầu tiên bị lỗi
+`Msg 2729`/`Msg 4936` trên production, xem chi tiết ở VERSION.md).
+
+**Nếu bạn ĐÃ chạy `dwh/schema.sql` của bản 12.53 và BỊ lỗi** (chưa tạo
+được 2 cột `NgayBatDau`/`NgayKetThuc` + index đi kèm) — chạy TOÀN BỘ khối
+sau 1 LẦN trên CSDL `HCRC_DWH` (dọn sạch mọi trạng thái dở từ các lần thử
+trước, an toàn chạy lại nhiều lần):
+```sql
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ReportFacts_NgayBatDau_NgayKetThuc' AND object_id = OBJECT_ID('dwh.ReportFacts'))
+    DROP INDEX IX_ReportFacts_NgayBatDau_NgayKetThuc ON dwh.ReportFacts;
+GO
+IF COL_LENGTH('dwh.ReportFacts', 'NgayBatDau') IS NOT NULL
+    ALTER TABLE dwh.ReportFacts DROP COLUMN NgayBatDau;
+GO
+IF COL_LENGTH('dwh.ReportFacts', 'NgayKetThuc') IS NOT NULL
+    ALTER TABLE dwh.ReportFacts DROP COLUMN NgayKetThuc;
+GO
+ALTER TABLE dwh.ReportFacts
+  ADD NgayBatDau AS CONVERT(DATE, JSON_VALUE(Dimensions, '$.NgayBatDau'), 127);
+GO
+ALTER TABLE dwh.ReportFacts
+  ADD NgayKetThuc AS CONVERT(DATE, JSON_VALUE(Dimensions, '$.NgayKetThuc'), 127);
+GO
+CREATE INDEX IX_ReportFacts_NgayBatDau_NgayKetThuc
+    ON dwh.ReportFacts (Domain, MaHangHienThi, MaDiem, TrangThai, NgayBatDau, NgayKetThuc)
+  WITH (SORT_IN_TEMPDB = ON);
+GO
+```
+**Nếu bạn CHƯA chạy `dwh/schema.sql` của bản 12.53 lần nào** — chỉ cần
+`git pull` rồi chạy `dwh/schema.sql` bình thường (file đã sửa đúng sẵn,
+không cần chạy khối SQL ở trên).
+
+1. `git pull origin main`.
+2. `pm2 restart hcrc-etl`, `pm2 restart hcrc-rp-server` (nạp code không
+   đổi gì liên quan — restart cho chắc chắn, không bắt buộc).
+
+**Kiểm tra sau deploy**: `SELECT NgayBatDau, NgayKetThuc FROM
+dwh.ReportFacts WHERE Domain = 'khuyenmai_sku_diem'` (hoặc
+`chuong_trinh_khuyen_mai` nếu đã triển khai bản 12.55) phải chạy được,
+không còn lỗi `Invalid column name`/`non-deterministic`.
+
 ## 12.53 — Push Sale: sửa lỗi "Bán khuyến mại" luôn ra 0% — đổi nguồn sang RDISCINF
 
 **Bối cảnh**: xem VERSION.md mục 12.53. CÓ đổi schema CSDL (DWH) + CÓ VIEW
