@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.64 — Job ETL Type='push' ĐẦU TIÊN: "Đồng bộ Điểm khách hàng" ra Loyalty_SYNC
+
+**Bối cảnh**: xem VERSION.md mục 12.64 và
+"deploy/VIEW BRSERV-DBTG (Loyalty_SYNC)/Thiết lập đồng bộ Điểm khách hàng
+- Push (Loyalty_SYNC).md" (đầy đủ, chi tiết nhất). Tóm tắt nhanh:
+
+**⚠️ BẮT BUỘC làm TRƯỚC khi chạy seed script** (nếu không job sẽ báo lỗi
+quyền ngay lượt chạy đầu tiên):
+- Nhờ DBA (`Loyalty_SYNC`) cấp THÊM quyền **INSERT/DELETE** trên bảng
+  `dbo.HCRC_CSPOINT` cho đúng tài khoản đang dùng ở Nguồn dữ liệu
+  "BRSERV-DBTG - Loyalty_SYNC" (trước đây tài khoản này chỉ cần SELECT để
+  đọc `CRM_CSCARD`).
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. Chạy `etl-db/schema.sql` trên CSDL ETL/ADMIN (thêm cột
+   `etl.SyncJobs.DestinationDataSourceId`, an toàn chạy lại nhiều lần).
+3. `cd etl && node scripts/seedPushCsPointSync.js` (tạo job "Đồng bộ Điểm
+   khách hàng - Push (Loyalty_SYNC)", chạy mỗi 2 phút, idempotent).
+4. `pm2 restart hcrc-etl`.
+
+**Kiểm tra sau deploy**:
+- etl-admin → "Đồng bộ" — thấy job mới, cột "Loại" = "Đẩy ra ngoài". Bấm
+  "Chạy thử" — nếu báo lỗi quyền, quay lại bước cấp quyền DBA ở trên.
+- Xem đầy đủ cách đối chiếu số liệu đúng/sai ở mục 4 file tài liệu trên.
+
+---
+
 ## 12.63 — Sửa lỗi M-1 lùi lệch ngày + cột "Bán lẻ trừ B2B trong lẻ" + Tổng cộng Push Sale
 
 **Bối cảnh**: xem VERSION.md mục 12.63. CHỈ sửa code (`rp-server`) —

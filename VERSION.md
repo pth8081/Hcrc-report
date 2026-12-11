@@ -52,6 +52,43 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.64 — Job ETL Type='push' ĐẦU TIÊN: "Đồng bộ Điểm khách hàng" ra Loyalty_SYNC (đối tác CRM)
+
+**Tính năng mới, theo yêu cầu người dùng** — job ETL **ĐẨY DỮ LIỆU RA** một
+CSDL bên ngoài (khác HẲN mọi job trước đây, chỉ đọc VÀO `dwh.ReportFacts`):
+đồng bộ tổng điểm tích luỹ của khách hàng (nguồn `DSMART16 - Live`,
+`dbo.CRD_INFO`, công thức `SUM(RFN_AMT) GROUP BY CUST_ID` — đã CHỐT trực
+tiếp với người dùng/DBA) sang bảng trung gian
+`Loyalty_SYNC.dbo.HCRC_CSPOINT` (máy chủ `BRSERV-DBTG`) để đối tác CRM
+đọc. Chạy mỗi 2 phút, **incremental** theo `CRD_INFO.LAST_DATE` (không
+quét lại toàn bộ ~537.000 thẻ mỗi lượt). Xoá dòng cũ + ghi dòng mới theo
+`CUST_ID` ở đích, đảm bảo LUÔN đúng 1 dòng/khách.
+
+Xem đầy đủ bối cảnh/công thức/thiết kế ở
+"deploy/VIEW BRSERV-DBTG (Loyalty_SYNC)/Thiết lập đồng bộ Điểm khách hàng
+- Push (Loyalty_SYNC).md".
+
+**Review độc lập (`/code-review`, high effort) 2 vòng** — vòng 1 tìm ra
+2 lỗi thật nghiêm trọng (đều đã sửa trước khi merge):
+1. Lượt chạy đầu tiên (watermark mặc định EPOCH) khớp gần như toàn bộ
+   ~537.000 thẻ, dựng câu `IN (@c0,@c1,...)` với 1 tham số/giá trị sẽ VỠ
+   giới hạn cứng 2100 tham số/batch của SQL Server — job crash ngay lượt
+   đầu. Sửa: chia lô ≤1800 (`CHUNK_SIZE`), chạy tuần tự từng lô; đồng thời
+   seed script đặt watermark ban đầu = lúc tạo job (không backfill toàn bộ
+   lịch sử ngay lúc kích hoạt).
+2. Gộp tổng điểm theo `CARD_ID` thay vì `CUST_ID` — khách có NHIỀU thẻ sẽ
+   bị MẤT điểm (thẻ đẩy sau xoá mất dòng thẻ đẩy trước, cùng `CUST_ID`,
+   không báo lỗi gì). Sửa: gộp đúng theo `CUST_ID`, cộng dồn TOÀN BỘ các
+   thẻ của khách trước khi ghi.
+
+Vòng 2 (xác nhận fix) sạch, không phát hiện thêm. Cũng tiện sửa 1 lỗi nhỏ
+(medium) phát hiện cùng lúc: route "Nhân bản" (`etl-admin`) thiếu copy cột
+`DestinationDataSourceId` mới.
+
+**CẦN DBA cấp thêm quyền INSERT/DELETE trên `dbo.HCRC_CSPOINT`** cho tài
+khoản Nguồn dữ liệu "BRSERV-DBTG - Loyalty_SYNC" (trước đây chỉ cần
+SELECT) — xem đầy đủ các bước ở file tài liệu trên.
+
 ## 12.63 — SỬA LỖI THẬT: "M-1 lùi lệch ngày" (shiftMonthISO) + thêm cột "Thực đạt bán lẻ khi trừ B2B trong lẻ" + dòng "Tổng cộng" Push Sale "Theo mã hàng"
 
 **Sự cố phát hiện (qua mockup người dùng gửi, đối chiếu file xuất thật)**:
