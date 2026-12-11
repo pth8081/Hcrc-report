@@ -14,6 +14,31 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.57 — Sửa lỗi triển khai bản 12.56: script backfill OOM crash
+
+**Bối cảnh**: xem VERSION.md mục 12.57. KHÔNG đổi schema CSDL, KHÔNG có
+VIEW mới — chỉ sửa lại chính script đã gửi ở bản 12.56.
+
+**Nếu bạn ĐÃ chạy script của 12.56 và bị lỗi "JavaScript heap out of
+memory"** (chưa ghi được dòng nào) — làm theo đúng thứ tự:
+1. `git pull origin main`.
+2. Chạy lại ĐÚNG lệnh cũ:
+   ```
+   cd etl
+   node scripts/backfillKhuyenMaiSkuDiemHistory.js --confirm
+   ```
+   Không cần làm gì thêm — script bản mới tự đọc theo từng cửa sổ nhỏ,
+   không tải hết vào bộ nhớ 1 lần nữa.
+
+**Nếu script bị ngắt giữa chừng lần nữa** (mất mạng VPN...) — chạy LẠI
+ĐÚNG lệnh trên (không cần `--restart`) — script tự đọc checkpoint đã lưu,
+tiếp tục từ cửa sổ dở dang, không quét lại từ đầu.
+
+**Kiểm tra sau deploy**: script chạy xong in ra dòng `✅ Đã ghi xong — ...`
+và tự xoá file `etl/.khuyenmai-backfill-checkpoint.json`. Mở lại báo cáo
+Push Sale (sheet "Theo mã hàng") — cột "Bán khuyến mại" M-1/Y-1 phải ra
+số.
+
 ## 12.56 — Push Sale: sửa "Bán khuyến mại" ở M-1/Y-1 luôn trống (backfill lịch sử domain khuyenmai_sku_diem)
 
 **Bối cảnh**: xem VERSION.md mục 12.56. KHÔNG đổi schema CSDL, KHÔNG có

@@ -52,6 +52,38 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.57 — Sửa lỗi THẬT: script backfillKhuyenMaiSkuDiemHistory.js (bản 12.56) OOM crash trên production
+
+**Sự cố thật khi triển khai production** — chạy
+`node scripts/backfillKhuyenMaiSkuDiemHistory.js --confirm` bị
+`FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out
+of memory` ngay cả khi CHƯA ghi được dòng nào vào `dwh.ReportFacts`.
+
+Bản đầu tiên (12.56) gọi `extractTable(..., pagination=null)` — 1 câu
+SELECT DUY NHẤT không giới hạn số dòng, rồi `.map()` toàn bộ kết quả vào
+1 mảng JS duy nhất — sai giả định "domain này không có quy mô lớn" (review
+độc lập trước khi merge CŨNG đánh giá nhầm mức độ, gắn cờ "nit" thay vì
+"quan trọng"). Thực tế: `RDISCINF` giữ lịch sử không giới hạn (người dùng
+xác nhận) cộng với VIEW `vw_KhuyenMaiSkuDiem` dãn 1 chương trình áp dụng
+cả vùng giá ra nhiều dòng/siêu thị — tổng số dòng thật lớn hơn dự kiến rất
+nhiều.
+
+**Sửa**: đọc + ghi theo từng cửa sổ 180 ngày × lô 5.000 dòng (mirror
+`ChunkWindowDays`/`EXTRACT_BATCH_SIZE` của `jobs/runSync.js`), không giữ
+toàn bộ kết quả trong bộ nhớ. Thêm checkpoint file
+(`etl/.khuyenmai-backfill-checkpoint.json`, không commit) — nếu `--confirm`
+bị ngắt giữa chừng (mất mạng VPN...), chạy lại cùng lệnh sẽ tự tiếp tục từ
+cửa sổ dở dang, KHÔNG quét lại từ 1970. Thêm cờ `--restart` để bỏ qua
+checkpoint nếu cần quét lại từ đầu.
+
+Review độc lập 3 vòng: vòng 1 phát hiện OFFSET không giới hạn trên vẫn có
+nguy cơ tái diễn sự cố "kẹt ở 2020" đã gặp trước đây (sửa bằng chunk theo
+ngày) + 2 nit. Vòng 2 phát hiện lỗi thật khác — thông báo "chạy lại để
+tiếp tục" không trung thực vì chưa có checkpoint thật (đã thêm checkpoint
+ở trên). Vòng 3 sạch lỗi quan trọng, 2 nit chấp nhận đã sửa luôn (thêm
+`.khuyenmai-backfill-checkpoint.json` vào `etl/.gitignore`, cập nhật
+`bc-push-sale.md`).
+
 ## 12.56 — Push Sale: sửa "Bán khuyến mại" ở M-1/Y-1 luôn trống (domain khuyenmai_sku_diem thiếu job Lịch sử)
 
 **Theo báo cáo người dùng** — file Excel thật chiến dịch "TPTS L4 SÀI ĐỒNG
