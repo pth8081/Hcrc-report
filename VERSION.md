@@ -52,6 +52,46 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.63 — SỬA LỖI THẬT: "M-1 lùi lệch ngày" (shiftMonthISO) + thêm cột "Thực đạt bán lẻ khi trừ B2B trong lẻ" + dòng "Tổng cộng" Push Sale "Theo mã hàng"
+
+**Sự cố phát hiện (qua mockup người dùng gửi, đối chiếu file xuất thật)**:
+chọn dải ngày 01/12 → 31/12/2026 (31 ngày) ở báo cáo "Doanh thu MTD theo
+kế hoạch", `periodLabel` hiện "So tháng trước: 01/11/2026 – 01/12/2026" —
+**SAI**, lấn 1 ngày sang đúng ngày đầu của kỳ M đang xem (01/12). Nguyên
+nhân: hàm `shiftMonthISO()` lùi THÁNG theo lịch (`Date.UTC(y, m-1-1, d)`)
+thay vì lùi ĐÚNG SỐ NGÀY đã chọn — sai mỗi khi tháng trước NGẮN HƠN tháng
+đang xem (tháng 11 chỉ 30 ngày, "31/11" không tồn tại nên JS tự đẩy
+thành "01/12"), khiến cột "(M-1) Thực hiện" tính DƯ 1 ngày, CỘNG TRÙNG
+với M. CÙNG lỗi, CÙNG hàm copy, tồn tại ở CẢ 2 báo cáo: "Doanh thu MTD
+theo kế hoạch" (`doanhThuMtdKeHoachRunner.js`) và "Doanh thu theo ngành
+hàng MTD theo kế hoạch" (`doanhThuNganhHangMtdKeHoachRunner.js`).
+
+**Đã sửa**: thay `shiftMonthISO()` bằng `addDaysISO()`+`periodDayCount()`
+— ĐÚNG mẫu `computePeriods()` đã dùng ở báo cáo Push Sale
+(`lib/pushSaleCore.js`) — M-1 LUÔN cùng SỐ NGÀY với khoảng đang xem, lùi
+liền kề ngay trước ngày bắt đầu, không còn phụ thuộc tháng dương lịch
+dài/ngắn. Y-1 (lùi 1 năm) KHÔNG đổi gì (không gặp lỗi này). Áp dụng cho
+CẢ 2 báo cáo trên.
+
+**Thêm khối cột MỚI "Thực đạt bán lẻ khi trừ B2B trong lẻ"** (5 cột, màu
+đỏ — báo cáo "Doanh thu MTD theo kế hoạch") — theo yêu cầu người dùng,
+gộp cột "Thực đạt (MTD) — Bán lẻ" (đã trừ B2B trong lẻ) và khối "Doanh
+số B2B trong lẻ" (đổi tên từ "So sánh sau khi lọc B2B trong lẻ") lại 1
+chỗ để xem M/M-1/Y-1 cùng lúc, không phải tự trừ tay. Xem đầy đủ công
+thức + lưu ý ở `bc-doanhthu-mtd-ke-hoach.md` mục 2i.
+
+**Thêm dòng "Tổng cộng"** cho sheet "Theo mã hàng" của báo cáo Push Sale
+(trước đây chỉ sheet "Recap" có) — áp dụng cho CẢ web/Excel/PDF (dùng
+chung cơ chế `__isSubtotal`/`__isGrandTotal` đã có sẵn trong hệ thống,
+không cần sửa thêm ở tầng hiển thị/xuất file). Xem `bc-push-sale.md`.
+
+Review độc lập (`/code-review`, high effort) 2 lượt riêng biệt (MTD +
+Push Sale) — MTD: 1 nit (comment cũ nhắc tên hàm đã xoá, đã sửa). Push
+Sale: sạch, không có phát hiện nào.
+
+**CHỈ sửa code (`rp-server`), KHÔNG đổi schema CSDL, KHÔNG cần chạy
+script gì thêm.**
+
 ## 12.62 — SỬA LỖI THẬT: job "Đơn hàng SKU giá trị cao - Lịch sử (DSMART16_EOM)" thiếu ChunkWindowDays, watermark kẹt ở EPOCH (1970) — nguyên nhân B2B trong lẻ M-1/Y-1 ra 0
 
 **Phát hiện khi điều tra** (người dùng gửi ảnh chụp kết quả câu lệnh kiểm

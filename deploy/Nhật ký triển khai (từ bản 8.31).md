@@ -14,6 +14,32 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.63 — Sửa lỗi M-1 lùi lệch ngày + cột "Bán lẻ trừ B2B trong lẻ" + Tổng cộng Push Sale
+
+**Bối cảnh**: xem VERSION.md mục 12.63. CHỈ sửa code (`rp-server`) —
+KHÔNG đổi schema CSDL, KHÔNG cần chạy script gì thêm.
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**:
+- Mở "Doanh thu MTD theo kế hoạch" — đổi "Khoảng ngày áp dụng" sang 1
+  dải ngày TRỌN 1 tháng (vd 01-31 của tháng bất kỳ) — dòng `periodLabel`
+  "So tháng trước" phải ra ĐÚNG khoảng cùng SỐ NGÀY, kết thúc đúng 1 ngày
+  TRƯỚC ngày bắt đầu của kỳ đang xem (KHÔNG còn lấn sang đúng ngày đầu
+  kỳ M).
+- Cùng báo cáo — cuộn sang phải, phải thấy khối cột MỚI màu đỏ "Thực đạt
+  bán lẻ khi trừ B2B trong lẻ" (Thực đạt M/M-1/Y-1 + 2 cột %), nằm ngay
+  sau khối "Doanh số B2B trong lẻ" (đã đổi tên từ "So sánh sau khi lọc
+  B2B trong lẻ").
+- Mở "Doanh thu theo ngành hàng MTD theo kế hoạch" — kiểm tra tương tự
+  `periodLabel` "So tháng trước" (đã sửa cùng lỗi).
+- Mở "Báo cáo Push Sale" → sheet "Theo mã hàng" — phải thấy dòng "Tổng
+  cộng" ở cuối bảng (web), và trong file xuất Excel/PDF.
+
+---
+
 ## 12.62 — SỬA LỖI THẬT: job "Đơn hàng SKU giá trị cao - Lịch sử" thiếu ChunkWindowDays (B2B trong lẻ M-1/Y-1 ra 0)
 
 **Bối cảnh**: xem VERSION.md mục 12.62. CHỈ sửa code (`etl`) — KHÔNG đổi
