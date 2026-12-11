@@ -1277,6 +1277,38 @@ IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'stock-alert-upload')
 -- không có cờ CanEdit riêng — xem rp-user/src/pages/HuongDanPage.jsx).
 IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'huong-dan')
     INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('huong-dan', NULL, N'Hướng dẫn', '/huong-dan', 8);
+-- "Báo cáo AI" (bản mới — khung ban đầu, xây dần theo yêu cầu người dùng
+-- "xây dựng bộ khung này và học dần") — trang hỏi đáp tự do bằng AI
+-- (Claude API) trên Data Warehouse, KHÔNG qua app.ReportCatalog (không có
+-- ReportId/DefinitionJson — không phải báo cáo định sẵn cột/bộ lọc như mọi
+-- báo cáo khác) — chỉ cần 1 MenuItem để tái dùng NGUYÊN hệ thống phân
+-- quyền hiện có (app.RoleMenuAccess), giống "Báo cáo tự do"
+-- (routes/adhocReports.js) — xem rp-server/routes/aiReport.js,
+-- rp-server/lib/aiReportAgent.js. Phạm vi Domain được hỏi = ĐÚNG
+-- req.userContext.domains của người hỏi (app.RoleDomainAccess) — KHÔNG
+-- thêm bảng phân quyền domain riêng, dùng lại của "Báo cáo tự do".
+IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'ai-report')
+    INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('ai-report', NULL, N'Báo cáo AI', '/ai-report', 9);
+GO
+
+-- app.AiReportLog — ghi lại MỖI câu hỏi/trả lời của "Báo cáo AI" (câu hỏi,
+-- danh sách tool đã gọi kèm tham số, câu trả lời cuối) để tra lại khi nghi
+-- ngờ AI trả lời sai — KHÔNG lưu toàn bộ payload gửi/nhận Claude API (đã
+-- có trong ToolCallsJson/AnswerText là đủ để tra cứu), tránh phình bảng
+-- không cần thiết.
+IF OBJECT_ID('app.AiReportLog', 'U') IS NULL
+BEGIN
+    CREATE TABLE app.AiReportLog (
+        Id            BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        UserId        INT            NOT NULL REFERENCES app.Users(Id),
+        AskedAt       DATETIME2(3)   NOT NULL DEFAULT SYSUTCDATETIME(),
+        Question      NVARCHAR(MAX)  NOT NULL,
+        ToolCallsJson NVARCHAR(MAX)  NULL,
+        AnswerText    NVARCHAR(MAX)  NULL,
+        ErrorMessage  NVARCHAR(1000) NULL
+    );
+    CREATE INDEX IX_AiReportLog_UserId_AskedAt ON app.AiReportLog (UserId, AskedAt DESC);
+END
 GO
 
 IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'system-permissions')

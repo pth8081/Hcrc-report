@@ -24,6 +24,7 @@ const ICONS = {
   'system-anomaly-alerts': '⚠️',
   'system-hcrc-workspace': '🔗',
   'stock-alert-upload': '📤',
+  'ai-report': '🤖',
   'tls-certificate': '🔒',
   'huong-dan': '❓'
 };

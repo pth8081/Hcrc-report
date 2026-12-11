@@ -52,6 +52,39 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.58 — "Báo cáo AI": khung ban đầu — hỏi đáp tự do bằng AI trên Data Warehouse
+
+**Theo yêu cầu người dùng** — thêm 1 mục riêng "Báo cáo AI" cho người dùng
+hỏi đáp tự do bằng tiếng Việt về số liệu kinh doanh đã có trong Data
+Warehouse, thay vì phải chọn đúng 1 báo cáo định sẵn cột/bộ lọc. Người
+dùng xác nhận: *"chúng ta cứ xây dựng bộ khung này và chúng ta học dần
+nhé"* — bản này là khung ban đầu (Giai đoạn 1), mở rộng dần ở các bản sau.
+
+**Kiến trúc** — AI (Claude API) KHÔNG được tự viết SQL. AI chỉ gọi 3
+"tool" dùng lại NGUYÊN `lib/adhocReportEngine.js` (engine "Báo cáo tự do"
+đã có sẵn — whitelist field/domain, dedup đúng, giới hạn số dòng):
+`liet_ke_domain`, `xem_truong_du_lieu`, `truy_van_tong_hop`. Phân quyền
+Domain AI được hỏi = ĐÚNG quyền "Báo cáo tự do" người dùng đã được gán
+(`app.RoleDomainAccess`) — không có bảng phân quyền riêng. Phân quyền XEM
+trang qua 1 `MenuItem` mới (`ai-report`), KHÔNG qua `app.ReportCatalog`
+(không phải báo cáo cột/bộ lọc cố định — xem `tinh-nang-bao-cao-ai.md` mục
+"Vì sao không dùng app.ReportCatalog"). Mọi câu hỏi/trả lời ghi vào bảng
+mới `app.AiReportLog` để tra lại khi nghi ngờ AI trả lời sai.
+
+Review độc lập (/code-review, high) phát hiện 3 lỗi quan trọng trước khi
+merge, đã sửa cả 3: (1) model ID mặc định không chắc có thật
+(`claude-sonnet-5-5`) — đổi sang `claude-sonnet-5` (ID đã xác nhận thật);
+(2) gọi Claude API không có timeout (mọi lời gọi ra ngoài khác trong dự án
+đều có) — thêm `AbortSignal.timeout`; (3) lịch sử hội thoại client gửi lên
+chưa validate đúng khuôn dạng/giới hạn dung lượng — thêm hàm
+`sanitizeHistory()`. 2 nit: 1 chấp nhận bỏ qua, 1 đã sửa (đổi tên
+`RowCount` → `RawRowCount` cho rõ đây là số dòng thô chưa dedup).
+
+Demo giao diện (UI mockup, minh hoạ) đã gửi trong hội thoại trước khi code
+— xem `tinh-nang-bao-cao-ai.md` để biết đầy đủ phạm vi Giai đoạn 1 đã làm
+và lộ trình Giai đoạn 2/3 (dán danh sách hàng loạt, biểu đồ, tải Excel
+điền cột thiếu, tích hợp AI ngoài + che dữ liệu khách hàng).
+
 ## 12.57 — Sửa lỗi THẬT: script backfillKhuyenMaiSkuDiemHistory.js (bản 12.56) OOM crash trên production
 
 **Sự cố thật khi triển khai production** — chạy

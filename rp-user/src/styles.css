@@ -762,3 +762,21 @@ table.matrix tbody tr:nth-child(even) td.on { background: #dcefe4; }
 .legend-dot { display: inline-flex; align-items: center; gap: 6px; }
 .legend-box { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; }
 .legend-box--on { background: #e8f6ee; }
+
+/* "Báo cáo AI" (bản mới, khung ban đầu) — modules/ai-report/AiReportPage.jsx */
+.ai-chat { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+.ai-chat__history { display: flex; flex-direction: column; gap: 16px; min-height: 120px; }
+.ai-chat__empty { color: var(--ink-soft); font-size: 13.5px; font-style: italic; padding: 10px 0; }
+.ai-chat__turn { display: flex; flex-direction: column; gap: 8px; }
+.ai-chat__bubble { padding: 10px 14px; border-radius: 10px; font-size: 13.5px; line-height: 1.5; max-width: 90%; }
+.ai-chat__bubble--user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 2px; }
+.ai-chat__bubble--ai { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 2px; white-space: pre-wrap; }
+.ai-chat__answer { white-space: pre-wrap; }
+.ai-chat__thinking { color: var(--ink-soft); font-style: italic; }
+.ai-chat__error { color: #c0392b; }
+.ai-chat__tools { margin-top: 8px; font-size: 12px; color: var(--ink-soft); }
+.ai-chat__tools summary { cursor: pointer; }
+.ai-chat__tools ul { margin: 6px 0 0; padding-left: 18px; }
+.ai-chat__tool-error { color: #c0392b; }
+.ai-chat__composer { display: flex; gap: 8px; }
+.ai-chat__composer input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }

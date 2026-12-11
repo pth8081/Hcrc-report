@@ -14,6 +14,36 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.58 — "Báo cáo AI": khung ban đầu
+
+**Bối cảnh**: xem VERSION.md mục 12.58 + `tinh-nang-bao-cao-ai.md` (tài
+liệu đầy đủ). CÓ đổi schema CSDL (RP — menu + bảng log mới), CÓ biến môi
+trường MỚI bắt buộc phải điền mới dùng được (không có vẫn chạy bình
+thường cho mọi tính năng khác, chỉ "Báo cáo AI" báo lỗi rõ ràng).
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` — thêm `MenuItem` mã
+   `ai-report` + bảng `app.AiReportLog`.
+2. Thêm vào `rp-server/.env`:
+   ```
+   ANTHROPIC_API_KEY=<lấy ở console.anthropic.com>
+   ANTHROPIC_MODEL=
+   ```
+   (để trống `ANTHROPIC_MODEL` dùng mặc định).
+3. `git pull origin main`.
+4. `cd rp-user && npm run build` (build lại frontend — trang mới chỉ là
+   React, không cần bước nào khác).
+5. `pm2 restart hcrc-rp-server`.
+6. **Gán quyền** (Hệ thống → Phân quyền) cho vai trò cần dùng — CẦN CẢ 2:
+   (a) menu `ai-report` (mục XEM, giống mọi trang khác), (b) ít nhất 1
+   Domain ở mục **"Báo cáo tự do"** — thiếu bước (b) thì vào được trang
+   nhưng mọi câu hỏi đều báo "chưa được cấp quyền truy vấn Domain nào".
+
+**Kiểm tra sau deploy**: đăng nhập tài khoản đã gán đủ quyền, vào menu
+"Báo cáo AI", hỏi 1 câu về domain đã gán quyền — phải ra số liệu kèm dòng
+"Nguồn: domain ... · khoảng ngày". Kiểm tra bảng `app.AiReportLog`
+(`HCRC_RP`) có ghi lại đúng câu hỏi vừa hỏi.
+
 ## 12.57 — Sửa lỗi triển khai bản 12.56: script backfill OOM crash
 
 **Bối cảnh**: xem VERSION.md mục 12.57. KHÔNG đổi schema CSDL, KHÔNG có

@@ -30,6 +30,7 @@ const departmentStoreMappingRoutes = require('./routes/departmentStoreMapping');
 const dashboardCatalogRoutes = require('./routes/dashboardCatalog');
 const dashboardsRoutes = require('./routes/dashboards');
 const adhocReportsRoutes = require('./routes/adhocReports');
+const aiReportRoutes = require('./routes/aiReport');
 const webauthnRoutes = require('./routes/webauthn');
 const stockAlertThresholdsUploadRoutes = require('./routes/stockAlertThresholdsUpload');
 const tlsCertificateRoutes = require('./routes/tlsCertificate');
@@ -228,6 +229,7 @@ app.use('/api/me', meRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/dashboards', dashboardsRoutes);
 app.use('/api/adhoc-reports', adhocReportsRoutes);
+app.use('/api/ai-report', aiReportRoutes);
 
 // "Hệ thống" — mỗi route con tự kiểm tra đúng 1 mã menu tương ứng (xem
 // requireMenuAccess trong từng file route).

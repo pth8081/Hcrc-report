@@ -10,6 +10,7 @@ import HomePage from './modules/home/HomePage';
 import DashboardPage from './modules/dashboard/DashboardPage';
 import ReportsPage from './modules/reports/ReportsPage';
 import AdhocReportPage from './modules/reports/AdhocReportPage';
+import AiReportPage from './modules/ai-report/AiReportPage';
 import PermissionsPage from './modules/system/permissions/PermissionsPage';
 import ReportCatalogPage from './modules/system/report-catalog/ReportCatalogPage';
 import AuditLogPage from './modules/system/audit-log/AuditLogPage';
@@ -42,6 +43,7 @@ export default function App() {
             <RequireMenuAccess codes={['reports-kinh-doanh', 'reports-van-hanh', 'reports-mua-hang']}><ReportsPage /></RequireMenuAccess>
           } />
           <Route path="/reports/adhoc" element={<RequireMenuAccess code="reports-adhoc"><AdhocReportPage /></RequireMenuAccess>} />
+          <Route path="/ai-report" element={<RequireMenuAccess code="ai-report"><AiReportPage /></RequireMenuAccess>} />
 
           <Route path="/system/permissions" element={<RequireMenuAccess code="system-permissions"><PermissionsPage /></RequireMenuAccess>} />
           <Route path="/system/report-catalog" element={<RequireMenuAccess code="system-report-catalog"><ReportCatalogPage /></RequireMenuAccess>} />
