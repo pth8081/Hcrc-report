@@ -550,16 +550,31 @@ GO
 -- CÙNG mẫu MaHangHienThi/MaDiem ở trên, thêm cột + index ngay từ đầu vì
 -- domain này cũng là "liệt kê theo khoảng ngày", lọc qua JSON_VALUE() sẽ
 -- lặp lại đúng lớp lỗi hiệu năng đã sửa ở MaNCC/MaHang.
+--
+-- ⚠️ PERSISTED BẮT BUỘC — SỬA LỖI THẬT (11/12/2026): `TRY_CAST` (KHÁC
+-- `CAST` thường dùng ở MaHangHienThi/MaDiem/StkId — những cột đó ép kiểu
+-- NVARCHAR, không bao giờ lỗi) được SQL Server coi là hàm KHÔNG XÁC ĐỊNH
+-- (non-deterministic) — tạo INDEX trực tiếp trên computed column dùng
+-- TRY_CAST báo lỗi "Msg 2729 ... cannot be used in an index ... because
+-- it is non-deterministic". Thêm `PERSISTED` (lưu giá trị vật lý thay vì
+-- tính lại mỗi lần đọc) là cách CHUẨN của SQL Server để vẫn index được
+-- computed column non-deterministic. Dùng TRY_CAST (không phải CAST)
+-- NGAY TỪ ĐẦU vì đây là 2 cột DÙNG CHUNG cho TOÀN BỘ `dwh.ReportFacts`
+-- (mọi domain, không chỉ `khuyenmai_sku_diem`) — CAST thường sẽ NÉM LỖI
+-- cứng nếu BẤT KỲ dòng nào (domain khác, hoặc dữ liệu lỗi) có giá trị
+-- `$.NgayBatDau`/`$.NgayKetThuc` không phải ngày hợp lệ, làm HỎNG MỌI
+-- truy vấn đụng tới bảng này — TRY_CAST trả NULL thay vì lỗi, an toàn
+-- hơn cho 1 cột dùng chung toàn bảng.
 IF COL_LENGTH('dwh.ReportFacts', 'NgayBatDau') IS NULL
 BEGIN
     ALTER TABLE dwh.ReportFacts
-      ADD NgayBatDau AS TRY_CAST(JSON_VALUE(Dimensions, '$.NgayBatDau') AS DATE);
+      ADD NgayBatDau AS TRY_CAST(JSON_VALUE(Dimensions, '$.NgayBatDau') AS DATE) PERSISTED;
 END
 GO
 IF COL_LENGTH('dwh.ReportFacts', 'NgayKetThuc') IS NULL
 BEGIN
     ALTER TABLE dwh.ReportFacts
-      ADD NgayKetThuc AS TRY_CAST(JSON_VALUE(Dimensions, '$.NgayKetThuc') AS DATE);
+      ADD NgayKetThuc AS TRY_CAST(JSON_VALUE(Dimensions, '$.NgayKetThuc') AS DATE) PERSISTED;
 END
 GO
 -- TrangThai (SỬA theo review độc lập — xem chú thích đầy đủ ở VIEW nguồn
