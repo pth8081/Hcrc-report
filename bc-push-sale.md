@@ -322,6 +322,12 @@ Sheet "Recap (theo Ngành hàng)" — tổng từng ngành hàng phải khớp t
 dồn các mã hàng thuộc đúng ngành hàng đó ở sheet "Theo mã hàng"; dòng
 "Tổng" cuối bảng phải khớp tổng tất cả ngành hàng.
 
+Sheet "Theo mã hàng" (bản mới) — dòng "Tổng cộng" cuối bảng (xem mục
+"Dòng Tổng cộng" bên dưới) phải khớp ĐÚNG dòng "Tổng" của sheet "Recap
+(theo Ngành hàng)" ở các cột trùng tên (Doanh số/Lợi nhuận M/M-1/N-1) —
+2 dòng Tổng này cộng dồn CÙNG 1 tập mã hàng, chỉ khác góc nhìn (theo mã
+hàng phẳng vs theo ngành hàng).
+
 Đổi "Khoảng ngày áp dụng (M)" sang 1 khoảng khác — cột M-1/Y-1 phải tự đổi
 theo đúng công thức ở mục 1 (M-1 = liền trước cùng số ngày, Y-1 = đúng
 ngày này năm trước), KHÔNG đổi theo M.
@@ -400,3 +406,30 @@ khoảng ngày + cơ chế ẩn/hiện filter) đều khớp đúng kỳ vọng.
 lập (`/code-review`, high effort) 3 vòng — tìm 1 vấn đề (gọi 2 lần
 `loadCampaign()` không cần thiết khi dùng "Theo chiến dịch"), đã sửa
 (truyền thẳng object đã tải sẵn, không tải lại).
+
+## Bản mới — Thêm dòng "Tổng cộng" cho sheet "Theo mã hàng" (theo yêu cầu người dùng)
+
+Sheet "Theo mã hàng" (trước đây CHỈ liệt kê từng mã hàng, KHÔNG có dòng
+tổng) giờ có thêm 1 dòng **"Tổng cộng"** ở cuối bảng, cộng dồn mọi mã hàng
+đang hiện — ĐÚNG mẫu dòng "Tổng" đã có sẵn ở sheet "Recap (theo Ngành
+hàng)":
+- Mọi cột SỐ (Kế hoạch/Thực hiện M/M-1/N-1 — cả 2 bộ "Bán khuyến mại"/
+  "Bán thường") CỘNG DỒN b́nh thường (null coi như 0).
+- Mọi cột **%** TÍNH LẠI từ tử/mẫu đã cộng dồn — KHÔNG lấy trung bình
+  cộng % từng mã hàng (sai về mặt toán học khi các mã hàng có quy mô
+  khác nhau).
+- Cột Kế hoạch (Số lượng/Doanh số/Lợi nhuận/Tổng đầu tư/Đầu tư NCC) hiện
+  **"—" (trống) cho CẢ dòng Tổng** nếu có ÍT NHẤT 1 mã hàng đang hiện
+  thuộc diện "mã hàng dùng chung nhiều siêu thị (khai 'All') + đang lọc
+  theo 1 vài siêu thị cụ thể" (không chia nhỏ được Kế hoạch theo đúng
+  siêu thị đang lọc, xem mục "Lọc theo siêu thị") — tránh cộng dồn ra 1
+  số TRÔNG ĐẦY ĐỦ nhưng thực ra ĐÃ BỎ SÓT phần chưa biết của mã hàng đó.
+- Áp dụng cho **cả 3 nơi xuất báo cáo** (xem trên web, "Xuất Excel", "Xuất
+  PDF") — dùng CHUNG 1 cơ chế đánh dấu dòng Tổng (`__isSubtotal`/
+  `__isGrandTotal`) đã có sẵn cho mọi báo cáo khác trong hệ thống, KHÔNG
+  cần code riêng cho từng kiểu xuất.
+- Dòng "Tổng cộng" này LUÔN hiện đủ dù báo cáo có nhiều mã hàng bị cắt
+  trang (phân trang chỉ cắt bớt DÒNG DỮ LIỆU, không cắt dòng Tổng).
+
+**Kiểm tra**: dòng "Tổng cộng" ở sheet "Theo mã hàng" phải khớp đúng dòng
+"Tổng" ở sheet "Recap (theo Ngành hàng)" (xem mục 4).

@@ -142,3 +142,16 @@ chút, và thêm dòng giải thích vào periodLabel. Hạ tầng dùng chung �
 `rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
 cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46) — CHƯA áp
 dụng cho 4 báo cáo "Doanh thu cuối ngày" (domain nhạy cảm, làm đợt sau).
+
+## Bản mới — Sửa lỗi THẬT "M-1 lùi lệch ngày"
+
+**CÙNG lỗi, CÙNG cách sửa** với báo cáo "Doanh thu MTD theo kế hoạch" —
+xem đầy đủ nguyên nhân/cách sửa ở `bc-doanhthu-mtd-ke-hoach.md` mục 2i
+(hàm `shiftMonthISO()` ở 2 file này giống hệt nhau, copy từ cùng 1 gốc).
+
+Tóm tắt: chọn dải ngày đủ 1 tháng (vd 01-31/12) từng ra "So tháng trước"
+lấn 1 ngày sang đúng ngày đầu của kỳ đang xem khi tháng trước NGẮN HƠN
+(vd tháng 11 chỉ 30 ngày) — khiến "(M-1) Thực hiện" tính dư 1 ngày, cộng
+TRÙNG với M. Đã sửa: M-1 LUÔN cùng SỐ NGÀY với khoảng đang xem, lùi liền
+kề ngay trước ngày bắt đầu — không còn phụ thuộc tháng dương lịch dài/
+ngắn. Không cần chạy script/SQL gì thêm.

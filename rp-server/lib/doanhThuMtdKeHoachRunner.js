@@ -101,14 +101,30 @@ function shiftYearISO(dateStr, years) {
   return new Date(Date.UTC(y + years, m - 1, d)).toISOString().slice(0, 10);
 }
 
-// shiftMonthISO (bản 11.52) — ĐÚNG tinh thần shiftYearISO() ở trên, lùi
-// theo THÁNG thay vì NĂM — dùng Date.UTC() để JS tự chuẩn hoá (vd 31/3 lùi
-// 1 tháng -> "31/2" không tồn tại -> tự đẩy thành 2-3/3), CHẤP NHẬN rủi ro
-// biên này ở ngày cuối tháng dài hơn tháng trước (y hệt rủi ro 29/2 năm
-// nhuận ĐÃ CHẤP NHẬN ở shiftYearISO() từ trước, không xử lý riêng).
-function shiftMonthISO(dateStr, months) {
+// addDaysISO/periodDayCount (bản mới, theo yêu cầu người dùng — "M-1 và
+// Y-1 phải so sánh với dải ngày đã chọn, không phải cả năm hoặc cả tháng,
+// quy tắc như các báo cáo khác") — THAY `shiftMonthISO()` cũ (SỬA LỖI
+// THẬT, phát hiện qua báo cáo người dùng: chọn dải ngày 01/12-31/12/2026
+// (31 ngày) ra tiêu đề "So tháng trước: 01/11/2026 – 01/12/2026" — SAI,
+// lấn 1 ngày sang tháng 12 vì `shiftMonthISO()` lùi THÁNG theo lịch
+// (Date.UTC(y, m-1-1, 31)) chứ không lùi ĐÚNG SỐ NGÀY đã chọn — tháng 11
+// chỉ có 30 ngày nên "31/11" tự đẩy thành "01/12", khiến M-1 THỪA 1 ngày
+// và LẤN vào đúng ngày đầu của M, gây trùng/lệch số khi so sánh) — ĐÚNG
+// mẫu `computePeriods()` đã dùng ở `lib/pushSaleCore.js` (bản 12.17): M-1
+// LUÔN cùng SỐ NGÀY với M, lùi liền kề ngay trước `range.from` — không còn
+// phụ thuộc độ dài tháng dương lịch. Y-1 (shiftYearISO(), giữ nguyên
+// KHÔNG đổi) không gặp lỗi này vì cùng tháng/ngày 2 năm hầu như luôn cùng
+// số ngày (trừ 29/2 năm nhuận — rủi ro biên đã CHẤP NHẬN từ trước).
+function addDaysISO(dateStr, days) {
   const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1 + months, d)).toISOString().slice(0, 10);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+function periodDayCount(from, to) {
+  const msPerDay = 86400000;
+  const fromUTC = new Date(`${from}T00:00:00Z`);
+  const toUTC = new Date(`${to}T00:00:00Z`);
+  return Math.max(1, Math.round((toUTC - fromUTC) / msPerDay) + 1);
 }
 
 // formatDateVN (bản 11.35, theo yêu cầu người dùng — rà soát hiển thị
@@ -301,7 +317,27 @@ function describeColumns() {
     { key: 'b2bTrongLeThangTruoc', label: 'Thực đạt M-1', width: 1.1 },
     { key: 'b2bTrongLeNamTruoc', label: 'Thực đạt Y-1', width: 1.1 },
     { key: 'tySoB2BTrongLeThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
-    { key: 'tySoB2BTrongLeNamTruoc', label: '% +/- (Y-1)', width: 1, format: 'percent' }
+    { key: 'tySoB2BTrongLeNamTruoc', label: '% +/- (Y-1)', width: 1, format: 'percent' },
+    // Khối "Thực đạt bán lẻ khi trừ B2B trong lẻ" (bản mới, theo yêu cầu
+    // người dùng — xem BAN_LE_TRU_B2B_GROUP bên dưới) — cột M (= chính
+    // `thucDatBanLe` ở TRÊN, đã trừ B2B trong lẻ sẵn) đặt LẠI ở đây để
+    // người xem so sánh M/M-1/Y-1 cùng 1 chỗ, không phải tra ngược lên cột
+    // "Thực đạt (MTD) — Bán lẻ" ở đầu bảng. M-1/Y-1 = (T)"(M-1) Thực
+    // hiện"/(X)"(Y-1) Thực hiện cùng kỳ" (Tổng, domain `doanhthu_chinhanh`)
+    // TRỪ ĐÚNG "Thực đạt M-1"/"Thực đạt Y-1" của khối B2B trong lẻ ngay
+    // trên — domain `doanhthu_chinhanh` của 2 báo cáo "Doanh thu cuối
+    // ngày" KHÔNG tách Bán lẻ/B2B theo kỳ quá khứ (chỉ tách được ở kỳ
+    // HIỆN TẠI qua domain `doanhthu_nganhhang`, xem `nganhHangByMaDiem`),
+    // nhưng B2B qua kênh "chính thức" (Bán buôn khai báo, cột F/Chỉ tiêu —
+    // B2B) ở các siêu thị bán lẻ gần như LUÔN bằng 0 (mọi B2B thật đều ẩn
+    // trong Bán lẻ — đúng lý do domain `donhang_sku_caogiatri` ra đời) nên
+    // Tổng(kỳ) − B2BTrongLẻ(kỳ) ≈ BánLẻ(kỳ) − B2BTrongLẻ(kỳ) trong THỰC TẾ
+    // vận hành hiện tại.
+    { key: 'banLeTruB2BHienTai', label: 'Thực đạt M', width: 1.1 },
+    { key: 'banLeTruB2BThangTruoc', label: 'Thực đạt M-1', width: 1.1 },
+    { key: 'banLeTruB2BNamTruoc', label: 'Thực đạt Y-1', width: 1.1 },
+    { key: 'tySoBanLeTruB2BThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
+    { key: 'tySoBanLeTruB2BNamTruoc', label: '% +/- (Y-1)', width: 1, format: 'percent' }
   ];
 }
 
@@ -316,8 +352,16 @@ const B2B_DOMAIN_GROUP = {
   // — 'green'/'yellow'/'orange'/'blue'/'red'/'gray'/'purple' — KHÔNG truyền
   // mã HEX có dấu "#" (regex ở đó chỉ nhận ĐÚNG 6 ký tự hex KHÔNG dấu "#",
   // có "#" sẽ rơi về "gray" lặng lẽ, không lỗi nhưng sai màu mong muốn).
-  label: 'So sánh sau khi lọc B2B trong lẻ', color: 'green',
+  label: 'Doanh số B2B trong lẻ', color: 'green',
   keys: ['b2bTrongLeHienTai', 'b2bTrongLeThangTruoc', 'b2bTrongLeNamTruoc', 'tySoB2BTrongLeThangTruoc', 'tySoB2BTrongLeNamTruoc']
+};
+
+// BAN_LE_TRU_B2B_GROUP — 5 cột "Thực đạt bán lẻ khi trừ B2B trong lẻ" (xem
+// chú thích đầy đủ ở describeColumns()) — màu RIÊNG ('red', khác 'green'
+// của B2B_DOMAIN_GROUP) để người xem phân biệt ngay 2 khối cạnh nhau.
+const BAN_LE_TRU_B2B_GROUP = {
+  label: 'Thực đạt bán lẻ khi trừ B2B trong lẻ', color: 'red',
+  keys: ['banLeTruB2BHienTai', 'banLeTruB2BThangTruoc', 'banLeTruB2BNamTruoc', 'tySoBanLeTruB2BThangTruoc', 'tySoBanLeTruB2BNamTruoc']
 };
 
 // buildGroupRow (bản 11.52) — gộp NHIỀU dòng siêu thị thành 1 dòng tổng
@@ -341,6 +385,9 @@ function buildGroupRow(label, rows) {
   const b2bTrongLeHienTai = anyNonNull('b2bTrongLeHienTai') ? sum('b2bTrongLeHienTai') : null;
   const b2bTrongLeThangTruoc = anyNonNull('b2bTrongLeThangTruoc') ? sum('b2bTrongLeThangTruoc') : null;
   const b2bTrongLeNamTruoc = anyNonNull('b2bTrongLeNamTruoc') ? sum('b2bTrongLeNamTruoc') : null;
+  const banLeTruB2BHienTai = anyNonNull('banLeTruB2BHienTai') ? sum('banLeTruB2BHienTai') : null;
+  const banLeTruB2BThangTruoc = anyNonNull('banLeTruB2BThangTruoc') ? sum('banLeTruB2BThangTruoc') : null;
+  const banLeTruB2BNamTruoc = anyNonNull('banLeTruB2BNamTruoc') ? sum('banLeTruB2BNamTruoc') : null;
   return {
     maDiem: '',
     tenDiem: label,
@@ -379,7 +426,12 @@ function buildGroupRow(label, rows) {
     b2bTrongLeThangTruoc,
     b2bTrongLeNamTruoc,
     tySoB2BTrongLeThangTruoc: (b2bTrongLeHienTai !== null && b2bTrongLeThangTruoc) ? pctOrNull(b2bTrongLeHienTai - b2bTrongLeThangTruoc, b2bTrongLeThangTruoc) : null,
-    tySoB2BTrongLeNamTruoc: (b2bTrongLeHienTai !== null && b2bTrongLeNamTruoc) ? pctOrNull(b2bTrongLeHienTai - b2bTrongLeNamTruoc, b2bTrongLeNamTruoc) : null
+    tySoB2BTrongLeNamTruoc: (b2bTrongLeHienTai !== null && b2bTrongLeNamTruoc) ? pctOrNull(b2bTrongLeHienTai - b2bTrongLeNamTruoc, b2bTrongLeNamTruoc) : null,
+    banLeTruB2BHienTai,
+    banLeTruB2BThangTruoc,
+    banLeTruB2BNamTruoc,
+    tySoBanLeTruB2BThangTruoc: (banLeTruB2BHienTai !== null && banLeTruB2BThangTruoc) ? pctOrNull(banLeTruB2BHienTai - banLeTruB2BThangTruoc, banLeTruB2BThangTruoc) : null,
+    tySoBanLeTruB2BNamTruoc: (banLeTruB2BHienTai !== null && banLeTruB2BNamTruoc) ? pctOrNull(banLeTruB2BHienTai - banLeTruB2BNamTruoc, banLeTruB2BNamTruoc) : null
   };
 }
 
@@ -389,7 +441,9 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   const fromPeriod = firstOfMonth(range.from);
   const toPeriod = firstOfMonth(range.to);
   const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
-  const lastMonthRange = { from: shiftMonthISO(range.from, -1), to: shiftMonthISO(range.to, -1) };
+  const mtdDayCount = periodDayCount(range.from, range.to);
+  const lastMonthEnd = addDaysISO(range.from, -1);
+  const lastMonthRange = { from: addDaysISO(lastMonthEnd, -(mtdDayCount - 1)), to: lastMonthEnd };
   // customRange (bản 12.46, theo yêu cầu người dùng — "So sánh tuỳ chỉnh",
   // xem lib/customComparisonHelper.js) — null nếu người xem KHÔNG chọn bộ
   // lọc, báo cáo chạy ĐÚNG như trước, không thêm cột/truy vấn gì.
@@ -539,6 +593,13 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
     // quan gì tới lệch nhịp B2B trong lẻ.
     const thucDatBanLeRaw = banLeGoc !== null ? banLeGoc - b2bTrongLeHienTai : null;
     const thucDatBanLe = thucDatBanLeRaw !== null && banLeGoc >= 0 ? Math.max(0, thucDatBanLeRaw) : thucDatBanLeRaw;
+    // banLeTruB2B(M-1)/(Y-1) (bản mới — xem chú thích đầy đủ ở
+    // describeColumns()) — KHÔNG kẹp âm như thucDatBanLe ở trên (kẹp đó chỉ
+    // để che lệch nhịp đồng bộ TẠM THỜI của kỳ HIỆN TẠI đang chạy — M-1/Y-1
+    // là kỳ ĐÃ ĐÓNG SỔ, 2 domain đã ổn định, số âm (nếu có) là THẬT, không
+    // kẹp để không che mất).
+    const banLeTruB2BThangTruoc = hasLastMonth ? thucDatThangTruoc - b2bTrongLeThangTruoc : null;
+    const banLeTruB2BNamTruoc = hasLastYear ? thucDatCungKyNamTruoc - b2bTrongLeNamTruoc : null;
     // Gate ĐÚNG như thucDatBanLe ở trên (SỬA LỖI do review phát hiện) —
     // b2bGoc === null nghĩa là domain `doanhthu_nganhhang` CHƯA CÓ dữ liệu
     // cho mã Điểm/kỳ này, PHẢI giữ null dù b2bTrongLeHienTai (domain KHÁC,
@@ -604,7 +665,12 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
       b2bTrongLeThangTruoc,
       b2bTrongLeNamTruoc,
       tySoB2BTrongLeThangTruoc: pctOrNull(b2bTrongLeHienTai - b2bTrongLeThangTruoc, b2bTrongLeThangTruoc),
-      tySoB2BTrongLeNamTruoc: pctOrNull(b2bTrongLeHienTai - b2bTrongLeNamTruoc, b2bTrongLeNamTruoc)
+      tySoB2BTrongLeNamTruoc: pctOrNull(b2bTrongLeHienTai - b2bTrongLeNamTruoc, b2bTrongLeNamTruoc),
+      banLeTruB2BHienTai: thucDatBanLe,
+      banLeTruB2BThangTruoc,
+      banLeTruB2BNamTruoc,
+      tySoBanLeTruB2BThangTruoc: (thucDatBanLe !== null && banLeTruB2BThangTruoc) ? pctOrNull(thucDatBanLe - banLeTruB2BThangTruoc, banLeTruB2BThangTruoc) : null,
+      tySoBanLeTruB2BNamTruoc: (thucDatBanLe !== null && banLeTruB2BNamTruoc) ? pctOrNull(thucDatBanLe - banLeTruB2BNamTruoc, banLeTruB2BNamTruoc) : null
     });
   }
 
@@ -654,7 +720,7 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   const { rows: cappedDataRows, warnings: capWarnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   const cappedRows = [...cappedDataRows, ...summaryRows];
   const warnings = b2bLoadErr
-    ? [...capWarnings, `KHÔNG đọc được danh sách B2B trong lẻ (lỗi kết nối CSDL riêng cho báo cáo này — "${b2bLoadErr.message}") — các cột "So sánh sau khi lọc B2B trong lẻ" và việc trừ/cộng B2B trong lẻ vào Bán lẻ/B2B tạm thời KHÔNG áp dụng, số liệu đang hiện như CHƯA tách B2B trong lẻ. Kiểm tra cấu hình ETL_DIEM_STK_* trong .env của rp-server.`]
+    ? [...capWarnings, `KHÔNG đọc được danh sách B2B trong lẻ (lỗi kết nối CSDL riêng cho báo cáo này — "${b2bLoadErr.message}") — các cột "Doanh số B2B trong lẻ"/"Thực đạt bán lẻ khi trừ B2B trong lẻ" và việc trừ/cộng B2B trong lẻ vào Bán lẻ/B2B tạm thời KHÔNG áp dụng, số liệu đang hiện như CHƯA tách B2B trong lẻ. Kiểm tra cấu hình ETL_DIEM_STK_* trong .env của rp-server.`]
     : capWarnings;
 
   const periodLabel = appendCustomComparisonNote(
@@ -664,8 +730,8 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
     customRange,
   );
   const columnGroups = customRange
-    ? [B2B_DOMAIN_GROUP, buildCustomComparisonGroup({ keys: ['thucDatSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
-    : [B2B_DOMAIN_GROUP];
+    ? [B2B_DOMAIN_GROUP, BAN_LE_TRU_B2B_GROUP, buildCustomComparisonGroup({ keys: ['thucDatSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
+    : [B2B_DOMAIN_GROUP, BAN_LE_TRU_B2B_GROUP];
   return { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel };
 }
 

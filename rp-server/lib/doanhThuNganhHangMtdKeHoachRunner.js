@@ -68,9 +68,9 @@ function firstOfMonth(dateStr) {
   return `${dateStr.slice(0, 7)}-01`;
 }
 
-// vietnamTodayISO/shiftYearISO/shiftMonthISO/formatDateVN/resolveMtdRange/
-// pctOrNull/num — ĐÚNG Y HỆT lib/doanhThuMtdKeHoachRunner.js (viết lại ở
-// đây, không import — mỗi runner tự chứa logic riêng, ĐÚNG quy ước đang
+// vietnamTodayISO/shiftYearISO/addDaysISO/periodDayCount/formatDateVN/
+// resolveMtdRange/pctOrNull/num — ĐÚNG Y HỆT lib/doanhThuMtdKeHoachRunner.js
+// (viết lại ở đây, không import — mỗi runner tự chứa logic riêng, ĐÚNG quy ước đang
 // dùng khắp rp-server/lib/*.js, xem chú thích đầu file đó).
 function vietnamTodayISO() {
   const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -82,9 +82,22 @@ function shiftYearISO(dateStr, years) {
   return new Date(Date.UTC(y + years, m - 1, d)).toISOString().slice(0, 10);
 }
 
-function shiftMonthISO(dateStr, months) {
+// addDaysISO/periodDayCount — THAY `shiftMonthISO()` cũ (CÙNG LỖI THẬT đã
+// sửa ở lib/doanhThuMtdKeHoachRunner.js, xem chú thích đầy đủ ở đó): lùi
+// THÁNG theo lịch (Date.UTC(y, m-1-1, d)) thay vì ĐÚNG SỐ NGÀY đã chọn —
+// chọn dải ngày 31 ngày (vd 01-31/12) ra M-1 lấn 1 ngày sang tháng hiện
+// tại khi tháng trước ngắn hơn (vd tháng 11 chỉ 30 ngày). ĐÚNG mẫu
+// `computePeriods()` ở lib/pushSaleCore.js — M-1 LUÔN cùng SỐ NGÀY với M.
+function addDaysISO(dateStr, days) {
   const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1 + months, d)).toISOString().slice(0, 10);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+function periodDayCount(from, to) {
+  const msPerDay = 86400000;
+  const fromUTC = new Date(`${from}T00:00:00Z`);
+  const toUTC = new Date(`${to}T00:00:00Z`);
+  return Math.max(1, Math.round((toUTC - fromUTC) / msPerDay) + 1);
 }
 
 function formatDateVN(iso) {
@@ -218,7 +231,9 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   const fromPeriod = firstOfMonth(range.from);
   const toPeriod = firstOfMonth(range.to);
   const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
-  const lastMonthRange = { from: shiftMonthISO(range.from, -1), to: shiftMonthISO(range.to, -1) };
+  const mtdDayCount = periodDayCount(range.from, range.to);
+  const lastMonthEnd = addDaysISO(range.from, -1);
+  const lastMonthRange = { from: addDaysISO(lastMonthEnd, -(mtdDayCount - 1)), to: lastMonthEnd };
   // customRange (bản 12.46, "So sánh tuỳ chỉnh" — xem
   // lib/customComparisonHelper.js) — null nếu người xem KHÔNG chọn bộ lọc,
   // báo cáo chạy ĐÚNG như trước, không thêm cột/truy vấn gì.

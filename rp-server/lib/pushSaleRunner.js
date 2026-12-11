@@ -406,6 +406,69 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
+  // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng — "sheet mã hàng
+  // chi tiết cho phần tổng cộng bên dưới giống recap kể cả trên web lẫn
+  // xuất file excel và pdf") — ĐÚNG mẫu dòng "Tổng" của `runPushSaleRecap()`
+  // ở trên (`__isSubtotal`/`__isGrandTotal` — DataTable.jsx/exportExcel.js/
+  // exportPdf.js tự nhận diện 2 cờ này để tô đậm, KHÔNG cần đổi gì thêm ở
+  // tầng hiển thị/xuất file, dùng CHUNG đúng 1 chỗ cho cả web/Excel/PDF).
+  // % tính LẠI từ tử/mẫu đã cộng dồn (KHÔNG lấy trung bình cộng % từng
+  // dòng — sai về mặt toán học khi các mã hàng có quy mô khác nhau, ĐÚNG
+  // tinh thần `buildGroupRow()` ở lib/doanhThuMtdKeHoachRunner.js).
+  // Đặt SAU `applyDisplayCap()` (byItem CÓ phân trang, PHẢI đảm bảo dòng
+  // Tổng LUÔN hiện đủ dù bộ lọc rộng bị cắt trang — không tính vào `rows`
+  // trước khi cắt).
+  let grandTotalRow = null;
+  if (rows.length) {
+    // hasNullPlan — mirror ĐÚNG `__hasNullPlan` ở runPushSaleRecap(): mã
+    // hàng kiểu "All" khi CÓ storeFilter có thể ra `doanhThuKeHoach: null`
+    // (không chia nhỏ được theo đúng siêu thị đang lọc) — PHẢI hiện TRỐNG
+    // cả khối Kế hoạch (soLuongKeHoach/doanhThuKeHoach/loiNhuanKeHoach/
+    // tongDauTu/dauTuNcc) của dòng Tổng nếu CÓ ít nhất 1 mã hàng như vậy,
+    // KHÔNG được cộng dồn thường (`||0`) làm BỎ SÓT phần chưa biết mà vẫn
+    // hiện 1 số TRÔNG ĐẦY ĐỦ.
+    const hasNullPlan = rows.some(r => r.doanhThuKeHoach === null);
+    const total = rows.reduce((t, r) => {
+      for (const k of [
+        'soLuongKeHoach', 'doanhThuKeHoach', 'loiNhuanKeHoach', 'tongDauTu', 'dauTuNcc',
+        'soLuongM', 'doanhThuM', 'loiNhuanM',
+        'soLuongM1KhuyenMai', 'doanhThuM1KhuyenMai', 'loiNhuanM1KhuyenMai',
+        'soLuongM1Thuong', 'doanhThuM1Thuong', 'loiNhuanM1Thuong',
+        'soLuongN1KhuyenMai', 'doanhThuN1KhuyenMai', 'loiNhuanN1KhuyenMai',
+        'soLuongN1Thuong', 'doanhThuN1Thuong', 'loiNhuanN1Thuong',
+        'doanhSoSoSanh'
+      ]) {
+        t[k] = (t[k] || 0) + (r[k] || 0);
+      }
+      return t;
+    }, {});
+    const soLuongKeHoach = hasNullPlan ? null : total.soLuongKeHoach;
+    const doanhThuKeHoach = hasNullPlan ? null : total.doanhThuKeHoach;
+    const loiNhuanKeHoach = hasNullPlan ? null : total.loiNhuanKeHoach;
+    const tongDauTu = hasNullPlan ? null : total.tongDauTu;
+    const dauTuNcc = hasNullPlan ? null : total.dauTuNcc;
+    grandTotalRow = {
+      maHang: '', tenHang: 'Tổng cộng', tenNganhHang: '',
+      soLuongKeHoach, doanhThuKeHoach, loiNhuanKeHoach, tongDauTu, dauTuNcc,
+      soLuongM: total.soLuongM, doanhThuM: total.doanhThuM, loiNhuanM: total.loiNhuanM,
+      soLuongM1KhuyenMai: total.soLuongM1KhuyenMai, doanhThuM1KhuyenMai: total.doanhThuM1KhuyenMai, loiNhuanM1KhuyenMai: total.loiNhuanM1KhuyenMai,
+      soLuongM1Thuong: total.soLuongM1Thuong, doanhThuM1Thuong: total.doanhThuM1Thuong, loiNhuanM1Thuong: total.loiNhuanM1Thuong,
+      soLuongN1KhuyenMai: total.soLuongN1KhuyenMai, doanhThuN1KhuyenMai: total.doanhThuN1KhuyenMai, loiNhuanN1KhuyenMai: total.loiNhuanN1KhuyenMai,
+      soLuongN1Thuong: total.soLuongN1Thuong, doanhThuN1Thuong: total.doanhThuN1Thuong, loiNhuanN1Thuong: total.loiNhuanN1Thuong,
+      slSoVoiKeHoach: pctOrNull(total.soLuongM, soLuongKeHoach),
+      doanhSoSoVoiKeHoach: pctOrNull(total.doanhThuM, doanhThuKeHoach),
+      loiNhuanSoVoiKeHoach: pctOrNull(total.loiNhuanM, loiNhuanKeHoach),
+      slSoVoiM1Thuong: pctOrNull(total.soLuongM, total.soLuongM1Thuong),
+      doanhSoSoVoiM1Thuong: pctOrNull(total.doanhThuM, total.doanhThuM1Thuong),
+      loiNhuanSoVoiM1Thuong: pctOrNull(total.loiNhuanM, total.loiNhuanM1Thuong),
+      slSoVoiN1Thuong: pctOrNull(total.soLuongM, total.soLuongN1Thuong),
+      doanhSoSoVoiN1Thuong: pctOrNull(total.doanhThuM, total.doanhThuN1Thuong),
+      loiNhuanSoVoiN1Thuong: pctOrNull(total.loiNhuanM, total.loiNhuanN1Thuong),
+      doanhSoSoSanh: total.doanhSoSoSanh,
+      phanTramDoanhSoSoSanh: customRange ? pctOrNull(total.doanhThuM - total.doanhSoSoSanh, total.doanhSoSoSanh) : null,
+      __isSubtotal: true, __isGrandTotal: true
+    };
+  }
   // customColumns/customGroup (bản 12.46) — xem chú thích đầy đủ ở
   // runPushSaleRecap() (cùng pattern) — KHÔNG cần thêm vào columnSuperGroups
   // (nhóm không liệt kê trong groupLabels nào tự promote lên banner 2 dòng,
@@ -418,7 +481,7 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
     : [];
   return {
     columns: [...columns, ...customColumns],
-    rows: cappedRows,
+    rows: grandTotalRow ? [...cappedRows, grandTotalRow] : cappedRows,
     warnings,
     columnGroups: [...byItemColumnGroups(), ...customGroup],
     columnSuperGroups: byItemColumnSuperGroups(),

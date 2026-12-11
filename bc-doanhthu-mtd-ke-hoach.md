@@ -36,9 +36,10 @@ Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 | — | GAP 80% (= Thực đạt − Chỉ tiêu×80%) | Tính tự động (mới bản 11.52) |
 | Ước thực hiện cuối tháng | Bán lẻ / Bán buôn / Tổng | Bán lẻ, Bán buôn: nhập tay (TUỲ CHỌN, mới bản 11.52 — số NHẬN ĐỊNH kinh doanh của QLKV, không tính tự động được). Tổng = Bán lẻ + Bán buôn |
 | — | GAP vs Ước thực hiện (= Thực đạt − Ước thực hiện Tổng) | Tính tự động (mới bản 11.52) |
-| (M-1) | Thực hiện / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 tháng (mới bản 11.52) |
+| (M-1) | Thực hiện / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi ĐÚNG SỐ NGÀY của khoảng MTD đang xem (SỬA LỖI bản mới — xem mục 2i, KHÔNG còn lùi theo tháng dương lịch) |
 | (Y-1) | Thực hiện cùng kỳ / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 năm |
-| So sánh sau khi lọc B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — domain MỚI `donhang_sku_caogiatri` (bản mới, xem mục 2f) |
+| Doanh số B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — domain MỚI `donhang_sku_caogiatri` (bản mới, xem mục 2f) — đổi tên từ "So sánh sau khi lọc B2B trong lẻ" ở mục 2i |
+| Thực đạt bán lẻ khi trừ B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — tính từ 2 khối trên (bản mới, xem mục 2i) |
 
 **Cột "Chỉ tiêu" lấy từ đâu (dành cho người xem báo cáo, không rành
 kỹ thuật)** — số Chỉ tiêu KHÔNG tự tính được, do con người tự nhập mỗi
@@ -360,3 +361,50 @@ sánh"/"% so kỳ so sánh" ĐẶT CẠNH nhóm cột so sánh cố định, tô
 chung ở `rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho
 8 báo cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46) — CHƯA
 áp dụng cho 4 báo cáo "Doanh thu cuối ngày" (domain nhạy cảm, làm đợt sau).
+
+## 2i. Bản mới — Sửa lỗi THẬT "M-1 lùi lệch ngày" + thêm khối "Thực đạt bán lẻ khi trừ B2B trong lẻ"
+
+**Sự cố phát hiện (qua báo cáo người dùng, đối chiếu file xuất thật)**:
+chọn dải ngày tự chọn 01/12 → 31/12/2026 (31 ngày), `periodLabel` hiện
+"So tháng trước: 01/11/2026 – 01/12/2026" — **SAI**, lấn 1 ngày sang đúng
+ngày đầu của kỳ đang xem (01/12). Nguyên nhân: hàm `shiftMonthISO()` cũ
+lùi THÁNG theo lịch (vd 31/12 lùi 1 tháng → "31/11" không tồn tại, JS tự
+đẩy thành "01/12") thay vì lùi ĐÚNG SỐ NGÀY đã chọn — sai mỗi khi tháng
+trước NGẮN HƠN tháng đang xem (tháng 11 chỉ 30 ngày). Hậu quả: cột
+"(M-1) Thực hiện" tính dư 1 ngày (ngày 01/12, vốn đã tính Ở M) → M-1 bị
+CỘNG TRÙNG dữ liệu ngày đó so với M.
+
+**Đã sửa**: thay `shiftMonthISO()` bằng cơ chế "lùi ĐÚNG SỐ NGÀY" (ĐÚNG
+mẫu `computePeriods()` đã dùng ở báo cáo Push Sale — `lib/pushSaleCore.js`)
+— M-1 LUÔN cùng SỐ NGÀY với khoảng MTD đang xem, lùi liền kề ngay trước
+ngày bắt đầu, KHÔNG còn phụ thuộc tháng dương lịch dài/ngắn. Áp dụng
+CÙNG LÚC cho cả báo cáo này VÀ báo cáo "Doanh thu theo ngành hàng MTD
+theo kế hoạch" (`bc-doanhthu-nganhhang-mtd.md`) — CÙNG lỗi, CÙNG hàm
+copy từ file này. Y-1 (lùi 1 năm) KHÔNG đổi gì (không gặp lỗi này — cùng
+tháng/ngày 2 năm hầu như luôn cùng số ngày, trừ 29/2 năm nhuận — rủi ro
+biên đã CHẤP NHẬN từ trước).
+
+**Thêm khối cột MỚI "Thực đạt bán lẻ khi trừ B2B trong lẻ"** (5 cột, màu
+ĐỎ — đặt NGAY SAU khối "Doanh số B2B trong lẻ", đã đổi tên từ "So sánh
+sau khi lọc B2B trong lẻ" cho gọn) — theo yêu cầu người dùng, gộp 2 khối
+"Thực đạt"/"Doanh số B2B trong lẻ" lại 1 chỗ để không phải tự trừ tay:
+- **Thực đạt M** = chính cột "Thực đạt (MTD) — Bán lẻ" ở đầu bảng (ĐÃ trừ
+  B2B trong lẻ sẵn từ trước) — đặt lại ở đây để xem M/M-1/Y-1 cùng 1 chỗ.
+- **Thực đạt M-1/Y-1** = "(M-1) Thực hiện"/"(Y-1) Thực hiện cùng kỳ" (Tổng,
+  domain `doanhthu_chinhanh`) **TRỪ** "Thực đạt M-1"/"Thực đạt Y-1" của
+  khối "Doanh số B2B trong lẻ" ngay trên.
+  ⚠️ Domain `doanhthu_chinhanh` KHÔNG tách Bán lẻ/B2B theo kỳ QUÁ KHỨ (chỉ
+  tách được ở kỳ HIỆN TẠI qua domain `doanhthu_nganhhang`) — nên phép trừ
+  này dùng "Tổng" thay vì đúng "Bán lẻ gốc". Trong THỰC TẾ vận hành hiện
+  tại, B2B qua kênh "chính thức" (Bán buôn khai báo, cột Chỉ tiêu/Thực đạt
+  — B2B) ở các siêu thị bán lẻ gần như LUÔN bằng 0 (mọi đơn B2B thật đều
+  ẩn trong Bán lẻ — đúng lý do domain "B2B trong lẻ" ra đời), nên Tổng −
+  B2BTrongLẻ ≈ Bán lẻ gốc − B2BTrongLẻ trong hầu hết trường hợp. Nếu 1
+  siêu thị có B2B qua kênh chính thức > 0 (hiếm), số M-1/Y-1 ở khối này sẽ
+  CAO HƠN chút so với đúng nghĩa "Bán lẻ ròng" — không ảnh hưởng cột M
+  (vẫn chính xác tuyệt đối).
+- **% +/- (M-1)/(Y-1)** = (Thực đạt M − Thực đạt M-1/Y-1 của khối này) ÷
+  Thực đạt M-1/Y-1 — CÙNG công thức với mọi cột %+/- khác trong báo cáo.
+
+Không cần chạy script/SQL gì thêm — chỉ đổi code tính toán, dùng LẠI đúng
+dữ liệu/domain đã đồng bộ sẵn.
