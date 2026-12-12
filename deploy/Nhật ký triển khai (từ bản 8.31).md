@@ -14,6 +14,31 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.67 — Gộp giao diện "Chỉ tiêu MTD kế hoạch" + "B2B trong lẻ"
+
+**Bối cảnh**: xem VERSION.md mục 12.67. Chỉ sửa frontend etl-admin + nhãn
+menu — KHÔNG đổi schema CSDL nào, KHÔNG đổi API.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd etl-admin && npm install && npm run build`, deploy bản build mới
+   (menu "Danh sách B2B trong lẻ" biến mất khỏi sidebar riêng, gộp vào
+   "Chỉ tiêu Doanh thu MTD theo kế hoạch + B2B trong lẻ" — không build
+   lại sẽ vẫn thấy 2 mục menu cũ).
+3. `pm2 restart hcrc-etl` (nạp nhãn `MENU_CATALOG` mới ở
+   `routes/admin/roles.js`).
+
+**Kiểm tra sau deploy**: etl-admin → sidebar chỉ còn 1 mục "Chỉ tiêu
+Doanh thu MTD theo kế hoạch + B2B trong lẻ" (không còn mục riêng "Danh
+sách B2B trong lẻ") — mở ra thấy phần "Chỉ tiêu Doanh thu MTD theo kế
+hoạch" ở trên, phần "Danh sách B2B trong lẻ" ở dưới, mỗi phần vẫn có nút
+"Tải file mẫu"/"Nhập"/"Xuất" riêng như trước. Vào thẳng URL cũ
+`/b2b-trongle-skus` phải tự chuyển sang trang gộp, không báo lỗi 404.
+Tài khoản chỉ được cấp quyền 1 trong 2 (xem ở trang "Vai trò") chỉ thấy
+đúng phần mình được giao.
+
+---
+
 ## 12.66 — Forecast Post: gộp 2 file Chỉ tiêu thành 1 file
 
 **Bối cảnh**: xem VERSION.md mục 12.66. Chỉ sửa code etl/etl-admin (gộp
