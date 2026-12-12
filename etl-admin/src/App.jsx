@@ -17,6 +17,7 @@ import SalesTargetsPage from './pages/SalesTargetsPage';
 import DiemStkMappingPage from './pages/DiemStkMappingPage';
 import PromoCampaignsPage from './pages/PromoCampaignsPage';
 import PushSaleCampaignsPage from './pages/PushSaleCampaignsPage';
+import ForecastPostCampaignsPage from './pages/ForecastPostCampaignsPage';
 import CustomerTiersPage from './pages/CustomerTiersPage';
 import NsoStoresPage from './pages/NsoStoresPage';
 import HubStoresPage from './pages/HubStoresPage';
@@ -35,7 +36,7 @@ import AccountPage from './pages/AccountPage';
 // MENU_CATALOG) — trước đây thiếu roles/log/audit-log, khiến 1 tài khoản
 // CHỈ được cấp 1 trong các trang này bị điều hướng về '/dashboard' (trang
 // không thấy được) ngay sau đăng nhập thay vì vào đúng trang mình có quyền.
-const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-nganhhang-mtd', 'sales-targets-kehoach-nhap-hang', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'push-sale-campaigns', 'customer-tiers', 'nso-stores', 'hub-stores', 'core-item-list', 'b2b-trongle-skus', 'stock-alert-thresholds', 'log', 'audit-log', 'users', 'roles', 'system-hcrc-workspace', 'huong-dan'];
+const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-nganhhang-mtd', 'sales-targets-kehoach-nhap-hang', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'push-sale-campaigns', 'forecast-post-campaigns', 'customer-tiers', 'nso-stores', 'hub-stores', 'core-item-list', 'b2b-trongle-skus', 'stock-alert-thresholds', 'log', 'audit-log', 'users', 'roles', 'system-hcrc-workspace', 'huong-dan'];
 
 function IndexRedirect() {
   const { can } = useAuth();
@@ -111,6 +112,7 @@ export default function App() {
           <Route path="/diem-stk-mapping" element={<DiemStkMappingPage />} />
           <Route path="/promo-campaigns" element={<PromoCampaignsPage />} />
           <Route path="/push-sale-campaigns" element={<PushSaleCampaignsPage />} />
+          <Route path="/forecast-post-campaigns" element={<ForecastPostCampaignsPage />} />
           <Route path="/customer-tiers" element={<CustomerTiersPage />} />
           <Route path="/nso-stores" element={<NsoStoresPage />} />
           <Route path="/hub-stores" element={<HubStoresPage />} />

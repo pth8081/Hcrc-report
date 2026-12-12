@@ -29,6 +29,7 @@ const { createSalesTargetsRouter } = require('./routes/admin/salesTargets');
 const adminDiemStkMappingRoutes = require('./routes/admin/diemStkMapping');
 const adminPromoCampaignsRoutes = require('./routes/admin/promoCampaigns');
 const adminPushSaleCampaignsRoutes = require('./routes/admin/pushSaleCampaigns');
+const adminForecastPostCampaignsRoutes = require('./routes/admin/forecastPostCampaigns');
 const adminCustomerTiersRoutes = require('./routes/admin/customerTiers');
 const adminNsoStoresRoutes = require('./routes/admin/nsoStores');
 const adminHubStoresRoutes = require('./routes/admin/hubStores');
@@ -298,6 +299,7 @@ app.use('/admin/sales-targets-doanhthu-nganhhang-mtd', createSalesTargetsRouter(
 app.use('/admin/diem-stk-mapping', adminDiemStkMappingRoutes);
 app.use('/admin/promo-campaigns', adminPromoCampaignsRoutes);
 app.use('/admin/push-sale-campaigns', adminPushSaleCampaignsRoutes);
+app.use('/admin/forecast-post-campaigns', adminForecastPostCampaignsRoutes);
 app.use('/admin/customer-tiers', adminCustomerTiersRoutes);
 app.use('/admin/nso-stores', adminNsoStoresRoutes);
 app.use('/admin/hub-stores', adminHubStoresRoutes);

@@ -52,6 +52,63 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.65 — Báo cáo MỚI: "Báo cáo Forecast Post" (lập kế hoạch chiến dịch khuyến mãi)
+
+**Tính năng mới, theo yêu cầu người dùng 12/12/2026** — báo cáo lập kế
+hoạch cho 1 "kỳ" khuyến mãi (vd "HOT KỲ 2") TRƯỚC khi chạy thật, phân tích
+từ mẫu file `HOT_KY_2.xlsx` người dùng gửi:
+
+- Sheet **"Ma hàng"**: cấp MÃ HÀNG (toàn chuỗi) — SL/Doanh số/Lợi nhuận
+  **dự kiến** (merchandising nhập tay, "Chỉ tiêu" — xem etl-admin →
+  "Chiến dịch Forecast Post"), đối chiếu với 2 kỳ liền trước THẬT (kỳ
+  liền kề + kỳ trước nữa, cùng số ngày với kỳ đang xem) VÀ mốc "Doanh số
+  TB 15 ngày cao nhất" (quét 90 ngày trước kỳ, lấy cửa sổ 15 ngày liên
+  tiếp có TB cao nhất) — tất cả đều **"đã trừ ngày KM khác"**: loại các
+  ngày mã hàng đó đang có 1 chương trình khuyến mãi KHÁC (Push Sale hay
+  Forecast Post trước đó) đang chạy, tính **ĐÚNG THEO TỪNG SIÊU THỊ**
+  (không phải loại national) — xem đầy đủ công thức/giả định ở
+  `bc-forecast-post.md`.
+- Sheet **"Chi tiết theo siêu thị"**: cấp MÃ ĐIỂM + MÃ HÀNG — Giá bán/Giá
+  KM/Scheme KM/Mã hàng tặng kèm (nhập tay TRƯỚC khi IT cài khuyến mãi thật
+  lên DSMART16, "Chỉ tiêu" riêng), đối chiếu Doanh số TB 15 ngày (cùng quy
+  tắc trừ ngày KM khác) + Tên NCC (tra `nhaphang_sku_nganhhang`, trong 730
+  ngày gần nhất).
+- Phạm vi siêu thị theo "Mã điểm áp dụng"/"Mã điểm loại trừ" (Targets) hay
+  "Mã ST" (Pricing) — mirror ĐÚNG cơ chế Áp dụng/Loại trừ của B2B trong lẻ
+  (`etl.B2BTrongLeSkus`), KHÔNG theo mẫu Push Sale (ALL-hoặc-đúng-1-dòng).
+  Khoảng ngày lọc theo Chiến dịch hoặc dải ngày tự chọn — mirror ĐÚNG Push
+  Sale (`periodMode`).
+- **KHÔNG có VIEW mới trên DSMART16** — tái dùng HOÀN TOÀN 3 domain đã có
+  sẵn: `doanhthu_sku_nganhhang`, `khuyenmai_sku_diem`, `nhaphang_sku_nganhhang`.
+
+**Review độc lập (`/code-review`, high effort) 6 vòng** — các vòng sau
+tìm ra lỗi thật của vòng trước, đều đã sửa trước khi merge:
+1. "%KM" hiện sai "-100%" khi Giá KM để trống (coi trống = giá 0).
+2. Thiếu `applyDisplayCap`/`assignSttIfPresent`/phân trang (khác mọi báo
+   cáo phẳng khác trong hệ thống).
+3. **Lỗi thật nghiêm trọng**: loại trừ ngày khuyến mãi khác tính THEO
+   PHẠM VI TOÀN CHUỖI (national) dù `khuyenmai_sku_diem` vốn đã dãn sẵn
+   theo từng siêu thị — 1 siêu thị đang KM làm mất ngày đó ở MỌI siêu thị
+   khác trong phạm vi. Sửa: đếm theo ĐÚNG từng siêu thị
+   (`isPromoForEntry`/`dayIsFullyPromo`).
+4. "Mã điểm áp dụng"/"Mã điểm loại trừ" (Targets) không được validate/tự
+   nội suy qua `etl.DiemStkMapping` như "Mã ST" (Pricing) — thêm
+   `resolveScopeList()`.
+5. Thiếu chọn nhiều + xoá hàng loạt ở bảng Chiến dịch (đúng quy tắc bắt
+   buộc CLAUDE.md).
+6. **Lỗi thật nghiêm trọng khác**: cột `MaDiem` của domain
+   `khuyenmai_sku_diem` lưu NGUYÊN `STK_ID` thô, trong khi doanh số/phạm
+   vi Target dùng Mã Điểm CHUẨN (dịch qua `etl.DiemStkMapping`) — 2 không
+   gian mã KHÁC NHAU khiến loại trừ ngày KM khác KHÔNG BAO GIỜ khớp được
+   (sau khi đã sửa đúng mục 3). Sửa: dịch STK_ID sang Mã Điểm chuẩn ngay
+   khi đọc dữ liệu khuyến mãi.
+7. (Theo sau mục 6) 1 lỗi gõ `new Set()`/`new Map()` nhầm kiểu khi 1 mã
+   hàng KHÔNG có lượt khuyến mãi nào — vỡ `TypeError` ngay cả trường hợp
+   BÌNH THƯỜNG (không phải ngoại lệ).
+Vòng 6 (cuối) sạch, không phát hiện thêm.
+
+Xem đầy đủ nghiệp vụ/công thức/bước triển khai ở `bc-forecast-post.md`.
+
 ## 12.64 — Job ETL Type='push' ĐẦU TIÊN: "Đồng bộ Điểm khách hàng" ra Loyalty_SYNC (đối tác CRM)
 
 **Tính năng mới, theo yêu cầu người dùng** — job ETL **ĐẨY DỮ LIỆU RA** một

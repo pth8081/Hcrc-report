@@ -934,3 +934,88 @@ BEGIN
         CHECK (Kenh IN ('App', 'The', 'VangLai'));
 END
 GO
+
+-- ============================================================================
+-- Báo cáo "Forecast Post" (bản 12.65, theo yêu cầu người dùng 12/12/2026) —
+-- xem "bc-forecast-post.md" cho đầy đủ nghiệp vụ/công thức. 3 bảng, mirror
+-- ĐÚNG mẫu dwh.PushSaleCampaigns(Skus) — KHÁC ở chỗ Chỉ tiêu cấp mã hàng
+-- (ForecastPostTargets) dùng cặp "Mã điểm áp dụng/loại trừ" (mirror
+-- etl.B2BTrongLeSkus.MaDiemApDung/MaDiemLoaiTru, xem lib/b2bTrongLeSkus.js)
+-- THAY VÌ kiểu "All hoặc 1 dòng/siêu thị" của PushSaleCampaignSkus — theo
+-- đúng yêu cầu người dùng: "siêu thị áp dụng... siêu thị loại trừ thì họ
+-- sẽ nhập mã điểm loại trừ thì chỉ lấy những siêu thị còn lại".
+IF OBJECT_ID('dwh.ForecastPostCampaigns', 'U') IS NULL
+BEGIN
+    CREATE TABLE dwh.ForecastPostCampaigns (
+        Id         INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        Name       NVARCHAR(200) NOT NULL,
+        -- StartDate/EndDate NOT NULL (KHÁC PushSaleCampaigns — ở đó tuỳ
+        -- chọn vì có chế độ "Theo dải ngày" độc lập hoàn toàn; Forecast
+        -- Post CŨNG có chế độ "Theo dải ngày" riêng, nhưng 1 chiến dịch
+        -- Forecast Post LUÔN gắn với 1 kỳ cụ thể để tính "Kỳ trước liền
+        -- kề"/"Kỳ trước nữa" đúng độ dài kỳ — xem lib/forecastPostCore.js).
+        StartDate  DATE          NOT NULL,
+        EndDate    DATE          NOT NULL,
+        IsActive   BIT           NOT NULL DEFAULT 1,
+        CreatedAt  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        CreatedBy  NVARCHAR(50)  NULL
+    );
+END
+GO
+
+-- Chỉ tiêu cấp MÃ HÀNG (sheet "Ma hang") — 1 dòng/mã hàng/chiến dịch. Giống
+-- hệt khuôn etl.B2BTrongLeSkus (MaDiemApDung mặc định 'All', MaDiemLoaiTru
+-- CHỈ có ý nghĩa khi MaDiemApDung='All' — xem lib/b2bTrongLeSkus.js:matchesScope()
+-- VÀ lib/forecastPostCore.js dùng LẠI chính logic này).
+IF OBJECT_ID('dwh.ForecastPostTargets', 'U') IS NULL
+BEGIN
+    CREATE TABLE dwh.ForecastPostTargets (
+        Id               BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        CampaignId       INT           NOT NULL,
+        MaHang           NVARCHAR(50)  NOT NULL,
+        SkuName          NVARCHAR(300) NULL,
+        MaDiemApDung     NVARCHAR(500) NOT NULL DEFAULT 'All',
+        MaDiemLoaiTru    NVARCHAR(500) NULL,
+        SoLuongKeHoach   DECIMAL(18,3) NULL,
+        DoanhThuKeHoach  DECIMAL(18,2) NULL,
+        LoiNhuanKeHoach  DECIMAL(18,2) NULL,
+        ImportedAt       DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        ImportedBy       NVARCHAR(50)  NULL,
+        CONSTRAINT UX_ForecastPostTargets_Campaign_MaHang UNIQUE (CampaignId, MaHang),
+        CONSTRAINT FK_ForecastPostTargets_Campaign FOREIGN KEY (CampaignId)
+            REFERENCES dwh.ForecastPostCampaigns (Id)
+    );
+    CREATE INDEX IX_ForecastPostTargets_Campaign ON dwh.ForecastPostTargets (CampaignId);
+END
+GO
+
+-- Chỉ tiêu cấp MÃ ĐIỂM + MÃ HÀNG (sheet "Chi tiết theo siêu thị") — Giá
+-- bán/Giá KM/Scheme KM nhập tay TRƯỚC khi IT cài khuyến mãi thật lên
+-- DSMART16 (giai đoạn LẬP KẾ HOẠCH — xem bc-forecast-post.md mục 1). 1
+-- dòng/(MaDiem, MaHang)/chiến dịch — MaDiem CHẤP NHẬN sentinel 'ALL' (giá/
+-- scheme giống nhau toàn chuỗi, khỏi phải gõ lặp lại từng siêu thị) HOẶC 1
+-- Mã Điểm cụ thể (mirror PushSaleCampaignSkus.MaDiem — KHÔNG dùng cặp áp
+-- dụng/loại trừ ở bảng này vì đây là GIÁ TRỊ nhập theo từng điểm, không
+-- phải cờ bật/tắt phạm vi).
+IF OBJECT_ID('dwh.ForecastPostPricing', 'U') IS NULL
+BEGIN
+    CREATE TABLE dwh.ForecastPostPricing (
+        Id             BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        CampaignId     INT           NOT NULL,
+        MaDiem         NVARCHAR(10)  NOT NULL DEFAULT 'ALL',
+        MaHang         NVARCHAR(50)  NOT NULL,
+        GiaBan         DECIMAL(18,2) NULL,
+        GiaKM          DECIMAL(18,2) NULL,
+        SchemeKM       NVARCHAR(500) NULL,
+        -- MaHangTangKem (bản mới, theo phân tích file mẫu "HOT_KY_2.xlsx"
+        -- cột "Core Mini" — mã hàng TẶNG KÈM trong scheme "Mua 1 tặng 1"...)
+        MaHangTangKem  NVARCHAR(50)  NULL,
+        ImportedAt     DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        ImportedBy     NVARCHAR(50)  NULL,
+        CONSTRAINT UX_ForecastPostPricing_Campaign_MaDiem_MaHang UNIQUE (CampaignId, MaDiem, MaHang),
+        CONSTRAINT FK_ForecastPostPricing_Campaign FOREIGN KEY (CampaignId)
+            REFERENCES dwh.ForecastPostCampaigns (Id)
+    );
+    CREATE INDEX IX_ForecastPostPricing_Campaign ON dwh.ForecastPostPricing (CampaignId);
+END
+GO

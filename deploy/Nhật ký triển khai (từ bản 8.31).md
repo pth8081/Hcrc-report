@@ -14,6 +14,50 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.65 — Báo cáo mới: "Báo cáo Forecast Post"
+
+**Bối cảnh**: xem VERSION.md mục 12.65 và `bc-forecast-post.md` (đầy đủ,
+chi tiết nhất — nghiệp vụ, công thức, lưu ý). Tóm tắt nhanh:
+
+Báo cáo mới KHÔNG có VIEW mới trên DSMART16 (tái dùng 3 domain đã có sẵn:
+`doanhthu_sku_nganhhang`, `khuyenmai_sku_diem`, `nhaphang_sku_nganhhang`)
+— chỉ thêm 3 bảng MỚI trong `dwh` (`ForecastPostCampaigns`/`Targets`/
+`Pricing`) + 1 trang etl-admin CRUD mới.
+
+**Các bước (THEO ĐÚNG THỨ TỰ — SCHEMA TRƯỚC, RỒI MỚI `git pull`/restart)**:
+1. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` **TRƯỚC** (idempotent, an
+   toàn chạy lại nhiều lần) — thêm 3 bảng `dwh.ForecastPostCampaigns`/
+   `ForecastPostTargets`/`ForecastPostPricing`.
+2. `git pull origin main`.
+3. `cd etl-admin && npm install && npm run build`, deploy bản build mới
+   (trang "Chiến dịch Forecast Post" mới chỉ là frontend tĩnh — không
+   build lại sẽ không thấy trang mới dù đã git pull).
+4. `pm2 restart hcrc-etl` (nạp route admin
+   `routes/admin/forecastPostCampaigns.js` + `MENU_CATALOG` mới).
+5. `pm2 restart hcrc-rp-server` (nạp `lib/forecastPostCore.js`/
+   `lib/forecastPostRunner.js`/wiring `reportRunner.js`+`routes/reports.js`).
+6. `cd rp-server && node scripts/seedForecastPostReport.js [menuCode]`
+   (đăng ký báo cáo `bc-forecast-post` vào `app.ReportCatalog` — chạy SAU
+   khi service đã restart, không bắt buộc nhưng tránh chạy báo cáo trước
+   khi code mới đã nạp).
+7. Vào etl-admin → phân quyền menu "Chiến dịch Forecast Post" cho đúng
+   nhóm admin cần nhập Chỉ tiêu (menu code `forecast-post-campaigns`,
+   trang "Vai trò").
+8. Vào rp-user/admin phân quyền xem báo cáo `bc-forecast-post` cho đúng
+   người dùng cần xem.
+
+**Kiểm tra sau deploy**:
+- etl-admin → "Chiến dịch Forecast Post" — tạo 1 chiến dịch test, upload
+  file mẫu Mã hàng + Giá-Scheme KM (nút "Tải file mẫu" ngay trên trang).
+- Vào báo cáo "Báo cáo Forecast Post" ở rp-user, chọn đúng chiến dịch —
+  cả 2 sheet ("Ma hàng"/"Chi tiết theo siêu thị") phải ra số (Chỉ tiêu
+  hiện đúng số đã nhập; 2 kỳ liền trước + "cao nhất" ra số thật từ
+  `doanhthu_sku_nganhhang`, không phải "—"/lỗi).
+- Xem đầy đủ cách đối chiếu số liệu đúng/sai (đối chiếu SQL trực tiếp) ở
+  mục "4. Cách kiểm tra" của `bc-forecast-post.md`.
+
+---
+
 ## 12.64 — Job ETL Type='push' ĐẦU TIÊN: "Đồng bộ Điểm khách hàng" ra Loyalty_SYNC
 
 **Bối cảnh**: xem VERSION.md mục 12.64 và

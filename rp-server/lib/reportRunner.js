@@ -31,6 +31,7 @@ const { runDoanhThuNganhHangMtdKeHoachReport } = require('./doanhThuNganhHangMtd
 const { runPhuHangCoreChiTietReport, runPhuHangCoreRecapReport } = require('./phuHangCoreRunner');
 const { runVoucherThuHoiReport } = require('./voucherThuHoiRunner');
 const { runPushSaleReport } = require('./pushSaleRunner');
+const { runForecastPostReport } = require('./forecastPostRunner');
 const { runCustomerProfileReport } = require('./customerProfileRunner');
 const { runKeHoachNhapHangReport } = require('./kehoachNhapHangRunner');
 const { assignSttIfPresent } = require('./reportCellFormat');
@@ -241,6 +242,14 @@ async function runDefinition(definition, filterValues, pagination) {
   // lib/pushSaleRunner.js + lib/pushSaleCore.js.
   if (definition.sourceType === 'pushSale') {
     return runPushSaleReport(definition, filterValues, pagination);
+  }
+  // 'forecastPost' (bản 12.65, theo yêu cầu người dùng — "báo cáo Forecast
+  // Post") — 2 sheet "Ma hang"/"Chi tiết theo siêu thị" chọn qua bộ lọc
+  // nội bộ `sheet`, mirror ĐÚNG cơ chế 'pushSale' ở trên (dual filter
+  // "Theo chiến dịch"/"Theo dải ngày") — xem lib/forecastPostRunner.js +
+  // lib/forecastPostCore.js.
+  if (definition.sourceType === 'forecastPost') {
+    return runForecastPostReport(definition, filterValues, pagination);
   }
   // 'khachHangChanDung' (bản 12.8, theo yêu cầu người dùng — "Báo cáo
   // chân dung khách hàng", menu "Báo cáo MKT") — 3 LOẠI sheet chọn qua bộ

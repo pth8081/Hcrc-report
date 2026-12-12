@@ -32,6 +32,12 @@ const MENU_CATALOG = [
   // quyền này (xem routes/admin/pushSaleCampaigns.js) — phát hiện qua
   // review độc lập cho bản 12.4.
   { code: 'push-sale-campaigns', label: 'Chiến dịch Push Sale' },
+  // forecast-post-campaigns (bản 12.65) — khai NGAY từ đầu, ĐÚNG lớp lỗi
+  // đã ghi chú ở 'push-sale-campaigns' ngay trên (thiếu dòng này khiến
+  // trang "Vai trò" không vẽ được checkbox, vai trò THƯỜNG không gán được
+  // quyền requireMenuEdit('forecast-post-campaigns') dù route đã yêu cầu
+  // đúng quyền này — xem routes/admin/forecastPostCampaigns.js).
+  { code: 'forecast-post-campaigns', label: 'Chiến dịch Forecast Post' },
   // customer-tiers (bản 12.6) — khai NGAY từ đầu, tránh đúng lỗi thiếu
   // MENU_CATALOG đã gặp ở 'push-sale-campaigns' (bản 12.4, phát hiện qua
   // review độc lập — xem chú thích ngay trên) cho ĐÚNG lớp lỗi: route

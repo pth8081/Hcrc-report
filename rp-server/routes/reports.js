@@ -31,6 +31,7 @@ const { exportExcel, exportExcelWithChartSheet, exportMultiSheetExcel } = requir
 const { buildChartImages, buildHoaDonChartImages } = require('../lib/khachHangTuanRunner');
 const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
 const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
+const { FORECAST_POST_SHEET_OPTIONS, listForecastPostCampaignsForFilter } = require('../lib/forecastPostRunner');
 const { listCustomerProfileSheetOptions, buildSoSanhTheAppChartImages } = require('../lib/customerProfileRunner');
 
 // MULTI_SHEET_SOURCE_TYPES (bản 12.4, theo yêu cầu người dùng — "Báo cáo
@@ -51,6 +52,7 @@ const { listCustomerProfileSheetOptions, buildSoSanhTheAppChartImages } = requir
 const MULTI_SHEET_SOURCE_TYPES = {
   brgWeeklyPost: { getSheetOptions: async () => SHEET_OPTIONS, fileNamePrefix: 'BRG-Weekly-Post' },
   pushSale: { getSheetOptions: async () => PUSH_SALE_SHEET_OPTIONS, fileNamePrefix: 'Push-Sale' },
+  forecastPost: { getSheetOptions: async () => FORECAST_POST_SHEET_OPTIONS, fileNamePrefix: 'Forecast-Post' },
   khachHangChanDung: { getSheetOptions: listCustomerProfileSheetOptions, fileNamePrefix: 'Chan-Dung-Khach-Hang' }
 };
 const { exportPdf, mergePdfBuffers } = require('../lib/exportPdf');
@@ -342,6 +344,16 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // ở đây.
     if (filterDef.optionsSource.pushSaleCampaigns) {
       const list = await listPushSaleCampaignsForFilter();
+      return res.json(list);
+    }
+
+    // optionsSource.forecastPostCampaigns (bản 12.65, "Báo cáo Forecast
+    // Post") — bộ lọc "Chiến dịch Forecast Post" đọc thẳng
+    // dwh.ForecastPostCampaigns — mirror optionsSource.pushSaleCampaigns ở
+    // trên, KHÁC ở chỗ StartDate/EndDate LUÔN BẮT BUỘC (xem dwh/schema.sql)
+    // nên nhãn LUÔN có kèm ngày, không cần kiểm tra null.
+    if (filterDef.optionsSource.forecastPostCampaigns) {
+      const list = await listForecastPostCampaignsForFilter();
       return res.json(list);
     }
 

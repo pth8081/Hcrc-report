@@ -54,6 +54,7 @@ const NAV = [
   { path: '/diem-stk-mapping', label: 'Ánh xạ Điểm - STK_ID', icon: '🧩', menuCode: 'diem-stk-mapping', editOnly: true, group: 'config' },
   { path: '/promo-campaigns', label: 'Chiến dịch khuyến mãi (BRG Weekly Post)', icon: '🎁', menuCode: 'promo-campaigns', editOnly: true, group: 'config' },
   { path: '/push-sale-campaigns', label: 'Chiến dịch Push Sale', icon: '📣', menuCode: 'push-sale-campaigns', editOnly: true, group: 'config' },
+  { path: '/forecast-post-campaigns', label: 'Chiến dịch Forecast Post', icon: '📈', menuCode: 'forecast-post-campaigns', editOnly: true, group: 'config' },
   { path: '/customer-tiers', label: 'Hạng khách hàng', icon: '🏷️', menuCode: 'customer-tiers', editOnly: true, group: 'config' },
   { path: '/nso-stores', label: 'Siêu thị NSO', icon: '🏬', menuCode: 'nso-stores', editOnly: true, group: 'config' },
   { path: '/hub-stores', label: 'Siêu thị HUB', icon: '🏭', menuCode: 'hub-stores', editOnly: true, group: 'config' },
