@@ -615,3 +615,41 @@ liệu kỹ thuật đúng (vd không biết "B2B trong lẻ" cần ngưỡng ri
 hàng, không biết 1 cột đang cố ý để trống vì chờ điều kiện xác nhận...) —
 và tránh rò rỉ dữ liệu khách hàng cá nhân ra dịch vụ AI bên ngoài một cách
 âm thầm qua 1 domain KHÁC MỤC ĐÍCH đã được cấp quyền từ trước.
+
+## Mọi báo cáo PHẢI có TIÊU ĐỀ hiện ngay trong sheet + ĐÚNG khoảng thời gian dữ liệu — không chỉ nằm ở tên menu/tên file
+
+**Theo yêu cầu người dùng (12/12/2026, lúc giao việc báo cáo "Forecast
+Post")** — nguyên văn: *"tất cả các báo cáo sau này đều phải có lấy trong
+cái nội dung báo cáo đều phải có lấy thời gian như nào, có điền hết lên
+nhé. Và tiêu đề báo cáo nào thì trong sheet báo cáo phải có tiêu đề đấy
+nhé, làm thành quy tắc để không bị nhầm."*
+
+Hạ tầng dùng chung đã có sẵn (xem `rp-server/lib/reportTitleDate.js`,
+làm từ trước cho 1 số báo cáo — nay bắt buộc áp dụng cho MỌI báo cáo MỚI,
+không chỉ các báo cáo đã áp dụng):
+
+1. Khi khai báo báo cáo (`scripts/seed*Report*.js`), PHẢI đặt
+   `exportTitle` có token `{ngayBaoCao}` — token này tự thay bằng ĐÚNG
+   khoảng ngày người dùng đã chọn ở bộ lọc (hoặc mặc định hôm nay nếu
+   không chọn gì), dùng CHUNG `resolveRequestedRange()` nên luôn khớp
+   đúng số liệu thật đang hiển thị, không hardcode ngày:
+   ```js
+   exportTitle: `${TITLE} ({ngayBaoCao})`,
+   ```
+2. KHÔNG cần tự vẽ dòng tiêu đề — `rp-server/lib/exportExcel.js` TỰ ĐỘNG
+   chèn `exportTitle` (đã thay `{ngayBaoCao}`) thành 1 dòng gộp ô (merge)
+   ở ĐẦU mỗi sheet xuất Excel/PDF — chỉ cần khai đúng `exportTitle` là đủ,
+   không phải sửa `exportExcel.js`.
+3. Báo cáo có NHIỀU sheet (vd Recap + Chi tiết, hoặc nhiều nhóm siêu thị)
+   — MỖI sheet đều phải có dòng tiêu đề này (không chỉ sheet đầu), nêu RÕ
+   sheet đó là phần nào của báo cáo nếu tên khác với tiêu đề chung (vd
+   `${TITLE} — Theo mã hàng ({ngayBaoCao})`).
+4. Trang xem báo cáo trên web (rp-user) PHẢI hiện cùng thông tin khoảng
+   ngày đang xem (đã có sẵn ở khung bộ lọc — không được ẩn/bỏ khi làm báo
+   cáo mới).
+
+**Lý do**: tránh người xem báo cáo (đặc biệt khi tải file Excel ra ngoài,
+không còn mở trên web để thấy bộ lọc) hiểu NHẦM số liệu đang xem là của
+khoảng thời gian khác — nhất là báo cáo tải về rồi chuyển tiếp qua
+email/nhóm chat, người nhận không có cách nào biết số liệu ứng với ngày
+nào nếu thiếu dòng tiêu đề này ngay trong file.
