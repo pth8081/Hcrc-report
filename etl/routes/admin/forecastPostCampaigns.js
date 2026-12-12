@@ -14,11 +14,10 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
-  parseForecastPostTargetFile, upsertForecastPostTargets,
-  buildForecastPostTargetTemplate, buildForecastPostTargetExport,
-  parseForecastPostPricingFile, upsertForecastPostPricing,
-  buildForecastPostPricingTemplate, buildForecastPostPricingExport,
-  ALL_STORES_SENTINEL
+  parseForecastPostFile,
+  upsertForecastPostBoth,
+  buildForecastPostTemplate, buildForecastPostExport,
+  ALL_STORES_SENTINEL, TARGET_SHEET_NAME, PRICING_SHEET_NAME
 } = require('../../lib/forecastPostImport');
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
@@ -235,6 +234,132 @@ router.delete('/:id', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ---- File GỘP 1 (template/export/import — theo yêu cầu người dùng "gộp 2
+// file mẫu thành 1 file cho tiện") — 2 sheet "Ma hang"/"Chi tiet sieu thi"
+// trong CÙNG 1 workbook, ghi vào 2 BẢNG RIÊNG (xem chú thích đầu
+// lib/forecastPostImport.js) ----
+router.get('/template', async (req, res, next) => {
+  try {
+    const buffer = await buildForecastPostTemplate();
+    sendXlsx(res, buffer, 'mau-forecast-post.xlsx');
+  } catch (err) { next(err); }
+});
+
+router.get('/:id/export', async (req, res, next) => {
+  try {
+    const pool = await getPool(POOL);
+    const campaign = await pool.request().input('id', sql.Int, req.params.id).query('SELECT Name FROM dwh.ForecastPostCampaigns WHERE Id = @id');
+    if (!campaign.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
+    const [targetResult, pricingResult] = await Promise.all([
+      pool.request().input('campaignId', sql.Int, req.params.id).query(`
+        SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach
+        FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
+      `),
+      pool.request().input('campaignId', sql.Int, req.params.id).query(`
+        SELECT MaDiem, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
+        FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+      `)
+    ]);
+    const buffer = await buildForecastPostExport(
+      targetResult.recordset.map(r => ({
+        maHang: r.MaHang, skuName: r.SkuName, maDiemApDung: r.MaDiemApDung, maDiemLoaiTru: r.MaDiemLoaiTru,
+        soLuongKeHoach: r.SoLuongKeHoach, doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach
+      })),
+      pricingResult.recordset.map(r => ({
+        maDiem: r.MaDiem, maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem
+      }))
+    );
+    sendXlsx(res, buffer, `forecast-post-${sanitizeFileNamePart(campaign.recordset[0].Name)}.xlsx`);
+  } catch (err) { next(err); }
+});
+
+router.post('/:id/import', upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Thiếu file (.xlsx)' });
+    if (!hasZipSignature(req.file.buffer)) {
+      return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
+    }
+    let parsed;
+    try {
+      parsed = await parseForecastPostFile(req.file.buffer);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    const { targets, pricing } = parsed;
+    if (!targets.rows.length && !pricing.rows.length) {
+      return res.status(400).json({
+        error: `Không có dòng hợp lệ nào trong cả 2 sheet "${TARGET_SHEET_NAME}"/"${PRICING_SHEET_NAME}"`,
+        targetRowErrors: targets.rowErrors, pricingRowErrors: pricing.rowErrors
+      });
+    }
+
+    const diemLookup = await loadDiemStkLookup();
+
+    // Validate + TỰ NỘI SUY "Mã điểm áp dụng"/"Mã điểm loại trừ" (Targets) —
+    // mirror ĐÚNG cách Pricing xử lý "Mã ST" (resolveMaDiemRows()), xem chú
+    // thích đầy đủ ở resolveScopeList().
+    const invalidScope = [];
+    const autoMappedTargets = [];
+    for (const r of targets.rows) {
+      r.maDiemApDung = resolveScopeList(r.maDiemApDung, diemLookup, r.maHang, 'Mã điểm áp dụng', invalidScope, autoMappedTargets);
+      r.maDiemLoaiTru = resolveScopeList(r.maDiemLoaiTru, diemLookup, r.maHang, 'Mã điểm loại trừ', invalidScope, autoMappedTargets);
+    }
+    // Không được vừa điền "Mã điểm áp dụng" cụ thể (khác All) vừa điền "Mã
+    // điểm loại trừ" trong CÙNG 1 dòng — mirror ĐÚNG matchesScope() ở
+    // lib/b2bTrongLeSkus.js (maDiemLoaiTru chỉ có ý nghĩa khi apDung="All").
+    const mixErrors = targets.rows
+      .filter(r => r.maDiemApDung.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru)
+      .map(r => `Sheet "${TARGET_SHEET_NAME}" — Mã hàng "${r.maHang}": không được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" — "Mã điểm loại trừ" chỉ dùng khi "Mã điểm áp dụng" là "All".`);
+
+    // Validate + TỰ NỘI SUY "Mã ST" (Pricing) — mirror ĐÚNG
+    // routes/admin/pushSaleCampaigns.js.
+    const { invalid: invalidMaDiem, autoMapped: autoMappedPricing } = resolveMaDiemRows(pricing.rows, diemLookup);
+    const seenAfterResolve = new Map();
+    const dupeAfterResolve = [];
+    for (const r of pricing.rows) {
+      const key = `${r.maHang}\u0000${r.maDiem}`;
+      if (seenAfterResolve.has(key)) dupeAfterResolve.push(`${r.maHang} / ${r.maDiem}`);
+      seenAfterResolve.set(key, true);
+    }
+
+    // GỘP TẤT CẢ lỗi validate (cả 2 sheet) — KHÔNG ghi gì (cả Targets lẫn
+    // Pricing) nếu CÒN BẤT KỲ lỗi nào, tránh nhập "nửa chừng" (1 sheet
+    // đúng, 1 sheet sai) gây khó hiểu admin đã lưu được tới đâu — sửa hết
+    // lỗi rồi nhập lại CẢ file 1 lần.
+    const allErrors = [];
+    if (invalidScope.length) allErrors.push(`Sheet "${TARGET_SHEET_NAME}" — "Mã điểm áp dụng"/"Mã điểm loại trừ" không hợp lệ: ${invalidScope.join('; ')} — mỗi mã phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID"`);
+    if (mixErrors.length) allErrors.push(...mixErrors);
+    if (invalidMaDiem.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — "Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID", hoặc chữ "All"`);
+    if (dupeAfterResolve.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — Trùng Mã hàng + Mã ST sau khi quy về đúng Mã Điểm (có thể do 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho của CHÍNH siêu thị đó): ${[...new Set(dupeAfterResolve)].join(', ')}`);
+    if (allErrors.length) {
+      return res.status(400).json({ error: allErrors.join(' \n'), targetRowErrors: targets.rowErrors, pricingRowErrors: pricing.rowErrors });
+    }
+
+    const pool = await getPool(POOL);
+    const isActive = await loadCampaignActiveStatus(pool, req.params.id);
+    if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
+    if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
+
+    // upsertForecastPostBoth — 1 TRANSACTION DUY NHẤT bọc CẢ 2 bảng (SỬA
+    // LỖI THẬT phát hiện qua review độc lập: 2 upsert() RIÊNG qua
+    // Promise.all trước đây là 2 transaction ĐỘC LẬP — Targets có thể
+    // COMMIT xong trước khi biết Pricing lỗi hay không, trái với đúng ý đồ
+    // "không ghi gì nếu còn lỗi" — xem chú thích đầy đủ ở
+    // lib/forecastPostImport.js:writeTargetBatches()).
+    const { targets: targetResult, pricing: pricingResult } =
+      await upsertForecastPostBoth(pool, Number(req.params.id), targets.rows, pricing.rows, req.admin.username);
+    await logAction(req, {
+      module: 'Chiến dịch Forecast Post', actionType: 'NHAP_FILE_FORECAST_POST', targetObject: `Campaign ${req.params.id}`,
+      description: `Nhập file Forecast Post gộp: sheet "Ma hang" thêm mới ${targetResult.inserted}/cập nhật ${targetResult.updated} dòng, sheet "Chi tiet sieu thi" thêm mới ${pricingResult.inserted}/cập nhật ${pricingResult.updated} dòng`
+        + (autoMappedTargets.length || autoMappedPricing.length ? `; tự nội suy ${autoMappedTargets.length + autoMappedPricing.length} mã kho sang Mã Điểm` : '')
+    });
+    res.json({
+      targets: { ...targetResult, rowErrors: targets.rowErrors, autoMapped: autoMappedTargets },
+      pricing: { ...pricingResult, rowErrors: pricing.rowErrors, autoMapped: autoMappedPricing }
+    });
+  } catch (err) { next(err); }
+});
+
 // ---- Chỉ tiêu cấp MÃ HÀNG (Targets) ----
 router.get('/:id/targets', async (req, res, next) => {
   try {
@@ -249,84 +374,6 @@ router.get('/:id/targets', async (req, res, next) => {
       soLuongKeHoach: r.SoLuongKeHoach, doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
     })));
-  } catch (err) { next(err); }
-});
-
-router.get('/:id/targets/export', async (req, res, next) => {
-  try {
-    const pool = await getPool(POOL);
-    const campaign = await pool.request().input('id', sql.Int, req.params.id).query('SELECT Name FROM dwh.ForecastPostCampaigns WHERE Id = @id');
-    if (!campaign.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
-    const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-      SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach
-      FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
-    `);
-    const buffer = await buildForecastPostTargetExport(result.recordset.map(r => ({
-      maHang: r.MaHang, skuName: r.SkuName, maDiemApDung: r.MaDiemApDung, maDiemLoaiTru: r.MaDiemLoaiTru,
-      soLuongKeHoach: r.SoLuongKeHoach, doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach
-    })));
-    sendXlsx(res, buffer, `ma-hang-${sanitizeFileNamePart(campaign.recordset[0].Name)}.xlsx`);
-  } catch (err) { next(err); }
-});
-
-router.get('/targets/template', async (req, res, next) => {
-  try {
-    const buffer = await buildForecastPostTargetTemplate();
-    sendXlsx(res, buffer, 'mau-ma-hang-forecast-post.xlsx');
-  } catch (err) { next(err); }
-});
-
-router.post('/:id/targets/import', upload.single('file'), async (req, res, next) => {
-  try {
-    if (!req.file) return res.status(400).json({ error: 'Thiếu file (.xlsx)' });
-    if (!hasZipSignature(req.file.buffer)) {
-      return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
-    }
-    let parsed;
-    try {
-      parsed = await parseForecastPostTargetFile(req.file.buffer);
-    } catch (err) {
-      return res.status(400).json({ error: err.message });
-    }
-    const { rows, rowErrors } = parsed;
-    if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
-
-    // Validate + TỰ NỘI SUY "Mã điểm áp dụng"/"Mã điểm loại trừ" — mirror
-    // ĐÚNG cách Pricing xử lý "Mã ST" (resolveMaDiemRows()), xem chú thích
-    // đầy đủ ở resolveScopeList().
-    const diemLookup = await loadDiemStkLookup();
-    const invalidScope = [];
-    const autoMappedScope = [];
-    for (const r of rows) {
-      r.maDiemApDung = resolveScopeList(r.maDiemApDung, diemLookup, r.maHang, 'Mã điểm áp dụng', invalidScope, autoMappedScope);
-      r.maDiemLoaiTru = resolveScopeList(r.maDiemLoaiTru, diemLookup, r.maHang, 'Mã điểm loại trừ', invalidScope, autoMappedScope);
-    }
-    if (invalidScope.length) {
-      return res.status(400).json({
-        error: `"Mã điểm áp dụng"/"Mã điểm loại trừ" không hợp lệ: ${invalidScope.join('; ')} — mỗi mã phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID"`,
-        rowErrors
-      });
-    }
-
-    // Không được vừa điền "Mã điểm áp dụng" cụ thể (khác All) vừa điền "Mã
-    // điểm loại trừ" trong CÙNG 1 dòng — mirror ĐÚNG matchesScope() ở
-    // lib/b2bTrongLeSkus.js (maDiemLoaiTru chỉ có ý nghĩa khi apDung="All").
-    const mixErrors = rows
-      .filter(r => r.maDiemApDung.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru)
-      .map(r => `Mã hàng "${r.maHang}": không được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" — "Mã điểm loại trừ" chỉ dùng khi "Mã điểm áp dụng" là "All".`);
-    if (mixErrors.length) return res.status(400).json({ error: mixErrors.join(' \n'), rowErrors });
-
-    const pool = await getPool(POOL);
-    const isActive = await loadCampaignActiveStatus(pool, req.params.id);
-    if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
-    if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
-
-    const result = await upsertForecastPostTargets(pool, Number(req.params.id), rows, req.admin.username);
-    await logAction(req, {
-      module: 'Chiến dịch Forecast Post', actionType: 'NHAP_MA_HANG_FORECAST_POST', targetObject: `Campaign ${req.params.id}`,
-      description: `Nhập file Chỉ tiêu Mã hàng Forecast Post: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng${autoMappedScope.length ? `; tự nội suy ${autoMappedScope.length} mã kho sang Mã Điểm` : ''}`
-    });
-    res.json({ ...result, rowErrors, autoMapped: autoMappedScope });
   } catch (err) { next(err); }
 });
 
@@ -363,81 +410,6 @@ router.get('/:id/pricing', async (req, res, next) => {
       maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
     })));
-  } catch (err) { next(err); }
-});
-
-router.get('/:id/pricing/export', async (req, res, next) => {
-  try {
-    const pool = await getPool(POOL);
-    const campaign = await pool.request().input('id', sql.Int, req.params.id).query('SELECT Name FROM dwh.ForecastPostCampaigns WHERE Id = @id');
-    if (!campaign.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
-    const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-      SELECT MaDiem, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
-      FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
-    `);
-    const buffer = await buildForecastPostPricingExport(result.recordset.map(r => ({
-      maDiem: r.MaDiem, maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem
-    })));
-    sendXlsx(res, buffer, `gia-km-${sanitizeFileNamePart(campaign.recordset[0].Name)}.xlsx`);
-  } catch (err) { next(err); }
-});
-
-router.get('/pricing/template', async (req, res, next) => {
-  try {
-    const buffer = await buildForecastPostPricingTemplate();
-    sendXlsx(res, buffer, 'mau-gia-km-forecast-post.xlsx');
-  } catch (err) { next(err); }
-});
-
-router.post('/:id/pricing/import', upload.single('file'), async (req, res, next) => {
-  try {
-    if (!req.file) return res.status(400).json({ error: 'Thiếu file (.xlsx)' });
-    if (!hasZipSignature(req.file.buffer)) {
-      return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
-    }
-    let parsed;
-    try {
-      parsed = await parseForecastPostPricingFile(req.file.buffer);
-    } catch (err) {
-      return res.status(400).json({ error: err.message });
-    }
-    const { rows, rowErrors } = parsed;
-    if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
-
-    // Validate + TỰ NỘI SUY "Mã ST" — mirror ĐÚNG routes/admin/pushSaleCampaigns.js.
-    const diemLookup = await loadDiemStkLookup();
-    const { invalid: invalidMaDiem, autoMapped } = resolveMaDiemRows(rows, diemLookup);
-    if (invalidMaDiem.length) {
-      return res.status(400).json({
-        error: `"Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID", hoặc chữ "All"`,
-        rowErrors
-      });
-    }
-    const seenAfterResolve = new Map();
-    const dupeAfterResolve = [];
-    for (const r of rows) {
-      const key = `${r.maHang}\u0000${r.maDiem}`;
-      if (seenAfterResolve.has(key)) dupeAfterResolve.push(`${r.maHang} / ${r.maDiem}`);
-      seenAfterResolve.set(key, true);
-    }
-    if (dupeAfterResolve.length) {
-      return res.status(400).json({
-        error: `Trùng Mã hàng + Mã ST sau khi quy về đúng Mã Điểm (có thể do 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho của CHÍNH siêu thị đó): ${[...new Set(dupeAfterResolve)].join(', ')}`,
-        rowErrors
-      });
-    }
-
-    const pool = await getPool(POOL);
-    const isActive = await loadCampaignActiveStatus(pool, req.params.id);
-    if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
-    if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
-
-    const result = await upsertForecastPostPricing(pool, Number(req.params.id), rows, req.admin.username);
-    await logAction(req, {
-      module: 'Chiến dịch Forecast Post', actionType: 'NHAP_GIA_KM_FORECAST_POST', targetObject: `Campaign ${req.params.id}`,
-      description: `Nhập file Giá/Scheme KM Forecast Post: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng${autoMapped.length ? `; tự nội suy ${autoMapped.length} dòng từ mã kho sang Mã Điểm` : ''}`
-    });
-    res.json({ ...result, rowErrors, autoMapped });
   } catch (err) { next(err); }
 });
 

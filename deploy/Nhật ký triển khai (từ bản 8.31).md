@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.66 — Forecast Post: gộp 2 file Chỉ tiêu thành 1 file
+
+**Bối cảnh**: xem VERSION.md mục 12.66. Chỉ sửa code etl/etl-admin (gộp
+template/import/export của "Chiến dịch Forecast Post" từ 2 file thành 1
+file .xlsx 2 sheet) — KHÔNG đổi schema CSDL nào.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd etl-admin && npm install && npm run build`, deploy bản build mới
+   (trang "Chiến dịch Forecast Post" đổi hẳn khu nhập — không build lại
+   sẽ vẫn thấy giao diện 2 khu nhập cũ).
+3. `pm2 restart hcrc-etl` (nạp `lib/forecastPostImport.js`/
+   `routes/admin/forecastPostCampaigns.js` đã sửa).
+
+**Kiểm tra sau deploy**: etl-admin → "Chiến dịch Forecast Post" → mở 1
+chiến dịch — chỉ còn 1 khu "Nhập dữ liệu Forecast Post" (1 nút "Tải file
+mẫu"/"Nhập dữ liệu"/"Xuất Excel"), tải file mẫu thấy đúng 2 sheet "Ma
+hang"/"Chi tiet sieu thi" trong CÙNG 1 file, nhập thử ra đúng kết quả cho
+CẢ 2 sheet.
+
+---
+
 ## 12.65 — Báo cáo mới: "Báo cáo Forecast Post"
 
 **Bối cảnh**: xem VERSION.md mục 12.65 và `bc-forecast-post.md` (đầy đủ,

@@ -18,8 +18,15 @@ kỳ liền trước) để ước lượng hợp lý. Gồm 2 sheet:
   (THỰC TẾ, tự động).
 
 **Chỉ tiêu (nhập tay) ở đâu, vì sao 1 dòng hiện "—"**: vào etl-admin →
-"Chiến dịch Forecast Post" để tạo chiến dịch + nhập/upload 2 loại Chỉ tiêu
-(Mã hàng, Giá/Scheme KM). Một mã hàng CHƯA được nhập Chỉ tiêu ở đúng kỳ/
+"Chiến dịch Forecast Post" để tạo chiến dịch + nhập 1 FILE GỘP (2 sheet
+"Ma hang"/"Chi tiet sieu thi" trong CÙNG 1 file .xlsx — tải file mẫu ngay
+trên trang) chứa cả 2 loại Chỉ tiêu (Mã hàng, Giá/Scheme KM). Chỉ cần sửa/
+điền 1 trong 2 sheet mỗi lượt vẫn nhập được — sheet còn lại để trống (chỉ
+giữ hàng tiêu đề) không đổi dữ liệu đã có của loại Chỉ tiêu đó. **Xoá 1
+dòng khỏi sheet rồi nhập lại KHÔNG xoá dòng đó khỏi hệ thống** (nhập chỉ
+thêm mới/cập nhật, không xoá) — muốn xoá hẳn 1 mã hàng/dòng, bấm nút "Xoá"
+ngay tại đúng dòng đó ở bảng trong etl-admin. Một mã hàng
+CHƯA được nhập Chỉ tiêu ở đúng kỳ/
 chiến dịch đang xem thì KHÔNG xuất hiện trong báo cáo (không phải lỗi báo
 cáo — đơn giản là CHƯA ai khai cho mã đó). Cột "SL/Doanh số/Lợi nhuận bán"
 của 2 kỳ liền trước hiện `0` (không phải "—") khi mã hàng đó THỰC SỰ không
@@ -98,9 +105,9 @@ sẵn có.
 5. **Gán quyền xem báo cáo** `bc-forecast-post` (rp-user, Hệ thống → Phân
    quyền) cho vai trò cần xem.
 6. Vào etl-admin → "Chiến dịch Forecast Post" — tạo 1 chiến dịch (Tên +
-   Ngày bắt đầu/kết thúc kỳ), upload file "Chỉ tiêu Mã hàng" + "Giá/Scheme
-   KM" (tải file mẫu ngay trên trang, có hướng dẫn cột chi tiết trong sheet
-   "Hướng dẫn" của file mẫu).
+   Ngày bắt đầu/kết thúc kỳ), tải file mẫu GỘP (1 file .xlsx, 2 sheet
+   "Ma hang"/"Chi tiet sieu thi" — có hướng dẫn cột chi tiết trong sheet
+   "Hướng dẫn" của file mẫu), điền rồi nhập LẠI đúng 1 file đó.
 
 ## 4. Cách kiểm tra sau khi triển khai
 

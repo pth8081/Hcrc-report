@@ -1,23 +1,35 @@
-// lib/forecastPostImport.js — Đọc 2 file Excel của báo cáo "Forecast Post"
-// (xem "bc-forecast-post.md" cho đầy đủ nghiệp vụ) và ghi vào
-// dwh.ForecastPostTargets (Chỉ tiêu cấp MÃ HÀNG, sheet "Ma hang")/
-// dwh.ForecastPostPricing (Chỉ tiêu cấp MÃ ĐIỂM + MÃ HÀNG, sheet "Chi tiết
-// theo siêu thị") — mirror cấu trúc etl/lib/pushSaleImport.js (staging-table
-// MERGE upsert, resolveCellValue cho ô công thức/rich text).
+// lib/forecastPostImport.js — Đọc 1 file Excel GỘP CHUNG của báo cáo
+// "Forecast Post" (xem "bc-forecast-post.md" cho đầy đủ nghiệp vụ), gồm 2
+// SHEET riêng trong CÙNG 1 workbook ("Ma hang" + "Chi tiet sieu thi"), ghi
+// vào 2 bảng dwh.ForecastPostTargets (Chỉ tiêu cấp MÃ HÀNG)/
+// dwh.ForecastPostPricing (Chỉ tiêu cấp MÃ ĐIỂM + MÃ HÀNG) — mirror cấu
+// trúc etl/lib/pushSaleImport.js (staging-table MERGE upsert,
+// resolveCellValue cho ô công thức/rich text).
 //
-// Targets dùng cặp "Mã điểm áp dụng/loại trừ" (mirror
-// etl/lib/b2bTrongLeSkusImport.js) — KHÁC Pricing dùng kiểu "ALL hoặc 1
-// dòng/Mã Điểm cụ thể" (mirror pushSaleImport.js) — xem chú thích đầy đủ ở
-// CREATE TABLE trong dwh/schema.sql (lý do: Targets là 1 CỜ PHẠM VI, Pricing
-// là GIÁ TRỊ THẬT khác nhau theo từng điểm).
+// SỬA bản mới (theo yêu cầu người dùng — "gộp 2 file mẫu thành 1 file cho
+// tiện, 2 cái điểm chung là mã hàng với các điểm siêu thị áp dụng"): BAN
+// ĐẦU thiết kế 2 file .xlsx RIÊNG (1 file/1 loại Chỉ tiêu, đọc sheet đầu
+// tiên `workbook.worksheets[0]`) — giờ GỘP thành 1 workbook DUY NHẤT, đọc
+// ĐÚNG TÊN sheet ("Ma hang"/"Chi tiet sieu thi", KHÔNG phải vị trí sheet
+// đầu tiên) để không phụ thuộc thứ tự tab trong file. VẪN giữ NGUYÊN 2
+// BẢNG ĐÍCH riêng (Targets/Pricing) — 2 nghiệp vụ KHÁC HẲN NHAU (Targets là
+// 1 CỜ PHẠM VI theo danh sách "áp dụng/loại trừ", Pricing là GIÁ TRỊ THẬT
+// khác nhau theo TỪNG điểm cụ thể — xem CREATE TABLE trong dwh/schema.sql),
+// không thể gộp chung 1 bảng/1 sheet dữ liệu mà không mất thông tin. Thiếu
+// hẳn 1 trong 2 sheet (hoặc sheet có header nhưng không có dòng dữ liệu)
+// KHÔNG phải lỗi — coi như "không cập nhật gì" cho ĐÚNG loại Chỉ tiêu đó
+// (admin chỉ cần sửa 1 trong 2 sheet rồi nhập lại CẢ file, không bắt buộc
+// lúc nào cũng phải điền đủ cả 2).
 const ALL_STORES_SENTINEL = 'ALL';
+const TARGET_SHEET_NAME = 'Ma hang';
+const PRICING_SHEET_NAME = 'Chi tiet sieu thi';
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
-const ROWS_PER_TRANSACTION = 2000;
+const ROWS_PER_BATCH = 2000;
 const INSERT_BATCH_SIZE = 500;
 
 function sqlNStr(value) { return `N'${String(value).replace(/'/g, "''")}'`; }
@@ -41,18 +53,6 @@ function resolveCellValue(v) {
   return v;
 }
 
-async function readSheet(buffer) {
-  guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer);
-  const sheet = workbook.worksheets[0];
-  if (!sheet) throw new Error('File không có sheet nào');
-  if (sheet.rowCount > MAX_IMPORT_ROWS) {
-    throw new Error(`File có ${sheet.rowCount} dòng, vượt giới hạn ${MAX_IMPORT_ROWS} dòng/lượt nhập — chia nhỏ file rồi nhập nhiều lượt`);
-  }
-  return sheet;
-}
-
 function readHeaders(sheet, fields) {
   const headers = [];
   sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => {
@@ -63,23 +63,14 @@ function readHeaders(sheet, fields) {
   return { headers, col };
 }
 
-async function buildWorkbook(sheetName, headers, dataRows, guideLines) {
-  const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet(sheetName);
-  const headerRow = sheet.addRow(headers);
-  headerRow.font = { bold: true };
-  for (const row of dataRows) sheet.addRow(row);
-  sheet.columns.forEach((col) => { col.width = 22; });
-  if (guideLines && guideLines.length) {
-    const guideSheet = workbook.addWorksheet('Hướng dẫn');
-    guideSheet.getColumn(1).width = 100;
-    for (const line of guideLines) guideSheet.addRow([line]);
+function checkRowLimit(sheet, sheetName) {
+  if (sheet.rowCount > MAX_IMPORT_ROWS) {
+    throw new Error(`Sheet "${sheetName}" có ${sheet.rowCount} dòng, vượt giới hạn ${MAX_IMPORT_ROWS} dòng/lượt nhập — chia nhỏ file rồi nhập nhiều lượt`);
   }
-  return workbook.xlsx.writeBuffer();
 }
 
 // ============================================================================
-// PHẦN 1 — Chỉ tiêu cấp MÃ HÀNG (dwh.ForecastPostTargets)
+// PHẦN 1 — Chỉ tiêu cấp MÃ HÀNG (dwh.ForecastPostTargets, sheet "Ma hang")
 // ============================================================================
 
 const TARGET_FIELDS = [
@@ -92,14 +83,29 @@ const TARGET_FIELDS = [
   { key: 'LoiNhuanKeHoach', label: 'Lợi nhuận dự kiến' }
 ];
 
-// parseForecastPostTargetFile — KHÔNG validate "Mã điểm áp dụng/loại trừ"
-// có phải Mã Điểm hợp lệ không (file này không có pool CSDL) — việc đó làm
-// ở routes/admin/forecastPostCampaigns.js (mirror ĐÚNG cách
+const TARGET_EXAMPLE_ROWS = [
+  ['1002320095', "Bánh mì hoa cúc ngàn lớp Fe'sta 120g", 'All', '', 4500, 81000000, 4500000],
+  ['1002317069', 'MINH TIEN_Ba chỉ bò 500g', 'All', '10041, 10061', 600, 64000000, 970000]
+];
+
+const TARGET_GUIDE_LINES = [
+  'XOÁ 2 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
+  '"Mã hàng" = mã hàng người dùng thực tế có/dán (SKU_CODE trên DSMART16) — BẮT BUỘC, là khoá chính của mỗi dòng (1 dòng/mã hàng/chiến dịch).',
+  '"Mã điểm áp dụng" — để trống hoặc gõ "All" = áp dụng CẢ CHUỖI; hoặc gõ danh sách Mã Điểm cách nhau dấu phẩy (vd "10011, 10041") = CHỈ áp dụng đúng các điểm đó.',
+  '"Mã điểm loại trừ" — CHỈ có tác dụng khi "Mã điểm áp dụng" đang là "All"/để trống — gõ danh sách Mã Điểm cách nhau dấu phẩy = áp dụng TẤT CẢ các điểm TRỪ những điểm này.',
+  'KHÔNG được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
+  '3 cột chỉ tiêu (SL/Doanh số/Lợi nhuận dự kiến) là SỐ DỰ KIẾN merchandising tự nhập theo kinh nghiệm — báo cáo CHỈ hiển thị + đối chiếu, không tự tính.'
+];
+
+// parseTargetSheet — nhận SHEET (đã lấy đúng tên "Ma hang" từ workbook, xem
+// parseForecastPostFile()) — KHÔNG validate "Mã điểm áp dụng/loại trừ" có
+// phải Mã Điểm hợp lệ không (file này không có pool CSDL) — việc đó làm ở
+// routes/admin/forecastPostCampaigns.js (mirror ĐÚNG cách
 // routes/admin/pushSaleCampaigns.js xử lý "Mã ST").
-async function parseForecastPostTargetFile(buffer) {
-  const sheet = await readSheet(buffer);
+function parseTargetSheet(sheet) {
+  checkRowLimit(sheet, TARGET_SHEET_NAME);
   const { col } = readHeaders(sheet, TARGET_FIELDS);
-  if (col.MaHang === -1) throw new Error('File thiếu cột bắt buộc "Mã hàng"');
+  if (col.MaHang === -1) throw new Error(`Sheet "${TARGET_SHEET_NAME}" thiếu cột bắt buộc "Mã hàng"`);
 
   const rows = [];
   const rowErrors = [];
@@ -111,7 +117,7 @@ async function parseForecastPostTargetFile(buffer) {
 
     const maHang = str(cell(col.MaHang));
     if (!maHang) return; // dòng trống bỏ qua
-    if (seenInFile.has(maHang)) { rowErrors.push(`Dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác trong CHÍNH file này`); return; }
+    if (seenInFile.has(maHang)) { rowErrors.push(`Sheet "${TARGET_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác trong CHÍNH sheet này`); return; }
     seenInFile.add(maHang);
 
     const maDiemApDungRaw = str(cell(col.MaDiemApDung));
@@ -170,57 +176,32 @@ WHEN NOT MATCHED THEN
   VALUES (src.CampaignId, src.MaHang, src.SkuName, src.MaDiemApDung, src.MaDiemLoaiTru, src.SoLuongKeHoach, src.DoanhThuKeHoach, src.LoiNhuanKeHoach, SYSUTCDATETIME(), src.ImportedBy)
 OUTPUT $action AS Action;`;
 
-async function upsertForecastPostTargets(pool, campaignId, rows, importedBy) {
-  if (!rows.length) return { inserted: 0, updated: 0 };
+// writeTargetBatches — PHẦN GHI THẬT, nhận 1 TRANSACTION ĐÃ `begin()` SẴN
+// (không tự begin/commit/rollback) — CHỈ gọi từ upsertForecastPostBoth()
+// (xem chú thích đầy đủ ở đó). TRƯỚC ĐÂY (SỬA LỖI THẬT phát hiện qua review
+// độc lập) có thêm 1 hàm `upsertForecastPostTargets()` RIÊNG tự mở
+// transaction của chính nó, gọi `Promise.all` song song với
+// `upsertForecastPostPricing()` cũng tự mở transaction riêng — Targets ghi
+// xong/COMMIT trước khi biết Pricing có lỗi hay không, nên 1 file lỗi ở
+// sheet Pricing vẫn để lại Targets đã ghi "nửa chừng", trái với đúng ý đồ
+// code — "không ghi gì nếu còn lỗi". Đã BỎ 2 hàm standalone đó (không còn
+// nơi nào gọi sau khi route chuyển hẳn sang upsertForecastPostBoth()).
+async function writeTargetBatches(tx, campaignId, rows, importedBy) {
   let inserted = 0, updated = 0;
-  for (let i = 0; i < rows.length; i += ROWS_PER_TRANSACTION) {
-    const chunk = rows.slice(i, i + ROWS_PER_TRANSACTION);
+  for (let i = 0; i < rows.length; i += ROWS_PER_BATCH) {
+    const chunk = rows.slice(i, i + ROWS_PER_BATCH);
     const setupSql = [CREATE_STAGING_TARGET_SQL, ...buildTargetInsertBatches(campaignId, chunk, importedBy)].join('\n');
-    const tx = new sql.Transaction(pool);
-    await tx.begin();
-    try {
-      const mergeResult = await new sql.Request(tx).query([setupSql, MERGE_TARGET_SQL].join('\n'));
-      await tx.commit();
-      const actions = mergeResult.recordset.map(r => r.Action);
-      inserted += actions.filter(a => a === 'INSERT').length;
-      updated += actions.filter(a => a === 'UPDATE').length;
-    } catch (err) {
-      await tx.rollback().catch(() => {});
-      throw err;
-    }
+    const mergeResult = await new sql.Request(tx).query([setupSql, MERGE_TARGET_SQL].join('\n'));
+    const actions = mergeResult.recordset.map(r => r.Action);
+    inserted += actions.filter(a => a === 'INSERT').length;
+    updated += actions.filter(a => a === 'UPDATE').length;
   }
   return { inserted, updated };
 }
 
-async function buildForecastPostTargetTemplate() {
-  return buildWorkbook(
-    'Ma hang',
-    TARGET_FIELDS.map(f => f.label),
-    [
-      ['1002320095', "Bánh mì hoa cúc ngàn lớp Fe'sta 120g", 'All', '', 4500, 81000000, 4500000],
-      ['1002317069', 'MINH TIEN_Ba chỉ bò 500g', 'All', '10041, 10061', 600, 64000000, 970000]
-    ],
-    [
-      'XOÁ 2 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
-      '"Mã hàng" = mã hàng người dùng thực tế có/dán (SKU_CODE trên DSMART16) — BẮT BUỘC, là khoá chính của mỗi dòng (1 dòng/mã hàng/chiến dịch).',
-      '"Mã điểm áp dụng" — để trống hoặc gõ "All" = áp dụng CẢ CHUỖI; hoặc gõ danh sách Mã Điểm cách nhau dấu phẩy (vd "10011, 10041") = CHỈ áp dụng đúng các điểm đó.',
-      '"Mã điểm loại trừ" — CHỈ có tác dụng khi "Mã điểm áp dụng" đang là "All"/để trống — gõ danh sách Mã Điểm cách nhau dấu phẩy = áp dụng TẤT CẢ các điểm TRỪ những điểm này.',
-      'KHÔNG được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
-      '3 cột chỉ tiêu (SL/Doanh số/Lợi nhuận dự kiến) là SỐ DỰ KIẾN merchandising tự nhập theo kinh nghiệm — báo cáo CHỈ hiển thị + đối chiếu, không tự tính.'
-    ]
-  );
-}
-
-async function buildForecastPostTargetExport(rows) {
-  return buildWorkbook(
-    'Ma hang',
-    TARGET_FIELDS.map(f => f.label),
-    rows.map(r => [r.maHang, r.skuName, r.maDiemApDung, r.maDiemLoaiTru, r.soLuongKeHoach, r.doanhThuKeHoach, r.loiNhuanKeHoach])
-  );
-}
-
 // ============================================================================
-// PHẦN 2 — Chỉ tiêu cấp MÃ ĐIỂM + MÃ HÀNG (dwh.ForecastPostPricing)
+// PHẦN 2 — Chỉ tiêu cấp MÃ ĐIỂM + MÃ HÀNG (dwh.ForecastPostPricing, sheet
+// "Chi tiet sieu thi")
 // ============================================================================
 
 const PRICING_FIELDS = [
@@ -232,16 +213,38 @@ const PRICING_FIELDS = [
   { key: 'MaHangTangKem', label: 'Mã hàng tặng kèm' }
 ];
 
+const PRICING_EXAMPLE_ROWS = [
+  ['All', '1002320095', 40000, 29900, 'Mua 1 tặng 1', ''],
+  ['10041', '1002317069', 175000, 157900, 'Giảm giá trực tiếp', '']
+];
+
+const PRICING_GUIDE_LINES = [
+  'XOÁ 2 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
+  '"Mã ST" = "All" (giá/scheme giống nhau TOÀN CHUỖI) hoặc 1 Mã Điểm cụ thể (etl.DiemStkMapping.MaDiem, xem "Ánh xạ Điểm - STK_ID") — gõ nhầm mã kho (STK_ID) hệ thống tự nội suy về đúng Mã Điểm.',
+  '"Mã hàng" = SKU_CODE như sheet "Ma hang" — 1 dòng/(Mã ST, Mã hàng).',
+  '"Giá bán"/"Giá KM"/"Scheme KM" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — báo cáo CHỈ hiển thị, không đọc ngược từ DSMART16.',
+  '"Mã hàng tặng kèm" (tuỳ chọn) — dùng cho scheme kiểu "Mua 1 tặng 1 [mã khác]" — để trống nếu scheme không tặng kèm mã khác (vd giảm giá trực tiếp).',
+  'KHÔNG cần nhập "Tên NCC"/"Tên hàng"/"ĐVT" — báo cáo TỰ lấy từ danh mục nguồn (SKU_DEF/SUPPLIER) theo đúng Mã hàng.'
+];
+
 function normalizeMaDiem(raw) {
   const v = raw != null ? String(raw).trim() : '';
   if (v.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
   return v;
 }
 
-async function parseForecastPostPricingFile(buffer) {
-  const sheet = await readSheet(buffer);
+// parsePricingSheet — nhận SHEET (đã lấy đúng tên "Chi tiet sieu thi" từ
+// workbook, xem parseForecastPostFile()).
+function parsePricingSheet(sheet) {
+  checkRowLimit(sheet, PRICING_SHEET_NAME);
   const { col } = readHeaders(sheet, PRICING_FIELDS);
-  if (col.MaHang === -1) throw new Error('File thiếu cột bắt buộc "Mã hàng"');
+  if (col.MaHang === -1) throw new Error(`Sheet "${PRICING_SHEET_NAME}" thiếu cột bắt buộc "Mã hàng"`);
+  // col.MaDiem === -1 (thiếu cột "Mã ST") PHẢI báo lỗi rõ ràng — SỬA LỖI
+  // THẬT phát hiện qua review độc lập: thiếu kiểm tra này trước đây khiến
+  // cell(col.MaDiem) luôn trả `null`, normalizeMaDiem(null) || ALL_STORES_SENTINEL
+  // ÂM THẦM coi MỌI dòng là "All" (áp dụng cả chuỗi) thay vì báo lỗi rõ —
+  // nguy hiểm vì Pricing là GIÁ TRỊ THẬT khác nhau theo từng điểm.
+  if (col.MaDiem === -1) throw new Error(`Sheet "${PRICING_SHEET_NAME}" thiếu cột bắt buộc "Mã ST"`);
 
   const rows = [];
   const rowErrors = [];
@@ -255,7 +258,7 @@ async function parseForecastPostPricingFile(buffer) {
     if (!maHang) return; // dòng trống bỏ qua
     const maDiem = normalizeMaDiem(cell(col.MaDiem)) || ALL_STORES_SENTINEL;
     const seenKey = `${maHang}\u0000${maDiem.toUpperCase()}`;
-    if (seenInFile.has(seenKey)) { rowErrors.push(`Dòng ${rowNumber}: Mã hàng "${maHang}" + Mã ST "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH file này`); return; }
+    if (seenInFile.has(seenKey)) { rowErrors.push(`Sheet "${PRICING_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" + Mã ST "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH sheet này`); return; }
     seenInFile.add(seenKey);
 
     rows.push({
@@ -307,60 +310,138 @@ WHEN NOT MATCHED THEN
   VALUES (src.CampaignId, src.MaDiem, src.MaHang, src.GiaBan, src.GiaKM, src.SchemeKM, src.MaHangTangKem, SYSUTCDATETIME(), src.ImportedBy)
 OUTPUT $action AS Action;`;
 
-async function upsertForecastPostPricing(pool, campaignId, rows, importedBy) {
-  if (!rows.length) return { inserted: 0, updated: 0 };
+// writePricingBatches — mirror ĐÚNG writeTargetBatches() (xem chú thích đầy
+// đủ ở đó) — nhận 1 transaction ĐÃ begin() sẵn, không tự begin/commit/rollback.
+async function writePricingBatches(tx, campaignId, rows, importedBy) {
   let inserted = 0, updated = 0;
-  for (let i = 0; i < rows.length; i += ROWS_PER_TRANSACTION) {
-    const chunk = rows.slice(i, i + ROWS_PER_TRANSACTION);
+  for (let i = 0; i < rows.length; i += ROWS_PER_BATCH) {
+    const chunk = rows.slice(i, i + ROWS_PER_BATCH);
     const setupSql = [CREATE_STAGING_PRICING_SQL, ...buildPricingInsertBatches(campaignId, chunk, importedBy)].join('\n');
-    const tx = new sql.Transaction(pool);
-    await tx.begin();
-    try {
-      const mergeResult = await new sql.Request(tx).query([setupSql, MERGE_PRICING_SQL].join('\n'));
-      await tx.commit();
-      const actions = mergeResult.recordset.map(r => r.Action);
-      inserted += actions.filter(a => a === 'INSERT').length;
-      updated += actions.filter(a => a === 'UPDATE').length;
-    } catch (err) {
-      await tx.rollback().catch(() => {});
-      throw err;
-    }
+    const mergeResult = await new sql.Request(tx).query([setupSql, MERGE_PRICING_SQL].join('\n'));
+    const actions = mergeResult.recordset.map(r => r.Action);
+    inserted += actions.filter(a => a === 'INSERT').length;
+    updated += actions.filter(a => a === 'UPDATE').length;
   }
   return { inserted, updated };
 }
 
-async function buildForecastPostPricingTemplate() {
-  return buildWorkbook(
-    'Chi tiet sieu thi',
-    PRICING_FIELDS.map(f => f.label),
-    [
-      ['All', '1002320095', 40000, 29900, 'Mua 1 tặng 1', ''],
-      ['10041', '1002317069', 175000, 157900, 'Giảm giá trực tiếp', '']
-    ],
-    [
-      'XOÁ 2 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
-      '"Mã ST" = "All" (giá/scheme giống nhau TOÀN CHUỖI) hoặc 1 Mã Điểm cụ thể (etl.DiemStkMapping.MaDiem, xem "Ánh xạ Điểm - STK_ID") — gõ nhầm mã kho (STK_ID) hệ thống tự nội suy về đúng Mã Điểm.',
-      '"Mã hàng" = SKU_CODE như sheet "Ma hang" — 1 dòng/(Mã ST, Mã hàng).',
-      '"Giá bán"/"Giá KM"/"Scheme KM" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — báo cáo CHỈ hiển thị, không đọc ngược từ DSMART16.',
-      '"Mã hàng tặng kèm" (tuỳ chọn) — dùng cho scheme kiểu "Mua 1 tặng 1 [mã khác]" — để trống nếu scheme không tặng kèm mã khác (vd giảm giá trực tiếp).',
-      'KHÔNG cần nhập "Tên NCC"/"Tên hàng"/"ĐVT" — báo cáo TỰ lấy từ danh mục nguồn (SKU_DEF/SUPPLIER) theo đúng Mã hàng.'
-    ]
-  );
+// upsertForecastPostBoth — 1 TRANSACTION DUY NHẤT bọc CẢ 2 bảng (SỬA LỖI
+// THẬT phát hiện qua review độc lập — xem chú thích đầy đủ ở
+// writeTargetBatches()) — dùng cho route nhập file GỘP
+// (POST /:id/import): hoặc CẢ Targets lẫn Pricing cùng ghi thành công, hoặc
+// KHÔNG ghi gì cả (rollback cả 2) nếu BẤT KỲ bước nào lỗi.
+async function upsertForecastPostBoth(pool, campaignId, targetRows, pricingRows, importedBy) {
+  if (!targetRows.length && !pricingRows.length) {
+    return { targets: { inserted: 0, updated: 0 }, pricing: { inserted: 0, updated: 0 } };
+  }
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
+  try {
+    const targets = targetRows.length ? await writeTargetBatches(tx, campaignId, targetRows, importedBy) : { inserted: 0, updated: 0 };
+    const pricing = pricingRows.length ? await writePricingBatches(tx, campaignId, pricingRows, importedBy) : { inserted: 0, updated: 0 };
+    await tx.commit();
+    return { targets, pricing };
+  } catch (err) {
+    await tx.rollback().catch(() => {});
+    throw err;
+  }
 }
 
-async function buildForecastPostPricingExport(rows) {
-  return buildWorkbook(
-    'Chi tiet sieu thi',
-    PRICING_FIELDS.map(f => f.label),
-    rows.map(r => [r.maDiem, r.maHang, r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem])
-  );
+// ============================================================================
+// PHẦN 3 — File GỘP (1 workbook, 2 sheet "Ma hang"/"Chi tiet sieu thi")
+// ============================================================================
+
+// parseForecastPostFile — đọc 1 workbook, lấy ĐÚNG TÊN 2 sheet (không phụ
+// thuộc thứ tự tab). Thiếu CẢ 2 sheet -> lỗi rõ ràng (nhiều khả năng gõ sai
+// tên tab/tải nhầm file khác). Thiếu 1 trong 2 -> coi phần đó là "không có
+// gì để nhập" (rows rỗng), KHÔNG lỗi — cho phép chỉ sửa đúng 1 loại Chỉ
+// tiêu mỗi lượt mà không bắt buộc giữ cả 2 sheet.
+// findSheetByName — SỬA LỖI THẬT phát hiện qua review độc lập:
+// `workbook.getWorksheet(name)` so khớp CHÍNH XÁC từng ký tự — gõ/đổi tên
+// tab lệch dù chỉ 1 dấu cách/hoa-thường (dễ xảy ra khi sửa tay trong Excel)
+// khiến hàm trả `undefined`, bị hiểu NHẦM thành "sheet để trống có chủ ý"
+// (0 dòng, KHÔNG báo lỗi) thay vì "gõ sai tên tab" — admin tưởng đã nhập
+// xong nhưng dữ liệu sheet đó ÂM THẦM không được ghi. So khớp sau khi TRIM
+// khoảng trắng + KHÔNG phân biệt hoa/thường, khoan dung hơn gõ tay.
+// normalizeSheetName — bỏ dấu tiếng Việt (NFD + xoá combining mark) NGOÀI
+// trim+hoa/thường — SỬA LỖI THẬT phát hiện qua review độc lập: tên hằng số
+// TARGET_SHEET_NAME="Ma hang" KHÔNG dấu, nhưng admin rất dễ gõ/đổi tên tab
+// CÓ dấu ("Mã hàng", đúng chữ hiển thị ở phần giải thích trên trang) khi
+// sửa tay trong Excel — nếu chỉ so khớp hoa/thường vẫn bỏ sót trường hợp
+// này, lặp lại ĐÚNG lỗi "âm thầm coi là sheet rỗng" đang sửa.
+function normalizeSheetName(name) {
+  return name.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+}
+
+function findSheetByName(workbook, expectedName) {
+  const target = normalizeSheetName(expectedName);
+  return workbook.worksheets.find(ws => normalizeSheetName(ws.name) === target) || null;
+}
+
+async function parseForecastPostFile(buffer) {
+  guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+  const targetSheet = findSheetByName(workbook, TARGET_SHEET_NAME);
+  const pricingSheet = findSheetByName(workbook, PRICING_SHEET_NAME);
+  if (!targetSheet && !pricingSheet) {
+    throw new Error(`File không có sheet nào tên "${TARGET_SHEET_NAME}" hoặc "${PRICING_SHEET_NAME}" — tải lại đúng file mẫu rồi điền tiếp, KHÔNG đổi tên tab.`);
+  }
+  return {
+    targets: targetSheet ? parseTargetSheet(targetSheet) : { rows: [], rowErrors: [] },
+    pricing: pricingSheet ? parsePricingSheet(pricingSheet) : { rows: [], rowErrors: [] }
+  };
+}
+
+function addDataSheet(workbook, sheetName, fields, dataRows) {
+  const sheet = workbook.addWorksheet(sheetName);
+  const headerRow = sheet.addRow(fields.map(f => f.label));
+  headerRow.font = { bold: true };
+  for (const row of dataRows) sheet.addRow(row);
+  sheet.columns.forEach((col) => { col.width = 22; });
+  return sheet;
+}
+
+function addGuideSheet(workbook) {
+  const guideSheet = workbook.addWorksheet('Hướng dẫn');
+  guideSheet.getColumn(1).width = 100;
+  const addSectionTitle = (title) => { const r = guideSheet.addRow([title]); r.font = { bold: true }; };
+  addSectionTitle(`Sheet "${TARGET_SHEET_NAME}" — Chỉ tiêu Mã hàng`);
+  for (const line of TARGET_GUIDE_LINES) guideSheet.addRow([line]);
+  guideSheet.addRow(['']);
+  addSectionTitle(`Sheet "${PRICING_SHEET_NAME}" — Giá/Scheme KM`);
+  for (const line of PRICING_GUIDE_LINES) guideSheet.addRow([line]);
+}
+
+// buildForecastPostTemplate — 1 file DUY NHẤT (theo yêu cầu người dùng —
+// "gộp 2 file mẫu thành 1 file cho tiện, điểm chung là mã hàng với các
+// điểm siêu thị áp dụng") thay cho 2 file riêng trước đây — vẫn 2 sheet dữ
+// liệu TÁCH BIỆT (không gộp chung 1 bảng, xem chú thích đầu file) + 1
+// sheet "Hướng dẫn" chung.
+async function buildForecastPostTemplate() {
+  const workbook = new ExcelJS.Workbook();
+  addDataSheet(workbook, TARGET_SHEET_NAME, TARGET_FIELDS, TARGET_EXAMPLE_ROWS);
+  addDataSheet(workbook, PRICING_SHEET_NAME, PRICING_FIELDS, PRICING_EXAMPLE_ROWS);
+  addGuideSheet(workbook);
+  return workbook.xlsx.writeBuffer();
+}
+
+// buildForecastPostExport — xuất dữ liệu HIỆN CÓ của 1 chiến dịch, GỘP
+// CHUNG 1 file (đồng bộ với file mẫu/file nhập — admin tải về sửa tiếp rồi
+// nhập lại ĐÚNG khuôn, không cần đổi tên tab).
+async function buildForecastPostExport(targetRows, pricingRows) {
+  const workbook = new ExcelJS.Workbook();
+  addDataSheet(workbook, TARGET_SHEET_NAME, TARGET_FIELDS,
+    targetRows.map(r => [r.maHang, r.skuName, r.maDiemApDung, r.maDiemLoaiTru, r.soLuongKeHoach, r.doanhThuKeHoach, r.loiNhuanKeHoach]));
+  addDataSheet(workbook, PRICING_SHEET_NAME, PRICING_FIELDS,
+    pricingRows.map(r => [r.maDiem, r.maHang, r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem]));
+  return workbook.xlsx.writeBuffer();
 }
 
 module.exports = {
-  ALL_STORES_SENTINEL,
-  parseForecastPostTargetFile, upsertForecastPostTargets,
-  buildForecastPostTargetTemplate, buildForecastPostTargetExport,
-  normalizeMaDiem,
-  parseForecastPostPricingFile, upsertForecastPostPricing,
-  buildForecastPostPricingTemplate, buildForecastPostPricingExport
+  ALL_STORES_SENTINEL, TARGET_SHEET_NAME, PRICING_SHEET_NAME,
+  parseForecastPostFile,
+  upsertForecastPostBoth,
+  buildForecastPostTemplate, buildForecastPostExport,
+  normalizeMaDiem
 };

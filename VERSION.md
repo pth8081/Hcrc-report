@@ -52,6 +52,40 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.66 — Forecast Post: gộp 2 file Chỉ tiêu (Mã hàng/Giá-Scheme KM) thành 1 file
+
+**Theo yêu cầu người dùng** — 2 file mẫu/nhập riêng của etl-admin → "Chiến
+dịch Forecast Post" (Chỉ tiêu Mã hàng/Giá-Scheme KM) nay GỘP thành **1
+file .xlsx DUY NHẤT**, 2 sheet "Ma hang"/"Chi tiet sieu thi" (đúng cấu trúc
+file mẫu gốc "HOT_KY_2.xlsx" người dùng gửi ban đầu) — 1 nút "Tải file
+mẫu"/"Nhập dữ liệu"/"Xuất Excel" DUY NHẤT cho cả 2 loại Chỉ tiêu, thay vì 2
+khu riêng. VẪN 2 BẢNG ĐÍCH RIÊNG (`dwh.ForecastPostTargets`/`Pricing`,
+nghiệp vụ khác hẳn nhau — không gộp dữ liệu), 2 bảng xem/xoá vẫn tách
+biệt. Chỉ cần sửa/điền 1 trong 2 sheet mỗi lượt vẫn nhập được — sheet còn
+lại để trống (giữ hàng tiêu đề) không đổi dữ liệu đã có.
+
+**Review độc lập (`/code-review`, high effort) 4 vòng** — sửa 1 lỗi thật
+quan trọng + vài nit, không còn gì sau vòng cuối:
+1. **Lỗi thật quan trọng**: nhập file GỘP ban đầu ghi 2 bảng qua 2
+   TRANSACTION ĐỘC LẬP (`Promise.all`) — 1 sheet lỗi vẫn để sheet kia ghi
+   "nửa chừng", trái với đúng ý đồ "không ghi gì nếu còn lỗi". Sửa: GỘP
+   thành 1 transaction DUY NHẤT bọc cả 2 bảng (`upsertForecastPostBoth()`).
+2. Thiếu validate cột bắt buộc "Mã ST" ở sheet Pricing (gõ sai/xoá cột này
+   sẽ ÂM THẦM coi mọi dòng là "All" thay vì báo lỗi).
+3. So khớp tên sheet khi đọc file CHỈ ĐÚNG TUYỆT ĐỐI từng ký tự — gõ/đổi
+   tên tab lệch dù chỉ hoa/thường, khoảng trắng, hay dấu tiếng Việt (vd
+   "Mã hàng" thay vì "Ma hang") bị hiểu NHẦM thành "sheet để trống có chủ
+   ý" (0 dòng, không báo lỗi) — sửa so khớp khoan dung (trim + không phân
+   biệt hoa/thường + bỏ dấu).
+4. Nút "Xuất Excel" không tự cập nhật trạng thái "còn dòng nào không" sau
+   khi xoá hết dòng ở 2 bảng bên dưới — sửa để luôn phản ánh đúng.
+
+Xem cập nhật đầy đủ ở `bc-forecast-post.md` + `etl-admin/src/pages/ForecastPostCampaignsPage.jsx`.
+
+**⚠️ Chưa có chiến dịch Forecast Post nào được tạo trên production** (tính
+năng chưa deploy) — bản này thay thế HẲN thiết kế "2 file riêng" của bản
+12.65, không cần script di chuyển dữ liệu.
+
 ## 12.65 — Báo cáo MỚI: "Báo cáo Forecast Post" (lập kế hoạch chiến dịch khuyến mãi)
 
 **Tính năng mới, theo yêu cầu người dùng 12/12/2026** — báo cáo lập kế

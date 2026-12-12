@@ -1,16 +1,22 @@
 // pages/ForecastPostCampaignsPage.jsx — Trang "Chiến dịch Forecast Post":
 // admin tạo chiến dịch (1 kỳ, Ngày bắt đầu/kết thúc BẮT BUỘC — khác Push
 // Sale, vì Forecast Post luôn cần biết đúng độ dài kỳ để tính "Kỳ trước
-// liền kề"/"Kỳ trước nữa"), upload 2 loại file:
-//   1. "Chỉ tiêu Mã hàng" — dùng cho BÁO CÁO FORECAST POST, sheet "Ma hang"
-//      (SL/Doanh số/Lợi nhuận dự kiến bán, theo phạm vi siêu thị áp dụng/
-//      loại trừ) — nhập ở đây, báo cáo TỰ đối chiếu với số liệu THỰC TẾ lấy
-//      từ dữ liệu bán hàng đã đồng bộ (domain `doanhthu_sku_nganhhang`).
-//   2. "Giá/Scheme KM" — dùng cho BÁO CÁO FORECAST POST, sheet "Chi tiết
-//      theo siêu thị" (Giá bán/Giá KM/Scheme KM/Mã hàng tặng kèm theo từng
-//      Mã ST — nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16).
+// liền kề"/"Kỳ trước nữa"), nhập 1 FILE GỘP (theo yêu cầu người dùng — "gộp
+// 2 file mẫu thành 1 file cho tiện, điểm chung là mã hàng với các điểm
+// siêu thị áp dụng") có 2 sheet:
+//   1. "Ma hang" — Chỉ tiêu Mã hàng, dùng cho BÁO CÁO FORECAST POST sheet
+//      "Ma hang" (SL/Doanh số/Lợi nhuận dự kiến bán, theo phạm vi siêu thị
+//      áp dụng/loại trừ) — báo cáo TỰ đối chiếu với số liệu THỰC TẾ lấy từ
+//      dữ liệu bán hàng đã đồng bộ (domain `doanhthu_sku_nganhhang`).
+//   2. "Chi tiet sieu thi" — Giá/Scheme KM, dùng cho BÁO CÁO FORECAST POST
+//      sheet "Chi tiết theo siêu thị" (Giá bán/Giá KM/Scheme KM/Mã hàng
+//      tặng kèm theo từng Mã ST — nhập tay TRƯỚC khi IT cài khuyến mãi
+//      thật lên DSMART16).
+// VẪN 2 BẢNG ĐÍCH RIÊNG (dwh.ForecastPostTargets/Pricing, xem
+// etl/lib/forecastPostImport.js) — chỉ gộp FILE NHẬP/TEMPLATE/XUẤT, KHÔNG
+// gộp dữ liệu/bảng xem (2 DataTable riêng bên dưới vẫn tách biệt, mỗi cái
+// tự xoá từng dòng/chọn nhiều đúng bảng của nó).
 // Xem "bc-forecast-post.md" + etl/routes/admin/forecastPostCampaigns.js.
-// Mirror cấu trúc PushSaleCampaignsPage.jsx (2 panel thay vì 1).
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
@@ -131,16 +137,22 @@ export default function ForecastPostCampaignsPage() {
       <h1>Chiến dịch Forecast Post</h1>
       <p>
         Dùng cho <strong>báo cáo "Forecast Post"</strong> (menu "Báo cáo MKT") — mỗi chiến dịch
-        ứng với 1 kỳ bán hàng (vd "HOT KỲ 2", 15-31/12). Cần upload 2 file RIÊNG cho mỗi chiến dịch:
+        ứng với 1 kỳ bán hàng (vd "HOT KỲ 2", 15-31/12). Nhập <strong>1 FILE GỘP</strong>, 2 sheet:
       </p>
       <ol>
-        <li><strong>"Chỉ tiêu Mã hàng"</strong> — SL/Doanh số/Lợi nhuận DỰ KIẾN do merchandising tự
-          ước lượng theo kinh nghiệm (có tham khảo số bán trung bình 15 ngày gần nhất), theo phạm vi
-          siêu thị áp dụng/loại trừ — hiện ở sheet "Ma hang".</li>
-        <li><strong>"Giá/Scheme KM"</strong> — Giá bán/Giá KM/Scheme KM nhập tay TRƯỚC khi IT cài
-          khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch, KHÔNG đọc ngược từ DSMART16) — hiện ở
-          sheet "Chi tiết theo siêu thị".</li>
+        <li><strong>Sheet "Ma hang"</strong> — Chỉ tiêu Mã hàng: SL/Doanh số/Lợi nhuận DỰ KIẾN do
+          merchandising tự ước lượng theo kinh nghiệm (có tham khảo số bán trung bình 15 ngày gần
+          nhất), theo phạm vi siêu thị áp dụng/loại trừ.</li>
+        <li><strong>Sheet "Chi tiet sieu thi"</strong> — Giá/Scheme KM: Giá bán/Giá KM/Scheme KM nhập
+          tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch, KHÔNG đọc ngược
+          từ DSMART16).</li>
       </ol>
+      <p className="form-hint">
+        Chỉ cần sửa/điền 1 trong 2 sheet mỗi lượt vẫn nhập được bình thường — sheet còn lại để
+        trống (chỉ giữ hàng tiêu đề) sẽ KHÔNG đổi dữ liệu đã có của loại Chỉ tiêu đó. XOÁ 1 dòng
+        khỏi sheet rồi nhập lại KHÔNG xoá dòng đó khỏi hệ thống — muốn xoá hẳn 1 mã hàng/dòng,
+        bấm nút "Xoá" ngay tại đúng dòng đó ở bảng bên dưới.
+      </p>
       <p>
         Số liệu THỰC TẾ (SL/Doanh số/Lợi nhuận kỳ trước liền kề, kỳ trước nữa, doanh số TB 15 ngày cao
         nhất) KHÔNG upload ở đây — báo cáo TỰ tính từ dữ liệu bán hàng đã đồng bộ (domain
@@ -206,12 +218,21 @@ export default function ForecastPostCampaignsPage() {
         </div>
       </form>
 
-      {selectedCampaign && <CampaignDetail campaign={selectedCampaign} onClose={() => setSelectedCampaignId(null)} />}
+      {selectedCampaign && <CampaignDetail campaign={selectedCampaign} onClose={() => setSelectedCampaignId(null)} onDataImported={reloadCampaigns} />}
     </div>
   );
 }
 
-function CampaignDetail({ campaign, onClose }) {
+function CampaignDetail({ campaign, onClose, onDataImported }) {
+  // reloadKey (bản mới) — tăng lên sau khi ImportPanel nhập file GỘP thành
+  // công, truyền xuống CẢ 2 bảng bên dưới để chúng tự tải lại đúng dữ liệu
+  // mới (2 bảng KHÔNG còn tự gọi API nhập — xem ImportPanel).
+  const [reloadKey, setReloadKey] = useState(0);
+  const hasAnyRows = (campaign.targetCount || 0) + (campaign.pricingCount || 0) > 0;
+  function handleImported() {
+    setReloadKey((k) => k + 1);
+    onDataImported(); // tải lại targetCount/pricingCount ở bảng Danh sách chiến dịch (dùng để disable nút "Xuất Excel" khi chưa có dòng nào)
+  }
   return (
     <div style={{ marginTop: 24, borderTop: '2px solid #ccc', paddingTop: 16 }}>
       <h2>Chi tiết chiến dịch: {campaign.name} <button type="button" onClick={onClose}>Đóng</button></h2>
@@ -220,30 +241,30 @@ function CampaignDetail({ campaign, onClose }) {
           ⚠️ Chiến dịch này ĐÃ ĐÓNG — chỉ xem/xuất file, không nhập/xoá thêm được. Bấm "Mở lại" ở danh sách chiến dịch nếu cần sửa.
         </p>
       )}
-      <TargetsPanel campaignId={campaign.id} isActive={campaign.isActive} />
+      <ImportPanel campaignId={campaign.id} isActive={campaign.isActive} hasAnyRows={hasAnyRows} onImported={handleImported} />
       <div style={{ marginTop: 24, borderTop: '1px solid #ddd', paddingTop: 16 }}>
-        <PricingPanel campaignId={campaign.id} isActive={campaign.isActive} />
+        <TargetsPanel campaignId={campaign.id} isActive={campaign.isActive} reloadKey={reloadKey} onDataChanged={onDataImported} />
+      </div>
+      <div style={{ marginTop: 24, borderTop: '1px solid #ddd', paddingTop: 16 }}>
+        <PricingPanel campaignId={campaign.id} isActive={campaign.isActive} reloadKey={reloadKey} onDataChanged={onDataImported} />
       </div>
     </div>
   );
 }
 
-function TargetsPanel({ campaignId, isActive }) {
-  const [rows, setRows] = useState([]);
+// ImportPanel (bản mới, theo yêu cầu người dùng — "gộp 2 file mẫu thành 1
+// file cho tiện") — 1 khu nhập/tải mẫu/xuất DUY NHẤT cho CẢ 2 loại Chỉ
+// tiêu (1 file .xlsx, 2 sheet "Ma hang"/"Chi tiet sieu thi") — thay cho 2
+// khu riêng trước đây ở TargetsPanel/PricingPanel. Kết quả nhập trả về
+// RIÊNG theo từng sheet ({ targets: {...}, pricing: {...} }) nên vẫn hiện
+// đủ chi tiết lỗi/tự nội suy của TỪNG loại Chỉ tiêu.
+function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
   const [error, setError] = useState('');
   const [file, setFile] = useState(null);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
-  const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
-
-  function reload() {
-    api.get(`/forecast-post-campaigns/${campaignId}/targets`).then(setRows).catch(err => setError(err.message));
-  }
-  useEffect(reload, [campaignId]);
 
   async function submitImport(e) {
     e.preventDefault();
@@ -254,10 +275,10 @@ function TargetsPanel({ campaignId, isActive }) {
     formData.append('file', file);
     setImporting(true);
     try {
-      const result = await api.post(`/forecast-post-campaigns/${campaignId}/targets/import`, formData, true);
+      const result = await api.post(`/forecast-post-campaigns/${campaignId}/import`, formData, true);
       setImportResult(result);
       setFile(null);
-      reload();
+      onImported();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -268,7 +289,7 @@ function TargetsPanel({ campaignId, isActive }) {
   async function downloadTemplate() {
     setDownloadingTemplate(true);
     try {
-      await api.downloadFile('/forecast-post-campaigns/targets/template', 'mau-ma-hang-forecast-post.xlsx');
+      await api.downloadFile('/forecast-post-campaigns/template', 'mau-forecast-post.xlsx');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -276,10 +297,10 @@ function TargetsPanel({ campaignId, isActive }) {
     }
   }
 
-  async function exportRows() {
+  async function exportData() {
     setExporting(true);
     try {
-      await api.downloadFile(`/forecast-post-campaigns/${campaignId}/targets/export`, 'ma-hang-forecast-post.xlsx');
+      await api.downloadFile(`/forecast-post-campaigns/${campaignId}/export`, 'forecast-post.xlsx');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -287,12 +308,82 @@ function TargetsPanel({ campaignId, isActive }) {
     }
   }
 
+  function renderResultBlock(label, sheetResult) {
+    if (!sheetResult) return null;
+    // 0 thêm mới/0 cập nhật/0 dòng lỗi — KHÔNG hiện "✅ thành công" (dễ hiểu
+    // nhầm là ĐÃ xử lý xong trong khi thật ra sheet này không có gì để đọc,
+    // có thể do để trống CÓ CHỦ Ý hoặc gõ sai tên tab — xem findSheetByName()).
+    const nothingHappened = sheetResult.inserted === 0 && sheetResult.updated === 0 && !sheetResult.rowErrors?.length && !sheetResult.autoMapped?.length;
+    return (
+      <div style={{ marginTop: 8 }}>
+        {nothingHappened ? (
+          <p>— <strong>{label}</strong>: không có dòng dữ liệu nào để nhập (sheet để trống, hoặc tên tab không đúng).</p>
+        ) : (
+          <p>✅ <strong>{label}</strong> — đã thêm mới {sheetResult.inserted}, cập nhật {sheetResult.updated} dòng.</p>
+        )}
+        {sheetResult.rowErrors?.length > 0 && (
+          <>
+            <p>⚠️ {sheetResult.rowErrors.length} dòng bị bỏ qua:</p>
+            <ul>{sheetResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+          </>
+        )}
+        {sheetResult.autoMapped?.length > 0 && (
+          <>
+            <p>ℹ️ Đã tự động nội suy {sheetResult.autoMapped.length} dòng gõ mã kho (STK_ID) sang đúng Mã Điểm:</p>
+            <ul>{sheetResult.autoMapped.map((e, i) => <li key={i}>{e}</li>)}</ul>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <h3>Nhập dữ liệu Forecast Post (1 file, 2 sheet "Ma hang" + "Chi tiet sieu thi")</h3>
+      {error && <div className="form-error"><p>{error}</p></div>}
+      <div className="inline-actions">
+        <button type="button" onClick={downloadTemplate} disabled={downloadingTemplate}>
+          {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
+        </button>
+        <button type="button" onClick={exportData} disabled={exporting || !hasAnyRows}>
+          {exporting ? 'Đang xuất...' : 'Xuất Excel (dữ liệu hiện có)'}
+        </button>
+      </div>
+      {isActive && (
+        <form className="stacked-form" onSubmit={submitImport}>
+          <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
+          <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập dữ liệu'}</button>
+        </form>
+      )}
+      {importResult && (
+        <div className="import-result">
+          {renderResultBlock('Sheet "Ma hang" (Chỉ tiêu Mã hàng)', importResult.targets)}
+          {renderResultBlock('Sheet "Chi tiet sieu thi" (Giá/Scheme KM)', importResult.pricing)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TargetsPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState('');
+  const [deletingId, setDeletingId] = useState(null);
+  const selection = useRowSelection(row => row.id);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  function reload() {
+    api.get(`/forecast-post-campaigns/${campaignId}/targets`).then(setRows).catch(err => setError(err.message));
+  }
+  useEffect(reload, [campaignId, reloadKey]);
+
   async function removeRow(row) {
     if (!window.confirm(`Xoá mã hàng "${row.maHang}"?`)) return;
     setDeletingId(row.id);
     try {
       await api.del(`/forecast-post-campaigns/${campaignId}/targets/${row.id}`);
       reload();
+      onDataChanged(); // cập nhật lại targetCount ở bảng Danh sách chiến dịch (dùng để disable nút "Xuất Excel" ở ImportPanel khi hết dòng)
     } catch (err) {
       setError(err.message);
     } finally {
@@ -318,6 +409,7 @@ function TargetsPanel({ campaignId, isActive }) {
     }
     selection.clear();
     reload();
+    onDataChanged();
     if (succeeded < ids.length) {
       setError(`Đã xoá ${succeeded}/${ids.length} dòng — còn ${ids.length - succeeded} dòng lỗi (vd: "${lastErrorMessage}"). Chọn lại các dòng còn sót rồi thử lại.`);
     }
@@ -328,37 +420,6 @@ function TargetsPanel({ campaignId, isActive }) {
     <div>
       <h3>1. Chỉ tiêu Mã hàng (sheet "Ma hang")</h3>
       {error && <div className="form-error"><p>{error}</p></div>}
-      <div className="inline-actions">
-        <button type="button" onClick={downloadTemplate} disabled={downloadingTemplate}>
-          {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
-        </button>
-        <button type="button" onClick={exportRows} disabled={exporting || !rows.length}>
-          {exporting ? 'Đang xuất...' : 'Xuất file'}
-        </button>
-      </div>
-      {isActive && (
-        <form className="stacked-form" onSubmit={submitImport}>
-          <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-          <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file Mã hàng'}</button>
-        </form>
-      )}
-      {importResult && (
-        <div className="import-result">
-          <p>✅ Đã thêm mới {importResult.inserted}, cập nhật {importResult.updated} dòng.</p>
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
-          {importResult.autoMapped?.length > 0 && (
-            <>
-              <p>ℹ️ Đã tự động nội suy {importResult.autoMapped.length} dòng gõ mã kho (STK_ID) sang đúng Mã Điểm:</p>
-              <ul>{importResult.autoMapped.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
-        </div>
-      )}
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
@@ -392,14 +453,9 @@ function TargetsPanel({ campaignId, isActive }) {
   );
 }
 
-function PricingPanel({ campaignId, isActive }) {
+function PricingPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
-  const [file, setFile] = useState(null);
-  const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState(null);
-  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const selection = useRowSelection(row => row.id);
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -407,49 +463,7 @@ function PricingPanel({ campaignId, isActive }) {
   function reload() {
     api.get(`/forecast-post-campaigns/${campaignId}/pricing`).then(setRows).catch(err => setError(err.message));
   }
-  useEffect(reload, [campaignId]);
-
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setImportResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-    const formData = new FormData();
-    formData.append('file', file);
-    setImporting(true);
-    try {
-      const result = await api.post(`/forecast-post-campaigns/${campaignId}/pricing/import`, formData, true);
-      setImportResult(result);
-      setFile(null);
-      reload();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setImporting(false);
-    }
-  }
-
-  async function downloadTemplate() {
-    setDownloadingTemplate(true);
-    try {
-      await api.downloadFile('/forecast-post-campaigns/pricing/template', 'mau-gia-km-forecast-post.xlsx');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setDownloadingTemplate(false);
-    }
-  }
-
-  async function exportRows() {
-    setExporting(true);
-    try {
-      await api.downloadFile(`/forecast-post-campaigns/${campaignId}/pricing/export`, 'gia-km-forecast-post.xlsx');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setExporting(false);
-    }
-  }
+  useEffect(reload, [campaignId, reloadKey]);
 
   async function removeRow(row) {
     if (!window.confirm(`Xoá dòng "${row.maHang}" / "${row.tenSieuThi}"?`)) return;
@@ -457,6 +471,7 @@ function PricingPanel({ campaignId, isActive }) {
     try {
       await api.del(`/forecast-post-campaigns/${campaignId}/pricing/${row.id}`);
       reload();
+      onDataChanged(); // cập nhật lại pricingCount ở bảng Danh sách chiến dịch (dùng để disable nút "Xuất Excel" ở ImportPanel khi hết dòng)
     } catch (err) {
       setError(err.message);
     } finally {
@@ -482,6 +497,7 @@ function PricingPanel({ campaignId, isActive }) {
     }
     selection.clear();
     reload();
+    onDataChanged();
     if (succeeded < ids.length) {
       setError(`Đã xoá ${succeeded}/${ids.length} dòng — còn ${ids.length - succeeded} dòng lỗi (vd: "${lastErrorMessage}"). Chọn lại các dòng còn sót rồi thử lại.`);
     }
@@ -490,39 +506,8 @@ function PricingPanel({ campaignId, isActive }) {
 
   return (
     <div>
-      <h3>2. Giá/Scheme KM (sheet "Chi tiết theo siêu thị")</h3>
+      <h3>2. Giá/Scheme KM (sheet "Chi tiet sieu thi")</h3>
       {error && <div className="form-error"><p>{error}</p></div>}
-      <div className="inline-actions">
-        <button type="button" onClick={downloadTemplate} disabled={downloadingTemplate}>
-          {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
-        </button>
-        <button type="button" onClick={exportRows} disabled={exporting || !rows.length}>
-          {exporting ? 'Đang xuất...' : 'Xuất file'}
-        </button>
-      </div>
-      {isActive && (
-        <form className="stacked-form" onSubmit={submitImport}>
-          <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-          <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file Giá/Scheme KM'}</button>
-        </form>
-      )}
-      {importResult && (
-        <div className="import-result">
-          <p>✅ Đã thêm mới {importResult.inserted}, cập nhật {importResult.updated} dòng.</p>
-          {importResult.autoMapped?.length > 0 && (
-            <>
-              <p>ℹ️ Đã tự động nội suy {importResult.autoMapped.length} dòng gõ mã kho (STK_ID) sang đúng Mã Điểm:</p>
-              <ul>{importResult.autoMapped.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
-        </div>
-      )}
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
