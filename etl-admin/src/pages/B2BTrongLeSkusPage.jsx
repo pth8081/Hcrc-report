@@ -14,7 +14,15 @@ import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
 
-export default function B2BTrongLeSkusPage() {
+// asSection (bản 12.67, mặc định false) — true khi trang này được NHÚNG
+// bên dưới 1 trang khác đã có <h1> riêng (xem
+// pages/MtdKeHoachChiTieuPage.jsx — chỉ true khi CẢ 2 phần cùng hiện cho
+// 1 tài khoản), đổi <h1>→<h2> tránh 2 <h1> trên 1 trang thật. Tài khoản
+// CHỈ có quyền 'b2b-trongle-skus' (không có quyền phần MTD) vẫn thấy
+// trang này với <h1> bình thường (asSection mặc định false) — không bị
+// mất tiêu đề cấp cao nhất của trang.
+export default function B2BTrongLeSkusPage({ asSection = false }) {
+  const Heading = asSection ? 'h2' : 'h1';
   const [file, setFile] = useState(null);
   const [importResult, setImportResult] = useState(null);
   const [error, setError] = useState('');
@@ -114,7 +122,7 @@ export default function B2BTrongLeSkusPage() {
 
   return (
     <div className="page">
-      <h1>Danh sách B2B trong lẻ</h1>
+      <Heading>Danh sách B2B trong lẻ</Heading>
       <p>
         Mã hàng trong danh sách này — khi 1 ĐƠN HÀNG có dòng mã hàng đó với giá trị trên{' '}
         <strong>"Giá trị điều kiện"</strong> đã khai cho ĐÚNG mã hàng đó (mặc định 5.000.000đ nếu

@@ -22,7 +22,7 @@ import CustomerTiersPage from './pages/CustomerTiersPage';
 import NsoStoresPage from './pages/NsoStoresPage';
 import HubStoresPage from './pages/HubStoresPage';
 import CoreItemListPage from './pages/CoreItemListPage';
-import B2BTrongLeSkusPage from './pages/B2BTrongLeSkusPage';
+import MtdKeHoachChiTieuPage from './pages/MtdKeHoachChiTieuPage';
 import StockAlertThresholdsPage from './pages/StockAlertThresholdsPage';
 import TlsCertificatePage from './pages/TlsCertificatePage';
 import HcrcWorkspaceSettingsPage from './pages/HcrcWorkspaceSettingsPage';
@@ -38,10 +38,16 @@ import AccountPage from './pages/AccountPage';
 // không thấy được) ngay sau đăng nhập thay vì vào đúng trang mình có quyền.
 const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-nganhhang-mtd', 'sales-targets-kehoach-nhap-hang', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'push-sale-campaigns', 'forecast-post-campaigns', 'customer-tiers', 'nso-stores', 'hub-stores', 'core-item-list', 'b2b-trongle-skus', 'stock-alert-thresholds', 'log', 'audit-log', 'users', 'roles', 'system-hcrc-workspace', 'huong-dan'];
 
+// Bản 12.67 — 'b2b-trongle-skus' không còn trang riêng (route của nó chỉ
+// redirect sang trang gộp) — path hạ cánh KHÁC menuCode cho đúng mục này,
+// tránh 1 tài khoản CHỈ có quyền 'b2b-trongle-skus' bị dội qua 2 lần
+// redirect liên tiếp (/ → /b2b-trongle-skus → /sales-targets-doanhthu-mtd).
+const LANDING_PATH_OVERRIDE = { 'b2b-trongle-skus': '/sales-targets-doanhthu-mtd' };
+
 function IndexRedirect() {
   const { can } = useAuth();
   const menuCode = LANDING_ORDER.find(code => can(code)) || 'dashboard';
-  return <Navigate to={`/${menuCode}`} replace />;
+  return <Navigate to={LANDING_PATH_OVERRIDE[menuCode] || `/${menuCode}`} replace />;
 }
 
 export default function App() {
@@ -89,10 +95,12 @@ export default function App() {
           } />
           {/* Bản 11.33 — Chỉ tiêu "Doanh thu MTD theo kế hoạch" (báo cáo vận
               hành 2/4), THEO TỪNG SIÊU THỊ (giữ cột MaSieuThi) — xem
-              rp-server/bc-doanhthu-mtd-ke-hoach.md. */}
-          <Route path="/sales-targets-doanhthu-mtd" element={
-            <SalesTargetsPage menuCode="sales-targets-doanhthu-mtd" apiBase="/sales-targets-doanhthu-mtd" title="Chỉ tiêu Doanh thu MTD theo kế hoạch" />
-          } />
+              rp-server/bc-doanhthu-mtd-ke-hoach.md. Bản 12.67 (theo yêu cầu
+              người dùng) — gộp GIAO DIỆN với "Danh sách B2B trong lẻ" vào
+              CÙNG trang này (xem pages/MtdKeHoachChiTieuPage.jsx) vì báo
+              cáo đọc cả 2 nguồn cùng lúc — KHÔNG gộp dữ liệu/file nhập, 2
+              bảng đích vẫn tách biệt hoàn toàn. */}
+          <Route path="/sales-targets-doanhthu-mtd" element={<MtdKeHoachChiTieuPage />} />
           {/* Bản 11.72 — Chỉ tiêu "Doanh thu ngành hàng theo MTD" (báo cáo
               vận hành MỚI), THEO TỪNG SIÊU THỊ + ngành hàng (giữ cột
               MaSieuThi, BẮT BUỘC thêm MaNganhHang — KHÁC domain
@@ -117,7 +125,11 @@ export default function App() {
           <Route path="/nso-stores" element={<NsoStoresPage />} />
           <Route path="/hub-stores" element={<HubStoresPage />} />
           <Route path="/core-item-list" element={<CoreItemListPage />} />
-          <Route path="/b2b-trongle-skus" element={<B2BTrongLeSkusPage />} />
+          {/* Bản 12.67 — "Danh sách B2B trong lẻ" nay hiện CHUNG trang với
+              "Chỉ tiêu Doanh thu MTD theo kế hoạch" (xem
+              pages/MtdKeHoachChiTieuPage.jsx) — redirect URL/bookmark cũ
+              sang đúng trang gộp, tránh link chết. */}
+          <Route path="/b2b-trongle-skus" element={<Navigate to="/sales-targets-doanhthu-mtd" replace />} />
           <Route path="/stock-alert-thresholds" element={<StockAlertThresholdsPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/roles" element={<RolesPage />} />

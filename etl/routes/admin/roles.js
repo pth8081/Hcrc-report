@@ -47,7 +47,12 @@ const MENU_CATALOG = [
   { code: 'nso-stores', label: 'Siêu thị NSO' },
   { code: 'hub-stores', label: 'Siêu thị HUB' },
   { code: 'core-item-list', label: 'Danh sách hàng Core' },
-  { code: 'b2b-trongle-skus', label: 'Danh sách B2B trong lẻ' },
+  // Bản 12.67 — trang này nay hiện CHUNG 1 trang etl-admin với
+  // 'sales-targets-doanhthu-mtd' (xem etl-admin/src/pages/MtdKeHoachChiTieuPage.jsx)
+  // — vẫn giữ 2 MenuCode TÁCH BIỆT ở đây (2 ô checkbox riêng trên trang
+  // "Vai trò") vì 2 bảng đích/2 pool CSDL khác nhau — cấp quyền này KHÔNG
+  // tự cấp kèm quyền kia.
+  { code: 'b2b-trongle-skus', label: 'Danh sách B2B trong lẻ (chung trang với Chỉ tiêu MTD kế hoạch)' },
   { code: 'stock-alert-thresholds', label: 'Cảnh báo hàng tồn' },
   // Trước là 1 trang "sales-targets" chung, đổi thành 2 trang ĐỘC LẬP theo
   // đúng 2 báo cáo tiêu thụ chỉ tiêu (Lãnh đạo Tập đoàn / HCRC) — 2 nhóm

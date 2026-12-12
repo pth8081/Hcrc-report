@@ -191,9 +191,13 @@ doanh THẤP HƠN 1.000.000đ (hiếm) mới cần hạ sàn này, lúc đó M�
 VIEW như cách cũ.
 
 **Danh sách mã hàng "B2B trong lẻ"** — bảng `etl.B2BTrongLeSkus`, quản lý
-qua etl-admin trang **"Danh sách B2B trong lẻ"** (`/b2b-trongle-skus`) —
-admin tự upload/bổ sung (CỘNG DỒN theo Mã hàng, KHÔNG thay hẳn như "Danh
-sách hàng Core"). Mỗi mã hàng khai phạm vi áp dụng theo mã Điểm:
+qua etl-admin trang **"Chỉ tiêu Doanh thu MTD theo kế hoạch + B2B trong
+lẻ"** (`/sales-targets-doanhthu-mtd` — bản 12.67, gộp GIAO DIỆN với trang
+"Chỉ tiêu Doanh thu MTD theo kế hoạch" ở trên vì cùng phục vụ 1 báo cáo;
+2 bảng đích vẫn tách biệt hoàn toàn, chỉ gộp màn hình — xem
+`etl-admin/src/pages/MtdKeHoachChiTieuPage.jsx`; URL cũ `/b2b-trongle-skus`
+vẫn hoạt động, tự chuyển hướng sang trang gộp) — admin tự upload/bổ sung
+(CỘNG DỒN theo Mã hàng, KHÔNG thay hẳn như "Danh sách hàng Core"). Mỗi mã hàng khai phạm vi áp dụng theo mã Điểm:
 `MaDiemApDung` = "All" (mọi siêu thị, mặc định) hoặc danh sách mã Điểm cụ
 thể; `MaDiemLoaiTru` (CHỈ có ý nghĩa khi `MaDiemApDung`="All") = danh sách
 mã Điểm bị loại khỏi phạm vi "All" — xem
@@ -264,8 +268,10 @@ Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
 8. Đối chiếu vài dòng với file Excel mẫu người dùng gửi ("0_Thực đạt
    MTD...") cho các cột ĐÃ LÀM — báo lại nếu số lệch nhiều (ngoài phần
    CHƯA LÀM đã nêu ở mục 1).
-9. Vào etl-admin → "Danh sách B2B trong lẻ" — upload thử file mẫu (nút
-   "Tải file mẫu"), xác nhận hiện đúng danh sách vừa nhập + xoá được
+9. Vào etl-admin → "Chỉ tiêu Doanh thu MTD theo kế hoạch + B2B trong lẻ"
+   (bản 12.67 — menu gộp, phần "Danh sách B2B trong lẻ" nằm ở nửa dưới
+   trang) — upload thử file mẫu (nút "Tải file mẫu"), xác nhận hiện đúng
+   danh sách vừa nhập + xoá được
    từng dòng/xoá hàng loạt.
 10. Mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch" — xác nhận có khối
     cột MỚI "So sánh sau khi lọc B2B trong lẻ" (banner riêng, 5 cột:

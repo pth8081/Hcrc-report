@@ -52,6 +52,51 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.67 — Gộp GIAO DIỆN 2 trang "Chỉ tiêu Doanh thu MTD theo kế hoạch" + "Danh sách B2B trong lẻ"
+
+**Theo yêu cầu người dùng** — "2 file chỉ tiêu người dùng họ sẽ rất khó".
+Đã nghiên cứu phương án gộp hẳn FILE nhập (như Forecast Post bản 12.66)
+nhưng loại bỏ vì 2 lý do kỹ thuật thật:
+1. 2 bảng đích ghi qua **2 pool CSDL KHÁC NHAU** (`DWH_TARGET_IMPORTER`
+   cố tình tách quyền hẹp hơn cho `dwh.SalesTargets` — xem
+   `routes/admin/salesTargets.js` — và `ADMIN` chung cho
+   `etl.B2BTrongLeSkus`) → KHÔNG thể gộp thành 1 giao dịch ghi "tất cả
+   hoặc không gì" như Forecast Post, chỉ ghi tuần tự.
+2. 2 chu kỳ cập nhật khác hẳn nhau — MTD kế hoạch phải nhập LẠI mỗi
+   tháng, B2B trong lẻ là danh sách ít đổi — gộp 1 file sẽ buộc tháng
+   nào cũng phải mang theo/để trống sheet B2B, dễ nhầm nhập đè dữ liệu
+   cũ.
+
+**Đã làm thay**: chỉ gộp GIAO DIỆN — 1 trang etl-admin mới
+(`pages/MtdKeHoachChiTieuPage.jsx`) hiện CẢ 2 phần, mỗi phần dùng ĐÚNG
+component gốc không đổi logic nhập/xuất (2 nút "Tải file mẫu"/"Nhập"/
+"Xuất" vẫn tách biệt). 2 bảng đích/2 MenuCode phân quyền (
+`sales-targets-doanhthu-mtd`/`b2b-trongle-skus`) vẫn HOÀN TOÀN TÁCH
+BIỆT — mỗi phần chỉ hiện nếu tài khoản có quyền XEM đúng phần đó, 1 tài
+khoản chỉ được cấp 1 trong 2 vẫn chỉ thấy đúng phần mình được giao.
+Route cũ `/b2b-trongle-skus` nay redirect sang trang gộp (không vỡ
+bookmark cũ).
+
+**Review độc lập (`/code-review`, high effort) 3 vòng** — sửa 2 lỗi thật:
+1. **Lỗi thật**: gate hiện/ẩn từng phần dùng nhầm `canEdit()` thay vì
+   `can()` — `sales-targets-doanhthu-mtd` CÓ mức "chỉ xem" riêng ở
+   backend (GET `/`/`/template`/`/export` chỉ cần `requireMenuAccess`),
+   dùng `canEdit()` sẽ chặn nhầm cả tài khoản CHỈ ĐƯỢC XEM (trước bản
+   này vẫn xem được qua route cũ không gate gì ở route-level).
+2. **Lỗi thật**: đổi `<h1>`→`<h2>` cứng ở `B2BTrongLeSkusPage.jsx` (tránh
+   2 `<h1>` khi hiện CẢ 2 phần) làm MẤT HẲN tiêu đề cấp cao nhất khi 1
+   tài khoản CHỈ có quyền `b2b-trongle-skus` (trang hiện ĐƠN ĐỘC, không
+   có `<h1>` nào). Sửa: thêm prop `asSection` — chỉ đổi `<h2>` khi THẬT
+   SỰ hiện cùng phần MTD, giữ `<h1>` khi hiện đơn độc.
+
+Vòng 3 (cuối) sạch, không phát hiện thêm. Cũng tiện sửa 1 nit: double
+redirect `/` → `/b2b-trongle-skus` → `/sales-targets-doanhthu-mtd` cho
+tài khoản chỉ có quyền B2B (thêm `LANDING_PATH_OVERRIDE` ở `App.jsx`).
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi API** — chỉ sửa frontend etl-admin +
+nhãn `MENU_CATALOG` (`routes/admin/roles.js`) + tài liệu
+`bc-doanhthu-mtd-ke-hoach.md`.
+
 ## 12.66 — Forecast Post: gộp 2 file Chỉ tiêu (Mã hàng/Giá-Scheme KM) thành 1 file
 
 **Theo yêu cầu người dùng** — 2 file mẫu/nhập riêng của etl-admin → "Chiến

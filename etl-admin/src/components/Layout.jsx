@@ -48,7 +48,13 @@ const NAV = [
   { path: '/sales-targets-nganhhang-dt', label: 'Chỉ tiêu Doanh thu theo ngành hàng (HCRC)', icon: '🎯', menuCode: 'sales-targets-nganhhang-dt', editOnly: true, group: 'target' },
   { path: '/sales-targets-nganhhang-nh', label: 'Chỉ tiêu Nhập hàng theo ngành hàng', icon: '🎯', menuCode: 'sales-targets-nganhhang-nh', editOnly: true, group: 'target' },
   { path: '/sales-targets-nganhhang-dt-ldtd', label: 'Chỉ tiêu Doanh thu theo ngành hàng (LDTD)', icon: '🎯', menuCode: 'sales-targets-nganhhang-dt-ldtd', editOnly: true, group: 'target' },
-  { path: '/sales-targets-doanhthu-mtd', label: 'Chỉ tiêu Doanh thu MTD theo kế hoạch', icon: '🎯', menuCode: 'sales-targets-doanhthu-mtd', editOnly: true, group: 'target' },
+  // Bản 12.67 (theo yêu cầu người dùng) — gộp 1 entry sidebar với "Danh
+  // sách B2B trong lẻ" (2 quyền ĐỘC LẬP qua menuCodes, OR — xem
+  // hasAccess() ở Layout() bên dưới, và pages/MtdKeHoachChiTieuPage.jsx tự
+  // ẩn đúng phần không được cấp quyền) — vì báo cáo "Doanh thu MTD theo kế
+  // hoạch" đọc CẢ 2 nguồn cùng lúc, trước đây 2 trang khác menu khiến
+  // người nhập liệu dễ quên mất 1 trong 2.
+  { path: '/sales-targets-doanhthu-mtd', label: 'Chỉ tiêu Doanh thu MTD theo kế hoạch + B2B trong lẻ', icon: '🎯', menuCodes: ['sales-targets-doanhthu-mtd', 'b2b-trongle-skus'], editOnly: true, group: 'target' },
   { path: '/sales-targets-doanhthu-nganhhang-mtd', label: 'Chỉ tiêu Doanh thu ngành hàng theo MTD', icon: '🎯', menuCode: 'sales-targets-doanhthu-nganhhang-mtd', editOnly: true, group: 'target' },
   { path: '/sales-targets-kehoach-nhap-hang', label: 'Kế hoạch nhập hàng', icon: '🎯', menuCode: 'sales-targets-kehoach-nhap-hang', editOnly: true, group: 'target' },
   { path: '/diem-stk-mapping', label: 'Ánh xạ Điểm - STK_ID', icon: '🧩', menuCode: 'diem-stk-mapping', editOnly: true, group: 'config' },
@@ -59,7 +65,6 @@ const NAV = [
   { path: '/nso-stores', label: 'Siêu thị NSO', icon: '🏬', menuCode: 'nso-stores', editOnly: true, group: 'config' },
   { path: '/hub-stores', label: 'Siêu thị HUB', icon: '🏭', menuCode: 'hub-stores', editOnly: true, group: 'config' },
   { path: '/core-item-list', label: 'Danh sách hàng Core', icon: '📦', menuCode: 'core-item-list', editOnly: true, group: 'config' },
-  { path: '/b2b-trongle-skus', label: 'Danh sách B2B trong lẻ', icon: '🏷️', menuCode: 'b2b-trongle-skus', editOnly: true, group: 'config' },
   { path: '/stock-alert-thresholds', label: 'Cảnh báo hàng tồn', icon: '⚠️', menuCode: 'stock-alert-thresholds', editOnly: true, group: 'config' },
   // Xác thực HCRC Workspace (mirror rp-user) — KHÔNG editOnly như các mục
   // "Cấu hình khác" khác ở trên: trang tự gate form Lưu/Kiểm tra kết nối
@@ -82,7 +87,12 @@ const NAV = [
 
 export default function Layout() {
   const { me, isSystemRole, can, canEdit, logout } = useAuth();
-  const nav = NAV.filter(item => (item.systemOnly ? isSystemRole : (item.editOnly ? canEdit(item.menuCode) : can(item.menuCode))));
+  // menuCodes (mảng, TUỲ CHỌN — bản 12.67) — mục gộp nhiều trang/quyền độc
+  // lập vào 1 entry sidebar (vd "Chỉ tiêu MTD + B2B trong lẻ") hiện ra nếu
+  // tài khoản có ÍT NHẤT 1 trong các quyền đó (OR) — trang thật bên trong
+  // (xem pages/MtdKeHoachChiTieuPage.jsx) tự ẩn phần không được cấp quyền.
+  const hasAccess = (item, checker) => (item.menuCodes ? item.menuCodes.some(checker) : checker(item.menuCode));
+  const nav = NAV.filter(item => (item.systemOnly ? isSystemRole : hasAccess(item, item.editOnly ? canEdit : can)));
   // Bản 10.11 — gộp các mục liên tiếp cùng `group` thành 1 "entry" nhóm có
   // thể đóng/mở, giữ nguyên thứ tự + lọc quyền ở trên (nếu 1 nhóm bị lọc hết
   // thì không render gì, không có nhóm rỗng).
