@@ -130,7 +130,7 @@ export default function ForecastPostCampaignsPage() {
     <div className="page">
       <h1>Chiến dịch Forecast Post</h1>
       <p>
-        Dùng cho <strong>báo cáo "Forecast Post"</strong> (menu "Báo cáo Mua hàng") — mỗi chiến dịch
+        Dùng cho <strong>báo cáo "Forecast Post"</strong> (menu "Báo cáo MKT") — mỗi chiến dịch
         ứng với 1 kỳ bán hàng (vd "HOT KỲ 2", 15-31/12). Cần upload 2 file RIÊNG cho mỗi chiến dịch:
       </p>
       <ol>
