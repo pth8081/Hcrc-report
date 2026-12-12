@@ -37,9 +37,10 @@ Báo cáo mới KHÔNG có VIEW mới trên DSMART16 (tái dùng 3 domain đã c
 5. `pm2 restart hcrc-rp-server` (nạp `lib/forecastPostCore.js`/
    `lib/forecastPostRunner.js`/wiring `reportRunner.js`+`routes/reports.js`).
 6. `cd rp-server && node scripts/seedForecastPostReport.js [menuCode]`
-   (đăng ký báo cáo `bc-forecast-post` vào `app.ReportCatalog` — chạy SAU
-   khi service đã restart, không bắt buộc nhưng tránh chạy báo cáo trước
-   khi code mới đã nạp).
+   (đăng ký báo cáo `bc-forecast-post` vào `app.ReportCatalog`, mặc định
+   vào menu "Báo cáo MKT" theo yêu cầu người dùng — chạy SAU khi service
+   đã restart, không bắt buộc nhưng tránh chạy báo cáo trước khi code mới
+   đã nạp).
 7. Vào etl-admin → phân quyền menu "Chiến dịch Forecast Post" cho đúng
    nhóm admin cần nhập Chỉ tiêu (menu code `forecast-post-campaigns`,
    trang "Vai trò").

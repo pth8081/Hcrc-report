@@ -1,8 +1,9 @@
 // scripts/seedForecastPostReport.js — Tạo/CẬP NHẬT idempotent báo cáo MỚI
 // "Báo cáo Forecast Post" (bc-forecast-post, SourceType='forecastPost', bản
 // 12.65, theo yêu cầu người dùng 12/12/2026) — mirror ĐÚNG mẫu
-// seedPushSaleReport.js, menu mặc định "reports-mua-hang" — xem
-// "bc-forecast-post.md".
+// seedPushSaleReport.js (khác menu mặc định — SỬA bản sau, theo yêu cầu
+// người dùng "cho vào mục Báo cáo MKT" — menu mặc định "reports-adhoc",
+// KHÔNG phải "reports-mua-hang" như Push Sale) — xem "bc-forecast-post.md".
 //
 // ĐIỀU KIỆN TRƯỚC KHI CHẠY: đã tạo ít nhất 1 chiến dịch Forecast Post +
 // upload file Chỉ tiêu Mã hàng/Giá-Scheme KM qua etl-admin → "Chiến dịch
@@ -84,7 +85,12 @@ async function upsertReport(pool, menuItemId) {
 }
 
 async function main() {
-  const menuCode = process.argv[2] || 'reports-mua-hang';
+  // menuCode (bản mới, theo yêu cầu người dùng — "Báo cáo này cho vào mục
+  // Báo cáo MKT") — Code='reports-adhoc' là TÊN MÃ LỊCH SỬ, nhãn hiển thị
+  // THẬT đã đổi thành "Báo cáo MKT" từ trước (xem rp-db/schema.sql), mirror
+  // đúng các báo cáo MKT khác (seedKhachHangChanDungReport.js/
+  // seedVoucherThuHoiReport.js...).
+  const menuCode = process.argv[2] || 'reports-adhoc';
   const pool = await getPool('RP');
 
   const menuRow = await pool.request().input('code', sql.VarChar(50), menuCode)

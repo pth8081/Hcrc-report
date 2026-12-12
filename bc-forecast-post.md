@@ -92,7 +92,7 @@ sẵn có.
 2. `git pull` + `pm2 restart hcrc-etl` (route admin mới) + `pm2 restart
    hcrc-rp-server` (báo cáo mới).
 3. `cd rp-server && node scripts/seedForecastPostReport.js` — tạo báo cáo
-   `bc-forecast-post` trong menu "Báo cáo Mua hàng".
+   `bc-forecast-post` trong menu "Báo cáo MKT".
 4. **Gán quyền menu** `forecast-post-campaigns` (etl-admin, Hệ thống → Vai
    trò) cho vai trò cần nhập Chỉ tiêu.
 5. **Gán quyền xem báo cáo** `bc-forecast-post` (rp-user, Hệ thống → Phân
@@ -104,7 +104,7 @@ sẵn có.
 
 ## 4. Cách kiểm tra sau khi triển khai
 
-1. Vào menu "Báo cáo Mua hàng" → "Báo cáo Forecast Post", chọn đúng chiến
+1. Vào menu "Báo cáo MKT" → "Báo cáo Forecast Post", chọn đúng chiến
    dịch vừa tạo, chọn sheet "Ma hang" — phải thấy đúng các mã hàng đã
    upload Chỉ tiêu, kèm số liệu Kỳ trước liền kề/Kỳ trước nữa (có thể bằng
    `0` nếu mã hàng đó thật sự chưa từng bán trong kỳ đó, không phải lỗi).
