@@ -52,6 +52,25 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.73 — Sửa lại "nút thu gọn" ở 2 trang Chỉ tiêu (gộp CẢ mục, không chỉ phần hướng dẫn) + Forecast Post xuất gộp nhiều sheet
+
+**Sửa lại "nút thu gọn" bản 12.72** — theo ảnh chụp người dùng báo lỗi:
+bản 12.72 chỉ gói riêng đoạn HƯỚNG DẪN vào `<details>`, nhưng form nhập +
+toàn bộ bảng dữ liệu (có thể hàng chục/hàng trăm dòng) vẫn hiện hết, trang
+gộp 2 mục "Chỉ tiêu Doanh thu MTD theo kế hoạch"/"Danh sách B2B trong lẻ"
+(etl-admin) vẫn RẤT DÀI. Sửa: khi 2 mục cùng hiện trên 1 trang, bấm vào
+ĐÚNG TIÊU ĐỀ của 1 mục là ẩn/hiện TOÀN BỘ nội dung bên dưới (giải thích +
+nút Tải file mẫu/Nhập + bảng dữ liệu), mặc định CẢ 2 mục ĐÓNG. Khi dùng
+RIÊNG LẺ (6 trang "Chỉ tiêu" độc lập khác, vd "Chỉ tiêu HCRC") — vẫn giữ
+nguyên hành vi bản 12.72 (chỉ đoạn hướng dẫn thu gọn, phần còn lại hiện
+bình thường) — review độc lập phát hiện bản nháp đầu lỡ xoá mất collapse
+này cho 6 trang kia, đã khôi phục lại.
+
+**Forecast Post xuất gộp nhiều sheet**: backend đã hỗ trợ sẵn từ bản
+12.65 (`MULTI_SHEET_SOURCE_TYPES.forecastPost`) nhưng thiếu đăng ký ở
+frontend (`MULTI_SHEET_EXPORT_REPORT_IDS`) nên nút "Xuất Excel/PDF gộp
+tất cả sheet" chưa từng hiện — đã thêm `bc-forecast-post` vào danh sách.
+
 ## 12.72 — Forecast Post: công thức TB 15 ngày MỚI (xác nhận chính xác) + bộ lọc "Ngày lấy báo cáo" + nút thu gọn Chỉ tiêu
 
 **Công thức "TB 15 ngày"/"TB 15 ngày cao nhất" — người dùng xác nhận

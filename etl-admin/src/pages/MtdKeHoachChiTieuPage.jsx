@@ -57,17 +57,26 @@ export default function MtdKeHoachChiTieuPage() {
   return (
     <div>
       {showMtd && (
+        // asSection (bản 12.73, SỬA từ bản 12.67 — chỉ true khi showB2b
+        // cũng true, mirror ĐÚNG logic asSection={showMtd} của
+        // B2BTrongLeSkusPage bên dưới) — đổi <h1>→<h2> VÀ gói nguyên cả
+        // mục vào 1 <details> thu gọn mặc định (xem SalesTargetsPage.jsx)
+        // khi CẢ 2 mục cùng hiện trên trang này — tài khoản CHỈ có quyền
+        // mục MTD (showB2b=false) vẫn thấy mục này hiện bình thường như
+        // 1 trang độc lập, không thu gọn.
         <SalesTargetsPage
           menuCode="sales-targets-doanhthu-mtd"
           apiBase="/sales-targets-doanhthu-mtd"
           title="Chỉ tiêu Doanh thu MTD theo kế hoạch"
+          asSection={showB2b}
         />
       )}
       {showB2b && (
         <div style={showMtd ? { marginTop: 32, borderTop: '2px solid #ccc', paddingTop: 16 } : undefined}>
-          {/* asSection (chỉ khi showMtd cũng true) — đổi <h1>→<h2> để
-              không có 2 <h1> trên 1 trang; tài khoản CHỈ có quyền B2B vẫn
-              thấy <h1> bình thường (xem B2BTrongLeSkusPage.jsx). */}
+          {/* asSection (chỉ khi showMtd cũng true) — đổi <h1>→<h2> VÀ gói
+              nguyên cả mục vào 1 <details> thu gọn mặc định (bản 12.73,
+              xem B2BTrongLeSkusPage.jsx); tài khoản CHỈ có quyền B2B vẫn
+              thấy trang này với <h1> bình thường, không thu gọn. */}
           <B2BTrongLeSkusPage asSection={showMtd} />
         </div>
       )}
