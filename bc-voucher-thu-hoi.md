@@ -95,6 +95,11 @@ Bộ lọc "Kho" (dropdown) phải hiện ĐÚNG tên siêu thị (qua
 `rp-server/scripts/seedVoucherThuHoiReport.js`), KHÔNG hiện mã `STK_ID`
 trần — giống mọi bộ lọc "Kho"/"Chi nhánh" khác trong hệ thống.
 
+**Bộ lọc "Tìm theo Số voucher"** (ô nhập text, bản mới theo yêu cầu người
+dùng) — tìm GẦN ĐÚNG (chứa, không phân biệt hoa/thường) trên cột "Số
+voucher" (KHÁC "Mã voucher" — cột đó luôn cố định 1 giá trị, không dùng để
+tìm kiếm). Để trống = không lọc gì thêm (giữ nguyên hành vi cũ).
+
 **Phân quyền theo siêu thị (bản 11.97)** — đăng nhập bằng 1 tài khoản đã
 gán "Hệ thống → Phân quyền → Tài khoản → nút 'Phạm vi dữ liệu'"
 (`app.UserStoreAccess`) giới hạn đúng 1/vài siêu thị — mở báo cáo này

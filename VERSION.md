@@ -52,6 +52,44 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.68 — Báo cáo MỚI: "Báo cáo thẻ khách hàng" + Voucher Thu hồi thêm lọc Số voucher
+
+**Báo cáo thẻ khách hàng (theo yêu cầu người dùng, 13-14/12/2026, menu
+"Báo cáo MKT")** — danh sách phẳng 1 dòng/THẺ, lọc Mã thẻ/Mã khách hàng
+(khớp đúng), khoảng ngày đăng ký thẻ, khoảng ngày tích điểm gần nhất, Số
+dư điểm (lớn hơn/nhỏ hơn), Kênh (App/Thẻ). Domain MỚI
+`the_khach_hang_so_du_diem`, VIEW MỚI `vw_TheKhachHangSoDuDiem` (xem
+`bc-the-khach-hang.md`).
+
+**Điều tra thật đáng chú ý**: giả định ban đầu "Ngày đăng ký thẻ" =
+`CRD_INFO.OPEN_DATE` SAI — kiểm tra dữ liệu thật cho thấy cột này đổi gần
+như MỖI DÒNG/KỲ tích điểm (1 thẻ 87 dòng có 80 giá trị `OPEN_DATE` khác
+nhau). Đã xác nhận đúng: `dbo.CSCARD.ISS_DATE` (bảng gốc thẻ, 1 dòng/thẻ,
+ổn định). Số dư điểm/Ngày tích điểm gần nhất dùng đúng công thức đã chốt
+ở bản 12.64 (`SUM(RFN_AMT)`/`MAX(LAST_DATE)` GROUP BY `CARD_ID`).
+
+**Kiến trúc**: tạo domain/VIEW MỚI, KHÔNG sửa domain `the_khach_hang` đã
+có (tránh làm chậm "Chân dung khách hàng" đang chạy tốt — xem lý do đầy
+đủ trong file VIEW). Tái dùng `reportEngine.js:runReport()` cho lọc
+SQL chuẩn (dateRange/numberMin/numberMax/khớp đúng — KHÔNG cần xây filter
+mới), chỉ viết thêm riêng phần enrich Tên/SĐT (domain `the_khach_hang`)
++ Kênh App/Thẻ (domain `the_su_dung_app`, CSDL Loyalty_SYNC khác máy chủ
+— tái dùng `loadAppUsageFlagByCardIds()` đã có, không viết lại).
+
+**PII** — đã thêm `the_khach_hang_so_du_diem` vào `PII_EXCLUDED_DOMAINS`
+(`rp-server/lib/aiReportKnowledge.js`) — "Hỏi đáp AI" không bao giờ truy
+vấn được domain này.
+
+**Báo cáo thu hồi Voucher** — theo yêu cầu người dùng, thêm bộ lọc "Tìm
+theo Số voucher" (tìm gần đúng, không phân biệt hoa/thường, trên cột "Số
+voucher" — KHÁC "Mã voucher" luôn cố định 1 giá trị).
+
+**Review độc lập (`/code-review`, high effort)** — sạch, chỉ 2 nit nhỏ
+(1 đã sửa: cột "Số dư điểm" khai `format: 'number'` không có ý nghĩa gì
+— KHÔNG có format nào tên này trong `exportExcel.js`, bỏ đi; 1 chấp nhận
+bỏ qua: cảnh báo "đạt trần an toàn" có thể báo nhầm ở 1 trường hợp biên
+rất hiếm — vô hại, không mất dữ liệu).
+
 ## 12.67 — Gộp GIAO DIỆN 2 trang "Chỉ tiêu Doanh thu MTD theo kế hoạch" + "Danh sách B2B trong lẻ"
 
 **Theo yêu cầu người dùng** — "2 file chỉ tiêu người dùng họ sẽ rất khó".
