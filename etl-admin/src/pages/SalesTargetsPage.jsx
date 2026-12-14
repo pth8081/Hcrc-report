@@ -396,28 +396,37 @@ export default function SalesTargetsPage({ menuCode, apiBase, title }) {
         <strong>Số liệu nhập ở trang này đổ thẳng vào:</strong> {pageInfo.reports}{' '}
         (xem {pageInfo.docs}).
       </p>
-      <p>
-        Tải lên file Excel (.xlsx) — nhập lại đúng siêu thị/ngày (tháng) sẽ GHI ĐÈ số liệu
-        cũ, không cộng dồn. Chỉ tiêu nhập ở trang này ĐỘC LẬP hoàn toàn với chỉ tiêu ở các
-        trang "Chỉ tiêu" khác (mỗi trang khoá cứng riêng 1 domain, không thể ghi đè lẫn
-        nhau). Bấm <strong>Tải file mẫu</strong> để lấy file .xlsx đúng khuôn cột của TRANG
-        NÀY (xoá dòng ví dụ mã "VIDU" rồi điền số liệu thật), hoặc <strong>Xuất Excel</strong>{' '}
-        ở bảng bên dưới để tải về đúng dữ liệu đang lưu (mở sửa tiếp rồi nhập lại được
-        luôn). Các cột trong file:
-      </p>
-      {pageInfo.columns}
-      <p>
-        Mỗi dòng ở bảng bên dưới còn "Sửa" được riêng — form sửa có ô{' '}
-        <strong>{isNganhHangOnly ? `Ngừng áp dụng (loại ${entityLabel} này khỏi báo cáo tháng này)` : 'Đã đóng cửa (loại khỏi báo cáo tháng này)'}</strong>{' '}
-        — tick ô này để LOẠI HẲN đúng {entityLabel} đó khỏi báo cáo THÁNG ĐANG SỬA (không
-        xoá dòng, không ảnh hưởng tháng khác) — ÁP DỤNG CHUNG cho mọi trang "Chỉ tiêu", không
-        riêng trang này.{isGenericShape && (
-          <>{' '}Có thể làm HÀNG LOẠT ngay trong file Excel thay vì sửa từng dòng — thêm cột{' '}
-          <code>TrangThai</code> (TUỲ CHỌN, không có trong file mẫu tải sẵn — tự gõ thêm tên
-          cột này), ghi <code>DaDong</code> ở dòng nào thì đúng dòng đó bị loại (để trống/
-          <code>HoatDong</code> = hiện bình thường).</>
-        )}
-      </p>
+      {/* <details> (bản 12.72, theo yêu cầu người dùng — "mỗi mục chỉ tiêu
+          cần có nút làm gọn thôi") — gói hướng dẫn cột/quy tắc Excel DÀI
+          vào 1 ô bấm-để-xem, mặc định ĐÓNG — trang đỡ dài hẳn khi gộp
+          chung với 1 trang "Chỉ tiêu" khác (vd MtdKeHoachChiTieuPage.jsx).
+          KHÔNG đổi nội dung bên trong, chỉ đổi NƠI hiện (ẩn/hiện theo bấm)
+          — mẫu <details>/<summary> đã dùng ở ConsumersPage.jsx. */}
+      <details>
+        <summary>Hướng dẫn chi tiết — cách điền file Excel, cột, quy tắc (bấm để xem)</summary>
+        <p>
+          Tải lên file Excel (.xlsx) — nhập lại đúng siêu thị/ngày (tháng) sẽ GHI ĐÈ số liệu
+          cũ, không cộng dồn. Chỉ tiêu nhập ở trang này ĐỘC LẬP hoàn toàn với chỉ tiêu ở các
+          trang "Chỉ tiêu" khác (mỗi trang khoá cứng riêng 1 domain, không thể ghi đè lẫn
+          nhau). Bấm <strong>Tải file mẫu</strong> để lấy file .xlsx đúng khuôn cột của TRANG
+          NÀY (xoá dòng ví dụ mã "VIDU" rồi điền số liệu thật), hoặc <strong>Xuất Excel</strong>{' '}
+          ở bảng bên dưới để tải về đúng dữ liệu đang lưu (mở sửa tiếp rồi nhập lại được
+          luôn). Các cột trong file:
+        </p>
+        {pageInfo.columns}
+        <p>
+          Mỗi dòng ở bảng bên dưới còn "Sửa" được riêng — form sửa có ô{' '}
+          <strong>{isNganhHangOnly ? `Ngừng áp dụng (loại ${entityLabel} này khỏi báo cáo tháng này)` : 'Đã đóng cửa (loại khỏi báo cáo tháng này)'}</strong>{' '}
+          — tick ô này để LOẠI HẲN đúng {entityLabel} đó khỏi báo cáo THÁNG ĐANG SỬA (không
+          xoá dòng, không ảnh hưởng tháng khác) — ÁP DỤNG CHUNG cho mọi trang "Chỉ tiêu", không
+          riêng trang này.{isGenericShape && (
+            <>{' '}Có thể làm HÀNG LOẠT ngay trong file Excel thay vì sửa từng dòng — thêm cột{' '}
+            <code>TrangThai</code> (TUỲ CHỌN, không có trong file mẫu tải sẵn — tự gõ thêm tên
+            cột này), ghi <code>DaDong</code> ở dòng nào thì đúng dòng đó bị loại (để trống/
+            <code>HoatDong</code> = hiện bình thường).</>
+          )}
+        </p>
+      </details>
       {error && <p className="form-error">{error}</p>}
 
       {isEditor && (

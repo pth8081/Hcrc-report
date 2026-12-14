@@ -52,6 +52,34 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.72 — Forecast Post: công thức TB 15 ngày MỚI (xác nhận chính xác) + bộ lọc "Ngày lấy báo cáo" + nút thu gọn Chỉ tiêu
+
+**Công thức "TB 15 ngày"/"TB 15 ngày cao nhất" — người dùng xác nhận
+CHÍNH XÁC 14/12/2026** (thay thế giả định tạm bản 12.65): cả 2 cột đều
+lùi 365 ngày từ "Ngày lấy báo cáo" — "TB 15 ngày" (sheet "Chi tiết theo
+siêu thị") = tổng 365 ngày ÷ 365 × 15; "TB 15 ngày cao nhất" (sheet "Ma
+hang") = trung bình 15 NGÀY cao nhất (không cần liên tiếp) trong 365 ngày
+đó. Cả 2 không còn loại trừ "ngày đang có KM khác" (khác "Kỳ trước liền
+kề"/"Kỳ trước nữa" — 2 cột đó vẫn giữ nguyên loại trừ này).
+
+**Bộ lọc đơn giản hoá**: bỏ hẳn "Chọn khoảng ngày theo" (Theo chiến
+dịch/Theo dải ngày, mirror Push Sale cũ) — chỉ còn 1 ô "Ngày lấy báo cáo"
+DUY NHẤT (mặc định hôm nay). Mốc này neo CHUNG cho toàn báo cáo: "Kỳ
+trước liền kề"/"Kỳ trước nữa" (độ dài vẫn theo chiến dịch) VÀ 2 cột TB 15
+ngày đều lùi từ đúng ngày này.
+
+**Nút "thu gọn" cho 2 trang Chỉ tiêu** (theo yêu cầu người dùng): trang
+"Chỉ tiêu Doanh thu MTD theo kế hoạch"/"Danh sách B2B trong lẻ" (etl-admin)
+— gói hướng dẫn cột Excel dài vào 1 ô `<details>` bấm-để-xem, mặc định
+đóng, đỡ dài khi gộp chung 1 trang (MtdKeHoachChiTieuPage.jsx).
+
+**Review độc lập (nhiều vòng)** — sửa 1 bug thật: `fetchPromoDatesByMaHang`
+và việc mở rộng phạm vi quét về "Kỳ trước nữa" vẫn chạy cho CẢ sheet "Chi
+tiết theo siêu thị" dù sheet đó không dùng tới (phí query) — thu hẹp lại
+đúng theo từng sheet; cùng 2 fix nhỏ `hasMatch` (tránh hiện `0` thay vì
+"—" khi chiến dịch quá dài) và thêm `resultCacheTtlMs` 5 phút (lookback
+365 ngày thay 90 ngày, đọc nhiều dữ liệu hơn hẳn).
+
 ## 12.71 — Khôi phục CTTV/Horeca/Khách buôn TỰ ĐỘNG (báo cáo MTD theo kế hoạch)
 
 **Bối cảnh**: 3 cột "Thực đạt (MTD) — CTTV/Horeca/Khách buôn" từng bị tắt

@@ -246,9 +246,9 @@ async function runDefinition(definition, filterValues, pagination) {
   }
   // 'forecastPost' (bản 12.65, theo yêu cầu người dùng — "báo cáo Forecast
   // Post") — 2 sheet "Ma hang"/"Chi tiết theo siêu thị" chọn qua bộ lọc
-  // nội bộ `sheet`, mirror ĐÚNG cơ chế 'pushSale' ở trên (dual filter
-  // "Theo chiến dịch"/"Theo dải ngày") — xem lib/forecastPostRunner.js +
-  // lib/forecastPostCore.js.
+  // nội bộ `sheet`. Bản 12.72 ĐÃ BỎ dual filter "Theo chiến dịch"/"Theo
+  // dải ngày" (khác 'pushSale' ở trên) — chỉ còn 1 "Ngày lấy báo cáo" —
+  // xem lib/forecastPostRunner.js + lib/forecastPostCore.js.
   if (definition.sourceType === 'forecastPost') {
     return runForecastPostReport(definition, filterValues, pagination);
   }
