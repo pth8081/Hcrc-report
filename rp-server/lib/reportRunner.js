@@ -34,6 +34,7 @@ const { runPushSaleReport } = require('./pushSaleRunner');
 const { runForecastPostReport } = require('./forecastPostRunner');
 const { runCustomerProfileReport } = require('./customerProfileRunner');
 const { runKeHoachNhapHangReport } = require('./kehoachNhapHangRunner');
+const { runTheKhachHangReport } = require('./theKhachHangRunner');
 const { assignSttIfPresent } = require('./reportCellFormat');
 
 async function loadDefinition(reportId) {
@@ -267,6 +268,13 @@ async function runDefinition(definition, filterValues, pagination) {
   // ngày QUA KHỨ) — xem lib/kehoachNhapHangCore.js + bc-ke-hoach-nhap-hang.md.
   if (definition.sourceType === 'kehoachNhapHang') {
     return runKeHoachNhapHangReport(definition, filterValues, pagination);
+  }
+  // 'theKhachHang' (theo yêu cầu người dùng, 13-14/12/2026 — "Báo cáo thẻ
+  // khách hàng", menu "Báo cáo MKT") — danh sách phẳng 1 dòng/THẺ, lọc
+  // Ngày đăng ký/Ngày tích điểm gần nhất/Số dư điểm/Mã thẻ/Mã khách hàng/
+  // Kênh (App/Thẻ) — xem lib/theKhachHangRunner.js.
+  if (definition.sourceType === 'theKhachHang') {
+    return runTheKhachHangReport(definition, filterValues, pagination);
   }
   if (definition.sourceType && definition.sourceType !== 'directDb') {
     return runApiReport(definition, filterValues, pagination);

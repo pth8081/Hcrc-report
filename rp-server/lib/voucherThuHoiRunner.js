@@ -123,6 +123,15 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
   }
 
   const maKhoFilter = Array.isArray(filterValues.maKho) && filterValues.maKho.length ? new Set(filterValues.maKho) : null;
+  // soVoucherNeedle (theo yêu cầu người dùng — "thêm lọc tìm kiếm theo
+  // voucher") — tìm GẦN ĐÚNG (chứa, không phân biệt hoa/thường) trên
+  // "Số voucher" (dimensions.TransNum, xem describeColumns() — ĐÚNG số
+  // voucher thật, KHÁC "Mã voucher"/TransCode luôn cố định 1 giá trị nên
+  // không có ý nghĩa để tìm kiếm). Lọc ở tầng JS (giống maKhoFilter ở
+  // trên) vì TransNum nằm trong cột Dimensions (JSON), không lọc được
+  // thẳng bằng SQL WHERE trên dwh.ReportFacts.
+  const soVoucherNeedle = typeof filterValues.soVoucher === 'string' && filterValues.soVoucher.trim()
+    ? filterValues.soVoucher.trim().toLowerCase() : null;
 
   const diemMapping = await loadDiemStkMapping();
   const stkIdLookup = buildStkIdLookup(diemMapping);
@@ -132,6 +141,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
     const r = parseRow(dbRow);
     const stkId = r.dimensions.StkId || null;
     if (scopeStkIds && !scopeStkIds.has(stkId)) continue;
+    if (soVoucherNeedle && !String(r.dimensions.TransNum || '').toLowerCase().includes(soVoucherNeedle)) continue;
     if (maKhoFilter && !maKhoFilter.has(stkId)) continue;
     const info = stkId ? stkIdLookup.get(stkId) : null;
     rows.push({

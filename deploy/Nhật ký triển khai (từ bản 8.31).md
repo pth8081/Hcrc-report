@@ -14,6 +14,51 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.68 — Báo cáo mới: "Báo cáo thẻ khách hàng" + Voucher Thu hồi thêm lọc Số voucher
+
+**Bối cảnh**: xem VERSION.md mục 12.68 và `bc-the-khach-hang.md` (đầy đủ
+nhất). Có VIEW MỚI trên DSMART16 + domain/job đồng bộ MỚI — PHẢI chạy
+VIEW **TRƯỚC**, rồi mới `git pull`/restart.
+
+**Các bước (THEO ĐÚNG THỨ TỰ)**:
+1. Chạy file
+   `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Thẻ khách hàng - Số
+   dư điểm (DSMART16 trung tâm).sql` trên CSDL **DSMART16** **TRƯỚC**
+   (tạo `dbo.vw_TheKhachHangSoDuDiem`) — file có kèm sẵn 3 câu SELECT
+   kiểm tra ngay sau khi tạo (TOP 20, kiểm tra trùng lặp phải ra 0 dòng,
+   tra cứu mẫu 1 thẻ cụ thể).
+2. `git pull origin main`.
+3. `pm2 restart hcrc-etl` (nạp script seed job đồng bộ mới).
+4. `cd etl && node scripts/seedTheKhachHangSoDuDiemSync.js` (đăng ký job
+   đồng bộ domain `the_khach_hang_so_du_diem`, job "Thẻ khách hàng - Số
+   dư điểm - Live (DSMART16)", chạy Chủ nhật 4:35 sáng hàng tuần).
+5. `pm2 restart hcrc-rp-server` (nạp `lib/theKhachHangRunner.js`, wiring
+   `reportRunner.js`, `lib/aiReportKnowledge.js` đã thêm
+   `the_khach_hang_so_du_diem` vào `PII_EXCLUDED_DOMAINS`, và
+   `lib/voucherThuHoiRunner.js` đã thêm lọc "Tìm theo Số voucher").
+6. `cd rp-server && node scripts/seedTheKhachHangReport.js` (đăng ký báo
+   cáo `bc-the-khach-hang` vào `app.ReportCatalog`, mặc định vào menu
+   "Báo cáo MKT" — chạy SAU khi service đã restart).
+7. Vào rp-user/admin → phân quyền xem báo cáo `bc-the-khach-hang` cho
+   đúng người dùng cần xem (báo cáo chứa dữ liệu khách hàng, CHỈ cấp cho
+   người có nhu cầu thật — xem lưu ý PII trong `bc-the-khach-hang.md`).
+8. Đợi job đồng bộ chạy lần đầu (Chủ nhật 4:35 sáng theo lịch, hoặc vào
+   etl-admin → "Đồng bộ" → bấm "Chạy thử" job "Thẻ khách hàng - Số dư
+   điểm - Live (DSMART16)" để chạy ngay, không cần đợi tới Chủ nhật).
+
+**Kiểm tra sau deploy**:
+- Vào "Báo cáo thẻ khách hàng" (menu "Báo cáo MKT") — tìm theo 1 Mã thẻ
+  cụ thể biết trước Số dư điểm/ngày đăng ký thật, đối chiếu đúng số liệu.
+- Thử lọc theo khoảng Ngày đăng ký thẻ/Ngày tích điểm gần nhất/Số dư
+  điểm (lớn hơn/nhỏ hơn)/Kênh App-Thẻ — ra đúng danh sách khớp điều kiện.
+- Báo cáo "Thu hồi Voucher" — gõ 1 phần Số voucher thật vào ô "Tìm theo
+  Số voucher", ra đúng các dòng chứa chuỗi đó (không phân biệt hoa/thường).
+- Vào "Hỏi đáp AI" hỏi về domain `the_khach_hang_so_du_diem` (hoặc hỏi
+  chung chung về thẻ khách hàng) — AI phải từ chối/không truy vấn được
+  domain này (PII).
+
+---
+
 ## 12.67 — Gộp giao diện "Chỉ tiêu MTD kế hoạch" + "B2B trong lẻ"
 
 **Bối cảnh**: xem VERSION.md mục 12.67. Chỉ sửa frontend etl-admin + nhãn

@@ -70,6 +70,9 @@ const DOMAIN_DOCS = {
 // nhận qua DIMENSION_COLUMNS của từng seed script):
 //   - khach_hang_giao_dich / khach_hang_nganh_hang — CardId
 //   - the_khach_hang — có cột TenKhachHang/SoDienThoai
+//   - the_khach_hang_so_du_diem — EntityCode = CardId + có cột CustId
+//     (số dư điểm/ngày đăng ký THẺ gắn trực tiếp 1 khách hàng cụ thể,
+//     "Báo cáo thẻ khách hàng")
 //   - the_su_dung_app — gắn theo CardId (dùng chung "Chân dung khách
 //     hàng" với 2 domain trên)
 //   - voucher_thu_hoi — có cột CustId
@@ -81,6 +84,7 @@ const PII_EXCLUDED_DOMAINS = new Set([
   'khach_hang_giao_dich',
   'khach_hang_nganh_hang',
   'the_khach_hang',
+  'the_khach_hang_so_du_diem',
   'the_su_dung_app',
   'voucher_thu_hoi',
   'banbuon_chitiet'
