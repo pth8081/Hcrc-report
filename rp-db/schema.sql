@@ -638,8 +638,17 @@ END
 -- SOÁT LẠI schema.sql này NGAY LÚC THÊM SourceType mới từ nay — đây đã
 -- là lần lặp lại thứ 2 kể từ bản 11.96, dù đã ghi chú "soát ngay" ở MỌI
 -- lần thêm từ đó tới giờ.
+--
+-- Bản 12.80 — 'top200Sale' (báo cáo "Báo cáo Top 200 sale",
+-- scripts/seedTop200SaleReport.js) — LẶP LẠI ĐÚNG lỗi lần thứ 3: LỖI
+-- THẬT đã xảy ra trên production khi chạy seedTop200SaleReport.js (người
+-- dùng báo lại nguyên văn): "The INSERT statement conflicted with the
+-- CHECK constraint 'CK_ReportCatalog_SourceType'". Người dùng đã chạy
+-- schema.sql cũ (chưa có 'top200Sale') TRƯỚC KHI bản sửa này lên — PHẢI
+-- chạy lại schema.sql NÀY (có 'top200Sale') rồi mới chạy lại đúng script
+-- seed đó.
 ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
-    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang'));
+    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang', 'top200Sale'));
 GO
 
 IF OBJECT_ID('app.RoleReportAccess', 'U') IS NULL

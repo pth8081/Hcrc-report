@@ -86,20 +86,28 @@ tuỳ chọn, mặc định 0) trên đúng cột cần tô, không cần sửa 
 
 ## 3. Các bước triển khai (ĐÚNG THỨ TỰ)
 
-KHÔNG đổi schema CSDL nào (không ALTER TABLE/VIEW mới) — chỉ code +
-1 script đăng ký báo cáo.
+**CÓ đổi schema CSDL** — `app.ReportCatalog.SourceType` cần thêm giá trị
+`'top200Sale'` vào CHECK constraint `CK_ReportCatalog_SourceType` (xem
+`rp-db/schema.sql`). BẮT BUỘC chạy schema.sql TRƯỚC khi chạy script đăng
+ký báo cáo ở bước 3 — sai thứ tự sẽ gặp lỗi `The INSERT statement
+conflicted with the CHECK constraint 'CK_ReportCatalog_SourceType'` (lỗi
+THẬT đã gặp khi triển khai bản 12.80, do bản đầu ghi nhầm "không đổi
+schema").
 
 1. `git pull origin main`.
-2. `cd rp-server && node scripts/seedTop200SaleReport.js` — tạo báo cáo
+2. Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` (an toàn chạy lại nhiều
+   lần — chỉ thêm giá trị còn thiếu vào CHECK constraint, không đụng dữ
+   liệu đã có).
+3. `cd rp-server && node scripts/seedTop200SaleReport.js` — tạo báo cáo
    `bc-top-200-sale` vào menu "Vận hành" (đổi menu: truyền tham số, vd
    `node scripts/seedTop200SaleReport.js reports-mkt`).
-3. `pm2 restart hcrc-rp-server`.
-4. Build lại `rp-user` (`npm run build`, hoặc quy trình deploy frontend đã
+4. `pm2 restart hcrc-rp-server`.
+5. Build lại `rp-user` (`npm run build`, hoặc quy trình deploy frontend đã
    có) rồi deploy — cơ chế tô đỏ `highlightNonPositive` nằm trong
    `DataTable.jsx`.
-5. Vào Hệ thống → Phân quyền, gán quyền xem báo cáo `bc-top-200-sale` cho
+6. Vào Hệ thống → Phân quyền, gán quyền xem báo cáo `bc-top-200-sale` cho
    đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin.
-6. Kiểm tra `etl.DiemStkMapping` đã khai đủ `MaStkMoi` cho MỌI siêu thị
+7. Kiểm tra `etl.DiemStkMapping` đã khai đủ `MaStkMoi` cho MỌI siêu thị
    đang hoạt động (etl-admin → "Ánh xạ Điểm - STK_ID") — siêu thị nào
    chưa khai `MaStkMoi` sẽ KHÔNG hiện cột trong báo cáo này.
 

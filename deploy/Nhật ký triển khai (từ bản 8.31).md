@@ -14,10 +14,32 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.81 — Sửa lỗi THẬT: thiếu `'top200Sale'` trong CHECK constraint `CK_ReportCatalog_SourceType`
+
+**Bối cảnh**: xem VERSION.md mục 12.81. Hướng dẫn bản 12.80 bên dưới ghi
+SAI "KHÔNG đổi schema CSDL" — bản NÀY sửa đúng thứ tự. Nếu bạn ĐÃ chạy
+`node scripts/seedTop200SaleReport.js` ở bản 12.80 và gặp lỗi
+`CK_ReportCatalog_SourceType` — làm theo 2 bước dưới đây để chạy lại
+thành công, KHÔNG cần làm lại các bước khác của 12.80 (pm2
+restart/build/phân quyền vẫn giữ nguyên như đã làm, nếu đã làm).
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` (an toàn chạy lại nhiều
+   lần, chỉ thêm giá trị còn thiếu vào CHECK constraint).
+3. `cd rp-server && node scripts/seedTop200SaleReport.js` — chạy lại,
+   lần này sẽ qua (báo "Đã tạo báo cáo..." thay vì lỗi constraint).
+
+**Kiểm tra sau deploy**: lệnh ở bước 3 chạy xong KHÔNG còn báo lỗi
+`CK_ReportCatalog_SourceType`.
+
+---
+
 ## 12.80 — Báo cáo mới "Báo cáo Top 200 sale" (`bc-top-200-sale`)
 
-**Bối cảnh**: xem VERSION.md mục 12.80 + `bc-top-200-sale.md`. KHÔNG đổi
-schema CSDL — chỉ thêm code + 1 script đăng ký báo cáo mới.
+**Bối cảnh**: xem VERSION.md mục 12.80 + `bc-top-200-sale.md`. **Hướng dẫn
+gốc dưới đây ghi SAI "KHÔNG đổi schema CSDL" — xem bản 12.81 ngay trên để
+sửa đúng thứ tự (PHẢI chạy `rp-db/schema.sql` TRƯỚC bước 2 dưới đây).**
 
 **Các bước (ĐÚNG THỨ TỰ)**:
 1. `git pull origin main`.

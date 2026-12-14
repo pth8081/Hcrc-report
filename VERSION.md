@@ -52,6 +52,24 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.81 — Sửa lỗi THẬT trên production: thiếu `'top200Sale'` trong CHECK constraint `CK_ReportCatalog_SourceType`
+
+**Sự cố xảy ra**: bản 12.80 ghi "Không đổi schema CSDL" trong hướng dẫn
+triển khai — SAI. `app.ReportCatalog.SourceType` có CHECK constraint
+`CK_ReportCatalog_SourceType` giới hạn đúng 1 danh sách giá trị cho phép
+(xem `rp-db/schema.sql`) — LẶP LẠI ĐÚNG lỗi đã xảy ra nhiều lần trước đó
+(forecastPost bản 12.65, theKhachHang bản 12.68...) dù file schema.sql đã
+ghi chú "soát lại ngay lúc thêm SourceType mới" — thêm SourceType
+`'top200Sale'` ở code nhưng QUÊN thêm vào whitelist này. Người dùng chạy
+`node scripts/seedTop200SaleReport.js` trên production, gặp lỗi thật:
+`The INSERT statement conflicted with the CHECK constraint
+'CK_ReportCatalog_SourceType'`.
+
+**Đã sửa**: thêm `'top200Sale'` vào `CK_ReportCatalog_SourceType` ở
+`rp-db/schema.sql`. Cập nhật lại `bc-top-200-sale.md` mục 3 — PHẢI chạy
+`rp-db/schema.sql` TRƯỚC khi chạy `seedTop200SaleReport.js` (đúng thứ tự
+schema trước code, theo quy định đã có từ bản 12.25).
+
 ## 12.80 — Báo cáo mới: "Báo cáo Top 200 sale" (`bc-top-200-sale`)
 
 **Theo yêu cầu người dùng** — 2 sheet "Top 200 doanh thu cao nhất"/"Top số
