@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.74 — ⚠️ Sửa lỗi "Failed to fetch" khi Lọc báo cáo Forecast Post (PHẢI đổi cấu hình Nginx)
+
+**Bối cảnh**: xem VERSION.md mục 12.74. KHÔNG đổi schema CSDL — nhưng
+BẮT BUỘC sửa file cấu hình Nginx trên server (`deploy/nginx.conf` chỉ là
+FILE MẪU trong repo, server thật có file cấu hình Nginx RIÊNG, thường ở
+`/etc/nginx/sites-available/...` — PHẢI tự tay thêm đoạn `location` mới
+vào ĐÚNG file đó, `git pull` KHÔNG tự áp dụng vào Nginx thật).
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. Mở file cấu hình Nginx THẬT trên server (xem `deploy/nginx.conf` để
+   biết tên file mẫu/vị trí), thêm ĐÚNG đoạn `location ~
+   ^/api/reports/(bc-forecast-post)/run$ { ... proxy_read_timeout 600s;
+   proxy_send_timeout 600s; ... }` mới (copy nguyên từ
+   `deploy/nginx.conf` bản vừa pull, đặt vào đúng server block của
+   rp-server — nơi có sẵn `location /api/` mặc định 65s).
+3. `sudo nginx -t` (kiểm tra cú pháp trước khi áp dụng, tránh gõ sai làm
+   sập toàn bộ Nginx).
+4. `sudo systemctl reload nginx` (reload, KHÔNG restart — không gián
+   đoạn kết nối đang có).
+5. `pm2 restart hcrc-rp-server` (nạp `routes/reports.js` đã sửa).
+
+**Kiểm tra sau deploy**: mở báo cáo Forecast Post, chọn 1 chiến dịch có
+NHIỀU mã hàng (chục/trăm mã), bấm "Lọc" — không còn báo "Failed to
+fetch" dù chờ hơi lâu hơn trước (do quét 365 ngày).
+
+---
+
 ## 12.73 — Sửa "nút thu gọn" Chỉ tiêu (gộp cả mục) + Forecast Post xuất nhiều sheet
 
 **Bối cảnh**: xem VERSION.md mục 12.73. KHÔNG đổi schema CSDL nào, KHÔNG

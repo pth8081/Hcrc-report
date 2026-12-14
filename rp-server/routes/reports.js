@@ -525,6 +525,20 @@ router.post('/:reportId/run', async (req, res, next) => {
     if (!context) return;
     const definition = await loadDefinition(req.params.reportId);
     if (!definition || !definition.isActive) return res.status(404).json({ error: 'Không tìm thấy báo cáo' });
+    // forecastPost (bản 12.74, SỬA LỖI THẬT — người dùng báo "Failed to
+    // fetch" trên chính nút "Lọc" của báo cáo Forecast Post, ĐÚNG lớp lỗi
+    // đã gặp ở bản 12.26 (xem extendExportTimeout() trên) — nhưng lần này
+    // KHÔNG phải do NHIỀU DÒNG xuất file, mà do bản 12.72 đổi công thức
+    // "TB 15 ngày"/"TB 15 ngày cao nhất" sang quét RAW từng ngày trong
+    // AVERAGE_LOOKBACK_DAYS=365 ngày (gấp ~4 lần 90 ngày cũ) — CHO MỖI mã
+    // hàng trong Targets, NGAY CẢ ở `/run` xem trên web (không riêng
+    // /export). `/run` DÙNG CHUNG cho MỌI báo cáo nên KHÔNG thể nới timeout
+    // mặc định (lớp phòng thủ slow-loris, xem chú thích extendExportTimeout())
+    // — CHỈ nới ĐÚNG khi sourceType='forecastPost'. PHẢI nới CẢ Nginx
+    // (deploy/nginx.conf, location riêng `=/api/reports/bc-forecast-post/run`)
+    // — thiếu 1 trong 2 bên thì bên còn lại vẫn cắt trước, giống bài học
+    // bản 12.26.
+    if (definition.sourceType === 'forecastPost') req.setTimeout(EXPORT_TIMEOUT_MS);
 
     // __storeScope (bản 8.51) — SERVER tự gắn theo app.UserStoreAccess của
     // người đang gọi, GHI ĐÈ bất kỳ giá trị nào client lỡ gửi lên ở đúng
