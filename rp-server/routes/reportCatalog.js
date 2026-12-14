@@ -17,6 +17,10 @@ const { parseFormula, extractFieldPaths } = require('../lib/formulaEngine');
 const { runExternalReport } = require('../lib/externalReportClient');
 const { hasZipSignature } = require('../lib/fileSignature');
 const { invalidateDefinitionCache } = require('../lib/reportRunner');
+// invalidateCatalogListCache gắn trên `router` (xem chú thích ở
+// routes/reports.js cuối file) — KHÔNG destructure trực tiếp (router export
+// là 1 object function, không phải { invalidateCatalogListCache }).
+const { invalidateCatalogListCache } = require('./reports');
 
 const TEMPLATES_DIR = path.join(__dirname, '..', 'templates');
 const upload = multer({
@@ -237,6 +241,7 @@ router.post('/', async (req, res, next) => {
         INSERT INTO app.ReportCatalog (ReportId, Title, Domain, MenuItemId, DataSourceId, SourceType, ApiConnectionId, ApiTarget, ExternalConnectionId, DefinitionJson)
         VALUES (@reportId, @title, @domain, @menuItemId, @dataSourceId, @sourceType, @apiConnectionId, @apiTarget, @externalConnectionId, @definitionJson)
       `);
+    invalidateCatalogListCache(); // báo cáo MỚI phải hiện NGAY trong danh mục, không chờ tới 60s
     await logAction(req, { module: 'Biểu mẫu', actionType: 'TAO_BAO_CAO', targetObject: reportId, description: `Tạo báo cáo "${title}"` });
     res.status(201).json({ ok: true });
   } catch (err) {
@@ -284,8 +289,13 @@ router.put('/:reportId', async (req, res, next) => {
     // invalidateDefinitionCache (bản 12.82) — lib/reportRunner.js cache
     // DefinitionJson tới 60 giây (xem chú thích ở đó) — KHÔNG xoá cache ở
     // đây thì admin sửa xong vẫn thấy bản CŨ tới 60 giây sau mới cập nhật,
-    // gây hiểu nhầm là lưu không ăn.
+    // gây hiểu nhầm là lưu không ăn. invalidateCatalogListCache (bản
+    // 12.83) — PUT này CÓ THỂ đổi Title/MenuItemId/IsActive, cả 3 đều ảnh
+    // hưởng trực tiếp tới danh mục GET / đang cache riêng (xem chú thích ở
+    // routes/reports.js) — xoá luôn, tránh admin đổi menu/tiêu đề/tắt-bật
+    // báo cáo xong vẫn thấy danh mục CŨ.
     invalidateDefinitionCache(req.params.reportId);
+    invalidateCatalogListCache();
     await logAction(req, { module: 'Biểu mẫu', actionType: 'SUA_BAO_CAO', targetObject: req.params.reportId, description: `Cập nhật báo cáo "${req.params.reportId}"` });
     res.json({ ok: true });
   } catch (err) {
@@ -346,6 +356,7 @@ router.delete('/:reportId', async (req, res, next) => {
     await pool.request().input('reportId', sql.VarChar(80), req.params.reportId)
       .query('DELETE FROM app.ReportCatalog WHERE ReportId = @reportId');
     invalidateDefinitionCache(req.params.reportId); // xem chú thích ở PUT phía trên
+    invalidateCatalogListCache();
     await logAction(req, { module: 'Biểu mẫu', actionType: 'XOA_BAO_CAO', targetObject: req.params.reportId, description: `Xoá báo cáo "${req.params.reportId}"` });
     res.json({ ok: true });
   } catch (err) { next(err); }

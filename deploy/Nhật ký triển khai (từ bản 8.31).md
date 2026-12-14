@@ -14,6 +14,27 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.83 — Cache danh mục báo cáo theo menu (tiếp tục giảm độ trễ "chuyển báo cáo")
+
+**Bối cảnh**: xem VERSION.md mục 12.83. KHÔNG đổi schema CSDL — chỉ sửa
+code `rp-server` (tiếp nối đúng hướng bản 12.82).
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: bấm qua lại giữa các tab menu ("Báo cáo kinh
+doanh"/"Báo cáo vận hành"/"Báo cáo MKT"...) vài lần liên tiếp trong vòng 1
+phút — danh sách "Chọn báo cáo" hiện ra nhanh hơn rõ rệt từ lần bấm thứ 2
+trở đi. Vào "Biểu mẫu" tạo/sửa/xoá 1 báo cáo xong, quay lại trang Báo cáo
+bấm đúng tab chứa báo cáo đó — PHẢI thấy đúng thay đổi NGAY LẬP TỨC (không
+phải chờ tới 60 giây). **Lưu ý riêng cho báo cáo tạo bằng
+`node scripts/seed*.js`** (không qua trang "Biểu mẫu"): có thể cần đợi tối
+đa 60 giây hoặc `pm2 restart hcrc-rp-server` lại 1 lần nữa mới hiện trong
+danh sách — xem lưu ý ở VERSION.md mục 12.83.
+
+---
+
 ## 12.82 — Cache định nghĩa báo cáo 60 giây (giảm độ trễ "chuyển báo cáo")
 
 **Bối cảnh**: xem VERSION.md mục 12.82. KHÔNG đổi schema CSDL — chỉ sửa

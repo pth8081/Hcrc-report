@@ -99,6 +99,54 @@ function extendExportTimeout(req, res, next) {
   next();
 }
 
+// catalogListCache (bản 12.83, theo yêu cầu người dùng — "chuyển báo cáo
+// trên desktop vẫn bị chậm") — GET / (danh mục báo cáo theo menuCode) TRƯỚC
+// ĐÓ không cache gì, mỗi lần bấm tab/mở lại trang đều JOIN app.ReportCatalog
+// + app.MenuItems lại từ đầu — ĐÚNG lớp khoảng trống y hệt lib/reportRunner.js
+// :loadDefinition() đã sửa ở bản 12.82 (xem chú thích ở đó) — cache NGUYÊN
+// phần CHƯA lọc theo quyền (allRows, giống nhau cho MỌI người dùng cùng
+// menuCode/domain), lọc theo quyền (context.reportIds) VẪN làm ở TỪNG
+// request như cũ — không lộ dữ liệu cache chéo giữa các người dùng khác
+// quyền. invalidateCatalogListCache() xoá TOÀN BỘ cache (không cố lọc đúng
+// 1 menuCode/domain bị đổi — đơn giản, an toàn, chấp nhận query lại hơi
+// thừa cho vài khoá khác ngay sau 1 lần sửa Catalog, không đáng kể).
+const CATALOG_LIST_CACHE_TTL_MS = 60 * 1000;
+const catalogListCache = new Map(); // "menuCode|domain" -> { expiresAt, rows }
+
+function invalidateCatalogListCache() {
+  catalogListCache.clear();
+}
+
+async function loadCatalogRowsUncached(menuCode, domain) {
+  const rpPool = await getPool('RP');
+  const request = rpPool.request();
+  let query = `
+    SELECT c.ReportId, c.Title, c.Domain
+    FROM app.ReportCatalog c JOIN app.MenuItems m ON c.MenuItemId = m.Id
+    WHERE c.IsActive = 1
+  `;
+  if (menuCode) {
+    request.input('menuCode', sql.VarChar(50), menuCode);
+    query += ' AND m.Code = @menuCode';
+  }
+  if (domain) {
+    request.input('domain', sql.VarChar(50), domain);
+    query += ' AND c.Domain = @domain';
+  }
+  query += ' ORDER BY c.Title';
+  const result = await request.query(query);
+  return result.recordset;
+}
+
+async function loadCatalogRows(menuCode, domain) {
+  const cacheKey = `${menuCode || ''}|${domain || ''}`;
+  const cached = catalogListCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.rows;
+  const rows = await loadCatalogRowsUncached(menuCode, domain);
+  catalogListCache.set(cacheKey, { expiresAt: Date.now() + CATALOG_LIST_CACHE_TTL_MS, rows });
+  return rows;
+}
+
 async function requireReportAccess(req, res, reportId) {
   const context = await getUserContext(req.user.sub);
   if (!context) {
@@ -120,27 +168,10 @@ router.get('/', async (req, res, next) => {
     const context = await getUserContext(req.user.sub);
     if (!context) return res.status(401).json({ error: 'Tài khoản không còn hoạt động' });
 
-    const rpPool = await getPool('RP');
-    const request = rpPool.request();
-    let query = `
-      SELECT c.ReportId, c.Title, c.Domain
-      FROM app.ReportCatalog c JOIN app.MenuItems m ON c.MenuItemId = m.Id
-      WHERE c.IsActive = 1
-    `;
-    if (req.query.menuCode) {
-      request.input('menuCode', sql.VarChar(50), req.query.menuCode);
-      query += ' AND m.Code = @menuCode';
-    }
-    if (req.query.domain) {
-      request.input('domain', sql.VarChar(50), req.query.domain);
-      query += ' AND c.Domain = @domain';
-    }
-    query += ' ORDER BY c.Title';
-
-    const result = await request.query(query);
+    const allRows = await loadCatalogRows(req.query.menuCode, req.query.domain);
     const allowed = context.isSystemRole
-      ? result.recordset
-      : result.recordset.filter(r => context.reportIds.has(r.ReportId));
+      ? allRows
+      : allRows.filter(r => context.reportIds.has(r.ReportId));
     // Title CÓ THỂ chứa token "{ngayBaoCao}" (xem lib/reportTitleDate.js) —
     // danh sách này chưa có bộ lọc ngày nào được chọn (người dùng mới đang
     // xem danh sách báo cáo để bấm vào), dùng mặc định "hôm nay" (giống hành
@@ -848,4 +879,10 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
   } catch (err) { next(err); }
 });
 
+// invalidateCatalogListCache gắn thẳng vào `router` (hàm Express Router có
+// thể gắn thêm thuộc tính) — module.exports VẪN chỉ là `router` (giữ
+// nguyên cách server.js mount `app.use('/api/reports', reportRoutes)`,
+// KHÔNG đổi sang export dạng { router, ... } gây phải sửa server.js) —
+// routes/reportCatalog.js gọi qua `require('../routes/reports').invalidateCatalogListCache(...)`.
+router.invalidateCatalogListCache = invalidateCatalogListCache;
 module.exports = router;

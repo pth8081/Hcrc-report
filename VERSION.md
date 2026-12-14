@@ -52,6 +52,32 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.83 — Cache danh mục báo cáo theo menu (tiếp tục giảm độ trễ "chuyển báo cáo")
+
+**Theo yêu cầu người dùng** — "Dạo này vào báo cáo các trang load có vẻ
+chậm, bạn xem co cải thiện được nhanh không nhé" — bản 12.82 đã cache
+`lib/reportRunner.js:loadDefinition()` (định nghĩa 1 báo cáo cụ thể), NHƯNG
+`GET /api/reports?menuCode=...` (danh mục báo cáo hiện trong dropdown
+"Chọn báo cáo" — gọi MỖI LẦN bấm tab menu/mở lại trang) vẫn CHƯA cache —
+mỗi lần bấm tab vẫn JOIN `app.ReportCatalog`+`app.MenuItems` lại từ đầu,
+cộng dồn với `loadDefinition()` thành 2 round-trip CSDL liên tiếp mỗi lần
+chuyển báo cáo.
+
+Thêm cache trong bộ nhớ (`routes/reports.js`), TTL 60 giây, mirror ĐÚNG
+mẫu `loadDefinition()`/`getUserContext()` — cache phần CHƯA lọc theo quyền
+(giống nhau cho mọi người dùng cùng menuCode/domain), lọc quyền người dùng
+vẫn làm ở TỪNG request như cũ (không lộ dữ liệu chéo giữa người dùng khác
+quyền). Invalidate NGAY (không chờ hết TTL) khi admin tạo/sửa/xoá báo cáo
+qua `routes/reportCatalog.js` (POST/PUT/DELETE).
+
+**Lưu ý nhỏ**: `node scripts/seed*Report.js` (tạo báo cáo mới qua dòng
+lệnh, chạy ở tiến trình RIÊNG, không chung bộ nhớ với rp-server đang chạy)
+KHÔNG tự xoá được cache này — báo cáo vừa seed xong có thể cần đợi tối đa
+60 giây (hoặc `pm2 restart hcrc-rp-server`) mới hiện trong dropdown — ĐÚNG
+hạn chế đã chấp nhận ở bản 12.82 cho `loadDefinition()`, không phải lỗi mới.
+
+Không đổi schema CSDL, không đổi giao diện/hành vi hiển thị.
+
 ## 12.82 — Cache định nghĩa báo cáo 60 giây (giảm độ trễ "chuyển báo cáo")
 
 **Theo yêu cầu người dùng** — "chuyển báo cáo trên desktop vẫn bị chậm,
