@@ -52,6 +52,20 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.69 — Sửa lỗi CHECK constraint `CK_ReportCatalog_SourceType` thiếu `forecastPost`/`theKhachHang`
+
+**Lỗi thật trên production**: chạy `node scripts/seedForecastPostReport.js`
+báo `The INSERT statement conflicted with the CHECK constraint
+"CK_ReportCatalog_SourceType"` — bản 12.65 thêm `SourceType = 'forecastPost'`
+và bản 12.68 thêm `'theKhachHang'` nhưng QUÊN cập nhật whitelist
+`CK_ReportCatalog_SourceType` trong `rp-db/schema.sql` (đúng lỗi đã lặp lại
+nhiều lần trước, lần gần nhất ở bản 11.96 — `voucherThuHoi`).
+
+Đã thêm `'forecastPost'` và `'theKhachHang'` vào whitelist, chạy lại
+được — KHÔNG đổi hành vi/schema nào khác. Đã rà soát toàn bộ
+`SourceType` dùng trong mọi `scripts/seed*.js` hiện có, xác nhận chỉ
+thiếu đúng 2 giá trị này.
+
 ## 12.68 — Báo cáo MỚI: "Báo cáo thẻ khách hàng" + Voucher Thu hồi thêm lọc Số voucher
 
 **Báo cáo thẻ khách hàng (theo yêu cầu người dùng, 13-14/12/2026, menu
