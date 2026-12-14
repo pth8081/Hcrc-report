@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.84 — Top 200 Sale: ngưỡng "tối thiểu N siêu thị" tự điều chỉnh được
+
+**Bối cảnh**: xem VERSION.md mục 12.84. KHÔNG đổi schema CSDL — chỉ đổi
+`DefinitionJson` của báo cáo `bc-top-200-sale` (chạy lại script seed).
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedTop200SaleReport.js` (hoặc kèm
+   đúng tham số menuCode nếu trước đó đã chạy khác `reports-van-hanh`) —
+   script tự UPDATE `DefinitionJson`, không tạo trùng báo cáo.
+3. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: mở báo cáo "Báo cáo Top 200 sale" — PHẢI thấy
+thêm 1 ô lọc mới "Mã hàng phải bán ở tối thiểu bao nhiêu siêu thị...".
+Để trống bấm "Lọc" — tiêu đề hiện "...— Tối thiểu 8 siêu thị có bán"
+(đúng mặc định cũ). Nhập `2` bấm "Lọc" lại — tiêu đề đổi thành "...— Tối
+thiểu 2 siêu thị có bán" và danh sách mã hàng (nếu trước đó "Không có dữ
+liệu") phải xuất hiện nhiều hơn — nếu VẪN "Không có dữ liệu" dù đã hạ về
+2 hoặc 0, báo lại ngay — nguyên nhân khi đó KHÔNG phải do ngưỡng này.
+
+---
+
 ## 12.83 — Cache danh mục báo cáo theo menu (tiếp tục giảm độ trễ "chuyển báo cáo")
 
 **Bối cảnh**: xem VERSION.md mục 12.83. KHÔNG đổi schema CSDL — chỉ sửa

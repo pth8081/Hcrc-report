@@ -52,6 +52,26 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.84 — Top 200 Sale: ngưỡng "tối thiểu N siêu thị" tự điều chỉnh được
+
+**Theo yêu cầu người dùng** — sau khi báo cáo `bc-top-200-sale` (bản
+12.80) lên production ra "Không có dữ liệu", chưa rõ ngay nguyên nhân có
+phải do ngưỡng CỐ ĐỊNH "mã hàng phải bán ở ≥ 8 siêu thị mới vào Top 200"
+quá chặt cho dữ liệu 1 ngày hay không.
+
+Đổi `MIN_STORES_WITH_SALE` (hằng số cố định = 8) thành
+`DEFAULT_MIN_STORES_WITH_SALE` (giá trị MẶC ĐỊNH) + thêm bộ lọc mới
+**"Mã hàng phải bán ở tối thiểu bao nhiêu siêu thị mới vào Top 200"**
+(field `soSieuThiToiThieu`, tái dùng type `numberMin` có sẵn — không cần
+sửa `FilterForm.jsx`): để trống = 8 (giữ nguyên hành vi cũ, vẫn đúng
+nghĩa **≥ 8**, không phải "= 8"); nhập 5/4/3/2... để hạ ngưỡng; nhập 0 =
+tắt hẳn điều kiện. Ngưỡng ĐANG ÁP DỤNG luôn hiện trong dòng tiêu đề (web
+lẫn Excel/PDF), vd "...— Tối thiểu 8 siêu thị có bán". Áp dụng cho CẢ 2
+sheet (Top doanh thu/Top số lượng).
+
+Không đổi schema CSDL — chỉ đổi `DefinitionJson` của báo cáo này (chạy
+lại `node scripts/seedTop200SaleReport.js`, script tự UPDATE).
+
 ## 12.83 — Cache danh mục báo cáo theo menu (tiếp tục giảm độ trễ "chuyển báo cáo")
 
 **Theo yêu cầu người dùng** — "Dạo này vào báo cáo các trang load có vẻ
