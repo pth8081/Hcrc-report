@@ -12,7 +12,9 @@ const {
   loadCampaign, listCampaigns, loadTargets, loadPricing,
   fetchRawDailyRows, buildDailySeriesByMaHang,
   matchesScope, matchesMaDiemFilter, topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
-  loadDiemStkMapping, buildStkIdLookup
+  loadDiemStkMapping, buildStkIdLookup,
+  fetchStockMap, sumStockForPricingRow,
+  computeSanLuongBanDenNgayKM, resolveOrderBaseline, computeSoLuongDuKienDatHang
 } = require('./forecastPostCore');
 const { formatDateVN } = require('./reportTitleDate');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
@@ -110,7 +112,7 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
     return info ? (info.tenSieuThi || `${maDiem} (chưa khai tên)`) : `${maDiem} (chưa khai tên)`;
   }
 
-  return { campaign, targets, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi };
+  return { campaign, targets, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi, diemMapping };
 }
 
 // ============================================================================
@@ -122,10 +124,25 @@ function maHangColumns() {
     { key: 'maHang', label: 'Mã hàng' },
     { key: 'tenHang', label: 'Tên hàng' },
     { key: 'phamViSieuThi', label: 'Phạm vi siêu thị' },
-    { key: 'soLuongKeHoach', label: 'SL dự kiến bán' },
-    { key: 'doanhThuKeHoach', label: 'Doanh số dự kiến' },
-    { key: 'loiNhuanKeHoach', label: 'Lợi nhuận dự kiến' },
-    { key: 'phanTramLoiNhuanKeHoach', label: '% LN dự kiến', format: 'percent' },
+    // giaBan..donViSanPham (bản 12.85, theo yêu cầu người dùng — file mẫu
+    // "Demo-Forecast-Post-2-sheet") — THAY HẲN soLuongKeHoach/doanhThuKeHoach/
+    // loiNhuanKeHoach/phanTramLoiNhuanKeHoach cũ (ước lượng tay, đã dư thừa
+    // từ khi có TB 15 ngày/TB 15 ngày cao nhất tự tính ở bản 12.77) — mirror
+    // Y HỆT nhóm "Chỉ tiêu" của pricingColumns() bên dưới nhưng ở CẤP MÃ
+    // HÀNG (xem dwh/schema.sql:dwh.ForecastPostTargets).
+    { key: 'giaBan', label: 'Giá bán' },
+    { key: 'giaKM', label: 'Giá KM' },
+    { key: 'schemeKM', label: 'Scheme KM' },
+    { key: 'maHangTangKem', label: 'Mã hàng tặng kèm' },
+    { key: 'hot', label: 'HOT' },
+    { key: 'donViSanPham', label: 'Đơn vị sản phẩm' },
+    // phanTramKM ĐỨNG SAU toàn bộ cột của nhóm "Chỉ tiêu" (SỬA LỖI THẬT
+    // phát hiện qua review độc lập — xếp XEN GIỮA các cột của nhóm sẽ làm
+    // DataTable.jsx:buildGroupedHeader() CẮT ĐÔI tiêu đề nhóm thành 2 ô
+    // trùng chữ vì nó không nằm trong columnGroups().keys, chỉ ghép được
+    // các cột LIÊN TIẾP cùng nhóm — mirror đúng vị trí "cột lẻ đứng cuối"
+    // đã dùng ở phanTramLoiNhuanKeHoach cũ).
+    { key: 'phanTramKM', label: '%KM', format: 'percent' },
     { key: 'soLuongTB15Ngay', label: 'SL bán' },
     { key: 'doanhThuTB15Ngay', label: 'Doanh số' },
     { key: 'loiNhuanTB15Ngay', label: 'Lợi nhuận' },
@@ -137,7 +154,10 @@ function maHangColumns() {
 
 function maHangColumnGroups(tb15Label, tb15CaoNhatLabel) {
   return [
-    { label: 'Chỉ tiêu (nhập tay — etl-admin)', color: 'yellow', keys: ['soLuongKeHoach', 'doanhThuKeHoach', 'loiNhuanKeHoach'] },
+    {
+      label: 'Chỉ tiêu (nhập tay — trước khi IT cài KM thật lên DSMART16)', color: 'yellow',
+      keys: ['giaBan', 'giaKM', 'schemeKM', 'maHangTangKem', 'hot', 'donViSanPham']
+    },
     { label: tb15Label, color: 'blue', keys: ['soLuongTB15Ngay', 'doanhThuTB15Ngay', 'loiNhuanTB15Ngay'] },
     { label: tb15CaoNhatLabel, color: 'gray', keys: ['soLuongTB15NgayCaoNhat', 'doanhThuTB15NgayCaoNhat', 'loiNhuanTB15NgayCaoNhat'] }
   ];
@@ -159,10 +179,13 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
       maHang: target.maHang,
       tenHang: names.tenHang || target.skuName || null,
       phamViSieuThi: describeScope(target),
-      soLuongKeHoach: target.soLuongKeHoach,
-      doanhThuKeHoach: target.doanhThuKeHoach,
-      loiNhuanKeHoach: target.loiNhuanKeHoach,
-      phanTramLoiNhuanKeHoach: pctOrNull(target.loiNhuanKeHoach, target.doanhThuKeHoach),
+      giaBan: target.giaBan,
+      giaKM: target.giaKM,
+      schemeKM: target.schemeKM,
+      phanTramKM: pctOrNull((target.giaKM === null || target.giaKM === undefined) ? null : target.giaKM - target.giaBan, target.giaBan),
+      maHangTangKem: target.maHangTangKem,
+      hot: target.hot ? 'x' : null,
+      donViSanPham: target.donViSanPham,
       soLuongTB15Ngay: tb15.qty, doanhThuTB15Ngay: tb15.revenue, loiNhuanTB15Ngay: tb15.profit,
       soLuongTB15NgayCaoNhat: tb15CaoNhat.qty, doanhThuTB15NgayCaoNhat: tb15CaoNhat.revenue, loiNhuanTB15NgayCaoNhat: tb15CaoNhat.profit
     };
@@ -199,8 +222,14 @@ function pricingColumns() {
     { key: 'giaBan', label: 'Giá bán' },
     { key: 'giaKM', label: 'Giá KM' },
     { key: 'schemeKM', label: 'Scheme KM' },
-    { key: 'phanTramKM', label: '%KM', format: 'percent' },
     { key: 'maHangTangKem', label: 'Mã hàng tặng kèm' },
+    // phanTramKM ĐỨNG SAU toàn bộ cột của nhóm "Chỉ tiêu" — SỬA LỖI THẬT
+    // (có từ trước bản 12.85, phát hiện cùng lúc qua review độc lập khi
+    // sửa sheet "Ma hang" — xem chú thích đầy đủ ở maHangColumns() phía
+    // trên) — xếp xen giữa các cột cùng nhóm làm DataTable.jsx:
+    // buildGroupedHeader() cắt đôi tiêu đề nhóm "Chỉ tiêu..." thành 2 ô
+    // trùng chữ trên web (Excel không lộ vì gộp theo min..max index).
+    { key: 'phanTramKM', label: '%KM', format: 'percent' },
     { key: 'soLuongTB15Ngay', label: 'SL bán' },
     { key: 'doanhThuTB15Ngay', label: 'Doanh số' },
     // soLuongTB15NgayCaoNhat/doanhThuTB15NgayCaoNhat (bản 12.77, theo yêu
@@ -209,7 +238,14 @@ function pricingColumns() {
     // — mirror ĐÚNG 2 cột TB 15 ngày ở trên, KHÔNG có cột Lợi nhuận (sheet
     // này vốn không có khái niệm Lợi nhuận, chỉ có ở sheet "Ma hang").
     { key: 'soLuongTB15NgayCaoNhat', label: 'SL bán' },
-    { key: 'doanhThuTB15NgayCaoNhat', label: 'Doanh số' }
+    { key: 'doanhThuTB15NgayCaoNhat', label: 'Doanh số' },
+    // 3 cột cuối (bản 12.85, theo yêu cầu người dùng — file mẫu
+    // "Demo-Forecast-Post-2-sheet") — KHÔNG thuộc nhóm cột nào (đứng
+    // riêng, không merge tiêu đề — xem lib/forecastPostCore.js mục "Tồn
+    // kho + Số lượng dự kiến phải đặt hàng" cho đầy đủ công thức).
+    { key: 'tonKhoToday', label: 'Tồn kho ngày TODAY' },
+    { key: 'sanLuongBanDenNgayKM', label: 'Sản lượng bán đến ngày khuyến mại' },
+    { key: 'soLuongDuKienDatHang', label: 'Số lượng dự kiến phải đặt hàng trước ngày khuyến mại' }
   ];
 }
 
@@ -224,16 +260,43 @@ function pricingColumnGroups(windowLabel, windowLabelCaoNhat) {
 async function runForecastPostPricing(definition, filterValues, pagination) {
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
   const data = await loadForecastPostData(campaignId, baseDate, loadedCampaign);
-  const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi } = data;
+  const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi, diemMapping } = data;
 
-  const columns = pricingColumns();
-  const rows = pricing.map((p) => {
+  // PHA 1 — tính avg/avgCaoNhat + Tồn kho TODAY cho TỪNG dòng Pricing
+  // TRƯỚC (cần xong CẢ danh sách mới tính được fallbackBaseline ở PHA 2 —
+  // xem lib/forecastPostCore.js:resolveOrderBaseline()).
+  const dwhPool = await getPool('DWH');
+  const neededMaHang = [...new Set(pricing.map(p => p.maHang))];
+  const stockMap = await fetchStockMap(dwhPool, diemMapping, neededMaHang);
+  const enriched = pricing.map((p) => {
     const entries = dailyByMaHang.get(p.maHang) || [];
     const names = namesByMaHang.get(p.maHang) || {};
     const supplier = supplierByMaHang.get(p.maHang) || {};
     const isInScope = (maDiem) => matchesMaDiemFilter(p.maDiem, maDiem);
     const avg = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
     const avgCaoNhat = topDaysAverage(entries, isInScope, avgFrom, avgTo);
+    const tonKhoToday = sumStockForPricingRow(stockMap, diemMapping, p.maDiem, p.maHang);
+    return { p, names, supplier, avg, avgCaoNhat, tonKhoToday };
+  });
+
+  // knownCaoNhatValues — TB 15 ngày cao nhất của MỌI dòng CÓ lịch sử bán
+  // trong CÙNG lượt chạy này — dùng làm nền THAM KHẢO (×1.5) cho dòng
+  // CHƯA CÓ lịch sử (xem lib/forecastPostCore.js:resolveOrderBaseline()).
+  const knownCaoNhatValues = enriched
+    .map(e => e.avgCaoNhat.qty)
+    .filter(v => v !== null && v !== undefined);
+
+  // PHA 2 — ghép đủ dữ liệu từng dòng + tính 3 cột cuối.
+  const columns = pricingColumns();
+  const rows = enriched.map(({ p, names, supplier, avg, avgCaoNhat, tonKhoToday }) => {
+    const hasHistory = avgCaoNhat.qty !== null && avgCaoNhat.qty !== undefined;
+    // Chưa có lịch sử bán -> không có mức bán tự nhiên nào để chiếu
+    // trước ngày KM, coi "Sản lượng bán đến ngày KM" = 0 (KHÔNG để trống
+    // — khác avg.qty/avgCaoNhat.qty vẫn giữ nguyên `null`="—" ở 2 nhóm
+    // TB 15 ngày phía trên, đúng quy ước "chưa có dữ liệu" của 2 cột đó).
+    const sanLuongBanDenNgayKM = hasHistory ? computeSanLuongBanDenNgayKM(avg.qty, baseDate, campaign.startDate) : 0;
+    const nen = resolveOrderBaseline(avgCaoNhat.qty, knownCaoNhatValues);
+    const soLuongDuKienDatHang = computeSoLuongDuKienDatHang(nen, tonKhoToday, sanLuongBanDenNgayKM);
     return {
       maDiem: p.maDiem,
       tenSieuThi: tenSieuThi(p.maDiem),
@@ -252,7 +315,10 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
       soLuongTB15Ngay: avg.qty,
       doanhThuTB15Ngay: avg.revenue,
       soLuongTB15NgayCaoNhat: avgCaoNhat.qty,
-      doanhThuTB15NgayCaoNhat: avgCaoNhat.revenue
+      doanhThuTB15NgayCaoNhat: avgCaoNhat.revenue,
+      tonKhoToday,
+      sanLuongBanDenNgayKM,
+      soLuongDuKienDatHang
     };
   });
 

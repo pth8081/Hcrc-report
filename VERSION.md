@@ -52,7 +52,45 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
-## 12.84 — Top 200 Sale: ngưỡng "tối thiểu N siêu thị" tự điều chỉnh được
+## 12.85 — Forecast Post: đổi "Chỉ tiêu" sang Giá/KM/Scheme theo mã hàng + 3 cột Tồn kho/Đặt hàng
+
+**Theo yêu cầu người dùng** — mẫu file "Demo-Forecast-Post-2-sheet" gửi
+kèm cho thấy sheet "Ma hang" cần đổi hẳn nhóm "Chỉ tiêu" (trước là SL/
+Doanh số/Lợi nhuận dự kiến — merchandising tự ước lượng tay) sang 1 bộ
+mới: **Giá bán / Giá KM / Scheme KM / %KM (tự tính) / Mã hàng tặng kèm /
+HOT / Đơn vị sản phẩm** — nhập tay RIÊNG 1 bộ cho MỖI mã hàng (không theo
+từng siêu thị, khác hẳn bảng Pricing theo siêu thị đã có).
+
+Sheet "Chi tiết theo siêu thị" (Pricing) thêm 3 cột cuối:
+- **Tồn kho ngày TODAY** — lấy từ domain `tonkho_sku` (JOIN theo
+  `MaChiNhanh`/`MaHangHienThi`, CỘNG DỒN mọi mã kho thuộc đúng Mã Điểm
+  đang xét), snapshot gần nhất TRƯỚC ngày chạy báo cáo.
+- **Sản lượng bán đến ngày khuyến mại** = (TB 15 ngày ÷ 15) × số ngày còn
+  lại tính từ hôm nay tới Ngày bắt đầu chiến dịch (StartDate); = 0 nếu mã
+  hàng chưa có lịch sử bán.
+- **Số lượng dự kiến phải đặt hàng trước ngày khuyến mại** =
+  `TB15 cao nhất − (Tồn kho TODAY − Sản lượng bán đến ngày KM)`, tối
+  thiểu 0. Mã hàng CHƯA có lịch sử bán (TB15 cao nhất = null) dùng tạm
+  nền = **trung bình TB15-cao-nhất của các mã hàng KHÁC đã có lịch sử
+  trong cùng báo cáo, nhân 1.5** (tránh luôn ra "0 cần đặt" cho hàng hoàn
+  toàn mới).
+
+Đổi schema `dwh.ForecastPostTargets` (thêm 6 cột mới, giữ nguyên 3 cột
+cũ — KHÔNG xoá dữ liệu lịch sử, chỉ không còn hiển thị/nhập qua UI mới).
+File Excel mẫu nhập "Ma hang" đổi theo 6 cột mới — **file cũ (định dạng
+trước 12.85) khi nhập lại sẽ làm TRỐNG 6 cột mới** (cơ chế MERGE ghi đè
+toàn dòng, giống mọi trường khác trong công cụ nhập này) — admin cần tải
+lại mẫu mới và điền đủ.
+
+Qua 3 vòng review độc lập (`/code-review`), đã phát hiện và sửa 3 lỗi
+thật trước khi merge: (1) hàm xuất Excel "Ma hang" của 1 chiến dịch đã có
+vẫn tham chiếu tên cột CŨ đã xoá (gây lệch/trống dữ liệu khi tải lại để
+sửa); (2) cột "%KM" đặt GIỮA nhóm "Chỉ tiêu" làm vỡ tiêu đề gộp cột trên
+web (DataTable chỉ gộp các cột LIỀN NHAU cùng nhóm) — đồng thời sửa luôn
+lỗi y hệt đã có sẵn từ trước ở sheet Pricing; (3) hàm lấy tồn kho ban đầu
+lọc sai cột (`StkId`/`MaHang` không tồn tại trong Dimensions của domain
+`tonkho_sku` — domain này chỉ có `MaChiNhanh`/`MaHangHienThi`), khiến
+"Tồn kho ngày TODAY" luôn hiện "—" dù có dữ liệu thật.
 
 **Theo yêu cầu người dùng** — sau khi báo cáo `bc-top-200-sale` (bản
 12.80) lên production ra "Không có dữ liệu", chưa rõ ngay nguyên nhân có

@@ -55,7 +55,7 @@ const DOMAIN_DOCS = {
   thaydoigia_bankhuyenmai: ['bc-push-sale.md', 'bc-thay-doi-gia-ban-km.md'],
   thaydoigia_tuthoidiem: ['bc-thay-doi-gia.md'],
   tonkho_chitiet_sku: ['bc-brg-weekly-post.md'],
-  tonkho_sku: ['bc-ton-kho-chi-tiet.md', 'bc-canh-bao-ton.md', 'bc-core-ton-kho-0.md', 'bc-ton-kho-nguong.md', 'bc-top-200-sale.md']
+  tonkho_sku: ['bc-ton-kho-chi-tiet.md', 'bc-canh-bao-ton.md', 'bc-core-ton-kho-0.md', 'bc-ton-kho-nguong.md', 'bc-top-200-sale.md', 'bc-forecast-post.md']
 };
 
 // PII_EXCLUDED_DOMAINS — domain có dữ liệu KHÁCH HÀNG CÁ NHÂN (tên/SĐT/mã

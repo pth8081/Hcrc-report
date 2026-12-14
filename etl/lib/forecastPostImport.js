@@ -73,19 +73,29 @@ function checkRowLimit(sheet, sheetName) {
 // PHẦN 1 — Chỉ tiêu cấp MÃ HÀNG (dwh.ForecastPostTargets, sheet "Ma hang")
 // ============================================================================
 
+// TARGET_FIELDS (bản 12.85, theo yêu cầu người dùng — file mẫu
+// "Demo-Forecast-Post-2-sheet") — BỎ 3 cột "SL/Doanh số/Lợi nhuận dự
+// kiến" (ước lượng tay, đã thay bằng TB 15 ngày/TB 15 ngày cao nhất tự
+// tính từ bản 12.77) — THAY bằng Giá bán/Giá KM/Scheme KM/Mã hàng tặng
+// kèm/HOT/Đơn vị sản phẩm, mirror Y HỆT 4 cột Giá/Scheme đã có ở
+// PRICING_FIELDS bên dưới nhưng nhập ĐỘC LẬP ở CẤP MÃ HÀNG (không theo
+// từng siêu thị — xem dwh/schema.sql).
 const TARGET_FIELDS = [
   { key: 'MaHang', label: 'Mã hàng' },
   { key: 'SkuName', label: 'Tên hàng' },
   { key: 'MaDiemApDung', label: 'Mã điểm áp dụng' },
   { key: 'MaDiemLoaiTru', label: 'Mã điểm loại trừ' },
-  { key: 'SoLuongKeHoach', label: 'SL dự kiến bán' },
-  { key: 'DoanhThuKeHoach', label: 'Doanh số dự kiến' },
-  { key: 'LoiNhuanKeHoach', label: 'Lợi nhuận dự kiến' }
+  { key: 'GiaBan', label: 'Giá bán' },
+  { key: 'GiaKM', label: 'Giá KM' },
+  { key: 'SchemeKM', label: 'Scheme KM' },
+  { key: 'MaHangTangKem', label: 'Mã hàng tặng kèm' },
+  { key: 'Hot', label: 'HOT' },
+  { key: 'DonViSanPham', label: 'Đơn vị sản phẩm' }
 ];
 
 const TARGET_EXAMPLE_ROWS = [
-  ['1002320095', "Bánh mì hoa cúc ngàn lớp Fe'sta 120g", 'All', '', 4500, 81000000, 4500000],
-  ['1002317069', 'MINH TIEN_Ba chỉ bò 500g', 'All', '10041, 10061', 600, 64000000, 970000]
+  ['1002320095', "Bánh mì hoa cúc ngàn lớp Fe'sta 120g", 'All', '', 40000, 29900, 'Mua 1 tặng 1', '', 'x', 'Gói'],
+  ['1002317069', 'MINH TIEN_Ba chỉ bò 500g', 'All', '10041, 10061', 175000, 157900, 'Giảm giá trực tiếp', '', '', 'Khay']
 ];
 
 const TARGET_GUIDE_LINES = [
@@ -94,7 +104,10 @@ const TARGET_GUIDE_LINES = [
   '"Mã điểm áp dụng" — để trống hoặc gõ "All" = áp dụng CẢ CHUỖI; hoặc gõ danh sách Mã Điểm cách nhau dấu phẩy (vd "10011, 10041") = CHỈ áp dụng đúng các điểm đó.',
   '"Mã điểm loại trừ" — CHỈ có tác dụng khi "Mã điểm áp dụng" đang là "All"/để trống — gõ danh sách Mã Điểm cách nhau dấu phẩy = áp dụng TẤT CẢ các điểm TRỪ những điểm này.',
   'KHÔNG được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
-  '3 cột chỉ tiêu (SL/Doanh số/Lợi nhuận dự kiến) là SỐ DỰ KIẾN merchandising tự nhập theo kinh nghiệm — báo cáo CHỈ hiển thị + đối chiếu, không tự tính.'
+  '"Giá bán"/"Giá KM"/"Scheme KM"/"Mã hàng tặng kèm" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — RIÊNG của sheet này (cấp CẢ chiến dịch, không theo từng siêu thị), KHÔNG liên quan tới sheet "Chi tiet sieu thi" (giá/scheme CÓ THỂ khác nhau theo từng siêu thị — nhập ở sheet đó).',
+  '"HOT" — gõ "x" (hoặc bất kỳ ký tự nào khác rỗng) để đánh dấu mặt hàng HOT của chiến dịch, để trống = không HOT.',
+  '"Đơn vị sản phẩm" (tuỳ chọn) — vd "Lon"/"Thùng"/"Gói" — để phân biệt "1 đơn vị" là gì khi đối chiếu số lượng bán.',
+  'MỖI LẦN nhập lại 1 Mã hàng, TOÀN BỘ cột của dòng đó (kể cả "HOT") bị GHI ĐÈ bằng đúng giá trị trong file — để trống 1 ô = xoá sạch giá trị cũ của ô đó, KHÔNG phải "giữ nguyên". Tải lại file XUẤT HIỆN TẠI (nút "Xuất Excel" trên trang) trước khi sửa, đừng dùng lại file mẫu CŨ đã thiếu cột, tránh vô tình xoá mất dữ liệu đã nhập trước đó.'
 ];
 
 // parseTargetSheet — nhận SHEET (đã lấy đúng tên "Ma hang" từ workbook, xem
@@ -129,9 +142,14 @@ function parseTargetSheet(sheet) {
       // là 1 CỜ phạm vi chứ không phải khoá chính phân biệt dòng).
       maDiemApDung: maDiemApDungRaw || ALL_STORES_SENTINEL,
       maDiemLoaiTru: str(cell(col.MaDiemLoaiTru)) || null,
-      soLuongKeHoach: cell(col.SoLuongKeHoach),
-      doanhThuKeHoach: cell(col.DoanhThuKeHoach),
-      loiNhuanKeHoach: cell(col.LoiNhuanKeHoach)
+      giaBan: cell(col.GiaBan),
+      giaKM: cell(col.GiaKM),
+      schemeKM: str(cell(col.SchemeKM)) || null,
+      maHangTangKem: str(cell(col.MaHangTangKem)) || null,
+      // "HOT" — bất kỳ ký tự nào khác rỗng (vd "x") = có đánh dấu, giống
+      // đúng quy ước ô tick thủ công trong Excel (không ép đúng "x"/"X").
+      hot: str(cell(col.Hot)) !== '',
+      donViSanPham: str(cell(col.DonViSanPham)) || null
     });
   });
 
@@ -142,8 +160,8 @@ function buildTargetInsertBatches(campaignId, rows, importedBy) {
   const batches = [];
   for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
     const chunk = rows.slice(i, i + INSERT_BATCH_SIZE);
-    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNStr(r.maDiemApDung)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNumOrNull(r.soLuongKeHoach)}, ${sqlNumOrNull(r.doanhThuKeHoach)}, ${sqlNumOrNull(r.loiNhuanKeHoach)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-    batches.push(`INSERT INTO #StagingForecastPostTargets (CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, ImportedBy) VALUES\n${values};`);
+    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNStr(r.maDiemApDung)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${r.hot ? 1 : 0}, ${sqlNStrOrNull(r.donViSanPham)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+    batches.push(`INSERT INTO #StagingForecastPostTargets (CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedBy) VALUES\n${values};`);
   }
   return batches;
 }
@@ -156,9 +174,12 @@ CREATE TABLE #StagingForecastPostTargets (
   SkuName         NVARCHAR(300) NULL,
   MaDiemApDung    NVARCHAR(500) NOT NULL,
   MaDiemLoaiTru   NVARCHAR(500) NULL,
-  SoLuongKeHoach  DECIMAL(18,3) NULL,
-  DoanhThuKeHoach DECIMAL(18,2) NULL,
-  LoiNhuanKeHoach DECIMAL(18,2) NULL,
+  GiaBan          DECIMAL(18,2) NULL,
+  GiaKM           DECIMAL(18,2) NULL,
+  SchemeKM        NVARCHAR(500) NULL,
+  MaHangTangKem   NVARCHAR(50) NULL,
+  Hot             BIT NOT NULL DEFAULT 0,
+  DonViSanPham    NVARCHAR(50) NULL,
   ImportedBy      NVARCHAR(50) NULL
 );`;
 
@@ -169,11 +190,12 @@ USING #StagingForecastPostTargets AS src
 WHEN MATCHED THEN
   UPDATE SET
     SkuName = src.SkuName, MaDiemApDung = src.MaDiemApDung, MaDiemLoaiTru = src.MaDiemLoaiTru,
-    SoLuongKeHoach = src.SoLuongKeHoach, DoanhThuKeHoach = src.DoanhThuKeHoach, LoiNhuanKeHoach = src.LoiNhuanKeHoach,
+    GiaBan = src.GiaBan, GiaKM = src.GiaKM, SchemeKM = src.SchemeKM, MaHangTangKem = src.MaHangTangKem,
+    Hot = src.Hot, DonViSanPham = src.DonViSanPham,
     ImportedAt = SYSUTCDATETIME(), ImportedBy = src.ImportedBy
 WHEN NOT MATCHED THEN
-  INSERT (CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, ImportedAt, ImportedBy)
-  VALUES (src.CampaignId, src.MaHang, src.SkuName, src.MaDiemApDung, src.MaDiemLoaiTru, src.SoLuongKeHoach, src.DoanhThuKeHoach, src.LoiNhuanKeHoach, SYSUTCDATETIME(), src.ImportedBy)
+  INSERT (CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedAt, ImportedBy)
+  VALUES (src.CampaignId, src.MaHang, src.SkuName, src.MaDiemApDung, src.MaDiemLoaiTru, src.GiaBan, src.GiaKM, src.SchemeKM, src.MaHangTangKem, src.Hot, src.DonViSanPham, SYSUTCDATETIME(), src.ImportedBy)
 OUTPUT $action AS Action;`;
 
 // writeTargetBatches — PHẦN GHI THẬT, nhận 1 TRANSACTION ĐÃ `begin()` SẴN
@@ -432,7 +454,7 @@ async function buildForecastPostTemplate() {
 async function buildForecastPostExport(targetRows, pricingRows) {
   const workbook = new ExcelJS.Workbook();
   addDataSheet(workbook, TARGET_SHEET_NAME, TARGET_FIELDS,
-    targetRows.map(r => [r.maHang, r.skuName, r.maDiemApDung, r.maDiemLoaiTru, r.soLuongKeHoach, r.doanhThuKeHoach, r.loiNhuanKeHoach]));
+    targetRows.map(r => [r.maHang, r.skuName, r.maDiemApDung, r.maDiemLoaiTru, r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem, r.hot ? 'x' : '', r.donViSanPham]));
   addDataSheet(workbook, PRICING_SHEET_NAME, PRICING_FIELDS,
     pricingRows.map(r => [r.maDiem, r.maHang, r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem]));
   return workbook.xlsx.writeBuffer();

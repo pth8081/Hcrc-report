@@ -40,6 +40,18 @@ const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const PURCHASE_DOMAIN = 'nhaphang_sku_nganhhang';
+// STOCK_DOMAIN (bản 12.85) — ĐÃ dùng cho bc-top-200-sale (xem
+// lib/top200SaleRunner.js). Dimensions domain này CHỈ có `MaChiNhanh`
+// (= STK_ID)/`TenChiNhanh`/`MaHangHienThi` (= SKU_CODE hiển thị)/`TenHang`
+// (xem `etl/scripts/seedZeroStockSkuSync.js`) — KHÔNG có `STK_ID`/`MaHang`
+// (mã nội bộ) như domain `doanhthu_sku_nganhhang`. fetchStockMap() bên
+// dưới PHẢI lọc đúng `MaChiNhanh`/`MaHangHienThi` (2 lần SỬA LỖI THẬT phát
+// hiện qua review độc lập — xem chú thích đầy đủ ở fetchStockMap()), KHÔNG
+// được tự ghép EntityCode thẳng bằng mã người dùng gõ, cũng KHÔNG được lọc
+// theo `StkId`/`MaHang` (2 computed column CHỈ đúng cho
+// `doanhthu_sku_nganhhang`) — cả 2 cách sai đó đều khiến "Tồn kho ngày
+// TODAY" ÂM THẦM luôn ra "—" dù dữ liệu tồn kho THẬT SỰ CÓ.
+const STOCK_DOMAIN = 'tonkho_sku';
 const ALL_STORES_SENTINEL = 'ALL';
 const SKU_BATCH_SIZE = 400;
 // AVERAGE_LOOKBACK_DAYS/TOP_DAYS_COUNT — xem chú thích đầy đủ ở đầu file.
@@ -56,6 +68,13 @@ function addDaysISO(iso, days) {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+// diffDaysISO(a, b) — số ngày a − b (a SAU b -> dương).
+function diffDaysISO(a, b) {
+  const da = new Date(`${a}T00:00:00Z`);
+  const db = new Date(`${b}T00:00:00Z`);
+  return Math.round((da.getTime() - db.getTime()) / 86400000);
 }
 
 function toISODate(value) {
@@ -95,7 +114,7 @@ function parseMaDiemList(raw) {
 
 async function loadTargets(pool, campaignId) {
   const result = await pool.request().input('campaignId', sql.Int, campaignId).query(`
-    SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach
+    SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham
     FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
   `);
   return result.recordset.map(r => {
@@ -106,9 +125,18 @@ async function loadTargets(pool, campaignId) {
       skuName: r.SkuName || null,
       maDiemApDung: isAll ? ALL_STORES_SENTINEL : parseMaDiemList(apDungRaw),
       maDiemLoaiTru: parseMaDiemList(r.MaDiemLoaiTru),
-      soLuongKeHoach: r.SoLuongKeHoach,
-      doanhThuKeHoach: r.DoanhThuKeHoach,
-      loiNhuanKeHoach: r.LoiNhuanKeHoach
+      // giaBan/giaKM/schemeKM/maHangTangKem/hot/donViSanPham (bản 12.85,
+      // theo yêu cầu người dùng — file mẫu "Demo-Forecast-Post-2-sheet")
+      // — THAY HẲN soLuongKeHoach/doanhThuKeHoach/loiNhuanKeHoach cũ (xem
+      // dwh/schema.sql) — nhập tay ĐỘC LẬP với dwh.ForecastPostPricing
+      // (sheet "Chi tiết theo siêu thị"), CẤP CẢ chiến dịch (không theo
+      // từng siêu thị).
+      giaBan: r.GiaBan,
+      giaKM: r.GiaKM,
+      schemeKM: r.SchemeKM,
+      maHangTangKem: r.MaHangTangKem,
+      hot: !!r.Hot,
+      donViSanPham: r.DonViSanPham
     };
   });
 }
@@ -340,12 +368,166 @@ async function fetchSupplierInfoByMaHang(dwhPool, maHangList) {
   return byMaHang;
 }
 
+// ============================================================================
+// Tồn kho + "Số lượng dự kiến phải đặt hàng" (sheet "Chi tiết theo siêu
+// thị", bản 12.85, theo yêu cầu người dùng — file mẫu
+// "Demo-Forecast-Post-2-sheet") — xem STOCK_DOMAIN ở đầu file.
+// ============================================================================
+
+// allStkIdsAcrossChain — DANH SÁCH mã kho HIỆN TẠI (MaStkMoi) của MỌI
+// siêu thị đang hoạt động trong diemMapping — dùng khi Pricing.MaDiem =
+// ALL_STORES_SENTINEL (giá/scheme giống nhau TOÀN CHUỖI — người dùng xác
+// nhận Tồn kho TODAY khi đó = TỔNG tồn kho toàn chuỗi, ĐÚNG tinh thần
+// "ALL khớp MỌI siêu thị" đã dùng cho TB 15 ngày ở matchesMaDiemFilter()).
+function allStkIdsAcrossChain(diemMapping) {
+  const out = [];
+  for (const info of diemMapping.values()) {
+    for (const stk of info.maStkMoi || []) out.push(stk);
+  }
+  return out;
+}
+
+function stkIdsForMaDiem(diemMapping, maDiem) {
+  if (maDiem === ALL_STORES_SENTINEL) return allStkIdsAcrossChain(diemMapping);
+  const info = diemMapping.get(maDiem);
+  return info ? (info.maStkMoi || []) : [];
+}
+
+// fetchStockMap — Tồn kho GẦN NHẤT tính đến LÚC CHẠY BÁO CÁO (bao gồm cả
+// đồng bộ HÔM NAY nếu đã chạy — mirror ĐÚNG quy ước
+// lib/top200SaleRunner.js:fetchStockMap(), KHÁC bc-ton-kho-0 cố ý lùi 1
+// ngày) cho TOÀN BỘ (STK_ID hiện tại × Mã hàng cần) — quét 1 LẦN DUY NHẤT
+// cho mọi dòng Pricing (kể cả dòng "ALL"), sumStockForPricingRow() bên
+// dưới tự cộng dồn ĐÚNG phạm vi của TỪNG dòng từ map chung này.
+//
+// 2 LẦN SỬA LỖI THẬT qua review độc lập (cả 2 đều khiến "Tồn kho ngày
+// TODAY" ÂM THẦM ra "—" dù dữ liệu tồn kho THẬT SỰ CÓ):
+// 1. Bản ĐẦU khớp thẳng EntityCode = STK_ID + '_' + Mã hàng NGƯỜI DÙNG GÕ
+//    (`loadLatestMeasureBefore()`) — nhưng `bc-forecast-post.md` dặn admin
+//    gõ "Mã hàng = SKU_CODE trên DSMART16" (mã HIỂN THỊ), trong khi
+//    EntityCode thật của `tonkho_sku` dùng SKU_ID (mã NỘI BỘ) — khác mã
+//    hiển thị với rất nhiều mã hàng.
+// 2. SỬA LẦN 1 đổi sang lọc theo `StkId`/`MaHang` (2 computed column trích
+//    `$.STK_ID`/`$.MaHang` từ Dimensions) — ĐÚNG cho domain
+//    `doanhthu_sku_nganhhang`, NHƯNG `tonkho_sku` KHÔNG CÓ 2 key đó trong
+//    Dimensions — xem `etl/scripts/seedZeroStockSkuSync.js`
+//    (`dimensionColumns: ['MaChiNhanh', 'TenChiNhanh', 'MaHangHienThi',
+//    'TenHang']`) — mã kho nằm ở key `MaChiNhanh`, và domain này KHÔNG có
+//    mã hàng nội bộ riêng, CHỈ có `MaHangHienThi` (mã hiển thị/SKU_CODE —
+//    ĐÚNG NGAY mã admin đã gõ, không cần khớp 2 cột như
+//    `fetchRawDailyRows()` ở trên).
+// ĐANG DÙNG (đúng): lọc `MaChiNhanh IN (...) AND MaHangHienThi IN (...)`,
+// map ngược kết quả về ĐÚNG mã NGƯỜI DÙNG đã gõ qua `candidateToMaHang` —
+// `sumStockForPricingRow()` bên dưới vẫn tra cứu bằng `maHangInternal` =
+// CHÍNH mã người dùng gõ (Targets/Pricing.MaHang), không đổi.
+async function fetchStockMap(dwhPool, diemMapping, maHangList) {
+  if (!maHangList.length) return new Map();
+  const allStkIds = allStkIdsAcrossChain(diemMapping);
+  if (!allStkIds.length) return new Map();
+
+  const candidateToMaHang = new Map();
+  for (const m of maHangList) candidateToMaHang.set(m, m);
+  const candidates = [...candidateToMaHang.keys()];
+  const tomorrow = addDaysISO(new Date().toISOString().slice(0, 10), 1);
+
+  const out = new Map();
+  for (const skuBatch of chunk(candidates, SKU_BATCH_SIZE)) {
+    const request = dwhPool.request();
+    request.input('domain', sql.VarChar(50), STOCK_DOMAIN);
+    request.input('beforeDate', sql.Date, tomorrow);
+    const stkPlaceholders = allStkIds.map((s, i) => { request.input(`stk${i}`, sql.NVarChar(50), s); return `@stk${i}`; });
+    const skuPlaceholders = skuBatch.map((c, i) => { request.input(`sku${i}`, sql.NVarChar(50), c); return `@sku${i}`; });
+    const result = await request.query(`
+      SELECT MaChiNhanh, MaHangHienThi, Value FROM (
+        SELECT
+          MaChiNhanh, MaHangHienThi,
+          CAST(JSON_VALUE(Measures, '$.SoLuongTon') AS DECIMAL(18,4)) AS Value,
+          ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
+        FROM dwh.ReportFacts
+        WHERE Domain = @domain AND EventDate < @beforeDate
+          AND MaChiNhanh IN (${stkPlaceholders.join(',')})
+          AND MaHangHienThi IN (${skuPlaceholders.join(',')})
+      ) t WHERE rn = 1
+    `);
+    for (const row of result.recordset) {
+      const maHang = candidateToMaHang.get(row.MaHangHienThi);
+      if (!maHang) continue;
+      out.set(`${row.MaChiNhanh}_${maHang}`, row.Value);
+    }
+  }
+  return out;
+}
+
+// sumStockForPricingRow — tồn kho CỦA ĐÚNG 1 dòng Pricing (maDiem cụ thể
+// hoặc ALL), cộng dồn mọi STK_ID hiện tại thuộc phạm vi đó. Trả `null`
+// nếu KHÔNG có dòng tồn kho nào (khác 0 THẬT — xem quy ước chung của báo
+// cáo này, "—" = chưa có dữ liệu).
+function sumStockForPricingRow(stockMap, diemMapping, maDiem, maHangInternal) {
+  const stkIds = stkIdsForMaDiem(diemMapping, maDiem);
+  let found = false, sum = 0;
+  for (const stkId of stkIds) {
+    const val = stockMap.get(`${stkId}_${maHangInternal}`);
+    if (val !== undefined && val !== null) { found = true; sum += val; }
+  }
+  return found ? sum : null;
+}
+
+// computeSanLuongBanDenNgayKM — "Sản lượng bán đến ngày khuyến mại" (xem
+// công thức xác nhận 14/12/2026 ở đầu file): SL bán tự nhiên MỖI NGÀY
+// (= soLuongTB15Ngay ÷ TOP_DAYS_COUNT, quy TB15Ngày — vốn là TỔNG 15
+// ngày — về đúng 1 ngày) × số ngày còn lại từ `baseDate` (ngày lấy báo
+// cáo) tới `startDate` (ngày bắt đầu chiến dịch = "ngày khuyến mại") —
+// ĐÃ QUA startDate (âm) -> 0 ngày còn lại (không lùi).
+function computeSanLuongBanDenNgayKM(soLuongTB15Ngay, baseDate, startDate) {
+  if (soLuongTB15Ngay === null || soLuongTB15Ngay === undefined) return null;
+  const daysRemaining = Math.max(0, diffDaysISO(startDate, baseDate));
+  return (soLuongTB15Ngay / TOP_DAYS_COUNT) * daysRemaining;
+}
+
+// resolveOrderBaseline — "nền" dùng cho computeSoLuongDuKienDatHang() bên
+// dưới: CHÍNH "TB 15 ngày cao nhất" của dòng đó nếu CÓ lịch sử bán; mã
+// hàng CHƯA CÓ lịch sử bán (null — xem topDaysAverage()) thì LẤY TRUNG
+// BÌNH "TB 15 ngày cao nhất" của CÁC DÒNG KHÁC CÓ lịch sử trong CÙNG lượt
+// chạy báo cáo (TOÀN CHUỖI/chiến dịch) rồi NHÂN ×1.5 làm nền TẠM — người
+// dùng xác nhận 14/12/2026: "nhân TB15 cao nhất lên ×1.5 khi TB15=0
+// trước khi trừ" — 1.5 × CHÍNH giá trị null/0 của dòng đó không tạo ra
+// số có ý nghĩa, nên "giá trị nhân lên" ở đây là nền THAM KHẢO lấy từ
+// CÁC MÃ HÀNG KHÁC (đúng như phương án đã đề xuất và được chọn), KHÔNG
+// phải tự nhân số 0 của chính nó. `knownCaoNhatValues` = mảng
+// soLuongTB15NgayCaoNhat của MỌI dòng khác trong CÙNG lượt chạy (bỏ
+// null) — truyền từ lib/forecastPostRunner.js (nơi lặp qua toàn bộ
+// Pricing, core.js không tự biết "các dòng khác"). KHÔNG dòng nào trong
+// CẢ sheet có lịch sử (hiếm — campaign toàn hàng mới) -> vẫn trả `null`
+// (không có cách nào ước lượng).
+function resolveOrderBaseline(soLuongTB15NgayCaoNhat, knownCaoNhatValues) {
+  if (soLuongTB15NgayCaoNhat !== null && soLuongTB15NgayCaoNhat !== undefined) return soLuongTB15NgayCaoNhat;
+  if (!knownCaoNhatValues || !knownCaoNhatValues.length) return null;
+  const avg = knownCaoNhatValues.reduce((sum, v) => sum + v, 0) / knownCaoNhatValues.length;
+  return avg * 1.5;
+}
+
+// computeSoLuongDuKienDatHang — "Số lượng dự kiến phải đặt hàng trước
+// ngày khuyến mại" (xem công thức xác nhận 14/12/2026 ở đầu file):
+// nền (xem resolveOrderBaseline() ở trên) − (Tồn kho TODAY − Sản lượng
+// bán đến ngày KM), tối thiểu 0 (âm -> không cần đặt thêm). Mã hàng
+// CHƯA CÓ lịch sử bán -> "Sản lượng bán đến ngày KM" coi là 0 (không có
+// mức bán tự nhiên nào để chiếu trước khi KM bắt đầu) — xử lý ở
+// lib/forecastPostRunner.js, hàm này CHỈ thuần trừ 3 số đã resolve sẵn.
+function computeSoLuongDuKienDatHang(nen, tonKhoToday, sanLuongBanDenNgayKM) {
+  if (nen === null || nen === undefined) return null;
+  if (tonKhoToday === null || tonKhoToday === undefined) return null;
+  if (sanLuongBanDenNgayKM === null || sanLuongBanDenNgayKM === undefined) return null;
+  return Math.max(0, nen - (tonKhoToday - sanLuongBanDenNgayKM));
+}
+
 module.exports = {
   AVERAGE_LOOKBACK_DAYS, TOP_DAYS_COUNT, ALL_STORES_SENTINEL,
-  addDaysISO, toISODate,
+  addDaysISO, toISODate, diffDaysISO,
   loadCampaign, listCampaigns,
   loadTargets, matchesScope, matchesMaDiemFilter, loadPricing,
   fetchRawDailyRows, buildDailySeriesByMaHang,
   topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
-  loadDiemStkMapping, buildStkIdLookup
+  loadDiemStkMapping, buildStkIdLookup,
+  fetchStockMap, sumStockForPricingRow,
+  computeSanLuongBanDenNgayKM, resolveOrderBaseline, computeSoLuongDuKienDatHang
 };

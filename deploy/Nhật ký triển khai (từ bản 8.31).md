@@ -14,6 +14,45 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.85 — Forecast Post: đổi "Chỉ tiêu" sang Giá/KM/Scheme theo mã hàng + 3 cột Tồn kho/Đặt hàng
+
+**Bối cảnh**: xem VERSION.md mục 12.85. CÓ đổi schema CSDL (thêm cột
+MỚI, NULLABLE vào `dwh.ForecastPostTargets`) — PHẢI chạy schema TRƯỚC khi
+`git pull`/restart, đúng quy tắc thứ tự bắt buộc (xem sự cố bản 12.25 ở
+đầu file này) — dù cột mới là NULLABLE (ít rủi ro hơn 12.25), vẫn làm
+đúng thứ tự để code mới không đọc nhầm cột chưa tồn tại.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` (idempotent — chỉ thêm 6
+   cột `GiaBan/GiaKM/SchemeKM/MaHangTangKem/Hot/DonViSanPham` vào
+   `dwh.ForecastPostTargets` nếu CHƯA có, bỏ qua nếu đã chạy rồi).
+2. `git pull origin main`.
+3. `cd etl-admin && npm run build` (trang "Chiến dịch Forecast Post" đổi
+   cột bảng Chỉ tiêu).
+4. `cd rp-user && npm run build` (không bắt buộc — bảng DataTable render
+   theo cấu hình chung, nhưng build lại cho chắc, khớp quy ước thường
+   làm khi đổi cột báo cáo).
+5. `pm2 restart hcrc-etl hcrc-rp-server`.
+
+**Lưu ý dữ liệu cũ**: các chiến dịch Forecast Post đã nhập Chỉ tiêu
+TRƯỚC bản 12.85 (SL/Doanh số/Lợi nhuận dự kiến) KHÔNG tự chuyển đổi sang
+6 cột mới — 3 cột cũ vẫn còn nguyên trong CSDL (không xoá) nhưng KHÔNG
+còn hiển thị/nhập được qua UI mới. Admin cần tải lại mẫu Excel "Ma hang"
+MỚI và nhập lại Giá bán/Giá KM/Scheme KM/Mã hàng tặng kèm/HOT/Đơn vị sản
+phẩm cho các chiến dịch đang chạy.
+
+**Kiểm tra sau deploy**: vào etl-admin → "Chiến dịch Forecast Post" →
+mở 1 chiến dịch → tab "Chỉ tiêu (Ma hang)" → PHẢI thấy cột Giá bán/Giá
+KM/Scheme KM/Mã hàng tặng kèm/HOT/Đơn vị sản phẩm (không còn SL/Doanh
+số/Lợi nhuận dự kiến). Tải mẫu Excel mới, điền thử 1 dòng, upload lại —
+PHẢI lưu đúng. Mở báo cáo "Forecast Post" trên rp-user, sheet "Chi tiết
+theo siêu thị" — PHẢI thấy thêm 3 cột cuối "Tồn kho ngày TODAY"/"Sản
+lượng bán đến ngày khuyến mại"/"Số lượng dự kiến phải đặt hàng trước
+ngày khuyến mại" có số liệu (không phải toàn bộ "—" — nếu TOÀN BỘ "—" ở
+cột Tồn kho dù chắc chắn có tồn kho thật, báo lại ngay).
+
+---
+
 ## 12.84 — Top 200 Sale: ngưỡng "tối thiểu N siêu thị" tự điều chỉnh được
 
 **Bối cảnh**: xem VERSION.md mục 12.84. KHÔNG đổi schema CSDL — chỉ đổi

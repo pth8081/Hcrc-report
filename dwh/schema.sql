@@ -1019,3 +1019,30 @@ BEGIN
     CREATE INDEX IX_ForecastPostPricing_Campaign ON dwh.ForecastPostPricing (CampaignId);
 END
 GO
+
+-- dwh.ForecastPostTargets — thêm 6 cột "Chỉ tiêu" CẤP MÃ HÀNG (bản 12.85,
+-- theo yêu cầu người dùng 14/12/2026 — file mẫu "Demo-Forecast-Post-2-sheet"
+-- bỏ hẳn 3 cột SL/Doanh số/Lợi nhuận dự kiến (ước lượng tay, đã thay bằng
+-- 2 cột TB 15 ngày/TB 15 ngày cao nhất tự tính từ bản 12.77) — thay bằng
+-- Giá bán/Giá KM/Scheme KM/Mã hàng tặng kèm/HOT/Đơn vị sản phẩm, mirror Y
+-- HỆT 4 cột đã có ở dwh.ForecastPostPricing (Giá bán/Giá KM/Scheme KM/Mã
+-- hàng tặng kèm) NHƯNG ở CẤP MÃ HÀNG (không theo từng siêu thị — người
+-- dùng xác nhận "nhập tay THÊM, riêng 1 bộ cho CHỈ 1 Mã hàng, không theo
+-- siêu thị") — admin nhập ĐỘC LẬP với Pricing (2 bảng, 2 bộ giá trị RIÊNG,
+-- không đồng bộ/copy qua lại tự động). %KM KHÔNG lưu cột riêng — tính lại
+-- từ GiaBan/GiaKM giống hệt dwh.ForecastPostPricing (xem
+-- lib/forecastPostRunner.js:pctOrNull()).
+IF COL_LENGTH('dwh.ForecastPostTargets', 'GiaBan') IS NULL
+BEGIN
+    ALTER TABLE dwh.ForecastPostTargets ADD
+        GiaBan         DECIMAL(18,2) NULL,
+        GiaKM          DECIMAL(18,2) NULL,
+        SchemeKM       NVARCHAR(500) NULL,
+        MaHangTangKem  NVARCHAR(50)  NULL,
+        -- Hot (cờ "mặt hàng HOT") — NOT NULL DEFAULT 0 để dòng Targets ĐÃ
+        -- NHẬP từ trước bản 12.85 (chưa có cột này) tự hiểu là "không HOT"
+        -- thay vì NULL mơ hồ (checkbox trên etl-admin cần giá trị rõ ràng).
+        Hot            BIT           NOT NULL DEFAULT 0,
+        DonViSanPham   NVARCHAR(50)  NULL;
+END
+GO

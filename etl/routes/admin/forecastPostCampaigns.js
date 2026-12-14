@@ -252,7 +252,7 @@ router.get('/:id/export', async (req, res, next) => {
     if (!campaign.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
     const [targetResult, pricingResult] = await Promise.all([
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
-        SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach
+        SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham
         FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
       `),
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
@@ -263,7 +263,8 @@ router.get('/:id/export', async (req, res, next) => {
     const buffer = await buildForecastPostExport(
       targetResult.recordset.map(r => ({
         maHang: r.MaHang, skuName: r.SkuName, maDiemApDung: r.MaDiemApDung, maDiemLoaiTru: r.MaDiemLoaiTru,
-        soLuongKeHoach: r.SoLuongKeHoach, doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach
+        giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem,
+        hot: !!r.Hot, donViSanPham: r.DonViSanPham
       })),
       pricingResult.recordset.map(r => ({
         maDiem: r.MaDiem, maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem
@@ -365,13 +366,14 @@ router.get('/:id/targets', async (req, res, next) => {
   try {
     const pool = await getPool(POOL);
     const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-      SELECT Id, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, ImportedAt, ImportedBy
+      SELECT Id, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedAt, ImportedBy
       FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
     `);
     res.json(result.recordset.map(r => ({
       id: r.Id, maHang: r.MaHang, skuName: r.SkuName,
       maDiemApDung: r.MaDiemApDung, maDiemLoaiTru: r.MaDiemLoaiTru,
-      soLuongKeHoach: r.SoLuongKeHoach, doanhThuKeHoach: r.DoanhThuKeHoach, loiNhuanKeHoach: r.LoiNhuanKeHoach,
+      giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem,
+      hot: !!r.Hot, donViSanPham: r.DonViSanPham,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
     })));
   } catch (err) { next(err); }

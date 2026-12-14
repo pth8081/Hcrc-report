@@ -5,13 +5,18 @@
 // 2 file mẫu thành 1 file cho tiện, điểm chung là mã hàng với các điểm
 // siêu thị áp dụng") có 2 sheet:
 //   1. "Ma hang" — Chỉ tiêu Mã hàng, dùng cho BÁO CÁO FORECAST POST sheet
-//      "Ma hang" (SL/Doanh số/Lợi nhuận dự kiến bán, theo phạm vi siêu thị
-//      áp dụng/loại trừ) — báo cáo TỰ đối chiếu với số liệu THỰC TẾ lấy từ
-//      dữ liệu bán hàng đã đồng bộ (domain `doanhthu_sku_nganhhang`).
+//      "Ma hang" — Giá bán/Giá KM/Scheme KM/Mã hàng tặng kèm/HOT/Đơn vị
+//      sản phẩm CẤP CẢ CHIẾN DỊCH (không theo từng siêu thị, KHÁC hẳn
+//      sheet "Chi tiet sieu thi" bên dưới — bản 12.85, THAY HẲN 3 cột
+//      SL/Doanh số/Lợi nhuận DỰ KIẾN cũ, nay đã có TB 15 ngày/TB 15 ngày
+//      cao nhất tự tính từ bản 12.77), theo phạm vi siêu thị áp dụng/loại
+//      trừ — báo cáo TỰ đối chiếu với số liệu THỰC TẾ lấy từ dữ liệu bán
+//      hàng đã đồng bộ (domain `doanhthu_sku_nganhhang`).
 //   2. "Chi tiet sieu thi" — Giá/Scheme KM, dùng cho BÁO CÁO FORECAST POST
 //      sheet "Chi tiết theo siêu thị" (Giá bán/Giá KM/Scheme KM/Mã hàng
 //      tặng kèm theo từng Mã ST — nhập tay TRƯỚC khi IT cài khuyến mãi
-//      thật lên DSMART16).
+//      thật lên DSMART16 — ĐỘC LẬP với bộ Giá/Scheme ở sheet "Ma hang",
+//      không tự đồng bộ 2 chiều).
 // VẪN 2 BẢNG ĐÍCH RIÊNG (dwh.ForecastPostTargets/Pricing, xem
 // etl/lib/forecastPostImport.js) — chỉ gộp FILE NHẬP/TEMPLATE/XUẤT, KHÔNG
 // gộp dữ liệu/bảng xem (2 DataTable riêng bên dưới vẫn tách biệt, mỗi cái
@@ -140,12 +145,14 @@ export default function ForecastPostCampaignsPage() {
         ứng với 1 kỳ bán hàng (vd "HOT KỲ 2", 15-31/12). Nhập <strong>1 FILE GỘP</strong>, 2 sheet:
       </p>
       <ol>
-        <li><strong>Sheet "Ma hang"</strong> — Chỉ tiêu Mã hàng: SL/Doanh số/Lợi nhuận DỰ KIẾN do
-          merchandising tự ước lượng theo kinh nghiệm (có tham khảo số bán trung bình 15 ngày gần
-          nhất), theo phạm vi siêu thị áp dụng/loại trừ.</li>
+        <li><strong>Sheet "Ma hang"</strong> — Chỉ tiêu Mã hàng: Giá bán/Giá KM/Scheme KM/Mã hàng
+          tặng kèm/HOT/Đơn vị sản phẩm CẤP CẢ CHIẾN DỊCH (1 bộ duy nhất cho mỗi mã hàng, KHÔNG theo
+          từng siêu thị), theo phạm vi siêu thị áp dụng/loại trừ — báo cáo tự đối chiếu với TB 15
+          ngày/TB 15 ngày cao nhất tính từ số liệu bán hàng thật.</li>
         <li><strong>Sheet "Chi tiet sieu thi"</strong> — Giá/Scheme KM: Giá bán/Giá KM/Scheme KM nhập
           tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch, KHÔNG đọc ngược
-          từ DSMART16).</li>
+          từ DSMART16) — THEO TỪNG SIÊU THỊ, ĐỘC LẬP với bộ Giá/Scheme ở sheet "Ma hang" bên trên
+          (2 bộ giá trị riêng, không tự đồng bộ 2 chiều).</li>
       </ol>
       <p className="form-hint">
         Chỉ cần sửa/điền 1 trong 2 sheet mỗi lượt vẫn nhập được bình thường — sheet còn lại để
@@ -426,9 +433,12 @@ function TargetsPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
           { key: 'skuName', label: 'Tên hàng' },
           { key: 'maDiemApDung', label: 'Mã điểm áp dụng' },
           { key: 'maDiemLoaiTru', label: 'Mã điểm loại trừ', render: (r) => r.maDiemLoaiTru || '—' },
-          { key: 'soLuongKeHoach', label: 'SL dự kiến bán' },
-          { key: 'doanhThuKeHoach', label: 'Doanh số dự kiến' },
-          { key: 'loiNhuanKeHoach', label: 'Lợi nhuận dự kiến' },
+          { key: 'giaBan', label: 'Giá bán' },
+          { key: 'giaKM', label: 'Giá KM' },
+          { key: 'schemeKM', label: 'Scheme KM' },
+          { key: 'maHangTangKem', label: 'Mã hàng tặng kèm', render: (r) => r.maHangTangKem || '—' },
+          { key: 'hot', label: 'HOT', render: (r) => (r.hot ? 'x' : '—') },
+          { key: 'donViSanPham', label: 'Đơn vị sản phẩm', render: (r) => r.donViSanPham || '—' },
           {
             key: 'actions', label: '', render: (r) => (
               isActive ? (
