@@ -29,10 +29,18 @@ code) — ô ở mỗi cột siêu thị là **TỒN KHO hiện tại** của đ
   hàng" khi thực ra chỉ là chưa từng bán/nhập mặt hàng đó ở siêu thị này).
 
 **Điều kiện loại khỏi Top 200 (áp dụng cho CẢ 2 sheet)**: Mã hàng chỉ **CÓ
-BÁN (SL>0)** ở **DƯỚI 8 siêu thị** trong khoảng ngày đang lọc thì bị LOẠI,
+BÁN (SL>0)** ở **DƯỚI N siêu thị** trong khoảng ngày đang lọc thì bị LOẠI,
 dù tổng doanh thu/SL cộng dồn có cao đến đâu — tránh 1 Mã hàng chỉ bán tập
 trung ở vài siêu thị (vd 1 chương trình riêng/1 đơn hàng lớn bất thường)
-giả vờ là "bán chạy toàn chuỗi".
+giả vờ là "bán chạy toàn chuỗi". **N mặc định = 8, TỰ ĐIỀU CHỈNH được**
+qua ô lọc **"Mã hàng phải bán ở tối thiểu bao nhiêu siêu thị..."** (bản
+12.84, theo yêu cầu người dùng) — để trống = 8; nhập 5/4/3/2... để hạ
+ngưỡng (hữu ích khi xem dữ liệu CHỈ 1 NGÀY — nhiều mã hàng chưa kịp bán
+đủ 8 siêu thị trong 1 ngày); nhập **0** = tắt hẳn điều kiện này (không loại mã hàng nào vì "bán ở quá
+ít siêu thị" nữa — mã hàng chỉ có SL≤0 ở MỌI siêu thị, vd hàng toàn bị
+trả lại, vẫn không lọt Top 200 vì xếp hạng cuối theo doanh thu/SL). Ngưỡng ĐANG ÁP DỤNG LUÔN
+hiện trong dòng tiêu đề (web lẫn Excel/PDF) — vd "...— Tối thiểu 8 siêu
+thị có bán" — người xem biết ngay không cần hỏi lại.
 
 **Cột siêu thị lấy theo Mã Điểm (etl.DiemStkMapping), KHÔNG theo STK_ID
 thô** — theo đúng quy định CLAUDE.md ("Tên hiển thị PHẢI lấy từ đúng bảng
@@ -49,8 +57,8 @@ tăng dần.
 
 **Bộ lọc khoảng ngày** (Khoảng ngày — từ/đến) **mặc định hôm nay** nếu
 không chọn gì — ảnh hưởng tới: (a) tổng doanh thu/SL dùng để xếp hạng Top
-200, (b) điều kiện "≥ 8 siêu thị có bán". KHÔNG ảnh hưởng tới cột tồn kho
-(luôn là tồn kho hiện tại, bất kể khoảng ngày đang lọc).
+200, (b) điều kiện "≥ N siêu thị có bán" ở trên. KHÔNG ảnh hưởng tới cột
+tồn kho (luôn là tồn kho hiện tại, bất kể khoảng ngày đang lọc).
 
 ## 2. Nguồn dữ liệu
 
@@ -100,7 +108,11 @@ schema").
    liệu đã có).
 3. `cd rp-server && node scripts/seedTop200SaleReport.js` — tạo báo cáo
    `bc-top-200-sale` vào menu "Vận hành" (đổi menu: truyền tham số, vd
-   `node scripts/seedTop200SaleReport.js reports-mkt`).
+   `node scripts/seedTop200SaleReport.js reports-mkt`). **Từ bản 12.84**
+   (thêm bộ lọc "Mã hàng phải bán ở tối thiểu bao nhiêu siêu thị...") —
+   script này tự UPDATE `DefinitionJson` nếu báo cáo đã tồn tại, KHÔNG cần
+   đổi schema CSDL thêm — chỉ cần chạy lại bước này + bước 4 (`pm2
+   restart`), bỏ qua bước 2 (CHECK constraint đã đủ từ bản 12.81).
 4. `pm2 restart hcrc-rp-server`.
 5. Build lại `rp-user` (`npm run build`, hoặc quy trình deploy frontend đã
    có) rồi deploy — cơ chế tô đỏ `highlightNonPositive` nằm trong
@@ -124,6 +136,12 @@ schema").
 4. Lấy 1 dòng có ô tồn kho ≤ 0 — xác nhận ô đó NỀN ĐỎ/chữ trắng trên CẢ web
    lẫn file Excel/PDF xuất ra.
 5. Đối chiếu 1-2 Mã hàng bán rất nhiều nhưng CHỈ tập trung ở vài siêu thị
-   (ít hơn 8) — xác nhận KHÔNG xuất hiện trong cả 2 sheet.
+   (ít hơn 8) — xác nhận KHÔNG xuất hiện trong cả 2 sheet khi để ngưỡng
+   mặc định.
 6. Bấm "Xuất Excel gộp nhiều sheet" — xác nhận ra đúng 1 file `.xlsx` có
    cả 2 sheet, mỗi sheet có tiêu đề + khoảng ngày riêng ở dòng đầu.
+7. (Bản 12.84) Để trống ô "Mã hàng phải bán ở tối thiểu bao nhiêu siêu
+   thị..." — tiêu đề phải hiện thêm "— Tối thiểu 8 siêu thị có bán". Nhập
+   `2` vào ô đó rồi bấm "Lọc" — tiêu đề đổi thành "...— Tối thiểu 2 siêu
+   thị có bán" và số dòng (nếu trước đó "Không có dữ liệu") phải xuất hiện
+   nhiều hơn — xác nhận đúng ngưỡng đã áp dụng.

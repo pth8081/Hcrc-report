@@ -42,7 +42,14 @@ const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const STOCK_DOMAIN = 'tonkho_sku';
 const TOP_N = 200;
-const MIN_STORES_WITH_SALE = 8;
+// DEFAULT_MIN_STORES_WITH_SALE (bản 12.84, theo yêu cầu người dùng
+// 14/12/2026 — sau khi báo cáo lên production ra "Không có dữ liệu",
+// không rõ ngay 8 có phải nguyên nhân không) — ĐỔI từ hằng số CỐ ĐỊNH
+// sang GIÁ TRỊ MẶC ĐỊNH, cho phép người dùng tự hạ xuống qua bộ lọc
+// `soSieuThiToiThieu` (xem resolveMinStores() bên dưới, FILTERS ở
+// scripts/seedTop200SaleReport.js) để tự kiểm tra/đối chiếu ngay trên
+// web, không phải nhờ sửa code mỗi lần muốn thử ngưỡng khác.
+const DEFAULT_MIN_STORES_WITH_SALE = 8;
 // displayTitle dùng CHUNG cho cả 2 sheet — KHÔNG kèm tên sheet (xem
 // runTop200SaleSheet() bên dưới) — PHẢI khớp đúng TITLE ở
 // scripts/seedTop200SaleReport.js (không import được, 2 file KHÔNG require
@@ -58,8 +65,12 @@ function formatDateVN(iso) {
   return `${d}/${m}/${y}`;
 }
 
-function buildPeriodLabel(from, to) {
-  return from === to ? `Dữ liệu ngày ${formatDateVN(from)}` : `Dữ liệu từ ${formatDateVN(from)} đến ${formatDateVN(to)}`;
+function buildPeriodLabel(from, to, minStores) {
+  const base = from === to ? `Dữ liệu ngày ${formatDateVN(from)}` : `Dữ liệu từ ${formatDateVN(from)} đến ${formatDateVN(to)}`;
+  // Ghi rõ NGAY trong tiêu đề (web lẫn Excel/PDF) ngưỡng ĐANG ÁP DỤNG —
+  // người xem biết ngay đang xem Top 200 với điều kiện "tối thiểu X siêu
+  // thị", không phải đoán/hỏi lại, nhất là khi X khác mặc định 8.
+  return `${base} — Tối thiểu ${minStores} siêu thị có bán`;
 }
 
 async function resolvePool() {
@@ -168,8 +179,23 @@ function buildChainTotals(salesRows, stkIdToDiem) {
   return bySku;
 }
 
-function rankTop(bySku, sortKey) {
-  const eligible = [...bySku.entries()].filter(([, v]) => v.storesWithSale.size >= MIN_STORES_WITH_SALE);
+// resolveMinStores() — đọc filterValues.soSieuThiToiThieu (ô nhập số tự
+// do, type 'numberMin' — xem FilterForm.jsx), BỎ TRỐNG/NHẬP SAI (không
+// phải số, hoặc số ÂM) -> dùng mặc định DEFAULT_MIN_STORES_WITH_SALE (8).
+// CHO PHÉP 0 (= không lọc gì theo số siêu thị, mọi mã hàng có SL>0 ở ÍT
+// NHẤT 1 siêu thị đều coi là đạt) — hữu ích để đối chiếu xem đúng là
+// ngưỡng gây ra "Không có dữ liệu" hay do nguyên nhân khác.
+function resolveMinStores(filterValues) {
+  const raw = filterValues && filterValues.soSieuThiToiThieu;
+  if (raw === '' || raw === null || raw === undefined) return DEFAULT_MIN_STORES_WITH_SALE;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return DEFAULT_MIN_STORES_WITH_SALE;
+  return Math.floor(n);
+}
+
+function rankTop(bySku, sortKey, minStores) {
+  const threshold = Number.isFinite(minStores) ? minStores : DEFAULT_MIN_STORES_WITH_SALE;
+  const eligible = [...bySku.entries()].filter(([, v]) => v.storesWithSale.size >= threshold);
   eligible.sort((a, b) => (b[1][sortKey] - a[1][sortKey]) || a[0].localeCompare(b[0]));
   return eligible.slice(0, TOP_N);
 }
@@ -235,6 +261,7 @@ function buildRows(rankedList, activeStores, stockMap) {
 
 async function runTop200SaleSheet(definition, filterValues, pagination, sortKey) {
   const { from, to } = resolveRequestedRange(filterValues || {});
+  const minStores = resolveMinStores(filterValues || {});
   const pool = await resolvePool();
   const [activeStores, salesRows] = await Promise.all([
     buildActiveStores(),
@@ -242,7 +269,7 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey)
   ]);
   const stkIdToDiem = buildStkIdToDiemLookup(activeStores);
   const bySku = buildChainTotals(salesRows, stkIdToDiem);
-  const ranked = rankTop(bySku, sortKey);
+  const ranked = rankTop(bySku, sortKey, minStores);
   const neededMaHangInternal = new Set(ranked.map(([, v]) => v.maHangInternal).filter(Boolean));
   const stockMap = await fetchStockMap(pool, activeStores, neededMaHangInternal);
 
@@ -261,7 +288,7 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey)
     rows: cappedRows,
     warnings,
     displayTitle: TITLE,
-    periodLabel: buildPeriodLabel(from, to)
+    periodLabel: buildPeriodLabel(from, to, minStores)
   };
 }
 
@@ -290,5 +317,5 @@ module.exports = {
   runTop200SaleReport, TOP200_SALE_SHEET_OPTIONS, TOP200_SALE_SHEET_RUNNERS, TOP200_SALE_DEFAULT_SHEET,
   runTop200SaleByRevenue, runTop200SaleByQty,
   // exports phục vụ test thủ công/kịch bản đối chiếu — KHÔNG dùng ở nơi khác.
-  buildActiveStores, buildStkIdToDiemLookup, buildChainTotals, rankTop
+  buildActiveStores, buildStkIdToDiemLookup, buildChainTotals, rankTop, resolveMinStores
 };

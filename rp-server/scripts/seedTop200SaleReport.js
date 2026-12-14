@@ -24,6 +24,17 @@ const FILTERS = [
   {
     field: 'sheet', type: 'select', label: 'Chọn sheet', default: TOP200_SALE_DEFAULT_SHEET,
     options: TOP200_SALE_SHEET_OPTIONS.map(s => ({ value: s.value, label: s.label }))
+  },
+  // soSieuThiToiThieu (bản 12.84, theo yêu cầu người dùng 14/12/2026 — sau
+  // khi báo cáo lên production ra "Không có dữ liệu", nghi ngờ ngưỡng cố
+  // định 8 siêu thị quá chặt cho dữ liệu 1 ngày) — tái dùng type
+  // 'numberMin' có sẵn (ô nhập số tự do, xem FilterForm.jsx — đã dùng cho
+  // báo cáo Tồn kho) thay vì viết thêm type mới. Để TRỐNG -> mặc định 8
+  // (xem lib/top200SaleRunner.js:resolveMinStores(), DEFAULT_MIN_STORES_
+  // WITH_SALE) — người dùng tự hạ xuống 5/4/3/2... để kiểm tra/đối chiếu.
+  {
+    field: 'soSieuThiToiThieu', type: 'numberMin',
+    label: 'Mã hàng phải bán ở tối thiểu bao nhiêu siêu thị mới vào Top 200 (bỏ trống = 8)'
   }
 ];
 
