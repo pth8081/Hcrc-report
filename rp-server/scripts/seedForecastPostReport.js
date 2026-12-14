@@ -22,29 +22,35 @@ const TITLE = 'Báo cáo Forecast Post';
 const DOMAIN = 'forecast_post';
 const FILTERS = [
   { field: 'campaignId', type: 'select', label: 'Chiến dịch Forecast Post', optionsSource: { forecastPostCampaigns: true } },
-  // periodMode — mirror ĐÚNG lib/pushSaleRunner.js:resolveCampaignAndRange()
-  // (xem CLAUDE.md "Cho lấy theo chiến dịch và lấy theo dải ngày như kiểu
-  // push sale" — xác nhận người dùng 12/12/2026).
-  {
-    field: 'periodMode', type: 'select', label: 'Chọn khoảng ngày theo',
-    default: 'custom',
-    options: [
-      { value: 'custom', label: 'Theo dải ngày (tự chọn)' },
-      { value: 'campaign', label: 'Theo chiến dịch (ngày bắt đầu/kết thúc đã khai)' }
-    ]
-  },
-  {
-    field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày áp dụng (kỳ)', monthPicker: true,
-    visibleWhen: { field: 'periodMode', equals: 'custom' }
-  },
+  // eventDate — type: 'date' (1 NGÀY DUY NHẤT, KHÔNG phải dateRange — bản
+  // 12.72, THAY HẲN bộ lọc "periodMode"/"Khoảng ngày áp dụng (kỳ)" cũ,
+  // theo yêu cầu người dùng 14/12/2026: "mặc định báo cáo forecast sẽ là
+  // ngày Today lùi 365 ngày, nếu lấy ngày quá khứ thì cũng tính lùi nên
+  // không cần dải ngày, chỉ cần chọn ngày thôi nhé, không cần tháng áp
+  // dụng nhé vì báo cáo này đặc thù") — mirror mẫu "bỏ trống = hôm nay" đã
+  // dùng ở seedPhuHangCoreReports.js. "Kỳ trước liền kề"/"Kỳ trước nữa"
+  // VÀ 2 cột TB 15 ngày/TB 15 ngày cao nhất đều lùi từ ĐÚNG ngày này — xem
+  // lib/forecastPostRunner.js:resolveCampaignAndBaseDate().
+  { field: 'eventDate', type: 'date', label: 'Ngày lấy báo cáo (bỏ trống = hôm nay)' },
   {
     field: 'sheet', type: 'select', label: 'Chọn sheet', default: FORECAST_POST_DEFAULT_SHEET,
     options: FORECAST_POST_SHEET_OPTIONS.map(s => ({ value: s.value, label: s.label }))
   }
 ];
 
+// RESULT_CACHE_TTL_MS (bản 12.72, theo review độc lập — mirror ĐÚNG mẫu đã
+// dùng ở seedBanBuonChiTietReport.js/seedDoanhThuMtdKeHoachReports.js) —
+// công thức TB 15 ngày/TB 15 ngày cao nhất MỚI lùi AVERAGE_LOOKBACK_DAYS=365
+// ngày (thay vì 90 ngày cũ) để đọc RAW từng ngày (KHÔNG gộp ở tầng SQL —
+// xem fetchRawDailyRows() ở lib/forecastPostCore.js), tăng đáng kể khối
+// lượng dòng đọc mỗi lượt chạy — cache kết quả `/run` 5 phút thay vì 30
+// giây mặc định để giảm số lần phải quét lại 365 ngày khi người dùng bấm
+// lại/đổi sheet liên tục trong cùng 1 lượt xem. Đánh đổi: số liệu có thể
+// "cũ" hơn tối đa 5 phút.
+const RESULT_CACHE_TTL_MS = 5 * 60 * 1000;
+
 function buildDefinition() {
-  return { title: TITLE, domain: DOMAIN, filters: FILTERS };
+  return { title: TITLE, domain: DOMAIN, filters: FILTERS, resultCacheTtlMs: RESULT_CACHE_TTL_MS };
 }
 
 async function upsertReport(pool, menuItemId) {

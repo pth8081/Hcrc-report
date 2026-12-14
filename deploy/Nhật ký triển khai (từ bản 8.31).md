@@ -14,6 +14,36 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.72 — Forecast Post: công thức TB 15 ngày MỚI + bộ lọc "Ngày lấy báo cáo" + nút thu gọn Chỉ tiêu
+
+**Bối cảnh**: xem VERSION.md mục 12.72. KHÔNG đổi schema CSDL nào — chỉ
+sửa code `rp-server` (công thức + bộ lọc Forecast Post) và 2 trang
+etl-admin (nút thu gọn). **LƯU Ý QUAN TRỌNG**: báo cáo `bc-forecast-post`
+đổi HẲN bộ lọc (bỏ "Chọn khoảng ngày theo", thêm "Ngày lấy báo cáo") —
+định nghĩa này lưu trong CSDL (`app.ReportCatalog.DefinitionJson`), PHẢI
+chạy lại script seed để cập nhật, KHÔNG tự đổi chỉ bằng `git pull`.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedForecastPostReport.js` — BẮT BUỘC,
+   cập nhật lại bộ lọc báo cáo `bc-forecast-post` trong CSDL.
+3. `pm2 restart hcrc-rp-server`.
+4. `cd etl-admin && npm install && npm run build` — áp dụng nút thu gọn
+   (`<details>`) ở 2 trang Chỉ tiêu MTD/B2B trong lẻ.
+
+**Kiểm tra sau deploy**:
+1. Mở "Báo cáo Forecast Post" — ô lọc phải còn ĐÚNG 1 "Chiến dịch Forecast
+   Post" + 1 "Ngày lấy báo cáo" (1 ngày, KHÔNG phải khoảng ngày) + "Chọn
+   sheet" — KHÔNG còn ô "Chọn khoảng ngày theo".
+2. Sheet "Chi tiết theo siêu thị" — cột "SL bán"/"Doanh số" đổi số so với
+   trước (công thức mới, quy đổi từ tổng 365 ngày).
+3. etl-admin → "Chỉ tiêu Doanh thu MTD theo kế hoạch"/"Danh sách B2B
+   trong lẻ" — phần hướng dẫn cột Excel giờ nằm trong 1 ô "▸ Hướng dẫn
+   chi tiết... (bấm để xem)" thu gọn mặc định, không còn chiếm hết màn
+   hình.
+
+---
+
 ## 12.71 — Khôi phục CTTV/Horeca/Khách buôn TỰ ĐỘNG (báo cáo MTD theo kế hoạch)
 
 **Bối cảnh**: xem VERSION.md mục 12.71. Chỉ sửa code rp-server + nội dung
