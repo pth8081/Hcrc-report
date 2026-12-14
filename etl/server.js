@@ -254,6 +254,20 @@ app.use('/admin/sales-targets-doanhthu-mtd', createSalesTargetsRouter(
     { key: 'ChiTieuDoanhThu', sample: 2000000000 },
     { key: 'ChiTieuBanLe', sample: 1500000000 },
     { key: 'ChiTieuB2B', sample: 500000000 },
+    // CTTV/Horeca/KhachBuon — KHÔNG CÒN ĐỌC bởi runner (bản mới, xem
+    // bc-doanhthu-mtd-ke-hoach.md mục 2j — 3 chỉ số "Thực đạt — CTTV/
+    // Horeca/Khách buôn" nay TÍNH TỰ ĐỘNG từ domain `banbuon_chitiet`) —
+    // nhưng CỐ Ý GIỮ LẠI ở đây (KHÔNG xoá khỏi targetColumns, review độc
+    // lập phát hiện lỗi thật khi thử xoá): danh sách này dùng CHUNG cho cả
+    // file mẫu tải về LẪN buildGenericExport() xuất lại dữ liệu đã nhập —
+    // xoá khỏi đây làm export() bỏ sót 3 trường này, rồi người dùng
+    // export → sửa 1 ô khác → nhập lại sẽ XOÁ MẤT giá trị CTTV/Horeca/
+    // KhachBuon ĐÃ LƯU trước đó cho dòng đó (MERGE ghi đè NGUYÊN VẸN
+    // TargetsJson theo đúng field có trong file mới — xem
+    // lib/salesTargetsImport.js:MERGE_TARGETS_SQL, chỉ giữ riêng
+    // TrangThai). Người nhập Excel KHÔNG CẦN điền 3 cột này nữa (xem
+    // hướng dẫn ở trang etl-admin) nhưng file mẫu/file xuất vẫn khai đủ
+    // để KHÔNG âm thầm phá dữ liệu cũ của ai đã nhập.
     { key: 'CTTV', sample: 300000000 },
     { key: 'Horeca', sample: 150000000 },
     { key: 'KhachBuon', sample: 50000000 },

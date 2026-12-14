@@ -107,8 +107,12 @@ const PAGE_INFO = {
           BUỘC cả 2 (chỉ tiêu THEO TỪNG siêu thị).</li>
         <li>Cột <code>ChiTieuDoanhThu</code>, <code>ChiTieuBanLe</code>, <code>ChiTieuB2B</code> —
           chỉ tiêu doanh thu Tổng/Bán lẻ/B2B.</li>
-        <li>Cột <code>CTTV</code>, <code>Horeca</code>, <code>KhachBuon</code> (TUỲ CHỌN) —
-          chỉ tiêu 3 kênh con trong B2B.</li>
+        <li>Cột <code>CTTV</code>, <code>Horeca</code>, <code>KhachBuon</code> — KHÔNG CÒN
+          dùng (bản mới) — vẫn nhập được nhưng KHÔNG ảnh hưởng báo cáo,
+          không cần điền nữa. 3 cột "Thực đạt — CTTV/Horeca/Khách buôn"
+          nay TÍNH TỰ ĐỘNG từ <code>dbo.DEALER.CS_LEVEL</code> trên
+          DSMART16 — số sai thì sửa CS_LEVEL của khách hàng đó trên
+          DSMART16, KHÔNG sửa ở đây.</li>
         <li>Cột <code>UocThucHienBanLe</code>, <code>UocThucHienBanBuon</code> (TUỲ CHỌN) —
           ước thực hiện cuối tháng.</li>
       </ul>

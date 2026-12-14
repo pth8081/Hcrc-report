@@ -30,7 +30,7 @@ Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 | Chỉ tiêu | Tổng / Bán lẻ / B2B | Tổng: nhập tay (bắt buộc). Bán lẻ/B2B: nhập tay (TUỲ CHỌN, mới bản 11.52) |
 | Thực đạt (MTD) | Tổng | Tự động — domain `doanhthu_chinhanh` |
 | Thực đạt (MTD) | Bán lẻ / B2B | Tự động — domain `doanhthu_nganhhang` (mới bản 11.52) |
-| Thực đạt (MTD) | CTTV / Horeca / Khách buôn | Nhập tay (TUỲ CHỌN, mới bản 11.52 — KHÔNG có nguồn DSMART16) |
+| Thực đạt (MTD) | CTTV / Horeca / Khách buôn | Tự động — domain `banbuon_chitiet` đã có sẵn, theo `dbo.DEALER.CS_LEVEL` (mục 2j, bản mới — KHÔNG còn nhập tay) |
 | Thực đạt (MTD) | Bill | Tự động — domain `giaodich_chinhanh` (mới bản 11.52) |
 | — | % hoàn thành (= Thực đạt/Chỉ tiêu) | Tính tự động |
 | — | GAP 80% (= Thực đạt − Chỉ tiêu×80%) | Tính tự động (mới bản 11.52) |
@@ -120,9 +120,7 @@ cáo hiện "—" đúng dòng đó, không lỗi):
 | `ChiTieuDoanhThu` | `target.ChiTieuDoanhThu` | Chỉ tiêu TỔNG (đã có từ bản 11.33, BẮT BUỘC nếu muốn có cột "Chỉ tiêu"/% hoàn thành) |
 | `ChiTieuBanLe` | `target.ChiTieuBanLe` | Chỉ tiêu Bán lẻ (TUỲ CHỌN) |
 | `ChiTieuB2B` | `target.ChiTieuB2B` | Chỉ tiêu B2B (TUỲ CHỌN) |
-| `CTTV` | `target.CTTV` | Thực đạt B2B — thành phần "CTTV" (TUỲ CHỌN, người dùng tự ước/tổng hợp mỗi kỳ — KHÔNG có nguồn DSMART16) |
-| `Horeca` | `target.Horeca` | Thực đạt B2B — thành phần "Horeca" (TUỲ CHỌN, cùng lý do trên) |
-| `KhachBuon` | `target.KhachBuon` | Thực đạt B2B — thành phần "Khách buôn" (TUỲ CHỌN, cùng lý do trên) |
+| `CTTV`/`Horeca`/`KhachBuon` | ~~`target.CTTV`/`.Horeca`/`.KhachBuon`~~ | **KHÔNG CÒN ĐƯỢC ĐỌC** (từ bản mới, xem mục 2j) — báo cáo nay TÍNH TỰ ĐỘNG 3 cột này từ domain `banbuon_chitiet`. Vẫn có thể upload (hạ tầng import KHÔNG đổi), nhưng giá trị nhập vào 3 cột này bị BỎ QUA hoàn toàn, không ảnh hưởng báo cáo. |
 | `UocThucHienBanLe` | `target.UocThucHienBanLe` | "Ước thực hiện cuối tháng" — Bán lẻ (TUỲ CHỌN, QLKV tự ước) |
 | `UocThucHienBanBuon` | `target.UocThucHienBanBuon` | "Ước thực hiện cuối tháng" — Bán buôn (TUỲ CHỌN, QLKV tự ước) |
 
@@ -258,8 +256,10 @@ Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
    (siêu thị chưa nhập hiện "—", không phải 0/lỗi).
 5. Sau khi nhập thêm Ước thực hiện cho 1 vài siêu thị — xác nhận ĐÚNG cột
    đó + "GAP vs Ước thực hiện" có số ở ĐÚNG siêu thị vừa nhập, các siêu
-   thị khác vẫn "—". **CTTV/Horeca/Khách buôn TẠM LUÔN "—" dù đã nhập**
-   (xem mục 2g, bản mới) — KHÔNG phải lỗi, đây là thay đổi CÓ CHỦ Ý.
+   thị khác vẫn "—". **CTTV/Horeca/Khách buôn KHÔNG còn liên quan tới việc
+   nhập Excel ở bước này** — 3 cột đó nay TÍNH TỰ ĐỘNG (xem mục 2j, bản
+   mới, VÀ mục kiểm tra 11c bên dưới) — dù có/không nhập CTTV/Horeca/
+   KhachBuon vào Excel, báo cáo vẫn ra số tự động như nhau.
 6. Xác nhận cột "(M-1) Thực hiện"/"% +/-" có số (so với cùng khoảng ngày
    tháng trước) và "(Y-1)" vẫn đúng như trước (không bị đổi do refactor).
 7. Vào "Siêu thị NSO", thêm 1 mã Điểm mới — mở lại báo cáo, xác nhận mã đó
@@ -284,11 +284,18 @@ Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
     cần nhập gì thêm, cùng nguồn tự động `giaodich_chinhanh` như cột
     "Bill" hiện tại) — đặt NGAY SAU "% +/- (M-1)"/"% +/- (Y-1)" của Thực
     đạt, TRƯỚC khối "So sánh sau khi lọc B2B trong lẻ".
-11c. Xác nhận 3 cột "Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn" (bản mới,
-    mục 2g bên dưới) VẪN CÒN HIỂN THỊ ĐỦ trên báo cáo (đúng vị trí/tiêu đề
-    như trước) nhưng LUÔN hiện "—" (TẠM để trống, không còn đọc số nhập
-    tay từ Excel) — dù đã upload file có đủ CTTV/Horeca/KhachBuon cho đúng
-    mã Điểm/kỳ đang xem, 3 cột này vẫn phải ra "—", không phải lỗi.
+11c. Xác nhận 3 cột "Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn" (TỰ ĐỘNG
+    từ bản mới, xem mục 2j bên dưới) ra đúng số — đối chiếu 1 mã Điểm bất
+    kỳ bằng cách mở báo cáo "Bán buôn chi tiết theo khách hàng" (cùng
+    domain gốc `banbuon_chitiet`), bộ lọc "Siêu thị" ở báo cáo đó lọc theo
+    RAW `STK_ID` (KHÔNG phải mã Điểm) — ⚠️ nếu mã Điểm đang kiểm tra có
+    NHIỀU HƠN 1 STK_ID (đổi mã kho qua các kỳ), PHẢI CHỌN ĐỦ TẤT CẢ các
+    dòng STK_ID cùng hiện tên siêu thị đó trong danh sách lọc, chọn thiếu
+    sẽ ra số THẤP HƠN đúng tổng của báo cáo MTD (không phải lỗi, chỉ là
+    lọc chưa đủ). Lọc đúng khoảng ngày MTD đang xem, cộng tay cột "Doanh
+    thu" theo đúng "Cấp khách" (1=Horeca/2=CTTV/3=Khách buôn) — phải khớp
+    đúng 3 cột này. Siêu thị KHÔNG có giao dịch bán buôn nào trong kỳ ra 0
+    (không phải "—").
 11. Xác nhận cột "Thực đạt (MTD) — Bán lẻ"/"— B2B" ở ĐÚNG siêu thị có
     B2B trong lẻ đã TỰ GIẢM/TĂNG tương ứng (so với trước khi có danh sách
     B2B trong lẻ) — Bán lẻ + B2B trong lẻ phải cộng lại = Bán lẻ cũ (chưa
@@ -306,6 +313,11 @@ Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
     đổi kiến trúc bản này (xem phần "Ngưỡng cấu hình được" ở mục 2f).
 
 ## 2g. Bản mới — Thêm "Bill" M-1/Y-1 + tạm để trống CTTV/Horeca/Khách buôn
+
+> ⚠️ Phần "tạm để trống CTTV/Horeca/Khách buôn" ở mục này ĐÃ ĐƯỢC THAY THẾ
+> bởi mục **2j** bên dưới (3 cột này nay TÍNH TỰ ĐỘNG, không còn luôn "—")
+> — mục này GIỮ LẠI nguyên văn làm LỊCH SỬ (lý do từng tắt tính năng), xem
+> 2j để biết hành vi HIỆN TẠI.
 
 **Thêm cột "(M-1) Thực hiện - bill" / "(Y-1) Thực hiện - bill"** (theo yêu
 cầu người dùng, kèm 2 cột "% +/-" tương ứng) — ĐẾM SỐ GIAO DỊCH (không
@@ -414,3 +426,58 @@ sau khi lọc B2B trong lẻ" cho gọn) — theo yêu cầu người dùng, g�
 
 Không cần chạy script/SQL gì thêm — chỉ đổi code tính toán, dùng LẠI đúng
 dữ liệu/domain đã đồng bộ sẵn.
+
+## 2j. Bản mới — Khôi phục CTTV/Horeca/Khách buôn TỰ ĐỘNG (thay nhập tay)
+
+**Bối cảnh**: mục 2g (ở trên) đã TẮT hẳn 3 cột này (luôn "—") vì số nhập
+tay không đáng tin (CTTV+Horeca nhập tay 5,5 tỷ, "Thực đạt — B2B" tính tự
+động chỉ 610 triệu). Người dùng sau đó hỏi "chưa chạy job đồng bộ nào để
+có CTTV/Horeca/Khách buôn" — phát hiện ra 1 nguồn DSMART16 ĐÃ CÓ SẴN,
+ĐANG CHẠY mà trước đây CHƯA ai nối vào báo cáo này: domain
+`banbuon_chitiet` (phục vụ báo cáo "Bán buôn chi tiết theo khách hàng",
+bản 10.81 — xem `bc-ban-buon-chi-tiet.md`/"deploy/VIEW DSMART16 (trung
+tâm)/Thiết lập VIEW Bán buôn chi tiết theo khách hàng (DSMART16 trung
+tâm).sql"), đồng bộ mỗi 15 phút, đã JOIN SẴN `dbo.DEALER.CS_LEVEL` và đã
+XÁC NHẬN khớp đúng số liệu thật (đối chiếu file Excel mẫu, khách hàng
+"Công ty TNHH Maersk").
+
+**Nguồn/công thức**: `rp-server/lib/doanhThuMtdKeHoachRunner.js:
+fetchBanBuonByMaDiem()` — lọc domain `banbuon_chitiet` theo đúng khoảng
+MTD đang xem (CHỈ kỳ hiện tại — không có M-1/Y-1 cho 3 cột này, như trước
+giờ), dịch `STK_ID` sang mã Điểm (CHUNG `stkIdLookup` với "B2B trong lẻ"),
+cộng dồn measure `DoanhThu` (CHƯA gồm VAT, đúng đơn vị "Thực đạt" dùng
+xuyên suốt báo cáo) theo `CapKhach` (= `DEALER.CS_LEVEL`):
+- `CapKhach = 1` → **Horeca**
+- `CapKhach = 2` → **CTTV**
+- `CapKhach = 3` → **Khách buôn**
+
+Mặc định **0** (KHÔNG `null`/"—") khi mã Điểm không có giao dịch bán buôn
+nào trong kỳ — bình thường (siêu thị thuần bán lẻ), giống đúng quy ước đã
+dùng cho "Doanh số B2B trong lẻ".
+
+**⚠️ KHÔNG bắt buộc khớp đúng "Thực đạt (MTD) — B2B"**: 3 cột này đo
+đúng "kênh bán buôn thật" (`STRANS.TRANS_CODE` 211/212, có khách hàng cụ
+thể trên `dbo.DEALER`) — KHÁC HẲN khái niệm "B2B trong lẻ" (đơn hàng BÁN
+LẺ có giá trị vượt ngưỡng, xem mục 2f) đang cộng vào "Thực đạt — B2B".
+Theo đúng xác nhận người dùng: hiển thị ĐỘC LẬP, 2 con số không cần cộng
+khớp nhau.
+
+**Cảnh báo tự động**: nếu có khách bán buôn với `CS_LEVEL` KHÁC 1/2/3
+(hoặc để trống, chưa phân hạng) trong kỳ, báo cáo hiện 1 dòng cảnh báo
+("Có ... đồng doanh thu bán buôn ... CHƯA phân hạng đúng ...") thay vì
+âm thầm bỏ qua số tiền đó — tránh lặp lại đúng lớp lỗi "số liệu không
+đáng tin" đã khiến tính năng này từng bị tắt.
+
+**Trên server ĐÃ CÓ báo cáo "Bán buôn chi tiết theo khách hàng" (bản
+10.81) chạy rồi**: không cần chạy script/SQL/VIEW gì thêm — domain
+`banbuon_chitiet` đã đồng bộ sẵn, chỉ đổi code tính toán của báo cáo này.
+
+⚠️ **Dựng lại trên server HOÀN TOÀN MỚI** (chưa từng có domain
+`banbuon_chitiet`) — PHẢI làm đủ các bước của báo cáo "Bán buôn chi tiết
+theo khách hàng" TRƯỚC (xem `bc-ban-buon-chi-tiet.md` — chạy VIEW
+`dbo.vw_BanBuonChiTiet` trên DSMART16 + `node etl/scripts/
+seedBanBuonChiTietSync.js` tạo job "Bán buôn chi tiết theo khách hàng -
+Live (DSMART16)"), RỒI MỚI deploy bản này — thiếu bước đó, domain
+`banbuon_chitiet` rỗng, CTTV/Horeca/Khách buôn sẽ hiện 0 ở MỌI siêu thị
+mà KHÔNG CÓ cảnh báo nào (0 dòng dữ liệu nguồn = không phát hiện được gì
+bất thường để báo).

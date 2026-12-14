@@ -52,6 +52,44 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.71 — Khôi phục CTTV/Horeca/Khách buôn TỰ ĐỘNG (báo cáo MTD theo kế hoạch)
+
+**Bối cảnh**: 3 cột "Thực đạt (MTD) — CTTV/Horeca/Khách buôn" từng bị tắt
+hẳn (luôn "—") vì số nhập tay qua Excel không đáng tin (1 mã Điểm từng
+lệch 610tr tính tự động vs 5,5 tỷ nhập tay). Người dùng hỏi cần chạy job
+đồng bộ nào để có lại 3 cột này — phát hiện ra 1 nguồn DSMART16 ĐÃ CÓ SẴN
+mà trước đây chưa ai nối vào: domain `banbuon_chitiet` (phục vụ báo cáo
+"Bán buôn chi tiết theo khách hàng", bản 10.81, đã xác nhận khớp đúng số
+liệu thật), JOIN SẴN `dbo.DEALER.CS_LEVEL`.
+
+**Thay đổi**: `rp-server/lib/doanhThuMtdKeHoachRunner.js` nay TÍNH TỰ
+ĐỘNG 3 cột này từ domain đó, group theo `CapKhach` (1=Horeca, 2=CTTV,
+3=Khách buôn), lọc đúng kỳ MTD + siêu thị đang xem — KHÔNG còn đọc từ
+Excel. KHÔNG bắt buộc 3 số này cộng khớp "Thực đạt — B2B" (khái niệm
+khác — kênh bán buôn thật, khác "B2B trong lẻ" theo ngưỡng giá trị đơn
+hàng bán lẻ) — hiển thị độc lập.
+
+**Cảnh báo tự động mới**: nếu có doanh thu bán buôn trong kỳ KHÔNG rơi
+vào cột nào (khách chưa phân hạng đúng CS_LEVEL, STK_ID chưa khai Ánh xạ
+Điểm, hoặc mã Điểm chưa có Thực đạt/Chỉ tiêu nào trong kỳ) — báo RÕ số
+tiền + lý do, tránh lặp lại lớp lỗi "số liệu không đáng tin" đã khiến
+tính năng này từng bị tắt.
+
+**Review độc lập (`/code-review`, high effort, nhiều vòng)** — phát hiện
+và sửa nhiều lỗi thật trong lúc làm, đáng chú ý nhất: (1) tài liệu/trang
+etl-admin/script seed còn nói 3 cột này "tạm để trống"/"cần nhập Excel",
+đã cập nhật đồng bộ; (2) xoá nhầm CTTV/Horeca/KhachBuon khỏi
+`targetColumns` (etl/server.js) suýt làm mất dữ liệu cũ khi export→sửa
+cột khác→nhập lại (MERGE ghi đè nguyên khối) — đã hoàn tác, giữ nguyên
+cột trong file mẫu/xuất; (3) dùng nhầm `aggregateDailyRowsByEntity()` (gộp
+CapKhach CẢ KỲ thành 1 giá trị) cho 1 dimension CÓ THỂ đổi giữa kỳ
+(CS_LEVEL sửa giữa tháng) — viết lại tự khử trùng + cộng dồn ĐÚNG theo
+CapKhach của TỪNG NGÀY; (4) cảnh báo gộp 2 nguyên nhân bằng cách CỘNG
+TRƯỚC rồi mới so 0 — 1 bên dương có thể TRIỆT TIÊU 1 bên âm, mất cảnh báo
+dù cả 2 vấn đề đều có thật — sửa thành kiểm tra từng bên riêng; (5) thêm
+`resultCacheTtlMs` 5 phút (mirror domain `banbuon_chitiet` đã có) tránh
+query lại domain nặng này quá thường xuyên.
+
 ## 12.70 — Sửa lỗi THẬT trên production: thiếu GRANT cho bảng Forecast Post + chuyển báo cáo chậm/giật
 
 **Lỗi thật #1 — trang "Chiến dịch Forecast Post" báo "Lỗi máy chủ"**:
