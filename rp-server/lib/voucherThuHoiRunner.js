@@ -191,10 +191,25 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
   // trên TOÀN BỘ `rows` (TRƯỚC khi applyDisplayCap() cắt hiển thị web),
   // KHÔNG phải chỉ phần hiện ra — mirror đúng appendGrandTotal() ở
   // lib/purchaseOrderRunner.js (cùng lý do: "Tổng cộng" sai nếu chỉ cộng
-  // vài trăm dòng đầu). Đặt TRƯỚC assignSttIfPresent() — hàm đó tự để
-  // trống STT cho dòng __isSubtotal, không đánh số nhầm dòng Tổng.
-  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
-  if (rows.length) {
+  // vài trăm dòng đầu).
+  //
+  // PHẢI tính `loaiRows`/`tongGiaTri`/số lượng NGAY TẠI ĐÂY, TRƯỚC khi gọi
+  // applyDisplayCap() (bản 12.76, SỬA LỖI THẬT người dùng phát hiện — "Tổng
+  // cộng" ra số gấp đôi) — applyDisplayCap() (lib/reportCellFormat.js) trả
+  // về CHÍNH `rows` làm `cappedRows` (CÙNG 1 object, không copy) khi KHÔNG
+  // cần cắt hiển thị (vd lúc xuất Excel/PDF, không giới hạn trang) — lúc đó
+  // `cappedRows.push(...loaiRows)`/`cappedRows.push({Tổng cộng...})` ở DƯỚI
+  // (nếu đặt SAU applyDisplayCap như cũ) VÔ TÌNH mutate LUÔN mảng `rows`
+  // gốc, khiến `rows.length`/`sumNumericField(rows, 'giaTri')` tính SAU đó
+  // cộng nhầm CẢ chính các dòng "Loại"/"Tổng cộng" vừa push vào — ra số
+  // gấp đôi đúng số thật (46 voucher/11.900.000đ → báo "49 voucher"/
+  // "23.800.000đ", lệch đúng bằng tổng 3 dòng "Loại" cộng thêm 1 lần nữa).
+  // Tính xong rồi MỚI gọi applyDisplayCap() — thứ tự gọi khi đó không còn
+  // ảnh hưởng gì tới các giá trị ĐÃ chốt.
+  let loaiRows = [];
+  let tongGiaTri = 0;
+  const rowCountForTotal = rows.length;
+  if (rowCountForTotal) {
     // Tóm tắt theo loại voucher (bản 12.9, theo yêu cầu người dùng —
     // "đếm số lượng từng loại voucher là bao nhiêu" — xác nhận "loại" =
     // ĐÚNG mệnh giá cột "Giá trị" (giaTri) ĐÃ có sẵn trên từng dòng, KHÔNG
@@ -211,7 +226,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
       acc.count += 1;
       acc.tong += key || 0;
     }
-    const loaiRows = [...byLoai.entries()]
+    loaiRows = [...byLoai.entries()]
       .sort((a, b) => (b[0] ?? -Infinity) - (a[0] ?? -Infinity))
       .map(([giaTri, acc]) => ({
         soGiaoDich: giaTri === null
@@ -220,11 +235,16 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
         giaTri: acc.tong,
         __isSubtotal: true
       }));
-    cappedRows.push(...loaiRows);
+    tongGiaTri = sumNumericField(rows, 'giaTri');
+  }
 
-    const tongGiaTri = sumNumericField(rows, 'giaTri');
+  // Đặt TRƯỚC assignSttIfPresent() — hàm đó tự để trống STT cho dòng
+  // __isSubtotal, không đánh số nhầm dòng Tổng.
+  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
+  if (rowCountForTotal) {
+    cappedRows.push(...loaiRows);
     cappedRows.push({
-      soGiaoDich: `Tổng cộng (${rows.length.toLocaleString('en-US')} voucher)`,
+      soGiaoDich: `Tổng cộng (${rowCountForTotal.toLocaleString('en-US')} voucher)`,
       giaTri: tongGiaTri,
       __isSubtotal: true,
       __isGrandTotal: true

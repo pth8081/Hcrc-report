@@ -52,6 +52,36 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.76 — Sửa lỗi THẬT trên production: "Tổng cộng" Báo cáo thu hồi Voucher ra số gấp đôi
+
+**Sự cố**: người dùng đối chiếu file xuất thật (ngày 14/12/2026) — chi
+tiết chỉ có 46 voucher (khớp đúng tổng 3 dòng "Loại 500.000đ/200.000đ/
+100.000đ" = 13+21+12=46), nhưng dòng "Tổng cộng" lại ghi "(49 voucher)" và
+giá trị gấp đôi (23.800.000đ thay vì đúng 11.900.000đ). LỆCH ĐÚNG BẰNG
+tổng giá trị 3 dòng "Loại" (11.900.000đ) cộng thêm 1 lần nữa.
+
+**Nguyên nhân**: lỗi aliasing mảng JS, khác hẳn (và KHÔNG liên quan) lỗi
+"double voucher" ở bản 12.75 (lỗi đó ở tầng SQL/2 job ETL chồng lấn, lỗi
+NÀY ở tầng tính toán JS của CHÍNH 1 lần chạy báo cáo). `applyDisplayCap()`
+(`lib/reportCellFormat.js`) trả về CHÍNH mảng `rows` làm `cappedRows`
+(không copy) khi KHÔNG cần cắt hiển thị (vd lúc xuất Excel/PDF) — code cũ
+gọi `cappedRows.push(...loaiRows)`/`cappedRows.push({Tổng cộng...})` SAU
+khi gọi `applyDisplayCap()`, nên các lệnh `.push()` đó VÔ TÌNH mutate LUÔN
+mảng `rows` gốc — khiến `rows.length`/`sumNumericField(rows, 'giaTri')`
+tính NGAY SAU đó (dùng cho chính dòng "Tổng cộng") cộng nhầm CẢ các dòng
+"Loại"/"Tổng cộng" vừa push vào, ra số gấp đôi.
+
+**Sửa**: tính `loaiRows`/`tongGiaTri`/số lượng NGAY TỪ `rows` gốc, TRƯỚC
+khi gọi `applyDisplayCap()` — chốt giá trị vào biến cục bộ trước khi bất
+kỳ `.push()` nào có cơ hội mutate mảng. Xem
+`rp-server/lib/voucherThuHoiRunner.js`. Review độc lập xác nhận các báo
+cáo khác dùng mẫu "Tổng cộng" tương tự (vd `purchaseOrderRunner.js`) dùng
+spread tạo mảng MỚI (`[...rows, {...}]`) thay vì `.push()` nên KHÔNG mắc
+lỗi này — chỉ `voucherThuHoiRunner.js` bị, không cần sửa nơi khác.
+
+**KHÔNG đổi schema CSDL, không cần chạy script/resync gì** — chỉ sửa code
+`rp-server`.
+
 ## 12.75 — Sửa lỗi THẬT trên production: "double voucher" ở Báo cáo thu hồi Voucher
 
 **Sự cố**: người dùng báo nghi ngờ báo cáo `bc-voucher-thu-hoi` hiện trùng

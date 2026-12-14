@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.76 — Sửa lỗi THẬT "Tổng cộng" Báo cáo thu hồi Voucher ra số gấp đôi
+
+**Bối cảnh**: xem VERSION.md mục 12.76. KHÔNG đổi schema CSDL, không đổi
+cấu hình Nginx — CHỈ sửa code `rp-server/lib/voucherThuHoiRunner.js` (lỗi
+tính toán JS, khác hẳn lỗi bản 12.75).
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: xuất lại báo cáo ở đúng khoảng ngày đã nghi ngờ
+sai trước đây — cộng tay cột "Giá trị" ở sheet chi tiết, PHẢI khớp CHÍNH
+XÁC với dòng "Tổng cộng" (không còn cao gấp đôi); số voucher ở "Tổng cộng
+(N voucher)" PHẢI đúng bằng số dòng chi tiết thật (= tổng 3 dòng "Loại"
+cộng lại).
+
+---
+
 ## 12.75 — Sửa lỗi THẬT "double voucher" ở Báo cáo thu hồi Voucher
 
 **Bối cảnh**: xem VERSION.md mục 12.75. KHÔNG đổi schema CSDL, KHÔNG đổi
