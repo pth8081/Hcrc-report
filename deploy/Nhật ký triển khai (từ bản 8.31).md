@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.73 — Sửa "nút thu gọn" Chỉ tiêu (gộp cả mục) + Forecast Post xuất nhiều sheet
+
+**Bối cảnh**: xem VERSION.md mục 12.73. KHÔNG đổi schema CSDL nào, KHÔNG
+đổi backend nào (Forecast Post multi-sheet export backend đã có sẵn từ
+bản 12.65) — chỉ sửa code frontend (etl-admin 3 file, rp-user 1 file).
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd etl-admin && npm install && npm run build`.
+3. `cd rp-user && npm install && npm run build`.
+4. KHÔNG cần `pm2 restart` gì (frontend tĩnh, build xong là có hiệu lực
+   ngay — trừ khi server cấu hình cache CDN/nginx riêng, lúc đó xoá cache
+   theo cách đang dùng).
+
+**Kiểm tra sau deploy**:
+1. etl-admin → "Chỉ tiêu Doanh thu MTD theo kế hoạch" — mặc định trang
+   chỉ còn 2 dòng tiêu đề ("▸ Chỉ tiêu Doanh thu MTD theo kế hoạch"/"▸
+   Danh sách B2B trong lẻ"), bấm vào 1 tiêu đề mới hiện ĐẦY ĐỦ (giải
+   thích + nút + bảng) của ĐÚNG mục đó.
+2. etl-admin → 1 trong 6 trang "Chỉ tiêu" độc lập khác (vd "Chỉ tiêu
+   HCRC") — vẫn hiện bình thường như trước giờ (không thu gọn cả trang),
+   chỉ đoạn "Hướng dẫn chi tiết..." thu gọn.
+3. rp-user → "Báo cáo Forecast Post" — chạy 1 chiến dịch bất kỳ, phải
+   thấy nút "Xuất Excel gộp tất cả sheet"/"Xuất PDF gộp tất cả sheet"
+   (trước đây không có).
+
+---
+
 ## 12.72 — Forecast Post: công thức TB 15 ngày MỚI + bộ lọc "Ngày lấy báo cáo" + nút thu gọn Chỉ tiêu
 
 **Bối cảnh**: xem VERSION.md mục 12.72. KHÔNG đổi schema CSDL nào — chỉ

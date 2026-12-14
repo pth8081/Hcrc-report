@@ -120,42 +120,54 @@ export default function B2BTrongLeSkusPage({ asSection = false }) {
     }
   }
 
-  return (
-    <div className="page">
-      <Heading>Danh sách B2B trong lẻ</Heading>
-      {/* <details> (bản 12.72, theo yêu cầu người dùng — "mỗi mục chỉ tiêu
-          cần có nút làm gọn thôi") — gói giải thích nghiệp vụ + hướng dẫn
-          cột Excel DÀI vào 1 ô bấm-để-xem, mặc định ĐÓNG — mirror ĐÚNG mẫu
-          vừa áp dụng ở SalesTargetsPage.jsx, trang đỡ dài hẳn khi gộp
-          chung 2 trang "Chỉ tiêu" trên 1 trang (MtdKeHoachChiTieuPage.jsx). */}
-      <details>
-        <summary>Danh sách này dùng để làm gì + cách điền file Excel (bấm để xem)</summary>
-        <p>
-          Mã hàng trong danh sách này — khi 1 ĐƠN HÀNG có dòng mã hàng đó với giá trị trên{' '}
-          <strong>"Giá trị điều kiện"</strong> đã khai cho ĐÚNG mã hàng đó (mặc định 5.000.000đ nếu
-          để trống) — được coi là mua sỉ (B2B) dù bán qua quầy bán lẻ: báo cáo "Doanh thu MTD theo kế
-          hoạch" tự trừ phần doanh thu này khỏi "Bán lẻ" và cộng vào "B2B", đồng thời hiện thêm khối cột
-          "So sánh sau khi lọc B2B trong lẻ" theo dõi riêng xu hướng của phần này qua các kỳ.
-        </p>
-        <p>
-          File .xlsx: cột bắt buộc <code>Mã hàng</code>; tuỳ chọn <code>Tên hàng</code>,{' '}
-          <code>Mã Điểm áp dụng</code> (ghi "All" = áp dụng MỌI siêu thị — mặc định khi để trống, hoặc
-          liệt kê mã Điểm cụ thể cách nhau dấu phẩy = CHỈ áp dụng đúng các siêu thị đó),{' '}
-          <code>Mã Điểm loại trừ</code> (CHỈ có ý nghĩa khi "Mã Điểm áp dụng" = "All" — liệt kê mã
-          Điểm cách nhau dấu phẩy để LOẠI khỏi phạm vi "All", đỡ phải gõ hết các siêu thị còn lại khi
-          chỉ cần loại trừ vài siêu thị), <code>Giá trị điều kiện</code> (ngưỡng/1 đơn hàng để coi
-          mã này là B2B trong lẻ — RIÊNG từng mã hàng; để trống khi khai mã hàng MỚI = mặc định
-          5.000.000đ, để trống khi nhập lại 1 mã hàng ĐÃ CÓ = GIỮ NGUYÊN giá trị cũ, KHÔNG reset về
-          mặc định. Sau này muốn đổi, vd thành 6.000.000đ, CHỈ cần sửa số ở cột này rồi nhập lại file — không cần ai đụng tới
-          VIEW/code. Giá trị này PHẢI ≥ 1.000.000đ — thấp hơn sẽ bị từ chối ở bước nhập).
-        </p>
-        <p>
-          <strong>Lưu ý</strong>: nhập file là <strong>BỔ SUNG/CẬP NHẬT</strong> theo Mã hàng (mã đã có
-          sẵn thì cập nhật lại Tên hàng/phạm vi áp dụng, mã mới thì thêm vào) — KHÔNG xoá mã nào đã có
-          sẵn mà không có trong file lần này (khác "Danh sách hàng Core" — trang đó mỗi lần nhập là
-          thay hẳn toàn bộ).
-        </p>
-      </details>
+  // guideParagraphs/sectionBody (bản 12.73, SỬA theo yêu cầu người dùng —
+  // "ấn vào nó thu gọn luôn cả cái phần mà nhập chỉ tiêu ấy", kèm ảnh chụp
+  // cho thấy form nhập + TOÀN BỘ bảng "Danh sách đã khai" vẫn hiện hết dù
+  // đã thu gọn đoạn giải thích ở bản 12.72) — CHỈ khi `asSection` (đang
+  // nhúng cùng 1 trang "Chỉ tiêu" khác), gói NGUYÊN CẢ TRANG (từ đoạn giải
+  // thích tới hết bảng) vào 1 <details> DUY NHẤT, mặc định ĐÓNG —
+  // guideParagraphs hiện THẲNG bên trong (không lồng thêm 1 <details> nữa).
+  // KHI KHÔNG `asSection` (tài khoản chỉ có quyền trang này) — GIỮ NGUYÊN
+  // hành vi bản 12.72: trang hiện bình thường, CHỈ đoạn giải thích được
+  // gói riêng trong 1 <details> thu gọn — review độc lập phát hiện bản
+  // nháp đầu lỡ xoá mất collapse này, đã khôi phục lại ở đây.
+  const guideParagraphs = (
+    <>
+      <p>
+        Mã hàng trong danh sách này — khi 1 ĐƠN HÀNG có dòng mã hàng đó với giá trị trên{' '}
+        <strong>"Giá trị điều kiện"</strong> đã khai cho ĐÚNG mã hàng đó (mặc định 5.000.000đ nếu
+        để trống) — được coi là mua sỉ (B2B) dù bán qua quầy bán lẻ: báo cáo "Doanh thu MTD theo kế
+        hoạch" tự trừ phần doanh thu này khỏi "Bán lẻ" và cộng vào "B2B", đồng thời hiện thêm khối cột
+        "So sánh sau khi lọc B2B trong lẻ" theo dõi riêng xu hướng của phần này qua các kỳ.
+      </p>
+      <p>
+        File .xlsx: cột bắt buộc <code>Mã hàng</code>; tuỳ chọn <code>Tên hàng</code>,{' '}
+        <code>Mã Điểm áp dụng</code> (ghi "All" = áp dụng MỌI siêu thị — mặc định khi để trống, hoặc
+        liệt kê mã Điểm cụ thể cách nhau dấu phẩy = CHỈ áp dụng đúng các siêu thị đó),{' '}
+        <code>Mã Điểm loại trừ</code> (CHỈ có ý nghĩa khi "Mã Điểm áp dụng" = "All" — liệt kê mã
+        Điểm cách nhau dấu phẩy để LOẠI khỏi phạm vi "All", đỡ phải gõ hết các siêu thị còn lại khi
+        chỉ cần loại trừ vài siêu thị), <code>Giá trị điều kiện</code> (ngưỡng/1 đơn hàng để coi
+        mã này là B2B trong lẻ — RIÊNG từng mã hàng; để trống khi khai mã hàng MỚI = mặc định
+        5.000.000đ, để trống khi nhập lại 1 mã hàng ĐÃ CÓ = GIỮ NGUYÊN giá trị cũ, KHÔNG reset về
+        mặc định. Sau này muốn đổi, vd thành 6.000.000đ, CHỈ cần sửa số ở cột này rồi nhập lại file — không cần ai đụng tới
+        VIEW/code. Giá trị này PHẢI ≥ 1.000.000đ — thấp hơn sẽ bị từ chối ở bước nhập).
+      </p>
+      <p>
+        <strong>Lưu ý</strong>: nhập file là <strong>BỔ SUNG/CẬP NHẬT</strong> theo Mã hàng (mã đã có
+        sẵn thì cập nhật lại Tên hàng/phạm vi áp dụng, mã mới thì thêm vào) — KHÔNG xoá mã nào đã có
+        sẵn mà không có trong file lần này (khác "Danh sách hàng Core" — trang đó mỗi lần nhập là
+        thay hẳn toàn bộ).
+      </p>
+    </>
+  );
+  const sectionBody = (
+    <>
+      {asSection ? guideParagraphs : (
+        <details>
+          <summary>Danh sách này dùng để làm gì + cách điền file Excel (bấm để xem)</summary>
+          {guideParagraphs}
+        </details>
+      )}
       {error && <div className="form-error"><p>{error}</p></div>}
 
       <div className="inline-actions">
@@ -215,6 +227,22 @@ export default function B2BTrongLeSkusPage({ asSection = false }) {
             {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
           </button>
         </div>
+      )}
+    </>
+  );
+
+  return (
+    <div className="page">
+      {asSection ? (
+        <details>
+          <summary><Heading>Danh sách B2B trong lẻ</Heading></summary>
+          {sectionBody}
+        </details>
+      ) : (
+        <>
+          <Heading>Danh sách B2B trong lẻ</Heading>
+          {sectionBody}
+        </>
       )}
     </div>
   );

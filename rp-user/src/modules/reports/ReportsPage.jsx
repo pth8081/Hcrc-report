@@ -38,8 +38,11 @@ const MONTHLY_EXPORT_REPORT_IDS = ['bc-doanh-thu-tong-hop-hcrc', 'bc-doanh-thu-t
 // trên giao diện dù server đã sẵn sàng) — thêm đủ 'bc-push-sale' (bản
 // 12.4) và 'bc-chan-dung-khach-hang' (bản 12.8, số sheet ĐỘNG theo số
 // "Hạng" admin khai — xem chú thích nhãn nút bên dưới, KHÔNG còn hardcode
-// số lượng sheet trong chữ hiển thị).
-const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang'];
+// số lượng sheet trong chữ hiển thị). Thêm 'bc-forecast-post' (bản 12.73,
+// theo yêu cầu người dùng — backend ĐÃ hỗ trợ sẵn từ bản 12.65
+// (`MULTI_SHEET_SOURCE_TYPES.forecastPost` ở rp-server/routes/reports.js)
+// nhưng quên thêm reportId vào danh sách này nên nút chưa từng hiện).
+const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post'];
 
 export default function ReportsPage() {
   const { me } = useAuth();
