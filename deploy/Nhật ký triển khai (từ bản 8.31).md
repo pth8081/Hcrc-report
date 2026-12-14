@@ -14,6 +14,37 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.71 — Khôi phục CTTV/Horeca/Khách buôn TỰ ĐỘNG (báo cáo MTD theo kế hoạch)
+
+**Bối cảnh**: xem VERSION.md mục 12.71. Chỉ sửa code rp-server + nội dung
+2 file tĩnh (etl/server.js chỉ sửa comment, etl-admin chỉ sửa text) —
+KHÔNG đổi schema CSDL nào, KHÔNG cần VIEW/job đồng bộ mới NẾU server đã
+từng chạy báo cáo "Bán buôn chi tiết theo khách hàng" (xem cảnh báo bên
+dưới nếu KHÔNG).
+
+**Các bước**:
+1. `git pull origin main`.
+2. `cd rp-user && npm install && npm run build` (nếu đi kèm cùng lượt
+   deploy với bản 12.70 — trang "Báo cáo" đã sửa ở bản đó).
+3. `pm2 restart hcrc-rp-server`.
+4. `pm2 restart hcrc-etl` (nạp `etl/server.js` đã đổi comment
+   `targetColumns` — KHÔNG bắt buộc vì chỉ đổi comment, nhưng restart
+   cho đồng bộ nếu chưa restart từ bản trước).
+
+⚠️ **CHỈ áp dụng khi dựng lại trên server HOÀN TOÀN MỚI, chưa từng có
+domain `banbuon_chitiet`**: PHẢI thiết lập ĐỦ các bước của báo cáo "Bán
+buôn chi tiết theo khách hàng" TRƯỚC bản này (xem `bc-ban-buon-chi-tiet.md`
+— chạy VIEW `dbo.vw_BanBuonChiTiet` trên DSMART16 + `node etl/scripts/
+seedBanBuonChiTietSync.js`), nếu không CTTV/Horeca/Khách buôn sẽ hiện 0
+ở MỌI siêu thị mà KHÔNG CÓ cảnh báo nào.
+
+**Kiểm tra sau deploy**: mở "Theo dõi doanh thu MTD theo kế hoạch" — 3
+cột "Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn" ra số thật (không còn
+luôn "—"), đối chiếu 1 mã Điểm bất kỳ với báo cáo "Bán buôn chi tiết theo
+khách hàng" (xem bước 11c, `bc-doanhthu-mtd-ke-hoach.md`).
+
+---
+
 ## 12.70 — Sửa lỗi thiếu GRANT Forecast Post + chuyển báo cáo chậm/giật
 
 **Bối cảnh**: xem VERSION.md mục 12.70. 2 lỗi độc lập — 1 CSDL (GRANT), 1

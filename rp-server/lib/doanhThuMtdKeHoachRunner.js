@@ -37,6 +37,11 @@
 //     `doanhthu_chinhanh`, dịch khoảng ngày lùi 1 tháng/1 năm.
 //   - LFL/NSO — `etl.NsoStores` (lib/nsoStores.js:loadNsoMaDiemSet(), ĐÃ CÓ
 //     SẴN, dùng CHUNG với 2 báo cáo "Doanh thu theo ngành hàng").
+//   - CTTV/Horeca/Khách buôn (bản mới — xem mục 2j của bc-*.md, KHÔNG còn
+//     nhập tay như trước) — domain ĐÃ CÓ `banbuon_chitiet` (phục vụ báo
+//     cáo "Bán buôn chi tiết theo khách hàng", bản 10.81), group theo
+//     `CapKhach` (= `dbo.DEALER.CS_LEVEL`: 1=Horeca, 2=CTTV, 3=Khách
+//     buôn) — xem BANBUON_DOMAIN/fetchBanBuonByMaDiem() bên dưới.
 //
 // NGUỒN DỮ LIỆU — PHẦN NHẬP TAY (bản 11.52, theo xác nhận người dùng — up
 // file Excel mỗi kỳ, KHÔNG có ở DSMART16): TÁI DÙNG NGUYÊN domain/cơ chế
@@ -47,9 +52,11 @@
 // vẫn chạy được, hiện "—"):
 //   - ChiTieuBanLe/ChiTieuB2B — tách Chỉ tiêu Bán lẻ/B2B (ChiTieuDoanhThu
 //     cũ vẫn là Chỉ tiêu TỔNG, giữ nguyên bắt buộc như trước).
-//   - CTTV/Horeca/KhachBuon — 3 THÀNH PHẦN của B2B thực đạt (KHÔNG có
-//     nguồn DSMART16 nào tách được — xác nhận qua đối chiếu file mẫu thật,
-//     xem VERSION.md bản 11.52).
+//   - CTTV/Horeca/KhachBuon — 3 cột vẫn upload được (hạ tầng import KHÔNG
+//     đổi) nhưng KHÔNG CÒN ĐƯỢC ĐỌC (bản mới, xem mục ngay trên — 3 chỉ
+//     số này nay TÍNH TỰ ĐỘNG từ domain `banbuon_chitiet`, không phải
+//     Excel nữa) — GIỮ LẠI trong hạ tầng nhập chỉ để không phá vỡ file
+//     Excel cũ người dùng đã lưu, không có tác dụng gì với báo cáo.
 //   - UocThucHienBanLe/UocThucHienBanBuon — "Ước thực hiện cuối tháng" do
 //     QLKV tự ước tính mỗi kỳ (KHÔNG tính tự động được — số liệu NHẬN ĐỊNH
 //     kinh doanh, không phải số liệu phát sinh trên DSMART16).
@@ -63,6 +70,7 @@
 // thêm.
 const { getPool } = require('../db');
 const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } = require('./compositeReportRunner');
+const { eventDateKey } = require('./reportFactsHelpers');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
 const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup, buildStkIdLookup } = require('./diemStkMapping');
 const { loadNsoMaDiemSet } = require('./nsoStores');
@@ -83,6 +91,18 @@ const TARGET_DOMAIN = 'sales-targets-doanhthu-mtd';
 // cao (Script A+B, DSMART16 + DSMART16_EOM).sql".
 const B2B_DOMAIN = 'donhang_sku_caogiatri';
 const NGANHHANG_MEASURE_KEYS = ['DoanhThuBanLe', 'DoanhThuBanBuon'];
+// BANBUON_DOMAIN (bản mới, theo yêu cầu người dùng — khôi phục CTTV/Horeca/
+// Khách buôn TỰ ĐỘNG, thay cho nhập tay đã TẮT ở bản trước vì không đáng
+// tin) — TÁI DÙNG NGUYÊN domain `banbuon_chitiet` ĐÃ CÓ SẴN, đồng bộ mỗi 15
+// phút (phục vụ báo cáo "Bán buôn chi tiết theo khách hàng", bản 10.81 —
+// xem "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Bán buôn chi tiết
+// theo khách hàng (DSMART16 trung tâm).sql") — KHÔNG cần VIEW/job đồng bộ
+// mới. VIEW đó đã JOIN SẴN `dbo.DEALER.CS_LEVEL` (cột `CapKhach`) — ánh xạ
+// ĐÚNG xác nhận người dùng: 1=Horeca, 2=CTTV, 3=Khách buôn.
+const BANBUON_DOMAIN = 'banbuon_chitiet';
+const CAP_KHACH_HORECA = 1;
+const CAP_KHACH_CTTV = 2;
+const CAP_KHACH_KHACH_BUON = 3;
 
 function firstOfMonth(dateStr) {
   return `${dateStr.slice(0, 7)}-01`;
@@ -261,6 +281,74 @@ async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap) {
   return byMaDiem;
 }
 
+// fetchBanBuonByMaDiem (bản mới) — CTTV/Horeca/Khách buôn, xem chú thích
+// BANBUON_DOMAIN ở trên. entityCode của domain này là
+// "STK_ID_OSTK_ID_SKU_ID" (1 dòng/siêu thị/khách buôn/mã hàng/ngày, xem
+// VIEW nguồn) — `aggregateDailyRowsByEntity()` cộng dồn ĐÚNG theo entity đó
+// qua cả khoảng ngày, dimensions STK_ID/CapKhach giữ nguyên ổn định trong 1
+// entity (không đổi theo ngày) nên lấy lại được sau khi cộng dồn. Đây là
+// THÔNG TIN THAM KHẢO RIÊNG theo loại khách hàng bán buôn (TRANS_CODE
+// 211/212, đo bằng `DoanhThu` = CHƯA gồm VAT, ĐÚNG đơn vị "Thực đạt" dùng
+// xuyên suốt báo cáo này) — KHÔNG bắt buộc 3 số này cộng lại khớp đúng
+// "Thực đạt (MTD) — B2B" (khái niệm khác hẳn — B2B trong lẻ theo NGƯỠNG
+// GIÁ TRỊ đơn hàng bán LẺ, xem B2B_DOMAIN/fetchB2BTrongLeByMaDiem() ở
+// trên), theo đúng xác nhận người dùng — hiển thị ĐỘC LẬP.
+// Trả thêm `unclassifiedTotal` (SỬA theo review độc lập — bản đầu ÂM
+// THẦM bỏ qua doanh thu của khách có `CapKhach` KHÁC 1/2/3, kể cả NULL
+// (chưa phân hạng trên `dbo.DEALER`) — im lặng làm 3 cột CTTV/Horeca/Khách
+// buôn hụt mất 1 phần tiền thật mà không ai biết, đúng lớp lỗi "số liệu
+// không đáng tin" đã khiến tính năng này bị tắt trước đây) — CỘNG DỒN
+// riêng, báo ra 1 cảnh báo DUY NHẤT (xem nơi gọi) thay vì thêm hẳn 1 cột
+// "Khác" vào báo cáo (3 cột hiện có đã đủ theo đúng file mẫu gốc).
+async function fetchBanBuonByMaDiem(pool, range, stkIdLookup) {
+  const raw = await fetchAllReportRows(pool, { domain: BANBUON_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
+  // KHÔNG dùng `aggregateDailyRowsByEntity()` ở đây (SỬA theo review độc
+  // lập, lỗi THẬT) — hàm đó gộp CẢ KỲ thành 1 dòng/entity rồi chỉ GIỮ 1
+  // GIÁ TRỊ dimension bất kỳ cho cả kỳ (xem chú thích "tìm giá trị khác
+  // null đầu tiên" trong hàm đó, đúng cho dimension ỔN ĐỊNH như STK_ID —
+  // SAI cho `CapKhach`, VẪN CÓ THỂ ĐỔI GIỮA KỲ nếu admin sửa lại
+  // `dbo.DEALER.CS_LEVEL` của khách hàng đó — xem bc-doanhthu-mtd-ke-hoach.md
+  // mục 2j). Nếu dùng hàm đó, TOÀN BỘ doanh thu cả tháng của khách hàng
+  // này có thể bị gán NHẦM hết vào 1 CapKhach (thứ tự dòng trả về từ SQL
+  // không đảm bảo theo ngày) dù chỉ ĐÚNG 1 phần số ngày trong tháng mang
+  // CapKhach đó — "số liệu không đáng tin" ĐÚNG lớp lỗi đã khiến tính
+  // năng này từng bị tắt, chỉ khác nguyên nhân. Tự khử trùng (entity,
+  // ngày) giữ `syncedAt` mới nhất (ĐÚNG bước 1 của `aggregateDailyRowsByEntity()`,
+  // viết lại tay vì hàm đó không tách riêng được bước này) RỒI cộng dồn
+  // TRỰC TIẾP theo ĐÚNG `CapKhach` của TỪNG NGÀY — không gộp dimension
+  // trước khi cộng tiền.
+  const byEntityDate = new Map();
+  for (const row of raw) {
+    if (!row.entityCode) continue;
+    const key = `${row.entityCode}|${eventDateKey(row.eventDate)}`;
+    const existing = byEntityDate.get(key);
+    if (!existing || (row.syncedAt && (!existing.syncedAt || row.syncedAt > existing.syncedAt))) {
+      byEntityDate.set(key, row);
+    }
+  }
+  const byMaDiem = new Map();
+  let unclassifiedTotal = 0;
+  for (const row of byEntityDate.values()) {
+    const stkId = row.dimensions && row.dimensions.STK_ID;
+    const stkInfo = stkId ? stkIdLookup.get(stkId) : null;
+    const maDiem = stkInfo ? stkInfo.maDiem : null;
+    const doanhThu = (row.measures && row.measures.DoanhThu) || 0;
+    // STK_ID chưa có trong etl.DiemStkMapping (vd siêu thị mới mở, chưa
+    // khai ánh xạ) — CŨNG cộng vào unclassifiedTotal (SỬA theo review độc
+    // lập) — tránh lặp lại ĐÚNG lớp lỗi "mất tiền lặng lẽ" ở trường hợp
+    // KHÁC (STK_ID không map được, thay vì CapKhach sai) dù cùng hệ quả.
+    if (!maDiem) { unclassifiedTotal += doanhThu; continue; }
+    const capKhach = Number(row.dimensions && row.dimensions.CapKhach);
+    let acc = byMaDiem.get(maDiem);
+    if (!acc) { acc = { cttv: 0, horeca: 0, khachBuon: 0 }; byMaDiem.set(maDiem, acc); }
+    if (capKhach === CAP_KHACH_HORECA) acc.horeca += doanhThu;
+    else if (capKhach === CAP_KHACH_CTTV) acc.cttv += doanhThu;
+    else if (capKhach === CAP_KHACH_KHACH_BUON) acc.khachBuon += doanhThu;
+    else unclassifiedTotal += doanhThu;
+  }
+  return { byMaDiem, unclassifiedTotal };
+}
+
 function describeColumns() {
   return [
     { key: 'stt', label: 'TT', width: 0.5 },
@@ -272,17 +360,13 @@ function describeColumns() {
     { key: 'thucDatTong', label: 'Thực đạt (MTD) — Tổng', width: 1.1 },
     { key: 'thucDatBanLe', label: 'Thực đạt (MTD) — Bán lẻ', width: 1.1 },
     { key: 'thucDatB2B', label: 'Thực đạt (MTD) — B2B', width: 1.1 },
-    // CTTV/Horeca/Khách buôn (bản mới) — GIỮ NGUYÊN cả 3 cột này (người xem
-    // vẫn thấy đủ cấu trúc bảng như trước, KHÔNG hiểu nhầm là báo cáo MẤT
-    // hẳn 3 chỉ số) — CHỈ đổi GIÁ TRỊ bên trong LUÔN là `null` (hiện "—")
-    // thay vì đọc `target.CTTV`/`.Horeca`/`.KhachBuon` như cũ (xem chú
-    // thích đầy đủ ở chỗ gán `cttv`/`horeca`/`khachBuon` bên dưới) — theo
-    // yêu cầu người dùng (hôm nay, sau khi phát hiện 3 số nhập tay KHÔNG
-    // còn liên hệ đáng tin cậy với dữ liệu DSMART16 thật, sự cố đã gặp: 1
-    // mã Điểm B2B tính được 610tr nhưng CTTV+Horeca nhập tay tới 5,5 tỷ):
-    // "Không phải tạm ẩn mà vẫn để 3 cột đó nhưng dữ liệu để trống nhé, ko
-    // người dùng lại tưởng mấy thông tin báo cáo [bị mất]". TẠM THỜI —
-    // chờ người dùng cung cấp điều kiện CSDL đúng để tính tự động.
+    // CTTV/Horeca/Khách buôn (bản mới) — từng bị tắt (luôn `null`) vì số
+    // nhập tay trước đây không đáng tin (1 mã Điểm B2B tính được 610tr
+    // nhưng CTTV+Horeca nhập tay tới 5,5 tỷ) — nay TÍNH TỰ ĐỘNG từ domain
+    // `banbuon_chitiet` đã có sẵn (xem BANBUON_DOMAIN/fetchBanBuonByMaDiem()
+    // ở trên) — KHÔNG còn nhập tay. Là thông tin THAM KHẢO RIÊNG theo loại
+    // khách hàng bán buôn, KHÔNG bắt buộc cộng khớp "Thực đạt (MTD) — B2B"
+    // (khái niệm khác), hiển thị ĐỘC LẬP theo đúng xác nhận người dùng.
     { key: 'cttv', label: 'Thực đạt (MTD) — CTTV', width: 1.1 },
     { key: 'horeca', label: 'Thực đạt (MTD) — Horeca', width: 1.1 },
     { key: 'khachBuon', label: 'Thực đạt (MTD) — Khách buôn', width: 1.1 },
@@ -397,11 +481,9 @@ function buildGroupRow(label, rows) {
     thucDatTong,
     thucDatBanLe: anyNonNull('thucDatBanLe') ? sum('thucDatBanLe') : null,
     thucDatB2B: anyNonNull('thucDatB2B') ? sum('thucDatB2B') : null,
-    // cttv/horeca/khachBuon — mỗi dòng đều `null` (xem chú thích ở
-    // describeColumns()/chỗ gán giá trị trong vòng lặp chính), nên 3 dòng
-    // tổng hợp cũng tự ra `null` qua đúng công thức cộng dồn GIỮ NGUYÊN
-    // như trước (KHÔNG hardcode null riêng ở đây — giữ code đồng nhất,
-    // bật lại tính năng sau này không cần sửa chỗ này).
+    // cttv/horeca/khachBuon — mỗi dòng LUÔN là số (0 mặc định, xem chú
+    // thích ở chỗ gán giá trị trong vòng lặp chính) nên công thức cộng dồn
+    // CHUNG này tự ra đúng tổng, không cần sửa riêng.
     cttv: anyNonNull('cttv') ? sum('cttv') : null,
     horeca: anyNonNull('horeca') ? sum('horeca') : null,
     khachBuon: anyNonNull('khachBuon') ? sum('khachBuon') : null,
@@ -476,15 +558,20 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   // M-1/N-1) cùng gọi domain `doanhthu_chinhanh`, chỉ khác khoảng ngày. 3
   // khối "B2B trong lẻ" (bản mới) tương tự — cùng domain `donhang_sku_caogiatri`,
   // chỉ khác khoảng ngày, dùng CHUNG stkIdLookup/b2bSkuMap vừa tải.
-  const [actualByDiem, lastYearMap, lastMonthMap, customMap, b2bByMaDiem, b2bByMaDiemThangTruoc, b2bByMaDiemNamTruoc] = await Promise.all([
+  const [actualByDiem, lastYearMap, lastMonthMap, customMap, b2bByMaDiem, b2bByMaDiemThangTruoc, b2bByMaDiemNamTruoc, banBuonResult] = await Promise.all([
     fetchActualTotalMap(pool, diemMapping, range),
     fetchActualTotalMap(pool, diemMapping, lastYearRange),
     fetchActualTotalMap(pool, diemMapping, lastMonthRange),
     customRange ? fetchActualTotalMap(pool, diemMapping, customRange) : Promise.resolve(new Map()),
     fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap),
     fetchB2BTrongLeByMaDiem(pool, lastMonthRange, stkIdLookup, b2bSkuMap),
-    fetchB2BTrongLeByMaDiem(pool, lastYearRange, stkIdLookup, b2bSkuMap)
+    fetchB2BTrongLeByMaDiem(pool, lastYearRange, stkIdLookup, b2bSkuMap),
+    // banBuonByMaDiem (bản mới) — CTTV/Horeca/Khách buôn, CHỈ kỳ HIỆN TẠI
+    // (describeColumns() không khai M-1/Y-1 cho 3 cột này) — xem
+    // BANBUON_DOMAIN/fetchBanBuonByMaDiem() ở trên.
+    fetchBanBuonByMaDiem(pool, range, stkIdLookup)
   ]);
+  const { byMaDiem: banBuonByMaDiem, unclassifiedTotal: banBuonUnclassified } = banBuonResult;
 
   // aggregateDailyRowsByEntity() trước (bản 11.52, SỬA ĐÚNG mẫu đã dùng
   // cho ACTUAL_DOMAIN ở fetchActualTotalMap()) — khử trùng (entity, ngày)
@@ -519,7 +606,10 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   // đồng bộ xong cho mã Điểm đó. KHÔNG sửa bằng cách đổi vòng lặp chính
   // sang mã Điểm trong CẢ 4 domain — thay đổi cấu trúc dòng CHÍNH của báo
   // cáo đã ổn định nhiều bản, rủi ro cao hơn lợi ích cho 1 trường hợp
-  // hiếm/tự hết.
+  // hiếm/tự hết. CÙNG giới hạn áp dụng cho CTTV/Horeca/Khách buôn (bản
+  // mới, domain `banbuon_chitiet`) — mã Điểm rơi vào trường hợp này cũng
+  // mất luôn đóng góp CTTV/Horeca/Khách buôn khỏi dòng Tổng toàn chuỗi/
+  // NSO/LFL, cùng lý do/mức độ hiếm như trên.
   const rows = [];
   for (const actualRow of actualByDiem.values()) {
     const maDiem = actualRow.entityCode;
@@ -607,22 +697,18 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
     // đủ để suy ra B2B "có dữ liệu", gây lệch: "Bán lẻ" hiện "—" (chưa có
     // dữ liệu) nhưng "B2B" lại hiện SỐ cho CÙNG mã Điểm/kỳ đó.
     const thucDatB2B = b2bGoc !== null ? b2bGoc + b2bTrongLeHienTai : null;
-    // cttv/horeca/khachBuon (bản mới) — TẠM LUÔN `null` (hiện "—"), KHÔNG
+    // cttv/horeca/khachBuon (bản mới) — TÍNH TỰ ĐỘNG từ `banBuonByMaDiem`
+    // (domain `banbuon_chitiet`, xem fetchBanBuonByMaDiem() ở trên), KHÔNG
     // còn đọc `target.CTTV`/`.Horeca`/`.KhachBuon` (nhập tay qua Excel,
-    // domain `sales-targets-doanhthu-mtd` — hạ tầng nhập/lưu KHÔNG đổi,
-    // vẫn còn nguyên trong `target` nếu sau này cần đọc lại) — theo yêu cầu
-    // người dùng (hôm nay, phát hiện sự cố THẬT: 1 mã Điểm có B2B tính
-    // được 610tr nhưng CTTV+Horeca nhập tay tới 5,5 tỷ — 2 bên hoàn toàn
-    // độc lập, không có cách đối chiếu đáng tin cậy): "Không phải tạm ẩn mà
-    // vẫn để 3 cột đó nhưng dữ liệu để trống nhé, ko người dùng lại tưởng
-    // mấy thông tin báo cáo [bị mất]" — GIỮ NGUYÊN 3 cột trong báo cáo
-    // (describeColumns() không đổi) để người xem không hiểu nhầm là MẤT
-    // hẳn 3 chỉ số, chỉ TẠM để trống cho tới khi có điều kiện CSDL đúng để
-    // tính tự động đáng tin cậy. Bật lại CHỈ cần đổi 3 dòng dưới đây về lại
-    // `target ? num(target.CTTV) : null` (và tương tự Horeca/KhachBuon).
-    const cttv = null;
-    const horeca = null;
-    const khachBuon = null;
+    // domain `sales-targets-doanhthu-mtd` — hạ tầng nhập/lưu KHÔNG đổi, vẫn
+    // còn nguyên trong `target` nếu sau này cần quay lại). Mặc định 0
+    // (KHÔNG `null`) khi mã Điểm này không có giao dịch bán buôn nào trong
+    // kỳ — bình thường (vd siêu thị thuần bán lẻ), không phải tín hiệu
+    // "thiếu dữ liệu nguồn", ĐÚNG tinh thần `b2bTrongLeHienTai` ở trên.
+    const banBuon = banBuonByMaDiem.get(maDiem);
+    const cttv = banBuon ? banBuon.cttv : 0;
+    const horeca = banBuon ? banBuon.horeca : 0;
+    const khachBuon = banBuon ? banBuon.khachBuon : 0;
     const bill = billByMaDiem.has(maDiem) ? billByMaDiem.get(maDiem) : null;
     const billThangTruoc = billByMaDiemThangTruoc.has(maDiem) ? billByMaDiemThangTruoc.get(maDiem) : null;
     const billCungKyNamTruoc = billByMaDiemNamTruoc.has(maDiem) ? billByMaDiemNamTruoc.get(maDiem) : null;
@@ -676,6 +762,25 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
 
   rows.sort((a, b) => (a.tenDiem || '').localeCompare(b.tenDiem || '', 'vi'));
 
+  // banBuonOrphanTotal (SỬA theo review độc lập) — mã Điểm có doanh thu
+  // bán buôn (domain `banbuon_chitiet`) NHƯNG KHÔNG lọt vào `rows` (vì
+  // thiếu CẢ Thực đạt lẫn Chỉ tiêu ở domain `doanhthu_chinhanh`, xem
+  // `if (!hasThucDat && !hasChiTieu) continue;` ở trên — "GIỚI HẠN ĐÃ
+  // BIẾT") — CTTV/Horeca/Khách buôn của mã Điểm đó bị loại khỏi MỌI dòng
+  // tổng hợp mà KHÔNG CÓ cảnh báo nào (`banBuonUnclassified` chỉ bắt lỗi
+  // phân hạng/ánh xạ, KHÔNG bắt trường hợp mã Điểm bị loại hẳn) — rủi ro
+  // THẬT với 1 mã Điểm CHUYÊN bán buôn (vd kho/điểm giao hàng CTTV/Horeca
+  // không có doanh thu bán lẻ nào), KHÔNG chỉ "hiếm/tự hết" như lý do
+  // chấp nhận ban đầu cho `b2bTrongLeHienTai` — gộp CHUNG vào đúng cảnh
+  // báo ở trên, không tách cảnh báo riêng (người xem chỉ cần biết TỔNG số
+  // tiền CTTV/Horeca/Khách buôn đang bị thiếu, không cần phân biệt lý do).
+  const maDiemInRows = new Set(rows.map(r => r.maDiem));
+  let banBuonOrphanTotal = 0;
+  for (const [maDiem, acc] of banBuonByMaDiem) {
+    if (maDiemInRows.has(maDiem)) continue;
+    banBuonOrphanTotal += acc.cttv + acc.horeca + acc.khachBuon;
+  }
+
   // 3 dòng tổng hợp "Tổng toàn chuỗi"/"NSO"/"LFL" (bản 11.52 — ban đầu đặt
   // ĐẦU BẢNG theo ĐÚNG bố cục file mẫu gốc, bản 12.16 đổi xuống CUỐI BẢNG
   // theo yêu cầu người dùng, xem chú thích ở chỗ ráp `cappedRows` bên
@@ -719,9 +824,41 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   assignSttIfPresent([...rows, ...summaryRows], columns);
   const { rows: cappedDataRows, warnings: capWarnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   const cappedRows = [...cappedDataRows, ...summaryRows];
-  const warnings = b2bLoadErr
-    ? [...capWarnings, `KHÔNG đọc được danh sách B2B trong lẻ (lỗi kết nối CSDL riêng cho báo cáo này — "${b2bLoadErr.message}") — các cột "Doanh số B2B trong lẻ"/"Thực đạt bán lẻ khi trừ B2B trong lẻ" và việc trừ/cộng B2B trong lẻ vào Bán lẻ/B2B tạm thời KHÔNG áp dụng, số liệu đang hiện như CHƯA tách B2B trong lẻ. Kiểm tra cấu hình ETL_DIEM_STK_* trong .env của rp-server.`]
-    : capWarnings;
+  const warnings = [...capWarnings];
+  if (b2bLoadErr) {
+    warnings.push(`KHÔNG đọc được danh sách B2B trong lẻ (lỗi kết nối CSDL riêng cho báo cáo này — "${b2bLoadErr.message}") — các cột "Doanh số B2B trong lẻ"/"Thực đạt bán lẻ khi trừ B2B trong lẻ" và việc trừ/cộng B2B trong lẻ vào Bán lẻ/B2B tạm thời KHÔNG áp dụng, số liệu đang hiện như CHƯA tách B2B trong lẻ. Kiểm tra cấu hình ETL_DIEM_STK_* trong .env của rp-server.`);
+  }
+  // Gộp CẢ 2 nguyên nhân khiến doanh thu bán buôn KHÔNG rơi vào cột CTTV/
+  // Horeca/Khách buôn nào: (1) `banBuonUnclassified` — khách có
+  // `DEALER.CS_LEVEL` KHÁC 1/2/3 (hoặc NULL), HOẶC STK_ID chưa có trong
+  // etl.DiemStkMapping; (2) `banBuonOrphanTotal` — mã Điểm có doanh thu
+  // bán buôn nhưng bị LOẠI HẲN khỏi báo cáo (thiếu cả Thực đạt lẫn Chỉ
+  // tiêu ở domain `doanhthu_chinhanh`, xem "GIỚI HẠN ĐÃ BIẾT" ở vòng lặp
+  // chính). KIỂM TRA + LÀM TRÒN TỪNG BÊN RIÊNG (SỬA theo review độc lập,
+  // KHÔNG cộng 2 bên rồi mới so `!== 0`) — 1 bên dương bù 1 bên âm có thể
+  // triệt tiêu lẫn nhau (vd +8tr chưa phân hạng và -8tr ở mã Điểm bị
+  // loại), ra tổng 0 dù CẢ 2 vấn đề đều CÓ THẬT — mất cảnh báo đúng lúc
+  // cần nhất. So sánh `!== 0` (KHÔNG dùng `> 0`) — trả hàng (TRANS_CODE
+  // 212) nhiều hơn bán có thể làm 1 bên ÂM, vẫn là doanh thu thật bị bỏ
+  // sót, phải báo. Làm tròn TRƯỚC khi so sánh — cộng dồn qua rất nhiều
+  // dòng float, phần dư dưới 1đ (không có ý nghĩa tiền tệ) có thể làm
+  // `!== 0` đúng dù hiện ra "0đ" vô nghĩa.
+  const banBuonUnclassifiedRounded = Math.round(banBuonUnclassified);
+  const banBuonOrphanRounded = Math.round(banBuonOrphanTotal);
+  if (banBuonUnclassifiedRounded !== 0 || banBuonOrphanRounded !== 0) {
+    const moTaPhan = (soTien, lyDo) => {
+      const chieu = soTien > 0 ? '' : ' (dạng trả hàng ròng, nhiều hơn bán)';
+      return `${Math.abs(soTien).toLocaleString('vi-VN')}đ ${lyDo}${chieu}`;
+    };
+    const phanList = [];
+    if (banBuonUnclassifiedRounded !== 0) {
+      phanList.push(moTaPhan(banBuonUnclassifiedRounded, 'thuộc khách hàng CHƯA phân hạng đúng (dbo.DEALER.CS_LEVEL khác 1/2/3, hoặc để trống — hoặc STK_ID chưa khai trong "Ánh xạ Điểm - STK_ID")'));
+    }
+    if (banBuonOrphanRounded !== 0) {
+      phanList.push(moTaPhan(banBuonOrphanRounded, 'thuộc mã Điểm CHƯA có Thực đạt/Chỉ tiêu nào trong kỳ nên không hiện dòng nào trên báo cáo'));
+    }
+    warnings.push(`Có doanh thu bán buôn trong kỳ KHÔNG rơi vào cột CTTV/Horeca/Khách buôn nào: ${phanList.join('; ')}. Kiểm tra CS_LEVEL/Ánh xạ Điểm trên DSMART16, hoặc đợi mã Điểm đó có đủ dữ liệu Thực đạt/Chỉ tiêu.`);
+  }
 
   const periodLabel = appendCustomComparisonNote(
     `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`

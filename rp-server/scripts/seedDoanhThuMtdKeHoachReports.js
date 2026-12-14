@@ -18,19 +18,28 @@
 // LƯU Ý QUAN TRỌNG — chạy script này KHÔNG đủ để báo cáo CÓ SỐ LIỆU:
 //   1. Domain `doanhthu_chinhanh` (Thực đạt TỔNG + so M-1/N-1) VÀ
 //      `doanhthu_nganhhang` (tách Bán lẻ/B2B) VÀ `giaodich_chinhanh`
-//      (Bill) ĐÃ CÓ SẴN (dùng chung các báo cáo khác) — không cần làm gì
-//      thêm.
+//      (Bill) VÀ `banbuon_chitiet` (CTTV/Horeca/Khách buôn, bản mới —
+//      xem bc-doanhthu-mtd-ke-hoach.md mục 2j) ĐÃ CÓ SẴN (dùng chung các
+//      báo cáo khác) trên server ĐÃ TỪNG chạy báo cáo "Bán buôn chi tiết
+//      theo khách hàng" — không cần làm gì thêm. ⚠️ DỰNG LẠI TRÊN SERVER
+//      HOÀN TOÀN MỚI (chưa từng có domain `banbuon_chitiet`) — PHẢI thiết
+//      lập domain đó TRƯỚC (xem bc-ban-buon-chi-tiet.md), nếu không
+//      CTTV/Horeca/Khách buôn sẽ hiện 0 ở MỌI siêu thị mà KHÔNG CÓ cảnh
+//      báo nào.
 //   2. Domain `sales-targets-doanhthu-mtd` (Chỉ tiêu) ĐÃ CÓ — nhập qua
 //      etl-admin → "Chỉ tiêu Doanh thu MTD theo kế hoạch" (mount ở
 //      etl/server.js). Bản 11.52 THÊM các cột TUỲ CHỌN mới vào CÙNG file
 //      Excel nhập (định dạng "generic", xem
 //      etl/lib/salesTargetsImport.js:parseGenericShape() — chỉ cần thêm
 //      cột vào file, KHÔNG cần sửa code import): `ChiTieuBanLe`/
-//      `ChiTieuB2B` (tách Chỉ tiêu), `CTTV`/`Horeca`/`KhachBuon` (3 thành
-//      phần B2B thực đạt — KHÔNG có nguồn DSMART16, người dùng tự nhập),
-//      `UocThucHienBanLe`/`UocThucHienBanBuon` ("Ước thực hiện cuối
-//      tháng" QLKV tự ước tính). Để trống cột nào thì cột đó hiện "—" ở
-//      báo cáo, KHÔNG bắt buộc.
+//      `ChiTieuB2B` (tách Chỉ tiêu), `UocThucHienBanLe`/
+//      `UocThucHienBanBuon` ("Ước thực hiện cuối tháng" QLKV tự ước
+//      tính). Để trống cột nào thì cột đó hiện "—" ở báo cáo, KHÔNG bắt
+//      buộc. ⚠️ `CTTV`/`Horeca`/`KhachBuon` (bản mới, xem mục 2j của
+//      bc-doanhthu-mtd-ke-hoach.md) KHÔNG CÒN ĐỌC từ file Excel nữa — 3
+//      cột "Thực đạt (MTD) — CTTV/Horeca/Khách buôn" nay TÍNH TỰ ĐỘNG từ
+//      domain `banbuon_chitiet` (đã có sẵn), KHÔNG cần/KHÔNG nên upload
+//      3 cột này nữa.
 //   3. Phân loại LFL/NSO đọc từ etl.NsoStores ("Siêu thị NSO" ở etl-admin)
 //      — ĐÃ CÓ SẴN (dùng chung 2 báo cáo "Doanh thu theo ngành hàng").
 //
@@ -52,11 +61,24 @@ const REPORTS = [
 // xoá (giữ lịch sử chạy/lịch gửi email cũ nếu có).
 const RETIRED_REPORT_IDS = ['bc-doanhthu-mtd-lfl', 'bc-doanhthu-mtd-nso'];
 
+// RESULT_CACHE_TTL_MS (bản mới, review phát hiện khi thêm CTTV/Horeca/
+// Khách buôn — mirror seedBanBuonChiTietReport.js) — báo cáo này giờ gọi
+// THÊM domain `banbuon_chitiet` (1 dòng/siêu thị/khách/mã hàng/ngày —
+// LỚN hơn hẳn các domain tổng hợp khác đã gọi sẵn, chính domain đó đã
+// cần cache 5 phút riêng cho báo cáo "Bán buôn chi tiết theo khách
+// hàng") — cùng TTL 5 phút cho báo cáo này thay vì mặc định 30 giây,
+// tránh fan-out lại domain nặng này quá thường xuyên khi nhiều người
+// cùng mở báo cáo (đã đọc 7 domain khác song song, thêm 1 domain nặng
+// nữa càng cần cache lâu hơn). Đánh đổi: số liệu có thể "cũ" hơn tối đa
+// 5 phút.
+const RESULT_CACHE_TTL_MS = 5 * 60 * 1000;
+
 function buildDefinition(spec) {
   return {
     title: spec.title,
     exportTitle: spec.title,
     exportFileCode: 'doanhthu-mtd',
+    resultCacheTtlMs: RESULT_CACHE_TTL_MS,
     filters: [
       { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày (bỏ trống = đầu tháng hiện tại → hôm nay)' },
       // CUSTOM_COMPARISON_FILTER_DEF (bản 12.46, "So sánh tuỳ chỉnh" — xem
@@ -129,9 +151,10 @@ async function main() {
   console.log('✅ Xong — báo cáo "Theo dõi doanh thu MTD theo kế hoạch" (gộp, 1 ReportId) đã sẵn sàng. NHỚ:');
   console.log('   1. Vào Hệ thống → Phân quyền — ReportId "bc-doanhthu-mtd-all" GIỮ NGUYÊN quyền đã gán');
   console.log('      trước đó (không cần gán lại); 2 ReportId cũ đã ẩn khỏi menu, không cần đụng tới.');
-  console.log('   2. Vào etl-admin → "Chỉ tiêu Doanh thu MTD theo kế hoạch" — nếu muốn có đủ cột CTTV/');
-  console.log('      Horeca/Khách buôn/Ước thực hiện cuối tháng/Chỉ tiêu Bán lẻ-B2B, tải lại file Excel');
-  console.log('      THÊM các cột tuỳ chọn mới (xem chú thích đầu file) — để trống vẫn chạy được, hiện "—".');
+  console.log('   2. Vào etl-admin → "Chỉ tiêu Doanh thu MTD theo kế hoạch" — nếu muốn có đủ cột Ước thực');
+  console.log('      hiện cuối tháng/Chỉ tiêu Bán lẻ-B2B, tải lại file Excel THÊM các cột tuỳ chọn mới');
+  console.log('      (xem chú thích đầu file) — để trống vẫn chạy được, hiện "—". KHÔNG CẦN upload cột');
+  console.log('      CTTV/Horeca/KhachBuon nữa — 3 cột đó nay TÍNH TỰ ĐỘNG từ domain banbuon_chitiet.');
   console.log('   3. Kiểm tra "Siêu thị NSO" (etl-admin) đã khai đủ mã Điểm mới mở chưa.');
   process.exit(0);
 }
