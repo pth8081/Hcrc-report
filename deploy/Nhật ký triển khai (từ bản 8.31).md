@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.78 — Sửa lỗi THẬT: "Top bán chạy đang tồn kho = 0" xếp hạng toàn chuỗi (thay vì từng chi nhánh)
+
+**Bối cảnh**: xem VERSION.md mục 12.78. KHÔNG đổi schema CSDL — CHỈ sửa
+code `rp-server` + tài liệu.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: mở báo cáo "Top bán chạy đang tồn kho = 0" —
+bảng có thêm cột "Tổng SL bán (cả chuỗi)" (ngay sau Tên hàng), cột cũ đổi
+tên thành "Số lượng bán (trong kỳ, chi nhánh này)"; bộ lọc đổi tên thành
+"Số lượng Mã hàng hiển thị (toàn chuỗi)". Thử đổi bộ lọc này — số DÒNG
+hiển thị có thể KHÁC hẳn (thường NHIỀU hơn) so với trước, vì giờ giới hạn
+số MÃ HÀNG chứ không giới hạn số dòng.
+
+---
+
 ## 12.77 — Forecast Post: đổi hẳn sang TB 15 ngày/TB 15 ngày cao nhất (cả 2 sheet)
 
 **Bối cảnh**: xem VERSION.md mục 12.77. KHÔNG đổi schema CSDL, không đổi

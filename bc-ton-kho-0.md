@@ -8,11 +8,20 @@ về cách hệ thống hoạt động.
 ## 1. Báo cáo này làm gì
 
 Mỗi ngày, hệ thống tự động:
-1. Với MỖI chi nhánh, tính TOP N mặt hàng **bán chạy nhất** (theo SỐ LƯỢNG,
-   không phải doanh thu) trong 1 khoảng thời gian người xem tự chọn (hôm
-   qua / 7 ngày / 30 ngày / trong ngày).
-2. Trong đúng danh sách TOP đó, lọc ra mặt hàng nào **ĐANG HẾT HÀNG** (tồn
-   kho ước tính hôm nay ≤ ngưỡng, mặc định 0).
+1. Tính TOP N **mặt hàng** (Mã hàng) **bán chạy nhất TOÀN CHUỖI** (bản
+   12.78, theo yêu cầu người dùng — "top 50 của từng siêu thị thì hơi ít,
+   phải là top 50 của chuỗi") — CỘNG DỒN số lượng bán (KHÔNG phải doanh
+   thu) của CÙNG 1 Mã hàng qua TẤT CẢ chi nhánh trong 1 khoảng thời gian
+   người xem tự chọn (hôm qua / 7 ngày / 30 ngày / trong ngày), rồi chọn
+   ra N Mã hàng có TỔNG CẢ CHUỖI cao nhất — KHÔNG còn xếp hạng riêng từng
+   chi nhánh (trước bản 12.78: xếp hạng riêng mỗi chi nhánh, khiến 1 chi
+   nhánh bán rất ít hàng vẫn có thể có "Top 50 của riêng chi nhánh đó" dù
+   mặt hàng đứng đầu chỉ bán 2-3 cái — không phản ánh đúng "bán chạy").
+2. Trong đúng N Mã hàng đó, hiện MỌI dòng (Chi nhánh, Mã hàng) nào **ĐANG
+   HẾT HÀNG** ở ĐÚNG chi nhánh đó (tồn kho ước tính hôm nay ≤ ngưỡng, mặc
+   định 0) — 1 Mã hàng có thể xuất hiện ở NHIỀU dòng/chi nhánh cùng lúc
+   nếu hết hàng ở nhiều nơi, nên **tổng số DÒNG hiển thị có thể nhiều hơn
+   N** (N giới hạn số MÃ HÀNG được xét, không giới hạn số dòng kết quả).
 
 Khác với báo cáo "Core stock = 0" (`bc-core-ton-kho-0.md`) — báo cáo đó
 KHÔNG tự xếp hạng, mà dùng 1 danh sách mặt hàng cố định do admin tự khai.
@@ -379,16 +388,19 @@ Script tạo báo cáo `bc-ton-kho-0` với `DefinitionJson`:
 Muốn đổi `topN`/`threshold` hoặc tên domain khác mặc định: sửa tay qua
 rp-user (Hệ thống → Biểu mẫu) hoặc sửa script rồi chạy lại.
 
-Cột hiển thị CỐ ĐỊNH: Chi nhánh, Mã hàng, Tên hàng, Số lượng bán (trong
-kỳ), **Tồn kho hôm qua**, **Bán hôm nay**, Tồn kho hiện tại — 2 cột in đậm
-(bản 9.36, theo yêu cầu người dùng) hiện rõ 2 số dùng để TÍNH ra "Tồn kho
-hiện tại" (= Tồn kho hôm qua − Bán hôm nay), để người xem tự đối chiếu
-được phép tính thay vì chỉ thấy kết quả cuối — CỐ Ý tách riêng "Bán hôm
-nay" với "Số lượng bán (trong kỳ)" ở trên (cột đó theo "Khoảng thời gian
-xếp hạng" người xem chọn, có thể là 7/30 ngày — KHÁC "Bán hôm nay", công
-thức tồn kho LUÔN dùng đúng hôm nay bất kể chọn khoảng nào). Cộng thêm 4
-cột "Chờ nhập"/"Đã nhập" ở Bước 2b nếu đã khai domain tương ứng (bỏ trống
-domain nào thì cột đó không hiện, không bắt buộc khai đủ cả 4).
+Cột hiển thị CỐ ĐỊNH: Chi nhánh, Mã hàng, Tên hàng, **Tổng SL bán (cả
+chuỗi)** (bản 12.78 — chính tiêu chí quyết định Mã hàng nào lọt Top N,
+xem mục 1), Số lượng bán (trong kỳ, chi nhánh này), **Tồn kho hôm qua**,
+**Bán hôm nay**, Tồn kho hiện tại — 2 cột in đậm (bản 9.36, theo yêu cầu
+người dùng) hiện rõ 2 số dùng để TÍNH ra "Tồn kho hiện tại" (= Tồn kho hôm
+qua − Bán hôm nay), để người xem tự đối chiếu được phép tính thay vì chỉ
+thấy kết quả cuối — CỐ Ý tách riêng "Bán hôm nay" với "Số lượng bán (trong
+kỳ, chi nhánh này)" ở trên (cột đó theo "Khoảng thời gian xếp hạng" người
+xem chọn, có thể là 7/30 ngày, và CHỈ tính RIÊNG chi nhánh ở đúng dòng đó
+— KHÁC "Tổng SL bán (cả chuỗi)" lẫn "Bán hôm nay", công thức tồn kho LUÔN
+dùng đúng hôm nay bất kể chọn khoảng nào). Cộng thêm 4 cột "Chờ nhập"/"Đã
+nhập" ở Bước 2b nếu đã khai domain tương ứng (bỏ trống domain nào thì cột
+đó không hiện, không bắt buộc khai đủ cả 4).
 
 ## Bước 4 — Gán quyền xem
 
@@ -415,11 +427,14 @@ nào trong bất kỳ chi nhánh nào vừa lọt TOP N vừa đang hết hàng 
 kiểm tra Log trước, không phải lỗi báo cáo.
 
 **Mặt hàng rõ ràng đang hết hàng nhưng KHÔNG thấy trong báo cáo?**
-Kiểm tra: (1) mặt hàng đó có nằm trong TOP N bán chạy của chi nhánh đó
-trong đúng khoảng thời gian đang chọn không — hàng bán chậm dù hết hàng vẫn
-KHÔNG được coi là "hết hàng đáng chú ý" theo thiết kế báo cáo này; (2) mặt
-hàng đó đã có ÍT NHẤT 1 dòng tồn kho của "hôm qua" chưa — chưa từng đồng bộ
-tồn kho thì bị loại, không mặc định = 0.
+Kiểm tra: (1) mặt hàng đó có nằm trong TOP N bán chạy nhất TOÀN CHUỖI
+(cộng dồn mọi chi nhánh) trong đúng khoảng thời gian đang chọn không —
+hàng bán chậm dù hết hàng vẫn KHÔNG được coi là "hết hàng đáng chú ý" theo
+thiết kế báo cáo này (bản 12.78: xếp hạng CẢ CHUỖI, không còn xếp hạng
+riêng từng chi nhánh — 1 mặt hàng chỉ bán được vài cái ở 1 chi nhánh nhỏ
+không còn tự động "lọt Top" chỉ vì chi nhánh đó ít hàng bán); (2) mặt hàng
+đó đã có ÍT NHẤT 1 dòng tồn kho của "hôm qua" chưa — chưa từng đồng bộ tồn
+kho thì bị loại, không mặc định = 0.
 
 **Tồn kho hiện ra có vẻ sai (không khớp thực tế)?**
 Đối chiếu lại đúng công thức ở mục 1 — không cộng lại hàng nhập trong

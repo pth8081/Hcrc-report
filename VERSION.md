@@ -52,6 +52,35 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.78 — Sửa lỗi THẬT: "Top bán chạy đang tồn kho = 0" xếp hạng SAI theo từng chi nhánh thay vì toàn chuỗi
+
+**Sự cố**: người dùng phát hiện báo cáo `bc-ton-kho-0` xếp hạng "Top bán
+chạy" RIÊNG cho từng chi nhánh — 1 chi nhánh bán rất ít hàng vẫn có
+"Top 50 của riêng chi nhánh đó" dù mặt hàng đứng đầu chỉ bán 2-3 cái,
+không phản ánh đúng "mặt hàng bán chạy THẬT" của cả hệ thống.
+
+**Sửa**: đổi hẳn sang xếp hạng "Top N Mã hàng bán chạy nhất TOÀN CHUỖI" —
+cộng dồn số lượng bán của CÙNG 1 Mã hàng qua TẤT CẢ chi nhánh trong khoảng
+thời gian xếp hạng đã chọn, chọn ra N Mã hàng có tổng cao nhất, rồi mới
+hiện MỌI dòng (Chi nhánh, Mã hàng) trong N mã đó đang có tồn kho ước tính
+≤ ngưỡng (công thức tồn kho — tồn hôm qua trừ bán hôm nay — GIỮ NGUYÊN,
+không đổi). N giờ giới hạn số MÃ HÀNG, không giới hạn số dòng — 1 mã hết
+hàng ở nhiều chi nhánh cùng lúc sẽ ra nhiều dòng hơn N.
+
+Thêm cột "Tổng SL bán (cả chuỗi)" hiện rõ con số dùng để xếp hạng (phát
+hiện qua review độc lập — nếu không hiện, bảng dễ trông như "không theo
+thứ tự" vì cột "Số lượng bán" cũ chỉ là số riêng của từng chi nhánh). Đổi
+tên cột đó thành "Số lượng bán (trong kỳ, chi nhánh này)" cho rõ ý; đổi
+nhãn bộ lọc "Số lượng hiển thị (mỗi chi nhánh)" → "Số lượng Mã hàng hiển
+thị (toàn chuỗi)". Thêm tiêu chí phụ (so Mã hàng) khi xếp hạng để kết quả
+LUÔN giống nhau giữa các lần chạy khi có nhiều mã hoà điểm ở ranh giới
+Top N (SQL Server không đảm bảo thứ tự GROUP BY).
+
+Cập nhật `bc-ton-kho-0.md` cho khớp logic mới.
+
+**KHÔNG đổi schema CSDL, không cần chạy script gì** — chỉ sửa code
+`rp-server`.
+
 ## 12.77 — Forecast Post: bỏ "Kỳ trước liền kề/nữa", đổi hẳn sang TB 15 ngày/TB 15 ngày cao nhất (cả 2 sheet)
 
 **Theo yêu cầu người dùng**: sheet "Ma hang" bỏ hẳn 2 nhóm cột "Kỳ trước

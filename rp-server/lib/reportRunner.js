@@ -78,8 +78,9 @@ async function resolveFactsPool(definition) {
 // 1 dòng/thực thể theo entityCode RỒI mới tự chiếu cột + tính công thức tại
 // chỗ (xem lib/compositeReportRunner.js) — KHÔNG áp dụng pagination
 // (composite luôn trả toàn bộ dòng, cần đủ để tính "Tổng cộng" ở tầng gọi).
-// 'topZeroStock' tự xếp hạng top N mặt hàng bán chạy mỗi chi nhánh rồi lọc
-// tồn kho <= ngưỡng, cột hiển thị CỐ ĐỊNH (không dùng definition.columns) —
+// 'topZeroStock' tự xếp hạng top N mặt hàng bán chạy nhất TOÀN CHUỖI (cộng
+// dồn mọi chi nhánh, bản 12.78) rồi lọc tồn kho <= ngưỡng ở ĐÚNG từng chi
+// nhánh, cột hiển thị CỐ ĐỊNH (không dùng definition.columns) —
 // xem lib/topSellingZeroStockRunner.js. 'coreZeroStock' KHÔNG tự xếp hạng —
 // dùng danh sách mặt hàng "Core" cố định (etl.CoreItemList) theo LoaiĐiểm
 // (MART/MINIMART), cùng công thức tồn=0, cột hiển thị CỐ ĐỊNH — xem

@@ -18,11 +18,18 @@
 //   3. Chỉ giữ lại thực thể có tồn ước tính <= ngưỡng (definition.threshold,
 //      mặc định 0 — sửa được sau qua DefinitionJson mà KHÔNG cần đổi code).
 //   4. Xếp hạng Top N (bản 9.43, filterValues.topLimit — '50'/'100', người
-//      xem tự chọn; KHÔNG khai thì rơi về definition.topN, mặc định 50)
-//      TRONG TỪNG chi nhánh (không xếp hạng chung toàn hệ thống), ưu tiên
-//      theo ĐÚNG 2 tiêu chí người dùng yêu cầu: (a) bán số lượng nhiều hơn
-//      trước, (b) cùng mức bán thì tồn kho GẦN 0 HƠN trước (tồn = 0 ưu
-//      tiên nhất, tồn âm CÀNG ÍT ưu tiên càng cao, âm càng sâu càng sau).
+//      xem tự chọn; KHÔNG khai thì rơi về definition.topN, mặc định 50) —
+//      bản 12.78 (SỬA LỖI THẬT, theo yêu cầu người dùng: "top 50 của từng
+//      siêu thị thì hơi ít, phải là top 50 của CHUỖI") — Top N tính theo
+//      TỔNG số lượng bán CỘNG DỒN CẢ CHUỖI của CÙNG 1 Mã hàng (không còn
+//      xếp hạng riêng từng chi nhánh — trước đây 1 chi nhánh bán ít vẫn có
+//      thể lọt "Top 50 của chi nhánh đó" dù chỉ bán 2-3 cái, không phản
+//      ánh đúng "mặt hàng bán chạy THẬT"). Sau khi chọn ra ĐÚNG N Mã hàng
+//      bán chạy nhất toàn chuỗi, hiển thị MỌI dòng (Chi nhánh, Mã hàng)
+//      trong N mã đó có tồn kho ước tính <= ngưỡng — 1 mã có thể xuất hiện
+//      ở NHIỀU chi nhánh cùng lúc nếu hết hàng ở nhiều nơi, nên tổng số
+//      DÒNG hiển thị có thể NHIỀU HƠN N (N giới hạn số MÃ HÀNG, không giới
+//      hạn số dòng).
 //   5. TUỲ CHỌN (định nghĩa qua DefinitionJson, KHÔNG hardcode bảng/điều
 //      kiện trạng thái trong code — DBA tự đặt trong VIEW nguồn, xem
 //      bc-ton-kho-0.md): thêm 4 cột thông tin "Chờ nhập"/"Đã
@@ -114,7 +121,14 @@ function describeColumns(definition) {
     { key: 'chiNhanh', label: 'Chi nhánh', width: 1.6 },
     { key: 'maHang', label: 'Mã hàng', width: 0.8 },
     { key: 'tenHang', label: 'Tên hàng', width: 1.6 },
-    { key: 'soLuongBan', label: 'Số lượng bán (trong kỳ)', width: 1 },
+    // chainQtySold (bản 12.78, theo review độc lập) — hiện RÕ tổng SL bán
+    // CẢ CHUỖI của đúng Mã hàng này (tiêu chí xếp hạng CHÍNH, quyết định
+    // Mã hàng nào lọt Top N) — không hiện số này, người xem dễ tưởng bảng
+    // "không theo thứ tự" vì "Số lượng bán (trong kỳ)" ở cột kế bên chỉ là
+    // số CỦA RIÊNG chi nhánh đang xem ở dòng đó, không phải số dùng để
+    // xếp hạng.
+    { key: 'chainQtySold', label: 'Tổng SL bán (cả chuỗi)', width: 1 },
+    { key: 'soLuongBan', label: 'Số lượng bán (trong kỳ, chi nhánh này)', width: 1 },
     // tonKhoHomQua/soLuongBanHomNay (bản 9.36, theo yêu cầu người dùng) —
     // hiện rõ 2 số dùng để TÍNH tonKho (Tồn hôm qua − Bán hôm nay = Tồn
     // hiện tại), để người xem tự đối chiếu được phép tính thay vì chỉ thấy
@@ -214,19 +228,36 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
   `);
   if (!salesResult.recordset.length) return { columns: describeColumns(definition), rows: [], periodLabel: buildPeriodLabel(from, to) };
 
-  // Bản 9.43 (theo yêu cầu người dùng) — TRƯỚC ĐÂY cắt Top N theo Qty NGAY
-  // Ở ĐÂY (trước khi biết tồn kho), rồi mới lọc trong đúng Top N đó xem ai
-  // hết hàng — nghĩa là 1 mặt hàng bán rất chạy nhưng lọt ngoài Top N theo
-  // SỐ LƯỢNG BÁN thô thì KHÔNG BAO GIỜ được xét tới dù tồn đã âm sâu. Giờ
-  // tính tồn kho cho TẤT CẢ thực thể có bán > 0 trong kỳ (không cắt trước),
-  // lọc tồn <= ngưỡng xong MỚI xếp hạng + cắt Top N — để tiêu chí "tồn
-  // kho hiện tại" (ưu tiên =0, càng ít âm càng ưu tiên) cũng tham gia xếp
-  // hạng cùng "bán số lượng nhiều", không chỉ mỗi doanh số quyết định ai
-  // lọt vào Top N. Đánh đổi: entityCodes truyền vào 2 hàm dưới đây không
-  // còn bị giới hạn bởi Top N nữa — có thể lớn hơn nếu kỳ xếp hạng dài (vd
-  // 30 ngày) ra nhiều mặt hàng có bán > 0; chấp nhận được vì vẫn chỉ gồm
-  // thực thể CÓ bán trong kỳ, không phải toàn bộ danh mục.
+  // entityCodes — TẤT CẢ thực thể (Chi nhánh+Mã hàng) có bán > 0 trong kỳ,
+  // không cắt trước (cần đủ để tính tồn kho ở bước dưới cho MỌI chi nhánh
+  // của các Mã hàng sẽ lọt Top N chuỗi, không biết trước ĐÚNG mã nào lọt
+  // tới khi tính xong tổng cả chuỗi — xem topSkuCodes bên dưới).
   const entityCodes = salesResult.recordset.map(r => r.EntityCode);
+
+  // topSkuCodes (bản 12.78, SỬA LỖI THẬT — theo yêu cầu người dùng: "top 50
+  // của từng siêu thị thì hơi ít, phải là top 50 của CHUỖI") — CỘNG DỒN số
+  // lượng bán của CÙNG 1 Mã hàng (SkuCode) qua TẤT CẢ chi nhánh trong kỳ
+  // xếp hạng, rồi chọn ra ĐÚNG N Mã hàng có TỔNG CẢ CHUỖI cao nhất — đây
+  // mới là "mặt hàng bán chạy nhất", KHÔNG xếp hạng riêng từng chi nhánh
+  // nữa (trước đây 1 chi nhánh bán rất ít vẫn có "Top 50 của riêng chi
+  // nhánh đó", dù mặt hàng đứng Top chỉ bán 2-3 cái — không phản ánh đúng
+  // "bán chạy").
+  const chainQtyBySku = new Map();
+  for (const row of salesResult.recordset) {
+    chainQtyBySku.set(row.SkuCode, (chainQtyBySku.get(row.SkuCode) || 0) + row.QtySold);
+  }
+  // Thêm tiêu chí phụ `a[0].localeCompare(b[0])` (SỬA theo review độc lập)
+  // — SQL Server KHÔNG đảm bảo thứ tự trả về của GROUP BY khi không có
+  // ORDER BY, nên nếu 2 Mã hàng có ĐÚNG cùng tổng số lượng ở ranh giới
+  // Top N, chỉ sort theo tổng (ổn định nhưng phụ thuộc thứ tự ngẫu nhiên
+  // từ SQL) có thể đổi mã nào lọt Top N giữa các lần chạy dù dữ liệu không
+  // đổi — thêm so sánh theo Mã hàng cho kết quả LUÔN giống nhau khi hoà.
+  const topSkuCodes = new Set(
+    [...chainQtyBySku.entries()]
+      .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+      .slice(0, topN)
+      .map(([skuCode]) => skuCode)
+  );
 
   // Bước 3 + Bước 5 (tuỳ chọn) — tồn kho ƯỚC TÍNH HÔM NAY = tồn "hôm qua"
   // (dòng gần nhất TRƯỚC hôm nay trong stockDomain) − bán "hôm nay" (LUÔN
@@ -249,11 +280,13 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
     definition.useDonDatHangForNcc ? loadDonDatHangPendingReceivedByEntity(pool, { today, pendingWindowDays: definition.pendingWindowDays }) : Promise.resolve(null)
   ]);
 
-  // Bước 4 — chỉ giữ thực thể có tồn ƯỚC TÍNH <= ngưỡng. Không có dòng tồn
-  // kho "hôm qua" nào (chưa từng đồng bộ) -> KHÔNG đủ căn cứ kết luận hết
-  // hàng, loại bỏ thay vì coi như 0.
+  // Bước 4 — CHỈ xét Mã hàng đã lọt Top N toàn chuỗi (topSkuCodes), rồi
+  // trong đó chỉ giữ dòng (Chi nhánh, Mã hàng) có tồn ƯỚC TÍNH <= ngưỡng.
+  // Không có dòng tồn kho "hôm qua" nào (chưa từng đồng bộ) -> KHÔNG đủ căn
+  // cứ kết luận hết hàng, loại bỏ thay vì coi như 0.
   const candidates = [];
   for (const row of salesResult.recordset) {
+    if (!topSkuCodes.has(row.SkuCode)) continue;
     const yesterdayStock = yesterdayStockByEntity.get(row.EntityCode);
     if (yesterdayStock === undefined || yesterdayStock === null) continue;
     const todaySales = todaySalesByEntity.get(row.EntityCode) || 0;
@@ -264,6 +297,7 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
       branchCode: row.BranchCode || '',
       maHang: row.SkuCode,
       tenHang: row.ItemName,
+      chainQtySold: chainQtyBySku.get(row.SkuCode),
       soLuongBan: row.QtySold,
       tonKhoHomQua: yesterdayStock,
       soLuongBanHomNay: todaySales,
@@ -298,25 +332,17 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
     });
   }
 
-  // Bước 4b (bản 9.43) — xếp hạng Top N TRONG TỪNG chi nhánh, theo ĐÚNG 3
-  // tiêu chí người dùng yêu cầu, ưu tiên từ trên xuống: (1) bán số lượng
-  // nhiều hơn xếp trước, (2) tồn kho GẦN 0 HƠN xếp trước (tồn = 0 ưu tiên
-  // nhất, rồi tới tồn âm ÍT hơn, tồn âm SÂU hơn xếp sau — vd tồn -2 đứng
-  // trước tồn -200) — `tonKho` giảm dần (DESC) xếp đúng thứ tự này vì 0 >
-  // -2 > -200.
-  const byBranch = new Map();
-  for (const row of candidates) {
-    if (!byBranch.has(row.branchCode)) byBranch.set(row.branchCode, []);
-    byBranch.get(row.branchCode).push(row);
-  }
-  const rows = [];
-  for (const branchRows of byBranch.values()) {
-    branchRows.sort((a, b) => (b.soLuongBan - a.soLuongBan) || (b.tonKho - a.tonKho));
-    for (const row of branchRows.slice(0, topN)) {
-      delete row.branchCode; // field nội bộ, không thuộc describeColumns()
-      rows.push(row);
-    }
-  }
+  // Bước 4b (bản 12.78, THAY xếp hạng riêng từng chi nhánh bằng sắp xếp
+  // hiển thị — việc CHỌN Top N Mã hàng đã xong ở topSkuCodes, bước này chỉ
+  // còn sắp XẾP THỨ TỰ hiển thị, không cắt bớt dòng nào nữa) — ưu tiên từ
+  // trên xuống: (1) Mã hàng có TỔNG CẢ CHUỖI cao hơn lên trước (đúng thứ
+  // hạng "bán chạy toàn chuỗi"), (2) cùng Mã hàng thì chi nhánh bán nhiều
+  // hơn (trong kỳ) lên trước, (3) cùng mức đó thì tồn kho GẦN 0 HƠN lên
+  // trước (tồn = 0 ưu tiên nhất, tồn âm CÀNG ÍT ưu tiên càng cao — `tonKho`
+  // giảm dần xếp đúng thứ tự này vì 0 > -2 > -200).
+  for (const row of candidates) delete row.branchCode; // field nội bộ, không thuộc describeColumns()
+  candidates.sort((a, b) => (b.chainQtySold - a.chainQtySold) || (b.soLuongBan - a.soLuongBan) || (b.tonKho - a.tonKho));
+  const rows = candidates;
 
   const columns = describeColumns(definition);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
