@@ -25,6 +25,7 @@ const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, buildStkIdLookup, resolveStoreScopeStkIds } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
+const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 
 const DOMAIN = 'voucher_thu_hoi';
 
@@ -112,14 +113,38 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
     conditions.push('EventDate <= @toDate');
   }
 
+  // TOP (SAFETY_CAP * 2) — KHÔNG lấy đúng SAFETY_CAP (phát hiện qua review
+  // độc lập) — vì mỗi voucher THẬT có thể chiếm 2 dòng thô (Live + Lịch
+  // sử, xem chú thích dedupeRowsByEntityDate() dưới đây) TRƯỚC khi khử
+  // trùng; lấy ĐÚNG SAFETY_CAP dòng thô rồi mới khử trùng có thể cắt mất
+  // tới NỬA số voucher THẬT phân biệt (2 dòng trùng ăn mất 1 "chỗ" lẽ ra
+  // dành cho 1 voucher khác) — khử trùng TRƯỚC, áp trần SAFETY_CAP SAU
+  // trên kết quả ĐÃ khử trùng mới đúng ý nghĩa "trần an toàn".
   const result = await request.query(`
-    SELECT TOP (${SAFETY_CAP}) EntityCode, EventDate, Dimensions, Measures
+    SELECT TOP (${SAFETY_CAP * 2}) EntityCode, EventDate, Dimensions, Measures, SyncedAt
     FROM dwh.ReportFacts
     WHERE ${conditions.join(' AND ')}
     ORDER BY EventDate DESC, Id DESC;
   `);
-  if (result.recordset.length >= SAFETY_CAP) {
-    console.warn(`⚠️  [voucherThuHoi] Đạt trần an toàn ${SAFETY_CAP} dòng — thu hẹp "Khoảng ngày báo cáo" nếu thiếu dữ liệu.`);
+  // dedupeRowsByEntityDate (bản 12.75, SỬA LỖI THẬT "double voucher" —
+  // domain voucher_thu_hoi có 2 job ETL (Live + Lịch sử) CÙNG ghi
+  // dwh.ReportFacts, phân biệt theo SourceSystem (khác DataSourceId,
+  // KHÔNG đè lên nhau — xem seedVoucherThuHoiHistorySync.js), cả 2 đều
+  // KeepHistory=1 (APPEND, không UPDATE tại chỗ) — nếu 1 voucher được job
+  // Live đồng bộ LÚC CÒN "live" trên DSMART16, rồi job Lịch sử đồng bộ LẠI
+  // CHÍNH voucher đó sau khi DSMART16 archive sang DSMART16_EOM, 2 dòng
+  // (SourceSystem khác nhau, CÙNG EntityCode=CARD_ID + EventDate) CÙNG tồn
+  // tại trong dwh.ReportFacts — SELECT trần ở trên (không lọc
+  // SourceSystem) trả về CẢ 2, hiện và cộng dồn ("Tổng cộng"/"Tóm tắt theo
+  // loại") thành GẤP ĐÔI đúng 1 voucher thật. Hàm này (ĐÃ viết sẵn từ bản
+  // 12.27 cho đúng tình huống này, xem chú thích đầy đủ ở
+  // lib/reportFactsHelpers.js) giữ ĐÚNG 1 dòng/(EntityCode,EventDate) —
+  // ưu tiên bản ghi SyncedAt mới nhất — PHẢI gọi TRƯỚC vòng lặp build
+  // `rows` bên dưới, VÀ trước khi áp SAFETY_CAP (xem chú thích TOP ở trên).
+  let dedupedRecordset = dedupeRowsByEntityDate(result.recordset);
+  if (dedupedRecordset.length >= SAFETY_CAP) {
+    console.warn(`⚠️  [voucherThuHoi] Đạt trần an toàn ${SAFETY_CAP} voucher (sau khử trùng) — thu hẹp "Khoảng ngày báo cáo" nếu thiếu dữ liệu.`);
+    dedupedRecordset = dedupedRecordset.slice(0, SAFETY_CAP);
   }
 
   const maKhoFilter = Array.isArray(filterValues.maKho) && filterValues.maKho.length ? new Set(filterValues.maKho) : null;
@@ -137,7 +162,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
   const stkIdLookup = buildStkIdLookup(diemMapping);
 
   const rows = [];
-  for (const dbRow of result.recordset) {
+  for (const dbRow of dedupedRecordset) {
     const r = parseRow(dbRow);
     const stkId = r.dimensions.StkId || null;
     if (scopeStkIds && !scopeStkIds.has(stkId)) continue;
