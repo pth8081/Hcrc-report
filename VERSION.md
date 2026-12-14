@@ -172,6 +172,8 @@ lọc sai cột (`StkId`/`MaHang` không tồn tại trong Dimensions của doma
 `tonkho_sku` — domain này chỉ có `MaChiNhanh`/`MaHangHienThi`), khiến
 "Tồn kho ngày TODAY" luôn hiện "—" dù có dữ liệu thật.
 
+## 12.84 — Top 200 Sale: ngưỡng "tối thiểu N siêu thị" tự điều chỉnh được
+
 **Theo yêu cầu người dùng** — sau khi báo cáo `bc-top-200-sale` (bản
 12.80) lên production ra "Không có dữ liệu", chưa rõ ngay nguyên nhân có
 phải do ngưỡng CỐ ĐỊNH "mã hàng phải bán ở ≥ 8 siêu thị mới vào Top 200"
