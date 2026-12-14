@@ -52,6 +52,22 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.79 — Đổi tên hiển thị báo cáo `bc-ton-kho-0` thành "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)"
+
+**Theo yêu cầu người dùng** — đổi tên hiển thị cho đúng với logic xếp hạng
+toàn chuỗi đã sửa ở bản 12.78 (tên cũ "Top bán chạy đang tồn kho = 0"
+không còn phản ánh đúng "xếp hạng toàn chuỗi"). ReportId
+(`bc-ton-kho-0`)/`SourceType` (`topZeroStock`)/domain GIỮ NGUYÊN (không
+đổi để không ảnh hưởng quyền xem/lịch gửi email đã gán theo ReportId) —
+CHỈ đổi tên hiển thị (menu, tiêu đề báo cáo trên web/Excel/PDF). Cập nhật
+đồng bộ tên này trong mọi tài liệu/trang đang sống (kể cả trang "Hướng
+dẫn" rp-user và trang "Danh sách hàng Core" etl-admin có nhắc tên báo cáo
+này) — KHÔNG sửa lại các mục lịch sử trong VERSION.md/Nhật ký triển khai
+(ghi nhận đúng tên tại THỜI ĐIỂM đó).
+
+**KHÔNG đổi schema CSDL** — chỉ cần chạy lại 1 script để cập nhật tên
+trong `app.ReportCatalog` (xem bước triển khai).
+
 ## 12.78 — Sửa lỗi THẬT: "Top bán chạy đang tồn kho = 0" xếp hạng SAI theo từng chi nhánh thay vì toàn chuỗi
 
 **Sự cố**: người dùng phát hiện báo cáo `bc-ton-kho-0` xếp hạng "Top bán

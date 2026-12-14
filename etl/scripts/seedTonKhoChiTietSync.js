@@ -3,7 +3,7 @@
 // (nhóm Mua hàng) — tái dùng NGUYÊN VẸN "Nguồn dữ liệu" đã có sẵn từ
 // seedLdtdHcrcSync.js ("DSMART16 - Live"), KHÔNG tạo nguồn dữ liệu mới.
 // Domain MỚI hoàn toàn (`tonkho_chitiet_sku`), độc lập với domain
-// `tonkho_sku` đã có (báo cáo "Top bán chạy đang tồn kho = 0"/"Tồn kho
+// `tonkho_sku` đã có (báo cáo "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)"/"Tồn kho
 // theo ngưỡng" không bị đụng tới).
 //
 // SỬA bản 10.61 — KeepHistory 1 -> 0 (theo yêu cầu người dùng: "hàng tồn

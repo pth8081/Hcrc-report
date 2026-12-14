@@ -1,7 +1,7 @@
 // scripts/seedStockThresholdReport.js — Tạo/CẬP NHẬT idempotent báo cáo
 // "Tồn kho theo ngưỡng" (bc-ton-kho-nguong, SourceType='stockThreshold')
 // trong app.ReportCatalog — người xem TỰ CHỌN chiều lọc (tồn dưới/trên) VÀ
-// mức ngưỡng ngay trên bộ lọc, KHÁC "Top bán chạy đang tồn kho = 0"
+// mức ngưỡng ngay trên bộ lọc, KHÁC "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)"
 // (seedTopZeroStockReport.js, ngưỡng cố định 0, không xếp hạng theo doanh
 // số) — xem rp-server/lib/stockThresholdRunner.js. Chạy LẠI file này an
 // toàn — khớp theo ReportId để UPDATE DefinitionJson thay vì tạo trùng.

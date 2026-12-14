@@ -1,4 +1,9 @@
-# Báo cáo `bc-ton-kho-0` — "Top bán chạy đang tồn kho = 0"
+# Báo cáo `bc-ton-kho-0` — "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)"
+
+(Tên hiển thị đổi ở bản 12.79 — ReportId/domain/code vẫn giữ nguyên
+`bc-ton-kho-0`/`topZeroStock`, chỉ đổi TÊN cho khớp logic xếp hạng toàn
+chuỗi đã sửa ở bản 12.78. Tài liệu này vẫn gọi tắt là "báo cáo tồn kho = 0"
+ở nhiều chỗ bên dưới cho ngắn gọn.)
 
 Tài liệu triển khai riêng cho ĐÚNG 1 báo cáo này — dành cho team IT/DBA thực
 hiện từng bước. Không cần đọc `hướng_dẫn_báo_cáo.md` (tài liệu tổng, giải
@@ -354,7 +359,7 @@ Script tạo báo cáo `bc-ton-kho-0` với `DefinitionJson`:
 
 ```json
 {
-  "title": "Top bán chạy đang tồn kho = 0",
+  "title": "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)",
   "salesDomain": "banhang_sku",
   "stockDomain": "tonkho_sku",
   "pendingSupplierDomain": "chonhap_ncc",

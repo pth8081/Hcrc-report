@@ -22,7 +22,7 @@
 // được kéo lại dù job chạy lại bao nhiêu lần — các cột cũ (MaHang/TenNCC/...)
 // vẫn ĐÚNG, nhưng Dimensions.MaHangHienThi của những ngày đó sẽ THIẾU (y như
 // chưa từng đồng bộ), khiến "Chờ nhập/Đã nhập (NCC)" ở báo cáo
-// "Top bán chạy đang tồn kho = 0" bị thiếu/sai cho đúng những đơn cũ đó.
+// "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)" bị thiếu/sai cho đúng những đơn cũ đó.
 //
 // AN TOÀN: mặc định (không truyền cờ) chỉ ĐẾM và in ra, KHÔNG xoá gì cả
 // (dry-run). Truyền đúng --confirm mới thực sự xoá + reset watermark:
@@ -111,7 +111,7 @@ async function main() {
     `);
   console.log(`✅ Đã reset mốc đồng bộ của job "${job.Name}" — lượt chạy kế tiếp (tối đa 15 phút tới, theo lịch */15 * * * *) sẽ tự kéo lại toàn bộ dữ liệu Live, lần này có đủ Dimensions.MaHangHienThi.`);
 
-  console.log('\nXong. Theo dõi tiến độ ở etl-admin → Đồng bộ → Log (chỉ mất vài phút vì job Live chỉ giữ dữ liệu gần đây, không phải nhiều năm như job Lịch sử). Sau khi job chạy xong 1 lượt, mở lại báo cáo "Top bán chạy đang tồn kho = 0" — 2 cột "Chờ nhập (NCC)"/"Đã nhập hôm nay (NCC)" (nếu đã bật, xem bc-ton-kho-0.md) phải có số liệu cho đơn hàng trong ~90 ngày gần nhất.');
+  console.log('\nXong. Theo dõi tiến độ ở etl-admin → Đồng bộ → Log (chỉ mất vài phút vì job Live chỉ giữ dữ liệu gần đây, không phải nhiều năm như job Lịch sử). Sau khi job chạy xong 1 lượt, mở lại báo cáo "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)" — 2 cột "Chờ nhập (NCC)"/"Đã nhập hôm nay (NCC)" (nếu đã bật, xem bc-ton-kho-0.md) phải có số liệu cho đơn hàng trong ~90 ngày gần nhất.');
   process.exit(0);
 }
 

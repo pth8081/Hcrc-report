@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.79 — Đổi tên hiển thị báo cáo `bc-ton-kho-0`
+
+**Bối cảnh**: xem VERSION.md mục 12.79. KHÔNG đổi schema CSDL — CHỈ sửa
+code (comment/text hiển thị) + chạy lại 1 script để cập nhật tên đã lưu
+trong CSDL.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedTopZeroStockReport.js` — cập nhật lại
+   `Title`/`DefinitionJson.title` trong `app.ReportCatalog` (script cũ
+   chạy lại AN TOÀN, không tạo trùng — khớp theo ReportId để UPDATE).
+3. `pm2 restart hcrc-rp-server`, `pm2 restart hcrc-etl` (etl-admin có đổi
+   text ở trang "Danh sách hàng Core").
+4. Build lại `rp-user`/`etl-admin` (`npm run build` ở mỗi thư mục) rồi
+   deploy file tĩnh như quy trình thường (trang "Hướng dẫn" rp-user/
+   "Danh sách hàng Core" etl-admin có đổi text).
+
+**Kiểm tra sau deploy**: menu/tiêu đề báo cáo trên rp-user hiện đúng tên
+mới "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)".
+
+---
+
 ## 12.78 — Sửa lỗi THẬT: "Top bán chạy đang tồn kho = 0" xếp hạng toàn chuỗi (thay vì từng chi nhánh)
 
 **Bối cảnh**: xem VERSION.md mục 12.78. KHÔNG đổi schema CSDL — CHỈ sửa

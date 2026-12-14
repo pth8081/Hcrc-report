@@ -1,6 +1,6 @@
 // scripts/seedZeroStockSkuSync.js — Tạo/CẬP NHẬT idempotent 2 job đồng bộ
 // BẮT BUỘC (domain `banhang_sku`/`tonkho_sku`) — dùng CHUNG cho cả 3 báo
-// cáo "hết hàng": "Top bán chạy đang tồn kho = 0" (`bc-ton-kho-0.md`) và
+// cáo "hết hàng": "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)" (`bc-ton-kho-0.md`) và
 // "Core stock = 0" Mart/Minimart (`bc-core-ton-kho-0.md`) — thay cho việc
 // bấm tay qua etl-admin (Bước 1+2 ở `bc-ton-kho-0.md`). Chạy LẠI file này
 // an toàn — khớp theo "Name" để UPDATE thay vì tạo trùng.

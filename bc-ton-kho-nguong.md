@@ -2,7 +2,7 @@
 
 Tài liệu triển khai riêng cho ĐÚNG 1 báo cáo này — dành cho team IT/DBA thực
 hiện từng bước. File NGẮN vì báo cáo này DÙNG LẠI NGUYÊN VẸN nguồn dữ liệu
-đã có cho báo cáo "Top bán chạy đang tồn kho = 0" — xem `bc-ton-kho-0.md`
+đã có cho báo cáo "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)" — xem `bc-ton-kho-0.md`
 TRƯỚC (Bước 1+2, tạo 2 VIEW + 2 job `banhang_sku`/`tonkho_sku`) nếu chưa
 từng làm báo cáo đó.
 
@@ -11,7 +11,7 @@ từng làm báo cáo đó.
 Người xem TỰ CHỌN ngay trên bộ lọc: chiều lọc (tồn **dưới** ngưỡng — sắp hết
 hàng, hoặc tồn **trên** ngưỡng — tồn đọng) + mức ngưỡng (số bất kỳ) + chi
 nhánh. Khác 2 báo cáo tồn kho khác:
-- **"Top bán chạy đang tồn kho = 0"** (`bc-ton-kho-0.md`) — ngưỡng CỐ ĐỊNH
+- **"Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)"** (`bc-ton-kho-0.md`) — ngưỡng CỐ ĐỊNH
   0, có xếp hạng theo doanh số bán, không tự chọn ngưỡng được.
 - **"Cảnh báo hàng tồn"** (`bc-canh-bao-ton.md`) — ngưỡng RIÊNG cho từng
   cặp (Mã hàng, Siêu thị), admin phải khai/upload trước; báo cáo này thì

@@ -684,7 +684,7 @@ xong lần đầu → (4) kiểm tra lại báo cáo với khoảng ngày nhiề
 Lịch sử) thêm `LEFT JOIN dbo.SKU_DEF` lấy `SKU_CODE AS MaHangHienThi` —
 THUẦN THÊM CỘT, không đổi `MaHang` (vẫn = SKU_ID thô) hay bất kỳ cột nào
 khác, 6 báo cáo ở mục 5 KHÔNG bị ảnh hưởng. Mục đích: cho phép báo cáo
-"Top bán chạy đang tồn kho = 0" (`bc-ton-kho-0.md`, mục "Bước 2c") tái
+"Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)" (`bc-ton-kho-0.md`, mục "Bước 2c") tái
 dùng domain `don_dat_hang` để tính 2 cột "Chờ nhập/Đã nhập (NCC)" — domain
 đó khoá theo `MaHangHienThi` (=`SKU_DEF.SKU_CODE`), KHÁC `MaHang` (=SKU_ID
 thô) đang dùng cho 6 báo cáo mua hàng ở đây. Xem đầy đủ công thức/bước

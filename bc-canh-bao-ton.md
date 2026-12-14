@@ -2,7 +2,7 @@
 
 Tài liệu triển khai riêng cho ĐÚNG 1 báo cáo này — dành cho team IT/DBA thực
 hiện từng bước. File NGẮN vì báo cáo này DÙNG LẠI NGUYÊN VẸN nguồn dữ liệu
-tồn kho/bán hàng đã có cho báo cáo "Top bán chạy đang tồn kho = 0" — xem
+tồn kho/bán hàng đã có cho báo cáo "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)" — xem
 `bc-ton-kho-0.md` TRƯỚC (Bước 1+2, tạo 2 VIEW + 2 job `banhang_sku`/
 `tonkho_sku`) nếu chưa từng làm báo cáo đó.
 

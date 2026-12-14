@@ -1,6 +1,7 @@
 // pages/CoreItemListPage.jsx — Trang "Danh sách hàng Core": danh sách mặt
 // hàng BẮT BUỘC luôn phải có hàng, do admin tự khai/upload — KHÁC hẳn báo
-// cáo "Top bán chạy đang tồn kho = 0" (tự xếp hạng theo doanh số) — dùng cho
+// cáo "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)"
+// (tự xếp hạng theo doanh số) — dùng cho
 // báo cáo "Core stock = 0" (xem rp-server/lib/coreZeroStockRunner.js).
 //
 // SỬA bản 9.46 (theo yêu cầu người dùng, kèm file mẫu thật đang dùng) —
@@ -180,8 +181,8 @@ export default function CoreItemListPage() {
         Danh sách mặt hàng BẮT BUỘC luôn phải có hàng ("hàng Core") — khai RIÊNG theo từng kho (bản
         9.46): 1 mã hàng có thể là Core ở kho NÀY nhưng KHÔNG PHẢI Core ở kho KHÁC cùng loại điểm.
         Báo cáo "Core stock = 0" dùng ĐÚNG danh sách này (so khớp cả kho lẫn mã hàng) để kiểm tra
-        hết hàng, khác báo cáo "Top bán chạy đang tồn kho = 0" (tự xếp hạng theo doanh số, không
-        dựa vào danh sách nào).
+        hết hàng, khác báo cáo "Top 50 mặt hàng tồn kho trong ngày &lt;=0 (Top 50 SL bán trên chuỗi)"
+        (tự xếp hạng theo doanh số, không dựa vào danh sách nào).
       </p>
       <p>
         File .xlsx: ĐÚNG 2 sheet tên cố định <code>Core Mart</code> và <code>Core Minimart</code> —

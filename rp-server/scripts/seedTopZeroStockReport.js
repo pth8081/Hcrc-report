@@ -1,5 +1,6 @@
 // scripts/seedTopZeroStockReport.js — Tạo/CẬP NHẬT idempotent báo cáo
-// "Top bán chạy đang tồn kho = 0" (bc-ton-kho-0, SourceType='topZeroStock')
+// "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)"
+// (bc-ton-kho-0, SourceType='topZeroStock')
 // trong app.ReportCatalog — thay cho việc dán tay DefinitionJson qua rp-user
 // (Hệ thống → Biểu mẫu). Xem đầy đủ giải thích công thức + hướng dẫn tạo 2
 // VIEW/job đồng bộ bắt buộc (banhang_sku/tonkho_sku) + 4 VIEW/job tuỳ chọn
@@ -34,7 +35,11 @@ require('dotenv').config();
 const { sql, getPool } = require('../db');
 
 const REPORT_ID = 'bc-ton-kho-0';
-const TITLE = 'Top bán chạy đang tồn kho = 0';
+// TITLE (bản 12.79, theo yêu cầu người dùng — đổi tên hiển thị cho đúng
+// logic xếp hạng toàn chuỗi đã sửa ở bản 12.78) — "ReportId"/domain/code
+// GIỮ NGUYÊN "bc-ton-kho-0"/"topZeroStock" (không đổi để tránh vỡ quyền
+// xem/lịch gửi email đã gán theo ReportId), CHỈ đổi TÊN HIỂN THỊ.
+const TITLE = 'Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)';
 
 // Khớp CHÍNH XÁC tên domain đã thống nhất ở bc-ton-kho-0.md — admin đặt tên
 // domain khác lúc tạo job etl-admin thì phải sửa lại đúng tương ứng ở đây

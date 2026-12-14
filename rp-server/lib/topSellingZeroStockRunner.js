@@ -1,5 +1,5 @@
 // lib/topSellingZeroStockRunner.js — SourceType='topZeroStock': báo cáo
-// riêng "Top bán chạy đang tồn kho = 0", KHÔNG phải SELECT phẳng theo
+// riêng "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)", KHÔNG phải SELECT phẳng theo
 // definition.columns như 'directDb' — bộ máy này TỰ:
 //   1. Tính tổng Qty bán mỗi thực thể (EntityCode = "<MaChiNhánh>_<MaHàng>",
 //      xem "Mã thực thể" ở hướng_dẫn_báo_cáo.md mục 6) trong khoảng ngày

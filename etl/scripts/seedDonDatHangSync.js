@@ -199,7 +199,7 @@ async function main() {
   // gộp đúng loại; `SoLuongTheoDon`/`SoLuongThucNhan` gộp lại thành 1
   // measure `SoLuong` DUY NHẤT (ý nghĩa tuỳ theo `LoaiGiaoDich` của dòng đó).
   // MaHangHienThi (bản 9.95) — THÊM để tái dùng domain don_dat_hang cho
-  // báo cáo "Top bán chạy đang tồn kho = 0" (bc-ton-kho-0.md) — xem VIEW
+  // báo cáo "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)" (bc-ton-kho-0.md) — xem VIEW
   // mẫu ở bc-don-dat-hang.md mục 2 (đã thêm JOIN SKU_DEF).
   // MaNganhHang/TenNganhHang (bản 10.2) — THÊM để lọc 6 báo cáo mua hàng
   // theo ngành hàng (JOIN thêm DEPTLIST).

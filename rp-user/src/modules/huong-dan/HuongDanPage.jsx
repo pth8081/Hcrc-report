@@ -95,8 +95,8 @@ const SECTIONS = [
             <h2>Báo cáo tồn kho = 0 (đặc biệt)</h2>
             <p>Có 2 báo cáo tồn kho = 0, cơ chế tính RIÊNG (không dùng cột thường như trên):</p>
             <ul>
-              <li><strong>"Top bán chạy đang tồn kho = 0"</strong> — tự xếp hạng mặt hàng bán chạy nhất mỗi
-                chi nhánh, không cần khai danh sách mặt hàng.</li>
+              <li><strong>"Top 50 mặt hàng tồn kho trong ngày &lt;=0 (Top 50 SL bán trên chuỗi)"</strong> — tự xếp hạng mặt hàng bán chạy nhất TOÀN CHUỖI
+                (cộng dồn mọi chi nhánh), không cần khai danh sách mặt hàng.</li>
               <li><strong>"Core stock = 0"</strong> (Mart/Minimart) — dùng danh sách mặt hàng "Core" cố định do
                 etl-admin khai (không tự xếp hạng).</li>
             </ul>

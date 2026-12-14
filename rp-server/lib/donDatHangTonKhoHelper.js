@@ -152,7 +152,7 @@ async function queryDaNhapHomNayNcc(pool, today) {
 // vụ), chỉ đổi CÁCH LỌC/PARTITION cho nhanh hơn, không đổi kết quả.
 //
 // SỬA LỖI HIỆU NĂNG THẬT (bản 11.64, người dùng báo "Core stock = 0
-// (Mart/Minimart)"/"Top bán chạy đang tồn kho = 0" chậm/timeout trên
+// (Mart/Minimart)"/"Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)" chậm/timeout trên
 // production sau khi bản 11.61 thêm HÀM NÀY) — lúc bản 11.61 thêm hàm,
 // CHƯA thêm index composite đúng mẫu lọc/PARTITION BY của nó (3 index đơn
 // cột LoaiGiaoDich/MaDiem/MaHangHienThi hiện có không đủ, buộc SQL Server

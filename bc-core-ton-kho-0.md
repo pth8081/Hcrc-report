@@ -10,7 +10,8 @@ Kiểm tra hằng ngày: trong danh sách mặt hàng **BẮT BUỘC luôn phả
 ("hàng Core") mà admin tự khai, mặt hàng nào ĐANG HẾT HÀNG (tồn kho ước
 tính hôm nay ≤ ngưỡng, mặc định 0) ở kho nào.
 
-Khác hẳn báo cáo "Top bán chạy đang tồn kho = 0" (`bc-ton-kho-0.md`):
+Khác hẳn báo cáo "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán
+trên chuỗi)" (`bc-ton-kho-0.md`):
 - Báo cáo đó **tự xếp hạng** theo doanh số bán, không cần khai danh sách gì.
 - Báo cáo NÀY dùng **1 danh sách mặt hàng cố định** do admin tự khai/upload,
   áp dụng CHUNG cho MỌI kho **cùng loại hình** (Mart hoặc Minimart) — không
@@ -488,7 +489,7 @@ connection rất lâu — vài báo cáo/job chạy cùng lúc cạn hết pool 
 `dwh.ReportFacts (Domain, EntityCode, EventDate DESC) INCLUDE (Measures)`
 (xem `dwh/schema.sql`) — cho SQL Server SEEK thẳng đúng vài trăm/nghìn
 EntityCode cần, không quét cả domain nữa. Áp dụng chung cho CẢ 4 hàm trên
-→ sửa luôn CẢ báo cáo "Core stock = 0" LẪN "Top bán chạy đang tồn kho = 0"
+→ sửa luôn CẢ báo cáo "Core stock = 0" LẪN "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)"
 (2 báo cáo cùng dùng chung `reportFactsHelpers.js`).
 
 **Việc cần làm trên server**: chạy lại `dwh/schema.sql` trên `HCRC_DWH`
@@ -500,7 +501,7 @@ lại thử báo cáo ngay để xác nhận hết Timeout.
 
 **Chậm/timeout TRỞ LẠI sau bản 11.61 (bản 11.64 — ĐÚNG LỚP LỖI như bản
 9.87, lần này do hàm MỚI chưa có index)**: người dùng báo "Core stock = 0
-(Mart/Minimart)" VÀ "Top bán chạy đang tồn kho = 0" chậm/timeout trên
+(Mart/Minimart)" VÀ "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)" chậm/timeout trên
 production. Nguyên nhân: bản 11.61 thêm hàm
 `loadLatestReceivedDateByEntity()` (`lib/donDatHangTonKhoHelper.js`, cho
 cột "Ngày nhập cuối") — lọc `Domain + LoaiGiaoDich='333'` rồi
