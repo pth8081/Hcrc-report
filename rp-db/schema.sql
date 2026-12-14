@@ -627,8 +627,19 @@ END
 -- scripts/seedKeHoachNhapHangReport.js) — SOÁT NGAY LÚC THÊM theo đúng
 -- rút kinh nghiệm các bản trên (KHÔNG lặp lại lỗi CHECK constraint đã gặp
 -- thật ở bản 11.96).
+--
+-- Bản 12.65 — 'forecastPost' (báo cáo "Báo cáo Forecast Post",
+-- scripts/seedForecastPostReport.js) + bản 12.68 — 'theKhachHang' (báo
+-- cáo "Báo cáo thẻ khách hàng", scripts/seedTheKhachHangReport.js) — LẶP
+-- LẠI ĐÚNG lỗi đã rút kinh nghiệm nhiều lần ở trên (thêm SourceType mới
+-- nhưng QUÊN cập nhật whitelist này) — LỖI THẬT đã xảy ra trên
+-- production khi chạy seedForecastPostReport.js: "The INSERT statement
+-- conflicted with the CHECK constraint 'CK_ReportCatalog_SourceType'".
+-- SOÁT LẠI schema.sql này NGAY LÚC THÊM SourceType mới từ nay — đây đã
+-- là lần lặp lại thứ 2 kể từ bản 11.96, dù đã ghi chú "soát ngay" ở MỌI
+-- lần thêm từ đó tới giờ.
 ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
-    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang'));
+    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang'));
 GO
 
 IF OBJECT_ID('app.RoleReportAccess', 'U') IS NULL

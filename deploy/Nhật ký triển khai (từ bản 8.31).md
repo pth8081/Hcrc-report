@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.69 — Sửa lỗi CHECK constraint `CK_ReportCatalog_SourceType` thiếu `forecastPost`/`theKhachHang`
+
+**Bối cảnh**: xem VERSION.md mục 12.69. Chỉ sửa đúng 1 câu
+`ALTER TABLE ... ADD CONSTRAINT CK_ReportCatalog_SourceType` trong
+`rp-db/schema.sql` (thêm 2 giá trị còn thiếu) — không đổi gì khác.
+
+**Các bước**:
+1. Chạy `rp-db/schema.sql` trên CSDL **HCRC_RP** (an toàn chạy lại nhiều
+   lần — tự xoá constraint cũ rồi tạo lại với đủ giá trị mới).
+2. `git pull origin main`.
+3. Nếu bản 12.65 (`seedForecastPostReport.js`)/12.68
+   (`seedTheKhachHangReport.js`) chưa chạy được trên server này do đúng
+   lỗi CHECK constraint — chạy lại 2 lệnh đó NGAY SAU bước 1
+   (`cd rp-server && node scripts/seedForecastPostReport.js` và
+   `node scripts/seedTheKhachHangReport.js`), không cần restart gì thêm.
+
+**Kiểm tra sau deploy**: chạy lại đúng lệnh đã báo lỗi trước đó — không
+còn báo "conflicted with the CHECK constraint" nữa, báo cáo xuất hiện
+đúng trong menu.
+
+---
+
 ## 12.68 — Báo cáo mới: "Báo cáo thẻ khách hàng" + Voucher Thu hồi thêm lọc Số voucher
 
 **Bối cảnh**: xem VERSION.md mục 12.68 và `bc-the-khach-hang.md` (đầy đủ
