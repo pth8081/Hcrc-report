@@ -38,8 +38,9 @@ giả vờ là "bán chạy toàn chuỗi".
 thô** — theo đúng quy định CLAUDE.md ("Tên hiển thị PHẢI lấy từ đúng bảng
 danh mục nguồn") và xác nhận của người dùng sau khi phát hiện 1 Mã Điểm có
 thể ánh xạ NHIỀU STK_ID cùng lúc (siêu thị gộp nhiều kho): 1 cột = 1 Mã
-Điểm (tiêu đề = Tên siêu thị, dòng dưới là Mã Điểm 3 số — KHÔNG hiện
-STK_ID), tồn kho của mọi STK_ID hiện tại thuộc Mã Điểm đó được **CỘNG DỒN**
+Điểm (tiêu đề = "Tên siêu thị (Mã Điểm)", vd "120 Hàng Trống (001)" —
+KHÔNG hiện STK_ID), tồn kho của mọi STK_ID hiện tại thuộc Mã Điểm đó được
+**CỘNG DỒN**
 thành đúng 1 số. CHỈ lấy STK_ID **hiện tại** (`MaStkMoi`) — STK_ID cũ đã
 nghỉ hoạt động (chỉ còn trong lịch sử) bị bỏ qua hoàn toàn, kể cả ở bước
 tính doanh thu/SL xếp hạng (1 dòng doanh thu phát sinh ở STK_ID cũ không

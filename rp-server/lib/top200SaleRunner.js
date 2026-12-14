@@ -199,9 +199,17 @@ function buildColumns(activeStores) {
   for (const store of activeStores) {
     columns.push({
       key: `store_${store.maDiem}`,
-      // 2 dòng: Tên siêu thị rồi Mã Điểm bên dưới (KHÔNG hiện STK_ID thô —
+      // Tên siêu thị + Mã Điểm trên CÙNG 1 DÒNG (KHÔNG hiện STK_ID thô —
       // theo đúng yêu cầu người dùng, 1 siêu thị có thể gộp nhiều STK_ID).
-      label: `${store.tenSieuThi || `(Mã Điểm ${store.maDiem})`}\n(${store.maDiem})`,
+      // ĐÃ THỬ dùng ký tự xuống dòng (\n) để tách 2 dòng như demo ban đầu —
+      // kiểm tra bằng file Excel/PDF xuất THẬT thì PHÁT HIỆN LỖI: cả 2 nơi
+      // (lib/exportExcel.js nhánh tiêu đề PHẲNG, lib/exportPdf.js:wrapLines())
+      // đều KHÔNG xử lý \n như 1 dấu xuống dòng — PDF còn làm MẤT HẲN phần
+      // Mã Điểm sau \n (chỉ còn tên siêu thị), Excel thì dính liền không
+      // dấu cách ("Trống(001)"). Dùng 1 dòng + dấu cách là cách AN TOÀN
+      // DUY NHẤT với cả 3 nơi hiển thị (web/Excel/PDF) hiện có — không sửa
+      // lại 2 hàm dùng chung đó (rủi ro ảnh hưởng mọi báo cáo khác).
+      label: store.tenSieuThi ? `${store.tenSieuThi} (${store.maDiem})` : `(Mã Điểm ${store.maDiem})`,
       width: 1.4,
       highlightNonPositive: true
     });
