@@ -7,36 +7,38 @@
 //     — mirror ĐÚNG kỹ thuật khớp CẢ 2 cột MaHang/MaHangHienThi của
 //     lib/pushSaleCore.js:fetchActuals(), nhưng KHÔNG gộp theo (from,to) ở
 //     tầng SQL — giữ RAW từng ngày để tính "Doanh số TB 15 ngày cao nhất".
-//   - `khuyenmai_sku_diem` (PROMO_DOMAIN) — khoảng ngày hiệu lực khuyến mãi
-//     THẬT (NgayBatDau/NgayKetThuc), dùng để LOẠI TRỪ các ngày mã hàng đó
-//     ĐANG có khuyến mãi KHÁC ra khỏi số liệu nền ("đã trừ Post" — theo
-//     đúng xác nhận người dùng 12/12/2026: "Loại bỏ NHỮNG NGÀY mã hàng đó
-//     ĐÃ đang khuyến mãi... lấy đúng mức bán THƯỜNG làm nền").
 //   - `nhaphang_sku_nganhhang` (PURCHASE_DOMAIN) — CHỈ dùng để tra Mã NCC/
 //     Tên NCC theo mã hàng (domain nhập hàng CÓ SẴN SUPP_ID/SUPP_NAME_U qua
 //     JOIN dbo.SUPPLIER — xem "Thiết lập VIEW Nhập hàng theo Mã hàng-Ngành
 //     hàng (DSMART16 trung tâm).sql" — tránh phải viết VIEW mới).
 //
 // CÔNG THỨC "TB 15 ngày"/"TB 15 ngày cao nhất" (bản 12.72, người dùng xác
-// nhận CHÍNH XÁC 14/12/2026, THAY THẾ HẲN giả định bản 12.65 bên dưới —
-// giả định cũ ĐÃ dùng thử không khớp kỳ vọng, đúng như cảnh báo đã ghi lúc
-// đó) — nguyên văn người dùng:
-// "15 ngày trung bình sẽ tính là từ ngày lấy báo cáo lùi lại 365 ngày, chia
-// trung bình cho 365 và nhân với 15" (TB 15 ngày — sheet "Chi tiết theo
-// siêu thị") — và "15 ngày trung bình cao nhất thì lùi từ ngày lấy báo
-// cáo, lấy 365 ngày quá khứ và lấy 15 ngày mà ngày bán hàng cao nhất" (TB
-// 15 ngày CAO NHẤT — sheet "Ma hang"). CẢ 2 công thức mới đều KHÔNG còn
-// loại trừ "ngày đang có KM khác" (khác hẳn "Kỳ trước liền kề"/"Kỳ trước
-// nữa" bên dưới — 2 cột đó VẪN giữ nguyên loại trừ KM, người dùng không hề
-// nhắc tới khi xác nhận công thức mới) — người dùng đưa ra công thức ĐẦY
-// ĐỦ, không nhắc "trừ Post" nên hiểu là bỏ hẳn bước lọc đó cho riêng 2 cột
-// này. Xem average15DaysAnnualized()/topDaysAverage() bên dưới.
+// nhận CHÍNH XÁC 14/12/2026, THAY THẾ HẲN giả định bản 12.65 cũ) — nguyên
+// văn người dùng: "15 ngày trung bình sẽ tính là từ ngày lấy báo cáo lùi
+// lại 365 ngày, chia trung bình cho 365 và nhân với 15" (TB 15 ngày) —
+// và "15 ngày trung bình cao nhất thì lùi từ ngày lấy báo cáo, lấy 365
+// ngày quá khứ và lấy 15 ngày mà ngày bán hàng cao nhất" (TB 15 ngày CAO
+// NHẤT). CẢ 2 công thức KHÔNG loại trừ "ngày đang có KM khác" (khác
+// `thaydoigia_bankhuyenmai`/`khuyenmai_sku_diem` đã dùng ở Push Sale).
+//
+// Bản 12.77 (theo yêu cầu người dùng) — BỎ HẲN "Kỳ trước liền kề"/"Kỳ
+// trước nữa" (so sánh theo ĐÚNG kỳ lịch sử, có trừ ngày KM) từng dùng ở
+// sheet "Ma hang" — THAY bằng CHÍNH 2 cột thống kê TB 15 ngày/TB 15 ngày
+// cao nhất (đủ 3 cột con SL bán/Doanh số/Lợi nhuận, trước đó "TB 15 ngày
+// cao nhất" chỉ có 1 cột Doanh số) — ĐỒNG THỜI thêm "TB 15 ngày cao nhất"
+// (2 cột SL bán/Doanh số, không có Lợi nhuận) vào sheet "Chi tiết theo
+// siêu thị" cho khớp với "TB 15 ngày" đã có. average15DaysAnnualized()/
+// topDaysAverage() nay dùng CHUNG 1 tham số `isInScope(maDiem)` (hàm kiểm
+// tra) thay vì 2 kiểu tham số khác nhau trước đây (Target scope ở Ma hang
+// dùng matchesScope(), còn Pricing dùng so khớp Mã Điểm trực tiếp) — mỗi
+// sheet tự truyền ĐÚNG hàm kiểm tra phù hợp (xem lib/forecastPostRunner.js).
+// `fetchPromoDatesByMaHang()`/`sumScopedPeriod()` (chỉ phục vụ "Kỳ trước
+// liền kề"/"Kỳ trước nữa") ĐÃ XOÁ vì không còn nơi nào gọi.
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
-const PROMO_DOMAIN = 'khuyenmai_sku_diem';
 const PURCHASE_DOMAIN = 'nhaphang_sku_nganhhang';
 const ALL_STORES_SENTINEL = 'ALL';
 const SKU_BATCH_SIZE = 400;
@@ -54,13 +56,6 @@ function addDaysISO(iso, days) {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
-}
-
-function periodDayCount(from, to) {
-  const msPerDay = 86400000;
-  const fromUTC = new Date(`${from}T00:00:00Z`);
-  const toUTC = new Date(`${to}T00:00:00Z`);
-  return Math.max(1, Math.round((toUTC - fromUTC) / msPerDay) + 1);
 }
 
 function toISODate(value) {
@@ -197,86 +192,6 @@ async function fetchRawDailyRows(dwhPool, maHangList, from, to) {
   return out;
 }
 
-// fetchPromoDatesByMaHang — mirror ĐÚNG lib/pushSaleCore.js:fetchPromoDayCounts()
-// (xem chú thích đầy đủ tại đó) — NHƯNG trả về Set<ngày ISO> THEO TỪNG
-// SIÊU THỊ (Map<maHang, Map<maDiem, Set<ngày>>>), KHÔNG national — SỬA LỖI
-// THẬT phát hiện qua review độc lập: domain `khuyenmai_sku_diem` VỐN ĐÃ
-// dãn sẵn theo từng siêu thị (cột computed `MaDiem` = STK_ID, cùng mẫu
-// `StkId` — xem dwh/schema.sql), bản đầu gộp phẳng thành 1 Set<ngày>/mã
-// hàng (coi 1 mã hàng đang KM ở BẤT KỲ đâu là "đang Post" cho MỌI siêu
-// thị) — SAI với sheet "Chi tiết theo siêu thị" (TB 15 ngày của ĐÚNG 1
-// siêu thị cụ thể bị loại NHẦM ngày siêu thị KHÁC đang KM) và với Target
-// có phạm vi chỉ 1 vài siêu thị. Dùng CHUNG với isPromoForEntry()/
-// dayIsFullyPromo() bên dưới — mỗi dòng dữ liệu bán hàng (`entries`) đã
-// có sẵn `maDiem` riêng (xem buildDailySeriesByMaHang()), kiểm tra ĐÚNG
-// siêu thị của dòng đó thay vì 1 cờ chung cho cả mã hàng.
-//
-// LỖI THẬT KHÁC phát hiện qua review độc lập (vòng 4): cột `MaDiem` của
-// domain `khuyenmai_sku_diem` LƯU NGUYÊN `STK_ID` (xem VIEW
-// "Thiết lập VIEW Khuyến mại SKU theo điểm (DSMART16).sql": `z.STK_ID AS
-// MaDiem`) — trong khi `entries`/Target scope ở đây dùng Mã Điểm CHUẨN
-// (đã dịch qua `stkIdLookup`/`etl.DiemStkMapping`, xem
-// buildDailySeriesByMaHang()/resolveScopeList()). 2 "mã điểm" này là 2
-// không gian mã KHÁC NHAU (chính vì khác nhau mới cần bảng ánh xạ) — PHẢI
-// dịch STK_ID sang Mã Điểm chuẩn qua `stkIdLookup` NGAY khi đọc, nếu không
-// isPromoForEntry() sẽ KHÔNG BAO GIỜ khớp được (so sánh nhầm 2 không gian
-// mã), coi như không có ngày nào bị loại trừ.
-async function fetchPromoDatesByMaHang(dwhPool, maHangList, from, to, stkIdLookup) {
-  const byMaHang = new Map();
-  if (!maHangList.length) return byMaHang;
-
-  const intervalsByMaHang = new Map(); // Map<maHang, Map<maDiem chuẩn, [[start,end],...]>>
-  for (const batch of chunk(maHangList, SKU_BATCH_SIZE)) {
-    const request = dwhPool.request();
-    request.input('domain', sql.VarChar(50), PROMO_DOMAIN);
-    request.input('from', sql.Date, from);
-    request.input('to', sql.Date, to);
-    const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
-    const result = await request.query(`
-      SELECT MaHangHienThi, MaDiem, NgayBatDau, NgayKetThuc
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND MaHangHienThi IN (${placeholders.join(',')})
-        AND TrangThai = '1' AND NgayBatDau <= @to AND NgayKetThuc >= @from
-    `);
-    for (const row of result.recordset) {
-      if (!row.MaDiem) continue; // phòng hờ dòng cũ/thiếu MaDiem — bỏ qua, an toàn hơn đoán
-      // row.MaDiem ở đây là STK_ID thô — dịch sang Mã Điểm chuẩn để khớp
-      // ĐÚNG không gian mã với entries/Target scope (xem chú thích trên).
-      const stkInfo = stkIdLookup.get(row.MaDiem);
-      if (!stkInfo) continue; // STK_ID chưa khai trong Ánh xạ Điểm - STK_ID — bỏ qua, an toàn hơn đoán
-      const maDiemChuan = stkInfo.maDiem;
-      if (!intervalsByMaHang.has(row.MaHangHienThi)) intervalsByMaHang.set(row.MaHangHienThi, new Map());
-      const byMaDiem = intervalsByMaHang.get(row.MaHangHienThi);
-      if (!byMaDiem.has(maDiemChuan)) byMaDiem.set(maDiemChuan, []);
-      byMaDiem.get(maDiemChuan).push([toISODate(row.NgayBatDau), toISODate(row.NgayKetThuc)]);
-    }
-  }
-  for (const [maHang, byMaDiemIntervals] of intervalsByMaHang) {
-    const byMaDiemDates = new Map();
-    for (const [maDiem, intervals] of byMaDiemIntervals) {
-      const dates = new Set();
-      for (const [s, e] of intervals) {
-        const start = s < from ? from : s;
-        const end = e > to ? to : e;
-        if (start > end) continue;
-        let cur = start;
-        while (cur <= end) { dates.add(cur); cur = addDaysISO(cur, 1); }
-      }
-      byMaDiemDates.set(maDiem, dates);
-    }
-    byMaHang.set(maHang, byMaDiemDates);
-  }
-  return byMaHang;
-}
-
-// isPromoForEntry — `promoByMaDiem` = 1 giá trị của Map trả về ở
-// fetchPromoDatesByMaHang() (Map<maDiem, Set<ngày>>) — true nếu ĐÚNG siêu
-// thị `maDiem` đang có khuyến mãi khác vào ĐÚNG ngày `date`.
-function isPromoForEntry(promoByMaDiem, maDiem, date) {
-  const set = promoByMaDiem && maDiem ? promoByMaDiem.get(maDiem) : null;
-  return !!(set && set.has(date));
-}
-
 // ============================================================================
 // Tổng hợp theo phạm vi (scope) của TỪNG Target — buildDailySeriesByMaHang()
 // gom raw rows thành Map<maHang, Array<{date, maDiem, qty, revenue, profit}>>
@@ -298,91 +213,87 @@ function buildDailySeriesByMaHang(rawRows, stkIdLookup) {
   return { byMaHang, namesByMaHang };
 }
 
-// sumScopedPeriod — cộng dồn qty/revenue/profit trong [from,to], CHỈ các
-// dòng khớp matchesScope(target, maDiem) VÀ ĐÚNG siêu thị đó KHÔNG đang có
-// KM khác vào ĐÚNG ngày đó (isPromoForEntry — loại "đã trừ Post" TỪNG siêu
-// thị, KHÔNG national — xem chú thích đầy đủ ở fetchPromoDatesByMaHang()).
-// Trả {qty,revenue,profit} (LUÔN trả số, KHÔNG null — kỳ lịch sử không có
-// khái niệm "chưa có dữ liệu nguồn" như Chỉ tiêu nhập tay, 0 là giá trị
-// THẬT hợp lệ).
-function sumScopedPeriod(entries, target, from, to, promoByMaDiem) {
-  const acc = { qty: 0, revenue: 0, profit: 0 };
-  if (!entries) return acc;
-  for (const e of entries) {
-    if (e.date < from || e.date > to) continue;
-    if (!matchesScope(target, e.maDiem)) continue;
-    if (isPromoForEntry(promoByMaDiem, e.maDiem, e.date)) continue;
-    acc.qty += e.qty; acc.revenue += e.revenue; acc.profit += e.profit;
-  }
-  return acc;
+// matchesMaDiemFilter — cách khớp Mã Điểm ĐƠN GIẢN dùng ở sheet "Chi tiết
+// theo siêu thị" (1 dòng Pricing = ĐÚNG 1 Mã Điểm cụ thể, hoặc
+// ALL_STORES_SENTINEL khi dòng Giá/Scheme KM khai "Mã ST" = "All") — khác
+// matchesScope(target, maDiem) (Target của sheet "Ma hang" có TẬP Mã Điểm
+// áp dụng/loại trừ, không phải 1 giá trị đơn). Cả 2 cách khớp đều được
+// bọc thành 1 hàm `isInScope(maDiem)` truyền vào topDaysAverage()/
+// average15DaysAnnualized() bên dưới — mỗi sheet tự chọn đúng cách khớp
+// của mình (xem lib/forecastPostRunner.js).
+function matchesMaDiemFilter(maDiemFilter, maDiem) {
+  return maDiemFilter === ALL_STORES_SENTINEL || maDiem === maDiemFilter;
 }
 
-// topDaysAverage — "TB 15 ngày CAO NHẤT" (sheet "Ma hang", cột "Doanh số TB
-// 15 ngày cao nhất") — xem công thức xác nhận 14/12/2026 ở đầu file. Trong
-// [scanFrom,scanTo] (= AVERAGE_LOOKBACK_DAYS ngày lùi từ "ngày lấy báo
-// cáo"), cộng dồn doanh số CẢ chuỗi NGÀY đó (mọi siêu thị khớp phạm vi
-// Target, KHÔNG loại trừ ngày KM — khác hẳn sumScopedPeriod() ở "Kỳ trước
-// liền kề"/"Kỳ trước nữa") thành 1 giá trị/NGÀY, sắp xếp GIẢM DẦN, lấy
-// TOP_DAYS_COUNT (15) ngày CAO NHẤT rồi tính trung bình (tổng ÷ 15) — những
-// ngày KHÔNG có dữ liệu trong cửa sổ coi là 0đ (vẫn tính vào 365 ngày, chỉ
-// không lọt vào top-15 trừ khi mã hàng CHƯA đủ 15 ngày có doanh số). Trả
-// `null` nếu mã hàng này KHÔNG có bất kỳ siêu thị nào khớp phạm vi (chưa
-// từng bán, "—" đúng nghĩa KHÔNG CÓ DỮ LIỆU để so sánh — khác 0đ THẬT).
-function topDaysAverage(entries, target, scanFrom, scanTo) {
-  if (!entries || !entries.length) return null;
-  // hasMatch (SỬA theo review độc lập) — PHẢI kiểm tra TRONG đúng
-  // [scanFrom,scanTo], KHÔNG phải trên toàn bộ `entries` — `entries` có
-  // thể trải dài QUA cả phạm vi "Kỳ trước nữa" (khi chiến dịch > 182
-  // ngày, overallFrom < scanFrom — xem loadForecastPostData()) nên 1 mã
-  // hàng có thể khớp scope CHỈ ở phần "Kỳ trước nữa" (ngoài cửa sổ 365
-  // ngày này) mà vẫn lọt qua kiểm tra cũ, hiện nhầm `0` thay vì "—".
+// topDaysAverage — "TB 15 ngày CAO NHẤT" — xem công thức xác nhận
+// 14/12/2026 ở đầu file. Trong [scanFrom,scanTo] (= AVERAGE_LOOKBACK_DAYS
+// ngày lùi từ "ngày lấy báo cáo"), cộng dồn SL/Doanh số/Lợi nhuận CẢ chuỗi
+// NGÀY đó (mọi siêu thị khớp `isInScope`, KHÔNG loại trừ ngày KM) thành 1
+// bộ {qty,revenue,profit}/NGÀY, chọn ĐÚNG TOP_DAYS_COUNT (15) NGÀY có
+// DOANH SỐ cao nhất (theo yêu cầu người dùng 14/12/2026: "SL/Lợi nhuận lấy
+// của ĐÚNG 15 ngày đã chọn theo doanh số", KHÔNG chọn top-15 riêng cho
+// từng chỉ số) rồi tính trung bình CẢ 3 chỉ số trên ĐÚNG 15 ngày đó (tổng ÷
+// 15) — những ngày KHÔNG có dữ liệu trong cửa sổ coi là 0 (vẫn tính vào
+// 365 ngày, chỉ không lọt vào top-15 trừ khi mã hàng CHƯA đủ 15 ngày có
+// doanh số). Trả `{qty:null,revenue:null,profit:null}` nếu KHÔNG siêu thị
+// nào khớp `isInScope` TRONG ĐÚNG [scanFrom,scanTo] (chưa từng bán trong kỳ
+// này, "—" đúng nghĩa KHÔNG CÓ DỮ LIỆU để so sánh — khác 0đ THẬT).
+function topDaysAverage(entries, isInScope, scanFrom, scanTo) {
+  const empty = { qty: null, revenue: null, profit: null };
+  if (!entries || !entries.length) return empty;
   let hasMatch = false;
-  const revenueByDate = new Map();
+  const byDate = new Map(); // ngày -> {qty,revenue,profit}
   for (const e of entries) {
-    if (!matchesScope(target, e.maDiem)) continue;
+    if (!isInScope(e.maDiem)) continue;
     if (e.date < scanFrom || e.date > scanTo) continue;
     hasMatch = true;
-    revenueByDate.set(e.date, (revenueByDate.get(e.date) || 0) + e.revenue);
+    let acc = byDate.get(e.date);
+    if (!acc) { acc = { qty: 0, revenue: 0, profit: 0 }; byDate.set(e.date, acc); }
+    acc.qty += e.qty; acc.revenue += e.revenue; acc.profit += e.profit;
   }
-  if (!hasMatch) return null;
+  if (!hasMatch) return empty;
 
   const dailyValues = [];
   let cur = scanFrom;
   while (cur <= scanTo) {
-    dailyValues.push(revenueByDate.get(cur) || 0);
+    dailyValues.push(byDate.get(cur) || { qty: 0, revenue: 0, profit: 0 });
     cur = addDaysISO(cur, 1);
   }
-  dailyValues.sort((a, b) => b - a);
+  dailyValues.sort((a, b) => b.revenue - a.revenue);
   const top = dailyValues.slice(0, TOP_DAYS_COUNT);
-  if (!top.length) return null;
-  return top.reduce((sum, v) => sum + v, 0) / top.length;
+  if (!top.length) return empty;
+  const n = top.length;
+  return {
+    qty: top.reduce((sum, v) => sum + v.qty, 0) / n,
+    revenue: top.reduce((sum, v) => sum + v.revenue, 0) / n,
+    profit: top.reduce((sum, v) => sum + v.profit, 0) / n
+  };
 }
 
-// average15DaysAnnualized — "TB 15 ngày" (sheet "Chi tiết theo siêu thị",
-// cột "SL bán"/"Doanh số") — xem công thức xác nhận 14/12/2026 ở đầu file:
-// (tổng SL/Doanh số trong AVERAGE_LOOKBACK_DAYS=365 ngày lùi từ "ngày lấy
-// báo cáo" ÷ 365) × TOP_DAYS_COUNT(15) — chia CỐ ĐỊNH cho 365 (KHÔNG phải
-// số ngày thực có dữ liệu — mã hàng mới bán vài tháng sẽ tự nhiên ra TB
-// thấp hơn, đúng ý "pha loãng" theo cả năm). `maDiemFilter` = 1 Mã Điểm cụ
-// thể, hoặc ALL_STORES_SENTINEL (cộng dồn CẢ CHUỖI khi dòng Giá/Scheme KM
-// khai "Mã ST" = "All"). Trả {qty:null,revenue:null} nếu KHÔNG siêu thị
-// nào khớp phạm vi trong toàn bộ `entries` (chưa từng bán — "—" đúng nghĩa
-// KHÔNG CÓ DỮ LIỆU, khác 0 THẬT).
-function average15DaysAnnualized(entries, maDiemFilter, from, to) {
-  // hasMatch — cùng lý do sửa như topDaysAverage() ở trên: chỉ tính
-  // khớp TRONG đúng [from,to], không phải trên toàn bộ `entries`.
+// average15DaysAnnualized — "TB 15 ngày" — xem công thức xác nhận
+// 14/12/2026 ở đầu file: (tổng SL/Doanh số/Lợi nhuận trong
+// AVERAGE_LOOKBACK_DAYS=365 ngày lùi từ "ngày lấy báo cáo" ÷ 365) ×
+// TOP_DAYS_COUNT(15) — chia CỐ ĐỊNH cho 365 (KHÔNG phải số ngày thực có dữ
+// liệu — mã hàng mới bán vài tháng sẽ tự nhiên ra TB thấp hơn, đúng ý "pha
+// loãng" theo cả năm). `isInScope(maDiem)` — xem matchesMaDiemFilter()/
+// matchesScope() ở trên, mỗi sheet tự truyền đúng cách khớp. Trả
+// `{qty:null,revenue:null,profit:null}` nếu KHÔNG siêu thị nào khớp
+// `isInScope` TRONG ĐÚNG [from,to] (chưa từng bán — "—" đúng nghĩa KHÔNG
+// CÓ DỮ LIỆU, khác 0 THẬT).
+function average15DaysAnnualized(entries, isInScope, from, to) {
   let hasMatch = false;
-  let sumQty = 0, sumRevenue = 0;
+  let sumQty = 0, sumRevenue = 0, sumProfit = 0;
   for (const e of entries || []) {
-    if (maDiemFilter !== ALL_STORES_SENTINEL && e.maDiem !== maDiemFilter) continue;
+    if (!isInScope(e.maDiem)) continue;
     if (e.date < from || e.date > to) continue;
     hasMatch = true;
-    sumQty += e.qty; sumRevenue += e.revenue;
+    sumQty += e.qty; sumRevenue += e.revenue; sumProfit += e.profit;
   }
-  if (!hasMatch) return { qty: null, revenue: null };
+  if (!hasMatch) return { qty: null, revenue: null, profit: null };
   return {
     qty: (sumQty / AVERAGE_LOOKBACK_DAYS) * TOP_DAYS_COUNT,
-    revenue: (sumRevenue / AVERAGE_LOOKBACK_DAYS) * TOP_DAYS_COUNT
+    revenue: (sumRevenue / AVERAGE_LOOKBACK_DAYS) * TOP_DAYS_COUNT,
+    profit: (sumProfit / AVERAGE_LOOKBACK_DAYS) * TOP_DAYS_COUNT
   };
 }
 
@@ -431,10 +342,10 @@ async function fetchSupplierInfoByMaHang(dwhPool, maHangList) {
 
 module.exports = {
   AVERAGE_LOOKBACK_DAYS, TOP_DAYS_COUNT, ALL_STORES_SENTINEL,
-  addDaysISO, periodDayCount, toISODate,
+  addDaysISO, toISODate,
   loadCampaign, listCampaigns,
-  loadTargets, matchesScope, loadPricing,
-  fetchRawDailyRows, fetchPromoDatesByMaHang, buildDailySeriesByMaHang,
-  sumScopedPeriod, topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
+  loadTargets, matchesScope, matchesMaDiemFilter, loadPricing,
+  fetchRawDailyRows, buildDailySeriesByMaHang,
+  topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
   loadDiemStkMapping, buildStkIdLookup
 };

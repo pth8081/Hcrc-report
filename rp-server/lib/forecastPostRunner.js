@@ -8,10 +8,10 @@
 const { getPool } = require('../db');
 const {
   AVERAGE_LOOKBACK_DAYS, TOP_DAYS_COUNT, ALL_STORES_SENTINEL,
-  addDaysISO, periodDayCount, toISODate,
+  addDaysISO, toISODate,
   loadCampaign, listCampaigns, loadTargets, loadPricing,
-  fetchRawDailyRows, fetchPromoDatesByMaHang, buildDailySeriesByMaHang,
-  sumScopedPeriod, topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
+  fetchRawDailyRows, buildDailySeriesByMaHang,
+  matchesScope, matchesMaDiemFilter, topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
   loadDiemStkMapping, buildStkIdLookup
 } = require('./forecastPostCore');
 const { formatDateVN } = require('./reportTitleDate');
@@ -68,7 +68,7 @@ async function resolveCampaignAndBaseDate(filterValues) {
 }
 
 function buildPeriodLabel(baseDate) {
-  return `Ngày lấy báo cáo: ${formatDateVN(baseDate, '/')} (Kỳ trước liền kề/TB 15 ngày đều tính lùi từ đúng ngày này)`;
+  return `Ngày lấy báo cáo: ${formatDateVN(baseDate, '/')} (TB 15 ngày/TB 15 ngày cao nhất đều tính lùi từ đúng ngày này)`;
 }
 
 // loadForecastPostData — tải + ghép dữ liệu cần cho 1 LƯỢT CHẠY báo cáo
@@ -77,57 +77,31 @@ function buildPeriodLabel(baseDate) {
 // trên web là 2 lượt gọi `/run` riêng, mỗi lượt tự tải lại từ đầu, giống
 // ĐÚNG mọi SourceType multi-sheet khác trong hệ thống, vd lib/pushSaleRunner.js).
 // Hàm gộp chung chỉ để 2 hàm run* KHÔNG viết trùng logic tải/ghép dữ liệu.
-async function loadForecastPostData(campaignId, baseDate, campaign, needsKyLienKeData) {
+//
+// Bản 12.77 — BỎ HẲN "Kỳ trước liền kề"/"Kỳ trước nữa" (cả 2 sheet giờ
+// CHỈ còn cần avgFrom..avgTo, 365 ngày lùi từ `baseDate`) nên KHÔNG còn
+// tham số `needsKyLienKeData`, KHÔNG còn `dayCount`/`kyLienKe`/`kyTruocNua`/
+// `promoDatesByMaHang`/truy vấn fetchPromoDatesByMaHang() — giảm hẳn phạm
+// vi quét/số truy vấn so với trước (cũng giúp giảm rủi ro "Failed to
+// fetch"/504 ở nút "Lọc"/"Xuất Excel" đã gặp — xem VERSION.md bản 12.74).
+async function loadForecastPostData(campaignId, baseDate, campaign) {
   const pool = await getPool('DWH');
 
   const [targets, pricing] = await Promise.all([loadTargets(pool, campaignId), loadPricing(pool, campaignId)]);
 
-  // dayCount — ĐỘ DÀI "Kỳ trước liền kề"/"Kỳ trước nữa" vẫn lấy từ
-  // StartDate/EndDate của CHIẾN DỊCH (độ dài kỳ đang lập kế hoạch — KHÔNG
-  // đổi theo bản 12.72), nhưng MỐC NEO ("từ ngày nào lùi lại") giờ là
-  // `baseDate` (Ngày lấy báo cáo), KHÔNG còn campaign.startDate như trước.
-  const dayCount = periodDayCount(campaign.startDate, campaign.endDate);
-  const kyLienKe = { from: addDaysISO(baseDate, -dayCount), to: addDaysISO(baseDate, -1) };
-  const kyTruocNua = { from: addDaysISO(kyLienKe.from, -dayCount), to: addDaysISO(kyLienKe.from, -1) };
   // avgFrom/avgTo — cửa sổ AVERAGE_LOOKBACK_DAYS (365) ngày lùi từ
-  // `baseDate`, dùng cho TB 15 ngày/TB 15 ngày cao nhất (avgTo luôn TRÙNG
-  // kyLienKe.to = addDaysISO(baseDate,-1) — cùng 1 mốc neo cho toàn báo cáo).
+  // `baseDate`, dùng cho TB 15 ngày/TB 15 ngày cao nhất ở CẢ 2 sheet.
   const avgFrom = addDaysISO(baseDate, -AVERAGE_LOOKBACK_DAYS);
   const avgTo = addDaysISO(baseDate, -1);
-  // overallFrom — CHỈ mở rộng về phía "Kỳ trước nữa" khi sheet đang chạy
-  // THẬT SỰ cần dữ liệu đó (sheet "Ma hang" — runForecastPostMaHang) —
-  // sheet "Chi tiết theo siêu thị" chỉ đọc avgFrom..avgTo, mở rộng thêm
-  // cho sheet đó là phí công quét (SỬA theo review độc lập, cùng tinh
-  // thần với promoDatesByMaHang bên dưới).
-  const overallFrom = needsKyLienKeData && kyTruocNua.from < avgFrom ? kyTruocNua.from : avgFrom;
-  const overallTo = avgTo;
 
   const allMaHang = [...new Set([...targets.map(t => t.maHang), ...pricing.map(p => p.maHang)])];
 
-  // diemMapping/stkIdLookup phải có TRƯỚC khi gọi fetchPromoDatesByMaHang —
-  // hàm đó cần dịch STK_ID thô (cột MaDiem của domain khuyenmai_sku_diem)
-  // sang Mã Điểm chuẩn mới khớp đúng không gian mã với entries/Target scope
-  // (xem chú thích đầy đủ ở fetchPromoDatesByMaHang(), lỗi thật phát hiện
-  // qua review độc lập vòng 4) — nên KHÔNG thể gộp vào 1 Promise.all duy
-  // nhất với fetchRawDailyRows/fetchSupplierInfoByMaHang như trước.
   const [rawRows, diemMapping, supplierByMaHang] = await Promise.all([
-    fetchRawDailyRows(pool, allMaHang, overallFrom, overallTo),
+    fetchRawDailyRows(pool, allMaHang, avgFrom, avgTo),
     loadDiemStkMapping(),
     fetchSupplierInfoByMaHang(pool, [...new Set(pricing.map(p => p.maHang))])
   ]);
   const stkIdLookup = buildStkIdLookup(diemMapping);
-  // promoDatesByMaHang (bản 12.72) — CHỈ còn cần cho sumScopedPeriod() ("Kỳ
-  // trước liền kề"/"Kỳ trước nữa" — 2 cột DUY NHẤT còn loại trừ ngày KM
-  // khác, xem chú thích công thức mới ở đầu forecastPostCore.js) — thu hẹp
-  // phạm vi quét về đúng [kyTruocNua.from, kyLienKe.to], KHÔNG còn quét hết
-  // 365 ngày như trước (TB 15 ngày/TB 15 ngày cao nhất không còn dùng biến
-  // này nữa). Sheet "Chi tiết theo siêu thị" (runForecastPostPricing)
-  // KHÔNG dùng sumScopedPeriod() nào cả — truyền needsKyLienKeData=false để
-  // bỏ hẳn truy vấn này (SỬA theo review độc lập: bản trước vẫn gọi query
-  // này cho CẢ 2 sheet rồi bỏ phí kết quả ở sheet "Chi tiết theo siêu thị").
-  const promoDatesByMaHang = needsKyLienKeData
-    ? await fetchPromoDatesByMaHang(pool, allMaHang, kyTruocNua.from, kyLienKe.to, stkIdLookup)
-    : new Map();
   const { byMaHang: dailyByMaHang, namesByMaHang } = buildDailySeriesByMaHang(rawRows, stkIdLookup);
 
   function tenSieuThi(maDiem) {
@@ -136,10 +110,7 @@ async function loadForecastPostData(campaignId, baseDate, campaign, needsKyLienK
     return info ? (info.tenSieuThi || `${maDiem} (chưa khai tên)`) : `${maDiem} (chưa khai tên)`;
   }
 
-  return {
-    campaign, targets, pricing, dayCount, kyLienKe, kyTruocNua, avgFrom, avgTo,
-    dailyByMaHang, namesByMaHang, promoDatesByMaHang, supplierByMaHang, tenSieuThi
-  };
+  return { campaign, targets, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi };
 }
 
 // ============================================================================
@@ -155,37 +126,35 @@ function maHangColumns() {
     { key: 'doanhThuKeHoach', label: 'Doanh số dự kiến' },
     { key: 'loiNhuanKeHoach', label: 'Lợi nhuận dự kiến' },
     { key: 'phanTramLoiNhuanKeHoach', label: '% LN dự kiến', format: 'percent' },
-    { key: 'soLuongKyLienKe', label: 'SL bán' },
-    { key: 'doanhThuKyLienKe', label: 'Doanh số' },
-    { key: 'loiNhuanKyLienKe', label: 'Lợi nhuận' },
-    { key: 'soLuongKyTruocNua', label: 'SL bán' },
-    { key: 'doanhThuKyTruocNua', label: 'Doanh số' },
-    { key: 'loiNhuanKyTruocNua', label: 'Lợi nhuận' },
-    { key: 'doanhThuCaoNhat', label: 'Doanh số TB 15 ngày cao nhất' }
+    { key: 'soLuongTB15Ngay', label: 'SL bán' },
+    { key: 'doanhThuTB15Ngay', label: 'Doanh số' },
+    { key: 'loiNhuanTB15Ngay', label: 'Lợi nhuận' },
+    { key: 'soLuongTB15NgayCaoNhat', label: 'SL bán' },
+    { key: 'doanhThuTB15NgayCaoNhat', label: 'Doanh số' },
+    { key: 'loiNhuanTB15NgayCaoNhat', label: 'Lợi nhuận' }
   ];
 }
 
-function maHangColumnGroups(kyLienKeLabel, kyTruocNuaLabel) {
+function maHangColumnGroups(tb15Label, tb15CaoNhatLabel) {
   return [
     { label: 'Chỉ tiêu (nhập tay — etl-admin)', color: 'yellow', keys: ['soLuongKeHoach', 'doanhThuKeHoach', 'loiNhuanKeHoach'] },
-    { label: kyLienKeLabel, color: 'blue', keys: ['soLuongKyLienKe', 'doanhThuKyLienKe', 'loiNhuanKyLienKe'] },
-    { label: kyTruocNuaLabel, color: 'gray', keys: ['soLuongKyTruocNua', 'doanhThuKyTruocNua', 'loiNhuanKyTruocNua'] }
+    { label: tb15Label, color: 'blue', keys: ['soLuongTB15Ngay', 'doanhThuTB15Ngay', 'loiNhuanTB15Ngay'] },
+    { label: tb15CaoNhatLabel, color: 'gray', keys: ['soLuongTB15NgayCaoNhat', 'doanhThuTB15NgayCaoNhat', 'loiNhuanTB15NgayCaoNhat'] }
   ];
 }
 
 async function runForecastPostMaHang(definition, filterValues, pagination) {
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
-  const data = await loadForecastPostData(campaignId, baseDate, loadedCampaign, true);
-  const { campaign, targets, kyLienKe, kyTruocNua, avgFrom, avgTo, dailyByMaHang, namesByMaHang, promoDatesByMaHang } = data;
+  const data = await loadForecastPostData(campaignId, baseDate, loadedCampaign);
+  const { campaign, targets, avgFrom, avgTo, dailyByMaHang, namesByMaHang } = data;
 
   const columns = maHangColumns();
   const rows = targets.map((target) => {
     const entries = dailyByMaHang.get(target.maHang) || [];
-    const promoDates = promoDatesByMaHang.get(target.maHang) || new Map();
     const names = namesByMaHang.get(target.maHang) || {};
-    const lienKe = sumScopedPeriod(entries, target, kyLienKe.from, kyLienKe.to, promoDates);
-    const truocNua = sumScopedPeriod(entries, target, kyTruocNua.from, kyTruocNua.to, promoDates);
-    const doanhThuCaoNhat = topDaysAverage(entries, target, avgFrom, avgTo);
+    const isInScope = (maDiem) => matchesScope(target, maDiem);
+    const tb15 = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
+    const tb15CaoNhat = topDaysAverage(entries, isInScope, avgFrom, avgTo);
     return {
       maHang: target.maHang,
       tenHang: names.tenHang || target.skuName || null,
@@ -194,9 +163,8 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
       doanhThuKeHoach: target.doanhThuKeHoach,
       loiNhuanKeHoach: target.loiNhuanKeHoach,
       phanTramLoiNhuanKeHoach: pctOrNull(target.loiNhuanKeHoach, target.doanhThuKeHoach),
-      soLuongKyLienKe: lienKe.qty, doanhThuKyLienKe: lienKe.revenue, loiNhuanKyLienKe: lienKe.profit,
-      soLuongKyTruocNua: truocNua.qty, doanhThuKyTruocNua: truocNua.revenue, loiNhuanKyTruocNua: truocNua.profit,
-      doanhThuCaoNhat
+      soLuongTB15Ngay: tb15.qty, doanhThuTB15Ngay: tb15.revenue, loiNhuanTB15Ngay: tb15.profit,
+      soLuongTB15NgayCaoNhat: tb15CaoNhat.qty, doanhThuTB15NgayCaoNhat: tb15CaoNhat.revenue, loiNhuanTB15NgayCaoNhat: tb15CaoNhat.profit
     };
   });
 
@@ -204,14 +172,14 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
 
-  const kyLienKeLabel = `Kỳ trước liền kề (${formatDateVN(kyLienKe.from, '/')} - ${formatDateVN(kyLienKe.to, '/')}, tự động, đã trừ ngày KM khác)`;
-  const kyTruocNuaLabel = `Kỳ trước nữa (${formatDateVN(kyTruocNua.from, '/')} - ${formatDateVN(kyTruocNua.to, '/')}, tự động, đã trừ ngày KM khác)`;
+  const tb15Label = `TB ${TOP_DAYS_COUNT} ngày (= tổng ${AVERAGE_LOOKBACK_DAYS} ngày trước ${formatDateVN(baseDate, '/')} ÷ ${AVERAGE_LOOKBACK_DAYS} × ${TOP_DAYS_COUNT}, tự động)`;
+  const tb15CaoNhatLabel = `TB ${TOP_DAYS_COUNT} ngày cao nhất (chọn ${TOP_DAYS_COUNT} ngày doanh số cao nhất trong ${AVERAGE_LOOKBACK_DAYS} ngày trước ${formatDateVN(baseDate, '/')}, tự động)`;
 
   return {
     columns,
     rows: cappedRows,
     warnings,
-    columnGroups: maHangColumnGroups(kyLienKeLabel, kyTruocNuaLabel),
+    columnGroups: maHangColumnGroups(tb15Label, tb15CaoNhatLabel),
     displayTitle: `Báo cáo Forecast Post — Chiến dịch: ${campaign.name}`,
     periodLabel: buildPeriodLabel(baseDate)
   };
@@ -234,20 +202,28 @@ function pricingColumns() {
     { key: 'phanTramKM', label: '%KM', format: 'percent' },
     { key: 'maHangTangKem', label: 'Mã hàng tặng kèm' },
     { key: 'soLuongTB15Ngay', label: 'SL bán' },
-    { key: 'doanhThuTB15Ngay', label: 'Doanh số' }
+    { key: 'doanhThuTB15Ngay', label: 'Doanh số' },
+    // soLuongTB15NgayCaoNhat/doanhThuTB15NgayCaoNhat (bản 12.77, theo yêu
+    // cầu người dùng — "Doanh số siêu thị thêm 15 ngày trung bình cao
+    // nhất giống trung bình 15 ngày, cũng có 2 cột số lượng và doanh thu")
+    // — mirror ĐÚNG 2 cột TB 15 ngày ở trên, KHÔNG có cột Lợi nhuận (sheet
+    // này vốn không có khái niệm Lợi nhuận, chỉ có ở sheet "Ma hang").
+    { key: 'soLuongTB15NgayCaoNhat', label: 'SL bán' },
+    { key: 'doanhThuTB15NgayCaoNhat', label: 'Doanh số' }
   ];
 }
 
-function pricingColumnGroups(windowLabel) {
+function pricingColumnGroups(windowLabel, windowLabelCaoNhat) {
   return [
     { label: 'Chỉ tiêu (nhập tay — trước khi IT cài KM thật lên DSMART16)', color: 'yellow', keys: ['giaBan', 'giaKM', 'schemeKM', 'maHangTangKem'] },
-    { label: windowLabel, color: 'blue', keys: ['soLuongTB15Ngay', 'doanhThuTB15Ngay'] }
+    { label: windowLabel, color: 'blue', keys: ['soLuongTB15Ngay', 'doanhThuTB15Ngay'] },
+    { label: windowLabelCaoNhat, color: 'gray', keys: ['soLuongTB15NgayCaoNhat', 'doanhThuTB15NgayCaoNhat'] }
   ];
 }
 
 async function runForecastPostPricing(definition, filterValues, pagination) {
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
-  const data = await loadForecastPostData(campaignId, baseDate, loadedCampaign, false);
+  const data = await loadForecastPostData(campaignId, baseDate, loadedCampaign);
   const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi } = data;
 
   const columns = pricingColumns();
@@ -255,7 +231,9 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     const entries = dailyByMaHang.get(p.maHang) || [];
     const names = namesByMaHang.get(p.maHang) || {};
     const supplier = supplierByMaHang.get(p.maHang) || {};
-    const avg = average15DaysAnnualized(entries, p.maDiem, avgFrom, avgTo);
+    const isInScope = (maDiem) => matchesMaDiemFilter(p.maDiem, maDiem);
+    const avg = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
+    const avgCaoNhat = topDaysAverage(entries, isInScope, avgFrom, avgTo);
     return {
       maDiem: p.maDiem,
       tenSieuThi: tenSieuThi(p.maDiem),
@@ -272,7 +250,9 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
       phanTramKM: pctOrNull((p.giaKM === null || p.giaKM === undefined) ? null : p.giaKM - p.giaBan, p.giaBan),
       maHangTangKem: p.maHangTangKem,
       soLuongTB15Ngay: avg.qty,
-      doanhThuTB15Ngay: avg.revenue
+      doanhThuTB15Ngay: avg.revenue,
+      soLuongTB15NgayCaoNhat: avgCaoNhat.qty,
+      doanhThuTB15NgayCaoNhat: avgCaoNhat.revenue
     };
   });
 
@@ -281,12 +261,13 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
 
   const windowLabel = `TB ${TOP_DAYS_COUNT} ngày (= tổng ${AVERAGE_LOOKBACK_DAYS} ngày trước ${formatDateVN(baseDate, '/')} ÷ ${AVERAGE_LOOKBACK_DAYS} × ${TOP_DAYS_COUNT}, tự động)`;
+  const windowLabelCaoNhat = `TB ${TOP_DAYS_COUNT} ngày cao nhất (chọn ${TOP_DAYS_COUNT} ngày doanh số cao nhất trong ${AVERAGE_LOOKBACK_DAYS} ngày trước ${formatDateVN(baseDate, '/')}, tự động)`;
 
   return {
     columns,
     rows: cappedRows,
     warnings,
-    columnGroups: pricingColumnGroups(windowLabel),
+    columnGroups: pricingColumnGroups(windowLabel, windowLabelCaoNhat),
     displayTitle: `Báo cáo Forecast Post — Chiến dịch: ${campaign.name} — Chi tiết theo siêu thị`,
     periodLabel: buildPeriodLabel(baseDate)
   };

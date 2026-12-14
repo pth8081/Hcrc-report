@@ -44,7 +44,7 @@ const DOMAIN_DOCS = {
   donhang_sku_caogiatri: ['bc-doanhthu-mtd-ke-hoach.md'],
   giaodich_chinhanh: ['báo cáo doanh thu cuối ngày.md', 'bc-doanhthu-mtd-ke-hoach.md', 'bc-doanhthu-nganhhang-mtd.md', 'bc-doanh-thu-tong-hop-hcrc.md', 'bc-don-dat-hang.md', 'bc-kinh-doanh-theo-tuan.md', 'bc-brg-weekly-post.md'],
   hanghonghuy_nganhhang: ['báo cáo doanh thu-nhập hàng theo ngành hàng.md'],
-  khuyenmai_sku_diem: ['bc-push-sale.md', 'bc-thay-doi-gia-ban-km.md', 'bc-forecast-post.md'],
+  khuyenmai_sku_diem: ['bc-push-sale.md', 'bc-thay-doi-gia-ban-km.md'],
   nhaphang_chinhanh: ['bc-ke-hoach-nhap-hang.md'],
   nhaphang_nganhhang: ['báo cáo doanh thu-nhập hàng theo ngành hàng.md'],
   nhaphang_sku_nganhhang: ['bc-ke-hoach-nhap-hang.md', 'bc-nhap-hang-sku-nganhhang.md', 'bc-forecast-post.md'],

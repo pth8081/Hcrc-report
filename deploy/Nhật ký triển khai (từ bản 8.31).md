@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.77 — Forecast Post: đổi hẳn sang TB 15 ngày/TB 15 ngày cao nhất (cả 2 sheet)
+
+**Bối cảnh**: xem VERSION.md mục 12.77. KHÔNG đổi schema CSDL, không đổi
+cấu hình Nginx — CHỈ sửa code `rp-server` + tài liệu.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: mở báo cáo Forecast Post — sheet "Ma hang" không
+còn "Kỳ trước liền kề"/"Kỳ trước nữa", thay bằng "TB 15 ngày"/"TB 15 ngày
+cao nhất" (đủ 3 cột con SL bán/Doanh số/Lợi nhuận mỗi nhóm); sheet "Chi
+tiết theo siêu thị" có thêm nhóm "TB 15 ngày cao nhất" (2 cột SL bán/
+Doanh số) bên cạnh "TB 15 ngày" cũ.
+
+---
+
 ## 12.76 — Sửa lỗi THẬT "Tổng cộng" Báo cáo thu hồi Voucher ra số gấp đôi
 
 **Bối cảnh**: xem VERSION.md mục 12.76. KHÔNG đổi schema CSDL, không đổi

@@ -52,6 +52,40 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.77 — Forecast Post: bỏ "Kỳ trước liền kề/nữa", đổi hẳn sang TB 15 ngày/TB 15 ngày cao nhất (cả 2 sheet)
+
+**Theo yêu cầu người dùng**: sheet "Ma hang" bỏ hẳn 2 nhóm cột "Kỳ trước
+liền kề"/"Kỳ trước nữa" (so sánh theo ĐÚNG kỳ lịch sử liền trước, có loại
+trừ "ngày đang có KM khác"), thay bằng CHÍNH 2 cột thống kê "TB 15 ngày"/
+"TB 15 ngày cao nhất" — mỗi cột nay có ĐỦ 3 cột con SL bán/Doanh số/Lợi
+nhuận (trước đó "TB 15 ngày cao nhất" chỉ có 1 cột Doanh số, không có SL/
+Lợi nhuận). Sheet "Chi tiết theo siêu thị" thêm "TB 15 ngày cao nhất" (2
+cột SL bán/Doanh số, không có Lợi nhuận) bên cạnh "TB 15 ngày" đã có —
+2 sheet giờ dùng CHUNG 2 cột thống kê, chỉ khác số cột con.
+
+Với nhóm "TB 15 ngày cao nhất", SL bán/Lợi nhuận lấy ĐÚNG của 15 ngày đã
+chọn theo doanh số cao nhất (không chọn top-15 riêng cho từng chỉ số —
+theo xác nhận người dùng).
+
+**Dọn dẹp đi kèm**: bỏ hẳn domain `khuyenmai_sku_diem`/loại trừ "ngày đang
+có KM khác" khỏi báo cáo (không còn nơi nào dùng tới từ bản này) — xoá
+`fetchPromoDatesByMaHang()`/`sumScopedPeriod()`/`periodDayCount()`/
+`isPromoForEntry()` (chết hẳn, không còn lời gọi nào) khỏi
+`lib/forecastPostCore.js`/`lib/forecastPostRunner.js`. `topDaysAverage()`/
+`average15DaysAnnualized()` đổi tham số thứ 2 từ `target`/`maDiemFilter`
+cố định sang 1 hàm kiểm tra `isInScope(maDiem)` dùng chung được cho cả 2
+sheet (Target scope của "Ma hang" và Mã Điểm đơn của "Chi tiết theo siêu
+thị"). Giảm phạm vi quét dữ liệu nguồn (không còn mở rộng "Kỳ trước nữa",
+không còn truy vấn `khuyenmai_sku_diem`) — cũng giúp giảm thời gian xử lý,
+góp phần giảm rủi ro "Failed to fetch"/504 đã gặp ở bản 12.74.
+
+Cập nhật `bc-forecast-post.md` (mục 1/2/4) + dòng danh mục trong
+`hướng_dẫn_báo_cáo.md` + bỏ `bc-forecast-post.md` khỏi mục `khuyenmai_sku_diem`
+trong `aiReportKnowledge.js:DOMAIN_DOCS` (domain đó không còn liên quan).
+
+**KHÔNG đổi schema CSDL, không cần chạy script gì** — chỉ sửa code
+`rp-server` + tài liệu.
+
 ## 12.76 — Sửa lỗi THẬT trên production: "Tổng cộng" Báo cáo thu hồi Voucher ra số gấp đôi
 
 **Sự cố**: người dùng đối chiếu file xuất thật (ngày 14/12/2026) — chi
