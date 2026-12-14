@@ -52,6 +52,26 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.74 — Sửa lỗi THẬT trên production: "Failed to fetch" ở nút "Lọc" báo cáo Forecast Post
+
+**Sự cố**: người dùng báo "Failed to fetch" ngay khi bấm "Lọc" xem báo cáo
+Forecast Post (không phải lúc xuất Excel/PDF). Nguyên nhân: bản 12.72 đổi
+công thức "TB 15 ngày"/"TB 15 ngày cao nhất" sang quét RAW từng ngày trong
+365 ngày (gấp ~4 lần 90 ngày cũ) CHO MỖI mã hàng trong Targets — ngay ở
+`/run` (xem trên web), không riêng `/export`. Route `/run` dùng chung cho
+MỌI báo cáo nên KHÔNG có timeout mở rộng như 3 route xuất (bản 12.26) —
+request vượt quá 65s bị Nginx (`location /api/` mặc định) cắt kết nối
+giữa chừng dù backend vẫn xử lý bình thường — ĐÚNG lớp lỗi đã gặp ở bản
+12.26, lần này xảy ra ở `/run`.
+
+**Sửa**: nới riêng timeout (10 phút) cho ĐÚNG route `/run` của báo cáo
+Forecast Post — CẢ 2 BÊN (Node: `routes/reports.js`, điều kiện
+`sourceType==='forecastPost'`; Nginx: `deploy/nginx.conf`, location khớp
+theo ReportId `bc-forecast-post`) — KHÔNG đổi timeout mặc định cho các
+báo cáo khác. Lưu ý nếu sau này nhân bản thêm 1 báo cáo Forecast Post
+khác (SourceType giống nhau, ReportId khác) — PHẢI thêm ReportId mới vào
+đúng location Nginx này, nếu không sẽ lặp lại lỗi.
+
 ## 12.73 — Sửa lại "nút thu gọn" ở 2 trang Chỉ tiêu (gộp CẢ mục, không chỉ phần hướng dẫn) + Forecast Post xuất gộp nhiều sheet
 
 **Sửa lại "nút thu gọn" bản 12.72** — theo ảnh chụp người dùng báo lỗi:
