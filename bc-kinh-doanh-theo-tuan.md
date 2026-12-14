@@ -90,6 +90,16 @@ dưới tiêu đề, ghi rõ "Tuần này (W): <từ ngày> – <đến ngày> �
 (W-1): <từ ngày> – <đến ngày>" — khớp đúng cách tính W/W-1 ở trên, kể cả
 khi dùng "khoảng ngày tuỳ chỉnh" thay cho "Ngày trong tuần muốn xem".
 
+**Bộ lọc "So sánh tuỳ chỉnh" (bản 12.46, tuỳ chọn)** — để trống thì báo
+cáo chạy đúng như mô tả ở trên (chỉ so W/W-1/MTD/MTD-1). Nếu điền thêm 1
+khoảng ngày tự do vào ô này (độ dài khoảng ngày KHÔNG cần bằng 7 ngày của
+W) — báo cáo thêm 2 cột mới "Doanh số TOTAL kỳ so sánh"/"% so kỳ so
+sánh", CHỈ áp dụng cho chỉ số Doanh số TOTAL (không nhân bản cho 5 biến
+thể Bill/AOV/QUA THẺ khác), đặt cạnh nhóm cột "DOANH SỐ TOTAL" — dùng khi
+MKT muốn so sánh với 1 khoảng ngày bất kỳ khác ngoài W-1/MTD-1 cố định
+(vd so với đợt khuyến mãi tháng trước, không phải đúng 7 ngày/1 năm
+trước).
+
 ## 2. Nguồn dữ liệu
 
 **VIEW mới** `dbo.V_HCRC_DOANHTHU_THE_CHINHANH` trên DSMART16 (Live) +
@@ -151,13 +161,8 @@ khai qua etl-admin, KHÔNG có nguồn DSMART16 nào cung cấp khái niệm nà
 
 ## Bản 12.46 — Bộ lọc "So sánh tuỳ chỉnh" (theo yêu cầu người dùng)
 
-Thêm 1 bộ lọc TUỲ CHỌN "So sánh tuỳ chỉnh (tuỳ chọn — để trống dùng mặc
-định)" — KHÔNG chọn thì báo cáo chạy ĐÚNG như trước (cột W-1/MTD-1 không
-đổi gì). CÓ chọn (điền khoảng ngày tự do, độ dài KHÔNG cần bằng 7 ngày
-của W) → tự thêm 2 cột mới "Doanh số TOTAL kỳ so sánh"/"% so kỳ so sánh"
-(CHỈ áp dụng cho chỉ số Doanh số TOTAL, không nhân bản cho 5 biến thể
-Bill/AOV/QUA THẺ khác) ĐẶT CẠNH nhóm cột "DOANH SỐ TOTAL", tô màu xanh lá
-đậm hơn 1 chút (khớp đúng màu nhóm đó), và thêm dòng giải thích vào
-periodLabel. Hạ tầng dùng chung ở `rp-server/lib/customComparisonHelper.js`
-(áp dụng đồng thời cho 8 báo cáo khác có so sánh kỳ cố định — xem
-VERSION.md bản 12.46).
+Ý nghĩa nghiệp vụ xem mục 1 ("Bộ lọc 'So sánh tuỳ chỉnh'"). Kỹ thuật: tô
+màu xanh lá đậm hơn 1 chút (khớp đúng màu nhóm "DOANH SỐ TOTAL"), thêm
+dòng giải thích vào `periodLabel`. Hạ tầng dùng chung ở
+`rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
+cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46).

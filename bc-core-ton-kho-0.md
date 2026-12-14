@@ -29,6 +29,20 @@ Tồn ước tính hôm nay = Tồn cuối kỳ NGÀY HÔM QUA (dòng gần nh�
 KHÔNG cộng lại hàng nhập trong ngày — xem giải thích đầy đủ ở
 `bc-ton-kho-0.md` mục 1.
 
+**Các cột THAM KHẢO khác (TUỲ CHỌN, xem Bước 4/"Ngày nhập cuối" cho cách
+bật)** — KHÔNG ảnh hưởng tới việc lọc "đang hết hàng" ở trên, chỉ hiện
+thêm nếu admin đã khai:
+- **"Khóa All"/"Khóa theo kho"** — mặt hàng đang bị khoá (toàn chuỗi hoặc
+  riêng 1 kho) thì **LOẠI HẲN khỏi báo cáo** (không hiện dòng nào), đúng
+  hành vi file mẫu Excel gốc (đã pre-filter "Bỏ khóa").
+- **"SL đang đặt"/"Ngày đặt"/"Mã đang đặt"** — số lượng ĐANG ĐẶT NCC (đơn
+  còn treo, chưa giao) cho đúng mã hàng/kho đó; "Mã đang đặt" chỉ là cờ
+  0/1 tự suy ra từ "SL đang đặt" > 0.
+- **"Ngày nhập cuối"** — ngày NHẬP HÀNG (giao hàng thật) GẦN NHẤT của mã
+  hàng đó tại đúng kho, không giới hạn trong bao nhiêu ngày gần đây; CHỈ
+  tính nhập từ NHÀ CUNG CẤP (NCC) — mã hàng chỉ từng được ĐIỀU CHUYỂN nội
+  bộ giữa các kho (không qua NCC) sẽ hiện cột này trống.
+
 ## 2. So khớp với file mẫu Excel khách hàng đang dùng
 
 Khách hàng cung cấp file mẫu `Stock_Core_....xlsx` (2 sheet "Core Mart-G"/

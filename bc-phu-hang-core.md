@@ -28,6 +28,21 @@ liệu thật, KHÔNG trừ các mã có lý do chính đáng (hết hàng từ 
 chờ giao...) — quy trình xét duyệt ngoại lệ tuần của file gốc (sheet
 "Chi tiết" cột 38-49 + "Sheet1") CHƯA làm.
 
+**Vài điểm dễ hiểu nhầm khi đối chiếu số**:
+- **"W"/"W-1"** = 7 NGÀY LIÊN TIẾP kết thúc đúng "Ngày neo" đã chọn ở bộ
+  lọc (mặc định hôm nay) — vd neo = hôm nay thì W = 7 ngày gần nhất tính
+  tới hôm nay, W-1 = 7 ngày liền trước đó. KHÔNG phải tuần dương lịch
+  Thứ Hai → Chủ Nhật.
+- **"SL tồn" (cột "Có hàng")** là số ƯỚC TÍNH tại thời điểm chạy báo cáo
+  (= Tồn kho hôm qua − Số lượng đã bán hôm nay), KHÔNG phải đúng mốc
+  "14h thứ Sáu" như quy trình gốc — không có cách lấy đúng mốc giờ đó từ
+  dữ liệu đã đồng bộ. "Có hàng" = tồn ước tính ≥ **5** (ngưỡng cố định
+  cho siêu thị MART).
+- **"Doanh số toàn ST"** (mẫu số tính tỷ trọng ở sheet "Recap ST") ĐÃ LOẠI
+  ngành Ultra Fresh ra khỏi tổng — nếu tự cộng tay doanh số TOÀN BỘ ngành
+  hàng của 1 siêu thị để đối chiếu, số đó sẽ CAO HƠN cột này đúng bằng
+  phần doanh số Ultra Fresh, không phải lỗi báo cáo.
+
 ## 2. Nguồn dữ liệu (TÁI DÙNG HOÀN TOÀN, không VIEW/ETL mới)
 
 - **Danh mục Core theo TỪNG SIÊU THỊ** — `etl.CoreItemList`
@@ -40,24 +55,20 @@ chờ giao...) — quy trình xét duyệt ngoại lệ tuần của file gốc 
   `reportFactsHelpers.js:loadSumOverRange()` (bản 11.34, generalize
   `loadSumOnDate()` cho 1 khoảng ngày + nhiều measure cùng lúc).
 - **SL tồn hiện tại** — domain ĐÃ CÓ `tonkho_sku`/`banhang_sku` (dùng
-  chung 3 báo cáo "hết hàng"/"Core stock=0") — công thức tồn ƯỚC TÍNH
-  dùng lại NGUYÊN VẸN công thức đã chốt ở
-  `lib/topSellingZeroStockRunner.js` (Tồn hôm qua − Bán hôm nay). KHÁC
-  rule gốc "đo tồn 14h thứ 6" — không có cách lấy ĐÚNG mốc giờ đó từ dữ
-  liệu đã đồng bộ, dùng tồn ước tính TẠI THỜI ĐIỂM chạy báo cáo thay thế.
-- **"Doanh số toàn ST"** (mẫu số tỷ trọng, LOẠI ngành Ultra Fresh —
-  `DEPT_ID='1001'`, đúng "Nguyên tắc tính tỷ lệ phủ" trong file mẫu) —
-  domain ĐÃ CÓ `doanhthu_nganhhang` (nhỏ hơn nhiều `doanhthu_sku_nganhhang`
-  — tránh quét domain SKU rất lớn cho số này).
+  chung 3 báo cáo "hết hàng"/"Core stock=0") — công thức ước tính (xem
+  mục 1) dùng lại NGUYÊN VẸN công thức đã chốt ở
+  `lib/topSellingZeroStockRunner.js`.
+- **"Doanh số toàn ST"** (mẫu số tỷ trọng — xem mục 1 cho ý nghĩa) — LOẠI
+  ngành Ultra Fresh (`DEPT_ID='1001'`, đúng "Nguyên tắc tính tỷ lệ phủ"
+  trong file mẫu) — domain ĐÃ CÓ `doanhthu_nganhhang` (nhỏ hơn nhiều
+  `doanhthu_sku_nganhhang` — tránh quét domain SKU rất lớn cho số này).
 
-**"W"/"W-1"** — ĐÚNG định nghĩa đã dùng ở `lib/kinhDoanhTuanRunner.js`: W
-= 7 ngày liên tiếp kết thúc đúng ngày neo (bộ lọc "Ngày neo", mặc định hôm
-nay) — `[neo-6, neo]`; W-1 = `[neo-13, neo-7]` — KHÔNG phải tuần dương
-lịch Thứ Hai → Chủ Nhật.
+**"W"/"W-1"** (ý nghĩa — xem mục 1) — implement ĐÚNG định nghĩa đã dùng ở
+`lib/kinhDoanhTuanRunner.js`: `[neo-6, neo]`/`[neo-13, neo-7]`.
 
-**Ngưỡng "có hàng"** — HARDCODE = 5 (đúng text "Nguyên tắc tính tỷ lệ
-phủ" cho MART) — chưa làm UI khai báo được, sửa `STOCK_THRESHOLD_MART` ở
-`lib/phuHangCoreRunner.js` nếu cần đổi.
+**Ngưỡng "có hàng"** — HARDCODE = 5, hằng số `STOCK_THRESHOLD_MART` ở
+`lib/phuHangCoreRunner.js` (chưa làm UI khai báo được, sửa hằng số này
+nếu cần đổi).
 
 **Khoảng ngày W/W-1 (bản 11.35, theo yêu cầu người dùng)** — cả khi xem
 trên web VÀ xuất Excel/PDF (2 sheet), báo cáo hiện thêm 1 dòng

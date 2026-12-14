@@ -48,6 +48,22 @@ Tồn ước tính hôm nay = Tồn cuối kỳ NGÀY HÔM QUA (dòng gần nh�
 - Mặt hàng CHƯA TỪNG có dữ liệu tồn kho (chưa đồng bộ được ngày hôm qua) thì
   **bị loại khỏi báo cáo**, KHÔNG mặc định tính là tồn = 0.
 
+**4 cột "Chờ nhập"/"Đã nhập" (TUỲ CHỌN, xem Bước 2b/2c)** — nếu admin đã
+bật, báo cáo hiện thêm:
+- **"Chờ nhập (NCC)"** — số lượng ĐANG ĐẶT NCC nhưng NCC CHƯA GIAO (đơn còn
+  treo tại thời điểm chạy báo cáo), CHỈ TÍNH đơn đặt trong **90 ngày gần
+  nhất** (mặc định, đổi được qua `pendingWindowDays` — xem Bước 2c) —
+  KHÔNG tính đơn đặt cũ hơn mốc này dù vẫn còn treo.
+- **"Đã nhập hôm nay (NCC)"** — số lượng NCC ĐÃ GIAO ĐÚNG HÔM NAY (không
+  cộng dồn ngày khác).
+- 2 cột tương tự cho **điều chuyển nội bộ giữa các chi nhánh** (hàng từ chi
+  nhánh khác chuyển tới, không phải từ NCC ngoài).
+
+Mục đích: giúp người xem phân biệt "đang hết hàng nhưng ĐÃ có hàng về/sắp
+về" với "hết hàng và CHƯA thấy gì đang về" — không ảnh hưởng tới công thức
+"Tồn ước tính hôm nay" ở trên (2 nhóm cột hoàn toàn độc lập, chỉ để tham
+khảo thêm).
+
 ## 2. Việc cần làm (theo đúng thứ tự)
 
 | # | Việc | Ai làm |

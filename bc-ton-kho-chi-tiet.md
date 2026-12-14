@@ -16,6 +16,15 @@ khái niệm "nhà cung cấp mặc định" gắn cố định vào 1 mã hàng
 tồn tại trên bảng giao dịch mua hàng `STRANS`, không có trên `SKU_DEF`/
 `STK_INFO` — xem bc-don-dat-hang.md).
 
+**Cột "Tồn kho hiện tại" ở báo cáo này KHÁC HẲN 4 báo cáo tồn kho khác**
+(`bc-ton-kho-0.md`/`bc-core-ton-kho-0.md`/`bc-canh-bao-ton.md`/
+`bc-ton-kho-nguong.md` — cả 4 đều dùng công thức "tồn hôm qua trừ bán hôm
+nay"): báo cáo NÀY đọc SNAPSHOT THẬT, cập nhật mỗi 15 phút, GHI ĐÈ lên số
+cũ (không trừ đi bán phát sinh trong ngày, không giữ lịch sử theo ngày —
+xem mục 6) — vì vậy số liệu có thể LỆCH 1 CHÚT (tối đa ~15 phút) so với
+tồn kho thật tại đúng giây xem báo cáo, nhưng KHÔNG cần "ước tính" như
+nhóm 4 báo cáo kia.
+
 ## 2. Việc cần làm (theo đúng thứ tự)
 
 | # | Việc | Ai làm |

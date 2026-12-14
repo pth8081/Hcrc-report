@@ -52,6 +52,58 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.87 — Dọn mục 1 nghiệp vụ cho TOÀN BỘ tài liệu `bc-*.md` đã có
+
+**Theo yêu cầu người dùng** — "Tài liệu nghiệp vụ phải cập nhật tất cả
+các báo cáo đã có... từ công thức tính như nào, từ các cái kiểu tính
+toán ra sao". Áp dụng ĐÚNG kiểu tái cấu trúc đã làm cho `bc-forecast-post.md`
+(bản 12.86) cho TOÀN BỘ 21 file tài liệu báo cáo còn lại (30 file `bc-*.md`
++ 3 file tiếng Việt, phủ gần hết danh mục báo cáo đã có) — chạy 8 agent
+song song, mỗi agent đọc toàn bộ file (kể cả các đoạn "Bản X.Y"/mục phụ
+rải rác sau mục 3/4), chuyển phần giải thích công thức/số liệu bằng lời,
+dễ hiểu cho người không rành code, lên hẳn mục 1 "Báo cáo này làm gì"
+(thêm mục con 1.1/1.2/... khi có nhiều công thức riêng biệt); mục 2
+("Nguồn dữ liệu") giờ chỉ còn liệt kê domain/bảng/hàm kỹ thuật, trỏ ngược
+lại mục 1 cho phần công thức.
+
+Nhiều trường hợp phải đọc trực tiếp code runner (`rp-server/lib/*.js`)
+hoặc file VIEW SQL để xác nhận ĐÚNG công thức đang chạy thật trước khi
+viết, KHÔNG đoán/bịa — qua đó phát hiện và sửa luôn vài lỗi tài liệu THẬT
+(không phải code) có từ trước:
+- `bc-canh-bao-ton.md`/`bc-ton-kho-nguong.md`: mục 1 trước đây ngụ ý cột
+  "Tồn kho" là số SNAPSHOT THẬT — thực ra 2 báo cáo này dùng CÙNG công
+  thức "tồn hôm qua trừ bán hôm nay" như `bc-ton-kho-0.md` (xác nhận qua
+  `stockAlertRunner.js`/`stockThresholdRunner.js`), đã sửa lại đúng.
+- `bc-ton-kho-0.md`: cột "Chờ nhập (NCC)" tài liệu cũ nói không giới hạn
+  theo ngày đặt đơn — thực ra code giới hạn đúng 90 ngày gần nhất
+  (`pendingWindowDays`), đã sửa lại đúng.
+- `bc-doanh-thu-tong-hop-hcrc.md`: cột "Dự kiến hoàn thành kế hoạch" tài
+  liệu cũ mô tả là 1 số TIỀN dự kiến — thực ra cột này hiện SẴN dạng %
+  (đã chia tiếp cho Kế hoạch DT tháng), đã sửa lại đúng công thức đầy đủ.
+  Đồng thời sửa luôn 1 chỗ đếm sai "2 nhóm MART/MINIMART" → đúng phải là
+  "3 nhóm" (thêm "CHUỖI KHO" từ bản 10.99).
+- `bc-thay-doi-gia-ban-km.md`: hướng dẫn lọc "chương trình đang hiệu lực
+  ngày X" trước đây thiếu điều kiện chặn trên (chỉ lọc Ngày kết thúc ≥ X,
+  thiếu Ngày bắt đầu ≤ X) — sẽ lẫn cả chương trình chưa bắt đầu, đã sửa
+  đủ cả 2 điều kiện.
+- `bc-don-dat-hang.md`: mục tổng hợp mới thêm lỡ ghi "So sánh đặt–nhận"
+  KHÔNG có dòng Tổng cộng — thực ra ĐÃ CÓ từ bản 12.11 (rà soát lại toàn
+  bộ báo cáo tiền còn thiếu dòng Tổng), đã sửa lại đúng là CẢ 6/7 báo cáo
+  đều có Tổng cộng (chỉ riêng "Giá mua theo NCC" không có).
+
+Qua 7 vòng review độc lập liên tiếp (`/code-review`) mới hết lỗi thật —
+mỗi vòng review phát hiện thêm lỗi MỚI (kể cả lỗi do chính vòng sửa trước
+vô tình gây ra), đúng tinh thần "chạy lại review sau khi sửa, lặp lại tới
+khi sạch" của quy định review độc lập.
+
+**KHÔNG đổi code/schema/hành vi báo cáo nào** — thuần tái cấu trúc + sửa
+vài câu chữ tài liệu cho khớp đúng với code đang chạy thật.
+
+**Còn 1 file CHƯA rà hết** — `báo cáo doanh thu-nhập hàng theo ngành
+hàng.md` (dài 1289 dòng, 21 mục) chỉ mới thêm 2 điểm tóm tắt (11/12) vào
+mục 1, các mục 7/9/10/13/14/15 (lịch sử sửa lỗi ETL/đồng bộ) chưa được
+rà/tóm tắt — có thể cần 1 lượt riêng nếu người dùng muốn làm triệt để.
+
 ## 12.86 — Forecast Post: thu gọn 2 bảng Chỉ tiêu ở etl-admin + dọn lại tài liệu nghiệp vụ
 
 **Theo yêu cầu người dùng** — 2 phần việc:

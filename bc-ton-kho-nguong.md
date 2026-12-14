@@ -21,6 +21,18 @@ nhánh. Khác 2 báo cáo tồn kho khác:
 Mỗi dòng kết quả: mã kho, tên kho, mã hàng, tên hàng, tồn kho hiện tại,
 ngày bán cuối (tham khảo, phát hiện hàng tồn lâu không bán được).
 
+**Cột "Tồn kho hiện tại" KHÔNG phải snapshot thô** — dùng ĐÚNG công thức
+"Tồn ước tính hôm nay" Y HỆT báo cáo "Top 50 mặt hàng tồn kho trong ngày
+<=0" (xem `bc-ton-kho-0.md` mục 1 cho giải thích đầy đủ):
+
+```
+Tồn ước tính hôm nay = Tồn cuối kỳ NGÀY HÔM QUA (dòng gần nhất TRƯỚC hôm nay)
+                        − Số lượng bán PHÁT SINH ĐÚNG HÔM NAY
+```
+
+KHÔNG cộng lại hàng vừa nhập trong ngày (cố ý). Mặt hàng/kho CHƯA có dữ
+liệu tồn kho của "hôm qua" → không xuất hiện trong báo cáo.
+
 ## 2. Việc cần làm (theo đúng thứ tự)
 
 | # | Việc | Ai làm |

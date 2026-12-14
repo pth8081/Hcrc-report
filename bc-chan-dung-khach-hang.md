@@ -50,6 +50,18 @@ sheet CỐ ĐỊNH ("Chi tiết"/"Tổng hợp"/"So sánh Thẻ/App/Vãng lai", 
 - **"So sánh Thẻ/App/Vãng lai"** (bản 12.34) — xu hướng doanh số THEO TUẦN,
   xem mục 2.5.
 
+### 2 tính năng bổ sung sau này — xem đúng mục ở cuối file
+
+- **Bộ lọc "So sánh tuỳ chỉnh"** (chỉ áp dụng sheet "Tổng hợp"/"Hạng - X",
+  thêm kỳ so sánh tự do cạnh "Doanh số kỳ trước" cố định) — xem mục
+  "Bản 12.46" ở cuối file.
+- **Cảnh báo khi vượt trần an toàn 100.000 dòng** (khoảng ngày báo cáo
+  chọn QUÁ RỘNG có thể âm thầm thiếu dữ liệu ngày cũ nhất — từ bản 12.47
+  báo cáo tự cảnh báo rõ thay vì chỉ ghi log server) — xem mục "Bản 12.47"
+  ở cuối file; sheet "Tổng hợp"/"Hạng - X" gần như không còn gặp giới hạn
+  này nữa nhờ cách cộng dồn mới, "Chi tiết"/"So sánh Thẻ/App/Vãng lai"
+  vẫn còn áp dụng.
+
 ## 2. Nguồn dữ liệu
 
 ### 2.1. Danh tính khách hàng — domain `the_khach_hang`

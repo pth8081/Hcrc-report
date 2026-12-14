@@ -61,6 +61,56 @@ trước bản này thì PHẢI chạy lại script để cập nhật `Definiti
 
 ---
 
+## 0. Báo cáo này làm gì + từng cột tính thế nào (đọc trước, KHÔNG cần hiểu SQL)
+
+File này tạo ra **4 báo cáo** (gốc Lãnh đạo Tập đoàn, gốc HCRC — xem file
+"báo cáo doanh thu thành viên.md" cho 2 bản "Thành viên") giúp Lãnh đạo
+Tập đoàn/HCRC xem NHANH doanh thu bán hàng CUỐI NGÀY của từng siêu thị,
+so với Chỉ tiêu đã giao và cùng kỳ năm trước — không cần đợi báo cáo kế
+toán đầy đủ. Mỗi dòng = 1 siêu thị, nhóm theo **MART**/**MINIMART** (siêu
+thị khai `LoaiChuoi='KHO'` ở "Ánh xạ Điểm - STK_ID" KHÔNG hiện ở đây — xem
+cảnh báo bản 11.3 phía trên), có dòng "Tổng cộng" mỗi nhóm + Tổng cộng
+chung.
+
+**Ý nghĩa từng cột** (đủ cho người xem báo cáo, không rành kỹ thuật — xem
+công thức SQL đầy đủ ở Bước 1 nếu cần tra lại):
+
+- **"Thực đạt" (Doanh thu)** — tổng tiền bán hàng THẬT trong ngày (gồm CẢ
+  bán buôn lẫn bán lẻ, trừ đi đúng phần trả hàng tương ứng cùng ngày) —
+  KHÔNG phải số tiền khách trả tại quầy đơn thuần, mà CỘNG THÊM phần
+  "SURPLUS" (phần chênh POS tự tính cho từng giao dịch) vào số tiền gốc.
+- **"Thực đạt" (Giao dịch)** — ĐẾM SỐ HOÁ ĐƠN/LƯỢT BÁN thật trong ngày
+  (không phải số dòng hàng), cũng đã trừ đi các hoá đơn trả hàng tương
+  ứng cùng ngày.
+- **"Lãi gộp" (Giá trị)** — phần lãi gộp hệ thống POS đã tự tính SẴN cho
+  từng giao dịch tại đúng thời điểm bán (KHÔNG phải Doanh thu trừ giá vốn
+  tính lại ở đâu khác) — cũng đã trừ đúng phần trả hàng tương ứng.
+  **"Lãi gộp" (Tỷ lệ %)** = Lãi gộp ÷ Thực đạt (Doanh thu) × 100.
+- **"Chỉ tiêu"** (Doanh thu/Giao dịch) — số do CON NGƯỜI tự nhập MỖI
+  NGÀY ở 1 trong 2 trang etl-admin "Chỉ tiêu Lãnh đạo Tập đoàn"/"Chỉ tiêu
+  HCRC" (xem Bước 3) — KHÔNG tự tính được. 1 ngày hiện "—"/`0` ở cột Chỉ
+  tiêu/"Tỉ lệ đạt (%)" nghĩa là **CHƯA ai nhập Chỉ tiêu cho đúng ngày đó**,
+  KHÔNG phải lỗi báo cáo — liên hệ đội Lãnh đạo Tập đoàn/HCRC để nhập bổ
+  sung, không cần báo IT/Dev.
+  **"Tỉ lệ đạt (%)"** = Thực đạt ÷ Chỉ tiêu × 100.
+- **"Cùng kỳ năm 2025"** — SỐ THẬT của đúng cùng ngày/kỳ đang xem nhưng
+  LÙI ĐÚNG 1 NĂM (không phải trung bình hay suy luận gì) — vì dữ liệu 1
+  năm trước luôn nằm ở CSDL "Lịch sử" (`DSMART16_EOM`, xem đoạn đầu file),
+  cột này có thể tạm trống/thiếu trong lúc job đồng bộ Lịch sử đang chạy
+  lại (xem các cảnh báo "ĐÍNH CHÍNH"/bản 8.10 phía dưới) — không phải lỗi,
+  tự khớp lại khi job chạy xong.
+- **"Tỷ lệ % LFL"** ("like-for-like") = Thực đạt ÷ "Cùng kỳ năm 2025" ×
+  100 — tăng trưởng thật so với đúng cùng kỳ, CÙNG áp dụng cho cả Doanh
+  thu lẫn Giao dịch (2 cột LFL riêng).
+- **"Trung bình GD"** = Thực đạt (Doanh thu) ÷ Thực đạt (Giao dịch) — giá
+  trị trung bình 1 hoá đơn trong ngày.
+- **"Doanh thu/m2"** = Thực đạt (Doanh thu) ÷ Diện tích siêu thị (khai ở
+  "Ánh xạ Điểm - STK_ID").
+- **Bộ lọc "Chế độ so sánh"** — chọn "So sánh quá khứ" để ẩn hẳn 2 cột
+  "Cùng kỳ"/"Tỷ lệ % LFL" (dùng khi xem 1 ngày quá khứ xa, lúc đó so với
+  "cùng kỳ năm trước nữa" không còn nhiều ý nghĩa) — mặc định luôn hiện
+  đủ ("Đầy đủ").
+
 ## Tổng quan các bước
 
 1. Tạo 2 VIEW — **trên CẢ 2 CSDL** `DSMART16` và `DSMART16_EOM` (làm ở SQL

@@ -45,6 +45,28 @@ hiển thị trong bảng (chỉ dịch được cho dropdown bộ lọc "Siêu 
 MỚI cần xây thêm ở `rp-server/lib/reportEngine.js` (áp dụng chung cho mọi
 báo cáo `directDb`), không phải riêng báo cáo này.
 
+### 1.1. "Kênh mua"/"Trạng thái giao dịch" và cách tính dòng "Tổng" (NGUYÊN NHÂN có số ÂM)
+
+Mỗi dòng giao dịch nhập hàng mang 1 trong 6 mã, chia làm 2 nhóm:
+- **Nhập hàng THẬT** — `133` ("Mua riêng") và `333` ("Mua chung qua Fuji").
+- **Trả lại/hủy** — `114`/`115` (trả lại của "Mua riêng"), `314`/`315`
+  (trả lại của "Mua chung qua Fuji").
+
+Cột **"Kênh mua"** hiện ĐÚNG 1 trong 6 nhãn trên (biết chính xác dòng đó
+thuộc loại nào). Cột **"Trạng thái giao dịch"** (bản 11.89) gộp đơn giản
+hơn — chỉ còn 2 giá trị: **"Nhập hàng"** (133/333) hoặc **"Trả lại"**
+(114/115/314/315) — dễ quét mắt hơn khi đang lọc nhiều mã "Kênh mua" cùng
+lúc.
+
+Dòng **"Tổng"** cuối bảng (bản 11.73, web/Excel/PDF) CỘNG THẲNG mọi dòng
+đang lọc — SL nhập/Giá trị nhập của 4 mã TRẢ LẠI đã được VIEW nguồn tự
+đổi dấu ÂM sẵn (bản 11.88), nên:
+- Chọn ĐỦ cả 6 mã "Kênh mua" (mặc định) → dòng "Tổng" = (Mua riêng + Mua
+  chung) TRỪ (các khoản trả lại) — đúng số NHẬP RÒNG thật sự.
+- Chỉ lọc RIÊNG 1 mã (vd chỉ "114") → dòng "Tổng" là tổng CỦA ĐÚNG mã đó
+  — với 4 mã trả lại, số sẽ hiện **ÂM** (ĐÚNG bản chất — dòng đó LÀM GIẢM
+  nhập ròng — KHÔNG phải lỗi).
+
 ## 2. Nguồn dữ liệu
 
 Domain `nhaphang_sku_nganhhang`, VIEW MỚI `dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG`
@@ -78,33 +100,22 @@ thêm field này vào `DefinitionJson`, không cần sửa code.
 
 **Bản 11.74** (SỬA LỖI THẬT, theo báo cáo người dùng — "nghiệp vụ báo bị
 lệch số", xem VERSION.md mục 11.74 cho đầy đủ) — VIEW nguồn mở rộng
-`TRANS_CODE` từ chỉ `333` sang CẢ `133`/`333` — thêm cột **"Kênh mua"**
-(nhãn đầy đủ "Mua riêng (133)"/"Mua chung (333)") + **bộ lọc "Kênh mua"**
-(lọc thật qua `LoaiGiaoDich`) + **dòng ghi chú** trên đầu báo cáo. ⚠️
-**`MaThucThe` (khoá chính) ĐỔI CÔNG THỨC** (thêm `TRANS_CODE`) — dữ liệu
-CŨ đã đồng bộ trước bản này có khoá KHÁC hẳn, **PHẢI resync lại TOÀN BỘ
-domain `nhaphang_sku_nganhhang`** sau khi triển khai, không chỉ chạy lại
-VIEW/job là đủ.
+`TRANS_CODE` từ chỉ `333` sang CẢ `133`/`333` — thêm cột "Kênh mua" + bộ
+lọc "Kênh mua" (lọc thật qua `LoaiGiaoDich` — ý nghĩa đầy đủ xem mục
+1.1) + dòng ghi chú trên đầu báo cáo. ⚠️ **`MaThucThe` (khoá chính) ĐỔI
+CÔNG THỨC** (thêm `TRANS_CODE`) — dữ liệu CŨ đã đồng bộ trước bản này có
+khoá KHÁC hẳn, **PHẢI resync lại TOÀN BỘ domain `nhaphang_sku_nganhhang`**
+sau khi triển khai, không chỉ chạy lại VIEW/job là đủ.
 
 **Bản 11.88** (theo yêu cầu người dùng, 02/12/2026 — nguyên văn: "Hai báo
 cáo này bộ lọc bạn thêm cac giao dịch 114,115,314,315 và tổng giá trị bạn
 lấy hai giao dịch (133+333) - (114,115,314,315) nếu tôi chọn hết các
-giao dịch này nhé. Còn bộ lọc filter giao dịch nào thì tổng của giao
-dịch đó, các giao dịch kia là trả lại, hủy...") — bộ lọc "Kênh mua" THÊM
-4 mã **"trả lại"** (xác nhận qua AskUserQuestion với người dùng): `114`/
-`115` = trả lại MUA RIÊNG, `314`/`315` = trả lại MUA CHUNG qua Fuji
-(`315` trùng đúng mã RV_ORDER đã xác nhận ở "bc-check-lech-thue-rvorder.md").
-
-VIEW nguồn MỞ RỘNG `WHERE` sang cả 6 mã, **ĐỔI DẤU ÂM** cho
-"SL nhập"/"Giá trị nhập" của 4 mã trả lại (mỗi dòng vẫn ĐÚNG 1 mã giao
-dịch, vì `TRANS_CODE` đã có sẵn trong GROUP BY từ bản 11.74) — nhờ vậy
-dòng "Tổng" (cơ chế `SUM()` thuần có sẵn, không cần sửa code báo cáo) tự
-netting đúng:
-- Chọn ĐỦ cả 6 mã → "Tổng" = (133+333) trừ (114+115+314+315), đúng công
-  thức người dùng yêu cầu.
-- Chọn RIÊNG 1 mã bất kỳ → "Tổng" = ĐÚNG tổng của riêng mã đó — với 4 mã
-  trả lại, số hiện RA ÂM (đúng bản chất: dòng đó làm GIẢM nhập ròng,
-  không phải lỗi).
+giao dịch này nhé...") — bộ lọc "Kênh mua" THÊM 4 mã "trả lại" (xác nhận
+qua AskUserQuestion với người dùng — `315` trùng đúng mã RV_ORDER đã xác
+nhận ở "bc-check-lech-thue-rvorder.md"). VIEW nguồn MỞ RỘNG `WHERE` sang
+cả 6 mã + ĐỔI DẤU ÂM cho "SL nhập"/"Giá trị nhập" của 4 mã trả lại, để
+dòng "Tổng" (cơ chế `SUM()` thuần có sẵn) tự netting đúng — xem công
+thức đầy đủ (bằng lời) ở mục 1.1.
 
 ⚠️ **ẢNH HƯỞNG RESYNC**: dữ liệu LỊCH SỬ đã đồng bộ trước bản 11.88 sẽ
 KHÔNG tự có 4 mã trả lại mới (watermark chỉ quét TIẾN) — PHẢI chạy
@@ -152,8 +163,6 @@ nhập"/"SL nhập" PHẢI hiện số ÂM ở MỌI dòng.
 
 **Bản 11.89** (theo yêu cầu người dùng — "phải cho tôi một cột trạng
 thái giao dịch... để tôi biết cái nào là cái trả lại") — THÊM cột MỚI
-**"Trạng thái giao dịch"** — phân loại NHỊ PHÂN đơn giản ("Nhập hàng" cho
-133/333, "Trả lại" cho 114/115/314/315), KHÁC cột "Kênh mua" đã có (6 giá
-trị chi tiết riêng/chung) — dễ quét mắt hơn khi đang lọc nhiều mã Kênh
-mua cùng lúc. Kiểm tra: lọc "Kênh mua" chọn cả 2 mã trả lại mua riêng
-(114/115) — cột "Trạng thái giao dịch" PHẢI hiện "Trả lại" ở MỌI dòng.
+"Trạng thái giao dịch" (ý nghĩa đầy đủ xem mục 1.1). Kiểm tra: lọc "Kênh
+mua" chọn cả 2 mã trả lại mua riêng (114/115) — cột "Trạng thái giao
+dịch" PHẢI hiện "Trả lại" ở MỌI dòng.

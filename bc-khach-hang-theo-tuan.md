@@ -40,6 +40,13 @@ domain `doanhthu_the_chinhanh`) — file này CHỈ nêu điểm KHÁC.
   2 ô thì "W" đổi thành tổng cộng dồn khoảng đã chọn, "W-1" = khoảng liền
   trước cùng số ngày. Riêng **"LFL" KHÔNG đổi theo khoảng này** — vẫn tính
   theo THÁNG chứa ngày neo (neo = "Đến ngày" khi dùng khoảng tuỳ chỉnh).
+- **Bộ lọc "So sánh tuỳ chỉnh" (bản 12.46, tuỳ chọn, field `comparisonRange`
+  — KHÁC field `customRange` ở trên, 2 cơ chế độc lập không liên quan
+  nhau)** — để trống thì chạy đúng như mô tả ở trên. Điền thêm 1 khoảng
+  ngày tự do vào đây → báo cáo thêm 2 cột mới "Doanh số kỳ so sánh"/"%
+  so kỳ so sánh" (chỉ áp dụng Doanh số, không nhân bản cho Số Bill/AOV),
+  đặt cạnh nhóm cột so sánh cố định — dùng khi MKT muốn so với 1 khoảng
+  ngày bất kỳ khác ngoài W-1/LFL cố định.
 
 Ghi chú "(không bao gồm 07 Siêu thị chuyển đổi sang FujiMart)" trong file
 mẫu — KHÔNG cần xử lý riêng: siêu thị đã chuyển đổi/ngừng dùng DSMART16
@@ -128,14 +135,7 @@ Bấm "Xuất Excel", mở file tải về — phải thấy ĐỦ 2 sheet ("Bá
 
 ## Bản 12.46 — Bộ lọc "So sánh tuỳ chỉnh" (theo yêu cầu người dùng)
 
-Thêm 1 bộ lọc TUỲ CHỌN "So sánh tuỳ chỉnh (tuỳ chọn — để trống dùng mặc
-định)" — KHÔNG chọn thì báo cáo chạy ĐÚNG như trước (cột W-1/LFL không
-đổi gì). CÓ chọn (điền khoảng ngày tự do) → tự thêm 2 cột mới "Doanh số
-kỳ so sánh"/"% so kỳ so sánh" (chỉ áp dụng cho Doanh số, không nhân bản
-cho Số Bill/AOV) ĐẶT CẠNH nhóm cột so sánh cố định, tô màu đậm hơn 1
-chút, và thêm dòng giải thích vào periodLabel. Field đọc bộ lọc đặt tên
-`comparisonRange` (KHÁC field `customRange` đã có sẵn từ trước — field
-đó là 1 cơ chế KHÁC, override độ dài cửa sổ W/W-1, không liên quan).
-Hạ tầng dùng chung ở `rp-server/lib/customComparisonHelper.js` (áp dụng
-đồng thời cho 8 báo cáo khác có so sánh kỳ cố định — xem VERSION.md bản
-12.46).
+Ý nghĩa nghiệp vụ xem mục 1. Kỹ thuật: tô màu đậm hơn 1 chút, thêm dòng
+giải thích vào `periodLabel`. Hạ tầng dùng chung ở
+`rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
+cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46).

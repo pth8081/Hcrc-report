@@ -23,6 +23,19 @@ hàng + vùng giá — 2 báo cáo RIÊNG vì 2 nghiệp vụ khác nhau:
 **KHÔNG có công thức tính phức tạp** — chỉ hiển thị lại đúng 2 giá trị cũ/
 mới đã ghi nhận sẵn trên DSMART16, không tự tính toán gì thêm.
 
+**Điểm dễ hiểu nhầm — bộ lọc "Khoảng ngày cải giá" (cả 2 báo cáo)**: lọc
+theo ngày đợt giá được NHẬP/SỬA vào DSMART16 (`MODI_DATE` — gọi là "ngày
+cải giá"), **KHÔNG PHẢI** ngày giá đó SẼ áp dụng trong tương lai. Với
+"Thay đổi giá từ thời điểm" — 1 đợt được lên lịch TRƯỚC cả tháng vẫn tính
+"ngày cải giá" là NGÀY NHẬP LỊCH, không phải "Ngày áp dụng" hiển thị
+trong bảng — lọc theo khoảng ngày gần đây có thể KHÔNG thấy đợt đó nếu nó
+được nhập từ lâu, dù "Ngày áp dụng" của đợt đó vẫn ở tương lai gần (xem
+mục 5 để biết lý do lịch sử của tên gọi "Khoảng ngày cải giá"). Báo cáo
+"BC thay đổi GBKM" (chương trình khuyến mãi — xem
+"bc-thay-doi-gia-ban-km.md") KHÔNG dùng khái niệm "ngày cải giá" này —
+báo cáo đó lọc theo khoảng NGÀY HIỆU LỰC THẬT của chương trình ("Khoảng
+ngày bắt đầu CT"/"Khoảng ngày kết thúc CT", 2 bộ lọc độc lập).
+
 **Bản 10.84** — "Thay đổi giá bán tức thời" bổ sung 3 cột (theo yêu cầu
 người dùng, kèm ảnh mẫu): **Mã nhóm hàng** (`dbo.SKU_DEF.GRP_ID` — bảng
 SKU_DEF đã JOIN sẵn từ bản 10.79, chỉ cần chọn thêm cột, không JOIN mới;

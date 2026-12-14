@@ -30,16 +30,16 @@ Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 | Chỉ tiêu | Tổng / Bán lẻ / B2B | Tổng: nhập tay (bắt buộc). Bán lẻ/B2B: nhập tay (TUỲ CHỌN, mới bản 11.52) |
 | Thực đạt (MTD) | Tổng | Tự động — domain `doanhthu_chinhanh` |
 | Thực đạt (MTD) | Bán lẻ / B2B | Tự động — domain `doanhthu_nganhhang` (mới bản 11.52) |
-| Thực đạt (MTD) | CTTV / Horeca / Khách buôn | Tự động — domain `banbuon_chitiet` đã có sẵn, theo `dbo.DEALER.CS_LEVEL` (mục 2j, bản mới — KHÔNG còn nhập tay) |
+| Thực đạt (MTD) | CTTV / Horeca / Khách buôn | Tự động — domain `banbuon_chitiet` đã có sẵn, theo `dbo.DEALER.CS_LEVEL` (giải thích đầy đủ ở mục 1.4 — KHÔNG còn nhập tay) |
 | Thực đạt (MTD) | Bill | Tự động — domain `giaodich_chinhanh` (mới bản 11.52) |
 | — | % hoàn thành (= Thực đạt/Chỉ tiêu) | Tính tự động |
 | — | GAP 80% (= Thực đạt − Chỉ tiêu×80%) | Tính tự động (mới bản 11.52) |
 | Ước thực hiện cuối tháng | Bán lẻ / Bán buôn / Tổng | Bán lẻ, Bán buôn: nhập tay (TUỲ CHỌN, mới bản 11.52 — số NHẬN ĐỊNH kinh doanh của QLKV, không tính tự động được). Tổng = Bán lẻ + Bán buôn |
 | — | GAP vs Ước thực hiện (= Thực đạt − Ước thực hiện Tổng) | Tính tự động (mới bản 11.52) |
-| (M-1) | Thực hiện / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi ĐÚNG SỐ NGÀY của khoảng MTD đang xem (SỬA LỖI bản mới — xem mục 2i, KHÔNG còn lùi theo tháng dương lịch) |
+| (M-1) | Thực hiện / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi ĐÚNG SỐ NGÀY của khoảng MTD đang xem (xem mục 1.1, KHÔNG còn lùi theo tháng dương lịch) |
 | (Y-1) | Thực hiện cùng kỳ / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 năm |
-| Doanh số B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — domain MỚI `donhang_sku_caogiatri` (bản mới, xem mục 2f) — đổi tên từ "So sánh sau khi lọc B2B trong lẻ" ở mục 2i |
-| Thực đạt bán lẻ khi trừ B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — tính từ 2 khối trên (bản mới, xem mục 2i) |
+| Doanh số B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — domain MỚI `donhang_sku_caogiatri` (giải thích đầy đủ ở mục 1.2) — đổi tên từ "So sánh sau khi lọc B2B trong lẻ" |
+| Thực đạt bán lẻ khi trừ B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — tính từ 2 khối trên (giải thích đầy đủ ở mục 1.3) |
 
 **Cột "Chỉ tiêu" lấy từ đâu (dành cho người xem báo cáo, không rành
 kỹ thuật)** — số Chỉ tiêu KHÔNG tự tính được, do con người tự nhập mỗi
@@ -72,6 +72,58 @@ VERSION.md bản 11.52 cho đầy đủ):
   báo cáo MTD — KHÔNG đưa vào báo cáo này (nếu cần theo dõi lại, nên làm
   như 1 "Chiến dịch khuyến mãi" riêng, xem `bc-brg-weekly-post.md`, không
   trộn vào đây).
+
+### 1.1. Cột "(M-1) Thực hiện" — so sánh ĐÚNG SỐ NGÀY, không theo tháng dương lịch
+
+"(M-1)" luôn lấy khoảng thời gian liền TRƯỚC, có ĐÚNG SỐ NGÀY bằng khoảng
+MTD đang xem (vd đang xem 01-20/12 = 20 ngày → M-1 là 20 ngày liền trước
+đó, 11-30/11) — KHÔNG lùi theo "cùng khoảng ngày của tháng trước" (01-20/
+11), vì cách đó có thể lệch 1 ngày khi 2 tháng có số ngày khác nhau (xem
+lịch sử sửa lỗi ở mục 2i). "(Y-1)" vẫn lùi đúng 1 năm, cùng ngày/tháng.
+
+### 1.2. Khối "Doanh số B2B trong lẻ"
+
+Một số mã hàng (dầu ăn, bia, hoá mỹ phẩm số lượng lớn...) khi bán qua quầy
+bán lẻ với SỐ LƯỢNG LỚN thực ra là khách mua sỉ (quán ăn/cửa hàng nhỏ),
+không phải khách lẻ thật — "núp" trong doanh thu Bán lẻ, làm sai lệch các
+chỉ số theo dõi Bán lẻ/tăng trưởng cùng kỳ. Báo cáo tự phát hiện + tách
+riêng phần này dựa trên 2 điều kiện: **mã hàng nằm trong danh sách admin
+khai** (etl-admin → "Chỉ tiêu Doanh thu MTD theo kế hoạch + B2B trong lẻ")
+VÀ **giá trị mã hàng đó TRONG 1 ĐƠN HÀNG vượt "Giá trị điều kiện" đã khai
+RIÊNG cho đúng mã hàng đó** (mặc định 5.000.000đ, admin tự đổi được theo
+từng mã hàng, không cố định — xem mục 2f để biết cách đổi). Đơn hàng đạt
+cả 2 điều kiện bị TRỪ khỏi "Thực đạt — Bán lẻ" và CỘNG vào "Thực đạt —
+B2B" ở đầu bảng, đồng thời hiện riêng ở khối "Doanh số B2B trong lẻ" để
+theo dõi độ lớn/xu hướng qua các kỳ.
+
+### 1.3. Khối "Thực đạt bán lẻ khi trừ B2B trong lẻ"
+
+Gộp sẵn phép trừ cho người xem khỏi phải tự tính tay: lấy "Thực hiện"/
+"Thực hiện cùng kỳ" của Tổng doanh thu (M-1/Y-1) trừ đi đúng phần "Doanh
+số B2B trong lẻ" (mục 1.2) của ĐÚNG kỳ đó. Cột "M" ở khối này chính là
+cột "Thực đạt (MTD) — Bán lẻ" đã trừ B2B trong lẻ sẵn từ đầu — chỉ đặt lại
+ở đây để xem M/M-1/Y-1 cùng 1 chỗ. **Lưu ý dễ hiểu nhầm**: 2 cột M-1/Y-1
+của khối này lấy nền là "Tổng" (không tách được Bán lẻ/B2B ở kỳ quá khứ),
+nên có thể cao hơn đôi chút so với đúng nghĩa "Bán lẻ ròng" nếu siêu thị
+đó có doanh thu B2B qua kênh bán buôn chính thức (hiếm) — cột "M" vẫn luôn
+chính xác tuyệt đối. 2 cột "% +/- (M-1)"/"% +/- (Y-1)" của khối này tính
+GIỐNG Y HỆT mọi cột %+/- khác trong báo cáo: `(M − M-1 hoặc Y-1) ÷ (M-1
+hoặc Y-1) × 100`, không có công thức riêng nào khác.
+
+### 1.4. Cột "Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn"
+
+TÍNH TỰ ĐỘNG (không còn nhập tay) từ đúng dữ liệu khách hàng bán buôn đã
+phân hạng trên DSMART16 — mỗi khách bán buôn có 1 "Cấp khách" (1 = Horeca,
+2 = CTTV, 3 = Khách buôn), cộng dồn doanh thu theo đúng cấp đó, theo đúng
+khoảng MTD đang xem (CHỈ kỳ hiện tại, không có M-1/Y-1 cho 3 cột này).
+Siêu thị không có giao dịch bán buôn nào trong kỳ → hiện **`0`** (không
+phải "—", vì đó là trạng thái bình thường của 1 siêu thị thuần bán lẻ).
+**Lưu ý dễ hiểu nhầm**: 3 cột này đo đúng "kênh bán buôn thật" (có khách
+hàng cụ thể khai báo trên DSMART16) — KHÁC HẲN "Thực đạt (MTD) — B2B" ở
+đầu bảng (đã gồm cả B2B trong lẻ ở mục 1.2) — **2 con số này KHÔNG cần
+cộng khớp nhau**, là 2 khái niệm độc lập. Nếu thấy dòng cảnh báo "có doanh
+thu bán buôn CHƯA phân hạng đúng" — nghĩa là có khách bán buôn chưa khai
+đủ Cấp khách trên DSMART16, không phải lỗi báo cáo.
 
 ## 2. Nguồn dữ liệu
 
@@ -136,14 +188,8 @@ LFL.
 
 ### 2f. "B2B trong lẻ" — domain MỚI `donhang_sku_caogiatri` (bản mới)
 
-**Nghiệp vụ**: 1 số mã hàng (dầu ăn, bia, hoá mỹ phẩm số lượng lớn...) khi
-bán qua quầy bán lẻ với SỐ LƯỢNG LỚN thực ra là khách mua sỉ (quán ăn/cửa
-hàng nhỏ), không phải khách lẻ thật — "núp" trong doanh thu Bán lẻ, làm
-sai lệch các chỉ số theo dõi Bán lẻ/tăng trưởng cùng kỳ. Báo cáo tự phát
-hiện + tách riêng phần này dựa trên: **mã hàng nằm trong danh sách admin
-khai** VÀ **giá trị mã hàng đó TRONG 1 ĐƠN HÀNG (TRANS_NUM) vượt "Giá trị
-điều kiện" đã khai cho ĐÚNG mã hàng đó** (mặc định 5.000.000đ, NGƯỠNG
-NÀY KHÔNG CỐ ĐỊNH — xem "Ngưỡng cấu hình được" dưới đây).
+**Nghiệp vụ (giải thích đầy đủ bằng lời) — xem mục 1.2.** Phần dưới đây
+CHỈ liệt kê nguồn/kỹ thuật.
 
 **VIEW nguồn** — `V_HCRC_DONHANG_SKU_CAOGIATRI` trên CẢ DSMART16 (Live)
 VÀ DSMART16_EOM (Lịch sử) — xem SQL đầy đủ + lý do công thức ở
@@ -274,8 +320,8 @@ Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
    danh sách vừa nhập + xoá được
    từng dòng/xoá hàng loạt.
 10. Mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch" — xác nhận có khối
-    cột MỚI "So sánh sau khi lọc B2B trong lẻ" (banner riêng, 5 cột:
-    Thực đạt M/M-1/Y-1 + 2 cột %) ở CUỐI bảng — nếu danh sách B2B trong
+    cột MỚI "Doanh số B2B trong lẻ" (banner riêng, 5 cột: Thực đạt
+    M/M-1/Y-1 + 2 cột %) ở CUỐI bảng — nếu danh sách B2B trong
     lẻ vừa upload có mã hàng + siêu thị nào thật sự có đơn hàng vượt
     "Giá trị điều kiện" đã khai cho mã hàng đó trong kỳ đang xem, cột
     "Thực đạt M" phải có số >0 ở đúng siêu thị đó.
@@ -283,7 +329,7 @@ Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
     hiện - bill"/"% +/-" (bản mới, mục 2g bên dưới) đã có số NGAY (không
     cần nhập gì thêm, cùng nguồn tự động `giaodich_chinhanh` như cột
     "Bill" hiện tại) — đặt NGAY SAU "% +/- (M-1)"/"% +/- (Y-1)" của Thực
-    đạt, TRƯỚC khối "So sánh sau khi lọc B2B trong lẻ".
+    đạt, TRƯỚC khối "Doanh số B2B trong lẻ".
 11c. Xác nhận 3 cột "Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn" (TỰ ĐỘNG
     từ bản mới, xem mục 2j bên dưới) ra đúng số — đối chiếu 1 mã Điểm bất
     kỳ bằng cách mở báo cáo "Bán buôn chi tiết theo khách hàng" (cùng
@@ -405,24 +451,8 @@ biên đã CHẤP NHẬN từ trước).
 **Thêm khối cột MỚI "Thực đạt bán lẻ khi trừ B2B trong lẻ"** (5 cột, màu
 ĐỎ — đặt NGAY SAU khối "Doanh số B2B trong lẻ", đã đổi tên từ "So sánh
 sau khi lọc B2B trong lẻ" cho gọn) — theo yêu cầu người dùng, gộp 2 khối
-"Thực đạt"/"Doanh số B2B trong lẻ" lại 1 chỗ để không phải tự trừ tay:
-- **Thực đạt M** = chính cột "Thực đạt (MTD) — Bán lẻ" ở đầu bảng (ĐÃ trừ
-  B2B trong lẻ sẵn từ trước) — đặt lại ở đây để xem M/M-1/Y-1 cùng 1 chỗ.
-- **Thực đạt M-1/Y-1** = "(M-1) Thực hiện"/"(Y-1) Thực hiện cùng kỳ" (Tổng,
-  domain `doanhthu_chinhanh`) **TRỪ** "Thực đạt M-1"/"Thực đạt Y-1" của
-  khối "Doanh số B2B trong lẻ" ngay trên.
-  ⚠️ Domain `doanhthu_chinhanh` KHÔNG tách Bán lẻ/B2B theo kỳ QUÁ KHỨ (chỉ
-  tách được ở kỳ HIỆN TẠI qua domain `doanhthu_nganhhang`) — nên phép trừ
-  này dùng "Tổng" thay vì đúng "Bán lẻ gốc". Trong THỰC TẾ vận hành hiện
-  tại, B2B qua kênh "chính thức" (Bán buôn khai báo, cột Chỉ tiêu/Thực đạt
-  — B2B) ở các siêu thị bán lẻ gần như LUÔN bằng 0 (mọi đơn B2B thật đều
-  ẩn trong Bán lẻ — đúng lý do domain "B2B trong lẻ" ra đời), nên Tổng −
-  B2BTrongLẻ ≈ Bán lẻ gốc − B2BTrongLẻ trong hầu hết trường hợp. Nếu 1
-  siêu thị có B2B qua kênh chính thức > 0 (hiếm), số M-1/Y-1 ở khối này sẽ
-  CAO HƠN chút so với đúng nghĩa "Bán lẻ ròng" — không ảnh hưởng cột M
-  (vẫn chính xác tuyệt đối).
-- **% +/- (M-1)/(Y-1)** = (Thực đạt M − Thực đạt M-1/Y-1 của khối này) ÷
-  Thực đạt M-1/Y-1 — CÙNG công thức với mọi cột %+/- khác trong báo cáo.
+"Thực đạt"/"Doanh số B2B trong lẻ" lại 1 chỗ để không phải tự trừ tay.
+**Giải thích công thức đầy đủ bằng lời — xem mục 1.3.**
 
 Không cần chạy script/SQL gì thêm — chỉ đổi code tính toán, dùng LẠI đúng
 dữ liệu/domain đã đồng bộ sẵn.
@@ -441,26 +471,14 @@ tâm).sql"), đồng bộ mỗi 15 phút, đã JOIN SẴN `dbo.DEALER.CS_LEVEL` 
 XÁC NHẬN khớp đúng số liệu thật (đối chiếu file Excel mẫu, khách hàng
 "Công ty TNHH Maersk").
 
-**Nguồn/công thức**: `rp-server/lib/doanhThuMtdKeHoachRunner.js:
-fetchBanBuonByMaDiem()` — lọc domain `banbuon_chitiet` theo đúng khoảng
-MTD đang xem (CHỈ kỳ hiện tại — không có M-1/Y-1 cho 3 cột này, như trước
-giờ), dịch `STK_ID` sang mã Điểm (CHUNG `stkIdLookup` với "B2B trong lẻ"),
-cộng dồn measure `DoanhThu` (CHƯA gồm VAT, đúng đơn vị "Thực đạt" dùng
-xuyên suốt báo cáo) theo `CapKhach` (= `DEALER.CS_LEVEL`):
-- `CapKhach = 1` → **Horeca**
-- `CapKhach = 2` → **CTTV**
-- `CapKhach = 3` → **Khách buôn**
-
-Mặc định **0** (KHÔNG `null`/"—") khi mã Điểm không có giao dịch bán buôn
-nào trong kỳ — bình thường (siêu thị thuần bán lẻ), giống đúng quy ước đã
-dùng cho "Doanh số B2B trong lẻ".
-
-**⚠️ KHÔNG bắt buộc khớp đúng "Thực đạt (MTD) — B2B"**: 3 cột này đo
-đúng "kênh bán buôn thật" (`STRANS.TRANS_CODE` 211/212, có khách hàng cụ
-thể trên `dbo.DEALER`) — KHÁC HẲN khái niệm "B2B trong lẻ" (đơn hàng BÁN
-LẺ có giá trị vượt ngưỡng, xem mục 2f) đang cộng vào "Thực đạt — B2B".
-Theo đúng xác nhận người dùng: hiển thị ĐỘC LẬP, 2 con số không cần cộng
-khớp nhau.
+**Nguồn/công thức (giải thích đầy đủ bằng lời — xem mục 1.4)**:
+`rp-server/lib/doanhThuMtdKeHoachRunner.js:fetchBanBuonByMaDiem()` — lọc
+domain `banbuon_chitiet` theo đúng khoảng MTD đang xem, dịch `STK_ID`
+sang mã Điểm (CHUNG `stkIdLookup` với "B2B trong lẻ"), cộng dồn measure
+`DoanhThu` (CHƯA gồm VAT, đúng đơn vị "Thực đạt" dùng xuyên suốt báo cáo)
+theo `CapKhach` (= `DEALER.CS_LEVEL`: 1=Horeca, 2=CTTV, 3=Khách buôn).
+Nguồn thật là `STRANS.TRANS_CODE` 211/212 (có khách hàng cụ thể trên
+`dbo.DEALER`).
 
 **Cảnh báo tự động**: nếu có khách bán buôn với `CS_LEVEL` KHÁC 1/2/3
 (hoặc để trống, chưa phân hạng) trong kỳ, báo cáo hiện 1 dòng cảnh báo

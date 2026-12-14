@@ -149,6 +149,17 @@ kiến" (bản 12.4) → "Doanh số kế hoạch"/"Lợi nhuận kế hoạch"/
 KH" (bản 12.17) — CHỈ đổi NHÃN hiển thị, tên field nội bộ
 (`doanhSoDuKien`/`loiNhuanDuKien`/`phanTramLoiNhuanDuKien`) giữ nguyên.
 
+### 3 tính năng bổ sung sau này — xem đúng mục ở cuối file
+
+- **Bộ lọc "So sánh tuỳ chỉnh"** (tuỳ chọn, thêm kỳ so sánh tự do ngoài
+  3 kỳ M/M-1/Y-1 cố định) — xem mục "Bản 12.46" ở cuối file.
+- **Chọn khoảng ngày theo "Chiến dịch" thay vì tự chọn dải ngày** (lấy
+  đúng Ngày bắt đầu/kết thúc đã khai ở etl-admin làm kỳ M) — xem mục
+  "Bản 12.48" ở cuối file.
+- **Dòng "Tổng cộng" ở sheet "Theo mã hàng"** (cộng dồn mọi mã hàng đang
+  hiện, giống dòng "Tổng" đã có ở sheet "Recap") — xem mục "Bản mới —
+  Thêm dòng Tổng cộng" ở cuối file.
+
 ## 2. Nguồn dữ liệu
 
 **Chỉ tiêu** (admin tự khai) — `dwh.PushSaleCampaigns` (1 dòng/chiến dịch)

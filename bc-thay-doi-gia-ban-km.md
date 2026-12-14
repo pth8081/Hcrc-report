@@ -49,6 +49,17 @@ lấy từ `dbo.RTPRPRG.RTPRICE`/`A_RTPR` (CÙNG bảng/cột đã dùng cho bá
 NHẤT trước đó. Trống (`—`) nếu SKU/vùng giá chưa từng có lịch sử đổi giá
 — KHÔNG phải lỗi.
 
+**2 bộ lọc ngày — ĐỘC LẬP nhau, KHÔNG dùng khái niệm "ngày cải giá"**
+(khác hẳn "Thay đổi giá từ thời điểm", xem "bc-thay-doi-gia.md") — báo
+cáo này có khoảng NGÀY HIỆU LỰC THẬT của chương trình, lọc được riêng
+từng đầu: **"Khoảng ngày bắt đầu CT"** (lọc theo `Ngày bắt đầu` =
+`FR_DATE`) và **"Khoảng ngày kết thúc CT"** (lọc theo `Ngày kết thúc` =
+`TO_DATE`) — chọn 1 trong 2 hoặc cả 2, không bắt buộc điền hết. Muốn tìm
+"chương trình nào đang hiệu lực đúng ngày X" cần lọc CẢ 2: "Khoảng ngày
+bắt đầu CT" tới X (Ngày bắt đầu ≤ X — chương trình đã khai) VÀ "Khoảng
+ngày kết thúc CT" từ X (Ngày kết thúc ≥ X — chương trình chưa hết hạn) —
+chỉ lọc 1 trong 2 sẽ lẫn cả chương trình chưa bắt đầu hoặc đã hết hạn.
+
 ## 2. Nguồn dữ liệu
 
 Domain MỚI `chuong_trinh_khuyen_mai`, VIEW MỚI `dbo.vw_ChuongTrinhKhuyenMai`

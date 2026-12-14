@@ -82,13 +82,38 @@ DBA thêm, tránh hỏi lại cái đã có sẵn:
 | Báo cáo trạng thái mã hàng theo kho | **ĐÃ LÀM (bản 11.59)** — báo cáo riêng `bc-pmh-trangthai-makho` (xem "bc-pmh-trangthai-makho.md"). Nguồn: `SKU_DEF.STATUS` (DBA xác nhận bằng dữ liệu thật). |
 | Sheet7 (báo cáo doanh số KM) | BỎ QUA — sheet mẫu không có cột nào, người dùng xác nhận bỏ qua. |
 
+### 1.1. Cách chọn "đại diện" khi 1 mã hàng có nhiều giá trị khác nhau theo kho/vùng giá/NCC
+
+"Full Barcode" là danh mục ở CẤP CÔNG TY (không có khái niệm theo từng
+siêu thị/chi nhánh) — 4 cột sau đây, dù bản chất có thể khác nhau tuỳ
+kho/vùng giá/NCC, đều phải CHỌN RA 1 giá trị đại diện duy nhất (CHƯA
+CHỐT chính thức với người dùng, dùng tạm — đọc kỹ nếu thấy số liệu "lạ"):
+
+- **Giá bán lẻ** — 1 mã hàng có thể có NHIỀU giá bán khác nhau theo từng
+  VÙNG GIÁ — báo cáo TẠM lấy giá của vùng giá có MÃ NHỎ NHẤT làm đại
+  diện. Cần giá CHÍNH XÁC theo đúng vùng thì dùng báo cáo "Giá bán theo
+  SKU" (API đối tác) hoặc báo lại để tách thêm cột "Vùng giá".
+- **Giá Vốn chỉ định** — giá vốn bình quân thực tế có thể khác nhau giữa
+  các chi nhánh (nhập hàng khác đợt/khác giá) — báo cáo lấy TRUNG BÌNH
+  CỘNG giá vốn bình quân của TẤT CẢ chi nhánh đang có mã hàng đó, nên có
+  thể LỆCH so với giá vốn THẬT ở 1 siêu thị cụ thể.
+- **Mã NCC / Giá nhập theo NCC** — DSMART16 không có khái niệm "NCC mặc
+  định" ở danh mục, nên lấy theo GIAO DỊCH MUA GẦN NHẤT (ở bất kỳ chi
+  nhánh nào trong toàn chuỗi, không riêng 1 kho) — mã hàng lâu chưa nhập
+  lại sẽ hiện đúng NCC/giá của LẦN NHẬP GẦN NHẤT đó, không phải giá
+  "hiện tại".
+- **Thuế Nhập** — 1 mã hàng có thể có nhiều dòng giá mua (SPPRICE) — ưu
+  tiên dòng KHÔNG gắn với 1 kho cụ thể (cấp công ty) nếu có; nếu không có
+  thì lấy dòng sửa gần đây nhất ở bất kỳ kho nào — LUÔN lấy đúng dòng của
+  NCC đã chọn ở trên (không tự chọn NCC khác), tránh Mã NCC và Thuế Nhập
+  lệch nhau giữa 2 nguồn.
+
 ## 2. Nguồn dữ liệu
 
 Domain `pmh_full_barcode`, VIEW MỚI `dbo.vw_PMH_FullBarcode` trên CSDL
-`DSMART16` — xem đầy đủ chú thích nguồn từng cột (+ 4 giả định CHƯA CHỐT:
-đại diện 1 giá bán lẻ/vùng giá nhỏ nhất, giá vốn TRUNG BÌNH mọi chi
-nhánh, NCC của giao dịch mua gần nhất TOÀN CHUỖI, dòng `SPPRICE` đại diện
-cho Thuế Nhập khi SKU có nhiều dòng SPPRICE) tại:
+`DSMART16` — 4 giả định "đại diện" (giá bán lẻ/giá vốn/NCC/thuế nhập) đã
+giải thích bằng lời ở mục 1.1; chi tiết kỹ thuật đầy đủ từng cột (tên
+bảng/cột SQL, OUTER APPLY, INDEX cần thêm nếu chậm) xem file VIEW:
 `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW PMH Full Barcode (DSMART16 trung tâm).sql`
 
 ## 3. Các bước triển khai (theo đúng thứ tự)

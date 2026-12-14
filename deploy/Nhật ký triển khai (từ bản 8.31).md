@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.87 — Dọn mục 1 nghiệp vụ cho TOÀN BỘ tài liệu `bc-*.md` đã có
+
+**Bối cảnh**: xem VERSION.md mục 12.87. KHÔNG đổi schema CSDL, KHÔNG đổi
+code/hành vi báo cáo nào — thuần sửa 21 file tài liệu `.md` ở gốc repo.
+
+**Các bước (ĐÚNG THỨ TỰ)**: chỉ cần `git pull origin main` — không cần
+build lại gì, không cần restart service nào (tài liệu không được code
+đọc trực tiếp lúc chạy, trừ "Hỏi đáp AI" đọc file tại chỗ mỗi lần hỏi —
+không cần restart để nhận nội dung mới).
+
+**Kiểm tra sau deploy**: mở vài file đã sửa (vd `bc-ton-kho-0.md`,
+`bc-canh-bao-ton.md`, `bc-doanh-thu-tong-hop-hcrc.md`) — mục 1 "Báo cáo
+này làm gì" PHẢI có đủ công thức/giải thích bằng lời cho mọi cột, không
+còn phải lục mục 2 kỹ thuật hay các đoạn "Bản X.Y" rải rác mới hiểu được
+báo cáo tính như thế nào.
+
+---
+
 ## 12.86 — Forecast Post: thu gọn 2 bảng Chỉ tiêu ở etl-admin + dọn lại tài liệu nghiệp vụ
 
 **Bối cảnh**: xem VERSION.md mục 12.86. KHÔNG đổi schema CSDL, KHÔNG đổi

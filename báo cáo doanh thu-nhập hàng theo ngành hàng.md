@@ -118,6 +118,31 @@ khác chưa dùng cờ này) — theo đúng góp ý người dùng. Xem mục 1
 10. Phase 1 chỉ làm cho **hệ gốc/trung tâm** (domain `doanhthu_nganhhang`/
    `nhaphang_nganhhang`, đọc trực tiếp CSDL DSMART16 trung tâm) — CHƯA làm
    bản "(Thành viên)" 34 cửa hàng riêng.
+11. **"Lãi gộp — Chỉ tiêu" (số tiền Total/Bán lẻ/Bán buôn)** — bản 9.99,
+    đứng TRƯỚC "Lãi gộp — % so chỉ tiêu" (mirror đúng vị trí "Doanh thu —
+    Chỉ tiêu" đứng trước "Doanh thu — % so chỉ tiêu") — hiện LẠI chính số
+    tiền Chỉ tiêu Lãi gộp đã nhập (xem mục 4), không chỉ hiện % so sánh —
+    xem đầy đủ ở mục 18.
+12. **"% so cùng M-1"** (Doanh thu VÀ Lãi gộp, bản 12.40 — CHỈ 2 báo cáo
+    "Doanh thu theo ngành hàng"/"(LDTD)", KHÔNG áp dụng cho 2 báo cáo
+    "...theo mã hàng" khác hẳn kiến trúc, xem "bc-doanh-thu-sku-nganhhang.md")
+    = Thực đạt (hoặc Lãi gộp, đã trừ hàng hỏng hủy) kỳ đang xem ÷ CHÍNH
+    chỉ số đó của kỳ **liền trước LÙI ĐÚNG 1 THÁNG THEO LỊCH** (vd kỳ
+    01/11-08/12 thì M-1 là 01/10-08/11 — KHÁC cách tính "M-1" ở Push Sale
+    là lùi cùng SỐ NGÀY) × 100 — xem đầy đủ ở mục 21.
+13. **Dòng "Tổng cộng" — Chỉ tiêu ĐỔI NGUỒN khi lọc theo siêu thị** (bản
+    10.17/10.18, dễ gây hiểu nhầm là lỗi nếu không biết trước): KHÔNG
+    chọn siêu thị nào ở bộ lọc của 1 khối (BRG/LFL/NSO) — Chỉ tiêu dòng
+    "Tổng cộng" = cộng các dòng ngành hàng phía trên (như bình thường).
+    **Chọn 1 hoặc nhiều siêu thị cụ thể** — Chỉ tiêu dòng "Tổng cộng" của
+    ĐÚNG khối đó ĐỔI sang lấy từ Chỉ tiêu Doanh thu HÀNG NGÀY theo từng
+    siêu thị (nguồn khác hẳn Chỉ tiêu ngành hàng ở điểm 5) — báo cáo
+    "Doanh thu theo ngành hàng" (HCRC) lấy "Chỉ tiêu HCRC", báo cáo
+    "(LDTD)" lấy "Chỉ tiêu Lãnh đạo Tập đoàn" — 2 nguồn ĐỘC LẬP, không
+    lẫn nhau. Khi đó 2 cột "Chỉ tiêu — Bán lẻ"/"Chỉ tiêu — Bán buôn" của
+    dòng Tổng cộng tự về "—" (nguồn mới chỉ có 1 số Total/siêu thị/ngày,
+    không tách kênh) — KHÔNG phải lỗi. Các dòng ngành hàng phía trên
+    KHÔNG bị ảnh hưởng bởi quy tắc này — xem đầy đủ ở mục 19/20.
 
 ## 2. Nguồn dữ liệu DSMART16
 

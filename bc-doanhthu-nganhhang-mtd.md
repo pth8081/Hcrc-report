@@ -48,6 +48,12 @@ mục 2b bên dưới để biết đúng cột cần điền). Nếu 1 ngành h
 tiêu cho ĐÚNG siêu thị + ngành hàng đó**, KHÔNG phải lỗi báo cáo. Liên hệ
 người lập kế hoạch để nhập bổ sung, không cần báo IT/Dev.
 
+**Bộ lọc tuỳ chọn "So sánh tuỳ chỉnh"** (bản 12.46) — ngoài 2 cột so sánh
+cố định "(M-1)"/"(Y-1)", có thể chọn THÊM 1 khoảng ngày tự do bất kỳ
+(không cần bằng độ dài khoảng MTD đang xem) để báo cáo tính thêm 2 cột
+"Thực đạt kỳ so sánh"/"% so kỳ so sánh" — để trống thì báo cáo chạy đúng
+như mặc định, không đổi gì. Xem đầy đủ ở phần "Bản 12.46" cuối file này.
+
 ## 2. Nguồn dữ liệu
 
 ### 2a. "Thực đạt" (Bán lẻ/Bán buôn/Tổng) + so (M-1)/(Y-1) — domain ĐÃ CÓ `doanhthu_nganhhang`

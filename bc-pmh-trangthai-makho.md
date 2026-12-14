@@ -63,11 +63,21 @@ CHÍNH kho đó (không cần lấy trung bình nhiều chi nhánh), và ĐÚNG 
 nhập của giao dịch gần nhất TẠI kho đó (không phải bất kỳ chi nhánh nào
 trong chuỗi).
 
+**Riêng cột "Thuế Nhập" vẫn còn 1 điểm CHƯA CHỐT** (giống "Full Barcode"):
+1 mã hàng có thể có NHIỀU dòng giá mua (`SPPRICE`) khác nhau — báo cáo ưu
+tiên lấy theo thứ tự: (1) dòng SPPRICE CÓ khai đúng kho đang xem, nếu có
+→ (2) nếu không, dòng CẤP CÔNG TY (không gắn kho cụ thể) → (3) nếu vẫn
+không có, dòng SPPRICE sửa gần đây nhất ở BẤT KỲ kho khác. Thứ tự ưu
+tiên này CHƯA được DBA xác nhận SPPRICE có thật sự tách riêng theo từng
+kho hay không — nếu thấy Thuế Nhập "lạ" ở 1 mã hàng cụ thể, khả năng cao
+là mã đó có nhiều dòng SPPRICE mâu thuẫn nhau.
+
 ## 2. Nguồn dữ liệu
 
 Domain `pmh_trangthai_makho`, VIEW MỚI `dbo.vw_PMH_TrangThaiMaHangTheoKho`
-trên CSDL `DSMART16` — xem đầy đủ chú thích nguồn từng cột (+ 1 giả định
-CHƯA CHỐT về cột Thuế Nhập khi 1 SKU có nhiều dòng `SPPRICE`) tại:
+trên CSDL `DSMART16` — giả định "Thuế Nhập" đã giải thích bằng lời ở mục
+1; chi tiết kỹ thuật đầy đủ từng cột (tên bảng/cột SQL, OUTER APPLY) xem
+file VIEW:
 `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW PMH Trạng thái mã hàng theo kho (DSMART16 trung tâm).sql`
 
 ## 3. Các bước triển khai (theo đúng thứ tự)

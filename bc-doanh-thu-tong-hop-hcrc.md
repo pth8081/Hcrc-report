@@ -183,6 +183,44 @@ từ ĐÚNG 1 ngày được chọn ("ngày neo"):
 - **KH luỹ kế năm** — Kế hoạch DT của CẢ NĂM + % hoàn thành (DT luỹ kế năm
   / Kế hoạch DT năm).
 
+**Tóm tắt các công thức dễ hiểu nhầm** (chi tiết lịch sử sửa lỗi từng
+công thức xem các đoạn "⚠️ BẢN X.Y" bên dưới — đây chỉ là bản tóm tắt
+công thức ĐANG DÙNG, không nhắc lại quá trình sửa):
+
+- **"Tổng cộng" (cả 3 khối Ngày/Tháng/Năm)** = `DT Bán buôn + DT Bán lẻ`
+  — tính TRỰC TIẾP bằng cách cộng 2 cột này, KHÔNG lấy thẳng 1 cột
+  "Doanh thu" có sẵn nào khác (tránh lệch nếu nguồn đó tính thêm thành
+  phần khác ngoài buôn/lẻ).
+- **"Dự kiến hoàn thành kế hoạch"** (khối Ngày, cột hiện SẴN dạng %, KHÔNG
+  phải số tiền) = `[(DT luỹ kế tháng ÷ số ngày đã qua trong tháng) × tổng
+  số ngày trong tháng] ÷ Kế hoạch DT tháng × 100`. Bước trong ngoặc LẤY
+  MỨC BÁN TRUNG BÌNH MỖI NGÀY đã đạt được từ đầu tháng tới ngày neo, nhân
+  lên cho CẢ THÁNG, để ước lượng "nếu cứ bán đều như vậy thì cuối tháng
+  được bao nhiêu" (doanh thu dự kiến) — RỒI chia tiếp cho Kế hoạch DT
+  tháng để ra thẳng % — không cần tự so sánh tay, cột đã hiện đúng %
+  hoàn thành dự kiến (vd "85%").
+- **"KH luỹ kế năm"** KHÔNG phải 1 con số Chỉ tiêu CẢ NĂM nhập riêng —
+  mà là CỘNG DỒN Chỉ tiêu THÁNG đã nhập sẵn cho từng siêu thị (ở trang
+  "Chỉ tiêu HCRC"/"Chỉ tiêu Lãnh đạo Tập đoàn"), cộng từ THÁNG 1 tới
+  ĐÚNG THÁNG đang xem (không phải cộng cả 12 tháng, cũng không phải chỉ 1
+  tháng) — nên % hoàn thành năm chỉ có ý nghĩa so với phần kế hoạch của
+  CÁC THÁNG ĐÃ QUA, không phải cả năm.
+- **Nút "Xuất Excel theo tháng (1 sheet/ngày)"** (xuất thêm, ngoài xem
+  trên web) — mỗi sheet là 1 ngày trong tháng (từ ngày 1 tới "ngày neo"
+  đang chọn), xếp các siêu thị thành 3 nhóm **"I. CHUỖI MART"**/**"II.
+  CHUỖI MINIMART"**/**"III. CHUỖI KHO"** (nhóm "CHUỖI KHO" thêm từ bản
+  10.99, khai qua `LoaiChuoi='KHO'` — mã Điểm CHƯA khai `LoaiChuoi` nào
+  (MART/MINIMART/KHO) rơi vào nhóm riêng "CHƯA PHÂN NHÓM" — dòng Tổng của
+  RIÊNG nhóm này tên là **"TỔNG KHÁC"**, không theo đúng khuôn "TỔNG
+  <tên nhóm>" của 3 nhóm chính — KHÔNG tự suy đoán vào KHO), mỗi nhóm có
+  1 dòng **"TỔNG <nhóm>"** và cuối sheet có
+  dòng **"TỔNG HCRC"** — các dòng Tổng này CỘNG DỒN số thô (Bill/Doanh
+  thu/Lãi gộp...) của các siêu thị trong nhóm RỒI MỚI TÍNH LẠI các cột tỉ
+  lệ/bình quân (vd Tỉ lệ lãi gộp/DT, DT bình quân/Bill) từ đúng số thô đã
+  cộng đó — KHÔNG lấy trung bình cộng các tỉ lệ% của từng siêu thị (2
+  cách tính cho ra kết quả KHÁC NHAU nếu các siêu thị có quy mô chênh
+  lệch lớn).
+
 Kèm thông tin tĩnh mỗi siêu thị: Mã QLKV, Mã điểm, Mã ST/CH (STK_ID),
 Tên siêu thị, Nhóm chuỗi (MART/MINIMART), Diện tích, Địa điểm, **Số lượng
 nhân sự** (xem công thức ĐÃ SỬA ở bản 10.95 ngay dưới đây).

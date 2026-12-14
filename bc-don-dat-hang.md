@@ -6,6 +6,74 @@ bất kỳ logic nào liên quan** (`rp-server/lib/purchaseOrderRunner.js`,
 `etl/scripts/seedDonDatHangSync.js`), cùng quy ước với "quy tắc mã BU_ID và
 STK_ID.md"/"bc-ton-kho-0.md".
 
+## 0. Báo cáo này làm gì (tóm tắt nghiệp vụ — đọc TRƯỚC phần kỹ thuật bên dưới)
+
+File này ghi lại cả quá trình tìm hiểu/sửa lỗi thật của 7 báo cáo cùng 1
+domain (`don_dat_hang`) — mục 1 trở xuống là nhật ký kỹ thuật (VIEW/cột
+nguồn/các lỗi đã gặp). Mục này (mục 0, thêm sau, đúc kết lại) tóm tắt
+PHẦN NGHIỆP VỤ cho người đọc không cần quan tâm chi tiết kỹ thuật.
+
+**7 báo cáo** (cùng đọc 1 domain `don_dat_hang`, khác nhau ở lọc/gộp —
+bảng đầy đủ ở mục 5):
+- **Đơn đặt hàng** (`bc-don-dat-hang`) — 1 dòng/1 lần ĐẶT hàng 1 mặt
+  hàng (mã giao dịch `130`/`330`, xem bên dưới).
+- **Đơn nhập hàng** (`bc-don-nhap-hang`) — 1 dòng/1 lần NHẬN hàng thật
+  (mã `133`/`333`) — 1 đơn đặt có thể có NHIỀU dòng nhận nếu giao nhiều
+  đợt (xem mục "đơn nhập nhiều lần").
+- **So sánh đặt–nhận** (`bc-so-sanh-dat-nhan`) — gộp lại thành 1 dòng/
+  (siêu thị, NCC, mã hàng): SL đặt (cộng mọi dòng 130/330), SL thực nhận
+  (cộng mọi dòng 133/333 CÙNG Số đơn — xử lý đúng trường hợp nhận nhiều
+  đợt), ra Chênh lệch SL + Tỷ lệ hoàn thành (%).
+- **Giá trị đặt/nhập hàng theo đơn** (`bc-gia-tri-dat-theo-don`/
+  `bc-gia-tri-nhap-theo-don`) — gộp hết mặt hàng trong 1 đơn thành 1
+  DÒNG DUY NHẤT (khác "Đơn đặt/nhập hàng" ở trên — 1 dòng/1 mặt hàng).
+- **So sánh giá trị đặt–nhập theo NCC** (`bc-so-sanh-gia-tri-ncc`) — 1
+  dòng/1 NHÀ CUNG CẤP (gộp mọi đơn/mặt hàng của NCC đó), ra Tổng giá trị
+  đặt, Tổng giá trị nhập, Chênh lệch, Tỷ lệ giao hàng (%).
+- **Giá mua theo NCC** (`bc-gia-mua-theo-ncc`) — 1 dòng/1 CẶP (mã hàng,
+  NCC), lấy GIÁ MUA của lần nhập GẦN NHẤT — 1 mã hàng có thể ra nhiều
+  dòng nếu từng mua từ nhiều NCC khác nhau.
+
+**Mã giao dịch ("Kênh mua riêng"/"Kênh mua chung qua Fuji") — ĐÃ XÁC
+NHẬN LẠI ĐÚNG ở bản 10.12 (26/10/2026), sau khi phát hiện gán SAI ở bản
+9.27 gây ra đúng lỗi người dùng báo "Đơn đặt hàng chỉ ra mua riêng, Đơn
+nhập hàng chỉ ra mua chung" — xem mục 5b cho lịch sử đầy đủ**:
+
+```
+130 = Đặt hàng, mua riêng      133 = Nhập hàng, mua riêng
+330 = Đặt hàng, mua chung      333 = Nhập hàng, mua chung (qua Fuji)
+```
+
+Cả 2 kênh đều có ĐỦ cặp đặt/nhập — KHÔNG kênh nào "chỉ có đặt, không có
+nhập" hay ngược lại.
+
+**Đơn bị xoá/huỷ**: 2 mã trạng thái `D` (Đã xoá)/`E` (Đã huỷ) bị LOẠI HẲN
+khỏi cả 7 báo cáo (lọc ngay trong VIEW nguồn) — số liệu đã hiển thị LUÔN
+là đơn còn hiệu lực, không cần tự trừ thêm.
+
+**Dòng "Tổng cộng" cuối bảng** (web/Excel/PDF) — CHỈ bật cho các báo cáo
+mà việc cộng dồn có ý nghĩa thật: "Đơn đặt hàng"/"Đơn nhập hàng" (cộng SL
+đặt-nhận/Thành tiền, KHÔNG cộng cột "Đơn giá" — cộng đơn giá nhiều mặt
+hàng khác nhau ra số vô nghĩa, ô đó để trống "—"), 3 báo cáo "giá trị"
+(`bc-gia-tri-dat-theo-don`/`bc-gia-tri-nhap-theo-don`/
+`bc-so-sanh-gia-tri-ncc`), và **"So sánh đặt–nhận"** (thêm từ bản 12.11,
+rà soát lại toàn bộ báo cáo có giá trị tiền còn thiếu dòng Tổng — CŨNG
+loại riêng cột "Đơn giá" như 2 báo cáo "Đơn đặt/nhập hàng") — nghĩa là
+CẢ 6 báo cáo đầu đều có dòng Tổng cộng. "Giá mua theo NCC" (báo cáo thứ
+7, xem lưu ý ở mục 5) là báo cáo DUY NHẤT KHÔNG có dòng Tổng cộng — mỗi
+dòng là GIÁ MUA GẦN NHẤT/mã hàng, cộng dồn nhiều giá mua khác nhau lại
+ra số vô nghĩa, giống lý do cột
+"Đơn giá" ở trên bị loại khỏi phép cộng.
+
+**Cột "Ngày đặt"/"Ngày nhận"** — CÙNG 1 field kỹ thuật (`eventDate`) có
+Ý NGHĨA KHÁC NHAU tuỳ báo cáo: ở "Đơn đặt hàng" là ngày đặt; ở "Đơn nhập
+hàng" là ngày của CHÍNH lần nhận đó (không phải ngày đặt gốc) — vì 1 đơn
+có thể nhận nhiều đợt, mỗi đợt 1 ngày khác nhau.
+
+**"Mã hàng"/"Tên hàng"** — cột "Mã hàng" hiển thị là `SKU_CODE` (mã hiển
+thị thật trên DSMART16, KHÔNG phải `SKU_ID` nội bộ), "Tên hàng" lấy từ
+đúng bảng danh mục `SKU_DEF` (không phải mã trần).
+
 ## 1. Nguồn dữ liệu DSmart16 (theo DBA xác nhận — CÓ MÂU THUẪN MỚI, xem cảnh báo 06/10/2026)
 
 - `ON_ORDER` — đơn hàng (bảng trạng thái SỐNG, KHÔNG dùng cho báo cáo —
@@ -534,6 +602,10 @@ khai (VIEW mới + resync).
 ## 5. 6 báo cáo — CÙNG 1 domain, khác `transCode`/`aggregateByOrder`/
 `aggregateOrderTotal`/`aggregateBySupplier` (SỬA bản 8.92, thêm 3 báo cáo
 giá trị ở bản 9.08)
+
+*(Tiêu đề mục này giữ nguyên "6 báo cáo" — ĐÚNG số lượng tại thời điểm
+viết, bản 8.92/9.08. Báo cáo thứ 7 — "Giá mua theo NCC" — thêm SAU, bản
+11.62 — xem đủ cả 7 báo cáo ở mục 0 phía trên.)*
 
 **Mã giao dịch (`LoaiGiaoDich`/`TRANS_CODE`) — SỬA LẠI bản 10.12, 26/10/2026
 (theo yêu cầu người dùng, bản 9.27 Ở DƯỚI gán sai, xem mục 5b):**
