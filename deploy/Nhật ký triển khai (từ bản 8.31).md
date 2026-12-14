@@ -14,6 +14,31 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.80 — Báo cáo mới "Báo cáo Top 200 sale" (`bc-top-200-sale`)
+
+**Bối cảnh**: xem VERSION.md mục 12.80 + `bc-top-200-sale.md`. KHÔNG đổi
+schema CSDL — chỉ thêm code + 1 script đăng ký báo cáo mới.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedTop200SaleReport.js` — tạo báo cáo
+   `bc-top-200-sale` vào menu "Vận hành" (đổi menu: truyền tham số, vd
+   `node scripts/seedTop200SaleReport.js reports-mkt`).
+3. `pm2 restart hcrc-rp-server`.
+4. Build lại `rp-user` (`npm run build`) rồi deploy như quy trình thường
+   (có sửa `DataTable.jsx` — thêm khả năng tô đỏ ô "tồn kho ≤0").
+5. Vào Hệ thống → Phân quyền, gán quyền xem báo cáo `bc-top-200-sale` cho
+   đúng vai trò cần dùng — mặc định KHÔNG ai xem được.
+6. Kiểm tra `etl.DiemStkMapping` đã khai đủ `MaStkMoi` cho MỌI siêu thị
+   đang hoạt động — siêu thị nào chưa khai sẽ KHÔNG hiện cột trong báo
+   cáo này.
+
+**Kiểm tra sau deploy**: mở báo cáo, xác nhận có đủ cột theo đúng số siêu
+thị đang hoạt động, ô tồn kho ≤0 tô đỏ (cả web lẫn Excel/PDF xuất ra), và
+"Xuất Excel gộp nhiều sheet" ra đúng 1 file có cả 2 sheet.
+
+---
+
 ## 12.79 — Đổi tên hiển thị báo cáo `bc-ton-kho-0`
 
 **Bối cảnh**: xem VERSION.md mục 12.79. KHÔNG đổi schema CSDL — CHỈ sửa

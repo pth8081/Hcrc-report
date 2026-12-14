@@ -52,6 +52,41 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.80 — Báo cáo mới: "Báo cáo Top 200 sale" (`bc-top-200-sale`)
+
+**Theo yêu cầu người dùng** — 2 sheet "Top 200 doanh thu cao nhất"/"Top số
+200 SL cao nhất": xếp hạng TOÀN CHUỖI theo Mã hàng (cộng dồn mọi siêu thị,
+giống cách đã sửa ở `bc-ton-kho-0` bản 12.78), loại Mã hàng chỉ bán ở DƯỚI
+8 siêu thị dù doanh thu/SL cao, rồi hiện 1 CỘT/1 SIÊU THỊ = TỒN KHO hiện
+tại (tô đỏ nếu ≤0, để trống nếu siêu thị đó chưa từng có dữ liệu tồn kho
+cho mã đó). Bộ lọc khoảng ngày (mặc định hôm nay) chỉ ảnh hưởng doanh
+thu/SL xếp hạng, KHÔNG ảnh hưởng cột tồn kho (luôn là tồn hiện tại). Xuất
+Excel gộp 2 sheet vào 1 file.
+
+Tái sử dụng hoàn toàn domain `doanhthu_sku_nganhhang` (doanh thu+SL, đã
+dùng cho Push Sale/Forecast Post — có khử trùng 2 job đồng bộ chồng lắp,
+ĐÚNG lớp lỗi "double voucher" đã sửa bản 12.75/12.76) + `tonkho_sku` (tồn
+kho, đã dùng cho `bc-ton-kho-0`) — KHÔNG tạo VIEW/domain mới. Cột siêu thị
+lấy từ `etl.DiemStkMapping` — CHỈ dùng `MaStkMoi` (mã kho hiện tại), theo
+đúng quy định CLAUDE.md và xác nhận của người dùng sau khi phát hiện 1 Mã
+Điểm có thể gộp nhiều STK_ID cùng lúc; 1 Mã Điểm = đúng 1 cột, cộng dồn
+tồn kho mọi STK_ID hiện tại của Điểm đó.
+
+Thêm capability dùng chung `col.highlightNonPositive` (+ `highlightThreshold`
+tuỳ chọn) cho `lib/exportExcel.js`/`lib/exportPdf.js`/`DataTable.jsx` — tô
+đỏ nền/chữ trắng đậm khi giá trị số ≤ ngưỡng, bỏ qua giá trị null/undefined
+— báo cáo khác sau này cần tô đỏ tương tự chỉ cần khai cờ này trên đúng
+cột, không cần sửa 3 file đó.
+
+**Sửa lỗi THẬT phát hiện khi test bằng file xuất thật (review độc lập)** —
+dự định ban đầu tách tên siêu thị + Mã Điểm thành 2 dòng tiêu đề cột bằng
+ký tự xuống dòng (`\n`), nhưng kiểm tra bằng Excel/PDF xuất THẬT phát hiện
+cả 2 hàm vẽ tiêu đề dùng chung đều KHÔNG xử lý `\n` đúng — PDF làm MẤT HẲN
+phần Mã Điểm, Excel dính liền không dấu cách. Đổi sang 1 dòng "Tên siêu
+thị (Mã Điểm)" — an toàn với cả web/Excel/PDF.
+
+Không đổi schema CSDL. Xem đầy đủ ở `bc-top-200-sale.md`.
+
 ## 12.79 — Đổi tên hiển thị báo cáo `bc-ton-kho-0` thành "Top 50 mặt hàng tồn kho trong ngày <=0 (Top 50 SL bán trên chuỗi)"
 
 **Theo yêu cầu người dùng** — đổi tên hiển thị cho đúng với logic xếp hạng
