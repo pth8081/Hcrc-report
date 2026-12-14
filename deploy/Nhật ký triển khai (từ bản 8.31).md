@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.88 — Sửa lỗi THẬT trên production: "Failed to fetch" ở nút "Lọc" báo cáo Top 200 sale
+
+**Bối cảnh**: xem VERSION.md mục 12.88. KHÔNG đổi schema CSDL — chỉ đổi
+code `rp-server` + cấu hình Nginx (`deploy/nginx.conf`).
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. Mở `deploy/nginx.conf` THẬT trên server, tìm đúng block
+   `location ~ ^/api/reports/(bc-forecast-post)/run$` đang có — SỬA lại
+   đúng regex MỚI từ file vừa pull
+   (`^/api/reports/(bc-forecast-post|bc-top-200-sale)/run$`), KHÔNG đổi
+   gì khác trong block đó. `sudo nginx -t` kiểm tra cú pháp, rồi
+   `sudo systemctl reload nginx` (KHÔNG cần restart hẳn, reload đủ).
+3. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: mở báo cáo "Báo cáo Top 200 sale", chọn dải
+ngày rộng (vd 4-6 tuần) như lúc gặp lỗi, bấm "Lọc" — PHẢI ra kết quả
+(hoặc "Không có dữ liệu" đúng nghĩa, KHÔNG còn "Failed to fetch") dù
+phải đợi lâu hơn bình thường vài chục giây.
+
+---
+
 ## 12.87 — Dọn mục 1 nghiệp vụ cho TOÀN BỘ tài liệu `bc-*.md` đã có
 
 **Bối cảnh**: xem VERSION.md mục 12.87. KHÔNG đổi schema CSDL, KHÔNG đổi

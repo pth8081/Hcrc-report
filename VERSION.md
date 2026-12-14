@@ -52,6 +52,29 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.88 — Sửa lỗi THẬT trên production: "Failed to fetch" ở nút "Lọc" báo cáo Top 200 sale
+
+**Theo yêu cầu người dùng** (báo lỗi kèm ảnh chụp màn hình điện thoại) —
+bấm "Lọc" ở báo cáo "Báo cáo Top 200 sale" với dải ngày rộng (~6 tuần) ra
+"Failed to fetch". ĐÚNG LỚP LỖI đã gặp ở Forecast Post (bản 12.74):
+`fetchChainSalesAggregate()` (`rp-server/lib/top200SaleRunner.js`) quét
+TOÀN BỘ domain `doanhthu_sku_nganhhang` cho cả dải ngày đang lọc, không
+giới hạn mã hàng/siêu thị nào — dải ngày rộng dễ chạy quá 65s mặc định
+của Nginx (`deploy/nginx.conf` location `/api/`), bị cắt kết nối giữa
+chừng dù `rp-server` vẫn đang xử lý bình thường.
+
+**Sửa**: nới timeout route `/:reportId/run` lên 600s cho CẢ 2 phía —
+Node (`routes/reports.js`, thêm điều kiện `sourceType === 'top200Sale'`
+vào đúng chỗ đã nới cho `forecastPost`) VÀ Nginx (gộp `bc-top-200-sale`
+vào CÙNG location regex đã có cho `bc-forecast-post`, cùng mốc 600s).
+Thiếu 1 trong 2 bên thì bên còn lại vẫn cắt trước (bài học đã ghi chú lại
+từ bản 12.26/12.74).
+
+**Lưu ý nhỏ khác — nhân tiện phát hiện và sửa luôn**: `VERSION.md` bị mất
+tiêu đề mục "## 12.84" (nội dung vẫn còn nguyên, chỉ thiếu dòng tiêu đề
+do lượt sửa trước) — đã khôi phục lại, không ảnh hưởng
+`deploy/Nhật ký triển khai (từ bản 8.31).md` (file đó vẫn đúng từ đầu).
+
 ## 12.87 — Dọn mục 1 nghiệp vụ cho TOÀN BỘ tài liệu `bc-*.md` đã có
 
 **Theo yêu cầu người dùng** — "Tài liệu nghiệp vụ phải cập nhật tất cả

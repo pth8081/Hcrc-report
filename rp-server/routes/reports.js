@@ -571,7 +571,17 @@ router.post('/:reportId/run', async (req, res, next) => {
     // (deploy/nginx.conf, location riêng `=/api/reports/bc-forecast-post/run`)
     // — thiếu 1 trong 2 bên thì bên còn lại vẫn cắt trước, giống bài học
     // bản 12.26.
-    if (definition.sourceType === 'forecastPost') req.setTimeout(EXPORT_TIMEOUT_MS);
+    //
+    // top200Sale (bản mới, SỬA LỖI THẬT — người dùng báo "Failed to fetch"
+    // ĐÚNG trên nút "Lọc" của báo cáo Top 200 sale, CÙNG LỚP LỖI vừa sửa
+    // ở trên) — `fetchChainSalesAggregate()` (lib/top200SaleRunner.js)
+    // quét TOÀN BỘ domain `doanhthu_sku_nganhhang` cho CẢ kho lọc dải ngày
+    // (không giới hạn theo mã hàng/siêu thị nào, KHÁC Forecast Post vốn
+    // chỉ quét đúng các mã hàng đã khai Chỉ tiêu) — dải ngày rộng (vd ~6
+    // tuần) dễ vượt quá 65s mặc định của Nginx trước khi Node trả xong.
+    // PHẢI nới CẢ Nginx (deploy/nginx.conf, location riêng
+    // `^/api/reports/(bc-forecast-post|bc-top-200-sale)/run$`).
+    if (definition.sourceType === 'forecastPost' || definition.sourceType === 'top200Sale') req.setTimeout(EXPORT_TIMEOUT_MS);
 
     // __storeScope (bản 8.51) — SERVER tự gắn theo app.UserStoreAccess của
     // người đang gọi, GHI ĐÈ bất kỳ giá trị nào client lỡ gửi lên ở đúng
