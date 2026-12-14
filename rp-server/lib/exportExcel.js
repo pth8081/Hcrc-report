@@ -459,6 +459,17 @@ function addReportSheet(workbook, definition, rows, sheetName) {
       // THƯỜNG (không phải Tổng cộng) xen kẽ màu zebra (bản 8.58) — CHỈ áp
       // dụng báo cáo có columnGroups (groups.length), không đổi báo cáo
       // phẳng cũ.
+      // highlightNonPositive (TUỲ CHỌN trên MỖI cột, bản 12.80 — báo cáo
+      // "Top 200 sale" tô đỏ ô tồn kho từng siêu thị khi <= 0) — ƯU TIÊN
+      // CAO NHẤT, đè cả màu dòng Tổng cộng/zebra bên dưới. Giá trị
+      // null/undefined (không có dữ liệu, KHÁC "có dữ liệu = 0") KHÔNG tô —
+      // xem đúng tên cờ này ở rp-user/src/components/DataTable.jsx (web)/
+      // lib/exportPdf.js (PDF) để 3 nơi luôn khớp màu nhau.
+      if (col.highlightNonPositive && typeof raw === 'number' && raw <= (col.highlightThreshold ?? 0)) {
+        cell.fill = fillArgb('FF0000');
+        cell.font = fontName({ bold: true, color: { argb: 'FFFFFFFF' } });
+        return;
+      }
       const fillColor = resolveRowFillColor(row, col, groups, GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE);
       if (fillColor) {
         cell.fill = fillArgb(fillColor);

@@ -32,6 +32,7 @@ const { runPhuHangCoreChiTietReport, runPhuHangCoreRecapReport } = require('./ph
 const { runVoucherThuHoiReport } = require('./voucherThuHoiRunner');
 const { runPushSaleReport } = require('./pushSaleRunner');
 const { runForecastPostReport } = require('./forecastPostRunner');
+const { runTop200SaleReport } = require('./top200SaleRunner');
 const { runCustomerProfileReport } = require('./customerProfileRunner');
 const { runKeHoachNhapHangReport } = require('./kehoachNhapHangRunner');
 const { runTheKhachHangReport } = require('./theKhachHangRunner');
@@ -252,6 +253,13 @@ async function runDefinition(definition, filterValues, pagination) {
   // xem lib/forecastPostRunner.js + lib/forecastPostCore.js.
   if (definition.sourceType === 'forecastPost') {
     return runForecastPostReport(definition, filterValues, pagination);
+  }
+  // 'top200Sale' (bản 12.80, theo yêu cầu người dùng — "Báo cáo Top 200
+  // sale", menu "Vận hành") — 2 LOẠI sheet chọn qua bộ lọc nội bộ `sheet`
+  // ('doanhThu'/'soLuong') giống đúng cơ chế pushSale/forecastPost ở trên
+  // — xem lib/top200SaleRunner.js.
+  if (definition.sourceType === 'top200Sale') {
+    return runTop200SaleReport(definition, filterValues, pagination);
   }
   // 'khachHangChanDung' (bản 12.8, theo yêu cầu người dùng — "Báo cáo
   // chân dung khách hàng", menu "Báo cáo MKT") — 3 LOẠI sheet chọn qua bộ

@@ -426,7 +426,7 @@ async function exportPdf(definition, rows) {
   }
 
   function drawCellText(text, cx, cw, cy, opts = {}) {
-    const { bold = false, medium = false, size = CELL_FONT_SIZE, align = 'left' } = opts;
+    const { bold = false, medium = false, size = CELL_FONT_SIZE, align = 'left', color = rgb(0.1, 0.1, 0.1) } = opts;
     const f = bold ? boldFont : (medium ? mediumFont : font);
     // padding PHẢI khớp đúng totalPad/2 dùng lúc ĐO cột (đo qua CELL_SIDE_PAD
     // ở nhánh compact) — xem chú thích measureCellWidthAtSize() ở trên.
@@ -436,7 +436,7 @@ async function exportPdf(definition, rows) {
     let tx = cx + padding;
     if (align === 'right') tx = cx + cw - textWidth - padding;
     else if (align === 'center') tx = cx + (cw - textWidth) / 2;
-    page.drawText(str, { x: tx, y: cy, size, font: f, color: rgb(0.1, 0.1, 0.1) });
+    page.drawText(str, { x: tx, y: cy, size, font: f, color });
   }
 
   // wrapLines() định nghĩa sớm hơn ở đầu hàm (nhánh compact cần dùng để mô
@@ -702,11 +702,18 @@ async function exportPdf(definition, rows) {
       continue;
     }
     columns.forEach((col, i) => {
+      const raw = i === sttColIdx ? sttValues[rIdx] : row[col.key];
+      // highlightNonPositive (TUỲ CHỌN trên MỖI cột, bản 12.80 — báo cáo
+      // "Top 200 sale" tô đỏ ô tồn kho từng siêu thị khi <= 0) — ƯU TIÊN
+      // CAO NHẤT, đè cả màu dòng Tổng cộng/zebra. Giá trị null/undefined
+      // (không có dữ liệu, KHÁC "có dữ liệu = 0") KHÔNG tô — xem đúng tên
+      // cờ này ở rp-user/src/components/DataTable.jsx (web)/
+      // lib/exportExcel.js (Excel) để 3 nơi luôn khớp màu nhau.
+      const isHighlighted = col.highlightNonPositive && typeof raw === 'number' && raw <= (col.highlightThreshold ?? 0);
       // Dòng Tổng cộng/Tổng cộng nhóm tô màu THEO TỪNG CỘT (bản 8.58, xem
       // resolveRowFillColor); dòng thường xen kẽ zebra nếu tới lượt.
-      const rowFill = resolveRowFillColor(row, col, groups, pdfGroupColorPalette, pdfSubtotalColor, pdfGrandTotalColor) || (zebraFlags[rIdx] ? pdfZebraColor : undefined);
+      const rowFill = isHighlighted ? 'FF0000' : (resolveRowFillColor(row, col, groups, pdfGroupColorPalette, pdfSubtotalColor, pdfGrandTotalColor) || (zebraFlags[rIdx] ? pdfZebraColor : undefined));
       drawGridRect(colX[i], rowTop - ROW_HEIGHT, colWidths[i], ROW_HEIGHT, rowFill);
-      const raw = i === sttColIdx ? sttValues[rIdx] : row[col.key];
       const text = formatCellText(raw, col);
       // SỬA bản 8.99 (theo yêu cầu người dùng — "cột STT bạn chưa căn
       // giữa") — TRƯỚC ĐÂY cột "TT" (số thứ tự) bị coi như MỌI cột số khác,
@@ -727,7 +734,8 @@ async function exportPdf(definition, rows) {
       // (mua hàng/vận hành/kinh doanh/báo cáo tự do... vẫn giữ nguyên
       // regular như trước).
       drawCellText(text, colX[i], colWidths[i], rowTop - ROW_HEIGHT + (compact ? ROW_HEIGHT * 0.28 : 4), {
-        bold: !!row.__isSubtotal, medium: compact && !row.__isSubtotal, align, size: CELL_FONT_SIZE
+        bold: !!row.__isSubtotal || isHighlighted, medium: compact && !row.__isSubtotal, align, size: CELL_FONT_SIZE,
+        color: isHighlighted ? rgb(1, 1, 1) : undefined
       });
     });
     y -= ROW_HEIGHT;

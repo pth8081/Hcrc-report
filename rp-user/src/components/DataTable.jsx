@@ -23,8 +23,21 @@ import { resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, c
 // dòng thường dùng màu zebra nếu tới lượt; không có gì đặc biệt thì để
 // trống (nền mặc định, không ép trắng — tránh đè màu nền khác nếu sau này
 // có nơi gọi khác dùng).
+// highlightNonPositive (TUỲ CHỌN trên MỖI cột, bản 12.80 — báo cáo "Top
+// 200 sale" tô đỏ ô tồn kho từng siêu thị khi <= 0) — cột nào khai
+// `col.highlightNonPositive = true` thì GIÁ TRỊ SỐ <= `col.highlightThreshold`
+// (mặc định 0) tô nền đỏ/chữ trắng đậm, GIÁ TRỊ null/undefined (không có dữ
+// liệu, KHÁC "có dữ liệu = 0") KHÔNG tô — ưu tiên cao nhất, đè cả màu dòng
+// Tổng cộng/zebra. Dùng CHUNG đúng tên cờ này ở lib/exportExcel.js/
+// lib/exportPdf.js (xem 2 file đó) để web/Excel/PDF luôn khớp màu nhau.
 function cellStyle(row, col, columnGroups, isZebra) {
   const sttStyle = col.key === 'stt' ? { textAlign: 'center' } : undefined;
+  if (col.highlightNonPositive) {
+    const raw = row[col.key];
+    if (typeof raw === 'number' && raw <= (col.highlightThreshold ?? 0)) {
+      return { ...sttStyle, background: '#FF0000', color: '#FFFFFF', fontWeight: 700 };
+    }
+  }
   const subtotalColor = resolveRowFillColor(row, col, columnGroups || []);
   if (subtotalColor) return { ...sttStyle, background: subtotalColor, fontWeight: 700 };
   if (isZebra) return { ...sttStyle, background: ZEBRA_COLOR };

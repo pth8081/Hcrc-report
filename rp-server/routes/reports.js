@@ -32,6 +32,7 @@ const { buildChartImages, buildHoaDonChartImages } = require('../lib/khachHangTu
 const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
 const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
 const { FORECAST_POST_SHEET_OPTIONS, listForecastPostCampaignsForFilter } = require('../lib/forecastPostRunner');
+const { TOP200_SALE_SHEET_OPTIONS } = require('../lib/top200SaleRunner');
 const { listCustomerProfileSheetOptions, buildSoSanhTheAppChartImages } = require('../lib/customerProfileRunner');
 
 // MULTI_SHEET_SOURCE_TYPES (bản 12.4, theo yêu cầu người dùng — "Báo cáo
@@ -53,6 +54,7 @@ const MULTI_SHEET_SOURCE_TYPES = {
   brgWeeklyPost: { getSheetOptions: async () => SHEET_OPTIONS, fileNamePrefix: 'BRG-Weekly-Post' },
   pushSale: { getSheetOptions: async () => PUSH_SALE_SHEET_OPTIONS, fileNamePrefix: 'Push-Sale' },
   forecastPost: { getSheetOptions: async () => FORECAST_POST_SHEET_OPTIONS, fileNamePrefix: 'Forecast-Post' },
+  top200Sale: { getSheetOptions: async () => TOP200_SALE_SHEET_OPTIONS, fileNamePrefix: 'Top-200-Sale' },
   khachHangChanDung: { getSheetOptions: listCustomerProfileSheetOptions, fileNamePrefix: 'Chan-Dung-Khach-Hang' }
 };
 const { exportPdf, mergePdfBuffers } = require('../lib/exportPdf');

@@ -1,0 +1,120 @@
+# Báo cáo `bc-top-200-sale` — "Báo cáo Top 200 sale"
+
+Tài liệu triển khai riêng cho ĐÚNG 1 báo cáo này — dành cho team IT/DBA thực
+hiện từng bước. Không cần đọc `hướng_dẫn_báo_cáo.md` (tài liệu tổng, giải
+thích khung kiến trúc chung) để làm báo cáo này, trừ khi cần tra cứu sâu hơn
+về cách hệ thống hoạt động.
+
+## 1. Báo cáo này làm gì
+
+2 sheet (chọn qua ô "Chọn sheet", xuất gộp 1 file qua "Xuất Excel gộp nhiều
+sheet"):
+1. **"Top 200 doanh thu cao nhất"** — Top 200 **Mã hàng** có TỔNG DOANH THU
+   cao nhất **TOÀN CHUỖI** trong khoảng ngày đang lọc (mặc định hôm nay nếu
+   không chọn gì) — CỘNG DỒN doanh thu của CÙNG 1 Mã hàng qua MỌI siêu thị
+   rồi xếp hạng (giống đúng cách xếp hạng toàn chuỗi đã sửa ở báo cáo
+   `bc-ton-kho-0` bản 12.78 — KHÔNG xếp hạng riêng từng siêu thị).
+2. **"Top số 200 SL cao nhất"** — y hệt sheet trên nhưng xếp theo TỔNG SỐ
+   LƯỢNG BÁN thay vì doanh thu.
+
+Mỗi sheet là 1 bảng: **STT / Mã hàng / Tên mặt hàng**, rồi **1 cột cho MỖI
+siêu thị đang hoạt động** (tự thêm cột khi có siêu thị mới, không cần sửa
+code) — ô ở mỗi cột siêu thị là **TỒN KHO hiện tại** của đúng Mã hàng đó ở
+đúng siêu thị đó (tính đến lúc chạy báo cáo, KHÔNG phụ thuộc khoảng ngày
+đang lọc doanh thu/SL):
+- Tồn kho **≤ 0** → tô **NỀN ĐỎ, chữ trắng đậm**.
+- Tồn kho **> 0** → hiện số bình thường, không tô màu.
+- Siêu thị đó **CHƯA TỪNG có dữ liệu tồn kho** cho Mã hàng này (khác hẳn
+  "có dữ liệu = 0") → để **TRỐNG**, không tô đỏ (tránh hiểu nhầm "đang hết
+  hàng" khi thực ra chỉ là chưa từng bán/nhập mặt hàng đó ở siêu thị này).
+
+**Điều kiện loại khỏi Top 200 (áp dụng cho CẢ 2 sheet)**: Mã hàng chỉ **CÓ
+BÁN (SL>0)** ở **DƯỚI 8 siêu thị** trong khoảng ngày đang lọc thì bị LOẠI,
+dù tổng doanh thu/SL cộng dồn có cao đến đâu — tránh 1 Mã hàng chỉ bán tập
+trung ở vài siêu thị (vd 1 chương trình riêng/1 đơn hàng lớn bất thường)
+giả vờ là "bán chạy toàn chuỗi".
+
+**Cột siêu thị lấy theo Mã Điểm (etl.DiemStkMapping), KHÔNG theo STK_ID
+thô** — theo đúng quy định CLAUDE.md ("Tên hiển thị PHẢI lấy từ đúng bảng
+danh mục nguồn") và xác nhận của người dùng sau khi phát hiện 1 Mã Điểm có
+thể ánh xạ NHIỀU STK_ID cùng lúc (siêu thị gộp nhiều kho): 1 cột = 1 Mã
+Điểm (tiêu đề = Tên siêu thị, dòng dưới là Mã Điểm 3 số — KHÔNG hiện
+STK_ID), tồn kho của mọi STK_ID hiện tại thuộc Mã Điểm đó được **CỘNG DỒN**
+thành đúng 1 số. CHỈ lấy STK_ID **hiện tại** (`MaStkMoi`) — STK_ID cũ đã
+nghỉ hoạt động (chỉ còn trong lịch sử) bị bỏ qua hoàn toàn, kể cả ở bước
+tính doanh thu/SL xếp hạng (1 dòng doanh thu phát sinh ở STK_ID cũ không
+khớp Mã Điểm nào đang hoạt động thì KHÔNG được tính). Cột xếp theo Mã Điểm
+tăng dần.
+
+**Bộ lọc khoảng ngày** (Khoảng ngày — từ/đến) **mặc định hôm nay** nếu
+không chọn gì — ảnh hưởng tới: (a) tổng doanh thu/SL dùng để xếp hạng Top
+200, (b) điều kiện "≥ 8 siêu thị có bán". KHÔNG ảnh hưởng tới cột tồn kho
+(luôn là tồn kho hiện tại, bất kể khoảng ngày đang lọc).
+
+## 2. Nguồn dữ liệu
+
+TÁI SỬ DỤNG HOÀN TOÀN — KHÔNG tạo VIEW/domain mới:
+- **Doanh thu + Số lượng bán**: domain `doanhthu_sku_nganhhang` (đã dùng
+  cho Push Sale/Forecast Post — xem `bc-push-sale.md`/`bc-forecast-post.md`
+  mục 2 để biết VIEW nguồn gốc). Dimensions dùng: `STK_ID`, `MaHang` (mã
+  hàng nội bộ), `MaHangHienThi` (mã hàng hiển thị), `TenHang`. Measures
+  dùng: `SoLuongBan`, `DoanhThu`.
+  - **QUAN TRỌNG**: domain này có 2 job đồng bộ chồng lắp (Live +
+    "Lịch sử (DSMART16_EOM)") ghi cùng `dwh.ReportFacts` — runner BẮT BUỘC
+    khử trùng theo (EntityCode, EventDate) ưu tiên `SyncedAt` mới nhất
+    TRƯỚC khi cộng dồn (đúng kỹ thuật `lib/reportFactsHelpers.js:loadSumOverRange()`,
+    đúng lớp lỗi "double voucher" đã sửa ở bản 12.75/12.76) — thiếu bước
+    này sẽ ra doanh thu/SL gấp đôi.
+- **Tồn kho**: domain `tonkho_sku` (đã dùng cho `bc-ton-kho-0`). Dimensions
+  dùng: `STK_ID`\* gián tiếp qua Mã Điểm (xem mục 1), `MaHang`. Measures
+  dùng: `SoLuongTon` — lấy dòng GẦN NHẤT tính đến lúc chạy báo cáo (KHÁC
+  `bc-ton-kho-0` cố ý lùi 1 ngày — báo cáo NÀY lấy đúng tồn "tại thời điểm
+  lấy báo cáo", kể cả dữ liệu đồng bộ TRONG NGÀY nếu đã chạy).
+- **Danh mục siêu thị**: `etl.DiemStkMapping` qua
+  `lib/diemStkMapping.js:loadDiemStkMapping()`/`buildStkIdToDiemLookup()`
+  (hàm riêng trong `lib/top200SaleRunner.js`, cùng tinh thần
+  `buildStkIdLookup()` có sẵn — CHỈ dùng `MaStkMoi`).
+
+Code: `rp-server/lib/top200SaleRunner.js` (toàn bộ logic),
+`rp-server/scripts/seedTop200SaleReport.js` (đăng ký báo cáo). Cơ chế tô
+đỏ ô tồn kho ≤0 (`col.highlightNonPositive`) là capability DÙNG CHUNG mới
+thêm ở `rp-server/lib/exportExcel.js`/`rp-server/lib/exportPdf.js`/
+`rp-user/src/components/DataTable.jsx` — báo cáo khác sau này cần tô đỏ
+tương tự chỉ cần khai `highlightNonPositive: true` (+ `highlightThreshold`
+tuỳ chọn, mặc định 0) trên đúng cột cần tô, không cần sửa 3 file đó nữa.
+
+## 3. Các bước triển khai (ĐÚNG THỨ TỰ)
+
+KHÔNG đổi schema CSDL nào (không ALTER TABLE/VIEW mới) — chỉ code +
+1 script đăng ký báo cáo.
+
+1. `git pull origin main`.
+2. `cd rp-server && node scripts/seedTop200SaleReport.js` — tạo báo cáo
+   `bc-top-200-sale` vào menu "Vận hành" (đổi menu: truyền tham số, vd
+   `node scripts/seedTop200SaleReport.js reports-mkt`).
+3. `pm2 restart hcrc-rp-server`.
+4. Build lại `rp-user` (`npm run build`, hoặc quy trình deploy frontend đã
+   có) rồi deploy — cơ chế tô đỏ `highlightNonPositive` nằm trong
+   `DataTable.jsx`.
+5. Vào Hệ thống → Phân quyền, gán quyền xem báo cáo `bc-top-200-sale` cho
+   đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin.
+6. Kiểm tra `etl.DiemStkMapping` đã khai đủ `MaStkMoi` cho MỌI siêu thị
+   đang hoạt động (etl-admin → "Ánh xạ Điểm - STK_ID") — siêu thị nào
+   chưa khai `MaStkMoi` sẽ KHÔNG hiện cột trong báo cáo này.
+
+## 4. Cách kiểm tra sau khi triển khai
+
+1. Mở báo cáo, không chọn gì ở "Khoảng ngày" — xác nhận tiêu đề/periodLabel
+   hiện đúng "Dữ liệu ngày <hôm nay>".
+2. Đếm số cột siêu thị trong bảng = đúng số dòng `IsActive=1` VÀ có khai
+   `MaStkMoi` trong `etl.DiemStkMapping`.
+3. Chọn 1 siêu thị CÓ GỘP NHIỀU KHO (STK_ID, vd cột `MaStkMoi` có dấu
+   phẩy) — đối chiếu số tồn kho hiện trong báo cáo = TỔNG tồn kho của
+   TẤT CẢ STK_ID đó cho đúng Mã hàng, tra trực tiếp qua `tonkho_sku`
+   (hoặc query `dwh.ReportFacts`).
+4. Lấy 1 dòng có ô tồn kho ≤ 0 — xác nhận ô đó NỀN ĐỎ/chữ trắng trên CẢ web
+   lẫn file Excel/PDF xuất ra.
+5. Đối chiếu 1-2 Mã hàng bán rất nhiều nhưng CHỈ tập trung ở vài siêu thị
+   (ít hơn 8) — xác nhận KHÔNG xuất hiện trong cả 2 sheet.
+6. Bấm "Xuất Excel gộp nhiều sheet" — xác nhận ra đúng 1 file `.xlsx` có
+   cả 2 sheet, mỗi sheet có tiêu đề + khoảng ngày riêng ở dòng đầu.

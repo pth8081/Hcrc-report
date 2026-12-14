@@ -1,0 +1,286 @@
+// lib/top200SaleRunner.js — Báo cáo MỚI "Top 200 sale" (bc-top-200-sale,
+// SourceType='top200Sale', bản 12.80, theo yêu cầu người dùng 14/12/2026):
+// 2 sheet "Top 200 doanh thu cao nhất"/"Top số 200 SL cao nhất" — xếp
+// hạng TOÀN CHUỖI (cộng dồn mọi siêu thị theo Mã hàng, giống đúng cách đã
+// sửa ở bc-ton-kho-0 bản 12.78 — KHÔNG xếp hạng riêng từng siêu thị), mỗi
+// Mã hàng lọt top hiện 1 cột/siêu thị = TỒN KHO hiện tại (tô đỏ nếu <= 0).
+//
+// Xem đầy đủ nghiệp vụ + Hỏi&đáp ở bc-top-200-sale.md.
+//
+// Nguồn dữ liệu (TÁI SỬ DỤNG, KHÔNG tạo VIEW mới):
+//   - Doanh thu/Số lượng: domain `doanhthu_sku_nganhhang` (ĐÃ dùng cho
+//     Push Sale/Forecast Post) — Dimensions.STK_ID/MaHang/MaHangHienThi/
+//     TenHang, Measures.SoLuongBan/DoanhThu. Domain này có 2 job đồng bộ
+//     chồng lắp (Live + Lịch sử DSMART16_EOM, xem bc-doanh-thu-sku-
+//     nganhhang.md) → BẮT BUỘC khử trùng theo (EntityCode, EventDate) ưu
+//     tiên SyncedAt mới nhất TRƯỚC khi SUM (giống kỹ thuật
+//     lib/reportFactsHelpers.js:loadSumOverRange(), và ĐÚNG lớp lỗi "double
+//     voucher" đã sửa ở lib/voucherThuHoiRunner.js bản 12.75) — KHÔNG được
+//     bỏ qua bước này, 2 job cộng dồn sẽ ra số gấp đôi.
+//   - Tồn kho: domain `tonkho_sku` (ĐÃ dùng cho bc-ton-kho-0) — Dimensions.
+//     MaChiNhanh/TenChiNhanh/MaHangHienThi/TenHang, Measures.SoLuongTon —
+//     lấy dòng GẦN NHẤT tính đến lúc chạy báo cáo (KHÔNG trừ lùi 1 ngày
+//     như bc-ton-kho-0 — báo cáo đó cố ý lấy "tồn hôm qua", báo cáo NÀY
+//     người dùng xác nhận muốn đúng "tồn tại thời điểm lấy báo cáo", kể cả
+//     khi job đồng bộ hôm nay đã chạy).
+//
+// Cột "siêu thị" — DÙNG etl.DiemStkMapping (QUY ĐỊNH bắt buộc ở CLAUDE.md
+// — "Tên hiển thị PHẢI lấy từ đúng bảng danh mục nguồn"), CHỈ lấy
+// `MaStkMoi` (mã kho HIỆN TẠI — xem lib/diemStkMapping.js:buildStkIdLookup(),
+// người dùng xác nhận rõ "chỉ lấy kho hiện tại trong mã STK" sau khi thấy
+// ảnh chụp 1 Mã Điểm có thể ánh xạ NHIỀU STK_ID cùng lúc, vd "10011,20011,
+// 20012,20013") — 1 CỘT/1 MÃ ĐIỂM (không phải 1 cột/1 STK_ID — 1 siêu thị
+// có nhiều kho thì CỘNG DỒN tồn kho các kho đó lại thành đúng 1 số/1 cột),
+// tiêu đề cột = Tên siêu thị + Mã Điểm (KHÔNG hiện STK_ID thô, theo đúng
+// yêu cầu người dùng). Thứ tự cột theo Mã Điểm tăng dần.
+const { sql, getPool } = require('../db');
+const { resolveRequestedRange } = require('./compositeReportRunner');
+const { loadDiemStkMapping } = require('./diemStkMapping');
+const { loadLatestMeasureBefore } = require('./reportFactsHelpers');
+const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+
+const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
+const STOCK_DOMAIN = 'tonkho_sku';
+const TOP_N = 200;
+const MIN_STORES_WITH_SALE = 8;
+// displayTitle dùng CHUNG cho cả 2 sheet — KHÔNG kèm tên sheet (xem
+// runTop200SaleSheet() bên dưới) — PHẢI khớp đúng TITLE ở
+// scripts/seedTop200SaleReport.js (không import được, 2 file KHÔNG require
+// lẫn nhau — sửa 1 bên nhớ sửa bên kia, giống quy ước pushSale/forecastPost).
+const TITLE = 'Báo cáo Top 200 sale';
+
+// formatDateVN — bản copy cục bộ (KHÔNG import từ lib/reportTitleDate.js)
+// — TRÁNH vòng lặp require, ĐÚNG quy ước đã dùng ở doanhThuMtdKeHoachRunner.js/
+// kinhDoanhTuanRunner.js (xem chú thích đầy đủ ở
+// lib/compositeReportRunner.js:formatDateVN()).
+function formatDateVN(iso) {
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function buildPeriodLabel(from, to) {
+  return from === to ? `Dữ liệu ngày ${formatDateVN(from)}` : `Dữ liệu từ ${formatDateVN(from)} đến ${formatDateVN(to)}`;
+}
+
+async function resolvePool() {
+  return getPool('DWH');
+}
+
+function todayUTC() {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+// buildActiveStores() — danh sách siêu thị ĐANG HOẠT ĐỘNG (IsActive=1 VÀ
+// có khai MaStkMoi) từ etl.DiemStkMapping, sắp theo Mã Điểm tăng dần —
+// LUÔN đủ MỌI siêu thị (không phụ thuộc mã hàng nào có bán ở đó hay
+// không — yêu cầu người dùng: "chiếu theo hàng ngang... hiện ra tồn kho
+// của TỪNG siêu thị").
+async function buildActiveStores() {
+  const diemMapping = await loadDiemStkMapping();
+  const stores = [];
+  for (const [maDiem, info] of diemMapping) {
+    if (!info.maStkMoi || !info.maStkMoi.length) continue;
+    stores.push({ maDiem, tenSieuThi: info.tenSieuThi || null, stkIds: info.maStkMoi });
+  }
+  stores.sort((a, b) => {
+    const na = Number(a.maDiem), nb = Number(b.maDiem);
+    if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+    return a.maDiem.localeCompare(b.maDiem);
+  });
+  return stores;
+}
+
+// buildStkIdToDiemLookup() — chiều ngược: STK_ID (kho HIỆN TẠI) -> maDiem
+// — CHỈ khớp STK_ID nằm trong MaStkMoi của MỘT Mã Điểm nào đó; STK_ID cũ/
+// đã nghỉ hoạt động (chỉ còn trong MaStkCu lịch sử, hoặc IsActive=0) KHÔNG
+// khớp -> dòng doanh thu/SL của STK_ID đó bị LOẠI khỏi báo cáo (đúng yêu
+// cầu người dùng "chỉ lấy kho hiện tại").
+function buildStkIdToDiemLookup(activeStores) {
+  const lookup = new Map();
+  for (const store of activeStores) {
+    for (const stk of store.stkIds) lookup.set(stk, store.maDiem);
+  }
+  return lookup;
+}
+
+// fetchChainSalesAggregate() — QUÉT TOÀN BỘ domain doanh thu trong khoảng
+// ngày đang lọc, KHỬ TRÙNG (EntityCode, EventDate) ưu tiên SyncedAt mới
+// nhất (xem chú thích đầu file — 2 job Live/Lịch sử chồng lắp), rồi CỘNG
+// DỒN theo EntityCode (= 1 (STK_ID, Mã hàng) tại 1 siêu thị gốc, CHƯA quy
+// đổi qua Mã Điểm — quy đổi ở bước gọi sau, xem buildChainTotals()).
+async function fetchChainSalesAggregate(pool, from, to) {
+  const request = pool.request();
+  request.input('domain', sql.VarChar(50), SALES_DOMAIN);
+  request.input('dateFrom', sql.Date, from);
+  request.input('dateTo', sql.Date, to);
+  const result = await request.query(`
+    SELECT
+      EntityCode,
+      MAX(StkId) AS StkId,
+      MAX(MaHangInternal) AS MaHangInternal,
+      MAX(SkuCode) AS SkuCode,
+      MAX(ItemName) AS ItemName,
+      SUM(Qty) AS QtySold,
+      SUM(Rev) AS Revenue
+    FROM (
+      SELECT
+        EntityCode,
+        JSON_VALUE(Dimensions, '$.STK_ID') AS StkId,
+        JSON_VALUE(Dimensions, '$.MaHang') AS MaHangInternal,
+        JSON_VALUE(Dimensions, '$.MaHangHienThi') AS SkuCode,
+        JSON_VALUE(Dimensions, '$.TenHang') AS ItemName,
+        CAST(JSON_VALUE(Measures, '$.SoLuongBan') AS DECIMAL(18,4)) AS Qty,
+        CAST(JSON_VALUE(Measures, '$.DoanhThu') AS DECIMAL(18,4)) AS Rev,
+        ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+      FROM dwh.ReportFacts
+      WHERE Domain = @domain AND EventDate BETWEEN @dateFrom AND @dateTo
+    ) Deduped
+    WHERE __rn = 1
+    GROUP BY EntityCode
+  `);
+  return result.recordset;
+}
+
+// buildChainTotals() — quy đổi mỗi dòng (STK_ID gốc, Mã hàng) sang ĐÚNG
+// Mã Điểm hiện tại (bỏ dòng STK_ID không còn hiện hành), rồi cộng dồn
+// TOÀN CHUỖI theo Mã hàng: tổng SL/Doanh thu + tập hợp Mã Điểm CÓ BÁN
+// (SL>0) — dùng để xếp hạng VÀ để lọc "dưới 8 siêu thị" (người dùng xác
+// nhận: đếm số siêu thị CÓ BÁN SL>0 trong khoảng ngày đang lọc).
+function buildChainTotals(salesRows, stkIdToDiem) {
+  const bySku = new Map();
+  for (const row of salesRows) {
+    const maDiem = stkIdToDiem.get(row.StkId);
+    if (!maDiem) continue; // STK_ID không còn hiện hành -> bỏ qua
+    const skuCode = row.SkuCode;
+    if (!skuCode) continue;
+    let entry = bySku.get(skuCode);
+    if (!entry) {
+      entry = { itemName: row.ItemName, maHangInternal: row.MaHangInternal, totalQty: 0, totalRevenue: 0, storesWithSale: new Set() };
+      bySku.set(skuCode, entry);
+    }
+    const qty = Number(row.QtySold) || 0;
+    const revenue = Number(row.Revenue) || 0;
+    entry.totalQty += qty;
+    entry.totalRevenue += revenue;
+    if (qty > 0) entry.storesWithSale.add(maDiem);
+  }
+  return bySku;
+}
+
+function rankTop(bySku, sortKey) {
+  const eligible = [...bySku.entries()].filter(([, v]) => v.storesWithSale.size >= MIN_STORES_WITH_SALE);
+  eligible.sort((a, b) => (b[1][sortKey] - a[1][sortKey]) || a[0].localeCompare(b[0]));
+  return eligible.slice(0, TOP_N);
+}
+
+// fetchStockMap() — tồn kho GẦN NHẤT tính đến lúc chạy báo cáo (bao gồm cả
+// dữ liệu HÔM NAY nếu job đồng bộ đã chạy — KHÁC bc-ton-kho-0 cố ý lùi 1
+// ngày, xem chú thích đầu file) cho ĐÚNG tập (STK_ID hiện tại x Mã hàng
+// nội bộ) cần hiển thị — chỉ query những Mã hàng ĐÃ lọt 1 trong 2 Top 200
+// (tránh quét thừa toàn bộ domain tồn kho).
+async function fetchStockMap(pool, activeStores, neededMaHangInternal) {
+  const entityCodes = new Set();
+  for (const store of activeStores) {
+    for (const stkId of store.stkIds) {
+      for (const maHang of neededMaHangInternal) entityCodes.add(`${stkId}_${maHang}`);
+    }
+  }
+  const tomorrow = new Date(todayUTC().getTime() + 24 * 60 * 60 * 1000);
+  return loadLatestMeasureBefore(pool, STOCK_DOMAIN, [...entityCodes], 'SoLuongTon', tomorrow);
+}
+
+function buildColumns(activeStores) {
+  const columns = [
+    { key: 'stt', label: 'STT', width: 0.6 },
+    { key: 'maHang', label: 'Mã hàng', width: 1.3 },
+    { key: 'tenHang', label: 'Tên mặt hàng', width: 3.2 }
+  ];
+  for (const store of activeStores) {
+    columns.push({
+      key: `store_${store.maDiem}`,
+      // 2 dòng: Tên siêu thị rồi Mã Điểm bên dưới (KHÔNG hiện STK_ID thô —
+      // theo đúng yêu cầu người dùng, 1 siêu thị có thể gộp nhiều STK_ID).
+      label: `${store.tenSieuThi || `(Mã Điểm ${store.maDiem})`}\n(${store.maDiem})`,
+      width: 1.4,
+      highlightNonPositive: true
+    });
+  }
+  return columns;
+}
+
+function buildRows(rankedList, activeStores, stockMap) {
+  return rankedList.map(([skuCode, entry]) => {
+    const row = { maHang: skuCode, tenHang: entry.itemName };
+    for (const store of activeStores) {
+      let found = false;
+      let sum = 0;
+      for (const stkId of store.stkIds) {
+        const val = stockMap.get(`${stkId}_${entry.maHangInternal}`);
+        if (val !== undefined && val !== null) { found = true; sum += val; }
+      }
+      row[`store_${store.maDiem}`] = found ? sum : null;
+    }
+    return row;
+  });
+}
+
+async function runTop200SaleSheet(definition, filterValues, pagination, sortKey) {
+  const { from, to } = resolveRequestedRange(filterValues || {});
+  const pool = await resolvePool();
+  const [activeStores, salesRows] = await Promise.all([
+    buildActiveStores(),
+    fetchChainSalesAggregate(pool, from, to)
+  ]);
+  const stkIdToDiem = buildStkIdToDiemLookup(activeStores);
+  const bySku = buildChainTotals(salesRows, stkIdToDiem);
+  const ranked = rankTop(bySku, sortKey);
+  const neededMaHangInternal = new Set(ranked.map(([, v]) => v.maHangInternal).filter(Boolean));
+  const stockMap = await fetchStockMap(pool, activeStores, neededMaHangInternal);
+
+  const columns = buildColumns(activeStores);
+  const rows = buildRows(ranked, activeStores, stockMap);
+  assignSttIfPresent(rows, columns);
+  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
+
+  // displayTitle KHÔNG kèm tên sheet (titleSuffix) — route
+  // /:reportId/export-sheets (routes/reports.js) TỰ nối thêm
+  // "— ${opt.label}" vào đúng chỗ, giống ĐÚNG quy ước pushSale/forecastPost
+  // (displayTitle của 2 báo cáo đó cũng chỉ ghi tên chiến dịch, không kèm
+  // tên sheet) — nối cả 2 ở đây sẽ LẶP tên sheet 2 LẦN trong tiêu đề xuất.
+  return {
+    columns,
+    rows: cappedRows,
+    warnings,
+    displayTitle: TITLE,
+    periodLabel: buildPeriodLabel(from, to)
+  };
+}
+
+async function runTop200SaleByRevenue(definition, filterValues, pagination) {
+  return runTop200SaleSheet(definition, filterValues, pagination, 'totalRevenue');
+}
+
+async function runTop200SaleByQty(definition, filterValues, pagination) {
+  return runTop200SaleSheet(definition, filterValues, pagination, 'totalQty');
+}
+
+const TOP200_SALE_SHEET_OPTIONS = [
+  { value: 'doanhThu', label: 'Top 200 doanh thu cao nhất', runFn: runTop200SaleByRevenue },
+  { value: 'soLuong', label: 'Top số 200 SL cao nhất', runFn: runTop200SaleByQty }
+];
+const TOP200_SALE_SHEET_RUNNERS = Object.fromEntries(TOP200_SALE_SHEET_OPTIONS.map(s => [s.value, s.runFn]));
+const TOP200_SALE_DEFAULT_SHEET = TOP200_SALE_SHEET_OPTIONS[0].value;
+
+async function runTop200SaleReport(definition, filterValues, pagination) {
+  const sheet = (filterValues && filterValues.sheet) || TOP200_SALE_DEFAULT_SHEET;
+  const runFn = TOP200_SALE_SHEET_RUNNERS[sheet] || TOP200_SALE_SHEET_RUNNERS[TOP200_SALE_DEFAULT_SHEET];
+  return runFn(definition, filterValues, pagination);
+}
+
+module.exports = {
+  runTop200SaleReport, TOP200_SALE_SHEET_OPTIONS, TOP200_SALE_SHEET_RUNNERS, TOP200_SALE_DEFAULT_SHEET,
+  runTop200SaleByRevenue, runTop200SaleByQty,
+  // exports phục vụ test thủ công/kịch bản đối chiếu — KHÔNG dùng ở nơi khác.
+  buildActiveStores, buildStkIdToDiemLookup, buildChainTotals, rankTop
+};

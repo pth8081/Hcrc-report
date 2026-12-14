@@ -1802,6 +1802,7 @@ cập nhật nếu chỉ sửa báo cáo đã có (file hướng dẫn riêng t�
 | `bc-canh-bao-ton` | Cảnh báo hàng tồn | `bc-canh-bao-ton.md` |
 | `bc-ton-kho-nguong` | Tồn kho theo ngưỡng | `bc-ton-kho-nguong.md` |
 | `bc-ton-kho-chi-tiet` | Tồn kho chi tiết theo SKU | `bc-ton-kho-chi-tiet.md` |
+| `bc-top-200-sale` | Báo cáo Top 200 sale (bản 12.80, xếp hạng toàn chuỗi + tồn kho từng siêu thị tô đỏ ≤0) | `bc-top-200-sale.md` |
 | `bc-tra-cuu-voucher` | Tra cứu voucher | `deploy/api/api-voucher-check-redeem.md` |
 | `ton-kho` | Tồn kho toàn hệ thống (API cho đối tác ngoài, api-server) | `deploy/api/api-ton-kho-cho-doi-tac.md` |
 | `gia-ban` | Giá bán theo mã hàng (API tra 1 mã khi quét, cho đối tác ngoài, api-server) | `deploy/api/api-gia-ban-cho-doi-tac.md` |
