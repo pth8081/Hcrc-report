@@ -52,6 +52,15 @@ export default function ReportsPage() {
   const [reports, setReports] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [definition, setDefinition] = useState(null);
+  // definitionLoading (SỬA LỖI THẬT theo báo cáo người dùng — "chuyển báo
+  // cáo chậm, bị lỗi flash") — TRƯỚC ĐÂY `definition` giữ nguyên báo cáo
+  // CŨ cho tới khi `GET /reports/:id` của báo cáo MỚI trả về, trong khi
+  // `filterValues`/`result` đã bị xoá NGAY LẬP TỨC — khoảng thời gian chờ
+  // đó (rõ nhất khi mạng chậm) hiện tiêu đề/bộ lọc của báo cáo CŨ nhưng với
+  // giá trị TRỐNG, trông như "giật/chớp" trước khi đổi hẳn sang báo cáo
+  // mới. Cờ này xoá `definition` NGAY lúc đổi báo cáo, hiện 1 dòng "Đang
+  // tải báo cáo..." rõ ràng thay vì màn hình lưng chừng giữa 2 báo cáo.
+  const [definitionLoading, setDefinitionLoading] = useState(false);
   const [filterValues, setFilterValues] = useState({});
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -136,6 +145,15 @@ export default function ReportsPage() {
     // màn hình, khiến người dùng tưởng NHẦM báo cáo đang xem bị lỗi dù
     // thực ra chỉ là lỗi CŨ của 1 hành động trước đó đã qua.
     setError('');
+    // setReports([]) (SỬA LỖI THẬT theo báo cáo người dùng — "bấm tab Mua
+    // hàng mà ô Chọn báo cáo vẫn hiện DANH SÁCH của tab MKT trước đó,
+    // trông như chưa chuyển tab") — TRƯỚC ĐÂY `reports` CHỈ được ghi đè
+    // SAU KHI API trả về (`setReports(data)` trong `.then`), nên trong
+    // khoảng chờ đó (rõ nhất khi mạng di động chậm) dropdown vẫn hiện ĐỦ
+    // các báo cáo của tab CŨ dù `activeCode` đã đổi — xoá rỗng NGAY tại
+    // đây để dropdown chỉ còn "— Chọn —" trong lúc chờ, không hiện nhầm
+    // báo cáo của tab khác.
+    setReports([]);
     api.get(`/reports?menuCode=${encodeURIComponent(activeCode)}`)
       .then(data => { if (!cancelled) setReports(data); })
       .catch(err => { if (!cancelled) setError(err.message); });
@@ -143,6 +161,16 @@ export default function ReportsPage() {
     setDefinition(null);
     setResult(null);
     setVisibleColumnKeys([]);
+    // setDefinitionLoading(false) (SỬA LỖI THẬT phát hiện qua review độc
+    // lập) — đổi tab trong lúc lượt gọi `/reports/:id` của báo cáo đang
+    // chọn CHƯA VỀ kịp: effect [selectedId] bị dọn (cleanup, vì selectedId
+    // vừa đổi về '' ở trên) đặt `cancelled = true` cho lượt gọi đó, khiến
+    // `.finally(() => { if (!cancelled) setDefinitionLoading(false); })`
+    // KHÔNG BAO GIỜ chạy nữa (đã bị chặn đúng ý, tránh ghi đè state của
+    // tab MỚI) — nhưng cũng không còn chỗ nào khác đặt lại `false`, để
+    // "Đang tải báo cáo..." dính mãi trên màn hình dù không còn gì đang
+    // tải. Đặt lại THẲNG ở đây, cùng lúc với các state khác đang reset.
+    setDefinitionLoading(false);
     return () => { cancelled = true; };
   }, [activeCode]);
 
@@ -165,6 +193,13 @@ export default function ReportsPage() {
 
   useEffect(() => {
     if (!selectedId) return;
+    // cancelled (SỬA LỖI THẬT phát hiện qua review độc lập — mirror ĐÚNG
+    // lý do `cancelled` đã dùng ở effect [activeCode] phía trên, bản 9.93:
+    // chọn NHANH báo cáo A rồi B khi lượt gọi `/reports/:id` của A CHƯA VỀ
+    // kịp — nếu A về SAU B, `setDefinition` của A ghi đè đúng ngay cả khi
+    // dropdown đang hiện B đã chọn đúng) — thiếu guard này trước đây dù
+    // effect [activeCode] bên cạnh đã có sẵn mẫu đúng.
+    let cancelled = false;
     const drillFilters = pendingDrillFiltersRef.current;
     pendingDrillFiltersRef.current = null;
     setError(''); // xem chú thích setError('') ở effect [activeCode] phía trên — cùng lỗi, áp dụng y hệt cho lượt chọn báo cáo.
@@ -173,8 +208,14 @@ export default function ReportsPage() {
     setShowTable(false);
     setAppliedSheet('');
     setVisibleColumnKeys([]);
+    setDefinition(null); // xem chú thích definitionLoading ở khai báo state — xoá NGAY, không giữ tiêu đề/bộ lọc của báo cáo CŨ trong lúc chờ.
+    setDefinitionLoading(true);
     autoRunRef.current = !!drillFilters; // đến từ drill-through -> tự chạy ngay khi có definition, không đợi bấm "Lọc"
-    api.get(`/reports/${selectedId}`).then(setDefinition).catch(err => setError(err.message));
+    api.get(`/reports/${selectedId}`)
+      .then(data => { if (!cancelled) setDefinition(data); })
+      .catch(err => { if (!cancelled) setError(err.message); })
+      .finally(() => { if (!cancelled) setDefinitionLoading(false); });
+    return () => { cancelled = true; };
   }, [selectedId]);
 
   useEffect(() => {
@@ -368,6 +409,8 @@ export default function ReportsPage() {
           )}
         </select>
       </label>
+
+      {definitionLoading && <p>Đang tải báo cáo...</p>}
 
       {definition && (
         <>
