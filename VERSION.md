@@ -52,6 +52,41 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.75 — Sửa lỗi THẬT trên production: "double voucher" ở Báo cáo thu hồi Voucher
+
+**Sự cố**: người dùng báo nghi ngờ báo cáo `bc-voucher-thu-hoi` hiện trùng
+("double") 1 số voucher. Điều tra xác nhận ĐÚNG — domain `voucher_thu_hoi`
+có 2 job ETL CÙNG ghi vào `dwh.ReportFacts`: "Live" (đọc DSMART16, dữ liệu
+gần đây) và "Lịch sử" (đọc DSMART16_EOM, dữ liệu đã lưu trữ) — phân biệt
+nhau bằng `SourceSystem` khác (`DataSourceId` khác), cả 2 đều
+`KeepHistory=1` (APPEND, KHÔNG ghi đè tại chỗ). Khi DSMART16 archive 1
+giai đoạn dữ liệu sang DSMART16_EOM, CÙNG 1 voucher (CÙNG "Mã thẻ"/CARD_ID
++ CÙNG ngày) có thể đã được job Live đồng bộ 1 lần TRƯỚC khi archive, rồi
+job Lịch sử đồng bộ LẠI chính voucher đó SAU khi archive — 2 dòng vật lý
+(SourceSystem khác nhau, cùng EntityCode+EventDate) cùng tồn tại trong
+`dwh.ReportFacts`. `lib/voucherThuHoiRunner.js` đọc trần (không lọc
+SourceSystem, không khử trùng) → hiện và cộng dồn ("Tổng cộng"/"Tóm tắt
+theo loại") gấp đôi đúng 1 lần thu hồi thật. Đây CHÍNH LÀ tình huống
+"2 SourceSystem chồng lấn" đã có sẵn cơ chế xử lý chung từ bản 12.27
+(`lib/reportFactsHelpers.js:dedupeRowsByEntityDate()`, đã dùng ở
+`lib/pushSaleCore.js`/`lib/brgWeeklyPostCore.js`) nhưng `voucherThuHoiRunner.js`
+(viết từ bản 11.96, TRƯỚC khi cơ chế này ra đời) chưa từng được cập nhật
+để gọi.
+
+**Sửa**: gọi `dedupeRowsByEntityDate()` NGAY sau khi tải dữ liệu thô, giữ
+ĐÚNG 1 dòng/(Mã thẻ,Ngày) — ưu tiên bản ghi đồng bộ (SyncedAt) MỚI NHẤT —
+TRƯỚC khi liệt kê/cộng dồn. Đồng thời sửa thứ tự trần an toàn
+(`SAFETY_CAP`): trước đây lấy ĐÚNG 50.000 dòng THÔ rồi mới khử trùng (có
+thể cắt mất tới nửa số voucher THẬT phân biệt nếu gần chạm trần, vì 2
+dòng trùng ăn mất 1 "chỗ" lẽ ra dành cho 1 voucher khác) — nay lấy rộng
+hơn (100.000 dòng thô), khử trùng TRƯỚC, rồi mới áp trần 50.000 lên kết
+quả ĐÃ khử trùng. Xem `bc-voucher-thu-hoi.md` mục 1 (đoạn "Đã khử trùng
+'double voucher'") — đồng thời xác nhận câu hỏi người dùng: báo cáo này
+LUÔN đọc CẢ "Live" LẪN "Lịch sử", không phải chỉ "Live".
+
+**KHÔNG đổi schema CSDL, không cần chạy script gì** — chỉ sửa code
+`rp-server`.
+
 ## 12.74 — Sửa lỗi THẬT trên production: "Failed to fetch" ở nút "Lọc" báo cáo Forecast Post
 
 **Sự cố**: người dùng báo "Failed to fetch" ngay khi bấm "Lọc" xem báo cáo

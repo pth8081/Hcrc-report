@@ -34,6 +34,21 @@ hồi thật". VIEW (cả Live lẫn Lịch sử) CHỈ lấy dòng `STATUS IN (
 DSMART16, bao gồm CẢ các kênh redeem khác (vd qua POS) không đi qua app
 đó).
 
+**Đã khử trùng "double voucher" — bản 12.75 (LỖI THẬT người dùng phát hiện,
+báo cáo hiện 2 dòng cho CÙNG 1 lần thu hồi thật)**: domain `voucher_thu_hoi`
+có 2 job ETL cùng ghi vào CÙNG domain này — "Live" (đọc DSMART16, dữ liệu
+gần đây) và "Lịch sử" (đọc DSMART16_EOM, dữ liệu đã lưu trữ) — phân biệt
+nhau bằng `SourceSystem` khác nhau, KHÔNG đè lên nhau. Khi DSMART16
+archive 1 giai đoạn dữ liệu sang DSMART16_EOM, CÙNG 1 voucher (CÙNG "Mã
+thẻ"/CARD_ID + CÙNG ngày) có thể đã được job Live đồng bộ 1 lần TRƯỚC
+khi archive, rồi job Lịch sử đồng bộ LẠI chính voucher đó SAU khi archive
+— tạo ra 2 dòng vật lý cho đúng 1 lần thu hồi thật. Đã sửa bằng cách khử
+trùng (giữ đúng 1 dòng/Mã thẻ+Ngày, ưu tiên bản ghi đồng bộ gần nhất)
+TRƯỚC khi liệt kê/cộng dồn "Tổng cộng" (xem `dedupeRowsByEntityDate()` ở
+`rp-server/lib/voucherThuHoiRunner.js`) — **báo cáo này LUÔN đọc CẢ "Live"
+LẪN "Lịch sử"**, không phải chỉ "Live" như một số người dùng từng hiểu
+nhầm.
+
 ## 2. Nguồn dữ liệu
 
 Domain `voucher_thu_hoi`, VIEW MỚI `dbo.vw_VoucherThuHoi` trên CSDL

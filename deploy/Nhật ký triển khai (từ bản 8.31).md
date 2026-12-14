@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.75 — Sửa lỗi THẬT "double voucher" ở Báo cáo thu hồi Voucher
+
+**Bối cảnh**: xem VERSION.md mục 12.75. KHÔNG đổi schema CSDL, KHÔNG đổi
+cấu hình Nginx — CHỈ sửa code `rp-server/lib/voucherThuHoiRunner.js`
+(khử trùng dòng do 2 job ETL "Live"/"Lịch sử" cùng ghi domain
+`voucher_thu_hoi`).
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (nạp lại `voucherThuHoiRunner.js` đã sửa
+   — KHÔNG cần restart `hcrc-etl`/`hcrc-api`, 2 service đó không đổi).
+
+**Kiểm tra sau deploy**: mở "Báo cáo thu hồi Voucher", chọn lại ĐÚNG
+khoảng ngày của 1 file đã nghi ngờ bị trùng trước đây (vd ngày
+12/12/2026), xuất Excel — kiểm tra: (a) SUM thủ công cột "Giá trị" ở sheet
+chi tiết PHẢI khớp CHÍNH XÁC với dòng "Tổng cộng" cuối sheet (trước đây
+"Tổng cộng" có thể cao gần gấp đôi SUM chi tiết — đúng dấu hiệu lỗi); (b)
+số voucher ở "Tổng cộng (N voucher)" không còn cao bất thường so với số
+dòng chi tiết thực tế hiển thị.
+
+---
+
 ## 12.74 — ⚠️ Sửa lỗi "Failed to fetch" khi Lọc báo cáo Forecast Post (PHẢI đổi cấu hình Nginx)
 
 **Bối cảnh**: xem VERSION.md mục 12.74. KHÔNG đổi schema CSDL — nhưng
