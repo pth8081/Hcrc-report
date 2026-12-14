@@ -52,6 +52,37 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.70 — Sửa lỗi THẬT trên production: thiếu GRANT cho bảng Forecast Post + chuyển báo cáo chậm/giật
+
+**Lỗi thật #1 — trang "Chiến dịch Forecast Post" báo "Lỗi máy chủ"**:
+bản 12.65 tạo 3 bảng mới `dwh.ForecastPostCampaigns`/`ForecastPostTargets`/
+`ForecastPostPricing` nhưng QUÊN cấp quyền cho login `dwh_promo_importer`
+trong `dwh/grants.sql` (login này được cấp quyền THEO TỪNG BẢNG, KHÔNG có
+`GRANT SCHEMA::dwh` rộng như `etl_writer`/`rpt_reader`) — mọi truy vấn vào
+3 bảng này đều bị từ chối quyền, lộ ra "Lỗi máy chủ" ngay khi mở trang.
+Đã thêm đủ 3 dòng `GRANT SELECT, INSERT, UPDATE, DELETE` còn thiếu. Rút
+kinh nghiệm đúng tinh thần bản 12.69 (CHECK constraint) — quên cập nhật 1
+file "danh sách trắng" dùng chung mỗi khi thêm bảng/giá trị mới.
+
+**Lỗi thật #2 — chuyển báo cáo/đổi tab trên trang "Báo cáo" chậm, có cảm
+giác giật/"flash"** (theo báo cáo người dùng): `rp-user/.../ReportsPage.jsx`
+trước đây:
+1. Khi chọn 1 báo cáo khác: xoá ngay `filterValues`/`result` nhưng GIỮ
+   NGUYÊN tiêu đề + bộ lọc của báo cáo CŨ (`definition`) cho tới khi
+   `GET /reports/:id` của báo cáo MỚI trả về — mạng chậm làm lộ rõ khoảng
+   "lưng chừng" này (tiêu đề cũ + bộ lọc rỗng), trông như giật/lỗi.
+2. Khi đổi tab nhóm báo cáo: danh sách báo cáo (`reports`) KHÔNG được xoá
+   ngay, chỉ ghi đè SAU KHI API trả về — dropdown "Chọn báo cáo" tạm thời
+   vẫn hiện ĐỦ báo cáo của tab CŨ dù đã bấm sang tab khác, nhìn như "chưa
+   chuyển tab".
+
+Đã sửa: xoá `definition` NGAY + hiện "Đang tải báo cáo..." trong lúc chờ
+(thay vì để lộ trạng thái lưng chừng); xoá `reports` thành rỗng NGAY khi
+đổi tab. Review độc lập phát hiện thêm 2 lỗi thật phát sinh từ chính 2 sửa
+trên (race condition thiếu `cancelled` guard giống đúng lớp lỗi đã sửa ở
+bản 9.93, và `definitionLoading` bị dính mãi "Đang tải..." nếu đổi tab
+giữa lúc đang chờ) — đã sửa cả 2 trong cùng lượt.
+
 ## 12.69 — Sửa lỗi CHECK constraint `CK_ReportCatalog_SourceType` thiếu `forecastPost`/`theKhachHang`
 
 **Lỗi thật trên production**: chạy `node scripts/seedForecastPostReport.js`

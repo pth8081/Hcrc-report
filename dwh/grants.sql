@@ -134,4 +134,17 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.CustomerTiers TO dwh_promo_importer;
 -- quyền GHI vào ReportFacts (phòng thủ chiều sâu, lỗi ở route hẹp quyền
 -- này không thể chạm được dữ liệu đồng bộ thật).
 GRANT SELECT ON dwh.ReportFacts TO dwh_promo_importer;
+-- Forecast Post (bản 12.65) — TÁI DÙNG NGUYÊN login dwh_promo_importer
+-- (cùng pool DWH_PROMO_IMPORTER, etl/routes/admin/forecastPostCampaigns.js)
+-- — LỖI THẬT đã xảy ra trên production: tạo 3 bảng mới ở dwh/schema.sql
+-- nhưng QUÊN thêm GRANT ở đây (login này được cấp quyền THEO TỪNG BẢNG,
+-- KHÔNG có GRANT SCHEMA::dwh rộng như etl_writer/rpt_reader) — trang
+-- "Chiến dịch Forecast Post" báo "Lỗi máy chủ" ngay khi mở (GET
+-- /forecast-post-campaigns bị từ chối quyền SELECT trên
+-- dwh.ForecastPostCampaigns). Soát lại NGAY LÚC THÊM bảng mới dùng login
+-- này từ nay, đúng tinh thần đã rút kinh nghiệm ở
+-- rp-db/schema.sql:CK_ReportCatalog_SourceType (bản 12.69).
+GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.ForecastPostCampaigns TO dwh_promo_importer;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.ForecastPostTargets TO dwh_promo_importer;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.ForecastPostPricing TO dwh_promo_importer;
 GO

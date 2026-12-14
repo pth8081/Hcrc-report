@@ -14,6 +14,41 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.70 — Sửa lỗi thiếu GRANT Forecast Post + chuyển báo cáo chậm/giật
+
+**Bối cảnh**: xem VERSION.md mục 12.70. 2 lỗi độc lập — 1 CSDL (GRANT), 1
+frontend rp-user (không đổi schema/API).
+
+**Các bước**:
+1. Chạy đoạn SQL sau trên CSDL **HCRC_DWH** (an toàn chạy lại nhiều lần):
+   ```sql
+   USE HCRC_DWH;
+   GO
+   GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.ForecastPostCampaigns TO dwh_promo_importer;
+   GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.ForecastPostTargets TO dwh_promo_importer;
+   GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.ForecastPostPricing TO dwh_promo_importer;
+   GO
+   ```
+   (Đã gộp sẵn 3 dòng này vào `dwh/grants.sql` — nếu DBA chạy lại nguyên
+   file đó cũng được, không bắt buộc chỉ chạy đúng 3 dòng trên.)
+2. `git pull origin main`.
+3. `cd rp-user && npm install && npm run build`, deploy bản build mới
+   (sửa trang "Báo cáo" — không build lại sẽ vẫn còn hiện tượng chuyển
+   chậm/giật như cũ).
+4. Không cần restart service backend nào (etl/rp-server không đổi gì).
+
+**Kiểm tra sau deploy**:
+- etl-admin → "Chiến dịch Forecast Post" — mở trang, danh sách chiến dịch
+  hiện đúng (không còn "Lỗi máy chủ"), tạo/sửa thử 1 chiến dịch OK.
+- rp-user → trang "Báo cáo" — đổi tab nhóm (vd "Báo cáo kinh doanh" sang
+  "Báo cáo MKT"), dropdown "Chọn báo cáo" phải về "— Chọn —" ngay, KHÔNG
+  còn hiện báo cáo của tab cũ. Chọn 1 báo cáo rồi đổi ngay sang báo cáo
+  khác — thấy dòng "Đang tải báo cáo..." rồi chuyển thẳng sang đúng tiêu
+  đề/bộ lọc của báo cáo mới, không còn khoảng "lưng chừng" tiêu đề cũ +
+  bộ lọc trống.
+
+---
+
 ## 12.69 — Sửa lỗi CHECK constraint `CK_ReportCatalog_SourceType` thiếu `forecastPost`/`theKhachHang`
 
 **Bối cảnh**: xem VERSION.md mục 12.69. Chỉ sửa đúng 1 câu
