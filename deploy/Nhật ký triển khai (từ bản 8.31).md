@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.82 — Cache định nghĩa báo cáo 60 giây (giảm độ trễ "chuyển báo cáo")
+
+**Bối cảnh**: xem VERSION.md mục 12.82. KHÔNG đổi schema CSDL — chỉ sửa
+code `rp-server`.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: mở 1 báo cáo, chuyển sang báo cáo khác rồi quay
+lại báo cáo cũ trong vòng 1 phút — bộ lọc hiện ra nhanh hơn rõ rệt so với
+trước (không còn round-trip CSDL cho `DefinitionJson`). Vào "Biểu mẫu"
+sửa 1 báo cáo, lưu lại, mở ngay báo cáo đó lên xem — PHẢI thấy đúng thay
+đổi vừa lưu NGAY LẬP TỨC (không phải chờ tới 60 giây).
+
+---
+
 ## 12.81 — Sửa lỗi THẬT: thiếu `'top200Sale'` trong CHECK constraint `CK_ReportCatalog_SourceType`
 
 **Bối cảnh**: xem VERSION.md mục 12.81. Hướng dẫn bản 12.80 bên dưới ghi

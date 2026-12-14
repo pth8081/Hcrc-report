@@ -38,7 +38,24 @@ const { runKeHoachNhapHangReport } = require('./kehoachNhapHangRunner');
 const { runTheKhachHangReport } = require('./theKhachHangRunner');
 const { assignSttIfPresent } = require('./reportCellFormat');
 
-async function loadDefinition(reportId) {
+// Cache ngắn hạn (bản 12.82, theo yêu cầu người dùng — "chuyển báo cáo
+// trên desktop vẫn bị chậm") — TRƯỚC ĐÂY loadDefinition() đọc thẳng
+// app.ReportCatalog MỖI LẦN gọi (GET /:reportId lúc hiện bộ lọc, POST
+// /:reportId/run lúc chạy), dù DefinitionJson của 1 báo cáo HẦU NHƯ không
+// đổi giữa các lần người dùng bấm liên tiếp — mỗi lần chuyển báo cáo đều
+// cộng thêm 1 round-trip CSDL không cần thiết. Mirror ĐÚNG mẫu cache đã có
+// ở lib/permissions.js:getUserContext() (TTL 60 giây, invalidate tức thì
+// khi admin sửa/xoá qua routes/reportCatalog.js) — KHÔNG cache ở tầng
+// khác (vd rp-user) vì admin cần thấy thay đổi ngay sau khi lưu, không
+// chờ hết TTL.
+const DEFINITION_CACHE_TTL_MS = 60 * 1000;
+const definitionCache = new Map(); // reportId -> { expiresAt, definition }
+
+function invalidateDefinitionCache(reportId) {
+  definitionCache.delete(reportId);
+}
+
+async function loadDefinitionUncached(reportId) {
   const rpPool = await getPool('RP');
   const result = await rpPool.request()
     .input('reportId', sql.VarChar(80), reportId)
@@ -57,6 +74,20 @@ async function loadDefinition(reportId) {
     externalConnectionId: row.ExternalConnectionId,
     isActive: row.IsActive
   };
+}
+
+async function loadDefinition(reportId) {
+  const cached = definitionCache.get(reportId);
+  if (cached && cached.expiresAt > Date.now()) return cached.definition;
+
+  const definition = await loadDefinitionUncached(reportId);
+  // KHÔNG cache kết quả null (báo cáo không tồn tại) — ReportId dùng để
+  // tra thường là CHUỖI CỐ ĐỊNH (menu báo cáo), không phải input tự do
+  // của người dùng, nên không có rủi ro bị dò quét gây phình cache; cache
+  // null CÓ rủi ro che mất 1 báo cáo VỪA được tạo (seed script chạy ở
+  // tiến trình KHÁC, không tự xoá cache của rp-server đang chạy).
+  if (definition) definitionCache.set(reportId, { expiresAt: Date.now() + DEFINITION_CACHE_TTL_MS, definition });
+  return definition;
 }
 
 async function resolveFactsPool(definition) {
@@ -428,4 +459,4 @@ async function runDefinitionForExport(definition, filterValues) {
   return { ...result, rows: allRows };
 }
 
-module.exports = { loadDefinition, runDefinition, runDefinitionForExport, resolveFactsPool };
+module.exports = { loadDefinition, invalidateDefinitionCache, runDefinition, runDefinitionForExport, resolveFactsPool };

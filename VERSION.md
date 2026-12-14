@@ -52,6 +52,26 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.82 — Cache định nghĩa báo cáo 60 giây (giảm độ trễ "chuyển báo cáo")
+
+**Theo yêu cầu người dùng** — "chuyển báo cáo trên desktop vẫn bị chậm,
+ấn báo cáo bộ lọc một lúc lâu mới ra". Đã xác nhận KHÔNG phải do cách
+trình bày menu (tabs/dropdown) — `lib/reportRunner.js:loadDefinition()`
+TRƯỚC ĐÂY đọc thẳng `app.ReportCatalog` MỖI LẦN gọi (cả lúc hiện bộ lọc
+VÀ lúc chạy báo cáo), dù `DefinitionJson` của 1 báo cáo hầu như không đổi
+giữa các lần bấm liên tiếp — mỗi lần chuyển báo cáo cộng thêm 1
+round-trip CSDL không cần thiết.
+
+Thêm cache trong bộ nhớ, TTL 60 giây — mirror ĐÚNG mẫu đã có ở
+`lib/permissions.js:getUserContext()`. Invalidate NGAY (không chờ hết
+TTL) khi admin sửa/xoá báo cáo qua `routes/reportCatalog.js` (PUT/DELETE)
+— admin luôn thấy đúng bản mới nhất ngay sau khi lưu. KHÔNG cache kết quả
+"không tìm thấy báo cáo" (null) — tránh che mất 1 báo cáo vừa tạo qua
+script seed (chạy ở tiến trình khác, không tự xoá cache của rp-server
+đang chạy).
+
+Không đổi schema CSDL, không đổi giao diện/hành vi hiển thị.
+
 ## 12.81 — Sửa lỗi THẬT trên production: thiếu `'top200Sale'` trong CHECK constraint `CK_ReportCatalog_SourceType`
 
 **Sự cố xảy ra**: bản 12.80 ghi "Không đổi schema CSDL" trong hướng dẫn

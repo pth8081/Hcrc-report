@@ -16,6 +16,7 @@ const { logAction } = require('../lib/auditLog');
 const { parseFormula, extractFieldPaths } = require('../lib/formulaEngine');
 const { runExternalReport } = require('../lib/externalReportClient');
 const { hasZipSignature } = require('../lib/fileSignature');
+const { invalidateDefinitionCache } = require('../lib/reportRunner');
 
 const TEMPLATES_DIR = path.join(__dirname, '..', 'templates');
 const upload = multer({
@@ -280,6 +281,11 @@ router.put('/:reportId', async (req, res, next) => {
             DefinitionJson = @definitionJson, IsActive = @isActive
         WHERE ReportId = @reportId
       `);
+    // invalidateDefinitionCache (bản 12.82) — lib/reportRunner.js cache
+    // DefinitionJson tới 60 giây (xem chú thích ở đó) — KHÔNG xoá cache ở
+    // đây thì admin sửa xong vẫn thấy bản CŨ tới 60 giây sau mới cập nhật,
+    // gây hiểu nhầm là lưu không ăn.
+    invalidateDefinitionCache(req.params.reportId);
     await logAction(req, { module: 'Biểu mẫu', actionType: 'SUA_BAO_CAO', targetObject: req.params.reportId, description: `Cập nhật báo cáo "${req.params.reportId}"` });
     res.json({ ok: true });
   } catch (err) {
@@ -339,6 +345,7 @@ router.delete('/:reportId', async (req, res, next) => {
     }
     await pool.request().input('reportId', sql.VarChar(80), req.params.reportId)
       .query('DELETE FROM app.ReportCatalog WHERE ReportId = @reportId');
+    invalidateDefinitionCache(req.params.reportId); // xem chú thích ở PUT phía trên
     await logAction(req, { module: 'Biểu mẫu', actionType: 'XOA_BAO_CAO', targetObject: req.params.reportId, description: `Xoá báo cáo "${req.params.reportId}"` });
     res.json({ ok: true });
   } catch (err) { next(err); }
