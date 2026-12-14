@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.86 — Forecast Post: thu gọn 2 bảng Chỉ tiêu ở etl-admin + dọn lại tài liệu nghiệp vụ
+
+**Bối cảnh**: xem VERSION.md mục 12.86. KHÔNG đổi schema CSDL, KHÔNG đổi
+logic tính toán — chỉ đổi giao diện `etl-admin` (thu gọn 2 bảng Chỉ tiêu)
++ sắp xếp lại `bc-forecast-post.md` (không đổi nội dung công thức).
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `cd etl-admin && npm run build`.
+3. `pm2 restart hcrc-etl`.
+
+**Kiểm tra sau deploy**: vào etl-admin → "Chiến dịch Forecast Post" → mở
+1 chiến dịch — 2 bảng "1. Chỉ tiêu Mã hàng"/"2. Giá/Scheme KM" PHẢI hiện
+THU GỌN mặc định (chỉ thấy dòng tiêu đề), bấm vào tiêu đề PHẢI mở ra đúng
+bảng + nút "Xoá hàng loạt" (nếu có chọn dòng) của đúng phần đó.
+
+---
+
 ## 12.85 — Forecast Post: đổi "Chỉ tiêu" sang Giá/KM/Scheme theo mã hàng + 3 cột Tồn kho/Đặt hàng
 
 **Bối cảnh**: xem VERSION.md mục 12.85. CÓ đổi schema CSDL (thêm cột

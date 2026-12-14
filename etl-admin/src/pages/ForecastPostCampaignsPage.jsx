@@ -249,14 +249,41 @@ function CampaignDetail({ campaign, onClose, onDataImported }) {
         </p>
       )}
       <ImportPanel campaignId={campaign.id} isActive={campaign.isActive} hasAnyRows={hasAnyRows} onImported={handleImported} />
+      {/* 2 bảng Chỉ tiêu (Mã hàng + Giá/Scheme KM) gói trong <details> thu
+          gọn mặc định (theo yêu cầu người dùng — "nếu cần 2 chỉ tiêu ấy thì
+          làm chỉ tiêu gần nhau giống cái MTD doanh thu kế hoạch ấy, và cũng
+          làm cái nút thu gọn như vậy nhé") — mirror ĐÚNG mẫu
+          MtdKeHoachChiTieuPage.jsx/SalesTargetsPage.jsx (asSection): bấm
+          đúng 1 lần vào tiêu đề <h3> là ẩn/hiện toàn bộ bảng + nút Xoá hàng
+          loạt của đúng phần đó — giảm hẳn độ dài trang khi danh sách mã
+          hàng/dòng giá nhiều, 2 bảng vẫn đứng NGAY CẠNH NHAU (không phải
+          chuyển trang/menu khác như trước bản 12.67 gộp B2B/MTD). */}
       <div style={{ marginTop: 24, borderTop: '1px solid #ddd', paddingTop: 16 }}>
-        <TargetsPanel campaignId={campaign.id} isActive={campaign.isActive} reloadKey={reloadKey} onDataChanged={onDataImported} />
+        <details>
+          <summary><TargetsPanelTitle /></summary>
+          <TargetsPanel campaignId={campaign.id} isActive={campaign.isActive} reloadKey={reloadKey} onDataChanged={onDataImported} />
+        </details>
       </div>
       <div style={{ marginTop: 24, borderTop: '1px solid #ddd', paddingTop: 16 }}>
-        <PricingPanel campaignId={campaign.id} isActive={campaign.isActive} reloadKey={reloadKey} onDataChanged={onDataImported} />
+        <details>
+          <summary><PricingPanelTitle /></summary>
+          <PricingPanel campaignId={campaign.id} isActive={campaign.isActive} reloadKey={reloadKey} onDataChanged={onDataImported} />
+        </details>
       </div>
     </div>
   );
+}
+
+// TargetsPanelTitle/PricingPanelTitle — tách riêng <h3> khỏi
+// TargetsPanel()/PricingPanel() (dưới đây) để đặt ĐÚNG bên trong
+// <summary> — <summary> không được chứa <div>/block phức tạp, chỉ nên
+// bọc inline/heading; nội dung bảng + nút Xoá hàng loạt vẫn nằm NGUYÊN
+// trong TargetsPanel()/PricingPanel() như cũ, chỉ bỏ <h3> ra ngoài.
+function TargetsPanelTitle() {
+  return <h3 style={{ display: 'inline' }}>1. Chỉ tiêu Mã hàng (sheet "Ma hang")</h3>;
+}
+function PricingPanelTitle() {
+  return <h3 style={{ display: 'inline' }}>2. Giá/Scheme KM (sheet "Chi tiet sieu thi")</h3>;
 }
 
 // ImportPanel (bản mới, theo yêu cầu người dùng — "gộp 2 file mẫu thành 1
@@ -425,7 +452,6 @@ function TargetsPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
 
   return (
     <div>
-      <h3>1. Chỉ tiêu Mã hàng (sheet "Ma hang")</h3>
       {error && <div className="form-error"><p>{error}</p></div>}
       <DataTable
         columns={[
@@ -516,7 +542,6 @@ function PricingPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
 
   return (
     <div>
-      <h3>2. Giá/Scheme KM (sheet "Chi tiet sieu thi")</h3>
       {error && <div className="form-error"><p>{error}</p></div>}
       <DataTable
         columns={[

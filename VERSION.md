@@ -52,6 +52,34 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.86 — Forecast Post: thu gọn 2 bảng Chỉ tiêu ở etl-admin + dọn lại tài liệu nghiệp vụ
+
+**Theo yêu cầu người dùng** — 2 phần việc:
+
+1. **etl-admin → "Chiến dịch Forecast Post"**: gói 2 bảng "1. Chỉ tiêu Mã
+   hàng (sheet 'Ma hang')" và "2. Giá/Scheme KM (sheet 'Chi tiet sieu
+   thi')" vào `<details>` thu gọn mặc định — mirror ĐÚNG cơ chế đã dùng ở
+   trang "Chỉ tiêu Doanh thu MTD theo kế hoạch" gộp B2B trong lẻ (bản
+   12.67/12.73): bấm vào tiêu đề là ẩn/hiện toàn bộ bảng + nút "Xoá hàng
+   loạt" của đúng phần đó, giảm hẳn độ dài trang khi danh sách mã hàng/
+   dòng giá nhiều. 2 bảng vẫn đứng NGAY CẠNH NHAU trên CÙNG 1 trang (chỉ
+   thêm thu gọn, không đổi vị trí/chuyển trang).
+2. **`bc-forecast-post.md`** — chuyển toàn bộ phần GIẢI THÍCH CÔNG THỨC
+   bằng lời (TB 15 ngày/TB 15 ngày cao nhất, và 3 cột Tồn kho ngày TODAY/
+   Sản lượng bán đến ngày KM/Số lượng dự kiến đặt hàng — trước đây nằm
+   trong mục 2 "Nguồn dữ liệu", lẫn với tên bảng/hàm kỹ thuật) sang 2 mục
+   con MỚI 1.1/1.2 ngay trong mục 1 "Báo cáo này làm gì" — đúng tinh thần
+   mục đầu file CLAUDE.md ("Báo cáo này làm gì — nghiệp vụ, công thức
+   tính nếu có điểm dễ hiểu nhầm" phải ở mục 1, không chôn trong mục kỹ
+   thuật) — để người đọc không rành code vẫn hiểu được TỪNG số liệu lấy
+   từ đâu/tính ra sao, không cần đọc tên hàm/domain. Mục 2 giờ chỉ còn
+   liệt kê tên hàm/bảng/domain kỹ thuật, trỏ ngược lại mục 1.1/1.2 cho
+   phần công thức.
+
+Không đổi schema CSDL, không đổi logic tính toán — chỉ đổi giao diện
+etl-admin (thu gọn) + sắp xếp lại tài liệu (không đổi nội dung công
+thức, chỉ đổi VỊ TRÍ + diễn đạt dễ hiểu hơn).
+
 ## 12.85 — Forecast Post: đổi "Chỉ tiêu" sang Giá/KM/Scheme theo mã hàng + 3 cột Tồn kho/Đặt hàng
 
 **Theo yêu cầu người dùng** — mẫu file "Demo-Forecast-Post-2-sheet" gửi

@@ -5,7 +5,7 @@
 Báo cáo lập kế hoạch cho 1 "kỳ" bán hàng khuyến mãi (chiến dịch, vd "HOT KỲ
 2" 15-31/12) — giúp đội ngành hàng/mua hàng chuẩn bị số lượng/giá/scheme
 TRƯỚC khi chiến dịch chạy thật, đối chiếu với số liệu bán hàng LỊCH SỬ
-(thống kê TB 15 ngày — xem công thức mục 2) để ước lượng hợp lý. Gồm 2
+(thống kê TB 15 ngày — xem công thức mục 1.1) để ước lượng hợp lý. Gồm 2
 sheet:
 
 - **"Ma hang"** — cấp MÃ HÀNG (toàn hệ thống hoặc theo phạm vi siêu thị đã
@@ -15,21 +15,21 @@ sheet:
   15 ngày/TB 15 ngày cao nhất tự tính ở bản 12.77), đối chiếu với SL/
   Doanh số/Lợi nhuận THỰC TẾ của **"TB 15 ngày"** (trung bình thường) VÀ
   **"TB 15 ngày cao nhất"** (mốc "đỉnh điểm" từng đạt được) — MỖI cột thống
-  kê đều có đủ 3 cột con SL bán/Doanh số/Lợi nhuận (xem công thức ở mục 2).
+  kê đều có đủ 3 cột con SL bán/Doanh số/Lợi nhuận (xem công thức ở mục 1.1).
 - **"Chi tiết theo siêu thị"** — cấp MÃ ĐIỂM + MÃ HÀNG — Giá bán/Giá KM/
   Scheme KM/Mã hàng tặng kèm (nhập tay, TRƯỚC khi IT cài khuyến mãi thật
   lên DSMART16 — **ĐỘC LẬP** với bộ Giá/Scheme ở sheet "Ma hang" bên trên,
   không tự đồng bộ 2 chiều), đối chiếu với CÙNG 2 cột thống kê **"TB 15
   ngày"**/**"TB 15 ngày cao nhất"** như sheet "Ma hang" — nhưng MỖI cột
   chỉ có 2 cột con SL bán/Doanh số (sheet này không có khái niệm Lợi
-  nhuận). Thêm 3 cột cuối (bản 12.85) — xem công thức đầy đủ ở mục 2:
+  nhuận). Thêm 3 cột cuối (bản 12.85) — xem công thức đầy đủ ở mục 1.2:
   **"Tồn kho ngày TODAY"**, **"Sản lượng bán đến ngày khuyến mại"**,
   **"Số lượng dự kiến phải đặt hàng trước ngày khuyến mại"**.
 
 **Bộ lọc "Ngày lấy báo cáo" (bỏ trống = hôm nay)** — báo cáo này KHÔNG có bộ
 lọc dải ngày/tháng như các báo cáo khác (đặc thù lập kế hoạch) — CHỈ 1 ô
 chọn NGÀY DUY NHẤT, mặc định hôm nay. CẢ 2 cột TB 15 ngày/TB 15 ngày cao
-nhất (ở CẢ 2 sheet) đều tính LÙI từ ĐÚNG ngày này (xem công thức mục 2) —
+nhất (ở CẢ 2 sheet) đều tính LÙI từ ĐÚNG ngày này (xem công thức mục 1.1) —
 chọn 1 ngày quá khứ để xem lại báo cáo đã trông như nào vào đúng thời điểm
 đó.
 
@@ -59,7 +59,64 @@ theo siêu thị" cho khớp với "TB 15 ngày" đã có. Từ bản này, **KH
 bước loại trừ "ngày đang có KM khác" ở bất kỳ đâu trong báo cáo** (domain
 `khuyenmai_sku_diem` không còn được Forecast Post đọc tới) — cả 2 công
 thức thống kê đều tính trên TOÀN BỘ 365 ngày, không phân biệt ngày đó có
-đang chạy KM khác hay không (xem lý do ở mục 2).
+đang chạy KM khác hay không.
+
+### 1.1. Công thức "TB 15 ngày" / "TB 15 ngày cao nhất" — áp dụng CẢ 2 sheet
+
+Cả 2 công thức đều lùi 365 ngày từ "Ngày lấy báo cáo" (mục trên), KHÔNG
+loại trừ ngày đang có KM khác (xem lý do ở mục 1 phía trên):
+
+- **"TB 15 ngày"** (cột "SL bán"/"Doanh số"/"Lợi nhuận" ở cả 2 sheet) —
+  nói đơn giản: lấy TỔNG số lượng/doanh số/lợi nhuận bán được trong 365
+  ngày gần nhất, CHIA cho 365 rồi NHÂN với 15 — ra mức bán trung bình quy
+  đổi về "1 đợt 15 ngày điển hình". Luôn chia cho **đúng 365** (không phải
+  số ngày thực sự có bán) — mã hàng mới bán vài tháng gần đây sẽ tự nhiên
+  ra số THẤP hơn mã bán quanh năm (coi như "pha loãng" đều cho cả năm,
+  không phải lỗi).
+- **"TB 15 ngày cao nhất"** (cùng tên cột, cùng vị trí) — nói đơn giản:
+  trong 365 ngày đó, tìm ra đúng 15 NGÀY (không cần liền nhau) có DOANH SỐ
+  CAO NHẤT, rồi lấy trung bình số lượng/doanh số/lợi nhuận của ĐÚNG 15
+  ngày đó (không phải chọn riêng ngày cao nhất cho từng chỉ số) — hiểu là
+  "nếu bán được như những ngày BÁN TỐT NHẤT từng có, thì trung bình mỗi
+  ngày sẽ là bao nhiêu".
+- Mã hàng CHƯA TỪNG bán gì trong 365 ngày lùi từ "Ngày lấy báo cáo" → cả 2
+  cột đều hiện **"—"** (không phải `0`) — khác hẳn trường hợp "chưa ai
+  nhập Chỉ tiêu" (cũng hiện "—" nhưng do lý do khác, xem đoạn trên).
+
+### 1.2. 3 cột "Tồn kho ngày TODAY" / "Sản lượng bán đến ngày khuyến mại" / "Số lượng dự kiến phải đặt hàng" — sheet "Chi tiết theo siêu thị"
+
+Mục đích: giúp ngành hàng biết TRƯỚC ngày khuyến mại bắt đầu, cần đặt
+thêm BAO NHIÊU hàng nữa để đủ bán hết đợt KM mà không thiếu/thừa quá
+nhiều. "Ngày khuyến mại" ở đây LUÔN LUÔN là **Ngày bắt đầu** đã khai khi
+tạo chiến dịch (etl-admin → "Chiến dịch Forecast Post").
+
+- **"Tồn kho ngày TODAY"** — số lượng tồn kho GẦN NHẤT tính đến LÚC CHẠY
+  báo cáo (không phải tồn hôm qua), cộng dồn mọi mã kho hiện tại thuộc
+  đúng siêu thị của dòng đó; dòng "Mã ST = All" (giá/scheme áp dụng chung
+  toàn chuỗi) → cộng dồn tồn kho của CẢ CHUỖI.
+- **"Sản lượng bán đến ngày khuyến mại"** — ước tính sẽ bán tự nhiên được
+  bao nhiêu TỪ HÔM NAY cho tới đúng Ngày bắt đầu KM, nếu cứ bán đều như
+  mức "TB 15 ngày" ở trên. Công thức: lấy "TB 15 ngày" (vốn là TỔNG của
+  15 ngày) chia cho 15 để ra mức bán TRUNG BÌNH 1 NGÀY, rồi NHÂN với số
+  ngày còn lại từ hôm nay tới Ngày bắt đầu KM. Nếu Ngày bắt đầu KM đã qua
+  rồi (còn 0 ngày hoặc âm) → ra `0`. Mã hàng chưa có lịch sử bán (TB 15
+  ngày = "—") → cột này hiện **`0`** (không phải "—"), vì không có mức
+  bán tự nhiên nào để ước tính trước khi KM bắt đầu.
+- **"Số lượng dự kiến phải đặt hàng trước ngày khuyến mại"** — công thức:
+  `TB 15 ngày cao nhất − (Tồn kho ngày TODAY − Sản lượng bán đến ngày
+  KM)`, nếu ra số ÂM thì hiện `0` (nghĩa là tồn kho hiện tại đã đủ, không
+  cần đặt thêm). Nói cách khác: đủ hàng bán hết công suất ("TB 15 ngày cao
+  nhất") ngay tại thời điểm KM bắt đầu, sau khi trừ đi phần tồn kho còn
+  lại lúc đó.
+  - **Trường hợp đặc biệt — mã hàng CHƯA CÓ lịch sử bán** (hàng mới, "TB
+    15 ngày cao nhất" = "—"): không thể lấy "—" nhân lên được, nên hệ
+    thống tạm dùng **trung bình "TB 15 ngày cao nhất" của CÁC MÃ HÀNG
+    KHÁC đã có lịch sử, trong CÙNG lượt chạy báo cáo này**, rồi NHÂN lên
+    **×1.5** làm mức nền tạm thời (giả định hàng mới có thể bán tốt hơn
+    mức trung bình chung của đợt KM, tránh báo cáo luôn gợi ý "0, không
+    cần đặt" cho hàng hoàn toàn mới — vô lý nếu tồn kho đang trống sạch).
+    Nếu CẢ SHEET không có mã hàng nào từng bán (toàn bộ đều là hàng mới,
+    rất hiếm) → không có gì để lấy trung bình, cột này hiện "—".
 
 ## 2. Nguồn dữ liệu
 
@@ -89,66 +146,30 @@ Dữ liệu Chỉ tiêu (nhập tay) lưu ở 3 bảng MỚI trong `dwh` (xem CR
   `ForecastPostTargets` (2 bảng/2 bộ giá trị riêng, KHÔNG đồng bộ 2
   chiều — admin tự nhập đúng cả 2 nếu cần).
 
-**Công thức "TB 15 ngày"/"TB 15 ngày cao nhất" — XÁC NHẬN CHÍNH XÁC
-14/12/2026, ÁP DỤNG CHO CẢ 2 SHEET từ bản 12.77**. Cả 2 công thức đều lùi
-`AVERAGE_LOOKBACK_DAYS` = 365 ngày từ "Ngày lấy báo cáo" (mục 1) — KHÔNG
-loại trừ "ngày đang có KM khác" (domain đó không còn được đọc tới):
+**Công thức đầy đủ (ý nghĩa nghiệp vụ, bằng lời) của "TB 15 ngày"/"TB 15
+ngày cao nhất" và 3 cột "Tồn kho ngày TODAY"/"Sản lượng bán đến ngày
+khuyến mại"/"Số lượng dự kiến phải đặt hàng" — xem mục 1.1/1.2 phía
+trên.** Phần dưới đây CHỈ liệt kê nguồn/hàm kỹ thuật tương ứng, dùng khi
+sửa code hoặc điều tra lỗi số liệu:
 
-- **"TB 15 ngày"** (cả 2 sheet, cột "SL bán"/"Doanh số"/"Lợi nhuận" ở
-  "Ma hang", "SL bán"/"Doanh số" ở "Chi tiết theo siêu thị") — nguyên văn
-  người dùng: *"từ ngày lấy báo cáo lùi lại 365 ngày, chia trung bình cho
-  365 và nhân với 15"* — tức `(Tổng SL/Doanh số/Lợi nhuận trong 365 ngày
-  lùi) ÷ 365 × 15`. Chia CỐ ĐỊNH cho 365 (KHÔNG phải số ngày thực có bán)
-  — mã hàng mới bán vài tháng gần đây sẽ tự nhiên ra TB thấp hơn (đúng ý
-  "pha loãng" theo cả năm).
-- **"TB 15 ngày cao nhất"** (cả 2 sheet, cùng tên cột như trên) — nguyên
-  văn người dùng: *"lùi từ ngày lấy báo cáo, lấy 365 ngày quá khứ và lấy
-  15 ngày mà ngày bán hàng cao nhất"* — tức: trong 365 ngày đó, chọn ra
-  đúng 15 NGÀY (không cần liên tiếp) có DOANH SỐ CAO NHẤT, rồi lấy trung
-  bình SL/Doanh số/Lợi nhuận CỦA ĐÚNG 15 ngày đó (tổng ÷ 15) — theo yêu
-  cầu người dùng, SL/Lợi nhuận lấy của ĐÚNG 15 ngày đã chọn theo doanh số
-  (KHÔNG chọn top-15 riêng cho từng chỉ số).
-
-Implement ở `topDaysAverage()`/`average15DaysAnnualized()` tại
-`rp-server/lib/forecastPostCore.js` — mỗi hàm nhận 1 tham số
-`isInScope(maDiem)` (hàm kiểm tra) thay vì phạm vi cố định, để dùng CHUNG
-được cho cả Target (sheet "Ma hang") lẫn Pricing (sheet "Chi tiết theo
-siêu thị") — sửa đổi công thức CHỈ cần sửa 2 hàm này (+ hằng số
-`AVERAGE_LOOKBACK_DAYS`/`TOP_DAYS_COUNT`), không ảnh hưởng phần còn lại
-của báo cáo.
-
-**3 cột "Tồn kho ngày TODAY"/"Sản lượng bán đến ngày khuyến mại"/"Số lượng
-dự kiến phải đặt hàng trước ngày khuyến mại"** (sheet "Chi tiết theo siêu
-thị", bản 12.85, theo yêu cầu người dùng — file mẫu
-"Demo-Forecast-Post-2-sheet") — đọc THÊM domain `tonkho_sku` (ĐÃ dùng cho
-`bc-ton-kho-0`/`bc-top-200-sale`), xem `rp-server/lib/forecastPostCore.js`
-(`fetchStockMap()`/`sumStockForPricingRow()`):
-
-- **"Tồn kho ngày TODAY"** — tồn kho GẦN NHẤT tính đến LÚC CHẠY báo cáo
-  (bao gồm cả đồng bộ HÔM NAY nếu đã chạy, KHÁC `bc-ton-kho-0` cố ý lùi 1
-  ngày), cộng dồn MỌI mã kho HIỆN TẠI (`MaStkMoi`) thuộc đúng Mã ST của
-  dòng đó; dòng Mã ST = "All" (giá/scheme giống nhau toàn chuỗi) → cộng
-  dồn tồn kho TOÀN CHUỖI (mọi siêu thị đang hoạt động) — đúng tinh thần
-  "All khớp MỌI siêu thị" đã dùng cho TB 15 ngày.
-- **"Sản lượng bán đến ngày khuyến mại"** — nguyên văn người dùng: *"SL
-  bán tự nhiên mỗi ngày (lấy từ TB 15 ngày) × số ngày còn lại tới ngày
-  khuyến mại"* — "ngày khuyến mại" = **Ngày bắt đầu** của chiến dịch
-  (`dwh.ForecastPostCampaigns.StartDate`); "SL bán tự nhiên mỗi ngày" =
-  `soLuongTB15Ngay ÷ 15` (quy TB15Ngày — vốn là TỔNG 15 ngày — về đúng 1
-  ngày); "số ngày còn lại" = Ngày bắt đầu − "Ngày lấy báo cáo", ĐÃ QUA
-  Ngày bắt đầu (âm) → 0 (không lùi). Mã hàng CHƯA CÓ lịch sử bán (TB 15
-  ngày = "—") → cột này hiện **`0`** (không phải "—") — không có mức bán
-  tự nhiên nào để chiếu trước khi KM bắt đầu, coi như 0 là hợp lý.
-- **"Số lượng dự kiến phải đặt hàng trước ngày khuyến mại"** — nguyên văn
-  người dùng: *"TB15 cao nhất − (Tồn kho TODAY − Sản lượng bán đến ngày
-  KM), tối thiểu 0"*. Mã hàng CHƯA CÓ lịch sử bán (TB 15 ngày cao nhất =
-  "—") → theo yêu cầu người dùng, nhân "TB 15 ngày cao nhất" lên **×1.5**
-  làm nền TẠM trước khi trừ — vì chính giá trị của dòng đó không có gì để
-  nhân lên (1.5 × "không tồn tại" không ra số có nghĩa), nền TẠM này lấy
-  từ **TRUNG BÌNH "TB 15 ngày cao nhất" của CÁC MÃ HÀNG KHÁC CÓ lịch sử
-  trong CÙNG lượt chạy báo cáo** (xem `resolveOrderBaseline()`) rồi mới
-  nhân ×1.5 — KHÔNG mã hàng nào trong CẢ sheet có lịch sử (hiếm, cả chiến
-  dịch toàn hàng mới) → vẫn hiện "—" (không có cách nào ước lượng).
+- "TB 15 ngày"/"TB 15 ngày cao nhất" (mục 1.1) — implement ở
+  `topDaysAverage()`/`average15DaysAnnualized()` tại
+  `rp-server/lib/forecastPostCore.js`, hằng số `AVERAGE_LOOKBACK_DAYS` (=
+  365)/`TOP_DAYS_COUNT` (= 15) cùng file. Mỗi hàm nhận 1 tham số
+  `isInScope(maDiem)` (hàm kiểm tra) thay vì phạm vi cố định, để dùng
+  CHUNG được cho cả Target (sheet "Ma hang") lẫn Pricing (sheet "Chi tiết
+  theo siêu thị") — sửa công thức chỉ cần sửa 2 hàm này.
+- "Tồn kho ngày TODAY"/"Sản lượng bán đến ngày khuyến mại"/"Số lượng dự
+  kiến phải đặt hàng" (mục 1.2, bản 12.85) — đọc THÊM domain `tonkho_sku`
+  (ĐÃ dùng cho `bc-ton-kho-0`/`bc-top-200-sale`), implement ở
+  `rp-server/lib/forecastPostCore.js`:
+  `fetchStockMap()`/`sumStockForPricingRow()` (Tồn kho TODAY — JOIN theo
+  `MaChiNhanh`/`MaHangHienThi` của domain `tonkho_sku`, KHÔNG phải
+  `StkId`/`MaHang` — domain này không có 2 cột đó trong Dimensions),
+  `computeSanLuongBanDenNgayKM()` (Sản lượng bán đến ngày KM),
+  `resolveOrderBaseline()` + `computeSoLuongDuKienDatHang()` (nền ×1.5 +
+  Số lượng dự kiến đặt hàng). "Ngày khuyến mại" đọc từ
+  `dwh.ForecastPostCampaigns.StartDate`.
 
 **Hạn chế đã biết — cột "ĐVT" ở sheet "Chi tiết theo siêu thị"**: KHÔNG có
 domain nào trong hệ thống hiện phơi sẵn đơn vị tính (Gói/Khay/Thùng...)
@@ -212,10 +233,10 @@ kiểu cột cũ, an toàn với dữ liệu đã nhập):
    cột TB 15 ngày/TB 15 ngày cao nhất, và 3 cột cuối "Tồn kho ngày TODAY"/
    "Sản lượng bán đến ngày khuyến mại"/"Số lượng dự kiến phải đặt hàng
    trước ngày khuyến mại" — đối chiếu 1-2 dòng với `tonkho_sku`/tính tay
-   theo đúng công thức ở mục 2.
+   theo đúng công thức ở mục 1.2.
 3. Thử đổi ô "Ngày lấy báo cáo" sang 1 ngày QUÁ KHỨ khác — CẢ 4 nhóm cột
    TB 15 ngày/TB 15 ngày cao nhất (2 nhóm/sheet) ở CẢ 2 sheet phải đổi
-   theo đúng ngày mới chọn (đều lùi từ ĐÚNG ngày này — xem mục 1/2); "Sản
+   theo đúng ngày mới chọn (đều lùi từ ĐÚNG ngày này — xem mục 1.1); "Sản
    lượng bán đến ngày KM"/"Số lượng dự kiến đặt hàng" cũng đổi theo (số
    ngày còn lại tới Ngày bắt đầu chiến dịch thay đổi).
 4. Tiêu đề báo cáo (web/Excel/PDF) phải hiện tên chiến dịch + đúng khoảng
