@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.91 — Top 200 Sale: loại hẳn "Kho" khỏi cột siêu thị + xếp hạng
+
+**Bối cảnh**: xem VERSION.md mục 12.91. KHÔNG đổi schema CSDL, KHÔNG đổi
+DefinitionJson — chỉ đổi code `rp-server/lib/top200SaleRunner.js`.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: mở "Báo cáo Top 200 sale" — đếm số cột siêu thị
+= đúng 34 (KHÔNG còn cột "Kho Trung tâm BRG"/"BRG Retail Center").
+
+---
+
 ## 12.90 — Gộp Lọc + Xuất file + thêm bộ đếm giây lúc chạy báo cáo
 
 **Bối cảnh**: xem VERSION.md mục 12.90. KHÔNG đổi schema CSDL, KHÔNG đổi

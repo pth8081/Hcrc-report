@@ -52,6 +52,35 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.91 — Top 200 Sale: loại hẳn "Kho" khỏi cột siêu thị + xếp hạng
+
+**Theo yêu cầu người dùng** (15/12/2026, sau khi xem danh sách mã Điểm
+đang hoạt động — "siêu thị chỉ có 34 thôi bạn, stk chỉ ra là mart, mini
+mart, kho. Nên chỉ tính mart và mini mart") — trong 36 mã Điểm
+`IsActive=1` ở `etl.DiemStkMapping`, có đúng 2 mã thực chất là **Kho**
+(nơi trung chuyển hàng hoá nội bộ, không phải điểm bán lẻ): "Kho Trung
+tâm BRG" (007), "BRG Retail Center" (400) — đã khai sẵn cột
+`LoaiChuoi = 'KHO'` (xác nhận qua SQL thật, 36/36 dòng đều có giá trị
+MART/MINIMART/KHO, không dòng nào thiếu).
+
+Báo cáo "Top 200 sale" (bản 12.80-12.88) trước đây tính CẢ 2 mã Kho này
+như siêu thị bình thường — có cột riêng trên bảng, và nếu Kho có dòng
+doanh thu/SL nào (ghi nhận dưới mã kho của nó) thì vẫn được cộng vào
+tổng xếp hạng Top 200 lẫn phép đếm "số siêu thị có bán" — sai bản chất
+(Kho không bán cho khách).
+
+**Sửa (`rp-server/lib/top200SaleRunner.js:buildActiveStores()`)**: loại
+hẳn mã Điểm có `LoaiChuoi='KHO'` (so sánh không phân biệt hoa/thường,
+đúng quy ước đã dùng ở `khachHangTuanRunner.js`/`kinhDoanhTuanRunner.js`)
+ngay từ bước dựng danh sách siêu thị — STK_ID của Kho vì vậy KHÔNG còn
+khớp được trong bước quy đổi STK_ID→Mã Điểm, nên dòng doanh thu/SL dưới
+mã kho của Kho (nếu có) tự động bị loại khỏi CẢ cột hiển thị LẪN tổng
+xếp hạng/số siêu thị có bán, không chỉ ẩn cột. Báo cáo giờ còn đúng 34
+cột siêu thị (Mart/Minimart).
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi DefinitionJson** — chỉ đổi code
+`rp-server/lib/top200SaleRunner.js`.
+
 ## 12.90 — Gộp Lọc + Xuất file + thêm bộ đếm giây lúc chạy báo cáo (trang Báo cáo, rp-user)
 
 **Theo yêu cầu người dùng** (sau khi gặp trực tiếp báo cáo Forecast Post
