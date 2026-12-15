@@ -52,6 +52,68 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.92 — Forecast Post: sửa lỗi NULL đè dữ liệu + thêm "Mã ST loại trừ" | Top 200 Sale: nút xuất gộp sheet | Form báo cáo: thiếu menu MKT
+
+**Theo yêu cầu người dùng + lỗi thật phát hiện trên production (15/12/2026).**
+
+### 1. Forecast Post — sửa lỗi thật: thiếu header → ghi NULL đè dữ liệu đã nhập
+
+Admin báo "đã nhập đầy đủ Chỉ tiêu nhưng báo cáo vẫn trống" — tra ra: file
+Excel đã nhập thiếu hẳn 1 vài cột trong dòng tiêu đề (vd dùng lại file mẫu
+CŨ trước bản 12.85), khiến `parseTargetSheet()`/`parsePricingSheet()`
+(`etl/lib/forecastPostImport.js`) coi "thiếu cột" giống hệt "mọi dòng để
+trống đúng ô đó" — ghi `NULL` đè lên dữ liệu ĐÃ CÓ qua nhánh UPDATE của
+MERGE, mà "Nhập dữ liệu" vẫn báo thành công bình thường. Đã thêm kiểm tra
+chặn cứng: thiếu HẲN 1 cột không bắt buộc (Giá bán/Giá KM/Scheme KM/Mã
+hàng tặng kèm/HOT/Đơn vị sản phẩm ở sheet "Ma hang"; tương tự ở "Chi tiet
+sieu thi") giờ báo lỗi rõ ràng, không cho nhập, thay vì âm thầm xoá dữ
+liệu cũ.
+
+### 2. Forecast Post — thêm "Mã ST loại trừ" cho sheet "Chi tiet sieu thi"
+
+Theo yêu cầu người dùng: "áp dụng 32 siêu thị thì không thể ghi 32 điểm
+nữa, chỉ ghi All là loại trừ vài siêu thị thôi". Thêm cột "Mã ST loại trừ"
+(cột mới `dwh.ForecastPostPricing.MaDiemLoaiTru`) — CHỈ có tác dụng khi
+"Mã ST"="All": áp dụng giá/scheme cho TẤT CẢ siêu thị TRỪ các Mã Điểm đã
+liệt kê (mirror ĐÚNG cơ chế "Mã điểm áp dụng"="All" + "Mã điểm loại trừ"
+đã có ở sheet "Ma hang"). Cột "Siêu thị" hiển thị rõ "Tất cả siêu thị
+(trừ ...)" khi có khai loại trừ.
+
+### 3. Top 200 Sale — thiếu nút "Xuất Excel/PDF gộp tất cả sheet"
+
+Backend đã hỗ trợ xuất gộp 2 sheet cho Top 200 Sale từ bản 12.80
+(`MULTI_SHEET_SOURCE_TYPES.top200Sale`), nhưng `rp-user/src/modules/
+reports/ReportsPage.jsx:MULTI_SHEET_EXPORT_REPORT_IDS` quên thêm
+`'bc-top-200-sale'` — ĐÚNG LẶP LẠI lỗi đã gặp với Forecast Post ở bản
+12.73 — nên nút chưa từng hiện, chỉ có 2 nút "Xuất Excel"/"Xuất PDF" đơn
+(xuất đúng 1 sheet đang chọn, không gộp được cả 2). Đã rà soát lại toàn
+bộ 5 báo cáo nhiều sheet hiện có — chỉ thiếu đúng Top 200 Sale, không còn
+chỗ nào khác bị sót.
+
+### 4. Form "Biểu mẫu báo cáo" (rp-user, Hệ thống) — thiếu menu "Báo cáo MKT"
+
+`rp-user/src/modules/system/report-catalog/ReportCatalogPanel.jsx:
+REPORT_MENU_CODES` thiếu `'reports-adhoc'` ("Báo cáo MKT", xem seed
+Forecast Post/Báo cáo thẻ khách hàng) — admin KHÔNG THỂ chuyển bất kỳ báo
+cáo nào sang tab "Báo cáo MKT" qua form này (dropdown "Menu" chỉ liệt kê
+đúng 3 menu cũ: Kinh doanh/Vận hành/Mua hàng). Đã thêm.
+
+### LƯU Ý — KHÔNG sửa được bằng code: lỗi timeout SQL thật (90s) ở Top 200 Sale/Forecast Post
+
+Log production cho thấy `ETIMEOUT: Timeout: Request failed to complete in
+90000ms` khi lọc Top 200 Sale/Forecast Post — khác hẳn timeout HTTP (Node/
+Nginx) đã nới 600s từ bản 12.74/12.88, đây là timeout CỦA CHÍNH TRUY VẤN
+SQL (biến môi trường `DWH_REQUEST_TIMEOUT_MS`, đang đặt 90000 trên
+production), cắt truy vấn TRƯỚC KHI chạm timeout HTTP. Đã thử nới riêng
+qua `pool.request({requestTimeout})` nhưng phiên bản thư viện `mssql`
+đang dùng (`11.0.1`, xem `rp-server/package.json`) **KHÔNG hỗ trợ** nới
+timeout theo TỪNG truy vấn — chỉ có đúng 1 mức CHUNG cho CẢ pool DWH, đặt
+lúc khởi động service. **CẦN IT/DBA tự tay nâng biến môi trường
+`DWH_REQUEST_TIMEOUT_MS` trong file `.env` của `rp-server` lên `600000`
+(10 phút, khớp đúng mức đã nới ở tầng HTTP) rồi `pm2 restart
+hcrc-rp-server`** — KHÔNG có cách sửa trong code ở phiên bản thư viện
+hiện tại.
+
 ## 12.91 — Top 200 Sale: loại hẳn "Kho" khỏi cột siêu thị + xếp hạng
 
 **Theo yêu cầu người dùng** (15/12/2026, sau khi xem danh sách mã Điểm

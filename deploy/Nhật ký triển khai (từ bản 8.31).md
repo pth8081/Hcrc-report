@@ -14,6 +14,53 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.92 — Forecast Post: sửa lỗi NULL đè dữ liệu + "Mã ST loại trừ" | Top 200 Sale: nút xuất gộp sheet | Form báo cáo: thiếu menu MKT
+
+**Bối cảnh**: xem VERSION.md mục 12.92. **CÓ đổi schema CSDL** (thêm cột
+`dwh.ForecastPostPricing.MaDiemLoaiTru`) — **PHẢI chạy TRƯỚC `git
+pull`/restart**.
+
+**Các bước**:
+1. Chạy LẠI `dwh/schema.sql` trên CSDL `HCRC_DWH` — tự thêm cột
+   `MaDiemLoaiTru` vào `dwh.ForecastPostPricing` (an toàn, không xoá/đổi
+   kiểu cột cũ, không ảnh hưởng dữ liệu đã nhập).
+2. `git pull origin main`.
+3. `pm2 restart hcrc-etl` (route admin `forecastPostCampaigns.js` đổi) +
+   `pm2 restart hcrc-rp-server` (`forecastPostCore.js`/`forecastPostRunner.js`
+   đổi).
+4. Build lại `etl-admin` (`cd etl-admin && npm run build`) — trang "Chiến
+   dịch Forecast Post" đổi cột hiển thị Pricing + kiểm tra header chặt
+   hơn khi nhập.
+5. Build lại `rp-user` (`cd rp-user && npm run build`) — nút "Xuất Excel/
+   PDF gộp tất cả sheet" ở Top 200 Sale + menu "Báo cáo MKT" ở form "Biểu
+   mẫu báo cáo" (Hệ thống → Biểu mẫu báo cáo).
+
+**QUAN TRỌNG — KHÔNG có trong bước deploy code, cần IT/DBA tự tay làm
+RIÊNG (xem "LƯU Ý" ở VERSION.md mục 12.92)**: nâng biến môi trường
+`DWH_REQUEST_TIMEOUT_MS` trong file `.env` của `rp-server` từ `90000` lên
+`600000`, rồi `pm2 restart hcrc-rp-server` — đây là nguyên nhân THẬT của
+lỗi "Failed to fetch"/ETIMEOUT khi lọc Top 200 Sale/Forecast Post với
+khoảng ngày rộng, KHÔNG sửa được bằng code ở phiên bản thư viện `mssql`
+hiện tại (xem giải thích đầy đủ ở VERSION.md).
+
+**Nếu chiến dịch Forecast Post nào từng dính lỗi "thiếu header"** (nhập
+nhầm file mẫu cũ khiến Giá/Scheme/HOT của Targets bị xoá về trống) —
+admin cần vào lại "Chiến dịch Forecast Post", tải file hiện tại (nút
+"Xuất Excel"), kiểm tra đủ cột, điền lại rồi nhập lại.
+
+**Kiểm tra sau khi deploy xong**:
+- Nhập thử 1 file Forecast Post thiếu 1 cột Chỉ tiêu bất kỳ → hệ thống
+  báo lỗi rõ ràng ngay, KHÔNG cho nhập (trước đây nhập "thành công" âm
+  thầm xoá dữ liệu cũ).
+- Sheet "Chi tiet sieu thi" nhập 1 dòng Mã ST="All" + Mã ST loại trừ="1
+  vài điểm" → báo cáo Forecast Post hiện đúng "Tất cả siêu thị (trừ ...)".
+- Báo cáo Top 200 Sale → thấy đủ 4 nút: "Xuất Excel"/"Xuất PDF"/"Xuất
+  Excel gộp tất cả sheet"/"Xuất PDF gộp tất cả sheet".
+- Hệ thống → Biểu mẫu báo cáo → sửa 1 báo cáo bất kỳ → ô "Menu" thấy đủ 4
+  lựa chọn (Kinh doanh/Vận hành/Mua hàng/MKT).
+
+---
+
 ## 12.91 — Top 200 Sale: loại hẳn "Kho" khỏi cột siêu thị + xếp hạng
 
 **Bối cảnh**: xem VERSION.md mục 12.91. KHÔNG đổi schema CSDL, KHÔNG đổi
