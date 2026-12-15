@@ -14,6 +14,25 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.90 — Gộp Lọc + Xuất file + thêm bộ đếm giây lúc chạy báo cáo
+
+**Bối cảnh**: xem VERSION.md mục 12.90. KHÔNG đổi schema CSDL, KHÔNG đổi
+code backend (`rp-server`) — chỉ đổi code frontend `rp-user`.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `cd rp-user && npm run build`.
+3. KHÔNG cần restart service nào (file tĩnh, phục vụ qua Nginx —
+   `pm2 restart` chỉ cần cho `rp-server`/`etl`, không áp dụng ở bản này).
+
+**Kiểm tra sau deploy**: mở bất kỳ báo cáo nào trên web (vd "Báo cáo
+Forecast Post") — PHẢI thấy nút "Xuất Excel"/"Xuất PDF" hiện NGAY, không
+cần bấm "Lọc" trước; bấm "Lọc" hoặc "Xuất" ở báo cáo chạy chậm (Forecast
+Post/Top 200 Sale) — PHẢI thấy vòng xoay + số giây tăng dần cạnh chữ
+"Đang lọc.../Đang xuất...".
+
+---
+
 ## 12.89 — Sửa lỗi THẬT trên production: trùng lặp dữ liệu điểm khách hàng đẩy sang đối tác (Loyalty_SYNC)
 
 **Bối cảnh**: xem VERSION.md mục 12.89. KHÔNG đổi schema CSDL — chỉ đổi

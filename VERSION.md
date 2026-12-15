@@ -52,6 +52,35 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.90 — Gộp Lọc + Xuất file + thêm bộ đếm giây lúc chạy báo cáo (trang Báo cáo, rp-user)
+
+**Theo yêu cầu người dùng** (sau khi gặp trực tiếp báo cáo Forecast Post
+chạy rất lâu, chỉ thấy chữ "Đang lọc..."/"Đang tải..." tĩnh, không biết
+hệ thống còn đang xử lý hay đã treo) — 2 cải thiện áp dụng cho TOÀN BỘ
+trang "Báo cáo" (không riêng 1 báo cáo nào):
+
+1. **Bộ đếm giây lúc chạy báo cáo** — mọi nút gọi api lâu (Lọc/Xuất
+   Excel/Xuất PDF/Xuất Excel theo tháng/Xuất Excel-PDF gộp tất cả sheet)
+   giờ hiện 1 vòng xoay nhỏ + số giây đã trôi qua (vd "Đang lọc... 12s",
+   quá 60s hiện "1p05s") — thay chữ tĩnh cũ, giúp người dùng biết chắc hệ
+   thống vẫn đang xử lý. Hạ tầng dùng chung mới —
+   `rp-user/src/lib/useElapsedSeconds.js` (hook `useElapsedSeconds`/hàm
+   `formatElapsedSuffix`) + CSS `.btn-spinner` (`rp-user/src/styles.css`).
+2. **Gộp hiện Lọc + Xuất file cùng lúc** — TRƯỚC ĐÂY nút "Xuất Excel/PDF"
+   chỉ hiện ra SAU KHI đã bấm "Lọc" xong (chờ có `result`), bắt người
+   dùng đợi 2 LẦN cho CÙNG 1 lượt xem (1 lần "Lọc" để xem bảng trên web +
+   1 lần "Xuất" chạy LẠI y hệt truy vấn phía server) — với báo cáo nặng
+   (Forecast Post/Top 200 Sale) mỗi lần đợi có thể cả phút, tổng cộng mất
+   gấp đôi thời gian nếu chỉ cần lấy file, không cần xem trên web trước.
+   Nay nút Xuất hiện NGAY khi mở báo cáo (dùng đúng bộ lọc đang có trên
+   màn hình), không cần bấm "Lọc" trước — AN TOÀN vì hàm xuất file vốn đã
+   tự gửi thẳng bộ lọc lên server, không phụ thuộc gì vào việc đã "Lọc"
+   trên web hay chưa.
+
+**KHÔNG đổi** cách tính/định dạng Excel/PDF nào — chỉ đổi giao diện
+(`rp-user/src/modules/reports/ReportsPage.jsx`,
+`rp-user/src/components/FilterForm.jsx`).
+
 ## 12.89 — Sửa lỗi THẬT trên production: trùng lặp dữ liệu điểm khách hàng đẩy sang đối tác (Loyalty_SYNC)
 
 **Theo yêu cầu người dùng** (phát hiện qua SQL thật trên bảng
