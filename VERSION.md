@@ -52,6 +52,54 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.97 — Đồng bộ Điểm khách hàng: giới hạn số thẻ/lượt, chuẩn bị backfill an toàn
+
+**Theo yêu cầu người dùng** (15/12/2026) — job "Đồng bộ Điểm khách hàng -
+Push (Loyalty_SYNC)" (bản 12.64) chỉ mới có 131 dòng ở `HCRC_CSPOINT` sau
+nhiều giờ chạy, trong khi `dbo.CRD_INFO` có ~537.000 thẻ — người dùng
+mong đợi hàng chục/trăm nghìn dòng.
+
+**Giải thích (ĐÚNG thiết kế, không phải lỗi)**: job này cố ý INCREMENTAL
+theo watermark `CRD_INFO.LAST_DATE` — seed script ban đầu đặt watermark =
+thời điểm TẠO JOB (không backfill lịch sử cũ), nên CHỈ đẩy khách có PHÁT
+SINH điểm MỚI từ lúc đó tới nay — 131 dòng là ĐÚNG số khách đã có giao
+dịch điểm mới trong khoảng thời gian job đã chạy, không phải toàn bộ
+khách đang có điểm.
+
+**Chuẩn bị backfill TOÀN BỘ lịch sử (đặt lại watermark về EPOCH)** — phát
+hiện 1 rủi ro khi review trước khi đề xuất: `fetchChangedCardIds()`
+TRƯỚC ĐÂY không giới hạn số thẻ/lượt chạy — reset watermark về EPOCH sẽ
+khiến lượt chạy ĐẦU TIÊN cố đẩy GẦN NHƯ TOÀN BỘ ~537.000 thẻ trong 1 lượt
+duy nhất (có thể treo hàng giờ, lỗi giữa chừng thì KHÔNG tiến được gì).
+
+**Đã sửa**: thêm `MAX_CARDS_PER_RUN = 1000` — mỗi lượt chạy (mỗi 2 phút
+theo lịch có sẵn) chỉ lấy tối đa 1000 thẻ CŨ NHẤT (LAST_DATE tăng dần),
+watermark tự tiến dần đều qua nhiều lượt, không cần can thiệp thêm dù
+backfill toàn bộ lịch sử. Đã xử lý kỹ trường hợp NHIỀU THẺ TRÙNG ĐÚNG 1
+mốc `LAST_DATE` rơi đúng ranh giới lô (dễ xảy ra với dữ liệu lịch sử cũ,
+vd nạp hàng loạt cùng lúc) — nếu không xử lý đúng, phần thẻ trùng mốc ở
+cuối lô sẽ bị bỏ sót VĨNH VIỄN ở lượt sau (watermark dùng `>` sẽ loại
+chúng mãi mãi) — đã thêm bước lấy ĐỦ TOÀN BỘ nhóm trùng mốc trước khi
+tiến watermark qua mốc đó, không giới hạn số lượng trong nhóm.
+
+**Để bắt đầu backfill** (sau khi deploy bản này): chạy SQL dưới đây trên
+CSDL HCRC_ETL để đặt lại watermark của job về EPOCH, job sẽ tự chạy dần
+theo lịch có sẵn:
+```sql
+UPDATE etl.SyncState
+SET LastSyncedAt = '1970-01-01'
+WHERE SyncJobId = (SELECT Id FROM etl.SyncJobs WHERE Name = N'Đồng bộ Điểm khách hàng - Push (Loyalty_SYNC)');
+```
+Với ~537.000 thẻ ÷ 1000 thẻ/lượt ÷ lịch chạy mỗi 2 phút — ước lượng cần
+nhiều giờ (không liên tục, tuỳ số thẻ thực tế thay đổi mỗi lượt) để quét
+hết toàn bộ lịch sử — không cần theo dõi/can thiệp thêm, job tự tiến.
+
+**LƯU Ý**: chưa xác nhận được `CRD_INFO.LAST_DATE` có index hỗ trợ hay
+không (không có quyền truy cập trực tiếp CSDL nguồn để kiểm tra) — nếu
+backfill chạy chậm hơn dự kiến nhiều, kiểm tra/thêm index cột này.
+
+**KHÔNG đổi schema CSDL** — chỉ đổi code `etl/jobs/pushCsPointSync.js`.
+
 ## 12.96 — Top 200 Sale + Forecast Post: sửa lỗi THẬT "Không có dữ liệu" — STK_ID đệm khoảng trắng
 
 **Theo điều tra "Không có dữ liệu" của Top 200 Sale** (15/12/2026) — đã

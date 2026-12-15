@@ -14,6 +14,30 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.97 — Đồng bộ Điểm khách hàng: giới hạn số thẻ/lượt, chuẩn bị backfill an toàn
+
+**Bối cảnh**: xem VERSION.md mục 12.97. KHÔNG đổi schema CSDL — chỉ đổi
+code `etl/jobs/pushCsPointSync.js`.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-etl`.
+3. **CHỈ SAU KHI muốn bắt đầu backfill toàn bộ lịch sử** (không bắt buộc
+   phải làm ngay) — chạy SQL sau trên CSDL HCRC_ETL:
+   ```sql
+   UPDATE etl.SyncState
+   SET LastSyncedAt = '1970-01-01'
+   WHERE SyncJobId = (SELECT Id FROM etl.SyncJobs WHERE Name = N'Đồng bộ Điểm khách hàng - Push (Loyalty_SYNC)');
+   ```
+
+**Kiểm tra sau deploy**: nếu đã chạy bước 3, theo dõi `HCRC_CSPOINT` tăng
+dần đều theo thời gian (không cần tăng ngay lập tức — mỗi lượt cron 2
+phút chỉ thêm tối đa ~1000 khách). Kiểm tra log `pm2 logs hcrc-etl` thấy
+dòng "Đồng bộ Điểm khách hàng - Push (Loyalty_SYNC)" chạy SUCCESS đều đặn,
+không lỗi liên tục.
+
+---
+
 ## 12.96 — Top 200 Sale + Forecast Post: sửa lỗi THẬT "Không có dữ liệu" — STK_ID đệm khoảng trắng
 
 **Bối cảnh**: xem VERSION.md mục 12.96. KHÔNG đổi schema CSDL, KHÔNG cần

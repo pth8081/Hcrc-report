@@ -19,8 +19,12 @@
 // sẽ không khớp TOÀN BỘ ~537.000 thẻ, tránh 1 lượt quá nặng ngay lúc kích
 // hoạt) — nếu sau này cần backfill lại từ đầu, tự tay reset
 // etl.SyncState.LastSyncedAt của job này về EPOCH rồi chạy lại (AN TOÀN
-// làm vậy nhờ cơ chế chia lô ở CHUNK_SIZE bên dưới, dù sẽ chạy nhiều lượt
-// liên tiếp mới quét hết).
+// làm vậy nhờ MAX_CARDS_PER_RUN bên dưới — bản 12.97, SỬA LỖI THẬT phát
+// hiện khi chuẩn bị backfill thật: TRƯỚC ĐÓ fetchChangedCardIds() không
+// giới hạn số thẻ/lượt, lượt ĐẦU TIÊN sau khi reset EPOCH sẽ cố đẩy GẦN
+// NHƯ TOÀN BỘ ~537.000 thẻ trong 1 lượt chạy duy nhất — nay giới hạn cứng
+// mỗi lượt, watermark tự tiến dần, chạy NHIỀU LƯỢT liên tiếp (mỗi 2 phút/
+// lượt theo lịch có sẵn) mới quét hết, không cần can thiệp thêm).
 //
 // GHI ĐÈ ĐÚNG 1 DÒNG/KHÁCH Ở ĐÍCH (xoá dòng cũ theo CUST_ID rồi ghi dòng
 // mới, cả 2 trong CÙNG 1 batch SQL) — theo yêu cầu người dùng ("mình nghĩ
@@ -57,9 +61,25 @@ const { getConnection } = require('../lib/dataSourcePool');
 // CHẮN xảy ra ở lượt chạy nào xử lý hơn ~2100 thẻ/khách cùng lúc (vd mới
 // kích hoạt job, hoặc ETL dừng lâu rồi chạy lại, dồn nhiều thay đổi). Chia
 // nhỏ danh sách thành từng lô ≤ CHUNK_SIZE, chạy TUẦN TỰ từng lô, gộp kết
-// quả lại — AN TOÀN với MỌI kích cỡ danh sách, kể cả quét lại toàn bộ
-// ~537.000 thẻ (chỉ chậm hơn, không còn lỗi).
+// quả lại. Từ khi có MAX_CARDS_PER_RUN bên dưới (bản 12.97), 1 lượt chạy
+// KHÔNG còn xử lý quá ~1000 thẻ nên trên thực tế chỉ cần ĐÚNG 1 lô — vẫn
+// giữ cơ chế chia lô này làm lưới an toàn (vd phần "nhóm trùng mốc" xử lý
+// dư ở fetchChangedCardIds() có thể vượt MAX_CARDS_PER_RUN), không xoá.
 const CHUNK_SIZE = 1800;
+
+// MAX_CARDS_PER_RUN (SỬA LỖI THẬT phát hiện khi chuẩn bị backfill toàn bộ
+// ~537.000 thẻ, 15/12/2026 — TRƯỚC ĐÂY fetchChangedCardIds() không giới
+// hạn số thẻ/lượt chạy: reset watermark về EPOCH để backfill sẽ khiến
+// LƯỢT CHẠY ĐẦU TIÊN cố lấy MỌI thẻ đã đổi kể từ EPOCH (gần như toàn bộ
+// bảng CRD_INFO) rồi đẩy TUẦN TỰ từng khách sang Loyalty_SYNC trong CÙNG 1
+// lượt chạy — có thể treo hàng giờ, và nếu lỗi giữa chừng (mất kết nối
+// Loyalty_SYNC...) thì watermark KHÔNG tiến được chút nào (lượt FAILED),
+// phải chạy lại từ đầu — ngược hẳn tinh thần "chạy nhiều lượt liên tiếp
+// mới quét hết" đã ghi ở đầu file này) — giới hạn CỨNG số thẻ/lượt, LẤY
+// CÁC THẺ CŨ NHẤT (LAST_DATE tăng dần) trước, để watermark luôn tiến dần
+// đều qua nhiều lượt cron (mỗi 2 phút/lượt theo lịch có sẵn), không cần
+// can thiệp thêm dù backfill toàn bộ lịch sử.
+const MAX_CARDS_PER_RUN = 1000;
 
 function chunkArray(arr, size) {
   const chunks = [];
@@ -70,20 +90,63 @@ function chunkArray(arr, size) {
 // fetchChangedCardIds — bước 1: tìm CÁC THẺ vừa có giao dịch điểm mới kể
 // từ lần chạy trước (chỉ để BIẾT THẺ NÀO cần tính lại — KHÔNG dùng số liệu
 // của chính các dòng này, vì 1 thẻ có thể có NHIỀU dòng CRD_INFO theo thời
-// gian, cần CỘNG DỒN lại TOÀN BỘ ở bước 2 mới ra đúng tổng điểm). Đây là 1
-// câu SELECT thường (không dựng danh sách tham số động) nên KHÔNG bị giới
-// hạn 2100 tham số dù trả về rất nhiều dòng.
+// gian, cần CỘNG DỒN lại TOÀN BỘ ở bước 2 mới ra đúng tổng điểm). Giới hạn
+// TOP (MAX_CARDS_PER_RUN) + ORDER BY LAST_DATE ASC (xem chú thích hằng số
+// ở trên) — `maxUpdatedAt` CHỈ tính trên ĐÚNG tập đã lấy (bị giới hạn),
+// KHÔNG tính trên toàn bộ kết quả khớp điều kiện — nếu còn thẻ sót lại,
+// watermark chỉ tiến tới đúng thẻ cũ nhất CÒN CHƯA xử lý, lượt chạy kế
+// tiếp tự nhặt tiếp từ đó, không bỏ sót thẻ nào.
+//
+// XỬ LÝ TRÙNG MỐC LAST_DATE Ở RANH GIỚI LÔ (SỬA LỖI THẬT phát hiện qua
+// review độc lập khi thêm MAX_CARDS_PER_RUN ở trên — ĐÚNG lớp rủi ro đã
+// ghi nhận ở etl/lib/tableSyncEngine.js:extractTable() cho job 'table':
+// "cursor" theo updatedCol dùng `WHERE > watermark` CÓ RỦI RO BỎ SÓT dòng
+// nếu 2+ dòng trùng ĐÚNG 1 mốc LAST_DATE rơi vào 2 lô khác nhau — lô NÀY
+// lấy watermark đúng bằng giá trị đó, lô SAU dùng `LAST_DATE > watermark`
+// sẽ LOẠI LUÔN những dòng còn lại CÙNG mốc đó mãi mãi. Rủi ro này THẬT với
+// backfill (reset watermark về EPOCH) — dữ liệu lịch sử cũ nhiều khả năng
+// có nhiều thẻ cùng 1 mốc LAST_DATE (vd nạp hàng loạt cùng lúc), khác hẳn
+// vận hành thường ngày (LAST_DATE mỗi giao dịch lệch nhau vài trăm ms).
+// Lấy DƯ 1 dòng để dò: nếu dòng dư đó TRÙNG LAST_DATE với dòng cuối lô
+// chính -> dòng dư đó mới chỉ là 1 PHẦN của cả nhóm trùng mốc (nhóm có
+// thể lớn hơn N+1 dòng) — SỬA LỖI THẬT (phát hiện qua review độc lập,
+// bản đầu "giữ nguyên lô nếu cả lô đều trùng mốc" SẼ LÀM MẤT DỮ LIỆU VĨNH
+// VIỄN phần CÒN LẠI của nhóm, tệ hơn chính vấn đề đang sửa): truy vấn
+// THÊM lấy ĐỦ TOÀN BỘ các dòng cùng ĐÚNG mốc đó (không giới hạn số lượng —
+// nhóm trùng mốc dù lớn tới đâu vẫn phải xử lý TRỌN VẸN trong CÙNG 1 lượt
+// mới đảm bảo watermark tiến qua mốc đó an toàn), rồi GHÉP với phần chắc
+// chắn AN TOÀN (các dòng mốc nhỏ hơn mốc ranh giới, không dính rủi ro) —
+// watermark chỉ tiến đúng bằng mốc đó SAU KHI đã xử lý ĐỦ cả nhóm.
 async function fetchChangedCardIds(srcPool, lastSyncedAt) {
   const result = await srcPool.request()
     .input('since', sql.DateTime2, lastSyncedAt)
     .query(`
-      SELECT RTRIM(CARD_ID) AS CardId, LAST_DATE
+      SELECT TOP (${MAX_CARDS_PER_RUN + 1}) RTRIM(CARD_ID) AS CardId, LAST_DATE
       FROM dbo.CRD_INFO
       WHERE LAST_DATE > @since AND RTRIM(CARD_ID) <> ''
+      ORDER BY LAST_DATE ASC
     `);
-  const cardIds = [...new Set(result.recordset.map(r => r.CardId))];
+  let rows = result.recordset;
+  if (rows.length > MAX_CARDS_PER_RUN) {
+    const boundaryDate = rows[MAX_CARDS_PER_RUN - 1].LAST_DATE;
+    const extraRow = rows[MAX_CARDS_PER_RUN];
+    if (extraRow.LAST_DATE && boundaryDate && extraRow.LAST_DATE.getTime() === boundaryDate.getTime()) {
+      const beforeBoundary = rows.filter(r => !r.LAST_DATE || r.LAST_DATE.getTime() < boundaryDate.getTime());
+      const tiedGroupResult = await srcPool.request()
+        .input('boundaryDate', sql.DateTime2, boundaryDate)
+        .query(`
+          SELECT RTRIM(CARD_ID) AS CardId, LAST_DATE
+          FROM dbo.CRD_INFO
+          WHERE LAST_DATE = @boundaryDate AND RTRIM(CARD_ID) <> ''
+        `);
+      rows = [...beforeBoundary, ...tiedGroupResult.recordset];
+    } else {
+      rows = rows.slice(0, MAX_CARDS_PER_RUN); // không trùng ranh giới -> bỏ dòng dư, giữ đúng MAX_CARDS_PER_RUN
+    }
+  }
+  const cardIds = [...new Set(rows.map(r => r.CardId))];
   let maxUpdatedAt = lastSyncedAt;
-  for (const row of result.recordset) {
+  for (const row of rows) {
     if (row.LAST_DATE && row.LAST_DATE.getTime() > maxUpdatedAt.getTime()) maxUpdatedAt = row.LAST_DATE;
   }
   return { cardIds, maxUpdatedAt };
