@@ -92,6 +92,20 @@ async function buildActiveStores() {
   const stores = [];
   for (const [maDiem, info] of diemMapping) {
     if (!info.maStkMoi || !info.maStkMoi.length) continue;
+    // Loại KHO khỏi báo cáo (SỬA theo yêu cầu người dùng 15/12/2026 —
+    // "siêu thị chỉ có 34 thôi, stk chỉ ra là mart, mini mart, kho. Nên
+    // chỉ tính mart và mini mart") — etl.DiemStkMapping.LoaiChuoi đã khai
+    // ĐẦY ĐỦ, SẠCH cho cả 36 mã Điểm đang hoạt động (MART/MINIMART/KHO,
+    // không dòng nào NULL — đã xác nhận qua SQL thật), đúng 2 mã Kho
+    // ("Kho Trung tâm BRG"/"BRG Retail Center") — KHÔNG phải siêu thị bán
+    // lẻ thật, không nên có cột riêng lẫn tính vào "số siêu thị có bán".
+    // Loại NGAY ở bước dựng activeStores này -> STK_ID của Kho sẽ KHÔNG
+    // khớp được trong buildStkIdToDiemLookup() bên dưới -> dòng doanh thu/
+    // SL ghi nhận dưới STK_ID của Kho (nếu có) tự động bị LOẠI khỏi CẢ
+    // tổng doanh thu/SL xếp hạng LẪN số siêu thị có bán — Kho không phải
+    // điểm bán lẻ, không nên tính vào xếp hạng "Top 200 sale" theo đúng ý
+    // người dùng, không chỉ ẩn cột hiển thị.
+    if ((info.loaiChuoi || '').toUpperCase() === 'KHO') continue;
     stores.push({ maDiem, tenSieuThi: info.tenSieuThi || null, stkIds: info.maStkMoi });
   }
   stores.sort((a, b) => {

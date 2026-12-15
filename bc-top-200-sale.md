@@ -18,18 +18,30 @@ sheet"):
    LƯỢNG BÁN thay vì doanh thu.
 
 Mỗi sheet là 1 bảng: **STT / Mã hàng / Tên mặt hàng**, rồi **1 cột cho MỖI
-siêu thị đang hoạt động** (tự thêm cột khi có siêu thị mới, không cần sửa
-code) — ô ở mỗi cột siêu thị là **TỒN KHO hiện tại** của đúng Mã hàng đó ở
-đúng siêu thị đó (tính đến lúc chạy báo cáo, KHÔNG phụ thuộc khoảng ngày
-đang lọc doanh thu/SL):
+siêu thị bán lẻ THẬT đang hoạt động** (Mart/Minimart — tự thêm cột khi có
+siêu thị mới, không cần sửa code) — ô ở mỗi cột siêu thị là **TỒN KHO hiện
+tại** của đúng Mã hàng đó ở đúng siêu thị đó (tính đến lúc chạy báo cáo,
+KHÔNG phụ thuộc khoảng ngày đang lọc doanh thu/SL):
 - Tồn kho **≤ 0** → tô **NỀN ĐỎ, chữ trắng đậm**.
 - Tồn kho **> 0** → hiện số bình thường, không tô màu.
 - Siêu thị đó **CHƯA TỪNG có dữ liệu tồn kho** cho Mã hàng này (khác hẳn
   "có dữ liệu = 0") → để **TRỐNG**, không tô đỏ (tránh hiểu nhầm "đang hết
   hàng" khi thực ra chỉ là chưa từng bán/nhập mặt hàng đó ở siêu thị này).
 
+**Loại hẳn KHO khỏi báo cáo (bản 12.91, theo yêu cầu người dùng 15/12/2026
+— "siêu thị chỉ có 34 thôi, stk chỉ ra là mart, mini mart, kho. Nên chỉ
+tính mart và mini mart")**: trong số các mã Điểm `IsActive=1`, có vài mã
+thực chất là **KHO** (vd "Kho Trung tâm BRG", "BRG Retail Center" —
+`etl.DiemStkMapping.LoaiChuoi = 'KHO'`), KHÔNG phải siêu thị bán lẻ —
+KHÔNG có cột riêng, KHÔNG tính vào "số siêu thị có bán" ở điều kiện dưới
+đây, và doanh thu/SL ghi nhận dưới mã kho của Kho (nếu có) cũng KHÔNG
+được cộng vào tổng dùng để xếp hạng Top 200 — Kho là nơi trung chuyển
+hàng hoá nội bộ, không phải điểm bán cho khách, đưa vào báo cáo "Top
+200 sale" (vốn đo hiệu quả bán lẻ) sẽ sai bản chất.
+
 **Điều kiện loại khỏi Top 200 (áp dụng cho CẢ 2 sheet)**: Mã hàng chỉ **CÓ
-BÁN (SL>0)** ở **DƯỚI N siêu thị** trong khoảng ngày đang lọc thì bị LOẠI,
+BÁN (SL>0)** ở **DƯỚI N siêu thị** (chỉ tính Mart/Minimart, xem trên)
+trong khoảng ngày đang lọc thì bị LOẠI,
 dù tổng doanh thu/SL cộng dồn có cao đến đâu — tránh 1 Mã hàng chỉ bán tập
 trung ở vài siêu thị (vd 1 chương trình riêng/1 đơn hàng lớn bất thường)
 giả vờ là "bán chạy toàn chuỗi". **N mặc định = 8, TỰ ĐIỀU CHỈNH được**
@@ -82,7 +94,13 @@ TÁI SỬ DỤNG HOÀN TOÀN — KHÔNG tạo VIEW/domain mới:
 - **Danh mục siêu thị**: `etl.DiemStkMapping` qua
   `lib/diemStkMapping.js:loadDiemStkMapping()`/`buildStkIdToDiemLookup()`
   (hàm riêng trong `lib/top200SaleRunner.js`, cùng tinh thần
-  `buildStkIdLookup()` có sẵn — CHỈ dùng `MaStkMoi`).
+  `buildStkIdLookup()` có sẵn — CHỈ dùng `MaStkMoi`). `buildActiveStores()`
+  LOẠI HẲN mã Điểm có `LoaiChuoi = 'KHO'` (bản 12.91) — không đưa vào
+  danh sách cột LẪN không đưa vào `stkIdToDiem` lookup (xem
+  `buildStkIdToDiemLookup()`), nên STK_ID của Kho tự động KHÔNG khớp được
+  ở `buildChainTotals()` — dòng doanh thu/SL dưới mã kho của Kho (nếu có)
+  bị loại khỏi CẢ tổng xếp hạng lẫn phép đếm "số siêu thị có bán", không
+  chỉ ẩn cột hiển thị.
 
 Code: `rp-server/lib/top200SaleRunner.js` (toàn bộ logic),
 `rp-server/scripts/seedTop200SaleReport.js` (đăng ký báo cáo). Cơ chế tô
@@ -127,8 +145,10 @@ schema").
 
 1. Mở báo cáo, không chọn gì ở "Khoảng ngày" — xác nhận tiêu đề/periodLabel
    hiện đúng "Dữ liệu ngày <hôm nay>".
-2. Đếm số cột siêu thị trong bảng = đúng số dòng `IsActive=1` VÀ có khai
-   `MaStkMoi` trong `etl.DiemStkMapping`.
+2. Đếm số cột siêu thị trong bảng = đúng số dòng `IsActive=1`, CÓ khai
+   `MaStkMoi`, VÀ `LoaiChuoi` KHÁC `'KHO'` trong `etl.DiemStkMapping` (bản
+   12.91 — Kho KHÔNG có cột riêng, xem mục 1) — vd 36 dòng `IsActive=1`
+   nhưng 2 dòng là Kho thì bảng CHỈ hiện đúng 34 cột, không phải 36.
 3. Chọn 1 siêu thị CÓ GỘP NHIỀU KHO (STK_ID, vd cột `MaStkMoi` có dấu
    phẩy) — đối chiếu số tồn kho hiện trong báo cáo = TỔNG tồn kho của
    TẤT CẢ STK_ID đó cho đúng Mã hàng, tra trực tiếp qua `tonkho_sku`
