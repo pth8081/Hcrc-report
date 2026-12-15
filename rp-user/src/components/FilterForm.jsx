@@ -16,10 +16,16 @@ import { api } from '../lib/api';
 import SearchableSelect from './SearchableSelect';
 import DateInput from './DateInput';
 import { resolveQuickDatePreset, quickDatePresetOptions, lastOfMonth } from '../lib/dateRange';
+import { useElapsedSeconds, formatElapsedSuffix } from '../lib/useElapsedSeconds';
 
 export default function FilterForm({ reportId, filters, values, onChange, onSubmit, loading }) {
   const [dynamicOptions, setDynamicOptions] = useState({});
   const [loadingFields, setLoadingFields] = useState({});
+  // elapsedSeconds (bản mới, theo yêu cầu người dùng — "cần có bộ đếm khi
+  // thời gian lâu") — báo cáo nặng (Forecast Post/Top 200 Sale) có thể
+  // chạy hàng chục giây/vài phút; chữ "Đang lọc..." tĩnh không cho biết hệ
+  // thống còn đang xử lý hay đã "treo" — thêm vòng xoay + số giây đã trôi.
+  const elapsedSeconds = useElapsedSeconds(loading);
 
   useEffect(() => {
     setDynamicOptions({});
@@ -213,7 +219,9 @@ export default function FilterForm({ reportId, filters, values, onChange, onSubm
           )}
         </label>
       ))}
-      <button type="submit" disabled={loading}>{loading ? 'Đang lọc...' : 'Lọc'}</button>
+      <button type="submit" disabled={loading}>
+        {loading ? (<><span className="btn-spinner" />{`Đang lọc...${formatElapsedSuffix(elapsedSeconds)}`}</>) : 'Lọc'}
+      </button>
     </form>
   );
 }

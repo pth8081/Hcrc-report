@@ -73,6 +73,20 @@ button:disabled, button:disabled:hover {
   background: var(--line); border-color: var(--line); color: var(--ink-soft);
   opacity: 1; cursor: not-allowed; box-shadow: none;
 }
+/* .btn-spinner (bản mới, theo yêu cầu người dùng 14/12/2026 — "cần có bộ
+   đếm khi thời gian lâu để người dùng biết báo cáo đang đợi") — vòng tròn
+   xoay nhỏ đặt TRƯỚC chữ "Đang lọc.../Đang xuất..." của nút đang bấm, dùng
+   CHUNG cho mọi nút gọi api.post lâu (xem lib/useElapsedSeconds.js). Màu kế
+   thừa `currentColor` — tự đổi theo màu chữ nút (kể cả lúc nút đã
+   disabled, xám theo rule phía trên), không cần khai riêng theo từng nơi
+   dùng. */
+.btn-spinner {
+  display: inline-block; width: 11px; height: 11px; margin-right: 6px;
+  border: 2px solid currentColor; border-top-color: transparent;
+  border-radius: 50%; vertical-align: -1px;
+  animation: btn-spinner-spin 0.8s linear infinite;
+}
+@keyframes btn-spinner-spin { to { transform: rotate(360deg); } }
 /* .inline-form/.stacked-form/.filter-form card hoá (bản 10.20) — xem chú
    thích đầy đủ ở etl-admin/src/styles.css. */
 .inline-form, .stacked-form, .filter-form {

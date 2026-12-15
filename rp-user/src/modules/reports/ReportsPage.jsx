@@ -15,6 +15,7 @@ import ReportSummaryCards from '../../components/ReportSummaryCards';
 import SearchableSelect from '../../components/SearchableSelect';
 import { filterColumns, filterGroups } from '../../lib/reportGroupColors';
 import { resolveQuickDatePreset } from '../../lib/dateRange';
+import { useElapsedSeconds, formatElapsedSuffix } from '../../lib/useElapsedSeconds';
 
 // Bản 10.87/10.90 — 2 báo cáo CÓ nút "Xuất Excel theo tháng (1 sheet/ngày)"
 // riêng (xem routes/reports.js:POST /:reportId/export-month) — HCRC +
@@ -98,6 +99,15 @@ export default function ReportsPage() {
   // khách hàng), TÁCH RIÊNG khỏi exportingFormat/exportingMonth theo đúng
   // quy ước khoá nút của dự án (xem chú thích exportingMonth ở trên).
   const [exportingSheets, setExportingSheets] = useState(null);
+  // Bộ đếm giây cho từng nhóm nút Xuất file (SỬA theo yêu cầu người dùng
+  // 14/12/2026 — mirror ĐÚNG cách dùng ở FilterForm.jsx cho nút "Lọc") —
+  // TÁCH RIÊNG theo đúng state khoá nút đã có (exportingFormat/
+  // exportingMonth/exportingSheets), không gộp chung 1 bộ đếm cho cả 3 (2
+  // nút có thể không cùng lúc chạy, nhưng vẫn cần đếm ĐÚNG lại từ 0 mỗi lần
+  // bấm, không phải đếm cộng dồn từ nút trước).
+  const exportFormatElapsed = useElapsedSeconds(!!exportingFormat);
+  const exportMonthElapsed = useElapsedSeconds(exportingMonth);
+  const exportSheetsElapsed = useElapsedSeconds(!!exportingSheets);
   // visibleColumnKeys (bản 8.97, theo yêu cầu người dùng: "cho phép mình
   // chọn các trường ẩn đi khi xem báo cáo trên web hoặc xuất excel/pdf") —
   // CHỈ áp dụng cho báo cáo có columnGroups (hiện 4 báo cáo "Doanh thu cuối
@@ -435,56 +445,87 @@ export default function ReportsPage() {
               "note" vào DefinitionJson. */}
           {definition.note && <p className="hint report-note">{definition.note}</p>}
           <FilterForm reportId={selectedId} filters={definition.filters} values={filterValues} onChange={setFilterValues} onSubmit={runReport} loading={loading} />
+          {/* .export-actions — ĐƯA RA NGOÀI điều kiện `result &&` (SỬA theo
+              yêu cầu người dùng 14/12/2026 — "giao diện báo cáo hiện cả bộ
+              lọc và xuất file cùng một lúc để có thể xuất file ngay mà
+              không cần lọc trước") — TRƯỚC ĐÂY nút Xuất chỉ hiện SAU KHI đã
+              bấm "Lọc" xong (có `result`), bắt người dùng đợi 2 LẦN cho
+              CÙNG 1 lượt xem (1 lần "Lọc" để xem bảng + 1 lần "Xuất" chạy
+              lại y hệt truy vấn) — nhất là báo cáo nặng (Forecast Post/Top
+              200 Sale) mỗi lần đợi có thể cả phút. exportAs()/exportMonth()/
+              exportSheets() ĐÃ gửi thẳng `filterValues` lên server (KHÔNG
+              phụ thuộc gì vào `result` ở client — xem định nghĩa 3 hàm
+              này), nên ngắt điều kiện này AN TOÀN, không đổi hành vi xuất
+              file, chỉ đổi THỜI ĐIỂM nút hiện ra. CHỈ nút "Xem bảng/biểu
+              đồ" ở cuối (bật/tắt xem `result` đã có) vẫn PHẢI giữ nguyên
+              điều kiện `result &&` (không có gì để xem nếu chưa chạy). */}
+          <div className="export-actions">
+            <button type="button" onClick={() => exportAs('excel')} disabled={!!exportingFormat}>
+              {exportingFormat === 'excel'
+                ? (<><span className="btn-spinner" />{`Đang xuất...${formatElapsedSuffix(exportFormatElapsed)}`}</>)
+                : 'Xuất Excel'}
+            </button>
+            <button type="button" onClick={() => exportAs('pdf')} disabled={!!exportingFormat}>
+              {exportingFormat === 'pdf'
+                ? (<><span className="btn-spinner" />{`Đang xuất...${formatElapsedSuffix(exportFormatElapsed)}`}</>)
+                : 'Xuất PDF'}
+            </button>
+            {/* Bản 10.87 — nút RIÊNG chỉ cho 2 báo cáo "Báo cáo tổng hợp
+                doanh thu siêu thị (HCRC)"/"(LĐTĐ)" (Phase 2, theo yêu
+                cầu người dùng; bản 10.90 tách thêm biến thể LĐTĐ) —
+                xuất 1 sheet/ngày cho cả tháng chứa ngày đang chọn ở bộ
+                lọc, KHÁC hẳn "Xuất Excel" (1 sheet) ở trên. */}
+            {MONTHLY_EXPORT_REPORT_IDS.includes(selectedId) && (
+              <button type="button" onClick={exportMonth} disabled={exportingMonth}>
+                {exportingMonth
+                  ? (<><span className="btn-spinner" />{`Đang xuất...${formatElapsedSuffix(exportMonthElapsed)}`}</>)
+                  : 'Xuất Excel theo tháng (1 sheet/ngày)'}
+              </button>
+            )}
+            {/* Bản 11.26 — nút RIÊNG cho báo cáo nhiều sheet (gộp hết
+                sheet nội bộ thành 1 file), KHÁC hẳn "Xuất Excel"/"Xuất
+                PDF" (1 sheet đang xem theo bộ lọc "Chọn sheet" hiện
+                tại). Nhãn nút KHÔNG hardcode số lượng sheet (bản 12.9,
+                SỬA LỖI — "đủ 5 sheet" chỉ đúng với BRG Weekly Post;
+                Push Sale có 2 sheet, "Chân dung khách hàng" có SỐ
+                SHEET THAY ĐỔI tuỳ số "Hạng" admin đang khai, không
+                phải hằng số). Thêm nút "Xuất PDF gộp tất cả sheet" ở
+                bản 12.10 (theo yêu cầu người dùng) — CÙNG 1 state
+                exportingSheets (giữ format đang chạy) khoá CẢ HAI nút
+                trong lúc 1 trong 2 đang xuất, mirror ĐÚNG mẫu
+                exportingFormat của "Xuất Excel"/"Xuất PDF" (1 sheet)
+                ở trên. */}
+            {MULTI_SHEET_EXPORT_REPORT_IDS.includes(selectedId) && (
+              <>
+                <button type="button" onClick={() => exportSheets('excel')} disabled={!!exportingSheets}>
+                  {exportingSheets === 'excel'
+                    ? (<><span className="btn-spinner" />{`Đang xuất...${formatElapsedSuffix(exportSheetsElapsed)}`}</>)
+                    : 'Xuất Excel gộp tất cả sheet'}
+                </button>
+                <button type="button" onClick={() => exportSheets('pdf')} disabled={!!exportingSheets}>
+                  {exportingSheets === 'pdf'
+                    ? (<><span className="btn-spinner" />{`Đang xuất...${formatElapsedSuffix(exportSheetsElapsed)}`}</>)
+                    : 'Xuất PDF gộp tất cả sheet'}
+                </button>
+              </>
+            )}
+            {/* Chỉ hiện nút chuyển đổi khi ĐÃ CÓ `result` (có bảng/biểu đồ
+                thật để chuyển qua lại) VÀ sheet đang xem thật sự có biểu đồ
+                khai (activeVisualization) — sheet không khai visualization
+                luôn ở dạng bảng, không có gì để bấm. */}
+            {result && activeVisualization && (
+              <button type="button" onClick={() => setShowTable(v => !v)}>
+                {showTable
+                  ? (activeVisualization.type === 'pivot' ? '🔀 Xem Pivot' : '📊 Xem biểu đồ')
+                  : '📋 Xem bảng chi tiết'}
+              </button>
+            )}
+          </div>
+          {/* Phần còn lại (cột hiển thị/warnings/summary cards/bảng-biểu
+              đồ) VẪN cần `result` thật để vẽ — giữ nguyên điều kiện này,
+              CHỈ `.export-actions` ở trên được tách ra khỏi điều kiện. */}
           {result && (
             <>
-              <div className="export-actions">
-                <button type="button" onClick={() => exportAs('excel')} disabled={!!exportingFormat}>{exportingFormat === 'excel' ? 'Đang xuất...' : 'Xuất Excel'}</button>
-                <button type="button" onClick={() => exportAs('pdf')} disabled={!!exportingFormat}>{exportingFormat === 'pdf' ? 'Đang xuất...' : 'Xuất PDF'}</button>
-                {/* Bản 10.87 — nút RIÊNG chỉ cho 2 báo cáo "Báo cáo tổng hợp
-                    doanh thu siêu thị (HCRC)"/"(LĐTĐ)" (Phase 2, theo yêu
-                    cầu người dùng; bản 10.90 tách thêm biến thể LĐTĐ) —
-                    xuất 1 sheet/ngày cho cả tháng chứa ngày đang chọn ở bộ
-                    lọc, KHÁC hẳn "Xuất Excel" (1 sheet) ở trên. */}
-                {MONTHLY_EXPORT_REPORT_IDS.includes(selectedId) && (
-                  <button type="button" onClick={exportMonth} disabled={exportingMonth}>
-                    {exportingMonth ? 'Đang xuất...' : 'Xuất Excel theo tháng (1 sheet/ngày)'}
-                  </button>
-                )}
-                {/* Bản 11.26 — nút RIÊNG cho báo cáo nhiều sheet (gộp hết
-                    sheet nội bộ thành 1 file), KHÁC hẳn "Xuất Excel"/"Xuất
-                    PDF" (1 sheet đang xem theo bộ lọc "Chọn sheet" hiện
-                    tại). Nhãn nút KHÔNG hardcode số lượng sheet (bản 12.9,
-                    SỬA LỖI — "đủ 5 sheet" chỉ đúng với BRG Weekly Post;
-                    Push Sale có 2 sheet, "Chân dung khách hàng" có SỐ
-                    SHEET THAY ĐỔI tuỳ số "Hạng" admin đang khai, không
-                    phải hằng số). Thêm nút "Xuất PDF gộp tất cả sheet" ở
-                    bản 12.10 (theo yêu cầu người dùng) — CÙNG 1 state
-                    exportingSheets (giữ format đang chạy) khoá CẢ HAI nút
-                    trong lúc 1 trong 2 đang xuất, mirror ĐÚNG mẫu
-                    exportingFormat của "Xuất Excel"/"Xuất PDF" (1 sheet)
-                    ở trên. */}
-                {MULTI_SHEET_EXPORT_REPORT_IDS.includes(selectedId) && (
-                  <>
-                    <button type="button" onClick={() => exportSheets('excel')} disabled={!!exportingSheets}>
-                      {exportingSheets === 'excel' ? 'Đang xuất...' : 'Xuất Excel gộp tất cả sheet'}
-                    </button>
-                    <button type="button" onClick={() => exportSheets('pdf')} disabled={!!exportingSheets}>
-                      {exportingSheets === 'pdf' ? 'Đang xuất...' : 'Xuất PDF gộp tất cả sheet'}
-                    </button>
-                  </>
-                )}
-                {/* Chỉ hiện nút chuyển đổi khi SHEET ĐANG XEM thật sự có
-                    biểu đồ để chuyển sang/về (activeVisualization — xem
-                    định nghĩa ở trên) — sheet không khai visualization luôn
-                    ở dạng bảng, không có gì để bấm. */}
-                {activeVisualization && (
-                  <button type="button" onClick={() => setShowTable(v => !v)}>
-                    {showTable
-                      ? (activeVisualization.type === 'pivot' ? '🔀 Xem Pivot' : '📊 Xem biểu đồ')
-                      : '📋 Xem bảng chi tiết'}
-                  </button>
-                )}
-              </div>
               {/* Ô chọn cột hiển thị (bản 8.97) — CHỈ hiện cho báo cáo có
                   columnGroups (hiện 4 báo cáo "Doanh thu cuối ngày", đã rà
                   soát `grep columnGroups` toàn repo — xem chú thích cùng chủ
