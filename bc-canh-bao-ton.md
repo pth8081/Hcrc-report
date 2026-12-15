@@ -63,9 +63,17 @@ Vào **"Cảnh báo hàng tồn"** (menu `stock-alert-thresholds`, yêu cầu qu
 SỬA ngay cả để xem — `editOnly`) — 2 cách:
 
 1. **Upload Excel** — tải file mẫu (nút "Tải file mẫu"), điền cột `MaHang`,
-   `MaDiem` (mã siêu thị), `NguongCanhBao` (số), tuỳ chọn `TenHang`/
-   `NhaCungCap` (chỉ để tham khảo/hiển thị, không ảnh hưởng đối chiếu) →
-   Nhập — upsert theo khoá `(MaHang, MaDiem)`.
+   `MaDiem` (mã siêu thị), `NguongCanhBao` (số), tuỳ chọn `TenHang` (chỉ để
+   hiển thị, không ảnh hưởng đối chiếu — để trống thì báo cáo tự lấy tên
+   hàng thật từ domain tồn kho) → Nhập — upsert theo khoá `(MaHang, MaDiem)`.
+   **Cột "Nhà cung cấp" KHÔNG cần điền** (bản 12.99, theo yêu cầu người
+   dùng) — báo cáo TỰ ĐỘNG tra đúng NCC thật của mã hàng qua
+   `lib/supplierLookup.js` (dòng nhập hàng GẦN NHẤT của mã hàng đó trong
+   domain `nhaphang_sku_nganhhang`, vốn có sẵn JOIN `dbo.SUPPLIER`) — mã
+   hàng CHƯA nhập hàng trong 2 năm gần nhất (`SUPPLIER_LOOKBACK_DAYS`) sẽ
+   hiện trống (không phải lỗi). File cũ còn cột `NhaCungCap` gõ tay vẫn
+   nhập được bình thường (tương thích ngược), nhưng giá trị gõ tay CHỈ
+   dùng làm dự phòng khi tra cứu tự động không ra kết quả.
 2. **Sửa/thêm 1 dòng** — form ngay dưới bảng, dùng khi chỉ cần thêm/sửa
    1-2 mặt hàng, không cần chuẩn bị lại cả file.
 
@@ -88,4 +96,7 @@ trừ SL bán hôm nay của đúng mã hàng/siêu thị đó), cột "Ngưỡn
 khớp đúng số đã khai. Mặt hàng đã khai ngưỡng nhưng KHÔNG có dữ liệu tồn
 kho của hôm qua (sai `MaHang`/`MaDiem`, hoặc kho đó chưa có job đồng bộ)
 → không xuất hiện trong báo cáo (không báo lỗi) — đối chiếu lại đúng mã
-đã khai.
+đã khai. Cột "Nhà cung cấp" hiện đúng NCC thật đã nhập hàng gần nhất (dù
+Bước 3 không điền gì) — mặt hàng hiện trống ở cột này là CHƯA từng nhập
+hàng trong 2 năm gần nhất (domain `nhaphang_sku_nganhhang`), không phải
+lỗi.

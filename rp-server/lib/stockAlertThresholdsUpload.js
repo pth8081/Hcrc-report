@@ -77,9 +77,11 @@ function distinctMaDiems(rows) {
 async function buildStockAlertThresholdsUploadTemplate() {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(SHEET_NAME);
-  const headerRow = sheet.addRow(['MaHang', 'MaDiem', 'NguongCanhBao', 'TenHang', 'NhaCungCap']);
+  const headerRow = sheet.addRow(['MaHang', 'TenHang', 'MaDiem', 'NguongCanhBao', 'NhaCungCap']);
   headerRow.font = { bold: true };
-  sheet.addRow(['SKU0001', 'DIEM-001', 10, 'Tên hàng ví dụ - XOÁ dòng này trước khi nhập', 'Nhà cung cấp ví dụ']);
+  // NhaCungCap để TRỐNG trong mẫu (bản 12.99) — báo cáo tự tra Nhà cung
+  // cấp thật, admin không cần gõ tay (xem lib/supplierLookup.js).
+  sheet.addRow(['SKU0001', 'Tên hàng ví dụ - XOÁ dòng này trước khi nhập', 'DIEM-001', 10, '']);
   sheet.columns.forEach((col) => { col.width = 22; });
   return workbook.xlsx.writeBuffer();
 }

@@ -52,6 +52,32 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.99 — Báo cáo "Cảnh báo hàng tồn": tự động tra Nhà cung cấp thật, sắp lại cột Tên hàng cạnh Mã hàng
+
+**Theo yêu cầu người dùng** sau khi xem file mẫu "Cảnh báo hàng tồn":
+"Tại sao lại phải có nhà cung cấp vào làm gì nhỉ? Mà sao cái tên hàng
+bạn không đặt cạnh cái mã SKU nhỉ?" → quyết định: cột "Nhà cung cấp" TỰ
+ĐỘNG tra từ danh mục thật (thay vì gõ tay), cột "Tên hàng" đặt ngay cạnh
+"Mã hàng" trong file mẫu Excel.
+
+**Sửa**:
+1. File mẫu/upload "Cảnh báo hàng tồn" (cả etl-admin lẫn rp-user) — đổi
+   thứ tự cột thành `MaHang, TenHang, MaDiem, NguongCanhBao, NhaCungCap`
+   (trước là `MaHang, MaDiem, NguongCanhBao, TenHang, NhaCungCap`) — chỉ
+   đổi vị trí hiển thị, parse vẫn theo TÊN cột (không theo thứ tự) nên
+   không ảnh hưởng file cũ.
+2. Cột "Nhà cung cấp" KHÔNG còn cần gõ tay — thêm `lib/supplierLookup.js`
+   (tách từ `lib/forecastPostCore.js`, dùng lại nguyên công thức đã có từ
+   bản 12.72) tra đúng NCC thật qua domain `nhaphang_sku_nganhhang` (vốn
+   có sẵn JOIN `dbo.SUPPLIER`) — dòng nhập hàng GẦN NHẤT trong 2 năm của
+   mỗi mã hàng. Giá trị gõ tay (nếu còn trong file cũ) chỉ dùng làm dự
+   phòng khi mã hàng chưa nhập hàng trong 2 năm gần nhất.
+3. Tra cứu NCC lỗi/timeout KHÔNG làm sập cả báo cáo (sập về danh sách
+   rỗng, rơi về giá trị dự phòng) — tách riêng khỏi phần tính tồn
+   kho/doanh số.
+
+**KHÔNG đổi schema CSDL, KHÔNG cần resync** — chỉ sửa code đọc/hiển thị.
+
 ## 12.98 — Sửa trang "Biểu mẫu": không thể sửa báo cáo dùng runner riêng (kehoachNhapHang, pushSale, forecastPost, stockAlert...)
 
 **Lỗi thật phát hiện**: người dùng mở trang **Hệ thống → Biểu mẫu** để sửa

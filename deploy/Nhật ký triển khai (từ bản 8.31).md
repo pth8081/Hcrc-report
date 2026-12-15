@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.99 — "Cảnh báo hàng tồn": tự động tra Nhà cung cấp, sắp lại cột Tên hàng
+
+**Bối cảnh**: xem VERSION.md mục 12.99. KHÔNG đổi schema CSDL — chỉ đổi
+code `rp-server/lib/stockAlertRunner.js`, `rp-server/lib/supplierLookup.js`
+(mới), `rp-server/lib/forecastPostCore.js`, `rp-server/lib/
+stockAlertThresholdsUpload.js`, `etl/lib/stockAlertThresholdsImport.js`,
+`etl-admin/src/pages/StockAlertThresholdsPage.jsx`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server` (bắt buộc — đổi `lib/stockAlertRunner.js`/
+   `lib/supplierLookup.js`/`lib/forecastPostCore.js`).
+3. `cd etl-admin && npm run build` rồi copy `dist/` mới lên (đổi trang
+   "Cảnh báo hàng tồn", chỉ đổi 1 dòng ghi chú).
+
+**Kiểm tra**: tải lại file mẫu "Cảnh báo hàng tồn" (etl-admin hoặc
+rp-user) — cột "Tên hàng" nằm ngay cạnh "Mã hàng". Mở báo cáo "Cảnh báo
+hàng tồn" trên rp-user — cột "Nhà cung cấp" hiện đúng NCC thật dù không
+khai gì ở cột đó khi upload ngưỡng.
+
+---
+
 ## 12.98 — Sửa trang "Biểu mẫu" không sửa được báo cáo dùng runner riêng
 
 **Bối cảnh**: xem VERSION.md mục 12.98. KHÔNG đổi schema CSDL — chỉ đổi

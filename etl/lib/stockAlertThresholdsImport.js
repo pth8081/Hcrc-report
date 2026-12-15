@@ -5,8 +5,13 @@
 //
 // Định dạng file (.xlsx): 1 sheet duy nhất, dòng 1 header — MaHang (BẮT
 // BUỘC, khớp Dimensions.MaHangHienThi đã đồng bộ), MaDiem (BẮT BUỘC, khớp
-// "Ánh xạ Điểm - STK_ID"), NguongCanhBao (BẮT BUỘC, số), TenHang/NhaCungCap
-// (TUỲ CHỌN, chỉ để hiển thị/lọc).
+// "Ánh xạ Điểm - STK_ID"), NguongCanhBao (BẮT BUỘC, số), TenHang (TUỲ
+// CHỌN, chỉ để hiển thị — báo cáo đã TỰ tra TenHang thật từ domain tồn
+// kho nếu để trống, xem lib/stockAlertRunner.js). NhaCungCap (TUỲ CHỌN,
+// vẫn đọc được để TƯƠNG THÍCH NGƯỢC với file cũ, nhưng KHÔNG còn hiện
+// trong file mẫu MỚI từ bản 12.99 — báo cáo nay TỰ tra Nhà cung cấp THẬT
+// qua lib/supplierLookup.js, admin không cần gõ tay nữa, giá trị ở đây
+// chỉ còn dùng làm fallback khi mã hàng chưa có lịch sử nhập hàng).
 //
 // REPLACE THEO TỪNG MaDiem có trong file (bản 8.69, SỬA LỖI theo yêu cầu
 // người dùng) — KHÔNG còn REPLACE TOÀN BẢNG như trước: trước đây 1 lượt
@@ -136,7 +141,7 @@ async function replaceStockAlertThresholds(pool, rows, importedBy) {
 async function buildWorkbook(dataRows) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(SHEET_NAME);
-  const headerRow = sheet.addRow(['MaHang', 'MaDiem', 'NguongCanhBao', 'TenHang', 'NhaCungCap']);
+  const headerRow = sheet.addRow(['MaHang', 'TenHang', 'MaDiem', 'NguongCanhBao', 'NhaCungCap']);
   headerRow.font = { bold: true };
   for (const row of dataRows) sheet.addRow(row);
   sheet.columns.forEach((col) => { col.width = 22; });
@@ -144,11 +149,13 @@ async function buildWorkbook(dataRows) {
 }
 
 function buildStockAlertThresholdsTemplate() {
-  return buildWorkbook([['SKU0001', 'DIEM-001', 10, 'Tên hàng ví dụ - XOÁ dòng này trước khi nhập', 'Nhà cung cấp ví dụ']]);
+  // KHÔNG còn mẫu sẵn cột NhaCungCap (bản 12.99) — báo cáo tự tra Nhà cung
+  // cấp thật, admin không cần gõ tay (xem chú thích đầu file).
+  return buildWorkbook([['SKU0001', 'Tên hàng ví dụ - XOÁ dòng này trước khi nhập', 'DIEM-001', 10, '']]);
 }
 
 function buildStockAlertThresholdsExport(rows) {
-  return buildWorkbook(rows.map(r => [r.maHang, r.maDiem, r.nguongCanhBao, r.tenHang || '', r.nhaCungCap || '']));
+  return buildWorkbook(rows.map(r => [r.maHang, r.tenHang || '', r.maDiem, r.nguongCanhBao, r.nhaCungCap || '']));
 }
 
 module.exports = {

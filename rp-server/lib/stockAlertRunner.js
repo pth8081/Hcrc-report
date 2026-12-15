@@ -32,6 +32,7 @@ const {
 const { loadDiemStkMapping } = require('./diemStkMapping');
 const { loadStockAlertThresholds } = require('./stockAlertThresholds');
 const { assignSttIfPresent } = require('./reportCellFormat');
+const { fetchSupplierInfoByMaHang } = require('./supplierLookup');
 
 async function resolvePool(definition) {
   if (definition.dataSourceId) return getPoolForDataSource(definition.dataSourceId);
@@ -108,9 +109,22 @@ async function runStockAlertReport(definition, filterValues = {}) {
 
   // Bước 4 — Y HỆT công thức đã chốt ở topSellingZeroStockRunner.js.
   const today = todayUTC();
-  const [yesterdayStockByEntity, todaySalesByEntity] = await Promise.all([
+  // nhaCungCap (bản 12.99, theo yêu cầu người dùng — "tự động điền từ danh
+  // mục NCC thật thay vì gõ tay") — tra qua lib/supplierLookup.js (domain
+  // `nhaphang_sku_nganhhang`, vốn có sẵn SUPP_ID/SUPP_NAME_U qua JOIN
+  // dbo.SUPPLIER trong VIEW nguồn, xem chú thích đầy đủ ở đó) — KHÔNG còn
+  // phụ thuộc cột NhaCungCap admin tự gõ tay trong etl.StockAlertThresholds
+  // (dễ gõ sai/không khớp tên NCC thật, vi phạm đúng tinh thần quy định
+  // "Tên hiển thị PHẢI lấy từ đúng bảng danh mục nguồn" ở CLAUDE.md).
+  // .catch() riêng cho tra NCC (KHÔNG để chung Promise.all không bắt lỗi)
+  // — đây là thông tin THAM KHẢO THÊM, lỗi/timeout ở đúng truy vấn này
+  // (vd domain nhập hàng tạm thời chậm) KHÔNG được làm sập CẢ báo cáo —
+  // sập về Map rỗng, cột "Nhà cung cấp" rơi về giá trị admin tự khai (nếu
+  // có) hoặc để trống, các cột còn lại (tồn kho/ngưỡng) vẫn hiện đúng.
+  const [yesterdayStockByEntity, todaySalesByEntity, supplierByMaHang] = await Promise.all([
     loadLatestMeasureBefore(pool, definition.stockDomain, entityCodes, 'SoLuongTon', today),
-    loadSumOnDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan', today)
+    loadSumOnDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan', today),
+    fetchSupplierInfoByMaHang(pool, [...new Set(candidates.map(c => c.MaHangHienThi))]).catch(() => new Map())
   ]);
 
   const rows = [];
@@ -127,7 +141,11 @@ async function runStockAlertReport(definition, filterValues = {}) {
       maDiem: maDiemByStk.get(c.MaChiNhanh) || c.threshold.maDiem,
       maHang: c.MaHangHienThi,
       tenHang: c.threshold.tenHang || c.TenHang,
-      nhaCungCap: c.threshold.nhaCungCap,
+      // Ưu tiên tra cứu THẬT (dữ liệu nhập hàng gần nhất) — chỉ dùng lại
+      // giá trị admin tự gõ (nếu có) khi mã hàng CHƯA nhập hàng trong 2
+      // năm gần nhất (xem SUPPLIER_LOOKBACK_DAYS ở lib/supplierLookup.js),
+      // tránh hiện trống hẳn với mã hàng quá cũ không còn lịch sử nhập.
+      nhaCungCap: (supplierByMaHang.get(String(c.MaHangHienThi || '').trim()) || {}).tenNcc || c.threshold.nhaCungCap || null,
       tonKho,
       nguongCanhBao: c.threshold.nguongCanhBao
     });

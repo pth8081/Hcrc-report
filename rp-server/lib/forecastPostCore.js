@@ -37,9 +37,9 @@
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
+const { fetchSupplierInfoByMaHang } = require('./supplierLookup');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
-const PURCHASE_DOMAIN = 'nhaphang_sku_nganhhang';
 // STOCK_DOMAIN (bản 12.85) — ĐÃ dùng cho bc-top-200-sale (xem
 // lib/top200SaleRunner.js). Dimensions domain này CHỈ có `MaChiNhanh`
 // (= STK_ID)/`TenChiNhanh`/`MaHangHienThi` (= SKU_CODE hiển thị)/`TenHang`
@@ -377,48 +377,10 @@ function average15DaysAnnualized(groupedByMaDiem, isInScope, from, to) {
   };
 }
 
-// ============================================================================
-// Mã NCC/Tên NCC (tra cứu qua domain `nhaphang_nganhhang`, lấy dòng GẦN NHẤT
-// theo từng mã hàng — domain này vốn có sẵn SUPP_ID/SUPP_NAME_U qua JOIN
-// dbo.SUPPLIER, xem VIEW nguồn "Thiết lập VIEW Nhập hàng theo Mã hàng-Ngành
-// hàng (DSMART16 trung tâm).sql" — tránh phải viết VIEW mới chỉ để lấy tên
-// NCC). CHƯA tra được "ĐVT" (không có domain nào phơi sẵn cột này) — để
-// trống ở bản đầu, xem ghi chú trong bc-forecast-post.md.
-// ============================================================================
-// SUPPLIER_LOOKBACK_DAYS — giới hạn quét (SỬA theo review độc lập: bản
-// đầu KHÔNG lọc ngày, quét TOÀN BỘ lịch sử nhập hàng của mỗi mã hàng —
-// nặng/chậm dần khi domain `nhaphang_sku_nganhhang` tích luỹ nhiều năm dữ
-// liệu). Mã hàng KHÔNG nhập hàng trong 2 năm gần nhất coi như "chưa rõ
-// NCC" (hợp lý — NCC hiện tại của mã hàng đó, nếu có, gần như chắc chắn đã
-// nhập lại trong 2 năm).
-const SUPPLIER_LOOKBACK_DAYS = 730;
-
-async function fetchSupplierInfoByMaHang(dwhPool, maHangList) {
-  const byMaHang = new Map();
-  if (!maHangList.length) return byMaHang;
-  const sinceDate = addDaysISO(new Date().toISOString().slice(0, 10), -SUPPLIER_LOOKBACK_DAYS);
-  for (const batch of chunk(maHangList, SKU_BATCH_SIZE)) {
-    const batchSet = new Set(batch); // tránh batch.includes() O(n) mỗi dòng — mirror fetchRawDailyRows()
-    const request = dwhPool.request();
-    request.input('domain', sql.VarChar(50), PURCHASE_DOMAIN);
-    request.input('since', sql.Date, sinceDate);
-    const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
-    const result = await request.query(`
-      SELECT MaHang, MaHangHienThi, EventDate, Dimensions
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EventDate >= @since
-        AND (MaHang IN (${placeholders.join(',')}) OR MaHangHienThi IN (${placeholders.join(',')}))
-      ORDER BY EventDate DESC
-    `);
-    for (const row of result.recordset) {
-      const key = batchSet.has(row.MaHangHienThi) ? row.MaHangHienThi : row.MaHang;
-      if (byMaHang.has(key)) continue; // dòng ĐẦU TIÊN gặp = EventDate mới nhất (đã ORDER BY DESC)
-      const dims = JSON.parse(row.Dimensions || '{}');
-      if (dims.MaNCC || dims.TenNCC) byMaHang.set(key, { maNcc: dims.MaNCC || null, tenNcc: dims.TenNCC || null });
-    }
-  }
-  return byMaHang;
-}
+// Mã NCC/Tên NCC — tra qua lib/supplierLookup.js (tách ra bản 12.99, dùng
+// CHUNG với lib/stockAlertRunner.js). CHƯA tra được "ĐVT" (không có domain
+// nào phơi sẵn cột này) — để trống ở bản đầu, xem ghi chú trong
+// bc-forecast-post.md.
 
 // ============================================================================
 // Tồn kho + "Số lượng dự kiến phải đặt hàng" (sheet "Chi tiết theo siêu

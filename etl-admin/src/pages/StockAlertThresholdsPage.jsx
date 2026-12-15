@@ -129,8 +129,11 @@ export default function StockAlertThresholdsPage() {
       <p>
         File .xlsx — cột bắt buộc <code>MaHang</code> (khớp đúng mã hàng thật đang đồng bộ),{' '}
         <code>MaDiem</code> (siêu thị — khớp "Ánh xạ Điểm - STK_ID"), <code>NguongCanhBao</code>{' '}
-        (số lượng — tồn &lt; ngưỡng này sẽ bị cảnh báo); cột tuỳ chọn <code>TenHang</code>,{' '}
-        <code>NhaCungCap</code> (chỉ để hiển thị/lọc, không đối chiếu dữ liệu đồng bộ nào).
+        (số lượng — tồn &lt; ngưỡng này sẽ bị cảnh báo); cột tuỳ chọn <code>TenHang</code>{' '}
+        (chỉ để hiển thị, không bắt buộc — báo cáo tự lấy tên hàng thật nếu để trống).{' '}
+        <strong>Không cần điền "Nhà cung cấp"</strong> — báo cáo TỰ ĐỘNG tra đúng NCC thật của
+        mã hàng (dữ liệu nhập hàng gần nhất); chỉ dùng lại giá trị gõ tay ở cột này khi mã hàng
+        CHƯA nhập hàng trong 2 năm gần nhất (không tra được NCC thật).
       </p>
       <p>
         <strong>Lưu ý</strong>: mỗi lần nhập chỉ <strong>THAY</strong> ngưỡng của ĐÚNG (các) siêu thị
