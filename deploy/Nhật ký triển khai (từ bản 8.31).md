@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.0 — Forecast Post: gộp 2 câu truy vấn thành 1 (giảm tải CSDL)
+
+**Bối cảnh**: xem VERSION.md mục 13.0. KHÔNG đổi schema CSDL — chỉ đổi
+code `rp-server/lib/forecastPostCore.js`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Lưu ý quan trọng**: bản này CHƯA giải quyết dứt điểm việc chậm của Top
+200 Sale/Forecast Post — chỉ là 1 phần tối ưu an toàn (giảm ~một nửa số
+câu truy vấn). Nguyên nhân LỚN NHẤT nghi ngờ (thiếu cột trong INCLUDE của
+2-3 index trên `dwh.ReportFacts`) cần CHẠY THÊM 1 script ALTER INDEX
+riêng trên CSDL — xem cảnh báo + đề xuất cụ thể đã gửi trong chat, CHƯA
+chạy tự động, chờ xác nhận người dùng về thời điểm (tránh giờ cao điểm).
+
+---
+
 ## 12.99 — "Cảnh báo hàng tồn": tự động tra Nhà cung cấp, sắp lại cột Tên hàng
 
 **Bối cảnh**: xem VERSION.md mục 12.99. KHÔNG đổi schema CSDL — chỉ đổi

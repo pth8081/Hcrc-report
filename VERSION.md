@@ -52,6 +52,36 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.0 — Forecast Post: gộp 2 câu truy vấn thành 1, giảm tải CSDL (điều tra hiệu năng Top 200 Sale + Forecast Post)
+
+**Theo yêu cầu người dùng** ("Báo cáo rất chậm... chỉ dưới 5 phút thôi")
+— rà lại hiệu năng Top 200 Sale + Forecast Post (cả 2 cùng đọc domain
+`doanhthu_sku_nganhhang`, bảng `dwh.ReportFacts`).
+
+**Đã sửa (an toàn, không đổi schema)**: `fetchRawDailyRows()`
+(Forecast Post) trước đây chạy 2 câu SQL TÁCH RIÊNG cho mỗi lô mã hàng
+(1 câu lọc theo cột `MaHang`, 1 câu lọc theo `MaHangHienThi`) — gộp lại
+thành 1 câu DUY NHẤT dùng `OR` giữa 2 điều kiện, cùng 1 bộ tham số —
+giảm ~một nửa số round-trip/số dòng CSDL cần quét cho MỖI lượt chạy
+Forecast Post, kết quả giữ nguyên y hệt (đã kiểm chứng logic khử trùng
+theo Id không đổi).
+
+**Phát hiện (CHƯA sửa, cần người dùng xác nhận trước vì đụng tới index
+trên bảng CSDL lớn `dwh.ReportFacts` — xem cảnh báo gửi kèm trong chat)**:
+2 index đang dùng cho domain này (`IX_ReportFacts_Domain_Date`,
+`IX_ReportFacts_MaHang`/`IX_ReportFacts_MaHangHienThi`) đều KHÔNG bao gồm
+cột `Dimensions`/`Measures` — mỗi dòng khớp điều kiện lọc phải tra cứu
+NGƯỢC (key lookup) về bảng gốc để lấy 2 cột đó, giống đúng lớp lỗi hiệu
+năng đã gặp/đã sửa trước đây ở domain `tonkho_chitiet_sku`
+(bản 11.38). Thêm `Dimensions, Measures` vào phần INCLUDE của các index
+này sẽ loại bỏ hoàn toàn bước tra cứu ngược — dự kiến đây là phần ảnh
+hưởng LỚN NHẤT tới tốc độ cả 2 báo cáo, nhưng là 1 thao tác ALTER INDEX
+trên bảng hàng triệu dòng (rủi ro giống sự cố tràn transaction log đã gặp
+ở bản 11.16) — KHÔNG tự ý chạy, chờ người dùng xác nhận thời điểm.
+
+**KHÔNG đổi schema CSDL ở bản này** — chỉ sửa code
+`rp-server/lib/forecastPostCore.js`.
+
 ## 12.99 — Báo cáo "Cảnh báo hàng tồn": tự động tra Nhà cung cấp thật, sắp lại cột Tên hàng cạnh Mã hàng
 
 **Theo yêu cầu người dùng** sau khi xem file mẫu "Cảnh báo hàng tồn":

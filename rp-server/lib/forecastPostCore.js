@@ -189,21 +189,27 @@ async function fetchRawDailyRows(dwhPool, maHangList, from, to) {
     rawRows.push(row);
   }
 
+  // 1 câu/lô thay vì 2 (bản 13.0, SỬA HIỆU NĂNG THẬT, theo yêu cầu
+  // người dùng "báo cáo rất chậm" — trước đây chạy 2 lượt TÁCH RIÊNG
+  // (`WHERE MaHang IN (...)` rồi `WHERE MaHangHienThi IN (...)`), mỗi lượt
+  // quét lại TOÀN BỘ domain `doanhthu_sku_nganhhang` trong khoảng ngày —
+  // gộp lại 1 câu `OR` duy nhất, dùng CHUNG đúng 1 bộ tham số @sku{i} cho
+  // cả 2 điều kiện (hợp lệ — tham số dùng lại được nhiều lần trong 1 câu
+  // SQL) — kết quả hệt (collectRow() vẫn khử trùng theo Id), chỉ còn 1
+  // round-trip CSDL/lô thay vì 2, giảm ~một nửa số dòng cần quét+tra cứu.
   for (const batch of chunk(candidates, SKU_BATCH_SIZE)) {
-    for (const column of ['MaHang', 'MaHangHienThi']) {
-      const request = dwhPool.request();
-      request.input('domain', sql.VarChar(50), SALES_DOMAIN);
-      request.input('from', sql.Date, from);
-      request.input('to', sql.Date, to);
-      const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
-      const result = await request.query(`
-        SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
-        FROM dwh.ReportFacts
-        WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
-          AND ${column} IN (${placeholders.join(',')})
-      `);
-      for (const row of result.recordset) collectRow(row);
-    }
+    const request = dwhPool.request();
+    request.input('domain', sql.VarChar(50), SALES_DOMAIN);
+    request.input('from', sql.Date, from);
+    request.input('to', sql.Date, to);
+    const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
+    const result = await request.query(`
+      SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
+      FROM dwh.ReportFacts
+      WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
+        AND (MaHang IN (${placeholders.join(',')}) OR MaHangHienThi IN (${placeholders.join(',')}))
+    `);
+    for (const row of result.recordset) collectRow(row);
   }
 
   const out = [];
