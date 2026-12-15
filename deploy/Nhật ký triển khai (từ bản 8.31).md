@@ -26,8 +26,8 @@ stockAlertThresholdsUpload.js`, `etl/lib/stockAlertThresholdsImport.js`,
 1. `git pull origin main`.
 2. `pm2 restart hcrc-rp-server` (bắt buộc — đổi `lib/stockAlertRunner.js`/
    `lib/supplierLookup.js`/`lib/forecastPostCore.js`).
-3. `cd etl-admin && npm run build` rồi copy `dist/` mới lên (đổi trang
-   "Cảnh báo hàng tồn", chỉ đổi 1 dòng ghi chú).
+3. `cd etl-admin && npm run build` rồi `pm2 restart hcrc-etl-admin` (đổi
+   trang "Cảnh báo hàng tồn", chỉ đổi 1 dòng ghi chú).
 
 **Kiểm tra**: tải lại file mẫu "Cảnh báo hàng tồn" (etl-admin hoặc
 rp-user) — cột "Tên hàng" nằm ngay cạnh "Mã hàng". Mở báo cáo "Cảnh báo
