@@ -228,17 +228,40 @@ async function fetchRawDailyRows(dwhPool, maHangList, from, to) {
 
 // ============================================================================
 // Tổng hợp theo phạm vi (scope) của TỪNG Target — buildDailySeriesByMaHang()
-// gom raw rows thành Map<maHang, Array<{date, maDiem, qty, revenue, profit}>>
-// (dịch stkId -> maDiem qua buildStkIdLookup() — xem lib/diemStkMapping.js).
+// gom raw rows thành Map<maHang, Map<maDiem, Array<{date, qty, revenue,
+// profit}>>> (dịch stkId -> maDiem qua buildStkIdLookup() — xem
+// lib/diemStkMapping.js).
+//
+// TỐI ƯU HIỆU NĂNG (theo báo cáo người dùng 15/12/2026 — sheet "Chi tiết
+// theo siêu thị" có thể lên tới hàng nghìn dòng, vd 200 mã hàng x 19 siêu
+// thị = 3800 dòng): TRƯỚC ĐÂY byMaHang.get(maHang) trả về 1 MẢNG PHẲNG gồm
+// MỌI siêu thị gộp chung — mỗi dòng Pricing (1 mã hàng + 1 siêu thị cụ
+// thể) phải QUÉT LẠI TOÀN BỘ mảng đó (gồm dữ liệu của TẤT CẢ siêu thị khác
+// của mã hàng này trong 365 ngày) rồi mới lọc đúng 1 siêu thị cần — với N
+// siêu thị bán cùng 1 mã hàng, mảng đó bị quét lại N LẦN thay vì 1 lần,
+// chính là nguyên nhân chậm thật sự (không phải do truy vấn SQL, xem lại
+// fetchRawDailyRows() — vẫn 1 truy vấn DUY NHẤT, có chỉ mục). Giờ NHÓM
+// SẴN theo maDiem (kể cả maDiem=null — STK_ID không còn hiện hành, xem
+// chú thích ở vòng lặp bên dưới) NGAY tại đây, 1 LẦN DUY NHẤT — mỗi dòng
+// Pricing giờ chỉ cần lặp qua SỐ SIÊU THỊ THẬT của đúng mã hàng đó (xem
+// topDaysAverage()/average15DaysAnnualized() bên dưới), KHÔNG đổi công
+// thức/kết quả hiển thị, chỉ đổi cách tính cho nhanh hơn.
 // ============================================================================
 function buildDailySeriesByMaHang(rawRows, stkIdLookup) {
-  const byMaHang = new Map();
+  const byMaHang = new Map(); // maHang -> Map<maDiem, Array<{date,qty,revenue,profit}>>
   const namesByMaHang = new Map();
   for (const row of rawRows) {
     const stkInfo = row.stkId ? stkIdLookup.get(row.stkId) : null;
+    // maDiem=null (STK_ID không còn hiện hành, không khớp Mã Điểm nào) —
+    // GIỮ NGUYÊN làm 1 "nhóm" riêng (key null trong Map con) thay vì bỏ
+    // qua — matchesMaDiemFilter()/matchesScope() tự quyết định dòng null
+    // này có tính vào phạm vi "All" hay không, KHÔNG đổi hành vi cũ (mảng
+    // phẳng trước đây vẫn đưa MỌI dòng, kể cả maDiem=null, vào isInScope()).
     const maDiem = stkInfo ? stkInfo.maDiem : null;
-    if (!byMaHang.has(row.maHang)) byMaHang.set(row.maHang, []);
-    byMaHang.get(row.maHang).push({ date: row.date, maDiem, qty: row.qty, revenue: row.revenue, profit: row.profit });
+    if (!byMaHang.has(row.maHang)) byMaHang.set(row.maHang, new Map());
+    const byMaDiem = byMaHang.get(row.maHang);
+    if (!byMaDiem.has(maDiem)) byMaDiem.set(maDiem, []);
+    byMaDiem.get(maDiem).push({ date: row.date, qty: row.qty, revenue: row.revenue, profit: row.profit });
     if (!namesByMaHang.has(row.maHang)) namesByMaHang.set(row.maHang, {});
     const names = namesByMaHang.get(row.maHang);
     if (!names.tenHang && row.tenHang) names.tenHang = row.tenHang;
@@ -277,18 +300,24 @@ function matchesMaDiemFilter(maDiemFilter, maDiemLoaiTru, maDiem) {
 // doanh số). Trả `{qty:null,revenue:null,profit:null}` nếu KHÔNG siêu thị
 // nào khớp `isInScope` TRONG ĐÚNG [scanFrom,scanTo] (chưa từng bán trong kỳ
 // này, "—" đúng nghĩa KHÔNG CÓ DỮ LIỆU để so sánh — khác 0đ THẬT).
-function topDaysAverage(entries, isInScope, scanFrom, scanTo) {
+function topDaysAverage(groupedByMaDiem, isInScope, scanFrom, scanTo) {
   const empty = { qty: null, revenue: null, profit: null };
-  if (!entries || !entries.length) return empty;
+  if (!groupedByMaDiem || !groupedByMaDiem.size) return empty;
   let hasMatch = false;
   const byDate = new Map(); // ngày -> {qty,revenue,profit}
-  for (const e of entries) {
-    if (!isInScope(e.maDiem)) continue;
-    if (e.date < scanFrom || e.date > scanTo) continue;
-    hasMatch = true;
-    let acc = byDate.get(e.date);
-    if (!acc) { acc = { qty: 0, revenue: 0, profit: 0 }; byDate.set(e.date, acc); }
-    acc.qty += e.qty; acc.revenue += e.revenue; acc.profit += e.profit;
+  // Lặp qua TỪNG NHÓM siêu thị (xem buildDailySeriesByMaHang() — thường
+  // chỉ vài chục nhóm/mã hàng) thay vì MỌI dòng — isInScope() chỉ cần gọi
+  // 1 LẦN/nhóm, bỏ hẳn nhóm không khớp mà KHÔNG phải duyệt từng dòng bên
+  // trong nhóm đó (tối ưu hiệu năng, xem chú thích buildDailySeriesByMaHang()).
+  for (const [maDiem, rows] of groupedByMaDiem) {
+    if (!isInScope(maDiem)) continue;
+    for (const e of rows) {
+      if (e.date < scanFrom || e.date > scanTo) continue;
+      hasMatch = true;
+      let acc = byDate.get(e.date);
+      if (!acc) { acc = { qty: 0, revenue: 0, profit: 0 }; byDate.set(e.date, acc); }
+      acc.qty += e.qty; acc.revenue += e.revenue; acc.profit += e.profit;
+    }
   }
   if (!hasMatch) return empty;
 
@@ -319,14 +348,18 @@ function topDaysAverage(entries, isInScope, scanFrom, scanTo) {
 // `{qty:null,revenue:null,profit:null}` nếu KHÔNG siêu thị nào khớp
 // `isInScope` TRONG ĐÚNG [from,to] (chưa từng bán — "—" đúng nghĩa KHÔNG
 // CÓ DỮ LIỆU, khác 0 THẬT).
-function average15DaysAnnualized(entries, isInScope, from, to) {
+function average15DaysAnnualized(groupedByMaDiem, isInScope, from, to) {
   let hasMatch = false;
   let sumQty = 0, sumRevenue = 0, sumProfit = 0;
-  for (const e of entries || []) {
-    if (!isInScope(e.maDiem)) continue;
-    if (e.date < from || e.date > to) continue;
-    hasMatch = true;
-    sumQty += e.qty; sumRevenue += e.revenue; sumProfit += e.profit;
+  // Lặp qua TỪNG NHÓM siêu thị trước (xem chú thích topDaysAverage() ở
+  // trên — cùng tối ưu, isInScope() chỉ gọi 1 lần/nhóm thay vì 1 lần/dòng).
+  for (const [maDiem, rows] of groupedByMaDiem || []) {
+    if (!isInScope(maDiem)) continue;
+    for (const e of rows) {
+      if (e.date < from || e.date > to) continue;
+      hasMatch = true;
+      sumQty += e.qty; sumRevenue += e.revenue; sumProfit += e.profit;
+    }
   }
   if (!hasMatch) return { qty: null, revenue: null, profit: null };
   return {

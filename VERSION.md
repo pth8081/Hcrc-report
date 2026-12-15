@@ -52,6 +52,39 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.94 — Forecast Post: tối ưu hiệu năng sheet "Chi tiết theo siêu thị"
+
+**Theo báo cáo người dùng (15/12/2026)** — xuất Excel/PDF (gộp cả 2 sheet)
+chạy quá 20 phút không xong, cuối cùng ra "Lỗi 504"; "Lọc" sheet "Ma hang"
+trên web cũng từng rơi vào lỗi tương tự với 1 chiến dịch nhiều mã hàng.
+
+**Nguyên nhân**: sheet "Chi tiết theo siêu thị" có 1 dòng/(Mã hàng × Siêu
+thị) — vd 200 mã hàng × 19 siêu thị = 3.800 dòng. `topDaysAverage()`/
+`average15DaysAnnualized()` (`rp-server/lib/forecastPostCore.js`) TRƯỚC
+ĐÂY nhận vào 1 MẢNG PHẲNG gồm dữ liệu 365 ngày CỦA MỌI SIÊU THỊ của đúng
+mã hàng đó — mỗi dòng trong 3.800 dòng phải QUÉT LẠI TOÀN BỘ mảng đó
+(gồm cả dữ liệu của những siêu thị KHÁC) rồi mới lọc ra đúng 1 siêu thị
+cần — với trung bình ~19 siêu thị/mã hàng, mảng bị quét lại ~19 LẦN thay
+vì 1 lần. Đây mới là nguyên nhân chậm thật sự (KHÔNG phải do bản thân
+truy vấn SQL — `fetchRawDailyRows()` vẫn đúng 1 truy vấn duy nhất, đã có
+chỉ mục `IX_ReportFacts_MaHang`/`IX_ReportFacts_MaHangHienThi` từ trước).
+
+**Sửa**: nhóm sẵn dữ liệu 365 ngày theo (Mã hàng, Siêu thị) NGAY một lần
+ở bước tải dữ liệu (`buildDailySeriesByMaHang()`), thay vì để mỗi dòng tự
+quét lọc riêng. Mỗi dòng Pricing giờ chỉ cần lặp qua đúng SỐ SIÊU THỊ
+THẬT của mã hàng đó (thường vài chục), không còn quét lại dữ liệu của
+siêu thị khác. KHÔNG đổi công thức/kết quả hiển thị (sheet "Chi tiết
+theo siêu thị" vẫn đúng 1 dòng/(Mã hàng × Siêu thị), không gộp — đã viết
+test đối chiếu số liệu MỚI khớp 100% số liệu CŨ qua nhiều kịch bản phạm
+vi khác nhau trước khi merge).
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi API, KHÔNG đổi giao diện** — chỉ đổi
+code `rp-server/lib/forecastPostCore.js`/`forecastPostRunner.js`.
+
+**Lưu ý**: đây là bước tối ưu ĐẦU TIÊN (Task #99) — nếu chiến dịch có RẤT
+nhiều mã hàng/siêu thị vẫn còn chậm sau bản này, cần tiếp tục đo lại và
+tối ưu thêm (vd giảm phạm vi quét SQL, cache kết quả giữa 2 sheet).
+
 ## 12.93 — Trang "Báo cáo": sửa lỗi chuyển tab chậm/trống dropdown "Chọn báo cáo"
 
 **Theo báo cáo người dùng (15/12/2026)** — kèm ảnh chụp: "Chọn qua lại báo

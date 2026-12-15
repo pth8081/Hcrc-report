@@ -183,7 +183,7 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
 
   const columns = maHangColumns();
   const rows = targets.map((target) => {
-    const entries = dailyByMaHang.get(target.maHang) || [];
+    const entries = dailyByMaHang.get(target.maHang) || new Map();
     const names = namesByMaHang.get(target.maHang) || {};
     const isInScope = (maDiem) => matchesScope(target, maDiem);
     const tb15 = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
@@ -282,7 +282,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
   const neededMaHang = [...new Set(pricing.map(p => p.maHang))];
   const stockMap = await fetchStockMap(dwhPool, diemMapping, neededMaHang);
   const enriched = pricing.map((p) => {
-    const entries = dailyByMaHang.get(p.maHang) || [];
+    const entries = dailyByMaHang.get(p.maHang) || new Map();
     const names = namesByMaHang.get(p.maHang) || {};
     const supplier = supplierByMaHang.get(p.maHang) || {};
     const isInScope = (maDiem) => matchesMaDiemFilter(p.maDiem, p.maDiemLoaiTru, maDiem);

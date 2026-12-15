@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.94 — Forecast Post: tối ưu hiệu năng sheet "Chi tiết theo siêu thị"
+
+**Bối cảnh**: xem VERSION.md mục 12.94. KHÔNG đổi schema CSDL, KHÔNG đổi
+API, KHÔNG đổi giao diện — chỉ đổi code
+`rp-server/lib/forecastPostCore.js`/`forecastPostRunner.js`.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**: mở lại đúng chiến dịch Forecast Post từng chạy
+chậm — chọn sheet "Chi tiết theo siêu thị" (hoặc "Xuất Excel gộp tất cả
+sheet") — số liệu từng dòng (SL bán/Doanh số TB 15 ngày/TB 15 ngày cao
+nhất) phải GIỮ NGUYÊN y hệt trước khi deploy (đã đối chiếu bằng test tự
+động trước khi merge, không đổi công thức), chỉ nhanh hơn rõ rệt.
+
+**Lưu ý**: đây là bước tối ưu ĐẦU TIÊN — nếu vẫn còn chậm/504 với chiến
+dịch rất nhiều mã hàng, báo lại để tiếp tục tối ưu thêm (Task #99 chưa
+đóng hẳn).
+
+---
+
 ## 12.93 — Trang "Báo cáo": sửa lỗi chuyển tab chậm/trống dropdown "Chọn báo cáo"
 
 **Bối cảnh**: xem VERSION.md mục 12.93. KHÔNG đổi schema CSDL, KHÔNG đổi
