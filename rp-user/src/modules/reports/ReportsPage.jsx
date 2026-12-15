@@ -135,6 +135,24 @@ export default function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const pendingDrillFiltersRef = useRef(null);
   const autoRunRef = useRef(false);
+  // reportsCacheRef (SỬA LỖI THẬT theo báo cáo người dùng 15/12/2026 —
+  // "chọn qua lại báo cáo đợi một lúc mới chọn được báo cáo bên trong, thiết
+  // kế kiểu này người dùng có thể tưởng bị mất/treo") — cache danh sách báo
+  // cáo ĐÃ TẢI của từng tab (menuCode), SỐNG theo đúng vòng đời component
+  // này (mất khi rời trang /reports, không lưu lâu dài — menu/quyền hiếm khi
+  // đổi giữa chừng 1 phiên xem). Chỉ lưu kết quả ĐÃ XONG (mảng), KHÔNG lưu
+  // Promise đang chạy — effect [activeCode] bên dưới đọc cache này trước,
+  // chỉ gọi lại API khi tab đó CHƯA từng tải (lần đầu mở trang, hoặc tải
+  // ngầm ở effect [groups, activeCode] dưới đây chưa kịp xong/bị lỗi).
+  const reportsCacheRef = useRef({});
+  // prefetchInFlightRef — SỬA LỖI (phát hiện qua review độc lập) — thiếu cờ
+  // này thì effect [groups, activeCode] bên dưới bắn TRÙNG nhiều lượt gọi
+  // cùng 1 menuCode: effect chạy lại mỗi lần đổi tab, và điều kiện bỏ qua
+  // DUY NHẤT dựa vào reportsCacheRef (chỉ có SAU KHI request xong) — đổi tab
+  // nhanh qua lại giữa các tab CHƯA từng mở (trước khi request ĐẦU TIÊN của
+  // chúng kịp về) khiến mỗi tab bị gọi lại nhiều lần. Đánh dấu NGAY lúc BẮT
+  // ĐẦU gọi (không đợi xong), xoá đánh dấu khi xong/lỗi.
+  const prefetchInFlightRef = useRef(new Set());
 
   // Vào trang lần đầu (hoặc quyền vừa đổi) -> tự chọn tab ĐẦU TIÊN còn hợp lệ.
   useEffect(() => {
@@ -143,6 +161,23 @@ export default function ReportsPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groups]);
+
+  // Tải NGẦM danh sách báo cáo của các tab CHƯA mở (mirror reportsCacheRef
+  // ở khai báo ref phía trên) — tab ĐANG MỞ (activeCode) do effect
+  // [activeCode] bên dưới tự lo, bỏ qua ở đây để không gọi API trùng 2 lần
+  // cho cùng 1 tab. Chạy ngầm, KHÔNG set loading/error gì (lỗi tải ngầm thì
+  // bỏ qua — effect [activeCode] sẽ tự gọi lại và báo lỗi RÕ RÀNG đúng lúc
+  // người dùng thực sự mở tab đó, không hiện lỗi cho tab họ chưa xem tới).
+  useEffect(() => {
+    groups.forEach(g => {
+      if (g.code === activeCode || reportsCacheRef.current[g.code] || prefetchInFlightRef.current.has(g.code)) return;
+      prefetchInFlightRef.current.add(g.code);
+      api.get(`/reports?menuCode=${encodeURIComponent(g.code)}`)
+        .then(data => { reportsCacheRef.current[g.code] = data; })
+        .catch(() => { /* bỏ qua lỗi tải ngầm, xem chú thích trên */ })
+        .finally(() => { prefetchInFlightRef.current.delete(g.code); });
+    });
+  }, [groups, activeCode]);
 
   // SỬA LỖI (bản 9.93, theo báo cáo người dùng — "chuyển tab chậm, chọn Mua
   // hàng lại ra Vận hành, chọn Vận hành lại ra Doanh thu" — mạng di động
@@ -166,18 +201,27 @@ export default function ReportsPage() {
     // màn hình, khiến người dùng tưởng NHẦM báo cáo đang xem bị lỗi dù
     // thực ra chỉ là lỗi CŨ của 1 hành động trước đó đã qua.
     setError('');
-    // setReports([]) (SỬA LỖI THẬT theo báo cáo người dùng — "bấm tab Mua
-    // hàng mà ô Chọn báo cáo vẫn hiện DANH SÁCH của tab MKT trước đó,
-    // trông như chưa chuyển tab") — TRƯỚC ĐÂY `reports` CHỈ được ghi đè
-    // SAU KHI API trả về (`setReports(data)` trong `.then`), nên trong
-    // khoảng chờ đó (rõ nhất khi mạng di động chậm) dropdown vẫn hiện ĐỦ
-    // các báo cáo của tab CŨ dù `activeCode` đã đổi — xoá rỗng NGAY tại
-    // đây để dropdown chỉ còn "— Chọn —" trong lúc chờ, không hiện nhầm
-    // báo cáo của tab khác.
-    setReports([]);
-    api.get(`/reports?menuCode=${encodeURIComponent(activeCode)}`)
-      .then(data => { if (!cancelled) setReports(data); })
-      .catch(err => { if (!cancelled) setError(err.message); });
+    // reportsCacheRef (SỬA LỖI THẬT theo báo cáo người dùng 15/12/2026 —
+    // "chọn qua lại báo cáo đợi một lúc mới chọn được báo cáo bên trong")
+    // — đã có sẵn kết quả (tab này đã mở trước đó trong phiên xem, hoặc đã
+    // tải ngầm xong ở effect [groups, activeCode] phía trên) -> hiện NGAY,
+    // KHÔNG qua trạng thái rỗng/giật, KHÔNG gọi lại API. Chỉ khi CHƯA có
+    // cache (lần đầu mở trang, hoặc tab này rơi đúng lúc đang tải ngầm
+    // CHƯA xong) mới làm đúng như cũ: xoá rỗng rồi gọi API — xem chú thích
+    // gốc "bấm tab Mua hàng mà ô Chọn báo cáo vẫn hiện DANH SÁCH của tab
+    // MKT trước đó" (SỬA LỖI THẬT) ngay dưới đây vẫn áp dụng cho nhánh này.
+    const cachedReports = reportsCacheRef.current[activeCode];
+    if (cachedReports) {
+      setReports(cachedReports);
+    } else {
+      setReports([]);
+      api.get(`/reports?menuCode=${encodeURIComponent(activeCode)}`)
+        .then(data => {
+          reportsCacheRef.current[activeCode] = data;
+          if (!cancelled) setReports(data);
+        })
+        .catch(err => { if (!cancelled) setError(err.message); });
+    }
     setSelectedId('');
     setDefinition(null);
     setResult(null);

@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.93 — Trang "Báo cáo": sửa lỗi chuyển tab chậm/trống dropdown "Chọn báo cáo"
+
+**Bối cảnh**: xem VERSION.md mục 12.93. KHÔNG đổi schema CSDL, KHÔNG đổi
+API — chỉ đổi code frontend `rp-user/src/modules/reports/ReportsPage.jsx`.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `cd rp-user && npm run build`.
+
+(Không cần restart service nào — chỉ build lại frontend tĩnh.)
+
+**Kiểm tra sau deploy**: vào trang "Báo cáo", bấm qua lại nhiều lần giữa 4
+tab (Kinh doanh/Vận hành/Mua hàng/MKT) — ô "Chọn báo cáo" phải hiện đúng
+danh sách NGAY LẬP TỨC mỗi lần đổi tab, không còn khoảng trống/chờ như
+trước.
+
+---
+
 ## 12.92 — Forecast Post: sửa lỗi NULL đè dữ liệu + "Mã ST loại trừ" | Top 200 Sale: nút xuất gộp sheet | Form báo cáo: thiếu menu MKT
 
 **Bối cảnh**: xem VERSION.md mục 12.92. **CÓ đổi schema CSDL** (thêm cột

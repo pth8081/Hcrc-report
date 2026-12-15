@@ -52,6 +52,36 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.93 — Trang "Báo cáo": sửa lỗi chuyển tab chậm/trống dropdown "Chọn báo cáo"
+
+**Theo báo cáo người dùng (15/12/2026)** — kèm ảnh chụp: "Chọn qua lại báo
+cáo đợi một lúc mới chọn được báo cáo bên trong, thiết kế kiểu này người
+dùng có thể tưởng bị mất/treo."
+
+**Nguyên nhân**: mỗi lần đổi tab (Kinh doanh/Vận hành/Mua hàng/MKT),
+`rp-user/src/modules/reports/ReportsPage.jsx` LUÔN xoá rỗng ô "Chọn báo
+cáo" rồi gọi lại `GET /reports?menuCode=...` từ đầu, dù tab đó NGƯỜI DÙNG
+ĐÃ MỞ QUA RỒI trong cùng phiên xem — chuyển qua lại nhiều lần (nhất là
+mạng chậm) khiến dropdown trống đi trống lại liên tục mỗi lần.
+
+**Sửa**: thêm cache (`reportsCacheRef`) lưu danh sách báo cáo ĐÃ TẢI của
+từng tab, sống theo đúng vòng đời trang (mất khi rời `/reports`, không
+lưu lâu dài) — tab đã mở qua rồi thì hiện LẠI NGAY lập tức, không gọi lại
+API. Đồng thời thêm 1 effect tải NGẦM danh sách của các tab CHƯA mở ngay
+khi vào trang (chạy nền, không chặn giao diện) — phần lớn trường hợp,
+tới lúc người dùng bấm sang tab khác thì dữ liệu đã tải ngầm xong từ
+trước, không còn độ trễ nào cả, kể cả lần ĐẦU TIÊN mở tab đó.
+
+**Lưu ý đã ghi nhận** (đánh đổi chấp nhận được, không phải lỗi bảo mật):
+nếu admin đổi menu/quyền xem của 1 báo cáo đúng lúc người dùng đang mở
+`/reports` VÀ đã từng ghé qua tab đó trong phiên này, tab đó sẽ tạm hiện
+danh sách CŨ cho tới khi tải lại cả trang — quyền xem THẬT vẫn luôn được
+server kiểm tra độc lập ở `GET /reports/:reportId` (không ai xem được báo
+cáo đã bị thu hồi quyền dù dropdown có hiện tên báo cáo đó).
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi API** — chỉ đổi code frontend
+`rp-user/src/modules/reports/ReportsPage.jsx`.
+
 ## 12.92 — Forecast Post: sửa lỗi NULL đè dữ liệu + thêm "Mã ST loại trừ" | Top 200 Sale: nút xuất gộp sheet | Form báo cáo: thiếu menu MKT
 
 **Theo yêu cầu người dùng + lỗi thật phát hiện trên production (15/12/2026).**
