@@ -16,7 +16,9 @@
 //      sheet "Chi tiết theo siêu thị" (Giá bán/Giá KM/Scheme KM/Mã hàng
 //      tặng kèm theo từng Mã ST — nhập tay TRƯỚC khi IT cài khuyến mãi
 //      thật lên DSMART16 — ĐỘC LẬP với bộ Giá/Scheme ở sheet "Ma hang",
-//      không tự đồng bộ 2 chiều).
+//      không tự đồng bộ 2 chiều). "Mã ST" = "All" có thể kèm "Mã ST loại
+//      trừ" (bản mới, danh sách Mã Điểm cách nhau dấu phẩy) = áp dụng
+//      TOÀN CHUỖI TRỪ những điểm đó — khỏi phải gõ hết từng điểm còn lại.
 // VẪN 2 BẢNG ĐÍCH RIÊNG (dwh.ForecastPostTargets/Pricing, xem
 // etl/lib/forecastPostImport.js) — chỉ gộp FILE NHẬP/TEMPLATE/XUẤT, KHÔNG
 // gộp dữ liệu/bảng xem (2 DataTable riêng bên dưới vẫn tách biệt, mỗi cái

@@ -106,8 +106,21 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
   const stkIdLookup = buildStkIdLookup(diemMapping);
   const { byMaHang: dailyByMaHang, namesByMaHang } = buildDailySeriesByMaHang(rawRows, stkIdLookup);
 
-  function tenSieuThi(maDiem) {
-    if (maDiem === ALL_STORES_SENTINEL) return 'Tất cả siêu thị';
+  // maDiemLoaiTru (bản mới, tham số thứ 2, tuỳ chọn) — Set<string>, CHỈ áp
+  // dụng khi maDiem=ALL_STORES_SENTINEL — hiện rõ "Tất cả siêu thị (trừ
+  // ...)" thay vì chỉ "Tất cả siêu thị" trơn, để người xem báo cáo biết
+  // ĐÚNG phạm vi dòng Pricing đó áp dụng (mirror describeScope() của Targets).
+  function tenSieuThi(maDiem, maDiemLoaiTru) {
+    if (maDiem === ALL_STORES_SENTINEL) {
+      if (maDiemLoaiTru && maDiemLoaiTru.size) {
+        const excludedNames = [...maDiemLoaiTru].map((code) => {
+          const info = diemMapping.get(code);
+          return info ? (info.tenSieuThi || code) : code;
+        });
+        return `Tất cả siêu thị (trừ ${excludedNames.join(', ')})`;
+      }
+      return 'Tất cả siêu thị';
+    }
     const info = diemMapping.get(maDiem);
     return info ? (info.tenSieuThi || `${maDiem} (chưa khai tên)`) : `${maDiem} (chưa khai tên)`;
   }
@@ -272,10 +285,10 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     const entries = dailyByMaHang.get(p.maHang) || [];
     const names = namesByMaHang.get(p.maHang) || {};
     const supplier = supplierByMaHang.get(p.maHang) || {};
-    const isInScope = (maDiem) => matchesMaDiemFilter(p.maDiem, maDiem);
+    const isInScope = (maDiem) => matchesMaDiemFilter(p.maDiem, p.maDiemLoaiTru, maDiem);
     const avg = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
     const avgCaoNhat = topDaysAverage(entries, isInScope, avgFrom, avgTo);
-    const tonKhoToday = sumStockForPricingRow(stockMap, diemMapping, p.maDiem, p.maHang);
+    const tonKhoToday = sumStockForPricingRow(stockMap, diemMapping, p.maDiem, p.maHang, p.maDiemLoaiTru);
     return { p, names, supplier, avg, avgCaoNhat, tonKhoToday };
   });
 
@@ -299,7 +312,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     const soLuongDuKienDatHang = computeSoLuongDuKienDatHang(nen, tonKhoToday, sanLuongBanDenNgayKM);
     return {
       maDiem: p.maDiem,
-      tenSieuThi: tenSieuThi(p.maDiem),
+      tenSieuThi: tenSieuThi(p.maDiem, p.maDiemLoaiTru),
       maNcc: supplier.maNcc || null,
       tenNcc: supplier.tenNcc || null,
       maHang: p.maHang,

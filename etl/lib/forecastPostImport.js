@@ -119,6 +119,19 @@ function parseTargetSheet(sheet) {
   checkRowLimit(sheet, TARGET_SHEET_NAME);
   const { col } = readHeaders(sheet, TARGET_FIELDS);
   if (col.MaHang === -1) throw new Error(`Sheet "${TARGET_SHEET_NAME}" thiếu cột bắt buộc "Mã hàng"`);
+  // Thiếu HẲN 1 cột "Chỉ tiêu" khỏi dòng 1 (col.X === -1, vd dùng lại file
+  // mẫu CŨ trước bản 12.85 — lúc đó 6 cột Giá bán/Giá KM/Scheme KM/Mã
+  // hàng tặng kèm/HOT/Đơn vị sản phẩm CHƯA tồn tại) PHẢI báo lỗi rõ ràng —
+  // SỬA LỖI THẬT phát hiện trên production (15/12/2026): thiếu kiểm tra
+  // này khiến cell(col.X) luôn trả `null` cho MỌI dòng, khác hẳn "1 dòng
+  // cụ thể để trống đúng ô đó" (vẫn hợp lệ) — MERGE_TARGET_SQL sau đó ghi
+  // NULL đè lên dữ liệu ĐÃ nhập trước đó qua nhánh UPDATE mà không ai
+  // biết (admin thấy "Nhập dữ liệu" báo thành công bình thường). Mirror
+  // ĐÚNG pattern đã có ở parsePricingSheet() cho "Mã ST" bên dưới.
+  const missingHeaders = TARGET_FIELDS.filter(f => f.key !== 'MaHang' && col[f.key] === -1).map(f => f.label);
+  if (missingHeaders.length) {
+    throw new Error(`Sheet "${TARGET_SHEET_NAME}" thiếu cột "${missingHeaders.join('", "')}" — có thể đang dùng file mẫu CŨ, tải lại đúng file HIỆN TẠI (nút "Xuất Excel" trên trang, hoặc "Tải file mẫu" nếu nhập mới) rồi điền tiếp, KHÔNG xoá cột nào có sẵn trong file`);
+  }
 
   const rows = [];
   const rowErrors = [];
@@ -228,6 +241,7 @@ async function writeTargetBatches(tx, campaignId, rows, importedBy) {
 
 const PRICING_FIELDS = [
   { key: 'MaDiem', label: 'Mã ST' },
+  { key: 'MaDiemLoaiTru', label: 'Mã ST loại trừ' },
   { key: 'MaHang', label: 'Mã hàng' },
   { key: 'GiaBan', label: 'Giá bán' },
   { key: 'GiaKM', label: 'Giá KM' },
@@ -236,13 +250,15 @@ const PRICING_FIELDS = [
 ];
 
 const PRICING_EXAMPLE_ROWS = [
-  ['All', '1002320095', 40000, 29900, 'Mua 1 tặng 1', ''],
-  ['10041', '1002317069', 175000, 157900, 'Giảm giá trực tiếp', '']
+  ['All', '', '1002320095', 40000, 29900, 'Mua 1 tặng 1', ''],
+  ['All', '10041, 10061', '1002330088', 60000, 45900, 'Giảm giá trực tiếp', ''],
+  ['10041', '', '1002317069', 175000, 157900, 'Giảm giá trực tiếp', '']
 ];
 
 const PRICING_GUIDE_LINES = [
-  'XOÁ 2 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
-  '"Mã ST" = "All" (giá/scheme giống nhau TOÀN CHUỖI) hoặc 1 Mã Điểm cụ thể (etl.DiemStkMapping.MaDiem, xem "Ánh xạ Điểm - STK_ID") — gõ nhầm mã kho (STK_ID) hệ thống tự nội suy về đúng Mã Điểm.',
+  'XOÁ 3 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
+  '"Mã ST" = "All" (giá/scheme giống nhau TOÀN CHUỖI, hoặc TOÀN CHUỖI TRỪ vài điểm — xem "Mã ST loại trừ" bên dưới) hoặc 1 Mã Điểm cụ thể (etl.DiemStkMapping.MaDiem, xem "Ánh xạ Điểm - STK_ID") — gõ nhầm mã kho (STK_ID) hệ thống tự nội suy về đúng Mã Điểm.',
+  '"Mã ST loại trừ" — CHỈ có tác dụng khi "Mã ST" đang là "All" — gõ danh sách Mã Điểm cách nhau dấu phẩy (vd "10041, 10061") = áp dụng giá/scheme này cho TẤT CẢ siêu thị TRỪ những điểm này (dùng khi áp dụng cho phần lớn siêu thị, chỉ loại trừ 1 vài điểm — khỏi phải gõ hết từng điểm còn lại). KHÔNG được vừa điền "Mã ST" cụ thể vừa điền "Mã ST loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
   '"Mã hàng" = SKU_CODE như sheet "Ma hang" — 1 dòng/(Mã ST, Mã hàng).',
   '"Giá bán"/"Giá KM"/"Scheme KM" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — báo cáo CHỈ hiển thị, không đọc ngược từ DSMART16.',
   '"Mã hàng tặng kèm" (tuỳ chọn) — dùng cho scheme kiểu "Mua 1 tặng 1 [mã khác]" — để trống nếu scheme không tặng kèm mã khác (vd giảm giá trực tiếp).',
@@ -267,6 +283,14 @@ function parsePricingSheet(sheet) {
   // ÂM THẦM coi MỌI dòng là "All" (áp dụng cả chuỗi) thay vì báo lỗi rõ —
   // nguy hiểm vì Pricing là GIÁ TRỊ THẬT khác nhau theo từng điểm.
   if (col.MaDiem === -1) throw new Error(`Sheet "${PRICING_SHEET_NAME}" thiếu cột bắt buộc "Mã ST"`);
+  // Thiếu HẲN 1 cột "Chỉ tiêu" khỏi dòng 1 (col.X === -1) PHẢI báo lỗi rõ
+  // ràng — ĐÚNG lớp lỗi vừa sửa ở parseTargetSheet() (xem chú thích đầy đủ
+  // ở đó) — KHÔNG được âm thầm coi "thiếu cột" là "mọi dòng để trống đúng
+  // ô đó" rồi ghi NULL đè lên dữ liệu đã nhập trước đó qua MERGE UPDATE.
+  const missingHeaders = PRICING_FIELDS.filter(f => f.key !== 'MaHang' && f.key !== 'MaDiem' && col[f.key] === -1).map(f => f.label);
+  if (missingHeaders.length) {
+    throw new Error(`Sheet "${PRICING_SHEET_NAME}" thiếu cột "${missingHeaders.join('", "')}" — có thể đang dùng file mẫu CŨ, tải lại đúng file HIỆN TẠI (nút "Xuất Excel" trên trang, hoặc "Tải file mẫu" nếu nhập mới) rồi điền tiếp, KHÔNG xoá cột nào có sẵn trong file`);
+  }
 
   const rows = [];
   const rowErrors = [];
@@ -286,6 +310,10 @@ function parsePricingSheet(sheet) {
     rows.push({
       maHang,
       maDiem,
+      // "Mã ST loại trừ" đọc thô ở đây — VALIDATE (có phải "All"/khớp đúng
+      // mix-error/nội suy mã kho) làm ở routes/admin/forecastPostCampaigns.js,
+      // mirror ĐÚNG cách Targets.maDiemLoaiTru đang xử lý.
+      maDiemLoaiTru: str(cell(col.MaDiemLoaiTru)) || null,
       giaBan: cell(col.GiaBan),
       giaKM: cell(col.GiaKM),
       schemeKM: str(cell(col.SchemeKM)) || null,
@@ -300,8 +328,8 @@ function buildPricingInsertBatches(campaignId, rows, importedBy) {
   const batches = [];
   for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
     const chunk = rows.slice(i, i + INSERT_BATCH_SIZE);
-    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maDiem)}, ${sqlNStr(r.maHang)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-    batches.push(`INSERT INTO #StagingForecastPostPricing (CampaignId, MaDiem, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedBy) VALUES\n${values};`);
+    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maDiem)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNStr(r.maHang)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+    batches.push(`INSERT INTO #StagingForecastPostPricing (CampaignId, MaDiem, MaDiemLoaiTru, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedBy) VALUES\n${values};`);
   }
   return batches;
 }
@@ -311,6 +339,7 @@ IF OBJECT_ID('tempdb..#StagingForecastPostPricing') IS NOT NULL DROP TABLE #Stag
 CREATE TABLE #StagingForecastPostPricing (
   CampaignId     INT NOT NULL,
   MaDiem         NVARCHAR(10) NOT NULL,
+  MaDiemLoaiTru  NVARCHAR(500) NULL,
   MaHang         NVARCHAR(50) NOT NULL,
   GiaBan         DECIMAL(18,2) NULL,
   GiaKM          DECIMAL(18,2) NULL,
@@ -325,11 +354,11 @@ USING #StagingForecastPostPricing AS src
   ON target.CampaignId = src.CampaignId AND target.MaDiem = src.MaDiem AND target.MaHang = src.MaHang
 WHEN MATCHED THEN
   UPDATE SET
-    GiaBan = src.GiaBan, GiaKM = src.GiaKM, SchemeKM = src.SchemeKM, MaHangTangKem = src.MaHangTangKem,
+    MaDiemLoaiTru = src.MaDiemLoaiTru, GiaBan = src.GiaBan, GiaKM = src.GiaKM, SchemeKM = src.SchemeKM, MaHangTangKem = src.MaHangTangKem,
     ImportedAt = SYSUTCDATETIME(), ImportedBy = src.ImportedBy
 WHEN NOT MATCHED THEN
-  INSERT (CampaignId, MaDiem, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedAt, ImportedBy)
-  VALUES (src.CampaignId, src.MaDiem, src.MaHang, src.GiaBan, src.GiaKM, src.SchemeKM, src.MaHangTangKem, SYSUTCDATETIME(), src.ImportedBy)
+  INSERT (CampaignId, MaDiem, MaDiemLoaiTru, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedAt, ImportedBy)
+  VALUES (src.CampaignId, src.MaDiem, src.MaDiemLoaiTru, src.MaHang, src.GiaBan, src.GiaKM, src.SchemeKM, src.MaHangTangKem, SYSUTCDATETIME(), src.ImportedBy)
 OUTPUT $action AS Action;`;
 
 // writePricingBatches — mirror ĐÚNG writeTargetBatches() (xem chú thích đầy
@@ -456,7 +485,7 @@ async function buildForecastPostExport(targetRows, pricingRows) {
   addDataSheet(workbook, TARGET_SHEET_NAME, TARGET_FIELDS,
     targetRows.map(r => [r.maHang, r.skuName, r.maDiemApDung, r.maDiemLoaiTru, r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem, r.hot ? 'x' : '', r.donViSanPham]));
   addDataSheet(workbook, PRICING_SHEET_NAME, PRICING_FIELDS,
-    pricingRows.map(r => [r.maDiem, r.maHang, r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem]));
+    pricingRows.map(r => [r.maDiem, r.maDiemLoaiTru, r.maHang, r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem]));
   return workbook.xlsx.writeBuffer();
 }
 

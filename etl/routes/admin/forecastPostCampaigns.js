@@ -256,7 +256,7 @@ router.get('/:id/export', async (req, res, next) => {
         FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
       `),
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
-        SELECT MaDiem, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
+        SELECT MaDiem, MaDiemLoaiTru, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
         FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
       `)
     ]);
@@ -267,7 +267,7 @@ router.get('/:id/export', async (req, res, next) => {
         hot: !!r.Hot, donViSanPham: r.DonViSanPham
       })),
       pricingResult.recordset.map(r => ({
-        maDiem: r.MaDiem, maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem
+        maDiem: r.MaDiem, maDiemLoaiTru: r.MaDiemLoaiTru, maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem
       }))
     );
     sendXlsx(res, buffer, `forecast-post-${sanitizeFileNamePart(campaign.recordset[0].Name)}.xlsx`);
@@ -323,6 +323,24 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       seenAfterResolve.set(key, true);
     }
 
+    // Validate + TỰ NỘI SUY "Mã ST loại trừ" (Pricing, bản mới) — mirror
+    // ĐÚNG cách Targets.maDiemLoaiTru xử lý ở trên (dùng chung resolveScopeList()).
+    const invalidPricingScope = [];
+    for (const r of pricing.rows) {
+      r.maDiemLoaiTru = resolveScopeList(r.maDiemLoaiTru, diemLookup, r.maHang, 'Mã ST loại trừ', invalidPricingScope, autoMappedPricing);
+    }
+    // "Mã ST loại trừ" chỉ có ý nghĩa khi "Mã ST" đang là "All" — mirror
+    // ĐÚNG mixErrors của Targets ở trên. BỎ QUA dòng có "Mã ST" đã bị báo
+    // KHÔNG HỢP LỆ ở trên (invalidMaDiem) — SỬA LỖI THẬT phát hiện qua
+    // review độc lập: không lọc trường hợp này sẽ báo THÊM 1 lỗi "vừa điền
+    // Mã ST cụ thể vừa điền Mã ST loại trừ" gây hiểu nhầm, trong khi vấn
+    // đề THẬT chỉ là "Mã ST" gõ sai/không tồn tại (resolveMaDiemRows() giữ
+    // NGUYÊN giá trị thô chưa resolve được cho dòng không hợp lệ).
+    const invalidMaDiemSet = new Set(invalidMaDiem);
+    const pricingMixErrors = pricing.rows
+      .filter(r => r.maDiem.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru && !invalidMaDiemSet.has(r.maDiem))
+      .map(r => `Sheet "${PRICING_SHEET_NAME}" — Mã hàng "${r.maHang}" + Mã ST "${r.maDiem}": không được vừa điền "Mã ST" cụ thể vừa điền "Mã ST loại trừ" — "Mã ST loại trừ" chỉ dùng khi "Mã ST" là "All".`);
+
     // GỘP TẤT CẢ lỗi validate (cả 2 sheet) — KHÔNG ghi gì (cả Targets lẫn
     // Pricing) nếu CÒN BẤT KỲ lỗi nào, tránh nhập "nửa chừng" (1 sheet
     // đúng, 1 sheet sai) gây khó hiểu admin đã lưu được tới đâu — sửa hết
@@ -332,6 +350,14 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     if (mixErrors.length) allErrors.push(...mixErrors);
     if (invalidMaDiem.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — "Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID", hoặc chữ "All"`);
     if (dupeAfterResolve.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — Trùng Mã hàng + Mã ST sau khi quy về đúng Mã Điểm (có thể do 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho của CHÍNH siêu thị đó): ${[...new Set(dupeAfterResolve)].join(', ')}`);
+    // SỬA LỖI THẬT phát hiện qua review độc lập: 2 mảng lỗi này đã tính
+    // (resolveScopeList()/mix-check ở trên) nhưng CHƯA TỪNG được đẩy vào
+    // allErrors — admin gõ "Mã ST loại trừ" sai/không hợp lệ, hoặc vừa
+    // điền "Mã ST" cụ thể vừa điền "Mã ST loại trừ" cùng 1 dòng, vẫn được
+    // nhập thành công KHÔNG báo lỗi gì (loại trừ không khớp gì, không có
+    // tác dụng thật, âm thầm sai mà admin không biết).
+    if (invalidPricingScope.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — "Mã ST loại trừ" không hợp lệ: ${invalidPricingScope.join('; ')} — mỗi mã phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID"`);
+    if (pricingMixErrors.length) allErrors.push(...pricingMixErrors);
     if (allErrors.length) {
       return res.status(400).json({ error: allErrors.join(' \n'), targetRowErrors: targets.rowErrors, pricingRowErrors: pricing.rowErrors });
     }
@@ -401,14 +427,20 @@ router.get('/:id/pricing', async (req, res, next) => {
     const pool = await getPool(POOL);
     const [result, { byMaDiem }] = await Promise.all([
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
-        SELECT Id, MaDiem, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedAt, ImportedBy
+        SELECT Id, MaDiem, MaDiemLoaiTru, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedAt, ImportedBy
         FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
       `),
       loadDiemStkLookup()
     ]);
     res.json(result.recordset.map(r => ({
       id: r.Id, maDiem: r.MaDiem,
-      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL ? 'Tất cả siêu thị' : (byMaDiem.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),
+      // maDiemLoaiTru — trả THÔ (chuỗi Mã Điểm cách nhau dấu phẩy, mirror
+      // ĐÚNG cách GET /:id/targets trả maDiemApDung/maDiemLoaiTru ở trên,
+      // KHÔNG dịch sang tên — admin sửa/kiểm tra theo đúng mã đã gõ).
+      maDiemLoaiTru: r.MaDiemLoaiTru,
+      tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL
+        ? (r.MaDiemLoaiTru ? `Tất cả siêu thị (trừ ${r.MaDiemLoaiTru})` : 'Tất cả siêu thị')
+        : (byMaDiem.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),
       maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
     })));

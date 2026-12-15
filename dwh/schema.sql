@@ -1046,3 +1046,19 @@ BEGIN
         DonViSanPham   NVARCHAR(50)  NULL;
 END
 GO
+
+-- dwh.ForecastPostPricing — thêm cột MaDiemLoaiTru (bản mới, theo yêu cầu
+-- người dùng 15/12/2026: "người dùng áp dụng 32 siêu thị thì người ta
+-- không thể ghi 32 điểm nữa, người ta chỉ ghi all là loại trừ [vài] siêu
+-- thị thôi") — mirror ĐÚNG cơ chế "Mã điểm áp dụng"="All" + "Mã điểm loại
+-- trừ" đã có ở dwh.ForecastPostTargets (xem ALTER phía trên), NHƯNG CHỈ
+-- thêm cột LOẠI TRỪ — Pricing KHÔNG cần thêm "Mã ST áp dụng" (cột "Mã ST"
+-- có sẵn TỪ ĐẦU đã làm đúng vai trò đó: "All" hoặc 1 Mã Điểm cụ thể, chỉ
+-- thiếu lựa chọn trung gian "All trừ vài điểm"). CHỈ CÓ Ý NGHĨA khi
+-- MaDiem='ALL' (xem lib/forecastPostCore.js:matchesMaDiemFilter()) — 1
+-- dòng MaDiem cụ thể không cần loại trừ gì (tự nó đã là 1 điểm duy nhất).
+IF COL_LENGTH('dwh.ForecastPostPricing', 'MaDiemLoaiTru') IS NULL
+BEGIN
+    ALTER TABLE dwh.ForecastPostPricing ADD MaDiemLoaiTru NVARCHAR(500) NULL;
+END
+GO

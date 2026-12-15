@@ -152,11 +152,17 @@ function matchesScope(target, maDiem) {
 // ============================================================================
 async function loadPricing(pool, campaignId) {
   const result = await pool.request().input('campaignId', sql.Int, campaignId).query(`
-    SELECT MaDiem, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
+    SELECT MaDiem, MaDiemLoaiTru, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
     FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
   `);
   return result.recordset.map(r => ({
-    maDiem: r.MaDiem, maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM,
+    maDiem: r.MaDiem,
+    // maDiemLoaiTru (bản mới) — CHỈ có ý nghĩa khi maDiem=ALL_STORES_SENTINEL
+    // (xem matchesMaDiemFilter()/stkIdsForMaDiem() bên dưới) — parseMaDiemList()
+    // trả về Set rỗng khi NULL/trống, mirror ĐÚNG cách Targets.maDiemLoaiTru
+    // đã làm ở loadTargets() phía trên.
+    maDiemLoaiTru: parseMaDiemList(r.MaDiemLoaiTru),
+    maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM,
     schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem
   }));
 }
@@ -249,8 +255,13 @@ function buildDailySeriesByMaHang(rawRows, stkIdLookup) {
 // bọc thành 1 hàm `isInScope(maDiem)` truyền vào topDaysAverage()/
 // average15DaysAnnualized() bên dưới — mỗi sheet tự chọn đúng cách khớp
 // của mình (xem lib/forecastPostRunner.js).
-function matchesMaDiemFilter(maDiemFilter, maDiem) {
-  return maDiemFilter === ALL_STORES_SENTINEL || maDiem === maDiemFilter;
+// maDiemLoaiTru (bản mới, tham số thứ 2) — Set<string>, CHỈ có ý nghĩa khi
+// maDiemFilter=ALL_STORES_SENTINEL (mirror ĐÚNG matchesScope() của Targets
+// — "All trừ 1 vài điểm") — truyền `null`/Set rỗng khi dòng Pricing đang
+// khớp 1 Mã Điểm cụ thể (không áp dụng loại trừ).
+function matchesMaDiemFilter(maDiemFilter, maDiemLoaiTru, maDiem) {
+  if (maDiemFilter === ALL_STORES_SENTINEL) return !maDiemLoaiTru || !maDiemLoaiTru.has(maDiem);
+  return maDiem === maDiemFilter;
 }
 
 // topDaysAverage — "TB 15 ngày CAO NHẤT" — xem công thức xác nhận
@@ -387,8 +398,19 @@ function allStkIdsAcrossChain(diemMapping) {
   return out;
 }
 
-function stkIdsForMaDiem(diemMapping, maDiem) {
-  if (maDiem === ALL_STORES_SENTINEL) return allStkIdsAcrossChain(diemMapping);
+// maDiemLoaiTru (bản mới) — Set<string>, CHỈ áp dụng khi maDiem=ALL_STORES_SENTINEL
+// (mirror ĐÚNG matchesMaDiemFilter() ở trên) — loại các Mã Điểm trong tập
+// này khỏi tổng tồn kho "Tất cả siêu thị trừ...".
+function stkIdsForMaDiem(diemMapping, maDiem, maDiemLoaiTru) {
+  if (maDiem === ALL_STORES_SENTINEL) {
+    if (!maDiemLoaiTru || !maDiemLoaiTru.size) return allStkIdsAcrossChain(diemMapping);
+    const out = [];
+    for (const [code, info] of diemMapping.entries()) {
+      if (maDiemLoaiTru.has(code)) continue;
+      for (const stk of info.maStkMoi || []) out.push(stk);
+    }
+    return out;
+  }
   const info = diemMapping.get(maDiem);
   return info ? (info.maStkMoi || []) : [];
 }
@@ -462,8 +484,8 @@ async function fetchStockMap(dwhPool, diemMapping, maHangList) {
 // hoặc ALL), cộng dồn mọi STK_ID hiện tại thuộc phạm vi đó. Trả `null`
 // nếu KHÔNG có dòng tồn kho nào (khác 0 THẬT — xem quy ước chung của báo
 // cáo này, "—" = chưa có dữ liệu).
-function sumStockForPricingRow(stockMap, diemMapping, maDiem, maHangInternal) {
-  const stkIds = stkIdsForMaDiem(diemMapping, maDiem);
+function sumStockForPricingRow(stockMap, diemMapping, maDiem, maHangInternal, maDiemLoaiTru) {
+  const stkIds = stkIdsForMaDiem(diemMapping, maDiem, maDiemLoaiTru);
   let found = false, sum = 0;
   for (const stkId of stkIds) {
     const val = stockMap.get(`${stkId}_${maHangInternal}`);
