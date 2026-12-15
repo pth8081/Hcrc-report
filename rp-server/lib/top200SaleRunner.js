@@ -284,6 +284,10 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey)
   const stkIdToDiem = buildStkIdToDiemLookup(activeStores);
   const bySku = buildChainTotals(salesRows, stkIdToDiem);
   const ranked = rankTop(bySku, sortKey, minStores);
+  // DEBUG TẠM (15/12/2026, điều tra "Không có dữ liệu" dù đã xác nhận cả
+  // danh sách siêu thị LẪN dữ liệu doanh thu đều đúng qua SQL thủ công) —
+  // XOÁ dòng này ở lần sửa kế tiếp sau khi đã tìm ra nguyên nhân thật.
+  console.log(`[DEBUG TẠM top200Sale] from=${from} to=${to} minStores=${minStores} activeStores=${activeStores.length} salesRows=${salesRows.length} stkIdToDiemSize=${stkIdToDiem.size} bySkuSize=${bySku.size} ranked=${ranked.length} sampleSalesRow=${JSON.stringify(salesRows[0] || null)} sampleActiveStore=${JSON.stringify(activeStores[0] || null)}`);
   const neededMaHangInternal = new Set(ranked.map(([, v]) => v.maHangInternal).filter(Boolean));
   const stockMap = await fetchStockMap(pool, activeStores, neededMaHangInternal);
 

@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.95 — Top 200 Sale: thêm log chẩn đoán TẠM THỜI
+
+**Bối cảnh**: xem VERSION.md mục 12.95. KHÔNG đổi schema/logic — chỉ thêm
+1 dòng ghi log tạm thời để chẩn đoán.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Sau khi deploy**: bấm "Lọc" báo cáo Top 200 Sale (3 ngày 13-15/12,
+ngưỡng=1) 1 lần, rồi chạy `pm2 logs hcrc-rp-server --lines 50 --nostream`
+tìm dòng bắt đầu `[DEBUG TẠM top200Sale]` — gửi NGUYÊN VĂN dòng đó lại
+để tiếp tục chẩn đoán. Dòng log này sẽ được XOÁ ở bản kế tiếp.
+
+---
+
 ## 12.94 — Forecast Post: tối ưu hiệu năng sheet "Chi tiết theo siêu thị"
 
 **Bối cảnh**: xem VERSION.md mục 12.94. KHÔNG đổi schema CSDL, KHÔNG đổi

@@ -52,6 +52,24 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.95 — Top 200 Sale: thêm log chẩn đoán TẠM THỜI (đang điều tra "Không có dữ liệu")
+
+**Theo yêu cầu điều tra đang dở** (15/12/2026) — đã xác nhận qua SQL thủ
+công: danh sách siêu thị ĐÚNG (34 siêu thị), dữ liệu doanh thu ĐÚNG (có
+dòng thật trong khoảng ngày đang lọc), nhưng báo cáo trên web vẫn ra
+"Không có dữ liệu" kể cả khi hạ ngưỡng tối thiểu xuống 1. Thêm 1 dòng
+`console.log` TẠM THỜI ngay sau bước ghép dữ liệu
+(`rp-server/lib/top200SaleRunner.js:runTop200SaleSheet()`) để in ra số
+lượng thật ở từng bước (`activeStores`/`salesRows`/`stkIdToDiemSize`/
+`bySkuSize`/`ranked`) khi chạy báo cáo — giúp xác định CHÍNH XÁC bước nào
+đang ra rỗng, thay vì tiếp tục đoán qua SQL rời rạc.
+
+**SẼ XOÁ dòng log này ở bản kế tiếp** ngay sau khi tìm ra nguyên nhân —
+đây KHÔNG phải log cố định, chỉ phục vụ chẩn đoán 1 lần.
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi logic/kết quả báo cáo** — chỉ thêm 1
+dòng ghi log.
+
 ## 12.94 — Forecast Post: tối ưu hiệu năng sheet "Chi tiết theo siêu thị"
 
 **Theo báo cáo người dùng (15/12/2026)** — xuất Excel/PDF (gộp cả 2 sheet)
