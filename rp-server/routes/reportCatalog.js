@@ -254,17 +254,52 @@ router.post('/', async (req, res, next) => {
 router.put('/:reportId', async (req, res, next) => {
   try {
     const { title, domain, menuItemId, dataSourceId, definitionJson, isActive, sourceType = 'directDb', apiConnectionId, apiTarget, externalConnectionId } = req.body || {};
-    const sourceError = validateSource({ sourceType, apiConnectionId, apiTarget, externalConnectionId });
-    if (sourceError) return res.status(400).json({ error: sourceError });
+    const pool = await getPool('RP');
+
+    // Báo cáo dùng runner RIÊNG (vd 'kehoachNhapHang', 'pushSale',
+    // 'forecastPost', 'stockAlert', 'top200Sale'... xem rp-server/scripts/
+    // seed*.js — mỗi script tự ghi thẳng SourceType của mình vào
+    // app.ReportCatalog, KHÔNG qua trang "Biểu mẫu" này) có SourceType KHÔNG
+    // nằm trong SOURCE_TYPES — trang "Biểu mẫu" không hiểu hình dạng
+    // DefinitionJson/cột DataSourceId-ApiConnectionId-ApiTarget-
+    // ExternalConnectionId riêng của từng loại runner đó, nên:
+    // 1. KHÔNG áp validateSource()/validateExternalDefinition()/
+    //    validateCompositeDefinition() (dành riêng cho 5 loại nguồn CHUNG) —
+    //    trước đây áp dụng như nhau cho MỌI SourceType khiến KHÔNG THỂ lưu
+    //    bất kỳ thay đổi nào (kể cả chỉ đổi Tiêu đề/Nhóm menu/Bật-tắt) cho
+    //    MỌI báo cáo custom, vì dropdown chỉ có 5 lựa chọn, không bao giờ
+    //    khớp lại đúng SourceType thật đã lưu.
+    // 2. GIỮ NGUYÊN SourceType/DataSourceId/ApiConnectionId/ApiTarget/
+    //    ExternalConnectionId hiện có trong CSDL (bỏ qua giá trị gửi lên từ
+    //    body cho các cột này) — vẫn cho sửa Tiêu đề/Domain/Nhóm menu/
+    //    DefinitionJson/Bật-tắt như bình thường. Tránh 2 rủi ro: (a) nếu dropdown "Nguồn dữ liệu" lỡ hiện/được
+    //    bấm thành 1 trong 5 loại chung (không khớp SourceType thật, dropdown
+    //    không có lựa chọn nào đúng nên hiển thị sai), lưu sẽ KHÔNG ghi đè
+    //    SourceType thật thành loại chung đó (làm hỏng hẳn báo cáo — runner
+    //    không còn nhận ra); (b) không vô tình xoá DataSourceId đang dùng
+    //    thật của 1 số báo cáo custom (vd stockAlert đọc dataSourceId riêng,
+    //    xem lib/stockAlertRunner.js) do code cũ luôn đặt NULL cho các cột
+    //    này với mọi SourceType khác 'directDb'/'apiReport'/...
+    const existing = await pool.request()
+      .input('reportId', sql.VarChar(80), req.params.reportId)
+      .query('SELECT SourceType FROM app.ReportCatalog WHERE ReportId = @reportId');
+    if (!existing.recordset.length) return res.status(404).json({ error: 'Không tìm thấy báo cáo' });
+    const isCustomSourceType = !SOURCE_TYPES.includes(existing.recordset[0].SourceType);
+
+    if (!isCustomSourceType) {
+      const sourceError = validateSource({ sourceType, apiConnectionId, apiTarget, externalConnectionId });
+      if (sourceError) return res.status(400).json({ error: sourceError });
+    }
     const definition = JSON.parse(definitionJson);
-    const externalError = validateExternalDefinition(sourceType, definition);
-    if (externalError) return res.status(400).json({ error: externalError });
-    const compositeError = validateCompositeDefinition(sourceType, definition);
-    if (compositeError) return res.status(400).json({ error: compositeError });
+    if (!isCustomSourceType) {
+      const externalError = validateExternalDefinition(sourceType, definition);
+      if (externalError) return res.status(400).json({ error: externalError });
+      const compositeError = validateCompositeDefinition(sourceType, definition);
+      if (compositeError) return res.status(400).json({ error: compositeError });
+    }
     const formulaError = validateFormulaColumns(definition);
     if (formulaError) return res.status(400).json({ error: formulaError });
 
-    const pool = await getPool('RP');
     await pool.request()
       .input('reportId', sql.VarChar(80), req.params.reportId)
       .input('title', sql.NVarChar(200), title)
@@ -277,12 +312,15 @@ router.put('/:reportId', async (req, res, next) => {
       .input('externalConnectionId', sql.Int, sourceType === 'externalApi' ? externalConnectionId : null)
       .input('definitionJson', sql.NVarChar(sql.MAX), definitionJson)
       .input('isActive', sql.Bit, isActive ? 1 : 0)
+      .input('isCustomSourceType', sql.Bit, isCustomSourceType ? 1 : 0)
       .query(`
         UPDATE app.ReportCatalog
         SET Title = @title, Domain = @domain, MenuItemId = @menuItemId,
-            DataSourceId = @dataSourceId, SourceType = @sourceType,
-            ApiConnectionId = @apiConnectionId, ApiTarget = @apiTarget,
-            ExternalConnectionId = @externalConnectionId,
+            DataSourceId = CASE WHEN @isCustomSourceType = 1 THEN DataSourceId ELSE @dataSourceId END,
+            SourceType = CASE WHEN @isCustomSourceType = 1 THEN SourceType ELSE @sourceType END,
+            ApiConnectionId = CASE WHEN @isCustomSourceType = 1 THEN ApiConnectionId ELSE @apiConnectionId END,
+            ApiTarget = CASE WHEN @isCustomSourceType = 1 THEN ApiTarget ELSE @apiTarget END,
+            ExternalConnectionId = CASE WHEN @isCustomSourceType = 1 THEN ExternalConnectionId ELSE @externalConnectionId END,
             DefinitionJson = @definitionJson, IsActive = @isActive
         WHERE ReportId = @reportId
       `);

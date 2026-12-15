@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.98 — Sửa trang "Biểu mẫu" không sửa được báo cáo dùng runner riêng
+
+**Bối cảnh**: xem VERSION.md mục 12.98. KHÔNG đổi schema CSDL — chỉ đổi
+code `rp-server/routes/reportCatalog.js`.
+
+**Các bước**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra**: Hệ thống → Biểu mẫu → mở sửa 1 báo cáo dùng runner riêng (vd
+`bc-ke-hoach-nhap-hang`) → đổi "Nhóm menu" sang nhóm đúng → Lưu → không
+còn báo lỗi "sourceType phải là một trong: ..." nữa, và báo cáo vẫn chạy
+ra đúng số liệu như trước (SourceType thật không bị đổi).
+
+---
+
 ## 12.97 — Đồng bộ Điểm khách hàng: giới hạn số thẻ/lượt, chuẩn bị backfill an toàn
 
 **Bối cảnh**: xem VERSION.md mục 12.97. KHÔNG đổi schema CSDL — chỉ đổi

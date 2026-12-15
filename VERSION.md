@@ -52,6 +52,39 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.98 — Sửa trang "Biểu mẫu": không thể sửa báo cáo dùng runner riêng (kehoachNhapHang, pushSale, forecastPost, stockAlert...)
+
+**Lỗi thật phát hiện**: người dùng mở trang **Hệ thống → Biểu mẫu** để sửa
+báo cáo "Kế hoạch nhập hàng" (ReportId `bc-ke-hoach-nhap-hang`, dùng
+`SourceType = 'kehoachNhapHang'`) chỉ để đổi Nhóm menu sang "Báo cáo Mua
+hàng" — lưu bị từ chối: *"sourceType phải là một trong: directDb,
+apiReport, apiRealtime, externalApi, composite"*.
+
+**Nguyên nhân**: trang "Biểu mẫu" (`rp-server/routes/reportCatalog.js`) chỉ
+hiểu 5 loại nguồn dữ liệu CHUNG ở trên. Mọi báo cáo dùng runner RIÊNG (vd
+`kehoachNhapHang`, `pushSale`, `forecastPost`, `stockAlert`, `top200Sale`,
+`khachHangTuan`, `doanhThuTongHopHcrc`... — xem các `rp-server/scripts/
+seed*.js` tự ghi thẳng SourceType của mình vào CSDL, KHÔNG qua trang này)
+có SourceType KHÔNG nằm trong 5 loại đó. Validate CŨ chặn y hệt cho CẢ 2
+trường hợp (tạo mới VÀ sửa lại) — khiến **KHÔNG THỂ lưu bất kỳ thay đổi
+nào** (kể cả chỉ đổi Tiêu đề/Nhóm menu/Bật-tắt) cho **MỌI báo cáo dùng
+runner riêng** qua trang "Biểu mẫu" — không phải lỗi mới của bản nào, lỗi
+đã có từ khi các báo cáo custom runner đầu tiên ra đời.
+
+**Sửa**: `PUT /:reportId` giờ tự kiểm tra SourceType ĐANG LƯU trong CSDL
+trước — nếu là 1 trong 5 loại chung, hành vi y hệt cũ (validate đầy đủ,
+cho đổi cả SourceType/kết nối API/CSDL). Nếu là SourceType custom (runner
+riêng), bỏ qua validate dành cho 5 loại chung, và **GIỮ NGUYÊN** cột
+SourceType/DataSourceId/ApiConnectionId/ApiTarget/ExternalConnectionId
+hiện có trong CSDL (bỏ qua giá trị gửi lên từ form cho các cột này — form
+không hiểu hình dạng riêng của runner đó nên không được phép đụng vào) —
+chỉ cho sửa Tiêu đề/Domain/Nhóm menu/DefinitionJson/Bật-tắt, đúng những gì
+trang này THỰC SỰ hiểu. Route `POST /` (tạo báo cáo mới) giữ nguyên validate
+chặt như cũ (dropdown lúc tạo mới chỉ có đúng 5 lựa chọn, không ảnh hưởng).
+
+**KHÔNG đổi schema CSDL, KHÔNG cần chạy lại ETL** — chỉ sửa code
+`rp-server`.
+
 ## 12.97 — Đồng bộ Điểm khách hàng: giới hạn số thẻ/lượt, chuẩn bị backfill an toàn
 
 **Theo yêu cầu người dùng** (15/12/2026) — job "Đồng bộ Điểm khách hàng -
