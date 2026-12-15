@@ -52,6 +52,46 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.89 — Sửa lỗi THẬT trên production: trùng lặp dữ liệu điểm khách hàng đẩy sang đối tác (Loyalty_SYNC)
+
+**Theo yêu cầu người dùng** (phát hiện qua SQL thật trên bảng
+`Loyalty_SYNC.dbo.HCRC_CSPOINT`) — 1 khách hàng (`CUST_ID`) bị ghi **trùng
+11 dòng** chỉ sau ~30 phút, thay vì đúng 1 dòng/khách như thiết kế.
+
+**Nguyên nhân gốc** (xác nhận qua `etl.SyncLog.ErrorMessage`): tài khoản
+kết nối tới `Loyalty_SYNC` **thiếu quyền SELECT** trên `HCRC_CSPOINT`
+(trước đó chỉ cấp INSERT/DELETE). SQL Server yêu cầu THÊM quyền SELECT
+cho bất kỳ câu `DELETE`/`UPDATE` nào có mệnh đề `WHERE` (để đọc cột lọc),
+không chỉ quyền DELETE. Vì `jobs/pushCsPointSync.js` chạy
+`DELETE ...; INSERT ...;` trong CÙNG 1 batch SQL KHÔNG bọc transaction —
+khi SQL Server báo lỗi "permission denied" ở câu DELETE (lỗi Ở MỨC CÂU
+LỆNH, không phải lỗi fatal toàn batch), câu INSERT ngay sau đó **vẫn chạy
+bình thường** → mỗi lượt chạy (2 phút/lần) ghi THÊM 1 dòng mới mà KHÔNG
+xoá được dòng cũ. Đồng thời lỗi khiến TOÀN BỘ job bị đánh dấu FAILED,
+watermark không tiến lên → job lặp lại đúng 1 lô khách cũ mỗi 2 phút,
+không bao giờ tới lượt xử lý các khách khác (đúng hiện tượng "chỉ có vài
+mã khách" dù job đã chạy nhiều ngày).
+
+**Sửa (`etl/jobs/pushCsPointSync.js`)**:
+1. Bọc `DELETE`+`INSERT` của MỖI khách trong 1 **transaction riêng** —
+   DELETE lỗi (vì bất kỳ lý do gì) thì INSERT KHÔNG được chạy theo,
+   ROLLBACK toàn bộ — chặn triệt để lớp lỗi "ghi trùng" này dù sau này
+   phát sinh lỗi quyền/kết nối khác tương tự.
+2. KHÔNG dừng cả lô khi 1 khách lỗi — xử lý HẾT danh sách, gom lỗi riêng
+   từng khách, chỉ ném lỗi TỔNG HỢP ở cuối (vẫn đánh dấu FAILED, không
+   tiến watermark, giữ đúng tinh thần "không bỏ sót") — khách phía SAU
+   trong cùng lượt không còn bị "đói" vĩnh viễn vì 1 khách lỗi ở đầu danh
+   sách.
+
+**Việc KHÔNG nằm trong code, cần làm tay trên CSDL**:
+- Nhờ DBA cấp **thêm quyền SELECT** trên `dbo.HCRC_CSPOINT` (CSDL
+  `Loyalty_SYNC`, server BRSERV-DBTG) cho tài khoản đang dùng ở Nguồn dữ
+  liệu "BRSERV-DBTG - Loyalty_SYNC" — KHÔNG sửa code nào thay thế được
+  bước này, job vẫn FAILED tới khi quyền này được cấp.
+- Dọn các dòng TRÙNG đã lỡ ghi trước khi sửa (xem hướng dẫn kiểm tra sau
+  triển khai) — code mới KHÔNG tự dọn dữ liệu CŨ đã trùng, chỉ chặn
+  KHÔNG cho trùng THÊM từ lúc deploy trở đi.
+
 ## 12.88 — Sửa lỗi THẬT trên production: "Failed to fetch" ở nút "Lọc" báo cáo Top 200 sale
 
 **Theo yêu cầu người dùng** (báo lỗi kèm ảnh chụp màn hình điện thoại) —

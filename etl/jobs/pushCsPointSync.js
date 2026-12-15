@@ -142,12 +142,32 @@ async function fetchTotalsByCustId(srcPool, custIds) {
 // theo CUST_ID trước khi chia lô ở bước 2), và vì tổng điểm bước 2 ĐÃ cộng
 // dồn đúng TOÀN BỘ thẻ của khách nên xoá+ghi lại không còn làm mất điểm
 // thẻ nào.
-async function pushToLoyaltySync(destPool, totals) {
-  let pushed = 0;
-  for (const row of totals) {
-    const custId = row.CustId && row.CustId.trim();
-    if (!custId) continue; // CRD_INFO thiếu CUST_ID cho khách này — bỏ qua, không đẩy dòng vô danh sang đối tác.
-    await destPool.request()
+//
+// BỌC TRANSACTION RIÊNG cho MỖI khách (SỬA LỖI THẬT đã gặp trên production
+// 15/12/2026 — DBA quên cấp quyền SELECT trên HCRC_CSPOINT cho tài khoản
+// Loyalty_SYNC, trong khi DELETE có mệnh đề WHERE LUÔN cần thêm quyền SELECT
+// để đọc cột lọc dù mục đích là xoá, không chỉ cần quyền DELETE — SQL Server
+// coi lỗi "permission denied" là lỗi Ở MỨC CÂU LỆNH (không phải lỗi fatal
+// toàn batch), nên khi 2 câu DELETE/INSERT chạy CHUNG 1 batch KHÔNG transaction
+// như trước đây, DELETE báo lỗi quyền (0 dòng bị xoá) nhưng INSERT ngay sau
+// đó VẪN chạy bình thường — mỗi lượt job chạy lại ghi THÊM 1 dòng mới mà
+// KHÔNG xoá được dòng cũ, gây TRÙNG LẶP dữ liệu ở đối tác (phát hiện thật:
+// 1 khách bị ghi trùng 11 dòng chỉ sau ~30 phút). Bọc 2 câu trong 1
+// transaction đảm bảo ATOMIC — DELETE lỗi (vì bất kỳ lý do gì, không chỉ lỗi
+// quyền lần này) thì INSERT KHÔNG được phép chạy theo, ROLLBACK toàn bộ, an
+// toàn dù sau này phát sinh lỗi quyền/kết nối khác tương tự.
+// Trả về false khi KHÔNG đẩy gì (CUST_ID rỗng — bỏ qua có chủ đích, không
+// phải lỗi), true khi đẩy thành công — gọi nơi duy nhất ở
+// pushToLoyaltySync() bên dưới, giữ ĐÚNG 1 chỗ quyết định "khách này có
+// tính là đã đẩy hay không", tránh 2 nơi tự kiểm tra `custId` rỗng lệch
+// nhau (dễ đếm sai `pushed`).
+async function pushOneCustomer(destPool, row) {
+  const custId = row.CustId && row.CustId.trim();
+  if (!custId) return false; // CRD_INFO thiếu CUST_ID cho khách này — bỏ qua, không đẩy dòng vô danh sang đối tác.
+  const transaction = new sql.Transaction(destPool);
+  await transaction.begin();
+  try {
+    await new sql.Request(transaction)
       .input('custId', sql.Char(12), custId)
       .input('cardId', sql.Char(12), row.CardId)
       .input('point', sql.Numeric(18, 4), row.Point || 0)
@@ -156,7 +176,45 @@ async function pushToLoyaltySync(destPool, totals) {
         INSERT INTO dbo.HCRC_CSPOINT (CUST_ID, CARD_ID, POINT, EXPIRE_DATE, ACTION, LAST_UPDATE)
         VALUES (@custId, @cardId, @point, NULL, 'update', GETDATE());
       `);
-    pushed += 1;
+    await transaction.commit();
+    return true;
+  } catch (err) {
+    await transaction.rollback().catch(() => {});
+    throw err;
+  }
+}
+
+// KHÔNG DỪNG CẢ LÔ vì 1 khách lỗi (SỬA LỖI THẬT cùng sự cố trên — trước
+// đây 1 lỗi ở GIỮA danh sách (vd lỗi quyền chỉ ảnh hưởng đúng 1 khách bị
+// kẹt ở vị trí cố định trong kết quả SQL) khiến for-loop THOÁT NGAY, MỌI
+// khách phía SAU trong CÙNG lượt chạy đó không bao giờ được thử — lặp lại
+// liên tục mỗi 2 phút vẫn CHỈ xử lý tới đúng khách lỗi đó rồi dừng, "đói"
+// vĩnh viễn các khách còn lại phía sau (đúng hiện tượng thật đã gặp: nhiều
+// ngày chạy nhưng HCRC_CSPOINT chỉ có vài mã khách). Nay THỬ HẾT danh sách,
+// gom lỗi riêng từng khách lại — nếu CÓ bất kỳ lỗi nào, ném lỗi TỔNG HỢP ở
+// cuối (runPushCsPointJob vẫn coi lượt này là FAILED, KHÔNG tiến watermark,
+// giữ đúng tinh thần "không bỏ sót" cũ) nhưng toàn bộ khách THÀNH CÔNG
+// trong lượt này đã được ghi đúng (atomic, không trùng) nhờ transaction ở
+// pushOneCustomer(), không phải chờ sửa xong lỗi mới có tiến triển.
+async function pushToLoyaltySync(destPool, totals) {
+  let pushed = 0;
+  const failures = [];
+  for (const row of totals) {
+    try {
+      if (await pushOneCustomer(destPool, row)) pushed += 1;
+    } catch (err) {
+      failures.push({ custId: row.CustId, message: err.message });
+    }
+  }
+  if (failures.length) {
+    // Ghi RÕ số khách ĐÃ đẩy thành công (SỬA theo review độc lập) — thiếu
+    // số này, dòng FAILED trong etl.SyncLog luôn hiện RowsProcessed=0 dù
+    // thực tế lượt chạy có thể đã đẩy đúng hàng chục/hàng trăm khách
+    // (transaction riêng từng khách, đã commit) trước khi gặp khách lỗi —
+    // dễ khiến người đọc log tưởng NHẦM cả lượt không làm được gì.
+    const sample = failures.slice(0, 5).map(f => `${f.custId}: ${f.message}`).join(' | ');
+    const more = failures.length > 5 ? ` (và ${failures.length - 5} khách khác lỗi tương tự)` : '';
+    throw new Error(`Đã đẩy ${pushed}/${totals.length} khách, lỗi ${failures.length} khách — ${sample}${more}`);
   }
   return pushed;
 }

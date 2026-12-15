@@ -14,6 +14,54 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.89 — Sửa lỗi THẬT trên production: trùng lặp dữ liệu điểm khách hàng đẩy sang đối tác (Loyalty_SYNC)
+
+**Bối cảnh**: xem VERSION.md mục 12.89. KHÔNG đổi schema CSDL — chỉ đổi
+code `etl/jobs/pushCsPointSync.js`. **QUAN TRỌNG**: nguyên nhân gốc thật
+sự KHÔNG nằm ở code (là quyền SQL Server) — chỉ sửa code mà KHÔNG cấp
+đúng quyền ở bước 2 dưới đây thì job VẪN tiếp tục FAILED.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. **Nhờ DBA cấp quyền SELECT** trên `dbo.HCRC_CSPOINT` (CSDL
+   `Loyalty_SYNC`, server BRSERV-DBTG) cho tài khoản đang dùng ở Nguồn dữ
+   liệu etl-admin "BRSERV-DBTG - Loyalty_SYNC" (trước đó tài khoản này
+   chỉ có INSERT/DELETE) — ví dụ lệnh DBA chạy trên CSDL Loyalty_SYNC:
+   `GRANT SELECT ON dbo.HCRC_CSPOINT TO <tên tài khoản>;`
+3. `pm2 restart hcrc-etl`.
+
+**Dọn dữ liệu CŨ đã lỡ trùng** (code mới chỉ chặn KHÔNG cho trùng THÊM từ
+lúc deploy, KHÔNG tự dọn dòng trùng có từ trước) — chạy trên CSDL
+`Loyalty_SYNC`, SAU KHI đã deploy xong bước 1-3 ở trên:
+```sql
+-- Xem trước những CUST_ID đang bị trùng (để biết quy mô trước khi xoá)
+SELECT CUST_ID, COUNT(*) AS SoDongTrung
+FROM dbo.HCRC_CSPOINT
+GROUP BY CUST_ID
+HAVING COUNT(*) > 1
+ORDER BY SoDongTrung DESC;
+
+-- Dọn — CHỈ GIỮ LẠI dòng LAST_UPDATE mới nhất của mỗi CUST_ID, xoá các
+-- dòng trùng còn lại (an toàn — dòng giữ lại luôn có POINT MỚI NHẤT)
+;WITH Ranked AS (
+  SELECT ID, CUST_ID,
+         ROW_NUMBER() OVER (PARTITION BY CUST_ID ORDER BY LAST_UPDATE DESC, ID DESC) AS rn
+  FROM dbo.HCRC_CSPOINT
+)
+DELETE FROM dbo.HCRC_CSPOINT
+WHERE ID IN (SELECT ID FROM Ranked WHERE rn > 1);
+```
+
+**Kiểm tra sau deploy**:
+1. Vào etl-admin → Đồng bộ → job "Đồng bộ Điểm khách hàng - Push
+   (Loyalty_SYNC)" → bấm "Chạy thử" — PHẢI báo thành công (không còn lỗi
+   "SELECT permission was denied").
+2. Chạy lại câu `SELECT CUST_ID, COUNT(*) ... HAVING COUNT(*) > 1` ở
+   trên vài phút sau — PHẢI ra RỖNG (không còn khách nào bị trùng dòng
+   mới phát sinh).
+
+---
+
 ## 12.88 — Sửa lỗi THẬT trên production: "Failed to fetch" ở nút "Lọc" báo cáo Top 200 sale
 
 **Bối cảnh**: xem VERSION.md mục 12.88. KHÔNG đổi schema CSDL — chỉ đổi
