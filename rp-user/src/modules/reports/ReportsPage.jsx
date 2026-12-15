@@ -43,7 +43,15 @@ const MONTHLY_EXPORT_REPORT_IDS = ['bc-doanh-thu-tong-hop-hcrc', 'bc-doanh-thu-t
 // theo yêu cầu người dùng — backend ĐÃ hỗ trợ sẵn từ bản 12.65
 // (`MULTI_SHEET_SOURCE_TYPES.forecastPost` ở rp-server/routes/reports.js)
 // nhưng quên thêm reportId vào danh sách này nên nút chưa từng hiện).
-const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post'];
+// Thêm 'bc-top-200-sale' (SỬA LỖI THẬT, phát hiện trên production
+// 15/12/2026 — ĐÚNG LẶP LẠI lỗi đã gặp với 'bc-forecast-post' ở trên:
+// backend đã khai `MULTI_SHEET_SOURCE_TYPES.top200Sale` từ bản 12.80, chỉ
+// quên thêm reportId vào mảng này nên nút "Xuất Excel/PDF gộp tất cả
+// sheet" chưa từng hiện — người dùng chỉ thấy đúng 2 nút "Xuất Excel"/
+// "Xuất PDF" đơn, xuất ĐÚNG 1 sheet đang chọn ở ô "Chọn sheet", không gộp
+// được cả 2 sheet "Top 200 doanh thu cao nhất"/"Top 200 số lượng cao
+// nhất" vào 1 file như mong đợi).
+const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post', 'bc-top-200-sale'];
 
 export default function ReportsPage() {
   const { me } = useAuth();

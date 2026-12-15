@@ -21,7 +21,14 @@ const EMPTY_FORM = {
   sourceType: 'directDb', apiConnectionId: '', apiTarget: '',
   externalConnectionId: '', externalPath: '', externalShape: 'lookup', externalListPath: ''
 };
-const REPORT_MENU_CODES = new Set(['reports-kinh-doanh', 'reports-van-hanh', 'reports-mua-hang']);
+// reports-adhoc ("Báo cáo MKT", xem scripts/seedForecastPostReport.js/
+// scripts/seedKhachHangChanDungReport.js) — SỬA LỖI THẬT phát hiện trên
+// production: trang "Báo cáo" đã có 4 tab (Kinh doanh/Vận hành/Mua hàng/
+// MKT) từ khi làm Forecast Post/Báo cáo thẻ khách hàng, nhưng ô "Menu"
+// của form này CHƯA BAO GIỜ được thêm "reports-adhoc" — admin KHÔNG THỂ
+// chuyển bất kỳ báo cáo nào sang tab "Báo cáo MKT" qua form này (dropdown
+// chỉ liệt kê đúng 3 menu cũ).
+const REPORT_MENU_CODES = new Set(['reports-kinh-doanh', 'reports-van-hanh', 'reports-mua-hang', 'reports-adhoc']);
 const SOURCE_TYPE_LABELS = {
   directDb: 'Trực tiếp CSDL',
   apiReport: 'Qua API Server — Báo cáo tổng hợp',
