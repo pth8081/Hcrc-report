@@ -101,6 +101,21 @@ TÁI SỬ DỤNG HOÀN TOÀN — KHÔNG tạo VIEW/domain mới:
   ở `buildChainTotals()` — dòng doanh thu/SL dưới mã kho của Kho (nếu có)
   bị loại khỏi CẢ tổng xếp hạng lẫn phép đếm "số siêu thị có bán", không
   chỉ ẩn cột hiển thị.
+  - **LỖI THẬT đã gặp (bản 12.96, khiến CẢ báo cáo ra "Không có dữ liệu"
+    dù dữ liệu nguồn hoàn toàn đúng)**: cột `STK_ID` lấy qua
+    `JSON_VALUE(Dimensions, '$.STK_ID')` của domain `doanhthu_sku_nganhhang`
+    KHÔNG được VIEW nguồn RTRIM (lưu nguyên dạng CHAR có đệm khoảng trắng,
+    vd `"12171       "`), khác hẳn `etl.DiemStkMapping.MaStkMoi` (đã gọn
+    sẵn) — so sánh chuỗi JS (`Map.get()`) coi 2 giá trị này KHÁC NHAU dù
+    nhìn bằng mắt giống hệt. Đã sửa bằng `.trim()` ngay khi đọc `StkId` ở
+    `buildChainTotals()` (`lib/top200SaleRunner.js`) — mirror ĐÚNG lỗi đã
+    gặp trước đó ở `lib/doanhThuTongHopHcrcRunner.js` (bản 10.89). **LƯU
+    Ý cho báo cáo mới dùng domain này sau này**: PHẢI `.trim()` STK_ID đọc
+    từ `Dimensions` TRƯỚC khi so sánh với bất kỳ danh sách "sạch" nào
+    (etl.DiemStkMapping, danh mục tự nhập tay...) — không riêng báo cáo
+    này mới cần. (So sánh TRONG SQL qua `EntityCode IN (...)` KHÔNG bị lỗi
+    này — SQL Server tự bỏ qua khoảng trắng cuối chuỗi khi so sánh CHAR/
+    VARCHAR/NVARCHAR, CHỈ so sánh trong JavaScript mới cần tự `.trim()`.)
 
 Code: `rp-server/lib/top200SaleRunner.js` (toàn bộ logic),
 `rp-server/scripts/seedTop200SaleReport.js` (đăng ký báo cáo). Cơ chế tô

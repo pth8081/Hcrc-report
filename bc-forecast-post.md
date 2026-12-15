@@ -151,6 +151,15 @@ trong `dwh.ReportFacts`:
   ngày) — xem "bc-doanh-thu-sku-nganhhang.md" cho VIEW nguồn/công thức đầy
   đủ. Đây là domain THỰC TẾ DUY NHẤT báo cáo này đọc (bản 12.77 bỏ hẳn
   `khuyenmai_sku_diem` — xem lý do ở mục 1).
+  - **LỖI THẬT đã gặp (bản 12.96, khiến TB 15 ngày/TB 15 ngày cao nhất ra
+    rỗng dù dữ liệu doanh thu thật tồn tại)**: `Dimensions.STK_ID` của
+    domain này KHÔNG được VIEW nguồn RTRIM (CHAR đệm khoảng trắng, vd
+    `"12171       "`) — khác hẳn `etl.DiemStkMapping` (đã gọn sẵn), so
+    sánh chuỗi JS coi 2 giá trị KHÁC NHAU dù nhìn giống hệt. Đã sửa bằng
+    `.trim()` ngay khi đọc `dims.STK_ID` ở `fetchRawDailyRows()`
+    (`lib/forecastPostCore.js`) — CÙNG lỗi/CÙNG domain với Top 200 Sale
+    (xem "bc-top-200-sale.md" mục 2), chỉ khác file. Báo cáo MỚI dùng
+    domain này sau này PHẢI nhớ `.trim()` STK_ID tương tự.
 - `nhaphang_sku_nganhhang` — CHỈ dùng để tra Mã NCC/Tên NCC theo mã hàng
   (domain nhập hàng có sẵn SUPP_ID/SUPP_NAME_U) — xem "bc-ke-hoach-nhap-hang.md".
 

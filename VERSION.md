@@ -52,6 +52,49 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 12.96 — Top 200 Sale + Forecast Post: sửa lỗi THẬT "Không có dữ liệu" — STK_ID đệm khoảng trắng
+
+**Theo điều tra "Không có dữ liệu" của Top 200 Sale** (15/12/2026) — đã
+xác nhận qua SQL thủ công VÀ qua log chẩn đoán bản 12.95: danh sách siêu
+thị ĐÚNG (34 siêu thị), dữ liệu doanh thu ĐÚNG (hàng chục nghìn dòng
+thật/khoảng ngày), nhưng số mã hàng ghép được (`bySkuSize`) luôn = **0**,
+kể cả khi hạ ngưỡng xuống 1.
+
+**Nguyên nhân THẬT**: cột `STK_ID` lấy qua `JSON_VALUE(Dimensions,
+'$.STK_ID')` của domain `doanhthu_sku_nganhhang` KHÔNG được VIEW nguồn
+RTRIM — lưu nguyên dạng CHAR có đệm khoảng trắng ở cuối (vd
+`"12171       "`, xác nhận trực tiếp qua log: `sampleSalesRow.StkId =
+"10011       "`), khác hẳn `etl.DiemStkMapping.MaStkMoi` (đã gọn sẵn, vd
+`"10011"`). So sánh bằng `Map.get()`/`===` trong JavaScript coi 2 giá trị
+này là KHÁC NHAU hoàn toàn (dù nhìn bằng mắt giống hệt), khiến
+`buildChainTotals()` KHÔNG BAO GIỜ khớp được 1 dòng doanh thu nào với mã
+Điểm nào — toàn bộ báo cáo ra "Không có dữ liệu".
+
+**ĐÂY LÀ LỖI ĐÃ TỪNG GẶP VÀ ĐÃ SỬA Ở BẢN 10.89** cho 1 báo cáo khác
+(`lib/doanhThuTongHopHcrcRunner.js:sumNganhHangByStk()`), nhưng khi viết
+Top 200 Sale (bản 12.80) và Forecast Post (bản 12.77, cùng đọc domain
+này) đã quên áp dụng lại đúng quy ước `.trim()` đó.
+
+**Sửa**: thêm `.trim()` khi đọc `STK_ID` từ `Dimensions` ở
+`lib/top200SaleRunner.js:buildChainTotals()` và
+`lib/forecastPostCore.js:fetchRawDailyRows()` — **Forecast Post dùng
+CHUNG domain này nên chắc chắn dính CÙNG lỗi** (giải thích luôn vì sao
+TB 15 ngày/TB 15 ngày cao nhất của chiến dịch K01T01Y27 ra rỗng dù dữ
+liệu doanh thu thật tồn tại — không liên quan gì tới dữ liệu Chỉ tiêu
+nhập tay).
+
+**Đã xoá dòng log chẩn đoán TẠM THỜI thêm ở bản 12.95** (đã dùng xong để
+tìm ra nguyên nhân).
+
+**Đã bổ sung ghi chú vào `bc-top-200-sale.md`/`bc-forecast-post.md`** —
+cảnh báo bất kỳ báo cáo MỚI nào dùng domain `doanhthu_sku_nganhhang` sau
+này PHẢI `.trim()` STK_ID đọc từ Dimensions trước khi so sánh với danh
+sách "sạch" (etl.DiemStkMapping...), tránh lặp lại lần thứ 3.
+
+**KHÔNG đổi schema CSDL, KHÔNG resync dữ liệu lịch sử** — chỉ sửa code
+đọc dữ liệu (trim ở tầng ứng dụng), áp dụng ngay cho dữ liệu đã đồng bộ
+từ trước, không cần chạy lại ETL.
+
 ## 12.95 — Top 200 Sale: thêm log chẩn đoán TẠM THỜI (đang điều tra "Không có dữ liệu")
 
 **Theo yêu cầu điều tra đang dở** (15/12/2026) — đã xác nhận qua SQL thủ

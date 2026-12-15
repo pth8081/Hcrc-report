@@ -214,7 +214,15 @@ async function fetchRawDailyRows(dwhPool, maHangList, from, to) {
     const measures = row.Measures ? JSON.parse(row.Measures) : {};
     out.push({
       maHang,
-      stkId: dims.STK_ID || null,
+      // .trim() BẮT BUỘC (SỬA LỖI THẬT, phát hiện 15/12/2026 qua Top 200
+      // Sale — cùng domain doanhthu_sku_nganhhang — xem chú thích đầy đủ ở
+      // lib/top200SaleRunner.js:buildChainTotals()/lib/doanhThuTongHopHcrcRunner.js
+      // bản 10.89) — cột STK_ID trong Dimensions KHÔNG được VIEW nguồn
+      // RTRIM (CHAR đệm khoảng trắng, vd "12171       ") — KHÔNG trim ở
+      // đây khiến buildStkIdLookup() (lib/diemStkMapping.js, key đã gọn)
+      // KHÔNG BAO GIỜ khớp được, TB 15 ngày/TB 15 ngày cao nhất ra rỗng dù
+      // dữ liệu doanh thu thật tồn tại.
+      stkId: (dims.STK_ID || '').trim() || null,
       date: toISODate(row.EventDate),
       qty: measures.SoLuongBanLe || 0,
       revenue: measures.DoanhThuBanLe || 0,

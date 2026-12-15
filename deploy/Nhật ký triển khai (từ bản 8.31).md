@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 12.96 — Top 200 Sale + Forecast Post: sửa lỗi THẬT "Không có dữ liệu" — STK_ID đệm khoảng trắng
+
+**Bối cảnh**: xem VERSION.md mục 12.96. KHÔNG đổi schema CSDL, KHÔNG cần
+resync dữ liệu lịch sử — chỉ sửa code đọc dữ liệu, áp dụng ngay cho dữ
+liệu đã đồng bộ từ trước.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Kiểm tra sau deploy**:
+- Top 200 Sale → bấm "Lọc" với bất kỳ khoảng ngày nào → phải ra đúng
+  danh sách mã hàng (không còn "Không có dữ liệu" nếu khoảng ngày đó thực
+  sự có doanh thu).
+- Forecast Post → mở lại chiến dịch K01T01Y27 (hoặc bất kỳ chiến dịch
+  nào) → cột "TB 15 ngày"/"TB 15 ngày cao nhất" phải có số (không còn
+  trống), MIỄN LÀ Chỉ tiêu (Giá bán/Giá KM...) đã nhập đúng cho chiến
+  dịch đó (nếu Chỉ tiêu vẫn trống, xem lại bản 12.92 — cần nhập lại dữ
+  liệu Chỉ tiêu cho chiến dịch đó qua etl-admin).
+
+---
+
 ## 12.95 — Top 200 Sale: thêm log chẩn đoán TẠM THỜI
 
 **Bối cảnh**: xem VERSION.md mục 12.95. KHÔNG đổi schema/logic — chỉ thêm

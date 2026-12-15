@@ -175,7 +175,17 @@ async function fetchChainSalesAggregate(pool, from, to) {
 function buildChainTotals(salesRows, stkIdToDiem) {
   const bySku = new Map();
   for (const row of salesRows) {
-    const maDiem = stkIdToDiem.get(row.StkId);
+    // .trim() BẮT BUỘC (SỬA LỖI THẬT, phát hiện 15/12/2026 qua log chẩn
+    // đoán TẠM THỜI bản 12.95 — cùng lớp lỗi ĐÃ GẶP VÀ ĐÃ SỬA ở bản 10.89
+    // cho lib/doanhThuTongHopHcrcRunner.js:sumNganhHangByStk(), xem chú
+    // thích đầy đủ ở đó) — cột STK_ID trong `Dimensions` của domain
+    // `doanhthu_sku_nganhhang` KHÔNG được VIEW nguồn RTRIM (lưu nguyên
+    // dạng CHAR có đệm khoảng trắng, vd "12171       "), khác hẳn
+    // etl.DiemStkMapping.MaStkMoi (đã gọn sẵn, admin tự nhập/parseStkList()
+    // đã .trim()) — KHÔNG trim ở đây khiến stkIdToDiem.get() KHÔNG BAO GIỜ
+    // khớp được, toàn bộ báo cáo ra "Không có dữ liệu" dù cả danh sách
+    // siêu thị LẪN dữ liệu doanh thu đều đúng khi kiểm tra riêng lẻ qua SQL.
+    const maDiem = stkIdToDiem.get((row.StkId || '').trim());
     if (!maDiem) continue; // STK_ID không còn hiện hành -> bỏ qua
     const skuCode = row.SkuCode;
     if (!skuCode) continue;
@@ -284,10 +294,6 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey)
   const stkIdToDiem = buildStkIdToDiemLookup(activeStores);
   const bySku = buildChainTotals(salesRows, stkIdToDiem);
   const ranked = rankTop(bySku, sortKey, minStores);
-  // DEBUG TẠM (15/12/2026, điều tra "Không có dữ liệu" dù đã xác nhận cả
-  // danh sách siêu thị LẪN dữ liệu doanh thu đều đúng qua SQL thủ công) —
-  // XOÁ dòng này ở lần sửa kế tiếp sau khi đã tìm ra nguyên nhân thật.
-  console.log(`[DEBUG TẠM top200Sale] from=${from} to=${to} minStores=${minStores} activeStores=${activeStores.length} salesRows=${salesRows.length} stkIdToDiemSize=${stkIdToDiem.size} bySkuSize=${bySku.size} ranked=${ranked.length} sampleSalesRow=${JSON.stringify(salesRows[0] || null)} sampleActiveStore=${JSON.stringify(activeStores[0] || null)}`);
   const neededMaHangInternal = new Set(ranked.map(([, v]) => v.maHangInternal).filter(Boolean));
   const stockMap = await fetchStockMap(pool, activeStores, neededMaHangInternal);
 
