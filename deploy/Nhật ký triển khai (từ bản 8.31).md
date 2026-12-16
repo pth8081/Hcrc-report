@@ -14,6 +14,37 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.6 — Doanh thu MTD theo kế hoạch: thêm sheet "Mã hàng B2B trong bán lẻ"
+
+**Bối cảnh**: xem VERSION.md mục 14.6 + `bc-doanhthu-mtd-ke-hoach.md` mục
+2k. **CÓ đổi schema DSMART16** (thêm cột vào 1 VIEW) — PHẢI làm ĐÚNG THỨ
+TỰ sau, KHÔNG đảo ngược:
+
+**Các bước triển khai (theo đúng thứ tự)**:
+1. Chạy **Script A** (trên CSDL `DSMART16`) VÀ **Script B** (trên CSDL
+   `DSMART16_EOM`) của file "deploy/VIEW DSMART16 (trung tâm)/Thiết lập
+   VIEW Đơn hàng SKU giá trị cao (Script A+B, DSMART16 + DSMART16_EOM).sql"
+   — file đã sửa cả 2 script + stored procedure
+   `sp_HCRC_RebuildDonHangSkuCaoGiaTriView` (thêm cột `TenHang`/`SoBill`/
+   `SoLuong`).
+2. `git pull origin main`
+3. `node etl/scripts/seedDonHangSkuCaoGiaTriSync.js [--with-history]`
+   (chạy trên server có `etl/` — đổi cấu hình cột đồng bộ; thêm
+   `--with-history` nếu server đã có Script B).
+4. `node etl/scripts/resyncDonHangSkuCaoGiaTriWatermark.js --confirm`
+   (backfill 3 cột mới cho dữ liệu CŨ — tạm trống "B2B trong lẻ" ở cả 2
+   sheet trong lúc chạy, vài phút tới vài chục phút — domain này KHÔNG
+   thuộc nhóm "doanh thu cuối ngày" được bảo vệ đặc biệt, nhưng vẫn nên
+   chạy ngoài giờ cao điểm).
+5. `pm2 restart hcrc-rp-server`
+6. `pm2 restart hcrc-etl` (áp dụng cấu hình sync job mới từ bước 3).
+
+**Cách kiểm tra**: mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch" →
+đổi bộ lọc "Chọn sheet" sang "Mã hàng B2B trong bán lẻ" → kiểm tra 1 mã
+hàng đã biết chắc có đơn B2B trong lẻ thật trong tháng, thấy đủ Tên mặt
+hàng/Số bill/Siêu thị giao dịch (không trống, trừ đơn đồng bộ TRƯỚC khi
+resync xong bước 4).
+
 ## 14.5 — Top 200 Sale: đổi nhãn cột chỉ số đối ngược toàn chuỗi
 
 **Bối cảnh**: xem VERSION.md mục 14.5. **KHÔNG đổi schema CSDL** — chỉ

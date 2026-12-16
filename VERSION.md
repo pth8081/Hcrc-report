@@ -57,6 +57,35 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.6 — Doanh thu MTD theo kế hoạch: thêm sheet "Mã hàng B2B trong bán lẻ"
+
+**Theo yêu cầu người dùng (16/12/2026)** — báo cáo `bc-doanhthu-mtd-all`
+("Theo dõi doanh thu MTD theo kế hoạch") giờ có **2 sheet** (chọn qua bộ
+lọc "Chọn sheet"): sheet gốc "Theo dõi doanh thu" (không đổi) + sheet MỚI
+"Mã hàng B2B trong bán lẻ" — liệt kê chi tiết TỪNG ĐƠN HÀNG đã đủ điều
+kiện B2B trong lẻ (mã hàng/tên hàng/SL/giá trị/số bill/ngày/siêu thị), cả
+3 kỳ Hiện tại (M)/Kỳ trước (M-1)/Cùng kỳ năm trước (Y-1).
+
+**⚠️ ĐỔI SCHEMA DSMART16 — PHẢI chạy VIEW + ETL sync + resync TRƯỚC khi
+`git pull`/restart** (xem chi tiết đầy đủ ở mục 2k `bc-doanhthu-mtd-ke-hoach.md`):
+1. Chạy lại **Script A (DSMART16) + Script B (DSMART16_EOM)** của "deploy/
+   VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị cao
+   (Script A+B, DSMART16 + DSMART16_EOM).sql" — đã thêm 3 cột `TenHang`/
+   `SoBill`/`SoLuong` vào VIEW + stored procedure
+   `sp_HCRC_RebuildDonHangSkuCaoGiaTriView`.
+2. `node etl/scripts/seedDonHangSkuCaoGiaTriSync.js [--with-history]`
+   (đổi DIMENSION_COLUMNS/MEASURE_COLUMNS).
+3. `node etl/scripts/resyncDonHangSkuCaoGiaTriWatermark.js --confirm`
+   (backfill 3 cột mới vào dữ liệu CŨ — domain `donhang_sku_caogiatri`,
+   KHÔNG thuộc nhóm "doanh thu cuối ngày" được bảo vệ đặc biệt, nhưng vẫn
+   tạm trống "B2B trong lẻ" ở CẢ 2 sheet trong lúc resync — nên chạy
+   ngoài giờ cao điểm).
+
+Đã review độc lập (2 nit, không có lỗi thật — 1 đã sửa: sort lại dòng chi
+tiết theo mã hàng+ngày; 1 bỏ qua: lỗi trùng tên sheet ở tiêu đề xuất gộp,
+có từ trước, ảnh hưởng chung mọi báo cáo multi-sheet, không phải phạm vi
+sửa lần này).
+
 ## 14.5 — Top 200 Sale: đổi nhãn cột chỉ số đối ngược toàn chuỗi cho rõ nghĩa hơn
 
 **Theo yêu cầu người dùng (16/12/2026, sau khi xem bản 14.4)**: đổi
