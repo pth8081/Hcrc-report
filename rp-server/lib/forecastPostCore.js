@@ -565,10 +565,20 @@ async function fetchStockMap(dwhPool, diemMapping, maHangList) {
           AND MaHangHienThi IN (${skuPlaceholders.join(',')})
       ) t WHERE rn = 1
     `);
+    // .trim() BẮT BUỘC (SỬA LỖI THẬT 16/12/2026, phát hiện qua mã hàng
+    // 1001254473 ra "Tồn kho ngày TODAY" trống dù dữ liệu tonkho_sku THẬT
+    // SỰ CÓ — cùng lớp lỗi vừa sửa ở lib/top200SaleRunner.js:
+    // fetchStockMap()) — `MaChiNhanh`/`MaHangHienThi` SQL Server trả về có
+    // thể kèm khoảng trắng đệm (so khớp `IN (...)` bỏ qua khoảng trắng
+    // CUỐI nên vẫn lọc đúng, nhưng dùng THẲNG giá trị trả về làm khoá Map
+    // là so sánh CHÍNH XÁC — không bỏ qua khoảng trắng) — trong khi
+    // sumStockForScope()/sumStockForPricingRow() tra bằng `stkId` SẠCH (từ
+    // etl.DiemStkMapping) KHÔNG BAO GIỜ khớp nếu thiếu .trim() ở đây.
     for (const row of result.recordset) {
-      const maHang = candidateToMaHang.get(row.MaHangHienThi);
+      const maHang = candidateToMaHang.get((row.MaHangHienThi || '').trim());
       if (!maHang) continue;
-      out.set(`${row.MaChiNhanh}_${maHang}`, row.Value);
+      const stk = (row.MaChiNhanh || '').trim();
+      out.set(`${stk}_${maHang}`, row.Value);
     }
   }
   return out;
