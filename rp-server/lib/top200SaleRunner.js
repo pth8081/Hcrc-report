@@ -309,11 +309,25 @@ async function fetchStockMap(dwhPool, activeStores, neededSkuCodes) {
   return out;
 }
 
-function buildColumns(activeStores) {
+// OTHER_METRIC_BY_SORT_KEY (bản mới 16/12/2026, theo file demo người
+// dùng gửi) — mỗi sheet xếp hạng theo 1 chỉ số (doanh thu/số lượng),
+// THÊM 1 cột ngay sau "Tên mặt hàng" hiện CHỈ SỐ ĐỐI NGƯỢC toàn chuỗi
+// (sheet xếp theo doanh thu -> thêm cột số lượng; sheet xếp theo số
+// lượng -> thêm cột doanh thu) — lấy thẳng từ `entry.totalQty`/
+// `entry.totalRevenue` đã tính sẵn ở buildChainTotals(), không cần
+// truy vấn thêm.
+const OTHER_METRIC_BY_SORT_KEY = {
+  totalRevenue: { key: 'totalQty', label: 'Số lượng toàn chuỗi' },
+  totalQty: { key: 'totalRevenue', label: 'Doanh thu toàn chuỗi' }
+};
+
+function buildColumns(activeStores, sortKey) {
+  const other = OTHER_METRIC_BY_SORT_KEY[sortKey];
   const columns = [
     { key: 'stt', label: 'STT', width: 0.6 },
     { key: 'maHang', label: 'Mã hàng', width: 1.3 },
-    { key: 'tenHang', label: 'Tên mặt hàng', width: 3.2 }
+    { key: 'tenHang', label: 'Tên mặt hàng', width: 3.2 },
+    { key: 'chainOtherMetric', label: other.label, width: 1.6 }
   ];
   for (const store of activeStores) {
     columns.push({
@@ -336,9 +350,10 @@ function buildColumns(activeStores) {
   return columns;
 }
 
-function buildRows(rankedList, activeStores, stockMap) {
+function buildRows(rankedList, activeStores, stockMap, sortKey) {
+  const other = OTHER_METRIC_BY_SORT_KEY[sortKey];
   return rankedList.map(([skuCode, entry]) => {
-    const row = { maHang: skuCode, tenHang: entry.itemName };
+    const row = { maHang: skuCode, tenHang: entry.itemName, chainOtherMetric: entry[other.key] };
     for (const store of activeStores) {
       let found = false;
       let sum = 0;
@@ -366,8 +381,8 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey)
   const neededSkuCodes = new Set(ranked.map(([skuCode]) => skuCode).filter(Boolean));
   const stockMap = await fetchStockMap(pool, activeStores, neededSkuCodes);
 
-  const columns = buildColumns(activeStores);
-  const rows = buildRows(ranked, activeStores, stockMap);
+  const columns = buildColumns(activeStores, sortKey);
+  const rows = buildRows(ranked, activeStores, stockMap, sortKey);
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
 
