@@ -14,9 +14,45 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
-## 13.10 — Sửa lỗi thật: tên nhóm con/báo cáo dài bị cắt trên điện thoại
+## 14.1 — Forecast Post: lọc Mart/Minimart + loại trừ Kho + đổi công thức đặt hàng + mở rộng 3 cột Tồn kho sang sheet "Ma hang"
 
-**Bối cảnh**: xem VERSION.md mục 13.10. Rule CSS chung `button {
+**Bối cảnh**: xem VERSION.md mục 14.1 + `bc-forecast-post.md` mục 1.2/1.3
+cho đầy đủ nghiệp vụ. **CÓ đổi schema CSDL** (thêm cột, an toàn với dữ
+liệu đã nhập — guard `IF COL_LENGTH(...) IS NULL`).
+
+**Các bước, ĐÚNG THỨ TỰ** (schema TRƯỚC code — sai thứ tự sẽ gặp lỗi
+`Invalid column name` ngay khi mở trang "Chiến dịch Forecast Post"/báo cáo
+Forecast Post):
+1. `git pull origin main`.
+2. **Chạy LẠI `dwh/schema.sql` trên CSDL `HCRC_DWH` TRƯỚC KHI restart bất
+   kỳ service nào** — tự thêm 4 cột `ApDungMart`/`MaDiemLoaiTruMart`/
+   `ApDungMinimart`/`MaDiemLoaiTruMinimart` vào CẢ `dwh.ForecastPostTargets`
+   LẪN `dwh.ForecastPostPricing`.
+3. `pm2 restart hcrc-etl` (route admin đổi) + `pm2 restart hcrc-rp-server`
+   (báo cáo đổi).
+4. Build lại `etl-admin` (trang "Chiến dịch Forecast Post" hiện thêm 4
+   cột mới + đoạn giải thích Mart/Minimart) VÀ `rp-user` (sheet "Ma hang"
+   hiện thêm 3 cột cuối) rồi deploy cả 2.
+5. **KHÔNG cần resync/backfill gì** — dữ liệu Chỉ tiêu CŨ tự hiểu 4 cột
+   mới là NULL/trống (= không lọc thêm gì, giữ nguyên hành vi cũ); "luôn
+   loại Kho" áp dụng ngay cho MỌI chiến dịch mà không cần cấu hình.
+6. Admin tải lại file mẫu/file xuất MỚI NHẤT trước khi nhập tiếp lần sau
+   (file mẫu CŨ thiếu 4 cột mới sẽ bị báo lỗi "thiếu cột" khi nhập — đúng
+   chủ ý, tránh ghi đè nhầm).
+7. Chiến dịch nào đang mở sẵn trên trình duyệt cần bấm "Lọc" lại (hoặc F5).
+
+**Cách kiểm tra nhanh**: mở 1 chiến dịch đang có dữ liệu — sheet "Ma hang"
+phải thấy thêm 3 cột cuối (Tồn kho/Sản lượng bán đến ngày KM/Số lượng dự
+kiến đặt hàng, tiêu đề kèm đúng ngày); thử 1 dòng "Áp dụng Mart"="All" ở
+sheet "Chi tiết theo siêu thị" — chỉ bung ra đúng các điểm MART, không có
+Minimart lẫn Kho; bất kỳ dòng nào khác (kể cả CHƯA điền 4 cột mới) cũng
+không được có dòng nào ứng với Kho.
+
+---
+
+## 14.0 — Sửa lỗi thật: tên nhóm con/báo cáo dài bị cắt trên điện thoại
+
+**Bối cảnh**: xem VERSION.md mục 14.0 (đổi số từ "13.10" — xem ghi chú sửa số ở VERSION.md). Rule CSS chung `button {
 white-space: nowrap }` khiến chip nhóm con/thẻ báo cáo (bản 13.9) không
 xuống dòng được, bị `.app-shell { overflow-x: hidden }` cắt mất trên điện
 thoại. **KHÔNG đổi schema CSDL** (chỉ sửa `rp-user/src/styles.css`).

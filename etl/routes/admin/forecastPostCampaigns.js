@@ -105,6 +105,56 @@ function resolveMaDiemRows(rows, diemLookup) {
   return { invalid, autoMapped };
 }
 
+// normalizeChainFlag/validateChainTypeColumns — "Áp dụng Mart"/"Áp dụng
+// Minimart" + "Mã điểm/ST loại trừ Mart"/"Minimart" (bản mới 16/12/2026,
+// theo yêu cầu người dùng — "thêm các cột áp dụng mini mart, loại trừ
+// mini mart, áp dụng mart, loại trừ mart") — LỚP LỌC THÊM theo LOẠI CHUỖI
+// (etl.DiemStkMapping.LoaiChuoi), GIAO (AND) với "Mã điểm/ST áp dụng/loại
+// trừ" đã có (người dùng xác nhận qua AskUserQuestion: "Lớp LỌC THÊM, giao
+// (AND)..."). KHÔNG validate khớp LoaiChuoi ở ĐÂY (route này không có
+// LoaiChuoi trong diemLookup, chỉ cần biết Mã Điểm có TỒN TẠI — matching
+// theo LoaiChuoi thật làm ở lib/forecastPostCore.js:matchesChainTypeScope()
+// lúc CHẠY báo cáo) — ở đây CHỈ validate (a) "Áp dụng Mart/Minimart" chỉ
+// được để trống hoặc "All" (không có khái niệm danh sách cụ thể, chỉ lọc
+// theo LOẠI CHUỖI), (b) "Mã điểm/ST loại trừ Mart/Minimart" là Mã Điểm/mã
+// kho hợp lệ (dùng chung resolveScopeList()), (c) 2 nhóm cột này CHỈ dùng
+// khi scope CŨ (Mã điểm áp dụng/Mã ST) đang "All" — dùng CHUNG CHO CẢ
+// Targets lẫn Pricing (chỉ khác `sheetLabel`/`scopeLabel` hiện trong lỗi).
+function normalizeChainFlag(raw) {
+  if (!raw) return { ok: true, value: null };
+  return raw.toUpperCase() === ALL_STORES_SENTINEL ? { ok: true, value: ALL_STORES_SENTINEL } : { ok: false, value: raw };
+}
+
+// scopeNoun — "Mã điểm"/"Mã ST" (dùng làm tiền tố cho "<scopeNoun> loại
+// trừ Mart/Minimart"). outerFieldLabel — tên ĐÚNG của cột scope CŨ hiện
+// trong thông báo lỗi ("Mã điểm áp dụng" cho Targets, "Mã ST" cho Pricing
+// — Pricing KHÔNG có cột "Mã ST áp dụng" riêng, chính "Mã ST" đã làm vai
+// trò đó).
+function validateChainTypeColumns(rows, diemLookup, sheetLabel, scopeNoun, outerFieldLabel, isOuterScopeAll, autoMapped) {
+  const errors = [];
+  for (const r of rows) {
+    for (const [flagKey, excludeKey, chainLabel] of [
+      ['apDungMart', 'maDiemLoaiTruMart', 'Mart'],
+      ['apDungMinimart', 'maDiemLoaiTruMinimart', 'Minimart']
+    ]) {
+      const flag = normalizeChainFlag(r[flagKey]);
+      if (!flag.ok) {
+        errors.push(`Sheet "${sheetLabel}" — Mã hàng "${r.maHang}": "Áp dụng ${chainLabel}" chỉ chấp nhận để trống hoặc "All", đang gõ "${flag.value}"`);
+      } else {
+        r[flagKey] = flag.value;
+      }
+      r[excludeKey] = resolveScopeList(r[excludeKey], diemLookup, r.maHang, `${scopeNoun} loại trừ ${chainLabel}`, errors, autoMapped);
+      if (r[excludeKey] && (r[flagKey] || '').toUpperCase() !== ALL_STORES_SENTINEL) {
+        errors.push(`Sheet "${sheetLabel}" — Mã hàng "${r.maHang}": "${scopeNoun} loại trừ ${chainLabel}" chỉ dùng khi "Áp dụng ${chainLabel}" là "All".`);
+      }
+    }
+    if ((r.apDungMart || r.maDiemLoaiTruMart || r.apDungMinimart || r.maDiemLoaiTruMinimart) && !isOuterScopeAll(r)) {
+      errors.push(`Sheet "${sheetLabel}" — Mã hàng "${r.maHang}": "Áp dụng Mart"/"Áp dụng Minimart" chỉ dùng khi "${outerFieldLabel}" là "All".`);
+    }
+  }
+  return errors;
+}
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
@@ -252,22 +302,27 @@ router.get('/:id/export', async (req, res, next) => {
     if (!campaign.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
     const [targetResult, pricingResult] = await Promise.all([
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
-        SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham
+        SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham
         FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
       `),
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
-        SELECT MaDiem, MaDiemLoaiTru, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
+        SELECT MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
         FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
       `)
     ]);
     const buffer = await buildForecastPostExport(
       targetResult.recordset.map(r => ({
         maHang: r.MaHang, skuName: r.SkuName, maDiemApDung: r.MaDiemApDung, maDiemLoaiTru: r.MaDiemLoaiTru,
+        apDungMart: r.ApDungMart, maDiemLoaiTruMart: r.MaDiemLoaiTruMart,
+        apDungMinimart: r.ApDungMinimart, maDiemLoaiTruMinimart: r.MaDiemLoaiTruMinimart,
         giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem,
         hot: !!r.Hot, donViSanPham: r.DonViSanPham
       })),
       pricingResult.recordset.map(r => ({
-        maDiem: r.MaDiem, maDiemLoaiTru: r.MaDiemLoaiTru, maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem
+        maDiem: r.MaDiem, maDiemLoaiTru: r.MaDiemLoaiTru,
+        apDungMart: r.ApDungMart, maDiemLoaiTruMart: r.MaDiemLoaiTruMart,
+        apDungMinimart: r.ApDungMinimart, maDiemLoaiTruMinimart: r.MaDiemLoaiTruMinimart,
+        maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem
       }))
     );
     sendXlsx(res, buffer, `forecast-post-${sanitizeFileNamePart(campaign.recordset[0].Name)}.xlsx`);
@@ -312,6 +367,13 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       .filter(r => r.maDiemApDung.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru)
       .map(r => `Sheet "${TARGET_SHEET_NAME}" — Mã hàng "${r.maHang}": không được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" — "Mã điểm loại trừ" chỉ dùng khi "Mã điểm áp dụng" là "All".`);
 
+    // Validate 4 cột Mart/Minimart (Targets, bản mới 16/12/2026) — xem
+    // validateChainTypeColumns() ở đầu file.
+    const chainTypeErrorsTargets = validateChainTypeColumns(
+      targets.rows, diemLookup, TARGET_SHEET_NAME, 'Mã điểm', 'Mã điểm áp dụng',
+      (r) => r.maDiemApDung.toUpperCase() === ALL_STORES_SENTINEL, autoMappedTargets
+    );
+
     // Validate + TỰ NỘI SUY "Mã ST" (Pricing) — mirror ĐÚNG
     // routes/admin/pushSaleCampaigns.js.
     const { invalid: invalidMaDiem, autoMapped: autoMappedPricing } = resolveMaDiemRows(pricing.rows, diemLookup);
@@ -341,6 +403,15 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       .filter(r => r.maDiem.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru && !invalidMaDiemSet.has(r.maDiem))
       .map(r => `Sheet "${PRICING_SHEET_NAME}" — Mã hàng "${r.maHang}" + Mã ST "${r.maDiem}": không được vừa điền "Mã ST" cụ thể vừa điền "Mã ST loại trừ" — "Mã ST loại trừ" chỉ dùng khi "Mã ST" là "All".`);
 
+    // Validate 4 cột Mart/Minimart (Pricing, bản mới 16/12/2026) — mirror
+    // ĐÚNG Targets ở trên (xem validateChainTypeColumns()) — BỎ QUA dòng
+    // "Mã ST" đã bị báo KHÔNG HỢP LỆ ở trên (invalidMaDiemSet, cùng lý do
+    // đã giải thích ở pricingMixErrors ngay trên).
+    const chainTypeErrorsPricing = validateChainTypeColumns(
+      pricing.rows, diemLookup, PRICING_SHEET_NAME, 'Mã ST', 'Mã ST',
+      (r) => r.maDiem.toUpperCase() === ALL_STORES_SENTINEL || invalidMaDiemSet.has(r.maDiem), autoMappedPricing
+    );
+
     // GỘP TẤT CẢ lỗi validate (cả 2 sheet) — KHÔNG ghi gì (cả Targets lẫn
     // Pricing) nếu CÒN BẤT KỲ lỗi nào, tránh nhập "nửa chừng" (1 sheet
     // đúng, 1 sheet sai) gây khó hiểu admin đã lưu được tới đâu — sửa hết
@@ -358,6 +429,8 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // tác dụng thật, âm thầm sai mà admin không biết).
     if (invalidPricingScope.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — "Mã ST loại trừ" không hợp lệ: ${invalidPricingScope.join('; ')} — mỗi mã phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID"`);
     if (pricingMixErrors.length) allErrors.push(...pricingMixErrors);
+    if (chainTypeErrorsTargets.length) allErrors.push(...chainTypeErrorsTargets);
+    if (chainTypeErrorsPricing.length) allErrors.push(...chainTypeErrorsPricing);
     if (allErrors.length) {
       return res.status(400).json({ error: allErrors.join(' \n'), targetRowErrors: targets.rowErrors, pricingRowErrors: pricing.rowErrors });
     }
@@ -392,12 +465,14 @@ router.get('/:id/targets', async (req, res, next) => {
   try {
     const pool = await getPool(POOL);
     const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-      SELECT Id, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedAt, ImportedBy
+      SELECT Id, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedAt, ImportedBy
       FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
     `);
     res.json(result.recordset.map(r => ({
       id: r.Id, maHang: r.MaHang, skuName: r.SkuName,
       maDiemApDung: r.MaDiemApDung, maDiemLoaiTru: r.MaDiemLoaiTru,
+      apDungMart: r.ApDungMart, maDiemLoaiTruMart: r.MaDiemLoaiTruMart,
+      apDungMinimart: r.ApDungMinimart, maDiemLoaiTruMinimart: r.MaDiemLoaiTruMinimart,
       giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem,
       hot: !!r.Hot, donViSanPham: r.DonViSanPham,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
@@ -427,7 +502,7 @@ router.get('/:id/pricing', async (req, res, next) => {
     const pool = await getPool(POOL);
     const [result, { byMaDiem }] = await Promise.all([
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
-        SELECT Id, MaDiem, MaDiemLoaiTru, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedAt, ImportedBy
+        SELECT Id, MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedAt, ImportedBy
         FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
       `),
       loadDiemStkLookup()
@@ -438,6 +513,8 @@ router.get('/:id/pricing', async (req, res, next) => {
       // ĐÚNG cách GET /:id/targets trả maDiemApDung/maDiemLoaiTru ở trên,
       // KHÔNG dịch sang tên — admin sửa/kiểm tra theo đúng mã đã gõ).
       maDiemLoaiTru: r.MaDiemLoaiTru,
+      apDungMart: r.ApDungMart, maDiemLoaiTruMart: r.MaDiemLoaiTruMart,
+      apDungMinimart: r.ApDungMinimart, maDiemLoaiTruMinimart: r.MaDiemLoaiTruMinimart,
       tenSieuThi: r.MaDiem === ALL_STORES_SENTINEL
         ? (r.MaDiemLoaiTru ? `Tất cả siêu thị (trừ ${r.MaDiemLoaiTru})` : 'Tất cả siêu thị')
         : (byMaDiem.get(r.MaDiem.toUpperCase())?.tenSieuThi || `${r.MaDiem} (chưa khai tên)`),

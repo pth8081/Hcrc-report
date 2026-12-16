@@ -24,13 +24,14 @@ sheet:
   không tự đồng bộ 2 chiều), đối chiếu với CÙNG 2 cột thống kê **"TB 15
   ngày"**/**"Tổng 15 ngày cao nhất"** như sheet "Ma hang" — nhưng MỖI cột
   chỉ có 2 cột con SL bán/Doanh số (sheet này không có khái niệm Lợi
-  nhuận). Thêm 3 cột cuối (bản 12.85) — xem công thức đầy đủ ở mục 1.2:
+  nhuận). Thêm 3 cột cuối (bản 12.85, bản 14.1 nay CŨNG có ở sheet "Ma
+  hang") — xem công thức đầy đủ ở mục 1.2:
   **"Tồn kho ngày TODAY"**, **"Sản lượng bán đến ngày khuyến mại"**,
   **"Số lượng dự kiến phải đặt hàng trước ngày khuyến mại"**.
   **"Mã ST loại trừ"** (bản mới, theo yêu cầu người dùng — "áp dụng 32
   siêu thị thì không thể ghi 32 điểm nữa, chỉ ghi All là loại trừ vài siêu
   thị thôi") — cột tuỳ chọn, CHỈ có tác dụng khi "Mã ST" đang là "All":
-  gõ danh sách Mã Điểm cách nhau dấu phẩy (vd "10041, 10061") = áp dụng
+  gõ danh sách Mã Điểm cách nhau dấu phẩy (vd "004, 006") = áp dụng
   giá/scheme này cho TẤT CẢ siêu thị TRỪ những điểm đã liệt kê — khỏi phải
   gõ hết từng điểm còn lại khi áp dụng cho phần lớn chuỗi. **BUNG RA từng
   dòng/Mã Điểm thật** (ĐÍNH CHÍNH 16/12/2026, theo yêu cầu người dùng —
@@ -38,11 +39,16 @@ sheet:
   cột "Mã ST"/"Tên ST" ghi literal "All"/"Tất cả siêu thị (trừ ...)", SAI
   tinh thần "1 dòng = 1 (mã hàng, siêu thị)" của sheet này) — báo cáo tự
   liệt kê ra TỪNG Mã Điểm ĐANG HOẠT ĐỘNG (theo đúng `etl.DiemStkMapping` —
-  "file ánh xạ mã STK", bỏ các mã trong "Mã ST loại trừ") thành N dòng
-  riêng, mỗi dòng giữ nguyên Giá/KM/Scheme của dòng gốc nhưng TB 15 ngày/
-  Tổng 15 ngày cao nhất/Tồn kho TODAY/3 cột cuối đều tính RIÊNG cho ĐÚNG 1
-  siêu thị đó (không còn cộng dồn cả chuỗi như trước). Mirror ĐÚNG cơ chế
-  "Mã điểm áp dụng"="All" + "Mã điểm loại trừ" đã có ở sheet "Ma hang".
+  "file ánh xạ mã STK", bỏ các mã trong "Mã ST loại trừ" VÀ các mã Kho —
+  xem mục 1.3) thành N dòng riêng, mỗi dòng giữ nguyên Giá/KM/Scheme của
+  dòng gốc nhưng TB 15 ngày/Tổng 15 ngày cao nhất/Tồn kho TODAY/3 cột cuối
+  đều tính RIÊNG cho ĐÚNG 1 siêu thị đó (không còn cộng dồn cả chuỗi như
+  trước). Mirror ĐÚNG cơ chế "Mã điểm áp dụng"="All" + "Mã điểm loại trừ"
+  đã có ở sheet "Ma hang".
+
+**"Áp dụng Mart"/"Áp dụng Minimart" + "Mã điểm/ST loại trừ Mart"/"Minimart"
+(bản 14.1, theo yêu cầu người dùng 16/12/2026)** — 4 cột MỚI ở CẢ 2 sheet,
+xem mục 1.3.
 
 **Bộ lọc "Ngày lấy báo cáo" (bỏ trống = hôm nay)** — báo cáo này KHÔNG có bộ
 lọc dải ngày/tháng như các báo cáo khác (đặc thù lập kế hoạch) — CHỈ 1 ô
@@ -138,17 +144,32 @@ loại trừ ngày đang có KM khác (xem lý do ở mục 1 phía trên):
   cột đều hiện **"—"** (không phải `0`) — khác hẳn trường hợp "chưa ai
   nhập Chỉ tiêu" (cũng hiện "—" nhưng do lý do khác, xem đoạn trên).
 
-### 1.2. 3 cột "Tồn kho ngày TODAY" / "Sản lượng bán đến ngày khuyến mại" / "Số lượng dự kiến phải đặt hàng" — sheet "Chi tiết theo siêu thị"
+### 1.2. 3 cột "Tồn kho ngày TODAY" / "Sản lượng bán đến ngày khuyến mại" / "Số lượng dự kiến phải đặt hàng" — CẢ 2 sheet
 
 Mục đích: giúp ngành hàng biết TRƯỚC ngày khuyến mại bắt đầu, cần đặt
 thêm BAO NHIÊU hàng nữa để đủ bán hết đợt KM mà không thiếu/thừa quá
 nhiều. "Ngày khuyến mại" ở đây LUÔN LUÔN là **Ngày bắt đầu** đã khai khi
 tạo chiến dịch (etl-admin → "Chiến dịch Forecast Post").
 
+**Bản 14.1 (theo yêu cầu người dùng 16/12/2026)** — 3 cột này NAY CÓ CẢ ở
+sheet "Ma hang" (TRƯỚC ĐÂY chỉ có ở "Chi tiết theo siêu thị") — khác biệt
+DUY NHẤT: ở sheet "Ma hang", "Tồn kho ngày TODAY" là TỔNG TOÀN CHUỖI theo
+ĐÚNG phạm vi của dòng Target đó (mọi Mã Điểm khớp "Mã điểm áp dụng/loại
+trừ" + "Áp dụng Mart/Minimart", xem mục 1.3); ở sheet "Chi tiết theo siêu
+thị", đây là tồn kho CỦA TỪNG SIÊU THỊ RIÊNG (dòng "Mã ST = All" → tổng cả
+chuỗi, giống hệt cách sheet "Ma hang" tính). Đồng thời, tiêu đề 3 cột này
+(web/Excel/PDF) NAY LUÔN kèm ĐÚNG ngày tương ứng (vd "Tồn kho ngày TODAY
+(16/12/2026)") — tránh người xem báo cáo (đặc biệt khi tải file ra ngoài)
+hiểu nhầm số liệu ứng với ngày nào:
+- "Tồn kho ngày TODAY" → kèm ngày lấy báo cáo.
+- "Sản lượng bán đến ngày khuyến mại" → kèm Ngày bắt đầu chiến dịch.
+- "Số lượng dự kiến phải đặt hàng..." → kèm Ngày bắt đầu chiến dịch TRỪ 1
+  ngày (ý nghĩa: đây là số cần có SẴN TRONG KHO tính đến hết ngày hôm
+  trước ngày KM bắt đầu).
+
 - **"Tồn kho ngày TODAY"** — số lượng tồn kho GẦN NHẤT tính đến LÚC CHẠY
   báo cáo (không phải tồn hôm qua), cộng dồn mọi mã kho hiện tại thuộc
-  đúng siêu thị của dòng đó; dòng "Mã ST = All" (giá/scheme áp dụng chung
-  toàn chuỗi) → cộng dồn tồn kho của CẢ CHUỖI.
+  đúng phạm vi của dòng đó (xem trên).
 - **"Sản lượng bán đến ngày khuyến mại"** — ước tính sẽ bán tự nhiên được
   bao nhiêu TỪ HÔM NAY cho tới đúng Ngày bắt đầu KM, nếu cứ bán đều như
   mức "TB 15 ngày" ở trên. Công thức: lấy "TB 15 ngày" (vốn là TỔNG của
@@ -156,22 +177,51 @@ tạo chiến dịch (etl-admin → "Chiến dịch Forecast Post").
   ngày còn lại từ hôm nay tới Ngày bắt đầu KM. Nếu Ngày bắt đầu KM đã qua
   rồi (còn 0 ngày hoặc âm) → ra `0`. Mã hàng chưa có lịch sử bán (TB 15
   ngày = "—") → cột này hiện **`0`** (không phải "—"), vì không có mức
-  bán tự nhiên nào để ước tính trước khi KM bắt đầu.
-- **"Số lượng dự kiến phải đặt hàng trước ngày khuyến mại"** — công thức:
-  `Tổng 15 ngày cao nhất − (Tồn kho ngày TODAY − Sản lượng bán đến ngày
-  KM)`, nếu ra số ÂM thì hiện `0` (nghĩa là tồn kho hiện tại đã đủ, không
-  cần đặt thêm). Nói cách khác: đủ hàng bán hết công suất ("Tổng 15 ngày
-  cao nhất") ngay tại thời điểm KM bắt đầu, sau khi trừ đi phần tồn kho
-  còn lại lúc đó.
+  bán tự nhiên nào để ước tính trước khi KM bắt đầu. CHỈ dùng để HIỂN THỊ
+  tham khảo — KHÔNG còn là input của công thức "Số lượng dự kiến phải đặt
+  hàng" bên dưới (ĐỔI từ bản 14.1, xem ngay dưới đây).
+- **"Số lượng dự kiến phải đặt hàng trước ngày khuyến mại"** — **ĐỔI CÔNG
+  THỨC (ĐÍNH CHÍNH 16/12/2026, theo yêu cầu người dùng)**, KHÔNG còn dùng
+  "Sản lượng bán đến ngày khuyến mại" nữa:
+  - Nếu **"Tồn kho ngày TODAY" < 15** → = "Tổng 15 ngày cao nhất" (mục
+    1.1, "nền" — xem trường hợp đặc biệt bên dưới), KHÔNG trừ gì cả (tồn
+    kho đang quá thấp, cần đặt ĐỦ CẢ mức đỉnh điểm).
+  - Nếu **"Tồn kho ngày TODAY" ≥ 15** → = "Tổng 15 ngày cao nhất" − "Tồn
+    kho ngày TODAY", nếu ra số ÂM thì hiện `0` (tồn kho hiện tại đã đủ,
+    không cần đặt thêm).
   - **Trường hợp đặc biệt — mã hàng CHƯA CÓ lịch sử bán** (hàng mới, "Tổng
-    15 ngày cao nhất" = "—"): không thể lấy "—" nhân lên được, nên hệ
-    thống tạm dùng **trung bình "Tổng 15 ngày cao nhất" của CÁC MÃ HÀNG
-    KHÁC đã có lịch sử, trong CÙNG lượt chạy báo cáo này**, rồi NHÂN lên
-    **×1.5** làm mức nền tạm thời (giả định hàng mới có thể bán tốt hơn
-    mức trung bình chung của đợt KM, tránh báo cáo luôn gợi ý "0, không
-    cần đặt" cho hàng hoàn toàn mới — vô lý nếu tồn kho đang trống sạch).
-    Nếu CẢ SHEET không có mã hàng nào từng bán (toàn bộ đều là hàng mới,
-    rất hiếm) → không có gì để lấy trung bình, cột này hiện "—".
+    15 ngày cao nhất" = "—"): không thể dùng "—" trực tiếp, nên hệ thống
+    tạm dùng **trung bình "Tổng 15 ngày cao nhất" của CÁC MÃ HÀNG KHÁC đã
+    có lịch sử, trong CÙNG lượt chạy báo cáo này**, rồi NHÂN lên **×1.5**
+    làm mức nền tạm thời (giả định hàng mới có thể bán tốt hơn mức trung
+    bình chung của đợt KM, tránh báo cáo luôn gợi ý "0, không cần đặt" cho
+    hàng hoàn toàn mới — vô lý nếu tồn kho đang trống sạch). Nếu CẢ SHEET
+    không có mã hàng nào từng bán (toàn bộ đều là hàng mới, rất hiếm) →
+    không có gì để lấy trung bình, cột này hiện "—".
+  - "Tồn kho ngày TODAY" = "—" (chưa có dữ liệu tồn kho) → cột này cũng
+    hiện "—" (chưa đủ dữ liệu để tính, KHÔNG coi như tồn kho = 0).
+
+### 1.3. "Áp dụng Mart"/"Áp dụng Minimart" + loại trừ Kho (bản 14.1)
+
+**Báo cáo này LUÔN LOẠI TRỪ KHO** (vd "Kho Trung tâm BRG"/"BRG Retail
+Center" — `etl.DiemStkMapping.LoaiChuoi = 'KHO'`) khỏi MỌI tính toán —
+TB 15 ngày/Tổng 15 ngày cao nhất/Tồn kho ngày TODAY — ở CẢ 2 sheet, **KHÔNG
+phụ thuộc** có điền "Áp dụng Mart/Minimart" hay không (xem quy định chung ở
+CLAUDE.md — Kho không phải điểm bán lẻ, không tính vào báo cáo này).
+
+**4 cột MỚI** ở CẢ 2 sheet — "Áp dụng Mart"/"Áp dụng Minimart" + "Mã
+điểm/ST loại trừ Mart"/"Minimart" — LỚP LỌC THÊM (tuỳ chọn), GIAO (AND)
+với "Mã điểm/ST áp dụng/loại trừ" đã có:
+- Để trống CẢ "Áp dụng Mart" LẪN "Áp dụng Minimart" (mặc định) → KHÔNG lọc
+  thêm gì (ngoài việc luôn loại Kho ở trên).
+- Gõ "All" vào 1 trong 2 ô (hoặc cả 2) → CHỈ áp dụng đúng loại chuỗi đã gõ
+  "All" đó (vd gõ "All" ở "Áp dụng Mart", để trống "Áp dụng Minimart" =
+  CHỈ áp dụng các điểm MART, bỏ hẳn Minimart).
+- "Mã điểm/ST loại trừ Mart"/"Minimart" — CHỈ có tác dụng khi "Áp dụng
+  Mart"/"Minimart" tương ứng đang = "All" — loại thêm vài điểm cụ thể khỏi
+  ĐÚNG trục đó.
+- "Mã điểm áp dụng"/"Mã ST" là 1 điểm CỤ THỂ (không phải "All") → KHÔNG
+  được điền thêm 4 cột Mart/Minimart này (hệ thống báo lỗi khi nhập file).
 
 ## 2. Nguồn dữ liệu
 
@@ -204,11 +254,14 @@ Dữ liệu Chỉ tiêu (nhập tay) lưu ở 3 bảng MỚI trong `dwh` (xem CR
   điểm loại trừ" (CÙNG kiểu phạm vi đã dùng ở `etl.B2BTrongLeSkus`, xem
   `rp-server/lib/b2bTrongLeSkus.js`) + Giá bán/Giá KM/Scheme KM/Mã hàng
   tặng kèm/HOT/Đơn vị sản phẩm (bản 12.85 — THAY HẲN 3 cột SL/Doanh số/
-  Lợi nhuận dự kiến cũ, xem mục 1).
+  Lợi nhuận dự kiến cũ, xem mục 1) + `ApDungMart`/`MaDiemLoaiTruMart`/
+  `ApDungMinimart`/`MaDiemLoaiTruMinimart` (bản 14.1, xem mục 1.3).
 - `dwh.ForecastPostPricing` — Chỉ tiêu cấp MÃ ĐIỂM + MÃ HÀNG (Giá bán/Giá
   KM/Scheme KM/Mã hàng tặng kèm) — ĐỘC LẬP với bộ Giá/Scheme ở
   `ForecastPostTargets` (2 bảng/2 bộ giá trị riêng, KHÔNG đồng bộ 2
-  chiều — admin tự nhập đúng cả 2 nếu cần).
+  chiều — admin tự nhập đúng cả 2 nếu cần). CŨNG có 4 cột
+  `ApDungMart`/`MaDiemLoaiTruMart`/`ApDungMinimart`/`MaDiemLoaiTruMinimart`
+  (bản 14.1, mirror Targets, xem mục 1.3).
 
 **Công thức đầy đủ (ý nghĩa nghiệp vụ, bằng lời) của "TB 15 ngày"/"Tổng 15
 ngày cao nhất" và 3 cột "Tồn kho ngày TODAY"/"Sản lượng bán đến ngày
@@ -224,16 +277,28 @@ sửa code hoặc điều tra lỗi số liệu:
   CHUNG được cho cả Target (sheet "Ma hang") lẫn Pricing (sheet "Chi tiết
   theo siêu thị") — sửa công thức chỉ cần sửa 2 hàm này.
 - "Tồn kho ngày TODAY"/"Sản lượng bán đến ngày khuyến mại"/"Số lượng dự
-  kiến phải đặt hàng" (mục 1.2, bản 12.85) — đọc THÊM domain `tonkho_sku`
+  kiến phải đặt hàng" (mục 1.2, bản 12.85, CÔNG THỨC ĐỔI + MỞ RỘNG sang
+  sheet "Ma hang" ở bản 14.1) — đọc THÊM domain `tonkho_sku`
   (ĐÃ dùng cho `bc-ton-kho-0`/`bc-top-200-sale`), implement ở
   `rp-server/lib/forecastPostCore.js`:
   `fetchStockMap()`/`sumStockForPricingRow()` (Tồn kho TODAY — JOIN theo
   `MaChiNhanh`/`MaHangHienThi` của domain `tonkho_sku`, KHÔNG phải
   `StkId`/`MaHang` — domain này không có 2 cột đó trong Dimensions),
-  `computeSanLuongBanDenNgayKM()` (Sản lượng bán đến ngày KM),
-  `resolveOrderBaseline()` + `computeSoLuongDuKienDatHang()` (nền ×1.5 +
-  Số lượng dự kiến đặt hàng). "Ngày khuyến mại" đọc từ
-  `dwh.ForecastPostCampaigns.StartDate`.
+  `sumStockForScope()` (bản 14.1 — Tồn kho TODAY TỔNG TOÀN CHUỖI cho sheet
+  "Ma hang", cộng dồn qua mọi Mã Điểm khớp `isInScope(maDiem)` thay vì 1
+  Mã Điểm/ALL cụ thể như `sumStockForPricingRow()`),
+  `computeSanLuongBanDenNgayKM()` (Sản lượng bán đến ngày KM, KHÔNG đổi),
+  `resolveOrderBaseline()` (nền ×1.5, KHÔNG đổi) + `computeSoLuongDuKienDatHang()`
+  (ĐỔI CÔNG THỨC bản 14.1 — nay chỉ nhận `(nen, tonKhoToday)`, KHÔNG còn
+  nhận `sanLuongBanDenNgayKM`, xem công thức TH1/TH2 ở mục 1.2). "Ngày
+  khuyến mại" đọc từ `dwh.ForecastPostCampaigns.StartDate`.
+- "Áp dụng Mart"/"Áp dụng Minimart" + loại trừ Kho (mục 1.3, bản 14.1) —
+  implement ở `matchesChainTypeScope(record, maDiem, diemMapping)` tại
+  `rp-server/lib/forecastPostCore.js` — GHÉP (`&&`) vào `isInScope(maDiem)`
+  ở CẢ 2 sheet (`lib/forecastPostRunner.js`), và vào bước BUNG dòng Pricing
+  "ALL" (`expandAllScopePricingRows()` — không bung dòng cho Mã Điểm bị
+  loại). Đọc `etl.DiemStkMapping.LoaiChuoi` qua `diemMapping` (đã tải sẵn ở
+  `loadDiemStkMapping()`).
 
 **Hạn chế đã biết — cột "ĐVT" ở sheet "Chi tiết theo siêu thị"**: KHÔNG có
 domain nào trong hệ thống hiện phơi sẵn đơn vị tính (Gói/Khay/Thùng...)
@@ -311,6 +376,32 @@ hiện literal "All"/"Tất cả siêu thị (trừ ...)" thay vì bung từng d
    F5) để thấy đúng số liệu mới — KHÔNG cần chạy lại ETL/resync gì (chỉ
    đổi cách TÍNH TOÁN ở tầng báo cáo, không đổi dữ liệu nguồn).
 
+**Bản 14.1 (theo yêu cầu người dùng 16/12/2026)** — thêm 4 cột
+Mart/Minimart (mục 1.3) + mở rộng 3 cột Tồn kho/Sản lượng/Đặt hàng sang
+sheet "Ma hang" + đổi công thức "Số lượng dự kiến phải đặt hàng" (mục
+1.2) + LUÔN loại trừ Kho — **CÓ đổi schema CSDL (thêm cột, an toàn với dữ
+liệu đã nhập)**:
+1. `git pull origin main`.
+2. **Chạy LẠI `dwh/schema.sql` trên CSDL `HCRC_DWH` TRƯỚC KHI restart** —
+   tự thêm 4 cột `ApDungMart`/`MaDiemLoaiTruMart`/`ApDungMinimart`/
+   `MaDiemLoaiTruMinimart` vào CẢ `dwh.ForecastPostTargets` LẪN
+   `dwh.ForecastPostPricing` — BẮT BUỘC chạy TRƯỚC bước 3 (đúng quy tắc
+   "schema trước code" — sai thứ tự sẽ gặp lỗi `Invalid column name` ngay
+   khi mở trang "Chiến dịch Forecast Post"/báo cáo).
+3. `pm2 restart hcrc-etl` + `pm2 restart hcrc-rp-server`.
+4. Build lại `etl-admin` (trang "Chiến dịch Forecast Post" hiện thêm 4
+   cột mới trong 2 bảng Targets/Pricing + đoạn giải thích) VÀ `rp-user`
+   rồi deploy.
+5. Tải lại file mẫu/file xuất MỚI NHẤT (nút "Tải file mẫu"/"Xuất Excel")
+   trước khi nhập tiếp — file mẫu CŨ (trước bản 14.1) thiếu 4 cột mới sẽ
+   bị hệ thống báo lỗi "thiếu cột" khi nhập (ĐÚNG hành vi, tránh ghi đè
+   nhầm — xem mục 1).
+6. **Dữ liệu CŨ không cần sửa gì** — 4 cột mới mặc định NULL/trống (=
+   "không lọc thêm", giữ NGUYÊN hành vi cũ) cho mọi dòng Chỉ tiêu đã nhập
+   trước bản này; "LUÔN loại Kho" áp dụng ngay cho MỌI chiến dịch (không
+   cần cấu hình gì thêm).
+7. Chiến dịch nào đang mở sẵn trên trình duyệt cần bấm "Lọc" lại (hoặc F5).
+
 ## 4. Cách kiểm tra sau khi triển khai
 
 1. Vào menu "Báo cáo MKT" → "Báo cáo Forecast Post", chọn đúng chiến
@@ -343,3 +434,23 @@ hiện literal "All"/"Tất cả siêu thị (trừ ...)" thay vì bung từng d
 4. Tiêu đề báo cáo (web/Excel/PDF) phải hiện tên chiến dịch + đúng khoảng
    ngày đang xem — theo quy tắc CLAUDE.md "Mọi báo cáo PHẢI có TIÊU ĐỀ hiện
    ngay trong sheet + ĐÚNG khoảng thời gian dữ liệu".
+5. **(Bản 14.1)** Sheet "Ma hang" phải THẤY THÊM 3 cột cuối "Tồn kho ngày
+   TODAY"/"Sản lượng bán đến ngày khuyến mại"/"Số lượng dự kiến phải đặt
+   hàng..." (tiêu đề kèm ĐÚNG ngày tương ứng, vd "Tồn kho ngày TODAY
+   (16/12/2026)") — "Tồn kho ngày TODAY" ở sheet này phải là TỔNG TOÀN
+   CHUỖI (cộng dồn nhiều siêu thị), KHÁC với "Tồn kho ngày TODAY" ở sheet
+   "Chi tiết theo siêu thị" (từng siêu thị riêng) cho CÙNG 1 mã hàng.
+6. **(Bản 14.1)** Thử cấu hình 1 dòng Chỉ tiêu với "Áp dụng Mart"="All"
+   (để trống "Áp dụng Minimart") — sheet "Chi tiết theo siêu thị" (nếu "Mã
+   ST"/"Mã điểm áp dụng" đang = "All") CHỈ được bung ra đúng các Mã Điểm
+   loại MART (đối chiếu `etl.DiemStkMapping.LoaiChuoi`), KHÔNG có dòng nào
+   của Minimart lẫn Kho. Thử 1 dòng KHÔNG điền gì ở 2 cột "Áp dụng" —
+   phải bung ra ĐỦ Mart + Minimart, vẫn KHÔNG có Kho (kiểm tra ở BẤT KỲ
+   chiến dịch nào, kể cả chiến dịch CŨ chưa từng điền 4 cột mới — Kho phải
+   LUÔN bị loại vô điều kiện).
+7. **(Bản 14.1)** Với 1 dòng "Tồn kho ngày TODAY" < 15 — "Số lượng dự
+   kiến phải đặt hàng" phải = ĐÚNG "Tổng 15 ngày cao nhất" (không trừ gì).
+   Với 1 dòng "Tồn kho ngày TODAY" ≥ 15 — phải = "Tổng 15 ngày cao nhất"
+   trừ đúng "Tồn kho ngày TODAY" (tối thiểu `0`), KHÔNG còn liên quan gì
+   đến "Sản lượng bán đến ngày khuyến mại" nữa (đúng công thức ĐÍNH CHÍNH
+   mục 1.2).

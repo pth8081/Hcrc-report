@@ -653,3 +653,39 @@ không còn mở trên web để thấy bộ lọc) hiểu NHẦM số liệu đ
 khoảng thời gian khác — nhất là báo cáo tải về rồi chuyển tiếp qua
 email/nhóm chat, người nhận không có cách nào biết số liệu ứng với ngày
 nào nếu thiếu dòng tiêu đề này ngay trong file.
+
+## Mọi báo cáo (TRỪ "Báo cáo tổng hợp doanh thu siêu thị" HCRC/LĐTĐ) PHẢI LOẠI TRỪ Kho — chỉ tính Mart/Minimart
+
+**Theo yêu cầu người dùng (16/12/2026, lúc đang làm báo cáo Forecast
+Post)** — nguyên văn: *"Báo cáo forecast post chỉ lấy số liệu của mart
+và mini mart, không lấy kho nên bạn dựa vào dữ liệu ánh xạ stk để loại
+trừ các kho đi nhé (chỉ có duy nhất báo cáo tổng hợp doanh thu siêu thị
+(HCRC và LDTD) là lấy cả doanh thu kho. bạn lưu ý các báo cáo khác không
+cho kho vào nhé, loại trừ kho đã được định nghĩa ở chỉ tiêu ánh xạ mã
+STK rồi"*.
+
+`etl.DiemStkMapping.LoaiChuoi` (quản lý qua etl-admin, trang "Ánh xạ
+Điểm - STK_ID") đã khai RÕ loại hình từng Mã Điểm: `MART`/`MINIMART`/
+`KHO` — Kho KHÔNG phải điểm bán lẻ, KHÔNG được tính vào BẤT KỲ báo cáo
+nào xếp hạng/tổng hợp theo siêu thị, TRỪ ĐÚNG 1 NGOẠI LỆ đã xác nhận:
+"Báo cáo tổng hợp doanh thu siêu thị (HCRC và LĐTĐ)" (báo cáo DUY NHẤT
+được phép cộng cả doanh thu Kho — không áp dụng mục này cho báo cáo đó).
+
+Áp dụng cho MỌI báo cáo MỚI làm từ nay về sau (và khi có dịp sửa báo cáo
+CŨ): lọc theo `LoaiChuoi` của `etl.DiemStkMapping` ở ĐÚNG bước gắn STK_ID
+→ Mã Điểm (KHÔNG lọc rải rác nhiều chỗ) — vd `lib/top200SaleRunner.js:
+buildActiveStores()` (`if ((info.loaiChuoi || '').toUpperCase() ===
+'KHO') continue;`) hoặc `lib/forecastPostCore.js:matchesChainTypeScope()`
+(loại Kho VÔ ĐIỀU KIỆN, độc lập với mọi lớp lọc khác của báo cáo đó).
+
+**CHƯA audit lại TOÀN BỘ báo cáo đã có** (việc này KHÔNG làm trong lúc
+sửa Forecast Post — phạm vi khác hẳn, cần rà từng báo cáo một) — mới xác
+nhận ĐÚNG quy tắc này ở `lib/top200SaleRunner.js` (đã có từ trước) và
+`lib/forecastPostCore.js` (bản mới). Nếu phát hiện 1 báo cáo khác đang
+lỡ tính cả Kho (ngoài đúng 1 ngoại lệ ở trên), SỬA NGAY theo đúng mẫu ở
+2 file này, không chờ người dùng phát hiện.
+
+**Lý do**: Kho (vd "Kho Trung tâm BRG"/"BRG Retail Center") không phải
+điểm bán lẻ thật — lẫn doanh thu/tồn kho Kho vào các báo cáo xếp hạng/so
+sánh SIÊU THỊ (Top 200 sale, Forecast Post...) làm sai lệch số liệu thật
+của kênh bán lẻ, trong khi người xem báo cáo hiểu đó là số của siêu thị.

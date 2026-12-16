@@ -52,7 +52,50 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
-## 13.10 — Sửa lỗi thật: tên nhóm con/báo cáo dài bị cắt trên điện thoại (bản 13.9)
+**SỬA SỐ bản 13.10 → 14.0 (theo đúng quy tắc tràn Y ở trên — 13.9 đã là
+Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách sửa
+9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
+lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
+
+## 14.1 — Forecast Post: lọc Mart/Minimart + loại trừ Kho + đổi công thức đặt hàng + mở rộng 3 cột Tồn kho sang sheet "Ma hang"
+
+**Theo yêu cầu người dùng (16/12/2026)**, gồm 4 việc, xem đầy đủ công
+thức/nghiệp vụ ở `bc-forecast-post.md` mục 1.2/1.3:
+
+1. **4 cột mới "Áp dụng Mart"/"Áp dụng Minimart" + "Mã điểm/ST loại trừ
+   Mart"/"Minimart"** ở CẢ 2 sheet ("Ma hang"/"Chi tiết theo siêu thị") —
+   LỚP LỌC THÊM theo LOẠI CHUỖI (`etl.DiemStkMapping.LoaiChuoi`), GIAO
+   (AND) với "Mã điểm/ST áp dụng/loại trừ" đã có — để trống CẢ 2 ô "Áp
+   dụng" = không lọc thêm gì (mặc định, giữ nguyên hành vi cũ cho dữ liệu
+   đã nhập trước bản này).
+2. **LUÔN LOẠI TRỪ KHO** (nguyên văn người dùng: *"báo cáo forecast post
+   chỉ lấy số liệu của mart và mini mart, không lấy kho... bạn lưu ý các
+   báo cáo khác không cho kho vào nhé"*) — ÁP DỤNG VÔ ĐIỀU KIỆN (không
+   phụ thuộc 2 cột "Áp dụng" ở mục 1 có điền hay không), mirror ĐÚNG quy
+   tắc đã có ở `lib/top200SaleRunner.js`. Thêm quy định CHUNG vào
+   `CLAUDE.md` — MỌI báo cáo khác (trừ đúng 1 ngoại lệ "Báo cáo tổng hợp
+   doanh thu siêu thị" HCRC/LĐTĐ) PHẢI tuân theo quy tắc này — **CHƯA audit
+   lại các báo cáo đã có** (việc riêng, không nằm trong bản này).
+3. **Đổi công thức "Số lượng dự kiến phải đặt hàng"** — KHÔNG còn dùng
+   "Sản lượng bán đến ngày khuyến mại" (cột đó vẫn hiển thị, chỉ không
+   còn là input): Tồn kho TODAY < 15 → = Tổng 15 ngày cao nhất (không trừ
+   gì); Tồn kho TODAY ≥ 15 → = Tổng 15 ngày cao nhất − Tồn kho TODAY, tối
+   thiểu `0`.
+4. **Mở rộng 3 cột "Tồn kho ngày TODAY"/"Sản lượng bán đến ngày khuyến
+   mại"/"Số lượng dự kiến phải đặt hàng"** (trước đây CHỈ có ở sheet "Chi
+   tiết theo siêu thị") **sang CẢ sheet "Ma hang"** — ở đây "Tồn kho ngày
+   TODAY" là TỔNG TOÀN CHUỖI theo đúng phạm vi của dòng đó (hàm mới
+   `sumStockForScope()`). Tiêu đề 3 cột này (CẢ 2 sheet) nay LUÔN kèm
+   ĐÚNG ngày tương ứng (vd "Tồn kho ngày TODAY (16/12/2026)").
+
+**CÓ đổi schema CSDL** — 4 cột mới (`ApDungMart`/`MaDiemLoaiTruMart`/
+`ApDungMinimart`/`MaDiemLoaiTruMinimart`) trên CẢ `dwh.ForecastPostTargets`
+LẪN `dwh.ForecastPostPricing` (xem `dwh/schema.sql`, guard
+`IF COL_LENGTH(...) IS NULL` — an toàn chạy lại nhiều lần, không mất dữ
+liệu đã nhập). Xem đầy đủ các bước triển khai ĐÚNG THỨ TỰ (schema TRƯỚC
+code) ở `bc-forecast-post.md` mục 3.
+
+## 14.0 — Sửa lỗi thật: tên nhóm con/báo cáo dài bị cắt trên điện thoại (bản 13.9)
 
 **Theo báo cáo người dùng** (ảnh chụp điện thoại thật — tab "Báo cáo Mua
 hàng", các tên dài như "Báo cáo doanh thu theo ngành hàng - theo mã hàng"

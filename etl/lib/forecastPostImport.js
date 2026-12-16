@@ -80,11 +80,21 @@ function checkRowLimit(sheet, sheetName) {
 // kèm/HOT/Đơn vị sản phẩm, mirror Y HỆT 4 cột Giá/Scheme đã có ở
 // PRICING_FIELDS bên dưới nhưng nhập ĐỘC LẬP ở CẤP MÃ HÀNG (không theo
 // từng siêu thị — xem dwh/schema.sql).
+// ApDungMart..MaDiemLoaiTruMinimart (bản mới 16/12/2026, theo yêu cầu
+// người dùng — "thêm các cột áp dụng mini mart, loại trừ mini mart, áp
+// dụng mart, loại trừ mart để có thêm nhiều điều kiện lọc") — LỚP LỌC
+// THÊM, GIAO (AND) với "Mã điểm áp dụng/loại trừ" ở trên, mirror Y HỆT ở
+// PRICING_FIELDS bên dưới (chỉ khác tên cột "Mã ST..." cho đúng sheet đó)
+// — xem dwh/schema.sql + lib/forecastPostCore.js:matchesChainTypeScope().
 const TARGET_FIELDS = [
   { key: 'MaHang', label: 'Mã hàng' },
   { key: 'SkuName', label: 'Tên hàng' },
   { key: 'MaDiemApDung', label: 'Mã điểm áp dụng' },
   { key: 'MaDiemLoaiTru', label: 'Mã điểm loại trừ' },
+  { key: 'ApDungMart', label: 'Áp dụng Mart' },
+  { key: 'MaDiemLoaiTruMart', label: 'Mã điểm loại trừ Mart' },
+  { key: 'ApDungMinimart', label: 'Áp dụng Minimart' },
+  { key: 'MaDiemLoaiTruMinimart', label: 'Mã điểm loại trừ Minimart' },
   { key: 'GiaBan', label: 'Giá bán' },
   { key: 'GiaKM', label: 'Giá KM' },
   { key: 'SchemeKM', label: 'Scheme KM' },
@@ -94,16 +104,29 @@ const TARGET_FIELDS = [
 ];
 
 const TARGET_EXAMPLE_ROWS = [
-  ['1002320095', "Bánh mì hoa cúc ngàn lớp Fe'sta 120g", 'All', '', 40000, 29900, 'Mua 1 tặng 1', '', 'x', 'Gói'],
-  ['1002317069', 'MINH TIEN_Ba chỉ bò 500g', 'All', '10041, 10061', 175000, 157900, 'Giảm giá trực tiếp', '', '', 'Khay']
+  ['1002320095', "Bánh mì hoa cúc ngàn lớp Fe'sta 120g", 'All', '', '', '', '', '', 40000, 29900, 'Mua 1 tặng 1', '', 'x', 'Gói'],
+  // ĐÍNH CHÍNH 16/12/2026 — ví dụ "Mã điểm loại trừ" này TRƯỚC ĐÂY ghi SAI
+  // "10041, 10061" (mã KHO 5 số, xem anh-xa-diem-stk.xlsx) — ĐÚNG phải là
+  // MÃ ĐIỂM 3 SỐ (vd "004"/"006" — xem etl.DiemStkMapping.MaDiem, KHÔNG
+  // khai mã kho, vì 1 Mã Điểm có thể gồm NHIỀU mã kho — người dùng xác
+  // nhận "mã điểm sẽ là mã điểm siêu thị 3 số... không cần khai báo mã
+  // kho"). Đây CHÍNH LÀ lỗi thật từng gây nhầm ở mục hướng dẫn trên.
+  ['1002317069', 'MINH TIEN_Ba chỉ bò 500g', 'All', '004, 006', '', '', '', '', 175000, 157900, 'Giảm giá trực tiếp', '', '', 'Khay'],
+  // Ví dụ minh hoạ 4 cột Mart/Minimart MỚI (bản mới 16/12/2026) — dòng này
+  // CHỈ áp dụng cho các Mã Điểm loại MART (etl.DiemStkMapping.LoaiChuoi=
+  // 'MART'), KHÔNG áp dụng Minimart (để trống "Áp dụng Minimart") — GIAO
+  // (AND) với "Mã điểm áp dụng"="All" ở cột bên trái.
+  ['1002330088', 'Ví dụ: CHỈ áp dụng cho các điểm MART', 'All', '', 'All', '', '', '', 60000, 45900, 'Giảm giá trực tiếp', '', '', 'Thùng']
 ];
 
 const TARGET_GUIDE_LINES = [
-  'XOÁ 2 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
+  'XOÁ 3 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
   '"Mã hàng" = mã hàng người dùng thực tế có/dán (SKU_CODE trên DSMART16) — BẮT BUỘC, là khoá chính của mỗi dòng (1 dòng/mã hàng/chiến dịch).',
-  '"Mã điểm áp dụng" — để trống hoặc gõ "All" = áp dụng CẢ CHUỖI; hoặc gõ danh sách Mã Điểm cách nhau dấu phẩy (vd "10011, 10041") = CHỈ áp dụng đúng các điểm đó.',
-  '"Mã điểm loại trừ" — CHỈ có tác dụng khi "Mã điểm áp dụng" đang là "All"/để trống — gõ danh sách Mã Điểm cách nhau dấu phẩy = áp dụng TẤT CẢ các điểm TRỪ những điểm này.',
+  '"Mã điểm áp dụng" — để trống hoặc gõ "All" = áp dụng CẢ CHUỖI; hoặc gõ danh sách Mã Điểm (etl.DiemStkMapping.MaDiem, mã 3 số, vd "001, 004" — KHÔNG gõ mã kho/STK_ID, 1 Mã Điểm có thể gồm nhiều mã kho) cách nhau dấu phẩy = CHỈ áp dụng đúng các điểm đó.',
+  '"Mã điểm loại trừ" — CHỈ có tác dụng khi "Mã điểm áp dụng" đang là "All"/để trống — gõ danh sách Mã Điểm (cùng khuôn 3 số như trên) cách nhau dấu phẩy = áp dụng TẤT CẢ các điểm TRỪ những điểm này.',
   'KHÔNG được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
+  '"Áp dụng Mart"/"Áp dụng Minimart" (bản mới 16/12/2026) — LỚP LỌC THÊM theo LOẠI CHUỖI (etl.DiemStkMapping.LoaiChuoi), GIAO (AND) với "Mã điểm áp dụng/loại trừ" ở trên — để trống CẢ 2 ô = KHÔNG lọc thêm gì (mặc định, giữ nguyên hành vi cũ). Gõ "All" vào 1 trong 2 ô (hoặc cả 2) = CHỈ tính các Mã Điểm thuộc ĐÚNG loại chuỗi đã gõ "All" (vd gõ "All" ở "Áp dụng Mart" và để trống "Áp dụng Minimart" = CHỈ áp dụng các điểm MART, bỏ hẳn Minimart lẫn Kho — xem ví dụ dòng 3).',
+  '"Mã điểm loại trừ Mart"/"Mã điểm loại trừ Minimart" — CHỈ có tác dụng khi "Áp dụng Mart"/"Áp dụng Minimart" tương ứng đang = "All" — gõ danh sách Mã Điểm (3 số) cách nhau dấu phẩy để loại thêm vài điểm cụ thể KHỎI trục Mart/Minimart đó (vd đang "Áp dụng Mart"="All" nhưng muốn loại riêng 1-2 điểm Mart).',
   '"Giá bán"/"Giá KM"/"Scheme KM"/"Mã hàng tặng kèm" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — RIÊNG của sheet này (cấp CẢ chiến dịch, không theo từng siêu thị), KHÔNG liên quan tới sheet "Chi tiet sieu thi" (giá/scheme CÓ THỂ khác nhau theo từng siêu thị — nhập ở sheet đó).',
   '"HOT" — gõ "x" (hoặc bất kỳ ký tự nào khác rỗng) để đánh dấu mặt hàng HOT của chiến dịch, để trống = không HOT.',
   '"Đơn vị sản phẩm" (tuỳ chọn) — vd "Lon"/"Thùng"/"Gói" — để phân biệt "1 đơn vị" là gì khi đối chiếu số lượng bán.',
@@ -155,6 +178,16 @@ function parseTargetSheet(sheet) {
       // là 1 CỜ phạm vi chứ không phải khoá chính phân biệt dòng).
       maDiemApDung: maDiemApDungRaw || ALL_STORES_SENTINEL,
       maDiemLoaiTru: str(cell(col.MaDiemLoaiTru)) || null,
+      // apDungMart/apDungMinimart (bản mới 16/12/2026) — đọc THÔ ở đây
+      // (chuẩn hoá "All"/validate làm ở routes/admin/forecastPostCampaigns.js,
+      // mirror ĐÚNG cách maDiemApDung/maDiemLoaiTru đang xử lý) — KHÁC
+      // maDiemApDung, Ô TRỐNG ở đây GIỮ NGUYÊN rỗng (KHÔNG mặc định
+      // 'All') — rỗng = "trục Mart/Minimart KHÔNG kích hoạt", có nghĩa
+      // khác hẳn "All" (= "kích hoạt, áp dụng CẢ Mart/Minimart").
+      apDungMart: str(cell(col.ApDungMart)) || null,
+      maDiemLoaiTruMart: str(cell(col.MaDiemLoaiTruMart)) || null,
+      apDungMinimart: str(cell(col.ApDungMinimart)) || null,
+      maDiemLoaiTruMinimart: str(cell(col.MaDiemLoaiTruMinimart)) || null,
       giaBan: cell(col.GiaBan),
       giaKM: cell(col.GiaKM),
       schemeKM: str(cell(col.SchemeKM)) || null,
@@ -173,8 +206,8 @@ function buildTargetInsertBatches(campaignId, rows, importedBy) {
   const batches = [];
   for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
     const chunk = rows.slice(i, i + INSERT_BATCH_SIZE);
-    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNStr(r.maDiemApDung)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${r.hot ? 1 : 0}, ${sqlNStrOrNull(r.donViSanPham)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-    batches.push(`INSERT INTO #StagingForecastPostTargets (CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedBy) VALUES\n${values};`);
+    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNStr(r.maDiemApDung)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNStrOrNull(r.apDungMart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMart)}, ${sqlNStrOrNull(r.apDungMinimart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMinimart)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${r.hot ? 1 : 0}, ${sqlNStrOrNull(r.donViSanPham)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+    batches.push(`INSERT INTO #StagingForecastPostTargets (CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedBy) VALUES\n${values};`);
   }
   return batches;
 }
@@ -182,18 +215,22 @@ function buildTargetInsertBatches(campaignId, rows, importedBy) {
 const CREATE_STAGING_TARGET_SQL = `
 IF OBJECT_ID('tempdb..#StagingForecastPostTargets') IS NOT NULL DROP TABLE #StagingForecastPostTargets;
 CREATE TABLE #StagingForecastPostTargets (
-  CampaignId      INT NOT NULL,
-  MaHang          NVARCHAR(50) NOT NULL,
-  SkuName         NVARCHAR(300) NULL,
-  MaDiemApDung    NVARCHAR(500) NOT NULL,
-  MaDiemLoaiTru   NVARCHAR(500) NULL,
-  GiaBan          DECIMAL(18,2) NULL,
-  GiaKM           DECIMAL(18,2) NULL,
-  SchemeKM        NVARCHAR(500) NULL,
-  MaHangTangKem   NVARCHAR(50) NULL,
-  Hot             BIT NOT NULL DEFAULT 0,
-  DonViSanPham    NVARCHAR(50) NULL,
-  ImportedBy      NVARCHAR(50) NULL
+  CampaignId             INT NOT NULL,
+  MaHang                 NVARCHAR(50) NOT NULL,
+  SkuName                NVARCHAR(300) NULL,
+  MaDiemApDung           NVARCHAR(500) NOT NULL,
+  MaDiemLoaiTru          NVARCHAR(500) NULL,
+  ApDungMart             NVARCHAR(10) NULL,
+  MaDiemLoaiTruMart      NVARCHAR(500) NULL,
+  ApDungMinimart         NVARCHAR(10) NULL,
+  MaDiemLoaiTruMinimart  NVARCHAR(500) NULL,
+  GiaBan                 DECIMAL(18,2) NULL,
+  GiaKM                  DECIMAL(18,2) NULL,
+  SchemeKM               NVARCHAR(500) NULL,
+  MaHangTangKem          NVARCHAR(50) NULL,
+  Hot                    BIT NOT NULL DEFAULT 0,
+  DonViSanPham           NVARCHAR(50) NULL,
+  ImportedBy             NVARCHAR(50) NULL
 );`;
 
 const MERGE_TARGET_SQL = `
@@ -203,12 +240,14 @@ USING #StagingForecastPostTargets AS src
 WHEN MATCHED THEN
   UPDATE SET
     SkuName = src.SkuName, MaDiemApDung = src.MaDiemApDung, MaDiemLoaiTru = src.MaDiemLoaiTru,
+    ApDungMart = src.ApDungMart, MaDiemLoaiTruMart = src.MaDiemLoaiTruMart,
+    ApDungMinimart = src.ApDungMinimart, MaDiemLoaiTruMinimart = src.MaDiemLoaiTruMinimart,
     GiaBan = src.GiaBan, GiaKM = src.GiaKM, SchemeKM = src.SchemeKM, MaHangTangKem = src.MaHangTangKem,
     Hot = src.Hot, DonViSanPham = src.DonViSanPham,
     ImportedAt = SYSUTCDATETIME(), ImportedBy = src.ImportedBy
 WHEN NOT MATCHED THEN
-  INSERT (CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedAt, ImportedBy)
-  VALUES (src.CampaignId, src.MaHang, src.SkuName, src.MaDiemApDung, src.MaDiemLoaiTru, src.GiaBan, src.GiaKM, src.SchemeKM, src.MaHangTangKem, src.Hot, src.DonViSanPham, SYSUTCDATETIME(), src.ImportedBy)
+  INSERT (CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedAt, ImportedBy)
+  VALUES (src.CampaignId, src.MaHang, src.SkuName, src.MaDiemApDung, src.MaDiemLoaiTru, src.ApDungMart, src.MaDiemLoaiTruMart, src.ApDungMinimart, src.MaDiemLoaiTruMinimart, src.GiaBan, src.GiaKM, src.SchemeKM, src.MaHangTangKem, src.Hot, src.DonViSanPham, SYSUTCDATETIME(), src.ImportedBy)
 OUTPUT $action AS Action;`;
 
 // writeTargetBatches — PHẦN GHI THẬT, nhận 1 TRANSACTION ĐÃ `begin()` SẴN
@@ -239,9 +278,16 @@ async function writeTargetBatches(tx, campaignId, rows, importedBy) {
 // "Chi tiet sieu thi")
 // ============================================================================
 
+// ApDungMart..MaDiemLoaiTruMinimart (bản mới 16/12/2026) — mirror Y HỆT
+// TARGET_FIELDS ở trên (xem chú thích đầy đủ tại đó), chỉ khác tên 2 cột
+// "loại trừ" theo đúng quy ước "Mã ST..." đã dùng ở sheet này.
 const PRICING_FIELDS = [
   { key: 'MaDiem', label: 'Mã ST' },
   { key: 'MaDiemLoaiTru', label: 'Mã ST loại trừ' },
+  { key: 'ApDungMart', label: 'Áp dụng Mart' },
+  { key: 'MaDiemLoaiTruMart', label: 'Mã ST loại trừ Mart' },
+  { key: 'ApDungMinimart', label: 'Áp dụng Minimart' },
+  { key: 'MaDiemLoaiTruMinimart', label: 'Mã ST loại trừ Minimart' },
   { key: 'MaHang', label: 'Mã hàng' },
   { key: 'GiaBan', label: 'Giá bán' },
   { key: 'GiaKM', label: 'Giá KM' },
@@ -249,16 +295,26 @@ const PRICING_FIELDS = [
   { key: 'MaHangTangKem', label: 'Mã hàng tặng kèm' }
 ];
 
+// ĐÍNH CHÍNH 16/12/2026 — ví dụ dòng 2 TRƯỚC ĐÂY ghi "Mã ST loại trừ" =
+// "10041, 10061" (mã KHO 5 số — tuy hệ thống VẪN tự nội suy đúng được qua
+// resolveScopeList(), nhưng dễ gây hiểu nhầm giống lỗi đã phát hiện ở
+// sheet "Ma hang" — xem TARGET_EXAMPLE_ROWS) — đổi sang đúng khuôn MÃ
+// ĐIỂM 3 SỐ cho nhất quán + dễ hiểu. Dòng 4 (mới) minh hoạ 4 cột
+// Mart/Minimart.
 const PRICING_EXAMPLE_ROWS = [
-  ['All', '', '1002320095', 40000, 29900, 'Mua 1 tặng 1', ''],
-  ['All', '10041, 10061', '1002330088', 60000, 45900, 'Giảm giá trực tiếp', ''],
-  ['10041', '', '1002317069', 175000, 157900, 'Giảm giá trực tiếp', '']
+  ['All', '', '', '', '', '', '1002320095', 40000, 29900, 'Mua 1 tặng 1', ''],
+  ['All', '004, 006', '', '', '', '', '1002330088', 60000, 45900, 'Giảm giá trực tiếp', ''],
+  ['004', '', '', '', '', '', '1002317069', 175000, 157900, 'Giảm giá trực tiếp', ''],
+  // Ví dụ: CHỈ áp dụng cho các điểm MINIMART (để trống "Áp dụng Mart").
+  ['All', '', '', '', 'All', '', '1002305512', 25000, 19900, 'Giảm giá trực tiếp', '']
 ];
 
 const PRICING_GUIDE_LINES = [
-  'XOÁ 3 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
-  '"Mã ST" = "All" (giá/scheme giống nhau TOÀN CHUỖI, hoặc TOÀN CHUỖI TRỪ vài điểm — xem "Mã ST loại trừ" bên dưới) hoặc 1 Mã Điểm cụ thể (etl.DiemStkMapping.MaDiem, xem "Ánh xạ Điểm - STK_ID") — gõ nhầm mã kho (STK_ID) hệ thống tự nội suy về đúng Mã Điểm.',
-  '"Mã ST loại trừ" — CHỈ có tác dụng khi "Mã ST" đang là "All" — gõ danh sách Mã Điểm cách nhau dấu phẩy (vd "10041, 10061") = áp dụng giá/scheme này cho TẤT CẢ siêu thị TRỪ những điểm này (dùng khi áp dụng cho phần lớn siêu thị, chỉ loại trừ 1 vài điểm — khỏi phải gõ hết từng điểm còn lại). KHÔNG được vừa điền "Mã ST" cụ thể vừa điền "Mã ST loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
+  'XOÁ 4 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
+  '"Mã ST" = "All" (giá/scheme giống nhau TOÀN CHUỖI, hoặc TOÀN CHUỖI TRỪ vài điểm — xem "Mã ST loại trừ" bên dưới) hoặc 1 Mã Điểm cụ thể (etl.DiemStkMapping.MaDiem, mã 3 số, xem "Ánh xạ Điểm - STK_ID") — gõ nhầm mã kho (STK_ID, 5 số) hệ thống tự nội suy về đúng Mã Điểm, nhưng NÊN gõ đúng Mã Điểm 3 số ngay từ đầu (1 Mã Điểm có thể gồm NHIỀU mã kho).',
+  '"Mã ST loại trừ" — CHỈ có tác dụng khi "Mã ST" đang là "All" — gõ danh sách Mã Điểm (3 số, vd "004, 006") cách nhau dấu phẩy = áp dụng giá/scheme này cho TẤT CẢ siêu thị TRỪ những điểm này (dùng khi áp dụng cho phần lớn siêu thị, chỉ loại trừ 1 vài điểm — khỏi phải gõ hết từng điểm còn lại). KHÔNG được vừa điền "Mã ST" cụ thể vừa điền "Mã ST loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
+  '"Áp dụng Mart"/"Áp dụng Minimart" (bản mới 16/12/2026) — LỚP LỌC THÊM theo LOẠI CHUỖI (etl.DiemStkMapping.LoaiChuoi), GIAO (AND) với "Mã ST"/"Mã ST loại trừ" ở trên — để trống CẢ 2 ô = KHÔNG lọc thêm gì. Gõ "All" vào 1 trong 2 ô (hoặc cả 2) = CHỈ áp dụng các Mã Điểm thuộc ĐÚNG loại chuỗi đã gõ "All" (vd dòng ví dụ cuối: "Áp dụng Minimart"="All", để trống "Áp dụng Mart" = CHỈ áp dụng các điểm MINIMART). KHÔNG được dùng CÙNG với "Mã ST" cụ thể (không phải "All") trên CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
+  '"Mã ST loại trừ Mart"/"Mã ST loại trừ Minimart" — CHỈ có tác dụng khi "Áp dụng Mart"/"Áp dụng Minimart" tương ứng đang = "All" — gõ danh sách Mã Điểm (3 số) cách nhau dấu phẩy để loại thêm vài điểm cụ thể KHỎI trục đó.',
   '"Mã hàng" = SKU_CODE như sheet "Ma hang" — 1 dòng/(Mã ST, Mã hàng).',
   '"Giá bán"/"Giá KM"/"Scheme KM" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — báo cáo CHỈ hiển thị, không đọc ngược từ DSMART16.',
   '"Mã hàng tặng kèm" (tuỳ chọn) — dùng cho scheme kiểu "Mua 1 tặng 1 [mã khác]" — để trống nếu scheme không tặng kèm mã khác (vd giảm giá trực tiếp).',
@@ -314,6 +370,12 @@ function parsePricingSheet(sheet) {
       // mix-error/nội suy mã kho) làm ở routes/admin/forecastPostCampaigns.js,
       // mirror ĐÚNG cách Targets.maDiemLoaiTru đang xử lý.
       maDiemLoaiTru: str(cell(col.MaDiemLoaiTru)) || null,
+      // apDungMart..maDiemLoaiTruMinimart (bản mới 16/12/2026) — mirror
+      // ĐÚNG parseTargetSheet() (xem chú thích đầy đủ tại đó).
+      apDungMart: str(cell(col.ApDungMart)) || null,
+      maDiemLoaiTruMart: str(cell(col.MaDiemLoaiTruMart)) || null,
+      apDungMinimart: str(cell(col.ApDungMinimart)) || null,
+      maDiemLoaiTruMinimart: str(cell(col.MaDiemLoaiTruMinimart)) || null,
       giaBan: cell(col.GiaBan),
       giaKM: cell(col.GiaKM),
       schemeKM: str(cell(col.SchemeKM)) || null,
@@ -328,8 +390,8 @@ function buildPricingInsertBatches(campaignId, rows, importedBy) {
   const batches = [];
   for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
     const chunk = rows.slice(i, i + INSERT_BATCH_SIZE);
-    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maDiem)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNStr(r.maHang)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-    batches.push(`INSERT INTO #StagingForecastPostPricing (CampaignId, MaDiem, MaDiemLoaiTru, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedBy) VALUES\n${values};`);
+    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maDiem)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNStrOrNull(r.apDungMart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMart)}, ${sqlNStrOrNull(r.apDungMinimart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMinimart)}, ${sqlNStr(r.maHang)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+    batches.push(`INSERT INTO #StagingForecastPostPricing (CampaignId, MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedBy) VALUES\n${values};`);
   }
   return batches;
 }
@@ -337,15 +399,19 @@ function buildPricingInsertBatches(campaignId, rows, importedBy) {
 const CREATE_STAGING_PRICING_SQL = `
 IF OBJECT_ID('tempdb..#StagingForecastPostPricing') IS NOT NULL DROP TABLE #StagingForecastPostPricing;
 CREATE TABLE #StagingForecastPostPricing (
-  CampaignId     INT NOT NULL,
-  MaDiem         NVARCHAR(10) NOT NULL,
-  MaDiemLoaiTru  NVARCHAR(500) NULL,
-  MaHang         NVARCHAR(50) NOT NULL,
-  GiaBan         DECIMAL(18,2) NULL,
-  GiaKM          DECIMAL(18,2) NULL,
-  SchemeKM       NVARCHAR(500) NULL,
-  MaHangTangKem  NVARCHAR(50) NULL,
-  ImportedBy     NVARCHAR(50) NULL
+  CampaignId             INT NOT NULL,
+  MaDiem                 NVARCHAR(10) NOT NULL,
+  MaDiemLoaiTru          NVARCHAR(500) NULL,
+  ApDungMart             NVARCHAR(10) NULL,
+  MaDiemLoaiTruMart      NVARCHAR(500) NULL,
+  ApDungMinimart         NVARCHAR(10) NULL,
+  MaDiemLoaiTruMinimart  NVARCHAR(500) NULL,
+  MaHang                 NVARCHAR(50) NOT NULL,
+  GiaBan                 DECIMAL(18,2) NULL,
+  GiaKM                  DECIMAL(18,2) NULL,
+  SchemeKM               NVARCHAR(500) NULL,
+  MaHangTangKem          NVARCHAR(50) NULL,
+  ImportedBy             NVARCHAR(50) NULL
 );`;
 
 const MERGE_PRICING_SQL = `
@@ -354,11 +420,14 @@ USING #StagingForecastPostPricing AS src
   ON target.CampaignId = src.CampaignId AND target.MaDiem = src.MaDiem AND target.MaHang = src.MaHang
 WHEN MATCHED THEN
   UPDATE SET
-    MaDiemLoaiTru = src.MaDiemLoaiTru, GiaBan = src.GiaBan, GiaKM = src.GiaKM, SchemeKM = src.SchemeKM, MaHangTangKem = src.MaHangTangKem,
+    MaDiemLoaiTru = src.MaDiemLoaiTru,
+    ApDungMart = src.ApDungMart, MaDiemLoaiTruMart = src.MaDiemLoaiTruMart,
+    ApDungMinimart = src.ApDungMinimart, MaDiemLoaiTruMinimart = src.MaDiemLoaiTruMinimart,
+    GiaBan = src.GiaBan, GiaKM = src.GiaKM, SchemeKM = src.SchemeKM, MaHangTangKem = src.MaHangTangKem,
     ImportedAt = SYSUTCDATETIME(), ImportedBy = src.ImportedBy
 WHEN NOT MATCHED THEN
-  INSERT (CampaignId, MaDiem, MaDiemLoaiTru, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedAt, ImportedBy)
-  VALUES (src.CampaignId, src.MaDiem, src.MaDiemLoaiTru, src.MaHang, src.GiaBan, src.GiaKM, src.SchemeKM, src.MaHangTangKem, SYSUTCDATETIME(), src.ImportedBy)
+  INSERT (CampaignId, MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedAt, ImportedBy)
+  VALUES (src.CampaignId, src.MaDiem, src.MaDiemLoaiTru, src.ApDungMart, src.MaDiemLoaiTruMart, src.ApDungMinimart, src.MaDiemLoaiTruMinimart, src.MaHang, src.GiaBan, src.GiaKM, src.SchemeKM, src.MaHangTangKem, SYSUTCDATETIME(), src.ImportedBy)
 OUTPUT $action AS Action;`;
 
 // writePricingBatches — mirror ĐÚNG writeTargetBatches() (xem chú thích đầy
@@ -483,9 +552,17 @@ async function buildForecastPostTemplate() {
 async function buildForecastPostExport(targetRows, pricingRows) {
   const workbook = new ExcelJS.Workbook();
   addDataSheet(workbook, TARGET_SHEET_NAME, TARGET_FIELDS,
-    targetRows.map(r => [r.maHang, r.skuName, r.maDiemApDung, r.maDiemLoaiTru, r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem, r.hot ? 'x' : '', r.donViSanPham]));
+    targetRows.map(r => [
+      r.maHang, r.skuName, r.maDiemApDung, r.maDiemLoaiTru,
+      r.apDungMart, r.maDiemLoaiTruMart, r.apDungMinimart, r.maDiemLoaiTruMinimart,
+      r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem, r.hot ? 'x' : '', r.donViSanPham
+    ]));
   addDataSheet(workbook, PRICING_SHEET_NAME, PRICING_FIELDS,
-    pricingRows.map(r => [r.maDiem, r.maDiemLoaiTru, r.maHang, r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem]));
+    pricingRows.map(r => [
+      r.maDiem, r.maDiemLoaiTru,
+      r.apDungMart, r.maDiemLoaiTruMart, r.apDungMinimart, r.maDiemLoaiTruMinimart,
+      r.maHang, r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem
+    ]));
   return workbook.xlsx.writeBuffer();
 }
 

@@ -114,7 +114,7 @@ function parseMaDiemList(raw) {
 
 async function loadTargets(pool, campaignId) {
   const result = await pool.request().input('campaignId', sql.Int, campaignId).query(`
-    SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham
+    SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham
     FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
   `);
   return result.recordset.map(r => {
@@ -125,6 +125,12 @@ async function loadTargets(pool, campaignId) {
       skuName: r.SkuName || null,
       maDiemApDung: isAll ? ALL_STORES_SENTINEL : parseMaDiemList(apDungRaw),
       maDiemLoaiTru: parseMaDiemList(r.MaDiemLoaiTru),
+      // apDungMart/apDungMinimart/maDiemLoaiTruMart/maDiemLoaiTruMinimart
+      // (bản mới 16/12/2026) — xem matchesChainTypeScope() bên dưới.
+      apDungMart: (r.ApDungMart || '').trim().toUpperCase() === ALL_STORES_SENTINEL,
+      maDiemLoaiTruMart: parseMaDiemList(r.MaDiemLoaiTruMart),
+      apDungMinimart: (r.ApDungMinimart || '').trim().toUpperCase() === ALL_STORES_SENTINEL,
+      maDiemLoaiTruMinimart: parseMaDiemList(r.MaDiemLoaiTruMinimart),
       // giaBan/giaKM/schemeKM/maHangTangKem/hot/donViSanPham (bản 12.85,
       // theo yêu cầu người dùng — file mẫu "Demo-Forecast-Post-2-sheet")
       // — THAY HẲN soLuongKeHoach/doanhThuKeHoach/loiNhuanKeHoach cũ (xem
@@ -147,12 +153,48 @@ function matchesScope(target, maDiem) {
   return target.maDiemApDung.has(maDiem);
 }
 
+// matchesChainTypeScope — LỚP LỌC THÊM theo LOẠI CHUỖI (bản mới 16/12/2026):
+// 2 việc GỘP LÀM 1 (cả 2 đều dựa vào `diemMapping.get(maDiem).loaiChuoi` —
+// etl.DiemStkMapping.LoaiChuoi, "MART"/"MINIMART"/"KHO"):
+// 1. LOẠI TRỪ KHO VÔ ĐIỀU KIỆN (theo yêu cầu người dùng 16/12/2026: "báo
+//    cáo forecast post chỉ lấy số liệu của mart và mini mart, không lấy
+//    kho... loại trừ kho đã được định nghĩa ở chỉ tiêu ánh xạ mã STK rồi")
+//    — ÁP DỤNG LUÔN, KHÔNG phụ thuộc "Áp dụng Mart/Minimart" có được điền
+//    hay không (khác hẳn lớp lọc #2 bên dưới, CHỈ kích hoạt khi có điền) —
+//    mirror ĐÚNG lib/top200SaleRunner.js:buildActiveStores() (cùng 1 quy
+//    tắc "Kho không phải điểm bán lẻ", áp dụng cho MỌI báo cáo trừ "Báo
+//    cáo tổng hợp doanh thu siêu thị (HCRC và LDTD)" — báo cáo DUY NHẤT
+//    được phép tính cả doanh thu Kho, KHÔNG áp dụng ở đây).
+// 2. LỚP LỌC THÊM (TUỲ CHỌN) theo "Áp dụng Mart"/"Áp dụng Minimart" — GIAO
+//    (AND) với scope cũ (matchesScope()/matchesMaDiemFilter()), người dùng
+//    xác nhận qua AskUserQuestion: "Lớp LỌC THÊM, giao (AND)...". CHỈ kích
+//    hoạt (thu hẹp thêm) khi record có điền ÍT NHẤT 1 trong 2
+//    apDungMart/apDungMinimart — để trống CẢ 2 (mặc định) = KHÔNG thu hẹp
+//    thêm gì NGOÀI việc loại Kho ở mục 1.
+// maDiem=null (STK_ID không khớp Mã Điểm nào đang hoạt động, xem
+// buildDailySeriesByMaHang()) -> diemMapping.get(null) = undefined ->
+// loaiChuoi='' -> KHÔNG PHẢI 'KHO' nên KHÔNG bị loại ở mục 1 (giữ nguyên
+// hành vi cũ — matchesScope()/matchesMaDiemFilter() đã tự xử lý null phù
+// hợp ở từng sheet), nhưng bị loại ở mục 2 nếu trục Mart/Minimart đang
+// kích hoạt (không thể phân loại Mart/Minimart cho 1 STK_ID không rõ Mã
+// Điểm).
+function matchesChainTypeScope(record, maDiem, diemMapping) {
+  const info = diemMapping ? diemMapping.get(maDiem) : null;
+  const loaiChuoi = info ? (info.loaiChuoi || '').toUpperCase() : '';
+  if (loaiChuoi === 'KHO') return false;
+  const engaged = record.apDungMart || record.apDungMinimart;
+  if (!engaged) return true;
+  if (loaiChuoi === 'MART') return record.apDungMart && !record.maDiemLoaiTruMart.has(maDiem);
+  if (loaiChuoi === 'MINIMART') return record.apDungMinimart && !record.maDiemLoaiTruMinimart.has(maDiem);
+  return false;
+}
+
 // ============================================================================
 // Chỉ tiêu cấp MÃ ĐIỂM + MÃ HÀNG (Pricing)
 // ============================================================================
 async function loadPricing(pool, campaignId) {
   const result = await pool.request().input('campaignId', sql.Int, campaignId).query(`
-    SELECT MaDiem, MaDiemLoaiTru, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
+    SELECT MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
     FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
   `);
   return result.recordset.map(r => ({
@@ -162,6 +204,13 @@ async function loadPricing(pool, campaignId) {
     // trả về Set rỗng khi NULL/trống, mirror ĐÚNG cách Targets.maDiemLoaiTru
     // đã làm ở loadTargets() phía trên.
     maDiemLoaiTru: parseMaDiemList(r.MaDiemLoaiTru),
+    // apDungMart/apDungMinimart/maDiemLoaiTruMart/maDiemLoaiTruMinimart
+    // (bản mới 16/12/2026) — mirror ĐÚNG loadTargets() ở trên, xem
+    // matchesChainTypeScope().
+    apDungMart: (r.ApDungMart || '').trim().toUpperCase() === ALL_STORES_SENTINEL,
+    maDiemLoaiTruMart: parseMaDiemList(r.MaDiemLoaiTruMart),
+    apDungMinimart: (r.ApDungMinimart || '').trim().toUpperCase() === ALL_STORES_SENTINEL,
+    maDiemLoaiTruMinimart: parseMaDiemList(r.MaDiemLoaiTruMinimart),
     maHang: r.MaHang, giaBan: r.GiaBan, giaKM: r.GiaKM,
     schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem
   }));
@@ -539,6 +588,29 @@ function sumStockForPricingRow(stockMap, diemMapping, maDiem, maHangInternal, ma
   return found ? sum : null;
 }
 
+// sumStockForScope — bản mới 16/12/2026 (theo yêu cầu người dùng — sheet
+// "Ma hang" cũng cần "Tồn kho ngày TODAY", nhưng ở ĐÂY là TỔNG TOÀN CHUỖI
+// theo ĐÚNG phạm vi của Target đó, "ở sheet mã hàng thì hiển thị tồn kho
+// tổng, ở sheet siêu thị thì hiển thị tồn kho của từng siêu thị") — khác
+// sumStockForPricingRow() ở chỗ KHÔNG nhận 1 `maDiem` cụ thể/ALL, mà cộng
+// dồn qua MỌI Mã Điểm trong `diemMapping` mà `isInScope(maDiem)` (CÙNG
+// hàm đã dùng để tính TB 15 ngày/TB 15 ngày cao nhất của ĐÚNG Target đó —
+// matchesScope() + matchesChainTypeScope(), xem runForecastPostMaHang() ở
+// lib/forecastPostRunner.js) trả về true — tự động tôn trọng CẢ "Mã điểm
+// áp dụng/loại trừ" LẪN "Áp dụng Mart/Minimart" LẪN loại trừ Kho, không
+// cần biết Target đang dùng cơ chế scope nào.
+function sumStockForScope(stockMap, diemMapping, maHang, isInScope) {
+  let found = false, sum = 0;
+  for (const [maDiem, info] of diemMapping) {
+    if (!isInScope(maDiem)) continue;
+    for (const stkId of info.maStkMoi || []) {
+      const val = stockMap.get(`${stkId}_${maHang}`);
+      if (val !== undefined && val !== null) { found = true; sum += val; }
+    }
+  }
+  return found ? sum : null;
+}
+
 // computeSanLuongBanDenNgayKM — "Sản lượng bán đến ngày khuyến mại" (xem
 // công thức xác nhận 14/12/2026 ở đầu file): SL bán tự nhiên MỖI NGÀY
 // (= soLuongTB15Ngay ÷ TOP_DAYS_COUNT, quy TB15Ngày — vốn là TỔNG 15
@@ -574,28 +646,36 @@ function resolveOrderBaseline(soLuongTB15NgayCaoNhat, knownCaoNhatValues) {
   return avg * 1.5;
 }
 
-// computeSoLuongDuKienDatHang — "Số lượng dự kiến phải đặt hàng trước
-// ngày khuyến mại" (xem công thức xác nhận 14/12/2026 ở đầu file):
-// nền (xem resolveOrderBaseline() ở trên) − (Tồn kho TODAY − Sản lượng
-// bán đến ngày KM), tối thiểu 0 (âm -> không cần đặt thêm). Mã hàng
-// CHƯA CÓ lịch sử bán -> "Sản lượng bán đến ngày KM" coi là 0 (không có
-// mức bán tự nhiên nào để chiếu trước khi KM bắt đầu) — xử lý ở
-// lib/forecastPostRunner.js, hàm này CHỈ thuần trừ 3 số đã resolve sẵn.
-function computeSoLuongDuKienDatHang(nen, tonKhoToday, sanLuongBanDenNgayKM) {
+// computeSoLuongDuKienDatHang — ĐÍNH CHÍNH 16/12/2026, theo yêu cầu người
+// dùng — THAY HẲN công thức cũ (nền − (Tồn kho TODAY − Sản lượng bán đến
+// ngày KM)) bằng công thức MỚI, không còn dùng "Sản lượng bán đến ngày
+// KM" nữa (cột đó VẪN hiển thị riêng, chỉ không còn là input của công
+// thức này). Nguyên văn người dùng:
+// "Điều kiện áp dụng là phải hiển thị ngay cột Tồn kho ngày TODAY vì
+// đang chưa có" — tonKhoToday=null (chưa có dữ liệu tồn kho) -> "—"
+// (null), KHÔNG tính tiếp.
+// TH1: Tồn kho ngày TODAY < 15 -> = nền (Tổng 15 ngày cao nhất, xem
+// resolveOrderBaseline() ở trên), KHÔNG trừ gì.
+// TH2: Tồn kho ngày TODAY >= 15 (gộp luôn mốc đúng 15 vào TH2 — người
+// dùng chỉ nêu "<15"/">15", không nói rõ đúng 15 thuộc TH nào, chọn TH2
+// để không bỏ sót mốc này) -> = nền − Tồn kho ngày TODAY, tối thiểu 0 (âm
+// -> không cần đặt thêm, giữ nguyên quy ước "không cần đặt thêm" của công
+// thức cũ).
+function computeSoLuongDuKienDatHang(nen, tonKhoToday) {
   if (nen === null || nen === undefined) return null;
   if (tonKhoToday === null || tonKhoToday === undefined) return null;
-  if (sanLuongBanDenNgayKM === null || sanLuongBanDenNgayKM === undefined) return null;
-  return Math.max(0, nen - (tonKhoToday - sanLuongBanDenNgayKM));
+  if (tonKhoToday < 15) return nen;
+  return Math.max(0, nen - tonKhoToday);
 }
 
 module.exports = {
   AVERAGE_LOOKBACK_DAYS, TOP_DAYS_COUNT, ALL_STORES_SENTINEL,
   addDaysISO, toISODate, diffDaysISO,
   loadCampaign, listCampaigns,
-  loadTargets, matchesScope, matchesMaDiemFilter, loadPricing,
+  loadTargets, matchesScope, matchesChainTypeScope, matchesMaDiemFilter, loadPricing,
   fetchRawDailyRows, buildDailySeriesByMaHang,
   topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
   loadDiemStkMapping, buildStkIdLookup,
-  fetchStockMap, sumStockForPricingRow,
+  fetchStockMap, sumStockForPricingRow, sumStockForScope,
   computeSanLuongBanDenNgayKM, resolveOrderBaseline, computeSoLuongDuKienDatHang
 };

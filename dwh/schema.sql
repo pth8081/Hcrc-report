@@ -1062,3 +1062,37 @@ BEGIN
     ALTER TABLE dwh.ForecastPostPricing ADD MaDiemLoaiTru NVARCHAR(500) NULL;
 END
 GO
+
+-- dwh.ForecastPostTargets/ForecastPostPricing — thêm 4 cột lọc theo LOẠI
+-- CHUỖI (bản mới 16/12/2026, theo yêu cầu người dùng — "thêm các cột áp
+-- dụng mini mart, loại trừ mini mart, áp dụng mart, loại trừ mart để có
+-- thêm nhiều điều kiện lọc") — LỚP LỌC THÊM, GIAO (AND) với "Mã điểm/ST
+-- áp dụng/loại trừ" đã có (người dùng xác nhận qua AskUserQuestion), KHÔNG
+-- thay thế cơ chế cũ — xem lib/forecastPostCore.js:matchesChainTypeScope().
+-- ApDungMart/ApDungMinimart — để trống (trục KHÔNG kích hoạt, mặc định
+-- cũ) hoặc "All" (kích hoạt, CHỈ tính đúng Mã Điểm có
+-- etl.DiemStkMapping.LoaiChuoi='MART'/'MINIMART' tương ứng) — KHÔNG có
+-- khái niệm "danh sách cụ thể" như "Mã điểm áp dụng" (chỉ lọc theo LOẠI
+-- CHUỖI, không theo từng điểm). MaDiemLoaiTruMart/MaDiemLoaiTruMinimart —
+-- CHỈ có ý nghĩa khi ApDungMart/ApDungMinimart tương ứng đang = "All" —
+-- loại các Mã Điểm này khỏi trục Mart/Minimart (mirror ĐÚNG
+-- MaDiemApDung/MaDiemLoaiTru cũ).
+IF COL_LENGTH('dwh.ForecastPostTargets', 'ApDungMart') IS NULL
+BEGIN
+    ALTER TABLE dwh.ForecastPostTargets ADD
+        ApDungMart             NVARCHAR(10)  NULL,
+        MaDiemLoaiTruMart      NVARCHAR(500) NULL,
+        ApDungMinimart         NVARCHAR(10)  NULL,
+        MaDiemLoaiTruMinimart  NVARCHAR(500) NULL;
+END
+GO
+
+IF COL_LENGTH('dwh.ForecastPostPricing', 'ApDungMart') IS NULL
+BEGIN
+    ALTER TABLE dwh.ForecastPostPricing ADD
+        ApDungMart             NVARCHAR(10)  NULL,
+        MaDiemLoaiTruMart      NVARCHAR(500) NULL,
+        ApDungMinimart         NVARCHAR(10)  NULL,
+        MaDiemLoaiTruMinimart  NVARCHAR(500) NULL;
+END
+GO

@@ -162,6 +162,15 @@ export default function ForecastPostCampaignsPage() {
         khỏi sheet rồi nhập lại KHÔNG xoá dòng đó khỏi hệ thống — muốn xoá hẳn 1 mã hàng/dòng,
         bấm nút "Xoá" ngay tại đúng dòng đó ở bảng bên dưới.
       </p>
+      <p className="form-hint">
+        <strong>"Áp dụng Mart"/"Áp dụng Minimart"</strong> (cả 2 sheet, bản mới) — LỚP LỌC THÊM theo
+        LOẠI CHUỖI (Mart/Minimart, xem "Ánh xạ Điểm - STK_ID"), GIAO (AND) với "Mã điểm/ST áp
+        dụng/loại trừ" ở cột bên cạnh — để trống CẢ 2 ô = KHÔNG lọc thêm gì (mặc định cũ). Gõ "All"
+        vào 1 ô = CHỈ áp dụng đúng loại chuỗi đó (vd gõ "All" ở "Áp dụng Mart", để trống "Áp dụng
+        Minimart" = CHỈ tính các điểm MART, bỏ hẳn Minimart lẫn Kho). "Mã điểm/ST loại trừ
+        Mart"/"Minimart" chỉ có tác dụng khi "Áp dụng Mart"/"Minimart" tương ứng đang = "All". <strong>
+        Mã điểm ở đây luôn là mã 3 số (STK kỳ MỚI — MaStkMoi) — KHÔNG gõ mã kho.</strong>
+      </p>
       <p>
         Số liệu THỰC TẾ (SL/Doanh số/Lợi nhuận kỳ trước liền kề, kỳ trước nữa, doanh số TB 15 ngày cao
         nhất) KHÔNG upload ở đây — báo cáo TỰ tính từ dữ liệu bán hàng đã đồng bộ (domain
@@ -461,6 +470,10 @@ function TargetsPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
           { key: 'skuName', label: 'Tên hàng' },
           { key: 'maDiemApDung', label: 'Mã điểm áp dụng' },
           { key: 'maDiemLoaiTru', label: 'Mã điểm loại trừ', render: (r) => r.maDiemLoaiTru || '—' },
+          { key: 'apDungMart', label: 'Áp dụng Mart', render: (r) => r.apDungMart || '—' },
+          { key: 'maDiemLoaiTruMart', label: 'Mã điểm loại trừ Mart', render: (r) => r.maDiemLoaiTruMart || '—' },
+          { key: 'apDungMinimart', label: 'Áp dụng Minimart', render: (r) => r.apDungMinimart || '—' },
+          { key: 'maDiemLoaiTruMinimart', label: 'Mã điểm loại trừ Minimart', render: (r) => r.maDiemLoaiTruMinimart || '—' },
           { key: 'giaBan', label: 'Giá bán' },
           { key: 'giaKM', label: 'Giá KM' },
           { key: 'schemeKM', label: 'Scheme KM' },
@@ -549,6 +562,10 @@ function PricingPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
           { key: 'tenSieuThi', label: 'Siêu thị' },
+          { key: 'apDungMart', label: 'Áp dụng Mart', render: (r) => r.apDungMart || '—' },
+          { key: 'maDiemLoaiTruMart', label: 'Mã ST loại trừ Mart', render: (r) => r.maDiemLoaiTruMart || '—' },
+          { key: 'apDungMinimart', label: 'Áp dụng Minimart', render: (r) => r.apDungMinimart || '—' },
+          { key: 'maDiemLoaiTruMinimart', label: 'Mã ST loại trừ Minimart', render: (r) => r.maDiemLoaiTruMinimart || '—' },
           { key: 'giaBan', label: 'Giá bán' },
           { key: 'giaKM', label: 'Giá KM' },
           { key: 'schemeKM', label: 'Scheme KM' },

@@ -14,9 +14,9 @@ const {
   addDaysISO, toISODate,
   loadCampaign, listCampaigns, loadTargets, loadPricing,
   fetchRawDailyRows, buildDailySeriesByMaHang,
-  matchesScope, matchesMaDiemFilter, topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
+  matchesScope, matchesChainTypeScope, matchesMaDiemFilter, topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
   loadDiemStkMapping, buildStkIdLookup,
-  fetchStockMap, sumStockForPricingRow,
+  fetchStockMap, sumStockForPricingRow, sumStockForScope,
   computeSanLuongBanDenNgayKM, resolveOrderBaseline, computeSoLuongDuKienDatHang
 } = require('./forecastPostCore');
 const { formatDateVN } = require('./reportTitleDate');
@@ -74,6 +74,24 @@ async function resolveCampaignAndBaseDate(filterValues) {
 
 function buildPeriodLabel(baseDate) {
   return `Ngày lấy báo cáo: ${formatDateVN(baseDate, '/')} (TB 15 ngày/TB 15 ngày cao nhất đều tính lùi từ đúng ngày này)`;
+}
+
+// buildStockColumnLabels — bản mới 16/12/2026, theo yêu cầu người dùng
+// ("lấy ngày để insert thêm vào các trường cho rõ") — gắn ĐÚNG ngày vào
+// tiêu đề 3 cột "Tồn kho ngày TODAY"/"Sản lượng bán đến ngày khuyến
+// mại"/"Số lượng dự kiến phải đặt hàng trước ngày khuyến mại", dùng
+// CHUNG cho CẢ 2 sheet (mirror cách tb15Label/windowLabelCaoNhat đã gắn
+// ngày vào tiêu đề):
+// - Tồn kho ngày TODAY        = ngày lấy báo cáo (baseDate).
+// - Sản lượng bán đến ngày KM = ngày bắt đầu chiến dịch (campaign.startDate).
+// - Số lượng dự kiến đặt hàng = ngày bắt đầu chiến dịch TRỪ 1 ngày.
+function buildStockColumnLabels(baseDate, startDate) {
+  const ngayDatHang = addDaysISO(startDate, -1);
+  return {
+    tonKhoLabel: `Tồn kho ngày TODAY (${formatDateVN(baseDate, '/')})`,
+    sanLuongLabel: `Sản lượng bán đến ngày khuyến mại (${formatDateVN(startDate, '/')})`,
+    duKienLabel: `Số lượng dự kiến phải đặt hàng trước ngày khuyến mại (${formatDateVN(ngayDatHang, '/')})`
+  };
 }
 
 // loadForecastPostData — tải + ghép dữ liệu cần cho 1 LƯỢT CHẠY báo cáo
@@ -134,7 +152,7 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
 // ============================================================================
 // Sheet "Ma hang"
 // ============================================================================
-function maHangColumns() {
+function maHangColumns(stockLabels) {
   return [
     { key: 'stt', label: 'TT' },
     { key: 'maHang', label: 'Mã hàng' },
@@ -164,7 +182,16 @@ function maHangColumns() {
     { key: 'loiNhuanTB15Ngay', label: 'Lợi nhuận' },
     { key: 'soLuongTB15NgayCaoNhat', label: 'SL bán' },
     { key: 'doanhThuTB15NgayCaoNhat', label: 'Doanh số' },
-    { key: 'loiNhuanTB15NgayCaoNhat', label: 'Lợi nhuận' }
+    { key: 'loiNhuanTB15NgayCaoNhat', label: 'Lợi nhuận' },
+    // 3 cột cuối (bản mới 16/12/2026, theo yêu cầu người dùng — "ở sheet
+    // mã hàng thì hiển thị tồn kho tổng") — mirror ĐÚNG 3 cột cuối của
+    // pricingColumns() bên dưới, NHƯNG "Tồn kho ngày TODAY" ở ĐÂY là TỔNG
+    // TOÀN CHUỖI theo ĐÚNG phạm vi của Target đó (xem
+    // lib/forecastPostCore.js:sumStockForScope()), không phải theo từng
+    // siêu thị. KHÔNG thuộc nhóm cột nào (đứng riêng, không merge tiêu đề).
+    { key: 'tonKhoToday', label: stockLabels.tonKhoLabel },
+    { key: 'sanLuongBanDenNgayKM', label: stockLabels.sanLuongLabel },
+    { key: 'soLuongDuKienDatHang', label: stockLabels.duKienLabel }
   ];
 }
 
@@ -182,15 +209,41 @@ function maHangColumnGroups(tb15Label, tb15CaoNhatLabel) {
 async function runForecastPostMaHang(definition, filterValues, pagination) {
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
   const data = await loadForecastPostData(campaignId, baseDate, loadedCampaign);
-  const { campaign, targets, avgFrom, avgTo, dailyByMaHang, namesByMaHang } = data;
+  const { campaign, targets, avgFrom, avgTo, dailyByMaHang, namesByMaHang, diemMapping } = data;
 
-  const columns = maHangColumns();
-  const rows = targets.map((target) => {
+  // PHA 1 — tính isInScope/tb15/tb15CaoNhat + Tồn kho TODAY (TỔNG TOÀN
+  // CHUỖI theo ĐÚNG phạm vi của từng Target, xem sumStockForScope() ở
+  // lib/forecastPostCore.js) cho TỪNG Target TRƯỚC (cần xong CẢ danh sách
+  // mới tính được fallbackBaseline ở PHA 2 — mirror ĐÚNG 2 pha đã làm ở
+  // runForecastPostPricing() bên dưới, bản mới 16/12/2026).
+  const dwhPool = await getHeavyDwhPool();
+  const neededMaHang = [...new Set(targets.map(t => t.maHang))];
+  const stockMap = await fetchStockMap(dwhPool, diemMapping, neededMaHang);
+  const enriched = targets.map((target) => {
     const entries = dailyByMaHang.get(target.maHang) || new Map();
     const names = namesByMaHang.get(target.maHang) || {};
-    const isInScope = (maDiem) => matchesScope(target, maDiem);
+    // matchesChainTypeScope() (bản mới 16/12/2026) — LUÔN loại Kho (dù
+    // "Áp dụng Mart/Minimart" có điền hay không) + lọc thêm theo Mart/
+    // Minimart khi có điền — xem chú thích đầy đủ ở lib/forecastPostCore.js.
+    const isInScope = (maDiem) => matchesScope(target, maDiem) && matchesChainTypeScope(target, maDiem, diemMapping);
     const tb15 = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
     const tb15CaoNhat = topDaysAverage(entries, isInScope, avgFrom, avgTo);
+    const tonKhoToday = sumStockForScope(stockMap, diemMapping, target.maHang, isInScope);
+    return { target, names, tb15, tb15CaoNhat, tonKhoToday };
+  });
+
+  // knownCaoNhatValues — mirror ĐÚNG runForecastPostPricing() (xem chú
+  // thích đầy đủ ở đó + lib/forecastPostCore.js:resolveOrderBaseline()).
+  const knownCaoNhatValues = enriched
+    .map(e => e.tb15CaoNhat.qty)
+    .filter(v => v !== null && v !== undefined);
+
+  const columns = maHangColumns(buildStockColumnLabels(baseDate, campaign.startDate));
+  const rows = enriched.map(({ target, names, tb15, tb15CaoNhat, tonKhoToday }) => {
+    const hasHistory = tb15CaoNhat.qty !== null && tb15CaoNhat.qty !== undefined;
+    const sanLuongBanDenNgayKM = hasHistory ? computeSanLuongBanDenNgayKM(tb15.qty, baseDate, campaign.startDate) : 0;
+    const nen = resolveOrderBaseline(tb15CaoNhat.qty, knownCaoNhatValues);
+    const soLuongDuKienDatHang = computeSoLuongDuKienDatHang(nen, tonKhoToday);
     return {
       maHang: target.maHang,
       tenHang: names.tenHang || target.skuName || null,
@@ -203,7 +256,8 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
       hot: target.hot ? 'x' : null,
       donViSanPham: target.donViSanPham,
       soLuongTB15Ngay: tb15.qty, doanhThuTB15Ngay: tb15.revenue, loiNhuanTB15Ngay: tb15.profit,
-      soLuongTB15NgayCaoNhat: tb15CaoNhat.qty, doanhThuTB15NgayCaoNhat: tb15CaoNhat.revenue, loiNhuanTB15NgayCaoNhat: tb15CaoNhat.profit
+      soLuongTB15NgayCaoNhat: tb15CaoNhat.qty, doanhThuTB15NgayCaoNhat: tb15CaoNhat.revenue, loiNhuanTB15NgayCaoNhat: tb15CaoNhat.profit,
+      tonKhoToday, sanLuongBanDenNgayKM, soLuongDuKienDatHang
     };
   });
 
@@ -230,7 +284,7 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
 // ============================================================================
 // Sheet "Chi tiết theo siêu thị"
 // ============================================================================
-function pricingColumns() {
+function pricingColumns(stockLabels) {
   return [
     { key: 'maDiem', label: 'Mã ST' },
     { key: 'tenSieuThi', label: 'Tên ST' },
@@ -262,9 +316,9 @@ function pricingColumns() {
     // "Demo-Forecast-Post-2-sheet") — KHÔNG thuộc nhóm cột nào (đứng
     // riêng, không merge tiêu đề — xem lib/forecastPostCore.js mục "Tồn
     // kho + Số lượng dự kiến phải đặt hàng" cho đầy đủ công thức).
-    { key: 'tonKhoToday', label: 'Tồn kho ngày TODAY' },
-    { key: 'sanLuongBanDenNgayKM', label: 'Sản lượng bán đến ngày khuyến mại' },
-    { key: 'soLuongDuKienDatHang', label: 'Số lượng dự kiến phải đặt hàng trước ngày khuyến mại' }
+    { key: 'tonKhoToday', label: stockLabels.tonKhoLabel },
+    { key: 'sanLuongBanDenNgayKM', label: stockLabels.sanLuongLabel },
+    { key: 'soLuongDuKienDatHang', label: stockLabels.duKienLabel }
   ];
 }
 
@@ -311,6 +365,14 @@ function expandAllScopePricingRows(pricingRows, diemMapping) {
     if (p.maDiem !== ALL_STORES_SENTINEL || !diemMapping.size) { out.push(p); continue; }
     for (const maDiem of diemMapping.keys()) {
       if (p.maDiemLoaiTru && p.maDiemLoaiTru.has(maDiem)) continue;
+      // matchesChainTypeScope() (bản mới 16/12/2026) — KHÔNG bung ra dòng
+      // nào cho Kho (LUÔN) hoặc cho Mã Điểm bị lọc bởi "Áp dụng
+      // Mart/Minimart" (nếu có điền) — tránh sinh ra hàng loạt dòng
+      // "—" vô nghĩa trong sheet, mirror ĐÚNG tinh thần loại trừ qua
+      // maDiemLoaiTru ở trên (loại NGAY từ bước bung, không chỉ lọc ở
+      // isInScope khi tính TB15 — xem chú thích đầy đủ ở
+      // lib/forecastPostCore.js:matchesChainTypeScope()).
+      if (!matchesChainTypeScope(p, maDiem, diemMapping)) continue;
       out.push({ ...p, maDiem });
     }
   }
@@ -334,7 +396,12 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     const entries = dailyByMaHang.get(p.maHang) || new Map();
     const names = namesByMaHang.get(p.maHang) || {};
     const supplier = supplierByMaHang.get(p.maHang) || {};
-    const isInScope = (maDiem) => matchesMaDiemFilter(p.maDiem, p.maDiemLoaiTru, maDiem);
+    // matchesChainTypeScope() (bản mới 16/12/2026) — mirror ĐÚNG
+    // runForecastPostMaHang() ở trên (xem chú thích đầy đủ ở
+    // lib/forecastPostCore.js) — với dòng ĐÃ BUNG (maDiem cụ thể), vế này
+    // chủ yếu là lớp bảo vệ THỨ 2 (expandAllScopePricingRows() đã lọc từ
+    // bước bung), vẫn cần giữ cho dòng "ALL" fallback khi diemMapping rỗng.
+    const isInScope = (maDiem) => matchesMaDiemFilter(p.maDiem, p.maDiemLoaiTru, maDiem) && matchesChainTypeScope(p, maDiem, diemMapping);
     const avg = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
     const avgCaoNhat = topDaysAverage(entries, isInScope, avgFrom, avgTo);
     const tonKhoToday = sumStockForPricingRow(stockMap, diemMapping, p.maDiem, p.maHang, p.maDiemLoaiTru);
@@ -349,7 +416,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     .filter(v => v !== null && v !== undefined);
 
   // PHA 2 — ghép đủ dữ liệu từng dòng + tính 3 cột cuối.
-  const columns = pricingColumns();
+  const columns = pricingColumns(buildStockColumnLabels(baseDate, campaign.startDate));
   const rows = enriched.map(({ p, names, supplier, avg, avgCaoNhat, tonKhoToday }) => {
     const hasHistory = avgCaoNhat.qty !== null && avgCaoNhat.qty !== undefined;
     // Chưa có lịch sử bán -> không có mức bán tự nhiên nào để chiếu
@@ -358,7 +425,11 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     // TB 15 ngày phía trên, đúng quy ước "chưa có dữ liệu" của 2 cột đó).
     const sanLuongBanDenNgayKM = hasHistory ? computeSanLuongBanDenNgayKM(avg.qty, baseDate, campaign.startDate) : 0;
     const nen = resolveOrderBaseline(avgCaoNhat.qty, knownCaoNhatValues);
-    const soLuongDuKienDatHang = computeSoLuongDuKienDatHang(nen, tonKhoToday, sanLuongBanDenNgayKM);
+    // computeSoLuongDuKienDatHang() (ĐÍNH CHÍNH 16/12/2026) — KHÔNG còn
+    // nhận sanLuongBanDenNgayKM (xem chú thích đầy đủ ở
+    // lib/forecastPostCore.js) — cột "Sản lượng bán đến ngày khuyến mại"
+    // VẪN hiển thị riêng như cũ, chỉ không còn là input của công thức này.
+    const soLuongDuKienDatHang = computeSoLuongDuKienDatHang(nen, tonKhoToday);
     return {
       maDiem: p.maDiem,
       tenSieuThi: tenSieuThi(p.maDiem, p.maDiemLoaiTru),
