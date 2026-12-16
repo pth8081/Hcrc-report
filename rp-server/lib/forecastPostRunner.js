@@ -212,7 +212,10 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
 
   const tb15Label = `TB ${TOP_DAYS_COUNT} ngày (= tổng ${AVERAGE_LOOKBACK_DAYS} ngày trước ${formatDateVN(baseDate, '/')} ÷ ${AVERAGE_LOOKBACK_DAYS} × ${TOP_DAYS_COUNT}, tự động)`;
-  const tb15CaoNhatLabel = `TB ${TOP_DAYS_COUNT} ngày cao nhất (chọn ${TOP_DAYS_COUNT} ngày doanh số cao nhất trong ${AVERAGE_LOOKBACK_DAYS} ngày trước ${formatDateVN(baseDate, '/')}, tự động)`;
+  // "Tổng" (KHÔNG phải "TB") — ĐÍNH CHÍNH 16/12/2026, theo yêu cầu người
+  // dùng: đây là TỔNG của 15 ngày doanh số cao nhất (xem topDaysAverage()
+  // ở lib/forecastPostCore.js), không phải bình quân/ngày.
+  const tb15CaoNhatLabel = `Tổng ${TOP_DAYS_COUNT} ngày cao nhất (chọn ${TOP_DAYS_COUNT} ngày doanh số cao nhất trong ${AVERAGE_LOOKBACK_DAYS} ngày trước ${formatDateVN(baseDate, '/')}, tự động)`;
 
   return {
     columns,
@@ -273,18 +276,61 @@ function pricingColumnGroups(windowLabel, windowLabelCaoNhat) {
   ];
 }
 
+// expandAllScopePricingRows — ĐÍNH CHÍNH 16/12/2026, theo yêu cầu người
+// dùng: trước đây 1 dòng Pricing khai "Mã ST = ALL (trừ ...)" chỉ sinh ra
+// ĐÚNG 1 dòng trong sheet "Chi tiết theo siêu thị" với cột "Mã ST"/"Tên
+// ST" hiện literal "ALL"/"Tất cả siêu thị (trừ ...)" — SAI tinh thần "1
+// dòng = 1 (mã hàng, siêu thị)" của chính sheet này (xem chú thích đầu
+// file lib/forecastPostCore.js — "19 siêu thị bán 200 sản phẩm thì bảng
+// chi tiết có 3800 dòng"). Nguyên văn người dùng: "Mã siêu thị phải liệt
+// kê ra mã từng siêu thị và tên siêu thị có mã hàng này... Loại trừ là
+// không tính các siêu thị loại trừ thôi và số siêu thị còn lại thì bạn
+// liệt kê ra (tất cả dựa vào file ánh xạ mã STK)". Bung mỗi dòng Pricing
+// có `maDiem=ALL_STORES_SENTINEL` thành N dòng — 1 dòng/Mã Điểm ĐANG HOẠT
+// ĐỘNG trong `diemMapping` (= etl.DiemStkMapping, IsActive=1 — "file ánh
+// xạ mã STK" người dùng nhắc tới), BỎ các mã nằm trong `maDiemLoaiTru` —
+// giữ NGUYÊN giá/KM/scheme của dòng Pricing gốc cho MỌI dòng bung ra (đây
+// là 1 CẤU HÌNH giá áp dụng chung, không đổi theo siêu thị), nhưng mỗi
+// dòng giờ có `maDiem` CỤ THỂ nên matchesMaDiemFilter()/stkIdsForMaDiem()
+// tự tính TB 15 ngày/Tổng 15 ngày cao nhất/Tồn kho TODAY RIÊNG cho ĐÚNG 1
+// siêu thị đó (không còn cộng dồn cả chuỗi như dòng "ALL" cũ). Dòng
+// Pricing khai sẵn 1 Mã Điểm cụ thể (không phải ALL) giữ nguyên, không đổi.
+//
+// `diemMapping` RỖNG (SỬA LỖI THẬT phát hiện qua review độc lập — xem
+// lib/diemStkMapping.js:loadDiemStkMapping() catch block) — CSDL
+// ETL_DIEM_STK đang lỗi/quá tải (đã có log riêng "⚠️ [diemStkMapping]
+// Không đọc được...", KHÔNG phải trường hợp hiếm trên hệ thống này) trả
+// về Map rỗng thay vì throw — nếu để vòng lặp dưới chạy bình thường, MỌI
+// dòng Pricing "ALL" sẽ BIẾN MẤT HOÀN TOÀN (0 dòng) đúng lúc hạ tầng đang
+// sự cố, kém hơn HẲN hành vi cũ (vẫn hiện 1 dòng kèm Giá/KM/Scheme, chỉ
+// TB15/Tồn kho hiện "—") — GIỮ NGUYÊN dòng gốc (không bung) trong trường
+// hợp này để không mất thông tin Giá/KM đã cấu hình.
+function expandAllScopePricingRows(pricingRows, diemMapping) {
+  const out = [];
+  for (const p of pricingRows) {
+    if (p.maDiem !== ALL_STORES_SENTINEL || !diemMapping.size) { out.push(p); continue; }
+    for (const maDiem of diemMapping.keys()) {
+      if (p.maDiemLoaiTru && p.maDiemLoaiTru.has(maDiem)) continue;
+      out.push({ ...p, maDiem });
+    }
+  }
+  return out;
+}
+
 async function runForecastPostPricing(definition, filterValues, pagination) {
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
   const data = await loadForecastPostData(campaignId, baseDate, loadedCampaign);
   const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi, diemMapping } = data;
+  const expandedPricing = expandAllScopePricingRows(pricing, diemMapping);
 
-  // PHA 1 — tính avg/avgCaoNhat + Tồn kho TODAY cho TỪNG dòng Pricing
-  // TRƯỚC (cần xong CẢ danh sách mới tính được fallbackBaseline ở PHA 2 —
-  // xem lib/forecastPostCore.js:resolveOrderBaseline()).
+  // PHA 1 — tính avg/avgCaoNhat + Tồn kho TODAY cho TỪNG dòng Pricing ĐÃ
+  // BUNG (expandedPricing — mỗi dòng giờ luôn là 1 Mã Điểm cụ thể) TRƯỚC
+  // (cần xong CẢ danh sách mới tính được fallbackBaseline ở PHA 2 — xem
+  // lib/forecastPostCore.js:resolveOrderBaseline()).
   const dwhPool = await getHeavyDwhPool();
-  const neededMaHang = [...new Set(pricing.map(p => p.maHang))];
+  const neededMaHang = [...new Set(expandedPricing.map(p => p.maHang))];
   const stockMap = await fetchStockMap(dwhPool, diemMapping, neededMaHang);
-  const enriched = pricing.map((p) => {
+  const enriched = expandedPricing.map((p) => {
     const entries = dailyByMaHang.get(p.maHang) || new Map();
     const names = namesByMaHang.get(p.maHang) || {};
     const supplier = supplierByMaHang.get(p.maHang) || {};
@@ -343,7 +389,9 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
 
   const windowLabel = `TB ${TOP_DAYS_COUNT} ngày (= tổng ${AVERAGE_LOOKBACK_DAYS} ngày trước ${formatDateVN(baseDate, '/')} ÷ ${AVERAGE_LOOKBACK_DAYS} × ${TOP_DAYS_COUNT}, tự động)`;
-  const windowLabelCaoNhat = `TB ${TOP_DAYS_COUNT} ngày cao nhất (chọn ${TOP_DAYS_COUNT} ngày doanh số cao nhất trong ${AVERAGE_LOOKBACK_DAYS} ngày trước ${formatDateVN(baseDate, '/')}, tự động)`;
+  // "Tổng" (KHÔNG phải "TB") — ĐÍNH CHÍNH 16/12/2026, xem chú thích ở
+  // runForecastPostMaHang() phía trên.
+  const windowLabelCaoNhat = `Tổng ${TOP_DAYS_COUNT} ngày cao nhất (chọn ${TOP_DAYS_COUNT} ngày doanh số cao nhất trong ${AVERAGE_LOOKBACK_DAYS} ngày trước ${formatDateVN(baseDate, '/')}, tự động)`;
 
   return {
     columns,

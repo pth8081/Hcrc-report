@@ -14,6 +14,29 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.8 — Đính chính Forecast Post: "Tổng 15 ngày cao nhất" (bỏ chia 15) + bung "All" thành từng siêu thị thật
+
+**Bối cảnh**: xem VERSION.md mục 13.8. 2 lỗi: (1) cột "TB 15 ngày cao
+nhất" chia nhầm cho 15 (ra bình quân/ngày thay vì tổng 15 ngày), đổi tên
+thành "Tổng 15 ngày cao nhất"; (2) sheet "Chi tiết theo siêu thị" hiện
+literal "All"/"Tất cả siêu thị (trừ ...)" thay vì bung từng dòng/Mã Điểm
+thật. **KHÔNG đổi schema CSDL, KHÔNG cần sửa `.env`** (chỉ sửa
+`rp-server/lib/forecastPostCore.js`/`forecastPostRunner.js` + 1 dòng help
+text `etl-admin/src/pages/ForecastPostCampaignsPage.jsx`).
+
+**Các bước triển khai, ĐÚNG THỨ TỰ**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+3. (Không bắt buộc) Build lại `etl-admin` nếu muốn cập nhật help text ở
+   trang "Chiến dịch Forecast Post" cho khớp tên cột mới — không ảnh
+   hưởng số liệu nếu bỏ qua bước này.
+
+**Cách kiểm tra**: mở báo cáo Forecast Post — (1) sheet "Ma hang": cột
+"Tổng 15 ngày cao nhất" của cùng 1 mã hàng PHẢI ≥ cột "TB 15 ngày"; (2)
+sheet "Chi tiết theo siêu thị": 1 mã hàng cấu hình "Mã ST = All" PHẢI
+hiện NHIỀU dòng — 1 dòng/mã Điểm thật (đối chiếu `etl.DiemStkMapping`),
+KHÔNG còn dòng nào ghi literal "All"/"Tất cả siêu thị (trừ ...)".
+
 ## 13.7 — Đính chính bản 13.4: trả lại đúng khoá tra tồn kho Top 200 Sale (mã nội bộ, không phải mã hiển thị)
 
 **Bối cảnh**: xem VERSION.md mục 13.7. Bản 13.4 sửa SAI (đoán không kiểm

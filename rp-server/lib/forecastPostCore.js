@@ -326,18 +326,28 @@ function matchesMaDiemFilter(maDiemFilter, maDiemLoaiTru, maDiem) {
   return maDiem === maDiemFilter;
 }
 
-// topDaysAverage — "TB 15 ngày CAO NHẤT" — xem công thức xác nhận
-// 14/12/2026 ở đầu file. Trong [scanFrom,scanTo] (= AVERAGE_LOOKBACK_DAYS
-// ngày lùi từ "ngày lấy báo cáo"), cộng dồn SL/Doanh số/Lợi nhuận CẢ chuỗi
-// NGÀY đó (mọi siêu thị khớp `isInScope`, KHÔNG loại trừ ngày KM) thành 1
-// bộ {qty,revenue,profit}/NGÀY, chọn ĐÚNG TOP_DAYS_COUNT (15) NGÀY có
-// DOANH SỐ cao nhất (theo yêu cầu người dùng 14/12/2026: "SL/Lợi nhuận lấy
-// của ĐÚNG 15 ngày đã chọn theo doanh số", KHÔNG chọn top-15 riêng cho
-// từng chỉ số) rồi tính trung bình CẢ 3 chỉ số trên ĐÚNG 15 ngày đó (tổng ÷
-// 15) — những ngày KHÔNG có dữ liệu trong cửa sổ coi là 0 (vẫn tính vào
-// 365 ngày, chỉ không lọt vào top-15 trừ khi mã hàng CHƯA đủ 15 ngày có
-// doanh số). Trả `{qty:null,revenue:null,profit:null}` nếu KHÔNG siêu thị
-// nào khớp `isInScope` TRONG ĐÚNG [scanFrom,scanTo] (chưa từng bán trong kỳ
+// topDaysAverage — "TỔNG 15 NGÀY CAO NHẤT" (ĐÍNH CHÍNH 16/12/2026, theo
+// yêu cầu người dùng — trước đó hàm này SAI khi còn chia tổng cho 15,
+// hiển thị nhãn "TB 15 ngày cao nhất" — sinh ra nghịch lý SAI thấy rõ: 1
+// bình quân/NGÀY của 15 ngày bán tốt nhất lại hiện thấp hơn cả "TB 15
+// ngày" vốn đã là TỔNG của cả 15 ngày — 2 cột hiện cạnh nhau nhưng khác
+// hẳn ĐƠN VỊ. Người dùng xác nhận: "tính lại là Tổng 15 ngày cao nhất
+// không phải TB 15 ngày cao nhất" — ĐÚNG đơn vị với "TB 15 ngày" (vốn
+// cũng là 1 TỔNG 15-ngày-quy-đổi, xem average15DaysAnnualized() bên
+// dưới) VÀ đúng ý nghĩa dùng làm "nền" đặt hàng ở resolveOrderBaseline()/
+// computeSoLuongDuKienDatHang() (phải là lượng CẦN CÓ cho CẢ 15 ngày bán
+// tốt nhất, không phải lượng bán/1-ngày).
+// Trong [scanFrom,scanTo] (= AVERAGE_LOOKBACK_DAYS ngày lùi từ "ngày lấy
+// báo cáo"), cộng dồn SL/Doanh số/Lợi nhuận CẢ chuỗi NGÀY đó (mọi siêu thị
+// khớp `isInScope`, KHÔNG loại trừ ngày KM) thành 1 bộ {qty,revenue,profit}
+// /NGÀY, chọn ĐÚNG TOP_DAYS_COUNT (15) NGÀY có DOANH SỐ cao nhất (theo yêu
+// cầu người dùng 14/12/2026: "SL/Lợi nhuận lấy của ĐÚNG 15 ngày đã chọn
+// theo doanh số", KHÔNG chọn top-15 riêng cho từng chỉ số) rồi TRẢ VỀ
+// TỔNG (KHÔNG chia cho 15) CẢ 3 chỉ số trên ĐÚNG 15 ngày đó — những ngày
+// KHÔNG có dữ liệu trong cửa sổ coi là 0 (vẫn tính vào 365 ngày, chỉ
+// không lọt vào top-15 trừ khi mã hàng CHƯA đủ 15 ngày có doanh số). Trả
+// `{qty:null,revenue:null,profit:null}` nếu KHÔNG siêu thị nào khớp
+// `isInScope` TRONG ĐÚNG [scanFrom,scanTo] (chưa từng bán trong kỳ
 // này, "—" đúng nghĩa KHÔNG CÓ DỮ LIỆU để so sánh — khác 0đ THẬT).
 function topDaysAverage(groupedByMaDiem, isInScope, scanFrom, scanTo) {
   const empty = { qty: null, revenue: null, profit: null };
@@ -369,11 +379,12 @@ function topDaysAverage(groupedByMaDiem, isInScope, scanFrom, scanTo) {
   dailyValues.sort((a, b) => b.revenue - a.revenue);
   const top = dailyValues.slice(0, TOP_DAYS_COUNT);
   if (!top.length) return empty;
-  const n = top.length;
+  // TRẢ VỀ TỔNG (KHÔNG chia cho top.length) — xem chú thích đầy đủ ở đầu
+  // hàm (ĐÍNH CHÍNH 16/12/2026).
   return {
-    qty: top.reduce((sum, v) => sum + v.qty, 0) / n,
-    revenue: top.reduce((sum, v) => sum + v.revenue, 0) / n,
-    profit: top.reduce((sum, v) => sum + v.profit, 0) / n
+    qty: top.reduce((sum, v) => sum + v.qty, 0),
+    revenue: top.reduce((sum, v) => sum + v.revenue, 0),
+    profit: top.reduce((sum, v) => sum + v.profit, 0)
   };
 }
 
@@ -541,16 +552,17 @@ function computeSanLuongBanDenNgayKM(soLuongTB15Ngay, baseDate, startDate) {
 }
 
 // resolveOrderBaseline — "nền" dùng cho computeSoLuongDuKienDatHang() bên
-// dưới: CHÍNH "TB 15 ngày cao nhất" của dòng đó nếu CÓ lịch sử bán; mã
-// hàng CHƯA CÓ lịch sử bán (null — xem topDaysAverage()) thì LẤY TRUNG
-// BÌNH "TB 15 ngày cao nhất" của CÁC DÒNG KHÁC CÓ lịch sử trong CÙNG lượt
-// chạy báo cáo (TOÀN CHUỖI/chiến dịch) rồi NHÂN ×1.5 làm nền TẠM — người
-// dùng xác nhận 14/12/2026: "nhân TB15 cao nhất lên ×1.5 khi TB15=0
-// trước khi trừ" — 1.5 × CHÍNH giá trị null/0 của dòng đó không tạo ra
-// số có ý nghĩa, nên "giá trị nhân lên" ở đây là nền THAM KHẢO lấy từ
-// CÁC MÃ HÀNG KHÁC (đúng như phương án đã đề xuất và được chọn), KHÔNG
-// phải tự nhân số 0 của chính nó. `knownCaoNhatValues` = mảng
-// soLuongTB15NgayCaoNhat của MỌI dòng khác trong CÙNG lượt chạy (bỏ
+// dưới: CHÍNH "Tổng 15 ngày cao nhất" (xem topDaysAverage(), ĐÍNH CHÍNH
+// 16/12/2026) của dòng đó nếu CÓ lịch sử bán; mã hàng CHƯA CÓ lịch sử bán
+// (null — xem topDaysAverage()) thì LẤY TRUNG BÌNH "Tổng 15 ngày cao
+// nhất" của CÁC DÒNG KHÁC CÓ lịch sử trong CÙNG lượt chạy báo cáo (TOÀN
+// CHUỖI/chiến dịch) rồi NHÂN ×1.5 làm nền TẠM — người dùng xác nhận
+// 14/12/2026: "nhân TB15 cao nhất lên ×1.5 khi TB15=0 trước khi trừ" —
+// 1.5 × CHÍNH giá trị null/0 của dòng đó không tạo ra số có ý nghĩa, nên
+// "giá trị nhân lên" ở đây là nền THAM KHẢO lấy từ CÁC MÃ HÀNG KHÁC
+// (đúng như phương án đã đề xuất và được chọn), KHÔNG phải tự nhân số 0
+// của chính nó. `knownCaoNhatValues` = mảng soLuongTB15NgayCaoNhat của
+// MỌI dòng khác trong CÙNG lượt chạy (bỏ
 // null) — truyền từ lib/forecastPostRunner.js (nơi lặp qua toàn bộ
 // Pricing, core.js không tự biết "các dòng khác"). KHÔNG dòng nào trong
 // CẢ sheet có lịch sử (hiếm — campaign toàn hàng mới) -> vẫn trả `null`

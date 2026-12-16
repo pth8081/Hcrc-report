@@ -52,6 +52,49 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.8 — ĐÍNH CHÍNH Forecast Post: "TB 15 ngày cao nhất" tính sai (chia nhầm 15) + "Chi tiết theo siêu thị" bung lại từng Mã Điểm thật
+
+**Theo yêu cầu người dùng** (16/12/2026, gửi kèm file Excel thật + ảnh
+chụp màn hình) — 2 lỗi phát hiện riêng biệt trên cùng báo cáo Forecast Post:
+
+**1. "TB 15 ngày cao nhất" tính SAI đơn vị (chia nhầm cho 15)** — người
+dùng phát hiện 1 mã hàng có "TB 15 ngày cao nhất" (48.04) THẤP HƠN "TB 15
+ngày" (134.86) — vô lý vì 15 ngày bán tốt nhất không thể thấp hơn mức
+trung bình cả năm. Nguyên nhân: `topDaysAverage()` (lib/forecastPostCore.js)
+lấy TỔNG SL/Doanh số/Lợi nhuận của 15 ngày bán tốt nhất rồi CHIA CHO 15
+(ra bình quân/NGÀY), trong khi cột "TB 15 ngày" cạnh nó (`average15DaysAnnualized()`)
+luôn là 1 TỔNG 15-ngày-quy-đổi — 2 cột hiện cạnh nhau nhưng khác hẳn ĐƠN
+VỊ. Sửa: bỏ phép chia, trả về ĐÚNG tổng 15 ngày; đổi tên cột thành **"Tổng
+15 ngày cao nhất"** (khớp "tính lại là Tổng... không phải TB..." người
+dùng yêu cầu). Ảnh hưởng dây chuyền: "Số lượng dự kiến phải đặt hàng" (dùng
+giá trị này làm "nền") cũng tính ĐÚNG hơn — trước đây lấy nhầm 1 mức bình
+quân/ngày làm nền cho CẢ 15 ngày, ra số đặt hàng thấp hơn nhiều so với
+nhu cầu thật.
+
+**2. Sheet "Chi tiết theo siêu thị" không bung "All" thành từng siêu thị
+thật** — 1 dòng Pricing khai "Mã ST = All (trừ ...)" trước đây chỉ hiện
+ĐÚNG 1 dòng với cột "Mã ST"/"Tên ST" ghi literal "All"/"Tất cả siêu thị
+(trừ ...)", SAI tinh thần "1 dòng = 1 (mã hàng, siêu thị)" của chính sheet
+này. Nguyên văn người dùng: "Mã siêu thị phải liệt kê ra mã từng siêu thị
+và tên siêu thị có mã hàng này... Loại trừ là không tính các siêu thị
+loại trừ thôi và số siêu thị còn lại thì bạn liệt kê ra (tất cả dựa vào
+file ánh xạ mã STK)". Sửa: thêm `expandAllScopePricingRows()` (lib/forecastPostRunner.js)
+— bung mỗi dòng Pricing "All" thành N dòng, 1 dòng/Mã Điểm ĐANG HOẠT ĐỘNG
+trong `etl.DiemStkMapping` (bỏ các mã trong "Mã ST loại trừ"), mỗi dòng
+tính TB 15 ngày/Tổng 15 ngày cao nhất/Tồn kho TODAY RIÊNG cho ĐÚNG 1 siêu
+thị đó (không còn cộng dồn cả chuỗi). **Sửa thêm qua review độc lập**:
+nếu `etl.DiemStkMapping` đang lỗi/quá tải (trả về rỗng — ca đã từng gặp
+thật trên hệ thống này), GIỮ NGUYÊN dòng gốc thay vì làm nó biến mất hoàn
+toàn (tránh mất luôn thông tin Giá/KM đã cấu hình đúng lúc hạ tầng đang
+sự cố).
+
+Đồng thời cập nhật help text trang etl-admin "Chiến dịch Forecast Post"
+và `bc-forecast-post.md` cho khớp tên cột mới.
+
+**KHÔNG đổi schema, KHÔNG cần sửa `.env`** — chỉ `git pull` + restart
+`hcrc-rp-server` (và build lại `etl-admin` nếu muốn cập nhật help text,
+không bắt buộc).
+
 ## 13.7 — ĐÍNH CHÍNH bản 13.4: Top 200 Sale vẫn trống cột tồn kho vì bản sửa trước ĐOÁN SAI
 
 **Theo yêu cầu người dùng** (gửi báo cáo thật sau khi deploy 13.4 — vẫn
