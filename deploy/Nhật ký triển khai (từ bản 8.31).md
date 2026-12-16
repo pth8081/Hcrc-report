@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.2 — Sửa lỗi thật: Top 200 Sale cột tồn kho mỗi siêu thị luôn trống
+
+**Bối cảnh**: xem VERSION.md mục 14.2 cho đầy đủ nguyên nhân. **KHÔNG
+đổi schema CSDL** — chỉ sửa code `rp-server/lib/top200SaleRunner.js`.
+
+**Các bước triển khai (CHỈ cần up code, KHÔNG có thứ tự bắt buộc)**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Cách kiểm tra**: vào báo cáo "Top 200 Sale" (bất kỳ sheet nào), bấm
+"Lọc" với 1 khoảng ngày có dữ liệu bán hàng — cột tồn kho của từng siêu
+thị PHẢI hiện số (hoặc tô đỏ nếu ≤ 0), KHÔNG còn trống toàn bộ.
+
 ## 14.1 — Forecast Post: lọc Mart/Minimart + loại trừ Kho + đổi công thức đặt hàng + mở rộng 3 cột Tồn kho sang sheet "Ma hang"
 
 **Bối cảnh**: xem VERSION.md mục 14.1 + `bc-forecast-post.md` mục 1.2/1.3

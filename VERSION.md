@@ -57,6 +57,33 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.2 — Sửa lỗi thật: Top 200 Sale cột tồn kho mỗi siêu thị luôn trống
+
+**Phát hiện qua điều tra thật trên production (16/12/2026)** — báo cáo
+Top 200 Sale đã xếp hạng đúng mã hàng (sau bản 13.8), nhưng cột TỒN KHO
+của MỌI siêu thị LUÔN trống. Đối chiếu trực tiếp `dwh.ReportFacts` bằng
+SQL xác nhận NGUYÊN NHÂN THẬT (khác hẳn 2 lần "đính chính" trước đó ở
+bản 12.95/13.8, cả 2 đều SAI):
+
+1. `fetchStockMap()` ghép chuỗi `"<STK_ID>_<mã hàng>"` rồi so khớp THẲNG
+   bằng `EntityCode = ...` — nhưng `EntityCode` thật của domain
+   `tonkho_sku` đệm khoảng trắng CHAR Ở GIỮA chuỗi (vd
+   `"12201       _293187580000"`, STK_ID đệm đủ 12 ký tự rồi mới nối `_`
+   + mã hàng NỘI BỘ) — so khớp bằng tuyệt đối KHÔNG BAO GIỜ đúng (SQL
+   Server chỉ bỏ qua khoảng trắng THỪA Ở CUỐI, không bỏ qua ở giữa).
+2. Cột dimension RIÊNG `MaHangHienThi` của domain này lưu đúng MÃ HIỂN
+   THỊ (SKU_CODE, 10 chữ số) — KHÔNG PHẢI mã nội bộ (12 chữ số) như 2 lần
+   "đính chính" trước đó kết luận SAI.
+
+**Sửa**: bỏ hẳn cách ghép `EntityCode`, lọc trực tiếp 2 cột dimension
+thật `MaChiNhanh IN (...) AND MaHangHienThi IN (...)` bằng MÃ HIỂN THỊ
+(đã có sẵn làm khoá `bySku`/`ranked`, không cần tra thêm) — đúng kiến
+trúc đã dùng ở `lib/forecastPostCore.js:fetchStockMap()`. Đã review độc
+lập (2 nit, 1 đã sửa thêm `.trim()` phòng xa khi dùng giá trị SQL trả về
+làm khoá Map).
+
+**Không cần đổi schema/VIEW** — chỉ sửa code `rp-server/lib/top200SaleRunner.js`.
+
 ## 14.1 — Forecast Post: lọc Mart/Minimart + loại trừ Kho + đổi công thức đặt hàng + mở rộng 3 cột Tồn kho sang sheet "Ma hang"
 
 **Theo yêu cầu người dùng (16/12/2026)**, gồm 4 việc, xem đầy đủ công
