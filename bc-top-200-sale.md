@@ -24,10 +24,11 @@ code) — ô ở mỗi cột siêu thị là **TỒN KHO hiện tại** của đ
 ở đúng siêu thị đó (tính đến lúc chạy báo cáo, KHÔNG phụ thuộc khoảng
 ngày đang lọc doanh thu/SL):
 
-**Cột chỉ số đối ngược toàn chuỗi (bản 14.4, theo yêu cầu người dùng
-16/12/2026)**: sheet "Top 200 doanh thu cao nhất" (xếp theo doanh thu)
-có thêm cột **"Số lượng toàn chuỗi"**; sheet "Top số 200 SL cao nhất"
-(xếp theo số lượng) có thêm cột **"Doanh thu toàn chuỗi"** — mỗi sheet
+**Cột chỉ số đối ngược toàn chuỗi (bản 14.4/14.5, theo yêu cầu người
+dùng 16/12/2026)**: sheet "Top 200 doanh thu cao nhất" (xếp theo doanh
+thu) có thêm cột **"Số lượng bán toàn chuỗi"**; sheet "Top số 200 SL cao
+nhất" (xếp theo số lượng) có thêm cột **"Doanh thu bán toàn chuỗi"** —
+mỗi sheet
 chỉ thêm ĐÚNG 1 cột, là chỉ số NGƯỢC LẠI với tiêu chí đang xếp hạng của
 chính sheet đó, để người xem biết luôn cả 2 chỉ số (doanh thu VÀ số
 lượng) mà không cần mở sheet kia đối chiếu. Giá trị lấy từ TỔNG CỘNG DỒN

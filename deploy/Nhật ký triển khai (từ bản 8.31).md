@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.5 — Top 200 Sale: đổi nhãn cột chỉ số đối ngược toàn chuỗi
+
+**Bối cảnh**: xem VERSION.md mục 14.5. **KHÔNG đổi schema CSDL** — chỉ
+sửa code `rp-server/lib/top200SaleRunner.js` (đổi chữ hiển thị 2 cột).
+
+**Các bước triển khai (CHỈ cần up code)**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Cách kiểm tra**: vào Top 200 Sale — sheet doanh thu có cột "Số lượng
+bán toàn chuỗi", sheet số lượng có cột "Doanh thu bán toàn chuỗi".
+
 ## 14.4 — Top 200 Sale: thêm cột chỉ số đối ngược toàn chuỗi
 
 **Bối cảnh**: xem VERSION.md mục 14.4 + `bc-top-200-sale.md` mục 1.

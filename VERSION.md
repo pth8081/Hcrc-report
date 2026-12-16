@@ -57,6 +57,15 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.5 — Top 200 Sale: đổi nhãn cột chỉ số đối ngược toàn chuỗi cho rõ nghĩa hơn
+
+**Theo yêu cầu người dùng (16/12/2026, sau khi xem bản 14.4)**: đổi
+"Số lượng toàn chuỗi" → **"Số lượng bán toàn chuỗi"**, "Doanh thu toàn
+chuỗi" → **"Doanh thu bán toàn chuỗi"** — chỉ đổi CHỮ hiển thị, không
+đổi công thức/giá trị. Đã review độc lập — sạch.
+
+**Không cần đổi schema/VIEW** — chỉ sửa code `rp-server/lib/top200SaleRunner.js`.
+
 ## 14.4 — Top 200 Sale: thêm cột chỉ số đối ngược toàn chuỗi (theo demo người dùng gửi)
 
 **Theo yêu cầu người dùng (16/12/2026, gửi kèm file demo đã bôi vàng 2

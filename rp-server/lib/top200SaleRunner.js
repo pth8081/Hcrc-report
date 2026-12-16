@@ -317,8 +317,8 @@ async function fetchStockMap(dwhPool, activeStores, neededSkuCodes) {
 // `entry.totalRevenue` đã tính sẵn ở buildChainTotals(), không cần
 // truy vấn thêm.
 const OTHER_METRIC_BY_SORT_KEY = {
-  totalRevenue: { key: 'totalQty', label: 'Số lượng toàn chuỗi' },
-  totalQty: { key: 'totalRevenue', label: 'Doanh thu toàn chuỗi' }
+  totalRevenue: { key: 'totalQty', label: 'Số lượng bán toàn chuỗi' },
+  totalQty: { key: 'totalRevenue', label: 'Doanh thu bán toàn chuỗi' }
 };
 
 function buildColumns(activeStores, sortKey) {
