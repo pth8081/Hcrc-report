@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.5 — Thêm bộ đếm giây cho màn hình "Đang tải..." lúc F5/mở lại app
+
+**Bối cảnh**: xem VERSION.md mục 13.5. **KHÔNG đổi schema CSDL, KHÔNG
+cần sửa `.env`.**
+
+**Các bước triển khai, ĐÚNG THỨ TỰ**:
+1. `git pull origin main`.
+2. Build lại frontend rp-user: `cd rp-user && npm install && npm run
+   build` (đổi `RequireMenuAccess.jsx`).
+3. `pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: F5 lại trang bất kỳ — nếu màn hình "Đang tải..." xuất
+hiện, phải kèm số giây (vd "Đang tải... 2s").
+
+---
+
 ## 13.4 — Sửa Top 200 Sale 100% cột tồn kho rỗng (sai khoá tra cứu) + bộ đếm giây trang Báo cáo
 
 **Bối cảnh**: xem VERSION.md mục 13.4. **KHÔNG đổi schema CSDL, KHÔNG

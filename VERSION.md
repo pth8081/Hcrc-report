@@ -52,6 +52,27 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.5 — Thêm bộ đếm giây cho màn hình "Đang tải..." lúc F5/mở lại app
+
+**Theo yêu cầu người dùng** ("đây là ấn F5 cũng tải trang chậm" — gửi ảnh
+màn hình F5 chỉ hiện "Đang tải..." không có gì khác).
+
+`components/RequireMenuAccess.jsx` — màn hình "Đang tải..." toàn trang
+(lúc gọi `GET /api/me` kiểm tra phiên đăng nhập + tải menu) giờ cũng hiện
+số giây, dùng ĐÚNG hạ tầng `useElapsedSeconds`/`formatElapsedSuffix` đã
+dùng ở bản 13.4 — áp dụng cho MỌI lần tải trang (F5/mở lại app), không
+riêng chuyển menu báo cáo.
+
+**Lưu ý quan trọng phát hiện qua việc này**: `GET /api/me` gọi thẳng CSDL
+**HCRC_RP** (không phải DWH) — màn hình này chậm xác nhận tình trạng
+chậm/không ổn định đang xảy ra KHÔNG CHỈ ở Forecast Post/Top 200 Sale
+(vốn đọc DWH) mà CẢ ở HCRC_RP, ảnh hưởng MỌI lần tải trang của MỌI người
+dùng. Cần IT/DBA kiểm tra tải/kết nối CSDL HCRC_RP (server
+`172.16.70.33`) — đây là vấn đề hạ tầng, không sửa được bằng code.
+
+**KHÔNG đổi schema, KHÔNG cần sửa `.env`** — chỉ `git pull` + build lại
+frontend + restart.
+
 ## 13.4 — Sửa lỗi THẬT: Top 200 Sale 100% cột tồn kho rỗng (sai khoá tra cứu) + thêm bộ đếm giây cho 3 chỗ "Đang tải..." còn thiếu ở trang Báo cáo
 
 **Theo yêu cầu người dùng** (gửi file Excel thật: 200 dòng Mã hàng/Tên mặt
