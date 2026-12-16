@@ -52,6 +52,77 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.2 — Trang "Báo cáo": đổi Tab + dropdown sang menu CÂY (Nhóm lớn → Nhóm con → Báo cáo) + trang quản lý Nhóm con
+
+**Theo yêu cầu người dùng** ("chọn qua lại báo cáo đợi một lúc mới chọn
+được báo cáo bên trong, thiết kế kiểu này người dùng có thể tưởng bị mất/
+treo... thiết kế làm lại theo kiểu menu phân cấp cha con" + "cho tôi cái
+phần mà biểu mẫu chuyển báo cáo giữa các nhóm khác nhau được không").
+
+**Giao diện mới (rp-user, trang `/reports`)**: bỏ hẳn Tab (4 nhóm lớn) +
+dropdown "Chọn báo cáo" 2 bước — thay bằng **cây menu 1 bước** ở sidebar
+bên trái (desktop, luôn hiện, bấm mở rộng/thu gọn từng nhóm) hoặc Modal
+kéo ra (di động) — bấm THẲNG tên báo cáo là mở luôn:
+
+- **Nhóm lớn** (Kinh doanh/Vận hành/Mua hàng/MKT, không đổi) → **Nhóm
+  con** (MỚI, chỉ thêm cho 3 nhóm nhiều báo cáo — xem danh sách bên dưới)
+  → **Báo cáo**.
+- Tải TOÀN BỘ danh mục báo cáo được phép xem ĐÚNG 1 LẦN lúc vào trang
+  (`GET /api/reports` không kèm `menuCode`) thay vì tải riêng từng tab +
+  cache/prefetch phức tạp để che giấu độ trễ chuyển tab (nguyên nhân gốc
+  của cảm giác "đợi một lúc" người dùng mô tả) — không còn "tab" nào để
+  chuyển chậm nữa.
+
+**Nhóm con mới** (bảng `app.ReportCatalogSubGroups`, theo đúng danh sách
+báo cáo THẬT trên production — xem `rp-server/scripts/
+seedReportCatalogSubGroups.js`):
+- **Mua hàng** (23 báo cáo) → *Doanh thu & nhập hàng theo ngành hàng* (6),
+  *Giá & khuyến mại* (9), *Đơn đặt hàng / nhập hàng* (6), *Báo cáo chung*
+  (2: Check lệch thuế RV_ORDER, Tồn kho).
+- **Kinh doanh** (15) → *Doanh thu cuối ngày* (4), *Tổng hợp doanh thu
+  siêu thị* (2), *Top 5 MART* (4), *Top 5 MINIMART* (4), *Báo cáo chung*
+  (1: Bán buôn chi tiết theo khách hàng).
+- **Vận hành** (12) → *Tồn kho* (4), *Phủ hàng Core* (2), *Doanh thu MTD*
+  (2), *Báo cáo chung* (4: Kế hoạch nhập hàng, Thu hồi Voucher, Top 200
+  sale, DIO theo ngành hàng).
+- **MKT** (6) giữ PHẲNG (không nhóm con — đủ ngắn).
+
+**Trang "Biểu mẫu" (Hệ thống → Biểu mẫu)** — 2 thay đổi, đúng yêu cầu
+"chuyển báo cáo giữa các nhóm":
+1. Form Sửa/Tạo báo cáo thêm ô **"Nhóm con"** (tuỳ chọn, lọc theo đúng
+   "Trang báo cáo" đang chọn) — đổi "Trang báo cáo" và/hoặc "Nhóm con" rồi
+   bấm Lưu là CHUYỂN báo cáo đó sang nhóm/nhóm con khác ngay (tính năng
+   này thực ra đã có sẵn ở "Trang báo cáo" từ trước, nay mở rộng thêm
+   "Nhóm con").
+2. Tab mới **"Nhóm con báo cáo"** — tự tạo/đổi tên/sắp thứ tự/xoá nhóm
+   con (xoá KHÔNG xoá báo cáo bên trong, chỉ đưa báo cáo về lại trạng
+   thái "lẻ").
+
+**Schema mới**: bảng `app.ReportCatalogSubGroups` + cột
+`app.ReportCatalog.SubGroupId` (nullable, `ON DELETE SET NULL`) — xem
+`rp-db/schema.sql`.
+
+**SỬA LỖI BẢO MẬT THẬT (phát hiện qua 2 vòng review độc lập, SỬA TRƯỚC KHI
+MERGE)**:
+1. `GET /api/reports` (không còn lọc theo `menuCode` từ client) và
+   `requireReportAccess()` (dùng chung cho `/run`/`/export`/...) TRƯỚC ĐÂY
+   chỉ kiểm tra `app.RoleReportAccess`, KHÔNG BAO GIỜ kiểm tra
+   `app.RoleMenuAccess` — lỗ hổng NÀY ĐÃ CÓ TỪ TRƯỚC (route cũ cũng không
+   kiểm tra), chỉ vô hại vì giao diện CŨ tự giới hạn `menuCode` gửi lên
+   theo đúng quyền. Thêm lớp kiểm tra `menuCodes` vào CẢ 2 route này —
+   thu hồi quyền vào 1 nhóm giờ chặn ĐÚNG cả link/URL cũ, không chỉ ẩn
+   khỏi danh sách.
+2. Sửa ngay theo đó — báo cáo gán RIÊNG cho 1 người qua
+   `app.UserReportAccess` (bản 8.48) được thiết kế hoạt động ĐỘC LẬP với
+   `RoleMenuAccess` — thêm `context.userReportIds` (tách riêng khỏi
+   `context.reportIds`) để lớp kiểm tra mới ở trên KHÔNG làm "chết" tính
+   năng gán quyền riêng từng người đã triển khai từ bản 8.48.
+
+**CẦN CHẠY SCRIPT 1 LẦN SAU KHI DEPLOY** (xem hướng dẫn triển khai) —
+`node rp-server/scripts/seedReportCatalogSubGroups.js` để tạo nhóm con +
+gán báo cáo hiện có — KHÔNG chạy thì cây vẫn hoạt động bình thường, chỉ
+là CHƯA có nhóm con nào (mọi báo cáo hiện thẳng dưới nhóm lớn như trước).
+
 ## 13.1 — Thêm script bảo trì index định kỳ cho Data Warehouse (`deploy/bao-tri-index-data-warehouse.sql`)
 
 **Theo yêu cầu người dùng** ("đánh index toàn bộ cho mình cái script mà

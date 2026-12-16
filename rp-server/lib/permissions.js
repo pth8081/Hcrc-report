@@ -118,10 +118,24 @@ async function loadContext(userId) {
   // thấy hết mọi thứ, union vào đây vô nghĩa, tốn 2 lượt truy vấn không cần
   // thiết mỗi lần đăng nhập admin). Xem app.UserReportAccess/
   // app.UserDashboardGroupAccess ở rp-db/schema.sql.
+  //
+  // userReportIds (bản 13.3, SỬA LỖI THẬT phát hiện qua review độc lập) —
+  // TÁCH RIÊNG khỏi reportIds (không chỉ union vào đó) — báo cáo gán RIÊNG
+  // cho 1 người qua app.UserReportAccess đã được THIẾT KẾ CHỦ Ý để hoạt
+  // động ĐỘC LẬP với RoleMenuAccess (bản 8.48 — admin gán thẳng 1 báo cáo
+  // cho 1 người KHÔNG CẦN vai trò của người đó có quyền vào cả nhóm chứa
+  // báo cáo đó). routes/reports.js dùng tập này để BỎ QUA lớp kiểm tra
+  // menuCodes (thêm ở bản 13.3 cho cây menu) ĐÚNG với những báo cáo đến từ
+  // UserReportAccess — không áp dụng "phải có quyền vào cả nhóm" cho
+  // trường hợp gán riêng từng người này.
+  const userReportIds = new Set();
   if (!isSystemRole) {
     const userReportResult = await pool.request().input('id', sql.Int, userId)
       .query('SELECT ReportId FROM app.UserReportAccess WHERE UserId = @id');
-    for (const r of userReportResult.recordset) reportIds.add(r.ReportId);
+    for (const r of userReportResult.recordset) {
+      reportIds.add(r.ReportId);
+      userReportIds.add(r.ReportId);
+    }
 
     const userDgaResult = await pool.request().input('id', sql.Int, userId)
       .query('SELECT DashboardId, GroupKey, CanView, CanExport FROM app.UserDashboardGroupAccess WHERE UserId = @id');
@@ -188,6 +202,7 @@ async function loadContext(userId) {
     canManageUserAccounts,
     menuCodes,
     reportIds,
+    userReportIds,
     domains,
     dashboardGroupAccess,
     storeScope

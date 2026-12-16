@@ -651,6 +651,41 @@ ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
     CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang', 'top200Sale'));
 GO
 
+-- app.ReportCatalogSubGroups (bản 13.2, theo yêu cầu người dùng — trang
+-- "Báo cáo" chuyển từ Tab + dropdown phẳng sang menu CÂY, 3 nhóm "Kinh
+-- doanh"/"Vận hành"/"Mua hàng" đã có TỚI 23 báo cáo/nhóm, cần thêm 1 lớp
+-- "nhóm con" để đỡ cuộn dài) — BẢNG RIÊNG, KHÔNG tái dùng
+-- app.MenuItems.ParentId (bảng đó còn phục vụ điều hướng CHUNG của cả hệ
+-- thống + app.RoleMenuAccess, trộn thêm 1 tầng "nhóm con báo cáo" vào đó
+-- rủi ro ảnh hưởng ngoài ý muốn tới menu/phân quyền các trang KHÁC ngoài
+-- báo cáo). 1 nhóm con LUÔN thuộc ĐÚNG 1 nhóm lớn (MenuItemId) — không di
+-- chuyển báo cáo RA KHỎI nhóm lớn của chính nhóm con đó (muốn đổi nhóm
+-- lớn thì đổi thẳng ReportCatalog.MenuItemId, xem cột SubGroupId dưới).
+-- Nhóm nào ít báo cáo (vd "Báo cáo MKT") không cần nhóm con — báo cáo cứ
+-- để SubGroupId = NULL, hiện thẳng dưới nhóm lớn như trước đây.
+IF OBJECT_ID('app.ReportCatalogSubGroups', 'U') IS NULL
+BEGIN
+    CREATE TABLE app.ReportCatalogSubGroups (
+        Id         INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        MenuItemId INT           NOT NULL REFERENCES app.MenuItems(Id),
+        Label      NVARCHAR(150) NOT NULL,
+        SortOrder  INT           NOT NULL DEFAULT 0,
+        CONSTRAINT UX_ReportCatalogSubGroups_Menu_Label UNIQUE (MenuItemId, Label)
+    );
+END
+GO
+
+-- ON DELETE SET NULL (không phải CASCADE/chặn xoá) — xoá 1 nhóm con KHÔNG
+-- xoá báo cáo bên trong, chỉ đưa báo cáo đó về lại trạng thái "lẻ" (hiện
+-- thẳng dưới nhóm lớn, giống trước khi có nhóm con) — an toàn, không mất
+-- dữ liệu báo cáo dù admin lỡ xoá nhầm nhóm con.
+IF COL_LENGTH('app.ReportCatalog', 'SubGroupId') IS NULL
+BEGIN
+    ALTER TABLE app.ReportCatalog ADD SubGroupId INT NULL
+        REFERENCES app.ReportCatalogSubGroups(Id) ON DELETE SET NULL;
+END
+GO
+
 IF OBJECT_ID('app.RoleReportAccess', 'U') IS NULL
 BEGIN
     CREATE TABLE app.RoleReportAccess (

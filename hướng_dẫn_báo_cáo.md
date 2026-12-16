@@ -1077,9 +1077,10 @@ bar/line/pie ở trang Báo cáo (`/reports`) — KHÔNG áp dụng cho:
 
 Trang `/reports` VẪN LÀ TRANG CŨ (không mở tab/route mới) — chỉ tự chuyển
 báo cáo đang chọn + tự điền bộ lọc + tự chạy ngay (không cần bấm "Lọc" lại
-lần nữa). Muốn quay lại báo cáo trước, chọn lại từ ô "Chọn báo cáo" hoặc
-đổi tab như bình thường — bộ lọc đã áp SẴN vẫn sửa được tiếp qua form lọc
-phía trên như mọi báo cáo khác.
+lần nữa), cây menu bên trái (xem mục trang "Báo cáo" ở phần đầu tài liệu
+này) tự mở đúng nhóm/nhóm con chứa báo cáo đích. Muốn quay lại báo cáo
+trước, bấm lại tên báo cáo đó trên cây như bình thường — bộ lọc đã áp SẴN
+vẫn sửa được tiếp qua form lọc phía trên như mọi báo cáo khác.
 
 ---
 

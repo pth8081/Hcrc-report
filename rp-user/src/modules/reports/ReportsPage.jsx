@@ -1,18 +1,30 @@
 // modules/reports/ReportsPage.jsx — MỘT trang "Báo cáo" duy nhất, thay 3
 // trang riêng (kinh doanh/vận hành/Mua hàng) trước đây — gộp điều hướng cho
 // gọn nhưng KHÔNG đổi phân quyền: nhóm nghiệp vụ vẫn đọc từ đúng
-// app.MenuItems (mã bắt đầu "reports-") + me.menu đã lọc quyền sẵn ở server
-// (GET /api/me — xem lib/permissions.js), báo cáo trong từng nhóm vẫn lọc
-// riêng theo app.RoleReportAccess (GET /api/reports?menuCode=...). Vẽ thành
-// TAB bên trong 1 trang thay vì 3 route/3 mục sidebar riêng.
+// app.MenuItems, báo cáo trong từng nhóm vẫn lọc riêng theo
+// app.RoleReportAccess (GET /api/reports — xem lib/permissions.js).
+//
+// Bản 13.3 (SỬA LỖI/THIẾT KẾ LẠI THEO YÊU CẦU NGƯỜI DÙNG — "chọn qua lại
+// báo cáo đợi một lúc mới chọn được báo cáo bên trong, thiết kế kiểu này
+// người dùng có thể tưởng bị mất/treo") — bỏ hẳn Tab (4 nhóm lớn) + ô
+// dropdown "Chọn báo cáo" 2 bước, thay bằng CÂY menu 1 bước (sidebar bên
+// trái trên desktop, menu kéo ra qua Modal trên di động) — Nhóm lớn → Nhóm
+// con (nếu có, xem app.ReportCatalogSubGroups) → Báo cáo, bấm THẲNG tên báo
+// cáo là mở luôn. Tải TOÀN BỘ danh mục báo cáo NGƯỜI DÙNG ĐƯỢC PHÉP XEM
+// đúng 1 LẦN (GET /api/reports không kèm menuCode — server đã lọc quyền sẵn,
+// xem routes/reports.js:loadCatalogRowsUncached) rồi tự dựng cây ở trình
+// duyệt — khác hẳn kiến trúc CŨ (tải riêng từng tab + cache/prefetch phức
+// tạp để che giấu độ trễ chuyển tab) nên bỏ luôn toàn bộ máy cache/prefetch
+// cũ (reportsCacheRef/prefetchInFlightRef/activeCode) — không còn "chuyển
+// tab" nào để mà chậm/giật nữa.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, downloadFile } from '../../lib/api';
-import { useAuth } from '../../lib/AuthContext';
 import FilterForm from '../../components/FilterForm';
 import ReportBody from '../../components/ReportBody';
 import ReportSummaryCards from '../../components/ReportSummaryCards';
 import SearchableSelect from '../../components/SearchableSelect';
+import Modal from '../../components/Modal';
 import { filterColumns, filterGroups } from '../../lib/reportGroupColors';
 import { resolveQuickDatePreset } from '../../lib/dateRange';
 import { useElapsedSeconds, formatElapsedSuffix } from '../../lib/useElapsedSeconds';
@@ -54,14 +66,13 @@ const MONTHLY_EXPORT_REPORT_IDS = ['bc-doanh-thu-tong-hop-hcrc', 'bc-doanh-thu-t
 const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post', 'bc-top-200-sale'];
 
 export default function ReportsPage() {
-  const { me } = useAuth();
-  const groups = useMemo(
-    () => (me?.menu || []).filter(m => m.code.startsWith('reports-')),
-    [me]
-  );
-
-  const [activeCode, setActiveCode] = useState('');
-  const [reports, setReports] = useState([]);
+  // allReports — TOÀN BỘ danh mục báo cáo người dùng được phép xem (đã lọc
+  // quyền ở server), tải 1 LẦN DUY NHẤT (xem effect ngay dưới) — thay cho
+  // kiến trúc CŨ tải riêng từng nhóm + cache theo tab. Mỗi dòng mang kèm
+  // MenuCode/MenuLabel/MenuSortOrder (nhóm lớn) và SubGroupId/SubGroupLabel/
+  // SubGroupSortOrder (nhóm con, có thể rỗng) — xem routes/reports.js.
+  const [allReports, setAllReports] = useState([]);
+  const [reportsLoading, setReportsLoading] = useState(true);
   const [selectedId, setSelectedId] = useState('');
   const [definition, setDefinition] = useState(null);
   // definitionLoading (SỬA LỖI THẬT theo báo cáo người dùng — "chuyển báo
@@ -135,116 +146,111 @@ export default function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const pendingDrillFiltersRef = useRef(null);
   const autoRunRef = useRef(false);
-  // reportsCacheRef (SỬA LỖI THẬT theo báo cáo người dùng 15/12/2026 —
-  // "chọn qua lại báo cáo đợi một lúc mới chọn được báo cáo bên trong, thiết
-  // kế kiểu này người dùng có thể tưởng bị mất/treo") — cache danh sách báo
-  // cáo ĐÃ TẢI của từng tab (menuCode), SỐNG theo đúng vòng đời component
-  // này (mất khi rời trang /reports, không lưu lâu dài — menu/quyền hiếm khi
-  // đổi giữa chừng 1 phiên xem). Chỉ lưu kết quả ĐÃ XONG (mảng), KHÔNG lưu
-  // Promise đang chạy — effect [activeCode] bên dưới đọc cache này trước,
-  // chỉ gọi lại API khi tab đó CHƯA từng tải (lần đầu mở trang, hoặc tải
-  // ngầm ở effect [groups, activeCode] dưới đây chưa kịp xong/bị lỗi).
-  const reportsCacheRef = useRef({});
-  // prefetchInFlightRef — SỬA LỖI (phát hiện qua review độc lập) — thiếu cờ
-  // này thì effect [groups, activeCode] bên dưới bắn TRÙNG nhiều lượt gọi
-  // cùng 1 menuCode: effect chạy lại mỗi lần đổi tab, và điều kiện bỏ qua
-  // DUY NHẤT dựa vào reportsCacheRef (chỉ có SAU KHI request xong) — đổi tab
-  // nhanh qua lại giữa các tab CHƯA từng mở (trước khi request ĐẦU TIÊN của
-  // chúng kịp về) khiến mỗi tab bị gọi lại nhiều lần. Đánh dấu NGAY lúc BẮT
-  // ĐẦU gọi (không đợi xong), xoá đánh dấu khi xong/lỗi.
-  const prefetchInFlightRef = useRef(new Set());
 
-  // Vào trang lần đầu (hoặc quyền vừa đổi) -> tự chọn tab ĐẦU TIÊN còn hợp lệ.
+  // Tải TOÀN BỘ danh mục báo cáo được phép xem — 1 LẦN lúc vào trang (xem
+  // chú thích đầu file, bản 13.3). KHÔNG set lại selectedId/definition/result
+  // ở đây — chọn báo cáo nào là việc của cây menu (onSelect gọi thẳng
+  // setSelectedId), effect [selectedId] bên dưới (GIỮ NGUYÊN từ trước) tự lo
+  // xoá sạch definition/result/filterValues cũ mỗi lần đổi báo cáo.
   useEffect(() => {
-    if (groups.length && !groups.some(g => g.code === activeCode)) {
-      setActiveCode(groups[0].code);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups]);
-
-  // Tải NGẦM danh sách báo cáo của các tab CHƯA mở (mirror reportsCacheRef
-  // ở khai báo ref phía trên) — tab ĐANG MỞ (activeCode) do effect
-  // [activeCode] bên dưới tự lo, bỏ qua ở đây để không gọi API trùng 2 lần
-  // cho cùng 1 tab. Chạy ngầm, KHÔNG set loading/error gì (lỗi tải ngầm thì
-  // bỏ qua — effect [activeCode] sẽ tự gọi lại và báo lỗi RÕ RÀNG đúng lúc
-  // người dùng thực sự mở tab đó, không hiện lỗi cho tab họ chưa xem tới).
-  useEffect(() => {
-    groups.forEach(g => {
-      if (g.code === activeCode || reportsCacheRef.current[g.code] || prefetchInFlightRef.current.has(g.code)) return;
-      prefetchInFlightRef.current.add(g.code);
-      api.get(`/reports?menuCode=${encodeURIComponent(g.code)}`)
-        .then(data => { reportsCacheRef.current[g.code] = data; })
-        .catch(() => { /* bỏ qua lỗi tải ngầm, xem chú thích trên */ })
-        .finally(() => { prefetchInFlightRef.current.delete(g.code); });
-    });
-  }, [groups, activeCode]);
-
-  // SỬA LỖI (bản 9.93, theo báo cáo người dùng — "chuyển tab chậm, chọn Mua
-  // hàng lại ra Vận hành, chọn Vận hành lại ra Doanh thu" — mạng di động
-  // chập chờn làm lộ rõ): race condition — chuyển tab NHANH (bấm tab B
-  // ngay sau khi vừa bấm tab A) khi lượt gọi API của tab A CHƯA VỀ kịp,
-  // 2 lượt gọi `GET /reports?menuCode=...` cùng chạy song song, không có
-  // gì đảm bảo trả về ĐÚNG THỨ TỰ — nếu lượt của tab A (đã rời khỏi) về
-  // SAU lượt của tab B (đang xem), `setReports` ghi đè danh sách báo cáo
-  // của tab B bằng danh sách của tab A đã cũ, dù `activeCode` đã đúng là B
-  // từ lâu — đúng hiện tượng "đi sau 1 bước" người dùng mô tả. `cancelled`
-  // (đóng theo ĐÚNG lượt effect đang chạy, qua cleanup function) chặn
-  // response TRỄ ghi đè state của tab đã rời đi.
-  useEffect(() => {
-    if (!activeCode) return;
     let cancelled = false;
-    // setError('') (bản 11.36, theo báo cáo người dùng — "Failed to fetch"
-    // hiện ở ĐẦU trang dù báo cáo bên dưới vẫn chọn/chạy được bình thường)
-    // — TRƯỚC ĐÂY lỗi của 1 lượt gọi API bị lỗi (vd mạng di động chập chờn
-    // lúc mới mở app) KHÔNG BAO GIỜ được xoá, dù các lượt gọi SAU đó (đổi
-    // tab, chọn báo cáo khác) đã thành công — banner lỗi "dính" mãi trên
-    // màn hình, khiến người dùng tưởng NHẦM báo cáo đang xem bị lỗi dù
-    // thực ra chỉ là lỗi CŨ của 1 hành động trước đó đã qua.
     setError('');
-    // reportsCacheRef (SỬA LỖI THẬT theo báo cáo người dùng 15/12/2026 —
-    // "chọn qua lại báo cáo đợi một lúc mới chọn được báo cáo bên trong")
-    // — đã có sẵn kết quả (tab này đã mở trước đó trong phiên xem, hoặc đã
-    // tải ngầm xong ở effect [groups, activeCode] phía trên) -> hiện NGAY,
-    // KHÔNG qua trạng thái rỗng/giật, KHÔNG gọi lại API. Chỉ khi CHƯA có
-    // cache (lần đầu mở trang, hoặc tab này rơi đúng lúc đang tải ngầm
-    // CHƯA xong) mới làm đúng như cũ: xoá rỗng rồi gọi API — xem chú thích
-    // gốc "bấm tab Mua hàng mà ô Chọn báo cáo vẫn hiện DANH SÁCH của tab
-    // MKT trước đó" (SỬA LỖI THẬT) ngay dưới đây vẫn áp dụng cho nhánh này.
-    const cachedReports = reportsCacheRef.current[activeCode];
-    if (cachedReports) {
-      setReports(cachedReports);
-    } else {
-      setReports([]);
-      api.get(`/reports?menuCode=${encodeURIComponent(activeCode)}`)
-        .then(data => {
-          reportsCacheRef.current[activeCode] = data;
-          if (!cancelled) setReports(data);
-        })
-        .catch(err => { if (!cancelled) setError(err.message); });
-    }
-    setSelectedId('');
-    setDefinition(null);
-    setResult(null);
-    setVisibleColumnKeys([]);
-    // setDefinitionLoading(false) (SỬA LỖI THẬT phát hiện qua review độc
-    // lập) — đổi tab trong lúc lượt gọi `/reports/:id` của báo cáo đang
-    // chọn CHƯA VỀ kịp: effect [selectedId] bị dọn (cleanup, vì selectedId
-    // vừa đổi về '' ở trên) đặt `cancelled = true` cho lượt gọi đó, khiến
-    // `.finally(() => { if (!cancelled) setDefinitionLoading(false); })`
-    // KHÔNG BAO GIỜ chạy nữa (đã bị chặn đúng ý, tránh ghi đè state của
-    // tab MỚI) — nhưng cũng không còn chỗ nào khác đặt lại `false`, để
-    // "Đang tải báo cáo..." dính mãi trên màn hình dù không còn gì đang
-    // tải. Đặt lại THẲNG ở đây, cùng lúc với các state khác đang reset.
-    setDefinitionLoading(false);
+    setReportsLoading(true);
+    api.get('/reports')
+      .then(data => { if (!cancelled) setAllReports(data); })
+      .catch(err => { if (!cancelled) setError(err.message); })
+      .finally(() => { if (!cancelled) setReportsLoading(false); });
     return () => { cancelled = true; };
-  }, [activeCode]);
+  }, []);
 
-  // Drill-through đến (URL có ?reportId=...) — CHỌN THẲNG báo cáo đích, BỎ
-  // QUA yêu cầu phải nằm trong danh sách `reports` của tab đang mở (báo cáo
-  // đích có thể thuộc nhóm nghiệp vụ khác) — dropdown bên dưới tự thêm 1 lựa
-  // chọn tạm cho trường hợp này. Chỉ tác dụng khi component ĐANG MỞ SẴN (bấm
-  // 1 biểu đồ trong khi đang xem /reports) — activeCode lúc đó đã ổn định
-  // nên effect ở trên không chạy lại, không có tranh chấp reset selectedId.
+  // Dựng cây Nhóm lớn (MenuCode) → Nhóm con (SubGroupId, có thể không có) →
+  // Báo cáo — từ danh sách phẳng allReports (đã ORDER BY Title sẵn ở server,
+  // xem routes/reports.js nên không cần sắp lại thứ tự báo cáo trong mỗi
+  // nhánh). Nhóm/nhóm con nào không còn báo cáo nào (hết quyền) tự biến mất
+  // khỏi cây — không cần danh sách "4 nhóm cố định" riêng nữa.
+  const tree = useMemo(() => {
+    const groupMap = new Map();
+    for (const r of allReports) {
+      let g = groupMap.get(r.MenuCode);
+      if (!g) {
+        g = { code: r.MenuCode, label: r.MenuLabel, sortOrder: r.MenuSortOrder, subGroupMap: new Map(), loose: [] };
+        groupMap.set(r.MenuCode, g);
+      }
+      if (r.SubGroupId) {
+        let sg = g.subGroupMap.get(r.SubGroupId);
+        if (!sg) {
+          sg = { id: r.SubGroupId, label: r.SubGroupLabel, sortOrder: r.SubGroupSortOrder, reports: [] };
+          g.subGroupMap.set(r.SubGroupId, sg);
+        }
+        sg.reports.push(r);
+      } else {
+        g.loose.push(r);
+      }
+    }
+    return [...groupMap.values()]
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map(g => ({
+        ...g,
+        subGroups: [...g.subGroupMap.values()].sort((a, b) => a.sortOrder - b.sortOrder)
+      }));
+  }, [allReports]);
+
+  // openGroupCodes/openSubGroupIds — nhóm/nhóm con nào đang mở rộng trên cây
+  // (độc lập nhau, mở nhiều nhóm cùng lúc được, không tự đóng nhóm khác).
+  const [openGroupCodes, setOpenGroupCodes] = useState(() => new Set());
+  const [openSubGroupIds, setOpenSubGroupIds] = useState(() => new Set());
+  // Vào trang lần đầu (tree vừa có dữ liệu) -> tự mở nhóm ĐẦU TIÊN cho đỡ
+  // trống trơn — CHỈ 1 lần (initializedRef), không ép mở lại nếu người dùng
+  // đã tự đóng nhóm đó sau đó.
+  const treeInitializedRef = useRef(false);
+  useEffect(() => {
+    if (treeInitializedRef.current || !tree.length) return;
+    treeInitializedRef.current = true;
+    setOpenGroupCodes(new Set([tree[0].code]));
+  }, [tree]);
+
+  function toggleGroup(code) {
+    setOpenGroupCodes(prev => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code); else next.add(code);
+      return next;
+    });
+  }
+  function toggleSubGroup(id) {
+    setOpenSubGroupIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  // mobileTreeOpen — cây menu hiện qua Modal (Portal, xem CLAUDE.md quy ước
+  // modal) trên di động thay vì sidebar cố định (không đủ chỗ ngang) — xem
+  // nút "📂 Chọn báo cáo" và khối .reports-tree-sidebar trong JSX bên dưới.
+  const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
+  function selectReport(reportId) {
+    setSelectedId(reportId);
+    setMobileTreeOpen(false);
+  }
+  // Mở sẵn đúng nhóm/nhóm con chứa báo cáo đang chọn (vd tới từ drill-through
+  // hoặc link ngoài) — CỘNG THÊM vào openGroupCodes/openSubGroupIds hiện có,
+  // không thay thế (không tự đóng các nhóm người dùng đã mở trước đó).
+  useEffect(() => {
+    if (!selectedId || !tree.length) return;
+    for (const g of tree) {
+      const inLoose = g.loose.some(r => r.ReportId === selectedId);
+      const subGroup = g.subGroups.find(sg => sg.reports.some(r => r.ReportId === selectedId));
+      if (inLoose || subGroup) {
+        setOpenGroupCodes(prev => (prev.has(g.code) ? prev : new Set(prev).add(g.code)));
+        if (subGroup) setOpenSubGroupIds(prev => (prev.has(subGroup.id) ? prev : new Set(prev).add(subGroup.id)));
+        break;
+      }
+    }
+  }, [selectedId, tree]);
+
+  // Drill-through đến (URL có ?reportId=...) — CHỌN THẲNG báo cáo đích, dù
+  // báo cáo đó thuộc nhóm/nhóm con nào (effect [selectedId, tree] ở trên tự
+  // mở đúng nhánh cây chứa nó) — không còn phụ thuộc "tab đang mở" nữa.
   useEffect(() => {
     const drillReportId = searchParams.get('reportId');
     if (!drillReportId) return;
@@ -258,16 +264,18 @@ export default function ReportsPage() {
 
   useEffect(() => {
     if (!selectedId) return;
-    // cancelled (SỬA LỖI THẬT phát hiện qua review độc lập — mirror ĐÚNG
-    // lý do `cancelled` đã dùng ở effect [activeCode] phía trên, bản 9.93:
-    // chọn NHANH báo cáo A rồi B khi lượt gọi `/reports/:id` của A CHƯA VỀ
-    // kịp — nếu A về SAU B, `setDefinition` của A ghi đè đúng ngay cả khi
-    // dropdown đang hiện B đã chọn đúng) — thiếu guard này trước đây dù
-    // effect [activeCode] bên cạnh đã có sẵn mẫu đúng.
+    // cancelled (SỬA LỖI THẬT phát hiện qua review độc lập) — chọn NHANH báo
+    // cáo A rồi B khi lượt gọi `/reports/:id` của A CHƯA VỀ kịp — nếu A về
+    // SAU B, `setDefinition` của A ghi đè đúng ngay cả khi cây đang hiện B
+    // đã chọn đúng.
     let cancelled = false;
     const drillFilters = pendingDrillFiltersRef.current;
     pendingDrillFiltersRef.current = null;
-    setError(''); // xem chú thích setError('') ở effect [activeCode] phía trên — cùng lỗi, áp dụng y hệt cho lượt chọn báo cáo.
+    // setError('') (bản 11.36, theo báo cáo người dùng — "Failed to fetch"
+    // hiện ở ĐẦU trang dù báo cáo bên dưới vẫn chọn/chạy được bình thường) —
+    // TRƯỚC ĐÂY lỗi của 1 lượt gọi API bị lỗi KHÔNG BAO GIỜ được xoá, dù các
+    // lượt gọi SAU đó (chọn báo cáo khác) đã thành công.
+    setError('');
     setFilterValues(drillFilters || {});
     setResult(null);
     setShowTable(false);
@@ -438,12 +446,77 @@ export default function ReportsPage() {
     return { ...result, columns, columnGroups };
   }, [result, visibleColumnKeys]);
 
-  if (!groups.length) {
+  // SỬA LỖI THẬT (phát hiện qua review độc lập) — rỗng do LỖI tải danh mục
+  // (mạng/server lỗi) KHÁC hẳn rỗng do THẬT SỰ không có quyền — trước đây 2
+  // trường hợp hiện CHUNG 1 thông báo "chưa được cấp quyền", khiến người
+  // dùng/hỗ trợ kỹ thuật hiểu NHẦM là lỗi phân quyền dù chỉ là lỗi tạm thời.
+  // `error` (đặt ở effect tải allReports phía trên) ưu tiên hiện trước.
+  if (!reportsLoading && !tree.length) {
     return (
       <div className="page page--wide">
         <h1>Báo cáo</h1>
-        <p className="empty-message">Bạn chưa được cấp quyền xem nhóm báo cáo nào.</p>
+        {error ? <p className="form-error">{error}</p> : <p className="empty-message">Bạn chưa được cấp quyền xem báo cáo nào.</p>}
       </div>
+    );
+  }
+
+  // renderTree — DÙNG CHUNG cho sidebar cố định (desktop) VÀ Modal kéo ra
+  // (di động, xem JSX bên dưới) — cùng 1 cây, chỉ khác NƠI render, tránh 2
+  // bản sao JSX dễ lệch nhau khi sửa sau này.
+  function renderTree() {
+    return (
+      <nav className="reports-tree" aria-label="Nhóm báo cáo">
+        {tree.map(g => {
+          const groupOpen = openGroupCodes.has(g.code);
+          return (
+            <div key={g.code} className={`reports-tree-group${groupOpen ? ' open' : ''}`}>
+              <button type="button" className="reports-tree-group-head" onClick={() => toggleGroup(g.code)} aria-expanded={groupOpen}>
+                <span className="reports-tree-chev">▶</span>
+                <span className="reports-tree-label">{g.label}</span>
+                <span className="reports-tree-count">{g.loose.length + g.subGroups.reduce((n, sg) => n + sg.reports.length, 0)}</span>
+              </button>
+              {groupOpen && (
+                <div className="reports-tree-children">
+                  {g.subGroups.map(sg => {
+                    const subOpen = openSubGroupIds.has(sg.id);
+                    return (
+                      <div key={sg.id} className={`reports-tree-subgroup${subOpen ? ' open' : ''}`}>
+                        <button type="button" className="reports-tree-subgroup-head" onClick={() => toggleSubGroup(sg.id)} aria-expanded={subOpen}>
+                          <span className="reports-tree-chev">▶</span>
+                          <span className="reports-tree-label">{sg.label}</span>
+                          <span className="reports-tree-count">{sg.reports.length}</span>
+                        </button>
+                        {subOpen && (
+                          <div className="reports-tree-subreports">
+                            {sg.reports.map(r => (
+                              <button
+                                key={r.ReportId} type="button"
+                                className={`reports-tree-report${r.ReportId === selectedId ? ' active' : ''}`}
+                                onClick={() => selectReport(r.ReportId)}
+                              >
+                                {r.Title}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {g.loose.map(r => (
+                    <button
+                      key={r.ReportId} type="button"
+                      className={`reports-tree-report reports-tree-report--loose${r.ReportId === selectedId ? ' active' : ''}`}
+                      onClick={() => selectReport(r.ReportId)}
+                    >
+                      {r.Title}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </nav>
     );
   }
 
@@ -452,34 +525,41 @@ export default function ReportsPage() {
       <h1>Báo cáo</h1>
       {error && <p className="form-error">{error}</p>}
 
-      <div className="tabs">
-        {groups.map(g => (
-          <button key={g.code} type="button" className={g.code === activeCode ? 'active' : ''} onClick={() => setActiveCode(g.code)}>
-            {g.label}
+      {reportsLoading && !allReports.length ? (
+        <p>Đang tải danh mục báo cáo...</p>
+      ) : (
+        <div className="reports-layout">
+          <aside className="reports-tree-sidebar">
+            {renderTree()}
+          </aside>
+
+          {/* Nút kéo menu ra (bản 13.3) — CHỈ hiện trên di động (ẩn qua CSS
+              ở màn hình rộng, xem styles.css) — .reports-tree-sidebar ở trên
+              cũng tự ẩn trên di động, không hiện trùng 2 nơi cùng lúc. */}
+          <button type="button" className="reports-tree-mobile-trigger" onClick={() => setMobileTreeOpen(true)}>
+            📂 {definition ? (displayResult?.displayTitle || definition.title) : 'Chọn báo cáo'}
           </button>
-        ))}
-      </div>
-
-      <label className="report-picker">
-        <span>Chọn báo cáo</span>
-        <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
-          <option value="">— Chọn —</option>
-          {reports.map(r => <option key={r.ReportId} value={r.ReportId}>{r.Title}</option>)}
-          {/* Đến từ drill-through, báo cáo đích thuộc nhóm nghiệp vụ KHÁC tab
-              đang mở -> không nằm trong `reports` (đã lọc theo activeCode) —
-              thêm 1 lựa chọn tạm để dropdown không hiện trống dù nội dung
-              bên dưới đã đúng báo cáo đích. */}
-          {selectedId && definition && !reports.some(r => r.ReportId === selectedId) && (
-            <option value={selectedId}>{definition.title} (từ báo cáo khác)</option>
+          {mobileTreeOpen && (
+            <Modal>
+              <div className="modal-body reports-tree-modal-body">
+                <h3>Chọn báo cáo</h3>
+                {renderTree()}
+                <div className="modal-actions">
+                  <button type="button" onClick={() => setMobileTreeOpen(false)}>Đóng</button>
+                </div>
+              </div>
+            </Modal>
           )}
-        </select>
-      </label>
 
-      {definitionLoading && <p>Đang tải báo cáo...</p>}
+          <div className="reports-content">
+            {!selectedId && !definitionLoading && (
+              <p className="hint">Chọn 1 báo cáo ở menu bên trái để bắt đầu.</p>
+            )}
+            {definitionLoading && <p>Đang tải báo cáo...</p>}
 
-      {definition && (
-        <>
-          {/* Tiêu đề + khoảng ngày đang xem (bản 11.35, theo yêu cầu người
+            {definition && (
+              <>
+                {/* Tiêu đề + khoảng ngày đang xem (bản 11.35, theo yêu cầu người
               dùng — "MKT report cần tiêu đề rõ"/"Weekly post cần thể hiện
               thời gian ngày nào đến ngày nào..."). displayTitle (vd "BRG
               Weekly Post — <tên chiến dịch>") CHỈ có ở vài báo cáo (BRG
@@ -624,7 +704,10 @@ export default function ReportsPage() {
             </>
           )}
           {loading && <p>Đang tải...</p>}
-        </>
+              </>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

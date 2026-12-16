@@ -120,9 +120,18 @@ function invalidateCatalogListCache() {
 async function loadCatalogRowsUncached(menuCode, domain) {
   const rpPool = await getPool('RP');
   const request = rpPool.request();
+  // MenuCode/MenuLabel/MenuSortOrder + SubGroupId/SubGroupLabel/
+  // SubGroupSortOrder (bản 13.2) — ReportsPage.jsx (rp-user) dùng để tự vẽ
+  // cây Nhóm lớn → Nhóm con → Báo cáo (xem rp-db/schema.sql:
+  // app.ReportCatalogSubGroups) — LEFT JOIN vì không phải báo cáo nào cũng
+  // có nhóm con (SubGroupId NULL = hiện thẳng dưới nhóm lớn).
   let query = `
-    SELECT c.ReportId, c.Title, c.Domain
-    FROM app.ReportCatalog c JOIN app.MenuItems m ON c.MenuItemId = m.Id
+    SELECT c.ReportId, c.Title, c.Domain,
+           m.Code AS MenuCode, m.Label AS MenuLabel, m.SortOrder AS MenuSortOrder,
+           c.SubGroupId, sg.Label AS SubGroupLabel, sg.SortOrder AS SubGroupSortOrder
+    FROM app.ReportCatalog c
+    JOIN app.MenuItems m ON c.MenuItemId = m.Id
+    LEFT JOIN app.ReportCatalogSubGroups sg ON sg.Id = c.SubGroupId
     WHERE c.IsActive = 1
   `;
   if (menuCode) {
@@ -157,6 +166,37 @@ async function requireReportAccess(req, res, reportId) {
     res.status(403).json({ error: 'Bạn không có quyền xem báo cáo này' });
     return null;
   }
+  // SỬA LỖI THẬT (bản 13.3, phát hiện qua review độc lập — mirror ĐÚNG lớp
+  // kiểm tra vừa thêm ở GET /reports) — TRƯỚC ĐÂY route này (dùng chung cho
+  // GET /:reportId, /run, /export, /export-month, /export-sheets) CHỈ kiểm
+  // tra context.reportIds (app.RoleReportAccess), bỏ qua hẳn context.menuCodes
+  // (app.RoleMenuAccess) — 1 vai trò bị THU HỒI quyền vào nhóm chứa báo cáo
+  // đó (nhưng còn sót RoleReportAccess riêng báo cáo) đã biến mất khỏi cây
+  // menu (xem GET / ở dưới) nhưng VẪN xem/chạy/xuất được thẳng qua URL/link
+  // cũ nếu thiếu lớp kiểm tra này. loadCatalogRows() không tham số dùng
+  // CHUNG cache 60s với GET / (cacheKey '|') — không tốn thêm truy vấn mới.
+  //
+  // !context.userReportIds.has(reportId) — SỬA LỖI THẬT 2 (phát hiện qua
+  // review độc lập VÒNG SAU) — báo cáo gán RIÊNG cho 1 người qua
+  // app.UserReportAccess (bản 8.48) được THIẾT KẾ CHỦ Ý hoạt động ĐỘC LẬP
+  // với RoleMenuAccess (admin gán thẳng 1 báo cáo, KHÔNG cần vai trò của
+  // người đó có quyền vào cả nhóm) — thiếu điều kiện này sẽ làm "chết" hẳn
+  // tính năng gán quyền riêng từng người đã triển khai từ bản 8.48 cho bất
+  // kỳ ai không có role nào cấp quyền vào đúng nhóm chứa báo cáo đó.
+  //
+  // `row` không tìm thấy (báo cáo đã TẮT — IsActive=0, loadCatalogRows()
+  // chỉ trả báo cáo đang hoạt động) — KHÔNG coi là lỗi quyền ở đây, để
+  // nguyên cho `loadDefinition()`/kiểm tra `isActive` ở GET /:reportId phía
+  // dưới tự trả đúng 404 "Không tìm thấy báo cáo" (đúng nguyên nhân thật —
+  // báo cáo đã tắt, không phải thiếu quyền — tránh hiểu nhầm khi debug).
+  if (!context.isSystemRole) {
+    const rows = await loadCatalogRows();
+    const row = rows.find(r => r.ReportId === reportId);
+    if (row && !context.menuCodes.has(row.MenuCode) && !context.userReportIds.has(reportId)) {
+      res.status(403).json({ error: 'Bạn không có quyền xem báo cáo này' });
+      return null;
+    }
+  }
   return context;
 }
 
@@ -169,9 +209,29 @@ router.get('/', async (req, res, next) => {
     if (!context) return res.status(401).json({ error: 'Tài khoản không còn hoạt động' });
 
     const allRows = await loadCatalogRows(req.query.menuCode, req.query.domain);
+    // SỬA LỖI THẬT (bản 13.3, phát hiện qua review độc lập trước khi merge
+    // cây menu 3 cấp của ReportsPage.jsx) — TRƯỚC ĐÂY route này CHỈ lọc theo
+    // context.reportIds (app.RoleReportAccess), KHÔNG bao giờ kiểm tra
+    // context.menuCodes (app.RoleMenuAccess) — khi ReportsPage.jsx còn tự
+    // giới hạn `menuCode` gửi lên theo đúng `me.menu` (chỉ các nhóm vai trò
+    // ĐƯỢC PHÉP vào), lỗ hổng này vô hại trên thực tế (client không bao giờ
+    // gửi menuCode trái phép trong luồng dùng bình thường). Từ bản 13.3,
+    // ReportsPage.jsx gọi GET /reports KHÔNG kèm menuCode (tải cả cây 1 lần)
+    // — nếu không chặn thêm ở đây, 1 vai trò có RoleReportAccess cho 1 báo
+    // cáo nhưng ĐÃ BỊ THU HỒI RoleMenuAccess của đúng nhóm chứa báo cáo đó
+    // (hoặc chưa từng được cấp) sẽ lại THẤY báo cáo đó trên cây — sai ý đồ
+    // "khoá cả nhóm" của admin. Lọc thêm theo menuCodes, y hệt tinh thần
+    // 2 lớp quyền (nhóm + từng báo cáo) đã có từ trước.
+    //
+    // || context.userReportIds.has(r.ReportId) — SỬA LỖI THẬT (phát hiện
+    // qua review độc lập VÒNG SAU, mirror ĐÚNG lý do đã sửa ở
+    // requireReportAccess phía trên) — báo cáo gán RIÊNG cho 1 người qua
+    // app.UserReportAccess (bản 8.48) hoạt động ĐỘC LẬP với RoleMenuAccess
+    // — thiếu điều kiện này báo cáo gán riêng sẽ biến mất khỏi cây menu nếu
+    // người đó không có role nào cấp quyền vào đúng nhóm chứa nó.
     const allowed = context.isSystemRole
       ? allRows
-      : allRows.filter(r => context.reportIds.has(r.ReportId));
+      : allRows.filter(r => context.reportIds.has(r.ReportId) && (context.menuCodes.has(r.MenuCode) || context.userReportIds.has(r.ReportId)));
     // Title CÓ THỂ chứa token "{ngayBaoCao}" (xem lib/reportTitleDate.js) —
     // danh sách này chưa có bộ lọc ngày nào được chọn (người dùng mới đang
     // xem danh sách báo cáo để bấm vào), dùng mặc định "hôm nay" (giống hành

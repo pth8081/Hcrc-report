@@ -14,6 +14,47 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.2 — Trang "Báo cáo" đổi sang menu cây + trang quản lý Nhóm con
+
+**Bối cảnh**: xem VERSION.md mục 13.2. CÓ đổi schema CSDL (bảng mới
+`app.ReportCatalogSubGroups` + cột `app.ReportCatalog.SubGroupId`) —
+**PHẢI chạy schema TRƯỚC khi** `git pull`/restart.
+
+**Các bước triển khai, ĐÚNG THỨ TỰ**:
+1. Chạy `rp-db/schema.sql` trên CSDL **HCRC_RP** (tạo bảng
+   `app.ReportCatalogSubGroups` + cột `SubGroupId`).
+2. `git pull origin main`.
+3. Build lại frontend rp-user: `cd rp-user && npm install && npm run
+   build` (đổi route/component mới).
+4. `pm2 restart hcrc-rp-server`.
+5. **Chạy 1 lần** `node rp-server/scripts/seedReportCatalogSubGroups.js`
+   (từ thư mục `rp-server/`) — tạo sẵn các nhóm con + gán báo cáo hiện có
+   vào đúng nhóm (xem danh sách đầy đủ ở VERSION.md mục 13.2). KHÔNG chạy
+   bước này thì trang "Báo cáo" vẫn hoạt động bình thường, chỉ là CHƯA có
+   nhóm con nào (mọi báo cáo hiện thẳng dưới nhóm lớn, giống trước đây).
+
+**Cách kiểm tra sau khi deploy xong**:
+- Vào trang "Báo cáo" — thấy menu cây bên sidebar trái (desktop) thay vì
+  Tab + dropdown cũ. Bấm "Báo cáo Mua hàng" (sau khi chạy script seed ở
+  bước 5) — thấy 4 nhóm con ("Doanh thu & nhập hàng theo ngành hàng",
+  "Giá & khuyến mại", "Đơn đặt hàng / nhập hàng", "Báo cáo chung") bên
+  trong, bấm 1 báo cáo bất kỳ mở đúng báo cáo đó ngay.
+- Vào Hệ thống → Biểu mẫu → tab "Nhóm con báo cáo" — thấy danh sách nhóm
+  con đã tạo kèm số báo cáo trong từng nhóm.
+- Mở 1 báo cáo bất kỳ ở tab "Báo cáo" (Biểu mẫu), bấm Sửa — thấy thêm ô
+  "Nhóm con" ngay dưới "Trang báo cáo".
+
+**Lưu ý bảo mật đi kèm bản này** (xem chi tiết VERSION.md mục 13.2) — đã
+SIẾT CHẶT thêm 1 lớp kiểm tra quyền (nhóm menu) cho việc xem/chạy/xuất
+báo cáo qua URL/link trực tiếp — nếu phát hiện có người dùng/vai trò nào
+đột nhiên KHÔNG còn xem được 1 báo cáo nào đó sau khi deploy bản này
+(trước đó vẫn xem được), rất có thể vai trò đó đã bị thu hồi quyền vào
+ĐÚNG NHÓM MENU chứa báo cáo đó từ trước (chỉ còn sót quyền xem riêng báo
+cáo) — vào Hệ thống → Phân quyền, cấp lại đúng quyền vào nhóm menu tương
+ứng cho vai trò đó.
+
+---
+
 ## 13.1 — Thêm script bảo trì index định kỳ cho Data Warehouse
 
 **Bối cảnh**: xem VERSION.md mục 13.1. Chỉ THÊM 1 file mới

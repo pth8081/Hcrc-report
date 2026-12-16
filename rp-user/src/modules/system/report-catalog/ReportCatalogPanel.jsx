@@ -17,7 +17,7 @@ import DataTable from '../../../components/DataTable';
 import { useRowSelection } from '../../../lib/useRowSelection';
 
 const EMPTY_FORM = {
-  reportId: '', title: '', domain: '', menuItemId: '', dataSourceId: '', definitionJson: '',
+  reportId: '', title: '', domain: '', menuItemId: '', subGroupId: '', dataSourceId: '', definitionJson: '',
   sourceType: 'directDb', apiConnectionId: '', apiTarget: '',
   externalConnectionId: '', externalPath: '', externalShape: 'lookup', externalListPath: ''
 };
@@ -40,6 +40,7 @@ const SOURCE_TYPE_LABELS = {
 export default function ReportCatalogPanel() {
   const [reports, setReports] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
+  const [subGroups, setSubGroups] = useState([]);
   const [dataSources, setDataSources] = useState([]);
   const [apiConnections, setApiConnections] = useState([]);
   const [externalConnections, setExternalConnections] = useState([]);
@@ -69,6 +70,7 @@ export default function ReportCatalogPanel() {
   function reload() {
     api.get('/system/report-catalog').then(setReports).catch(err => setError(err.message));
     api.get('/system/menu-items').then(rows => setMenuItems(rows.filter(m => REPORT_MENU_CODES.has(m.Code)))).catch(err => setError(err.message));
+    api.get('/system/report-catalog/subgroups').then(setSubGroups).catch(err => setError(err.message));
     api.get('/system/data-sources').then(setDataSources).catch(err => setError(err.message));
     api.get('/system/api-connections').then(setApiConnections).catch(err => setError(err.message));
     api.get('/system/external-connections').then(setExternalConnections).catch(err => setError(err.message));
@@ -102,6 +104,7 @@ export default function ReportCatalogPanel() {
       ...form,
       definitionJson,
       menuItemId: Number(form.menuItemId),
+      subGroupId: form.subGroupId ? Number(form.subGroupId) : null,
       dataSourceId: form.sourceType === 'directDb' && form.dataSourceId ? Number(form.dataSourceId) : null,
       apiConnectionId: (form.sourceType === 'apiReport' || form.sourceType === 'apiRealtime') && form.apiConnectionId ? Number(form.apiConnectionId) : null,
       apiTarget: form.sourceType === 'apiReport' || form.sourceType === 'apiRealtime' ? form.apiTarget : null,
@@ -137,7 +140,8 @@ export default function ReportCatalogPanel() {
     }
     setForm({
       reportId: r.ReportId, title: r.Title, domain: r.Domain,
-      menuItemId: String(r.MenuItemId), dataSourceId: r.DataSourceId ? String(r.DataSourceId) : '',
+      menuItemId: String(r.MenuItemId), subGroupId: r.SubGroupId ? String(r.SubGroupId) : '',
+      dataSourceId: r.DataSourceId ? String(r.DataSourceId) : '',
       definitionJson: r.DefinitionJson, sourceType: r.SourceType,
       apiConnectionId: r.ApiConnectionId ? String(r.ApiConnectionId) : '', apiTarget: r.ApiTarget || '',
       externalConnectionId: r.ExternalConnectionId ? String(r.ExternalConnectionId) : '',
@@ -244,9 +248,31 @@ export default function ReportCatalogPanel() {
         <input placeholder="Mã báo cáo (reportId)" value={form.reportId} onChange={(e) => setForm({ ...form, reportId: e.target.value })} required disabled={!!editingReportId} />
         <input placeholder="Tiêu đề" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
         <input placeholder="Domain (dwh.ReportFacts.Domain)" value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })} required />
-        <select value={form.menuItemId} onChange={(e) => setForm({ ...form, menuItemId: e.target.value })} required>
+        <select
+          value={form.menuItemId}
+          onChange={(e) => setForm({ ...form, menuItemId: e.target.value, subGroupId: '' })}
+          required
+        >
           <option value="">— Trang báo cáo —</option>
           {menuItems.map(m => <option key={m.Id} value={m.Id}>{m.Label}</option>)}
+        </select>
+
+        {/* "Nhóm con" (bản 13.2) — chỉ hiện các nhóm con THUỘC ĐÚNG "Trang
+            báo cáo" đang chọn ở trên (lọc theo MenuItemId) — đổi "Trang báo
+            cáo" sẽ tự xoá nhóm con đã chọn (xem onChange ở trên), tránh gửi
+            lên server 1 cặp menuItemId/subGroupId không khớp nhau (server
+            vẫn tự kiểm tra lại, xem routes/reportCatalog.js:validateSubGroup).
+            Đây CHÍNH LÀ chỗ chuyển 1 báo cáo giữa các nhóm/nhóm con khác
+            nhau — đổi "Trang báo cáo"/"Nhóm con" rồi bấm "Cập nhật báo cáo". */}
+        <select
+          value={form.subGroupId}
+          onChange={(e) => setForm({ ...form, subGroupId: e.target.value })}
+          disabled={!form.menuItemId}
+        >
+          <option value="">— Không thuộc nhóm con nào (hiện thẳng dưới Trang báo cáo) —</option>
+          {subGroups.filter(sg => String(sg.MenuItemId) === form.menuItemId).map(sg => (
+            <option key={sg.Id} value={sg.Id}>{sg.Label}</option>
+          ))}
         </select>
 
         <select value={form.sourceType} onChange={(e) => setForm({ ...form, sourceType: e.target.value })}>
@@ -370,6 +396,11 @@ export default function ReportCatalogPanel() {
         columns={[
           { key: 'Title', label: 'Tiêu đề' },
           { key: 'ReportId', label: 'Mã' },
+          {
+            key: 'SubGroupId', label: 'Nhóm con', render: (r) => (
+              r.SubGroupId ? (subGroups.find(sg => sg.Id === r.SubGroupId)?.Label || `#${r.SubGroupId}`) : '—'
+            )
+          },
           { key: 'Domain', label: 'Domain' },
           { key: 'SourceType', label: 'Nguồn', render: (r) => SOURCE_TYPE_LABELS[r.SourceType] || r.SourceType },
           {

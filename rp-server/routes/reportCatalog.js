@@ -62,7 +62,7 @@ router.get('/', async (req, res, next) => {
   try {
     const pool = await getPool('RP');
     const result = await pool.request().query(`
-      SELECT c.ReportId, c.Title, c.Domain, c.MenuItemId, c.DataSourceId, c.SourceType, c.ApiConnectionId,
+      SELECT c.ReportId, c.Title, c.Domain, c.MenuItemId, c.SubGroupId, c.DataSourceId, c.SourceType, c.ApiConnectionId,
              c.ApiTarget, c.ExternalConnectionId, c.DefinitionJson, c.IsActive,
              CASE WHEN es.Cnt > 0 THEN 1 ELSE 0 END AS HasEmailSchedule,
              CASE WHEN aa.Cnt > 0 THEN 1 ELSE 0 END AS HasAnomalyAlert
@@ -72,6 +72,95 @@ router.get('/', async (req, res, next) => {
       ORDER BY c.Title
     `);
     res.json(result.recordset);
+  } catch (err) { next(err); }
+});
+
+// "Nhóm con" (bản 13.2, xem rp-db/schema.sql:app.ReportCatalogSubGroups) —
+// trang "Báo cáo" (rp-user) vẽ cây 3 cấp Nhóm lớn → Nhóm con → Báo cáo cho
+// các nhóm lớn nhiều báo cáo; nhóm nào không cần nhóm con thì báo cáo cứ để
+// SubGroupId = NULL (hiện thẳng dưới nhóm lớn như trước đây). ReportCount —
+// để trang quản lý hiện ngay "Nhóm X (5)", biết nhóm nào còn báo cáo trước
+// khi xoá (xoá vẫn an toàn — ON DELETE SET NULL, không mất báo cáo).
+router.get('/subgroups', async (req, res, next) => {
+  try {
+    const pool = await getPool('RP');
+    const result = await pool.request().query(`
+      SELECT sg.Id, sg.MenuItemId, sg.Label, sg.SortOrder,
+             (SELECT COUNT(*) FROM app.ReportCatalog c WHERE c.SubGroupId = sg.Id) AS ReportCount
+      FROM app.ReportCatalogSubGroups sg
+      ORDER BY sg.MenuItemId, sg.SortOrder, sg.Label
+    `);
+    res.json(result.recordset);
+  } catch (err) { next(err); }
+});
+
+router.post('/subgroups', async (req, res, next) => {
+  try {
+    const { menuItemId, label, sortOrder } = req.body || {};
+    if (!menuItemId || !label) return res.status(400).json({ error: 'Thiếu menuItemId/label' });
+    const pool = await getPool('RP');
+    const result = await pool.request()
+      .input('menuItemId', sql.Int, menuItemId)
+      .input('label', sql.NVarChar(150), label)
+      .input('sortOrder', sql.Int, sortOrder || 0)
+      .query(`
+        INSERT INTO app.ReportCatalogSubGroups (MenuItemId, Label, SortOrder)
+        OUTPUT INSERTED.Id
+        VALUES (@menuItemId, @label, @sortOrder)
+      `);
+    invalidateCatalogListCache(); // nhóm con MỚI phải hiện NGAY trong cây, không chờ tới 60s
+    await logAction(req, { module: 'Biểu mẫu', actionType: 'TAO_NHOM_CON', targetObject: String(result.recordset[0].Id), description: `Tạo nhóm con "${label}"` });
+    res.status(201).json({ id: result.recordset[0].Id });
+  } catch (err) {
+    // UX_ReportCatalogSubGroups_Menu_Label — trùng tên nhóm con TRONG CÙNG 1
+    // nhóm lớn (2 nhóm lớn khác nhau được phép trùng tên nhóm con, vd mỗi
+    // nhóm đều có thể có "Báo cáo chung" riêng).
+    if (err.number === 2627 || err.number === 2601) return res.status(409).json({ error: 'Nhóm lớn này đã có nhóm con cùng tên' });
+    next(err);
+  }
+});
+
+// KHÔNG cho sửa menuItemId (xem chú thích ở rp-db/schema.sql) — đổi nhóm
+// lớn của 1 nhóm con đang có báo cáo sẽ làm lệch MenuItemId của CHÍNH các
+// báo cáo đó (vẫn trỏ nhóm lớn CŨ) khỏi MenuItemId của nhóm con (nhóm lớn
+// MỚI) — muốn chuyển cả nhóm con sang nhóm lớn khác, tạo nhóm con mới rồi
+// chuyển từng báo cáo qua (ô "Nhóm con" ở form Sửa báo cáo).
+router.put('/subgroups/:id', async (req, res, next) => {
+  try {
+    const { label, sortOrder } = req.body || {};
+    if (!label) return res.status(400).json({ error: 'Thiếu label' });
+    const pool = await getPool('RP');
+    const result = await pool.request()
+      .input('id', sql.Int, req.params.id)
+      .input('label', sql.NVarChar(150), label)
+      .input('sortOrder', sql.Int, sortOrder || 0)
+      .query('UPDATE app.ReportCatalogSubGroups SET Label = @label, SortOrder = @sortOrder WHERE Id = @id');
+    if (!result.rowsAffected[0]) return res.status(404).json({ error: 'Không tìm thấy nhóm con' });
+    // invalidateCatalogListCache (xem chú thích ở POST /subgroups) — PUT này
+    // đổi Label/SortOrder, cả 2 đều hiện trực tiếp trên cây (tên nhóm con +
+    // thứ tự) — xoá cache, tránh admin đổi tên/thứ tự xong vẫn thấy bản CŨ.
+    invalidateCatalogListCache();
+    await logAction(req, { module: 'Biểu mẫu', actionType: 'SUA_NHOM_CON', targetObject: req.params.id, description: `Cập nhật nhóm con "${label}"` });
+    res.json({ ok: true });
+  } catch (err) {
+    if (err.number === 2627 || err.number === 2601) return res.status(409).json({ error: 'Nhóm lớn này đã có nhóm con cùng tên' });
+    next(err);
+  }
+});
+
+router.delete('/subgroups/:id', async (req, res, next) => {
+  try {
+    const pool = await getPool('RP');
+    // Đếm TRƯỚC khi xoá — trả về cho trang biết bao nhiêu báo cáo vừa thành
+    // "lẻ" (SubGroupId NULL, ON DELETE SET NULL tự áp dụng khi DELETE chạy).
+    const countResult = await pool.request().input('id', sql.Int, req.params.id)
+      .query('SELECT COUNT(*) AS Cnt FROM app.ReportCatalog WHERE SubGroupId = @id');
+    const result = await pool.request().input('id', sql.Int, req.params.id)
+      .query('DELETE FROM app.ReportCatalogSubGroups WHERE Id = @id');
+    if (!result.rowsAffected[0]) return res.status(404).json({ error: 'Không tìm thấy nhóm con' });
+    invalidateCatalogListCache(); // báo cáo bên trong đổi SubGroupId -> danh mục GET /reports phải tải lại
+    await logAction(req, { module: 'Biểu mẫu', actionType: 'XOA_NHOM_CON', targetObject: req.params.id, description: `Xoá nhóm con (id ${req.params.id})` });
+    res.json({ ok: true, reportsUngrouped: countResult.recordset[0].Cnt });
   } catch (err) { next(err); }
 });
 
@@ -209,9 +298,25 @@ function validateFormulaColumns(definition) {
   return null;
 }
 
+// subGroupId (tuỳ chọn, NULL = không thuộc nhóm con nào — hiện thẳng dưới
+// nhóm lớn) PHẢI thuộc ĐÚNG menuItemId đang lưu cho báo cáo đó — tránh
+// lệch dữ liệu (báo cáo trỏ MenuItemId A nhưng SubGroupId lại thuộc nhóm
+// lớn B, cây bên rp-user không biết vẽ ở đâu). Trả null nếu hợp lệ
+// (subGroupId rỗng CŨNG hợp lệ), ngược lại trả thông báo lỗi.
+async function validateSubGroup(pool, menuItemId, subGroupId) {
+  if (!subGroupId) return null;
+  const result = await pool.request().input('id', sql.Int, subGroupId)
+    .query('SELECT MenuItemId FROM app.ReportCatalogSubGroups WHERE Id = @id');
+  if (!result.recordset.length) return 'Nhóm con không tồn tại';
+  if (Number(result.recordset[0].MenuItemId) !== Number(menuItemId)) {
+    return 'Nhóm con đã chọn không thuộc đúng "Trang báo cáo" đang chọn';
+  }
+  return null;
+}
+
 router.post('/', async (req, res, next) => {
   try {
-    const { reportId, title, domain, menuItemId, dataSourceId, definitionJson, sourceType = 'directDb', apiConnectionId, apiTarget, externalConnectionId } = req.body || {};
+    const { reportId, title, domain, menuItemId, subGroupId, dataSourceId, definitionJson, sourceType = 'directDb', apiConnectionId, apiTarget, externalConnectionId } = req.body || {};
     if (!reportId || !title || !domain || !menuItemId || !definitionJson) {
       return res.status(400).json({ error: 'Thiếu reportId/title/domain/menuItemId/definitionJson' });
     }
@@ -226,11 +331,14 @@ router.post('/', async (req, res, next) => {
     if (formulaError) return res.status(400).json({ error: formulaError });
 
     const pool = await getPool('RP');
+    const subGroupError = await validateSubGroup(pool, menuItemId, subGroupId);
+    if (subGroupError) return res.status(400).json({ error: subGroupError });
     await pool.request()
       .input('reportId', sql.VarChar(80), reportId)
       .input('title', sql.NVarChar(200), title)
       .input('domain', sql.VarChar(50), domain)
       .input('menuItemId', sql.Int, menuItemId)
+      .input('subGroupId', sql.Int, subGroupId || null)
       .input('dataSourceId', sql.Int, sourceType === 'directDb' ? (dataSourceId || null) : null)
       .input('sourceType', sql.VarChar(20), sourceType)
       .input('apiConnectionId', sql.Int, sourceType === 'apiReport' || sourceType === 'apiRealtime' ? apiConnectionId : null)
@@ -238,8 +346,8 @@ router.post('/', async (req, res, next) => {
       .input('externalConnectionId', sql.Int, sourceType === 'externalApi' ? externalConnectionId : null)
       .input('definitionJson', sql.NVarChar(sql.MAX), definitionJson)
       .query(`
-        INSERT INTO app.ReportCatalog (ReportId, Title, Domain, MenuItemId, DataSourceId, SourceType, ApiConnectionId, ApiTarget, ExternalConnectionId, DefinitionJson)
-        VALUES (@reportId, @title, @domain, @menuItemId, @dataSourceId, @sourceType, @apiConnectionId, @apiTarget, @externalConnectionId, @definitionJson)
+        INSERT INTO app.ReportCatalog (ReportId, Title, Domain, MenuItemId, SubGroupId, DataSourceId, SourceType, ApiConnectionId, ApiTarget, ExternalConnectionId, DefinitionJson)
+        VALUES (@reportId, @title, @domain, @menuItemId, @subGroupId, @dataSourceId, @sourceType, @apiConnectionId, @apiTarget, @externalConnectionId, @definitionJson)
       `);
     invalidateCatalogListCache(); // báo cáo MỚI phải hiện NGAY trong danh mục, không chờ tới 60s
     await logAction(req, { module: 'Biểu mẫu', actionType: 'TAO_BAO_CAO', targetObject: reportId, description: `Tạo báo cáo "${title}"` });
@@ -253,7 +361,7 @@ router.post('/', async (req, res, next) => {
 
 router.put('/:reportId', async (req, res, next) => {
   try {
-    const { title, domain, menuItemId, dataSourceId, definitionJson, isActive, sourceType = 'directDb', apiConnectionId, apiTarget, externalConnectionId } = req.body || {};
+    const { title, domain, menuItemId, subGroupId, dataSourceId, definitionJson, isActive, sourceType = 'directDb', apiConnectionId, apiTarget, externalConnectionId } = req.body || {};
     const pool = await getPool('RP');
 
     // Báo cáo dùng runner RIÊNG (vd 'kehoachNhapHang', 'pushSale',
@@ -299,12 +407,19 @@ router.put('/:reportId', async (req, res, next) => {
     }
     const formulaError = validateFormulaColumns(definition);
     if (formulaError) return res.status(400).json({ error: formulaError });
+    // subGroupId áp dụng NHƯ NHAU cho MỌI SourceType (kể cả "custom" — vẫn
+    // là 1 báo cáo cần xếp vào cây menu, không liên quan hình dạng
+    // DefinitionJson/nguồn dữ liệu riêng của runner) — kiểm tra theo ĐÚNG
+    // menuItemId admin đang chọn lưu (không phải menuItemId cũ trong CSDL).
+    const subGroupError = await validateSubGroup(pool, menuItemId, subGroupId);
+    if (subGroupError) return res.status(400).json({ error: subGroupError });
 
     await pool.request()
       .input('reportId', sql.VarChar(80), req.params.reportId)
       .input('title', sql.NVarChar(200), title)
       .input('domain', sql.VarChar(50), domain)
       .input('menuItemId', sql.Int, menuItemId)
+      .input('subGroupId', sql.Int, subGroupId || null)
       .input('dataSourceId', sql.Int, sourceType === 'directDb' ? (dataSourceId || null) : null)
       .input('sourceType', sql.VarChar(20), sourceType)
       .input('apiConnectionId', sql.Int, sourceType === 'apiReport' || sourceType === 'apiRealtime' ? apiConnectionId : null)
@@ -315,7 +430,7 @@ router.put('/:reportId', async (req, res, next) => {
       .input('isCustomSourceType', sql.Bit, isCustomSourceType ? 1 : 0)
       .query(`
         UPDATE app.ReportCatalog
-        SET Title = @title, Domain = @domain, MenuItemId = @menuItemId,
+        SET Title = @title, Domain = @domain, MenuItemId = @menuItemId, SubGroupId = @subGroupId,
             DataSourceId = CASE WHEN @isCustomSourceType = 1 THEN DataSourceId ELSE @dataSourceId END,
             SourceType = CASE WHEN @isCustomSourceType = 1 THEN SourceType ELSE @sourceType END,
             ApiConnectionId = CASE WHEN @isCustomSourceType = 1 THEN ApiConnectionId ELSE @apiConnectionId END,
