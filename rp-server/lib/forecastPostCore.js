@@ -655,7 +655,9 @@ function resolveOrderBaseline(soLuongTB15NgayCaoNhat, knownCaoNhatValues) {
 // đang chưa có" — tonKhoToday=null (chưa có dữ liệu tồn kho) -> "—"
 // (null), KHÔNG tính tiếp.
 // TH1: Tồn kho ngày TODAY < 15 -> = nền (Tổng 15 ngày cao nhất, xem
-// resolveOrderBaseline() ở trên), KHÔNG trừ gì.
+// resolveOrderBaseline() ở trên), KHÔNG trừ gì — vẫn tối thiểu 0 (SỬA LỖI
+// THẬT qua review độc lập — `nen` lý thuyết có thể âm nếu ngày doanh số
+// cao nhất lại có SL NET âm do hoàn/trả hàng, tránh hiện số ÂM vô nghĩa).
 // TH2: Tồn kho ngày TODAY >= 15 (gộp luôn mốc đúng 15 vào TH2 — người
 // dùng chỉ nêu "<15"/">15", không nói rõ đúng 15 thuộc TH nào, chọn TH2
 // để không bỏ sót mốc này) -> = nền − Tồn kho ngày TODAY, tối thiểu 0 (âm
@@ -664,7 +666,13 @@ function resolveOrderBaseline(soLuongTB15NgayCaoNhat, knownCaoNhatValues) {
 function computeSoLuongDuKienDatHang(nen, tonKhoToday) {
   if (nen === null || nen === undefined) return null;
   if (tonKhoToday === null || tonKhoToday === undefined) return null;
-  if (tonKhoToday < 15) return nen;
+  // Math.max(0, ...) Ở CẢ 2 NHÁNH (SỬA LỖI THẬT phát hiện qua review độc
+  // lập) — công thức CŨ luôn bọc Math.max(0, ...) quanh TOÀN BỘ kết quả;
+  // nếu `nen` (Tổng 15 ngày cao nhất) hiếm khi âm (vd ngày doanh số cao
+  // nhất lại có SL NET âm do hoàn/trả hàng trong VIEW nguồn), nhánh TH1
+  // (<15) trước đây trả thẳng `nen` không qua Math.max() sẽ hiện SỐ ÂM
+  // vô nghĩa cho "Số lượng dự kiến phải đặt hàng".
+  if (tonKhoToday < 15) return Math.max(0, nen);
   return Math.max(0, nen - tonKhoToday);
 }
 

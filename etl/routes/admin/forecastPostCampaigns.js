@@ -144,7 +144,11 @@ function validateChainTypeColumns(rows, diemLookup, sheetLabel, scopeNoun, outer
         r[flagKey] = flag.value;
       }
       r[excludeKey] = resolveScopeList(r[excludeKey], diemLookup, r.maHang, `${scopeNoun} loại trừ ${chainLabel}`, errors, autoMapped);
-      if (r[excludeKey] && (r[flagKey] || '').toUpperCase() !== ALL_STORES_SENTINEL) {
+      // CHỈ báo lỗi mix này khi "Áp dụng ${chainLabel}" ĐÃ HỢP LỆ (flag.ok)
+      // nhưng không phải "All" (SỬA LỖI THẬT phát hiện qua review độc
+      // lập) — nếu flag KHÔNG hợp lệ (đã báo lỗi riêng ở trên), không báo
+      // THÊM lỗi mix gây hiểu nhầm là 2 vấn đề khác nhau trên cùng 1 ô.
+      if (r[excludeKey] && flag.ok && r[flagKey] !== ALL_STORES_SENTINEL) {
         errors.push(`Sheet "${sheetLabel}" — Mã hàng "${r.maHang}": "${scopeNoun} loại trừ ${chainLabel}" chỉ dùng khi "Áp dụng ${chainLabel}" là "All".`);
       }
     }
