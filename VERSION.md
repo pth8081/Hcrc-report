@@ -57,6 +57,28 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.3 — Sửa lỗi thật: Forecast Post "Tồn kho ngày TODAY" luôn trống (cùng lớp lỗi bản 14.2)
+
+**Phát hiện qua mã hàng thật `1001254473`** (người dùng báo cáo "Tồn kho
+ngày TODAY" trống dù "Sản lượng bán đến ngày khuyến mại" có số) — đối
+chiếu `dwh.ReportFacts` xác nhận dữ liệu `tonkho_sku` CÓ THẬT cho mã này
+ở ~20+ siêu thị, EventDate = hôm nay. Vậy không phải thiếu dữ liệu.
+
+**Nguyên nhân thật**: `lib/forecastPostCore.js:fetchStockMap()` dùng
+THẲNG giá trị `MaChiNhanh`/`MaHangHienThi` SQL Server trả về để làm khoá
+Map (`out.set(...)`), không `.trim()`. Nếu 2 cột này có khoảng trắng đệm
+(so khớp `IN (...)` khi LỌC bỏ qua khoảng trắng CUỐI nên vẫn lọc đúng,
+nhưng dùng làm khoá MAP lại là so sánh CHÍNH XÁC) — trong khi
+`sumStockForScope()`/`sumStockForPricingRow()` tra bằng `stkId`/mã hàng
+SẠCH (từ `etl.DiemStkMapping`) — không bao giờ khớp được. CÙNG LỚP LỖI
+vừa sửa ở bản 14.2 (`lib/top200SaleRunner.js`), chỉ khác file.
+
+**Sửa**: thêm `.trim()` khi dựng khoá Map trong `fetchStockMap()`. Ảnh
+hưởng CẢ 2 sheet ("Ma hang" lẫn "Chi tiết theo siêu thị") vì cùng dùng
+chung 1 `stockMap`. Đã review độc lập — sạch, không phát hiện lỗi mới.
+
+**Không cần đổi schema/VIEW** — chỉ sửa code `rp-server/lib/forecastPostCore.js`.
+
 ## 14.2 — Sửa lỗi thật: Top 200 Sale cột tồn kho mỗi siêu thị luôn trống
 
 **Phát hiện qua điều tra thật trên production (16/12/2026)** — báo cáo

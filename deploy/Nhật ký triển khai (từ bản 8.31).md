@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.3 — Sửa lỗi thật: Forecast Post "Tồn kho ngày TODAY" luôn trống
+
+**Bối cảnh**: xem VERSION.md mục 14.3 cho đầy đủ nguyên nhân (cùng lớp
+lỗi bản 14.2, khác file). **KHÔNG đổi schema CSDL** — chỉ sửa code
+`rp-server/lib/forecastPostCore.js`.
+
+**Các bước triển khai (CHỈ cần up code, KHÔNG có thứ tự bắt buộc)**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Cách kiểm tra**: vào báo cáo Forecast Post, chọn 1 chiến dịch đã có
+Chỉ tiêu Mã hàng — cột "Tồn kho ngày TODAY" (cả sheet "Ma hang" lẫn "Chi
+tiết theo siêu thị") PHẢI hiện số, không còn trống.
+
 ## 14.2 — Sửa lỗi thật: Top 200 Sale cột tồn kho mỗi siêu thị luôn trống
 
 **Bối cảnh**: xem VERSION.md mục 14.2 cho đầy đủ nguyên nhân. **KHÔNG
