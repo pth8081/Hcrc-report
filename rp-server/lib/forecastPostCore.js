@@ -189,27 +189,52 @@ async function fetchRawDailyRows(dwhPool, maHangList, from, to) {
     rawRows.push(row);
   }
 
-  // 1 câu/lô thay vì 2 (bản 13.0, SỬA HIỆU NĂNG THẬT, theo yêu cầu
-  // người dùng "báo cáo rất chậm" — trước đây chạy 2 lượt TÁCH RIÊNG
-  // (`WHERE MaHang IN (...)` rồi `WHERE MaHangHienThi IN (...)`), mỗi lượt
-  // quét lại TOÀN BỘ domain `doanhthu_sku_nganhhang` trong khoảng ngày —
-  // gộp lại 1 câu `OR` duy nhất, dùng CHUNG đúng 1 bộ tham số @sku{i} cho
-  // cả 2 điều kiện (hợp lệ — tham số dùng lại được nhiều lần trong 1 câu
-  // SQL) — kết quả hệt (collectRow() vẫn khử trùng theo Id), chỉ còn 1
-  // round-trip CSDL/lô thay vì 2, giảm ~một nửa số dòng cần quét+tra cứu.
+  // SỬA LỖI HIỆU NĂNG THẬT (bản 13.6, theo yêu cầu người dùng — Forecast
+  // Post VẪN 504 ở ĐÚNG mốc ~10 phút dù đã nới timeout (bản 13.3) VÀ đã
+  // chạy bảo trì index (REORGANIZE/REBUILD) — nghĩa là đây KHÔNG còn là
+  // vấn đề timeout hay fragmentation, mà là TRUY VẤN THẬT SỰ quá chậm).
+  // Bản 13.0 từng gộp 2 câu `WHERE MaHang IN (...)`/`WHERE MaHangHienThi
+  // IN (...)` thành 1 câu `(MaHang IN (...) OR MaHangHienThi IN (...))`
+  // để giảm 2 round-trip CSDL xuống 1 — nhưng ĐÂY LÀ ANTI-PATTERN kinh
+  // điển của SQL Server: `(A IN (list lớn) OR B IN (list lớn))` khi A/B
+  // là 2 CỘT KHÁC NHAU, MỖI cột có 1 index RIÊNG (IX_ReportFacts_MaHang,
+  // IX_ReportFacts_MaHangHienThi — xem dwh/schema.sql) khiến optimizer
+  // RẤT KHÓ dùng index seek cho cả 2 nhánh OR cùng lúc — thường quay về
+  // SCAN TOÀN BỘ bảng cho khoảng `EventDate` đang lọc (ở đây là 365 ngày
+  // — AVERAGE_LOOKBACK_DAYS) thay vì seek đúng SKU_BATCH_SIZE=400 mã
+  // hàng cần — CHẬM HƠN HẲN so với 2 câu tách riêng dù tốn thêm 1 round-
+  // trip. TÁCH LẠI thành 2 câu (mỗi câu CHỈ IN theo ĐÚNG 1 cột, seek được
+  // đúng 1 index), chạy SONG SONG (Promise.all, không phải tuần tự) để
+  // không mất thời gian chờ thêm so với bản gộp — vẫn giữ collectRow() để
+  // khử trùng theo Id như cũ (1 dòng có thể khớp CẢ 2 câu nếu MaHang và
+  // MaHangHienThi trùng giá trị nhập vào, hiếm nhưng không sai nếu có).
   for (const batch of chunk(candidates, SKU_BATCH_SIZE)) {
-    const request = dwhPool.request();
-    request.input('domain', sql.VarChar(50), SALES_DOMAIN);
-    request.input('from', sql.Date, from);
-    request.input('to', sql.Date, to);
-    const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
-    const result = await request.query(`
-      SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
-        AND (MaHang IN (${placeholders.join(',')}) OR MaHangHienThi IN (${placeholders.join(',')}))
-    `);
-    for (const row of result.recordset) collectRow(row);
+    const buildRequest = () => {
+      const request = dwhPool.request();
+      request.input('domain', sql.VarChar(50), SALES_DOMAIN);
+      request.input('from', sql.Date, from);
+      request.input('to', sql.Date, to);
+      const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
+      return { request, placeholders };
+    };
+    const byMaHang = buildRequest();
+    const byMaHangHienThi = buildRequest();
+    const [resultByMaHang, resultByMaHangHienThi] = await Promise.all([
+      byMaHang.request.query(`
+        SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
+        FROM dwh.ReportFacts
+        WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
+          AND MaHang IN (${byMaHang.placeholders.join(',')})
+      `),
+      byMaHangHienThi.request.query(`
+        SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
+        FROM dwh.ReportFacts
+        WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
+          AND MaHangHienThi IN (${byMaHangHienThi.placeholders.join(',')})
+      `)
+    ]);
+    for (const row of resultByMaHang.recordset) collectRow(row);
+    for (const row of resultByMaHangHienThi.recordset) collectRow(row);
   }
 
   const out = [];

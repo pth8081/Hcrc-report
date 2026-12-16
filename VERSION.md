@@ -52,6 +52,35 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.6 — Sửa lỗi hiệu năng THẬT: Forecast Post vẫn 504 ở ~10 phút dù đã nới timeout (13.3) + chạy index (13.1)
+
+**Theo yêu cầu người dùng** (đã deploy bản 13.3 + chạy script bảo trì
+index, Forecast Post vẫn báo 504, đợi gần/đúng 10 phút mới lỗi — xác
+nhận KHÔNG còn là vấn đề timeout/fragmentation, mà truy vấn THẬT SỰ quá
+chậm).
+
+**Nguyên nhân thật**: `lib/forecastPostCore.js:fetchRawDailyRows()`
+(bản 13.0) gộp 2 câu truy vấn riêng (`WHERE MaHang IN (...)` và
+`WHERE MaHangHienThi IN (...)`) thành **1 câu duy nhất** dạng
+`WHERE (MaHang IN (...) OR MaHangHienThi IN (...))` để giảm 2 round-trip
+CSDL xuống 1 — nhưng đây là **anti-pattern kinh điển của SQL Server**:
+`(CộtA IN (list lớn) OR CộtB IN (list lớn))` khi A/B là 2 CỘT KHÁC NHAU,
+MỖI cột có 1 index riêng (`IX_ReportFacts_MaHang`/
+`IX_ReportFacts_MaHangHienThi`), khiến optimizer RẤT KHÓ seek cả 2 nhánh
+OR cùng lúc — thường rơi về **quét toàn bộ bảng** cho cả khoảng
+`EventDate` (365 ngày — `AVERAGE_LOOKBACK_DAYS`) thay vì seek đúng 400
+mã hàng cần (`SKU_BATCH_SIZE`). Bản bảo trì index (13.1) chỉ
+REORGANIZE/REBUILD index CÓ SẴN (chống phân mảnh) — KHÔNG sửa được kiểu
+truy vấn này, vì vấn đề không phải phân mảnh mà là CÁCH VIẾT câu lệnh.
+
+**Sửa**: tách lại thành 2 câu riêng (mỗi câu CHỈ `IN` theo đúng 1 cột,
+seek được đúng 1 index), chạy **song song** (`Promise.all`, không tuần
+tự) để không mất thêm thời gian chờ so với bản gộp — vẫn khử trùng theo
+`Id` như cũ, không đổi kết quả, chỉ đổi CÁCH TRUY VẤN.
+
+**KHÔNG đổi schema, KHÔNG cần sửa `.env`** — chỉ `git pull` + restart
+backend (không cần build frontend, chỉ sửa file backend).
+
 ## 13.5 — Thêm bộ đếm giây cho màn hình "Đang tải..." lúc F5/mở lại app
 
 **Theo yêu cầu người dùng** ("đây là ấn F5 cũng tải trang chậm" — gửi ảnh

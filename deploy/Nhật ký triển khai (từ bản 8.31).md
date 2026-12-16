@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.6 — Sửa lỗi hiệu năng Forecast Post: tách lại truy vấn OR thành 2 câu song song
+
+**Bối cảnh**: xem VERSION.md mục 13.6. **KHÔNG đổi schema CSDL, KHÔNG
+cần sửa `.env`, KHÔNG cần build lại frontend** (chỉ sửa
+`rp-server/lib/forecastPostCore.js`).
+
+**Các bước triển khai, ĐÚNG THỨ TỰ**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở Forecast Post, chọn chiến dịch đã dùng để test 504
+trước đó, bấm "Lọc" — PHẢI ra số liệu trong vài chục giây đến vài phút
+(không còn đợi gần 10 phút rồi báo 504). Nếu vẫn chậm/504, báo lại kèm
+đúng thời gian đã đợi (xem số giây ở nút "Đang lọc...") để tiếp tục điều
+tra đúng hướng.
+
 ## 13.5 — Thêm bộ đếm giây cho màn hình "Đang tải..." lúc F5/mở lại app
 
 **Bối cảnh**: xem VERSION.md mục 13.5. **KHÔNG đổi schema CSDL, KHÔNG
