@@ -965,7 +965,11 @@ async function runDoanhThuMtdKeHoachB2BChiTiet(definition, filterValues = {}, pa
     fetchB2BTrongLeChiTiet(pool, lastMonthRange, stkIdLookup, b2bSkuMap, KY_LABEL_THANG_TRUOC),
     fetchB2BTrongLeChiTiet(pool, lastYearRange, stkIdLookup, b2bSkuMap, KY_LABEL_NAM_TRUOC)
   ]);
-  const rows = [...hienTai, ...thangTruoc, ...namTruoc];
+  // Sắp xếp theo Mã hàng rồi Ngày giao dịch (review độc lập phát hiện —
+  // thiếu sort, 3 mảng nối thẳng ra theo đúng thứ tự SQL trả về, khó dò
+  // khi có nhiều dòng) — KHÔNG đổi số liệu, chỉ đổi thứ tự hiển thị.
+  const rows = [...hienTai, ...thangTruoc, ...namTruoc].sort((a, b) =>
+    String(a.maHang).localeCompare(String(b.maHang)) || String(a.ngayGiaoDich).localeCompare(String(b.ngayGiaoDich)));
 
   const columns = describeB2BChiTietColumns();
   assignSttIfPresent(rows, columns);
