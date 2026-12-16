@@ -57,6 +57,22 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.4 — Top 200 Sale: thêm cột chỉ số đối ngược toàn chuỗi (theo demo người dùng gửi)
+
+**Theo yêu cầu người dùng (16/12/2026, gửi kèm file demo đã bôi vàng 2
+cột)**: mỗi sheet Top 200 Sale xếp hạng theo 1 chỉ số — THÊM 1 cột ngay
+sau "Tên mặt hàng" hiện chỉ số NGƯỢC LẠI, cộng dồn TOÀN CHUỖI:
+- Sheet **"Top 200 doanh thu cao nhất"** (xếp theo doanh thu) → thêm
+  cột **"Số lượng toàn chuỗi"**.
+- Sheet **"Top số 200 SL cao nhất"** (xếp theo số lượng) → thêm cột
+  **"Doanh thu toàn chuỗi"**.
+
+Lấy thẳng từ tổng đã tính sẵn ở bước xếp hạng (`entry.totalQty`/
+`entry.totalRevenue`), không cần truy vấn gì thêm. Xem đầy đủ ở
+`bc-top-200-sale.md` mục 1. Đã review độc lập — sạch.
+
+**Không cần đổi schema/VIEW** — chỉ sửa code `rp-server/lib/top200SaleRunner.js`.
+
 ## 14.3 — Sửa lỗi thật: Forecast Post "Tồn kho ngày TODAY" luôn trống (cùng lớp lỗi bản 14.2)
 
 **Phát hiện qua mã hàng thật `1001254473`** (người dùng báo cáo "Tồn kho

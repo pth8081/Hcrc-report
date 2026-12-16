@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.4 — Top 200 Sale: thêm cột chỉ số đối ngược toàn chuỗi
+
+**Bối cảnh**: xem VERSION.md mục 14.4 + `bc-top-200-sale.md` mục 1.
+**KHÔNG đổi schema CSDL** — chỉ sửa code `rp-server/lib/top200SaleRunner.js`.
+
+**Các bước triển khai (CHỈ cần up code, KHÔNG có thứ tự bắt buộc)**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Cách kiểm tra**: vào báo cáo "Top 200 Sale" — sheet "Top 200 doanh thu
+cao nhất" phải có cột "Số lượng toàn chuỗi" ngay sau "Tên mặt hàng";
+sheet "Top số 200 SL cao nhất" phải có cột "Doanh thu toàn chuỗi".
+
 ## 14.3 — Sửa lỗi thật: Forecast Post "Tồn kho ngày TODAY" luôn trống
 
 **Bối cảnh**: xem VERSION.md mục 14.3 cho đầy đủ nguyên nhân (cùng lớp

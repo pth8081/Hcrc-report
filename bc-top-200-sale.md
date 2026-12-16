@@ -17,11 +17,22 @@ sheet"):
 2. **"Top số 200 SL cao nhất"** — y hệt sheet trên nhưng xếp theo TỔNG SỐ
    LƯỢNG BÁN thay vì doanh thu.
 
-Mỗi sheet là 1 bảng: **STT / Mã hàng / Tên mặt hàng**, rồi **1 cột cho MỖI
-siêu thị bán lẻ THẬT đang hoạt động** (Mart/Minimart — tự thêm cột khi có
-siêu thị mới, không cần sửa code) — ô ở mỗi cột siêu thị là **TỒN KHO hiện
-tại** của đúng Mã hàng đó ở đúng siêu thị đó (tính đến lúc chạy báo cáo,
-KHÔNG phụ thuộc khoảng ngày đang lọc doanh thu/SL):
+Mỗi sheet là 1 bảng: **STT / Mã hàng / Tên mặt hàng / <cột chỉ số đối
+ngược toàn chuỗi>**, rồi **1 cột cho MỖI siêu thị bán lẻ THẬT đang hoạt
+động** (Mart/Minimart — tự thêm cột khi có siêu thị mới, không cần sửa
+code) — ô ở mỗi cột siêu thị là **TỒN KHO hiện tại** của đúng Mã hàng đó
+ở đúng siêu thị đó (tính đến lúc chạy báo cáo, KHÔNG phụ thuộc khoảng
+ngày đang lọc doanh thu/SL):
+
+**Cột chỉ số đối ngược toàn chuỗi (bản 14.4, theo yêu cầu người dùng
+16/12/2026)**: sheet "Top 200 doanh thu cao nhất" (xếp theo doanh thu)
+có thêm cột **"Số lượng toàn chuỗi"**; sheet "Top số 200 SL cao nhất"
+(xếp theo số lượng) có thêm cột **"Doanh thu toàn chuỗi"** — mỗi sheet
+chỉ thêm ĐÚNG 1 cột, là chỉ số NGƯỢC LẠI với tiêu chí đang xếp hạng của
+chính sheet đó, để người xem biết luôn cả 2 chỉ số (doanh thu VÀ số
+lượng) mà không cần mở sheet kia đối chiếu. Giá trị lấy từ TỔNG CỘNG DỒN
+toàn chuỗi (mọi siêu thị) trong ĐÚNG khoảng ngày đang lọc — y hệt số đã
+dùng để xếp hạng, không phải số liệu riêng từng siêu thị.
 - Tồn kho **≤ 0** → tô **NỀN ĐỎ, chữ trắng đậm**.
 - Tồn kho **> 0** → hiện số bình thường, không tô màu.
 - Siêu thị đó **CHƯA TỪNG có dữ liệu tồn kho** cho Mã hàng này (khác hẳn
