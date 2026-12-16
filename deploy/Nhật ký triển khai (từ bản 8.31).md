@@ -14,6 +14,30 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.1 — Thêm script bảo trì index định kỳ cho Data Warehouse
+
+**Bối cảnh**: xem VERSION.md mục 13.1. Chỉ THÊM 1 file mới
+`deploy/bao-tri-index-data-warehouse.sql` — KHÔNG đổi code/schema nào.
+
+**Các bước triển khai**:
+1. `git pull origin main` — chỉ cần kéo code về để có file script, KHÔNG
+   cần `pm2 restart` gì (không đổi code đang chạy).
+2. Script này KHÔNG tự chạy — người dùng tự mở SSMS, kết nối CSDL
+   `HCRC_DWH`, mở file `deploy/bao-tri-index-data-warehouse.sql`, bấm F5
+   để chạy TAY khi cần (không có cron/tự động hoá).
+
+**Khi nào chạy**: định kỳ 1-2 tháng/lần, NGOÀI GIỜ CAO ĐIỂM (đêm/cuối
+tuần) — script không xoá/sửa dữ liệu (chỉ REORGANIZE/REBUILD index, an
+toàn tuyệt đối về dữ liệu) nhưng bước REBUILD có thể khoá bảng tạm thời
+nếu SQL Server không hỗ trợ `ONLINE=ON`. Không có cơ chế tự nhắc — người
+dùng tự đặt lịch nhớ (vd lịch máy tính/điện thoại).
+
+**Cách kiểm tra sau khi chạy**: xem tab Messages trong SSMS — script tự
+in tiến trình từng index + dòng tổng kết cuối cùng ("HOÀN TẤT... không
+có lỗi nào" hoặc liệt kê số lỗi nếu có index nào bị bỏ qua do khoá/lỗi).
+
+---
+
 ## 13.0 — Forecast Post: gộp 2 câu truy vấn thành 1 (giảm tải CSDL)
 
 **Bối cảnh**: xem VERSION.md mục 13.0. KHÔNG đổi schema CSDL — chỉ đổi

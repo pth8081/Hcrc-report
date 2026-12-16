@@ -52,6 +52,42 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.1 — Thêm script bảo trì index định kỳ cho Data Warehouse (`deploy/bao-tri-index-data-warehouse.sql`)
+
+**Theo yêu cầu người dùng** ("đánh index toàn bộ cho mình cái script mà
+để mình index thường xuyên ấy... 1-2 tháng... để vào trong deploy để
+mình nhớ và ghi rõ").
+
+Thêm file **`deploy/bao-tri-index-data-warehouse.sql`** — script T-SQL
+tự động (chạy tay qua SSMS, KHÔNG tự động hoá/cron) để REORGANIZE/
+REBUILD các index bị phân mảnh trên CSDL `HCRC_DWH`:
+
+- Quét `sys.dm_db_index_physical_stats` để tìm TẤT CẢ index (mọi bảng,
+  mọi domain) có độ phân mảnh ≥ 5% — tự động, KHÔNG hardcode tên bảng,
+  nên không cần sửa tay khi có thêm domain/báo cáo mới.
+- 5-30%: `REORGANIZE` (không khoá bảng). ≥ 30%: `REBUILD` (tự bật
+  `ONLINE=ON` nếu phiên bản SQL Server hỗ trợ — Enterprise/Developer).
+- Bỏ qua index < ~8MB (không đáng bận tâm) và cột TÍNH TOÁN/XML/
+  spatial/columnstore không hợp lệ với `SORT_IN_TEMPDB`/`ONLINE`.
+- Có `SET LOCK_TIMEOUT` + `TRY/CATCH` quanh từng index — 1 index lỗi/bị
+  khoá KHÔNG làm hỏng cả lượt chạy, chỉ bỏ qua và báo lỗi ở cuối.
+- Kết thúc bằng `sp_updatestats` (cập nhật lại thống kê truy vấn).
+
+**AN TOÀN TUYỆT ĐỐI VỀ DỮ LIỆU**: REORGANIZE/REBUILD chỉ sắp xếp lại
+VỊ TRÍ VẬT LÝ của index trên đĩa — KHÔNG BAO GIỜ xoá/sửa bất kỳ dòng dữ
+liệu nào, khác HOÀN TOÀN với thao tác reset watermark/resync đã từng
+gây sự cố thật (xem cảnh báo "doanh thu cuối ngày" ở CLAUDE.md). Vì
+TẤT CẢ domain/báo cáo (kể cả 4 báo cáo "Doanh thu cuối ngày") đều dùng
+CHUNG 1 bảng vật lý `dwh.ReportFacts` và chung các index trên đó, KHÔNG
+thể loại trừ riêng 4 báo cáo này khỏi script — nhưng không cần loại trừ
+vì rủi ro dữ liệu là 0 cho mọi domain. Rủi ro DUY NHẤT: `REBUILD` (khi
+không `ONLINE`) có thể khoá bảng trong thời gian KHÔNG đoán trước được
+— nên chạy ngoài giờ cao điểm (đêm/cuối tuần), định kỳ 1-2 tháng/lần
+(không có cơ chế tự nhắc — người dùng tự đặt lịch nhớ).
+
+**KHÔNG đổi schema/code hệ thống** — chỉ thêm 1 file script, không cần
+`pm2 restart` gì. Chạy khi nào tuỳ người dùng (không gấp).
+
 ## 13.0 — Forecast Post: gộp 2 câu truy vấn thành 1, giảm tải CSDL (điều tra hiệu năng Top 200 Sale + Forecast Post)
 
 **Theo yêu cầu người dùng** ("Báo cáo rất chậm... chỉ dưới 5 phút thôi")
