@@ -517,7 +517,14 @@ function buildGroupRow(label, rows) {
   };
 }
 
-async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagination = {}) {
+// runDoanhThuMtdKeHoachTongHop (bản 14.6, ĐỔI TÊN từ
+// runDoanhThuMtdKeHoachReport — thêm sheet "Mã hàng B2B trong bán lẻ" mới,
+// xem runDoanhThuMtdKeHoachB2BChiTiet() bên dưới — chuyển báo cáo này từ
+// 1 sheet sang 2 sheet, chọn qua bộ lọc nội bộ `sheet`, ĐÚNG mẫu đã dùng
+// ở forecastPost/top200Sale/pushSale — xem DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS
+// + runDoanhThuMtdKeHoachReport() (dispatcher mới) ở cuối file) — THÂN HÀM
+// GIỮ NGUYÊN, chỉ đổi tên.
+async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagination = {}) {
   const pool = await getPool('DWH');
   const range = resolveMtdRange(filterValues);
   const fromPeriod = firstOfMonth(range.from);
@@ -872,4 +879,131 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues = {}, pagina
   return { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel };
 }
 
-module.exports = { runDoanhThuMtdKeHoachReport, describeColumns };
+// ---- Sheet "Mã hàng B2B trong bán lẻ" (bản 14.6, theo yêu cầu người
+// dùng) — liệt kê CHI TIẾT từng đơn hàng ĐÃ ĐỦ điều kiện "B2B trong lẻ"
+// (ĐÚNG logic lọc scope/ngưỡng của fetchB2BTrongLeByMaDiem() ở trên,
+// nhưng KHÔNG cộng dồn theo mã Điểm — giữ nguyên 1 dòng/1 đơn hàng, đúng
+// nhu cầu "xem được từng đơn cụ thể" thay vì chỉ xem tổng số đã trừ ở
+// sheet "Theo dõi doanh thu..."). CẢ 3 KỲ (hiện tại/M-1/Y-1, theo xác
+// nhận người dùng) — cột "Kỳ" phân biệt dòng nào thuộc kỳ nào.
+function formatDateOnlyMtd(value) {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return value;
+  return value.toISOString().slice(0, 10);
+}
+
+function resolveSieuThiLabelMtd(stkId, stkIdLookup) {
+  if (!stkId) return null;
+  const stkInfo = stkIdLookup.get(stkId);
+  return (stkInfo && stkInfo.tenSieuThi) || `${stkId} (chưa khai tên)`;
+}
+
+const KY_LABEL_HIEN_TAI = 'Hiện tại (M)';
+const KY_LABEL_THANG_TRUOC = 'Kỳ trước (M-1)';
+const KY_LABEL_NAM_TRUOC = 'Cùng kỳ năm trước (Y-1)';
+
+// fetchB2BTrongLeChiTiet — mirror ĐÚNG phần lọc scope/ngưỡng của
+// fetchB2BTrongLeByMaDiem() ở trên (CÙNG domain/stkIdLookup/b2bSkuMap),
+// chỉ khác: trả về TỪNG DÒNG đơn hàng (KHÔNG cộng dồn theo maDiem) kèm
+// `ky` để gắn nhãn kỳ.
+async function fetchB2BTrongLeChiTiet(pool, range, stkIdLookup, b2bSkuMap, kyLabel) {
+  const raw = await fetchAllReportRows(pool, { domain: B2B_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
+  const rows = [];
+  for (const row of raw) {
+    const stkId = row.dimensions && row.dimensions.STK_ID;
+    const maHang = (row.dimensions && row.dimensions.MaHangHienThi) || (row.dimensions && row.dimensions.MaHang);
+    const stkInfo = stkId ? stkIdLookup.get(stkId) : null;
+    const maDiem = stkInfo ? stkInfo.maDiem : null;
+    if (!maDiem || !maHang) continue;
+    const skuInfo = b2bSkuMap.get(maHang);
+    if (!skuInfo || !matchesScope(skuInfo, maDiem)) continue;
+    const amountSoSanh = (row.measures && row.measures.AmountSoNguong) || 0;
+    if (amountSoSanh <= skuInfo.nguongGiaTri) continue;
+    rows.push({
+      maHang,
+      tenHang: (row.dimensions && row.dimensions.TenHang) || '',
+      soLuong: (row.measures && row.measures.SoLuong) || 0,
+      giaTri: (row.measures && row.measures.GiaTriDonHang) || 0,
+      soBill: (row.dimensions && row.dimensions.SoBill) || '',
+      ngayGiaoDich: formatDateOnlyMtd(row.eventDate),
+      tenSieuThi: resolveSieuThiLabelMtd(stkId, stkIdLookup),
+      maDiem,
+      ky: kyLabel
+    });
+  }
+  return rows;
+}
+
+function describeB2BChiTietColumns() {
+  return [
+    { key: 'stt', label: 'TT', width: 0.5 },
+    { key: 'maHang', label: 'Mã hàng', width: 1.1 },
+    { key: 'tenHang', label: 'Tên mặt hàng', width: 2.4 },
+    { key: 'soLuong', label: 'Số lượng', width: 0.9 },
+    { key: 'giaTri', label: 'Giá trị', width: 1.3 },
+    { key: 'soBill', label: 'Số bill', width: 1 },
+    { key: 'ngayGiaoDich', label: 'Ngày giao dịch', width: 1 },
+    { key: 'tenSieuThi', label: 'Siêu thị giao dịch', width: 1.8 },
+    { key: 'maDiem', label: 'Mã siêu thị', width: 0.9 },
+    { key: 'ky', label: 'Kỳ', width: 1.4 }
+  ];
+}
+
+async function runDoanhThuMtdKeHoachB2BChiTiet(definition, filterValues = {}, pagination = {}) {
+  const pool = await getPool('DWH');
+  const range = resolveMtdRange(filterValues);
+  const mtdDayCount = periodDayCount(range.from, range.to);
+  const lastMonthEnd = addDaysISO(range.from, -1);
+  const lastMonthRange = { from: addDaysISO(lastMonthEnd, -(mtdDayCount - 1)), to: lastMonthEnd };
+  const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
+
+  const [diemMapping, b2bSkuMap] = await Promise.all([loadDiemStkMapping(), loadB2BTrongLeSkus()]);
+  const stkIdLookup = buildStkIdLookup(diemMapping);
+  const b2bLoadErr = b2bSkuMap.size === 0 ? getB2BTrongLeLoadError() : null;
+
+  const [hienTai, thangTruoc, namTruoc] = await Promise.all([
+    fetchB2BTrongLeChiTiet(pool, range, stkIdLookup, b2bSkuMap, KY_LABEL_HIEN_TAI),
+    fetchB2BTrongLeChiTiet(pool, lastMonthRange, stkIdLookup, b2bSkuMap, KY_LABEL_THANG_TRUOC),
+    fetchB2BTrongLeChiTiet(pool, lastYearRange, stkIdLookup, b2bSkuMap, KY_LABEL_NAM_TRUOC)
+  ]);
+  const rows = [...hienTai, ...thangTruoc, ...namTruoc];
+
+  const columns = describeB2BChiTietColumns();
+  assignSttIfPresent(rows, columns);
+  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
+  if (b2bLoadErr) {
+    warnings.push(`KHÔNG đọc được danh sách B2B trong lẻ (lỗi kết nối CSDL riêng cho báo cáo này — "${b2bLoadErr.message}") — sheet này tạm thời KHÔNG CÓ dữ liệu. Kiểm tra cấu hình ETL_DIEM_STK_* trong .env của rp-server.`);
+  }
+
+  const periodLabel = `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
+    + ` · So tháng trước: ${formatDateVN(lastMonthRange.from)} – ${formatDateVN(lastMonthRange.to)}`
+    + ` · So cùng kỳ năm trước: ${formatDateVN(lastYearRange.from)} – ${formatDateVN(lastYearRange.to)}`;
+  return {
+    columns,
+    rows: cappedRows,
+    warnings,
+    displayTitle: 'Theo dõi doanh thu MTD theo kế hoạch — Mã hàng B2B trong bán lẻ',
+    periodLabel
+  };
+}
+
+const DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS = [
+  { value: 'tongHop', label: 'Theo dõi doanh thu', runFn: runDoanhThuMtdKeHoachTongHop },
+  { value: 'b2bChiTiet', label: 'Mã hàng B2B trong bán lẻ', runFn: runDoanhThuMtdKeHoachB2BChiTiet }
+];
+const DOANHTHU_MTD_KEHOACH_SHEET_RUNNERS = Object.fromEntries(DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS.map(s => [s.value, s.runFn]));
+const DOANHTHU_MTD_KEHOACH_DEFAULT_SHEET = DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS[0].value;
+
+// runDoanhThuMtdKeHoachReport (bản 14.6, THAY HẲN — nay là dispatcher 2
+// sheet, mirror ĐÚNG mẫu runForecastPostReport()/runTop200SaleReport()) —
+// GIỮ NGUYÊN TÊN HÀM export (SourceType='doanhThuMtdKeHoach' vẫn gọi đúng
+// tên này ở lib/reportRunner.js, KHÔNG cần sửa file đó).
+async function runDoanhThuMtdKeHoachReport(definition, filterValues, pagination) {
+  const sheet = (filterValues && filterValues.sheet) || DOANHTHU_MTD_KEHOACH_DEFAULT_SHEET;
+  const runFn = DOANHTHU_MTD_KEHOACH_SHEET_RUNNERS[sheet] || DOANHTHU_MTD_KEHOACH_SHEET_RUNNERS[DOANHTHU_MTD_KEHOACH_DEFAULT_SHEET];
+  return runFn(definition, filterValues, pagination);
+}
+
+module.exports = {
+  runDoanhThuMtdKeHoachReport, describeColumns,
+  DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS, DOANHTHU_MTD_KEHOACH_DEFAULT_SHEET
+};

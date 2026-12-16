@@ -51,6 +51,7 @@
 require('dotenv').config();
 const { sql, getPool } = require('../db');
 const { CUSTOM_COMPARISON_FILTER_DEF } = require('../lib/customComparisonHelper');
+const { DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS, DOANHTHU_MTD_KEHOACH_DEFAULT_SHEET } = require('../lib/doanhThuMtdKeHoachRunner');
 
 const DOMAIN = 'doanhthu_chinhanh';
 
@@ -84,7 +85,15 @@ function buildDefinition(spec) {
       // CUSTOM_COMPARISON_FILTER_DEF (bản 12.46, "So sánh tuỳ chỉnh" — xem
       // lib/customComparisonHelper.js) — KHÔNG chọn thì báo cáo chạy như
       // cũ, chọn thì runner tự thêm 2 cột so sánh mới.
-      CUSTOM_COMPARISON_FILTER_DEF
+      CUSTOM_COMPARISON_FILTER_DEF,
+      // sheet (bản 14.6, theo yêu cầu người dùng — thêm sheet "Mã hàng B2B
+      // trong bán lẻ" bên cạnh sheet "Theo dõi doanh thu" đã có, mirror
+      // ĐÚNG mẫu forecastPost/top200Sale/pushSale — xem
+      // lib/doanhThuMtdKeHoachRunner.js:DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS).
+      {
+        field: 'sheet', type: 'select', label: 'Chọn sheet', default: DOANHTHU_MTD_KEHOACH_DEFAULT_SHEET,
+        options: DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS.map(s => ({ value: s.value, label: s.label }))
+      }
     ]
   };
 }

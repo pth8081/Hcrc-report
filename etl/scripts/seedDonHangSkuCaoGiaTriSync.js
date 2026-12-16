@@ -130,11 +130,16 @@ async function upsertSyncJob(pool, job) {
 // hàng SKU giá trị cao...sql") = SKU_CODE, KHÁC HẲN MaHang (=SKU_ID) —
 // etl.B2BTrongLeSkus.MaHang (66 mã người dùng khai) là SKU_CODE, PHẢI
 // khớp qua cột NÀY (xem rp-server/lib/doanhThuMtdKeHoachRunner.js:fetchB2BTrongLeByMaDiem()).
-const DIMENSION_COLUMNS = ['STK_ID', 'MaHang', 'MaHangHienThi'];
+// TenHang/SoBill (bản 14.6, phục vụ sheet "Mã hàng B2B trong bán lẻ" mới
+// — xem bc-doanhthu-mtd-ke-hoach.md) = FULL_NAME_U/TRANS_NUM, ĐÃ THÊM
+// vào VIEW gốc ở cùng bản — xem file VIEW trên.
+const DIMENSION_COLUMNS = ['STK_ID', 'MaHang', 'MaHangHienThi', 'TenHang', 'SoBill'];
 // AmountSoNguong (bản mới) = AMOUNT CHƯA gồm SURPLUS — ĐỂ RIÊNG dùng so
 // với GiaTriDieuKien (etl.B2BTrongLeSkus, ngưỡng RIÊNG từng mã hàng) ở
 // tầng rp-server — xem lib/doanhThuMtdKeHoachRunner.js:fetchB2BTrongLeByMaDiem().
-const MEASURE_COLUMNS = ['GiaTriDonHang', 'AmountSoNguong'];
+// SoLuong (bản 14.6) = SUM(QTY) của đúng đơn hàng đó — phục vụ sheet
+// "Mã hàng B2B trong bán lẻ" mới.
+const MEASURE_COLUMNS = ['GiaTriDonHang', 'AmountSoNguong', 'SoLuong'];
 
 async function main() {
   const pool = await getPool('ADMIN');

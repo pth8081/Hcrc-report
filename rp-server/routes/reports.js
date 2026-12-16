@@ -34,6 +34,7 @@ const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../
 const { FORECAST_POST_SHEET_OPTIONS, listForecastPostCampaignsForFilter } = require('../lib/forecastPostRunner');
 const { TOP200_SALE_SHEET_OPTIONS } = require('../lib/top200SaleRunner');
 const { listCustomerProfileSheetOptions, buildSoSanhTheAppChartImages } = require('../lib/customerProfileRunner');
+const { DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS } = require('../lib/doanhThuMtdKeHoachRunner');
 
 // MULTI_SHEET_SOURCE_TYPES (bản 12.4, theo yêu cầu người dùng — "Báo cáo
 // Push Sale" cũng cần xuất gộp nhiều sheet "giống cái báo cáo post của bên
@@ -55,7 +56,12 @@ const MULTI_SHEET_SOURCE_TYPES = {
   pushSale: { getSheetOptions: async () => PUSH_SALE_SHEET_OPTIONS, fileNamePrefix: 'Push-Sale' },
   forecastPost: { getSheetOptions: async () => FORECAST_POST_SHEET_OPTIONS, fileNamePrefix: 'Forecast-Post' },
   top200Sale: { getSheetOptions: async () => TOP200_SALE_SHEET_OPTIONS, fileNamePrefix: 'Top-200-Sale' },
-  khachHangChanDung: { getSheetOptions: listCustomerProfileSheetOptions, fileNamePrefix: 'Chan-Dung-Khach-Hang' }
+  khachHangChanDung: { getSheetOptions: listCustomerProfileSheetOptions, fileNamePrefix: 'Chan-Dung-Khach-Hang' },
+  // doanhThuMtdKeHoach (bản 14.6, theo yêu cầu người dùng — thêm sheet "Mã
+  // hàng B2B trong bán lẻ" bên cạnh sheet "Theo dõi doanh thu" đã có, xem
+  // lib/doanhThuMtdKeHoachRunner.js) — mirror ĐÚNG mẫu tĩnh forecastPost/
+  // top200Sale ở trên (danh sách sheet CỐ ĐỊNH, không cần hàm động).
+  doanhThuMtdKeHoach: { getSheetOptions: async () => DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS, fileNamePrefix: 'Doanh-Thu-MTD-Ke-Hoach' }
 };
 const { exportPdf, mergePdfBuffers } = require('../lib/exportPdf');
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');

@@ -2,6 +2,22 @@
    VIEW "Đơn hàng SKU giá trị cao" (bản 12.37, DSMART16 trung tâm — SỬA LẠI
    NGAY TRONG bản 12.37, trước khi merge, theo yêu cầu người dùng)
 
+   ⚠️ THÊM 3 CỘT MỚI (bản 14.6, theo yêu cầu người dùng 16/12/2026) — sheet
+   MỚI "Mã hàng B2B trong bán lẻ" (báo cáo "Doanh thu MTD theo kế hoạch")
+   cần liệt kê CHI TIẾT từng đơn hàng đủ điều kiện B2B trong lẻ, không chỉ
+   số tổng theo Mã Điểm như trước — cần thêm:
+   - `TenHang` = `sk.FULL_NAME_U` — `SKU_DEF` ĐÃ JOIN SẴN (lấy SKU_CODE),
+     CHỈ CẦN CHỌN THÊM cột này, KHÔNG JOIN lại (đúng quy tắc CLAUDE.md mục
+     "Tên hiển thị... kiểm tra xem bảng danh mục đã JOIN SẴN chưa").
+   - `SoBill` = `TRANS_NUM` (ép NVARCHAR) — ĐÃ CÓ SẴN trong `MaThucThe`/
+     GROUP BY nhưng CHƯA xuất ra làm 1 CỘT riêng — nay thêm để hiển thị.
+   - `SoLuong` = `SUM(QTY)` — THÊM MỚI HOÀN TOÀN vào GROUP BY con (trước đây
+     chỉ SUM(AMOUNT)/SUM(SURPLUS), không có SL).
+   ⚠️ BẮT BUỘC RESYNC lại domain `donhang_sku_caogiatri` sau khi chạy lại
+   VIEW này (xem `etl/scripts/resyncDonHangSkuCaoGiaTriWatermark.js`) —
+   dữ liệu ĐÃ đồng bộ trước bản này KHÔNG có 3 cột mới (đúng quy tắc CLAUDE.md
+   "sửa VIEW không tự cập nhật lại dữ liệu CŨ").
+
    ⚠️ SỬA LỖI bản 12.43 — phát hiện qua người dùng báo cáo "cột B2B trong
    lẻ luôn = 0 dù dữ liệu đã đồng bộ đủ": VIEW gốc xuất `STK_ID`/`SKU_ID AS
    MaHang` TRỰC TIẾP từ STRANS (cột CHAR cố định độ dài, luôn kèm khoảng
@@ -159,12 +175,15 @@ SELECT
     -- 66 mã B2B trong lẻ (etl.B2BTrongLeSkus) bằng SKU_CODE, PHẢI khớp
     -- qua cột NÀY, không phải MaHang.
     RTRIM(x.SKU_CODE) AS MaHangHienThi,
+    x.FULL_NAME_U AS TenHang,
+    CAST(x.TRANS_NUM AS NVARCHAR(50)) AS SoBill,
     x.WORK_DATE,
+    x.QTY AS SoLuong,
     x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
     x.AMOUNT AS AmountSoNguong
 FROM (
-    SELECT s.STK_ID, s.SKU_ID, sk.SKU_CODE, CAST(s.TRAN_DATE AS DATE) AS WORK_DATE, s.TRANS_NUM,
-        SUM(s.AMOUNT) AS AMOUNT, SUM(s.SURPLUS) AS SURPLUS
+    SELECT s.STK_ID, s.SKU_ID, sk.SKU_CODE, sk.FULL_NAME_U, CAST(s.TRAN_DATE AS DATE) AS WORK_DATE, s.TRANS_NUM,
+        SUM(s.AMOUNT) AS AMOUNT, SUM(s.SURPLUS) AS SURPLUS, SUM(s.QTY) AS QTY
     FROM STRANS s
     -- INNER JOIN (mirror đúng quy ước 2 VIEW khác đã JOIN SKU_DEF —
     -- "Doanh thu theo Mã hàng-Ngành hàng"/"Nhập hàng theo Mã hàng-Ngành
@@ -175,7 +194,7 @@ FROM (
     -- mục thì cũng không khớp được với etl.B2BTrongLeSkus.
     JOIN dbo.SKU_DEF sk ON sk.SKU_ID = s.SKU_ID
     WHERE s.STATUS <> 'D' AND s.TRANS_CODE = '221'
-    GROUP BY s.STK_ID, s.SKU_ID, sk.SKU_CODE, CAST(s.TRAN_DATE AS DATE), s.TRANS_NUM
+    GROUP BY s.STK_ID, s.SKU_ID, sk.SKU_CODE, sk.FULL_NAME_U, CAST(s.TRAN_DATE AS DATE), s.TRANS_NUM
 ) x
 WHERE x.AMOUNT > 1000000; -- SÀN KỸ THUẬT cố định, KHÔNG phải ngưỡng kinh doanh (xem chú thích đầu file)
 GO
@@ -212,7 +231,7 @@ SET @archivedMonths = COALESCE(@archivedMonths, '''000000'''); -- chưa có bả
 -- luận nhầm kiểu ngắn, lỗi "aggregation result exceeded the limit of 8000
 -- bytes" khi ghép đủ ~93 bảng.
 SELECT @sql = STRING_AGG(
-    CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_NUM, AMOUNT, SURPLUS FROM '
+    CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_NUM, AMOUNT, SURPLUS, QTY FROM '
     + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE = ''221'''
     + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
     ' UNION ALL '
@@ -227,15 +246,18 @@ SELECT
     RTRIM(x.STK_ID) AS STK_ID,
     RTRIM(x.SKU_ID) AS MaHang,
     RTRIM(x.SKU_CODE) AS MaHangHienThi,
+    x.FULL_NAME_U AS TenHang,
+    CAST(x.TRANS_NUM AS NVARCHAR(50)) AS SoBill,
     x.WORK_DATE,
+    x.QTY AS SoLuong,
     x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
     x.AMOUNT AS AmountSoNguong
 FROM (
-    SELECT d.STK_ID, d.SKU_ID, sk.SKU_CODE, CAST(d.TRAN_DATE AS DATE) AS WORK_DATE, d.TRANS_NUM,
-        SUM(d.AMOUNT) AS AMOUNT, SUM(d.SURPLUS) AS SURPLUS
+    SELECT d.STK_ID, d.SKU_ID, sk.SKU_CODE, sk.FULL_NAME_U, CAST(d.TRAN_DATE AS DATE) AS WORK_DATE, d.TRANS_NUM,
+        SUM(d.AMOUNT) AS AMOUNT, SUM(d.SURPLUS) AS SURPLUS, SUM(d.QTY) AS QTY
     FROM (' + @sql + N') d
     JOIN DSMART16.dbo.SKU_DEF sk ON sk.SKU_ID = d.SKU_ID
-    GROUP BY d.STK_ID, d.SKU_ID, sk.SKU_CODE, CAST(d.TRAN_DATE AS DATE), d.TRANS_NUM
+    GROUP BY d.STK_ID, d.SKU_ID, sk.SKU_CODE, sk.FULL_NAME_U, CAST(d.TRAN_DATE AS DATE), d.TRANS_NUM
 ) x
 WHERE x.AMOUNT > 1000000;'; -- SÀN KỸ THUẬT, giống Script A
 
@@ -265,7 +287,7 @@ BEGIN
     SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
 
     SELECT @sql = STRING_AGG(
-        CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_NUM, AMOUNT, SURPLUS FROM '
+        CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_NUM, AMOUNT, SURPLUS, QTY FROM '
         + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE = ''221'''
         + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
         ' UNION ALL '
@@ -280,15 +302,18 @@ BEGIN
         RTRIM(x.STK_ID) AS STK_ID,
         RTRIM(x.SKU_ID) AS MaHang,
         RTRIM(x.SKU_CODE) AS MaHangHienThi,
+        x.FULL_NAME_U AS TenHang,
+        CAST(x.TRANS_NUM AS NVARCHAR(50)) AS SoBill,
         x.WORK_DATE,
+        x.QTY AS SoLuong,
         x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
         x.AMOUNT AS AmountSoNguong
     FROM (
-        SELECT d.STK_ID, d.SKU_ID, sk.SKU_CODE, CAST(d.TRAN_DATE AS DATE) AS WORK_DATE, d.TRANS_NUM,
-            SUM(d.AMOUNT) AS AMOUNT, SUM(d.SURPLUS) AS SURPLUS
+        SELECT d.STK_ID, d.SKU_ID, sk.SKU_CODE, sk.FULL_NAME_U, CAST(d.TRAN_DATE AS DATE) AS WORK_DATE, d.TRANS_NUM,
+            SUM(d.AMOUNT) AS AMOUNT, SUM(d.SURPLUS) AS SURPLUS, SUM(d.QTY) AS QTY
         FROM (' + @sql + N') d
         JOIN DSMART16.dbo.SKU_DEF sk ON sk.SKU_ID = d.SKU_ID
-        GROUP BY d.STK_ID, d.SKU_ID, sk.SKU_CODE, CAST(d.TRAN_DATE AS DATE), d.TRANS_NUM
+        GROUP BY d.STK_ID, d.SKU_ID, sk.SKU_CODE, sk.FULL_NAME_U, CAST(d.TRAN_DATE AS DATE), d.TRANS_NUM
     ) x
     WHERE x.AMOUNT > 1000000;';
 

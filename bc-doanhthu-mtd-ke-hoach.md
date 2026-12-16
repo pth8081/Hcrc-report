@@ -499,3 +499,67 @@ Live (DSMART16)"), RỒI MỚI deploy bản này — thiếu bước đó, domai
 `banbuon_chitiet` rỗng, CTTV/Horeca/Khách buôn sẽ hiện 0 ở MỌI siêu thị
 mà KHÔNG CÓ cảnh báo nào (0 dòng dữ liệu nguồn = không phát hiện được gì
 bất thường để báo).
+
+## 2k. Bản 14.6 — Thêm sheet "Mã hàng B2B trong bán lẻ" (theo yêu cầu người dùng)
+
+**Dành cho người xem báo cáo (không cần biết kỹ thuật)**: báo cáo
+`bc-doanhthu-mtd-all` giờ có **2 sheet** (chọn qua bộ lọc "Chọn sheet"):
+1. **"Theo dõi doanh thu"** — sheet gốc đã có từ trước (các mục 1-2j ở
+   trên) — chỉ hiện TỔNG số "B2B trong lẻ" đã trừ khỏi Bán lẻ, không hiện
+   từng đơn hàng cụ thể.
+2. **"Mã hàng B2B trong bán lẻ"** (MỚI) — liệt kê ĐẦY ĐỦ từng đơn hàng
+   bán lẻ ĐÃ ĐỦ điều kiện tính là "B2B trong lẻ" (đúng mã hàng + đúng
+   siêu thị + giá trị đơn vượt ngưỡng, theo danh sách khai ở etl-admin →
+   "B2B trong lẻ"), cho CẢ 3 kỳ: Hiện tại (M), Kỳ trước (M-1), Cùng kỳ
+   năm trước (Y-1) — cột "Kỳ" phân biệt dòng nào thuộc kỳ nào. Nếu 1 mã
+   hàng "lẽ ra phải là B2B trong lẻ" mà KHÔNG xuất hiện ở sheet này —
+   kiểm tra lại scope (Mã điểm áp dụng/loại trừ) hoặc ngưỡng giá trị
+   (`GiaTriDieuKien`) đã khai cho đúng mã hàng đó ở etl-admin, KHÔNG phải
+   lỗi báo cáo.
+
+**Nguồn dữ liệu (kỹ thuật)**: CÙNG domain `donhang_sku_caogiatri` đã dùng
+cho sheet gốc (xem mục 2) — `lib/doanhThuMtdKeHoachRunner.js:
+fetchB2BTrongLeChiTiet()` lọc ĐÚNG scope/ngưỡng y hệt
+`fetchB2BTrongLeByMaDiem()`, nhưng KHÔNG cộng dồn theo mã Điểm — giữ
+nguyên 1 dòng/1 đơn hàng. VIEW nguồn
+`V_HCRC_DONHANG_SKU_CAOGIATRI` (xem "deploy/VIEW DSMART16 (trung
+tâm)/Thiết lập VIEW Đơn hàng SKU giá trị cao (Script A+B, DSMART16 +
+DSMART16_EOM).sql") **ĐÃ THÊM 3 CỘT MỚI** ở bản này: `TenHang` (=
+`SKU_DEF.FULL_NAME_U`, JOIN SẴN từ trước), `SoBill` (= `TRANS_NUM`, ĐÃ CÓ
+SẴN trong khoá `MaThucThe`, chỉ thiếu chọn ra riêng), `SoLuong` (=
+`SUM(QTY)` của đúng đơn hàng đó).
+
+⚠️ **BẮT BUỘC chạy lại VIEW + resync** — THIẾU 1 TRONG 2 BƯỚC NÀY, sheet
+mới sẽ hiện "Tên mặt hàng"/"Số bill"/"Số lượng" TRỐNG (dù vẫn ra đúng
+"Mã hàng"/"Giá trị" vì 2 cột đó đã có từ trước):
+1. Chạy lại **CẢ Script A (DSMART16) VÀ Script B (DSMART16_EOM)** của
+   "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị
+   cao (Script A+B, DSMART16 + DSMART16_EOM).sql" — file ĐÃ SỬA cả 2
+   script + stored procedure `sp_HCRC_RebuildDonHangSkuCaoGiaTriView`
+   (Script B gọi lại định kỳ, nhưng VIEW cũ chỉ thật sự đổi cột khi chạy
+   lại Script B ít nhất 1 lần ngay sau khi sửa file — không đợi tới lượt
+   gọi định kỳ tiếp theo nếu muốn có số liệu ngay).
+2. Chạy lại ETL sync job (đổi `DIMENSION_COLUMNS`/`MEASURE_COLUMNS` ở
+   `etl/scripts/seedDonHangSkuCaoGiaTriSync.js`, đã thêm `TenHang`/
+   `SoBill` vào dimension và `SoLuong` vào measure):
+   ```
+   node etl/scripts/seedDonHangSkuCaoGiaTriSync.js [--with-history]
+   ```
+   Sau đó **resync lại domain `donhang_sku_caogiatri`** để backfill 3
+   cột mới vào dữ liệu ĐÃ đồng bộ trước đó (sửa VIEW không tự cập nhật dữ
+   liệu CŨ đã nằm trong `dwh.ReportFacts`):
+   ```
+   node etl/scripts/resyncDonHangSkuCaoGiaTriWatermark.js --confirm
+   ```
+   Domain này KHÔNG thuộc nhóm "doanh thu cuối ngày" được bảo vệ đặc
+   biệt ở CLAUDE.md (không phải `doanhthu_chinhanh`/`giaodich_chinhanh`),
+   nhưng VẪN NÊN chạy ngoài giờ cao điểm — resync xoá/quét lại toàn bộ
+   lịch sử domain này, tạm trống "B2B trong lẻ" ở CẢ 2 sheet trong lúc
+   quét lại (vài phút tới vài chục phút tuỳ khối lượng, KHÔNG ảnh hưởng
+   báo cáo nào khác).
+
+**Cách kiểm tra**: mở `bc-doanhthu-mtd-all` → đổi "Chọn sheet" sang "Mã
+hàng B2B trong bán lẻ" → kiểm tra 1 mã hàng đã biết chắc có đơn B2B
+trong lẻ thật trong tháng — phải thấy đủ Tên mặt hàng/Số bill/Siêu thị
+giao dịch/Mã siêu thị, không để trống (trừ khi đơn đó đồng bộ TRƯỚC khi
+resync xong).
