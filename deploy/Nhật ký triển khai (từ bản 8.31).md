@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.10 — Sửa lỗi thật: tên nhóm con/báo cáo dài bị cắt trên điện thoại
+
+**Bối cảnh**: xem VERSION.md mục 13.10. Rule CSS chung `button {
+white-space: nowrap }` khiến chip nhóm con/thẻ báo cáo (bản 13.9) không
+xuống dòng được, bị `.app-shell { overflow-x: hidden }` cắt mất trên điện
+thoại. **KHÔNG đổi schema CSDL** (chỉ sửa `rp-user/src/styles.css`).
+
+**Các bước triển khai, ĐÚNG THỨ TỰ**:
+1. `git pull origin main`.
+2. Build lại `rp-user` rồi deploy `dist/`.
+
+**Cách kiểm tra**: mở trang "Báo cáo" trên điện thoại, vào tab có tên
+nhóm con/báo cáo DÀI (vd "Báo cáo Mua hàng") — chữ phải tự xuống dòng
+trong chip/thẻ, KHÔNG còn bị cắt mất phần cuối.
+
 ## 13.9 — Trang Báo cáo đổi sang tab ngang + màu cam/navy sáng hơn
 
 **Bối cảnh**: xem VERSION.md mục 13.9. Thay sidebar cây dọc (bản 13.2)

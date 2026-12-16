@@ -52,6 +52,29 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.10 — Sửa lỗi thật: tên nhóm con/báo cáo dài bị cắt trên điện thoại (bản 13.9)
+
+**Theo báo cáo người dùng** (ảnh chụp điện thoại thật — tab "Báo cáo Mua
+hàng", các tên dài như "Báo cáo doanh thu theo ngành hàng - theo mã hàng"
+bị cắt mất phần cuối, không xuống dòng).
+
+**Nguyên nhân**: rule CSS CHUNG `button { ...; white-space: nowrap; ... }`
+(style mặc định cho mọi nút trong hệ thống) áp lên CẢ `.reports-chip`
+(chip nhóm con) lẫn `.reports-card` (thẻ báo cáo, bản 13.9) — 2 class này
+KHÔNG tự đặt lại `white-space`, nên kế thừa `nowrap` từ rule chung, chữ
+dài không được phép xuống dòng. Trên điện thoại, `.app-shell { overflow-x:
+hidden }` (đã có từ trước, dùng để chặn tràn ngang do nguyên nhân khác)
+ÂM THẦM CẮT phần chữ bị tràn ra ngoài thay vì cho cuộn ngang — đúng hiện
+tượng "chữ bị cắt" trong ảnh, không phải lỗi hiển thị do màn hình hẹp đơn
+thuần.
+
+**Sửa**: thêm `white-space: normal;` cho CẢ `.reports-chip` lẫn
+`.reports-card` (`rp-user/src/styles.css`) — chữ dài giờ tự xuống dòng
+trong chip/thẻ, không tràn/không bị cắt nữa, kể cả màn hình rất hẹp.
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi phân quyền/API** — chỉ sửa CSS, CHỈ
+cần build lại `rp-user` và deploy.
+
 ## 13.9 — Trang Báo cáo đổi sang tab ngang + màu cam/navy sáng hơn (theo demo đã duyệt)
 
 **Theo yêu cầu người dùng** (16/12/2026, đã duyệt qua demo artifact trước

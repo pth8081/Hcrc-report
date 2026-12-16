@@ -421,6 +421,13 @@ button:disabled, button:disabled:hover {
   background: var(--bg); border: 1px solid var(--line); border-radius: 999px;
   padding: 7px 14px; cursor: pointer; font-family: inherit;
   display: flex; align-items: center; gap: 6px; box-shadow: none;
+  /* white-space: normal (SỬA LỖI THẬT, phát hiện trên điện thoại thật —
+     rule CHUNG `button { white-space: nowrap; }` ở đầu file styles.css áp
+     lên MỌI <button>, kể cả .reports-chip/.reports-card bên dưới — tên
+     nhóm con/báo cáo DÀI không được xuống dòng, tràn ngang khỏi màn hình
+     rồi bị `.app-shell { overflow-x: hidden }` cắt mất phần tràn, đúng
+     hiện tượng "chữ bị cắt" người dùng chụp ảnh gửi). */
+  white-space: normal;
 }
 .reports-chip:hover { color: var(--ink); }
 .reports-chip.active { background: var(--nav-bg); border-color: var(--nav-bg); color: #fff; }
@@ -432,6 +439,9 @@ button:disabled, button:disabled:hover {
   padding: 12px 14px; border-radius: 9px; border: 1px solid var(--line);
   background: var(--bg); cursor: pointer; font-family: inherit; box-shadow: none;
   min-width: 0;
+  /* white-space: normal — xem chú thích đầy đủ ở .reports-chip phía trên
+     (cùng lỗi, cùng nguyên nhân: rule CHUNG `button { white-space: nowrap }`). */
+  white-space: normal;
 }
 .reports-card:hover { border-color: var(--accent-soft); background: var(--accent-soft); }
 .reports-card.active { border-color: var(--accent); background: var(--accent-soft); }
