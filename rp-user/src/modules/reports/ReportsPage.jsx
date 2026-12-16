@@ -127,6 +127,17 @@ export default function ReportsPage() {
   const exportFormatElapsed = useElapsedSeconds(!!exportingFormat);
   const exportMonthElapsed = useElapsedSeconds(exportingMonth);
   const exportSheetsElapsed = useElapsedSeconds(!!exportingSheets);
+  // 3 bộ đếm MỚI (theo yêu cầu người dùng 16/12/2026 — "ấn vào menu mà báo
+  // tải trang thì có bộ đếm luôn cho rõ ràng") — ÁP DỤNG ĐÚNG mẫu trên cho
+  // MỌI chỗ "Đang tải..."/"Đang tải báo cáo..."/"Đang tải danh mục báo
+  // cáo..." còn thiếu bộ đếm trong trang này: tải danh mục lúc mới vào
+  // trang, tải định nghĩa bộ lọc lúc bấm 1 báo cáo khác trong menu cây, và
+  // tải dữ liệu báo cáo lúc chạy (loading — nút "Lọc" ở FilterForm.jsx đã
+  // có bộ đếm riêng, đây là dòng text HIỂN THỊ THÊM ở dưới, cũng cần đếm
+  // cho khớp, tránh gây cảm giác "trang bị treo" khi đợi lâu không đổi gì).
+  const catalogLoadingElapsed = useElapsedSeconds(reportsLoading && !allReports.length);
+  const definitionLoadingElapsed = useElapsedSeconds(definitionLoading);
+  const loadingElapsed = useElapsedSeconds(loading);
   // visibleColumnKeys (bản 8.97, theo yêu cầu người dùng: "cho phép mình
   // chọn các trường ẩn đi khi xem báo cáo trên web hoặc xuất excel/pdf") —
   // CHỈ áp dụng cho báo cáo có columnGroups (hiện 4 báo cáo "Doanh thu cuối
@@ -526,7 +537,7 @@ export default function ReportsPage() {
       {error && <p className="form-error">{error}</p>}
 
       {reportsLoading && !allReports.length ? (
-        <p>Đang tải danh mục báo cáo...</p>
+        <p>{`Đang tải danh mục báo cáo...${formatElapsedSuffix(catalogLoadingElapsed)}`}</p>
       ) : (
         <div className="reports-layout">
           <aside className="reports-tree-sidebar">
@@ -555,7 +566,7 @@ export default function ReportsPage() {
             {!selectedId && !definitionLoading && (
               <p className="hint">Chọn 1 báo cáo ở menu bên trái để bắt đầu.</p>
             )}
-            {definitionLoading && <p>Đang tải báo cáo...</p>}
+            {definitionLoading && <p>{`Đang tải báo cáo...${formatElapsedSuffix(definitionLoadingElapsed)}`}</p>}
 
             {definition && (
               <>
@@ -703,7 +714,7 @@ export default function ReportsPage() {
               />
             </>
           )}
-          {loading && <p>Đang tải...</p>}
+          {loading && <p>{`Đang tải...${formatElapsedSuffix(loadingElapsed)}`}</p>}
               </>
             )}
           </div>

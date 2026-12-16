@@ -150,7 +150,6 @@ async function fetchChainSalesAggregate(pool, from, to) {
     SELECT
       EntityCode,
       MAX(StkId) AS StkId,
-      MAX(MaHangInternal) AS MaHangInternal,
       MAX(SkuCode) AS SkuCode,
       MAX(ItemName) AS ItemName,
       SUM(Qty) AS QtySold,
@@ -159,7 +158,6 @@ async function fetchChainSalesAggregate(pool, from, to) {
       SELECT
         EntityCode,
         JSON_VALUE(Dimensions, '$.STK_ID') AS StkId,
-        JSON_VALUE(Dimensions, '$.MaHang') AS MaHangInternal,
         JSON_VALUE(Dimensions, '$.MaHangHienThi') AS SkuCode,
         JSON_VALUE(Dimensions, '$.TenHang') AS ItemName,
         CAST(JSON_VALUE(Measures, '$.SoLuongBan') AS DECIMAL(18,4)) AS Qty,
@@ -198,7 +196,7 @@ function buildChainTotals(salesRows, stkIdToDiem) {
     if (!skuCode) continue;
     let entry = bySku.get(skuCode);
     if (!entry) {
-      entry = { itemName: row.ItemName, maHangInternal: row.MaHangInternal, totalQty: 0, totalRevenue: 0, storesWithSale: new Set() };
+      entry = { itemName: row.ItemName, totalQty: 0, totalRevenue: 0, storesWithSale: new Set() };
       bySku.set(skuCode, entry);
     }
     const qty = Number(row.QtySold) || 0;
@@ -233,14 +231,28 @@ function rankTop(bySku, sortKey, minStores) {
 
 // fetchStockMap() — tồn kho GẦN NHẤT tính đến lúc chạy báo cáo (bao gồm cả
 // dữ liệu HÔM NAY nếu job đồng bộ đã chạy — KHÁC bc-ton-kho-0 cố ý lùi 1
-// ngày, xem chú thích đầu file) cho ĐÚNG tập (STK_ID hiện tại x Mã hàng
-// nội bộ) cần hiển thị — chỉ query những Mã hàng ĐÃ lọt 1 trong 2 Top 200
-// (tránh quét thừa toàn bộ domain tồn kho).
-async function fetchStockMap(pool, activeStores, neededMaHangInternal) {
+// ngày, xem chú thích đầu file) cho ĐÚNG tập (STK_ID hiện tại x Mã hàng)
+// cần hiển thị — chỉ query những Mã hàng ĐÃ lọt 1 trong 2 Top 200 (tránh
+// quét thừa toàn bộ domain tồn kho).
+//
+// SỬA LỖI THẬT (phát hiện 16/12/2026, user báo "Top 200 sale không có số,
+// Top 50 vẫn có số") — EntityCode của domain `tonkho_sku` dùng ĐÚNG
+// MaHangHienThi (mã hàng HIỂN THỊ, vd "2002216367" — xem VIEW
+// "V_HCRC_DOANHTHU_SKU_NGANHHANG" ghi chú "mã hàng hiển thị (khớp quy ước
+// domain banhang_sku/tonkho_sku)"), KHÁC HẲN mã hàng NỘI BỘ dùng cho
+// EntityCode của domain `doanhthu_sku_nganhhang` (= STK_ID + '_' + SKU_ID
+// nội bộ DSMART, vd "292347610000"). Tham số này TRƯỚC ĐÂY truyền nhầm mã
+// NỘI BỘ (`maHangInternal`) để ghép khoá tra `tonkho_sku` — khoá ghép ra
+// KHÔNG BAO GIỜ khớp đúng EntityCode thật của domain đó -> 100% ô tồn kho
+// ra rỗng ở MỌI dòng/MỌI siêu thị, dù danh sách Mã hàng/xếp hạng vẫn đúng
+// (ranking đọc trực tiếp EntityCode của domain doanh thu, không bị ảnh
+// hưởng). Đổi sang truyền ĐÚNG `skuCode` (mã hàng hiển thị, khớp quy ước
+// `tonkho_sku`) — xem lời gọi ở runTop200SaleSheet()/buildRows() bên dưới.
+async function fetchStockMap(pool, activeStores, neededSkuCodes) {
   const entityCodes = new Set();
   for (const store of activeStores) {
     for (const stkId of store.stkIds) {
-      for (const maHang of neededMaHangInternal) entityCodes.add(`${stkId}_${maHang}`);
+      for (const skuCode of neededSkuCodes) entityCodes.add(`${stkId}_${skuCode}`);
     }
   }
   const tomorrow = new Date(todayUTC().getTime() + 24 * 60 * 60 * 1000);
@@ -281,7 +293,7 @@ function buildRows(rankedList, activeStores, stockMap) {
       let found = false;
       let sum = 0;
       for (const stkId of store.stkIds) {
-        const val = stockMap.get(`${stkId}_${entry.maHangInternal}`);
+        const val = stockMap.get(`${stkId}_${skuCode}`);
         if (val !== undefined && val !== null) { found = true; sum += val; }
       }
       row[`store_${store.maDiem}`] = found ? sum : null;
@@ -301,8 +313,8 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey)
   const stkIdToDiem = buildStkIdToDiemLookup(activeStores);
   const bySku = buildChainTotals(salesRows, stkIdToDiem);
   const ranked = rankTop(bySku, sortKey, minStores);
-  const neededMaHangInternal = new Set(ranked.map(([, v]) => v.maHangInternal).filter(Boolean));
-  const stockMap = await fetchStockMap(pool, activeStores, neededMaHangInternal);
+  const neededSkuCodes = new Set(ranked.map(([skuCode]) => skuCode));
+  const stockMap = await fetchStockMap(pool, activeStores, neededSkuCodes);
 
   const columns = buildColumns(activeStores);
   const rows = buildRows(ranked, activeStores, stockMap);

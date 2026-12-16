@@ -52,6 +52,39 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.4 — Sửa lỗi THẬT: Top 200 Sale 100% cột tồn kho rỗng (sai khoá tra cứu) + thêm bộ đếm giây cho 3 chỗ "Đang tải..." còn thiếu ở trang Báo cáo
+
+**Theo yêu cầu người dùng** (gửi file Excel thật: 200 dòng Mã hàng/Tên mặt
+hàng đúng, nhưng TOÀN BỘ ~34 cột siêu thị đều rỗng — "bc top 50 vẫn có số
+mà sao bạn báo xử lý được bc top 200... bạn xem lại ngay đi").
+
+**Nguyên nhân thật**: `lib/top200SaleRunner.js:fetchStockMap()`/`buildRows()`
+ghép khoá tra cứu tồn kho bằng **mã hàng NỘI BỘ** (`MaHangInternal`, vd
+"292347610000" — lấy từ domain `doanhthu_sku_nganhhang`, dùng để XẾP HẠNG),
+trong khi `EntityCode` THẬT của domain tồn kho `tonkho_sku` lại dùng **mã
+hàng HIỂN THỊ** (`MaHangHienThi`/SKU_CODE, vd "2002216367" — xem VIEW
+`V_HCRC_DOANHTHU_SKU_NGANHHANG` ghi chú rõ "khớp quy ước domain
+banhang_sku/tonkho_sku"). 2 mã KHÁC NHAU HOÀN TOÀN nên khoá ghép
+`${STK_ID}_${MaHangInternal}` KHÔNG BAO GIỜ khớp đúng `EntityCode` thật —
+100% ô tồn kho ra rỗng ở MỌI dòng/MỌI siêu thị, dù danh sách xếp hạng Mã
+hàng vẫn đúng (xếp hạng đọc thẳng `EntityCode`, không bị ảnh hưởng — đây
+là lý do STT/Mã hàng/Tên mặt hàng vẫn hiện đúng trong khi cột số trống
+trơn, dễ gây hiểu nhầm "thiếu dữ liệu nguồn" thay vì "sai khoá tra").
+Đổi sang dùng đúng `skuCode` (mã hiển thị, đã có sẵn làm khoá chính của
+Map xếp hạng) để ghép khoá tra tồn kho — khớp đúng quy ước `tonkho_sku`,
+giống hệt cách `lib/forecastPostCore.js:fetchStockMap()` đã làm đúng từ
+trước (file đó có ghi chú rõ 2 lần sửa lỗi thật cùng lớp này).
+
+**Thêm bộ đếm giây** (hạ tầng `useElapsedSeconds`/`formatElapsedSuffix` đã
+có từ bản 14/12/2026 cho nút "Lọc"/"Xuất") cho 3 dòng "Đang tải..." còn
+thiếu ở trang Báo cáo: tải danh mục lúc mới vào trang, tải định nghĩa bộ
+lọc lúc bấm 1 báo cáo khác trong menu cây, và dòng "Đang tải..." hiện dưới
+kết quả lúc chạy báo cáo — người dùng thấy rõ số giây đang trôi, không
+còn tưởng trang bị treo khi đợi lâu.
+
+**KHÔNG đổi schema, KHÔNG cần sửa `.env`** — chỉ cần `git pull` + build
+lại frontend (đổi `ReportsPage.jsx`) + restart backend.
+
 ## 13.3 — Sửa lỗi THẬT: Forecast Post/Top 200 Sale vẫn báo "Timeout: Request failed to complete in 90000ms" dù đã nới timeout HTTP (bản 13.0)
 
 **Theo yêu cầu người dùng** (gửi log production: `⛔ Lỗi request POST

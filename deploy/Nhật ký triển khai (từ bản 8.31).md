@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.4 — Sửa Top 200 Sale 100% cột tồn kho rỗng (sai khoá tra cứu) + bộ đếm giây trang Báo cáo
+
+**Bối cảnh**: xem VERSION.md mục 13.4. **KHÔNG đổi schema CSDL, KHÔNG
+cần sửa `.env`.**
+
+**Các bước triển khai, ĐÚNG THỨ TỰ**:
+1. `git pull origin main`.
+2. Build lại frontend rp-user: `cd rp-user && npm install && npm run
+   build` (đổi `ReportsPage.jsx` — bộ đếm giây).
+3. `pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra sau khi deploy xong**:
+- Mở báo cáo "Top 200 sale", bấm "Lọc" với 1 khoảng ngày có dữ liệu —
+  các cột siêu thị PHẢI hiện số tồn kho (hoặc để trống nếu đúng là chưa
+  có dữ liệu tồn kho cho siêu thị đó), KHÔNG còn trống trơn ở MỌI cột
+  như trước.
+- Vào trang "Báo cáo", đổi qua lại giữa các báo cáo trong menu cây — dòng
+  "Đang tải báo cáo..."/"Đang tải danh mục báo cáo..."/"Đang tải..." (nếu
+  có xuất hiện) PHẢI kèm số giây, vd "Đang tải báo cáo... 3s".
+
+---
+
 ## 13.3 — Sửa timeout SQL thật (90s) cho Forecast Post/Top 200 Sale — pool riêng 10 phút
 
 **Bối cảnh**: xem VERSION.md mục 13.3. **KHÔNG đổi schema CSDL, KHÔNG
