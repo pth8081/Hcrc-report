@@ -37,7 +37,6 @@ const { sql } = require('../db');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { resolveRequestedRange } = require('./compositeReportRunner');
 const { loadDiemStkMapping } = require('./diemStkMapping');
-const { loadLatestMeasureBefore } = require('./reportFactsHelpers');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
@@ -178,8 +177,7 @@ async function fetchChainSalesAggregate(pool, from, to) {
 // Mã Điểm hiện tại (bỏ dòng STK_ID không còn hiện hành), rồi cộng dồn
 // TOÀN CHUỖI theo Mã hàng: tổng SL/Doanh thu + tập hợp Mã Điểm CÓ BÁN
 // (SL>0) — dùng để xếp hạng VÀ để lọc "dưới 8 siêu thị" (người dùng xác
-// nhận: đếm số siêu thị CÓ BÁN SL>0 trong khoảng ngày đang lọc). Lưu lại
-// `maHangInternal` để fetchStockMap() tra tồn kho — xem chú thích đó.
+// nhận: đếm số siêu thị CÓ BÁN SL>0 trong khoảng ngày đang lọc).
 function buildChainTotals(salesRows, stkIdToDiem) {
   const bySku = new Map();
   for (const row of salesRows) {
@@ -199,7 +197,7 @@ function buildChainTotals(salesRows, stkIdToDiem) {
     if (!skuCode) continue;
     let entry = bySku.get(skuCode);
     if (!entry) {
-      entry = { itemName: row.ItemName, maHangInternal: row.MaHangInternal, totalQty: 0, totalRevenue: 0, storesWithSale: new Set() };
+      entry = { itemName: row.ItemName, totalQty: 0, totalRevenue: 0, storesWithSale: new Set() };
       bySku.set(skuCode, entry);
     }
     const qty = Number(row.QtySold) || 0;
@@ -232,44 +230,83 @@ function rankTop(bySku, sortKey, minStores) {
   return eligible.slice(0, TOP_N);
 }
 
+function chunk(arr, size) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+const SKU_BATCH_SIZE = 400;
+
 // fetchStockMap() — tồn kho GẦN NHẤT tính đến lúc chạy báo cáo (bao gồm cả
 // dữ liệu HÔM NAY nếu job đồng bộ đã chạy — KHÁC bc-ton-kho-0 cố ý lùi 1
 // ngày, xem chú thích đầu file) cho ĐÚNG tập (STK_ID hiện tại x Mã hàng
-// nội bộ) cần hiển thị — chỉ query những Mã hàng ĐÃ lọt 1 trong 2 Top 200
+// HIỂN THỊ) cần hiển thị — chỉ query những Mã hàng ĐÃ lọt 1 trong 2 Top 200
 // (tránh quét thừa toàn bộ domain tồn kho).
 //
-// ĐÍNH CHÍNH (16/12/2026) — bản sửa trước đó (nghi EntityCode của
-// `tonkho_sku` dùng MaHangHienThi, dựa theo 1 dòng ghi chú trong VIEW
-// "V_HCRC_DOANHTHU_SKU_NGANHHANG") là SAI, đã kiểm tra lại BẰNG SQL THẬT
-// (đối chiếu trực tiếp `dwh.ReportFacts` cho mã hàng 1001290535): EntityCode
-// thật của `tonkho_sku` là `<MaChiNhanh>_<MaHang nội bộ>` (vd
-// "10011_292905350000"), KHỚP ĐÚNG với `MaHang` (nội bộ, JSON_VALUE
-// Dimensions.MaHang) của domain `doanhthu_sku_nganhhang` cho CÙNG mã hàng
-// đó — KHÔNG PHẢI `MaHangHienThi` (mã hiển thị, vd "1001290535", 10 chữ
-// số, khác hẳn "292905350000" 12 chữ số). Trả lại đúng tham số
-// `neededMaHangInternal` như bản gốc.
-async function fetchStockMap(pool, activeStores, neededMaHangInternal) {
-  const entityCodes = new Set();
-  for (const store of activeStores) {
-    for (const stkId of store.stkIds) {
-      for (const maHang of neededMaHangInternal) entityCodes.add(`${stkId}_${maHang}`);
+// ĐÍNH CHÍNH LẦN 2 (16/12/2026, xác nhận BẰNG SQL THẬT trên production,
+// mã hàng 2007318758) — 2 bản "sửa"/"đính chính" TRƯỚC ĐÓ đều SAI, vì cả
+// 2 đều mắc đúng 1 lỗi kiến trúc: GHÉP CHUỖI `<STK_ID>_<mã hàng>` rồi so
+// khớp THẲNG bằng `EntityCode = ...` (qua loadLatestMeasureBefore()).
+// Dữ liệu THẬT xác nhận:
+//   - `EntityCode` thật = `"12201       _293187580000"` (STK_ID bên
+//     trong EntityCode bị ĐỆM KHOẢNG TRẮNG CHAR, vd "12201" + 7 dấu cách =
+//     đủ 12 ký tự, rồi mới nối "_" + mã hàng NỘI BỘ) — khớp THẲNG bằng với
+//     STK_ID SẠCH (không đệm, từ etl.DiemStkMapping) KHÔNG BAO GIỜ đúng, vì
+//     khoảng trắng đệm nằm GIỮA chuỗi (SQL Server chỉ bỏ qua khoảng trắng
+//     THỪA Ở CUỐI khi so sánh `=`, không bỏ qua khoảng trắng ở giữa).
+//   - Cột `MaChiNhanh` (dimension RIÊNG, KHÔNG phải phần ghép trong
+//     EntityCode) lại HOÀN TOÀN SẠCH — "12201", đúng 5 ký tự, khớp thẳng
+//     STK_ID trong etl.DiemStkMapping không cần xử lý gì thêm.
+//   - Cột `MaHangHienThi` (dimension RIÊNG) = "2007318758" (ĐÚNG mã HIỂN
+//     THỊ 10 chữ số) — KHÔNG PHẢI mã nội bộ 12 chữ số (ĐÍNH CHÍNH LẦN 1
+//     ngày 16/12/2026 ở trên đã SAI khi kết luận ngược lại — mã nội bộ chỉ
+//     nằm BÊN TRONG cách VIEW nguồn tự ghép EntityCode, KHÔNG được expose
+//     ra như 1 dimension riêng để lọc).
+// => Cách ĐÚNG (giống hệt lib/forecastPostCore.js:fetchStockMap(), ĐÃ xác
+// nhận đúng từ trước): KHÔNG BAO GIỜ ghép chuỗi EntityCode để so khớp —
+// luôn lọc qua 2 cột dimension THẬT `MaChiNhanh IN (...) AND
+// MaHangHienThi IN (...)`, dùng mã HIỂN THỊ (skuCode, map key của
+// `bySku`/`ranked` — ĐÃ CÓ SẴN, không cần tra thêm) thay cho
+// `maHangInternal`.
+async function fetchStockMap(dwhPool, activeStores, neededSkuCodes) {
+  const codes = [...neededSkuCodes].filter(Boolean);
+  if (!codes.length) return new Map();
+  const allStkIds = [...new Set(activeStores.flatMap(s => s.stkIds))];
+  if (!allStkIds.length) return new Map();
+
+  const tomorrowISO = new Date(todayUTC().getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const out = new Map();
+  for (const skuBatch of chunk(codes, SKU_BATCH_SIZE)) {
+    const request = dwhPool.request();
+    request.input('domain', sql.VarChar(50), STOCK_DOMAIN);
+    request.input('beforeDate', sql.Date, tomorrowISO);
+    const stkPlaceholders = allStkIds.map((s, i) => { request.input(`stk${i}`, sql.NVarChar(50), s); return `@stk${i}`; });
+    const skuPlaceholders = skuBatch.map((c, i) => { request.input(`sku${i}`, sql.NVarChar(50), c); return `@sku${i}`; });
+    const result = await request.query(`
+      SELECT MaChiNhanh, MaHangHienThi, Value FROM (
+        SELECT
+          MaChiNhanh, MaHangHienThi,
+          CAST(JSON_VALUE(Measures, '$.SoLuongTon') AS DECIMAL(18,4)) AS Value,
+          ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
+        FROM dwh.ReportFacts
+        WHERE Domain = @domain AND EventDate < @beforeDate
+          AND MaChiNhanh IN (${stkPlaceholders.join(',')})
+          AND MaHangHienThi IN (${skuPlaceholders.join(',')})
+      ) t WHERE rn = 1
+    `);
+    // .trim() PHÒNG XA (xem review độc lập bản sửa này) — IN (...) của SQL
+    // Server bỏ qua khoảng trắng THỪA Ở CUỐI khi so khớp, nên vẫn khớp
+    // đúng candidate dù giá trị lưu có đệm; nhưng khi DÙNG LẠI giá trị SQL
+    // TRẢ VỀ làm khoá Map (so sánh CHÍNH XÁC, không bỏ qua khoảng trắng),
+    // phải .trim() để khoá luôn khớp đúng candidate sạch mà buildRows()
+    // tra cứu, tránh lặp lại đúng lớp lỗi "đệm khoảng trắng" vừa sửa.
+    for (const row of result.recordset) {
+      const stk = (row.MaChiNhanh || '').trim();
+      const sku = (row.MaHangHienThi || '').trim();
+      out.set(`${stk}_${sku}`, row.Value);
     }
   }
-  const tomorrow = new Date(todayUTC().getTime() + 24 * 60 * 60 * 1000);
-  const stockMap = await loadLatestMeasureBefore(pool, STOCK_DOMAIN, [...entityCodes], 'SoLuongTon', tomorrow);
-  // [DEBUG TẠM top200Sale] bản 13.8, theo yêu cầu người dùng "vẫn trống số
-  // sau bản 13.7" — xoá dòng log này sau khi tìm ra nguyên nhân thật.
-  console.log('[DEBUG TẠM top200Sale]',
-    'neededMaHangInternal.size=' + neededMaHangInternal.size,
-    'sampleMaHang=' + JSON.stringify([...neededMaHangInternal].slice(0, 3)),
-    'activeStores.size=' + activeStores.length,
-    'sampleStore=' + JSON.stringify(activeStores[0]),
-    'entityCodes.size=' + entityCodes.size,
-    'sampleEntityCodes=' + JSON.stringify([...entityCodes].slice(0, 3)),
-    'stockMap.size=' + stockMap.size,
-    'sampleStockMapEntries=' + JSON.stringify([...stockMap.entries()].slice(0, 3))
-  );
-  return stockMap;
+  return out;
 }
 
 function buildColumns(activeStores) {
@@ -306,7 +343,7 @@ function buildRows(rankedList, activeStores, stockMap) {
       let found = false;
       let sum = 0;
       for (const stkId of store.stkIds) {
-        const val = stockMap.get(`${stkId}_${entry.maHangInternal}`);
+        const val = stockMap.get(`${stkId}_${skuCode}`);
         if (val !== undefined && val !== null) { found = true; sum += val; }
       }
       row[`store_${store.maDiem}`] = found ? sum : null;
@@ -326,8 +363,8 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey)
   const stkIdToDiem = buildStkIdToDiemLookup(activeStores);
   const bySku = buildChainTotals(salesRows, stkIdToDiem);
   const ranked = rankTop(bySku, sortKey, minStores);
-  const neededMaHangInternal = new Set(ranked.map(([, v]) => v.maHangInternal).filter(Boolean));
-  const stockMap = await fetchStockMap(pool, activeStores, neededMaHangInternal);
+  const neededSkuCodes = new Set(ranked.map(([skuCode]) => skuCode).filter(Boolean));
+  const stockMap = await fetchStockMap(pool, activeStores, neededSkuCodes);
 
   const columns = buildColumns(activeStores);
   const rows = buildRows(ranked, activeStores, stockMap);
