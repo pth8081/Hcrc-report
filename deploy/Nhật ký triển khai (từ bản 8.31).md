@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.7 — Đính chính bản 13.4: trả lại đúng khoá tra tồn kho Top 200 Sale (mã nội bộ, không phải mã hiển thị)
+
+**Bối cảnh**: xem VERSION.md mục 13.7. Bản 13.4 sửa SAI (đoán không kiểm
+chứng) — bản này sửa lại cho ĐÚNG, đã xác minh bằng SQL thật. **KHÔNG đổi
+schema CSDL, KHÔNG cần sửa `.env`, KHÔNG cần build lại frontend** (chỉ
+sửa `rp-server/lib/top200SaleRunner.js`).
+
+**Các bước triển khai, ĐÚNG THỨ TỰ**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở Top 200 Sale, bấm "Lọc" — các cột siêu thị PHẢI
+hiện số tồn kho cho đúng mã hàng bạn đã xác nhận có tồn kho (vd
+"1001290535" ở siêu thị mã điểm "001"/STK "10011").
+
+---
+
 ## 13.6 — Sửa lỗi hiệu năng Forecast Post: tách lại truy vấn OR thành 2 câu song song
 
 **Bối cảnh**: xem VERSION.md mục 13.6. **KHÔNG đổi schema CSDL, KHÔNG

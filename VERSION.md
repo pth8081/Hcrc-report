@@ -52,6 +52,32 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.7 — ĐÍNH CHÍNH bản 13.4: Top 200 Sale vẫn trống cột tồn kho vì bản sửa trước ĐOÁN SAI
+
+**Theo yêu cầu người dùng** (gửi báo cáo thật sau khi deploy 13.4 — vẫn
+trống, dù đã xác nhận riêng mã hàng đó có tồn kho/giá thật).
+
+**Thừa nhận lỗi**: bản 13.4 đổi khoá tra tồn kho từ mã hàng NỘI BỘ
+(`MaHang`) sang mã hàng HIỂN THỊ (`MaHangHienThi`), dựa theo 1 dòng ghi
+chú trong VIEW nguồn ("khớp quy ước domain banhang_sku/tonkho_sku") —
+**ĐỌC NHẦM, KHÔNG KIỂM CHỨNG BẰNG DỮ LIỆU THẬT** trước khi sửa. Đã đối
+chiếu TRỰC TIẾP qua SQL (`dwh.ReportFacts`, mã hàng `1001290535`):
+`EntityCode` thật của domain `tonkho_sku` là `<MaChiNhanh>_<MaHang nội
+bộ>` (vd `10011_292905350000`) — ĐÚNG mã NỘI BỘ (12 chữ số), KHÔNG PHẢI
+mã hiển thị (`1001290535`, 10 chữ số) như bản 13.4 đã đổi sang.
+
+**Sửa**: trả lại ĐÚNG logic gốc (dùng `MaHang` nội bộ để ghép khoá tra
+tồn kho) — diff so với bản TRƯỚC 13.4 chỉ còn khác ở phần chú thích giải
+thích, không đổi logic.
+
+**Bài học**: từ nay, mọi khẳng định về định dạng `EntityCode`/khoá tra
+cứu PHẢI xác minh bằng 1 câu SQL thật đối chiếu TRỰC TIẾP trên
+`dwh.ReportFacts`, KHÔNG suy luận từ 1 dòng ghi chú trong VIEW khác dù
+ghi chú đó có vẻ liên quan.
+
+**KHÔNG đổi schema, KHÔNG cần sửa `.env`** — chỉ `git pull` + restart
+backend.
+
 ## 13.6 — Sửa lỗi hiệu năng THẬT: Forecast Post vẫn 504 ở ~10 phút dù đã nới timeout (13.3) + chạy index (13.1)
 
 **Theo yêu cầu người dùng** (đã deploy bản 13.3 + chạy script bảo trì
