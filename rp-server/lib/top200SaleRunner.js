@@ -256,7 +256,20 @@ async function fetchStockMap(pool, activeStores, neededMaHangInternal) {
     }
   }
   const tomorrow = new Date(todayUTC().getTime() + 24 * 60 * 60 * 1000);
-  return loadLatestMeasureBefore(pool, STOCK_DOMAIN, [...entityCodes], 'SoLuongTon', tomorrow);
+  const stockMap = await loadLatestMeasureBefore(pool, STOCK_DOMAIN, [...entityCodes], 'SoLuongTon', tomorrow);
+  // [DEBUG TẠM top200Sale] bản 13.8, theo yêu cầu người dùng "vẫn trống số
+  // sau bản 13.7" — xoá dòng log này sau khi tìm ra nguyên nhân thật.
+  console.log('[DEBUG TẠM top200Sale]',
+    'neededMaHangInternal.size=' + neededMaHangInternal.size,
+    'sampleMaHang=' + JSON.stringify([...neededMaHangInternal].slice(0, 3)),
+    'activeStores.size=' + activeStores.length,
+    'sampleStore=' + JSON.stringify(activeStores[0]),
+    'entityCodes.size=' + entityCodes.size,
+    'sampleEntityCodes=' + JSON.stringify([...entityCodes].slice(0, 3)),
+    'stockMap.size=' + stockMap.size,
+    'sampleStockMapEntries=' + JSON.stringify([...stockMap.entries()].slice(0, 3))
+  );
+  return stockMap;
 }
 
 function buildColumns(activeStores) {
