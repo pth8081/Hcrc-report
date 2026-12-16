@@ -52,6 +52,40 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.3 — Sửa lỗi THẬT: Forecast Post/Top 200 Sale vẫn báo "Timeout: Request failed to complete in 90000ms" dù đã nới timeout HTTP (bản 13.0)
+
+**Theo yêu cầu người dùng** (gửi log production: `⛔ Lỗi request POST
+/api/reports/bc-forecast-post/run: Timeout: Request failed to complete in
+90000ms`, hỏi "có phải do mạng hay do hệ thống có vấn đề không?").
+
+**Nguyên nhân thật**: bản 13.0 chỉ nới timeout ở tầng HTTP (Nginx +
+`req.setTimeout()` ở Node, lên 600 giây) — đúng hướng nhưng CHƯA ĐỦ, vì
+truy vấn SQL tới Data Warehouse vẫn tự cắt ở 90 giây TRƯỚC KHI kịp chạm
+tới timeout HTTP đó. Timeout SQL (`requestTimeout` của thư viện `mssql`)
+TRƯỚC ĐÂY chỉ được sửa bằng cách hướng dẫn người dùng tự sửa biến môi
+trường `DWH_REQUEST_TIMEOUT_MS` trong file `.env` trên server rồi tự
+restart — cách này KHÔNG chắc chắn (dễ quên, hoặc chỉ restart 1/nhiều
+tiến trình pm2 cluster, hoặc .env bị ghi đè khi deploy lại) — không phải
+lỗi mạng, không phải lỗi hệ thống ngẫu nhiên.
+
+**Sửa triệt để bằng code** (không phụ thuộc operator nhớ sửa `.env`):
+thêm `rp-server/lib/heavyDwhPool.js`, mở 1 **pool kết nối SQL riêng**
+(cùng server/database/đăng nhập, chỉ khác `requestTimeout` = 10 phút,
+`pool.max` = 3) dành RIÊNG cho 2 báo cáo nặng này (`top200SaleRunner.js`,
+`forecastPostRunner.js`) — pool `'DWH'` dùng chung cho hàng chục báo cáo
+khác KHÔNG bị đụng tới, vẫn giữ nguyên timeout 30 giây mặc định (tránh 1
+báo cáo nặng treo lâu chiếm hết connection ảnh hưởng báo cáo khác).
+
+**KHÔNG đổi schema, không cần sửa `.env`** — chỉ `git pull` + `pm2
+restart hcrc-rp-server`.
+
+**Lưu ý**: bản này chỉ gỡ bỏ giới hạn 90 giây (để truy vấn có đủ thời
+gian chạy xong thay vì bị cắt giữa chừng) — KHÔNG tự làm truy vấn chạy
+NHANH HƠN. Việc tối ưu tốc độ truy vấn thật (mục tiêu dưới 5 phút) vẫn
+đang theo dõi riêng (bản 12.94 đã tối ưu thuật toán Forecast Post, bản
+13.1 thêm script đánh index định kỳ) — cần người dùng thử lại sau khi
+deploy bản này để xác nhận tốc độ đã đủ nhanh chưa.
+
 ## 13.2 — Trang "Báo cáo": đổi Tab + dropdown sang menu CÂY (Nhóm lớn → Nhóm con → Báo cáo) + trang quản lý Nhóm con
 
 **Theo yêu cầu người dùng** ("chọn qua lại báo cáo đợi một lúc mới chọn

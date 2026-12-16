@@ -33,7 +33,8 @@
 // có nhiều kho thì CỘNG DỒN tồn kho các kho đó lại thành đúng 1 số/1 cột),
 // tiêu đề cột = Tên siêu thị + Mã Điểm (KHÔNG hiện STK_ID thô, theo đúng
 // yêu cầu người dùng). Thứ tự cột theo Mã Điểm tăng dần.
-const { sql, getPool } = require('../db');
+const { sql } = require('../db');
+const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { resolveRequestedRange } = require('./compositeReportRunner');
 const { loadDiemStkMapping } = require('./diemStkMapping');
 const { loadLatestMeasureBefore } = require('./reportFactsHelpers');
@@ -73,8 +74,14 @@ function buildPeriodLabel(from, to, minStores) {
   return `${base} — Tối thiểu ${minStores} siêu thị có bán`;
 }
 
+// getHeavyDwhPool() (bản 13.3, theo yêu cầu người dùng — VẪN gặp "Timeout:
+// Request failed to complete in 90000ms" dù đã từng được hướng dẫn nới
+// DWH_REQUEST_TIMEOUT_MS qua .env ở bản trước — cách đó phụ thuộc operator
+// tự sửa + restart ĐÚNG mọi tiến trình pm2 cluster, dễ quên/lệch). Pool
+// RIÊNG (timeout 10 phút), xem lib/heavyDwhPool.js — không đụng gì tới
+// pool 'DWH' dùng chung (30s mặc định) cho báo cáo khác.
 async function resolvePool() {
-  return getPool('DWH');
+  return getHeavyDwhPool();
 }
 
 function todayUTC() {

@@ -55,10 +55,38 @@ function assertConfigured(prefix) {
   }
 }
 
-async function getPool(prefix) {
-  if (!pools.has(prefix)) {
+// options.requestTimeoutMs (bản 13.3, theo yêu cầu người dùng — Forecast
+// Post/Top 200 Sale VẪN báo "Timeout: Request failed to complete in
+// 90000ms" dù đã nới chỉ số chung qua biến môi trường DWH_REQUEST_TIMEOUT_MS
+// ở các bản trước — cách CŨ phụ thuộc server tự sửa .env + restart ĐÚNG
+// (dễ quên/lệch giữa nhiều tiến trình pm2 cluster), KHÔNG chắc chắn bằng
+// code) — mở 1 pool KẾT NỐI RIÊNG (cùng server/database/thông tin đăng
+// nhập của `prefix`, CHỈ khác requestTimeout) cho 2 báo cáo nặng này, viết
+// CỨNG trong code — không phụ thuộc operator nhớ sửa/khôi phục đúng biến
+// môi trường. Cache theo `${prefix}::${requestTimeoutMs}` — KHÔNG đụng gì
+// tới pool 'DWH' dùng chung cho mọi báo cáo khác (timeout 30s mặc định
+// vẫn áp dụng y hệt cho chúng, tránh 1 báo cáo treo lâu chiếm connection
+// pool ảnh hưởng người khác). options.poolMax (mặc định theo
+// `${prefix}_POOL_MAX`, giống pool thường) — ĐỂ NHỎ cho pool riêng này
+// (xem 2 nơi gọi) vì chỉ phục vụ đúng 2 báo cáo nặng, không cần nhiều kết
+// nối song song như pool chung — tránh cộng dồn quá nhiều kết nối idle
+// tới cùng 1 server CSDL (phát hiện qua review độc lập).
+async function getPool(prefix, options = {}) {
+  const { requestTimeoutMs, poolMax } = options;
+  // SỬA LỖI THẬT (phát hiện qua review độc lập) — cacheKey TRƯỚC ĐÂY chỉ
+  // tính theo requestTimeoutMs, bỏ qua poolMax — 1 lượt gọi SAU NÀY lỡ
+  // truyền poolMax mà QUÊN requestTimeoutMs sẽ trùng cacheKey với pool
+  // 'DWH' DÙNG CHUNG cho hàng chục báo cáo khác, khiến pool CHUNG đó bị
+  // tạo với max/min NHỎ của lượt gọi lỡ tay đó (ai gọi getPool('DWH')
+  // trước tiên "thắng", mọi lượt gọi sau chỉ lấy lại đúng pool đã tạo) —
+  // gộp ĐỦ cả 2 tuỳ chọn vào cacheKey để không bao giờ trùng với pool mặc
+  // định hay giữa 2 cấu hình khác nhau.
+  const cacheKey = (requestTimeoutMs || poolMax) ? `${prefix}::${requestTimeoutMs || ''}::${poolMax || ''}` : prefix;
+  if (!pools.has(cacheKey)) {
     assertConfigured(prefix);
     const config = buildConfig(prefix);
+    if (requestTimeoutMs) config.requestTimeout = requestTimeoutMs;
+    if (poolMax) config.pool = { ...config.pool, max: poolMax, min: 0 };
     // require() TRỄ (trong hàm, không phải đầu file) — lib/systemLog.js
     // cũng require('../db'), require() ở đầu file 2 bên sẽ vòng lặp lẫn
     // nhau lúc NẠP MODULE — xem chú thích y hệt ở etl/db.js.
@@ -66,17 +94,17 @@ async function getPool(prefix) {
     const promise = new sql.ConnectionPool(config)
       .connect()
       .then(pool => {
-        logInfo(`✅ Đã kết nối [${prefix}]: ${config.server}:${config.port} - ${config.database}`);
+        logInfo(`✅ Đã kết nối [${cacheKey}]: ${config.server}:${config.port} - ${config.database}`);
         return pool;
       })
       .catch(err => {
-        pools.delete(prefix);
-        logError(`⛔ Lỗi kết nối [${prefix}]: ${err.message}`);
+        pools.delete(cacheKey);
+        logError(`⛔ Lỗi kết nối [${cacheKey}]: ${err.message}`);
         throw err;
       });
-    pools.set(prefix, promise);
+    pools.set(cacheKey, promise);
   }
-  return pools.get(prefix);
+  return pools.get(cacheKey);
 }
 
 // Đóng hết pool ĐANG MỞ — gọi lúc tắt tiến trình (SIGTERM/SIGINT, xem

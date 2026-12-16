@@ -5,7 +5,10 @@
 // Push Sale cũ) — giờ CHỈ còn 1 "Ngày lấy báo cáo" DUY NHẤT (mặc định hôm
 // nay), xem resolveCampaignAndBaseDate() bên dưới. Xem "bc-forecast-post.md"
 // + lib/forecastPostCore.js cho đầy đủ công thức/nguồn dữ liệu.
-const { getPool } = require('../db');
+// getHeavyDwhPool() (bản 13.3) — pool DWH riêng, timeout 10 phút — xem
+// lib/heavyDwhPool.js (cùng lớp lỗi, cùng cách sửa với top200SaleRunner.js)
+// — báo cáo này quét cả 365 ngày x nhiều mã hàng, thường vượt xa 90s mặc định.
+const { getHeavyDwhPool } = require('./heavyDwhPool');
 const {
   AVERAGE_LOOKBACK_DAYS, TOP_DAYS_COUNT, ALL_STORES_SENTINEL,
   addDaysISO, toISODate,
@@ -63,7 +66,7 @@ async function resolveCampaignAndBaseDate(filterValues) {
   if (!campaignId) throw new Error('Thiếu "Chiến dịch Forecast Post"');
   const baseDate = (typeof filterValues.eventDate === 'string' && filterValues.eventDate) || vietnamTodayISO();
 
-  const dwhPool = await getPool('DWH');
+  const dwhPool = await getHeavyDwhPool();
   const campaign = await loadCampaign(dwhPool, campaignId);
   if (!campaign) throw new Error(`Không tìm thấy chiến dịch Forecast Post Id=${campaignId}`);
   return { campaignId, baseDate, campaign };
@@ -87,7 +90,7 @@ function buildPeriodLabel(baseDate) {
 // vi quét/số truy vấn so với trước (cũng giúp giảm rủi ro "Failed to
 // fetch"/504 ở nút "Lọc"/"Xuất Excel" đã gặp — xem VERSION.md bản 12.74).
 async function loadForecastPostData(campaignId, baseDate, campaign) {
-  const pool = await getPool('DWH');
+  const pool = await getHeavyDwhPool();
 
   const [targets, pricing] = await Promise.all([loadTargets(pool, campaignId), loadPricing(pool, campaignId)]);
 
@@ -278,7 +281,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
   // PHA 1 — tính avg/avgCaoNhat + Tồn kho TODAY cho TỪNG dòng Pricing
   // TRƯỚC (cần xong CẢ danh sách mới tính được fallbackBaseline ở PHA 2 —
   // xem lib/forecastPostCore.js:resolveOrderBaseline()).
-  const dwhPool = await getPool('DWH');
+  const dwhPool = await getHeavyDwhPool();
   const neededMaHang = [...new Set(pricing.map(p => p.maHang))];
   const stockMap = await fetchStockMap(dwhPool, diemMapping, neededMaHang);
   const enriched = pricing.map((p) => {
@@ -366,7 +369,7 @@ async function runForecastPostReport(definition, filterValues, pagination) {
 }
 
 async function listForecastPostCampaignsForFilter() {
-  const pool = await getPool('DWH');
+  const pool = await getHeavyDwhPool();
   const list = await listCampaigns(pool);
   return list.map(c => ({
     value: String(c.id),

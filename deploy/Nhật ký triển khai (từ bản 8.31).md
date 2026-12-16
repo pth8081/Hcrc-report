@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.3 — Sửa timeout SQL thật (90s) cho Forecast Post/Top 200 Sale — pool riêng 10 phút
+
+**Bối cảnh**: xem VERSION.md mục 13.3. **KHÔNG đổi schema CSDL, KHÔNG
+cần sửa `.env`** — chỉ cần `git pull` + restart.
+
+**Các bước triển khai, ĐÚNG THỨ TỰ**:
+1. `git pull origin main`.
+2. `pm2 restart hcrc-rp-server`.
+
+(Không cần build frontend — chỉ sửa code backend.)
+
+**Cách kiểm tra sau khi deploy xong**:
+- Mở báo cáo "Forecast Post" hoặc "Top 200 sale", chọn khoảng ngày RỘNG
+  (vd 3-7 ngày, nhiều mã hàng) rồi bấm "Lọc" — KHÔNG còn báo lỗi
+  "Timeout: Request failed to complete in 90000ms" ở Hệ thống → Log dù
+  phải đợi vài phút (tối đa 10 phút trước khi bị cắt).
+- Nếu vẫn còn CHẬM (gần/quá 5 phút) nhưng KHÔNG còn báo lỗi timeout nữa —
+  đây là vấn đề TỐC ĐỘ truy vấn (khác với lỗi timeout này), báo lại để
+  tiếp tục tối ưu (xem Task #105).
+
+---
+
 ## 13.2 — Trang "Báo cáo" đổi sang menu cây + trang quản lý Nhóm con
 
 **Bối cảnh**: xem VERSION.md mục 13.2. CÓ đổi schema CSDL (bảng mới
