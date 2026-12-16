@@ -4,19 +4,24 @@
 // app.MenuItems, báo cáo trong từng nhóm vẫn lọc riêng theo
 // app.RoleReportAccess (GET /api/reports — xem lib/permissions.js).
 //
-// Bản 13.3 (SỬA LỖI/THIẾT KẾ LẠI THEO YÊU CẦU NGƯỜI DÙNG — "chọn qua lại
-// báo cáo đợi một lúc mới chọn được báo cáo bên trong, thiết kế kiểu này
-// người dùng có thể tưởng bị mất/treo") — bỏ hẳn Tab (4 nhóm lớn) + ô
-// dropdown "Chọn báo cáo" 2 bước, thay bằng CÂY menu 1 bước (sidebar bên
-// trái trên desktop, menu kéo ra qua Modal trên di động) — Nhóm lớn → Nhóm
-// con (nếu có, xem app.ReportCatalogSubGroups) → Báo cáo, bấm THẲNG tên báo
-// cáo là mở luôn. Tải TOÀN BỘ danh mục báo cáo NGƯỜI DÙNG ĐƯỢC PHÉP XEM
-// đúng 1 LẦN (GET /api/reports không kèm menuCode — server đã lọc quyền sẵn,
-// xem routes/reports.js:loadCatalogRowsUncached) rồi tự dựng cây ở trình
+// Bản 13.3 — bỏ Tab (4 nhóm lớn) + dropdown "Chọn báo cáo" 2 bước, thay
+// bằng CÂY menu sidebar dọc (Nhóm lớn → Nhóm con → Báo cáo). Tải TOÀN BỘ
+// danh mục báo cáo NGƯỜI DÙNG ĐƯỢC PHÉP XEM đúng 1 LẦN (GET /api/reports
+// không kèm menuCode — server đã lọc quyền sẵn, xem
+// routes/reports.js:loadCatalogRowsUncached) rồi tự dựng cây ở trình
 // duyệt — khác hẳn kiến trúc CŨ (tải riêng từng tab + cache/prefetch phức
 // tạp để che giấu độ trễ chuyển tab) nên bỏ luôn toàn bộ máy cache/prefetch
-// cũ (reportsCacheRef/prefetchInFlightRef/activeCode) — không còn "chuyển
-// tab" nào để mà chậm/giật nữa.
+// cũ (reportsCacheRef/prefetchInFlightRef/activeCode).
+//
+// Bản MỚI (16/12/2026, theo yêu cầu người dùng — đã duyệt qua demo artifact
+// "4 nhóm lớn xếp tab ngang ở đầu trang, bấm 1 tab xổ xuống panel full-width
+// bên dưới" — THAY HẲN sidebar dọc của bản 13.3, sidebar dọc 280px từng cắt
+// chữ tên báo cáo dài) — Nhóm lớn (tab ngang trên cùng) → Nhóm con (chip,
+// LUÔN đúng 1 nhóm con đang mở — KHÔNG có "Tất cả", đổi tab nhóm lớn tự
+// chọn lại nhóm con ĐẦU TIÊN) → lưới thẻ báo cáo full chiều rộng trang.
+// Tab ngang + lưới thẻ tự co giãn theo màn hình rộng/hẹp (grid
+// auto-fill + tabs cuộn ngang) nên KHÔNG còn cần Modal/drawer riêng cho di
+// động như sidebar dọc trước đây — bỏ luôn mobileTreeOpen/Modal.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, downloadFile } from '../../lib/api';
@@ -24,7 +29,6 @@ import FilterForm from '../../components/FilterForm';
 import ReportBody from '../../components/ReportBody';
 import ReportSummaryCards from '../../components/ReportSummaryCards';
 import SearchableSelect from '../../components/SearchableSelect';
-import Modal from '../../components/Modal';
 import { filterColumns, filterGroups } from '../../lib/reportGroupColors';
 import { resolveQuickDatePreset } from '../../lib/dateRange';
 import { useElapsedSeconds, formatElapsedSuffix } from '../../lib/useElapsedSeconds';
@@ -206,54 +210,66 @@ export default function ReportsPage() {
       }));
   }, [allReports]);
 
-  // openGroupCodes/openSubGroupIds — nhóm/nhóm con nào đang mở rộng trên cây
-  // (độc lập nhau, mở nhiều nhóm cùng lúc được, không tự đóng nhóm khác).
-  const [openGroupCodes, setOpenGroupCodes] = useState(() => new Set());
-  const [openSubGroupIds, setOpenSubGroupIds] = useState(() => new Set());
-  // Vào trang lần đầu (tree vừa có dữ liệu) -> tự mở nhóm ĐẦU TIÊN cho đỡ
-  // trống trơn — CHỈ 1 lần (initializedRef), không ép mở lại nếu người dùng
-  // đã tự đóng nhóm đó sau đó.
+  // activeGroupCode/activeSubgroupKey — ĐÚNG 1 nhóm lớn (tab) + ĐÚNG 1 nhóm
+  // con (chip, hoặc 'loose' = "Báo cáo chung") đang mở tại 1 thời điểm
+  // (KHÁC bản sidebar cây cũ — có thể mở NHIỀU nhóm cùng lúc). Đổi tab nhóm
+  // lớn luôn tự chọn lại nhóm con ĐẦU TIÊN (defaultSubgroupFor) — không có
+  // lựa chọn "Tất cả" (theo đúng yêu cầu người dùng khi duyệt demo).
+  const [activeGroupCode, setActiveGroupCode] = useState('');
+  const [activeSubgroupKey, setActiveSubgroupKey] = useState(null);
+
+  function defaultSubgroupFor(group) {
+    if (!group) return null;
+    if (group.subGroups.length) return String(group.subGroups[0].id);
+    if (group.loose.length) return 'loose';
+    return null;
+  }
+
+  // Vào trang lần đầu (tree vừa có dữ liệu) -> tự chọn nhóm lớn ĐẦU TIÊN
+  // (CHỈ 1 lần, initializedRef — không ép đổi lại nếu người dùng đã tự
+  // chọn nhóm khác sau đó).
   const treeInitializedRef = useRef(false);
   useEffect(() => {
     if (treeInitializedRef.current || !tree.length) return;
     treeInitializedRef.current = true;
-    setOpenGroupCodes(new Set([tree[0].code]));
+    setActiveGroupCode(tree[0].code);
+    setActiveSubgroupKey(defaultSubgroupFor(tree[0]));
   }, [tree]);
 
-  function toggleGroup(code) {
-    setOpenGroupCodes(prev => {
-      const next = new Set(prev);
-      if (next.has(code)) next.delete(code); else next.add(code);
-      return next;
-    });
-  }
-  function toggleSubGroup(id) {
-    setOpenSubGroupIds(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
+  function selectGroup(code) {
+    setActiveGroupCode(code);
+    setActiveSubgroupKey(defaultSubgroupFor(tree.find(g => g.code === code)));
   }
 
-  // mobileTreeOpen — cây menu hiện qua Modal (Portal, xem CLAUDE.md quy ước
-  // modal) trên di động thay vì sidebar cố định (không đủ chỗ ngang) — xem
-  // nút "📂 Chọn báo cáo" và khối .reports-tree-sidebar trong JSX bên dưới.
-  const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
+  const activeGroup = useMemo(() => tree.find(g => g.code === activeGroupCode) || null, [tree, activeGroupCode]);
+
+  // activeReports — danh sách báo cáo đang hiện trong lưới thẻ (đúng 1 nhóm
+  // con/"Báo cáo chung" đang chọn trong activeGroup).
+  const activeReports = useMemo(() => {
+    if (!activeGroup) return [];
+    if (!activeGroup.subGroups.length) return activeGroup.loose;
+    if (activeSubgroupKey === 'loose') return activeGroup.loose;
+    const sg = activeGroup.subGroups.find(s => String(s.id) === activeSubgroupKey);
+    return sg ? sg.reports : [];
+  }, [activeGroup, activeSubgroupKey]);
+
+  function countOf(group) {
+    return group.loose.length + group.subGroups.reduce((n, sg) => n + sg.reports.length, 0);
+  }
+
   function selectReport(reportId) {
     setSelectedId(reportId);
-    setMobileTreeOpen(false);
   }
-  // Mở sẵn đúng nhóm/nhóm con chứa báo cáo đang chọn (vd tới từ drill-through
-  // hoặc link ngoài) — CỘNG THÊM vào openGroupCodes/openSubGroupIds hiện có,
-  // không thay thế (không tự đóng các nhóm người dùng đã mở trước đó).
+  // Mở sẵn đúng nhóm/nhóm con chứa báo cáo đang chọn (vd tới từ
+  // drill-through hoặc link ngoài).
   useEffect(() => {
     if (!selectedId || !tree.length) return;
     for (const g of tree) {
       const inLoose = g.loose.some(r => r.ReportId === selectedId);
       const subGroup = g.subGroups.find(sg => sg.reports.some(r => r.ReportId === selectedId));
       if (inLoose || subGroup) {
-        setOpenGroupCodes(prev => (prev.has(g.code) ? prev : new Set(prev).add(g.code)));
-        if (subGroup) setOpenSubGroupIds(prev => (prev.has(subGroup.id) ? prev : new Set(prev).add(subGroup.id)));
+        setActiveGroupCode(g.code);
+        setActiveSubgroupKey(subGroup ? String(subGroup.id) : 'loose');
         break;
       }
     }
@@ -471,66 +487,6 @@ export default function ReportsPage() {
     );
   }
 
-  // renderTree — DÙNG CHUNG cho sidebar cố định (desktop) VÀ Modal kéo ra
-  // (di động, xem JSX bên dưới) — cùng 1 cây, chỉ khác NƠI render, tránh 2
-  // bản sao JSX dễ lệch nhau khi sửa sau này.
-  function renderTree() {
-    return (
-      <nav className="reports-tree" aria-label="Nhóm báo cáo">
-        {tree.map(g => {
-          const groupOpen = openGroupCodes.has(g.code);
-          return (
-            <div key={g.code} className={`reports-tree-group${groupOpen ? ' open' : ''}`}>
-              <button type="button" className="reports-tree-group-head" onClick={() => toggleGroup(g.code)} aria-expanded={groupOpen}>
-                <span className="reports-tree-chev">▶</span>
-                <span className="reports-tree-label">{g.label}</span>
-                <span className="reports-tree-count">{g.loose.length + g.subGroups.reduce((n, sg) => n + sg.reports.length, 0)}</span>
-              </button>
-              {groupOpen && (
-                <div className="reports-tree-children">
-                  {g.subGroups.map(sg => {
-                    const subOpen = openSubGroupIds.has(sg.id);
-                    return (
-                      <div key={sg.id} className={`reports-tree-subgroup${subOpen ? ' open' : ''}`}>
-                        <button type="button" className="reports-tree-subgroup-head" onClick={() => toggleSubGroup(sg.id)} aria-expanded={subOpen}>
-                          <span className="reports-tree-chev">▶</span>
-                          <span className="reports-tree-label">{sg.label}</span>
-                          <span className="reports-tree-count">{sg.reports.length}</span>
-                        </button>
-                        {subOpen && (
-                          <div className="reports-tree-subreports">
-                            {sg.reports.map(r => (
-                              <button
-                                key={r.ReportId} type="button"
-                                className={`reports-tree-report${r.ReportId === selectedId ? ' active' : ''}`}
-                                onClick={() => selectReport(r.ReportId)}
-                              >
-                                {r.Title}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                  {g.loose.map(r => (
-                    <button
-                      key={r.ReportId} type="button"
-                      className={`reports-tree-report reports-tree-report--loose${r.ReportId === selectedId ? ' active' : ''}`}
-                      onClick={() => selectReport(r.ReportId)}
-                    >
-                      {r.Title}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </nav>
-    );
-  }
-
   return (
     <div className="page page--wide">
       <h1>Báo cáo</h1>
@@ -539,32 +495,63 @@ export default function ReportsPage() {
       {reportsLoading && !allReports.length ? (
         <p>{`Đang tải danh mục báo cáo...${formatElapsedSuffix(catalogLoadingElapsed)}`}</p>
       ) : (
-        <div className="reports-layout">
-          <aside className="reports-tree-sidebar">
-            {renderTree()}
-          </aside>
+        <>
+          {/* Tab ngang 4 nhóm lớn — bấm 1 tab chọn lại activeGroupCode +
+              nhóm con ĐẦU TIÊN (defaultSubgroupFor), panel bên dưới xổ
+              xuống full chiều rộng trang (xem chú thích đầu file). */}
+          <div className="tabs reports-group-tabs" role="tablist" aria-label="Nhóm báo cáo">
+            {tree.map(g => (
+              <button
+                key={g.code} type="button" role="tab"
+                className={g.code === activeGroupCode ? 'active' : ''}
+                aria-selected={g.code === activeGroupCode}
+                onClick={() => selectGroup(g.code)}
+              >
+                {g.label} <span className="reports-tab-count">{countOf(g)}</span>
+              </button>
+            ))}
+          </div>
 
-          {/* Nút kéo menu ra (bản 13.3) — CHỈ hiện trên di động (ẩn qua CSS
-              ở màn hình rộng, xem styles.css) — .reports-tree-sidebar ở trên
-              cũng tự ẩn trên di động, không hiện trùng 2 nơi cùng lúc. */}
-          <button type="button" className="reports-tree-mobile-trigger" onClick={() => setMobileTreeOpen(true)}>
-            📂 {definition ? (displayResult?.displayTitle || definition.title) : 'Chọn báo cáo'}
-          </button>
-          {mobileTreeOpen && (
-            <Modal>
-              <div className="modal-body reports-tree-modal-body">
-                <h3>Chọn báo cáo</h3>
-                {renderTree()}
-                <div className="modal-actions">
-                  <button type="button" onClick={() => setMobileTreeOpen(false)}>Đóng</button>
-                </div>
+          <div className="reports-panel">
+            {activeGroup?.subGroups.length > 0 && (
+              <div className="reports-subgroup-row">
+                {activeGroup.subGroups.map(sg => (
+                  <button
+                    key={sg.id} type="button"
+                    className={`reports-chip${activeSubgroupKey === String(sg.id) ? ' active' : ''}`}
+                    onClick={() => setActiveSubgroupKey(String(sg.id))}
+                  >
+                    {sg.label} <span className="reports-chip-count">{sg.reports.length}</span>
+                  </button>
+                ))}
+                {activeGroup.loose.length > 0 && (
+                  <button
+                    type="button"
+                    className={`reports-chip${activeSubgroupKey === 'loose' ? ' active' : ''}`}
+                    onClick={() => setActiveSubgroupKey('loose')}
+                  >
+                    Báo cáo chung <span className="reports-chip-count">{activeGroup.loose.length}</span>
+                  </button>
+                )}
               </div>
-            </Modal>
-          )}
+            )}
+            <div className="reports-card-grid">
+              {activeReports.map(r => (
+                <button
+                  key={r.ReportId} type="button"
+                  className={`reports-card${r.ReportId === selectedId ? ' active' : ''}`}
+                  onClick={() => selectReport(r.ReportId)}
+                >
+                  <span className="reports-card-dot" />
+                  <span className="reports-card-name">{r.Title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="reports-content">
             {!selectedId && !definitionLoading && (
-              <p className="hint">Chọn 1 báo cáo ở menu bên trái để bắt đầu.</p>
+              <p className="hint">Chọn 1 báo cáo ở danh sách phía trên để bắt đầu.</p>
             )}
             {definitionLoading && <p>{`Đang tải báo cáo...${formatElapsedSuffix(definitionLoadingElapsed)}`}</p>}
 
@@ -718,7 +705,7 @@ export default function ReportsPage() {
               </>
             )}
           </div>
-        </div>
+        </>
       )}
     </div>
   );
