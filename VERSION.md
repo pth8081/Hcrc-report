@@ -52,6 +52,36 @@ nội dung/hành vi nào đã làm. Lịch sử Git (commit message) vẫn còn 
 "Bản 10.100"/"Bản 10.101" (không sửa lại lịch sử Git) — coi là ĐỒNG NHẤT
 với "11.0"/"11.1".
 
+## 13.9 — Trang Báo cáo đổi sang tab ngang + màu cam/navy sáng hơn (theo demo đã duyệt)
+
+**Theo yêu cầu người dùng** (16/12/2026, đã duyệt qua demo artifact trước
+đó — "4 nhóm lớn xếp tab ngang ở đầu trang, bấm 1 tab xổ xuống panel
+full-width bên dưới" — nhắc lại rõ: "Mình yêu cầu menu ngang demo xác
+nhận rồi mà", vì bản 13.2 (menu cây sidebar dọc) KHÔNG phải thiết kế đã
+duyệt sau cùng).
+
+**1. Trang "Báo cáo" (`rp-user/src/modules/reports/ReportsPage.jsx`)** —
+THAY HẲN sidebar cây dọc 280px (bản 13.2, từng cắt chữ tên báo cáo dài)
+bằng tab ngang 4 nhóm lớn ở đầu trang — bấm 1 tab xổ xuống panel FULL
+CHIỀU RỘNG TRANG bên dưới, gồm: hàng chip Nhóm con (CHỈ hiện khi nhóm đó
+THẬT SỰ có nhóm con — nhóm toàn báo cáo rời như "Báo cáo MKT" hiện thẳng
+lưới thẻ, KHÔNG có chip "Báo cáo chung" thừa) + lưới thẻ báo cáo (bấm
+thẳng tên mở báo cáo luôn). Đổi tab nhóm lớn LUÔN tự chọn lại nhóm con
+ĐẦU TIÊN — không có lựa chọn "Tất cả" (đúng yêu cầu đã duyệt). Tab ngang +
+lưới thẻ tự co giãn theo màn hình nên BỎ LUÔN Modal/drawer riêng cho di
+động (sidebar dọc cũ cần, tab/lưới mới không cần nữa).
+
+**2. Màu sắc (`rp-user/src/styles.css`)** — đổi `--accent` (cam) từ tông
+trầm `#b5551f` sang cam sáng `#ef6a1f`, nhóm `--nav-bg` (sidebar/hero đăng
+nhập) từ navy gần đen `#0a1628` sang navy sáng hơn `#132742` — theo đúng
+phản hồi "màu xanh đen có vẻ hơi tối... làm giao diện hiện đại, chuyên
+nghiệp, sắc nét". Đồng bộ luôn gradient SVG minh hoạ ở trang Đăng nhập
+(`LoginHeroIllustration.jsx`, phát hiện qua review độc lập — vẫn dùng cam
+cũ, lệch tông với màu mới).
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi phân quyền/API** — chỉ sửa giao diện,
+CHỈ cần build lại `rp-user` và deploy.
+
 ## 13.8 — ĐÍNH CHÍNH Forecast Post: "TB 15 ngày cao nhất" tính sai (chia nhầm 15) + "Chi tiết theo siêu thị" bung lại từng Mã Điểm thật
 
 **Theo yêu cầu người dùng** (16/12/2026, gửi kèm file Excel thật + ảnh

@@ -8,8 +8,8 @@ export default function LoginHeroIllustration() {
     <svg width="220" height="180" viewBox="0 0 220 180" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="rp-hero-bar" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#e8a876" />
-          <stop offset="1" stopColor="#b5551f" />
+          <stop offset="0" stopColor="#ffb37a" />
+          <stop offset="1" stopColor="#ef6a1f" />
         </linearGradient>
       </defs>
       <rect x="20" y="20" width="180" height="120" rx="12" fill="#1a2740" stroke="#3a4a68" strokeWidth="2" />

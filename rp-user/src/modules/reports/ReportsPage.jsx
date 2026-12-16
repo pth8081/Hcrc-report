@@ -19,9 +19,11 @@
 // chữ tên báo cáo dài) — Nhóm lớn (tab ngang trên cùng) → Nhóm con (chip,
 // LUÔN đúng 1 nhóm con đang mở — KHÔNG có "Tất cả", đổi tab nhóm lớn tự
 // chọn lại nhóm con ĐẦU TIÊN) → lưới thẻ báo cáo full chiều rộng trang.
-// Tab ngang + lưới thẻ tự co giãn theo màn hình rộng/hẹp (grid
-// auto-fill + tabs cuộn ngang) nên KHÔNG còn cần Modal/drawer riêng cho di
-// động như sidebar dọc trước đây — bỏ luôn mobileTreeOpen/Modal.
+// Tab ngang + lưới thẻ tự co giãn theo màn hình rộng/hẹp (grid auto-fill;
+// tabs cuộn ngang ở màn hình vừa, tự chuyển thành lưới 2 cột ở điện thoại
+// rất hẹp — dưới 460px, xem @media trong styles.css) nên KHÔNG còn cần
+// Modal/drawer riêng cho di động như sidebar dọc trước đây — bỏ luôn
+// mobileTreeOpen/Modal.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, downloadFile } from '../../lib/api';

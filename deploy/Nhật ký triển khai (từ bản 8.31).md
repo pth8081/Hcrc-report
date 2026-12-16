@@ -14,6 +14,27 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 13.9 — Trang Báo cáo đổi sang tab ngang + màu cam/navy sáng hơn
+
+**Bối cảnh**: xem VERSION.md mục 13.9. Thay sidebar cây dọc (bản 13.2)
+bằng tab ngang 4 nhóm lớn + panel full-width (theo demo artifact đã
+duyệt), đồng thời đổi `--accent` cam sáng hơn + `--nav-bg` navy sáng hơn.
+**KHÔNG đổi schema CSDL, KHÔNG đổi phân quyền/API** (chỉ sửa
+`rp-user/src/modules/reports/ReportsPage.jsx`, `styles.css`,
+`components/LoginHeroIllustration.jsx`).
+
+**Các bước triển khai, ĐÚNG THỨ TỰ**:
+1. `git pull origin main`.
+2. Build lại `rp-user` (`npm run build` trong thư mục `rp-user`) rồi
+   deploy đúng theo quy trình hiện có (copy `dist/` vào nơi Nginx phục vụ).
+
+**Cách kiểm tra**: mở trang "Báo cáo" — thấy 4 tab ngang ở đầu trang
+(KHÔNG còn sidebar dọc bên trái); bấm 1 tab xổ xuống panel full chiều
+rộng; nhóm CÓ nhóm con (vd "Báo cáo kinh doanh") hiện hàng chip, nhóm
+TOÀN báo cáo rời (vd "Báo cáo MKT") hiện thẳng lưới thẻ, KHÔNG có chip
+thừa. Màu cam (nút/tab active) sáng hơn, sidebar chính + trang Đăng nhập
+navy sáng hơn tông cũ.
+
 ## 13.8 — Đính chính Forecast Post: "Tổng 15 ngày cao nhất" (bỏ chia 15) + bung "All" thành từng siêu thị thật
 
 **Bối cảnh**: xem VERSION.md mục 13.8. 2 lỗi: (1) cột "TB 15 ngày cao
