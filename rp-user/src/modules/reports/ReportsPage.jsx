@@ -69,7 +69,7 @@ const MONTHLY_EXPORT_REPORT_IDS = ['bc-doanh-thu-tong-hop-hcrc', 'bc-doanh-thu-t
 // "Xuất PDF" đơn, xuất ĐÚNG 1 sheet đang chọn ở ô "Chọn sheet", không gộp
 // được cả 2 sheet "Top 200 doanh thu cao nhất"/"Top 200 số lượng cao
 // nhất" vào 1 file như mong đợi).
-const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post', 'bc-top-200-sale'];
+const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post', 'bc-top-200-sale', 'bc-doanhthu-mtd-all'];
 
 export default function ReportsPage() {
   // allReports — TOÀN BỘ danh mục báo cáo người dùng được phép xem (đã lọc
@@ -121,8 +121,9 @@ export default function ReportsPage() {
   // exportingSheets (bản 11.26, nhãn tổng quát hoá ở bản 12.9) — nút
   // "Xuất Excel gộp tất cả sheet" (mọi báo cáo trong
   // MULTI_SHEET_EXPORT_REPORT_IDS — BRG Weekly Post/Push Sale/Chân dung
-  // khách hàng), TÁCH RIÊNG khỏi exportingFormat/exportingMonth theo đúng
-  // quy ước khoá nút của dự án (xem chú thích exportingMonth ở trên).
+  // khách hàng/Forecast Post/Top 200 Sale/Doanh thu MTD theo kế hoạch),
+  // TÁCH RIÊNG khỏi exportingFormat/exportingMonth theo đúng quy ước khoá
+  // nút của dự án (xem chú thích exportingMonth ở trên).
   const [exportingSheets, setExportingSheets] = useState(null);
   // Bộ đếm giây cho từng nhóm nút Xuất file (SỬA theo yêu cầu người dùng
   // 14/12/2026 — mirror ĐÚNG cách dùng ở FilterForm.jsx cho nút "Lọc") —
