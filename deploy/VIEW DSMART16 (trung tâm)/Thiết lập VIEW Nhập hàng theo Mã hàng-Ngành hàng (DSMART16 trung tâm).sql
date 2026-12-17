@@ -143,7 +143,7 @@
    ĐỔI GIÁ TRỊ hiển thị khi dòng gốc thiếu SUPP_ID, KHÔNG đổi SỐ LƯỢNG
    dòng/cách gộp.
    ⚠️ ẢNH HƯỞNG RESYNC: job đồng bộ (`seedNhapHangSkuNganhHangSync.js`,
-   `cronExpression: '*/15 * * * *'`) KHÔNG khai `RescanLookbackDays` —
+   chạy mỗi 15 phút một lần) KHÔNG khai `RescanLookbackDays` —
    chỉ quét TIẾN theo watermark (`WORK_DATE`), KHÔNG tự quét lại các ngày
    ĐÃ đồng bộ trước đó — dòng `317` LỊCH SỬ (đã đồng bộ trước bản 14.20)
    sẽ KHÔNG tự có Mã NCC/Tên NCC mới này. Lượt đồng bộ TIẾP THEO (ngày
