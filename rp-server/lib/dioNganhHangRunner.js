@@ -184,7 +184,16 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
       maDiem: r.maDiem,
       tenDiem: r.tenDiem || `${r.maDiem} (chưa khai tên)`,
       maNganhHang: r.deptId,
-      tenNganhHang: r.tenNganhHang || r.deptId,
+      // SỬA (theo yêu cầu người dùng 17/12/2026, phát hiện lỗi thật "lọc/
+      // xuất ra mã không ra tên") — TRƯỚC ĐÂY fallback thẳng về `r.deptId`
+      // (mã ngành hàng thô, lặp lại Y HỆT cột "Mã ngành hàng" ngay trên,
+      // dễ hiểu nhầm đã tra được tên thật) — đổi sang đúng câu người dùng
+      // yêu cầu (KHÔNG lặp lại mã), đồng bộ với Forecast Post/Push Sale
+      // (lib/forecastPostRunner.js, lib/pushSaleCore.js). Dòng `tenDiem`
+      // ngay trên giữ NGUYÊN mẫu "(chưa khai tên)" — đó là quy ước riêng
+      // cho TÊN SIÊU THỊ đã có từ trước (etl.DiemStkMapping), không thuộc
+      // phạm vi sửa lỗi này.
+      tenNganhHang: r.tenNganhHang || 'Không có tên ngành hàng trên hệ thống',
       giaTriTon: Math.round(r.giaTriTon),
       giaVonBinhQuanThang: Math.round(giaVonBinhQuanThang),
       dio: dio === null ? null : Math.round(dio * 10) / 10

@@ -57,6 +57,44 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.18 — Sửa lỗi "lọc/xuất ra mã không ra tên" (Forecast Post, Push Sale, DIO theo ngành hàng)
+
+**Theo yêu cầu người dùng 17/12/2026**, phát hiện lỗi thật qua file Excel
+thật người dùng gửi kèm — cột "Mã hàng" và "Tên hàng" ở sheet "Chi tiết
+theo siêu thị" của Forecast Post **GIỐNG HỆT NHAU**: nguyên nhân là khi
+không tra được tên thật (ví dụ mã hàng chỉ mới khai ở Pricing, chưa có
+Target nào/chưa từng bán trong kỳ quét), code cũ **fallback về chính mã
+hàng thô** (`tenHang: names.tenHang || p.maHang`) — hiện Y HỆT 1 tên thật,
+không ai nhận ra đây là CHƯA tra được tên, không phải lỗi đọc sai nguồn.
+
+Người dùng yêu cầu rà soát rộng ("rà soát một lượt đi nhé, phát hiện xử
+lý ngay") — phát hiện thêm đúng 2 chỗ khác cùng lỗi: `lib/pushSaleCore.js`
+(cột "Tên hàng" của Push Sale) và `lib/dioNganhHangRunner.js` (cột "Tên
+ngành hàng" của báo cáo DIO theo ngành hàng).
+
+**Sửa (3 file, KHÔNG đổi schema, KHÔNG đổi công thức tính toán nào)**:
+1. `lib/forecastPostRunner.js` — sheet "Chi tiết theo siêu thị": thêm 1
+   lớp fallback TRUNG GIAN mới (`skuNameByMaHang`, lấy từ cột "Tên hàng"
+   admin tự khai khi tạo Target — mirror ĐÚNG fallback đã có sẵn ở sheet
+   "Ma hang") cho mã hàng CÓ Target nhưng chưa có doanh thu bán trong kỳ
+   quét; fallback CUỐI (mã hàng CHỈ có ở Pricing, chưa từng bán, không có
+   tên nào khai ở đâu) đổi thành **"Không có tên hàng trên hệ thống"**
+   (không còn lặp lại mã hàng — cột "Mã hàng" ngay bên cạnh đã hiện mã).
+2. `lib/pushSaleCore.js` — fallback cuối của "Tên hàng" đổi tương tự
+   thành **"Không có tên hàng trên hệ thống"**.
+3. `lib/dioNganhHangRunner.js` — fallback cuối của "Tên ngành hàng" đổi
+   thành **"Không có tên ngành hàng trên hệ thống"**.
+
+(Riêng cột "Tên siêu thị" ở cả 3 báo cáo — và `tenDiem` ở sheet "Ma hang"
+của Forecast Post — GIỮ NGUYÊN mẫu "(chưa khai tên)" đã có từ trước theo
+đúng quy ước `etl.DiemStkMapping`, KHÔNG thuộc phạm vi sửa lỗi lần này.)
+
+Review độc lập (`/code-review` mức `high`) trên đúng diff này — không
+phát hiện lỗi thật nào khác (đã kiểm tra kỹ: các cột bị đổi fallback CHỈ
+dùng để hiển thị, KHÔNG dùng làm khoá gộp/nhóm dữ liệu ở bất kỳ báo cáo
+nào trong 3 báo cáo trên — nên nhiều dòng cùng hiện 1 câu placeholder
+giống nhau KHÔNG làm gộp nhầm số liệu của các mã/ngành hàng khác nhau).
+
 ## 14.17 — Báo cáo mới: "Báo cáo truy xuất hàng hoá" (phòng MKT)
 
 **Theo yêu cầu người dùng 17/12/2026** — với 1 danh sách Mã hàng MKT tự

@@ -155,6 +155,15 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
   // KHÔNG có trong Map này -> cột "HOT" hiện trống, đúng "chưa khai", KHÔNG
   // PHẢI lỗi.
   const hotByMaHang = new Map(targets.map(t => [t.maHang, t.hot]));
+  // skuNameByMaHang (theo yêu cầu người dùng 17/12/2026, phát hiện lỗi
+  // thật "lọc/xuất ra mã không ra tên") — Tên hàng admin tự khai khi tạo
+  // Target (SkuName, xem lib/forecastPostCore.js:loadTargets()) — dùng
+  // làm fallback TRUNG GIAN cho sheet "Chi tiết theo siêu thị" (mirror
+  // ĐÚNG fallback đã có sẵn ở sheet "Ma hang", xem `tenHang: names.tenHang
+  // || target.skuName || null` bên dưới) — mã hàng CHỈ khai ở Pricing
+  // (không có Target) sẽ không có trong Map này, vẫn rơi về fallback cuối
+  // "(chưa khai tên)".
+  const skuNameByMaHang = new Map(targets.map(t => [t.maHang, t.skuName]));
 
   // maDiemLoaiTru (bản mới, tham số thứ 2, tuỳ chọn) — Set<string>, CHỈ áp
   // dụng khi maDiem=ALL_STORES_SENTINEL — hiện rõ "Tất cả siêu thị (trừ
@@ -175,7 +184,7 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
     return info ? (info.tenSieuThi || `${maDiem} (chưa khai tên)`) : `${maDiem} (chưa khai tên)`;
   }
 
-  return { campaign, targets, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, hotByMaHang, tenSieuThi, diemMapping };
+  return { campaign, targets, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, hotByMaHang, skuNameByMaHang, tenSieuThi, diemMapping };
 }
 
 // loadForecastPostDataCached — bọc loadForecastPostData() qua
@@ -468,7 +477,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
   const data = await loadForecastPostDataCached(campaignId, baseDate, loadedCampaign, requestCache);
-  const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, hotByMaHang, tenSieuThi, diemMapping } = data;
+  const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, hotByMaHang, skuNameByMaHang, tenSieuThi, diemMapping } = data;
   const expandedPricing = expandAllScopePricingRows(pricing, diemMapping);
 
   // Tính avg/avgCaoNhat + Tồn kho TODAY cho TỪNG dòng Pricing ĐÃ BUNG
@@ -513,10 +522,19 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
       maNcc: supplier.maNcc || null,
       tenNcc: supplier.tenNcc || null,
       maHang: p.maHang,
-      // Mã hàng chỉ có trong Pricing (không nằm trong Targets, chưa có
-      // doanh thu bán trong kỳ quét) sẽ không có tên từ namesByMaHang —
-      // fallback về mã hàng để không hiện ô trống gây hiểu nhầm là lỗi.
-      tenHang: names.tenHang || p.maHang,
+      // SỬA (theo yêu cầu người dùng 17/12/2026, phát hiện lỗi thật — gửi
+      // kèm file Excel thật cho thấy cột "Mã hàng"/"Tên hàng" GIỐNG HỆT
+      // nhau) — TRƯỚC ĐÂY fallback CUỐI là `p.maHang` (mã hàng thô, hiện
+      // Y HỆT 1 Tên hàng thật, không ai nhận ra đây là CHƯA tra được tên)
+      // — ĐỔI 2 CHỖ: (1) thêm fallback TRUNG GIAN `skuNameByMaHang` (Tên
+      // hàng admin tự khai ở Targets, mirror ĐÚNG chuỗi fallback đã dùng
+      // ở sheet "Ma hang" — xem `tenHang: names.tenHang || target.skuName
+      // || null` phía trên) cho mã hàng CÓ Target nhưng CHƯA có doanh thu
+      // bán trong kỳ quét; (2) fallback CUỐI (mã hàng CHỈ có ở Pricing,
+      // không có Target nào, và CHƯA từng bán) đổi sang đúng câu người
+      // dùng yêu cầu "Không có tên hàng trên hệ thống" (KHÔNG lặp lại mã
+      // hàng — cột "Mã hàng" ngay bên cạnh đã hiện mã rồi).
+      tenHang: names.tenHang || skuNameByMaHang.get(p.maHang) || 'Không có tên hàng trên hệ thống',
       giaBan: p.giaBan,
       giaKM: p.giaKM,
       schemeKM: p.schemeKM,

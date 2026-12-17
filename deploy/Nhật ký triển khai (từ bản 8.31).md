@@ -14,6 +14,25 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.18 — Sửa lỗi "lọc/xuất ra mã không ra tên" (Forecast Post, Push Sale, DIO theo ngành hàng)
+
+**Bối cảnh**: xem VERSION.md mục 14.18. **KHÔNG đổi schema CSDL, KHÔNG
+cần chạy script nào** — chỉ sửa code hiển thị (cách fallback khi không
+tra được tên) ở `rp-server/lib/forecastPostRunner.js`,
+`rp-server/lib/pushSaleCore.js`, `rp-server/lib/dioNganhHangRunner.js`.
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Kiểm tra**: mở lại Forecast Post (sheet "Chi tiết theo siêu thị") ở
+đúng chiến dịch đã thấy lỗi — mã hàng nào CHƯA tra được tên nay hiện
+"Không có tên hàng trên hệ thống" (không còn lặp lại mã hàng ở cả 2 cột
+"Mã hàng"/"Tên hàng"). Tương tự với Push Sale ("Tên hàng") và DIO theo
+ngành hàng ("Tên ngành hàng").
+
+---
+
 ## 14.17 — Báo cáo mới: "Báo cáo truy xuất hàng hoá" (phòng MKT)
 
 **Bối cảnh**: xem VERSION.md mục 14.17 + đầy đủ nghiệp vụ/công thức ở

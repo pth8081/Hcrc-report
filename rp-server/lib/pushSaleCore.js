@@ -523,7 +523,14 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
       loiNhuanKeHoach: sumPlanField(p.planRows, 'loiNhuanKeHoach'),
       tongDauTu: sumPlanField(p.planRows, 'tongDauTu'),
       dauTuNcc: sumPlanField(p.planRows, 'dauTuNcc'),
-      tenHang: m.tenHang || m1.tenHang || n1.tenHang || sku.skuName || p.maHang,
+      // SỬA (theo yêu cầu người dùng 17/12/2026, phát hiện lỗi thật "lọc/
+      // xuất ra mã không ra tên") — fallback CUỐI TRƯỚC ĐÂY là `p.maHang`
+      // (mã hàng thô) — hiện Y HỆT 1 Tên hàng thật, dễ hiểu nhầm đã tra
+      // được tên trong khi thực ra CHƯA mã nào ở trên tra được — ĐỔI sang
+      // đúng câu người dùng yêu cầu (KHÔNG lặp lại mã hàng — cột "Mã hàng"
+      // ngay bên cạnh đã hiện mã rồi), đồng bộ với sheet "Chi tiết theo
+      // siêu thị" của Forecast Post (lib/forecastPostRunner.js).
+      tenHang: m.tenHang || m1.tenHang || n1.tenHang || sku.skuName || 'Không có tên hàng trên hệ thống',
       tenNganhHang: m.tenNganhHang || m1.tenNganhHang || n1.tenNganhHang || '(Chưa xác định)',
       soLuongM: m.qty, doanhThuM: m.revenue, loiNhuanM: m.profit,
       soLuongM1: m1.qty, doanhThuM1: m1.revenue, loiNhuanM1: m1.profit,
