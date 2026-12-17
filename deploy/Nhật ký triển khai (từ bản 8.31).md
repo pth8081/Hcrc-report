@@ -14,6 +14,44 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.20 — Nhập hàng theo mã hàng: suy đoán Mã NCC/Tên NCC cho dòng mã 317 (khuyến mại 0 đồng)
+
+**Bối cảnh**: xem VERSION.md mục 14.20 + đầy đủ công thức ở
+`bc-nhap-hang-sku-nganhhang.md` mục 2. **KHÔNG đổi schema CSDL
+HCRC_DWH, KHÔNG cần chạy lại script seed nào ở rp-server/etl** — NHƯNG
+**CÓ đổi 1 file code `rp-server/lib/supplierLookup.js`** (chặn NCC suy
+đoán mới của mã 317 không bị 3 báo cáo khác [Forecast Post/Cảnh báo tồn
+kho/Truy xuất hàng hoá] hiểu nhầm là NCC THẬT) — **PHẢI `pm2 restart
+hcrc-rp-server`**, không chỉ đổi VIEW là đủ.
+
+**Các bước (ĐÚNG THỨ TỰ)**:
+1. DBA chạy lại file `.sql` — "deploy/VIEW DSMART16 (trung tâm)/Thiết
+   lập VIEW Nhập hàng theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql"
+   — trên CSDL `DSMART16` (kiểm tra ngay bằng các câu `SELECT` cuối file,
+   đặc biệt 2 câu MỚI ở cuối kiểm tra riêng bản 14.20).
+2. `cd /opt/Hcrc-report && git pull origin main`
+3. `pm2 restart hcrc-rp-server`
+
+**Kiểm tra**: mở lại "Nhập hàng theo ngành hàng - theo mã hàng", lọc
+"Kênh mua" = "Nhập khuyến mại giá 0 đồng (317)" — các dòng mã hàng ĐÃ
+TỪNG nhập 133/333 trước đó tại đúng kho phải thấy Mã NCC/Tên NCC có giá
+trị (không còn trống).
+
+⚠️ **ẢNH HƯỞNG RESYNC (CHỈ CẦN NẾU MUỐN BACKFILL DỮ LIỆU CŨ)**: dòng
+`317` của các ngày ĐÃ đồng bộ trước bản này sẽ KHÔNG tự có NCC mới —
+ngày MỚI (từ lúc deploy VIEW) tự động có ngay. Nếu cần NCC cho dữ liệu
+317 cũ, chạy `node etl/scripts/resyncNhapHangSkuNganhHangLive.js
+--confirm` (script ĐÃ CÓ SẴN từ bản 11.74, chỉ domain Live — vài phút).
+**LƯU Ý QUAN TRỌNG (phát hiện qua review độc lập)**: script này XOÁ +
+quét lại TOÀN BỘ domain `nhaphang_sku_nganhhang` DÙNG CHUNG — trong lúc
+chạy, Mã NCC/Tên NCC sẽ TẠM TRỐNG không chỉ ở báo cáo này mà CẢ Ở
+**Forecast Post**, **Cảnh báo tồn kho**, và **Truy xuất hàng hoá** (cùng
+đọc qua `supplierLookup.js`) — nên chạy ngoài giờ cao điểm, báo trước
+cho người xem 3 báo cáo đó, xem chi tiết `bc-nhap-hang-sku-nganhhang.md`
+mục 2.
+
+---
+
 ## 14.19 — Nhập hàng theo mã hàng: đổi tên "Giá vốn"→"Giá nhập" + thêm cột "Giá vốn hàng nhập" bình quân gia quyền
 
 **Bối cảnh**: xem VERSION.md mục 14.19 + đầy đủ nghiệp vụ/công thức ở

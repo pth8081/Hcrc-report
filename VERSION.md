@@ -57,6 +57,61 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.20 — Nhập hàng theo mã hàng: suy đoán Mã NCC/Tên NCC cho dòng mã 317 (khuyến mại 0 đồng)
+
+**Theo yêu cầu người dùng 17/12/2026**, phát hiện qua ảnh chụp thật —
+dòng mã `317` ("nhập khuyến mại giá 0 đồng") trống cả Mã NCC/Tên NCC,
+trong khi dòng mã 133/333 cùng mã hàng ngay bên cạnh vẫn có NCC bình
+thường — nguyên văn: *"đây có phải chủ ý của bạn ko?"*. XÁC NHẬN qua SQL
+thật: KHÔNG phải chủ ý/lỗi code — DSMART không ghi `SUPP_ID` cho loại
+giao dịch này (VIEW lấy SUPP_ID thẳng từ chính dòng STRANS, áp dụng đồng
+nhất mọi mã giao dịch).
+
+**Sửa — VIEW DSMART16 + 1 chỗ code rp-server**:
+1. VIEW thêm `OUTER APPLY` fallback — khi dòng gốc thiếu `SUPP_ID`, tra
+   NCC của lần nhập BÌNH THƯỜNG (133/333) GẦN NHẤT **tính đến đúng ngày
+   đó** (không lấy lần nhập xảy ra SAU, tránh suy đoán ngược thời gian)
+   của cùng mã hàng + cùng kho — mirror mẫu `OUTER APPLY` "giao dịch gần
+   nhất" đã dùng ở VIEW "Tồn kho Chi tiết theo SKU". Dòng ĐÃ có `SUPP_ID`
+   thật GIỮ NGUYÊN, không bị ghi đè. Đây là NCC SUY ĐOÁN, không phải NCC
+   thật của chính giao dịch khuyến mại (DSMART không lưu) — mã hàng chưa
+   từng nhập 133/333 tại đúng kho đó trước ngày phát sinh 317 vẫn hiện
+   trống, không phải lỗi.
+2. **`lib/supplierLookup.js`** (dùng CHUNG cho Forecast Post/
+   stockAlertRunner/truyXuatHangHoaRunner — tra "Mã NCC/Tên NCC THẬT" từ
+   CHÍNH domain này) — thêm `AND ISNULL(LoaiGiaoDich, '') <> '317'` để
+   KHÔNG lấy NCC SUY ĐOÁN mới này làm "NCC xác nhận" cho 3 báo cáo đó
+   (phát hiện qua review độc lập — nếu không chặn, dòng 317 mới nhất có
+   thể bị hiểu nhầm là NCC hiện tại thật, đè lên 1 lần nhập 133/333 thật
+   cũ hơn; dùng `ISNULL(...,'')` thay vì so sánh trần — phát hiện qua
+   review độc lập vòng 2 — tránh loại nhầm luôn các dòng `LoaiGiaoDich`
+   NULL của dữ liệu cũ đồng bộ trước bản 11.74, do `NULL <> '317'` trong
+   SQL là UNKNOWN chứ không phải TRUE).
+3. `OUTER APPLY` của VIEW bọc `RTRIM(x.SUPP_ID)` khi lấy NCC suy đoán
+   (phát hiện qua review độc lập vòng 2) — khớp đúng cách xử lý khoảng
+   trắng của nhánh "SUPP_ID thật" (`RTRIM(m.SUPP_ID)`), tránh lặp lại lớp
+   lỗi khoảng trắng STK_ID đã gặp ở bản 12.96.
+4. Phạm vi tra chỉ giới hạn trong **2 năm (730 ngày)** trước ngày phát
+   sinh dòng 317 (tránh quét toàn bộ lịch sử STRANS nhiều năm, gây
+   chậm/timeout như các báo cáo "theo mã hàng" khác đã từng gặp) — đã ghi
+   rõ mốc cụ thể này vào `bc-nhap-hang-sku-nganhhang.md` mục 2 (phát hiện
+   qua review độc lập vòng 2 — trước đó chỉ có trong comment SQL).
+
+Xem công thức đầy đủ ở `bc-nhap-hang-sku-nganhhang.md` mục 2.
+
+⚠️ Chạy `resyncNhapHangSkuNganhHangLive.js --confirm` để backfill NCC cho
+dữ liệu 317 cũ sẽ TẠM TRỐNG Mã NCC/Tên NCC ở CẢ Forecast Post/Cảnh báo
+tồn kho/Truy xuất hàng hoá trong lúc quét lại (domain dùng chung) — xem
+cảnh báo đầy đủ ở `bc-nhap-hang-sku-nganhhang.md` mục 2 và nhật ký triển
+khai.
+
+Review độc lập (`/code-review` mức `high`) trước khi merge — nhiều vòng
+phát hiện tổng cộng 11 lỗi/nit (1 lỗi SẼ LÀM VIEW KHÔNG BIÊN DỊCH ĐƯỢC,
+1 lỗi SẼ XOÁ SẠCH DỮ LIỆU VIEW do tự sửa sai JOIN ở vòng trước, 1 rò rỉ
+"NCC suy đoán" sang 3 báo cáo khác, 1 lỗi NULL-handling của bộ lọc chặn
+rò rỉ đó, thiếu `RTRIM`, thiếu tài liệu cảnh báo resync/ngưỡng 2 năm —
+xem trên) — ĐÃ SỬA HẾT, review lại sạch trước khi merge.
+
 ## 14.19 — Nhập hàng theo mã hàng: đổi tên "Giá vốn"→"Giá nhập" + thêm cột "Giá vốn hàng nhập" bình quân gia quyền
 
 **Theo yêu cầu người dùng 17/12/2026**, phát hiện qua file Excel thật

@@ -54,13 +54,17 @@
      - Mã hàng/Tên hàng/Mã ngành hàng/Tên ngành hàng — `dbo.SKU_DEF`
        (SKU_CODE/FULL_NAME_U/DEPT_ID) JOIN `dbo.DEPTLIST` (DEPT_NAME_U,
        Unicode — KHÔNG dùng DEPT_NAME, lỗi font).
-     - Mã NCC/Tên NCC — `dbo.STRANS.SUPP_ID` TRỰC TIẾP trên CHÍNH dòng
-       giao dịch nhập (KHÁC các VIEW PMH — ở đây KHÔNG cần OUTER APPLY
-       "giao dịch gần nhất", vì mỗi dòng NHẬP đã tự mang đúng NCC của
-       chính lần nhập đó) JOIN `dbo.SUPPLIER` lấy `SUPP_NAME_U` (Unicode).
-       `SUPP_ID` CÓ THỂ NULL/rỗng ở vài dòng (LEFT JOIN, giống mẫu "Đơn
-       đặt hàng-Nhập hàng-So sánh") — KHÔNG loại các dòng này, GROUP BY
-       vẫn gộp đúng (NULL tự thành 1 nhóm riêng).
+     - Mã NCC/Tên NCC — ƯU TIÊN `dbo.STRANS.SUPP_ID` TRỰC TIẾP trên
+       CHÍNH dòng giao dịch nhập (mỗi dòng NHẬP THƯỜNG tự mang đúng NCC
+       của chính lần nhập đó) JOIN `dbo.SUPPLIER` lấy `SUPP_NAME_U`
+       (Unicode). `SUPP_ID` CÓ THỂ NULL/rỗng ở vài dòng (LEFT JOIN, giống
+       mẫu "Đơn đặt hàng-Nhập hàng-So sánh") — KHÔNG loại các dòng này,
+       GROUP BY vẫn gộp đúng (NULL tự thành 1 nhóm riêng). **ĐÍNH CHÍNH
+       bản 14.20** (xem chi tiết đầy đủ ở mục riêng bên dưới) — dòng mã
+       `317` THƯỜNG thiếu `SUPP_ID` thật (DSMART không ghi) nên đã THÊM 1
+       `OUTER APPLY` fallback (suy đoán NCC từ lần nhập 133/333 gần nhất
+       — KHÁC các VIEW PMH ở điểm NÀY, KHÔNG còn đúng câu "không cần
+       OUTER APPLY" như mô tả gốc ở đây).
 
    NGƯỜI DÙNG XÁC NHẬN (29/11/2026, qua AskUserQuestion) — cột "Mã kho"
    (STK_ID) hiển thị MÃ TRẦN, KHÔNG dịch sang tên siêu thị thật (rp-server
@@ -114,6 +118,40 @@
    `nhaphang_sku_nganhhang` sau khi triển khai (xem hướng dẫn triển khai —
    `node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm`, script
    NÀY ĐÃ CÓ SẴN từ bản 11.74, dùng lại NGUYÊN VẸN).
+
+   ‼️ THÊM bản 14.20 (theo yêu cầu người dùng, 17/12/2026, phát hiện lỗi
+   thật — "sao hàng khuyến mại bạn ko cho tên nhà cung cấp vào... đây có
+   phải chủ ý của bạn ko?") ‼️ — XÁC NHẬN qua SQL thật: các giao dịch
+   `317` ("nhập khuyến mại giá 0 đồng") THƯỜNG KHÔNG có `SUPP_ID` ngay
+   trên CHÍNH dòng đó (DSMART không ghi NCC cho loại giao dịch này) —
+   KHÔNG PHẢI lỗi VIEW/code cố tình loại trừ (VIEW luôn lấy SUPP_ID thẳng
+   từ CHÍNH dòng STRANS, áp dụng ĐỒNG NHẤT cho mọi mã giao dịch). SỬA:
+   thêm 1 OUTER APPLY "lần nhập BÌNH THƯỜNG (133/333) GẦN NHẤT của ĐÚNG
+   mã hàng + ĐÚNG kho đó" (mirror ĐÚNG mẫu OUTER APPLY "giao dịch gần
+   nhất" đã dùng ở "Thiết lập VIEW Tồn kho Chi tiết theo SKU") làm NGUỒN
+   DỰ PHÒNG cho Mã NCC/Tên NCC — CHỈ áp dụng khi CHÍNH dòng gốc thiếu
+   SUPP_ID (dòng đã có SUPP_ID thật giữ NGUYÊN, không bị ghi đè) VÀ CHỈ
+   chạy cho `TRANS_CODE='317'` (2 điều kiện này đặt NGAY TRONG subquery
+   để SQL Server có thể bỏ qua sớm cho tuyệt đại đa số dòng 133/333/trả
+   lại vốn đã có SUPP_ID thật, giảm chi phí OUTER APPLY).
+   ⚠️ LƯU Ý — đây là NCC SUY ĐOÁN (NCC của lần nhập thường gần nhất),
+   KHÔNG PHẢI NCC THẬT của chính giao dịch khuyến mại đó (DSMART không
+   lưu) — nếu mã hàng CHƯA TỪNG có lần nhập 133/333 nào tại đúng kho đó
+   trước ngày phát sinh 317, cột vẫn hiện TRỐNG (không có gì để suy đoán
+   từ) — KHÔNG PHẢI lỗi.
+   ⚠️ KHÔNG ĐỔI `MaThucThe`/GROUP BY theo khoá mới — Mã NCC/Tên NCC chỉ
+   ĐỔI GIÁ TRỊ hiển thị khi dòng gốc thiếu SUPP_ID, KHÔNG đổi SỐ LƯỢNG
+   dòng/cách gộp.
+   ⚠️ ẢNH HƯỞNG RESYNC: job đồng bộ (`seedNhapHangSkuNganhHangSync.js`,
+   `cronExpression: '*/15 * * * *'`) KHÔNG khai `RescanLookbackDays` —
+   chỉ quét TIẾN theo watermark (`WORK_DATE`), KHÔNG tự quét lại các ngày
+   ĐÃ đồng bộ trước đó — dòng `317` LỊCH SỬ (đã đồng bộ trước bản 14.20)
+   sẽ KHÔNG tự có Mã NCC/Tên NCC mới này. Lượt đồng bộ TIẾP THEO (ngày
+   MỚI, từ lúc deploy VIEW trở đi) tự có đúng NCC suy đoán ngay — CHỈ cần
+   resync nếu muốn BACKFILL cho các ngày CŨ đã qua. PHẢI chạy
+   `node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm` (script
+   ĐÃ CÓ SẴN từ bản 11.74, dùng lại NGUYÊN VẸN, chỉ domain Live — vài
+   phút) nếu cần đủ số liệu NCC cho dữ liệu 317 cũ.
    ============================================================================ */
 
 USE DSMART16;
@@ -128,8 +166,19 @@ SELECT
     d.FULL_NAME_U               AS TenHang,
     d.DEPT_ID                   AS MaNganhHang,
     dl.DEPT_NAME_U               AS TenNganhHang,
-    m.SUPP_ID                   AS MaNCC,
-    s.SUPP_NAME_U                AS TenNCC,
+    -- MaNCC/TenNCC (ĐÍNH CHÍNH bản 14.20 — xem chú thích đầy đủ ở đầu
+    -- file) — ƯU TIÊN SUPP_ID thật của CHÍNH dòng giao dịch; CHỈ khi dòng
+    -- đó thiếu (thường gặp ở `317`) mới rơi về `fallbackNcc` (NCC của
+    -- lần nhập 133/333 GẦN NHẤT cùng kho+mã hàng, xem OUTER APPLY bên
+    -- dưới) — dòng ĐÃ có SUPP_ID thật GIỮ NGUYÊN, không bị ghi đè.
+    -- `CASE WHEN s2.SUPP_NAME_U IS NOT NULL THEN ...` (phát hiện qua
+    -- review độc lập) — CHỈ dùng `fallbackNcc.SUPP_ID` khi mã đó THỰC SỰ
+    -- tra được tên trong SUPPLIER; nếu là khoá NGOẠI MỒ CÔI (NCC đã bị
+    -- xoá/vô hiệu hoá khỏi danh mục) thì COALESCE rơi về NULL thay vì
+    -- hiện "mã trần không có tên" (đúng quy ước "Tên hiển thị KHÔNG để
+    -- mã trần" của dự án).
+    COALESCE(NULLIF(RTRIM(m.SUPP_ID), ''), CASE WHEN s2.SUPP_NAME_U IS NOT NULL THEN fallbackNcc.SUPP_ID END) AS MaNCC,
+    COALESCE(s.SUPP_NAME_U, s2.SUPP_NAME_U)                     AS TenNCC,
     -- MỚI bản 11.74 — '133'=mua riêng, '333'=mua chung qua Fuji. THÊM bản
     -- 11.88 — '114'/'115'=trả lại mua riêng, '314'/'315'=trả lại mua chung.
     -- THÊM bản 14.11 — '317'=nhập khuyến mại giá 0 đồng (không có mã trả
@@ -154,8 +203,79 @@ FROM dbo.STRANS m
 JOIN dbo.SKU_DEF d ON d.SKU_ID = m.SKU_ID
 LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = d.DEPT_ID
 LEFT JOIN dbo.SUPPLIER s ON s.SUPP_ID = m.SUPP_ID
+-- fallbackNcc (bản 14.20) — NCC của lần nhập BÌNH THƯỜNG (133/333) GẦN
+-- NHẤT cùng kho (STK_ID) + mã hàng (SKU_ID) — mirror ĐÚNG mẫu OUTER
+-- APPLY "giao dịch gần nhất" ở "Thiết lập VIEW Tồn kho Chi tiết theo
+-- SKU", CHỈ KHÁC 1 điểm: VIEW đó phản ánh tồn kho HIỆN TẠI (không cần
+-- giới hạn thời gian), còn VIEW NÀY gắn theo TỪNG NGÀY LỊCH SỬ
+-- (`WORK_DATE`) — nên THÊM điều kiện `x.TRAN_DATE <= m.TRAN_DATE` để
+-- KHÔNG gán NCC của 1 lần nhập xảy ra SAU ngày phát sinh 317 (tránh suy
+-- đoán ngược thời gian). ⚠️ So theo CAST(...AS DATE) — tức CHỈ đảm bảo
+-- "cùng ngày hoặc trước đó", KHÔNG đảm bảo chính xác tới GIỜ/PHÚT (1
+-- giao dịch 133/333 xảy ra SAU vài giờ nhưng CÙNG ngày với dòng 317 vẫn
+-- có thể được chọn) — chấp nhận được vì GROUP BY của VIEW này cũng chỉ
+-- gộp theo NGÀY (`WORK_DATE`), không theo giờ/phút.
+-- 2 điều kiện `m.TRANS_CODE = '317'` + `m.SUPP_ID rỗng` đặt NGAY TRONG
+-- subquery (không phải WHERE ngoài) để SQL Server có thể bỏ qua sớm cho
+-- ĐẠI ĐA SỐ dòng 133/333/trả lại vốn đã có SUPP_ID thật — NHƯNG đây chỉ
+-- là GIẢ ĐỊNH về cách tối ưu hoá của SQL Server, KHÔNG được đảm bảo
+-- tuyệt đối — nên THÊM `x.TRAN_DATE >= DATEADD(YEAR, -2, m.TRAN_DATE)`
+-- để GIỚI HẠN CỨNG phạm vi self-join (mirror đúng `SUPPLIER_LOOKBACK_DAYS`
+-- = 730 ngày đã dùng ở `lib/supplierLookup.js`) — tránh quét lại TOÀN
+-- BỘ lịch sử STRANS (nhiều năm dữ liệu) cho MỖI dòng, dù optimizer có
+-- short-circuit đúng dự kiến hay không (phát hiện qua review độc lập —
+-- domain này đã có lịch sử timeout SQL thật ở các báo cáo "theo mã
+-- hàng" khác cùng quy mô, xem VERSION.md bản 12.98/13.3).
+OUTER APPLY (
+    -- RTRIM ngay ở đây (bản 14.20, phát hiện qua review độc lập) — nhánh
+    -- "SUPP_ID thật" ở COALESCE bên dưới dùng RTRIM(m.SUPP_ID), nếu
+    -- fallbackNcc.SUPP_ID KHÔNG được trim giống hệt, 2 giá trị tưởng
+    -- giống nhau (vd "01  " khoảng trắng đệm vs "01") có thể bị ứng dụng
+    -- coi là 2 mã khác nhau (lặp lại đúng lớp lỗi khoảng trắng STK_ID đã
+    -- gặp ở bản 12.96) — vd hiện trùng tên NCC 2 lần khác nhau ở bộ lọc
+    -- "Mã NCC" đa lựa chọn của rp-user.
+    SELECT TOP 1 RTRIM(x.SUPP_ID) AS SUPP_ID
+    FROM dbo.STRANS x
+    WHERE x.STK_ID = m.STK_ID AND x.SKU_ID = m.SKU_ID
+      AND x.TRANS_CODE IN ('133','333')
+      AND x.STATUS NOT IN ('D','E')
+      AND x.SUPP_ID IS NOT NULL AND RTRIM(x.SUPP_ID) <> ''
+      AND CAST(x.TRAN_DATE AS DATE) <= CAST(m.TRAN_DATE AS DATE)
+      -- So theo CAST(...AS DATE) CẢ 2 VẾ (không phải m.TRAN_DATE trần) —
+      -- phát hiện qua review độc lập: GROUP BY chỉ gộp theo
+      -- CAST(m.TRAN_DATE AS DATE), KHÔNG theo m.TRAN_DATE trần — nếu so
+      -- lệch chuẩn này, 2 dòng CÙNG ngày nhưng khác giờ/phút lý thuyết
+      -- có thể rơi vào/ra khỏi mốc 2 năm KHÁC NHAU, ra fallbackNcc KHÁC
+      -- NHAU dù CÙNG 1 nhóm GROUP BY — tách nhầm 1 dòng thành 2.
+      AND CAST(x.TRAN_DATE AS DATE) >= DATEADD(YEAR, -2, CAST(m.TRAN_DATE AS DATE))
+      AND m.TRANS_CODE = '317'
+      AND (m.SUPP_ID IS NULL OR RTRIM(m.SUPP_ID) = '')
+    -- TRANS_NUM/IDX (bản 14.20, phát hiện qua review độc lập) — tiebreak
+    -- XÁC ĐỊNH khi 2 giao dịch 133/333 trùng NGUYÊN VĂN TRAN_DATE (chỉ
+    -- ORDER BY TRAN_DATE không đủ, SQL Server có thể chọn NGẪU NHIÊN
+    -- giữa 2 dòng trùng giờ — khiến NCC suy đoán ĐỔI QUA LẠI giữa các
+    -- lần resync không vì lý do nghiệp vụ nào) — TRANS_NUM/IDX là khoá
+    -- tự nhiên "1 hoá đơn = 1 TRANS_NUM, IDX = số thứ tự dòng trong hoá
+    -- đơn" (xem "Thiết lập VIEW PMH Giá nhập khuyến mãi"), LUÔN duy nhất.
+    ORDER BY x.TRAN_DATE DESC, x.TRANS_NUM DESC, x.IDX DESC
+) fallbackNcc
+-- s2 — PHẢI GIỮ LEFT JOIN (KHÔNG đổi sang JOIN/INNER JOIN — fallbackNcc
+-- là NULL ở TUYỆT ĐẠI ĐA SỐ dòng (133/333/trả lại, hoặc 317 đã có
+-- SUPP_ID thật), INNER JOIN với SUPPLIER sẽ XOÁ SẠCH các dòng đó khỏi
+-- VIEW vì `SUPP_ID = NULL` không bao giờ khớp — LỖI THẬT đã phát hiện
+-- VÀ SỬA NGAY trong lúc review độc lập bản 14.20, trước khi merge).
+LEFT JOIN dbo.SUPPLIER s2 ON s2.SUPP_ID = fallbackNcc.SUPP_ID
 WHERE m.TRANS_CODE IN ('133','333','114','115','314','315','317') AND m.STATUS NOT IN ('D','E')
-GROUP BY m.STK_ID, m.SKU_ID, d.SKU_CODE, d.FULL_NAME_U, d.DEPT_ID, dl.DEPT_NAME_U, m.SUPP_ID, s.SUPP_NAME_U, m.TRANS_CODE, CAST(m.TRAN_DATE AS DATE);
+-- LƯU Ý — `m.SUPP_ID` TRẦN vẫn PHẢI có trong GROUP BY (dù đã có
+-- COALESCE(...) bên dưới) vì `MaThucThe` ở đầu SELECT tham chiếu TRỰC
+-- TIẾP `m.SUPP_ID` trần (ISNULL(RTRIM(m.SUPP_ID), 'KHONGCO')), KHÔNG
+-- qua COALESCE — thiếu dòng này SQL Server báo lỗi 8120 "không nằm
+-- trong GROUP BY" (phát hiện qua review độc lập trước khi merge).
+GROUP BY m.STK_ID, m.SKU_ID, d.SKU_CODE, d.FULL_NAME_U, d.DEPT_ID, dl.DEPT_NAME_U,
+         m.SUPP_ID,
+         COALESCE(NULLIF(RTRIM(m.SUPP_ID), ''), CASE WHEN s2.SUPP_NAME_U IS NOT NULL THEN fallbackNcc.SUPP_ID END),
+         COALESCE(s.SUPP_NAME_U, s2.SUPP_NAME_U),
+         m.TRANS_CODE, CAST(m.TRAN_DATE AS DATE);
 GO
 
 -- Kiểm tra nhanh sau khi tạo — phải thấy đủ cột, Giá trị nhập/Số lượng
@@ -184,3 +304,18 @@ SELECT * FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG WHERE MaHangHienThi = (
   SELECT TOP 1 MaHangHienThi FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG
   GROUP BY MaHangHienThi, WORK_DATE HAVING COUNT(DISTINCT MaNCC) > 1
 );
+-- Kiểm tra bản 14.20 (NCC suy đoán cho mã 317) — phải thấy MaNCC/TenNCC
+-- CÓ GIÁ TRỊ (không còn NULL) ở các dòng 317 của mã hàng đã TỪNG nhập
+-- 133/333 trước đó tại CÙNG kho đó:
+SELECT TOP 20 STK_ID, MaHangHienThi, TenHang, LoaiGiaoDich, MaNCC, TenNCC, WORK_DATE
+FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG
+WHERE LoaiGiaoDich = '317'
+ORDER BY WORK_DATE DESC;
+-- So sánh TỶ LỆ dòng 317 còn thiếu NCC TRƯỚC/SAU bản 14.20 — phải GIẢM
+-- RÕ RỆT (không bắt buộc về 0 — mã hàng CHƯA TỪNG nhập 133/333 tại kho
+-- đó trước ngày phát sinh 317 thì vẫn hợp lý để trống):
+SELECT LoaiGiaoDich, COUNT(*) AS TongSoDong,
+  SUM(CASE WHEN MaNCC IS NULL THEN 1 ELSE 0 END) AS SoDongThieuNCC
+FROM dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG
+WHERE LoaiGiaoDich = '317'
+GROUP BY LoaiGiaoDich;

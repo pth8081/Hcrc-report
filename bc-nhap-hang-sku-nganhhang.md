@@ -167,10 +167,34 @@ Domain `nhaphang_sku_nganhhang`, VIEW MỚI `dbo.V_HCRC_NHAPHANG_SKU_NGANHHANG`
 trên CSDL `DSMART16` — xem đầy đủ chú thích nguồn từng cột tại:
 `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Nhập hàng theo Mã hàng-Ngành hàng (DSMART16 trung tâm).sql`
 
-Mã NCC lấy TRỰC TIẾP từ `STRANS.SUPP_ID` trên CHÍNH dòng giao dịch nhập
-(KHÔNG cần `OUTER APPLY` "giao dịch gần nhất" như các VIEW PMH — mỗi dòng
-NHẬP đã tự mang đúng NCC của chính lần nhập đó). `SUPP_ID` có thể NULL ở
-vài dòng (LEFT JOIN `SUPPLIER`) — vẫn giữ lại dòng đó, không loại bỏ.
+Mã NCC ƯU TIÊN lấy TRỰC TIẾP từ `STRANS.SUPP_ID` trên CHÍNH dòng giao
+dịch nhập (mỗi dòng NHẬP THƯỜNG tự mang đúng NCC của chính lần nhập đó).
+
+**Mã NCC/Tên NCC ở dòng mã `317` ("nhập khuyến mại giá 0 đồng") — bản
+14.20** (theo yêu cầu người dùng 17/12/2026, phát hiện lỗi thật — xem
+file Excel thật cho thấy dòng mã 317 trống cả Mã NCC/Tên NCC, trong khi
+dòng mã 133/333 cùng mã hàng đó ở ngay bên cạnh vẫn có NCC bình thường):
+XÁC NHẬN qua SQL thật — DSMART **KHÔNG ghi `SUPP_ID`** cho giao dịch loại
+này (không phải lỗi VIEW/code cố tình loại trừ). SỬA: fallback sang NCC
+của **lần nhập BÌNH THƯỜNG (133/333) GẦN NHẤT TÍNH ĐẾN NGÀY ĐÓ** của
+ĐÚNG mã hàng + ĐÚNG kho (qua `OUTER APPLY`, CHỈ áp dụng khi dòng gốc THỰC
+SỰ thiếu `SUPP_ID`) — đây là **NCC SUY ĐOÁN**, không phải NCC thật của
+chính giao dịch khuyến mại đó (DSMART không lưu); nếu mã hàng CHƯA TỪNG
+nhập 133/333 tại đúng kho đó TRƯỚC ngày phát sinh 317, cột vẫn hiện
+TRỐNG — KHÔNG PHẢI lỗi, không có gì để suy đoán từ.
+
+**Giới hạn tìm kiếm: CHỈ tìm trong vòng 2 NĂM (730 ngày) trước ngày phát
+sinh dòng 317** (mốc cụ thể, phát hiện qua review độc lập — cần ghi rõ ở
+đây thay vì chỉ trong comment SQL, theo đúng quy định CLAUDE.md "viết rõ
+mọi ngưỡng cụ thể") — nếu lần nhập 133/333 GẦN NHẤT của mã hàng đó tại
+đúng kho đó CŨ HƠN 2 năm so với ngày phát sinh 317, cột Mã NCC/Tên NCC
+vẫn hiện TRỐNG dù trên lý thuyết DSMART có dữ liệu 133/333 cũ hơn — đây
+là giới hạn CỐ Ý (tránh quét toàn bộ lịch sử STRANS nhiều năm cho mỗi
+dòng, gây chậm/timeout như các báo cáo "theo mã hàng" khác đã từng gặp),
+không phải lỗi.
+
+`SUPP_ID` vẫn có thể NULL ở vài dòng khác (LEFT JOIN `SUPPLIER`) — vẫn
+giữ lại dòng đó, không loại bỏ.
 
 ## 3. Các bước triển khai (theo đúng thứ tự)
 
@@ -291,6 +315,38 @@ cần resync** — chỉ cần `node rp-server/scripts/seedNhapHangSkuNganhHangR
 chạy lại (ghi đè `DefinitionJson` mới vào `app.ReportCatalog`) sau khi
 deploy code, xem mục 3 bước 4.
 
+**Bản 14.20** (theo yêu cầu người dùng, 17/12/2026, phát hiện lỗi thật
+qua ảnh chụp thật — "sao hàng khuyến mại bạn ko cho tên nhà cung cấp
+vào... đây có phải chủ ý của bạn ko?" — xem mục 2 đầy đủ) — VIEW nguồn
+THÊM `OUTER APPLY` suy đoán Mã NCC/Tên NCC cho dòng mã `317` khi dòng
+gốc thiếu `SUPP_ID` thật. **KHÔNG đổi schema CSDL** — NHƯNG **CÓ đổi 1
+file code** `lib/supplierLookup.js` (phát hiện qua review độc lập —
+hàm "Tra Mã NCC/Tên NCC THẬT" dùng chung cho Forecast Post/Cảnh báo tồn
+kho/Truy xuất hàng hoá PHẢI loại trừ NCC suy đoán mới này, không coi nó
+là NCC xác nhận) — **PHẢI `pm2 restart hcrc-rp-server`** sau khi `git
+pull`, không chỉ sửa VIEW là đủ (xem mục 3 bước đầy đủ).
+
+⚠️ **ẢNH HƯỞNG RESYNC (CHỈ CẦN NẾU MUỐN BACKFILL DỮ LIỆU CŨ)**: job đồng
+bộ chỉ quét TIẾN theo watermark — dòng `317` của các ngày ĐÃ đồng bộ
+trước bản 14.20 sẽ KHÔNG tự có NCC mới này; ngày MỚI (từ lúc deploy VIEW
+trở đi) tự động có ngay. Nếu cần NCC cho dữ liệu 317 cũ, chạy
+`node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm` (script
+ĐÃ CÓ SẴN từ bản 11.74, chỉ domain Live — vài phút).
+
+⚠️ **CẢNH BÁO QUAN TRỌNG (phát hiện qua review độc lập, bản 14.20) —
+script resync trên KHÔNG CHỈ ảnh hưởng báo cáo này**: domain
+`nhaphang_sku_nganhhang` là domain DÙNG CHUNG — script XOÁ TOÀN BỘ dữ
+liệu domain này rồi đặt lại watermark về EPOCH để quét lại từ đầu (đúng
+cơ chế resync watermark chung, xem mục "Bất kỳ thao tác nào ảnh hưởng dữ
+liệu LỊCH SỬ..." ở `CLAUDE.md`). Trong lúc quét lại (vài phút), Mã
+NCC/Tên NCC đọc qua hàm dùng chung `supplierLookup.js` sẽ TẠM TRỐNG
+không chỉ ở báo cáo "Nhập hàng theo Mã hàng-Ngành hàng", mà CẢ Ở 3 BÁO
+CÁO KHÁC đang dùng CHUNG hàm này: **Forecast Post** (Mã/Tên NCC ở sheet
+"Ma hang"/"Chi tiết theo siêu thị"), **Cảnh báo tồn kho**
+(`stockAlertRunner.js`), và **Truy xuất hàng hoá**
+(`truyXuatHangHoaRunner.js`). Nên chạy NGOÀI GIỜ CAO ĐIỂM và báo trước
+cho người xem 3 báo cáo đó, không chạy tuỳ ý như 1 bước deploy thường.
+
 ## 5. Dành cho người xem báo cáo — "Kênh mua"/"Giá nhập"/"Giá vốn hàng nhập" hiểu thế nào?
 
 - Thấy mã hàng với **"Kênh mua" = "Nhập khuyến mại giá 0 đồng (317)"** và
@@ -313,3 +369,9 @@ deploy code, xem mục 3 bước 4.
   ĐẦU KỲ như công thức "giá vốn bình quân gia quyền" đầy đủ (xem mục
   1.2) — không dùng để đối chiếu với cột "giá vốn"/"lãi gộp" ở các báo
   cáo doanh thu khác (nguồn khác, công thức khác).
+- Thấy mã hàng với **"Kênh mua" = "Nhập khuyến mại giá 0 đồng (317)"** có
+  Mã NCC/Tên NCC — đây là NCC **SUY ĐOÁN** (lần nhập 133/333 gần nhất
+  tính đến ngày đó, xem mục 2) — KHÔNG PHẢI NCC thật của chính giao dịch
+  khuyến mại đó (DSMART không ghi). Nếu CÒN để trống — mã hàng đó CHƯA
+  TỪNG nhập 133/333 tại đúng kho đó trước ngày phát sinh 317 — KHÔNG
+  PHẢI lỗi, không có gì để suy đoán từ.

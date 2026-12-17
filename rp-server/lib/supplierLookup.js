@@ -58,6 +58,26 @@ async function fetchSupplierInfoByMaHang(dwhPool, maHangList) {
       FROM dwh.ReportFacts
       WHERE Domain = @domain AND EventDate >= @since
         AND (MaHang IN (${placeholders.join(',')}) OR MaHangHienThi IN (${placeholders.join(',')}))
+        -- SỬA (bản 14.20, phát hiện qua review độc lập) — LOẠI dòng
+        -- LoaiGiaoDich='317' (nhập khuyến mại giá 0 đồng) khỏi NGUỒN TRA
+        -- NCC "THẬT" này. VIEW nguồn bắt đầu điền Mã NCC/Tên NCC SUY ĐOÁN
+        -- (từ lần nhập 133/333 gần nhất) cho dòng 317 kể từ bản 14.20
+        -- (trước đó LUÔN NULL) — hàm này ("Tra Mã NCC/Tên NCC THẬT",
+        -- dùng chung cho Forecast Post/stockAlertRunner/truyXuatHangHoaRunner,
+        -- đều hiển thị như NCC CONFIRMED, không có chú thích "suy đoán")
+        -- PHẢI tiếp tục chỉ coi 133/333/4 mã trả lại là nguồn ĐÁNG TIN —
+        -- không làm vậy, dòng 317 MỚI NHẤT (nếu có) sẽ bị hiểu nhầm là
+        -- NCC hiện tại thật, có thể CŨ hơn 1 lần nhập 133/333 thật gần
+        -- đây mà hàm đã lỡ bỏ qua (vì ORDER BY EventDate DESC chỉ lấy
+        -- dòng ĐẦU TIÊN có NCC non-null).
+        -- Dùng ISNULL(...,'') <> '317' thay vì LoaiGiaoDich <> '317' trần
+        -- (phát hiện qua review độc lập, vòng 2) — NULL <> '317' trong SQL
+        -- là UNKNOWN (logic 3 giá trị), KHÔNG PHẢI TRUE, nên so sánh trần
+        -- sẽ ÂM THẦM LOẠI LUÔN cả các dòng LoaiGiaoDich NULL (domain này
+        -- đồng bộ từ trước bản 11.74 khi dimension LoaiGiaoDich chưa tồn
+        -- tại) ra khỏi kết quả — không chỉ đúng dòng 317 cần loại, làm
+        -- giảm tỷ lệ tra được NCC cho các mã hàng cũ.
+        AND ISNULL(LoaiGiaoDich, '') <> '317'
       ORDER BY EventDate DESC
     `);
     for (const row of result.recordset) {
