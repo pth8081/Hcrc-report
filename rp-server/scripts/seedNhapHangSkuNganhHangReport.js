@@ -151,15 +151,15 @@ const COLUMNS = [
   // không phải lỗi. CHỦ Ý KHÔNG đưa vào `showGrandTotal.sumColumns` bên
   // dưới — cộng dồn đơn giá của nhiều dòng khác nhau là VÔ NGHĨA.
   { key: 'giaNhap', label: 'Giá nhập', formula: 'measures.GiaVonDonVi' },
-  // giaVon (MỚI bản 14.19, theo yêu cầu người dùng — "giá vốn chính là
-  // bình quân gia quyền giá trị tổng các lần nhập của 1 mã (bao gồm
-  // khuyến mại 0 đồng) lấy tổng giá trị chia tổng số lượng, đó mới là
-  // giá vốn cho mặt hàng đó TOÀN SIÊU THỊ") — ĐÚNG khái niệm "giá vốn"
-  // (bình quân gia quyền) theo quy ước đã chốt, KHÁC HẲN "Giá nhập" ở
-  // trên (đơn giá riêng 1 dòng). CÔNG THỨC: SUM(Giá trị nhập) / SUM(Số
-  // lượng nhập) — GỘP MỌI DÒNG CÙNG 1 MÃ HÀNG đang khớp bộ lọc hiện tại
-  // (mọi siêu thị/NCC/kênh mua — xem `groupedWeightedAverageColumn` ở
-  // buildDefinition(), tính qua reportEngine.js:fetchGroupedWeightedAverage(),
+  // giaVonHangNhap (MỚI bản 14.19, theo yêu cầu người dùng — "giá vốn
+  // chính là bình quân gia quyền giá trị tổng các lần nhập của 1 mã (bao
+  // gồm khuyến mại 0 đồng) lấy tổng giá trị chia tổng số lượng, đó mới
+  // là giá vốn cho mặt hàng đó TOÀN SIÊU THỊ") — ĐÚNG khái niệm "giá
+  // vốn" (bình quân gia quyền) theo quy ước đã chốt, KHÁC HẲN "Giá
+  // nhập" ở trên (đơn giá riêng 1 dòng). CÔNG THỨC: SUM(Giá trị nhập) /
+  // SUM(Số lượng nhập) — GỘP MỌI DÒNG CÙNG 1 MÃ HÀNG đang khớp bộ lọc
+  // hiện tại (mọi siêu thị/NCC/kênh mua — xem `groupedWeightedAverageColumn`
+  // ở buildDefinition(), tính qua reportEngine.js:fetchGroupedWeightedAverage(),
   // KHÔNG phải cộng trên các dòng đã tải — đúng TOÀN BỘ dữ liệu khớp bộ
   // lọc dù web chỉ hiện 200 dòng/trang). LƯU Ý QUAN TRỌNG: cột này LUÔN
   // tính trong ĐÚNG phạm vi bộ lọc đang áp dụng (khoảng ngày/Mã NCC/Kênh
@@ -171,7 +171,16 @@ const COLUMNS = [
   // qua SUM() — KHÔNG loại trừ riêng. CHỦ Ý KHÔNG đưa vào
   // `showGrandTotal.sumColumns` — cộng dồn giá vốn bình quân của NHIỀU mã
   // hàng khác nhau cũng VÔ NGHĨA như Giá nhập.
-  { key: 'giaVon', label: 'Giá vốn', formula: 'measures.GiaVonBinhQuan' }
+  //
+  // ĐẶT TÊN "Giá vốn HÀNG NHẬP" (KHÔNG chỉ "Giá vốn" trần) — theo yêu cầu
+  // người dùng ngay sau khi merge bản 14.19: "nó sẽ khác giá vốn của
+  // toàn hệ thống. Vì giá vốn của hệ thống nó liên quan đến cái phần tồn
+  // kho nữa" — ĐÚNG: cột này CHỈ gộp các lần NHẬP (Σ Giá trị nhập/Σ SL
+  // nhập của báo cáo này), KHÔNG cộng thêm tồn ĐẦU KỲ như công thức "giá
+  // vốn bình quân gia quyền" ĐẦY ĐỦ (tồn đầu kỳ × giá vốn đầu kỳ + Σ nhập
+  // × giá nhập) / (tồn đầu kỳ + Σ SL nhập) — xem "giá vốn dsmart.md". Đặt
+  // tên RÕ phạm vi để không hiểu nhầm là "giá vốn tồn kho" toàn hệ thống.
+  { key: 'giaVonHangNhap', label: 'Giá vốn hàng nhập', formula: 'measures.GiaVonBinhQuan' }
 ];
 
 // resultCacheTtlMs (mirror seedDoanhThuSkuNganhHangReports.js) — domain
@@ -184,7 +193,7 @@ const RESULT_CACHE_TTL_MS = 5 * 60 * 1000;
 // cáo") — text TĨNH, hiện ngay dưới tiêu đề báo cáo (xem
 // rp-user/src/modules/reports/ReportsPage.jsx, DÙNG CHUNG được cho BẤT KỲ
 // báo cáo nào khác sau này — chỉ cần thêm field này vào DefinitionJson).
-const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333). Từ bản 11.88 (02/12/2026) báo cáo thêm bộ lọc "Kênh mua" cho CẢ 4 mã trả lại (114/115 = trả lại mua riêng, 314/315 = trả lại mua chung) — chọn ĐỦ cả 6 mã, "SL nhập"/"Giá trị nhập" (dòng Tổng) tự ra số ĐÃ TRỪ trả lại; chọn riêng 1 mã trả lại, số hiện ÂM (đúng bản chất, không phải lỗi). Từ bản 14.11 (17/12/2026) báo cáo thêm tính giao dịch Nhập khuyến mại giá 0 đồng (mã 317, cộng dương như 133/333, không có mã trả lại riêng). Từ bản 14.19 (17/12/2026) TÁCH 2 cột riêng cho rõ đúng thuật ngữ: "Giá nhập" = Giá trị nhập/Số lượng nhập của ĐÚNG 1 dòng (1 lần nhập cụ thể — mã 317 ra 0, đúng bản chất); "Giá vốn" = BÌNH QUÂN GIA QUYỀN của CẢ mã hàng đó TOÀN SIÊU THỊ trong đúng phạm vi bộ lọc đang áp dụng (SUM Giá trị nhập / SUM Số lượng nhập, gộp mọi siêu thị/NCC/kênh mua kể cả 317, tự trừ đúng các dòng trả lại) — CẢ 2 cột đều KHÔNG cộng được ở dòng Tổng (cộng dồn đơn giá/bình quân của nhiều dòng khác nhau là vô nghĩa).';
+const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333). Từ bản 11.88 (02/12/2026) báo cáo thêm bộ lọc "Kênh mua" cho CẢ 4 mã trả lại (114/115 = trả lại mua riêng, 314/315 = trả lại mua chung) — chọn ĐỦ cả 6 mã, "SL nhập"/"Giá trị nhập" (dòng Tổng) tự ra số ĐÃ TRỪ trả lại; chọn riêng 1 mã trả lại, số hiện ÂM (đúng bản chất, không phải lỗi). Từ bản 14.11 (17/12/2026) báo cáo thêm tính giao dịch Nhập khuyến mại giá 0 đồng (mã 317, cộng dương như 133/333, không có mã trả lại riêng). Từ bản 14.19 (17/12/2026) TÁCH 2 cột riêng cho rõ đúng thuật ngữ: "Giá nhập" = Giá trị nhập/Số lượng nhập của ĐÚNG 1 dòng (1 lần nhập cụ thể — mã 317 ra 0, đúng bản chất); "Giá vốn hàng nhập" = BÌNH QUÂN GIA QUYỀN của CẢ mã hàng đó TOÀN SIÊU THỊ trong đúng phạm vi bộ lọc đang áp dụng (SUM Giá trị nhập / SUM Số lượng nhập, gộp mọi siêu thị/NCC/kênh mua kể cả 317, tự trừ đúng các dòng trả lại) — CHỈ gộp các lần NHẬP trong báo cáo này, KHÁC "giá vốn" tồn kho của TOÀN HỆ THỐNG (có cộng thêm tồn đầu kỳ, xem "giá vốn dsmart.md"). CẢ 2 cột đều KHÔNG cộng được ở dòng Tổng (cộng dồn đơn giá/bình quân của nhiều dòng khác nhau là vô nghĩa).';
 
 function buildDefinition() {
   return {

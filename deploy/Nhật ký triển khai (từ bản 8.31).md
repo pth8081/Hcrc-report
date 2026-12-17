@@ -14,7 +14,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
-## 14.19 — Nhập hàng theo mã hàng: đổi tên "Giá vốn"→"Giá nhập" + thêm cột "Giá vốn" bình quân gia quyền
+## 14.19 — Nhập hàng theo mã hàng: đổi tên "Giá vốn"→"Giá nhập" + thêm cột "Giá vốn hàng nhập" bình quân gia quyền
 
 **Bối cảnh**: xem VERSION.md mục 14.19 + đầy đủ nghiệp vụ/công thức ở
 `bc-nhap-hang-sku-nganhhang.md` mục 1.2. **KHÔNG đổi schema CSDL, KHÔNG
@@ -27,13 +27,14 @@ cập nhật lại tên/cấu hình cột).
 1. `cd /opt/Hcrc-report && git pull origin main`
 2. `pm2 restart hcrc-rp-server`
 3. `cd rp-server && node scripts/seedNhapHangSkuNganhHangReport.js` —
-   ghi đè lại `DefinitionJson` (đổi tên cột + thêm cột "Giá vốn" mới)
-   vào báo cáo `bc-nhap-hang-sku-nganhhang` đã có sẵn trong CSDL.
+   ghi đè lại `DefinitionJson` (đổi tên cột + thêm cột "Giá vốn hàng
+   nhập" mới) vào báo cáo `bc-nhap-hang-sku-nganhhang` đã có sẵn trong
+   CSDL.
 
 **Kiểm tra**: mở lại "Báo cáo nhập hàng theo ngành hàng - theo mã hàng"
 — phải thấy cột "Giá nhập" (trước đây tên "Giá vốn", công thức không
-đổi) VÀ cột "Giá vốn" MỚI (số GIỐNG NHAU ở mọi dòng cùng 1 mã hàng,
-khác "Giá nhập" thay đổi theo từng dòng).
+đổi) VÀ cột "Giá vốn hàng nhập" MỚI (số GIỐNG NHAU ở mọi dòng cùng 1 mã
+hàng, khác "Giá nhập" thay đổi theo từng dòng).
 
 ---
 

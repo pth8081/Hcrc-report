@@ -57,7 +57,7 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
-## 14.19 — Nhập hàng theo mã hàng: đổi tên "Giá vốn"→"Giá nhập" + thêm cột "Giá vốn" bình quân gia quyền
+## 14.19 — Nhập hàng theo mã hàng: đổi tên "Giá vốn"→"Giá nhập" + thêm cột "Giá vốn hàng nhập" bình quân gia quyền
 
 **Theo yêu cầu người dùng 17/12/2026**, phát hiện qua file Excel thật
 (báo cáo "Nhập hàng theo ngành hàng - theo mã hàng") — nguyên văn:
@@ -71,21 +71,30 @@ hiểu nhầm.
 **Sửa (KHÔNG đổi schema CSDL)**:
 1. **Đổi tên** cột cũ "Giá vốn" → **"Giá nhập"** — GIỮ NGUYÊN công thức
    (Giá trị nhập ÷ Số lượng nhập của đúng 1 dòng/lần nhập).
-2. **Thêm cột MỚI "Giá vốn"** = **SUM(Giá trị nhập) ÷ SUM(Số lượng
-   nhập)** gộp theo Mã hàng (toàn siêu thị, kể cả mã `317` khuyến mại 0
-   đồng), tính trong ĐÚNG phạm vi bộ lọc đang áp dụng (ngày/NCC/kênh
-   mua/siêu thị), tự netting đúng các dòng "trả lại" — xem công thức đầy
-   đủ + mọi điều kiện rẽ nhánh ở `bc-nhap-hang-sku-nganhhang.md` mục 1.2.
+2. **Thêm cột MỚI "Giá vốn hàng nhập"** = **SUM(Giá trị nhập) ÷ SUM(Số
+   lượng nhập)** gộp theo Mã hàng (toàn siêu thị, kể cả mã `317` khuyến
+   mại 0 đồng), tính trong ĐÚNG phạm vi bộ lọc đang áp dụng (ngày/NCC/
+   kênh mua/siêu thị), tự netting đúng các dòng "trả lại" — xem công
+   thức đầy đủ + mọi điều kiện rẽ nhánh ở `bc-nhap-hang-sku-nganhhang.md`
+   mục 1.2. Đặt tên "... HÀNG NHẬP" (không chỉ "Giá vốn" trần) theo yêu
+   cầu người dùng ngay sau khi merge — nguyên văn: *"nó sẽ khác giá vốn
+   của toàn hệ thống. Vì giá vốn của hệ thống nó liên quan đến cái phần
+   tồn kho nữa"* — ĐÚNG: cột này CHỈ gộp Σ các lần nhập, KHÔNG cộng thêm
+   tồn ĐẦU KỲ như công thức "giá vốn bình quân gia quyền" đầy đủ của
+   toàn hệ thống.
 3. Thêm cơ chế MỚI dùng chung `lib/reportEngine.js:fetchGroupedWeightedAverage()`
    (GROUP BY 1 field, trả Map giá trị bình quân — tính trên TOÀN BỘ dữ
    liệu khớp bộ lọc qua 1 câu SQL riêng, không phụ thuộc phân trang,
-   cùng nguyên tắc `fetchGrandTotal()`) + khai báo
-   `DefinitionJson.groupedWeightedAverageColumn` (tuỳ chọn, không ảnh
-   hưởng báo cáo nào khác chưa khai) ở `lib/reportRunner.js:runDefinition()`.
-   Cả 2 cột "Giá nhập"/"Giá vốn" vẫn KHÔNG cộng được ở dòng "Tổng" (cộng
-   dồn đơn giá/bình quân của nhiều mã hàng khác nhau là vô nghĩa).
+   cùng nguyên tắc `fetchGrandTotal()`, kể cả nhánh khử trùng
+   `dedupeOverlapSync`) + khai báo `DefinitionJson.groupedWeightedAverageColumn`
+   (tuỳ chọn, không ảnh hưởng báo cáo nào khác chưa khai) ở
+   `lib/reportRunner.js:runDefinition()`. Cả 2 cột "Giá nhập"/"Giá vốn
+   hàng nhập" vẫn KHÔNG cộng được ở dòng "Tổng" (cộng dồn đơn giá/bình
+   quân của nhiều mã hàng khác nhau là vô nghĩa).
 
-Review độc lập (`/code-review` mức `high`) trước khi merge.
+Review độc lập (`/code-review` mức `high`) trước khi merge — phát hiện
+1 lỗi thật (hàm `fetchGroupedWeightedAverage()` thiếu nhánh khử trùng
+`dedupeOverlapSync` so với hàm chị em `fetchGrandTotal()`) — ĐÃ SỬA NGAY.
 
 ## 14.18 — Sửa lỗi "lọc/xuất ra mã không ra tên" (Forecast Post, Push Sale, DIO theo ngành hàng)
 

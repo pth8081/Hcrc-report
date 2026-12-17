@@ -71,8 +71,8 @@ Dòng **"Tổng"** cuối bảng (bản 11.73, web/Excel/PDF) CỘNG THẲNG m�
   — với 4 mã trả lại, số sẽ hiện **ÂM** (ĐÚNG bản chất — dòng đó LÀM GIẢM
   nhập ròng — KHÔNG phải lỗi).
 
-### 1.2. "Giá nhập" / "Giá vốn" (bản 14.11, ĐỔI TÊN + TÁCH 2 CỘT bản
-14.19) — CÔNG THỨC CHO NGƯỜI XEM BÁO CÁO
+### 1.2. "Giá nhập" / "Giá vốn hàng nhập" (bản 14.11, ĐỔI TÊN + TÁCH 2
+CỘT bản 14.19) — CÔNG THỨC CHO NGƯỜI XEM BÁO CÁO
 
 **ĐỔI TÊN bản 14.19** (theo yêu cầu người dùng 17/12/2026, phát hiện
 SAI THUẬT NGỮ — nguyên văn: *"nếu tính bình quân gia quyền thì mới đúng
@@ -81,7 +81,13 @@ nhập"*) — ĐÚNG, dự án đã chốt quy ước "giá vốn" = bình quân
 trước (xem "giá vốn dsmart.md", hiện dùng `STRANS.SURPLUS` cho "Lãi
 gộp"). Cột trước đây gọi "Giá vốn" (chỉ là đơn giá 1 dòng, KHÔNG phải
 bình quân gia quyền) nay đổi tên đúng bản chất thành **"Giá nhập"**, và
-có thêm cột MỚI **"Giá vốn"** = bình quân gia quyền THẬT. 2 cột:
+có thêm cột MỚI **"Giá vốn hàng nhập"** = bình quân gia quyền THẬT. Đặt
+tên "... HÀNG NHẬP" (KHÔNG chỉ "Giá vốn" trần — theo yêu cầu người dùng
+ngay sau khi merge: *"nó sẽ khác giá vốn của toàn hệ thống. Vì giá vốn
+của hệ thống nó liên quan đến cái phần tồn kho nữa"*) — ĐÚNG, cột này
+CHỈ gộp các lần NHẬP của báo cáo này, KHÔNG cộng thêm tồn ĐẦU KỲ như
+công thức "giá vốn bình quân gia quyền" ĐẦY ĐỦ ở toàn hệ thống (xem giải
+thích đầy đủ cuối mục này). 2 cột:
 
 **a) "Giá nhập"** = **Giá trị nhập ÷ Số lượng nhập của ĐÚNG DÒNG ĐÓ**
 (đơn giá THỰC TẾ đã trả cho đúng 1 lần nhập hàng cụ thể — 1 tổ hợp
@@ -107,28 +113,41 @@ ngày/kho/NCC/kênh mua — lấy thẳng từ VIEW nguồn).
   giá của các mã hàng/lần nhập KHÁC NHAU là phép tính không có ý nghĩa
   (vd cộng đơn giá của "Táo" với đơn giá của "Gạo" ra 1 con số vô nghĩa).
 
-**b) "Giá vốn"** (MỚI bản 14.19, theo yêu cầu người dùng — nguyên văn:
-*"giá vốn chính là bình quân gia quyền giá trị tổng các lần nhập của 1
-mã bao gồm khuyến mại không đồng và lấy tổng giá trị chia cho tổng số
-lượng bao gồm cả sl khuyến mãi, đó mới giá giá vốn cho mặt hàng đó toàn
-siêu thị"*) = **SUM(Giá trị nhập) ÷ SUM(Số lượng nhập)**, GỘP MỌI DÒNG
-CÙNG 1 MÃ HÀNG đang khớp bộ lọc hiện tại (mọi siêu thị + mọi NCC + mọi
-kênh mua, kể cả `317` khuyến mại 0 đồng) — ra 1 con số DUY NHẤT cho mỗi
-mã hàng (lặp lại y hệt ở mọi dòng của mã hàng đó), KHÁC HẲN "Giá nhập"
-(khác nhau theo từng dòng/lần nhập).
+**b) "Giá vốn hàng nhập"** (MỚI bản 14.19, theo yêu cầu người dùng —
+nguyên văn: *"giá vốn chính là bình quân gia quyền giá trị tổng các lần
+nhập của 1 mã bao gồm khuyến mại không đồng và lấy tổng giá trị chia cho
+tổng số lượng bao gồm cả sl khuyến mãi, đó mới giá giá vốn cho mặt hàng
+đó toàn siêu thị"*) = **SUM(Giá trị nhập) ÷ SUM(Số lượng nhập)**, GỘP
+MỌI DÒNG CÙNG 1 MÃ HÀNG đang khớp bộ lọc hiện tại (mọi siêu thị + mọi
+NCC + mọi kênh mua, kể cả `317` khuyến mại 0 đồng) — ra 1 con số DUY
+NHẤT cho mỗi mã hàng (lặp lại y hệt ở mọi dòng của mã hàng đó), KHÁC HẲN
+"Giá nhập" (khác nhau theo từng dòng/lần nhập).
+
+**TÊN GỌI "... HÀNG NHẬP"** (theo yêu cầu người dùng ngay sau khi merge
+bản 14.19, nguyên văn: *"ghi là giá vốn hàng nhập nhé. Tại vì nó sẽ khác
+giá vốn của toàn hệ thống. Vì giá vốn của hệ thống nó liên quan đến cái
+phần tồn kho nữa"*) — ĐÚNG, cột này CHỈ tính từ Σ các lần NHẬP (mua vào)
+đang khớp bộ lọc của báo cáo NÀY, KHÁC HẲN "giá vốn bình quân gia quyền"
+ĐẦY ĐỦ của TOÀN HỆ THỐNG (công thức chuẩn: (tồn đầu kỳ × giá vốn đầu kỳ +
+Σ nhập trong kỳ × giá nhập) / (tồn đầu kỳ + Σ SL nhập trong kỳ) — PHẢI
+cộng thêm tồn kho ĐẦU KỲ, xem "giá vốn dsmart.md") — cột ở báo cáo NÀY
+KHÔNG có dữ liệu tồn đầu kỳ nên KHÔNG tính được công thức đầy đủ đó,
+CHỈ là 1 phần "giá vốn hàng NHẬP" (không tính tồn kho).
 
 - **Tính trong ĐÚNG phạm vi bộ lọc đang áp dụng** — khoảng ngày, Mã
   NCC, Kênh mua, Siêu thị (nếu có chọn). Thu hẹp bộ lọc (vd chỉ 1 ngày,
-  hoặc chỉ 1 siêu thị) sẽ ra "Giá vốn" tính HẸP theo đúng phạm vi đó —
-  KHÔNG PHẢI 1 con số cố định "toàn bộ lịch sử bất kể bộ lọc".
+  hoặc chỉ 1 siêu thị) sẽ ra "Giá vốn hàng nhập" tính HẸP theo đúng
+  phạm vi đó — KHÔNG PHẢI 1 con số cố định "toàn bộ lịch sử bất kể bộ
+  lọc".
 - Các dòng "trả lại" (`114`/`115`/`314`/`315`, đã đổi dấu ÂM sẵn trong
   VIEW nguồn) **tự động trừ (netting) đúng** vào cả tử số lẫn mẫu số qua
   phép `SUM()` — KHÔNG loại trừ riêng, giống hệt cách dòng "Tổng" của
   "SL nhập"/"Giá trị nhập" đã netting từ trước.
 - Nếu TỔNG Số lượng nhập của mã hàng đó = 0 (hiếm — vd netting trả lại
-  ra đúng 0) — "Giá vốn" hiện trống ("—"), không chia cho 0.
+  ra đúng 0) — "Giá vốn hàng nhập" hiện trống ("—"), không chia cho 0.
 - Dòng "Tổng" cuối bảng CŨNG KHÔNG hiện số ở cột này — cộng dồn "giá vốn
-  bình quân" của NHIỀU mã hàng KHÁC NHAU cũng vô nghĩa như "Giá nhập".
+  hàng nhập bình quân" của NHIỀU mã hàng KHÁC NHAU cũng vô nghĩa như
+  "Giá nhập".
 - Tính qua 1 câu SQL `SUM()...GROUP BY` RIÊNG trên TOÀN BỘ dữ liệu khớp
   bộ lọc (không phụ thuộc trang/giới hạn hiển thị đang xem trên web) —
   xem `lib/reportEngine.js:fetchGroupedWeightedAverage()`.
@@ -137,10 +156,10 @@ mã hàng (lặp lại y hệt ở mọi dòng của mã hàng đó), KHÁC HẲ
 án đã có 1 lần điều tra riêng ("giá vốn dsmart.md") xác nhận các cột
 `COSTPRICE`/`STK_INFO.AVERIMPPR`/`SKU_DEF.PREFPR` trong DSMART đều KHÔNG
 đáng tin cho mục đích "giá vốn" (ra số ≈ giá BÁN LẺ, không phải giá đã
-trả NCC lúc nhập) — nên CẢ 2 cột "Giá nhập"/"Giá vốn" ở báo cáo NÀY
-**KHÔNG dùng bất kỳ cột nào trong số đó**, mà tính trực tiếp từ chính 2
-cột Số lượng/Giá trị nhập đã có sẵn của ĐÚNG giao dịch — luôn đáng tin
-vì không qua nguồn nào khác đã biết là sai.
+trả NCC lúc nhập) — nên CẢ 2 cột "Giá nhập"/"Giá vốn hàng nhập" ở báo
+cáo NÀY **KHÔNG dùng bất kỳ cột nào trong số đó**, mà tính trực tiếp từ
+chính 2 cột Số lượng/Giá trị nhập đã có sẵn của ĐÚNG giao dịch — luôn
+đáng tin vì không qua nguồn nào khác đã biết là sai.
 
 ## 2. Nguồn dữ liệu
 
@@ -261,29 +280,36 @@ chạy lại (đã thêm `GiaVonDonVi` vào `measureColumns`).
 
 **Bản 14.19** (theo yêu cầu người dùng, 17/12/2026, phát hiện SAI THUẬT
 NGỮ qua file Excel thật — xem mục 1.2 đầy đủ) — ĐỔI TÊN cột "Giá vốn"
-→ "Giá nhập" (giữ nguyên công thức), THÊM cột MỚI "Giá vốn" = bình quân
-gia quyền SUM(Giá trị nhập)/SUM(Số lượng nhập) gộp theo Mã hàng, tính
-qua `DefinitionJson.groupedWeightedAverageColumn` (MỚI, cơ chế dùng
-chung — xem `lib/reportEngine.js:fetchGroupedWeightedAverage()` +
-`lib/reportRunner.js:runDefinition()`). **KHÔNG đổi schema CSDL, KHÔNG
+→ "Giá nhập" (giữ nguyên công thức), THÊM cột MỚI "Giá vốn hàng nhập" =
+bình quân gia quyền SUM(Giá trị nhập)/SUM(Số lượng nhập) gộp theo Mã
+hàng (tên gọi "... HÀNG NHẬP" theo yêu cầu người dùng ngay sau khi merge
+— để KHÔNG hiểu nhầm với "giá vốn" toàn hệ thống có tính cả tồn kho, xem
+mục 1.2), tính qua `DefinitionJson.groupedWeightedAverageColumn` (MỚI,
+cơ chế dùng chung — xem `lib/reportEngine.js:fetchGroupedWeightedAverage()`
++ `lib/reportRunner.js:runDefinition()`). **KHÔNG đổi schema CSDL, KHÔNG
 cần resync** — chỉ cần `node rp-server/scripts/seedNhapHangSkuNganhHangReport.js`
 chạy lại (ghi đè `DefinitionJson` mới vào `app.ReportCatalog`) sau khi
 deploy code, xem mục 3 bước 4.
 
-## 5. Dành cho người xem báo cáo — "Kênh mua"/"Giá nhập"/"Giá vốn" hiểu thế nào?
+## 5. Dành cho người xem báo cáo — "Kênh mua"/"Giá nhập"/"Giá vốn hàng nhập" hiểu thế nào?
 
 - Thấy mã hàng với **"Kênh mua" = "Nhập khuyến mại giá 0 đồng (317)"** và
   **"Giá nhập" = 0** — đây là ĐÚNG, không phải báo cáo lỗi: đây là hàng
   NCC tặng kèm/khuyến mại, nhập về KHÔNG mất tiền, nên Số lượng nhập vẫn
   có số thật (biết đã nhập về bao nhiêu), nhưng Giá trị nhập/Giá nhập đúng
   bản chất = 0.
-- Dòng "Tổng" không hiện số ở cột "Giá nhập"/"Giá vốn" — đây cũng là
-  ĐÚNG, không phải thiếu sót: 2 cột này đều là đơn giá/bình quân riêng
-  theo TỪNG mã hàng, cộng dồn qua nhiều mã hàng khác nhau không có ý
-  nghĩa gì.
-- **"Giá nhập" khác nhau giữa các dòng CÙNG 1 mã hàng, "Giá vốn" GIỐNG
-  NHAU ở mọi dòng của mã đó** — đây là ĐÚNG THIẾT KẾ: "Giá nhập" là đơn
-  giá của ĐÚNG lần nhập đó (có thể khác nhau theo ngày/NCC/siêu thị),
-  còn "Giá vốn" là 1 con số bình quân DUY NHẤT cho cả mã hàng, tính gộp
-  TẤT CẢ các lần nhập của mã đó đang hiện trong kết quả báo cáo (ĐÚNG
-  phạm vi bộ lọc đang áp dụng).
+- Dòng "Tổng" không hiện số ở cột "Giá nhập"/"Giá vốn hàng nhập" — đây
+  cũng là ĐÚNG, không phải thiếu sót: 2 cột này đều là đơn giá/bình quân
+  riêng theo TỪNG mã hàng, cộng dồn qua nhiều mã hàng khác nhau không có
+  ý nghĩa gì.
+- **"Giá nhập" khác nhau giữa các dòng CÙNG 1 mã hàng, "Giá vốn hàng
+  nhập" GIỐNG NHAU ở mọi dòng của mã đó** — đây là ĐÚNG THIẾT KẾ: "Giá
+  nhập" là đơn giá của ĐÚNG lần nhập đó (có thể khác nhau theo ngày/NCC/
+  siêu thị), còn "Giá vốn hàng nhập" là 1 con số bình quân DUY NHẤT cho
+  cả mã hàng, tính gộp TẤT CẢ các lần nhập của mã đó đang hiện trong kết
+  quả báo cáo (ĐÚNG phạm vi bộ lọc đang áp dụng).
+- **"Giá vốn hàng nhập" KHÁC "giá vốn" của toàn hệ thống** — cột này CHỈ
+  gộp Σ các lần NHẬP (mua vào) trong báo cáo, KHÔNG cộng thêm tồn kho
+  ĐẦU KỲ như công thức "giá vốn bình quân gia quyền" đầy đủ (xem mục
+  1.2) — không dùng để đối chiếu với cột "giá vốn"/"lãi gộp" ở các báo
+  cáo doanh thu khác (nguồn khác, công thức khác).
