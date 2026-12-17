@@ -635,25 +635,16 @@ function computeSanLuongBanDenNgayKM(soLuongTB15Ngay, baseDate, startDate) {
 
 // resolveOrderBaseline — "nền" dùng cho computeSoLuongDuKienDatHang() bên
 // dưới: CHÍNH "Tổng 15 ngày cao nhất" (xem topDaysAverage(), ĐÍNH CHÍNH
-// 16/12/2026) của dòng đó nếu CÓ lịch sử bán; mã hàng CHƯA CÓ lịch sử bán
-// (null — xem topDaysAverage()) thì LẤY TRUNG BÌNH "Tổng 15 ngày cao
-// nhất" của CÁC DÒNG KHÁC CÓ lịch sử trong CÙNG lượt chạy báo cáo (TOÀN
-// CHUỖI/chiến dịch) rồi NHÂN ×1.5 làm nền TẠM — người dùng xác nhận
-// 14/12/2026: "nhân TB15 cao nhất lên ×1.5 khi TB15=0 trước khi trừ" —
-// 1.5 × CHÍNH giá trị null/0 của dòng đó không tạo ra số có ý nghĩa, nên
-// "giá trị nhân lên" ở đây là nền THAM KHẢO lấy từ CÁC MÃ HÀNG KHÁC
-// (đúng như phương án đã đề xuất và được chọn), KHÔNG phải tự nhân số 0
-// của chính nó. `knownCaoNhatValues` = mảng soLuongTB15NgayCaoNhat của
-// MỌI dòng khác trong CÙNG lượt chạy (bỏ
-// null) — truyền từ lib/forecastPostRunner.js (nơi lặp qua toàn bộ
-// Pricing, core.js không tự biết "các dòng khác"). KHÔNG dòng nào trong
-// CẢ sheet có lịch sử (hiếm — campaign toàn hàng mới) -> vẫn trả `null`
-// (không có cách nào ước lượng).
-function resolveOrderBaseline(soLuongTB15NgayCaoNhat, knownCaoNhatValues) {
-  if (soLuongTB15NgayCaoNhat !== null && soLuongTB15NgayCaoNhat !== undefined) return soLuongTB15NgayCaoNhat;
-  if (!knownCaoNhatValues || !knownCaoNhatValues.length) return null;
-  const avg = knownCaoNhatValues.reduce((sum, v) => sum + v, 0) / knownCaoNhatValues.length;
-  return avg * 1.5;
+// 16/12/2026) của ĐÚNG dòng đó. ĐÍNH CHÍNH 17/12/2026, theo yêu cầu người
+// dùng — BỎ HẲN cơ chế fallback ×1.5-trung-bình-các-mã-khác đã làm
+// trước đó: nguyên văn người dùng "mình không cần phải lấy theo kiểu là
+// nếu nó không có thì thôi. Đừng lấy theo kiểu như vậy. Cái này do công
+// thức của bên nghiệp vụ đưa vào, nếu họ không đưa vào thì thôi." — mã
+// hàng CHƯA CÓ lịch sử bán (null) thì "nền" cũng là `null`, KHÔNG tự ý
+// suy ra số từ các mã hàng khác nữa -> "Số lượng dự kiến phải đặt hàng"
+// hiện "—" cho dòng đó, chờ bên nghiệp vụ tự nhập/xác nhận.
+function resolveOrderBaseline(soLuongTB15NgayCaoNhat) {
+  return soLuongTB15NgayCaoNhat === undefined ? null : soLuongTB15NgayCaoNhat;
 }
 
 // computeSoLuongDuKienDatHang — ĐÍNH CHÍNH 16/12/2026, theo yêu cầu người

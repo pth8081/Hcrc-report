@@ -211,11 +211,9 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
   const data = await loadForecastPostData(campaignId, baseDate, loadedCampaign);
   const { campaign, targets, avgFrom, avgTo, dailyByMaHang, namesByMaHang, diemMapping } = data;
 
-  // PHA 1 — tính isInScope/tb15/tb15CaoNhat + Tồn kho TODAY (TỔNG TOÀN
-  // CHUỖI theo ĐÚNG phạm vi của từng Target, xem sumStockForScope() ở
-  // lib/forecastPostCore.js) cho TỪNG Target TRƯỚC (cần xong CẢ danh sách
-  // mới tính được fallbackBaseline ở PHA 2 — mirror ĐÚNG 2 pha đã làm ở
-  // runForecastPostPricing() bên dưới, bản mới 16/12/2026).
+  // Tính isInScope/tb15/tb15CaoNhat + Tồn kho TODAY (TỔNG TOÀN CHUỖI theo
+  // ĐÚNG phạm vi của từng Target, xem sumStockForScope() ở
+  // lib/forecastPostCore.js) cho TỪNG Target.
   const dwhPool = await getHeavyDwhPool();
   const neededMaHang = [...new Set(targets.map(t => t.maHang))];
   const stockMap = await fetchStockMap(dwhPool, diemMapping, neededMaHang);
@@ -232,17 +230,11 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
     return { target, names, tb15, tb15CaoNhat, tonKhoToday };
   });
 
-  // knownCaoNhatValues — mirror ĐÚNG runForecastPostPricing() (xem chú
-  // thích đầy đủ ở đó + lib/forecastPostCore.js:resolveOrderBaseline()).
-  const knownCaoNhatValues = enriched
-    .map(e => e.tb15CaoNhat.qty)
-    .filter(v => v !== null && v !== undefined);
-
   const columns = maHangColumns(buildStockColumnLabels(baseDate, campaign.startDate));
   const rows = enriched.map(({ target, names, tb15, tb15CaoNhat, tonKhoToday }) => {
     const hasHistory = tb15CaoNhat.qty !== null && tb15CaoNhat.qty !== undefined;
     const sanLuongBanDenNgayKM = hasHistory ? computeSanLuongBanDenNgayKM(tb15.qty, baseDate, campaign.startDate) : 0;
-    const nen = resolveOrderBaseline(tb15CaoNhat.qty, knownCaoNhatValues);
+    const nen = resolveOrderBaseline(tb15CaoNhat.qty);
     const soLuongDuKienDatHang = computeSoLuongDuKienDatHang(nen, tonKhoToday);
     return {
       maHang: target.maHang,
@@ -385,10 +377,8 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
   const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi, diemMapping } = data;
   const expandedPricing = expandAllScopePricingRows(pricing, diemMapping);
 
-  // PHA 1 — tính avg/avgCaoNhat + Tồn kho TODAY cho TỪNG dòng Pricing ĐÃ
-  // BUNG (expandedPricing — mỗi dòng giờ luôn là 1 Mã Điểm cụ thể) TRƯỚC
-  // (cần xong CẢ danh sách mới tính được fallbackBaseline ở PHA 2 — xem
-  // lib/forecastPostCore.js:resolveOrderBaseline()).
+  // Tính avg/avgCaoNhat + Tồn kho TODAY cho TỪNG dòng Pricing ĐÃ BUNG
+  // (expandedPricing — mỗi dòng giờ luôn là 1 Mã Điểm cụ thể).
   const dwhPool = await getHeavyDwhPool();
   const neededMaHang = [...new Set(expandedPricing.map(p => p.maHang))];
   const stockMap = await fetchStockMap(dwhPool, diemMapping, neededMaHang);
@@ -408,13 +398,6 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     return { p, names, supplier, avg, avgCaoNhat, tonKhoToday };
   });
 
-  // knownCaoNhatValues — TB 15 ngày cao nhất của MỌI dòng CÓ lịch sử bán
-  // trong CÙNG lượt chạy này — dùng làm nền THAM KHẢO (×1.5) cho dòng
-  // CHƯA CÓ lịch sử (xem lib/forecastPostCore.js:resolveOrderBaseline()).
-  const knownCaoNhatValues = enriched
-    .map(e => e.avgCaoNhat.qty)
-    .filter(v => v !== null && v !== undefined);
-
   // PHA 2 — ghép đủ dữ liệu từng dòng + tính 3 cột cuối.
   const columns = pricingColumns(buildStockColumnLabels(baseDate, campaign.startDate));
   const rows = enriched.map(({ p, names, supplier, avg, avgCaoNhat, tonKhoToday }) => {
@@ -424,7 +407,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     // — khác avg.qty/avgCaoNhat.qty vẫn giữ nguyên `null`="—" ở 2 nhóm
     // TB 15 ngày phía trên, đúng quy ước "chưa có dữ liệu" của 2 cột đó).
     const sanLuongBanDenNgayKM = hasHistory ? computeSanLuongBanDenNgayKM(avg.qty, baseDate, campaign.startDate) : 0;
-    const nen = resolveOrderBaseline(avgCaoNhat.qty, knownCaoNhatValues);
+    const nen = resolveOrderBaseline(avgCaoNhat.qty);
     // computeSoLuongDuKienDatHang() (ĐÍNH CHÍNH 16/12/2026) — KHÔNG còn
     // nhận sanLuongBanDenNgayKM (xem chú thích đầy đủ ở
     // lib/forecastPostCore.js) — cột "Sản lượng bán đến ngày khuyến mại"
