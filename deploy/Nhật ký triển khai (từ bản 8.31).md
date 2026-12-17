@@ -14,6 +14,25 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.14 — Top 200 Sale: tách 2 sheet gộp Mart+Minimart thành 4 sheet riêng
+
+**Bối cảnh**: xem VERSION.md mục 14.14. **KHÔNG đổi schema CSDL, KHÔNG
+cần resync** — nhưng CẦN chạy lại 1 script seed (xem bước 3 dưới đây,
+BẮT BUỘC, không phải tuỳ chọn).
+
+**Các bước triển khai (ĐÚNG THỨ TỰ)**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+3. `cd rp-server && node scripts/seedTop200SaleReport.js` — BẮT BUỘC,
+   refresh lại danh sách "Chọn sheet" đã lưu trong
+   `app.ReportCatalog.DefinitionJson` — thiếu bước này, web vẫn chỉ hiện
+   đúng 2 sheet cũ dù code backend đã đổi.
+
+**Kiểm tra sau triển khai**: mở báo cáo "Báo cáo Top 200 sale" → ô "Chọn
+sheet" phải hiện ĐỦ 4 lựa chọn ("Top 200 doanh thu cao nhất — Mart/—
+Minimart", "Top số 200 SL cao nhất — Mart/— Minimart") — chọn 1 sheet
+"— Mart", xác nhận các cột siêu thị CHỈ hiện Mart, không lẫn Minimart nào.
+
 ## 14.13 — Doanh thu MTD theo kế hoạch: "Bán lẻ"/"B2B" ở đầu bảng không còn trừ/cộng "B2B trong lẻ"
 
 **Bối cảnh**: xem VERSION.md mục 14.13. **KHÔNG đổi schema CSDL, KHÔNG

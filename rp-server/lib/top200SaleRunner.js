@@ -1,9 +1,13 @@
 // lib/top200SaleRunner.js — Báo cáo MỚI "Top 200 sale" (bc-top-200-sale,
 // SourceType='top200Sale', bản 12.80, theo yêu cầu người dùng 14/12/2026):
-// 2 sheet "Top 200 doanh thu cao nhất"/"Top số 200 SL cao nhất" — xếp
-// hạng TOÀN CHUỖI (cộng dồn mọi siêu thị theo Mã hàng, giống đúng cách đã
-// sửa ở bc-ton-kho-0 bản 12.78 — KHÔNG xếp hạng riêng từng siêu thị), mỗi
-// Mã hàng lọt top hiện 1 cột/siêu thị = TỒN KHO hiện tại (tô đỏ nếu <= 0).
+// 4 sheet "Top 200 doanh thu cao nhất — Mart/Minimart"/"Top số 200 SL cao
+// nhất — Mart/Minimart" (SỬA bản 17/12/2026, theo yêu cầu người dùng —
+// TRƯỚC ĐÓ chỉ 2 sheet, xếp hạng GỘP CHUNG Mart+Minimart; nay xếp hạng
+// RIÊNG cho từng loại chuỗi, KHÔNG gộp chung nữa) — xếp hạng TOÀN CHUỖI
+// ĐÚNG LOẠI CHUỖI đang xem (cộng dồn mọi siêu thị CÙNG LOẠI theo Mã hàng,
+// giống đúng cách đã sửa ở bc-ton-kho-0 bản 12.78 — KHÔNG xếp hạng riêng
+// từng siêu thị), mỗi Mã hàng lọt top hiện 1 cột/siêu thị = TỒN KHO hiện
+// tại (tô đỏ nếu <= 0).
 //
 // Xem đầy đủ nghiệp vụ + Hỏi&đáp ở bc-top-200-sale.md.
 //
@@ -89,19 +93,31 @@ function todayUTC() {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
-// buildActiveStores() — danh sách siêu thị ĐANG HOẠT ĐỘNG (IsActive=1 VÀ
-// có khai MaStkMoi) từ etl.DiemStkMapping, sắp theo Mã Điểm tăng dần —
-// LUÔN đủ MỌI siêu thị (không phụ thuộc mã hàng nào có bán ở đó hay
+// CHAIN_TYPE_MART/CHAIN_TYPE_MINIMART (bản mới, 17/12/2026) — 2 giá trị
+// hợp lệ DUY NHẤT của `chainType` truyền vào buildActiveStores()/
+// runTop200SaleSheet() bên dưới, khớp ĐÚNG giá trị etl.DiemStkMapping.LoaiChuoi
+// (sau khi .toUpperCase()) — KHÔNG có giá trị thứ 3 "gộp chung" nữa (4
+// sheet giờ LUÔN tách riêng đúng 1 trong 2 loại này).
+const CHAIN_TYPE_MART = 'MART';
+const CHAIN_TYPE_MINIMART = 'MINIMART';
+
+// buildActiveStores(chainType) — danh sách siêu thị ĐANG HOẠT ĐỘNG
+// (IsActive=1 VÀ có khai MaStkMoi) từ etl.DiemStkMapping, ĐÚNG LOẠI CHUỖI
+// `chainType` (bắt buộc truyền, 'MART' hoặc 'MINIMART' — bản mới, theo
+// yêu cầu người dùng 17/12/2026: "chia làm 4 [sheet] cho mart, mini mart
+// riêng" — TRƯỚC ĐÂY hàm này không lọc theo loại chuỗi, trả về CẢ Mart
+// lẫn Minimart gộp chung 1 danh sách), sắp theo Mã Điểm tăng dần — LUÔN
+// đủ MỌI siêu thị ĐÚNG LOẠI (không phụ thuộc mã hàng nào có bán ở đó hay
 // không — yêu cầu người dùng: "chiếu theo hàng ngang... hiện ra tồn kho
 // của TỪNG siêu thị").
-async function buildActiveStores() {
+async function buildActiveStores(chainType) {
   const diemMapping = await loadDiemStkMapping();
   const stores = [];
   for (const [maDiem, info] of diemMapping) {
     if (!info.maStkMoi || !info.maStkMoi.length) continue;
-    // Loại KHO khỏi báo cáo (SỬA theo yêu cầu người dùng 15/12/2026 —
-    // "siêu thị chỉ có 34 thôi, stk chỉ ra là mart, mini mart, kho. Nên
-    // chỉ tính mart và mini mart") — etl.DiemStkMapping.LoaiChuoi đã khai
+    // Loại KHO khỏi báo cáo (theo yêu cầu người dùng 15/12/2026 — "siêu
+    // thị chỉ có 34 thôi, stk chỉ ra là mart, mini mart, kho. Nên chỉ
+    // tính mart và mini mart") — etl.DiemStkMapping.LoaiChuoi đã khai
     // ĐẦY ĐỦ, SẠCH cho cả 36 mã Điểm đang hoạt động (MART/MINIMART/KHO,
     // không dòng nào NULL — đã xác nhận qua SQL thật), đúng 2 mã Kho
     // ("Kho Trung tâm BRG"/"BRG Retail Center") — KHÔNG phải siêu thị bán
@@ -112,7 +128,13 @@ async function buildActiveStores() {
     // tổng doanh thu/SL xếp hạng LẪN số siêu thị có bán — Kho không phải
     // điểm bán lẻ, không nên tính vào xếp hạng "Top 200 sale" theo đúng ý
     // người dùng, không chỉ ẩn cột hiển thị.
-    if ((info.loaiChuoi || '').toUpperCase() === 'KHO') continue;
+    const loaiChuoi = (info.loaiChuoi || '').toUpperCase();
+    if (loaiChuoi === 'KHO') continue;
+    // Lọc ĐÚNG loại chuỗi đang xem (bản mới) — vì `chainType` chỉ nhận
+    // đúng 'MART'/'MINIMART' (xem CHAIN_TYPE_MART/CHAIN_TYPE_MINIMART ở
+    // trên), điều kiện này tự loại cả Kho (đã loại ở trên) lẫn loại chuỗi
+    // CÒN LẠI không được yêu cầu.
+    if (loaiChuoi !== chainType) continue;
     stores.push({ maDiem, tenSieuThi: info.tenSieuThi || null, stkIds: info.maStkMoi });
   }
   stores.sort((a, b) => {
@@ -312,14 +334,18 @@ async function fetchStockMap(dwhPool, activeStores, neededSkuCodes) {
 
 // fetchStockMapCached — bọc fetchStockMap() qua `requestCache` (bản
 // 14.10, mirror ĐÚNG tên/cách dùng fetchStockMapCached() ở
-// lib/forecastPostRunner.js), key = danh sách mã hàng ĐÃ SẮP XẾP. Key
-// CHỦ Ý KHÔNG gồm `activeStores`/`dwhPool` — cả 2 luôn giống hệt nhau
-// giữa 2 sheet trong CÙNG 1 request (đều tự tải lại từ
-// lib/diemStkMapping.js/lib/compositeReportRunner.js, không phụ thuộc
-// `sortKey`); nếu sau này có thay đổi khiến 2 sheet dùng KHÁC phạm vi
-// siêu thị trong CÙNG 1 request, cần thêm điều đó vào key.
-async function fetchStockMapCached(dwhPool, activeStores, neededSkuCodes, requestCache) {
-  const key = [...neededSkuCodes].sort().join(',');
+// lib/forecastPostRunner.js), key = `chainType` + danh sách mã hàng ĐÃ
+// SẮP XẾP. SỬA bản 17/12/2026 — THÊM `chainType` vào key (TRƯỚC ĐÓ key
+// CHỈ có danh sách mã hàng, dựa trên giả định "activeStores luôn giống
+// hệt nhau giữa mọi sheet trong CÙNG 1 request" — giả định đó ĐÃ SAI từ
+// khi 4 sheet dùng 4 `activeStores` KHÁC NHAU theo `chainType`: nếu giữ
+// nguyên key cũ, sheet Mart và sheet Minimart có thể TRÙNG key (cùng tập
+// mã hàng lọt top) nhưng `activeStores`/`stkIds` bên trong mỗi lần gọi
+// lại KHÁC NHAU — sheet chạy SAU sẽ ăn NHẦM kết quả tồn kho đã cache của
+// sheet chạy TRƯỚC, tính theo đúng STK_ID của loại chuỗi KIA, ra tồn kho
+// SAI cho mọi cột siêu thị).
+async function fetchStockMapCached(dwhPool, activeStores, neededSkuCodes, requestCache, chainType) {
+  const key = `${chainType}:${[...neededSkuCodes].sort().join(',')}`;
   return withRequestCache(requestCache, key, () => fetchStockMap(dwhPool, activeStores, neededSkuCodes));
 }
 
@@ -381,7 +407,24 @@ function buildRows(rankedList, activeStores, stockMap, sortKey) {
   });
 }
 
-async function runTop200SaleSheet(definition, filterValues, pagination, sortKey) {
+// runTop200SaleSheet(..., chainType) — SỬA bản 17/12/2026 (theo yêu cầu
+// người dùng "chia làm 4 [sheet] cho mart, mini mart riêng và sắp xếp
+// theo số lượng cao đến thấp và doanh thu cao đến thấp") — thêm tham số
+// `chainType` ('MART'/'MINIMART', xem CHAIN_TYPE_MART/CHAIN_TYPE_MINIMART
+// ở trên) truyền THẲNG vào buildActiveStores() — mỗi sheet giờ chỉ xếp
+// hạng + hiện cột tồn kho cho ĐÚNG 1 loại chuỗi, KHÔNG gộp chung Mart +
+// Minimart vào 1 bảng xếp hạng như TRƯỚC bản này. Thứ tự sắp xếp CAO ĐẾN
+// THẤP (theo đúng `sortKey`) giữ NGUYÊN không đổi (đã đúng từ trước, xem
+// rankTop() ở trên: `eligible.sort((a, b) => (b[1][sortKey] -
+// a[1][sortKey]) ...)`), KHÔNG cần sửa gì thêm cho phần sắp xếp.
+//
+// "Số siêu thị tối thiểu" (minStores, mặc định 8) GIỜ ĐẾM RIÊNG trong
+// ĐÚNG tập activeStores của chainType đang xem (xác nhận người dùng) — KHÔNG
+// còn đếm trên gộp cả 34 siêu thị như trước. Nếu 1 loại chuỗi có TỔNG SỐ
+// siêu thị ÍT HƠN ngưỡng đang chọn, sheet đó sẽ ra rỗng — người dùng tự
+// hạ ngưỡng qua bộ lọc "Số siêu thị tối thiểu" trên web nếu cần, KHÔNG
+// phải lỗi code.
+async function runTop200SaleSheet(definition, filterValues, pagination, sortKey, chainType) {
   const { from, to } = resolveRequestedRange(filterValues || {});
   const minStores = resolveMinStores(filterValues || {});
   const pool = await resolvePool();
@@ -391,28 +434,30 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey)
   // này, withRequestCache() tự bỏ qua cache, luôn tải mới.
   //
   // fetchChainSalesAggregate() quét TOÀN BỘ domain `doanhthu_sku_nganhhang`
-  // trong khoảng [from, to] — ĐỘC LẬP với `sortKey` (sheet "Top doanh
-  // thu"/"Top số lượng" đọc CHUNG đúng 1 bộ dữ liệu này, chỉ khác bước
-  // rankTop() SAU đó) — bọc qua `requestCache` để sheet thứ 2 trong CÙNG 1
-  // lượt "Xuất gộp" tái sử dụng NGAY, không quét lại domain NẶNG NHẤT của
-  // báo cáo này lần thứ 2 (xem VERSION.md bản 14.10). buildActiveStores()
-  // KHÔNG cần cache riêng — chỉ lặp qua diemMapping đã tự có cache ở
-  // lib/diemStkMapping.js, không tự truy vấn gì.
+  // trong khoảng [from, to] — ĐỘC LẬP với `sortKey`/`chainType` (CẢ 4
+  // sheet đọc CHUNG đúng 1 bộ dữ liệu THÔ này — việc lọc theo loại chuỗi
+  // chỉ xảy ra SAU đó, ở bước buildChainTotals()/stkIdToDiem bên dưới,
+  // dựa trên activeStores ĐÃ lọc đúng chainType — nên cache theo
+  // `${from}:${to}` vẫn AN TOÀN dùng chung cho cả 4 sheet, không cần
+  // thêm chainType vào key này) — bọc qua `requestCache` để các sheet
+  // còn lại trong CÙNG 1 lượt "Xuất gộp" tái sử dụng NGAY, không quét lại
+  // domain NẶNG NHẤT của báo cáo này nhiều lần (xem VERSION.md bản
+  // 14.10). buildActiveStores() KHÔNG cần cache riêng — chỉ lặp qua
+  // diemMapping đã tự có cache ở lib/diemStkMapping.js, không tự truy
+  // vấn gì.
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const [activeStores, salesRows] = await Promise.all([
-    buildActiveStores(),
+    buildActiveStores(chainType),
     withRequestCache(requestCache, `${from}:${to}`, () => fetchChainSalesAggregate(pool, from, to))
   ]);
   const stkIdToDiem = buildStkIdToDiemLookup(activeStores);
   const bySku = buildChainTotals(salesRows, stkIdToDiem);
   const ranked = rankTop(bySku, sortKey, minStores);
   const neededSkuCodes = new Set(ranked.map(([skuCode]) => skuCode).filter(Boolean));
-  // fetchStockMapCached() — sheet "Top doanh thu"/"Top số lượng" THƯỜNG
-  // có overlap lớn (cùng mặt hàng bán chạy cả về doanh thu lẫn số
-  // lượng), nên cache THƯỜNG trúng 1 phần/toàn phần cho sheet thứ 2; nếu
-  // danh sách khác nhau, cache đơn giản KHÔNG trúng, vẫn tự quét lại
-  // đúng như trước, KHÔNG sai kết quả.
-  const stockMap = await fetchStockMapCached(pool, activeStores, neededSkuCodes, requestCache);
+  // fetchStockMapCached() — truyền `chainType` vào key (xem chú thích đầy
+  // đủ ở hàm đó) để KHÔNG lẫn tồn kho giữa 2 loại chuỗi khi "Xuất gộp" cả
+  // 4 sheet trong CÙNG 1 request.
+  const stockMap = await fetchStockMapCached(pool, activeStores, neededSkuCodes, requestCache, chainType);
 
   const columns = buildColumns(activeStores, sortKey);
   const rows = buildRows(ranked, activeStores, stockMap, sortKey);
@@ -433,17 +478,32 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey)
   };
 }
 
-async function runTop200SaleByRevenue(definition, filterValues, pagination) {
-  return runTop200SaleSheet(definition, filterValues, pagination, 'totalRevenue');
+async function runTop200SaleByRevenueMart(definition, filterValues, pagination) {
+  return runTop200SaleSheet(definition, filterValues, pagination, 'totalRevenue', CHAIN_TYPE_MART);
 }
 
-async function runTop200SaleByQty(definition, filterValues, pagination) {
-  return runTop200SaleSheet(definition, filterValues, pagination, 'totalQty');
+async function runTop200SaleByRevenueMinimart(definition, filterValues, pagination) {
+  return runTop200SaleSheet(definition, filterValues, pagination, 'totalRevenue', CHAIN_TYPE_MINIMART);
 }
 
+async function runTop200SaleByQtyMart(definition, filterValues, pagination) {
+  return runTop200SaleSheet(definition, filterValues, pagination, 'totalQty', CHAIN_TYPE_MART);
+}
+
+async function runTop200SaleByQtyMinimart(definition, filterValues, pagination) {
+  return runTop200SaleSheet(definition, filterValues, pagination, 'totalQty', CHAIN_TYPE_MINIMART);
+}
+
+// TOP200_SALE_SHEET_OPTIONS (SỬA bản 17/12/2026) — 4 sheet thay cho 2
+// sheet cũ (gộp Mart+Minimart) — thứ tự: doanh thu Mart/Minimart trước,
+// số lượng Mart/Minimart sau, GIỮ y hệt thứ tự ưu tiên "doanh thu trước
+// số lượng" đã có từ TRƯỚC bản này (TOP200_SALE_DEFAULT_SHEET vẫn là
+// sheet ĐẦU TIÊN của mảng — nay là "doanh thu — Mart").
 const TOP200_SALE_SHEET_OPTIONS = [
-  { value: 'doanhThu', label: 'Top 200 doanh thu cao nhất', runFn: runTop200SaleByRevenue },
-  { value: 'soLuong', label: 'Top số 200 SL cao nhất', runFn: runTop200SaleByQty }
+  { value: 'doanhThuMart', label: 'Top 200 doanh thu cao nhất — Mart', runFn: runTop200SaleByRevenueMart },
+  { value: 'doanhThuMinimart', label: 'Top 200 doanh thu cao nhất — Minimart', runFn: runTop200SaleByRevenueMinimart },
+  { value: 'soLuongMart', label: 'Top số 200 SL cao nhất — Mart', runFn: runTop200SaleByQtyMart },
+  { value: 'soLuongMinimart', label: 'Top số 200 SL cao nhất — Minimart', runFn: runTop200SaleByQtyMinimart }
 ];
 const TOP200_SALE_SHEET_RUNNERS = Object.fromEntries(TOP200_SALE_SHEET_OPTIONS.map(s => [s.value, s.runFn]));
 const TOP200_SALE_DEFAULT_SHEET = TOP200_SALE_SHEET_OPTIONS[0].value;
@@ -456,7 +516,7 @@ async function runTop200SaleReport(definition, filterValues, pagination) {
 
 module.exports = {
   runTop200SaleReport, TOP200_SALE_SHEET_OPTIONS, TOP200_SALE_SHEET_RUNNERS, TOP200_SALE_DEFAULT_SHEET,
-  runTop200SaleByRevenue, runTop200SaleByQty,
+  runTop200SaleByRevenueMart, runTop200SaleByRevenueMinimart, runTop200SaleByQtyMart, runTop200SaleByQtyMinimart,
   // exports phục vụ test thủ công/kịch bản đối chiếu — KHÔNG dùng ở nơi khác.
   buildActiveStores, buildStkIdToDiemLookup, buildChainTotals, rankTop, resolveMinStores
 };

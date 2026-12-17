@@ -57,6 +57,38 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.14 — Top 200 Sale: tách 2 sheet gộp Mart+Minimart thành 4 sheet riêng
+
+**Theo yêu cầu người dùng (17/12/2026)** — nguyên văn: *"sửa báo cáo top
+200 sale giúp tôi chia làm 4 cột cho mart, mini mart riêng nhé và sắp
+xếp theo số lượng cao đến thấp và doanh thu cao đến thấp nhé"*. TRƯỚC
+bản này, 2 sheet "Top 200 doanh thu cao nhất"/"Top số 200 SL cao nhất"
+xếp hạng GỘP CHUNG mọi siêu thị Mart+Minimart vào 1 bảng duy nhất — nay
+tách thành **4 sheet độc lập**: "— Mart"/"— Minimart" cho mỗi tiêu chí
+(doanh thu/số lượng), mỗi sheet CHỈ cộng dồn/xếp hạng/hiện cột tồn kho
+cho ĐÚNG loại chuỗi của sheet đó (lọc qua `etl.DiemStkMapping.LoaiChuoi`,
+đã có sẵn từ trước — không cần dữ liệu/VIEW mới).
+
+Ngưỡng "Số siêu thị tối thiểu" (mặc định 8, xác nhận người dùng) nay ĐẾM
+RIÊNG trong tập siêu thị của đúng loại chuỗi, KHÔNG còn đếm gộp 34 siêu
+thị như trước — nếu 1 loại chuỗi có tổng số siêu thị ít hơn ngưỡng, sheet
+đó ra rỗng, tự hạ ngưỡng qua bộ lọc có sẵn, không phải lỗi. Thứ tự sắp
+xếp CAO ĐẾN THẤP giữ nguyên không đổi (đã đúng từ trước).
+
+Sửa `rp-server/lib/top200SaleRunner.js` (thêm tham số `chainType` xuyên
+suốt `buildActiveStores()`/`runTop200SaleSheet()`, đổi cache key
+`fetchStockMapCached()` thêm `chainType` — tránh lẫn tồn kho giữa 2 loại
+chuỗi khi "Xuất gộp" cả 4 sheet trong 1 request) + cập nhật
+`bc-top-200-sale.md`. Review độc lập (`/code-review` high) — SẠCH, không
+có lỗi.
+
+**KHÔNG đổi schema CSDL, KHÔNG cần resync** — chỉ đổi cách TÍNH TOÁN ở
+tầng ứng dụng (JS), không đổi VIEW/domain/ETL. Deploy: `git pull` +
+`pm2 restart hcrc-rp-server`, SAU ĐÓ chạy lại
+`node scripts/seedTop200SaleReport.js` (BẮT BUỘC — refresh lại danh sách
+"Chọn sheet" đã lưu trong `app.ReportCatalog.DefinitionJson`, nếu không
+web vẫn chỉ hiện đúng 2 sheet cũ dù code đã đổi).
+
 ## 14.13 — Doanh thu MTD theo kế hoạch: "Bán lẻ"/"B2B" ở đầu bảng không còn trừ/cộng "B2B trong lẻ"
 
 **Theo yêu cầu người dùng (17/12/2026)**, sau khi đối chiếu số thô

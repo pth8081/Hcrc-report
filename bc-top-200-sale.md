@@ -7,22 +7,31 @@ về cách hệ thống hoạt động.
 
 ## 1. Báo cáo này làm gì
 
-2 sheet (chọn qua ô "Chọn sheet", xuất gộp 1 file qua "Xuất Excel gộp nhiều
-sheet"):
-1. **"Top 200 doanh thu cao nhất"** — Top 200 **Mã hàng** có TỔNG DOANH THU
-   cao nhất **TOÀN CHUỖI** trong khoảng ngày đang lọc (mặc định hôm nay nếu
-   không chọn gì) — CỘNG DỒN doanh thu của CÙNG 1 Mã hàng qua MỌI siêu thị
-   rồi xếp hạng (giống đúng cách xếp hạng toàn chuỗi đã sửa ở báo cáo
-   `bc-ton-kho-0` bản 12.78 — KHÔNG xếp hạng riêng từng siêu thị).
-2. **"Top số 200 SL cao nhất"** — y hệt sheet trên nhưng xếp theo TỔNG SỐ
-   LƯỢNG BÁN thay vì doanh thu.
+**4 sheet** (chọn qua ô "Chọn sheet", xuất gộp 1 file qua "Xuất Excel gộp
+nhiều sheet") — **SỬA bản 17/12/2026, theo yêu cầu người dùng** ("chia
+làm 4 [sheet] cho mart, mini mart riêng"): TRƯỚC bản này chỉ có 2 sheet,
+xếp hạng GỘP CHUNG Mart + Minimart vào 1 bảng duy nhất; từ bản này, Mart
+và Minimart có bảng xếp hạng **RIÊNG, ĐỘC LẬP**:
+1. **"Top 200 doanh thu cao nhất — Mart"** — Top 200 **Mã hàng** có TỔNG
+   DOANH THU cao nhất **TOÀN CHUỖI MART** (CỘNG DỒN doanh thu của CÙNG 1
+   Mã hàng qua MỌI siêu thị Mart, KHÔNG tính Minimart) trong khoảng ngày
+   đang lọc (mặc định hôm nay nếu không chọn gì) — sắp xếp CAO ĐẾN THẤP
+   (giống đúng cách xếp hạng toàn chuỗi đã sửa ở báo cáo `bc-ton-kho-0`
+   bản 12.78 — KHÔNG xếp hạng riêng từng siêu thị).
+2. **"Top 200 doanh thu cao nhất — Minimart"** — y hệt sheet 1 nhưng chỉ
+   tính các siêu thị Minimart.
+3. **"Top số 200 SL cao nhất — Mart"** — y hệt sheet 1 nhưng xếp theo
+   TỔNG SỐ LƯỢNG BÁN thay vì doanh thu (chỉ tính Mart).
+4. **"Top số 200 SL cao nhất — Minimart"** — y hệt sheet 3 nhưng chỉ
+   tính các siêu thị Minimart.
 
 Mỗi sheet là 1 bảng: **STT / Mã hàng / Tên mặt hàng / <cột chỉ số đối
 ngược toàn chuỗi>**, rồi **1 cột cho MỖI siêu thị bán lẻ THẬT đang hoạt
-động** (Mart/Minimart — tự thêm cột khi có siêu thị mới, không cần sửa
-code) — ô ở mỗi cột siêu thị là **TỒN KHO hiện tại** của đúng Mã hàng đó
-ở đúng siêu thị đó (tính đến lúc chạy báo cáo, KHÔNG phụ thuộc khoảng
-ngày đang lọc doanh thu/SL):
+động ĐÚNG LOẠI CHUỖI của sheet đó** (chỉ Mart ở 2 sheet "— Mart", chỉ
+Minimart ở 2 sheet "— Minimart" — tự thêm cột khi có siêu thị mới thuộc
+đúng loại, không cần sửa code) — ô ở mỗi cột siêu thị là **TỒN KHO hiện
+tại** của đúng Mã hàng đó ở đúng siêu thị đó (tính đến lúc chạy báo cáo,
+KHÔNG phụ thuộc khoảng ngày đang lọc doanh thu/SL):
 
 **Cột chỉ số đối ngược toàn chuỗi (bản 14.4/14.5, theo yêu cầu người
 dùng 16/12/2026)**: sheet "Top 200 doanh thu cao nhất" (xếp theo doanh
@@ -51,16 +60,24 @@ KHÔNG có cột riêng, KHÔNG tính vào "số siêu thị có bán" ở đi�
 hàng hoá nội bộ, không phải điểm bán cho khách, đưa vào báo cáo "Top
 200 sale" (vốn đo hiệu quả bán lẻ) sẽ sai bản chất.
 
-**Điều kiện loại khỏi Top 200 (áp dụng cho CẢ 2 sheet)**: Mã hàng chỉ **CÓ
-BÁN (SL>0)** ở **DƯỚI N siêu thị** (chỉ tính Mart/Minimart, xem trên)
-trong khoảng ngày đang lọc thì bị LOẠI,
+**Điều kiện loại khỏi Top 200 (áp dụng cho CẢ 4 sheet)**: Mã hàng chỉ **CÓ
+BÁN (SL>0)** ở **DƯỚI N siêu thị** trong khoảng ngày đang lọc thì bị LOẠI,
 dù tổng doanh thu/SL cộng dồn có cao đến đâu — tránh 1 Mã hàng chỉ bán tập
 trung ở vài siêu thị (vd 1 chương trình riêng/1 đơn hàng lớn bất thường)
-giả vờ là "bán chạy toàn chuỗi". **N mặc định = 8, TỰ ĐIỀU CHỈNH được**
+giả vờ là "bán chạy toàn chuỗi".
+
+⚠️ **SỬA bản 17/12/2026** — N siêu thị này ĐẾM **RIÊNG trong ĐÚNG loại
+chuỗi của sheet đang xem** (vd sheet "— Mart" chỉ đếm trong số siêu thị
+Mart, KHÔNG cộng cả Minimart) — TRƯỚC bản này đếm GỘP CHUNG cả 34 siêu
+thị Mart+Minimart. Nếu 1 loại chuỗi có TỔNG SỐ siêu thị ÍT HƠN ngưỡng
+đang chọn, sheet đó sẽ ra "Không có dữ liệu" hoàn toàn — không phải lỗi,
+hạ ngưỡng qua ô lọc bên dưới để xem.
+
+**N mặc định = 8, TỰ ĐIỀU CHỈNH được**
 qua ô lọc **"Mã hàng phải bán ở tối thiểu bao nhiêu siêu thị..."** (bản
 12.84, theo yêu cầu người dùng) — để trống = 8; nhập 5/4/3/2... để hạ
-ngưỡng (hữu ích khi xem dữ liệu CHỈ 1 NGÀY — nhiều mã hàng chưa kịp bán
-đủ 8 siêu thị trong 1 ngày); nhập **0** = tắt hẳn điều kiện này (không loại mã hàng nào vì "bán ở quá
+ngưỡng (hữu ích khi xem dữ liệu CHỈ 1 NGÀY, hoặc khi 1 loại chuỗi có ít
+siêu thị — xem cảnh báo trên); nhập **0** = tắt hẳn điều kiện này (không loại mã hàng nào vì "bán ở quá
 ít siêu thị" nữa — mã hàng chỉ có SL≤0 ở MỌI siêu thị, vd hàng toàn bị
 trả lại, vẫn không lọt Top 200 vì xếp hạng cuối theo doanh thu/SL). Ngưỡng ĐANG ÁP DỤNG LUÔN
 hiện trong dòng tiêu đề (web lẫn Excel/PDF) — vd "...— Tối thiểu 8 siêu
@@ -172,10 +189,12 @@ schema").
 
 1. Mở báo cáo, không chọn gì ở "Khoảng ngày" — xác nhận tiêu đề/periodLabel
    hiện đúng "Dữ liệu ngày <hôm nay>".
-2. Đếm số cột siêu thị trong bảng = đúng số dòng `IsActive=1`, CÓ khai
-   `MaStkMoi`, VÀ `LoaiChuoi` KHÁC `'KHO'` trong `etl.DiemStkMapping` (bản
-   12.91 — Kho KHÔNG có cột riêng, xem mục 1) — vd 36 dòng `IsActive=1`
-   nhưng 2 dòng là Kho thì bảng CHỈ hiện đúng 34 cột, không phải 36.
+2. Đếm số cột siêu thị trong sheet "— Mart" = đúng số dòng `IsActive=1`,
+   CÓ khai `MaStkMoi`, VÀ `LoaiChuoi = 'MART'` trong `etl.DiemStkMapping`
+   (bản 17/12/2026 — mỗi sheet CHỈ hiện cột ĐÚNG loại chuỗi của sheet đó,
+   xem mục 1) — làm tương tự với sheet "— Minimart" (đếm `LoaiChuoi =
+   'MINIMART'`) — tổng 2 con số này PHẢI = đúng tổng số siêu thị KHÔNG
+   phải Kho (vd 34, bản 12.91).
 3. Chọn 1 siêu thị CÓ GỘP NHIỀU KHO (STK_ID, vd cột `MaStkMoi` có dấu
    phẩy) — đối chiếu số tồn kho hiện trong báo cáo = TỔNG tồn kho của
    TẤT CẢ STK_ID đó cho đúng Mã hàng, tra trực tiếp qua `tonkho_sku`
@@ -183,10 +202,16 @@ schema").
 4. Lấy 1 dòng có ô tồn kho ≤ 0 — xác nhận ô đó NỀN ĐỎ/chữ trắng trên CẢ web
    lẫn file Excel/PDF xuất ra.
 5. Đối chiếu 1-2 Mã hàng bán rất nhiều nhưng CHỈ tập trung ở vài siêu thị
-   (ít hơn 8) — xác nhận KHÔNG xuất hiện trong cả 2 sheet khi để ngưỡng
-   mặc định.
+   (ít hơn 8, CÙNG LOẠI CHUỖI) — xác nhận KHÔNG xuất hiện ở sheet đúng
+   loại chuỗi đó khi để ngưỡng mặc định.
+5b. (Bản 17/12/2026) Chọn 1 Mã hàng ĐANG lọt Top 200 ở sheet "— Mart" —
+   xác nhận các cột siêu thị của sheet đó CHỈ hiện Mart, KHÔNG lẫn cột
+   Minimart nào; làm tương tự ngược lại ở sheet "— Minimart". Đối chiếu
+   1 Mã hàng CÓ bán cả ở Mart lẫn Minimart — tổng doanh thu/SL "toàn
+   chuỗi" ở sheet "— Mart" PHẢI nhỏ hơn tổng CẢ 2 loại cộng lại (vì chỉ
+   tính riêng Mart).
 6. Bấm "Xuất Excel gộp nhiều sheet" — xác nhận ra đúng 1 file `.xlsx` có
-   cả 2 sheet, mỗi sheet có tiêu đề + khoảng ngày riêng ở dòng đầu.
+   ĐỦ 4 sheet, mỗi sheet có tiêu đề + khoảng ngày riêng ở dòng đầu.
 7. (Bản 12.84) Để trống ô "Mã hàng phải bán ở tối thiểu bao nhiêu siêu
    thị..." — tiêu đề phải hiện thêm "— Tối thiểu 8 siêu thị có bán". Nhập
    `2` vào ô đó rồi bấm "Lọc" — tiêu đề đổi thành "...— Tối thiểu 2 siêu
