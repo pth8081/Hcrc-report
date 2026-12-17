@@ -10,7 +10,18 @@ Bất kỳ báo cáo mới nào được tạo (1 `ReportId` mới trong `app.Re
 qua `rp-server/scripts/seed*.js`) PHẢI có 1 file `.md` RIÊNG ở gốc repo (vd
 `bc-<reportId>.md`, hoặc tên tiếng Việt như các file hiện có —
 `báo cáo doanh thu cuối ngày.md`, `bc-don-dat-hang.md`), gồm tối thiểu:
-1. Báo cáo này làm gì (nghiệp vụ, công thức tính nếu có điểm dễ hiểu nhầm).
+1. Báo cáo này làm gì (nghiệp vụ) — **GHI ĐẦY ĐỦ CHI TIẾT mọi công thức
+   tính toán + mọi điều kiện áp dụng** (bản mới, theo yêu cầu người dùng
+   17/12/2026 — SIẾT LẠI, KHÔNG còn chỉ ghi "nếu có điểm dễ hiểu nhầm" như
+   trước: VIẾT RÕ công thức CHO MỌI cột tính toán, kể cả cột tưởng đơn
+   giản, VÀ mọi điều kiện rẽ nhánh/ngưỡng/trường hợp đặc biệt (vd "nếu X
+   thì công thức A, nếu Y thì công thức B", các mốc ngưỡng cụ thể như
+   "<15"/"≥15") — ĐỦ để người dùng tự đối chiếu lại ĐÚNG công thức đã yêu
+   cầu ban đầu MÀ KHÔNG CẦN lục lại hội thoại cũ. Lý do: thực tế đã xảy ra
+   — người dùng phải tự tìm lại nguyên văn yêu cầu công thức gốc (2 trường
+   hợp <15/>15 của Forecast Post) để đối chiếu vì tài liệu không ghi đủ
+   chi tiết công thức, đúng NGUY CƠ mà mục tiêu ban đầu của quy định này
+   (bản 9.64) muốn tránh.
 2. Nguồn dữ liệu — VIEW/bảng cần tạo trên CSDL nguồn (SQL đầy đủ nếu có
    VIEW mới; nếu DÙNG CHUNG domain/VIEW với báo cáo khác đã có file riêng
    thì TRỎ THẲNG sang file đó, không chép lại).
