@@ -57,6 +57,36 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.8 — Sửa lỗi thật: thiếu ReportId trong MULTI_SHEET_EXPORT_REPORT_IDS
+
+**Theo phát hiện người dùng (17/12/2026)** — bản 14.6 thêm sheet "Mã hàng
+B2B trong bán lẻ" cho `bc-doanhthu-mtd-all`, backend đã hỗ trợ đủ
+(`MULTI_SHEET_SOURCE_TYPES` ở `rp-server/routes/reports.js`), nhưng
+**frontend quên thêm `'bc-doanhthu-mtd-all'` vào mảng**
+`MULTI_SHEET_EXPORT_REPORT_IDS` (`rp-user/src/modules/reports/ReportsPage.jsx`)
+— 2 nút "Xuất Excel/PDF gộp tất cả sheet" không hiện ra dù backend đã sẵn
+sàng. Đã thêm đúng ReportId vào mảng. Review độc lập — sạch, không lỗi.
+
+**Không đổi schema CSDL** — chỉ sửa code frontend, cần build lại
+`rp-user` (`npm run build`).
+
+## 14.7 — Đồng bộ Điểm khách hàng: chỉ INSERT, không xoá/update
+
+**Theo yêu cầu đối tác CRM (17/12/2026)** — đối tác muốn mỗi lần điểm
+khách thay đổi chỉ ghi thêm 1 dòng MỚI (không xoá dòng cũ), để họ tự dò
+bản ghi mới qua `ID`/`LAST_UPDATE` tăng dần — THAY HẲN cơ chế cũ (xoá dòng
+cũ theo CUST_ID rồi ghi dòng mới, giữ đúng 1 dòng/khách). Bảng
+`Loyalty_SYNC.dbo.HCRC_CSPOINT` có khoá chính là `ID` (identity), không
+phải `CUST_ID`, nên an toàn bỏ DELETE mà không lo trùng khoá. Cột `ACTION`
+đổi từ `'update'` sang `'insert'`. Bảng đích từ nay phình to dần theo thời
+gian (chủ ý của đối tác, không phải thiếu dọn dẹp). Review độc lập — 1
+nit (comment mô tả sai hành vi cũ), đã sửa.
+
+**Không đổi schema CSDL** — chỉ sửa code `etl/jobs/pushCsPointSync.js`.
+Khuyến nghị (không bắt buộc): báo DBA Loyalty_SYNC có thể thu hồi quyền
+DELETE đã cấp trước đó cho tài khoản này (job không còn dùng tới), nhưng
+giữ nguyên cũng không ảnh hưởng gì.
+
 ## 14.6 — Doanh thu MTD theo kế hoạch: thêm sheet "Mã hàng B2B trong bán lẻ"
 
 **Theo yêu cầu người dùng (16/12/2026)** — báo cáo `bc-doanhthu-mtd-all`

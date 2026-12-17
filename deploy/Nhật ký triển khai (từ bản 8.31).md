@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.8 — Sửa lỗi thật: thiếu ReportId trong MULTI_SHEET_EXPORT_REPORT_IDS
+
+**Bối cảnh**: xem VERSION.md mục 14.8. **KHÔNG đổi schema CSDL** — chỉ
+sửa code frontend `rp-user/src/modules/reports/ReportsPage.jsx`.
+
+**Các bước triển khai (CHỈ cần build + up code)**:
+1. `git pull origin main`
+2. `cd rp-user && npm run build` (build lại frontend, tạo `dist/` mới)
+3. Copy `dist/` mới lên đúng nơi Nginx phục vụ `rp-user` (ghi đè bản cũ)
+
+**Cách kiểm tra**: mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch" — phải
+thấy đủ 2 nút "Xuất Excel gộp tất cả sheet"/"Xuất PDF gộp tất cả sheet"
+bên cạnh "Xuất Excel"/"Xuất PDF" thường.
+
+## 14.7 — Đồng bộ Điểm khách hàng: chỉ INSERT, không xoá/update
+
+**Bối cảnh**: xem VERSION.md mục 14.7. **KHÔNG đổi schema CSDL** — chỉ
+sửa code `etl/jobs/pushCsPointSync.js`.
+
+**Các bước triển khai (CHỈ cần up code)**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-etl`
+
+**Cách kiểm tra**: sau khi restart, đợi 1 khách có điểm thay đổi, chạy
+`SELECT TOP 20 * FROM Loyalty_SYNC.dbo.HCRC_CSPOINT ORDER BY LAST_UPDATE DESC;`
+— dòng mới nhất phải có `ACTION='insert'`, dòng cũ của khách đó (nếu có)
+vẫn còn nguyên, không bị xoá.
+
 ## 14.6 — Doanh thu MTD theo kế hoạch: thêm sheet "Mã hàng B2B trong bán lẻ"
 
 **Bối cảnh**: xem VERSION.md mục 14.6 + `bc-doanhthu-mtd-ke-hoach.md` mục
