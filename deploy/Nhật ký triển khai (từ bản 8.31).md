@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.10 — Forecast Post + Top 200 Sale: cache dữ liệu nặng theo request, sửa timeout "Xuất gộp tất cả sheet"
+
+**Bối cảnh**: xem VERSION.md mục 14.10. **KHÔNG đổi schema CSDL** —
+chỉ sửa/thêm code `rp-server/lib/forecastPostRunner.js`/
+`rp-server/lib/top200SaleRunner.js`/`rp-server/routes/reports.js` + file
+mới `rp-server/lib/reportHeavyDataCache.js`.
+
+**Các bước triển khai (CHỈ cần up code)**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Cách kiểm tra**: mở Forecast Post (hoặc Top 200 Sale), bấm "Xuất Excel
+gộp tất cả sheet" (hoặc "Xuất PDF gộp tất cả sheet") — phải xuất xong
+nhanh hơn hẳn so với trước (không còn timeout ở 600000ms/10 phút), file
+xuất ra vẫn đủ cả 2 sheet với số liệu đúng.
+
 ## 14.9 — Forecast Post: bỏ fallback ×1.5-trung-bình-mã-khác cho "nền" đặt hàng
 
 **Bối cảnh**: xem VERSION.md mục 14.9. **KHÔNG đổi schema CSDL** — chỉ

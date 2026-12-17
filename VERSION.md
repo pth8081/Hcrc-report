@@ -57,6 +57,48 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.10 — Forecast Post + Top 200 Sale: cache dữ liệu nặng theo request, sửa timeout "Xuất gộp tất cả sheet"
+
+**Theo yêu cầu người dùng (17/12/2026)** — "Xuất Excel/PDF gộp tất cả
+sheet" của Forecast Post/Top 200 Sale timeout ở 600000ms (10 phút, mốc
+đã nới ở bản 13.3) dù "Lọc" CHỈ 1 sheet vẫn chạy được bình thường.
+**Nguyên nhân**: route `POST /:reportId/export-sheets`
+(`rp-server/routes/reports.js`) chạy TUẦN TỰ `runDefinition()` cho
+TỪNG sheet — Forecast Post (2 sheet "Ma hang"/"Chi tiết theo siêu thị")
+và Top 200 Sale (2 sheet "Top doanh thu"/"Top số lượng") MỖI sheet tự
+quét LẠI TOÀN BỘ dữ liệu thô NẶNG NHẤT (365 ngày × nhiều mã hàng cho
+Forecast Post; toàn bộ domain `doanhthu_sku_nganhhang` cho Top 200
+Sale) dù 2 sheet dùng CHUNG gần hết dữ liệu đó, chỉ khác cách tổng
+hợp/sắp xếp CUỐI CÙNG — nên "Xuất gộp" tốn gấp ĐÔI thời gian so với
+"Lọc" 1 sheet.
+
+Thêm `rp-server/lib/reportHeavyDataCache.js` — cache **SCOPE THEO ĐÚNG
+1 REQUEST** (KHÔNG phải module-level/TTL — bản nháp đầu dùng cache TTL
+20 phút dùng chung cho MỌI lượt gọi, kể cả "Lọc" bình thường, bị review
+độc lập phát hiện sẽ gây hiện dữ liệu CŨ cho người xem báo cáo sau khi
+admin vừa sửa Chỉ tiêu/Giá bán ở etl-admin — đã SỬA LẠI HẲN kiến trúc
+trước khi merge). Route `/export-sheets` tạo 1 cache MỚI cho mỗi lượt
+xuất, truyền qua `filterValues.__heavyDataCache` (mirror cách
+`__storeScope` đã truyền từ trước) — sheet SAU trong CÙNG 1 lượt "Xuất
+gộp" tái sử dụng NGAY dữ liệu sheet TRƯỚC vừa quét, "Lọc" 1 sheet bình
+thường trên web (không có field này) LUÔN tự tải MỚI NHẤT như trước
+bản này — không có rủi ro dữ liệu cũ nào cho cách dùng thông thường.
+Review độc lập 2 vòng (vòng 1 phát hiện 4 lỗi thật về cache dùng chung/
+TTL dài gây stale data — đã sửa lại hẳn kiến trúc; vòng 2 sau khi sửa
+chỉ còn nit, không cần sửa thêm).
+
+**Không đổi schema CSDL** — chỉ sửa code
+`rp-server/lib/forecastPostRunner.js`/`rp-server/lib/top200SaleRunner.js`/
+`rp-server/routes/reports.js` + file mới `rp-server/lib/reportHeavyDataCache.js`.
+`git pull` + `pm2 restart hcrc-rp-server` là đủ.
+
+**Lưu ý**: fix này giảm ĐÚNG phần quét TRÙNG LẶP khi xuất gộp nhiều
+sheet — KHÔNG thay thế việc tối ưu tốc độ của 1 sheet đơn lẻ (task
+"Tối ưu performance Top 200 Sale + Forecast Post xuống dưới 5 phút" vẫn
+còn treo, cần thêm INCLUDE cột vào 3 index của `dwh.ReportFacts`, đã
+chuẩn bị sẵn script nhưng chưa chạy, cần xác nhận DBA trước khi chạy
+ngoài giờ cao điểm).
+
 ## 14.9 — Forecast Post: bỏ fallback ×1.5-trung-bình-mã-khác cho "nền" đặt hàng
 
 **Theo yêu cầu người dùng (17/12/2026)**, phát hiện lúc kiểm tra mã hàng
