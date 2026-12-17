@@ -57,6 +57,46 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.15 — Forecast Post: thêm Mã NCC/Tên NCC (cả 2 sheet) + cột HOT (sheet "Chi tiết theo siêu thị")
+
+**Theo yêu cầu người dùng (17/12/2026)** — nguyên văn: *"1. Thêm mã nhà
+cung cấp, tên nhà cung cấp ở cả 2 sheet mã hàng và chi tiết siêu thị 2.
+Thêm cột HOT bên sheet chi tiết siêu thị như sheet mã hàng nhé (đang
+thiếu) 3. Dù mã mới chưa có mà vẫn phải để lại tên theo khai báo ko loại
+bỏ đi nhé để sau này add vào sẽ có dữ liệu nhé."*
+
+1. **Mã NCC/Tên NCC** — TRƯỚC bản này chỉ có ở sheet "Chi tiết theo siêu
+   thị" (tra qua `fetchSupplierInfoByMaHang()`, domain
+   `nhaphang_sku_nganhhang`, lookback 730 ngày) và BỊ SAI PHẠM VI (chỉ
+   tính mã hàng xuất hiện ở `dwh.ForecastPostPricing`, bỏ sót mã hàng CHỈ
+   khai ở `dwh.ForecastPostTargets`). Nay: thêm 2 cột này vào sheet "Ma
+   hang", ĐỒNG THỜI sửa phạm vi tra gộp ĐỦ cả Targets lẫn Pricing.
+2. **Cột HOT** — thêm vào sheet "Chi tiết theo siêu thị" (TRƯỚC ĐÂY chỉ
+   có ở sheet "Ma hang"), tra theo ĐÚNG giá trị HOT đã khai ở
+   `dwh.ForecastPostTargets` của CHÍNH mã hàng đó (HOT là thuộc tính CẤP
+   MÃ HÀNG/TOÀN CHIẾN DỊCH, không có khái niệm "HOT riêng từng siêu thị",
+   KHÔNG thêm cột `Hot` mới vào `dwh.ForecastPostPricing` để tránh 2
+   nguồn sự thật) — trống nếu mã hàng đó KHÔNG có dòng Target tương ứng.
+3. **Xác nhận lại (KHÔNG cần sửa code)**: đã rà code xác nhận BÁO CÁO
+   KHÔNG BAO GIỜ lọc bỏ 1 dòng Chỉ tiêu đã khai (Targets/Pricing) dù mã
+   hàng đó chưa từng bán/chưa có giá/chưa có NCC — các ô tính toán liên
+   quan chỉ hiện "—"/trống, dòng vẫn luôn hiện. Đã ghi rõ thành 1 đoạn
+   "LUÔN hiện 1 dòng" trong `bc-forecast-post.md` mục 1 để xác nhận hành
+   vi này cho về sau.
+
+Sửa `rp-server/lib/forecastPostRunner.js` (`loadForecastPostData()`:
+sửa phạm vi `fetchSupplierInfoByMaHang()` sang `allMaHang`, thêm
+`hotByMaHang`; `maHangColumns()`/`runForecastPostMaHang()`: thêm cột
+`maNcc`/`tenNcc`; `pricingColumns()`/`pricingColumnGroups()`/
+`runForecastPostPricing()`: thêm cột `hot`) + cập nhật
+`bc-forecast-post.md` (mục 1, mục 2, mục 4). Review độc lập (`/code-review`
+high) — SẠCH, không có lỗi.
+
+**KHÔNG đổi schema CSDL, KHÔNG cần resync** — chỉ đổi cách TÍNH TOÁN ở
+tầng ứng dụng (JS), không đổi VIEW/domain/ETL/bảng `dwh`. Deploy:
+`git pull` + `pm2 restart hcrc-rp-server`. KHÔNG cần chạy lại seed script
+(không đổi cấu trúc `DefinitionJson`/tên sheet).
+
 ## 14.14 — Top 200 Sale: tách 2 sheet gộp Mart+Minimart thành 4 sheet riêng
 
 **Theo yêu cầu người dùng (17/12/2026)** — nguyên văn: *"sửa báo cáo top

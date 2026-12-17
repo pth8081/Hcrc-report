@@ -126,13 +126,35 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
 
   const allMaHang = [...new Set([...targets.map(t => t.maHang), ...pricing.map(p => p.maHang)])];
 
+  // fetchSupplierInfoByMaHang(..., allMaHang) — SỬA bản 17/12/2026, theo
+  // yêu cầu người dùng "thêm mã/tên NCC ở CẢ 2 sheet mã hàng và chi tiết
+  // siêu thị" — TRƯỚC ĐÂY chỉ tra theo `pricing.map(p => p.maHang)` (đủ
+  // cho sheet "Chi tiết theo siêu thị", vì đó là sheet DUY NHẤT từng cần
+  // NCC) — SAI phạm vi cho sheet "Ma hang" (dùng `targets`): 1 mã hàng
+  // CHỈ khai ở Targets, KHÔNG có dòng Pricing nào, sẽ bị LỌT khỏi
+  // `supplierByMaHang`, hiện trống "Mã NCC"/"Tên NCC" dù lẽ ra tra được.
+  // Dùng `allMaHang` (ĐÃ gộp cả targets lẫn pricing ở trên) để ĐỦ cho
+  // CẢ 2 sheet.
   const [rawRows, diemMapping, supplierByMaHang] = await Promise.all([
     fetchRawDailyRows(pool, allMaHang, avgFrom, avgTo),
     loadDiemStkMapping(),
-    fetchSupplierInfoByMaHang(pool, [...new Set(pricing.map(p => p.maHang))])
+    fetchSupplierInfoByMaHang(pool, allMaHang)
   ]);
   const stkIdLookup = buildStkIdLookup(diemMapping);
   const { byMaHang: dailyByMaHang, namesByMaHang } = buildDailySeriesByMaHang(rawRows, stkIdLookup);
+
+  // hotByMaHang (bản mới, 17/12/2026, theo yêu cầu người dùng "thêm cột
+  // HOT bên sheet chi tiết siêu thị như sheet mã hàng") — "HOT" VỐN LÀ
+  // thuộc tính CẤP MÃ HÀNG CHO CẢ CHIẾN DỊCH (nhập 1 LẦN ở sheet "Ma
+  // hang"/dwh.ForecastPostTargets.Hot — xem loadTargets() ở
+  // lib/forecastPostCore.js — "KHÔNG theo từng siêu thị"), KHÔNG CÓ cột
+  // `Hot` riêng ở dwh.ForecastPostPricing — TRA LẠI từ `targets` theo
+  // ĐÚNG mã hàng thay vì thêm cột mới/sửa schema+import (tránh 2 nguồn sự
+  // thật lệch nhau nếu admin lỡ đặt HOT khác nhau ở 2 sheet cho CÙNG 1 mã
+  // hàng). Mã hàng CHỈ khai ở Pricing (không có Target tương ứng) sẽ
+  // KHÔNG có trong Map này -> cột "HOT" hiện trống, đúng "chưa khai", KHÔNG
+  // PHẢI lỗi.
+  const hotByMaHang = new Map(targets.map(t => [t.maHang, t.hot]));
 
   // maDiemLoaiTru (bản mới, tham số thứ 2, tuỳ chọn) — Set<string>, CHỈ áp
   // dụng khi maDiem=ALL_STORES_SENTINEL — hiện rõ "Tất cả siêu thị (trừ
@@ -153,7 +175,7 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
     return info ? (info.tenSieuThi || `${maDiem} (chưa khai tên)`) : `${maDiem} (chưa khai tên)`;
   }
 
-  return { campaign, targets, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi, diemMapping };
+  return { campaign, targets, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, hotByMaHang, tenSieuThi, diemMapping };
 }
 
 // loadForecastPostDataCached — bọc loadForecastPostData() qua
@@ -204,6 +226,15 @@ function maHangColumns(stockLabels) {
     { key: 'stt', label: 'TT' },
     { key: 'maHang', label: 'Mã hàng' },
     { key: 'tenHang', label: 'Tên hàng' },
+    // maNcc/tenNcc (bản mới, 17/12/2026, theo yêu cầu người dùng "thêm mã
+    // nhà cung cấp, tên nhà cung cấp ở cả 2 sheet mã hàng và chi tiết siêu
+    // thị") — TRƯỚC ĐÂY chỉ có ở pricingColumns() bên dưới — mirror ĐÚNG
+    // cách tra/hiển thị (supplierByMaHang, xem loadForecastPostData() +
+    // runForecastPostMaHang() bên dưới). Mã hàng CHƯA từng nhập hàng trong
+    // 730 ngày gần nhất (SUPPLIER_LOOKBACK_DAYS, xem lib/supplierLookup.js)
+    // hiện trống — KHÔNG phải lỗi, chỉ là chưa tra được NCC.
+    { key: 'maNcc', label: 'Mã NCC' },
+    { key: 'tenNcc', label: 'Tên NCC' },
     { key: 'phamViSieuThi', label: 'Phạm vi siêu thị' },
     // giaBan..donViSanPham (bản 12.85, theo yêu cầu người dùng — file mẫu
     // "Demo-Forecast-Post-2-sheet") — THAY HẲN soLuongKeHoach/doanhThuKeHoach/
@@ -261,7 +292,7 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
   const data = await loadForecastPostDataCached(campaignId, baseDate, loadedCampaign, requestCache);
-  const { campaign, targets, avgFrom, avgTo, dailyByMaHang, namesByMaHang, diemMapping } = data;
+  const { campaign, targets, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, diemMapping } = data;
 
   // Tính isInScope/tb15/tb15CaoNhat + Tồn kho TODAY (TỔNG TOÀN CHUỖI theo
   // ĐÚNG phạm vi của từng Target, xem sumStockForScope() ở
@@ -272,6 +303,7 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
   const enriched = targets.map((target) => {
     const entries = dailyByMaHang.get(target.maHang) || new Map();
     const names = namesByMaHang.get(target.maHang) || {};
+    const supplier = supplierByMaHang.get(target.maHang) || {};
     // matchesChainTypeScope() (bản mới 16/12/2026) — LUÔN loại Kho (dù
     // "Áp dụng Mart/Minimart" có điền hay không) + lọc thêm theo Mart/
     // Minimart khi có điền — xem chú thích đầy đủ ở lib/forecastPostCore.js.
@@ -279,11 +311,11 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
     const tb15 = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
     const tb15CaoNhat = topDaysAverage(entries, isInScope, avgFrom, avgTo);
     const tonKhoToday = sumStockForScope(stockMap, diemMapping, target.maHang, isInScope);
-    return { target, names, tb15, tb15CaoNhat, tonKhoToday };
+    return { target, names, supplier, tb15, tb15CaoNhat, tonKhoToday };
   });
 
   const columns = maHangColumns(buildStockColumnLabels(baseDate, campaign.startDate));
-  const rows = enriched.map(({ target, names, tb15, tb15CaoNhat, tonKhoToday }) => {
+  const rows = enriched.map(({ target, names, supplier, tb15, tb15CaoNhat, tonKhoToday }) => {
     const hasHistory = tb15CaoNhat.qty !== null && tb15CaoNhat.qty !== undefined;
     const sanLuongBanDenNgayKM = hasHistory ? computeSanLuongBanDenNgayKM(tb15.qty, baseDate, campaign.startDate) : 0;
     const nen = resolveOrderBaseline(tb15CaoNhat.qty);
@@ -291,6 +323,8 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
     return {
       maHang: target.maHang,
       tenHang: names.tenHang || target.skuName || null,
+      maNcc: supplier.maNcc || null,
+      tenNcc: supplier.tenNcc || null,
       phamViSieuThi: describeScope(target),
       giaBan: target.giaBan,
       giaKM: target.giaKM,
@@ -340,6 +374,13 @@ function pricingColumns(stockLabels) {
     { key: 'giaKM', label: 'Giá KM' },
     { key: 'schemeKM', label: 'Scheme KM' },
     { key: 'maHangTangKem', label: 'Mã hàng tặng kèm' },
+    // hot (bản mới, 17/12/2026, theo yêu cầu người dùng "thêm cột HOT bên
+    // sheet chi tiết siêu thị như sheet mã hàng") — TRA LẠI từ Targets
+    // theo mã hàng (xem hotByMaHang/loadForecastPostData() — "HOT" vốn là
+    // thuộc tính CẤP MÃ HÀNG CHO CẢ CHIẾN DỊCH, không theo từng siêu thị,
+    // không có cột riêng ở dwh.ForecastPostPricing) — mã hàng CHỈ khai ở
+    // Pricing, KHÔNG có Target tương ứng, sẽ hiện trống (chưa khai).
+    { key: 'hot', label: 'HOT' },
     // phanTramKM ĐỨNG SAU toàn bộ cột của nhóm "Chỉ tiêu" — SỬA LỖI THẬT
     // (có từ trước bản 12.85, phát hiện cùng lúc qua review độc lập khi
     // sửa sheet "Ma hang" — xem chú thích đầy đủ ở maHangColumns() phía
@@ -368,7 +409,7 @@ function pricingColumns(stockLabels) {
 
 function pricingColumnGroups(windowLabel, windowLabelCaoNhat) {
   return [
-    { label: 'Chỉ tiêu (nhập tay — trước khi IT cài KM thật lên DSMART16)', color: 'yellow', keys: ['giaBan', 'giaKM', 'schemeKM', 'maHangTangKem'] },
+    { label: 'Chỉ tiêu (nhập tay — trước khi IT cài KM thật lên DSMART16)', color: 'yellow', keys: ['giaBan', 'giaKM', 'schemeKM', 'maHangTangKem', 'hot'] },
     { label: windowLabel, color: 'blue', keys: ['soLuongTB15Ngay', 'doanhThuTB15Ngay'] },
     { label: windowLabelCaoNhat, color: 'gray', keys: ['soLuongTB15NgayCaoNhat', 'doanhThuTB15NgayCaoNhat'] }
   ];
@@ -427,7 +468,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
   const data = await loadForecastPostDataCached(campaignId, baseDate, loadedCampaign, requestCache);
-  const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi, diemMapping } = data;
+  const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, hotByMaHang, tenSieuThi, diemMapping } = data;
   const expandedPricing = expandAllScopePricingRows(pricing, diemMapping);
 
   // Tính avg/avgCaoNhat + Tồn kho TODAY cho TỪNG dòng Pricing ĐÃ BUNG
@@ -481,6 +522,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
       schemeKM: p.schemeKM,
       phanTramKM: pctOrNull((p.giaKM === null || p.giaKM === undefined) ? null : p.giaKM - p.giaBan, p.giaBan),
       maHangTangKem: p.maHangTangKem,
+      hot: hotByMaHang.get(p.maHang) ? 'x' : null,
       soLuongTB15Ngay: avg.qty,
       doanhThuTB15Ngay: avg.revenue,
       soLuongTB15NgayCaoNhat: avgCaoNhat.qty,

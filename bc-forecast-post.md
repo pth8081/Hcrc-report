@@ -17,15 +17,25 @@ sheet:
   **"Tổng 15 ngày cao nhất"** (mốc "đỉnh điểm" từng đạt được, ĐỔI TÊN từ
   "TB 15 ngày cao nhất" ở bản ĐÍNH CHÍNH 16/12/2026 — xem mục 1.1) — MỖI
   cột thống kê đều có đủ 3 cột con SL bán/Doanh số/Lợi nhuận (xem công
-  thức ở mục 1.1).
+  thức ở mục 1.1). **Mã NCC/Tên NCC** (bản 17/12/2026, theo yêu cầu người
+  dùng — xem mục 2) — hiển thị THAM KHẢO, tra theo mã hàng từ lịch sử nhập
+  hàng gần đây (730 ngày), KHÔNG dùng để lọc/đối chiếu gì.
 - **"Chi tiết theo siêu thị"** — cấp MÃ ĐIỂM + MÃ HÀNG — Giá bán/Giá KM/
   Scheme KM/Mã hàng tặng kèm (nhập tay, TRƯỚC khi IT cài khuyến mãi thật
   lên DSMART16 — **ĐỘC LẬP** với bộ Giá/Scheme ở sheet "Ma hang" bên trên,
   không tự đồng bộ 2 chiều), đối chiếu với CÙNG 2 cột thống kê **"TB 15
   ngày"**/**"Tổng 15 ngày cao nhất"** như sheet "Ma hang" — nhưng MỖI cột
   chỉ có 2 cột con SL bán/Doanh số (sheet này không có khái niệm Lợi
-  nhuận). Thêm 3 cột cuối (bản 12.85, bản 14.1 nay CŨNG có ở sheet "Ma
-  hang") — xem công thức đầy đủ ở mục 1.2:
+  nhuận). **Mã NCC/Tên NCC** (bản 17/12/2026, cùng nguồn/ý nghĩa như sheet
+  "Ma hang" ở trên) và **HOT** (bản 17/12/2026 — sheet này TRƯỚC ĐÂY
+  THIẾU cột HOT dù sheet "Ma hang" đã có từ bản 12.85; nay tra LUÔN theo
+  ĐÚNG giá trị HOT đã khai ở `dwh.ForecastPostTargets` của CHÍNH mã hàng
+  đó — HOT là thuộc tính CẤP MÃ HÀNG/TOÀN CHIẾN DỊCH, KHÔNG có khái niệm
+  "HOT riêng từng siêu thị", nên 1 mã hàng chỉ có ĐÚNG 1 giá trị HOT dùng
+  chung cho mọi dòng Pricing của nó; mã hàng CHỈ khai ở sheet "Chi tiết
+  theo siêu thị", KHÔNG có dòng Target tương ứng ở sheet "Ma hang" → cột
+  HOT hiện trống, không phải lỗi). Thêm 3 cột cuối (bản 12.85, bản 14.1
+  nay CŨNG có ở sheet "Ma hang") — xem công thức đầy đủ ở mục 1.2:
   **"Tồn kho ngày TODAY"**, **"Sản lượng bán đến ngày khuyến mại"**,
   **"Số lượng dự kiến phải đặt hàng trước ngày khuyến mại"**.
   **"Mã ST loại trừ"** (bản mới, theo yêu cầu người dùng — "áp dụng 32
@@ -83,7 +93,18 @@ sạch về trống).
 Một mã hàng
 CHƯA được nhập Chỉ tiêu ở đúng kỳ/
 chiến dịch đang xem thì KHÔNG xuất hiện trong báo cáo (không phải lỗi báo
-cáo — đơn giản là CHƯA ai khai cho mã đó). Cột "SL/Doanh số/Lợi nhuận" của
+cáo — đơn giản là CHƯA ai khai cho mã đó).
+
+**Mã hàng MỚI khai Chỉ tiêu (chưa từng bán, chuẩn bị cho chiến dịch chạy
+TƯƠNG LAI) LUÔN hiện 1 dòng trong báo cáo, KHÔNG bao giờ bị loại bỏ**
+(xác nhận lại 17/12/2026, theo yêu cầu người dùng) — khác HẲN trường hợp
+"chưa khai Chỉ tiêu" ở trên. Ngay khi đã nhập 1 dòng Chỉ tiêu (Targets
+hoặc Pricing) cho mã hàng đó, dòng này LUÔN xuất hiện trong báo cáo dù
+thiếu bất kỳ dữ liệu phụ nào (chưa từng bán 365 ngày qua, chưa có Tên NCC
+khớp lịch sử nhập hàng, Tồn kho TODAY chưa có dữ liệu...) — các ô tính
+toán liên quan chỉ hiện **"—"**/trống, KHÔNG xoá cả dòng. Mục đích: cho
+phép khai Chỉ tiêu TRƯỚC cho mã hàng mới, chuẩn bị sẵn khi hàng về/bắt
+đầu bán thì báo cáo TỰ CÓ số liệu ngay mà không cần khai lại. Cột "SL/Doanh số/Lợi nhuận" của
 "TB 15 ngày"/"Tổng 15 ngày cao nhất" hiện **"—"** (KHÔNG phải `0`) khi mã
 hàng/siêu thị đó CHƯA TỪNG bán gì trong đúng 365 ngày lùi từ "Ngày lấy báo
 cáo" — khác với Chỉ tiêu (nhập tay) cũng hiện "—" khi CHƯA ai nhập (2
@@ -241,6 +262,11 @@ trong `dwh.ReportFacts`:
     domain này sau này PHẢI nhớ `.trim()` STK_ID tương tự.
 - `nhaphang_sku_nganhhang` — CHỈ dùng để tra Mã NCC/Tên NCC theo mã hàng
   (domain nhập hàng có sẵn SUPP_ID/SUPP_NAME_U) — xem "bc-ke-hoach-nhap-hang.md".
+  **SỬA LỖI 17/12/2026**: TRƯỚC ĐÂY tra thiếu phạm vi — chỉ tính mã hàng
+  xuất hiện ở `dwh.ForecastPostPricing` (sheet "Chi tiết theo siêu thị"),
+  khiến mã hàng CHỈ khai ở `dwh.ForecastPostTargets` (sheet "Ma hang")
+  không bao giờ có Mã/Tên NCC dù đã đến lượt sheet đó hiển thị cột này.
+  Đã sửa gộp ĐỦ cả 2 nguồn mã hàng (Targets + Pricing) trước khi tra NCC.
 
 Dữ liệu Chỉ tiêu (nhập tay) lưu ở 3 bảng MỚI trong `dwh` (xem CREATE TABLE
 đầy đủ trong `dwh/schema.sql`):
@@ -407,8 +433,10 @@ liệu đã nhập)**:
 1. Vào menu "Báo cáo MKT" → "Báo cáo Forecast Post", chọn đúng chiến
    dịch vừa tạo, chọn sheet "Ma hang" — phải thấy đúng các mã hàng đã
    upload Chỉ tiêu, cột Giá bán/Giá KM/Scheme KM/%KM/Mã hàng tặng kèm/
-   HOT/Đơn vị sản phẩm đúng như đã nhập, kèm 2 nhóm cột TB 15 ngày/Tổng 15
-   ngày cao nhất (đủ 3 cột con SL bán/Doanh số/Lợi nhuận mỗi nhóm) — hiện
+   HOT/Đơn vị sản phẩm đúng như đã nhập, kèm **Mã NCC/Tên NCC** (bản
+   17/12/2026 — có giá trị nếu mã hàng đó có dữ liệu nhập hàng gần đây,
+   trống nếu không), kèm 2 nhóm cột TB 15 ngày/Tổng 15 ngày cao nhất (đủ
+   3 cột con SL bán/Doanh số/Lợi nhuận mỗi nhóm) — hiện
    "—" (không phải `0`) nếu mã hàng đó thật sự chưa từng bán trong 365
    ngày lùi từ "Ngày lấy báo cáo", không phải lỗi. **Kiểm tra "Tổng 15
    ngày cao nhất" LUÔN ≥ "TB 15 ngày"** (cùng mã hàng) — nếu THẤP HƠN là
@@ -421,7 +449,10 @@ liệu đã nhập)**:
    ...)" (đúng lỗi đã sửa bản ĐÍNH CHÍNH 16/12/2026). Mỗi dòng phải thấy
    đúng Giá bán/Giá KM/Scheme KM đã nhập (ĐỘC LẬP với sheet "Ma hang", có
    thể khác giá trị), kèm Tên NCC (nếu mã hàng đó có dữ liệu nhập hàng gần
-   đây), CẢ 2 nhóm cột TB 15 ngày/Tổng 15 ngày cao nhất (tính RIÊNG cho
+   đây) và **cột HOT** (bản 17/12/2026 — tra theo ĐÚNG giá trị HOT đã
+   khai ở sheet "Ma hang"/Targets của CHÍNH mã hàng đó; trống nếu mã hàng
+   này KHÔNG có dòng Target tương ứng), CẢ 2 nhóm cột TB 15 ngày/Tổng 15
+   ngày cao nhất (tính RIÊNG cho
    ĐÚNG siêu thị của dòng đó, không cộng dồn cả chuỗi), và 3 cột cuối "Tồn
    kho ngày TODAY"/"Sản lượng bán đến ngày khuyến mại"/"Số lượng dự kiến
    phải đặt hàng trước ngày khuyến mại" — đối chiếu 1-2 dòng với

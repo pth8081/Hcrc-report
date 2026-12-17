@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.15 — Forecast Post: thêm Mã NCC/Tên NCC (cả 2 sheet) + cột HOT (sheet "Chi tiết theo siêu thị")
+
+**Bối cảnh**: xem VERSION.md mục 14.15. **KHÔNG đổi schema CSDL, KHÔNG
+cần resync, KHÔNG cần chạy lại seed script** — chỉ đổi cách TÍNH TOÁN ở
+tầng ứng dụng (JS), không đổi VIEW/domain/ETL/cấu trúc sheet đã đăng ký.
+
+**Các bước triển khai (ĐÚNG THỨ TỰ) — CHỈ CẦN UP CODE**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Kiểm tra sau triển khai**: mở "Báo cáo Forecast Post" ở 1 chiến dịch đã
+có Chỉ tiêu — sheet "Ma hang" phải hiện thêm 2 cột Mã NCC/Tên NCC (có
+giá trị với mã hàng có nhập hàng gần đây, trống nếu không); sheet "Chi
+tiết theo siêu thị" phải hiện thêm cột HOT (khớp đúng giá trị HOT đã
+khai ở sheet "Ma hang"/Targets của cùng mã hàng đó).
+
 ## 14.14 — Top 200 Sale: tách 2 sheet gộp Mart+Minimart thành 4 sheet riêng
 
 **Bối cảnh**: xem VERSION.md mục 14.14. **KHÔNG đổi schema CSDL, KHÔNG
