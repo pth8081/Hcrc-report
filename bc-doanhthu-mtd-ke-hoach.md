@@ -92,23 +92,38 @@ khai** (etl-admin → "Chỉ tiêu Doanh thu MTD theo kế hoạch + B2B trong l
 VÀ **giá trị mã hàng đó TRONG 1 ĐƠN HÀNG vượt "Giá trị điều kiện" đã khai
 RIÊNG cho đúng mã hàng đó** (mặc định 5.000.000đ, admin tự đổi được theo
 từng mã hàng, không cố định — xem mục 2f để biết cách đổi). Đơn hàng đạt
-cả 2 điều kiện bị TRỪ khỏi "Thực đạt — Bán lẻ" và CỘNG vào "Thực đạt —
-B2B" ở đầu bảng, đồng thời hiện riêng ở khối "Doanh số B2B trong lẻ" để
-theo dõi độ lớn/xu hướng qua các kỳ.
+cả 2 điều kiện hiện ở khối "Doanh số B2B trong lẻ" để theo dõi độ
+lớn/xu hướng qua các kỳ.
+
+⚠️ **SỬA bản 17/12/2026 (theo yêu cầu người dùng)** — TRƯỚC bản này, phần
+"B2B trong lẻ" này bị TRỪ khỏi "Thực đạt (MTD) — Bán lẻ" và CỘNG vào
+"Thực đạt (MTD) — B2B" ở đầu bảng. **TỪ bản 17/12/2026, KHÔNG còn
+trừ/cộng vào 2 cột đó nữa** — "Thực đạt (MTD) — Bán lẻ"/"— B2B" ở đầu
+bảng nay lấy THẲNG số thô của domain `doanhthu_nganhhang` (TRANS_CODE
+221/222 cho Bán lẻ, 211/212 cho B2B/Bán buôn — xem mục 2b), KHÔNG qua
+điều chỉnh nào — nguyên văn người dùng: *"Chỉ cần bán lẻ không trừ B2B
+trong bán lẻ và Bán buôn B2B không cộng thêm B2B trong bán lẻ là được vì
+đã tách bán lẻ B2B để nhận biết"*. Khối "Doanh số B2B trong lẻ" này vẫn
+GIỮ NGUYÊN (để nhận biết/theo dõi riêng độ lớn), chỉ KHÔNG còn trộn vào 2
+cột GỐC nữa.
 
 ### 1.3. Khối "Thực đạt bán lẻ khi trừ B2B trong lẻ"
 
 Gộp sẵn phép trừ cho người xem khỏi phải tự tính tay: lấy "Thực hiện"/
 "Thực hiện cùng kỳ" của Tổng doanh thu (M-1/Y-1) trừ đi đúng phần "Doanh
-số B2B trong lẻ" (mục 1.2) của ĐÚNG kỳ đó. Cột "M" ở khối này chính là
-cột "Thực đạt (MTD) — Bán lẻ" đã trừ B2B trong lẻ sẵn từ đầu — chỉ đặt lại
-ở đây để xem M/M-1/Y-1 cùng 1 chỗ. **Lưu ý dễ hiểu nhầm**: 2 cột M-1/Y-1
-của khối này lấy nền là "Tổng" (không tách được Bán lẻ/B2B ở kỳ quá khứ),
-nên có thể cao hơn đôi chút so với đúng nghĩa "Bán lẻ ròng" nếu siêu thị
-đó có doanh thu B2B qua kênh bán buôn chính thức (hiếm) — cột "M" vẫn luôn
-chính xác tuyệt đối. 2 cột "% +/- (M-1)"/"% +/- (Y-1)" của khối này tính
-GIỐNG Y HỆT mọi cột %+/- khác trong báo cáo: `(M − M-1 hoặc Y-1) ÷ (M-1
-hoặc Y-1) × 100`, không có công thức riêng nào khác.
+số B2B trong lẻ" (mục 1.2) của ĐÚNG kỳ đó; cột "M" = **Bán lẻ GỐC (domain
+`doanhthu_nganhhang`) TRỪ Doanh số B2B trong lẻ (M)**, tính RIÊNG cho
+đúng khối này — **KHÁC cột "Thực đạt (MTD) — Bán lẻ" ở đầu bảng kể từ
+bản 17/12/2026** (cột đó từ bản này không còn trừ B2B trong lẻ nữa, xem
+mục 1.2). Đây là khối DUY NHẤT trong cả sheet còn thể hiện số "Bán lẻ đã
+trừ B2B trong lẻ" — muốn xem số này thì nhìn khối này, KHÔNG nhìn cột
+"Thực đạt (MTD) — Bán lẻ" ở đầu bảng nữa. **Lưu ý dễ hiểu nhầm**: 2 cột
+M-1/Y-1 của khối này lấy nền là "Tổng" (không tách được Bán lẻ/B2B ở kỳ
+quá khứ), nên có thể cao hơn đôi chút so với đúng nghĩa "Bán lẻ ròng" nếu
+siêu thị đó có doanh thu B2B qua kênh bán buôn chính thức (hiếm) — cột
+"M" vẫn luôn chính xác tuyệt đối. 2 cột "% +/- (M-1)"/"% +/- (Y-1)" của
+khối này tính GIỐNG Y HỆT mọi cột %+/- khác trong báo cáo: `(M − M-1 hoặc
+Y-1) ÷ (M-1 hoặc Y-1) × 100`, không có công thức riêng nào khác.
 
 ### 1.4. Cột "Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn"
 

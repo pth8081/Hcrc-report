@@ -57,6 +57,33 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.13 — Doanh thu MTD theo kế hoạch: "Bán lẻ"/"B2B" ở đầu bảng không còn trừ/cộng "B2B trong lẻ"
+
+**Theo yêu cầu người dùng (17/12/2026)**, sau khi đối chiếu số thô
+`SUM(TRANS_CODE 221/222)`/`SUM(211/212)` trực tiếp trên DSMART16 với báo
+cáo và phát hiện lệch đúng bằng khoản "B2B trong lẻ" — nguyên văn: *"Chỉ
+cần bán lẻ không trừ B2B trong bán lẻ và Bán buôn B2B không cộng thêm
+B2B trong bán lẻ là được vì đã tách bán lẻ B2B để nhận biết"*.
+
+**TRƯỚC bản này**: "Thực đạt (MTD) — Bán lẻ" = Bán lẻ gốc TRỪ "B2B trong
+lẻ"; "— B2B" = B2B gốc CỘNG "B2B trong lẻ". **TỪ bản này**: 2 cột đó lấy
+THẲNG số gốc của domain `doanhthu_nganhhang` (không qua điều chỉnh) —
+khối "Doanh số B2B trong lẻ" (để nhận biết độ lớn) và khối "Thực đạt bán
+lẻ khi trừ B2B trong lẻ" (số ĐÃ trừ, cho ai cần) VẪN GIỮ NGUYÊN, chỉ
+KHÔNG còn trộn vào 2 cột gốc nữa — phép trừ B2B-trong-lẻ giờ CHỈ còn ở
+ĐÚNG 1 chỗ (`banLeTruB2BHienTai`, khối "Thực đạt bán lẻ khi trừ B2B
+trong lẻ"), tách biệt hoàn toàn khỏi `thucDatBanLe`/`thucDatB2B`.
+
+Sửa `rp-server/lib/doanhThuMtdKeHoachRunner.js` + cập nhật
+`bc-doanhthu-mtd-ke-hoach.md` mục 1.2/1.3. Review độc lập (`/code-review`
+high) — 1 nit (comment trỏ sang chỗ không còn nội dung cũ để đối chiếu,
+đã sửa), xác nhận `buildGroupRow()` (dòng Tổng toàn chuỗi/NSO/LFL), gate
+null và kẹp âm đều đúng sau khi tách biến.
+
+**KHÔNG đổi schema CSDL, KHÔNG cần resync** — chỉ đổi cách TÍNH TOÁN ở
+tầng ứng dụng (JS), không đổi VIEW/domain/ETL. Deploy: chỉ cần `git pull`
++ `pm2 restart hcrc-rp-server`.
+
 ## 14.12 — Doanh thu MTD theo kế hoạch: thêm 3 dòng "Tổng cộng" (M/M-1/Y-1) cho sheet "Mã hàng B2B trong bán lẻ"
 
 **Theo yêu cầu người dùng (17/12/2026)** — nguyên văn: *"Sheet mã hàng

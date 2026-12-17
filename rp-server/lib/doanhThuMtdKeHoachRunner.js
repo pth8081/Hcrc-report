@@ -358,6 +358,12 @@ function describeColumns() {
     { key: 'chiTieuBanLe', label: 'Chỉ tiêu — Bán lẻ', width: 1.1 },
     { key: 'chiTieuB2B', label: 'Chỉ tiêu — B2B', width: 1.1 },
     { key: 'thucDatTong', label: 'Thực đạt (MTD) — Tổng', width: 1.1 },
+    // Bán lẻ/B2B (SỬA bản mới, 17/12/2026, theo yêu cầu người dùng) — 2
+    // cột này LẤY THẲNG số của domain `doanhthu_nganhhang`
+    // (DoanhThuBanLe/DoanhThuBanBuon), KHÔNG còn trừ/cộng "B2B trong lẻ"
+    // như TRƯỚC bản này — xem khối "Doanh số B2B trong lẻ" + khối "Thực
+    // đạt bán lẻ khi trừ B2B trong lẻ" (2 khối MÀU RIÊNG ở cuối bảng) nếu
+    // muốn xem số ĐÃ loại B2B trong lẻ.
     { key: 'thucDatBanLe', label: 'Thực đạt (MTD) — Bán lẻ', width: 1.1 },
     { key: 'thucDatB2B', label: 'Thực đạt (MTD) — B2B', width: 1.1 },
     // CTTV/Horeca/Khách buôn (bản mới) — từng bị tắt (luôn `null`) vì số
@@ -393,30 +399,35 @@ function describeColumns() {
     { key: 'tySoCungKyNamTruoc', label: '% +/- (Y-1) cùng kỳ', width: 1, format: 'percent' },
     { key: 'billCungKyNamTruoc', label: '(Y-1) Thực hiện - bill', width: 1.1 },
     { key: 'tySoBillCungKyNamTruoc', label: '% +/- (Y-1)', width: 1, format: 'percent' },
-    // Khối "So sánh sau khi lọc B2B trong lẻ" (bản mới) — THEO DÕI RIÊNG độ
-    // lớn/xu hướng của phần doanh thu B2B ẩn trong Bán lẻ qua các kỳ (xem
-    // B2B_DOMAIN_GROUP bên dưới) — KHÔNG phải "Bán lẻ đã trừ B2B" (cột
-    // thucDatBanLe ở TRÊN đã tự trừ phần này rồi, xem vòng lặp chính).
+    // Khối "So sánh sau khi lọc B2B trong lẻ" — THEO DÕI RIÊNG độ lớn/xu
+    // hướng của phần doanh thu B2B ẩn trong Bán lẻ qua các kỳ (xem
+    // B2B_DOMAIN_GROUP bên dưới) — ĐỘC LẬP hoàn toàn với 2 cột "Thực đạt
+    // (MTD) — Bán lẻ"/"— B2B" ở đầu bảng (từ bản 17/12/2026, 2 cột đó
+    // KHÔNG còn trừ/cộng phần này nữa — xem chú thích ở nơi khai 2 cột đó
+    // và ở vòng lặp chính).
     { key: 'b2bTrongLeHienTai', label: 'Thực đạt M', width: 1.1 },
     { key: 'b2bTrongLeThangTruoc', label: 'Thực đạt M-1', width: 1.1 },
     { key: 'b2bTrongLeNamTruoc', label: 'Thực đạt Y-1', width: 1.1 },
     { key: 'tySoB2BTrongLeThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
     { key: 'tySoB2BTrongLeNamTruoc', label: '% +/- (Y-1)', width: 1, format: 'percent' },
-    // Khối "Thực đạt bán lẻ khi trừ B2B trong lẻ" (bản mới, theo yêu cầu
-    // người dùng — xem BAN_LE_TRU_B2B_GROUP bên dưới) — cột M (= chính
-    // `thucDatBanLe` ở TRÊN, đã trừ B2B trong lẻ sẵn) đặt LẠI ở đây để
-    // người xem so sánh M/M-1/Y-1 cùng 1 chỗ, không phải tra ngược lên cột
-    // "Thực đạt (MTD) — Bán lẻ" ở đầu bảng. M-1/Y-1 = (T)"(M-1) Thực
-    // hiện"/(X)"(Y-1) Thực hiện cùng kỳ" (Tổng, domain `doanhthu_chinhanh`)
-    // TRỪ ĐÚNG "Thực đạt M-1"/"Thực đạt Y-1" của khối B2B trong lẻ ngay
-    // trên — domain `doanhthu_chinhanh` của 2 báo cáo "Doanh thu cuối
-    // ngày" KHÔNG tách Bán lẻ/B2B theo kỳ quá khứ (chỉ tách được ở kỳ
-    // HIỆN TẠI qua domain `doanhthu_nganhhang`, xem `nganhHangByMaDiem`),
-    // nhưng B2B qua kênh "chính thức" (Bán buôn khai báo, cột F/Chỉ tiêu —
-    // B2B) ở các siêu thị bán lẻ gần như LUÔN bằng 0 (mọi B2B thật đều ẩn
-    // trong Bán lẻ — đúng lý do domain `donhang_sku_caogiatri` ra đời) nên
-    // Tổng(kỳ) − B2BTrongLẻ(kỳ) ≈ BánLẻ(kỳ) − B2BTrongLẻ(kỳ) trong THỰC TẾ
-    // vận hành hiện tại.
+    // Khối "Thực đạt bán lẻ khi trừ B2B trong lẻ" (xem BAN_LE_TRU_B2B_GROUP
+    // bên dưới) — cột M (= `banLeTruB2BHienTai`, tính RIÊNG ở vòng lặp
+    // chính = Bán lẻ gốc TRỪ B2B trong lẻ) là chỗ DUY NHẤT trong cả sheet
+    // còn thực hiện phép trừ này (SỬA bản 17/12/2026 — TRƯỚC ĐÂY cột này
+    // chỉ đặt LẠI y nguyên giá trị `thucDatBanLe` ở đầu bảng, vì lúc đó
+    // `thucDatBanLe` ĐÃ trừ sẵn; nay `thucDatBanLe` không trừ nữa nên
+    // `banLeTruB2BHienTai` phải tự tính riêng, KHÔNG còn bằng
+    // `thucDatBanLe` nữa). M-1/Y-1 = (T)"(M-1) Thực hiện"/(X)"(Y-1) Thực
+    // hiện cùng kỳ" (Tổng, domain `doanhthu_chinhanh`) TRỪ ĐÚNG "Thực đạt
+    // M-1"/"Thực đạt Y-1" của khối B2B trong lẻ ngay trên — domain
+    // `doanhthu_chinhanh` của 2 báo cáo "Doanh thu cuối ngày" KHÔNG tách
+    // Bán lẻ/B2B theo kỳ quá khứ (chỉ tách được ở kỳ HIỆN TẠI qua domain
+    // `doanhthu_nganhhang`, xem `nganhHangByMaDiem`), nhưng B2B qua kênh
+    // "chính thức" (Bán buôn khai báo, cột F/Chỉ tiêu — B2B) ở các siêu
+    // thị bán lẻ gần như LUÔN bằng 0 (mọi B2B thật đều ẩn trong Bán lẻ —
+    // đúng lý do domain `donhang_sku_caogiatri` ra đời) nên Tổng(kỳ) −
+    // B2BTrongLẻ(kỳ) ≈ BánLẻ(kỳ) − B2BTrongLẻ(kỳ) trong THỰC TẾ vận hành
+    // hiện tại.
     { key: 'banLeTruB2BHienTai', label: 'Thực đạt M', width: 1.1 },
     { key: 'banLeTruB2BThangTruoc', label: 'Thực đạt M-1', width: 1.1 },
     { key: 'banLeTruB2BNamTruoc', label: 'Thực đạt Y-1', width: 1.1 },
@@ -660,50 +671,57 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
 
     const chiTieuBanLe = target ? num(target.ChiTieuBanLe) : null;
     const chiTieuB2B = target ? num(target.ChiTieuB2B) : null;
-    // B2B trong lẻ (bản mới) — TRỪ khỏi Bán lẻ, CỘNG vào B2B (theo đúng xác
-    // nhận người dùng) — b2bTrongLeHienTai mặc định 0 (KHÔNG null) khi mã
-    // Điểm này không có đơn hàng nào đủ điều kiện trong kỳ, vì đây là sự
-    // kiện HIẾM/bình thường (không phải tín hiệu "thiếu dữ liệu nguồn" như
-    // các trường hợp null khác trong file này).
+    // B2B trong lẻ (SỬA bản mới, 17/12/2026, theo yêu cầu người dùng) —
+    // "Thực đạt (MTD) — Bán lẻ"/"— B2B" (2 cột GỐC đầu bảng) từ nay LẤY
+    // THẲNG số của domain `doanhthu_nganhhang` (banLeGoc/b2bGoc), KHÔNG
+    // còn trừ/cộng B2B trong lẻ nữa — nguyên văn người dùng: "Chỉ cần bán
+    // lẻ không trừ B2B trong bán lẻ và Bán buôn B2B không cộng thêm B2B
+    // trong bán lẻ là được vì đã tách bán lẻ B2B để nhận biết" (đã có RIÊNG
+    // khối "Doanh số B2B trong lẻ" + khối "Thực đạt bán lẻ khi trừ B2B
+    // trong lẻ" ngay bên dưới để người xem TỰ đối chiếu, không cần trộn
+    // sẵn vào 2 cột GỐC này nữa — công thức CŨ (trước bản 17/12/2026) xem
+    // lại qua `git log -p` đúng dòng này nếu cần đối chiếu).
+    // b2bTrongLeHienTai mặc định 0 (KHÔNG null) khi mã Điểm này không có
+    // đơn hàng nào đủ điều kiện trong kỳ, vì đây là sự kiện HIẾM/bình
+    // thường (không phải tín hiệu "thiếu dữ liệu nguồn" như các trường
+    // hợp null khác trong file này).
     const banLeGoc = nganhHang ? num(nganhHang.DoanhThuBanLe) : null;
     const b2bGoc = nganhHang ? num(nganhHang.DoanhThuBanBuon) : null;
     const b2bTrongLeHienTai = b2bByMaDiem.get(maDiem) || 0;
     const b2bTrongLeThangTruoc = b2bByMaDiemThangTruoc.get(maDiem) || 0;
     const b2bTrongLeNamTruoc = b2bByMaDiemNamTruoc.get(maDiem) || 0;
+    const thucDatBanLe = banLeGoc;
+    const thucDatB2B = b2bGoc;
+    // banLeTruB2B(M)/(M-1)/(Y-1) (khối "Thực đạt bán lẻ khi trừ B2B trong
+    // lẻ" — xem chú thích đầy đủ ở describeColumns()) — ĐÂY mới là chỗ
+    // DUY NHẤT còn thực hiện phép trừ B2B trong lẻ, TÁCH BIỆT hoàn toàn
+    // khỏi thucDatBanLe/thucDatB2B ở trên (từ bản này không còn dùng lại
+    // thucDatBanLe nữa, tính ĐỘC LẬP từ banLeGoc).
     // banLeGoc === null nghĩa là domain `doanhthu_nganhhang` CHƯA CÓ dữ
-    // liệu cho mã Điểm/kỳ này (đúng ý nghĩa "—" đã dùng trước khi có B2B
-    // trong lẻ) — PHẢI giữ null, KHÔNG suy ra số (dù có/không có
-    // b2bTrongLeHienTai) — SỬA LỖI do review phát hiện: bản trước lỡ trả
-    // 0 (qua Math.max(0,...) kẹp số âm) khi banLeGoc null mà
-    // b2bTrongLeHienTai > 0, hiện NHẦM thành "Bán lẻ = 0đ" (coi như ĐÃ CÓ
-    // dữ liệu, bằng 0) thay vì "chưa có dữ liệu". 2 domain đồng bộ ĐỘC LẬP
-    // (doanhthu_nganhhang vs donhang_sku_caogiatri), có thể lệch nhịp
-    // trong chốc lát (domain B2B mới hơn domain Bán lẻ gốc) khiến phép trừ
-    // ra ÂM dù về nghiệp vụ B2B trong lẻ luôn là 1 PHẦN của Bán lẻ gốc —
-    // kẹp về 0 để KHÔNG hiện số âm gây hiểu nhầm cho người xem (Lãnh đạo
-    // Tập đoàn), tự hết lệch ở lần đồng bộ kế tiếp — SỬA LỖI do review
-    // phát hiện: CHỈ kẹp khi banLeGoc (gốc, TRƯỚC khi trừ) KHÔNG âm —
-    // domain `doanhthu_nganhhang` VỐN CÓ THỂ ra số âm THẬT (ngày hoàn trả
-    // nhiều hơn bán, xem rp-server/lib/doanhThuNganhHangMtdKeHoachRunner.js
+    // liệu cho mã Điểm/kỳ này (đúng ý nghĩa "—") — PHẢI giữ null, KHÔNG
+    // suy ra số (dù có/không có b2bTrongLeHienTai) — SỬA LỖI do review
+    // phát hiện (lịch sử, trước bản 17/12/2026): bản cũ lỡ trả 0 (qua
+    // Math.max(0,...) kẹp số âm) khi banLeGoc null mà b2bTrongLeHienTai >
+    // 0, hiện NHẦM thành "Bán lẻ = 0đ" (coi như ĐÃ CÓ dữ liệu, bằng 0)
+    // thay vì "chưa có dữ liệu". 2 domain đồng bộ ĐỘC LẬP (doanhthu_nganhhang
+    // vs donhang_sku_caogiatri), có thể lệch nhịp trong chốc lát (domain
+    // B2B mới hơn domain Bán lẻ gốc) khiến phép trừ ra ÂM dù về nghiệp vụ
+    // B2B trong lẻ luôn là 1 PHẦN của Bán lẻ gốc — kẹp về 0 để KHÔNG hiện
+    // số âm gây hiểu nhầm cho người xem (Lãnh đạo Tập đoàn), tự hết lệch ở
+    // lần đồng bộ kế tiếp — CHỈ kẹp khi banLeGoc (gốc, TRƯỚC khi trừ) KHÔNG
+    // âm — domain `doanhthu_nganhhang` VỐN CÓ THỂ ra số âm THẬT (ngày hoàn
+    // trả nhiều hơn bán, xem rp-server/lib/doanhThuNganhHangMtdKeHoachRunner.js
     // dòng trả thẳng `actual.DoanhThuBanLe` KHÔNG kẹp) — kẹp VÔ ĐIỀU KIỆN
-    // (bản trước) sẽ ẩn mất số âm THẬT đó, hiện SAI thành 0đ dù KHÔNG liên
-    // quan gì tới lệch nhịp B2B trong lẻ.
-    const thucDatBanLeRaw = banLeGoc !== null ? banLeGoc - b2bTrongLeHienTai : null;
-    const thucDatBanLe = thucDatBanLeRaw !== null && banLeGoc >= 0 ? Math.max(0, thucDatBanLeRaw) : thucDatBanLeRaw;
-    // banLeTruB2B(M-1)/(Y-1) (bản mới — xem chú thích đầy đủ ở
-    // describeColumns()) — KHÔNG kẹp âm như thucDatBanLe ở trên (kẹp đó chỉ
-    // để che lệch nhịp đồng bộ TẠM THỜI của kỳ HIỆN TẠI đang chạy — M-1/Y-1
-    // là kỳ ĐÃ ĐÓNG SỔ, 2 domain đã ổn định, số âm (nếu có) là THẬT, không
-    // kẹp để không che mất).
+    // sẽ ẩn mất số âm THẬT đó, hiện SAI thành 0đ dù KHÔNG liên quan gì tới
+    // lệch nhịp B2B trong lẻ.
+    const banLeTruB2BHienTaiRaw = banLeGoc !== null ? banLeGoc - b2bTrongLeHienTai : null;
+    const banLeTruB2BHienTai = banLeTruB2BHienTaiRaw !== null && banLeGoc >= 0 ? Math.max(0, banLeTruB2BHienTaiRaw) : banLeTruB2BHienTaiRaw;
+    // banLeTruB2B(M-1)/(Y-1) — KHÔNG kẹp âm như banLeTruB2BHienTai ở trên
+    // (kẹp đó chỉ để che lệch nhịp đồng bộ TẠM THỜI của kỳ HIỆN TẠI đang
+    // chạy — M-1/Y-1 là kỳ ĐÃ ĐÓNG SỔ, 2 domain đã ổn định, số âm (nếu có)
+    // là THẬT, không kẹp để không che mất).
     const banLeTruB2BThangTruoc = hasLastMonth ? thucDatThangTruoc - b2bTrongLeThangTruoc : null;
     const banLeTruB2BNamTruoc = hasLastYear ? thucDatCungKyNamTruoc - b2bTrongLeNamTruoc : null;
-    // Gate ĐÚNG như thucDatBanLe ở trên (SỬA LỖI do review phát hiện) —
-    // b2bGoc === null nghĩa là domain `doanhthu_nganhhang` CHƯA CÓ dữ liệu
-    // cho mã Điểm/kỳ này, PHẢI giữ null dù b2bTrongLeHienTai (domain KHÁC,
-    // đồng bộ ĐỘC LẬP) đã có số — bản trước coi b2bTrongLeHienTai > 0 là
-    // đủ để suy ra B2B "có dữ liệu", gây lệch: "Bán lẻ" hiện "—" (chưa có
-    // dữ liệu) nhưng "B2B" lại hiện SỐ cho CÙNG mã Điểm/kỳ đó.
-    const thucDatB2B = b2bGoc !== null ? b2bGoc + b2bTrongLeHienTai : null;
     // cttv/horeca/khachBuon (bản mới) — TÍNH TỰ ĐỘNG từ `banBuonByMaDiem`
     // (domain `banbuon_chitiet`, xem fetchBanBuonByMaDiem() ở trên), KHÔNG
     // còn đọc `target.CTTV`/`.Horeca`/`.KhachBuon` (nhập tay qua Excel,
@@ -759,11 +777,11 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
       b2bTrongLeNamTruoc,
       tySoB2BTrongLeThangTruoc: pctOrNull(b2bTrongLeHienTai - b2bTrongLeThangTruoc, b2bTrongLeThangTruoc),
       tySoB2BTrongLeNamTruoc: pctOrNull(b2bTrongLeHienTai - b2bTrongLeNamTruoc, b2bTrongLeNamTruoc),
-      banLeTruB2BHienTai: thucDatBanLe,
+      banLeTruB2BHienTai,
       banLeTruB2BThangTruoc,
       banLeTruB2BNamTruoc,
-      tySoBanLeTruB2BThangTruoc: (thucDatBanLe !== null && banLeTruB2BThangTruoc) ? pctOrNull(thucDatBanLe - banLeTruB2BThangTruoc, banLeTruB2BThangTruoc) : null,
-      tySoBanLeTruB2BNamTruoc: (thucDatBanLe !== null && banLeTruB2BNamTruoc) ? pctOrNull(thucDatBanLe - banLeTruB2BNamTruoc, banLeTruB2BNamTruoc) : null
+      tySoBanLeTruB2BThangTruoc: (banLeTruB2BHienTai !== null && banLeTruB2BThangTruoc) ? pctOrNull(banLeTruB2BHienTai - banLeTruB2BThangTruoc, banLeTruB2BThangTruoc) : null,
+      tySoBanLeTruB2BNamTruoc: (banLeTruB2BHienTai !== null && banLeTruB2BNamTruoc) ? pctOrNull(banLeTruB2BHienTai - banLeTruB2BNamTruoc, banLeTruB2BNamTruoc) : null
     });
   }
 

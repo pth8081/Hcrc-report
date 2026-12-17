@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.13 — Doanh thu MTD theo kế hoạch: "Bán lẻ"/"B2B" ở đầu bảng không còn trừ/cộng "B2B trong lẻ"
+
+**Bối cảnh**: xem VERSION.md mục 14.13. **KHÔNG đổi schema CSDL, KHÔNG
+cần resync** — chỉ đổi cách tính ở tầng ứng dụng (JS).
+
+**Các bước triển khai**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Kiểm tra sau triển khai**: mở báo cáo "Doanh thu MTD theo kế hoạch" →
+sheet "Theo dõi doanh thu" → chọn 1 siêu thị CÓ số ở khối "Doanh số B2B
+trong lẻ" (vd mã 255) → xác nhận "Thực đạt (MTD) — Bán lẻ" + "Thực đạt
+(MTD) — B2B" ở đầu bảng KHÔNG CÒN cộng/trừ đúng khoản "Doanh số B2B
+trong lẻ — Thực đạt M" của dòng đó nữa (so với trước bản này) — khối
+"Thực đạt bán lẻ khi trừ B2B trong lẻ" cuối bảng vẫn hiện số ĐÃ trừ như
+cũ.
+
 ## 14.12 — Doanh thu MTD theo kế hoạch: thêm 3 dòng "Tổng cộng" (M/M-1/Y-1) cho sheet "Mã hàng B2B trong bán lẻ"
 
 **Bối cảnh**: xem VERSION.md mục 14.12. **KHÔNG đổi schema CSDL, KHÔNG
