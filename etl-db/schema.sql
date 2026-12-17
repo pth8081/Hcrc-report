@@ -746,6 +746,41 @@ BEGIN
 END
 GO
 
+-- etl.CsPointLastPushed (bản 17/12/2026, SỬA LỖI THẬT phát hiện trong lúc
+-- điều tra đồng bộ Điểm khách hàng — xem jobs/pushCsPointSync.js) — lưu
+-- ĐIỂM LẦN CUỐI đã đẩy thành công sang Loyalty_SYNC.HCRC_CSPOINT cho ĐÚNG
+-- 1 khách (CustId). Bảng này THAY CHO watermark theo thời gian (LAST_DATE)
+-- để quyết định "khách này có cần đẩy lại không" — LÝ DO: cột nguồn
+-- `dbo.CRD_INFO.LAST_DATE` (DSMART16) tuy kiểu `datetime` nhưng GIÁ TRỊ
+-- THẬT luôn bị DSMART ghi đúng 00:00:00.000 (đã xác nhận qua SQL thật,
+-- 17/12/2026 — 687 dòng đổi "hôm nay" nhưng KHÔNG dòng nào có giờ khác
+-- 0h), tức ĐỘ CHI TIẾT THẬT của cột này chỉ ở mức NGÀY, không phải
+-- giờ/giây như thiết kế watermark cũ giả định — dùng `LAST_DATE >
+-- watermark` (watermark cũng đứng ở đúng nửa đêm hôm nay sau khi đã quét
+-- kịp ngày) khiến MỌI khách đổi điểm THÊM trong CHÍNH ngày hôm đó không
+-- bao giờ được bắt (LAST_DATE của họ CŨNG đúng = nửa đêm hôm đó, không
+-- > watermark) — mất dữ liệu thật, không phải hiện tượng bình thường.
+--
+-- Cơ chế MỚI: mỗi lượt chạy, với NGÀY HIỆN TẠI (luôn quét lại TOÀN BỘ thẻ
+-- có LAST_DATE = hôm nay, không chỉ dựa `>` watermark), job tính lại điểm
+-- cho MỌI khách bị ảnh hưởng rồi SO SÁNH với đúng dòng của khách đó trong
+-- bảng NÀY — CHỈ đẩy (INSERT 1 dòng mới sang HCRC_CSPOINT) + CẬP NHẬT
+-- bảng này khi điểm THẬT SỰ khác lần đẩy trước (hoặc khách đó CHƯA từng
+-- có dòng ở đây) — khách không đổi điểm thêm trong ngày sẽ bị tính lại
+-- nhiều lần (vô hại, chỉ tốn chút CPU) nhưng KHÔNG bị đẩy trùng lặp sang
+-- đối tác, giữ đúng tinh thần "1 dòng mới/1 lần đổi điểm thật" đối tác
+-- yêu cầu (xem chú thích "CHỈ INSERT" ở pushCsPointSync.js).
+IF OBJECT_ID('etl.CsPointLastPushed', 'U') IS NULL
+BEGIN
+    CREATE TABLE etl.CsPointLastPushed (
+        CustId   CHAR(12)      NOT NULL PRIMARY KEY,
+        CardId   CHAR(12)      NULL,
+        Point    DECIMAL(18,4) NOT NULL,
+        PushedAt DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+END
+GO
+
 -- Chuyển từ dwh.SyncState — khoá theo SyncJobId thay vì chuỗi SourceSystem tự do.
 IF OBJECT_ID('etl.SyncState', 'U') IS NULL
 BEGIN

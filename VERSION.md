@@ -57,6 +57,56 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.16 — Đồng bộ Điểm khách hàng - Push: sửa lỗi bỏ sót khách đổi điểm TRONG CÙNG 1 ngày
+
+**Sự cố thật trên production (16-17/12/2026)** — log ETL lặp lại
+"Không có khách hàng nào thay đổi điểm" liên tục ~1 giờ, dù thực tế VẪN
+có khách phát sinh giao dịch. **Nguyên nhân gốc**: `dbo.CRD_INFO.LAST_DATE`
+(nguồn DSMART) tuy khai kiểu `datetime` nhưng DSMART LUÔN ghi phần GIỜ
+là đúng nửa đêm (đã xác nhận bằng SQL thật trên production — 0/687 dòng
+đổi "hôm nay" có giờ khác `00:00:00.000`) — thực chất chỉ có độ chính xác
+THEO NGÀY. Watermark kiểu cũ (`LAST_DATE > watermark`) vì vậy **vĩnh
+viễn bỏ sót** khách đổi điểm THÊM LẦN NỮA trong CÙNG 1 ngày đã chạm
+watermark — không phải lỗi mạng/kết nối thoáng qua.
+
+**Sửa tận gốc — thiết kế lại 2 chế độ** (xem đầy đủ công thức/chi tiết ở
+"deploy/VIEW BRSERV-DBTG (Loyalty_SYNC)/Thiết lập đồng bộ Điểm khách
+hàng - Push (Loyalty_SYNC).md" mục 1-2):
+- **"Đuổi kịp lịch sử"** (watermark còn cách hôm nay ≥ 1 ngày) — giữ
+  NGUYÊN cursor tăng dần cũ (phù hợp vì ngày đã qua không ghi thêm nữa).
+- **"Sống"** (watermark đã ở đúng hôm nay) — quét lại TOÀN BỘ
+  `LAST_DATE >= đầu ngày hôm nay` MỖI lượt chạy (2 phút/lần), watermark
+  GIỮ NGUYÊN (không tiến), tự quay lại "Đuổi kịp lịch sử" khi sang ngày
+  mới (tính theo đồng hồ SQL SERVER NGUỒN, không phải máy chạy Node, tránh
+  lệch múi giờ).
+- **Chống đẩy trùng đổi hẳn sang SO SÁNH GIÁ TRỊ ĐIỂM** (bảng MỚI
+  `etl.CsPointLastPushed`, xem `etl-db/schema.sql`) thay vì dựa vào
+  watermark (không còn phù hợp vì chế độ "Sống" quét lại CÙNG 1 ngày
+  nhiều lần) — CHỈ đẩy khi điểm THẬT SỰ khác lần đẩy gần nhất.
+
+**Review độc lập 2 vòng** (`/code-review` high): vòng 1 phát hiện 1 lỗi
+THẬT (Important) — bước INSERT (đích) và MERGE (bảng theo dõi) là 2 câu
+lệnh trên 2 CSDL khác nhau, không atomic, cộng thêm retry 3 lần/khách
+không giới hạn có thể kéo dài bất thường 1 lượt chạy "Sống" (hàng trăm
+khách) nếu ADMIN pool sập THẬT SỰ — đã SỬA NGAY bằng
+`MERGE_CIRCUIT_BREAKER_THRESHOLD`: sau 3 khách liên tiếp lỗi hết cả 3
+lần thử, các khách còn lại trong lượt đó chỉ thử 1 lần (không giới hạn
+cả lượt bị kéo dài vô ích), tự khôi phục ngay khi có 1 khách thành công
+trở lại. Vòng 2 (sau khi sửa) — SẠCH, không còn lỗi.
+
+Sửa `etl/jobs/pushCsPointSync.js` (viết lại hoàn toàn 2 chế độ +
+value-diff dedup + circuit breaker) + `etl-db/schema.sql` (bảng mới
+`etl.CsPointLastPushed`) + cập nhật tài liệu triển khai.
+
+**CÓ ĐỔI SCHEMA CSDL — PHẢI chạy `etl-db/schema.sql` TRƯỚC khi
+`git pull`/restart** (thêm bảng mới `etl.CsPointLastPushed`, an toàn
+chạy lại nhiều lần, KHÔNG xoá/đổi dữ liệu cũ). Deploy: xem đầy đủ thứ tự
+ở file tài liệu trên mục 3 — tóm tắt: (1) chạy schema.sql, (2) `git pull`,
+(3) `pm2 restart hcrc-etl`. KHÔNG cần chạy lại
+`node scripts/seedPushCsPointSync.js` (job đã tồn tại từ trước, script
+đó chỉ cần chạy nếu TẠO MỚI job — idempotent nên chạy lại cũng không
+sao, chỉ không bắt buộc).
+
 ## 14.15 — Forecast Post: thêm Mã NCC/Tên NCC (cả 2 sheet) + cột HOT (sheet "Chi tiết theo siêu thị")
 
 **Theo yêu cầu người dùng (17/12/2026)** — nguyên văn: *"1. Thêm mã nhà

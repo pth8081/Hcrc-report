@@ -9,12 +9,27 @@ của hệ thống: thay vì chỉ ĐỌC dữ liệu VÀO `dwh.ReportFacts` (nh
 
 Mỗi **2 phút**, job:
 1. Đọc `dbo.CRD_INFO` trên `DSMART16 - Live` — tìm các `CARD_ID` có
-   `LAST_DATE` mới hơn lần chạy trước (incremental, KHÔNG quét lại toàn bộ
-   ~537.000 thẻ mỗi lượt).
-2. Với đúng các thẻ đó, tính lại **TOÀN BỘ lịch sử** `CRD_INFO` của thẻ để
-   ra tổng điểm hiện tại — công thức: **`SUM(RFN_AMT) GROUP BY CARD_ID`**
-   (đã CHỐT trực tiếp với người dùng/DBA — xem mục 3).
-3. Ghi sang `Loyalty_SYNC.dbo.HCRC_CSPOINT` (máy chủ `BRSERV-DBTG`): **CHỈ
+   `LAST_DATE` thay đổi, theo **2 CHẾ ĐỘ** tự chuyển đổi (bản ĐÍNH CHÍNH
+   17/12/2026, xem **LỖI THẬT đã sửa** ngay dưới đây):
+   - **"Đuổi kịp lịch sử"** (watermark còn cách HÔM NAY ít nhất 1 ngày) —
+     `LAST_DATE > watermark` theo cursor tăng dần (incremental, KHÔNG quét
+     lại toàn bộ ~537.000 thẻ mỗi lượt) — giữ nguyên cơ chế cũ, phù hợp vì
+     dữ liệu NGÀY ĐÃ QUA không bao giờ bị ghi thêm `LAST_DATE` của chính
+     ngày đó nữa.
+   - **"Sống"** (watermark đã đuổi kịp, tức đang ở ĐÚNG hôm nay) — QUÉT
+     LẠI TOÀN BỘ `LAST_DATE >= đầu ngày hôm nay` ở MỖI lượt chạy (không
+     dùng cursor tăng dần nữa), watermark GIỮ NGUYÊN trong suốt chế độ
+     này (không tiến tiếp) — tự quay lại "đuổi kịp lịch sử" khi sang ngày
+     mới.
+2. Với đúng các thẻ tìm được, tính lại **TOÀN BỘ lịch sử** `CRD_INFO` của
+   thẻ để ra tổng điểm hiện tại — công thức: **`SUM(RFN_AMT) GROUP BY
+   CARD_ID`** (đã CHỐT trực tiếp với người dùng/DBA — xem mục 3).
+3. **So sánh điểm vừa tính với điểm LẦN CUỐI đã đẩy** cho ĐÚNG khách đó
+   (lưu ở bảng MỚI `etl.CsPointLastPushed`, xem mục 2) — CHỈ đẩy
+   (INSERT) khi điểm THẬT SỰ khác (hoặc khách chưa từng có dòng) — bản
+   ĐÍNH CHÍNH 17/12/2026, THAY cơ chế chống trùng cũ dựa vào watermark
+   (không còn phù hợp vì chế độ "Sống" quét lại CÙNG 1 ngày nhiều lần).
+4. Ghi sang `Loyalty_SYNC.dbo.HCRC_CSPOINT` (máy chủ `BRSERV-DBTG`): **CHỈ
    INSERT thêm 1 dòng MỚI** mỗi khi điểm 1 khách thay đổi — **KHÔNG xoá/
    update dòng cũ** (THAY HẲN bản 17/12/2026, theo yêu cầu đối tác CRM —
    "chỉ insert không update bản ghi mới để họ bắt theo bản ghi mới", tự dò
@@ -25,6 +40,25 @@ Mỗi **2 phút**, job:
    khoá chính của bảng là `ID` (identity tự tăng, xem bảng cột mục 2),
    KHÔNG phải `CUST_ID` — không có ràng buộc nào chặn nhiều dòng cùng 1
    khách.
+
+**LỖI THẬT đã gặp trên production (16-17/12/2026) khiến job "treo" 1 giờ
+liền báo "Không có khách hàng nào thay đổi điểm"** — nguyên nhân: cột
+`CRD_INFO.LAST_DATE` tuy khai kiểu `datetime` (có độ chính xác tới mili
+giây) nhưng DSMART **LUÔN LUÔN ghi phần GIỜ là đúng NỬA ĐÊM** (đã xác
+nhận bằng SQL thật trên production — mọi dòng đổi "hôm nay" đều có
+`LAST_DATE` kết thúc bằng `00:00:00.000`, không có dòng nào khác) — thực
+chất chỉ có ĐỘ CHÍNH XÁC THEO NGÀY, không phải theo giây/phút như tên
+kiểu cột gợi ý. Watermark kiểu cũ (`LAST_DATE > watermark`, watermark
+cũng là 1 giá trị `LAST_DATE` đã đọc được) vì vậy **vĩnh viễn bỏ sót**
+bất kỳ khách nào đổi điểm THÊM LẦN NỮA trong CÙNG 1 ngày watermark đã
+chạm tới — đúng sự cố thật đã xảy ra. Thiết kế 2 chế độ ở mục 1 trên
+chính là cách sửa tận gốc lỗi này (không chỉ nới thời gian chờ/retry).
+
+Vì chế độ "Sống" quét lại CÙNG 1 ngày NHIỀU LẦN, cơ chế **chống đẩy
+trùng** cũng phải đổi theo — KHÔNG còn dựa vào watermark (mỗi khách
+"thấy thay đổi" có thể lặp lại nhiều lượt dù điểm chưa đổi thêm gì) mà
+dựa vào **SO SÁNH GIÁ TRỊ ĐIỂM** với lần đẩy gần nhất (bảng MỚI
+`etl.CsPointLastPushed`, xem mục 3).
 
 Đối tác CRM chỉ cần đọc đúng các trường của `HCRC_CSPOINT`
 (`CUST_ID`/`CARD_ID`/`POINT`/`EXPIRE_DATE`/`ACTION`/`LAST_UPDATE`) — không
@@ -51,6 +85,31 @@ sang).
   | ACTION | varchar(50) | Job này LUÔN ghi `'insert'` (đổi từ `'update'`, bản 17/12/2026 — xem mục 1) |
   | LAST_UPDATE | datetime | Thời điểm job ghi dòng này (`GETDATE()`) |
 
+**Bảng MỚI `etl.CsPointLastPushed`** (CSDL ETL/ADMIN, xem `etl-db/schema.sql`,
+bản ĐÍNH CHÍNH 17/12/2026) — lưu điểm LẦN CUỐI job đã đẩy cho MỖI khách,
+dùng để so sánh chống trùng (xem mục 1):
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| CustId | char(12), PK | Mã khách hàng (khớp `CUST_ID` ở đích) |
+| CardId | char(12), NULL | Mã thẻ lần đẩy gần nhất |
+| Point | decimal(18,4) | Điểm lần đẩy gần nhất |
+| PushedAt | datetime2(3) | Thời điểm đẩy gần nhất |
+
+Mỗi lần đẩy thành công, job ghi (MERGE) 1 dòng vào bảng này NGAY SAU KHI
+INSERT thành công sang đích — 2 CÂU LỆNH TRÊN 2 CSDL KHÁC NHAU, KHÔNG
+gộp 1 transaction được (giới hạn driver). Nếu INSERT đích thành công
+nhưng bước ghi bảng này lỗi tạm thời (vd mất kết nối ADMIN đúng lúc đó),
+job THỬ LẠI tối đa 3 lần — nếu vẫn lỗi, lượt sau sẽ đẩy TRÙNG THÊM 1 dòng
+cho đúng khách đó (tự phục hồi ngay khi kết nối trở lại, không mất dữ
+liệu, chỉ thừa vài dòng điểm giống nhau — chấp nhận được, xem thêm chú
+thích `retryUpsertLastPushedPoint()`/`MERGE_CIRCUIT_BREAKER_THRESHOLD`
+trong code). Nếu sự cố kết nối ADMIN kéo dài ẢNH HƯỞNG NHIỀU khách liên
+tiếp trong CÙNG 1 lượt (≥ 3 khách liên tiếp lỗi hết cả 3 lần thử), job TỰ
+GIẢM xuống còn 1 lần thử/khách cho phần còn lại của lượt đó (tránh kéo
+dài vô ích cả lượt chạy "Sống" — có thể quét hàng trăm khách) — tự khôi
+phục về 3 lần thử ngay khi có 1 khách đẩy thành công trở lại.
+
 **⚠️ Về công thức `SUM(RFN_AMT)`**: `dbo.CRD_INFO` có các cột
 `BEG_BAMT`/`BUY_AMT`/`OTH_AMT` (có vẻ là điểm CỘNG — đầu kỳ/tích luỹ/khác)
 và `RFN_AMT` (có vẻ chỉ là điểm TRỪ — đổi/hoàn). Claude đã nêu nghi ngại
@@ -68,9 +127,9 @@ còn lại (watermark/ghi đích).
 |---|---|---|
 | 1 | Xác nhận Nguồn dữ liệu "DSMART16 - Live" và "BRSERV-DBTG - Loyalty_SYNC" đã có sẵn trên etl-admin → "Nguồn dữ liệu" (đã có từ trước, không cần tạo mới) | — |
 | 2 | **Cấp quyền INSERT trên `dbo.HCRC_CSPOINT`** cho ĐÚNG tài khoản đang dùng ở Nguồn dữ liệu "BRSERV-DBTG - Loyalty_SYNC" (từ bản 17/12/2026 KHÔNG còn cần quyền DELETE nữa — job chỉ INSERT) | DBA (Loyalty_SYNC) |
-| 3 | `git pull origin main` | IT/Dev |
-| 4 | Chạy `etl-db/schema.sql` trên CSDL ETL/ADMIN (thêm cột `etl.SyncJobs.DestinationDataSourceId`, an toàn chạy lại nhiều lần) | DBA (HCRC_ETL) |
-| 5 | `cd etl && node scripts/seedPushCsPointSync.js` (tạo job "Đồng bộ Điểm khách hàng - Push (Loyalty_SYNC)", mỗi 2 phút, idempotent) | IT/Dev |
+| 3 | **Chạy `etl-db/schema.sql` trên CSDL ETL/ADMIN TRƯỚC KHI git pull/restart** (thêm cột `etl.SyncJobs.DestinationDataSourceId` + bảng MỚI `etl.CsPointLastPushed`, bản ĐÍNH CHÍNH 17/12/2026 — xem mục 2; an toàn chạy lại nhiều lần) | DBA (HCRC_ETL) |
+| 4 | `git pull origin main` | IT/Dev |
+| 5 | `cd etl && node scripts/seedPushCsPointSync.js` (tạo job "Đồng bộ Điểm khách hàng - Push (Loyalty_SYNC)", mỗi 2 phút, idempotent — CHỈ cần chạy lại nếu job này CHƯA từng tồn tại) | IT/Dev |
 | 6 | `pm2 restart hcrc-etl` | IT/Dev |
 
 ## 4. Cách kiểm tra sau khi triển khai xong
@@ -93,3 +152,20 @@ còn lại (watermark/ghi đích).
    SELECT TOP 20 * FROM dbo.HCRC_CSPOINT ORDER BY LAST_UPDATE DESC;
    ```
 5. Xác nhận đối tác CRM đọc được đúng số liệu mới.
+6. **(Bản ĐÍNH CHÍNH 17/12/2026)** Kiểm tra lại ĐÚNG lỗi thật đã gặp: cho
+   1 khách đổi điểm 2 LẦN TRONG CÙNG 1 NGÀY (vd mua hàng buổi sáng rồi
+   mua tiếp buổi chiều) — đợi tối đa 2 phút sau MỖI lần, job phải ghi
+   THÊM 1 dòng MỚI ở `HCRC_CSPOINT` cho CẢ 2 lần (không chỉ lần đầu) —
+   chạy:
+   ```sql
+   -- Trên Loyalty_SYNC
+   SELECT * FROM dbo.HCRC_CSPOINT WHERE CUST_ID = '<mã khách TEST>' ORDER BY LAST_UPDATE DESC;
+   ```
+   Đồng thời xác nhận KHÔNG đẩy trùng vô hạn: chạy lại job NHIỀU lần liên
+   tiếp (etl-admin → "Chạy thử") khi điểm khách đó CHƯA đổi thêm gì — số
+   dòng của khách đó trong `HCRC_CSPOINT` KHÔNG tăng thêm.
+7. Kiểm tra bảng `etl.CsPointLastPushed` (CSDL ETL/ADMIN) có đúng 1 dòng/
+   khách, `Point` khớp đúng điểm vừa đẩy gần nhất:
+   ```sql
+   SELECT TOP 20 * FROM etl.CsPointLastPushed ORDER BY PushedAt DESC;
+   ```

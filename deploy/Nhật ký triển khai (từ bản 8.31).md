@@ -14,6 +14,30 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.16 — Đồng bộ Điểm khách hàng - Push: sửa lỗi bỏ sót khách đổi điểm TRONG CÙNG 1 ngày
+
+**Bối cảnh**: xem VERSION.md mục 14.16 + chi tiết đầy đủ ở "deploy/VIEW
+BRSERV-DBTG (Loyalty_SYNC)/Thiết lập đồng bộ Điểm khách hàng - Push
+(Loyalty_SYNC).md". **CÓ ĐỔI SCHEMA CSDL — PHẢI chạy schema TRƯỚC khi
+git pull/restart** (sai thứ tự gây lỗi tương tự sự cố bản 12.25 — job sẽ
+lỗi SQL ngay khi tìm bảng `etl.CsPointLastPushed` chưa tồn tại).
+
+**Các bước triển khai (ĐÚNG THỨ TỰ)**:
+1. Chạy `etl-db/schema.sql` trên CSDL ETL/ADMIN (thêm bảng MỚI
+   `etl.CsPointLastPushed` — an toàn chạy lại nhiều lần, KHÔNG xoá/đổi dữ
+   liệu đã có).
+2. `git pull origin main`
+3. `pm2 restart hcrc-etl`
+
+**KHÔNG cần restart `hcrc-rp-server`/`hcrc-api-server`** (job này chỉ
+chạy trong tiến trình `hcrc-etl`).
+
+**Kiểm tra sau triển khai**: xem đầy đủ mục 4 trong file tài liệu trên —
+tóm tắt nhanh: cho 1 khách TEST đổi điểm 2 lần TRONG CÙNG 1 ngày, xác
+nhận `Loyalty_SYNC.dbo.HCRC_CSPOINT` ghi THÊM dòng mới cho CẢ 2 lần
+(không chỉ lần đầu — đúng lỗi vừa sửa); đồng thời xác nhận chạy job
+nhiều lần liên tiếp khi điểm CHƯA đổi KHÔNG tạo thêm dòng trùng.
+
 ## 14.15 — Forecast Post: thêm Mã NCC/Tên NCC (cả 2 sheet) + cột HOT (sheet "Chi tiết theo siêu thị")
 
 **Bối cảnh**: xem VERSION.md mục 14.15. **KHÔNG đổi schema CSDL, KHÔNG
