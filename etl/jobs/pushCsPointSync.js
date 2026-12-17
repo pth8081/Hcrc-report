@@ -46,12 +46,13 @@
 //
 // GỘP THEO CUST_ID, KHÔNG PHẢI CARD_ID (SỬA LỖI THẬT, phát hiện qua review
 // độc lập) — 1 KHÁCH CÓ THỂ CÓ NHIỀU THẺ (đổi/cấp lại thẻ, hoặc giữ 2 thẻ).
-// Đích `HCRC_CSPOINT` là "1 dòng/KHÁCH" (xoá theo CUST_ID) — nếu tính tổng
-// theo CARD_ID rồi đẩy TUẦN TỰ nhiều thẻ CÙNG 1 khách, thẻ đẩy SAU sẽ XOÁ
-// mất dòng thẻ đẩy TRƯỚC (cùng CUST_ID), chỉ còn lại điểm của ĐÚNG 1 thẻ —
-// SAI, THIẾU điểm các thẻ khác của khách đó, mà KHÔNG BÁO LỖI gì (kiểm tra
-// "mỗi khách 1 dòng" ở tài liệu triển khai vẫn PASS dù số điểm sai). Sửa
-// bằng cách: bước 1 tìm THẺ vừa đổi -> bước 1b suy ra đúng tập KHÁCH bị
+// (Lưu ý lịch sử — bản CŨ ghi đè "1 dòng/KHÁCH" nên tính tổng SAI theo
+// CARD_ID sẽ làm thẻ đẩy SAU xoá mất dòng thẻ đẩy TRƯỚC, mà không báo lỗi
+// gì; bản 17/12/2026 CHỈ INSERT không còn xoá, nhưng vẫn PHẢI tính tổng
+// theo ĐÚNG CUST_ID — tính theo CARD_ID vẫn SAI, giờ biểu hiện khác: ra
+// NHIỀU dòng rời rạc, mỗi dòng chỉ đúng điểm 1 thẻ, thay vì 1 dòng đúng
+// tổng điểm CẢ khách). Sửa bằng cách: bước 1 tìm THẺ vừa đổi -> bước 1b
+// suy ra đúng tập KHÁCH bị
 // ảnh hưởng (1 thẻ đổi = khách sở hữu thẻ đó bị ảnh hưởng) -> bước 2 cộng
 // dồn lại TOÀN BỘ CRD_INFO theo ĐÚNG CUST_ID đó (gồm CẢ các thẻ KHÁC của
 // cùng khách, không chỉ thẻ vừa đổi) — ra đúng tổng điểm của khách.
@@ -201,13 +202,9 @@ async function fetchTotalsByCustId(srcPool, custIds) {
   return rows;
 }
 
-// pushToLoyaltySync — bước 3: GHI ĐÈ đúng 1 dòng/khách ở đích (xoá dòng cũ
-// theo CUST_ID rồi ghi dòng mới) — tuần tự từng khách (KHÔNG Promise.all
-// song song, tránh dồn tải lên pool đích) — AN TOÀN dù 1 khách xuất hiện ở
-// NHIỀU lô khác nhau (không thể xảy ra ở đây vì bước 1b đã gộp vào 1 Set
-// theo CUST_ID trước khi chia lô ở bước 2), và vì tổng điểm bước 2 ĐÃ cộng
-// dồn đúng TOÀN BỘ thẻ của khách nên xoá+ghi lại không còn làm mất điểm
-// thẻ nào.
+// pushToLoyaltySync — bước 3: INSERT thêm 1 dòng MỚI/khách ở đích (KHÔNG
+// xoá dòng cũ, xem chú thích CHỈ INSERT ngay dưới) — tuần tự từng khách
+// (KHÔNG Promise.all song song, tránh dồn tải lên pool đích).
 //
 // CHỈ INSERT (THAY HẲN bản 17/12/2026, theo yêu cầu đối tác CRM — xem chú
 // thích đầu file) — bỏ hẳn DELETE + transaction bọc quanh (không còn 2 câu

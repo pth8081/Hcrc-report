@@ -10,8 +10,10 @@
 //      cho mọi job đọc DSMART16 Live khác).
 //   2. Đã có "Nguồn dữ liệu" tên "BRSERV-DBTG - Loyalty_SYNC" (đã có sẵn,
 //      dùng chung với job "Thẻ sử dụng App") — tài khoản đang dùng PHẢI
-//      được DBA cấp THÊM quyền INSERT/DELETE trên bảng `dbo.HCRC_CSPOINT`
-//      (trước đây chỉ cần SELECT để đọc `CRM_CSCARD`).
+//      được DBA cấp THÊM quyền INSERT trên bảng `dbo.HCRC_CSPOINT` (trước
+//      đây chỉ cần SELECT để đọc `CRM_CSCARD`; bản 17/12/2026 đổi job này
+//      sang CHỈ INSERT theo yêu cầu đối tác CRM — KHÔNG còn cần quyền
+//      DELETE nữa).
 //   3. Bảng `dbo.HCRC_CSPOINT` đã có sẵn trên `Loyalty_SYNC` (do bên CRM/
 //      đối tác tạo sẵn, KHÔNG phải do HCRC-report tạo).
 //
@@ -98,7 +100,7 @@ async function main() {
 
   console.log('');
   console.log('✅ Xong — job đồng bộ Điểm khách hàng đã sẵn sàng (chạy mỗi 2 phút).');
-  console.log('   ⚠️  NHỚ nhờ DBA cấp quyền INSERT/DELETE trên dbo.HCRC_CSPOINT cho');
+  console.log('   ⚠️  NHỚ nhờ DBA cấp quyền INSERT trên dbo.HCRC_CSPOINT cho');
   console.log(`   tài khoản của Nguồn dữ liệu "${DEST_DATA_SOURCE_NAME}" nếu chưa có —`);
   console.log('   job sẽ báo lỗi ngay lượt chạy đầu tiên nếu thiếu quyền này.');
   process.exit(0);
