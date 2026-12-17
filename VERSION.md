@@ -57,6 +57,42 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.11 — Nhập hàng theo (ngành hàng/mã hàng): thêm giao dịch 317 (khuyến mại giá 0đ) + cột Giá vốn
+
+**Theo yêu cầu người dùng (17/12/2026)** — nguyên văn: *"cho thêm giao
+dịch 317 là lấy các mã hàng có giá khuyến mại 0 đồng nên bạn phải cho
+vào để báo cáo nhập hàng chính xác hơn"* + *"cột giá vốn lấy từ
+dsmart"*. Áp dụng cho CẢ 2 báo cáo "Nhập hàng theo ngành hàng"
+(`bc-nhap-hang-nganhhang`) và "Nhập hàng theo ngành hàng - theo mã
+hàng" (`bc-nhap-hang-sku-nganhhang`):
+
+- `TRANS_CODE '317'` — thêm vào `WHERE` của cả 2 VIEW nguồn, CỘNG DƯƠNG
+  vào "SL nhập"/"Giá trị nhập" giống `133`/`333` — KHÔNG có mã "trả lại"
+  riêng cho `317` (xác nhận qua AskUserQuestion).
+- Cột MỚI **"Giá vốn"** (chỉ ở báo cáo "...theo mã hàng") = Giá trị
+  nhập ÷ Số lượng nhập của ĐÚNG dòng đó (đơn giá nhập THẬT) — KHÔNG dùng
+  `COSTPRICE`/`STK_INFO.AVERIMPPR`/`SKU_DEF.PREFPR` (các cột đã xác
+  nhận KHÔNG đáng tin ở "giá vốn dsmart.md", ra ≈ giá bán lẻ). Mã 317 ra
+  Giá vốn ≈ 0 (đúng bản chất hàng khuyến mại giá 0đ). KHÔNG thêm cột
+  này ở domain "ngành hàng" (gộp nhiều mã hàng/dòng, chia ra 1 đơn giá
+  bình quân trộn lẫn không có ý nghĩa thật).
+
+Cập nhật đầy đủ: 2 VIEW SQL (`deploy/VIEW DSMART16 (trung tâm)/...`),
+`measureColumns` của 4 job ETL liên quan (Live + Lịch sử × 2 domain),
+cột/bộ lọc/ghi chú của cả 2 báo cáo, tài liệu nghiệp vụ
+(`bc-nhap-hang-sku-nganhhang.md` + `báo cáo doanh thu-nhập hàng theo
+ngành hàng.md`) — viết rõ công thức cho MỌI nhánh (133/333/317/4 mã trả
+lại), kể cả nhánh tưởng đơn giản, theo đúng quy định CLAUDE.md. Review
+độc lập — 3 nit (tài liệu thiếu giải thích Giá vốn ở mã trả lại, câu
+"LUÔN=0" quá khẳng định, comment sai số cột kiểm tra), cả 3 đã sửa.
+
+⚠️ **ẢNH HƯỞNG RESYNC** — `317` là mã MỚI thêm vào `WHERE` của cả 2
+VIEW — dữ liệu LỊCH SỬ đã đồng bộ trước bản này sẽ KHÔNG tự có dòng/giá
+trị `317` (watermark chỉ quét TIẾN). **PHẢI resync cả 2 domain** sau khi
+triển khai — xem đầy đủ các bước ở `deploy/Nhật ký triển khai (từ bản
+8.31).md` mục 14.11 (DBA chạy VIEW TRƯỚC khi `git pull`/restart, SAU ĐÓ
+mới resync).
+
 ## 14.10 — Forecast Post + Top 200 Sale: cache dữ liệu nặng theo request, sửa timeout "Xuất gộp tất cả sheet"
 
 **Theo yêu cầu người dùng (17/12/2026)** — "Xuất Excel/PDF gộp tất cả

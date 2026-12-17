@@ -14,6 +14,52 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.11 — Nhập hàng theo (ngành hàng/mã hàng): thêm giao dịch 317 (khuyến mại giá 0đ) + cột Giá vốn
+
+**Bối cảnh**: xem VERSION.md mục 14.11. **CÓ đổi dữ liệu nguồn (2 VIEW
+DSMART16) + CẦN resync 2 domain** — thứ tự BẮT BUỘC dưới đây, KHÔNG được
+đảo (chạy VIEW TRƯỚC khi git pull/restart, giống quy định đã có từ sự cố
+bản 12.25).
+
+**Các bước triển khai (theo ĐÚNG thứ tự)**:
+1. DBA chạy LẠI (CREATE OR ALTER, an toàn chạy lại nhiều lần) trên CSDL
+   `DSMART16`:
+   - `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Doanh thu-Nhập
+     hàng theo Ngành hàng (DSMART16 trung tâm).sql`
+   - `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Nhập hàng theo Mã
+     hàng-Ngành hàng (DSMART16 trung tâm).sql`
+2. `git pull origin main`
+3. `pm2 restart hcrc-etl` + `pm2 restart hcrc-rp-server`
+4. Chạy (cập nhật lại `MeasureColumnsJson` của 4 job đã có — an toàn
+   chạy lại, KHÔNG tạo job trùng):
+   ```
+   node etl/scripts/seedNganhHangSync.js [--with-history]
+   node etl/scripts/seedNhapHangSkuNganhHangSync.js
+   ```
+5. Chạy (cập nhật lại `DefinitionJson` — thêm cột/bộ lọc mới vào 2 báo cáo):
+   ```
+   node rp-server/scripts/seedNganhHangReports.js
+   node rp-server/scripts/seedNhapHangSkuNganhHangReport.js [menuCode]
+   ```
+6. ⚠️ **PHẢI resync cả 2 domain** (dữ liệu lịch sử sẽ KHÔNG tự có mã
+   317 — watermark chỉ quét TIẾN):
+   ```
+   node etl/scripts/resyncNhapHangNganhHangLive.js --confirm
+   node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm
+   ```
+   (2 script NÀY ĐÃ CÓ SẴN từ bản 11.74/11.88, dùng lại NGUYÊN VẸN —
+   KHÔNG phải domain "Doanh thu cuối ngày" nên không thuộc diện phải
+   cảnh báo/xác nhận riêng theo quy định CLAUDE.md, nhưng vẫn nên báo
+   trước cho người xem báo cáo biết số liệu "Nhập hàng theo ngành
+   hàng"/"...theo mã hàng" sẽ tạm trống/thiếu vài phút trong lúc chạy).
+
+**Cách kiểm tra**: mở "Nhập hàng theo ngành hàng" — phải thấy cột "Thực
+nhập — KM giá 0đ (317)" mới; mở "Nhập hàng theo ngành hàng - theo mã
+hàng" — phải thấy "Kênh mua" có thêm lựa chọn "Nhập khuyến mại giá 0
+đồng (317)" và cột "Giá vốn" mới (ra ≈0 ở các dòng mã 317, đúng bản
+chất). Đối chiếu tổng "Giá trị nhập" giữa 2 báo cáo cho CÙNG 1 ngày vẫn
+PHẢI khớp TUYỆT ĐỐI như trước.
+
 ## 14.10 — Forecast Post + Top 200 Sale: cache dữ liệu nặng theo request, sửa timeout "Xuất gộp tất cả sheet"
 
 **Bối cảnh**: xem VERSION.md mục 14.10. **KHÔNG đổi schema CSDL** —
