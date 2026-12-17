@@ -651,6 +651,21 @@ ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
     CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang', 'top200Sale'));
 GO
 
+-- Bản mới (17/12/2026) — 'truyXuatHangHoa' (báo cáo "Báo cáo truy xuất
+-- hàng hoá", scripts/seedTruyXuatHangHoaReport.js) — LẶP LẠI ĐÚNG lỗi đã
+-- gặp 3 lần trước (xem block 'top200Sale' ở trên): DROP rồi ADD LẠI
+-- CONSTRAINT với giá trị mới, AN TOÀN chạy lại nhiều lần (kiểm tra tồn
+-- tại trước khi DROP). BẮT BUỘC chạy schema.sql NÀY TRƯỚC khi chạy
+-- scripts/seedTruyXuatHangHoaReport.js — thiếu bước này sẽ gặp "The
+-- INSERT statement conflicted with the CHECK constraint
+-- 'CK_ReportCatalog_SourceType'".
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_ReportCatalog_SourceType')
+    ALTER TABLE app.ReportCatalog DROP CONSTRAINT CK_ReportCatalog_SourceType;
+GO
+ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
+    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang', 'top200Sale', 'truyXuatHangHoa'));
+GO
+
 -- app.ReportCatalogSubGroups (bản 13.2, theo yêu cầu người dùng — trang
 -- "Báo cáo" chuyển từ Tab + dropdown phẳng sang menu CÂY, 3 nhóm "Kinh
 -- doanh"/"Vận hành"/"Mua hàng" đã có TỚI 23 báo cáo/nhóm, cần thêm 1 lớp

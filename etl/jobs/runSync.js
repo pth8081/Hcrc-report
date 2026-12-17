@@ -679,7 +679,19 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
 async function runCustomJob(job, lastSyncedAt) {
   const connector = sourcesRegistry.find(s => s.key === job.CustomConnectorKey);
   if (!connector) throw new Error(`Không tìm thấy connector "${job.CustomConnectorKey}" trong etl/sources/`);
-  const srcPool = await getPool(connector.envPrefix);
+  // SỬA MỚI (theo yêu cầu người dùng — "Truy xuất hàng hoá") — connector
+  // KHÔNG khai `envPrefix` (không cần 1 khối .env/SQL login RIÊNG) thì TÁI
+  // DÙNG ĐÚNG Nguồn dữ liệu đã cấu hình qua etl-admin (`job.DataSourceId`,
+  // CÙNG cơ chế job.Type='table'/'push' đang dùng — xem getConnection() ở
+  // trên) — tránh phải xin thêm 1 tài khoản SQL CHỈ ĐỌC mới mỗi khi viết
+  // thêm 1 connector 'custom' chỉ cần đọc ĐÚNG 1 nguồn ĐÃ CÓ SẴN trong
+  // etl.DataSources (vd "DSMART16 - Live"). Connector CÓ khai `envPrefix`
+  // (mẫu cũ ở sources/_template.js, dùng khi cần 1 tài khoản RIÊNG tách
+  // biệt khỏi "Nguồn dữ liệu" admin-cấu-hình) vẫn hoạt động y nguyên,
+  // không đổi hành vi.
+  const srcPool = connector.envPrefix
+    ? await getPool(connector.envPrefix)
+    : (await getConnection(job.DataSourceId, { requestTimeout: requestTimeoutFor(lastSyncedAt, job) })).pool;
   const rawRows = await connector.extract(srcPool, lastSyncedAt);
   const transformed = rawRows.map(row => connector.transform(row));
   const rawMaxUpdatedAt = rawRows.reduce((max, r) => (r.UpdatedAt > max ? r.UpdatedAt : max), lastSyncedAt);

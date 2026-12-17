@@ -38,6 +38,12 @@ const MENU_CATALOG = [
   // quyền requireMenuEdit('forecast-post-campaigns') dù route đã yêu cầu
   // đúng quyền này — xem routes/admin/forecastPostCampaigns.js).
   { code: 'forecast-post-campaigns', label: 'Chiến dịch Forecast Post' },
+  // truy-xuat-hang-hoa-targets (bản mới) — khai NGAY từ đầu, ĐÚNG lớp lỗi
+  // đã ghi chú ở 'push-sale-campaigns'/'forecast-post-campaigns' ngay
+  // trên — route requireMenuEdit('truy-xuat-hang-hoa-targets') (xem
+  // routes/admin/truyXuatHangHoaTargets.js) cần menu này tồn tại ở đây
+  // để trang "Vai trò" vẽ được checkbox.
+  { code: 'truy-xuat-hang-hoa-targets', label: 'Truy xuất hàng hoá — Mã hàng theo dõi' },
   // customer-tiers (bản 12.6) — khai NGAY từ đầu, tránh đúng lỗi thiếu
   // MENU_CATALOG đã gặp ở 'push-sale-campaigns' (bản 12.4, phát hiện qua
   // review độc lập — xem chú thích ngay trên) cho ĐÚNG lớp lỗi: route

@@ -3,4 +3,5 @@
 // KHÔNG import _template.js vào đây — nó chỉ là mẫu để copy, không phải nguồn thật.
 module.exports = [
   // require('./ten-nguon-that'),
+  require('./truyXuatHangHoa'),
 ];

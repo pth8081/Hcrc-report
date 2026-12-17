@@ -1,0 +1,245 @@
+# Báo cáo `bc-truy-xuat-hang-hoa` — "Báo cáo truy xuất hàng hoá"
+
+Tài liệu triển khai riêng cho ĐÚNG 1 báo cáo này — dành cho team IT/DBA thực
+hiện từng bước. Không cần đọc `hướng_dẫn_báo_cáo.md` (tài liệu tổng, giải
+thích khung kiến trúc chung) để làm báo cáo này, trừ khi cần tra cứu sâu hơn
+về cách hệ thống hoạt động.
+
+## 1. Báo cáo này làm gì
+
+**Theo yêu cầu người dùng 17/12/2026** (phòng Marketing) — với 1 danh sách
+Mã hàng MKT tự khai (xem mục "Mã hàng cần theo dõi" bên dưới), truy ngược
+lại TỪNG BILL đã bán lẻ đúng Mã hàng đó: mua ở siêu thị nào, giá trị từng
+bill, khách hàng nào (nếu có Thẻ/App), Ngành hàng nào, Nhà cung cấp (NCC)
+nào.
+
+**3 sheet** (chọn qua ô "Chọn sheet"):
+
+1. **"Mã hàng theo dõi"** — danh sách TOÀN BỘ Mã hàng đang có trong
+   watchlist (bất kể dải ngày đang lọc — sheet này KHÔNG đọc bộ lọc
+   "Khoảng ngày truy xuất"), mỗi dòng 1 Mã hàng: **STT / Mã hàng / Tên hàng
+   / Mã NCC / Tên NCC / Ghi chú / Ngày thêm vào danh sách**.
+   - **Tên hàng** = tra TỰ ĐỘNG từ dòng GẦN NHẤT (ngày mới nhất) của chính
+     dữ liệu bill-level domain `truy_xuat_hang_hoa` cho đúng Mã hàng đó —
+     **KHÔNG lưu sẵn trong watchlist** (tránh 2 nguồn sự thật lệch nhau,
+     đúng tinh thần đã áp dụng cho cột NCC ở Forecast Post bản 14.15).
+     Mã hàng VỪA thêm vào watchlist, CHƯA từng có bill nào đồng bộ xong →
+     cột này để **TRỐNG** (không phải lỗi — chỉ là chưa có dữ liệu để
+     tra, xem mục 4 bước 2).
+   - **Mã NCC/Tên NCC** = tra từ domain `nhaphang_sku_nganhhang` (ĐÃ dùng
+     cho Forecast Post/bc-canh-bao-ton, xem `lib/supplierLookup.js`) —
+     cùng cách lấy NCC đã dùng cho 2 báo cáo đó, **lookback 730 ngày**.
+     Mã hàng chưa từng được NHẬP trong 730 ngày gần nhất → để TRỐNG.
+2. **"Chi tiết truy xuất"** — 1 dòng/(bill, Mã hàng) trong khoảng ngày
+   đang lọc ở ô "Khoảng ngày truy xuất" (**bỏ trống mặc định HÔM NAY** —
+   KHÁC quy ước "bỏ trống = không lọc, hiện mọi dữ liệu" của báo cáo
+   `directDb` thường, vì đây là dữ liệu BILL-LEVEL không giới hạn độ lớn
+   theo thời gian nếu để trống thật sự lấy TOÀN BỘ lịch sử): **STT / Ngày
+   / Mã hàng / Tên hàng / Mã ngành hàng / Tên ngành hàng / Mã NCC / Tên
+   NCC / Mã điểm / Siêu thị / Số bill / Loại giao dịch / Mã thẻ / Mã khách
+   hàng / Tên khách hàng / Số điện thoại / Loại khách hàng / Số lượng /
+   Giá trị**.
+   - **Phạm vi giao dịch**: CHỈ **bán lẻ** (`TRANS_CODE` 221/222) — theo
+     xác nhận người dùng "chỉ bán lẻ" — KHÔNG lấy bán buôn (211/212).
+   - **Điều kiện lấy dòng**: CÓ phát sinh giao dịch (bất kỳ Số lượng nào,
+     kể cả rất nhỏ) là lấy — **KHÔNG CÓ sàn giá trị/số lượng tối thiểu**
+     nào cả (theo đúng yêu cầu người dùng "ko cần tiêu chí trí và SL, cứ
+     có phát sinh giao dịch là lấy" — an toàn vì phạm vi đã được bù lại
+     bằng danh sách Mã hàng HẸP, có chủ đích ở watchlist, không phải vì
+     VIEW nguồn tự giới hạn).
+   - **"Loại giao dịch"**: `TRANS_CODE = '221'` → **"Bán lẻ"**;
+     `TRANS_CODE = '222'` → **"Trả hàng bán lẻ"**.
+   - **"Số lượng"** = `QTY` của bill đó — **ÂM** khi "Loại giao dịch" =
+     "Trả hàng bán lẻ" (222).
+   - **"Giá trị"** = `AMOUNT + SURPLUS` của bill đó (**CHƯA GỒM VAT** —
+     cùng quy ước "GiaTriDonHang" đã dùng ở báo cáo "Đơn hàng SKU giá trị
+     cao"/B2B trong lẻ, KHÁC quy ước "DoanhSo" GỒM VAT của báo cáo "Khách
+     hàng giao dịch" — chọn quy ước đơn giản hơn vì đây là báo cáo truy
+     xuất/đối chiếu bill, không phải báo cáo tài chính) — **ÂM** khi "Loại
+     giao dịch" = "Trả hàng bán lẻ" (222).
+   - **"Loại khách hàng"**: nếu dòng KHÔNG có Mã thẻ (`CardId` rỗng — bán
+     hàng không quẹt thẻ) → **"Khách vãng lai"**. Nếu CÓ Mã thẻ: tra tiếp
+     domain `the_su_dung_app` (đã dùng cho "Chân dung khách hàng") — ĐÃ
+     từng dùng App → **"Khách lẻ — App"**; CHƯA từng dùng App (hoặc không
+     tra được) → **"Khách lẻ — Thẻ"**.
+   - **Mã khách hàng/Tên khách hàng/Số điện thoại**: tra từ domain
+     `the_khach_hang` (đã dùng cho "Chân dung khách hàng") theo đúng Mã
+     thẻ của dòng đó. Không tra được (thẻ mới chưa kịp đồng bộ snapshot
+     tuần, hoặc không có Mã thẻ) → để TRỐNG (KHÔNG suy đoán/bịa tên).
+   - **An toàn SQL**: chặn tối đa **100.000 dòng/lượt** (`SAFETY_CAP`,
+     lấy 100.000 dòng MỚI NHẤT nếu vượt — hiện cảnh báo rõ trên báo cáo)
+     — tránh 1 Mã hàng cực phổ biến + dải ngày quá rộng kéo về hàng triệu
+     dòng làm tràn bộ nhớ. Thu hẹp dải ngày nếu gặp cảnh báo này.
+3. **"Top khách theo mã hàng"** — gộp dữ liệu Sheet 2 (CÙNG dải ngày đang
+   lọc) theo **(Mã hàng, Mã thẻ)**, **LOẠI** dòng không có Mã thẻ (khách
+   vãng lai — không nhận diện được để xếp "mua nhiều"): **STT / Mã hàng /
+   Tên hàng / Mã ngành hàng / Tên ngành hàng / Mã NCC / Tên NCC / Mã thẻ /
+   Mã khách hàng / Tên khách hàng / Số điện thoại / Loại khách hàng / Số
+   bill / Số lượng / Giá trị**.
+   - **Sắp xếp**: theo **Mã hàng TĂNG dần**, rồi trong ĐÚNG mỗi Mã hàng,
+     theo **Giá trị GIẢM dần** (xác nhận người dùng — "sắp xếp từ trên cao
+     xuống thấp theo doanh thu từng mã hàng").
+   - **KHÔNG cộng dồn nhiều Mã hàng cho 1 khách hàng** (xác nhận người
+     dùng rõ ràng — "không cộng dồn nhiều mã cho 1 khách hàng... nếu vậy
+     sẽ ko ra được ngành hàng, mã ncc và tên ncc") — 1 khách mua NHIỀU Mã
+     hàng trong watchlist sẽ xuất hiện ở NHIỀU dòng RIÊNG, mỗi dòng đúng
+     1 Mã hàng, KHÔNG gộp lại thành 1 dòng duy nhất.
+   - **"Số bill"** = số BILL (`SoBill`, tức `TRANS_NUM`) KHÁC NHAU của
+     đúng (Mã hàng, Mã thẻ) đó trong dải ngày — KHÔNG phải tổng số dòng.
+   - **"Số lượng"/"Giá trị"** = CỘNG DỒN đúng (Mã hàng, Mã thẻ) đó, dùng
+     ĐÚNG công thức Số lượng/Giá trị đã nêu ở Sheet 2 (gồm cả dấu ÂM của
+     dòng trả hàng, nếu có).
+
+**Báo cáo chứa dữ liệu khách hàng cá nhân** (Mã thẻ/Mã khách hàng/Tên/Số
+điện thoại ở Sheet 2, 3) — mặc định **KHÔNG ai xem được, kể cả admin**
+(giống "Chân dung khách hàng"/"Báo cáo thẻ khách hàng") — admin PHẢI tự
+cấp quyền đúng người cần qua "Hệ thống → Phân quyền" (xem mục 3 bước
+cuối). Đồng thời domain `truy_xuat_hang_hoa` được chặn HOÀN TOÀN khỏi
+"Hỏi đáp AI" (xem `PII_EXCLUDED_DOMAINS` ở `rp-server/lib/aiReportKnowledge.js`)
+— AI KHÔNG BAO GIỜ đọc được dữ liệu domain này, dù admin lỡ cấp quyền
+"Báo cáo tự do" cho domain này vì mục đích khác.
+
+### Mã hàng cần theo dõi (nhập ở etl-admin, dành cho người KHÔNG biết code)
+
+Vào etl-admin → menu "Truy xuất hàng hoá — Mã hàng theo dõi" — tải file
+mẫu, điền cột **"Mã hàng"** (bắt buộc) + **"Ghi chú"** (tuỳ chọn, vd lý do
+theo dõi mã này), tải lên. **KHÔNG cần điền Tên hàng/NCC** — hệ thống tự
+tra khi chạy báo cáo (xem mục 1). Watchlist RỖNG → CẢ 3 sheet báo cáo đều
+rỗng (job đồng bộ cũng tự bỏ qua, không quét gì, xem mục 2).
+
+**Mã hàng MỚI thêm vào danh sách KHÔNG tự có lịch sử cũ ngay** — job đồng
+bộ thường chỉ quét lại 7 ngày gần nhất mỗi lượt chạy (xem mục 2) — nếu
+cần dữ liệu LỊCH SỬ XA HƠN cho Mã hàng vừa thêm, chạy
+`node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm` (xem mục 3
+bước 6) — quét lại TOÀN BỘ lịch sử STRANS cho ĐÚNG watchlist hiện tại,
+có thể CHẬM nếu Mã hàng bán rất chạy/nhiều năm lịch sử, nên chạy ngoài
+giờ cao điểm.
+
+## 2. Nguồn dữ liệu
+
+**VIEW MỚI** — xem SQL đầy đủ ở "deploy/VIEW DSMART16 (trung tâm)/Thiết
+lập VIEW Truy xuất hàng hoá - Chi tiết bán lẻ (Script A+B, DSMART16 +
+DSMART16_EOM).sql" — tạo `dbo.V_HCRC_TRUYXUAT_HANGHOA` trên CẢ 2 CSDL
+(Script A = `DSMART16` Live, Script B = `DSMART16_EOM` Lịch sử, UNION ALL
+động qua mọi bảng `STRANS_YYYYMM`/`STRANS_EOM`, mirror đúng cấu trúc VIEW
+"Đơn hàng SKU giá trị cao"). Gộp theo `(STK_ID, SKU_ID, TRAN_DATE,
+TRANS_NUM, CARD_ID)` — 1 dòng/(bill, Mã hàng, siêu thị) — lọc
+`STATUS <> 'D'` và `TRANS_CODE IN ('221','222')`, JOIN `SKU_DEF` (lấy
+`SKU_CODE`/`FULL_NAME_U`/`DEPT_ID`) + `LEFT JOIN DEPTLIST` (lấy
+`DEPT_NAME_U`).
+
+**`EntityCode` (= `MaThucThe`)** = `RTRIM(STK_ID) + '_' + RTRIM(SKU_ID) +
+'_' + ngày + '_' + TRANS_NUM + '_' + RTRIM(CARD_ID)` — **PHẢI `RTRIM()`
+cả STK_ID/SKU_ID/CARD_ID TRƯỚC KHI nối chuỗi** (STRANS lưu các cột này
+dạng CHAR cố định độ dài, đệm khoảng trắng bên phải) — cùng lớp lỗi đã
+gặp thật ở Top 200 Sale (bản 12.96) nếu bỏ sót bước này; VIEW này đã làm
+đúng ngay từ đầu, không cần sửa gì thêm.
+
+**Domain đồng bộ**: `truy_xuat_hang_hoa` (MỚI, custom connector — xem
+`etl/sources/truyXuatHangHoa.js`). Vì `EntityCode` đã DUY NHẤT theo
+(STK_ID, SKU_ID, ngày, TRANS_NUM, CardId) VÀ cả 2 job (Live + Lịch sử)
+dùng CHUNG 1 `SourceSystem` (`'truyXuatHangHoa'`) → UNIQUE constraint của
+`dwh.ReportFacts` (`SourceSystem, Domain, EntityCode, EventDate`) tự đảm
+bảo **1 bill-line chỉ có ĐÚNG 1 dòng**, KHÔNG cần khử trùng theo
+`SyncedAt` như domain `doanhthu_sku_nganhhang` (domain đó tổng hợp theo
+ngày, không có khoá bill-level).
+
+**Kiến trúc đồng bộ CÓ CHỦ ĐÍCH KHÁC mọi domain khác** — KHÔNG đồng bộ
+TOÀN BỘ danh mục SKU liên tục (sẽ là MỌI giao dịch bán lẻ TOÀN HỆ THỐNG,
+không giới hạn, quá lớn) — connector đọc `etl.TruyXuatHangHoaTargets`
+(watchlist, MỚI — xem schema ở `etl-db/schema.sql`) TƯƠI MỚI mỗi lượt
+chạy, lọc `WHERE SKU_ID IN (...)` ĐỘNG theo đúng danh sách admin đang
+khai. Mỗi lượt quét lại `effectiveSince = since - 7 ngày` (MERGE idempotent,
+AN TOÀN chạy lại) thay vì theo dõi watermark chính xác tới giây — đơn
+giản hơn hẳn cơ chế 2 chế độ catch-up/live đã làm cho đồng bộ điểm khách
+hàng (bản 14.16, báo cáo này KHÔNG cần độ chính xác tới giây như đối
+soát điểm với đối tác ngoài). **`KeepHistory = 1` BẮT BUỘC** (xem comment
+đầy đủ ở `etl/scripts/seedTruyXuatHangHoaSync.js`) — nếu để `0`, cơ chế
+xoá-dòng-cũ-không-khớp-batch (`etl/lib/upsert.js`) sẽ XOÁ MẤT mọi bill cũ
+hơn cửa sổ 7 ngày mỗi lần chạy, vì job này KHÔNG BAO GIỜ quét lại TOÀN BỘ
+lịch sử trong 1 lượt chạy thường.
+
+2 job: **"Truy xuất hàng hoá - Live (DSMART16)"** (15 phút/lần) và
+**"Truy xuất hàng hoá - Lịch sử (DSMART16_EOM)"** (1 lần/đêm, 03:00) —
+cùng dùng connector `truyXuatHangHoa`, chỉ khác `DataSourceId` ("DSMART16
+- Live"/"DSMART16 - Lịch sử", TÁI SỬ DỤNG nguồn dữ liệu đã có sẵn trong
+etl-admin, không tạo tài khoản SQL riêng).
+
+- **Mã/Tên NCC**: domain `nhaphang_sku_nganhhang` (đã dùng cho Forecast
+  Post/`bc-canh-bao-ton.md`) qua `lib/supplierLookup.js:fetchSupplierInfoByMaHang()`.
+- **Khách hàng (Mã KH/Tên/SĐT)**: domain `the_khach_hang` qua
+  `lib/customerLookup.js:loadCustomerInfoByCardIds()`.
+- **Đã dùng App chưa**: domain `the_su_dung_app` (Loyalty_SYNC) qua
+  `lib/customerProfileCore.js:loadAppUsageFlagByCardIds()`.
+- **Siêu thị**: `etl.DiemStkMapping` qua `lib/diemStkMapping.js:buildStkIdLookup()`.
+
+Code: `rp-server/lib/truyXuatHangHoaRunner.js` (toàn bộ logic 3 sheet),
+`rp-server/lib/truyXuatHangHoaTargets.js` (tra watchlist, cache 60s),
+`rp-server/scripts/seedTruyXuatHangHoaReport.js` (đăng ký báo cáo),
+`etl/sources/truyXuatHangHoa.js` (connector), `etl/lib/truyXuatHangHoaTargetsImport.js`
+(import/export file mẫu), `etl/routes/admin/truyXuatHangHoaTargets.js` +
+`etl-admin/src/pages/TruyXuatHangHoaTargetsPage.jsx` (trang quản lý
+watchlist).
+
+## 3. Các bước triển khai (ĐÚNG THỨ TỰ)
+
+**CÓ đổi schema CSDL** — thêm bảng `etl.TruyXuatHangHoaTargets` (CSDL
+`HCRC_ETL`) VÀ thêm giá trị `'truyXuatHangHoa'` vào CHECK constraint
+`CK_ReportCatalog_SourceType` (CSDL `HCRC_RP`) — BẮT BUỘC chạy CẢ 2 file
+schema TRƯỚC khi chạy script seed ở bước 4/5.
+
+1. `git pull origin main`.
+2. Chạy `etl-db/schema.sql` trên CSDL `HCRC_ETL` (an toàn chạy lại nhiều
+   lần — chỉ tạo bảng còn thiếu).
+3. Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` (an toàn chạy lại nhiều
+   lần — chỉ thêm giá trị còn thiếu vào CHECK constraint).
+4. Chạy "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Truy xuất hàng
+   hoá - Chi tiết bán lẻ (Script A+B, DSMART16 + DSMART16_EOM).sql" — cả
+   Script A (trên `DSMART16`) VÀ Script B (trên `DSMART16_EOM`).
+5. `cd etl && node scripts/seedTruyXuatHangHoaSync.js` — tạo 2 job đồng
+   bộ (Live + Lịch sử).
+6. `cd rp-server && node scripts/seedTruyXuatHangHoaReport.js` — tạo báo
+   cáo `bc-truy-xuat-hang-hoa` vào menu "Báo cáo MKT" (đổi menu: truyền
+   tham số, vd `node scripts/seedTruyXuatHangHoaReport.js reports-adhoc`).
+7. `pm2 restart hcrc-etl hcrc-rp-server`.
+8. Build lại `etl-admin` (`npm run build`) rồi deploy — trang MỚI "Truy
+   xuất hàng hoá — Mã hàng theo dõi".
+9. Vào etl-admin → "Vai trò" → gán quyền `truy-xuat-hang-hoa-targets` cho
+   vai trò admin/IT phụ trách nhập watchlist (menu code MỚI, PHẢI gán thủ
+   công — trang sẽ KHÔNG hiện checkbox phân quyền nếu bỏ qua bước này,
+   đúng lỗi đã gặp ở `push-sale-campaigns`/`forecast-post-campaigns`
+   trước đây).
+10. Vào etl-admin → "Truy xuất hàng hoá — Mã hàng theo dõi" → tải lên
+    danh sách Mã hàng cần theo dõi (xem mục 1) — BẮT BUỘC, báo cáo rỗng
+    nếu bỏ qua bước này.
+11. Vào rp-user → Hệ thống → Phân quyền, gán quyền xem báo cáo
+    `bc-truy-xuat-hang-hoa` cho đúng vai trò cần dùng (phòng MKT) — mặc
+    định KHÔNG ai xem được, kể cả admin.
+12. Chờ job "Truy xuất hàng hoá - Live (DSMART16)" chạy (tối đa 15 phút)
+    hoặc chạy thử ngay qua etl-admin → Đồng bộ → "Chạy thử" — nếu CẦN dữ
+    liệu lịch sử XA HƠN 7 ngày cho watchlist vừa nhập, chạy thêm
+    `node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm`.
+
+## 4. Cách kiểm tra sau khi triển khai
+
+1. Mở báo cáo, sheet "Mã hàng theo dõi" — xác nhận hiện ĐÚNG số dòng =
+   số Mã hàng đã tải lên ở bước 10.
+2. Ngay sau bước 12 (job Live vừa chạy xong) — mở lại sheet "Mã hàng theo
+   dõi": Mã hàng CÓ bán trong 15 phút qua phải hiện ĐÚNG Tên hàng (tra
+   được từ bill mới đồng bộ) — Mã hàng CHƯA từng bán sẽ vẫn để trống Tên
+   hàng (không phải lỗi, xem mục 1).
+3. Sheet "Chi tiết truy xuất", để trống "Khoảng ngày truy xuất" — xác
+   nhận tiêu đề/periodLabel hiện đúng "Dữ liệu ngày <hôm nay>", và mỗi
+   dòng có đủ Siêu thị/Loại giao dịch/Loại khách hàng hợp lý (không rỗng
+   bất thường).
+4. Lấy 1 bill THẬT trong DSMART (tra trực tiếp `STRANS`/`STRANS_EOM` theo
+   đúng `TRANS_NUM` + Mã hàng trong watchlist) — đối chiếu đúng Số
+   lượng/Giá trị hiện trong báo cáo (nhớ: Giá trị CHƯA gồm VAT).
+5. Lấy 1 khách hàng CÓ Thẻ, đã dùng App — xác nhận "Loại khách hàng" hiện
+   "Khách lẻ — App" (không phải "Khách lẻ — Thẻ"/"Khách vãng lai").
+6. Sheet "Top khách theo mã hàng" — lấy 1 khách mua từ 2 Mã hàng trong
+   watchlist trở lên — xác nhận khách đó xuất hiện ở NHIỀU dòng RIÊNG
+   (mỗi dòng đúng 1 Mã hàng), KHÔNG gộp Giá trị của 2 Mã hàng vào 1 dòng.
+   Trong ĐÚNG 1 Mã hàng, xác nhận các dòng xếp Giá trị GIẢM DẦN.
+7. Thử để trống watchlist (xoá hết ở etl-admin) — xác nhận CẢ 3 sheet báo
+   cáo đều ra "Không có dữ liệu", không lỗi gì.

@@ -33,6 +33,7 @@ const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
 const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
 const { FORECAST_POST_SHEET_OPTIONS, listForecastPostCampaignsForFilter } = require('../lib/forecastPostRunner');
 const { TOP200_SALE_SHEET_OPTIONS } = require('../lib/top200SaleRunner');
+const { TRUY_XUAT_HANG_HOA_SHEET_OPTIONS } = require('../lib/truyXuatHangHoaRunner');
 const { listCustomerProfileSheetOptions, buildSoSanhTheAppChartImages } = require('../lib/customerProfileRunner');
 const { DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS } = require('../lib/doanhThuMtdKeHoachRunner');
 
@@ -61,7 +62,11 @@ const MULTI_SHEET_SOURCE_TYPES = {
   // hàng B2B trong bán lẻ" bên cạnh sheet "Theo dõi doanh thu" đã có, xem
   // lib/doanhThuMtdKeHoachRunner.js) — mirror ĐÚNG mẫu tĩnh forecastPost/
   // top200Sale ở trên (danh sách sheet CỐ ĐỊNH, không cần hàm động).
-  doanhThuMtdKeHoach: { getSheetOptions: async () => DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS, fileNamePrefix: 'Doanh-Thu-MTD-Ke-Hoach' }
+  doanhThuMtdKeHoach: { getSheetOptions: async () => DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS, fileNamePrefix: 'Doanh-Thu-MTD-Ke-Hoach' },
+  // truyXuatHangHoa (theo yêu cầu người dùng 17/12/2026 — "Báo cáo truy
+  // xuất hàng hoá", xem lib/truyXuatHangHoaRunner.js) — mirror ĐÚNG mẫu
+  // tĩnh forecastPost/top200Sale ở trên.
+  truyXuatHangHoa: { getSheetOptions: async () => TRUY_XUAT_HANG_HOA_SHEET_OPTIONS, fileNamePrefix: 'Truy-Xuat-Hang-Hoa' }
 };
 const { exportPdf, mergePdfBuffers } = require('../lib/exportPdf');
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');

@@ -33,6 +33,7 @@ const { runVoucherThuHoiReport } = require('./voucherThuHoiRunner');
 const { runPushSaleReport } = require('./pushSaleRunner');
 const { runForecastPostReport } = require('./forecastPostRunner');
 const { runTop200SaleReport } = require('./top200SaleRunner');
+const { runTruyXuatHangHoaReport } = require('./truyXuatHangHoaRunner');
 const { runCustomerProfileReport } = require('./customerProfileRunner');
 const { runKeHoachNhapHangReport } = require('./kehoachNhapHangRunner');
 const { runTheKhachHangReport } = require('./theKhachHangRunner');
@@ -291,6 +292,13 @@ async function runDefinition(definition, filterValues, pagination) {
   // — xem lib/top200SaleRunner.js.
   if (definition.sourceType === 'top200Sale') {
     return runTop200SaleReport(definition, filterValues, pagination);
+  }
+  // 'truyXuatHangHoa' (theo yêu cầu người dùng 17/12/2026 — "Báo cáo truy
+  // xuất hàng hoá", menu "Báo cáo MKT") — 3 sheet chọn qua bộ lọc nội bộ
+  // `sheet` ('maHang'/'chiTiet'/'topKhach') — xem
+  // lib/truyXuatHangHoaRunner.js.
+  if (definition.sourceType === 'truyXuatHangHoa') {
+    return runTruyXuatHangHoaReport(definition, filterValues, pagination);
   }
   // 'khachHangChanDung' (bản 12.8, theo yêu cầu người dùng — "Báo cáo
   // chân dung khách hàng", menu "Báo cáo MKT") — 3 LOẠI sheet chọn qua bộ

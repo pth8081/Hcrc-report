@@ -47,7 +47,7 @@ const DOMAIN_DOCS = {
   khuyenmai_sku_diem: ['bc-push-sale.md', 'bc-thay-doi-gia-ban-km.md'],
   nhaphang_chinhanh: ['bc-ke-hoach-nhap-hang.md'],
   nhaphang_nganhhang: ['báo cáo doanh thu-nhập hàng theo ngành hàng.md'],
-  nhaphang_sku_nganhhang: ['bc-ke-hoach-nhap-hang.md', 'bc-nhap-hang-sku-nganhhang.md', 'bc-forecast-post.md'],
+  nhaphang_sku_nganhhang: ['bc-ke-hoach-nhap-hang.md', 'bc-nhap-hang-sku-nganhhang.md', 'bc-forecast-post.md', 'bc-truy-xuat-hang-hoa.md'],
   pmh_full_barcode: ['bc-pmh-full-barcode.md'],
   pmh_gianhap_km: ['bc-pmh-gianhap.md'],
   pmh_gianhap_thuong: ['bc-pmh-gianhap.md'],
@@ -55,7 +55,13 @@ const DOMAIN_DOCS = {
   thaydoigia_bankhuyenmai: ['bc-push-sale.md', 'bc-thay-doi-gia-ban-km.md'],
   thaydoigia_tuthoidiem: ['bc-thay-doi-gia.md'],
   tonkho_chitiet_sku: ['bc-brg-weekly-post.md'],
-  tonkho_sku: ['bc-ton-kho-chi-tiet.md', 'bc-canh-bao-ton.md', 'bc-core-ton-kho-0.md', 'bc-ton-kho-nguong.md', 'bc-top-200-sale.md', 'bc-forecast-post.md']
+  tonkho_sku: ['bc-ton-kho-chi-tiet.md', 'bc-canh-bao-ton.md', 'bc-core-ton-kho-0.md', 'bc-ton-kho-nguong.md', 'bc-top-200-sale.md', 'bc-forecast-post.md'],
+  // truy_xuat_hang_hoa — NẰM TRONG PII_EXCLUDED_DOMAINS ở dưới (có CardId/
+  // Tên/SĐT khách hàng) nên Hỏi đáp AI KHÔNG BAO GIỜ truy vấn được domain
+  // này trực tiếp — entry này CHỈ để đủ quy định CLAUDE.md "mọi domain mới
+  // có file bc-*.md PHẢI thêm vào DOMAIN_DOCS", không có tác dụng thật vì
+  // assertDomainAllowed() chặn ở tầng thực thi tool TRƯỚC KHI đọc tới đây.
+  truy_xuat_hang_hoa: ['bc-truy-xuat-hang-hoa.md']
 };
 
 // PII_EXCLUDED_DOMAINS — domain có dữ liệu KHÁCH HÀNG CÁ NHÂN (tên/SĐT/mã
@@ -87,7 +93,12 @@ const PII_EXCLUDED_DOMAINS = new Set([
   'the_khach_hang_so_du_diem',
   'the_su_dung_app',
   'voucher_thu_hoi',
-  'banbuon_chitiet'
+  'banbuon_chitiet',
+  // truy_xuat_hang_hoa (báo cáo "Báo cáo truy xuất hàng hoá", theo yêu
+  // cầu người dùng 17/12/2026) — bill-level, mang CardId/CustId/Tên/SĐT
+  // khách hàng — CHẶN NGAY theo đúng quy định CLAUDE.md "Mọi domain mới có
+  // dữ liệu khách hàng cá nhân PHẢI thêm ngay vào PII_EXCLUDED_DOMAINS".
+  'truy_xuat_hang_hoa'
 ]);
 
 // MAX_KNOWLEDGE_CHARS — mỗi file tài liệu `.md` có thể dài (nhiều phần kỹ

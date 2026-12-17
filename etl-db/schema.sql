@@ -712,6 +712,36 @@ BEGIN
 END
 GO
 
+-- etl.TruyXuatHangHoaTargets (bản mới, theo yêu cầu người dùng — báo cáo
+-- "Truy xuất hàng hoá", phòng MKT) — danh sách MÃ HÀNG MKT đang theo dõi
+-- (upload qua file mẫu ở etl-admin), dùng làm "watchlist" lọc cho job ETL
+-- Type='custom' quét chi tiết từng bill bán lẻ của ĐÚNG các mã hàng này
+-- (xem etl/sources/truyXuatHangHoa.js) — KHÔNG đồng bộ liên tục cho TOÀN
+-- BỘ danh mục (sẽ phình khổng lồ — mọi bill lẻ toàn hệ thống, vĩnh viễn),
+-- CHỈ quét đúng phạm vi mã hàng admin đã khai ở bảng này.
+--
+-- KHÔNG lưu TenHang/MaNCC/TenNCC ở đây (tránh 2 nguồn sự thật lệch nhau) —
+-- báo cáo tự tra LIVE lúc hiển thị: Tên hàng/Ngành hàng từ chính domain dữ
+-- liệu đã đồng bộ (SKU_DEF/DEPTLIST đã JOIN sẵn trong VIEW nguồn), Mã NCC/
+-- Tên NCC qua `fetchSupplierInfoByMaHang()` (lib/supplierLookup.js, CÙNG
+-- cơ chế Forecast Post đang dùng).
+--
+-- Thêm 1 mã hàng MỚI vào bảng này KHÔNG tự có ngay lịch sử cũ — PHẢI chạy
+-- `node scripts/resyncTruyXuatHangHoaWatermark.js --confirm` 1 lần (xem
+-- "bc-truy-xuat-hang-hoa.md" mục 3) để quét bù lịch sử của ĐÚNG mã đó.
+IF OBJECT_ID('etl.TruyXuatHangHoaTargets', 'U') IS NULL
+BEGIN
+    CREATE TABLE etl.TruyXuatHangHoaTargets (
+        Id          INT           NOT NULL IDENTITY(1,1) PRIMARY KEY,
+        MaHang      NVARCHAR(50)  NOT NULL,
+        GhiChu      NVARCHAR(500) NULL,
+        ImportedAt  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        ImportedBy  NVARCHAR(50)  NULL,
+        CONSTRAINT UX_TruyXuatHangHoaTargets_MaHang UNIQUE (MaHang)
+    );
+END
+GO
+
 -- Ngưỡng cảnh báo tồn kho do admin tự khai/upload (bản 8.68, theo yêu cầu
 -- người dùng) — dùng cho báo cáo "Cảnh báo hàng tồn"
 -- (SourceType='stockAlert', xem rp-server/lib/stockAlertRunner.js). KHÁC

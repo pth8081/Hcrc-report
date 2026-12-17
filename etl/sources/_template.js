@@ -24,6 +24,18 @@
 // Nguồn chưa có cột UpdatedAt đáng tin cậy? Vẫn viết connector được — extract()
 // có thể so khớp khoá chính thay vì lọc theo thời gian — nhưng cần bàn trước vì
 // ảnh hưởng tải lên máy chủ nguồn mỗi lượt chạy.
+//
+// TÁI DÙNG 1 "Nguồn dữ liệu" đã cấu hình sẵn qua etl-admin (vd "DSMART16 -
+// Live") thay vì xin 1 tài khoản .env riêng (bản mới, xem connector
+// sources/truyXuatHangHoa.js) — bỏ hẳn dòng `envPrefix` ở dưới (đừng khai
+// gì cả). jobs/runSync.js tự nhận ra thiếu envPrefix và dùng
+// `getConnection(job.DataSourceId)` (CÙNG cơ chế Type="table"/"push") thay
+// vì `getPool(envPrefix)` — job VẪN CẦN 1 `DataSourceId` hợp lệ (cột NOT
+// NULL ở etl.SyncJobs), chỉ KHÔNG dùng `envPrefix` nữa. Giao diện etl-admin
+// (trang "Đồng bộ", tab "Tuỳ biến") HIỆN CHƯA có ô chọn "Nguồn dữ liệu" cho
+// Type="custom" (chỉ có ở tab "Theo bảng") — tạo job kiểu này PHẢI qua
+// script seed (INSERT thẳng `etl.SyncJobs` kèm đúng DataSourceId, xem
+// scripts/seedTruyXuatHangHoaSync.js), chưa tạo được qua giao diện.
 const { sql } = require('../db');
 
 module.exports = {
