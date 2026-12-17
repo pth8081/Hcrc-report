@@ -57,6 +57,29 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.9 — Forecast Post: bỏ fallback ×1.5-trung-bình-mã-khác cho "nền" đặt hàng
+
+**Theo yêu cầu người dùng (17/12/2026)**, phát hiện lúc kiểm tra mã hàng
+"Bưởi da xanh" chưa có lịch sử bán nhưng "Số lượng dự kiến phải đặt hàng"
+lại ra số lớn (4,091) — nguyên văn: *"mình không cần phải lấy theo kiểu
+là nếu nó không có thì thôi. Đừng lấy theo kiểu như vậy. Cái này do công
+thức của bên nghiệp vụ đưa vào, nếu họ không đưa vào thì thôi."*
+`resolveOrderBaseline()` (`rp-server/lib/forecastPostCore.js`) trước đó
+(bản 14.x, theo yêu cầu 14/12/2026) khi 1 mã hàng CHƯA CÓ lịch sử bán
+("Tổng 15 ngày cao nhất" = `null`) sẽ TỰ Ý lấy trung bình "Tổng 15 ngày
+cao nhất" của CÁC MÃ HÀNG KHÁC trong cùng lượt chạy, nhân ×1.5, làm nền
+tạm — BỎ HẲN cơ chế này. Từ bản này, mã hàng chưa có lịch sử bán thì
+"nền" = `null` thẳng, "Số lượng dự kiến phải đặt hàng" hiện "—", KHÔNG
+còn suy ra số từ mã hàng khác. Cập nhật `bc-forecast-post.md` (mục 1.2 +
+phần kỹ thuật) khớp đúng logic mới. Review độc lập — 1 lỗi thật (tài
+liệu `bc-forecast-post.md` vẫn mô tả cơ chế ×1.5 cũ, dễ gây hiểu nhầm khi
+đối chiếu công thức) + 1 nit (comment "PHA 2" mồ côi sau khi bỏ "PHA 1"),
+cả 2 đã sửa.
+
+**Không đổi schema CSDL** — chỉ sửa code `rp-server/lib/forecastPostCore.js`
++ `rp-server/lib/forecastPostRunner.js`. `git pull` + `pm2 restart
+hcrc-rp-server` là đủ.
+
 ## 14.8 — Sửa lỗi thật: thiếu ReportId trong MULTI_SHEET_EXPORT_REPORT_IDS
 
 **Theo phát hiện người dùng (17/12/2026)** — bản 14.6 thêm sheet "Mã hàng

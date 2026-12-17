@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.9 — Forecast Post: bỏ fallback ×1.5-trung-bình-mã-khác cho "nền" đặt hàng
+
+**Bối cảnh**: xem VERSION.md mục 14.9. **KHÔNG đổi schema CSDL** — chỉ
+sửa code `rp-server/lib/forecastPostCore.js` + `rp-server/lib/forecastPostRunner.js`
++ tài liệu `bc-forecast-post.md`.
+
+**Các bước triển khai (CHỈ cần up code)**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Cách kiểm tra**: mở báo cáo Forecast Post, chọn 1 chiến dịch có mã hàng
+CHƯA từng bán (vd hàng mới/hàng mùa vụ) — cột "Số lượng dự kiến phải đặt
+hàng trước ngày khuyến mại" phải hiện **"—"** (không còn ra số lớn suy từ
+mã hàng khác như trước).
+
 ## 14.8 — Sửa lỗi thật: thiếu ReportId trong MULTI_SHEET_EXPORT_REPORT_IDS
 
 **Bối cảnh**: xem VERSION.md mục 14.8. **KHÔNG đổi schema CSDL** — chỉ
