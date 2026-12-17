@@ -190,14 +190,12 @@ hiểu nhầm số liệu ứng với ngày nào:
     kho ngày TODAY", nếu ra số ÂM thì hiện `0` (tồn kho hiện tại đã đủ,
     không cần đặt thêm).
   - **Trường hợp đặc biệt — mã hàng CHƯA CÓ lịch sử bán** (hàng mới, "Tổng
-    15 ngày cao nhất" = "—"): không thể dùng "—" trực tiếp, nên hệ thống
-    tạm dùng **trung bình "Tổng 15 ngày cao nhất" của CÁC MÃ HÀNG KHÁC đã
-    có lịch sử, trong CÙNG lượt chạy báo cáo này**, rồi NHÂN lên **×1.5**
-    làm mức nền tạm thời (giả định hàng mới có thể bán tốt hơn mức trung
-    bình chung của đợt KM, tránh báo cáo luôn gợi ý "0, không cần đặt" cho
-    hàng hoàn toàn mới — vô lý nếu tồn kho đang trống sạch). Nếu CẢ SHEET
-    không có mã hàng nào từng bán (toàn bộ đều là hàng mới, rất hiếm) →
-    không có gì để lấy trung bình, cột này hiện "—".
+    15 ngày cao nhất" = "—"): cột này hiện **"—"** (ĐỔI LẠI 17/12/2026,
+    theo yêu cầu người dùng — BỎ HẲN cơ chế trước đó tạm lấy trung bình
+    "Tổng 15 ngày cao nhất" của các mã hàng KHÁC rồi nhân ×1.5 làm nền
+    tạm). Lý do: công thức là do bên nghiệp vụ quy định, nếu bên nghiệp
+    vụ chưa có cơ sở để ước tính cho mã hàng mới thì hệ thống KHÔNG tự ý
+    suy ra số từ các mã hàng khác — để trống, chờ nghiệp vụ tự xem xét.
   - "Tồn kho ngày TODAY" = "—" (chưa có dữ liệu tồn kho) → cột này cũng
     hiện "—" (chưa đủ dữ liệu để tính, KHÔNG coi như tồn kho = 0).
 
@@ -288,7 +286,9 @@ sửa code hoặc điều tra lỗi số liệu:
   "Ma hang", cộng dồn qua mọi Mã Điểm khớp `isInScope(maDiem)` thay vì 1
   Mã Điểm/ALL cụ thể như `sumStockForPricingRow()`),
   `computeSanLuongBanDenNgayKM()` (Sản lượng bán đến ngày KM, KHÔNG đổi),
-  `resolveOrderBaseline()` (nền ×1.5, KHÔNG đổi) + `computeSoLuongDuKienDatHang()`
+  `resolveOrderBaseline()` (nền — ĐỔI 17/12/2026: bỏ hẳn fallback ×1.5
+  trung bình các mã hàng khác, mã chưa có lịch sử bán nay trả `null`
+  thẳng, không suy ra số) + `computeSoLuongDuKienDatHang()`
   (ĐỔI CÔNG THỨC bản 14.1 — nay chỉ nhận `(nen, tonKhoToday)`, KHÔNG còn
   nhận `sanLuongBanDenNgayKM`, xem công thức TH1/TH2 ở mục 1.2). "Ngày
   khuyến mại" đọc từ `dwh.ForecastPostCampaigns.StartDate`.

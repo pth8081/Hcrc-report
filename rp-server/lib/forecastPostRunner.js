@@ -398,7 +398,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     return { p, names, supplier, avg, avgCaoNhat, tonKhoToday };
   });
 
-  // PHA 2 — ghép đủ dữ liệu từng dòng + tính 3 cột cuối.
+  // Ghép đủ dữ liệu từng dòng + tính 3 cột cuối.
   const columns = pricingColumns(buildStockColumnLabels(baseDate, campaign.startDate));
   const rows = enriched.map(({ p, names, supplier, avg, avgCaoNhat, tonKhoToday }) => {
     const hasHistory = avgCaoNhat.qty !== null && avgCaoNhat.qty !== undefined;
