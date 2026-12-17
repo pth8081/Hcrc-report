@@ -142,6 +142,15 @@ async function fetchLatestSkuCatalogInfo(pool, maHangList) {
 // fetchBillLevelRows(pool, maHangList, from, to) -> mảng dòng THÔ (chưa
 // JOIN gì) — KHOÁ an toàn: TOP (SAFETY_CAP), lọc ĐÚNG watchlist + dải
 // ngày, ORDER BY EventDate DESC, Id DESC (mirror customerProfileCore.js).
+//
+// watchlist > SKU_BATCH_SIZE (200) -> chia nhiều lô, MỖI lô tự `TOP
+// (@cap)` RIÊNG (giới hạn của IN (...) — không gộp hàng nghìn tham số vào
+// 1 câu lệnh) — SAFETY_CAP vì vậy KHÔNG tự động là giới hạn TOÀN CỤC nếu
+// dừng ở đây (vd 3 lô x 100.000 dòng = 300.000 dòng, trong khi
+// `etl/lib/truyXuatHangHoaTargetsImport.js:MAX_IMPORT_ROWS=2000` CHO PHÉP
+// watchlist tới 2000 mã hàng, tức tới 10 lô) — BẮT BUỘC sắp xếp lại CẢ
+// TẬP đã gộp rồi cắt đúng SAFETY_CAP ở ĐÂY, không chỉ dựa vào TOP của
+// từng lô, để lời cam kết "SAFETY_CAP" là giới hạn cứng, đúng thật.
 async function fetchBillLevelRows(pool, maHangList, from, to) {
   const clean = [...new Set(maHangList.map(v => String(v || '').trim()).filter(Boolean))];
   if (!clean.length) return [];
@@ -163,7 +172,27 @@ async function fetchBillLevelRows(pool, maHangList, from, to) {
     `);
     out.push(...result.recordset);
   }
-  return out;
+  if (out.length <= SAFETY_CAP) return out;
+  out.sort((a, b) => (b.EventDate - a.EventDate) || (b.Id - a.Id));
+  return out.slice(0, SAFETY_CAP);
+}
+
+// buildKhoStkIdSet(diemMapping) -> Set<STK_ID> của MỌI mã Điểm LoaiChuoi
+// = 'KHO' — mirror ĐÚNG lib/top200SaleRunner.js:buildActiveStores() +
+// lib/forecastPostCore.js:matchesChainTypeScope() (theo CLAUDE.md: "Mọi
+// báo cáo (TRỪ Báo cáo tổng hợp doanh thu siêu thị HCRC/LĐTĐ) PHẢI LOẠI
+// TRỪ Kho — chỉ tính Mart/Minimart"). Loại VÔ ĐIỀU KIỆN, độc lập với mọi
+// lớp lọc khác của báo cáo này — Kho không phải điểm bán lẻ thật, dù về
+// lý thuyết Kho khó phát sinh TRANS_CODE 221/222 (bán lẻ), vẫn lọc phòng
+// thủ ở tầng ứng dụng thay vì tin tưởng ngầm vào dữ liệu nguồn.
+function buildKhoStkIdSet(diemMapping) {
+  const khoStkIds = new Set();
+  for (const [, info] of diemMapping) {
+    if ((info.loaiChuoi || '').toUpperCase() === 'KHO') {
+      for (const stk of info.maStkMoi) khoStkIds.add(stk);
+    }
+  }
+  return khoStkIds;
 }
 
 // enrichBillRows(rawRows, context) -> mảng object đã JOIN đủ Siêu thị/
@@ -213,15 +242,22 @@ function enrichBillRows(rawRows, { stkIdLookup, supplierMap, customerMap, appUsa
 // hàng) vì chúng chỉ được gọi ĐÚNG 1 LẦN bên trong key ngoài này.
 async function loadSharedEnrichedRows(pool, requestCache, maHangList, from, to) {
   return withRequestCache(requestCache, `enriched:${from}:${to}`, async () => {
-    const rawRows = await fetchBillLevelRows(pool, maHangList, from, to);
+    const allRawRows = await fetchBillLevelRows(pool, maHangList, from, to);
+    // Loại Kho VÔ ĐIỀU KIỆN (xem buildKhoStkIdSet() — CLAUDE.md "Mọi báo
+    // cáo TRỪ Báo cáo tổng hợp doanh thu siêu thị PHẢI LOẠI TRỪ Kho") —
+    // lọc NGAY ở bill-level, TRƯỚC khi tính uniqueSkus/uniqueCardIds, để
+    // không tốn lookup NCC/khách hàng cho các dòng sẽ bị bỏ.
+    const diemMapping = await loadDiemStkMapping();
+    const khoStkIds = buildKhoStkIdSet(diemMapping);
+    const rawRows = allRawRows.filter(r => !khoStkIds.has(String(r.StkId || '').trim()));
+
     const uniqueSkus = [...new Set(rawRows.map(r => String(r.MaHangHienThi || '').trim()).filter(Boolean))];
     const uniqueCardIds = [...new Set(rawRows.map(r => {
       const dims = r.Dimensions ? JSON.parse(r.Dimensions) : {};
       return dims.CardId ? String(dims.CardId).trim() : null;
     }).filter(Boolean))];
 
-    const [diemMapping, supplierMap, customerMap, appUsageMap] = await Promise.all([
-      loadDiemStkMapping(),
+    const [supplierMap, customerMap, appUsageMap] = await Promise.all([
       fetchSupplierInfoByMaHang(pool, uniqueSkus),
       loadCustomerInfoByCardIds(pool, uniqueCardIds),
       loadAppUsageFlagByCardIds(pool, uniqueCardIds)

@@ -41,6 +41,11 @@ nào.
    Giá trị**.
    - **Phạm vi giao dịch**: CHỈ **bán lẻ** (`TRANS_CODE` 221/222) — theo
      xác nhận người dùng "chỉ bán lẻ" — KHÔNG lấy bán buôn (211/212).
+   - **LOẠI TRỪ Kho**: theo đúng quy định CLAUDE.md ("Mọi báo cáo TRỪ Báo
+     cáo tổng hợp doanh thu siêu thị PHẢI LOẠI TRỪ Kho") — bất kỳ dòng nào
+     có `STK_ID` thuộc 1 mã Điểm `etl.DiemStkMapping.LoaiChuoi = 'KHO'`
+     đều bị loại khỏi CẢ Sheet 2 lẫn Sheet 3 (lọc VÔ ĐIỀU KIỆN ở tầng
+     ứng dụng, không phụ thuộc giả định "Kho không phát sinh bán lẻ").
    - **Điều kiện lấy dòng**: CÓ phát sinh giao dịch (bất kỳ Số lượng nào,
      kể cả rất nhỏ) là lấy — **KHÔNG CÓ sàn giá trị/số lượng tối thiểu**
      nào cả (theo đúng yêu cầu người dùng "ko cần tiêu chí trí và SL, cứ
@@ -243,3 +248,8 @@ schema TRƯỚC khi chạy script seed ở bước 4/5.
    Trong ĐÚNG 1 Mã hàng, xác nhận các dòng xếp Giá trị GIẢM DẦN.
 7. Thử để trống watchlist (xoá hết ở etl-admin) — xác nhận CẢ 3 sheet báo
    cáo đều ra "Không có dữ liệu", không lỗi gì.
+8. Thêm vào watchlist 1 Mã hàng CÓ bán ở Kho (nếu DSMART có — tra
+   `etl.DiemStkMapping` lấy 1 `MaStkMoi` thuộc `LoaiChuoi = 'KHO'`, rồi
+   kiểm tra trực tiếp `STRANS`/`STRANS_EOM` xem STK_ID đó có dòng
+   `TRANS_CODE IN ('221','222')` nào không) — nếu có, xác nhận dòng đó
+   KHÔNG xuất hiện ở sheet "Chi tiết truy xuất"/"Top khách theo mã hàng".

@@ -14,6 +14,41 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.17 — Báo cáo mới: "Báo cáo truy xuất hàng hoá" (phòng MKT)
+
+**Bối cảnh**: xem VERSION.md mục 14.17 + đầy đủ nghiệp vụ/công thức ở
+`bc-truy-xuat-hang-hoa.md`. **CÓ ĐỔI SCHEMA CSDL (CẢ 2 CSDL) — PHẢI chạy
+schema TRƯỚC khi git pull/restart**.
+
+**Các bước triển khai (ĐÚNG THỨ TỰ)**:
+1. Chạy `etl-db/schema.sql` trên CSDL `HCRC_ETL` (bảng MỚI
+   `etl.TruyXuatHangHoaTargets` — an toàn chạy lại nhiều lần).
+2. Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` (thêm `'truyXuatHangHoa'`
+   vào CHECK constraint `CK_ReportCatalog_SourceType` — an toàn chạy lại
+   nhiều lần).
+3. Chạy "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Truy xuất hàng
+   hoá - Chi tiết bán lẻ (Script A+B, DSMART16 + DSMART16_EOM).sql" —
+   CẢ Script A (trên `DSMART16`) VÀ Script B (trên `DSMART16_EOM`).
+4. `git pull origin main`
+5. `cd etl && node scripts/seedTruyXuatHangHoaSync.js` (tạo 2 job đồng
+   bộ Live + Lịch sử).
+6. `cd rp-server && node scripts/seedTruyXuatHangHoaReport.js` (tạo báo
+   cáo `bc-truy-xuat-hang-hoa` vào menu "Báo cáo MKT").
+7. `pm2 restart hcrc-etl hcrc-rp-server`
+8. Build lại `etl-admin` (`npm run build`) rồi deploy — trang MỚI "Truy
+   xuất hàng hoá — Mã hàng theo dõi".
+9. Vào etl-admin → "Vai trò" → gán quyền menu `truy-xuat-hang-hoa-targets`
+   cho vai trò admin/IT phụ trách nhập watchlist (PHẢI làm thủ công, menu
+   mới không tự có quyền).
+10. Vào etl-admin → "Truy xuất hàng hoá — Mã hàng theo dõi" → tải lên
+    danh sách Mã hàng cần theo dõi — BẮT BUỘC, báo cáo rỗng nếu bỏ qua.
+11. Vào rp-user → Hệ thống → Phân quyền, gán quyền xem báo cáo
+    `bc-truy-xuat-hang-hoa` cho đúng vai trò (phòng MKT) — mặc định KHÔNG
+    ai xem được, kể cả admin (báo cáo chứa dữ liệu khách hàng cá nhân).
+
+**Kiểm tra sau triển khai**: xem đầy đủ mục 4 (8 bước) trong
+`bc-truy-xuat-hang-hoa.md`.
+
 ## 14.16 — Đồng bộ Điểm khách hàng - Push: sửa lỗi bỏ sót khách đổi điểm TRONG CÙNG 1 ngày
 
 **Bối cảnh**: xem VERSION.md mục 14.16 + chi tiết đầy đủ ở "deploy/VIEW

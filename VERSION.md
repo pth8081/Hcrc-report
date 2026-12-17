@@ -57,6 +57,58 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.17 — Báo cáo mới: "Báo cáo truy xuất hàng hoá" (phòng MKT)
+
+**Theo yêu cầu người dùng 17/12/2026** — với 1 danh sách Mã hàng MKT tự
+khai (quản lý qua etl-admin → "Truy xuất hàng hoá — Mã hàng theo dõi"),
+truy ngược lại TỪNG BILL đã bán lẻ đúng mã hàng đó: mua ở siêu thị nào,
+giá trị từng bill, khách hàng nào (nếu có Thẻ/App), ngành hàng nào, NCC
+nào. Xem đầy đủ công thức/điều kiện ở `bc-truy-xuat-hang-hoa.md`.
+
+**3 sheet**: "Mã hàng theo dõi" (watchlist + Tên hàng/Mã NCC/Tên NCC tra
+TỰ ĐỘNG, không lưu cứng), "Chi tiết truy xuất" (1 dòng/bill/mã hàng, chỉ
+bán lẻ 221/222, không sàn giá trị/SL), "Top khách theo mã hàng" (gộp
+theo Mã hàng+Mã thẻ, KHÔNG cộng dồn nhiều mã hàng cho 1 khách).
+
+**VIEW MỚI** `dbo.V_HCRC_TRUYXUAT_HANGHOA` (Live + Lịch sử EOM) + **domain
+MỚI** `truy_xuat_hang_hoa` — **connector `Type='custom'` ĐẦU TIÊN thực sự
+được dùng trong dự án** (trước đây framework có sẵn nhưng chưa ai dùng) —
+chỉ quét đúng watchlist (`etl.TruyXuatHangHoaTargets`, bảng MỚI), tránh
+đồng bộ liên tục cho TOÀN BỘ danh mục bán lẻ. Mở rộng
+`jobs/runSync.js:runCustomJob()` để connector không cần `envPrefix`/tài
+khoản `.env` riêng — tái dùng thẳng 1 "Nguồn dữ liệu" đã cấu hình sẵn qua
+`job.DataSourceId`.
+
+**Review độc lập (`/code-review` high) phát hiện 2 lỗi THẬT — ĐÃ SỬA
+NGAY**:
+1. Báo cáo chưa loại Kho (vi phạm quy định CLAUDE.md "Mọi báo cáo TRỪ
+   Báo cáo tổng hợp doanh thu siêu thị PHẢI LOẠI TRỪ Kho") — thêm
+   `buildKhoStkIdSet()` lọc VÔ ĐIỀU KIỆN theo `etl.DiemStkMapping.LoaiChuoi
+   = 'KHO'`, mirror đúng cách đã làm ở Top 200 Sale/Forecast Post.
+2. `SAFETY_CAP` (100.000 dòng) chỉ áp dụng RIÊNG từng lô 200 mã hàng
+   (`SKU_BATCH_SIZE`), không phải giới hạn TOÀN CỤC — watchlist > 200 mã
+   hàng (file import cho phép tới 2000) có thể kéo về gấp nhiều lần
+   100.000 dòng. Sửa: gộp rồi sắp xếp lại CẢ tập, cắt đúng 100.000 dòng
+   MỚI NHẤT ở 1 chỗ DUY NHẤT.
+
+PII: báo cáo chứa Mã thẻ/Mã khách hàng/Tên/SĐT — đã thêm
+`truy_xuat_hang_hoa` vào `PII_EXCLUDED_DOMAINS` (`lib/aiReportKnowledge.js`),
+Hỏi đáp AI không bao giờ truy vấn được domain này. KHÔNG cấp quyền xem
+mặc định cho vai trò nào (giống Chân dung khách hàng/Báo cáo thẻ khách
+hàng) — admin tự cấp quyền qua "Hệ thống → Phân quyền".
+
+**CÓ ĐỔI SCHEMA CSDL (CẢ 2 CSDL) — PHẢI chạy schema TRƯỚC khi
+`git pull`/restart**: `etl-db/schema.sql` (bảng mới `etl.TruyXuatHangHoaTargets`,
+CSDL `HCRC_ETL`) VÀ `rp-db/schema.sql` (thêm `'truyXuatHangHoa'` vào
+CHECK constraint `CK_ReportCatalog_SourceType`, CSDL `HCRC_RP`) — cả 2 an
+toàn chạy lại nhiều lần. Xem đầy đủ thứ tự 12 bước ở `bc-truy-xuat-hang-hoa.md`
+mục 3 — tóm tắt: (1) 2 file schema, (2) VIEW DSMART16 (Script A+B), (3)
+`git pull`, (4) `node scripts/seedTruyXuatHangHoaSync.js` (etl), (5)
+`node scripts/seedTruyXuatHangHoaReport.js` (rp-server), (6) `pm2 restart
+hcrc-etl hcrc-rp-server`, (7) build lại `etl-admin`, (8) gán quyền menu
+`truy-xuat-hang-hoa-targets` ở etl-admin → "Vai trò", (9) nhập watchlist,
+(10) gán quyền xem báo cáo ở rp-user → Phân quyền.
+
 ## 14.16 — Đồng bộ Điểm khách hàng - Push: sửa lỗi bỏ sót khách đổi điểm TRONG CÙNG 1 ngày
 
 **Sự cố thật trên production (16-17/12/2026)** — log ETL lặp lại
