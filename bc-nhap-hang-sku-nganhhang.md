@@ -47,25 +47,65 @@ báo cáo `directDb`), không phải riêng báo cáo này.
 
 ### 1.1. "Kênh mua"/"Trạng thái giao dịch" và cách tính dòng "Tổng" (NGUYÊN NHÂN có số ÂM)
 
-Mỗi dòng giao dịch nhập hàng mang 1 trong 6 mã, chia làm 2 nhóm:
-- **Nhập hàng THẬT** — `133` ("Mua riêng") và `333` ("Mua chung qua Fuji").
+Mỗi dòng giao dịch nhập hàng mang 1 trong 7 mã, chia làm 2 nhóm:
+- **Nhập hàng THẬT** — `133` ("Mua riêng"), `333` ("Mua chung qua Fuji"),
+  `317` ("Nhập khuyến mại giá 0 đồng" — bản 14.11, xem chi tiết bên dưới).
 - **Trả lại/hủy** — `114`/`115` (trả lại của "Mua riêng"), `314`/`315`
-  (trả lại của "Mua chung qua Fuji").
+  (trả lại của "Mua chung qua Fuji"). **Mã `317` KHÔNG có mã "trả lại"
+  riêng** (đã xác nhận với người dùng) — nếu phát sinh trả lại hàng
+  khuyến mại giá 0đ sau này, cần xác nhận lại mã giao dịch tương ứng để
+  bổ sung, hiện tại VIEW CHƯA xử lý trường hợp này.
 
-Cột **"Kênh mua"** hiện ĐÚNG 1 trong 6 nhãn trên (biết chính xác dòng đó
+Cột **"Kênh mua"** hiện ĐÚNG 1 trong 7 nhãn trên (biết chính xác dòng đó
 thuộc loại nào). Cột **"Trạng thái giao dịch"** (bản 11.89) gộp đơn giản
-hơn — chỉ còn 2 giá trị: **"Nhập hàng"** (133/333) hoặc **"Trả lại"**
+hơn — chỉ còn 2 giá trị: **"Nhập hàng"** (133/333/317) hoặc **"Trả lại"**
 (114/115/314/315) — dễ quét mắt hơn khi đang lọc nhiều mã "Kênh mua" cùng
 lúc.
 
 Dòng **"Tổng"** cuối bảng (bản 11.73, web/Excel/PDF) CỘNG THẲNG mọi dòng
 đang lọc — SL nhập/Giá trị nhập của 4 mã TRẢ LẠI đã được VIEW nguồn tự
 đổi dấu ÂM sẵn (bản 11.88), nên:
-- Chọn ĐỦ cả 6 mã "Kênh mua" (mặc định) → dòng "Tổng" = (Mua riêng + Mua
-  chung) TRỪ (các khoản trả lại) — đúng số NHẬP RÒNG thật sự.
+- Chọn ĐỦ cả 7 mã "Kênh mua" (mặc định) → dòng "Tổng" = (Mua riêng + Mua
+  chung + KM giá 0đ) TRỪ (các khoản trả lại) — đúng số NHẬP RÒNG thật sự.
 - Chỉ lọc RIÊNG 1 mã (vd chỉ "114") → dòng "Tổng" là tổng CỦA ĐÚNG mã đó
   — với 4 mã trả lại, số sẽ hiện **ÂM** (ĐÚNG bản chất — dòng đó LÀM GIẢM
   nhập ròng — KHÔNG phải lỗi).
+
+### 1.2. "Giá vốn" (bản 14.11) — CÔNG THỨC CHO NGƯỜI XEM BÁO CÁO
+
+Cột **"Giá vốn"** = **Giá trị nhập ÷ Số lượng nhập của ĐÚNG DÒNG ĐÓ**
+(đơn giá THỰC TẾ đã trả cho đúng lần nhập hàng đó, lấy thẳng từ VIEW
+nguồn — KHÔNG phải "giá vốn bình quân" theo mã hàng dùng ở nơi khác, xem
+giải thích kỹ thuật dưới đây).
+
+- Mã hàng nhập theo `133`/`333` (mua bình thường) — Giá vốn = đơn giá
+  mua thật, ra số dương bình thường.
+- Mã hàng nhập theo `317` ("Nhập khuyến mại giá 0 đồng") — Giá vốn
+  THƯỜNG = **0** (đúng bản chất là hàng khuyến mại không mất tiền) —
+  **KHÔNG PHẢI LỖI/THIẾU DỮ LIỆU** khi thấy cột này = 0 ở các dòng mã
+  317; nếu DSMART ghi nhận 1 giao dịch 317 có `AMOUNT` khác 0 (hiếm, có
+  thể là giao dịch làm tròn/giảm giá một phần), cột này sẽ hiện ĐÚNG số
+  đó, không phải lỗi hiển thị.
+- Mã hàng nhập theo 4 mã "trả lại" (`114`/`115`/`314`/`315`) — Giá vốn
+  hiện ĐƠN GIÁ DƯƠNG bình thường (= giá trị trả lại/số lượng trả lại,
+  KHÔNG bị đổi dấu âm như 2 cột SL nhập/Giá trị nhập ở cùng dòng) — vì
+  đơn giá của 1 món hàng luôn là số dương dù giao dịch đó là trả lại hay
+  mua vào; **KHÔNG PHẢI LỖI** khi thấy Giá vốn dương trong khi SL
+  nhập/Giá trị nhập ở CÙNG dòng lại âm.
+- Nếu Số lượng nhập = 0 (hiếm, trường hợp dữ liệu bất thường) — Giá vốn
+  hiện trống ("—"), không chia cho 0.
+- Dòng **"Tổng"** cuối bảng KHÔNG hiện số ở cột này — cộng dồn nhiều đơn
+  giá của các mã hàng/lần nhập KHÁC NHAU là phép tính không có ý nghĩa
+  (vd cộng đơn giá của "Táo" với đơn giá của "Gạo" ra 1 con số vô nghĩa).
+
+**Giải thích kỹ thuật (vì sao KHÔNG dùng các cột "giá vốn" khác)** — dự
+án đã có 1 lần điều tra riêng ("giá vốn dsmart.md") xác nhận các cột
+`COSTPRICE`/`STK_INFO.AVERIMPPR`/`SKU_DEF.PREFPR` trong DSMART đều KHÔNG
+đáng tin cho mục đích "giá vốn" (ra số ≈ giá BÁN LẺ, không phải giá đã
+trả NCC lúc nhập) — nên cột "Giá vốn" ở báo cáo NÀY **KHÔNG dùng bất kỳ
+cột nào trong số đó**, mà tính trực tiếp từ chính 2 cột Số lượng/Giá trị
+nhập đã có sẵn của ĐÚNG giao dịch — luôn đáng tin vì không qua nguồn nào
+khác đã biết là sai.
 
 ## 2. Nguồn dữ liệu
 
@@ -166,3 +206,31 @@ thái giao dịch... để tôi biết cái nào là cái trả lại") — THÊ
 "Trạng thái giao dịch" (ý nghĩa đầy đủ xem mục 1.1). Kiểm tra: lọc "Kênh
 mua" chọn cả 2 mã trả lại mua riêng (114/115) — cột "Trạng thái giao
 dịch" PHẢI hiện "Trả lại" ở MỌI dòng.
+
+**Bản 14.11** (theo yêu cầu người dùng, 17/12/2026 — nguyên văn: "cho
+thêm giao dịch 317 là lấy các mã hàng có giá khuyến mại 0 đồng nên bạn
+phải cho vào để báo cáo nhập hàng chính xác hơn", và "cột giá vốn lấy từ
+dsmart") — VIEW nguồn MỞ RỘNG thêm mã `317` (cộng dương như 133/333,
+không có mã trả lại riêng — ý nghĩa đầy đủ xem mục 1.1) + THÊM cột MỚI
+"Giá vốn" (= Giá trị nhập / Số lượng nhập của đúng dòng đó — ý nghĩa đầy
+đủ xem mục 1.2).
+
+⚠️ **ẢNH HƯỞNG RESYNC**: `317` là mã MỚI THÊM vào `WHERE` của VIEW —
+dữ liệu LỊCH SỬ đã đồng bộ trước bản 14.11 sẽ KHÔNG tự có dòng `317` này
+(watermark chỉ quét TIẾN) — **PHẢI chạy**
+`node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm` (script
+ĐÃ CÓ SẴN từ bản 11.74, dùng lại NGUYÊN VẸN, chỉ domain Live — vài phút)
+sau khi triển khai VIEW mới. Cột "Giá vốn" KHÔNG cần resync riêng — VIEW
+tự tính lại cho MỌI dòng (kể cả dòng cũ) ngay khi `etl/scripts/seedNhapHangSkuNganhHangSync.js`
+chạy lại (đã thêm `GiaVonDonVi` vào `measureColumns`).
+
+## 5. Dành cho người xem báo cáo — "Kênh mua"/"Giá vốn" hiểu thế nào?
+
+- Thấy mã hàng với **"Kênh mua" = "Nhập khuyến mại giá 0 đồng (317)"** và
+  **"Giá vốn" = 0** — đây là ĐÚNG, không phải báo cáo lỗi: đây là hàng
+  NCC tặng kèm/khuyến mại, nhập về KHÔNG mất tiền, nên Số lượng nhập vẫn
+  có số thật (biết đã nhập về bao nhiêu), nhưng Giá trị nhập/Giá vốn đúng
+  bản chất = 0.
+- Dòng "Tổng" không hiện số ở cột "Giá vốn" — đây cũng là ĐÚNG, không
+  phải thiếu sót: "Giá vốn" là đơn giá của 1 mã hàng cụ thể, cộng dồn đơn
+  giá của nhiều mã hàng khác nhau không có ý nghĩa gì.

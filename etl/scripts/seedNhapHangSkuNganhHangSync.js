@@ -132,7 +132,11 @@ async function main() {
     // dwh.ReportFacts (xem dwh/schema.sql, domain don_dat_hang đã dùng
     // tên này từ bản 11.51) — KHÔNG cần thêm cột/index mới.
     dimensionColumns: ['STK_ID', 'MaHang', 'MaHangHienThi', 'TenHang', 'MaNganhHang', 'TenNganhHang', 'MaNCC', 'TenNCC', 'LoaiGiaoDich'],
-    measureColumns: ['SoLuongNhap', 'GiaTriNhap'],
+    // GiaVonDonVi (bản 14.11, theo yêu cầu người dùng — "cột giá vốn lấy
+    // từ dsmart") — Giá trị nhập / Số lượng nhập của ĐÚNG dòng đó (đơn
+    // giá nhập THẬT), VIEW nguồn đã tự tính sẵn — xem chú thích đầy đủ ở
+    // VIEW SQL + "bc-nhap-hang-sku-nganhhang.md".
+    measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'GiaVonDonVi'],
     targetDomain: TARGET_DOMAIN, cronExpression: '*/15 * * * *'
   };
 

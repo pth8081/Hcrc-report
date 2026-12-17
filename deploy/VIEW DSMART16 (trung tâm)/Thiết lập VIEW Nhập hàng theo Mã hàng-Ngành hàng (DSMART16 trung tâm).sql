@@ -98,6 +98,22 @@
    --confirm`, script NÀY ĐÃ CÓ SẴN từ bản 11.74, dùng lại NGUYÊN VẸN).
 
    AN TOÀN CHẠY LẠI NHIỀU LẦN — `CREATE OR ALTER VIEW`.
+
+   ‼️ THÊM bản 14.11 (theo yêu cầu người dùng, 17/12/2026) ‼️ — thêm
+   `TRANS_CODE '317'` ("nhập khuyến mại giá 0 đồng" — nguyên văn người
+   dùng: "cho thêm giao dịch 317 là lấy các mã hàng có giá khuyến mại 0
+   đồng nên bạn phải cho vào để báo cáo nhập hàng chính xác hơn"). CỘNG
+   DƯƠNG giống `133`/`333` (KHÔNG có mã "trả lại" riêng cho `317` — người
+   dùng xác nhận qua AskUserQuestion). `AMOUNT` của giao dịch này THƯỜNG =
+   0 THẬT (đúng bản chất hàng khuyến mại giá 0đ), `QTY` mới là số có ý
+   nghĩa (số lượng THỰC đã nhập về dù không mất tiền) — KHÔNG coi 0 này là
+   lỗi/thiếu dữ liệu.
+   ⚠️ ẢNH HƯỞNG RESYNC: `317` là mã MỚI THÊM vào WHERE — dữ liệu LỊCH SỬ
+   (các ngày ĐÃ đồng bộ trước bản 14.11) sẽ KHÔNG tự có dòng `317` này
+   (watermark chỉ quét TIẾN) — PHẢI resync lại domain
+   `nhaphang_sku_nganhhang` sau khi triển khai (xem hướng dẫn triển khai —
+   `node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm`, script
+   NÀY ĐÃ CÓ SẴN từ bản 11.74, dùng lại NGUYÊN VẸN).
    ============================================================================ */
 
 USE DSMART16;
@@ -116,17 +132,29 @@ SELECT
     s.SUPP_NAME_U                AS TenNCC,
     -- MỚI bản 11.74 — '133'=mua riêng, '333'=mua chung qua Fuji. THÊM bản
     -- 11.88 — '114'/'115'=trả lại mua riêng, '314'/'315'=trả lại mua chung.
+    -- THÊM bản 14.11 — '317'=nhập khuyến mại giá 0 đồng (không có mã trả
+    -- lại riêng).
     m.TRANS_CODE                AS LoaiGiaoDich,
     CAST(m.TRAN_DATE AS DATE)  AS WORK_DATE,
     -- Bản 11.88 — ĐỔI DẤU ÂM cho 4 mã trả lại (xem chú thích đầu file) để
     -- SUM() (dòng Tổng/grand total) tự netting đúng mà không cần sửa code.
-    CASE WHEN m.TRANS_CODE IN ('133','333') THEN SUM(m.QTY) ELSE -SUM(m.QTY) END AS SoLuongNhap,
-    CASE WHEN m.TRANS_CODE IN ('133','333') THEN SUM(m.AMOUNT) ELSE -SUM(m.AMOUNT) END AS GiaTriNhap
+    -- Bản 14.11 — THÊM '317' vào nhánh CỘNG DƯƠNG (cùng nhóm '133'/'333').
+    CASE WHEN m.TRANS_CODE IN ('133','333','317') THEN SUM(m.QTY) ELSE -SUM(m.QTY) END AS SoLuongNhap,
+    CASE WHEN m.TRANS_CODE IN ('133','333','317') THEN SUM(m.AMOUNT) ELSE -SUM(m.AMOUNT) END AS GiaTriNhap,
+    -- GiaVonDonVi (bản 14.11, theo yêu cầu người dùng — "cột giá vốn lấy
+    -- từ dsmart") — ĐƠN GIÁ NHẬP THẬT của ĐÚNG lần giao dịch này (= Giá
+    -- trị nhập / Số lượng nhập của CHÍNH dòng đó), KHÔNG phải "giá vốn
+    -- bình quân" (AVERIMPPR/COSTPRICE/PREFPR — xem "giá vốn dsmart.md",
+    -- ĐÃ XÁC NHẬN các cột đó không đáng tin, ra ≈ giá bán lẻ). Với `317`,
+    -- AMOUNT thường = 0 nên GiaVonDonVi cũng ra 0 — ĐÚNG bản chất, không
+    -- phải lỗi. NULLIF tránh chia 0 khi QTY = 0 (ra NULL thay vì lỗi).
+    CASE WHEN m.TRANS_CODE IN ('133','333','317') THEN SUM(m.AMOUNT) ELSE -SUM(m.AMOUNT) END
+      / NULLIF(CASE WHEN m.TRANS_CODE IN ('133','333','317') THEN SUM(m.QTY) ELSE -SUM(m.QTY) END, 0) AS GiaVonDonVi
 FROM dbo.STRANS m
 JOIN dbo.SKU_DEF d ON d.SKU_ID = m.SKU_ID
 LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = d.DEPT_ID
 LEFT JOIN dbo.SUPPLIER s ON s.SUPP_ID = m.SUPP_ID
-WHERE m.TRANS_CODE IN ('133','333','114','115','314','315') AND m.STATUS NOT IN ('D','E')
+WHERE m.TRANS_CODE IN ('133','333','114','115','314','315','317') AND m.STATUS NOT IN ('D','E')
 GROUP BY m.STK_ID, m.SKU_ID, d.SKU_CODE, d.FULL_NAME_U, d.DEPT_ID, dl.DEPT_NAME_U, m.SUPP_ID, s.SUPP_NAME_U, m.TRANS_CODE, CAST(m.TRAN_DATE AS DATE);
 GO
 

@@ -157,6 +157,11 @@ function buildCompositeDefinition({ title, domain, targetDomain, exportFileCode,
       // formula trả null khi measure không tồn tại), không cần sửa code.
       { key: 'thucDat133', label: 'Thực nhập — Mua riêng (133)', formula: 'current.measures.GiaTriNhap133', width: 1.3 },
       { key: 'thucDat333', label: 'Thực nhập — Mua chung (333)', formula: 'current.measures.GiaTriNhap333', width: 1.3 },
+      // thucDat317 (bản 14.11, theo yêu cầu người dùng — "cho thêm giao
+      // dịch 317 là lấy các mã hàng có giá khuyến mại 0 đồng") — mirror
+      // ĐÚNG mẫu 2 cột 133/333 phía trên, GiaTriNhap317 THƯỜNG = 0 thật
+      // (đúng bản chất hàng khuyến mại giá 0đ), không phải lỗi.
+      { key: 'thucDat317', label: 'Thực nhập — KM giá 0đ (317)', formula: 'current.measures.GiaTriNhap317', width: 1.3 },
       // traMuaRieng/traMuaChung (bản 11.88, theo yêu cầu người dùng —
       // "tổng giá trị bạn lấy hai giao dịch (133+333) - (114,115,314,315)")
       // — hiện breakdown trả lại để đối chiếu/giải thích vì sao "Thực nhập
@@ -174,7 +179,7 @@ function buildCompositeDefinition({ title, domain, targetDomain, exportFileCode,
 // note (bản 11.74) — ĐÚNG mẫu rp-server/scripts/seedNhapHangSkuNganhHangReport.js
 // (xem chú thích đầy đủ ở đó) — CHỈ gắn cho báo cáo nhập hàng (xem REPORTS
 // bên dưới, truyền qua spec.note).
-const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333). Từ bản 11.88 (02/12/2026) "Thực nhập — Tổng" ĐÃ TRỪ giá trị trả lại (mã 114/115 = trả lại mua riêng, 314/315 = trả lại mua chung) — xem 2 cột "Trả lại — Mua riêng"/"Trả lại — Mua chung" để đối chiếu.';
+const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333). Từ bản 11.88 (02/12/2026) "Thực nhập — Tổng" ĐÃ TRỪ giá trị trả lại (mã 114/115 = trả lại mua riêng, 314/315 = trả lại mua chung) — xem 2 cột "Trả lại — Mua riêng"/"Trả lại — Mua chung" để đối chiếu. Từ bản 14.11 (17/12/2026) báo cáo thêm tính giao dịch Nhập khuyến mại giá 0 đồng (mã 317, cộng dương như 133/333, không có mã trả lại riêng) — xem cột "Thực nhập — KM giá 0đ (317)"; mã hàng khuyến mại giá 0đ sẽ hiện 0, đúng bản chất, không phải lỗi.';
 
 const REPORTS = [
   {

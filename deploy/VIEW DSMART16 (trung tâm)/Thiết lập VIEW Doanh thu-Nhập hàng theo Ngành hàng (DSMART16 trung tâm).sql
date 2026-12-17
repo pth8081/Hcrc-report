@@ -68,17 +68,35 @@ GO
 -- resync lại domain `nhaphang_nganhhang` sau khi triển khai (xem hướng
 -- dẫn triển khai — `node etl/scripts/resyncNhapHangNganhHangLive.js
 -- --confirm`, script NÀY ĐÃ CÓ SẴN từ bản 11.74, dùng lại NGUYÊN VẸN).
+--
+-- THÊM bản 14.11 (theo yêu cầu người dùng, 17/12/2026) — `TRANS_CODE
+-- '317'` ("nhập khuyến mại giá 0 đồng", không có mã trả lại riêng — xác
+-- nhận qua AskUserQuestion) — CỘNG DƯƠNG vào `SoLuongNhap`/`GiaTriNhap`
+-- giống `133`/`333`, THÊM 2 measure breakdown riêng
+-- `SoLuongNhap317`/`GiaTriNhap317` (mirror ĐÚNG mẫu 133/333). KHÔNG thêm
+-- cột "Giá vốn" ở VIEW NÀY — mỗi dòng gộp NHIỀU mã hàng khác nhau trong
+-- CÙNG 1 ngành hàng, chia Giá trị nhập/Số lượng nhập ở mức NÀY ra 1 "đơn
+-- giá bình quân trộn lẫn nhiều mã hàng" KHÔNG có ý nghĩa thật — "Giá vốn"
+-- (đơn giá ĐÚNG 1 mã hàng) CHỈ thêm ở VIEW/báo cáo "Nhập hàng theo Mã
+-- hàng-Ngành hàng" (xem file .sql riêng), nơi mỗi dòng ĐÚNG 1 mã hàng.
+-- ⚠️ ẢNH HƯỞNG RESYNC: `317` là mã MỚI THÊM vào WHERE — dữ liệu LỊCH SỬ
+-- (các ngày ĐÃ đồng bộ trước bản 14.11) sẽ KHÔNG tự có dòng/giá trị `317`
+-- này (watermark chỉ quét TIẾN) — PHẢI resync lại domain
+-- `nhaphang_nganhhang` sau khi triển khai (dùng lại ĐÚNG script
+-- `resyncNhapHangNganhHangLive.js --confirm` đã có).
 CREATE OR ALTER VIEW dbo.V_HCRC_NHAPHANG_NGANHHANG AS
 SELECT
     m.STK_ID + '_' + d.DEPT_ID AS MaThucThe,
     m.STK_ID, d.DEPT_ID, dl.DEPT_NAME_U AS TenNganhHang,
     CAST(m.TRAN_DATE AS DATE) AS WORK_DATE,
-    SUM(CASE WHEN m.TRANS_CODE IN ('133','333') THEN m.QTY ELSE -m.QTY END) AS SoLuongNhap,
-    SUM(CASE WHEN m.TRANS_CODE IN ('133','333') THEN m.AMOUNT ELSE -m.AMOUNT END) AS GiaTriNhap,
+    SUM(CASE WHEN m.TRANS_CODE IN ('133','333','317') THEN m.QTY ELSE -m.QTY END) AS SoLuongNhap,
+    SUM(CASE WHEN m.TRANS_CODE IN ('133','333','317') THEN m.AMOUNT ELSE -m.AMOUNT END) AS GiaTriNhap,
     SUM(CASE WHEN m.TRANS_CODE = '133' THEN m.QTY ELSE 0 END) AS SoLuongNhap133,
     SUM(CASE WHEN m.TRANS_CODE = '133' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap133,
     SUM(CASE WHEN m.TRANS_CODE = '333' THEN m.QTY ELSE 0 END) AS SoLuongNhap333,
     SUM(CASE WHEN m.TRANS_CODE = '333' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333,
+    SUM(CASE WHEN m.TRANS_CODE = '317' THEN m.QTY ELSE 0 END) AS SoLuongNhap317,
+    SUM(CASE WHEN m.TRANS_CODE = '317' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap317,
     SUM(CASE WHEN m.TRANS_CODE IN ('114','115') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaRieng,
     SUM(CASE WHEN m.TRANS_CODE IN ('114','115') THEN m.AMOUNT ELSE 0 END) AS GiaTriTraMuaRieng,
     SUM(CASE WHEN m.TRANS_CODE IN ('314','315') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaChung,
@@ -86,10 +104,11 @@ SELECT
 FROM dbo.STRANS m
 JOIN dbo.SKU_DEF d ON d.SKU_ID = m.SKU_ID
 LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = d.DEPT_ID
-WHERE m.TRANS_CODE IN ('133','333','114','115','314','315') AND m.STATUS NOT IN ('D','E')
+WHERE m.TRANS_CODE IN ('133','333','114','115','314','315','317') AND m.STATUS NOT IN ('D','E')
 GROUP BY m.STK_ID, d.DEPT_ID, dl.DEPT_NAME_U, CAST(m.TRAN_DATE AS DATE);
 GO
 
--- Kiểm tra sau khi chạy — PHẢI thấy đủ 8 cột nhập hàng (không lỗi), GiaTriNhap
--- = GiaTriNhap133 + GiaTriNhap333 - GiaTriTraMuaRieng - GiaTriTraMuaChung:
+-- Kiểm tra sau khi chạy — PHẢI thấy đủ 12 cột đo lường nhập hàng (SoLuongNhap/
+-- GiaTriNhap + 5 cặp breakdown 133/333/317/TraMuaRieng/TraMuaChung, không lỗi),
+-- GiaTriNhap = GiaTriNhap133 + GiaTriNhap333 + GiaTriNhap317 - GiaTriTraMuaRieng - GiaTriTraMuaChung:
 -- SELECT TOP 5 * FROM dbo.V_HCRC_NHAPHANG_NGANHHANG;

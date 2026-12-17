@@ -177,7 +177,12 @@ async function main() {
       // trị bạn lấy hai giao dịch (133+333) - (114,115,314,315)") — VIEW
       // nguồn mở rộng thêm 4 mã trả lại, TRỪ TRỰC TIẾP vào
       // SoLuongNhap/GiaTriNhap + thêm 4 measure breakdown mới.
-      measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333', 'SoLuongTraMuaRieng', 'GiaTriTraMuaRieng', 'SoLuongTraMuaChung', 'GiaTriTraMuaChung'],
+      // SoLuongNhap317/GiaTriNhap317 (bản 14.11, theo yêu cầu người dùng
+      // — "cho thêm giao dịch 317 là lấy các mã hàng có giá khuyến mại 0
+      // đồng") — VIEW nguồn mở rộng TRANS_CODE IN (...,'317'), CỘNG DƯƠNG
+      // vào SoLuongNhap/GiaTriNhap giống 133/333 (không có mã trả lại
+      // riêng cho 317).
+      measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333', 'SoLuongNhap317', 'GiaTriNhap317', 'SoLuongTraMuaRieng', 'GiaTriTraMuaRieng', 'SoLuongTraMuaChung', 'GiaTriTraMuaChung'],
       targetDomain: 'nhaphang_nganhhang', cronExpression: '*/15 * * * *',
       // rescanLookbackDays=7 (bản mới) — xem chú thích ở job "Doanh thu
       // theo ngành hàng - Live" phía trên, cùng lý do.
@@ -215,7 +220,7 @@ async function main() {
         sourceTable: NHAPHANG_VIEW, keyColumn: 'MaThucThe', dateColumn: 'WORK_DATE',
         dimensionColumns: ['STK_ID', 'DEPT_ID', 'TenNganhHang'],
         // Measure mới bản 11.74/11.88 — xem chú thích đầy đủ ở job "Live" trên.
-        measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333', 'SoLuongTraMuaRieng', 'GiaTriTraMuaRieng', 'SoLuongTraMuaChung', 'GiaTriTraMuaChung'],
+        measureColumns: ['SoLuongNhap', 'GiaTriNhap', 'SoLuongNhap133', 'GiaTriNhap133', 'SoLuongNhap333', 'GiaTriNhap333', 'SoLuongNhap317', 'GiaTriNhap317', 'SoLuongTraMuaRieng', 'GiaTriTraMuaRieng', 'SoLuongTraMuaChung', 'GiaTriTraMuaChung'],
         targetDomain: 'nhaphang_nganhhang', cronExpression: '0 3 * * *', rescanLookbackDays: 40,
         // excludeCurrentMonth=true — cùng lý do job "Doanh thu theo ngành
         // hàng - Lịch sử" phía trên.

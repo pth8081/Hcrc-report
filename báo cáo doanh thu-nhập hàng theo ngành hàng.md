@@ -1300,3 +1300,62 @@ cố định ở CẢ 3 khối Total/LFL/NSO, tô màu xanh đậm hơn 1 chút,
 dòng giải thích vào periodLabel. Hạ tầng dùng chung ở
 `rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
 cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46).
+
+## Bản 14.11 — Thêm `TRANS_CODE '317'` (nhập khuyến mại giá 0 đồng)
+
+**Theo yêu cầu người dùng (17/12/2026)** — nguyên văn: "cho thêm giao
+dịch 317 là lấy các mã hàng có giá khuyến mại 0 đồng nên bạn phải cho
+vào để báo cáo nhập hàng chính xác hơn". Áp dụng cho CẢ 2 VIEW/domain
+"Nhập hàng":
+
+- `V_HCRC_NHAPHANG_NGANHHANG` (domain `nhaphang_nganhhang`, báo cáo gốc
+  "Nhập hàng theo ngành hàng") — MỞ RỘNG `WHERE` thêm `'317'`, CỘNG DƯƠNG
+  vào `SoLuongNhap`/`GiaTriNhap` giống `133`/`333` (KHÔNG có mã trả lại
+  riêng cho `317` — xác nhận qua AskUserQuestion với người dùng), THÊM 2
+  measure breakdown `SoLuongNhap317`/`GiaTriNhap317` (mirror mẫu
+  133/333). Xem SQL đầy đủ ở "Thiết lập VIEW Doanh thu-Nhập hàng theo
+  Ngành hàng (DSMART16 trung tâm).sql" (file này giữ bản sao y hệt).
+- `V_HCRC_NHAPHANG_SKU_NGANHHANG` (domain `nhaphang_sku_nganhhang`, báo
+  cáo "Nhập hàng theo ngành hàng - theo mã hàng") — CÙNG thay đổi + THÊM
+  cột `GiaVonDonVi` (= `GiaTriNhap`/`SoLuongNhap` của đúng dòng đó —
+  theo yêu cầu người dùng "cột giá vốn lấy từ dsmart") — xem đầy đủ ở
+  "bc-nhap-hang-sku-nganhhang.md" mục 1.2.
+
+**KHÔNG thêm "Giá vốn" ở `V_HCRC_NHAPHANG_NGANHHANG`** — mỗi dòng VIEW
+này gộp NHIỀU mã hàng khác nhau trong cùng 1 ngành hàng, chia Giá trị
+nhập/Số lượng nhập ở mức này ra 1 "đơn giá bình quân trộn lẫn nhiều mã
+hàng" không có ý nghĩa thật — "Giá vốn" (đơn giá ĐÚNG 1 mã hàng) CHỈ có
+ở domain `nhaphang_sku_nganhhang` (mỗi dòng đúng 1 mã hàng).
+
+⚠️ **ẢNH HƯỞNG RESYNC** — `317` là mã MỚI thêm vào `WHERE` của cả 2 VIEW
+— dữ liệu LỊCH SỬ đã đồng bộ trước bản 14.11 sẽ KHÔNG tự có dòng/giá trị
+`317` (watermark chỉ quét TIẾN). **PHẢI resync lại CẢ 2 domain** sau khi
+triển khai:
+```
+node etl/scripts/resyncNhapHangNganhHangLive.js --confirm
+node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm
+```
+(2 script NÀY ĐÃ CÓ SẴN từ bản 11.74/11.88, dùng lại NGUYÊN VẸN — CHẠY
+XÁC NHẬN với người dùng TRƯỚC, thao tác xoá dữ liệu đã đồng bộ).
+
+**Việc cần làm trên server (đầy đủ, đúng thứ tự)**:
+1. DBA chạy LẠI 2 file VIEW (CREATE OR ALTER, an toàn chạy lại nhiều
+   lần): "Thiết lập VIEW Doanh thu-Nhập hàng theo Ngành hàng (DSMART16
+   trung tâm).sql" + "Thiết lập VIEW Nhập hàng theo Mã hàng-Ngành hàng
+   (DSMART16 trung tâm).sql".
+2. `git pull origin main` + `pm2 restart hcrc-etl` + `pm2 restart hcrc-rp-server`.
+3. Chạy `node etl/scripts/seedNganhHangSync.js` VÀ
+   `node etl/scripts/seedNhapHangSkuNganhHangSync.js` (cập nhật lại
+   `MeasureColumnsJson` của 2 job đã có — an toàn chạy lại, KHÔNG tạo
+   job trùng).
+4. Chạy `node rp-server/scripts/seedNganhHangReports.js` VÀ
+   `node rp-server/scripts/seedNhapHangSkuNganhHangReport.js [menuCode]`
+   (cập nhật lại `DefinitionJson` — thêm cột/bộ lọc mới vào 2 báo cáo).
+5. Chạy 2 lệnh resync ở trên (SAU KHI xác nhận với người dùng).
+
+**Cách kiểm tra**: mở "Nhập hàng theo ngành hàng" — phải thấy cột "Thực
+nhập — KM giá 0đ (317)" mới; mở "Nhập hàng theo ngành hàng - theo mã
+hàng" — phải thấy "Kênh mua" có thêm lựa chọn "Nhập khuyến mại giá 0
+đồng (317)" và cột "Giá vốn" mới (ra 0 ở các dòng mã 317, đúng bản
+chất). Đối chiếu tổng "Giá trị nhập" giữa 2 báo cáo cho CÙNG 1 ngày vẫn
+PHẢI khớp TUYỆT ĐỐI như trước (cả 2 VIEW cùng mở rộng phạm vi).

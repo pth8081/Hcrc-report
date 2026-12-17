@@ -95,11 +95,15 @@ const SIEU_THI_FILTER = {
 // Nhập hàng theo Mã hàng-Ngành hàng") — chọn ĐỦ cả 6 mã → dòng "Tổng" tự
 // ra ĐÚNG (133+333) trừ (114+115+314+315); chọn RIÊNG 1 mã trả lại → thấy
 // số ÂM (đúng bản chất, không phải lỗi).
+// THÊM bản 14.11 (theo yêu cầu người dùng, 17/12/2026) — '317' = nhập
+// khuyến mại giá 0 đồng, KHÔNG có mã trả lại riêng (xác nhận qua
+// AskUserQuestion) — VIEW nguồn đã CỘNG DƯƠNG mã này giống '133'/'333'.
 const KENH_MUA_FILTER = {
   field: 'LoaiGiaoDich', type: 'multiSelect', label: 'Kênh mua',
   options: [
     { value: '133', label: 'Mua riêng (133)' },
     { value: '333', label: 'Mua chung qua Fuji (333)' },
+    { value: '317', label: 'Nhập khuyến mại giá 0 đồng (317)' },
     { value: '114', label: 'Trả lại mua riêng (114)' },
     { value: '115', label: 'Trả lại mua riêng (115)' },
     { value: '314', label: 'Trả lại mua chung (314)' },
@@ -123,7 +127,7 @@ const COLUMNS = [
   // qua formula SWITCH-kiểu-IF lồng nhau (lib/formulaEngine.js không hỗ
   // trợ SWITCH thật — dùng IF/ELSE IF, xem formulaEngine.js:evaluateFormula()
   // đã dùng mẫu này ở báo cáo khác, vd TrangThaiLabel).
-  { key: 'kenhMua', label: 'Kênh mua', formula: "IF(LoaiGiaoDich == '133', 'Mua riêng (133)', IF(LoaiGiaoDich == '333', 'Mua chung (333)', IF(LoaiGiaoDich == '114', 'Trả lại mua riêng (114)', IF(LoaiGiaoDich == '115', 'Trả lại mua riêng (115)', IF(LoaiGiaoDich == '314', 'Trả lại mua chung (314)', IF(LoaiGiaoDich == '315', 'Trả lại mua chung (315)', LoaiGiaoDich))))))" },
+  { key: 'kenhMua', label: 'Kênh mua', formula: "IF(LoaiGiaoDich == '133', 'Mua riêng (133)', IF(LoaiGiaoDich == '333', 'Mua chung (333)', IF(LoaiGiaoDich == '317', 'Nhập khuyến mại giá 0 đồng (317)', IF(LoaiGiaoDich == '114', 'Trả lại mua riêng (114)', IF(LoaiGiaoDich == '115', 'Trả lại mua riêng (115)', IF(LoaiGiaoDich == '314', 'Trả lại mua chung (314)', IF(LoaiGiaoDich == '315', 'Trả lại mua chung (315)', LoaiGiaoDich)))))))" },
   // trangThaiGiaoDich (MỚI, bản 11.89, theo yêu cầu người dùng — "phải
   // cho tôi một cột trạng thái giao dịch... để tôi biết cái nào là cái
   // trả lại. Để khi tôi filter theo cái loại giao dịch ấy, thì nó hiển
@@ -132,7 +136,18 @@ const COLUMNS = [
   // dễ quét mắt hơn khi lọc nhiều mã cùng lúc, không cần đọc kỹ nhãn.
   { key: 'trangThaiGiaoDich', label: 'Trạng thái giao dịch', formula: "IF(LoaiGiaoDich == '114' || LoaiGiaoDich == '115' || LoaiGiaoDich == '314' || LoaiGiaoDich == '315', 'Trả lại', 'Nhập hàng')" },
   { key: 'soLuongNhap', label: 'SL nhập', formula: 'measures.SoLuongNhap' },
-  { key: 'giaTriNhap', label: 'Giá trị nhập', formula: 'measures.GiaTriNhap' }
+  { key: 'giaTriNhap', label: 'Giá trị nhập', formula: 'measures.GiaTriNhap' },
+  // giaVon (bản 14.11, theo yêu cầu người dùng — "cột giá vốn lấy từ
+  // dsmart") — CÔNG THỨC: Giá trị nhập / Số lượng nhập CỦA ĐÚNG DÒNG ĐÓ
+  // (đơn giá nhập THẬT — VIEW nguồn đã tự tính sẵn ở cột GiaVonDonVi, xem
+  // "Thiết lập VIEW Nhập hàng theo Mã hàng-Ngành hàng"). KHÔNG phải "giá
+  // vốn bình quân" (AVERIMPPR/COSTPRICE/PREFPR — xem "giá vốn dsmart.md",
+  // các cột đó ĐÃ XÁC NHẬN không đáng tin, ra ≈ giá bán lẻ). Mã 317 (nhập
+  // khuyến mại giá 0đ) ra Giá vốn = 0 — ĐÚNG bản chất, không phải lỗi.
+  // CHỦ Ý KHÔNG đưa vào `showGrandTotal.sumColumns` bên dưới — cộng dồn
+  // đơn giá của nhiều dòng khác nhau là VÔ NGHĨA (không phải phép tính
+  // hợp lệ), dòng "Tổng" sẽ để trống đúng cột này.
+  { key: 'giaVon', label: 'Giá vốn', formula: 'measures.GiaVonDonVi' }
 ];
 
 // resultCacheTtlMs (mirror seedDoanhThuSkuNganhHangReports.js) — domain
@@ -145,7 +160,7 @@ const RESULT_CACHE_TTL_MS = 5 * 60 * 1000;
 // cáo") — text TĨNH, hiện ngay dưới tiêu đề báo cáo (xem
 // rp-user/src/modules/reports/ReportsPage.jsx, DÙNG CHUNG được cho BẤT KỲ
 // báo cáo nào khác sau này — chỉ cần thêm field này vào DefinitionJson).
-const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333). Từ bản 11.88 (02/12/2026) báo cáo thêm bộ lọc "Kênh mua" cho CẢ 4 mã trả lại (114/115 = trả lại mua riêng, 314/315 = trả lại mua chung) — chọn ĐỦ cả 6 mã, "SL nhập"/"Giá trị nhập" (dòng Tổng) tự ra số ĐÃ TRỪ trả lại; chọn riêng 1 mã trả lại, số hiện ÂM (đúng bản chất, không phải lỗi).';
+const NOTE_133_333 = 'Lưu ý: Từ bản 11.74 (01/12/2026) báo cáo tính CẢ nhập hàng Mua riêng (mã giao dịch 133) và Mua chung qua Fuji (mã giao dịch 333) — trước đó chỉ tính Mua chung (333). Từ bản 11.88 (02/12/2026) báo cáo thêm bộ lọc "Kênh mua" cho CẢ 4 mã trả lại (114/115 = trả lại mua riêng, 314/315 = trả lại mua chung) — chọn ĐỦ cả 6 mã, "SL nhập"/"Giá trị nhập" (dòng Tổng) tự ra số ĐÃ TRỪ trả lại; chọn riêng 1 mã trả lại, số hiện ÂM (đúng bản chất, không phải lỗi). Từ bản 14.11 (17/12/2026) báo cáo thêm tính giao dịch Nhập khuyến mại giá 0 đồng (mã 317, cộng dương như 133/333, không có mã trả lại riêng) và thêm cột "Giá vốn" = Giá trị nhập / Số lượng nhập của đúng dòng đó (đơn giá nhập thật — với mã 317 sẽ ra 0, đúng bản chất hàng khuyến mại giá 0đ, không phải lỗi); cột "Giá vốn" KHÔNG cộng được ở dòng Tổng (cộng dồn đơn giá nhiều dòng khác nhau là vô nghĩa).';
 
 function buildDefinition() {
   return {
