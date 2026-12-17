@@ -6,7 +6,7 @@
 const { sql, getPool } = require('../db');
 const { buildDateRangeFilterPeriodLabel } = require('./reportTitleDate');
 const { getPoolForDataSource } = require('./dataSourcePool');
-const { runReport, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
+const { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
 const { runApiReport } = require('./apiReportClient');
 const { runExternalReport } = require('./externalReportClient');
 const { runCompositeReport } = require('./compositeReportRunner');
@@ -329,6 +329,27 @@ async function runDefinition(definition, filterValues, pagination) {
   }
   const pool = await resolveFactsPool(definition);
   const rows = await runReport(pool, definition, filterValues, pagination);
+  // groupedWeightedAverageColumn (bản 14.19, theo yêu cầu người dùng — báo
+  // cáo "Nhập hàng theo ngành hàng - theo mã hàng": cột "Giá vốn" PHẢI là
+  // bình quân gia quyền TOÀN SIÊU THỊ của 1 mã hàng, KHÁC hẳn "Giá nhập"
+  // (đơn giá riêng từng dòng) — xem reportEngine.js:fetchGroupedWeightedAverage().
+  // TUỲ CHỌN trong DefinitionJson, KHÔNG đổi hành vi báo cáo nào chưa khai:
+  //   { key, groupByField, valueField, qtyField }
+  // GHÉP thẳng vào row.measures[key] (TRƯỚC khi gọi runReport() 1 lần nữa ở
+  // batch export tiếp theo/projectColumns() bên dưới) — cột kết quả chỉ cần
+  // khai formula `measures.<key>` như MỌI measure khác, không cần sửa gì ở
+  // formulaEngine.js/projectColumns(). Chạy ở MỖI lượt gọi runDefinition()
+  // (kể cả từng batch 5000 dòng lúc export) vì mọi dòng trong batch đó đều
+  // cần giá trị này TRƯỚC khi projectColumns() chiếu cột — khác hẳn
+  // showGrandTotal (chỉ 1 dòng Tổng DUY NHẤT, tính sau khi gom đủ allRows).
+  if (definition.groupedWeightedAverageColumn && rows.length) {
+    const { key, groupByField, valueField, qtyField } = definition.groupedWeightedAverageColumn;
+    const avgMap = await fetchGroupedWeightedAverage(pool, definition, filterValues, { groupByField, valueField, qtyField });
+    for (const row of rows) {
+      const groupKey = row.dimensions[groupByField];
+      row.measures[key] = avgMap.has(groupKey) ? avgMap.get(groupKey) : null;
+    }
+  }
   // columnGroups (bản 8.53) — trả kèm để rp-user vẽ tiêu đề nhóm có màu
   // khớp hệt Excel/PDF (xem components/DataTable.jsx) — an toàn để lộ, chỉ
   // là nhãn/màu nhóm + danh sách key đã CÓ SẴN trong `columns` trả ở trên,

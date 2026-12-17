@@ -342,6 +342,78 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   return result.recordset.map(parseRow);
 }
 
+// fetchGroupedWeightedAverage (bản 14.19, theo yêu cầu người dùng — báo cáo
+// "Nhập hàng theo ngành hàng - theo mã hàng": "giá vốn chính là bình quân
+// gia quyền giá trị tổng các lần nhập của 1 mã (bao gồm khuyến mại 0 đồng)
+// lấy tổng giá trị chia tổng số lượng, đó mới là giá vốn cho mặt hàng đó
+// TOÀN SIÊU THỊ") — KHÁC fetchGrandTotal() (1 dòng Tổng DUY NHẤT cho CẢ báo
+// cáo): hàm này GROUP BY theo 1 field (vd MaHang), trả Map<giá trị field,
+// SUM(valueField)/SUM(qtyField)> — tính trên TOÀN BỘ dòng khớp bộ lọc
+// (không phụ thuộc phân trang, CÙNG nguyên tắc fetchGrandTotal() — web
+// `/run` chỉ tải 1 trang, cộng trên dòng đã tải sẽ sai). Nơi gọi tự GHÉP
+// giá trị Map này vào MỌI dòng cùng field đó (vd mọi dòng cùng 1 Mã hàng,
+// dù khác siêu thị/NCC/kênh mua) — ra 1 "giá vốn bình quân TOÀN CHUỖI"
+// thay vì đơn giá riêng từng dòng.
+//
+// GIẢ ĐỊNH (ghi rõ để người dùng tự đối chiếu) — hàm này CHỈ SUM() thẳng
+// valueField/qtyField qua bộ lọc đang áp dụng (ngày/NCC/kênh mua/siêu thị
+// nếu có chọn) — tự động NETTING đúng các dòng "trả lại" (đã đổi dấu ÂM
+// sẵn trong VIEW nguồn, xem "Thiết lập VIEW Nhập hàng theo Mã hàng-Ngành
+// hàng"), KHÔNG tách riêng loại trừ "trả lại" ra khỏi phép tính bình quân.
+// Nếu người dùng CHỌN RIÊNG 1 siêu thị ở bộ lọc, "bình quân" này cũng chỉ
+// tính trong phạm vi siêu thị đã lọc đó (nhất quán với MỌI cột/dòng Tổng
+// khác của báo cáo — không có nghĩa "bất kể bộ lọc").
+async function fetchGroupedWeightedAverage(pool, definition, filterValues, { groupByField, valueField, qtyField }) {
+  const request = pool.request();
+  const conditions = buildFilterConditions(request, definition, filterValues);
+  const groupExpr = resolveColumn(groupByField);
+  const valueExpr = resolveColumn(valueField);
+  const qtyExpr = resolveColumn(qtyField);
+  // DEDUP_CTE + `definition.dedupeOverlapSync` — xem chú thích đầy đủ ở
+  // runReport()/fetchGrandTotal() phía trên (bản 12.27). SỬA (phát hiện qua
+  // review độc lập trước khi merge bản 14.19) — bản ĐẦU TIÊN của hàm này
+  // THIẾU nhánh khử trùng, khác hẳn fetchGrandTotal() tuy tài liệu đầu hàm
+  // tự nhận "CÙNG nguyên tắc fetchGrandTotal()" — báo cáo nào bật
+  // `dedupeOverlapSync: true` (vd mẫu "theo mã hàng" ở
+  // seedDoanhThuSkuNganhHangReports.js) mà dùng CHUNG cơ chế
+  // `groupedWeightedAverageColumn` này sẽ ra SUM() PHÌNH TO do đếm trùng
+  // dòng đồng bộ chồng lấn, SAI ÂM THẦM không có lỗi gì báo trước — phải
+  // theo CÙNG cờ để 2 hàm đọc CÙNG 1 bảng luôn nhất quán hành vi.
+  const sqlText = definition.dedupeOverlapSync
+    ? `
+      WITH Deduped AS (
+        SELECT ${groupExpr} AS GroupKey, ${valueExpr} AS ValueRaw, ${qtyExpr} AS QtyRaw,
+               ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+        FROM dwh.ReportFacts
+        WHERE ${conditions.join(' AND ')}
+      )
+      SELECT GroupKey,
+             SUM(TRY_CAST(ValueRaw AS DECIMAL(18,4))) AS TotalValue,
+             SUM(TRY_CAST(QtyRaw AS DECIMAL(18,4))) AS TotalQty
+      FROM Deduped
+      WHERE __rn = 1
+      GROUP BY GroupKey;
+    `
+    : `
+      SELECT ${groupExpr} AS GroupKey,
+             SUM(TRY_CAST(${valueExpr} AS DECIMAL(18,4))) AS TotalValue,
+             SUM(TRY_CAST(${qtyExpr} AS DECIMAL(18,4))) AS TotalQty
+      FROM dwh.ReportFacts
+      WHERE ${conditions.join(' AND ')}
+      GROUP BY ${groupExpr};
+    `;
+  const result = await request.query(sqlText);
+  const map = new Map();
+  for (const row of result.recordset) {
+    const qty = row.TotalQty === null ? 0 : Number(row.TotalQty);
+    const value = row.TotalValue === null ? 0 : Number(row.TotalValue);
+    // qty=0 (vd mã hàng CHỈ có dòng trả lại, netting ra 0) -> null ("—"),
+    // KHÔNG chia 0 (tránh Infinity/NaN hiện ra báo cáo).
+    map.set(row.GroupKey, qty ? value / qty : null);
+  }
+  return map;
+}
+
 // fetchGrandTotal (bản 11.73, theo yêu cầu người dùng — "cho tôi thêm dòng
 // tổng tiền ở bên dưới" cho báo cáo SourceType='directDb' phẳng, trên CẢ
 // web/Excel/PDF) — CỘNG DỒN qua SQL (SUM trên TOÀN BỘ dòng khớp bộ lọc,
@@ -419,4 +491,4 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
 // DEDUP_PARTITION_KEY xuất thêm CHỈ để lib/adhocReportEngine.js dùng lại
 // (cùng lý do FIELD_NAME_RE ở trên — cùng service, không phải 2 bản sao
 // triển khai riêng như rp-server/api-server).
-module.exports = { runReport, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };
+module.exports = { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };

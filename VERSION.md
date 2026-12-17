@@ -57,6 +57,36 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.19 — Nhập hàng theo mã hàng: đổi tên "Giá vốn"→"Giá nhập" + thêm cột "Giá vốn" bình quân gia quyền
+
+**Theo yêu cầu người dùng 17/12/2026**, phát hiện qua file Excel thật
+(báo cáo "Nhập hàng theo ngành hàng - theo mã hàng") — nguyên văn:
+*"nếu tính bình quân gia quyền thì mới đúng là giá vốn còn nếu tính bình
+quân theo số lượng từng hàng thì lại là giá nhập"*. Đúng — dự án đã chốt
+quy ước "giá vốn" = bình quân gia quyền từ trước (xem "giá vốn
+dsmart.md"), trong khi cột "Giá vốn" cũ ở báo cáo này (thêm ở bản 14.11)
+thực ra chỉ là đơn giá của 1 lần nhập cụ thể — SAI THUẬT NGỮ, dễ gây
+hiểu nhầm.
+
+**Sửa (KHÔNG đổi schema CSDL)**:
+1. **Đổi tên** cột cũ "Giá vốn" → **"Giá nhập"** — GIỮ NGUYÊN công thức
+   (Giá trị nhập ÷ Số lượng nhập của đúng 1 dòng/lần nhập).
+2. **Thêm cột MỚI "Giá vốn"** = **SUM(Giá trị nhập) ÷ SUM(Số lượng
+   nhập)** gộp theo Mã hàng (toàn siêu thị, kể cả mã `317` khuyến mại 0
+   đồng), tính trong ĐÚNG phạm vi bộ lọc đang áp dụng (ngày/NCC/kênh
+   mua/siêu thị), tự netting đúng các dòng "trả lại" — xem công thức đầy
+   đủ + mọi điều kiện rẽ nhánh ở `bc-nhap-hang-sku-nganhhang.md` mục 1.2.
+3. Thêm cơ chế MỚI dùng chung `lib/reportEngine.js:fetchGroupedWeightedAverage()`
+   (GROUP BY 1 field, trả Map giá trị bình quân — tính trên TOÀN BỘ dữ
+   liệu khớp bộ lọc qua 1 câu SQL riêng, không phụ thuộc phân trang,
+   cùng nguyên tắc `fetchGrandTotal()`) + khai báo
+   `DefinitionJson.groupedWeightedAverageColumn` (tuỳ chọn, không ảnh
+   hưởng báo cáo nào khác chưa khai) ở `lib/reportRunner.js:runDefinition()`.
+   Cả 2 cột "Giá nhập"/"Giá vốn" vẫn KHÔNG cộng được ở dòng "Tổng" (cộng
+   dồn đơn giá/bình quân của nhiều mã hàng khác nhau là vô nghĩa).
+
+Review độc lập (`/code-review` mức `high`) trước khi merge.
+
 ## 14.18 — Sửa lỗi "lọc/xuất ra mã không ra tên" (Forecast Post, Push Sale, DIO theo ngành hàng)
 
 **Theo yêu cầu người dùng 17/12/2026**, phát hiện lỗi thật qua file Excel
