@@ -26,12 +26,15 @@
 // mỗi lượt, watermark tự tiến dần, chạy NHIỀU LƯỢT liên tiếp (mỗi 2 phút/
 // lượt theo lịch có sẵn) mới quét hết, không cần can thiệp thêm).
 //
-// GHI ĐÈ ĐÚNG 1 DÒNG/KHÁCH Ở ĐÍCH (xoá dòng cũ theo CUST_ID rồi ghi dòng
-// mới, cả 2 trong CÙNG 1 batch SQL) — theo yêu cầu người dùng ("mình nghĩ
-// update và delete sẽ hợp hơn"), KHÔNG dựa vào bên CRM tự gộp (dù ghi chú
-// gốc trên bảng HCRC_CSPOINT nói "CRM sẽ chạy MERGE để đảm bảo 1 dòng duy
-// nhất") — AN TOÀN HƠN, tránh bảng trung gian phình to vô hạn theo thời
-// gian nếu bên đối tác có vấn đề gì đó không MERGE kịp.
+// CHỈ INSERT, KHÔNG XOÁ/UPDATE (THAY HẲN bản 17/12/2026, theo yêu cầu đối
+// tác CRM — "chỉ insert không update bản ghi mới để họ bắt theo bản ghi
+// mới") — bản TRƯỚC đây (xem lịch sử git) xoá dòng cũ theo CUST_ID rồi ghi
+// dòng mới, giữ ĐÚNG 1 dòng/khách; đối tác giờ cần MỌI thay đổi điểm đều
+// ra 1 DÒNG MỚI riêng (dò theo ID/LAST_UPDATE tăng dần để bắt bản ghi mới
+// phát sinh), KHÔNG được xoá dòng cũ — bảng `HCRC_CSPOINT` từ nay PHÌNH TO
+// DẦN theo thời gian (nhiều dòng/khách), đây là CHỦ Ý của đối tác, KHÔNG
+// phải lỗi/thiếu dọn dẹp — việc gộp/dọn dẹp lịch sử (nếu cần) nay thuộc
+// trách nhiệm phía đối tác, KHÔNG còn do job này lo.
 //
 // CÔNG THỨC ĐIỂM — SUM(RFN_AMT) trên dbo.CRD_INFO — DO NGƯỜI DÙNG/DBA
 // QUYẾT ĐỊNH VÀ XÁC NHẬN TRỰC TIẾP (không phải suy luận từ tên cột của
@@ -206,19 +209,14 @@ async function fetchTotalsByCustId(srcPool, custIds) {
 // dồn đúng TOÀN BỘ thẻ của khách nên xoá+ghi lại không còn làm mất điểm
 // thẻ nào.
 //
-// BỌC TRANSACTION RIÊNG cho MỖI khách (SỬA LỖI THẬT đã gặp trên production
-// 15/12/2026 — DBA quên cấp quyền SELECT trên HCRC_CSPOINT cho tài khoản
-// Loyalty_SYNC, trong khi DELETE có mệnh đề WHERE LUÔN cần thêm quyền SELECT
-// để đọc cột lọc dù mục đích là xoá, không chỉ cần quyền DELETE — SQL Server
-// coi lỗi "permission denied" là lỗi Ở MỨC CÂU LỆNH (không phải lỗi fatal
-// toàn batch), nên khi 2 câu DELETE/INSERT chạy CHUNG 1 batch KHÔNG transaction
-// như trước đây, DELETE báo lỗi quyền (0 dòng bị xoá) nhưng INSERT ngay sau
-// đó VẪN chạy bình thường — mỗi lượt job chạy lại ghi THÊM 1 dòng mới mà
-// KHÔNG xoá được dòng cũ, gây TRÙNG LẶP dữ liệu ở đối tác (phát hiện thật:
-// 1 khách bị ghi trùng 11 dòng chỉ sau ~30 phút). Bọc 2 câu trong 1
-// transaction đảm bảo ATOMIC — DELETE lỗi (vì bất kỳ lý do gì, không chỉ lỗi
-// quyền lần này) thì INSERT KHÔNG được phép chạy theo, ROLLBACK toàn bộ, an
-// toàn dù sau này phát sinh lỗi quyền/kết nối khác tương tự.
+// CHỈ INSERT (THAY HẲN bản 17/12/2026, theo yêu cầu đối tác CRM — xem chú
+// thích đầu file) — bỏ hẳn DELETE + transaction bọc quanh (không còn 2 câu
+// lệnh cần atomic với nhau, 1 câu INSERT đơn đã tự atomic). Lưu ý lịch sử
+// (KHÔNG còn áp dụng nhưng giữ lại để hiểu vì sao từng có transaction):
+// bản TRƯỚC xoá dòng cũ theo CUST_ID rồi ghi dòng mới, phát hiện sự cố
+// 15/12/2026 (DBA quên cấp quyền SELECT khiến DELETE lỗi quyền nhưng
+// INSERT vẫn chạy, 1 khách bị ghi trùng 11 dòng) — nay KHÔNG CÒN RỦI RO
+// NÀY vì không còn DELETE để lo lỗi quyền nửa chừng.
 // Trả về false khi KHÔNG đẩy gì (CUST_ID rỗng — bỏ qua có chủ đích, không
 // phải lỗi), true khi đẩy thành công — gọi nơi duy nhất ở
 // pushToLoyaltySync() bên dưới, giữ ĐÚNG 1 chỗ quyết định "khách này có
@@ -227,24 +225,15 @@ async function fetchTotalsByCustId(srcPool, custIds) {
 async function pushOneCustomer(destPool, row) {
   const custId = row.CustId && row.CustId.trim();
   if (!custId) return false; // CRD_INFO thiếu CUST_ID cho khách này — bỏ qua, không đẩy dòng vô danh sang đối tác.
-  const transaction = new sql.Transaction(destPool);
-  await transaction.begin();
-  try {
-    await new sql.Request(transaction)
-      .input('custId', sql.Char(12), custId)
-      .input('cardId', sql.Char(12), row.CardId)
-      .input('point', sql.Numeric(18, 4), row.Point || 0)
-      .query(`
-        DELETE FROM dbo.HCRC_CSPOINT WHERE RTRIM(CUST_ID) = RTRIM(@custId);
-        INSERT INTO dbo.HCRC_CSPOINT (CUST_ID, CARD_ID, POINT, EXPIRE_DATE, ACTION, LAST_UPDATE)
-        VALUES (@custId, @cardId, @point, NULL, 'update', GETDATE());
-      `);
-    await transaction.commit();
-    return true;
-  } catch (err) {
-    await transaction.rollback().catch(() => {});
-    throw err;
-  }
+  await destPool.request()
+    .input('custId', sql.Char(12), custId)
+    .input('cardId', sql.Char(12), row.CardId)
+    .input('point', sql.Numeric(18, 4), row.Point || 0)
+    .query(`
+      INSERT INTO dbo.HCRC_CSPOINT (CUST_ID, CARD_ID, POINT, EXPIRE_DATE, ACTION, LAST_UPDATE)
+      VALUES (@custId, @cardId, @point, NULL, 'insert', GETDATE());
+    `);
+  return true;
 }
 
 // KHÔNG DỪNG CẢ LÔ vì 1 khách lỗi (SỬA LỖI THẬT cùng sự cố trên — trước
