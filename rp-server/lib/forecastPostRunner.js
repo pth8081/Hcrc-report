@@ -21,6 +21,7 @@ const {
 } = require('./forecastPostCore');
 const { formatDateVN } = require('./reportTitleDate');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { withRequestCache } = require('./reportHeavyDataCache');
 
 // pctOrNull — trả `null` (KHÔNG phải 0%) khi tử số HOẶC mẫu số là null/
 // undefined (SỬA LỖI THẬT phát hiện qua review độc lập — bản trước chỉ
@@ -96,10 +97,16 @@ function buildStockColumnLabels(baseDate, startDate) {
 
 // loadForecastPostData — tải + ghép dữ liệu cần cho 1 LƯỢT CHẠY báo cáo
 // (`runForecastPostMaHang()`/`runForecastPostPricing()` mỗi hàm gọi ĐÚNG 1
-// lần, KHÔNG dùng chung request/cache giữa 2 sheet — đổi qua lại 2 sheet
-// trên web là 2 lượt gọi `/run` riêng, mỗi lượt tự tải lại từ đầu, giống
-// ĐÚNG mọi SourceType multi-sheet khác trong hệ thống, vd lib/pushSaleRunner.js).
-// Hàm gộp chung chỉ để 2 hàm run* KHÔNG viết trùng logic tải/ghép dữ liệu.
+// lần). Hàm gộp chung chỉ để 2 hàm run* KHÔNG viết trùng logic tải/ghép
+// dữ liệu. BẢN 14.10 — gọi qua `loadForecastPostDataCached()` (xem bên
+// dưới hàm này): route /export-sheets (routes/reports.js) chạy TUẦN TỰ 2
+// sheet trong CÙNG 1 request — sheet ĐẦU đã quét xong thì sheet SAU tái
+// sử dụng NGAY phần dữ liệu NẶNG nhất (365 ngày x nhiều mã hàng), không
+// quét lại lần 2 — nguyên nhân chính khiến "Xuất gộp tất cả sheet" timeout
+// ở 600000ms dù "Lọc" 1 sheet vẫn chạy được (xem VERSION.md bản 14.10).
+// Cache này CHỈ sống trong ĐÚNG 1 request /export-sheets (xem
+// lib/reportHeavyDataCache.js) — "Lọc" 1 sheet bình thường trên web KHÔNG
+// đi qua cache này, luôn tự tải lại MỚI NHẤT như trước bản 14.10.
 //
 // Bản 12.77 — BỎ HẲN "Kỳ trước liền kề"/"Kỳ trước nữa" (cả 2 sheet giờ
 // CHỈ còn cần avgFrom..avgTo, 365 ngày lùi từ `baseDate`) nên KHÔNG còn
@@ -147,6 +154,46 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
   }
 
   return { campaign, targets, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi, diemMapping };
+}
+
+// loadForecastPostDataCached — bọc loadForecastPostData() qua
+// `requestCache` (bản 14.10, `null`/`undefined` khi gọi từ "Lọc" 1 sheet
+// bình thường -> `withRequestCache()` tự bỏ qua cache, luôn tải mới), key
+// = `${campaignId}:${baseDate}` (2 tham số DUY NHẤT quyết định toàn bộ
+// dữ liệu BÊN TRONG). CHỦ Ý KHÔNG đưa `campaign` vào trong phần được
+// cache — loadForecastPostData() chỉ gắn LẠI NGUYÊN object `campaign`
+// được truyền vào, không tự đọc/tính gì từ nó — nên ở ĐÂY luôn trả về
+// `campaign` THEO ĐÚNG object người gọi VỪA tự load (resolveCampaignAndBaseDate()
+// đọc `dwh.ForecastPostCampaigns` MỖI LẦN gọi), KHÔNG dùng lại object đã
+// cache từ lượt gọi trước — tránh sheet sau hiện StartDate/Tên chiến dịch
+// CŨ nếu admin vừa sửa chiến dịch giữa 2 sheet trong cùng 1 lượt xuất
+// (phát hiện qua review độc lập). LƯU Ý CÒN LẠI (chấp nhận được, không
+// sửa thêm): phần targets/pricing/dailyByMaHang VẪN dùng chung 1 snapshot
+// cho CẢ request /export-sheets (có thể chạy vài phút) — nếu admin sửa
+// Giá bán/Giá KM ở etl-admin ĐÚNG lúc file đang xuất, cả 2 sheet sẽ cùng
+// hiện số CŨ (không phải sheet sau tự thấy số mới) — đổi lại tốc độ xuất
+// nhanh hơn hẳn, chấp nhận được vì "Lọc" lại 1 lần sau khi xuất xong vẫn
+// luôn ra đúng số mới nhất (không đi qua cache này).
+async function loadForecastPostDataCached(campaignId, baseDate, campaign, requestCache) {
+  const cached = await withRequestCache(requestCache, `${campaignId}:${baseDate}`,
+    () => loadForecastPostData(campaignId, baseDate, campaign));
+  return { ...cached, campaign };
+}
+
+// fetchStockMapCached — bọc fetchStockMap() (lib/forecastPostCore.js) qua
+// `requestCache` (bản 14.10), key = danh sách mã hàng ĐÃ SẮP XẾP (sheet
+// "Ma hang" dùng maHang của Targets, sheet "Chi tiết theo siêu thị" dùng
+// maHang của Pricing — 2 danh sách này THƯỜNG trùng nhau trong cùng 1
+// chiến dịch, nên cache THƯỜNG sẽ trúng cho sheet thứ 2; nếu khác nhau,
+// chỉ đơn giản là cache KHÔNG trúng, vẫn tự quét lại đúng như trước,
+// KHÔNG sai kết quả). Key CHỦ Ý KHÔNG gồm `dwhPool`/`diemMapping` — cả 2
+// LUÔN giống hệt nhau giữa 2 sheet trong CÙNG 1 request (cùng lấy từ
+// `loadForecastPostDataCached()` ở trên); nếu sau này có chỗ gọi hàm này
+// với `diemMapping` KHÁC nhưng CÙNG danh sách mã hàng trong CÙNG 1
+// request, cần đưa `diemMapping` vào key.
+async function fetchStockMapCached(dwhPool, diemMapping, maHangList, requestCache) {
+  const key = [...maHangList].sort().join(',');
+  return withRequestCache(requestCache, key, () => fetchStockMap(dwhPool, diemMapping, maHangList));
 }
 
 // ============================================================================
@@ -207,8 +254,13 @@ function maHangColumnGroups(tb15Label, tb15CaoNhatLabel) {
 }
 
 async function runForecastPostMaHang(definition, filterValues, pagination) {
+  // requestCache (bản 14.10) — CHỈ CÓ khi gọi qua route /export-sheets
+  // (routes/reports.js truyền `__heavyDataCache` qua filterValues, mirror
+  // `__storeScope`) — "Lọc" 1 sheet bình thường trên web KHÔNG có field
+  // này, withRequestCache() tự bỏ qua cache ở mọi lời gọi bên dưới.
+  const requestCache = filterValues && filterValues.__heavyDataCache;
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
-  const data = await loadForecastPostData(campaignId, baseDate, loadedCampaign);
+  const data = await loadForecastPostDataCached(campaignId, baseDate, loadedCampaign, requestCache);
   const { campaign, targets, avgFrom, avgTo, dailyByMaHang, namesByMaHang, diemMapping } = data;
 
   // Tính isInScope/tb15/tb15CaoNhat + Tồn kho TODAY (TỔNG TOÀN CHUỖI theo
@@ -216,7 +268,7 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
   // lib/forecastPostCore.js) cho TỪNG Target.
   const dwhPool = await getHeavyDwhPool();
   const neededMaHang = [...new Set(targets.map(t => t.maHang))];
-  const stockMap = await fetchStockMap(dwhPool, diemMapping, neededMaHang);
+  const stockMap = await fetchStockMapCached(dwhPool, diemMapping, neededMaHang, requestCache);
   const enriched = targets.map((target) => {
     const entries = dailyByMaHang.get(target.maHang) || new Map();
     const names = namesByMaHang.get(target.maHang) || {};
@@ -372,8 +424,9 @@ function expandAllScopePricingRows(pricingRows, diemMapping) {
 }
 
 async function runForecastPostPricing(definition, filterValues, pagination) {
+  const requestCache = filterValues && filterValues.__heavyDataCache;
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
-  const data = await loadForecastPostData(campaignId, baseDate, loadedCampaign);
+  const data = await loadForecastPostDataCached(campaignId, baseDate, loadedCampaign, requestCache);
   const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, tenSieuThi, diemMapping } = data;
   const expandedPricing = expandAllScopePricingRows(pricing, diemMapping);
 
@@ -381,7 +434,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
   // (expandedPricing — mỗi dòng giờ luôn là 1 Mã Điểm cụ thể).
   const dwhPool = await getHeavyDwhPool();
   const neededMaHang = [...new Set(expandedPricing.map(p => p.maHang))];
-  const stockMap = await fetchStockMap(dwhPool, diemMapping, neededMaHang);
+  const stockMap = await fetchStockMapCached(dwhPool, diemMapping, neededMaHang, requestCache);
   const enriched = expandedPricing.map((p) => {
     const entries = dailyByMaHang.get(p.maHang) || new Map();
     const names = namesByMaHang.get(p.maHang) || {};

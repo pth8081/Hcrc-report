@@ -38,6 +38,7 @@ const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { resolveRequestedRange } = require('./compositeReportRunner');
 const { loadDiemStkMapping } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { withRequestCache } = require('./reportHeavyDataCache');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const STOCK_DOMAIN = 'tonkho_sku';
@@ -309,6 +310,19 @@ async function fetchStockMap(dwhPool, activeStores, neededSkuCodes) {
   return out;
 }
 
+// fetchStockMapCached — bọc fetchStockMap() qua `requestCache` (bản
+// 14.10, mirror ĐÚNG tên/cách dùng fetchStockMapCached() ở
+// lib/forecastPostRunner.js), key = danh sách mã hàng ĐÃ SẮP XẾP. Key
+// CHỦ Ý KHÔNG gồm `activeStores`/`dwhPool` — cả 2 luôn giống hệt nhau
+// giữa 2 sheet trong CÙNG 1 request (đều tự tải lại từ
+// lib/diemStkMapping.js/lib/compositeReportRunner.js, không phụ thuộc
+// `sortKey`); nếu sau này có thay đổi khiến 2 sheet dùng KHÁC phạm vi
+// siêu thị trong CÙNG 1 request, cần thêm điều đó vào key.
+async function fetchStockMapCached(dwhPool, activeStores, neededSkuCodes, requestCache) {
+  const key = [...neededSkuCodes].sort().join(',');
+  return withRequestCache(requestCache, key, () => fetchStockMap(dwhPool, activeStores, neededSkuCodes));
+}
+
 // OTHER_METRIC_BY_SORT_KEY (bản mới 16/12/2026, theo file demo người
 // dùng gửi) — mỗi sheet xếp hạng theo 1 chỉ số (doanh thu/số lượng),
 // THÊM 1 cột ngay sau "Tên mặt hàng" hiện CHỈ SỐ ĐỐI NGƯỢC toàn chuỗi
@@ -371,15 +385,34 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey)
   const { from, to } = resolveRequestedRange(filterValues || {});
   const minStores = resolveMinStores(filterValues || {});
   const pool = await resolvePool();
+  // requestCache (bản 14.10) — CHỈ CÓ khi gọi qua route /export-sheets
+  // (routes/reports.js truyền `__heavyDataCache` qua filterValues, mirror
+  // `__storeScope`) — "Lọc" 1 sheet bình thường trên web KHÔNG có field
+  // này, withRequestCache() tự bỏ qua cache, luôn tải mới.
+  //
+  // fetchChainSalesAggregate() quét TOÀN BỘ domain `doanhthu_sku_nganhhang`
+  // trong khoảng [from, to] — ĐỘC LẬP với `sortKey` (sheet "Top doanh
+  // thu"/"Top số lượng" đọc CHUNG đúng 1 bộ dữ liệu này, chỉ khác bước
+  // rankTop() SAU đó) — bọc qua `requestCache` để sheet thứ 2 trong CÙNG 1
+  // lượt "Xuất gộp" tái sử dụng NGAY, không quét lại domain NẶNG NHẤT của
+  // báo cáo này lần thứ 2 (xem VERSION.md bản 14.10). buildActiveStores()
+  // KHÔNG cần cache riêng — chỉ lặp qua diemMapping đã tự có cache ở
+  // lib/diemStkMapping.js, không tự truy vấn gì.
+  const requestCache = filterValues && filterValues.__heavyDataCache;
   const [activeStores, salesRows] = await Promise.all([
     buildActiveStores(),
-    fetchChainSalesAggregate(pool, from, to)
+    withRequestCache(requestCache, `${from}:${to}`, () => fetchChainSalesAggregate(pool, from, to))
   ]);
   const stkIdToDiem = buildStkIdToDiemLookup(activeStores);
   const bySku = buildChainTotals(salesRows, stkIdToDiem);
   const ranked = rankTop(bySku, sortKey, minStores);
   const neededSkuCodes = new Set(ranked.map(([skuCode]) => skuCode).filter(Boolean));
-  const stockMap = await fetchStockMap(pool, activeStores, neededSkuCodes);
+  // fetchStockMapCached() — sheet "Top doanh thu"/"Top số lượng" THƯỜNG
+  // có overlap lớn (cùng mặt hàng bán chạy cả về doanh thu lẫn số
+  // lượng), nên cache THƯỜNG trúng 1 phần/toàn phần cho sheet thứ 2; nếu
+  // danh sách khác nhau, cache đơn giản KHÔNG trúng, vẫn tự quét lại
+  // đúng như trước, KHÔNG sai kết quả.
+  const stockMap = await fetchStockMapCached(pool, activeStores, neededSkuCodes, requestCache);
 
   const columns = buildColumns(activeStores, sortKey);
   const rows = buildRows(ranked, activeStores, stockMap, sortKey);

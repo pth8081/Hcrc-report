@@ -71,6 +71,7 @@ const { loadDiemStkMapping, buildStkIdLookup } = require('../lib/diemStkMapping'
 const { listCampaigns: listPromoCampaigns } = require('../lib/brgWeeklyPostCore');
 const reportResultCache = require('../lib/reportResultCache');
 const { logAction } = require('../lib/auditLog');
+const { createRequestCache } = require('../lib/reportHeavyDataCache');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -879,7 +880,13 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
     if (!multiSheetEntry) {
       return res.status(400).json({ error: 'Báo cáo này không hỗ trợ xuất gộp nhiều sheet' });
     }
-    const baseFilters = { ...(req.body?.filters || {}), __storeScope: context.storeScope };
+    // __heavyDataCache (bản 14.10) — 1 cache MỚI HOÀN TOÀN cho ĐÚNG lượt
+    // "Xuất gộp" này (mirror cách `__storeScope` đã truyền qua filterValues
+    // từ trước) — Forecast Post/Top 200 Sale dùng để sheet SAU tái sử
+    // dụng NGAY phần dữ liệu NẶNG mà sheet TRƯỚC (trong CÙNG request này)
+    // vừa quét xong, thay vì quét lại lần 2 — xem lib/reportHeavyDataCache.js.
+    // SourceType khác không đọc field này, không ảnh hưởng gì.
+    const baseFilters = { ...(req.body?.filters || {}), __storeScope: context.storeScope, __heavyDataCache: createRequestCache() };
 
     // getSheetOptions() (bản 12.8) — LUÔN async, kể cả 2 entry cũ chỉ bọc
     // mảng tĩnh (xem MULTI_SHEET_SOURCE_TYPES đầu file) — entry MỚI
