@@ -57,6 +57,29 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.12 — Doanh thu MTD theo kế hoạch: thêm 3 dòng "Tổng cộng" (M/M-1/Y-1) cho sheet "Mã hàng B2B trong bán lẻ"
+
+**Theo yêu cầu người dùng (17/12/2026)** — nguyên văn: *"Sheet mã hàng
+B2B tôi muốn bạn tính tổng của từng mục M, M-1 và Y-1"*. Sheet "Mã hàng
+B2B trong bán lẻ" (bản 14.6, `bc-doanhthu-mtd-all`) liệt kê CHI TIẾT
+từng đơn hàng B2B-trong-lẻ cho CẢ 3 kỳ (M/M-1/Y-1) nhưng trước đây KHÔNG
+có dòng Tổng — nay thêm 3 dòng "Tổng cộng" RIÊNG cho từng kỳ ở CUỐI
+sheet (cộng dồn "Số lượng"/"Giá trị" của đúng kỳ đó, KHÔNG gộp 3 kỳ
+thành 1 số), dùng ĐÚNG mẫu `__isSubtotal` (tô đậm, nhất quán web/Excel/
+PDF — không cần sửa gì ở tầng hiển thị/xuất file). 1 kỳ KHÔNG có đơn
+hàng B2B-trong-lẻ nào vẫn hiện dòng Tổng = 0 (không ẩn, tránh hiểu nhầm
+thiếu dữ liệu).
+
+Sửa `rp-server/lib/doanhThuMtdKeHoachRunner.js`
+(`runDoanhThuMtdKeHoachB2BChiTiet`) + cập nhật `bc-doanhthu-mtd-ke-hoach.md`
+mục 2k. Review độc lập (`/code-review` high) — 2 nit (ẩn dòng Tổng khi kỳ
+rỗng thay vì hiện 0 — ĐÃ SỬA; thiếu gán tường minh vài field text không
+ảnh hưởng hiển thị thật — giữ nguyên, chỉ lệch style nhẹ).
+
+**KHÔNG đổi schema CSDL, KHÔNG cần resync** — chỉ đổi cách TÍNH TOÁN ở
+tầng ứng dụng (JS), không đổi VIEW/domain/ETL. Deploy: chỉ cần `git pull`
++ `pm2 restart hcrc-rp-server`.
+
 ## 14.11 — Nhập hàng theo (ngành hàng/mã hàng): thêm giao dịch 317 (khuyến mại giá 0đ) + cột Giá vốn
 
 **Theo yêu cầu người dùng (17/12/2026)** — nguyên văn: *"cho thêm giao

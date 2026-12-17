@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.12 — Doanh thu MTD theo kế hoạch: thêm 3 dòng "Tổng cộng" (M/M-1/Y-1) cho sheet "Mã hàng B2B trong bán lẻ"
+
+**Bối cảnh**: xem VERSION.md mục 14.12. **KHÔNG đổi schema CSDL, KHÔNG
+cần resync** — chỉ đổi cách tính ở tầng ứng dụng (JS).
+
+**Các bước triển khai**:
+1. `git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Kiểm tra sau triển khai**: mở báo cáo "Doanh thu MTD theo kế hoạch" →
+chọn sheet "Mã hàng B2B trong bán lẻ" → cuộn xuống cuối bảng, xác nhận
+có đúng 3 dòng "Tổng cộng" (tô đậm) ứng với Hiện tại (M)/Kỳ trước (M-1)/
+Cùng kỳ năm trước (Y-1), số liệu khớp đúng tổng cộng dồn (Số lượng/Giá
+trị) của các dòng chi tiết cùng kỳ ở trên nó.
+
 ## 14.11 — Nhập hàng theo (ngành hàng/mã hàng): thêm giao dịch 317 (khuyến mại giá 0đ) + cột Giá vốn
 
 **Bối cảnh**: xem VERSION.md mục 14.11. **CÓ đổi dữ liệu nguồn (2 VIEW

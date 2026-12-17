@@ -517,6 +517,15 @@ bất thường để báo).
    (`GiaTriDieuKien`) đã khai cho đúng mã hàng đó ở etl-admin, KHÔNG phải
    lỗi báo cáo.
 
+**Dòng "Tổng cộng" cuối sheet (bản mới, theo yêu cầu người dùng)** — sau
+toàn bộ dòng chi tiết là **3 dòng "Tổng cộng" RIÊNG cho từng kỳ** (Hiện
+tại (M)/Kỳ trước (M-1)/Cùng kỳ năm trước (Y-1)), cộng dồn đúng "Số
+lượng"/"Giá trị" của TOÀN BỘ đơn hàng B2B-trong-lẻ thuộc đúng kỳ đó
+(KHÔNG gộp chung 3 kỳ thành 1 số — 3 khoảng thời gian khác nhau cộng lại
+không có ý nghĩa). Nếu 1 kỳ KHÔNG có đơn hàng B2B-trong-lẻ nào, dòng
+Tổng của kỳ đó vẫn hiện, với "Số lượng"/"Giá trị" = **0** (không phải
+lỗi/thiếu dữ liệu).
+
 **Nguồn dữ liệu (kỹ thuật)**: CÙNG domain `donhang_sku_caogiatri` đã dùng
 cho sheet gốc (xem mục 2) — `lib/doanhThuMtdKeHoachRunner.js:
 fetchB2BTrongLeChiTiet()` lọc ĐÚNG scope/ngưỡng y hệt

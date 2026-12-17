@@ -978,12 +978,39 @@ async function runDoanhThuMtdKeHoachB2BChiTiet(definition, filterValues = {}, pa
     warnings.push(`KHÔNG đọc được danh sách B2B trong lẻ (lỗi kết nối CSDL riêng cho báo cáo này — "${b2bLoadErr.message}") — sheet này tạm thời KHÔNG CÓ dữ liệu. Kiểm tra cấu hình ETL_DIEM_STK_* trong .env của rp-server.`);
   }
 
+  // Dòng "Tổng cộng" RIÊNG cho từng kỳ (bản mới, theo yêu cầu người dùng
+  // — "tính tổng của từng mục M, M-1 và Y-1") — tính TRƯỚC khi
+  // applyDisplayCap() cắt trang (dùng ĐÚNG mảng gốc hienTai/thangTruoc/
+  // namTruoc, chưa gộp/sort), ĐÚNG tinh thần "dòng Tổng LUÔN hiện đủ dù bộ
+  // lọc rộng bị cắt trang" ở runPushSaleByItem() — rồi nối vào SAU
+  // cappedRows (không tính vào rows trước khi cắt, tránh vừa chiếm 1 suất
+  // phân trang vừa cộng sai nếu rows bị cắt bớt).
+  // Mỗi kỳ là 1 dòng Tổng RIÊNG (không gộp 3 kỳ thành 1 dòng) vì đây là 3
+  // khoảng thời gian khác nhau, cộng chung lại thành 1 số không có ý
+  // nghĩa — dùng ĐÚNG cột `ky` để phân biệt, nhất quán với dòng chi tiết.
+  // LUÔN tạo đủ 3 dòng Tổng dù 1 kỳ có 0 dòng chi tiết (review độc lập
+  // phát hiện — trước đây ẩn hẳn dòng Tổng của kỳ rỗng, dễ khiến người
+  // xem hiểu NHẦM là thiếu dữ liệu/lỗi thay vì đúng là 0 thật) — hiện rõ
+  // "Tổng cộng: 0" cho đúng kỳ đó.
+  const buildKyTotalRow = (kyRows, kyLabel) => ({
+    maHang: '', tenHang: 'Tổng cộng', soBill: '', ngayGiaoDich: '', tenSieuThi: '', maDiem: '',
+    soLuong: kyRows.reduce((t, r) => t + (r.soLuong || 0), 0),
+    giaTri: kyRows.reduce((t, r) => t + (r.giaTri || 0), 0),
+    ky: kyLabel,
+    __isSubtotal: true
+  });
+  const totalRows = [
+    buildKyTotalRow(hienTai, KY_LABEL_HIEN_TAI),
+    buildKyTotalRow(thangTruoc, KY_LABEL_THANG_TRUOC),
+    buildKyTotalRow(namTruoc, KY_LABEL_NAM_TRUOC)
+  ];
+
   const periodLabel = `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
     + ` · So tháng trước: ${formatDateVN(lastMonthRange.from)} – ${formatDateVN(lastMonthRange.to)}`
     + ` · So cùng kỳ năm trước: ${formatDateVN(lastYearRange.from)} – ${formatDateVN(lastYearRange.to)}`;
   return {
     columns,
-    rows: cappedRows,
+    rows: [...cappedRows, ...totalRows],
     warnings,
     displayTitle: 'Theo dõi doanh thu MTD theo kế hoạch — Mã hàng B2B trong bán lẻ',
     periodLabel
