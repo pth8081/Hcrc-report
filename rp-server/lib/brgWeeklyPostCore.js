@@ -47,16 +47,29 @@ const STOCK_DOMAIN = 'tonkho_chitiet_sku';
 const STORE_REVENUE_DOMAIN = 'doanhthu_chinhanh'; // khoá STK_ID trực tiếp (entityCode), measure 'doanhThuBanLe' (bản 11.68 — KHÔNG dùng 'doanhThu', gộp cả bán buôn).
 const TRANSACTION_DOMAIN = 'giaodich_chinhanh'; // khoá BU_ID trực tiếp (entityCode, KHÁC STK_ID — 1 mã Điểm = ĐÚNG 1 BU_ID), measure 'SoGiaoDichBanLe' (bản 11.68 — KHÔNG dùng 'SoGiaoDich', gộp cả bán buôn).
 
+// SỬA bản 14.27 (theo yêu cầu người dùng — "báo cáo weekly post theo
+// ngày bắt đầu và ngày kết thúc nhập theo chiến dịch giống push sale") —
+// TRƯỚC ĐÂY còn SELECT `DataUpdatedThrough` (cột "Cập nhật số liệu tới"
+// ở etl-admin) để GHI ĐÈ `periodTo` — chính cột này gây ra sự cố thật
+// (chiến dịch "Happy New Year 2027" đặt DataUpdatedThrough=12/12/2026
+// SỚM HƠN StartDate=16/12/2026, khiến khoảng [periodFrom,periodTo] RỖNG,
+// "Doanh số thực tế" luôn = 0 không rõ lý do). Giờ KHÔNG còn đọc cột này
+// nữa — mirror ĐÚNG Push Sale: luôn dùng period = [StartDate, MIN(hôm
+// nay, EndDate)] (xem loadCampaignData() bên dưới) — không còn ô nào
+// khác để ghi đè. Cột `DataUpdatedThrough` vẫn còn TRONG CSDL (không xoá
+// để tránh ALTER TABLE không cần thiết) nhưng KHÔNG CÒN ĐỌC/GHI ở BẤT KỲ
+// đâu trong code nữa (xem etl/routes/admin/promoCampaigns.js,
+// etl-admin/src/pages/PromoCampaignsPage.jsx) — coi như CỘT CHẾT.
 async function loadCampaign(pool, campaignId) {
   const result = await pool.request().input('id', sql.Int, campaignId).query(`
-    SELECT Id, Name, StartDate, EndDate, DataUpdatedThrough, IsActive
+    SELECT Id, Name, StartDate, EndDate, IsActive
     FROM dwh.PromoCampaigns WHERE Id = @id
   `);
   if (!result.recordset.length) return null;
   const r = result.recordset[0];
   return {
     id: r.Id, name: r.Name, startDate: r.StartDate, endDate: r.EndDate,
-    dataUpdatedThrough: r.DataUpdatedThrough, isActive: !!r.IsActive
+    isActive: !!r.IsActive
   };
 }
 
@@ -574,9 +587,10 @@ async function fetchStoreWideTotals(dwhPool, diemMapping, from, to) {
 }
 
 // Ghép TOÀN BỘ dữ liệu của 1 chiến dịch — dùng CHUNG cho mọi "view" phía
-// sau. `periodFrom/periodTo` mặc định = [StartDate, DataUpdatedThrough ||
-// hôm nay] (nếu cần khác, caller tự cắt lại trên `skuRows`/`byMaHangStore`
-// trả về, không cần gọi lại DB).
+// sau. `periodFrom/periodTo` mặc định = [StartDate, MIN(hôm nay,
+// EndDate)] (bản 14.27 — xem chú thích đầy đủ ở phần tính periodFrom/
+// periodTo bên dưới; nếu cần khác, caller tự cắt lại trên
+// `skuRows`/`byMaHangStore` trả về, không cần gọi lại DB).
 async function loadCampaignData(campaignId, periodFromOverride, periodToOverride) {
   // dwh.PromoCampaigns/PromoCampaignSkus/PromoCampaignStoreWeights nằm
   // trong CSDL DWH (CÙNG dwh.ReportFacts) — pool 'DWH' (rpt_reader, SELECT
@@ -593,10 +607,22 @@ async function loadCampaignData(campaignId, periodFromOverride, periodToOverride
     loadDiemStkMapping()
   ]);
 
-  const periodFrom = periodFromOverride || campaign.startDate.toISOString().slice(0, 10);
+  const startISO = campaign.startDate.toISOString().slice(0, 10);
+  const endISO = campaign.endDate.toISOString().slice(0, 10);
   const todayISO = new Date().toISOString().slice(0, 10);
-  const periodTo = periodToOverride
-    || (campaign.dataUpdatedThrough ? campaign.dataUpdatedThrough.toISOString().slice(0, 10) : todayISO);
+
+  // periodFrom/periodTo (SỬA bản 14.27, theo yêu cầu người dùng — "báo
+  // cáo weekly post theo ngày bắt đầu và ngày kết thúc nhập theo chiến
+  // dịch giống push sale") — LUÔN = [StartDate, MIN(hôm nay, EndDate)],
+  // mirror ĐÚNG Push Sale (chỉ dùng Ngày bắt đầu/Kết thúc đã khai cho
+  // chiến dịch, KHÔNG có ô "Cập nhật số liệu tới" riêng nữa — xem
+  // loadCampaign() ở trên, đã BỎ đọc cột `DataUpdatedThrough`). So sánh
+  // chuỗi ISO "YYYY-MM-DD" cho MIN() — so sánh chuỗi ĐÚNG thứ tự thời
+  // gian vì định dạng cố định độ dài, không cần parse Date. Chiến dịch đã
+  // kết thúc (todayISO > endISO) -> periodTo = endISO (tính ĐỦ cả kỳ,
+  // không kéo dài thêm ngày sau khi CTKM đã xong).
+  const periodFrom = periodFromOverride || startISO;
+  const periodTo = periodToOverride || (todayISO < endISO ? todayISO : endISO);
 
   // "Dự kiến" (dò ngược khớp đúng số liệu mẫu thật — file mẫu ghi rõ
   // "Thời gian CTKM: 16/6-30/6/2026" = 15 ngày, "Thời gian cập nhật số
@@ -605,8 +631,6 @@ async function loadCampaignData(campaignId, periodFromOverride, periodToOverride
   // ngày ĐÃ QUA tính tới periodTo, dùng CHUNG cho mọi SKU/siêu thị: Dự
   // kiến = Thực tế × (totalCampaignDays / elapsedDays).
   const msPerDay = 86400000;
-  const startISO = campaign.startDate.toISOString().slice(0, 10);
-  const endISO = campaign.endDate.toISOString().slice(0, 10);
   const startUTC = new Date(`${startISO}T00:00:00Z`);
   const endUTC = new Date(`${endISO}T00:00:00Z`);
   const periodToUTC = new Date(`${periodTo}T00:00:00Z`);

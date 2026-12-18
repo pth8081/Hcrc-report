@@ -57,6 +57,30 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.27 — BRG Weekly Post: bỏ "Cập nhật số liệu tới ngày", dùng Ngày bắt đầu/Kết thúc CTKM giống Push Sale
+
+**Theo yêu cầu người dùng 18/12/2026** ("Báo cáo weekly post theo ngày
+bắt đầu và ngày kết thúc nhập theo chiến dịch giống push sale") — bắt
+nguồn từ chính sự cố bản 14.26 (ô "Cập nhật số liệu tới" đặt sớm hơn
+Ngày bắt đầu khiến "Doanh số thực đạt" luôn = 0).
+
+1. **BỎ HẲN** ô "Cập nhật số liệu tới ngày" (etl-admin, cột
+   `DataUpdatedThrough`) — trước đây cho phép ghi đè `periodTo` sang 1
+   ngày BẤT KỲ, dễ nhập sai (như sự cố bản 14.26). Mirror ĐÚNG Push Sale
+   (không có ô này): `periodFrom/periodTo` LUÔN = `[Ngày bắt đầu CTKM,
+   MIN(hôm nay, Ngày kết thúc CTKM)]` — không còn cách nào khác để giới
+   hạn ngày.
+2. Cột `DataUpdatedThrough` VẪN CÒN trong CSDL (không ALTER TABLE DROP
+   COLUMN — tránh thay đổi schema không cần thiết cho 1 cột đã ngừng
+   dùng) nhưng KHÔNG CÒN được đọc/ghi ở bất kỳ đâu trong code
+   (`rp-server/lib/brgWeeklyPostCore.js`,
+   `etl/routes/admin/promoCampaigns.js`,
+   `etl-admin/src/pages/PromoCampaignsPage.jsx`).
+3. Cập nhật `bc-brg-weekly-post.md` mục "Tiêu đề theo tên chiến dịch" +
+   công thức "Dự kiến".
+
+**KHÔNG đổi schema CSDL.**
+
 ## 14.26 — BRG Weekly Post: sửa lỗi THẬT — "Áp dụng Mart/MiniMart" không lọc Doanh số/Tồn kho thực tế
 
 **Theo báo cáo người dùng 18/12/2026**, đối chiếu trực tiếp file mẫu

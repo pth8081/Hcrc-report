@@ -63,11 +63,20 @@ router.use(requireAdminAuth);
 router.use(requireMenuEdit('promo-campaigns'));
 
 // ---- Chiến dịch ----
+// DataUpdatedThrough (bản 14.27, theo yêu cầu người dùng — "báo cáo
+// weekly post theo ngày bắt đầu và ngày kết thúc nhập theo chiến dịch
+// giống push sale") — KHÔNG còn đọc/ghi cột này nữa (mirror Push Sale,
+// không có ô này) — chính cột này gây ra sự cố thật (đặt sớm hơn
+// StartDate khiến "Doanh số thực tế" luôn = 0, xem
+// rp-server/lib/brgWeeklyPostCore.js:loadCampaign()). Cột VẪN CÒN trong
+// CSDL (không ALTER TABLE DROP COLUMN — tránh thay đổi schema không cần
+// thiết) nhưng route này không SELECT/INSERT/UPDATE nữa — coi như cột
+// chết, giá trị cũ (nếu có) không còn ảnh hưởng gì.
 router.get('/', async (req, res, next) => {
   try {
     const pool = await getPool(POOL);
     const result = await pool.request().query(`
-      SELECT c.Id, c.Name, c.StartDate, c.EndDate, c.DataUpdatedThrough, c.IsActive, c.CreatedAt, c.CreatedBy,
+      SELECT c.Id, c.Name, c.StartDate, c.EndDate, c.IsActive, c.CreatedAt, c.CreatedBy,
         (SELECT COUNT(*) FROM dwh.PromoCampaignSkus s WHERE s.CampaignId = c.Id) AS SkuCount,
         (SELECT COUNT(*) FROM dwh.PromoCampaignStoreWeights w WHERE w.CampaignId = c.Id) AS StoreWeightCount
       FROM dwh.PromoCampaigns c
@@ -75,7 +84,7 @@ router.get('/', async (req, res, next) => {
     `);
     res.json(result.recordset.map(r => ({
       id: r.Id, name: r.Name, startDate: r.StartDate, endDate: r.EndDate,
-      dataUpdatedThrough: r.DataUpdatedThrough, isActive: !!r.IsActive,
+      isActive: !!r.IsActive,
       createdAt: r.CreatedAt, createdBy: r.CreatedBy,
       skuCount: r.SkuCount, storeWeightCount: r.StoreWeightCount
     })));
@@ -84,7 +93,7 @@ router.get('/', async (req, res, next) => {
 
 router.post('/', async (req, res, next) => {
   try {
-    const { name, startDate, endDate, dataUpdatedThrough } = req.body || {};
+    const { name, startDate, endDate } = req.body || {};
     if (!name || !String(name).trim()) return res.status(400).json({ error: 'Thiếu tên chiến dịch' });
     if (!startDate || !endDate) return res.status(400).json({ error: 'Thiếu ngày bắt đầu/kết thúc' });
 
@@ -93,12 +102,11 @@ router.post('/', async (req, res, next) => {
       .input('name', sql.NVarChar(200), String(name).trim())
       .input('startDate', sql.Date, startDate)
       .input('endDate', sql.Date, endDate)
-      .input('dataUpdatedThrough', sql.Date, dataUpdatedThrough || null)
       .input('createdBy', sql.NVarChar(50), req.admin.username)
       .query(`
-        INSERT INTO dwh.PromoCampaigns (Name, StartDate, EndDate, DataUpdatedThrough, CreatedBy)
+        INSERT INTO dwh.PromoCampaigns (Name, StartDate, EndDate, CreatedBy)
         OUTPUT INSERTED.Id
-        VALUES (@name, @startDate, @endDate, @dataUpdatedThrough, @createdBy)
+        VALUES (@name, @startDate, @endDate, @createdBy)
       `);
     const id = result.recordset[0].Id;
     await logAction(req, { module: 'Chiến dịch khuyến mãi', actionType: 'TAO_CHIEN_DICH_KM', targetObject: name, description: `Tạo chiến dịch "${name}" (Id ${id})` });
@@ -108,7 +116,7 @@ router.post('/', async (req, res, next) => {
 
 router.put('/:id', async (req, res, next) => {
   try {
-    const { name, startDate, endDate, dataUpdatedThrough } = req.body || {};
+    const { name, startDate, endDate } = req.body || {};
     if (!name || !String(name).trim()) return res.status(400).json({ error: 'Thiếu tên chiến dịch' });
     if (!startDate || !endDate) return res.status(400).json({ error: 'Thiếu ngày bắt đầu/kết thúc' });
 
@@ -125,11 +133,9 @@ router.put('/:id', async (req, res, next) => {
       .input('name', sql.NVarChar(200), String(name).trim())
       .input('startDate', sql.Date, startDate)
       .input('endDate', sql.Date, endDate)
-      .input('dataUpdatedThrough', sql.Date, dataUpdatedThrough || null)
       .query(`
         UPDATE dwh.PromoCampaigns SET
-          Name = @name, StartDate = @startDate, EndDate = @endDate,
-          DataUpdatedThrough = @dataUpdatedThrough
+          Name = @name, StartDate = @startDate, EndDate = @endDate
         OUTPUT INSERTED.Id
         WHERE Id = @id
       `);

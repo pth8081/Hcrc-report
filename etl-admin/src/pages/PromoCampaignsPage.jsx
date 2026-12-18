@@ -10,7 +10,7 @@ import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
 
-const EMPTY_CAMPAIGN_FORM = { name: '', startDate: '', endDate: '', dataUpdatedThrough: '' };
+const EMPTY_CAMPAIGN_FORM = { name: '', startDate: '', endDate: '' };
 
 export default function PromoCampaignsPage() {
   const [campaigns, setCampaigns] = useState([]);
@@ -32,8 +32,7 @@ export default function PromoCampaignsPage() {
     setCampaignForm({
       name: c.name,
       startDate: (c.startDate || '').slice(0, 10),
-      endDate: (c.endDate || '').slice(0, 10),
-      dataUpdatedThrough: (c.dataUpdatedThrough || '').slice(0, 10)
+      endDate: (c.endDate || '').slice(0, 10)
     });
   }
   function startAddCampaign() {
@@ -51,8 +50,7 @@ export default function PromoCampaignsPage() {
       const payload = {
         name: campaignForm.name.trim(),
         startDate: campaignForm.startDate,
-        endDate: campaignForm.endDate,
-        dataUpdatedThrough: campaignForm.dataUpdatedThrough || null
+        endDate: campaignForm.endDate
       };
       if (editingCampaignId) {
         await api.put(`/promo-campaigns/${editingCampaignId}`, payload);
@@ -123,7 +121,6 @@ export default function PromoCampaignsPage() {
           { key: 'name', label: 'Tên chiến dịch' },
           { key: 'startDate', label: 'Bắt đầu', render: (r) => (r.startDate || '').slice(0, 10) },
           { key: 'endDate', label: 'Kết thúc', render: (r) => (r.endDate || '').slice(0, 10) },
-          { key: 'dataUpdatedThrough', label: 'Cập nhật số liệu tới', render: (r) => (r.dataUpdatedThrough || '').slice(0, 10) || '—' },
           { key: 'skuCount', label: 'Số SKU' },
           { key: 'storeWeightCount', label: 'Số siêu thị (trọng số)' },
           { key: 'isActive', label: 'Trạng thái', render: (r) => (r.isActive ? 'Đang hoạt động' : 'Đã khoá') },
@@ -164,10 +161,12 @@ export default function PromoCampaignsPage() {
           Ngày kết thúc CTKM
           <input type="date" value={campaignForm.endDate} onChange={(e) => setCampaignForm({ ...campaignForm, endDate: e.target.value })} required />
         </label>
-        <label>
-          Cập nhật số liệu tới ngày (tuỳ chọn — mặc định báo cáo tính tới hôm nay)
-          <input type="date" value={campaignForm.dataUpdatedThrough} onChange={(e) => setCampaignForm({ ...campaignForm, dataUpdatedThrough: e.target.value })} />
-        </label>
+        {/* "Cập nhật số liệu tới ngày" đã BỎ HẲN (bản 14.27, theo yêu cầu
+            người dùng "báo cáo weekly post theo ngày bắt đầu và ngày kết
+            thúc nhập theo chiến dịch giống push sale") — chính ô này gây
+            ra sự cố thật (đặt sớm hơn Ngày bắt đầu khiến báo cáo luôn ra
+            0) — báo cáo giờ LUÔN tính từ Ngày bắt đầu tới MIN(hôm nay,
+            Ngày kết thúc), không còn ô nào khác để ghi đè. */}
         <div className="inline-actions">
           <button type="submit" disabled={savingCampaign}>{savingCampaign ? 'Đang lưu...' : 'Lưu'}</button>
           <button type="button" onClick={startAddCampaign}>Thêm chiến dịch mới (form trống)</button>

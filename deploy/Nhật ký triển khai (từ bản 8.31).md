@@ -14,6 +14,29 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.27 — BRG Weekly Post: bỏ "Cập nhật số liệu tới ngày", dùng Ngày bắt đầu/Kết thúc CTKM giống Push Sale
+
+**Bối cảnh**: xem VERSION.md mục 14.27 + `bc-brg-weekly-post.md` mục
+"Tiêu đề theo tên chiến dịch". **KHÔNG đổi schema CSDL** — chỉ đổi code
+(`rp-server/lib/brgWeeklyPostCore.js`,
+`etl/routes/admin/promoCampaigns.js`,
+`etl-admin/src/pages/PromoCampaignsPage.jsx`).
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `pm2 restart` đúng tiến trình `hcrc-etl` VÀ `hcrc-rp-server` (cả 2
+   service đều có file đổi).
+3. `cd etl-admin && npm run build` rồi copy `dist/` lên đúng nơi Nginx
+   phục vụ etl-admin (ô "Cập nhật số liệu tới ngày" đã bị xoá khỏi form
+   Sửa/Thêm chiến dịch).
+
+**Kiểm tra**: mở etl-admin → "Chiến dịch khuyến mãi" → bấm "Sửa" 1 chiến
+dịch bất kỳ — xác nhận KHÔNG còn ô "Cập nhật số liệu tới ngày". Mở lại
+báo cáo "BRG Weekly Post" cho chiến dịch "K02T12Y26 Happy New Year 2027"
+(đã gặp sự cố ở bản 14.26) — xác nhận dòng "Thời gian cập nhật số liệu"
+trên báo cáo hiện đúng khoảng [Ngày bắt đầu CTKM, hôm nay], không còn
+rỗng/ngược thứ tự.
+
 ## 14.26 — BRG Weekly Post: sửa lỗi THẬT — "Áp dụng Mart/MiniMart" không lọc Doanh số/Tồn kho thực tế
 
 **Bối cảnh**: xem VERSION.md mục 14.26 + `bc-brg-weekly-post.md` mục công

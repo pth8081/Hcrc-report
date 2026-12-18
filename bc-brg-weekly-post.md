@@ -64,9 +64,7 @@ Excel mẫu gốc — xem `routes/reports.js:POST /:reportId/export-sheets`.
 người dùng)** — cả khi xem trên web VÀ xuất Excel/PDF (mỗi sheet), tiêu
 đề hiện đúng dạng `BRG Weekly Post — <tên chiến dịch>` kèm 1 dòng khoảng
 ngày chiến dịch (`<ngày bắt đầu> – <ngày kết thúc>`, lấy NGUYÊN kỳ chiến
-dịch, KHÁC "Cập nhật số liệu tới ngày" — số đó chỉ là mốc dữ liệu đã
-đồng bộ tới đâu, không phải kỳ chiến dịch) — xem
-`lib/brgWeeklyPostCore.js:buildCampaignHeader()`.
+dịch) — xem `lib/brgWeeklyPostCore.js:buildCampaignHeader()`.
 
 **SỬA bản 11.47 (theo yêu cầu người dùng, đối chiếu file mẫu gốc có 3
 dòng "Thời gian CTKM"/"Thời gian cập nhật số liệu"/"Tồn kho" hiện NGAY
@@ -76,9 +74,21 @@ trên báo cáo)** — dòng khoảng ngày ở trên (`periodLabel`) giờ hi�
   như cũ).
 - **Thời gian cập nhật số liệu**: `<periodFrom>` – `<periodTo>` (khoảng
   NGÀY THỰC TẾ đang dùng để tính "thực đạt"/"dự kiến" — CÓ THỂ ngắn hơn
-  hẳn CTKM nếu chiến dịch mới chạy vài ngày, hoặc nếu "Cập nhật số liệu
-  tới ngày" đặt sớm hơn hôm nay) — giúp PHÁT HIỆN NGAY nếu mốc này bị
-  cấu hình sai/cũ, thay vì phải đoán qua số liệu 0 bất thường.
+  hẳn CTKM nếu chiến dịch mới chạy vài ngày).
+
+  ⚠️ **SỬA bản 14.27** (theo yêu cầu người dùng — "báo cáo weekly post
+  theo ngày bắt đầu và ngày kết thúc nhập theo chiến dịch giống push
+  sale") — `periodFrom/periodTo` giờ LUÔN = `[StartDate, MIN(hôm nay,
+  EndDate)]`, mirror ĐÚNG Push Sale. Đã **BỎ HẲN** ô "Cập nhật số liệu
+  tới ngày" (etl-admin, trước đây có thể ghi đè `periodTo` sang 1 ngày
+  BẤT KỲ) — chính ô này gây ra sự cố thật: chiến dịch "K02T12Y26 Happy
+  New Year 2027" đặt "Cập nhật số liệu tới" = 12/12/2026, SỚM HƠN "Bắt
+  đầu CTKM" = 16/12/2026, khiến `[periodFrom, periodTo]` = [16/12, 12/12]
+  RỖNG (đầu > cuối) → "Doanh số/Số lượng thực tế" LUÔN ra 0 không rõ lý
+  do (xem dòng "Thời gian cập nhật số liệu" trên chính báo cáo — nếu
+  thấy 2 mốc này NGƯỢC THỨ TỰ nhau là dấu hiệu lỗi dữ liệu campaign,
+  KHÔNG phải lỗi code). Không còn ô nào để giới hạn ngày khác ngoài
+  Ngày bắt đầu/Kết thúc CTKM đã khai.
 - **Tồn kho**: `cập nhật tới <snapshotDate>` (đúng mốc `MAX(EventDate)`
   của domain `tonkho_chitiet_sku` đang dùng ở `fetchCurrentStock()` —
   "chưa có dữ liệu" nếu domain rỗng hẳn).
@@ -96,9 +106,10 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
 
 ### Công thức cốt lõi (dùng chung mọi báo cáo trên)
 
-- **Dự kiến** = Thực tế × (tổng số ngày kỳ CTKM ÷ số ngày ĐÃ QUA tính
-  tới "Cập nhật số liệu tới ngày") — đã dò ngược khớp ĐÚNG số liệu mẫu
-  thật (ví dụ hệ số 15 ngày ÷ 2 ngày = 7.5).
+- **Dự kiến** = Thực tế × (tổng số ngày kỳ CTKM ÷ số ngày ĐÃ QUA tính tới
+  `periodTo`, = MIN(hôm nay, Ngày kết thúc CTKM) — bản 14.27, xem mục 2)
+  — đã dò ngược khớp ĐÚNG số liệu mẫu thật (ví dụ hệ số 15 ngày ÷ 2 ngày
+  = 7.5).
 - **Giá trị tồn** = Tồn kho × Giá khuyến mại MART ÷ (1 + Thuế) — dò
   ngược khớp ĐÚNG số liệu mẫu thật (vd Bia 333: 207985 × 12000 ÷ 1.1 =
   2,268,927,272.73, khớp tuyệt đối). Cột "Thuế" PHẢI nhập dạng PHÂN SỐ
