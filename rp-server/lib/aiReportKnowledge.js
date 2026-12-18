@@ -48,13 +48,13 @@ const DOMAIN_DOCS = {
   nhaphang_chinhanh: ['bc-ke-hoach-nhap-hang.md'],
   nhaphang_nganhhang: ['báo cáo doanh thu-nhập hàng theo ngành hàng.md'],
   nhaphang_sku_nganhhang: ['bc-ke-hoach-nhap-hang.md', 'bc-nhap-hang-sku-nganhhang.md', 'bc-forecast-post.md', 'bc-truy-xuat-hang-hoa.md'],
-  pmh_full_barcode: ['bc-pmh-full-barcode.md'],
+  pmh_full_barcode: ['bc-pmh-full-barcode.md', 'bc-asm.md'],
   pmh_gianhap_km: ['bc-pmh-gianhap.md'],
   pmh_gianhap_thuong: ['bc-pmh-gianhap.md'],
   pmh_trangthai_makho: ['bc-pmh-trangthai-makho.md'],
   thaydoigia_bankhuyenmai: ['bc-push-sale.md', 'bc-thay-doi-gia-ban-km.md'],
   thaydoigia_tuthoidiem: ['bc-thay-doi-gia.md'],
-  tonkho_chitiet_sku: ['bc-brg-weekly-post.md'],
+  tonkho_chitiet_sku: ['bc-brg-weekly-post.md', 'bc-asm.md'],
   tonkho_sku: ['bc-ton-kho-chi-tiet.md', 'bc-canh-bao-ton.md', 'bc-core-ton-kho-0.md', 'bc-ton-kho-nguong.md', 'bc-top-200-sale.md', 'bc-forecast-post.md'],
   // truy_xuat_hang_hoa — NẰM TRONG PII_EXCLUDED_DOMAINS ở dưới (có CardId/
   // Tên/SĐT khách hàng) nên Hỏi đáp AI KHÔNG BAO GIỜ truy vấn được domain

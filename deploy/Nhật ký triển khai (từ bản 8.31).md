@@ -14,6 +14,36 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.34 — Báo cáo MỚI "ASM" — cảnh báo Tồn min + Trạng thái mã hàng TOÀN HỆ THỐNG
+
+**Bối cảnh**: xem VERSION.md mục 14.34 + `bc-asm.md` cho đầy đủ công
+thức/quy tắc. **CÓ đổi schema CSDL** (bảng mới) — PHẢI chạy schema +
+grants **TRƯỚC** khi `git pull`/restart.
+
+**Các bước**:
+1. Chạy `etl-db/schema.sql` trên CSDL `HCRC_ETL` (chỉ thêm bảng mới
+   `etl.AsmTonMinTargets`, idempotent qua `OBJECT_ID ... IS NULL`).
+2. Chạy `etl-db/grants.sql` trên CSDL `HCRC_ETL` (GRANT SELECT mới cho
+   `etl_diem_stk_reader` — THIẾU BƯỚC NÀY sẽ gặp lỗi "SELECT permission
+   denied" khi báo cáo "ASM" chạy, giống sự cố đã gặp ở
+   TruyXuatHangHoaTargets).
+3. `cd /opt/Hcrc-report && git pull origin main`
+4. `pm2 restart hcrc-rp-server` (báo cáo mới) và `pm2 restart hcrc-etl`
+   (trang etl-admin "Tồn min ASM" mới).
+5. `cd rp-server && node scripts/seedAsmReport.js` (tạo báo cáo
+   `bc-asm`, mặc định menu "Mua hàng").
+
+**Kiểm tra**:
+1. etl-admin → "Tồn min ASM" — tải file mẫu, điền vài dòng (Mã điểm
+   KHÔNG được là Kho), Nhập — xác nhận ghi thành công, xoá được từng
+   dòng/nhiều dòng.
+2. Hệ thống → Phân quyền (rp-user): tick `bc-asm` cho vai trò cần xem.
+   Vai trò (etl-admin): tick `asm-ton-min-targets` cho vai trò cần khai.
+3. Mở báo cáo "ASM" trên rp-user — sheet "ASM (chi tiết)" hiện ĐỦ mọi
+   dòng đã khai (không ẩn dòng nào), tô đúng màu Cam/Xanh lá/Đỏ theo công
+   thức ở `bc-asm.md`. Sheet "Recap" có đủ 2 khối A/B, số đếm khớp đúng
+   dòng chi tiết.
+
 ## 14.33 — Sửa lỗi THẬT: job "Tồn kho Chi tiết theo SKU" chạy 50-95 phút/lượt, gây timeout API đối tác `ton-kho`
 
 **Bối cảnh**: xem VERSION.md mục 14.33 + `bc-ton-kho-chi-tiet.md` mục

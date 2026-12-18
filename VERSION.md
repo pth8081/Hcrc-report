@@ -57,6 +57,36 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.34 — Báo cáo MỚI "ASM" — cảnh báo Tồn min + Trạng thái mã hàng TOÀN HỆ THỐNG
+
+**Theo yêu cầu người dùng 18/12/2026** (dựa trên file mẫu "Mã quy hoạch
+Mở Khê — bản chốt gửi VH — có Tồn min.xlsx") — khác hẳn "Cảnh báo hàng
+tồn" đã có (CHỈ hiện dòng đang cảnh báo): "ASM" liệt kê **HẾT** mọi cặp
+(Mã điểm, Mã hàng) admin đã khai Tồn min, tô màu theo 2 điều kiện ĐỘC
+LẬP: **CAM** = Tồn hiện tại dưới Tồn min; **XANH LÁ** = mã hàng khác
+trạng thái "Hoạt động" (`SKU_DEF.STATUS`); **ĐỎ** = cả 2 cùng đúng.
+
+1. **Schema** — bảng mới `etl.AsmTonMinTargets` (MaDiem, MaHang,
+   TenChungTPTS tuỳ chọn, TonMin) + GRANT ngay cho `etl_diem_stk_reader`
+   (tránh lặp lại đúng lỗi "SELECT permission denied" đã gặp ở
+   `TruyXuatHangHoaTargets`).
+2. **etl-admin** — trang "Tồn min ASM" (menu `asm-ton-min-targets`),
+   upload/CRUD mirror ĐÚNG "Cảnh báo hàng tồn" — CHẶN NGAY LÚC NHẬP (các)
+   Mã điểm là Kho (theo đúng quy tắc "LOẠI TRỪ Kho").
+3. **Cơ chế mới dùng CHUNG** — `row.__rowFillColor` (Excel/PDF/web) tô
+   NGUYÊN DÒNG theo màu do runner tự tính (KHÁC `highlightNonPositive` —
+   tô 1 Ô theo giá trị CHÍNH Ô ĐÓ).
+4. **`lib/asmRunner.js`** — KHÔNG tạo VIEW/domain mới, dùng lại NGUYÊN
+   domain `tonkho_chitiet_sku` (tồn + tên/ngành hàng/NCC theo siêu thị) +
+   `pmh_full_barcode` (trạng thái + dự phòng tên/NCC toàn chuỗi). 2 sheet:
+   "ASM (chi tiết)" + "Recap" (2 KHỐI tổng hợp — Siêu thị→Ngành hàng VÀ
+   Ngành hàng→Siêu thị, đếm số mã Cam/Xanh lá/Đỏ + % cảnh báo mỗi nhóm).
+5. Đăng ký `bc-asm` (menu "Mua hàng"), training "Hỏi đáp AI"
+   (`DOMAIN_DOCS`), tài liệu `bc-asm.md` đầy đủ công thức.
+
+**CÓ đổi schema CSDL** (`etl-db/schema.sql` — bảng mới
+`etl.AsmTonMinTargets`, cộng `etl-db/grants.sql` — GRANT SELECT mới).
+
 ## 14.33 — Sửa lỗi THẬT: job "Tồn kho Chi tiết theo SKU" chạy 50-95 phút/lượt, gây timeout API đối tác `ton-kho`
 
 **Sự cố production 18/12/2026**: API đối tác `GET /api/v1/reports/ton-kho/run`

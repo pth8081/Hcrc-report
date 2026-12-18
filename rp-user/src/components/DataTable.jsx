@@ -38,6 +38,12 @@ function cellStyle(row, col, columnGroups, isZebra) {
       return { ...sttStyle, background: '#FF0000', color: '#FFFFFF', fontWeight: 700 };
     }
   }
+  // row.__rowFillColor (TUỲ CHỌN — xem chú thích đầy đủ ở
+  // lib/exportExcel.js) — ưu tiên THẤP HƠN highlightNonPositive (per-cột,
+  // đã return ở trên) nhưng CAO HƠN subtotal/zebra bên dưới. Dùng ĐÚNG
+  // tên cờ này ở lib/exportExcel.js/lib/exportPdf.js để web/Excel/PDF
+  // luôn khớp màu nhau.
+  if (row.__rowFillColor) return { ...sttStyle, background: `#${row.__rowFillColor}` };
   const subtotalColor = resolveRowFillColor(row, col, columnGroups || []);
   if (subtotalColor) return { ...sttStyle, background: subtotalColor, fontWeight: 700 };
   if (isZebra) return { ...sttStyle, background: ZEBRA_COLOR };

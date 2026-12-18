@@ -470,6 +470,21 @@ function addReportSheet(workbook, definition, rows, sheetName) {
         cell.font = fontName({ bold: true, color: { argb: 'FFFFFFFF' } });
         return;
       }
+      // row.__rowFillColor (TUỲ CHỌN, bản 18/12/2026 — báo cáo "ASM" tô
+      // NGUYÊN DÒNG theo 1 trong 3 trạng thái cảnh báo tự tính (cam/xanh
+      // lá/đỏ), KHÁC hẳn highlightNonPositive ở trên (tô 1 Ô theo giá trị
+      // CHÍNH Ô ĐÓ) — đây là màu DO RUNNER TỰ TÍNH cho CẢ DÒNG dựa trên
+      // NHIỀU cột cùng lúc (vd vừa dưới ngưỡng tồn vừa khác trạng thái mã
+      // hàng), không gắn với 1 cột cụ thể nào. Đặt tên hex KHÔNG có "#"
+      // (giống mọi màu khác trong file này). Ưu tiên THẤP HƠN
+      // highlightNonPositive (đã return ở trên) nhưng CAO HƠN subtotal/
+      // zebra bên dưới — dùng CHUNG đúng tên cờ này ở lib/exportPdf.js/
+      // rp-user/src/components/DataTable.jsx để web/Excel/PDF luôn khớp
+      // màu nhau.
+      if (row.__rowFillColor) {
+        cell.fill = fillArgb(row.__rowFillColor);
+        return;
+      }
       const fillColor = resolveRowFillColor(row, col, groups, GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE);
       if (fillColor) {
         cell.fill = fillArgb(fillColor);

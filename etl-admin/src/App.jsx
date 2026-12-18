@@ -25,6 +25,7 @@ import HubStoresPage from './pages/HubStoresPage';
 import CoreItemListPage from './pages/CoreItemListPage';
 import MtdKeHoachChiTieuPage from './pages/MtdKeHoachChiTieuPage';
 import StockAlertThresholdsPage from './pages/StockAlertThresholdsPage';
+import AsmTonMinTargetsPage from './pages/AsmTonMinTargetsPage';
 import TlsCertificatePage from './pages/TlsCertificatePage';
 import HcrcWorkspaceSettingsPage from './pages/HcrcWorkspaceSettingsPage';
 import HuongDanPage from './pages/HuongDanPage';
@@ -37,7 +38,7 @@ import AccountPage from './pages/AccountPage';
 // MENU_CATALOG) — trước đây thiếu roles/log/audit-log, khiến 1 tài khoản
 // CHỈ được cấp 1 trong các trang này bị điều hướng về '/dashboard' (trang
 // không thấy được) ngay sau đăng nhập thay vì vào đúng trang mình có quyền.
-const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-nganhhang-mtd', 'sales-targets-kehoach-nhap-hang', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'push-sale-campaigns', 'forecast-post-campaigns', 'truy-xuat-hang-hoa-targets', 'customer-tiers', 'nso-stores', 'hub-stores', 'core-item-list', 'b2b-trongle-skus', 'stock-alert-thresholds', 'log', 'audit-log', 'users', 'roles', 'system-hcrc-workspace', 'huong-dan'];
+const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-nganhhang-mtd', 'sales-targets-kehoach-nhap-hang', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'push-sale-campaigns', 'forecast-post-campaigns', 'truy-xuat-hang-hoa-targets', 'customer-tiers', 'nso-stores', 'hub-stores', 'core-item-list', 'b2b-trongle-skus', 'stock-alert-thresholds', 'asm-ton-min-targets', 'log', 'audit-log', 'users', 'roles', 'system-hcrc-workspace', 'huong-dan'];
 
 // Bản 12.67 — 'b2b-trongle-skus' không còn trang riêng (route của nó chỉ
 // redirect sang trang gộp) — path hạ cánh KHÁC menuCode cho đúng mục này,
@@ -133,6 +134,7 @@ export default function App() {
               sang đúng trang gộp, tránh link chết. */}
           <Route path="/b2b-trongle-skus" element={<Navigate to="/sales-targets-doanhthu-mtd" replace />} />
           <Route path="/stock-alert-thresholds" element={<StockAlertThresholdsPage />} />
+          <Route path="/asm-ton-min-targets" element={<AsmTonMinTargetsPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/roles" element={<RolesPage />} />
           <Route path="/system-hcrc-workspace" element={<HcrcWorkspaceSettingsPage />} />

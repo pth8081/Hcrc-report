@@ -710,9 +710,12 @@ async function exportPdf(definition, rows) {
       // cờ này ở rp-user/src/components/DataTable.jsx (web)/
       // lib/exportExcel.js (Excel) để 3 nơi luôn khớp màu nhau.
       const isHighlighted = col.highlightNonPositive && typeof raw === 'number' && raw <= (col.highlightThreshold ?? 0);
+      // row.__rowFillColor (TUỲ CHỌN — xem chú thích đầy đủ ở
+      // lib/exportExcel.js) — ưu tiên THẤP HƠN isHighlighted (per-cột) nhưng
+      // CAO HƠN subtotal/zebra bên dưới.
       // Dòng Tổng cộng/Tổng cộng nhóm tô màu THEO TỪNG CỘT (bản 8.58, xem
       // resolveRowFillColor); dòng thường xen kẽ zebra nếu tới lượt.
-      const rowFill = isHighlighted ? 'FF0000' : (resolveRowFillColor(row, col, groups, pdfGroupColorPalette, pdfSubtotalColor, pdfGrandTotalColor) || (zebraFlags[rIdx] ? pdfZebraColor : undefined));
+      const rowFill = isHighlighted ? 'FF0000' : (row.__rowFillColor || resolveRowFillColor(row, col, groups, pdfGroupColorPalette, pdfSubtotalColor, pdfGrandTotalColor) || (zebraFlags[rIdx] ? pdfZebraColor : undefined));
       drawGridRect(colX[i], rowTop - ROW_HEIGHT, colWidths[i], ROW_HEIGHT, rowFill);
       const text = formatCellText(raw, col);
       // SỬA bản 8.99 (theo yêu cầu người dùng — "cột STT bạn chưa căn

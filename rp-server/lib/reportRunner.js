@@ -34,6 +34,7 @@ const { runPushSaleReport } = require('./pushSaleRunner');
 const { runForecastPostReport } = require('./forecastPostRunner');
 const { runTop200SaleReport } = require('./top200SaleRunner');
 const { runTruyXuatHangHoaReport } = require('./truyXuatHangHoaRunner');
+const { runAsmReport } = require('./asmRunner');
 const { runCustomerProfileReport } = require('./customerProfileRunner');
 const { runKeHoachNhapHangReport } = require('./kehoachNhapHangRunner');
 const { runTheKhachHangReport } = require('./theKhachHangRunner');
@@ -299,6 +300,12 @@ async function runDefinition(definition, filterValues, pagination) {
   // lib/truyXuatHangHoaRunner.js.
   if (definition.sourceType === 'truyXuatHangHoa') {
     return runTruyXuatHangHoaReport(definition, filterValues, pagination);
+  }
+  // 'asm' (18/12/2026, theo yêu cầu người dùng — "Báo cáo ASM", menu "Mua
+  // hàng") — 2 sheet chọn qua bộ lọc nội bộ `sheet` ('asm' chi tiết/
+  // 'recap' tổng hợp 2 chiều) — xem lib/asmRunner.js.
+  if (definition.sourceType === 'asm') {
+    return runAsmReport(definition, filterValues, pagination);
   }
   // 'khachHangChanDung' (bản 12.8, theo yêu cầu người dùng — "Báo cáo
   // chân dung khách hàng", menu "Báo cáo MKT") — 3 LOẠI sheet chọn qua bộ

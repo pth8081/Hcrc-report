@@ -776,6 +776,36 @@ BEGIN
 END
 GO
 
+-- etl.AsmTonMinTargets (18/12/2026, theo yêu cầu người dùng — "Báo cáo
+-- ASM", thuộc Mua hàng) — danh sách Tồn min TOÀN HỆ THỐNG do admin tự
+-- khai/upload theo từng cặp (Mã điểm, Mã hàng), mirror ĐÚNG mẫu
+-- etl.StockAlertThresholds ở trên nhưng KHÁC Ở CHỖ: (1) KHÔNG lọc ẩn dòng
+-- an toàn — báo cáo "ASM" liệt kê HẾT mọi dòng đã khai (tô màu cảnh báo,
+-- không phải danh sách cảnh báo thuần); (2) có thêm cảnh báo THEO TRẠNG
+-- THÁI MÃ HÀNG (SKU_DEF.STATUS, xem domain `pmh_full_barcode`), KHÔNG chỉ
+-- theo tồn kho; (3) có thêm "Tên chung TPTS" (tên nhóm sản phẩm gõ tay
+-- theo file tên chung TPTS của Hải Dương, hệ thống KHÔNG tự tra được).
+-- MaDiem lưu Mã ĐIỂM (3 số, tra qua "Ánh xạ Điểm - STK_ID" —
+-- lib/diemStkMapping.js — ĐÚNG mẫu StockAlertThresholds, KHÔNG lưu STK_ID
+-- trực tiếp). TonMin (BẮT BUỘC) — Tồn hiện tại (domain `tonkho_chitiet_sku`)
+-- NHỎ HƠN giá trị này thì bị tô cảnh báo (cam, hoặc đỏ nếu CÙNG LÚC mã
+-- hàng khác trạng thái Hoạt động) — xem công thức đầy đủ ở
+-- "bc-asm.md" + lib/asmRunner.js.
+IF OBJECT_ID('etl.AsmTonMinTargets', 'U') IS NULL
+BEGIN
+    CREATE TABLE etl.AsmTonMinTargets (
+        Id             INT           IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        MaDiem         NVARCHAR(50)  NOT NULL,
+        MaHang         NVARCHAR(50)  NOT NULL,
+        TenChungTPTS   NVARCHAR(300) NULL,
+        TonMin         DECIMAL(18,4) NOT NULL,
+        ImportedAt     DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        ImportedBy     NVARCHAR(50)  NULL,
+        CONSTRAINT UX_AsmTonMinTargets_MaDiem_MaHang UNIQUE (MaDiem, MaHang)
+    );
+END
+GO
+
 -- etl.CsPointLastPushed (bản 17/12/2026, SỬA LỖI THẬT phát hiện trong lúc
 -- điều tra đồng bộ Điểm khách hàng — xem jobs/pushCsPointSync.js) — lưu
 -- ĐIỂM LẦN CUỐI đã đẩy thành công sang Loyalty_SYNC.HCRC_CSPOINT cho ĐÚNG

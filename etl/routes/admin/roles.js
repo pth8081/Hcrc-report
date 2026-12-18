@@ -60,6 +60,7 @@ const MENU_CATALOG = [
   // tự cấp kèm quyền kia.
   { code: 'b2b-trongle-skus', label: 'Danh sách B2B trong lẻ (chung trang với Chỉ tiêu MTD kế hoạch)' },
   { code: 'stock-alert-thresholds', label: 'Cảnh báo hàng tồn' },
+  { code: 'asm-ton-min-targets', label: 'Tồn min ASM' },
   // Trước là 1 trang "sales-targets" chung, đổi thành 2 trang ĐỘC LẬP theo
   // đúng 2 báo cáo tiêu thụ chỉ tiêu (Lãnh đạo Tập đoàn / HCRC) — 2 nhóm
   // khác nhau quản lý/nhập liệu, cần 2 MenuCode riêng để giao quyền tách

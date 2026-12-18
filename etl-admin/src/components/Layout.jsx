@@ -67,6 +67,7 @@ const NAV = [
   { path: '/hub-stores', label: 'Siêu thị HUB', icon: '🏭', menuCode: 'hub-stores', editOnly: true, group: 'config' },
   { path: '/core-item-list', label: 'Danh sách hàng Core', icon: '📦', menuCode: 'core-item-list', editOnly: true, group: 'config' },
   { path: '/stock-alert-thresholds', label: 'Cảnh báo hàng tồn', icon: '⚠️', menuCode: 'stock-alert-thresholds', editOnly: true, group: 'config' },
+  { path: '/asm-ton-min-targets', label: 'Tồn min ASM', icon: '🧮', menuCode: 'asm-ton-min-targets', editOnly: true, group: 'config' },
   // Xác thực HCRC Workspace (mirror rp-user) — KHÔNG editOnly như các mục
   // "Cấu hình khác" khác ở trên: trang tự gate form Lưu/Kiểm tra kết nối
   // theo `isSystemRole` (không theo canEdit(menuCode) — xem

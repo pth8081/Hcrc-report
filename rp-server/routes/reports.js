@@ -34,6 +34,7 @@ const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../
 const { FORECAST_POST_SHEET_OPTIONS, listForecastPostCampaignsForFilter } = require('../lib/forecastPostRunner');
 const { TOP200_SALE_SHEET_OPTIONS } = require('../lib/top200SaleRunner');
 const { TRUY_XUAT_HANG_HOA_SHEET_OPTIONS, listTruyXuatHangHoaMaHangOptions, listTruyXuatHangHoaSupplierOptions } = require('../lib/truyXuatHangHoaRunner');
+const { ASM_SHEET_OPTIONS } = require('../lib/asmRunner');
 const { listCustomerProfileSheetOptions, buildSoSanhTheAppChartImages } = require('../lib/customerProfileRunner');
 const { DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS } = require('../lib/doanhThuMtdKeHoachRunner');
 
@@ -66,7 +67,10 @@ const MULTI_SHEET_SOURCE_TYPES = {
   // truyXuatHangHoa (theo yêu cầu người dùng 17/12/2026 — "Báo cáo truy
   // xuất hàng hoá", xem lib/truyXuatHangHoaRunner.js) — mirror ĐÚNG mẫu
   // tĩnh forecastPost/top200Sale ở trên.
-  truyXuatHangHoa: { getSheetOptions: async () => TRUY_XUAT_HANG_HOA_SHEET_OPTIONS, fileNamePrefix: 'Truy-Xuat-Hang-Hoa' }
+  truyXuatHangHoa: { getSheetOptions: async () => TRUY_XUAT_HANG_HOA_SHEET_OPTIONS, fileNamePrefix: 'Truy-Xuat-Hang-Hoa' },
+  // asm (18/12/2026, theo yêu cầu người dùng — "Báo cáo ASM", menu "Mua
+  // hàng") — mirror ĐÚNG mẫu tĩnh forecastPost/top200Sale ở trên.
+  asm: { getSheetOptions: async () => ASM_SHEET_OPTIONS, fileNamePrefix: 'ASM' }
 };
 const { exportPdf, mergePdfBuffers } = require('../lib/exportPdf');
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');

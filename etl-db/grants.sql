@@ -106,4 +106,10 @@ GRANT SELECT ON etl.B2BTrongLeSkus TO etl_diem_stk_reader;
 -- trong etl.TruyXuatHangHoaTargets đều ĐÚNG VÀ ĐẦY ĐỦ. Xem mục "Sửa lỗi
 -- thiếu GRANT" ở bc-truy-xuat-hang-hoa.md.
 GRANT SELECT ON etl.TruyXuatHangHoaTargets TO etl_diem_stk_reader;
+-- AsmTonMinTargets (18/12/2026, "Báo cáo ASM" — xem
+-- rp-server/lib/asmTonMinTargets.js + lib/asmRunner.js) — THÊM NGAY từ
+-- lúc tạo bảng (đúng bài học vừa rút ra ở TruyXuatHangHoaTargets phía
+-- trên — KHÔNG để sót GRANT rồi phải tự phát hiện qua lỗi "SELECT
+-- permission denied" trên production).
+GRANT SELECT ON etl.AsmTonMinTargets TO etl_diem_stk_reader;
 GO
