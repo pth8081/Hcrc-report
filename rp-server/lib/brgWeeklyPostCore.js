@@ -105,22 +105,41 @@ async function loadStoreWeights(pool, campaignId) {
   return { byMaDiem, total };
 }
 
+// storeMatchesApplyScope(applyScope, maDiem, diemMapping) -> boolean
+// (bản 14.26, SỬA LỖI THẬT — theo báo cáo người dùng, đối chiếu đúng file
+// mẫu chiến dịch "K02T12Y26 Happy New Year 2027": SKU chỉ khai
+// ApplyScope='Mart', trọng số siêu thị CŨNG chỉ khai mã Điểm loại MART,
+// nhưng "Doanh thu thực tế"/"Tồn kho" của báo cáo VẪN cộng cả doanh thu/
+// tồn kho của MiniMart bán ĐÚNG mã hàng đó — vì applyScope TRƯỚC ĐÂY CHỈ
+// được áp dụng ở allocateSkuTargetToStores() (phân bổ CHỈ TIÊU), KHÔNG áp
+// dụng khi cộng dồn THỰC TẾ bán hàng/tồn kho ở buildStoreRows()/
+// buildDetailRows()/skuRows (loadCampaignData(), xem sumScopedSales()/
+// sumScopedStock() bên dưới) — trích logic lọc DÙNG CHUNG cho đủ CẢ 4
+// chỗ, đảm bảo 1 SKU khai "Mart" thì MỌI cột (chỉ tiêu, thực tế, tồn kho)
+// đều CHỈ tính ở đúng loại siêu thị đó, không riêng chỉ tiêu. Đã rà soát
+// Forecast Post (matchesChainTypeScope(), áp dụng cho CẢ lịch sử bán hàng
+// dùng tính TB15 lẫn tồn kho) và Push Sale (stkIds truyền thẳng vào SQL
+// fetchActuals()) — CẢ 2 báo cáo đó đã lọc đúng từ đầu, KHÔNG dính lỗi
+// này, chỉ Weekly Post bị sót.
+function storeMatchesApplyScope(applyScope, maDiem, diemMapping) {
+  if (applyScope === 'All' || !applyScope) return true;
+  const info = diemMapping.get(maDiem);
+  const loaiChuoi = info && info.loaiChuoi;
+  if (applyScope === 'Mart') return loaiChuoi === 'MART';
+  if (applyScope === 'MiniMart') return loaiChuoi === 'MINIMART';
+  return true;
+}
+
 // Tỉ lệ siêu thị X = StoreWeight(X) / TỔNG trọng số các siêu thị CÓ ÁP
-// DỤNG SKU này (sku.applyScope — 'Mart'/'MiniMart' loại hẳn siêu thị khác
-// loại khỏi "tổng" trước khi chia, KHÔNG phải chia đều cho MỌI siêu thị
-// rồi để siêu thị không áp dụng ra số dương vô lý) — áp tỉ lệ đó lên
+// DỤNG SKU này (storeMatchesApplyScope() loại hẳn siêu thị khác loại khỏi
+// "tổng" trước khi chia, KHÔNG phải chia đều cho MỌI siêu thị rồi để siêu
+// thị không áp dụng ra số dương vô lý) — áp tỉ lệ đó lên
 // SoLuongKeHoachTotal/DoanhThuKeHoachTotal của SKU -> chỉ tiêu RIÊNG của
 // từng siêu thị. Trả Map<MaDiem, {soLuongKeHoach, doanhThuKeHoach}>.
 function allocateSkuTargetToStores(sku, storeWeights, diemMapping) {
   const out = new Map();
-  const eligible = [...storeWeights.byMaDiem.entries()].filter(([maDiem]) => {
-    if (sku.applyScope === 'All' || !sku.applyScope) return true;
-    const info = diemMapping.get(maDiem);
-    const loaiChuoi = info && info.loaiChuoi;
-    if (sku.applyScope === 'Mart') return loaiChuoi === 'MART';
-    if (sku.applyScope === 'MiniMart') return loaiChuoi === 'MINIMART';
-    return true;
-  });
+  const eligible = [...storeWeights.byMaDiem.entries()].filter(([maDiem]) =>
+    storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping));
   const eligibleTotal = eligible.reduce((s, [, w]) => s + w, 0);
   if (!eligibleTotal) return out;
   for (const [maDiem, weight] of eligible) {
@@ -131,6 +150,38 @@ function allocateSkuTargetToStores(sku, storeWeights, diemMapping) {
     });
   }
   return out;
+}
+
+// sumScopedSales/sumScopedStock — tổng Doanh số/Tồn kho thực tế CẢ CHUỖI
+// của 1 SKU, CÓ LỌC applyScope (xem storeMatchesApplyScope() ở trên) —
+// THAY cho sales.byMaHangTotal/stock.byCodeTotal cũ (tổng nationwide,
+// KHÔNG lọc applyScope — đã xoá bỏ 2 map đó, xem fetchActualSales()/
+// fetchCurrentStock() bên dưới) — dùng cho `skuRows` (sheet "Ma hang").
+function sumScopedSales(sku, sales, stkToMaDiem, diemMapping) {
+  const storeMap = sales.byMaHangStore.get(sku.maHang);
+  if (!storeMap) return { qty: 0, revenue: 0 };
+  let qty = 0, revenue = 0;
+  for (const [stkId, v] of storeMap) {
+    const maDiem = stkToMaDiem.get(stkId);
+    if (!maDiem) continue;
+    if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
+    qty += v.qty; revenue += v.revenue;
+  }
+  return { qty, revenue };
+}
+
+function sumScopedStock(sku, stock, stkToMaDiem, diemMapping) {
+  if (!sku.skuCode) return 0;
+  const storeMap = stock.byCodeStore.get(sku.skuCode);
+  if (!storeMap) return 0;
+  let qty = 0;
+  for (const [maChiNhanh, q] of storeMap) {
+    const maDiem = stkToMaDiem.get(maChiNhanh);
+    if (!maDiem) continue;
+    if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
+    qty += q;
+  }
+  return qty;
 }
 
 // Dữ liệu theo TỪNG SIÊU THỊ (mã Điểm) — gộp CẢ 3 nguồn (thực tế bán
@@ -159,6 +210,11 @@ function buildStoreRows(data) {
       for (const [stkId, v] of storeSalesMap) {
         const maDiem = stkToMaDiem.get(stkId);
         if (!maDiem) continue;
+        // storeMatchesApplyScope() (bản 14.26, SỬA LỖI THẬT) — KHÔNG cộng
+        // doanh số thực tế của siêu thị NGOÀI phạm vi SKU áp dụng (vd SKU
+        // chỉ khai "Mart" thì MiniMart bán được mã đó KHÔNG được tính vào
+        // báo cáo này).
+        if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
         const acc = getAcc(maDiem);
         acc.actualQty += v.qty; acc.actualRevenue += v.revenue;
       }
@@ -171,6 +227,9 @@ function buildStoreRows(data) {
       for (const [maChiNhanh, qty] of storeStockMap) {
         const maDiem = stkToMaDiem.get(maChiNhanh);
         if (!maDiem) continue;
+        // storeMatchesApplyScope() — xem chú thích ở vòng lặp doanh số
+        // thực tế ngay trên, cùng lỗi/cùng cách sửa cho tồn kho.
+        if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
         const acc = getAcc(maDiem);
         acc.stockQty += qty;
         acc.stockValue += qty * valuationPrice / (1 + taxRate);
@@ -239,8 +298,11 @@ function chunk(arr, size) {
   return out;
 }
 
-// Bán hàng THỰC TẾ trong [from, to] — trả về CẢ tổng theo MaHang (chain-wide)
-// VÀ chi tiết theo (MaHang, STK_ID) (cho "By Store"/drill-down).
+// Bán hàng THỰC TẾ trong [from, to] — trả về chi tiết theo (MaHang, STK_ID)
+// (cho "By Store"/drill-down). KHÔNG còn trả tổng chain-wide riêng (bản
+// 14.26, xoá `byMaHangTotal` — xem storeMatchesApplyScope()/sumScopedSales()
+// phía trên) — nơi cần tổng CẢ CHUỖI tự cộng dồn CÓ LỌC applyScope từ
+// chi tiết này qua sumScopedSales().
 //
 // SỬA LỖI THẬT (bản 11.49, báo cáo người dùng — đối chiếu trực tiếp
 // `dbo.SKU_DEF` trên DSMART16 phát hiện: cột "Mã 10 số" người dùng nhập
@@ -264,10 +326,15 @@ function chunk(arr, size) {
 // Tham số đổi từ `maHangList` (mảng string) sang `skuMaster` (mảng đầy
 // đủ {maHang, skuCode,...}) để tự dựng đủ 2 ứng viên — ĐÃ SỬA nơi gọi ở
 // loadCampaignData() bên dưới.
+// Trả CHỈ `byMaHangStore` (maHang canonical -> Map(stkId -> {qty, revenue}))
+// — bản 14.26, BỎ `byMaHangTotal` (tổng NATIONWIDE, không lọc applyScope
+// VÀ không nhất quán với các sheet khác nếu có dòng thiếu STK_ID — xem
+// chú thích storeMatchesApplyScope()/sumScopedSales() ở trên) — mọi nơi
+// cần tổng CẢ CHUỖI giờ tự cộng dồn CÓ LỌC applyScope từ `byMaHangStore`
+// qua sumScopedSales(), khớp ĐÚNG với tổng "Theo siêu thị"/"Chi tiết".
 async function fetchActualSales(dwhPool, skuMaster, from, to) {
-  const byMaHangTotal = new Map(); // maHang (canonical, = sku.maHang) -> {qty, revenue}
   const byMaHangStore = new Map(); // maHang (canonical) -> Map(stkId -> {qty, revenue})
-  if (!skuMaster.length) return { byMaHangTotal, byMaHangStore };
+  if (!skuMaster.length) return { byMaHangStore };
 
   const candidateToMaHang = new Map();
   for (const sku of skuMaster) {
@@ -325,9 +392,6 @@ async function fetchActualSales(dwhPool, skuMaster, from, to) {
     const stkId = dims.STK_ID && dims.STK_ID.trim();
     const qty = measures.SoLuongBanLe || 0;
     const revenue = measures.DoanhThuBanLe || 0;
-    if (!byMaHangTotal.has(maHang)) byMaHangTotal.set(maHang, { qty: 0, revenue: 0 });
-    const totalAcc = byMaHangTotal.get(maHang);
-    totalAcc.qty += qty; totalAcc.revenue += revenue;
 
     if (!stkId) continue;
     if (!byMaHangStore.has(maHang)) byMaHangStore.set(maHang, new Map());
@@ -336,12 +400,15 @@ async function fetchActualSales(dwhPool, skuMaster, from, to) {
     const storeAcc = storeMap.get(stkId);
     storeAcc.qty += qty; storeAcc.revenue += revenue;
   }
-  return { byMaHangTotal, byMaHangStore };
+  return { byMaHangStore };
 }
 
 // Tồn kho HIỆN TẠI (snapshot ngày đồng bộ GẦN NHẤT toàn domain) — join
-// theo SkuCode (mã hiển thị 6 số, domain KHÔNG có SKU_ID đầy đủ). Trả
-// CẢ tổng theo skuCode (chain-wide) VÀ chi tiết theo (skuCode, MaChiNhanh).
+// theo SkuCode (mã hiển thị 6 số, domain KHÔNG có SKU_ID đầy đủ). Trả chi
+// tiết theo (skuCode, MaChiNhanh). KHÔNG còn trả tổng chain-wide riêng
+// (bản 14.26, xoá `byCodeTotal` — xem storeMatchesApplyScope()/
+// sumScopedStock() phía trên) — nơi cần tổng CẢ CHUỖI tự cộng dồn CÓ LỌC
+// applyScope từ chi tiết này qua sumScopedStock().
 //
 // SỬA LỖI THẬT (bản 11.48, báo cáo người dùng — đối chiếu trực tiếp
 // dwh.ReportFacts phát hiện: với mã `1001254472`, cột `MaHangHienThi`
@@ -364,12 +431,16 @@ async function fetchActualSales(dwhPool, skuMaster, from, to) {
 //      THẬT đọc được — KHÔNG dùng nguyên giá trị thô làm khoá nữa — nên
 //      dù dòng khớp qua ứng viên 6 số hay ứng viên 10 số, khoá lưu vào
 //      Map LUÔN là đúng 6 số, khớp đúng `sku.skuCode` (luôn 6 số, định
-//      nghĩa `=RIGHT(MaHang,6)`) ở nơi gọi `stock.byCodeTotal.get(sku.skuCode)`.
+//      nghĩa `=RIGHT(MaHang,6)`) ở nơi gọi `stock.byCodeStore` (qua
+//      sumScopedStock()).
 // Tham số đổi từ `skuCodeList` (mảng string) sang `skuMaster` (mảng đầy
 // đủ {skuCode, maHang,...}) để tự dựng đủ 2 ứng viên mỗi SKU — ĐÃ SỬA
 // nơi gọi ở loadCampaignData() bên dưới.
+// Trả CHỈ `byCodeStore` (skuCode -> Map(maChiNhanh -> qty)) — bản 14.26,
+// BỎ `byCodeTotal` (tổng NATIONWIDE, không lọc applyScope — xem chú thích
+// storeMatchesApplyScope()/sumScopedStock() ở trên) — tổng CẢ CHUỖI giờ
+// tự cộng dồn CÓ LỌC applyScope từ `byCodeStore`.
 async function fetchCurrentStock(dwhPool, skuMaster) {
-  const byCodeTotal = new Map(); // skuCode (6 số, đã chuẩn hoá) -> qty
   const byCodeStore = new Map(); // skuCode (6 số, đã chuẩn hoá) -> Map(maChiNhanh -> qty)
   const candidateSet = new Set();
   for (const sku of skuMaster) {
@@ -377,12 +448,12 @@ async function fetchCurrentStock(dwhPool, skuMaster) {
     if (sku.maHang) candidateSet.add(sku.maHang);
   }
   const skuCodeList = [...candidateSet];
-  if (!skuCodeList.length) return { byCodeTotal, byCodeStore, snapshotDate: null };
+  if (!skuCodeList.length) return { byCodeStore, snapshotDate: null };
 
   const dateResult = await dwhPool.request().input('domain', sql.VarChar(50), STOCK_DOMAIN)
     .query('SELECT MAX(EventDate) AS LatestDate FROM dwh.ReportFacts WHERE Domain = @domain');
   const snapshotDate = dateResult.recordset[0].LatestDate;
-  if (!snapshotDate) return { byCodeTotal, byCodeStore, snapshotDate: null };
+  if (!snapshotDate) return { byCodeStore, snapshotDate: null };
 
   // SỬA LỖI HIỆU NĂNG THẬT (bản 11.38, theo báo cáo người dùng — "Weekly
   // Post xuất file bị treo", trong khi báo cáo khác đọc thẳng CSDL vẫn
@@ -427,14 +498,13 @@ async function fetchCurrentStock(dwhPool, skuMaster) {
       const maChiNhanh = dims.MaChiNhanh && dims.MaChiNhanh.trim();
       const qty = measures.SoLuongTon || 0;
       if (!skuCode) continue;
-      byCodeTotal.set(skuCode, (byCodeTotal.get(skuCode) || 0) + qty);
       if (!maChiNhanh) continue;
       if (!byCodeStore.has(skuCode)) byCodeStore.set(skuCode, new Map());
       const storeMap = byCodeStore.get(skuCode);
       storeMap.set(maChiNhanh, (storeMap.get(maChiNhanh) || 0) + qty);
     }
   }
-  return { byCodeTotal, byCodeStore, snapshotDate };
+  return { byCodeStore, snapshotDate };
 }
 
 function divOrNull(numerator, denominator) {
@@ -573,8 +643,14 @@ async function loadCampaignData(campaignId, periodFromOverride, periodToOverride
   // MiniMart) rơi về GiaBanLe (chưa xác nhận bằng số liệu mẫu — mẫu KHÔNG
   // có dòng kiểu này để đối chiếu, nhưng là lựa chọn an toàn nhất).
   const skuRows = skuMaster.map(sku => {
-    const actual = sales.byMaHangTotal.get(sku.maHang) || { qty: 0, revenue: 0 };
-    const stockQty = sku.skuCode ? (stock.byCodeTotal.get(sku.skuCode) || 0) : 0;
+    // sumScopedSales/sumScopedStock (bản 14.26, SỬA LỖI THẬT — xem chú
+    // thích đầy đủ ở storeMatchesApplyScope()) — TRƯỚC ĐÂY dùng
+    // sales.byMaHangTotal/stock.byCodeTotal (tổng NATIONWIDE, không lọc
+    // applyScope), khiến SKU chỉ khai "Mart" vẫn cộng cả doanh số/tồn kho
+    // của MiniMart vào đúng cột "Doanh thu thực tế"/"Tồn kho" của sheet
+    // này.
+    const actual = sumScopedSales(sku, sales, stkToMaDiem, diemMapping);
+    const stockQty = sumScopedStock(sku, stock, stkToMaDiem, diemMapping);
     const valuationPrice = (sku.giaKmMart ?? sku.giaBanLe) || 0;
     const taxRate = sku.taxRate || 0;
     const giaTriTon = stockQty * valuationPrice / (1 + taxRate);
@@ -674,6 +750,11 @@ function buildDetailRows(data) {
       for (const [stkId, v] of storeSalesMap) {
         const maDiem = stkToMaDiem.get(stkId);
         if (!maDiem) continue;
+        // storeMatchesApplyScope() (bản 14.26, SỬA LỖI THẬT — mirror đúng
+        // buildStoreRows()) — dòng (siêu thị, SKU) vẫn LUÔN tồn tại (khởi
+        // tạo = 0 ở trên cho MỌI siêu thị), chỉ KHÔNG cộng dồn số liệu nếu
+        // siêu thị đó ngoài phạm vi áp dụng của SKU.
+        if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
         const info = diemMapping.get(maDiem);
         const row = getRow(maDiem, info, sku);
         row.soLuongThucTe += v.qty; row.doanhThuThucTe += v.revenue;
@@ -687,6 +768,7 @@ function buildDetailRows(data) {
       for (const [maChiNhanh, qty] of storeStockMap) {
         const maDiem = stkToMaDiem.get(maChiNhanh);
         if (!maDiem) continue;
+        if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
         const info = diemMapping.get(maDiem);
         const row = getRow(maDiem, info, sku);
         row.tonKho += qty;

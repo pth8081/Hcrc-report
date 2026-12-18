@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.26 — BRG Weekly Post: sửa lỗi THẬT — "Áp dụng Mart/MiniMart" không lọc Doanh số/Tồn kho thực tế
+
+**Bối cảnh**: xem VERSION.md mục 14.26 + `bc-brg-weekly-post.md` mục công
+thức "Chỉ tiêu theo siêu thị". **KHÔNG đổi schema CSDL** — chỉ đổi code
+(`rp-server/lib/brgWeeklyPostCore.js`).
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `pm2 restart` đúng tiến trình `hcrc-rp-server`.
+
+**Kiểm tra**: mở lại báo cáo "BRG Weekly Post" cho 1 chiến dịch có SKU
+khai "Áp dụng" = Mart hoặc MiniMart (không phải "All") — sheet "Theo
+siêu thị" KHÔNG còn hiện Số lượng/Doanh thu/Tồn kho ở các siêu thị KHÁC
+loại chuỗi đã khai (vd SKU "Mart" thì mọi dòng Mini Mart phải = 0) — đối
+chiếu lại đúng số liệu chiến dịch "K02T12Y26 Happy New Year 2027" đã báo
+lỗi.
+
 ## 14.25 — BRG Weekly Post: gộp 2 file upload (SKU + Trọng số siêu thị) thành 1 file, 2 sheet
 
 **Bối cảnh**: xem VERSION.md mục 14.25 + `bc-brg-weekly-post.md` mục 2

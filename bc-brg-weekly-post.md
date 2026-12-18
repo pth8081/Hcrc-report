@@ -108,6 +108,25 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
 - **Chỉ tiêu theo siêu thị** = Chỉ tiêu CẢ CHUỖI của 1 SKU × (Trọng số
   siêu thị đó ÷ tổng trọng số CÁC SIÊU THỊ CÓ ÁP DỤNG SKU đó — SKU chỉ
   áp dụng Mart thì KHÔNG chia cho Mini Mart) — xem mục 2.
+
+  ⚠️ **SỬA LỖI THẬT (bản 14.26)** — "Áp dụng" (Mart/MiniMart/All, cột
+  `ApplyScope` khai lúc nhập SKU) PHẢI giới hạn CẢ 3 cột "Số lượng/Doanh
+  thu thực tế"/"Tồn kho", KHÔNG CHỈ "Chỉ tiêu theo siêu thị" — TRƯỚC ĐÂY
+  `storeMatchesApplyScope()` (lúc đó còn viết trực tiếp trong
+  `allocateSkuTargetToStores()`, chưa tách hàm dùng chung) CHỈ được gọi
+  khi phân bổ chỉ tiêu, khiến 1 SKU khai "Áp dụng = Mart" vẫn CỘNG CẢ
+  doanh số/tồn kho của Mini Mart bán được mã đó vào MỌI sheet (Mã hàng,
+  Theo siêu thị, Chi tiết) — phát hiện qua đối chiếu trực tiếp file mẫu
+  chiến dịch "K02T12Y26 Happy New Year 2027" (SKU + Trọng số siêu thị CHỈ
+  khai mã Điểm loại MART, nhưng báo cáo vẫn hiện doanh thu Mini Mart). Đã
+  sửa: `storeMatchesApplyScope()` tách thành hàm dùng CHUNG, áp dụng cho
+  CẢ 4 chỗ cộng dồn (chỉ tiêu, Số lượng/Doanh thu thực tế ở
+  `buildStoreRows()`/`buildDetailRows()`/`skuRows` — xem
+  `lib/brgWeeklyPostCore.js:sumScopedSales()`/`sumScopedStock()`). Đã rà
+  soát 2 báo cáo khác có khái niệm "Áp dụng Mart/MiniMart" tương tự
+  (Forecast Post, Push Sale) — CẢ 2 đã lọc đúng từ đầu (lọc ngay trong
+  câu SQL/dùng chung 1 hàm phạm vi cho cả lịch sử bán hàng lẫn chỉ tiêu),
+  KHÔNG dính lỗi này, CHỈ Weekly Post bị sót.
 - **Số lượng/Doanh thu thực tế dùng ĐÚNG số BÁN LẺ** (bản 11.65, theo yêu
   cầu người dùng — "mẫu báo cáo marketing loại trừ bán buôn, chỉ bán
   lẻ") — measures `SoLuongBanLe`/`DoanhThuBanLe` của domain

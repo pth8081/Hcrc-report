@@ -57,6 +57,35 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.26 — BRG Weekly Post: sửa lỗi THẬT — "Áp dụng Mart/MiniMart" không lọc Doanh số/Tồn kho thực tế
+
+**Theo báo cáo người dùng 18/12/2026**, đối chiếu trực tiếp file mẫu
+chiến dịch "K02T12Y26 Happy New Year 2027": SKU + Trọng số siêu thị CHỈ
+khai mã Điểm loại MART (cột "Áp dụng" = Mart), nhưng báo cáo vẫn cộng cả
+Doanh thu/Tồn kho của Mini Mart bán được đúng mã hàng đó.
+
+1. **Nguyên nhân**: "Áp dụng" (Mart/MiniMart/All) TRƯỚC ĐÂY CHỈ được lọc
+   khi phân bổ CHỈ TIÊU (`allocateSkuTargetToStores()`), KHÔNG được lọc
+   khi cộng dồn Số lượng/Doanh thu THỰC TẾ và Tồn kho ở
+   `buildStoreRows()`/`buildDetailRows()`/`skuRows` (sheet "Ma hang") —
+   ảnh hưởng CẢ 5 sheet của báo cáo (dùng chung 3 hàm này).
+2. **Sửa**: tách `storeMatchesApplyScope()` thành hàm dùng CHUNG, áp dụng
+   cho đủ cả 4 chỗ cộng dồn (chỉ tiêu + thực tế + tồn kho). Thêm
+   `sumScopedSales()`/`sumScopedStock()` thay cho 2 map tổng nationwide
+   cũ (`sales.byMaHangTotal`/`stock.byCodeTotal`, đã xoá hẳn — không lọc
+   applyScope, cũng không nhất quán với tổng các sheet khác).
+3. **Đã rà soát Forecast Post và Push Sale** (2 báo cáo khác có khái
+   niệm "Áp dụng Mart/MiniMart"/phạm vi siêu thị tương tự) — CẢ 2 đã lọc
+   đúng từ đầu (Forecast Post: `matchesChainTypeScope()` áp dụng cho cả
+   lịch sử bán hàng dùng tính TB15 lẫn tồn kho; Push Sale: `stkIds` lọc
+   thẳng trong câu SQL `fetchActuals()`) — KHÔNG dính lỗi này, CHỈ Weekly
+   Post bị sót.
+4. Cập nhật `bc-brg-weekly-post.md` mục công thức "Chỉ tiêu theo siêu
+   thị" — ghi rõ "Áp dụng" nay giới hạn CẢ 3 cột (chỉ tiêu/thực tế/tồn
+   kho), không chỉ chỉ tiêu.
+
+**KHÔNG đổi schema CSDL.**
+
 ## 14.25 — BRG Weekly Post: gộp 2 file upload (SKU + Trọng số siêu thị) thành 1 file, 2 sheet
 
 **Theo yêu cầu người dùng 18/12/2026** ("Bạn xem nhập file của weekly port
