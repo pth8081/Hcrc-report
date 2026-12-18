@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.29 — Đính chính tài liệu bản 14.24 — tên đối tác thật trong api-admin là "Tồn kho", không phải "HCRC Workspace"
+
+**Bối cảnh**: xem VERSION.md mục 14.29. **KHÔNG đổi schema/code CSDL —
+chỉ sửa tài liệu** (`deploy/api/api-san-luong-ban-sku-cho-doi-tac.md`).
+
+**Các bước**: `git pull origin main` — không cần restart gì, chỉ là sửa
+file `.md`.
+
+**Nếu CHƯA làm bước 5 của bản 14.24** (gán quyền báo cáo cho đối tác):
+vào `api-admin` → "Đối tác" → đúng hàng tên **"Tồn kho"** (KHÔNG phải
+"HCRC Workspace") → nút "Báo cáo được gọi" → tick "Số lượng bán theo mã
+hàng" (`san-luong-ban-sku`).
+
 ## 14.28 — Sửa lỗi thiếu GRANT khiến "Báo cáo truy xuất hàng hoá" rỗng dù dữ liệu đã đúng
 
 **Bối cảnh**: xem VERSION.md mục 14.28 + `bc-truy-xuat-hang-hoa.md` mục

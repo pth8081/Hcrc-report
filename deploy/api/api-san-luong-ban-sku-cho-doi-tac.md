@@ -207,14 +207,19 @@ gán `LoaiChuoi = 'KHO'` ngay — bỏ sót sẽ khiến mã Điểm đó LỌT 
 3. `pm2 restart` đúng tiến trình `api-server`.
 4. `cd api-server && node scripts/seedSanLuongBanReport.js` — tạo báo
    cáo `san-luong-ban-sku` trong `api.ReportCatalog`.
-5. Vào `api-admin` → "Đối tác" → "HCRC Workspace" → nút "Báo cáo được
-   gọi" → tick "Số lượng bán theo mã hàng" (`san-luong-ban-sku`) — mặc
-   định KHÔNG đối tác nào gọi được, kể cả có scope "reports" hợp lệ.
+5. Vào `api-admin` → "Đối tác" → ĐÚNG đối tác đang dùng cho "HCRC
+   Workspace" (bản 14.28, xác nhận THẬT trên production: tên hiển thị
+   trong `api-admin` là **"Tồn kho"**, KHÔNG phải "HCRC Workspace" —
+   consumer này đã dùng chung 1 API key cho CẢ "ton-kho" lẫn "gia-ban"
+   từ trước, nay dùng tiếp cho API này, KHÔNG tạo đối tác mới) → nút
+   "Báo cáo được gọi" → tick "Số lượng bán theo mã hàng"
+   (`san-luong-ban-sku`) — mặc định KHÔNG đối tác nào gọi được, kể cả
+   có scope "reports" hợp lệ.
 6. Kiểm tra:
    ```
    GET /api/v1/reports/san-luong-ban-sku/run?eventDate[from]=2026-12-01&eventDate[to]=2026-12-18&pageSize=5
    ```
-   kèm header `X-API-Key` đúng của "HCRC Workspace" — đối chiếu vài dòng
+   kèm header `X-API-Key` đúng của consumer "Tồn kho" — đối chiếu vài dòng
    kết quả với số liệu thật trên rp-user (báo cáo nội bộ "Top 200 Sale"/
    domain `doanhthu_sku_nganhhang`), xác nhận KHÔNG có dòng nào thuộc
    Kho (tra `maDiem` trả về qua "Ánh xạ Điểm - STK_ID", xác nhận

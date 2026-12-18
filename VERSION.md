@@ -57,6 +57,24 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.29 — Đính chính tài liệu bản 14.24 — tên đối tác thật trong api-admin là "Tồn kho", không phải "HCRC Workspace"
+
+**Theo xác nhận người dùng 18/12/2026** (qua ảnh chụp api-admin) — bản
+14.24 ghi hướng dẫn "Vào api-admin → Đối tác → 'HCRC Workspace' → ..."
+nhưng **KHÔNG CÓ đối tác nào tên "HCRC Workspace" trong api-admin** —
+"HCRC Workspace" chỉ là tên GỌI CHUNG hệ thống nội bộ (vpdt.hcrc.vn) nhận
+dữ liệu, còn đối tác THẬT đã tạo sẵn trong `api.ApiConsumers` (dùng chung
+1 API key cho "ton-kho"/"gia-ban" từ trước) có tên hiển thị là
+**"Tồn kho"**. Người dùng xác nhận dùng CHUNG đối tác "Tồn kho" này cho
+API mới (`san-luong-ban-sku`), KHÔNG tạo đối tác riêng.
+
+Sửa `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md` mục 9 (bước 5/6) —
+trỏ đúng tên đối tác "Tồn kho" thay vì "HCRC Workspace". **KHÔNG sửa lại**
+mục 14.24 ở file này/nhật ký triển khai (lịch sử đóng băng theo quy ước) —
+chỉ đính chính ở ĐÂY cho đúng thực tế production.
+
+**KHÔNG đổi schema/code CSDL — chỉ sửa tài liệu.**
+
 ## 14.28 — Sửa lỗi thiếu GRANT khiến "Báo cáo truy xuất hàng hoá" rỗng dù dữ liệu đã đúng
 
 **Theo sự cố người dùng báo 18/12/2026** — báo cáo "Truy xuất hàng hoá"
