@@ -18,9 +18,10 @@
    2 tài khoản trong file này:
      - etl_admin           — tiến trình etl/ (đọc lẫn ghi cả 2 schema).
      - etl_diem_stk_reader (rp-server/.env.example ETL_DIEM_STK_USER) —
-       CHỈ ĐỌC, CHỈ ĐÚNG 5 BẢNG etl.DiemStkMapping + etl.CoreItemList +
-       etl.StockAlertThresholds + etl.NsoStores + etl.B2BTrongLeSkus (dùng
-       CHUNG 1 login/pool — cả 5 bảng đều là dữ liệu rp-server cần ĐỌC từ
+       CHỈ ĐỌC, CHỈ ĐÚNG 6 BẢNG etl.DiemStkMapping + etl.CoreItemList +
+       etl.StockAlertThresholds + etl.NsoStores + etl.B2BTrongLeSkus +
+       etl.TruyXuatHangHoaTargets (dùng
+       CHUNG 1 login/pool — cả 6 bảng đều là dữ liệu rp-server cần ĐỌC từ
        CSDL etl để phục vụ báo cáo, không cần tách login riêng) — chiều
        NGƯỢC với dwh_target_importer
        (dwh/grants.sql: etl đọc/ghi CSDL dwh) — ở đây rp-server đọc CSDL etl
@@ -93,4 +94,16 @@ GRANT SELECT ON etl.NsoStores TO etl_diem_stk_reader;
 -- lẻ, xem rp-server/lib/b2bTrongLeSkus.js) — DÙNG CHUNG login đọc này,
 -- KHÔNG tạo login riêng.
 GRANT SELECT ON etl.B2BTrongLeSkus TO etl_diem_stk_reader;
+-- TruyXuatHangHoaTargets (bản 14.28, "Báo cáo truy xuất hàng hoá" — xem
+-- rp-server/lib/truyXuatHangHoaTargets.js) — BỊ BỎ SÓT khi tạo bảng này ở
+-- bản 14.20-ish (lib/truyXuatHangHoaTargets.js đã ghi rõ "dùng CHUNG pool
+-- ETL_DIEM_STK", nhưng grants.sql KHÔNG được cập nhật theo) — hậu quả
+-- THẬT trên production: loadTruyXuatHangHoaTargets() nhận lỗi "SELECT
+-- permission denied", bị try/catch nuốt lỗi (thiết kế cố ý để 1 nguồn phụ
+-- không chặn đứng cả báo cáo), âm thầm trả về watchlist RỖNG — khiến CẢ 3
+-- sheet của báo cáo VÀ 2 dropdown lọc "Mã hàng"/"Mã nhà cung cấp" đều
+-- "Không có dữ liệu"/rỗng, dù dữ liệu thật trong dwh.ReportFacts + watchlist
+-- trong etl.TruyXuatHangHoaTargets đều ĐÚNG VÀ ĐẦY ĐỦ. Xem mục "Sửa lỗi
+-- thiếu GRANT" ở bc-truy-xuat-hang-hoa.md.
+GRANT SELECT ON etl.TruyXuatHangHoaTargets TO etl_diem_stk_reader;
 GO

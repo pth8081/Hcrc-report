@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.28 — Sửa lỗi thiếu GRANT khiến "Báo cáo truy xuất hàng hoá" rỗng dù dữ liệu đã đúng
+
+**Bối cảnh**: xem VERSION.md mục 14.28 + `bc-truy-xuat-hang-hoa.md` mục
+"3b. ⚠️ SỬA LỖI bản 14.28". **KHÔNG đổi schema CSDL, KHÔNG đổi code** —
+chỉ CẤP THÊM 1 QUYỀN (GRANT) trên CSDL `HCRC_ETL` cho login
+`etl_diem_stk_reader` (`etl-db/grants.sql` chỉ cập nhật để đúng với
+production, không cần chạy lại file này nếu chỉ chạy đúng 1 câu GRANT
+bên dưới).
+
+**Các bước** (chạy NGAY, không cần đợi `git pull`/restart gì — lỗi là
+thiếu quyền CSDL, không phải code cũ):
+1. Chạy trên CSDL `HCRC_ETL` (SQL Server chứa `etl.TruyXuatHangHoaTargets`):
+   ```sql
+   GRANT SELECT ON etl.TruyXuatHangHoaTargets TO etl_diem_stk_reader;
+   ```
+2. `cd /opt/Hcrc-report && git pull origin main` (lấy bản cập nhật
+   `etl-db/grants.sql`/tài liệu cho lần dựng server MỚI sau này — KHÔNG
+   bắt buộc để khắc phục lỗi ngay, bước 1 đã đủ).
+3. KHÔNG cần `pm2 restart` gì — SQL Server áp dụng quyền mới ngay cho
+   MỌI truy vấn SAU ĐÓ của login này, kể cả pool kết nối rp-server đang
+   mở sẵn.
+
+**Kiểm tra**: mở lại "Báo cáo truy xuất hàng hoá" trên web, bấm "Lọc"
+(không cần đổi gì khác) — xác nhận: (1) dropdown "Mã hàng"/"Mã nhà cung
+cấp" hiện đủ danh sách thay vì "Không có lựa chọn nào"; (2) sheet "Chi
+tiết truy xuất"/"Top khách theo mã hàng" hiện đúng dữ liệu cho khoảng
+ngày đang chọn.
+
 ## 14.27 — BRG Weekly Post: bỏ "Cập nhật số liệu tới ngày", dùng Ngày bắt đầu/Kết thúc CTKM giống Push Sale
 
 **Bối cảnh**: xem VERSION.md mục 14.27 + `bc-brg-weekly-post.md` mục

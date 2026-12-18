@@ -57,6 +57,37 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.28 — Sửa lỗi thiếu GRANT khiến "Báo cáo truy xuất hàng hoá" rỗng dù dữ liệu đã đúng
+
+**Theo sự cố người dùng báo 18/12/2026** — báo cáo "Truy xuất hàng hoá"
+hiện "Không có dữ liệu" ở CẢ 3 sheet, 2 dropdown lọc "Mã hàng"/"Mã nhà
+cung cấp" cũng rỗng ("Không có lựa chọn nào"), dù người dùng tự chạy SQL
+xác nhận `etl.TruyXuatHangHoaTargets` có đủ 165 mã hàng VÀ
+`dwh.ReportFacts` đã có hàng nghìn dòng bill-level ĐÚNG khoảng ngày đang
+xem.
+
+**Nguyên nhân THẬT (xác nhận qua log server)**: `etl-db/grants.sql` được
+viết lúc tạo bảng `etl.TruyXuatHangHoaTargets` KHÔNG được cập nhật thêm
+dòng GRANT — login `etl_diem_stk_reader` (rp-server dùng để đọc
+watchlist, xem `rp-server/lib/truyXuatHangHoaTargets.js`) CHƯA từng được
+cấp quyền SELECT trên bảng này. Log server xác nhận đúng: `"The SELECT
+permission was denied on the object 'TruyXuatHangHoaTargets', database
+'HCRC_ETL', schema 'etl'"`. `loadTruyXuatHangHoaTargets()` bắt lỗi này
+(cố ý, để 1 nguồn phụ không chặn đứng cả báo cáo) và âm thầm trả về
+watchlist RỖNG — Sheet 2/3 (lọc theo watchlist) và cả 2 dropdown vì vậy
+đều rỗng, dù CHÍNH dữ liệu nguồn hoàn toàn đúng — **không phải lỗi logic
+báo cáo, chỉ thiếu 1 dòng GRANT**.
+
+1. Thêm `GRANT SELECT ON etl.TruyXuatHangHoaTargets TO etl_diem_stk_reader;`
+   vào `etl-db/grants.sql` (cập nhật chú thích đầu file từ "5 BẢNG" thành
+   "6 BẢNG").
+2. Cập nhật `bc-truy-xuat-hang-hoa.md` — mục mới "3b. ⚠️ SỬA LỖI bản
+   14.28" giải thích đầy đủ sự cố + câu GRANT cần chạy ngay trên
+   production.
+
+**CÓ đổi quyền CSDL (không phải schema)** — xem hướng dẫn triển khai:
+BẮT BUỘC chạy 1 câu GRANT trên CSDL `HCRC_ETL`.
+
 ## 14.27 — BRG Weekly Post: bỏ "Cập nhật số liệu tới ngày", dùng Ngày bắt đầu/Kết thúc CTKM giống Push Sale
 
 **Theo yêu cầu người dùng 18/12/2026** ("Báo cáo weekly post theo ngày

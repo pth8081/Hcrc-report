@@ -251,6 +251,39 @@ schema TRƯỚC khi chạy script seed ở bước 4/5.
     "Log"), chạy tay `node etl/scripts/resyncTruyXuatHangHoaWatermark.js
     --confirm` để khắc phục.
 
+## 3b. ⚠️ SỬA LỖI bản 14.28 — thiếu GRANT khiến báo cáo RỖNG dù dữ liệu đã đúng
+
+**Sự cố thật đã xảy ra trên production (18/12/2026)**: báo cáo hiện
+"Không có dữ liệu" ở CẢ 3 sheet, 2 dropdown lọc "Mã hàng"/"Mã nhà cung
+cấp" cũng rỗng ("Không có lựa chọn nào") — dù `etl.TruyXuatHangHoaTargets`
+có đủ 165 mã hàng VÀ `dwh.ReportFacts` đã có hàng nghìn dòng dữ liệu
+đúng. **Nguyên nhân**: `etl-db/grants.sql` (bước 2 ở trên) được viết KHI
+bảng `etl.TruyXuatHangHoaTargets` CHƯA tồn tại — login `etl_diem_stk_reader`
+(rp-server dùng để đọc watchlist) chưa từng được cấp quyền SELECT trên
+bảng này. `loadTruyXuatHangHoaTargets()` (rp-server/lib/
+truyXuatHangHoaTargets.js) nhận lỗi "SELECT permission was denied", bị
+try/catch nuốt lỗi (cố ý, để 1 nguồn phụ không chặn đứng cả báo cáo), âm
+thầm trả về watchlist RỖNG — vì vậy Sheet 2/3 (lọc theo watchlist) VÀ cả 2
+dropdown đều rỗng, dù chính dữ liệu đó hoàn toàn đúng.
+
+**Khắc phục** (chỉ cần chạy 1 lần, bất kỳ lúc nào, không ảnh hưởng gì
+khác): chạy trên CSDL `HCRC_ETL` bằng tài khoản có quyền GRANT (vd `sa`/
+`etl_admin`):
+
+```sql
+GRANT SELECT ON etl.TruyXuatHangHoaTargets TO etl_diem_stk_reader;
+```
+
+(file `etl-db/grants.sql` đã cập nhật dòng này từ bản 14.28 — nếu dựng
+server MỚI hoàn toàn, chạy lại TOÀN BỘ `grants.sql` là đủ, không cần chạy
+riêng câu trên).
+
+**Sau khi chạy GRANT xong**: KHÔNG cần restart `hcrc-rp-server` (SQL Server
+tự áp dụng quyền mới ngay cho MỌI kết nối SAU ĐÓ của login này — pool kết
+nối hiện có của rp-server cũng tự dùng được quyền mới ở lần truy vấn kế
+tiếp, không cần mở kết nối mới) — bấm "Lọc" lại trên báo cáo là thấy dữ
+liệu ngay.
+
 ## 4. Cách kiểm tra sau khi triển khai
 
 1. Mở báo cáo, sheet "Mã hàng theo dõi" — xác nhận hiện ĐÚNG số dòng =
