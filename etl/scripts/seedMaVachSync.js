@@ -70,6 +70,7 @@ async function upsertSyncJob(pool, job) {
       .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
+      .input('forceSinglePassExtract', sql.Bit, job.forceSinglePassExtract ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -77,7 +78,7 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 0,
-          BranchCodeMapType = NULL, IsActive = 1
+          BranchCodeMapType = NULL, IsActive = 1, ForceSinglePassExtract = @forceSinglePassExtract
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -95,15 +96,16 @@ async function upsertSyncJob(pool, job) {
     .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
+    .input('forceSinglePassExtract', sql.Bit, job.forceSinglePassExtract ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, ForceSinglePassExtract
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 0
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 0, @forceSinglePassExtract
       )
     `);
   const id = result.recordset[0].Id;
@@ -120,7 +122,17 @@ async function main() {
     sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'EventDate',
     dimensionColumns: ['MaVach', 'MaHangHienThi'],
     measureColumns: [],
-    targetDomain: DOMAIN, cronExpression: '*/15 * * * *'
+    targetDomain: DOMAIN, cronExpression: '*/15 * * * *',
+    // forceSinglePassExtract (bản 14.33, rà soát toàn bộ job cùng lỗi
+    // kiến trúc sau sự cố `tonkho_chitiet_sku`, xem chú thích đầy đủ ở
+    // seedTonKhoChiTietSync.js) — VIEW này ĐÃ xác nhận bảng nguồn
+    // `dbo.BARCODE` nhỏ (91.260 dòng, xem "Thiết lập VIEW Mã vạch theo
+    // SKU (DSMART16).sql") nên KHÔNG đang gặp sự cố thật như
+    // tonkho_chitiet_sku — bật cờ này CHỈ để phòng xa/nhất quán (loại hẳn
+    // chi phí OFFSET/FETCH phải sắp lại nhiều lô nếu bảng BARCODE lớn dần
+    // theo thời gian), KHÔNG cần forceLongTimeout (VIEW chỉ JOIN đơn giản,
+    // không có OUTER APPLY nặng/dòng).
+    forceSinglePassExtract: true
   };
 
   const requiredColumns = [job.keyColumn, job.dateColumn, ...job.dimensionColumns];

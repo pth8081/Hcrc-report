@@ -57,6 +57,62 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.33 — Sửa lỗi THẬT: job "Tồn kho Chi tiết theo SKU" chạy 50-95 phút/lượt, gây timeout API đối tác `ton-kho`
+
+**Sự cố production 18/12/2026**: API đối tác `GET /api/v1/reports/ton-kho/run`
+báo "Timeout: Request failed to complete in 15000ms" LIÊN TỤC nhiều giờ
+liền (01:11-14:36). Điều tra `etl.SyncLog`: job "Tồn kho Chi tiết theo
+SKU - Live (DSMART16)" chạy cron mỗi **15 phút** nhưng MỖI LƯỢT mất
+**50-95 PHÚT** (nhiều lượt FAILED giữa chừng sau 700-3600 giây, 0 dòng
+xử lý) — gần như chạy LIÊN TỤC cả ngày, nghẽn tài nguyên SQL Server cho
+MỌI truy vấn khác, kể cả API đối tác chỉ đọc 1 trang.
+
+**Đã loại trừ nguyên nhân khoá (lock blocking)** — xác nhận RCSI đã BẬT
+(`is_read_committed_snapshot_on = 1`) và `sys.dm_exec_requests` không có
+phiên nào bị `blocking_session_id > 0` tại thời điểm sự cố.
+
+**Nguyên nhân gốc thật** (VIEW `vw_TonKhoChiTietTheoSKU` là domain
+"snapshot" — `EventDate = CAST(GETDATE() AS DATE)` cho MỌI dòng, không
+có mốc thời gian thay đổi thật theo từng dòng):
+1. Watermark LUÔN = "hôm nay" → `needsLongRequestTimeout()`
+   (`etl/jobs/runSync.js`) không bao giờ coi job này "cũ" → chỉ được
+   cấp timeout NGẮN (90 giây/lô) thay vì timeout dài — không đủ quét
+   hết ~1 triệu dòng, job FAILED giữa chừng liên tục.
+2. Đọc theo lô bằng `OFFSET ... FETCH NEXT`, khoá sắp xếp là BIỂU THỨC
+   TÍNH RA (`STK_ID + '_' + SKU_ID`), KHÔNG có index hỗ trợ, và watermark
+   không lọc bớt được gì giữa các lô (snapshot) → SQL Server phải SẮP
+   LẠI TOÀN BỘ ~1 triệu dòng (2 OUTER APPLY/dòng) ở MỖI LÔ MỚI — chi phí
+   ≈ (số lô) × (1 lần quét+sắp đầy đủ), gấp hàng trăm lần so với 1 câu
+   SELECT không phân lô.
+
+**ĐÃ gặp Y HỆT lỗi kiến trúc này trước đó** ở domain `pmh_trangthai_makho`
+(bản 11.81/11.95) — đã có sẵn 2 cờ `etl.SyncJobs.ForceLongTimeout`/
+`ForceSinglePassExtract` chứng minh sửa đúng lỗi này trong production
+(KHÔNG cần đổi schema — 2 cột này đã tồn tại từ bản 11.81/11.95), nhưng
+job "Tồn kho Chi tiết" lại thiếu CẢ 2 cờ từ lúc tạo (bản 9.43).
+
+**Đã sửa** — bật `forceLongTimeout: true` + `forceSinglePassExtract: true`
+cho `seedTonKhoChiTietSync.js` (GIỮ NGUYÊN cron 15 phút — cần số liệu
+tồn kho LIVE, kỳ vọng 1 lượt còn vài phút thay vì 50-95 phút).
+
+**Rà soát luôn TẤT CẢ job khác cùng kiến trúc "snapshot"** (19 job có
+`dateColumn: 'EventDate'`, phân loại qua đúng công thức tính `EventDate`
+của từng VIEW nguồn) — đa số là ngày nghiệp vụ THẬT (TRAN_DATE/FR_DATE/
+MODI_DATE...), KHÔNG cần sửa. 4 job còn lại đã có sẵn cờ này từ trước
+(Thẻ khách hàng/Thẻ khách hàng-Số dư điểm/Thẻ sử dụng App/PMH Trạng
+thái mã hàng theo kho). Chỉ 4 job snapshot CHƯA có cờ, thêm (phòng xa —
+quy mô hiện tại chưa gây sự cố thật, trừ Tồn kho Chi tiết):
+- `seedTonKhoGtriNganhHangSync.js`: thêm `forceSinglePassExtract` (kết
+  quả gộp GROUP BY nhỏ, không có OUTER APPLY, không cần `forceLongTimeout`).
+- `seedMaVachSync.js`: thêm `forceSinglePassExtract` (bảng BARCODE xác
+  nhận chỉ 91.260 dòng, JOIN đơn giản, không cần `forceLongTimeout`).
+- `seedPmhFullBarcodeSync.js`: thêm CẢ 2 cờ (có 1 OUTER APPLY trên cùng
+  bảng BARCODE nhỏ, cùng lớp rủi ro `pmh_trangthai_makho` dù quy mô nhỏ
+  hơn hẳn và cron đã là 4h).
+
+**KHÔNG đổi schema CSDL** — chỉ chạy lại 4 script seed đã sửa để cập
+nhật cờ cho job hiện có trong `etl.SyncJobs`.
+
 ## 14.32 — BRG Weekly Post: 1 SKU được áp CHỈ TIÊU RIÊNG cho Mart và MiniMart trong cùng 1 chiến dịch
 
 **Theo yêu cầu người dùng 18/12/2026** ("mã hàng này cần up và áp dụng ơt

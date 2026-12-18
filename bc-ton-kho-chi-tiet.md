@@ -59,6 +59,54 @@ Xem SQL đầy đủ trong file deploy. An toàn chạy lại nhiều lần
 tái dùng Nguồn dữ liệu "DSMART16 - Live" đã có (seedLdtdHcrcSync.js),
 KHÔNG đụng domain `tonkho_sku` của 2 báo cáo "tồn=0"/"theo ngưỡng".
 
+### 4b. ⚠️ SỬA LỖI THẬT bản 14.33 — job chạy 50-95 phút/lượt, gây timeout API đối tác
+
+**Sự cố**: 18/12/2026, API đối tác `GET /api/v1/reports/ton-kho/run` báo
+"Timeout: Request failed to complete in 15000ms" LIÊN TỤC nhiều giờ liền
+(xem `pm2 logs` thật). Điều tra: job "Tồn kho Chi tiết theo SKU - Live
+(DSMART16)" chạy **50-95 PHÚT/lượt** dù lịch cron mỗi **15 phút** — gần
+như chạy LIÊN TỤC cả ngày, nghẽn tài nguyên SQL Server cho MỌI truy vấn
+khác (kể cả API đối tác chỉ đọc 1 trang dữ liệu).
+
+**Nguyên nhân kép** (VIEW `vw_TonKhoChiTietTheoSKU` là "snapshot" —
+`EventDate = CAST(GETDATE() AS DATE)` cho MỌI dòng, không có mốc thời
+gian thật để lọc tăng dần):
+1. Watermark LUÔN = "hôm nay", không bao giờ bị coi "cũ" → mọi lượt chạy
+   chỉ được cấp timeout 90 giây (timeout incremental ngắn), không đủ
+   quét hết ~1 triệu dòng — job dừng ngang/FAILED giữa chừng liên tục
+   (xem `etl.SyncLog`, nhiều lượt FAILED sau 700-3600 giây, 0 dòng xử
+   lý).
+2. Job đọc theo lô bằng `OFFSET ... FETCH NEXT` — khoá sắp xếp phụ
+   `MaThucThe` (`STK_ID + '_' + SKU_ID`) là BIỂU THỨC TÍNH RA, không có
+   index hỗ trợ — SQL Server phải SẮP LẠI TOÀN BỘ ~1 triệu dòng (2 OUTER
+   APPLY/dòng) MỖI LÔ MỚI (watermark không lọc bớt được gì giữa các lô)
+   — tổng chi phí ≈ (số lô) × (chi phí quét+sắp 1 lần), gấp hàng trăm
+   lần 1 câu SELECT không phân lô — ĐÚNG lý do thật của 50-95 phút/lượt.
+
+**ĐÃ gặp Y HỆT lỗi này trước đó** ở domain `pmh_trangthai_makho` (bản
+11.81/11.95, cũng đọc `STK_INFO` qua VIEW snapshot tương tự) — đã có sẵn
+2 cờ `etl.SyncJobs.ForceLongTimeout`/`ForceSinglePassExtract` chứng minh
+sửa đúng lỗi này trong production, nhưng job "Tồn kho Chi tiết" lại
+THIẾU CẢ 2 cờ từ lúc tạo (bản 9.43) — đây là nguyên nhân gốc thật, không
+phải lỗi mới phát sinh.
+
+**Đã sửa** (`seedTonKhoChiTietSync.js`) — bật `forceLongTimeout: true` +
+`forceSinglePassExtract: true`, GIỮ NGUYÊN cron 15 phút (không giảm tần
+suất — "tồn kho" cần số liệu LIVE, và với 2 cờ này 1 lượt dự kiến còn
+vài phút, không còn nghẽn tài nguyên). **Rà soát luôn toàn bộ job khác
+cùng kiểu kiến trúc "snapshot"** (`EventDate = GETDATE()` dùng làm
+watermark) — bật thêm `forceSinglePassExtract`/`forceLongTimeout` cho
+`seedTonKhoGtriNganhHangSync.js`/`seedMaVachSync.js`/
+`seedPmhFullBarcodeSync.js` (phòng xa, chưa có sự cố thật ở 3 job này,
+quy mô nhỏ hơn hẳn) — 4 job còn lại cùng kiểu (`seedTheKhachHangSync.js`/
+`seedTheKhachHangSoDuDiemSync.js`/`seedTheSuDungAppSync.js`/
+`seedPmhTrangThaiMaHangSync.js`) ĐÃ CÓ cờ này từ trước, không cần sửa.
+
+**Cách kiểm tra sau deploy**: chạy lại `node etl/scripts/seedTonKhoChiTietSync.js`
+rồi theo dõi `etl.SyncLog` (CSDL HCRC_ETL) — lượt chạy TIẾP THEO của job
+"Tồn kho Chi tiết theo SKU - Live (DSMART16)" phải chỉ còn VÀI PHÚT
+(không còn 50-95 phút), và API đối tác `ton-kho` không còn timeout.
+
 ## 5. Báo cáo — cơ chế lọc mới trong `lib/reportEngine.js`
 
 2 bổ sung STRICTLY ADDITIVE vào bộ máy `directDb` dùng chung (không đổi

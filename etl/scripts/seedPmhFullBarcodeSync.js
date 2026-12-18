@@ -75,6 +75,8 @@ async function upsertSyncJob(pool, job) {
       .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
+      .input('forceLongTimeout', sql.Bit, job.forceLongTimeout ? 1 : 0)
+      .input('forceSinglePassExtract', sql.Bit, job.forceSinglePassExtract ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -82,7 +84,8 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 0,
-          BranchCodeMapType = NULL, IsActive = 1
+          BranchCodeMapType = NULL, IsActive = 1, ForceLongTimeout = @forceLongTimeout,
+          ForceSinglePassExtract = @forceSinglePassExtract
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -100,15 +103,19 @@ async function upsertSyncJob(pool, job) {
     .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
+    .input('forceLongTimeout', sql.Bit, job.forceLongTimeout ? 1 : 0)
+    .input('forceSinglePassExtract', sql.Bit, job.forceSinglePassExtract ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, ForceLongTimeout,
+        ForceSinglePassExtract
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 0
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 0, @forceLongTimeout,
+        @forceSinglePassExtract
       )
     `);
   const id = result.recordset[0].Id;
@@ -135,7 +142,19 @@ async function main() {
       'TrangThai', 'TrangThaiLabel', 'NgayMoMa', 'ThueNhap'
     ],
     measureColumns: ['GiaNhapTheoNCC', 'GiaBanLe', 'GiaVonChiDinh'],
-    targetDomain: DOMAIN, cronExpression: '0 */4 * * *' // 4 giờ/lần — danh mục/giá không cần cập nhật theo phút, giảm tải nguồn (OUTER APPLY chạy trên STRANS cả chuỗi, xem lưu ý hiệu năng ở VIEW).
+    targetDomain: DOMAIN, cronExpression: '0 */4 * * *', // 4 giờ/lần — danh mục/giá không cần cập nhật theo phút, giảm tải nguồn (OUTER APPLY chạy trên STRANS cả chuỗi, xem lưu ý hiệu năng ở VIEW).
+    // forceLongTimeout/forceSinglePassExtract (bản 14.33, rà soát toàn bộ
+    // job cùng lỗi kiến trúc sau sự cố `tonkho_chitiet_sku`, xem chú thích
+    // đầy đủ ở seedTonKhoChiTietSync.js) — VIEW này CÓ OUTER APPLY tìm
+    // giao dịch gần nhất chạy 1 lần/dòng `dbo.BARCODE` (91.260 dòng, xem
+    // "LƯU Ý HIỆU NĂNG" ở "Thiết lập VIEW PMH Full Barcode (DSMART16
+    // trung tâm).sql") — CÙNG kiểu nặng/dòng như pmh_trangthai_makho dù
+    // quy mô nhỏ hơn hẳn (91K so với ~841K dòng), và cron đã thưa (4
+    // giờ/lần) nên CHƯA có sự cố thật được báo — bật cả 2 cờ để PHÒNG XA/
+    // nhất quán trước khi bảng BARCODE lớn dần theo thời gian, không phải
+    // đang sửa lỗi đang xảy ra ở domain này.
+    forceLongTimeout: true,
+    forceSinglePassExtract: true
   };
 
   const requiredColumns = [job.keyColumn, job.dateColumn, ...job.dimensionColumns, ...job.measureColumns];

@@ -82,6 +82,8 @@ async function upsertSyncJob(pool, job) {
       .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
       .input('targetDomain', sql.VarChar(50), job.targetDomain)
       .input('cronExpression', sql.VarChar(50), job.cronExpression)
+      .input('forceLongTimeout', sql.Bit, job.forceLongTimeout ? 1 : 0)
+      .input('forceSinglePassExtract', sql.Bit, job.forceSinglePassExtract ? 1 : 0)
       .query(`
         UPDATE etl.SyncJobs SET
           Type = 'table', DataSourceId = @dataSourceId, SourceSchema = @sourceSchema, SourceTable = @sourceTable,
@@ -89,7 +91,8 @@ async function upsertSyncJob(pool, job) {
           DimensionColumnsJson = @dimensionColumnsJson, MeasureColumnsJson = @measureColumnsJson,
           JoinSchema = NULL, JoinTable = NULL, JoinType = NULL, MainJoinColumn = NULL, LookupJoinColumn = NULL,
           TargetDomain = @targetDomain, CronExpression = @cronExpression, KeepHistory = 0,
-          BranchCodeMapType = NULL, IsActive = 1
+          BranchCodeMapType = NULL, IsActive = 1, ForceLongTimeout = @forceLongTimeout,
+          ForceSinglePassExtract = @forceSinglePassExtract
         WHERE Id = @id
       `);
     console.log(`↻ Đã cập nhật job "${job.name}" (Id ${id}).`);
@@ -107,15 +110,19 @@ async function upsertSyncJob(pool, job) {
     .input('measureColumnsJson', sql.NVarChar(sql.MAX), measureColumnsJson)
     .input('targetDomain', sql.VarChar(50), job.targetDomain)
     .input('cronExpression', sql.VarChar(50), job.cronExpression)
+    .input('forceLongTimeout', sql.Bit, job.forceLongTimeout ? 1 : 0)
+    .input('forceSinglePassExtract', sql.Bit, job.forceSinglePassExtract ? 1 : 0)
     .query(`
       INSERT INTO etl.SyncJobs (
         Name, Type, DataSourceId, SourceSchema, SourceTable, KeyColumn, DateColumn, UpdatedAtColumn,
-        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory
+        DimensionColumnsJson, MeasureColumnsJson, TargetDomain, CronExpression, KeepHistory, ForceLongTimeout,
+        ForceSinglePassExtract
       )
       OUTPUT INSERTED.Id
       VALUES (
         @name, 'table', @dataSourceId, @sourceSchema, @sourceTable, @keyColumn, @dateColumn, @updatedAtColumn,
-        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 0
+        @dimensionColumnsJson, @measureColumnsJson, @targetDomain, @cronExpression, 0, @forceLongTimeout,
+        @forceSinglePassExtract
       )
     `);
   const id = result.recordset[0].Id;
@@ -136,7 +143,46 @@ async function main() {
     // tâm)/Thiết lập VIEW Tồn kho Chi tiết theo SKU (DSMART16).sql".
     dimensionColumns: ['MaChiNhanh', 'TenChiNhanh', 'MaHangHienThi', 'TenHang', 'MaNganhHang', 'TenNganhHang', 'MaNCC', 'TenNCC', 'KenhMua', 'NgayNhapGanNhat', 'MaVach'],
     measureColumns: ['SoLuongTon'],
-    targetDomain: DOMAIN, cronExpression: '*/15 * * * *'
+    targetDomain: DOMAIN, cronExpression: '*/15 * * * *',
+    // forceLongTimeout/forceSinglePassExtract (bản 14.33, SỬA LỖI THẬT
+    // production — API đối tác "ton-kho" timeout 15s liên tục nhiều giờ
+    // 18/12/2026, điều tra ra job NÀY chạy 50-95 PHÚT/lượt dù lịch cron
+    // mỗi 15 phút — gần như chạy LIÊN TỤC cả ngày, nghẽn tài nguyên cho
+    // mọi truy vấn khác) — THIẾU ĐÚNG 2 CỜ ĐÃ CÓ SẴN, ĐÃ CHỨNG MINH SỬA
+    // ĐÚNG lỗi Y HỆT này cho domain `pmh_trangthai_makho` (bản 11.81/
+    // 11.95, xem seedPmhTrangThaiMaHangSync.js) — domain ĐÓ cũng đọc
+    // STK_INFO (~841.671+ dòng, 2 OUTER APPLY/dòng) qua VIEW "snapshot"
+    // (EventDate = CAST(GETDATE() AS DATE) cho MỌI dòng — xem VIEW .sql),
+    // ĐÚNG NGUYÊN NHÂN KÉP đã xác định cho domain đó:
+    //   1. Watermark LUÔN = "hôm nay", KHÔNG BAO GIỜ bị coi "cũ" (xem
+    //      needsLongRequestTimeout()/requestTimeoutFor() ở
+    //      jobs/runSync.js) — mọi lượt chạy chỉ có 90 giây (timeout
+    //      incremental ngắn), không đủ quét hết ~1 TRIỆU dòng (xem
+    //      RowsProcessed thật trong etl.SyncLog), job dừng ngang/FAILED
+    //      giữa chừng. forceLongTimeout=1 dùng timeout dài (10 phút) cho
+    //      MỌI lượt, bất kể watermark.
+    //   2. Job đọc theo lô bằng OFFSET/FETCH, khoá sắp xếp phụ
+    //      `MaThucThe` là BIỂU THỨC TÍNH RA (`STK_ID + '_' + SKU_ID`,
+    //      không có index hỗ trợ) — SQL Server phải SẮP LẠI TOÀN BỘ kết
+    //      quả MỖI LÔ MỚI (watermark không lọc bớt được gì giữa các lô) —
+    //      tổng chi phí ≈ (số lô) × (chi phí quét+sắp 1 lần), gấp hàng
+    //      trăm lần 1 câu SELECT không phân lô — ĐÚNG lý do thật của 50-95
+    //      phút/lượt. forceSinglePassExtract=1 đọc nguồn 1 LẦN DUY NHẤT
+    //      (không OFFSET/FETCH), chỉ chia lô ở Node khi ghi — xem
+    //      etl-db/schema.sql cột ForceLongTimeout/ForceSinglePassExtract,
+    //      và domain `the_khach_hang` (seedTheKhachHangSync.js) đã dùng
+    //      ỔN ĐỊNH ở quy mô ~1 TRIỆU dòng với CHỈ forceSinglePassExtract
+    //      (không cần forceLongTimeout vì VIEW đó không có OUTER APPLY) —
+    //      domain NÀY cần CẢ 2 cờ vì CÓ 2 OUTER APPLY/dòng như
+    //      pmh_trangthai_makho.
+    // GIỮ NGUYÊN cron 15 phút (KHÔNG giảm tần suất như đã cân nhắc ban
+    // đầu) — "tồn kho" cần số liệu LIVE hơn hẳn danh mục/thẻ khách hàng,
+    // và với CẢ 2 cờ trên, 1 lượt chạy dự kiến còn VÀI PHÚT (giống thực tế
+    // đã thấy ở pmh_trangthai_makho sau khi sửa), không còn gần như chạy
+    // liên tục nữa — theo dõi lại `etl.SyncLog` sau khi deploy, CHỈ giảm
+    // thêm tần suất nếu vẫn còn chạy quá lâu.
+    forceLongTimeout: true,
+    forceSinglePassExtract: true
   };
 
   const requiredColumns = [job.keyColumn, job.dateColumn, ...job.dimensionColumns, ...job.measureColumns];

@@ -14,6 +14,47 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.33 — Sửa lỗi THẬT: job "Tồn kho Chi tiết theo SKU" chạy 50-95 phút/lượt, gây timeout API đối tác `ton-kho`
+
+**Bối cảnh**: xem VERSION.md mục 14.33 + `bc-ton-kho-chi-tiet.md` mục
+"4b. ⚠️ SỬA LỖI THẬT bản 14.33" cho đầy đủ nguyên nhân/công thức.
+**KHÔNG đổi schema CSDL** — cột `ForceLongTimeout`/`ForceSinglePassExtract`
+đã có sẵn từ bản 11.81/11.95, chỉ cần chạy lại 4 script seed để cập
+nhật cờ cho job đã tồn tại.
+
+**Các bước** (không có thứ tự bắt buộc trước/sau `git pull`, chỉ cần
+pull trước khi chạy script):
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. Chạy lần lượt 4 lệnh sau (mỗi lệnh chỉ UPDATE 1 dòng đã có trong
+   `etl.SyncJobs`, an toàn chạy lại nhiều lần):
+   ```
+   cd etl
+   node scripts/seedTonKhoChiTietSync.js
+   node scripts/seedTonKhoGtriNganhHangSync.js
+   node scripts/seedMaVachSync.js
+   node scripts/seedPmhFullBarcodeSync.js
+   ```
+3. KHÔNG bắt buộc restart (scheduler ETL tự nạp lại cấu hình job mới
+   trong tối đa 60 giây theo đúng cơ chế đã dùng cho `ForceLongTimeout`/
+   `ForceSinglePassExtract` ở các job khác) — nhưng nếu muốn chắc chắn áp
+   dụng ngay, có thể `pm2 restart hcrc-etl`.
+
+**Kiểm tra** (theo dõi khoảng 15-30 phút sau khi chạy):
+1. Chạy SQL trên CSDL HCRC_ETL:
+   ```sql
+   SELECT TOP 5 j.Name, l.Status, l.RowsProcessed, l.StartedAt, l.FinishedAt,
+          DATEDIFF(SECOND, l.StartedAt, l.FinishedAt) AS SoGiayChay
+   FROM etl.SyncLog l JOIN etl.SyncJobs j ON j.Id = l.SyncJobId
+   WHERE j.Name = N'Tồn kho Chi tiết theo SKU - Live (DSMART16)'
+   ORDER BY l.StartedAt DESC;
+   ```
+   Xác nhận lượt chạy MỚI NHẤT (sau khi deploy) chỉ còn VÀI PHÚT
+   (`SoGiayChay` dưới vài trăm giây), KHÔNG còn 3000-5700 giây như
+   trước.
+2. Theo dõi `pm2 logs hcrc-api-server` (hoặc log API đối tác) — xác
+   nhận KHÔNG còn dòng lỗi "Timeout: Request failed to complete in
+   15000ms" cho `GET /api/v1/reports/ton-kho/run`.
+
 ## 14.32 — BRG Weekly Post: 1 SKU được áp chỉ tiêu RIÊNG cho Mart và MiniMart
 
 **Bối cảnh**: xem VERSION.md mục 14.32 + `bc-brg-weekly-post.md` mục ghi
