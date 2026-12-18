@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.22 — Truy xuất hàng hoá: tự động hoá bước backfill khi thêm mã hàng mới
+
+**Bối cảnh**: xem VERSION.md mục 14.22. **KHÔNG đổi schema CSDL** — chỉ
+đổi code (`etl/routes/admin/truyXuatHangHoaTargets.js`,
+`etl/jobs/runSync.js` thêm export `effectiveSourceSystem`).
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `pm2 restart hcrc-etl`
+
+**Kiểm tra**: etl-admin → "Truy xuất hàng hoá — Mã hàng theo dõi" → tải
+lên file có ÍT NHẤT 1 mã hàng MỚI (chưa từng có) — sau khi nhập xong,
+PHẢI thấy dòng "⏳ ... hệ thống ĐÃ TỰ ĐỘNG yêu cầu quét lại lịch sử..."
+(không còn dòng "nhờ IT/Dev chạy..." như trước). Kiểm tra trang "Log"
+(etl-admin) thấy job "Truy xuất hàng hoá - Live (DSMART16)"/"- Lịch sử
+(DSMART16_EOM)" tự chạy ngay sau đó, không cần bấm "Chạy thử" tay.
+
 ## 14.21 — Truy xuất hàng hoá: hiện Mã NCC/Tên NCC ngay ở trang etl-admin upload watchlist
 
 **Bối cảnh**: xem VERSION.md mục 14.21 + `bc-truy-xuat-hang-hoa.md` mục

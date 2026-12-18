@@ -127,9 +127,10 @@ export default function TruyXuatHangHoaTargetsPage() {
         <p>
           <strong>Lưu ý</strong>: nhập file là <strong>BỔ SUNG/CẬP NHẬT</strong> theo Mã hàng — KHÔNG
           xoá mã nào đã có sẵn mà không có trong file lần này. Thêm 1 mã hàng MỚI (chưa từng có)
-          KHÔNG tự có ngay lịch sử cũ — cần nhờ IT/Dev chạy 1 lệnh backfill sau khi nhập (xem
-          "bc-truy-xuat-hang-hoa.md" mục 3), dữ liệu MỚI phát sinh từ nay trở đi luôn tự có không cần
-          chờ.
+          KHÔNG tự có ngay lịch sử cũ — nhưng hệ thống TỰ ĐỘNG yêu cầu quét lại lịch sử ngay sau khi
+          nhập (bản 14.22), KHÔNG cần nhờ IT/Dev nữa. Tuỳ khối lượng dữ liệu của (các) mã vừa thêm,
+          có thể mất vài chục phút tới vài giờ mới đủ lịch sử cũ — dữ liệu MỚI phát sinh từ nay trở
+          đi luôn tự có không cần chờ.
         </p>
       </details>
       {error && <div className="form-error"><p>{error}</p></div>}
@@ -147,10 +148,22 @@ export default function TruyXuatHangHoaTargetsPage() {
       {importResult && (
         <div className="import-result">
           <p>✅ Đã nhập: thêm mới {importResult.inserted}, cập nhật {importResult.updated}.</p>
-          {importResult.needsResync && (
-            <p>⚠️ Có mã hàng MỚI — nhờ IT/Dev chạy
-              {' '}<code>node scripts/resyncTruyXuatHangHoaWatermark.js --confirm</code> để lấy đủ lịch
-              sử cũ cho (các) mã vừa thêm.</p>
+          {importResult.autoBackfillTriggered && (
+            <p>⏳ Có mã hàng MỚI — hệ thống ĐÃ TỰ ĐỘNG yêu cầu quét lại lịch sử cho (các) mã vừa thêm,
+              không cần làm gì thêm. Tuỳ khối lượng dữ liệu, có thể mất vài chục phút tới vài giờ mới
+              đủ lịch sử cũ — dữ liệu MỚI phát sinh từ bây giờ luôn có ngay, không cần chờ.</p>
+          )}
+          {importResult.autoBackfillSkippedRunning && (
+            <p>⏳ Có mã hàng MỚI, nhưng job đồng bộ đang chạy dở LƯỢT KHÁC đúng lúc này nên hệ thống
+              CHƯA kịp tự động quét lại — lượt đang chạy đó CHẮC CHẮN KHÔNG gồm (các) mã vừa thêm (vì
+              đã đọc danh sách mã hàng TRƯỚC khi bạn thêm). Đợi lượt đang chạy xong rồi nhờ IT/Dev chạy
+              tay <code>node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm</code> để lấy đủ
+              lịch sử cho (các) mã vừa thêm.</p>
+          )}
+          {importResult.autoBackfillFailed && (
+            <p>⚠️ Có mã hàng MỚI nhưng hệ thống TỰ ĐỘNG backfill bị lỗi (xem Log server) — nhờ IT/Dev
+              chạy tay <code>node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm</code> để lấy đủ
+              lịch sử cũ cho (các) mã vừa thêm.</p>
           )}
           {importResult.rowErrors?.length > 0 && (
             <>

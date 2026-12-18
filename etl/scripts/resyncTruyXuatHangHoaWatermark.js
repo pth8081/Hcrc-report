@@ -1,10 +1,17 @@
-// scripts/resyncTruyXuatHangHoaWatermark.js — CHẠY 1 LẦN mỗi khi THÊM 1
-// mã hàng MỚI vào `etl.TruyXuatHangHoaTargets` (watchlist báo cáo "Truy
-// xuất hàng hoá") — connector `etl/sources/truyXuatHangHoa.js` chỉ quét
-// lại ~7 ngày gần nhất mỗi lượt (RESCAN_LOOKBACK_DAYS), KHÔNG tự quay lại
-// quét TOÀN BỘ lịch sử cho mã hàng MỚI thêm — reset watermark về EPOCH để
-// lượt chạy kế tiếp tự quét lại từ đầu cho CẢ watchlist (không tách riêng
-// được theo từng mã hàng — chấp nhận được vì watchlist nhỏ).
+// scripts/resyncTruyXuatHangHoaWatermark.js — DỰ PHÒNG CHẠY TAY (bản
+// 14.22, TỪ BẢN NÀY route `routes/admin/truyXuatHangHoaTargets.js` ĐÃ TỰ
+// ĐỘNG làm việc này sau MỖI lần admin upload thêm mã hàng MỚI vào
+// `etl.TruyXuatHangHoaTargets` — xem `triggerAutoBackfill()` ở file đó —
+// KHÔNG còn cần chạy tay script này cho quy trình bình thường nữa). Giữ
+// lại script này cho 2 trường hợp: (1) lần tự động bị lỗi (xem log
+// server), (2) muốn backfill lại mà không qua upload file (vd admin tự
+// SQL thêm thẳng vào bảng).
+//
+// connector `etl/sources/truyXuatHangHoa.js` chỉ quét lại ~7 ngày gần
+// nhất mỗi lượt (RESCAN_LOOKBACK_DAYS), KHÔNG tự quay lại quét TOÀN BỘ
+// lịch sử cho mã hàng MỚI thêm — reset watermark về EPOCH để lượt chạy
+// kế tiếp tự quét lại từ đầu cho CẢ watchlist (không tách riêng được
+// theo từng mã hàng — chấp nhận được vì watchlist nhỏ).
 //
 // GIỐNG resyncDonHangSkuCaoGiaTriWatermark.js — reset CẢ 2 job (Live +
 // Lịch sử), tìm động qua TargetDomain.

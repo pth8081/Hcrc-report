@@ -12,10 +12,13 @@
 // mục 1) — tránh 2 nguồn sự thật lệch nhau nếu lưu cứng ở đây rồi NCC thật
 // đổi sau này.
 //
-// ⚠️ Thêm 1 mã hàng MỚI (chưa từng có trong bảng) qua file này KHÔNG tự có
-// ngay lịch sử cũ trong báo cáo — PHẢI chạy
-// `node scripts/resyncTruyXuatHangHoaWatermark.js --confirm` 1 lần sau đó
-// (xem etl/sources/truyXuatHangHoa.js) để job đồng bộ tự quét bù lịch sử.
+// Thêm 1 mã hàng MỚI (chưa từng có trong bảng) qua file này KHÔNG tự có
+// ngay lịch sử cũ trong báo cáo — TỪ BẢN 14.22, route
+// `routes/admin/truyXuatHangHoaTargets.js` TỰ ĐỘNG reset watermark +
+// "Chạy thử" job đồng bộ NGAY sau khi import (xem
+// `triggerAutoBackfill()` ở file đó), KHÔNG cần IT/Dev chạy tay nữa.
+// `scripts/resyncTruyXuatHangHoaWatermark.js` vẫn GIỮ LẠI để dùng tay khi
+// cần (vd lần tự động bị lỗi, hoặc muốn backfill lại không qua upload).
 const ExcelJS = require('exceljs');
 const { guardZipBombSize } = require('./fileSignature');
 

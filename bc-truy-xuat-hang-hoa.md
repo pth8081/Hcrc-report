@@ -113,12 +113,16 @@ tra khi chạy báo cáo (xem mục 1). Watchlist RỖNG → CẢ 3 sheet báo c
 rỗng (job đồng bộ cũng tự bỏ qua, không quét gì, xem mục 2).
 
 **Mã hàng MỚI thêm vào danh sách KHÔNG tự có lịch sử cũ ngay** — job đồng
-bộ thường chỉ quét lại 7 ngày gần nhất mỗi lượt chạy (xem mục 2) — nếu
-cần dữ liệu LỊCH SỬ XA HƠN cho Mã hàng vừa thêm, chạy
-`node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm` (xem mục 3
-bước 6) — quét lại TOÀN BỘ lịch sử STRANS cho ĐÚNG watchlist hiện tại,
-có thể CHẬM nếu Mã hàng bán rất chạy/nhiều năm lịch sử, nên chạy ngoài
-giờ cao điểm.
+bộ thường chỉ quét lại 7 ngày gần nhất mỗi lượt chạy (xem mục 2). **TỪ
+BẢN 14.22, hệ thống TỰ ĐỘNG xử lý việc này** — ngay sau khi tải file lên
+(nếu có Mã hàng THỰC SỰ mới), etl-admin tự reset mốc đồng bộ + "Chạy thử"
+NGAY cả 2 job để quét lại TOÀN BỘ lịch sử STRANS cho ĐÚNG watchlist hiện
+tại — **KHÔNG CẦN** nhờ IT/Dev chạy lệnh gì nữa. Có thể CHẬM (vài chục
+phút tới vài giờ) nếu Mã hàng bán rất chạy/nhiều năm lịch sử — trang
+etl-admin sẽ báo rõ "đã tự động yêu cầu quét lại" sau khi tải file lên
+thành công. Script `node etl/scripts/resyncTruyXuatHangHoaWatermark.js
+--confirm` (xem mục 3 bước 6) vẫn giữ lại để chạy TAY khi cần — ví dụ nếu
+etl-admin báo lỗi tự động backfill (xem Log server).
 
 ## 2. Nguồn dữ liệu
 
@@ -220,10 +224,11 @@ schema TRƯỚC khi chạy script seed ở bước 4/5.
 11. Vào rp-user → Hệ thống → Phân quyền, gán quyền xem báo cáo
     `bc-truy-xuat-hang-hoa` cho đúng vai trò cần dùng (phòng MKT) — mặc
     định KHÔNG ai xem được, kể cả admin.
-12. Chờ job "Truy xuất hàng hoá - Live (DSMART16)" chạy (tối đa 15 phút)
-    hoặc chạy thử ngay qua etl-admin → Đồng bộ → "Chạy thử" — nếu CẦN dữ
-    liệu lịch sử XA HƠN 7 ngày cho watchlist vừa nhập, chạy thêm
-    `node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm`.
+12. Từ bản 14.22, bước 10 (tải lên watchlist LẦN ĐẦU) đã TỰ ĐỘNG kích
+    hoạt quét lại lịch sử (xem mục 1) — chỉ cần chờ (vài chục phút tới vài
+    giờ tuỳ khối lượng). Nếu etl-admin báo lỗi tự động backfill (xem trang
+    "Log"), chạy tay `node etl/scripts/resyncTruyXuatHangHoaWatermark.js
+    --confirm` để khắc phục.
 
 ## 4. Cách kiểm tra sau khi triển khai
 

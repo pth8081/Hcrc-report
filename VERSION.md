@@ -57,6 +57,52 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.22 — Truy xuất hàng hoá: tự động hoá bước backfill khi thêm mã hàng mới
+
+**Theo yêu cầu người dùng 18/12/2026** ("tự động hoá bước backfill giúp
+tôi luôn nhé") — trước đây mỗi lần thêm mã hàng MỚI vào watchlist, IT/Dev
+phải tự chạy tay `node etl/scripts/resyncTruyXuatHangHoaWatermark.js
+--confirm` để quét bù lịch sử.
+
+**Sửa** — `etl/routes/admin/truyXuatHangHoaTargets.js` thêm
+`triggerAutoBackfill()`, tự động chạy ngay sau `POST /import` khi có mã
+hàng thực sự MỚI (`inserted > 0`):
+1. Reset watermark CẢ 2 job (Live + Lịch sử) về EPOCH, CHỈ job
+   `IsActive = 1` (admin chủ ý tắt 1 job thì không bị ép chạy lại).
+2. "Chạy thử" NGAY (chạy nền, không treo response).
+
+Qua nhiều vòng review độc lập phát hiện + sửa 1 loạt lỗi race
+condition tinh vi (bẫy chính vì watermark/job state dùng chung tài
+nguyên):
+- Check "job đang chạy" PHẢI qua khoá `sp_getapplock` CẤP CSDL (mirror
+  `jobs/runSync.js:runWithCrossProcessLock()`), KHÔNG dùng `runningJobs`
+  Set trong bộ nhớ của `jobs/scheduler.js` — SAI khi PM2 chạy cluster
+  nhiều tiến trình (`deploy/ecosystem.config.js`, 2 worker), request HTTP
+  có thể rơi vào tiến trình KHÁC tiến trình đang thực sự chạy job.
+- Tách riêng 2 vòng: reset watermark CHO MỌI job TRƯỚC (giữ khoá đủ ngắn
+  xin-rồi-nhả ngay), CHỈ SAU ĐÓ mới bắt đầu "Chạy thử" — gộp reset+chạy
+  luôn từng job 1 trong 1 vòng lặp khiến job ĐẦU vừa được kích hoạt có
+  thể chặn nhầm job THỨ HAI (Live/Lịch sử dùng CHUNG 1 khoá, cố ý, vì
+  cùng ghi 1 domain) thành "đang chạy dở" dù trước đó chưa có gì chạy.
+- "Chạy thử" 2 job PHẢI TUẦN TỰ (await job này xong mới gọi job kế),
+  KHÔNG song song — gọi cùng lúc khiến 2 job tranh CHÍNH khoá đó, job
+  nhẹ (Live) gần như luôn thắng, job nặng (Lịch sử — đúng job cần cho
+  backfill lịch sử) có thể bị bỏ lỡ hoàn toàn dù response đã báo thành
+  công.
+- `allowConnectRetry: true` (không phải `false` như nút "Chạy thử" đồng
+  bộ) — vì chạy nền không ai đang chờ, cần giữ khả năng tự phục hồi qua
+  mất kết nối DSMART16 tạm thời.
+- Thông điệp etl-admin khi job đang chạy ở NƠI KHÁC (`autoBackfillSkippedRunning`)
+  PHẢI nói rõ cần chạy lại SAU — KHÔNG được ngụ ý "lượt đang chạy có thể
+  đã đủ" (connector chỉ đọc watchlist 1 LẦN lúc bắt đầu, chắc chắn chưa
+  gồm mã mới).
+
+Script `node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm`
+vẫn GIỮ LẠI để chạy tay khi cần (vd tự động lỗi — xem Log server).
+
+Review độc lập (`/code-review` mức `high`) nhiều vòng trước khi merge —
+sạch, 2 nit còn lại chấp nhận được (không chặn merge).
+
 ## 14.21 — Truy xuất hàng hoá: hiện Mã NCC/Tên NCC NGAY ở trang etl-admin upload watchlist
 
 **Theo yêu cầu người dùng 18/12/2026**, phát hiện qua ảnh chụp thật —
