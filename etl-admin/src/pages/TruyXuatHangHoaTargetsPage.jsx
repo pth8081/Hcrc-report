@@ -115,8 +115,10 @@ export default function TruyXuatHangHoaTargetsPage() {
         <p>
           Mỗi mã hàng trong danh sách này sẽ được "Báo cáo truy xuất hàng hoá" (menu "Báo cáo MKT")
           truy ngược lại TOÀN BỘ lịch sử bán lẻ — mua ở siêu thị nào, bill nào, khách hàng nào (nếu
-          có Thẻ/App) — Mã NCC/Tên NCC được hệ thống TỰ ĐỘNG tra theo mã hàng lúc xem báo cáo, KHÔNG
-          cần điền ở đây.
+          có Thẻ/App) — Mã NCC/Tên NCC được hệ thống TỰ ĐỘNG tra theo mã hàng (từ lần nhập hàng gần
+          nhất trong 2 năm gần đây) và hiện NGAY ở bảng "Danh sách đã khai" bên dưới, KHÔNG cần gõ
+          tay. Mã hàng CHƯA TỪNG nhập hàng trong 2 năm gần nhất → cột Mã NCC/Tên NCC hiện "—", KHÔNG
+          phải lỗi.
         </p>
         <p>
           File .xlsx: cột bắt buộc <code>Mã hàng</code>; tuỳ chọn <code>Ghi chú</code> (lý do theo
@@ -170,6 +172,8 @@ export default function TruyXuatHangHoaTargetsPage() {
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
+          { key: 'maNcc', label: 'Mã NCC', render: (r) => r.maNcc || '—' },
+          { key: 'tenNcc', label: 'Tên NCC', render: (r) => r.tenNcc || '—' },
           { key: 'ghiChu', label: 'Ghi chú' },
           { key: 'importedBy', label: 'Người nhập' },
           { key: 'importedAt', label: 'Lúc nhập', render: (r) => new Date(r.importedAt).toLocaleString('vi-VN') },

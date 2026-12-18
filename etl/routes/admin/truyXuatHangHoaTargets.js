@@ -13,6 +13,7 @@ const {
   parseTruyXuatHangHoaTargetsFile, upsertTruyXuatHangHoaTargets,
   buildTruyXuatHangHoaTargetsTemplate, buildTruyXuatHangHoaTargetsExport
 } = require('../../lib/truyXuatHangHoaTargetsImport');
+const { fetchSupplierInfoByMaHang } = require('../../lib/supplierLookupEtl');
 const { logAction } = require('../../lib/auditLog');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -36,9 +37,27 @@ router.get('/', requireMenuEdit('truy-xuat-hang-hoa-targets'), async (req, res, 
       SELECT Id, MaHang, GhiChu, ImportedAt, ImportedBy
       FROM etl.TruyXuatHangHoaTargets ORDER BY MaHang
     `);
-    res.json(result.recordset.map(r => ({
-      id: r.Id, maHang: r.MaHang, ghiChu: r.GhiChu, importedAt: r.ImportedAt, importedBy: r.ImportedBy
-    })));
+    // Tự điền Mã NCC/Tên NCC (bản 14.21, theo yêu cầu người dùng — thấy
+    // NGAY ở đây, không chỉ ở sheet "Mã hàng theo dõi" của báo cáo) — tra
+    // qua domain `nhaphang_sku_nganhhang` trên CSDL DWH, GIỐNG hệt cách
+    // báo cáo đang làm (xem lib/supplierLookupEtl.js). Mã hàng chưa từng
+    // nhập trong 730 ngày gần nhất → để TRỐNG, không phải lỗi.
+    let supplierMap = new Map();
+    try {
+      const dwhPool = await getPool('DWH');
+      supplierMap = await fetchSupplierInfoByMaHang(dwhPool, result.recordset.map(r => r.MaHang));
+    } catch (lookupErr) {
+      // KHÔNG để lỗi tra NCC làm hỏng cả danh sách (vd DWH tạm mất kết
+      // nối) — vẫn trả về danh sách Mã hàng, chỉ thiếu cột NCC lượt này.
+      console.error('⚠️  Không tra được Mã NCC/Tên NCC (Truy xuất hàng hoá - Mã hàng theo dõi):', lookupErr.message);
+    }
+    res.json(result.recordset.map(r => {
+      const info = supplierMap.get(String(r.MaHang || '').trim());
+      return {
+        id: r.Id, maHang: r.MaHang, ghiChu: r.GhiChu, importedAt: r.ImportedAt, importedBy: r.ImportedBy,
+        maNcc: info?.maNcc || null, tenNcc: info?.tenNcc || null
+      };
+    }));
   } catch (err) { next(err); }
 });
 

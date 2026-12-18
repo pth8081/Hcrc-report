@@ -253,3 +253,8 @@ schema TRƯỚC khi chạy script seed ở bước 4/5.
    kiểm tra trực tiếp `STRANS`/`STRANS_EOM` xem STK_ID đó có dòng
    `TRANS_CODE IN ('221','222')` nào không) — nếu có, xác nhận dòng đó
    KHÔNG xuất hiện ở sheet "Chi tiết truy xuất"/"Top khách theo mã hàng".
+9. (bản 14.21) Mở etl-admin → "Truy xuất hàng hoá — Mã hàng theo dõi" —
+   bảng "Danh sách đã khai" PHẢI hiện cột "Mã NCC"/"Tên NCC" NGAY (không
+   cần mở báo cáo) cho các Mã hàng đã TỪNG nhập hàng (133/333) trong 730
+   ngày gần nhất — Mã hàng chưa từng nhập trong khoảng đó hiện "—", không
+   phải lỗi.

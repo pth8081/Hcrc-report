@@ -14,6 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.21 — Truy xuất hàng hoá: hiện Mã NCC/Tên NCC ngay ở trang etl-admin upload watchlist
+
+**Bối cảnh**: xem VERSION.md mục 14.21 + `bc-truy-xuat-hang-hoa.md` mục
+9 (kiểm tra). **KHÔNG đổi schema CSDL, KHÔNG cần resync** — chỉ đổi code
+(1 file mới `etl/lib/supplierLookupEtl.js` + route
+`etl/routes/admin/truyXuatHangHoaTargets.js` + trang
+`etl-admin/src/pages/TruyXuatHangHoaTargetsPage.jsx`).
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `pm2 restart hcrc-etl`
+3. Build lại `etl-admin` (`npm run build`) rồi deploy
+
+**Kiểm tra**: mở etl-admin → "Truy xuất hàng hoá — Mã hàng theo dõi" —
+bảng "Danh sách đã khai" phải hiện thêm 2 cột "Mã NCC"/"Tên NCC" (có giá
+trị cho mã hàng đã từng nhập hàng trong 730 ngày gần nhất, "—" cho mã
+chưa từng nhập).
+
+---
+
 ## 14.20 — Nhập hàng theo mã hàng: suy đoán Mã NCC/Tên NCC cho dòng mã 317 (khuyến mại 0 đồng)
 
 **Bối cảnh**: xem VERSION.md mục 14.20 + đầy đủ công thức ở

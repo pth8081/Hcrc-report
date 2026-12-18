@@ -57,6 +57,32 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.21 — Truy xuất hàng hoá: hiện Mã NCC/Tên NCC NGAY ở trang etl-admin upload watchlist
+
+**Theo yêu cầu người dùng 18/12/2026**, phát hiện qua ảnh chụp thật —
+trang etl-admin "Truy xuất hàng hoá — Mã hàng theo dõi" chỉ hiện Mã
+hàng/Ghi chú/Người nhập/Lúc nhập ở bảng "Danh sách đã khai", KHÔNG hiện
+Mã NCC/Tên NCC — dù `bc-truy-xuat-hang-hoa.md` đã mô tả tự động tra NCC
+"khi up file có mã hàng" theo đúng yêu cầu gốc. XÁC NHẬN: NCC trước đây
+CHỈ tra ở sheet "Mã hàng theo dõi" của BÁO CÁO (rp-user), KHÔNG hiện ở
+chính trang quản trị etl-admin nơi MKT upload file — đúng khoảng trống
+người dùng chỉ ra.
+
+**Sửa**:
+1. `etl/lib/supplierLookupEtl.js` (MỚI) — mirror 100% logic
+   `rp-server/lib/supplierLookup.js:fetchSupplierInfoByMaHang()` (tra qua
+   domain `nhaphang_sku_nganhhang`, lookback 730 ngày, loại trừ NCC suy
+   đoán mã 317) — viết bản RIÊNG vì `etl` và `rp-server` là 2 service Node
+   TÁCH BIỆT, không import chéo thư mục được.
+2. `etl/routes/admin/truyXuatHangHoaTargets.js` — route `GET /` gọi thêm
+   `getPool('DWH')` + hàm trên, trả về kèm `maNcc`/`tenNcc` cho mỗi dòng
+   (lỗi tra NCC KHÔNG làm hỏng cả danh sách — chỉ thiếu cột đó lượt này).
+3. `etl-admin/src/pages/TruyXuatHangHoaTargetsPage.jsx` — thêm 2 cột "Mã
+   NCC"/"Tên NCC" vào bảng "Danh sách đã khai" + cập nhật đoạn giải thích.
+
+Review độc lập (`/code-review` mức `high`) trước khi merge — SẠCH, không
+phát hiện lỗi thật.
+
 ## 14.20 — Nhập hàng theo mã hàng: suy đoán Mã NCC/Tên NCC cho dòng mã 317 (khuyến mại 0 đồng)
 
 **Theo yêu cầu người dùng 17/12/2026**, phát hiện qua ảnh chụp thật —
