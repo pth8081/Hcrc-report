@@ -138,6 +138,92 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
   (Forecast Post, Push Sale) — CẢ 2 đã lọc đúng từ đầu (lọc ngay trong
   câu SQL/dùng chung 1 hàm phạm vi cho cả lịch sử bán hàng lẫn chỉ tiêu),
   KHÔNG dính lỗi này, CHỈ Weekly Post bị sót.
+- ⚠️ **Mục ghi chú SKU tách Mart/MiniMart (bản 14.32)** — theo yêu cầu
+  người dùng 18/12/2026 ("mã hàng này cần up và áp dụng ở minimart với
+  giá khác nhau... mã đã áp dụng mini mart là các siêu thị khác nhau rồi
+  và mart là các siêu thị khác nhau"), đối chiếu file mẫu thật
+  "mau-sku-chien-dich-km_18_12-1.xlsx": 1 mã hàng có 2 dòng trong sheet
+  "Ma hang" — 1 dòng "Áp dụng"=Mart với CHỈ TIÊU RIÊNG (vd 829 cái/37
+  triệu), 1 dòng "Áp dụng"=MiniMart với CHỈ TIÊU RIÊNG KHÁC (vd 44.5
+  cái/2 triệu) — KHÁC hẳn khác GIÁ đơn thuần (cột `GiaKmMart`/`GiaKmMini`
+  đã hỗ trợ từ trước), mà CẢ số lượng/doanh thu KẾ HOẠCH cũng khác nhau
+  giữa Mart và MiniMart.
+
+  **Quy tắc loại trừ/cảnh báo khi nhập file** (xem
+  `etl/lib/promoCampaignImport.js:parseSkuRows()`) — khoá phát hiện trùng
+  lặp đổi từ CHỈ "Mã 10 số" sang CẶP ("Mã 10 số", "Áp dụng"):
+  - **CÙNG Mã 10 số + CÙNG "Áp dụng"** (vd 2 dòng đều "Áp dụng"=Mart) =
+    trùng lặp THẬT (vd dán nhầm 2 lần) → **LOẠI TRỪ** dòng sau, báo lỗi
+    "X dòng bị bỏ qua" NHƯ CŨ.
+  - **CÙNG Mã 10 số + KHÁC "Áp dụng", ĐÚNG 2 phạm vi {Mart, MiniMart}** =
+    KHÔNG loại trừ — **GỘP** thành 1 dòng CSDL DUY NHẤT (`ApplyScope`
+    đổi thành `'All'`, giữ nguyên format file mẫu 2 dòng/mã hàng như
+    người dùng yêu cầu — KHÔNG đổi khuôn cột upload), chỉ hiện **CẢNH
+    BÁO** riêng (mục "cảnh báo — KHÔNG loại trừ" ở etl-admin, KHÁC hẳn
+    khối "bị bỏ qua") báo đã gộp.
+  - **Tổ hợp KHÁC** (vd "All" lẫn với "Mart"/"MiniMart" cho cùng 1 mã
+    hàng, hoặc ≥3 dòng) = KHÔNG rõ ý định → vẫn **LOẠI TRỪ** các dòng
+    thừa (giữ dòng đầu), kèm lỗi rõ ràng.
+  - Khi GỘP, nếu "Giá bán lẻ"/"Total KM"/"Thuế"/"Note" (các cột KHÔNG
+    tách riêng Mart/MiniMart) ghi KHÁC NHAU giữa dòng Mart và dòng
+    MiniMart — **CHỈ giữ giá trị của dòng Mart**, dòng MiniMart bị bỏ
+    qua phần này — **CẢNH BÁO RÕ** để admin tự sửa lại cho khớp (nhất là
+    "Thuế", vì sai sẽ lan sang sai luôn "Giá trị tồn" của CẢ Mart lẫn
+    MiniMart — xem công thức "Giá trị tồn" bên dưới).
+
+  **Schema** (`dwh.PromoCampaignSkus`, xem `dwh/schema.sql`) — 4 cột mới
+  `SoLuongKeHoachMart`/`DoanhThuKeHoachMart`/`SoLuongKeHoachMini`/
+  `DoanhThuKeHoachMini` (NULL khi mã hàng KHÔNG bị tách) — cột cũ
+  `SoLuongKeHoachTotal`/`DoanhThuKeHoachTotal` sau khi gộp = TỔNG Mart +
+  MiniMart (dùng hiển thị "cả chuỗi" ở sheet "Ma hang" — xem thêm 4 cột
+  "SL/DT kế hoạch MART/Mini (nếu tách riêng)" mới thêm vào sheet này để
+  đối chiếu lại đúng 2 chỉ tiêu riêng đã nhập).
+
+  **Phân bổ chỉ tiêu về từng siêu thị** (xem
+  `lib/brgWeeklyPostCore.js:allocateSkuTargetToStores()`) — SKU bị tách
+  KHÔNG gộp chung 1 pool rồi chia theo trọng số như SKU thường — chỉ
+  tiêu Mart CHỈ chia cho các siêu thị Mart (theo trọng số RIÊNG trong
+  đúng nhóm Mart), chỉ tiêu MiniMart CHỈ chia cho các siêu thị MiniMart —
+  2 pool HOÀN TOÀN TÁCH BIỆT (qua hàm `allocateScopedPart()` gọi 2 lần).
+
+  ⚠️ **Sửa lỗi THẬT phát hiện qua `/code-review` ngay trong bản 14.32** —
+  `storeMatchesApplyScope('All', maDiem, ...)` TRƯỚC ĐÂY trả `true` cho
+  MỌI mã Điểm, KỂ CẢ Kho (lỗi CŨ, có từ trước bản này — chỉ "Mart"/
+  "MiniMart" tình cờ loại được Kho vì Kho không khớp 2 giá trị đó, "All"
+  thì không loại gì cả) — vi phạm quy tắc CLAUDE.md "Mọi báo cáo (TRỪ
+  Báo cáo tổng hợp doanh thu siêu thị) PHẢI LOẠI TRỪ Kho". Bản 14.32 GỘP
+  SKU tách thành `ApplyScope='All'` khiến lỗi này DỄ GẶP HƠN HẲN (SKU
+  trước đó khai riêng Mart/MiniMart không dính, gộp xong thành 'All' là
+  dính ngay) — ĐÃ SỬA: `storeMatchesApplyScope()` loại Kho VÔ ĐIỀU KIỆN
+  TRƯỚC mọi nhánh khác (`loaiChuoi === 'KHO'` → luôn `false`), áp dụng
+  CHUNG cho cả 4 chỗ dùng hàm này (chỉ tiêu, Doanh số/Tồn kho thực tế) —
+  không chỉ ảnh hưởng SKU tách, mà sửa luôn cho MỌI SKU khai thẳng
+  "Áp dụng"="All" trước giờ.
+
+  **Giá trị tồn theo đúng loại siêu thị** (xem
+  `lib/brgWeeklyPostCore.js:resolveStoreValuationPrice()`, sửa ngay khi
+  code-review phát hiện lỗi thật) — công thức "Giá trị tồn" ở sheet
+  "Theo siêu thị"/"Chi tiết" (KHÁC sheet "Ma hang" — xem ngay dưới) dùng
+  ĐÚNG giá khuyến mại theo loại chuỗi của TỪNG siêu thị: siêu thị
+  MiniMart dùng `GiaKmMini` (rơi về `GiaKmMart`/`GiaBanLe` nếu mã hàng đó
+  không tách giá riêng Mini), siêu thị Mart (và các trường hợp còn lại)
+  vẫn dùng `GiaKmMart`/`GiaBanLe` như cũ — TRƯỚC KHI sửa, tồn kho ở
+  MiniMart bị định giá NHẦM theo giá Mart cho mọi mã hàng tách Mart/Mini.
+  Riêng dòng TỔNG CẢ CHUỖI ở sheet "Ma hang" (`skuRows`) **GIỮ NGUYÊN**
+  dùng `GiaKmMart` (đã dò khớp ĐÚNG số liệu mẫu thật từ bản 11.24, xem
+  công thức "Giá trị tồn" ở mục ngay trên) — KHÔNG đổi công thức tổng cả
+  chuỗi, chỉ đổi 2 sheet tính RIÊNG theo từng siêu thị.
+
+  ⚠️ **Hệ quả CHẤP NHẬN ĐƯỢC, cần biết trước** — với mã hàng TÁCH
+  Mart/MiniMart có `GiaKmMart` KHÁC `GiaKmMini` rõ rệt: "Giá trị tồn" ở
+  sheet "Ma hang" (tính CẢ CHUỖI theo `GiaKmMart`) sẽ KHÔNG khớp tuyệt
+  đối với TỔNG "Giá trị tồn" cộng lại từ sheet "Theo siêu thị"/"Chi tiết"
+  (tính ĐÚNG giá riêng Mart/MiniMart từng siêu thị) — CHÊNH LỆCH đúng
+  bằng phần tồn kho ở MiniMart định giá theo `GiaKmMart` (sheet "Ma
+  hang") so với `GiaKmMini` (2 sheet kia). KHÔNG coi đây là lỗi nếu thấy
+  2 sheet ra số khác nhau ở đúng mã hàng tách này — do CHỦ Ý giữ nguyên
+  công thức "Ma hang" đã dò khớp số liệu mẫu thật, không đổi để tránh
+  lệch lại số liệu các mã hàng KHÔNG tách (đa số).
 - **Số lượng/Doanh thu thực tế dùng ĐÚNG số BÁN LẺ** (bản 11.65, theo yêu
   cầu người dùng — "mẫu báo cáo marketing loại trừ bán buôn, chỉ bán
   lẻ") — measures `SoLuongBanLe`/`DoanhThuBanLe` của domain

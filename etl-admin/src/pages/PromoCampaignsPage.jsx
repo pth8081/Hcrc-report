@@ -331,6 +331,17 @@ function CombinedImportPanel({ campaignId, isActive, hasAnyData, onImported }) {
                   <ul>{importResult.sku.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
                 </>
               )}
+              {/* rowWarnings (bản 14.32) — KHÁC HẲN rowErrors ở trên: dòng
+                  này KHÔNG bị loại trừ, VẪN được nhập/gộp bình thường,
+                  chỉ cảnh báo để admin biết (vd 2 dòng Mart+MiniMart cùng
+                  Mã 10 số đã được GỘP thành 1). Tiêu đề cố ý khác hẳn
+                  "bị bỏ qua" ở trên để không gây hiểu nhầm là bị loại. */}
+              {importResult.sku.rowWarnings?.length > 0 && (
+                <>
+                  <p>ℹ️ Sheet "Ma hang" — {importResult.sku.rowWarnings.length} cảnh báo (KHÔNG loại trừ dòng nào):</p>
+                  <ul>{importResult.sku.rowWarnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+                </>
+              )}
             </>
           ) : (
             <p className="form-hint">(Sheet "Ma hang" CHƯA kịp xử lý do lỗi giữa chừng ở trên.)</p>

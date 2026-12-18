@@ -198,13 +198,17 @@ router.get('/:id/skus', async (req, res, next) => {
     const pool = await getPool(POOL);
     const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
       SELECT Id, MaHang, SkuCode, SkuName, DeptName, GiaBanLe, GiaKmMart, GiaKmMini, PromoNote,
-        PercentKm, TaxRate, ApplyScope, SoLuongKeHoachTotal, DoanhThuKeHoachTotal, ImportedAt, ImportedBy
+        PercentKm, TaxRate, ApplyScope,
+        SoLuongKeHoachMart, DoanhThuKeHoachMart, SoLuongKeHoachMini, DoanhThuKeHoachMini,
+        SoLuongKeHoachTotal, DoanhThuKeHoachTotal, ImportedAt, ImportedBy
       FROM dwh.PromoCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang
     `);
     res.json(result.recordset.map(r => ({
       id: r.Id, maHang: r.MaHang, skuCode: r.SkuCode, skuName: r.SkuName, deptName: r.DeptName,
       giaBanLe: r.GiaBanLe, giaKmMart: r.GiaKmMart, giaKmMini: r.GiaKmMini, promoNote: r.PromoNote,
       percentKm: r.PercentKm, taxRate: r.TaxRate, applyScope: r.ApplyScope,
+      soLuongKeHoachMart: r.SoLuongKeHoachMart, doanhThuKeHoachMart: r.DoanhThuKeHoachMart,
+      soLuongKeHoachMini: r.SoLuongKeHoachMini, doanhThuKeHoachMini: r.DoanhThuKeHoachMini,
       soLuongKeHoachTotal: r.SoLuongKeHoachTotal, doanhThuKeHoachTotal: r.DoanhThuKeHoachTotal,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
     })));
@@ -268,13 +272,17 @@ router.get('/:id/sku-store-weights/export', async (req, res, next) => {
 
     const skuResult = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
       SELECT MaHang, SkuCode, SkuName, DeptName, GiaBanLe, GiaKmMart, GiaKmMini, PromoNote,
-        PercentKm, TaxRate, ApplyScope, SoLuongKeHoachTotal, DoanhThuKeHoachTotal
+        PercentKm, TaxRate, ApplyScope,
+        SoLuongKeHoachMart, DoanhThuKeHoachMart, SoLuongKeHoachMini, DoanhThuKeHoachMini,
+        SoLuongKeHoachTotal, DoanhThuKeHoachTotal
       FROM dwh.PromoCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang
     `);
     const skuRows = skuResult.recordset.map(r => ({
       maHang: r.MaHang, skuCode: r.SkuCode, skuName: r.SkuName, deptName: r.DeptName,
       giaBanLe: r.GiaBanLe, giaKmMart: r.GiaKmMart, giaKmMini: r.GiaKmMini, promoNote: r.PromoNote,
       percentKm: r.PercentKm, taxRate: r.TaxRate, applyScope: r.ApplyScope,
+      soLuongKeHoachMart: r.SoLuongKeHoachMart, doanhThuKeHoachMart: r.DoanhThuKeHoachMart,
+      soLuongKeHoachMini: r.SoLuongKeHoachMini, doanhThuKeHoachMini: r.DoanhThuKeHoachMini,
       soLuongKeHoachTotal: r.SoLuongKeHoachTotal, doanhThuKeHoachTotal: r.DoanhThuKeHoachTotal
     }));
 
@@ -308,7 +316,7 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { skuRows, skuRowErrors, storeWeightRows, storeWeightRowErrors } = parsed;
+    const { skuRows, skuRowErrors, skuRowWarnings, storeWeightRows, storeWeightRowErrors } = parsed;
     if (!skuRows.length && !storeWeightRows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong CẢ 2 sheet', skuRowErrors, storeWeightRowErrors });
     }
@@ -353,7 +361,7 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
       });
       return res.status(207).json({
         error: `Lỗi giữa chừng khi nhập file: ${err.message}${(skuResult || storeWeightResult) ? ' — phần ĐÃ XONG bên dưới ĐÃ ĐƯỢC LƯU, chỉ cần nhập lại phần còn thiếu.' : ''}`,
-        sku: skuResult ? { ...skuResult, rowErrors: skuRowErrors } : null,
+        sku: skuResult ? { ...skuResult, rowErrors: skuRowErrors, rowWarnings: skuRowWarnings } : null,
         storeWeight: storeWeightResult ? { ...storeWeightResult, rowErrors: storeWeightRowErrors } : null,
         autoCalculate: null,
         partial: true
@@ -366,7 +374,7 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
     });
 
     res.json({
-      sku: { ...skuResult, rowErrors: skuRowErrors },
+      sku: { ...skuResult, rowErrors: skuRowErrors, rowWarnings: skuRowWarnings },
       storeWeight: { ...storeWeightResult, rowErrors: storeWeightRowErrors },
       autoCalculate: autoCalcResult
     });

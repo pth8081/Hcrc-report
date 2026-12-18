@@ -697,6 +697,31 @@ BEGIN
 END
 GO
 
+-- SoLuongKeHoachMart/DoanhThuKeHoachMart/SoLuongKeHoachMini/DoanhThuKeHoachMini
+-- (bản 14.32, theo yêu cầu người dùng 18/12/2026 — 1 mã hàng có CHỈ TIÊU
+-- RIÊNG KHÁC NHAU cho Mart và MiniMart, KHÔNG chỉ khác GIÁ như GiaKmMart/
+-- GiaKmMini đã có sẵn) — khi file nhập có 2 dòng CÙNG "Mã 10 số" nhưng
+-- KHÁC "Áp dụng" (1 dòng Mart, 1 dòng MiniMart), import GỘP lại thành 1
+-- dòng CSDL DUY NHẤT (ApplyScope='All'), đổ chỉ tiêu riêng từng dòng vào
+-- ĐÚNG 4 cột này — SoLuongKeHoachTotal/DoanhThuKeHoachTotal (cột cũ) lúc
+-- đó = TỔNG Mart + MiniMart (dùng để hiển thị "cả chuỗi" ở sheet "Ma
+-- hang", KHÔNG dùng để phân bổ về siêu thị nữa — xem
+-- lib/brgWeeklyPostCore.js:allocateSkuTargetToStores()). Mã hàng KHÔNG bị
+-- tách (chỉ 1 dòng trong file, "Áp dụng"='All'/'Mart'/'MiniMart' như
+-- trước giờ) thì 4 cột này để NULL, hành vi phân bổ GIỮ NGUYÊN như cũ
+-- (dùng SoLuongKeHoachTotal/DoanhThuKeHoachTotal + ApplyScope, chia theo
+-- trọng số TRONG ĐÚNG phạm vi ApplyScope). Xem "bc-brg-weekly-post.md"
+-- mục ghi chú SKU tách Mart/MiniMart.
+IF COL_LENGTH('dwh.PromoCampaignSkus', 'SoLuongKeHoachMart') IS NULL
+BEGIN
+    ALTER TABLE dwh.PromoCampaignSkus ADD
+        SoLuongKeHoachMart   DECIMAL(18,3) NULL,
+        DoanhThuKeHoachMart  DECIMAL(18,2) NULL,
+        SoLuongKeHoachMini   DECIMAL(18,3) NULL,
+        DoanhThuKeHoachMini  DECIMAL(18,2) NULL;
+END
+GO
+
 -- 1 dòng/mã Điểm/chiến dịch — trọng số CHIA chỉ tiêu cả chuỗi (ở bảng
 -- trên) VỀ từng siêu thị: tỉ lệ siêu thị X = StoreWeight(X) / TỔNG
 -- StoreWeight mọi siêu thị CÓ trong chiến dịch này. Admin UPLOAD KÈM số

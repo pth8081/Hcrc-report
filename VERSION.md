@@ -57,6 +57,59 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.32 — BRG Weekly Post: 1 SKU được áp CHỈ TIÊU RIÊNG cho Mart và MiniMart trong cùng 1 chiến dịch
+
+**Theo yêu cầu người dùng 18/12/2026** ("mã hàng này cần up và áp dụng ơt
+minimart với giá khác nhau bạn xem xử lý càn up được nhé... Quy tắc loại
+trừ khi mã hàng áp dụng tại cùng một siêu thị và có các thông tin cột
+khác giống nhâu, còn mã hàng áp dụng tại siêu thị khác thì chỉ hiện cảnh
+báo không loại trừ nhé"), sau khi đối chiếu file mẫu thật
+"mau-sku-chien-dich-km_18_12-1.xlsx": 1 mã hàng có 2 dòng trong sheet
+"Ma hang" — 1 dòng "Áp dụng"=Mart với chỉ tiêu riêng, 1 dòng
+"Áp dụng"=MiniMart với chỉ tiêu KHÁC hẳn — trước bản này, dòng thứ 2 bị
+LOẠI TRỪ như trùng lặp thật (báo "139 dòng bị bỏ qua") vì hệ thống chỉ
+phát hiện trùng lặp theo đúng "Mã 10 số", không phân biệt "Áp dụng".
+
+1. **Schema** (`dwh/schema.sql`) — 4 cột mới ở `dwh.PromoCampaignSkus`:
+   `SoLuongKeHoachMart`/`DoanhThuKeHoachMart`/`SoLuongKeHoachMini`/
+   `DoanhThuKeHoachMini` (NULL khi mã hàng không tách).
+2. **Import** (`etl/lib/promoCampaignImport.js:parseSkuRows()`) — đổi
+   khoá phát hiện trùng lặp sang (Mã 10 số, Áp dụng): CÙNG cả 2 mới loại
+   trừ như cũ; CÙNG Mã 10 số, KHÁC Áp dụng (đúng 2 phạm vi Mart+MiniMart)
+   → GỘP thành 1 dòng CSDL (`ApplyScope='All'`), KHÔNG loại trừ, chỉ
+   cảnh báo riêng (`rowWarnings`, TÁCH khỏi `rowErrors` — UI etl-admin
+   hiện mục mới "cảnh báo — KHÔNG loại trừ"). Tổ hợp khác (vd "All" lẫn
+   "Mart") vẫn loại trừ như trước. Khi gộp, nếu "Giá bán lẻ"/"Total
+   KM"/"Thuế"/"Note" (cột KHÔNG tách riêng) ghi khác nhau giữa 2 dòng —
+   cảnh báo rõ, chỉ giữ giá trị dòng Mart. Xuất file (`buildPromoCampaignCombinedExport()`)
+   tách lại ĐÚNG 2 dòng khi 1 mã hàng đã gộp — xuất/sửa/nhập lại vẫn
+   đúng khuôn file mẫu cũ, KHÔNG đổi cột upload.
+3. **Phân bổ chỉ tiêu** (`rp-server/lib/brgWeeklyPostCore.js:allocateSkuTargetToStores()`)
+   — SKU tách: chỉ tiêu Mart CHỈ chia cho siêu thị Mart, chỉ tiêu
+   MiniMart CHỈ chia cho siêu thị MiniMart (2 pool tách biệt hoàn toàn,
+   qua `allocateScopedPart()`) — KHÔNG gộp chung 1 pool chia theo trọng
+   số như trước.
+4. **2 lỗi THẬT phát hiện qua `/code-review` ngay trong bản này**:
+   - "Giá trị tồn" ở sheet "Theo siêu thị"/"Chi tiết" TRƯỚC ĐÂY luôn dùng
+     giá khuyến mại MART cho MỌI siêu thị kể cả MiniMart — vô hại khi
+     SKU chỉ áp 1 phạm vi, nhưng SAI THẬT với SKU tách (Mart/MiniMart có
+     giá khác nhau rõ rệt) — thêm `resolveStoreValuationPrice()` dùng
+     đúng giá theo loại chuỗi từng siêu thị.
+   - `storeMatchesApplyScope('All', ...)` TRƯỚC ĐÂY trả `true` cho MỌI
+     mã Điểm, KỂ CẢ Kho (lỗi CŨ có từ trước bản này, vi phạm quy tắc
+     "Mọi báo cáo PHẢI LOẠI TRỪ Kho") — SKU GỘP Mart+MiniMart thành
+     `ApplyScope='All'` khiến lỗi này DỄ GẶP HƠN HẲN — đã sửa loại Kho
+     VÔ ĐIỀU KIỆN, áp dụng chung cho mọi SKU "All" từ trước giờ, không
+     chỉ SKU tách mới. Xem đầy đủ 2 lỗi ở `bc-brg-weekly-post.md`.
+5. Thêm 4 cột "SL/DT kế hoạch MART/Mini (nếu tách riêng)" vào sheet
+   "Ma hang" (`lib/brgPostByItemsRunner.js`) để đối chiếu lại đúng 2 chỉ
+   tiêu riêng đã nhập, không chỉ thấy tổng gộp.
+6. Cập nhật `bc-brg-weekly-post.md` mục ghi chú đầy đủ công thức/quy
+   tắc loại trừ-cảnh báo.
+
+**CÓ đổi schema CSDL** (`dwh/schema.sql` — 4 cột mới, nullable, idempotent
+qua `COL_LENGTH ... IS NULL`).
+
 ## 14.31 — Truy xuất hàng hoá: thêm dòng "Tổng cộng" cho sheet "Chi tiết truy xuất"/"Top khách theo mã hàng"
 
 **Theo yêu cầu người dùng 18/12/2026** ("Báo cáo này ở hai sheet chi

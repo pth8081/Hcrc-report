@@ -29,6 +29,16 @@ function buildColumns() {
     { key: 'doanhThuThucTe', label: 'Doanh thu thực tế' },
     { key: 'doanhThuDuKien', label: 'Doanh thu dự kiến' },
     { key: 'doanhThuKeHoachTotal', label: 'Doanh thu kế hoạch' },
+    // 4 cột sau (bản 14.32, sửa theo /code-review — thiếu quan sát khi 1
+    // mã hàng được GỘP từ 2 dòng Mart/MiniMart lúc nhập, xem
+    // etl/lib/promoCampaignImport.js:parseSkuRows()) — CHỈ có giá trị khi
+    // mã hàng đó bị TÁCH (ô trống với mã KHÔNG tách) — cho phép admin đối
+    // chiếu ĐÚNG 2 chỉ tiêu riêng đã nhập (không chỉ thấy tổng gộp ở 2
+    // cột "Số lượng/Doanh thu kế hoạch" phía trên).
+    { key: 'soLuongKeHoachMart', label: 'SL kế hoạch MART (nếu tách riêng)' },
+    { key: 'doanhThuKeHoachMart', label: 'DT kế hoạch MART (nếu tách riêng)' },
+    { key: 'soLuongKeHoachMini', label: 'SL kế hoạch Mini (nếu tách riêng)' },
+    { key: 'doanhThuKeHoachMini', label: 'DT kế hoạch Mini (nếu tách riêng)' },
     { key: 'tyLeThucHien', label: '% Thực hiện doanh số thực tế/kế hoạch', format: 'percent' },
     { key: 'tyLeDuKien', label: '% Thực hiện doanh số dự kiến/kế hoạch', format: 'percent' },
     { key: 'tonKho', label: 'Tồn kho' },

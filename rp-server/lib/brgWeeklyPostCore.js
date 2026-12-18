@@ -92,13 +92,22 @@ async function listCampaigns(pool) {
 async function loadSkuMaster(pool, campaignId) {
   const result = await pool.request().input('campaignId', sql.Int, campaignId).query(`
     SELECT MaHang, SkuCode, SkuName, DeptName, GiaBanLe, GiaKmMart, GiaKmMini, PromoNote,
-      PercentKm, TaxRate, ApplyScope, SoLuongKeHoachTotal, DoanhThuKeHoachTotal
+      PercentKm, TaxRate, ApplyScope,
+      SoLuongKeHoachMart, DoanhThuKeHoachMart, SoLuongKeHoachMini, DoanhThuKeHoachMini,
+      SoLuongKeHoachTotal, DoanhThuKeHoachTotal
     FROM dwh.PromoCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang
   `);
   return result.recordset.map(r => ({
     maHang: r.MaHang, skuCode: r.SkuCode, skuName: r.SkuName, deptName: r.DeptName,
     giaBanLe: r.GiaBanLe, giaKmMart: r.GiaKmMart, giaKmMini: r.GiaKmMini, promoNote: r.PromoNote,
     percentKm: r.PercentKm, taxRate: r.TaxRate, applyScope: r.ApplyScope,
+    // soLuongKeHoachMart/... (bản 14.32) — chỉ tiêu RIÊNG Mart/MiniMart khi
+    // SKU được GỘP từ 2 dòng "Áp dụng" khác nhau lúc nhập file (xem
+    // etl/lib/promoCampaignImport.js:parseSkuRows()); null khi SKU KHÔNG
+    // bị tách — allocateSkuTargetToStores() bên dưới dựa vào các cột này
+    // (khác null) để biết có cần phân bổ 2 pool riêng hay không.
+    soLuongKeHoachMart: r.SoLuongKeHoachMart, doanhThuKeHoachMart: r.DoanhThuKeHoachMart,
+    soLuongKeHoachMini: r.SoLuongKeHoachMini, doanhThuKeHoachMini: r.DoanhThuKeHoachMini,
     soLuongKeHoachTotal: r.SoLuongKeHoachTotal || 0, doanhThuKeHoachTotal: r.DoanhThuKeHoachTotal || 0
   }));
 }
@@ -135,12 +144,73 @@ async function loadStoreWeights(pool, campaignId) {
 // fetchActuals()) — CẢ 2 báo cáo đó đã lọc đúng từ đầu, KHÔNG dính lỗi
 // này, chỉ Weekly Post bị sót.
 function storeMatchesApplyScope(applyScope, maDiem, diemMapping) {
-  if (applyScope === 'All' || !applyScope) return true;
   const info = diemMapping.get(maDiem);
   const loaiChuoi = info && info.loaiChuoi;
+  // LOẠI TRỪ Kho VÔ ĐIỀU KIỆN (bản 14.32, SỬA LỖI THẬT phát hiện qua
+  // /code-review — theo CLAUDE.md "Mọi báo cáo PHẢI LOẠI TRỪ Kho — chỉ
+  // tính Mart/Minimart", TRỪ ĐÚNG "Báo cáo tổng hợp doanh thu siêu thị"
+  // KHÔNG phải báo cáo này) — TRƯỚC ĐÂY `applyScope === 'All'` LUÔN trả
+  // `true` cho MỌI mã Điểm, kể cả Kho (chỉ `Mart`/`MiniMart` tình cờ loại
+  // được Kho vì Kho không khớp 2 giá trị đó) — lỗi CŨ, có từ trước bản
+  // 14.32, nhưng bản 14.32 (GỘP 2 dòng Mart+MiniMart thành
+  // `ApplyScope='All'`) khiến lỗi này DỄ GẶP HƠN HẲN (trước đây 1 SKU chỉ
+  // khai đúng Mart/MiniMart không dính lỗi, GỘP xong thành 'All' thì
+  // dính) — kiểm tra NGAY ở đây, trước mọi nhánh khác, để chặn Kho CẢ 2
+  // trường hợp cũ (SKU khai thẳng 'All') lẫn mới (SKU gộp từ 2 dòng).
+  if (loaiChuoi === 'KHO') return false;
+  if (applyScope === 'All' || !applyScope) return true;
   if (applyScope === 'Mart') return loaiChuoi === 'MART';
   if (applyScope === 'MiniMart') return loaiChuoi === 'MINIMART';
   return true;
+}
+
+// resolveStoreValuationPrice(sku, maDiem, diemMapping) -> số (bản 14.32,
+// SỬA LỖI THẬT phát hiện qua /code-review ngay sau khi thêm SKU tách
+// Mart/MiniMart) — TRƯỚC ĐÂY (buildStoreRows()/buildDetailRows()) LUÔN
+// dùng `sku.giaKmMart ?? sku.giaBanLe` để tính "Giá trị tồn" cho MỌI siêu
+// thị, kể cả MiniMart — vô hại khi 1 SKU CHỈ áp dụng 1 phạm vi (GiaKmMart
+// thường để trống cho SKU chỉ áp dụng MiniMart, rơi về GiaBanLe), nhưng
+// SAI THẬT khi 1 SKU GỘP Mart+MiniMart (ApplyScope='All' sau merge, CẢ 2
+// GiaKmMart/GiaKmMini đều có giá trị riêng — xem
+// etl/lib/promoCampaignImport.js:parseSkuRows()) — tồn kho ở siêu thị
+// MiniMart bị định giá NHẦM theo giá khuyến mại MART. Hàm này dùng ĐÚNG
+// giá theo LOẠI CHUỖI của từng siêu thị: MiniMart ưu tiên GiaKmMini (rơi
+// về GiaKmMart/GiaBanLe nếu SKU không tách GiaKmMini riêng), còn lại
+// (Mart hoặc không xác định) dùng GiaKmMart/GiaBanLe như cũ.
+//
+// KHÔNG áp dụng cho `skuRows` (sheet "Ma hang", TỔNG CẢ CHUỖI, xem
+// loadCampaignData()) — tổng cả chuỗi CỐ Ý dùng GiaKmMart (đã dò khớp
+// ĐÚNG số liệu mẫu thật, xem chú thích tại chỗ tính skuRows.giaTriTon) —
+// chỉ 2 chỗ tính "Theo siêu thị" (buildStoreRows()/buildDetailRows()) mới
+// cần phân biệt giá theo ĐÚNG loại chuỗi của từng siêu thị.
+function resolveStoreValuationPrice(sku, maDiem, diemMapping) {
+  const info = diemMapping.get(maDiem);
+  const loaiChuoi = info && info.loaiChuoi;
+  if (loaiChuoi === 'MINIMART') {
+    return (sku.giaKmMini ?? sku.giaKmMart ?? sku.giaBanLe) || 0;
+  }
+  return (sku.giaKmMart ?? sku.giaBanLe) || 0;
+}
+
+// allocateScopedPart(out, scope, soLuongKeHoach, doanhThuKeHoach,
+// storeWeights, diemMapping) — phân bổ pro-rata 1 PHẦN chỉ tiêu (Mart
+// HOẶC MiniMart) vào ĐÚNG các siêu thị thuộc `scope` đó ('Mart'/
+// 'MiniMart', KHÔNG bao giờ 'All' ở đây), ghi thẳng vào Map `out` (bản
+// 14.32, tách ra từ allocateSkuTargetToStores() để dùng lại 2 lần cho SKU
+// bị split — Mart/MiniMart là 2 tập siêu thị RỜI NHAU theo LoaiChuoi, nên
+// ghi vào CÙNG 1 Map không va chạm khoá).
+function allocateScopedPart(out, scope, soLuongKeHoach, doanhThuKeHoach, storeWeights, diemMapping) {
+  const eligible = [...storeWeights.byMaDiem.entries()].filter(([maDiem]) =>
+    storeMatchesApplyScope(scope, maDiem, diemMapping));
+  const eligibleTotal = eligible.reduce((s, [, w]) => s + w, 0);
+  if (!eligibleTotal) return;
+  for (const [maDiem, weight] of eligible) {
+    const ratio = weight / eligibleTotal;
+    out.set(maDiem, {
+      soLuongKeHoach: (soLuongKeHoach || 0) * ratio,
+      doanhThuKeHoach: (doanhThuKeHoach || 0) * ratio
+    });
+  }
 }
 
 // Tỉ lệ siêu thị X = StoreWeight(X) / TỔNG trọng số các siêu thị CÓ ÁP
@@ -149,19 +219,24 @@ function storeMatchesApplyScope(applyScope, maDiem, diemMapping) {
 // thị không áp dụng ra số dương vô lý) — áp tỉ lệ đó lên
 // SoLuongKeHoachTotal/DoanhThuKeHoachTotal của SKU -> chỉ tiêu RIÊNG của
 // từng siêu thị. Trả Map<MaDiem, {soLuongKeHoach, doanhThuKeHoach}>.
+//
+// SKU TÁCH Mart/MiniMart (bản 14.32 — soLuongKeHoachMart/... khác NULL,
+// xem loadSkuMaster()): chỉ tiêu Mart và chỉ tiêu MiniMart là 2 CHỈ TIÊU
+// RIÊNG, KHÔNG được gộp vào 1 pool rồi chia theo trọng số chung (sẽ sai —
+// vd Mart 829 cái chia lẫn cho cả MiniMart) — phân bổ qua
+// allocateScopedPart() HAI LẦN, mỗi lần CHỈ trong đúng phạm vi siêu thị
+// của phần đó (ApplyScope lúc này luôn là 'All' nên applyScope của SKU
+// không dùng để lọc ở nhánh này, dùng thẳng 'Mart'/'MiniMart').
 function allocateSkuTargetToStores(sku, storeWeights, diemMapping) {
   const out = new Map();
-  const eligible = [...storeWeights.byMaDiem.entries()].filter(([maDiem]) =>
-    storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping));
-  const eligibleTotal = eligible.reduce((s, [, w]) => s + w, 0);
-  if (!eligibleTotal) return out;
-  for (const [maDiem, weight] of eligible) {
-    const ratio = weight / eligibleTotal;
-    out.set(maDiem, {
-      soLuongKeHoach: sku.soLuongKeHoachTotal * ratio,
-      doanhThuKeHoach: sku.doanhThuKeHoachTotal * ratio
-    });
+  const isSplit = sku.soLuongKeHoachMart != null || sku.doanhThuKeHoachMart != null
+    || sku.soLuongKeHoachMini != null || sku.doanhThuKeHoachMini != null;
+  if (isSplit) {
+    allocateScopedPart(out, 'Mart', sku.soLuongKeHoachMart, sku.doanhThuKeHoachMart, storeWeights, diemMapping);
+    allocateScopedPart(out, 'MiniMart', sku.soLuongKeHoachMini, sku.doanhThuKeHoachMini, storeWeights, diemMapping);
+    return out;
   }
+  allocateScopedPart(out, sku.applyScope, sku.soLuongKeHoachTotal, sku.doanhThuKeHoachTotal, storeWeights, diemMapping);
   return out;
 }
 
@@ -233,7 +308,6 @@ function buildStoreRows(data) {
       }
     }
 
-    const valuationPrice = (sku.giaKmMart ?? sku.giaBanLe) || 0;
     const taxRate = sku.taxRate || 0;
     const storeStockMap = sku.skuCode ? stock.byCodeStore.get(sku.skuCode) : null;
     if (storeStockMap) {
@@ -243,6 +317,11 @@ function buildStoreRows(data) {
         // storeMatchesApplyScope() — xem chú thích ở vòng lặp doanh số
         // thực tế ngay trên, cùng lỗi/cùng cách sửa cho tồn kho.
         if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
+        // resolveStoreValuationPrice() (bản 14.32, SỬA LỖI THẬT — xem chú
+        // thích đầy đủ tại chỗ khai báo hàm) — dùng ĐÚNG giá KM theo loại
+        // chuỗi của từng siêu thị, KHÔNG dùng CHUNG 1 giá GiaKmMart cho cả
+        // siêu thị MiniMart.
+        const valuationPrice = resolveStoreValuationPrice(sku, maDiem, diemMapping);
         const acc = getAcc(maDiem);
         acc.stockQty += qty;
         acc.stockValue += qty * valuationPrice / (1 + taxRate);
@@ -785,7 +864,6 @@ function buildDetailRows(data) {
       }
     }
 
-    const valuationPrice = (sku.giaKmMart ?? sku.giaBanLe) || 0;
     const taxRate = sku.taxRate || 0;
     const storeStockMap = sku.skuCode ? stock.byCodeStore.get(sku.skuCode) : null;
     if (storeStockMap) {
@@ -793,6 +871,9 @@ function buildDetailRows(data) {
         const maDiem = stkToMaDiem.get(maChiNhanh);
         if (!maDiem) continue;
         if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
+        // resolveStoreValuationPrice() — xem chú thích ở buildStoreRows(),
+        // cùng lỗi/cùng cách sửa cho báo cáo "Chi tiết" này.
+        const valuationPrice = resolveStoreValuationPrice(sku, maDiem, diemMapping);
         const info = diemMapping.get(maDiem);
         const row = getRow(maDiem, info, sku);
         row.tonKho += qty;

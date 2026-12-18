@@ -14,6 +14,44 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.32 — BRG Weekly Post: 1 SKU được áp chỉ tiêu RIÊNG cho Mart và MiniMart
+
+**Bối cảnh**: xem VERSION.md mục 14.32 + `bc-brg-weekly-post.md` mục ghi
+chú "SKU tách Mart/MiniMart" (bổ sung thêm ở dưới công thức "Chỉ tiêu
+theo siêu thị"). **CÓ đổi schema CSDL** (4 cột mới, nullable) — PHẢI
+chạy schema **TRƯỚC** khi `git pull`/restart (đúng thứ tự bắt buộc, xem
+quy tắc đầu CLAUDE.md — sai thứ tự gây lỗi `Invalid column name`).
+
+**Các bước**:
+1. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` (chỉ thêm 4 cột mới
+   `SoLuongKeHoachMart`/`DoanhThuKeHoachMart`/`SoLuongKeHoachMini`/
+   `DoanhThuKeHoachMini` vào `dwh.PromoCampaignSkus`, idempotent qua
+   `COL_LENGTH ... IS NULL`, an toàn chạy lại nhiều lần).
+2. `cd /opt/Hcrc-report && git pull origin main`
+3. `pm2 restart hcrc-rp-server` (đọc/tính báo cáo) và `pm2 restart` đúng
+   tiến trình `etl` phục vụ etl-admin (nhập/xuất file chiến dịch — kiểm
+   tra tên tiến trình thật bằng `pm2 list`, thường là `hcrc-etl`).
+
+**Kiểm tra**:
+1. Vào etl-admin → "Chiến dịch khuyến mãi" → mở 1 chiến dịch → "Nhập/
+   xuất file" → nhập file có 2 dòng CÙNG "Mã 10 số" nhưng KHÁC "Áp dụng"
+   (1 dòng Mart, 1 dòng MiniMart) — xác nhận KHÔNG còn báo "bị bỏ qua"
+   cho 2 dòng này, thay vào đó hiện mục "cảnh báo — KHÔNG loại trừ" báo
+   đã gộp.
+2. Mở báo cáo "BRG Weekly Post" → sheet "Ma hang" — xác nhận mã hàng vừa
+   nhập hiện ĐÚNG "Áp dụng"=All, có số liệu ở 4 cột mới "SL/DT kế hoạch
+   MART/Mini (nếu tách riêng)" khớp đúng 2 dòng đã nhập, và "Số lượng/
+   Doanh thu kế hoạch" (tổng) = TỔNG 2 phần đó.
+3. Chuyển sheet "Theo siêu thị" — xác nhận chỉ tiêu CHỈ chia cho ĐÚNG
+   nhóm siêu thị (Mart dùng chỉ tiêu Mart, MiniMart dùng chỉ tiêu
+   MiniMart), KHÔNG lẫn giữa 2 nhóm — và "Giá trị tồn" ở siêu thị
+   MiniMart tính theo "Giá khuyến mại Mini" (KHÁC giá Mart nếu 2 giá
+   khai khác nhau).
+4. Xác nhận KHÔNG CÒN Kho nào hiện số liệu (Doanh thu/Tồn kho/Chỉ tiêu)
+   khác 0 ở bất kỳ sheet nào của báo cáo "BRG Weekly Post" — kể cả với
+   SKU khai thẳng "Áp dụng"="All" (không chỉ SKU tách Mart/MiniMart) —
+   đây là lỗi THẬT (Kho từng bị tính lẫn vào) vừa sửa trong bản này.
+
 ## 14.31 — Truy xuất hàng hoá: thêm dòng "Tổng cộng" cho sheet "Chi tiết truy xuất"/"Top khách theo mã hàng"
 
 **Bối cảnh**: xem VERSION.md mục 14.31. **KHÔNG đổi schema CSDL** — chỉ
