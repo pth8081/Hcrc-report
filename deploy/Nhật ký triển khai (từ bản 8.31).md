@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.31 — Truy xuất hàng hoá: thêm dòng "Tổng cộng" cho sheet "Chi tiết truy xuất"/"Top khách theo mã hàng"
+
+**Bối cảnh**: xem VERSION.md mục 14.31. **KHÔNG đổi schema CSDL** — chỉ
+đổi code (`rp-server/lib/truyXuatHangHoaRunner.js`).
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+
+**Kiểm tra**: mở báo cáo "Báo cáo truy xuất hàng hoá" — chọn sheet "Chi
+tiết truy xuất" hoặc "Top khách theo mã hàng" — xác nhận dòng cuối cùng
+là "Tổng cộng" (chữ đậm), đúng tổng Số lượng/Giá trị (và Số bill ở sheet
+"Top khách") của các dòng phía trên — kiểm tra CẢ trên web lẫn file xuất
+Excel/PDF.
+
 ## 14.30 — Sửa lỗi THẬT — job "Truy xuất hàng hoá - Lịch sử (DSMART16_EOM)" FAILED "Maximum call stack size exceeded"
 
 **Bối cảnh**: xem VERSION.md mục 14.30 + `bc-truy-xuat-hang-hoa.md` mục

@@ -57,6 +57,34 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.31 — Truy xuất hàng hoá: thêm dòng "Tổng cộng" cho sheet "Chi tiết truy xuất"/"Top khách theo mã hàng"
+
+**Theo yêu cầu người dùng 18/12/2026** ("Báo cáo này ở hai sheet chi
+tiết truy xuất và top khách hàng theo mã hàng thêm dòng tổng cộng cuối
+cùng nhé").
+
+Thêm dòng "Tổng cộng" vào cuối 2 sheet (`rp-server/lib/truyXuatHangHoaRunner.js`)
+— ĐÚNG mẫu `__isSubtotal`/`__isGrandTotal` đã dùng ở Push Sale/Phủ hàng
+Core (DataTable.jsx/exportExcel.js/exportPdf.js tự nhận diện, tô đậm
+trên CẢ web lẫn Excel/PDF, không cần sửa gì thêm ở tầng hiển thị):
+- **"Chi tiết truy xuất"**: cộng dồn Số lượng/Giá trị — KHÔNG cộng dồn
+  "Số bill" (là mã bill dạng chuỗi của từng dòng, không phải số).
+- **"Top khách theo mã hàng"**: cộng dồn Số bill/Số lượng/Giá trị — LƯU
+  Ý tổng "Số bill" ở sheet này là tổng SỐ LƯỢT xuất hiện theo từng nhóm
+  (Mã hàng, Khách hàng), KHÔNG phải số bill PHÂN BIỆT toàn báo cáo (1
+  bill có nhiều mã hàng theo dõi được đếm lại ở MỖI nhóm mã hàng khác
+  nhau — đúng tinh thần "không cộng dồn nhiều mã hàng cho 1 khách hàng"
+  đã xác nhận trước đó).
+
+Tính trên TOÀN BỘ dữ liệu khớp bộ lọc (TRƯỚC khi cắt theo SAFETY_CAP/
+phân trang hiển thị web) — dòng Tổng LUÔN đúng dù bị cắt trang.
+
+Dùng lại `sumNumericField()` (lib/reportCellFormat.js) thay vì tự viết
+`.reduce()` — đúng quy ước dùng chung đã có từ Push Sale/Phủ hàng Core
+(phát hiện qua `/code-review`, đã sửa trước khi merge).
+
+**KHÔNG đổi schema CSDL.**
+
 ## 14.30 — Sửa lỗi THẬT — job "Truy xuất hàng hoá - Lịch sử (DSMART16_EOM)" FAILED "Maximum call stack size exceeded"
 
 **Theo báo cáo người dùng 18/12/2026** (kèm ảnh chụp SSMS) — ngay sau khi

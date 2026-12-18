@@ -55,7 +55,7 @@ const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadAppUsageFlagByCardIds } = require('./customerProfileCore');
 const { fetchSupplierInfoByMaHang } = require('./supplierLookup');
 const { loadTruyXuatHangHoaTargets } = require('./truyXuatHangHoaTargets');
-const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { withRequestCache } = require('./reportHeavyDataCache');
 
 const TITLE = 'Báo cáo truy xuất hàng hoá';
@@ -413,7 +413,32 @@ async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
     warnings.push(`Dải ngày/danh sách mã hàng đang chọn trả về quá nhiều dòng — chỉ lấy ${SAFETY_CAP} dòng mới nhất. Thu hẹp dải ngày để xem đầy đủ.`);
   }
 
-  return { columns, rows: cappedRows, warnings, displayTitle: TITLE, periodLabel: buildPeriodLabel(from, to) };
+  // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng 18/12/2026) — ĐÚNG
+  // mẫu `runPushSaleRecap()`/`runPushSaleByItem()` (lib/pushSaleRunner.js)/
+  // `lib/phuHangCoreRunner.js` (`sumNumericField()` dùng CHUNG, tránh viết
+  // lại `.reduce()` mỗi nơi): `__isSubtotal`/`__isGrandTotal` —
+  // DataTable.jsx/exportExcel.js/exportPdf.js tự nhận diện 2 cờ này để tô
+  // đậm, KHÔNG cần đổi gì thêm ở tầng hiển thị/xuất file. Tính TRÊN `rows`
+  // ĐẦY ĐỦ (TRƯỚC applyDisplayCap()) để dòng Tổng LUÔN đúng dù bị cắt theo
+  // SAFETY_CAP/phân trang — KHÔNG cộng dồn `soBill` (là CHUỖI "Số bill"
+  // của từng dòng, không phải số).
+  let grandTotalRow = null;
+  if (rows.length) {
+    const sumKey = (key) => sumNumericField(rows, key);
+    grandTotalRow = {
+      ngay: null, maHang: null, tenHang: 'Tổng cộng', maNganhHang: null, tenNganhHang: null,
+      maNcc: null, tenNcc: null, maDiem: null, tenSieuThi: null, soBill: null, loaiGiaoDich: null,
+      cardId: null, custId: null, tenKhachHang: null, soDienThoai: null, loaiKhachHang: null,
+      soLuong: sumKey('soLuong'), giaTri: sumKey('giaTri'),
+      __isSubtotal: true, __isGrandTotal: true
+    };
+  }
+
+  return {
+    columns,
+    rows: grandTotalRow ? [...cappedRows, grandTotalRow] : cappedRows,
+    warnings, displayTitle: TITLE, periodLabel: buildPeriodLabel(from, to)
+  };
 }
 
 function buildTopKhachSheetColumns() {
@@ -484,7 +509,32 @@ async function runTruyXuatHangHoaTopKhach(definition, filterValues, pagination) 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
 
-  return { columns, rows: cappedRows, warnings, displayTitle: TITLE, periodLabel: buildPeriodLabel(from, to) };
+  // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng 18/12/2026) — ĐÚNG
+  // mẫu `runPushSaleRecap()`/`runPushSaleByItem()` (lib/pushSaleRunner.js) —
+  // xem chú thích đầy đủ ở `runTruyXuatHangHoaChiTiet()` phía trên (cùng
+  // file). `soBill` ở sheet NÀY là SỐ (= số bill PHÂN BIỆT của ĐÚNG 1 cặp
+  // Mã hàng-Khách hàng, xem `groups`) — cộng dồn được, nhưng LƯU Ý tổng
+  // này là tổng SỐ LƯỢT xuất hiện theo từng nhóm (Mã hàng, Khách hàng),
+  // KHÔNG phải số bill PHÂN BIỆT toàn báo cáo (1 bill có nhiều mã hàng
+  // theo dõi sẽ được đếm lại ở MỖI nhóm Mã hàng khác nhau — đúng tinh
+  // thần "không cộng dồn nhiều mã hàng cho 1 khách hàng" đã xác nhận).
+  let grandTotalRow = null;
+  if (rows.length) {
+    const sumKey = (key) => sumNumericField(rows, key);
+    grandTotalRow = {
+      maHang: null, tenHang: 'Tổng cộng', maNganhHang: null, tenNganhHang: null,
+      maNcc: null, tenNcc: null, cardId: null, custId: null, tenKhachHang: null,
+      soDienThoai: null, loaiKhachHang: null,
+      soBill: sumKey('soBill'), soLuong: sumKey('soLuong'), giaTri: sumKey('giaTri'),
+      __isSubtotal: true, __isGrandTotal: true
+    };
+  }
+
+  return {
+    columns,
+    rows: grandTotalRow ? [...cappedRows, grandTotalRow] : cappedRows,
+    warnings, displayTitle: TITLE, periodLabel: buildPeriodLabel(from, to)
+  };
 }
 
 const TRUY_XUAT_HANG_HOA_SHEET_OPTIONS = [
