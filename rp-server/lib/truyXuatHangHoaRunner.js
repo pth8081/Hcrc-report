@@ -97,6 +97,32 @@ function chunk(arr, size) {
   return out;
 }
 
+// toSelectedSet(filterValues, field) -> Set<string> các giá trị người
+// dùng đã chọn ở bộ lọc multiSelect "Mã hàng"/"Mã NCC" (bản 14.23), hoặc
+// null nếu KHÔNG chọn gì (= không lọc, giữ ĐÚNG quy ước multiSelect
+// "bỏ trống = tất cả" dùng chung toàn hệ thống).
+function toSelectedSet(filterValues, field) {
+  const raw = filterValues && filterValues[field];
+  if (!Array.isArray(raw) || !raw.length) return null;
+  const set = new Set(raw.map(v => String(v).trim()).filter(Boolean));
+  return set.size ? set : null;
+}
+
+// filterTargetMaHangList(targets, filterValues) -> mảng mã hàng đã lọc
+// theo bộ lọc "Mã hàng" (bỏ trống = toàn bộ watchlist) — DÙNG CHUNG cho
+// Sheet 2/3 (narrow TRƯỚC khi quét bill-level, giảm tải SQL thay vì lọc
+// sau khi đã kéo về hết). filterValues GIỐNG HỆT nhau giữa 2 lần gọi
+// Sheet 2/3 trong CÙNG 1 request (xem routes/reports.js:
+// POST /:reportId/export-sheets — baseFilters dựng 1 LẦN, dùng lại cho
+// MỌI sheet), nên kết quả hàm này cũng GIỐNG HỆT -> loadSharedEnrichedRows()
+// vẫn cache-hit đúng theo key `enriched:${from}:${to}` hiện có, KHÔNG cần
+// đổi key cache theo danh sách mã hàng.
+function filterTargetMaHangList(targets, filterValues) {
+  const maHangSet = toSelectedSet(filterValues, 'maHang');
+  const list = maHangSet ? targets.filter(t => maHangSet.has(String(t.maHang).trim())) : targets;
+  return list.map(t => t.maHang);
+}
+
 const SKU_BATCH_SIZE = 200;
 
 // fetchLatestSkuCatalogInfo(pool, maHangList) -> Map<maHangHienThi,
@@ -280,26 +306,36 @@ function buildMaHangSheetColumns() {
 }
 
 // runTruyXuatHangHoaMaHang — Sheet 1, KHÔNG phụ thuộc dải ngày (luôn hiện
-// TOÀN BỘ watchlist hiện có, KHÔNG lọc theo filterValues.eventDate).
+// TOÀN BỘ watchlist hiện có, KHÔNG lọc theo filterValues.eventDate). Bộ
+// lọc "Mã hàng"/"Mã NCC" (bản 14.23) ÁP DỤNG cho sheet này — CHỈ hiện
+// đúng mã hàng/NCC đã chọn, bỏ trống = hiện toàn bộ như trước.
 async function runTruyXuatHangHoaMaHang(definition, filterValues, pagination) {
   const pool = await getHeavyDwhPool();
-  const targets = await loadTruyXuatHangHoaTargets();
+  const allTargets = await loadTruyXuatHangHoaTargets();
+  const maHangSet = toSelectedSet(filterValues, 'maHang');
+  const targets = maHangSet ? allTargets.filter(t => maHangSet.has(String(t.maHang).trim())) : allTargets;
   const catalogInfo = await fetchLatestSkuCatalogInfo(pool, targets.map(t => t.maHang));
   const supplierMap = await fetchSupplierInfoByMaHang(pool, targets.map(t => t.maHang));
 
   const columns = buildMaHangSheetColumns();
-  const rows = targets.map(t => {
-    const info = catalogInfo.get(String(t.maHang).trim()) || null;
-    const supplier = supplierMap.get(String(t.maHang).trim()) || null;
-    return {
-      maHang: t.maHang,
-      tenHang: info?.tenHang || null,
-      maNcc: supplier?.maNcc || null,
-      tenNcc: supplier?.tenNcc || null,
-      ghiChu: t.ghiChu || null,
-      ngayThem: t.importedAt ? new Date(t.importedAt).toISOString().slice(0, 10) : null
-    };
-  });
+  const maNccSet = toSelectedSet(filterValues, 'maNcc');
+  const rows = targets
+    .map(t => {
+      const info = catalogInfo.get(String(t.maHang).trim()) || null;
+      const supplier = supplierMap.get(String(t.maHang).trim()) || null;
+      return {
+        maHang: t.maHang,
+        tenHang: info?.tenHang || null,
+        maNcc: supplier?.maNcc || null,
+        tenNcc: supplier?.tenNcc || null,
+        ghiChu: t.ghiChu || null,
+        ngayThem: t.importedAt ? new Date(t.importedAt).toISOString().slice(0, 10) : null
+      };
+    })
+    // maNccSet lọc SAU khi đã tra supplier (maNcc chỉ có được sau JOIN) —
+    // mã hàng CHƯA tra được NCC (supplier null) sẽ bị loại khi có chọn
+    // maNcc, vì không thể biết nó CÓ thuộc NCC đang lọc hay không.
+    .filter(r => !maNccSet || maNccSet.has(String(r.maNcc || '').trim()));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
 
@@ -333,13 +369,18 @@ function buildChiTietSheetColumns() {
 // runTruyXuatHangHoaChiTiet — Sheet 2, 1 dòng/(bill, mã hàng) trong dải
 // ngày đã chọn (mặc định HÔM NAY nếu bỏ trống bộ lọc — xem chú thích đầu
 // file: domain BILL-LEVEL, KHÔNG áp dụng quy ước "bỏ trống = không lọc"
-// của directDb thường, để tránh quét vô hạn dữ liệu).
+// của directDb thường, để tránh quét vô hạn dữ liệu). Bộ lọc "Mã hàng"
+// (bản 14.23) narrow TRƯỚC khi quét SQL; "Mã NCC" lọc SAU (NCC chỉ có
+// được sau JOIN enrichBillRows(), không có ở bill-level thô).
 async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
   const { from, to } = resolveRequestedRange(filterValues || {});
   const pool = await getHeavyDwhPool();
   const targets = await loadTruyXuatHangHoaTargets();
   const requestCache = filterValues && filterValues.__heavyDataCache;
-  const enrichedRows = await loadSharedEnrichedRows(pool, requestCache, targets.map(t => t.maHang), from, to);
+  const maHangList = filterTargetMaHangList(targets, filterValues);
+  const maNccSet = toSelectedSet(filterValues, 'maNcc');
+  const allEnrichedRows = await loadSharedEnrichedRows(pool, requestCache, maHangList, from, to);
+  const enrichedRows = maNccSet ? allEnrichedRows.filter(r => maNccSet.has(String(r.maNcc || '').trim())) : allEnrichedRows;
 
   const columns = buildChiTietSheetColumns();
   const rows = enrichedRows.map(r => ({
@@ -364,7 +405,11 @@ async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
   }));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
-  if (rows.length >= SAFETY_CAP) {
+  // Kiểm tra TRÊN allEnrichedRows (TRƯỚC khi lọc Mã NCC) — rows/enrichedRows
+  // có thể NHỎ HƠN SAFETY_CAP dù câu SQL thật sự ĐÃ bị cắt ở SAFETY_CAP
+  // (vì lọc Mã NCC diễn ra SAU khi SQL đã cắt), nên phải xét đúng kích
+  // thước TRƯỚC lọc để cảnh báo không bị bỏ sót.
+  if (allEnrichedRows.length >= SAFETY_CAP) {
     warnings.push(`Dải ngày/danh sách mã hàng đang chọn trả về quá nhiều dòng — chỉ lấy ${SAFETY_CAP} dòng mới nhất. Thu hẹp dải ngày để xem đầy đủ.`);
   }
 
@@ -402,7 +447,10 @@ async function runTruyXuatHangHoaTopKhach(definition, filterValues, pagination) 
   const pool = await getHeavyDwhPool();
   const targets = await loadTruyXuatHangHoaTargets();
   const requestCache = filterValues && filterValues.__heavyDataCache;
-  const enrichedRows = await loadSharedEnrichedRows(pool, requestCache, targets.map(t => t.maHang), from, to);
+  const maHangList = filterTargetMaHangList(targets, filterValues);
+  const maNccSet = toSelectedSet(filterValues, 'maNcc');
+  const allEnrichedRows = await loadSharedEnrichedRows(pool, requestCache, maHangList, from, to);
+  const enrichedRows = maNccSet ? allEnrichedRows.filter(r => maNccSet.has(String(r.maNcc || '').trim())) : allEnrichedRows;
 
   const groups = new Map(); // key = `${maHang}::${cardId}` -> row tổng hợp
   for (const r of enrichedRows) {
@@ -447,6 +495,64 @@ const TRUY_XUAT_HANG_HOA_SHEET_OPTIONS = [
 const TRUY_XUAT_HANG_HOA_SHEET_RUNNERS = Object.fromEntries(TRUY_XUAT_HANG_HOA_SHEET_OPTIONS.map(s => [s.value, s.runFn]));
 const TRUY_XUAT_HANG_HOA_DEFAULT_SHEET = TRUY_XUAT_HANG_HOA_SHEET_OPTIONS[0].value;
 
+// listTruyXuatHangHoaMaHangOptions() -> [{value, label}] cho dropdown bộ
+// lọc "Mã hàng" (bản 14.23, theo yêu cầu người dùng 18/12/2026) — đọc
+// THẲNG watchlist etl.TruyXuatHangHoaTargets (KHÔNG đọc domain bill-level
+// `truy_xuat_hang_hoa`) — ĐÚNG lý do đã áp dụng cho Sheet 1 (bản 14.22):
+// mã hàng MỚI thêm vào watchlist, CHƯA từng có bill nào đồng bộ, vẫn PHẢI
+// hiện trong danh sách lựa chọn (đọc domain bill-level sẽ BỎ SÓT đúng các
+// mã hàng này, vì chưa có dòng nào trong dwh.ReportFacts).
+async function listTruyXuatHangHoaMaHangOptions() {
+  const pool = await getHeavyDwhPool();
+  const targets = await loadTruyXuatHangHoaTargets();
+  const catalogInfo = await fetchLatestSkuCatalogInfo(pool, targets.map(t => t.maHang));
+  return targets
+    .map(t => {
+      const info = catalogInfo.get(String(t.maHang).trim()) || null;
+      // "(chưa khai tên)" — dùng ĐÚNG chuỗi quy ước chung "chưa tra được
+      // tên" của hệ thống (xem lib/coreZeroStockRunner.js/
+      // lib/nganhHangBrgRunner.js), nhất quán cách hiển thị — KHÔNG liên
+      // quan gì tới cache: nhánh optionsSource.truyXuatHangHoaMaHang ở
+      // routes/reports.js KHÔNG dùng cacheFilterOptionsUnlessSuspicious()/
+      // reportResultCache (xem chú thích ở đó), nên đổi chuỗi này không
+      // ảnh hưởng tới cache.
+      return { value: t.maHang, label: info?.tenHang ? `${t.maHang} — ${info.tenHang}` : `${t.maHang} (chưa khai tên)` };
+    })
+    .sort((a, b) => a.value.localeCompare(b.value));
+}
+
+// listTruyXuatHangHoaSupplierOptions() -> [{value, label}] cho dropdown bộ
+// lọc "Mã nhà cung cấp" — CHỈ trả về NCC của ĐÚNG các mã hàng đang có
+// trong watchlist (KHÔNG dùng optionsSource.domain='nhaphang_sku_nganhhang'
+// chung — domain đó liệt kê NCC của TOÀN BỘ danh mục công ty, không liên
+// quan gì tới watchlist hẹp của báo cáo này, sẽ khiến danh sách lựa chọn
+// dài vô ích và dễ chọn nhầm NCC không áp dụng cho báo cáo này).
+async function listTruyXuatHangHoaSupplierOptions() {
+  const pool = await getHeavyDwhPool();
+  const targets = await loadTruyXuatHangHoaTargets();
+  const supplierMap = await fetchSupplierInfoByMaHang(pool, targets.map(t => t.maHang));
+  const byNcc = new Map();
+  for (const supplier of supplierMap.values()) {
+    if (!supplier || !supplier.maNcc) continue;
+    // .trim() — đúng kỷ luật trim mọi nơi khác trong file này
+    // (toSelectedSet()/bộ lọc maNcc) — dữ liệu nguồn từng gặp đúng
+    // lỗi này (STK_ID đệm khoảng trắng, bản 12.96), không trim sẽ ra 2
+    // dòng dropdown trùng NCC chỉ khác khoảng trắng thừa.
+    const maNcc = String(supplier.maNcc).trim();
+    if (!maNcc) continue;
+    const tenNcc = supplier.tenNcc ? String(supplier.tenNcc).trim() : null;
+    // Backfill tên NẾU dòng gặp TRƯỚC đó (mã hàng khác, cùng NCC) chưa có
+    // tên — fetchSupplierInfoByMaHang() có thể trả 1 dòng có MaNCC nhưng
+    // TenNCC rỗng cho mã hàng NÀY, trong khi mã hàng KHÁC cùng NCC lại có
+    // tên — không backfill sẽ hiện mã NCC trần dù tên đã có sẵn trong
+    // CÙNG 1 lượt tra.
+    if (!byNcc.has(maNcc) || (!byNcc.get(maNcc) && tenNcc)) byNcc.set(maNcc, tenNcc);
+  }
+  return [...byNcc.entries()]
+    .map(([maNcc, tenNcc]) => ({ value: maNcc, label: tenNcc ? `${maNcc} — ${tenNcc}` : maNcc }))
+    .sort((a, b) => a.value.localeCompare(b.value));
+}
+
 async function runTruyXuatHangHoaReport(definition, filterValues, pagination) {
   const sheet = (filterValues && filterValues.sheet) || TRUY_XUAT_HANG_HOA_DEFAULT_SHEET;
   const runFn = TRUY_XUAT_HANG_HOA_SHEET_RUNNERS[sheet] || TRUY_XUAT_HANG_HOA_SHEET_RUNNERS[TRUY_XUAT_HANG_HOA_DEFAULT_SHEET];
@@ -460,5 +566,7 @@ module.exports = {
   TRUY_XUAT_HANG_HOA_DEFAULT_SHEET,
   runTruyXuatHangHoaMaHang,
   runTruyXuatHangHoaChiTiet,
-  runTruyXuatHangHoaTopKhach
+  runTruyXuatHangHoaTopKhach,
+  listTruyXuatHangHoaMaHangOptions,
+  listTruyXuatHangHoaSupplierOptions
 };

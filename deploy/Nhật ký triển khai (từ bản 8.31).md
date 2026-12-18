@@ -14,6 +14,30 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.23 — Truy xuất hàng hoá: bộ lọc Mã hàng/Mã NCC + sửa thiếu nút Xuất gộp
+
+**Bối cảnh**: xem VERSION.md mục 14.23. **KHÔNG đổi schema CSDL** — chỉ
+đổi code (`rp-server/lib/truyXuatHangHoaRunner.js`,
+`rp-server/routes/reports.js`, `rp-user/src/modules/reports/ReportsPage.jsx`)
++ `DefinitionJson` của báo cáo (cần chạy lại script seed).
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `cd rp-server && node scripts/seedTruyXuatHangHoaReport.js` — BẮT BUỘC,
+   thêm 2 filter mới "Mã hàng"/"Mã nhà cung cấp" vào `DefinitionJson` đã
+   lưu trong CSDL (chỉ sửa code KHÔNG đủ — DefinitionJson cũ không có 2
+   filter này).
+3. `pm2 restart hcrc-rp-server`
+4. Build lại `rp-user` (`npm run build`) rồi deploy (đổi
+   `MULTI_SHEET_EXPORT_REPORT_IDS`).
+
+**Kiểm tra**: mở báo cáo "Báo cáo truy xuất hàng hoá" trên web — (1) nút
+"Xuất Excel gộp tất cả sheet"/"Xuất PDF gộp tất cả sheet" PHẢI hiện; (2) ô
+lọc "Mã hàng" PHẢI hiện đủ watchlist (kể cả mã mới chưa có bill); (3) ô
+lọc "Mã nhà cung cấp" PHẢI chỉ hiện NCC của watchlist, không hiện cả danh
+mục NCC công ty; (4) chọn 1 Mã hàng cụ thể — xác nhận MỌI dòng kết quả ở
+sheet "Chi tiết truy xuất" đều đúng Mã hàng đã chọn.
+
 ## 14.22 — Truy xuất hàng hoá: tự động hoá bước backfill khi thêm mã hàng mới
 
 **Bối cảnh**: xem VERSION.md mục 14.22. **KHÔNG đổi schema CSDL** — chỉ

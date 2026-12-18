@@ -95,6 +95,27 @@ nào.
      ĐÚNG công thức Số lượng/Giá trị đã nêu ở Sheet 2 (gồm cả dấu ÂM của
      dòng trả hàng, nếu có).
 
+**Bộ lọc "Mã hàng"/"Mã nhà cung cấp"** (bản 14.23, theo yêu cầu người dùng
+18/12/2026 — "thêm bộ lọc mã hàng, mã nhà cung cấp cho phép copy paste
+nhiều mã hoặc chọn nhiều mã") — ÁP DỤNG CẢ 3 SHEET, bỏ trống = không lọc
+(giữ nguyên hành vi cũ):
+- **"Mã hàng"** — dropdown đọc THẲNG watchlist (KHÔNG đọc domain bill-level
+  `truy_xuat_hang_hoa` — mã hàng MỚI thêm, CHƯA có bill nào đồng bộ, vẫn
+  PHẢI hiện trong danh sách lựa chọn). Hỗ trợ dán cả danh sách mã (nhiều mã
+  cách nhau bằng dấu phẩy/xuống dòng) hoặc tích chọn từng mã.
+- **"Mã nhà cung cấp"** — dropdown CHỈ liệt kê NCC của ĐÚNG các Mã hàng
+  đang có trong watchlist (KHÔNG liệt kê TOÀN BỘ NCC công ty — tránh danh
+  sách dài vô ích, không liên quan tới phạm vi hẹp của báo cáo này).
+- Lọc "Mã NCC" diễn ra SAU khi đã JOIN dữ liệu (NCC chỉ có được sau bước
+  tra `lib/supplierLookup.js`, không có sẵn ở dữ liệu bill-level thô) —
+  cảnh báo "vượt quá 100.000 dòng" (SAFETY_CAP) ở Sheet 2 xét số dòng
+  TRƯỚC khi lọc Mã NCC (nên vẫn hiện đúng dù sau khi lọc Mã NCC số dòng
+  hiển thị ít hơn nhiều) — **LƯU Ý**: con số này đã bị loại Kho (xem mục
+  "LOẠI TRỪ Kho" ở trên) nên KHÔNG hẳn là số dòng SQL thô thật sự quét
+  được — nếu phần lớn dòng bị cắt ở SAFETY_CAP lại là Kho, cảnh báo có
+  thể KHÔNG hiện dù SQL thật đã bị cắt (hạn chế đã biết, có từ trước bản
+  14.23, chưa sửa).
+
 **Báo cáo chứa dữ liệu khách hàng cá nhân** (Mã thẻ/Mã khách hàng/Tên/Số
 điện thoại ở Sheet 2, 3) — mặc định **KHÔNG ai xem được, kể cả admin**
 (giống "Chân dung khách hàng"/"Báo cáo thẻ khách hàng") — admin PHẢI tự
@@ -121,7 +142,7 @@ tại — **KHÔNG CẦN** nhờ IT/Dev chạy lệnh gì nữa. Có thể CHẬ
 phút tới vài giờ) nếu Mã hàng bán rất chạy/nhiều năm lịch sử — trang
 etl-admin sẽ báo rõ "đã tự động yêu cầu quét lại" sau khi tải file lên
 thành công. Script `node etl/scripts/resyncTruyXuatHangHoaWatermark.js
---confirm` (xem mục 3 bước 6) vẫn giữ lại để chạy TAY khi cần — ví dụ nếu
+--confirm` (xem mục 3 bước 12) vẫn giữ lại để chạy TAY khi cần — ví dụ nếu
 etl-admin báo lỗi tự động backfill (xem Log server).
 
 ## 2. Nguồn dữ liệu
@@ -263,3 +284,13 @@ schema TRƯỚC khi chạy script seed ở bước 4/5.
    cần mở báo cáo) cho các Mã hàng đã TỪNG nhập hàng (133/333) trong 730
    ngày gần nhất — Mã hàng chưa từng nhập trong khoảng đó hiện "—", không
    phải lỗi.
+10. (bản 14.23) Mở báo cáo trên web — ô lọc "Mã hàng" PHẢI hiện đủ danh
+    sách TOÀN BỘ watchlist (kể cả Mã hàng vừa thêm, chưa có bill nào), ô
+    lọc "Mã nhà cung cấp" PHẢI hiện đúng NCC của các Mã hàng trong
+    watchlist — KHÔNG hiện cả danh mục NCC toàn công ty. Chọn 1 Mã hàng cụ
+    thể ở sheet "Chi tiết truy xuất" — xác nhận MỌI dòng hiện ra đều đúng
+    1 Mã hàng đã chọn, không lẫn Mã hàng khác.
+11. (bản 14.23) Bấm "Xuất Excel gộp tất cả sheet"/"Xuất PDF gộp tất cả
+    sheet" — nút này PHẢI hiện và xuất ra file gồm ĐỦ cả 3 sheet trong 1
+    lần xuất (trước bản 14.23 nút này KHÔNG hiện dù backend đã hỗ trợ sẵn
+    từ bản 14.21 — thiếu đúng 1 dòng ở frontend).

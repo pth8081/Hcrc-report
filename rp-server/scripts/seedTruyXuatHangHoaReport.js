@@ -36,7 +36,22 @@ const FILTERS = [
   // HÔM NAY (resolveRequestedRange(), KHÁC quy ước "bỏ trống = không lọc"
   // của directDb thường — domain bill-level không giới hạn độ lớn theo
   // thời gian nếu để trống thật sự).
-  { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày truy xuất (bỏ trống = hôm nay, chỉ áp dụng sheet "Chi tiết truy xuất"/"Top khách theo mã hàng")' }
+  { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày truy xuất (bỏ trống = hôm nay, chỉ áp dụng sheet "Chi tiết truy xuất"/"Top khách theo mã hàng")' },
+  // maHang/maNcc (bản 14.23, theo yêu cầu người dùng 18/12/2026 — "thêm
+  // bộ lọc mã hàng, mã nhà cung cấp cho phép copy paste nhiều mã hoặc
+  // chọn nhiều mã") — ÁP DỤNG CẢ 3 sheet (bỏ trống = không lọc, giữ hành
+  // vi cũ). multiSelect dùng chung component SearchableSelect ĐÃ hỗ trợ
+  // sẵn "dán cả danh sách" (paste nhiều mã, tự khớp theo optionsSource),
+  // KHÔNG cần component mới — xem lib/truyXuatHangHoaRunner.js:
+  // listTruyXuatHangHoaMaHangOptions()/listTruyXuatHangHoaSupplierOptions().
+  {
+    field: 'maHang', type: 'multiSelect', label: 'Mã hàng (bỏ trống = tất cả mã hàng đang theo dõi)',
+    optionsSource: { truyXuatHangHoaMaHang: true }
+  },
+  {
+    field: 'maNcc', type: 'multiSelect', label: 'Mã nhà cung cấp (bỏ trống = tất cả)',
+    optionsSource: { truyXuatHangHoaSuppliers: true }
+  }
 ];
 
 function buildDefinition() {
@@ -101,9 +116,10 @@ async function main() {
   console.log('      hàng cá nhân: CardId/Tên/SĐT — chỉ cấp cho đúng người cần ở phòng MKT).');
   console.log('   2. Vào etl-admin → "Truy xuất hàng hoá — Mã hàng theo dõi" để nhập danh sách');
   console.log('      mã hàng cần theo dõi — báo cáo sẽ RỖNG nếu danh sách này chưa có gì.');
-  console.log('   3. Nếu VỪA thêm mã hàng mới vào danh sách, lịch sử CŨ của mã đó CHƯA tự có');
-  console.log('      — chạy "node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm" để');
-  console.log('      quét lại toàn bộ lịch sử cho ĐÚNG danh sách hiện tại.');
+  console.log('   3. Từ bản 14.22, mỗi lần up danh sách mới qua etl-admin TỰ ĐỘNG backfill lịch');
+  console.log('      sử cho mã hàng MỚI (không cần chạy tay) — chỉ chạy');
+  console.log('      "node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm" khi màn hình');
+  console.log('      báo tự động backfill LỖI (xem bc-truy-xuat-hang-hoa.md mục 3).');
   process.exit(0);
 }
 

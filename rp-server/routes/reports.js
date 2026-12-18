@@ -33,7 +33,7 @@ const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
 const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
 const { FORECAST_POST_SHEET_OPTIONS, listForecastPostCampaignsForFilter } = require('../lib/forecastPostRunner');
 const { TOP200_SALE_SHEET_OPTIONS } = require('../lib/top200SaleRunner');
-const { TRUY_XUAT_HANG_HOA_SHEET_OPTIONS } = require('../lib/truyXuatHangHoaRunner');
+const { TRUY_XUAT_HANG_HOA_SHEET_OPTIONS, listTruyXuatHangHoaMaHangOptions, listTruyXuatHangHoaSupplierOptions } = require('../lib/truyXuatHangHoaRunner');
 const { listCustomerProfileSheetOptions, buildSoSanhTheAppChartImages } = require('../lib/customerProfileRunner');
 const { DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS } = require('../lib/doanhThuMtdKeHoachRunner');
 
@@ -470,6 +470,34 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     if (filterDef.optionsSource.customerProfileSheets) {
       const list = await listCustomerProfileSheetOptions();
       return res.json(list);
+    }
+
+    // optionsSource.truyXuatHangHoaMaHang (bản 14.23, "Báo cáo truy xuất
+    // hàng hoá") — bộ lọc "Mã hàng" đọc THẲNG watchlist
+    // etl.TruyXuatHangHoaTargets (KHÔNG dùng nhánh domain/JSON_VALUE chung
+    // bên dưới) — mã hàng MỚI thêm, CHƯA từng có bill đồng bộ, vẫn PHẢI
+    // hiện trong danh sách lựa chọn — xem lib/truyXuatHangHoaRunner.js.
+    // KHÔNG dùng reportResultCache 2 giờ như nhánh domain/JSON_VALUE bên
+    // dưới (cache đó dựng ra để né quét CHẬM toàn bộ dwh.ReportFacts —
+    // KHÔNG áp dụng ở đây): watchlist vốn NHỎ (tối đa 2000 mã, xem
+    // etl/lib/truyXuatHangHoaTargetsImport.js:MAX_IMPORT_ROWS), và
+    // loadTruyXuatHangHoaTargets() ĐÃ tự cache 60s rồi — cache THÊM 2 giờ
+    // ở đây sẽ khiến mã hàng VỪA thêm KHÔNG hiện ngay trong dropdown,
+    // ngược lại đúng điều tài liệu bc-truy-xuat-hang-hoa.md cam kết.
+    if (filterDef.optionsSource.truyXuatHangHoaMaHang) {
+      const options = await listTruyXuatHangHoaMaHangOptions();
+      return res.json(options);
+    }
+
+    // optionsSource.truyXuatHangHoaSuppliers (bản 14.23) — bộ lọc "Mã nhà
+    // cung cấp" CHỈ trả về NCC của ĐÚNG các mã hàng đang có trong watchlist
+    // (KHÔNG dùng domain='nhaphang_sku_nganhhang' chung — sẽ liệt kê NCC
+    // của TOÀN BỘ danh mục công ty, không liên quan tới watchlist hẹp của
+    // báo cáo này). KHÔNG cache 2 giờ — ĐÚNG lý do ở nhánh
+    // truyXuatHangHoaMaHang ngay trên.
+    if (filterDef.optionsSource.truyXuatHangHoaSuppliers) {
+      const options = await listTruyXuatHangHoaSupplierOptions();
+      return res.json(options);
     }
 
     const { domain, valueField, labelField } = filterDef.optionsSource;

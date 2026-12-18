@@ -69,7 +69,12 @@ const MONTHLY_EXPORT_REPORT_IDS = ['bc-doanh-thu-tong-hop-hcrc', 'bc-doanh-thu-t
 // "Xuất PDF" đơn, xuất ĐÚNG 1 sheet đang chọn ở ô "Chọn sheet", không gộp
 // được cả 2 sheet "Top 200 doanh thu cao nhất"/"Top 200 số lượng cao
 // nhất" vào 1 file như mong đợi).
-const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post', 'bc-top-200-sale', 'bc-doanhthu-mtd-all'];
+// Thêm 'bc-truy-xuat-hang-hoa' (SỬA LỖI THẬT, phát hiện trên production
+// 18/12/2026 — ĐÚNG LẶP LẠI lỗi đã gặp với 'bc-forecast-post'/'bc-top-200-sale'
+// ở trên: backend đã khai `MULTI_SHEET_SOURCE_TYPES.truyXuatHangHoa` từ bản
+// 14.21, chỉ quên thêm reportId vào mảng này nên nút "Xuất Excel/PDF gộp tất
+// cả sheet" chưa từng hiện).
+const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post', 'bc-top-200-sale', 'bc-doanhthu-mtd-all', 'bc-truy-xuat-hang-hoa'];
 
 export default function ReportsPage() {
   // allReports — TOÀN BỘ danh mục báo cáo người dùng được phép xem (đã lọc

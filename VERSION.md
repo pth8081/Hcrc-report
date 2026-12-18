@@ -57,6 +57,49 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.23 — Truy xuất hàng hoá: bộ lọc Mã hàng/Mã NCC + sửa thiếu nút Xuất gộp
+
+**Theo yêu cầu người dùng 18/12/2026** ("Chỗ báo cáo này thiếu xuất file
+nhiều sheet cả excel và pdf nhé. Thêm cho tôi bộ lọc mã hàng, mã nhà cung
+cấp cho phép copy paste nhiều mã hoặc chọn nhiều mã theo kiểu multi
+choice nhé"):
+
+1. **Sửa lỗi THẬT — thiếu nút "Xuất gộp tất cả sheet"**: backend ĐÃ hỗ
+   trợ sẵn từ bản 14.21 (`MULTI_SHEET_SOURCE_TYPES.truyXuatHangHoa` ở
+   `rp-server/routes/reports.js`), nhưng `MULTI_SHEET_EXPORT_REPORT_IDS`
+   ở `rp-user/src/modules/reports/ReportsPage.jsx` quên thêm
+   `'bc-truy-xuat-hang-hoa'` — ĐÚNG LẶP LẠI lỗi đã gặp với
+   `'bc-forecast-post'`/`'bc-top-200-sale'` (bản 12.73/15.12.2026) — nút
+   chưa từng hiện dù backend đã sẵn sàng.
+2. **Thêm bộ lọc "Mã hàng"** (`multiSelect`, áp dụng CẢ 3 sheet) — dropdown
+   đọc THẲNG watchlist `etl.TruyXuatHangHoaTargets` (KHÔNG đọc domain
+   bill-level `truy_xuat_hang_hoa` — mã hàng MỚI thêm, CHƯA có bill nào
+   đồng bộ, vẫn PHẢI hiện trong danh sách lựa chọn, giữ đúng tinh thần đã
+   áp dụng cho Sheet 1 từ bản 14.22). Hỗ trợ dán cả danh sách mã (component
+   `SearchableSelect` có sẵn, không cần code mới) hoặc tích chọn từng mã.
+3. **Thêm bộ lọc "Mã nhà cung cấp"** (`multiSelect`, áp dụng CẢ 3 sheet) —
+   CHỈ liệt kê NCC của ĐÚNG các mã hàng đang có trong watchlist (KHÔNG
+   dùng domain `nhaphang_sku_nganhhang` chung — sẽ liệt kê NCC của TOÀN
+   BỘ danh mục công ty, không liên quan tới phạm vi hẹp của báo cáo này).
+   Lọc NCC diễn ra SAU khi đã JOIN dữ liệu (NCC chỉ có được sau bước tra
+   `lib/supplierLookup.js`, không có sẵn ở dữ liệu bill-level thô).
+4. **Sau 5 vòng review độc lập**, đã sửa thêm: 2 branch optionsSource
+   mới (`truyXuatHangHoaMaHang`/`truyXuatHangHoaSuppliers`) KHÔNG dùng
+   cache 2 giờ của `reportResultCache` (cache đó dựng ra để né quét CHẬM
+   toàn bộ `dwh.ReportFacts` — KHÔNG áp dụng ở đây, watchlist vốn NHỎ và
+   đã tự cache 60s riêng) — tránh mã hàng/NCC MỚI thêm bị "giam" tới 2 giờ
+   mới hiện trong dropdown, và tránh 1 lượt lỗi DB tạm thời bị cache NGUYÊN
+   kết quả rỗng 2 giờ; cảnh báo "vượt quá 100.000 dòng" (SAFETY_CAP) ở
+   Sheet 2 sửa lại để xét ĐÚNG số dòng TRƯỚC khi lọc Mã NCC (không bị che
+   lấp dù sau lọc còn ít dòng hơn); trim `Mã NCC` khi dựng dropdown (tránh
+   trùng dòng do khoảng trắng thừa, đúng lớp lỗi dữ liệu đã gặp ở STK_ID
+   bản 12.96); backfill Tên NCC nếu gặp dòng rỗng tên trước dòng có tên
+   trong CÙNG 1 lượt tra.
+
+**KHÔNG đổi schema CSDL** — chỉ sửa code + cập nhật lại `DefinitionJson`
+(cần chạy lại `node scripts/seedTruyXuatHangHoaReport.js`, xem hướng dẫn
+triển khai).
+
 ## 14.22 — Truy xuất hàng hoá: tự động hoá bước backfill khi thêm mã hàng mới
 
 **Theo yêu cầu người dùng 18/12/2026** ("tự động hoá bước backfill giúp
