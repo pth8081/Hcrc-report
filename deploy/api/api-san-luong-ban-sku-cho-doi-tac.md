@@ -1,0 +1,221 @@
+# Tài liệu API — Số lượng bán theo mã hàng (dành cho đối tác "HCRC Workspace")
+
+Phiên bản: 1.0 · Ngày phát hành: 18/12/2026
+Liên hệ kỹ thuật: đội IT BRGMART
+
+## 1. Tổng quan
+
+API này trả về **số lượng bán** của từng **mã sản phẩm**, theo **từng
+ngày**, theo **từng siêu thị** — khác hẳn API "Tồn kho" (snapshot 1 thời
+điểm), đây là dữ liệu **THEO THỜI GIAN**, bên gọi tự chọn khoảng ngày cần
+lấy qua bộ lọc (mục 3).
+
+Dữ liệu **CHỈ gồm Mart/Minimart (siêu thị bán lẻ thật)** — **Kho đã được
+loại trừ hoàn toàn** khỏi API này (Kho không phải điểm bán lẻ, không có
+khái niệm "bán hàng" theo đúng nghĩa).
+
+## 2. Xác thực
+
+Gọi API kèm header:
+
+```
+X-API-Key: <api key được cấp>
+```
+
+API key do BRGMART cấp riêng cho "HCRC Workspace" — liên hệ đội IT
+BRGMART nếu chưa có hoặc cần cấp lại. Mỗi API key có:
+- **Giới hạn IP** — chỉ gọi được từ (các) địa chỉ IP đã đăng ký trước.
+- **Giới hạn tần suất** — số lượt gọi tối đa/phút.
+
+## 3. Endpoint
+
+```
+GET /api/v1/reports/san-luong-ban-sku/run
+```
+
+**Tham số (query string):**
+
+| Tham số | Bắt buộc | Mô tả |
+|---|---|---|
+| `eventDate[from]` | Không | Ngày bắt đầu (định dạng `YYYY-MM-DD`). Bỏ trống = không giới hạn đầu dải (lấy từ ngày sớm nhất có dữ liệu). |
+| `eventDate[to]` | Không | Ngày kết thúc (định dạng `YYYY-MM-DD`). Bỏ trống = không giới hạn cuối dải. |
+| `page` | Không | Trang kết quả, mặc định `1` |
+| `pageSize` | Không | Số dòng/trang, mặc định `200`, **tối đa `1000`** |
+| `fields` | Không | Chỉ lấy đúng các cột cần (phân cách bởi dấu phẩy, vd `fields=maHang,ngay,soLuongBan`) — không truyền thì nhận đủ mọi cột |
+
+⚠️ **Lưu ý cú pháp `eventDate[from]`/`eventDate[to]`**: đây là 2 tham số
+lồng trong 1 nhóm `eventDate` — khi gọi bằng `curl`/thư viện HTTP, viết
+nguyên văn dấu ngoặc vuông trong tên tham số (xem ví dụ ở mục 5), KHÔNG
+viết `eventDateFrom`/`eventDateTo` hay dạng khác.
+
+⚠️ **BẮT BUỘC đọc kỹ — có phân trang**: nếu dải ngày rộng + nhiều mã
+hàng/siêu thị, kết quả có thể lên tới **hàng chục nghìn dòng** (mỗi dòng
+= 1 mã hàng tại 1 siêu thị trong 1 ngày). API trả về **CÓ PHÂN TRANG** —
+1 lần gọi KHÔNG trả hết toàn bộ dữ liệu. Hệ thống gọi API cần **GỌI LẶP
+LẠI, tăng dần `page`**, cho tới khi số dòng trả về ít hơn `pageSize` (hết
+dữ liệu).
+
+**Khuyến nghị**: KHÔNG bỏ trống cả `eventDate[from]` lẫn `eventDate[to]`
+trong 1 lần gọi đầu tiên — nên chọn dải ngày cụ thể (vd 1 tháng) để tránh
+quét quá rộng, chậm phản hồi.
+
+## 4. Cấu trúc phản hồi
+
+```json
+{
+  "reportId": "san-luong-ban-sku",
+  "page": 1,
+  "pageSize": 200,
+  "columns": [
+    { "key": "maHang", "label": "Mã sản phẩm" },
+    { "key": "tenHang", "label": "Tên sản phẩm" },
+    { "key": "maNganhHang", "label": "Mã ngành hàng" },
+    { "key": "tenNganhHang", "label": "Tên ngành hàng" },
+    { "key": "maKho", "label": "Mã kho (thô)" },
+    { "key": "maDiem", "label": "Mã Điểm (siêu thị)" },
+    { "key": "tenSieuThi", "label": "Tên siêu thị" },
+    { "key": "ngay", "label": "Ngày" },
+    { "key": "soLuongBan", "label": "Số lượng bán" }
+  ],
+  "rows": [
+    {
+      "maHang": "2003330491",
+      "tenHang": "Sữa tươi TH True Milk 1L",
+      "maNganhHang": "DEP012",
+      "tenNganhHang": "Sữa & Đồ uống",
+      "maKho": "10011",
+      "maDiem": "001",
+      "tenSieuThi": "ST 120 Hàng Trống",
+      "ngay": "2026-12-17",
+      "soLuongBan": 24
+    },
+    {
+      "maHang": "2003290553",
+      "tenHang": "Dầu ăn Simply 1L",
+      "maNganhHang": "DEP007",
+      "tenNganhHang": "Đồ khô & Gia vị",
+      "maKho": "10041",
+      "maDiem": "004",
+      "tenSieuThi": "ST Hải Phòng",
+      "ngay": "2026-12-17",
+      "soLuongBan": 9
+    }
+  ]
+}
+```
+
+### Mô tả từng trường
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `maHang` | chuỗi (10 chữ số) | Mã sản phẩm (SKU nội bộ) — **dùng làm mã định danh chính** |
+| `tenHang` | chuỗi | Tên sản phẩm |
+| `maNganhHang` | chuỗi | Mã ngành hàng |
+| `tenNganhHang` | chuỗi | Tên ngành hàng |
+| `maKho` | chuỗi | Mã kho vật lý — có thể đổi theo thời gian, KHÔNG dùng làm khoá cố định (xem lưu ý dưới) |
+| `maDiem` | chuỗi | **Mã Điểm** — mã định danh SIÊU THỊ, ỔN ĐỊNH lâu dài — **khuyến nghị dùng trường này làm khoá chính** khi lưu trữ/đối chiếu dữ liệu phía đối tác |
+| `tenSieuThi` | chuỗi | Tên siêu thị CHUẨN (đã dịch sẵn) |
+| `ngay` | chuỗi (YYYY-MM-DD) | Ngày phát sinh số liệu bán hàng |
+| `soLuongBan` | số | **Tổng số lượng đã bán** đúng mã hàng đó, tại đúng siêu thị đó, trong đúng ngày đó — gồm **CẢ bán lẻ lẫn bán buôn**, **ĐÃ TRỪ** số lượng hàng bị trả lại trong ngày đó (số có thể ÂM nếu ngày đó trả hàng nhiều hơn bán mới, hiếm gặp) |
+
+> **Về `maKho` vs `maDiem`**: giống API "Tồn kho" — 1 siêu thị có thể có
+> nhiều mã kho vật lý, và mã kho có thể đổi theo thời gian. `maDiem` là
+> mã siêu thị KHÔNG ĐỔI — dùng trường này nếu cần lưu trữ/liên kết dữ
+> liệu lâu dài theo siêu thị.
+
+> **Về `soLuongBan`**: đây là số lượng **TỔNG** (bán lẻ + bán buôn). Nếu
+> cần CHỈ số lượng bán lẻ (không gồm bán buôn), liên hệ IT BRGMART — có
+> thể bổ sung cột riêng khi cần (hiện API chưa trả cột này).
+
+> **Về Kho**: dữ liệu Kho (kho trung tâm, kho trung chuyển...) đã được
+> LOẠI TRỪ HOÀN TOÀN khỏi API này — mọi dòng trả về đều là Mart/Minimart
+> thật. Nếu vì lý do kỹ thuật tạm thời không xác định được danh sách
+> Kho/siêu thị (sự cố kết nối nội bộ phía BRGMART), API sẽ trả về **RỖNG**
+> thay vì có nguy cơ lẫn dữ liệu Kho — không phải lỗi dữ liệu, thử lại sau
+> ít phút.
+
+## 5. Ví dụ gọi API
+
+```bash
+curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?eventDate[from]=2026-12-01&eventDate[to]=2026-12-18&page=1&pageSize=1000" \
+  -H "X-API-Key: <api key được cấp>"
+```
+
+Chỉ lấy đúng cột cần:
+
+```bash
+curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?eventDate[from]=2026-12-01&eventDate[to]=2026-12-18&fields=maHang,ngay,maDiem,soLuongBan&pageSize=1000" \
+  -H "X-API-Key: <api key được cấp>"
+```
+
+## 6. Mã lỗi
+
+| Mã | Ý nghĩa | Xử lý |
+|---|---|---|
+| `401` | Thiếu/sai `X-API-Key` | Kiểm tra lại header |
+| `403` | API key hợp lệ nhưng gọi từ IP chưa đăng ký, HOẶC chưa được cấp quyền gọi báo cáo này | Liên hệ IT BRGMART xác nhận IP/quyền |
+| `400` | Tham số `fields` chứa tên cột không tồn tại | Kiểm tra lại đúng tên cột ở mục 4 |
+| `429` | Gọi quá tần suất cho phép | Thử lại sau, xem header `Retry-After` (giây) |
+| `500` | Lỗi phía máy chủ BRGMART | Thử lại sau; báo IT BRGMART nếu lặp lại nhiều lần |
+
+Mọi lỗi trả về dạng: `{ "error": "<mô tả lỗi>" }`.
+
+## 7. Độ trễ dữ liệu
+
+Dữ liệu đồng bộ từ hệ thống bán hàng trung tâm theo lịch đồng bộ nội bộ
+(thường trong ngày, không phải real-time từng giây) — số liệu của NGÀY
+HÔM NAY có thể CHƯA ĐẦY ĐỦ nếu gọi API giữa ngày (giao dịch phát sinh
+SAU thời điểm gọi API chưa kịp đồng bộ). Khuyến nghị: với số liệu NGÀY
+ĐÃ QUA (hôm qua trở về trước), coi là ĐẦY ĐỦ và ổn định; với NGÀY HÔM
+NAY, số liệu có thể còn tăng thêm trong ngày.
+
+## 8. Khuyến nghị tần suất gọi API
+
+Đồng bộ định kỳ **1 lần/ngày** (vd đầu giờ sáng, lấy dữ liệu ngày hôm
+qua) là đủ cho hầu hết nhu cầu đối chiếu. Nếu cần dữ liệu gần thời gian
+thực hơn trong ngày, khuyến nghị **không gọi dồn dập hơn mỗi 30 phút/lần**.
+
+---
+
+## 9. (NỘI BỘ) Triển khai — không gửi mục này cho đối tác
+
+**Nguồn dữ liệu**: dùng chung domain `doanhthu_sku_nganhhang` ĐÃ CÓ SẴN
+(VIEW + job đồng bộ "Doanh thu theo Mã hàng-Ngành hàng - Live/Lịch sử
+(DSMART16)", xem `bc-doanh-thu-sku-nganhhang.md`) — KHÔNG tạo nguồn mới.
+`soLuongBan` = measure `SoLuongBan` đã có sẵn trong domain này.
+
+**LOẠI TRỪ Kho** (bản 14.24, theo CLAUDE.md "Mọi báo cáo TRỪ Báo cáo
+tổng hợp doanh thu siêu thị PHẢI LOẠI TRỪ Kho") — thêm cơ chế MỚI
+`definition.excludeKhoStores` ở `lib/reportEngine.js`/`routes/v1/reports.js`
+(trước bản này, api-server CHƯA có báo cáo nào cần loại Kho — "ton-kho"/
+"gia-ban" đọc domain riêng vốn không lẫn Kho). Xem
+`lib/diemStkMapping.js:buildNonKhoStkIdList()`.
+
+⚠️ **Phụ thuộc hoàn toàn vào `etl.DiemStkMapping.LoaiChuoi` được khai
+ĐÚNG** (mirror đúng giới hạn đã biết ở `top200SaleRunner.js`/
+`forecastPostCore.js`) — KHÔNG có cơ chế tự động dò "đây là Kho" nào
+khác. Khi thêm 1 mã Điểm MỚI là Kho vào "Ánh xạ Điểm - STK_ID", BẮT BUỘC
+gán `LoaiChuoi = 'KHO'` ngay — bỏ sót sẽ khiến mã Điểm đó LỌT vào API này
+(trái với cam kết ở mục 1 tài liệu gửi đối tác).
+
+**Các bước triển khai (theo đúng thứ tự):**
+
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. Chạy `etl-db/grants.sql` trên SQL Server chứa `etl.DiemStkMapping`
+   (nếu `api-server` dùng login KHÁC `rp-server` — bỏ qua nếu CÙNG 1
+   instance đã chạy cho "ton-kho"/"gia-ban" rồi).
+3. `pm2 restart` đúng tiến trình `api-server`.
+4. `cd api-server && node scripts/seedSanLuongBanReport.js` — tạo báo
+   cáo `san-luong-ban-sku` trong `api.ReportCatalog`.
+5. Vào `api-admin` → "Đối tác" → "HCRC Workspace" → nút "Báo cáo được
+   gọi" → tick "Số lượng bán theo mã hàng" (`san-luong-ban-sku`) — mặc
+   định KHÔNG đối tác nào gọi được, kể cả có scope "reports" hợp lệ.
+6. Kiểm tra:
+   ```
+   GET /api/v1/reports/san-luong-ban-sku/run?eventDate[from]=2026-12-01&eventDate[to]=2026-12-18&pageSize=5
+   ```
+   kèm header `X-API-Key` đúng của "HCRC Workspace" — đối chiếu vài dòng
+   kết quả với số liệu thật trên rp-user (báo cáo nội bộ "Top 200 Sale"/
+   domain `doanhthu_sku_nganhhang`), xác nhận KHÔNG có dòng nào thuộc
+   Kho (tra `maDiem` trả về qua "Ánh xạ Điểm - STK_ID", xác nhận
+   `LoaiChuoi` khác `KHO`).

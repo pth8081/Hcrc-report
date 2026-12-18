@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.24 — API mới: Số lượng bán theo mã hàng (cho đối tác "HCRC Workspace")
+
+**Bối cảnh**: xem VERSION.md mục 14.24 + `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md`
+mục 9. **KHÔNG đổi schema CSDL** — chỉ đổi code
+(`api-server/lib/diemStkMapping.js`, `api-server/routes/v1/reports.js`)
++ seed script mới (`api-server/scripts/seedSanLuongBanReport.js`).
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. Chạy `etl-db/grants.sql` trên SQL Server chứa `etl.DiemStkMapping`
+   (bỏ qua nếu `api-server` dùng CHUNG login với "ton-kho"/"gia-ban" rồi).
+3. `pm2 restart` đúng tiến trình `api-server`.
+4. `cd api-server && node scripts/seedSanLuongBanReport.js` — tạo báo
+   cáo `san-luong-ban-sku` trong `api.ReportCatalog`.
+5. Vào `api-admin` → "Đối tác" → "HCRC Workspace" → nút "Báo cáo được
+   gọi" → tick "Số lượng bán theo mã hàng" (`san-luong-ban-sku`).
+
+**Kiểm tra**: `GET /api/v1/reports/san-luong-ban-sku/run?eventDate[from]=2026-12-01&eventDate[to]=2026-12-18&pageSize=5`
+kèm header `X-API-Key` của "HCRC Workspace" — xác nhận có dữ liệu VÀ
+không dòng nào thuộc Kho (tra `maDiem` trả về qua "Ánh xạ Điểm - STK_ID",
+xác nhận `LoaiChuoi` khác `KHO`).
+
 ## 14.23 — Truy xuất hàng hoá: bộ lọc Mã hàng/Mã NCC + sửa thiếu nút Xuất gộp
 
 **Bối cảnh**: xem VERSION.md mục 14.23. **KHÔNG đổi schema CSDL** — chỉ

@@ -35,12 +35,20 @@ async function loadDiemStkMapping() {
 
   try {
     const pool = await getPool('ETL_DIEM_STK');
-    const result = await pool.request().query('SELECT MaDiem, MaStkMoi, TenSieuThi FROM etl.DiemStkMapping WHERE IsActive = 1');
+    // LoaiChuoi (bản 14.24, theo yêu cầu người dùng — API "Số lượng bán
+    // theo mã hàng" cho đối tác "HCRC Workspace") — mirror
+    // rp-server/lib/diemStkMapping.js: cần field này để LOẠI TRỪ Kho theo
+    // CLAUDE.md ("Mọi báo cáo TRỪ Báo cáo tổng hợp doanh thu siêu thị PHẢI
+    // LOẠI TRỪ Kho") — bản rút gọn trước đây (ton-kho/gia-ban) không cần
+    // field này vì cả 2 báo cáo đó đọc domain riêng vốn KHÔNG có dữ liệu
+    // Kho lẫn vào.
+    const result = await pool.request().query('SELECT MaDiem, MaStkMoi, TenSieuThi, LoaiChuoi FROM etl.DiemStkMapping WHERE IsActive = 1');
     const mapping = new Map();
     for (const r of result.recordset) {
       mapping.set(r.MaDiem, {
         maStkMoi: parseStkList(r.MaStkMoi),
-        tenSieuThi: r.TenSieuThi || null
+        tenSieuThi: r.TenSieuThi || null,
+        loaiChuoi: r.LoaiChuoi || null
       });
     }
     cache = { expiresAt: Date.now() + CACHE_TTL_MS, mapping };
@@ -61,4 +69,21 @@ function buildStkIdLookup(diemMapping) {
   return lookup;
 }
 
-module.exports = { loadDiemStkMapping, buildStkIdLookup };
+// buildNonKhoStkIdList(diemMapping) -> mảng STK_ID của MỌI mã Điểm
+// LoaiChuoi KHÁC 'KHO' (bản 14.24) — mirror ĐÚNG
+// rp-server/lib/top200SaleRunner.js/forecastPostCore.js (CLAUDE.md "Mọi
+// báo cáo TRỪ Báo cáo tổng hợp doanh thu siêu thị PHẢI LOẠI TRỪ Kho"),
+// nhưng trả DANH SÁCH CHO PHÉP (positive list) thay vì Set cấm — khớp
+// đúng cơ chế `forcedConditions` của lib/reportEngine.js (chỉ hỗ trợ
+// `field IN (values)`, không có NOT IN) — dùng trực tiếp làm 1
+// forcedConditions entry ở routes/v1/reports.js.
+function buildNonKhoStkIdList(diemMapping) {
+  const list = [];
+  for (const [, info] of diemMapping) {
+    if ((info.loaiChuoi || '').toUpperCase() === 'KHO') continue;
+    list.push(...info.maStkMoi);
+  }
+  return list;
+}
+
+module.exports = { loadDiemStkMapping, buildStkIdLookup, buildNonKhoStkIdList };

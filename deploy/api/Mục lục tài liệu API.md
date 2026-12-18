@@ -9,6 +9,7 @@ liệu cho đối tác.
 |---|---|---|
 | `api-gia-ban-cho-doi-tac.md` | API tra giá bán theo mã hàng, tra ĐÚNG 1 mã/1 siêu thị mỗi lần quét (`GET /api/v1/reports/gia-ban/run`) | Đối tác ngoài (vd BRG Scan and Checkout) |
 | `api-ton-kho-cho-doi-tac.md` | API tồn kho LIVE toàn hệ thống, mọi siêu thị (`GET /api/v1/reports/ton-kho/run`) | Đối tác ngoài |
+| `api-san-luong-ban-sku-cho-doi-tac.md` | API số lượng bán theo mã hàng, theo ngày, theo siêu thị, đã loại trừ Kho (`GET /api/v1/reports/san-luong-ban-sku/run`) | Đối tác nội bộ "HCRC Workspace" |
 | `api-voucher-check-redeem.md` | Tài liệu triển khai ĐẦY ĐỦ (bước setup CSDL/grant quyền/cấu hình) cho API check/redeem voucher `POST /api/v1/vouchers/check`\|`redeem` — có chi tiết nội bộ | **Nội bộ** team IT/DBA HCRC — KHÔNG gửi đối tác |
 | `api-voucher-check-redeem-gui-doi-tac.md` | Bản RÚT GỌN của tài liệu trên — hợp đồng CẢ 2 API `/check` VÀ `/redeem` (request/response/mã lỗi), không có chi tiết triển khai nội bộ | Đối tác ngoài ĐƯỢC CẤP quyền xác nhận thu hồi thật (app quét/thu hồi voucher tại quầy) |
 | `api-voucher-kiem-tra-gui-doi-tac.md` | Bản TÁCH RIÊNG (bản 12.33, theo yêu cầu người dùng — tránh đối tác chỉ có quyền kiểm tra hiểu nhầm là được phép thu hồi) — CHỈ tài liệu hoá `POST /api/v1/vouchers/check`, không có `/redeem` | Đối tác ngoài CHỈ được cấp quyền kiểm tra trạng thái (tự cập nhật vào CSDL nội bộ của đối tác, KHÔNG xác nhận thu hồi qua HCRC) |

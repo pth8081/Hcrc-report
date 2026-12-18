@@ -57,6 +57,32 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.24 — API mới: Số lượng bán theo mã hàng (cho đối tác "HCRC Workspace")
+
+**Theo yêu cầu người dùng 18/12/2026** ("Đối tác muốn có cái API để lấy
+mã sản phẩm, số lượng bán... mình cũng tự viết API để cung cấp cho đối
+tác luôn nhé") — đối tác cụ thể: **"HCRC Workspace"** (đã dùng API
+`ton-kho`/`gia-ban` từ trước cho màn "Ghi Nhận").
+
+1. **API mới** `GET /api/v1/reports/san-luong-ban-sku/run` — trả về Mã
+   sản phẩm + Số lượng bán, theo TỪNG NGÀY, theo TỪNG SIÊU THỊ (xác nhận
+   người dùng) — có phân trang + bộ lọc dải ngày (`eventDate[from]`/
+   `eventDate[to]`). Dùng chung domain `doanhthu_sku_nganhhang` ĐÃ CÓ SẴN
+   (`SoLuongBan` = tổng số lượng, gồm cả bán lẻ+bán buôn, đã trừ trả
+   hàng) — KHÔNG tạo domain/VIEW/job đồng bộ mới.
+2. **LOẠI TRỪ Kho** (theo CLAUDE.md "Mọi báo cáo TRỪ Báo cáo tổng hợp
+   doanh thu siêu thị PHẢI LOẠI TRỪ Kho") — thêm cơ chế MỚI
+   `definition.excludeKhoStores` ở `api-server/lib/reportEngine.js`/
+   `routes/v1/reports.js` (trước bản này, api-server CHƯA có báo cáo nào
+   cần loại Kho). `api-server/lib/diemStkMapping.js` đọc thêm cột
+   `LoaiChuoi` (trước đây thiếu, vì "ton-kho"/"gia-ban" không cần) +
+   hàm mới `buildNonKhoStkIdList()`.
+3. Tài liệu API mới `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md` +
+   cập nhật `deploy/api/Mục lục tài liệu API.md` +
+   `hướng_dẫn_báo_cáo.md` mục "Danh mục báo cáo".
+
+**KHÔNG đổi schema CSDL.**
+
 ## 14.23 — Truy xuất hàng hoá: bộ lọc Mã hàng/Mã NCC + sửa thiếu nút Xuất gộp
 
 **Theo yêu cầu người dùng 18/12/2026** ("Chỗ báo cáo này thiếu xuất file

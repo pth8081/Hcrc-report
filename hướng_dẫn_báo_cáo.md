@@ -1807,6 +1807,7 @@ cập nhật nếu chỉ sửa báo cáo đã có (file hướng dẫn riêng t�
 | `bc-tra-cuu-voucher` | Tra cứu voucher | `deploy/api/api-voucher-check-redeem.md` |
 | `ton-kho` | Tồn kho toàn hệ thống (API cho đối tác ngoài, api-server) | `deploy/api/api-ton-kho-cho-doi-tac.md` |
 | `gia-ban` | Giá bán theo mã hàng (API tra 1 mã khi quét, cho đối tác ngoài, api-server) | `deploy/api/api-gia-ban-cho-doi-tac.md` |
+| `san-luong-ban-sku` | Số lượng bán theo mã hàng, theo ngày/siêu thị, đã loại Kho (API cho đối tác nội bộ "HCRC Workspace", api-server) | `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md` |
 | `bc-thay-doi-gia-tuc-thoi` | Thay đổi giá bán tức thời | `bc-thay-doi-gia.md` |
 | `bc-thay-doi-gia-tu-thoi-diem` | Thay đổi giá từ thời điểm | `bc-thay-doi-gia.md` |
 | `bc-thay-doi-gia-ban-km` | BC thay đổi GBKM (bản 11.67, thiết kế lại 12/12/2026 — nguồn `RDISCINF`, domain `chuong_trinh_khuyen_mai`) | `bc-thay-doi-gia-ban-km.md` |

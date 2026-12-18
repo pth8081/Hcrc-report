@@ -239,6 +239,29 @@ router.get('/:reportId/run', async (req, res, next) => {
       }
     }
 
+    // excludeKhoStores (bản 14.24, theo yêu cầu người dùng — API "Số lượng
+    // bán theo mã hàng" cho đối tác "HCRC Workspace") — CLAUDE.md "Mọi báo
+    // cáo TRỪ Báo cáo tổng hợp doanh thu siêu thị PHẢI LOẠI TRỪ Kho". ÁP
+    // DỤNG VÔ ĐIỀU KIỆN cho MỌI đối tác (không phụ thuộc
+    // api.ConsumerStoreAccess ở trên) — thêm 1 forcedConditions RIÊNG,
+    // CÙNG field với api.ConsumerStoreAccess (nếu có) -> 2 điều kiện
+    // `IN (...)` trên CÙNG cột tự nhiên AND lại với nhau (GIAO 2 tập), đúng
+    // ý "vừa đúng siêu thị được cấp, vừa không có Kho" — KHÔNG cần sửa
+    // lib/reportEngine.js (chỉ hỗ trợ `field IN (values)`, không có NOT
+    // IN) vì đây là danh sách CHO PHÉP (positive list), không phải cấm.
+    // KHÔNG đưa vào storeScopeCacheKeyPart (đã tính ở trên) — danh sách
+    // Kho áp dụng CHUNG cho mọi đối tác, không phụ thuộc danh tính đối
+    // tác, nên không cần tách cache riêng theo đối tác vì lý do này.
+    const excl = definition.excludeKhoStores;
+    if (excl) {
+      if (!diemMapping) {
+        const { loadDiemStkMapping } = require('../../lib/diemStkMapping');
+        diemMapping = await loadDiemStkMapping();
+      }
+      const { buildNonKhoStkIdList } = require('../../lib/diemStkMapping');
+      forcedConditions = [...forcedConditions, { field: excl.rawStkField, values: buildNonKhoStkIdList(diemMapping) }];
+    }
+
     // Cache TTL ngắn (lib/reportResultCache.js) — đối tác/hệ thống ngoài
     // thường gọi lại CÙNG báo cáo + CÙNG tham số nhiều lần liên tiếp (polling
     // định kỳ, dashboard), không cần chạy lại truy vấn dwh.ReportFacts mỗi
