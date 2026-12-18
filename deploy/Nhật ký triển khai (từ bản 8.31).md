@@ -14,6 +14,33 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.25 — BRG Weekly Post: gộp 2 file upload (SKU + Trọng số siêu thị) thành 1 file, 2 sheet
+
+**Bối cảnh**: xem VERSION.md mục 14.25 + `bc-brg-weekly-post.md` mục 2
+("⚠️ File upload bản 14.25"). **KHÔNG đổi schema CSDL** — chỉ đổi code
+(`etl/lib/promoCampaignImport.js`, `etl/routes/admin/promoCampaigns.js`,
+`etl-admin/src/pages/PromoCampaignsPage.jsx`).
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `pm2 restart` đúng tiến trình `hcrc-etl` (backend route nằm ở đây).
+3. `cd etl-admin && npm run build` rồi copy `dist/` lên đúng nơi Nginx
+   phục vụ etl-admin (frontend-only, không cần restart service riêng).
+
+**Lưu ý vận hành**: 6 route cũ (`/:id/skus/export|template|import`,
+`/:id/store-weights/export|template|import`) đã BỊ XOÁ HẲN, thay bằng 3
+route mới (`/sku-store-weights/template|export|import`) — chỉ etl-admin
+tự gọi các route này qua UI, không ảnh hưởng gì bên ngoài (không có đối
+tác/script khác gọi trực tiếp các route cũ).
+
+**Kiểm tra**: vào etl-admin → "Chiến dịch khuyến mãi" → mở 1 chiến dịch
+đang có sẵn SKU/Trọng số từ trước → bấm "Xuất file" ở khung "Nhập/xuất
+file" (nút MỚI DUY NHẤT, không còn 2 nút riêng) → mở file tải về, xác
+nhận CÓ ĐỦ 2 sheet "Ma hang"/"Trong so sieu thi" với đúng dữ liệu hiện có
+→ sửa thử 1 dòng rồi "Nhập file" lại — xác nhận cả 2 bảng SKU/Trọng số
+trên trang đều tự load lại đúng số liệu mới, và (nếu chiến dịch đã có
+dòng trọng số từ trước) khối "Tính tự động" bên dưới báo đã tính lại.
+
 ## 14.24 — API mới: Số lượng bán theo mã hàng (cho đối tác "HCRC Workspace")
 
 **Bối cảnh**: xem VERSION.md mục 14.24 + `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md`

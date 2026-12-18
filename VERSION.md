@@ -57,6 +57,44 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.25 — BRG Weekly Post: gộp 2 file upload (SKU + Trọng số siêu thị) thành 1 file, 2 sheet
+
+**Theo yêu cầu người dùng 18/12/2026** ("Bạn xem nhập file của weekly port
+phải nhập 2 file bạn cho gộp vào nhập 1 file được không? mình hỏi
+trước") — trang etl-admin "Chiến dịch khuyến mãi (BRG Weekly Post)" TRƯỚC
+ĐÂY cần admin chuẩn bị + upload RIÊNG 2 file Excel (SKU "chỉ tiêu cả
+chuỗi" / Trọng số siêu thị), mỗi file 1 bộ nút "Tải file mẫu"/"Xuất
+file"/"Nhập file" khác nhau.
+
+1. **THAY THẾ HOÀN TOÀN** 6 nút/route riêng cũ bằng **1 file Excel, 2
+   sheet tên CỐ ĐỊNH** — `"Ma hang"` (SKU) + `"Trong so sieu thi"` (trọng
+   số) — đọc/ghi qua ĐÚNG 1 bộ nút gộp mới ("Nhập/xuất file") ở etl-admin.
+   Route mới `GET /sku-store-weights/template`,
+   `GET /:id/sku-store-weights/export`,
+   `POST /:id/sku-store-weights/import` (`etl/routes/admin/promoCampaigns.js`);
+   `etl/lib/promoCampaignImport.js` viết lại hoàn toàn
+   (`parsePromoCampaignCombinedFile()` tra sheet THEO TÊN, không theo thứ
+   tự — tránh lỗi nếu admin lỡ đảo 2 sheet khi tự ghép file).
+2. **KHÔNG đổi schema CSDL** — `dwh.PromoCampaignSkus`/
+   `PromoCampaignStoreWeights` vẫn 2 bảng riêng, chỉ gộp bước ĐÓNG GÓI
+   FILE. Nhập file gộp vẫn TỰ ĐỘNG kích hoạt "Tính tự động" trọng số ngay
+   sau khi nhập xong (mirror đúng hành vi bản 11.45), dùng số ngày admin
+   chọn trên chính form nhập file gộp — logic "Tính tự động" tách thành
+   hàm dùng chung `runStoreWeightAutoCalculate()`, gọi được từ CẢ route
+   nhập file gộp LẪN nút "Tính lại trọng số" bấm tay (route
+   `/auto-calculate` cũ vẫn giữ nguyên, không đổi hành vi).
+3. **SỬA lỗi phát hiện qua `/code-review` độc lập** — nếu 1 bước nhập (vd
+   upsert Trọng số, hoặc chính bước "Tính tự động") lỗi GIỮA CHỪNG SAU
+   KHI bước trước đã commit thật vào CSDL, route trả về **HTTP 207** kèm
+   RÕ bước nào đã lưu/bước nào chưa chạy (thay vì 1 lỗi chung chung khiến
+   admin tưởng NHẦM chưa có gì được lưu) — frontend vẫn load lại đúng
+   bảng đã đổi. Nút "Xuất file" gộp cũng tự tắt khi chiến dịch CHƯA có
+   dòng SKU/Trọng số nào (khớp đúng hành vi 2 nút riêng cũ).
+4. Cập nhật `bc-brg-weekly-post.md` mục "Nguồn dữ liệu"/"Các bước triển
+   khai" theo đúng quy trình upload mới.
+
+**KHÔNG đổi schema CSDL.**
+
 ## 14.24 — API mới: Số lượng bán theo mã hàng (cho đối tác "HCRC Workspace")
 
 **Theo yêu cầu người dùng 18/12/2026** ("Đối tác muốn có cái API để lấy

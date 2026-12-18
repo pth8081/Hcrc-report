@@ -16,10 +16,9 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
-  parsePromoCampaignSkuFile, parsePromoCampaignStoreWeightFile,
+  parsePromoCampaignCombinedFile,
   upsertPromoCampaignSkus, upsertPromoCampaignStoreWeights,
-  buildPromoCampaignSkuTemplate, buildPromoCampaignStoreWeightTemplate,
-  buildPromoCampaignSkuExport, buildPromoCampaignStoreWeightExport,
+  buildPromoCampaignCombinedTemplate, buildPromoCampaignCombinedExport,
   computeStoreRevenueByMaDiem
 } = require('../../lib/promoCampaignImport');
 const { logAction } = require('../../lib/auditLog');
@@ -206,64 +205,6 @@ router.get('/:id/skus', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// "Xuất file" (bản 11.39, theo yêu cầu người dùng) — xuất ĐÚNG danh sách
-// SKU ĐANG LƯU của chiến dịch này, CÙNG KHUÔN CỘT file mẫu/file nhập (có
-// thể nhập lại thẳng nếu cần sửa) — KHÁC "/skus/template" (2 dòng ví dụ cố
-// định, không phải dữ liệu thật).
-router.get('/:id/skus/export', async (req, res, next) => {
-  try {
-    const pool = await getPool(POOL);
-    const campaign = await pool.request().input('id', sql.Int, req.params.id).query('SELECT Name FROM dwh.PromoCampaigns WHERE Id = @id');
-    if (!campaign.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
-    const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-      SELECT MaHang, SkuCode, SkuName, DeptName, GiaBanLe, GiaKmMart, GiaKmMini, PromoNote,
-        PercentKm, TaxRate, ApplyScope, SoLuongKeHoachTotal, DoanhThuKeHoachTotal
-      FROM dwh.PromoCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang
-    `);
-    const rows = result.recordset.map(r => ({
-      maHang: r.MaHang, skuCode: r.SkuCode, skuName: r.SkuName, deptName: r.DeptName,
-      giaBanLe: r.GiaBanLe, giaKmMart: r.GiaKmMart, giaKmMini: r.GiaKmMini, promoNote: r.PromoNote,
-      percentKm: r.PercentKm, taxRate: r.TaxRate, applyScope: r.ApplyScope,
-      soLuongKeHoachTotal: r.SoLuongKeHoachTotal, doanhThuKeHoachTotal: r.DoanhThuKeHoachTotal
-    }));
-    const buffer = await buildPromoCampaignSkuExport(rows);
-    sendXlsx(res, buffer, `sku-${sanitizeFileNamePart(campaign.recordset[0].Name)}.xlsx`);
-  } catch (err) { next(err); }
-});
-
-router.get('/skus/template', async (req, res, next) => {
-  try {
-    const buffer = await buildPromoCampaignSkuTemplate();
-    sendXlsx(res, buffer, 'mau-sku-chien-dich-km.xlsx');
-  } catch (err) { next(err); }
-});
-
-router.post('/:id/skus/import', upload.single('file'), async (req, res, next) => {
-  try {
-    if (!req.file) return res.status(400).json({ error: 'Thiếu file (.xlsx)' });
-    if (!hasZipSignature(req.file.buffer)) {
-      return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
-    }
-    let parsed;
-    try {
-      parsed = await parsePromoCampaignSkuFile(req.file.buffer);
-    } catch (err) {
-      return res.status(400).json({ error: err.message });
-    }
-    const { rows, rowErrors } = parsed;
-    if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
-
-    const pool = await getPool(POOL);
-    const isActive = await loadCampaignActiveStatus(pool, req.params.id);
-    if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
-    if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
-
-    const result = await upsertPromoCampaignSkus(pool, Number(req.params.id), rows, req.admin.username);
-    await logAction(req, { module: 'Chiến dịch khuyến mãi', actionType: 'NHAP_SKU_CHIEN_DICH_KM', targetObject: `Campaign ${req.params.id}`, description: `Nhập file SKU chiến dịch: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng` });
-    res.json({ ...result, rowErrors });
-  } catch (err) { next(err); }
-});
-
 router.delete('/:id/skus/:skuRowId', async (req, res, next) => {
   try {
     const pool = await getPool(POOL);
@@ -294,30 +235,62 @@ router.get('/:id/store-weights', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// "Xuất file" trọng số siêu thị (bản 11.39) — cùng tinh thần
-// "/:id/skus/export" ở trên.
-router.get('/:id/store-weights/export', async (req, res, next) => {
+// ---- SKU + Trọng số GỘP (bản 14.25, theo yêu cầu người dùng — "nhập
+// file của weekly post phải nhập 2 file bạn cho gộp vào nhập 1 file được
+// không?") — THAY THẾ HOÀN TOÀN 6 route riêng cũ (skus/export|template,
+// skus/import, store-weights/export|template, store-weights/import) —
+// giờ CHỈ 3 route, đọc/ghi CẢ 2 sheet "Ma hang"/"Trong so sieu thi" trong
+// CÙNG 1 file .xlsx mỗi lượt (KHÔNG đổi schema CSDL — vẫn 2 bảng
+// dwh.PromoCampaignSkus/PromoCampaignStoreWeights riêng, chỉ gộp bước
+// đóng gói file).
+router.get('/sku-store-weights/template', async (req, res, next) => {
+  try {
+    const buffer = await buildPromoCampaignCombinedTemplate();
+    sendXlsx(res, buffer, 'mau-sku-trongso-chien-dich-km.xlsx');
+  } catch (err) { next(err); }
+});
+
+// "Xuất file" gộp — xuất ĐÚNG danh sách SKU + Trọng số ĐANG LƯU của chiến
+// dịch này, CÙNG KHUÔN CỘT file mẫu/file nhập (có thể nhập lại thẳng nếu
+// cần sửa) — KHÁC "/sku-store-weights/template" (2 dòng ví dụ cố định,
+// không phải dữ liệu thật).
+router.get('/:id/sku-store-weights/export', async (req, res, next) => {
   try {
     const pool = await getPool(POOL);
     const campaign = await pool.request().input('id', sql.Int, req.params.id).query('SELECT Name FROM dwh.PromoCampaigns WHERE Id = @id');
     if (!campaign.recordset.length) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
-    const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
+
+    const skuResult = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
+      SELECT MaHang, SkuCode, SkuName, DeptName, GiaBanLe, GiaKmMart, GiaKmMini, PromoNote,
+        PercentKm, TaxRate, ApplyScope, SoLuongKeHoachTotal, DoanhThuKeHoachTotal
+      FROM dwh.PromoCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang
+    `);
+    const skuRows = skuResult.recordset.map(r => ({
+      maHang: r.MaHang, skuCode: r.SkuCode, skuName: r.SkuName, deptName: r.DeptName,
+      giaBanLe: r.GiaBanLe, giaKmMart: r.GiaKmMart, giaKmMini: r.GiaKmMini, promoNote: r.PromoNote,
+      percentKm: r.PercentKm, taxRate: r.TaxRate, applyScope: r.ApplyScope,
+      soLuongKeHoachTotal: r.SoLuongKeHoachTotal, doanhThuKeHoachTotal: r.DoanhThuKeHoachTotal
+    }));
+
+    const weightResult = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
       SELECT MaDiem, StoreWeight FROM dwh.PromoCampaignStoreWeights WHERE CampaignId = @campaignId ORDER BY MaDiem
     `);
-    const rows = result.recordset.map(r => ({ maDiem: r.MaDiem, storeWeight: r.StoreWeight }));
-    const buffer = await buildPromoCampaignStoreWeightExport(rows);
-    sendXlsx(res, buffer, `trong-so-sieu-thi-${sanitizeFileNamePart(campaign.recordset[0].Name)}.xlsx`);
+    const storeWeightRows = weightResult.recordset.map(r => ({ maDiem: r.MaDiem, storeWeight: r.StoreWeight }));
+
+    const buffer = await buildPromoCampaignCombinedExport(skuRows, storeWeightRows);
+    sendXlsx(res, buffer, `sku-trongso-${sanitizeFileNamePart(campaign.recordset[0].Name)}.xlsx`);
   } catch (err) { next(err); }
 });
 
-router.get('/store-weights/template', async (req, res, next) => {
-  try {
-    const buffer = await buildPromoCampaignStoreWeightTemplate();
-    sendXlsx(res, buffer, 'mau-trong-so-sieu-thi-km.xlsx');
-  } catch (err) { next(err); }
-});
-
-router.post('/:id/store-weights/import', upload.single('file'), async (req, res, next) => {
+// "Nhập file" gộp — đọc CẢ 2 sheet trong CÙNG 1 file, ghi vào 2 bảng
+// RIÊNG (upsert ĐỘC LẬP, không atomic xuyên suốt cả 2 bước — ĐÚNG mức độ
+// đã có từ trước khi gộp: mỗi bảng vẫn tự chia transaction theo
+// ROWS_PER_TRANSACTION, xem lib/promoCampaignImport.js:upsertChunked()).
+// TỰ ĐỘNG kích hoạt "Tính tự động" trọng số NGAY sau khi nhập xong (mirror
+// ĐÚNG hành vi cũ ở route store-weights/import trước khi gộp, bản 11.45 —
+// xem chú thích đầy đủ ở router.post('/:id/store-weights/auto-calculate')
+// bên dưới) — dùng `autoDays` đối tác gửi lên (mặc định 90 nếu không gửi).
+router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Thiếu file (.xlsx)' });
     if (!hasZipSignature(req.file.buffer)) {
@@ -325,21 +298,72 @@ router.post('/:id/store-weights/import', upload.single('file'), async (req, res,
     }
     let parsed;
     try {
-      parsed = await parsePromoCampaignStoreWeightFile(req.file.buffer);
+      parsed = await parsePromoCampaignCombinedFile(req.file.buffer);
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors } = parsed;
-    if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
+    const { skuRows, skuRowErrors, storeWeightRows, storeWeightRowErrors } = parsed;
+    if (!skuRows.length && !storeWeightRows.length) {
+      return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong CẢ 2 sheet', skuRowErrors, storeWeightRowErrors });
+    }
 
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);
     if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
     if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
 
-    const result = await upsertPromoCampaignStoreWeights(pool, Number(req.params.id), rows, req.admin.username);
-    await logAction(req, { module: 'Chiến dịch khuyến mãi', actionType: 'NHAP_TRONGSO_CHIEN_DICH_KM', targetObject: `Campaign ${req.params.id}`, description: `Nhập file trọng số siêu thị: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng` });
-    res.json({ ...result, rowErrors });
+    const campaignId = Number(req.params.id);
+
+    // 3 bước (SKU → Trọng số → Tính tự động) KHÔNG atomic xuyên suốt — mỗi
+    // upsert tự commit transaction RIÊNG (xem upsertChunked()). SỬA lỗi
+    // review (bản 14.25): TRƯỚC ĐÂY nếu 1 bước SAU khi bước TRƯỚC đã
+    // commit xong bị lỗi (vd mất kết nối CSDL giữa chừng), lỗi đó rơi
+    // thẳng ra `next(err)` → admin thấy 1 thông báo lỗi CHUNG CHUNG, ngỡ
+    // KHÔNG có gì được lưu — trong khi SKU/Trọng số của bước đã xong ĐÃ
+    // NẰM THẬT trong CSDL. Giờ bắt riêng lỗi ở ĐÂY, trả 207 kèm RÕ bước
+    // nào đã xong/bước nào chưa chạy, để frontend vẫn load lại đúng bảng
+    // đã đổi thay vì chỉ báo "lỗi" mơ hồ (xem CombinedImportPanel ở
+    // etl-admin/src/pages/PromoCampaignsPage.jsx).
+    let skuResult = null;
+    let storeWeightResult = null;
+    let autoCalcResult = null;
+    try {
+      skuResult = await upsertPromoCampaignSkus(pool, campaignId, skuRows, req.admin.username);
+      storeWeightResult = await upsertPromoCampaignStoreWeights(pool, campaignId, storeWeightRows, req.admin.username);
+
+      // autoDays (tuỳ chọn, mặc định 90 — ĐÚNG mặc định `autoDays` cũ ở
+      // etl-admin/src/pages/PromoCampaignsPage.jsx) — validate LỎNG hơn
+      // route /auto-calculate riêng bên dưới (route đó validate NGHIÊM vì
+      // người dùng tự gõ số; ở đây autoDays chỉ là tham số phụ đi kèm
+      // file, sai định dạng KHÔNG nên làm hỏng cả lượt nhập file — rơi về
+      // mặc định 90 thay vì báo lỗi 400).
+      let autoDays = Number(req.body && req.body.autoDays);
+      if (!Number.isFinite(autoDays) || autoDays < 1 || autoDays > 366) autoDays = 90;
+      autoCalcResult = await runStoreWeightAutoCalculate(pool, campaignId, autoDays);
+    } catch (err) {
+      await logAction(req, {
+        module: 'Chiến dịch khuyến mãi', actionType: 'NHAP_SKU_TRONGSO_CHIEN_DICH_KM', targetObject: `Campaign ${campaignId}`,
+        description: `Nhập file gộp SKU+Trọng số LỖI GIỮA CHỪNG (SKU ${skuResult ? 'đã lưu' : 'CHƯA chạy'}, Trọng số ${storeWeightResult ? 'đã lưu' : 'CHƯA chạy'}): ${err.message}`
+      });
+      return res.status(207).json({
+        error: `Lỗi giữa chừng khi nhập file: ${err.message}${(skuResult || storeWeightResult) ? ' — phần ĐÃ XONG bên dưới ĐÃ ĐƯỢC LƯU, chỉ cần nhập lại phần còn thiếu.' : ''}`,
+        sku: skuResult ? { ...skuResult, rowErrors: skuRowErrors } : null,
+        storeWeight: storeWeightResult ? { ...storeWeightResult, rowErrors: storeWeightRowErrors } : null,
+        autoCalculate: null,
+        partial: true
+      });
+    }
+
+    await logAction(req, {
+      module: 'Chiến dịch khuyến mãi', actionType: 'NHAP_SKU_TRONGSO_CHIEN_DICH_KM', targetObject: `Campaign ${campaignId}`,
+      description: `Nhập file gộp SKU+Trọng số: SKU thêm mới ${skuResult.inserted}/cập nhật ${skuResult.updated}; Trọng số thêm mới ${storeWeightResult.inserted}/cập nhật ${storeWeightResult.updated}`
+    });
+
+    res.json({
+      sku: { ...skuResult, rowErrors: skuRowErrors },
+      storeWeight: { ...storeWeightResult, rowErrors: storeWeightRowErrors },
+      autoCalculate: autoCalcResult
+    });
   } catch (err) { next(err); }
 });
 
@@ -359,21 +383,61 @@ router.delete('/:id/store-weights/:weightRowId', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// "Tính tự động" trọng số theo doanh thu (bản 11.44, theo yêu cầu người
-// dùng — "nhập tay Trọng số mất thời gian, hệ thống có sẵn doanh thu rồi,
-// tự tính giúp được không?") — tính lại StoreWeight của MỌI mã Điểm ĐANG
-// CÓ trong danh sách trọng số của chiến dịch (phải nhập "Mã điểm" qua
-// "Nhập file trọng số" TRƯỚC — cột "Trọng số" lúc đó điền tạm số nào cũng
-// được, sẽ bị GHI ĐÈ ở đây), lấy TỔNG doanh thu CẢ SIÊU THỊ trong `days`
-// ngày gần nhất tính tới HÔM NAY làm trọng số — đúng khuyến nghị đã tư vấn
-// người dùng (dùng doanh thu TUYỆT ĐỐI gần đây, KHÔNG phải tỉ lệ đạt kế
-// hoạch; khoảng ngày KHÔNG cần khớp đúng số ngày chiến dịch).
+// runStoreWeightAutoCalculate(pool, campaignId, days) -> {updated, from, to}
+// (bản 11.44, TÁCH thành hàm dùng chung ở bản 14.25 — gọi được từ CẢ route
+// "Tính tự động" bấm tay bên dưới LẪN route "Nhập file" gộp ở trên, ngay
+// sau khi nhập xong, KHÔNG lặp lại code) — tính lại StoreWeight của MỌI mã
+// Điểm ĐANG CÓ trong danh sách trọng số của chiến dịch (phải có SẴN ít
+// nhất 1 dòng "Mã điểm" trong CSDL — cột "Trọng số" lúc trước đó điền tạm
+// số nào cũng được, sẽ bị GHI ĐÈ ở đây), lấy TỔNG doanh thu CẢ SIÊU THỊ
+// trong `days` ngày gần nhất tính tới HÔM NAY làm trọng số — đúng khuyến
+// nghị đã tư vấn người dùng (dùng doanh thu TUYỆT ĐỐI gần đây, KHÔNG phải
+// tỉ lệ đạt kế hoạch; khoảng ngày KHÔNG cần khớp đúng số ngày chiến dịch).
+// Trả về `null` nếu CHƯA có dòng trọng số nào (caller tự quyết định báo
+// lỗi hay bỏ qua lặng lẽ — xem 2 cách dùng khác nhau bên dưới).
 //
 // etl.DiemStkMapping nằm ở CSDL HCRC_ETL (CSDL riêng của chính app này) —
 // đọc qua pool 'ADMIN' như mọi route etl khác, KHÔNG qua pool POOL (CSDL
 // HCRC_DWH). dwh.ReportFacts đọc qua ĐÚNG pool POOL (SELECT-ONLY, xem
 // dwh/grants.sql) — KHÔNG mượn pool 'DWH'/etl_writer quyền rộng hơn, giữ
 // đúng tinh thần phòng thủ chiều sâu của cả file này.
+async function runStoreWeightAutoCalculate(pool, campaignId, days) {
+  const existing = await pool.request().input('campaignId', sql.Int, campaignId)
+    .query('SELECT MaDiem FROM dwh.PromoCampaignStoreWeights WHERE CampaignId = @campaignId');
+  if (!existing.recordset.length) return null;
+
+  const adminPool = await getPool('ADMIN');
+  const diemRows = await adminPool.request().query('SELECT MaDiem, MaStkMoi FROM etl.DiemStkMapping WHERE IsActive = 1');
+  const stkToMaDiem = new Map();
+  for (const r of diemRows.recordset) {
+    for (const stk of String(r.MaStkMoi || '').split(',').map((s) => s.trim()).filter(Boolean)) {
+      stkToMaDiem.set(stk, r.MaDiem);
+    }
+  }
+
+  const toDate = new Date();
+  const toISO = toDate.toISOString().slice(0, 10);
+  const fromDate = new Date(toDate.getTime() - (days - 1) * 86400000);
+  const fromISO = fromDate.toISOString().slice(0, 10);
+
+  const revenueByMaDiem = await computeStoreRevenueByMaDiem(pool, stkToMaDiem, fromISO, toISO);
+
+  for (const row of existing.recordset) {
+    const weight = revenueByMaDiem.get(row.MaDiem) || 0;
+    await pool.request()
+      .input('campaignId', sql.Int, campaignId)
+      .input('maDiem', sql.NVarChar(50), row.MaDiem)
+      .input('weight', sql.Decimal(18, 2), weight)
+      .query('UPDATE dwh.PromoCampaignStoreWeights SET StoreWeight = @weight, ImportedAt = SYSUTCDATETIME() WHERE CampaignId = @campaignId AND MaDiem = @maDiem');
+  }
+
+  return { updated: existing.recordset.length, from: fromISO, to: toISO };
+}
+
+// "Tính tự động" trọng số theo doanh thu (bản 11.44, theo yêu cầu người
+// dùng — "nhập tay Trọng số mất thời gian, hệ thống có sẵn doanh thu rồi,
+// tự tính giúp được không?") — nút bấm TAY, dùng CHUNG logic
+// runStoreWeightAutoCalculate() ở trên.
 router.post('/:id/store-weights/auto-calculate', async (req, res, next) => {
   try {
     const campaignId = Number(req.params.id);
@@ -387,45 +451,19 @@ router.post('/:id/store-weights/auto-calculate', async (req, res, next) => {
     if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
     if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
 
-    const existing = await pool.request().input('campaignId', sql.Int, campaignId)
-      .query('SELECT MaDiem FROM dwh.PromoCampaignStoreWeights WHERE CampaignId = @campaignId');
-    if (!existing.recordset.length) {
+    const result = await runStoreWeightAutoCalculate(pool, campaignId, days);
+    if (!result) {
       return res.status(400).json({
         error: 'Chưa có siêu thị nào trong danh sách trọng số — nhập file "Mã điểm" trước (cột "Trọng số" điền tạm số bất kỳ, sẽ được tính lại ở đây), rồi bấm "Tính tự động".'
       });
     }
 
-    const adminPool = await getPool('ADMIN');
-    const diemRows = await adminPool.request().query('SELECT MaDiem, MaStkMoi FROM etl.DiemStkMapping WHERE IsActive = 1');
-    const stkToMaDiem = new Map();
-    for (const r of diemRows.recordset) {
-      for (const stk of String(r.MaStkMoi || '').split(',').map((s) => s.trim()).filter(Boolean)) {
-        stkToMaDiem.set(stk, r.MaDiem);
-      }
-    }
-
-    const toDate = new Date();
-    const toISO = toDate.toISOString().slice(0, 10);
-    const fromDate = new Date(toDate.getTime() - (days - 1) * 86400000);
-    const fromISO = fromDate.toISOString().slice(0, 10);
-
-    const revenueByMaDiem = await computeStoreRevenueByMaDiem(pool, stkToMaDiem, fromISO, toISO);
-
-    for (const row of existing.recordset) {
-      const weight = revenueByMaDiem.get(row.MaDiem) || 0;
-      await pool.request()
-        .input('campaignId', sql.Int, campaignId)
-        .input('maDiem', sql.NVarChar(50), row.MaDiem)
-        .input('weight', sql.Decimal(18, 2), weight)
-        .query('UPDATE dwh.PromoCampaignStoreWeights SET StoreWeight = @weight, ImportedAt = SYSUTCDATETIME() WHERE CampaignId = @campaignId AND MaDiem = @maDiem');
-    }
-
     await logAction(req, {
       module: 'Chiến dịch khuyến mãi', actionType: 'TU_DONG_TINH_TRONGSO_CHIEN_DICH_KM',
       targetObject: `Campaign ${campaignId}`,
-      description: `Tính tự động trọng số theo doanh thu ${days} ngày gần nhất (${fromISO} - ${toISO}) cho ${existing.recordset.length} siêu thị`
+      description: `Tính tự động trọng số theo doanh thu ${days} ngày gần nhất (${result.from} - ${result.to}) cho ${result.updated} siêu thị`
     });
-    res.json({ updated: existing.recordset.length, from: fromISO, to: toISO });
+    res.json(result);
   } catch (err) { next(err); }
 });
 

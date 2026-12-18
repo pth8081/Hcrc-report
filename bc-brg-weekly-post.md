@@ -210,8 +210,10 @@ báo cáo MKT gửi — file đó là ĐẦU RA):
   (`PUT /:id`) và nhập/xoá thêm SKU/trọng số siêu thị cho tới khi mở lại
   (tránh sửa nhầm số liệu của chiến dịch đã chốt).
 - `dwh.PromoCampaignSkus` — 1 dòng/SKU: giá/scope/**chỉ tiêu CẢ CHUỖI**
-  (`SoLuongKeHoachTotal`/`DoanhThuKeHoachTotal`) — admin upload file Excel
-  (bấm "Tải file mẫu" ở trang "Chiến dịch khuyến mãi" để lấy đúng khuôn).
+  (`SoLuongKeHoachTotal`/`DoanhThuKeHoachTotal`) — admin upload qua sheet
+  **"Ma hang"** trong file Excel GỘP (bản 14.25 — xem "⚠️ File upload bản
+  14.25" bên dưới; bấm "Tải file mẫu" ở trang "Chiến dịch khuyến mãi" để
+  lấy đúng khuôn).
   **SỬA bản 11.28** (theo yêu cầu người dùng — "file mẫu với các trường
   thông tin giống như trong file excel [báo cáo MKT gốc]... để người
   dùng có thể xử lý được ngay") — tên cột trong file mẫu đổi sang tiếng
@@ -239,8 +241,24 @@ báo cáo MKT gửi — file đó là ĐẦU RA):
   ExcelJS cho MỌI cột khác chưa gặp vấn đề tương tự.
 - `dwh.PromoCampaignStoreWeights` — 1 dòng/mã Điểm: **trọng số** dùng
   để CHIA chỉ tiêu cả chuỗi của mỗi SKU về từng siêu thị — admin upload
-  file Excel RIÊNG, 2 cột `Mã điểm, Trọng số` (bản 11.28, đổi nhãn tiếng
-  Việt — field nội bộ vẫn `MaDiem`/`StoreWeight`).
+  qua sheet **"Trong so sieu thi"** trong CÙNG file Excel GỘP ở trên (bản
+  14.25), 2 cột `Mã điểm, Trọng số` (bản 11.28, đổi nhãn tiếng Việt —
+  field nội bộ vẫn `MaDiem`/`StoreWeight`).
+
+  ⚠️ **File upload bản 14.25** (theo yêu cầu người dùng — "nhập file của
+  weekly post phải nhập 2 file bạn cho gộp vào nhập 1 file được không?")
+  — TRƯỚC ĐÂY 2 file Excel RIÊNG (2 nút "Tải file mẫu"/"Xuất file"/"Nhập
+  file" khác nhau cho SKU và Trọng số); giờ CHỈ còn **1 file Excel, 2
+  sheet tên CỐ ĐỊNH "Ma hang" + "Trong so sieu thi"**, đọc/ghi qua ĐÚNG 1
+  bộ nút GỘP (etl-admin → "Chiến dịch khuyến mãi" → mở chiến dịch →
+  "Nhập/xuất file") — route `GET /sku-store-weights/template`,
+  `GET /:id/sku-store-weights/export`, `POST /:id/sku-store-weights/import`
+  ở `etl/routes/admin/promoCampaigns.js`, đọc bằng `parsePromoCampaignCombinedFile()`
+  ở `etl/lib/promoCampaignImport.js` (tra sheet THEO TÊN, không theo thứ
+  tự). 2 bảng CSDL KHÔNG đổi schema — chỉ gộp bước đóng gói file. Nhập
+  file gộp cũng TỰ ĐỘNG kích hoạt "Tính tự động" trọng số ngay sau khi
+  nhập xong (mirror đúng hành vi bản 11.45 bên dưới, dùng số ngày admin
+  chọn trên chính form nhập file gộp).
 
   "Trọng số" KHÔNG suy ra từ `dwh.SalesTargets`/domain chỉ tiêu nào có
   sẵn trong hệ thống (file mẫu thật có cột "Doanh số chỉ tiêu theo kế
@@ -325,7 +343,7 @@ CLAUDE.md — admin PHẢI khai `LoaiChuoi` (MART/MINIMART) đúng cho mọi mã
 | 2 | `node rp-db/schema.sql` (hoặc chạy lại toàn bộ schema — tạo `dwh.PromoCampaigns`/`PromoCampaignSkus`/`PromoCampaignStoreWeights` + cập nhật `CK_ReportCatalog_SourceType`) | DBA |
 | 3 | `node dwh/grants.sql` trên CSDL `HCRC_DWH` (tạo tài khoản `dwh_promo_importer`, ĐỔI mật khẩu thật) | DBA |
 | 4 | Thêm `DWH_PROMO_IMPORTER_SERVER/_DATABASE/_USER/_PASSWORD` vào `etl/.env` (trỏ đúng CSDL `HCRC_DWH`, tài khoản `dwh_promo_importer`) | IT/Dev |
-| 5 | Vào etl-admin → "Chiến dịch khuyến mãi (BRG Weekly Post)" → Tạo 1 chiến dịch + upload file SKU + file trọng số siêu thị (bấm "Tải file mẫu" ở mỗi phần để lấy đúng khuôn cột) | Admin MKT/etl-admin |
+| 5 | Vào etl-admin → "Chiến dịch khuyến mãi (BRG Weekly Post)" → Tạo 1 chiến dịch + bấm "Tải file mẫu" lấy file Excel GỘP (2 sheet "Ma hang"/"Trong so sieu thi") rồi nhập lại qua đúng 1 nút "Nhập file" (bản 14.25 — xem mục 2) | Admin MKT/etl-admin |
 | 6 | Khai `LoaiChuoi`/`TenSieuThi` cho MỌI mã Điểm (etl-admin → "Ánh xạ Điểm - STK_ID") nếu chưa đủ | Admin etl-admin |
 | 7 | `node rp-server/scripts/seedBrgWeeklyPostReport.js` (tạo 1 báo cáo gộp `bc-brg-weekly-post` + TỰ ĐỘNG xoá 5 báo cáo cũ `bc-brg-post-*` nếu còn — xem cảnh báo bên dưới) | IT/Dev |
 | 8 | Gán quyền xem báo cáo `bc-brg-weekly-post` (Hệ thống → Phân quyền) — quyền của 5 báo cáo cũ ĐÃ MẤT theo cascade xoá ở bước 7, PHẢI gán lại | Admin rp-user |

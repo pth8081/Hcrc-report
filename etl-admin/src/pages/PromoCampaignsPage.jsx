@@ -180,6 +180,17 @@ export default function PromoCampaignsPage() {
 }
 
 function CampaignDetail({ campaign, onClose }) {
+  // refreshToken (bản 14.25) — tăng lên mỗi lần Nhập file GỘP thành công,
+  // để CẢ SkuPanel LẪN StoreWeightPanel tự load lại bảng của mình (2 bảng
+  // CSDL vẫn tách riêng — chỉ GỘP khâu upload file, không gộp dữ liệu).
+  const [refreshToken, setRefreshToken] = useState(0);
+  // skuCount/storeWeightCount (bản 14.25, sửa lỗi review — nút "Xuất file"
+  // gộp trước đây KHÔNG tự tắt khi chiến dịch chưa có dòng nào, khác 2 nút
+  // "Xuất file" riêng cũ đã có `disabled={... || !rows.length}`) — 2
+  // panel tự báo SỐ DÒNG THẬT đang có lên đây qua `onRowsChange`, dùng để
+  // bật/tắt đúng nút "Xuất file" ở CombinedImportPanel.
+  const [skuCount, setSkuCount] = useState(0);
+  const [storeWeightCount, setStoreWeightCount] = useState(0);
   return (
     <div style={{ marginTop: 24, borderTop: '2px solid #ccc', paddingTop: 16 }}>
       <h2>Chi tiết chiến dịch: {campaign.name} <button type="button" onClick={onClose}>Đóng</button></h2>
@@ -191,28 +202,62 @@ function CampaignDetail({ campaign, onClose }) {
           ⚠️ Chiến dịch này ĐÃ ĐÓNG — chỉ xem/xuất file, không nhập/xoá thêm được. Bấm "Mở lại" ở danh sách chiến dịch nếu cần sửa.
         </p>
       )}
-      <SkuPanel campaignId={campaign.id} isActive={campaign.isActive} />
-      <StoreWeightPanel campaignId={campaign.id} isActive={campaign.isActive} />
+      <CombinedImportPanel
+        campaignId={campaign.id}
+        isActive={campaign.isActive}
+        hasAnyData={skuCount > 0 || storeWeightCount > 0}
+        onImported={() => setRefreshToken((t) => t + 1)}
+      />
+      <SkuPanel campaignId={campaign.id} isActive={campaign.isActive} reloadKey={refreshToken} onRowsChange={setSkuCount} />
+      <StoreWeightPanel campaignId={campaign.id} isActive={campaign.isActive} reloadKey={refreshToken} onRowsChange={setStoreWeightCount} />
     </div>
   );
 }
 
-function SkuPanel({ campaignId, isActive }) {
-  const [rows, setRows] = useState([]);
+// CombinedImportPanel (bản 14.25, theo yêu cầu người dùng — "nhập file của
+// weekly post phải nhập 2 file, cho gộp vào nhập 1 file được không?") —
+// GỘP "Tải file mẫu"/"Xuất file"/"Nhập file" của SKU + Trọng số siêu thị
+// thành 1 bộ nút DUY NHẤT, đọc/ghi 1 file Excel 2 sheet ("Ma hang" + "Trong
+// so sieu thi", tên sheet CỐ ĐỊNH — xem etl/lib/promoCampaignImport.js).
+// THAY THẾ HOÀN TOÀN 6 nút/route cũ (3 của SkuPanel + 3 của
+// StoreWeightPanel) — KHÔNG giữ song song, theo đúng yêu cầu người dùng.
+// 2 bảng CSDL (dwh.PromoCampaignSkus/PromoCampaignStoreWeights) KHÔNG đổi
+// — chỉ gộp khâu đóng gói file.
+function CombinedImportPanel({ campaignId, isActive, hasAnyData, onImported }) {
   const [error, setError] = useState('');
   const [file, setFile] = useState(null);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
-  const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
+  // autoDays — số ngày gần nhất dùng để TỰ ĐỘNG tính lại Trọng số siêu thị
+  // NGAY sau khi nhập xong (kế thừa đúng hành vi bản 11.45 của
+  // StoreWeightPanel cũ — xem chú thích backend
+  // runStoreWeightAutoCalculate()). Tách biệt với "Tính lại trọng số" thủ
+  // công bên dưới ở StoreWeightPanel (hành động riêng, có xác nhận).
+  const [autoDays, setAutoDays] = useState(90);
 
-  function reload() {
-    api.get(`/promo-campaigns/${campaignId}/skus`).then(setRows).catch(err => setError(err.message));
+  async function downloadTemplate() {
+    setDownloadingTemplate(true);
+    try {
+      await api.downloadFile('/promo-campaigns/sku-store-weights/template', 'mau-sku-trongso-chien-dich-km.xlsx');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloadingTemplate(false);
+    }
   }
-  useEffect(reload, [campaignId]);
+
+  async function exportCombined() {
+    setExporting(true);
+    try {
+      await api.downloadFile(`/promo-campaigns/${campaignId}/sku-store-weights/export`, 'sku-trongso-chien-dich-km.xlsx');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function submitImport(e) {
     e.preventDefault();
@@ -221,12 +266,18 @@ function SkuPanel({ campaignId, isActive }) {
     if (!file) return setError('Chọn file .xlsx trước');
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('autoDays', String(autoDays));
     setImporting(true);
     try {
-      const result = await api.post(`/promo-campaigns/${campaignId}/skus/import`, formData, true);
+      // result.partial === true (bản 14.25, HTTP 207 — vẫn coi là "thành
+      // công" ở tầng fetch nên KHÔNG rơi vào catch) khi 1 bước nhập bị lỗi
+      // GIỮA CHỪNG sau khi bước trước đã commit thật — vẫn gọi onImported()
+      // để SkuPanel/StoreWeightPanel load lại ĐÚNG phần đã lưu, không để
+      // người dùng ngỡ "chưa có gì thay đổi" (xem chú thích backend).
+      const result = await api.post(`/promo-campaigns/${campaignId}/sku-store-weights/import`, formData, true);
       setImportResult(result);
       setFile(null);
-      reload();
+      onImported();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -234,29 +285,100 @@ function SkuPanel({ campaignId, isActive }) {
     }
   }
 
-  async function downloadTemplate() {
-    setDownloadingTemplate(true);
-    try {
-      await api.downloadFile('/promo-campaigns/skus/template', 'mau-sku-chien-dich-km.xlsx');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setDownloadingTemplate(false);
-    }
-  }
+  return (
+    <div style={{ marginTop: 24, marginBottom: 24, border: '1px solid #ccc', borderRadius: 6, padding: 16 }}>
+      <h3>Nhập/xuất file (1 file Excel — 2 sheet "Ma hang" + "Trong so sieu thi")</h3>
+      {error && <div className="form-error"><p>{error}</p></div>}
+      <div className="inline-actions">
+        <button type="button" onClick={downloadTemplate} disabled={downloadingTemplate}>
+          {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
+        </button>
+        <button type="button" onClick={exportCombined} disabled={exporting || !hasAnyData}>
+          {exporting ? 'Đang xuất...' : 'Xuất file'}
+        </button>
+      </div>
+      {isActive && (
+        <>
+          <p className="form-hint">
+            Số ngày gần nhất dùng để TỰ ĐỘNG tính Trọng số siêu thị{' '}
+            <input
+              type="number" min="1" max="366" value={autoDays}
+              onChange={(e) => setAutoDays(e.target.value)}
+              style={{ width: 70 }}
+            />{' '}
+            ngày (chọn trước khi nhập file — cột "Trọng số" trong sheet "Trong so sieu thi" chỉ
+            cần có "Mã điểm", điền số gì cũng được, sẽ tự tính lại ngay sau khi nhập xong).
+          </p>
+          <form className="stacked-form" onSubmit={submitImport}>
+            <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
+            <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file'}</button>
+          </form>
+        </>
+      )}
+      {importResult && (
+        <div className="import-result">
+          {/* importResult.partial (bản 14.25, sửa lỗi review) — 1 bước
+              nhập lỗi GIỮA CHỪNG sau khi bước trước đã commit thật, "sku"/
+              "storeWeight" có thể là null (bước đó CHƯA kịp chạy) — hiện
+              rõ bước nào đã lưu/bước nào chưa, không giả định cả 2 đều có
+              dữ liệu như lúc nhập thành công bình thường. */}
+          {importResult.partial && <p className="form-error">⚠️ {importResult.error}</p>}
+          {importResult.sku ? (
+            <>
+              <p>✅ Sheet "Ma hang": thêm mới {importResult.sku.inserted}, cập nhật {importResult.sku.updated} dòng.</p>
+              {importResult.sku.rowErrors?.length > 0 && (
+                <>
+                  <p>⚠️ Sheet "Ma hang" — {importResult.sku.rowErrors.length} dòng bị bỏ qua:</p>
+                  <ul>{importResult.sku.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+                </>
+              )}
+            </>
+          ) : (
+            <p className="form-hint">(Sheet "Ma hang" CHƯA kịp xử lý do lỗi giữa chừng ở trên.)</p>
+          )}
+          {importResult.storeWeight ? (
+            <>
+              <p>✅ Sheet "Trong so sieu thi": thêm mới {importResult.storeWeight.inserted}, cập nhật {importResult.storeWeight.updated} dòng.</p>
+              {importResult.storeWeight.rowErrors?.length > 0 && (
+                <>
+                  <p>⚠️ Sheet "Trong so sieu thi" — {importResult.storeWeight.rowErrors.length} dòng bị bỏ qua:</p>
+                  <ul>{importResult.storeWeight.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+                </>
+              )}
+            </>
+          ) : (
+            <p className="form-hint">(Sheet "Trong so sieu thi" CHƯA kịp xử lý do lỗi giữa chừng ở trên.)</p>
+          )}
+          {!importResult.partial && (
+            importResult.autoCalculate ? (
+              <p>✅ Đã tự động tính lại trọng số cho {importResult.autoCalculate.updated} siêu thị theo doanh thu từ {importResult.autoCalculate.from} đến {importResult.autoCalculate.to}.</p>
+            ) : (
+              <p className="form-hint">(Chưa tự động tính trọng số — sheet "Trong so sieu thi" chưa có siêu thị nào.)</p>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
-  // exportSkus (bản 11.39, theo yêu cầu người dùng) — xuất ĐÚNG danh sách
-  // SKU đang lưu (KHÁC "Tải file mẫu" — 2 dòng ví dụ cố định).
-  async function exportSkus() {
-    setExporting(true);
-    try {
-      await api.downloadFile(`/promo-campaigns/${campaignId}/skus/export`, 'sku-chien-dich-km.xlsx');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setExporting(false);
-    }
+function SkuPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState('');
+  const [deletingId, setDeletingId] = useState(null);
+  const selection = useRowSelection(row => row.id);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  function reload() {
+    api.get(`/promo-campaigns/${campaignId}/skus`).then((data) => {
+      setRows(data);
+      onRowsChange?.(data.length);
+    }).catch(err => setError(err.message));
   }
+  // reloadKey (bản 14.25) — tăng ở CampaignDetail mỗi lần "Nhập file" gộp
+  // (CombinedImportPanel) thành công, để bảng này tự load lại — "Tải file
+  // mẫu"/"Xuất file"/"Nhập file" đã chuyển hết sang CombinedImportPanel.
+  useEffect(reload, [campaignId, reloadKey]);
 
   async function removeRow(row) {
     if (!window.confirm(`Xoá SKU "${row.maHang}"?`)) return;
@@ -308,33 +430,6 @@ function SkuPanel({ campaignId, isActive }) {
     <div>
       <h3>SKU (chỉ tiêu cả chuỗi)</h3>
       {error && <div className="form-error"><p>{error}</p></div>}
-      <div className="inline-actions">
-        <button type="button" onClick={downloadTemplate} disabled={downloadingTemplate}>
-          {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
-        </button>
-        <button type="button" onClick={exportSkus} disabled={exporting || !rows.length}>
-          {exporting ? 'Đang xuất...' : 'Xuất file'}
-        </button>
-      </div>
-      {/* isActive (bản 11.40) — chiến dịch đã đóng, chặn ẩn luôn form nhập
-          (backend cũng chặn — đây chỉ là UX, tránh bấm vào nhận lỗi). */}
-      {isActive && (
-        <form className="stacked-form" onSubmit={submitImport}>
-          <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-          <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file SKU'}</button>
-        </form>
-      )}
-      {importResult && (
-        <div className="import-result">
-          <p>✅ Đã thêm mới {importResult.inserted}, cập nhật {importResult.updated} dòng.</p>
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
-        </div>
-      )}
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
@@ -371,14 +466,9 @@ function SkuPanel({ campaignId, isActive }) {
   );
 }
 
-function StoreWeightPanel({ campaignId, isActive }) {
+function StoreWeightPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
-  const [file, setFile] = useState(null);
-  const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState(null);
-  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const selection = useRowSelection(row => row.id);
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -387,63 +477,15 @@ function StoreWeightPanel({ campaignId, isActive }) {
   const [autoResult, setAutoResult] = useState(null);
 
   function reload() {
-    api.get(`/promo-campaigns/${campaignId}/store-weights`).then(setRows).catch(err => setError(err.message));
+    api.get(`/promo-campaigns/${campaignId}/store-weights`).then((data) => {
+      setRows(data);
+      onRowsChange?.(data.length);
+    }).catch(err => setError(err.message));
   }
-  useEffect(reload, [campaignId]);
-
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setImportResult(null);
-    setAutoResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-    const formData = new FormData();
-    formData.append('file', file);
-    setImporting(true);
-    try {
-      const result = await api.post(`/promo-campaigns/${campaignId}/store-weights/import`, formData, true);
-      setImportResult(result);
-      setFile(null);
-      // Tự động tính trọng số NGAY sau khi nhập file (bản 11.45, theo yêu
-      // cầu người dùng — "up file lên là nhập vào nó tự tính ra, khi mà
-      // import vào tự tính ra thôi") — KHÔNG hỏi xác nhận (khác nút "Tính
-      // tự động" thủ công bên dưới): Trọng số vừa nhập chỉ là số TẠM (file
-      // chỉ cần đúng cột "Mã điểm"), chưa báo cáo nào dựa vào để tính gì,
-      // ghi đè ngay không mất dữ liệu thật. Dùng ĐÚNG `autoDays` đang chọn
-      // trên form (mặc định 90) — đổi số ngày trước khi up file nếu muốn
-      // khác đi. Nút "Tính tự động" vẫn giữ nguyên để TÍNH LẠI sau này
-      // (vd đổi số ngày) mà không cần up lại file.
-      await runAutoCalculate(autoDays);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setImporting(false);
-    }
-  }
-
-  async function downloadTemplate() {
-    setDownloadingTemplate(true);
-    try {
-      await api.downloadFile('/promo-campaigns/store-weights/template', 'mau-trong-so-sieu-thi-km.xlsx');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setDownloadingTemplate(false);
-    }
-  }
-
-  // exportStoreWeights (bản 11.39, theo yêu cầu người dùng) — xuất ĐÚNG
-  // danh sách trọng số đang lưu (KHÁC "Tải file mẫu" — 2 dòng ví dụ cố định).
-  async function exportStoreWeights() {
-    setExporting(true);
-    try {
-      await api.downloadFile(`/promo-campaigns/${campaignId}/store-weights/export`, 'trong-so-sieu-thi-km.xlsx');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setExporting(false);
-    }
-  }
+  // reloadKey — xem chú thích ở SkuPanel cùng file (bản 14.25): "Nhập
+  // file" đã chuyển sang CombinedImportPanel, bảng này chỉ tự load lại
+  // theo tín hiệu từ đó (hoặc sau khi tự bấm "Tính lại trọng số" bên dưới).
+  useEffect(reload, [campaignId, reloadKey]);
 
   async function removeRow(row) {
     if (!window.confirm(`Xoá trọng số mã Điểm "${row.maDiem}"?`)) return;
@@ -485,12 +527,13 @@ function StoreWeightPanel({ campaignId, isActive }) {
     setBulkDeleting(false);
   }
 
-  // runAutoCalculate (bản 11.44/11.45) — gọi THẲNG API tính tự động, dùng
-  // chung cho CẢ 2 nơi gọi: (1) ngay sau khi nhập file trọng số thành công
-  // (submitImport() ở trên, KHÔNG hỏi xác nhận — xem chú thích ở đó), và
-  // (2) nút "Tính tự động" bấm tay bên dưới (CÓ hỏi xác nhận, vì đây là
-  // GHI ĐÈ 1 Trọng số đã có sẵn từ trước, có thể là số liệu thật đã tính
-  // lần trước, không phải số TẠM nữa).
+  // runAutoCalculate (bản 11.44/11.45) — gọi THẲNG API tính tự động. Từ
+  // bản 14.25, lần "tự động ngay sau khi nhập file" đã chuyển hẳn vào
+  // route backend (CombinedImportPanel gửi `autoDays` kèm file, backend tự
+  // gọi runStoreWeightAutoCalculate() — xem etl/routes/admin/
+  // promoCampaigns.js) — hàm này ở đây giờ CHỈ còn phục vụ nút "Tính lại
+  // trọng số" bấm TAY bên dưới (luôn hỏi xác nhận, vì GHI ĐÈ Trọng số đã
+  // có sẵn, có thể là số liệu thật đã tính lần trước).
   async function runAutoCalculate(days) {
     setError('');
     setAutoResult(null);
@@ -524,44 +567,6 @@ function StoreWeightPanel({ campaignId, isActive }) {
     <div style={{ marginTop: 24 }}>
       <h3>Trọng số siêu thị</h3>
       {error && <div className="form-error"><p>{error}</p></div>}
-      <div className="inline-actions">
-        <button type="button" onClick={downloadTemplate} disabled={downloadingTemplate}>
-          {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
-        </button>
-        <button type="button" onClick={exportStoreWeights} disabled={exporting || !rows.length}>
-          {exporting ? 'Đang xuất...' : 'Xuất file'}
-        </button>
-      </div>
-      {isActive && (
-        <>
-          <p className="form-hint">
-            Số ngày gần nhất dùng để TỰ ĐỘNG tính trọng số theo doanh thu thật{' '}
-            <input
-              type="number" min="1" max="366" value={autoDays}
-              onChange={(e) => setAutoDays(e.target.value)}
-              style={{ width: 70 }}
-            />{' '}
-            ngày (chọn trước khi nhập file — cột "Trọng số" trong file chỉ
-            cần có "Mã điểm", điền số gì cũng được, sẽ tự tính lại ngay sau
-            khi nhập xong, không cần bấm thêm gì).
-          </p>
-          <form className="stacked-form" onSubmit={submitImport}>
-            <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-            <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file trọng số'}</button>
-          </form>
-        </>
-      )}
-      {importResult && (
-        <div className="import-result">
-          <p>✅ Đã thêm mới {importResult.inserted}, cập nhật {importResult.updated} dòng.</p>
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
-        </div>
-      )}
       {autoResult && (
         <p className="form-hint">
           ✅ Đã tính lại trọng số cho {autoResult.updated} siêu thị theo doanh thu từ {autoResult.from} đến {autoResult.to}.
