@@ -284,6 +284,32 @@ nối hiện có của rp-server cũng tự dùng được quyền mới ở l�
 tiếp, không cần mở kết nối mới) — bấm "Lọc" lại trên báo cáo là thấy dữ
 liệu ngay.
 
+## 3c. ⚠️ SỬA LỖI bản 14.30 — job "Lịch sử" FAILED "Maximum call stack size exceeded" khi quét bù lịch sử
+
+**Sự cố thật đã xảy ra trên production (18/12/2026)**: ngay sau khi chạy
+`resyncTruyXuatHangHoaWatermark.js --confirm` (reset watermark về EPOCH
+để quét bù lịch sử cho mã hàng mới thêm), job "Truy xuất hàng hoá - Lịch
+sử (DSMART16_EOM)" FAILED ở MỌI lượt chạy với lỗi "Maximum call stack
+size exceeded" — watermark đứng nguyên ở 1970-01-01, KHÔNG BAO GIỜ có
+dữ liệu lịch sử thật (chỉ có dữ liệu 18 ngày gần đây từ job "Live").
+
+**Nguyên nhân**: `extract()` (`etl/sources/truyXuatHangHoa.js`) quét
+NGUYÊN 8 năm lịch sử trong 1 câu SQL duy nhất khi watermark = EPOCH, trả
+về hàng trăm nghìn dòng — rồi `rows.push(...result.recordset)` (spread)
+tràn ngăn xếp vì gọi `push()` với hàng trăm nghìn tham số cùng lúc.
+
+**Đã sửa** (bản 14.30) — `extract()` giờ tự chia cửa sổ 1 năm/lượt gọi,
+watermark tự tiến dần qua nhiều lượt chạy thay vì cố quét hết 1 lần.
+
+**Nếu đang gặp lỗi này**: sau khi deploy bản 14.30 (xem hướng dẫn triển
+khai), vào etl-admin → "Truy xuất hàng hoá — Mã hàng theo dõi" → trang
+"Log" → bấm "Chạy thử" job "Truy xuất hàng hoá - Lịch sử (DSMART16_EOM)"
+**NHIỀU LẦN LIÊN TIẾP** (mỗi lần cách nhau vài giây, đợi lần trước chạy
+xong SUCCESS rồi mới bấm lần sau) — ước tính **~8 lần** để quét hết 8
+năm lịch sử (mỗi lần tiến ~1 năm). Không bấm liên tục cũng được — job tự
+chạy 1 lần/đêm theo lịch, chỉ là mất lâu hơn (~8 đêm) để bắt kịp hoàn
+toàn.
+
 ## 4. Cách kiểm tra sau khi triển khai
 
 1. Mở báo cáo, sheet "Mã hàng theo dõi" — xác nhận hiện ĐÚNG số dòng =

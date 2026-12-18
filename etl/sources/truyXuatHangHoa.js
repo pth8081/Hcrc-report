@@ -36,6 +36,33 @@ const CONNECTOR_KEY = 'truyXuatHangHoa';
 const VIEW_NAME = 'dbo.V_HCRC_TRUYXUAT_HANGHOA';
 const WATCHLIST_BATCH_SIZE = 200;
 const RESCAN_LOOKBACK_DAYS = 7;
+// WINDOW_DAYS (bản 14.30, SỬA LỖI THẬT phát hiện trên production —
+// job "Lịch sử (DSMART16_EOM)" FAILED "Maximum call stack size exceeded"
+// ngay sau khi admin chạy resyncTruyXuatHangHoaWatermark.js --confirm) —
+// NGUYÊN NHÂN: extract() TRƯỚC ĐÂY quét 1 LẦN DUY NHẤT, KHÔNG giới hạn
+// trên, kể từ watermark (`WORK_DATE >= @since`) — khi watermark = EPOCH
+// (reset về 1970), câu SQL cố quét NGUYÊN 8 năm lịch sử (2018-2026) ×
+// toàn bộ watchlist TRONG 1 LẦN, trả về hàng trăm nghìn dòng bill-level —
+// rồi `rows.push(...result.recordset)` (spread operator) TRÀN NGĂN XẾP vì
+// gọi push() với HÀNG TRĂM NGHÌN tham số cùng lúc (V8 giới hạn số tham số
+// 1 lời gọi hàm, KHÔNG phải đệ quy thật — "Maximum call stack size
+// exceeded" dễ gây hiểu nhầm là lỗi đệ quy).
+//
+// SỬA 2 PHẦN:
+// 1. KHÔNG còn `rows.push(...result.recordset)` — thay bằng vòng lặp
+//    `for...of` (an toàn với MỌI kích thước mảng, không giới hạn tham số).
+// 2. extract() GIỜ TỰ CHIA CỬA SỔ theo ngày (giống tinh thần
+//    `ChunkWindowDays` đã làm cho job Type='table' ở runSync.js, nhưng
+//    cài đặt RIÊNG ở đây vì connector Type='custom' KHÔNG đi qua
+//    runTableJob()/vòng lặp hasMore đó) — mỗi lượt gọi CHỈ quét TỐI ĐA
+//    WINDOW_DAYS ngày, watermark tự tiến dần qua NHIỀU lượt chạy (job này
+//    chạy 1 lần/đêm — xem seedTruyXuatHangHoaSync.js — hoặc admin bấm
+//    "Chạy thử" nhiều lần liên tiếp để rút ngắn thời gian bắt kịp lịch
+//    sử). 365 ngày/cửa sổ ≈ 8 lượt chạy để quét hết 8 năm lịch sử —
+//    ĐỦ NHỎ để không lặp lại lỗi tràn ngăn xếp (phỏng đoán ~56.000
+//    dòng/cửa sổ dựa theo tốc độ job Live: ~154 dòng/ngày), ĐỦ LỚN để
+//    không cần quá nhiều lượt chạy.
+const WINDOW_DAYS = 365;
 // EPOCH — watermark ban đầu (chưa từng chạy, hoặc sau resync — xem
 // scripts/resyncTruyXuatHangHoaWatermark.js) coi như "từ rất xa xưa", để
 // nhánh tính effectiveSince bên dưới không cần phân biệt NULL riêng.
@@ -62,19 +89,33 @@ async function extract(srcPool, lastSyncedAt) {
 
   const since = lastSyncedAt && lastSyncedAt > EPOCH ? lastSyncedAt : EPOCH;
   const effectiveSince = new Date(since.getTime() - RESCAN_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+  // scanUntil (bản 14.30) — giới hạn TRÊN của cửa sổ đang quét, xem chú
+  // thích WINDOW_DAYS ở đầu file. KHÔNG vượt quá "bây giờ" (Date.now()) —
+  // nếu effectiveSince đã gần bắt kịp hiện tại, cửa sổ tự thu hẹp lại
+  // đúng bằng hành vi CŨ (1 cửa sổ không giới hạn trên, quét hết phần còn
+  // thiếu tới hiện tại) — KHÔNG đổi hành vi steady-state sau khi đã bắt
+  // kịp lịch sử.
+  const now = new Date();
+  const windowEndCandidate = new Date(effectiveSince.getTime() + WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  const scanUntil = windowEndCandidate < now ? windowEndCandidate : now;
 
   const rows = [];
   for (const batch of chunk(watchlist, WATCHLIST_BATCH_SIZE)) {
     const request = srcPool.request();
     request.input('since', sql.Date, effectiveSince);
+    request.input('until', sql.Date, scanUntil);
     const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
     const result = await request.query(`
       SELECT MaThucThe, STK_ID, MaHang, MaHangHienThi, TenHang, MaNganhHang, TenNganhHang,
              SoBill, WORK_DATE, TransCode, CardId, SoLuong, GiaTri
       FROM ${VIEW_NAME}
-      WHERE MaHangHienThi IN (${placeholders.join(',')}) AND WORK_DATE >= @since
+      WHERE MaHangHienThi IN (${placeholders.join(',')}) AND WORK_DATE >= @since AND WORK_DATE < @until
     `);
-    rows.push(...result.recordset);
+    // KHÔNG dùng `rows.push(...result.recordset)` (spread) — xem chú
+    // thích WINDOW_DAYS ở đầu file, đây chính là dòng gây "Maximum call
+    // stack size exceeded" trên production khi watchlist/dải ngày lớn.
+    // Vòng lặp for...of an toàn với MỌI kích thước mảng.
+    for (const row of result.recordset) rows.push(row);
   }
   // UpdatedAt (BẮT BUỘC theo hợp đồng của jobs/runSync.js:runCustomJob() —
   // dùng để tính watermark mới, KHÔNG phải 1 trường thật của VIEW nguồn)
@@ -82,7 +123,14 @@ async function extract(srcPool, lastSyncedAt) {
   // không đủ để biết CHẮC CHẮN đã quét hết đúng 1 ngày hay chưa khi còn
   // đang DIỄN RA trong ngày đó).
   for (const r of rows) r.UpdatedAt = r.WORK_DATE;
-  return rows;
+  // Trả về { rows, maxUpdatedAt } (bản 14.30, xem hợp đồng mở rộng ở
+  // jobs/runSync.js:runCustomJob()) thay vì mảng thô — ÉP watermark tiến
+  // ĐÚNG hết `scanUntil` dù cửa sổ này KHÔNG có bill nào (watchlist chưa
+  // từng bán trong đúng khoảng ngày đó) — thiếu bước ép này, job sẽ LẶP
+  // LẠI MÃI MÃI đúng 1 cửa sổ trống, không bao giờ tiến tới cửa sổ kế
+  // tiếp (watermark chỉ tiến theo WORK_DATE của dòng dữ liệu THẬT, không
+  // theo "đã quét xong tới đâu").
+  return { rows, maxUpdatedAt: scanUntil };
 }
 
 function transform(row) {

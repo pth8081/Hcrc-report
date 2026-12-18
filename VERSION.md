@@ -57,6 +57,42 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.30 — Sửa lỗi THẬT — job "Truy xuất hàng hoá - Lịch sử (DSMART16_EOM)" FAILED "Maximum call stack size exceeded"
+
+**Theo báo cáo người dùng 18/12/2026** (kèm ảnh chụp SSMS) — ngay sau khi
+chạy `resyncTruyXuatHangHoaWatermark.js --confirm` (reset watermark về
+EPOCH để quét bù lịch sử), job "Lịch sử" FAILED với lỗi "Maximum call
+stack size exceeded" ở MỌI lượt chạy — watermark đứng nguyên ở
+1970-01-01, 2776 dòng đang có trong `dwh.ReportFacts` TOÀN BỘ là từ job
+"Live" (chỉ 18 ngày gần đây), KHÔNG có dòng nào từ lịch sử thật.
+
+**Nguyên nhân THẬT** (`etl/sources/truyXuatHangHoa.js:extract()`):
+1. Watermark = EPOCH khiến câu SQL `WORK_DATE >= @since` quét NGUYÊN 8
+   năm lịch sử (2018-2026) × watchlist TRONG 1 LẦN, không giới hạn trên —
+   trả về hàng trăm nghìn dòng bill-level.
+2. `rows.push(...result.recordset)` (spread operator) TRÀN NGĂN XẾP khi
+   gọi `push()` với hàng trăm nghìn tham số cùng lúc (giới hạn số tham
+   số 1 lời gọi hàm của V8, KHÔNG phải đệ quy thật — tên lỗi dễ gây hiểu
+   nhầm).
+
+**Sửa** 2 phần:
+1. Bỏ `rows.push(...result.recordset)`, thay bằng vòng lặp `for...of` —
+   an toàn với MỌI kích thước mảng.
+2. `extract()` tự chia CỬA SỔ theo ngày (`WINDOW_DAYS=365`) — mỗi lượt
+   gọi CHỈ quét tối đa 1 năm, watermark tự tiến dần qua NHIỀU lượt chạy
+   (job này chạy 1 lần/đêm, hoặc admin bấm "Chạy thử" nhiều lần liên
+   tiếp để rút ngắn — ước tính ~8 lượt để quét hết 8 năm lịch sử). Mở
+   rộng hợp đồng `extract()` ở `jobs/runSync.js:runCustomJob()` (tương
+   thích ngược hoàn toàn — connector cũ vẫn trả mảng thô) để cho phép
+   connector ÉP watermark tiến hết cửa sổ đã quét NGAY CẢ KHI cửa sổ đó
+   không có dòng nào (tránh job lặp lại mãi mãi 1 cửa sổ trống).
+
+Xác nhận qua mô phỏng độc lập (không phải test tự động, chạy tay 1 lần):
+watermark tiến đều ~1 năm/lượt dù cửa sổ rỗng hay có dữ liệu, không bao
+giờ kẹt; hành vi steady-state (đã bắt kịp hiện tại) không đổi.
+
+**KHÔNG đổi schema CSDL.**
+
 ## 14.29 — Đính chính tài liệu bản 14.24 — tên đối tác thật trong api-admin là "Tồn kho", không phải "HCRC Workspace"
 
 **Theo xác nhận người dùng 18/12/2026** (qua ảnh chụp api-admin) — bản

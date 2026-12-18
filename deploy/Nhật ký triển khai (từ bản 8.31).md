@@ -14,6 +14,35 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.30 — Sửa lỗi THẬT — job "Truy xuất hàng hoá - Lịch sử (DSMART16_EOM)" FAILED "Maximum call stack size exceeded"
+
+**Bối cảnh**: xem VERSION.md mục 14.30 + `bc-truy-xuat-hang-hoa.md` mục
+3b (bổ sung thêm ở dưới). **KHÔNG đổi schema CSDL** — chỉ đổi code
+(`etl/jobs/runSync.js`, `etl/sources/truyXuatHangHoa.js`).
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `pm2 restart hcrc-etl`
+
+**Kiểm tra**: ở etl-admin → "Truy xuất hàng hoá — Mã hàng theo dõi" →
+trang "Log" → bấm "Chạy thử" job "Truy xuất hàng hoá - Lịch sử
+(DSMART16_EOM)" nhiều lần liên tiếp (mỗi lần cách nhau vài giây, đợi lần
+trước chạy xong) — xác nhận: (1) KHÔNG còn lỗi "Maximum call stack size
+exceeded"; (2) mỗi lần chạy báo "SUCCESS", watermark (`LastSyncedAt` ở
+`etl.SyncState`) tiến thêm ~1 năm; (3) sau ~8 lần chạy, `LastSyncedAt`
+tiến gần tới hôm nay — xác nhận bằng SQL:
+```sql
+SELECT s.LastSyncedAt FROM etl.SyncState s
+JOIN etl.SyncJobs j ON j.Id = s.SyncJobId
+WHERE j.Name = N'Truy xuất hàng hoá - Lịch sử (DSMART16_EOM)';
+```
+Sau khi bắt kịp, kiểm tra `dwh.ReportFacts` đã có dữ liệu LỊCH SỬ thật
+(không chỉ 18 ngày gần đây):
+```sql
+SELECT MIN(EventDate), MAX(EventDate), COUNT(*) FROM dwh.ReportFacts
+WHERE Domain = 'truy_xuat_hang_hoa';
+```
+
 ## 14.29 — Đính chính tài liệu bản 14.24 — tên đối tác thật trong api-admin là "Tồn kho", không phải "HCRC Workspace"
 
 **Bối cảnh**: xem VERSION.md mục 14.29. **KHÔNG đổi schema/code CSDL —

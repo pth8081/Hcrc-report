@@ -692,10 +692,25 @@ async function runCustomJob(job, lastSyncedAt) {
   const srcPool = connector.envPrefix
     ? await getPool(connector.envPrefix)
     : (await getConnection(job.DataSourceId, { requestTimeout: requestTimeoutFor(lastSyncedAt, job) })).pool;
-  const rawRows = await connector.extract(srcPool, lastSyncedAt);
+  const extracted = await connector.extract(srcPool, lastSyncedAt);
+  // Hợp đồng extract() (bản 14.30, MỞ RỘNG tương thích ngược — TOÀN BỘ
+  // connector cũ (chỉ truyXuatHangHoa.js tại thời điểm này, xác nhận qua
+  // grep "\.extract(" không còn nơi khác) vẫn trả về MẢNG THÔ như trước,
+  // không đổi gì): cho phép trả về thêm `{ rows, maxUpdatedAt }` — dùng cho
+  // connector TỰ CHUNK theo cửa sổ ngày bên trong extract() (xem
+  // truyXuatHangHoa.js) — `maxUpdatedAt` ÉP watermark tiến ĐÚNG hết cửa sổ
+  // đã quét, KỂ CẢ KHI `rows` rỗng (cửa sổ đó thật sự không có bill nào) —
+  // nếu KHÔNG ép, nhánh reduce() bên dưới sẽ giữ nguyên watermark cũ khi
+  // rows rỗng, khiến job LẶP LẠI MÃI MÃI đúng 1 cửa sổ trống, không bao
+  // giờ tiến tới cửa sổ kế tiếp (y hệt lớp lỗi "watermark không bao giờ
+  // tiến" đã gặp và sửa cho ChunkWindowDays/runTableJob() ở trên, chỉ khác
+  // cơ chế vì runCustomJob() không có vòng lặp hasMore nội bộ).
+  const rawRows = Array.isArray(extracted) ? extracted : extracted.rows;
+  const forcedMaxUpdatedAt = Array.isArray(extracted) ? null : extracted.maxUpdatedAt;
   const transformed = rawRows.map(row => connector.transform(row));
   const rawMaxUpdatedAt = rawRows.reduce((max, r) => (r.UpdatedAt > max ? r.UpdatedAt : max), lastSyncedAt);
-  return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount: rawRows.length };
+  const effectiveMaxUpdatedAt = forcedMaxUpdatedAt && forcedMaxUpdatedAt > rawMaxUpdatedAt ? forcedMaxUpdatedAt : rawMaxUpdatedAt;
+  return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(effectiveMaxUpdatedAt), rawCount: rawRows.length };
 }
 
 // Khoá tính theo KHOÁ NGHIỆP VỤ (SourceSystem + TargetDomain), KHÔNG theo
