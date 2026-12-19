@@ -14,6 +14,39 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.36 — Forecast Post: 6 cột TB 15 ngày/Tổng 15 ngày cao nhất làm tròn xuống
+
+**Bối cảnh**: xem VERSION.md mục 14.36 + `bc-forecast-post.md` mục 1.1
+cho đầy đủ quy tắc. **KHÔNG đổi schema CSDL** — chỉ cần `git pull` +
+restart, không có thứ tự bắt buộc nào trước/sau.
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `pm2 restart hcrc-rp-server`
+3. `cd rp-user && npm run build` (đổi `rp-user/src/lib/formatCell.js`,
+   cần build lại frontend)
+
+**Kiểm tra**: mở báo cáo Forecast Post, lọc 1 mã hàng có số lẻ ở cột "SL
+bán"/"Doanh số" nhóm "TB 15 ngày" — xác nhận hiển thị đã cắt bỏ thập
+phân (không làm tròn lên), giống nhau trên web lẫn file Excel/PDF xuất
+ra; các cột khác (Tồn kho/Giá bán...) vẫn làm tròn nửa-lên như cũ.
+
+## 14.35 — etl-admin: gộp menu "Chỉ tiêu"/"Cấu hình khác" thành nhóm con 2 cấp
+
+**Bối cảnh**: xem VERSION.md mục 14.35. **KHÔNG đổi schema CSDL** — chỉ
+đổi frontend etl-admin.
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `cd etl-admin && npm run build`
+3. Không cần restart service backend nào (`hcrc-etl`/`hcrc-rp-server`
+   không đụng tới) — người dùng F5 lại trang etl-admin là thấy menu mới.
+
+**Kiểm tra**: mở etl-admin, vào nhóm "Cấu hình khác" ở cả desktop lẫn
+mobile — chỉ thấy 4 dòng tiêu đề nhóm con (Chiến dịch & MKT/Danh mục &
+ánh xạ/Cảnh báo tồn kho/Hệ thống), bấm từng dòng để xác nhận đúng mục
+bên trong, không còn mục nào bị che khuất.
+
 ## 14.34 — Báo cáo MỚI "ASM" — cảnh báo Tồn min + Trạng thái mã hàng TOÀN HỆ THỐNG
 
 **Bối cảnh**: xem VERSION.md mục 14.34 + `bc-asm.md` cho đầy đủ công

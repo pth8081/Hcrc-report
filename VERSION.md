@@ -57,6 +57,48 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.36 — Forecast Post: 6 cột TB 15 ngày/Tổng 15 ngày cao nhất làm tròn xuống
+
+Theo yêu cầu người dùng (19/12/2026) — "cứ dưới 1 [đơn vị], ví dụ 19,9
+19,99 cũng bằng 19 — làm tròn xuống". CHỈ áp dụng cho 6 cột SL bán/Doanh
+số/Lợi nhuận của "TB 15 ngày"/"Tổng 15 ngày cao nhất" ở báo cáo Forecast
+Post (cả 2 sheet "Ma hang" và "Chi tiết theo siêu thị") — mọi cột số
+khác trong TOÀN HỆ THỐNG giữ nguyên Math.round (nửa-lên, "0,5 trở lên mới
+lên") như cũ, không bị ảnh hưởng.
+
+Thêm cờ cột `format: 'truncate'` dùng chung cho cả 3 nơi xuất phải khớp
+nhau tuyệt đối: web (`rp-user/src/lib/formatCell.js`), PDF (qua
+`rp-server/lib/reportCellFormat.js:formatCellText()`), Excel
+(`rp-server/lib/exportExcel.js` — cắt luôn GIÁ TRỊ THẬT ghi vào ô, không
+chỉ đổi định dạng hiển thị, vì Excel tự làm tròn nửa-lên khi hiển thị
+numFmt). Review độc lập (2 vòng) phát hiện + sửa 2 lỗi thật trước khi
+merge: (1) giá trị âm nhỏ bị cắt về đúng 0 (vd Lợi nhuận lỗ -0,4) in ra
+"-0" xấu; (2) cờ ban đầu đặt tên 'floor' nhưng cài bằng `Math.trunc` (chỉ
+giống floor với số dương) — đổi tên thành 'truncate' cho khớp đúng hành
+vi. Đã cập nhật công thức đầy đủ vào `bc-forecast-post.md` mục 1.1.
+
+**KHÔNG đổi schema CSDL** — chỉ đổi code hiển thị/xuất báo cáo (rp-server
++ rp-user), không cần script SQL/seed nào.
+
+## 14.35 — etl-admin: gộp menu "Chỉ tiêu"/"Cấu hình khác" thành nhóm con 2 cấp
+
+Theo yêu cầu người dùng (19/12/2026) — mở 1 nhóm lớn (8-12 mục) hiện hết
+cùng lúc, che khuất các mục khác trên mobile (ảnh "Tồn min ASM" bị đè).
+Thêm 1 lớp "nhóm con" đóng mặc định BÊN TRONG 2 nhóm hiện có — mở nhóm
+lớn chỉ thấy 3-4 dòng tiêu đề nhóm con (kèm số đếm mục), bấm đúng nhóm
+con mới xổ tiếp. Nhóm con: "Chỉ tiêu" → Doanh thu/Ngành hàng/Nhập hàng;
+"Cấu hình khác" → Chiến dịch & MKT/Danh mục & ánh xạ/Cảnh báo tồn kho/Hệ
+thống. Giữ nguyên MỌI path/menuCode/menuCodes/editOnly/systemOnly/icon/
+label đã có — chỉ đổi thứ tự hiển thị (gom theo nhóm con) + thêm field
+`subgroup` thuần hiển thị, không đổi quyền/route/báo cáo nào. Review độc
+lập phát hiện + sửa 2 lỗi thật trước khi merge: (1) chevron nhóm con tự
+xoay theo trạng thái nhóm CHA thay vì trạng thái của chính nó (CSS thiếu
+tổ hợp `>` trực tiếp); (2) giới hạn chiều cao cố định 500px của nhóm cha
+không đủ khi mở CẢ 4 nhóm con cùng lúc, làm mất mục cuối.
+
+**KHÔNG đổi schema CSDL** — chỉ đổi frontend etl-admin (Layout.jsx +
+styles.css), không ảnh hưởng backend/dữ liệu.
+
 ## 14.34 — Báo cáo MỚI "ASM" — cảnh báo Tồn min + Trạng thái mã hàng TOÀN HỆ THỐNG
 
 **Theo yêu cầu người dùng 18/12/2026** (dựa trên file mẫu "Mã quy hoạch
