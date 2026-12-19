@@ -57,6 +57,55 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.40 — ASM: thêm sheet "Recap 2 - Quy hoạch ngành hàng" + 3 sheet "Cảnh báo"
+
+**Theo yêu cầu người dùng (19/12/2026), xem thêm `bc-asm.md` — tài liệu đầy
+đủ công thức/điều kiện.**
+
+**Phần 1 — Sheet mới "Recap 2 - Quy hoạch ngành hàng"** (sheet "Recap" cũ
+đổi tên thành "Recap 1"): tổng hợp theo (Nhóm lớn Tươi sống/FMCG) → Ngành
+hàng, đối chiếu danh sách mã hàng ĐÃ quy hoạch (etl.AsmTonMinTargets) với
+mã hàng THỰC TẾ đang có tồn kho tại đúng siêu thị đó (domain
+`tonkho_chitiet_sku` — KHÔNG dùng được `tonkho_sku` vì domain đó thiếu
+hẳn dimension `MaNganhHang`), cộng doanh số toàn ngành TỰ ĐỘNG từ domain
+`doanhthu_sku_nganhhang` (SUM(DoanhThu), gồm cả bán lẻ/buôn), Pareto 80%
+trên doanh số dự kiến của chính các mã quy hoạch. Cột "Mã hiện có \<ST\>"
+TÁCH THÀNH NHIỀU CỘT theo từng siêu thị đang xem (giống Top 200 Sale);
+siêu thị CHƯA khai STK ở "Ánh xạ Điểm - STK_ID" hiện rõ "(chưa khai STK)"
+thay vì số 0 (kể cả ở dòng "Cộng"/"TỔNG CỘNG"), tránh đọc nhầm thành
+"ngành hàng hết sạch mã".
+
+Để có đủ dữ liệu cho Recap 2, file "Tồn min ASM" ở etl-admin thêm 2 cột
+mới: `DS2026DuKien` (doanh số dự kiến/mã hàng, nhập tay) + `LaMaCore`
+(đánh dấu mã Core), và 1 sheet mới `Nhom nganh hang` (khai Nhóm lớn
+Tươi sống/FMCG theo từng (Mã điểm, Mã ngành hàng) — bảng mới
+`etl.AsmNganhHangNhom`).
+
+**Phần 2 — 3 sheet "Cảnh báo" mới** (mỗi sheet 1 dòng/mã hàng, mỗi siêu
+thị 1 cột riêng — bố cục giống Top 200 Sale):
+
+- "Cảnh báo trạng thái mã hàng" — mã hàng quy hoạch đang khác trạng thái
+  "Hoạt động" (khoá hoặc chưa tồn tại ở SKU_DEF), kèm ghi chú "Cần khai
+  mã mới" hoặc "Cần mở lại trạng thái".
+- "Cảnh báo tồn kho" — mã hàng đang dưới Tồn min tại đúng siêu thị đó.
+- "Cảnh báo cả 2" — mã hàng vừa dưới Tồn min, vừa khác trạng thái hoạt
+  động.
+
+Cả 3 sheet đều tuân thủ quy tắc 200 dòng web (REPORT_WEB_DISPLAY_CAP) và
+được thêm vào nút "Xuất gộp" (Excel + PDF) hiện có của báo cáo ASM —
+không cần sửa gì ở frontend (ASM_SHEET_OPTIONS tự động derive).
+
+**Review độc lập (/code-review, 3 vòng) đã chạy và sửa hết**: 1 lỗi
+THẬT (đếm trùng "Cần mở lại trạng thái"/"Cần khai mã mới" ở dòng Tổng khi
+1 mã hàng rơi vào nhiều ngành hàng khác nhau tuỳ siêu thị — sửa bằng
+dedup lại theo mã hàng trên dữ liệu gốc, không cộng dồn số đã đếm riêng
+từng ngành hàng; cùng lỗi này tái phát ở chính dòng Tổng khi xử lý
+"(chưa khai STK)" — đã sửa thêm ở vòng 3) + 4 nit (thiếu chọn nhiều/xoá
+hàng loạt cho bảng "Nhóm ngành hàng" ở etl-admin — đã thêm; thiếu
+`bc-asm.md` trong `DOMAIN_DOCS` của "Hỏi đáp AI" — đã thêm; comment đầu
+file `asmRunner.js` còn ghi "2 sheet" — đã sửa; gộp 4 chỗ copy cùng 1
+đoạn code xác định danh sách cột siêu thị thành 1 hàm dùng chung).
+
 ## 14.39 — Sửa lỗi ASM hiện quá 200 dòng trên web + thêm "Xuất Excel" cho 3 trang Log
 
 **Phần 1 — "Quy tắc 200 dòng" trở thành 1 HẰNG SỐ DUY NHẤT, không còn

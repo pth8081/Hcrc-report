@@ -1388,3 +1388,48 @@ BEGIN
     ALTER TABLE etl.SyncJobs ADD DestinationDataSourceId INT NULL REFERENCES etl.DataSources(Id);
 END
 GO
+
+-- Sheet "Recap 2" MỚI của báo cáo ASM (19/12/2026, theo yêu cầu người
+-- dùng — "quy hoạch ngành hàng", xem bc-asm.md mục Recap 2 + lib/asmRunner.js)
+-- — 2 cột MỚI nhập tay NGAY TRONG file "Tồn min ASM" hiện có (sheet "Ton
+-- min ASM"), CÙNG 1 dòng (MaDiem, MaHang) đã khai — KHÔNG đổi ý nghĩa
+-- TonMin/TenChungTPTS đã có:
+--   - DS2026DuKien — Doanh số DỰ KIẾN (nhập tay, theo đúng năm đang quy
+--     hoạch — KHÔNG hardcode năm 2026 trong tên cột, chỉ là tên gọi quen
+--     theo thời điểm làm tính năng) cho ĐÚNG mã này tại ĐÚNG siêu thị này
+--     — dùng tính "DS mã quy hoạch"/Pareto 80% ở Recap 2. NULL = mã đó
+--     KHÔNG tính vào các cột doanh số/Pareto của Recap 2 (không báo lỗi).
+--   - LaMaCore — cờ đánh dấu mã Core (nhập tay, ĐỘC LẬP với
+--     etl.CoreItemList dùng cho báo cáo "Phủ hàng Core" — 2 khái niệm
+--     Core KHÁC NHAU, xác nhận rõ với người dùng, không gộp) — dùng tính
+--     "Mã Core trong QH"/"DS mã Core trong QH" ở Recap 2.
+IF COL_LENGTH('etl.AsmTonMinTargets', 'DS2026DuKien') IS NULL
+BEGIN
+    ALTER TABLE etl.AsmTonMinTargets ADD
+        DS2026DuKien DECIMAL(18,4) NULL,
+        LaMaCore     BIT           NOT NULL DEFAULT 0;
+END
+GO
+
+-- etl.AsmNganhHangNhom — sheet MỚI "Nhom nganh hang" trong CÙNG file nhập
+-- "Tồn min ASM" (xem etl/lib/asmTonMinTargetsImport.js) — gán "Nhóm lớn"
+-- (vd "Tươi sống"/"FMCG", gõ tay TUỲ Ý — KHÔNG enum cứng, admin tự đặt
+-- tên nhóm) cho ĐÚNG 1 ngành hàng TẠI 1 siêu thị cụ thể (xác nhận người
+-- dùng: 1 ngành hàng CÓ THỂ xếp nhóm KHÁC NHAU tuỳ siêu thị, KHÔNG phải
+-- thuộc tính cố định toàn chuỗi của ngành hàng đó — khoá UNIQUE theo
+-- (MaDiem, MaNganhHang), KHÔNG chỉ MaNganhHang). Dùng để Recap 2 nhóm/gộp
+-- dòng theo đúng Nhóm lớn → Ngành hàng trước khi liệt kê, có dòng "Cộng"
+-- theo từng nhóm + dòng Tổng cuối cùng (giống ảnh mẫu người dùng gửi).
+IF OBJECT_ID('etl.AsmNganhHangNhom', 'U') IS NULL
+BEGIN
+    CREATE TABLE etl.AsmNganhHangNhom (
+        Id           INT           IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        MaDiem       NVARCHAR(50)  NOT NULL,
+        MaNganhHang  NVARCHAR(50)  NOT NULL,
+        NhomLon      NVARCHAR(100) NOT NULL,
+        ImportedAt   DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        ImportedBy   NVARCHAR(50)  NULL,
+        CONSTRAINT UX_AsmNganhHangNhom_MaDiem_MaNganhHang UNIQUE (MaDiem, MaNganhHang)
+    );
+END
+GO

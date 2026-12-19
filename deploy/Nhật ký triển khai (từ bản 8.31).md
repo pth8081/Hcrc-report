@@ -14,6 +14,53 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.40 — ASM: thêm sheet "Recap 2 - Quy hoạch ngành hàng" + 3 sheet "Cảnh báo"
+
+**Bối cảnh**: xem VERSION.md mục 14.40 + `bc-asm.md` cho đầy đủ công
+thức/điều kiện. **CÓ đổi schema CSDL — PHẢI chạy schema TRƯỚC khi
+`git pull`/restart** (đúng thứ tự bắt buộc — sai thứ tự gây lỗi
+`Invalid column name`/`Invalid object name` ngay khi ETL/rp-server đọc
+2 cột mới/bảng mới).
+
+**Các bước ĐÚNG THỨ TỰ**:
+1. **(SCHEMA — làm TRƯỚC)** Chạy `etl-db/schema.sql` VÀ `etl-db/grants.sql`
+   trên CSDL `HCRC_ETL` — thêm 2 cột `DS2026DuKien`/`LaMaCore` vào
+   `etl.AsmTonMinTargets` + bảng mới `etl.AsmNganhHangNhom` (đã bọc
+   `IF COL_LENGTH(...)`/`IF OBJECT_ID(...) IS NULL` nên chạy lại an toàn,
+   không lỗi nếu đã có).
+2. `cd /opt/Hcrc-report && git pull origin main`
+3. `pm2 restart hcrc-rp-server` (đổi `lib/asmRunner.js`/
+   `lib/asmTonMinTargets.js`/`lib/aiReportKnowledge.js`)
+4. `pm2 restart hcrc-etl` (đổi `etl/routes/admin/asmTonMinTargets.js`/
+   `etl/lib/asmTonMinTargetsImport.js`)
+5. `cd rp-server && node scripts/seedAsmReport.js` (BẮT BUỘC — cập nhật
+   lại bộ lọc đã khai cho báo cáo `bc-asm`, thêm bộ lọc MỚI "Khoảng ngày
+   tính DS toàn ngành ở Recap 2")
+6. `cd etl-admin && npm run build`
+
+**Kiểm tra**:
+- etl-admin → "Tồn min ASM": tải lại file mẫu, xác nhận file mẫu MỚI có
+  2 cột `DS2026DuKien`/`LaMaCore` ở sheet "Ton min ASM" + sheet mới
+  "Nhom nganh hang" (MaDiem/MaNganhHang/NhomLon). Upload thử 1 file có cả
+  2 sheet — xác nhận kết quả báo "nhomCount" > 0, và khối "Nhóm ngành
+  hàng — Recap 2" phía dưới hiện đúng dữ liệu vừa nhập, có checkbox chọn
+  nhiều + nút "Xoá N mục đã chọn".
+- Mở báo cáo "Báo cáo ASM" trên rp-user — xác nhận bộ "Chọn sheet" giờ
+  có 6 lựa chọn: ASM, Recap 1, Recap 2 - Quy hoạch ngành hàng, Cảnh báo
+  trạng thái mã hàng, Cảnh báo tồn kho, Cảnh báo cả 2.
+- Chọn "Recap 2 - Quy hoạch ngành hàng": thử CẢ 2 trường hợp bộ lọc
+  "Siêu thị" — (a) chọn 2-3 siêu thị cụ thể: xác nhận cột "Mã hiện có
+  \<tên ST\>" tách riêng đúng số cột bằng số siêu thị đã chọn; (b) để
+  trống: xác nhận hiện ĐỦ cột cho MỌI siêu thị đang có quy hoạch. Nếu có
+  siêu thị chưa khai "Ánh xạ Điểm - STK_ID", xác nhận cột "Mã hiện có"
+  của đúng siêu thị đó hiện "(chưa khai STK)" (kể cả ở dòng "Cộng
+  \<Nhóm lớn\>"/"TỔNG CỘNG"), KHÔNG hiện số 0.
+- Chọn 3 sheet "Cảnh báo ..." — xác nhận mỗi sheet có 1 cột/siêu thị
+  đang xem, màu nền đúng (xanh lá/cam/đỏ theo đúng loại cảnh báo), và
+  KHÔNG hiện quá 200 dòng trên web (nếu dữ liệu đủ lớn để kiểm tra).
+- Bấm "Xuất Excel gộp tất cả sheet"/"Xuất PDF gộp tất cả sheet" — xác
+  nhận file tải về có ĐỦ 6 sheet.
+
 ## 14.39 — Sửa ASM hiện quá 200 dòng trên web + thêm "Xuất Excel" cho 3 trang Log
 
 **Bối cảnh**: xem VERSION.md mục 14.39. **KHÔNG đổi schema CSDL.**

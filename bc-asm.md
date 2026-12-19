@@ -59,7 +59,7 @@ Với mỗi dòng (Mã điểm, Mã hàng) đã khai:
 | Trạng thái mã hàng | `pmh_full_barcode.TrangThaiLabel` (dịch từ `SKU_DEF.STATUS`) — KHÔNG có trong danh mục ghi `"Chưa có trong danh mục SKU_DEF"` |
 | Cảnh báo | Xem công thức mục trên |
 
-### Sheet "Recap" — tổng hợp 2 CHIỀU
+### Sheet "Recap 1" — tổng hợp 2 CHIỀU
 
 Theo yêu cầu người dùng ("liệt kê theo vừa siêu thị trước và ứng với
 ngành hàng như nào, và từ chiều ngành hàng trước và ứng với siêu thị như
@@ -83,6 +83,89 @@ Mã hàng CHƯA xác định được Ngành hàng (chưa có dữ liệu tồn 
 siêu thị đó) được gộp vào nhóm `"(chưa có dữ liệu ngành hàng)"` riêng,
 KHÔNG bị bỏ sót khỏi tổng.
 
+### Sheet "Recap 2 - Quy hoạch ngành hàng" (bản mới, 19/12/2026)
+
+Theo yêu cầu người dùng (ảnh mẫu "Mã quy hoạch Mạo Khê") — khác HẲN
+"Recap 1": Recap 2 so sánh danh mục **QUY HOẠCH** (= chính các dòng đã
+khai ở "Tồn min ASM") với **TOÀN BỘ MÃ HÀNG ĐANG CÓ THẬT** tại siêu thị,
+theo TỪNG Nhóm lớn (vd "Tươi sống"/"FMCG") → Ngành hàng, có dòng "Cộng
+<Nhóm lớn>" + dòng "TỔNG CỘNG" cuối cùng.
+
+**Dữ liệu cần khai THÊM** (2 cột mới trong sheet "Ton min ASM" + 1 sheet
+mới "Nhom nganh hang" — xem mục 2):
+- `DS2026DuKien` — Doanh số DỰ KIẾN (nhập tay) của ĐÚNG mã này tại ĐÚNG
+  siêu thị này, cho đúng năm đang quy hoạch — dùng tính "DS mã quy
+  hoạch"/Pareto 80%. Để trống = mã đó KHÔNG tính vào các cột doanh
+  số/Pareto (không báo lỗi, chỉ KHÔNG đóng góp số).
+- `LaMaCore` — cờ đánh dấu mã Core (nhập tay) — **KHÁC HẲN** "Danh sách
+  hàng Core" dùng cho báo cáo "Phủ hàng Core" (`etl.CoreItemList`, xem
+  `bc-phu-hang-core.md`) — 2 khái niệm Core ĐỘC LẬP, không dùng chung.
+- `etl.AsmNganhHangNhom` — Nhóm lớn (Tươi sống/FMCG, admin tự đặt tên)
+  gán cho 1 Ngành hàng TẠI 1 siêu thị cụ thể (xác nhận người dùng: 1
+  ngành hàng CÓ THỂ xếp nhóm KHÁC NHAU tuỳ siêu thị — KHÔNG phải thuộc
+  tính cố định toàn chuỗi).
+
+**Phạm vi siêu thị**: bộ lọc "Siêu thị" — CHỌN CỤ THỂ 1 hay nhiều siêu
+thị thì CHỈ gộp đúng các siêu thị đó; ĐỂ TRỐNG thì tự động lấy **TẤT CẢ**
+siêu thị đang có ít nhất 1 dòng quy hoạch.
+
+**Công thức ĐẦY ĐỦ từng cột** (1 dòng = 1 Ngành hàng, gộp CHUNG mọi siêu
+thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
+
+| Cột | Công thức |
+|---|---|
+| Mã hiện có \<ST\> | Đếm mã hàng (DISTINCT) CÓ tồn kho (kể cả 0/âm) tại ĐÚNG (siêu thị đó, ngành hàng đó) — domain `tonkho_chitiet_sku` (quét TOÀN BỘ mã hàng hiện có tại siêu thị, KHÔNG giới hạn theo danh sách quy hoạch). **TÁCH THÀNH NHIỀU CỘT, mỗi siêu thị đang trong phạm vi xem 1 cột riêng** (giống bố cục Top 200 Sale). Siêu thị **CHƯA khai STK** ở "Ánh xạ Điểm - STK_ID" (etl-admin) hiện **"(chưa khai STK)"** thay vì số 0 — phân biệt rõ "chưa biết số thật vì thiếu ánh xạ" với "0 THẬT vì ngành hàng đó hết sạch mã tại siêu thị" |
+| Mã quy hoạch | Đếm SỐ DÒNG (KHÔNG dedup theo mã — 1 mã khai ở 2 siêu thị tính 2) đã khai ở "Tồn min ASM" cho đúng ngành hàng đó, trong phạm vi siêu thị đang xem |
+| Tăng/giảm | `Mã quy hoạch − TỔNG "Mã hiện có"` — CHỈ cộng các siêu thị ĐÃ khai STK (bỏ qua siêu thị "(chưa khai STK)", không tính nhầm 0 THẬT) |
+| DS \<năm\> toàn ngành | TỰ ĐỘNG — `SUM(DoanhThu)` domain `doanhthu_sku_nganhhang` (TỔNG, gồm cả bán lẻ/buôn — KHÔNG lọc riêng bán lẻ), theo đúng (các) STK_ID của (các) siêu thị đang xem + đúng Ngành hàng, trong khoảng ngày ở bộ lọc "Khoảng ngày tính DS toàn ngành ở Recap 2" — **ĐỂ TRỐNG mặc định = CẢ NĂM của ngày hôm nay** (vd hôm nay 19/12/2026 → 01/01/2026-19/12/2026). Tên cột TỰ ĐỘNG đổi theo năm thật của khoảng ngày đang dùng (không hardcode "2026") |
+| DS mã quy hoạch | `SUM(DS2026DuKien)` của ĐÚNG các dòng quy hoạch (ngành hàng đó, phạm vi đang xem) CÓ điền DS dự kiến (dòng để trống KHÔNG cộng vào, cũng KHÔNG báo lỗi) |
+| % DS giữ lại | `DS mã quy hoạch ÷ DS toàn ngành × 100` |
+| Mã Core trong QH | Đếm SỐ DÒNG quy hoạch có cờ `LaMaCore` = Có (cùng cách đếm "DÒNG" như "Mã quy hoạch", không dedup) |
+| DS mã Core trong QH | `SUM(DS2026DuKien)` của ĐÚNG các dòng vừa có `LaMaCore`=Có VỪA có điền DS dự kiến |
+| % DS Core/DS ngành | `DS mã Core trong QH ÷ DS toàn ngành × 100` |
+| Số mã QH tạo 80% DS | Sắp các dòng quy hoạch CÓ điền DS dự kiến theo DS giảm dần, cộng dồn tới khi đạt ≥80% **DS mã quy hoạch** (KHÔNG phải DS toàn ngành) — đếm số dòng tối thiểu cần |
+| % trên mã quy hoạch | `(Số mã QH tạo 80% DS) ÷ Mã quy hoạch × 100` |
+| QH đang hết hàng | Đếm SỐ DÒNG quy hoạch có Tồn hiện tại **ĐÚNG BẰNG 0** (không phải "dưới Tồn min" — xem sheet "Cảnh báo tồn kho" cho điều kiện đó) |
+| Cần mở lại trạng thái | Đếm MÃ HÀNG PHÂN BIỆT (dedup theo Mã hàng, KHÁC "Mã quy hoạch" ở trên) có Trạng thái mã hàng ≠ "Hoạt động" NHƯNG VẪN CÓ trong SKU_DEF — lý do dedup: đây là HÀNH ĐỘNG xử lý 1 LẦN cho CẢ CHUỖI, 1 mã khai ở nhiều siêu thị không tính thành nhiều việc cần làm |
+| Cần khai mã mới | Đếm MÃ HÀNG PHÂN BIỆT (dedup) HOÀN TOÀN KHÔNG có trong SKU_DEF |
+
+**Nhóm "Cộng \<Nhóm lớn\>"/"TỔNG CỘNG"**: CỘNG DỒN đúng các cột SỐ ở trên
+của mọi Ngành hàng trong nhóm (kể cả "Mã hiện có" từng cột siêu thị);
+riêng 4 cột %  TÍNH LẠI từ tử/mẫu đã cộng dồn (KHÔNG lấy trung bình cộng
+% của từng dòng con — tránh sai lệch khi các ngành hàng có quy mô khác
+nhau). Ngành hàng CHƯA xác định (chưa có dữ liệu tồn kho) rơi vào nhóm
+`"(Chưa gán nhóm)"`.
+
+### 3 sheet "Cảnh báo" MỚI — bố cục mỗi siêu thị 1 cột (bản mới, 19/12/2026)
+
+Theo yêu cầu người dùng — liệt kê CHI TIẾT từng mã hàng (KHÔNG gộp số
+đếm như Recap 1/2), mỗi siêu thị đang trong phạm vi xem là 1 (vài) CỘT
+RIÊNG — bố cục giống báo cáo "Top 200 Sale" — để nhìn ngay 1 mã hàng
+đang vướng ở ĐÚNG siêu thị nào.
+
+- **"Cảnh báo trạng thái mã hàng"** — liệt kê mã hàng có "Khác trạng
+  thái Hoạt động" (xem mục 1) — **1 DÒNG/MÃ HÀNG** (KHÔNG lặp theo siêu
+  thị, vì Trạng thái mã hàng CHUNG TOÀN CHUỖI — 1 cột riêng). Mỗi cột
+  siêu thị chỉ đánh dấu **"Có"/"—"** = mã đó CÓ dữ liệu tồn kho (dù
+  0/âm) tại ĐÚNG siêu thị đó hay không (= "có đang bán tại siêu thị
+  này"), KHÔNG lặp lại Trạng thái. Cột "Ghi chú" phân biệt "Cần khai mã
+  mới trước" (chưa có trong SKU_DEF) / "Cần mở lại trạng thái để nhập
+  thêm" (có trong SKU_DEF nhưng khoá). Tô XANH LÁ cả dòng.
+- **"Cảnh báo tồn kho"** — liệt kê mã hàng có "Dưới Tồn min" ở ÍT NHẤT 1
+  siêu thị (xem mục 1) — 1 dòng/mã hàng, mỗi siêu thị 2 cột "Tồn
+  min"/"Tồn hiện tại" riêng (siêu thị KHÔNG liên quan tới dòng cảnh báo
+  đó để trống). Tô CAM cả dòng (mirror cơ chế `__rowFillColor` đã dùng
+  cho sheet "ASM" — KHÔNG có cơ chế tô riêng từng Ô trong hệ thống hiện
+  tại, nên tô CẢ DÒNG thay vì chỉ đúng ô "Tồn hiện tại" dưới ngưỡng).
+- **"Cảnh báo cả 2"** — liệt kê mã hàng vừa "Dưới Tồn min" VỪA "Khác
+  trạng thái Hoạt động" TẠI CÙNG 1 siêu thị (đúng điều kiện tô ĐỎ ở sheet
+  "ASM") — 1 dòng/mã hàng, có cả cột Trạng thái (chung) LẪN cặp Tồn
+  min/Tồn hiện tại theo từng siêu thị. Tô ĐỎ cả dòng.
+
+Cả 3 sheet đều là báo cáo PHẲNG (không có dòng Tổng/nhóm) nên PHẢI áp
+dụng quy tắc 200 dòng trên web (`REPORT_WEB_DISPLAY_CAP`, xem
+`lib/reportCellFormat.js`) — xuất Excel/PDF vẫn đầy đủ.
+
 ### Loại trừ Kho
 
 Theo đúng quy tắc CLAUDE.md "Mọi báo cáo (TRỪ Báo cáo tổng hợp doanh thu
@@ -93,15 +176,26 @@ NHẬP** ở etl-admin (từ chối cả file, không ghi gì) — xem
 
 ## 2. Nguồn dữ liệu
 
-KHÔNG tạo VIEW/domain mới — dùng lại NGUYÊN domain đã có:
+KHÔNG tạo VIEW mới — dùng lại NGUYÊN domain đã có:
 - `tonkho_chitiet_sku` (tồn kho + tên/ngành hàng/NCC theo từng siêu thị)
-  — xem `bc-ton-kho-chi-tiet.md`.
+  — xem `bc-ton-kho-chi-tiet.md` — dùng cho CẢ sheet "ASM" (chỉ quét đúng
+  mã đã quy hoạch) LẪN "Mã hiện có" của Recap 2 (quét TOÀN BỘ mã hàng,
+  KHÔNG giới hạn theo quy hoạch — xem `loadMaHienCoByStore()`).
 - `pmh_full_barcode` (trạng thái mã hàng + tên/NCC dự phòng toàn chuỗi)
   — xem `bc-pmh-full-barcode.md`.
+- `doanhthu_sku_nganhhang` (bản mới, dùng cho "DS toàn ngành" ở Recap 2)
+  — xem `bc-doanh-thu-sku-nganhhang.md` — CÓ cả job Live lẫn job Lịch sử
+  chồng lấn, BẮT BUỘC khử trùng (EntityCode,EventDate) giữ `SyncedAt`
+  mới nhất trước khi `SUM(DoanhThu)` (xem `loadDoanhThuToanNganh()`).
 - "Ánh xạ Điểm - STK_ID" (`etl.DiemStkMapping`) — tra Tên siêu thị + loại
-  trừ Kho.
+  trừ Kho + STK_ID của từng siêu thị.
 
-Bảng MỚI duy nhất — `etl.AsmTonMinTargets` (xem `etl-db/schema.sql`):
+**LƯU Ý**: domain `tonkho_sku` (khác hẳn `tonkho_chitiet_sku`) **KHÔNG
+dùng được** cho "Mã hiện có" — domain đó THIẾU hẳn dimension
+`MaNganhHang` nên không nhóm được theo ngành hàng.
+
+Bảng `etl.AsmTonMinTargets` (xem `etl-db/schema.sql`) — **2 cột MỚI**
+`DS2026DuKien`/`LaMaCore` (19/12/2026, cho Recap 2):
 
 ```sql
 CREATE TABLE etl.AsmTonMinTargets (
@@ -110,9 +204,26 @@ CREATE TABLE etl.AsmTonMinTargets (
     MaHang         NVARCHAR(50)  NOT NULL,
     TenChungTPTS   NVARCHAR(300) NULL,
     TonMin         DECIMAL(18,4) NOT NULL,
+    DS2026DuKien   DECIMAL(18,4) NULL,       -- MỚI
+    LaMaCore       BIT           NOT NULL DEFAULT 0, -- MỚI
     ImportedAt     DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
     ImportedBy     NVARCHAR(50)  NULL,
     CONSTRAINT UX_AsmTonMinTargets_MaDiem_MaHang UNIQUE (MaDiem, MaHang)
+);
+```
+
+Bảng MỚI `etl.AsmNganhHangNhom` (19/12/2026, cho Recap 2) — xem
+`etl-db/schema.sql`:
+
+```sql
+CREATE TABLE etl.AsmNganhHangNhom (
+    Id           INT           IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    MaDiem       NVARCHAR(50)  NOT NULL,
+    MaNganhHang  NVARCHAR(50)  NOT NULL,
+    NhomLon      NVARCHAR(100) NOT NULL,
+    ImportedAt   DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+    ImportedBy   NVARCHAR(50)  NULL,
+    CONSTRAINT UX_AsmNganhHangNhom_MaDiem_MaNganhHang UNIQUE (MaDiem, MaNganhHang)
 );
 ```
 
@@ -120,14 +231,14 @@ CREATE TABLE etl.AsmTonMinTargets (
 
 | # | Việc | Ai làm |
 |---|---|---|
-| 1 | Chạy `etl-db/schema.sql` (tạo bảng mới `etl.AsmTonMinTargets`, CSDL `HCRC_ETL`) | IT/DBA |
+| 1 | Chạy `etl-db/schema.sql` (tạo/CẬP NHẬT `etl.AsmTonMinTargets` + bảng mới `etl.AsmNganhHangNhom`, CSDL `HCRC_ETL`) | IT/DBA |
 | 2 | Chạy `etl-db/grants.sql` (GRANT SELECT cho `etl_diem_stk_reader`, CSDL `HCRC_ETL`) | IT/DBA |
 | 3 | Chạy `rp-db/schema.sql` (thêm `'asm'` vào whitelist `CK_ReportCatalog_SourceType`, CSDL `HCRC_RP`) | IT/DBA |
-| 4 | `git pull` + restart `hcrc-etl` (route admin mới) + restart `hcrc-rp-server` (báo cáo mới) | IT/Dev |
-| 5 | Chạy script tạo báo cáo | IT/Dev |
-| 6 | Admin khai/upload Tồn min ASM | Admin etl-admin |
+| 4 | `git pull` + restart `hcrc-etl` (route admin mới) + restart `hcrc-rp-server` (báo cáo mới) + build lại `etl-admin` | IT/Dev |
+| 5 | Chạy lại script tạo báo cáo (thêm filter MỚI "Khoảng ngày tính DS toàn ngành") | IT/Dev |
+| 6 | Admin khai/upload Tồn min ASM (2 sheet) | Admin etl-admin |
 | 7 | Gán quyền xem báo cáo + quyền sửa menu "Tồn min ASM" | Admin rp-user/etl-admin |
-| 8 | Kiểm tra báo cáo có số liệu | IT/Dev |
+| 8 | Kiểm tra báo cáo có số liệu (cả Recap 2 + 3 sheet cảnh báo mới) | IT/Dev |
 
 Thiếu bước 1-2 → etl-admin báo lỗi "SELECT permission denied"/"Invalid
 object name" khi mở trang "Tồn min ASM". **Thiếu bước 3 → chạy script
@@ -135,7 +246,10 @@ Bước 5 báo lỗi "The INSERT statement conflicted with the CHECK
 constraint 'CK_ReportCatalog_SourceType'"** (`app.ReportCatalog` CHỈ
 nhận các giá trị `SourceType` đã khai sẵn trong whitelist này — `'asm'`
 là giá trị MỚI, PHẢI chạy `rp-db/schema.sql` TRƯỚC). Thiếu bước 6 → báo
-cáo "ASM" luôn hiện RỖNG (không phải lỗi, chỉ là chưa khai gì).
+cáo "ASM" luôn hiện RỖNG (không phải lỗi, chỉ là chưa khai gì). **Thiếu
+bước 5 (quên chạy lại script sau khi thêm filter mới)** → bộ lọc "Khoảng
+ngày tính DS toàn ngành ở Recap 2" KHÔNG hiện trên web (vẫn chạy mặc
+định cả năm, không phải lỗi nhưng thiếu tuỳ chọn).
 
 ## Bước 5 — Tạo báo cáo
 
@@ -150,21 +264,32 @@ Tạo `ReportId = bc-asm`, `SourceType = 'asm'`. Chạy lại an toàn
 ## Bước 6 — etl-admin: khai Tồn min ASM
 
 Vào **"Tồn min ASM"** (menu `asm-ton-min-targets`, yêu cầu quyền SỬA
-ngay cả để xem — `editOnly`, mirror "Cảnh báo hàng tồn") — 2 cách:
+ngay cả để xem — `editOnly`, mirror "Cảnh báo hàng tồn") — file .xlsx có
+**2 SHEET** (bản mới, 19/12/2026 — mirror cách BRG Weekly Post gộp SKU +
+Trọng số vào 1 file):
 
-1. **Upload Excel** — tải file mẫu (nút "Tải file mẫu"), điền 4 cột
-   `MaDiem` (BẮT BUỘC, Mã điểm 3 số, KHÔNG được là Kho), `MaHang` (BẮT
-   BUỘC), `TenChungTPTS` (TUỲ CHỌN, gõ tay), `TonMin` (BẮT BUỘC, số) →
-   Nhập — REPLACE theo TỪNG Mã điểm CÓ trong file (Mã điểm khác không có
-   trong file giữ nguyên, không bị ảnh hưởng).
-2. **Xoá từng dòng/chọn nhiều xoá** — dùng khi chỉ cần xoá 1-vài dòng,
-   không cần chuẩn bị lại cả file.
+1. Sheet **"Ton min ASM"** — cột `MaDiem` (BẮT BUỘC, Mã điểm 3 số,
+   KHÔNG được là Kho), `MaHang` (BẮT BUỘC), `TenChungTPTS` (TUỲ CHỌN, gõ
+   tay), `TonMin` (BẮT BUỘC, số), `DS2026DuKien` (TUỲ CHỌN, số — cho
+   Recap 2), `LaMaCore` (TUỲ CHỌN, 1/Có/X — cho Recap 2).
+2. Sheet **"Nhom nganh hang"** (TUỲ CHỌN — có thể để trống/không có
+   trong file nếu chưa cần Recap 2) — cột `MaDiem`, `MaNganhHang`,
+   `NhomLon` (gõ tay tuỳ ý, vd "Tươi sống"/"FMCG").
 
-File có dòng MaDiem là Kho → bị từ chối CẢ FILE (400, không ghi gì),
-thông báo rõ (các) Mã điểm nào là Kho.
+Bấm **"Tải file mẫu"** để lấy đúng khung 2 sheet này → điền → **"Nhập
+file Tồn min ASM"** — REPLACE theo TỪNG Mã điểm CÓ trong file, ở CẢ 2
+sheet ĐỘC LẬP nhau (Mã điểm khác không có trong sheet đó giữ nguyên).
+
+File có dòng MaDiem là Kho (ở BẤT KỲ sheet nào) → bị từ chối CẢ FILE
+(400, không ghi gì), thông báo rõ (các) Mã điểm nào là Kho.
 
 Người dùng bị giới hạn phạm vi siêu thị (`storeScope`) chỉ khai/thấy được
-Tồn min của ĐÚNG các siêu thị trong phạm vi được gán.
+dữ liệu của ĐÚNG các siêu thị trong phạm vi được gán (áp dụng cho CẢ 2
+sheet).
+
+Trang etl-admin có thêm khối **"Nhóm ngành hàng — Recap 2"** (chỉ
+xem/xoá, sửa/thêm qua sheet "Nhom nganh hang" ở trên) để kiểm tra lại
+đã gán nhóm đúng chưa.
 
 ## Bước 7 — Gán quyền
 
@@ -179,9 +304,23 @@ Tồn min của ĐÚNG các siêu thị trong phạm vi được gán.
    ĐÃ khai ở bước 5 (kể cả dòng không cảnh báo, không bị ẩn) — đối chiếu
    1 dòng CÓ tồn thấp hơn Tồn min (tô CAM, mã vẫn Hoạt động), 1 dòng mã
    hàng đã biết bị khoá (tô XANH LÁ), và nếu có cả 2 cùng lúc thì tô ĐỎ.
-2. Chuyển sheet "Recap" — xác nhận có đủ 2 khối A (theo Siêu thị) và B
+2. Chuyển sheet "Recap 1" — xác nhận có đủ 2 khối A (theo Siêu thị) và B
    (theo Ngành hàng), mỗi khối có dòng "TỔNG CỘNG..." đậm + các dòng con,
    số đếm Cam/Xanh lá/Đỏ ở dòng tổng = TỔNG các dòng con tương ứng (đối
    chiếu tay 1 nhóm nhỏ).
 3. Xác nhận KHÔNG CÓ Mã điểm nào là Kho xuất hiện trong báo cáo (đã chặn
    từ bước nhập).
+4. Chuyển sheet "Recap 2 - Quy hoạch ngành hàng" — thử CẢ 2 trường hợp:
+   (a) chọn 2-3 siêu thị cụ thể ở bộ lọc "Siêu thị" → xác nhận có đúng
+   số CỘT "Mã hiện có" tương ứng (đúng tên siêu thị), các cột khác GỘP
+   CHUNG; (b) để TRỐNG bộ lọc → xác nhận tự động hiện CỘT cho TẤT CẢ
+   siêu thị đang có quy hoạch. Đối chiếu tay 1 ngành hàng: "Mã quy
+   hoạch" = đúng số dòng đã khai cho ngành hàng đó trong phạm vi đang
+   xem; "DS toàn ngành" đổi đúng theo năm nếu đổi bộ lọc "Khoảng ngày
+   tính DS toàn ngành".
+5. Chuyển lần lượt 3 sheet "Cảnh báo trạng thái mã hàng"/"Cảnh báo tồn
+   kho"/"Cảnh báo cả 2" — xác nhận mỗi mã hàng chỉ hiện ĐÚNG 1 dòng (dù
+   quy hoạch ở nhiều siêu thị), các cột siêu thị không liên quan để
+   trống, màu tô đúng (xanh lá/cam/đỏ theo đúng thứ tự 3 sheet).
+6. Bấm nút "Xuất gộp" (Excel + PDF) — xác nhận file xuất có ĐỦ CẢ 6 sheet
+   (ASM, Recap 1, Recap 2, 3 sheet Cảnh báo).

@@ -37,7 +37,7 @@ const DOMAIN_DOCS = {
   doanhthu_chinhanh: ['báo cáo doanh thu cuối ngày.md', 'bc-doanhthu-mtd-ke-hoach.md', 'bc-doanhthu-nganhhang-mtd.md', 'bc-doanh-thu-tong-hop-hcrc.md', 'bc-brg-weekly-post.md'],
   doanhthu_chinhanh_thanhvien: ['báo cáo doanh thu thành viên.md'],
   doanhthu_nganhhang: ['báo cáo doanh thu-nhập hàng theo ngành hàng.md', 'bc-doanhthu-nganhhang-mtd.md', 'bc-doanh-thu-tong-hop-hcrc.md', 'bc-dio-nganhhang.md', 'bc-doanhthu-mtd-ke-hoach.md'],
-  doanhthu_sku_nganhhang: ['bc-doanh-thu-sku-nganhhang.md', 'bc-phu-hang-core.md', 'bc-doanhthu-mtd-ke-hoach.md', 'bc-push-sale.md', 'bc-brg-weekly-post.md', 'bc-forecast-post.md', 'bc-top-200-sale.md'],
+  doanhthu_sku_nganhhang: ['bc-doanh-thu-sku-nganhhang.md', 'bc-phu-hang-core.md', 'bc-doanhthu-mtd-ke-hoach.md', 'bc-push-sale.md', 'bc-brg-weekly-post.md', 'bc-forecast-post.md', 'bc-top-200-sale.md', 'bc-asm.md'],
   doanhthu_the_chinhanh: ['bc-khach-hang-theo-tuan.md', 'bc-kinh-doanh-theo-tuan.md'],
   doanhthu_tonghop_hcrc: ['bc-doanh-thu-tong-hop-hcrc.md'],
   don_dat_hang: ['bc-don-dat-hang.md', 'bc-ke-hoach-nhap-hang.md', 'bc-check-lech-thue-rvorder.md', 'bc-core-ton-kho-0.md', 'bc-ton-kho-0.md', 'bc-pmh-full-barcode.md'],

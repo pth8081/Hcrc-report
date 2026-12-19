@@ -14,7 +14,8 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
-  parseAsmTonMinTargetsFile, replaceAsmTonMinTargets, distinctMaDiems, rejectKhoMaDiems,
+  parseAsmTonMinTargetsFile, replaceAsmTonMinTargets, replaceAsmNganhHangNhom,
+  distinctMaDiems, distinctMaDiemsFromNhom, rejectKhoMaDiems,
   buildAsmTonMinTargetsTemplate, buildAsmTonMinTargetsExport
 } = require('../../lib/asmTonMinTargetsImport');
 const { logAction } = require('../../lib/auditLog');
@@ -46,15 +47,52 @@ router.get('/', requireMenuEdit('asm-ton-min-targets'), async (req, res, next) =
   try {
     const pool = await getPool('ADMIN');
     const result = await pool.request().query(`
-      SELECT Id, MaDiem, MaHang, TenChungTPTS, TonMin, ImportedAt, ImportedBy
+      SELECT Id, MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCore, ImportedAt, ImportedBy
       FROM etl.AsmTonMinTargets
       ORDER BY MaDiem, MaHang
     `);
     const rows = result.recordset.map(r => ({
       id: r.Id, maDiem: r.MaDiem, maHang: r.MaHang, tenChungTPTS: r.TenChungTPTS,
-      tonMin: r.TonMin, importedAt: r.ImportedAt, importedBy: r.ImportedBy
+      tonMin: r.TonMin, ds2026DuKien: r.DS2026DuKien, laMaCore: !!r.LaMaCore,
+      importedAt: r.ImportedAt, importedBy: r.ImportedBy
     }));
     res.json(filterByScope(rows, req.adminContext.storeScope, r => r.maDiem));
+  } catch (err) { next(err); }
+});
+
+// GET /nhom-nganh-hang — danh sách "Nhóm ngành hàng" (sheet "Recap 2" mới,
+// 19/12/2026) — CHỈ XEM/XOÁ qua trang admin, sửa/thêm mới qua upload file
+// (đúng tinh thần route chính ở trên, KHÔNG làm form nhập tay riêng).
+router.get('/nhom-nganh-hang', requireMenuEdit('asm-ton-min-targets'), async (req, res, next) => {
+  try {
+    const pool = await getPool('ADMIN');
+    const result = await pool.request().query(`
+      SELECT Id, MaDiem, MaNganhHang, NhomLon, ImportedAt, ImportedBy
+      FROM etl.AsmNganhHangNhom
+      ORDER BY MaDiem, MaNganhHang
+    `);
+    const rows = result.recordset.map(r => ({
+      id: r.Id, maDiem: r.MaDiem, maNganhHang: r.MaNganhHang, nhomLon: r.NhomLon,
+      importedAt: r.ImportedAt, importedBy: r.ImportedBy
+    }));
+    res.json(filterByScope(rows, req.adminContext.storeScope, r => r.maDiem));
+  } catch (err) { next(err); }
+});
+
+router.delete('/nhom-nganh-hang/:id', requireMenuEdit('asm-ton-min-targets'), async (req, res, next) => {
+  try {
+    const pool = await getPool('ADMIN');
+    const { storeScope } = req.adminContext;
+
+    const existing = await pool.request().input('id', sql.Int, req.params.id)
+      .query('SELECT MaNganhHang, MaDiem FROM etl.AsmNganhHangNhom WHERE Id = @id');
+    if (!existing.recordset.length) return res.status(404).json({ error: 'Không tìm thấy Nhóm ngành hàng' });
+    const { MaNganhHang, MaDiem } = existing.recordset[0];
+    if (storeScope && !storeScope.includes(MaDiem)) return res.status(404).json({ error: 'Không tìm thấy Nhóm ngành hàng' });
+
+    await pool.request().input('id', sql.Int, req.params.id).query('DELETE FROM etl.AsmNganhHangNhom WHERE Id = @id');
+    await logAction(req, { module: 'Tồn min ASM', actionType: 'XOA_NHOM_NGANH_HANG_ASM', targetObject: `${MaNganhHang}/${MaDiem}`, description: `Xoá Nhóm ngành hàng ASM "${MaNganhHang}" tại siêu thị "${MaDiem}"` });
+    res.json({ ok: true });
   } catch (err) { next(err); }
 });
 
@@ -86,11 +124,21 @@ router.get('/export', requireMenuEdit('asm-ton-min-targets'), async (req, res, n
   try {
     const pool = await getPool('ADMIN');
     const result = await pool.request().query(`
-      SELECT MaDiem, MaHang, TenChungTPTS, TonMin FROM etl.AsmTonMinTargets ORDER BY MaDiem, MaHang
+      SELECT MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCore FROM etl.AsmTonMinTargets ORDER BY MaDiem, MaHang
     `);
-    const rows = result.recordset.map(r => ({ maDiem: r.MaDiem, maHang: r.MaHang, tenChungTPTS: r.TenChungTPTS, tonMin: r.TonMin }));
+    const rows = result.recordset.map(r => ({
+      maDiem: r.MaDiem, maHang: r.MaHang, tenChungTPTS: r.TenChungTPTS, tonMin: r.TonMin,
+      ds2026DuKien: r.DS2026DuKien, laMaCore: !!r.LaMaCore
+    }));
     const scoped = filterByScope(rows, req.adminContext.storeScope, r => r.maDiem);
-    const buffer = await buildAsmTonMinTargetsExport(scoped);
+
+    const nhomResult = await pool.request().query(`
+      SELECT MaDiem, MaNganhHang, NhomLon FROM etl.AsmNganhHangNhom ORDER BY MaDiem, MaNganhHang
+    `);
+    const nhomRows = nhomResult.recordset.map(r => ({ maDiem: r.MaDiem, maNganhHang: r.MaNganhHang, nhomLon: r.NhomLon }));
+    const nhomScoped = filterByScope(nhomRows, req.adminContext.storeScope, r => r.maDiem);
+
+    const buffer = await buildAsmTonMinTargetsExport(scoped, nhomScoped);
     sendXlsx(res, buffer, 'ton-min-asm.xlsx');
   } catch (err) { next(err); }
 });
@@ -108,14 +156,17 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors } = parsed;
+    const { rows, rowErrors, nhomRows, nhomRowErrors } = parsed;
     const pool = await getPool('ADMIN');
 
     // Chặn Kho NGAY LÚC NHẬP (theo quy tắc CLAUDE.md "LOẠI TRỪ Kho" — ASM
     // không nằm trong ngoại lệ "Báo cáo tổng hợp doanh thu siêu thị") —
     // TỪ CHỐI CẢ FILE (không ghi gì), rõ ràng hơn lọc âm thầm lúc chạy báo
     // cáo (admin dễ hiểu nhầm "đã khai mà sao không thấy trong báo cáo").
-    const khoMaDiems = await rejectKhoMaDiems(pool, distinctMaDiems(rows));
+    // Kiểm tra CẢ 2 sheet (Ton min ASM + Nhom nganh hang, bản mới
+    // 19/12/2026) — mỗi sheet đều khoá theo MaDiem riêng.
+    const allMaDiems = [...new Set([...distinctMaDiems(rows), ...distinctMaDiemsFromNhom(nhomRows)])];
+    const khoMaDiems = await rejectKhoMaDiems(pool, allMaDiems);
     if (khoMaDiems.length) {
       return res.status(400).json({
         error: `File có dòng thuộc Kho (không phải Mart/Minimart), ASM KHÔNG áp dụng cho Kho: ${khoMaDiems.join(', ')} — xoá các dòng này khỏi file rồi nhập lại`
@@ -123,11 +174,12 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     }
 
     // Người bị giới hạn phạm vi siêu thị (bản 8.69) — TỪ CHỐI HẲN (không ghi
-    // gì) nếu file có dòng thuộc siêu thị NGOÀI phạm vi của mình.
+    // gì) nếu file có dòng thuộc siêu thị NGOÀI phạm vi của mình (CẢ 2
+    // sheet).
     const { storeScope } = req.adminContext;
     if (storeScope) {
       const scopeSet = new Set(storeScope);
-      const outsideScope = distinctMaDiems(rows).filter(maDiem => !scopeSet.has(maDiem));
+      const outsideScope = allMaDiems.filter(maDiem => !scopeSet.has(maDiem));
       if (outsideScope.length) {
         return res.status(400).json({
           error: `File có dòng thuộc siêu thị ngoài phạm vi được giao của bạn: ${outsideScope.join(', ')} — chỉ được nhập đúng siêu thị mình quản lý`
@@ -136,8 +188,9 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     }
 
     const count = await replaceAsmTonMinTargets(pool, rows, req.admin.username);
-    await logAction(req, { module: 'Tồn min ASM', actionType: 'NHAP_TON_MIN_ASM', targetObject: 'AsmTonMinTargets', description: `Nhập file Tồn min ASM (thay ĐÚNG các siêu thị có trong file: ${distinctMaDiems(rows).join(', ') || '(không có dòng nào)'}): ${count} dòng` });
-    res.json({ count, rowErrors });
+    const nhomCount = await replaceAsmNganhHangNhom(pool, nhomRows, req.admin.username);
+    await logAction(req, { module: 'Tồn min ASM', actionType: 'NHAP_TON_MIN_ASM', targetObject: 'AsmTonMinTargets', description: `Nhập file Tồn min ASM (thay ĐÚNG các siêu thị có trong file: ${allMaDiems.join(', ') || '(không có dòng nào)'}): ${count} dòng Tồn min, ${nhomCount} dòng Nhóm ngành hàng` });
+    res.json({ count, rowErrors, nhomCount, nhomRowErrors });
   } catch (err) { next(err); }
 });
 

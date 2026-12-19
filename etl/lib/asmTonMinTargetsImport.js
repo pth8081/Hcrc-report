@@ -15,6 +15,16 @@ const { guardZipBombSize } = require('./fileSignature');
 const MAX_IMPORT_ROWS = 20000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 const SHEET_NAME = 'Ton min ASM';
+const SHEET_NAME_NHOM = 'Nhom nganh hang';
+
+// parseBool() — đọc cờ "LaMaCore" (bản mới, 19/12/2026, sheet "Recap 2") —
+// CHẤP NHẬN nhiều cách gõ tay thường gặp (1/x/X/có/Có/true), rỗng/0/false
+// = không phải Core. KHÔNG phân biệt hoa/thường, tự trim khoảng trắng.
+function parseBool(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return false;
+  return ['1', 'x', 'có', 'co', 'true', 'yes', 'y'].includes(s);
+}
 
 function parseSheet(sheet) {
   const headers = [];
@@ -25,7 +35,7 @@ function parseSheet(sheet) {
     if (!headers.includes(required)) throw new Error(`File thiếu cột bắt buộc "${required}"`);
   }
   const col = {};
-  for (const name of ['MaDiem', 'MaHang', 'TenChungTPTS', 'TonMin']) {
+  for (const name of ['MaDiem', 'MaHang', 'TenChungTPTS', 'TonMin', 'DS2026DuKien', 'LaMaCore']) {
     col[name] = headers.indexOf(name);
   }
 
@@ -41,23 +51,78 @@ function parseSheet(sheet) {
     const maHang = str(cell(col.MaHang));
     const tenChungTPTS = str(cell(col.TenChungTPTS));
     const tonMinRaw = cell(col.TonMin);
+    const ds2026Raw = col.DS2026DuKien === -1 ? null : cell(col.DS2026DuKien);
+    const laMaCoreRaw = col.LaMaCore === -1 ? null : cell(col.LaMaCore);
     if (!maDiem && !maHang && !tenChungTPTS && (tonMinRaw === null || tonMinRaw === undefined || tonMinRaw === '')) return; // dòng trống bỏ qua
 
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaDiem`); return; }
     if (!maHang) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaHang`); return; }
     const tonMin = Number(tonMinRaw);
     if (!Number.isFinite(tonMin)) { rowErrors.push(`Dòng ${rowNumber}: TonMin "${tonMinRaw}" không phải số hợp lệ`); return; }
+    // DS2026DuKien — TUỲ CHỌN (bản mới, 19/12/2026) — để trống = mã đó
+    // KHÔNG tính vào các cột doanh số/Pareto 80% của Recap 2, KHÔNG báo
+    // lỗi. Có điền thì PHẢI là số hợp lệ (báo lỗi rõ nếu gõ nhầm chữ).
+    let ds2026DuKien = null;
+    if (ds2026Raw !== null && ds2026Raw !== undefined && ds2026Raw !== '') {
+      const n = Number(ds2026Raw);
+      if (!Number.isFinite(n)) { rowErrors.push(`Dòng ${rowNumber}: DS2026DuKien "${ds2026Raw}" không phải số hợp lệ`); return; }
+      ds2026DuKien = n;
+    }
+    const laMaCore = parseBool(laMaCoreRaw);
     const key = `${maDiem}\u0000${maHang}`;
     if (seen.has(key)) { rowErrors.push(`Dòng ${rowNumber}: cặp (MaDiem, MaHang) "${maDiem}"/"${maHang}" đã xuất hiện ở dòng khác trong file`); return; }
     seen.add(key);
 
-    rows.push({ maDiem, maHang, tenChungTPTS: tenChungTPTS || null, tonMin });
+    rows.push({ maDiem, maHang, tenChungTPTS: tenChungTPTS || null, tonMin, ds2026DuKien, laMaCore });
   });
 
   return { rows, rowErrors };
 }
 
-// { rows: [...], rowErrors: string[] }
+// parseNhomSheet() — sheet MỚI "Nhom nganh hang" (bản mới, 19/12/2026,
+// "Recap 2") — TUỲ CHỌN (sheet không tồn tại trong file = KHÔNG đổi gì ở
+// etl.AsmNganhHangNhom, không báo lỗi — admin có thể nhập "Ton min ASM"
+// trước, bổ sung nhóm ngành hàng sau).
+function parseNhomSheet(sheet) {
+  const headers = [];
+  sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => {
+    headers[colNumber] = String(cell.value ?? '').trim();
+  });
+  for (const required of ['MaDiem', 'MaNganhHang', 'NhomLon']) {
+    if (!headers.includes(required)) throw new Error(`Sheet "${SHEET_NAME_NHOM}" thiếu cột bắt buộc "${required}"`);
+  }
+  const col = {};
+  for (const name of ['MaDiem', 'MaNganhHang', 'NhomLon']) col[name] = headers.indexOf(name);
+
+  const rows = [];
+  const rowErrors = [];
+  const seen = new Set();
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    const cell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
+    const str = (v) => (v != null ? String(v).trim() : '');
+
+    const maDiem = str(cell(col.MaDiem));
+    const maNganhHang = str(cell(col.MaNganhHang));
+    const nhomLon = str(cell(col.NhomLon));
+    if (!maDiem && !maNganhHang && !nhomLon) return; // dòng trống bỏ qua
+
+    if (!maDiem) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: thiếu MaDiem`); return; }
+    if (!maNganhHang) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: thiếu MaNganhHang`); return; }
+    if (!nhomLon) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: thiếu NhomLon`); return; }
+    const key = `${maDiem}\u0000${maNganhHang}`;
+    if (seen.has(key)) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: cặp (MaDiem, MaNganhHang) "${maDiem}"/"${maNganhHang}" đã xuất hiện ở dòng khác trong sheet`); return; }
+    seen.add(key);
+
+    rows.push({ maDiem, maNganhHang, nhomLon });
+  });
+
+  return { rows, rowErrors };
+}
+
+// { rows: [...], rowErrors: string[], nhomRows: [...], nhomRowErrors: string[] }
+// nhomRows/nhomRowErrors RỖNG nếu file không có sheet "Nhom nganh hang"
+// (TUỲ CHỌN — xem parseNhomSheet()).
 async function parseAsmTonMinTargetsFile(buffer) {
   guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
   const workbook = new ExcelJS.Workbook();
@@ -67,11 +132,29 @@ async function parseAsmTonMinTargetsFile(buffer) {
   if (sheet.rowCount > MAX_IMPORT_ROWS) {
     throw new Error(`File có ${sheet.rowCount} dòng, vượt giới hạn ${MAX_IMPORT_ROWS} dòng/lượt nhập — chia nhỏ file rồi nhập nhiều lượt`);
   }
-  return parseSheet(sheet);
+  const { rows, rowErrors } = parseSheet(sheet);
+
+  const nhomSheet = workbook.getWorksheet(SHEET_NAME_NHOM);
+  let nhomRows = [];
+  let nhomRowErrors = [];
+  if (nhomSheet) {
+    if (nhomSheet.rowCount > MAX_IMPORT_ROWS) {
+      throw new Error(`Sheet "${SHEET_NAME_NHOM}" có ${nhomSheet.rowCount} dòng, vượt giới hạn ${MAX_IMPORT_ROWS} dòng/lượt nhập`);
+    }
+    ({ rows: nhomRows, rowErrors: nhomRowErrors } = parseNhomSheet(nhomSheet));
+  }
+
+  return { rows, rowErrors, nhomRows, nhomRowErrors };
 }
 
 function distinctMaDiems(rows) {
   return [...new Set(rows.map(r => r.maDiem))];
+}
+
+// distinctMaDiemsFromNhom() — dùng RIÊNG cho nhomRows (field khác tên,
+// `maDiem` giống nhau nhưng tách hàm cho rõ ý, mirror distinctMaDiems()).
+function distinctMaDiemsFromNhom(nhomRows) {
+  return [...new Set(nhomRows.map(r => r.maDiem))];
 }
 
 // rejectKhoMaDiems(pool, maDiems) — đối chiếu (các) MaDiem có trong file với
@@ -122,9 +205,9 @@ async function replaceAsmTonMinTargets(pool, rows, importedBy) {
       for (let i = 0; i < chunkRows.length; i += INSERT_BATCH_SIZE) {
         const chunk = chunkRows.slice(i, i + INSERT_BATCH_SIZE);
         if (!chunk.length) continue;
-        const values = chunk.map(r => `(${sqlNStr(r.maDiem)}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.tenChungTPTS)}, ${Number(r.tonMin)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+        const values = chunk.map(r => `(${sqlNStr(r.maDiem)}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.tenChungTPTS)}, ${Number(r.tonMin)}, ${r.ds2026DuKien === null || r.ds2026DuKien === undefined ? 'NULL' : Number(r.ds2026DuKien)}, ${r.laMaCore ? 1 : 0}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
         await new sql.Request(tx).query(`
-          INSERT INTO etl.AsmTonMinTargets (MaDiem, MaHang, TenChungTPTS, TonMin, ImportedBy)
+          INSERT INTO etl.AsmTonMinTargets (MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCore, ImportedBy)
           VALUES ${values};
         `);
       }
@@ -137,26 +220,80 @@ async function replaceAsmTonMinTargets(pool, rows, importedBy) {
   }
 }
 
-// ---- File mẫu + xuất dữ liệu hiện có.
-async function buildWorkbook(dataRows) {
+// replaceAsmNganhHangNhom() — REPLACE THEO TỪNG MaDiem có trong `nhomRows`
+// (ĐỘC LẬP với replaceAsmTonMinTargets() — 2 bảng khác nhau, 2 transaction
+// riêng, lỗi 1 bên không rollback bên kia vì route gọi tuần tự, không bọc
+// chung 1 transaction). KHÔNG XOÁ gì nếu nhomRows RỖNG (sheet "Nhom nganh
+// hang" không có trong file — xem parseAsmTonMinTargetsFile()).
+async function replaceAsmNganhHangNhom(pool, nhomRows, importedBy) {
+  if (!nhomRows.length) return 0;
+  const rowsByMaDiem = new Map();
+  for (const r of nhomRows) {
+    if (!rowsByMaDiem.has(r.maDiem)) rowsByMaDiem.set(r.maDiem, []);
+    rowsByMaDiem.get(r.maDiem).push(r);
+  }
+
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
+  try {
+    for (const [maDiem, chunkRows] of rowsByMaDiem) {
+      await new sql.Request(tx).input('maDiem', sql.NVarChar(50), maDiem)
+        .query('DELETE FROM etl.AsmNganhHangNhom WHERE MaDiem = @maDiem');
+      for (let i = 0; i < chunkRows.length; i += INSERT_BATCH_SIZE) {
+        const chunk = chunkRows.slice(i, i + INSERT_BATCH_SIZE);
+        if (!chunk.length) continue;
+        const values = chunk.map(r => `(${sqlNStr(r.maDiem)}, ${sqlNStr(r.maNganhHang)}, ${sqlNStr(r.nhomLon)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+        await new sql.Request(tx).query(`
+          INSERT INTO etl.AsmNganhHangNhom (MaDiem, MaNganhHang, NhomLon, ImportedBy)
+          VALUES ${values};
+        `);
+      }
+    }
+    await tx.commit();
+    return nhomRows.length;
+  } catch (err) {
+    await tx.rollback().catch(() => {});
+    throw err;
+  }
+}
+
+// ---- File mẫu + xuất dữ liệu hiện có — 2 SHEET (bản mới, 19/12/2026):
+// "Ton min ASM" (6 cột — 2 cột MỚI DS2026DuKien/LaMaCore) + "Nhom nganh
+// hang" (MỚI HOÀN TOÀN). Mirror đúng tinh thần "1 file nhiều sheet, 1 nút
+// nhập/xuất" đã làm cho BRG Weekly Post (SKU + Trọng số siêu thị).
+async function buildWorkbook(dataRows, nhomRows = []) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(SHEET_NAME);
-  const headerRow = sheet.addRow(['MaDiem', 'MaHang', 'TenChungTPTS', 'TonMin']);
+  const headerRow = sheet.addRow(['MaDiem', 'MaHang', 'TenChungTPTS', 'TonMin', 'DS2026DuKien', 'LaMaCore']);
   headerRow.font = { bold: true };
   for (const row of dataRows) sheet.addRow(row);
   sheet.columns.forEach((col) => { col.width = 22; });
+
+  const nhomSheet = workbook.addWorksheet(SHEET_NAME_NHOM);
+  const nhomHeaderRow = nhomSheet.addRow(['MaDiem', 'MaNganhHang', 'NhomLon']);
+  nhomHeaderRow.font = { bold: true };
+  for (const row of nhomRows) nhomSheet.addRow(row);
+  nhomSheet.columns.forEach((col) => { col.width = 22; });
+
   return workbook.xlsx.writeBuffer();
 }
 
 function buildAsmTonMinTargetsTemplate() {
-  return buildWorkbook([['001', 'SKU0001', 'Tên chung TPTS ví dụ - XOÁ dòng này trước khi nhập', 10]]);
+  return buildWorkbook(
+    [['001', 'SKU0001', 'Tên chung TPTS ví dụ - XOÁ dòng này trước khi nhập', 10, 2800000, 1]],
+    [['001', '1001', 'Tươi sống - XOÁ dòng này trước khi nhập']]
+  );
 }
 
-function buildAsmTonMinTargetsExport(rows) {
-  return buildWorkbook(rows.map(r => [r.maDiem, r.maHang, r.tenChungTPTS || '', r.tonMin]));
+function buildAsmTonMinTargetsExport(rows, nhomRows = []) {
+  return buildWorkbook(
+    rows.map(r => [r.maDiem, r.maHang, r.tenChungTPTS || '', r.tonMin, r.ds2026DuKien, r.laMaCore ? 1 : 0]),
+    nhomRows.map(r => [r.maDiem, r.maNganhHang, r.nhomLon])
+  );
 }
 
 module.exports = {
-  parseAsmTonMinTargetsFile, replaceAsmTonMinTargets, distinctMaDiems, rejectKhoMaDiems,
+  parseAsmTonMinTargetsFile, replaceAsmTonMinTargets, replaceAsmNganhHangNhom,
+  distinctMaDiems, distinctMaDiemsFromNhom, rejectKhoMaDiems,
   buildAsmTonMinTargetsTemplate, buildAsmTonMinTargetsExport
 };

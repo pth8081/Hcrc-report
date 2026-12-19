@@ -28,6 +28,14 @@ const FILTERS = [
   {
     field: 'sheet', type: 'select', label: 'Chọn sheet', default: ASM_DEFAULT_SHEET,
     options: ASM_SHEET_OPTIONS.map(s => ({ value: s.value, label: s.label }))
+  },
+  // dsNganhHangRange (bản mới, 19/12/2026, CHỈ dùng cho sheet "Recap 2") —
+  // TUỲ CHỌN, để trống = CẢ NĂM hiện tại (xem
+  // lib/asmRunner.js:resolveDsNganhHangRange()) — cho phép xem lại DS
+  // toàn ngành của NĂM QUÁ KHỨ hoặc 1 khoảng ngày khác khi cần.
+  {
+    field: 'dsNganhHangRange', type: 'dateRange',
+    label: 'Khoảng ngày tính "DS toàn ngành" ở Recap 2 (để trống = cả năm hiện tại)'
   }
 ];
 

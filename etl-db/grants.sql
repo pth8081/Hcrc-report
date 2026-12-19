@@ -112,4 +112,8 @@ GRANT SELECT ON etl.TruyXuatHangHoaTargets TO etl_diem_stk_reader;
 -- trên — KHÔNG để sót GRANT rồi phải tự phát hiện qua lỗi "SELECT
 -- permission denied" trên production).
 GRANT SELECT ON etl.AsmTonMinTargets TO etl_diem_stk_reader;
+-- AsmNganhHangNhom (19/12/2026, sheet "Recap 2" của báo cáo ASM) — GRANT
+-- NGAY từ lúc tạo bảng, đúng bài học đã rút ra ở TruyXuatHangHoaTargets/
+-- AsmTonMinTargets phía trên.
+GRANT SELECT ON etl.AsmNganhHangNhom TO etl_diem_stk_reader;
 GO
