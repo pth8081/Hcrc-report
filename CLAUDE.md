@@ -706,8 +706,11 @@ của kênh bán lẻ, trong khi người xem báo cáo hiểu đó là số c�
 **Theo yêu cầu người dùng (19/12/2026, sau khi phát hiện báo cáo "ASM"
 thiếu nút này trên production) — nguyên văn: "những cái báo cáo là
 nhiều sheet đấy thì phải có phần xuất file nhiều sheet... ghi nhớ và
-noted nhé." Áp dụng cho TOÀN BỘ báo cáo nhiều sheet đã có VÀ MỌI báo cáo
-nhiều sheet làm thêm SAU NÀY.**
+noted nhé." NHẮC LẠI, SIẾT RÕ hơn ngay sau đó: "tất cả những cái báo
+cáo nó có nhiều sheet BẮT BUỘC phải có cái phần xuất ra nhiều sheet
+nhé, CẢ PDF VÀ FILE EXCEL nhé." Áp dụng cho TOÀN BỘ báo cáo nhiều sheet
+đã có VÀ MỌI báo cáo nhiều sheet làm thêm SAU NÀY — KHÔNG CÒN là tuỳ
+chọn (xem đính chính ngay dưới, mục 2).
 
 **Lỗi ĐÃ LẶP LẠI 4 LẦN** (Forecast Post bản 12.73, Top 200 Sale
 15/12/2026, Truy xuất hàng hoá 18/12/2026, ASM 19/12/2026) — CÙNG 1
@@ -720,11 +723,21 @@ NHAU, và lần nào cũng chỉ khai 1 trong 2 rồi quên nơi còn lại:
    của ĐÚNG SourceType đó rồi gộp thành 1 file.
 2. **Frontend** — `rp-user/src/modules/reports/ReportsPage.jsx:
    MULTI_SHEET_EXPORT_REPORT_IDS` (mảng `ReportId`) — QUYẾT ĐỊNH nút
-   "Xuất Excel/PDF gộp tất cả sheet" có HIỆN RA trên giao diện hay
-   không. KHÔNG tự động suy ra từ SourceType — phải khai tường minh
-   ĐÚNG `ReportId` ở đây (đúng chủ ý ban đầu: không phải báo cáo nhiều
-   sheet nào cũng BẮT BUỘC gộp, xem lịch sử "PMH" đã tách lại thành
-   nhiều báo cáo riêng ở bản 11.58).
+   "Xuất Excel gộp tất cả sheet" VÀ "Xuất PDF gộp tất cả sheet" (CẢ 2
+   nút cùng lúc, route `/export-sheets` nhận `format: 'excel'|'pdf'`) có
+   HIỆN RA trên giao diện hay không. KHÔNG tự động suy ra từ SourceType
+   — phải khai tường minh ĐÚNG `ReportId` ở đây.
+   **ĐÍNH CHÍNH (19/12/2026, theo yêu cầu người dùng SIẾT LẠI — xem
+   nguyên văn ở trên)**: TRƯỚC ĐÂY ghi "không phải báo cáo nào cũng BẮT
+   BUỘC gộp" (dẫn chứng "PMH" tách lại thành nhiều báo cáo riêng ở bản
+   11.58) — ĐÍNH CHÍNH LẠI: "PMH" tách thành NHIỀU BÁO CÁO RIÊNG (mỗi
+   SourceType 1 `ReportId`, không còn khái niệm "nhiều sheet nội bộ"
+   nữa — xem VERSION.md bản 11.58), KHÔNG PHẢI ví dụ "1 báo cáo nhiều
+   sheet nhưng CỐ Ý không cho xuất gộp". Từ nay: **BẤT KỲ báo cáo nào
+   CÒN giữ kiến trúc nhiều sheet nội bộ (chọn qua bộ lọc `sheet`, như
+   Forecast Post/Top 200 Sale/ASM/BRG Weekly Post/Push Sale/Chân dung
+   khách hàng/Doanh thu MTD kế hoạch/Truy xuất hàng hoá) ĐỀU BẮT BUỘC
+   PHẢI có nút "Xuất gộp" — KHÔNG CÒN trường hợp cố ý bỏ qua nữa.**
 
 Khai Backend mà QUÊN Frontend (đúng lỗi đã lặp lại 4 lần) → route
 `/export-sheets` CHẠY ĐƯỢC THẬT qua API, nhưng người dùng KHÔNG BAO GIỜ
@@ -732,13 +745,16 @@ THẤY nút để bấm — lỗi ÂM THẦM, không có thông báo lỗi nào,
 hiện khi người dùng tự để ý thiếu nút trên giao diện.
 
 **BẮT BUỘC từ nay về sau**: bất kỳ báo cáo mới nào có NHIỀU SHEET nội bộ
-chọn qua bộ lọc `sheet` (kiểu Forecast Post/Top 200 Sale/ASM...) và
-MUỐN cho phép xuất gộp — PHẢI khai ĐỦ CẢ 2 NƠI trên TRONG CÙNG 1 LẦN
-COMMIT, không tách làm 2 lượt dễ quên. Trước khi báo "xong" bất kỳ báo
-cáo nhiều sheet nào, tự kiểm tra: mở `grep -n "<SourceType>"
+chọn qua bộ lọc `sheet` (kiểu Forecast Post/Top 200 Sale/ASM...) **ĐỀU
+PHẢI** (không còn "nếu muốn") khai ĐỦ CẢ 2 NƠI trên TRONG CÙNG 1 LẦN
+COMMIT, không tách làm 2 lượt dễ quên — kể cả khi báo cáo đó CHỈ CÓ
+ĐÚNG 2 sheet (như ASM). Trước khi báo "xong" bất kỳ báo cáo nhiều sheet
+nào, tự kiểm tra: mở `grep -n "<SourceType>"
 rp-server/routes/reports.js` VÀ `grep -n "<ReportId>"
 rp-user/src/modules/reports/ReportsPage.jsx` — PHẢI thấy CẢ 2, thiếu 1
-trong 2 là CHƯA xong.
+trong 2 là CHƯA xong. Đồng thời rà lại các báo cáo nhiều sheet ĐÃ CÓ
+(nếu phát hiện báo cáo nào thiếu khi có dịp đụng tới) — SỬA NGAY, không
+chờ người dùng phát hiện lần nữa.
 
 **Lý do**: tránh lặp lại đúng lỗi đã xảy ra 4 lần — backend sẵn sàng
 nhưng người dùng không thấy nút, tưởng tính năng chưa làm trong khi

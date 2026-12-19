@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.38 — Siết lại quy tắc "mọi báo cáo nhiều sheet PHẢI có Xuất gộp" (tài liệu)
+
+**Bối cảnh**: xem VERSION.md mục 14.38. **CHỈ đổi `CLAUDE.md`** — không
+đổi code/schema nào, không ảnh hưởng hệ thống đang chạy.
+
+**Các bước**: `cd /opt/Hcrc-report && git pull origin main` — KHÔNG cần
+restart/rebuild gì (file `.md` không được service nào đọc lúc chạy).
+
+**Kiểm tra**: không cần kiểm tra trên hệ thống — chỉ là cập nhật quy
+tắc cho các lần làm việc sau này.
+
 ## 14.37 — ASM: thêm nút "Xuất gộp" bị thiếu + quy tắc MỚI "mọi báo cáo nhiều sheet"
 
 **Bối cảnh**: xem VERSION.md mục 14.37. **KHÔNG đổi schema CSDL** — chỉ

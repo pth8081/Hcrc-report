@@ -57,6 +57,29 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.38 — Siết lại quy tắc "mọi báo cáo nhiều sheet PHẢI có Xuất gộp" (tài liệu, không đổi code)
+
+Theo yêu cầu người dùng NHẮC LẠI/SIẾT RÕ hơn ngay sau bản 14.37 — nguyên
+văn: "tất cả những cái báo cáo nó có nhiều sheet BẮT BUỘC phải có cái
+phần xuất ra nhiều sheet nhé, CẢ PDF VÀ FILE EXCEL nhé." Đính chính lại
+`CLAUDE.md` — TRƯỚC ĐÂY ghi "không phải báo cáo nào cũng bắt buộc gộp"
+(dẫn chứng "PMH" tách lại thành nhiều báo cáo riêng, hiểu nhầm là 1 ví
+dụ "cố ý không cho xuất gộp") — ĐÍNH CHÍNH: "PMH" tách thành NHIỀU BÁO
+CÁO RIÊNG (không còn là 1 báo cáo nhiều sheet nữa), không phải ví dụ
+đúng. Từ nay BẤT KỲ báo cáo nào còn giữ kiến trúc nhiều sheet nội bộ
+ĐỀU BẮT BUỘC có nút "Xuất gộp" (cả Excel lẫn PDF), không còn trường hợp
+cố ý bỏ qua.
+
+**Đã rà soát lại TOÀN BỘ 8 báo cáo nhiều sheet hiện có** (BRG Weekly
+Post, Push Sale, Forecast Post, Top 200 Sale, Chân dung khách hàng,
+Doanh thu MTD kế hoạch, Truy xuất hàng hoá, ASM) — xác nhận TẤT CẢ đã
+khai đủ cả backend (`MULTI_SHEET_SOURCE_TYPES`) lẫn frontend
+(`MULTI_SHEET_EXPORT_REPORT_IDS`) sau khi sửa ASM ở bản 14.37, KHÔNG còn
+báo cáo nào thiếu — bản này CHỈ đổi tài liệu `CLAUDE.md`, KHÔNG đổi code
+nào khác.
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi code** — chỉ cập nhật `CLAUDE.md`.
+
 ## 14.37 — ASM: thêm nút "Xuất gộp" bị thiếu + quy tắc MỚI "mọi báo cáo nhiều sheet"
 
 **SỬA LỖI THẬT phát hiện trên production (19/12/2026)** — báo cáo ASM
