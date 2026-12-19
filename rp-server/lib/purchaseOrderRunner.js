@@ -108,7 +108,7 @@
 const { getPool } = require('../db');
 const { runReport, projectColumns, describeColumns } = require('./reportEngine');
 const { loadDiemStkMapping, buildBuIdLookup, buildStkIdLookup } = require('./diemStkMapping');
-const { assignSttIfPresent } = require('./reportCellFormat');
+const { assignSttIfPresent, REPORT_WEB_DISPLAY_CAP } = require('./reportCellFormat');
 // buildDateRangeFilterPeriodLabel (bản 12.22, dùng chung — xem
 // lib/reportTitleDate.js) — báo cáo này dùng CHUNG lib/reportEngine.js:
 // runReport() để chạy filter dateRange (xem fetchAllReportRows() dưới
@@ -443,10 +443,14 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
   // hiện ra, rồi mới gắn vào SAU phần đã cắt.
   const fullMappedRows = mappedRows;
   const warnings = [];
-  if (pagination?.capForDisplay && pagination.pageSize && mappedRows.length > pagination.pageSize) {
+  // REPORT_WEB_DISPLAY_CAP (bản mới, 19/12/2026 — xem chú thích đầy đủ ở
+  // lib/reportCellFormat.js) — THAY `pagination.pageSize` (nơi gọi có thể
+  // vô tình truyền số khác 200) bằng ĐÚNG hằng số cố định dùng chung cho
+  // TOÀN HỆ THỐNG, không còn "tham chiếu" riêng ở file này nữa.
+  if (pagination?.capForDisplay && mappedRows.length > REPORT_WEB_DISPLAY_CAP) {
     const page = Math.max(1, pagination.page || 1);
-    const start = (page - 1) * pagination.pageSize;
-    mappedRows = mappedRows.slice(start, start + pagination.pageSize);
+    const start = (page - 1) * REPORT_WEB_DISPLAY_CAP;
+    mappedRows = mappedRows.slice(start, start + REPORT_WEB_DISPLAY_CAP);
     warnings.push(`Chỉ hiện ${mappedRows.length} dòng đầu trên tổng ${fullMappedRows.length} dòng — bộ lọc quá rộng để hiện hết trên web. Bấm "Xuất Excel"/"Xuất PDF" để xem đầy đủ.`);
   }
 

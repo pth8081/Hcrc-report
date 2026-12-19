@@ -759,3 +759,55 @@ chờ người dùng phát hiện lần nữa.
 **Lý do**: tránh lặp lại đúng lỗi đã xảy ra 4 lần — backend sẵn sàng
 nhưng người dùng không thấy nút, tưởng tính năng chưa làm trong khi
 thực ra chỉ thiếu đúng 1 dòng khai ở phía kia.
+
+## Mọi báo cáo PHẲNG PHẢI giới hạn hiển thị 200 dòng trên web (1 HẰNG SỐ DUY NHẤT, không "tham chiếu" rải rác)
+
+**Theo yêu cầu người dùng (19/12/2026, sau khi phát hiện báo cáo ASM hiện
+tới 300+ dòng trên web không bị cắt dù đã có bộ lọc < 200)** — nguyên
+văn: *"Quy tắc tất cả báo cáo mà lớn hơn 200 dòng thì chỉ hiện 200 dòng
+thôi... Bạn đưa vào một cái hệ thống quy tắc đi, cái gì là quy tắc thì
+không đổi, sao phải tham chiếu theo cái đấy mà xử lý."*
+
+**Cơ chế** (đã có từ bản 11.30, SIẾT LẠI bản mới 19/12/2026) —
+`rp-server/lib/reportCellFormat.js`:
+- `REPORT_WEB_DISPLAY_CAP = 200` — HẰNG SỐ DUY NHẤT, đúng 1 nơi, quyết
+  định số dòng tối đa hiện trên web cho MỌI báo cáo.
+- `applyDisplayCap(rows, pagination, {entityLabel})` — hàm DÙNG CHUNG,
+  LUÔN cắt đúng `REPORT_WEB_DISPLAY_CAP` dòng khi
+  `pagination.capForDisplay === true` (cờ này CHỈ route `/run` gắn —
+  KHÔNG áp dụng cho `/export`/email/dashboard/cảnh báo, các nơi đó luôn
+  cần ĐỦ dữ liệu). **TỪ BẢN NÀY hàm KHÔNG còn đọc `pagination.pageSize`
+  của nơi gọi nữa** — trước đây mỗi nơi gọi (`routes/reports.js` +
+  4 file frontend `ReportsPage.jsx`/`DashboardTile.jsx`/
+  `RealtimeReportTile.jsx`/`Top5ChartTile.jsx`) đều tự gửi
+  `pageSize: 200` — ĐÚNG SỐ nhưng KHÔNG CÓ GÌ ép buộc, 1 nơi lỡ gửi/đổi
+  số khác là sai ngay. Giờ các nơi gọi CHỈ cần truyền
+  `capForDisplay: true`, KHÔNG cần (và không còn tác dụng) truyền đúng
+  số 200 nữa.
+- Xuất Excel/PDF LUÔN đầy đủ — cơ chế này KHÔNG áp dụng cho `/export`.
+
+**BẮT BUỘC từ nay về sau**: bất kỳ báo cáo PHẲNG MỚI nào (không có dòng
+`__isSectionHeader`/`__isSubtotal`/`__isGrandTotal`) PHẢI gọi
+`applyDisplayCap()` ở bước CUỐI CÙNG trước khi trả `rows` về cho
+`runDefinition()` — xem mẫu ở `lib/stockThresholdRunner.js`/
+`lib/theKhachHangRunner.js`/`lib/topSellingZeroStockRunner.js`/
+`lib/voucherThuHoiRunner.js` (gọi hàm dùng chung) hoặc
+`lib/purchaseOrderRunner.js` (cắt trực tiếp bằng
+`REPORT_WEB_DISPLAY_CAP`, dùng khi cần cộng dòng "Tổng cộng" DỰA TRÊN
+dữ liệu ĐẦY ĐỦ trước khi cắt — xem `appendGrandTotal()`). **LỖI THẬT đã
+xảy ra với ASM** (`lib/asmRunner.js:runAsmDetailSheet()`) — hàm runner
+NHẬN đúng `pagination` từ `runAsmReport()` nhưng KHÔNG khai tham số thứ
+3 nên ÂM THẦM bỏ qua, không cắt gì cả — khi thêm báo cáo mới, kiểm tra
+kỹ hàm runner của ĐÚNG sheet phẳng đó có nhận và dùng đúng `pagination`
+hay không, không chỉ kiểm tra route cha có truyền xuống hay chưa.
+
+Báo cáo CÓ NHÓM/dòng Tổng (`__isSectionHeader`/`__isSubtotal`) **CHƯA
+có** cơ chế cắt tương đương (cắt kiểu `slice()` đơn giản sẽ cắt đứt giữa
+nhóm, mất dòng Tổng cộng) — tạm thời các báo cáo này (vd Recap của ASM,
+BRG Post Recap, Doanh thu tổng hợp HCRC...) vẫn hiện ĐẦY ĐỦ trên web,
+CHƯA áp dụng quy tắc 200 dòng này cho tới khi thiết kế riêng.
+
+**Lý do**: tránh lặp lại đúng lỗi đã xảy ra với ASM (báo cáo hiện hàng
+trăm dòng trên web, chậm/nặng điện thoại) — và đảm bảo "quy tắc 200
+dòng" là 1 GIÁ TRỊ CỐ ĐỊNH thật sự (đổi 1 nơi, áp dụng mọi báo cáo),
+không phải 1 con số phải gõ đúng lặp lại ở nhiều nơi độc lập.

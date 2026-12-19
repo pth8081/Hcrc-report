@@ -65,3 +65,29 @@ export async function downloadFile(path, filenameFallback) {
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+// downloadFileGet — y hệt downloadFile() ở trên nhưng gọi GET thay vì POST
+// (bản mới, 19/12/2026) — dùng cho route xuất file có BỘ LỌC truyền qua query
+// string (vd /log/export?level=...&from=...), vì downloadFile() ở trên POST
+// không mang theo query string đúng cách cho các route lọc kiểu này. Mirror
+// đúng etl-admin/src/lib/api.js:downloadFile().
+export async function downloadFileGet(path, filenameFallback) {
+  const res = await fetch(`/admin${path}`, { credentials: 'include' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Lỗi ${res.status}`);
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="(.+)"/);
+  const filename = match ? match[1] : filenameFallback;
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

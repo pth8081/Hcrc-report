@@ -14,6 +14,31 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.39 — Sửa ASM hiện quá 200 dòng trên web + thêm "Xuất Excel" cho 3 trang Log
+
+**Bối cảnh**: xem VERSION.md mục 14.39. **KHÔNG đổi schema CSDL.**
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `pm2 restart hcrc-rp-server` (bắt buộc — đổi `lib/reportCellFormat.js`/
+   `lib/asmRunner.js`/`lib/purchaseOrderRunner.js`/`routes/reports.js`/
+   `routes/systemLog.js`)
+3. `pm2 restart hcrc-etl` (đổi `etl/routes/admin/log.js`)
+4. `pm2 restart hcrc-api-server` (đổi `api-server/routes/admin/systemLog.js`)
+5. `cd rp-user && npm run build`
+6. `cd etl-admin && npm run build`
+7. `cd api-admin && npm run build`
+
+**Kiểm tra**:
+- Mở báo cáo ASM, lọc ra >200 dòng (vd bỏ trống bộ lọc siêu thị) —
+  xác nhận web CHỈ hiện đúng 200 dòng kèm dòng cảnh báo "Chỉ hiện 200
+  dòng đầu trên tổng N dòng...". Bấm "Xuất Excel"/"Xuất PDF" — xác
+  nhận file xuất vẫn có ĐỦ toàn bộ N dòng (không bị cắt).
+- Mở trang "Log" ở CẢ 3 nơi (etl-admin, rp-user, api-admin) — xác nhận
+  mỗi nơi có thêm nút "Xuất Excel" cạnh nút "Lọc", bấm thử ra đúng file
+  `.xlsx` đúng bộ lọc đang chọn. Nếu lọc ra >5000 dòng, xác nhận file
+  có dòng cảnh báo đỏ ngay dưới tiêu đề nói rõ chưa đầy đủ.
+
 ## 14.38 — Siết lại quy tắc "mọi báo cáo nhiều sheet PHẢI có Xuất gộp" (tài liệu)
 
 **Bối cảnh**: xem VERSION.md mục 14.38. **CHỈ đổi `CLAUDE.md`** — không

@@ -57,6 +57,64 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.39 — Sửa lỗi ASM hiện quá 200 dòng trên web + thêm "Xuất Excel" cho 3 trang Log
+
+**Phần 1 — "Quy tắc 200 dòng" trở thành 1 HẰNG SỐ DUY NHẤT, không còn
+"tham chiếu" rải rác (theo yêu cầu người dùng, phát hiện qua ảnh chụp
+báo cáo ASM hiện tới dòng 298-300 trên web, không bị cắt dù đã có bộ
+lọc <200)**:
+
+- **Lỗi thật**: `lib/asmRunner.js:runAsmDetailSheet()` KHÔNG khai tham
+  số thứ 3 `pagination` — dù `runAsmReport()` đã truyền ĐÚNG xuống, hàm
+  con lại ÂM THẦM bỏ qua (không nhận tham số), nên `applyDisplayCap()`
+  CHƯA BAO GIỜ được gọi cho sheet "ASM (chi tiết)" — ĐÚNG lớp lỗi đã
+  gặp 4 lần với nút "Xuất gộp" (khai Ở ĐỦ CẢ 2 NƠI dễ quên 1 nơi, ở đây
+  là "khai hàm con nhận ĐÚNG tham số cha đã truyền", không phải thiếu
+  wiring 2 nơi độc lập như trước, nhưng CÙNG bài học: kiểm tra hàm LÁ
+  CUỐI CÙNG, không chỉ hàm điều phối cha).
+- **Sửa hằng số dùng chung**: `lib/reportCellFormat.js` thêm
+  `REPORT_WEB_DISPLAY_CAP = 200` (export) — `applyDisplayCap()` từ nay
+  LUÔN cắt đúng 200 dòng, KHÔNG còn đọc `pagination.pageSize` của nơi
+  gọi nữa (trước đây con số `200` lặp lại ở 5 chỗ độc lập —
+  `routes/reports.js` + 4 file frontend — chỉ cần 1 chỗ gõ sai/đổi
+  khác số là sai ngay, đúng lời người dùng: "cái gì là quy tắc thì
+  không đổi, sao phải tham chiếu theo cái đấy mà xử lý").
+- `lib/purchaseOrderRunner.js` (có bản sao logic cắt riêng, cần cộng
+  dòng Tổng cộng TRƯỚC khi cắt) — chuyển sang dùng chung
+  `REPORT_WEB_DISPLAY_CAP` thay vì `pagination.pageSize`.
+- `lib/asmRunner.js:runAsmDetailSheet()` — thêm tham số `pagination`,
+  gọi `applyDisplayCap()`, trả về `warnings` (web tự hiện dòng cảnh
+  báo "Chỉ hiện 200 dòng đầu trên tổng N dòng..." — không cần sửa gì ở
+  `ReportsPage.jsx`, đã đọc `result.warnings` chung cho mọi báo cáo).
+  Sheet "Recap" (2 chiều Siêu thị×Ngành hàng, có dòng Tổng) GIỮ NGUYÊN
+  không cắt (chưa có cơ chế cắt tương đương cho báo cáo có nhóm).
+- `CLAUDE.md`: thêm quy tắc mới "Mọi báo cáo PHẲNG PHẢI giới hạn hiển
+  thị 200 dòng trên web (1 HẰNG SỐ DUY NHẤT...)" — mọi báo cáo phẳng
+  MỚI PHẢI gọi `applyDisplayCap()` ở bước cuối, và tự kiểm tra hàm
+  RUNNER THẬT SỰ (không chỉ route cha) có nhận + dùng đúng `pagination`
+  hay không.
+
+**Phần 2 — Thêm nút "Xuất Excel" cho CẢ 3 trang "Log" (ETL/Report/API)
+(theo yêu cầu người dùng — gửi log cho hỗ trợ kỹ thuật thay vì chụp màn
+hình từng trang)**:
+
+- 3 route `GET .../export` mới (`etl/routes/admin/log.js`,
+  `rp-server/routes/systemLog.js`, `api-server/routes/admin/systemLog.js`)
+  — xuất ĐÚNG kết quả đang lọc (mức độ/khoảng ngày/từ khoá) ra 1 file
+  `.xlsx`, tới tối đa 5000 dòng mới nhất (`EXPORT_ROW_LIMIT`) — nếu bộ
+  lọc khớp NHIỀU HƠN 5000 dòng, file có thêm 1 dòng cảnh báo màu đỏ
+  ngay dưới tiêu đề nói rõ file CHƯA đầy đủ, cần thu hẹp khoảng ngày.
+- Nút "Xuất Excel" (kèm trạng thái "Đang xuất..."/khoá nút đúng quy
+  ước) ở cả 3 trang: `etl-admin/src/pages/LogPage.jsx`,
+  `rp-user/.../SystemLogPage.jsx`, `api-admin/src/pages/LogPage.jsx`.
+  2 trang sau cần thêm hàm `downloadFileGet()` (GET, có query string)
+  vào `lib/api.js` của đúng app đó — hàm `downloadFile()` cũ ở cả 2 app
+  này là POST không mang query string, GIỮ NGUYÊN không đổi (các chỗ
+  gọi cũ khác vẫn dùng bình thường).
+
+**KHÔNG đổi schema CSDL** — chỉ `git pull` + build frontend + restart
+service tương ứng (xem chi tiết bên dưới).
+
 ## 14.38 — Siết lại quy tắc "mọi báo cáo nhiều sheet PHẢI có Xuất gộp" (tài liệu, không đổi code)
 
 Theo yêu cầu người dùng NHẮC LẠI/SIẾT RÕ hơn ngay sau bản 14.37 — nguyên

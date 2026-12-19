@@ -5,7 +5,7 @@
 // (AuditLogPage.jsx, app.AuditLog — ai làm gì). Lọc theo mức độ + khoảng
 // thời gian, cùng khuôn etl-admin/src/pages/LogPage.jsx.
 import { useEffect, useState } from 'react';
-import { api } from '../../../lib/api';
+import { api, downloadFileGet } from '../../../lib/api';
 import DataTable from '../../../components/DataTable';
 import DateInput from '../../../components/DateInput';
 
@@ -17,23 +17,41 @@ export default function SystemLogPage() {
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
-  async function load() {
-    setError('');
-    setLoading(true);
-    const params = new URLSearchParams({
-      page,
+  // buildParams — DÙNG CHUNG cho load() (phân trang) VÀ exportExcel() bên
+  // dưới (bản mới, 19/12/2026) — tách ra để 2 nơi luôn lọc THEO ĐÚNG CÙNG bộ
+  // lọc đang chọn, không chép lại y hệt khối URLSearchParams ở 2 chỗ.
+  function buildParams(extra) {
+    return new URLSearchParams({
+      ...extra,
       ...(level ? { level } : {}),
       ...(range.from ? { from: range.from } : {}),
       ...(range.to ? { to: range.to } : {}),
       ...(q ? { q } : {})
     });
+  }
+
+  async function load() {
+    setError('');
+    setLoading(true);
     try {
-      const data = await api.get(`/system/log?${params.toString()}`);
+      const data = await api.get(`/system/log?${buildParams({ page }).toString()}`);
       setRows(data.rows);
     } catch (err) { setError(err.message); } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, [page, level]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // exportExcel — xuất ĐÚNG kết quả đang lọc ra 1 file .xlsx (bản mới,
+  // 19/12/2026, theo yêu cầu người dùng — gửi log cho hỗ trợ kỹ thuật thay vì
+  // chụp màn hình từng trang). Mirror đúng etl-admin/src/pages/LogPage.jsx.
+  async function exportExcel() {
+    setError('');
+    setExporting(true);
+    try {
+      await downloadFileGet(`/system/log/export?${buildParams().toString()}`, 'log-he-thong.xlsx');
+    } catch (err) { setError(err.message); } finally { setExporting(false); }
+  }
 
   return (
     <div className="page">
@@ -58,6 +76,7 @@ export default function SystemLogPage() {
         <DateInput value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
         <DateInput value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
         <button type="submit" disabled={loading}>{loading ? 'Đang lọc...' : 'Lọc'}</button>
+        <button type="button" onClick={exportExcel} disabled={exporting}>{exporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
       </form>
 
       <DataTable

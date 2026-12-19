@@ -267,6 +267,27 @@ function computeSummaryCards(definition, rows) {
   return { grand, groups };
 }
 
+// REPORT_WEB_DISPLAY_CAP (bản mới, 19/12/2026, theo yêu cầu người dùng sau
+// khi phát hiện báo cáo ASM hiện tới 300+ dòng trên web không bị cắt —
+// nguyên văn: "Quy tắc tất cả báo cáo mà lớn hơn 200 dòng thì chỉ hiện 200
+// dòng thôi... cái gì là quy tắc thì không đổi, sao phải tham chiếu theo
+// cái đấy mà xử lý") — TRƯỚC ĐÂY con số "200" chỉ là GIÁ TRỊ MẶC ĐỊNH do
+// FRONTEND tự gửi lên (`pageSize: 200` lặp lại y hệt ở 4 nơi:
+// ReportsPage.jsx/DashboardTile.jsx/RealtimeReportTile.jsx/
+// Top5ChartTile.jsx) + `routes/reports.js` tự fallback 200 nếu thiếu — về
+// mặt kỹ thuật KHÔNG CÓ GÌ chặn 1 nơi gọi khác tự gửi `pageSize` khác đi
+// (lên tới 1000), và applyDisplayCap() bên dưới vẫn TIN tưởng nguyên giá
+// trị đó. Từ bản này: applyDisplayCap() LUÔN cắt đúng
+// REPORT_WEB_DISPLAY_CAP dòng, HOÀN TOÀN BỎ QUA `pagination.pageSize` của
+// nơi gọi — "quy tắc 200 dòng" giờ là 1 HẰNG SỐ DUY NHẤT ở ĐÚNG 1 NƠI,
+// không ai cần "tham chiếu đúng" số này nữa (chỉ cần truyền đúng
+// `pagination.capForDisplay = true`, số dòng cắt do CHÍNH applyDisplayCap()
+// quyết định, không phải nơi gọi). `pagination.pageSize` ở routes/reports.js
+// VẪN giữ nguyên (dùng cho SourceType 'apiReport' phân trang THẬT kiểu
+// khác, xem lib/reportEngine.js/lib/apiReportClient.js — KHÔNG liên quan
+// cơ chế cắt hiển thị này).
+const REPORT_WEB_DISPLAY_CAP = 200;
+
 // applyDisplayCap (bản 11.30, theo yêu cầu người dùng — audit hiệu năng báo
 // cáo: "những cái báo cáo mà dài ấy, thì hiển thị tối đa trên trang chỉ 100
 // đến 200 dòng... còn khi xuất ra Excel thì sẽ xuất trọn gọn") — DÙNG CHUNG
@@ -282,14 +303,20 @@ function computeSummaryCards(definition, rows) {
 // `__isSubtotal`/`__isGrandTotal`) — cắt kiểu `slice()` đơn giản sẽ cắt đứt
 // giữa nhóm, mất dòng Tổng cộng (xem mục A.3 "phuong-an-xu-ly-hieu-nang-bao-cao.md")
 // — báo cáo có nhóm cần thiết kế riêng, chưa làm ở bản này.
+//
+// BẮT BUỘC (bản mới, 19/12/2026) — MỌI báo cáo "PHẲNG" (không có dòng
+// `__isSectionHeader`/`__isSubtotal`) tạo MỚI từ nay về sau PHẢI gọi hàm
+// này (hoặc đúng cơ chế cắt tương đương cho báo cáo CÓ NHÓM) ở bước cuối
+// cùng trước khi trả `rows` về cho route `/run` — xem CLAUDE.md mục "Mọi
+// báo cáo PHẲNG PHẢI giới hạn hiển thị 200 dòng trên web".
 function applyDisplayCap(rows, pagination, { entityLabel = 'dòng' } = {}) {
   const warnings = [];
-  if (!pagination || !pagination.capForDisplay || !pagination.pageSize || rows.length <= pagination.pageSize) {
+  if (!pagination || !pagination.capForDisplay || rows.length <= REPORT_WEB_DISPLAY_CAP) {
     return { rows, warnings };
   }
   const page = Math.max(1, pagination.page || 1);
-  const start = (page - 1) * pagination.pageSize;
-  const capped = rows.slice(start, start + pagination.pageSize);
+  const start = (page - 1) * REPORT_WEB_DISPLAY_CAP;
+  const capped = rows.slice(start, start + REPORT_WEB_DISPLAY_CAP);
   warnings.push(`Chỉ hiện ${capped.length} ${entityLabel} đầu trên tổng ${rows.length} ${entityLabel} — bộ lọc quá rộng để hiện hết trên web. Bấm "Xuất Excel"/"Xuất PDF" để xem đầy đủ.`);
   return { rows: capped, warnings };
 }
@@ -322,5 +349,5 @@ module.exports = {
   GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
   resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, computeZebraFlags,
   computeSttValues, assignSttIfPresent, formatCellText, filterColumns, filterGroups,
-  computeSummaryCards, SUMMARY_CARD_COLORS, applyDisplayCap, sumNumericField
+  computeSummaryCards, SUMMARY_CARD_COLORS, applyDisplayCap, sumNumericField, REPORT_WEB_DISPLAY_CAP
 };

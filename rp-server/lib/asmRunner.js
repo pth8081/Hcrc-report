@@ -36,7 +36,7 @@ const { getPoolForDataSource } = require('./dataSourcePool');
 const { loadLatestDimensionsForDomainByCode, loadLatestDimensionsForDomain, loadLatestMeasure, daysAgoUTC } = require('./reportFactsHelpers');
 const { loadDiemStkMapping } = require('./diemStkMapping');
 const { loadAsmTonMinTargets } = require('./asmTonMinTargets');
-const { assignSttIfPresent } = require('./reportCellFormat');
+const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 const KHO_SU_DUNG_RANG_BUOC_NGAY = 35; // domain tonkho_chitiet_sku — xem daysAgoUTC()
 const TEN_HANG_MAC_DINH = 'Không có tên hàng trên hệ thống';
@@ -237,11 +237,22 @@ async function buildDetailRows(definition, filterValues = {}) {
   return rows;
 }
 
-async function runAsmDetailSheet(definition, filterValues = {}) {
+// pagination (bản mới, 19/12/2026, SỬA LỖI THẬT — người dùng báo cáo sheet
+// "ASM (chi tiết)" hiện tới 300+ dòng trên web KHÔNG bị cắt, trong khi
+// runAsmReport() bên dưới ĐÃ nhận đúng `pagination` từ route /run nhưng
+// hàm này trước đây KHÔNG khai tham số thứ 3 nên âm thầm bỏ qua — ĐÂY là
+// sheet PHẲNG (không có dòng __isSectionHeader/__isSubtotal như sheet
+// "recap" bên dưới) nên ĐỦ ĐIỀU KIỆN dùng applyDisplayCap() như mọi báo
+// cáo phẳng khác, theo đúng quy tắc 200 dòng (xem REPORT_WEB_DISPLAY_CAP ở
+// lib/reportCellFormat.js). STT vẫn đánh theo TOÀN BỘ rows TRƯỚC khi cắt
+// (đúng số dòng thật của báo cáo), applyDisplayCap() chỉ cắt mảng hiển thị
+// CUỐI CÙNG, không đổi số STT của các dòng còn lại.
+async function runAsmDetailSheet(definition, filterValues = {}, pagination) {
   const rows = await buildDetailRows(definition, filterValues);
   const columns = describeDetailColumns();
   assignSttIfPresent(rows, columns);
-  return { columns, rows };
+  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
+  return { columns, rows: cappedRows, warnings };
 }
 
 function pctText(n, d) {

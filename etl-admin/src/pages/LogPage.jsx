@@ -20,23 +20,40 @@ export default function LogPage() {
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // exporting (bản mới, 19/12/2026, theo yêu cầu người dùng — "log của ETL
+  // bạn cũng làm cho nó cái chức năng xuất ra Excel đi, để có gì mình xuất
+  // ra Excel gửi cho bạn") — nút "Xuất Excel" xuất ĐÚNG kết quả đang lọc
+  // trên màn hình (cùng params với "Lọc"), không phải chỉ trang hiện tại.
+  const [exporting, setExporting] = useState(false);
+
+  function buildParams(extra = {}) {
+    return new URLSearchParams({
+      ...(level ? { level } : {}),
+      ...(range.from ? { from: range.from } : {}),
+      ...(range.to ? { to: range.to } : {}),
+      ...(q ? { q } : {}),
+      ...extra
+    });
+  }
 
   async function load() {
     setError('');
     setLoading(true);
-    const params = new URLSearchParams({
-      page,
-      ...(level ? { level } : {}),
-      ...(range.from ? { from: range.from } : {}),
-      ...(range.to ? { to: range.to } : {}),
-      ...(q ? { q } : {})
-    });
+    const params = buildParams({ page });
     try {
       const data = await api.get(`/log/system?${params.toString()}`);
       setRows(data.rows);
     } catch (err) { setError(err.message); } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, [page, level]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function exportExcel() {
+    setError('');
+    setExporting(true);
+    try {
+      await api.downloadFile(`/log/system/export?${buildParams().toString()}`, 'log-etl.xlsx');
+    } catch (err) { setError(err.message); } finally { setExporting(false); }
+  }
 
   return (
     <div className="page">
@@ -61,6 +78,7 @@ export default function LogPage() {
         <DateInput value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
         <DateInput value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
         <button type="submit" disabled={loading}>{loading ? 'Đang lọc...' : 'Lọc'}</button>
+        <button type="button" onClick={exportExcel} disabled={exporting}>{exporting ? 'Đang xuất...' : 'Xuất Excel'}</button>
       </form>
 
       <DataTable

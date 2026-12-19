@@ -715,8 +715,24 @@ router.post('/:reportId/run', async (req, res, next) => {
       // lib/topSellingZeroStockRunner.js, lib/stockThresholdRunner.js (bản
       // 11.30, xem audit-hieu-nang-bao-cao.md), lib/dioNganhHangRunner.js,
       // lib/doanhThuMtdKeHoachRunner.js, lib/phuHangCoreRunner.js (bản
-      // 11.55, 4 báo cáo "Báo cáo vận hành") — các loại báo cáo khác
-      // (runReport/runApiReport/...) bỏ qua field lạ này, không ảnh hưởng.
+      // 11.55, 4 báo cáo "Báo cáo vận hành"), lib/asmRunner.js (bản mới,
+      // 19/12/2026) — các loại báo cáo khác (runReport/runApiReport/...)
+      // bỏ qua field lạ này, không ảnh hưởng.
+      //
+      // LƯU Ý (bản mới, 19/12/2026) — `pageSize` truyền xuống ĐÂY KHÔNG
+      // còn quyết định SỐ DÒNG CẮT HIỂN THỊ của các runner đọc cờ
+      // `capForDisplay` ở trên nữa (xem
+      // lib/reportCellFormat.js:applyDisplayCap() — giờ LUÔN cắt đúng
+      // REPORT_WEB_DISPLAY_CAP=200, bỏ qua hẳn `pagination.pageSize`).
+      // `pageSize` vẫn CÒN Ý NGHĨA ở 2 nơi KHÁC (không liên quan tới "quy
+      // tắc 200 dòng" này): (1) SourceType 'apiReport'/'apiRealtime' (phân
+      // trang THẬT phía đối tác, xem lib/apiReportClient.js); (2) đường
+      // mặc định 'directDb' của lib/reportEngine.js:runReport() — dùng
+      // THẬT làm OFFSET/FETCH trên SQL cho PHẦN LỚN báo cáo KHÔNG nằm
+      // trong danh sách runner đọc `capForDisplay` ở trên (báo cáo đó
+      // chưa có cơ chế cắt 200 dòng tương đương). ĐỔI số `200`/`1000` ở
+      // dòng khai `pageSize` phía trên KHÔNG làm đổi "quy tắc 200 dòng" —
+      // muốn đổi quy tắc đó phải sửa ĐÚNG 1 nơi: REPORT_WEB_DISPLAY_CAP.
       result = await runDefinition(definition, filters, { page, pageSize, capForDisplay: true });
       // resultCacheTtlMs (bản 11.30, TUỲ CHỌN, theo yêu cầu người dùng —
       // audit hiệu năng báo cáo, mục B2 "tăng TTL cache cho báo cáo lọc
