@@ -120,19 +120,24 @@ CREATE TABLE etl.AsmTonMinTargets (
 
 | # | Việc | Ai làm |
 |---|---|---|
-| 1 | Chạy `etl-db/schema.sql` (tạo bảng mới) | IT/DBA |
-| 2 | Chạy `etl-db/grants.sql` (GRANT SELECT cho `etl_diem_stk_reader`) | IT/DBA |
-| 3 | `git pull` + restart `hcrc-etl` (route admin mới) + restart `hcrc-rp-server` (báo cáo mới) | IT/Dev |
-| 4 | Chạy script tạo báo cáo | IT/Dev |
-| 5 | Admin khai/upload Tồn min ASM | Admin etl-admin |
-| 6 | Gán quyền xem báo cáo + quyền sửa menu "Tồn min ASM" | Admin rp-user/etl-admin |
-| 7 | Kiểm tra báo cáo có số liệu | IT/Dev |
+| 1 | Chạy `etl-db/schema.sql` (tạo bảng mới `etl.AsmTonMinTargets`, CSDL `HCRC_ETL`) | IT/DBA |
+| 2 | Chạy `etl-db/grants.sql` (GRANT SELECT cho `etl_diem_stk_reader`, CSDL `HCRC_ETL`) | IT/DBA |
+| 3 | Chạy `rp-db/schema.sql` (thêm `'asm'` vào whitelist `CK_ReportCatalog_SourceType`, CSDL `HCRC_RP`) | IT/DBA |
+| 4 | `git pull` + restart `hcrc-etl` (route admin mới) + restart `hcrc-rp-server` (báo cáo mới) | IT/Dev |
+| 5 | Chạy script tạo báo cáo | IT/Dev |
+| 6 | Admin khai/upload Tồn min ASM | Admin etl-admin |
+| 7 | Gán quyền xem báo cáo + quyền sửa menu "Tồn min ASM" | Admin rp-user/etl-admin |
+| 8 | Kiểm tra báo cáo có số liệu | IT/Dev |
 
 Thiếu bước 1-2 → etl-admin báo lỗi "SELECT permission denied"/"Invalid
-object name" khi mở trang "Tồn min ASM". Thiếu bước 5 → báo cáo "ASM"
-luôn hiện RỖNG (không phải lỗi, chỉ là chưa khai gì).
+object name" khi mở trang "Tồn min ASM". **Thiếu bước 3 → chạy script
+Bước 5 báo lỗi "The INSERT statement conflicted with the CHECK
+constraint 'CK_ReportCatalog_SourceType'"** (`app.ReportCatalog` CHỈ
+nhận các giá trị `SourceType` đã khai sẵn trong whitelist này — `'asm'`
+là giá trị MỚI, PHẢI chạy `rp-db/schema.sql` TRƯỚC). Thiếu bước 6 → báo
+cáo "ASM" luôn hiện RỖNG (không phải lỗi, chỉ là chưa khai gì).
 
-## Bước 4 — Tạo báo cáo
+## Bước 5 — Tạo báo cáo
 
 ```bash
 cd rp-server
@@ -142,7 +147,7 @@ node scripts/seedAsmReport.js [menuCode]   # mặc định reports-mua-hang
 Tạo `ReportId = bc-asm`, `SourceType = 'asm'`. Chạy lại an toàn
 (idempotent, khớp theo `ReportId`).
 
-## Bước 5 — etl-admin: khai Tồn min ASM
+## Bước 6 — etl-admin: khai Tồn min ASM
 
 Vào **"Tồn min ASM"** (menu `asm-ton-min-targets`, yêu cầu quyền SỬA
 ngay cả để xem — `editOnly`, mirror "Cảnh báo hàng tồn") — 2 cách:
@@ -161,14 +166,14 @@ thông báo rõ (các) Mã điểm nào là Kho.
 Người dùng bị giới hạn phạm vi siêu thị (`storeScope`) chỉ khai/thấy được
 Tồn min của ĐÚNG các siêu thị trong phạm vi được gán.
 
-## Bước 6 — Gán quyền
+## Bước 7 — Gán quyền
 
 1. Hệ thống → Phân quyền (rp-user): tick `bc-asm` cho đúng vai trò cần
    xem.
 2. Vai trò (etl-admin): tick `asm-ton-min-targets` (kèm quyền Sửa) cho
    đúng vai trò cần khai Tồn min.
 
-## Bước 7 — Kiểm tra
+## Bước 8 — Kiểm tra
 
 1. Mở báo cáo "ASM" trên rp-user, sheet "ASM (chi tiết)" — đủ mọi dòng
    ĐÃ khai ở bước 5 (kể cả dòng không cảnh báo, không bị ẩn) — đối chiếu

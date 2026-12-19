@@ -27,10 +27,15 @@ grants **TRƯỚC** khi `git pull`/restart.
    `etl_diem_stk_reader` — THIẾU BƯỚC NÀY sẽ gặp lỗi "SELECT permission
    denied" khi báo cáo "ASM" chạy, giống sự cố đã gặp ở
    TruyXuatHangHoaTargets).
-3. `cd /opt/Hcrc-report && git pull origin main`
-4. `pm2 restart hcrc-rp-server` (báo cáo mới) và `pm2 restart hcrc-etl`
+3. **Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP`** (thêm `'asm'` vào
+   whitelist `CK_ReportCatalog_SourceType` — SỬA LỖI THẬT phát hiện ngay
+   lúc triển khai, THIẾU BƯỚC NÀY sẽ gặp lỗi "The INSERT statement
+   conflicted with the CHECK constraint 'CK_ReportCatalog_SourceType'"
+   khi chạy script Bước 5 bên dưới).
+4. `cd /opt/Hcrc-report && git pull origin main`
+5. `pm2 restart hcrc-rp-server` (báo cáo mới) và `pm2 restart hcrc-etl`
    (trang etl-admin "Tồn min ASM" mới).
-5. `cd rp-server && node scripts/seedAsmReport.js` (tạo báo cáo
+6. `cd rp-server && node scripts/seedAsmReport.js` (tạo báo cáo
    `bc-asm`, mặc định menu "Mua hàng").
 
 **Kiểm tra**:

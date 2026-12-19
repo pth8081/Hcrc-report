@@ -666,6 +666,20 @@ ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
     CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang', 'top200Sale', 'truyXuatHangHoa'));
 GO
 
+-- Bản 14.34 (18/12/2026) — 'asm' (báo cáo "Báo cáo ASM",
+-- scripts/seedAsmReport.js) — LẶP LẠI ĐÚNG lỗi đã gặp 4 lần trước (xem
+-- các block 'top200Sale'/'truyXuatHangHoa' ở trên) dù đã ghi "soát ngay
+-- lúc thêm" ở MỌI lần trước — LỖI THẬT đã xảy ra trên production lúc
+-- chạy seedAsmReport.js: "The INSERT statement conflicted with the CHECK
+-- constraint 'CK_ReportCatalog_SourceType'". BẮT BUỘC chạy schema.sql
+-- NÀY TRƯỚC khi chạy lại scripts/seedAsmReport.js.
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_ReportCatalog_SourceType')
+    ALTER TABLE app.ReportCatalog DROP CONSTRAINT CK_ReportCatalog_SourceType;
+GO
+ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
+    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang', 'top200Sale', 'truyXuatHangHoa', 'asm'));
+GO
+
 -- app.ReportCatalogSubGroups (bản 13.2, theo yêu cầu người dùng — trang
 -- "Báo cáo" chuyển từ Tab + dropdown phẳng sang menu CÂY, 3 nhóm "Kinh
 -- doanh"/"Vận hành"/"Mua hàng" đã có TỚI 23 báo cáo/nhóm, cần thêm 1 lớp

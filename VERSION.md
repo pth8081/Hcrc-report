@@ -87,6 +87,16 @@ trạng thái "Hoạt động" (`SKU_DEF.STATUS`); **ĐỎ** = cả 2 cùng đú
 **CÓ đổi schema CSDL** (`etl-db/schema.sql` — bảng mới
 `etl.AsmTonMinTargets`, cộng `etl-db/grants.sql` — GRANT SELECT mới).
 
+**SỬA LỖI THẬT phát hiện ngay lúc triển khai (19/12/2026)**: thiếu cập
+nhật whitelist `CK_ReportCatalog_SourceType` (`rp-db/schema.sql`, CSDL
+`HCRC_RP`) — LẶP LẠI ĐÚNG lớp lỗi đã gặp 5 lần trước (`voucherThuHoi`/
+`forecastPost`/`top200Sale`/`truyXuatHangHoa`...) dù mỗi lần đều đã ghi
+chú "soát lại NGAY lúc thêm SourceType mới". Lỗi thật trên production:
+chạy `rp-server/scripts/seedAsmReport.js` báo "The INSERT statement
+conflicted with the CHECK constraint 'CK_ReportCatalog_SourceType'" —
+đã thêm `'asm'` vào whitelist. **PHẢI chạy thêm `rp-db/schema.sql`**
+(CSDL `HCRC_RP`) TRƯỚC khi chạy lại `seedAsmReport.js`.
+
 ## 14.33 — Sửa lỗi THẬT: job "Tồn kho Chi tiết theo SKU" chạy 50-95 phút/lượt, gây timeout API đối tác `ton-kho`
 
 **Sự cố production 18/12/2026**: API đối tác `GET /api/v1/reports/ton-kho/run`
