@@ -57,6 +57,24 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.37 — ASM: thêm nút "Xuất gộp" bị thiếu + quy tắc MỚI "mọi báo cáo nhiều sheet"
+
+**SỬA LỖI THẬT phát hiện trên production (19/12/2026)** — báo cáo ASM
+(bản 14.34, 2 sheet "ASM (chi tiết)"/"Recap") đã khai ĐỦ phía backend
+(`rp-server/routes/reports.js:MULTI_SHEET_SOURCE_TYPES.asm` từ lúc tạo)
+nhưng QUÊN thêm `'bc-asm'` vào mảng frontend
+`rp-user/src/modules/reports/ReportsPage.jsx:MULTI_SHEET_EXPORT_REPORT_IDS`
+— nút "Xuất Excel/PDF gộp tất cả sheet" KHÔNG BAO GIỜ hiện trên giao
+diện dù API đã sẵn sàng. **ĐÂY LÀ LẦN THỨ 4** cùng 1 lớp lỗi này (trước
+đó: Forecast Post bản 12.73, Top 200 Sale 15/12/2026, Truy xuất hàng
+hoá 18/12/2026) — thêm QUY TẮC MỚI vào `CLAUDE.md` ("Mọi báo cáo có
+NHIỀU SHEET nội bộ PHẢI có nút 'Xuất gộp'...") bắt buộc khai ĐỦ CẢ 2 nơi
+trong CÙNG 1 lần commit, kèm lệnh `grep` tự kiểm tra trước khi báo
+"xong" 1 báo cáo nhiều sheet — để KHÔNG lặp lại lần thứ 5.
+
+**KHÔNG đổi schema CSDL** — chỉ đổi frontend rp-user (1 dòng) +
+`CLAUDE.md` (quy tắc mới).
+
 ## 14.36 — Forecast Post: 6 cột TB 15 ngày/Tổng 15 ngày cao nhất làm tròn xuống
 
 Theo yêu cầu người dùng (19/12/2026) — "cứ dưới 1 [đơn vị], ví dụ 19,9

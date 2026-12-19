@@ -74,7 +74,12 @@ const MONTHLY_EXPORT_REPORT_IDS = ['bc-doanh-thu-tong-hop-hcrc', 'bc-doanh-thu-t
 // ở trên: backend đã khai `MULTI_SHEET_SOURCE_TYPES.truyXuatHangHoa` từ bản
 // 14.21, chỉ quên thêm reportId vào mảng này nên nút "Xuất Excel/PDF gộp tất
 // cả sheet" chưa từng hiện).
-const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post', 'bc-top-200-sale', 'bc-doanhthu-mtd-all', 'bc-truy-xuat-hang-hoa'];
+// Thêm 'bc-asm' (SỬA LỖI THẬT, phát hiện trên production 19/12/2026 — LẦN
+// THỨ 4 LẶP LẠI ĐÚNG lỗi này: backend đã khai `MULTI_SHEET_SOURCE_TYPES.asm`
+// từ bản 14.34 (2 sheet "ASM (chi tiết)"/"Recap"), chỉ quên thêm reportId
+// vào mảng này — xem quy tắc BẮT BUỘC mới ở CLAUDE.md "Mọi báo cáo NHIỀU
+// SHEET..." (thêm đúng dịp này) để KHÔNG lặp lại lần thứ 5.
+const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post', 'bc-top-200-sale', 'bc-doanhthu-mtd-all', 'bc-truy-xuat-hang-hoa', 'bc-asm'];
 
 export default function ReportsPage() {
   // allReports — TOÀN BỘ danh mục báo cáo người dùng được phép xem (đã lọc

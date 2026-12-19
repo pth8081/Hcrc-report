@@ -700,3 +700,46 @@ lỡ tính cả Kho (ngoài đúng 1 ngoại lệ ở trên), SỬA NGAY theo đ
 điểm bán lẻ thật — lẫn doanh thu/tồn kho Kho vào các báo cáo xếp hạng/so
 sánh SIÊU THỊ (Top 200 sale, Forecast Post...) làm sai lệch số liệu thật
 của kênh bán lẻ, trong khi người xem báo cáo hiểu đó là số của siêu thị.
+
+## Mọi báo cáo có NHIỀU SHEET nội bộ PHẢI có nút "Xuất gộp" (Excel + PDF) — khai ĐỦ CẢ 2 nơi, không chỉ backend
+
+**Theo yêu cầu người dùng (19/12/2026, sau khi phát hiện báo cáo "ASM"
+thiếu nút này trên production) — nguyên văn: "những cái báo cáo là
+nhiều sheet đấy thì phải có phần xuất file nhiều sheet... ghi nhớ và
+noted nhé." Áp dụng cho TOÀN BỘ báo cáo nhiều sheet đã có VÀ MỌI báo cáo
+nhiều sheet làm thêm SAU NÀY.**
+
+**Lỗi ĐÃ LẶP LẠI 4 LẦN** (Forecast Post bản 12.73, Top 200 Sale
+15/12/2026, Truy xuất hàng hoá 18/12/2026, ASM 19/12/2026) — CÙNG 1
+NGUYÊN NHÂN mỗi lần: cơ chế "Xuất gộp" cần khai Ở ĐỦ CẢ 2 NƠI ĐỘC LẬP
+NHAU, và lần nào cũng chỉ khai 1 trong 2 rồi quên nơi còn lại:
+
+1. **Backend** — `rp-server/routes/reports.js:MULTI_SHEET_SOURCE_TYPES`
+   (map `SourceType` → `{getSheetOptions, fileNamePrefix}`) — cho route
+   `POST /:reportId/export-sheets` BIẾT cách chạy đủ các "sheet" nội bộ
+   của ĐÚNG SourceType đó rồi gộp thành 1 file.
+2. **Frontend** — `rp-user/src/modules/reports/ReportsPage.jsx:
+   MULTI_SHEET_EXPORT_REPORT_IDS` (mảng `ReportId`) — QUYẾT ĐỊNH nút
+   "Xuất Excel/PDF gộp tất cả sheet" có HIỆN RA trên giao diện hay
+   không. KHÔNG tự động suy ra từ SourceType — phải khai tường minh
+   ĐÚNG `ReportId` ở đây (đúng chủ ý ban đầu: không phải báo cáo nhiều
+   sheet nào cũng BẮT BUỘC gộp, xem lịch sử "PMH" đã tách lại thành
+   nhiều báo cáo riêng ở bản 11.58).
+
+Khai Backend mà QUÊN Frontend (đúng lỗi đã lặp lại 4 lần) → route
+`/export-sheets` CHẠY ĐƯỢC THẬT qua API, nhưng người dùng KHÔNG BAO GIỜ
+THẤY nút để bấm — lỗi ÂM THẦM, không có thông báo lỗi nào, chỉ phát
+hiện khi người dùng tự để ý thiếu nút trên giao diện.
+
+**BẮT BUỘC từ nay về sau**: bất kỳ báo cáo mới nào có NHIỀU SHEET nội bộ
+chọn qua bộ lọc `sheet` (kiểu Forecast Post/Top 200 Sale/ASM...) và
+MUỐN cho phép xuất gộp — PHẢI khai ĐỦ CẢ 2 NƠI trên TRONG CÙNG 1 LẦN
+COMMIT, không tách làm 2 lượt dễ quên. Trước khi báo "xong" bất kỳ báo
+cáo nhiều sheet nào, tự kiểm tra: mở `grep -n "<SourceType>"
+rp-server/routes/reports.js` VÀ `grep -n "<ReportId>"
+rp-user/src/modules/reports/ReportsPage.jsx` — PHẢI thấy CẢ 2, thiếu 1
+trong 2 là CHƯA xong.
+
+**Lý do**: tránh lặp lại đúng lỗi đã xảy ra 4 lần — backend sẵn sàng
+nhưng người dùng không thấy nút, tưởng tính năng chưa làm trong khi
+thực ra chỉ thiếu đúng 1 dòng khai ở phía kia.

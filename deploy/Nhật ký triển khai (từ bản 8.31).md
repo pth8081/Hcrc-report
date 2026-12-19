@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.37 — ASM: thêm nút "Xuất gộp" bị thiếu + quy tắc MỚI "mọi báo cáo nhiều sheet"
+
+**Bối cảnh**: xem VERSION.md mục 14.37. **KHÔNG đổi schema CSDL** — chỉ
+đổi frontend rp-user.
+
+**Các bước**:
+1. `cd /opt/Hcrc-report && git pull origin main`
+2. `cd rp-user && npm run build`
+
+**Kiểm tra**: mở báo cáo ASM, xác nhận giờ có đủ 4 nút "Lọc"/"Xuất
+Excel"/"Xuất PDF" (1 sheet đang chọn) VÀ 2 nút MỚI "Xuất Excel gộp 2
+sheet"/"Xuất PDF gộp 2 sheet" — bấm thử, xác nhận file tải về có cả
+sheet "ASM (chi tiết)" lẫn "Recap".
+
 ## 14.36 — Forecast Post: 6 cột TB 15 ngày/Tổng 15 ngày cao nhất làm tròn xuống
 
 **Bối cảnh**: xem VERSION.md mục 14.36 + `bc-forecast-post.md` mục 1.1
