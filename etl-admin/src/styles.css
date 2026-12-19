@@ -315,10 +315,28 @@ legend { font-size: 12px; color: var(--ink-soft); padding: 0 6px; }
 .menu-group-toggle:active { transform: none; }
 .menu-group-toggle:hover { opacity: 1; color: var(--nav-text-active); }
 .menu-group-toggle .chev { font-size: 10px; transition: transform .15s ease; }
-.menu-group.open .menu-group-toggle .chev { transform: rotate(90deg); }
+.menu-group.open > .menu-group-toggle .chev { transform: rotate(90deg); }
 .menu-group-items { list-style: none; margin: 0; padding: 0; max-height: 0; overflow: hidden; transition: max-height .18s ease; }
-.menu-group.open .menu-group-items { max-height: 500px; }
+/* Đủ rộng cho trường hợp xấu nhất — 1 nhóm mở CẢ 4 nhóm con cùng lúc (toggle
+   nhóm con + mọi mục bên trong) vẫn không bị cắt mất mục cuối (xem lỗi review
+   đã bắt được: 500px cũ KHÔNG đủ khi ≥2 nhóm con cùng mở). */
+.menu-group.open > .menu-group-items { max-height: 1200px; }
 .menu-group-items li { margin-bottom: 2px; }
+.menu-group-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* Bản MỚI (19/12/2026) — lớp nhóm con BÊN TRONG "Chỉ tiêu"/"Cấu hình khác"
+   (quá nhiều mục khi mở nhóm lớn che khuất các mục khác, nhất là mobile) —
+   nhóm con đóng mặc định, tái dùng style .menu-group-toggle (chỉ thu nhỏ +
+   thụt lề thêm), xem SUBGROUPS ở Layout.jsx. */
+.menu-subgroup { margin-top: 2px; padding-top: 0; border-top: none; }
+.menu-subgroup-toggle { padding: 8px 12px 8px 24px; font-size: 11.5px; opacity: .65; }
+.menu-subgroup-toggle:hover { opacity: 1; }
+.menu-subgroup-toggle .chev { font-size: 10px; transition: transform .15s ease; }
+.menu-subgroup.open > .menu-subgroup-toggle .chev { transform: rotate(90deg); }
+.menu-subgroup-items { list-style: none; margin: 0; padding: 0; max-height: 0; overflow: hidden; transition: max-height .18s ease; }
+.menu-subgroup.open > .menu-subgroup-items { max-height: 500px; }
+.menu-subgroup-items li { margin-bottom: 2px; }
+.menu-subgroup-items a { padding-left: 34px; }
+.count-badge { font-size: 9.5px; font-weight: 600; background: var(--nav-bg-active); color: var(--nav-text); border-radius: 999px; padding: 1px 6px; line-height: 1.5; }
 .sidebar-footer { padding: 14px 16px; border-top: 1px solid var(--nav-border); font-size: 12.5px; }
 .user-name { margin-bottom: 6px; display: flex; align-items: center; gap: 6px; color: #fff; font-weight: 600; }
 .role-badge { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; background: var(--nav-bg-active); color: #cfe0ff; padding: 1px 6px; border-radius: 3px; font-weight: 500; }
