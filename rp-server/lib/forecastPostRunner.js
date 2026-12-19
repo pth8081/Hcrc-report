@@ -264,12 +264,18 @@ function maHangColumns(stockLabels) {
     // các cột LIÊN TIẾP cùng nhóm — mirror đúng vị trí "cột lẻ đứng cuối"
     // đã dùng ở phanTramLoiNhuanKeHoach cũ).
     { key: 'phanTramKM', label: '%KM', format: 'percent' },
-    { key: 'soLuongTB15Ngay', label: 'SL bán' },
-    { key: 'doanhThuTB15Ngay', label: 'Doanh số' },
-    { key: 'loiNhuanTB15Ngay', label: 'Lợi nhuận' },
-    { key: 'soLuongTB15NgayCaoNhat', label: 'SL bán' },
-    { key: 'doanhThuTB15NgayCaoNhat', label: 'Doanh số' },
-    { key: 'loiNhuanTB15NgayCaoNhat', label: 'Lợi nhuận' },
+    // format: 'truncate' (bản mới, 19/12/2026, theo yêu cầu người dùng — "cứ
+    // dưới 1 [đơn vị]... cũng bằng [số nguyên dưới], làm tròn xuống") — CHỈ
+    // 6 cột SL bán/Doanh số/Lợi nhuận của TB 15 ngày/Tổng 15 ngày cao nhất
+    // ĐỔI từ Math.round (nửa-lên) sang luôn cắt bỏ phần thập phân, xem
+    // lib/reportCellFormat.js:formatCellText() — KHÔNG đổi quy tắc làm
+    // tròn của mọi cột khác trong hệ thống.
+    { key: 'soLuongTB15Ngay', label: 'SL bán', format: 'truncate' },
+    { key: 'doanhThuTB15Ngay', label: 'Doanh số', format: 'truncate' },
+    { key: 'loiNhuanTB15Ngay', label: 'Lợi nhuận', format: 'truncate' },
+    { key: 'soLuongTB15NgayCaoNhat', label: 'SL bán', format: 'truncate' },
+    { key: 'doanhThuTB15NgayCaoNhat', label: 'Doanh số', format: 'truncate' },
+    { key: 'loiNhuanTB15NgayCaoNhat', label: 'Lợi nhuận', format: 'truncate' },
     // 3 cột cuối (bản mới 16/12/2026, theo yêu cầu người dùng — "ở sheet
     // mã hàng thì hiển thị tồn kho tổng") — mirror ĐÚNG 3 cột cuối của
     // pricingColumns() bên dưới, NHƯNG "Tồn kho ngày TODAY" ở ĐÂY là TỔNG
@@ -397,15 +403,18 @@ function pricingColumns(stockLabels) {
     // buildGroupedHeader() cắt đôi tiêu đề nhóm "Chỉ tiêu..." thành 2 ô
     // trùng chữ trên web (Excel không lộ vì gộp theo min..max index).
     { key: 'phanTramKM', label: '%KM', format: 'percent' },
-    { key: 'soLuongTB15Ngay', label: 'SL bán' },
-    { key: 'doanhThuTB15Ngay', label: 'Doanh số' },
+    // format: 'truncate' — xem chú thích đầy đủ ở maHangColumns() phía trên
+    // (bản mới 19/12/2026, "làm tròn xuống" cho 4 cột TB 15 ngày/Tổng 15
+    // ngày cao nhất).
+    { key: 'soLuongTB15Ngay', label: 'SL bán', format: 'truncate' },
+    { key: 'doanhThuTB15Ngay', label: 'Doanh số', format: 'truncate' },
     // soLuongTB15NgayCaoNhat/doanhThuTB15NgayCaoNhat (bản 12.77, theo yêu
     // cầu người dùng — "Doanh số siêu thị thêm 15 ngày trung bình cao
     // nhất giống trung bình 15 ngày, cũng có 2 cột số lượng và doanh thu")
     // — mirror ĐÚNG 2 cột TB 15 ngày ở trên, KHÔNG có cột Lợi nhuận (sheet
     // này vốn không có khái niệm Lợi nhuận, chỉ có ở sheet "Ma hang").
-    { key: 'soLuongTB15NgayCaoNhat', label: 'SL bán' },
-    { key: 'doanhThuTB15NgayCaoNhat', label: 'Doanh số' },
+    { key: 'soLuongTB15NgayCaoNhat', label: 'SL bán', format: 'truncate' },
+    { key: 'doanhThuTB15NgayCaoNhat', label: 'Doanh số', format: 'truncate' },
     // 3 cột cuối (bản 12.85, theo yêu cầu người dùng — file mẫu
     // "Demo-Forecast-Post-2-sheet") — KHÔNG thuộc nhóm cột nào (đứng
     // riêng, không merge tiêu đề — xem lib/forecastPostCore.js mục "Tồn

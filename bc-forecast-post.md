@@ -164,6 +164,23 @@ loại trừ ngày đang có KM khác (xem lý do ở mục 1 phía trên):
 - Mã hàng CHƯA TỪNG bán gì trong 365 ngày lùi từ "Ngày lấy báo cáo" → cả 2
   cột đều hiện **"—"** (không phải `0`) — khác hẳn trường hợp "chưa ai
   nhập Chỉ tiêu" (cũng hiện "—" nhưng do lý do khác, xem đoạn trên).
+- **Quy tắc LÀM TRÒN HIỂN THỊ (bản mới, 19/12/2026, theo yêu cầu người
+  dùng)** — CHỈ áp dụng cho 6 cột "SL bán"/"Doanh số"/"Lợi nhuận" của CẢ 2
+  nhóm "TB 15 ngày"/"Tổng 15 ngày cao nhất" (ở CẢ 2 sheet "Ma hang" VÀ
+  "Chi tiết theo siêu thị") — LUÔN CẮT BỎ phần thập phân, KHÔNG làm tròn
+  nửa-lên như mọi cột số khác trong hệ thống. Vd: **19,04 / 19,4 / 19,9 /
+  19,99 đều hiện = 19** (không có mốc 0,5 nào làm tròn lên 20 cả — khác
+  hẳn quy tắc "0,5 trở lên làm tròn lên" áp dụng cho các cột số khác, vd
+  cột "Tồn kho ngày TODAY"/"Số lượng dự kiến phải đặt hàng" ở mục 1.2 vẫn
+  làm tròn nửa-lên như cũ). Lý do: tránh hiểu lầm số dư rất nhỏ (gần 1
+  đơn vị) bị làm tròn lên thành "đã bán/đã đạt thêm 1 đơn vị" khi thực tế
+  CHƯA đạt đủ. Áp dụng ĐỒNG NHẤT trên web/Excel/PDF (xem `format:
+  'truncate'` ở `rp-server/lib/forecastPostRunner.js`, dùng chung
+  `rp-server/lib/reportCellFormat.js:formatCellText()` cho PDF,
+  `rp-user/src/lib/formatCell.js:formatCellValue()` cho web — Excel ghi
+  luôn giá trị ĐÃ cắt thập phân vào ô, không chỉ đổi cách hiển thị).
+  KHÔNG áp dụng cho cột "Lợi nhuận" khi ra số ÂM (lỗ) theo kiểu "lùi xuống
+  số âm nhỏ hơn" — vd -19,9 hiện = **-19** (cắt về phía 0), không phải -20.
 
 ### 1.2. 3 cột "Tồn kho ngày TODAY" / "Sản lượng bán đến ngày khuyến mại" / "Số lượng dự kiến phải đặt hàng" — CẢ 2 sheet
 

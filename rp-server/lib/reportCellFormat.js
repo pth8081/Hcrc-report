@@ -157,15 +157,31 @@ function assignSttIfPresent(rows, columns) {
 // col.format === 'percent': công thức báo cáo đã tự nhân 100 sẵn (vd
 // "ROUND(x/y*100,1)" -> 87.3), CHỈ thêm dấu "%" khi hiển thị, KHÔNG nhân
 // lại 100 lần nữa (khác numFmt phần trăm chuẩn của Excel).
-// Dấu phẩy phân cách nghìn CỐ ĐỊNH (không phụ thuộc locale máy chủ) — khớp
-// đúng định dạng số trong file mẫu báo cáo cũ người dùng gửi (dấu phẩy,
-// KHÔNG phải dấu chấm kiểu vi-VN).
+// col.format === 'truncate' (bản mới, 19/12/2026, theo yêu cầu người dùng
+// — "cứ dưới 1 [đơn vị], ví dụ 19,9 19,99 cũng bằng 19... làm tròn xuống"
+// — CHỈ áp dụng cho 6 cột SL bán/Doanh số/Lợi nhuận của "TB 15 ngày"/"Tổng
+// 15 ngày cao nhất" ở báo cáo Forecast Post (xem lib/forecastPostRunner.js,
+// bc-forecast-post.md) — KHÔNG đổi quy tắc Math.round mặc định của mọi cột
+// số khác trong TOÀN HỆ THỐNG. ĐẶT TÊN 'truncate' (không phải 'floor') vì
+// luôn CẮT BỎ phần thập phân VỀ PHÍA 0 (Math.trunc) — với số dương (SL
+// bán/doanh số, luôn ≥0) kết quả giống hệt floor; với Lợi nhuận ÂM (lỗ,
+// trường hợp hiếm nhưng có thể xảy ra), -19,9 -> -19 (CẮT phần thập phân,
+// KHÔNG lùi xuống -20 như floor thật) — chọn vậy để tránh "làm tròn xuống"
+// vô tình phóng đại khoản lỗ.
 function formatCellText(value, col) {
   if (value === null || value === undefined || value === '') return '';
   if (typeof value !== 'number') return String(value);
   if (col?.format === 'percent') return `${Math.round(value)}%`;
-  const sign = value < 0 ? '-' : '';
-  return sign + Math.abs(Math.round(value)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const round = col?.format === 'truncate' ? Math.trunc : Math.round;
+  const rounded = round(value);
+  // SỬA LỖI THẬT phát hiện qua review độc lập — PHẢI lấy sign từ `rounded`
+  // (giá trị ĐÃ làm tròn/cắt), KHÔNG lấy từ `value` GỐC — nếu lấy từ
+  // `value` gốc, 1 giá trị âm NHỎ bị cắt về đúng 0 (vd -0,4 -> Math.trunc =
+  // -0) vẫn giữ sign "-" từ `value` ban đầu, in ra "-0" xấu. `rounded < 0`
+  // tự ra `false` khi `rounded` = -0 (trong JS, `-0 < 0` là `false`, so
+  // với đúng số 0 chứ không phân biệt -0/+0) nên luôn in "0" sạch.
+  const sign = rounded < 0 ? '-' : '';
+  return sign + Math.abs(rounded).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 // Lọc columns theo keepKeys (mảng key được NGƯỜI DÙNG chọn hiển thị — bản

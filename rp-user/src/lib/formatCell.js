@@ -4,10 +4,23 @@
 // nghìn), không rẽ 2 cách tính khác nhau. Math.round() của JS làm tròn NỬA
 // LÊN với số dương (2.5 -> 3), đúng quy tắc đã chốt với người dùng ("dưới 5
 // làm tròn xuống, trên 5 làm tròn lên").
+// col.format === 'truncate' (bản mới, 19/12/2026 — xem chú thích đầy đủ ở
+// rp-server/lib/reportCellFormat.js:formatCellText(), MIRROR Y HỆT ở đây —
+// CHỈ áp dụng 6 cột TB 15 ngày/Tổng 15 ngày cao nhất của Forecast Post,
+// KHÔNG đổi mọi cột khác) — luôn cắt bỏ phần thập phân VỀ PHÍA 0
+// (Math.trunc), không phải Math.round.
 export function formatCellValue(value, col) {
   if (value === null || value === undefined || value === '') return '';
   if (typeof value !== 'number') return String(value);
   if (col?.format === 'percent') return `${Math.round(value)}%`;
-  const sign = value < 0 ? '-' : '';
-  return sign + Math.abs(Math.round(value)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const round = col?.format === 'truncate' ? Math.trunc : Math.round;
+  const rounded = round(value);
+  // SỬA LỖI THẬT (review độc lập) — PHẢI lấy sign từ `rounded` (giá trị
+  // ĐÃ làm tròn/cắt), KHÔNG lấy từ `value` GỐC — nếu lấy từ `value` gốc,
+  // 1 giá trị âm NHỎ bị cắt về đúng 0 (vd Lợi nhuận lỗ -0,4,
+  // Math.trunc(-0.4) === -0) vẫn giữ sign "-" từ `value` ban đầu, in ra
+  // "-0" xấu. `rounded < 0` tự ra `false` khi `rounded` = -0 (trong JS,
+  // `-0 < 0` là `false`) nên luôn in "0" sạch.
+  const sign = rounded < 0 ? '-' : '';
+  return sign + Math.abs(rounded).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }

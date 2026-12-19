@@ -412,7 +412,15 @@ function addReportSheet(workbook, definition, rows, sheetName) {
     if (groups.length) excelRow.height = DATA_ROW_HEIGHT;
     columns.forEach((col, cIdx) => {
       const cell = excelRow.getCell(cIdx + 1);
-      const raw = cIdx === sttColIdx ? sttValues[rIdx] : row[col.key];
+      let raw = cIdx === sttColIdx ? sttValues[rIdx] : row[col.key];
+      // col.format === 'truncate' (bản mới, 19/12/2026 — xem chú thích đầy
+      // đủ ở lib/reportCellFormat.js:formatCellText()) — numFmt '#,##0'
+      // bên dưới chỉ làm tròn NỬA-LÊN khi HIỂN THỊ trong Excel (không phải
+      // cắt bỏ thập phân) — phải CẮT BỎ phần thập phân ngay ở GIÁ TRỊ THẬT
+      // ghi vào ô (Math.trunc — cắt VỀ PHÍA 0, giống hệt web/PDF), để file
+      // xuất khớp đúng quy tắc "làm tròn xuống" đã chốt, không chỉ đúng
+      // lúc hiển thị mà cả khi người dùng tính lại/copy giá trị ô.
+      if (col.format === 'truncate' && typeof raw === 'number') raw = Math.trunc(raw);
       cell.value = sanitizeFormulaValue(raw);
       // Phông nền Inter (bản 9.69) — đặt TRƯỚC mọi nhánh bên dưới, để báo
       // cáo PHẲNG (không columnGroups, trước đây KHÔNG set font cho dòng
