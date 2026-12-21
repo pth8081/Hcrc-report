@@ -25,24 +25,38 @@ và Minimart có bảng xếp hạng **RIÊNG, ĐỘC LẬP**:
 4. **"Top số 200 SL cao nhất — Minimart"** — y hệt sheet 3 nhưng chỉ
    tính các siêu thị Minimart.
 
-Mỗi sheet là 1 bảng: **STT / Mã hàng / Tên mặt hàng / <cột chỉ số đối
-ngược toàn chuỗi>**, rồi **1 cột cho MỖI siêu thị bán lẻ THẬT đang hoạt
-động ĐÚNG LOẠI CHUỖI của sheet đó** (chỉ Mart ở 2 sheet "— Mart", chỉ
-Minimart ở 2 sheet "— Minimart" — tự thêm cột khi có siêu thị mới thuộc
-đúng loại, không cần sửa code) — ô ở mỗi cột siêu thị là **TỒN KHO hiện
-tại** của đúng Mã hàng đó ở đúng siêu thị đó (tính đến lúc chạy báo cáo,
-KHÔNG phụ thuộc khoảng ngày đang lọc doanh thu/SL):
+Mỗi sheet là 1 bảng: **STT / Mã hàng / Tên mặt hàng / <cột chỉ số CHÍNH
+đang xếp hạng> / <cột chỉ số đối chiếu>**, rồi **1 cột cho MỖI siêu thị
+bán lẻ THẬT đang hoạt động ĐÚNG LOẠI CHUỖI của sheet đó** (chỉ Mart ở 2
+sheet "— Mart", chỉ Minimart ở 2 sheet "— Minimart" — tự thêm cột khi có
+siêu thị mới thuộc đúng loại, không cần sửa code) — ô ở mỗi cột siêu thị
+là **TỒN KHO hiện tại** của đúng Mã hàng đó ở đúng siêu thị đó (tính đến
+lúc chạy báo cáo, KHÔNG phụ thuộc khoảng ngày đang lọc doanh thu/SL):
 
-**Cột chỉ số đối ngược toàn chuỗi (bản 14.4/14.5, theo yêu cầu người
-dùng 16/12/2026)**: sheet "Top 200 doanh thu cao nhất" (xếp theo doanh
+**Cột chỉ số CHÍNH đang xếp hạng (bản mới, SỬA LỖI THẬT theo báo cáo
+người dùng 21/12/2026 — "top 200 doanh thu mart lại lấy thành số
+lượng")**: TRƯỚC bản này, mỗi sheet CHỈ có đúng 1 cột số liệu (cột đối
+chiếu mô tả ngay dưới đây) — sheet "Top 200 doanh thu cao nhất" KHÔNG hề
+có cột nào hiện số DOANH THU, chỉ thấy cột "Số lượng bán toàn chuỗi",
+khiến người xem hiểu NHẦM là báo cáo lấy nhầm số liệu (việc XẾP HẠNG vẫn
+luôn đúng theo đúng doanh thu/số lượng của từng sheet — chỉ THIẾU cột
+hiển thị đúng chỉ số đó). Từ bản này, mỗi sheet có THÊM 1 cột đứng NGAY
+TRƯỚC cột đối chiếu: sheet "Top 200 doanh thu cao nhất" → cột **"Doanh
+thu bán toàn chuỗi"**; sheet "Top số 200 SL cao nhất" → cột **"Số lượng
+bán toàn chuỗi"** — đúng chỉ số đang dùng để xếp hạng (sort) của chính
+sheet đó.
+
+**Cột chỉ số đối chiếu (bản 14.4/14.5, theo yêu cầu người dùng
+16/12/2026)**: sheet "Top 200 doanh thu cao nhất" (xếp theo doanh
 thu) có thêm cột **"Số lượng bán toàn chuỗi"**; sheet "Top số 200 SL cao
 nhất" (xếp theo số lượng) có thêm cột **"Doanh thu bán toàn chuỗi"** —
 mỗi sheet
-chỉ thêm ĐÚNG 1 cột, là chỉ số NGƯỢC LẠI với tiêu chí đang xếp hạng của
-chính sheet đó, để người xem biết luôn cả 2 chỉ số (doanh thu VÀ số
-lượng) mà không cần mở sheet kia đối chiếu. Giá trị lấy từ TỔNG CỘNG DỒN
-toàn chuỗi (mọi siêu thị) trong ĐÚNG khoảng ngày đang lọc — y hệt số đã
-dùng để xếp hạng, không phải số liệu riêng từng siêu thị.
+chỉ thêm ĐÚNG 1 cột đối chiếu, là chỉ số NGƯỢC LẠI với tiêu chí đang xếp
+hạng của chính sheet đó, để người xem biết luôn cả 2 chỉ số (doanh thu VÀ
+số lượng) mà không cần mở sheet kia đối chiếu. Giá trị (CẢ cột chính lẫn
+cột đối chiếu) lấy từ TỔNG CỘNG DỒN toàn chuỗi (mọi siêu thị) trong ĐÚNG
+khoảng ngày đang lọc — y hệt số đã dùng để xếp hạng, không phải số liệu
+riêng từng siêu thị.
 - Tồn kho **≤ 0** → tô **NỀN ĐỎ, chữ trắng đậm**.
 - Tồn kho **> 0** → hiện số bình thường, không tô màu.
 - Siêu thị đó **CHƯA TỪNG có dữ liệu tồn kho** cho Mã hàng này (khác hẳn

@@ -57,6 +57,38 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.55 — Top 200 Sale: sửa lỗi THẬT thiếu cột chỉ số chính đang xếp hạng
+
+**Theo báo cáo người dùng 21/12/2026** — *"Các sheet đang bị lẫn ví dụ
+top 200 doanh thu mart lại lấy thành số lượng. Nên xem lại doanh thu lấy
+doanh thu và số lượng lấy số lượng."*
+
+Rà lại `lib/top200SaleRunner.js` phát hiện lỗi THẬT: mỗi sheet (cả 4 sheet
+Mart/Minimart × doanh thu/số lượng) CHỈ có đúng 1 cột số liệu — cột "chỉ
+số đối chiếu" (đã có từ bản 14.4/14.5), là chỉ số NGƯỢC LẠI với tiêu chí
+đang xếp hạng — sheet "Top 200 doanh thu cao nhất" vì vậy KHÔNG hề có cột
+nào hiện số DOANH THU, chỉ thấy đúng cột "Số lượng bán toàn chuỗi", khiến
+người xem hiểu NHẦM báo cáo lấy nhầm số liệu. (Việc XẾP HẠNG — sort —
+VẪN LUÔN đúng theo đúng doanh thu/số lượng của từng sheet, không bị ảnh
+hưởng — chỉ THIẾU cột hiển thị.)
+
+**Sửa**: thêm cột MỚI `chainMainMetric` (đặt NGAY TRƯỚC cột đối chiếu cũ,
+giữ nguyên cột đó) — hiện đúng chỉ số CHÍNH đang dùng để xếp hạng của
+chính sheet đó ("Doanh thu bán toàn chuỗi" ở 2 sheet doanh thu, "Số
+lượng bán toàn chuỗi" ở 2 sheet số lượng) — mỗi sheet giờ có ĐỦ CẢ 2 cột
+(chính + đối chiếu), đúng cả doanh thu lẫn số lượng toàn chuỗi.
+
+Đã xác nhận riêng: (a) cơ cấu 4 sheet Mart/Minimart tách riêng — ĐÃ ĐÚNG
+từ bản 17/12/2026, không cần sửa; (b) sắp xếp cao-đến-thấp theo đúng chỉ
+số từng sheet (`rankTop()`) — ĐÃ ĐÚNG, không cần sửa.
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi route/frontend.**
+
+**Cách kiểm tra**: mở sheet "Top 200 doanh thu cao nhất — Mart", xác nhận
+thấy ĐỦ 2 cột "Doanh thu bán toàn chuỗi" (ngay sau Tên mặt hàng) VÀ "Số
+lượng bán toàn chuỗi" — dòng đầu tiên (doanh thu cao nhất) phải có giá
+trị "Doanh thu bán toàn chuỗi" LỚN HƠN các dòng dưới.
+
 ## 14.54 — ASM Recap 2: quay lại 3 cột doanh số tách riêng (All hệ thống/Siêu thị Quy hoạch/Tỷ trọng)
 
 **Theo yêu cầu người dùng** (gửi kèm file export "ASM" cũ, trước bản

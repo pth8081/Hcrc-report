@@ -361,12 +361,31 @@ const OTHER_METRIC_BY_SORT_KEY = {
   totalQty: { key: 'totalRevenue', label: 'Doanh thu bán toàn chuỗi' }
 };
 
+// MAIN_METRIC_LABEL_BY_SORT_KEY (bản mới, SỬA LỖI THẬT theo báo cáo người
+// dùng 21/12/2026 — "top 200 doanh thu mart lại lấy thành số lượng") —
+// TRƯỚC bản này, mỗi sheet CHỈ có đúng 1 cột số liệu (chainOtherMetric,
+// xem OTHER_METRIC_BY_SORT_KEY ở trên) hiện chỉ số ĐỐI NGƯỢC với sortKey
+// đang xếp hạng — KHÔNG CÓ cột nào hiện chính chỉ số đang dùng để xếp
+// hạng: sheet "Top 200 doanh thu cao nhất" chỉ thấy cột "Số lượng bán
+// toàn chuỗi", không hề thấy cột doanh thu nào — đúng triệu chứng người
+// dùng mô tả ("lại lấy thành số lượng"), dù việc XẾP HẠNG (rankTop() ở
+// trên) vẫn đúng theo đúng sortKey, không cần sửa. Thêm cột MỚI
+// `chainMainMetric` (đặt TRƯỚC `chainOtherMetric`, giữ nguyên cột đối
+// chiếu cũ) hiện đúng chỉ số CHÍNH — LUÔN tra nhãn trực tiếp theo
+// `sortKey` ở bảng này, KHÔNG suy luận qua OTHER_METRIC_BY_SORT_KEY (lồng
+// 2 lớp tra cứu dễ đọc nhầm/gõ sai).
+const MAIN_METRIC_LABEL_BY_SORT_KEY = {
+  totalRevenue: 'Doanh thu bán toàn chuỗi',
+  totalQty: 'Số lượng bán toàn chuỗi'
+};
+
 function buildColumns(activeStores, sortKey) {
   const other = OTHER_METRIC_BY_SORT_KEY[sortKey];
   const columns = [
     { key: 'stt', label: 'STT', width: 0.6 },
     { key: 'maHang', label: 'Mã hàng', width: 1.3 },
     { key: 'tenHang', label: 'Tên mặt hàng', width: 3.2 },
+    { key: 'chainMainMetric', label: MAIN_METRIC_LABEL_BY_SORT_KEY[sortKey], width: 1.6 },
     { key: 'chainOtherMetric', label: other.label, width: 1.6 }
   ];
   for (const store of activeStores) {
@@ -393,7 +412,12 @@ function buildColumns(activeStores, sortKey) {
 function buildRows(rankedList, activeStores, stockMap, sortKey) {
   const other = OTHER_METRIC_BY_SORT_KEY[sortKey];
   return rankedList.map(([skuCode, entry]) => {
-    const row = { maHang: skuCode, tenHang: entry.itemName, chainOtherMetric: entry[other.key] };
+    const row = {
+      maHang: skuCode,
+      tenHang: entry.itemName,
+      chainMainMetric: entry[sortKey],
+      chainOtherMetric: entry[other.key]
+    };
     for (const store of activeStores) {
       let found = false;
       let sum = 0;

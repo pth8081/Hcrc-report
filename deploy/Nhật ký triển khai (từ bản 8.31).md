@@ -14,6 +14,27 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.55 — Top 200 Sale: sửa lỗi thiếu cột chỉ số chính đang xếp hạng
+
+**KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server`.
+
+Mỗi sheet Top 200 Sale (cả 4 sheet Mart/Minimart × doanh thu/số lượng)
+trước bản này CHỈ có đúng 1 cột số liệu (cột đối chiếu, NGƯỢC với tiêu
+chí xếp hạng) — sheet "Top 200 doanh thu cao nhất" KHÔNG hề có cột doanh
+thu nào. Thêm cột mới `chainMainMetric` hiện đúng chỉ số CHÍNH đang xếp
+hạng (xem công thức đầy đủ ở `VERSION.md`/`bc-top-200-sale.md`).
+
+Các bước triển khai:
+1. `git pull`.
+2. `pm2 restart hcrc-rp-server` (CHỈ service rp-server — không cần chạy
+   lại seed script, không đổi schema/định nghĩa báo cáo).
+
+**Cách kiểm tra**: mở báo cáo "Top 200 sale" → sheet "Top 200 doanh thu
+cao nhất — Mart" → xác nhận thấy ĐỦ 2 cột "Doanh thu bán toàn chuỗi" +
+"Số lượng bán toàn chuỗi" ngay sau "Tên mặt hàng".
+
+---
+
 ## 14.54 — ASM Recap 2: quay lại 3 cột doanh số tách riêng
 
 **KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server`.
