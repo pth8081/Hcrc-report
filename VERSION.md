@@ -57,6 +57,33 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.54 — ASM Recap 2: quay lại 3 cột doanh số tách riêng (All hệ thống/Siêu thị Quy hoạch/Tỷ trọng)
+
+**Theo yêu cầu người dùng** (gửi kèm file export "ASM" cũ, trước bản
+19/12/2026 gộp lại thành 1 cột) — *"Bạn xem recap 1 và recap2 file ASM có
+khác với file hiện tại ASM (1) và tôi muốn làm theo file ASM"* — quay
+lại đúng 3 cột doanh số tách riêng của bản cũ ở sheet "Recap 2 - Quy
+hoạch ngành hàng", THAY HẲN 2 cột "DS \<năm\> toàn ngành"/"% DS giữ lại"
+đang dùng:
+
+| Cột mới | Công thức |
+|---|---|
+| Doanh số All hệ thống (\<khoảng ngày\>) | TỰ ĐỘNG từ doanh số thực bán, CỘNG DỒN qua TOÀN BỘ hệ thống (Mart+Minimart, LOẠI Kho), KHÔNG giới hạn theo bộ lọc "Siêu thị" đang chọn |
+| Doanh số Siêu thị Quy hoạch (\<khoảng ngày\>) | Y HỆT công thức "DS toàn ngành" cũ (chỉ đổi tên) — CHỈ CỘNG qua (các) siêu thị ĐANG XEM/ĐÃ CHỌN |
+| Tỷ trọng DS STQH/ Tổng toàn chuỗi | `Doanh số Siêu thị Quy hoạch ÷ Doanh số All hệ thống × 100` |
+
+"% DS Core/DS ngành" đổi mẫu số sang "Doanh số Siêu thị Quy hoạch" (giá
+trị không đổi, chỉ đổi tên biến theo cột mới). Cả 2 cột doanh số LOẠI
+Kho qua `buildKhoStkIdSet()` — đúng quy tắc chung "mọi báo cáo loại Kho,
+trừ đúng Báo cáo tổng hợp doanh thu siêu thị" (ASM không phải ngoại lệ
+đó).
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi sheet nào khác.**
+
+**Cách kiểm tra**: mở Recap 2, thử chọn CHỈ 1 siêu thị — "Doanh số Siêu
+thị Quy hoạch" phải NHỎ HƠN HOẶC BẰNG "Doanh số All hệ thống" (không bao
+giờ lớn hơn, tức "Tỷ trọng DS STQH" không bao giờ vượt 100%).
+
 ## 14.53 — ASM: đổi đậm 3 màu cảnh báo (Cam/Xanh lá/Đỏ)
 
 **Theo yêu cầu người dùng** (gửi kèm file export thật của báo cáo ASM

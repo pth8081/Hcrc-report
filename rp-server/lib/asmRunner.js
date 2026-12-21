@@ -38,7 +38,7 @@
 const { sql, getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { loadLatestDimensionsForDomainByCode, loadLatestDimensionsForDomain, loadLatestMeasure, daysAgoUTC } = require('./reportFactsHelpers');
-const { loadDiemStkMapping } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
 const { loadAsmTonMinTargets, loadAsmNganhHangNhom } = require('./asmTonMinTargets');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
@@ -351,10 +351,15 @@ async function runAsmRecapSheet(definition, filterValues = {}) {
 //     thể nhóm theo ngành hàng được, xem chú thích loadMaHienCoByStore()).
 //     TÁCH THÀNH NHIỀU CỘT, mỗi siêu thị ĐANG XEM (bộ lọc "Siêu thị" rỗng
 //     = TẤT CẢ siêu thị đang có quy hoạch) 1 cột riêng.
-//   - "DS <năm> toàn ngành" — TỰ ĐỘNG từ doanh số THỰC BÁN (domain
-//     `doanhthu_sku_nganhhang`, đo DoanhThu TỔNG gồm cả bán lẻ/buôn),
-//     mặc định CẢ NĂM của ngày hôm nay, có thể đổi qua bộ lọc tuỳ chọn
-//     "dsNganhHangRange".
+//   - "Doanh số All hệ thống (<khoảng ngày>)"/"Doanh số Siêu thị Quy
+//     hoạch (<khoảng ngày>)" (bản 21/12/2026, thay 1 cột "DS <năm> toàn
+//     ngành" cũ — theo yêu cầu người dùng quay lại mẫu cũ) — CẢ 2 TỰ ĐỘNG
+//     từ doanh số THỰC BÁN (domain `doanhthu_sku_nganhhang`, đo DoanhThu
+//     TỔNG gồm cả bán lẻ/buôn), mặc định CẢ NĂM của ngày hôm nay, có thể
+//     đổi qua bộ lọc tuỳ chọn "dsNganhHangRange" — CHỈ KHÁC NHAU phạm vi
+//     STK_ID: "All hệ thống" cộng TOÀN BỘ hệ thống (loại Kho, không giới
+//     hạn theo bộ lọc Siêu thị); "Siêu thị Quy hoạch" CHỈ cộng (các) siêu
+//     thị ĐANG XEM (xem buildRecap2Rows():scopedStkIds/systemStkIds).
 function vietnamTodayISO() {
   const d = new Date(Date.now() + 7 * 3600 * 1000);
   return d.toISOString().slice(0, 10);
@@ -475,7 +480,13 @@ async function loadMaHienCoByStore(pool, storesForColumns, diemMapping) {
   return { byStore, unmappedStores };
 }
 
-function describeRecap2Columns(storesForColumns, dsLabel) {
+// describeRecap2Columns() — bản 21/12/2026, theo yêu cầu người dùng gửi
+// kèm file mẫu "ASM" cũ (trước bản 19/12/2026 đổi gộp) — QUAY LẠI đúng 3
+// cột doanh số TÁCH RIÊNG như file mẫu đó (Doanh số All hệ thống/Doanh số
+// Siêu thị Quy hoạch/Tỷ trọng DS STQH), THAY HẲN 2 cột "DS <năm> toàn
+// ngành"/"% DS giữ lại" (bản cũ chỉ gộp lại 1 cột, không tách All hệ
+// thống riêng) — xem buildRecap2Rows() để biết công thức TỪNG cột.
+function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach) {
   const columns = [
     { key: 'maNganhHang', label: 'Mã ngành/nhóm', width: 0.9 },
     { key: 'tenHienThi', label: 'Ngành hàng/nhóm hàng', width: 2.6 }
@@ -486,9 +497,10 @@ function describeRecap2Columns(storesForColumns, dsLabel) {
   columns.push(
     { key: 'maQuyHoach', label: 'Mã quy hoạch', width: 1.1 },
     { key: 'tangGiam', label: 'Tăng/giảm', width: 1.0 },
-    { key: 'dsToanNganh', label: dsLabel, width: 1.7 },
+    { key: 'dsAllHeThong', label: dsLabelAllHeThong, width: 1.7 },
+    { key: 'dsSieuThiQuyHoach', label: dsLabelSieuThiQuyHoach, width: 1.9 },
+    { key: 'tyTrongDsStqh', label: 'Tỷ trọng DS STQH/ Tổng toàn chuỗi', width: 1.3, format: 'percent' },
     { key: 'dsMaQuyHoach', label: 'DS mã quy hoạch', width: 1.7 },
-    { key: 'pctGiuLai', label: '% DS giữ lại', width: 1.0, format: 'percent' },
     { key: 'maCoreTrongQH', label: 'Mã Core trong QH', width: 1.1 },
     { key: 'dsCoreTrongQH', label: 'DS mã Core trong QH', width: 1.7 },
     { key: 'pctCoreDsNganh', label: '% DS Core/DS ngành', width: 1.1, format: 'percent' },
@@ -532,8 +544,15 @@ function sumMap(map, maNganhHang) {
 async function buildRecap2Rows(definition, filterValues = {}) {
   const detailRows = await buildDetailRows(definition, filterValues);
   const range = resolveDsNganhHangRange(filterValues);
-  const dsLabel = `DS ${range.from.slice(0, 4)}${range.from.slice(0, 4) !== range.to.slice(0, 4) ? `-${range.to.slice(0, 4)}` : ''} toàn ngành`;
-  if (!detailRows.length) return { columns: describeRecap2Columns([], dsLabel), rows: [] };
+  // yearTag/2 nhãn ĐỘNG theo khoảng ngày đang xem (quy tắc CLAUDE.md "mọi
+  // báo cáo PHẢI thể hiện đúng khoảng thời gian dữ liệu trên tiêu đề cột",
+  // giữ nguyên tinh thần dsLabel cũ) — ÁP DỤNG cho CẢ 2 cột doanh số tách
+  // riêng (bản 21/12/2026, quay lại đúng tên cột của file mẫu cũ người
+  // dùng gửi, xem describeRecap2Columns()).
+  const yearTag = `${range.from.slice(0, 4)}${range.from.slice(0, 4) !== range.to.slice(0, 4) ? `-${range.to.slice(0, 4)}` : ''}`;
+  const dsLabelAllHeThong = `Doanh số All hệ thống (${yearTag})`;
+  const dsLabelSieuThiQuyHoach = `Doanh số Siêu thị Quy hoạch (${yearTag})`;
+  if (!detailRows.length) return { columns: describeRecap2Columns([], dsLabelAllHeThong, dsLabelSieuThiQuyHoach), rows: [] };
 
   // storesForColumns — ĐÚNG danh sách siêu thị ĐANG XEM (bộ lọc "Siêu thị"
   // rỗng -> detailRows đã gồm TẤT CẢ siêu thị có quy hoạch, xem
@@ -547,9 +566,32 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   const nhomMap = new Map(); // "maDiem|maNganhHang" -> nhomLon
   for (const n of nhomRows) nhomMap.set(`${n.maDiem}|${n.maNganhHang}`, n.nhomLon);
 
-  const allStkIds = [...new Set(storesForColumns.flatMap(s => (diemMapping.get(s.maDiem)?.maStkMoi) || []))];
+  // khoStkIds TRƯỚC — dùng để loại Kho khỏi CẢ 2 tập STK_ID bên dưới (đúng
+  // quy tắc CLAUDE.md "mọi báo cáo PHẢI loại trừ Kho, TRỪ đúng Báo cáo
+  // tổng hợp doanh thu siêu thị" — báo cáo này KHÔNG phải ngoại lệ đó).
+  const khoStkIds = buildKhoStkIdSet(diemMapping);
+  // scopedStkIds — CHỈ (các) siêu thị ĐANG XEM (dùng cho "Doanh số Siêu
+  // thị Quy hoạch" — ĐÚNG công thức "DS toàn ngành" cũ, chỉ đổi tên) —
+  // LOẠI Kho TƯỜNG MINH ở đây nữa (review độc lập chỉ ra: dù trên thực tế
+  // storesForColumns tới từ danh sách quy hoạch ASM, vốn không bao giờ
+  // nhắm vào Kho, KHÔNG có gì ở code này TỰ ĐẢM BẢO điều đó — lọc rõ ràng
+  // để scopedStkIds LUÔN là tập con thật của systemStkIds, tránh
+  // "Tỷ trọng DS STQH/ Tổng toàn chuỗi" lỡ vượt quá 100% nếu giả định đó
+  // sai trong 1 thay đổi sau này).
+  const scopedStkIds = [...new Set(storesForColumns.flatMap(s => (diemMapping.get(s.maDiem)?.maStkMoi) || []))]
+    .filter(stk => !khoStkIds.has(stk));
+  // systemStkIds — TOÀN BỘ hệ thống, KHÔNG giới hạn theo bộ lọc Siêu thị
+  // (dùng cho "Doanh số All hệ thống" — cột MỚI, bản 21/12/2026, theo xác
+  // nhận người dùng).
+  const systemStkIds = [...new Set([...diemMapping.values()].flatMap(info => info.maStkMoi))].filter(stk => !khoStkIds.has(stk));
+  // 1 truy vấn DUY NHẤT với HỢP của 2 tập STK_ID (scopedStkIds giờ CHẮC
+  // CHẮN là tập con của systemStkIds nhờ cùng lọc Kho ở trên — vẫn hợp
+  // lại thay vì chỉ dùng systemStkIds, để code không phụ thuộc ngầm vào
+  // tính chất tập con đó) — tránh 2 lượt SQL round-trip riêng cho 2 cột
+  // doanh số.
+  const combinedStkIds = [...new Set([...scopedStkIds, ...systemStkIds])];
   const [doanhThuMap, maHienCoResult] = await Promise.all([
-    loadDoanhThuToanNganh(pool, allStkIds, range.from, range.to),
+    loadDoanhThuToanNganh(pool, combinedStkIds, range.from, range.to),
     loadMaHienCoByStore(pool, storesForColumns, diemMapping)
   ]);
   const { byStore: maHienCoByStore, unmappedStores } = maHienCoResult;
@@ -586,11 +628,13 @@ async function buildRecap2Rows(definition, filterValues = {}) {
     const coreRows = groupRows.filter(r => r.laMaCore);
     const dsCoreValues = coreRows.filter(r => r.ds2026DuKien !== null && r.ds2026DuKien !== undefined).map(r => r.ds2026DuKien);
     const dsCoreTrongQH = dsCoreValues.reduce((s, v) => s + v, 0);
-    const dsToanNganh = storesForColumns.reduce((sum, s) => {
-      const info2 = diemMapping.get(s.maDiem);
-      if (!info2) return sum;
-      return sum + info2.maStkMoi.reduce((s2, stk) => s2 + (doanhThuMap.get(`${stk}|${maNganhHang}`) || 0), 0);
-    }, 0);
+    // dsSieuThiQuyHoach — ĐÚNG công thức "dsToanNganh" cũ (chỉ đổi tên
+    // biến cho khớp cột mới) — CỘNG dồn doanh thu ngành hàng này qua
+    // scopedStkIds (chỉ (các) siêu thị ĐANG XEM).
+    const dsSieuThiQuyHoach = scopedStkIds.reduce((sum, stk) => sum + (doanhThuMap.get(`${stk}|${maNganhHang}`) || 0), 0);
+    // dsAllHeThong — cột MỚI (bản 21/12/2026) — CỘNG dồn qua systemStkIds
+    // (TOÀN BỘ hệ thống, đã loại Kho, KHÔNG giới hạn theo bộ lọc Siêu thị).
+    const dsAllHeThong = systemStkIds.reduce((sum, stk) => sum + (doanhThuMap.get(`${stk}|${maNganhHang}`) || 0), 0);
     const pareto80Count = computePareto80(dsValues);
     // Cần mở lại trạng thái/Cần khai mã mới — ĐẾM MÃ HÀNG PHÂN BIỆT (dedup
     // theo maHang, KHÔNG đếm theo từng dòng (siêu thị,mã hàng)) — xác nhận
@@ -613,12 +657,13 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       tenHienThi: info.tenNganhHang,
       maQuyHoach: groupRows.length,
       tangGiam: groupRows.length - maHienCoTotal,
-      dsToanNganh,
+      dsAllHeThong,
+      dsSieuThiQuyHoach,
+      tyTrongDsStqh: pctText(dsSieuThiQuyHoach, dsAllHeThong),
       dsMaQuyHoach,
-      pctGiuLai: pctText(dsMaQuyHoach, dsToanNganh),
       maCoreTrongQH: coreRows.length,
       dsCoreTrongQH,
-      pctCoreDsNganh: pctText(dsCoreTrongQH, dsToanNganh),
+      pctCoreDsNganh: pctText(dsCoreTrongQH, dsSieuThiQuyHoach),
       pareto80Count,
       pctTrenMaQuyHoach: pctText(pareto80Count, groupRows.length),
       qhDangHetHang: groupRows.filter(r => r.tonHienTai === 0).length,
@@ -640,6 +685,15 @@ async function buildRecap2Rows(definition, filterValues = {}) {
     for (const k of keys) sum[k] = rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
     return sum;
   }
+  // dsAllHeThong CỘNG DỒN ĐƯỢC qua COUNT_SUM_KEYS — mỗi dòng Ngành hàng có
+  // dsAllHeThong là doanh thu TOÀN HỆ THỐNG CỦA ĐÚNG NGÀNH HÀNG ĐÓ (không
+  // chồng lấn giữa các ngành hàng khác nhau), nên cộng dồn qua NHIỀU dòng
+  // Ngành hàng (nhóm lớn/tổng cộng) vẫn ra ĐÚNG tổng doanh thu toàn hệ
+  // thống của ĐÚNG các ngành hàng đó — AN TOÀN, KHÁC HẲN cách tính 1 giá
+  // trị "tổng công ty" duy nhất rồi lặp lại ở mọi dòng (trường hợp đó mới
+  // cộng dồn sai/trùng). CHỈ đúng khi vẫn nhóm theo Ngành hàng như hiện
+  // tại — nếu sau này đổi sang nhóm theo chiều KHÁC (vd theo siêu thị),
+  // PHẢI tính lại cách cộng dồn cột này, không dùng nguyên COUNT_SUM_KEYS.
   // COUNT_SUM_KEYS KHÔNG gồm canMoLaiTrangThai/canKhaiMaMoi — 2 cột đó
   // PHẢI tính lại bằng dedup theo maHang trên dữ liệu GỐC (xem
   // buildGroupSubtotal() bên dưới), KHÔNG được cộng dồn số đã đếm riêng
@@ -658,7 +712,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   // dòng tổng hợp này, khiến đúng sự mơ hồ "0 THẬT hay chưa biết" mà fix
   // ban đầu muốn loại bỏ lại tái xuất hiện ở đây.
   const mappedMaHienCoKeys = storesForColumns.filter(s => !unmappedStores.has(s.maDiem)).map(s => `maHienCo_${s.maDiem}`);
-  const COUNT_SUM_KEYS = ['maQuyHoach', 'tangGiam', 'dsToanNganh', 'dsMaQuyHoach', 'maCoreTrongQH', 'dsCoreTrongQH',
+  const COUNT_SUM_KEYS = ['maQuyHoach', 'tangGiam', 'dsAllHeThong', 'dsSieuThiQuyHoach', 'dsMaQuyHoach', 'maCoreTrongQH', 'dsCoreTrongQH',
     'pareto80Count', 'qhDangHetHang', ...mappedMaHienCoKeys];
 
   function buildGroupSubtotal(label, rows, rawRowsOfGroup) {
@@ -670,8 +724,8 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       ...sum,
       canMoLaiTrangThai: canMoLaiSet.size,
       canKhaiMaMoi: canKhaiMoiSet.size,
-      pctGiuLai: pctText(sum.dsMaQuyHoach, sum.dsToanNganh),
-      pctCoreDsNganh: pctText(sum.dsCoreTrongQH, sum.dsToanNganh),
+      tyTrongDsStqh: pctText(sum.dsSieuThiQuyHoach, sum.dsAllHeThong),
+      pctCoreDsNganh: pctText(sum.dsCoreTrongQH, sum.dsSieuThiQuyHoach),
       pctTrenMaQuyHoach: pctText(sum.pareto80Count, sum.maQuyHoach),
       __isSubtotal: true
     };
@@ -703,7 +757,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   }
   rows.push(buildGroupSubtotal('TỔNG CỘNG', allNganhRows, detailRows));
 
-  return { columns: describeRecap2Columns(storesForColumns, dsLabel), rows };
+  return { columns: describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach), rows };
 }
 
 async function runAsmRecap2Sheet(definition, filterValues = {}) {

@@ -31,11 +31,13 @@ const FILTERS = [
   },
   // dsNganhHangRange (bản mới, 19/12/2026, CHỈ dùng cho sheet "Recap 2") —
   // TUỲ CHỌN, để trống = CẢ NĂM hiện tại (xem
-  // lib/asmRunner.js:resolveDsNganhHangRange()) — cho phép xem lại DS
-  // toàn ngành của NĂM QUÁ KHỨ hoặc 1 khoảng ngày khác khi cần.
+  // lib/asmRunner.js:resolveDsNganhHangRange()) — cho phép xem lại doanh
+  // số của NĂM QUÁ KHỨ hoặc 1 khoảng ngày khác khi cần. Áp dụng CHUNG cho
+  // CẢ 2 cột "Doanh số All hệ thống"/"Doanh số Siêu thị Quy hoạch" (bản
+  // 21/12/2026, tách từ 1 cột "DS toàn ngành" cũ — xem describeRecap2Columns()).
   {
     field: 'dsNganhHangRange', type: 'dateRange',
-    label: 'Khoảng ngày tính "DS toàn ngành" ở Recap 2 (để trống = cả năm hiện tại)'
+    label: 'Khoảng ngày tính doanh số (All hệ thống/Siêu thị Quy hoạch) ở Recap 2 (để trống = cả năm hiện tại)'
   }
 ];
 

@@ -119,13 +119,14 @@ thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
 | Mã hiện có \<ST\> | Đếm mã hàng (DISTINCT) CÓ tồn kho (kể cả 0/âm) tại ĐÚNG (siêu thị đó, ngành hàng đó) — domain `tonkho_chitiet_sku` (quét TOÀN BỘ mã hàng hiện có tại siêu thị, KHÔNG giới hạn theo danh sách quy hoạch). **TÁCH THÀNH NHIỀU CỘT, mỗi siêu thị đang trong phạm vi xem 1 cột riêng** (giống bố cục Top 200 Sale). Siêu thị **CHƯA khai STK** ở "Ánh xạ Điểm - STK_ID" (etl-admin) hiện **"(chưa khai STK)"** thay vì số 0 — phân biệt rõ "chưa biết số thật vì thiếu ánh xạ" với "0 THẬT vì ngành hàng đó hết sạch mã tại siêu thị" |
 | Mã quy hoạch | Đếm SỐ DÒNG (KHÔNG dedup theo mã — 1 mã khai ở 2 siêu thị tính 2) đã khai ở "Tồn min ASM" cho đúng ngành hàng đó, trong phạm vi siêu thị đang xem |
 | Tăng/giảm | `Mã quy hoạch − TỔNG "Mã hiện có"` — CHỈ cộng các siêu thị ĐÃ khai STK (bỏ qua siêu thị "(chưa khai STK)", không tính nhầm 0 THẬT) |
-| DS \<năm\> toàn ngành | TỰ ĐỘNG — `SUM(DoanhThu)` domain `doanhthu_sku_nganhhang` (TỔNG, gồm cả bán lẻ/buôn — KHÔNG lọc riêng bán lẻ), theo đúng (các) STK_ID của (các) siêu thị đang xem + đúng Ngành hàng, trong khoảng ngày ở bộ lọc "Khoảng ngày tính DS toàn ngành ở Recap 2" — **ĐỂ TRỐNG mặc định = CẢ NĂM của ngày hôm nay** (vd hôm nay 19/12/2026 → 01/01/2026-19/12/2026). Tên cột TỰ ĐỘNG đổi theo năm thật của khoảng ngày đang dùng (không hardcode "2026") |
+| Doanh số All hệ thống (\<khoảng ngày\>) | TỰ ĐỘNG — `SUM(DoanhThu)` domain `doanhthu_sku_nganhhang` (TỔNG, gồm cả bán lẻ/buôn — KHÔNG lọc riêng bán lẻ), theo đúng Ngành hàng, CỘNG DỒN qua **TOÀN BỘ siêu thị trong hệ thống** (Mart + Minimart — **LOẠI Kho** qua `buildKhoStkIdSet()`, đúng quy tắc chung "mọi báo cáo loại Kho, trừ đúng Báo cáo tổng hợp doanh thu siêu thị"), **KHÔNG giới hạn theo bộ lọc "Siêu thị" đang chọn** — trong khoảng ngày ở bộ lọc "Khoảng ngày tính doanh số (All hệ thống/Siêu thị Quy hoạch) ở Recap 2" — **ĐỂ TRỐNG mặc định = CẢ NĂM của ngày hôm nay**. Tên cột TỰ ĐỘNG đổi theo năm thật của khoảng ngày đang dùng |
+| Doanh số Siêu thị Quy hoạch (\<khoảng ngày\>) | GIỐNG hệt công thức trên, nhưng CHỈ CỘNG DỒN qua (các) siêu thị ĐANG XEM/ĐÃ CHỌN ở bộ lọc "Siêu thị" (để trống bộ lọc đó = tất cả siêu thị đang có quy hoạch, xem mục "Phạm vi siêu thị" ở trên) — cùng khoảng ngày với cột "Doanh số All hệ thống" |
+| Tỷ trọng DS STQH/ Tổng toàn chuỗi | `Doanh số Siêu thị Quy hoạch ÷ Doanh số All hệ thống × 100` — tỷ trọng doanh số CỦA (các) siêu thị đang xem so với TOÀN HỆ THỐNG |
 | DS mã quy hoạch | `SUM(DS2026DuKien)` của ĐÚNG các dòng quy hoạch (ngành hàng đó, phạm vi đang xem) CÓ điền DS dự kiến (dòng để trống KHÔNG cộng vào, cũng KHÔNG báo lỗi) |
-| % DS giữ lại | `DS mã quy hoạch ÷ DS toàn ngành × 100` |
 | Mã Core trong QH | Đếm SỐ DÒNG quy hoạch có cờ `LaMaCore` = Có (cùng cách đếm "DÒNG" như "Mã quy hoạch", không dedup) |
 | DS mã Core trong QH | `SUM(DS2026DuKien)` của ĐÚNG các dòng vừa có `LaMaCore`=Có VỪA có điền DS dự kiến |
-| % DS Core/DS ngành | `DS mã Core trong QH ÷ DS toàn ngành × 100` |
-| Số mã QH tạo 80% DS | Sắp các dòng quy hoạch CÓ điền DS dự kiến theo DS giảm dần, cộng dồn tới khi đạt ≥80% **DS mã quy hoạch** (KHÔNG phải DS toàn ngành) — đếm số dòng tối thiểu cần |
+| % DS Core/DS ngành | `DS mã Core trong QH ÷ Doanh số Siêu thị Quy hoạch × 100` |
+| Số mã QH tạo 80% DS | Sắp các dòng quy hoạch CÓ điền DS dự kiến theo DS giảm dần, cộng dồn tới khi đạt ≥80% **DS mã quy hoạch** (KHÔNG phải Doanh số All hệ thống/Doanh số Siêu thị Quy hoạch) — đếm số dòng tối thiểu cần |
 | % trên mã quy hoạch | `(Số mã QH tạo 80% DS) ÷ Mã quy hoạch × 100` |
 | QH đang hết hàng | Đếm SỐ DÒNG quy hoạch có Tồn hiện tại **ĐÚNG BẰNG 0** (không phải "dưới Tồn min" — xem sheet "Cảnh báo tồn kho" cho điều kiện đó) |
 | Cần mở lại trạng thái | Đếm MÃ HÀNG PHÂN BIỆT (dedup theo Mã hàng, KHÁC "Mã quy hoạch" ở trên) có Trạng thái mã hàng ≠ "Hoạt động" NHƯNG VẪN CÓ trong SKU_DEF — lý do dedup: đây là HÀNH ĐỘNG xử lý 1 LẦN cho CẢ CHUỖI, 1 mã khai ở nhiều siêu thị không tính thành nhiều việc cần làm |
@@ -133,10 +134,19 @@ thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
 
 **Nhóm "Cộng \<Nhóm lớn\>"/"TỔNG CỘNG"**: CỘNG DỒN đúng các cột SỐ ở trên
 của mọi Ngành hàng trong nhóm (kể cả "Mã hiện có" từng cột siêu thị);
-riêng 4 cột %  TÍNH LẠI từ tử/mẫu đã cộng dồn (KHÔNG lấy trung bình cộng
+riêng 3 cột % (Tỷ trọng DS STQH/ Tổng toàn chuỗi, % DS Core/DS ngành, %
+trên mã quy hoạch) TÍNH LẠI từ tử/mẫu đã cộng dồn (KHÔNG lấy trung bình cộng
 % của từng dòng con — tránh sai lệch khi các ngành hàng có quy mô khác
 nhau). Ngành hàng CHƯA xác định (chưa có dữ liệu tồn kho) rơi vào nhóm
 `"(Chưa gán nhóm)"`.
+
+**LƯU Ý khi đọc "Doanh số All hệ thống" ở dòng "Cộng \<Nhóm lớn\>"/"TỔNG
+CỘNG"** — đây là doanh thu toàn hệ thống CỦA ĐÚNG (các) ngành hàng nằm
+trong nhóm/toàn bộ báo cáo đó (chỉ những ngành hàng ĐANG có dòng quy
+hoạch ASM), **KHÔNG PHẢI** tổng doanh thu toàn công ty — đối chiếu với
+báo cáo doanh thu khác (vd "Doanh thu theo ngành hàng") sẽ ra số NHỎ
+HƠN nếu công ty có ngành hàng khác chưa khai quy hoạch ASM, đó không
+phải lỗi số liệu.
 
 ### 3 sheet "Cảnh báo" MỚI — bố cục mỗi siêu thị 1 cột (bản mới, 19/12/2026)
 
@@ -185,7 +195,7 @@ KHÔNG tạo VIEW mới — dùng lại NGUYÊN domain đã có:
   KHÔNG giới hạn theo quy hoạch — xem `loadMaHienCoByStore()`).
 - `pmh_full_barcode` (trạng thái mã hàng + tên/NCC dự phòng toàn chuỗi)
   — xem `bc-pmh-full-barcode.md`.
-- `doanhthu_sku_nganhhang` (bản mới, dùng cho "DS toàn ngành" ở Recap 2)
+- `doanhthu_sku_nganhhang` (bản mới, dùng cho "Doanh số All hệ thống"/"Doanh số Siêu thị Quy hoạch" ở Recap 2)
   — xem `bc-doanh-thu-sku-nganhhang.md` — CÓ cả job Live lẫn job Lịch sử
   chồng lấn, BẮT BUỘC khử trùng (EntityCode,EventDate) giữ `SyncedAt`
   mới nhất trước khi `SUM(DoanhThu)` (xem `loadDoanhThuToanNganh()`).
@@ -237,7 +247,7 @@ CREATE TABLE etl.AsmNganhHangNhom (
 | 2 | Chạy `etl-db/grants.sql` (GRANT SELECT cho `etl_diem_stk_reader`, CSDL `HCRC_ETL`) | IT/DBA |
 | 3 | Chạy `rp-db/schema.sql` (thêm `'asm'` vào whitelist `CK_ReportCatalog_SourceType`, CSDL `HCRC_RP`) | IT/DBA |
 | 4 | `git pull` + restart `hcrc-etl` (route admin mới) + restart `hcrc-rp-server` (báo cáo mới) + build lại `etl-admin` | IT/Dev |
-| 5 | Chạy lại script tạo báo cáo (thêm filter MỚI "Khoảng ngày tính DS toàn ngành") | IT/Dev |
+| 5 | Chạy lại script tạo báo cáo (thêm filter MỚI "Khoảng ngày tính doanh số (All hệ thống/Siêu thị Quy hoạch)") | IT/Dev |
 | 6 | Admin khai/upload Tồn min ASM (2 sheet) | Admin etl-admin |
 | 7 | Gán quyền xem báo cáo + quyền sửa menu "Tồn min ASM" | Admin rp-user/etl-admin |
 | 8 | Kiểm tra báo cáo có số liệu (cả Recap 2 + 3 sheet cảnh báo mới) | IT/Dev |
@@ -250,7 +260,7 @@ nhận các giá trị `SourceType` đã khai sẵn trong whitelist này — `'a
 là giá trị MỚI, PHẢI chạy `rp-db/schema.sql` TRƯỚC). Thiếu bước 6 → báo
 cáo "ASM" luôn hiện RỖNG (không phải lỗi, chỉ là chưa khai gì). **Thiếu
 bước 5 (quên chạy lại script sau khi thêm filter mới)** → bộ lọc "Khoảng
-ngày tính DS toàn ngành ở Recap 2" KHÔNG hiện trên web (vẫn chạy mặc
+ngày tính doanh số (All hệ thống/Siêu thị Quy hoạch) ở Recap 2" KHÔNG hiện trên web (vẫn chạy mặc
 định cả năm, không phải lỗi nhưng thiếu tuỳ chọn).
 
 ## Bước 5 — Tạo báo cáo
@@ -318,8 +328,10 @@ xem/xoá, sửa/thêm qua sheet "Nhom nganh hang" ở trên) để kiểm tra l�
    CHUNG; (b) để TRỐNG bộ lọc → xác nhận tự động hiện CỘT cho TẤT CẢ
    siêu thị đang có quy hoạch. Đối chiếu tay 1 ngành hàng: "Mã quy
    hoạch" = đúng số dòng đã khai cho ngành hàng đó trong phạm vi đang
-   xem; "DS toàn ngành" đổi đúng theo năm nếu đổi bộ lọc "Khoảng ngày
-   tính DS toàn ngành".
+   xem; "Doanh số All hệ thống"/"Doanh số Siêu thị Quy hoạch" đổi đúng
+   theo năm nếu đổi bộ lọc "Khoảng ngày tính doanh số (All hệ thống/Siêu thị Quy hoạch)"; thử chọn
+   CHỈ 1 siêu thị → "Doanh số Siêu thị Quy hoạch" phải NHỎ HƠN HOẶC BẰNG
+   "Doanh số All hệ thống" (không bao giờ lớn hơn).
 5. Chuyển lần lượt 3 sheet "Cảnh báo trạng thái mã hàng"/"Cảnh báo tồn
    kho"/"Cảnh báo cả 2" — xác nhận mỗi mã hàng chỉ hiện ĐÚNG 1 dòng (dù
    quy hoạch ở nhiều siêu thị), các cột siêu thị không liên quan để

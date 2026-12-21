@@ -14,6 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.54 — ASM Recap 2: quay lại 3 cột doanh số tách riêng
+
+**KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server`.
+
+Sheet "Recap 2 - Quy hoạch ngành hàng" đổi lại 2 cột "DS \<năm\> toàn
+ngành"/"% DS giữ lại" thành 3 cột tách riêng "Doanh số All hệ thống"/
+"Doanh số Siêu thị Quy hoạch"/"Tỷ trọng DS STQH/ Tổng toàn chuỗi" (xem
+chi tiết công thức ở `VERSION.md`/`bc-asm.md`).
+
+Các bước triển khai:
+1. `git pull`.
+2. `cd rp-server && node scripts/seedAsmReport.js` (chạy lại để cập
+   nhật nhãn bộ lọc mới "Khoảng ngày tính doanh số...").
+3. `pm2 restart hcrc-rp-server` (CHỈ service rp-server).
+4. KHÔNG cần build lại `rp-user`.
+
+**Kiểm tra**: mở báo cáo "Tồn min ASM" → sheet "Recap 2" trên web/Excel/
+PDF — xác nhận thấy ĐÚNG 3 cột doanh số mới ở vị trí đúng (sau "Tăng/
+giảm", trước "DS mã quy hoạch").
+
 ## 14.53 — ASM: đổi đậm 3 màu cảnh báo
 
 **KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server`.
