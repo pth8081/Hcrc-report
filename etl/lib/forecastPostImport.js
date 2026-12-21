@@ -154,17 +154,22 @@ function normalizeScopeListForDedup(value) {
 // ghi, vì MERGE_TARGET_SQL (ON khớp theo nguyên văn cột, không qua
 // normalizeScopeListForDedup()) so sánh chuỗi THÔ — nếu KHÔNG canonical
 // hoá trước khi lưu, 2 lần nhập CÙNG 1 tập mã nhưng gõ KHÁC THỨ TỰ (vd
-// "004, 001" rồi sau đó "001,
-// 004") sẽ bị MERGE coi là 2 PHẠM VI KHÁC NHAU — tạo THÊM 1 dòng CSDL
-// trùng phạm vi thật (KHÔNG bị dedup bắt, vì dedup chỉ xét trong CHÍNH
-// file đang nhập, không so với dữ liệu ĐÃ CÓ trong CSDL) thay vì UPDATE
-// đúng dòng cũ. KHÔNG đổi giá trị "All"/"ALL" (giữ nguyên chữ hoa/thường
-// admin gõ, mirror hành vi cũ — các nơi so sánh đều tự .toUpperCase()).
-// CHỈ sắp xếp (không viết hoa — Mã Điểm vốn chỉ gồm số, viết hoa vô
-// nghĩa VÀ có thể đổi hiển thị ngoài ý muốn nếu sau này dùng mã chữ).
+// "004, 001" rồi sau đó "001, 004") sẽ bị MERGE coi là 2 PHẠM VI KHÁC
+// NHAU — tạo THÊM 1 dòng CSDL trùng phạm vi thật (KHÔNG bị dedup bắt, vì
+// dedup chỉ xét trong CHÍNH file đang nhập, không so với dữ liệu ĐÃ CÓ
+// trong CSDL) thay vì UPDATE đúng dòng cũ.
+// ĐÍNH CHÍNH qua review độc lập (vòng kế): giá trị "All" CŨNG PHẢI canonical
+// hoá về ĐÚNG chữ hoa của `ALL_STORES_SENTINEL` ('ALL') — KHÔNG giữ
+// nguyên chữ hoa/thường admin gõ như dự định BAN ĐẦU. Lý do: MERGE_TARGET_SQL
+// so sánh `target.MaDiemApDung = src.MaDiemApDung` theo đúng NGUYÊN VĂN
+// cột (không qua .toUpperCase() như các nơi ĐỌC khác) — nếu 1 lần nhập
+// để trống (parseTargetSheet() tự điền 'ALL' hoa) rồi lần sau admin gõ
+// tay "All"/"all", 2 giá trị khác chữ hoa/thường này sẽ KHÔNG khớp nhau
+// trên collation phân biệt hoa/thường, gây đúng lỗi "tạo dòng trùng lặp"
+// mà cả tính năng này sinh ra để tránh.
 function canonicalizeScopeListForStorage(value) {
   if (!value) return value;
-  if (value.toUpperCase() === ALL_STORES_SENTINEL) return value;
+  if (value.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
   const codes = value.split(',').map(s => s.trim()).filter(Boolean);
   if (codes.length <= 1) return value;
   return [...new Set(codes)].sort((a, b) => a.localeCompare(b)).join(', ');

@@ -113,9 +113,15 @@ function parseMaDiemList(raw) {
 }
 
 async function loadTargets(pool, campaignId) {
+  // ORDER BY MaHang, Id (thêm `, Id` qua review độc lập, bản 14.45) — từ
+  // khi 1 mã hàng CÓ THỂ có NHIỀU dòng Target (xem findTargetForStore() ở
+  // rp-server/lib/forecastPostRunner.js), nếu admin lỡ khai 2 dòng CHỒNG
+  // LẤN phạm vi (cùng khớp 1 Mã Điểm — hiếm, coi là lỗi nhập liệu của
+  // admin), "dòng nào thắng" PHẢI ổn định giữa các lần chạy báo cáo (chỉ
+  // `ORDER BY MaHang` không đảm bảo thứ tự khi nhiều dòng trùng MaHang).
   const result = await pool.request().input('campaignId', sql.Int, campaignId).query(`
-    SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham
-    FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
+    SELECT Id, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham
+    FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang, Id
   `);
   return result.recordset.map(r => {
     const apDungRaw = (r.MaDiemApDung || '').trim();
