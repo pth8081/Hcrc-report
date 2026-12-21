@@ -308,7 +308,7 @@ router.get('/:id/export', async (req, res, next) => {
     const [targetResult, pricingResult] = await Promise.all([
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
         SELECT MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham
-        FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
+        FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang, Id
       `),
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
         SELECT MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
@@ -526,7 +526,7 @@ router.get('/:id/targets', async (req, res, next) => {
     const pool = await getPool(POOL);
     const result = await pool.request().input('campaignId', sql.Int, req.params.id).query(`
       SELECT Id, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedAt, ImportedBy
-      FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang
+      FROM dwh.ForecastPostTargets WHERE CampaignId = @campaignId ORDER BY MaHang, Id
     `);
     res.json(result.recordset.map(r => ({
       id: r.Id, maHang: r.MaHang, skuName: r.SkuName,

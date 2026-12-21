@@ -493,6 +493,29 @@ function expandAllScopePricingRows(pricingRows, diemMapping) {
 // lấy dòng ĐẦU TIÊN khớp (thứ tự trả về từ loadTargets(), không đảm bảo
 // ổn định giữa các lần chạy nếu CSDL không ORDER BY rõ) — admin cần tự
 // sửa lại phạm vi cho hết chồng lấn, KHÔNG phải lỗi hệ thống.
+// matchesMartMinimartForDisplay — mirror ĐÚNG phần "Áp dụng Mart/Minimart"
+// của matchesChainTypeScope() (lib/forecastPostCore.js) NHƯNG KHÔNG áp
+// dụng lớp loại trừ Kho VÔ ĐIỀU KIỆN của hàm đó (SỬA LỖI THẬT qua review
+// độc lập) — hàm gốc dùng cho TÍNH TOÁN chỉ số (TB15/doanh thu/tồn kho ở
+// runForecastPostMaHang()/runForecastPostPricing()), ở đó Kho LUÔN phải
+// loại dù Target có giới hạn Mart/Minimart hay không (đúng quy định
+// CLAUDE.md — Kho không phải điểm bán lẻ). Ở ĐÂY (findTargetForStore(),
+// chỉ TRA CỨU HIỂN THỊ HOT/Tên hàng cho 1 dòng Pricing admin ĐÃ CHỦ
+// ĐỘNG khai, kể cả ở 1 Mã Điểm Kho) — loại Kho vô điều kiện là SAI: 1
+// Target KHÔNG hề giới hạn Mart/Minimart (để trống cả 2 ô) vẫn phải hiện
+// đúng HOT/Tên hàng cho dòng Pricing của Kho đó. CHỈ loại khi Target
+// THẬT SỰ giới hạn Mart/Minimart (engaged) — lúc đó Kho tự nhiên KHÔNG
+// khớp MART lẫn MINIMART nên vẫn bị loại, giống Y HỆT hàm gốc.
+function matchesMartMinimartForDisplay(target, maDiem, diemMapping) {
+  const engaged = target.apDungMart || target.apDungMinimart;
+  if (!engaged) return true;
+  const info = diemMapping ? diemMapping.get(maDiem) : null;
+  const loaiChuoi = info ? (info.loaiChuoi || '').toUpperCase() : '';
+  if (loaiChuoi === 'MART') return target.apDungMart && !target.maDiemLoaiTruMart.has(maDiem);
+  if (loaiChuoi === 'MINIMART') return target.apDungMinimart && !target.maDiemLoaiTruMinimart.has(maDiem);
+  return false;
+}
+
 function findTargetForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
   const candidates = targetsByMaHang.get(maHang);
   if (!candidates) return null;
@@ -500,16 +523,15 @@ function findTargetForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
   // KHÔNG phải 1 Mã Điểm cụ thể — xảy ra khi `etl.DiemStkMapping` lỗi/rỗng
   // lúc chạy báo cáo (xem chú thích đầy đủ ở expandAllScopePricingRows()):
   // dòng Pricing "ALL" KHÔNG bung được thành từng Mã Điểm thật, giữ nguyên
-  // maDiem='ALL'. matchesChainTypeScope(t, 'ALL', diemMapping) sẽ LUÔN trả
-  // `false` khi target có "Áp dụng Mart/Minimart" (không tra được
-  // loaiChuoi của 1 sentinel không phải Mã Điểm thật) — BỎ QUA lớp lọc
-  // này trong đúng cửa sổ hạ tầng đang lỗi này (chỉ xét matchesScope()),
-  // tránh HOT/Tên hàng biến mất đúng lúc hạ tầng sự cố — mirror tinh thần
-  // "KHÔNG mất thông tin đã cấu hình" của expandAllScopePricingRows().
+  // maDiem='ALL' — KHÔNG tra được loaiChuoi của 1 sentinel không phải Mã
+  // Điểm thật — BỎ QUA lớp lọc Mart/Minimart trong đúng cửa sổ hạ tầng
+  // đang lỗi này (chỉ xét matchesScope()), tránh HOT/Tên hàng biến mất
+  // đúng lúc hạ tầng sự cố — mirror tinh thần "KHÔNG mất thông tin đã
+  // cấu hình" của expandAllScopePricingRows().
   if (maDiem === ALL_STORES_SENTINEL) {
     return candidates.find((t) => matchesScope(t, maDiem)) || null;
   }
-  return candidates.find((t) => matchesScope(t, maDiem) && matchesChainTypeScope(t, maDiem, diemMapping)) || null;
+  return candidates.find((t) => matchesScope(t, maDiem) && matchesMartMinimartForDisplay(t, maDiem, diemMapping)) || null;
 }
 
 async function runForecastPostPricing(definition, filterValues, pagination) {
