@@ -30,12 +30,14 @@ Với mỗi dòng (Mã điểm, Mã hàng) đã khai:
    mua, `'04'`=Khoá bán), **HOẶC** mã hàng hoàn toàn KHÔNG có trong danh
    mục `SKU_DEF` (domain `pmh_full_barcode` không có dòng nào khớp Mã
    hàng đó) — cả 2 trường hợp đều coi là "khác Hoạt động".
-3. **Màu tô CẢ DÒNG** (áp dụng ĐÚNG 1 trong 4, không chồng màu):
-   - **Cả 2 điều kiện cùng đúng** → tô **ĐỎ** (`FFC7CE`).
+3. **Màu tô CẢ DÒNG** (áp dụng ĐÚNG 1 trong 4, không chồng màu — đổi
+   đậm hơn ở bản 21/12/2026 theo yêu cầu người dùng, xem
+   `rp-server/lib/asmRunner.js:FILL_CAM/FILL_XANH/FILL_DO`):
+   - **Cả 2 điều kiện cùng đúng** → tô **ĐỎ** (`F47174`).
    - **Chỉ (1) đúng** (dưới Tồn min, vẫn Hoạt động) → tô **CAM**
-     (`FCE4D6`).
+     (`F4B183`).
    - **Chỉ (2) đúng** (khác Hoạt động, tồn vẫn đủ/chưa rõ) → tô **XANH
-     LÁ** (`E2EFDA`).
+     LÁ** (`A9D18E`).
    - **Không điều kiện nào đúng** → KHÔNG tô (nền trắng).
 4. **Cột "Cảnh báo"** (chữ, đi kèm màu) — ghép các vế đúng bằng `" VÀ "`
    (vd "Dưới Tồn min VÀ Khác trạng thái Hoạt động"); không vế nào đúng ghi

@@ -57,6 +57,31 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.53 — ASM: đổi đậm 3 màu cảnh báo (Cam/Xanh lá/Đỏ)
+
+**Theo yêu cầu người dùng** (gửi kèm file export thật của báo cáo ASM
+làm mẫu tham chiếu) — *"Mấy cái màu sắc bạn cho nó đậm thêm nhé, mấy cái
+màu sắc mà cảnh báo ấy."* — 3 màu tô CẢ DÒNG trong báo cáo "Tồn min ASM"
+(sheet "ASM (chi tiết)" + 3 sheet "Cảnh báo...") đổi từ tông "Light
+Fill" rất nhạt (~80% lighter) của Excel sang tông đậm hơn 2 nấc (~40%
+lighter) trên cùng dải màu:
+
+| Cảnh báo | Màu cũ | Màu mới |
+|---|---|---|
+| Cam (dưới Tồn min) | `FCE4D6` | `F4B183` |
+| Xanh lá (khác trạng thái Hoạt động) | `E2EFDA` | `A9D18E` |
+| Đỏ (cả 2 điều kiện) | `FFC7CE` | `F47174` |
+
+Chỉ đổi ĐÚNG 3 hằng số màu ở `rp-server/lib/asmRunner.js`
+(`FILL_CAM`/`FILL_XANH`/`FILL_DO`) — cơ chế `__rowFillColor` dùng
+CHUNG cho cả Excel/PDF/web (`lib/exportExcel.js`/`lib/exportPdf.js`/
+`rp-user/src/components/DataTable.jsx`) tự đọc đúng giá trị mới, không
+cần sửa gì thêm ở 3 nơi đó. Đã kiểm tra tỷ lệ tương phản với chữ đen
+(WCAG) — cả 3 màu mới đều ≥ 7.4:1, vượt xa ngưỡng tối thiểu 4.5:1, nên
+KHÔNG cần đổi màu chữ.
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi cột/công thức tính của báo cáo.**
+
 ## 14.52 — Tự động hoá bảo trì index HCRC_DWH hàng đêm
 
 **Theo yêu cầu người dùng** — *"Tôi muốn chạy câu lệnh bảo trì dwh hàng

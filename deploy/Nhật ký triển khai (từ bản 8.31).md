@@ -14,6 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.53 — ASM: đổi đậm 3 màu cảnh báo
+
+**KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server`.
+
+Đổi 3 hằng số màu `FILL_CAM`/`FILL_XANH`/`FILL_DO` ở
+`rp-server/lib/asmRunner.js` sang tông đậm hơn (xem bảng đầy đủ ở
+`VERSION.md`) — áp dụng tự động cho cả Excel/PDF/web nhờ cơ chế
+`__rowFillColor` dùng chung.
+
+Các bước triển khai:
+1. `git pull`.
+2. `pm2 restart hcrc-rp-server` (CHỈ service rp-server).
+3. KHÔNG cần build lại `rp-user` (màu đọc trực tiếp từ dữ liệu trả về,
+   không hardcode ở frontend).
+
+**Kiểm tra**: mở báo cáo "Tồn min ASM" trên web/Excel/PDF — các dòng
+cảnh báo Cam/Xanh lá/Đỏ phải đậm/rõ hơn so với trước.
+
+---
+
 ## 14.52 — Tự động hoá bảo trì index HCRC_DWH hàng đêm (job ETL mới)
 
 **CÓ đổi quyền CSDL (dwh/grants.sql) + CÓ thêm biến `.env` MỚI** — PHẢI

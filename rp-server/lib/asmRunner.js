@@ -44,9 +44,15 @@ const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 const KHO_SU_DUNG_RANG_BUOC_NGAY = 35; // domain tonkho_chitiet_sku — xem daysAgoUTC()
 const TEN_HANG_MAC_DINH = 'Không có tên hàng trên hệ thống';
-const FILL_CAM = 'FCE4D6';
-const FILL_XANH = 'E2EFDA';
-const FILL_DO = 'FFC7CE';
+// 3 màu cảnh báo (bản 21/12/2026, theo yêu cầu người dùng "màu sắc cảnh
+// báo cho đậm thêm") — ĐẬM HƠN bản gốc (vốn là 3 màu "Light Fill" nhạt
+// có sẵn của Excel, ~80% lighter) 2 nấc trên cùng dải màu đó (~40%
+// lighter) — vẫn đủ tương phản với CHỮ ĐEN (kiểm tra tỷ lệ tương phản
+// WCAG: Cam 11.46:1, Xanh lá 12.2:1, Đỏ 7.46:1 — đều VƯỢT xa ngưỡng
+// 4.5:1 tối thiểu cho văn bản thường), KHÔNG cần đổi màu chữ.
+const FILL_CAM = 'F4B183';
+const FILL_XANH = 'A9D18E';
+const FILL_DO = 'F47174';
 
 async function resolvePool(definition) {
   if (definition.dataSourceId) return getPoolForDataSource(definition.dataSourceId);
