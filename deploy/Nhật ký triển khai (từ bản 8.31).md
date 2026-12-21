@@ -14,6 +14,29 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.45 — Forecast Post: 1 mã hàng cho phép nhiều dòng Target khác phạm vi
+
+**CÓ đổi schema CSDL `HCRC_DWH`** (`dwh.ForecastPostTargets` đổi UNIQUE
+constraint, cho phép nhiều dòng/mã hàng nếu khác phạm vi Mart/Minimart)
+— PHẢI chạy schema TRƯỚC `git pull`/restart.
+
+Các bước ĐÚNG THỨ TỰ:
+1. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` — tự đổi UNIQUE constraint,
+   KHÔNG mất dữ liệu đã có (constraint cũ không áp dụng được NỮA cho dữ
+   liệu hiện tại vì vốn chỉ có đúng 1 dòng/mã hàng từ trước tới giờ).
+2. `git pull`.
+3. `pm2 restart hcrc-etl` (nhập file Targets) + `pm2 restart
+   hcrc-rp-server` (báo cáo tra Target theo phạm vi).
+4. `cd etl-admin && npm run build` (có sửa `ForecastPostCampaignsPage.jsx`
+   — hướng dẫn trên trang).
+
+Kiểm tra: tạo thử 2 dòng Target CÙNG 1 mã hàng, 1 dòng "Áp dụng Mart"=All,
+1 dòng "Áp dụng Minimart"=All, giá khác nhau — nhập file, KHÔNG còn bị
+báo trùng lặp, cả 2 dòng cùng lưu được. Báo cáo "Ma hang" hiện 2 dòng
+riêng cho đúng mã hàng đó. Thử nhập lại CÙNG 2 dòng y hệt (không đổi gì)
+— phải UPDATE đúng 2 dòng cũ, KHÔNG tạo thêm dòng mới. Thử nhập 1 dòng
+thứ 3 trùng hệt phạm vi 1 trong 2 dòng trên — phải báo lỗi "trùng lặp".
+
 ## 14.44 — Forecast Post: cột "HOT" lưu nguyên văn chuỗi, không ép "x"
 
 **CÓ đổi schema CSDL `HCRC_DWH`** (`dwh.ForecastPostTargets.Hot` đổi từ

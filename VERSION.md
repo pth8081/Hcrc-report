@@ -57,6 +57,33 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.45 — Forecast Post: 1 mã hàng CHO PHÉP nhiều dòng Target khác phạm vi (Mart/Minimart)
+
+**Theo yêu cầu người dùng (21/12/2026)** — nguyên văn: *"Khi nhập file
+chỉ tiêu thid giống báo cáo weekly post mã trùng nhau nhưng áp dụn cho
+mart hoặc mini mart phảu giữ nguyên, chỉ loaii trừ khi một hàng giống
+hệt nhau hay gọi là duplicated"*.
+
+**Lỗi thật**: `dwh.ForecastPostTargets` TRƯỚC ĐÂY ràng buộc ĐÚNG 1
+dòng/(mã hàng, chiến dịch) (`UNIQUE (CampaignId, MaHang)`) — 2 dòng CÙNG
+mã hàng trong file nhập nhưng áp dụng PHẠM VI khác nhau (vd 1 dòng chỉ
+Mart giá X, 1 dòng chỉ Minimart giá Y) bị báo "trùng lặp" và LOẠI BỎ
+dòng thứ 2, dù là nghiệp vụ hợp lệ.
+
+**Sửa**: đổi UNIQUE constraint thành (CampaignId, MaHang, MaDiemApDung,
+MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart,
+MaDiemLoaiTruMinimart) — cho phép nhiều dòng/mã hàng nếu khác phạm vi,
+mỗi dòng giữ bộ Giá/Scheme/HOT riêng. `etl/lib/forecastPostImport.js`
+(parseTargetSheet() dedup theo phạm vi thay vì chỉ theo mã hàng,
+MERGE_TARGET_SQL khớp theo phạm vi) + `routes/admin/
+forecastPostCampaigns.js` (thêm lớp dedup SAU resolve, mirror Pricing) +
+`rp-server/lib/forecastPostRunner.js` (`findTargetForStore()` tra ĐÚNG
+dòng Target khớp phạm vi cho từng dòng Pricing, thay Map 1-mã-hàng-1-
+giá-trị cũ — tránh mất dữ liệu HOT/Tên hàng khi 1 mã hàng có nhiều dòng
+Target). Xem `bc-forecast-post.md` mục 1.4.
+
+**CÓ đổi schema CSDL `HCRC_DWH`** — xem hướng dẫn triển khai ngay dưới.
+
 ## 14.44 — Forecast Post: cột "HOT" lưu nguyên văn chuỗi đã nhập, KHÔNG tự ép về "x"
 
 **Theo yêu cầu người dùng (21/12/2026)** — nguyên văn: *"Báo cáo forecast

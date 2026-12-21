@@ -1113,6 +1113,37 @@ BEGIN
 END
 GO
 
+-- dwh.ForecastPostTargets — đổi UNIQUE constraint (CampaignId, MaHang) ->
+-- (CampaignId, MaHang, MaDiemApDung, MaDiemLoaiTru, ApDungMart,
+-- MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart) (bản mới
+-- 21/12/2026, theo yêu cầu người dùng — "mã trùng nhau nhưng áp dụng
+-- cho mart hoặc minimart phải giữ nguyên, chỉ loại trừ khi 1 hàng giống
+-- hệt nhau"). TRƯỚC ĐÂY constraint cũ chỉ cho phép ĐÚNG 1 dòng/mã
+-- hàng/chiến dịch — KHÔNG như dwh.ForecastPostPricing (vốn đã cho phép
+-- nhiều dòng/mã hàng, phân biệt theo MaDiem) — giờ Targets CŨNG cho
+-- phép nhiều dòng/mã hàng nếu PHẠM VI áp dụng khác nhau (vd 1 dòng chỉ
+-- Mart giá X, 1 dòng chỉ Minimart giá Y), mỗi dòng giữ bộ Giá/Scheme/
+-- HOT RIÊNG. Xem etl/lib/forecastPostImport.js (parseTargetSheet() dedup
+-- theo phạm vi + MERGE_TARGET_SQL khớp theo phạm vi) và
+-- rp-server/lib/forecastPostRunner.js (findTargetForStore() tra ĐÚNG
+-- dòng Target khớp phạm vi cho từng dòng Pricing, thay vì Map 1-mã-
+-- hàng-1-giá-trị cũ).
+-- LƯU Ý: 4 cột MaDiemLoaiTru/ApDungMart/MaDiemLoaiTruMart/
+-- ApDungMinimart/MaDiemLoaiTruMinimart đều NULLABLE — SQL Server coi
+-- NHIỀU dòng CÙNG NULL ở 1 cột UNIQUE là KHÁC NHAU (không vi phạm), nên
+-- constraint này chỉ là lớp bảo vệ BEST-EFFORT (bắt được hầu hết
+-- trường hợp trùng lặp CÓ giá trị cụ thể) — tuyến phòng thủ CHÍNH là
+-- dedup ở tầng ứng dụng (parseTargetSheet() + dupeTargetAfterResolve ở
+-- routes/admin/forecastPostCampaigns.js, dùng ISNULL(...,'') nên coi 2
+-- NULL là TRÙNG) TRƯỚC khi ghi xuống CSDL.
+IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_ForecastPostTargets_Campaign_MaHang' AND parent_object_id = OBJECT_ID('dwh.ForecastPostTargets'))
+BEGIN
+    ALTER TABLE dwh.ForecastPostTargets DROP CONSTRAINT UX_ForecastPostTargets_Campaign_MaHang;
+    ALTER TABLE dwh.ForecastPostTargets ADD CONSTRAINT UX_ForecastPostTargets_Campaign_MaHang_Scope
+        UNIQUE (CampaignId, MaHang, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart);
+END
+GO
+
 -- dwh.ForecastPostPricing — thêm cột MaDiemLoaiTru (bản mới, theo yêu cầu
 -- người dùng 15/12/2026: "người dùng áp dụng 32 siêu thị thì người ta
 -- không thể ghi 32 điểm nữa, người ta chỉ ghi all là loại trừ [vài] siêu

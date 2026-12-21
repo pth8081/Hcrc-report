@@ -148,9 +148,10 @@ export default function ForecastPostCampaignsPage() {
       </p>
       <ol>
         <li><strong>Sheet "Ma hang"</strong> — Chỉ tiêu Mã hàng: Giá bán/Giá KM/Scheme KM/Mã hàng
-          tặng kèm/HOT/Đơn vị sản phẩm CẤP CẢ CHIẾN DỊCH (1 bộ duy nhất cho mỗi mã hàng, KHÔNG theo
-          từng siêu thị), theo phạm vi siêu thị áp dụng/loại trừ — báo cáo tự đối chiếu với TB 15
-          ngày/Tổng 15 ngày cao nhất tính từ số liệu bán hàng thật.</li>
+          tặng kèm/HOT/Đơn vị sản phẩm theo phạm vi siêu thị áp dụng/loại trừ (thường 1 dòng/mã hàng,
+          nhưng CHO PHÉP nhiều dòng CÙNG mã hàng nếu phạm vi khác nhau — vd 1 dòng chỉ Mart giá X, 1
+          dòng chỉ Minimart giá Y) — báo cáo tự đối chiếu với TB 15 ngày/Tổng 15 ngày cao nhất tính từ
+          số liệu bán hàng thật.</li>
         <li><strong>Sheet "Chi tiet sieu thi"</strong> — Giá/Scheme KM: Giá bán/Giá KM/Scheme KM nhập
           tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch, KHÔNG đọc ngược
           từ DSMART16) — THEO TỪNG SIÊU THỊ, ĐỘC LẬP với bộ Giá/Scheme ở sheet "Ma hang" bên trên

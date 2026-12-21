@@ -30,9 +30,14 @@ sheet:
   "Ma hang" ở trên) và **HOT** (bản 17/12/2026 — sheet này TRƯỚC ĐÂY
   THIẾU cột HOT dù sheet "Ma hang" đã có từ bản 12.85; nay tra LUÔN theo
   ĐÚNG giá trị HOT đã khai ở `dwh.ForecastPostTargets` của CHÍNH mã hàng
-  đó — HOT là thuộc tính CẤP MÃ HÀNG/TOÀN CHIẾN DỊCH, KHÔNG có khái niệm
-  "HOT riêng từng siêu thị", nên 1 mã hàng chỉ có ĐÚNG 1 giá trị HOT dùng
-  chung cho mọi dòng Pricing của nó; mã hàng CHỈ khai ở sheet "Chi tiết
+  đó, ĐÚNG dòng Target khớp phạm vi (Mã điểm áp dụng/loại trừ + Mart/
+  Minimart) với Mã Điểm của dòng Pricing đang xét — **ĐÍNH CHÍNH
+  21/12/2026**: TRƯỚC ĐÂY ghi "1 mã hàng chỉ có ĐÚNG 1 giá trị HOT dùng
+  chung" (đúng khi Targets còn ràng buộc 1 dòng/mã hàng) — từ bản 14.45,
+  1 mã hàng CÓ THỂ có NHIỀU dòng Target khác phạm vi (vd 1 dòng chỉ Mart
+  HOT khác, 1 dòng chỉ Minimart HOT khác), nên 1 mã hàng CÓ THỂ hiện HOT
+  KHÁC NHAU ở các siêu thị khác nhau tuỳ dòng Target nào khớp phạm vi
+  đúng siêu thị đó — xem mục 1.4; mã hàng CHỈ khai ở sheet "Chi tiết
   theo siêu thị", KHÔNG có dòng Target tương ứng ở sheet "Ma hang" → cột
   HOT hiện trống, không phải lỗi). Thêm 3 cột cuối (bản 12.85, bản 14.1
   nay CŨNG có ở sheet "Ma hang") — xem công thức đầy đủ ở mục 1.2:
@@ -269,6 +274,34 @@ với "Mã điểm/ST áp dụng/loại trừ" đã có:
   ĐÚNG trục đó.
 - "Mã điểm áp dụng"/"Mã ST" là 1 điểm CỤ THỂ (không phải "All") → KHÔNG
   được điền thêm 4 cột Mart/Minimart này (hệ thống báo lỗi khi nhập file).
+
+### 1.4. 1 Mã hàng CÓ THỂ có NHIỀU dòng Target khác phạm vi (sheet "Ma hang", bản 14.45)
+
+**Theo yêu cầu người dùng (21/12/2026)** — nguyên văn: *"mã trùng nhau
+nhưng áp dụng cho mart hoặc mini mart phải giữ nguyên, chỉ loại trừ khi
+một hàng giống hệt nhau hay gọi là duplicated"*.
+
+TRƯỚC ĐÂY `dwh.ForecastPostTargets` ràng buộc ĐÚNG 1 dòng/(mã hàng, chiến
+dịch) — 2 dòng CÙNG mã hàng trong file nhập (vd 1 dòng chỉ áp dụng Mart
+giá X, 1 dòng chỉ áp dụng Minimart giá Y) bị báo "trùng lặp" và LOẠI BỎ
+dòng thứ 2, dù đây là nghiệp vụ HỢP LỆ (1 mã hàng cần giá/HOT khác nhau
+giữa Mart và Minimart). Từ bản 14.45, **1 mã hàng CHO PHÉP nhiều dòng
+Target, mỗi dòng áp dụng 1 PHẠM VI riêng** (Mã điểm áp dụng/loại trừ +
+Áp dụng/loại trừ Mart/Minimart — xem mục 1.3), mỗi dòng giữ bộ Giá bán/
+Giá KM/Scheme KM/Mã hàng tặng kèm/HOT/Đơn vị sản phẩm RIÊNG.
+
+**Chỉ coi là "trùng lặp thật" và LOẠI TRỪ khi 2 dòng CÙNG mã hàng VÀ
+CÙNG HỆT phạm vi** (cả 6 cột phạm vi giống nhau, không phân biệt thứ tự
+liệt kê trong danh sách Mã điểm) — 2 dòng khác phạm vi (dù chỉ khác
+ĐÚNG 1 trong 6 cột đó) đều được GIỮ LẠI cả 2, không gộp/không loại bỏ.
+
+Khi 1 dòng Pricing (sheet "Chi tiết theo siêu thị") cần tra "Tên hàng"/
+"HOT" từ Targets (mục 2 ở trên), báo cáo tự chọn ĐÚNG dòng Target có
+phạm vi KHỚP với Mã Điểm của dòng Pricing đó (không lấy đại dòng nào —
+xem `findTargetForStore()` ở `rp-server/lib/forecastPostRunner.js`). Mã
+hàng có NHIỀU dòng Target CÙNG khớp 1 Mã Điểm (admin khai chồng lấn
+phạm vi — hiếm) → báo cáo lấy dòng ĐẦU TIÊN khớp, admin cần tự sửa lại
+phạm vi cho hết chồng lấn.
 
 ## 2. Nguồn dữ liệu
 

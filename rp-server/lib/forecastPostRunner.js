@@ -143,27 +143,27 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
   const stkIdLookup = buildStkIdLookup(diemMapping);
   const { byMaHang: dailyByMaHang, namesByMaHang } = buildDailySeriesByMaHang(rawRows, stkIdLookup);
 
-  // hotByMaHang (bản mới, 17/12/2026, theo yêu cầu người dùng "thêm cột
-  // HOT bên sheet chi tiết siêu thị như sheet mã hàng") — "HOT" VỐN LÀ
-  // thuộc tính CẤP MÃ HÀNG CHO CẢ CHIẾN DỊCH (nhập 1 LẦN ở sheet "Ma
-  // hang"/dwh.ForecastPostTargets.Hot — xem loadTargets() ở
-  // lib/forecastPostCore.js — "KHÔNG theo từng siêu thị"), KHÔNG CÓ cột
-  // `Hot` riêng ở dwh.ForecastPostPricing — TRA LẠI từ `targets` theo
-  // ĐÚNG mã hàng thay vì thêm cột mới/sửa schema+import (tránh 2 nguồn sự
-  // thật lệch nhau nếu admin lỡ đặt HOT khác nhau ở 2 sheet cho CÙNG 1 mã
-  // hàng). Mã hàng CHỈ khai ở Pricing (không có Target tương ứng) sẽ
-  // KHÔNG có trong Map này -> cột "HOT" hiện trống, đúng "chưa khai", KHÔNG
-  // PHẢI lỗi.
-  const hotByMaHang = new Map(targets.map(t => [t.maHang, t.hot]));
-  // skuNameByMaHang (theo yêu cầu người dùng 17/12/2026, phát hiện lỗi
-  // thật "lọc/xuất ra mã không ra tên") — Tên hàng admin tự khai khi tạo
-  // Target (SkuName, xem lib/forecastPostCore.js:loadTargets()) — dùng
-  // làm fallback TRUNG GIAN cho sheet "Chi tiết theo siêu thị" (mirror
-  // ĐÚNG fallback đã có sẵn ở sheet "Ma hang", xem `tenHang: names.tenHang
-  // || target.skuName || null` bên dưới) — mã hàng CHỈ khai ở Pricing
-  // (không có Target) sẽ không có trong Map này, vẫn rơi về fallback cuối
-  // "(chưa khai tên)".
-  const skuNameByMaHang = new Map(targets.map(t => [t.maHang, t.skuName]));
+  // targetsByMaHang (bản mới 21/12/2026, SỬA LỖI THẬT — xem
+  // findTargetForStore() ở runForecastPostPricing() bên dưới) — TRƯỚC ĐÂY
+  // dùng 2 Map 1-mã-hàng-1-giá-trị (hotByMaHang/skuNameByMaHang) để tra
+  // "HOT"/"Tên hàng" cho sheet "Chi tiết theo siêu thị" — ĐÚNG khi 1 mã
+  // hàng CHỈ có ĐÚNG 1 dòng Target/chiến dịch (ràng buộc CŨ của
+  // dwh.ForecastPostTargets). Từ bản 14.45 (theo yêu cầu người dùng — "mã
+  // trùng nhau nhưng áp dụng Mart/Minimart khác nhau phải giữ nguyên, chỉ
+  // loại trừ khi 1 dòng giống hệt nhau"), 1 mã hàng CÓ THỂ có NHIỀU dòng
+  // Target khác PHẠM VI (vd 1 dòng chỉ Mart giá/HOT khác, 1 dòng chỉ
+  // Minimart) — Map cũ chỉ giữ được ĐÚNG 1 giá trị/mã hàng (dòng nào xuất
+  // hiện SAU CÙNG trong mảng `targets` "thắng", ÂM THẦM bỏ qua các dòng
+  // Target khác của cùng mã hàng) — SAI khi 1 siêu thị Pricing cụ thể lẽ
+  // ra phải khớp đúng dòng Target phạm vi KHÁC. Đổi sang nhóm theo mã
+  // hàng (1 mã hàng -> MẢNG các dòng Target của nó), rồi tra ĐÚNG dòng
+  // khớp phạm vi (Mã điểm áp dụng/loại trừ + Mart/Minimart) với ĐÚNG Mã
+  // Điểm của dòng Pricing đang xét — xem findTargetForStore().
+  const targetsByMaHang = new Map();
+  for (const t of targets) {
+    if (!targetsByMaHang.has(t.maHang)) targetsByMaHang.set(t.maHang, []);
+    targetsByMaHang.get(t.maHang).push(t);
+  }
 
   // maDiemLoaiTru (bản mới, tham số thứ 2, tuỳ chọn) — Set<string>, CHỈ áp
   // dụng khi maDiem=ALL_STORES_SENTINEL — hiện rõ "Tất cả siêu thị (trừ
@@ -184,7 +184,7 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
     return info ? (info.tenSieuThi || `${maDiem} (chưa khai tên)`) : `${maDiem} (chưa khai tên)`;
   }
 
-  return { campaign, targets, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, hotByMaHang, skuNameByMaHang, tenSieuThi, diemMapping };
+  return { campaign, targets, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, targetsByMaHang, tenSieuThi, diemMapping };
 }
 
 // loadForecastPostDataCached — bọc loadForecastPostData() qua
@@ -391,9 +391,8 @@ function pricingColumns(stockLabels) {
     { key: 'maHangTangKem', label: 'Mã hàng tặng kèm' },
     // hot (bản mới, 17/12/2026, theo yêu cầu người dùng "thêm cột HOT bên
     // sheet chi tiết siêu thị như sheet mã hàng") — TRA LẠI từ Targets
-    // theo mã hàng (xem hotByMaHang/loadForecastPostData() — "HOT" vốn là
-    // thuộc tính CẤP MÃ HÀNG CHO CẢ CHIẾN DỊCH, không theo từng siêu thị,
-    // không có cột riêng ở dwh.ForecastPostPricing) — mã hàng CHỈ khai ở
+    // theo mã hàng + ĐÚNG phạm vi khớp Mã Điểm của dòng này (xem
+    // findTargetForStore()/targetsByMaHang) — mã hàng CHỈ khai ở
     // Pricing, KHÔNG có Target tương ứng, sẽ hiện trống (chưa khai).
     { key: 'hot', label: 'HOT' },
     // phanTramKM ĐỨNG SAU toàn bộ cột của nhóm "Chỉ tiêu" — SỬA LỖI THẬT
@@ -482,11 +481,29 @@ function expandAllScopePricingRows(pricingRows, diemMapping) {
   return out;
 }
 
+// findTargetForStore (bản mới 21/12/2026, SỬA LỖI THẬT — thay cho
+// hotByMaHang/skuNameByMaHang 1-mã-hàng-1-giá-trị cũ, xem chú thích đầy
+// đủ ở targetsByMaHang trong loadForecastPostData()) — 1 mã hàng CÓ THỂ
+// có NHIỀU dòng Target khác PHẠM VI (vd 1 dòng chỉ Mart, 1 dòng chỉ
+// Minimart, mỗi dòng Giá/HOT RIÊNG) — tra ĐÚNG dòng Target có phạm vi
+// KHỚP với ĐÚNG Mã Điểm của dòng Pricing đang xét (mirror ĐÚNG cách
+// `isInScope`/matchesScope() đã dùng ở runForecastPostMaHang()), KHÔNG
+// lấy đại 1 dòng bất kỳ. Mã hàng CÓ NHIỀU dòng Target CÙNG khớp 1 Mã
+// Điểm (admin khai chồng lấn phạm vi — hiếm, nhưng có thể xảy ra) ->
+// lấy dòng ĐẦU TIÊN khớp (thứ tự trả về từ loadTargets(), không đảm bảo
+// ổn định giữa các lần chạy nếu CSDL không ORDER BY rõ) — admin cần tự
+// sửa lại phạm vi cho hết chồng lấn, KHÔNG phải lỗi hệ thống.
+function findTargetForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
+  const candidates = targetsByMaHang.get(maHang);
+  if (!candidates) return null;
+  return candidates.find((t) => matchesScope(t, maDiem) && matchesChainTypeScope(t, maDiem, diemMapping)) || null;
+}
+
 async function runForecastPostPricing(definition, filterValues, pagination) {
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
   const data = await loadForecastPostDataCached(campaignId, baseDate, loadedCampaign, requestCache);
-  const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, hotByMaHang, skuNameByMaHang, tenSieuThi, diemMapping } = data;
+  const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, targetsByMaHang, tenSieuThi, diemMapping } = data;
   const expandedPricing = expandAllScopePricingRows(pricing, diemMapping);
 
   // Tính avg/avgCaoNhat + Tồn kho TODAY cho TỪNG dòng Pricing ĐÃ BUNG
@@ -498,6 +515,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     const entries = dailyByMaHang.get(p.maHang) || new Map();
     const names = namesByMaHang.get(p.maHang) || {};
     const supplier = supplierByMaHang.get(p.maHang) || {};
+    const matchedTarget = findTargetForStore(targetsByMaHang, p.maHang, p.maDiem, diemMapping);
     // matchesChainTypeScope() (bản mới 16/12/2026) — mirror ĐÚNG
     // runForecastPostMaHang() ở trên (xem chú thích đầy đủ ở
     // lib/forecastPostCore.js) — với dòng ĐÃ BUNG (maDiem cụ thể), vế này
@@ -507,12 +525,12 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     const avg = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
     const avgCaoNhat = topDaysAverage(entries, isInScope, avgFrom, avgTo);
     const tonKhoToday = sumStockForPricingRow(stockMap, diemMapping, p.maDiem, p.maHang, p.maDiemLoaiTru);
-    return { p, names, supplier, avg, avgCaoNhat, tonKhoToday };
+    return { p, names, supplier, matchedTarget, avg, avgCaoNhat, tonKhoToday };
   });
 
   // Ghép đủ dữ liệu từng dòng + tính 3 cột cuối.
   const columns = pricingColumns(buildStockColumnLabels(baseDate, campaign.startDate));
-  const rows = enriched.map(({ p, names, supplier, avg, avgCaoNhat, tonKhoToday }) => {
+  const rows = enriched.map(({ p, names, supplier, matchedTarget, avg, avgCaoNhat, tonKhoToday }) => {
     const hasHistory = avgCaoNhat.qty !== null && avgCaoNhat.qty !== undefined;
     // Chưa có lịch sử bán -> không có mức bán tự nhiên nào để chiếu
     // trước ngày KM, coi "Sản lượng bán đến ngày KM" = 0 (KHÔNG để trống
@@ -535,21 +553,22 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
       // kèm file Excel thật cho thấy cột "Mã hàng"/"Tên hàng" GIỐNG HỆT
       // nhau) — TRƯỚC ĐÂY fallback CUỐI là `p.maHang` (mã hàng thô, hiện
       // Y HỆT 1 Tên hàng thật, không ai nhận ra đây là CHƯA tra được tên)
-      // — ĐỔI 2 CHỖ: (1) thêm fallback TRUNG GIAN `skuNameByMaHang` (Tên
-      // hàng admin tự khai ở Targets, mirror ĐÚNG chuỗi fallback đã dùng
-      // ở sheet "Ma hang" — xem `tenHang: names.tenHang || target.skuName
-      // || null` phía trên) cho mã hàng CÓ Target nhưng CHƯA có doanh thu
-      // bán trong kỳ quét; (2) fallback CUỐI (mã hàng CHỈ có ở Pricing,
+      // — ĐỔI 2 CHỖ: (1) thêm fallback TRUNG GIAN `matchedTarget.skuName`
+      // (Tên hàng admin tự khai ở ĐÚNG dòng Target khớp phạm vi, mirror
+      // ĐÚNG chuỗi fallback đã dùng ở sheet "Ma hang" — xem `tenHang:
+      // names.tenHang || target.skuName || null` phía trên) cho mã hàng CÓ
+      // Target nhưng CHƯA có doanh thu bán trong kỳ quét; (2) fallback CUỐI
+      // (mã hàng CHỈ có ở Pricing,
       // không có Target nào, và CHƯA từng bán) đổi sang đúng câu người
       // dùng yêu cầu "Không có tên hàng trên hệ thống" (KHÔNG lặp lại mã
       // hàng — cột "Mã hàng" ngay bên cạnh đã hiện mã rồi).
-      tenHang: names.tenHang || skuNameByMaHang.get(p.maHang) || 'Không có tên hàng trên hệ thống',
+      tenHang: names.tenHang || (matchedTarget && matchedTarget.skuName) || 'Không có tên hàng trên hệ thống',
       giaBan: p.giaBan,
       giaKM: p.giaKM,
       schemeKM: p.schemeKM,
       phanTramKM: pctOrNull((p.giaKM === null || p.giaKM === undefined) ? null : p.giaKM - p.giaBan, p.giaBan),
       maHangTangKem: p.maHangTangKem,
-      hot: hotByMaHang.get(p.maHang) || null,
+      hot: (matchedTarget && matchedTarget.hot) || null,
       soLuongTB15Ngay: avg.qty,
       doanhThuTB15Ngay: avg.revenue,
       soLuongTB15NgayCaoNhat: avgCaoNhat.qty,

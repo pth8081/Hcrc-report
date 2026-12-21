@@ -17,7 +17,8 @@ const {
   parseForecastPostFile,
   upsertForecastPostBoth,
   buildForecastPostTemplate, buildForecastPostExport,
-  ALL_STORES_SENTINEL, TARGET_SHEET_NAME, PRICING_SHEET_NAME
+  ALL_STORES_SENTINEL, TARGET_SHEET_NAME, PRICING_SHEET_NAME,
+  normalizeScopeListForDedup
 } = require('../../lib/forecastPostImport');
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
@@ -378,6 +379,34 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       (r) => r.maDiemApDung.toUpperCase() === ALL_STORES_SENTINEL, autoMappedTargets
     );
 
+    // Dedup SAU KHI resolve (bản mới 21/12/2026, theo yêu cầu người dùng
+    // "mã trùng nhau nhưng áp dụng Mart/Minimart khác nhau phải giữ
+    // nguyên, chỉ loại trừ khi 1 dòng giống hệt nhau") — mirror ĐÚNG
+    // `dupeAfterResolve` của Pricing ngay dưới đây. parseTargetSheet()
+    // (etl/lib/forecastPostImport.js) chỉ phát hiện trùng lặp theo ĐÚNG
+    // văn bản THÔ gõ trong file — 2 dòng gõ KHÁC chữ nhưng CÙNG quy về 1
+    // phạm vi sau resolveScopeList()/validateChainTypeColumns() ở trên
+    // (vd 1 dòng gõ Mã Điểm "004", 1 dòng khác gõ mã kho STK_ID của ĐÚNG
+    // siêu thị 004) sẽ LỌT qua check đó (raw text khác nhau) nhưng tạo ra
+    // 2 dòng CSDL CÙNG phạm vi thật (vi phạm UNIQUE constraint ở
+    // dwh.ForecastPostTargets) — PHẢI bắt ở ĐÂY, sau khi đã resolve xong
+    // CẢ "Mã điểm áp dụng/loại trừ" LẪN "Mã điểm loại trừ Mart/Minimart".
+    const seenTargetScopeAfterResolve = new Set();
+    const dupeTargetAfterResolve = [];
+    for (const r of targets.rows) {
+      const scopeKey = [
+        r.maHang,
+        normalizeScopeListForDedup(r.maDiemApDung),
+        normalizeScopeListForDedup(r.maDiemLoaiTru),
+        (r.apDungMart || '').toUpperCase(),
+        normalizeScopeListForDedup(r.maDiemLoaiTruMart),
+        (r.apDungMinimart || '').toUpperCase(),
+        normalizeScopeListForDedup(r.maDiemLoaiTruMinimart)
+      ].join('\u0000');
+      if (seenTargetScopeAfterResolve.has(scopeKey)) dupeTargetAfterResolve.push(r.maHang);
+      seenTargetScopeAfterResolve.add(scopeKey);
+    }
+
     // Validate + TỰ NỘI SUY "Mã ST" (Pricing) — mirror ĐÚNG
     // routes/admin/pushSaleCampaigns.js.
     const { invalid: invalidMaDiem, autoMapped: autoMappedPricing } = resolveMaDiemRows(pricing.rows, diemLookup);
@@ -423,6 +452,7 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     const allErrors = [];
     if (invalidScope.length) allErrors.push(`Sheet "${TARGET_SHEET_NAME}" — "Mã điểm áp dụng"/"Mã điểm loại trừ" không hợp lệ: ${invalidScope.join('; ')} — mỗi mã phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID"`);
     if (mixErrors.length) allErrors.push(...mixErrors);
+    if (dupeTargetAfterResolve.length) allErrors.push(`Sheet "${TARGET_SHEET_NAME}" — Trùng Mã hàng + phạm vi áp dụng (Mã điểm áp dụng/loại trừ, Áp dụng Mart/Minimart) sau khi quy về đúng Mã Điểm (có thể do 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho của CHÍNH siêu thị đó): ${[...new Set(dupeTargetAfterResolve)].join(', ')}`);
     if (invalidMaDiem.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — "Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID", hoặc chữ "All"`);
     if (dupeAfterResolve.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — Trùng Mã hàng + Mã ST sau khi quy về đúng Mã Điểm (có thể do 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho của CHÍNH siêu thị đó): ${[...new Set(dupeAfterResolve)].join(', ')}`);
     // SỬA LỖI THẬT phát hiện qua review độc lập: 2 mảng lỗi này đã tính

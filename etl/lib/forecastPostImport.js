@@ -123,7 +123,7 @@ const TARGET_EXAMPLE_ROWS = [
 
 const TARGET_GUIDE_LINES = [
   'XOÁ 3 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
-  '"Mã hàng" = mã hàng người dùng thực tế có/dán (SKU_CODE trên DSMART16) — BẮT BUỘC, là khoá chính của mỗi dòng (1 dòng/mã hàng/chiến dịch).',
+  '"Mã hàng" = mã hàng người dùng thực tế có/dán (SKU_CODE trên DSMART16) — BẮT BUỘC. Thông thường 1 dòng/mã hàng/chiến dịch; CHO PHÉP nhiều dòng CÙNG mã hàng nếu PHẠM VI áp dụng KHÁC NHAU (bản 21/12/2026 — vd 1 dòng chỉ Mart, 1 dòng chỉ Minimart, mỗi dòng Giá/HOT riêng) — chỉ báo lỗi "trùng lặp" khi 2 dòng CÙNG mã hàng VÀ cùng hệt phạm vi (Mã điểm áp dụng/loại trừ + Áp dụng Mart/Minimart).',
   '"Mã điểm áp dụng" — để trống hoặc gõ "All" = áp dụng CẢ CHUỖI; hoặc gõ danh sách Mã Điểm (etl.DiemStkMapping.MaDiem, mã 3 số, vd "001, 004" — KHÔNG gõ mã kho/STK_ID, 1 Mã Điểm có thể gồm nhiều mã kho) cách nhau dấu phẩy = CHỈ áp dụng đúng các điểm đó.',
   '"Mã điểm loại trừ" — CHỈ có tác dụng khi "Mã điểm áp dụng" đang là "All"/để trống — gõ danh sách Mã Điểm (cùng khuôn 3 số như trên) cách nhau dấu phẩy = áp dụng TẤT CẢ các điểm TRỪ những điểm này.',
   'KHÔNG được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
@@ -132,8 +132,20 @@ const TARGET_GUIDE_LINES = [
   '"Giá bán"/"Giá KM"/"Scheme KM"/"Mã hàng tặng kèm" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — RIÊNG của sheet này (cấp CẢ chiến dịch, không theo từng siêu thị), KHÔNG liên quan tới sheet "Chi tiet sieu thi" (giá/scheme CÓ THỂ khác nhau theo từng siêu thị — nhập ở sheet đó).',
   '"HOT" — gõ BẤT KỲ nội dung gì (vd "x", "HOT", "Hot cao điểm") để đánh dấu mặt hàng HOT của chiến dịch — hệ thống LƯU NGUYÊN VĂN và hiện LẠI ĐÚNG như vậy trên báo cáo/khi xuất file (KHÔNG tự đổi thành "x"), để trống = không HOT.',
   '"Đơn vị sản phẩm" (tuỳ chọn) — vd "Lon"/"Thùng"/"Gói" — để phân biệt "1 đơn vị" là gì khi đối chiếu số lượng bán.',
-  'MỖI LẦN nhập lại 1 Mã hàng, TOÀN BỘ cột của dòng đó (kể cả "HOT") bị GHI ĐÈ bằng đúng giá trị trong file — để trống 1 ô = xoá sạch giá trị cũ của ô đó, KHÔNG phải "giữ nguyên". Tải lại file XUẤT HIỆN TẠI (nút "Xuất Excel" trên trang) trước khi sửa, đừng dùng lại file mẫu CŨ đã thiếu cột, tránh vô tình xoá mất dữ liệu đã nhập trước đó.'
+  'MỖI LẦN nhập lại ĐÚNG 1 Mã hàng + ĐÚNG 1 phạm vi áp dụng (Mã điểm áp dụng/loại trừ + Áp dụng Mart/Minimart) y hệt dòng đã có, TOÀN BỘ cột của dòng đó (kể cả "HOT") bị GHI ĐÈ bằng đúng giá trị trong file — để trống 1 ô = xoá sạch giá trị cũ của ô đó, KHÔNG phải "giữ nguyên". Nhập lại CÙNG mã hàng nhưng ĐỔI phạm vi (vd đổi từ "All" sang chỉ "Áp dụng Mart") sẽ tạo THÊM 1 dòng mới, KHÔNG xoá dòng phạm vi cũ — tự xoá dòng cũ (nút "Xoá" ở danh sách Targets) nếu không còn dùng. Tải lại file XUẤT HIỆN TẠI (nút "Xuất Excel" trên trang) trước khi sửa, đừng dùng lại file mẫu CŨ đã thiếu cột, tránh vô tình xoá mất dữ liệu đã nhập trước đó.'
 ];
+
+// normalizeScopeListForDedup — CHỈ dùng để SO SÁNH trùng lặp (không đổi
+// giá trị THẬT sẽ lưu xuống CSDL, giữ nguyên thứ tự/chữ hoa-thường admin
+// đã gõ cho mục đích hiển thị) — "Mã điểm áp dụng"/"Mã điểm loại trừ"
+// đều là danh sách mã cách nhau dấu phẩy, 2 dòng gõ CÙNG 1 tập mã nhưng
+// KHÁC THỨ TỰ (vd "004, 006" so với "006, 004") vẫn phải coi là CÙNG 1
+// phạm vi khi xét trùng lặp — sort + viết hoa trước khi so sánh.
+function normalizeScopeListForDedup(value) {
+  if (!value) return '';
+  if (value.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
+  return value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean).sort().join(',');
+}
 
 // parseTargetSheet — nhận SHEET (đã lấy đúng tên "Ma hang" từ workbook, xem
 // parseForecastPostFile()) — KHÔNG validate "Mã điểm áp dụng/loại trừ" có
@@ -160,7 +172,29 @@ function parseTargetSheet(sheet) {
 
   const rows = [];
   const rowErrors = [];
-  const seenInFile = new Set();
+  // seenScopeKeys (bản mới 21/12/2026, theo yêu cầu người dùng — "mã
+  // trùng nhau nhưng áp dụng cho Mart hoặc Minimart phải giữ nguyên, chỉ
+  // loại trừ khi 1 dòng giống hệt nhau") — TRƯỚC ĐÂY chỉ khoá theo
+  // `maHang` ĐƠN THUẦN (seenInFile cũ) khiến 2 dòng CÙNG mã hàng nhưng
+  // ÁP DỤNG PHẠM VI KHÁC NHAU (vd 1 dòng chỉ Mart, 1 dòng chỉ Minimart,
+  // hoặc 2 danh sách Mã điểm khác nhau) bị báo "trùng lặp" và LOẠI BỎ
+  // dòng thứ 2, dù đây là nghiệp vụ HỢP LỆ — KHÁC Weekly Post
+  // (etl/lib/promoCampaignImport.js:parseSkuRows(), phải GỘP 2 dòng
+  // Mart/MiniMart vào 1 dòng CSDL vì schema chỉ có 1 bộ giá trị/dòng),
+  // dwh.ForecastPostTargets đã đổi UNIQUE constraint (bản 14.45) để CHO
+  // PHÉP nhiều dòng/mã hàng nếu khác phạm vi — ở đây CHỈ CẦN sửa đúng
+  // điều kiện trùng lặp, KHÔNG cần gộp dòng. "Phạm vi" = TOÀN BỘ 6 cột
+  // quyết định phạm vi áp dụng (Mã điểm áp dụng/loại trừ + Áp dụng/loại
+  // trừ Mart + Áp dụng/loại trừ Minimart) — dùng giá trị ĐÃ chuẩn hoá (ô
+  // trống "Mã điểm áp dụng" -> "All") để khớp đúng cách matchesScope() so
+  // khớp lúc chạy báo cáo — CHỈ khi CẢ 6 cột này GIỐNG HỆT NHAU mới coi
+  // là trùng lặp THẬT. Đây là check dựa trên văn bản THÔ gõ trong CHÍNH
+  // sheet này — 2 dòng gõ KHÁC chữ nhưng CÙNG quy về 1 Mã Điểm sau khi
+  // resolve (vd 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho STK_ID của ĐÚNG
+  // siêu thị đó) sẽ LỌT qua đây — bắt THÊM 1 lớp "dedup sau resolve" ở
+  // routes/admin/forecastPostCampaigns.js (mirror dupeAfterResolve của
+  // Pricing).
+  const seenScopeKeys = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
@@ -168,28 +202,48 @@ function parseTargetSheet(sheet) {
 
     const maHang = str(cell(col.MaHang));
     if (!maHang) return; // dòng trống bỏ qua
-    if (seenInFile.has(maHang)) { rowErrors.push(`Sheet "${TARGET_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác trong CHÍNH sheet này`); return; }
-    seenInFile.add(maHang);
 
     const maDiemApDungRaw = str(cell(col.MaDiemApDung));
+    // Ô trống -> 'All' (KHÁC "Mã ST" của Push Sale — ở đây rỗng = mặc
+    // định cả chuỗi là hành vi HỢP LÝ, không phải lỗi gõ thiếu, vì đây
+    // là 1 CỜ phạm vi chứ không phải khoá chính phân biệt dòng).
+    const maDiemApDung = maDiemApDungRaw || ALL_STORES_SENTINEL;
+    const maDiemLoaiTru = str(cell(col.MaDiemLoaiTru)) || null;
+    // apDungMart/apDungMinimart (bản mới 16/12/2026) — đọc THÔ ở đây
+    // (chuẩn hoá "All"/validate làm ở routes/admin/forecastPostCampaigns.js,
+    // mirror ĐÚNG cách maDiemApDung/maDiemLoaiTru đang xử lý) — KHÁC
+    // maDiemApDung, Ô TRỐNG ở đây GIỮ NGUYÊN rỗng (KHÔNG mặc định
+    // 'All') — rỗng = "trục Mart/Minimart KHÔNG kích hoạt", có nghĩa
+    // khác hẳn "All" (= "kích hoạt, áp dụng CẢ Mart/Minimart").
+    const apDungMart = str(cell(col.ApDungMart)) || null;
+    const maDiemLoaiTruMart = str(cell(col.MaDiemLoaiTruMart)) || null;
+    const apDungMinimart = str(cell(col.ApDungMinimart)) || null;
+    const maDiemLoaiTruMinimart = str(cell(col.MaDiemLoaiTruMinimart)) || null;
+
+    const scopeKey = [
+      maHang,
+      normalizeScopeListForDedup(maDiemApDung),
+      normalizeScopeListForDedup(maDiemLoaiTru),
+      (apDungMart || '').toUpperCase(),
+      normalizeScopeListForDedup(maDiemLoaiTruMart),
+      (apDungMinimart || '').toUpperCase(),
+      normalizeScopeListForDedup(maDiemLoaiTruMinimart)
+    ].join('\u0000');
+    if (seenScopeKeys.has(scopeKey)) {
+      rowErrors.push(`Sheet "${TARGET_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác, CÙNG phạm vi áp dụng (Mã điểm áp dụng/loại trừ, Áp dụng Mart/Minimart đều giống hệt) — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng cho phạm vi KHÁC (vd 1 dòng Mart, 1 dòng Minimart, hoặc danh sách Mã điểm khác), sửa lại đúng cột phạm vi cho khác nhau — sẽ được GIỮ LẠI cả 2 dòng, không bị loại trừ.`);
+      return;
+    }
+    seenScopeKeys.add(scopeKey);
+
     rows.push({
       maHang,
       skuName: str(cell(col.SkuName)) || null,
-      // Ô trống -> 'All' (KHÁC "Mã ST" của Push Sale — ở đây rỗng = mặc
-      // định cả chuỗi là hành vi HỢP LÝ, không phải lỗi gõ thiếu, vì đây
-      // là 1 CỜ phạm vi chứ không phải khoá chính phân biệt dòng).
-      maDiemApDung: maDiemApDungRaw || ALL_STORES_SENTINEL,
-      maDiemLoaiTru: str(cell(col.MaDiemLoaiTru)) || null,
-      // apDungMart/apDungMinimart (bản mới 16/12/2026) — đọc THÔ ở đây
-      // (chuẩn hoá "All"/validate làm ở routes/admin/forecastPostCampaigns.js,
-      // mirror ĐÚNG cách maDiemApDung/maDiemLoaiTru đang xử lý) — KHÁC
-      // maDiemApDung, Ô TRỐNG ở đây GIỮ NGUYÊN rỗng (KHÔNG mặc định
-      // 'All') — rỗng = "trục Mart/Minimart KHÔNG kích hoạt", có nghĩa
-      // khác hẳn "All" (= "kích hoạt, áp dụng CẢ Mart/Minimart").
-      apDungMart: str(cell(col.ApDungMart)) || null,
-      maDiemLoaiTruMart: str(cell(col.MaDiemLoaiTruMart)) || null,
-      apDungMinimart: str(cell(col.ApDungMinimart)) || null,
-      maDiemLoaiTruMinimart: str(cell(col.MaDiemLoaiTruMinimart)) || null,
+      maDiemApDung,
+      maDiemLoaiTru,
+      apDungMart,
+      maDiemLoaiTruMart,
+      apDungMinimart,
+      maDiemLoaiTruMinimart,
       giaBan: cell(col.GiaBan),
       giaKM: cell(col.GiaKM),
       schemeKM: str(cell(col.SchemeKM)) || null,
@@ -238,15 +292,32 @@ CREATE TABLE #StagingForecastPostTargets (
   ImportedBy             NVARCHAR(50) NULL
 );`;
 
+// ON MaHang + ĐỦ 6 cột phạm vi (bản 21/12/2026, theo yêu cầu người dùng
+// — "mã trùng nhau nhưng áp dụng Mart/Minimart khác nhau phải giữ
+// nguyên") — TRƯỚC ĐÂY khớp CHỈ theo (CampaignId, MaHang) vì
+// dwh.ForecastPostTargets lúc đó RÀNG BUỘC đúng 1 dòng/mã hàng (UNIQUE
+// constraint cũ) — giờ 1 mã hàng CÓ THỂ có nhiều dòng khác phạm vi (xem
+// UNIQUE constraint mới ở dwh/schema.sql), nên khoá khớp PHẢI gồm ĐỦ cả
+// phạm vi, nếu không 2 dòng Mart/Minimart cùng mã hàng trong staging sẽ
+// cùng khớp 1 dòng CSDL cũ, gây lỗi MERGE "UPDATE/DELETE cùng 1 dòng 2
+// lần" hoặc ghi đè nhầm dòng của phạm vi KHÁC. Dùng ISNULL(...,N'') cho
+// 4 cột CÓ THỂ NULL (so sánh NULL=NULL luôn ra UNKNOWN trong SQL, không
+// coi là khớp) — admin nhập lại ĐÚNG mã hàng + ĐÚNG phạm vi y hệt dòng
+// cũ (kể cả khi cả 2 đều để trống) vẫn phải UPDATE đúng dòng đó, không
+// tạo dòng mới trùng lặp.
 const MERGE_TARGET_SQL = `
 MERGE dwh.ForecastPostTargets AS target
 USING #StagingForecastPostTargets AS src
   ON target.CampaignId = src.CampaignId AND target.MaHang = src.MaHang
+     AND target.MaDiemApDung = src.MaDiemApDung
+     AND ISNULL(target.MaDiemLoaiTru, N'') = ISNULL(src.MaDiemLoaiTru, N'')
+     AND ISNULL(target.ApDungMart, N'') = ISNULL(src.ApDungMart, N'')
+     AND ISNULL(target.MaDiemLoaiTruMart, N'') = ISNULL(src.MaDiemLoaiTruMart, N'')
+     AND ISNULL(target.ApDungMinimart, N'') = ISNULL(src.ApDungMinimart, N'')
+     AND ISNULL(target.MaDiemLoaiTruMinimart, N'') = ISNULL(src.MaDiemLoaiTruMinimart, N'')
 WHEN MATCHED THEN
   UPDATE SET
-    SkuName = src.SkuName, MaDiemApDung = src.MaDiemApDung, MaDiemLoaiTru = src.MaDiemLoaiTru,
-    ApDungMart = src.ApDungMart, MaDiemLoaiTruMart = src.MaDiemLoaiTruMart,
-    ApDungMinimart = src.ApDungMinimart, MaDiemLoaiTruMinimart = src.MaDiemLoaiTruMinimart,
+    SkuName = src.SkuName,
     GiaBan = src.GiaBan, GiaKM = src.GiaKM, SchemeKM = src.SchemeKM, MaHangTangKem = src.MaHangTangKem,
     Hot = src.Hot, DonViSanPham = src.DonViSanPham,
     ImportedAt = SYSUTCDATETIME(), ImportedBy = src.ImportedBy
@@ -576,5 +647,5 @@ module.exports = {
   parseForecastPostFile,
   upsertForecastPostBoth,
   buildForecastPostTemplate, buildForecastPostExport,
-  normalizeMaDiem
+  normalizeMaDiem, normalizeScopeListForDedup
 };
