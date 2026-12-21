@@ -57,6 +57,35 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.47 — Forecast Post: ĐÍNH CHÍNH LẦN 2 cột "Phạm vi siêu thị" (quay về đúng mẫu người dùng) + sửa lỗi bỏ sót "Mã điểm loại trừ" chung
+
+**Theo yêu cầu người dùng (21/12/2026), sau khi xem lại file mẫu đã gửi
+từ đầu**: thiết kế 2 cột riêng "Áp dụng Mart"/"Áp dụng Minimart" vừa làm
+ở bản 14.46 KHÔNG đúng mẫu ban đầu người dùng gửi — mẫu thật dùng ĐÚNG 2
+cột **"Phạm vi siêu thị"** (nhãn tóm tắt: "ALL Mart"/"ALL Mini Mart"/
+"ALL siêu thị"/"Áp dụng: <mã điểm>") + **"Siêu thị loại trừ"** (danh
+sách mã bị loại). Đã quay lại ĐÚNG 2 cột này, bỏ hẳn 2 cột "Áp dụng
+Mart"/"Áp dụng Minimart" của bản 14.46 — xem `describeScopeLabel()`/
+`describeScopeExclude()` ở `rp-server/lib/forecastPostRunner.js`.
+
+**Sửa thêm 1 lỗi THẬT phát hiện qua review độc lập lúc làm lại**: "Mã
+điểm loại trừ" (chung) và "Áp dụng Mart/Minimart" KHÔNG loại trừ lẫn
+nhau ở tầng validate (2 nhóm cột nằm CẠNH NHAU ngay trong cùng 1 file
+mẫu) — 1 Target CÓ THỂ vừa khai "Mã điểm loại trừ" chung vừa bật đúng 1
+trục Mart/Minimart. Bản thử đầu của `describeScopeExclude()` chỉ trả về
+`maDiemLoaiTruMart`/`maDiemLoaiTruMinimart` ở nhánh CHỈ bật 1 trục, ÂM
+THẦM BỎ SÓT "Mã điểm loại trừ" chung nếu nó CŨNG có giá trị — trong khi
+số liệu thật (`isInScope = matchesScope() && matchesChainTypeScope()`)
+LUÔN áp dụng CẢ 2 lớp loại trừ cùng lúc. Đã sửa: cột "Siêu thị loại trừ"
+nay LUÔN gộp "Mã điểm loại trừ" chung vào MỌI nhánh, khớp đúng số liệu
+thật.
+
+**KHÔNG đổi schema CSDL** — chỉ sửa code `rp-server` (cách hiển thị 2
+cột trên sheet "Ma hang" của báo cáo Forecast Post) + tài liệu
+`bc-forecast-post.md`. CHỈ CẦN `git pull` + `pm2 restart hcrc-rp-server`
+(không cần build lại `rp-user` — đây không phải thay đổi giao diện
+React, chỉ đổi dữ liệu cột JSON/Excel do `rp-server` trả về).
+
 ## 14.46 — Sửa lỗi schema.sql CK_ReportCatalog_SourceType không idempotent + Forecast Post: tách cột Mart/Minimart + cột "Loại siêu thị"
 
 **Lỗi thật xảy ra trên production khi release bản 14.45** (người dùng

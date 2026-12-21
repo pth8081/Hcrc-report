@@ -14,6 +14,35 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.47 — Forecast Post: ĐÍNH CHÍNH LẦN 2 cột "Phạm vi siêu thị" (quay về đúng mẫu người dùng gửi) + sửa lỗi bỏ sót "Mã điểm loại trừ" chung
+
+**KHÔNG đổi schema CSDL** — chỉ sửa code `rp-server` + tài liệu
+`bc-forecast-post.md`.
+
+Các bước:
+1. `git pull`.
+2. `pm2 restart hcrc-rp-server`.
+
+**KHÔNG cần build lại `rp-user`** — bản này chỉ đổi cách `rp-server`
+dựng dữ liệu cột (JSON/Excel/PDF) cho sheet "Ma hang" của báo cáo
+Forecast Post, không đổi file giao diện React nào.
+
+Kiểm tra sau khi deploy:
+- Mở báo cáo Forecast Post sheet "Ma hang" — KHÔNG còn thấy 2 cột "Áp
+  dụng Mart"/"Áp dụng Minimart" của bản 14.46 nữa. Thay vào đó, ngay sau
+  "Phạm vi siêu thị" là 1 cột mới **"Siêu thị loại trừ"**.
+- Cột "Phạm vi siêu thị" hiện nhãn tóm tắt: "ALL Mart" (Target chỉ bật
+  "Áp dụng Mart"), "ALL Mini Mart" (chỉ bật "Áp dụng Minimart"), "ALL
+  siêu thị" (không giới hạn trục nào), hoặc "Áp dụng: <mã điểm>" (khai
+  cụ thể Mã điểm áp dụng).
+- Thử khai 1 Target: "Mã điểm áp dụng"=All, "Mã điểm loại trừ"="004,006"
+  (chung), "Áp dụng Mart"=All (để trống "Mã điểm loại trừ Mart") — cột
+  "Siêu thị loại trừ" PHẢI hiện đúng "004, 006" (ĐÚNG lỗi vừa sửa qua
+  review độc lập — bản thử trước đó sẽ hiện TRỐNG ở trường hợp này, dù
+  số liệu TB15/tồn kho vẫn tính đúng, loại trừ đúng 2 mã điểm đó).
+
+---
+
 ## 14.46 — Sửa lỗi schema.sql CK_ReportCatalog_SourceType (lỗi thật khi release 14.45) + Forecast Post: tách cột Mart/Minimart + "Loại siêu thị"
 
 **CÓ đổi schema CSDL `HCRC_RP`** (sửa `CK_ReportCatalog_SourceType` cho

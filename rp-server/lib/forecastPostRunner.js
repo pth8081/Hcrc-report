@@ -38,46 +38,63 @@ function pctOrNull(numerator, denominator) {
   return (numerator / denominator) * 100;
 }
 
-// describeScope — "Mã điểm áp dụng"/"Mã điểm loại trừ" (xem
-// lib/forecastPostCore.js:matchesScope()) -> 1 chuỗi dễ đọc cho cột "Phạm
-// vi siêu thị" (sheet "Ma hang"). SỬA LỖI THẬT (phát hiện 21/12/2026,
-// người dùng báo cáo "Ma hang"/"Chi tiết siêu thị" không phân biệt
-// Mart/Minimart) — hàm này TRƯỚC ĐÂY chỉ đọc "Mã điểm áp dụng/loại trừ",
-// HOÀN TOÀN BỎ QUA 4 cột "Áp dụng Mart/Minimart" + "Mã điểm loại trừ
-// Mart/Minimart" (bản 16/12/2026) — nên 2 dòng Target CÙNG mã hàng, khác
-// phạm vi CHỈ bởi Mart/Minimart (vd 1 dòng "Áp dụng Mart"=All, 1 dòng
-// "Áp dụng Minimart"=All, cả 2 đều để trống "Mã điểm áp dụng"=All) đều
-// hiện ĐÚNG 1 CHỮ "ALL" GIỐNG HỆT NHAU — người xem báo cáo KHÔNG CÁCH NÀO
-// phân biệt 2 dòng đó bằng mắt thường, dù số liệu (Giá KM/HOT) đằng sau
-// vẫn ĐÚNG, tách riêng cho đúng nhóm siêu thị (xem findTargetForStore()/
-// matchesMartMinimartForDisplay() bên dưới — KHÔNG đổi, vẫn đúng). Nay
-// nối thêm phần mô tả Mart/Minimart (nếu Target CÓ giới hạn) vào NGAY SAU
-// phần "Mã điểm áp dụng/loại trừ", để người xem phân biệt được 2 dòng.
-// describeScope() (ĐÍNH CHÍNH 21/12/2026, theo yêu cầu người dùng xác
-// nhận qua AskUserQuestion — "phạm vi siêu thị luôn hiện đúng các mã
-// điểm nên giữ nguyên phạm vi siêu thị") — cột "Phạm vi siêu thị" CHỈ
-// hiện ĐÚNG danh sách Mã điểm áp dụng/loại trừ như THIẾT KẾ GỐC (bản thử
-// trước đó từng nối thêm "— Chỉ Mart/Minimart" vào NGAY cột này, nay BỎ
-// — thông tin Mart/Minimart tách hẳn sang 2 cột RIÊNG "Áp dụng Mart"/
-// "Áp dụng Minimart" ngay sau, xem maHangColumns()/dòng build bên dưới —
-// 1 Target CÓ THỂ áp dụng CẢ Mart LẪN Minimart cùng lúc (người dùng xác
-// nhận "1 mã có thể vừa áp dụng ở mini mart và vừa áp dụng ở mart là
-// đúng logic"), tách thành CỘT (không tách thành 2 DÒNG riêng) hiển thị
-// rõ ràng hơn cho trường hợp này so với gộp chung 1 chuỗi dài).
-function describeScope(target) {
-  return target.maDiemApDung === ALL_STORES_SENTINEL
-    ? (target.maDiemLoaiTru.size ? `Loại trừ: ${[...target.maDiemLoaiTru].join(', ')}` : 'ALL')
-    : `Áp dụng: ${[...target.maDiemApDung].join(', ')}`;
+// describeScopeLabel()/describeScopeExclude() — "Mã điểm áp dụng/loại
+// trừ" + "Áp dụng Mart/Minimart" + "Mã điểm loại trừ Mart/Minimart" (xem
+// lib/forecastPostCore.js:matchesScope()/matchesChainTypeScope()) -> 2
+// cột dễ đọc cho sheet "Ma hang": "Phạm vi siêu thị" (nhãn tóm tắt) +
+// "Siêu thị loại trừ" (danh sách mã bị loại). ĐÍNH CHÍNH LẦN 2
+// (21/12/2026, theo đúng file mẫu người dùng gửi) — thay thế hẳn 1 thiết
+// kế trung gian (tách thành 2 cột riêng "Áp dụng Mart"/"Áp dụng
+// Minimart") đã dùng tạm trước đó, quay về ĐÚNG 2 cột như file mẫu ban
+// đầu.
+//
+// "Mã điểm áp dụng" cụ thể (khác All) KHÔNG THỂ đi kèm "Áp dụng Mart/
+// Minimart" (route admin chặn — xem validateChainTypeColumns():
+// isOuterScopeAll), nên nhánh "Áp dụng: ..." dưới đây không cần xét
+// thêm Mart/Minimart.
+function describeScopeLabel(target) {
+  if (target.maDiemApDung !== ALL_STORES_SENTINEL) {
+    return `Áp dụng: ${[...target.maDiemApDung].join(', ')}`;
+  }
+  if (target.apDungMart && !target.apDungMinimart) return 'ALL Mart';
+  if (target.apDungMinimart && !target.apDungMart) return 'ALL Mini Mart';
+  // Cả 2 trục CÙNG bật (= không thu hẹp gì thêm so với không trục nào
+  // bật, xem matchesChainTypeScope() — vẫn loại Kho vô điều kiện) HOẶC
+  // không trục nào bật -> không giới hạn theo loại chuỗi.
+  return 'ALL siêu thị';
 }
 
-// describeChainApply() — hiện riêng 1 trục Mart HOẶC Minimart cho ĐÚNG 1
-// Target, dùng cho 2 cột "Áp dụng Mart"/"Áp dụng Minimart" (sheet "Ma
-// hang") — tách RIÊNG khỏi describeScope() ở trên (xem chú thích đầy đủ
-// tại đó). Để trống (null) khi trục đó KHÔNG được bật — khớp đúng quy
-// ước "ô trống = không áp dụng" của các cột khác trong sheet này.
-function describeChainApply(engaged, excludeSet) {
-  if (!engaged) return null;
-  return excludeSet.size ? `Có (trừ ${[...excludeSet].join(', ')})` : 'Có';
+// SỬA LỖI THẬT qua review độc lập (21/12/2026) — "Mã điểm loại trừ"
+// (chung) và "Áp dụng Mart/Minimart" KHÔNG loại trừ lẫn nhau ở tầng
+// validate (etl/routes/admin/forecastPostCampaigns.js:mixErrors chỉ yêu
+// cầu "Mã điểm loại trừ" cần "Mã điểm áp dụng"=All, HOÀN TOÀN không xét
+// "Áp dụng Mart/Minimart" — 2 nhóm cột này nằm CẠNH NHAU ngay trong cùng
+// 1 file mẫu, xem etl/lib/forecastPostImport.js dòng 93-97), nên 1 Target
+// CÓ THỂ VỪA khai "Mã điểm loại trừ" chung VỪA bật đúng 1 trục Mart/
+// Minimart. Ở lib/forecastPostCore.js, isInScope = matchesScope(target,
+// maDiem) && matchesChainTypeScope(target, maDiem, diemMapping) — CẢ 2
+// lớp loại trừ LUÔN GIAO (AND) với nhau khi tính số liệu thật, nên hàm
+// này PHẢI LUÔN gộp target.maDiemLoaiTru vào MỌI nhánh (kể cả nhánh chỉ
+// bật đúng 1 trục) — bản TRƯỚC chỉ trả maDiemLoaiTruMart/Minimart ở 2
+// nhánh 1-trục, ÂM THẦM BỎ SÓT "Mã điểm loại trừ" chung nếu nó ĐÃ có
+// giá trị, khiến cột hiện trống dù số liệu thật vẫn bị loại trừ đúng.
+function describeScopeExclude(target) {
+  if (target.maDiemApDung !== ALL_STORES_SENTINEL) return null;
+  if (target.apDungMart && !target.apDungMinimart) {
+    const combined = new Set([...target.maDiemLoaiTru, ...target.maDiemLoaiTruMart]);
+    return combined.size ? [...combined].join(', ') : null;
+  }
+  if (target.apDungMinimart && !target.apDungMart) {
+    const combined = new Set([...target.maDiemLoaiTru, ...target.maDiemLoaiTruMinimart]);
+    return combined.size ? [...combined].join(', ') : null;
+  }
+  // Không giới hạn theo trục (hoặc CẢ 2 trục cùng bật, hiếm) -> gộp
+  // chung CẢ 3 nguồn loại trừ có thể có (maDiemLoaiTru dùng khi không
+  // giới hạn trục nào; maDiemLoaiTruMart/Minimart hiếm khi cả 2 trục
+  // cùng bật nhưng vẫn khai loại trừ riêng từng trục) — tránh mất thông
+  // tin đã cấu hình.
+  const combined = new Set([...target.maDiemLoaiTru, ...target.maDiemLoaiTruMart, ...target.maDiemLoaiTruMinimart]);
+  return combined.size ? [...combined].join(', ') : null;
 }
 
 // vietnamTodayISO — mirror ĐÚNG tiện ích đã dùng ở phuHangCoreRunner.js/
@@ -205,7 +222,7 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
   // maDiemLoaiTru (bản mới, tham số thứ 2, tuỳ chọn) — Set<string>, CHỈ áp
   // dụng khi maDiem=ALL_STORES_SENTINEL — hiện rõ "Tất cả siêu thị (trừ
   // ...)" thay vì chỉ "Tất cả siêu thị" trơn, để người xem báo cáo biết
-  // ĐÚNG phạm vi dòng Pricing đó áp dụng (mirror describeScope() của Targets).
+  // ĐÚNG phạm vi dòng Pricing đó áp dụng (mirror describeScopeLabel() của Targets).
   function tenSieuThi(maDiem, maDiemLoaiTru) {
     if (maDiem === ALL_STORES_SENTINEL) {
       if (maDiemLoaiTru && maDiemLoaiTru.size) {
@@ -282,14 +299,12 @@ function maHangColumns(stockLabels) {
     { key: 'maNcc', label: 'Mã NCC' },
     { key: 'tenNcc', label: 'Tên NCC' },
     { key: 'phamViSieuThi', label: 'Phạm vi siêu thị' },
-    // apDungMart/apDungMinimart (bản mới 21/12/2026, theo yêu cầu người
-    // dùng — tách riêng thông tin Mart/Minimart ra khỏi cột "Phạm vi
-    // siêu thị" thành 2 CỘT riêng, xem describeChainApply()/describeScope()
-    // phía trên) — 1 Target CÓ THỂ áp dụng CẢ 2 trục CÙNG LÚC (người dùng
-    // xác nhận "1 mã có thể vừa áp dụng ở mini mart và vừa áp dụng ở
-    // mart là đúng logic") nên tách CỘT, không tách thành 2 dòng.
-    { key: 'apDungMart', label: 'Áp dụng Mart' },
-    { key: 'apDungMinimart', label: 'Áp dụng Minimart' },
+    // sieuThiLoaiTru (ĐÍNH CHÍNH LẦN 2, 21/12/2026, đúng file mẫu người
+    // dùng gửi) — danh sách Mã Điểm bị loại (dù loại trừ đó đến từ "Mã
+    // điểm loại trừ" chung hay "Mã điểm loại trừ Mart/Minimart" riêng
+    // theo trục — xem describeScopeLabel()/describeScopeExclude() phía
+    // trên), tách RIÊNG khỏi "Phạm vi siêu thị" thành 1 CỘT MỚI.
+    { key: 'sieuThiLoaiTru', label: 'Siêu thị loại trừ' },
     // giaBan..donViSanPham (bản 12.85, theo yêu cầu người dùng — file mẫu
     // "Demo-Forecast-Post-2-sheet") — THAY HẲN soLuongKeHoach/doanhThuKeHoach/
     // loiNhuanKeHoach/phanTramLoiNhuanKeHoach cũ (ước lượng tay, đã dư thừa
@@ -385,9 +400,8 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
       tenHang: names.tenHang || target.skuName || null,
       maNcc: supplier.maNcc || null,
       tenNcc: supplier.tenNcc || null,
-      phamViSieuThi: describeScope(target),
-      apDungMart: describeChainApply(target.apDungMart, target.maDiemLoaiTruMart),
-      apDungMinimart: describeChainApply(target.apDungMinimart, target.maDiemLoaiTruMinimart),
+      phamViSieuThi: describeScopeLabel(target),
+      sieuThiLoaiTru: describeScopeExclude(target),
       giaBan: target.giaBan,
       giaKM: target.giaKM,
       schemeKM: target.schemeKM,

@@ -310,18 +310,27 @@ phạm vi cho hết chồng lấn.
 phạm vi Mart/Minimart (vd mục đích minh hoạ ở trên) đều hiện CÙNG 1 chữ
 "ALL" ở cột "Phạm vi siêu thị" (sheet "Ma hang"), không cách nào phân
 biệt bằng mắt thường — số liệu (Giá KM/HOT) phía sau VẪN ĐÚNG, chỉ riêng
-dòng chữ mô tả phạm vi bị thiếu thông tin Mart/Minimart. Đã sửa (theo
-đúng file mẫu người dùng gửi):
-- Sheet "Ma hang" — cột "Phạm vi siêu thị" GIỮ NGUYÊN ý nghĩa gốc (chỉ
-  hiện danh sách Mã điểm áp dụng/loại trừ — "ALL"/"Áp dụng: ..."/"Loại
-  trừ: ..."), KHÔNG trộn thêm thông tin Mart/Minimart vào cột này nữa.
-  Thêm 2 CỘT RIÊNG ngay sau: **"Áp dụng Mart"**/**"Áp dụng Minimart"** —
-  mỗi cột hiện "Có" (hoặc "Có (trừ <mã>)" nếu Target có khai loại trừ
-  riêng theo đúng trục đó), để TRỐNG nếu trục đó không bật. 1 Target CÓ
-  THỂ áp dụng CẢ Mart LẪN Minimart cùng lúc (cả 2 cột đều "Có") — đúng
-  nghiệp vụ xác nhận, KHÔNG tách thành 2 dòng riêng cho trường hợp này
-  (chỉ tách dòng khi thật sự khai 2 Target riêng, khác Giá/HOT — xem
-  mục 1.4 ở trên).
+dòng chữ mô tả phạm vi bị thiếu thông tin Mart/Minimart. Đã sửa 2 lần
+theo đúng file mẫu người dùng gửi (lần 2 là bản CUỐI CÙNG, thay thế hẳn
+lần 1 — lần 1 từng tách thành 2 cột riêng "Áp dụng Mart"/"Áp dụng
+Minimart", sau đó người dùng gửi lại đúng mẫu BAN ĐẦU, quay về 2 cột
+"Phạm vi siêu thị"/"Siêu thị loại trừ"):
+- Sheet "Ma hang" — cột **"Phạm vi siêu thị"** nay là 1 NHÃN TÓM TẮT: "ALL
+  Mart" (chỉ bật "Áp dụng Mart"), "ALL Mini Mart" (chỉ bật "Áp dụng
+  Minimart"), "ALL siêu thị" (không giới hạn trục nào, hoặc bật CẢ 2 trục
+  cùng lúc — về chức năng giống hệt không giới hạn), hoặc "Áp dụng: <mã
+  điểm>" khi khai cụ thể Mã điểm áp dụng (khác All). Thêm cột MỚI ngay
+  sau — **"Siêu thị loại trừ"** — gộp CHUNG danh sách Mã Điểm bị loại từ
+  CẢ 2 nguồn CÙNG LÚC nếu cả 2 đều có khai: "Mã điểm loại trừ" (chung —
+  LUÔN có hiệu lực khi "Mã điểm áp dụng"=All, KHÔNG phụ thuộc "Áp dụng
+  Mart/Minimart" có bật hay không, vì 2 nhóm cột này validate ĐỘC LẬP
+  nhau — admin CÓ THỂ vừa khai "Mã điểm loại trừ" chung vừa bật 1 trục
+  Mart/Minimart trên CÙNG 1 dòng) VÀ "Mã điểm loại trừ Mart/Minimart"
+  (riêng theo trục, khi CHỈ bật đúng 1 trục) — khớp ĐÚNG cách tính số
+  liệu thật (`matchesScope()` và `matchesChainTypeScope()` LUÔN giao
+  (AND) với nhau, không phải "trục nào bật thì chỉ xét loại trừ của
+  trục đó") — xem `describeScopeLabel()`/`describeScopeExclude()` ở
+  `rp-server/lib/forecastPostRunner.js`.
 - Sheet "Chi tiết theo siêu thị" thêm cột mới **"Loại siêu thị"** (ngay
   sau "Tên ST") — hiện thẳng `etl.DiemStkMapping.LoaiChuoi` (Mart/Mini
   Mart/Kho) của đúng Mã Điểm dòng đó, giúp đối chiếu ngay bằng mắt dòng
