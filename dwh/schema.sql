@@ -1203,3 +1203,38 @@ BEGIN
         MaDiemLoaiTruMinimart  NVARCHAR(500) NULL;
 END
 GO
+
+-- dwh.ForecastPostPricing — BỎ HẲN UNIQUE constraint (CampaignId, MaDiem,
+-- MaHang) (bản mới 21/12/2026, SỬA LỖI THẬT phát hiện qua review độc lập
+-- + người dùng báo cáo thật "mã hàng điền rất nhiều minimart nhưng ra
+-- chi tiết minimart lại có ít mã" — xem etl/lib/forecastPostImport.js:
+-- parsePricingSheet()). Nguyên văn yêu cầu người dùng xác nhận: "trùng
+-- lặp tôi xác nhận phải đúng 100% trên 1 dòng mới loại trừ nhé (quy tắc
+-- cho tất cả báo cáo) vì áp dụng họ có thể áp dụng nhiều siêu thị khác
+-- nhau với giá bán khác nhau" — ĐÚNG tinh thần đã áp dụng cho
+-- dwh.ForecastPostTargets (xem ALTER phía trên, bản 21/12/2026) nhưng
+-- lúc đó CHƯA áp dụng cho Pricing (constraint NÀY bị BỎ SÓT): dedup tầng
+-- ứng dụng (parsePricingSheet() + dupeAfterResolve ở routes/admin/
+-- forecastPostCampaigns.js) đã được sửa để CHO PHÉP 1 mã hàng có NHIỀU
+-- dòng Pricing nếu khác phạm vi (vd 1 dòng chỉ Mart giá X, 1 dòng chỉ
+-- Minimart giá Y, CÙNG "Mã ST"=All) — nhưng UNIQUE constraint CŨ
+-- (CampaignId, MaDiem, MaHang) vẫn CHẶN đúng combo này ở tầng CSDL, gây
+-- lỗi "Violation of UNIQUE KEY constraint" lúc INSERT/MERGE, khiến CẢ
+-- GIAO DỊCH bị rollback (import thất bại HOÀN TOÀN, NẶNG HƠN hẳn lỗi
+-- "âm thầm mất 113/115 dòng" ban đầu). KHÔNG thay bằng 1 UNIQUE constraint
+-- RỘNG HƠN gồm đủ các cột phạm vi — CÙNG lý do đã giải thích cho
+-- dwh.ForecastPostTargets ở trên (MaDiemLoaiTru/MaDiemLoaiTruMart/
+-- MaDiemLoaiTruMinimart đều NVARCHAR(500), cộng dồn dễ vượt giới hạn độ
+-- dài khoá UNIQUE/INDEX của SQL Server) — dựa HOÀN TOÀN vào dedup tầng
+-- ứng dụng, AN TOÀN vì dwh.ForecastPostPricing CHỈ được ghi qua ĐÚNG 1
+-- đường (upsertForecastPostBoth(), không có route/script nào khác
+-- INSERT/UPDATE trực tiếp bảng này). ĐỒNG THỜI đã mở rộng ON clause của
+-- MERGE_PRICING_SQL (etl/lib/forecastPostImport.js) để khớp theo ĐỦ các
+-- cột phạm vi (không chỉ CampaignId/MaDiem/MaHang như trước) — nếu không
+-- mở rộng ON clause, 2 dòng khác phạm vi (Mart/Minimart) upload LẦN SAU
+-- sẽ bị MERGE coi là "cùng 1 dòng" rồi GHI ĐÈ NHẦM lẫn nhau.
+IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_ForecastPostPricing_Campaign_MaDiem_MaHang' AND parent_object_id = OBJECT_ID('dwh.ForecastPostPricing'))
+BEGIN
+    ALTER TABLE dwh.ForecastPostPricing DROP CONSTRAINT UX_ForecastPostPricing_Campaign_MaDiem_MaHang;
+END
+GO

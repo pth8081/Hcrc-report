@@ -341,6 +341,63 @@ Minimart", sau đó người dùng gửi lại đúng mẫu BAN ĐẦU, quay v�
   CLAUDE.md — Forecast Post không nằm trong ngoại lệ "Báo cáo tổng hợp
   doanh thu siêu thị").
 
+### 1.5. 1 Mã hàng CÓ THỂ có NHIỀU dòng Pricing khác phạm vi (sheet "Chi tiet sieu thi", bản 21/12/2026 — ĐÚNG tinh thần mục 1.4, SỬA LỖI THẬT)
+
+**Theo yêu cầu người dùng, xác nhận lại lần 2 (21/12/2026)** — nguyên
+văn: *"Trùng lặp tôi xác nhận phải đúng 100% trên 1 dòng mới loại trừ
+nhé (quy tắc cho tất cả báo cáo) vì áp dụng họ có thể áp dụng nhiều siêu
+thị khác nhau với giá bán khác nhau."*
+
+**Lỗi thật đã xảy ra** (người dùng phát hiện qua file chiến dịch thật —
+"K01T01Y27 An Tâm Sắm Tết Gắn Kết Niềm Vui"): mục 1.4 đã cho phép Targets
+(sheet "Ma hang") có nhiều dòng/mã hàng khác phạm vi Mart/Minimart, NHƯNG
+Pricing (sheet "Chi tiet sieu thi") lại BỊ BỎ SÓT — vẫn dùng khoá "trùng
+lặp" CŨ chỉ gồm (Mã hàng, Mã ST), KHÔNG xét 4 cột Áp dụng/loại trừ Mart/
+Minimart. Khi "Mã ST" để trống (mặc định "All") cho CẢ 2 dòng của 1 mã
+hàng (1 dòng chỉ Mart, 1 dòng chỉ Minimart), 2 dòng có khoá CŨ giống hệt
+nhau → dòng đọc SAU trong file (thường là Minimart) bị LOẠI OAN là
+"trùng lặp" — THẬT SỰ đã xảy ra: 1 chiến dịch khai đủ 115 mã hàng cho
+Minimart ở sheet "Ma hang", nhưng sheet "Chi tiet sieu thi" chỉ còn ĐÚNG
+2 mã sống sót sau nhập (113 mã bị loại oan vì trùng mã hàng với 1 dòng
+Mart đã nhập trước đó).
+
+Đã sửa — mirror CHÍNH XÁC cách mục 1.4 đã sửa cho Targets:
+- `parsePricingSheet()`/`dupeAfterResolve` (etl/lib/forecastPostImport.js,
+  routes/admin/forecastPostCampaigns.js) — khoá "trùng lặp" nay xét ĐỦ 6
+  thành phần phạm vi (Mã ST, Mã ST loại trừ, Áp dụng/loại trừ Mart, Áp
+  dụng/loại trừ Minimart) — CHỈ loại khi CẢ 6 giống hệt nhau.
+- `dwh.ForecastPostPricing` — BỎ HẲN UNIQUE constraint
+  `UX_ForecastPostPricing_Campaign_MaDiem_MaHang` (CampaignId, MaDiem,
+  MaHang) — constraint này CHẶN ĐÚNG combo Mart+Minimart cùng mã hàng ở
+  tầng CSDL dù tầng ứng dụng đã cho phép, gây lỗi "Violation of UNIQUE
+  KEY constraint" khi ghi (import thất bại HOÀN TOÀN, nặng hơn hẳn lỗi
+  "mất 113 dòng" ban đầu) — dedup giờ dựa HOÀN TOÀN vào tầng ứng dụng,
+  ĐÚNG như Targets đã làm ở mục 1.4 (xem `dwh/schema.sql`, lý do KHÔNG
+  thay bằng UNIQUE constraint rộng hơn — giới hạn độ dài khoá UNIQUE của
+  SQL Server với nhiều cột NVARCHAR(500)).
+- `MERGE_PRICING_SQL` — mở rộng điều kiện `ON` khớp đủ 6 thành phần phạm
+  vi (không chỉ CampaignId/Mã ST/Mã hàng như trước) — để nhập LẠI đúng
+  campaign ở lần sau UPDATE đúng dòng cũ, không tạo thêm dòng trùng/ghi
+  đè nhầm dòng khác phạm vi. ĐỒNG THỜI thêm `canonicalizeScopeListForStorage()`
+  cho 3 cột "Mã ST loại trừ"/"Mã ST loại trừ Mart"/"Mã ST loại trừ
+  Minimart" của Pricing TRƯỚC KHI GHI (mirror ĐÚNG Targets) — BẮT BUỘC
+  vì MERGE giờ so khớp nguyên văn theo cả 3 cột này.
+- **Chạy 1 LẦN DUY NHẤT sau khi deploy** (SỬA LỖI THẬT qua review độc
+  lập, mirror ĐÚNG `backfillForecastPostTargetsScopeCanonical.js` đã làm
+  cho Targets ở bản 14.45): `node etl/scripts/
+  backfillForecastPostPricingScopeCanonical.js --confirm` — các dòng
+  Pricing ĐÃ GHI TRƯỚC bản này (cột Mart/Minimart có từ 16/12/2026) vẫn
+  giữ thứ tự THÔ chưa sắp xếp lại; không chạy script này, lần nhập lại
+  CÙNG 1 campaign CŨ sau khi lên bản mới sẽ bị MERGE coi KHÁC phạm vi với
+  dòng CŨ, tạo THÊM 1 dòng trùng lặp thay vì UPDATE đúng dòng có sẵn.
+
+**Áp dụng cho MỌI báo cáo tương tự làm sau này** (theo đúng yêu cầu
+người dùng "quy tắc cho tất cả báo cáo") — bất kỳ sheet nhập liệu nào có
+nhiều cột phạm vi (Mã điểm/ST áp dụng + loại trừ theo nhiều trục khác
+nhau), dedup "trùng lặp" PHẢI xét ĐỦ TẤT CẢ các cột quyết định phạm vi,
+KHÔNG được chỉ xét 1 phần (vd chỉ Mã hàng + Mã điểm, bỏ qua trục Mart/
+Minimart) — nếu không sẽ lặp lại đúng lớp lỗi này.
+
 ## 2. Nguồn dữ liệu
 
 **KHÔNG có VIEW mới trên DSMART16** — tái dùng HOÀN TOÀN domain đã có sẵn

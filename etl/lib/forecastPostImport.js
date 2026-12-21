@@ -479,7 +479,23 @@ function parsePricingSheet(sheet) {
 
   const rows = [];
   const rowErrors = [];
-  const seenInFile = new Set();
+  // seenScopeKeys (SỬA LỖI THẬT, 21/12/2026, phát hiện qua người dùng báo
+  // cáo "mã hàng điền rất nhiều minimart nhưng ra chi tiết minimart lại
+  // có ít mã" — đối chiếu file upload thật: 113/115 mã hàng Minimart bị
+  // LOẠI do khoá `seenInFile` CŨ chỉ gồm (maHang, maDiem) — KHÔNG xét 4
+  // cột Áp dụng/loại trừ Mart/Minimart. Khi "Mã ST" để trống (mặc định
+  // ALL_STORES_SENTINEL) cho CẢ 2 dòng của 1 mã hàng (1 dòng chỉ Mart, 1
+  // dòng chỉ Minimart — CHỈ khác nhau ở "Áp dụng Mart"/"Áp dụng
+  // Minimart"), khoá CŨ trùng y hệt nhau -> dòng Minimart (đọc SAU dòng
+  // Mart trong file) bị LOẠI OAN là "trùng lặp", dù đây là nghiệp vụ hợp
+  // lệ (1 mã hàng CÓ THỂ áp dụng giá/KM khác nhau cho Mart/Minimart) —
+  // ĐÚNG lớp lỗi "mã hàng áp dụng Mart/Minimart bị coi trùng lặp sai" đã
+  // sửa cho parseTargetSheet() ở trên (seenScopeKeys, bản 21/12/2026) —
+  // Pricing khi đó LẠI BỊ BỎ SÓT không sửa theo. Nay mirror ĐÚNG 6 thành
+  // phần "Phạm vi" của Targets (Mã ST áp dụng/loại trừ + Áp dụng/loại trừ
+  // Mart + Áp dụng/loại trừ Minimart) — CHỈ khi CẢ 6 giống hệt nhau mới
+  // coi là trùng lặp THẬT.
+  const seenScopeKeys = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
@@ -488,23 +504,46 @@ function parsePricingSheet(sheet) {
     const maHang = str(cell(col.MaHang));
     if (!maHang) return; // dòng trống bỏ qua
     const maDiem = normalizeMaDiem(cell(col.MaDiem)) || ALL_STORES_SENTINEL;
-    const seenKey = `${maHang}\u0000${maDiem.toUpperCase()}`;
-    if (seenInFile.has(seenKey)) { rowErrors.push(`Sheet "${PRICING_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" + Mã ST "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH sheet này`); return; }
-    seenInFile.add(seenKey);
+    // "Mã ST loại trừ" đọc thô ở đây — VALIDATE (có phải "All"/khớp đúng
+    // mix-error/nội suy mã kho) làm ở routes/admin/forecastPostCampaigns.js,
+    // mirror ĐÚNG cách Targets.maDiemLoaiTru đang xử lý.
+    const maDiemLoaiTru = str(cell(col.MaDiemLoaiTru)) || null;
+    // apDungMart..maDiemLoaiTruMinimart (bản mới 16/12/2026) — mirror
+    // ĐÚNG parseTargetSheet() (xem chú thích đầy đủ tại đó).
+    const apDungMart = str(cell(col.ApDungMart)) || null;
+    const maDiemLoaiTruMart = str(cell(col.MaDiemLoaiTruMart)) || null;
+    const apDungMinimart = str(cell(col.ApDungMinimart)) || null;
+    const maDiemLoaiTruMinimart = str(cell(col.MaDiemLoaiTruMinimart)) || null;
+
+    const scopeKey = [
+      maHang,
+      // maDiem.toUpperCase() — KHÔNG qua normalizeScopeListForDedup() như
+      // maDiemLoaiTru/maDiemLoaiTruMart/maDiemLoaiTruMinimart bên dưới —
+      // "Mã ST" (khác "Mã điểm áp dụng" của Targets) LUÔN là 1 MÃ ĐƠN,
+      // không phải danh sách cách dấu phẩy, nên KHÔNG cần sắp xếp lại
+      // danh sách để so sánh (normalizeScopeListForDedup() sẽ tách theo
+      // dấu phẩy, sai ý nghĩa nếu áp cho 1 mã đơn).
+      maDiem.toUpperCase(),
+      normalizeScopeListForDedup(maDiemLoaiTru),
+      (apDungMart || '').toUpperCase(),
+      normalizeScopeListForDedup(maDiemLoaiTruMart),
+      (apDungMinimart || '').toUpperCase(),
+      normalizeScopeListForDedup(maDiemLoaiTruMinimart)
+    ].join('\u0000');
+    if (seenScopeKeys.has(scopeKey)) {
+      rowErrors.push(`Sheet "${PRICING_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác, CÙNG phạm vi áp dụng (Mã ST/Mã ST loại trừ, Áp dụng Mart/Minimart đều giống hệt) — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng cho phạm vi KHÁC (vd 1 dòng Mart, 1 dòng Minimart, hoặc Mã ST khác), sửa lại đúng cột phạm vi cho khác nhau — sẽ được GIỮ LẠI cả 2 dòng, không bị loại trừ.`);
+      return;
+    }
+    seenScopeKeys.add(scopeKey);
 
     rows.push({
       maHang,
       maDiem,
-      // "Mã ST loại trừ" đọc thô ở đây — VALIDATE (có phải "All"/khớp đúng
-      // mix-error/nội suy mã kho) làm ở routes/admin/forecastPostCampaigns.js,
-      // mirror ĐÚNG cách Targets.maDiemLoaiTru đang xử lý.
-      maDiemLoaiTru: str(cell(col.MaDiemLoaiTru)) || null,
-      // apDungMart..maDiemLoaiTruMinimart (bản mới 16/12/2026) — mirror
-      // ĐÚNG parseTargetSheet() (xem chú thích đầy đủ tại đó).
-      apDungMart: str(cell(col.ApDungMart)) || null,
-      maDiemLoaiTruMart: str(cell(col.MaDiemLoaiTruMart)) || null,
-      apDungMinimart: str(cell(col.ApDungMinimart)) || null,
-      maDiemLoaiTruMinimart: str(cell(col.MaDiemLoaiTruMinimart)) || null,
+      maDiemLoaiTru,
+      apDungMart,
+      maDiemLoaiTruMart,
+      apDungMinimart,
+      maDiemLoaiTruMinimart,
       giaBan: cell(col.GiaBan),
       giaKM: cell(col.GiaKM),
       schemeKM: str(cell(col.SchemeKM)) || null,
@@ -547,6 +586,11 @@ const MERGE_PRICING_SQL = `
 MERGE dwh.ForecastPostPricing AS target
 USING #StagingForecastPostPricing AS src
   ON target.CampaignId = src.CampaignId AND target.MaDiem = src.MaDiem AND target.MaHang = src.MaHang
+     AND ISNULL(target.MaDiemLoaiTru, N'') = ISNULL(src.MaDiemLoaiTru, N'')
+     AND ISNULL(target.ApDungMart, N'') = ISNULL(src.ApDungMart, N'')
+     AND ISNULL(target.MaDiemLoaiTruMart, N'') = ISNULL(src.MaDiemLoaiTruMart, N'')
+     AND ISNULL(target.ApDungMinimart, N'') = ISNULL(src.ApDungMinimart, N'')
+     AND ISNULL(target.MaDiemLoaiTruMinimart, N'') = ISNULL(src.MaDiemLoaiTruMinimart, N'')
 WHEN MATCHED THEN
   UPDATE SET
     MaDiemLoaiTru = src.MaDiemLoaiTru,

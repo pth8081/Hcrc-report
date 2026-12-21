@@ -125,6 +125,48 @@ siêu thị đó có doanh thu B2B qua kênh bán buôn chính thức (hiếm) �
 khối này tính GIỐNG Y HỆT mọi cột %+/- khác trong báo cáo: `(M − M-1 hoặc
 Y-1) ÷ (M-1 hoặc Y-1) × 100`, không có công thức riêng nào khác.
 
+### 1.4a. Công thức CHÍNH XÁC của 4 nhóm "Thực đạt (MTD)" (TRANS_CODE)
+
+**Ghi đủ chi tiết để đối chiếu lại không cần hỏi Dev** (theo quy định bắt
+buộc CLAUDE.md — mục này bổ sung sau khi người dùng hỏi trực tiếp "Báo
+cáo MTD bán lẻ và bán B2B bạn lấy các giao dịch nào" và phát hiện câu trả
+lời trong chat CHƯA được ghi vào tài liệu).
+
+Tất cả 4 nhóm dưới đây đều đọc từ `dbo.STRANS` (CSDL DSMART16), lọc
+`STATUS <> 'D'` (loại giao dịch đã Huỷ), đo bằng `AMOUNT + SURPLUS`
+(SURPLUS = lãi gộp POS tự tính) trừ khi ghi chú khác:
+
+1. **"Thực đạt (MTD) — Tổng"** (domain `doanhthu_chinhanh`) — TRANS_CODE
+   **211 + 221 + 232** (bán — 211=bán buôn, 221=bán lẻ, 232=chưa xác
+   nhận rõ nghĩa cụ thể) **TRỪ 212 + 222** (trả hàng tương ứng).
+2. **"Thực đạt (MTD) — Bán lẻ"** (domain `doanhthu_nganhhang`) — CHỈ
+   TRANS_CODE **221 trừ 222** (KHÔNG gồm 211/212/232) — công thức con
+   của domain `doanhthu_nganhhang` (gộp theo Mã hàng/Ngành hàng, KHÁC
+   bảng nguồn với cột "Tổng" ở trên nhưng CÙNG công thức 221/222, nên về
+   lý thuyết luôn ra CÙNG 1 SỐ như tính trực tiếp 221/222 trên
+   `doanhthu_chinhanh` — nếu lệch, nguyên nhân là ĐỘ TRỄ đồng bộ khác
+   nhau giữa 2 job ETL, không phải khác công thức).
+3. **"Thực đạt (MTD) — B2B"** (domain `doanhthu_nganhhang`, cột
+   `DoanhThuBanBuon`) — CHỈ TRANS_CODE **211 trừ 212** — là SỐ THÔ bán
+   buôn CHUNG, KHÔNG phân biệt khách hàng, KHÁC HẲN 2 khái niệm sau.
+4. **"Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn"** (domain
+   `banbuon_chitiet`) — CŨNG TRANS_CODE **211 trừ 212**, nhưng nối sang
+   `dbo.DEALER` qua `OSTK_ID`/`OSTK_TYPE='04'` để biết ĐÚNG khách hàng,
+   chia nhóm theo `DEALER.CS_LEVEL` (1=Horeca, 2=CTTV, 3=Khách buôn) —
+   xem mục 1.4 ngay dưới.
+5. **Khối "Doanh số B2B trong lẻ"** (mục 1.2) — KHÁC HẲN cả 4 nhóm trên
+   — CHỈ TRANS_CODE **221** (bán lẻ), lọc tiếp theo mã hàng + ngưỡng giá
+   trị đơn hàng riêng từng mã (`etl.B2BTrongLeSkus`), xem mục 1.2.
+
+**Lưu ý quan trọng — 3 khái niệm "B2B" KHÔNG cộng khớp nhau**: cột
+"Thực đạt — B2B" (nhóm 3, TRANS_CODE 211/212 thô), 3 cột CTTV/Horeca/
+Khách buôn (nhóm 4, CŨNG 211/212 nhưng CHỈ tính khách ĐÃ phân hạng
+trên DEALER — nhóm 3 KHÔNG lọc theo DEALER nên có thể LỚN HƠN tổng 3 cột
+nhóm 4 nếu có khách bán buôn CHƯA phân hạng CS_LEVEL), và "Doanh số B2B
+trong lẻ" (nhóm 5, TRANS_CODE 221 — hoàn toàn KHÁC nguồn, nằm "ẩn" trong
+Bán lẻ chứ không phải trong Bán buôn) — ĐỀU là số ĐỘC LẬP, KHÔNG được
+cộng/trừ lẫn nhau để đối chiếu.
+
 ### 1.4. Cột "Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn"
 
 TÍNH TỰ ĐỘNG (không còn nhập tay) từ đúng dữ liệu khách hàng bán buôn đã

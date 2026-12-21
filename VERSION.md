@@ -57,6 +57,45 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.48 — Forecast Post: sửa lỗi THẬT bỏ sót 113/115 mã hàng Minimart ở sheet Pricing + bổ sung tài liệu công thức MTD bán lẻ/B2B
+
+**Lỗi thật phát hiện qua file chiến dịch thật người dùng upload**
+("K01T01Y27 An Tâm Sắm Tết Gắn Kết Niềm Vui"): sheet "Ma hang" khai đủ
+115 mã hàng cho Minimart, nhưng sheet "Chi tiet sieu thi" (Giá/KM theo
+siêu thị) sau khi nhập chỉ còn ĐÚNG 2 mã Minimart sống sót — 113 mã bị
+loại OAN là "trùng lặp". Nguyên nhân: `parsePricingSheet()` (và
+`dupeAfterResolve` ở route) vẫn dùng khoá "trùng lặp" CŨ chỉ gồm (Mã
+hàng, Mã ST) — KHÔNG xét 4 cột Áp dụng/loại trừ Mart/Minimart — nên 2
+dòng HỢP LỆ (1 dòng chỉ Mart, 1 dòng chỉ Minimart, cùng "Mã ST"=All) bị
+coi trùng lặp. Bản 14.45 đã sửa lỗi NÀY cho sheet "Ma hang" (Targets)
+nhưng BỎ SÓT sheet "Chi tiet sieu thi" (Pricing).
+
+**Theo yêu cầu người dùng xác nhận lại** — nguyên văn: *"Trùng lặp tôi
+xác nhận phải đúng 100% trên 1 dòng mới loại trừ nhé (quy tắc cho tất cả
+báo cáo) vì áp dụng họ có thể áp dụng nhiều siêu thị khác nhau với giá
+bán khác nhau."*
+
+Đã sửa (xem `bc-forecast-post.md` mục 1.5 để biết đầy đủ):
+- Khoá "trùng lặp" của Pricing nay xét ĐỦ 6 thành phần phạm vi, mirror
+  ĐÚNG Targets.
+- **CÓ đổi schema CSDL `HCRC_DWH`**: bỏ UNIQUE constraint
+  `UX_ForecastPostPricing_Campaign_MaDiem_MaHang` (chặn nhầm combo
+  Mart+Minimart cùng mã hàng ở tầng CSDL) + mở rộng `MERGE_PRICING_SQL`
+  khớp đủ 6 thành phần phạm vi + thêm canonical hoá 3 cột "...loại trừ..."
+  của Pricing trước khi ghi.
+- Script backfill 1 lần `etl/scripts/backfillForecastPostPricingScopeCanonical.js`
+  (mirror Targets bản 14.45) — canonical hoá lại dữ liệu Pricing CŨ đã
+  ghi trước bản này.
+
+**Riêng** (không liên quan Forecast Post): bổ sung mục 1.4a vào
+`bc-doanhthu-mtd-ke-hoach.md` — ghi rõ công thức TRANS_CODE chính xác
+của 4 nhóm "Thực đạt (MTD)" (Tổng/Bán lẻ/B2B/CTTV-Horeca-Khách buôn),
+sau khi người dùng hỏi trực tiếp và phát hiện câu trả lời trong chat
+chưa được ghi vào tài liệu (đúng quy định CLAUDE.md).
+
+**CÓ đổi schema CSDL `HCRC_DWH`** — xem thứ tự đúng ở hướng dẫn triển
+khai bên dưới (PHẢI chạy schema TRƯỚC `git pull`/restart).
+
 ## 14.47 — Forecast Post: ĐÍNH CHÍNH LẦN 2 cột "Phạm vi siêu thị" (quay về đúng mẫu người dùng) + sửa lỗi bỏ sót "Mã điểm loại trừ" chung
 
 **Theo yêu cầu người dùng (21/12/2026), sau khi xem lại file mẫu đã gửi

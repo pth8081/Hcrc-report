@@ -14,6 +14,41 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.48 — Forecast Post: sửa lỗi THẬT bỏ sót 113/115 mã hàng Minimart ở sheet Pricing + bổ sung tài liệu công thức MTD
+
+**CÓ đổi schema CSDL `HCRC_DWH`** (bỏ UNIQUE constraint
+`UX_ForecastPostPricing_Campaign_MaDiem_MaHang` — PHẢI chạy schema
+TRƯỚC `git pull`/restart).
+
+Các bước ĐÚNG THỨ TỰ:
+1. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH`.
+2. `git pull`.
+3. `pm2 restart hcrc-rp-server` (nếu đang chạy chung tiến trình ETL thì
+   restart luôn `hcrc-etl`).
+4. **Chạy 1 LẦN DUY NHẤT** (bắt buộc nếu đã có campaign Forecast Post cũ
+   với cột Mart/Minimart — tức đã deploy từ bản 16/12/2026 trở đi):
+   ```
+   cd etl
+   node scripts/backfillForecastPostPricingScopeCanonical.js            # xem trước
+   node scripts/backfillForecastPostPricingScopeCanonical.js --confirm  # thực sự chạy
+   ```
+5. **Khuyến nghị**: vào etl-admin → "Chiến dịch Forecast Post", mở LẠI
+   và nhập LẠI đúng file "Chi tiet sieu thi" của các chiến dịch ĐANG
+   CHẠY (nếu nghi ngờ đã từng bị mất dữ liệu Minimart do lỗi này) — dữ
+   liệu cũ ĐÃ MẤT (bị loại oan lúc nhập trước đây) KHÔNG tự khôi phục,
+   cần nhập lại từ file gốc.
+
+**KHÔNG cần build lại `rp-user`** — bản này chỉ sửa code `etl` (nhập
+liệu) + schema `HCRC_DWH`, không đổi giao diện React nào.
+
+Kiểm tra sau khi deploy:
+- Nhập lại 1 file chiến dịch Forecast Post có SKU áp dụng CẢ Mart lẫn
+  Minimart (cùng "Mã ST"=All, khác Áp dụng Mart/Minimart) ở sheet "Chi
+  tiet sieu thi" — PHẢI GIỮ LẠI cả 2 dòng, KHÔNG báo "trùng lặp".
+- Nhập LẠI (lần 2) đúng campaign vừa nhập ở bước trên, KHÔNG đổi gì —
+  số dòng Pricing trong CSDL KHÔNG được tăng lên (phải UPDATE đúng dòng
+  cũ, không tạo dòng trùng mới).
+
 ## 14.47 — Forecast Post: ĐÍNH CHÍNH LẦN 2 cột "Phạm vi siêu thị" (quay về đúng mẫu người dùng gửi) + sửa lỗi bỏ sót "Mã điểm loại trừ" chung
 
 **KHÔNG đổi schema CSDL** — chỉ sửa code `rp-server` + tài liệu
