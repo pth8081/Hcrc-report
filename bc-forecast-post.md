@@ -292,8 +292,11 @@ Giá KM/Scheme KM/Mã hàng tặng kèm/HOT/Đơn vị sản phẩm RIÊNG.
 
 **Chỉ coi là "trùng lặp thật" và LOẠI TRỪ khi 2 dòng CÙNG mã hàng VÀ
 CÙNG HỆT phạm vi** (cả 6 cột phạm vi giống nhau, không phân biệt thứ tự
-liệt kê trong danh sách Mã điểm) — 2 dòng khác phạm vi (dù chỉ khác
-ĐÚNG 1 trong 6 cột đó) đều được GIỮ LẠI cả 2, không gộp/không loại bỏ.
+liệt kê trong danh sách Mã điểm — hệ thống TỰ SẮP XẾP LẠI các danh sách
+Mã Điểm khi lưu, nên "004, 001" và "001, 004" luôn được coi là CÙNG 1
+phạm vi, kể cả giữa 2 LẦN nhập file khác nhau) — 2 dòng khác phạm vi (dù
+chỉ khác ĐÚNG 1 trong 6 cột đó) đều được GIỮ LẠI cả 2, không gộp/không
+loại bỏ.
 
 Khi 1 dòng Pricing (sheet "Chi tiết theo siêu thị") cần tra "Tên hàng"/
 "HOT" từ Targets (mục 2 ở trên), báo cáo tự chọn ĐÚNG dòng Target có

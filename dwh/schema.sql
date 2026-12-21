@@ -1128,7 +1128,7 @@ GO
 -- rp-server/lib/forecastPostRunner.js (findTargetForStore() tra ĐÚNG
 -- dòng Target khớp phạm vi cho từng dòng Pricing, thay vì Map 1-mã-
 -- hàng-1-giá-trị cũ).
--- LƯU Ý: 4 cột MaDiemLoaiTru/ApDungMart/MaDiemLoaiTruMart/
+-- LƯU Ý: 5 cột MaDiemLoaiTru/ApDungMart/MaDiemLoaiTruMart/
 -- ApDungMinimart/MaDiemLoaiTruMinimart đều NULLABLE — SQL Server coi
 -- NHIỀU dòng CÙNG NULL ở 1 cột UNIQUE là KHÁC NHAU (không vi phạm), nên
 -- constraint này chỉ là lớp bảo vệ BEST-EFFORT (bắt được hầu hết

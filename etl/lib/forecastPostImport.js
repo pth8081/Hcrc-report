@@ -132,6 +132,7 @@ const TARGET_GUIDE_LINES = [
   '"Giá bán"/"Giá KM"/"Scheme KM"/"Mã hàng tặng kèm" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — RIÊNG của sheet này (cấp CẢ chiến dịch, không theo từng siêu thị), KHÔNG liên quan tới sheet "Chi tiet sieu thi" (giá/scheme CÓ THỂ khác nhau theo từng siêu thị — nhập ở sheet đó).',
   '"HOT" — gõ BẤT KỲ nội dung gì (vd "x", "HOT", "Hot cao điểm") để đánh dấu mặt hàng HOT của chiến dịch — hệ thống LƯU NGUYÊN VĂN và hiện LẠI ĐÚNG như vậy trên báo cáo/khi xuất file (KHÔNG tự đổi thành "x"), để trống = không HOT.',
   '"Đơn vị sản phẩm" (tuỳ chọn) — vd "Lon"/"Thùng"/"Gói" — để phân biệt "1 đơn vị" là gì khi đối chiếu số lượng bán.',
+  'Thứ tự liệt kê trong danh sách Mã Điểm ("Mã điểm áp dụng"/"loại trừ"/"loại trừ Mart"/"loại trừ Minimart") KHÔNG quan trọng — hệ thống tự sắp xếp lại khi lưu, "004, 001" và "001, 004" được coi là CÙNG 1 phạm vi.',
   'MỖI LẦN nhập lại ĐÚNG 1 Mã hàng + ĐÚNG 1 phạm vi áp dụng (Mã điểm áp dụng/loại trừ + Áp dụng Mart/Minimart) y hệt dòng đã có, TOÀN BỘ cột của dòng đó (kể cả "HOT") bị GHI ĐÈ bằng đúng giá trị trong file — để trống 1 ô = xoá sạch giá trị cũ của ô đó, KHÔNG phải "giữ nguyên". Nhập lại CÙNG mã hàng nhưng ĐỔI phạm vi (vd đổi từ "All" sang chỉ "Áp dụng Mart") sẽ tạo THÊM 1 dòng mới, KHÔNG xoá dòng phạm vi cũ — tự xoá dòng cũ (nút "Xoá" ở danh sách Targets) nếu không còn dùng. Tải lại file XUẤT HIỆN TẠI (nút "Xuất Excel" trên trang) trước khi sửa, đừng dùng lại file mẫu CŨ đã thiếu cột, tránh vô tình xoá mất dữ liệu đã nhập trước đó.'
 ];
 
@@ -145,6 +146,28 @@ function normalizeScopeListForDedup(value) {
   if (!value) return '';
   if (value.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
   return value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean).sort().join(',');
+}
+
+// canonicalizeScopeListForStorage (SỬA LỖI THẬT qua review độc lập) —
+// ĐỔI THẬT giá trị sẽ LƯU xuống CSDL (khác normalizeScopeListForDedup()
+// ở trên, chỉ dùng để SO SÁNH) — PHẢI sắp xếp lại danh sách mã TRƯỚC khi
+// ghi, vì MERGE_TARGET_SQL (ON khớp theo nguyên văn cột, không qua
+// normalizeScopeListForDedup()) VÀ UNIQUE constraint mới ở dwh/schema.sql
+// đều so sánh chuỗi THÔ — nếu KHÔNG canonical hoá trước khi lưu, 2 lần
+// nhập CÙNG 1 tập mã nhưng gõ KHÁC THỨ TỰ (vd "004, 001" rồi sau đó "001,
+// 004") sẽ bị MERGE coi là 2 PHẠM VI KHÁC NHAU — tạo THÊM 1 dòng CSDL
+// trùng phạm vi thật (KHÔNG bị dedup bắt, vì dedup chỉ xét trong CHÍNH
+// file đang nhập, không so với dữ liệu ĐÃ CÓ trong CSDL) thay vì UPDATE
+// đúng dòng cũ. KHÔNG đổi giá trị "All"/"ALL" (giữ nguyên chữ hoa/thường
+// admin gõ, mirror hành vi cũ — các nơi so sánh đều tự .toUpperCase()).
+// CHỈ sắp xếp (không viết hoa — Mã Điểm vốn chỉ gồm số, viết hoa vô
+// nghĩa VÀ có thể đổi hiển thị ngoài ý muốn nếu sau này dùng mã chữ).
+function canonicalizeScopeListForStorage(value) {
+  if (!value) return value;
+  if (value.toUpperCase() === ALL_STORES_SENTINEL) return value;
+  const codes = value.split(',').map(s => s.trim()).filter(Boolean);
+  if (codes.length <= 1) return value;
+  return [...new Set(codes)].sort((a, b) => a.localeCompare(b)).join(', ');
 }
 
 // parseTargetSheet — nhận SHEET (đã lấy đúng tên "Ma hang" từ workbook, xem
@@ -647,5 +670,5 @@ module.exports = {
   parseForecastPostFile,
   upsertForecastPostBoth,
   buildForecastPostTemplate, buildForecastPostExport,
-  normalizeMaDiem, normalizeScopeListForDedup
+  normalizeMaDiem, normalizeScopeListForDedup, canonicalizeScopeListForStorage
 };

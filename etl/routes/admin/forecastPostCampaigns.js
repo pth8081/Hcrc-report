@@ -18,7 +18,7 @@ const {
   upsertForecastPostBoth,
   buildForecastPostTemplate, buildForecastPostExport,
   ALL_STORES_SENTINEL, TARGET_SHEET_NAME, PRICING_SHEET_NAME,
-  normalizeScopeListForDedup
+  normalizeScopeListForDedup, canonicalizeScopeListForStorage
 } = require('../../lib/forecastPostImport');
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
@@ -378,6 +378,25 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       targets.rows, diemLookup, TARGET_SHEET_NAME, 'Mã điểm', 'Mã điểm áp dụng',
       (r) => r.maDiemApDung.toUpperCase() === ALL_STORES_SENTINEL, autoMappedTargets
     );
+
+    // canonicalizeScopeListForStorage() (SỬA LỖI THẬT qua review độc lập)
+    // — PHẢI sắp xếp lại danh sách mã TRƯỚC KHI GHI xuống CSDL, không chỉ
+    // trước khi SO SÁNH — MERGE_TARGET_SQL (ON khớp nguyên văn cột) và
+    // UNIQUE constraint mới đều so sánh chuỗi THÔ đã lưu, nên nếu không
+    // canonical hoá tại ĐÂY, nhập lại CÙNG 1 campaign ở LẦN SAU với CÙNG
+    // tập mã nhưng gõ KHÁC THỨ TỰ (vd "004, 001" rồi sau đó "001, 004")
+    // sẽ bị MERGE coi là phạm vi KHÁC (vì khớp theo giá trị ĐÃ LƯU của
+    // lần trước, không qua dedup trong file) — tạo thêm 1 dòng CSDL trùng
+    // phạm vi thật thay vì UPDATE đúng dòng cũ. Làm NGAY SAU khi đã
+    // resolve xong CẢ "Mã điểm áp dụng/loại trừ" LẪN "Mã điểm loại trừ
+    // Mart/Minimart" (đủ cho CẢ vòng dedup trong-file dưới đây LẪN giá
+    // trị thật sẽ ghi xuống CSDL).
+    for (const r of targets.rows) {
+      r.maDiemApDung = canonicalizeScopeListForStorage(r.maDiemApDung);
+      r.maDiemLoaiTru = canonicalizeScopeListForStorage(r.maDiemLoaiTru);
+      r.maDiemLoaiTruMart = canonicalizeScopeListForStorage(r.maDiemLoaiTruMart);
+      r.maDiemLoaiTruMinimart = canonicalizeScopeListForStorage(r.maDiemLoaiTruMinimart);
+    }
 
     // Dedup SAU KHI resolve (bản mới 21/12/2026, theo yêu cầu người dùng
     // "mã trùng nhau nhưng áp dụng Mart/Minimart khác nhau phải giữ
