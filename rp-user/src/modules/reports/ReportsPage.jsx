@@ -34,6 +34,7 @@ import SearchableSelect from '../../components/SearchableSelect';
 import { filterColumns, filterGroups } from '../../lib/reportGroupColors';
 import { resolveQuickDatePreset } from '../../lib/dateRange';
 import { useElapsedSeconds, formatElapsedSuffix } from '../../lib/useElapsedSeconds';
+import { buildReportGroupTree } from '../../lib/reportGroupTree';
 
 // Bản 10.87/10.90 — 2 báo cáo CÓ nút "Xuất Excel theo tháng (1 sheet/ngày)"
 // riêng (xem routes/reports.js:POST /:reportId/export-month) — HCRC +
@@ -196,32 +197,7 @@ export default function ReportsPage() {
   // xem routes/reports.js nên không cần sắp lại thứ tự báo cáo trong mỗi
   // nhánh). Nhóm/nhóm con nào không còn báo cáo nào (hết quyền) tự biến mất
   // khỏi cây — không cần danh sách "4 nhóm cố định" riêng nữa.
-  const tree = useMemo(() => {
-    const groupMap = new Map();
-    for (const r of allReports) {
-      let g = groupMap.get(r.MenuCode);
-      if (!g) {
-        g = { code: r.MenuCode, label: r.MenuLabel, sortOrder: r.MenuSortOrder, subGroupMap: new Map(), loose: [] };
-        groupMap.set(r.MenuCode, g);
-      }
-      if (r.SubGroupId) {
-        let sg = g.subGroupMap.get(r.SubGroupId);
-        if (!sg) {
-          sg = { id: r.SubGroupId, label: r.SubGroupLabel, sortOrder: r.SubGroupSortOrder, reports: [] };
-          g.subGroupMap.set(r.SubGroupId, sg);
-        }
-        sg.reports.push(r);
-      } else {
-        g.loose.push(r);
-      }
-    }
-    return [...groupMap.values()]
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map(g => ({
-        ...g,
-        subGroups: [...g.subGroupMap.values()].sort((a, b) => a.sortOrder - b.sortOrder)
-      }));
-  }, [allReports]);
+  const tree = useMemo(() => buildReportGroupTree(allReports), [allReports]);
 
   // activeGroupCode/activeSubgroupKey — ĐÚNG 1 nhóm lớn (tab) + ĐÚNG 1 nhóm
   // con (chip, hoặc 'loose' = "Báo cáo chung") đang mở tại 1 thời điểm

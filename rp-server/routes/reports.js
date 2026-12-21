@@ -27,6 +27,7 @@ const { requireAuth } = require('../lib/auth');
 const { loadDefinition, runDefinition, runDefinitionForExport, resolveFactsPool } = require('../lib/reportRunner');
 const { PERSISTED_DIMENSION_COLUMNS } = require('../lib/reportEngine');
 const { resolveTitleWithDate, resolveExportFileBaseName } = require('../lib/reportTitleDate');
+const { readReportDocMarkdown } = require('../lib/reportBusinessDocs');
 const { exportExcel, exportExcelWithChartSheet, exportMultiSheetExcel } = require('../lib/exportExcel');
 const { buildChartImages, buildHoaDonChartImages } = require('../lib/khachHangTuanRunner');
 const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
@@ -294,6 +295,31 @@ router.get('/:reportId', async (req, res, next) => {
       visualization: definition.visualization || null,
       visualizationBySheet: definition.visualizationBySheet || null
     });
+  } catch (err) { next(err); }
+});
+
+// GET /:reportId/business-doc — phục vụ trang "Hướng dẫn nghiệp vụ"
+// (rp-user, 21/12/2026, theo yêu cầu người dùng) — trả NGUYÊN VĂN nội dung
+// Markdown file `bc-*.md` của ĐÚNG báo cáo này (tra qua mục 17 "Danh mục
+// báo cáo" ở hướng_dẫn_báo_cáo.md, xem lib/reportBusinessDocs.js — KHÔNG
+// chép lại nội dung, đọc trực tiếp từ đĩa mỗi lần, cache 60s). Dùng ĐÚNG
+// `requireReportAccess()` y hệt GET /:reportId ở trên — chỉ người ĐƯỢC CẤP
+// QUYỀN xem báo cáo đó mới xem được tài liệu nghiệp vụ tương ứng.
+router.get('/:reportId/business-doc', async (req, res, next) => {
+  try {
+    if (!(await requireReportAccess(req, res, req.params.reportId))) return;
+    // Mirror ĐÚNG kiểm tra isActive của GET /:reportId ở trên — báo cáo đã
+    // TẮT (IsActive=0) 404 giống hệt, dù vai trò đó lỡ còn sót
+    // RoleReportAccess/UserReportAccess (không bị requireReportAccess() tự
+    // dọn — xem chú thích hàm đó) KHÔNG được xem tài liệu của 1 báo cáo
+    // không còn hiển thị/chạy được nữa.
+    const definition = await loadDefinition(req.params.reportId);
+    if (!definition || !definition.isActive) return res.status(404).json({ error: 'Không tìm thấy báo cáo' });
+    const doc = await readReportDocMarkdown(req.params.reportId);
+    if (!doc) {
+      return res.status(404).json({ error: 'Báo cáo này chưa có tài liệu nghiệp vụ — cần bổ sung vào mục "17. Danh mục báo cáo" ở hướng_dẫn_báo_cáo.md.' });
+    }
+    res.json({ file: doc.file, markdown: doc.markdown });
   } catch (err) { next(err); }
 });
 

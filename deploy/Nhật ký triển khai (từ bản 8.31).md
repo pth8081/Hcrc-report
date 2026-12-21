@@ -14,6 +14,36 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.43 — Thêm trang "Hướng dẫn nghiệp vụ" (rp-user)
+
+**CÓ đổi schema CSDL RP** (thêm 1 dòng `app.MenuItems`) — PHẢI chạy
+schema TRƯỚC `git pull`/restart (sai thứ tự gây lỗi y hệt sự cố bản
+12.25 đã ghi ở CLAUDE.md).
+
+Các bước ĐÚNG THỨ TỰ:
+1. Chạy `rp-db/schema.sql` trên CSDL RP (chỉ thêm 1 dòng MenuItems mới,
+   không đổi bảng nào đã có — an toàn, idempotent, chạy lại không lỗi).
+2. `git pull`.
+3. `pm2 restart hcrc-rp-server`.
+4. Build lại `rp-user`: `cd rp-user && npm install && npm run build`
+   (BẮT BUỘC `npm install` — bản này thêm 2 gói mới `marked`/`dompurify`
+   vào `package.json`, thiếu bước này build sẽ lỗi "Cannot find module").
+5. Vào "Hệ thống → Phân quyền" (etl-admin hoặc rp-user tuỳ vai trò quản
+   trị), gán quyền menu `huong-dan-nghiep-vu` cho các vai trò cần xem
+   (menu mới CHƯA tự động cấp cho vai trò nào, kể cả vai trò đang xem
+   được "Hướng dẫn" cũ).
+
+Kiểm tra sau deploy:
+- Đăng nhập bằng 1 tài khoản ĐÃ được gán quyền menu mới — thấy mục
+  "Hướng dẫn nghiệp vụ" (📘) trong sidebar.
+- Vào trang đó — thấy đúng cây Nhóm lớn → Nhóm con → Báo cáo (ĐÚNG những
+  báo cáo tài khoản đó đang xem được ở trang "Báo cáo").
+- Bấm vào 1 báo cáo bất kỳ (vd "Báo cáo ASM") — hiện đúng nội dung file
+  `bc-asm.md` (công thức, mô tả cột...), không phải trang trắng/lỗi.
+- Bấm vào 1 báo cáo (nếu có) CHƯA kịp thêm vào mục 17 hướng_dẫn_báo_cáo.md
+  — hiện đúng thông báo "Báo cáo này chưa có tài liệu nghiệp vụ...", không
+  phải lỗi trắng trang.
+
 ## 14.42 — BRG Weekly Post: tự tính Mã sản phẩm + Doanh thu kế hoạch, tự cuộn khi mở chi tiết chiến dịch
 
 **KHÔNG đổi schema CSDL** — chỉ sửa code, không có file `.sql` nào cần

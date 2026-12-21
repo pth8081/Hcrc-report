@@ -57,6 +57,35 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.43 — Thêm trang "Hướng dẫn nghiệp vụ" (rp-user) — tự đọc bc-*.md theo mục 17 hướng_dẫn_báo_cáo.md
+
+**Theo yêu cầu người dùng (21/12/2026)** — nguyên văn: *"tất cả những cái
+báo cáo được tổng hợp trong tài liệu báo cáo hệ thống... thì sẽ đẩy lên
+cái phần hướng dẫn nghiệp vụ, chia từng cái loại báo cáo và có giải
+thích chi tiết... mô tả báo cáo làm cái gì, công thức tính như nào...
+các cái cột như nào."*
+
+Trang MỚI "Hướng dẫn nghiệp vụ" (menu `huong-dan-nghiep-vu`, KHÁC "Hướng
+dẫn" cũ — trang đó dạy admin cách TẠO báo cáo, trang này dành cho NGƯỜI
+XEM báo cáo):
+1. Liệt kê đúng cây Nhóm lớn → Nhóm con → Báo cáo (y hệt trang "Báo
+   cáo", chỉ hiện báo cáo người dùng ĐANG được cấp quyền xem).
+2. Bấm vào 1 báo cáo → hiện NGUYÊN VĂN file `bc-*.md` của báo cáo đó
+   (công thức, điều kiện, mô tả cột...) — đọc TRỰC TIẾP từ đĩa, KHÔNG
+   chép lại nội dung ở đâu khác (route mới `GET /api/reports/:reportId/
+   business-doc`, tra file qua ĐÚNG bảng ở **mục 17 "Danh mục báo cáo"**
+   của `hướng_dẫn_báo_cáo.md` — bảng này đã BẮT BUỘC cập nhật mỗi khi tạo
+   báo cáo mới từ trước).
+
+**Thêm quy tắc mới vào CLAUDE.md**: từ nay, cập nhật ĐÚNG mục 17 (đã bắt
+buộc) + viết đủ công thức/mô tả cột trong file `bc-*.md` tương ứng (cũng
+đã bắt buộc) là ĐỦ cho CẢ "Hỏi đáp AI" lẫn "Hướng dẫn nghiệp vụ" — không
+cần sửa thêm bất kỳ mapping nào khác.
+
+**CÓ đổi schema CSDL (RP)** — thêm 1 dòng `app.MenuItems` (menu mới) —
+xem bước chạy `rp-db/schema.sql` ở phần triển khai bên dưới (PHẢI chạy
+TRƯỚC `git pull`/restart).
+
 ## 14.42 — BRG Weekly Post: tự tính Mã sản phẩm + Doanh thu kế hoạch, tự cuộn khi mở chi tiết chiến dịch
 
 **Theo yêu cầu người dùng (21/12/2026)** — xác nhận cả 3 yêu cầu demo đã

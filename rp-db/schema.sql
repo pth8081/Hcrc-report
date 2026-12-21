@@ -1373,6 +1373,16 @@ IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'huong-dan')
 -- thêm bảng phân quyền domain riêng, dùng lại của "Báo cáo tự do".
 IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'ai-report')
     INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('ai-report', NULL, N'Hỏi đáp AI', '/ai-report', 9);
+-- "Hướng dẫn nghiệp vụ" (bản 21/12/2026, theo yêu cầu người dùng) — khác
+-- hẳn "Hướng dẫn" (kiến trúc/cách TẠO báo cáo, dành cho admin) — trang này
+-- liệt kê MỌI báo cáo người dùng ĐƯỢC CẤP QUYỀN xem, bấm vào 1 báo cáo
+-- hiện NGUYÊN VĂN file `bc-*.md` của báo cáo đó (nghiệp vụ/công thức/cột —
+-- dành cho NGƯỜI XEM báo cáo, không cần biết kiến trúc kỹ thuật) — xem
+-- rp-server/routes/reports.js:GET /:reportId/business-doc,
+-- rp-server/lib/reportBusinessDocs.js. Gán quyền XEM y hệt mọi menu
+-- top-level khác (app.RoleMenuAccess).
+IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'huong-dan-nghiep-vu')
+    INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('huong-dan-nghiep-vu', NULL, N'Hướng dẫn nghiệp vụ', '/huong-dan-nghiep-vu', 10);
 GO
 -- Đổi tên hiển thị (bản 12.60, theo yêu cầu người dùng) — UPDATE riêng cho
 -- các bản cài đặt ĐÃ CÓ sẵn dòng này từ bản 12.58 (INSERT ở trên chỉ chạy

@@ -627,6 +627,50 @@ hàng, không biết 1 cột đang cố ý để trống vì chờ điều kiệ
 và tránh rò rỉ dữ liệu khách hàng cá nhân ra dịch vụ AI bên ngoài một cách
 âm thầm qua 1 domain KHÁC MỤC ĐÍCH đã được cấp quyền từ trước.
 
+## Mọi báo cáo PHẢI hiện đúng trong "Hướng dẫn nghiệp vụ" trên rp-user — CHỈ cần đúng mục 17 `hướng_dẫn_báo_cáo.md`, KHÔNG sửa thêm nơi nào khác
+
+**Theo yêu cầu người dùng (21/12/2026)** — nguyên văn: *"tất cả những cái
+báo cáo được tổng hợp trong tài liệu báo cáo hệ thống này thì sẽ đẩy lên
+cái phần hướng dẫn nghiệp vụ, chia từng cái loại báo cáo và có giải thích
+chi tiết... quy tắc sau này tất cả những báo cáo mà có... công thức tính
+như nào, rồi thông tin những cái cột mô tả như nào thì đều phải cập nhật
+vào cái báo cáo tổng hợp này, và đồng thời cập nhật vào trên phần hướng
+dẫn nghiệp vụ trên trang báo cáo."*
+
+Trang "Hướng dẫn nghiệp vụ" (rp-user, menu `huong-dan-nghiep-vu`, KHÁC
+hẳn "Hướng dẫn" cũ — trang đó dạy ADMIN cách TẠO báo cáo/kiến trúc kỹ
+thuật, trang mới này dành cho NGƯỜI XEM báo cáo, giải thích NGHIỆP VỤ)
+liệt kê theo cây Nhóm lớn → Nhóm con → Báo cáo (ĐÚNG những báo cáo người
+dùng ĐANG được cấp quyền xem, cùng dữ liệu/cách dựng cây với trang "Báo
+cáo" — xem `rp-user/src/lib/reportGroupTree.js`) — bấm vào 1 báo cáo hiện
+NGUYÊN VĂN nội dung file `bc-*.md` tương ứng, đọc TRỰC TIẾP từ đĩa qua
+route `GET /api/reports/:reportId/business-doc`
+(`rp-server/lib/reportBusinessDocs.js`), tra file cần đọc qua ĐÚNG bảng
+"Danh mục báo cáo" ở **mục 17 của `hướng_dẫn_báo_cáo.md`** — KHÔNG chép
+lại nội dung bc-*.md vào bất kỳ đâu khác, 1 NGUỒN SỰ THẬT DUY NHẤT (cùng
+triết lý `DOMAIN_DOCS` của "Hỏi đáp AI" ở mục ngay trên, nhưng tra theo
+ĐÚNG 1 ReportId thay vì theo domain).
+
+**Vì vậy**: quy tắc "mọi báo cáo mới PHẢI có file `bc-*.md` riêng + thêm 1
+dòng vào mục 17 `hướng_dẫn_báo_cáo.md`" (đã bắt buộc từ đầu file này, với
+ĐẦY ĐỦ công thức/điều kiện/mô tả cột theo đúng mức chi tiết đã siết) nay
+có thêm 1 LÝ DO NỮA để KHÔNG được bỏ sót, và là NƠI DUY NHẤT cần cập
+nhật — thiếu dòng ở mục 17, hoặc file `bc-*.md` thiếu công thức/mô tả
+cột, khiến báo cáo đó KHÔNG CHỈ thiếu tài liệu triển khai (tác dụng gốc
+của quy định), mà còn khiến "Hướng dẫn nghiệp vụ" báo lỗi "Chưa có tài
+liệu nghiệp vụ cho báo cáo này" (nếu thiếu dòng ở mục 17) hoặc hiện tài
+liệu THIẾU chi tiết NGAY TRÊN GIAO DIỆN người dùng cuối — rủi ro bị NGƯỜI
+XEM BÁO CÁO phát hiện ngay, không còn chỉ là rủi ro lúc dựng lại server
+mới. **KHÔNG cần sửa thêm bất kỳ nơi nào khác** (không có mapping JS thứ
+2 nào cần cập nhật cho tính năng này) — mục 17 đúng là file `bc-*.md`
+đúng, "Hướng dẫn nghiệp vụ" tự đọc đúng ngay.
+
+**Lý do**: tránh lặp lại đúng khoảng trống từng có với "Hỏi đáp AI"
+(DOMAIN_DOCS) — 1 nơi cập nhật (mục 17 + file `bc-*.md` của nó), NHIỀU
+nơi tự động hưởng lợi ("Hỏi đáp AI" + "Hướng dẫn nghiệp vụ" + tài liệu
+triển khai gốc), không phải nhớ sửa N chỗ riêng biệt mỗi khi có báo cáo
+mới hoặc đổi công thức báo cáo cũ.
+
 ## Mọi báo cáo PHẢI có TIÊU ĐỀ hiện ngay trong sheet + ĐÚNG khoảng thời gian dữ liệu — không chỉ nằm ở tên menu/tên file
 
 **Theo yêu cầu người dùng (12/12/2026, lúc giao việc báo cáo "Forecast
