@@ -345,6 +345,40 @@ báo cáo MKT gửi — file đó là ĐẦU RA):
   hiện, Tồn kho, Giá trị tồn) của sheet "By items" gốc vào đây — các cột
   đó báo cáo TỰ TÍNH, không phải thứ admin cung cấp.
 
+  **"Tên sản phẩm" KHÔNG BẮT BUỘC + "Mã NCC"/"Tên NCC" TỰ ĐỘNG (bản mới,
+  21/12/2026, theo yêu cầu người dùng — "Weekly Post chỉ cần điền mã
+  hàng, báo cáo tự lấy tên hàng/NCC từ hệ thống")**: CỘT DUY NHẤT BẮT
+  BUỘC về định danh mã hàng là "Mã 10 số" — mọi thông tin hiển thị khác
+  tự tra như sau:
+  - **Tên hàng** — ƯU TIÊN tên THẬT từ dimension `TenHang` của domain
+    `doanhthu_sku_nganhhang`, tra qua hàm RIÊNG
+    `lib/brgWeeklyPostCore.js:fetchSkuDisplayNames()` — quét lookback
+    **730 ngày tính tới hôm nay** (hằng số `SKU_NAME_LOOKBACK_DAYS`, lấy
+    ĐÚNG giá trị `SUPPLIER_LOOKBACK_DAYS` của `lib/supplierLookup.js` cho
+    nhất quán), **ĐỘC LẬP HOÀN TOÀN với khoảng [periodFrom, periodTo] của
+    chiến dịch đang xem** (CỐ Ý KHÔNG dùng khoảng hẹp đó — SỬA LỖI THẬT
+    phát hiện qua review độc lập: bản đầu định tra tên NGAY TRONG
+    `fetchActualSales()`, bị trói vào đúng kỳ CTKM hiện tại, khiến mã
+    hàng QUEN THUỘC nhưng CHƯA kịp bán lại trong vài ngày đầu 1 CTKM mới
+    hiện sai "Không có tên hàng trên hệ thống"); CHỈ fallback về giá trị
+    admin tự gõ ở cột "Tên sản phẩm" khi mã hàng đó CHƯA TỪNG bán trong
+    730 ngày qua (SKU thật sự mới/campaign tương lai); CẢ 2 đều trống →
+    hiện "Không có tên hàng trên hệ thống". Nói cách khác: cột "Tên sản
+    phẩm" trong file upload chỉ còn Ý NGHĨA DỰ PHÒNG cho mã hàng MỚI,
+    không bắt buộc điền cho mã đã có doanh số thật.
+  - **Mã NCC/Tên NCC** — tra qua `lib/supplierLookup.js:fetchSupplierInfoByMaHang()`
+    (DÙNG CHUNG với Forecast Post/"Cảnh báo hàng tồn", xem file đó để
+    biết đầy đủ nguồn `nhaphang_sku_nganhhang`/giới hạn 730 ngày/loại trừ
+    giao dịch 317) — KHÔNG có cột tương ứng trong file upload, admin
+    KHÔNG cần (và không thể) điền tay 2 cột này.
+  - Áp dụng cho CẢ 3 sheet có liệt kê theo mã hàng (xem mục 1): "Theo mã
+    hàng"/"By items" (mục 1.2) và "Xếp hạng sản phẩm" (mục 1.4) — thêm 2
+    cột "Mã NCC"/"Tên NCC" ngay sau "Tên sản phẩm"; "Chi tiết"/"Từng
+    ST.CH-Từng sản phẩm" (mục 1.5) — thêm ngay sau "Mã sản phẩm" (thứ tự
+    cột của sheet này vốn đã là Tên sản phẩm → Mã sản phẩm, khác 2 sheet
+    kia). Sheet "Theo siêu thị"/"Tổng hợp (Recap)" (tổng hợp theo siêu
+    thị/ngành hàng, không có định danh mã hàng) KHÔNG áp dụng.
+
   ⚠️ **LƯU Ý NHẬP LIỆU — cột "Mã sản phẩm" KHÔNG dùng công thức Excel**
   (bản 11.38, SỬA LỖI THẬT — người dùng từng upload file dùng
   `=RIGHT(A2,6)` để tự tính từ "Mã 10 số", khiến cột "Mã hiển thị" trên

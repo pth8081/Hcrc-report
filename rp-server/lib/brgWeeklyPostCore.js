@@ -34,6 +34,12 @@ const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup } = require('./diemStkMapping');
 const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
+// fetchSupplierInfoByMaHang (bản mới, 21/12/2026) — tra Mã NCC/Tên NCC
+// THẬT theo mã hàng, DÙNG CHUNG với Forecast Post/stockAlertRunner
+// (xem lib/supplierLookup.js) — KHÔNG viết lại logic/VIEW mới, theo
+// yêu cầu người dùng "Weekly Post cũng tự lấy Mã NCC/Tên NCC từ hệ
+// thống, không bắt admin điền trong file".
+const { fetchSupplierInfoByMaHang, SUPPLIER_LOOKBACK_DAYS } = require('./supplierLookup');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const STOCK_DOMAIN = 'tonkho_chitiet_sku';
@@ -390,6 +396,12 @@ function chunk(arr, size) {
   return out;
 }
 
+function addDaysISO(iso, days) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 // Bán hàng THỰC TẾ trong [from, to] — trả về chi tiết theo (MaHang, STK_ID)
 // (cho "By Store"/drill-down). KHÔNG còn trả tổng chain-wide riêng (bản
 // 14.26, xoá `byMaHangTotal` — xem storeMatchesApplyScope()/sumScopedSales()
@@ -493,6 +505,114 @@ async function fetchActualSales(dwhPool, skuMaster, from, to) {
     storeAcc.qty += qty; storeAcc.revenue += revenue;
   }
   return { byMaHangStore };
+}
+
+// fetchSkuDisplayNames() (bản mới, 21/12/2026) — Tên hàng THẬT, tra RIÊNG
+// khỏi fetchActualSales() ở trên vì 2 hàm cần PHẠM VI NGÀY KHÁC NHAU:
+// fetchActualSales() CỐ Ý chỉ quét ĐÚNG [periodFrom, periodTo] của
+// CHIẾN DỊCH (đúng ý nghĩa "doanh số thực tế TRONG kỳ CTKM này"), khoảng
+// đó CÓ THỂ RẤT NGẮN ở vài ngày đầu 1 chiến dịch mới (xem
+// buildCampaignHeader() — periodTo = MIN(hôm nay, EndDate)) — 1 mã hàng
+// ĐÃ BÁN RẤT NHIỀU trước đó nhưng CHƯA bán lại trong vài ngày đầu CTKM
+// mới sẽ KHÔNG có dòng nào trong khoảng hẹp đó, dù hệ thống THẬT SỰ biết
+// tên mã hàng này (SỬA LỖI THẬT phát hiện qua review độc lập — bản đầu
+// lấy namesByMaHang NGAY TỪ fetchActualSales(), bị trói vào đúng khoảng
+// ngày hẹp này, khiến NHIỀU mã hàng QUEN THUỘC hiện "Không có tên hàng
+// trên hệ thống" sai, chỉ vì chưa kịp bán LẠI trong vài ngày đầu CTKM).
+// Quét riêng với SKU_NAME_LOOKBACK_DAYS (mirror ĐÚNG
+// SUPPLIER_LOOKBACK_DAYS ở lib/supplierLookup.js — cùng lớp bài toán
+// "tra thuộc tính gần-như-cố-định của mã hàng", cùng độ dài lookback cho
+// nhất quán) — KHÔNG ảnh hưởng số liệu Doanh thu/Số lượng thực tế (vẫn
+// tính ĐÚNG qua fetchActualSales() với periodFrom/periodTo thật).
+const SKU_NAME_LOOKBACK_DAYS = SUPPLIER_LOOKBACK_DAYS;
+async function fetchSkuDisplayNames(dwhPool, skuMaster) {
+  const namesByMaHang = new Map(); // maHang (canonical) -> tenHang
+  if (!skuMaster.length) return namesByMaHang;
+
+  // .trim() ở ĐÂY (không chỉ ở phía đọc kết quả) — candidateToMaHang
+  // VỪA LÀM khoá tra cứu VỪA LÀM giá trị tham số SQL `IN (...)`, lỡ dính
+  // khoảng trắng đệm (upload tay) sẽ khiến CẢ CÂU TRUY VẤN lọc sai LẪN
+  // phía đối chiếu sau đó đều câm lặng không khớp — cùng lớp lỗi đã ghi ở
+  // resolveSupplier() ngay dưới hàm này.
+  // `if (!candidateToMaHang.has(key))` (KHÔNG ghi đè) — phòng hờ trường
+  // hợp HIẾM 1 mã hàng có `skuCode` TRÙNG NGUYÊN VĂN `maHang` CỦA 1 mã
+  // hàng KHÁC trong CÙNG chiến dịch (2 không gian mã khác nhau, lý
+  // thuyết có thể trùng) — set-không-điều-kiện sẽ ÂM THẦM gán nhầm tên
+  // của mã A sang cho mã B (ai ĐẾN SAU trong vòng lặp thắng).
+  const candidateToMaHang = new Map();
+  for (const sku of skuMaster) {
+    const maHang = String(sku.maHang || '').trim();
+    if (!maHang) continue;
+    if (!candidateToMaHang.has(maHang)) candidateToMaHang.set(maHang, maHang);
+    const skuCode = String(sku.skuCode || '').trim();
+    if (skuCode && !candidateToMaHang.has(skuCode)) candidateToMaHang.set(skuCode, maHang);
+  }
+  const candidates = [...candidateToMaHang.keys()];
+  if (!candidates.length) return namesByMaHang;
+  const sinceDate = addDaysISO(new Date().toISOString().slice(0, 10), -SKU_NAME_LOOKBACK_DAYS);
+
+  // latestEventDateByMaHang — EventDate (ISO) của tên ĐANG LƯU trong
+  // namesByMaHang cho mỗi maHang — BẮT BUỘC để chọn đúng tên MỚI NHẤT
+  // khi 1 mã hàng khớp CẢ 2 cột (MaHang VÀ MaHangHienThi) ở 2 lượt quét
+  // riêng (SỬA theo review độc lập — bản đầu xử lý TRỌN cột MaHang rồi
+  // mới quét MaHangHienThi, cột xử lý SAU không bao giờ ghi đè được dù
+  // có ngày MỚI HƠN, vì chỉ check `namesByMaHang.has()`).
+  const latestEventDateByMaHang = new Map();
+
+  // ROW_NUMBER() OVER (PARTITION BY <cột> ORDER BY EventDate DESC)
+  // WHERE rn=1 — CHỈ trả ĐÚNG 1 dòng/mã (dòng MỚI NHẤT), KHÔNG kéo về
+  // toàn bộ lịch sử bán hàng 730 ngày của hàng trăm siêu thị chỉ để đọc 1
+  // cột `TenHang` (SỬA LỖI THẬT phát hiện qua review độc lập — bản đầu
+  // SELECT thẳng + ORDER BY, không giới hạn, có thể trả hàng trăm nghìn
+  // dòng, đúng lớp lỗi hiệu năng đã gặp 2 lần trước ở chính domain này,
+  // xem chú thích bản 11.38/11.50 ở fetchActualSales() phía trên). CÙNG
+  // Ý TƯỞNG (không phải mirror y hệt) `lib/forecastPostCore.js:
+  // fetchStockMap()` — hàm đó PARTITION BY EntityCode (khoá tổ hợp
+  // siêu thị+mã hàng, giữ tồn kho RIÊNG từng siêu thị), ở ĐÂY PARTITION
+  // BY ĐÚNG 1 cột mã hàng (gộp mọi siêu thị) vì chỉ cần 1 TÊN chung,
+  // không cần tách theo siêu thị.
+  async function queryNamesByColumn(batch, column) {
+    const request = dwhPool.request();
+    request.input('domain', sql.VarChar(50), SALES_DOMAIN);
+    request.input('since', sql.Date, sinceDate);
+    const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
+    return request.query(`
+      SELECT Code, Dimensions, EventDate FROM (
+        SELECT ${column} AS Code, Dimensions, EventDate,
+          ROW_NUMBER() OVER (PARTITION BY ${column} ORDER BY EventDate DESC) AS rn
+        FROM dwh.ReportFacts
+        WHERE Domain = @domain AND EventDate >= @since AND ${column} IN (${placeholders.join(',')})
+      ) t WHERE rn = 1
+    `);
+  }
+
+  for (const batch of chunk(candidates, SKU_BATCH_SIZE)) {
+    // 2 cột (MaHang/MaHangHienThi) CHẠY SONG SONG (Promise.all) — 2 câu
+    // lệnh ĐỘC LẬP, mỗi câu tự có `request`/tham số riêng, an toàn chạy
+    // đồng thời trên CÙNG pool (giảm 1 nửa số vòng tuần tự so với bản
+    // đầu, tránh cộng dồn thêm độ trễ cho chiến dịch nhiều nghìn SKU —
+    // xem lớp lỗi hiệu năng đã ghi ở chú thích ROW_NUMBER() phía trên).
+    const [resultMaHang, resultMaHangHienThi] = await Promise.all([
+      queryNamesByColumn(batch, 'MaHang'),
+      queryNamesByColumn(batch, 'MaHangHienThi')
+    ]);
+    for (const result of [resultMaHang, resultMaHangHienThi]) {
+      for (const row of result.recordset) {
+        const code = String(row.Code || '').trim();
+        const maHang = candidateToMaHang.get(code);
+        if (!maHang) continue;
+        const dims = JSON.parse(row.Dimensions || '{}');
+        if (!dims.TenHang) continue;
+        const eventDateISO = (row.EventDate instanceof Date ? row.EventDate.toISOString() : String(row.EventDate)).slice(0, 10);
+        const prevDateISO = latestEventDateByMaHang.get(maHang);
+        if (!prevDateISO || eventDateISO > prevDateISO) {
+          latestEventDateByMaHang.set(maHang, eventDateISO);
+          namesByMaHang.set(maHang, dims.TenHang);
+        }
+      }
+    }
+  }
+  return namesByMaHang;
 }
 
 // Tồn kho HIỆN TẠI (snapshot ngày đồng bộ GẦN NHẤT toàn domain) — join
@@ -718,13 +838,24 @@ async function loadCampaignData(campaignId, periodFromOverride, periodToOverride
   const elapsedDays = Math.max(1, Math.min(elapsedDaysRaw, totalCampaignDays));
   const projectionFactor = totalCampaignDays / elapsedDays;
 
-  const [sales, stock, storeWideTotals] = await Promise.all([
+  const [sales, stock, storeWideTotals, supplierByMaHang, skuDisplayNames] = await Promise.all([
     fetchActualSales(dwhPool, skuMaster, periodFrom, periodTo),
     fetchCurrentStock(dwhPool, skuMaster),
     // storeWideTotals (bản 11.42) — Doanh thu/Bill bán lẻ CẢ SIÊU THỊ
     // trong ĐÚNG khoảng [periodFrom, periodTo] (khớp đúng khoảng ngày
     // dùng cho SALES ở trên) — xem fetchStoreWideTotals().
-    fetchStoreWideTotals(dwhPool, diemMapping, periodFrom, periodTo)
+    fetchStoreWideTotals(dwhPool, diemMapping, periodFrom, periodTo),
+    // supplierByMaHang/skuDisplayNames (bản mới, 21/12/2026) — 2 TRUY VẤN
+    // MỚI thêm vào BRG Weekly Post (trước đây KHÔNG phụ thuộc domain
+    // `nhaphang_sku_nganhhang` chút nào) — PHẢI `.catch(() => new Map())`
+    // (SỬA theo review độc lập — thiếu catch sẽ khiến 1 lỗi tạm thời ở
+    // 2 truy vấn MỚI này (vd pool DWH quá tải) làm SẬP LUÔN CẢ 5 sheet
+    // vốn ĐANG CHẠY TỐT trước đây, dù Mã NCC/Tên hàng chỉ là THÔNG TIN
+    // HIỂN THỊ PHỤ, không phải số liệu cốt lõi của báo cáo — mirror ĐÚNG
+    // cách `lib/stockAlertRunner.js` đã làm cho CÙNG lời gọi
+    // fetchSupplierInfoByMaHang() này).
+    fetchSupplierInfoByMaHang(dwhPool, skuMaster.flatMap(s => [s.maHang, s.skuCode])).catch(() => new Map()),
+    fetchSkuDisplayNames(dwhPool, skuMaster).catch(() => new Map())
   ]);
 
   // buildBuIdLookup CHO sales/stock KHÔNG CẦN ở đây (2 domain đó không
@@ -745,6 +876,32 @@ async function loadCampaignData(campaignId, periodFromOverride, periodToOverride
   // khớp TUYỆT ĐỐI số liệu mẫu). Mã KHÔNG có GiaKmMart (chỉ áp dụng
   // MiniMart) rơi về GiaBanLe (chưa xác nhận bằng số liệu mẫu — mẫu KHÔNG
   // có dòng kiểu này để đối chiếu, nhưng là lựa chọn an toàn nhất).
+  // resolveSkuName/resolveSupplier (bản mới, 21/12/2026) — DÙNG CHUNG cho
+  // cả skuRows (dưới đây) LẪN buildDetailRows() (xem bên dưới trong file)
+  // — ƯU TIÊN tên/NCC THẬT từ hệ thống (`skuDisplayNames` — xem
+  // fetchSkuDisplayNames() ở trên, quét RIÊNG với lookback 730 ngày,
+  // KHÔNG bó hẹp vào đúng [periodFrom, periodTo] của chiến dịch / dwh.SUPPLIER
+  // qua lib/supplierLookup.js), CHỈ fallback về `sku.skuName` (tên admin
+  // tự gõ lúc upload — có thể để TRỐNG, xem
+  // etl/lib/promoCampaignImport.js:SKU_FIELDS) khi mã hàng CHƯA TỪNG bán
+  // trong 730 ngày qua (SKU thật sự mới/campaign tương lai) — mirror ĐÚNG
+  // tinh thần lib/forecastPostRunner.js (`names.tenHang || target.skuName
+  // || ...`), để mã hàng MỚI vẫn hiện được tên nếu admin có điền, KHÔNG
+  // BẮT BUỘC điền nếu mã đã có doanh số thật.
+  function resolveSkuName(sku) {
+    return skuDisplayNames.get(String(sku.maHang || '').trim()) || sku.skuName || 'Không có tên hàng trên hệ thống';
+  }
+  // .trim() ở ĐÚNG đây (không phải ở fetchSupplierInfoByMaHang(), vốn đã
+  // tự trim nội bộ) — phòng hờ `sku.maHang`/`sku.skuCode` (đọc thẳng từ
+  // dwh.PromoCampaignSkus, upload tay) lỡ dính khoảng trắng đệm, cùng
+  // lớp lỗi "đệm khoảng trắng khiến lookup câm lặng không khớp" đã ghi ở
+  // chú thích `fetchSupplierInfoByMaHang()` (lib/supplierLookup.js).
+  function resolveSupplier(sku) {
+    const maHang = String(sku.maHang || '').trim();
+    const skuCode = String(sku.skuCode || '').trim();
+    return supplierByMaHang.get(maHang) || supplierByMaHang.get(skuCode) || {};
+  }
+
   const skuRows = skuMaster.map(sku => {
     // sumScopedSales/sumScopedStock (bản 14.26, SỬA LỖI THẬT — xem chú
     // thích đầy đủ ở storeMatchesApplyScope()) — TRƯỚC ĐÂY dùng
@@ -757,8 +914,12 @@ async function loadCampaignData(campaignId, periodFromOverride, periodToOverride
     const valuationPrice = (sku.giaKmMart ?? sku.giaBanLe) || 0;
     const taxRate = sku.taxRate || 0;
     const giaTriTon = stockQty * valuationPrice / (1 + taxRate);
+    const supplier = resolveSupplier(sku);
     return {
       ...sku,
+      skuName: resolveSkuName(sku),
+      maNcc: supplier.maNcc || null,
+      tenNcc: supplier.tenNcc || null,
       soLuongThucTe: actual.qty,
       doanhThuThucTe: actual.revenue,
       soLuongDuKien: actual.qty * projectionFactor,
@@ -824,7 +985,13 @@ function computeTinhTrangTon(row, totalCampaignDays) {
 }
 
 function buildDetailRows(data) {
-  const { skuMaster, sales, stock, storeWeights, diemMapping, stkToMaDiem } = data;
+  const { skuMaster, sales, stock, storeWeights, diemMapping, stkToMaDiem, skuRows } = data;
+  // skuRowsByMaHang (bản mới, 21/12/2026) — TÁI DÙNG skuName/maNcc/tenNcc
+  // ĐÃ TRA ở loadCampaignData():skuRows (xem resolveSkuName()/
+  // resolveSupplier() phía trên trong file), KHÔNG tra lại lần 2 ở đây —
+  // buildDetailRows() luôn được gọi SAU loadCampaignData() nên `skuRows`
+  // chắc chắn đã có sẵn trong `data`.
+  const skuRowsByMaHang = new Map(skuRows.map(r => [r.maHang, r]));
   // 1 dòng/(maDiem, maHang), khởi tạo SẴN đủ mọi tổ hợp = 0 — rồi CỘNG
   // DỒN VÀO đúng dòng khi gặp dữ liệu, thay vì tính lại allocateSkuTargetToStores()
   // (vòng lặp bên trong, tốn O(siêu thị) mỗi lần) cho MỖI dòng — vòng lặp
@@ -835,8 +1002,11 @@ function buildDetailRows(data) {
     const key = `${maDiem}|${sku.maHang}`;
     let row = byKey.get(key);
     if (!row) {
+      const resolved = skuRowsByMaHang.get(sku.maHang) || {};
       row = {
-        maDiem, tenSieuThi: info.tenSieuThi || null, maHang: sku.maHang, skuCode: sku.skuCode, skuName: sku.skuName,
+        maDiem, tenSieuThi: info.tenSieuThi || null, maHang: sku.maHang, skuCode: sku.skuCode,
+        skuName: resolved.skuName || sku.skuName,
+        maNcc: resolved.maNcc || null, tenNcc: resolved.tenNcc || null,
         deptName: sku.deptName || null,
         soLuongThucTe: 0, soLuongKeHoach: 0, doanhThuThucTe: 0, doanhThuKeHoach: 0, tonKho: 0, giaTriTon: 0
       };

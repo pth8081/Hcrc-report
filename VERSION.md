@@ -57,6 +57,39 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.41 — BRG Weekly Post: tự động lấy Tên hàng/Mã NCC/Tên NCC từ hệ thống
+
+**Theo yêu cầu người dùng (21/12/2026)** — nguyên văn: *"báo cáo weekly post
+trong cái phần mẫu ấy, tôi chỉ cần điền mã hàng thôi đúng không? Còn báo
+cáo sẽ lấy từ hệ thống ra tên hàng, mã nhà cung cấp và tên nhà cung cấp
+đúng không?"* — xác nhận TRƯỚC bản này, file mẫu "Ma hang" vẫn bắt buộc
+nghiệp vụ tự gõ "Tên sản phẩm" (không có fallback) và KHÔNG có cột
+Mã/Tên NCC nào cả.
+
+**Thay đổi**:
+1. "Tên sản phẩm" trong file upload nay **KHÔNG BẮT BUỘC** — chỉ cần khi mã
+   hàng CHƯA TỪNG bán trên hệ thống (không có dữ liệu để tự tra). Hệ thống
+   tự tra tên hiển thị mới nhất từ `dwh.ReportFacts` (domain
+   `doanhthu_sku_nganhhang`, cột `MaHang`/`MaHangHienThi`, lookback **730
+   ngày**, ĐỘC LẬP với khoảng ngày của chiến dịch — hàm mới
+   `fetchSkuDisplayNames()` trong `lib/brgWeeklyPostCore.js`) — nếu không
+   tra được, hiện "Không có tên hàng trên hệ thống" (không phải lỗi, chỉ
+   là mã hàng mới/chưa bán).
+2. **Mã NCC/Tên NCC** tự động — thêm vào CẢ 2 sheet "Mã hàng" (sau cột Tên
+   hàng) VÀ "Chi tiết siêu thị" (sau cột Mã sản phẩm, do sheet này sắp cột
+   khác thứ tự) — tái dùng `fetchSupplierInfoByMaHang()` (đã có sẵn cho
+   Forecast Post/cảnh báo tồn, domain `nhaphang_sku_nganhhang`, lookback
+   730 ngày, loại trừ giao dịch mã 317 — giá khuyến mại 0đ không tính là
+   tín hiệu NCC thật).
+3. Cả 2 truy vấn mới đều bọc `.catch(() => new Map())` — lỗi tạm thời ở 2
+   truy vấn CHỈ PHỤC VỤ hiển thị này sẽ KHÔNG làm hỏng 5 sheet còn lại của
+   Weekly Post.
+
+**KHÔNG đổi schema CSDL** — chỉ sửa code đọc/hiển thị.
+
+Xem chi tiết đầy đủ ở `bc-brg-weekly-post.md` (mục "Tên sản phẩm KHÔNG BẮT
+BUỘC + Mã NCC/Tên NCC TỰ ĐỘNG").
+
 ## 14.40 — ASM: thêm sheet "Recap 2 - Quy hoạch ngành hàng" + 3 sheet "Cảnh báo"
 
 **Theo yêu cầu người dùng (19/12/2026), xem thêm `bc-asm.md` — tài liệu đầy

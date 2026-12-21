@@ -17,6 +17,8 @@ function buildColumns() {
     { key: 'stt', label: 'TT' },
     { key: 'skuCode', label: 'Mã sản phẩm' },
     { key: 'skuName', label: 'Tên sản phẩm' },
+    { key: 'maNcc', label: 'Mã NCC' },
+    { key: 'tenNcc', label: 'Tên NCC' },
     { key: 'deptName', label: 'Ngành hàng' },
     { key: 'giaBanLe', label: 'Giá bán lẻ' },
     { key: 'giaKmMart', label: 'Giá khuyến mại MART' },

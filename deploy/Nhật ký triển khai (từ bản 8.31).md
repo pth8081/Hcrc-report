@@ -14,6 +14,25 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.41 — BRG Weekly Post: tự động lấy Tên hàng/Mã NCC/Tên NCC từ hệ thống
+
+**KHÔNG đổi schema CSDL** — chỉ sửa code, không có file `.sql` nào cần
+chạy.
+
+Các bước:
+1. `git pull`.
+2. `pm2 restart hcrc-rp-server`.
+
+Kiểm tra sau deploy:
+- Mở báo cáo "BRG Weekly Post", chọn 1 chiến dịch, chạy sheet "Mã hàng"
+  và "Chi tiết siêu thị" — kiểm tra thấy 2 cột mới "Mã NCC"/"Tên NCC"
+  (sheet "Chi tiết siêu thị" đặt ngay sau cột "Mã sản phẩm"; sheet "Mã
+  hàng" đặt ngay sau cột "Tên hàng").
+- Với 1 mã hàng ĐÃ từng bán (không gõ "Tên sản phẩm" trong file upload) —
+  xác nhận cột "Tên hàng" tự hiện đúng tên, không còn trống/mã trần.
+- Với 1 mã hàng MỚI (chưa từng bán) — xác nhận cột "Tên hàng" hiện "Không
+  có tên hàng trên hệ thống" (không phải lỗi, không phải ô trống).
+
 ## 14.40 — ASM: thêm sheet "Recap 2 - Quy hoạch ngành hàng" + 3 sheet "Cảnh báo"
 
 **Bối cảnh**: xem VERSION.md mục 14.40 + `bc-asm.md` cho đầy đủ công

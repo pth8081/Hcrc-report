@@ -23,6 +23,8 @@ function buildColumns() {
     { key: 'tenSieuThi', label: 'Tên siêu thị' },
     { key: 'skuName', label: 'Tên sản phẩm' },
     { key: 'skuCode', label: 'Mã sản phẩm' },
+    { key: 'maNcc', label: 'Mã NCC' },
+    { key: 'tenNcc', label: 'Tên NCC' },
     { key: 'soLuongThucTe', label: 'SL thực đạt' },
     { key: 'soLuongKeHoach', label: 'SL kế hoạch' },
     { key: 'doanhThuThucTe', label: 'DS thực đạt' },
