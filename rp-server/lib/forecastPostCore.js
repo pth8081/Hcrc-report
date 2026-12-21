@@ -141,7 +141,10 @@ async function loadTargets(pool, campaignId) {
       giaKM: r.GiaKM,
       schemeKM: r.SchemeKM,
       maHangTangKem: r.MaHangTangKem,
-      hot: !!r.Hot,
+      // hot (bản mới 21/12/2026, theo yêu cầu người dùng) — LƯU NGUYÊN
+      // VĂN chuỗi đã nhập (TRƯỚC ĐÂY chỉ là cờ boolean `!!r.Hot`) — xem
+      // dwh.ForecastPostTargets.Hot (đổi từ BIT sang NVARCHAR(50)).
+      hot: r.Hot || null,
       donViSanPham: r.DonViSanPham
     };
   });

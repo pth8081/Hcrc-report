@@ -57,6 +57,28 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.44 — Forecast Post: cột "HOT" lưu nguyên văn chuỗi đã nhập, KHÔNG tự ép về "x"
+
+**Theo yêu cầu người dùng (21/12/2026)** — nguyên văn: *"Báo cáo forecast
+post thì cột HOT ra đúng thông tin chuỗi ký tự khi nhập ở chỉ tiêu và ko
+tự đôie sang x nhé"*.
+
+**Lỗi thật**: cột "HOT" ở file nhập Chỉ tiêu (sheet "Ma hang") TRƯỚC ĐÂY
+chỉ là 1 CỜ boolean (`dwh.ForecastPostTargets.Hot` kiểu BIT — bất kỳ ký
+tự nào khác rỗng = 1) — dù admin gõ nội dung gì (vd "Hot cao điểm"), hệ
+thống chỉ nhớ ĐÃ ĐÁNH DẤU hay chưa, rồi mỗi lần hiện/xuất lại (cả 2 sheet
+báo cáo, trang etl-admin, file xuất để nhập lại) LUÔN ép cứng về đúng 1
+chữ "x" — XOÁ MẤT nguyên văn admin đã gõ.
+
+**Sửa**: đổi `dwh.ForecastPostTargets.Hot` từ BIT sang NVARCHAR(50) — lưu
+và hiện lại ĐÚNG NGUYÊN VĂN chuỗi đã nhập ở MỌI nơi (sheet "Ma hang"/"Chi
+tiết theo siêu thị" của báo cáo, danh sách Targets + nút "Xuất Excel" ở
+etl-admin). Dữ liệu CŨ (BIT) được tự quy đổi đúng ý nghĩa cũ khi chạy lại
+`dwh/schema.sql` (1 → "x", 0 → NULL/không HOT), KHÔNG mất dữ liệu đã có.
+Để trống = không HOT.
+
+**CÓ đổi schema CSDL `HCRC_DWH`** — xem hướng dẫn triển khai ngay dưới.
+
 ## 14.43 — Thêm trang "Hướng dẫn nghiệp vụ" (rp-user) — tự đọc bc-*.md theo mục 17 hướng_dẫn_báo_cáo.md
 
 **Theo yêu cầu người dùng (21/12/2026)** — nguyên văn: *"tất cả những cái

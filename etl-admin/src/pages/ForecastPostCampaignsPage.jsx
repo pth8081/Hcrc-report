@@ -478,7 +478,7 @@ function TargetsPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
           { key: 'giaKM', label: 'Giá KM' },
           { key: 'schemeKM', label: 'Scheme KM' },
           { key: 'maHangTangKem', label: 'Mã hàng tặng kèm', render: (r) => r.maHangTangKem || '—' },
-          { key: 'hot', label: 'HOT', render: (r) => (r.hot ? 'x' : '—') },
+          { key: 'hot', label: 'HOT', render: (r) => (r.hot || '—') },
           { key: 'donViSanPham', label: 'Đơn vị sản phẩm', render: (r) => r.donViSanPham || '—' },
           {
             key: 'actions', label: '', render: (r) => (

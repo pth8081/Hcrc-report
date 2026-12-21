@@ -320,7 +320,7 @@ router.get('/:id/export', async (req, res, next) => {
         apDungMart: r.ApDungMart, maDiemLoaiTruMart: r.MaDiemLoaiTruMart,
         apDungMinimart: r.ApDungMinimart, maDiemLoaiTruMinimart: r.MaDiemLoaiTruMinimart,
         giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem,
-        hot: !!r.Hot, donViSanPham: r.DonViSanPham
+        hot: r.Hot || null, donViSanPham: r.DonViSanPham
       })),
       pricingResult.recordset.map(r => ({
         maDiem: r.MaDiem, maDiemLoaiTru: r.MaDiemLoaiTru,
@@ -478,7 +478,7 @@ router.get('/:id/targets', async (req, res, next) => {
       apDungMart: r.ApDungMart, maDiemLoaiTruMart: r.MaDiemLoaiTruMart,
       apDungMinimart: r.ApDungMinimart, maDiemLoaiTruMinimart: r.MaDiemLoaiTruMinimart,
       giaBan: r.GiaBan, giaKM: r.GiaKM, schemeKM: r.SchemeKM, maHangTangKem: r.MaHangTangKem,
-      hot: !!r.Hot, donViSanPham: r.DonViSanPham,
+      hot: r.Hot || null, donViSanPham: r.DonViSanPham,
       importedAt: r.ImportedAt, importedBy: r.ImportedBy
     })));
   } catch (err) { next(err); }

@@ -14,6 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.44 — Forecast Post: cột "HOT" lưu nguyên văn chuỗi, không ép "x"
+
+**CÓ đổi schema CSDL `HCRC_DWH`** (`dwh.ForecastPostTargets.Hot` đổi từ
+BIT sang NVARCHAR(50)) — PHẢI chạy schema TRƯỚC `git pull`/restart.
+
+Các bước ĐÚNG THỨ TỰ:
+1. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` — tự đổi kiểu cột `Hot` +
+   tự quy đổi dữ liệu CŨ (1 → "x", 0 → NULL), KHÔNG mất dữ liệu đã nhập.
+2. `git pull`.
+3. `pm2 restart hcrc-etl` (route nhập Targets) + `pm2 restart
+   hcrc-rp-server` (báo cáo đọc lại cột Hot).
+4. KHÔNG cần build lại etl-admin/rp-user (chỉ sửa logic đọc/ghi giá trị,
+   không đổi component JSX cần build).
+
+Kiểm tra: mở lại 1 chiến dịch Forecast Post đã có HOT=bit cũ (bất kỳ) —
+cột HOT hiện "x" (nếu trước đó đã đánh dấu HOT) hoặc trống. Nhập lại file
+Chỉ tiêu với ô "HOT" gõ 1 chuỗi tuỳ ý (vd "Hot cao điểm") — báo cáo + nút
+"Xuất Excel" ở etl-admin hiện ĐÚNG NGUYÊN VĂN chuỗi đó, không còn bị ép
+về "x".
+
 ## 14.43 — Thêm trang "Hướng dẫn nghiệp vụ" (rp-user)
 
 **CÓ đổi schema CSDL RP** (thêm 1 dòng `app.MenuItems`) — PHẢI chạy

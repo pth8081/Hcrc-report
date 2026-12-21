@@ -60,6 +60,17 @@ sheet:
 (bản 14.1, theo yêu cầu người dùng 16/12/2026)** — 4 cột MỚI ở CẢ 2 sheet,
 xem mục 1.3.
 
+**Cột "HOT" (sheet "Ma hang") — LƯU NGUYÊN VĂN chuỗi đã nhập, KHÔNG ép về
+"x" (bản 21/12/2026, SỬA LỖI THẬT phát hiện trên production — người dùng
+gõ nội dung gì vào ô "HOT" của file nhập (vd "Hot cao điểm"), hiện lại/
+xuất lại LUÔN chỉ còn chữ "x" cố định, mất nguyên văn đã gõ)**. TRƯỚC ĐÂY
+`dwh.ForecastPostTargets.Hot` là cột BIT (cờ boolean, chỉ có 2 trạng thái
+HOT/không HOT) — ĐỔI sang NVARCHAR(50), lưu/hiện lại ĐÚNG NGUYÊN VĂN
+người dùng gõ ở cả màn hình etl-admin, báo cáo (cả 2 sheet — sheet "Chi
+tiết theo siêu thị" tra lại HOT từ Targets theo mã hàng, xem phía trên)
+VÀ khi xuất file để nhập lại. Để trống ô "HOT" = không HOT (NULL), gõ bất
+kỳ nội dung gì khác rỗng = HOT, hiện ĐÚNG nội dung đó.
+
 **Bộ lọc "Ngày lấy báo cáo" (bỏ trống = hôm nay)** — báo cáo này KHÔNG có bộ
 lọc dải ngày/tháng như các báo cáo khác (đặc thù lập kế hoạch) — CHỈ 1 ô
 chọn NGÀY DUY NHẤT, mặc định hôm nay. CẢ 2 cột TB 15 ngày/Tổng 15 ngày cao

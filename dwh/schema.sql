@@ -1072,6 +1072,31 @@ BEGIN
 END
 GO
 
+-- dwh.ForecastPostTargets.Hot: BIT -> NVARCHAR(50) (bản mới 21/12/2026,
+-- theo yêu cầu người dùng — "cột HOT ra đúng thông tin chuỗi ký tự khi
+-- nhập ở chỉ tiêu và ko tự đổi sang x"). TRƯỚC ĐÂY "Hot" chỉ là CỜ boolean
+-- (bất kỳ ký tự nào khác rỗng -> 1) — mỗi lần xuất/hiển thị lại LUÔN ép
+-- về chữ "x" cố định, XOÁ MẤT nguyên văn admin đã gõ (vd gõ "Hot cao điểm"
+-- chỉ còn lại "x"). Giờ lưu NGUYÊN VĂN chuỗi đã nhập.
+-- KHÔNG dùng thẳng ALTER COLUMN (ép kiểu BIT->NVARCHAR mặc định của SQL
+-- Server cho ra '0'/'1' — SAI Ý NGHĨA: '0' là chuỗi KHÔNG RỖNG nên JS
+-- `r.Hot || null` sẽ hiểu NHẦM mọi dòng TRƯỚC ĐÂY "không HOT" (Hot=0)
+-- thành ĐANG HOT với nội dung "0") — thêm cột mới, tự quy đổi ĐÚNG Ý
+-- NGHĨA cũ (1 -> 'x' cho khớp đúng những gì report đã hiển thị trước khi
+-- sửa bản này; 0 -> NULL = không HOT), rồi xoá cột cũ, đổi tên lại.
+IF EXISTS (
+    SELECT 1 FROM sys.columns c
+    JOIN sys.types t ON c.user_type_id = t.user_type_id
+    WHERE c.object_id = OBJECT_ID('dwh.ForecastPostTargets') AND c.name = 'Hot' AND t.name = 'bit'
+)
+BEGIN
+    ALTER TABLE dwh.ForecastPostTargets ADD HotText NVARCHAR(50) NULL;
+    EXEC('UPDATE dwh.ForecastPostTargets SET HotText = CASE WHEN Hot = 1 THEN N''x'' ELSE NULL END');
+    ALTER TABLE dwh.ForecastPostTargets DROP COLUMN Hot;
+    EXEC sp_rename 'dwh.ForecastPostTargets.HotText', 'Hot', 'COLUMN';
+END
+GO
+
 -- dwh.ForecastPostPricing — thêm cột MaDiemLoaiTru (bản mới, theo yêu cầu
 -- người dùng 15/12/2026: "người dùng áp dụng 32 siêu thị thì người ta
 -- không thể ghi 32 điểm nữa, người ta chỉ ghi all là loại trừ [vài] siêu

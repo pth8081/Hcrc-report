@@ -104,7 +104,9 @@ const TARGET_FIELDS = [
 ];
 
 const TARGET_EXAMPLE_ROWS = [
-  ['1002320095', "Bánh mì hoa cúc ngàn lớp Fe'sta 120g", 'All', '', '', '', '', '', 40000, 29900, 'Mua 1 tặng 1', '', 'x', 'Gói'],
+  // "HOT" (bản mới 21/12/2026) — gõ NGUYÊN VĂN gì cũng được (không bắt
+  // buộc đúng chữ "x"), hệ thống lưu/hiện lại ĐÚNG như vậy.
+  ['1002320095', "Bánh mì hoa cúc ngàn lớp Fe'sta 120g", 'All', '', '', '', '', '', 40000, 29900, 'Mua 1 tặng 1', '', 'Hot cao điểm', 'Gói'],
   // ĐÍNH CHÍNH 16/12/2026 — ví dụ "Mã điểm loại trừ" này TRƯỚC ĐÂY ghi SAI
   // "10041, 10061" (mã KHO 5 số, xem anh-xa-diem-stk.xlsx) — ĐÚNG phải là
   // MÃ ĐIỂM 3 SỐ (vd "004"/"006" — xem etl.DiemStkMapping.MaDiem, KHÔNG
@@ -128,7 +130,7 @@ const TARGET_GUIDE_LINES = [
   '"Áp dụng Mart"/"Áp dụng Minimart" (bản mới 16/12/2026) — LỚP LỌC THÊM theo LOẠI CHUỖI (etl.DiemStkMapping.LoaiChuoi), GIAO (AND) với "Mã điểm áp dụng/loại trừ" ở trên — để trống CẢ 2 ô = KHÔNG lọc thêm gì (mặc định, giữ nguyên hành vi cũ). Gõ "All" vào 1 trong 2 ô (hoặc cả 2) = CHỈ tính các Mã Điểm thuộc ĐÚNG loại chuỗi đã gõ "All" (vd gõ "All" ở "Áp dụng Mart" và để trống "Áp dụng Minimart" = CHỈ áp dụng các điểm MART, bỏ hẳn Minimart lẫn Kho — xem ví dụ dòng 3).',
   '"Mã điểm loại trừ Mart"/"Mã điểm loại trừ Minimart" — CHỈ có tác dụng khi "Áp dụng Mart"/"Áp dụng Minimart" tương ứng đang = "All" — gõ danh sách Mã Điểm (3 số) cách nhau dấu phẩy để loại thêm vài điểm cụ thể KHỎI trục Mart/Minimart đó (vd đang "Áp dụng Mart"="All" nhưng muốn loại riêng 1-2 điểm Mart).',
   '"Giá bán"/"Giá KM"/"Scheme KM"/"Mã hàng tặng kèm" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — RIÊNG của sheet này (cấp CẢ chiến dịch, không theo từng siêu thị), KHÔNG liên quan tới sheet "Chi tiet sieu thi" (giá/scheme CÓ THỂ khác nhau theo từng siêu thị — nhập ở sheet đó).',
-  '"HOT" — gõ "x" (hoặc bất kỳ ký tự nào khác rỗng) để đánh dấu mặt hàng HOT của chiến dịch, để trống = không HOT.',
+  '"HOT" — gõ BẤT KỲ nội dung gì (vd "x", "HOT", "Hot cao điểm") để đánh dấu mặt hàng HOT của chiến dịch — hệ thống LƯU NGUYÊN VĂN và hiện LẠI ĐÚNG như vậy trên báo cáo/khi xuất file (KHÔNG tự đổi thành "x"), để trống = không HOT.',
   '"Đơn vị sản phẩm" (tuỳ chọn) — vd "Lon"/"Thùng"/"Gói" — để phân biệt "1 đơn vị" là gì khi đối chiếu số lượng bán.',
   'MỖI LẦN nhập lại 1 Mã hàng, TOÀN BỘ cột của dòng đó (kể cả "HOT") bị GHI ĐÈ bằng đúng giá trị trong file — để trống 1 ô = xoá sạch giá trị cũ của ô đó, KHÔNG phải "giữ nguyên". Tải lại file XUẤT HIỆN TẠI (nút "Xuất Excel" trên trang) trước khi sửa, đừng dùng lại file mẫu CŨ đã thiếu cột, tránh vô tình xoá mất dữ liệu đã nhập trước đó.'
 ];
@@ -192,9 +194,12 @@ function parseTargetSheet(sheet) {
       giaKM: cell(col.GiaKM),
       schemeKM: str(cell(col.SchemeKM)) || null,
       maHangTangKem: str(cell(col.MaHangTangKem)) || null,
-      // "HOT" — bất kỳ ký tự nào khác rỗng (vd "x") = có đánh dấu, giống
-      // đúng quy ước ô tick thủ công trong Excel (không ép đúng "x"/"X").
-      hot: str(cell(col.Hot)) !== '',
+      // "HOT" (bản mới 21/12/2026, theo yêu cầu người dùng — "ra đúng
+      // thông tin chuỗi ký tự khi nhập ở chỉ tiêu và ko tự đổi sang x") —
+      // LƯU NGUYÊN VĂN chuỗi đã gõ (TRƯỚC ĐÂY ép thành boolean rồi LUÔN
+      // hiện/xuất lại cố định là 'x', xoá mất nội dung admin đã gõ) — để
+      // trống = null (không HOT).
+      hot: str(cell(col.Hot)) || null,
       donViSanPham: str(cell(col.DonViSanPham)) || null
     });
   });
@@ -206,7 +211,7 @@ function buildTargetInsertBatches(campaignId, rows, importedBy) {
   const batches = [];
   for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
     const chunk = rows.slice(i, i + INSERT_BATCH_SIZE);
-    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNStr(r.maDiemApDung)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNStrOrNull(r.apDungMart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMart)}, ${sqlNStrOrNull(r.apDungMinimart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMinimart)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${r.hot ? 1 : 0}, ${sqlNStrOrNull(r.donViSanPham)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNStr(r.maDiemApDung)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNStrOrNull(r.apDungMart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMart)}, ${sqlNStrOrNull(r.apDungMinimart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMinimart)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${sqlNStrOrNull(r.hot)}, ${sqlNStrOrNull(r.donViSanPham)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
     batches.push(`INSERT INTO #StagingForecastPostTargets (CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedBy) VALUES\n${values};`);
   }
   return batches;
@@ -228,7 +233,7 @@ CREATE TABLE #StagingForecastPostTargets (
   GiaKM                  DECIMAL(18,2) NULL,
   SchemeKM               NVARCHAR(500) NULL,
   MaHangTangKem          NVARCHAR(50) NULL,
-  Hot                    BIT NOT NULL DEFAULT 0,
+  Hot                    NVARCHAR(50) NULL,
   DonViSanPham           NVARCHAR(50) NULL,
   ImportedBy             NVARCHAR(50) NULL
 );`;
@@ -555,7 +560,7 @@ async function buildForecastPostExport(targetRows, pricingRows) {
     targetRows.map(r => [
       r.maHang, r.skuName, r.maDiemApDung, r.maDiemLoaiTru,
       r.apDungMart, r.maDiemLoaiTruMart, r.apDungMinimart, r.maDiemLoaiTruMinimart,
-      r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem, r.hot ? 'x' : '', r.donViSanPham
+      r.giaBan, r.giaKM, r.schemeKM, r.maHangTangKem, r.hot || '', r.donViSanPham
     ]));
   addDataSheet(workbook, PRICING_SHEET_NAME, PRICING_FIELDS,
     pricingRows.map(r => [
