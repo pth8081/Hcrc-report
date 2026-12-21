@@ -22,7 +22,7 @@
 // domain phình to hơn nhiều, cần đổi sang true SQL pagination như
 // 'directDb', KHÔNG dùng mẫu này nữa.
 const { sql, getPool } = require('../db');
-const { loadDiemStkMapping, buildStkIdLookup, resolveStoreScopeStkIds } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildStkIdLookup, buildKhoStkIdSet, resolveStoreScopeStkIds } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
@@ -160,6 +160,13 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
 
   const diemMapping = await loadDiemStkMapping();
   const stkIdLookup = buildStkIdLookup(diemMapping);
+  // khoStkIdSet (lib/diemStkMapping.js, bản mới 21/12/2026) — gồm CẢ
+  // MaStkCu LẪN MaStkMoi của mọi mã Điểm Kho — review độc lập bắt lỗi
+  // THẬT: tra Kho qua `stkIdLookup` (CHỈ MaStkMoi) sẽ BỎ SÓT voucher ghi
+  // nhận dưới mã STK CŨ của 1 Kho từng đổi mã, nhất là khi người dùng lọc
+  // theo khoảng ngày trong QUÁ KHỨ (filterValues.eventDate không giới
+  // hạn, có thể chọn bất kỳ khoảng ngày lịch sử nào).
+  const khoStkIdSet = buildKhoStkIdSet(diemMapping);
 
   const rows = [];
   for (const dbRow of dedupedRecordset) {
@@ -169,6 +176,24 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
     if (soVoucherNeedle && !String(r.dimensions.TransNum || '').toLowerCase().includes(soVoucherNeedle)) continue;
     if (maKhoFilter && !maKhoFilter.has(stkId)) continue;
     const info = stkId ? stkIdLookup.get(stkId) : null;
+    // Loại Kho (bản mới, 21/12/2026, theo yêu cầu người dùng — "chuỗi
+    // định nghĩa 'Kho' không tính", báo cáo này KHÔNG thuộc 2 ngoại lệ
+    // "Báo cáo tổng hợp doanh thu siêu thị") — SỬA LỖI THẬT: "Tổng cộng"
+    // trước đây cộng dồn TOÀN BỘ `rows` (xem bên dưới), KHÁC
+    // lib/purchaseOrderRunner.js (Kho = bên nhận hàng hợp lệ, cố ý giữ
+    // lại) — voucher là giao dịch bán lẻ cho khách hàng cuối, Kho không
+    // phải điểm bán lẻ nên KHÔNG để lọt vào cả danh sách chi tiết lẫn
+    // "Tổng cộng". Đặt SAU `maKhoFilter` (bộ lọc "Kho" người dùng tự
+    // chọn ở trên) — loại Kho LUÔN ÁP DỤNG, không phụ thuộc người dùng
+    // có chọn lọc gì hay không.
+    // Tra thẳng `khoStkIdSet` (gồm CẢ MaStkCu lẫn MaStkMoi) thay vì
+    // `stkIdLookup` (CHỈ MaStkMoi, xem chú thích ở `khoStkIdSet` phía
+    // trên) — review độc lập bắt lỗi THẬT 2 LẦN ở đúng dòng này: lần 1
+    // đọc thẳng `info.loaiChuoi` (buildStkIdLookup() không trả field đó,
+    // luôn undefined); lần 2 (bản sửa đầu) tra NGƯỢC qua
+    // `diemMapping.get(info.maDiem)` nhưng CHỈ khớp MaStkMoi, bỏ sót
+    // voucher ghi dưới mã STK CŨ của 1 Kho từng đổi mã.
+    if (stkId && khoStkIdSet.has(stkId)) continue;
     rows.push({
       soGiaoDich: r.dimensions.TransNum,
       maGiaoDich: r.dimensions.TransCode,

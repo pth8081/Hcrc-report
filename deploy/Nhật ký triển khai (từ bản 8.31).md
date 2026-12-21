@@ -14,6 +14,36 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.51 — Rà soát chủ động + sửa lỗi THẬT: 3 báo cáo khác lẫn doanh thu Kho (Doanh thu theo ngành hàng BRG, Push Sale, Voucher thu hồi)
+
+**KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server`.
+
+Tiếp nối bản 14.49 (sửa lỗi Kho ở "Theo dõi doanh thu MTD theo kế
+hoạch") — rà soát chủ động 9 file còn lại dùng `lib/diemStkMapping.js`,
+phát hiện 3 file lẫn doanh thu/giao dịch Kho thật: "Doanh thu theo ngành
+hàng" HCRC/LĐTĐ (`lib/nganhHangBrgRunner.js`, lẫn vào "Tổng cộng toàn hệ
+thống BRG" + dropdown "Siêu thị — khối BRG" + Chỉ tiêu ghi đè), "Push
+Sale" (`lib/pushSaleCore.js`, mã hàng "Áp dụng = ALL" đọc cả doanh số
+Kho), "Báo cáo thu hồi Voucher" (`lib/voucherThuHoiRunner.js`, lẫn vào
+danh sách chi tiết + "Tổng cộng"). Thêm hàm dùng CHUNG
+`buildKhoStkIdSet()` ở `lib/diemStkMapping.js` (gồm cả STK_ID CŨ lẫn
+MỚI của mã Điểm Kho) để loại Kho VÔ ĐIỀU KIỆN ở cả 3 file — xem chi tiết
+công thức/lưu ý ở `bc-push-sale.md`, `bc-voucher-thu-hoi.md`, "báo cáo
+doanh thu-nhập hàng theo ngành hàng.md".
+
+Các bước triển khai:
+1. `git pull`.
+2. `pm2 restart hcrc-rp-server` (CHỈ service rp-server, KHÔNG đụng
+   etl/api-server).
+3. KHÔNG cần build lại `rp-user`.
+
+**Kiểm tra**: nếu Kho có phát sinh dữ liệu ở đúng domain của 3 báo cáo
+trên trong kỳ đang xem, số liệu PHẢI giảm (hoặc bằng, nếu Kho không có
+dữ liệu) sau khi deploy. Dropdown "Siêu thị — khối BRG" không còn liệt
+kê mã Điểm Kho.
+
+---
+
 ## 14.50 — "Báo cáo tổng hợp doanh thu siêu thị" (HCRC/LĐTĐ): chuyển 5 cột Kế hoạch sang đúng nhóm "Khối Tháng"
 
 **KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server` + tài liệu.

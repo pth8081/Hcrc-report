@@ -234,6 +234,34 @@ function buildStkIdLookup(diemMapping) {
   return lookup;
 }
 
+// buildKhoStkIdSet (bản mới, 21/12/2026, theo yêu cầu người dùng — "Chuỗi
+// định nghĩa 'Kho' không tính") — dựng Set<STK_ID thô> của MỌI mã Điểm khai
+// LoaiChuoi='KHO', gồm CẢ MaStkCu LẪN MaStkMoi (KHÁC buildStkIdLookup() ở
+// trên — hàm đó CHỈ lấy MaStkMoi, đúng cho báo cáo vận hành hiện tại, NHƯNG
+// SAI nếu dùng để nhận diện Kho cho dữ liệu LỊCH SỬ/cùng-kỳ-năm-trước: 1 Kho
+// đổi mã STK giữa 2 kỳ sẽ KHÔNG bị nhận diện ở kỳ cũ nếu chỉ tra MaStkMoi —
+// review độc lập bắt lỗi THẬT này ở nganhHangBrgRunner.js/
+// voucherThuHoiRunner.js, cùng gốc với fix đã làm ở pushSaleCore.js). DÙNG
+// HÀM NÀY (KHÔNG dựng lại thủ công) ở MỌI nơi cần nhận diện "STK_ID này có
+// phải Kho không", để tránh lặp lại đúng lỗi maStkCu đã bị bỏ sót.
+function buildKhoStkIdSet(diemMapping) {
+  const stkIds = new Set();
+  for (const [, info] of diemMapping) {
+    // .toUpperCase() — PHÒNG HỜ (bản mới, review độc lập) — hầu hết nơi
+    // khác đọc LoaiChuoi đều chuẩn hoá hoa/thường trước khi so (xem
+    // lib/kinhDoanhTuanRunner.js/forecastPostRunner.js/
+    // coreZeroStockRunner.js) — giao diện hiện CHỈ cho chọn đúng chữ hoa
+    // 'KHO' (DiemStkMappingPage.jsx), nhưng hàm này giờ DÙNG CHUNG cho 3
+    // báo cáo khác nhau nên chuẩn hoá cho chắc, tránh 1 đường ghi dữ liệu
+    // khác (SQL tay, import hàng loạt sau này) lỡ ghi "kho"/"Kho" khiến
+    // Set này bỏ sót đúng mã Kho cần loại.
+    if (String(info.loaiChuoi || '').toUpperCase() !== 'KHO') continue;
+    for (const stk of info.maStkMoi) stkIds.add(stk);
+    for (const stk of info.maStkCu) stkIds.add(stk);
+  }
+  return stkIds;
+}
+
 // storeScope (bản 8.51, app.UserStoreAccess — mảng MaDiem, hoặc null =
 // "Toàn bộ") -> tập hợp STK_ID (kho) THẬT tương ứng, dùng để lọc trực tiếp
 // theo MaChiNhanh/STK_ID ở các báo cáo KHÔNG qua compositeReportRunner.js
@@ -253,4 +281,4 @@ async function resolveStoreScopeStkIds(storeScope) {
   return stkIds;
 }
 
-module.exports = { loadDiemStkMapping, remapRowsToDiem, stkListsMatch, buildBuIdLookup, buildStkIdLookup, resolveStoreScopeStkIds };
+module.exports = { loadDiemStkMapping, remapRowsToDiem, stkListsMatch, buildBuIdLookup, buildStkIdLookup, buildKhoStkIdSet, resolveStoreScopeStkIds };

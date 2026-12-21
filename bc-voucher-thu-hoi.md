@@ -123,3 +123,47 @@ tài khoản đang đăng nhập, KHÔNG tin client tự khai — xem
 `rp-server/lib/voucherThuHoiRunner.js`), giống hệt cơ chế đã áp dụng cho
 các báo cáo doanh thu/tồn kho khác. KHÔNG tick siêu thị nào = "Toàn bộ"
 (xem được mọi siêu thị, như cũ).
+
+## Bản mới, 21/12/2026 — SỬA LỖI THẬT: loại Kho khỏi danh sách chi tiết + "Tổng cộng"
+
+**Theo yêu cầu người dùng (quy tắc nhắc lại trực tiếp, kèm ảnh "Ánh xạ
+Điểm - STK_ID")**: *"Quy tắc không tính kho vào doanh thu nhé, báo cáo
+nào tôi yêu cầu đặc thù mới tính còn các báo cáo tính theo quy tắc ở
+file stk là chuỗi siêu thị đã định nghĩa là Mart và Mini Mart rồi nhé,
+Chuỗi định nghĩa 'Kho' không tính"*.
+
+**Lỗi thật phát hiện qua rà soát chủ động**: trước đây TOÀN BỘ dòng
+khớp bộ lọc (kể cả mã Điểm khai `LoaiChuoi='KHO'` ở "Ánh xạ Điểm -
+STK_ID") đều hiện ra VÀ được cộng vào dòng "Tổng cộng (N voucher)" —
+voucher là giao dịch bán lẻ cho khách hàng cuối tại quầy, Kho KHÔNG phải
+điểm bán lẻ nên KHÔNG hợp lý để lẫn vào (KHÁC
+`lib/purchaseOrderRunner.js`, nơi Kho là bên nhận hàng HỢP LỆ nên CỐ Ý
+giữ lại — đơn đặt hàng là nghiệp vụ khác hẳn).
+
+**Đã sửa**: loại HẲN các dòng có STK_ID thuộc mã Điểm `LoaiChuoi='KHO'`
+ngay trong vòng lặp xây `rows` (trước khi tính "Tổng cộng") — Kho không
+còn xuất hiện ở cả danh sách chi tiết lẫn mọi dòng tổng hợp của báo cáo
+này, áp dụng LUÔN dù người dùng có chọn bộ lọc "Kho" (`maKho`) hay
+không. Tra qua `buildKhoStkIdSet()` (dùng chung với
+`nganhHangBrgRunner.js`/`pushSaleCore.js`, xem `lib/diemStkMapping.js`)
+— **SỬA LẠI LẦN 2** sau khi review độc lập bắt lỗi ở bản đầu (tra
+NGƯỢC `stkIdLookup` → `diemMapping` CHỈ khớp `MaStkMoi`, bỏ sót STK_ID
+CŨ nếu 1 Kho từng đổi mã, có thể lọt qua khi người dùng chọn lọc khoảng
+ngày LỊCH SỬ — báo cáo này cho phép chọn bất kỳ khoảng ngày nào) — nay
+gồm CẢ `MaStkCu` LẪN `MaStkMoi`.
+
+**KHÔNG đổi schema CSDL.**
+
+**Lưu ý**: dropdown bộ lọc "Kho" VẪN có thể liệt kê mã Điểm Kho như
+trước (danh sách lựa chọn này lấy qua cơ chế DÙNG CHUNG
+`optionsSource.translateStkViaDiemStkMapping` ở `routes/reports.js`,
+KHÔNG đổi trong bản này — sửa cơ chế dùng chung này ảnh hưởng nhiều báo
+cáo khác, cần audit riêng) — nếu người dùng CHỦ Ý chọn đúng Kho trong bộ
+lọc đó, báo cáo sẽ LUÔN ra "Không có dữ liệu" (Kho bị loại VÔ ĐIỀU KIỆN
+ở tầng tính toán, kể cả khi được chọn tường minh) — đây là HÀNH VI ĐÚNG
+(không phải lỗi), không phải dropdown "quên" lọc Kho.
+
+**Cách kiểm tra**: nếu Kho có bất kỳ giao dịch voucher nào trong kỳ đang
+xem (hiếm, nhưng có thể do dữ liệu nguồn ghi nhận nhầm), dòng "Tổng cộng
+(N voucher)" PHẢI giảm đúng N dòng/giá trị của Kho sau khi deploy (không
+cần chọn gì ở bộ lọc "Kho" — mặc định đã loại).

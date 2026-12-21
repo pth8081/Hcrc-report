@@ -444,3 +444,62 @@ hàng)":
 
 **Kiểm tra**: dòng "Tổng cộng" ở sheet "Theo mã hàng" phải khớp đúng dòng
 "Tổng" ở sheet "Recap (theo Ngành hàng)" (xem mục 4).
+
+## Bản mới, 21/12/2026 — SỬA LỖI THẬT: mã hàng "Áp dụng = ALL" có thể lẫn doanh thu Kho
+
+**Theo yêu cầu người dùng (quy tắc nhắc lại trực tiếp, kèm ảnh "Ánh xạ
+Điểm - STK_ID")**: *"Quy tắc không tính kho vào doanh thu nhé, báo cáo
+nào tôi yêu cầu đặc thù mới tính còn các báo cáo tính theo quy tắc ở
+file stk là chuỗi siêu thị đã định nghĩa là Mart và Mini Mart rồi nhé,
+Chuỗi định nghĩa 'Kho' không tính"*.
+
+**Lỗi thật phát hiện qua rà soát chủ động**: mã hàng khai "Áp dụng" =
+ALL (không giới hạn siêu thị cụ thể, `actualMaDiem = null`) trước đây
+khiến `resolveStkIds()` trả thẳng `null` — `fetchActuals()`/
+`fetchPromoDayCounts()` (`lib/pushSaleCore.js`) KHÔNG thêm điều kiện lọc
+STK_ID nào vào SQL, đọc MỌI STK_ID có doanh số mã hàng đó, KỂ CẢ mã
+Điểm khai `LoaiChuoi='KHO'` nếu Kho lỡ có giao dịch bán lẻ (221) ghi
+nhận ở domain `doanhthu_sku_nganhhang`.
+
+**Đã sửa**: thêm `resolveKhoStkIds()` — khi `actualMaDiem` là `null`
+(ALL), thêm điều kiện **LOẠI TRỪ** (`AND StkId NOT IN (...)`/`AND
+MaDiem NOT IN (...)`, tuỳ hàm) đúng danh sách STK_ID của mã Điểm khai
+`LoaiChuoi='KHO'` (gồm cả `maStkMoi` lẫn `maStkCu`, dùng chung cho cả 3
+kỳ M/M-1/Y-1). **CHỦ Ý dùng danh sách LOẠI TRỪ (blacklist), KHÔNG dùng
+danh sách CHO PHÉP (whitelist liệt kê mọi mã KHÔNG phải Kho)** — bản sửa
+đầu tiên dùng whitelist đã bị review độc lập bắt lỗi: whitelist sẽ vô
+tình loại LUÔN mã Điểm MỚI MỞ chưa kịp khai "Ánh xạ Điểm - STK_ID"
+(giống hệt Kho ở tầng SQL — không nằm trong whitelist), trong khi đúng ý
+muốn CHỈ loại Kho, giữ nguyên mọi mã khác kể cả mã chưa khai ánh xạ.
+Blacklist không có rủi ro này — mã chưa khai ánh xạ đơn giản không nằm
+trong danh sách loại trừ (chỉ gồm đúng Kho) nên vẫn được tính như cũ.
+Danh sách Kho dựng qua `buildKhoStkIdSet()` (DÙNG CHUNG với
+`nganhHangBrgRunner.js`/`voucherThuHoiRunner.js`, xem
+`lib/diemStkMapping.js`) — không tự dựng lại ở file này nữa. Mệnh đề
+`NOT IN` viết dạng `(StkId NOT IN (...) OR StkId IS NULL)` (không chỉ
+`NOT IN (...)` trần) — review độc lập bắt lỗi THẬT: SQL Server,
+`NULL NOT IN (list)` = UNKNOWN (không phải TRUE), nên nếu thiếu
+`OR ... IS NULL` sẽ ÂM THẦM loại bỏ LUÔN mọi dòng có StkId/MaDiem NULL
+(vd Dimensions JSON thiếu/parse lỗi) ngay khi danh sách loại trừ Kho
+không rỗng.
+
+Có fallback AN TOÀN tự nhiên (không cần xử lý riêng): nếu CSDL phụ
+`ETL_DIEM_STK` tạm mất kết nối (`loadDiemStkMapping()` trả Map rỗng —
+xem chú thích hàm đó ở `lib/diemStkMapping.js`), danh sách loại trừ tính
+ra RỖNG (không tìm thấy mã Kho nào) — KHÔNG thêm điều kiện `NOT IN` nào
+— rơi về ĐÚNG hành vi CŨ (không lọc gì) — tránh biến 1 lỗi kết nối CSDL
+PHỤ thành "Thực đạt" trống trơn cho CẢ báo cáo (đánh đổi: đúng lúc đó
+báo cáo tạm lẫn Kho trở lại, tự hết khi CSDL phụ kết nối lại).
+
+**Chưa xử lý** (phạm vi hẹp hơn, ít khả năng xảy ra): nếu người dùng tự
+chọn RÕ Kho trong bộ lọc "Siêu thị" của báo cáo (storeFilter khác rỗng,
+`actualMaDiem` = đúng danh sách người dùng chọn) — Kho VẪN được tính
+nếu nằm trong lựa chọn đó (không có cơ chế chặn tuyệt đối). Báo lại nếu
+gặp trường hợp này trên thực tế để xử lý thêm.
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi công thức tính nào khác.**
+
+**Cách kiểm tra**: nếu Kho có phát sinh doanh thu bán lẻ của 1 mã hàng
+khai "Áp dụng = ALL" trong kỳ đang xem, "Thực đạt" của mã hàng đó PHẢI
+giảm (hoặc giữ nguyên nếu Kho không có doanh thu mã đó) sau khi deploy
+— đúng bằng phần doanh thu Kho đã bị loại.

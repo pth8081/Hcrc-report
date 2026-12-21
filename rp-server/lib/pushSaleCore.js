@@ -41,7 +41,7 @@
 //     các Mã Điểm mã hàng đó thật sự áp dụng (không lấy rộng hơn storeFilter
 //     nếu mã hàng chỉ áp dụng cho 1 phần các siêu thị đang xem).
 const { sql, getPool } = require('../db');
-const { resolveStoreScopeStkIds } = require('./diemStkMapping');
+const { resolveStoreScopeStkIds, loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
@@ -160,7 +160,7 @@ function emptyActual() {
 // lib/diemStkMapping.js:resolveStoreScopeStkIds() — gọi TRƯỚC khi vào hàm
 // này (loadPushSaleData), KHÔNG dịch lại ở đây.
 // Trả Map<maHang (canonical, = giá trị admin nhập), {qty, revenue, profit, tenHang, tenNganhHang}>.
-async function fetchActuals(dwhPool, maHangList, from, to, stkIds) {
+async function fetchActuals(dwhPool, maHangList, from, to, stkIds, excludeStkIds) {
   const byMaHang = new Map();
   if (!maHangList.length) return byMaHang;
   // Set rỗng (storeFilter có chọn nhưng KHÔNG khớp mã kho thật nào) -> theo
@@ -184,6 +184,16 @@ async function fetchActuals(dwhPool, maHangList, from, to, stkIds) {
   }
 
   const stkIdArray = stkIds ? [...stkIds] : null;
+  // excludeStkIds (bản mới, 21/12/2026) — DANH SÁCH LOẠI TRỪ (Kho), KHÁC
+  // HẲN `stkIds` ở trên (danh sách CHO PHÉP) — review độc lập bắt lỗi
+  // THẬT: dùng `stkIds` (whitelist) để "loại Kho" bằng cách liệt kê MỌI
+  // mã Điểm KHÔNG phải Kho sẽ VÔ TÌNH loại LUÔN mã Điểm MỚI MỞ chưa kịp
+  // khai "Ánh xạ Điểm - STK_ID" (khác hẳn 2 fix song song
+  // nganhHangBrgRunner.js/voucherThuHoiRunner.js — CHỈ loại đúng Kho,
+  // không đụng tới mã CHƯA khai). PHẢI dùng blacklist (`NOT IN`) riêng,
+  // CHỈ liệt kê đúng Kho — mã Điểm nào chưa khai ánh xạ vẫn được giữ
+  // nguyên như hành vi cũ, đúng tinh thần 2 fix kia.
+  const excludeStkIdArray = excludeStkIds && excludeStkIds.size ? [...excludeStkIds] : null;
   for (const batch of chunk(candidates, SKU_BATCH_SIZE)) {
     for (const column of ['MaHang', 'MaHangHienThi']) {
       const request = dwhPool.request();
@@ -197,11 +207,22 @@ async function fetchActuals(dwhPool, maHangList, from, to, stkIds) {
         const stkPlaceholders = stkIdArray.map((stk, i) => { request.input(`stk${i}`, sql.NVarChar(50), stk); return `@stk${i}`; });
         stkClause = ` AND StkId IN (${stkPlaceholders.join(',')})`;
       }
+      let excludeClause = '';
+      if (excludeStkIdArray) {
+        const exPlaceholders = excludeStkIdArray.map((stk, i) => { request.input(`exstk${i}`, sql.NVarChar(50), stk); return `@exstk${i}`; });
+        // (StkId NOT IN (...) OR StkId IS NULL) — review độc lập bắt lỗi THẬT:
+        // SQL Server, NULL NOT IN (list) = UNKNOWN (không phải TRUE), nên
+        // KHÔNG có "OR StkId IS NULL" sẽ ÂM THẦM loại bỏ LUÔN mọi dòng có
+        // StkId NULL (vd Dimensions JSON thiếu/parse lỗi) ngay khi danh sách
+        // loại trừ Kho không rỗng — khác hẳn hành vi CŨ (không có excludeClause
+        // nên dòng StkId NULL vẫn được tính).
+        excludeClause = ` AND (StkId NOT IN (${exPlaceholders.join(',')}) OR StkId IS NULL)`;
+      }
       const result = await request.query(`
         SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
         FROM dwh.ReportFacts
         WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
-          AND ${column} IN (${inClause})${stkClause}
+          AND ${column} IN (${inClause})${stkClause}${excludeClause}
       `);
       for (const row of result.recordset) collectRow(row);
     }
@@ -249,11 +270,14 @@ async function fetchActuals(dwhPool, maHangList, from, to, stkIds) {
 // không giới hạn siêu thị (áp dụng CẢ CHUỖI, storeFilter rỗng/không chọn).
 // Set RỖNG (storeFilter có chọn nhưng không khớp mã kho nào) -> trả rỗng
 // NGAY, mirror ĐÚNG quy ước đã dùng ở fetchActuals().
-async function fetchPromoDayCounts(dwhPool, maHangList, from, to, stkIds) {
+async function fetchPromoDayCounts(dwhPool, maHangList, from, to, stkIds, excludeStkIds) {
   const byMaHang = new Map();
   if (!maHangList.length) return byMaHang;
   if (stkIds && stkIds.size === 0) return byMaHang;
   const stkIdArray = stkIds ? [...stkIds] : null;
+  // excludeStkIds — mirror ĐÚNG fetchActuals() (xem chú thích đầy đủ ở đó)
+  // — CÙNG tập giá trị truyền vào cột "MaDiem" ở đây, như `stkIds` đã làm.
+  const excludeStkIdArray = excludeStkIds && excludeStkIds.size ? [...excludeStkIds] : null;
 
   const intervalsByMaHang = new Map();
   for (const batch of chunk(maHangList, SKU_BATCH_SIZE)) {
@@ -266,6 +290,14 @@ async function fetchPromoDayCounts(dwhPool, maHangList, from, to, stkIds) {
     if (stkIdArray) {
       const stkPlaceholders = stkIdArray.map((stk, i) => { request.input(`stk${i}`, sql.NVarChar(50), stk); return `@stk${i}`; });
       stkClause = ` AND MaDiem IN (${stkPlaceholders.join(',')})`;
+    }
+    let excludeClause = '';
+    if (excludeStkIdArray) {
+      const exPlaceholders = excludeStkIdArray.map((stk, i) => { request.input(`exstk${i}`, sql.NVarChar(50), stk); return `@exstk${i}`; });
+      // (MaDiem NOT IN (...) OR MaDiem IS NULL) — mirror ĐÚNG fetchActuals()
+      // ở trên (xem chú thích đầy đủ ở đó) — tránh NULL NOT IN (...) =
+      // UNKNOWN âm thầm loại bỏ dòng có MaDiem NULL.
+      excludeClause = ` AND (MaDiem NOT IN (${exPlaceholders.join(',')}) OR MaDiem IS NULL)`;
     }
     // Lọc GIAO (overlap) khoảng [NgayBatDau,NgayKetThuc] với [@from,@to] —
     // KHÔNG cần CAST(... AS DATE) qua JSON_VALUE như bản cũ vì VIEW nguồn
@@ -282,7 +314,7 @@ async function fetchPromoDayCounts(dwhPool, maHangList, from, to, stkIds) {
     const result = await request.query(`
       SELECT MaHangHienThi, NgayBatDau, NgayKetThuc
       FROM dwh.ReportFacts
-      WHERE Domain = @domain AND MaHangHienThi IN (${placeholders.join(',')})${stkClause}
+      WHERE Domain = @domain AND MaHangHienThi IN (${placeholders.join(',')})${stkClause}${excludeClause}
         AND TrangThai = '1' AND NgayBatDau <= @to AND NgayKetThuc >= @from
     `);
     for (const row of result.recordset) {
@@ -459,11 +491,56 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
   }
 
   const stkIdCache = new Map();
+  // khoStkIdsPromise (bản mới, 21/12/2026, theo yêu cầu người dùng — SỬA
+  // LỖI THẬT, đúng lớp lỗi vừa sửa ở lib/doanhThuMtdKeHoachRunner.js bản
+  // 14.49) — mã hàng khai "Áp dụng"=ALL (actualMaDiem=null) TRƯỚC ĐÂY
+  // khiến resolveStkIds() trả thẳng `null` -> fetchActuals()/
+  // fetchPromoDayCounts() KHÔNG thêm điều kiện StkId nào vào SQL, đọc MỌI
+  // STK_ID có doanh số mã hàng đó, KỂ CẢ mã Điểm khai LoaiChuoi='KHO' nếu
+  // Kho lỡ có giao dịch bán lẻ ghi nhận ở domain `doanhthu_sku_nganhhang`.
+  // Push Sale KHÔNG thuộc 2 ngoại lệ Kho.
+  //
+  // DÙNG DANH SÁCH LOẠI TRỪ (blacklist "NOT IN"), KHÔNG dùng danh sách
+  // cho phép (whitelist "IN" liệt kê mọi mã Điểm KHÔNG phải Kho) — review
+  // độc lập bắt lỗi THẬT: cách làm WHITELIST (bản sửa đầu tiên) sẽ VÔ
+  // TÌNH loại LUÔN mã Điểm MỚI MỞ CHƯA KỊP khai "Ánh xạ Điểm - STK_ID"
+  // (y hệt "Kho" ở tầng SQL — không nằm trong whitelist), khác HẲN ý
+  // nghĩa "chỉ loại đúng Kho" của 2 fix song song ở
+  // nganhHangBrgRunner.js/voucherThuHoiRunner.js. Blacklist tự nhiên AN
+  // TOÀN hơn: mã Điểm nào CHƯA khai ánh xạ sẽ KHÔNG nằm trong danh sách
+  // loại trừ (chỉ gồm đúng mã khai `LoaiChuoi='KHO'`) nên vẫn được GIỮ
+  // NGUYÊN như hành vi cũ — chỉ đúng Kho bị loại.
+  //
+  // Gộp CẢ `maStkMoi` LẪN `maStkCu` của mã Điểm Kho (không chỉ
+  // `maStkMoi`) — DÙNG CHUNG 1 danh sách loại trừ cho CẢ 3 kỳ M/M-1/Y-1,
+  // nếu chỉ lấy `maStkMoi` sẽ KHÔNG loại được mã kho CŨ của Kho (nếu Kho
+  // từng đổi STK) ở kỳ Y-1 — dù hiếm, vẫn áp dụng cho chắc.
+  //
+  // diemMapping RỖNG (lỗi kết nối CSDL ETL_DIEM_STK riêng — xem chú
+  // thích loadDiemStkMapping()) -> vòng lặp dưới không tìm thấy mã nào
+  // -> Set loại trừ RỖNG -> KHÔNG thêm "NOT IN" nào -> rơi về ĐÚNG hành
+  // vi CŨ trước khi có cơ chế loại Kho (không lọc gì) — tự nhiên AN TOÀN,
+  // không cần xử lý rẽ nhánh riêng cho trường hợp lỗi kết nối.
+  // buildKhoStkIdSet() (lib/diemStkMapping.js, bản mới) — DÙNG CHUNG với
+  // nganhHangBrgRunner.js/voucherThuHoiRunner.js (3 fix cùng đợt rà soát
+  // Kho) thay vì tự dựng lại logic gộp maStkMoi+maStkCu ở đây, tránh lặp —
+  // xem chú thích đầy đủ ở hàm đó.
+  let khoStkIdsPromise = null;
+  async function resolveKhoStkIds() {
+    if (!khoStkIdsPromise) khoStkIdsPromise = loadDiemStkMapping().then(buildKhoStkIdSet);
+    return khoStkIdsPromise;
+  }
+  // resolveStkIds() trả { stkIds, excludeStkIds } — `stkIds` (whitelist)
+  // CHỈ khi người dùng/chiến dịch TỰ CHỌN mã Điểm cụ thể (actualMaDiem
+  // khác null, hành vi CŨ không đổi); `excludeStkIds` (blacklist Kho)
+  // CHỈ áp dụng cho nhánh "ALL" (actualMaDiem=null) — mã Điểm đã CHỌN RÕ
+  // (kể cả lỡ chọn đúng Kho) giữ nguyên như trước, xem giới hạn đã biết ở
+  // "bc-push-sale.md".
   async function resolveStkIds(actualMaDiem) {
-    if (!actualMaDiem) return null;
+    if (!actualMaDiem) return { stkIds: null, excludeStkIds: await resolveKhoStkIds() };
     const key = [...actualMaDiem].sort().join('\u0000');
     if (!stkIdCache.has(key)) stkIdCache.set(key, await resolveStoreScopeStkIds(actualMaDiem));
-    return stkIdCache.get(key);
+    return { stkIds: stkIdCache.get(key), excludeStkIds: null };
   }
 
   const actualM = new Map(), actualM1 = new Map(), actualN1 = new Map(), actualCustom = new Map();
@@ -481,14 +558,14 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
   // mPromoDays/mPlainDays).
   const promoDaysM1 = new Map(), promoDaysN1 = new Map();
   for (const group of groups.values()) {
-    const stkIds = await resolveStkIds(group.actualMaDiem);
+    const { stkIds, excludeStkIds } = await resolveStkIds(group.actualMaDiem);
     const [m, m1, n1, custom, pM1, pN1] = await Promise.all([
-      fetchActuals(dwhPool, group.maHangs, periods.m.from, periods.m.to, stkIds),
-      fetchActuals(dwhPool, group.maHangs, periods.m1.from, periods.m1.to, stkIds),
-      fetchActuals(dwhPool, group.maHangs, periods.n1.from, periods.n1.to, stkIds),
-      customRange ? fetchActuals(dwhPool, group.maHangs, customRange.from, customRange.to, stkIds) : Promise.resolve(new Map()),
-      needsPromoSplit ? fetchPromoDayCounts(dwhPool, group.maHangs, periods.m1.from, periods.m1.to, stkIds) : Promise.resolve(new Map()),
-      needsPromoSplit ? fetchPromoDayCounts(dwhPool, group.maHangs, periods.n1.from, periods.n1.to, stkIds) : Promise.resolve(new Map())
+      fetchActuals(dwhPool, group.maHangs, periods.m.from, periods.m.to, stkIds, excludeStkIds),
+      fetchActuals(dwhPool, group.maHangs, periods.m1.from, periods.m1.to, stkIds, excludeStkIds),
+      fetchActuals(dwhPool, group.maHangs, periods.n1.from, periods.n1.to, stkIds, excludeStkIds),
+      customRange ? fetchActuals(dwhPool, group.maHangs, customRange.from, customRange.to, stkIds, excludeStkIds) : Promise.resolve(new Map()),
+      needsPromoSplit ? fetchPromoDayCounts(dwhPool, group.maHangs, periods.m1.from, periods.m1.to, stkIds, excludeStkIds) : Promise.resolve(new Map()),
+      needsPromoSplit ? fetchPromoDayCounts(dwhPool, group.maHangs, periods.n1.from, periods.n1.to, stkIds, excludeStkIds) : Promise.resolve(new Map())
     ]);
     for (const [k, v] of m) actualM.set(k, v);
     for (const [k, v] of m1) actualM1.set(k, v);

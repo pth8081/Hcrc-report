@@ -76,7 +76,7 @@ const { sql, getPool } = require('../db');
 const {
   fetchAllReportRows, remapEntityCode, aggregateDailyRowsByEntity, resolveRequestedRange
 } = require('./compositeReportRunner');
-const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildStkIdLookup, buildKhoStkIdSet } = require('./diemStkMapping');
 const { loadNsoMaDiemSet } = require('./nsoStores');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
@@ -413,12 +413,21 @@ async function loadIsNsoStk() {
   const diemMapping = await loadDiemStkMapping();
   const stkLookup = buildStkIdLookup(diemMapping);
   const nsoSet = await loadNsoMaDiemSet();
+  // khoStkIdSet (bản mới, 21/12/2026) — dựng CHUNG ở đây (gồm CẢ MaStkCu
+  // LẪN MaStkMoi qua buildKhoStkIdSet(), xem lib/diemStkMapping.js) để
+  // isKhoStk() nhận diện ĐÚNG cả STK_ID CŨ của 1 mã Điểm Kho (vd Kho từng
+  // đổi mã STK) — review độc lập bắt lỗi THẬT: dùng `stkLookup` (CHỈ
+  // MaStkMoi, xem buildStkIdLookup()) để nhận diện Kho sẽ BỎ SÓT dòng
+  // lastYearRows/customRows mang mã STK CŨ của Kho đó, khiến doanh thu Kho
+  // lọt lại vào "Tổng cộng toàn hệ thống BRG"/LFL/NSO cho đúng kỳ đó.
+  const khoStkIdSet = buildKhoStkIdSet(diemMapping);
   return {
-    diemMapping, stkLookup, nsoSet,
+    diemMapping, stkLookup, nsoSet, khoStkIdSet,
     isNsoStk: (stkId) => {
       const info = stkLookup.get(String(stkId));
       return !!(info && nsoSet.has(info.maDiem));
-    }
+    },
+    isKhoStk: (stkId) => khoStkIdSet.has(String(stkId))
   };
 }
 
@@ -449,20 +458,27 @@ async function resolveNganhHangBranchOptions(definition, segment) {
     if (!stkTenChiNhanh.has(key)) stkTenChiNhanh.set(key, dimensions.TenChiNhanh || null);
   }
 
-  const { diemMapping, stkLookup, isNsoStk } = await loadIsNsoStk();
+  const { stkLookup, isNsoStk, isKhoStk } = await loadIsNsoStk();
   const options = [];
   for (const [stk, tenChiNhanh] of stkTenChiNhanh) {
+    // isKhoStk() (bản mới, 21/12/2026, từ loadIsNsoStk() — gồm CẢ MaStkCu
+    // LẪN MaStkMoi, xem chú thích đầy đủ ở đó) — Kho KHÔNG được chọn thủ
+    // công ở bộ lọc "Siêu thị" của báo cáo này (báo cáo KHÔNG thuộc 2
+    // ngoại lệ Kho) — loại HẲN khỏi dropdown, không chỉ khỏi tổng mặc
+    // định (xem groupByDeptId()/isKhoStk() ở runNganhHangBrgReport()).
+    if (isKhoStk(stk)) continue;
+    // info.tenSieuThi (buildStkIdLookup() đã gắn SẴN đúng tên, không cần
+    // tra lại diemMapping.get(info.maDiem) — xem lib/diemStkMapping.js).
+    const info = stkLookup.get(stk);
     const isNso = isNsoStk(stk);
     if (segment === 'lfl' && isNso) continue;
     if (segment === 'nso' && !isNso) continue;
-    const info = stkLookup.get(stk);
-    const diemInfo = info && diemMapping.get(info.maDiem);
     // Chưa khai "Ánh xạ Điểm - STK_ID" cho mã này (bản 9.92, theo báo cáo
     // người dùng — "Siêu thị — khối..." hiện toàn mã số, không ra tên") —
     // KHÔNG bịa tên, chỉ ghi chú rõ lý do thay vì hiện trần 1 con số khó
     // hiểu, để admin biết cần bổ sung dòng đó vào "Ánh xạ Điểm - STK_ID"
     // (cùng nguyên tắc đã áp dụng ở coreZeroStockRunner.js bản 9.56).
-    const label = (diemInfo && diemInfo.tenSieuThi) || tenChiNhanh || `${stk} (chưa khai tên)`;
+    const label = (info && info.tenSieuThi) || tenChiNhanh || `${stk} (chưa khai tên)`;
     options.push({ value: stk, label });
   }
   options.sort((a, b) => a.label.localeCompare(b.label, 'vi'));
@@ -481,10 +497,24 @@ async function resolveNganhHangBranchOptions(definition, segment) {
 // stkLookup (diemStkMapping.js:buildStkIdLookup) ĐÃ trim khi đọc MaStkMoi,
 // nên 2 bên lệch nhau 1 khoảng trắng là so sánh chuỗi luôn SAI, STK_ID rơi
 // về "không tra được mã Điểm" → mặc định LFL (không nhận ra NSO).
-function groupByDeptId(rows, stkIdFilterSet) {
-  const filtered = stkIdFilterSet
-    ? rows.filter(r => stkIdFilterSet.has(String(r.dimensions?.STK_ID ?? '').trim()))
-    : rows;
+// isKhoStk (tham số TUỲ CHỌN, bản mới 21/12/2026, theo yêu cầu người
+// dùng — SỬA LỖI THẬT: segment 'brg' ("Toàn hệ thống BRG"/"Tổng cộng
+// toàn hệ thống BRG", dòng Tổng toàn hệ thống) VÀ globalCurrentMap/
+// globalLastYearMap (xem nơi gọi bên dưới) gọi groupByDeptId(rows, null)
+// — KHÔNG lọc STK_ID nào — nên nếu mã Điểm khai LoaiChuoi='KHO' ở "Ánh
+// xạ Điểm - STK_ID" có phát sinh doanh thu ở domain `doanhthu_nganhhang`,
+// nó LẪN THẲNG vào dòng "Tổng cộng toàn hệ thống BRG", đúng lớp lỗi vừa
+// sửa ở lib/doanhThuMtdKeHoachRunner.js (bản 14.49) — khác hẳn khối LFL/
+// NSO (luôn có `stkIdFilterSet` cụ thể, dù hiện tại cũng CHƯA loại trừ
+// Kho khỏi 2 tập lflStkIds/nsoStkIds — Kho hiếm khi rơi vào NSO/LFL vì 2
+// tập đó suy từ etl.NsoStores, nhưng vẫn lọc Kho ở ĐÂY cho AN TOÀN, áp
+// dụng ĐỒNG NHẤT mọi `stkIdFilterSet`, không chỉ riêng trường hợp null).
+function groupByDeptId(rows, stkIdFilterSet, isKhoStk) {
+  const filtered = rows.filter(r => {
+    const stk = String(r.dimensions?.STK_ID ?? '').trim();
+    if (isKhoStk && isKhoStk(stk)) return false;
+    return !stkIdFilterSet || stkIdFilterSet.has(stk);
+  });
   const grouped = remapEntityCode(filtered, { field: 'DEPT_ID' }, {});
   return new Map(grouped.map(r => [r.entityCode, r]));
 }
@@ -870,13 +900,27 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     : [];
   const dailyStoreTargetByMaDiem = new Map(dailyStoreTargetRows.map((r) => [r.entityCode, r.ChiTieuDoanhThu || 0]));
 
-  const { isNsoStk, stkLookup } = await loadIsNsoStk();
+  // isKhoStk() LẤY THẲNG từ loadIsNsoStk() (bản mới, 21/12/2026 — review
+  // độc lập bắt lỗi THẬT: bản đầu tự dựng qua stkLookup — CHỈ MaStkMoi,
+  // xem buildStkIdLookup() — BỎ SÓT STK_ID CŨ của 1 mã Điểm Kho từng đổi
+  // mã, khiến `lastYearRows`/`customRows` mang mã CŨ đó KHÔNG bị nhận
+  // diện là Kho. Dùng CHUNG đúng `isKhoStk` đã có sẵn ở loadIsNsoStk()
+  // (gồm CẢ MaStkCu lẫn MaStkMoi qua buildKhoStkIdSet()) — truyền vào MỌI
+  // lần gọi groupByDeptId() bên dưới (kể cả 2 lần gọi với
+  // stkIdFilterSet=null) để Kho KHÔNG BAO GIỜ lẫn vào bất kỳ tổng nào của
+  // báo cáo này, bất kể kỳ M/M-1/Y-1/custom.
+  const { isNsoStk, isKhoStk, stkLookup } = await loadIsNsoStk();
 
   const lflStkIds = new Set();
   const nsoStkIds = new Set();
   for (const r of [...currentRows, ...lastYearRows, ...m1Rows, ...customRows]) {
     const stk = String(r.dimensions?.STK_ID ?? '').trim(); // xem chú thích .trim() ở groupByDeptId()
     if (!stk) continue;
+    // Loại Kho NGAY khi xây 2 tập lọc mặc định (bản mới, review độc lập —
+    // ĐÚNG bằng xây, không chỉ ĐÚNG nhờ groupByDeptId() lọc lại sau) — nếu
+    // sau này có nơi khác dùng thẳng stkFilterBySection.lfl/.nso mà QUÊN
+    // truyền isKhoStk riêng, Kho vẫn không lọt vào vì đã bị loại từ gốc.
+    if (isKhoStk(stk)) continue;
     if (isNsoStk(stk)) nsoStkIds.add(stk); else lflStkIds.add(stk);
   }
 
@@ -922,7 +966,28 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     let sum = 0;
     let unmatched = 0;
     for (const stk of stkIds) {
-      const maDiem = stkLookup.get(String(stk))?.maDiem;
+      // isKhoStk() (bản mới, 21/12/2026) — review độc lập bắt lỗi THẬT:
+      // dropdown "Siêu thị" đã loại Kho khỏi lựa chọn (xem
+      // resolveNganhHangBranchOptions()), NHƯNG `selected` ở đây đến
+      // THẲNG từ filterValues.branchesBrg/Lfl/Nso — nếu lỡ có mã Kho lọt
+      // vào (vd filter preset lưu từ trước lúc chưa có fix này, hoặc gọi
+      // thẳng API không qua dropdown), vòng lặp cũ VẪN cộng Chỉ tiêu của
+      // Kho vào dòng "Tổng cộng" dù `groupByDeptId()` đã loại doanh thu
+      // Kho khỏi đúng dòng đó — ra Chỉ tiêu > 0 mà Doanh thu không có
+      // phần tương ứng, sai %hoàn thành. Loại Kho NGAY tại đây, cùng
+      // nguyên tắc "Kho không tính" áp dụng xuyên suốt hàm này.
+      // .trim() (review độc lập bắt lỗi THẬT) — `stk` đến từ
+      // `filterValues.branchesBrg/Lfl/Nso` (chuỗi NGƯỜI DÙNG/API gửi lên,
+      // KHÔNG chắc đã trim), trong khi `khoStkIdSet` (đằng sau
+      // `isKhoStk()`) luôn chứa STK_ID ĐÃ trim (qua `parseStkList()` —
+      // xem lib/diemStkMapping.js) — thiếu `.trim()` ở đây sẽ khiến 1 mã
+      // Kho lỡ có khoảng trắng thừa KHÔNG khớp Set, lọt qua y hệt lỗi đã
+      // sửa ở `groupByDeptId()` cho trường hợp STK_ID đọc thẳng từ JSON.
+      const stkTrimmed = String(stk).trim();
+      if (isKhoStk(stkTrimmed)) continue;
+      // .trim() dùng CHUNG (bản mới) — stkLookup cũng chỉ có key ĐÃ trim,
+      // cùng lý do ở isKhoStk() ngay trên.
+      const maDiem = stkLookup.get(stkTrimmed)?.maDiem;
       if (!maDiem) { unmatched++; continue; }
       sum += dailyStoreTargetByMaDiem.get(maDiem) || 0;
     }
@@ -965,8 +1030,8 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
   // Ngành hàng hoàn toàn KHÔNG có Chỉ tiêu VÀ KHÔNG có doanh thu (cả 2
   // kỳ, cả hệ thống) vẫn ẩn như cũ — tránh hiện 12 dòng trắng tinh mỗi
   // kỳ không ai cần xem.
-  const globalCurrentMap = groupByDeptId(currentRows, null);
-  const globalLastYearMap = groupByDeptId(lastYearRows, null);
+  const globalCurrentMap = groupByDeptId(currentRows, null, isKhoStk);
+  const globalLastYearMap = groupByDeptId(lastYearRows, null, isKhoStk);
   const nganhHangToShow = NGANH_HANG_LIST.filter(item =>
     targetMap.has(item.code) || globalCurrentMap.has(item.code) || globalLastYearMap.has(item.code)
   );
@@ -974,10 +1039,10 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
   let rows = [];
   for (const section of SECTIONS) {
     const stkFilter = stkFilterBySection[section.key];
-    const currentMap = groupByDeptId(currentRows, stkFilter);
-    const lastYearMap = groupByDeptId(lastYearRows, stkFilter);
-    const m1Map = groupByDeptId(m1Rows, stkFilter);
-    const customMap = customRange ? groupByDeptId(customRows, stkFilter) : null;
+    const currentMap = groupByDeptId(currentRows, stkFilter, isKhoStk);
+    const lastYearMap = groupByDeptId(lastYearRows, stkFilter, isKhoStk);
+    const m1Map = groupByDeptId(m1Rows, stkFilter, isKhoStk);
+    const customMap = customRange ? groupByDeptId(customRows, stkFilter, isKhoStk) : null;
     rows = rows.concat(buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, nganhHangToShow, excludeHongHuy, dailyStoreOverrideBySection[section.key], customMap));
   }
 

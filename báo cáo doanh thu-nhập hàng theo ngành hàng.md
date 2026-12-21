@@ -1359,3 +1359,49 @@ hàng" — phải thấy "Kênh mua" có thêm lựa chọn "Nhập khuyến m�
 đồng (317)" và cột "Giá vốn" mới (ra 0 ở các dòng mã 317, đúng bản
 chất). Đối chiếu tổng "Giá trị nhập" giữa 2 báo cáo cho CÙNG 1 ngày vẫn
 PHẢI khớp TUYỆT ĐỐI như trước (cả 2 VIEW cùng mở rộng phạm vi).
+
+## Bản mới, 21/12/2026 — SỬA LỖI THẬT: lẫn doanh thu Kho vào "Tổng cộng toàn hệ thống BRG"
+
+**Theo yêu cầu người dùng (quy tắc nhắc lại trực tiếp, kèm ảnh "Ánh xạ
+Điểm - STK_ID")**: *"Quy tắc không tính kho vào doanh thu nhé, báo cáo
+nào tôi yêu cầu đặc thù mới tính còn các báo cáo tính theo quy tắc ở
+file stk là chuỗi siêu thị đã định nghĩa là Mart và Mini Mart rồi nhé,
+Chuỗi định nghĩa 'Kho' không tính"*.
+
+**Lỗi thật phát hiện qua rà soát chủ động** (sau khi sửa lỗi tương tự ở
+`bc-doanhthu-mtd-ke-hoach.md` mục 1.4b, bản 14.49): `groupByDeptId(rows,
+stkIdFilterSet)` trong `lib/nganhHangBrgRunner.js` khi gọi với
+`stkIdFilterSet = null` (segment **"Toàn hệ thống BRG"** — dòng "Tổng
+cộng toàn hệ thống BRG", VÀ `globalCurrentMap`/`globalLastYearMap` dùng
+để quyết định ngành hàng nào hiện ra) KHÔNG lọc STK_ID nào cả — nếu mã
+Điểm khai `LoaiChuoi='KHO'` (vd "BRG Retail Center") có bất kỳ doanh thu
+nào ở domain `doanhthu_nganhhang`, nó LẪN THẲNG vào dòng "Tổng cộng toàn
+hệ thống BRG" mà người xem hiểu là tổng DOANH THU BÁN LẺ (không phải
+tổng gồm cả kho trung tâm).
+
+**Đã sửa**: thêm hàm `isKhoStk(stk)` — tra THẲNG 1 Set dùng chung
+`khoStkIdSet` (hàm `buildKhoStkIdSet()`, mới thêm ở
+`lib/diemStkMapping.js`, DÙNG CHUNG với `voucherThuHoiRunner.js`/
+`pushSaleCore.js` — cùng đợt rà soát Kho), gồm **CẢ MaStkCu LẪN
+MaStkMoi** của mọi mã Điểm khai `LoaiChuoi='KHO'` — **SỬA LẠI LẦN 2**
+(bản đầu, review độc lập đã bắt lỗi: tra qua `stkLookup.get(stk).maDiem`
+rồi `diemMapping.get(maDiem).loaiChuoi` CHỈ khớp `MaStkMoi`, bỏ sót mã
+STK CŨ của 1 Kho nếu từng đổi mã — khiến doanh thu Kho ở KỲ CŨ/cùng-kỳ-
+năm-trước vẫn lọt qua). Truyền `isKhoStk` vào MỌI lần gọi
+`groupByDeptId()` (cả 2 khối LFL/NSO lẫn khối BRG/global) VÀ vào
+`sumDailyStoreTargetForStks()` (loại Kho khỏi Chỉ tiêu ghi đè dòng "Tổng
+cộng" nếu lỡ có mã Kho trong danh sách siêu thị đã chọn thủ công) — Kho
+KHÔNG BAO GIỜ lọt vào bất kỳ tổng/chỉ tiêu nào của báo cáo này nữa, dù
+`stkIdFilterSet` là gì. Đồng thời loại Kho khỏi dropdown "Siêu thị —
+khối BRG" (`resolveNganhHangBranchOptions()`) — Kho KHÔNG được chọn thủ
+công, nhất quán với việc báo cáo này không thuộc 2 ngoại lệ "Báo cáo
+tổng hợp doanh thu siêu thị" (HCRC/LĐTĐ).
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi công thức tính của MỌI ngành hàng
+khác** — chỉ loại đúng các dòng doanh thu có STK_ID thuộc mã Điểm Kho.
+
+**Cách kiểm tra**: nếu Kho có phát sinh doanh thu ở domain
+`doanhthu_nganhhang` trong kỳ đang xem, dòng "Tổng cộng toàn hệ thống
+BRG" sau khi deploy PHẢI nhỏ hơn (hoặc bằng, nếu Kho không có doanh thu)
+so với trước khi sửa — đúng bằng phần doanh thu Kho đã bị loại. Dropdown
+"Siêu thị — khối BRG" không còn liệt kê mã Điểm Kho nào.

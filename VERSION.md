@@ -57,6 +57,50 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.51 — Rà soát chủ động + sửa lỗi THẬT: 3 báo cáo khác lẫn doanh thu Kho (Doanh thu theo ngành hàng BRG, Push Sale, Voucher thu hồi)
+
+**Theo yêu cầu người dùng** (quy tắc nhắc lại trực tiếp, kèm ảnh "Ánh xạ
+Điểm - STK_ID" — *"Quy tắc không tính kho vào doanh thu nhé... Chuỗi
+định nghĩa 'Kho' không tính"*) — mở rộng rà soát sau khi sửa lỗi tương
+tự ở "Theo dõi doanh thu MTD theo kế hoạch" (bản 14.49). Rà 9 file dùng
+`lib/diemStkMapping.js`, phát hiện 3 file lẫn Kho thật:
+
+1. **`lib/nganhHangBrgRunner.js`** ("Doanh thu theo ngành hàng"
+   HCRC/LĐTĐ) — segment "Toàn hệ thống BRG"
+   (`globalCurrentMap`/`globalLastYearMap`, `stkIdFilterSet=null`) không
+   lọc Kho — doanh thu Kho lẫn vào "Tổng cộng toàn hệ thống BRG". Cũng
+   lẫn vào dropdown "Siêu thị — khối BRG" và vào Chỉ tiêu ghi đè dòng
+   Tổng cộng khi người dùng tự chọn siêu thị.
+2. **`lib/pushSaleCore.js`** ("Push Sale") — mã hàng khai "Áp dụng =
+   ALL" (không giới hạn siêu thị) đọc MỌI STK_ID có doanh số, kể cả Kho.
+3. **`lib/voucherThuHoiRunner.js`** ("Báo cáo thu hồi Voucher") — không
+   lọc Kho khỏi danh sách chi tiết lẫn "Tổng cộng (N voucher)".
+
+**Đã sửa** (xem chi tiết công thức/lưu ý ở từng file `bc-*.md` tương
+ứng + "báo cáo doanh thu-nhập hàng theo ngành hàng.md"): thêm hàm dùng
+CHUNG `buildKhoStkIdSet(diemMapping)` (`lib/diemStkMapping.js`, gồm CẢ
+`MaStkCu` lẫn `MaStkMoi`) — dùng để loại Kho VÔ ĐIỀU KIỆN khỏi mọi tổng/
+Chỉ tiêu/dropdown liên quan ở cả 3 file trên. Qua 4 vòng review độc lập
+(`/code-review`), đã sửa thêm các lỗi phát sinh trong lúc sửa: SQL
+`NOT IN` thiếu `OR ... IS NULL` (NULL NOT IN = UNKNOWN, âm thầm loại
+nhầm dòng NULL); bản đầu dùng whitelist "mọi mã KHÔNG phải Kho" thay vì
+blacklist "chỉ đúng Kho" (whitelist vô tình loại cả mã Điểm MỚI MỞ chưa
+kịp khai ánh xạ); isKhoStk() ban đầu chỉ khớp `MaStkMoi` (bỏ sót mã
+Kho CŨ nếu từng đổi STK); thiếu `.trim()` khi tra STK_ID từ bộ lọc
+người dùng.
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi công thức tính của MỌI báo cáo
+khác.**
+
+**Cách kiểm tra**: nếu Kho có phát sinh dữ liệu ở đúng domain của 3 báo
+cáo trên trong kỳ đang xem, số liệu PHẢI giảm (hoặc bằng, nếu Kho không
+có dữ liệu) sau khi deploy — đúng bằng phần của Kho đã bị loại. Dropdown
+"Siêu thị — khối BRG" không còn liệt kê mã Điểm Kho.
+
+**Deploy**: KHÔNG cần đổi schema CSDL — chỉ `git pull` + `pm2 restart
+hcrc-rp-server` (CHỈ service rp-server — không đụng etl/api-server), KHÔNG
+cần build lại rp-user (không đổi frontend).
+
 ## 14.50 — "Báo cáo tổng hợp doanh thu siêu thị" (HCRC/LĐTĐ): chuyển 5 cột Kế hoạch sang đúng nhóm "Khối Tháng"
 
 **Theo yêu cầu người dùng** (đánh dấu trực tiếp trên ảnh chụp báo cáo):
