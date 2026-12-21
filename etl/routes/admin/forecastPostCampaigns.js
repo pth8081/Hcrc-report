@@ -483,7 +483,7 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       // gây khó dò đúng dòng cần sửa.
       if (seenTargetScopeAfterResolve.has(scopeKey)) {
         const raw = rawScopeBeforeCanonical.get(r) || {};
-        dupeTargetAfterResolve.push(`${r.maHang} (Mã điểm áp dụng="${raw.maDiemApDung || r.maDiemApDung}", Mã điểm loại trừ="${raw.maDiemLoaiTru || r.maDiemLoaiTru || ''}", Áp dụng Mart="${r.apDungMart || ''}", Áp dụng Minimart="${r.apDungMinimart || ''}")`);
+        dupeTargetAfterResolve.push(`${r.maHang} (Mã điểm áp dụng="${raw.maDiemApDung || r.maDiemApDung}", Mã điểm loại trừ="${raw.maDiemLoaiTru || r.maDiemLoaiTru || ''}", Áp dụng Mart="${r.apDungMart || ''}", Mã điểm loại trừ Mart="${r.maDiemLoaiTruMart || ''}", Áp dụng Minimart="${r.apDungMinimart || ''}", Mã điểm loại trừ Minimart="${r.maDiemLoaiTruMinimart || ''}")`);
       }
       seenTargetScopeAfterResolve.add(scopeKey);
     }
