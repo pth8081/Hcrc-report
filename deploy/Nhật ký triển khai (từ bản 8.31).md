@@ -25,8 +25,10 @@ Các bước ĐÚNG THỨ TỰ:
 2. `git pull`.
 3. `pm2 restart hcrc-etl` (route nhập Targets) + `pm2 restart
    hcrc-rp-server` (báo cáo đọc lại cột Hot).
-4. KHÔNG cần build lại etl-admin/rp-user (chỉ sửa logic đọc/ghi giá trị,
-   không đổi component JSX cần build).
+4. Build lại etl-admin (bản này CÓ sửa `ForecastPostCampaignsPage.jsx`,
+   admin phục vụ dạng build Vite tĩnh, không rebuild sẽ vẫn thấy "x"/"—"
+   cũ): `cd etl-admin && npm run build`. KHÔNG cần build lại rp-user
+   (chỉ sửa logic server, không đổi file JSX nào của rp-user).
 
 Kiểm tra: mở lại 1 chiến dịch Forecast Post đã có HOT=bit cũ (bất kỳ) —
 cột HOT hiện "x" (nếu trước đó đã đánh dấu HOT) hoặc trống. Nhập lại file

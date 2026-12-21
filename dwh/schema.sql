@@ -1084,12 +1084,28 @@ GO
 -- thành ĐANG HOT với nội dung "0") — thêm cột mới, tự quy đổi ĐÚNG Ý
 -- NGHĨA cũ (1 -> 'x' cho khớp đúng những gì report đã hiển thị trước khi
 -- sửa bản này; 0 -> NULL = không HOT), rồi xoá cột cũ, đổi tên lại.
+-- PHẢI tự tìm + xoá đúng constraint DEFAULT (0) của "Hot" TRƯỚC khi DROP
+-- COLUMN (SỬA LỖI THẬT qua review độc lập) — `DROP COLUMN` chỉ TỰ ĐỘNG
+-- xoá default constraint không tên khi CSDL đang ở compatibility level
+-- >= 130 (SQL Server 2016+); CSDL `HCRC_DWH` của dự án này đã XÁC NHẬN
+-- THẬT đang ở mức CŨ hơn (xem VERSION.md bản 10.16, lý do khác hẳn —
+-- `sys.dm_db_log_space_usage()` không nhận diện được) — nếu mức này vẫn
+-- chưa nâng, `DROP COLUMN` sẽ báo lỗi "object đang được tham chiếu", bỏ
+-- dở giữa chừng (đã thêm HotText nhưng chưa đổi tên lại).
 IF EXISTS (
     SELECT 1 FROM sys.columns c
     JOIN sys.types t ON c.user_type_id = t.user_type_id
     WHERE c.object_id = OBJECT_ID('dwh.ForecastPostTargets') AND c.name = 'Hot' AND t.name = 'bit'
 )
 BEGIN
+    DECLARE @HotDefaultConstraint SYSNAME;
+    SELECT @HotDefaultConstraint = dc.name
+    FROM sys.default_constraints dc
+    JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+    WHERE dc.parent_object_id = OBJECT_ID('dwh.ForecastPostTargets') AND c.name = 'Hot';
+    IF @HotDefaultConstraint IS NOT NULL
+        EXEC('ALTER TABLE dwh.ForecastPostTargets DROP CONSTRAINT [' + @HotDefaultConstraint + ']');
+
     ALTER TABLE dwh.ForecastPostTargets ADD HotText NVARCHAR(50) NULL;
     EXEC('UPDATE dwh.ForecastPostTargets SET HotText = CASE WHEN Hot = 1 THEN N''x'' ELSE NULL END');
     ALTER TABLE dwh.ForecastPostTargets DROP COLUMN Hot;
