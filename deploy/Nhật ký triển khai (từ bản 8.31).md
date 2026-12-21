@@ -14,6 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.50 — "Báo cáo tổng hợp doanh thu siêu thị" (HCRC/LĐTĐ): chuyển 5 cột Kế hoạch sang đúng nhóm "Khối Tháng"
+
+**KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server` + tài liệu.
+
+5 cột "Kế hoạch DT/Bill/TB giỏ hàng (tháng)", "Hoàn thành DT luỹ kế
+(tháng)", "Dự kiến hoàn thành kế hoạch (tháng)" chuyển từ nhóm cột "Ngày"
+sang nhóm "Tháng" (đúng tên cột) ở `buildColumnGroups()` — áp dụng cả 2
+báo cáo "(HCRC)"/"(LĐTĐ)" + "Xuất Excel theo tháng". KHÔNG đổi giá trị/
+công thức cột nào.
+
+Các bước triển khai:
+1. `git pull`.
+2. `pm2 restart hcrc-rp-server`.
+3. KHÔNG cần build lại `rp-user`.
+
+**Kiểm tra**: mở lại 2 báo cáo trên web — 5 cột Kế hoạch phải hiện dưới
+banner "Tháng YYYY-MM" (xanh dương) thay vì "Ngày YYYY-MM-DD" (xanh lá).
+
+---
+
 ## 14.49 — "Theo dõi doanh thu MTD theo kế hoạch": sửa lỗi THẬT lẫn doanh thu Kho vào Tổng toàn chuỗi/NSO/LFL
 
 **KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server`.

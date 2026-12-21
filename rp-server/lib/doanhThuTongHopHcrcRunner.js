@@ -440,12 +440,24 @@ function buildColumnGroups(labels) {
   return [
     {
       label: `Ngày ${labels.day}`, color: 'green',
-      keys: ['soBillDay', 'dtBanBuonDay', 'dtBanLeDay', 'tongCongDay', 'laiGopDay', 'tyLeLaiGopDay', 'dtBqBillDay', 'dtBqM2Day',
-        'khDoanhThuThang', 'khBillThang', 'khTbGioHangThang', 'hoanThanhDTLuyKeThang', 'duKienHoanThanh']
+      keys: ['soBillDay', 'dtBanBuonDay', 'dtBanLeDay', 'tongCongDay', 'laiGopDay', 'tyLeLaiGopDay', 'dtBqBillDay', 'dtBqM2Day']
     },
+    // 5 cột 'khDoanhThuThang'/'khBillThang'/'khTbGioHangThang'/
+    // 'hoanThanhDTLuyKeThang'/'duKienHoanThanh' (bản mới, 21/12/2026, theo
+    // yêu cầu người dùng) — CHUYỂN từ nhóm "Ngày" sang nhóm "Tháng" (ĐÚNG
+    // tên cột đã ghi rõ "(tháng)" — trước đây đặt lộn vào nhóm "Ngày",
+    // khác màu/khác kỳ với đúng ý nghĩa của chính cột đó). CHỈ đổi `keys`
+    // ở ĐÂY, KHÔNG đổi thứ tự vật lý ở buildColumns() — 5 cột này đứng
+    // NGAY TRƯỚC 8 cột "...Month" trong mảng `columns` (không có cột nào
+    // khác chen giữa) nên min/max index vẫn ra 1 dải LIỀN MẠCH, vẽ đúng 1
+    // banner "Tháng" duy nhất ở cả web (lib/DataTable.jsx:buildGroupedHeader,
+    // gộp theo CÙNG tham chiếu group liền kề)/Excel/PDF (lib/exportExcel.js,
+    // lib/exportPdf.js, gộp theo Math.min/Math.max index) — không cần sửa
+    // gì thêm ở 3 nơi đó.
     {
       label: `Tháng ${labels.month}`, color: 'blue',
-      keys: ['soBillMonth', 'dtBanBuonMonth', 'dtBanLeMonth', 'tongCongMonth', 'laiGopMonth', 'tyLeLaiGopMonth', 'dtBqBillMonth', 'dtBqM2Month']
+      keys: ['khDoanhThuThang', 'khBillThang', 'khTbGioHangThang', 'hoanThanhDTLuyKeThang', 'duKienHoanThanh',
+        'soBillMonth', 'dtBanBuonMonth', 'dtBanLeMonth', 'tongCongMonth', 'laiGopMonth', 'tyLeLaiGopMonth', 'dtBqBillMonth', 'dtBqM2Month']
     },
     {
       label: `Năm ${labels.year}`, color: 'orange',

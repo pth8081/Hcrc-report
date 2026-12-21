@@ -57,6 +57,35 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.50 — "Báo cáo tổng hợp doanh thu siêu thị" (HCRC/LĐTĐ): chuyển 5 cột Kế hoạch sang đúng nhóm "Khối Tháng"
+
+**Theo yêu cầu người dùng** (đánh dấu trực tiếp trên ảnh chụp báo cáo):
+5 cột "Kế hoạch DT (tháng)"/"Kế hoạch Bill (tháng)"/"Kế hoạch TB giỏ
+hàng (tháng)"/"Hoàn thành DT luỹ kế (tháng)"/"Dự kiến hoàn thành kế
+hoạch (tháng)" trước đây nằm trong nhóm cột "Ngày" (màu xanh lá) dù tên
+cột đã ghi rõ "(tháng)" — chuyển sang đúng nhóm "Tháng" (màu xanh dương)
+bên cạnh.
+
+**KHÔNG đổi giá trị/công thức cột nào** — chỉ đổi `keys` ở
+`buildColumnGroups()` (`rp-server/lib/doanhThuTongHopHcrcRunner.js`),
+dùng CHUNG cho cả 2 báo cáo "(HCRC)" và "(LĐTĐ)" (cùng 1 hàm) VÀ chức
+năng "Xuất Excel theo tháng" (import lại đúng hàm này). Cập nhật
+`bc-doanh-thu-tong-hop-hcrc.md` mục 1 khớp đúng nhóm cột mới.
+
+### Triển khai bản 14.50
+
+1. **KHÔNG cần đổi schema** CSDL nào.
+2. `git pull`.
+3. `pm2 restart hcrc-rp-server`.
+4. **KHÔNG cần build lại `rp-user`** (chỉ sửa backend).
+
+### Kiểm tra sau khi deploy
+
+Mở lại "Báo cáo tổng hợp doanh thu siêu thị (HCRC)" và "...(LĐTĐ)" trên
+web — 5 cột Kế hoạch phải hiện dưới banner "Tháng YYYY-MM" (màu xanh
+dương), KHÔNG còn nằm dưới banner "Ngày YYYY-MM-DD" (màu xanh lá). Kiểm
+tra thêm Xuất Excel/PDF cho khớp.
+
 ## 14.49 — "Theo dõi doanh thu MTD theo kế hoạch": sửa lỗi THẬT lẫn doanh thu Kho vào Tổng toàn chuỗi/NSO/LFL
 
 **Lỗi thật phát hiện qua đối chiếu của người dùng**: card "Tổng doanh

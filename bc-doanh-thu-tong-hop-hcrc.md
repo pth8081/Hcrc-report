@@ -170,14 +170,18 @@ từ ĐÚNG 1 ngày được chọn ("ngày neo"):
 
 - **Khối Ngày** — số liệu ĐÚNG ngày đó: Số Bill, DT Bán buôn/Bán lẻ/Tổng
   cộng, Lãi gộp, Tỉ lệ lãi gộp/DT, DT bán lẻ bình quân/Bill, DT bán lẻ
-  bình quân/m² — kèm Kế hoạch DT/Bill **CỦA CẢ THÁNG** (xác nhận với người
-  dùng — khớp đúng số liệu mẫu, kế hoạch không tách riêng theo từng ngày),
-  Kế hoạch TB giỏ hàng (= Kế hoạch DT / Kế hoạch Bill), % Hoàn thành DT
-  luỹ kế tháng, và **Dự kiến hoàn thành kế hoạch** (dự báo — xác nhận với
-  người dùng: `(DT luỹ kế tháng / số ngày đã qua) × tổng số ngày trong
-  tháng`, so với Kế hoạch DT tháng).
+  bình quân/m².
 - **Khối Tháng** — cộng dồn từ đầu tháng tới ngày đó (cùng các số liệu
-  như khối Ngày, trừ phần Kế hoạch).
+  như khối Ngày) — kèm Kế hoạch DT/Bill **CỦA CẢ THÁNG** (xác nhận với
+  người dùng — khớp đúng số liệu mẫu, kế hoạch không tách riêng theo
+  từng ngày), Kế hoạch TB giỏ hàng (= Kế hoạch DT / Kế hoạch Bill), %
+  Hoàn thành DT luỹ kế tháng, và **Dự kiến hoàn thành kế hoạch** (dự báo
+  — xác nhận với người dùng: `(DT luỹ kế tháng / số ngày đã qua) × tổng
+  số ngày trong tháng`, so với Kế hoạch DT tháng). **Bản mới, 21/12/2026
+  (theo yêu cầu người dùng, phát hiện đặt lộn nhóm cột)**: 5 cột Kế hoạch
+  này CHUYỂN từ nhóm cột "Khối Ngày" sang "Khối Tháng" (đúng tên cột đã
+  ghi rõ "(tháng)", công thức/giá trị KHÔNG đổi, chỉ đổi header nhóm màu
+  hiển thị trên web/Excel/PDF từ xanh lá sang xanh dương).
 - **Khối Năm** — cộng dồn từ đầu năm tới ngày đó (không có Lãi gộp, theo
   đúng file mẫu).
 - **KH luỹ kế năm** — Kế hoạch DT của CẢ NĂM + % hoàn thành (DT luỹ kế năm
@@ -191,7 +195,7 @@ công thức ĐANG DÙNG, không nhắc lại quá trình sửa):
   — tính TRỰC TIẾP bằng cách cộng 2 cột này, KHÔNG lấy thẳng 1 cột
   "Doanh thu" có sẵn nào khác (tránh lệch nếu nguồn đó tính thêm thành
   phần khác ngoài buôn/lẻ).
-- **"Dự kiến hoàn thành kế hoạch"** (khối Ngày, cột hiện SẴN dạng %, KHÔNG
+- **"Dự kiến hoàn thành kế hoạch"** (khối Tháng, cột hiện SẴN dạng %, KHÔNG
   phải số tiền) = `[(DT luỹ kế tháng ÷ số ngày đã qua trong tháng) × tổng
   số ngày trong tháng] ÷ Kế hoạch DT tháng × 100`. Bước trong ngoặc LẤY
   MỨC BÁN TRUNG BÌNH MỖI NGÀY đã đạt được từ đầu tháng tới ngày neo, nhân
