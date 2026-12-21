@@ -536,21 +536,29 @@ function findTargetForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
   // lúc chạy báo cáo (xem chú thích đầy đủ ở expandAllScopePricingRows()):
   // dòng Pricing "ALL" KHÔNG bung được thành từng Mã Điểm thật, giữ nguyên
   // maDiem='ALL' — KHÔNG tra được loaiChuoi của 1 sentinel không phải Mã
-  // Điểm thật — BỎ QUA lớp lọc Mart/Minimart trong đúng cửa sổ hạ tầng
-  // đang lỗi này (chỉ xét matchesScope()), tránh HOT/Tên hàng biến mất
-  // đúng lúc hạ tầng sự cố — mirror tinh thần "KHÔNG mất thông tin đã
+  // Điểm thật, NÊN CŨNG KHÔNG lọc được theo scope cụ thể của Target (SỬA
+  // LỖI THẬT qua review độc lập vòng 10 — bản TRƯỚC vẫn gọi
+  // `matchesScope(t, 'ALL')`, nhưng hàm đó kiểm tra
+  // `target.maDiemApDung.has('ALL')`: CHỈ \`true\` khi Target chính nó
+  // KHÔNG giới hạn phạm vi (apDung='All' sentinel); 1 Target giới hạn
+  // đúng 1 vài Mã Điểm cụ thể (Set các mã thật, không chứa chuỗi 'ALL')
+  // sẽ LUÔN khớp `false` — khiến HOT/Tên hàng biến mất đúng lúc hạ tầng
+  // sự cố, ngược hẳn mục đích hàm này sinh ra). LẤY THẲNG dòng ĐẦU TIÊN
+  // khớp maHang (đã lọc sẵn ở `candidates = targetsByMaHang.get(maHang)`
+  // phía trên, theo thứ tự `ORDER BY MaHang, Id` ỔN ĐỊNH của
+  // loadTargets()) — KHÔNG lọc thêm theo scope/Mart/Minimart trong đúng
+  // cửa sổ hạ tầng đang lỗi này, mirror tinh thần "KHÔNG mất thông tin đã
   // cấu hình" của expandAllScopePricingRows(). LƯU Ý (giới hạn đã biết,
   // chấp nhận được — chỉ xảy ra trong ĐÚNG cửa sổ hạ tầng lỗi này): nếu 1
-  // Mã hàng có NHIỀU dòng Target khác nhau CHỈ phân biệt bởi Mart/Minimart
-  // (vd 1 dòng chỉ Mart, 1 dòng chỉ Minimart), ở đây KHÔNG thể phân biệt
+  // Mã hàng có NHIỀU dòng Target khác phạm vi (vd 1 dòng chỉ Mart, 1 dòng
+  // chỉ Minimart, hoặc khác Mã Điểm cụ thể), ở đây KHÔNG thể phân biệt
   // được dòng nào đúng cho đúng siêu thị đó (vì chính maDiem cũng chưa
-  // xác định được) — sẽ lấy dòng ĐẦU TIÊN khớp maHang theo thứ tự
-  // `ORDER BY MaHang, Id`, có thể SAI phạm vi với 1 số siêu thị — chấp
-  // nhận đánh đổi này để "hiện thông tin tạm, có thể chưa chuẩn" còn hơn
-  // "mất trắng thông tin", đúng tinh thần "best effort khi hạ tầng lỗi"
-  // đã áp dụng ở expandAllScopePricingRows().
+  // xác định được) — luôn lấy dòng ĐẦU TIÊN, có thể SAI phạm vi với 1 số
+  // siêu thị — chấp nhận đánh đổi này để "hiện thông tin tạm, có thể
+  // chưa chuẩn" còn hơn "mất trắng thông tin", đúng tinh thần "best
+  // effort khi hạ tầng lỗi" đã áp dụng ở expandAllScopePricingRows().
   if (maDiem === ALL_STORES_SENTINEL) {
-    return candidates.find((t) => matchesScope(t, maDiem)) || null;
+    return candidates[0] || null;
   }
   return candidates.find((t) => matchesScope(t, maDiem) && matchesMartMinimartForDisplay(t, maDiem, diemMapping)) || null;
 }

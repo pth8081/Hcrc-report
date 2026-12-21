@@ -392,8 +392,15 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // Không được vừa điền "Mã điểm áp dụng" cụ thể (khác All) vừa điền "Mã
     // điểm loại trừ" trong CÙNG 1 dòng — mirror ĐÚNG matchesScope() ở
     // lib/b2bTrongLeSkus.js (maDiemLoaiTru chỉ có ý nghĩa khi apDung="All").
-    const mixErrors = targets.rows
-      .filter(r => r.maDiemApDung.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru)
+    const mixErrorRows = targets.rows
+      .filter(r => r.maDiemApDung.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru);
+    // Thêm dòng lỗi mix vào invalidScopeRows (SỬA LỖI THẬT qua review độc
+    // lập vòng 10) — cùng lý do đã áp dụng cho "mã không hợp lệ"/Mart/
+    // Minimart: tránh báo THÊM 1 lỗi "trùng lặp" không liên quan trên
+    // dòng ĐÃ có lỗi "vừa điền áp dụng vừa điền loại trừ" ở dupeTargetAfterResolve
+    // bên dưới.
+    for (const r of mixErrorRows) invalidScopeRows.add(r);
+    const mixErrors = mixErrorRows
       .map(r => `Sheet "${TARGET_SHEET_NAME}" — Mã hàng "${r.maHang}": không được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" — "Mã điểm loại trừ" chỉ dùng khi "Mã điểm áp dụng" là "All".`);
 
     // Validate 4 cột Mart/Minimart (Targets, bản mới 16/12/2026) — xem
