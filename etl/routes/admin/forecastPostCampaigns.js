@@ -360,10 +360,21 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // mirror ĐÚNG cách Pricing xử lý "Mã ST" (resolveMaDiemRows()), xem chú
     // thích đầy đủ ở resolveScopeList().
     const invalidScope = [];
+    // invalidScopeRows (SỬA LỖI THẬT qua review độc lập vòng 8) — ghi
+    // THEO ĐÚNG DÒNG (object reference, không chỉ đếm tổng số lỗi) dòng
+    // nào có mã KHÔNG hợp lệ — mirror ĐÚNG cách Pricing dùng
+    // `invalidMaDiemSet` để BỎ QUA dòng đã báo lỗi mã không hợp lệ khỏi
+    // check trùng lặp phía dưới (dupeTargetAfterResolve) — thiếu bước
+    // này, 2 dòng CÙNG gõ sai/gõ trùng 1 mã KHÔNG tồn tại (resolveScopeList()
+    // giữ NGUYÊN mã thô chưa resolve được) sẽ bị báo THÊM 1 lỗi "trùng lặp"
+    // không liên quan, gây rối admin đang cố sửa đúng lỗi "mã không hợp lệ".
+    const invalidScopeRows = new Set();
     const autoMappedTargets = [];
     for (const r of targets.rows) {
+      const invalidCountBefore = invalidScope.length;
       r.maDiemApDung = resolveScopeList(r.maDiemApDung, diemLookup, r.maHang, 'Mã điểm áp dụng', invalidScope, autoMappedTargets);
       r.maDiemLoaiTru = resolveScopeList(r.maDiemLoaiTru, diemLookup, r.maHang, 'Mã điểm loại trừ', invalidScope, autoMappedTargets);
+      if (invalidScope.length > invalidCountBefore) invalidScopeRows.add(r);
     }
     // Không được vừa điền "Mã điểm áp dụng" cụ thể (khác All) vừa điền "Mã
     // điểm loại trừ" trong CÙNG 1 dòng — mirror ĐÚNG matchesScope() ở
@@ -391,7 +402,17 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // resolve xong CẢ "Mã điểm áp dụng/loại trừ" LẪN "Mã điểm loại trừ
     // Mart/Minimart" (đủ cho CẢ vòng dedup trong-file dưới đây LẪN giá
     // trị thật sẽ ghi xuống CSDL).
+    // rawScopeBeforeCanonical (SỬA LỖI THẬT qua review độc lập vòng 8) —
+    // lưu lại giá trị TRƯỚC KHI canonical hoá (đã resolve STK_ID->Mã Điểm,
+    // nhưng CHƯA sắp xếp lại thứ tự) của 2 cột hay hiện trong thông báo lỗi
+    // "trùng lặp" bên dưới — canonicalizeScopeListForStorage() SẮP XẾP LẠI
+    // thứ tự mã trước khi ghi CSDL (đúng ý đồ, tránh trùng do gõ khác thứ
+    // tự — xem chú thích hàm đó), nhưng dùng giá trị ĐÃ sắp xếp lại này để
+    // HIỂN THỊ lỗi cho admin sẽ không khớp đúng thứ tự admin đã gõ trong
+    // file, gây khó dò đúng dòng cần sửa.
+    const rawScopeBeforeCanonical = new Map();
     for (const r of targets.rows) {
+      rawScopeBeforeCanonical.set(r, { maDiemApDung: r.maDiemApDung, maDiemLoaiTru: r.maDiemLoaiTru });
       r.maDiemApDung = canonicalizeScopeListForStorage(r.maDiemApDung);
       r.maDiemLoaiTru = canonicalizeScopeListForStorage(r.maDiemLoaiTru);
       r.maDiemLoaiTruMart = canonicalizeScopeListForStorage(r.maDiemLoaiTruMart);
@@ -414,6 +435,10 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     const seenTargetScopeAfterResolve = new Set();
     const dupeTargetAfterResolve = [];
     for (const r of targets.rows) {
+      // BỎ QUA dòng đã có mã KHÔNG hợp lệ (SỬA LỖI THẬT qua review độc
+      // lập vòng 8, mirror ĐÚNG `!invalidMaDiemSet.has(r.maDiem)` của
+      // Pricing ngay dưới) — xem chú thích đầy đủ ở invalidScopeRows.
+      if (invalidScopeRows.has(r)) continue;
       const scopeKey = [
         r.maHang,
         normalizeScopeListForDedup(r.maDiemApDung),
@@ -426,9 +451,14 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       // Ghi kèm phạm vi CỤ THỂ (không chỉ maHang) — SỬA theo review độc
       // lập: 1 mã hàng CÓ THỂ có NHIỀU dòng Target hợp lệ (khác phạm vi),
       // chỉ ghi maHang trần không đủ cho admin biết ĐÚNG dòng nào trùng
-      // khi mã hàng đó có từ 3 dòng trở lên trong file.
+      // khi mã hàng đó có từ 3 dòng trở lên trong file. Hiện ĐÚNG giá trị
+      // TRƯỚC KHI canonical hoá (rawScopeBeforeCanonical, SỬA LỖI THẬT qua
+      // review độc lập vòng 8) cho 2 cột Mã điểm áp dụng/loại trừ — tránh
+      // hiện thứ tự mã ĐÃ bị sắp xếp lại (khác thứ tự admin gõ trong file),
+      // gây khó dò đúng dòng cần sửa.
       if (seenTargetScopeAfterResolve.has(scopeKey)) {
-        dupeTargetAfterResolve.push(`${r.maHang} (Mã điểm áp dụng="${r.maDiemApDung}", Mã điểm loại trừ="${r.maDiemLoaiTru || ''}", Áp dụng Mart="${r.apDungMart || ''}", Áp dụng Minimart="${r.apDungMinimart || ''}")`);
+        const raw = rawScopeBeforeCanonical.get(r) || {};
+        dupeTargetAfterResolve.push(`${r.maHang} (Mã điểm áp dụng="${raw.maDiemApDung || r.maDiemApDung}", Mã điểm loại trừ="${raw.maDiemLoaiTru || r.maDiemLoaiTru || ''}", Áp dụng Mart="${r.apDungMart || ''}", Áp dụng Minimart="${r.apDungMinimart || ''}")`);
       }
       seenTargetScopeAfterResolve.add(scopeKey);
     }

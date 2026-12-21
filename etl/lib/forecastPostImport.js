@@ -170,7 +170,16 @@ function normalizeScopeListForDedup(value) {
 function canonicalizeScopeListForStorage(value) {
   if (!value) return value;
   if (value.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
-  const codes = value.split(',').map(s => s.trim()).filter(Boolean);
+  // .toUpperCase() từng mã (SỬA LỖI THẬT qua review độc lập vòng 8) —
+  // PHẢI khớp ĐÚNG cách normalizeScopeListForDedup() ở trên chuẩn hoá để
+  // SO SÁNH (cũng .toUpperCase() trước khi sort) — thiếu bước này, 1 mã
+  // chỉ khác NHAU VỀ CHỮ HOA/THƯỜNG giữa 2 lần nhập (vd mã kho tự nội suy
+  // ra khác hoa/thường lúc nào đó) sẽ được normalizeScopeListForDedup()
+  // coi là CÙNG phạm vi (không báo trùng lặp), nhưng lại LƯU xuống CSDL
+  // thành 2 chuỗi khác nhau (MERGE_TARGET_SQL so khớp nguyên văn, không
+  // qua .toUpperCase()) — tạo dòng trùng phạm vi thật mà không bị dedup
+  // bắt được, đúng lỗi tính năng này sinh ra để tránh.
+  const codes = value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
   // CHỈ 1 mã PHẢI trả về giá trị ĐÃ trim (SỬA LỖI THẬT qua review độc
   // lập) — trả thẳng `value` thô ở đây sẽ bỏ sót khoảng trắng thừa (vd
   // "004 " từ dữ liệu CŨ trước bản 14.45), khiến script
@@ -577,6 +586,25 @@ async function upsertForecastPostBoth(pool, campaignId, targetRows, pricingRows,
   const tx = new sql.Transaction(pool);
   await tx.begin();
   try {
+    // sp_getapplock (SỬA LỖI THẬT phát hiện qua review độc lập vòng 8) —
+    // dwh/schema.sql đã BỎ HẲN UNIQUE constraint trên ForecastPostTargets
+    // (xem chú thích đầy đủ ở đó — rủi ro vượt giới hạn độ dài khoá index
+    // với cột NVARCHAR(500)), nên KHÔNG còn tầng nào ở CSDL chặn 2 request
+    // ghi ĐỒNG THỜI cho CÙNG 1 campaign tạo ra dòng trùng phạm vi thật
+    // (dedup ở route admin chỉ xét trong ĐÚNG 1 request, không thấy được
+    // request kia đang chạy song song — MERGE dưới READ COMMITTED mặc định
+    // không tự loại race này). Khoá ĐỘC QUYỀN theo đúng campaignId (khoá
+    // tên khác nhau cho campaign khác nhau, campaign khác vẫn nhập song
+    // song bình thường) — request thứ 2 cho CÙNG campaign phải ĐỢI request
+    // thứ 1 commit/rollback xong rồi mới được chạy MERGE, loại hẳn race
+    // condition thay vì chỉ "hiếm khi xảy ra".
+    const lockResult = await new sql.Request(tx)
+      .input('resource', sql.NVarChar(100), `ForecastPostImport_${campaignId}`)
+      .query("DECLARE @r INT; EXEC @r = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 30000; SELECT @r AS ReturnCode;");
+    const lockCode = lockResult.recordset[0].ReturnCode;
+    if (lockCode < 0) {
+      throw new Error(`Không lấy được khoá nhập liệu cho chiến dịch ${campaignId} (mã lỗi sp_getapplock: ${lockCode}) — có thể đang có 1 lượt nhập file khác cho ĐÚNG chiến dịch này chạy quá lâu, thử lại sau.`);
+    }
     const targets = targetRows.length ? await writeTargetBatches(tx, campaignId, targetRows, importedBy) : { inserted: 0, updated: 0 };
     const pricing = pricingRows.length ? await writePricingBatches(tx, campaignId, pricingRows, importedBy) : { inserted: 0, updated: 0 };
     await tx.commit();
