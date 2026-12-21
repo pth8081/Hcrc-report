@@ -57,6 +57,51 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.49 — "Theo dõi doanh thu MTD theo kế hoạch": sửa lỗi THẬT lẫn doanh thu Kho vào Tổng toàn chuỗi/NSO/LFL
+
+**Lỗi thật phát hiện qua đối chiếu của người dùng**: card "Tổng doanh
+thu toàn hệ thống" của "Báo cáo doanh thu cuối ngày" (36.092.684.223đ
+Khối Mart + 6.437.334.643đ Khối Minimart = 42.530.018.866đ) lệch
+**116.883.000đ** so với dòng "Tổng toàn chuỗi" của báo cáo "Theo dõi
+doanh thu MTD theo kế hoạch" (`bc-doanhthu-mtd-all`) CÙNG kỳ
+(42.646.901.866đ). Nguyên nhân: `lib/doanhThuMtdKeHoachRunner.js` cộng
+dồn theo mã Điểm qua `lib/diemStkMapping.js` (duyệt TOÀN BỘ
+`etl.DiemStkMapping`, không tự loại Kho) nhưng KHÔNG hề lọc
+`LoaiChuoi='KHO'` ở bất kỳ đâu — khác hẳn "Báo cáo doanh thu cuối ngày"
+(đã lọc đúng qua `groupBy.excludeValues: ['KHO']` từ bản 11.3). Theo
+ĐÚNG quy tắc CLAUDE.md "Mọi báo cáo (TRỪ 'Báo cáo tổng hợp doanh thu
+siêu thị' HCRC/LĐTĐ) PHẢI LOẠI TRỪ Kho" — báo cáo này KHÔNG thuộc 2
+ngoại lệ đó, phải loại Kho.
+
+Đã sửa (xem `bc-doanhthu-mtd-ke-hoach.md` mục 1.4b để biết đầy đủ):
+thêm hàm dùng chung `isKhoMaDiem()`, áp dụng ở ĐỦ 4 nơi gộp theo mã Điểm
+trong file: `fetchActualTotalMap()` (Tổng/M-1/Y-1/So sánh tuỳ chỉnh —
+tự kéo theo đúng cả dòng "Tổng toàn chuỗi"/"NSO"/"LFL" vì các dòng đó
+tính TỪ `rows` đã lọc), `fetchBanBuonByMaDiem()` (CTTV/Horeca/Khách
+buôn — loại Kho KHÔNG tính vào cảnh báo "chưa phân hạng", tránh báo sai
+cho admin), `fetchB2BTrongLeByMaDiem()` (phòng vệ), và
+`fetchB2BTrongLeChiTiet()` (sheet "Mã hàng B2B trong bán lẻ" — sửa THẬT
+CẦN THIẾT vì sheet này liệt kê từng đơn hàng, không đi qua vòng lặp
+chính đã lọc Kho).
+
+**KHÔNG đổi schema CSDL** — chỉ sửa code `rp-server`.
+
+### Triển khai bản 14.49
+
+1. **KHÔNG cần đổi schema** CSDL nào (DWH/RP/API) cho bản này.
+2. `git pull` trên server.
+3. `pm2 restart hcrc-rp-server`.
+4. **KHÔNG cần build lại `rp-user`** (chỉ sửa code backend
+   `rp-server/lib/doanhThuMtdKeHoachRunner.js`).
+
+### Kiểm tra sau khi deploy
+
+Mở lại "Báo cáo doanh thu cuối ngày" (HCRC hoặc LĐTĐ) và "Theo dõi
+doanh thu MTD theo kế hoạch" CÙNG 1 khoảng ngày — dòng "Tổng toàn
+chuỗi" của báo cáo MTD phải khớp ĐÚNG (Khối Mart + Khối Minimart) của
+báo cáo doanh thu cuối ngày (chỉ lệch vài chục đồng do làm tròn thập
+phân).
+
 ## 14.48 — Forecast Post: sửa lỗi THẬT bỏ sót 113/115 mã hàng Minimart ở sheet Pricing + bổ sung tài liệu công thức MTD bán lẻ/B2B
 
 **Lỗi thật phát hiện qua file chiến dịch thật người dùng upload**

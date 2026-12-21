@@ -174,6 +174,33 @@ function num(v) {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
+// isKhoMaDiem (bản mới, 21/12/2026, theo yêu cầu người dùng — SỬA LỖI
+// THẬT: báo cáo này trước đây duyệt TOÀN BỘ etl.DiemStkMapping (qua
+// remapRowsToDiem()/buildStkIdLookup(), xem lib/diemStkMapping.js) KHÔNG
+// hề lọc LoaiChuoi='KHO' — khiến "Thực đạt (MTD) — Tổng" của dòng "Tổng
+// toàn chuỗi" LỚN HƠN đúng (Doanh thu khối Mart + Doanh thu khối
+// Minimart) của "Báo cáo doanh thu cuối ngày" CÙNG kỳ (báo cáo đó ĐÃ lọc
+// Kho đúng qua `excludeValues: ['KHO']` ở lib/compositeReportRunner.js
+// từ bản 11.3) — người dùng đối chiếu 2 báo cáo cùng kỳ phát hiện lệch
+// ~116,883,000đ, đúng bằng doanh thu Kho bị lẫn vào. Theo ĐÚNG quy tắc
+// CLAUDE.md "Mọi báo cáo (TRỪ 'Báo cáo tổng hợp doanh thu siêu thị'
+// HCRC/LĐTĐ) PHẢI LOẠI TRỪ Kho" — báo cáo này KHÔNG nằm trong 2 ngoại lệ
+// đó nên PHẢI loại trừ Kho ở MỌI tổng (Tổng toàn chuỗi/NSO/LFL + từng
+// dòng siêu thị), dùng CHUNG đúng 1 hàm này ở MỌI nơi gộp theo mã Điểm
+// trong file — xem các điểm gọi bên dưới (fetchActualTotalMap/
+// fetchBanBuonByMaDiem/fetchB2BTrongLeByMaDiem/fetchB2BTrongLeChiTiet).
+function isKhoMaDiem(diemMapping, maDiem) {
+  const info = diemMapping.get(maDiem);
+  // So khớp CHÍNH XÁC (KHÔNG .toUpperCase()) — ĐÚNG mẫu
+  // `groupBy.excludeValues: ['KHO']` ở lib/compositeReportRunner.js
+  // (dùng cho "Báo cáo doanh thu cuối ngày", so khớp CHÍNH XÁC chuỗi
+  // `LoaiChuoi` thô, không chuẩn hoá) — review độc lập phát hiện: nếu
+  // 2 nơi dùng 2 cách so khớp KHÁC NHAU (1 nơi chuẩn hoá hoa/thường, 1
+  // nơi không), admin lỡ khai "Kho" (không viết hoa) sẽ bị 2 báo cáo xử
+  // lý KHÁC NHAU — lại tạo ra ĐÚNG lớp lệch số mà bản sửa này muốn dẹp.
+  return !!info && info.loaiChuoi === 'KHO';
+}
+
 // sumNganhHangByStk/remapStkMeasuresToMaDiem (bản 11.52) — ĐÚNG mẫu
 // lib/doanhThuTongHopHcrcRunner.js (viết lại ở đây, không import — xem chú
 // thích đầu file). domain `doanhthu_nganhhang` khoá (STK_ID, DEPT_ID, ngày)
@@ -222,7 +249,15 @@ function remapBuToMaDiem(byBu, buIdLookup) {
 
 async function fetchActualTotalMap(pool, diemMapping, range) {
   const raw = await fetchAllReportRows(pool, { domain: ACTUAL_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
-  return new Map(remapRowsToDiem(aggregateDailyRowsByEntity(raw), diemMapping, false).map(r => [r.entityCode, r]));
+  // .filter(...) loại Kho (xem isKhoMaDiem() — SỬA LỖI THẬT, bản mới) —
+  // vòng lặp CHÍNH xây `rows` ở runDoanhThuMtdKeHoach() chỉ duyệt
+  // actualByDiem.values() (xem GIỚI HẠN ĐÃ BIẾT ở đó), nên lọc Kho NGAY
+  // TỪ ĐÂY loại Kho khỏi MỌI thứ dùng actualByDiem/lastYearMap/
+  // lastMonthMap/customMap (dòng dữ liệu + 3 dòng tổng hợp Tổng toàn
+  // chuỗi/NSO/LFL), không cần lọc lại ở nơi khác.
+  return new Map(remapRowsToDiem(aggregateDailyRowsByEntity(raw), diemMapping, false)
+    .filter(r => !isKhoMaDiem(diemMapping, r.entityCode))
+    .map(r => [r.entityCode, r]));
 }
 
 // fetchB2BTrongLeByMaDiem (SỬA bản 12.37, theo yêu cầu người dùng — ngưỡng
@@ -247,7 +282,7 @@ async function fetchActualTotalMap(pool, diemMapping, range) {
 // không áp dụng đúng mã Điểm, HOẶC giá trị đơn hàng KHÔNG vượt
 // nguongGiaTri của đúng mã hàng đó, bị loại khỏi tổng (CHƯA phải B2B
 // trong lẻ, vẫn tính nguyên vào Bán lẻ như cũ).
-async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap) {
+async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap, diemMapping) {
   const raw = await fetchAllReportRows(pool, { domain: B2B_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
   const aggregated = aggregateDailyRowsByEntity(raw);
   const byMaDiem = new Map();
@@ -266,6 +301,12 @@ async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap) {
     const stkInfo = stkId ? stkIdLookup.get(stkId) : null;
     const maDiem = stkInfo ? stkInfo.maDiem : null;
     if (!maDiem || !maHang) continue;
+    // isKhoMaDiem() (bản mới, 21/12/2026) — Kho KHÔNG tính B2B trong lẻ,
+    // phòng vệ CHẮC CHẮN (ĐÚNG tinh thần chung của báo cáo: Kho loại trừ
+    // hẳn khỏi MỌI tổng theo mã Điểm) dù trên thực tế giá trị đọc ra ở
+    // đây CHỈ được dùng trong vòng lặp CHÍNH (đã lọc Kho từ
+    // fetchActualTotalMap()) — xem isKhoMaDiem().
+    if (isKhoMaDiem(diemMapping, maDiem)) continue;
     const skuInfo = b2bSkuMap.get(maHang);
     if (!skuInfo || !matchesScope(skuInfo, maDiem)) continue;
     // So ngưỡng với AmountSoNguong (= AMOUNT CHƯA gồm SURPLUS, ĐÚNG đơn vị
@@ -300,7 +341,7 @@ async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap) {
 // không đáng tin" đã khiến tính năng này bị tắt trước đây) — CỘNG DỒN
 // riêng, báo ra 1 cảnh báo DUY NHẤT (xem nơi gọi) thay vì thêm hẳn 1 cột
 // "Khác" vào báo cáo (3 cột hiện có đã đủ theo đúng file mẫu gốc).
-async function fetchBanBuonByMaDiem(pool, range, stkIdLookup) {
+async function fetchBanBuonByMaDiem(pool, range, stkIdLookup, diemMapping) {
   const raw = await fetchAllReportRows(pool, { domain: BANBUON_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
   // KHÔNG dùng `aggregateDailyRowsByEntity()` ở đây (SỬA theo review độc
   // lập, lỗi THẬT) — hàm đó gộp CẢ KỲ thành 1 dòng/entity rồi chỉ GIỮ 1
@@ -338,6 +379,12 @@ async function fetchBanBuonByMaDiem(pool, range, stkIdLookup) {
     // lập) — tránh lặp lại ĐÚNG lớp lỗi "mất tiền lặng lẽ" ở trường hợp
     // KHÁC (STK_ID không map được, thay vì CapKhach sai) dù cùng hệ quả.
     if (!maDiem) { unclassifiedTotal += doanhThu; continue; }
+    // isKhoMaDiem() (bản mới, 21/12/2026) — Kho LOẠI TRỪ HẲN, KHÔNG cộng
+    // vào unclassifiedTotal (đó là cảnh báo "chưa phân hạng được"/"thiếu
+    // ánh xạ", KHÁC HẲN "cố ý không tính" — gộp chung sẽ hiện cảnh báo SAI
+    // cho admin tưởng CTTV/Horeca/Khách buôn đang thiếu dữ liệu ánh xạ, dù
+    // thực ra chỉ là doanh thu Kho đúng cần loại).
+    if (isKhoMaDiem(diemMapping, maDiem)) continue;
     const capKhach = Number(row.dimensions && row.dimensions.CapKhach);
     let acc = byMaDiem.get(maDiem);
     if (!acc) { acc = { cttv: 0, horeca: 0, khachBuon: 0 }; byMaDiem.set(maDiem, acc); }
@@ -581,13 +628,13 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     fetchActualTotalMap(pool, diemMapping, lastYearRange),
     fetchActualTotalMap(pool, diemMapping, lastMonthRange),
     customRange ? fetchActualTotalMap(pool, diemMapping, customRange) : Promise.resolve(new Map()),
-    fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap),
-    fetchB2BTrongLeByMaDiem(pool, lastMonthRange, stkIdLookup, b2bSkuMap),
-    fetchB2BTrongLeByMaDiem(pool, lastYearRange, stkIdLookup, b2bSkuMap),
+    fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap, diemMapping),
+    fetchB2BTrongLeByMaDiem(pool, lastMonthRange, stkIdLookup, b2bSkuMap, diemMapping),
+    fetchB2BTrongLeByMaDiem(pool, lastYearRange, stkIdLookup, b2bSkuMap, diemMapping),
     // banBuonByMaDiem (bản mới) — CTTV/Horeca/Khách buôn, CHỈ kỳ HIỆN TẠI
     // (describeColumns() không khai M-1/Y-1 cho 3 cột này) — xem
     // BANBUON_DOMAIN/fetchBanBuonByMaDiem() ở trên.
-    fetchBanBuonByMaDiem(pool, range, stkIdLookup)
+    fetchBanBuonByMaDiem(pool, range, stkIdLookup, diemMapping)
   ]);
   const { byMaDiem: banBuonByMaDiem, unclassifiedTotal: banBuonUnclassified } = banBuonResult;
 
@@ -794,8 +841,10 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // BIẾT") — CTTV/Horeca/Khách buôn của mã Điểm đó bị loại khỏi MỌI dòng
   // tổng hợp mà KHÔNG CÓ cảnh báo nào (`banBuonUnclassified` chỉ bắt lỗi
   // phân hạng/ánh xạ, KHÔNG bắt trường hợp mã Điểm bị loại hẳn) — rủi ro
-  // THẬT với 1 mã Điểm CHUYÊN bán buôn (vd kho/điểm giao hàng CTTV/Horeca
-  // không có doanh thu bán lẻ nào), KHÔNG chỉ "hiếm/tự hết" như lý do
+  // THẬT với 1 mã Điểm MART/MINIMART CHUYÊN bán buôn, không có doanh thu
+  // bán lẻ nào (Kho KHÔNG rơi vào trường hợp này nữa — đã loại hẳn ngay
+  // từ fetchBanBuonByMaDiem(), xem isKhoMaDiem(), bản mới 21/12/2026),
+  // KHÔNG chỉ "hiếm/tự hết" như lý do
   // chấp nhận ban đầu cho `b2bTrongLeHienTai` — gộp CHUNG vào đúng cảnh
   // báo ở trên, không tách cảnh báo riêng (người xem chỉ cần biết TỔNG số
   // tiền CTTV/Horeca/Khách buôn đang bị thiếu, không cần phân biệt lý do).
@@ -923,7 +972,7 @@ const KY_LABEL_NAM_TRUOC = 'Cùng kỳ năm trước (Y-1)';
 // fetchB2BTrongLeByMaDiem() ở trên (CÙNG domain/stkIdLookup/b2bSkuMap),
 // chỉ khác: trả về TỪNG DÒNG đơn hàng (KHÔNG cộng dồn theo maDiem) kèm
 // `ky` để gắn nhãn kỳ.
-async function fetchB2BTrongLeChiTiet(pool, range, stkIdLookup, b2bSkuMap, kyLabel) {
+async function fetchB2BTrongLeChiTiet(pool, range, stkIdLookup, b2bSkuMap, kyLabel, diemMapping) {
   const raw = await fetchAllReportRows(pool, { domain: B2B_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
   const rows = [];
   for (const row of raw) {
@@ -932,6 +981,12 @@ async function fetchB2BTrongLeChiTiet(pool, range, stkIdLookup, b2bSkuMap, kyLab
     const stkInfo = stkId ? stkIdLookup.get(stkId) : null;
     const maDiem = stkInfo ? stkInfo.maDiem : null;
     if (!maDiem || !maHang) continue;
+    // isKhoMaDiem() (bản mới, 21/12/2026) — SHEET NÀY liệt kê TỪNG đơn
+    // hàng, KHÔNG đi qua vòng lặp chính (đã lọc Kho từ
+    // fetchActualTotalMap()) — PHẢI tự lọc Kho ở ĐÚNG đây, khác hẳn
+    // fetchB2BTrongLeByMaDiem() ở trên (chỉ cần phòng vệ vì giá trị đã
+    // được lọc gián tiếp qua vòng lặp chính).
+    if (isKhoMaDiem(diemMapping, maDiem)) continue;
     const skuInfo = b2bSkuMap.get(maHang);
     if (!skuInfo || !matchesScope(skuInfo, maDiem)) continue;
     const amountSoSanh = (row.measures && row.measures.AmountSoNguong) || 0;
@@ -979,9 +1034,9 @@ async function runDoanhThuMtdKeHoachB2BChiTiet(definition, filterValues = {}, pa
   const b2bLoadErr = b2bSkuMap.size === 0 ? getB2BTrongLeLoadError() : null;
 
   const [hienTai, thangTruoc, namTruoc] = await Promise.all([
-    fetchB2BTrongLeChiTiet(pool, range, stkIdLookup, b2bSkuMap, KY_LABEL_HIEN_TAI),
-    fetchB2BTrongLeChiTiet(pool, lastMonthRange, stkIdLookup, b2bSkuMap, KY_LABEL_THANG_TRUOC),
-    fetchB2BTrongLeChiTiet(pool, lastYearRange, stkIdLookup, b2bSkuMap, KY_LABEL_NAM_TRUOC)
+    fetchB2BTrongLeChiTiet(pool, range, stkIdLookup, b2bSkuMap, KY_LABEL_HIEN_TAI, diemMapping),
+    fetchB2BTrongLeChiTiet(pool, lastMonthRange, stkIdLookup, b2bSkuMap, KY_LABEL_THANG_TRUOC, diemMapping),
+    fetchB2BTrongLeChiTiet(pool, lastYearRange, stkIdLookup, b2bSkuMap, KY_LABEL_NAM_TRUOC, diemMapping)
   ]);
   // Sắp xếp theo Mã hàng rồi Ngày giao dịch (review độc lập phát hiện —
   // thiếu sort, 3 mảng nối thẳng ra theo đúng thứ tự SQL trả về, khó dò

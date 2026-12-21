@@ -167,6 +167,66 @@ trong lẻ" (nhóm 5, TRANS_CODE 221 — hoàn toàn KHÁC nguồn, nằm "ẩn"
 Bán lẻ chứ không phải trong Bán buôn) — ĐỀU là số ĐỘC LẬP, KHÔNG được
 cộng/trừ lẫn nhau để đối chiếu.
 
+### 1.4b. Kho PHẢI LOẠI TRỪ khỏi TOÀN BỘ báo cáo này (bản mới, 21/12/2026 — SỬA LỖI THẬT)
+
+**Lỗi đã xảy ra**: người dùng đối chiếu card "Tổng doanh thu toàn hệ
+thống" của "Báo cáo doanh thu cuối ngày" (36.092.684.223đ Khối Mart +
+6.437.334.643đ Khối Minimart = 42.530.018.866đ) với dòng "Tổng toàn
+chuỗi" của báo cáo NÀY CÙNG kỳ (42.646.901.866đ) — lệch
+**116.883.000đ**, đúng bằng doanh thu của các mã Điểm khai
+`LoaiChuoi='KHO'` ở "Ánh xạ Điểm - STK_ID" đã bị LẪN vào.
+
+**Nguyên nhân**: 4 nhóm "Thực đạt (MTD)" ở mục 1.4a đều cộng dồn theo MÃ
+ĐIỂM qua `lib/diemStkMapping.js` (`remapRowsToDiem()`/`buildStkIdLookup()`/
+`buildBuIdLookup()`) — các hàm DÙNG CHUNG này duyệt **TOÀN BỘ**
+`etl.DiemStkMapping` đang `IsActive=1`, KHÔNG tự loại mã Điểm nào khai
+Kho (đúng thiết kế — nhiều báo cáo khác CẦN thấy Kho như 1 dòng dữ liệu
+riêng, vd domain `tonkho_sku`). Vòng lặp CHÍNH của báo cáo này
+(`runDoanhThuMtdKeHoach()`, `lib/doanhThuMtdKeHoachRunner.js`) trước đây
+duyệt thẳng `actualByDiem.values()` KHÔNG lọc Kho — khác hẳn "Báo cáo
+doanh thu cuối ngày" (đã lọc đúng qua `groupBy.excludeValues: ['KHO']` ở
+`lib/compositeReportRunner.js` từ bản 11.3) — nên dòng "Tổng toàn chuỗi"/
+"NSO"/"LFL" VÀ từng dòng siêu thị của báo cáo NÀY đều LẪN cả doanh thu
+Kho, trong khi "Báo cáo doanh thu cuối ngày" đã đúng từ trước.
+
+**Theo ĐÚNG quy tắc CLAUDE.md** "Mọi báo cáo (TRỪ 'Báo cáo tổng hợp
+doanh thu siêu thị' HCRC/LĐTĐ) PHẢI LOẠI TRỪ Kho — chỉ tính Mart/
+Minimart" — báo cáo "Theo dõi doanh thu MTD theo kế hoạch" KHÔNG nằm
+trong 2 ngoại lệ đó, nên PHẢI loại Kho giống "Báo cáo doanh thu cuối
+ngày".
+
+**Cách sửa** — thêm hàm `isKhoMaDiem(diemMapping, maDiem)` dùng CHUNG,
+áp dụng ở ĐỦ 4 nơi gộp theo mã Điểm trong file:
+1. `fetchActualTotalMap()` — lọc Kho NGAY TỪ ĐÂY, loại Kho khỏi
+   `actualByDiem`/`lastYearMap`/`lastMonthMap`/`customMap` → vòng lặp
+   chính (chỉ duyệt `actualByDiem.values()`) tự động KHÔNG còn thấy Kho
+   nữa → dòng "Tổng toàn chuỗi"/"NSO"/"LFL" (tính từ `rows` đã lọc) tự
+   đúng theo, không cần sửa thêm ở `buildGroupRow()`.
+2. `fetchBanBuonByMaDiem()` (CTTV/Horeca/Khách buôn) — loại Kho NGAY khi
+   gặp, **KHÔNG cộng vào `unclassifiedTotal`** (khác hẳn STK_ID chưa ánh
+   xạ/CapKhach chưa phân hạng — đó là CẢNH BÁO "thiếu dữ liệu", còn Kho
+   là CỐ Ý không tính, gộp chung sẽ khiến admin tưởng nhầm đang thiếu ánh
+   xạ DEALER).
+3. `fetchB2BTrongLeByMaDiem()` (B2B trong lẻ cộng theo mã Điểm) — lọc Kho
+   CHỈ LÀ PHÒNG VỆ, hiện KHÔNG load-bearing: kết quả hàm này chỉ được
+   đọc (`b2bByMaDiem.get(maDiem)`) BÊN TRONG vòng lặp chính, vòng lặp đó
+   CHỈ duyệt `actualByDiem.values()` (đã lọc Kho ở bước 1) nên Kho không
+   bao giờ được tra tới giá trị này dù có lọc ở đây hay không. VẪN lọc
+   tại nguồn cho nhất quán VÀ để không trở thành lỗi ẩn nếu sau này có ai
+   đổi vòng lặp chính sang duyệt theo nguồn khác — nếu sửa vòng lặp chính
+   theo hướng đó, PHẢI kiểm tra lại đúng điểm này có còn đủ hay không.
+4. `fetchB2BTrongLeChiTiet()` (sheet "Mã hàng B2B trong bán lẻ", liệt kê
+   TỪNG đơn hàng) — đây là **SỬA THẬT CẦN THIẾT**, không phải phòng vệ:
+   sheet này KHÔNG đi qua vòng lặp chính nên nếu Kho có đơn bán lẻ
+   (221) đủ điều kiện B2B trong lẻ, nó sẽ lọt thẳng vào sheet này nếu
+   không lọc riêng.
+
+**Cách kiểm tra sau khi triển khai**: mở lại "Báo cáo doanh thu cuối
+ngày" và "Theo dõi doanh thu MTD theo kế hoạch" CÙNG 1 khoảng ngày —
+dòng "Tổng toàn chuỗi" (báo cáo MTD) phải khớp ĐÚNG (Khối Mart + Khối
+Minimart) của báo cáo doanh thu cuối ngày (chỉ lệch vài chục đồng do làm
+tròn thập phân, KHÔNG còn lệch hàng chục/trăm triệu như trước).
+
 ### 1.4. Cột "Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn"
 
 TÍNH TỰ ĐỘNG (không còn nhập tay) từ đúng dữ liệu khách hàng bán buôn đã

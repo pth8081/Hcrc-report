@@ -14,6 +14,29 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.49 — "Theo dõi doanh thu MTD theo kế hoạch": sửa lỗi THẬT lẫn doanh thu Kho vào Tổng toàn chuỗi/NSO/LFL
+
+**KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server`.
+
+**Lỗi thật**: dòng "Tổng toàn chuỗi" của báo cáo "Theo dõi doanh thu MTD
+theo kế hoạch" lẫn cả doanh thu Kho (lệch 116.883.000đ so với (Khối Mart
++ Khối Minimart) của "Báo cáo doanh thu cuối ngày" cùng kỳ — báo cáo đó
+đã loại Kho đúng từ trước). Đã thêm `isKhoMaDiem()` và áp dụng ở 4 nơi
+gộp theo mã Điểm trong `rp-server/lib/doanhThuMtdKeHoachRunner.js` —
+xem `bc-doanhthu-mtd-ke-hoach.md` mục 1.4b.
+
+Các bước triển khai:
+1. `git pull`.
+2. `pm2 restart hcrc-rp-server`.
+3. KHÔNG cần build lại `rp-user` (chỉ sửa backend).
+
+**Kiểm tra**: mở lại "Báo cáo doanh thu cuối ngày" và "Theo dõi doanh
+thu MTD theo kế hoạch" CÙNG 1 khoảng ngày — dòng "Tổng toàn chuỗi" phải
+khớp ĐÚNG (Khối Mart + Khối Minimart) của báo cáo doanh thu cuối ngày
+(chỉ lệch vài chục đồng do làm tròn).
+
+---
+
 ## 14.48 — Forecast Post: sửa lỗi THẬT bỏ sót 113/115 mã hàng Minimart ở sheet Pricing + bổ sung tài liệu công thức MTD
 
 **CÓ đổi schema CSDL `HCRC_DWH`** (bỏ UNIQUE constraint
