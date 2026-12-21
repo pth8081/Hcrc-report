@@ -131,7 +131,17 @@ function normalizeChainFlag(raw) {
 // trong thông báo lỗi ("Mã điểm áp dụng" cho Targets, "Mã ST" cho Pricing
 // — Pricing KHÔNG có cột "Mã ST áp dụng" riêng, chính "Mã ST" đã làm vai
 // trò đó).
-function validateChainTypeColumns(rows, diemLookup, sheetLabel, scopeNoun, outerFieldLabel, isOuterScopeAll, autoMapped) {
+// invalidRows (tham số thứ 8, TUỲ CHỌN — SỬA LỖI THẬT qua review độc lập
+// vòng 9) — 1 Set, nếu truyền vào, sẽ được ghi THÊM các dòng (object
+// reference) có "Áp dụng Mart/Minimart" hoặc "Mã điểm/ST loại trừ
+// Mart/Minimart" KHÔNG hợp lệ — dùng để Targets BỎ QUA đúng những dòng
+// này khỏi check trùng lặp sau khi resolve (dupeTargetAfterResolve, mirror
+// ĐÚNG tinh thần invalidScopeRows đã dùng cho "Mã điểm áp dụng/loại trừ")
+// — tránh báo THÊM 1 lỗi "trùng lặp" không liên quan trên dòng ĐÃ có lỗi
+// "mã không hợp lệ" ở cột Mart/Minimart. Pricing KHÔNG truyền tham số này
+// (không có check trùng lặp riêng theo kiểu Targets), giữ NGUYÊN hành vi
+// cũ.
+function validateChainTypeColumns(rows, diemLookup, sheetLabel, scopeNoun, outerFieldLabel, isOuterScopeAll, autoMapped, invalidRows) {
   const errors = [];
   for (const r of rows) {
     for (const [flagKey, excludeKey, chainLabel] of [
@@ -141,10 +151,13 @@ function validateChainTypeColumns(rows, diemLookup, sheetLabel, scopeNoun, outer
       const flag = normalizeChainFlag(r[flagKey]);
       if (!flag.ok) {
         errors.push(`Sheet "${sheetLabel}" — Mã hàng "${r.maHang}": "Áp dụng ${chainLabel}" chỉ chấp nhận để trống hoặc "All", đang gõ "${flag.value}"`);
+        if (invalidRows) invalidRows.add(r);
       } else {
         r[flagKey] = flag.value;
       }
+      const excludeErrorCountBefore = errors.length;
       r[excludeKey] = resolveScopeList(r[excludeKey], diemLookup, r.maHang, `${scopeNoun} loại trừ ${chainLabel}`, errors, autoMapped);
+      if (invalidRows && errors.length > excludeErrorCountBefore) invalidRows.add(r);
       // CHỈ báo lỗi mix này khi "Áp dụng ${chainLabel}" ĐÃ HỢP LỆ (flag.ok)
       // nhưng không phải "All" (SỬA LỖI THẬT phát hiện qua review độc
       // lập) — nếu flag KHÔNG hợp lệ (đã báo lỗi riêng ở trên), không báo
@@ -384,10 +397,15 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       .map(r => `Sheet "${TARGET_SHEET_NAME}" — Mã hàng "${r.maHang}": không được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" — "Mã điểm loại trừ" chỉ dùng khi "Mã điểm áp dụng" là "All".`);
 
     // Validate 4 cột Mart/Minimart (Targets, bản mới 16/12/2026) — xem
-    // validateChainTypeColumns() ở đầu file.
+    // validateChainTypeColumns() ở đầu file. Truyền `invalidScopeRows`
+    // (SỬA LỖI THẬT qua review độc lập vòng 9) — gộp CHUNG 1 Set với "Mã
+    // điểm áp dụng/loại trừ" ở trên, để dòng có "Áp dụng Mart/Minimart"
+    // hoặc "Mã điểm loại trừ Mart/Minimart" KHÔNG hợp lệ CŨNG được bỏ
+    // qua khỏi check trùng lặp sau khi resolve (dupeTargetAfterResolve
+    // bên dưới), không chỉ riêng lỗi ở "Mã điểm áp dụng/loại trừ".
     const chainTypeErrorsTargets = validateChainTypeColumns(
       targets.rows, diemLookup, TARGET_SHEET_NAME, 'Mã điểm', 'Mã điểm áp dụng',
-      (r) => r.maDiemApDung.toUpperCase() === ALL_STORES_SENTINEL, autoMappedTargets
+      (r) => r.maDiemApDung.toUpperCase() === ALL_STORES_SENTINEL, autoMappedTargets, invalidScopeRows
     );
 
     // canonicalizeScopeListForStorage() (SỬA LỖI THẬT qua review độc lập)

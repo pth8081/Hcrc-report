@@ -601,7 +601,12 @@ async function upsertForecastPostBoth(pool, campaignId, targetRows, pricingRows,
     const lockResult = await new sql.Request(tx)
       .input('resource', sql.NVarChar(100), `ForecastPostImport_${campaignId}`)
       .query("DECLARE @r INT; EXEC @r = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 30000; SELECT @r AS ReturnCode;");
-    const lockCode = lockResult.recordset[0].ReturnCode;
+    // Chống dòng rỗng (SỬA LỖI THẬT qua review độc lập vòng 9) — đọc thẳng
+    // `recordset[0]` không kiểm tra có dòng hay không sẽ NÉM TypeError thô
+    // ("Cannot read properties of undefined") nếu driver/SQL Server trả về
+    // recordset rỗng (vd quirk hiếm của driver) — che mất đúng thông báo
+    // lỗi RÕ RÀNG bên dưới, khó debug hơn hẳn.
+    const lockCode = (lockResult.recordset && lockResult.recordset.length) ? lockResult.recordset[0].ReturnCode : -999;
     if (lockCode < 0) {
       throw new Error(`Không lấy được khoá nhập liệu cho chiến dịch ${campaignId} (mã lỗi sp_getapplock: ${lockCode}) — có thể đang có 1 lượt nhập file khác cho ĐÚNG chiến dịch này chạy quá lâu, thử lại sau.`);
     }
