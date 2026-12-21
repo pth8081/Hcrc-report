@@ -171,7 +171,14 @@ function canonicalizeScopeListForStorage(value) {
   if (!value) return value;
   if (value.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
   const codes = value.split(',').map(s => s.trim()).filter(Boolean);
-  if (codes.length <= 1) return value;
+  // CHỈ 1 mã (hoặc rỗng sau khi lọc) vẫn PHẢI trả về giá trị ĐÃ trim
+  // (SỬA LỖI THẬT qua review độc lập) — trả thẳng `value` thô ở đây sẽ bỏ
+  // sót khoảng trắng thừa (vd "004 " từ dữ liệu CŨ trước bản 14.45), khiến
+  // script backfillForecastPostTargetsScopeCanonical.js coi dòng đó "không
+  // cần sửa" (so sánh y hệt giá trị thô có khoảng trắng), rồi lần nhập
+  // SAU (đã trim sạch) không khớp MERGE_TARGET_SQL — đúng lỗi trùng lặp
+  // tính năng này sinh ra để tránh.
+  if (codes.length <= 1) return codes[0] || value;
   return [...new Set(codes)].sort((a, b) => a.localeCompare(b)).join(', ');
 }
 

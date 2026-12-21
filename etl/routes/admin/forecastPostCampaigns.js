@@ -423,7 +423,13 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
         (r.apDungMinimart || '').toUpperCase(),
         normalizeScopeListForDedup(r.maDiemLoaiTruMinimart)
       ].join('\u0000');
-      if (seenTargetScopeAfterResolve.has(scopeKey)) dupeTargetAfterResolve.push(r.maHang);
+      // Ghi kèm phạm vi CỤ THỂ (không chỉ maHang) — SỬA theo review độc
+      // lập: 1 mã hàng CÓ THỂ có NHIỀU dòng Target hợp lệ (khác phạm vi),
+      // chỉ ghi maHang trần không đủ cho admin biết ĐÚNG dòng nào trùng
+      // khi mã hàng đó có từ 3 dòng trở lên trong file.
+      if (seenTargetScopeAfterResolve.has(scopeKey)) {
+        dupeTargetAfterResolve.push(`${r.maHang} (Mã điểm áp dụng="${r.maDiemApDung}", Mã điểm loại trừ="${r.maDiemLoaiTru || ''}", Áp dụng Mart="${r.apDungMart || ''}", Áp dụng Minimart="${r.apDungMinimart || ''}")`);
+      }
       seenTargetScopeAfterResolve.add(scopeKey);
     }
 

@@ -496,6 +496,19 @@ function expandAllScopePricingRows(pricingRows, diemMapping) {
 function findTargetForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
   const candidates = targetsByMaHang.get(maHang);
   if (!candidates) return null;
+  // maDiem vẫn là sentinel 'ALL' THÔ (SỬA LỖI THẬT qua review độc lập) —
+  // KHÔNG phải 1 Mã Điểm cụ thể — xảy ra khi `etl.DiemStkMapping` lỗi/rỗng
+  // lúc chạy báo cáo (xem chú thích đầy đủ ở expandAllScopePricingRows()):
+  // dòng Pricing "ALL" KHÔNG bung được thành từng Mã Điểm thật, giữ nguyên
+  // maDiem='ALL'. matchesChainTypeScope(t, 'ALL', diemMapping) sẽ LUÔN trả
+  // `false` khi target có "Áp dụng Mart/Minimart" (không tra được
+  // loaiChuoi của 1 sentinel không phải Mã Điểm thật) — BỎ QUA lớp lọc
+  // này trong đúng cửa sổ hạ tầng đang lỗi này (chỉ xét matchesScope()),
+  // tránh HOT/Tên hàng biến mất đúng lúc hạ tầng sự cố — mirror tinh thần
+  // "KHÔNG mất thông tin đã cấu hình" của expandAllScopePricingRows().
+  if (maDiem === ALL_STORES_SENTINEL) {
+    return candidates.find((t) => matchesScope(t, maDiem)) || null;
+  }
   return candidates.find((t) => matchesScope(t, maDiem) && matchesChainTypeScope(t, maDiem, diemMapping)) || null;
 }
 
