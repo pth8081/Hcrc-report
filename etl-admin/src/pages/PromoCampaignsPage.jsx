@@ -5,7 +5,7 @@
 // "bc-brg-weekly-post.md" + etl/routes/admin/promoCampaigns.js. Số liệu
 // THỰC TẾ (bán hàng/tồn kho) KHÔNG upload ở đây — báo cáo tự đọc từ domain
 // đã có sẵn.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
@@ -21,6 +21,17 @@ export default function PromoCampaignsPage() {
   const [deletingCampaignId, setDeletingCampaignId] = useState(null);
   const [togglingStatusId, setTogglingStatusId] = useState(null);
   const [selectedCampaignId, setSelectedCampaignId] = useState(null);
+  // focusToken (21/12/2026, sửa theo /code-review) — TĂNG mỗi lần bấm
+  // "Quản lý SKU/Trọng số", KỂ CẢ bấm lại ĐÚNG chiến dịch đang mở (khác
+  // `selectedCampaignId` — nếu chỉ dùng id, bấm lại CÙNG 1 dòng sau khi
+  // đã cuộn lên xem bảng danh sách sẽ KHÔNG đổi state, React bỏ qua
+  // re-render, useEffect cuộn trong CampaignDetail không chạy lại —
+  // đúng lỗi "bấm lại không cuộn" tính năng này sinh ra để sửa).
+  const [focusToken, setFocusToken] = useState(0);
+  function openCampaignDetail(id) {
+    setSelectedCampaignId(id);
+    setFocusToken((t) => t + 1);
+  }
 
   function reloadCampaigns() {
     api.get('/promo-campaigns').then(setCampaigns).catch(err => setError(err.message));
@@ -127,7 +138,7 @@ export default function PromoCampaignsPage() {
           {
             key: 'actions', label: '', render: (r) => (
               <>
-                <button type="button" onClick={() => setSelectedCampaignId(r.id)}>Quản lý SKU/Trọng số</button>{' '}
+                <button type="button" onClick={() => openCampaignDetail(r.id)}>Quản lý SKU/Trọng số</button>{' '}
                 {/* "Sửa" chặn ở backend khi đã đóng (xem PUT /:id) — vô
                     hiệu hoá luôn ở đây để không bấm vào chỉ để nhận lỗi,
                     phải "Mở lại" trước. */}
@@ -173,12 +184,12 @@ export default function PromoCampaignsPage() {
         </div>
       </form>
 
-      {selectedCampaign && <CampaignDetail campaign={selectedCampaign} onClose={() => setSelectedCampaignId(null)} />}
+      {selectedCampaign && <CampaignDetail campaign={selectedCampaign} focusToken={focusToken} onClose={() => setSelectedCampaignId(null)} />}
     </div>
   );
 }
 
-function CampaignDetail({ campaign, onClose }) {
+function CampaignDetail({ campaign, focusToken, onClose }) {
   // refreshToken (bản 14.25) — tăng lên mỗi lần Nhập file GỘP thành công,
   // để CẢ SkuPanel LẪN StoreWeightPanel tự load lại bảng của mình (2 bảng
   // CSDL vẫn tách riêng — chỉ GỘP khâu upload file, không gộp dữ liệu).
@@ -190,8 +201,29 @@ function CampaignDetail({ campaign, onClose }) {
   // bật/tắt đúng nút "Xuất file" ở CombinedImportPanel.
   const [skuCount, setSkuCount] = useState(0);
   const [storeWeightCount, setStoreWeightCount] = useState(0);
+  // detailRef (21/12/2026, theo yêu cầu người dùng) — bấm "Quản lý
+  // SKU/Trọng số" ở 1 dòng chiến dịch BẤT KỲ trong bảng danh sách (có thể
+  // nằm rất xa phía trên) trước đây phải TỰ CUỘN TAY xuống mới thấy khung
+  // chi tiết này (luôn render ở CUỐI trang, sau cả bảng danh sách lẫn form
+  // thêm/sửa) — nay TỰ CUỘN xuống ngay khi mở.
+  //
+  // PHỤ THUỘC `focusToken` (SỬA theo /code-review, KHÔNG dùng
+  // `campaign.id`) — `campaign.id` KHÔNG đổi khi admin bấm lại nút
+  // "Quản lý SKU/Trọng số" của CHÍNH chiến dịch đang mở (vd cuộn lên xem
+  // lại bảng danh sách rồi bấm lại đúng dòng đó) — `setSelectedCampaignId`
+  // khi đó là NO-OP (giá trị cũ = giá trị mới), React bỏ qua re-render,
+  // effect phụ thuộc `campaign.id` sẽ KHÔNG chạy lại, tái lập đúng lỗi
+  // "bấm không cuộn" mà tính năng này sinh ra để sửa. `focusToken` (tăng ở
+  // component cha MỖI lần bấm nút, kể cả bấm lại cùng 1 dòng) đảm bảo
+  // effect LUÔN chạy lại, bất kể chiến dịch đổi hay giữ nguyên.
+  const detailRef = useRef(null);
+  useEffect(() => {
+    if (typeof detailRef.current?.scrollIntoView === 'function') {
+      detailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [focusToken]);
   return (
-    <div style={{ marginTop: 24, borderTop: '2px solid #ccc', paddingTop: 16 }}>
+    <div ref={detailRef} style={{ marginTop: 24, borderTop: '2px solid #ccc', paddingTop: 16 }}>
       <h2>Chi tiết chiến dịch: {campaign.name} <button type="button" onClick={onClose}>Đóng</button></h2>
       {/* isActive (bản 11.40) — chiến dịch ĐÃ ĐÓNG (khác nút "Đóng" ngay
           trên, chỉ để thu gọn khung chi tiết này) chặn nhập/xoá SKU/trọng

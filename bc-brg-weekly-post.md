@@ -169,7 +169,17 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
     MiniMart — **CHỈ giữ giá trị của dòng Mart**, dòng MiniMart bị bỏ
     qua phần này — **CẢNH BÁO RÕ** để admin tự sửa lại cho khớp (nhất là
     "Thuế", vì sai sẽ lan sang sai luôn "Giá trị tồn" của CẢ Mart lẫn
-    MiniMart — xem công thức "Giá trị tồn" bên dưới).
+    MiniMart — xem công thức "Giá trị tồn" bên dưới). Lưu ý:
+    `DoanhThuKeHoachMart`/`DoanhThuKeHoachMini` TỰ TÍNH (bản 21/12/2026,
+    xem mục "Mã sản phẩm/Doanh thu kế hoạch TỰ TÍNH" phía trên) sử dụng
+    ĐÚNG "Giá bán lẻ"/"Giá khuyến mại MART"/"Giá khuyến mại Mini"/"Thuế"
+    đã gõ ở CHÍNH dòng đó (TRƯỚC bước gộp/cảnh báo mismatch này, tính
+    NGAY lúc đọc từng dòng trong `parseSkuRows()`) — nên nếu 2 dòng ghi
+    "Giá bán lẻ"/"Thuế" khác nhau, Doanh thu kế hoạch Mart/Mini VẪN tính
+    ĐÚNG theo giá/Thuế RIÊNG của từng dòng đó, KHÔNG bị ảnh hưởng bởi quy
+    tắc "chỉ giữ giá trị dòng Mart" ở trên — quy tắc đó CHỈ ảnh hưởng tới
+    "Giá trị tồn" (tính SAU, ở báo cáo, dùng giá/Thuế ĐÃ GỘP của dòng
+    CSDL cuối cùng, không phải giá/Thuế riêng từng dòng gốc).
 
   **Schema** (`dwh.PromoCampaignSkus`, xem `dwh/schema.sql`) — 4 cột mới
   `SoLuongKeHoachMart`/`DoanhThuKeHoachMart`/`SoLuongKeHoachMini`/
@@ -333,17 +343,59 @@ báo cáo MKT gửi — file đó là ĐẦU RA):
   **SỬA bản 11.28** (theo yêu cầu người dùng — "file mẫu với các trường
   thông tin giống như trong file excel [báo cáo MKT gốc]... để người
   dùng có thể xử lý được ngay") — tên cột trong file mẫu đổi sang tiếng
-  Việt, CỐ Ý đặt GIỐNG HỆT 13 cột ĐẦU VÀO tương ứng của sheet "By items"
-  (file báo cáo MKT gốc), cho quen mắt người nhập liệu: `Mã 10 số, Mã
-  sản phẩm, Tên sản phẩm, Ngành hàng, Giá bán lẻ, Giá khuyến mại MART,
-  Giá khuyến mại Mini, Note, Total KM, Thuế, Áp dụng, Số lượng kế hoạch
-  (cả chuỗi), Doanh thu kế hoạch (cả chuỗi)` — field nội bộ (DB/code)
-  GIỮ NGUYÊN không đổi (`MaHang`/`SkuCode`/.../`DoanhThuKeHoachTotal`,
-  xem `etl/lib/promoCampaignImport.js:SKU_FIELDS`), chỉ đổi NHÃN hiển thị
-  trên file Excel. File mẫu có thêm sheet "Hướng dẫn" (sheet 2) nêu rõ
-  KHÔNG dán 12 cột ĐẦU RA (Số lượng/Doanh thu thực tế/dự kiến, % Thực
+  Việt, CỐ Ý đặt GIỐNG HỆT (phần còn giữ, xem bản 21/12/2026 ngay dưới)
+  các cột ĐẦU VÀO tương ứng của sheet "By items" (file báo cáo MKT gốc),
+  cho quen mắt người nhập liệu — field nội bộ (DB/code) GIỮ NGUYÊN tên
+  (xem `etl/lib/promoCampaignImport.js:SKU_FIELDS`), chỉ đổi NHÃN hiển
+  thị trên file Excel. File mẫu có thêm sheet "Hướng dẫn" (sheet 2) nêu
+  rõ KHÔNG dán 12 cột ĐẦU RA (Số lượng/Doanh thu thực tế/dự kiến, % Thực
   hiện, Tồn kho, Giá trị tồn) của sheet "By items" gốc vào đây — các cột
   đó báo cáo TỰ TÍNH, không phải thứ admin cung cấp.
+
+  **"Mã sản phẩm"/"Doanh thu kế hoạch (cả chuỗi)" KHÔNG còn là cột cần
+  NHẬP TAY (bản mới, 21/12/2026, theo yêu cầu người dùng)** — file mẫu từ
+  bản này CHỈ CÒN 11 cột ĐẦU VÀO: `Mã 10 số, Tên sản phẩm, Ngành hàng,
+  Giá bán lẻ, Giá khuyến mại MART, Giá khuyến mại Mini, Note, Total KM,
+  Thuế, Áp dụng, Số lượng kế hoạch (cả chuỗi)`. 2 field nội bộ
+  `SkuCode`/`DoanhThuKeHoachTotal` (và `DoanhThuKeHoachMart`/
+  `DoanhThuKeHoachMini` khi SKU tách Mart/MiniMart, xem mục "SKU tách
+  Mart/MiniMart" bên dưới) VẪN TỒN TẠI nguyên schema CSDL, nhưng từ bản
+  này KHÔNG còn đọc từ ô Excel nữa — `etl/lib/promoCampaignImport.js:
+  parseSkuRows()` TỰ TÍNH NGAY lúc nhập file:
+  - `SkuCode` = 6 số cuối của `MaHang` (`maHang.slice(-6)`, đúng quy tắc
+    `RIGHT(MaHang, 6)` đã dùng ở MỌI nơi khác trong hệ thống) — loại bỏ
+    hẳn rủi ro gõ sai 6 số cuối (trước đây là 1 cột nhập tay riêng, dễ
+    lệch so với "Mã 10 số" mà không báo lỗi gì, khiến tra tồn kho/Mã NCC
+    SAI một cách âm thầm vì 2 cột này dùng `SkuCode` làm khoá tra cứu).
+  - `DoanhThuKeHoachTotal` (và `...Mart`/`...Mini` khi tách phạm vi) =
+    Số lượng kế hoạch × Giá khuyến mại ÷ (1 + Thuế) — ĐÚNG công thức/thứ
+    tự ưu tiên giá của "Giá trị tồn" đã dùng (hàm
+    `resolveStoreValuationPrice()` ở `lib/brgWeeklyPostCore.js`): dòng
+    "Áp dụng"=MiniMart ưu tiên Giá khuyến mại Mini (rồi mới tới Giá
+    khuyến mại MART, rồi Giá bán lẻ nếu cả 2 đều trống); dòng "Mart"/
+    "All" ưu tiên Giá khuyến mại MART (rồi Giá bán lẻ nếu trống). SKU
+    tách Mart/MiniMart (2 dòng, xem mục bên dưới) — MỖI dòng tự tính
+    theo ĐÚNG giá riêng của phạm vi đó TRƯỚC khi gộp, rồi
+    `DoanhThuKeHoachTotal` = tổng 2 giá trị đã tính riêng đó.
+  - ⚠️ **CỐ Ý KHÁC** công thức "Giá trị tồn" CẢ CHUỖI ở sheet "Mã hàng"
+    (`skuRows.giaTriTon`, dùng CỐ ĐỊNH Giá khuyến mại MART → Giá bán lẻ,
+    KHÔNG BAO GIỜ nhìn tới Giá khuyến mại Mini dù dòng đó "Áp dụng"=
+    MiniMart) — 2 công thức này PHỤC VỤ 2 MỤC ĐÍCH khác nhau: "Giá trị
+    tồn" CẢ CHUỖI định giá TỒN KHO hiện có (không tách được theo
+    Mart/MiniMart vì tồn kho không có khái niệm "tồn kho của riêng
+    Mart"), còn "Doanh thu kế hoạch" LUÔN biết RÕ phạm vi của ĐÚNG dòng
+    đang tính (cột "Áp dụng" của dòng đó — áp dụng cho CẢ 2 trường hợp:
+    SKU tách Mart/MiniMart làm 2 dòng RIÊNG dùng `SoLuongKeHoachMart`/
+    `Mini` lẫn 1 SKU khai ĐÚNG 1 dòng duy nhất "Áp dụng"=MiniMart —
+    KHÔNG tách Mart — vẫn dùng Giá khuyến mại Mini cho ĐÚNG dòng đó) nên
+    dùng ĐÚNG giá của phạm vi đó mới chính xác — theo xác nhận của người
+    dùng ngày 21/12/2026 ("mỗi dòng dùng đúng giá của phạm vi đó"). KHÔNG
+    coi đây là lỗi/thiếu nhất quán nếu thấy 2 số liệu này lệch nhau ở
+    cùng 1 mã hàng có dòng/phạm vi "Áp dụng"=MiniMart có Giá khuyến mại
+    Mini riêng — DÙ SKU đó có tách Mart/MiniMart hay không.
+  - File CŨ (bản trước 21/12/2026) còn 2 cột này trong sheet "Ma hang"
+    vẫn nhập được bình thường — 2 cột bị BỎ QUA hoàn toàn (không đọc,
+    không báo lỗi thiếu cột), không gây lỗi gì khi nhập.
 
   **"Tên sản phẩm" KHÔNG BẮT BUỘC + "Mã NCC"/"Tên NCC" TỰ ĐỘNG (bản mới,
   21/12/2026, theo yêu cầu người dùng — "Weekly Post chỉ cần điền mã
@@ -379,16 +431,20 @@ báo cáo MKT gửi — file đó là ĐẦU RA):
     kia). Sheet "Theo siêu thị"/"Tổng hợp (Recap)" (tổng hợp theo siêu
     thị/ngành hàng, không có định danh mã hàng) KHÔNG áp dụng.
 
-  ⚠️ **LƯU Ý NHẬP LIỆU — cột "Mã sản phẩm" KHÔNG dùng công thức Excel**
-  (bản 11.38, SỬA LỖI THẬT — người dùng từng upload file dùng
-  `=RIGHT(A2,6)` để tự tính từ "Mã 10 số", khiến cột "Mã hiển thị" trên
-  etl-admin hiện literal `"[object Object]"` VÀ khiến Tồn kho KM/Giá trị
-  tồn KM ở báo cáo Recap luôn ra 0, vì không còn khớp được mã hàng thật
-  nào — xem `resolveCellValue()` ở `etl/lib/promoCampaignImport.js`, ĐÃ
-  SỬA để tự giải nén đúng giá trị công thức, nhưng AN TOÀN NHẤT vẫn là
-  **gõ/dán GIÁ TRỊ THẬT (Paste Special → Values), không để lại công
-  thức** trong file upload — tránh phụ thuộc hành vi đọc file của
-  ExcelJS cho MỌI cột khác chưa gặp vấn đề tương tự.
+  ⚠️ **LƯU Ý NHẬP LIỆU (LỊCH SỬ, hết hiệu lực từ bản 21/12/2026) — cột
+  "Mã sản phẩm" KHÔNG dùng công thức Excel** (bản 11.38, SỬA LỖI THẬT —
+  người dùng từng upload file dùng `=RIGHT(A2,6)` để tự tính từ "Mã 10
+  số", khiến cột "Mã hiển thị" trên etl-admin hiện literal
+  `"[object Object]"` VÀ khiến Tồn kho KM/Giá trị tồn KM ở báo cáo Recap
+  luôn ra 0, vì không còn khớp được mã hàng thật nào — xem
+  `resolveCellValue()` ở `etl/lib/promoCampaignImport.js`). **TỪ BẢN
+  21/12/2026, cột "Mã sản phẩm" KHÔNG CÒN trong file upload nữa** (xem
+  mục ngay trên — hệ thống tự tính `=RIGHT(MaHang,6)` trong code, không
+  còn đọc ô Excel nào cho cột này) — lưu ý này GIỮ LẠI chỉ để biết LÝ DO
+  lịch sử (và `resolveCellValue()` vẫn còn dùng cho các cột khác), không
+  còn áp dụng được nữa cho cột đã bị bỏ. AN TOÀN NHẤT với MỌI cột khác
+  vẫn là **gõ/dán GIÁ TRỊ THẬT (Paste Special → Values), không để lại
+  công thức** trong file upload.
 - `dwh.PromoCampaignStoreWeights` — 1 dòng/mã Điểm: **trọng số** dùng
   để CHIA chỉ tiêu cả chuỗi của mỗi SKU về từng siêu thị — admin upload
   qua sheet **"Trong so sieu thi"** trong CÙNG file Excel GỘP ở trên (bản

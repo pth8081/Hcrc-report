@@ -14,6 +14,29 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.42 — BRG Weekly Post: tự tính Mã sản phẩm + Doanh thu kế hoạch, tự cuộn khi mở chi tiết chiến dịch
+
+**KHÔNG đổi schema CSDL** — chỉ sửa code, không có file `.sql` nào cần
+chạy.
+
+Các bước:
+1. `git pull`.
+2. `pm2 restart hcrc-rp-server hcrc-etl` (sửa cả tầng nhập file ETL lẫn
+   validate route admin).
+3. Build lại `etl-admin`: `cd etl-admin && npm run build`.
+
+Kiểm tra sau deploy:
+- Mở "Chiến dịch khuyến mãi" (etl-admin), bấm "Tải file mẫu" sheet "Ma
+  hang" — xác nhận CHỈ còn 11 cột (không còn "Mã sản phẩm"/"Doanh thu kế
+  hoạch (cả chuỗi)").
+- Upload file mẫu đó (xoá dòng ví dụ, điền thật) — xác nhận nhập thành
+  công, xem bảng "SKU (chỉ tiêu cả chuỗi)" bên dưới hiện đúng "Mã hiển
+  thị"/"DT kế hoạch (cả chuỗi)" đã TỰ TÍNH (không phải 0/trống).
+- Bấm "Quản lý SKU/Trọng số" ở 1 dòng chiến dịch bất kỳ — xác nhận trang
+  tự cuộn xuống khung chi tiết ngay, không cần kéo tay. Bấm lại ĐÚNG
+  dòng đó lần 2 (sau khi cuộn lên xem bảng danh sách) — vẫn phải tự cuộn
+  xuống lại.
+
 ## 14.41 — BRG Weekly Post: tự động lấy Tên hàng/Mã NCC/Tên NCC từ hệ thống
 
 **KHÔNG đổi schema CSDL** — chỉ sửa code, không có file `.sql` nào cần

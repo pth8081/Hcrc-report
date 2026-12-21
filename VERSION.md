@@ -57,6 +57,31 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.42 — BRG Weekly Post: tự tính Mã sản phẩm + Doanh thu kế hoạch, tự cuộn khi mở chi tiết chiến dịch
+
+**Theo yêu cầu người dùng (21/12/2026)** — xác nhận cả 3 yêu cầu demo đã
+gửi trước đó. Đã qua 3 vòng review độc lập (`/code-review`), sửa 2 lỗi
+quan trọng + nhiều lỗi nhỏ trước khi merge.
+
+1. **"Mã sản phẩm" (6 số) không còn là cột cần nhập tay** trong file
+   upload "Ma hang" của BRG Weekly Post — hệ thống TỰ TÍNH = 6 số cuối
+   của "Mã 10 số" (`maHang.slice(-6)`, đúng quy tắc `RIGHT(MaHang,6)` đã
+   dùng ở mọi nơi khác) — loại bỏ rủi ro gõ sai 6 số cuối khiến tra tồn
+   kho/Mã NCC sai âm thầm (2 cái này dùng SkuCode làm khoá tra cứu).
+2. **"Doanh thu kế hoạch (cả chuỗi)" không còn là cột cần nhập tay** —
+   hệ thống TỰ TÍNH = Số lượng kế hoạch × Giá khuyến mại ÷ (1 + Thuế),
+   mỗi dòng dùng ĐÚNG giá của phạm vi đó (dòng MiniMart dùng Giá khuyến
+   mại Mini, dòng Mart/All dùng Giá khuyến mại MART) — ĐÚNG công thức
+   "Giá trị tồn" đã dùng. File mẫu/export từ bản này chỉ còn 11 cột (bớt
+   2 cột trên).
+3. **Bấm "Quản lý SKU/Trọng số"** ở trang "Chiến dịch khuyến mãi"
+   (etl-admin) nay TỰ CUỘN xuống khung chi tiết chiến dịch, không cần
+   kéo tay — cuộn lại MỖI LẦN bấm, kể cả bấm lại đúng chiến dịch đang mở.
+
+File CŨ còn 2 cột "Mã sản phẩm"/"Doanh thu kế hoạch (cả chuỗi)" vẫn nhập
+được bình thường (2 cột bị bỏ qua, không báo lỗi). **KHÔNG đổi schema
+CSDL.** Xem chi tiết đầy đủ công thức ở `bc-brg-weekly-post.md`.
+
 ## 14.41 — BRG Weekly Post: tự động lấy Tên hàng/Mã NCC/Tên NCC từ hệ thống
 
 **Theo yêu cầu người dùng (21/12/2026)** — nguyên văn: *"báo cáo weekly post

@@ -122,9 +122,23 @@ function readHeaders(sheet, fields) {
 // liệu đã đồng bộ, không phải thứ tải lên) — xem sheet "Hướng dẫn" trong
 // chính file mẫu (buildPromoCampaignCombinedTemplate()) để người nhập
 // không nhầm dán nguyên cả 23 cột từ file báo cáo gốc vào đây.
+//
+// BẢN 21/12/2026 (theo yêu cầu người dùng) — BỎ 2 cột khỏi danh sách
+// nhập tay, cả 2 đều TỰ TÍNH trong parseSkuRows() bên dưới:
+//   - "Mã sản phẩm" (SkuCode, 6 số) — LUÔN = RIGHT("Mã 10 số", 6), đúng
+//     quy tắc đã áp dụng ở MỌI nơi khác trong hệ thống (xem
+//     lib/brgWeeklyPostCore.js — SkuCode là khoá JOIN tồn kho/NCC, không
+//     chỉ hiển thị) — nhập tay dễ gõ sai 6 số cuối, tra sai tồn kho/NCC
+//     mà KHÔNG báo lỗi gì. File CŨ còn cột này vẫn nhập được bình thường
+//     (cột bị BỎ QUA, không đọc, không báo lỗi thiếu).
+//   - "Doanh thu kế hoạch (cả chuỗi)" (DoanhThuKeHoachTotal) — TỰ TÍNH =
+//     Số lượng kế hoạch × Giá khuyến mại ÷ (1 + Thuế), ĐÚNG công thức
+//     "Giá trị tồn" đã dùng (xem resolveStoreValuationPrice() ở
+//     lib/brgWeeklyPostCore.js) — dòng "MiniMart" ưu tiên Giá khuyến mại
+//     Mini, dòng "Mart"/"All" ưu tiên Giá khuyến mại MART. File CŨ còn
+//     cột này cũng bị BỎ QUA tương tự (không còn tác dụng nhập tay).
 const SKU_FIELDS = [
   { key: 'MaHang', label: 'Mã 10 số' },
-  { key: 'SkuCode', label: 'Mã sản phẩm' },
   { key: 'SkuName', label: 'Tên sản phẩm' },
   { key: 'DeptName', label: 'Ngành hàng' },
   { key: 'GiaBanLe', label: 'Giá bán lẻ' },
@@ -134,9 +148,36 @@ const SKU_FIELDS = [
   { key: 'PercentKm', label: 'Total KM' },
   { key: 'TaxRate', label: 'Thuế' },
   { key: 'ApplyScope', label: 'Áp dụng' },
-  { key: 'SoLuongKeHoachTotal', label: 'Số lượng kế hoạch (cả chuỗi)' },
-  { key: 'DoanhThuKeHoachTotal', label: 'Doanh thu kế hoạch (cả chuỗi)' }
+  { key: 'SoLuongKeHoachTotal', label: 'Số lượng kế hoạch (cả chuỗi)' }
 ];
+
+// computePlannedRevenue(qty, applyScope, giaBanLe, giaKmMart, giaKmMini,
+// taxRate) -> Doanh thu kế hoạch TỰ TÍNH cho ĐÚNG 1 dòng (trước khi gộp
+// Mart+MiniMart) = Số lượng kế hoạch × Giá khuyến mại ÷ (1+Thuế) — mirror
+// ĐÚNG công thức/thứ tự ưu tiên giá của resolveStoreValuationPrice() ở
+// lib/brgWeeklyPostCore.js (dòng "MiniMart" ưu tiên Giá KM Mini → Giá KM
+// MART → Giá bán lẻ; dòng "Mart"/"All" ưu tiên Giá KM MART → Giá bán lẻ).
+// emptyToNull(v) (bản 21/12/2026, theo /code-review) — 1 ô Excel có thể
+// đọc về chuỗi RỖNG `''` (vd công thức `=""`, KHÁC hẳn ô thật sự TRỐNG
+// đọc về `null` qua resolveCellValue()) — nếu KHÔNG chuẩn hoá, chuỗi RỖNG
+// làm `??` DỪNG LẠI ngay (vì `''` KHÔNG phải null/undefined), bỏ qua giá
+// FALLBACK đáng lẽ phải dùng (vd GiaKmMart trống do công thức rỗng — giá
+// KHÔNG rơi về GiaBanLe mà đứng yên ở `''`, rồi `'' || 0` -> 0, SAI lặng
+// lẽ thay vì dùng GiaBanLe) — khác các chỗ khác trong hệ thống đã chuẩn
+// hoá điều này qua `sqlNumOrNull()` TRƯỚC khi giá trị tới được CSDL —
+// `computePlannedRevenue()` tính TOÁN TRỰC TIẾP trên giá trị ô thô, chưa
+// qua bước chuẩn hoá đó.
+function emptyToNull(v) {
+  return v === '' ? null : v;
+}
+
+function computePlannedRevenue(qty, applyScope, giaBanLe, giaKmMart, giaKmMini, taxRate) {
+  giaBanLe = emptyToNull(giaBanLe);
+  giaKmMart = emptyToNull(giaKmMart);
+  giaKmMini = emptyToNull(giaKmMini);
+  const price = (applyScope === 'MiniMart' ? (giaKmMini ?? giaKmMart ?? giaBanLe) : (giaKmMart ?? giaBanLe)) || 0;
+  return (qty || 0) * price / (1 + (taxRate || 0));
+}
 
 // parseSkuRows(sheet) -> { rows, rowErrors, rowWarnings } — TÁCH RIÊNG
 // khỏi việc đọc file/tra sheet (bản 14.25) để dùng lại được từ CẢ parser
@@ -187,6 +228,10 @@ function parseSkuRows(sheet) {
     const maHang = str(cell(col.MaHang));
     if (!maHang) return; // dòng trống bỏ qua
 
+    // skuCode (bản 21/12/2026) — TỰ TÍNH = RIGHT(maHang, 6), KHÔNG còn
+    // đọc từ file (xem chú thích SKU_FIELDS phía trên).
+    const skuCode = maHang.slice(-6);
+
     const { value: applyScope, error: applyScopeError } = normalizeApplyScope(str(cell(col.ApplyScope)));
     if (applyScopeError) { rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: ${applyScopeError}`); return; }
 
@@ -210,22 +255,36 @@ function parseSkuRows(sheet) {
     if (typeof taxRate === 'number' && taxRate >= 1) {
       rowWarnings.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: Thuế = ${taxRate} — có vẻ nhập SỐ NGUYÊN (vd "10") thay vì PHÂN SỐ ("0.1" = 10%), kiểm tra lại định dạng ô này (dòng VẪN ĐƯỢC NHẬP, chỉ là cảnh báo).`);
     }
+    // CẢNH BÁO (bản 21/12/2026, theo /code-review — Thuế <= -1 làm
+    // `1 + Thuế` <= 0, "Doanh thu kế hoạch" TỰ TÍNH ở computePlannedRevenue()
+    // bên dưới chia cho 0/số âm ra Infinity/NaN, ÂM THẦM hỏng dòng đó mà
+    // không báo gì — trước bản này "Doanh thu kế hoạch" do admin gõ tay
+    // nên lỗi Thuế kiểu này chỉ ảnh hưởng "Giá trị tồn", chưa ảnh hưởng
+    // số TRỰC TIẾP admin kiểm tra lại được).
+    if (typeof taxRate === 'number' && taxRate <= -1) {
+      rowWarnings.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: Thuế = ${taxRate} — giá trị KHÔNG HỢP LỆ (Thuế ≤ -100% làm công thức "Doanh thu kế hoạch"/"Giá trị tồn" chia cho 0 hoặc số âm), kiểm tra lại ô này (dòng VẪN ĐƯỢC NHẬP, chỉ là cảnh báo — nhưng "Doanh thu kế hoạch" của dòng này sẽ SAI: TRỐNG/0 nếu Thuế đúng bằng -100%, hoặc 1 số ÂM vô nghĩa nếu Thuế nhỏ hơn -100%).`);
+    }
+
+    const giaBanLe = cell(col.GiaBanLe);
+    const giaKmMart = cell(col.GiaKmMart);
+    const giaKmMini = cell(col.GiaKmMini);
+    const soLuongKeHoachTotal = cell(col.SoLuongKeHoachTotal);
 
     if (!entriesByMaHang.has(maHang)) entriesByMaHang.set(maHang, []);
     entriesByMaHang.get(maHang).push({
       rowNumber,
-      skuCode: str(cell(col.SkuCode)) || null,
+      skuCode,
       skuName: str(cell(col.SkuName)) || null,
       deptName: str(cell(col.DeptName)) || null,
-      giaBanLe: cell(col.GiaBanLe),
-      giaKmMart: cell(col.GiaKmMart),
-      giaKmMini: cell(col.GiaKmMini),
+      giaBanLe,
+      giaKmMart,
+      giaKmMini,
       promoNote: str(cell(col.PromoNote)) || null,
       percentKm: cell(col.PercentKm),
       taxRate,
       applyScope,
-      soLuongKeHoachTotal: cell(col.SoLuongKeHoachTotal),
-      doanhThuKeHoachTotal: cell(col.DoanhThuKeHoachTotal)
+      soLuongKeHoachTotal,
+      doanhThuKeHoachTotal: computePlannedRevenue(soLuongKeHoachTotal, applyScope, giaBanLe, giaKmMart, giaKmMini, taxRate)
     });
   });
 
@@ -517,8 +576,8 @@ async function buildPromoCampaignCombinedTemplate() {
         name: SKU_SHEET_NAME,
         headers: SKU_FIELDS.map(f => f.label),
         dataRows: [
-          ['2002216367', '216367', 'Bia 333 lon 330ml', 'Đồ uống', 12500, 12000, 12000, '', 0.04, 0.1, 'All', 37037, 404040390],
-          ['2006330931', '330931', 'Combo 2 túi nước giặt MAXK 3kg', 'Hóa mỹ phẩm', 265000, 205000, '', '', 0.226415, 0.08, 'Mart', 0, 0]
+          ['2002216367', 'Bia 333 lon 330ml', 'Đồ uống', 12500, 12000, 12000, '', 0.04, 0.1, 'All', 37037],
+          ['2006330931', 'Combo 2 túi nước giặt MAXK 3kg', 'Hóa mỹ phẩm', 265000, 205000, '', '', 0.226415, 0.08, 'Mart', 0]
         ]
       },
       {
@@ -534,13 +593,14 @@ async function buildPromoCampaignCombinedTemplate() {
       `BẢN GỘP (bản 14.25) — file này gồm ĐÚNG 2 sheet "${SKU_SHEET_NAME}" và "${STORE_WEIGHT_SHEET_NAME}" — GIỮ NGUYÊN tên 2 sheet (hệ thống tra theo TÊN, không theo thứ tự) khi nhập lại qua nút "Nhập file".`,
       `--- Sheet "${SKU_SHEET_NAME}" (chỉ tiêu cả chuỗi theo mã hàng) ---`,
       'XOÁ 2 dòng ví dụ (Bia 333/Combo nước giặt) trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
-      'Tên cột cố ý đặt GIỐNG HỆT sheet "By items" trong file báo cáo MKT gửi hàng tuần, cho quen mắt — NHƯNG CHỈ gồm 13 cột ĐẦU VÀO (giá/scope/chỉ tiêu CẢ CHUỖI), KHÔNG dán nguyên cả sheet "By items" vào đây.',
-      'TUYỆT ĐỐI KHÔNG tự thêm/dán các cột: "Số lượng thực tế", "Số lượng dự kiến", "Doanh thu thực tế", "doanh thu dự kiến", "% Thực hiện doanh số...", "Tồn kho", "Giá trị tồn" — đây là CỘT ĐẦU RA, báo cáo TỰ TÍNH từ dữ liệu bán hàng/tồn kho đã đồng bộ sẵn trong hệ thống, không phải thứ admin cung cấp.',
+      'Tên cột cố ý đặt GIỐNG HỆT sheet "By items" trong file báo cáo MKT gửi hàng tuần, cho quen mắt — NHƯNG CHỈ gồm 11 cột ĐẦU VÀO (giá/scope/chỉ tiêu CẢ CHUỖI), KHÔNG dán nguyên cả sheet "By items" vào đây.',
+      'TUYỆT ĐỐI KHÔNG tự thêm/dán các cột: "Mã sản phẩm", "Số lượng thực tế", "Số lượng dự kiến", "Doanh thu thực tế", "doanh thu dự kiến", "Doanh thu kế hoạch (cả chuỗi)", "% Thực hiện doanh số...", "Tồn kho", "Giá trị tồn" — đây là CỘT ĐẦU RA, báo cáo TỰ TÍNH từ dữ liệu bán hàng/tồn kho đã đồng bộ sẵn trong hệ thống, không phải thứ admin cung cấp.',
       '"Mã 10 số" = mã hàng (SKU_CODE trên DSMART16, dbo.SKU_DEF.SKU_CODE — KHÔNG PHẢI SKU_ID đầy đủ dù tên cột ghi "10 số", xem VERSION.md bản 11.49) — BẮT BUỘC, là khoá chính của mỗi dòng. ĐÂY LÀ CỘT DUY NHẤT BẮT BUỘC về mặt định danh mã hàng.',
       '"Tên sản phẩm" KHÔNG BẮT BUỘC (bản 21/12/2026) — báo cáo TỰ LẤY tên hàng thật từ dữ liệu bán hàng đã đồng bộ nếu mã hàng đó ĐÃ từng bán; chỉ cần tự điền cột này cho mã hàng MỚI, CHƯA TỪNG bán (campaign tương lai) để báo cáo có tên hiển thị tạm trước khi có doanh số thật. "Mã NCC"/"Tên NCC" KHÔNG có trong file này — báo cáo TỰ TRA theo mã hàng, không cần admin điền.',
       '"Áp dụng" chỉ nhận ĐÚNG 1 trong 3 giá trị: "All" (áp dụng cả Mart và Mini Mart), "Mart" (chỉ Mart), "MiniMart" (chỉ Mini Mart, viết liền không dấu cách) — viết khác đi sẽ bị báo lỗi khi nhập.',
       '"Total KM"/"Thuế" là tỷ lệ PHẦN THẬP PHÂN (vd 4% ghi là 0.04, 10% ghi là 0.1), KHÔNG ghi "4"/"10".',
-      '"Số lượng kế hoạch (cả chuỗi)"/"Doanh thu kế hoạch (cả chuỗi)" = CHỈ TIÊU CỦA CẢ CHUỖI cho đúng SKU đó trong CTKM này — báo cáo "Theo siêu thị" tự chia về từng siêu thị theo sheet "Trọng số siêu thị" bên dưới, KHÔNG điền chỉ tiêu riêng từng siêu thị ở đây.',
+      '"Số lượng kế hoạch (cả chuỗi)" = CHỈ TIÊU SỐ LƯỢNG CỦA CẢ CHUỖI cho đúng SKU đó trong CTKM này — báo cáo "Theo siêu thị" tự chia về từng siêu thị theo sheet "Trọng số siêu thị" bên dưới, KHÔNG điền chỉ tiêu riêng từng siêu thị ở đây.',
+      '"Mã sản phẩm" (6 số) và "Doanh thu kế hoạch (cả chuỗi)" KHÔNG còn là cột cần nhập (bản 21/12/2026) — BÁO CÁO TỰ TÍNH: "Mã sản phẩm" = 6 số cuối của "Mã 10 số"; "Doanh thu kế hoạch" = Số lượng kế hoạch × Giá khuyến mại ÷ (1 + Thuế) — dòng "Áp dụng"=MiniMart dùng "Giá khuyến mại Mini" (hoặc "Giá khuyến mại MART"/"Giá bán lẻ" nếu bỏ trống), dòng "Mart"/"All" dùng "Giá khuyến mại MART" (hoặc "Giá bán lẻ" nếu bỏ trống) — ĐÚNG công thức "Giá trị tồn" đã dùng ở báo cáo này. Nếu file CŨ còn 2 cột này, vẫn nhập được bình thường (2 cột bị BỎ QUA, không đọc, không báo lỗi).',
       `--- Sheet "${STORE_WEIGHT_SHEET_NAME}" (trọng số chia chỉ tiêu về từng siêu thị) ---`,
       'XOÁ 2 dòng ví dụ trước khi nhập.',
       '"Mã điểm" = mã Điểm chuẩn (khai ở etl-admin → "Ánh xạ Điểm - STK_ID"), KHÔNG phải mã kho STK_ID thô.',
@@ -569,15 +629,15 @@ function skuRowToExportRows(r) {
     || r.soLuongKeHoachMini != null || r.doanhThuKeHoachMini != null;
   if (!isSplit) {
     return [[
-      r.maHang, r.skuCode, r.skuName, r.deptName, r.giaBanLe, r.giaKmMart, r.giaKmMini,
-      r.promoNote, r.percentKm, r.taxRate, r.applyScope, r.soLuongKeHoachTotal, r.doanhThuKeHoachTotal
+      r.maHang, r.skuName, r.deptName, r.giaBanLe, r.giaKmMart, r.giaKmMini,
+      r.promoNote, r.percentKm, r.taxRate, r.applyScope, r.soLuongKeHoachTotal
     ]];
   }
   return [
-    [r.maHang, r.skuCode, r.skuName, r.deptName, r.giaBanLe, r.giaKmMart, null,
-      r.promoNote, r.percentKm, r.taxRate, 'Mart', r.soLuongKeHoachMart, r.doanhThuKeHoachMart],
-    [r.maHang, r.skuCode, r.skuName, r.deptName, r.giaBanLe, null, r.giaKmMini,
-      r.promoNote, r.percentKm, r.taxRate, 'MiniMart', r.soLuongKeHoachMini, r.doanhThuKeHoachMini]
+    [r.maHang, r.skuName, r.deptName, r.giaBanLe, r.giaKmMart, null,
+      r.promoNote, r.percentKm, r.taxRate, 'Mart', r.soLuongKeHoachMart],
+    [r.maHang, r.skuName, r.deptName, r.giaBanLe, null, r.giaKmMini,
+      r.promoNote, r.percentKm, r.taxRate, 'MiniMart', r.soLuongKeHoachMini]
   ];
 }
 
