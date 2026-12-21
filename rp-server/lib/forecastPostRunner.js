@@ -490,22 +490,34 @@ function expandAllScopePricingRows(pricingRows, diemMapping) {
 // `isInScope`/matchesScope() đã dùng ở runForecastPostMaHang()), KHÔNG
 // lấy đại 1 dòng bất kỳ. Mã hàng CÓ NHIỀU dòng Target CÙNG khớp 1 Mã
 // Điểm (admin khai chồng lấn phạm vi — hiếm, nhưng có thể xảy ra) ->
-// lấy dòng ĐẦU TIÊN khớp (thứ tự trả về từ loadTargets(), không đảm bảo
-// ổn định giữa các lần chạy nếu CSDL không ORDER BY rõ) — admin cần tự
-// sửa lại phạm vi cho hết chồng lấn, KHÔNG phải lỗi hệ thống.
+// lấy dòng ĐẦU TIÊN khớp theo thứ tự `ORDER BY MaHang, Id` của
+// loadTargets() (xem lib/forecastPostCore.js) — thứ tự này ỔN ĐỊNH
+// giữa các lần chạy (Id là khoá tăng dần, không đổi), nên luôn chọn
+// đúng 1 dòng CỐ ĐỊNH (dòng tạo trước/Id nhỏ hơn) khi có chồng lấn —
+// admin cần tự sửa lại phạm vi cho hết chồng lấn, KHÔNG phải lỗi hệ
+// thống.
 // matchesMartMinimartForDisplay — mirror ĐÚNG phần "Áp dụng Mart/Minimart"
 // của matchesChainTypeScope() (lib/forecastPostCore.js) NHƯNG KHÔNG áp
 // dụng lớp loại trừ Kho VÔ ĐIỀU KIỆN của hàm đó (SỬA LỖI THẬT qua review
 // độc lập) — hàm gốc dùng cho TÍNH TOÁN chỉ số (TB15/doanh thu/tồn kho ở
 // runForecastPostMaHang()/runForecastPostPricing()), ở đó Kho LUÔN phải
 // loại dù Target có giới hạn Mart/Minimart hay không (đúng quy định
-// CLAUDE.md — Kho không phải điểm bán lẻ). Ở ĐÂY (findTargetForStore(),
-// chỉ TRA CỨU HIỂN THỊ HOT/Tên hàng cho 1 dòng Pricing admin ĐÃ CHỦ
-// ĐỘNG khai, kể cả ở 1 Mã Điểm Kho) — loại Kho vô điều kiện là SAI: 1
-// Target KHÔNG hề giới hạn Mart/Minimart (để trống cả 2 ô) vẫn phải hiện
-// đúng HOT/Tên hàng cho dòng Pricing của Kho đó. CHỈ loại khi Target
-// THẬT SỰ giới hạn Mart/Minimart (engaged) — lúc đó Kho tự nhiên KHÔNG
-// khớp MART lẫn MINIMART nên vẫn bị loại, giống Y HỆT hàm gốc.
+// CLAUDE.md — Kho không phải điểm bán lẻ, không được tính vào BẤT KỲ
+// báo cáo nào xếp hạng/tổng hợp theo siêu thị). Ở ĐÂY
+// (findTargetForStore(), chỉ TRA CỨU HIỂN THỊ HOT/Tên hàng cho 1 dòng
+// Pricing admin ĐÃ CHỦ ĐỘNG khai, kể cả ở 1 Mã Điểm Kho) — loại Kho vô
+// điều kiện là SAI: 1 Target KHÔNG hề giới hạn Mart/Minimart (để trống
+// cả 2 ô) vẫn phải hiện đúng HOT/Tên hàng cho dòng Pricing của Kho đó.
+// CHỈ loại khi Target THẬT SỰ giới hạn Mart/Minimart (engaged) — lúc đó
+// Kho tự nhiên KHÔNG khớp MART lẫn MINIMART nên vẫn bị loại, giống Y HỆT
+// hàm gốc. NGOẠI LỆ NÀY KHÔNG VI PHẠM quy định CLAUDE.md nói trên: quy
+// định đó nhằm tránh Kho làm SAI LỆCH SỐ LIỆU tổng hợp/xếp hạng (TB15,
+// doanh số, tồn kho) — các phép tính đó vẫn dùng ĐÚNG matchesChainTypeScope()
+// KHÔNG ĐỔI (loại Kho vô điều kiện, xem các `isInScope` closure ở
+// runForecastPostMaHang()/runForecastPostPricing() bên dưới). Hàm này
+// CHỈ ảnh hưởng 1 Ô VĂN BẢN tĩnh (HOT/Tên hàng) của 1 dòng Pricing đã
+// tồn tại sẵn — không tạo ra, không cộng dồn, không xếp hạng số liệu
+// nào của Kho.
 function matchesMartMinimartForDisplay(target, maDiem, diemMapping) {
   const engaged = target.apDungMart || target.apDungMinimart;
   if (!engaged) return true;
@@ -527,7 +539,16 @@ function findTargetForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
   // Điểm thật — BỎ QUA lớp lọc Mart/Minimart trong đúng cửa sổ hạ tầng
   // đang lỗi này (chỉ xét matchesScope()), tránh HOT/Tên hàng biến mất
   // đúng lúc hạ tầng sự cố — mirror tinh thần "KHÔNG mất thông tin đã
-  // cấu hình" của expandAllScopePricingRows().
+  // cấu hình" của expandAllScopePricingRows(). LƯU Ý (giới hạn đã biết,
+  // chấp nhận được — chỉ xảy ra trong ĐÚNG cửa sổ hạ tầng lỗi này): nếu 1
+  // Mã hàng có NHIỀU dòng Target khác nhau CHỈ phân biệt bởi Mart/Minimart
+  // (vd 1 dòng chỉ Mart, 1 dòng chỉ Minimart), ở đây KHÔNG thể phân biệt
+  // được dòng nào đúng cho đúng siêu thị đó (vì chính maDiem cũng chưa
+  // xác định được) — sẽ lấy dòng ĐẦU TIÊN khớp maHang theo thứ tự
+  // `ORDER BY MaHang, Id`, có thể SAI phạm vi với 1 số siêu thị — chấp
+  // nhận đánh đổi này để "hiện thông tin tạm, có thể chưa chuẩn" còn hơn
+  // "mất trắng thông tin", đúng tinh thần "best effort khi hạ tầng lỗi"
+  // đã áp dụng ở expandAllScopePricingRows().
   if (maDiem === ALL_STORES_SENTINEL) {
     return candidates.find((t) => matchesScope(t, maDiem)) || null;
   }
