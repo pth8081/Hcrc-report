@@ -16,19 +16,25 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ## 14.45 — Forecast Post: 1 mã hàng cho phép nhiều dòng Target khác phạm vi
 
-**CÓ đổi schema CSDL `HCRC_DWH`** (`dwh.ForecastPostTargets` đổi UNIQUE
-constraint, cho phép nhiều dòng/mã hàng nếu khác phạm vi Mart/Minimart)
-— PHẢI chạy schema TRƯỚC `git pull`/restart.
+**CÓ đổi schema CSDL `HCRC_DWH`** (`dwh.ForecastPostTargets` BỎ HẲN
+UNIQUE constraint cũ (CampaignId, MaHang) — KHÔNG thay bằng constraint
+nào khác, cho phép nhiều dòng/mã hàng nếu khác phạm vi Mart/Minimart,
+dedup hoàn toàn ở tầng ứng dụng) — PHẢI chạy schema TRƯỚC `git pull`/
+restart.
 
 Các bước ĐÚNG THỨ TỰ:
-1. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` — tự đổi UNIQUE constraint,
-   KHÔNG mất dữ liệu đã có (constraint cũ không áp dụng được NỮA cho dữ
-   liệu hiện tại vì vốn chỉ có đúng 1 dòng/mã hàng từ trước tới giờ).
+1. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` — xoá UNIQUE constraint
+   cũ, KHÔNG mất dữ liệu đã có.
 2. `git pull`.
 3. `pm2 restart hcrc-etl` (nhập file Targets) + `pm2 restart
    hcrc-rp-server` (báo cáo tra Target theo phạm vi).
 4. `cd etl-admin && npm run build` (có sửa `ForecastPostCampaignsPage.jsx`
    — hướng dẫn trên trang).
+5. `cd etl && node scripts/backfillForecastPostTargetsScopeCanonical.js --confirm`
+   — canonical hoá (sắp xếp lại) thứ tự danh sách Mã Điểm của các dòng
+   Target ĐÃ CÓ TỪ TRƯỚC (chạy TRƯỚC khi admin nhập lại BẤT KỲ campaign
+   CŨ nào, tránh tạo dòng trùng lặp do lệch thứ tự giữa dữ liệu cũ chưa
+   canonical và dữ liệu mới nhập đã canonical — xem VERSION.md).
 
 Kiểm tra: tạo thử 2 dòng Target CÙNG 1 mã hàng, 1 dòng "Áp dụng Mart"=All,
 1 dòng "Áp dụng Minimart"=All, giá khác nhau — nhập file, KHÔNG còn bị

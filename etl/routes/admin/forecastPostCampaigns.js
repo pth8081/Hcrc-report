@@ -381,8 +381,8 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
 
     // canonicalizeScopeListForStorage() (SỬA LỖI THẬT qua review độc lập)
     // — PHẢI sắp xếp lại danh sách mã TRƯỚC KHI GHI xuống CSDL, không chỉ
-    // trước khi SO SÁNH — MERGE_TARGET_SQL (ON khớp nguyên văn cột) và
-    // UNIQUE constraint mới đều so sánh chuỗi THÔ đã lưu, nên nếu không
+    // trước khi SO SÁNH — MERGE_TARGET_SQL (ON khớp nguyên văn cột) so
+    // sánh chuỗi THÔ đã lưu, nên nếu không
     // canonical hoá tại ĐÂY, nhập lại CÙNG 1 campaign ở LẦN SAU với CÙNG
     // tập mã nhưng gõ KHÁC THỨ TỰ (vd "004, 001" rồi sau đó "001, 004")
     // sẽ bị MERGE coi là phạm vi KHÁC (vì khớp theo giá trị ĐÃ LƯU của
@@ -407,8 +407,9 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // phạm vi sau resolveScopeList()/validateChainTypeColumns() ở trên
     // (vd 1 dòng gõ Mã Điểm "004", 1 dòng khác gõ mã kho STK_ID của ĐÚNG
     // siêu thị 004) sẽ LỌT qua check đó (raw text khác nhau) nhưng tạo ra
-    // 2 dòng CSDL CÙNG phạm vi thật (vi phạm UNIQUE constraint ở
-    // dwh.ForecastPostTargets) — PHẢI bắt ở ĐÂY, sau khi đã resolve xong
+    // 2 dòng CSDL CÙNG phạm vi thật (CSDL KHÔNG còn UNIQUE constraint
+    // nào chặn việc này — xem dwh/schema.sql — dedup tầng ứng dụng là
+    // tuyến phòng thủ DUY NHẤT) — PHẢI bắt ở ĐÂY, sau khi đã resolve xong
     // CẢ "Mã điểm áp dụng/loại trừ" LẪN "Mã điểm loại trừ Mart/Minimart".
     const seenTargetScopeAfterResolve = new Set();
     const dupeTargetAfterResolve = [];

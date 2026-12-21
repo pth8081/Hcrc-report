@@ -152,9 +152,9 @@ function normalizeScopeListForDedup(value) {
 // ĐỔI THẬT giá trị sẽ LƯU xuống CSDL (khác normalizeScopeListForDedup()
 // ở trên, chỉ dùng để SO SÁNH) — PHẢI sắp xếp lại danh sách mã TRƯỚC khi
 // ghi, vì MERGE_TARGET_SQL (ON khớp theo nguyên văn cột, không qua
-// normalizeScopeListForDedup()) VÀ UNIQUE constraint mới ở dwh/schema.sql
-// đều so sánh chuỗi THÔ — nếu KHÔNG canonical hoá trước khi lưu, 2 lần
-// nhập CÙNG 1 tập mã nhưng gõ KHÁC THỨ TỰ (vd "004, 001" rồi sau đó "001,
+// normalizeScopeListForDedup()) so sánh chuỗi THÔ — nếu KHÔNG canonical
+// hoá trước khi lưu, 2 lần nhập CÙNG 1 tập mã nhưng gõ KHÁC THỨ TỰ (vd
+// "004, 001" rồi sau đó "001,
 // 004") sẽ bị MERGE coi là 2 PHẠM VI KHÁC NHAU — tạo THÊM 1 dòng CSDL
 // trùng phạm vi thật (KHÔNG bị dedup bắt, vì dedup chỉ xét trong CHÍNH
 // file đang nhập, không so với dữ liệu ĐÃ CÓ trong CSDL) thay vì UPDATE
@@ -204,9 +204,14 @@ function parseTargetSheet(sheet) {
   // dòng thứ 2, dù đây là nghiệp vụ HỢP LỆ — KHÁC Weekly Post
   // (etl/lib/promoCampaignImport.js:parseSkuRows(), phải GỘP 2 dòng
   // Mart/MiniMart vào 1 dòng CSDL vì schema chỉ có 1 bộ giá trị/dòng),
-  // dwh.ForecastPostTargets đã đổi UNIQUE constraint (bản 14.45) để CHO
-  // PHÉP nhiều dòng/mã hàng nếu khác phạm vi — ở đây CHỈ CẦN sửa đúng
-  // điều kiện trùng lặp, KHÔNG cần gộp dòng. "Phạm vi" = TOÀN BỘ 6 cột
+  // dwh.ForecastPostTargets đã BỎ HẲN UNIQUE constraint cũ (bản 14.45,
+  // xem dwh/schema.sql) để CHO PHÉP nhiều dòng/mã hàng nếu khác phạm vi
+  // (KHÔNG thay bằng constraint rộng hơn — 4/6 cột phạm vi là
+  // NVARCHAR(500), dễ vượt giới hạn độ dài khoá UNIQUE của SQL Server;
+  // dedup giờ dựa HOÀN TOÀN vào tầng ứng dụng, xem check ngay dưới đây +
+  // dupeTargetAfterResolve ở routes/admin/forecastPostCampaigns.js) — ở
+  // đây CHỈ CẦN sửa đúng điều kiện trùng lặp, KHÔNG cần gộp dòng.
+  // "Phạm vi" = TOÀN BỘ 6 cột
   // quyết định phạm vi áp dụng (Mã điểm áp dụng/loại trừ + Áp dụng/loại
   // trừ Mart + Áp dụng/loại trừ Minimart) — dùng giá trị ĐÃ chuẩn hoá (ô
   // trống "Mã điểm áp dụng" -> "All") để khớp đúng cách matchesScope() so
@@ -319,8 +324,8 @@ CREATE TABLE #StagingForecastPostTargets (
 // — "mã trùng nhau nhưng áp dụng Mart/Minimart khác nhau phải giữ
 // nguyên") — TRƯỚC ĐÂY khớp CHỈ theo (CampaignId, MaHang) vì
 // dwh.ForecastPostTargets lúc đó RÀNG BUỘC đúng 1 dòng/mã hàng (UNIQUE
-// constraint cũ) — giờ 1 mã hàng CÓ THỂ có nhiều dòng khác phạm vi (xem
-// UNIQUE constraint mới ở dwh/schema.sql), nên khoá khớp PHẢI gồm ĐỦ cả
+// constraint cũ, nay đã BỎ — xem dwh/schema.sql) — giờ 1 mã hàng CÓ THỂ
+// có nhiều dòng khác phạm vi, nên khoá khớp PHẢI gồm ĐỦ cả
 // phạm vi, nếu không 2 dòng Mart/Minimart cùng mã hàng trong staging sẽ
 // cùng khớp 1 dòng CSDL cũ, gây lỗi MERGE "UPDATE/DELETE cùng 1 dòng 2
 // lần" hoặc ghi đè nhầm dòng của phạm vi KHÁC. Dùng ISNULL(...,N'') cho

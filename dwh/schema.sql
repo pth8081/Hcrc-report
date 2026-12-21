@@ -1113,34 +1113,44 @@ BEGIN
 END
 GO
 
--- dwh.ForecastPostTargets — đổi UNIQUE constraint (CampaignId, MaHang) ->
--- (CampaignId, MaHang, MaDiemApDung, MaDiemLoaiTru, ApDungMart,
--- MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart) (bản mới
--- 21/12/2026, theo yêu cầu người dùng — "mã trùng nhau nhưng áp dụng
--- cho mart hoặc minimart phải giữ nguyên, chỉ loại trừ khi 1 hàng giống
--- hệt nhau"). TRƯỚC ĐÂY constraint cũ chỉ cho phép ĐÚNG 1 dòng/mã
--- hàng/chiến dịch — KHÔNG như dwh.ForecastPostPricing (vốn đã cho phép
--- nhiều dòng/mã hàng, phân biệt theo MaDiem) — giờ Targets CŨNG cho
--- phép nhiều dòng/mã hàng nếu PHẠM VI áp dụng khác nhau (vd 1 dòng chỉ
--- Mart giá X, 1 dòng chỉ Minimart giá Y), mỗi dòng giữ bộ Giá/Scheme/
--- HOT RIÊNG. Xem etl/lib/forecastPostImport.js (parseTargetSheet() dedup
--- theo phạm vi + MERGE_TARGET_SQL khớp theo phạm vi) và
--- rp-server/lib/forecastPostRunner.js (findTargetForStore() tra ĐÚNG
--- dòng Target khớp phạm vi cho từng dòng Pricing, thay vì Map 1-mã-
--- hàng-1-giá-trị cũ).
--- LƯU Ý: 5 cột MaDiemLoaiTru/ApDungMart/MaDiemLoaiTruMart/
--- ApDungMinimart/MaDiemLoaiTruMinimart đều NULLABLE — SQL Server coi
--- NHIỀU dòng CÙNG NULL ở 1 cột UNIQUE là KHÁC NHAU (không vi phạm), nên
--- constraint này chỉ là lớp bảo vệ BEST-EFFORT (bắt được hầu hết
--- trường hợp trùng lặp CÓ giá trị cụ thể) — tuyến phòng thủ CHÍNH là
--- dedup ở tầng ứng dụng (parseTargetSheet() + dupeTargetAfterResolve ở
--- routes/admin/forecastPostCampaigns.js, dùng ISNULL(...,'') nên coi 2
--- NULL là TRÙNG) TRƯỚC khi ghi xuống CSDL.
+-- dwh.ForecastPostTargets — BỎ HẲN UNIQUE constraint (CampaignId, MaHang)
+-- (bản mới 21/12/2026, theo yêu cầu người dùng — "mã trùng nhau nhưng áp
+-- dụng cho mart hoặc minimart phải giữ nguyên, chỉ loại trừ khi 1 hàng
+-- giống hệt nhau"). TRƯỚC ĐÂY constraint cũ chỉ cho phép ĐÚNG 1 dòng/mã
+-- hàng/chiến dịch — giờ 1 mã hàng CÓ THỂ có nhiều dòng Target nếu PHẠM VI
+-- áp dụng khác nhau (vd 1 dòng chỉ Mart giá X, 1 dòng chỉ Minimart giá Y),
+-- mỗi dòng giữ bộ Giá/Scheme/HOT RIÊNG. Xem etl/lib/forecastPostImport.js
+-- (parseTargetSheet() dedup theo phạm vi + MERGE_TARGET_SQL khớp theo
+-- phạm vi) và rp-server/lib/forecastPostRunner.js (findTargetForStore()
+-- tra ĐÚNG dòng Target khớp phạm vi cho từng dòng Pricing, thay vì Map
+-- 1-mã-hàng-1-giá-trị cũ).
+-- KHÔNG thay bằng 1 UNIQUE constraint RỘNG HƠN gồm đủ 6 cột phạm vi (ý
+-- định BAN ĐẦU, SỬA LỖI THẬT qua review độc lập) — 4 trong 6 cột đó là
+-- NVARCHAR(500) (MaDiemApDung/MaDiemLoaiTru/MaDiemLoaiTruMart/
+-- MaDiemLoaiTruMinimart, mỗi cột có thể chứa danh sách DÀI nhiều Mã
+-- Điểm) — SQL Server giới hạn ĐỘ DÀI THẬT của 1 khoá UNIQUE/INDEX ở mức
+-- 900-1700 byte tuỳ compatibility level; cộng dồn NHIỀU cột NVARCHAR(500)
+-- (mỗi cột tối đa 1000 byte) dễ VƯỢT giới hạn này ở ĐÚNG những dòng khai
+-- NHIỀU Mã Điểm cụ thể (chuỗi lớn, siêu thị nhiều) — gây lỗi SQL 1946
+-- "exceeds the maximum length" ngay LÚC GHI (không phải lúc ALTER TABLE
+-- — ALTER TABLE vẫn chạy "thành công", lỗi chỉ lộ ra khi có dòng DÀI đủ
+-- để vượt ngưỡng, khó phát hiện lúc kiểm thử với dữ liệu mẫu ngắn). Thu
+-- hẹp constraint chỉ còn vài cột NGẮN (vd bỏ 4 cột NVARCHAR(500)) cũng
+-- KHÔNG đúng — sẽ CHẶN NHẦM 2 dòng hợp lệ chỉ khác nhau ở ĐÚNG 1 trong 4
+-- cột dài đó (vd 2 dòng cùng để trống Mart/Minimart, chỉ khác danh sách
+-- "Mã điểm áp dụng" cụ thể). dwh.ForecastPostPricing (bảng tương tự,
+-- cũng có cột NVARCHAR(500) MaDiemLoaiTru) ĐÃ theo đúng tinh thần này từ
+-- trước — UNIQUE constraint của nó (UX_ForecastPostPricing_Campaign_
+-- MaDiem_MaHang) KHÔNG gồm MaDiemLoaiTru. KẾT LUẬN: bỏ hẳn ràng buộc
+-- UNIQUE ở cấp CSDL cho Targets, dựa HOÀN TOÀN vào dedup tầng ứng dụng
+-- (parseTargetSheet() + dupeTargetAfterResolve ở routes/admin/
+-- forecastPostCampaigns.js, ĐÃ chuẩn hoá thứ tự danh sách + coi NULL là
+-- TRÙNG qua ISNULL(...,'')) — AN TOÀN vì dwh.ForecastPostTargets CHỈ
+-- được ghi qua ĐÚNG 1 đường (upsertForecastPostBoth(), không có route/
+-- script nào khác INSERT/UPDATE trực tiếp bảng này).
 IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_ForecastPostTargets_Campaign_MaHang' AND parent_object_id = OBJECT_ID('dwh.ForecastPostTargets'))
 BEGIN
     ALTER TABLE dwh.ForecastPostTargets DROP CONSTRAINT UX_ForecastPostTargets_Campaign_MaHang;
-    ALTER TABLE dwh.ForecastPostTargets ADD CONSTRAINT UX_ForecastPostTargets_Campaign_MaHang_Scope
-        UNIQUE (CampaignId, MaHang, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart);
 END
 GO
 

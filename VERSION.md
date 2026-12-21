@@ -70,17 +70,30 @@ mã hàng trong file nhập nhưng áp dụng PHẠM VI khác nhau (vd 1 dòng c
 Mart giá X, 1 dòng chỉ Minimart giá Y) bị báo "trùng lặp" và LOẠI BỎ
 dòng thứ 2, dù là nghiệp vụ hợp lệ.
 
-**Sửa**: đổi UNIQUE constraint thành (CampaignId, MaHang, MaDiemApDung,
-MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart,
-MaDiemLoaiTruMinimart) — cho phép nhiều dòng/mã hàng nếu khác phạm vi,
-mỗi dòng giữ bộ Giá/Scheme/HOT riêng. `etl/lib/forecastPostImport.js`
-(parseTargetSheet() dedup theo phạm vi thay vì chỉ theo mã hàng,
-MERGE_TARGET_SQL khớp theo phạm vi) + `routes/admin/
-forecastPostCampaigns.js` (thêm lớp dedup SAU resolve, mirror Pricing) +
-`rp-server/lib/forecastPostRunner.js` (`findTargetForStore()` tra ĐÚNG
-dòng Target khớp phạm vi cho từng dòng Pricing, thay Map 1-mã-hàng-1-
-giá-trị cũ — tránh mất dữ liệu HOT/Tên hàng khi 1 mã hàng có nhiều dòng
-Target). Xem `bc-forecast-post.md` mục 1.4.
+**Sửa**: BỎ HẲN UNIQUE constraint (CampaignId, MaHang) cũ — cho phép
+nhiều dòng/mã hàng nếu khác phạm vi, mỗi dòng giữ bộ Giá/Scheme/HOT
+riêng. **KHÔNG thay bằng 1 constraint rộng hơn gồm đủ 6 cột phạm vi**
+(4 trong 6 cột là NVARCHAR(500), dễ vượt giới hạn độ dài khoá UNIQUE
+900-1700 byte của SQL Server khi khai nhiều Mã Điểm cụ thể — phát hiện
+qua review độc lập) — dedup giờ dựa HOÀN TOÀN vào tầng ứng dụng:
+`etl/lib/forecastPostImport.js` (parseTargetSheet() dedup theo phạm vi
+thay vì chỉ theo mã hàng — tự chuẩn hoá thứ tự danh sách Mã Điểm trước
+khi so sánh; MERGE_TARGET_SQL khớp theo phạm vi, ISNULL(...,'') coi 2
+NULL là trùng; `canonicalizeScopeListForStorage()` sắp xếp lại danh
+sách Mã Điểm TRƯỚC KHI GHI xuống CSDL, để 2 lần nhập CÙNG tập mã nhưng
+KHÁC thứ tự vẫn khớp đúng dòng cũ) + `routes/admin/
+forecastPostCampaigns.js` (thêm lớp dedup SAU resolve, mirror Pricing)
++ `rp-server/lib/forecastPostRunner.js` (`findTargetForStore()` tra
+ĐÚNG dòng Target khớp phạm vi cho từng dòng Pricing, thay Map 1-mã-
+hàng-1-giá-trị cũ — tránh mất dữ liệu HOT/Tên hàng khi 1 mã hàng có
+nhiều dòng Target). Xem `bc-forecast-post.md` mục 1.4.
+
+**Dữ liệu CŨ** (nhập trước bản 14.45) giữ nguyên thứ tự danh sách Mã
+Điểm THÔ chưa canonical hoá — chạy `node
+scripts/backfillForecastPostTargetsScopeCanonical.js --confirm` SAU KHI
+`git pull` để canonical hoá lại 1 lần (xem hướng dẫn triển khai), tránh
+nhập lại 1 campaign CŨ sau bản này bị tạo dòng trùng lặp do lệch thứ tự
+giữa dữ liệu cũ (chưa canonical) và dữ liệu mới nhập (đã canonical).
 
 **CÓ đổi schema CSDL `HCRC_DWH`** — xem hướng dẫn triển khai ngay dưới.
 
