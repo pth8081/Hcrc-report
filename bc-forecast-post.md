@@ -306,6 +306,32 @@ hàng có NHIỀU dòng Target CÙNG khớp 1 Mã Điểm (admin khai chồng l�
 phạm vi — hiếm) → báo cáo lấy dòng ĐẦU TIÊN khớp, admin cần tự sửa lại
 phạm vi cho hết chồng lấn.
 
+**ĐÍNH CHÍNH 21/12/2026** — người dùng phát hiện 2 dòng Target khác
+phạm vi Mart/Minimart (vd mục đích minh hoạ ở trên) đều hiện CÙNG 1 chữ
+"ALL" ở cột "Phạm vi siêu thị" (sheet "Ma hang"), không cách nào phân
+biệt bằng mắt thường — số liệu (Giá KM/HOT) phía sau VẪN ĐÚNG, chỉ riêng
+dòng chữ mô tả phạm vi bị thiếu thông tin Mart/Minimart. Đã sửa (theo
+đúng file mẫu người dùng gửi):
+- Sheet "Ma hang" — cột "Phạm vi siêu thị" GIỮ NGUYÊN ý nghĩa gốc (chỉ
+  hiện danh sách Mã điểm áp dụng/loại trừ — "ALL"/"Áp dụng: ..."/"Loại
+  trừ: ..."), KHÔNG trộn thêm thông tin Mart/Minimart vào cột này nữa.
+  Thêm 2 CỘT RIÊNG ngay sau: **"Áp dụng Mart"**/**"Áp dụng Minimart"** —
+  mỗi cột hiện "Có" (hoặc "Có (trừ <mã>)" nếu Target có khai loại trừ
+  riêng theo đúng trục đó), để TRỐNG nếu trục đó không bật. 1 Target CÓ
+  THỂ áp dụng CẢ Mart LẪN Minimart cùng lúc (cả 2 cột đều "Có") — đúng
+  nghiệp vụ xác nhận, KHÔNG tách thành 2 dòng riêng cho trường hợp này
+  (chỉ tách dòng khi thật sự khai 2 Target riêng, khác Giá/HOT — xem
+  mục 1.4 ở trên).
+- Sheet "Chi tiết theo siêu thị" thêm cột mới **"Loại siêu thị"** (ngay
+  sau "Tên ST") — hiện thẳng `etl.DiemStkMapping.LoaiChuoi` (Mart/Mini
+  Mart/Kho) của đúng Mã Điểm dòng đó, giúp đối chiếu ngay bằng mắt dòng
+  nào thuộc nhóm siêu thị nào mà không cần tra cứu mã. Đồng thời sửa 1
+  lỗ hổng CÓ TỪ TRƯỚC phát hiện cùng lúc: dòng Pricing khai THẲNG 1 Mã
+  Điểm cụ thể là Kho (không qua "All") trước đây lọt qua không bị loại,
+  nay bị loại VÔ ĐIỀU KIỆN giống mọi trường hợp khác (đúng quy định
+  CLAUDE.md — Forecast Post không nằm trong ngoại lệ "Báo cáo tổng hợp
+  doanh thu siêu thị").
+
 ## 2. Nguồn dữ liệu
 
 **KHÔNG có VIEW mới trên DSMART16** — tái dùng HOÀN TOÀN domain đã có sẵn

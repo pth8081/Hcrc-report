@@ -57,6 +57,51 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.46 — Sửa lỗi schema.sql CK_ReportCatalog_SourceType không idempotent + Forecast Post: tách cột Mart/Minimart + cột "Loại siêu thị"
+
+**Lỗi thật xảy ra trên production khi release bản 14.45** (người dùng
+báo kèm ảnh chụp lỗi thật): chạy `rp-db/schema.sql` trên CSDL `HCRC_RP`
+báo `Msg 547 ... The ALTER TABLE statement conflicted with the CHECK
+constraint 'CK_ReportCatalog_SourceType'`. Nguyên nhân: 3 lần thêm
+SourceType mới gần nhất ('top200Sale'/'truyXuatHangHoa'/'asm') đều viết
+1 cặp DROP+ADD RIÊNG, NỐI TIẾP NHAU, mỗi ADD chỉ liệt kê danh sách CỘNG
+DỒN ĐẾN ĐÚNG lần đó — trên 1 CSDL ĐÃ CÓ dữ liệu `SourceType` mới (đã
+deploy qua các bản trước), chạy LẠI TOÀN BỘ schema.sql (đúng cách vẫn
+làm cho MỌI lần deploy/dựng lại server) sẽ DROP constraint ĐẦY ĐỦ nhất
+rồi NGAY LẬP TỨC thử ADD LẠI với danh sách CŨ HƠN — THẤT BẠI vì dữ liệu
+hiện có đã vi phạm ngay constraint vừa thêm. Đã GỘP 3 cặp DROP+ADD lặp
+lại cũ thành ĐÚNG 1 cặp DUY NHẤT với danh sách ĐẦY ĐỦ NHẤT — thật sự
+idempotent (chạy bao nhiêu lần, CSDL nào cũng không lỗi). **Lỗi build
+`rp-user` ("Rollup failed to resolve import marked")** trong cùng đợt
+release KHÔNG phải lỗi code — `package.json` đã khai đủ `marked`/
+`dompurify` từ bản 14.43 — chỉ do thiếu bước `npm install` trước
+`npm run build` (đã nhắc trong hướng dẫn triển khai bản 14.43, cần làm
+lại đúng bước đó).
+
+**Forecast Post — theo yêu cầu người dùng (21/12/2026), phát hiện lúc
+xem demo báo cáo**: cột "Phạm vi siêu thị" (sheet "Ma hang") không phân
+biệt được 2 dòng Target cùng mã hàng nhưng khác phạm vi Mart/Minimart
+(cả 2 đều hiện "ALL" giống hệt nhau — số liệu Giá KM/HOT đằng sau vẫn
+đúng, chỉ riêng chữ mô tả phạm vi thiếu thông tin). Đã sửa theo đúng
+file mẫu người dùng gửi:
+- Sheet "Ma hang" — cột "Phạm vi siêu thị" giữ nguyên ý nghĩa gốc (chỉ
+  Mã điểm áp dụng/loại trừ). Thêm 2 CỘT RIÊNG **"Áp dụng Mart"**/
+  **"Áp dụng Minimart"** — hiện "Có"/"Có (trừ ...)"/để trống. 1 Target
+  CÓ THỂ áp dụng CẢ Mart LẪN Minimart cùng lúc (xác nhận đúng nghiệp
+  vụ) — tách CỘT, không tách DÒNG cho trường hợp này.
+- Sheet "Chi tiết theo siêu thị" — thêm cột **"Loại siêu thị"** (ngay
+  sau "Tên ST") — hiện thẳng `etl.DiemStkMapping.LoaiChuoi` (Mart/Mini
+  Mart/Kho) của đúng Mã Điểm dòng đó.
+- **Sửa thêm 1 lỗ hổng CÓ TỪ TRƯỚC phát hiện cùng lúc qua review độc
+  lập**: dòng Pricing khai THẲNG 1 Mã Điểm cụ thể là Kho (không qua
+  "All") trước đây lọt qua không bị loại khỏi sheet "Chi tiết theo siêu
+  thị" (TB15/doanh số vẫn tính đúng = 0/trống, nhưng DÒNG vẫn hiện với
+  Giá/KM/Scheme) — nay loại VÔ ĐIỀU KIỆN giống mọi trường hợp khác,
+  đúng quy định CLAUDE.md.
+
+**CÓ đổi schema CSDL `HCRC_RP`** (sửa lại `CK_ReportCatalog_SourceType`
+— PHẢI chạy `rp-db/schema.sql` TRƯỚC `git pull`/restart).
+
 ## 14.45 — Forecast Post: 1 mã hàng CHO PHÉP nhiều dòng Target khác phạm vi (Mart/Minimart)
 
 **Theo yêu cầu người dùng (21/12/2026)** — nguyên văn: *"Khi nhập file

@@ -23,6 +23,11 @@ const { formatDateVN } = require('./reportTitleDate');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { withRequestCache } = require('./reportHeavyDataCache');
 
+// LOAI_LABEL — mirror ĐÚNG quy ước hiển thị LoaiChuoi đã dùng ở
+// brgPostByStoreRunner.js/khachHangTuanRunner.js/kinhDoanhTuanRunner.js
+// (cột "Loại chuỗi" mới ở sheet "Chi tiết theo siêu thị", bản 21/12/2026).
+const LOAI_LABEL = { MART: 'Mart', MINIMART: 'Mini Mart', KHO: 'Kho' };
+
 // pctOrNull — trả `null` (KHÔNG phải 0%) khi tử số HOẶC mẫu số là null/
 // undefined (SỬA LỖI THẬT phát hiện qua review độc lập — bản trước chỉ
 // gate mẫu số, `null / số thật` tự ép về 0 trong JS, khiến "% LN dự kiến"
@@ -35,12 +40,44 @@ function pctOrNull(numerator, denominator) {
 
 // describeScope — "Mã điểm áp dụng"/"Mã điểm loại trừ" (xem
 // lib/forecastPostCore.js:matchesScope()) -> 1 chuỗi dễ đọc cho cột "Phạm
-// vi siêu thị" (sheet "Ma hang").
+// vi siêu thị" (sheet "Ma hang"). SỬA LỖI THẬT (phát hiện 21/12/2026,
+// người dùng báo cáo "Ma hang"/"Chi tiết siêu thị" không phân biệt
+// Mart/Minimart) — hàm này TRƯỚC ĐÂY chỉ đọc "Mã điểm áp dụng/loại trừ",
+// HOÀN TOÀN BỎ QUA 4 cột "Áp dụng Mart/Minimart" + "Mã điểm loại trừ
+// Mart/Minimart" (bản 16/12/2026) — nên 2 dòng Target CÙNG mã hàng, khác
+// phạm vi CHỈ bởi Mart/Minimart (vd 1 dòng "Áp dụng Mart"=All, 1 dòng
+// "Áp dụng Minimart"=All, cả 2 đều để trống "Mã điểm áp dụng"=All) đều
+// hiện ĐÚNG 1 CHỮ "ALL" GIỐNG HỆT NHAU — người xem báo cáo KHÔNG CÁCH NÀO
+// phân biệt 2 dòng đó bằng mắt thường, dù số liệu (Giá KM/HOT) đằng sau
+// vẫn ĐÚNG, tách riêng cho đúng nhóm siêu thị (xem findTargetForStore()/
+// matchesMartMinimartForDisplay() bên dưới — KHÔNG đổi, vẫn đúng). Nay
+// nối thêm phần mô tả Mart/Minimart (nếu Target CÓ giới hạn) vào NGAY SAU
+// phần "Mã điểm áp dụng/loại trừ", để người xem phân biệt được 2 dòng.
+// describeScope() (ĐÍNH CHÍNH 21/12/2026, theo yêu cầu người dùng xác
+// nhận qua AskUserQuestion — "phạm vi siêu thị luôn hiện đúng các mã
+// điểm nên giữ nguyên phạm vi siêu thị") — cột "Phạm vi siêu thị" CHỈ
+// hiện ĐÚNG danh sách Mã điểm áp dụng/loại trừ như THIẾT KẾ GỐC (bản thử
+// trước đó từng nối thêm "— Chỉ Mart/Minimart" vào NGAY cột này, nay BỎ
+// — thông tin Mart/Minimart tách hẳn sang 2 cột RIÊNG "Áp dụng Mart"/
+// "Áp dụng Minimart" ngay sau, xem maHangColumns()/dòng build bên dưới —
+// 1 Target CÓ THỂ áp dụng CẢ Mart LẪN Minimart cùng lúc (người dùng xác
+// nhận "1 mã có thể vừa áp dụng ở mini mart và vừa áp dụng ở mart là
+// đúng logic"), tách thành CỘT (không tách thành 2 DÒNG riêng) hiển thị
+// rõ ràng hơn cho trường hợp này so với gộp chung 1 chuỗi dài).
 function describeScope(target) {
-  if (target.maDiemApDung === ALL_STORES_SENTINEL) {
-    return target.maDiemLoaiTru.size ? `Loại trừ: ${[...target.maDiemLoaiTru].join(', ')}` : 'ALL';
-  }
-  return `Áp dụng: ${[...target.maDiemApDung].join(', ')}`;
+  return target.maDiemApDung === ALL_STORES_SENTINEL
+    ? (target.maDiemLoaiTru.size ? `Loại trừ: ${[...target.maDiemLoaiTru].join(', ')}` : 'ALL')
+    : `Áp dụng: ${[...target.maDiemApDung].join(', ')}`;
+}
+
+// describeChainApply() — hiện riêng 1 trục Mart HOẶC Minimart cho ĐÚNG 1
+// Target, dùng cho 2 cột "Áp dụng Mart"/"Áp dụng Minimart" (sheet "Ma
+// hang") — tách RIÊNG khỏi describeScope() ở trên (xem chú thích đầy đủ
+// tại đó). Để trống (null) khi trục đó KHÔNG được bật — khớp đúng quy
+// ước "ô trống = không áp dụng" của các cột khác trong sheet này.
+function describeChainApply(engaged, excludeSet) {
+  if (!engaged) return null;
+  return excludeSet.size ? `Có (trừ ${[...excludeSet].join(', ')})` : 'Có';
 }
 
 // vietnamTodayISO — mirror ĐÚNG tiện ích đã dùng ở phuHangCoreRunner.js/
@@ -245,6 +282,14 @@ function maHangColumns(stockLabels) {
     { key: 'maNcc', label: 'Mã NCC' },
     { key: 'tenNcc', label: 'Tên NCC' },
     { key: 'phamViSieuThi', label: 'Phạm vi siêu thị' },
+    // apDungMart/apDungMinimart (bản mới 21/12/2026, theo yêu cầu người
+    // dùng — tách riêng thông tin Mart/Minimart ra khỏi cột "Phạm vi
+    // siêu thị" thành 2 CỘT riêng, xem describeChainApply()/describeScope()
+    // phía trên) — 1 Target CÓ THỂ áp dụng CẢ 2 trục CÙNG LÚC (người dùng
+    // xác nhận "1 mã có thể vừa áp dụng ở mini mart và vừa áp dụng ở
+    // mart là đúng logic") nên tách CỘT, không tách thành 2 dòng.
+    { key: 'apDungMart', label: 'Áp dụng Mart' },
+    { key: 'apDungMinimart', label: 'Áp dụng Minimart' },
     // giaBan..donViSanPham (bản 12.85, theo yêu cầu người dùng — file mẫu
     // "Demo-Forecast-Post-2-sheet") — THAY HẲN soLuongKeHoach/doanhThuKeHoach/
     // loiNhuanKeHoach/phanTramLoiNhuanKeHoach cũ (ước lượng tay, đã dư thừa
@@ -341,6 +386,8 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
       maNcc: supplier.maNcc || null,
       tenNcc: supplier.tenNcc || null,
       phamViSieuThi: describeScope(target),
+      apDungMart: describeChainApply(target.apDungMart, target.maDiemLoaiTruMart),
+      apDungMinimart: describeChainApply(target.apDungMinimart, target.maDiemLoaiTruMinimart),
       giaBan: target.giaBan,
       giaKM: target.giaKM,
       schemeKM: target.schemeKM,
@@ -381,6 +428,15 @@ function pricingColumns(stockLabels) {
   return [
     { key: 'maDiem', label: 'Mã ST' },
     { key: 'tenSieuThi', label: 'Tên ST' },
+    // loaiChuoi (bản mới 21/12/2026, SỬA LỖI THẬT — người dùng báo cáo
+    // sheet này "không phân biệt Mart/Minimart": số liệu (Giá KM/HOT)
+    // ĐÃ ĐÚNG, tách riêng theo đúng phạm vi Mart/Minimart của Target/
+    // Pricing (xem expandAllScopePricingRows()/findTargetForStore()
+    // không đổi) — NHƯNG không có CỘT NÀO hiện rõ loại chuỗi của từng
+    // dòng, người xem phải tự tra cứu Mã ST mới biết dòng nào Mart/
+    // Minimart. Thêm cột hiện thẳng etl.DiemStkMapping.LoaiChuoi của
+    // ĐÚNG Mã Điểm dòng đó.
+    { key: 'loaiChuoi', label: 'Loại siêu thị' },
     { key: 'maNcc', label: 'Mã NCC' },
     { key: 'tenNcc', label: 'Tên NCC' },
     { key: 'maHang', label: 'Mã hàng' },
@@ -464,7 +520,34 @@ function pricingColumnGroups(windowLabel, windowLabelCaoNhat) {
 function expandAllScopePricingRows(pricingRows, diemMapping) {
   const out = [];
   for (const p of pricingRows) {
-    if (p.maDiem !== ALL_STORES_SENTINEL || !diemMapping.size) { out.push(p); continue; }
+    if (p.maDiem !== ALL_STORES_SENTINEL || !diemMapping.size) {
+      // Loại Kho VÔ ĐIỀU KIỆN (SỬA LỖI THẬT phát hiện 21/12/2026, qua
+      // review độc lập khi thêm cột "Loại chuỗi" ở sheet "Chi tiết theo
+      // siêu thị" — cột mới làm LỘ RÕ 1 lỗ hổng CÓ TỪ TRƯỚC: dòng
+      // Pricing khai THẲNG 1 Mã Điểm cụ thể (không phải "All") CHƯA BAO
+      // GIỜ bị lọc theo loại chuỗi ở bước này — nhánh "bung ALL" ngay
+      // dưới ĐÃ loại Kho đúng qua matchesChainTypeScope(), nhưng nhánh
+      // "giữ nguyên dòng khai sẵn 1 điểm cụ thể" này thì KHÔNG — nếu
+      // admin lỡ gõ thẳng mã 1 Mã Điểm loại KHO vào "Mã ST", dòng đó vẫn
+      // lọt qua nguyên vẹn vào báo cáo (Giá/KM/Scheme vẫn hiện, dù TB15/
+      // doanh số tính ra 0/trống vì isInScope() ở runForecastPostPricing()
+      // đã lọc đúng) — VI PHẠM quy định CLAUDE.md "mọi báo cáo PHẢI LOẠI
+      // TRỪ Kho" (Forecast Post không nằm trong ngoại lệ duy nhất "Báo
+      // cáo tổng hợp doanh thu siêu thị"). ĐÍNH CHÍNH qua review độc lập:
+      // điều kiện ngoài là OR (`p.maDiem !== ALL_STORES_SENTINEL ||
+      // !diemMapping.size`) — nhánh này CŨNG chạy khi `diemMapping` RỖNG
+      // (hạ tầng lỗi, maDiem có thể vẫn là 'ALL' thô) — lúc đó
+      // `diemMapping.get(...)` trả `undefined`, `info &&` bên dưới tự
+      // bảo vệ (bỏ qua lọc Kho, giữ nguyên dòng — mirror tinh thần "best
+      // effort khi hạ tầng lỗi" đã dùng ở findTargetForStore()) — KHÔNG
+      // được bỏ `info &&` dù `p.maDiem !== ALL_STORES_SENTINEL` (chỉ
+      // đúng 1 nửa điều kiện OR) có vẻ đảm bảo `diemMapping` luôn tra
+      // được.
+      const info = diemMapping.get(p.maDiem);
+      if (info && (info.loaiChuoi || '').toUpperCase() === 'KHO') continue;
+      out.push(p);
+      continue;
+    }
     for (const maDiem of diemMapping.keys()) {
       if (p.maDiemLoaiTru && p.maDiemLoaiTru.has(maDiem)) continue;
       // matchesChainTypeScope() (bản mới 16/12/2026) — KHÔNG bung ra dòng
@@ -607,9 +690,24 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     // lib/forecastPostCore.js) — cột "Sản lượng bán đến ngày khuyến mại"
     // VẪN hiển thị riêng như cũ, chỉ không còn là input của công thức này.
     const soLuongDuKienDatHang = computeSoLuongDuKienDatHang(nen, tonKhoToday);
+    // loaiChuoi — xem chú thích đầy đủ ở pricingColumns() phía trên.
+    // p.maDiem vẫn có thể là sentinel 'ALL' THÔ (hạ tầng diemMapping lỗi/
+    // rỗng, xem expandAllScopePricingRows()) — không tra được loại chuỗi
+    // của 1 sentinel không phải Mã Điểm thật, hiện "—".
+    const diemInfo = p.maDiem !== ALL_STORES_SENTINEL ? diemMapping.get(p.maDiem) : null;
+    // "(chưa khai)" khi maDiem THẬT (không phải sentinel 'ALL') nhưng
+    // KHÔNG tra được trong diemMapping (SỬA LỖI THẬT qua review độc lập)
+    // — mirror ĐÚNG tiện để phân biệt với "—" của nhánh maDiem='ALL' (hạ
+    // tầng lỗi, không áp dụng khái niệm loại chuỗi) ngay bên trên — khác
+    // nhau, KHÔNG dùng chung 1 ký hiệu "—" dễ gây hiểu nhầm giống nhau,
+    // mirror ĐÚNG tinh thần "<mã> (chưa khai tên)" đã dùng ở tenSieuThi().
+    const loaiChuoi = p.maDiem === ALL_STORES_SENTINEL
+      ? '—'
+      : (diemInfo ? (LOAI_LABEL[(diemInfo.loaiChuoi || '').toUpperCase()] || diemInfo.loaiChuoi || '(chưa khai)') : '(chưa khai)');
     return {
       maDiem: p.maDiem,
       tenSieuThi: tenSieuThi(p.maDiem, p.maDiemLoaiTru),
+      loaiChuoi,
       maNcc: supplier.maNcc || null,
       tenNcc: supplier.tenNcc || null,
       maHang: p.maHang,

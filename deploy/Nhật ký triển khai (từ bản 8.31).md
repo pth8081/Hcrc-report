@@ -14,6 +14,42 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.46 — Sửa lỗi schema.sql CK_ReportCatalog_SourceType (lỗi thật khi release 14.45) + Forecast Post: tách cột Mart/Minimart + "Loại siêu thị"
+
+**CÓ đổi schema CSDL `HCRC_RP`** (sửa `CK_ReportCatalog_SourceType` cho
+ĐÚNG idempotent — PHẢI chạy schema TRƯỚC `git pull`/restart).
+
+Các bước ĐÚNG THỨ TỰ:
+1. Chạy `rp-db/schema.sql` trên CSDL `HCRC_RP` — gộp lại 3 cặp DROP+ADD
+   lặp lại cũ của `CK_ReportCatalog_SourceType` thành 1 cặp DUY NHẤT,
+   KHÔNG còn lỗi "The ALTER TABLE statement conflicted with the CHECK
+   constraint" khi chạy lại toàn bộ file (đúng lỗi thật đã gặp khi
+   release bản 14.45 — xem VERSION.md).
+2. `git pull`.
+3. `pm2 restart hcrc-rp-server` (Forecast Post runner).
+4. Build lại `rp-user`: `cd rp-user && npm install && npm run build` —
+   **BẮT BUỘC `npm install` TRƯỚC `npm run build`** (lỗi "Rollup failed
+   to resolve import marked" gặp khi release 14.45 là do THIẾU bước
+   này, KHÔNG phải lỗi code — `package.json` đã khai đủ `marked`/
+   `dompurify` từ bản 14.43).
+
+Kiểm tra sau khi deploy:
+- Chạy lại TOÀN BỘ `rp-db/schema.sql` 1 lần nữa (giả lập dựng server
+  mới) trên CÙNG CSDL — KHÔNG còn báo lỗi CHECK constraint nào (idempotent
+  thật).
+- `rp-user` build thành công, không còn lỗi "Rollup failed to resolve
+  import".
+- Mở báo cáo Forecast Post sheet "Ma hang" — thấy 2 cột mới "Áp dụng
+  Mart"/"Áp dụng Minimart" ngay sau "Phạm vi siêu thị", hiện "Có"/"Có
+  (trừ ...)"/trống đúng theo Target đã khai (1 Target có thể "Có" ở CẢ
+  2 cột cùng lúc).
+- Sheet "Chi tiết theo siêu thị" — thấy cột mới "Loại siêu thị" ngay sau
+  "Tên ST", hiện đúng Mart/Mini Mart/Kho theo từng dòng. Thử khai 1 dòng
+  Pricing với "Mã ST" là mã 1 Kho cụ thể (không phải "All") — dòng đó
+  KHÔNG còn xuất hiện trong báo cáo (trước đây vẫn lọt qua).
+
+---
+
 ## 14.45 — Forecast Post: 1 mã hàng cho phép nhiều dòng Target khác phạm vi
 
 **CÓ đổi schema CSDL `HCRC_DWH`** (`dwh.ForecastPostTargets` BỎ HẲN

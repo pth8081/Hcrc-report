@@ -576,10 +576,6 @@ END
 -- (scripts/seedBrgPostByItemsReport.js), 'brgPostByStore'
 -- (scripts/seedBrgPostByStoreReport.js) — RÚT KINH NGHIỆM đúng 3 lần lặp
 -- lại trước, soát lại NGAY LÚC THÊM, không chờ gặp lỗi thật trên server.
-IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_ReportCatalog_SourceType')
-BEGIN
-    ALTER TABLE app.ReportCatalog DROP CONSTRAINT CK_ReportCatalog_SourceType;
-END
 -- 'brgWeeklyPost' (bản 11.26, theo yêu cầu người dùng — gộp 5 SourceType
 -- 'brgPostByItems'/'brgPostByStore'/'brgPostRankings'/'brgPostRecap'/
 -- 'brgPostDetail' thành 1 báo cáo DUY NHẤT, chọn "sheet" qua bộ lọc nội bộ
@@ -647,32 +643,39 @@ END
 -- schema.sql cũ (chưa có 'top200Sale') TRƯỚC KHI bản sửa này lên — PHẢI
 -- chạy lại schema.sql NÀY (có 'top200Sale') rồi mới chạy lại đúng script
 -- seed đó.
-ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
-    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang', 'top200Sale'));
-GO
-
+--
 -- Bản mới (17/12/2026) — 'truyXuatHangHoa' (báo cáo "Báo cáo truy xuất
 -- hàng hoá", scripts/seedTruyXuatHangHoaReport.js) — LẶP LẠI ĐÚNG lỗi đã
--- gặp 3 lần trước (xem block 'top200Sale' ở trên): DROP rồi ADD LẠI
--- CONSTRAINT với giá trị mới, AN TOÀN chạy lại nhiều lần (kiểm tra tồn
--- tại trước khi DROP). BẮT BUỘC chạy schema.sql NÀY TRƯỚC khi chạy
--- scripts/seedTruyXuatHangHoaReport.js — thiếu bước này sẽ gặp "The
--- INSERT statement conflicted with the CHECK constraint
--- 'CK_ReportCatalog_SourceType'".
-IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_ReportCatalog_SourceType')
-    ALTER TABLE app.ReportCatalog DROP CONSTRAINT CK_ReportCatalog_SourceType;
-GO
-ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
-    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang', 'top200Sale', 'truyXuatHangHoa'));
-GO
-
+-- gặp 3 lần trước (xem block 'top200Sale' ở trên).
+--
 -- Bản 14.34 (18/12/2026) — 'asm' (báo cáo "Báo cáo ASM",
 -- scripts/seedAsmReport.js) — LẶP LẠI ĐÚNG lỗi đã gặp 4 lần trước (xem
 -- các block 'top200Sale'/'truyXuatHangHoa' ở trên) dù đã ghi "soát ngay
--- lúc thêm" ở MỌI lần trước — LỖI THẬT đã xảy ra trên production lúc
--- chạy seedAsmReport.js: "The INSERT statement conflicted with the CHECK
--- constraint 'CK_ReportCatalog_SourceType'". BẮT BUỘC chạy schema.sql
--- NÀY TRƯỚC khi chạy lại scripts/seedAsmReport.js.
+-- lúc thêm" ở MỌI lần trước.
+--
+-- SỬA LỖI THẬT (21/12/2026, lỗi thật xảy ra trên production khi chạy
+-- schema.sql bản 14.43 — "Msg 547 ... The ALTER TABLE statement
+-- conflicted with the CHECK constraint 'CK_ReportCatalog_SourceType'"):
+-- TRƯỚC ĐÂY mỗi lần thêm SourceType mới (3 lần gần nhất: 'top200Sale',
+-- 'truyXuatHangHoa', 'asm') đều viết 1 CẶP DROP+ADD RIÊNG, NỐI TIẾP NHAU,
+-- mỗi ADD chỉ liệt kê danh sách CỘNG DỒN ĐẾN ĐÚNG lần đó (vd cặp
+-- 'top200Sale' CHƯA có 'truyXuatHangHoa'/'asm' trong danh sách cho phép).
+-- Trên 1 CSDL ĐÃ CÓ dữ liệu `app.ReportCatalog.SourceType` = 'asm'/
+-- 'truyXuatHangHoa' (đã deploy qua các bản trước), CHẠY LẠI TOÀN BỘ
+-- schema.sql NÀY TỪ ĐẦU (đúng cách vẫn làm cho MỌI lần deploy/dựng lại
+-- server) sẽ: (1) DROP constraint ĐANG CÓ (danh sách ĐẦY ĐỦ nhất), (2)
+-- NGAY LẬP TỨC thử ADD LẠI constraint với danh sách CŨ HƠN (thiếu
+-- 'asm'/'truyXuatHangHoa') ở cặp 'top200Sale' — THẤT BẠI vì dữ liệu hiện
+-- có đã vi phạm ngay constraint vừa thêm. Comment "AN TOÀN chạy lại
+-- nhiều lần" ở các cặp DROP+ADD cũ KHÔNG ĐÚNG trong trường hợp này — chỉ
+-- đúng khi chạy đúng 1 LẦN DUY NHẤT theo thứ tự thời gian thật (không
+-- đúng tinh thần idempotent — phải AN TOÀN dù chạy lại bao nhiêu lần,
+-- theo bất kỳ thứ tự nào). SỬA: XOÁ 2 cặp DROP+ADD cũ ('top200Sale',
+-- 'truyXuatHangHoa') — danh sách của chúng đã là TẬP CON của danh sách
+-- cuối cùng bên dưới ('asm') nên không mất thông tin gì — CHỈ GIỮ LẠI
+-- ĐÚNG 1 cặp DROP+ADD DUY NHẤT (bên dưới) với danh sách ĐẦY ĐỦ NHẤT hiện
+-- tại — thật sự idempotent: chạy bao nhiêu lần, ở bất kỳ CSDL nào (mới
+-- hay đã có đủ dữ liệu từ các bản sau) đều không lỗi.
 IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_ReportCatalog_SourceType')
     ALTER TABLE app.ReportCatalog DROP CONSTRAINT CK_ReportCatalog_SourceType;
 GO
