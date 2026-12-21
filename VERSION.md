@@ -57,6 +57,59 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.52 — Tự động hoá bảo trì index HCRC_DWH hàng đêm
+
+**Theo yêu cầu người dùng** — *"Tôi muốn chạy câu lệnh bảo trì dwh hàng
+ngày nhưng dùng job trên ETL bạn thấy có được ko> tôi sẽ chạy sau 23h
+hàng ngày."* — tự động hoá script tay `deploy/bao-tri-index-data-warehouse.sql`
+(REORGANIZE/REBUILD index + cập nhật thống kê cho CSDL HCRC_DWH, trước
+đây CHỈ chạy tay qua SSMS ~1-2 tháng/lần) thành 1 job ETL chạy hàng đêm
+(mặc định 23:30 giờ VN, đổi qua `.env` `DWH_INDEX_MAINTENANCE_CRON`).
+Người dùng VẪN có thể mở file `.sql` chạy tay qua SSMS bất cứ lúc nào
+nếu cần — không trùng/không xung đột với lượt chạy tự động.
+
+**File mới**: `etl/jobs/dwhIndexMaintenance.js` — đọc THẲNG file
+`deploy/bao-tri-index-data-warehouse.sql` (1 NGUỒN SỰ THẬT DUY NHẤT,
+không chép lại SQL), dùng 1 pool kết nối RIÊNG qua login mới
+`dwh_index_maintainer` (xem `dwh/grants.sql`).
+
+**An toàn dữ liệu** — thao tác index (REORGANIZE/REBUILD) + cập nhật
+thống kê KHÔNG BAO GIỜ xoá/sửa nội dung dữ liệu, kể cả cho 4 báo cáo
+"Doanh thu cuối ngày" (đọc chung `dwh.ReportFacts`). Lượt chạy TỰ ĐỘNG
+(khác lượt chạy TAY) luôn ép dùng REORGANIZE (không khoá bảng) thay vì
+REBUILD dù phân mảnh cao — qua cờ `SESSION_CONTEXT`, không ảnh hưởng
+job đồng bộ "(TV)" ghi `dwh.ReportFacts` mỗi 2 phút.
+
+**Least privilege** — tạo login RIÊNG `dwh_index_maintainer` (CHỈ
+`ALTER ON SCHEMA::dwh` + `VIEW DATABASE STATE`), KHÔNG mở rộng
+`etl_writer` (tài khoản dùng cho MỌI lượt ghi báo cáo thường ngày).
+Đổi `sp_updatestats` (đòi quyền `db_owner`/`db_ddladmin`/`sysadmin`)
+sang `UPDATE STATISTICS` theo TỪNG bảng (chỉ cần `ALTER` trên bảng đó —
+account mới đã có sẵn), TỰ LỌC chỉ xử lý bảng CÓ THAY ĐỔI THẬT (qua
+`sys.dm_db_stats_properties.modification_counter`, đúng cơ chế
+`sp_updatestats` dùng) để tránh quét lại toàn bộ thống kê mỗi đêm không
+cần thiết.
+
+Qua nhiều vòng review độc lập (`/code-review`): thêm `pool.on('error')`
+(tránh crash cả service ETL nếu mất kết nối giữa chừng); chặn log trùng
+2 dòng cho cùng 1 sự cố kết nối; `pool.close()` trong `finally` không
+còn che mất lỗi gốc nếu bản thân `close()` cũng lỗi; cảnh báo khởi động
+(KHÔNG chặn khởi động service) nếu thiếu cấu hình `DWH_INDEX_MAINTAINER_*`;
+đồng hồ canh (mặc định 4 giờ, đổi qua `.env`) tự reset cờ "đang chạy"
+nếu 1 lượt treo vĩnh viễn, không chặn các lượt đêm sau.
+
+**CẦN CHẠY TAY TRÊN SERVER TRƯỚC KHI RESTART** (xem chi tiết ở mục
+triển khai bên dưới) — chạy lại `dwh/grants.sql` (đã đổi mật khẩu thật)
+TRÊN CSDL HCRC_DWH + thêm đủ các biến `DWH_INDEX_MAINTAINER_*`/
+`DWH_INDEX_MAINTENANCE_*` vào `etl/.env` TRƯỚC KHI `git pull`/restart
+service ETL — thiếu bước này job sẽ báo lỗi mỗi đêm (KHÔNG ảnh hưởng
+chức năng ETL khác, chỉ cảnh báo ở console/`etl.SystemLog`).
+
+**Cách kiểm tra**: sau 23:30 giờ VN, xem trang "Log" (etl-admin) có dòng
+"✅ Hoàn tất bảo trì index HCRC_DWH..." không; hoặc chạy tay ngay (không
+cần đợi tới đêm) bằng:
+`cd etl && node -e "require('./jobs/dwhIndexMaintenance').runDwhIndexMaintenance().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })"`
+
 ## 14.51 — Rà soát chủ động + sửa lỗi THẬT: 3 báo cáo khác lẫn doanh thu Kho (Doanh thu theo ngành hàng BRG, Push Sale, Voucher thu hồi)
 
 **Theo yêu cầu người dùng** (quy tắc nhắc lại trực tiếp, kèm ảnh "Ánh xạ

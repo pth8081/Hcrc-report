@@ -14,6 +14,54 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.52 — Tự động hoá bảo trì index HCRC_DWH hàng đêm (job ETL mới)
+
+**CÓ đổi quyền CSDL (dwh/grants.sql) + CÓ thêm biến `.env` MỚI** — PHẢI
+làm 2 bước này TRƯỚC khi `git pull`/restart (đúng thứ tự, giống quy
+định CLAUDE.md "schema TRƯỚC code" — tránh lặp lại sự cố thứ tự sai bản
+12.25).
+
+1. **TRƯỚC HẾT** — mở `dwh/grants.sql`, ĐỔI mật khẩu thật thay cho
+   `'DOI-MAT-KHAU-NAY-THANH-GIA-TRI-NGAU-NHIEN-THAT'` ở mục
+   `dwh_index_maintainer` (gần cuối file), rồi chạy TAY TOÀN BỘ file
+   này qua SSMS trên CSDL `HCRC_DWH` (an toàn chạy lại nhiều lần — đã
+   tự kiểm tra `IF NOT EXISTS`, không ảnh hưởng 4 login đã có từ trước).
+2. Thêm vào `etl/.env` (xem đúng mẫu + chú thích ở `etl/.env.example`,
+   mục "Bảo trì index HCRC_DWH hàng đêm"):
+   ```
+   DWH_INDEX_MAINTENANCE_CRON=30 23 * * *
+   DWH_INDEX_MAINTENANCE_TIMEOUT_MS=0
+   DWH_INDEX_MAINTENANCE_WATCHDOG_MS=14400000
+   DWH_INDEX_MAINTAINER_SERVER=<đúng server/instance HCRC_DWH>
+   DWH_INDEX_MAINTAINER_PORT=1433
+   DWH_INDEX_MAINTAINER_DATABASE=HCRC_DWH
+   DWH_INDEX_MAINTAINER_USER=dwh_index_maintainer
+   DWH_INDEX_MAINTAINER_PASSWORD=<ĐÚNG mật khẩu thật vừa đặt ở bước 1>
+   DWH_INDEX_MAINTAINER_ENCRYPT=true
+   DWH_INDEX_MAINTAINER_TRUST_CERT=false
+   ```
+   **LƯU Ý TÊN DỄ NHẦM** — `DWH_INDEX_MAINTENANCE_*` (lịch chạy job,
+   KHÔNG liên quan CSDL) khác hẳn `DWH_INDEX_MAINTAINER_*` (tài khoản
+   kết nối CSDL) — chỉ khác "MAINTENANCE" với "MAINTAINER", gõ nhầm 1
+   chữ là đổi sai nhóm.
+3. `git pull`.
+4. `pm2 restart hcrc-etl` (CHỈ service ETL, KHÔNG đụng rp-server/
+   api-server).
+5. KHÔNG cần build lại etl-admin/rp-user.
+
+**Nếu quên bước 1-2 rồi mới restart**: service ETL VẪN khởi động bình
+thường (KHÔNG sập, chỉ cảnh báo `console.warn` lúc khởi động) — job bảo
+trì index sẽ báo lỗi mỗi đêm (`⛔ Lỗi bảo trì index HCRC_DWH` ở trang
+"Log" etl-admin) cho tới khi làm đủ bước 1-2, KHÔNG ảnh hưởng bất kỳ
+chức năng ETL nào khác (đồng bộ dữ liệu, API etl-admin vẫn chạy bình
+thường).
+
+**Kiểm tra**: sau 23:30 giờ VN, xem trang "Log" (etl-admin) có dòng
+"✅ Hoàn tất bảo trì index HCRC_DWH..." không; hoặc chạy tay ngay bằng
+`cd etl && node -e "require('./jobs/dwhIndexMaintenance').runDwhIndexMaintenance().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); })"`.
+
+---
+
 ## 14.51 — Rà soát chủ động + sửa lỗi THẬT: 3 báo cáo khác lẫn doanh thu Kho (Doanh thu theo ngành hàng BRG, Push Sale, Voucher thu hồi)
 
 **KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server`.

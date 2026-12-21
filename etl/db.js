@@ -95,4 +95,13 @@ async function closeAll() {
   pools.clear();
 }
 
-module.exports = { sql, getPool, closeAll, assertConfigured };
+// buildConfig xuất RIÊNG (bản mới, 21/12/2026) — cho
+// jobs/dwhIndexMaintenance.js tự dựng 1 ConnectionPool RIÊNG tới CÙNG CSDL
+// DWH (đọc lại đúng DWH_SERVER/DWH_DATABASE/...) nhưng với
+// requestTimeout/pool.max KHÁC pool 'DWH' dùng chung (job bảo trì index có
+// thể chạy nhiều phút/giờ với bảng lớn, trong khi pool 'DWH' dùng chung cho
+// MỌI query báo cáo khác cần timeout ngắn để fail nhanh) — ĐÚNG nguyên tắc
+// đã áp dụng ở lib/dataSourcePool.js ("requestTimeout khoá cứng lúc tạo
+// pool, không đổi được sau đó" — cần pool RIÊNG cho mỗi "hồ sơ" timeout
+// khác nhau, không sửa biến môi trường DWH_REQUEST_TIMEOUT_MS dùng chung).
+module.exports = { sql, getPool, closeAll, assertConfigured, buildConfig };

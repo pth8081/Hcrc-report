@@ -12,6 +12,7 @@ const cron = require('node-cron');
 
 const scheduler = require('./jobs/scheduler');
 const { cleanupSyncLog, cleanupAuditLog, cleanupSystemLog } = require('./jobs/cleanupLogs');
+const { runDwhIndexMaintenance } = require('./jobs/dwhIndexMaintenance');
 const { isSchedulerLeader } = require('./lib/clusterLeader');
 const { createAppServer, isRunningHttps } = require('./lib/tlsServer');
 const { adminIpAllowlist } = require('./lib/adminIpAllowlist');
@@ -64,6 +65,27 @@ try {
 } catch (err) {
   console.error(`⛔ Cấu hình chưa sẵn sàng, dừng khởi động: ${err.message}`);
   process.exit(1);
+}
+
+// DWH_INDEX_MAINTAINER (bản mới, 21/12/2026) — CHỈ CẢNH BÁO, KHÔNG
+// process.exit(1) như 3 dòng assertConfigured() ở trên (review độc lập
+// bắt lỗi THẬT 2 vòng: vòng 1 đề xuất assertConfigured() CỨNG giống 3
+// dòng trên, vòng 2 phát hiện CHÍNH đề xuất đó là 1 RỦI RO THẬT khác —
+// đây là 1 bộ env var HOÀN TOÀN MỚI do CHÍNH bản này thêm vào; nếu quy
+// trình triển khai (git pull + restart) chạy TRƯỚC khi admin kịp thêm
+// `.env`/chạy `dwh/grants.sql`, bắt buộc CỨNG ở đây sẽ làm SẬP TOÀN BỘ
+// service ETL — mọi job đồng bộ khác + API etl-admin — chỉ vì 1 TÍNH
+// NĂNG MỚI, PHỤ (bảo trì index) chưa kịp cấu hình — ĐÚNG NGUY CƠ đã gây
+// sự cố thật ở bản 12.25 (quy định CLAUDE.md "Merge xong PHẢI gửi NGAY
+// hướng dẫn triển khai... schema TRƯỚC code"). CHỈ console.warn — thiếu
+// cấu hình vẫn để lộ RÕ NGAY trong log khởi động (không cần đợi tới
+// 23:30 đêm đầu tiên), nhưng KHÔNG chặn service khởi động — job bảo trì
+// index tự báo lỗi riêng (logError() trong jobs/dwhIndexMaintenance.js)
+// mỗi đêm cho tới khi cấu hình đúng, không ảnh hưởng chức năng khác.
+try {
+  assertConfigured('DWH_INDEX_MAINTAINER');
+} catch (err) {
+  console.warn(`⚠️  [bao-tri-index] Chưa cấu hình đủ DWH_INDEX_MAINTAINER_* — job bảo trì index HCRC_DWH sẽ LỖI mỗi đêm cho tới khi sửa (xem etl/.env.example + dwh/grants.sql): ${err.message}`);
 }
 
 const app = express();
@@ -397,5 +419,18 @@ if (isSchedulerLeader()) {
   // định mỗi ngày cho nhất quán.
   cron.schedule(process.env.SCHEMA_MONITOR_CRON || '0 6 * * *', () => {
     runSchemaCheck().catch(err => console.error('⛔ Lỗi giám sát cấu trúc CSDL:', err.message));
+  }, { timezone: 'Asia/Ho_Chi_Minh' });
+
+  // "Bảo trì index HCRC_DWH" (bản mới, 21/12/2026, theo yêu cầu người dùng
+  // — "chạy câu lệnh bảo trì dwh hàng ngày... sau 23h hàng ngày") — tự
+  // động hoá script tay deploy/bao-tri-index-data-warehouse.sql (trước
+  // đây chỉ chạy tay qua SSMS ~1-2 tháng/lần). Mặc định 23:30 giờ Việt
+  // Nam (sau 23h như người dùng yêu cầu) — đổi qua .env
+  // `DWH_INDEX_MAINTENANCE_CRON` nếu cần giờ khác. AN TOÀN chạy hàng ngày
+  // — xem chú thích đầy đủ ở đầu jobs/dwhIndexMaintenance.js (script gốc
+  // tự giới hạn qua ngưỡng phân mảnh, đa số ngày không làm gì/chỉ
+  // REORGANIZE nhẹ).
+  cron.schedule(process.env.DWH_INDEX_MAINTENANCE_CRON || '30 23 * * *', () => {
+    runDwhIndexMaintenance().catch(err => console.error('⛔ Lỗi bảo trì index HCRC_DWH:', err.message));
   }, { timezone: 'Asia/Ho_Chi_Minh' });
 }

@@ -4,12 +4,25 @@
    tôi lệnh index lại tất cả các dữ liệu trong data warehouse để tôi có
    thể chạy index thường xuyên".
 
-   TẦN SUẤT CHẠY — theo đúng xác nhận của người dùng: KHOẢNG MỖI 1-2
-   THÁNG/lần (KHÔNG CẦN hàng tuần — dữ liệu đồng bộ mỗi ngày nhưng mức độ
-   phân mảnh index không tăng nhanh tới mức cần xử lý sát sao hơn), chạy
-   NGOÀI GIỜ CAO ĐIỂM (tối muộn/cuối tuần). Ghi vào lịch nhắc riêng (vd
-   Google Calendar lặp lại 2 tháng/lần) — KHÔNG có cơ chế tự nhắc nào
-   trong hệ thống HCRC, người dùng tự nhớ chạy tay script này.
+   TẦN SUẤT CHẠY — theo đúng xác nhận BAN ĐẦU của người dùng (16/12/2026):
+   KHOẢNG MỖI 1-2 THÁNG/lần (KHÔNG CẦN hàng tuần — dữ liệu đồng bộ mỗi
+   ngày nhưng mức độ phân mảnh index không tăng nhanh tới mức cần xử lý
+   sát sao hơn), chạy NGOÀI GIỜ CAO ĐIỂM (tối muộn/cuối tuần).
+
+   TỰ ĐỘNG HOÁ (bản mới, 21/12/2026, theo yêu cầu người dùng — "chạy câu
+   lệnh bảo trì dwh hàng ngày... sau 23h hàng ngày") — script NÀY nay
+   CÒN được chạy TỰ ĐỘNG mỗi ngày (mặc định 23:30 giờ VN, đổi qua .env
+   `DWH_INDEX_MAINTENANCE_CRON`) qua `etl/jobs/dwhIndexMaintenance.js` —
+   đọc THẲNG file này (1 NGUỒN SỰ THẬT DUY NHẤT, không chép lại SQL).
+   Chạy HÀNG NGÀY an toàn vì script tự giới hạn qua ngưỡng phân mảnh —
+   đa số ngày sẽ KHÔNG làm gì hoặc chỉ REORGANIZE nhẹ. Người dùng VẪN có
+   thể mở file này chạy tay qua SSMS bất cứ lúc nào nếu cần (vd muốn xem
+   trực tiếp tiến độ ở tab Messages, hoặc kiểm tra ngay sau 1 đợt resync
+   lớn) — KHÔNG LÀM SAI/HỎNG gì nếu trùng giờ với lượt chạy tự động
+   (review độc lập lưu ý: chỉ CÓ THỂ ra 1-2 dòng "!! LỖI" VÔ HẠI do
+   LOCK_TIMEOUT 10 giây nếu CẢ 2 lượt tình cờ cùng đụng ĐÚNG 1 index tại
+   CÙNG 1 thời điểm — 1 trong 2 lượt tự bỏ qua index đó, không mất/sai dữ
+   liệu, xử lý lại đúng index đó ở lượt chạy kế tiếp).
 
    ĐÂY LÀ SCRIPT CỐ ĐỊNH, CHẠY LẠI ĐƯỢC NHIỀU LẦN — KHÔNG cần sửa tay khi
    hệ thống có thêm domain/báo cáo mới: tự quét MỌI index của MỌI BẢNG
@@ -47,6 +60,17 @@
    REBUILD khi mức phân mảnh thật sự cao — đúng tinh thần "chạy cuối
    tuần/ngoài giờ cao điểm" đã định.
 
+   LƯU Ý RIÊNG CHO LƯỢT CHẠY TỰ ĐỘNG HÀNG ĐÊM (xem @DisableRebuild bên
+   dưới, bản mới 21/12/2026) — review độc lập bắt đúng rủi ro ở trên
+   (khoá bảng REBUILD) có thể CHẶN job đồng bộ "(TV)" chạy mỗi 2 phút ghi
+   vào CÙNG `dwh.ReportFacts` (nguồn 4 báo cáo "Doanh thu cuối ngày"), mà
+   lượt chạy TỰ ĐỘNG không có người theo dõi/chọn giờ như lượt chạy TAY —
+   nên `jobs/dwhIndexMaintenance.js` CHỦ ĐỘNG đặt cờ `SESSION_CONTEXT`
+   trước khi chạy script này, ép MỌI index (dù phân mảnh ≥30%) chỉ
+   REORGANIZE (không khoá bảng) thay vì REBUILD. Lượt chạy TAY qua SSMS
+   KHÔNG bị ảnh hưởng — vẫn REBUILD như thiết kế gốc khi cần, vì
+   `SESSION_CONTEXT` chưa từng đặt trong phiên SSMS mới mở.
+
    Cách chạy: mở SSMS, kết nối đúng server, chọn CSDL HCRC_DWH
    (USE HCRC_DWH ở dưới), chạy F5 toàn bộ script. Theo dõi tab Messages —
    script tự PRINT tiến độ từng bảng/index đang xử lý.
@@ -64,6 +88,24 @@ SET NOCOUNT ON;
 DECLARE @ReorganizeThreshold FLOAT = 5.0;
 DECLARE @RebuildThreshold FLOAT = 30.0;
 DECLARE @MinPageCount INT = 1000;
+
+-- @DisableRebuild (bản mới, 21/12/2026, review độc lập bắt lỗi THẬT lúc
+-- tự động hoá script này chạy hàng đêm qua jobs/dwhIndexMaintenance.js —
+-- xem chú thích đầy đủ ở file đó) — REBUILD (không ONLINE, tuỳ edition
+-- SQL Server) giữ khoá ĐỘC QUYỀN trong lúc chạy, có thể CHẶN job đồng bộ
+-- "(TV)" chạy mỗi 2 phút ghi thẳng vào CÙNG bảng `dwh.ReportFacts` (nguồn
+-- của 4 báo cáo "Doanh thu cuối ngày" — xem quy định CLAUDE.md "Bất kỳ
+-- thao tác nào ảnh hưởng dữ liệu LỊCH SỬ... PHẢI CẢNH BÁO RÕ RÀNG"). Lượt
+-- chạy TAY (SSMS, người dùng tự chọn giờ ít rủi ro) KHÔNG đặt cờ này —
+-- `SESSION_CONTEXT` chưa từng được set trong phiên SSMS mới mở nên luôn
+-- đọc ra NULL -> `ISNULL(...,0)` = 0 = hành vi CŨ, KHÔNG đổi gì. CHỈ lượt
+-- chạy TỰ ĐỘNG (dwhIndexMaintenance.js gọi `sp_set_session_context` trước
+-- khi chạy script này, CÙNG 1 connection) mới đặt = 1, ép dùng
+-- REORGANIZE (không khoá bảng, an toàn chạy bất kỳ giờ nào) thay cho
+-- REBUILD dù phân mảnh đã vượt @RebuildThreshold — KHÔNG bỏ qua xử lý,
+-- chỉ đổi PHƯƠNG PHÁP, vẫn giảm phân mảnh (REORGANIZE nhiều đêm liên tiếp
+-- bù lại được phần REBUILD làm tốt hơn 1 lần).
+DECLARE @DisableRebuild BIT = ISNULL(CAST(SESSION_CONTEXT(N'HCRC_DisableIndexRebuild') AS BIT), 0);
 
 -- Enterprise/Developer Edition (EngineEdition 3) mới hỗ trợ ONLINE=ON cho
 -- REBUILD (gần như không khoá bảng — chỉ giữ khoá rất ngắn lúc bắt đầu/
@@ -119,7 +161,7 @@ FETCH NEXT FROM IndexCursor INTO @SchemaName, @TableName, @IndexName, @Fragmenta
 
 WHILE @@FETCH_STATUS = 0
 BEGIN
-    IF @Fragmentation >= @RebuildThreshold
+    IF @Fragmentation >= @RebuildThreshold AND @DisableRebuild = 0
     BEGIN
         PRINT CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), ' — REBUILD ',
             QUOTENAME(@SchemaName), '.', QUOTENAME(@TableName), '.', QUOTENAME(@IndexName),
@@ -157,7 +199,12 @@ BEGIN
         PRINT CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), ' — REORGANIZE ',
             QUOTENAME(@SchemaName), '.', QUOTENAME(@TableName), '.', QUOTENAME(@IndexName),
             ' (phân mảnh ', CAST(ROUND(@Fragmentation, 1) AS VARCHAR(20)), '%, ',
-            CAST(@PageCount AS VARCHAR(20)), ' trang)');
+            CAST(@PageCount AS VARCHAR(20)), ' trang',
+            -- Ghi rõ lý do nếu phân mảnh ĐÃ vượt ngưỡng REBUILD nhưng vẫn
+            -- chỉ REORGANIZE — tránh người đọc log thắc mắc sao không thấy
+            -- REBUILD dù % cao (xem @DisableRebuild ở trên).
+            CASE WHEN @Fragmentation >= @RebuildThreshold THEN ', ép REORGANIZE do lượt chạy tự động hàng đêm' ELSE '' END,
+            ')');
         SET @Sql = CONCAT('ALTER INDEX ', QUOTENAME(@IndexName), ' ON ',
             QUOTENAME(@SchemaName), '.', QUOTENAME(@TableName), ' REORGANIZE;');
     END
@@ -182,20 +229,70 @@ DEALLOCATE IndexCursor;
 -- Cập nhật lại thống kê (statistics) — REBUILD tự cập nhật thống kê của
 -- CHÍNH index đó, nhưng REORGANIZE thì KHÔNG; thống kê cũ/sai khiến SQL
 -- Server chọn execution plan kém ngay cả khi index đã hết phân mảnh.
--- sp_updatestats tự bỏ qua bảng nào thống kê đã mới, không tốn công
--- quét lại những gì không cần.
--- TRY/CATCH giống mọi ALTER INDEX ở trên — KHÔNG để 1 lỗi ở bước này
--- (vd bị LOCK_TIMEOUT 10 giây đặt ở trên, vẫn còn hiệu lực) làm dừng cả
--- script NGAY TRƯỚC dòng tổng kết cuối cùng, khiến người chạy không biết
--- script đã xong hay chưa.
-PRINT CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), ' — Cập nhật lại thống kê (sp_updatestats)...');
-BEGIN TRY
-    EXEC sp_updatestats;
-END TRY
-BEGIN CATCH
-    SET @ErrorCount += 1;
-    PRINT CONCAT('  !! LỖI khi sp_updatestats: ', ERROR_MESSAGE());
-END CATCH
+-- DÙNG UPDATE STATISTICS theo TỪNG BẢNG (KHÔNG dùng sp_updatestats cả
+-- CSDL) — review độc lập phát hiện sp_updatestats đòi hỏi quyền
+-- db_owner/db_ddladmin/sysadmin (không thoả mãn chỉ bằng ALTER cấp
+-- schema), trong khi UPDATE STATISTICS theo bảng CHỈ cần đúng quyền
+-- ALTER trên bảng đó — account dwh_index_maintainer đã có sẵn qua GRANT
+-- ALTER ON SCHEMA::dwh (xem dwh/grants.sql), KHÔNG cần cấp thêm quyền
+-- rộng hơn. QUÉT CÙNG PHẠM VI với IndexCursor ở trên (MỌI schema, chỉ
+-- loại bảng hệ thống SQL Server qua is_ms_shipped=0 — KHÔNG giới hạn
+-- riêng schema dwh) — review độc lập vòng 2 chỉ ra: giới hạn CHỈ dwh ở
+-- đây trong khi IndexCursor vẫn quét MỌI schema sẽ tạo ra 2 phạm vi
+-- KHÔNG khớp nhau trong CÙNG 1 script, âm thầm bỏ sót thống kê nếu sau
+-- này có bảng user ở schema khác dwh — giữ ĐÚNG NGUYÊN phạm vi
+-- sp_updatestats cũ (toàn CSDL) để không đổi hành vi so với trước đây.
+-- (Lượt chạy TỰ ĐỘNG qua dwh_index_maintainer sẽ tự báo "!! LỖI" vô hại
+-- ở TRY/CATCH bên dưới nếu gặp bảng ngoài schema dwh — do tài khoản đó
+-- chỉ có ALTER trong phạm vi dwh — không dừng cả script; lượt chạy TAY
+-- qua tài khoản DBA đầy đủ quyền vẫn chạy được HẾT như thiết kế gốc.)
+--
+-- CHỈ xử lý bảng CÓ THAY ĐỔI THẬT (review độc lập vòng 3 bắt lỗi THẬT) —
+-- bản đầu VIẾT SAI: tưởng `UPDATE STATISTICS <bảng>` tự bỏ qua bảng
+-- chưa đổi GIỐNG `sp_updatestats` — SAI, `UPDATE STATISTICS` LUÔN quét
+-- lại TOÀN BỘ dù không có gì thay đổi, KHÁC HẲN `sp_updatestats` (chỉ
+-- xử lý bảng có `rowmodctr` > 0). Nếu không tự lọc, MỖI ĐÊM sẽ quét lại
+-- TOÀN BỘ thống kê của MỌI bảng (kể cả `dwh.ReportFacts` — bảng lớn
+-- nhất, bị job "(TV)" ghi mỗi 2 phút) dù phần lớn đêm KHÔNG có gì đổi —
+-- ĐÚNG NGƯỢC LẠI mục tiêu "chạy nhẹ, hàng đêm an toàn" của bản tự động
+-- hoá này. Lọc qua `sys.dm_db_stats_properties.modification_counter`
+-- (đúng cơ chế `sp_updatestats` dùng để quyết định bảng nào "đã đổi từ
+-- lần cập nhật thống kê gần nhất") — CHỈ xếp vào cursor bảng có ÍT NHẤT
+-- 1 đối tượng thống kê với modification_counter > 0.
+-- TRY/CATCH mỗi bảng giống mọi ALTER INDEX ở trên — 1 bảng lỗi (vd bị
+-- LOCK_TIMEOUT 10 giây đặt ở trên, vẫn còn hiệu lực) không làm dừng cả
+-- vòng lặp hay dòng tổng kết cuối cùng.
+PRINT CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), ' — Cập nhật lại thống kê (UPDATE STATISTICS theo từng bảng CÓ THAY ĐỔI)...');
+DECLARE @StatsSchemaName SYSNAME, @StatsTableName SYSNAME;
+DECLARE StatsCursor CURSOR LOCAL FAST_FORWARD FOR
+    SELECT s.name, t.name
+    FROM sys.tables t
+    JOIN sys.schemas s ON s.schema_id = t.schema_id
+    WHERE t.is_ms_shipped = 0
+      AND EXISTS (
+          SELECT 1
+          FROM sys.stats st
+          CROSS APPLY sys.dm_db_stats_properties(st.object_id, st.stats_id) sp
+          WHERE st.object_id = t.object_id
+            AND sp.modification_counter > 0
+      );
+
+OPEN StatsCursor;
+FETCH NEXT FROM StatsCursor INTO @StatsSchemaName, @StatsTableName;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    BEGIN TRY
+        SET @Sql = N'UPDATE STATISTICS ' + QUOTENAME(@StatsSchemaName) + N'.' + QUOTENAME(@StatsTableName) + N';';
+        EXEC sp_executesql @Sql;
+    END TRY
+    BEGIN CATCH
+        SET @ErrorCount += 1;
+        PRINT CONCAT('  !! LỖI khi UPDATE STATISTICS ', @StatsSchemaName, '.', @StatsTableName, ': ', ERROR_MESSAGE());
+    END CATCH
+    FETCH NEXT FROM StatsCursor INTO @StatsSchemaName, @StatsTableName;
+END
+CLOSE StatsCursor;
+DEALLOCATE StatsCursor;
 
 IF @ErrorCount > 0
     PRINT CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), ' — HOÀN TẤT bảo trì index, NHƯNG CÓ ', @ErrorCount, ' INDEX BỊ LỖI — xem lại các dòng "!! LỖI" ở trên.');
