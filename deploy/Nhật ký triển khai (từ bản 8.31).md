@@ -19,7 +19,8 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 **Không đổi CSDL, không cần build lại trang nào, không cần chạy lại script seed.**
 
 Các bước triển khai:
-1. `cd /opt/Hcrc-report && git pull`.
+1. Up code như mọi khi (thư mục `/opt/Hcrc-report` trên server không phải thư mục git nên không dùng `git pull`). Kiểm tra
+   đã có code mới: `grep -c pctTrenMaQuyHoach /opt/Hcrc-report/rp-server/lib/asmRunner.js` phải ra `0`.
 2. `pm2 restart hcrc-rp-server`.
 
 **Cách kiểm tra**: "Báo cáo ASM" → "Recap 2", sau cột "Số mã QH tạo 80% Doanh số" là "QH đang hết hàng".
