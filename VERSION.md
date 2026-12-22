@@ -66,8 +66,11 @@ Bản 14.68 cho job giá chạy lại được, nhưng so toàn bộ giá trên 
 - **2.437 dòng sai giá khuyến mại**, đều ở vùng giá 002. DSMART bật khuyến mại mà không đổi ngày sửa nên job không biết.
 
 Cách sửa: sau mỗi lượt đồng bộ, job giá so thẳng với DSMART rồi chỉ ghi dòng khác nhau. Mỗi lượt (15 phút) so các dòng
-khuyến mại, bắt cả lúc bắt đầu, đổi giá và kết thúc. Mỗi giờ so toàn bộ. Job vùng giá đọc lại toàn bộ mỗi lượt vì bảng nhỏ.
-Các job khác không đổi.
+khuyến mại, bắt cả lúc bắt đầu, đổi giá và kết thúc. Mỗi giờ so toàn bộ, 1 vùng giá lỗi không chặn các vùng khác. Job vùng
+giá đọc lại toàn bộ mỗi lượt vì bảng nhỏ. Các job khác không đổi.
+
+Chưa xử lý: đổi tên hàng, mã vạch, mã hàng trên DSMART chỉ được lấy khi giá của dòng đó thay đổi; giá đã xoá trên DSMART thì
+DWH vẫn giữ (cả 2 điểm này có từ trước).
 
 File: `etl/lib/giaBanReconcile.js` (mới), `etl/jobs/runSync.js`, `etl/lib/tableSyncEngine.js` (chỉ mở thêm 2 hàm để dùng
 lại), `deploy/api/api-gia-ban-cho-doi-tac.md`, `deploy/api/hướng_dẫn_nghiệp_vụ_api.md`.

@@ -140,7 +140,8 @@ này TẮT "Giữ lịch sử theo ngày". Job bị kẹt lâu ngày thì phải
 **Đối soát giá (bản 14.70)**: đọc theo ngày sửa là chưa đủ, vì DSMART bật/tắt khuyến mại mà không đổi `MODI_DATE`, và gần 1/3
 số dòng `RTPRICE` không có ngày nào. Sau mỗi lượt, job so thẳng giá với `vw_GiaBanTheoSKU` rồi ghi dòng khác nhau
 (`etl/lib/giaBanReconcile.js`): 15 phút/lần với dòng khuyến mại, 1 giờ/lần với toàn bộ. Khởi động lại ETL thì lượt kế tiếp so
-toàn bộ. Giá đã xoá ở DSMART thì vẫn giữ trên DWH.
+toàn bộ. Giá không ngày ghi với `EventDate = 1900-01-01`: 2 mã giá trùng mã hàng trong 1 vùng thì API vẫn chọn dòng có ngày.
+Giá đã xoá ở DSMART thì vẫn giữ trên DWH. Tên hàng, mã vạch đổi mà giá không đổi thì chưa được lấy lại.
 
 **Các bước triển khai (theo đúng thứ tự):**
 

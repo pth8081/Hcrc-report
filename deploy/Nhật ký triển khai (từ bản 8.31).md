@@ -19,10 +19,14 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 **Không đổi CSDL, không cần build lại trang nào, không cần chạy SQL hay script.**
 
 Các bước triển khai:
+0. Chạy trên `DSMART16` (chỉ đọc). Phải không ra dòng nào; nếu ra dòng thì gửi lại kết quả TRƯỚC khi lên bản, vì các kho này
+   sẽ bắt đầu có vùng giá:
+   `SELECT RTRIM(STK_ID) AS MaKho, STK_NAME_U, ZONE_CODE FROM dbo.STOCK WHERE MODI_DATE IS NULL AND OPEN_DATE IS NULL;`
 1. Up code như mọi khi. Kiểm tra đã có code mới: `ls /opt/Hcrc-report/etl/lib/giaBanReconcile.js` phải thấy file.
 2. `pm2 restart hcrc-etl`.
-3. Chờ job "Giá bán theo SKU" tự chạy (trong 15 phút) hoặc bấm "Chạy thử". Lượt đầu ghi khoảng 300.000 dòng nên mất nhiều phút,
-   đừng khởi động lại ETL khi job đang chạy. Lỡ khởi động lại thì lượt sau tự làm tiếp, không hỏng dữ liệu.
+3. Chờ job "Giá bán theo SKU" tự chạy (trong 15 phút), không bấm "Chạy thử". Lượt đầu ghi khoảng 300.000 dòng nên mất nhiều
+   phút, bấm tay thì trang web báo lỗi sau 1 đến 2 phút dù job vẫn đang chạy. Đừng khởi động lại ETL lúc này; lỡ khởi động lại
+   thì lượt sau tự làm tiếp, không hỏng dữ liệu.
 
 **Cách kiểm tra**: ETL → "Log": job giá "Thành công", số dòng lượt đầu khoảng 300.000 trở lên. Chạy lại câu so giá DSMART với DWH
 (đã gửi trong chat 22/12/2026): `ThieuTrenDWH` và `SaiGia` phải bằng 0 hoặc chỉ còn vài dòng vừa đổi.
