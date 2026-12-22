@@ -24,7 +24,9 @@ Các bước triển khai (đúng thứ tự):
 3. Build lại `etl-admin`: `cd etl-admin && npm run build`.
 4. `pm2 restart hcrc-etl hcrc-rp-server`.
 5. etl-admin → "Tồn min ASM" → nhập file có điền cột `DS2026DuKien` (nhập file thay
-   toàn bộ danh sách của siêu thị có trong file).
+   toàn bộ danh sách của siêu thị có trong file). Dùng file "Xuất tất cả" lấy SAU khi lên
+   bản này, hoặc xoá trắng cột `LaMaCore`: file xuất từ bản cũ ghi sẵn số 0 nên hệ thống
+   hiểu là "không phải Core" và không tự tra.
 
 **Cách kiểm tra**: sau bước 5 trang báo "Tự điền N mã Core"; báo cáo ASM → sheet "Recap 2"
 → "DS mã quy hoạch", "Mã Core trong QH" có số.

@@ -169,7 +169,8 @@ export default function AsmTonMinTargetsPage() {
         cho sheet "Recap 2" của báo cáo ASM — để trống = mã đó không tính vào các cột doanh số/
         Pareto 80% của Recap 2), <code>LaMaCore</code> (1/Có/X = mã Core, 0 = không — cũng
         chỉ dùng cho Recap 2). Ô nào để trống, hoặc file không có cột này, thì lúc nhập hệ thống tự
-        tra "Danh sách hàng Core" của đúng siêu thị và điền giúp. Muốn mã KHÔNG phải Core thì gõ 0. Khi
+        tra "Danh sách hàng Core" của đúng siêu thị và điền giúp. Muốn mã KHÔNG phải Core thì gõ 0 (file xuất trước bản 14.61 ghi
+        sẵn số 0: xoá trắng cột này để hệ thống tự tra). Khi
         "Danh sách hàng Core" thay đổi, nhập lại file này để cập nhật.
       </p>
       <p>

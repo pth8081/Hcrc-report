@@ -90,7 +90,7 @@ function parseSheet(sheet) {
     if (seen.has(key)) { rowErrors.push(`Dòng ${rowNumber}: cặp (MaDiem, MaHang) "${maDiem}"/"${maHang}" đã xuất hiện ở dòng khác trong file`); return; }
     seen.add(key);
 
-    rows.push({ maDiem, maHang, tenChungTPTS: tenChungTPTS || null, tonMin, ds2026DuKien, laMaCoreNhapTay, laMaCore: laMaCoreNhapTay });
+    rows.push({ maDiem, maHang, tenChungTPTS: EXCEL_ERROR.test(tenChungTPTS) ? null : tenChungTPTS || null, tonMin, ds2026DuKien, laMaCoreNhapTay, laMaCore: laMaCoreNhapTay });
   });
 
   return { rows, rowErrors };
