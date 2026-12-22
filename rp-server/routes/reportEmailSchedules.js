@@ -356,13 +356,24 @@ router.delete('/:id', async (req, res, next) => {
 
 // "Gửi ngay" — chạy thật NGAY LẬP TỨC để kiểm tra cấu hình (báo cáo/bộ lọc/
 // SMTP/người nhận), không đợi tới giờ đã đặt, hoạt động cả khi lịch đang tắt.
+// File nhiều dòng có thể gửi lâu hơn giới hạn 65 giây của Nginx -> quá 50 giây thì
+// trả lời trước (pending), email vẫn gửi tiếp, kết quả xem ở cột trạng thái.
+const RUN_NOW_WAIT_MS = 50 * 1000;
 router.post('/:id/run-now', async (req, res, next) => {
+  let timer;
   try {
-    await scheduler.runNow(Number(req.params.id));
+    const sending = scheduler.runNow(Number(req.params.id));
+    sending.catch(err => console.error(`⛔ Gửi ngay lịch #${req.params.id} thất bại: ${err.message}`));
+    const pending = await Promise.race([
+      sending.then(() => false),
+      new Promise(resolve => { timer = setTimeout(() => resolve(true), RUN_NOW_WAIT_MS); })
+    ]);
     await logAction(req, { module: 'Lịch gửi email báo cáo', actionType: 'GUI_NGAY', targetObject: req.params.id, description: `Gửi thử ngay lịch #${req.params.id}` });
-    res.json({ ok: true });
+    res.json({ ok: true, pending });
   } catch (err) {
     res.status(400).json({ error: err.message });
+  } finally {
+    clearTimeout(timer);
   }
 });
 

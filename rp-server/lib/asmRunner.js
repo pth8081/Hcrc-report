@@ -348,11 +348,9 @@ async function runAsmRecapSheet(definition, filterValues = {}) {
 //     hoạch (<khoảng ngày>)" (bản 21/12/2026, thay 1 cột "DS <năm> toàn
 //     ngành" cũ — theo yêu cầu người dùng quay lại mẫu cũ) — CẢ 2 TỰ ĐỘNG
 //     từ doanh số THỰC BÁN (domain `doanhthu_sku_nganhhang`, đo DoanhThu
-//     TỔNG gồm cả bán lẻ/buôn), mặc định CẢ NĂM của ngày hôm nay, có thể
-//     đổi qua bộ lọc tuỳ chọn "dsNganhHangRange" — CHỈ KHÁC NHAU phạm vi
-//     STK_ID: "All hệ thống" cộng TOÀN BỘ hệ thống (loại Kho, không giới
-//     hạn theo bộ lọc Siêu thị); "Siêu thị Quy hoạch" CHỈ cộng (các) siêu
-//     thị ĐANG XEM (xem buildRecap2Rows():scopedStkIds/systemStkIds).
+//     TỔNG gồm cả bán lẻ/buôn) của ĐÚNG các mã đang quy hoạch, mặc định CẢ
+//     NĂM của ngày hôm nay, đổi được qua bộ lọc "dsNganhHangRange" (xem
+//     buildRecap2Rows():computeDoanhSo()).
 function vietnamTodayISO() {
   const d = new Date(Date.now() + 7 * 3600 * 1000);
   return d.toISOString().slice(0, 10);
@@ -374,59 +372,47 @@ function resolveDsNganhHangRange(filterValues) {
   return { from: `${today.slice(0, 4)}-01-01`, to: today };
 }
 
-// loadDoanhThuToanNganh() — SUM DoanhThu TRỰC TIẾP qua SQL (KHÔNG dùng
-// loadSumOverRange() ở reportFactsHelpers.js — hàm đó cần SẴN danh sách
-// EntityCode cụ thể, trong khi "DS toàn ngành" cần CỘNG DỒN DoanhThu của
-// MỌI mã hàng — kể cả mã KHÔNG nằm trong quy hoạch — tại đúng (STK_ID,
-// MaNganhHang), không biết trước danh sách mã hàng). Domain
-// `doanhthu_sku_nganhhang` có CẢ job Live lẫn job Lịch sử (2 SourceSystem
-// chồng lấn vài tháng gần nhất — xem seedDoanhThuSkuNganhHangSync.js
-// --with-history) nên BẮT BUỘC khử trùng (EntityCode, EventDate) giữ
-// SyncedAt mới nhất trước khi SUM, giống ĐÚNG mẫu
-// lib/reportEngine.js:DEDUP_PARTITION_KEY — nếu không sẽ CỘNG GẤP ĐÔI số
-// liệu ở những ngày cả 2 job cùng có dữ liệu.
-async function loadDoanhThuToanNganh(pool, stkIds, fromDate, toDate) {
-  if (!stkIds.length) return new Map();
+// loadDoanhThuTheoMaHang() — doanh thu thực tế (gồm cả bán lẻ/buôn) của ĐÚNG các
+// mã hàng truyền vào, theo từng STK_ID. Domain `doanhthu_sku_nganhhang` có 2 job
+// Live + Lịch sử chồng nhau vài tháng gần nhất -> BẮT BUỘC khử trùng (EntityCode,
+// EventDate) giữ SyncedAt mới nhất, nếu không sẽ cộng gấp đôi. Danh sách mã có thể
+// hàng nghìn (vượt giới hạn 2100 tham số) -> truyền 1 chuỗi JSON vào bảng tạm.
+// .trim() khoá Map BẮT BUỘC: SQL Server khớp bỏ qua khoảng trắng cuối nhưng vẫn
+// trả giá trị có đệm (CHAR), không gọn thì tra Map không bao giờ khớp.
+async function loadDoanhThuTheoMaHang(pool, maHangList, stkIds, fromDate, toDate) {
+  const map = new Map(); // maHang -> Map<STK_ID, doanh thu>
+  if (!stkIds.length || !maHangList.length) return map;
   const request = pool.request();
   request.input('domain', sql.VarChar(50), 'doanhthu_sku_nganhhang');
   request.input('tuNgay', sql.Date, fromDate);
   request.input('denNgay', sql.Date, toDate);
+  request.input('maHangJson', sql.NVarChar(sql.MAX), JSON.stringify(maHangList));
   const stkParams = stkIds.map((s, i) => {
     const p = `stk${i}`;
     request.input(p, sql.NVarChar(50), s);
     return `@${p}`;
   });
   const result = await request.query(`
-    SELECT StkId, MaNganhHang, SUM(TongDoanhThu) AS TongDoanhThu FROM (
-      SELECT StkId, MaNganhHang,
-             CAST(JSON_VALUE(Measures, '$.DoanhThu') AS DECIMAL(18,4)) AS TongDoanhThu,
-             ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC) AS rn
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EventDate BETWEEN @tuNgay AND @denNgay
-        AND StkId IN (${stkParams.join(', ')})
+    SELECT DISTINCT CAST(value AS NVARCHAR(50)) COLLATE DATABASE_DEFAULT AS MaHang INTO #MaHangQuyHoach FROM OPENJSON(@maHangJson);
+    SELECT StkId, MaHangHienThi, SUM(DoanhThu) AS TongDoanhThu FROM (
+      SELECT f.StkId, f.MaHangHienThi,
+             CAST(JSON_VALUE(f.Measures, '$.DoanhThu') AS DECIMAL(18,4)) AS DoanhThu,
+             ROW_NUMBER() OVER (PARTITION BY f.EntityCode, f.EventDate ORDER BY f.SyncedAt DESC, f.Id DESC) AS rn
+      FROM dwh.ReportFacts f
+      JOIN #MaHangQuyHoach m ON m.MaHang = f.MaHangHienThi
+      WHERE f.Domain = @domain AND f.EventDate BETWEEN @tuNgay AND @denNgay
+        AND f.StkId IN (${stkParams.join(', ')})
     ) t
     WHERE rn = 1
-    GROUP BY StkId, MaNganhHang
+    GROUP BY StkId, MaHangHienThi;
+    DROP TABLE #MaHangQuyHoach;
   `);
-  const map = new Map(); // "STK_ID|MaNganhHang" -> tổng doanh thu
   for (const row of result.recordset) {
-    // .trim() BẮT BUỘC (SỬA LỖI THẬT, phát hiện 22/12/2026 qua báo cáo
-    // người dùng — "Recap 2 nhiều cột không có số mà dữ liệu đã có rồi")
-    // — ĐÚNG lớp lỗi đã gặp/đã sửa nhiều lần ở các file khác trong dự án
-    // (vd lib/top200SaleRunner.js:buildChainTotals(),
-    // lib/doanhThuNganhHangMtdKeHoachRunner.js) — cột `StkId`/`MaNganhHang`
-    // trả về từ SQL Server (CAST JSON_VALUE(...) AS NVARCHAR, nguồn VIEW
-    // KHÔNG RTRIM, lưu CHAR có đệm khoảng trắng, vd "12171       ") KHÔNG
-    // TỰ GỌN khi SELECT — IN (...) ở WHERE phía trên vẫn khớp đúng (SQL
-    // Server bỏ qua khoảng trắng THỪA Ở CUỐI khi so sánh `=`), nhưng GIÁ
-    // TRỊ TRẢ VỀ dùng làm khoá Map ở đây vẫn giữ nguyên phần đệm — nơi gọi
-    // (buildNganhRow() bên dưới) tra `doanhThuMap.get(\`${stk}|${maNganhHang}\`)`
-    // bằng giá trị SẠCH (từ etl.DiemStkMapping/detailRows, không đệm)
-    // KHÔNG BAO GIỜ khớp được khoá có đệm này — toàn bộ "Doanh số All hệ
-    // thống"/"Doanh số Siêu thị Quy hoạch" ra 0 dù dữ liệu nguồn có thật.
-    const stkId = (row.StkId || '').trim();
-    const maNganhHang = (row.MaNganhHang || '').trim();
-    map.set(`${stkId}|${maNganhHang}`, Number(row.TongDoanhThu) || 0);
+    const maHang = row.MaHangHienThi.trim();
+    const stkId = row.StkId.trim();
+    if (!map.has(maHang)) map.set(maHang, new Map());
+    const byStk = map.get(maHang);
+    byStk.set(stkId, (byStk.get(stkId) || 0) + (Number(row.TongDoanhThu) || 0));
   }
   return map;
 }
@@ -624,38 +610,34 @@ async function buildRecap2Rows(definition, filterValues = {}) {
     if (!info) return [];
     return [...info.maStkMoi, ...info.maStkCu.filter(stk => !currentStkOwner.has(stk) || currentStkOwner.get(stk) === info)];
   }
-  // khoStkIds TRƯỚC — dùng để loại Kho khỏi CẢ 2 tập STK_ID bên dưới (đúng
-  // quy tắc CLAUDE.md "mọi báo cáo PHẢI loại trừ Kho, TRỪ đúng Báo cáo
-  // tổng hợp doanh thu siêu thị" — báo cáo này KHÔNG phải ngoại lệ đó).
+  // 2 cột doanh số CHỈ tính mã hàng ĐANG quy hoạch (danh sách upload ở "Tồn min
+  // ASM") — người dùng chốt 22/12/2026. Loại Kho ở cả 2 cột (quy tắc CLAUDE.md).
+  //   Siêu thị Quy hoạch: mỗi dòng (Mã điểm, Mã hàng) lấy doanh số tại ĐÚNG siêu thị đó.
+  //   All hệ thống: các mã đó trên TOÀN chuỗi, KHÔNG giới hạn theo bộ lọc Siêu thị.
   const khoStkIds = buildKhoStkIdSet(diemMapping);
-  // scopedStkIds — CHỈ (các) siêu thị ĐANG XEM (dùng cho "Doanh số Siêu
-  // thị Quy hoạch" — ĐÚNG công thức "DS toàn ngành" cũ, chỉ đổi tên) —
-  // LOẠI Kho TƯỜNG MINH ở đây nữa (review độc lập chỉ ra: dù trên thực tế
-  // storesForColumns tới từ danh sách quy hoạch ASM, vốn không bao giờ
-  // nhắm vào Kho, KHÔNG có gì ở code này TỰ ĐẢM BẢO điều đó — lọc rõ ràng
-  // để scopedStkIds LUÔN là tập con thật của systemStkIds, tránh
-  // "Tỷ trọng DS STQH/ Tổng toàn chuỗi" lỡ vượt quá 100% nếu giả định đó
-  // sai trong 1 thay đổi sau này).
-  const scopedStkIds = [...new Set(storesForColumns.flatMap(s => allStkIdsOf(diemMapping.get(s.maDiem))))]
-    .filter(stk => !khoStkIds.has(stk));
-  // systemStkIds — TOÀN BỘ hệ thống, KHÔNG giới hạn theo bộ lọc Siêu thị
-  // (dùng cho "Doanh số All hệ thống" — cột MỚI, bản 21/12/2026, theo xác
-  // nhận người dùng).
-  const systemStkIds = [...new Set([...diemMapping.values()].flatMap(allStkIdsOf))].filter(stk => !khoStkIds.has(stk));
-  // 1 truy vấn DUY NHẤT với HỢP của 2 tập STK_ID (scopedStkIds giờ CHẮC
-  // CHẮN là tập con của systemStkIds nhờ cùng lọc Kho ở trên — vẫn hợp
-  // lại thay vì chỉ dùng systemStkIds, để code không phụ thuộc ngầm vào
-  // tính chất tập con đó) — tránh 2 lượt SQL round-trip riêng cho 2 cột
-  // doanh số.
-  const combinedStkIds = [...new Set([...scopedStkIds, ...systemStkIds])];
+  const retailStkIdsOf = info => [...new Set(allStkIdsOf(info))].filter(stk => !khoStkIds.has(stk));
+  const stkIdsByStore = new Map(storesForColumns.map(s => [s.maDiem, retailStkIdsOf(diemMapping.get(s.maDiem))]));
+  const systemStkIds = [...new Set([...diemMapping.values()].flatMap(retailStkIdsOf))];
   const [doanhThuMap, maHienCoResult, skuStatus] = await Promise.all([
-    loadDoanhThuToanNganh(pool, combinedStkIds, range.from, range.to),
+    loadDoanhThuTheoMaHang(pool, [...new Set(detailRows.map(r => String(r.maHang).trim()))], systemStkIds, range.from, range.to),
     loadMaHienCoByStore(pool, storesForColumns, diemMapping),
     loadSkuStatusDelta(pool, range.from, range.to)
   ]);
   // Dải ngày nằm trọn trước lúc bắt đầu ghi lịch sử -> để trống, không hiện 0 gây hiểu nhầm.
   const hasSkuHistory = !!skuStatus.startedOn && skuStatus.startedOn <= range.to;
   const countSkuDelta = rows => (hasSkuHistory ? rows.reduce((sum, r) => sum + (skuStatus.deltaByMaHang.get(String(r.maHang).trim()) || 0), 0) : null);
+  const sumDoanhThu = (maHang, stkIds) => {
+    const byStk = doanhThuMap.get(maHang);
+    return byStk ? stkIds.reduce((sum, stk) => sum + (byStk.get(stk) || 0), 0) : 0;
+  };
+  // Tính từ dòng quy hoạch GỐC, cả ở dòng tổng: 1 mã quy hoạch ở nhiều siêu thị (hoặc
+  // rơi vào 2 ngành hàng) chỉ tính 1 LẦN vào doanh số All hệ thống.
+  function computeDoanhSo(planRows) {
+    const maHangSet = new Set(planRows.map(r => String(r.maHang).trim()));
+    const dsAllHeThong = [...maHangSet].reduce((sum, maHang) => sum + sumDoanhThu(maHang, systemStkIds), 0);
+    const dsSieuThiQuyHoach = planRows.reduce((sum, r) => sum + sumDoanhThu(String(r.maHang).trim(), stkIdsByStore.get(r.maDiem)), 0);
+    return { dsAllHeThong, dsSieuThiQuyHoach, tyTrongDsStqh: pctText(dsSieuThiQuyHoach, dsAllHeThong) };
+  }
   const { byStore: maHienCoByStore, unmappedStores } = maHienCoResult;
 
   // Nhóm detailRows theo maNganhHang (rỗng = "(Chưa có dữ liệu ngành
@@ -690,13 +672,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
     const coreRows = groupRows.filter(r => r.laMaCore);
     const dsCoreValues = coreRows.filter(r => r.ds2026DuKien !== null && r.ds2026DuKien !== undefined).map(r => r.ds2026DuKien);
     const dsCoreTrongQH = dsCoreValues.reduce((s, v) => s + v, 0);
-    // dsSieuThiQuyHoach — ĐÚNG công thức "dsToanNganh" cũ (chỉ đổi tên
-    // biến cho khớp cột mới) — CỘNG dồn doanh thu ngành hàng này qua
-    // scopedStkIds (chỉ (các) siêu thị ĐANG XEM).
-    const dsSieuThiQuyHoach = scopedStkIds.reduce((sum, stk) => sum + (doanhThuMap.get(`${stk}|${maNganhHang}`) || 0), 0);
-    // dsAllHeThong — cột MỚI (bản 21/12/2026) — CỘNG dồn qua systemStkIds
-    // (TOÀN BỘ hệ thống, đã loại Kho, KHÔNG giới hạn theo bộ lọc Siêu thị).
-    const dsAllHeThong = systemStkIds.reduce((sum, stk) => sum + (doanhThuMap.get(`${stk}|${maNganhHang}`) || 0), 0);
+    const doanhSo = computeDoanhSo(groupRows);
     const pareto80Count = computePareto80(dsValues);
     // Cần mở lại trạng thái/Cần khai mã mới — ĐẾM MÃ HÀNG PHÂN BIỆT (dedup
     // theo maHang, KHÔNG đếm theo từng dòng (siêu thị,mã hàng)) — xác nhận
@@ -720,13 +696,11 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       maQuyHoach: groupRows.length,
       tangGiam: groupRows.length - maHienCoTotal,
       skuTangGiamGoc: countSkuDelta(groupRows),
-      dsAllHeThong,
-      dsSieuThiQuyHoach,
-      tyTrongDsStqh: pctText(dsSieuThiQuyHoach, dsAllHeThong),
+      ...doanhSo,
       dsMaQuyHoach,
       maCoreTrongQH: coreRows.length,
       dsCoreTrongQH,
-      pctCoreDsNganh: pctText(dsCoreTrongQH, dsSieuThiQuyHoach),
+      pctCoreDsNganh: pctText(dsCoreTrongQH, doanhSo.dsSieuThiQuyHoach),
       pareto80Count,
       pctTrenMaQuyHoach: pctText(pareto80Count, groupRows.length),
       qhDangHetHang: groupRows.filter(r => r.tonHienTai === 0).length,
@@ -748,15 +722,6 @@ async function buildRecap2Rows(definition, filterValues = {}) {
     for (const k of keys) sum[k] = rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
     return sum;
   }
-  // dsAllHeThong CỘNG DỒN ĐƯỢC qua COUNT_SUM_KEYS — mỗi dòng Ngành hàng có
-  // dsAllHeThong là doanh thu TOÀN HỆ THỐNG CỦA ĐÚNG NGÀNH HÀNG ĐÓ (không
-  // chồng lấn giữa các ngành hàng khác nhau), nên cộng dồn qua NHIỀU dòng
-  // Ngành hàng (nhóm lớn/tổng cộng) vẫn ra ĐÚNG tổng doanh thu toàn hệ
-  // thống của ĐÚNG các ngành hàng đó — AN TOÀN, KHÁC HẲN cách tính 1 giá
-  // trị "tổng công ty" duy nhất rồi lặp lại ở mọi dòng (trường hợp đó mới
-  // cộng dồn sai/trùng). CHỈ đúng khi vẫn nhóm theo Ngành hàng như hiện
-  // tại — nếu sau này đổi sang nhóm theo chiều KHÁC (vd theo siêu thị),
-  // PHẢI tính lại cách cộng dồn cột này, không dùng nguyên COUNT_SUM_KEYS.
   // COUNT_SUM_KEYS KHÔNG gồm canMoLaiTrangThai/canKhaiMaMoi — 2 cột đó
   // PHẢI tính lại bằng dedup theo maHang trên dữ liệu GỐC (xem
   // buildGroupSubtotal() bên dưới), KHÔNG được cộng dồn số đã đếm riêng
@@ -775,21 +740,22 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   // dòng tổng hợp này, khiến đúng sự mơ hồ "0 THẬT hay chưa biết" mà fix
   // ban đầu muốn loại bỏ lại tái xuất hiện ở đây.
   const mappedMaHienCoKeys = storesForColumns.filter(s => !unmappedStores.has(s.maDiem)).map(s => `maHienCo_${s.maDiem}`);
-  const COUNT_SUM_KEYS = ['maQuyHoach', 'tangGiam', 'dsAllHeThong', 'dsSieuThiQuyHoach', 'dsMaQuyHoach', 'maCoreTrongQH', 'dsCoreTrongQH',
+  const COUNT_SUM_KEYS = ['maQuyHoach', 'tangGiam', 'dsMaQuyHoach', 'maCoreTrongQH', 'dsCoreTrongQH',
     'pareto80Count', 'qhDangHetHang', ...mappedMaHienCoKeys];
 
   function buildGroupSubtotal(label, rows, rawRowsOfGroup) {
     const sum = sumRows(rows, COUNT_SUM_KEYS);
+    const doanhSo = computeDoanhSo(rawRowsOfGroup);
     const canMoLaiSet = new Set(rawRowsOfGroup.filter(r => r.__canMoLaiTrangThai).map(r => r.maHang));
     const canKhaiMoiSet = new Set(rawRowsOfGroup.filter(r => r.__canKhaiMaMoi).map(r => r.maHang));
     const row = {
       maNganhHang: '', tenHienThi: label,
       ...sum,
+      ...doanhSo,
       skuTangGiamGoc: countSkuDelta(rawRowsOfGroup),
       canMoLaiTrangThai: canMoLaiSet.size,
       canKhaiMaMoi: canKhaiMoiSet.size,
-      tyTrongDsStqh: pctText(sum.dsSieuThiQuyHoach, sum.dsAllHeThong),
-      pctCoreDsNganh: pctText(sum.dsCoreTrongQH, sum.dsSieuThiQuyHoach),
+      pctCoreDsNganh: pctText(sum.dsCoreTrongQH, doanhSo.dsSieuThiQuyHoach),
       pctTrenMaQuyHoach: pctText(sum.pareto80Count, sum.maQuyHoach),
       __isSubtotal: true
     };

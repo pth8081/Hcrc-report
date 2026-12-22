@@ -50,7 +50,7 @@
 const { sql } = require('../db');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { resolveRequestedRange } = require('./compositeReportRunner');
-const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildStkIdLookup, buildKhoStkIdSet } = require('./diemStkMapping');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadAppUsageFlagByCardIds } = require('./customerProfileCore');
 const { fetchSupplierInfoByMaHang } = require('./supplierLookup');
@@ -200,24 +200,6 @@ async function fetchBillLevelRows(pool, maHangList, from, to) {
   const cut = out.slice(0, SAFETY_CAP);
   cut.rowLimit = SAFETY_CAP; // báo cho nơi gọi biết dữ liệu bị cắt
   return cut;
-}
-
-// buildKhoStkIdSet(diemMapping) -> Set<STK_ID> của MỌI mã Điểm LoaiChuoi
-// = 'KHO' — mirror ĐÚNG lib/top200SaleRunner.js:buildActiveStores() +
-// lib/forecastPostCore.js:matchesChainTypeScope() (theo CLAUDE.md: "Mọi
-// báo cáo (TRỪ Báo cáo tổng hợp doanh thu siêu thị HCRC/LĐTĐ) PHẢI LOẠI
-// TRỪ Kho — chỉ tính Mart/Minimart"). Loại VÔ ĐIỀU KIỆN, độc lập với mọi
-// lớp lọc khác của báo cáo này — Kho không phải điểm bán lẻ thật, dù về
-// lý thuyết Kho khó phát sinh TRANS_CODE 221/222 (bán lẻ), vẫn lọc phòng
-// thủ ở tầng ứng dụng thay vì tin tưởng ngầm vào dữ liệu nguồn.
-function buildKhoStkIdSet(diemMapping) {
-  const khoStkIds = new Set();
-  for (const [, info] of diemMapping) {
-    if ((info.loaiChuoi || '').toUpperCase() === 'KHO') {
-      for (const stk of info.maStkMoi) khoStkIds.add(stk);
-    }
-  }
-  return khoStkIds;
 }
 
 // enrichBillRows(rawRows, context) -> mảng object đã JOIN đủ Siêu thị/

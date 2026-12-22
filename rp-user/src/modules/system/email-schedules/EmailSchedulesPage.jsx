@@ -600,8 +600,10 @@ export default function EmailSchedulesPage() {
     setError(''); setMessage('');
     setRunningId(row.Id);
     try {
-      await api.post(`/system/report-email-schedules/${row.Id}/run-now`);
-      setMessage(`✅ Đã gửi "${row.Name}" — kiểm tra hộp thư người nhận.`);
+      const { pending } = await api.post(`/system/report-email-schedules/${row.Id}/run-now`);
+      setMessage(pending
+        ? `⏳ "${row.Name}" có file lớn, đang gửi tiếp — KHÔNG bấm lại, vài phút nữa tải lại trang để xem kết quả.`
+        : `✅ Đã gửi "${row.Name}" — kiểm tra hộp thư người nhận.`);
       reload();
     } catch (err) { setError(`Gửi "${row.Name}" thất bại: ${err.message}`); } finally { setRunningId(null); }
   }

@@ -141,7 +141,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
   // ưu tiên bản ghi SyncedAt mới nhất — PHẢI gọi TRƯỚC vòng lặp build
   // `rows` bên dưới, VÀ trước khi áp SAFETY_CAP (xem chú thích TOP ở trên).
   let dedupedRecordset = dedupeRowsByEntityDate(result.recordset);
-  const isCut = dedupedRecordset.length > SAFETY_CAP;
+  const isCut = dedupedRecordset.length > SAFETY_CAP || result.recordset.length >= SAFETY_CAP * 2;
   if (isCut) {
     console.warn(`⚠️  [voucherThuHoi] Đạt trần an toàn ${SAFETY_CAP} voucher (sau khử trùng) — thu hẹp "Khoảng ngày báo cáo" nếu thiếu dữ liệu.`);
     dedupedRecordset = dedupedRecordset.slice(0, SAFETY_CAP);

@@ -21,17 +21,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 Các bước triển khai (đúng thứ tự):
 1. `git pull`.
 2. Chạy `dwh/schema.sql` trên CSDL `HCRC_DWH` (chạy lại nhiều lần không sao).
-3. `pm2 restart hcrc-etl hcrc-rp-server`.
-4. Vào etl-admin → "Job đồng bộ" → chạy thử job "PMH - Full Barcode - Live
+3. Build lại `rp-user`: `cd rp-user && npm run build`.
+4. `pm2 restart hcrc-etl hcrc-rp-server`.
+5. Vào etl-admin → "Job đồng bộ" → chạy thử job "PMH - Full Barcode - Live
    (DSMART16)" 1 lần để ghi mốc trạng thái ban đầu. Sau đó job tự chạy như cũ.
-5. KHÔNG cần build frontend, KHÔNG cần chạy lại seed script.
+6. KHÔNG cần chạy lại seed script.
 
 Không đụng tới dữ liệu doanh thu/giao dịch lịch sử.
 
 **Cách kiểm tra**: chạy trên `HCRC_DWH`
 `SELECT COUNT(*), MIN(ChangedAt) FROM dwh.SkuStatusHistory` → có dòng. Mở "ASM"
 → "Recap 2" → có cột "Sku Tăng giảm sau quy hoạch gốc" (lúc đầu là 0, có số khi
-DSMART khoá/mở mã). Gửi thử 1 email báo cáo trên 5.000 dòng → file đủ dòng.
+DSMART khoá/mở mã). 2 cột doanh số nhỏ hơn trước vì chỉ tính mã đang quy hoạch.
+Gửi thử 1 email báo cáo trên 5.000 dòng → file đủ dòng.
 
 ---
 

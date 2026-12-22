@@ -118,9 +118,9 @@ thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
 | Mã quy hoạch | Đếm SỐ DÒNG (KHÔNG dedup theo mã — 1 mã khai ở 2 siêu thị tính 2) đã khai ở "Tồn min ASM" cho đúng ngành hàng đó, trong phạm vi siêu thị đang xem |
 | Tăng/giảm hệ thống DSM | `Mã quy hoạch − TỔNG "Mã hiện có"` — CHỈ cộng các siêu thị ĐÃ khai STK (bỏ qua siêu thị "(chưa khai STK)", không tính nhầm 0 THẬT) |
 | Sku Tăng giảm sau quy hoạch gốc | Trong khoảng ngày đang lọc, với các mã ĐANG quy hoạch (danh sách "Tồn min ASM" trên ETL): `số mã DSMART mở lại − số mã DSMART khoá`. Xem ví dụ và điều kiện ở mục "Cách tính Sku Tăng giảm" bên dưới |
-| Doanh số All hệ thống (\<khoảng ngày\>) | TỰ ĐỘNG — `SUM(DoanhThu)` domain `doanhthu_sku_nganhhang` (TỔNG, gồm cả bán lẻ/buôn — KHÔNG lọc riêng bán lẻ), theo đúng Ngành hàng, CỘNG DỒN qua **TOÀN BỘ siêu thị trong hệ thống** (Mart + Minimart — **LOẠI Kho** qua `buildKhoStkIdSet()`, đúng quy tắc chung "mọi báo cáo loại Kho, trừ đúng Báo cáo tổng hợp doanh thu siêu thị"), **KHÔNG giới hạn theo bộ lọc "Siêu thị" đang chọn** — trong khoảng ngày ở bộ lọc "Khoảng ngày tính doanh số (All hệ thống/Siêu thị Quy hoạch) ở Recap 2" — **ĐỂ TRỐNG mặc định = CẢ NĂM của ngày hôm nay**. Tên cột TỰ ĐỘNG đổi theo năm thật của khoảng ngày đang dùng |
-| Doanh số Siêu thị Quy hoạch (\<khoảng ngày\>) | GIỐNG hệt công thức trên, nhưng CHỈ CỘNG DỒN qua (các) siêu thị ĐANG XEM/ĐÃ CHỌN ở bộ lọc "Siêu thị" (để trống bộ lọc đó = tất cả siêu thị đang có quy hoạch, xem mục "Phạm vi siêu thị" ở trên) — cùng khoảng ngày với cột "Doanh số All hệ thống" |
-| Tỷ trọng DS STQH/ Tổng toàn chuỗi | `Doanh số Siêu thị Quy hoạch ÷ Doanh số All hệ thống × 100` — tỷ trọng doanh số CỦA (các) siêu thị đang xem so với TOÀN HỆ THỐNG |
+| Doanh số All hệ thống (\<năm\>) | Doanh số thực bán của ĐÚNG các mã hàng đang quy hoạch (danh sách upload ở "Tồn min ASM") thuộc ngành hàng đó, cộng trên **TOÀN chuỗi** Mart + Mini Mart, kể cả siêu thị không quy hoạch mã đó. **Loại Kho**. Không phụ thuộc bộ lọc "Siêu thị" (bộ lọc chỉ quyết định lấy mã quy hoạch của siêu thị nào). 1 mã quy hoạch ở nhiều siêu thị chỉ tính 1 lần. Số lấy từ `DoanhThu` (gồm bán lẻ + bán buôn), domain `doanhthu_sku_nganhhang`, trong khoảng ngày của bộ lọc "Khoảng ngày tính doanh số"; để trống = từ 01/01 năm nay đến hôm nay |
+| Doanh số Siêu thị Quy hoạch (\<năm\>) | Cùng nguồn, cùng khoảng ngày. Mỗi dòng quy hoạch (Mã điểm + Mã hàng) lấy doanh số của mã đó tại ĐÚNG siêu thị đó, rồi cộng các siêu thị đang xem. Mã bán ở siêu thị KHÔNG quy hoạch mã đó thì không tính vào cột này |
+| Tỷ trọng DS STQH/ Tổng toàn chuỗi | `Doanh số Siêu thị Quy hoạch ÷ Doanh số All hệ thống × 100` — các siêu thị đang xem chiếm bao nhiêu % doanh số toàn chuỗi của chính các mã quy hoạch đó |
 | DS mã quy hoạch | `SUM(DS2026DuKien)` của ĐÚNG các dòng quy hoạch (ngành hàng đó, phạm vi đang xem) CÓ điền DS dự kiến (dòng để trống KHÔNG cộng vào, cũng KHÔNG báo lỗi) |
 | Mã Core trong QH | Đếm SỐ DÒNG quy hoạch có cờ `LaMaCore` = Có (cùng cách đếm "DÒNG" như "Mã quy hoạch", không dedup) |
 | DS mã Core trong QH | `SUM(DS2026DuKien)` của ĐÚNG các dòng vừa có `LaMaCore`=Có VỪA có điền DS dự kiến |
@@ -182,13 +182,16 @@ mã STK cũ khai ở "Ánh xạ Điểm - STK_ID", nên xem năm trước vẫn 
 siêu thị đóng rồi mở lại. Mã STK cũ nay đang là mã mới của siêu thị KHÁC thì
 không cộng, tránh tính nhầm. Hai cột vẫn loại Kho.
 
-**LƯU Ý khi đọc "Doanh số All hệ thống" ở dòng "Cộng \<Nhóm lớn\>"/"TỔNG
-CỘNG"** — đây là doanh thu toàn hệ thống CỦA ĐÚNG (các) ngành hàng nằm
-trong nhóm/toàn bộ báo cáo đó (chỉ những ngành hàng ĐANG có dòng quy
-hoạch ASM), **KHÔNG PHẢI** tổng doanh thu toàn công ty — đối chiếu với
-báo cáo doanh thu khác (vd "Doanh thu theo ngành hàng") sẽ ra số NHỎ
-HƠN nếu công ty có ngành hàng khác chưa khai quy hoạch ASM, đó không
-phải lỗi số liệu.
+**Doanh số chỉ tính mã đang quy hoạch** (22/12/2026, người dùng chốt; trước đó
+tính cả mã chưa quy hoạch của ngành hàng):
+- Ví dụ: mã A quy hoạch ở siêu thị 1 và 2. Trong năm bán 70 ở siêu thị 1, 20 ở
+  siêu thị 2, 400 ở siêu thị 3. Siêu thị Quy hoạch = 70 + 20 = 90. All hệ thống =
+  490. Chỉ lọc siêu thị 1: Siêu thị Quy hoạch = 70, All hệ thống vẫn 490.
+- Xem năm cũ: vẫn dùng danh sách mã ĐANG có trên ETL hôm nay, lấy doanh số năm cũ.
+- Hai cột này NHỎ HƠN doanh thu ngành hàng ở báo cáo khác vì không gồm mã chưa
+  quy hoạch — không phải lỗi.
+- Dòng "Cộng"/"TỔNG CỘNG" tính lại từ danh sách mã, 1 mã rơi vào 2 ngành hàng
+  (do có siêu thị chưa có tồn của mã đó) chỉ tính 1 lần vào All hệ thống.
 
 ### 3 sheet "Cảnh báo" MỚI — bố cục mỗi siêu thị 1 cột (bản mới, 19/12/2026)
 

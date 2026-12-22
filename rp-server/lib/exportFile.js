@@ -12,7 +12,11 @@ const BUILDERS = {
   exportExcelWithChartSheet: excel.exportExcelWithChartSheet,
   exportPdf: pdf.exportPdf
 };
+// PDF dựng chậm hơn Excel nhiều (khoảng 3-4 ms/dòng) nên chuyển sang luồng riêng sớm hơn.
 const WORKER_ROW_THRESHOLD = 1000;
+const WORKER_ROW_THRESHOLD_PDF = 200;
+// Đủ cho 200.000 dòng Excel; vượt thì chỉ file đó báo lỗi, không kéo sập server.
+const WORKER_LIMITS = { maxOldGenerationSizeMb: 3072 };
 const MAX_WORKERS = 2; // file lớn tốn nhiều bộ nhớ -> phần còn lại xếp hàng chờ
 
 let running = 0;
@@ -29,7 +33,7 @@ function releaseSlot() {
 
 function runInWorker(name, args) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(__filename);
+    const worker = new Worker(__filename, { resourceLimits: WORKER_LIMITS });
     worker.once('message', ({ file, error }) => {
       worker.terminate();
       if (error) reject(new Error(error));
@@ -47,7 +51,7 @@ function runInWorker(name, args) {
 }
 
 async function build(name, args, rowCount) {
-  if (rowCount <= WORKER_ROW_THRESHOLD) return BUILDERS[name](...args);
+  if (rowCount <= (name === 'exportPdf' ? WORKER_ROW_THRESHOLD_PDF : WORKER_ROW_THRESHOLD)) return BUILDERS[name](...args);
   await acquireSlot();
   try {
     return await runInWorker(name, args);
@@ -78,7 +82,7 @@ if (!isMainThread) {
       const file = new Uint8Array(await BUILDERS[name](...args));
       parentPort.postMessage({ file }, [file.buffer]);
     } catch (err) {
-      parentPort.postMessage({ error: err.message });
+      parentPort.postMessage({ error: err.message || String(err) });
     }
   });
 }

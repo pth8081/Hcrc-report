@@ -130,12 +130,10 @@ async function runTheKhachHangReport(definition, filterValues = {}, pagination) 
   }
   assignSttIfPresent(cappedRows, columns);
 
-  let periodLabel = [...describeDateFilters(definition, filterValues), `Danh sách thẻ lấy lúc ${nowLabelVN()} (đồng bộ hàng tuần)`].join(' · ');
-  if (capHit) {
-    periodLabel += ` · ⚠️ ĐẠT TRẦN AN TOÀN ${SAFETY_CAP.toLocaleString('vi-VN')} THẺ — thu hẹp bộ lọc (Mã thẻ/Mã khách hàng/Ngày/Số dư điểm) để đảm bảo đủ danh sách.`;
-  }
+  const periodLabel = [...describeDateFilters(definition, filterValues), `Danh sách thẻ lấy lúc ${nowLabelVN()} (đồng bộ hàng tuần)`].join(' · ');
+  if (capHit) warnings.push('Danh sách quá dài — thu hẹp bộ lọc (Mã thẻ/Mã khách hàng/Ngày/Số dư điểm) để lấy đủ thẻ.');
 
-  return { columns, rows: cappedRows, warnings, periodLabel };
+  return { columns, rows: cappedRows, warnings, periodLabel, rowLimit: capHit ? SAFETY_CAP : null };
 }
 
 module.exports = { runTheKhachHangReport, describeColumns, DOMAIN, FILTER_DEFS };

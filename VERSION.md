@@ -63,6 +63,9 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
   trừ số mã DSMART khoá trong khoảng ngày, chỉ tính mã đang quy hoạch trên ETL.
   Có số từ ngày lên bản này (DSMART không lưu lịch sử trạng thái).
 - ETL ghi lịch sử đổi trạng thái mã hàng vào bảng mới `dwh.SkuStatusHistory`.
+- ASM Recap 2: "Doanh số All hệ thống" và "Doanh số Siêu thị Quy hoạch" CHỈ tính
+  mã hàng đang quy hoạch (upload ở "Tồn min ASM"), trước đây tính cả mã chưa quy
+  hoạch của ngành hàng. Số sẽ nhỏ hơn bản trước.
 - ASM Recap 2: 2 cột doanh số cộng cả mã STK cũ của siêu thị đã đổi mã, xem năm
   trước không còn thiếu.
 - Email tự động, cảnh báo, xuất dashboard: gửi ĐỦ dòng cho mọi báo cáo (trước
@@ -73,7 +76,10 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 - Voucher thu hồi, Truy xuất hàng hoá, Thẻ khách hàng, Chân dung khách hàng:
   trần nâng từ 50.000–100.000 lên 200.000 dòng (hằng số chung
   `REPORT_ROW_SAFETY_CAP`); voucher và truy xuất chạm trần nay ghi rõ trong file.
-- File trên 1.000 dòng dựng ở luồng riêng (`lib/exportFile.js`), không treo web
+- Nút "Gửi ngay" lịch email: file lớn gửi quá 50 giây thì báo "đang gửi tiếp",
+  không báo lỗi nhầm.
+- Truy xuất hàng hoá: loại cả mã STK cũ của Kho.
+- File Excel trên 1.000 dòng, PDF trên 200 dòng dựng ở luồng riêng (`lib/exportFile.js`), không treo web
   và không làm lỡ giờ gửi email khác. Xuất PDF nhanh hơn khoảng 3-4 lần.
 - Phủ hàng Core: tên file ghi đủ khoảng ngày của tuần.
 
