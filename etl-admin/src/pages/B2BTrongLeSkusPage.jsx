@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
+import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 // asSection (bản 12.67, mặc định false) — true khi trang này được NHÚNG
 // bên dưới 1 trang khác đã có <h1> riêng (xem
@@ -23,12 +24,10 @@ import { useRowSelection } from '../lib/useRowSelection';
 // mất tiêu đề cấp cao nhất của trang.
 export default function B2BTrongLeSkusPage({ asSection = false }) {
   const Heading = asSection ? 'h2' : 'h1';
-  const [file, setFile] = useState(null);
   const [importResult, setImportResult] = useState(null);
   const [error, setError] = useState('');
   const [filterMaHang, setFilterMaHang] = useState('');
   const [rows, setRows] = useState([]);
-  const [importing, setImporting] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [downloadingExport, setDownloadingExport] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -75,26 +74,6 @@ export default function B2BTrongLeSkusPage({ asSection = false }) {
     } finally { setBulkDeleting(false); }
   }
 
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setImportResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-
-    const formData = new FormData();
-    formData.append('file', file);
-    setImporting(true);
-    try {
-      const result = await api.post('/b2b-trongle-skus/import', formData, true);
-      setImportResult(result);
-      setFile(null);
-      reload();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setImporting(false);
-    }
-  }
 
   async function downloadTemplate() {
     setError('');
@@ -155,8 +134,7 @@ export default function B2BTrongLeSkusPage({ asSection = false }) {
       <p>
         <strong>Lưu ý</strong>: nhập file là <strong>BỔ SUNG/CẬP NHẬT</strong> theo Mã hàng (mã đã có
         sẵn thì cập nhật lại Tên hàng/phạm vi áp dụng, mã mới thì thêm vào) — KHÔNG xoá mã nào đã có
-        sẵn mà không có trong file lần này (khác "Danh sách hàng Core" — trang đó mỗi lần nhập là
-        thay hẳn toàn bộ).
+        sẵn mà không có trong file lần này, trừ khi chọn "Thay toàn bộ".
       </p>
     </>
   );
@@ -175,20 +153,16 @@ export default function B2BTrongLeSkusPage({ asSection = false }) {
           {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
         </button>
       </div>
-      <form className="stacked-form" onSubmit={submitImport}>
-        <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-        <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file danh sách B2B trong lẻ'}</button>
-      </form>
+      <ImportFileForm
+        url="/b2b-trongle-skus/import"
+        buttonText="Nhập file danh sách B2B trong lẻ"
+        onResult={(result) => { setImportResult(result); if (result) reload(); }}
+      />
 
       {importResult && (
         <div className="import-result">
-          <p>✅ Đã nhập: thêm mới {importResult.inserted}, cập nhật {importResult.updated}.</p>
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ Lưu ý:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
+          <ImportCounts result={importResult} />
+          <ImportNotes title={`⚠️ ${importResult.rowErrors.length} dòng cần xem lại:`} items={importResult.rowErrors} />
         </div>
       )}
 

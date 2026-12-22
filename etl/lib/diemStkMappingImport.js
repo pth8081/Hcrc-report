@@ -21,6 +21,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { missingColumns } = require('./importPlan');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -146,14 +147,17 @@ async function parseDiemStkMappingFile(buffer) {
     });
   });
 
-  return { rows, rowErrors };
+  const missing = missingColumns({
+    maStkCu: 'MaStkCu', maStkMoi: 'MaStkMoi', tenSieuThi: 'TenSieuThi', buId: 'BuId', loaiChuoi: 'LoaiChuoi', maQLKV: 'MaQLKV', mien: 'Mien', vungQL: 'VungQL'
+  }, (field) => col[field[0].toUpperCase() + field.slice(1)] !== -1);
+  return { rows, rowErrors, missing };
 }
 
 // Đối chiếu MỌI mã STK_ID (gộp cả MaStkCu+MaStkMoi) — TRONG chính file đang
 // nhập, VÀ với dữ liệu đã lưu trong DB (trừ các dòng MaDiem đang được CHÍNH
 // file này cập nhật — coi là "ghi đè", không phải "khác nhau"). Trả về danh
 // sách xung đột dạng chuỗi mô tả sẵn, RỖNG nếu không có gì trùng.
-async function findDuplicateStkIds(pool, rows) {
+function findDuplicateStkIds(rows, keptRows) {
   const conflicts = [];
 
   // 1) Trùng NGAY TRONG file đang nhập (2 mã Điểm khác nhau cùng khai 1 STK_ID).
@@ -168,14 +172,12 @@ async function findDuplicateStkIds(pool, rows) {
     }
   }
 
-  // 2) Trùng với dữ liệu ĐÃ LƯU của 1 mã Điểm KHÁC (không nằm trong lượt nhập này).
-  const maDiemsInFile = new Set(rows.map(r => r.maDiem));
-  const existing = await pool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi FROM etl.DiemStkMapping');
-  for (const dbRow of existing.recordset) {
-    if (maDiemsInFile.has(dbRow.MaDiem)) continue; // dòng này sẽ bị GHI ĐÈ bởi chính file, không phải xung đột
-    for (const stk of [...parseStkList(dbRow.MaStkCu), ...parseStkList(dbRow.MaStkMoi)]) {
+  // 2) Trùng với dữ liệu ĐÃ LƯU của 1 mã Điểm KHÁC. keptRows: dòng cũ còn lại sau khi nhập
+  // (không nằm trong file, và không bị xoá do "Thay toàn bộ").
+  for (const dbRow of keptRows) {
+    for (const stk of [...dbRow.maStkCu, ...dbRow.maStkMoi]) {
       if (inFileMap.has(stk)) {
-        conflicts.push(`Mã STK_ID "${stk}" trong file đang gán cho mã Điểm "${inFileMap.get(stk)}" nhưng ĐÃ thuộc mã Điểm "${dbRow.MaDiem}" trong dữ liệu đang lưu`);
+        conflicts.push(`Mã STK_ID "${stk}" trong file đang gán cho mã Điểm "${inFileMap.get(stk)}" nhưng ĐÃ thuộc mã Điểm "${dbRow.maDiem}" trong dữ liệu đang lưu`);
       }
     }
   }

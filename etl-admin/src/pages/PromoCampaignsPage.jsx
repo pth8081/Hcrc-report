@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
+import ImportFileForm, { ImportCounts } from '../components/ImportFileForm';
 
 const EMPTY_CAMPAIGN_FORM = { name: '', startDate: '', endDate: '' };
 
@@ -256,8 +257,6 @@ function CampaignDetail({ campaign, focusToken, onClose }) {
 // — chỉ gộp khâu đóng gói file.
 function CombinedImportPanel({ campaignId, isActive, hasAnyData, onImported }) {
   const [error, setError] = useState('');
-  const [file, setFile] = useState(null);
-  const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -290,31 +289,6 @@ function CombinedImportPanel({ campaignId, isActive, hasAnyData, onImported }) {
     }
   }
 
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setImportResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('autoDays', String(autoDays));
-    setImporting(true);
-    try {
-      // result.partial === true (bản 14.25, HTTP 207 — vẫn coi là "thành
-      // công" ở tầng fetch nên KHÔNG rơi vào catch) khi 1 bước nhập bị lỗi
-      // GIỮA CHỪNG sau khi bước trước đã commit thật — vẫn gọi onImported()
-      // để SkuPanel/StoreWeightPanel load lại ĐÚNG phần đã lưu, không để
-      // người dùng ngỡ "chưa có gì thay đổi" (xem chú thích backend).
-      const result = await api.post(`/promo-campaigns/${campaignId}/sku-store-weights/import`, formData, true);
-      setImportResult(result);
-      setFile(null);
-      onImported();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setImporting(false);
-    }
-  }
 
   return (
     <div style={{ marginTop: 24, marginBottom: 24, border: '1px solid #ccc', borderRadius: 6, padding: 16 }}>
@@ -340,10 +314,13 @@ function CombinedImportPanel({ campaignId, isActive, hasAnyData, onImported }) {
             ngày (chọn trước khi nhập file — cột "Trọng số" trong sheet "Trong so sieu thi" chỉ
             cần có "Mã điểm", điền số gì cũng được, sẽ tự tính lại ngay sau khi nhập xong).
           </p>
-          <form className="stacked-form" onSubmit={submitImport}>
-            <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-            <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file'}</button>
-          </form>
+          <ImportFileForm
+            key={campaignId}
+            url={`/promo-campaigns/${campaignId}/sku-store-weights/import`}
+            buttonText="Nhập file"
+            extraFields={{ autoDays }}
+            onResult={(result) => { setImportResult(result); if (result) onImported(); }}
+          />
         </>
       )}
       {importResult && (
@@ -356,7 +333,7 @@ function CombinedImportPanel({ campaignId, isActive, hasAnyData, onImported }) {
           {importResult.partial && <p className="form-error">⚠️ {importResult.error}</p>}
           {importResult.sku ? (
             <>
-              <p>✅ Sheet "Ma hang": thêm mới {importResult.sku.inserted}, cập nhật {importResult.sku.updated} dòng.</p>
+              <ImportCounts result={importResult.sku} label={'Sheet "Ma hang"'} />
               {importResult.sku.rowErrors?.length > 0 && (
                 <>
                   <p>⚠️ Sheet "Ma hang" — {importResult.sku.rowErrors.length} dòng bị bỏ qua:</p>
@@ -380,7 +357,7 @@ function CombinedImportPanel({ campaignId, isActive, hasAnyData, onImported }) {
           )}
           {importResult.storeWeight ? (
             <>
-              <p>✅ Sheet "Trong so sieu thi": thêm mới {importResult.storeWeight.inserted}, cập nhật {importResult.storeWeight.updated} dòng.</p>
+              <ImportCounts result={importResult.storeWeight} label={'Sheet "Trong so sieu thi"'} />
               {importResult.storeWeight.rowErrors?.length > 0 && (
                 <>
                   <p>⚠️ Sheet "Trong so sieu thi" — {importResult.storeWeight.rowErrors.length} dòng bị bỏ qua:</p>

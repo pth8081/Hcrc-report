@@ -15,6 +15,9 @@ const {
 } = require('../../lib/truyXuatHangHoaTargetsImport');
 const { fetchSupplierInfoByMaHang } = require('../../lib/supplierLookupEtl');
 const { logAction } = require('../../lib/auditLog');
+const {
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+} = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 const { runJobIfNotAlreadyRunning } = require('../../jobs/scheduler');
@@ -259,12 +262,22 @@ router.post('/import', requireMenuEdit('truy-xuat-hang-hoa-targets'), upload.sin
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors } = parsed;
+    const { rows, rowErrors, missing } = parsed;
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng dữ liệu hợp lệ nào trong file', rowErrors });
+    const blocked = replaceBlockedByErrors(req.body, rowErrors);
+    if (blocked) return res.status(400).json(blocked);
 
     const pool = await getPool('ADMIN');
-    const { inserted, updated } = await upsertTruyXuatHangHoaTargets(pool, rows, req.admin.username);
-    await logAction(req, { module: 'Truy xuất hàng hoá - Mã hàng theo dõi', actionType: 'NHAP_TRUYXUAT_HANGHOA_TARGET', targetObject: 'TruyXuatHangHoaTargets', description: `Nhập file mã hàng theo dõi (bổ sung/cập nhật): thêm mới ${inserted}, cập nhật ${updated}` });
+    const existing = (await pool.request().query('SELECT Id AS id, MaHang AS maHang, GhiChu AS ghiChu FROM etl.TruyXuatHangHoaTargets')).recordset;
+    const plan = planImport({
+      rows, existing, missing, keyOf: r => makeKey(r.maHang), fields: ['ghiChu'], keepBlank: ['ghiChu'], replaceAll: wantsReplaceAll(req.body)
+    });
+    const confirm = askReplaceConfirm(req.body, [{ label: 'Mã hàng theo dõi', plan, describe: r => r.maHang }]);
+    if (confirm) return res.json(confirm);
+
+    const { inserted } = await upsertTruyXuatHangHoaTargets(pool, rows, req.admin.username);
+    await deleteByIds(() => pool.request(), 'etl.TruyXuatHangHoaTargets', plan.toDelete);
+    await logAction(req, { module: 'Truy xuất hàng hoá - Mã hàng theo dõi', actionType: 'NHAP_TRUYXUAT_HANGHOA_TARGET', targetObject: 'TruyXuatHangHoaTargets', description: `Nhập file mã hàng theo dõi: ${planText(plan)}` });
 
     // TỰ ĐỘNG backfill (bản 14.22) — chỉ khi THỰC SỰ có mã hàng MỚI (cập
     // nhật Ghi chú cho mã đã có sẵn KHÔNG cần quét lại gì).
@@ -291,7 +304,7 @@ router.post('/import', requireMenuEdit('truy-xuat-hang-hoa-targets'), upload.sin
         logError(`⛔ Lỗi khi tự động backfill "Truy xuất hàng hoá - Mã hàng theo dõi" sau import: ${err.message}`);
       }
     }
-    res.json({ inserted, updated, rowErrors, autoBackfillTriggered, autoBackfillSkippedRunning, autoBackfillFailed });
+    res.json({ ...planSummary(plan), rowErrors, autoBackfillTriggered, autoBackfillSkippedRunning, autoBackfillFailed });
   } catch (err) { next(err); }
 });
 

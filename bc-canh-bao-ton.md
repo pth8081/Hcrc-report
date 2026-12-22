@@ -65,7 +65,9 @@ SỬA ngay cả để xem — `editOnly`) — 2 cách:
 1. **Upload Excel** — tải file mẫu (nút "Tải file mẫu"), điền cột `MaHang`,
    `MaDiem` (mã siêu thị), `NguongCanhBao` (số), tuỳ chọn `TenHang` (chỉ để
    hiển thị, không ảnh hưởng đối chiếu — để trống thì báo cáo tự lấy tên
-   hàng thật từ domain tồn kho) → Nhập — upsert theo khoá `(MaHang, MaDiem)`.
+   hàng thật từ domain tồn kho) → Nhập. Mặc định cập nhật/thêm theo
+   khoá `(MaHang, MaDiem)`, mã không có trong file giữ nguyên; chọn "Thay toàn bộ"
+   thì ngưỡng của (các) siêu thị có trong file đúng bằng file (có hỏi lại).
    **Cột "Nhà cung cấp" KHÔNG cần điền** (bản 12.99, theo yêu cầu người
    dùng) — báo cáo TỰ ĐỘNG tra đúng NCC thật của mã hàng qua
    `lib/supplierLookup.js` (dòng nhập hàng GẦN NHẤT của mã hàng đó trong

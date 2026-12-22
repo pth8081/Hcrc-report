@@ -7,6 +7,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { missingColumns } = require('./importPlan');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -51,7 +52,7 @@ async function parseNsoStoresFile(buffer) {
     rows.push({ maDiem, tenSieuThi: tenSieuThi || null });
   });
 
-  return { rows, rowErrors };
+  return { rows, rowErrors, missing: missingColumns({ tenSieuThi: 'TenSieuThi' }, () => col.TenSieuThi !== -1) };
 }
 
 // Staging + MERGE — cùng mẫu lib/diemStkMappingImport.js, khoá theo MaDiem.

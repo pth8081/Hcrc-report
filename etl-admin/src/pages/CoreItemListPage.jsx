@@ -12,13 +12,13 @@
 //
 // File .xlsx nhập vào có ĐÚNG 2 sheet cố định "Core Mart"/"Core Minimart" —
 // upload 1 lần thay được CẢ 2 hoặc CHỈ 1 sheet (sheet nào không có trong
-// file thì danh sách hiện tại của loại điểm đó GIỮ NGUYÊN). Mỗi lần upload
-// 1 sheet là THAY HẲN toàn bộ danh sách của đúng loại điểm đó (xem
-// etl/routes/admin/coreItemList.js) — KHÔNG cộng dồn như "Ánh xạ Điểm - STK_ID".
+// file thì danh sách hiện tại của loại điểm đó GIỮ NGUYÊN). Từ bản 14.62 mặc
+// định chỉ cập nhật/thêm dòng, chọn "Thay toàn bộ" mới xoá mã không có trong file.
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
+import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 const TABS = [
   { value: 'MART', label: 'Core Mart' },
@@ -40,7 +40,6 @@ const TABS = [
 const PAGE_SIZE = 200;
 
 export default function CoreItemListPage() {
-  const [file, setFile] = useState(null);
   const [importResult, setImportResult] = useState(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('MART');
@@ -48,7 +47,6 @@ export default function CoreItemListPage() {
   const [filterMaKho, setFilterMaKho] = useState('');
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState([]);
-  const [importing, setImporting] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [downloadingExport, setDownloadingExport] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -110,45 +108,6 @@ export default function CoreItemListPage() {
     } finally { setBulkDeleting(false); }
   }
 
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setImportResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-
-    const formData = new FormData();
-    formData.append('file', file);
-    setImporting(true);
-    try {
-      try {
-        const result = await api.post('/core-item-list/import', formData, true);
-        setImportResult(result);
-        setFile(null);
-        reload();
-      } catch (err) {
-        // requiresConfirm: sheet có mặt nhưng 0 dòng dữ liệu, loại điểm đó ĐANG
-        // có sẵn danh sách — hỏi lại rõ ràng trước khi cho xoá sạch (xem
-        // etl/routes/admin/coreItemList.js).
-        if (err.data?.requiresConfirm && window.confirm(`${err.message}\n\nBấm OK để xác nhận xoá sạch, Huỷ để dừng lại.`)) {
-          const confirmFormData = new FormData();
-          confirmFormData.append('file', file);
-          confirmFormData.append('confirmEmpty', 'true');
-          try {
-            const result = await api.post('/core-item-list/import', confirmFormData, true);
-            setImportResult(result);
-            setFile(null);
-            reload();
-          } catch (err2) {
-            setError(err2.message);
-          }
-          return;
-        }
-        setError(err.message);
-      }
-    } finally {
-      setImporting(false);
-    }
-  }
 
   async function downloadTemplate() {
     setError('');
@@ -183,7 +142,7 @@ export default function CoreItemListPage() {
         Báo cáo "Core stock = 0" dùng ĐÚNG danh sách này (so khớp cả kho lẫn mã hàng) để kiểm tra
         hết hàng, khác báo cáo "Top 50 mặt hàng tồn kho trong ngày &lt;=0 (Top 50 SL bán trên chuỗi)"
         (tự xếp hạng theo doanh số, không dựa vào danh sách nào). Báo cáo "Phủ hàng Core" cũng dùng
-        danh sách này. Trang "Tồn min ASM" tra danh sách này lúc nhập file để điền mã Core cho báo cáo
+        danh sách này. Trang "Tồn min ASM" tra danh sách này lúc nhập file (có hỏi lại) để điền mã Core cho báo cáo
         ASM, nên đổi danh sách ở đây thì cần nhập lại file Tồn min ASM.
       </p>
       <p>
@@ -199,10 +158,9 @@ export default function CoreItemListPage() {
         không theo vị trí.
       </p>
       <p>
-        <strong>Lưu ý quan trọng</strong>: mỗi lần nhập là <strong>THAY HẲN</strong> toàn bộ danh
-        sách của loại điểm có trong file — mã hàng nào bị xoá khỏi file rồi nhập lại sẽ KHÔNG còn
-        thuộc diện Core nữa (khác "Ánh xạ Điểm - STK_ID" — nhập file đó là cộng dồn/cập nhật, không
-        xoá dòng không nhắc tới).
+        <strong>Lưu ý</strong>: mã đã có thì cập nhật, mã mới thì thêm, mã không có trong file vẫn là hàng
+        Core. Muốn bỏ mã khỏi danh sách thì xoá dòng đó, hoặc chọn "Thay toàn bộ" khi nhập: danh sách của
+        loại điểm có trong file (Core Mart/Core Minimart) sẽ đúng bằng file.
       </p>
       {error && <div className="form-error"><p>{error}</p></div>}
 
@@ -211,23 +169,16 @@ export default function CoreItemListPage() {
           {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
         </button>
       </div>
-      <form className="stacked-form" onSubmit={submitImport}>
-        <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-        <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file danh sách Core'}</button>
-      </form>
+      <ImportFileForm
+        url="/core-item-list/import"
+        buttonText="Nhập file danh sách Core"
+        onResult={(result) => { setImportResult(result); if (result) reload(); }}
+      />
 
       {importResult && (
         <div className="import-result">
-          <p>
-            ✅ Đã thay danh sách:{' '}
-            {Object.entries(importResult.counts || {}).map(([loaiDiem, n]) => `${loaiDiem}: ${n} mã`).join(', ') || '(không có sheet nào khớp)'}
-          </p>
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
+          {importResult.parts.map(p => <ImportCounts key={p.label} result={p} label={p.label} />)}
+          <ImportNotes title={`⚠️ ${importResult.rowErrors.length} dòng cần xem lại:`} items={importResult.rowErrors} />
         </div>
       )}
 

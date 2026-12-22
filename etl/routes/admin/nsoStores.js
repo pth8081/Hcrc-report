@@ -16,6 +16,9 @@ const {
   parseNsoStoresFile, upsertNsoStores, buildNsoStoresTemplate, buildNsoStoresExport
 } = require('../../lib/nsoStoresImport');
 const { logAction } = require('../../lib/auditLog');
+const {
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+} = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -125,15 +128,26 @@ router.post('/import', requireMenuEdit('nso-stores'), upload.single('file'), asy
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors } = parsed;
+    const { rows, rowErrors, missing } = parsed;
     if (!rows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     }
+    const blocked = replaceBlockedByErrors(req.body, rowErrors);
+    if (blocked) return res.status(400).json(blocked);
 
     const pool = await getPool('ADMIN');
-    const result = await upsertNsoStores(pool, rows, req.admin.username);
-    await logAction(req, { module: 'Siêu thị NSO', actionType: 'NHAP_NSO', targetObject: 'NsoStores', description: `Nhập file Siêu thị NSO: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng` });
-    res.json({ ...result, rowErrors });
+    const existing = (await pool.request().query('SELECT Id AS id, MaDiem AS maDiem, TenSieuThi AS tenSieuThi, IsActive AS isActive FROM etl.NsoStores')).recordset;
+    for (const r of rows) r.isActive = true; // nhập lại siêu thị đang khoá = mở lại
+    const plan = planImport({
+      rows, existing, missing, keyOf: r => makeKey(r.maDiem), fields: ['tenSieuThi', 'isActive'], replaceAll: wantsReplaceAll(req.body)
+    });
+    const confirm = askReplaceConfirm(req.body, [{ label: 'Siêu thị NSO', plan, describe: r => `${r.maDiem} ${r.tenSieuThi || ''}`.trim() }]);
+    if (confirm) return res.json(confirm);
+
+    await upsertNsoStores(pool, rows, req.admin.username);
+    await deleteByIds(() => pool.request(), 'etl.NsoStores', plan.toDelete);
+    await logAction(req, { module: 'Siêu thị NSO', actionType: 'NHAP_NSO', targetObject: 'NsoStores', description: `Nhập file Siêu thị NSO: ${planText(plan)}` });
+    res.json({ ...planSummary(plan), rowErrors });
   } catch (err) { next(err); }
 });
 

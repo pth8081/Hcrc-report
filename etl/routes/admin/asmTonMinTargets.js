@@ -14,11 +14,14 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
-  parseAsmTonMinTargetsFile, fillCoreFromList, replaceAsmTonMinTargets, replaceAsmNganhHangNhom,
+  parseAsmTonMinTargetsFile, lookupCoreList, writeAsmTonMin,
   distinctMaDiems, distinctMaDiemsFromNhom, rejectKhoMaDiems,
   buildAsmTonMinTargetsTemplate, buildAsmTonMinTargetsExport
 } = require('../../lib/asmTonMinTargetsImport');
 const { logAction } = require('../../lib/auditLog');
+const {
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+} = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -156,7 +159,12 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors, nhomRows, nhomRowErrors } = parsed;
+    const { missing, nhomRows, nhomRowErrors } = parsed;
+    const rowErrors = [...parsed.rowErrors];
+    let { rows } = parsed;
+    if (!rows.length && !nhomRows.length) {
+      return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors: [...rowErrors, ...nhomRowErrors] });
+    }
     const pool = await getPool('ADMIN');
 
     // Chặn Kho NGAY LÚC NHẬP (theo quy tắc CLAUDE.md "LOẠI TRỪ Kho" — ASM
@@ -187,11 +195,77 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
       }
     }
 
-    const { autoCoreCount, storesWithoutCoreList } = await fillCoreFromList(pool, rows);
-    const count = await replaceAsmTonMinTargets(pool, rows, req.admin.username);
-    const nhomCount = await replaceAsmNganhHangNhom(pool, nhomRows, req.admin.username);
-    await logAction(req, { module: 'Tồn min ASM', actionType: 'NHAP_TON_MIN_ASM', targetObject: 'AsmTonMinTargets', description: `Nhập file Tồn min ASM (thay ĐÚNG các siêu thị có trong file: ${allMaDiems.join(', ') || '(không có dòng nào)'}): ${count} dòng Tồn min (tự điền ${autoCoreCount} mã Core), ${nhomCount} dòng Nhóm ngành hàng` });
-    res.json({ count, rowErrors, nhomCount, nhomRowErrors, autoCoreCount, storesWithoutCoreList });
+    const loadByStore = async (columns, table, maDiems) => (maDiems.length
+      ? (await pool.request().query(`SELECT Id AS id, MaDiem AS maDiem, ${columns} FROM ${table} WHERE MaDiem IN (${maDiems.map(m => `N'${m.replace(/'/g, "''")}'`).join(', ')})`)).recordset
+      : []);
+    const existing = await loadByStore(
+      'MaHang AS maHang, TenChungTPTS AS tenChungTPTS, TonMin AS tonMin, DS2026DuKien AS ds2026DuKien, LaMaCore AS laMaCore, LaMaCoreNhapTay AS laMaCoreNhapTay',
+      'etl.AsmTonMinTargets', distinctMaDiems(rows)
+    );
+    const existingNhom = await loadByStore('MaNganhHang AS maNganhHang, NhomLon AS nhomLon', 'etl.AsmNganhHangNhom', distinctMaDiemsFromNhom(nhomRows));
+    const keyOf = r => makeKey(r.maDiem, r.maHang);
+    const oldByKey = new Map(existing.map(r => [keyOf(r), r]));
+
+    if (missing.some(m => m.field === 'tonMin')) {
+      rows = rows.filter(r => {
+        if (!oldByKey.has(keyOf(r))) rowErrors.push(`Mã hàng "${r.maHang}" siêu thị "${r.maDiem}" là mã mới nên phải có TonMin, nhưng file không có cột này`);
+        return oldByKey.has(keyOf(r));
+      });
+      if (!rows.length && !nhomRows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
+    }
+    const blocked = replaceBlockedByErrors(req.body, [...rowErrors, ...nhomRowErrors]);
+    if (blocked) return res.status(400).json(blocked);
+
+    const replaceAll = wantsReplaceAll(req.body);
+    const makePlan = () => planImport({
+      rows, existing, missing, keyOf, fields: ['tenChungTPTS', 'tonMin', 'ds2026DuKien', 'laMaCore', 'laMaCoreNhapTay'], replaceAll
+    });
+    let plan = makePlan();
+    const nhomPlan = planImport({
+      rows: nhomRows, existing: existingNhom, keyOf: r => makeKey(r.maDiem, r.maNganhHang), fields: ['nhomLon'], replaceAll
+    });
+    const confirm = askReplaceConfirm(req.body, [
+      { label: `Tồn min của siêu thị ${distinctMaDiems(rows).join(', ')}`, plan, describe: r => `${r.maHang} (${r.maDiem})` },
+      { label: `Nhóm ngành hàng của siêu thị ${distinctMaDiemsFromNhom(nhomRows).join(', ')}`, plan: nhomPlan, describe: r => `${r.maNganhHang} (${r.maDiem})` }
+    ]);
+    if (confirm) return res.json(confirm);
+
+    // Mã nào đã nhập LaMaCore (ở file này, hoặc lần trước nếu file không có cột) thì theo đúng giá trị đó.
+    // Mã chưa nhập: hỏi có điền theo "Danh sách hàng Core" không; không đồng ý thì để nguyên giá trị cũ.
+    const blankCoreRows = rows.filter(r => r.laMaCoreNhapTay === null);
+    const { isCore, storesWithoutCoreList } = await lookupCoreList(pool, blankCoreRows);
+    const lookupRows = blankCoreRows.filter(r => isCore(r) !== null);
+    const { fillCore } = req.body;
+    if (lookupRows.length && fillCore !== 'true' && fillCore !== 'false') {
+      return res.json({
+        needsConfirm: 'core', blankCount: lookupRows.length, coreCount: lookupRows.filter(isCore).length,
+        stores: distinctMaDiems(lookupRows)
+      });
+    }
+    let autoCoreCount = 0;
+    for (const r of rows) {
+      const old = oldByKey.get(keyOf(r));
+      if (r.laMaCoreNhapTay !== null) r.laMaCore = r.laMaCoreNhapTay;
+      else if (fillCore === 'true' && isCore(r) !== null) {
+        r.laMaCore = isCore(r);
+        if (r.laMaCore) autoCoreCount++;
+      } else {
+        r.laMaCore = old ? old.laMaCore : false;
+        r.laMaCoreNhapTay = old ? old.laMaCoreNhapTay : null;
+      }
+    }
+    plan = makePlan(); // đếm lại sau khi đã chốt mã Core
+
+    await writeAsmTonMin(pool, {
+      rows, oldRows: [...plan.matched, ...plan.toDelete], nhomRows, oldNhomRows: [...nhomPlan.matched, ...nhomPlan.toDelete]
+    }, req.admin.username);
+    const coreFill = lookupRows.length ? fillCore === 'true' : null; // null = không có gì để hỏi
+    await logAction(req, { module: 'Tồn min ASM', actionType: 'NHAP_TON_MIN_ASM', targetObject: 'AsmTonMinTargets', description: `Nhập file Tồn min ASM (siêu thị ${allMaDiems.join(', ')}): Tồn min ${planText(plan)}; Nhóm ngành hàng ${planText(nhomPlan)}${coreFill ? `; điền ${autoCoreCount} mã Core theo danh sách` : ''}` });
+    if (coreFill !== null) plan.missingColumns = plan.missingColumns.filter(c => c !== 'LaMaCore'); // đã báo riêng ở coreFill
+    res.json({
+      parts: [{ label: 'Tồn min', ...planSummary(plan) }, ...(nhomRows.length ? [{ label: 'Nhóm ngành hàng', ...planSummary(nhomPlan) }] : [])],
+      rowErrors, nhomRowErrors, coreFill, autoCoreCount, storesWithoutCoreList
+    });
   } catch (err) { next(err); }
 });
 

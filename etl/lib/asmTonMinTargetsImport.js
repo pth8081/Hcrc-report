@@ -1,8 +1,8 @@
 // lib/asmTonMinTargetsImport.js — Đọc file Excel "Tồn min ASM" và ghi vào
 // etl.AsmTonMinTargets (xem chú thích đầy đủ tại CREATE TABLE trong
 // etl-db/schema.sql). Dùng cho báo cáo "ASM" (rp-server/lib/asmRunner.js).
-// Mirror ĐÚNG mẫu lib/stockAlertThresholdsImport.js (REPLACE theo từng
-// MaDiem có trong file, storeScope kiểm tra ở route) — KHÁC Ở CHỖ: (1) có
+// Mirror ĐÚNG mẫu lib/stockAlertThresholdsImport.js (chỉ đụng tới MaDiem
+// có trong file, storeScope kiểm tra ở route) — KHÁC Ở CHỖ: (1) có
 // thêm cột TenChungTPTS (tuỳ chọn, gõ tay); (2) CHẶN NGAY lúc nhập nếu
 // MaDiem là Kho (etl.DiemStkMapping.LoaiChuoi = 'KHO') — theo đúng quy tắc
 // CLAUDE.md "Mọi báo cáo (TRỪ Báo cáo tổng hợp doanh thu siêu thị) PHẢI
@@ -11,6 +11,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { missingColumns, deleteByIds } = require('./importPlan');
 const { parseStkList } = require('./diemStkMappingImport');
 
 const MAX_IMPORT_ROWS = 20000;
@@ -45,7 +46,7 @@ function parseSheet(sheet) {
   sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => {
     headers[colNumber] = String(cell.value ?? '').trim();
   });
-  for (const required of ['MaDiem', 'MaHang', 'TonMin']) {
+  for (const required of ['MaDiem', 'MaHang']) {
     if (!headers.includes(required)) throw new Error(`File thiếu cột bắt buộc "${required}"`);
   }
   const col = {};
@@ -72,8 +73,9 @@ function parseSheet(sheet) {
     if (EXCEL_ERROR.test(maDiem) || EXCEL_ERROR.test(maHang)) { rowErrors.push(`Dòng ${rowNumber}: công thức ở MaDiem/MaHang bị lỗi`); return; }
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaDiem`); return; }
     if (!maHang) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaHang`); return; }
-    const tonMin = Number(tonMinRaw);
-    if (!Number.isFinite(tonMin)) { rowErrors.push(`Dòng ${rowNumber}: TonMin "${tonMinRaw}" không phải số hợp lệ`); return; }
+    // File không có cột TonMin: giữ giá trị cũ (route báo lỗi nếu là mã mới).
+    const tonMin = col.TonMin === -1 ? null : Number(tonMinRaw);
+    if (tonMin !== null && !Number.isFinite(tonMin)) { rowErrors.push(`Dòng ${rowNumber}: TonMin "${tonMinRaw}" không phải số hợp lệ`); return; }
     // DS2026DuKien — TUỲ CHỌN (bản mới, 19/12/2026) — để trống = mã đó
     // KHÔNG tính vào các cột doanh số/Pareto 80% của Recap 2, KHÔNG báo
     // lỗi. Có điền thì PHẢI là số hợp lệ (báo lỗi rõ nếu gõ nhầm chữ).
@@ -83,17 +85,21 @@ function parseSheet(sheet) {
       if (!Number.isFinite(n)) { rowErrors.push(`Dòng ${rowNumber}: DS2026DuKien "${ds2026Raw}" không phải số hợp lệ`); return; }
       ds2026DuKien = n;
     }
-    // null = không nhập -> fillCoreFromList() tra "Danh sách hàng Core" lúc upload.
+    // null = không nhập -> hỏi người nhập có tra "Danh sách hàng Core" không (lookupCoreList()).
     const laMaCoreText = str(laMaCoreRaw);
     const laMaCoreNhapTay = laMaCoreText && !EXCEL_ERROR.test(laMaCoreText) ? parseBool(laMaCoreText) : null;
     const key = `${maDiem}\u0000${maHang}`;
     if (seen.has(key)) { rowErrors.push(`Dòng ${rowNumber}: cặp (MaDiem, MaHang) "${maDiem}"/"${maHang}" đã xuất hiện ở dòng khác trong file`); return; }
     seen.add(key);
 
-    rows.push({ maDiem, maHang, tenChungTPTS: EXCEL_ERROR.test(tenChungTPTS) ? null : tenChungTPTS || null, tonMin, ds2026DuKien, laMaCoreNhapTay, laMaCore: laMaCoreNhapTay });
+    rows.push({ maDiem, maHang, tenChungTPTS: EXCEL_ERROR.test(tenChungTPTS) ? null : tenChungTPTS || null, tonMin, ds2026DuKien, laMaCoreNhapTay });
   });
 
-  return { rows, rowErrors };
+  const missing = missingColumns(
+    { tenChungTPTS: 'TenChungTPTS', tonMin: 'TonMin', ds2026DuKien: 'DS2026DuKien', laMaCoreNhapTay: 'LaMaCore' },
+    (field) => col[field === 'laMaCoreNhapTay' ? 'LaMaCore' : field[0].toUpperCase() + field.slice(1)] !== -1
+  );
+  return { rows, rowErrors, missing };
 }
 
 // parseNhomSheet() — sheet MỚI "Nhom nganh hang" (bản mới, 19/12/2026,
@@ -150,7 +156,7 @@ async function parseAsmTonMinTargetsFile(buffer) {
   if (sheet.rowCount > MAX_IMPORT_ROWS) {
     throw new Error(`File có ${sheet.rowCount} dòng, vượt giới hạn ${MAX_IMPORT_ROWS} dòng/lượt nhập — chia nhỏ file rồi nhập nhiều lượt`);
   }
-  const { rows, rowErrors } = parseSheet(sheet);
+  const { rows, rowErrors, missing } = parseSheet(sheet);
 
   const nhomSheet = workbook.getWorksheet(SHEET_NAME_NHOM);
   let nhomRows = [];
@@ -162,7 +168,7 @@ async function parseAsmTonMinTargetsFile(buffer) {
     ({ rows: nhomRows, rowErrors: nhomRowErrors } = parseNhomSheet(nhomSheet));
   }
 
-  return { rows, rowErrors, nhomRows, nhomRowErrors };
+  return { rows, rowErrors, missing, nhomRows, nhomRowErrors };
 }
 
 function distinctMaDiems(rows) {
@@ -196,14 +202,10 @@ async function rejectKhoMaDiems(pool, maDiems) {
   return result.recordset.map(r => r.MaDiem);
 }
 
-// Dòng nào KHÔNG nhập LaMaCore thì tự điền từ "Danh sách hàng Core" (etl.CoreItemList,
-// bản 14.61, yêu cầu người dùng). Danh sách đó khai theo Mã kho nên tra qua các mã STK
-// (mới + cũ) của siêu thị; bỏ mã STK cũ nay đã là mã mới của siêu thị khác.
-// Trả { autoCoreCount, storesWithoutCoreList } để trang báo lại cho người nhập.
-async function fillCoreFromList(pool, rows) {
-  const blankRows = rows.filter(r => r.laMaCore === null);
-  if (!blankRows.length) return { autoCoreCount: 0, storesWithoutCoreList: [] };
-
+// Tra "Danh sách hàng Core" (etl.CoreItemList) cho các dòng chưa nhập LaMaCore. Danh sách đó khai
+// theo Mã kho nên tra qua các mã STK (mới + cũ) của siêu thị; bỏ mã STK cũ nay đã là mã mới của
+// siêu thị khác. Trả { isCore(row): true/false, null nếu siêu thị chưa có danh sách, storesWithoutCoreList }.
+async function lookupCoreList(pool, blankRows) {
   const mapping = (await pool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi FROM etl.DiemStkMapping WHERE IsActive = 1')).recordset;
   const currentOwner = new Map(mapping.flatMap(m => parseStkList(m.MaStkMoi).map(stk => [stk, m.MaDiem])));
   const maDiemByStk = new Map(); // Mã kho -> [Mã điểm] có trong file
@@ -224,16 +226,13 @@ async function fillCoreFromList(pool, rows) {
     }
   }
 
-  let autoCoreCount = 0;
-  for (const r of blankRows) {
-    r.laMaCore = !!coreByMaDiem.get(r.maDiem)?.has(r.maHang);
-    if (r.laMaCore) autoCoreCount++;
-  }
-  return { autoCoreCount, storesWithoutCoreList: [...maDiems].filter(maDiem => !coreByMaDiem.has(maDiem)) };
+  return {
+    isCore: r => (coreByMaDiem.has(r.maDiem) ? coreByMaDiem.get(r.maDiem).has(r.maHang) : null),
+    storesWithoutCoreList: [...maDiems].filter(maDiem => !coreByMaDiem.has(maDiem))
+  };
 }
 
-// ---- Ghi vào CSDL — REPLACE THEO TỪNG MaDiem có trong `rows` (xem chú
-// thích lib/stockAlertThresholdsImport.js, Y HỆT cơ chế).
+// ---- Ghi vào CSDL.
 const INSERT_BATCH_SIZE = 500;
 
 function sqlNStr(value) {
@@ -243,68 +242,32 @@ function sqlNStrOrNull(value) {
   return value === null || value === undefined || value === '' ? 'NULL' : sqlNStr(value);
 }
 
-async function replaceAsmTonMinTargets(pool, rows, importedBy) {
-  const rowsByMaDiem = new Map();
-  for (const r of rows) {
-    if (!rowsByMaDiem.has(r.maDiem)) rowsByMaDiem.set(r.maDiem, []);
-    rowsByMaDiem.get(r.maDiem).push(r);
-  }
-
+// Ghi cả 2 bảng trong 1 transaction. oldRows/oldNhomRows: dòng cũ (có id) được dòng trong file thay
+// thế, kèm dòng bị xoá khi "Thay toàn bộ".
+async function writeAsmTonMin(pool, { rows, oldRows, nhomRows, oldNhomRows }, importedBy) {
+  const by = importedBy ? sqlNStr(importedBy) : 'NULL';
+  const num = v => (v === null || v === undefined ? 'NULL' : Number(v));
   const tx = new sql.Transaction(pool);
   await tx.begin();
   try {
-    for (const [maDiem, chunkRows] of rowsByMaDiem) {
-      await new sql.Request(tx).input('maDiem', sql.NVarChar(50), maDiem)
-        .query('DELETE FROM etl.AsmTonMinTargets WHERE MaDiem = @maDiem');
-      for (let i = 0; i < chunkRows.length; i += INSERT_BATCH_SIZE) {
-        const chunk = chunkRows.slice(i, i + INSERT_BATCH_SIZE);
-        if (!chunk.length) continue;
-        const values = chunk.map(r => `(${sqlNStr(r.maDiem)}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.tenChungTPTS)}, ${Number(r.tonMin)}, ${r.ds2026DuKien === null || r.ds2026DuKien === undefined ? 'NULL' : Number(r.ds2026DuKien)}, ${r.laMaCore ? 1 : 0}, ${r.laMaCoreNhapTay === null ? 'NULL' : Number(r.laMaCoreNhapTay)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-        await new sql.Request(tx).query(`
-          INSERT INTO etl.AsmTonMinTargets (MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCore, LaMaCoreNhapTay, ImportedBy)
-          VALUES ${values};
-        `);
-      }
+    const newRequest = () => new sql.Request(tx);
+    await deleteByIds(newRequest, 'etl.AsmTonMinTargets', oldRows);
+    for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
+      const values = rows.slice(i, i + INSERT_BATCH_SIZE).map(r => `(${sqlNStr(r.maDiem)}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.tenChungTPTS)}, ${Number(r.tonMin)}, ${num(r.ds2026DuKien)}, ${r.laMaCore ? 1 : 0}, ${num(r.laMaCoreNhapTay)}, ${by})`).join(',\n');
+      await newRequest().query(`
+        INSERT INTO etl.AsmTonMinTargets (MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCore, LaMaCoreNhapTay, ImportedBy)
+        VALUES ${values};
+      `);
+    }
+    await deleteByIds(newRequest, 'etl.AsmNganhHangNhom', oldNhomRows);
+    for (let i = 0; i < nhomRows.length; i += INSERT_BATCH_SIZE) {
+      const values = nhomRows.slice(i, i + INSERT_BATCH_SIZE).map(r => `(${sqlNStr(r.maDiem)}, ${sqlNStr(r.maNganhHang)}, ${sqlNStr(r.nhomLon)}, ${by})`).join(',\n');
+      await newRequest().query(`
+        INSERT INTO etl.AsmNganhHangNhom (MaDiem, MaNganhHang, NhomLon, ImportedBy)
+        VALUES ${values};
+      `);
     }
     await tx.commit();
-    return rows.length;
-  } catch (err) {
-    await tx.rollback().catch(() => {});
-    throw err;
-  }
-}
-
-// replaceAsmNganhHangNhom() — REPLACE THEO TỪNG MaDiem có trong `nhomRows`
-// (ĐỘC LẬP với replaceAsmTonMinTargets() — 2 bảng khác nhau, 2 transaction
-// riêng, lỗi 1 bên không rollback bên kia vì route gọi tuần tự, không bọc
-// chung 1 transaction). KHÔNG XOÁ gì nếu nhomRows RỖNG (sheet "Nhom nganh
-// hang" không có trong file — xem parseAsmTonMinTargetsFile()).
-async function replaceAsmNganhHangNhom(pool, nhomRows, importedBy) {
-  if (!nhomRows.length) return 0;
-  const rowsByMaDiem = new Map();
-  for (const r of nhomRows) {
-    if (!rowsByMaDiem.has(r.maDiem)) rowsByMaDiem.set(r.maDiem, []);
-    rowsByMaDiem.get(r.maDiem).push(r);
-  }
-
-  const tx = new sql.Transaction(pool);
-  await tx.begin();
-  try {
-    for (const [maDiem, chunkRows] of rowsByMaDiem) {
-      await new sql.Request(tx).input('maDiem', sql.NVarChar(50), maDiem)
-        .query('DELETE FROM etl.AsmNganhHangNhom WHERE MaDiem = @maDiem');
-      for (let i = 0; i < chunkRows.length; i += INSERT_BATCH_SIZE) {
-        const chunk = chunkRows.slice(i, i + INSERT_BATCH_SIZE);
-        if (!chunk.length) continue;
-        const values = chunk.map(r => `(${sqlNStr(r.maDiem)}, ${sqlNStr(r.maNganhHang)}, ${sqlNStr(r.nhomLon)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-        await new sql.Request(tx).query(`
-          INSERT INTO etl.AsmNganhHangNhom (MaDiem, MaNganhHang, NhomLon, ImportedBy)
-          VALUES ${values};
-        `);
-      }
-    }
-    await tx.commit();
-    return nhomRows.length;
   } catch (err) {
     await tx.rollback().catch(() => {});
     throw err;
@@ -347,7 +310,7 @@ function buildAsmTonMinTargetsExport(rows, nhomRows = []) {
 }
 
 module.exports = {
-  parseAsmTonMinTargetsFile, fillCoreFromList, replaceAsmTonMinTargets, replaceAsmNganhHangNhom,
+  parseAsmTonMinTargetsFile, lookupCoreList, writeAsmTonMin,
   distinctMaDiems, distinctMaDiemsFromNhom, rejectKhoMaDiems,
   buildAsmTonMinTargetsTemplate, buildAsmTonMinTargetsExport
 };

@@ -21,6 +21,9 @@ const {
 } = require('../../lib/pushSaleImport');
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
+const {
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+} = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -299,8 +302,10 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors } = parsed;
+    const { rows, rowErrors, missing } = parsed;
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
+    const blocked = replaceBlockedByErrors(req.body, rowErrors);
+    if (blocked) return res.status(400).json(blocked);
 
     // Validate + TỰ NỘI SUY "Mã ST" (bản 12.24, theo yêu cầu người dùng) —
     // khớp như Mã Điểm trước; KHÔNG khớp thì thử khớp như MÃ KHO (STK_ID)
@@ -340,36 +345,43 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
     if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
 
-    // Quy tắc KHÔNG TRỘN: ghép trạng thái Mã ST ĐANG CÓ trong DB của đúng
-    // các Mã hàng xuất hiện trong file mới + Mã ST sắp nhập — không được
-    // vừa có "All" vừa có Mã ST cụ thể cho CÙNG 1 Mã hàng (xem chú thích
-    // đầy đủ lib/pushSaleImport.js:validateNoMixedMaDiem).
-    const maHangList = [...new Set(rows.map(r => r.maHang))];
-    const existingRows = maHangList.length
-      ? await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-          SELECT MaHang, MaDiem FROM dwh.PushSaleCampaignSkus
-          WHERE CampaignId = @campaignId AND MaHang IN (${maHangList.map(m => `N'${String(m).replace(/'/g, "''")}'`).join(',')})
-        `)
-      : { recordset: [] };
+    const existing = (await pool.request().input('campaignId', sql.Int, req.params.id).query(`
+      SELECT Id AS id, MaHang AS maHang, MaDiem AS maDiem, SkuName AS skuName, SoLuongKeHoach AS soLuongKeHoach, DoanhThuKeHoach AS doanhThuKeHoach,
+        LoiNhuanKeHoach AS loiNhuanKeHoach, TongDauTu AS tongDauTu, DauTuNcc AS dauTuNcc
+      FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId
+    `)).recordset;
+    const plan = planImport({
+      rows, existing, missing, keyOf: r => makeKey(r.maHang, r.maDiem),
+      fields: ['skuName', 'soLuongKeHoach', 'doanhThuKeHoach', 'loiNhuanKeHoach', 'tongDauTu', 'dauTuNcc'], replaceAll: wantsReplaceAll(req.body)
+    });
+
+    // Quy tắc KHÔNG TRỘN: 1 Mã hàng không được vừa có "All" vừa có Mã ST cụ thể, tính cả các dòng cũ
+    // còn lại sau khi nhập (xem lib/pushSaleImport.js:validateNoMixedMaDiem).
+    const deletedRows = new Set(plan.toDelete);
     const existingMaDiemByMaHang = new Map();
-    for (const r of existingRows.recordset) {
-      if (!existingMaDiemByMaHang.has(r.MaHang)) existingMaDiemByMaHang.set(r.MaHang, new Set());
-      existingMaDiemByMaHang.get(r.MaHang).add(r.MaDiem);
+    for (const r of plan.notInFile) {
+      if (deletedRows.has(r)) continue;
+      if (!existingMaDiemByMaHang.has(r.maHang)) existingMaDiemByMaHang.set(r.maHang, new Set());
+      existingMaDiemByMaHang.get(r.maHang).add(r.maDiem);
     }
     const mixErrors = validateNoMixedMaDiem(rows, existingMaDiemByMaHang);
     if (mixErrors.length) {
       return res.status(400).json({ error: mixErrors.join(' \n'), rowErrors });
     }
 
-    const result = await upsertPushSaleSkus(pool, Number(req.params.id), rows, req.admin.username);
+    const confirm = askReplaceConfirm(req.body, [{ label: 'Mã hàng của chiến dịch này', plan, describe: r => `${r.maHang} (${r.maDiem})` }]);
+    if (confirm) return res.json(confirm);
+
+    await upsertPushSaleSkus(pool, Number(req.params.id), rows, req.admin.username);
+    await deleteByIds(() => pool.request(), 'dwh.PushSaleCampaignSkus', plan.toDelete);
     await logAction(req, {
       module: 'Chiến dịch Push Sale', actionType: 'NHAP_SKU_PUSHSALE', targetObject: `Campaign ${req.params.id}`,
-      description: `Nhập file mã hàng Push Sale: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng${autoMapped.length ? `; tự nội suy ${autoMapped.length} dòng từ mã kho sang Mã Điểm` : ''}`
+      description: `Nhập file mã hàng Push Sale: ${planText(plan)}${autoMapped.length ? `; tự nội suy ${autoMapped.length} dòng từ mã kho sang Mã Điểm` : ''}`
     });
     // autoMapped (bản 12.24) — trả về cho admin biết RÕ hệ thống đã tự sửa
     // gì (minh bạch, không âm thầm đổi "Mã ST" admin gõ mà không ai biết) —
     // etl-admin hiện cảnh báo riêng, KHÁC `rowErrors` (đây KHÔNG phải lỗi).
-    res.json({ ...result, rowErrors, autoMapped });
+    res.json({ ...planSummary(plan), rowErrors, autoMapped });
   } catch (err) { next(err); }
 });
 

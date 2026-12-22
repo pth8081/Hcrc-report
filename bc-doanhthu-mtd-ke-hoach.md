@@ -358,7 +358,7 @@ lẻ"** (`/sales-targets-doanhthu-mtd` — bản 12.67, gộp GIAO DIỆN với 
 2 bảng đích vẫn tách biệt hoàn toàn, chỉ gộp màn hình — xem
 `etl-admin/src/pages/MtdKeHoachChiTieuPage.jsx`; URL cũ `/b2b-trongle-skus`
 vẫn hoạt động, tự chuyển hướng sang trang gộp) — admin tự upload/bổ sung
-(CỘNG DỒN theo Mã hàng, KHÔNG thay hẳn như "Danh sách hàng Core"). Mỗi mã hàng khai phạm vi áp dụng theo mã Điểm:
+(cập nhật/thêm theo Mã hàng, chỉ xoá mã không có trong file khi chọn "Thay toàn bộ"). Cách nhập lại file (cập nhật, giữ cột thiếu, "Thay toàn bộ"): xem mục 16.1 của `hướng_dẫn_báo_cáo.md`. Mỗi mã hàng khai phạm vi áp dụng theo mã Điểm:
 `MaDiemApDung` = "All" (mọi siêu thị, mặc định) hoặc danh sách mã Điểm cụ
 thể; `MaDiemLoaiTru` (CHỈ có ý nghĩa khi `MaDiemApDung`="All") = danh sách
 mã Điểm bị loại khỏi phạm vi "All" — xem

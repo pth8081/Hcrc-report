@@ -100,7 +100,8 @@ GO
 -- CỐ Ý GRANT theo TỪNG BẢNG, KHÔNG theo SCHEMA::dwh như 2 tài khoản trên —
 -- tài khoản này KHÔNG ĐƯỢC GHI dwh.ReportFacts (chỉ SalesTargets), đúng
 -- tinh thần "chỉ nhập chỉ tiêu, không hơn".
-GRANT SELECT, INSERT, UPDATE ON dwh.SalesTargets TO dwh_target_importer;
+-- DELETE (bản 14.62): nút "Xoá" từng dòng và tuỳ chọn "Thay toàn bộ" khi nhập file.
+GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.SalesTargets TO dwh_target_importer;
 -- Bổ sung SAU (bản chỉ tiêu THEO NGÀY LDTD/HCRC) — CHỈ ĐỌC dwh.ReportFacts,
 -- để route nhập chỉ tiêu đối chiếu EntityCode trong file với EntityCode
 -- THẬT đang có dữ liệu đồng bộ, cảnh báo mã gõ sai/nhầm chính tả trước khi

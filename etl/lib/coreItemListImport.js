@@ -5,13 +5,9 @@
 //
 // Định dạng file (.xlsx): ĐÚNG 2 sheet cố định, tên "Core Mart" và
 // "Core Minimart" (khớp thói quen file nguồn "Core Mart-G"/"Core mini-G")
-// — sheet nào có trong file thì THAY HẲN (replace) toàn bộ danh sách của
-// ĐÚNG loại điểm đó, sheet nào KHÔNG có trong file thì GIỮ NGUYÊN danh sách
-// hiện tại của loại điểm kia (upload 1 sheet vẫn dùng được, không bắt buộc
-// đủ cả 2 mỗi lần). Đây là ĐIỂM KHÁC quan trọng so với
-// lib/diemStkMappingImport.js (upsert cộng dồn theo khoá) — danh sách Core
-// là danh sách CỐ ĐỊNH do admin định nghĩa, xoá 1 mã khỏi file rồi nhập lại
-// nghĩa là mã đó KHÔNG CÒN thuộc diện Core nữa, không phải "quên khai".
+// — sheet nào KHÔNG có trong file (hoặc không có dòng nào) thì GIỮ NGUYÊN danh sách của loại
+// điểm đó. Mặc định cập nhật/thêm theo khoá (MaKho, MaHang); chọn "Thay toàn bộ" mới xoá mã
+// không có trong file (bản 14.62, xem importPlan.js — trước đó luôn thay hẳn).
 //
 // SỬA bản 9.46 (theo yêu cầu người dùng, kèm file mẫu THẬT đang dùng — "Core
 // thg 08.2024 Loại bỏ SKU ko hiệu quả") — TRƯỚC ĐÂY 1 mã hàng là Core (hay
@@ -37,6 +33,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { missingColumns, deleteByIds, makeKey } = require('./importPlan');
 
 // MAX_IMPORT_ROWS (bản 9.46, NÂNG từ 20000 lên 50000) — Core giờ khai theo
 // TỪNG kho (xem chú thích bản 9.46 ở trên) nên cùng 1 mã hàng lặp lại ở
@@ -139,18 +136,22 @@ function parseSheet(sheet, loaiDiem) {
     });
   });
 
-  return { rows, rowErrors };
+  const missing = missingColumns({
+    maDiem: 'MaDiem', mh: 'MH', tenHang: 'TenHang', dvt: 'Dvt', maNganh: 'MaNganh', tenNganh: 'TenNganh', maNCC: 'MaNCC', tenNCC: 'TenNCC', luongGiaoHang: 'LuongGiaoHang'
+  }, (field) => col[field] !== -1);
+  return { rows, rowErrors, missing };
 }
 
-// { rowsByLoaiDiem: { MART: [...], MINIMART: [...] } (CHỈ chứa key nào có
+// { sheets: { MART: { rows, missing }, MINIMART: { ... } } (CHỈ chứa key nào có
 // sheet tương ứng trong file), rowErrors: string[] }
 async function parseCoreItemListFile(buffer) {
   guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
 
-  const rowsByLoaiDiem = {};
+  const sheets = {};
   const rowErrors = [];
+  const seenKeys = new Map(); // CSDL khoá theo (MaKho, MaHang), chung cho cả 2 sheet
   let matchedAnySheet = false;
 
   for (const sheet of workbook.worksheets) {
@@ -160,22 +161,25 @@ async function parseCoreItemListFile(buffer) {
     if (sheet.rowCount > MAX_IMPORT_ROWS) {
       throw new Error(`Sheet "${sheet.name}" có ${sheet.rowCount} dòng, vượt giới hạn ${MAX_IMPORT_ROWS} dòng/lượt nhập — chia nhỏ file rồi nhập nhiều lượt`);
     }
-    const { rows, rowErrors: sheetErrors } = parseSheet(sheet, loaiDiem);
-    rowsByLoaiDiem[loaiDiem] = rows;
+    const { rows, rowErrors: sheetErrors, missing } = parseSheet(sheet, loaiDiem);
     rowErrors.push(...sheetErrors);
+    const uniqueRows = rows.filter(r => {
+      const key = makeKey(r.maKho, r.maHang);
+      if (seenKeys.has(key)) rowErrors.push(`Sheet "${sheet.name}": cặp (MaKho "${r.maKho}", MaHang "${r.maHang}") đã có ở sheet "${seenKeys.get(key)}"`);
+      return !seenKeys.has(key);
+    });
+    for (const r of uniqueRows) seenKeys.set(makeKey(r.maKho, r.maHang), sheet.name);
+    sheets[loaiDiem] = { rows: uniqueRows, missing };
   }
 
   if (!matchedAnySheet) {
     throw new Error('File không có sheet nào tên đúng "Core Mart" hoặc "Core Minimart"');
   }
 
-  return { rowsByLoaiDiem, rowErrors };
+  return { sheets, rowErrors };
 }
 
-// ---- Ghi vào CSDL — REPLACE (xoá hết dòng cùng LoaiDiem rồi ghi lại toàn
-// bộ), khác lib/diemStkMappingImport.js (upsert theo khoá) — xem chú thích
-// đầu file. Chỉ ĐÚNG LoaiDiem có mặt trong rowsByLoaiDiem mới bị xoá/ghi lại;
-// LoaiDiem còn lại (không có sheet trong lượt nhập này) giữ nguyên.
+// ---- Ghi vào CSDL.
 const CORE_ITEM_INSERT_BATCH_SIZE = 500;
 
 function sqlNStr(value) {
@@ -185,32 +189,20 @@ function sqlNStrOrNull(value) {
   return value === null || value === undefined || value === '' ? 'NULL' : sqlNStr(value);
 }
 
-async function replaceCoreItemList(pool, rowsByLoaiDiem, importedBy) {
-  const loaiDiems = Object.keys(rowsByLoaiDiem);
-  const counts = {};
-
+// oldRows: dòng cũ (có id) được dòng trong file thay thế, kèm dòng bị xoá khi "Thay toàn bộ".
+async function writeCoreItemList(pool, rows, oldRows, importedBy) {
   const tx = new sql.Transaction(pool);
   await tx.begin();
   try {
-    for (const loaiDiem of loaiDiems) {
-      const rows = rowsByLoaiDiem[loaiDiem];
-      const req = new sql.Request(tx);
-      req.input('loaiDiem', sql.VarChar(20), loaiDiem);
-      await req.query('DELETE FROM etl.CoreItemList WHERE LoaiDiem = @loaiDiem');
-
-      for (let i = 0; i < rows.length; i += CORE_ITEM_INSERT_BATCH_SIZE) {
-        const chunk = rows.slice(i, i + CORE_ITEM_INSERT_BATCH_SIZE);
-        if (!chunk.length) continue;
-        const values = chunk.map(r => `(${sqlNStr(r.loaiDiem)}, ${sqlNStr(r.maKho)}, ${sqlNStrOrNull(r.maDiem)}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.mh)}, ${sqlNStrOrNull(r.tenHang)}, ${sqlNStrOrNull(r.dvt)}, ${sqlNStrOrNull(r.maNganh)}, ${sqlNStrOrNull(r.tenNganh)}, ${sqlNStrOrNull(r.maNCC)}, ${sqlNStrOrNull(r.tenNCC)}, ${sqlNStrOrNull(r.luongGiaoHang)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-        await new sql.Request(tx).query(`
-          INSERT INTO etl.CoreItemList (LoaiDiem, MaKho, MaDiem, MaHang, MH, TenHang, Dvt, MaNganh, TenNganh, MaNCC, TenNCC, LuongGiaoHang, ImportedBy)
-          VALUES ${values};
-        `);
-      }
-      counts[loaiDiem] = rows.length;
+    await deleteByIds(() => new sql.Request(tx), 'etl.CoreItemList', oldRows);
+    for (let i = 0; i < rows.length; i += CORE_ITEM_INSERT_BATCH_SIZE) {
+      const values = rows.slice(i, i + CORE_ITEM_INSERT_BATCH_SIZE).map(r => `(${sqlNStr(r.loaiDiem)}, ${sqlNStr(r.maKho)}, ${sqlNStrOrNull(r.maDiem)}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.mh)}, ${sqlNStrOrNull(r.tenHang)}, ${sqlNStrOrNull(r.dvt)}, ${sqlNStrOrNull(r.maNganh)}, ${sqlNStrOrNull(r.tenNganh)}, ${sqlNStrOrNull(r.maNCC)}, ${sqlNStrOrNull(r.tenNCC)}, ${sqlNStrOrNull(r.luongGiaoHang)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+      await new sql.Request(tx).query(`
+        INSERT INTO etl.CoreItemList (LoaiDiem, MaKho, MaDiem, MaHang, MH, TenHang, Dvt, MaNganh, TenNganh, MaNCC, TenNCC, LuongGiaoHang, ImportedBy)
+        VALUES ${values};
+      `);
     }
     await tx.commit();
-    return counts;
   } catch (err) {
     await tx.rollback().catch(() => {});
     throw err;
@@ -258,7 +250,7 @@ function buildCoreItemListExport(rowsByLoaiDiem) {
 }
 
 module.exports = {
-  parseCoreItemListFile, replaceCoreItemList,
+  parseCoreItemListFile, writeCoreItemList,
   buildCoreItemListTemplate, buildCoreItemListExport,
   SHEET_TO_LOAI_DIEM, LOAI_DIEM_TO_SHEET
 };

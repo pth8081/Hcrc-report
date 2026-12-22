@@ -150,7 +150,7 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
   giữa Mart và MiniMart.
 
   **Quy tắc loại trừ/cảnh báo khi nhập file** (xem
-  `etl/lib/promoCampaignImport.js:parseSkuRows()`) — khoá phát hiện trùng
+  `etl/lib/promoCampaignImport.js:buildSkuRows()`) — khoá phát hiện trùng
   lặp đổi từ CHỈ "Mã 10 số" sang CẶP ("Mã 10 số", "Áp dụng"):
   - **CÙNG Mã 10 số + CÙNG "Áp dụng"** (vd 2 dòng đều "Áp dụng"=Mart) =
     trùng lặp THẬT (vd dán nhầm 2 lần) → **LOẠI TRỪ** dòng sau, báo lỗi
@@ -174,7 +174,7 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
     xem mục "Mã sản phẩm/Doanh thu kế hoạch TỰ TÍNH" phía trên) sử dụng
     ĐÚNG "Giá bán lẻ"/"Giá khuyến mại MART"/"Giá khuyến mại Mini"/"Thuế"
     đã gõ ở CHÍNH dòng đó (TRƯỚC bước gộp/cảnh báo mismatch này, tính
-    NGAY lúc đọc từng dòng trong `parseSkuRows()`) — nên nếu 2 dòng ghi
+    cho từng dòng trong `buildSkuRows()`) — nên nếu 2 dòng ghi
     "Giá bán lẻ"/"Thuế" khác nhau, Doanh thu kế hoạch Mart/Mini VẪN tính
     ĐÚNG theo giá/Thuế RIÊNG của từng dòng đó, KHÔNG bị ảnh hưởng bởi quy
     tắc "chỉ giữ giá trị dòng Mart" ở trên — quy tắc đó CHỈ ảnh hưởng tới
@@ -396,6 +396,18 @@ báo cáo MKT gửi — file đó là ĐẦU RA):
   - File CŨ (bản trước 21/12/2026) còn 2 cột này trong sheet "Ma hang"
     vẫn nhập được bình thường — 2 cột bị BỎ QUA hoàn toàn (không đọc,
     không báo lỗi thiếu cột), không gây lỗi gì khi nhập.
+
+  **Nhập lại file (bản 14.62)**: mã đã có thì cập nhật, mã mới thì thêm, mã
+  không có trong file giữ nguyên; file thiếu cột nào thì giữ giá trị cũ của
+  cột đó, "Doanh thu kế hoạch" vẫn tính lại theo giá/thuế/số lượng mới nhất.
+  Mã đang khai riêng Mart và MiniMart:
+  - File chỉ có 1 trong 2 dòng → dòng còn lại giữ nguyên, có cảnh báo.
+  - File không có cột "Áp dụng" (hoặc ghi "All" mà không có cột Số lượng) →
+    giữ 2 chỉ tiêu số lượng riêng, chỉ sửa các cột có trong file.
+  - File không có cột "Áp dụng" nhưng có cột Số lượng → không biết số lượng
+    của phạm vi nào nên dòng đó bị bỏ qua, có báo lỗi.
+  Chọn "Thay toàn bộ" thì chiến dịch chỉ còn đúng các dòng trong file (có hỏi
+  lại trước khi xoá). Quy tắc chung: mục 16.1 của `hướng_dẫn_báo_cáo.md`.
 
   **"Tên sản phẩm" KHÔNG BẮT BUỘC + "Mã NCC"/"Tên NCC" TỰ ĐỘNG (bản mới,
   21/12/2026, theo yêu cầu người dùng — "Weekly Post chỉ cần điền mã

@@ -296,7 +296,9 @@ function parseGenericShape(sheet, detected) {
     });
   });
 
-  return { rows, rowErrors };
+  // Khoá mà file này có cột tương ứng (dùng ở keepMissingTargets()).
+  const fileKeys = new Set([...targetCols.map(c => c.name), 'MaSieuThi', 'MaNganhHang']);
+  return { rows, rowErrors, hasColumn: (key) => fileKeys.has(key) };
 }
 
 // ---- (2) Định dạng "ldtd-daily" — mẫu file thật đội Lãnh đạo Tập đoàn ---
@@ -360,7 +362,7 @@ function parseLdtdDailyShape(sheet, detected) {
     rows.push({ entityCode, periodMonth: new Date(`${dateISO}T00:00:00Z`), targets });
   });
 
-  return { rows, rowErrors };
+  return { rows, rowErrors, hasColumn: (key) => key !== 'NhomDiem' || nhomDiemCol !== -1 };
 }
 
 // ---- (3) Định dạng "hcrc-daily" — mẫu file thật đội HCRC gửi ------------
@@ -442,10 +444,11 @@ function parseHcrcDailyShape(sheet, detected) {
   });
 
   const rows = order.map(key => groups.get(key)).filter(g => Object.keys(g.targets).length > 0);
-  return { rows, rowErrors };
+  // Mẫu "dài": file không có dòng của loại chỉ tiêu nào thì giữ giá trị cũ của loại đó.
+  return { rows, rowErrors, hasColumn: (key) => key === 'LoaiDoiTuongChua' && loaiDoiTuongCol !== -1 };
 }
 
-// { rows: [{entityCode, periodMonth: Date, targets: {...}}], rowErrors: string[] }
+// { rows: [{entityCode, periodMonth: Date, targets: {...}}], rowErrors: string[], hasColumn(key) }
 async function parseSalesTargetsFile(buffer) {
   guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
   const workbook = new ExcelJS.Workbook();
@@ -480,6 +483,21 @@ async function parseSalesTargetsFile(buffer) {
   if (detected.shape === 'generic') return parseGenericShape(sheet, detected);
   if (detected.shape === 'ldtd-daily') return parseLdtdDailyShape(sheet, detected);
   return parseHcrcDailyShape(sheet, detected);
+}
+
+// File thiếu cột nào (hoặc mẫu HCRC không có dòng của loại chỉ tiêu nào) thì giữ giá trị cũ của
+// chỉ tiêu đó. TrangThai để trống cũng giữ giá trị cũ, như MERGE bên dưới. Sửa `rows` tại chỗ, trả
+// tên các chỉ tiêu đã giữ lại để báo cho người nhập.
+function keepMissingTargets(rows, oldTargetsOf, hasColumn) {
+  const kept = new Set();
+  for (const row of rows) {
+    for (const [key, value] of Object.entries(oldTargetsOf(row) || {})) {
+      if (key in row.targets || hasColumn(key)) continue;
+      row.targets[key] = value;
+      if (key !== 'TrangThai') kept.add(key);
+    }
+  }
+  return [...kept];
 }
 
 // Staging + MERGE — cùng mẫu với lib/upsert.js (bản 6.68/6.69), khoá theo
@@ -798,7 +816,7 @@ function buildGenericExport(rows, targetColumns, opts = {}) {
 }
 
 module.exports = {
-  parseSalesTargetsFile, upsertSalesTargets, findUnknownEntityCodes,
+  parseSalesTargetsFile, keepMissingTargets, upsertSalesTargets, findUnknownEntityCodes,
   buildLdtdDailyTemplate, buildHcrcDailyTemplate, buildLdtdDailyExport, buildHcrcDailyExport,
   buildGenericTemplate, buildGenericExport,
   PERIOD_RE, PERIOD_DATE_RE, TRANG_THAI_VALUES, HCRC_TARGET_TYPE_MAP

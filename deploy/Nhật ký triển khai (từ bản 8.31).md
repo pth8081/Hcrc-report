@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.62 — Nhập file chỉ tiêu: tuỳ chọn "Thay toàn bộ", giữ giá trị cũ của cột thiếu
+
+**KHÔNG đổi bảng/cột**, nhưng CẦN cấp thêm 1 quyền trên CSDL `HCRC_DWH`.
+
+Các bước triển khai (đúng thứ tự):
+1. Trên CSDL `HCRC_DWH`, chạy (tài khoản quản trị, chạy lại nhiều lần không sao):
+   ```sql
+   GRANT DELETE ON dwh.SalesTargets TO dwh_target_importer;
+   ```
+2. `git pull`.
+3. Build lại `etl-admin`: `cd etl-admin && npm run build`.
+4. `pm2 restart hcrc-etl`.
+
+**Cách kiểm tra**: mở 1 trang nhập file bất kỳ, thấy ô "Thay toàn bộ danh sách cũ bằng file này"
+(không chọn sẵn). Nhập lại đúng file "Xuất Excel" của trang đó → báo "0 dòng cập nhật, 0 dòng
+thêm mới, N dòng không đổi".
+
+**Báo cho người nhập liệu**: Tồn min ASM, Cảnh báo hàng tồn, Danh sách hàng Core trước đây nhập là
+thay hẳn; từ bản này mã không có trong file vẫn còn, muốn bỏ thì phải chọn "Thay toàn bộ".
+
+---
+
 ## 14.61 — Tồn min ASM: tự điền mã Core từ "Danh sách hàng Core"
 
 **CÓ đổi schema** — thêm cột `etl.AsmTonMinTargets.LaMaCoreNhapTay`.

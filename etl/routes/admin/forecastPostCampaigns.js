@@ -22,6 +22,9 @@ const {
 } = require('../../lib/forecastPostImport');
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
+const {
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, makeKey
+} = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -371,9 +374,12 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     if (!targets.rows.length && !pricing.rows.length) {
       return res.status(400).json({
         error: `Không có dòng hợp lệ nào trong cả 2 sheet "${TARGET_SHEET_NAME}"/"${PRICING_SHEET_NAME}"`,
-        targetRowErrors: targets.rowErrors, pricingRowErrors: pricing.rowErrors
+        rowErrors: [...targets.rowErrors, ...pricing.rowErrors]
       });
     }
+
+    const blocked = replaceBlockedByErrors(req.body, [...targets.rowErrors, ...pricing.rowErrors]);
+    if (blocked) return res.status(400).json(blocked);
 
     const diemLookup = await loadDiemStkLookup();
 
@@ -616,7 +622,7 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     if (chainTypeErrorsTargets.length) allErrors.push(...chainTypeErrorsTargets);
     if (chainTypeErrorsPricing.length) allErrors.push(...chainTypeErrorsPricing);
     if (allErrors.length) {
-      return res.status(400).json({ error: allErrors.join(' \n'), targetRowErrors: targets.rowErrors, pricingRowErrors: pricing.rowErrors });
+      return res.status(400).json({ error: allErrors.join(' \n'), rowErrors: [...targets.rowErrors, ...pricing.rowErrors] });
     }
 
     const pool = await getPool(POOL);
@@ -624,22 +630,58 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
     if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
 
+    const loadExisting = async (table, columns) => (await pool.request().input('campaignId', sql.Int, req.params.id)
+      .query(`SELECT Id, ${columns} FROM ${table} WHERE CampaignId = @campaignId`)).recordset
+      .map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k[0].toLowerCase() + k.slice(1), v])));
+    const scopeOf = r => [r.maDiemApDung || r.maDiem, r.maDiemLoaiTru, r.apDungMart, r.maDiemLoaiTruMart, r.apDungMinimart, r.maDiemLoaiTruMinimart];
+    const keyOf = r => makeKey(r.maHang, ...scopeOf(r)); // đúng khoá của MERGE trong lib/forecastPostImport.js
+    const scopeText = r => [
+      r.maDiemApDung || r.maDiem, r.maDiemLoaiTru && `trừ ${r.maDiemLoaiTru}`,
+      r.apDungMart && `Mart${r.maDiemLoaiTruMart ? ` trừ ${r.maDiemLoaiTruMart}` : ''}`,
+      r.apDungMinimart && `Minimart${r.maDiemLoaiTruMinimart ? ` trừ ${r.maDiemLoaiTruMinimart}` : ''}`
+    ].filter(Boolean).join(', ');
+    const describe = r => `${r.maHang} (${scopeText(r)})`;
+    const scopeColumns = 'MaHang, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem';
+    const replaceAll = wantsReplaceAll(req.body);
+    const targetPlan = planImport({
+      rows: targets.rows, missing: targets.missing, keyOf, replaceAll,
+      existing: await loadExisting('dwh.ForecastPostTargets', `${scopeColumns}, MaDiemApDung, SkuName, Hot, DonViSanPham`),
+      fields: ['skuName', 'giaBan', 'giaKM', 'schemeKM', 'maHangTangKem', 'hot', 'donViSanPham']
+    });
+    const pricingPlan = planImport({
+      rows: pricing.rows, missing: pricing.missing, keyOf, replaceAll,
+      existing: await loadExisting('dwh.ForecastPostPricing', `${scopeColumns}, MaDiem`),
+      fields: ['giaBan', 'giaKM', 'schemeKM', 'maHangTangKem']
+    });
+    const confirm = askReplaceConfirm(req.body, [
+      { label: `Sheet "${TARGET_SHEET_NAME}"`, plan: targetPlan, describe },
+      { label: `Sheet "${PRICING_SHEET_NAME}"`, plan: pricingPlan, describe }
+    ]);
+    if (confirm) return res.json(confirm);
+
     // upsertForecastPostBoth — 1 TRANSACTION DUY NHẤT bọc CẢ 2 bảng (SỬA
     // LỖI THẬT phát hiện qua review độc lập: 2 upsert() RIÊNG qua
     // Promise.all trước đây là 2 transaction ĐỘC LẬP — Targets có thể
     // COMMIT xong trước khi biết Pricing lỗi hay không, trái với đúng ý đồ
     // "không ghi gì nếu còn lỗi" — xem chú thích đầy đủ ở
     // lib/forecastPostImport.js:writeTargetBatches()).
-    const { targets: targetResult, pricing: pricingResult } =
-      await upsertForecastPostBoth(pool, Number(req.params.id), targets.rows, pricing.rows, req.admin.username);
+    await upsertForecastPostBoth(pool, Number(req.params.id), targets.rows, pricing.rows, req.admin.username, {
+      oldTargets: targetPlan.toDelete, oldPricing: pricingPlan.toDelete
+    });
+    // Không chọn "Thay toàn bộ" mà mã hàng có phạm vi mới: dòng phạm vi cũ vẫn còn, phải báo để khỏi tính 2 lần.
+    const oldScopeRows = (plan) => {
+      if (plan.replaceAll) return [];
+      const newScopeCodes = new Set(plan.insertedRows.map(r => makeKey(r.maHang)));
+      return plan.notInFile.filter(r => newScopeCodes.has(makeKey(r.maHang))).map(describe);
+    };
     await logAction(req, {
       module: 'Chiến dịch Forecast Post', actionType: 'NHAP_FILE_FORECAST_POST', targetObject: `Campaign ${req.params.id}`,
-      description: `Nhập file Forecast Post gộp: sheet "Ma hang" thêm mới ${targetResult.inserted}/cập nhật ${targetResult.updated} dòng, sheet "Chi tiet sieu thi" thêm mới ${pricingResult.inserted}/cập nhật ${pricingResult.updated} dòng`
+      description: `Nhập file Forecast Post gộp: sheet "Ma hang" ${planText(targetPlan)}; sheet "Chi tiet sieu thi" ${planText(pricingPlan)}`
         + (autoMappedTargets.length || autoMappedPricing.length ? `; tự nội suy ${autoMappedTargets.length + autoMappedPricing.length} mã kho sang Mã Điểm` : '')
     });
     res.json({
-      targets: { ...targetResult, rowErrors: targets.rowErrors, autoMapped: autoMappedTargets },
-      pricing: { ...pricingResult, rowErrors: pricing.rowErrors, autoMapped: autoMappedPricing }
+      targets: { ...planSummary(targetPlan), rowErrors: targets.rowErrors, autoMapped: autoMappedTargets, oldScopeRows: oldScopeRows(targetPlan) },
+      pricing: { ...planSummary(pricingPlan), rowErrors: pricing.rowErrors, autoMapped: autoMappedPricing, oldScopeRows: oldScopeRows(pricingPlan) }
     });
   } catch (err) { next(err); }
 });

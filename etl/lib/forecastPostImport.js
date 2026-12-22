@@ -26,6 +26,7 @@ const PRICING_SHEET_NAME = 'Chi tiet sieu thi';
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { deleteByIds } = require('./importPlan');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -61,6 +62,12 @@ function readHeaders(sheet, fields) {
   const col = {};
   for (const f of fields) col[f.key] = headers.indexOf(f.label);
   return { headers, col };
+}
+
+const SCOPE_KEYS = new Set(['MaDiemApDung', 'MaDiem', 'MaDiemLoaiTru', 'ApDungMart', 'MaDiemLoaiTruMart', 'ApDungMinimart', 'MaDiemLoaiTruMinimart']);
+function missingFields(fields, col) {
+  return fields.filter(f => f.key !== 'MaHang' && !SCOPE_KEYS.has(f.key) && col[f.key] === -1)
+    .map(f => ({ field: f.key[0].toLowerCase() + f.key.slice(1), label: f.label }));
 }
 
 function checkRowLimit(sheet, sheetName) {
@@ -133,7 +140,7 @@ const TARGET_GUIDE_LINES = [
   '"HOT" — gõ BẤT KỲ nội dung gì (vd "x", "HOT", "Hot cao điểm") để đánh dấu mặt hàng HOT của chiến dịch — hệ thống LƯU NGUYÊN VĂN và hiện LẠI ĐÚNG như vậy trên báo cáo/khi xuất file (KHÔNG tự đổi thành "x"), để trống = không HOT.',
   '"Đơn vị sản phẩm" (tuỳ chọn) — vd "Lon"/"Thùng"/"Gói" — để phân biệt "1 đơn vị" là gì khi đối chiếu số lượng bán.',
   'Thứ tự liệt kê trong danh sách Mã Điểm ("Mã điểm áp dụng"/"loại trừ"/"loại trừ Mart"/"loại trừ Minimart") KHÔNG quan trọng — hệ thống tự sắp xếp lại khi lưu, "004, 001" và "001, 004" được coi là CÙNG 1 phạm vi.',
-  'MỖI LẦN nhập lại ĐÚNG 1 Mã hàng + ĐÚNG 1 phạm vi áp dụng (Mã điểm áp dụng/loại trừ + Áp dụng Mart/Minimart) y hệt dòng đã có, TOÀN BỘ cột của dòng đó (kể cả "HOT") bị GHI ĐÈ bằng đúng giá trị trong file — để trống 1 ô = xoá sạch giá trị cũ của ô đó, KHÔNG phải "giữ nguyên". Nhập lại CÙNG mã hàng nhưng ĐỔI phạm vi (vd đổi từ "All" sang chỉ "Áp dụng Mart") sẽ tạo THÊM 1 dòng mới, KHÔNG xoá dòng phạm vi cũ — tự xoá dòng cũ (nút "Xoá" ở danh sách Targets) nếu không còn dùng. Tải lại file XUẤT HIỆN TẠI (nút "Xuất Excel" trên trang) trước khi sửa, đừng dùng lại file mẫu CŨ đã thiếu cột, tránh vô tình xoá mất dữ liệu đã nhập trước đó.'
+  'MỖI LẦN nhập lại ĐÚNG 1 Mã hàng + ĐÚNG 1 phạm vi áp dụng (Mã điểm áp dụng/loại trừ + Áp dụng Mart/Minimart) y hệt dòng đã có, các cột có trong file (kể cả "HOT") được cập nhật đúng theo file — để trống 1 ô = xoá giá trị cũ của ô đó; còn file KHÔNG có hẳn cột nào (trừ các cột phạm vi, luôn bắt buộc) thì giữ giá trị cũ của cột đó. Nhập lại CÙNG mã hàng nhưng ĐỔI phạm vi (vd đổi từ "All" sang chỉ "Áp dụng Mart") sẽ tạo THÊM 1 dòng mới, KHÔNG xoá dòng phạm vi cũ — hệ thống báo lại các dòng này sau khi nhập; tự xoá dòng cũ nếu không còn dùng, hoặc chọn "Thay toàn bộ" khi nhập để chiến dịch chỉ còn đúng các dòng trong file.'
 ];
 
 // normalizeScopeListForDedup — CHỈ dùng để SO SÁNH trùng lặp (không đổi
@@ -213,7 +220,8 @@ function parseTargetSheet(sheet) {
   // NULL đè lên dữ liệu ĐÃ nhập trước đó qua nhánh UPDATE mà không ai
   // biết (admin thấy "Nhập dữ liệu" báo thành công bình thường). Mirror
   // ĐÚNG pattern đã có ở parsePricingSheet() cho "Mã ST" bên dưới.
-  const missingHeaders = TARGET_FIELDS.filter(f => f.key !== 'MaHang' && col[f.key] === -1).map(f => f.label);
+  // Cột phạm vi là khoá của dòng nên bắt buộc có; cột khác thiếu thì giữ giá trị cũ (importPlan.js).
+  const missingHeaders = TARGET_FIELDS.filter(f => SCOPE_KEYS.has(f.key) && col[f.key] === -1).map(f => f.label);
   if (missingHeaders.length) {
     throw new Error(`Sheet "${TARGET_SHEET_NAME}" thiếu cột "${missingHeaders.join('", "')}" — có thể đang dùng file mẫu CŨ, tải lại đúng file HIỆN TẠI (nút "Xuất Excel" trên trang, hoặc "Tải file mẫu" nếu nhập mới) rồi điền tiếp, KHÔNG xoá cột nào có sẵn trong file`);
   }
@@ -227,7 +235,7 @@ function parseTargetSheet(sheet) {
   // ÁP DỤNG PHẠM VI KHÁC NHAU (vd 1 dòng chỉ Mart, 1 dòng chỉ Minimart,
   // hoặc 2 danh sách Mã điểm khác nhau) bị báo "trùng lặp" và LOẠI BỎ
   // dòng thứ 2, dù đây là nghiệp vụ HỢP LỆ — KHÁC Weekly Post
-  // (etl/lib/promoCampaignImport.js:parseSkuRows(), phải GỘP 2 dòng
+  // (etl/lib/promoCampaignImport.js:buildSkuRows(), phải GỘP 2 dòng
   // Mart/MiniMart vào 1 dòng CSDL vì schema chỉ có 1 bộ giá trị/dòng),
   // dwh.ForecastPostTargets đã BỎ HẲN UNIQUE constraint cũ (bản 14.45,
   // xem dwh/schema.sql) để CHO PHÉP nhiều dòng/mã hàng nếu khác phạm vi
@@ -311,7 +319,7 @@ function parseTargetSheet(sheet) {
     });
   });
 
-  return { rows, rowErrors };
+  return { rows, rowErrors, missing: missingFields(TARGET_FIELDS, col) };
 }
 
 function buildTargetInsertBatches(campaignId, rows, importedBy) {
@@ -472,7 +480,8 @@ function parsePricingSheet(sheet) {
   // ràng — ĐÚNG lớp lỗi vừa sửa ở parseTargetSheet() (xem chú thích đầy đủ
   // ở đó) — KHÔNG được âm thầm coi "thiếu cột" là "mọi dòng để trống đúng
   // ô đó" rồi ghi NULL đè lên dữ liệu đã nhập trước đó qua MERGE UPDATE.
-  const missingHeaders = PRICING_FIELDS.filter(f => f.key !== 'MaHang' && f.key !== 'MaDiem' && col[f.key] === -1).map(f => f.label);
+  // Cột phạm vi là khoá của dòng nên bắt buộc có; cột khác thiếu thì giữ giá trị cũ (importPlan.js).
+  const missingHeaders = PRICING_FIELDS.filter(f => SCOPE_KEYS.has(f.key) && col[f.key] === -1).map(f => f.label);
   if (missingHeaders.length) {
     throw new Error(`Sheet "${PRICING_SHEET_NAME}" thiếu cột "${missingHeaders.join('", "')}" — có thể đang dùng file mẫu CŨ, tải lại đúng file HIỆN TẠI (nút "Xuất Excel" trên trang, hoặc "Tải file mẫu" nếu nhập mới) rồi điền tiếp, KHÔNG xoá cột nào có sẵn trong file`);
   }
@@ -551,7 +560,7 @@ function parsePricingSheet(sheet) {
     });
   });
 
-  return { rows, rowErrors };
+  return { rows, rowErrors, missing: missingFields(PRICING_FIELDS, col) };
 }
 
 function buildPricingInsertBatches(campaignId, rows, importedBy) {
@@ -623,7 +632,8 @@ async function writePricingBatches(tx, campaignId, rows, importedBy) {
 // writeTargetBatches()) — dùng cho route nhập file GỘP
 // (POST /:id/import): hoặc CẢ Targets lẫn Pricing cùng ghi thành công, hoặc
 // KHÔNG ghi gì cả (rollback cả 2) nếu BẤT KỲ bước nào lỗi.
-async function upsertForecastPostBoth(pool, campaignId, targetRows, pricingRows, importedBy) {
+// oldTargets/oldPricing: dòng cũ phải xoá khi chọn "Thay toàn bộ".
+async function upsertForecastPostBoth(pool, campaignId, targetRows, pricingRows, importedBy, { oldTargets = [], oldPricing = [] } = {}) {
   if (!targetRows.length && !pricingRows.length) {
     return { targets: { inserted: 0, updated: 0 }, pricing: { inserted: 0, updated: 0 } };
   }
@@ -656,6 +666,8 @@ async function upsertForecastPostBoth(pool, campaignId, targetRows, pricingRows,
     }
     const targets = targetRows.length ? await writeTargetBatches(tx, campaignId, targetRows, importedBy) : { inserted: 0, updated: 0 };
     const pricing = pricingRows.length ? await writePricingBatches(tx, campaignId, pricingRows, importedBy) : { inserted: 0, updated: 0 };
+    await deleteByIds(() => new sql.Request(tx), 'dwh.ForecastPostTargets', oldTargets);
+    await deleteByIds(() => new sql.Request(tx), 'dwh.ForecastPostPricing', oldPricing);
     await tx.commit();
     return { targets, pricing };
   } catch (err) {
@@ -705,8 +717,8 @@ async function parseForecastPostFile(buffer) {
     throw new Error(`File không có sheet nào tên "${TARGET_SHEET_NAME}" hoặc "${PRICING_SHEET_NAME}" — tải lại đúng file mẫu rồi điền tiếp, KHÔNG đổi tên tab.`);
   }
   return {
-    targets: targetSheet ? parseTargetSheet(targetSheet) : { rows: [], rowErrors: [] },
-    pricing: pricingSheet ? parsePricingSheet(pricingSheet) : { rows: [], rowErrors: [] }
+    targets: targetSheet ? parseTargetSheet(targetSheet) : { rows: [], rowErrors: [], missing: [] },
+    pricing: pricingSheet ? parsePricingSheet(pricingSheet) : { rows: [], rowErrors: [], missing: [] }
   };
 }
 

@@ -22,21 +22,19 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
+import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 const EMPTY_EDIT_FORM = { maDiem: '', maStkCu: '', maStkMoi: '', tenSieuThi: '', buId: '', loaiChuoi: '', maQLKV: '', mien: '', vungQL: '' };
 
 export default function DiemStkMappingPage() {
-  const [file, setFile] = useState(null);
   const [importResult, setImportResult] = useState(null);
   const [error, setError] = useState('');
-  const [conflicts, setConflicts] = useState([]);
   const [filterDiem, setFilterDiem] = useState('');
   const [rows, setRows] = useState([]);
   const [editForm, setEditForm] = useState(EMPTY_EDIT_FORM);
   const [editError, setEditError] = useState('');
   const [editConflicts, setEditConflicts] = useState([]);
   const [editResult, setEditResult] = useState('');
-  const [importing, setImporting] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [downloadingExport, setDownloadingExport] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -163,28 +161,6 @@ export default function DiemStkMappingPage() {
     } finally { setBulkDeleting(false); }
   }
 
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setConflicts([]);
-    setImportResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-
-    const formData = new FormData();
-    formData.append('file', file);
-    setImporting(true);
-    try {
-      const result = await api.post('/diem-stk-mapping/import', formData, true);
-      setImportResult(result);
-      setFile(null);
-      reload();
-    } catch (err) {
-      setError(err.message);
-      setConflicts(err.data?.conflicts || []);
-    } finally {
-      setImporting(false);
-    }
-  }
 
   async function downloadTemplate() {
     setError('');
@@ -271,7 +247,6 @@ export default function DiemStkMappingPage() {
       {error && (
         <div className="form-error">
           <p>{error}</p>
-          {conflicts.length > 0 && <ul>{conflicts.map((c, i) => <li key={i}>{c}</li>)}</ul>}
         </div>
       )}
 
@@ -280,20 +255,16 @@ export default function DiemStkMappingPage() {
           {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
         </button>
       </div>
-      <form className="stacked-form" onSubmit={submitImport}>
-        <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-        <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file ánh xạ'}</button>
-      </form>
+      <ImportFileForm
+        url="/diem-stk-mapping/import"
+        buttonText="Nhập file ánh xạ"
+        onResult={(result) => { setImportResult(result); if (result) reload(); }}
+      />
 
       {importResult && (
         <div className="import-result">
-          <p>✅ Đã thêm mới {importResult.inserted}, cập nhật {importResult.updated} dòng.</p>
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
+          <ImportCounts result={importResult} />
+          <ImportNotes title={`⚠️ ${importResult.rowErrors.length} dòng cần xem lại:`} items={importResult.rowErrors} />
         </div>
       )}
 

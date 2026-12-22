@@ -28,6 +28,7 @@ import { useAuth } from '../lib/AuthContext';
 import DataTable from '../components/DataTable';
 import DateInput from '../components/DateInput';
 import { useRowSelection } from '../lib/useRowSelection';
+import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 const EMPTY_EDIT_FORM = { entityCode: '', periodMonth: '', trangThai: false, otherTargetsJson: '{}' };
 
@@ -201,7 +202,6 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
   // CHUNG cho MỌI trang — xem đoạn text bên dưới).
   const isGenericShape = menuCode !== 'sales-targets-corp' && menuCode !== 'sales-targets-hcrc';
   const entityLabel = isNganhHangOnly ? 'ngành hàng' : 'siêu thị';
-  const [file, setFile] = useState(null);
   const [importResult, setImportResult] = useState(null);
   const [error, setError] = useState('');
   const [filterPeriod, setFilterPeriod] = useState('');
@@ -210,7 +210,6 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
   const [editError, setEditError] = useState('');
   const [editResult, setEditResult] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [downloadingExport, setDownloadingExport] = useState(false);
   // Xoá chỉ tiêu (bản 9.84, theo yêu cầu người dùng — "chỗ nhập chỉ tiêu
@@ -244,7 +243,6 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
   useEffect(reload, [filterPeriod, apiBase]);
   useEffect(() => {
     setFilterPeriod('');
-    setFile(null);
     setImportResult(null);
     setError('');
     setEditForm(EMPTY_EDIT_FORM);
@@ -341,26 +339,6 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
     }
   }
 
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setImportResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-
-    const formData = new FormData();
-    formData.append('file', file);
-    setImporting(true);
-    try {
-      const result = await api.post(`${apiBase}/import`, formData, true);
-      setImportResult(result);
-      setFile(null);
-      reload();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setImporting(false);
-    }
-  }
 
   async function downloadTemplate() {
     setError('');
@@ -406,8 +384,9 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
   const guideParagraphs = (
     <>
       <p>
-        Tải lên file Excel (.xlsx) — nhập lại đúng siêu thị/ngày (tháng) sẽ GHI ĐÈ số liệu
-        cũ, không cộng dồn. Chỉ tiêu nhập ở trang này ĐỘC LẬP hoàn toàn với chỉ tiêu ở các
+        Tải lên file Excel (.xlsx) — nhập lại đúng siêu thị/ngày (tháng) sẽ cập nhật số liệu
+        cũ, không cộng dồn; dòng không có trong file giữ nguyên. File thiếu cột nào thì giữ giá trị cũ
+        của cột đó. Chọn "Thay toàn bộ" thì chỉ thay các tháng có trong file. Chỉ tiêu nhập ở trang này ĐỘC LẬP hoàn toàn với chỉ tiêu ở các
         trang "Chỉ tiêu" khác (mỗi trang khoá cứng riêng 1 domain, không thể ghi đè lẫn
         nhau). Bấm <strong>Tải file mẫu</strong> để lấy file .xlsx đúng khuôn cột của TRANG
         NÀY (xoá dòng ví dụ mã "VIDU" rồi điền số liệu thật), hoặc <strong>Xuất Excel</strong>{' '}
@@ -450,22 +429,19 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
               {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
             </button>
           </div>
-          <form className="stacked-form" onSubmit={submitImport}>
-            <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-            <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập chỉ tiêu'}</button>
-          </form>
+          <ImportFileForm
+            key={apiBase}
+            url={`${apiBase}/import`}
+            buttonText="Nhập chỉ tiêu"
+            onResult={(result) => { setImportResult(result); if (result) reload(); }}
+          />
         </>
       )}
 
       {importResult && (
         <div className="import-result">
-          <p>✅ Đã thêm mới {importResult.inserted}, cập nhật {importResult.updated} dòng.</p>
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
+          <ImportCounts result={importResult} />
+          <ImportNotes title={`⚠️ ${importResult.rowErrors.length} dòng cần xem lại:`} items={importResult.rowErrors} />
           {importResult.unknownEntityCodes?.length > 0 && (
             <>
               <p>

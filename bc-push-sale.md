@@ -303,6 +303,12 @@ cơ chế đã có, không viết lại).
 | 6 | `pm2 restart hcrc-rp-server` (nạp code runner mới — `lib/pushSaleCore.js`/`lib/pushSaleRunner.js`) | IT/Dev |
 | 7 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-push-sale` cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin | Admin rp-user |
 
+**Nhập lại file (bản 14.62)**: trùng Mã hàng + Mã ST thì cập nhật, dòng mới
+thì thêm, dòng không có trong file giữ nguyên; file thiếu cột nào thì giữ giá
+trị cũ của cột đó. Đổi 1 mã từ "All" sang từng siêu thị (hoặc ngược lại) thì
+xoá dòng cũ trước, hoặc chọn "Thay toàn bộ". Quy tắc chung: mục 16.1 của
+`hướng_dẫn_báo_cáo.md`.
+
 **Lưu ý quyền etl-admin** — trang "Chiến dịch Push Sale" dùng `MenuCode`
 MỚI `push-sale-campaigns` (admin.RoleMenuAccess) — tài khoản vai trò hệ
 thống (IsSystemRole) tự động qua được, tài khoản vai trò THƯỜNG cần được

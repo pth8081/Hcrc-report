@@ -876,3 +876,24 @@ CHƯA áp dụng quy tắc 200 dòng này cho tới khi thiết kế riêng.
 trăm dòng trên web, chậm/nặng điện thoại) — và đảm bảo "quy tắc 200
 dòng" là 1 GIÁ TRỊ CỐ ĐỊNH thật sự (đổi 1 nơi, áp dụng mọi báo cáo),
 không phải 1 con số phải gõ đúng lặp lại ở nhiều nơi độc lập.
+
+## Mọi trang nhập file PHẢI dùng chung quy tắc cập nhật/"Thay toàn bộ" (bản 14.62)
+
+**Theo yêu cầu người dùng (22/12/2026)** — nguyên văn: *"Tất cả các báo cáo sẽ
+có tùy chọn thay thế toàn bộ file mới, cập nhật các dòng có thông tin trùy lặp
+(mặc định không thay thế không phải chọn)... Cột thiếu giữ nguyên giá trí
+không làm gì khác."*
+
+Trang nhập file Excel mới (hoặc sửa trang cũ) ở etl-admin PHẢI:
+1. Dùng `etl-admin/src/components/ImportFileForm.jsx`, không tự viết form nhập
+   file riêng. Mặc định KHÔNG chọn "Thay toàn bộ".
+2. Route dùng `etl/lib/importPlan.js`: mặc định cập nhật dòng trùng + thêm dòng
+   mới, giữ dòng không có trong file; file thiếu cột nào thì giữ giá trị cũ của
+   cột đó (`missing`); "Thay toàn bộ" LUÔN hỏi lại qua `askReplaceConfirm()` và
+   chặn khi file còn dòng lỗi (`replaceBlockedByErrors()`).
+3. Giới hạn đúng phạm vi "Thay toàn bộ" (tháng, chiến dịch, siêu thị có trong
+   file...) — không xoá lây dữ liệu ngoài file.
+4. Thêm trang vào bảng ở mục 16.1 của `hướng_dẫn_báo_cáo.md`.
+
+**Lý do**: người dùng cần sửa 1 cột của file hàng nghìn dòng mà không sợ mất dữ
+liệu đã nhập, và cần 1 cách nhập giống nhau ở mọi trang.

@@ -70,6 +70,7 @@ button {
   transition: opacity .15s ease, transform .05s ease, box-shadow .15s ease;
 }
 button:hover { opacity: 0.92; }
+button.danger { background: #b3261e; border-color: #b3261e; }
 button:active { transform: translateY(1px); box-shadow: none; }
 /* button[disabled] (bản 8.60, theo yêu cầu người dùng) — PHẢI đổi màu rõ
    rệt (không chỉ đổi con trỏ chuột) khi 1 nút đang chờ kết quả từ server
@@ -91,6 +92,11 @@ button:disabled, button:disabled:hover {
 .inline-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 16px; }
 .stacked-form { display: flex; flex-direction: column; gap: 10px; max-width: 420px; margin-bottom: 20px; }
 .wizard-form { max-width: 520px; }
+/* Khung nhập file dùng chung (components/ImportFileForm.jsx, bản 14.62) */
+.import-option { flex-direction: row; align-items: flex-start; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
+.import-option input { flex: none; margin-top: 4px; }
+.import-option small { display: block; color: var(--ink-soft); font-size: 12.5px; }
+.import-error { margin-bottom: 16px; white-space: pre-line; }
 .checkbox-row { flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: var(--ink); }
 
 /* SearchableSelect (bản 10.56) — port NGUYÊN VẸN từ rp-user/src/styles.css,

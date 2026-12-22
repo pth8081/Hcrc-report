@@ -108,7 +108,7 @@ BEGIN
     CREATE USER dwh_target_importer FOR LOGIN dwh_target_importer;
 END
 GO
-GRANT SELECT, INSERT, UPDATE ON dwh.SalesTargets TO dwh_target_importer;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.SalesTargets TO dwh_target_importer;
 GRANT SELECT ON dwh.ReportFacts TO dwh_target_importer;
 GO
 ```

@@ -18,6 +18,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { missingColumns } = require('./importPlan');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -160,7 +161,11 @@ async function parseB2BTrongLeSkusFile(buffer) {
   if (sheet.rowCount > MAX_IMPORT_ROWS + 1) {
     rowErrors.push(`File có hơn ${MAX_IMPORT_ROWS} dòng — chỉ đọc ${MAX_IMPORT_ROWS} dòng đầu, các dòng sau bị bỏ qua.`);
   }
-  return { rows: [...rowsByMaHang.values()], rowErrors };
+  const missing = missingColumns(
+    { tenHang: 'Tên hàng', maDiemApDung: 'Mã Điểm áp dụng', maDiemLoaiTru: 'Mã Điểm loại trừ', giaTriDieuKien: 'Giá trị điều kiện' },
+    (field) => col[field] !== -1
+  );
+  return { rows: [...rowsByMaHang.values()], rowErrors, missing };
 }
 
 // Staging + MERGE theo MaHang — ĐÚNG tinh thần etl/lib/salesTargetsImport.js

@@ -20,10 +20,13 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
-  parseStockAlertThresholdsFile, replaceStockAlertThresholds, distinctMaDiems,
+  parseStockAlertThresholdsFile, writeStockAlertThresholds, distinctMaDiems,
   buildStockAlertThresholdsTemplate, buildStockAlertThresholdsExport
 } = require('../../lib/stockAlertThresholdsImport');
 const { logAction } = require('../../lib/auditLog');
+const {
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+} = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -118,7 +121,8 @@ router.post('/import', requireMenuEdit('stock-alert-thresholds'), upload.single(
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors } = parsed;
+    const { rows, rowErrors, missing } = parsed;
+    if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
 
     // Người bị giới hạn phạm vi siêu thị (bản 8.69) — TỪ CHỐI HẲN (không ghi
     // gì) nếu file có dòng thuộc siêu thị NGOÀI phạm vi của mình, thay vì âm
@@ -135,10 +139,25 @@ router.post('/import', requireMenuEdit('stock-alert-thresholds'), upload.single(
       }
     }
 
+    const blocked = replaceBlockedByErrors(req.body, rowErrors);
+    if (blocked) return res.status(400).json(blocked);
+
     const pool = await getPool('ADMIN');
-    const count = await replaceStockAlertThresholds(pool, rows, req.admin.username);
-    await logAction(req, { module: 'Cảnh báo hàng tồn', actionType: 'NHAP_NGUONG_CANH_BAO', targetObject: 'StockAlertThresholds', description: `Nhập file ngưỡng cảnh báo hàng tồn (thay ĐÚNG các siêu thị có trong file: ${distinctMaDiems(rows).join(', ') || '(không có dòng nào)'}): ${count} dòng` });
-    res.json({ count, rowErrors });
+    const stores = new Set(distinctMaDiems(rows).map(m => makeKey(m)));
+    const existing = (await pool.request().query(`
+      SELECT Id AS id, MaHang AS maHang, MaDiem AS maDiem, NguongCanhBao AS nguongCanhBao, TenHang AS tenHang, NhaCungCap AS nhaCungCap
+      FROM etl.StockAlertThresholds
+    `)).recordset.filter(r => stores.has(makeKey(r.maDiem)));
+    const plan = planImport({
+      rows, existing, missing, keyOf: r => makeKey(r.maHang, r.maDiem),
+      fields: ['nguongCanhBao', 'tenHang', 'nhaCungCap'], replaceAll: wantsReplaceAll(req.body)
+    });
+    const confirm = askReplaceConfirm(req.body, [{ label: `Ngưỡng của siêu thị ${distinctMaDiems(rows).join(', ')}`, plan, describe: r => `${r.maHang} (${r.maDiem})` }]);
+    if (confirm) return res.json(confirm);
+
+    await writeStockAlertThresholds(pool, rows, [...plan.matched, ...plan.toDelete], req.admin.username);
+    await logAction(req, { module: 'Cảnh báo hàng tồn', actionType: 'NHAP_NGUONG_CANH_BAO', targetObject: 'StockAlertThresholds', description: `Nhập file ngưỡng cảnh báo hàng tồn (siêu thị ${distinctMaDiems(rows).join(', ')}): ${planText(plan)}` });
+    res.json({ ...planSummary(plan), rowErrors });
   } catch (err) { next(err); }
 });
 

@@ -18,6 +18,9 @@ const {
   buildB2BTrongLeSkusTemplate, buildB2BTrongLeSkusExport
 } = require('../../lib/b2bTrongLeSkusImport');
 const { logAction } = require('../../lib/auditLog');
+const {
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+} = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -92,13 +95,28 @@ router.post('/import', requireMenuEdit('b2b-trongle-skus'), upload.single('file'
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors } = parsed;
+    const { rows, rowErrors, missing } = parsed;
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng dữ liệu hợp lệ nào trong file', rowErrors });
+    const blocked = replaceBlockedByErrors(req.body, rowErrors);
+    if (blocked) return res.status(400).json(blocked);
 
     const pool = await getPool('ADMIN');
-    const { inserted, updated } = await upsertB2BTrongLeSkus(pool, rows, req.admin.username);
-    await logAction(req, { module: 'Danh sách B2B trong lẻ', actionType: 'NHAP_B2B_TRONGLE_SKU', targetObject: 'B2BTrongLeSkus', description: `Nhập file danh sách B2B trong lẻ (bổ sung/cập nhật): thêm mới ${inserted}, cập nhật ${updated}` });
-    res.json({ inserted, updated, rowErrors });
+    const existing = (await pool.request().query(`
+      SELECT Id AS id, MaHang AS maHang, TenHang AS tenHang, MaDiemApDung AS maDiemApDung, MaDiemLoaiTru AS maDiemLoaiTru, GiaTriDieuKien AS giaTriDieuKien
+      FROM etl.B2BTrongLeSkus
+    `)).recordset;
+    const plan = planImport({
+      rows, existing, missing, keyOf: r => makeKey(r.maHang),
+      fields: ['tenHang', 'maDiemApDung', 'maDiemLoaiTru', 'giaTriDieuKien'], keepBlank: ['giaTriDieuKien'],
+      replaceAll: wantsReplaceAll(req.body)
+    });
+    const confirm = askReplaceConfirm(req.body, [{ label: 'Danh sách B2B trong lẻ', plan, describe: r => r.maHang }]);
+    if (confirm) return res.json(confirm);
+
+    await upsertB2BTrongLeSkus(pool, rows, req.admin.username);
+    await deleteByIds(() => pool.request(), 'etl.B2BTrongLeSkus', plan.toDelete);
+    await logAction(req, { module: 'Danh sách B2B trong lẻ', actionType: 'NHAP_B2B_TRONGLE_SKU', targetObject: 'B2BTrongLeSkus', description: `Nhập file danh sách B2B trong lẻ: ${planText(plan)}` });
+    res.json({ ...planSummary(plan), rowErrors });
   } catch (err) { next(err); }
 });
 

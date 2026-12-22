@@ -157,7 +157,9 @@ async function parsePushSaleSkuFile(buffer) {
     });
   });
 
-  return { rows, rowErrors };
+  const missing = SKU_FIELDS.filter(f => !['MaHang', 'MaDiem'].includes(f.key) && col[f.key] === -1)
+    .map(f => ({ field: f.key[0].toLowerCase() + f.key.slice(1), label: f.label }));
+  return { rows, rowErrors, missing };
 }
 
 // validateNoMixedMaDiem — QUY TẮC KHÔNG TRỘN: với MỖI Mã hàng xuất hiện

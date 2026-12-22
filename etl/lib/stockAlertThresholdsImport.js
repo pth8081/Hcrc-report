@@ -13,21 +13,13 @@
 // qua lib/supplierLookup.js, admin không cần gõ tay nữa, giá trị ở đây
 // chỉ còn dùng làm fallback khi mã hàng chưa có lịch sử nhập hàng).
 //
-// REPLACE THEO TỪNG MaDiem có trong file (bản 8.69, SỬA LỖI theo yêu cầu
-// người dùng) — KHÔNG còn REPLACE TOÀN BẢNG như trước: trước đây 1 lượt
-// nhập của 1 siêu thị XOÁ SẠCH ngưỡng cảnh báo của MỌI siêu thị khác (vì
-// DELETE FROM etl.StockAlertThresholds không lọc điều kiện gì), rất nguy
-// hiểm khi mỗi siêu thị tự upload file RIÊNG (xem routes/admin/
-// stockAlertThresholds.js — từ bản 8.69 còn chặn theo storeScope của người
-// upload). Giờ chỉ XOÁ+GHI LẠI đúng (các) MaDiem CÓ xuất hiện trong file —
-// mirror ĐÚNG lib/coreItemListImport.js:replaceCoreItemList() (scoped theo
-// LoaiDiem). File không có dòng dữ liệu nào (0 dòng) = KHÔNG LÀM GÌ (không
-// còn khái niệm "xoá sạch toàn bộ qua upload" — muốn xoá 1 siêu thị, dùng
-// nút "Xoá N mục đã chọn" đã có sẵn trên trang, chọn đúng các dòng của siêu
-// thị đó).
+// Chỉ đụng tới (các) MaDiem có trong file (bản 8.69) — mỗi siêu thị tự upload file riêng nên
+// không được ảnh hưởng ngưỡng của siêu thị khác; route còn chặn theo storeScope. Trong 1 siêu
+// thị: mặc định cập nhật/thêm, "Thay toàn bộ" mới xoá dòng không có trong file (importPlan.js).
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { missingColumns, deleteByIds } = require('./importPlan');
 
 const MAX_IMPORT_ROWS = 20000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -72,7 +64,8 @@ function parseSheet(sheet) {
     rows.push({ maHang, maDiem, nguongCanhBao, tenHang: tenHang || null, nhaCungCap: nhaCungCap || null });
   });
 
-  return { rows, rowErrors };
+  const missing = missingColumns({ tenHang: 'TenHang', nhaCungCap: 'NhaCungCap' }, (field) => col[field[0].toUpperCase() + field.slice(1)] !== -1);
+  return { rows, rowErrors, missing };
 }
 
 // { rows: [...], rowErrors: string[] }
@@ -88,8 +81,7 @@ async function parseStockAlertThresholdsFile(buffer) {
   return parseSheet(sheet);
 }
 
-// ---- Ghi vào CSDL — REPLACE THEO TỪNG MaDiem có trong `rows` (xem chú
-// thích đầu file), giống lib/coreItemListImport.js:replaceCoreItemList().
+// ---- Ghi vào CSDL.
 const INSERT_BATCH_SIZE = 500;
 
 function sqlNStr(value) {
@@ -106,31 +98,20 @@ function distinctMaDiems(rows) {
   return [...new Set(rows.map(r => r.maDiem))];
 }
 
-async function replaceStockAlertThresholds(pool, rows, importedBy) {
-  const rowsByMaDiem = new Map();
-  for (const r of rows) {
-    if (!rowsByMaDiem.has(r.maDiem)) rowsByMaDiem.set(r.maDiem, []);
-    rowsByMaDiem.get(r.maDiem).push(r);
-  }
-
+// oldRows: dòng cũ (có id) được dòng trong file thay thế, kèm dòng bị xoá khi "Thay toàn bộ".
+async function writeStockAlertThresholds(pool, rows, oldRows, importedBy) {
   const tx = new sql.Transaction(pool);
   await tx.begin();
   try {
-    for (const [maDiem, chunkRows] of rowsByMaDiem) {
-      await new sql.Request(tx).input('maDiem', sql.NVarChar(50), maDiem)
-        .query('DELETE FROM etl.StockAlertThresholds WHERE MaDiem = @maDiem');
-      for (let i = 0; i < chunkRows.length; i += INSERT_BATCH_SIZE) {
-        const chunk = chunkRows.slice(i, i + INSERT_BATCH_SIZE);
-        if (!chunk.length) continue;
-        const values = chunk.map(r => `(${sqlNStr(r.maHang)}, ${sqlNStr(r.maDiem)}, ${Number(r.nguongCanhBao)}, ${sqlNStrOrNull(r.tenHang)}, ${sqlNStrOrNull(r.nhaCungCap)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-        await new sql.Request(tx).query(`
-          INSERT INTO etl.StockAlertThresholds (MaHang, MaDiem, NguongCanhBao, TenHang, NhaCungCap, ImportedBy)
-          VALUES ${values};
-        `);
-      }
+    await deleteByIds(() => new sql.Request(tx), 'etl.StockAlertThresholds', oldRows);
+    for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
+      const values = rows.slice(i, i + INSERT_BATCH_SIZE).map(r => `(${sqlNStr(r.maHang)}, ${sqlNStr(r.maDiem)}, ${Number(r.nguongCanhBao)}, ${sqlNStrOrNull(r.tenHang)}, ${sqlNStrOrNull(r.nhaCungCap)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+      await new sql.Request(tx).query(`
+        INSERT INTO etl.StockAlertThresholds (MaHang, MaDiem, NguongCanhBao, TenHang, NhaCungCap, ImportedBy)
+        VALUES ${values};
+      `);
     }
     await tx.commit();
-    return rows.length;
   } catch (err) {
     await tx.rollback().catch(() => {});
     throw err;
@@ -159,6 +140,6 @@ function buildStockAlertThresholdsExport(rows) {
 }
 
 module.exports = {
-  parseStockAlertThresholdsFile, replaceStockAlertThresholds, distinctMaDiems,
+  parseStockAlertThresholdsFile, writeStockAlertThresholds, distinctMaDiems,
   buildStockAlertThresholdsTemplate, buildStockAlertThresholdsExport
 };

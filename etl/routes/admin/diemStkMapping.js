@@ -24,6 +24,9 @@ const {
   normalizeMien, normalizeVungQL
 } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
+const {
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+} = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -79,6 +82,14 @@ router.put('/:id/active', requireMenuEdit('diem-stk-mapping'), async (req, res, 
   } catch (err) { next(err); }
 });
 
+async function loadMappingRows(pool) {
+  const result = await pool.request().query('SELECT Id, MaDiem, MaStkCu, MaStkMoi, TenSieuThi, BuId, LoaiChuoi, MaQLKV, Mien, VungQL FROM etl.DiemStkMapping');
+  return result.recordset.map(r => ({
+    id: r.Id, maDiem: r.MaDiem, maStkCu: parseStkList(r.MaStkCu), maStkMoi: parseStkList(r.MaStkMoi), tenSieuThi: r.TenSieuThi,
+    buId: r.BuId, loaiChuoi: r.LoaiChuoi, maQLKV: r.MaQLKV, mien: r.Mien, vungQL: r.VungQL
+  }));
+}
+
 // Sửa/thêm ĐÚNG 1 dòng — dùng khi 1 mã Điểm đổi giữa chừng, không cần chuẩn
 // bị lại cả file Excel (cùng tinh thần routes/admin/branchCodeMap.js PUT /one).
 router.put('/one', requireMenuEdit('diem-stk-mapping'), async (req, res, next) => {
@@ -105,7 +116,8 @@ router.put('/one', requireMenuEdit('diem-stk-mapping'), async (req, res, next) =
     };
 
     const pool = await getPool('ADMIN');
-    const conflicts = await findDuplicateStkIds(pool, [row]);
+    const others = (await loadMappingRows(pool)).filter(r => makeKey(r.maDiem) !== makeKey(row.maDiem));
+    const conflicts = findDuplicateStkIds([row], others);
     if (conflicts.length) return res.status(400).json({ error: 'Phát hiện mã STK_ID trùng với mã Điểm khác — không lưu', conflicts });
 
     const result = await upsertDiemStkMapping(pool, [row], req.admin.username);
@@ -166,17 +178,24 @@ router.post('/import', requireMenuEdit('diem-stk-mapping'), upload.single('file'
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors } = parsed;
+    const { rows, rowErrors, missing } = parsed;
     if (!rows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     }
+    const blocked = replaceBlockedByErrors(req.body, rowErrors);
+    if (blocked) return res.status(400).json(blocked);
 
     const pool = await getPool('ADMIN');
+    const existing = await loadMappingRows(pool);
+    const plan = planImport({
+      rows, existing, missing, keyOf: r => makeKey(r.maDiem),
+      fields: ['maStkCu', 'maStkMoi', 'tenSieuThi', 'buId', 'loaiChuoi', 'maQLKV', 'mien', 'vungQL'], replaceAll: wantsReplaceAll(req.body)
+    });
     // CHẶN HẲN toàn bộ file nếu phát hiện trùng mã STK_ID giữa 2 mã Điểm
     // khác nhau — xem chú thích lib/diemStkMappingImport.js: đây là lỗi cấu
     // hình nghiêm trọng (cộng trùng doanh thu), KHÔNG chỉ bỏ qua đúng dòng
     // lỗi như các file import khác trong repo.
-    const conflicts = await findDuplicateStkIds(pool, rows);
+    const conflicts = findDuplicateStkIds(rows, plan.notInFile.filter(r => !plan.toDelete.includes(r)));
     if (conflicts.length) {
       return res.status(400).json({
         error: `Phát hiện ${conflicts.length} mã STK_ID trùng giữa các mã Điểm khác nhau — ĐÃ HUỶ TOÀN BỘ lượt nhập (không có dòng nào được lưu), sửa lại file rồi nhập lại`,
@@ -184,9 +203,13 @@ router.post('/import', requireMenuEdit('diem-stk-mapping'), upload.single('file'
       });
     }
 
-    const result = await upsertDiemStkMapping(pool, rows, req.admin.username);
-    await logAction(req, { module: 'Ánh xạ Điểm - STK_ID', actionType: 'NHAP_ANH_XA_DIEM_STK', targetObject: 'DiemStkMapping', description: `Nhập file ánh xạ Điểm-STK_ID: thêm mới ${result.inserted}, cập nhật ${result.updated} dòng` });
-    res.json({ ...result, rowErrors });
+    const confirm = askReplaceConfirm(req.body, [{ label: 'Ánh xạ Điểm - STK_ID', plan, describe: r => `${r.maDiem} ${r.tenSieuThi || ''}`.trim() }]);
+    if (confirm) return res.json(confirm);
+
+    await upsertDiemStkMapping(pool, rows, req.admin.username);
+    await deleteByIds(() => pool.request(), 'etl.DiemStkMapping', plan.toDelete);
+    await logAction(req, { module: 'Ánh xạ Điểm - STK_ID', actionType: 'NHAP_ANH_XA_DIEM_STK', targetObject: 'DiemStkMapping', description: `Nhập file ánh xạ Điểm-STK_ID: ${planText(plan)}` });
+    res.json({ ...planSummary(plan), rowErrors });
   } catch (err) { next(err); }
 });
 

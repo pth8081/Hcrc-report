@@ -89,22 +89,23 @@ chọn 1 ngày quá khứ để xem lại báo cáo đã trông như nào vào �
 trên trang) chứa cả 2 loại Chỉ tiêu (Mã hàng, Giá/Scheme KM). Chỉ cần sửa/
 điền 1 trong 2 sheet mỗi lượt vẫn nhập được — sheet còn lại để trống (chỉ
 giữ hàng tiêu đề) không đổi dữ liệu đã có của loại Chỉ tiêu đó. **Xoá 1
-dòng khỏi sheet rồi nhập lại KHÔNG xoá dòng đó khỏi hệ thống** (nhập chỉ
-thêm mới/cập nhật, không xoá) — muốn xoá hẳn 1 mã hàng/dòng, bấm nút "Xoá"
-ngay tại đúng dòng đó ở bảng trong etl-admin.
+dòng khỏi sheet rồi nhập lại KHÔNG xoá dòng đó khỏi hệ thống** (mặc định
+chỉ thêm mới/cập nhật) — muốn xoá hẳn thì bấm nút "Xoá" tại đúng dòng đó ở
+bảng trong etl-admin, hoặc chọn "Thay toàn bộ" lúc nhập file (có hỏi lại
+trước khi xoá).
 
-**LƯU Ý QUAN TRỌNG khi nhập file (sửa lỗi thật phát hiện trên production)**:
-PHẢI dùng ĐÚNG file hiện tại — tải lại qua nút "Xuất Excel" (nếu chiến
-dịch đã có dữ liệu) hoặc "Tải file mẫu" (nếu nhập mới), KHÔNG dùng lại
-file mẫu CŨ đã thiếu cột (vd file tải từ TRƯỚC bản 12.85 chỉ có 4 cột
-Mã hàng/Tên hàng/Mã điểm áp dụng/Mã điểm loại trừ, thiếu hẳn 6 cột Giá
-bán/Giá KM/Scheme KM/Mã hàng tặng kèm/HOT/Đơn vị sản phẩm). Từ bản sửa
-lỗi này, hệ thống sẽ BÁO LỖI RÕ RÀNG ngay khi thiếu bất kỳ cột nào trong
-số đó (thay vì âm thầm coi "thiếu cột" là "mọi dòng để trống", ghi `NULL`
-đè lên dữ liệu ĐÃ nhập trước đó mà không ai biết — đúng sự cố thật đã gặp:
-nhập file thiếu cột, hệ thống báo "Nhập dữ liệu" thành công bình thường,
-nhưng toàn bộ cột Giá/Scheme/HOT của MỌI mã hàng trong chiến dịch bị xoá
-sạch về trống).
+**File thiếu cột (bản 14.62)**: thiếu cột Tên hàng, Giá bán, Giá KM, Scheme
+KM, Mã hàng tặng kèm, HOT hay Đơn vị sản phẩm thì hệ thống GIỮ giá trị cũ của
+cột đó và báo lại, nên muốn sửa 1 cột chỉ cần file có Mã hàng, các cột phạm vi
+và cột cần sửa. Các cột phạm vi (Mã điểm áp dụng/loại trừ, Áp dụng Mart/
+Minimart, Mã điểm loại trừ Mart/Minimart; sheet "Chi tiet sieu thi" là Mã ST và
+các cột tương ứng) vẫn bắt buộc vì dùng để biết dòng nào là dòng nào. Có cột mà
+ô để trống thì giá trị cũ của ô đó bị xoá.
+
+**Đổi phạm vi của 1 mã hàng**: dòng phạm vi mới được thêm, dòng phạm vi cũ vẫn
+còn (mã đó có 2 dòng). Hệ thống báo các dòng này sau khi nhập; không dùng nữa
+thì xoá dòng cũ, hoặc nhập lại và chọn "Thay toàn bộ". Quy tắc chung: mục 16.1
+của `hướng_dẫn_báo_cáo.md`.
 
 Một mã hàng
 CHƯA được nhập Chỉ tiêu ở đúng kỳ/

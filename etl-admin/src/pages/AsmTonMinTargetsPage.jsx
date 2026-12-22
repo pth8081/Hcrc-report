@@ -8,14 +8,13 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
+import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 export default function AsmTonMinTargetsPage() {
-  const [file, setFile] = useState(null);
   const [importResult, setImportResult] = useState(null);
   const [error, setError] = useState('');
   const [filterMaHang, setFilterMaHang] = useState('');
   const [rows, setRows] = useState([]);
-  const [importing, setImporting] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [downloadingExport, setDownloadingExport] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -104,26 +103,6 @@ export default function AsmTonMinTargetsPage() {
     } finally { setBulkDeleting(false); }
   }
 
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setImportResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-
-    const formData = new FormData();
-    formData.append('file', file);
-    setImporting(true);
-    try {
-      const result = await api.post('/asm-ton-min-targets/import', formData, true);
-      setImportResult(result);
-      setFile(null);
-      reload();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setImporting(false);
-    }
-  }
 
   async function downloadTemplate() {
     setError('');
@@ -163,15 +142,15 @@ export default function AsmTonMinTargetsPage() {
         File .xlsx — sheet <code>Ton min ASM</code>: cột bắt buộc <code>MaDiem</code> (Mã siêu thị,
         khớp "Ánh xạ Điểm - STK_ID" — báo cáo tự tra ra Tên siêu thị, KHÔNG được là Kho — ASM chỉ áp
         dụng Mart/Minimart), <code>MaHang</code> (mã hàng), <code>TonMin</code> (số — Tồn hiện tại
-        &lt; số này sẽ bị cảnh báo); cột tuỳ chọn <code>TenChungTPTS</code> (tên nhóm sản phẩm theo
+        &lt; số này sẽ bị cảnh báo; chỉ bắt buộc với mã mới); cột tuỳ chọn <code>TenChungTPTS</code> (tên nhóm sản phẩm theo
         file Tên chung TPTS — hệ thống KHÔNG tự tra được, phải gõ tay, để trống cũng được),{' '}
         <code>DS2026DuKien</code> (số — doanh số DỰ KIẾN của đúng mã này tại đúng siêu thị này, dùng
         cho sheet "Recap 2" của báo cáo ASM — để trống = mã đó không tính vào các cột doanh số/
         Pareto 80% của Recap 2), <code>LaMaCore</code> (1/Có/X = mã Core, 0 = không — cũng
-        chỉ dùng cho Recap 2). Ô nào để trống, hoặc file không có cột này, thì lúc nhập hệ thống tự
-        tra "Danh sách hàng Core" của đúng siêu thị và điền giúp. Muốn mã KHÔNG phải Core thì gõ 0 (file xuất trước bản 14.61 ghi
-        sẵn số 0: xoá trắng cột này để hệ thống tự tra). Khi
-        "Danh sách hàng Core" thay đổi, nhập lại file này để cập nhật.
+        chỉ dùng cho Recap 2). Mã nào chưa nhập thì lúc nhập file hệ thống tra
+        "Danh sách hàng Core" của đúng siêu thị và hỏi có cập nhật theo danh sách đó không; không đồng ý thì
+        để nguyên như cũ. Muốn mã KHÔNG phải Core thì gõ 0 (file xuất trước bản 14.61 ghi sẵn số 0: xoá trắng
+        cột này để hệ thống tra). Khi "Danh sách hàng Core" thay đổi, nhập lại file này để cập nhật.
       </p>
       <p>
         <strong>Sheet MỚI</strong> <code>Nhom nganh hang</code> (tuỳ chọn, có thể để trống nếu chưa
@@ -181,10 +160,10 @@ export default function AsmTonMinTargetsPage() {
         Nhóm lớn → Ngành hàng.
       </p>
       <p>
-        <strong>Lưu ý</strong>: mỗi lần nhập chỉ <strong>THAY</strong> Tồn min của ĐÚNG (các) siêu thị
-        (Mã điểm) CÓ xuất hiện trong file đang upload — Tồn min của các siêu thị KHÁC (không có trong
-        file) giữ nguyên, không bị ảnh hưởng. Nếu tài khoản của bạn chỉ được giao quản lý 1 (vài) siêu
-        thị cụ thể, file upload cũng CHỈ được chứa đúng (các) siêu thị đó.
+        <strong>Lưu ý</strong>: mã hàng đã khai ở siêu thị đó thì cập nhật, mã mới thì thêm, mã không có trong
+        file giữ nguyên. File thiếu cột nào thì giữ giá trị cũ của cột đó. Chọn "Thay toàn bộ" thì chỉ thay
+        danh sách của (các) siêu thị có trong file. Nếu tài khoản của bạn chỉ được giao quản lý một số siêu
+        thị, file cũng chỉ được chứa các siêu thị đó.
       </p>
       {error && <div className="form-error"><p>{error}</p></div>}
 
@@ -193,32 +172,25 @@ export default function AsmTonMinTargetsPage() {
           {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
         </button>
       </div>
-      <form className="stacked-form" onSubmit={submitImport}>
-        <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-        <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file Tồn min ASM'}</button>
-      </form>
+      <ImportFileForm
+        url="/asm-ton-min-targets/import"
+        buttonText="Nhập file Tồn min ASM"
+        onResult={(result) => { setImportResult(result); if (result) reload(); }}
+      />
 
       {importResult && (
         <div className="import-result">
-          <p>✅ Đã thay Tồn min của (các) siêu thị trong file: {importResult.count ?? 0} dòng Tồn min,
-            {' '}{importResult.nhomCount ?? 0} dòng Nhóm ngành hàng. Tự điền {importResult.autoCoreCount ?? 0} mã
-            Core từ "Danh sách hàng Core".</p>
+          {importResult.parts.map(p => <ImportCounts key={p.label} result={p} label={p.label} />)}
+          {importResult.coreFill === true && (
+            <p>Đã điền theo "Danh sách hàng Core": {importResult.autoCoreCount.toLocaleString('vi-VN')} mã là Core.</p>
+          )}
+          {importResult.coreFill === false && <p>Mã Core giữ nguyên như trước, không tự điền.</p>}
           {importResult.storesWithoutCoreList?.length > 0 && (
             <p>⚠️ Không tra được mã Core cho siêu thị {importResult.storesWithoutCoreList.join(', ')}: chưa có mã nào
               ở "Danh sách hàng Core", hoặc siêu thị chưa khai ở "Ánh xạ Điểm - STK_ID".</p>
           )}
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.rowErrors.length} dòng (sheet "Ton min ASM") bị bỏ qua:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
-          {importResult.nhomRowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.nhomRowErrors.length} dòng (sheet "Nhom nganh hang") bị bỏ qua:</p>
-              <ul>{importResult.nhomRowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
+          <ImportNotes title={`⚠️ ${importResult.rowErrors.length} dòng (sheet "Ton min ASM") bị bỏ qua:`} items={importResult.rowErrors} />
+          <ImportNotes title={`⚠️ ${importResult.nhomRowErrors.length} dòng (sheet "Nhom nganh hang") bị bỏ qua:`} items={importResult.nhomRowErrors} />
         </div>
       )}
 

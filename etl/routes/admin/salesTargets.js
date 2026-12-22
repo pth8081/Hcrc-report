@@ -38,12 +38,15 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuAccess, requireMenuEdit } = require('../../lib/adminPermissions');
 const {
-  parseSalesTargetsFile, upsertSalesTargets, findUnknownEntityCodes,
+  parseSalesTargetsFile, keepMissingTargets, upsertSalesTargets, findUnknownEntityCodes,
   buildLdtdDailyTemplate, buildHcrcDailyTemplate, buildLdtdDailyExport, buildHcrcDailyExport,
   buildGenericTemplate, buildGenericExport,
   PERIOD_RE, PERIOD_DATE_RE, TRANG_THAI_VALUES
 } = require('../../lib/salesTargetsImport');
 const { logAction } = require('../../lib/auditLog');
+const {
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+} = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -239,17 +242,47 @@ router.post('/import', requireMenuEdit(menuCode), upload.single('file'), async (
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors } = parsed;
+    const { rows, rowErrors, hasColumn } = parsed;
     if (!rows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     }
+    const blocked = replaceBlockedByErrors(req.body, rowErrors);
+    if (blocked) return res.status(400).json(blocked);
 
     const pool = await getPool('DWH_TARGET_IMPORTER');
+    // Phạm vi xem xét (và phạm vi "Thay toàn bộ"): các tháng có trong file, đúng domain của trang này.
+    const monthOf = d => d.toISOString().slice(0, 7);
+    const months = [...new Set(rows.map(r => monthOf(r.periodMonth)))].sort();
+    const [lastYear, lastMonth] = months[months.length - 1].split('-').map(Number);
+    const existing = (await pool.request()
+      .input('domain', sql.VarChar(50), domain)
+      .input('from', sql.Date, new Date(`${months[0]}-01T00:00:00Z`))
+      .input('before', sql.Date, new Date(Date.UTC(lastYear, lastMonth, 1)))
+      .query('SELECT Id, EntityCode, PeriodMonth, TargetsJson FROM dwh.SalesTargets WHERE Domain = @domain AND PeriodMonth >= @from AND PeriodMonth < @before'))
+      .recordset.map(r => ({ id: Number(r.Id), entityCode: r.EntityCode, periodMonth: r.PeriodMonth, targets: JSON.parse(r.TargetsJson) }))
+      .filter(r => months.includes(monthOf(r.periodMonth)));
+    const keyOf = r => makeKey(r.entityCode, r.periodMonth.toISOString().slice(0, 10));
+    const oldByKey = new Map(existing.map(r => [keyOf(r), r]));
+    const keptColumns = keepMissingTargets(rows, r => oldByKey.get(keyOf(r))?.targets, hasColumn);
+    // So nội dung chỉ tiêu qua 1 chuỗi, không phụ thuộc thứ tự cột.
+    const withContent = list => list.map(r => ({ ...r, content: JSON.stringify(Object.entries(r.targets).sort(([a], [b]) => (a < b ? -1 : 1))) }));
+    const plan = planImport({
+      rows: withContent(rows), existing: withContent(existing), keyOf, fields: ['content'], replaceAll: wantsReplaceAll(req.body)
+    });
+    plan.missingColumns = keptColumns;
+    const confirm = askReplaceConfirm(req.body, [{
+      label: `Chỉ tiêu tháng ${months.map(m => m.split('-').reverse().join('/')).join(', ')}`,
+      plan,
+      describe: r => `${r.entityCode} (${r.periodMonth.toISOString().slice(0, 10).split('-').reverse().join('/')})`
+    }]);
+    if (confirm) return res.json(confirm);
+
     // preserveTrangThaiIfUnspecified: file nhập không nhất thiết có cột
     // TrangThai (chỉ dùng để sửa số liệu) — không được để re-upload âm thầm
     // mở lại 1 siêu thị đã đóng (xem chú thích trong lib/salesTargetsImport.js).
-    const result = await upsertSalesTargets(pool, domain, rows, req.admin.username, { preserveTrangThaiIfUnspecified: true });
-    await logAction(req, { module: 'Nhập chỉ tiêu', actionType: 'NHAP_CHI_TIEU', targetObject: domain, description: `Nhập file chỉ tiêu domain "${domain}": thêm mới ${result.inserted}, cập nhật ${result.updated} dòng` });
+    await upsertSalesTargets(pool, domain, rows, req.admin.username, { preserveTrangThaiIfUnspecified: true });
+    await deleteByIds(() => pool.request(), 'dwh.SalesTargets', plan.toDelete);
+    await logAction(req, { module: 'Nhập chỉ tiêu', actionType: 'NHAP_CHI_TIEU', targetObject: domain, description: `Nhập file chỉ tiêu domain "${domain}" (tháng ${months.join(', ')}): ${planText(plan)}` });
     // CẢNH BÁO (không chặn) mã EntityCode nào trong file không khớp bất kỳ
     // chi nhánh nào đang có dữ liệu đồng bộ thật — xem chú thích
     // findUnknownEntityCodes() trong lib/salesTargetsImport.js. Chạy SAU khi
@@ -260,7 +293,7 @@ router.post('/import', requireMenuEdit(menuCode), upload.single('file'), async (
     } catch (warnErr) {
       console.warn('⚠️  [sales-targets] Không đối chiếu được EntityCode với dữ liệu thực đạt:', warnErr.message);
     }
-    res.json({ ...result, rowErrors, unknownEntityCodes });
+    res.json({ ...planSummary(plan), rowErrors, unknownEntityCodes });
   } catch (err) { next(err); }
 });
 

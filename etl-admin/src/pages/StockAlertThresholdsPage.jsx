@@ -15,14 +15,13 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
+import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 export default function StockAlertThresholdsPage() {
-  const [file, setFile] = useState(null);
   const [importResult, setImportResult] = useState(null);
   const [error, setError] = useState('');
   const [filterMaHang, setFilterMaHang] = useState('');
   const [rows, setRows] = useState([]);
-  const [importing, setImporting] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [downloadingExport, setDownloadingExport] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -73,26 +72,6 @@ export default function StockAlertThresholdsPage() {
     } finally { setBulkDeleting(false); }
   }
 
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setImportResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-
-    const formData = new FormData();
-    formData.append('file', file);
-    setImporting(true);
-    try {
-      const result = await api.post('/stock-alert-thresholds/import', formData, true);
-      setImportResult(result);
-      setFile(null);
-      reload();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setImporting(false);
-    }
-  }
 
   async function downloadTemplate() {
     setError('');
@@ -136,10 +115,9 @@ export default function StockAlertThresholdsPage() {
         CHƯA nhập hàng trong 2 năm gần nhất (không tra được NCC thật).
       </p>
       <p>
-        <strong>Lưu ý</strong>: mỗi lần nhập chỉ <strong>THAY</strong> ngưỡng của ĐÚNG (các) siêu thị
-        (Mã điểm) CÓ xuất hiện trong file đang upload — ngưỡng của các siêu thị KHÁC (không có trong
-        file) giữ nguyên, không bị ảnh hưởng. Nếu tài khoản của bạn chỉ được giao quản lý 1 (vài) siêu
-        thị cụ thể, file upload cũng CHỈ được chứa đúng (các) siêu thị đó.
+        <strong>Lưu ý</strong>: mã hàng đã khai ở siêu thị đó thì cập nhật, mã mới thì thêm, mã không có trong
+        file giữ nguyên. Chọn "Thay toàn bộ" thì chỉ thay ngưỡng của (các) siêu thị có trong file. Nếu tài
+        khoản của bạn chỉ được giao quản lý một số siêu thị, file cũng chỉ được chứa các siêu thị đó.
       </p>
       {error && <div className="form-error"><p>{error}</p></div>}
 
@@ -148,20 +126,16 @@ export default function StockAlertThresholdsPage() {
           {downloadingTemplate ? 'Đang tải...' : 'Tải file mẫu'}
         </button>
       </div>
-      <form className="stacked-form" onSubmit={submitImport}>
-        <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-        <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file ngưỡng cảnh báo'}</button>
-      </form>
+      <ImportFileForm
+        url="/stock-alert-thresholds/import"
+        buttonText="Nhập file ngưỡng cảnh báo"
+        onResult={(result) => { setImportResult(result); if (result) reload(); }}
+      />
 
       {importResult && (
         <div className="import-result">
-          <p>✅ Đã thay ngưỡng của (các) siêu thị trong file: {importResult.count ?? 0} dòng.</p>
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
+          <ImportCounts result={importResult} />
+          <ImportNotes title={`⚠️ ${importResult.rowErrors.length} dòng cần xem lại:`} items={importResult.rowErrors} />
         </div>
       )}
 

@@ -28,6 +28,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
+import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 const EMPTY_CAMPAIGN_FORM = { name: '', startDate: '', endDate: '' };
 
@@ -306,31 +307,10 @@ function PricingPanelTitle() {
 // đủ chi tiết lỗi/tự nội suy của TỪNG loại Chỉ tiêu.
 function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
   const [error, setError] = useState('');
-  const [file, setFile] = useState(null);
-  const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setImportResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-    const formData = new FormData();
-    formData.append('file', file);
-    setImporting(true);
-    try {
-      const result = await api.post(`/forecast-post-campaigns/${campaignId}/import`, formData, true);
-      setImportResult(result);
-      setFile(null);
-      onImported();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setImporting(false);
-    }
-  }
 
   async function downloadTemplate() {
     setDownloadingTemplate(true);
@@ -359,13 +339,13 @@ function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
     // 0 thêm mới/0 cập nhật/0 dòng lỗi — KHÔNG hiện "✅ thành công" (dễ hiểu
     // nhầm là ĐÃ xử lý xong trong khi thật ra sheet này không có gì để đọc,
     // có thể do để trống CÓ CHỦ Ý hoặc gõ sai tên tab — xem findSheetByName()).
-    const nothingHappened = sheetResult.inserted === 0 && sheetResult.updated === 0 && !sheetResult.rowErrors?.length && !sheetResult.autoMapped?.length;
+    const nothingHappened = !sheetResult.inserted && !sheetResult.updated && !sheetResult.unchanged && !sheetResult.rowErrors?.length && !sheetResult.autoMapped?.length;
     return (
       <div style={{ marginTop: 8 }}>
         {nothingHappened ? (
           <p>— <strong>{label}</strong>: không có dòng dữ liệu nào để nhập (sheet để trống, hoặc tên tab không đúng).</p>
         ) : (
-          <p>✅ <strong>{label}</strong> — đã thêm mới {sheetResult.inserted}, cập nhật {sheetResult.updated} dòng.</p>
+          <ImportCounts result={sheetResult} label={label} />
         )}
         {sheetResult.rowErrors?.length > 0 && (
           <>
@@ -373,6 +353,10 @@ function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
             <ul>{sheetResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
           </>
         )}
+        <ImportNotes
+          title={`⚠️ ${sheetResult.oldScopeRows.length} mã trong file có phạm vi mới, dòng phạm vi cũ vẫn còn. Muốn bỏ dòng cũ thì xoá dòng đó, hoặc nhập lại và chọn "Thay toàn bộ":`}
+          items={sheetResult.oldScopeRows}
+        />
         {sheetResult.autoMapped?.length > 0 && (
           <>
             <p>ℹ️ Đã tự động nội suy {sheetResult.autoMapped.length} dòng gõ mã kho (STK_ID) sang đúng Mã Điểm:</p>
@@ -396,10 +380,12 @@ function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
         </button>
       </div>
       {isActive && (
-        <form className="stacked-form" onSubmit={submitImport}>
-          <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-          <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập dữ liệu'}</button>
-        </form>
+        <ImportFileForm
+          key={campaignId}
+          url={`/forecast-post-campaigns/${campaignId}/import`}
+          buttonText="Nhập dữ liệu"
+          onResult={(result) => { setImportResult(result); if (result) onImported(); }}
+        />
       )}
       {importResult && (
         <div className="import-result">

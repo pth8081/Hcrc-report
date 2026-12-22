@@ -164,8 +164,8 @@ const SECTIONS = [
               Danh sách mặt hàng <strong>BẮT BUỘC luôn phải có hàng</strong> ("hàng Core"), khai riêng cho Mart
               và Minimart — dùng cho báo cáo "Core stock = 0" bên rp-user (khác báo cáo "Top bán chạy tồn kho=0",
               vốn tự xếp hạng không cần khai danh sách). Upload file Excel 2 sheet cố định "Core Mart"/"Core
-              Minimart" — mỗi lần upload là THAY HẲN toàn bộ danh sách của đúng loại điểm có trong file (không
-              cộng dồn) — xoá 1 mã khỏi file rồi nhập lại nghĩa là mã đó không còn thuộc diện Core nữa.
+              Minimart". Mặc định nhập file chỉ cập nhật mã đã có và thêm mã mới; chọn "Thay toàn bộ" thì danh sách của
+              loại điểm có trong file sẽ đúng bằng file, mã không có trong file bị xoá (có hỏi lại trước khi xoá).
             </p>
             <p className="huong-dan-see-also">
               Xem đầy đủ (kể cả cách so khớp với file Excel gốc của DSMART16): tài liệu kỹ thuật

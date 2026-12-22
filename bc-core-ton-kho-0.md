@@ -138,13 +138,12 @@ cả xem — cùng nguyên tắc trang "Ánh xạ Điểm - STK_ID"):
 | `MaNganh` | Tuỳ chọn | Hiện trong cột "Mã ngành" của báo cáo |
 | `TenNganh` | Tuỳ chọn | Hiện trong cột "Tên ngành" của báo cáo |
 
-**QUAN TRỌNG — mỗi lần upload là THAY HẲN (replace), không phải cộng dồn**:
-sheet nào có trong file thì XOÁ HẾT danh sách cũ của ĐÚNG loại điểm đó rồi
-ghi lại toàn bộ theo file mới — mã hàng nào bị xoá khỏi file rồi nhập lại
-sẽ KHÔNG CÒN thuộc diện Core nữa. Sheet nào KHÔNG có trong file (vd chỉ
-upload 1 sheet "Core Mart") thì danh sách hiện tại của loại điểm kia
-("Core Minimart") GIỮ NGUYÊN, không bị xoá. Điều này khác hẳn "Ánh xạ Điểm
-- STK_ID" (upsert cộng dồn theo khoá).
+**Cách nhập lại (bản 14.62)**: mặc định mã đã có (theo Mã kho + mã hàng) thì cập
+nhật, mã mới thì thêm, mã không có trong file VẪN là hàng Core; file thiếu cột nào
+thì giữ giá trị cũ của cột đó. Muốn bỏ mã khỏi danh sách: xoá dòng đó, hoặc chọn
+"Thay toàn bộ" khi nhập → danh sách của loại điểm có trong file đúng bằng file (có
+hỏi lại trước khi xoá). Sheet KHÔNG có trong file (hoặc không có dòng nào) thì danh
+sách của loại điểm đó GIỮ NGUYÊN. Trước bản 14.62 mỗi lần nhập luôn là thay hẳn.
 
 Có nút **"Xuất tất cả (Excel)"** để tải lại đúng danh sách đang lưu (cùng
 khuôn file mẫu) — dùng để đối chiếu/chỉnh sửa rồi upload lại.

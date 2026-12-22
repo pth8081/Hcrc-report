@@ -97,16 +97,20 @@ mới "Nhom nganh hang" — xem mục 2):
   siêu thị này, cho đúng năm đang quy hoạch — dùng tính "DS mã quy
   hoạch"/Pareto 80%. Để trống = mã đó KHÔNG tính vào các cột doanh
   số/Pareto (không báo lỗi, chỉ KHÔNG đóng góp số).
-- `LaMaCore` — đánh dấu mã Core, xét RIÊNG từng dòng lúc nhập file (từ bản
-  14.61, theo yêu cầu người dùng):
-  - Có nhập (1/Có/X = Core, 0 = không) → theo đúng file.
-  - Để trống, hoặc file không có cột này → hệ thống tự tra "Danh sách hàng Core"
-    trên etl-admin (`etl.CoreItemList`, gồm cả Core Mart và Core Minimart) và ghi
-    luôn vào hệ thống: là Core khi danh sách đó có ĐÚNG mã hàng này ở 1 Mã kho của
-    ĐÚNG siêu thị đó (Mã kho mới hoặc cũ, theo "Ánh xạ Điểm - STK_ID").
+- `LaMaCore` — đánh dấu mã Core, xét RIÊNG từng dòng lúc nhập file (bản 14.62,
+  theo yêu cầu người dùng):
+  - Đã nhập (1/Có/X = Core, 0 = không) → theo đúng giá trị đã nhập, ở file này hoặc ở
+    lần trước nếu file lần này không có cột `LaMaCore`.
+  - Chưa nhập → hệ thống tra "Danh sách hàng Core" trên etl-admin (`etl.CoreItemList`,
+    gồm cả Core Mart và Core Minimart) và hỏi "Bạn có muốn cập nhật theo danh sách này
+    không?":
+    - Đồng ý → là Core khi danh sách đó có ĐÚNG mã hàng này ở 1 Mã kho của ĐÚNG siêu thị
+      đó (Mã kho mới hoặc cũ, theo "Ánh xạ Điểm - STK_ID"); không có thì không phải Core.
+    - Không → để nguyên giá trị đang có (mã mới thì chưa phải Core).
+    - Siêu thị chưa có mã nào ở "Danh sách hàng Core" → không hỏi, để nguyên, có báo lại.
   - Chỉ tra lúc nhập: "Danh sách hàng Core" thay đổi sau đó thì phải nhập lại file.
-  - File "Xuất tất cả" ghi lại đúng những gì đã gõ, mã tự tra để trống → sửa cột khác rồi
-    nhập lại thì mã gõ tay giữ nguyên, mã tự tra được tra lại theo danh sách mới nhất.
+  - File "Xuất tất cả" chỉ ghi giá trị đã gõ, mã điền theo danh sách để trống → nhập lại
+    file đó thì mã gõ tay giữ nguyên, mã còn lại được hỏi và tra lại theo danh sách mới nhất.
   - Ô công thức lỗi (#N/A...) ở cột này coi như để trống.
 - `etl.AsmNganhHangNhom` — Nhóm lớn (Tươi sống/FMCG, admin tự đặt tên)
   gán cho 1 Ngành hàng TẠI 1 siêu thị cụ thể (xác nhận người dùng: 1
@@ -351,16 +355,19 @@ Trọng số vào 1 file):
 
 1. Sheet **"Ton min ASM"** — cột `MaDiem` (BẮT BUỘC, Mã điểm 3 số,
    KHÔNG được là Kho), `MaHang` (BẮT BUỘC), `TenChungTPTS` (TUỲ CHỌN, gõ
-   tay), `TonMin` (BẮT BUỘC, số), `DS2026DuKien` (TUỲ CHỌN, số — cho
+   tay), `TonMin` (số, BẮT BUỘC với mã mới), `DS2026DuKien` (TUỲ CHỌN, số — cho
    Recap 2), `LaMaCore` (TUỲ CHỌN, 1/Có/X — cho Recap 2; để trống thì
-   tự tra "Danh sách hàng Core").
+   hỏi có tra "Danh sách hàng Core" không).
 2. Sheet **"Nhom nganh hang"** (TUỲ CHỌN — có thể để trống/không có
    trong file nếu chưa cần Recap 2) — cột `MaDiem`, `MaNganhHang`,
    `NhomLon` (gõ tay tuỳ ý, vd "Tươi sống"/"FMCG").
 
 Bấm **"Tải file mẫu"** để lấy đúng khung 2 sheet này → điền → **"Nhập
-file Tồn min ASM"** — REPLACE theo TỪNG Mã điểm CÓ trong file, ở CẢ 2
-sheet ĐỘC LẬP nhau (Mã điểm khác không có trong sheet đó giữ nguyên).
+file Tồn min ASM"**. Mặc định: mã đã có thì cập nhật, mã mới thì thêm, mã
+không có trong file giữ nguyên; file thiếu cột nào thì giữ giá trị cũ của cột đó.
+Chọn "Thay toàn bộ" thì danh sách của (các) Mã điểm có trong từng sheet đúng bằng
+file (có hỏi lại trước khi xoá), Mã điểm khác giữ nguyên. Chi tiết: mục 16.1 của
+`hướng_dẫn_báo_cáo.md`.
 
 File có dòng MaDiem là Kho (ở BẤT KỲ sheet nào) → bị từ chối CẢ FILE
 (400, không ghi gì), thông báo rõ (các) Mã điểm nào là Kho.

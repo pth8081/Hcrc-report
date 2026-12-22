@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
+import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 // startDate/endDate (bản 12.48, theo yêu cầu người dùng — "tôi muốn bạn
 // có thêm start date và enddate khi khai báo") — TUỲ CHỌN (KHÁC HẲN
@@ -192,8 +193,6 @@ function CampaignDetail({ campaign, onClose }) {
 function SkuPanel({ campaignId, isActive }) {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
-  const [file, setFile] = useState(null);
-  const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -206,25 +205,6 @@ function SkuPanel({ campaignId, isActive }) {
   }
   useEffect(reload, [campaignId]);
 
-  async function submitImport(e) {
-    e.preventDefault();
-    setError('');
-    setImportResult(null);
-    if (!file) return setError('Chọn file .xlsx trước');
-    const formData = new FormData();
-    formData.append('file', file);
-    setImporting(true);
-    try {
-      const result = await api.post(`/push-sale-campaigns/${campaignId}/skus/import`, formData, true);
-      setImportResult(result);
-      setFile(null);
-      reload();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setImporting(false);
-    }
-  }
 
   async function downloadTemplate() {
     setDownloadingTemplate(true);
@@ -301,26 +281,23 @@ function SkuPanel({ campaignId, isActive }) {
         </button>
       </div>
       {isActive && (
-        <form className="stacked-form" onSubmit={submitImport}>
-          <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-          <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : 'Nhập file mã hàng'}</button>
-        </form>
+        <ImportFileForm
+          key={campaignId}
+          url={`/push-sale-campaigns/${campaignId}/skus/import`}
+          buttonText="Nhập file mã hàng"
+          onResult={(result) => { setImportResult(result); if (result) reload(); }}
+        />
       )}
       {importResult && (
         <div className="import-result">
-          <p>✅ Đã thêm mới {importResult.inserted}, cập nhật {importResult.updated} dòng.</p>
+          <ImportCounts result={importResult} />
           {importResult.autoMapped?.length > 0 && (
             <>
               <p>ℹ️ Đã tự động nội suy {importResult.autoMapped.length} dòng gõ mã kho (STK_ID) sang đúng Mã Điểm:</p>
               <ul>{importResult.autoMapped.map((e, i) => <li key={i}>{e}</li>)}</ul>
             </>
           )}
-          {importResult.rowErrors?.length > 0 && (
-            <>
-              <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
-              <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-            </>
-          )}
+          <ImportNotes title={`⚠️ ${importResult.rowErrors.length} dòng cần xem lại:`} items={importResult.rowErrors} />
         </div>
       )}
       <DataTable

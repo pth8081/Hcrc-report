@@ -57,6 +57,26 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.62 — Nhập file chỉ tiêu: tuỳ chọn "Thay toàn bộ", giữ giá trị cũ của cột thiếu
+
+Theo yêu cầu người dùng (22/12/2026), áp dụng cho mọi trang nhập file ở etl-admin:
+- Mặc định: dòng trùng thì cập nhật, dòng mới thì thêm, dòng không có trong file giữ nguyên.
+  3 trang trước đây luôn thay hẳn (Tồn min ASM, Cảnh báo hàng tồn, Danh sách hàng Core) cũng
+  đổi theo quy tắc này.
+- Tuỳ chọn mới "Thay toàn bộ danh sách cũ bằng file này" (mặc định không chọn): luôn hỏi lại, nêu
+  rõ các dòng sẽ xoá; chỉ thay trong phạm vi của file (tháng, chiến dịch, siêu thị...).
+- File thiếu cột nào thì giữ giá trị cũ của cột đó, nên có thể sửa 1 cột mà không cần file đủ cột.
+- Tồn min ASM: mã chưa nhập `LaMaCore` thì hỏi có điền theo "Danh sách hàng Core" không, không đồng
+  ý thì để nguyên (bản 14.61 tự điền không hỏi).
+- Forecast Post: báo các dòng phạm vi cũ còn lại khi mã hàng có phạm vi mới. Weekly Post: file chỉ có
+  dòng Mart hoặc MiniMart của mã đang khai riêng 2 bên thì giữ chỉ tiêu bên kia.
+- Kết quả nhập ghi rõ số dòng cập nhật, thêm mới, không đổi, bị xoá.
+- Sửa lỗi quyền: tài khoản `dwh_target_importer` chưa có quyền DELETE trên `dwh.SalesTargets` trong
+  `dwh/grants.sql`, nên nút "Xoá" ở các trang Chỉ tiêu có thể báo lỗi.
+
+Phần dùng chung: `etl/lib/importPlan.js`, `etl-admin/src/components/ImportFileForm.jsx`. Quy tắc đầy đủ:
+mục 16.1 của `hướng_dẫn_báo_cáo.md`.
+
 ## 14.61 — Tồn min ASM: tự điền mã Core từ "Danh sách hàng Core"
 
 Người dùng báo các cột "DS mã quy hoạch", "Mã Core trong QH"... ở Recap 2 đều bằng 0.

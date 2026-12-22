@@ -13,10 +13,13 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
-  parseCoreItemListFile, replaceCoreItemList,
+  parseCoreItemListFile, writeCoreItemList,
   buildCoreItemListTemplate, buildCoreItemListExport, LOAI_DIEM_TO_SHEET
 } = require('../../lib/coreItemListImport');
 const { logAction } = require('../../lib/auditLog');
+const {
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+} = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -105,40 +108,38 @@ router.post('/import', requireMenuEdit('core-item-list'), upload.single('file'),
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rowsByLoaiDiem, rowErrors } = parsed;
-    const totalRows = Object.values(rowsByLoaiDiem).reduce((sum, rows) => sum + rows.length, 0);
-    if (!totalRows && !Object.keys(rowsByLoaiDiem).length) {
-      return res.status(400).json({ error: 'Không có sheet hợp lệ nào trong file', rowErrors });
-    }
+    const { sheets, rowErrors } = parsed;
+    const loaiDiems = Object.keys(sheets).filter(loaiDiem => sheets[loaiDiem].rows.length);
+    if (!loaiDiems.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
+    const blocked = replaceBlockedByErrors(req.body, rowErrors);
+    if (blocked) return res.status(400).json(blocked);
 
     const pool = await getPool('ADMIN');
+    const existing = (await pool.request().query(`
+      SELECT Id AS id, LoaiDiem AS loaiDiem, MaKho AS maKho, MaDiem AS maDiem, MaHang AS maHang, MH AS mh, TenHang AS tenHang, Dvt AS dvt,
+        MaNganh AS maNganh, TenNganh AS tenNganh, MaNCC AS maNCC, TenNCC AS tenNCC, LuongGiaoHang AS luongGiaoHang
+      FROM etl.CoreItemList
+    `)).recordset;
+    // Mã có ở sheet kia thì đã được thay ở sheet kia, không tính là dòng bị xoá.
+    const keyOf = r => makeKey(r.maKho, r.maHang);
+    const sheetByKey = new Map(loaiDiems.flatMap(loaiDiem => sheets[loaiDiem].rows.map(r => [keyOf(r), loaiDiem])));
+    const parts = loaiDiems.map(loaiDiem => ({
+      label: LOAI_DIEM_TO_SHEET[loaiDiem],
+      loaiDiem,
+      describe: r => `${r.maHang} (kho ${r.maKho})`,
+      plan: planImport({
+        rows: sheets[loaiDiem].rows, existing, missing: sheets[loaiDiem].missing, keyOf,
+        fields: ['loaiDiem', 'maDiem', 'mh', 'tenHang', 'dvt', 'maNganh', 'tenNganh', 'maNCC', 'tenNCC', 'luongGiaoHang'],
+        replaceAll: wantsReplaceAll(req.body),
+        inReplaceScope: r => r.loaiDiem === loaiDiem && (sheetByKey.get(keyOf(r)) || loaiDiem) === loaiDiem
+      })
+    }));
+    const confirm = askReplaceConfirm(req.body, parts);
+    if (confirm) return res.json(confirm);
 
-    // Chặn XOÁ SẠCH âm thầm: 1 sheet có mặt trong file nhưng 0 dòng dữ liệu
-    // (vd tải file mẫu về rồi lỡ upload lại chưa điền, hoặc xuất file gần
-    // như trống) sẽ REPLACE thành DANH SÁCH RỖNG cho đúng loại điểm đó — nếu
-    // loại điểm đó ĐANG có dữ liệu, đây rất có thể là nhầm lẫn (báo cáo "Core
-    // stock = 0" của loại điểm đó sẽ mất hết cảnh báo hết hàng). Bắt xác
-    // nhận rõ ràng (confirmEmpty=true) trước khi cho phép — không chặn nếu
-    // loại điểm đó ĐANG rỗng sẵn (không có gì để mất).
-    const emptyLoaiDiemNeedingConfirm = [];
-    for (const [loaiDiem, rows] of Object.entries(rowsByLoaiDiem)) {
-      if (rows.length > 0) continue;
-      const existing = await pool.request().input('loaiDiem', sql.VarChar(20), loaiDiem)
-        .query('SELECT COUNT(*) AS Cnt FROM etl.CoreItemList WHERE LoaiDiem = @loaiDiem');
-      if (existing.recordset[0].Cnt > 0) emptyLoaiDiemNeedingConfirm.push(loaiDiem);
-    }
-    if (emptyLoaiDiemNeedingConfirm.length && req.body.confirmEmpty !== 'true') {
-      return res.status(400).json({
-        error: `Sheet của loại điểm ${emptyLoaiDiemNeedingConfirm.join(', ')} có mặt trong file nhưng KHÔNG có dòng dữ liệu nào — sẽ XOÁ SẠCH danh sách Core hiện có của loại điểm đó (báo cáo "Core stock = 0" tương ứng sẽ mất hết dữ liệu). Nếu chắc chắn muốn xoá sạch, tick xác nhận rồi nhập lại.`,
-        requiresConfirm: true,
-        emptyLoaiDiem: emptyLoaiDiemNeedingConfirm
-      });
-    }
-
-    const counts = await replaceCoreItemList(pool, rowsByLoaiDiem, req.admin.username);
-    const summary = Object.entries(counts).map(([loaiDiem, n]) => `${loaiDiem}: ${n} mã`).join(', ');
-    await logAction(req, { module: 'Danh sách hàng Core', actionType: 'NHAP_DANH_SACH_HANG_CORE', targetObject: 'CoreItemList', description: `Nhập file danh sách hàng Core (THAY HẲN): ${summary}` });
-    res.json({ counts, rowErrors });
+    await writeCoreItemList(pool, parts.flatMap(p => sheets[p.loaiDiem].rows), parts.flatMap(p => [...p.plan.matched, ...p.plan.toDelete]), req.admin.username);
+    await logAction(req, { module: 'Danh sách hàng Core', actionType: 'NHAP_DANH_SACH_HANG_CORE', targetObject: 'CoreItemList', description: `Nhập file danh sách hàng Core: ${parts.map(p => `${p.label}: ${planText(p.plan)}`).join('; ')}` });
+    res.json({ parts: parts.map(p => ({ label: p.label, ...planSummary(p.plan) })), rowErrors });
   } catch (err) { next(err); }
 });
 

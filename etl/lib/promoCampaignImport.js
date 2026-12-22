@@ -18,6 +18,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { makeKey } = require('./importPlan');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -124,7 +125,7 @@ function readHeaders(sheet, fields) {
 // không nhầm dán nguyên cả 23 cột từ file báo cáo gốc vào đây.
 //
 // BẢN 21/12/2026 (theo yêu cầu người dùng) — BỎ 2 cột khỏi danh sách
-// nhập tay, cả 2 đều TỰ TÍNH trong parseSkuRows() bên dưới:
+// nhập tay, cả 2 đều TỰ TÍNH trong parseSkuEntries()/buildSkuRows() bên dưới:
 //   - "Mã sản phẩm" (SkuCode, 6 số) — LUÔN = RIGHT("Mã 10 số", 6), đúng
 //     quy tắc đã áp dụng ở MỌI nơi khác trong hệ thống (xem
 //     lib/brgWeeklyPostCore.js — SkuCode là khoá JOIN tồn kho/NCC, không
@@ -179,7 +180,8 @@ function computePlannedRevenue(qty, applyScope, giaBanLe, giaKmMart, giaKmMini, 
   return (qty || 0) * price / (1 + (taxRate || 0));
 }
 
-// parseSkuRows(sheet) -> { rows, rowErrors, rowWarnings } — TÁCH RIÊNG
+// parseSkuEntries(sheet) -> { entriesByMaHang, missing, rowErrors, rowWarnings }, rồi
+// buildSkuRows() gộp thành dòng CSDL — TÁCH RIÊNG
 // khỏi việc đọc file/tra sheet (bản 14.25) để dùng lại được từ CẢ parser
 // combined bên dưới LẪN (nếu sau này cần) đọc đơn lẻ, không còn gắn liền
 // với readSheet(buffer) cũ.
@@ -211,7 +213,7 @@ function computePlannedRevenue(qty, applyScope, giaBanLe, giaKmMart, giaKmMini, 
 //   - Tổ hợp KHÁC (vd "All" lẫn với "Mart"/"MiniMart" cho CÙNG 1 mã hàng)
 //     -> KHÔNG RÕ Ý ĐỊNH, an toàn hơn là LOẠI TRỪ toàn bộ các dòng THỪA
 //     (giữ dòng đầu) kèm lỗi rõ ràng, thay vì đoán mò cách gộp.
-function parseSkuRows(sheet) {
+function parseSkuEntries(sheet) {
   const { col } = readHeaders(sheet, SKU_FIELDS);
   if (col.MaHang === -1) throw new Error(`Sheet "${SKU_SHEET_NAME}" thiếu cột bắt buộc "Mã 10 số"`);
 
@@ -283,13 +285,91 @@ function parseSkuRows(sheet) {
       percentKm: cell(col.PercentKm),
       taxRate,
       applyScope,
-      soLuongKeHoachTotal,
-      doanhThuKeHoachTotal: computePlannedRevenue(soLuongKeHoachTotal, applyScope, giaBanLe, giaKmMart, giaKmMini, taxRate)
+      soLuongKeHoachTotal
     });
   });
 
+  const missing = SKU_FIELDS.filter(f => f.key !== 'MaHang' && col[f.key] === -1)
+    .map(f => ({ field: f.key[0].toLowerCase() + f.key.slice(1), label: f.label }));
+  return { entriesByMaHang, missing, rowErrors, rowWarnings };
+}
+
+// Tách dòng đang có trong CSDL về dạng "mỗi phạm vi 1 dòng" như trong file.
+function oldRowToEntries(old) {
+  const shared = {
+    skuName: old.skuName, deptName: old.deptName, giaBanLe: old.giaBanLe, giaKmMart: old.giaKmMart, giaKmMini: old.giaKmMini,
+    promoNote: old.promoNote, percentKm: old.percentKm, taxRate: old.taxRate
+  };
+  if (!isSplitRow(old)) return [{ ...shared, applyScope: old.applyScope, soLuongKeHoachTotal: old.soLuongKeHoachTotal }];
+  return [
+    { ...shared, giaKmMini: null, applyScope: 'Mart', soLuongKeHoachTotal: old.soLuongKeHoachMart },
+    { ...shared, giaKmMart: null, applyScope: 'MiniMart', soLuongKeHoachTotal: old.soLuongKeHoachMini }
+  ];
+}
+
+// Ghép các dòng của 1 mã hàng trong file với dòng đang có (bản 14.62):
+//  - File thiếu cột nào thì lấy giá trị cũ của cột đó.
+//  - Mã đang khai riêng Mart + MiniMart mà file chỉ có 1 trong 2 dòng: giữ nguyên dòng còn lại,
+//    trừ khi chọn "Thay toàn bộ".
+// Trả mảng dòng mới, rỗng nếu không xác định được (đã ghi vào rowErrors).
+function mergeWithOldEntries(maHang, entries, old, { missing, replaceAll, rowErrors, rowWarnings }) {
+  const lacks = (field) => missing.some(m => m.field === field);
+  const oldEntries = oldRowToEntries(old);
+  const oldIsSplit = oldEntries.length === 2;
+  const lacksQty = lacks('soLuongKeHoachTotal');
+  const where = `Sheet "${SKU_SHEET_NAME}" dòng ${entries[0].rowNumber}: Mã "${maHang}"`;
+
+  let result = entries;
+  if (oldIsSplit && entries.length === 1 && (lacks('applyScope') || (entries[0].applyScope === 'All' && lacksQty))) {
+    if (!lacksQty) {
+      rowErrors.push(`${where} đang khai chỉ tiêu riêng cho Mart và MiniMart, nhưng file không có cột "Áp dụng" nên không biết số lượng này của dòng nào — dòng này bị bỏ qua`);
+      return [];
+    }
+    result = oldEntries.map(o => ({
+      ...entries[0], applyScope: o.applyScope,
+      ...(o.applyScope === 'Mart' ? { giaKmMini: null } : { giaKmMart: null })
+    }));
+  } else if (!oldIsSplit && entries.length === 2 && lacksQty && old.applyScope === 'All') {
+    rowErrors.push(`${where} đang có 1 chỉ tiêu chung cho cả chuỗi, file tách thành Mart và MiniMart nhưng không có cột "Số lượng kế hoạch (cả chuỗi)" nên không chia được — các dòng của mã này bị bỏ qua`);
+    return [];
+  }
+
+  result = result.map(e => {
+    const sameScope = oldEntries.find(o => o.applyScope === e.applyScope);
+    const source = sameScope || (result.length === 1 && !oldIsSplit ? oldEntries[0] : { ...oldEntries[0], giaKmMart: old.giaKmMart, giaKmMini: old.giaKmMini, soLuongKeHoachTotal: null });
+    const filled = { ...e };
+    for (const { field } of missing) if (field !== 'applyScope') filled[field] = source[field];
+    if (lacks('applyScope') && !oldIsSplit) filled.applyScope = old.applyScope;
+    return filled;
+  });
+
+  if (!replaceAll && oldIsSplit && result.length === 1 && result[0].applyScope !== 'All') {
+    const [e] = result;
+    const other = oldEntries.find(o => o.applyScope !== e.applyScope);
+    // Các cột dùng chung cho cả 2 phạm vi thì theo dòng vừa nhập.
+    result.push({
+      ...other, rowNumber: null, skuCode: e.skuCode, skuName: e.skuName, deptName: e.deptName,
+      giaBanLe: e.giaBanLe, promoNote: e.promoNote, percentKm: e.percentKm, taxRate: e.taxRate
+    });
+    rowWarnings.push(`${where}: file chỉ có dòng ${e.applyScope}, chỉ tiêu ${other.applyScope} đang có được giữ nguyên. Muốn bỏ thì chọn "Thay toàn bộ".`);
+  }
+  return result;
+}
+
+// buildSkuRows(sku, existing, replaceAll) -> rows (1 dòng/mã hàng, đúng cột CSDL). `sku` là kết quả
+// của parseSkuEntries(); lỗi/cảnh báo phát sinh được ghi thêm vào sku.rowErrors/sku.rowWarnings.
+function buildSkuRows(sku, existing, replaceAll) {
+  const { entriesByMaHang, missing, rowErrors, rowWarnings } = sku;
+  const oldByMaHang = new Map(existing.map(r => [makeKey(r.maHang), r]));
   const rows = [];
-  for (const [maHang, entries] of entriesByMaHang) {
+  for (const [maHang, fileEntries] of entriesByMaHang) {
+    const old = oldByMaHang.get(makeKey(maHang));
+    const entries = (old ? mergeWithOldEntries(maHang, fileEntries, old, { missing, replaceAll, rowErrors, rowWarnings }) : fileEntries)
+      .map(e => ({
+        ...e,
+        doanhThuKeHoachTotal: computePlannedRevenue(e.soLuongKeHoachTotal, e.applyScope, e.giaBanLe, e.giaKmMart, e.giaKmMini, e.taxRate)
+      }));
+    if (!entries.length) continue;
     if (entries.length === 1) {
       const e = entries[0];
       rows.push({
@@ -330,7 +410,8 @@ function parseSkuRows(sheet) {
     const martEntry = entries.find(e => e.applyScope === 'Mart');
     const miniEntry = entries.find(e => e.applyScope === 'MiniMart');
     const base = entries[0];
-    rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": MaHang "${maHang}" xuất hiện ở dòng ${martEntry.rowNumber} ("Áp dụng"=Mart) và dòng ${miniEntry.rowNumber} ("Áp dụng"=MiniMart) — ĐÃ GỘP thành 1 dòng duy nhất, giữ ĐÚNG giá/chỉ tiêu RIÊNG từng phạm vi (KHÔNG loại trừ dòng nào).`);
+    // Dòng ghép với chỉ tiêu cũ (không phải 2 dòng trong file) đã có cảnh báo riêng hoặc không cần báo.
+    if (fileEntries.length === 2) rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": MaHang "${maHang}" xuất hiện ở dòng ${martEntry.rowNumber} ("Áp dụng"=Mart) và dòng ${miniEntry.rowNumber} ("Áp dụng"=MiniMart) — ĐÃ GỘP thành 1 dòng duy nhất, giữ ĐÚNG giá/chỉ tiêu RIÊNG từng phạm vi (KHÔNG loại trừ dòng nào).`);
 
     // CẢNH BÁO (bản 14.32, sửa theo /code-review) — "Giá bán lẻ"/"Total
     // KM" (PercentKm)/"Thuế"/"Note" KHÔNG tách riêng Mart/MiniMart (CHỈ
@@ -351,7 +432,7 @@ function parseSkuRows(sheet) {
       return a !== b;
     };
     const mismatched = Object.keys(sharedFieldLabels).filter(key => valuesDiffer(martEntry[key], miniEntry[key]));
-    if (mismatched.length) {
+    if (mismatched.length && fileEntries.length === 2) {
       rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": MaHang "${maHang}" — dòng Mart (dòng ${martEntry.rowNumber}) và dòng MiniMart (dòng ${miniEntry.rowNumber}) ghi KHÁC NHAU ở cột ${mismatched.map(k => `"${sharedFieldLabels[k]}"`).join(', ')} (các cột này KHÔNG tách riêng Mart/MiniMart) — CHỈ giữ giá trị của dòng Mart (${mismatched.map(k => `${sharedFieldLabels[k]}=${martEntry[k]}`).join(', ')}), giá trị ở dòng MiniMart bị BỎ QUA. Sửa lại cho khớp 2 dòng nếu đây KHÔNG phải chủ ý.`);
     }
 
@@ -368,7 +449,7 @@ function parseSkuRows(sheet) {
     });
   }
 
-  return { rows, rowErrors, rowWarnings };
+  return rows;
 }
 
 const STORE_WEIGHT_FIELDS = [
@@ -376,7 +457,7 @@ const STORE_WEIGHT_FIELDS = [
   { key: 'StoreWeight', label: 'Trọng số' }
 ];
 
-// parseStoreWeightRows(sheet) -> { rows, rowErrors } — mirror parseSkuRows()
+// parseStoreWeightRows(sheet) -> { rows, rowErrors } — mirror parseSkuEntries()
 // ở trên (bản 14.25, tách khỏi readSheet(buffer) cũ).
 function parseStoreWeightRows(sheet) {
   const { col } = readHeaders(sheet, STORE_WEIGHT_FIELDS);
@@ -407,9 +488,8 @@ function parseStoreWeightRows(sheet) {
   return { rows, rowErrors };
 }
 
-// parsePromoCampaignCombinedFile(buffer) -> { skuRows, skuRowErrors,
-// skuRowWarnings, storeWeightRows, storeWeightRowErrors } (bản 14.25,
-// thêm `skuRowWarnings` ở bản 14.32) — ĐỌC CẢ 2 SHEET trong CÙNG 1 file,
+// parsePromoCampaignCombinedFile(buffer) -> { sku (xem parseSkuEntries),
+// storeWeightRows, storeWeightRowErrors } (bản 14.25) — ĐỌC CẢ 2 SHEET trong CÙNG 1 file,
 // tra theo TÊN sheet (KHÔNG theo vị trí — admin ghép file có thể lỡ đảo
 // thứ tự 2 sheet). Thiếu BẤT KỲ sheet nào trong 2 sheet bắt buộc -> ném
 // lỗi NGAY (KHÔNG xử lý được 1 phần), route trả 400 rõ ràng tên sheet
@@ -418,10 +498,10 @@ async function parsePromoCampaignCombinedFile(buffer) {
   const workbook = await loadWorkbookChecked(buffer);
   const skuSheet = getNamedSheet(workbook, SKU_SHEET_NAME);
   const storeWeightSheet = getNamedSheet(workbook, STORE_WEIGHT_SHEET_NAME);
-  const sku = parseSkuRows(skuSheet);
+  const sku = parseSkuEntries(skuSheet);
   const storeWeight = parseStoreWeightRows(storeWeightSheet);
   return {
-    skuRows: sku.rows, skuRowErrors: sku.rowErrors, skuRowWarnings: sku.rowWarnings,
+    sku,
     storeWeightRows: storeWeight.rows, storeWeightRowErrors: storeWeight.rowErrors
   };
 }
@@ -457,7 +537,7 @@ CREATE TABLE #StagingPromoSkus (
   ApplyScope           VARCHAR(20) NOT NULL,
   -- SoLuongKeHoachMart/DoanhThuKeHoachMart/SoLuongKeHoachMini/DoanhThuKeHoachMini
   -- (bản 14.32) — chỉ tiêu RIÊNG Mart/MiniMart khi 1 mã hàng được GỘP từ
-  -- 2 dòng "Áp dụng" khác nhau trong file nhập (xem parseSkuRows()); NULL
+  -- 2 dòng "Áp dụng" khác nhau trong file nhập (xem buildSkuRows()); NULL
   -- khi mã hàng KHÔNG bị tách (chỉ 1 dòng trong file).
   SoLuongKeHoachMart   DECIMAL(18,3) NULL,
   DoanhThuKeHoachMart  DECIMAL(18,2) NULL,
@@ -619,15 +699,18 @@ async function buildPromoCampaignCombinedTemplate() {
 // được TÁCH LẠI thành 2 dòng khi xuất, round-trip Xuất -> sửa -> Nhập lại
 // cho ra ĐÚNG y hệt file nhập ban đầu khi 2 dòng Mart/MiniMart gốc GHI
 // GIỐNG NHAU ở "Giá bán lẻ"/"Total KM"/"Thuế"/"Note" (4 cột KHÔNG tách
-// riêng được, xem parseSkuRows()) — nếu 2 dòng gốc KHÁC NHAU ở các cột
+// riêng được, xem buildSkuRows()) — nếu 2 dòng gốc KHÁC NHAU ở các cột
 // này, round-trip KHÔNG còn chính xác tuyệt đối (chỉ giữ lại giá trị
 // dòng Mart, xem rowWarnings lúc nhập) — KHÔNG đổi khuôn cột theo yêu
 // cầu người dùng "tôi muốn giữ nguyên mẫu này". Mã hàng KHÔNG bị tách
 // xuất nguyên 1 dòng như cũ.
-function skuRowToExportRows(r) {
-  const isSplit = r.soLuongKeHoachMart != null || r.doanhThuKeHoachMart != null
+function isSplitRow(r) {
+  return r.soLuongKeHoachMart != null || r.doanhThuKeHoachMart != null
     || r.soLuongKeHoachMini != null || r.doanhThuKeHoachMini != null;
-  if (!isSplit) {
+}
+
+function skuRowToExportRows(r) {
+  if (!isSplitRow(r)) {
     return [[
       r.maHang, r.skuName, r.deptName, r.giaBanLe, r.giaKmMart, r.giaKmMini,
       r.promoNote, r.percentKm, r.taxRate, r.applyScope, r.soLuongKeHoachTotal
@@ -697,7 +780,7 @@ async function computeStoreRevenueByMaDiem(dwhPool, stkToMaDiem, fromISO, toISO)
 }
 
 module.exports = {
-  parsePromoCampaignCombinedFile,
+  parsePromoCampaignCombinedFile, buildSkuRows,
   upsertPromoCampaignSkus, upsertPromoCampaignStoreWeights,
   buildPromoCampaignCombinedTemplate, buildPromoCampaignCombinedExport,
   computeStoreRevenueByMaDiem,

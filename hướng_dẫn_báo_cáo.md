@@ -1768,6 +1768,50 @@ hàng Core, 4 domain tuỳ chọn, tạo báo cáo, so khớp cột với file m
 khách hàng, hỏi & đáp). Xem file đó, không lặp lại nội dung ở đây — cùng
 quy tắc đã nêu ở mục 12 (mỗi báo cáo độc lập có 1 file hướng dẫn riêng).
 
+## 16.1. Quy tắc chung khi nhập file chỉ tiêu/danh mục trên etl-admin (bản 14.62)
+
+Áp dụng cho MỌI trang nhập file Excel: Chỉ tiêu theo tháng/ngày, Weekly Post, Push Sale, Forecast
+Post, Tồn min ASM, Cảnh báo hàng tồn, Danh sách hàng Core, B2B trong lẻ, Truy xuất hàng hoá, Ánh xạ
+Điểm - STK_ID, Siêu thị NSO, Siêu thị HUB.
+
+1. **Mặc định** (không chọn gì): dòng trùng thì cập nhật, dòng mới thì thêm, dòng đang có mà không có
+   trong file thì giữ nguyên.
+2. **File không có hẳn 1 cột**: giữ giá trị cũ của cột đó. Vì vậy muốn sửa 1 cột của 1.000 dòng thì
+   chỉ cần file gồm cột khoá (xem bảng) và cột cần sửa.
+3. **File có cột nhưng ô để trống**: xoá giá trị cũ của ô đó. Ngoại lệ, để trống vẫn giữ giá trị cũ:
+   `TrangThai` (chỉ tiêu tháng), "Giá trị điều kiện" (B2B trong lẻ), "Ghi chú" (Truy xuất hàng hoá).
+4. **Chọn "Thay toàn bộ danh sách cũ bằng file này"**: sau khi nhập, danh sách đúng bằng file; dòng cũ
+   không có trong file bị xoá, chỉ trong phạm vi ở bảng dưới. Hệ thống luôn hỏi lại, nêu số dòng và
+   các dòng sẽ xoá. File còn dòng lỗi thì không cho thay toàn bộ. Sheet không có dòng nào thì không
+   thay gì.
+
+| Trang | Dòng trùng khi giống nhau (cột khoá) | "Thay toàn bộ" chỉ thay |
+|---|---|---|
+| Chỉ tiêu theo tháng/ngày | Siêu thị và/hoặc ngành hàng + tháng (ngày) | Các tháng có trong file, đúng loại chỉ tiêu của trang |
+| Weekly Post | Mã 10 số; trọng số theo Mã điểm | Chiến dịch đang mở |
+| Push Sale | Mã hàng + Mã ST | Chiến dịch đang mở |
+| Forecast Post | Mã hàng + các cột phạm vi (điểm áp dụng/loại trừ, Mart, Minimart) | Chiến dịch đang mở, sheet có dữ liệu |
+| Tồn min ASM | Mã điểm + mã hàng (sheet nhóm: Mã điểm + ngành hàng) | Các siêu thị có trong từng sheet |
+| Cảnh báo hàng tồn | Mã điểm + mã hàng | Các siêu thị có trong file |
+| Danh sách hàng Core | Mã kho + mã hàng | Core Mart hoặc Core Minimart, tuỳ sheet có trong file |
+| B2B trong lẻ, Truy xuất hàng hoá | Mã hàng | Cả danh sách |
+| Ánh xạ Điểm - STK_ID, NSO, HUB | Mã điểm | Cả danh sách |
+
+Trường hợp riêng:
+- **Mẫu chỉ tiêu HCRC** (mỗi dòng 1 loại chỉ tiêu): file chỉ có dòng doanh thu thì chỉ tiêu giao dịch
+  đang có giữ nguyên, và ngược lại.
+- **Weekly Post**: mã đang khai riêng Mart và MiniMart mà file chỉ có 1 trong 2 dòng thì dòng còn lại giữ
+  nguyên (có cảnh báo). "Doanh thu kế hoạch" luôn tính lại theo giá, thuế, số lượng sau khi nhập.
+- **Forecast Post**: các cột phạm vi là khoá nên bắt buộc có. Mã hàng đổi phạm vi thì thành dòng mới, dòng
+  phạm vi cũ vẫn còn và được báo lại sau khi nhập.
+- **Tồn min ASM**: mã chưa nhập `LaMaCore` thì hỏi có điền theo "Danh sách hàng Core" không (xem
+  `bc-asm.md`). `TonMin` chỉ bắt buộc với mã mới.
+
+Trong code: `etl/lib/importPlan.js` (so dòng, giữ cột thiếu, hỏi lại) và
+`etl-admin/src/components/ImportFileForm.jsx` (khung nhập file). Trang nhập file mới phải dùng 2 phần này.
+
+---
+
 ## 17. Danh mục báo cáo — TOÀN BỘ báo cáo đã có + file hướng dẫn riêng
 
 **Theo yêu cầu người dùng (bản 9.64)** — bảng này là "bản tổng hợp" DUY
