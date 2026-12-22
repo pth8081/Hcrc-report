@@ -19,10 +19,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 **Không đổi CSDL, không cần build lại trang nào, không cần chạy lại script seed.**
 
 Các bước triển khai (đúng thứ tự):
-1. `git pull`.
-2. `pm2 restart hcrc-etl hcrc-api-server`.
-3. ETL → "Đồng bộ" → "Giá bán theo SKU - Live (DSMART16)": để TẮT "Giữ lịch sử theo ngày", bấm "Chạy thử". Lượt đầu lấy
-   bù giá đổi từ 18/11 nên lâu hơn bình thường.
+0. ETL → "Log" của job "Giá bán theo SKU - Live (DSMART16)": lỗi phải bắt đầu bằng "Chặn đồng bộ". Nếu là lỗi khác thì
+   vẫn lên bản được, nhưng phần giá chưa được sửa, cần tìm nguyên nhân tiếp.
+1. `cd /opt/Hcrc-report && git pull`, rồi `pm2 stop hcrc-etl`.
+2. Chạy trên `HCRC_ETL` (chỉ đụng 2 job giá bán và vùng giá, không xoá dữ liệu). Bắt buộc, kể cả khi đã bật "Giữ lịch sử" để
+   chạy tạm: job nhớ vị trí đọc dở từ lúc bị kẹt, không đặt lại thì lượt lấy bù có thể sót một số mã mà vẫn báo thành công.
+   ```sql
+   UPDATE etl.SyncJobs SET KeepHistory = 0 WHERE TargetDomain IN ('giaban_zone_sku', 'vung_gia_stk');
+   UPDATE s SET LastOffset = NULL, LastOffsetWindowStart = NULL,
+          LastSyncedAt = CASE WHEN s.LastSyncedAt > '2026-11-10' THEN '2026-11-10' ELSE s.LastSyncedAt END
+   FROM etl.SyncState s JOIN etl.SyncJobs j ON j.Id = s.SyncJobId
+   WHERE j.TargetDomain IN ('giaban_zone_sku', 'vung_gia_stk');
+   ```
+3. `pm2 start hcrc-etl`, rồi `pm2 restart hcrc-api-server`. Job giá tự chạy trong 15 phút, hoặc bấm "Chạy thử". Lượt đầu
+   lấy bù giá đổi từ 10/11 nên lâu hơn bình thường.
 4. Gửi đối tác tài liệu `api-san-luong-ban-sku-cho-doi-tac.md` 1.2 và `api-ton-kho-cho-doi-tac.md` 1.4 (BỎ mục nội bộ).
 
 **Cách kiểm tra**: ETL → "Log", job giá bán phải "Thành công". Chạy trên `HCRC_DWH`, phải ra giờ hôm nay:

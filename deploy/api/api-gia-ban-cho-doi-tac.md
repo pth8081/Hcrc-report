@@ -131,9 +131,10 @@ curl "https://api.brgmart.vn/api/v1/reports/gia-ban/run?maVach=8934696001589&maD
   giá (domain đó chỉ mang đúng 1 mã vạch mặc định mỗi SKU).
 
 **Giá đứng từ 18/11/2026 (sửa ở bản 14.68)**: job "Giá bán theo SKU" chỉ mang về mã vừa đổi giá, nên các dòng cũ cần thay
-trải nhiều ngày. Chốt an toàn chống mất lịch sử (`etl/lib/upsert.js`) hiểu nhầm và chặn mọi lượt chạy với lỗi "Chặn đồng
-bộ...". Nay bỏ chốt cho `giaban_zone_sku` và `vung_gia_stk` (`LATEST_ONLY_DOMAINS`) vì không nơi nào đọc giá cũ. Để 2 job
-này TẮT "Giữ lịch sử theo ngày".
+trải nhiều ngày. Chốt an toàn chống mất lịch sử (`etl/lib/upsert.js`) hiểu nhầm và chặn với lỗi "Chặn đồng bộ..."
+(tái hiện trên máy thử). Nay bỏ chốt cho `giaban_zone_sku` và `vung_gia_stk` (`LATEST_ONLY_DOMAINS`) vì không nơi nào đọc giá cũ. Để 2 job
+này TẮT "Giữ lịch sử theo ngày". Job bị kẹt lâu ngày thì phải đặt lại `etl.SyncState` trước khi chạy bù, xem mục 14.68 ở
+`deploy/Nhật ký triển khai (từ bản 8.31).md`.
 
 **Các bước triển khai (theo đúng thứ tự):**
 

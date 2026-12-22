@@ -59,10 +59,11 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 ## 14.68 — Sửa giá bán đứng từ 18/11, thêm bộ lọc cho API tồn kho và số lượng bán
 
-- **Giá bán trả cho đối tác đứng từ 18/11/2026.** Job "Giá bán theo SKU" bị chốt an toàn "Chặn đồng bộ" chặn ở mọi
+- **Giá bán trả cho đối tác đứng từ 18/11/2026.** Nguyên nhân (tái hiện trên máy thử, trên máy chủ cần xem "Log" để
+  xác nhận): job "Giá bán theo SKU" bị chốt an toàn "Chặn đồng bộ" chặn ở mọi
   lượt chạy, vì nó chỉ mang về mã vừa đổi giá nên các dòng cũ cần thay luôn trải quá 3 ngày. Bỏ chốt này cho đúng 2 bộ
-  dữ liệu chỉ cần giá trị mới nhất: giá bán và vùng giá theo siêu thị. Mọi dữ liệu khác vẫn được bảo vệ như cũ. Lượt
-  chạy đầu tiên sau khi lên bản tự lấy bù giá đổi từ 18/11.
+  dữ liệu chỉ cần giá trị mới nhất: giá bán và vùng giá theo siêu thị. Mọi dữ liệu khác vẫn được bảo vệ như cũ. Khi
+  lên bản phải chạy câu SQL đặt lại vị trí đọc của job (xem nhật ký triển khai) để lấy bù đủ giá đã đổi.
 - **API tồn kho và số lượng bán lọc được theo `maDiem`, `maHang`** (yêu cầu 22/12/2026). Trước đây 2 tham số này bị bỏ
   qua, đối tác phải tải cả ngày rồi tự tìm. Cách gọi cũ không đổi.
 - Tài liệu đối tác: số lượng bán 1.2, tồn kho 1.4; giá bán ghi rõ `capNhatLuc` là lần giá của mã đó đổi gần nhất.
