@@ -61,18 +61,16 @@ Với mỗi dòng (Mã điểm, Mã hàng) đã khai:
 | Trạng thái mã hàng | `pmh_full_barcode.TrangThaiLabel` (dịch từ `SKU_DEF.STATUS`) — KHÔNG có trong danh mục ghi `"Chưa có trong danh mục SKU_DEF"` |
 | Cảnh báo | Xem công thức mục trên |
 
-### Sheet "Recap 1" — tổng hợp 2 CHIỀU
+### Sheet "Recap 1" — tổng hợp theo SIÊU THỊ, chia theo NGÀNH HÀNG
 
-Theo yêu cầu người dùng ("liệt kê theo vừa siêu thị trước và ứng với
-ngành hàng như nào, và từ chiều ngành hàng trước và ứng với siêu thị như
-nào") — 2 khối tách biệt trong CÙNG 1 sheet:
-
-- **Khối A — "Theo SIÊU THỊ trước..."**: mỗi siêu thị 1 dòng "TỔNG CỘNG
-  SIÊU THỊ" (đậm, nền xám), bên dưới là các dòng con theo TỪNG Ngành hàng
-  CÓ mặt trong siêu thị đó.
-- **Khối B — "Theo NGÀNH HÀNG trước..."**: mỗi ngành hàng 1 dòng "TỔNG
-  CỘNG NGÀNH HÀNG", bên dưới là các dòng con theo TỪNG Siêu thị CÓ bán
-  ngành hàng đó.
+**SỬA bản 22/12/2026, theo yêu cầu người dùng** — trước đây sheet có 2
+khối tách biệt ("A. Theo SIÊU THỊ trước..." và "B. Theo NGÀNH HÀNG
+trước..."). Đã **BỎ HẲN khối B** (và dòng tiêu đề "A. ..." vì không còn
+khối thứ 2 để phân biệt) — khi chỉ xem 1 (vài) siêu thị, khối B chỉ lặp
+lại Y HỆT số liệu của khối A theo thứ tự khác, không thêm thông tin gì
+mới. Giờ sheet chỉ còn ĐÚNG 1 bảng: mỗi siêu thị 1 dòng "TỔNG CỘNG SIÊU
+THỊ" (đậm, nền xám), bên dưới là các dòng con theo TỪNG Ngành hàng CÓ mặt
+trong siêu thị đó.
 
 Mỗi dòng (tổng lẫn con) có đủ 4 cột đếm:
 - **Số mã theo dõi** = tổng số dòng (Mã điểm, Mã hàng) thuộc đúng nhóm đó.
@@ -316,10 +314,11 @@ xem/xoá, sửa/thêm qua sheet "Nhom nganh hang" ở trên) để kiểm tra l�
    ĐÃ khai ở bước 5 (kể cả dòng không cảnh báo, không bị ẩn) — đối chiếu
    1 dòng CÓ tồn thấp hơn Tồn min (tô CAM, mã vẫn Hoạt động), 1 dòng mã
    hàng đã biết bị khoá (tô XANH LÁ), và nếu có cả 2 cùng lúc thì tô ĐỎ.
-2. Chuyển sheet "Recap 1" — xác nhận có đủ 2 khối A (theo Siêu thị) và B
-   (theo Ngành hàng), mỗi khối có dòng "TỔNG CỘNG..." đậm + các dòng con,
-   số đếm Cam/Xanh lá/Đỏ ở dòng tổng = TỔNG các dòng con tương ứng (đối
-   chiếu tay 1 nhóm nhỏ).
+2. Chuyển sheet "Recap 1" — xác nhận chỉ còn ĐÚNG 1 bảng theo Siêu thị
+   (không còn khối "B. Theo NGÀNH HÀNG trước..." — đã bỏ bản 22/12/2026),
+   mỗi siêu thị có dòng "TỔNG CỘNG SIÊU THỊ" đậm + các dòng con theo
+   Ngành hàng, số đếm Cam/Xanh lá/Đỏ ở dòng tổng = TỔNG các dòng con
+   tương ứng (đối chiếu tay 1 nhóm nhỏ).
 3. Xác nhận KHÔNG CÓ Mã điểm nào là Kho xuất hiện trong báo cáo (đã chặn
    từ bước nhập).
 4. Chuyển sheet "Recap 2 - Quy hoạch ngành hàng" — thử CẢ 2 trường hợp:

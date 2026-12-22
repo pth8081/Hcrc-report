@@ -307,8 +307,13 @@ async function runAsmRecapSheet(definition, filterValues = {}) {
 
   const rows = [];
 
-  // Khối A — theo SIÊU THỊ trước, bên trong chia theo NGÀNH HÀNG.
-  rows.push({ __isSectionHeader: true, __sectionLabel: 'A. Theo SIÊU THỊ trước, bên trong mỗi siêu thị chia theo NGÀNH HÀNG' });
+  // Theo SIÊU THỊ trước, bên trong chia theo NGÀNH HÀNG — SỬA bản
+  // 22/12/2026, theo yêu cầu người dùng: bỏ hẳn khối "B. Theo NGÀNH HÀNG
+  // trước, bên trong mỗi ngành hàng chia theo SIÊU THỊ" (trước đây đứng
+  // ngay sau khối này) — khi báo cáo chỉ xem ĐÚNG 1 siêu thị (trường hợp
+  // phổ biến nhất), khối B chỉ lặp lại Y HỆT số liệu của khối A theo thứ
+  // tự khác, không thêm thông tin gì mới. KHÔNG còn 2 khối để phân biệt
+  // nên bỏ luôn dòng tiêu đề "A. ..." — sheet giờ chỉ còn đúng 1 bảng.
   const stores = [...new Map(detailRows.map(r => [r.maDiem, r.tenSieuThi])).entries()].sort((a, b) => a[0].localeCompare(b[0]));
   for (const [maDiem, tenSieuThi] of stores) {
     const rowsStore = detailRows.filter(r => r.maDiem === maDiem);
@@ -318,20 +323,6 @@ async function runAsmRecapSheet(definition, filterValues = {}) {
     for (const [maNganhHang, tenNganhHang] of nganhList) {
       const rowsSub = rowsStore.filter(r => (r.maNganhHang || '') === maNganhHang);
       rows.push(buildSubtotalRow({ maDiem: '', tenSieuThi: '', maNganhHang, tenNganhHang }, rowsSub));
-    }
-  }
-
-  // Khối B — theo NGÀNH HÀNG trước, bên trong chia theo SIÊU THỊ.
-  rows.push({ __isSectionHeader: true, __sectionLabel: 'B. Theo NGÀNH HÀNG trước, bên trong mỗi ngành hàng chia theo SIÊU THỊ' });
-  const nganhHangs = [...new Map(detailRows.map(r => [r.maNganhHang || '', r.tenNganhHang || '(chưa có dữ liệu ngành hàng)'])).entries()]
-    .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-  for (const [maNganhHang, tenNganhHang] of nganhHangs) {
-    const rowsNganh = detailRows.filter(r => (r.maNganhHang || '') === maNganhHang);
-    rows.push(buildSubtotalRow({ maDiem: '', tenSieuThi: '', maNganhHang, tenNganhHang: `TỔNG CỘNG NGÀNH HÀNG — ${tenNganhHang}` }, rowsNganh));
-    const storesInNganh = [...new Map(rowsNganh.map(r => [r.maDiem, r.tenSieuThi])).entries()].sort((a, b) => a[0].localeCompare(b[0]));
-    for (const [maDiem, tenSieuThi] of storesInNganh) {
-      const rowsSub = rowsNganh.filter(r => r.maDiem === maDiem);
-      rows.push(buildSubtotalRow({ maDiem, tenSieuThi, maNganhHang: '', tenNganhHang: '' }, rowsSub));
     }
   }
 
@@ -417,7 +408,23 @@ async function loadDoanhThuToanNganh(pool, stkIds, fromDate, toDate) {
   `);
   const map = new Map(); // "STK_ID|MaNganhHang" -> tổng doanh thu
   for (const row of result.recordset) {
-    map.set(`${row.StkId}|${row.MaNganhHang || ''}`, Number(row.TongDoanhThu) || 0);
+    // .trim() BẮT BUỘC (SỬA LỖI THẬT, phát hiện 22/12/2026 qua báo cáo
+    // người dùng — "Recap 2 nhiều cột không có số mà dữ liệu đã có rồi")
+    // — ĐÚNG lớp lỗi đã gặp/đã sửa nhiều lần ở các file khác trong dự án
+    // (vd lib/top200SaleRunner.js:buildChainTotals(),
+    // lib/doanhThuNganhHangMtdKeHoachRunner.js) — cột `StkId`/`MaNganhHang`
+    // trả về từ SQL Server (CAST JSON_VALUE(...) AS NVARCHAR, nguồn VIEW
+    // KHÔNG RTRIM, lưu CHAR có đệm khoảng trắng, vd "12171       ") KHÔNG
+    // TỰ GỌN khi SELECT — IN (...) ở WHERE phía trên vẫn khớp đúng (SQL
+    // Server bỏ qua khoảng trắng THỪA Ở CUỐI khi so sánh `=`), nhưng GIÁ
+    // TRỊ TRẢ VỀ dùng làm khoá Map ở đây vẫn giữ nguyên phần đệm — nơi gọi
+    // (buildNganhRow() bên dưới) tra `doanhThuMap.get(\`${stk}|${maNganhHang}\`)`
+    // bằng giá trị SẠCH (từ etl.DiemStkMapping/detailRows, không đệm)
+    // KHÔNG BAO GIỜ khớp được khoá có đệm này — toàn bộ "Doanh số All hệ
+    // thống"/"Doanh số Siêu thị Quy hoạch" ra 0 dù dữ liệu nguồn có thật.
+    const stkId = (row.StkId || '').trim();
+    const maNganhHang = (row.MaNganhHang || '').trim();
+    map.set(`${stkId}|${maNganhHang}`, Number(row.TongDoanhThu) || 0);
   }
   return map;
 }

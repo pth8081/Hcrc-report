@@ -57,6 +57,38 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.56 — ASM: sửa lỗi THẬT Recap 2 ra 0 doanh số + bỏ khối B ở Recap 1
+
+**Theo báo cáo người dùng 22/12/2026** — *"Recap2 nhiều cột không có số
+mà dữ liệu đã có rồi"* + *"bạn bỏ mục B trong báo cáo sheet recap1 đi
+nhé"*.
+
+**Lỗi THẬT ở Recap 2**: `loadDoanhThuToanNganh()` (`lib/asmRunner.js`)
+KHÔNG `.trim()` giá trị `StkId`/`MaNganhHang` trả về từ SQL Server (2 cột
+tính từ `JSON_VALUE(Dimensions, ...)`, nguồn VIEW không RTRIM, lưu CHAR
+có đệm khoảng trắng, vd `"12171       "`) trước khi dùng làm khoá
+`Map` — `IN (...)` ở WHERE vẫn khớp đúng (SQL Server bỏ qua khoảng trắng
+THỪA Ở CUỐI khi so sánh `=`), nhưng GIÁ TRỊ TRẢ VỀ dùng làm khoá tra cứu
+ở tầng JS vẫn giữ phần đệm — nơi gọi tra bằng giá trị SẠCH (từ
+`etl.DiemStkMapping`) KHÔNG BAO GIỜ khớp được, khiến "Doanh số All hệ
+thống"/"Doanh số Siêu thị Quy hoạch" LUÔN ra 0 dù dữ liệu nguồn có thật
+— ĐÚNG lớp lỗi đã gặp/sửa nhiều lần ở các file khác (`lib/
+top200SaleRunner.js`, `lib/doanhThuNganhHangMtdKeHoachRunner.js`). Đã
+thêm `.trim()` cho cả 2 cột khi build Map.
+
+**Sheet "Recap 1"**: bỏ hẳn khối "B. Theo NGÀNH HÀNG trước, bên trong
+mỗi ngành hàng chia theo SIÊU THỊ" (chỉ lặp lại y hệt số liệu khối A
+theo thứ tự khác, không thêm thông tin khi xem ít siêu thị) — kèm bỏ
+luôn dòng tiêu đề "A. ..." vì không còn khối thứ 2 để phân biệt. Sheet
+giờ chỉ còn đúng 1 bảng: mỗi siêu thị → các ngành hàng con.
+
+**KHÔNG đổi schema CSDL, KHÔNG đổi route/frontend.**
+
+**Cách kiểm tra**: mở báo cáo "ASM" → sheet "Recap 1" chỉ còn 1 bảng
+(không còn khối B) → sheet "Recap 2" cột "Doanh số All hệ thống"/"Doanh
+số Siêu thị Quy hoạch" ra số thật (khác 0) nếu ngành hàng/khoảng ngày
+đang xem có phát sinh doanh thu.
+
 ## 14.55 — Top 200 Sale: sửa lỗi THẬT thiếu cột chỉ số chính đang xếp hạng
 
 **Theo báo cáo người dùng 21/12/2026** — *"Các sheet đang bị lẫn ví dụ

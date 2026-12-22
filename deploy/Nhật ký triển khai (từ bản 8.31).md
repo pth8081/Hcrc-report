@@ -14,6 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.56 — ASM: sửa lỗi Recap 2 ra 0 doanh số + bỏ khối B ở Recap 1
+
+**KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server` + tài liệu.
+
+`loadDoanhThuToanNganh()` thiếu `.trim()` khi đọc StkId/MaNganhHang trả
+về từ SQL khiến 2 cột "Doanh số All hệ thống"/"Doanh số Siêu thị Quy
+hoạch" ở Recap 2 LUÔN ra 0 dù dữ liệu nguồn có thật. Sheet "Recap 1" bỏ
+hẳn khối "B. Theo NGÀNH HÀNG trước..." (xem chi tiết ở `VERSION.md`/
+`bc-asm.md`).
+
+Các bước triển khai:
+1. `git pull`.
+2. `pm2 restart hcrc-rp-server` (CHỈ service rp-server).
+3. KHÔNG cần build lại `rp-user`, KHÔNG cần chạy lại seed script.
+
+**Cách kiểm tra**: mở báo cáo "ASM" → "Recap 1" chỉ còn 1 bảng (không
+còn khối B) → "Recap 2" cột "Doanh số All hệ thống"/"Doanh số Siêu thị
+Quy hoạch" ra số thật (khác 0) nếu ngành hàng/khoảng ngày đang xem có
+phát sinh doanh thu.
+
+---
+
 ## 14.55 — Top 200 Sale: sửa lỗi thiếu cột chỉ số chính đang xếp hạng
 
 **KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server`.
