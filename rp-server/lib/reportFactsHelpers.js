@@ -306,7 +306,12 @@ async function loadLatestDimensionsForDomain(pool, domain, dimensionKeys, sinceD
 // của 1 cột đã index (KHÔNG PHẢI EntityCode) để lọc trước khi
 // ROW_NUMBER() — seek qua index đó rồi mới PARTITION BY EntityCode trên
 // tập ĐÃ LỌC (nhỏ hơn nhiều), thay vì PARTITION BY trên TOÀN domain.
-async function loadLatestDimensionsForDomainByCode(pool, domain, dimensionKeys, codeColumn, codes, sinceDate = null) {
+//
+// `also` (bản 14.64, tuỳ chọn) = { column, values } — lọc THÊM 1 cột đã index khác, vd chỉ
+// lấy các kho đang xem thay vì mọi siêu thị. Danh sách quá dài thì bỏ qua điều kiện này (giới
+// hạn 2100 tham số/câu) — vì vậy nơi gọi vẫn PHẢI tự lọc lại kết quả.
+const MAX_ALSO_VALUES = 150;
+async function loadLatestDimensionsForDomainByCode(pool, domain, dimensionKeys, codeColumn, codes, sinceDate = null, also = null) {
   dimensionKeys.forEach(assertSafeFieldKey);
   assertSafeFieldKey(codeColumn);
   if (!codes.length) return new Map();
@@ -328,12 +333,17 @@ async function loadLatestDimensionsForDomainByCode(pool, domain, dimensionKeys, 
       dateFilter = 'AND EventDate >= @sinceDate';
     }
     const codeParams = buildEntityCodeParams(request, chunk, 'code');
+    let alsoFilter = '';
+    if (also && also.values.length && also.values.length <= MAX_ALSO_VALUES) {
+      assertSafeFieldKey(also.column);
+      alsoFilter = `AND ${also.column} IN (${buildEntityCodeParams(request, also.values, 'also').join(', ')})`;
+    }
     const result = await request.query(`
       SELECT EntityCode, EventDate, ${selectCols} FROM (
         SELECT EntityCode, EventDate, Dimensions,
           ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
         FROM dwh.ReportFacts
-        WHERE Domain = @domain AND ${codeColumn} IN (${codeParams.join(', ')}) ${dateFilter}
+        WHERE Domain = @domain AND ${codeColumn} IN (${codeParams.join(', ')}) ${alsoFilter} ${dateFilter}
       ) latest WHERE rn = 1
     `);
     // TRIM — ĐÚNG mẫu loadLatestDimensionsForDomain() bản 9.58 (xem chú

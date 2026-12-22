@@ -7,22 +7,21 @@
 const { getPool } = require('../db');
 
 const CACHE_TTL_MS = 60 * 1000;
-let cache = null; // { expiresAt, rows: [{maDiem, maHang, tenChungTPTS, tonMin, ds2026DuKien, laMaCore}] }
+let cache = null; // { expiresAt, rows: [{maDiem, maHang, tenChungTPTS, tonMin, laMaCore}] }
 
 async function loadAsmTonMinTargets() {
   if (cache && cache.expiresAt > Date.now()) return cache.rows;
 
   try {
     const pool = await getPool('ETL_DIEM_STK');
-    // DS2026DuKien/LaMaCore (bản mới, 19/12/2026, sheet "Recap 2") — xem
-    // chú thích đầy đủ ở etl-db/schema.sql:ALTER TABLE etl.AsmTonMinTargets.
-    const result = await pool.request().query('SELECT MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCore FROM etl.AsmTonMinTargets ORDER BY MaDiem, MaHang');
+    // LaMaCore dùng cho sheet "Recap 2". Cột DS2026DuKien không còn đọc (bản 14.64): doanh số
+    // ở Recap 2 lấy từ số thực bán.
+    const result = await pool.request().query('SELECT MaDiem, MaHang, TenChungTPTS, TonMin, LaMaCore FROM etl.AsmTonMinTargets ORDER BY MaDiem, MaHang');
     const rows = result.recordset.map(r => ({
       maDiem: r.MaDiem,
       maHang: r.MaHang,
       tenChungTPTS: r.TenChungTPTS || null,
       tonMin: Number(r.TonMin),
-      ds2026DuKien: r.DS2026DuKien === null || r.DS2026DuKien === undefined ? null : Number(r.DS2026DuKien),
       laMaCore: !!r.LaMaCore
     }));
     cache = { expiresAt: Date.now() + CACHE_TTL_MS, rows };

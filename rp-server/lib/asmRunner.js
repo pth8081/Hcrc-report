@@ -42,6 +42,7 @@ const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
 const { formatDateVN, nowLabelVN } = require('./reportTitleDate');
 const { loadSkuStatusDelta } = require('./skuStatusHistory');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
+const { withRequestCache } = require('./reportHeavyDataCache');
 const { loadAsmTonMinTargets, loadAsmNganhHangNhom } = require('./asmTonMinTargets');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
@@ -98,7 +99,15 @@ function describeRecapColumns() {
 // buildDetailRows() — nạp mọi nguồn + tính cảnh báo cho MỖI dòng đã khai ở
 // etl.AsmTonMinTargets. Trả về mảng "phẳng" (đã gắn __rowFillColor), dùng
 // lại được CHO CẢ 2 sheet (sheet "asm" dùng thẳng, sheet "recap" nhóm lại).
-async function buildDetailRows(definition, filterValues = {}) {
+//
+// Cả 6 sheet đều dựng từ CÙNG các dòng này. "Xuất gộp" (có __heavyDataCache) chỉ tải 1 lần cho
+// cả file (bản 14.64, trước đó mỗi sheet tải lại nên xuất mất nhiều phút). "Lọc" 1 sheet luôn
+// tải số mới nhất. Nơi gọi KHÔNG được sửa dòng dùng chung (trừ cột STT).
+function buildDetailRows(definition, filterValues = {}) {
+  return withRequestCache(filterValues.__heavyDataCache, 'asm:detailRows', () => loadDetailRows(definition, filterValues));
+}
+
+async function loadDetailRows(definition, filterValues) {
   let targets = await loadAsmTonMinTargets();
   // maDiem (TUỲ CHỌN, optionsSource.storeCatalog — mirror
   // seedPurchaseOrderReports.js) — rỗng = toàn hệ thống (hành vi mặc
@@ -135,18 +144,23 @@ async function buildDetailRows(definition, filterValues = {}) {
   // (các) mã hàng đã khai ở etl.AsmTonMinTargets.
   const wantedKeys = new Set();
   const wantedMaHang = new Set();
+  const wantedStkIds = new Set();
   for (const t of targets) {
     wantedMaHang.add(t.maHang);
     const info = diemMapping.get(t.maDiem);
     if (!info) continue;
-    for (const stk of info.maStkMoi) wantedKeys.add(`${stk}|${t.maHang}`);
+    for (const stk of info.maStkMoi) {
+      wantedKeys.add(`${stk}|${t.maHang}`);
+      wantedStkIds.add(stk);
+    }
   }
   const stockDomain = definition.stockDomain || 'tonkho_chitiet_sku';
   const stockDims = await loadLatestDimensionsForDomainByCode(
     pool, stockDomain,
     ['MaChiNhanh', 'TenChiNhanh', 'MaHangHienThi', 'TenHang', 'MaNganhHang', 'TenNganhHang', 'MaNCC', 'TenNCC'],
     'MaHangHienThi', [...wantedMaHang],
-    daysAgoUTC(KHO_SU_DUNG_RANG_BUOC_NGAY)
+    daysAgoUTC(KHO_SU_DUNG_RANG_BUOC_NGAY),
+    { column: 'MaChiNhanh', values: [...wantedStkIds] }
   );
   const stockByStkAndHang = new Map(); // "STK|MaHang" -> [entityCode, ...]
   for (const [entityCode, info] of stockDims) {
@@ -246,9 +260,7 @@ async function buildDetailRows(definition, filterValues = {}) {
       // describeDetailColumns()/describeRecapColumns() nên ExcelJS/web tự
       // bỏ qua).
       __loaiCanhBao: duoiMin && khacHoatDong ? 'DO' : duoiMin ? 'CAM' : khacHoatDong ? 'XANH' : 'OK',
-      // ds2026DuKien/laMaCore (sheet "Recap 2") — xem
-      // etl.AsmTonMinTargets.DS2026DuKien/LaMaCore.
-      ds2026DuKien: t.ds2026DuKien,
+      // laMaCore (sheet "Recap 2") — xem etl.AsmTonMinTargets.LaMaCore.
       laMaCore: t.laMaCore,
       // __canMoLaiTrangThai/__canKhaiMaMoi (bản mới, 19/12/2026) — TÁCH
       // RIÊNG 2 trường hợp con của `khacHoatDong` ở trên (xác nhận người
@@ -336,7 +348,7 @@ async function runAsmRecapSheet(definition, filterValues = {}) {
 // Sheet "Recap 2" — QUY HOẠCH NGÀNH HÀNG (bản mới, 19/12/2026, theo yêu
 // cầu người dùng) — xem bc-asm.md mục "Recap 2" cho công thức ĐẦY ĐỦ từng
 // cột. Tóm tắt nguồn dữ liệu:
-//   - "Mã quy hoạch"/DS mã quy hoạch/Core/Pareto/2 cột cảnh báo cuối — từ
+//   - "Mã quy hoạch"/Core/2 cột cảnh báo cuối — từ
 //     CHÍNH detailRows (etl.AsmTonMinTargets đã khai, GỘP CHUNG mọi siêu
 //     thị đang trong phạm vi xem — KHÔNG tách theo từng siêu thị).
 //   - "Mã hiện có ST <tên>" — đếm mã hàng CÓ tồn kho (kể cả 0/âm) tại ĐÚNG
@@ -486,7 +498,7 @@ async function loadMaHienCoByStore(pool, storesForColumns, diemMapping) {
 // Siêu thị Quy hoạch/Tỷ trọng DS STQH), THAY HẲN 2 cột "DS <năm> toàn
 // ngành"/"% DS giữ lại" (bản cũ chỉ gộp lại 1 cột, không tách All hệ
 // thống riêng) — xem buildRecap2Rows() để biết công thức TỪNG cột.
-function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach) {
+function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach, dsLabelCore) {
   const columns = [
     { key: 'maNganhHang', label: 'Mã ngành/nhóm', width: 0.9 },
     { key: 'tenHienThi', label: 'Ngành hàng/nhóm hàng', width: 2.6 }
@@ -501,9 +513,8 @@ function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuT
     { key: 'dsAllHeThong', label: dsLabelAllHeThong, width: 1.7 },
     { key: 'dsSieuThiQuyHoach', label: dsLabelSieuThiQuyHoach, width: 1.9 },
     { key: 'tyTrongDsStqh', label: 'Tỷ trọng DS STQH/ Tổng toàn chuỗi', width: 1.3, format: 'percent' },
-    { key: 'dsMaQuyHoach', label: 'DS mã quy hoạch', width: 1.7 },
     { key: 'maCoreTrongQH', label: 'Mã Core trong QH', width: 1.1 },
-    { key: 'dsCoreTrongQH', label: 'DS mã Core trong QH', width: 1.7 },
+    { key: 'dsCoreTrongQH', label: dsLabelCore, width: 1.7 },
     { key: 'pctCoreDsNganh', label: '% DS Core/DS ngành', width: 1.1, format: 'percent' },
     { key: 'pareto80Count', label: 'Số mã QH tạo 80% DS', width: 1.2 },
     { key: 'pctTrenMaQuyHoach', label: '% trên mã quy hoạch', width: 1.1, format: 'percent' },
@@ -550,13 +561,11 @@ function buildRecap2HeaderColors(columns) {
   return { standaloneColumnColors, standaloneColumnFontColors };
 }
 
-// computePareto80() — số mã TỐI THIỂU (sắp DS dự kiến giảm dần) để tổng DS
-// của ĐÚNG các mã đó đạt ≥80% TỔNG DS mã quy hoạch (KHÔNG phải DS toàn
-// ngành — xác nhận người dùng). Mã KHÔNG có DS dự kiến (để trống lúc nhập)
-// bị LOẠI khỏi xếp hạng (không có cơ sở so sánh).
+// computePareto80() — số mã TỐI THIỂU (sắp doanh số giảm dần) để tổng doanh số của ĐÚNG các mã
+// đó đạt ≥80% "Doanh số Siêu thị Quy hoạch" của ngành hàng.
 function computePareto80(dsValues) {
   const total = dsValues.reduce((s, v) => s + v, 0);
-  if (!total) return 0;
+  if (total <= 0) return 0;
   const sorted = [...dsValues].sort((a, b) => b - a);
   let cum = 0;
   let count = 0;
@@ -589,9 +598,10 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   const yearTag = `${range.from.slice(0, 4)}${range.from.slice(0, 4) !== range.to.slice(0, 4) ? `-${range.to.slice(0, 4)}` : ''}`;
   const dsLabelAllHeThong = `Doanh số All hệ thống (${yearTag})`;
   const dsLabelSieuThiQuyHoach = `Doanh số Siêu thị Quy hoạch (${yearTag})`;
+  const dsLabelCore = `Doanh số mã Core trong QH (${yearTag})`;
   const pool = await resolvePool(definition);
   if (!detailRows.length) {
-    const emptyColumns = describeRecap2Columns([], dsLabelAllHeThong, dsLabelSieuThiQuyHoach);
+    const emptyColumns = describeRecap2Columns([], dsLabelAllHeThong, dsLabelSieuThiQuyHoach, dsLabelCore);
     const { startedOn } = await loadSkuStatusDelta(pool, range.from, range.to);
     return { columns: emptyColumns, rows: [], skuHistoryStartedOn: startedOn, ...buildRecap2HeaderColors(emptyColumns) };
   }
@@ -637,9 +647,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   };
   // Tính từ dòng quy hoạch GỐC, cả ở dòng tổng: 1 mã quy hoạch ở nhiều siêu thị (hoặc
   // rơi vào 2 ngành hàng) chỉ tính 1 LẦN vào doanh số All hệ thống.
-  function computeDoanhSo(planRows) {
-    const maHangSet = new Set(planRows.map(r => String(r.maHang).trim()));
-    const dsAllHeThong = [...maHangSet].reduce((sum, maHang) => sum + sumDoanhThu(maHang, systemStkIds), 0);
+  function sumSieuThiQuyHoach(planRows) {
     // Gộp STK theo từng mã trước khi cộng: 2 siêu thị lỡ khai chung 1 mã STK cũ không bị tính 2 lần.
     const stkIdsByMaHang = new Map();
     for (const r of planRows) {
@@ -647,27 +655,29 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       if (!stkIdsByMaHang.has(maHang)) stkIdsByMaHang.set(maHang, new Set());
       for (const stk of stkIdsByStore.get(r.maDiem)) stkIdsByMaHang.get(maHang).add(stk);
     }
-    const dsSieuThiQuyHoach = [...stkIdsByMaHang].reduce((sum, [maHang, stkIds]) => sum + sumDoanhThu(maHang, [...stkIds]), 0);
-    return { dsAllHeThong, dsSieuThiQuyHoach, tyTrongDsStqh: pctText(dsSieuThiQuyHoach, dsAllHeThong) };
+    return [...stkIdsByMaHang].reduce((sum, [maHang, stkIds]) => sum + sumDoanhThu(maHang, [...stkIds]), 0);
+  }
+  function computeDoanhSo(planRows) {
+    const maHangSet = new Set(planRows.map(r => String(r.maHang).trim()));
+    const dsAllHeThong = [...maHangSet].reduce((sum, maHang) => sum + sumDoanhThu(maHang, systemStkIds), 0);
+    const dsSieuThiQuyHoach = sumSieuThiQuyHoach(planRows);
+    const dsCoreTrongQH = sumSieuThiQuyHoach(planRows.filter(r => r.laMaCore));
+    return {
+      dsAllHeThong, dsSieuThiQuyHoach, tyTrongDsStqh: pctText(dsSieuThiQuyHoach, dsAllHeThong),
+      dsCoreTrongQH, pctCoreDsNganh: pctText(dsCoreTrongQH, dsSieuThiQuyHoach)
+    };
   }
   const { byStore: maHienCoByStore, unmappedStores } = maHienCoResult;
 
-  const hasDsDuKien = r => r.ds2026DuKien !== null && r.ds2026DuKien !== undefined;
   // Thiếu dữ liệu khai thì để TRỐNG + cảnh báo, không hiện 0 (0 dễ hiểu nhầm là số thật).
-  const storesWithDs = new Set(detailRows.filter(hasDsDuKien).map(r => r.maDiem));
   const storesWithCore = new Set(detailRows.filter(r => r.laMaCore).map(r => r.maDiem));
   const missingNames = stores => stores.map(s => s.tenSieuThi || s.maDiem).join(', ');
   const missingCore = storesForColumns.filter(s => !storesWithCore.has(s.maDiem));
-  const missingDs = storesForColumns.filter(s => !storesWithDs.has(s.maDiem));
   const warnings = [];
   const missingNotes = []; // bản ngắn, in cả ở tiêu đề file xuất
   if (missingCore.length) {
-    warnings.push(`"Tồn min ASM" chưa có mã Core nào cho: ${missingNames(missingCore)} — "Mã Core trong QH", "DS mã Core trong QH", "% DS Core/DS ngành" chưa tính siêu thị này. Kiểm tra "Danh sách hàng Core" và "Ánh xạ Điểm - STK_ID" rồi nhập lại file Tồn min ASM.`);
+    warnings.push(`"Tồn min ASM" chưa có mã Core nào cho: ${missingNames(missingCore)} — "Mã Core trong QH", "Doanh số mã Core trong QH", "% DS Core/DS ngành" chưa tính siêu thị này. Kiểm tra "Danh sách hàng Core" và "Ánh xạ Điểm - STK_ID" rồi nhập lại file Tồn min ASM.`);
     missingNotes.push(`${missingCore.length} siêu thị chưa có mã Core`);
-  }
-  if (missingDs.length) {
-    warnings.push(`File "Tồn min ASM" chưa điền cột DS2026DuKien cho: ${missingNames(missingDs)} — "DS mã quy hoạch", "DS mã Core trong QH", "% DS Core/DS ngành", "Số mã QH tạo 80% DS", "% trên mã quy hoạch" chưa tính siêu thị này.`);
-    missingNotes.push(`${missingDs.length} siêu thị chưa khai DS2026DuKien`);
   }
 
   // Nhóm detailRows theo maNganhHang (rỗng = "(Chưa có dữ liệu ngành
@@ -696,12 +706,9 @@ async function buildRecap2Rows(definition, filterValues = {}) {
 
   function buildNganhRow(maNganhHang, info) {
     const groupRows = info.rows;
-    const dsValues = groupRows.filter(hasDsDuKien).map(r => r.ds2026DuKien);
-    const dsMaQuyHoach = dsValues.reduce((s, v) => s + v, 0);
-    const coreRows = groupRows.filter(r => r.laMaCore);
-    const dsCoreTrongQH = coreRows.filter(hasDsDuKien).reduce((s, r) => s + r.ds2026DuKien, 0);
     const doanhSo = computeDoanhSo(groupRows);
-    const pareto80Count = computePareto80(dsValues);
+    // Mỗi dòng quy hoạch (siêu thị + mã hàng) là 1 phần tử, cùng cách đếm với "Mã quy hoạch".
+    const pareto80Count = computePareto80(groupRows.map(r => sumDoanhThu(String(r.maHang).trim(), stkIdsByStore.get(r.maDiem))));
     // Cần mở lại trạng thái/Cần khai mã mới — ĐẾM MÃ HÀNG PHÂN BIỆT (dedup
     // theo maHang, KHÔNG đếm theo từng dòng (siêu thị,mã hàng)) — xác nhận
     // người dùng: Trạng thái mã hàng là HÀNH ĐỘNG xử lý 1 LẦN cho CẢ
@@ -725,10 +732,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       tangGiam: groupRows.length - maHienCoTotal,
       skuTangGiamGoc: countSkuDelta(groupRows),
       ...doanhSo,
-      dsMaQuyHoach,
-      maCoreTrongQH: coreRows.length,
-      dsCoreTrongQH,
-      pctCoreDsNganh: pctText(dsCoreTrongQH, doanhSo.dsSieuThiQuyHoach),
+      maCoreTrongQH: groupRows.filter(r => r.laMaCore).length,
       pareto80Count,
       pctTrenMaQuyHoach: pctText(pareto80Count, groupRows.length),
       qhDangHetHang: groupRows.filter(r => r.tonHienTai === 0).length,
@@ -747,14 +751,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
 
   // Xét theo TỪNG dòng: ngành hàng chỉ có siêu thị chưa khai thì để trống, dù siêu thị khác đã khai.
   function blankMissing(row, planRows) {
-    const showDs = planRows.some(hasDsDuKien);
-    const showCore = planRows.some(r => storesWithCore.has(r.maDiem));
-    if (!showDs) Object.assign(row, { dsMaQuyHoach: null, pareto80Count: null, pctTrenMaQuyHoach: null });
-    if (!showCore) row.maCoreTrongQH = null;
-    // DS Core cần mã vừa biết là Core hay không, vừa có DS; có mã Core mà chưa mã nào có DS cũng là chưa biết.
-    const coreRows = planRows.filter(r => r.laMaCore);
-    const showDsCore = planRows.some(r => hasDsDuKien(r) && storesWithCore.has(r.maDiem)) && (!coreRows.length || coreRows.some(hasDsDuKien));
-    if (!showDsCore) Object.assign(row, { dsCoreTrongQH: null, pctCoreDsNganh: null });
+    if (!planRows.some(r => storesWithCore.has(r.maDiem))) Object.assign(row, { maCoreTrongQH: null, dsCoreTrongQH: null, pctCoreDsNganh: null });
     return row;
   }
 
@@ -781,8 +778,8 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   // dòng tổng hợp này, khiến đúng sự mơ hồ "0 THẬT hay chưa biết" mà fix
   // ban đầu muốn loại bỏ lại tái xuất hiện ở đây.
   const mappedMaHienCoKeys = storesForColumns.filter(s => !unmappedStores.has(s.maDiem)).map(s => `maHienCo_${s.maDiem}`);
-  const COUNT_SUM_KEYS = ['maQuyHoach', 'tangGiam', 'dsMaQuyHoach', 'maCoreTrongQH', 'dsCoreTrongQH',
-    'pareto80Count', 'qhDangHetHang', ...mappedMaHienCoKeys];
+  const COUNT_SUM_KEYS = ['maQuyHoach', 'tangGiam', 'maCoreTrongQH', 'pareto80Count',
+    'qhDangHetHang', ...mappedMaHienCoKeys];
 
   function buildGroupSubtotal(label, rows, rawRowsOfGroup) {
     const sum = sumRows(rows, COUNT_SUM_KEYS);
@@ -796,7 +793,6 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       skuTangGiamGoc: countSkuDelta(rawRowsOfGroup),
       canMoLaiTrangThai: canMoLaiSet.size,
       canKhaiMaMoi: canKhaiMoiSet.size,
-      pctCoreDsNganh: pctText(sum.dsCoreTrongQH, doanhSo.dsSieuThiQuyHoach),
       pctTrenMaQuyHoach: pctText(sum.pareto80Count, sum.maQuyHoach),
       __isSubtotal: true
     };
@@ -828,7 +824,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   }
   rows.push(buildGroupSubtotal('TỔNG CỘNG', allNganhRows, detailRows));
 
-  const finalColumns = describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach);
+  const finalColumns = describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach, dsLabelCore);
   return { columns: finalColumns, rows, warnings, missingNotes, skuHistoryStartedOn: skuStatus.startedOn, ...buildRecap2HeaderColors(finalColumns) };
 }
 

@@ -57,6 +57,21 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.64 — ASM: xuất gộp nhanh hơn nhiều, Recap 2 có đủ số, bỏ cột trùng
+
+Theo yêu cầu người dùng (22/12/2026):
+- **Xuất chậm**: "Xuất gộp" chạy 6 sheet, mỗi sheet tự tải lại toàn bộ tồn kho và danh mục; câu lấy tồn
+  kho đọc mọi siêu thị dù chỉ quy hoạch 1 siêu thị. Nay tải 1 lần dùng chung cho cả file, chỉ đọc siêu
+  thị đang xem. Riêng "Doanh số All hệ thống" vẫn đọc mọi siêu thị (trừ Kho). "Lọc" từng sheet cũng nhanh hơn.
+- **Recap 2 bỏ cột "DS mã quy hoạch"**: trùng với "Doanh số Siêu thị Quy hoạch" (cùng là doanh số thực bán
+  của các mã đang quy hoạch).
+- **4 cột trống nay có số**, tính từ doanh số thực bán, không cần nhập gì: "Doanh số mã Core trong QH"
+  (tên cũ "DS mã Core trong QH", dễ nhầm với số mã), "% DS Core/DS ngành", "Số mã QH tạo 80% DS", "% trên mã quy hoạch".
+- Bỏ cột `DS2026DuKien` khỏi file mẫu và trang "Tồn min ASM". File cũ còn cột này vẫn nhập được.
+
+Công thức đầy đủ: `bc-asm.md`. File: `rp-server/lib/asmRunner.js`, `rp-server/lib/reportFactsHelpers.js`,
+`rp-server/lib/asmTonMinTargets.js`, `etl/lib/asmTonMinTargetsImport.js`, `etl-admin/src/pages/AsmTonMinTargetsPage.jsx`.
+
 ## 14.63 — API số lượng bán cho đối tác: sửa lỗi quá giờ, dòng trùng, trả rỗng
 
 Người dùng báo (22/12/2026) đối tác gọi API `san-luong-ban-sku` hình như không có dữ liệu. Các lỗi tìm thấy:

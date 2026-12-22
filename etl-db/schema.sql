@@ -1394,6 +1394,7 @@ GO
 -- — 2 cột MỚI nhập tay NGAY TRONG file "Tồn min ASM" hiện có (sheet "Ton
 -- min ASM"), CÙNG 1 dòng (MaDiem, MaHang) đã khai — KHÔNG đổi ý nghĩa
 -- TonMin/TenChungTPTS đã có:
+--     (Bản 14.64: báo cáo KHÔNG còn dùng DS2026DuKien, doanh số ở Recap 2 lấy từ số thực bán.)
 --   - DS2026DuKien — Doanh số DỰ KIẾN (nhập tay, theo đúng năm đang quy
 --     hoạch — KHÔNG hardcode năm 2026 trong tên cột, chỉ là tên gọi quen
 --     theo thời điểm làm tính năng) cho ĐÚNG mã này tại ĐÚNG siêu thị này

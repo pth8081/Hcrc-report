@@ -144,10 +144,9 @@ export default function AsmTonMinTargetsPage() {
         dụng Mart/Minimart), <code>MaHang</code> (mã hàng), <code>TonMin</code> (số — Tồn hiện tại
         &lt; số này sẽ bị cảnh báo; chỉ bắt buộc với mã mới); cột tuỳ chọn <code>TenChungTPTS</code> (tên nhóm sản phẩm theo
         file Tên chung TPTS — hệ thống KHÔNG tự tra được, phải gõ tay, để trống cũng được),{' '}
-        <code>DS2026DuKien</code> (số — doanh số DỰ KIẾN của đúng mã này tại đúng siêu thị này, dùng
-        cho sheet "Recap 2" của báo cáo ASM — để trống = mã đó không tính vào các cột doanh số/
-        Pareto 80% của Recap 2), <code>LaMaCore</code> (1/Có/X = mã Core, 0 = không — cũng
-        chỉ dùng cho Recap 2). Mã nào chưa nhập thì lúc nhập file hệ thống tra
+        <code>LaMaCore</code> (1/Có/X = mã Core, 0 = không — dùng cho sheet "Recap 2" của báo cáo
+        ASM). Doanh số ở Recap 2 báo cáo tự lấy từ số thực bán, không cần nhập (file cũ còn cột{' '}
+        <code>DS2026DuKien</code> vẫn nhập được). Mã nào chưa nhập thì lúc nhập file hệ thống tra
         "Danh sách hàng Core" của đúng siêu thị và hỏi có cập nhật theo danh sách đó không; không đồng ý thì
         để nguyên như cũ. Muốn mã KHÔNG phải Core thì gõ 0 (file xuất trước bản 14.61 ghi sẵn số 0: xoá trắng
         cột này để hệ thống tra). Khi "Danh sách hàng Core" thay đổi, nhập lại file này để cập nhật.
@@ -208,7 +207,6 @@ export default function AsmTonMinTargetsPage() {
           { key: 'maHang', label: 'Mã hàng' },
           { key: 'tenChungTPTS', label: 'Tên chung TPTS' },
           { key: 'tonMin', label: 'Tồn min' },
-          { key: 'ds2026DuKien', label: 'DS dự kiến (Recap 2)', render: (r) => r.ds2026DuKien == null ? '—' : r.ds2026DuKien.toLocaleString('vi-VN') },
           { key: 'laMaCore', label: 'Mã Core (Recap 2)', render: (r) => r.laMaCore ? 'Có' : '—' },
           { key: 'importedBy', label: 'Người nhập' },
           { key: 'importedAt', label: 'Lúc nhập', render: (r) => new Date(r.importedAt).toLocaleString('vi-VN') },

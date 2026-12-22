@@ -276,13 +276,15 @@ async function writeAsmTonMin(pool, { rows, oldRows, nhomRows, oldNhomRows }, im
 }
 
 // ---- File mẫu + xuất dữ liệu hiện có — 2 SHEET (bản mới, 19/12/2026):
-// "Ton min ASM" (6 cột — 2 cột MỚI DS2026DuKien/LaMaCore) + "Nhom nganh
+// "Ton min ASM" (5 cột) + "Nhom nganh
 // hang" (MỚI HOÀN TOÀN). Mirror đúng tinh thần "1 file nhiều sheet, 1 nút
 // nhập/xuất" đã làm cho BRG Weekly Post (SKU + Trọng số siêu thị).
+// Cột DS2026DuKien bỏ khỏi file mẫu/file xuất từ bản 14.64 (báo cáo không dùng nữa); file cũ
+// còn cột này vẫn nhập được.
 async function buildWorkbook(dataRows, nhomRows = []) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(SHEET_NAME);
-  const headerRow = sheet.addRow(['MaDiem', 'MaHang', 'TenChungTPTS', 'TonMin', 'DS2026DuKien', 'LaMaCore']);
+  const headerRow = sheet.addRow(['MaDiem', 'MaHang', 'TenChungTPTS', 'TonMin', 'LaMaCore']);
   headerRow.font = { bold: true };
   for (const row of dataRows) sheet.addRow(row);
   sheet.columns.forEach((col) => { col.width = 22; });
@@ -298,14 +300,14 @@ async function buildWorkbook(dataRows, nhomRows = []) {
 
 function buildAsmTonMinTargetsTemplate() {
   return buildWorkbook(
-    [['001', 'SKU0001', 'Tên chung TPTS ví dụ - XOÁ dòng này trước khi nhập', 10, 2800000, 1]],
+    [['001', 'SKU0001', 'Tên chung TPTS ví dụ - XOÁ dòng này trước khi nhập', 10, 1]],
     [['001', '1001', 'Tươi sống - XOÁ dòng này trước khi nhập']]
   );
 }
 
 function buildAsmTonMinTargetsExport(rows, nhomRows = []) {
   return buildWorkbook(
-    rows.map(r => [r.maDiem, r.maHang, r.tenChungTPTS || '', r.tonMin, r.ds2026DuKien, r.laMaCoreNhapTay === null ? null : Number(r.laMaCoreNhapTay)]),
+    rows.map(r => [r.maDiem, r.maHang, r.tenChungTPTS || '', r.tonMin, r.laMaCoreNhapTay === null ? null : Number(r.laMaCoreNhapTay)]),
     nhomRows.map(r => [r.maDiem, r.maNganhHang, r.nhomLon])
   );
 }

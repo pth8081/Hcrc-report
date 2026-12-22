@@ -127,11 +127,11 @@ router.get('/export', requireMenuEdit('asm-ton-min-targets'), async (req, res, n
   try {
     const pool = await getPool('ADMIN');
     const result = await pool.request().query(`
-      SELECT MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCoreNhapTay FROM etl.AsmTonMinTargets ORDER BY MaDiem, MaHang
+      SELECT MaDiem, MaHang, TenChungTPTS, TonMin, LaMaCoreNhapTay FROM etl.AsmTonMinTargets ORDER BY MaDiem, MaHang
     `);
     const rows = result.recordset.map(r => ({
       maDiem: r.MaDiem, maHang: r.MaHang, tenChungTPTS: r.TenChungTPTS, tonMin: r.TonMin,
-      ds2026DuKien: r.DS2026DuKien, laMaCoreNhapTay: r.LaMaCoreNhapTay
+      laMaCoreNhapTay: r.LaMaCoreNhapTay
     }));
     const scoped = filterByScope(rows, req.adminContext.storeScope, r => r.maDiem);
 
@@ -262,7 +262,8 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     }, req.admin.username);
     const coreFill = lookupRows.length ? fillCore === 'true' : null; // null = không có gì để hỏi
     await logAction(req, { module: 'Tồn min ASM', actionType: 'NHAP_TON_MIN_ASM', targetObject: 'AsmTonMinTargets', description: `Nhập file Tồn min ASM (siêu thị ${allMaDiems.join(', ')}): Tồn min ${planText(plan)}; Nhóm ngành hàng ${planText(nhomPlan)}${coreFill ? `; điền ${autoCoreCount} mã Core theo danh sách` : ''}` });
-    if (coreFill !== null) plan.missingColumns = plan.missingColumns.filter(c => c !== 'LaMaCore'); // đã báo riêng ở coreFill
+    // DS2026DuKien: file mẫu mới không còn cột này nên không báo thiếu. LaMaCore: đã báo riêng ở coreFill.
+    plan.missingColumns = plan.missingColumns.filter(c => c !== 'DS2026DuKien' && (coreFill === null || c !== 'LaMaCore'));
     res.json({
       parts: [{ label: 'Tồn min', ...planSummary(plan) }, ...(nhomRows.length ? [{ label: 'Nhóm ngành hàng', ...planSummary(nhomPlan) }] : [])],
       rowErrors, nhomRowErrors, coreFill, autoCoreCount, storesWithoutCoreList

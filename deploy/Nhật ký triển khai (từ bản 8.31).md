@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.64 — ASM: xuất gộp nhanh hơn nhiều, Recap 2 có đủ số, bỏ cột trùng
+
+**KHÔNG đổi schema CSDL nào, KHÔNG cần chạy lại seed script, KHÔNG cần nhập lại file Tồn min ASM.**
+
+Các bước triển khai (đúng thứ tự):
+1. `git pull`.
+2. Build lại `etl-admin`: `cd etl-admin && npm run build`.
+3. `pm2 restart hcrc-etl hcrc-rp-server`.
+
+**Cách kiểm tra**: mở "ASM" → "Recap 2" → không còn cảnh báo vàng về `DS2026DuKien`; các cột "Doanh số
+mã Core trong QH", "% DS Core/DS ngành", "Số mã QH tạo 80% DS", "% trên mã quy hoạch" có số. Bấm "Xuất Excel gộp
+tất cả sheet" → nhanh hơn hẳn trước.
+
+---
+
 ## 14.63 — API số lượng bán cho đối tác: sửa lỗi quá giờ, dòng trùng, trả rỗng
 
 **KHÔNG đổi schema CSDL nào** — chỉ sửa `api-server`.
