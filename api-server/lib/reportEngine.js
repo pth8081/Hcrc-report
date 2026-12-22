@@ -41,7 +41,11 @@ const PERSISTED_DIMENSION_COLUMNS = {
   MaNganhHang: 'MaNganhHang',
   // Bản 12.8 — mirror (xem rp-server/lib/reportEngine.js, "Báo cáo chân
   // dung khách hàng").
-  CardId: 'CardId'
+  CardId: 'CardId',
+  // Bản 14.68 — lọc ?maHang=, ?maDiem= của "ton-kho" (lib/codeFilters.js). Cột có sẵn trên dwh.ReportFacts từ bản
+  // 11.38. So sánh chuỗi của SQL Server bỏ qua dấu cách cuối nên không cần RTRIM.
+  MaHangHienThi: 'MaHangHienThi',
+  MaChiNhanh: 'MaChiNhanh'
 };
 
 function resolveColumn(field) {

@@ -22,6 +22,7 @@ async function loadZoneLookup() {
     SELECT EntityCode, JSON_VALUE(Dimensions, '$.ZONE_CODE') AS ZoneCode
     FROM dwh.ReportFacts
     WHERE Domain = 'vung_gia_stk'
+    ORDER BY EventDate, Id -- có nhiều ngày thì dòng mới nhất đọc sau, đè dòng cũ
   `);
   const lookup = new Map();
   for (const r of result.recordset) {

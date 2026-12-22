@@ -1,7 +1,11 @@
 # Tài liệu API — Tồn kho toàn hệ thống (dành cho đối tác)
 
-Phiên bản: 1.3 · Ngày phát hành: 30/10/2026
+Phiên bản: 1.4 · Ngày phát hành: 22/12/2026 (bản 1.3: 30/10/2026)
 Liên hệ kỹ thuật: đội IT BRGMART
+
+> **Thay đổi ở bản 1.4** (code đang chạy không bắt buộc phải sửa)
+> - Thêm 2 bộ lọc `maDiem` và `maHang`: chỉ lấy đúng siêu thị, đúng mã hàng cần xem.
+> - Trước bản này, `maDiem`/`maHang` bị bỏ qua và API vẫn trả mọi dòng.
 
 ## 1. Tổng quan
 
@@ -10,8 +14,8 @@ tất cả siêu thị** trong hệ thống BRGMART. Dữ liệu được đồn
 thống quản lý kho trung tâm mỗi 15 phút, nên số liệu trả về luôn là số
 **TẠI THỜI ĐIỂM ĐỒNG BỘ GẦN NHẤT** (không phải số liệu lịch sử/quá khứ).
 
-API trả về dữ liệu của **TOÀN BỘ siêu thị trong 1 lần gọi** — hệ thống
-đối tác tự chịu trách nhiệm lọc đúng siêu thị cho từng người dùng của
+Không truyền `maDiem` thì API trả dữ liệu của **mọi siêu thị** — hệ thống
+đối tác tự chịu trách nhiệm chọn đúng siêu thị cho từng người dùng của
 mình (vd theo tài khoản người dùng đang đăng nhập bên đối tác).
 
 ## 2. Xác thực
@@ -38,6 +42,8 @@ GET /api/v1/reports/ton-kho/run
 
 | Tham số | Mô tả |
 |---|---|
+| `maDiem` | Chỉ lấy các siêu thị này. Nhiều mã thì cách nhau bằng dấu phẩy: `maDiem=001,004`. Tối đa 100 mã |
+| `maHang` | Chỉ lấy các mã hàng này (mã 10 số, không phải mã vạch). Nhiều mã thì cách nhau bằng dấu phẩy. Tối đa 100 mã |
 | `page` | Trang kết quả, mặc định `1` |
 | `pageSize` | Số dòng/trang, mặc định `200`, **tối đa `1000`** |
 | `fields` | Chỉ lấy đúng các cột cần (phân cách bởi dấu phẩy, vd `fields=maHang,soLuongTon`) — không truyền thì nhận đủ mọi cột |
@@ -47,6 +53,10 @@ GET /api/v1/reports/ton-kho/run
 về **CÓ PHÂN TRANG** — 1 lần gọi KHÔNG trả hết toàn bộ dữ liệu. Hệ thống
 đối tác cần **GỌI LẶP LẠI, tăng dần `page`**, cho tới khi số dòng trả về
 ít hơn `pageSize` (hết dữ liệu).
+
+Màn hình của 1 siêu thị nên gọi với `maDiem` của siêu thị đó, 1 lần cho cả danh sách mã, không gọi riêng từng mã hàng.
+Mã hàng gõ sai hoặc siêu thị không có mã đó thì kết quả không có dòng nào, API không báo lỗi. `maDiem` sai hoặc ngoài
+phạm vi được cấp thì trả lỗi `400`.
 
 ## 4. Cấu trúc phản hồi
 
@@ -153,6 +163,16 @@ curl "https://api.brgmart.vn/api/v1/reports/ton-kho/run?page=1&pageSize=1000" \
   -H "X-API-Key: <api key được cấp>"
 ```
 
+Tồn của 1 siêu thị, hoặc vài mã tại 1 siêu thị:
+
+```bash
+curl "https://api.brgmart.vn/api/v1/reports/ton-kho/run?maDiem=001&pageSize=1000" \
+  -H "X-API-Key: <api key được cấp>"
+
+curl "https://api.brgmart.vn/api/v1/reports/ton-kho/run?maDiem=001&maHang=2005273008,2003330491" \
+  -H "X-API-Key: <api key được cấp>"
+```
+
 Chỉ lấy đúng cột cần:
 
 ```bash
@@ -166,7 +186,8 @@ curl "https://api.brgmart.vn/api/v1/reports/ton-kho/run?fields=maHang,soLuongTon
 |---|---|---|
 | `401` | Thiếu/sai `X-API-Key` | Kiểm tra lại header |
 | `403` | API key hợp lệ nhưng gọi từ IP chưa đăng ký, HOẶC chưa được cấp quyền gọi báo cáo này | Liên hệ IT BRGMART xác nhận IP/quyền |
-| `400` | Tham số `fields` chứa tên cột không tồn tại | Kiểm tra lại đúng tên cột ở mục 4 |
+| `400` | `fields` chứa tên cột không tồn tại, `maDiem` không có trong phạm vi được lấy, hoặc `maDiem`/`maHang` để trống hay quá 100 mã | Đọc nội dung `error`, đối chiếu mục 3 và mục 4 |
+| `503` | Tạm thời chưa đọc được danh sách siêu thị (chỉ khi lọc `maDiem`) | Thử lại sau ít phút |
 | `429` | Gọi quá tần suất cho phép | Thử lại sau, xem header `Retry-After` (giây) |
 | `500` | Lỗi phía máy chủ BRGMART | Thử lại sau; báo IT BRGMART nếu lặp lại nhiều lần |
 

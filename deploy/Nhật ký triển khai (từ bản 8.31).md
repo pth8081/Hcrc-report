@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.68 — Sửa giá bán đứng từ 18/11, thêm bộ lọc cho API tồn kho và số lượng bán
+
+**Không đổi CSDL, không cần build lại trang nào, không cần chạy lại script seed.**
+
+Các bước triển khai (đúng thứ tự):
+1. `git pull`.
+2. `pm2 restart hcrc-etl hcrc-api-server`.
+3. ETL → "Đồng bộ" → "Giá bán theo SKU - Live (DSMART16)": để TẮT "Giữ lịch sử theo ngày", bấm "Chạy thử". Lượt đầu lấy
+   bù giá đổi từ 18/11 nên lâu hơn bình thường.
+4. Gửi đối tác tài liệu `api-san-luong-ban-sku-cho-doi-tac.md` 1.2 và `api-ton-kho-cho-doi-tac.md` 1.4 (BỎ mục nội bộ).
+
+**Cách kiểm tra**: ETL → "Log", job giá bán phải "Thành công". Chạy trên `HCRC_DWH`, phải ra giờ hôm nay:
+`SELECT DATEADD(HOUR, 7, MAX(SyncedAt)) FROM dwh.ReportFacts WHERE Domain = 'giaban_zone_sku';`
+Gọi `.../ton-kho/run?maDiem=001&pageSize=5`: mọi dòng phải là siêu thị 001.
+
+---
+
 ## 14.67 — Loại hết Kho khỏi báo cáo, chặn file có 2 giá cho cùng siêu thị
 
 **Không đổi CSDL, không cần build lại trang nào.** Không đồng bộ lại dữ liệu.

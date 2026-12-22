@@ -57,28 +57,32 @@ function parseRange(query) {
   return { from, to };
 }
 
-function newRequest(pool, domain, stkIds) {
+function newRequest(pool, domain, stkIds, maHang) {
   const request = pool.request().input('domain', sql.VarChar(50), domain);
   stkIds.forEach((stk, i) => request.input(`stk${i}`, sql.NVarChar(50), stk));
+  (maHang || []).forEach((code, i) => request.input(`mh${i}`, sql.NVarChar(50), code));
   return request;
 }
+
+// maHang: danh sách mã hàng cần lấy, null = mọi mã (bản 14.68).
+const whereMaHang = (maHang) => (maHang ? `AND f.MaHangHienThi IN (${maHang.map((_, i) => `@mh${i}`).join(', ')})` : '');
 
 const joinStores = (stkIds) => `
   JOIN (VALUES ${stkIds.map((_, i) => `(@stk${i})`).join(', ')}) s(Stk)
     ON s.Stk = CAST(RTRIM(LEFT(f.EntityCode, CHARINDEX('_', f.EntityCode + '_') - 1)) AS NVARCHAR(50))`;
 
 // Đếm từng đoạn 7 ngày: khoảng 31 ngày mà đếm 1 câu thì có thể chạm giới hạn 15 giây của 1 câu SQL.
-async function queryDayCounts(pool, domain, { from, to }, stkIds) {
+async function queryDayCounts(pool, domain, { from, to }, stkIds, maHang) {
   const days = [];
   for (let start = Date.parse(from); start <= Date.parse(to); start += COUNT_CHUNK_DAYS * DAY_MS) {
     const end = Math.min(start + (COUNT_CHUNK_DAYS - 1) * DAY_MS, Date.parse(to));
-    const result = await newRequest(pool, domain, stkIds)
+    const result = await newRequest(pool, domain, stkIds, maHang)
       .input('from', sql.Date, new Date(start).toISOString().slice(0, 10))
       .input('to', sql.Date, new Date(end).toISOString().slice(0, 10))
       .query(`
         SELECT f.EventDate, COUNT(DISTINCT f.EntityCode) AS SoDong
         FROM dwh.ReportFacts f ${joinStores(stkIds)}
-        WHERE f.Domain = @domain AND f.EventDate BETWEEN @from AND @to
+        WHERE f.Domain = @domain AND f.EventDate BETWEEN @from AND @to ${whereMaHang(maHang)}
         GROUP BY f.EventDate ORDER BY f.EventDate
       `);
     for (const r of result.recordset) days.push({ date: r.EventDate.toISOString().slice(0, 10), count: r.SoDong });
@@ -87,27 +91,58 @@ async function queryDayCounts(pool, domain, { from, to }, stkIds) {
 }
 
 // Nhớ cả lượt đang chạy (promise): đối tác gọi nhiều trang cùng lúc thì chỉ đếm 1 lần.
-function loadDayCounts(pool, domain, range, stkIds) {
+function loadDayCounts(pool, domain, range, stkIds, maHang) {
   const now = Date.now();
   for (const [k, v] of countCache) if (v.expiresAt <= now) countCache.delete(k);
-  const key = JSON.stringify([domain, range.from, range.to, stkIds]);
+  const key = JSON.stringify([domain, range.from, range.to, stkIds, maHang]);
   if (!countCache.has(key)) {
-    const days = queryDayCounts(pool, domain, range, stkIds);
+    const days = queryDayCounts(pool, domain, range, stkIds, maHang);
     countCache.set(key, { expiresAt: now + COUNT_TTL_MS, days });
     days.catch(() => countCache.delete(key)); // lỗi thì lần gọi sau đếm lại
   }
   return countCache.get(key).days;
 }
 
-// stkIds: danh sách mã kho ĐƯỢC PHÉP (đã bỏ Kho, đã giao với phạm vi siêu thị của đối tác).
+// 1 dòng/mã/ngày trong [from, to], bản đồng bộ mới nhất, theo thứ tự nêu ở đầu file.
+async function fetchRows(pool, domain, { from, to }, { skip, take }, stkIds, maHang) {
+  const result = await newRequest(pool, domain, stkIds, maHang)
+    .input('from', sql.Date, from).input('to', sql.Date, to).input('skip', sql.Int, skip).input('take', sql.Int, take)
+    .query(`
+      SELECT r.*
+      FROM (
+        SELECT f.EventDate, f.EntityCode, MIN(f.Id) AS FirstId
+        FROM dwh.ReportFacts f ${joinStores(stkIds)}
+        WHERE f.Domain = @domain AND f.EventDate BETWEEN @from AND @to ${whereMaHang(maHang)}
+        GROUP BY f.EventDate, f.EntityCode ORDER BY f.EventDate, MIN(f.Id)
+        OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY
+      ) k
+      CROSS APPLY (
+        SELECT TOP 1 x.Id, x.SourceSystem, x.EntityCode, x.EventDate, x.Dimensions, x.Measures, x.SyncedAt
+        FROM dwh.ReportFacts x
+        WHERE x.Domain = @domain AND x.EntityCode = k.EntityCode AND x.EventDate = k.EventDate
+        ORDER BY x.SyncedAt DESC, x.Id DESC
+      ) r
+      ORDER BY k.EventDate, k.FirstId
+    `);
+  return result.recordset.map(r => ({ ...parseRow(r), eventDate: r.EventDate.toISOString().slice(0, 10) }));
+}
+
+// stkIds: danh sách mã kho ĐƯỢC PHÉP (đã bỏ Kho, đã giao với phạm vi siêu thị của đối tác và ?maDiem=).
+// maHang: các mã hàng cần lấy (?maHang=), null = mọi mã.
 // Trả { totalRows, rows } — rows cùng hình dạng với runReport(), eventDate là chuỗi YYYY-MM-DD.
-async function runDailyStoreReport(pool, definition, range, { page, pageSize }, stkIds) {
+async function runDailyStoreReport(pool, definition, range, { page, pageSize }, stkIds, maHang = null) {
   const stores = [...new Set(stkIds)].sort();
-  const days = await loadDayCounts(pool, definition.domain, range, stores);
+  const days = await loadDayCounts(pool, definition.domain, range, stores, maHang);
   const totalRows = days.reduce((sum, d) => sum + d.count, 0);
+  let skip = (page - 1) * pageSize;
+
+  // Lọc theo mã hàng thì ít dòng: đọc cả khoảng ngày trong 1 câu, không phải mỗi ngày 1 câu.
+  if (maHang) {
+    const rows = skip > MAX_SQL_INT ? [] : await fetchRows(pool, definition.domain, range, { skip, take: pageSize }, stores, maHang);
+    return { totalRows, rows };
+  }
 
   const rows = [];
-  let skip = (page - 1) * pageSize;
   for (const day of days) {
     if (rows.length >= pageSize) break;
     const isLastDay = day === days[days.length - 1];
@@ -115,26 +150,7 @@ async function runDailyStoreReport(pool, definition, range, { page, pageSize }, 
     if (skip > MAX_SQL_INT) break; // số trang vô lý: coi như hết dữ liệu
     const need = pageSize - rows.length;
     const take = isLastDay ? need : Math.min(need, day.count - skip);
-    const result = await newRequest(pool, definition.domain, stores)
-      .input('day', sql.Date, day.date).input('skip', sql.Int, skip).input('take', sql.Int, take)
-      .query(`
-        SELECT r.*
-        FROM (
-          SELECT f.EntityCode, MIN(f.Id) AS FirstId
-          FROM dwh.ReportFacts f ${joinStores(stores)}
-          WHERE f.Domain = @domain AND f.EventDate = @day
-          GROUP BY f.EntityCode ORDER BY MIN(f.Id)
-          OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY
-        ) k
-        CROSS APPLY (
-          SELECT TOP 1 x.Id, x.SourceSystem, x.EntityCode, x.EventDate, x.Dimensions, x.Measures, x.SyncedAt
-          FROM dwh.ReportFacts x
-          WHERE x.Domain = @domain AND x.EntityCode = k.EntityCode AND x.EventDate = @day
-          ORDER BY x.SyncedAt DESC, x.Id DESC
-        ) r
-        ORDER BY k.FirstId
-      `);
-    for (const r of result.recordset) rows.push({ ...parseRow(r), eventDate: day.date });
+    rows.push(...await fetchRows(pool, definition.domain, { from: day.date, to: day.date }, { skip, take }, stores, null));
     skip = 0;
   }
   return { totalRows, rows };

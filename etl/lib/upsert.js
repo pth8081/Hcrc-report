@@ -43,7 +43,7 @@
 // BẮT BUỘC phải tách 2 Request vì JS cần thấy kết quả round-trip 1 trước
 // khi quyết định round-trip 2) — chuyển toàn bộ quyết định "chặn vì xoá quá
 // nhiều lịch sử" (shouldBlockHistoryWipe cũ) vào NGAY TRONG T-SQL bằng
-// IF...RAISERROR...RETURN (xem STALE_GUARD_AND_DELETE_SQL), để CẢ HÀM chỉ
+// IF...RAISERROR...RETURN (xem STALE_GUARD_SQL + DELETE_STALE_SQL), để CẢ HÀM chỉ
 // còn ĐÚNG 1 lượt .query() DUY NHẤT cho MỌI trường hợp (keepHistory lẫn
 // không), không còn Request thứ 2 nào trên transaction nữa.
 //
@@ -60,7 +60,7 @@
 // chỉ thấy được dữ liệu của ĐÚNG lô đang xử lý — 1 thực thể có dữ liệu trải
 // trên NHIỀU lô có thể bị dọn "nhầm" ở lô này rồi được lô sau ghi lại đúng
 // ngay sau đó (tự sửa trong cùng 1 lượt chạy job, không lộ ra ngoài); lưới
-// an toàn STALE_GUARD_AND_DELETE_SQL (bên dưới) cũng chỉ đánh giá theo từng lô — chấp
+// an toàn STALE_GUARD_SQL + DELETE_STALE_SQL (bên dưới) cũng chỉ đánh giá theo từng lô — chấp
 // nhận được vì chia lô chỉ kích hoạt với dữ liệu backfill bất thường lớn,
 // không phải job hàng ngày thông thường.
 const ROWS_PER_TRANSACTION = 2000;
@@ -74,7 +74,7 @@ const ROWS_PER_TRANSACTION = 2000;
 // mới ghi đè (đồng bộ nhiều lần TRONG CÙNG 1 ngày vẫn update đúng dòng của
 // ngày đó, do EventDate đó không đổi giữa các lần chạy).
 //
-// LƯỚI AN TOÀN chống quên tích "Giữ lịch sử" (STALE_GUARD_AND_DELETE_SQL,
+// LƯỚI AN TOÀN chống quên tích "Giữ lịch sử" (STALE_GUARD_SQL + DELETE_STALE_SQL,
 // xem bên dưới): domain lịch sử nhiều ngày (vd đối chiếu doanh thu — mỗi
 // ngày 1 dòng/chi nhánh trong THỜI GIAN DÀI) mà lỡ tạo job với
 // KeepHistory=false thì lượt đồng bộ tăng dần (chỉ mang về đúng 1 ngày mới)
@@ -91,6 +91,12 @@ const ROWS_PER_TRANSACTION = 2000;
 const { sql } = require('../db');
 
 const STALE_HISTORY_SPAN_DAYS = 3;
+
+// Bộ dữ liệu chỉ cần giá trị mới nhất, job chỉ mang về dòng VỪA ĐỔI (bản 14.68). Mỗi mã đổi vào 1 ngày khác nhau nên
+// các dòng cũ cần dọn luôn trải nhiều ngày: chốt chặn ở trên hiểu nhầm là sắp mất lịch sử và chặn job mãi mãi (lỗi thật:
+// giá bán trả cho đối tác đứng từ 18/11/2026). Không nơi nào đọc giá trị cũ của các bộ này nên bỏ qua chốt chặn.
+// KHÔNG thêm domain có báo cáo đọc số liệu ngày cũ.
+const LATEST_ONLY_DOMAINS = new Set(['giaban_zone_sku', 'vung_gia_stk']);
 
 // SQL Server giới hạn tối đa 1000 dòng/câu INSERT...VALUES — chia lô an
 // toàn dưới ngưỡng đó.
@@ -162,14 +168,14 @@ WHEN NOT MATCHED THEN
   VALUES (src.SourceSystem, src.Domain, src.EntityCode, src.EventDate, src.Dimensions, src.Measures, SYSUTCDATETIME())
 OUTPUT $action AS Action;`;
 
-// STALE_GUARD_AND_DELETE_SQL (bản 10.70, thay STALE_CHECK_SQL + DELETE_STALE_SQL
+// STALE_GUARD_SQL + DELETE_STALE_SQL (bản 10.70, thay STALE_CHECK_SQL + DELETE_STALE_SQL
 // cũ — xem chú thích đầy đủ ở đầu file) — ĐO + QUYẾT ĐỊNH + XOÁ gộp NGUYÊN
 // trong T-SQL, không còn cần đọc kết quả đo ở tầng JS giữa chừng (lý do
 // buộc phải tách 2 Request trước đây). RAISERROR + RETURN khi phát hiện sắp
 // xoá lịch sử trải dài bất thường — JS bắt lỗi này qua
 // parseStaleHistoryGuardError() bên dưới, KHÔNG xoá/MERGE gì (RETURN thoát
 // batch trước khi chạy tới DELETE/MERGE, xem upsertReportFactsChunk()).
-const STALE_GUARD_AND_DELETE_SQL = `
+const STALE_GUARD_SQL = `
 DECLARE @StaleCnt INT, @StaleMinDate DATE, @StaleMaxDate DATE;
 SELECT @StaleCnt = COUNT(*), @StaleMinDate = MIN(EventDate), @StaleMaxDate = MAX(EventDate)
 FROM dwh.ReportFacts
@@ -192,8 +198,9 @@ BEGIN
   DECLARE @StaleGuardMsg NVARCHAR(400) = N'STALE_HISTORY_GUARD|' + CAST(@StaleCnt AS NVARCHAR(20)) + '|' + CONVERT(NVARCHAR(10), @StaleMinDate, 23) + '|' + CONVERT(NVARCHAR(10), @StaleMaxDate, 23);
   RAISERROR(@StaleGuardMsg, 16, 1);
   RETURN;
-END
+END`;
 
+const DELETE_STALE_SQL = `
 DELETE FROM dwh.ReportFacts
 WHERE EXISTS (
   SELECT 1 FROM #Staging s
@@ -209,7 +216,7 @@ AND NOT EXISTS (
     AND s.EventDate = dwh.ReportFacts.EventDate
 );`;
 
-// Nhận ra lỗi RAISERROR 'STALE_HISTORY_GUARD|...' từ STALE_GUARD_AND_DELETE_SQL
+// Nhận ra lỗi RAISERROR 'STALE_HISTORY_GUARD|...' từ STALE_GUARD_SQL + DELETE_STALE_SQL
 // ở trên (số 50000 — mã lỗi RAISERROR không khai @@ERROR cụ thể thì SQL
 // Server trả 50000 mặc định) và dựng lại ĐÚNG thông điệp tiếng Việt như bản
 // cũ (shouldBlockHistoryWipe + throw thủ công ở JS) từ 3 phần đã gói trong
@@ -345,12 +352,12 @@ async function upsertReportFactsChunk(pool, rows, { keepHistory = false, retried
     // ĐÚNG 1 round-trip/.query() DUY NHẤT cho CẢ 2 trường hợp (bản 10.70,
     // xem chú thích đầy đủ ở đầu file) — keepHistory bỏ qua hẳn bước
     // dò+xoá lịch sử (giữ nguyên mọi EventDate); không keepHistory gộp thêm
-    // STALE_GUARD_AND_DELETE_SQL (tự RAISERROR+RETURN nếu phát hiện sắp xoá
+    // STALE_GUARD_SQL + DELETE_STALE_SQL (tự RAISERROR+RETURN nếu phát hiện sắp xoá
     // lịch sử trải dài bất thường, xem parseStaleHistoryGuardError()) VẪN
     // trong CÙNG batch này, không tách Request thứ 2 nào nữa.
     const batchSql = keepHistory
       ? [setupSql, MERGE_SQL].join('\n')
-      : [setupSql, STALE_GUARD_AND_DELETE_SQL, MERGE_SQL].join('\n');
+      : [setupSql, ...(rows.every(r => LATEST_ONLY_DOMAINS.has(r.domain)) ? [] : [STALE_GUARD_SQL]), DELETE_STALE_SQL, MERGE_SQL].join('\n');
     const mergeResult = await new sql.Request(tx).query(batchSql);
 
     await tx.commit();
@@ -395,4 +402,4 @@ async function upsertReportFactsChunk(pool, rows, { keepHistory = false, retried
   }
 }
 
-module.exports = { upsertReportFacts, parseStaleHistoryGuardError, STALE_HISTORY_SPAN_DAYS, buildStagingInsertBatches, ROWS_PER_TRANSACTION, dedupeByBusinessKey, isDuplicateKeyError };
+module.exports = { upsertReportFacts, parseStaleHistoryGuardError, STALE_HISTORY_SPAN_DAYS, buildStagingInsertBatches, ROWS_PER_TRANSACTION, dedupeByBusinessKey, isDuplicateKeyError, LATEST_ONLY_DOMAINS };

@@ -43,6 +43,7 @@ Tài liệu: `deploy/api/api-ton-kho-cho-doi-tac.md`
 
 `GET /api/v1/reports/ton-kho/run`. Tồn kho hiện tại của mọi mã hàng, mọi siêu thị; đồng bộ 15 phút một lần, không có lịch sử.
 
+- Lọc được theo siêu thị và mã hàng: `maDiem=001`, `maHang=...` (tối đa 100 mã mỗi loại). Không lọc thì trả mọi siêu thị.
 - Kết quả chia trang, đối tác gọi lần lượt từng trang.
 - Đối chiếu mã vạch phải dùng `dsMaVach` (mọi mã vạch của mặt hàng), không chỉ `maVach`.
 - Lưu trữ theo siêu thị thì dùng `maDiem`, không dùng `maKho` vì mã kho có thể đổi.
@@ -55,6 +56,9 @@ Tài liệu: `deploy/api/api-gia-ban-cho-doi-tac.md`
 `GET /api/v1/reports/gia-ban/run`. Tra giá của **1 mã tại 1 siêu thị** mỗi lần gọi, dùng khi quét mã ở quầy. Bắt buộc có
 `maDiem` và một trong hai `maHang`, `maVach`. Đồng bộ 15 phút một lần.
 
+`capNhatLuc` là lần gần nhất **giá của mã đó thay đổi**, không phải lần đồng bộ gần nhất. Mốc mới nhất của mọi mã mà cũ hơn
+1 ngày thì job "Giá bán theo SKU - Live" đang lỗi, xem trang "Log" trên ETL.
+
 Giá tính tiền: `coKhuyenMai = true` thì dùng `giaKhuyenMai`, ngược lại dùng `giaThuong`.
 
 ### Số lượng bán theo mã hàng
@@ -64,6 +68,8 @@ Tài liệu: `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md`
 `GET /api/v1/reports/san-luong-ban-sku/run`. Số lượng bán theo từng mã, từng ngày, từng siêu thị. Chỉ Mart/Minimart,
 **đã loại Kho**.
 
+- Lọc được theo siêu thị và mã hàng: `maDiem=001`, `maHang=...` (tối đa 100 mã mỗi loại).
+- Mã không bán trong ngày thì không có dòng nào, đối tác hiện 0 là đúng.
 - Bắt buộc có `from`; `to` bỏ trống là hôm nay; mỗi lần gọi tối đa **31 ngày**.
 - Nên lấy từng ngày một, tăng `page` đến khi số dòng trả về ít hơn `pageSize`.
 - Số của hôm nay còn tăng trong ngày; số từ hôm qua về trước là đủ.

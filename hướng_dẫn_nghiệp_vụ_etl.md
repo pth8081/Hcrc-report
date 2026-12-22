@@ -352,7 +352,7 @@ Mỗi job đọc 1 bảng/view của nguồn và ghi vào kho dữ liệu theo l
 | Cột ngày | Ngày phát sinh của số liệu, không phải ngày chạy job |
 | Cột watermark | Mốc để lần sau chỉ lấy phần mới |
 | Dimensions / Measures | Cột để hiện và lọc / cột số để tính |
-| Giữ lịch sử theo ngày | Bật khi báo cáo cần so sánh nhiều ngày. Tắt thì chỉ còn dòng mới nhất |
+| Giữ lịch sử theo ngày | Bật khi báo cáo cần so sánh nhiều ngày. Tắt thì chỉ còn dòng mới nhất. Job giá bán và vùng giá luôn để tắt |
 | Quét lại N ngày | Dùng khi DSMART16 còn chỉnh số của ngày đã qua |
 
 - Job nhân bản luôn ở trạng thái **tắt**, kiểm tra xong mới bật.

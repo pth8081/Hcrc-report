@@ -57,6 +57,19 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.68 — Sửa giá bán đứng từ 18/11, thêm bộ lọc cho API tồn kho và số lượng bán
+
+- **Giá bán trả cho đối tác đứng từ 18/11/2026.** Job "Giá bán theo SKU" bị chốt an toàn "Chặn đồng bộ" chặn ở mọi
+  lượt chạy, vì nó chỉ mang về mã vừa đổi giá nên các dòng cũ cần thay luôn trải quá 3 ngày. Bỏ chốt này cho đúng 2 bộ
+  dữ liệu chỉ cần giá trị mới nhất: giá bán và vùng giá theo siêu thị. Mọi dữ liệu khác vẫn được bảo vệ như cũ. Lượt
+  chạy đầu tiên sau khi lên bản tự lấy bù giá đổi từ 18/11.
+- **API tồn kho và số lượng bán lọc được theo `maDiem`, `maHang`** (yêu cầu 22/12/2026). Trước đây 2 tham số này bị bỏ
+  qua, đối tác phải tải cả ngày rồi tự tìm. Cách gọi cũ không đổi.
+- Tài liệu đối tác: số lượng bán 1.2, tồn kho 1.4; giá bán ghi rõ `capNhatLuc` là lần giá của mã đó đổi gần nhất.
+
+File: `etl/lib/upsert.js`, `api-server/lib/codeFilters.js` (mới), `api-server/lib/dailyStoreReport.js`,
+`api-server/lib/reportEngine.js`, `api-server/lib/zoneLookup.js`, `api-server/routes/v1/reports.js`.
+
 ## 14.67 — Loại hết Kho khỏi báo cáo, chặn file có 2 giá cho cùng siêu thị
 
 - Không còn tính Kho ở: "Doanh thu ngành hàng theo MTD", 2 báo cáo

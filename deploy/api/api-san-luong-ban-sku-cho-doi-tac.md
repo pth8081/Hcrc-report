@@ -1,8 +1,12 @@
 # Tài liệu API — Số lượng bán theo mã hàng (dành cho đối tác "HCRC Workspace")
 
-Phiên bản: 1.1 · Ngày phát hành: 22/12/2026 (bản 1.0: 18/12/2026)
+Phiên bản: 1.2 · Ngày phát hành: 22/12/2026 (bản 1.0: 18/12/2026)
 Liên hệ kỹ thuật: đội IT BRGMART
 
+> **Thay đổi ở bản 1.2** (code đang chạy không bắt buộc phải sửa)
+> - Thêm 2 bộ lọc `maDiem` và `maHang`: chỉ lấy đúng siêu thị, đúng mã hàng cần xem, không phải tải cả ngày về.
+> - Trước bản này, `maDiem`/`maHang` bị bỏ qua và API vẫn trả mọi dòng.
+>
 > **Thay đổi ở bản 1.1**
 > - Truyền ngày bằng `from`/`to` (dễ viết hơn). Cách cũ `eventDate[from]`/`eventDate[to]` vẫn dùng được.
 > - Bắt buộc có ngày bắt đầu, mỗi lần gọi tối đa **31 ngày**. Ngày viết sai trả lỗi `400` nói rõ lý do.
@@ -50,12 +54,19 @@ GET /api/v1/reports/san-luong-ban-sku/run
 |---|---|---|
 | `from` | **Có** | Ngày bắt đầu, định dạng `YYYY-MM-DD` |
 | `to` | Không | Ngày kết thúc, định dạng `YYYY-MM-DD`. Bỏ trống = hôm nay |
+| `maDiem` | Không | Chỉ lấy các siêu thị này. Nhiều mã thì cách nhau bằng dấu phẩy: `maDiem=001,004`. Tối đa 100 mã |
+| `maHang` | Không | Chỉ lấy các mã sản phẩm này (mã 10 số). Nhiều mã thì cách nhau bằng dấu phẩy. Tối đa 100 mã |
 | `page` | Không | Trang kết quả, mặc định `1` |
 | `pageSize` | Không | Số dòng/trang, mặc định `200`, **tối đa `1000`** |
 | `fields` | Không | Chỉ lấy đúng các cột cần (phân cách bởi dấu phẩy, vd `fields=maHang,ngay,soLuongBan`) — không truyền thì nhận đủ mọi cột |
 
 - **Khuyến nghị lấy từng ngày một** (`from` và `to` cùng ngày), hết các trang của ngày này rồi mới sang
   ngày khác. Như vậy số liệu không bị sót khi hệ thống đồng bộ thêm dữ liệu đúng lúc đang lấy.
+- **Màn hình của 1 siêu thị**: gọi với `maDiem` của siêu thị đó, 1 lần gọi cho cả danh sách mã. Không gọi riêng từng mã
+  hàng, sẽ chạm giới hạn tần suất.
+- **Mã không có dòng nào trong kết quả = chưa bán trong ngày đó**, hiện là 0. Mã hàng gõ sai cũng không có dòng, API không
+  báo lỗi. `maDiem` sai hoặc ngoài phạm vi được cấp thì trả lỗi `400`.
+- `totalRows` tính theo đúng bộ lọc đang dùng.
 - Mỗi lần gọi tối đa **31 ngày**. Cần dài hơn thì chia thành nhiều lần gọi.
 - Cách viết cũ `eventDate[from]`/`eventDate[to]` vẫn dùng được. Khi gọi bằng `curl` phải thêm `-g`,
   nếu không `curl` báo lỗi "bad range in URL" và không gửi yêu cầu.
@@ -150,6 +161,20 @@ curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?from=2026-12-0
   -H "X-API-Key: <api key được cấp>"
 ```
 
+Số bán hôm nay của 1 siêu thị:
+
+```bash
+curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?from=2026-12-22&to=2026-12-22&maDiem=001&pageSize=1000" \
+  -H "X-API-Key: <api key được cấp>"
+```
+
+Vài mã hàng tại 1 siêu thị:
+
+```bash
+curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?from=2026-12-22&to=2026-12-22&maDiem=001&maHang=2005273008,2003330491" \
+  -H "X-API-Key: <api key được cấp>"
+```
+
 Chỉ lấy đúng cột cần:
 
 ```bash
@@ -163,7 +188,7 @@ curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?from=2026-12-0
 |---|---|---|
 | `401` | Thiếu/sai `X-API-Key` | Kiểm tra lại header |
 | `403` | API key hợp lệ nhưng gọi từ IP chưa đăng ký, HOẶC chưa được cấp quyền gọi báo cáo này, HOẶC API key bị giới hạn ở siêu thị không có trong báo cáo | Liên hệ IT BRGMART xác nhận IP/quyền |
-| `400` | Thiếu/sai ngày, khoảng ngày quá 31 ngày, hoặc `fields` chứa tên cột không tồn tại | Đọc nội dung `error`, đối chiếu mục 3 và mục 4 |
+| `400` | Thiếu/sai ngày, khoảng ngày quá 31 ngày, `fields` chứa tên cột không tồn tại, `maDiem` không có trong phạm vi được lấy, hoặc `maDiem`/`maHang` để trống hay quá 100 mã | Đọc nội dung `error`, đối chiếu mục 3 và mục 4 |
 | `429` | Gọi quá tần suất cho phép | Thử lại sau, xem header `Retry-After` (giây) |
 | `503` | Tạm thời chưa đọc được danh sách siêu thị | Thử lại sau ít phút |
 | `500` | Lỗi phía máy chủ BRGMART | Thử lại sau; báo IT BRGMART nếu lặp lại nhiều lần |
@@ -190,6 +215,8 @@ thực hơn trong ngày, khuyến nghị **không gọi dồn dập hơn mỗi 3
 ## 9. (NỘI BỘ) Triển khai — không gửi mục này cho đối tác
 
 **Cách đọc dữ liệu (bản 14.63)** — `definition.dailyByStore`, xem `api-server/lib/dailyStoreReport.js`:
+- Lọc `maDiem`/`maHang` (bản 14.68): `api-server/lib/codeFilters.js`, dùng chung với "ton-kho", không cần khai trong
+  DefinitionJson. Lọc `maHang` đi qua index `IX_ReportFacts_MaHangHienThi`.
 - Đếm số dòng từng ngày (nhớ 5 phút), rồi mỗi trang chỉ đọc đúng ngày chứa trang đó.
 - Domain có 2 job cùng ghi (Live và Lịch sử). Cùng mã hàng + siêu thị + ngày mà có 2 dòng thì lấy dòng
   đồng bộ mới nhất (`SyncedAt`), giống báo cáo nội bộ "theo mã hàng".

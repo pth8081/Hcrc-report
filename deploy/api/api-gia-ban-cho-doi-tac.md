@@ -80,7 +80,7 @@ lỗi `400`.
 | `giaThuong` | số | Giá bán thường (chưa áp khuyến mại) |
 | `giaKhuyenMai` | số hoặc `null` | Giá SAU khi áp khuyến mại đang hiệu lực — `null` nếu KHÔNG có khuyến mại nào đang áp dụng (dùng `giaThuong`) |
 | `coKhuyenMai` | boolean | `true` nếu `giaKhuyenMai` đang có giá trị |
-| `capNhatLuc` | chuỗi ISO 8601 | Thời điểm đồng bộ giá này gần nhất |
+| `capNhatLuc` | chuỗi ISO 8601 (giờ UTC, cộng 7 giờ ra giờ Việt Nam) | Lần gần nhất BRGMART ghi nhận **giá của đúng mã này thay đổi**. Giá không đổi thì mốc này giữ nguyên, nên 1 mã có mốc cũ không có nghĩa là giá sai. Muốn biết hệ thống giá còn chạy không thì xem mốc **mới nhất trong nhiều mã**: phải là hôm nay hoặc hôm qua |
 
 > **Giá cuối cùng để tính tiền cho khách**: nếu `coKhuyenMai = true`, dùng
 > `giaKhuyenMai`; nếu không, dùng `giaThuong`.
@@ -129,6 +129,11 @@ curl "https://api.brgmart.vn/api/v1/reports/gia-ban/run?maVach=8934696001589&maD
   theo `maVach` PHẢI dịch qua domain riêng `mavach_mahang` (xem VIEW
   `vw_MaVachTheoSKU`), KHÔNG được khớp trực tiếp cột `maVach` của domain
   giá (domain đó chỉ mang đúng 1 mã vạch mặc định mỗi SKU).
+
+**Giá đứng từ 18/11/2026 (sửa ở bản 14.68)**: job "Giá bán theo SKU" chỉ mang về mã vừa đổi giá, nên các dòng cũ cần thay
+trải nhiều ngày. Chốt an toàn chống mất lịch sử (`etl/lib/upsert.js`) hiểu nhầm và chặn mọi lượt chạy với lỗi "Chặn đồng
+bộ...". Nay bỏ chốt cho `giaban_zone_sku` và `vung_gia_stk` (`LATEST_ONLY_DOMAINS`) vì không nơi nào đọc giá cũ. Để 2 job
+này TẮT "Giữ lịch sử theo ngày".
 
 **Các bước triển khai (theo đúng thứ tự):**
 

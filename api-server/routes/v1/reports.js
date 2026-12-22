@@ -30,6 +30,7 @@ const { sql, getPool } = require('../../db');
 const { requireApiKey } = require('../../lib/apiAuth');
 const { runReport, projectColumns, describeColumns } = require('../../lib/reportEngine');
 const { parseRange, runDailyStoreReport } = require('../../lib/dailyStoreReport');
+const { parseCodeFilters, matchStores } = require('../../lib/codeFilters');
 const reportResultCache = require('../../lib/reportResultCache');
 const { loadDiemStkMapping } = require('../../lib/diemStkMapping');
 const { loadZoneLookup } = require('../../lib/zoneLookup');
@@ -228,6 +229,9 @@ router.get('/:reportId/run', async (req, res, next) => {
     // CÒN dữ liệu ở trang sau (đối tác hiểu lầm là đã hết, dừng gọi tiếp
     // sớm, thiếu dữ liệu mà không biết).
     const t = definition.translateStkToStore;
+    // Lọc theo ?maHang=, ?maDiem= (bản 14.68, xem lib/codeFilters.js).
+    const codeFilters = t ? parseCodeFilters(req.query) : {};
+    if (codeFilters.error) return res.status(400).json({ error: codeFilters.error });
     let diemMapping = null; // tái dùng cho CẢ forcedConditions lẫn dịch nhãn maDiem/tenSieuThi bên dưới — chỉ đọc "Ánh xạ Điểm - STK_ID" ĐÚNG 1 LẦN/request
     let forcedConditions = [];
     let storeScopeCacheKeyPart = null; // chỉ khác null khi ĐANG bị giới hạn — xem cacheKey bên dưới
@@ -262,6 +266,17 @@ router.get('/:reportId/run', async (req, res, next) => {
     // Kho áp dụng CHUNG cho mọi đối tác, không phụ thuộc danh tính đối
     // tác, nên không cần tách cache riêng theo đối tác vì lý do này.
     const excl = definition.excludeKhoStores;
+    if (codeFilters.maDiem) {
+      if (!diemMapping) diemMapping = await loadDiemStkMapping();
+      if (!diemMapping.size) return res.status(503).json({ error: 'Tạm thời chưa đọc được danh sách siêu thị, thử lại sau ít phút' });
+      const allowed = [...diemMapping.keys()].filter(maDiem => (!storeScopeCacheKeyPart || storeScopeCacheKeyPart.includes(maDiem))
+        && !(excl && (diemMapping.get(maDiem).loaiChuoi || '').toUpperCase() === 'KHO'));
+      const matched = matchStores(codeFilters.maDiem, allowed);
+      if (matched.error) return res.status(400).json({ error: matched.error });
+      codeFilters.maDiem = matched.stores;
+      forcedConditions.push({ field: t.rawStkField, values: matched.stores.flatMap(maDiem => diemMapping.get(maDiem).maStkMoi) });
+    }
+    if (codeFilters.maHang) forcedConditions.push({ field: 'MaHangHienThi', values: codeFilters.maHang });
     if (excl) {
       if (!diemMapping) {
         const { loadDiemStkMapping } = require('../../lib/diemStkMapping');
@@ -295,19 +310,20 @@ router.get('/:reportId/run', async (req, res, next) => {
       dailyStkLookup = require('../../lib/diemStkMapping').buildStkIdLookupWithOld(diemMapping);
       stkIds = [...dailyStkLookup]
         .filter(([, info]) => (info.loaiChuoi || '').toUpperCase() !== 'KHO'
-          && (!storeScopeCacheKeyPart || storeScopeCacheKeyPart.includes(info.maDiem)))
+          && (!storeScopeCacheKeyPart || storeScopeCacheKeyPart.includes(info.maDiem))
+          && (!codeFilters.maDiem || codeFilters.maDiem.includes(info.maDiem)))
         .map(([stk]) => stk);
       if (!stkIds.length) {
         return res.status(403).json({ error: 'Đối tác đang bị giới hạn ở siêu thị không có trong báo cáo này — liên hệ IT BRGMART kiểm tra phạm vi siêu thị' });
       }
     }
 
-    const cacheKey = [req.params.reportId, filters, page, pageSize, req.query.fields || '', storeScopeCacheKeyPart];
+    const cacheKey = [req.params.reportId, filters, page, pageSize, req.query.fields || '', storeScopeCacheKeyPart, codeFilters];
     let payload = reportResultCache.get(cacheKey);
     if (!payload) {
       const dwhPool = await getPool('DWH');
       const { rows, totalRows } = definition.dailyByStore
-        ? await runDailyStoreReport(dwhPool, definition, filters, { page, pageSize }, stkIds)
+        ? await runDailyStoreReport(dwhPool, definition, filters, { page, pageSize }, stkIds, codeFilters.maHang)
         : { rows: await runReport(dwhPool, definition, filters, { page, pageSize }, forcedConditions) };
       let projected = rows.map(r => projectColumns(r, columns));
       // translateStkToStore (bản 10.46, theo yêu cầu người dùng — API "Tồn
