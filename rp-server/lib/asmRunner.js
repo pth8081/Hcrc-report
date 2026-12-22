@@ -155,7 +155,8 @@ async function loadDetailRows(definition, filterValues) {
     }
   }
   const stockDomain = definition.stockDomain || 'tonkho_chitiet_sku';
-  const stockDims = await loadLatestDimensionsForDomainByCode(
+  // Chưa siêu thị nào khai mã STK thì không có gì để đọc (không bỏ bộ lọc kho mà đọc cả chuỗi).
+  const stockDims = !wantedStkIds.size ? new Map() : await loadLatestDimensionsForDomainByCode(
     pool, stockDomain,
     ['MaChiNhanh', 'TenChiNhanh', 'MaHangHienThi', 'TenHang', 'MaNganhHang', 'TenNganhHang', 'MaNCC', 'TenNCC'],
     'MaHangHienThi', [...wantedMaHang],
@@ -495,7 +496,7 @@ async function loadMaHienCoByStore(pool, storesForColumns, diemMapping) {
 // describeRecap2Columns() — bản 21/12/2026, theo yêu cầu người dùng gửi
 // kèm file mẫu "ASM" cũ (trước bản 19/12/2026 đổi gộp) — QUAY LẠI đúng 3
 // cột doanh số TÁCH RIÊNG như file mẫu đó (Doanh số All hệ thống/Doanh số
-// Siêu thị Quy hoạch/Tỷ trọng DS STQH), THAY HẲN 2 cột "DS <năm> toàn
+// Siêu thị Quy hoạch/Tỷ trọng Doanh số STQH), THAY HẲN 2 cột "DS <năm> toàn
 // ngành"/"% DS giữ lại" (bản cũ chỉ gộp lại 1 cột, không tách All hệ
 // thống riêng) — xem buildRecap2Rows() để biết công thức TỪNG cột.
 function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach, dsLabelCore) {

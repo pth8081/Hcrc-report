@@ -151,7 +151,8 @@ cảnh báo nêu siêu thị nào chưa khai mã nào)
 **Doanh số lấy từ số thực bán, không nhập tay** (bản 14.64, 22/12/2026): các cột
 "Doanh số mã Core trong QH", "% Doanh số Core/Doanh số ngành", "Số mã QH tạo 80% Doanh số", "% trên mã quy hoạch" trước đây
 chờ nhập tay `DS2026DuKien` nên để trống. Đối chiếu file "Mã quy hoạch Mạo Khê" gốc thì "DS 2026 tại ST"
-là doanh số THỰC BÁN, nên nay báo cáo tự tính, không cần nhập gì. Cột "DS mã quy
+là doanh số THỰC BÁN, nên nay báo cáo tự tính, không cần nhập doanh số (2 cột Core vẫn cần siêu thị đã có
+mã Core). Cột "DS mã quy
 hoạch" cũ bỏ hẳn (người dùng chốt 22/12/2026) vì khi tính từ số thực bán thì luôn bằng "Doanh số Siêu thị
 Quy hoạch". Hai điểm KHÁC file gốc: (1) file gốc chia "% Doanh số Core/Doanh số ngành" cho doanh số CẢ ngành hàng
 của siêu thị, gồm mã chưa quy hoạch; báo cáo chia cho doanh số các mã đang quy hoạch (người dùng chốt
@@ -270,7 +271,7 @@ KHÔNG tạo VIEW mới — dùng lại NGUYÊN domain đã có:
 - `doanhthu_sku_nganhhang` (bản mới, dùng cho "Doanh số All hệ thống"/"Doanh số Siêu thị Quy hoạch" ở Recap 2)
   — xem `bc-doanh-thu-sku-nganhhang.md` — CÓ cả job Live lẫn job Lịch sử
   chồng lấn, BẮT BUỘC khử trùng (EntityCode,EventDate) giữ `SyncedAt`
-  mới nhất trước khi `SUM(DoanhThu)` (xem `loadDoanhThuToanNganh()`).
+  mới nhất trước khi `SUM(DoanhThu)` (xem `loadDoanhThuTheoMaHang()`).
 - "Ánh xạ Điểm - STK_ID" (`etl.DiemStkMapping`) — tra Tên siêu thị + loại
   trừ Kho + STK_ID của từng siêu thị.
 

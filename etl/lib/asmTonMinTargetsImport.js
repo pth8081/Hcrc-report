@@ -80,9 +80,7 @@ function parseSheet(sheet) {
     if (col.TonMin !== -1 && str(tonMinRaw) === '') { rowErrors.push(`Dòng ${rowNumber}: thiếu TonMin (mã hàng "${maHang}")`); return; }
     const tonMin = col.TonMin === -1 ? null : Number(tonMinRaw);
     if (tonMin !== null && !Number.isFinite(tonMin)) { rowErrors.push(`Dòng ${rowNumber}: TonMin "${tonMinRaw}" không phải số hợp lệ`); return; }
-    // DS2026DuKien — TUỲ CHỌN (bản mới, 19/12/2026) — để trống = mã đó
-    // KHÔNG tính vào các cột doanh số/Pareto 80% của Recap 2, KHÔNG báo
-    // lỗi. Có điền thì PHẢI là số hợp lệ (báo lỗi rõ nếu gõ nhầm chữ).
+    // DS2026DuKien — cột của file cũ, vẫn đọc để không báo lỗi nhưng báo cáo không dùng nữa (bản 14.64).
     let ds2026DuKien = null;
     if (ds2026Raw !== null && ds2026Raw !== undefined && ds2026Raw !== '') {
       const n = Number(ds2026Raw);

@@ -65,7 +65,7 @@ Theo yêu cầu người dùng (22/12/2026):
   thị đang xem. Riêng "Doanh số All hệ thống" vẫn đọc mọi siêu thị (trừ Kho). "Lọc" từng sheet cũng nhanh hơn.
 - **4 cột trống ở Recap 2 nay có số**, tính từ doanh số thực bán, không cần nhập gì: "Doanh số mã Core
   trong QH" (tên cũ "DS mã Core trong QH"), "% Doanh số Core/Doanh số ngành", "Số mã QH tạo 80% Doanh số",
-  "% trên mã quy hoạch".
+  "% trên mã quy hoạch". Riêng 2 cột Core cần siêu thị đã có mã Core ở "Tồn min ASM".
 - **Bỏ cột "DS mã quy hoạch"** vì luôn bằng "Doanh số Siêu thị Quy hoạch" (cả 2 chỉ tính mã đang quy hoạch).
 - Tên cột ở Recap 2 không còn viết tắt "DS", đổi hết thành "Doanh số" (kể cả cột "Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi").
 - Bỏ cột `DS2026DuKien` khỏi file mẫu và trang "Tồn min ASM". File cũ còn cột này vẫn nhập được.
