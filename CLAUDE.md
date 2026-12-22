@@ -717,7 +717,10 @@ khoảng ngày số liệu, hoặc ngày xuất nếu báo cáo không lọc ng�
 có cách hiểu ngày riêng (theo tuần, theo chiến dịch, sheet khác nhau dùng
 ngày khác nhau) thì runner tự trả `periodLabel` nói rõ. SourceType mới coi
 "bỏ trống ngày" là hôm nay/toàn bộ PHẢI thêm vào đúng danh sách ở đầu file
-đó. (Mục 1 ở trên nói "mặc định hôm nay nếu không chọn gì" CHỈ đúng cho nhóm
+đó. **Mọi nơi gửi file/email PHẢI lấy ĐỦ dòng** (người dùng yêu cầu 22/12/2026):
+dùng `lib/reportRunner.js:runDefinitionForExport()`, KHÔNG gọi `runDefinition()`
+kèm `pageSize` (sẽ cắt dòng); dựng file qua `lib/exportFile.js`. Runner tự tải
+dữ liệu dùng trần chung `REPORT_ROW_SAFETY_CAP`, bị cắt thì PHẢI trả `rowLimit`. (Mục 1 ở trên nói "mặc định hôm nay nếu không chọn gì" CHỈ đúng cho nhóm
 báo cáo coi bỏ trống = hôm nay.) Ô dashboard có chọn ngày riêng vẫn tự ghi
 ngày của ô đó.
 

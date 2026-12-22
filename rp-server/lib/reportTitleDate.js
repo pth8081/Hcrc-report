@@ -146,14 +146,8 @@ function describePeriod(definition, filterValues) {
     : `Thời điểm lấy báo cáo: ${nowLabelVN()}`];
 }
 
-// Trả `limit` khi danh sách đã chạm trần dòng (không đếm dòng "Tổng" tự thêm).
-function hitRowLimit(rows, limit) {
-  return rows.filter(r => !r.__isGrandTotal).length >= limit ? limit : null;
-}
-
-function rowLimitLabel(definition, rowLimit) {
-  const isDirectDb = !definition.sourceType || definition.sourceType === 'directDb';
-  return isDirectDb && rowLimit ? `CHỈ GỒM ${rowLimit.toLocaleString('vi-VN')} dòng mới nhất` : null;
+function rowLimitLabel(rowLimit) {
+  return rowLimit ? `CHỈ LẤY ${rowLimit.toLocaleString('vi-VN')} dòng dữ liệu đầu tiên` : null;
 }
 
 // resolveReportHeading() — NƠI DUY NHẤT quyết định tiêu đề + thời gian số
@@ -164,16 +158,15 @@ function rowLimitLabel(definition, rowLimit) {
 //   documentTitle — title + titleSuffix, dùng cho file 1 sheet/email
 //   periodLabel  — thời gian đầy đủ, dùng hiện dưới tiêu đề trên web
 //   fileTitle    — tên file (chưa có đuôi), LUÔN kèm ngày dd.mm.yyyy
-// result.rowLimit — số dòng tối đa nơi gọi đã lấy, truyền vào KHI danh sách bị
-// cắt ở mức đó, để tiêu đề không ngầm hứa là đủ dữ liệu.
+// result.rowLimit — có giá trị KHI dữ liệu chạm trần an toàn và bị cắt (xem
+// runDefinitionForExport()), để tiêu đề không ngầm hứa là đủ dữ liệu.
 function resolveReportHeading(definition, filterValues, result = {}) {
   const source = result.displayTitle || definition.exportTitle || definition.title || '';
   const isDirectDb = !definition.sourceType || definition.sourceType === 'directDb';
   const period = describePeriod(definition, filterValues);
   // directDb tự trả periodLabel chỉ gồm bộ lọc ngày ĐẦU TIÊN — `period` đã đủ hơn.
-  const runnerLabel = isDirectDb
-    ? rowLimitLabel(definition, result.rowLimit)
-    : (result.periodLabel || null);
+  const runnerLabel = isDirectDb ? null : (result.periodLabel || null);
+  const limitLabel = rowLimitLabel(result.rowLimit);
   let title = source;
   let suffixParts;
   let periodParts;
@@ -185,10 +178,10 @@ function resolveReportHeading(definition, filterValues, result = {}) {
     title = isExactDate
       ? resolveTitleWithDate(source, filterValues, '/')
       : source.split(TITLE_DATE_TOKEN).join(main.replace(/^Dữ liệu /, '').replace(/^(Không|Số|Chưa|Thời)/, c => c.toLowerCase()));
-    suffixParts = [...others, runnerLabel];
-    periodParts = [main, ...others, runnerLabel];
+    suffixParts = [...others, runnerLabel, limitLabel];
+    periodParts = [main, ...others, runnerLabel, limitLabel];
   } else {
-    suffixParts = isDirectDb ? [...period, runnerLabel] : (runnerLabel ? [runnerLabel] : period);
+    suffixParts = [...(runnerLabel ? [runnerLabel] : period), limitLabel];
     periodParts = suffixParts;
   }
   const join = parts => parts.filter(Boolean).join(' · ');
@@ -206,5 +199,5 @@ function resolveReportHeading(definition, filterValues, result = {}) {
 
 module.exports = {
   resolveTitleWithDate, fileDateLabel, toFileName, formatDateVN, buildDateRangeFilterPeriodLabel,
-  describeDateFilters, snapshotPeriodLabel, nowLabelVN, resolveReportHeading, hitRowLimit, rowLimitLabel
+  describeDateFilters, snapshotPeriodLabel, nowLabelVN, resolveReportHeading, rowLimitLabel
 };

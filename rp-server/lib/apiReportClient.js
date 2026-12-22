@@ -19,6 +19,7 @@
 //                    khác ngoài khoá. Xem hướng_dẫn_báo_cáo.md mục "Tra cứu
 //                    1 mã qua API Server (lookupField)".
 const { getConnection } = require('./apiConnectionPool');
+const { REPORT_ROW_SAFETY_CAP: API_SAFETY_CAP } = require('./reportCellFormat');
 
 async function callApiServer(connectionId, path, query) {
   const { baseUrl, apiKey } = await getConnection(connectionId);
@@ -32,7 +33,12 @@ async function callApiServer(connectionId, path, query) {
     signal: AbortSignal.timeout(30000)
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `API Server phản hồi lỗi ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(data.error || `API Server phản hồi lỗi ${res.status}`);
+    err.status = res.status;
+    err.retryAfterSeconds = Number(res.headers.get('retry-after')) || null;
+    throw err;
+  }
   return data;
 }
 
@@ -83,4 +89,39 @@ async function runApiReport(definition, filterValues = {}, { page = 1, pageSize 
   throw new Error(`SourceType "${sourceType}" không hợp lệ cho apiReportClient`);
 }
 
-module.exports = { runApiReport };
+// API Server chặn tối đa 1000 dòng/lượt gọi -> lật trang tới hết. Dùng ở nơi cần
+// ĐỦ dữ liệu (xuất file, email, ghép khối), không dùng cho xem trên web.
+const API_PAGE_SIZE = 1000;
+const RATE_LIMIT_MAX_WAITS = 3; // cho mỗi trang
+const RATE_LIMIT_WAIT_SECONDS = 60; // API Server đếm số lượt gọi theo từng phút
+
+// API Server giới hạn số lượt gọi/phút (429) — chờ hết phút rồi gọi lại đúng trang đó.
+async function runApiReportPage(definition, filterValues, page) {
+  for (let waits = 0; ; waits++) {
+    try {
+      return await runApiReport(definition, filterValues, { page, pageSize: API_PAGE_SIZE });
+    } catch (err) {
+      if (err.status !== 429 || waits >= RATE_LIMIT_MAX_WAITS) throw err;
+      const seconds = Math.min(err.retryAfterSeconds || RATE_LIMIT_WAIT_SECONDS, RATE_LIMIT_WAIT_SECONDS);
+      await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+    }
+  }
+}
+
+async function runApiReportAllPages(definition, filterValues) {
+  if (definition.sourceType === 'apiRealtime' && definition.lookupField) return runApiReport(definition, filterValues);
+  // apiRealtime có bảng nối loại dòng trùng SAU khi phân trang nên 1 trang có thể
+  // ít hơn 1000 dòng dù còn dữ liệu -> chỉ dừng khi gặp trang rỗng.
+  const minFullPage = definition.sourceType === 'apiRealtime' ? 1 : API_PAGE_SIZE;
+  const rows = [];
+  let columns = [];
+  for (let page = 1; ; page++) {
+    const result = await runApiReportPage(definition, filterValues, page);
+    if (page === 1) columns = result.columns;
+    rows.push(...result.rows);
+    if (result.rows.length < minFullPage) return { columns, rows };
+    if (rows.length >= API_SAFETY_CAP) return { columns, rows, rowLimit: API_SAFETY_CAP };
+  }
+}
+
+module.exports = { runApiReport, runApiReportAllPages };

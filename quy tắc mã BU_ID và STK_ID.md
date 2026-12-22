@@ -27,6 +27,9 @@ chỉ sửa code.
   siêu thị coi như đã đổi điểm giao dịch — dữ liệu **QUÁ KHỨ bị loại hẳn**
   (không hiển thị "cùng kỳ năm trước"), CHỈ còn doanh thu/giao dịch
   **HIỆN TẠI**.
+- **NGOẠI LỆ — báo cáo ASM, sheet Recap 2** (22/12/2026, người dùng chốt): 2 cột
+  "Doanh số All hệ thống"/"Doanh số Siêu thị Quy hoạch" cộng CẢ `MaStkCu` lẫn
+  `MaStkMoi`, để xem năm trước vẫn đủ doanh số. Không áp dụng cho báo cáo khác.
 
 ### Vì sao có STK Cũ/STK Mới (xác nhận 28/9/2026, nguyên văn người dùng)
 

@@ -300,6 +300,10 @@ function computeSummaryCards(definition, rows) {
 // khác, xem lib/reportEngine.js/lib/apiReportClient.js — KHÔNG liên quan
 // cơ chế cắt hiển thị này).
 const REPORT_WEB_DISPLAY_CAP = 200;
+// Trần an toàn DUY NHẤT cho số dòng 1 báo cáo tải/xuất (tránh tràn bộ nhớ server).
+// Runner bị cắt ở trần này PHẢI trả `rowLimit` để tiêu đề file/email ghi rõ
+// (xem lib/reportTitleDate.js:resolveReportHeading()).
+const REPORT_ROW_SAFETY_CAP = 200000;
 
 // applyDisplayCap (bản 11.30, theo yêu cầu người dùng — audit hiệu năng báo
 // cáo: "những cái báo cáo mà dài ấy, thì hiển thị tối đa trên trang chỉ 100
@@ -362,5 +366,5 @@ module.exports = {
   GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
   resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, resolveStandaloneColumnFontColor, computeZebraFlags,
   computeSttValues, assignSttIfPresent, formatCellText, filterColumns, filterGroups,
-  computeSummaryCards, SUMMARY_CARD_COLORS, applyDisplayCap, sumNumericField, REPORT_WEB_DISPLAY_CAP
+  computeSummaryCards, SUMMARY_CARD_COLORS, applyDisplayCap, sumNumericField, REPORT_WEB_DISPLAY_CAP, REPORT_ROW_SAFETY_CAP
 };

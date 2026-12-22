@@ -8,12 +8,11 @@
 const express = require('express');
 const { sql, getPool } = require('../db');
 const { requireAuth, requireMenuAccess } = require('../lib/auth');
-const { loadDefinition, runDefinition } = require('../lib/reportRunner');
-const { exportExcel, exportMultiSheetExcel } = require('../lib/exportExcel');
-const { exportPdf, mergePdfBuffers } = require('../lib/exportPdf');
+const { loadDefinition, runDefinition, runDefinitionForExport } = require('../lib/reportRunner');
+const { exportExcel, exportMultiSheetExcel, exportPdf, mergePdfBuffers } = require('../lib/exportFile');
 const { logAction } = require('../lib/auditLog');
 const { setDownloadName } = require('../lib/downloadHeader');
-const { resolveTitleWithDate, resolveReportHeading, hitRowLimit, rowLimitLabel, fileDateLabel, toFileName } = require('../lib/reportTitleDate');
+const { resolveTitleWithDate, resolveReportHeading, rowLimitLabel, fileDateLabel, toFileName } = require('../lib/reportTitleDate');
 
 const router = express.Router();
 // requireMenuAccess('dashboard') — PHÒNG THỦ CHIỀU SÂU: sidebar (me.menu) đã
@@ -261,9 +260,9 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
           : {}),
         __storeScope: req.userContext.storeScope
       };
-      const { columns, rows, periodLabel: runnerPeriodLabel, displayTitle: runnerDisplayTitle } = await runDefinition(reportDefinition, filters, { page: 1, pageSize: 5000 });
-      const rowLimit = hitRowLimit(rows, 5000);
+      const { columns, rows, periodLabel: runnerPeriodLabel, displayTitle: runnerDisplayTitle, rowLimit } = await runDefinitionForExport(reportDefinition, filters);
       const baseTitle = tile.title || reportDefinition.title;
+      const limitLabel = rowLimitLabel(rowLimit);
       const periodLabel = tile.dateMode ? periodLabelFor(tile.dateMode, fromDate, toDate) : null;
       // Realtime TÁI DÙNG nguyên báo cáo gốc (vd "Báo cáo doanh thu cuối
       // ngày HCRC (Thành viên)") — dùng ĐÚNG exportTitle đã khai sẵn trên
@@ -272,9 +271,9 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
       // tài liệu xuất ra giống hệt báo cáo cuối ngày thật (có tiêu đề
       // "Hệ thống siêu thị BRGMART - Báo cáo nhanh doanh thu ngày ...").
       const title = isRealtime
-        ? resolveTitleWithDate(reportDefinition.exportTitle || reportDefinition.title, filters, '/')
+        ? `${resolveTitleWithDate(reportDefinition.exportTitle || reportDefinition.title, filters, '/')}${limitLabel ? ` (${limitLabel})` : ''}`
         : `${baseTitle} (${periodLabel
-          ? [periodLabel, rowLimitLabel(reportDefinition, rowLimit)].filter(Boolean).join(' · ')
+          ? [periodLabel, limitLabel].filter(Boolean).join(' · ')
           : resolveReportHeading(reportDefinition, filters, { displayTitle: runnerDisplayTitle, periodLabel: runnerPeriodLabel, rowLimit }).periodLabel})`;
       const toneColor = resolveToneColor(tile.reportId);
       const exportDefinition = {

@@ -28,11 +28,10 @@
 // ghi log, để nút bấm cho phản hồi đúng/sai rõ ràng.
 const cron = require('node-cron');
 const { sql, getPool } = require('../db');
-const { loadDefinition, runDefinition } = require('../lib/reportRunner');
+const { loadDefinition, runDefinitionForExport } = require('../lib/reportRunner');
 const { getUserContext } = require('../lib/permissions');
-const { resolveReportHeading, hitRowLimit } = require('../lib/reportTitleDate');
-const { exportExcel } = require('../lib/exportExcel');
-const { exportPdf } = require('../lib/exportPdf');
+const { resolveReportHeading } = require('../lib/reportTitleDate');
+const { exportExcel, exportPdf } = require('../lib/exportFile');
 const { renderEmailBodyHtml } = require('../lib/emailBodyRenderer');
 const { sendMail } = require('../lib/mailer');
 const { resolveFilterValues } = require('../lib/reportEmailFilters');
@@ -124,7 +123,9 @@ async function updateTimeRunResult(timeId, status, errorMessage) {
 // có req thật của người bấm — route đó tự gọi logAction riêng, KHÔNG qua đây).
 const SYSTEM_REQ = { user: { username: 'scheduler' }, ip: null };
 
-const EMAIL_ROW_LIMIT = 5000;
+// Email dạng "gửi trong nội dung thư": hàng chục nghìn dòng HTML bị hầu hết hộp thư
+// từ chối -> nội dung chỉ hiện chừng này dòng, file Excel đính kèm có ĐỦ dòng.
+const EMAIL_BODY_ROW_LIMIT = 5000;
 
 // Chạy ĐÚNG 1 báo cáo trong danh sách của lịch — trả về đủ dữ liệu để
 // runSchedule() gộp vào 1 email chung (KHÔNG tự gửi mail ở đây).
@@ -146,12 +147,11 @@ async function runOneReport(reportConfig, schedule) {
   const filterValues = resolveFilterValues(reportConfig.FilterValuesJson, definition.filters);
   const ownerContext = schedule.CreatedBy ? await getUserContext(schedule.CreatedBy) : null;
   filterValues.__storeScope = ownerContext ? ownerContext.storeScope : null;
-  const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, periodLabel, displayTitle: runnerDisplayTitle, dataRange } = await runDefinition(definition, filterValues, { page: 1, pageSize: EMAIL_ROW_LIMIT });
+  const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, periodLabel, displayTitle: runnerDisplayTitle, dataRange, rowLimit } = await runDefinitionForExport(definition, filterValues);
   // exportTitle/exportFileCode — xem chú thích ở routes/reports.js
   // (cùng quy ước, dùng chung lib/reportTitleDate.js).
   const heading = resolveReportHeading(definition, filterValues, {
-    displayTitle: runnerDisplayTitle, periodLabel, dataRange,
-    rowLimit: hitRowLimit(rows, EMAIL_ROW_LIMIT)
+    displayTitle: runnerDisplayTitle, periodLabel, dataRange, rowLimit
   });
   const displayTitle = heading.documentTitle;
   // columnGroups/columnSuperGroups/standaloneColumnColors LẤY TỪ KẾT QUẢ
@@ -169,12 +169,20 @@ async function runOneReport(reportConfig, schedule) {
   const exportDefinition = { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, title: displayTitle };
 
   if (schedule.DeliveryMode === 'body') {
-    const html = renderEmailBodyHtml(exportDefinition, rows, {
+    const isTooLong = rows.length > EMAIL_BODY_ROW_LIMIT;
+    const lastRow = rows[rows.length - 1];
+    const bodyRows = isTooLong
+      ? [...rows.slice(0, EMAIL_BODY_ROW_LIMIT), ...(lastRow.__isGrandTotal ? [lastRow] : [])]
+      : rows;
+    let html = renderEmailBodyHtml(exportDefinition, bodyRows, {
       highlightColumnKey: reportConfig.HighlightColumnKey,
       highlightThreshold: reportConfig.HighlightThreshold,
       bodyColumnKeys: reportConfig.BodyColumnKeysJson ? JSON.parse(reportConfig.BodyColumnKeysJson) : null
     });
-    return { title: displayTitle, rowCount: rows.length, html };
+    if (!isTooLong) return { title: displayTitle, rowCount: rows.length, html };
+    html = `<p style="font-family:Arial,sans-serif;color:#C00000;">Nội dung thư chỉ hiện ${EMAIL_BODY_ROW_LIMIT.toLocaleString('vi-VN')} dòng đầu. File Excel đính kèm có đủ ${rows.length.toLocaleString('vi-VN')} dòng.</p>${html}`;
+    const attachment = { filename: `${heading.fileTitle}.xlsx`, content: await exportExcel(exportDefinition, rows) };
+    return { title: displayTitle, rowCount: rows.length, html, attachment };
   }
 
   const format = schedule.ExportFormat === 'pdf' ? 'pdf' : 'excel';
@@ -219,7 +227,8 @@ async function runSchedule(schedule) {
       to: recipients.join(','),
       subject,
       text: `${summaryText} — gửi tự động theo lịch "${schedule.Name}". Xem chi tiết trong nội dung email (yêu cầu client hỗ trợ HTML).`,
-      html: results.map(r => r.html).join('<div style="height:24px;"></div>')
+      html: results.map(r => r.html).join('<div style="height:24px;"></div>'),
+      attachments: results.map(r => r.attachment).filter(Boolean)
     });
   } else {
     await sendMail({

@@ -1238,3 +1238,19 @@ BEGIN
     ALTER TABLE dwh.ForecastPostPricing DROP CONSTRAINT UX_ForecastPostPricing_Campaign_MaDiem_MaHang;
 END
 GO
+
+-- dwh.SkuStatusHistory (bản 14.59) — mỗi dòng = 1 lần 1 mã hàng đổi trạng thái
+-- trên DSMART (SKU_DEF.STATUS: '01'=Hoạt động, '02'/'03'/'04'=khoá), do ETL ghi
+-- sau mỗi lượt đồng bộ domain pmh_full_barcode (etl/lib/skuStatusHistory.js).
+-- Dùng cho cột "Sku Tăng giảm sau quy hoạch gốc" ở báo cáo ASM, sheet Recap 2.
+IF NOT EXISTS (SELECT 1 FROM sys.tables t JOIN sys.schemas s ON t.schema_id = s.schema_id WHERE s.name = 'dwh' AND t.name = 'SkuStatusHistory')
+BEGIN
+    CREATE TABLE dwh.SkuStatusHistory (
+        Id         BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        MaHang     NVARCHAR(50)  NOT NULL,
+        TrangThai  NVARCHAR(20)  NOT NULL,
+        ChangedAt  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+    CREATE INDEX IX_SkuStatusHistory_MaHang ON dwh.SkuStatusHistory (MaHang, Id) INCLUDE (TrangThai, ChangedAt);
+END
+GO

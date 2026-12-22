@@ -55,7 +55,7 @@ sheet CỐ ĐỊNH ("Chi tiết"/"Tổng hợp"/"So sánh Thẻ/App/Vãng lai", 
 - **Bộ lọc "So sánh tuỳ chỉnh"** (chỉ áp dụng sheet "Tổng hợp"/"Hạng - X",
   thêm kỳ so sánh tự do cạnh "Doanh số kỳ trước" cố định) — xem mục
   "Bản 12.46" ở cuối file.
-- **Cảnh báo khi vượt trần an toàn 100.000 dòng** (khoảng ngày báo cáo
+- **Cảnh báo khi vượt trần an toàn 200.000 dòng** (khoảng ngày báo cáo
   chọn QUÁ RỘNG có thể âm thầm thiếu dữ liệu ngày cũ nhất — từ bản 12.47
   báo cáo tự cảnh báo rõ thay vì chỉ ghi log server) — xem mục "Bản 12.47"
   ở cuối file; sheet "Tổng hợp"/"Hạng - X" gần như không còn gặp giới hạn
@@ -255,7 +255,7 @@ Biểu đồ (đường, trục ngang = Tuần) CHỈ gắn riêng cho sheet nà
 luôn ở dạng bảng như trước, không có gì đổi.
 
 **Giới hạn "Khoảng ngày báo cáo" quá rộng** — sheet này CÙNG dùng chung
-trần an toàn `SAFETY_CAP` (100.000 dòng) với 3 sheet kia
+trần an toàn `SAFETY_CAP` (200.000 dòng) với 3 sheet kia
 (`lib/customerProfileCore.js:loadTransactionsInRange()`), nhưng là sheet
 DUY NHẤT đọc CẢ bill vãng lai lẫn bill có thẻ cùng lúc (xem cờ
 `requireCardId=false`) — chọn khoảng ngày QUÁ RỘNG (vd nhiều năm) có thể

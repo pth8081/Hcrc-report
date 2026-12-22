@@ -23,7 +23,7 @@
 // 'directDb', KHÔNG dùng mẫu này nữa.
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, buildStkIdLookup, buildKhoStkIdSet, resolveStoreScopeStkIds } = require('./diemStkMapping');
-const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
+const { assignSttIfPresent, applyDisplayCap, sumNumericField, REPORT_ROW_SAFETY_CAP: SAFETY_CAP } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 
@@ -42,7 +42,6 @@ function buildPeriodLabel(eventDate) {
   }
   return eventDate.from ? `Dữ liệu từ ${formatDateVN(eventDate.from, '/')}` : `Dữ liệu đến ${formatDateVN(eventDate.to, '/')}`;
 }
-const SAFETY_CAP = 50000; // trần an toàn tuyệt đối — xem EXPORT_SAFETY_CAP ở lib/reportRunner.js cho nguyên tắc tương tự.
 
 function describeColumns() {
   return [
@@ -142,7 +141,8 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
   // ưu tiên bản ghi SyncedAt mới nhất — PHẢI gọi TRƯỚC vòng lặp build
   // `rows` bên dưới, VÀ trước khi áp SAFETY_CAP (xem chú thích TOP ở trên).
   let dedupedRecordset = dedupeRowsByEntityDate(result.recordset);
-  if (dedupedRecordset.length >= SAFETY_CAP) {
+  const isCut = dedupedRecordset.length > SAFETY_CAP;
+  if (isCut) {
     console.warn(`⚠️  [voucherThuHoi] Đạt trần an toàn ${SAFETY_CAP} voucher (sau khử trùng) — thu hẹp "Khoảng ngày báo cáo" nếu thiếu dữ liệu.`);
     dedupedRecordset = dedupedRecordset.slice(0, SAFETY_CAP);
   }
@@ -276,7 +276,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
     });
   }
   assignSttIfPresent(cappedRows, columns);
-  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(filterValues.eventDate) };
+  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(filterValues.eventDate), rowLimit: isCut ? SAFETY_CAP : null };
 }
 
 module.exports = { runVoucherThuHoiReport };

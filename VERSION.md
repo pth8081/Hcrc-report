@@ -57,6 +57,26 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.59 — ASM: cột Sku Tăng giảm; email/file gửi đủ dòng
+
+- ASM Recap 2: thêm cột "Sku Tăng giảm sau quy hoạch gốc" = số mã DSMART mở lại
+  trừ số mã DSMART khoá trong khoảng ngày, chỉ tính mã đang quy hoạch trên ETL.
+  Có số từ ngày lên bản này (DSMART không lưu lịch sử trạng thái).
+- ETL ghi lịch sử đổi trạng thái mã hàng vào bảng mới `dwh.SkuStatusHistory`.
+- ASM Recap 2: 2 cột doanh số cộng cả mã STK cũ của siêu thị đã đổi mã, xem năm
+  trước không còn thiếu.
+- Email tự động, cảnh báo, xuất dashboard: gửi ĐỦ dòng cho mọi báo cáo (trước
+  đây cắt ở 5.000 dòng). Email kiểu hiện bảng trong thư chỉ hiện 5.000 dòng đầu,
+  kèm file Excel đủ dòng.
+- Báo cáo lấy qua API Server: xuất file lấy đủ mọi trang (trước đây tối đa 1.000
+  dòng). Trần an toàn 200.000 dòng; chạm trần thì tiêu đề ghi rõ.
+- Voucher thu hồi, Truy xuất hàng hoá, Thẻ khách hàng, Chân dung khách hàng:
+  trần nâng từ 50.000–100.000 lên 200.000 dòng (hằng số chung
+  `REPORT_ROW_SAFETY_CAP`); voucher và truy xuất chạm trần nay ghi rõ trong file.
+- File trên 1.000 dòng dựng ở luồng riêng (`lib/exportFile.js`), không treo web
+  và không làm lỡ giờ gửi email khác. Xuất PDF nhanh hơn khoảng 3-4 lần.
+- Phủ hàng Core: tên file ghi đủ khoảng ngày của tuần.
+
 ## 14.58 — Mọi báo cáo, mọi sheet đều hiện thời gian lấy số liệu
 
 - ASM: cả 6 sheet hiện thời gian. Recap 2 ghi đúng khoảng ngày doanh số.

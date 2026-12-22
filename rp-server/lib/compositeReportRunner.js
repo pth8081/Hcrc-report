@@ -283,7 +283,7 @@
 const { getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { runReport, describeColumns } = require('./reportEngine');
-const { runApiReport } = require('./apiReportClient');
+const { runApiReportAllPages } = require('./apiReportClient');
 const { evaluateFormula, extractFieldPaths } = require('./formulaEngine');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
 const { loadDiemStkMapping, remapRowsToDiem, stkListsMatch, buildBuIdLookup } = require('./diemStkMapping');
@@ -648,7 +648,7 @@ async function runBlock(block, requestedRange, filterValues) {
     // GIỚI HẠN ĐÃ BIẾT (xem chú thích đầu file): API ngoài chưa hiểu khoảng
     // ngày — chỉ truyền đúng 1 ngày CUỐI khoảng, best-effort, KHÔNG cộng dồn.
     const apiFilterValues = { ...filterValues, eventDate: to };
-    const { rows } = await runApiReport(block, apiFilterValues, { page: 1, pageSize: 5000 });
+    const { rows } = await runApiReportAllPages(block, apiFilterValues);
     return rows;
   }
   throw new Error(`Khối nguồn "${block.key}" thiếu/sai sourceType (và không phải isTarget)`);

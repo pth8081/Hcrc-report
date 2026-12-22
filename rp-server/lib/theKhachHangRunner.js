@@ -18,7 +18,7 @@ const { getPool } = require('../db');
 const { runReport, describeColumns: describeEngineColumns } = require('./reportEngine');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadAppUsageFlagByCardIds } = require('./customerProfileCore');
-const { applyDisplayCap, assignSttIfPresent, sumNumericField } = require('./reportCellFormat');
+const { applyDisplayCap, assignSttIfPresent, sumNumericField, REPORT_ROW_SAFETY_CAP: SAFETY_CAP } = require('./reportCellFormat');
 const { describeDateFilters, nowLabelVN } = require('./reportTitleDate');
 
 const DOMAIN = 'the_khach_hang_so_du_diem';
@@ -26,7 +26,6 @@ const DOMAIN = 'the_khach_hang_so_du_diem';
 // "Khoảng ngày báo cáo" bắt buộc (là danh sách SNAPSHOT thẻ, không phải
 // giao dịch theo ngày) — nếu người dùng không lọc gì, domain có thể tới
 // ~537.000+ thẻ. Trần an toàn tránh kéo cả bảng vào bộ nhớ nếu quên lọc.
-const SAFETY_CAP = 100000;
 const FETCH_BATCH_SIZE = 5000;
 
 // FILTER_DEFS — field = khoá filterValues trên UI (đặt tên dễ hiểu cho

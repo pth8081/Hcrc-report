@@ -40,6 +40,7 @@ const { getPoolForDataSource } = require('./dataSourcePool');
 const { loadLatestDimensionsForDomainByCode, loadLatestDimensionsForDomain, loadLatestMeasure, daysAgoUTC } = require('./reportFactsHelpers');
 const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
 const { formatDateVN, nowLabelVN } = require('./reportTitleDate');
+const { loadSkuStatusDelta } = require('./skuStatusHistory');
 const { loadAsmTonMinTargets, loadAsmNganhHangNhom } = require('./asmTonMinTargets');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
@@ -505,6 +506,7 @@ function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuT
   columns.push(
     { key: 'maQuyHoach', label: 'Mã quy hoạch', width: 1.1 },
     { key: 'tangGiam', label: 'Tăng/giảm hệ thống DSM', width: 1.2 },
+    { key: 'skuTangGiamGoc', label: 'Sku Tăng giảm sau quy hoạch gốc', width: 1.3 },
     { key: 'dsAllHeThong', label: dsLabelAllHeThong, width: 1.7 },
     { key: 'dsSieuThiQuyHoach', label: dsLabelSieuThiQuyHoach, width: 1.9 },
     { key: 'tyTrongDsStqh', label: 'Tỷ trọng DS STQH/ Tổng toàn chuỗi', width: 1.3, format: 'percent' },
@@ -537,7 +539,7 @@ function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuT
 // PHẢI qua đúng 2 cơ chế này (vừa mở rộng áp dụng được cho sheet phẳng ở
 // lib/exportExcel.js/lib/exportPdf.js/lib/emailBodyRenderer.js/
 // DataTable.jsx) thay vì chỉ 1 màu `flatHeaderFill` đồng loạt như mặc định.
-const RECAP2_GREEN_KEYS = new Set(['dsSieuThiQuyHoach', 'tyTrongDsStqh']);
+const RECAP2_GREEN_KEYS = new Set(['skuTangGiamGoc', 'dsSieuThiQuyHoach', 'tyTrongDsStqh']);
 const RECAP2_ORANGE_KEYS = new Set(['qhDangHetHang']);
 function buildRecap2HeaderColors(columns) {
   const standaloneColumnColors = {};
@@ -596,9 +598,11 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   const yearTag = `${range.from.slice(0, 4)}${range.from.slice(0, 4) !== range.to.slice(0, 4) ? `-${range.to.slice(0, 4)}` : ''}`;
   const dsLabelAllHeThong = `Doanh số All hệ thống (${yearTag})`;
   const dsLabelSieuThiQuyHoach = `Doanh số Siêu thị Quy hoạch (${yearTag})`;
+  const pool = await resolvePool(definition);
   if (!detailRows.length) {
     const emptyColumns = describeRecap2Columns([], dsLabelAllHeThong, dsLabelSieuThiQuyHoach);
-    return { columns: emptyColumns, rows: [], ...buildRecap2HeaderColors(emptyColumns) };
+    const { startedOn } = await loadSkuStatusDelta(pool, range.from, range.to);
+    return { columns: emptyColumns, rows: [], skuHistoryStartedOn: startedOn, ...buildRecap2HeaderColors(emptyColumns) };
   }
 
   // storesForColumns — ĐÚNG danh sách siêu thị ĐANG XEM (bộ lọc "Siêu thị"
@@ -607,12 +611,19 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   // người dùng).
   const storesForColumns = buildStoresForColumns(detailRows);
 
-  const pool = await resolvePool(definition);
   const diemMapping = await loadDiemStkMapping();
   const nhomRows = await loadAsmNganhHangNhom();
   const nhomMap = new Map(); // "maDiem|maNganhHang" -> nhomLon
   for (const n of nhomRows) nhomMap.set(`${n.maDiem}|${n.maNganhHang}`, n.nhomLon);
 
+  // allStkIdsOf() — CẢ mã STK mới lẫn mã STK cũ của siêu thị (bản 14.59, yêu cầu
+  // người dùng): siêu thị đổi mã STK khi đóng/mở lại, doanh số thời dùng mã cũ vẫn
+  // là của siêu thị đó. Bỏ mã cũ nào nay là mã MỚI của siêu thị khác, tránh cộng nhầm.
+  const currentStkOwner = new Map([...diemMapping.values()].flatMap(info => info.maStkMoi.map(stk => [stk, info])));
+  function allStkIdsOf(info) {
+    if (!info) return [];
+    return [...info.maStkMoi, ...info.maStkCu.filter(stk => !currentStkOwner.has(stk) || currentStkOwner.get(stk) === info)];
+  }
   // khoStkIds TRƯỚC — dùng để loại Kho khỏi CẢ 2 tập STK_ID bên dưới (đúng
   // quy tắc CLAUDE.md "mọi báo cáo PHẢI loại trừ Kho, TRỪ đúng Báo cáo
   // tổng hợp doanh thu siêu thị" — báo cáo này KHÔNG phải ngoại lệ đó).
@@ -625,22 +636,26 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   // để scopedStkIds LUÔN là tập con thật của systemStkIds, tránh
   // "Tỷ trọng DS STQH/ Tổng toàn chuỗi" lỡ vượt quá 100% nếu giả định đó
   // sai trong 1 thay đổi sau này).
-  const scopedStkIds = [...new Set(storesForColumns.flatMap(s => (diemMapping.get(s.maDiem)?.maStkMoi) || []))]
+  const scopedStkIds = [...new Set(storesForColumns.flatMap(s => allStkIdsOf(diemMapping.get(s.maDiem))))]
     .filter(stk => !khoStkIds.has(stk));
   // systemStkIds — TOÀN BỘ hệ thống, KHÔNG giới hạn theo bộ lọc Siêu thị
   // (dùng cho "Doanh số All hệ thống" — cột MỚI, bản 21/12/2026, theo xác
   // nhận người dùng).
-  const systemStkIds = [...new Set([...diemMapping.values()].flatMap(info => info.maStkMoi))].filter(stk => !khoStkIds.has(stk));
+  const systemStkIds = [...new Set([...diemMapping.values()].flatMap(allStkIdsOf))].filter(stk => !khoStkIds.has(stk));
   // 1 truy vấn DUY NHẤT với HỢP của 2 tập STK_ID (scopedStkIds giờ CHẮC
   // CHẮN là tập con của systemStkIds nhờ cùng lọc Kho ở trên — vẫn hợp
   // lại thay vì chỉ dùng systemStkIds, để code không phụ thuộc ngầm vào
   // tính chất tập con đó) — tránh 2 lượt SQL round-trip riêng cho 2 cột
   // doanh số.
   const combinedStkIds = [...new Set([...scopedStkIds, ...systemStkIds])];
-  const [doanhThuMap, maHienCoResult] = await Promise.all([
+  const [doanhThuMap, maHienCoResult, skuStatus] = await Promise.all([
     loadDoanhThuToanNganh(pool, combinedStkIds, range.from, range.to),
-    loadMaHienCoByStore(pool, storesForColumns, diemMapping)
+    loadMaHienCoByStore(pool, storesForColumns, diemMapping),
+    loadSkuStatusDelta(pool, range.from, range.to)
   ]);
+  // Dải ngày nằm trọn trước lúc bắt đầu ghi lịch sử -> để trống, không hiện 0 gây hiểu nhầm.
+  const hasSkuHistory = !!skuStatus.startedOn && skuStatus.startedOn <= range.to;
+  const countSkuDelta = rows => (hasSkuHistory ? rows.reduce((sum, r) => sum + (skuStatus.deltaByMaHang.get(String(r.maHang).trim()) || 0), 0) : null);
   const { byStore: maHienCoByStore, unmappedStores } = maHienCoResult;
 
   // Nhóm detailRows theo maNganhHang (rỗng = "(Chưa có dữ liệu ngành
@@ -704,6 +719,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       tenHienThi: info.tenNganhHang,
       maQuyHoach: groupRows.length,
       tangGiam: groupRows.length - maHienCoTotal,
+      skuTangGiamGoc: countSkuDelta(groupRows),
       dsAllHeThong,
       dsSieuThiQuyHoach,
       tyTrongDsStqh: pctText(dsSieuThiQuyHoach, dsAllHeThong),
@@ -769,6 +785,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
     const row = {
       maNganhHang: '', tenHienThi: label,
       ...sum,
+      skuTangGiamGoc: countSkuDelta(rawRowsOfGroup),
       canMoLaiTrangThai: canMoLaiSet.size,
       canKhaiMaMoi: canKhaiMoiSet.size,
       tyTrongDsStqh: pctText(sum.dsSieuThiQuyHoach, sum.dsAllHeThong),
@@ -805,7 +822,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   rows.push(buildGroupSubtotal('TỔNG CỘNG', allNganhRows, detailRows));
 
   const finalColumns = describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach);
-  return { columns: finalColumns, rows, ...buildRecap2HeaderColors(finalColumns) };
+  return { columns: finalColumns, rows, skuHistoryStartedOn: skuStatus.startedOn, ...buildRecap2HeaderColors(finalColumns) };
 }
 
 async function runAsmRecap2Sheet(definition, filterValues = {}) {
@@ -969,7 +986,7 @@ const ASM_DEFAULT_SHEET = ASM_SHEET_OPTIONS[0].value;
 async function runAsmReport(definition, filterValues, pagination) {
   const sheet = (filterValues && filterValues.sheet) || ASM_DEFAULT_SHEET;
   const runFn = ASM_SHEET_RUNNERS[sheet] || ASM_SHEET_RUNNERS[ASM_DEFAULT_SHEET];
-  const result = await runFn(definition, filterValues, pagination);
+  const { skuHistoryStartedOn, ...result } = await runFn(definition, filterValues, pagination);
   // Tồn kho/trạng thái mã hàng là số liệu hiện tại; chỉ 2 cột doanh số ở
   // Recap 2 lấy theo bộ lọc khoảng ngày.
   let dataRange = { from: vietnamTodayISO(), to: vietnamTodayISO() };
@@ -977,7 +994,9 @@ async function runAsmReport(definition, filterValues, pagination) {
   if (runFn === runAsmRecap2Sheet) {
     const { from, to } = resolveDsNganhHangRange(filterValues);
     dataRange = { from, to };
-    periodLabel = `Doanh số từ ${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')} · ${periodLabel}`;
+    const skuNote = !skuHistoryStartedOn ? ' · Sku tăng giảm: chưa có lịch sử trạng thái'
+      : skuHistoryStartedOn > from ? ` · Sku tăng giảm: ghi nhận từ ${formatDateVN(skuHistoryStartedOn, '/')}` : '';
+    periodLabel = `Doanh số từ ${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}${skuNote} · ${periodLabel}`;
   }
   return { ...result, displayTitle: definition.title, periodLabel, dataRange };
 }

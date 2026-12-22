@@ -117,6 +117,7 @@ thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
 | Mã hiện có \<ST\> | Đếm mã hàng (DISTINCT) CÓ tồn kho (kể cả 0/âm) tại ĐÚNG (siêu thị đó, ngành hàng đó) — domain `tonkho_chitiet_sku` (quét TOÀN BỘ mã hàng hiện có tại siêu thị, KHÔNG giới hạn theo danh sách quy hoạch). **TÁCH THÀNH NHIỀU CỘT, mỗi siêu thị đang trong phạm vi xem 1 cột riêng** (giống bố cục Top 200 Sale). Siêu thị **CHƯA khai STK** ở "Ánh xạ Điểm - STK_ID" (etl-admin) hiện **"(chưa khai STK)"** thay vì số 0 — phân biệt rõ "chưa biết số thật vì thiếu ánh xạ" với "0 THẬT vì ngành hàng đó hết sạch mã tại siêu thị" |
 | Mã quy hoạch | Đếm SỐ DÒNG (KHÔNG dedup theo mã — 1 mã khai ở 2 siêu thị tính 2) đã khai ở "Tồn min ASM" cho đúng ngành hàng đó, trong phạm vi siêu thị đang xem |
 | Tăng/giảm hệ thống DSM | `Mã quy hoạch − TỔNG "Mã hiện có"` — CHỈ cộng các siêu thị ĐÃ khai STK (bỏ qua siêu thị "(chưa khai STK)", không tính nhầm 0 THẬT) |
+| Sku Tăng giảm sau quy hoạch gốc | Trong khoảng ngày đang lọc, với các mã ĐANG quy hoạch (danh sách "Tồn min ASM" trên ETL): `số mã DSMART mở lại − số mã DSMART khoá`. Xem ví dụ và điều kiện ở mục "Cách tính Sku Tăng giảm" bên dưới |
 | Doanh số All hệ thống (\<khoảng ngày\>) | TỰ ĐỘNG — `SUM(DoanhThu)` domain `doanhthu_sku_nganhhang` (TỔNG, gồm cả bán lẻ/buôn — KHÔNG lọc riêng bán lẻ), theo đúng Ngành hàng, CỘNG DỒN qua **TOÀN BỘ siêu thị trong hệ thống** (Mart + Minimart — **LOẠI Kho** qua `buildKhoStkIdSet()`, đúng quy tắc chung "mọi báo cáo loại Kho, trừ đúng Báo cáo tổng hợp doanh thu siêu thị"), **KHÔNG giới hạn theo bộ lọc "Siêu thị" đang chọn** — trong khoảng ngày ở bộ lọc "Khoảng ngày tính doanh số (All hệ thống/Siêu thị Quy hoạch) ở Recap 2" — **ĐỂ TRỐNG mặc định = CẢ NĂM của ngày hôm nay**. Tên cột TỰ ĐỘNG đổi theo năm thật của khoảng ngày đang dùng |
 | Doanh số Siêu thị Quy hoạch (\<khoảng ngày\>) | GIỐNG hệt công thức trên, nhưng CHỈ CỘNG DỒN qua (các) siêu thị ĐANG XEM/ĐÃ CHỌN ở bộ lọc "Siêu thị" (để trống bộ lọc đó = tất cả siêu thị đang có quy hoạch, xem mục "Phạm vi siêu thị" ở trên) — cùng khoảng ngày với cột "Doanh số All hệ thống" |
 | Tỷ trọng DS STQH/ Tổng toàn chuỗi | `Doanh số Siêu thị Quy hoạch ÷ Doanh số All hệ thống × 100` — tỷ trọng doanh số CỦA (các) siêu thị đang xem so với TOÀN HỆ THỐNG |
@@ -143,7 +144,7 @@ dùng gửi) — giống nhau trên web, Excel, PDF và email:
 
 | Màu nền | Cột |
 |---|---|
-| Xanh lá đậm `00B050`, chữ trắng | Doanh số Siêu thị Quy hoạch, Tỷ trọng DS STQH/ Tổng toàn chuỗi |
+| Xanh lá đậm `00B050`, chữ trắng | Sku Tăng giảm sau quy hoạch gốc, Doanh số Siêu thị Quy hoạch, Tỷ trọng DS STQH/ Tổng toàn chuỗi |
 | Cam `F79646`, chữ đen | QH đang hết hàng |
 | Xanh nhạt `B7DEE8`, chữ đen | Mọi cột còn lại (kể cả "Mã ngành/nhóm") |
 
@@ -153,9 +154,33 @@ dùng gửi) — giống nhau trên web, Excel, PDF và email:
 - 5 sheet còn lại: "Tồn kho, trạng thái mã hàng lấy lúc HH:mm dd/mm/yyyy" —
   các sheet này là số liệu hiện tại, bộ lọc khoảng ngày KHÔNG áp dụng.
 
-**Chưa có**: cột "Sku Tăng giảm sau quy hoạch gốc" trong file mẫu — đang
-chờ người dùng chốt công thức (hệ thống chưa lưu lịch sử thay đổi của
-danh sách "Tồn min ASM" theo ngày).
+**Cách tính "Sku Tăng giảm sau quy hoạch gốc"** (22/12/2026, người dùng chốt):
+- Mốc so sánh là danh sách mã đang quy hoạch trên ETL. Mã không có trong danh
+  sách thì không tính. Mỗi dòng quy hoạch (Mã điểm + Mã hàng) tính 1 lần,
+  giống cột "Mã quy hoạch": 1 mã quy hoạch ở 2 siêu thị bị khoá là −2.
+- Trạng thái lấy từ DSMART (`SKU_DEF.STATUS`): `01` = Hoạt động; `02`/`03`/`04`
+  = khoá. So trạng thái ĐẦU khoảng ngày với CUỐI khoảng ngày:
+  - Hoạt động → khoá: −1.
+  - Khoá → Hoạt động: +1.
+  - Không đổi, hoặc khoá rồi mở lại trong cùng khoảng ngày: 0.
+- Ví dụ: ETL có 100 mã đang hoạt động, DSMART khoá cả 100 → −100. DSMART mở
+  lại 200 mã đang quy hoạch → +200. Cả hai trong cùng khoảng → +100.
+- Trạng thái là chung toàn chuỗi (DSMART không có trạng thái riêng từng siêu thị).
+- **Chỉ có số từ ngày bắt đầu ghi lịch sử** (lượt đồng bộ đầu tiên sau khi lên
+  bản 14.59). DSMART không lưu lịch sử nên không lấy lại được thời gian trước
+  đó. Khoảng ngày nằm trọn trước mốc này → ô để TRỐNG (không phải 0). Khoảng
+  ngày bắt đầu trước mốc → tính từ mốc, dòng thời gian ghi "Sku tăng giảm: ghi
+  nhận từ dd/mm/yyyy".
+- Trạng thái đồng bộ 4 giờ/lần, nên thay đổi trên DSMART hiện sau tối đa
+  khoảng 4 giờ.
+- Nguồn: bảng `dwh.SkuStatusHistory`, ETL tự ghi sau mỗi lượt đồng bộ job
+  "PMH - Full Barcode" (`etl/lib/skuStatusHistory.js`).
+
+**Doanh số năm cũ của siêu thị đã đổi mã STK** (22/12/2026, người dùng chốt):
+"Doanh số All hệ thống" và "Doanh số Siêu thị Quy hoạch" cộng CẢ mã STK mới lẫn
+mã STK cũ khai ở "Ánh xạ Điểm - STK_ID", nên xem năm trước vẫn đủ doanh số của
+siêu thị đóng rồi mở lại. Mã STK cũ nay đang là mã mới của siêu thị KHÁC thì
+không cộng, tránh tính nhầm. Hai cột vẫn loại Kho.
 
 **LƯU Ý khi đọc "Doanh số All hệ thống" ở dòng "Cộng \<Nhóm lớn\>"/"TỔNG
 CỘNG"** — đây là doanh thu toàn hệ thống CỦA ĐÚNG (các) ngành hàng nằm
@@ -263,7 +288,9 @@ CREATE TABLE etl.AsmNganhHangNhom (
 | 1 | Chạy `etl-db/schema.sql` (tạo/CẬP NHẬT `etl.AsmTonMinTargets` + bảng mới `etl.AsmNganhHangNhom`, CSDL `HCRC_ETL`) | IT/DBA |
 | 2 | Chạy `etl-db/grants.sql` (GRANT SELECT cho `etl_diem_stk_reader`, CSDL `HCRC_ETL`) | IT/DBA |
 | 3 | Chạy `rp-db/schema.sql` (thêm `'asm'` vào whitelist `CK_ReportCatalog_SourceType`, CSDL `HCRC_RP`) | IT/DBA |
-| 4 | `git pull` + restart `hcrc-etl` (route admin mới) + restart `hcrc-rp-server` (báo cáo mới) + build lại `etl-admin` | IT/Dev |
+| 4 | Chạy `dwh/schema.sql` (bảng `dwh.SkuStatusHistory`, CSDL `HCRC_DWH`) | IT/DBA |
+| 4b | `git pull` + restart `hcrc-etl` (route admin mới) + restart `hcrc-rp-server` (báo cáo mới) + build lại `etl-admin` | IT/Dev |
+| 4c | etl-admin: chạy job "PMH - Full Barcode - Live (DSMART16)" 1 lần để ghi mốc trạng thái ban đầu | IT/Dev |
 | 5 | Chạy lại script tạo báo cáo (thêm filter MỚI "Khoảng ngày tính doanh số (All hệ thống/Siêu thị Quy hoạch)") | IT/Dev |
 | 6 | Admin khai/upload Tồn min ASM (2 sheet) | Admin etl-admin |
 | 7 | Gán quyền xem báo cáo + quyền sửa menu "Tồn min ASM" | Admin rp-user/etl-admin |
@@ -354,5 +381,9 @@ xem/xoá, sửa/thêm qua sheet "Nhom nganh hang" ở trên) để kiểm tra l�
    kho"/"Cảnh báo cả 2" — xác nhận mỗi mã hàng chỉ hiện ĐÚNG 1 dòng (dù
    quy hoạch ở nhiều siêu thị), các cột siêu thị không liên quan để
    trống, màu tô đúng (xanh lá/cam/đỏ theo đúng thứ tự 3 sheet).
-6. Bấm nút "Xuất gộp" (Excel + PDF) — xác nhận file xuất có ĐỦ CẢ 6 sheet
+6. Cột "Sku Tăng giảm sau quy hoạch gốc": chạy trên CSDL `HCRC_DWH`
+   `SELECT COUNT(*), MIN(ChangedAt) FROM dwh.SkuStatusHistory` — phải có dòng.
+   Khoá thử 1 mã đang quy hoạch trên DSMART, chạy lại job PMH Full Barcode, mở
+   Recap 2 → ngành hàng của mã đó giảm 1 cho mỗi siêu thị quy hoạch mã đó.
+7. Bấm nút "Xuất gộp" (Excel + PDF) — xác nhận file xuất có ĐỦ CẢ 6 sheet
    (ASM, Recap 1, Recap 2, 3 sheet Cảnh báo).

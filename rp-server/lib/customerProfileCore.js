@@ -34,9 +34,7 @@ const DEPT_DOMAIN = 'khach_hang_nganh_hang';
 // nguồn phụ lỗi không chặn đứng cả báo cáo" ở lib/diemStkMapping.js) — nhóm
 // "Dùng App" của báo cáo tạm hiện 0 cho tới khi job đồng bộ xong lượt đầu.
 const APP_USAGE_DOMAIN = 'the_su_dung_app';
-// SAFETY_CAP (mirror lib/voucherThuHoiRunner.js) — trần an toàn tuyệt đối,
-// không phải mức "bình thường" mong đợi.
-const SAFETY_CAP = 100000;
+const { REPORT_ROW_SAFETY_CAP: SAFETY_CAP } = require('./reportCellFormat');
 const IN_BATCH_SIZE = 400;
 
 // appendSafetyCapWarning (bản 12.47, theo yêu cầu người dùng — SỬA LỖI

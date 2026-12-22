@@ -7,7 +7,7 @@ const { sql, getPool } = require('../db');
 const { buildDateRangeFilterPeriodLabel } = require('./reportTitleDate');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
-const { runApiReport } = require('./apiReportClient');
+const { runApiReport, runApiReportAllPages } = require('./apiReportClient');
 const { runExternalReport } = require('./externalReportClient');
 const { runCompositeReport } = require('./compositeReportRunner');
 const { runTopZeroStockReport } = require('./topSellingZeroStockRunner');
@@ -38,7 +38,7 @@ const { runAsmReport } = require('./asmRunner');
 const { runCustomerProfileReport } = require('./customerProfileRunner');
 const { runKeHoachNhapHangReport } = require('./kehoachNhapHangRunner');
 const { runTheKhachHangReport } = require('./theKhachHangRunner');
-const { assignSttIfPresent } = require('./reportCellFormat');
+const { assignSttIfPresent, REPORT_ROW_SAFETY_CAP: EXPORT_SAFETY_CAP } = require('./reportCellFormat');
 
 // Cache ngắn hạn (bản 12.82, theo yêu cầu người dùng — "chuyển báo cáo
 // trên desktop vẫn bị chậm") — TRƯỚC ĐÂY loadDefinition() đọc thẳng
@@ -449,13 +449,15 @@ async function buildGrandTotalRow(pool, definition, filterValues) {
 // tuyệt đối (EXPORT_SAFETY_CAP) để không treo server/tràn bộ nhớ nếu bộ lọc
 // vô tình khớp số dòng cực lớn.
 const EXPORT_BATCH_SIZE = 5000;
-const EXPORT_SAFETY_CAP = 200000;
 
 function isDirectDbSourceType(definition) {
   return !definition.sourceType || definition.sourceType === 'directDb';
 }
 
 async function runDefinitionForExport(definition, filterValues) {
+  if (definition.sourceType === 'apiReport' || definition.sourceType === 'apiRealtime') {
+    return runApiReportAllPages(definition, filterValues);
+  }
   if (!isDirectDbSourceType(definition)) {
     // 14 SourceType khác — 1 lượt gọi ĐÃ trả đủ mọi dòng (không đọc
     // `pagination`), giữ NGUYÊN hành vi cũ, không lặp thêm.
@@ -473,7 +475,8 @@ async function runDefinitionForExport(definition, filterValues) {
     if (result.rows.length < EXPORT_BATCH_SIZE || allRows.length >= EXPORT_SAFETY_CAP) break;
     page += 1;
   }
-  if (allRows.length >= EXPORT_SAFETY_CAP) {
+  const reachedCap = allRows.length >= EXPORT_SAFETY_CAP;
+  if (reachedCap) {
     console.warn(`⚠️  [export "${definition.title}"] đạt trần an toàn ${EXPORT_SAFETY_CAP} dòng — có thể vẫn còn dữ liệu chưa xuất, thu hẹp bộ lọc nếu cần đủ.`);
   }
   // showGrandTotal (bản 11.73) — thêm ĐÚNG 1 dòng "Tổng" ở cuối, SAU KHI đã
@@ -493,7 +496,7 @@ async function runDefinitionForExport(definition, filterValues) {
   // 1 LẦN trên TOÀN BỘ allRows sau khi đã nối đủ (assignSttIfPresent ghi
   // đè .stt hiện có, an toàn gọi lại nhiều lần).
   assignSttIfPresent(allRows, result.columns);
-  return { ...result, rows: allRows };
+  return { ...result, rows: allRows, rowLimit: reachedCap ? EXPORT_SAFETY_CAP : null };
 }
 
 module.exports = { loadDefinition, invalidateDefinitionCache, runDefinition, runDefinitionForExport, resolveFactsPool };

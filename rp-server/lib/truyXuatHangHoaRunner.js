@@ -55,20 +55,12 @@ const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadAppUsageFlagByCardIds } = require('./customerProfileCore');
 const { fetchSupplierInfoByMaHang } = require('./supplierLookup');
 const { loadTruyXuatHangHoaTargets } = require('./truyXuatHangHoaTargets');
-const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
+const { assignSttIfPresent, applyDisplayCap, sumNumericField, REPORT_ROW_SAFETY_CAP: SAFETY_CAP } = require('./reportCellFormat');
 const { withRequestCache } = require('./reportHeavyDataCache');
 const { nowLabelVN } = require('./reportTitleDate');
 
 const TITLE = 'Báo cáo truy xuất hàng hoá';
 const DOMAIN = 'truy_xuat_hang_hoa';
-
-// SAFETY_CAP (bản 12.60, mirror lib/customerProfileCore.js) — chặn 1 mã
-// hàng cực kỳ phổ biến + dải ngày quá rộng kéo về HÀNG TRIỆU dòng làm
-// crash bộ nhớ Node — 100.000 dòng/lượt đủ cho MỌI trường hợp thực tế
-// (danh sách mã hàng theo dõi vốn đã NHỎ, có chủ đích — xem chú thích đầy
-// đủ ở etl/sources/truyXuatHangHoa.js), KHÔNG hẹp hơn applyDisplayCap() ở
-// dưới (cap hiển thị WEB, khác hẳn cap AN TOÀN SQL này).
-const SAFETY_CAP = 100000;
 
 // formatDateVN — BẢN COPY CỤC BỘ (không import lib/reportTitleDate.js) —
 // ĐÚNG lý do/quy ước đã giải thích ở lib/compositeReportRunner.js (tránh
@@ -173,11 +165,15 @@ async function fetchLatestSkuCatalogInfo(pool, maHangList) {
 // watchlist > SKU_BATCH_SIZE (200) -> chia nhiều lô, MỖI lô tự `TOP
 // (@cap)` RIÊNG (giới hạn của IN (...) — không gộp hàng nghìn tham số vào
 // 1 câu lệnh) — SAFETY_CAP vì vậy KHÔNG tự động là giới hạn TOÀN CỤC nếu
-// dừng ở đây (vd 3 lô x 100.000 dòng = 300.000 dòng, trong khi
+// dừng ở đây (vd 3 lô = gấp 3 lần trần, trong khi
 // `etl/lib/truyXuatHangHoaTargetsImport.js:MAX_IMPORT_ROWS=2000` CHO PHÉP
 // watchlist tới 2000 mã hàng, tức tới 10 lô) — BẮT BUỘC sắp xếp lại CẢ
 // TẬP đã gộp rồi cắt đúng SAFETY_CAP ở ĐÂY, không chỉ dựa vào TOP của
 // từng lô, để lời cam kết "SAFETY_CAP" là giới hạn cứng, đúng thật.
+function cutWarning(rowLimit) {
+  return `Dải ngày/danh sách mã hàng đang chọn trả về quá nhiều dòng — chỉ lấy ${rowLimit.toLocaleString('vi-VN')} dòng bán mới nhất. Thu hẹp dải ngày để xem đầy đủ.`;
+}
+
 async function fetchBillLevelRows(pool, maHangList, from, to) {
   const clean = [...new Set(maHangList.map(v => String(v || '').trim()).filter(Boolean))];
   if (!clean.length) return [];
@@ -188,7 +184,7 @@ async function fetchBillLevelRows(pool, maHangList, from, to) {
     request.input('domain', sql.VarChar(50), DOMAIN);
     request.input('from', sql.Date, from);
     request.input('to', sql.Date, to);
-    request.input('cap', sql.Int, SAFETY_CAP);
+    request.input('cap', sql.Int, SAFETY_CAP + 1); // dư 1 dòng để biết chắc có bị cắt hay không
     const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
     const result = await request.query(`
       SELECT TOP (@cap) Id, EventDate, StkId, MaHangHienThi, Dimensions, Measures
@@ -201,7 +197,9 @@ async function fetchBillLevelRows(pool, maHangList, from, to) {
   }
   if (out.length <= SAFETY_CAP) return out;
   out.sort((a, b) => (b.EventDate - a.EventDate) || (b.Id - a.Id));
-  return out.slice(0, SAFETY_CAP);
+  const cut = out.slice(0, SAFETY_CAP);
+  cut.rowLimit = SAFETY_CAP; // báo cho nơi gọi biết dữ liệu bị cắt
+  return cut;
 }
 
 // buildKhoStkIdSet(diemMapping) -> Set<STK_ID> của MỌI mã Điểm LoaiChuoi
@@ -290,7 +288,7 @@ async function loadSharedEnrichedRows(pool, requestCache, maHangList, from, to) 
       loadAppUsageFlagByCardIds(pool, uniqueCardIds)
     ]);
     const stkIdLookup = buildStkIdLookup(diemMapping);
-    return enrichBillRows(rawRows, { stkIdLookup, supplierMap, customerMap, appUsageMap });
+    return { rows: enrichBillRows(rawRows, { stkIdLookup, supplierMap, customerMap, appUsageMap }), rowLimit: allRawRows.rowLimit || null };
   });
 }
 
@@ -380,7 +378,7 @@ async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const maHangList = filterTargetMaHangList(targets, filterValues);
   const maNccSet = toSelectedSet(filterValues, 'maNcc');
-  const allEnrichedRows = await loadSharedEnrichedRows(pool, requestCache, maHangList, from, to);
+  const { rows: allEnrichedRows, rowLimit } = await loadSharedEnrichedRows(pool, requestCache, maHangList, from, to);
   const enrichedRows = maNccSet ? allEnrichedRows.filter(r => maNccSet.has(String(r.maNcc || '').trim())) : allEnrichedRows;
 
   const columns = buildChiTietSheetColumns();
@@ -406,13 +404,7 @@ async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
   }));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
-  // Kiểm tra TRÊN allEnrichedRows (TRƯỚC khi lọc Mã NCC) — rows/enrichedRows
-  // có thể NHỎ HƠN SAFETY_CAP dù câu SQL thật sự ĐÃ bị cắt ở SAFETY_CAP
-  // (vì lọc Mã NCC diễn ra SAU khi SQL đã cắt), nên phải xét đúng kích
-  // thước TRƯỚC lọc để cảnh báo không bị bỏ sót.
-  if (allEnrichedRows.length >= SAFETY_CAP) {
-    warnings.push(`Dải ngày/danh sách mã hàng đang chọn trả về quá nhiều dòng — chỉ lấy ${SAFETY_CAP} dòng mới nhất. Thu hẹp dải ngày để xem đầy đủ.`);
-  }
+  if (rowLimit) warnings.push(cutWarning(rowLimit));
 
   // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng 18/12/2026) — ĐÚNG
   // mẫu `runPushSaleRecap()`/`runPushSaleByItem()` (lib/pushSaleRunner.js)/
@@ -438,7 +430,7 @@ async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
   return {
     columns,
     rows: grandTotalRow ? [...cappedRows, grandTotalRow] : cappedRows,
-    warnings, displayTitle: TITLE, periodLabel: buildPeriodLabel(from, to)
+    warnings, displayTitle: TITLE, periodLabel: buildPeriodLabel(from, to), rowLimit
   };
 }
 
@@ -475,7 +467,7 @@ async function runTruyXuatHangHoaTopKhach(definition, filterValues, pagination) 
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const maHangList = filterTargetMaHangList(targets, filterValues);
   const maNccSet = toSelectedSet(filterValues, 'maNcc');
-  const allEnrichedRows = await loadSharedEnrichedRows(pool, requestCache, maHangList, from, to);
+  const { rows: allEnrichedRows, rowLimit } = await loadSharedEnrichedRows(pool, requestCache, maHangList, from, to);
   const enrichedRows = maNccSet ? allEnrichedRows.filter(r => maNccSet.has(String(r.maNcc || '').trim())) : allEnrichedRows;
 
   const groups = new Map(); // key = `${maHang}::${cardId}` -> row tổng hợp
@@ -509,6 +501,7 @@ async function runTruyXuatHangHoaTopKhach(definition, filterValues, pagination) 
   const columns = buildTopKhachSheetColumns();
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
+  if (rowLimit) warnings.push(cutWarning(rowLimit));
 
   // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng 18/12/2026) — ĐÚNG
   // mẫu `runPushSaleRecap()`/`runPushSaleByItem()` (lib/pushSaleRunner.js) —
@@ -534,7 +527,7 @@ async function runTruyXuatHangHoaTopKhach(definition, filterValues, pagination) 
   return {
     columns,
     rows: grandTotalRow ? [...cappedRows, grandTotalRow] : cappedRows,
-    warnings, displayTitle: TITLE, periodLabel: buildPeriodLabel(from, to)
+    warnings, displayTitle: TITLE, periodLabel: buildPeriodLabel(from, to), rowLimit
   };
 }
 

@@ -162,6 +162,24 @@ const BORDER_RGB_BLACK = rgb(0, 0, 0);
 // rp-server/scripts/seedLdtdHcrcReports.js) mới rơi về bảng GỐC. Excel/web
 // KHÔNG đọc cờ này (đã chuyển hẳn từ bản 9.40, không có khái niệm "giữ
 // cũ" ở 2 kênh đó nữa).
+// Dàn chữ (font.layout) chiếm gần hết thời gian xuất PDF, mà 1 ô cần dàn 3-4 lần
+// (đo độ rộng, căn lề, vẽ) và nhiều ô trùng chữ -> nhớ lại kết quả theo chuỗi.
+const LAYOUT_CACHE_MAX = 50000;
+function memoizeLayout(pdfFont) {
+  const fontkitFont = pdfFont.embedder.font;
+  const layout = fontkitFont.layout.bind(fontkitFont);
+  const cache = new Map();
+  fontkitFont.layout = (text, ...rest) => {
+    let run = cache.get(text);
+    if (!run) {
+      run = layout(text, ...rest);
+      if (cache.size >= LAYOUT_CACHE_MAX) cache.clear();
+      cache.set(text, run);
+    }
+    return run;
+  };
+}
+
 async function exportPdf(definition, rows) {
   const useLegacyColors = definition.legacyPdfColors === true;
   const pdfGroupColorPalette = useLegacyColors ? undefined : GROUP_COLORS_CORPORATE;
@@ -178,6 +196,7 @@ async function exportPdf(definition, rows) {
   const font = await pdfDoc.embedFont(regularBytes, { subset: true });
   const mediumFont = await pdfDoc.embedFont(mediumBytes, { subset: true });
   const boldFont = await pdfDoc.embedFont(boldBytes, { subset: true });
+  [font, mediumFont, boldFont].forEach(memoizeLayout);
 
   const columns = definition.columns;
   const groups = definition.columnGroups || [];

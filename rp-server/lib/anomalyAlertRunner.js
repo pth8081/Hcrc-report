@@ -12,7 +12,7 @@
 //   'absoluteThreshold' — so TRỰC TIẾP với ThresholdValue, chạy báo cáo
 //     ĐÚNG 1 LẦN (không cần field 'dateRangePreset' — dùng thẳng
 //     resolveFilterValues() cho MỌI field lọc, kể cả không có field nào).
-const { loadDefinition, runDefinition } = require('./reportRunner');
+const { loadDefinition, runDefinitionForExport } = require('./reportRunner');
 const { resolvePreset, resolveFilterValues } = require('./reportEmailFilters');
 const { getUserContext } = require('./permissions');
 
@@ -78,7 +78,7 @@ function numberOf(value) {
 async function runAbsoluteThresholdCheck(alert, definition, storeScope) {
   const filterValues = resolveFilterValues(alert.FilterValuesJson, definition.filters || []);
   filterValues.__storeScope = storeScope;
-  const { rows } = await runDefinition(definition, filterValues, { page: 1, pageSize: 5000 });
+  const { rows } = await runDefinitionForExport(definition, filterValues);
 
   const compared = rows
     .filter(r => !r.__isSubtotal)
@@ -112,8 +112,8 @@ async function runPeriodComparisonCheck(alert, definition, storeScope) {
   const baselineValues = { ...fixedValues, [dateField]: baselineRange, __storeScope: storeScope };
 
   const [current, baseline] = await Promise.all([
-    runDefinition(definition, currentValues, { page: 1, pageSize: 5000 }),
-    runDefinition(definition, baselineValues, { page: 1, pageSize: 5000 })
+    runDefinitionForExport(definition, currentValues),
+    runDefinitionForExport(definition, baselineValues)
   ]);
 
   const toEntityMap = (rows) => new Map(

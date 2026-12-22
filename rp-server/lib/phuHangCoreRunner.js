@@ -281,7 +281,7 @@ async function runPhuHangCoreChiTietReport(definition, filterValues = {}, pagina
     ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
     : null;
   const periodLabel = appendCustomComparisonNote(buildPeriodLabel(data), customRange);
-  return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups, standaloneColumnColors: null, periodLabel };
+  return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups, standaloneColumnColors: null, periodLabel, dataRange: { from: data.wFrom, to: data.wTo } };
 }
 
 async function runPhuHangCoreRecapReport(definition, filterValues = {}, pagination = {}) {
@@ -315,7 +315,7 @@ async function runPhuHangCoreRecapReport(definition, filterValues = {}, paginati
   ]);
   const { candidates, coreByKho, warnings, w1From, w1To, customRange } = data;
   if (!candidates.length) {
-    return { columns: describeRecapColumns(), rows: [], warnings, columnGroups: null, standaloneColumnColors: null, periodLabel: appendCustomComparisonNote(buildPeriodLabel(data), customRange) };
+    return { columns: describeRecapColumns(), rows: [], warnings, columnGroups: null, standaloneColumnColors: null, periodLabel: appendCustomComparisonNote(buildPeriodLabel(data), customRange), dataRange: { from: data.wFrom, to: data.wTo } };
   }
 
   const byKho = new Map();
@@ -415,7 +415,7 @@ async function runPhuHangCoreRecapReport(definition, filterValues = {}, paginati
     ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
     : null;
   const periodLabel = appendCustomComparisonNote(buildPeriodLabel(data), customRange);
-  return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups, standaloneColumnColors: null, periodLabel };
+  return { columns, rows: cappedRows, warnings: [...warnings, ...capWarnings], columnGroups, standaloneColumnColors: null, periodLabel, dataRange: { from: data.wFrom, to: data.wTo } };
 }
 
 module.exports = { runPhuHangCoreChiTietReport, runPhuHangCoreRecapReport, describeChiTietColumns, describeRecapColumns };

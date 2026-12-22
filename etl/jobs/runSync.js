@@ -10,6 +10,7 @@
 const { sql, getPool } = require('../db');
 const { getConnection, invalidate: invalidateDataSource } = require('../lib/dataSourcePool');
 const { extractTable, transformRow, computeScanFrom, addDays, startOfCurrentMonthUTC } = require('../lib/tableSyncEngine');
+const { SOURCE_DOMAIN: SKU_STATUS_DOMAIN, captureSkuStatusHistory } = require('../lib/skuStatusHistory');
 const { upsertReportFacts } = require('../lib/upsert');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
@@ -965,6 +966,16 @@ async function runJobObjectLocked(job, connection) {
       rawCount = custom.rawCount;
       if (rawCount) {
         ({ inserted, updated } = await upsertReportFacts(dwhPool, custom.transformed, { keepHistory: !!job.KeepHistory }));
+      }
+    }
+
+    if (job.TargetDomain === SKU_STATUS_DOMAIN) {
+      try {
+        const changed = await captureSkuStatusHistory(dwhPool);
+        if (changed) logInfo(`  [${job.Name}] Ghi lịch sử trạng thái: ${changed} mã hàng.`);
+      } catch (err) {
+        // Lịch sử là dữ liệu phụ — không để lỗi ở đây làm hỏng job đồng bộ danh mục.
+        logWarn(`⚠️  [${job.Name}] Không ghi được lịch sử trạng thái mã hàng: ${err.message}`);
       }
     }
 

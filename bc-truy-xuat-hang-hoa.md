@@ -71,8 +71,8 @@ nào.
      `the_khach_hang` (đã dùng cho "Chân dung khách hàng") theo đúng Mã
      thẻ của dòng đó. Không tra được (thẻ mới chưa kịp đồng bộ snapshot
      tuần, hoặc không có Mã thẻ) → để TRỐNG (KHÔNG suy đoán/bịa tên).
-   - **An toàn SQL**: chặn tối đa **100.000 dòng/lượt** (`SAFETY_CAP`,
-     lấy 100.000 dòng MỚI NHẤT nếu vượt — hiện cảnh báo rõ trên báo cáo)
+   - **An toàn SQL**: chặn tối đa **200.000 dòng/lượt** (`SAFETY_CAP`,
+     lấy 200.000 dòng MỚI NHẤT nếu vượt — hiện cảnh báo rõ trên báo cáo)
      — tránh 1 Mã hàng cực phổ biến + dải ngày quá rộng kéo về hàng triệu
      dòng làm tràn bộ nhớ. Thu hẹp dải ngày nếu gặp cảnh báo này.
 3. **"Top khách theo mã hàng"** — gộp dữ liệu Sheet 2 (CÙNG dải ngày đang
@@ -108,7 +108,7 @@ nhiều mã hoặc chọn nhiều mã") — ÁP DỤNG CẢ 3 SHEET, bỏ trốn
   sách dài vô ích, không liên quan tới phạm vi hẹp của báo cáo này).
 - Lọc "Mã NCC" diễn ra SAU khi đã JOIN dữ liệu (NCC chỉ có được sau bước
   tra `lib/supplierLookup.js`, không có sẵn ở dữ liệu bill-level thô) —
-  cảnh báo "vượt quá 100.000 dòng" (SAFETY_CAP) ở Sheet 2 xét số dòng
+  cảnh báo "vượt quá 200.000 dòng" (SAFETY_CAP) ở Sheet 2 xét số dòng
   TRƯỚC khi lọc Mã NCC (nên vẫn hiện đúng dù sau khi lọc Mã NCC số dòng
   hiển thị ít hơn nhiều) — **LƯU Ý**: con số này đã bị loại Kho (xem mục
   "LOẠI TRỪ Kho" ở trên) nên KHÔNG hẳn là số dòng SQL thô thật sự quét
