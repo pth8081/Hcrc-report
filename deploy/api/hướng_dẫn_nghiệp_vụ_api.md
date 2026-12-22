@@ -54,7 +54,8 @@ Quyền xem: `consumers`, `report-catalog`
 Tài liệu: `deploy/api/api-gia-ban-cho-doi-tac.md`
 
 `GET /api/v1/reports/gia-ban/run`. Tra giá của **1 mã tại 1 siêu thị** mỗi lần gọi, dùng khi quét mã ở quầy. Bắt buộc có
-`maDiem` và một trong hai `maHang`, `maVach`. Đồng bộ 15 phút một lần.
+`maDiem` và một trong hai `maHang`, `maVach`. Giá và khuyến mại đồng bộ 15 phút một lần. Mỗi giờ hệ thống so lại toàn bộ giá với
+DSMART, nên mã mới khai giá có thể chậm tối đa khoảng 1 giờ.
 
 `capNhatLuc` là lần gần nhất **giá của mã đó thay đổi**, không phải lần đồng bộ gần nhất. Mốc mới nhất của mọi mã mà cũ hơn
 1 ngày thì job "Giá bán theo SKU - Live" đang lỗi, xem trang "Log" trên ETL.

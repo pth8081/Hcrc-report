@@ -57,6 +57,21 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.70 — Giá bán cho đối tác: đủ mã, đúng giá khuyến mại
+
+Bản 14.68 cho job giá chạy lại được, nhưng so toàn bộ giá trên server ngày 22/12/2026 vẫn lệch:
+
+- **297.581 dòng giá không có trên DWH**, đối tác tra không ra giá. Giá không có cả ngày tạo lẫn ngày sửa được VIEW gán
+  ngày 01/01/1900, còn job đọc từ 1970 nên bỏ sót mãi mãi. Vùng giá theo siêu thị có cùng lỗi.
+- **2.437 dòng sai giá khuyến mại**, đều ở vùng giá 002. DSMART bật khuyến mại mà không đổi ngày sửa nên job không biết.
+
+Cách sửa: sau mỗi lượt đồng bộ, job giá so thẳng với DSMART rồi chỉ ghi dòng khác nhau. Mỗi lượt (15 phút) so các dòng
+khuyến mại, bắt cả lúc bắt đầu, đổi giá và kết thúc. Mỗi giờ so toàn bộ. Job vùng giá đọc lại toàn bộ mỗi lượt vì bảng nhỏ.
+Các job khác không đổi.
+
+File: `etl/lib/giaBanReconcile.js` (mới), `etl/jobs/runSync.js`, `etl/lib/tableSyncEngine.js` (chỉ mở thêm 2 hàm để dùng
+lại), `deploy/api/api-gia-ban-cho-doi-tac.md`, `deploy/api/hướng_dẫn_nghiệp_vụ_api.md`.
+
 ## 14.69 — ASM: bỏ cột "% trên mã quy hoạch" ở Recap 2
 
 - Bỏ cột "% trên mã quy hoạch" khỏi sheet "Recap 2 - Quy hoạch ngành hàng", trên web, Excel, PDF và email (yêu cầu

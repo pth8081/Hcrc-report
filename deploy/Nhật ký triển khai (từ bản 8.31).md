@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.70 — Giá bán cho đối tác: đủ mã, đúng giá khuyến mại
+
+**Không đổi CSDL, không cần build lại trang nào, không cần chạy SQL hay script.**
+
+Các bước triển khai:
+1. Up code như mọi khi. Kiểm tra đã có code mới: `ls /opt/Hcrc-report/etl/lib/giaBanReconcile.js` phải thấy file.
+2. `pm2 restart hcrc-etl`.
+3. Chờ job "Giá bán theo SKU" tự chạy (trong 15 phút) hoặc bấm "Chạy thử". Lượt đầu ghi khoảng 300.000 dòng nên mất nhiều phút,
+   đừng khởi động lại ETL khi job đang chạy. Lỡ khởi động lại thì lượt sau tự làm tiếp, không hỏng dữ liệu.
+
+**Cách kiểm tra**: ETL → "Log": job giá "Thành công", số dòng lượt đầu khoảng 300.000 trở lên. Chạy lại câu so giá DSMART với DWH
+(đã gửi trong chat 22/12/2026): `ThieuTrenDWH` và `SaiGia` phải bằng 0 hoặc chỉ còn vài dòng vừa đổi.
+
+---
+
 ## 14.69 — ASM: bỏ cột "% trên mã quy hoạch" ở Recap 2
 
 **Không đổi CSDL, không cần build lại trang nào, không cần chạy lại script seed.**

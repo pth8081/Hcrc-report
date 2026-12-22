@@ -317,4 +317,4 @@ function transformRow(job, meta, row) {
   };
 }
 
-module.exports = { extractTable, transformRow, normalizeEventDate, computeScanFrom, addDays, startOfCurrentMonthUTC };
+module.exports = { extractTable, transformRow, parseColumnList, assertSafeIdentifier, normalizeEventDate, computeScanFrom, addDays, startOfCurrentMonthUTC };

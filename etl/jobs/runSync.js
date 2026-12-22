@@ -11,6 +11,7 @@ const { sql, getPool } = require('../db');
 const { getConnection, invalidate: invalidateDataSource } = require('../lib/dataSourcePool');
 const { extractTable, transformRow, computeScanFrom, addDays, startOfCurrentMonthUTC } = require('../lib/tableSyncEngine');
 const { SOURCE_DOMAIN: SKU_STATUS_DOMAIN, captureSkuStatusHistory } = require('../lib/skuStatusHistory');
+const { PRICE_DOMAIN, reconcilePrices } = require('../lib/giaBanReconcile');
 const { upsertReportFacts } = require('../lib/upsert');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
@@ -19,6 +20,11 @@ const { runPushCsPointJob } = require('./pushCsPointSync');
 
 const EPOCH = new Date('1970-01-01T00:00:00.000Z');
 const WATERMARK_SAFETY_LAG_MS = 5000;
+
+// Bảng nhỏ (vài trăm dòng), nguồn có dòng không ngày (VIEW gán 1900-01-01, sớm hơn EPOCH nên bị bỏ sót mãi mãi, bản
+// 14.70): mỗi lượt đọc lại toàn bộ thay vì đọc theo ngày sửa.
+const FULL_SCAN_DOMAINS = new Set(['vung_gia_stk']);
+const FULL_SCAN_FROM = new Date('1900-01-01T00:00:00.000Z');
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -932,7 +938,7 @@ async function runJobObjectLocked(job, connection) {
   const startedAt = new Date();
   logInfo(`▶ [${job.Name}] Bắt đầu đồng bộ...`);
   try {
-    const lastSyncedAt = await getLastSyncedAt(job.Id);
+    const lastSyncedAt = FULL_SCAN_DOMAINS.has(job.TargetDomain) ? FULL_SCAN_FROM : await getLastSyncedAt(job.Id);
 
     // job.Type === 'push' (bản mới — xem jobs/pushCsPointSync.js) KHÔNG ghi
     // vào dwh.ReportFacts (khác HẲN 'table'/'custom' — mở hẳn nhánh RIÊNG
@@ -967,6 +973,14 @@ async function runJobObjectLocked(job, connection) {
       if (rawCount) {
         ({ inserted, updated } = await upsertReportFacts(dwhPool, custom.transformed, { keepHistory: !!job.KeepHistory }));
       }
+    }
+
+    if (job.TargetDomain === PRICE_DOMAIN && job.Type === 'table') {
+      // Lấy lại kết nối: connection có thể đã bị thay khi đọc nguồn gặp lỗi mạng.
+      const { written, full } = await reconcilePrices(await getConnection(job.DataSourceId), job, dwhPool);
+      logInfo(`  [${job.Name}] Đối soát ${full ? 'toàn bộ giá' : 'giá khuyến mại'}: sửa ${written} dòng.`);
+      rawCount += written;
+      updated += written;
     }
 
     if (job.TargetDomain === SKU_STATUS_DOMAIN) {

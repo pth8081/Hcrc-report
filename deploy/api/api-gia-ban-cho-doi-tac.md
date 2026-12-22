@@ -15,7 +15,8 @@ mục rồi phân trang) — API này **tra ĐÚNG 1 mã hàng mỗi lần gọi
 NHANH, hợp usage "quét tới đâu, hỏi giá tới đó", không cần tải/cache trước
 cả danh mục hàng chục nghìn mã.
 
-Dữ liệu đồng bộ từ hệ thống quản lý giá trung tâm mỗi 15 phút.
+Giá thường và giá khuyến mại đồng bộ từ hệ thống quản lý giá trung tâm mỗi 15 phút. Mã hàng mới khai giá có thể
+chậm tối đa khoảng 1 giờ.
 
 ## 2. Xác thực
 
@@ -135,6 +136,11 @@ trải nhiều ngày. Chốt an toàn chống mất lịch sử (`etl/lib/upsert
 (tái hiện trên máy thử). Nay bỏ chốt cho `giaban_zone_sku` và `vung_gia_stk` (`LATEST_ONLY_DOMAINS`) vì không nơi nào đọc giá cũ. Để 2 job
 này TẮT "Giữ lịch sử theo ngày". Job bị kẹt lâu ngày thì phải đặt lại `etl.SyncState` trước khi chạy bù, xem mục 14.68 ở
 `deploy/Nhật ký triển khai (từ bản 8.31).md`.
+
+**Đối soát giá (bản 14.70)**: đọc theo ngày sửa là chưa đủ, vì DSMART bật/tắt khuyến mại mà không đổi `MODI_DATE`, và gần 1/3
+số dòng `RTPRICE` không có ngày nào. Sau mỗi lượt, job so thẳng giá với `vw_GiaBanTheoSKU` rồi ghi dòng khác nhau
+(`etl/lib/giaBanReconcile.js`): 15 phút/lần với dòng khuyến mại, 1 giờ/lần với toàn bộ. Khởi động lại ETL thì lượt kế tiếp so
+toàn bộ. Giá đã xoá ở DSMART thì vẫn giữ trên DWH.
 
 **Các bước triển khai (theo đúng thứ tự):**
 
