@@ -40,7 +40,7 @@ const fontkit = require('@pdf-lib/fontkit');
 const fs = require('fs');
 const path = require('path');
 const {
-  resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, computeZebraFlags, computeSttValues, formatCellText,
+  resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, resolveStandaloneColumnFontColor, computeZebraFlags, computeSttValues, formatCellText,
   ZEBRA_COLOR, GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
   computeSummaryCards, SUMMARY_CARD_COLORS
 } = require('./reportCellFormat');
@@ -568,11 +568,28 @@ async function exportPdf(definition, rows) {
       // cáo LDTD/HCRC (duy nhất khai `legacyPdfColors`) luôn có columnGroups
       // nên luôn đi qua nhánh `hasGroups` ở dưới, không bao giờ chạm đây.
       const rowTop = y;
+      // Chữ màu sáng (vd trắng) tràn khỏi ô sẽ MẤT HẲN trên nền trang trắng,
+      // nên báo cáo khai màu chữ riêng phải nới chiều cao đủ số dòng nhãn;
+      // khoảng cách dòng khớp lineGap của drawWrappedCenteredText().
+      const flatHeaderHeight = definition.standaloneColumnFontColors
+        ? Math.max(HEADER_ROW_HEIGHT, ...columns.map((col, i) =>
+          wrapLines(col.label, boldFont, HEADER_FLAT_FONT_SIZE, colWidths[i] - 4).length * (HEADER_FLAT_FONT_SIZE + 2) + 6))
+        : HEADER_ROW_HEIGHT;
+      // standaloneColumnColors/standaloneColumnFontColors (bản 22/12/2026,
+      // theo yêu cầu người dùng — báo cáo ASM Recap 2) — mirror ĐÚNG lib/
+      // exportExcel.js (xem chú thích đầy đủ ở đó) — TRƯỚC bản này nhánh
+      // PHẲNG (!hasGroups) luôn tô 1 màu `flatHeaderFill` đồng loạt, bỏ qua
+      // 2 cơ chế này dù definition có khai.
       columns.forEach((col, i) => {
-        drawGridRect(colX[i], rowTop - HEADER_ROW_HEIGHT, colWidths[i], HEADER_ROW_HEIGHT, flatHeaderFill);
-        drawWrappedCenteredText(col.label, colX[i], colWidths[i], rowTop, HEADER_ROW_HEIGHT, { bold: true, size: HEADER_FLAT_FONT_SIZE });
+        const standaloneColor = resolveStandaloneColumnColor(col, definition.standaloneColumnColors, GROUP_COLORS_CORPORATE);
+        const standaloneFontColor = resolveStandaloneColumnFontColor(col, definition.standaloneColumnFontColors, GROUP_COLORS_CORPORATE);
+        drawGridRect(colX[i], rowTop - flatHeaderHeight, colWidths[i], flatHeaderHeight, standaloneColor || flatHeaderFill);
+        drawWrappedCenteredText(col.label, colX[i], colWidths[i], rowTop, flatHeaderHeight, {
+          bold: true, size: HEADER_FLAT_FONT_SIZE,
+          ...(standaloneFontColor ? { color: hexToRgb01(standaloneFontColor) } : {})
+        });
       });
-      y -= HEADER_ROW_HEIGHT;
+      y -= flatHeaderHeight;
       return;
     }
     // columnSuperGroups (TUỲ CHỌN, bản 9.73) — xem chú thích đầy đủ ở
@@ -629,8 +646,12 @@ async function exportPdf(definition, rows) {
       // không thuộc columnGroups nào (vd "Trung bình GD"), KHÔNG vẽ thêm
       // dòng tiêu đề nhóm phía trên như columnGroups thật.
       const standaloneColor = resolveStandaloneColumnColor(col, definition.standaloneColumnColors, pdfGroupColorPalette);
+      const standaloneFontColor = resolveStandaloneColumnFontColor(col, definition.standaloneColumnFontColors, pdfGroupColorPalette);
       drawGridRect(colX[i], row2Top - HEADER_ROW_HEIGHT, colWidths[i], HEADER_ROW_HEIGHT * 2, standaloneColor);
-      drawWrappedCenteredText(col.label, colX[i], colWidths[i], row1Top, HEADER_ROW_HEIGHT * 2, { bold: true, size: HEADER_FLAT_FONT_SIZE });
+      drawWrappedCenteredText(col.label, colX[i], colWidths[i], row1Top, HEADER_ROW_HEIGHT * 2, {
+        bold: true, size: HEADER_FLAT_FONT_SIZE,
+        ...(standaloneFontColor ? { color: hexToRgb01(standaloneFontColor) } : {})
+      });
     });
     // Dòng banner cấp CAO HƠN (row0) — gộp ngang nhiều columnGroups liên
     // tiếp (vd "Doanh thu" gộp 4 nhóm con). Nhóm/cột KHÔNG thuộc super-group

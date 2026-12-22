@@ -57,6 +57,17 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.57 — ASM: màu tiêu đề Recap 2 theo file mẫu
+
+- Tiêu đề Recap 2 tô màu đúng file mẫu `ASM_2.xlsx`: xanh lá đậm chữ trắng
+  ("Doanh số Siêu thị Quy hoạch", "Tỷ trọng DS STQH"), cam ("QH đang hết
+  hàng"), xanh nhạt cho các cột còn lại. Áp dụng cho web, Excel, PDF, email.
+- Đổi tên cột "Tăng/giảm" → "Tăng/giảm hệ thống DSM" (công thức giữ nguyên).
+- Bảng tiêu đề 1 dòng (không có nhóm cột) giờ nhận màu riêng từng cột
+  (`standaloneColumnColors`), thêm màu chữ (`standaloneColumnFontColors`).
+  Báo cáo không khai 2 mục này giữ nguyên màu cũ.
+- Chưa làm: cột "Sku Tăng giảm sau quy hoạch gốc" — chờ chốt công thức.
+
 ## 14.56 — ASM: sửa lỗi THẬT Recap 2 ra 0 doanh số + bỏ khối B ở Recap 1
 
 **Theo báo cáo người dùng 22/12/2026** — *"Recap2 nhiều cột không có số

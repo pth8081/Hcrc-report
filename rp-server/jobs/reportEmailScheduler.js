@@ -144,7 +144,7 @@ async function runOneReport(reportConfig, schedule) {
   const filterValues = resolveFilterValues(reportConfig.FilterValuesJson, definition.filters);
   const ownerContext = schedule.CreatedBy ? await getUserContext(schedule.CreatedBy) : null;
   filterValues.__storeScope = ownerContext ? ownerContext.storeScope : null;
-  const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors } = await runDefinition(definition, filterValues, { page: 1, pageSize: 5000 });
+  const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors } = await runDefinition(definition, filterValues, { page: 1, pageSize: 5000 });
   // exportTitle/exportFileCode — xem chú thích ở routes/reports.js
   // (cùng quy ước, dùng chung lib/reportTitleDate.js).
   const displayTitle = resolveTitleWithDate(definition.exportTitle || definition.title, filterValues, '/');
@@ -162,7 +162,7 @@ async function runOneReport(reportConfig, schedule) {
   // nên vẫn ĐÚNG giá trị tĩnh cho mọi báo cáo khác (columnGroups/
   // columnSuperGroups ở đây LUÔN khớp definition.columnGroups/undefined như
   // cũ với các SourceType khác, xem lib/reportRunner.js/compositeReportRunner.js).
-  const exportDefinition = { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, title: displayTitle };
+  const exportDefinition = { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, title: displayTitle };
 
   if (schedule.DeliveryMode === 'body') {
     const html = renderEmailBodyHtml(exportDefinition, rows, {

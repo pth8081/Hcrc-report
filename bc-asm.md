@@ -116,7 +116,7 @@ thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
 |---|---|
 | Mã hiện có \<ST\> | Đếm mã hàng (DISTINCT) CÓ tồn kho (kể cả 0/âm) tại ĐÚNG (siêu thị đó, ngành hàng đó) — domain `tonkho_chitiet_sku` (quét TOÀN BỘ mã hàng hiện có tại siêu thị, KHÔNG giới hạn theo danh sách quy hoạch). **TÁCH THÀNH NHIỀU CỘT, mỗi siêu thị đang trong phạm vi xem 1 cột riêng** (giống bố cục Top 200 Sale). Siêu thị **CHƯA khai STK** ở "Ánh xạ Điểm - STK_ID" (etl-admin) hiện **"(chưa khai STK)"** thay vì số 0 — phân biệt rõ "chưa biết số thật vì thiếu ánh xạ" với "0 THẬT vì ngành hàng đó hết sạch mã tại siêu thị" |
 | Mã quy hoạch | Đếm SỐ DÒNG (KHÔNG dedup theo mã — 1 mã khai ở 2 siêu thị tính 2) đã khai ở "Tồn min ASM" cho đúng ngành hàng đó, trong phạm vi siêu thị đang xem |
-| Tăng/giảm | `Mã quy hoạch − TỔNG "Mã hiện có"` — CHỈ cộng các siêu thị ĐÃ khai STK (bỏ qua siêu thị "(chưa khai STK)", không tính nhầm 0 THẬT) |
+| Tăng/giảm hệ thống DSM | `Mã quy hoạch − TỔNG "Mã hiện có"` — CHỈ cộng các siêu thị ĐÃ khai STK (bỏ qua siêu thị "(chưa khai STK)", không tính nhầm 0 THẬT) |
 | Doanh số All hệ thống (\<khoảng ngày\>) | TỰ ĐỘNG — `SUM(DoanhThu)` domain `doanhthu_sku_nganhhang` (TỔNG, gồm cả bán lẻ/buôn — KHÔNG lọc riêng bán lẻ), theo đúng Ngành hàng, CỘNG DỒN qua **TOÀN BỘ siêu thị trong hệ thống** (Mart + Minimart — **LOẠI Kho** qua `buildKhoStkIdSet()`, đúng quy tắc chung "mọi báo cáo loại Kho, trừ đúng Báo cáo tổng hợp doanh thu siêu thị"), **KHÔNG giới hạn theo bộ lọc "Siêu thị" đang chọn** — trong khoảng ngày ở bộ lọc "Khoảng ngày tính doanh số (All hệ thống/Siêu thị Quy hoạch) ở Recap 2" — **ĐỂ TRỐNG mặc định = CẢ NĂM của ngày hôm nay**. Tên cột TỰ ĐỘNG đổi theo năm thật của khoảng ngày đang dùng |
 | Doanh số Siêu thị Quy hoạch (\<khoảng ngày\>) | GIỐNG hệt công thức trên, nhưng CHỈ CỘNG DỒN qua (các) siêu thị ĐANG XEM/ĐÃ CHỌN ở bộ lọc "Siêu thị" (để trống bộ lọc đó = tất cả siêu thị đang có quy hoạch, xem mục "Phạm vi siêu thị" ở trên) — cùng khoảng ngày với cột "Doanh số All hệ thống" |
 | Tỷ trọng DS STQH/ Tổng toàn chuỗi | `Doanh số Siêu thị Quy hoạch ÷ Doanh số All hệ thống × 100` — tỷ trọng doanh số CỦA (các) siêu thị đang xem so với TOÀN HỆ THỐNG |
@@ -137,6 +137,19 @@ trên mã quy hoạch) TÍNH LẠI từ tử/mẫu đã cộng dồn (KHÔNG l�
 % của từng dòng con — tránh sai lệch khi các ngành hàng có quy mô khác
 nhau). Ngành hàng CHƯA xác định (chưa có dữ liệu tồn kho) rơi vào nhóm
 `"(Chưa gán nhóm)"`.
+
+**Màu tiêu đề cột** (22/12/2026, lấy đúng từ file mẫu `ASM_2.xlsx` người
+dùng gửi) — giống nhau trên web, Excel, PDF và email:
+
+| Màu nền | Cột |
+|---|---|
+| Xanh lá đậm `00B050`, chữ trắng | Doanh số Siêu thị Quy hoạch, Tỷ trọng DS STQH/ Tổng toàn chuỗi |
+| Cam `F79646`, chữ đen | QH đang hết hàng |
+| Xanh nhạt `B7DEE8`, chữ đen | Mọi cột còn lại (kể cả "Mã ngành/nhóm") |
+
+**Chưa có**: cột "Sku Tăng giảm sau quy hoạch gốc" trong file mẫu — đang
+chờ người dùng chốt công thức (hệ thống chưa lưu lịch sử thay đổi của
+danh sách "Tồn min ASM" theo ngày).
 
 **LƯU Ý khi đọc "Doanh số All hệ thống" ở dòng "Cộng \<Nhóm lớn\>"/"TỔNG
 CỘNG"** — đây là doanh thu toàn hệ thống CỦA ĐÚNG (các) ngành hàng nằm

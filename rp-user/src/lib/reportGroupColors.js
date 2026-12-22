@@ -36,6 +36,16 @@ export function resolveStandaloneColumnColor(col, standaloneColumnColors) {
   return name ? resolveGroupColor(name) : null;
 }
 
+// resolveStandaloneColumnFontColor() — mirror rp-server/lib/reportCellFormat.js
+// (bản 22/12/2026, theo yêu cầu người dùng — báo cáo ASM Recap 2) — màu
+// CHỮ riêng cho 1 cột đã tô nền đậm qua standaloneColumnColors (vd nền
+// xanh lá cần chữ trắng mới đọc được). Khai ở
+// result.standaloneColumnFontColors = {colKey: 'tên màu'|'HEX'}.
+export function resolveStandaloneColumnFontColor(col, standaloneColumnFontColors) {
+  const name = (standaloneColumnFontColors || {})[col.key];
+  return name ? resolveGroupColor(name) : null;
+}
+
 export function computeZebraFlags(rows) {
   let n = 0;
   return rows.map(row => {

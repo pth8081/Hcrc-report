@@ -802,6 +802,7 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
     const {
       columns: rawColumns, rows: projected,
       columnGroups: runtimeColumnGroups, columnSuperGroups, standaloneColumnColors: runtimeStandaloneColumnColors,
+      standaloneColumnFontColors: runtimeStandaloneColumnFontColors,
       // periodLabel/displayTitle (bản 11.35, theo yêu cầu người dùng — "rà
       // soát báo cáo nào xuất Excel chưa có thông tin từ ngày nào đến ngày
       // nào thì bổ sung") — TUỲ CHỌN, chỉ 1 số runner "theo tuần"/"BRG
@@ -841,6 +842,7 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
     const effectiveColumnGroups = runtimeColumnGroups || definition.columnGroups;
     const columnGroups = visibleColumnKeys && effectiveColumnGroups ? filterGroups(effectiveColumnGroups, columns) : effectiveColumnGroups;
     const standaloneColumnColors = runtimeStandaloneColumnColors || definition.standaloneColumnColors;
+    const standaloneColumnFontColors = runtimeStandaloneColumnFontColors || definition.standaloneColumnFontColors;
     // exportTitle (TUỲ CHỌN) — tiêu đề HIỂN THỊ TRONG TÀI LIỆU, tách riêng
     // khỏi definition.title (tên trong danh mục báo cáo, tĩnh) và
     // definition.exportFileCode (tên file, mã cố định) — báo cáo không
@@ -858,7 +860,7 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
     const displayTitle = periodLabel ? `${resolvedTitle} — ${periodLabel}` : resolvedTitle;
     const fallbackFileTitle = resolveTitleWithDate(titleSource, filters, '-');
     const fileTitle = resolveExportFileBaseName(definition.exportFileCode, filters, fallbackFileTitle);
-    const exportDefinition = { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, title: displayTitle };
+    const exportDefinition = { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, title: displayTitle };
 
     if (format === 'excel') {
       // sourceType 'khachHangTuan' (bản 11.26, theo yêu cầu người dùng —
@@ -975,7 +977,7 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
     const sheets = [];
     for (const opt of sheetOptions) {
       const filters = { ...baseFilters, sheet: opt.value };
-      const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, displayTitle, periodLabel } =
+      const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, displayTitle, periodLabel } =
         await runDefinition(definition, filters, { page: 1, pageSize: 5000 });
       // displayTitle/periodLabel (bản 11.35, theo yêu cầu người dùng —
       // "Weekly post cũng cần thể hiện thời gian... và tiêu đề tên theo
@@ -996,7 +998,7 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
       // qua, exportPdf() cũng không đụng field này).
       const chartImages = opt.value === 'soSanhTheApp' ? buildSoSanhTheAppChartImages(rows) : undefined;
       sheets.push({
-        definition: { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, title: sheetTitle },
+        definition: { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, title: sheetTitle },
         rows,
         sheetName: opt.label,
         chartImages

@@ -100,6 +100,19 @@ function resolveStandaloneColumnColor(col, standaloneColumnColors, palette = GRO
   return name ? resolveGroupColor(name, palette) : null;
 }
 
+// resolveStandaloneColumnFontColor() — bản mới, 22/12/2026, theo yêu cầu
+// người dùng (báo cáo ASM Recap 2, mẫu file gửi kèm) — mirror ĐÚNG cơ chế
+// standaloneColumnColors ở trên nhưng cho MÀU CHỮ thay vì màu nền, dùng khi
+// 1 cột tô nền ĐẬM (vd xanh lá 00B050) cần chữ TRẮNG mới đọc được, khác hẳn
+// chữ đen mặc định của mọi header khác. Khai ở
+// definition.standaloneColumnFontColors = {colKey: 'tên màu'|'HEX'} (TUỲ
+// CHỌN — không khai thì giữ chữ đen mặc định như trước). `palette` TUỲ
+// CHỌN, mặc định bảng gốc.
+function resolveStandaloneColumnFontColor(col, standaloneColumnFontColors, palette = GROUP_COLORS) {
+  const name = (standaloneColumnFontColors || {})[col.key];
+  return name ? resolveGroupColor(name, palette) : null;
+}
+
 // Cờ xen kẽ (zebra) cho TỪNG DÒNG trong rows — DÙNG CHUNG cho cả 3 nơi xuất
 // (web/Excel/PDF, xem rp-user/src/lib/reportGroupColors.js bản mirror) để
 // đảm bảo xen kẽ ĐÚNG Y HỆT nhau, không lệch pha nếu mỗi nơi tự đếm riêng.
@@ -347,7 +360,7 @@ const SUMMARY_CARD_COLORS = {
 module.exports = {
   GROUP_COLORS, SUBTOTAL_COLOR, GRAND_TOTAL_COLOR, ZEBRA_COLOR,
   GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
-  resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, computeZebraFlags,
+  resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, resolveStandaloneColumnFontColor, computeZebraFlags,
   computeSttValues, assignSttIfPresent, formatCellText, filterColumns, filterGroups,
   computeSummaryCards, SUMMARY_CARD_COLORS, applyDisplayCap, sumNumericField, REPORT_WEB_DISPLAY_CAP
 };

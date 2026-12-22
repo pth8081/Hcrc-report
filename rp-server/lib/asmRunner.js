@@ -503,7 +503,7 @@ function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuT
   }
   columns.push(
     { key: 'maQuyHoach', label: 'Mã quy hoạch', width: 1.1 },
-    { key: 'tangGiam', label: 'Tăng/giảm', width: 1.0 },
+    { key: 'tangGiam', label: 'Tăng/giảm hệ thống DSM', width: 1.2 },
     { key: 'dsAllHeThong', label: dsLabelAllHeThong, width: 1.7 },
     { key: 'dsSieuThiQuyHoach', label: dsLabelSieuThiQuyHoach, width: 1.9 },
     { key: 'tyTrongDsStqh', label: 'Tỷ trọng DS STQH/ Tổng toàn chuỗi', width: 1.3, format: 'percent' },
@@ -518,6 +518,42 @@ function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuT
     { key: 'canKhaiMaMoi', label: 'Cần khai mã mới', width: 1.1 }
   );
   return columns;
+}
+
+// buildRecap2HeaderColors() — bản mới, 22/12/2026, theo yêu cầu người dùng
+// gửi kèm file mẫu "ASM_2" ("Recap 2 bạn làm màu sắc tiêu đề giống trong
+// file báo cáo này nhé") — ĐÚNG 3 màu lấy mẫu PIXEL thật từ file đó:
+//   - "Doanh số Siêu thị Quy hoạch"/"Tỷ trọng DS STQH/ Tổng toàn chuỗi" —
+//     nền XANH LÁ ĐẬM 00B050, chữ TRẮNG đậm (2 chỉ số doanh số/tỷ trọng
+//     người dùng muốn nổi bật nhất).
+//   - "QH đang hết hàng" — nền CAM F79646, chữ đen.
+//   - MỌI cột còn lại (kể cả "Mã ngành/nhóm" — xác nhận người dùng muốn
+//     đồng nhất, không giữ màu header mặc định cũ nữa) — nền XANH NHẠT
+//     B7DEE8 (tương đương "Accent 5, Lighter 60%" trong theme Excel
+//     gốc của file mẫu).
+// Dùng standaloneColumnColors/standaloneColumnFontColors (xem lib/
+// reportCellFormat.js) — Recap 2 KHÔNG khai columnGroups (sheet phẳng) nên
+// PHẢI qua đúng 2 cơ chế này (vừa mở rộng áp dụng được cho sheet phẳng ở
+// lib/exportExcel.js/lib/exportPdf.js/lib/emailBodyRenderer.js/
+// DataTable.jsx) thay vì chỉ 1 màu `flatHeaderFill` đồng loạt như mặc định.
+const RECAP2_GREEN_KEYS = new Set(['dsSieuThiQuyHoach', 'tyTrongDsStqh']);
+const RECAP2_ORANGE_KEYS = new Set(['qhDangHetHang']);
+function buildRecap2HeaderColors(columns) {
+  const standaloneColumnColors = {};
+  const standaloneColumnFontColors = {};
+  for (const col of columns) {
+    // Khai rõ chữ đen: header trên web mặc định chữ xám, khác file mẫu.
+    standaloneColumnFontColors[col.key] = '000000';
+    if (RECAP2_GREEN_KEYS.has(col.key)) {
+      standaloneColumnColors[col.key] = '00B050';
+      standaloneColumnFontColors[col.key] = 'FFFFFF';
+    } else if (RECAP2_ORANGE_KEYS.has(col.key)) {
+      standaloneColumnColors[col.key] = 'F79646';
+    } else {
+      standaloneColumnColors[col.key] = 'B7DEE8';
+    }
+  }
+  return { standaloneColumnColors, standaloneColumnFontColors };
 }
 
 // computePareto80() — số mã TỐI THIỂU (sắp DS dự kiến giảm dần) để tổng DS
@@ -559,7 +595,10 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   const yearTag = `${range.from.slice(0, 4)}${range.from.slice(0, 4) !== range.to.slice(0, 4) ? `-${range.to.slice(0, 4)}` : ''}`;
   const dsLabelAllHeThong = `Doanh số All hệ thống (${yearTag})`;
   const dsLabelSieuThiQuyHoach = `Doanh số Siêu thị Quy hoạch (${yearTag})`;
-  if (!detailRows.length) return { columns: describeRecap2Columns([], dsLabelAllHeThong, dsLabelSieuThiQuyHoach), rows: [] };
+  if (!detailRows.length) {
+    const emptyColumns = describeRecap2Columns([], dsLabelAllHeThong, dsLabelSieuThiQuyHoach);
+    return { columns: emptyColumns, rows: [], ...buildRecap2HeaderColors(emptyColumns) };
+  }
 
   // storesForColumns — ĐÚNG danh sách siêu thị ĐANG XEM (bộ lọc "Siêu thị"
   // rỗng -> detailRows đã gồm TẤT CẢ siêu thị có quy hoạch, xem
@@ -764,7 +803,8 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   }
   rows.push(buildGroupSubtotal('TỔNG CỘNG', allNganhRows, detailRows));
 
-  return { columns: describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach), rows };
+  const finalColumns = describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach);
+  return { columns: finalColumns, rows, ...buildRecap2HeaderColors(finalColumns) };
 }
 
 async function runAsmRecap2Sheet(definition, filterValues = {}) {

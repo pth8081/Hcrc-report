@@ -5,7 +5,7 @@
 // bảng phẳng 1 dòng header như trước (không đổi hành vi báo cáo cũ).
 const ExcelJS = require('exceljs');
 const {
-  resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, computeZebraFlags, computeSttValues,
+  resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, resolveStandaloneColumnFontColor, computeZebraFlags, computeSttValues,
   GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
   computeSummaryCards, SUMMARY_CARD_COLORS
 } = require('./reportCellFormat');
@@ -305,6 +305,11 @@ function addReportSheet(workbook, definition, rows, sheetName) {
       // tiêu đề nhóm phía trên như columnGroups thật.
       const standaloneColor = resolveStandaloneColumnColor(col, definition.standaloneColumnColors, GROUP_COLORS_CORPORATE);
       if (standaloneColor) cell.fill = fillArgb(standaloneColor);
+      // standaloneColumnFontColors (bản 22/12/2026) — ĐỔI CHỮ cho ĐÚNG cột
+      // vừa tô nền ĐẬM ở trên (vd nền xanh lá 00B050 cần chữ trắng mới đọc
+      // được) — xem chú thích đầy đủ ở lib/reportCellFormat.js.
+      const standaloneFontColor = resolveStandaloneColumnFontColor(col, definition.standaloneColumnFontColors, GROUP_COLORS_CORPORATE);
+      if (standaloneFontColor) cell.font = fontName({ bold: true, color: { argb: `FF${standaloneFontColor}` } });
     });
     // Dòng banner cấp CAO HƠN (r0) — xem chú thích columnSuperGroups ở trên.
     // Vẽ SAU vòng groups ở trên (cần `covered`/màu nhóm đã tô sẵn) — CHỈ ghi
@@ -377,6 +382,22 @@ function addReportSheet(workbook, definition, rows, sheetName) {
     sheet.getRow(headerRow).values = columns.map(c => c.label);
     sheet.getRow(headerRow).font = fontName({ bold: true });
     sheet.getRow(headerRow).eachCell({ includeEmpty: true }, (cell) => { cell.fill = flatHeaderFill; });
+    // standaloneColumnColors/standaloneColumnFontColors (bản 22/12/2026,
+    // theo yêu cầu người dùng — báo cáo ASM Recap 2) — TRƯỚC bản này, 2 cơ
+    // chế này CHỈ áp dụng ở nhánh columnGroups phía trên (dòng ~294-312),
+    // báo cáo PHẲNG (không columnGroups, như Recap 2) ÂM THẦM bỏ qua dù
+    // definition có khai — mọi cột header luôn đồng loạt 1 màu
+    // `flatHeaderFill`. Ghi ĐÈ lên đúng (các) cột có khai, SAU vòng tô màu
+    // đồng loạt ở trên — không ảnh hưởng báo cáo phẳng khác (chỉ ghi đè khi
+    // CÓ khai standaloneColumnColors/standaloneColumnFontColors cho đúng
+    // cột đó).
+    columns.forEach((col, i) => {
+      const cell = sheet.getCell(headerRow, i + 1);
+      const standaloneColor = resolveStandaloneColumnColor(col, definition.standaloneColumnColors, GROUP_COLORS_CORPORATE);
+      if (standaloneColor) cell.fill = fillArgb(standaloneColor);
+      const standaloneFontColor = resolveStandaloneColumnFontColor(col, definition.standaloneColumnFontColors, GROUP_COLORS_CORPORATE);
+      if (standaloneFontColor) cell.font = fontName({ bold: true, color: { argb: `FF${standaloneFontColor}` } });
+    });
     dataStartRow = headerRow + 1;
     sheet.views = [{ state: 'frozen', ySplit: headerRow }];
   }

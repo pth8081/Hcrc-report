@@ -16,7 +16,7 @@
 // 8.58) = {colKey: 'tên màu'}, do server trả kèm result.standaloneColumnColors
 // — tô màu HEADER 1 cột đơn lẻ KHÔNG thuộc columnGroups nào (vd "Trung bình
 // GD"), khác hẳn columnGroups (không vẽ thêm dòng tiêu đề nhóm riêng).
-import { resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, computeZebraFlags, ZEBRA_COLOR } from '../lib/reportGroupColors';
+import { resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, resolveStandaloneColumnFontColor, computeZebraFlags, ZEBRA_COLOR } from '../lib/reportGroupColors';
 
 // Màu nền 1 Ô dữ liệu — dòng Tổng cộng/Tổng cộng nhóm dùng ĐÚNG màu của
 // nhóm cột đó (resolveRowFillColor, bản 8.58 — xem lib/reportGroupColors.js),
@@ -166,7 +166,7 @@ function selectionColumn(rows, selection) {
   };
 }
 
-export default function DataTable({ columns, rows, emptyMessage = 'Không có dữ liệu.', scrollClassName = '', columnGroups = null, columnSuperGroups = null, standaloneColumnColors = null, selection = null, isReport = false }) {
+export default function DataTable({ columns, rows, emptyMessage = 'Không có dữ liệu.', scrollClassName = '', columnGroups = null, columnSuperGroups = null, standaloneColumnColors = null, standaloneColumnFontColors = null, selection = null, isReport = false }) {
   if (!rows.length) return <p className="empty-message">{emptyMessage}</p>;
 
   const allColumns = selection ? [selectionColumn(rows, selection), ...columns] : columns;
@@ -225,7 +225,11 @@ export default function DataTable({ columns, rows, emptyMessage = 'Không có d�
                 {segments.map((seg, idx) => {
                   if (seg.type === 'single') {
                     const standaloneColor = resolveStandaloneColumnColor(seg.col, standaloneColumnColors);
-                    return <th key={seg.col.key} rowSpan={2} style={headerStyle(seg.col, standaloneColor ? { background: standaloneColor } : undefined)}>{seg.col.label}</th>;
+                    const standaloneFontColor = resolveStandaloneColumnFontColor(seg.col, standaloneColumnFontColors);
+                    const singleStyle = (standaloneColor || standaloneFontColor)
+                      ? { ...(standaloneColor ? { background: standaloneColor } : {}), ...(standaloneFontColor ? { color: standaloneFontColor, fontWeight: 700 } : {}) }
+                      : undefined;
+                    return <th key={seg.col.key} rowSpan={2} style={headerStyle(seg.col, singleStyle)}>{seg.col.label}</th>;
                   }
                   // soloSuperGroupLabels (bản 9.75) — Ô này ĐÃ vẽ xong ở dòng
                   // group-superheader-row phía trên (rowSpan=2, xem
@@ -248,7 +252,20 @@ export default function DataTable({ columns, rows, emptyMessage = 'Không có d�
             </>
           ) : (
             <tr>
-              {allColumns.map(col => <th key={col.key} className={actionsClassName(col.key)} style={headerStyle(col, flatHeaderStyle)}>{col.label}</th>)}
+              {allColumns.map(col => {
+                // standaloneColumnColors/standaloneColumnFontColors (bản
+                // 22/12/2026, theo yêu cầu người dùng — báo cáo ASM Recap
+                // 2) — mirror ĐÚNG lib/exportExcel.js/lib/exportPdf.js (xem
+                // chú thích đầy đủ ở đó) — TRƯỚC bản này bảng PHẲNG trên
+                // web luôn tô 1 màu `flatHeaderStyle` đồng loạt, bỏ qua 2
+                // cơ chế này dù server có trả kèm.
+                const standaloneColor = resolveStandaloneColumnColor(col, standaloneColumnColors);
+                const standaloneFontColor = resolveStandaloneColumnFontColor(col, standaloneColumnFontColors);
+                const flatStyle = (standaloneColor || standaloneFontColor)
+                  ? { ...flatHeaderStyle, ...(standaloneColor ? { background: standaloneColor } : {}), ...(standaloneFontColor ? { color: standaloneFontColor, fontWeight: 700 } : {}) }
+                  : flatHeaderStyle;
+                return <th key={col.key} className={actionsClassName(col.key)} style={headerStyle(col, flatStyle)}>{col.label}</th>;
+              })}
             </tr>
           )}
         </thead>

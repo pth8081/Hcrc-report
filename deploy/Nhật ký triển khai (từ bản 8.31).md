@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.57 — ASM: màu tiêu đề Recap 2 theo file mẫu
+
+**KHÔNG đổi schema CSDL nào** — sửa code `rp-server` + `rp-user`.
+
+Các bước triển khai:
+1. `git pull`.
+2. Build lại `rp-user`: `cd rp-user && npm run build`.
+3. `pm2 restart hcrc-rp-server`.
+4. KHÔNG cần chạy lại seed script.
+
+**Cách kiểm tra**: mở báo cáo "ASM" → "Recap 2" → tiêu đề có 3 màu (xanh
+lá chữ trắng, cam, xanh nhạt), cột "Tăng/giảm hệ thống DSM" có tên mới;
+xuất Excel/PDF ra cùng màu.
+
+---
+
 ## 14.56 — ASM: sửa lỗi Recap 2 ra 0 doanh số + bỏ khối B ở Recap 1
 
 **KHÔNG đổi schema CSDL nào** — chỉ sửa code `rp-server` + tài liệu.

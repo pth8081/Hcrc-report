@@ -35,7 +35,7 @@
 // -> thấp): tô đỏ cảnh báo ngưỡng > màu dòng Tổng cộng/nhóm > xen kẽ zebra >
 // không tô (nền trắng).
 const {
-  resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor,
+  resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, resolveStandaloneColumnFontColor,
   computeZebraFlags, computeSttValues, formatCellText,
   filterColumns, filterGroups,
   GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
@@ -78,7 +78,7 @@ function isHighlighted(row, col, highlightColumnKey, highlightThreshold) {
 // Mirror ĐÚNG đoạn dựng header 2 dòng ở lib/exportExcel.js:addReportSheet()
 // (dòng ~84-134) nhưng trả về mô tả CELL thay vì ghi trực tiếp vào sheet —
 // colIndex 0-based (khác Excel 1-based) để khớp mảng `columns` JS thường.
-function buildGroupedHeaderRows(columns, groups, standaloneColumnColors) {
+function buildGroupedHeaderRows(columns, groups, standaloneColumnColors, standaloneColumnFontColors) {
   const colIndexByKey = new Map(columns.map((c, i) => [c.key, i]));
   const covered = new Set();
   const topRow = new Array(columns.length).fill(null); // {label, colSpan, color} | null (ô bị colspan che)
@@ -103,7 +103,8 @@ function buildGroupedHeaderRows(columns, groups, standaloneColumnColors) {
     if (covered.has(i)) return;
     standaloneRowSpan[i] = true;
     const standaloneColor = resolveStandaloneColumnColor(col, standaloneColumnColors, GROUP_COLORS_CORPORATE);
-    topRow[i] = { label: col.label, colSpan: 1, color: standaloneColor, rowSpan: 2 };
+    const standaloneFontColor = resolveStandaloneColumnFontColor(col, standaloneColumnFontColors, GROUP_COLORS_CORPORATE);
+    topRow[i] = { label: col.label, colSpan: 1, color: standaloneColor, fontColor: standaloneFontColor, rowSpan: 2 };
   });
 
   return { topRow, bottomRow, standaloneRowSpan };
@@ -206,14 +207,15 @@ function renderEmailBodyHtml(definition, rows, options = {}) {
 
   let theadHtml;
   if (groups.length) {
-    const { topRow, bottomRow, standaloneRowSpan } = buildGroupedHeaderRows(columns, groups, definition.standaloneColumnColors);
+    const { topRow, bottomRow, standaloneRowSpan } = buildGroupedHeaderRows(columns, groups, definition.standaloneColumnColors, definition.standaloneColumnFontColors);
     const topCells = columns.map((col, i) => {
       const cell = topRow[i];
       if (!cell) return ''; // che bởi colSpan ô trước
       const bg = cell.color ? `background:#${cell.color};` : '';
+      const fontColorStyle = cell.fontColor ? `color:#${cell.fontColor};` : '';
       const rowSpanAttr = cell.rowSpan ? ' rowspan="2"' : '';
       const colSpanAttr = cell.colSpan > 1 ? ` colspan="${cell.colSpan}"` : '';
-      return `<th style="${thBase}${bg}text-align:center;vertical-align:middle;"${rowSpanAttr}${colSpanAttr}>${escapeHtml(cell.label)}</th>`;
+      return `<th style="${thBase}${bg}${fontColorStyle}text-align:center;vertical-align:middle;"${rowSpanAttr}${colSpanAttr}>${escapeHtml(cell.label)}</th>`;
     }).join('');
     const bottomCells = columns.map((col, i) => {
       if (standaloneRowSpan[i]) return ''; // đã gộp rowSpan ở dòng trên
@@ -223,7 +225,18 @@ function renderEmailBodyHtml(definition, rows, options = {}) {
     }).join('');
     theadHtml = `<tr>${topCells}</tr><tr>${bottomCells}</tr>`;
   } else {
-    const headerCells = columns.map(col => `<th style="${thBase}background:#F2F2F2;text-align:left;white-space:nowrap;">${escapeHtml(col.label)}</th>`).join('');
+    // standaloneColumnColors/standaloneColumnFontColors (bản 22/12/2026,
+    // theo yêu cầu người dùng — báo cáo ASM Recap 2) — TRƯỚC bản này nhánh
+    // PHẲNG (groups.length === 0) luôn tô 1 màu xám `#F2F2F2` đồng loạt,
+    // bỏ qua 2 cơ chế này dù definition có khai (mirror ĐÚNG lỗi tương tự
+    // đã sửa ở lib/exportExcel.js/lib/exportPdf.js/DataTable.jsx).
+    const headerCells = columns.map(col => {
+      const standaloneColor = resolveStandaloneColumnColor(col, definition.standaloneColumnColors, GROUP_COLORS_CORPORATE);
+      const standaloneFontColor = resolveStandaloneColumnFontColor(col, definition.standaloneColumnFontColors, GROUP_COLORS_CORPORATE);
+      const bg = `background:#${standaloneColor || 'F2F2F2'};`;
+      const fontColorStyle = standaloneFontColor ? `color:#${standaloneFontColor};` : '';
+      return `<th style="${thBase}${bg}${fontColorStyle}text-align:left;white-space:nowrap;">${escapeHtml(col.label)}</th>`;
+    }).join('');
     theadHtml = `<tr>${headerCells}</tr>`;
   }
 
