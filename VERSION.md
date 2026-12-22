@@ -59,7 +59,8 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 ## 14.62 — Nhập file chỉ tiêu: tuỳ chọn "Thay toàn bộ", giữ giá trị cũ của cột thiếu
 
-Theo yêu cầu người dùng (22/12/2026), áp dụng cho mọi trang nhập file ở etl-admin:
+Theo yêu cầu người dùng (22/12/2026), áp dụng cho mọi trang nhập file chỉ tiêu/danh mục ở etl-admin (không gồm
+file cấu hình "Nguồn dữ liệu", "Job đồng bộ"):
 - Mặc định: dòng trùng thì cập nhật, dòng mới thì thêm, dòng không có trong file giữ nguyên.
   3 trang trước đây luôn thay hẳn (Tồn min ASM, Cảnh báo hàng tồn, Danh sách hàng Core) cũng
   đổi theo quy tắc này.

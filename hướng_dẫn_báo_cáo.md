@@ -1772,7 +1772,8 @@ quy tắc đã nêu ở mục 12 (mỗi báo cáo độc lập có 1 file hướ
 
 Áp dụng cho MỌI trang nhập file Excel: Chỉ tiêu theo tháng/ngày, Weekly Post, Push Sale, Forecast
 Post, Tồn min ASM, Cảnh báo hàng tồn, Danh sách hàng Core, B2B trong lẻ, Truy xuất hàng hoá, Ánh xạ
-Điểm - STK_ID, Siêu thị NSO, Siêu thị HUB.
+Điểm - STK_ID, Siêu thị NSO, Siêu thị HUB. Không áp dụng cho file cấu hình hệ thống: "Nguồn dữ
+liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang báo cáo).
 
 1. **Mặc định** (không chọn gì): dòng trùng thì cập nhật, dòng mới thì thêm, dòng đang có mà không có
    trong file thì giữ nguyên.

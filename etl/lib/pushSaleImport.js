@@ -141,7 +141,7 @@ async function parsePushSaleSkuFile(buffer) {
     // trống nhầm 1 dòng lẽ ra khai theo siêu thị cụ thể sẽ bị hiểu SAI
     // thành chỉ tiêu CẢ CHUỖI mà KHÔNG báo lỗi gì).
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu "Mã ST" (mã hàng "${maHang}") — bắt buộc gõ "All" hoặc 1 Mã Điểm cụ thể`); return; }
-    const seenKey = `${maHang}\u0000${maDiem.toUpperCase()}`;
+    const seenKey = `${maHang.toUpperCase()}\u0000${maDiem.toUpperCase()}`;
     if (seenInFile.has(seenKey)) { rowErrors.push(`Dòng ${rowNumber}: Mã hàng "${maHang}" + Mã ST "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH file này`); return; }
     seenInFile.add(seenKey);
 

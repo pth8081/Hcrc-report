@@ -362,7 +362,7 @@ function parseLdtdDailyShape(sheet, detected) {
     rows.push({ entityCode, periodMonth: new Date(`${dateISO}T00:00:00Z`), targets });
   });
 
-  return { rows, rowErrors, hasColumn: (key) => key !== 'NhomDiem' || nhomDiemCol !== -1 };
+  return { rows, rowErrors, hasColumn: (key) => ['ChiTieuDoanhThu', 'ChiTieuGiaoDich'].includes(key) || (key === 'NhomDiem' && nhomDiemCol !== -1) };
 }
 
 // ---- (3) Định dạng "hcrc-daily" — mẫu file thật đội HCRC gửi ------------

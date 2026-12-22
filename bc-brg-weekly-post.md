@@ -405,6 +405,8 @@ báo cáo MKT gửi — file đó là ĐẦU RA):
     chỉ tiêu đang có giữ nguyên, mã đó có cả 2 chỉ tiêu riêng, có cảnh báo.
   - Mã đang tách 2 chỉ tiêu, file không có cột "Áp dụng" (hoặc ghi "All" mà không có cột Số lượng) →
     giữ 2 chỉ tiêu số lượng riêng, chỉ sửa các cột có trong file.
+  - File không có cột "Áp dụng" mà 1 mã có từ 2 dòng: 2 dòng giống hệt nhau thì dùng 1 dòng; khác nhau thì
+    không biết dòng nào của Mart/MiniMart nên báo lỗi, KHÔNG nhập dòng nào của mã đó, giá trị cũ giữ nguyên.
   - File không có cột "Áp dụng" nhưng có cột Số lượng → không biết số lượng
     của phạm vi nào nên dòng đó bị bỏ qua, có báo lỗi.
   - MiniMart không có "Giá khuyến mại Mini" thì Doanh thu kế hoạch vẫn theo

@@ -220,6 +220,8 @@ function parseSkuEntries(sheet) {
   const rowErrors = [];
   const rowWarnings = [];
   const seenScopeKeys = new Set(); // `${maHang}::${applyScope}` — loại trừ trùng CÙNG phạm vi
+  const spelling = new Map(); // SQL Server không phân biệt hoa/thường: "ab1" và "AB1" là cùng 1 mã
+  const ambiguous = new Map(); // maHang -> các số dòng khác nhau mà file không có cột "Áp dụng" để phân biệt
   const entriesByMaHang = new Map(); // maHang -> mảng { applyScope, ...dữ liệu dòng, rowNumber } theo thứ tự xuất hiện
 
   sheet.eachRow((row, rowNumber) => {
@@ -232,8 +234,10 @@ function parseSkuEntries(sheet) {
       return typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v;
     };
 
-    const maHang = str(cell(col.MaHang));
-    if (!maHang) return; // dòng trống bỏ qua
+    const rawMaHang = str(cell(col.MaHang));
+    if (!rawMaHang) return; // dòng trống bỏ qua
+    if (!spelling.has(rawMaHang.toUpperCase())) spelling.set(rawMaHang.toUpperCase(), rawMaHang);
+    const maHang = spelling.get(rawMaHang.toUpperCase());
 
     // skuCode (bản 21/12/2026) — TỰ TÍNH = RIGHT(maHang, 6), KHÔNG còn
     // đọc từ file (xem chú thích SKU_FIELDS phía trên).
@@ -243,7 +247,7 @@ function parseSkuEntries(sheet) {
     if (applyScopeError) { rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: ${applyScopeError}`); return; }
 
     const scopeKey = `${maHang}::${applyScope}`;
-    if (seenScopeKeys.has(scopeKey)) {
+    if (col.ApplyScope !== -1 && seenScopeKeys.has(scopeKey)) {
       rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: MaHang "${maHang}" đã xuất hiện ở dòng khác, CÙNG "Áp dụng" = "${applyScope}" — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng khác giá/chỉ tiêu cho Mart và MiniMart, sửa lại "Áp dụng" của 1 trong 2 dòng cho đúng (khác phạm vi sẽ được GỘP, không bị loại trừ).`);
       return;
     }
@@ -278,7 +282,7 @@ function parseSkuEntries(sheet) {
     const soLuongKeHoachTotal = num(col.SoLuongKeHoachTotal);
 
     if (!entriesByMaHang.has(maHang)) entriesByMaHang.set(maHang, []);
-    entriesByMaHang.get(maHang).push({
+    const entry = {
       rowNumber,
       skuCode,
       skuName: str(cell(col.SkuName)) || null,
@@ -291,8 +295,23 @@ function parseSkuEntries(sheet) {
       taxRate,
       applyScope,
       soLuongKeHoachTotal
-    });
+    };
+    const entries = entriesByMaHang.get(maHang);
+    if (col.ApplyScope === -1 && entries.length) {
+      // File không có cột "Áp dụng": 2 dòng giống hệt nhau thì dùng 1 dòng, khác nhau thì không
+      // biết dòng nào của Mart/MiniMart nên không nhập dòng nào của mã này.
+      if (JSON.stringify({ ...entry, rowNumber: 0 }) === JSON.stringify({ ...entries[0], rowNumber: 0 })) return;
+      if (!ambiguous.has(maHang)) ambiguous.set(maHang, [entries[0].rowNumber]);
+      ambiguous.get(maHang).push(rowNumber);
+      return;
+    }
+    entries.push(entry);
   });
+
+  for (const [maHang, rowNumbers] of ambiguous) {
+    entriesByMaHang.delete(maHang);
+    rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumbers.join(', ')}: mã "${maHang}" có nhiều dòng khác nhau nhưng file không có cột "Áp dụng" nên không biết dòng nào của Mart, dòng nào của MiniMart. Các dòng này KHÔNG được nhập, giá trị cũ giữ nguyên. Thêm lại cột "Áp dụng" rồi nhập lại.`);
+  }
 
   const missing = SKU_FIELDS.filter(f => f.key !== 'MaHang' && col[f.key] === -1)
     .map(f => ({ field: f.key[0].toLowerCase() + f.key.slice(1), label: f.label }));
@@ -497,8 +516,8 @@ function parseStoreWeightRows(sheet) {
     const weightRaw = cell(col.StoreWeight);
     if (!maDiem && (weightRaw === null || weightRaw === undefined || weightRaw === '')) return; // dòng trống
     if (!maDiem) { rowErrors.push(`Sheet "${STORE_WEIGHT_SHEET_NAME}" dòng ${rowNumber}: thiếu MaDiem`); return; }
-    if (seenInFile.has(maDiem)) { rowErrors.push(`Sheet "${STORE_WEIGHT_SHEET_NAME}" dòng ${rowNumber}: MaDiem "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH sheet này`); return; }
-    seenInFile.add(maDiem);
+    if (seenInFile.has(maDiem.toUpperCase())) { rowErrors.push(`Sheet "${STORE_WEIGHT_SHEET_NAME}" dòng ${rowNumber}: MaDiem "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH sheet này`); return; }
+    seenInFile.add(maDiem.toUpperCase());
 
     const weight = Number(weightRaw);
     if (!Number.isFinite(weight)) { rowErrors.push(`Sheet "${STORE_WEIGHT_SHEET_NAME}" dòng ${rowNumber}: StoreWeight "${weightRaw}" không phải số hợp lệ`); return; }
