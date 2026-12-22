@@ -41,6 +41,7 @@ const { loadLatestDimensionsForDomainByCode, loadLatestDimensionsForDomain, load
 const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
 const { formatDateVN, nowLabelVN } = require('./reportTitleDate');
 const { loadSkuStatusDelta } = require('./skuStatusHistory');
+const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { loadAsmTonMinTargets, loadAsmNganhHangNhom } = require('./asmTonMinTargets');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
@@ -376,7 +377,8 @@ function resolveDsNganhHangRange(filterValues) {
 // mã hàng truyền vào, theo từng STK_ID. Domain `doanhthu_sku_nganhhang` có 2 job
 // Live + Lịch sử chồng nhau vài tháng gần nhất -> BẮT BUỘC khử trùng (EntityCode,
 // EventDate) giữ SyncedAt mới nhất, nếu không sẽ cộng gấp đôi. Danh sách mã có thể
-// hàng nghìn (vượt giới hạn 2100 tham số) -> truyền 1 chuỗi JSON vào bảng tạm.
+// hàng nghìn (vượt giới hạn 2100 tham số) -> truyền 1 chuỗi XML vào bảng tạm. KHÔNG
+// dùng OPENJSON: cần compatibility level 130, HCRC_DWH production đang ở mức cũ hơn.
 // .trim() khoá Map BẮT BUỘC: SQL Server khớp bỏ qua khoảng trắng cuối nhưng vẫn
 // trả giá trị có đệm (CHAR), không gọn thì tra Map không bao giờ khớp.
 async function loadDoanhThuTheoMaHang(pool, maHangList, stkIds, fromDate, toDate) {
@@ -386,14 +388,16 @@ async function loadDoanhThuTheoMaHang(pool, maHangList, stkIds, fromDate, toDate
   request.input('domain', sql.VarChar(50), 'doanhthu_sku_nganhhang');
   request.input('tuNgay', sql.Date, fromDate);
   request.input('denNgay', sql.Date, toDate);
-  request.input('maHangJson', sql.NVarChar(sql.MAX), JSON.stringify(maHangList));
+  const escapeXml = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  request.input('maHangXml', sql.NVarChar(sql.MAX), `<r>${maHangList.map(m => `<i>${escapeXml(m)}</i>`).join('')}</r>`);
   const stkParams = stkIds.map((s, i) => {
     const p = `stk${i}`;
     request.input(p, sql.NVarChar(50), s);
     return `@${p}`;
   });
   const result = await request.query(`
-    SELECT DISTINCT CAST(value AS NVARCHAR(50)) COLLATE DATABASE_DEFAULT AS MaHang INTO #MaHangQuyHoach FROM OPENJSON(@maHangJson);
+    DECLARE @maHang XML = CAST(@maHangXml AS XML);
+    SELECT DISTINCT n.i.value('text()[1]', 'NVARCHAR(50)') COLLATE DATABASE_DEFAULT AS MaHang INTO #MaHangQuyHoach FROM @maHang.nodes('/r/i') n(i);
     SELECT StkId, MaHangHienThi, SUM(DoanhThu) AS TongDoanhThu FROM (
       SELECT f.StkId, f.MaHangHienThi,
              CAST(JSON_VALUE(f.Measures, '$.DoanhThu') AS DECIMAL(18,4)) AS DoanhThu,
@@ -619,7 +623,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   const stkIdsByStore = new Map(storesForColumns.map(s => [s.maDiem, retailStkIdsOf(diemMapping.get(s.maDiem))]));
   const systemStkIds = [...new Set([...diemMapping.values()].flatMap(retailStkIdsOf))];
   const [doanhThuMap, maHienCoResult, skuStatus] = await Promise.all([
-    loadDoanhThuTheoMaHang(pool, [...new Set(detailRows.map(r => String(r.maHang).trim()))], systemStkIds, range.from, range.to),
+    loadDoanhThuTheoMaHang(definition.dataSourceId ? pool : await getHeavyDwhPool(), [...new Set(detailRows.map(r => String(r.maHang).trim()))], systemStkIds, range.from, range.to),
     loadMaHienCoByStore(pool, storesForColumns, diemMapping),
     loadSkuStatusDelta(pool, range.from, range.to)
   ]);
@@ -635,7 +639,14 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   function computeDoanhSo(planRows) {
     const maHangSet = new Set(planRows.map(r => String(r.maHang).trim()));
     const dsAllHeThong = [...maHangSet].reduce((sum, maHang) => sum + sumDoanhThu(maHang, systemStkIds), 0);
-    const dsSieuThiQuyHoach = planRows.reduce((sum, r) => sum + sumDoanhThu(String(r.maHang).trim(), stkIdsByStore.get(r.maDiem)), 0);
+    // Gộp STK theo từng mã trước khi cộng: 2 siêu thị lỡ khai chung 1 mã STK cũ không bị tính 2 lần.
+    const stkIdsByMaHang = new Map();
+    for (const r of planRows) {
+      const maHang = String(r.maHang).trim();
+      if (!stkIdsByMaHang.has(maHang)) stkIdsByMaHang.set(maHang, new Set());
+      for (const stk of stkIdsByStore.get(r.maDiem)) stkIdsByMaHang.get(maHang).add(stk);
+    }
+    const dsSieuThiQuyHoach = [...stkIdsByMaHang].reduce((sum, [maHang, stkIds]) => sum + sumDoanhThu(maHang, [...stkIds]), 0);
     return { dsAllHeThong, dsSieuThiQuyHoach, tyTrongDsStqh: pctText(dsSieuThiQuyHoach, dsAllHeThong) };
   }
   const { byStore: maHienCoByStore, unmappedStores } = maHienCoResult;
