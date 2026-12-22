@@ -797,7 +797,7 @@ buildActiveStores()` (`if ((info.loaiChuoi || '').toUpperCase() ===
 (loại Kho VÔ ĐIỀU KIỆN, độc lập với mọi lớp lọc khác của báo cáo đó).
 
 **Bản 14.67 đã rà hết báo cáo** (người dùng chốt 22/12/2026: *"Đặt hàng thì bạn giữ nguyên vì có nhập kho"*). Báo cáo
-được tính Kho chỉ còn: 2 báo cáo tổng hợp doanh thu siêu thị và các báo cáo ĐẶT HÀNG/NHẬP HÀNG. Cách loại Kho, dùng lại
+được tính Kho chỉ còn: 2 báo cáo tổng hợp doanh thu siêu thị và các báo cáo ĐẶT HÀNG/NHẬP HÀNG; "Báo cáo trạng thái mã hàng theo kho" vẫn liệt kê Kho. Cách loại Kho, dùng lại
 hàm có sẵn ở `rp-server/lib/diemStkMapping.js`:
 - Báo cáo `directDb` đọc thẳng domain: thêm domain vào `KHO_FIELD_BY_DOMAIN`, không cần sửa DefinitionJson.
 - Runner riêng: `buildKhoStkIdSet()`/`loadKhoStkIds()` (gồm cả mã kho cũ và Kho đã khoá), hoặc `khoExclusionSql()` nếu

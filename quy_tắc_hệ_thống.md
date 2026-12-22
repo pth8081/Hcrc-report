@@ -12,7 +12,7 @@ báo xong. Lập ngày 22/12/2026.
 
 | Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
 |---|---|---|---|
-| A1 | **Không tính Kho.** Báo cáo chỉ lấy Mart và Minimart. Kho xác định theo cột Loại chuỗi ở "Ánh xạ Điểm - STK_ID" | Được tính Kho: 2 "Báo cáo tổng hợp doanh thu siêu thị" (HCRC, LĐTĐ) và các báo cáo đặt hàng, nhập hàng, vì hàng có nhập về Kho. Báo cáo khác muốn tính Kho phải được yêu cầu riêng | CM "LOẠI TRỪ Kho" |
+| A1 | **Không tính Kho.** Báo cáo chỉ lấy Mart và Minimart. Kho xác định theo cột Loại chuỗi ở "Ánh xạ Điểm - STK_ID" | Được tính Kho: 2 "Báo cáo tổng hợp doanh thu siêu thị" (HCRC, LĐTĐ) và các báo cáo đặt hàng, nhập hàng, vì hàng có nhập về Kho. "Báo cáo trạng thái mã hàng theo kho" vẫn liệt kê Kho (người dùng đồng ý 22/12/2026). Báo cáo tồn kho không tính Kho. Báo cáo khác muốn tính Kho phải được yêu cầu riêng | CM "LOẠI TRỪ Kho" |
 | A2 | **Khai siêu thị nào chỉ hiện siêu thị đó.** Chỉ tiêu, chiến dịch áp dụng cho siêu thị hoặc loại chuỗi nào thì báo cáo chỉ lấy đúng các siêu thị đó | Khai Mart thì không được có doanh thu Minimart | `bc-*.md` từng báo cáo |
 | A3 | **Không đoán công thức.** Chưa rõ công thức, nguồn số liệu thì hỏi, hoặc gửi câu lệnh kiểm tra, trước khi làm | | |
 | A4 | **Tên phải lấy từ danh mục thật**: siêu thị, mã hàng, ngành hàng, nhà cung cấp. Không để trống, không hiện mã thay tên | Siêu thị chưa khai tên thì hiện "mã (chưa khai tên)" | CM "Tên hiển thị" |
