@@ -498,7 +498,7 @@ async function loadMaHienCoByStore(pool, storesForColumns, diemMapping) {
 // Siêu thị Quy hoạch/Tỷ trọng DS STQH), THAY HẲN 2 cột "DS <năm> toàn
 // ngành"/"% DS giữ lại" (bản cũ chỉ gộp lại 1 cột, không tách All hệ
 // thống riêng) — xem buildRecap2Rows() để biết công thức TỪNG cột.
-function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach, dsLabelMaQuyHoach, dsLabelCore) {
+function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach, dsLabelCore) {
   const columns = [
     { key: 'maNganhHang', label: 'Mã ngành/nhóm', width: 0.9 },
     { key: 'tenHienThi', label: 'Ngành hàng/nhóm hàng', width: 2.6 }
@@ -513,7 +513,6 @@ function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuT
     { key: 'dsAllHeThong', label: dsLabelAllHeThong, width: 1.7 },
     { key: 'dsSieuThiQuyHoach', label: dsLabelSieuThiQuyHoach, width: 1.9 },
     { key: 'tyTrongDsStqh', label: 'Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi', width: 1.3, format: 'percent' },
-    { key: 'dsMaQuyHoach', label: dsLabelMaQuyHoach, width: 1.7 },
     { key: 'maCoreTrongQH', label: 'Mã Core trong QH', width: 1.1 },
     { key: 'dsCoreTrongQH', label: dsLabelCore, width: 1.7 },
     { key: 'pctCoreDsNganh', label: '% Doanh số Core/Doanh số ngành', width: 1.1, format: 'percent' },
@@ -599,11 +598,10 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   const yearTag = `${range.from.slice(0, 4)}${range.from.slice(0, 4) !== range.to.slice(0, 4) ? `-${range.to.slice(0, 4)}` : ''}`;
   const dsLabelAllHeThong = `Doanh số All hệ thống (${yearTag})`;
   const dsLabelSieuThiQuyHoach = `Doanh số Siêu thị Quy hoạch (${yearTag})`;
-  const dsLabelMaQuyHoach = `Doanh số mã quy hoạch (${yearTag})`;
   const dsLabelCore = `Doanh số mã Core trong QH (${yearTag})`;
   const pool = await resolvePool(definition);
   if (!detailRows.length) {
-    const emptyColumns = describeRecap2Columns([], dsLabelAllHeThong, dsLabelSieuThiQuyHoach, dsLabelMaQuyHoach, dsLabelCore);
+    const emptyColumns = describeRecap2Columns([], dsLabelAllHeThong, dsLabelSieuThiQuyHoach, dsLabelCore);
     const { startedOn } = await loadSkuStatusDelta(pool, range.from, range.to);
     return { columns: emptyColumns, rows: [], skuHistoryStartedOn: startedOn, ...buildRecap2HeaderColors(emptyColumns) };
   }
@@ -666,9 +664,6 @@ async function buildRecap2Rows(definition, filterValues = {}) {
     const dsCoreTrongQH = sumSieuThiQuyHoach(planRows.filter(r => r.laMaCore));
     return {
       dsAllHeThong, dsSieuThiQuyHoach, tyTrongDsStqh: pctText(dsSieuThiQuyHoach, dsAllHeThong),
-      // Cùng số với dsSieuThiQuyHoach (cả 2 chỉ tính mã đang quy hoạch) — người dùng yêu cầu giữ
-      // đủ cả 2 cột (22/12/2026).
-      dsMaQuyHoach: dsSieuThiQuyHoach,
       dsCoreTrongQH, pctCoreDsNganh: pctText(dsCoreTrongQH, dsSieuThiQuyHoach)
     };
   }
@@ -829,7 +824,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   }
   rows.push(buildGroupSubtotal('TỔNG CỘNG', allNganhRows, detailRows));
 
-  const finalColumns = describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach, dsLabelMaQuyHoach, dsLabelCore);
+  const finalColumns = describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach, dsLabelCore);
   return { columns: finalColumns, rows, warnings, missingNotes, skuHistoryStartedOn: skuStatus.startedOn, ...buildRecap2HeaderColors(finalColumns) };
 }
 

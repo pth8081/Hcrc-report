@@ -63,9 +63,10 @@ Theo yêu cầu người dùng (22/12/2026):
 - **Xuất chậm**: "Xuất gộp" chạy 6 sheet, mỗi sheet tự tải lại toàn bộ tồn kho và danh mục; câu lấy tồn
   kho đọc mọi siêu thị dù chỉ quy hoạch 1 siêu thị. Nay tải 1 lần dùng chung cho cả file, chỉ đọc siêu
   thị đang xem. Riêng "Doanh số All hệ thống" vẫn đọc mọi siêu thị (trừ Kho). "Lọc" từng sheet cũng nhanh hơn.
-- **5 cột trống ở Recap 2 nay có số**, tính từ doanh số thực bán, không cần nhập gì: "Doanh số mã quy
-  hoạch" (tên cũ "DS mã quy hoạch"), "Doanh số mã Core trong QH" (tên cũ "DS mã Core trong QH"), "% Doanh số Core/Doanh số ngành", "Số mã QH tạo 80% Doanh số", "% trên mã quy hoạch". Không bỏ cột nào. "Doanh số mã quy hoạch"
-  bằng "Doanh số Siêu thị Quy hoạch" vì cả 2 chỉ tính mã đang quy hoạch.
+- **4 cột trống ở Recap 2 nay có số**, tính từ doanh số thực bán, không cần nhập gì: "Doanh số mã Core
+  trong QH" (tên cũ "DS mã Core trong QH"), "% Doanh số Core/Doanh số ngành", "Số mã QH tạo 80% Doanh số",
+  "% trên mã quy hoạch".
+- **Bỏ cột "DS mã quy hoạch"** vì luôn bằng "Doanh số Siêu thị Quy hoạch" (cả 2 chỉ tính mã đang quy hoạch).
 - Tên cột ở Recap 2 không còn viết tắt "DS", đổi hết thành "Doanh số" (kể cả cột "Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi").
 - Bỏ cột `DS2026DuKien` khỏi file mẫu và trang "Tồn min ASM". File cũ còn cột này vẫn nhập được.
 

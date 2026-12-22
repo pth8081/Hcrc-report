@@ -23,8 +23,7 @@ Các bước triển khai (đúng thứ tự):
 2. Build lại `etl-admin`: `cd etl-admin && npm run build`.
 3. `pm2 restart hcrc-etl hcrc-rp-server`.
 
-**Cách kiểm tra**: mở "ASM" → "Recap 2" → không còn cảnh báo vàng về `DS2026DuKien`; các cột "Doanh số
-mã quy hoạch", "Doanh số mã Core trong QH", "% Doanh số Core/Doanh số ngành", "Số mã QH tạo 80% Doanh số", "% trên mã quy hoạch" có số. Bấm "Xuất Excel gộp
+**Cách kiểm tra**: mở "ASM" → "Recap 2" → không còn cảnh báo vàng về `DS2026DuKien`; các cột "Doanh số mã Core trong QH", "% Doanh số Core/Doanh số ngành", "Số mã QH tạo 80% Doanh số", "% trên mã quy hoạch" có số. Bấm "Xuất Excel gộp
 tất cả sheet" → nhanh hơn hẳn trước.
 
 ---
