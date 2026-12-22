@@ -1786,7 +1786,7 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
    `TonMin` (Tồn min ASM) và `NguongCanhBao` (Cảnh báo hàng tồn) để trống thì báo lỗi dòng đó.
 4. **Chọn "Thay toàn bộ danh sách cũ bằng file này"**: sau khi nhập, danh sách đúng bằng file; dòng cũ
    không có trong file bị xoá, chỉ trong phạm vi ở bảng dưới. Hệ thống luôn hỏi lại, nêu số dòng và
-   các dòng sẽ xoá. File còn dòng lỗi thì không cho thay toàn bộ. Sheet không có dòng nào thì không
+   các dòng sẽ xoá. File còn dòng lỗi thì không cho thay toàn bộ (2 dòng giống hệt nhau không phải lỗi). Sheet không có dòng nào thì không
    thay gì.
 5. **Cùng mã hàng, cùng 1 siêu thị mà 2 giá khác nhau** (bản 14.67; Forecast Post, Weekly Post): báo lỗi và không
    nhập gì, cho tới khi sửa xong. Cùng mã ở siêu thị khác nhau thì giá khác nhau vẫn nhập bình thường. So "Giá bán"

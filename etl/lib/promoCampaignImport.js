@@ -18,7 +18,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
-const { makeKey, sameValue } = require('./importPlan');
+const { makeKey, sameValue, identicalRowNote } = require('./importPlan');
 const { describeRowDifferences } = require('./priceConflict');
 
 const MAX_IMPORT_ROWS = 5000;
@@ -272,7 +272,7 @@ function parseSkuEntries(sheet) {
     if (conflict) { priceConflicts.push(conflict); return; }
     rowsByMaHang.set(maHang, [...earlierRows, content]);
     if (col.ApplyScope !== -1 && seenScopeKeys.has(scopeKey)) {
-      rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: MaHang "${maHang}" đã xuất hiện ở dòng khác, CÙNG "Áp dụng" = "${applyScope}" — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng khác giá/chỉ tiêu cho Mart và MiniMart, sửa lại "Áp dụng" của 1 trong 2 dòng cho đúng (khác phạm vi sẽ được GỘP, không bị loại trừ).`);
+      rowErrors.push(identicalRowNote(`Sheet "${SKU_SHEET_NAME}" mã "${maHang}": dòng ${rowNumber} giống hệt 1 dòng ở trên (Áp dụng ${applyScope})`));
       return;
     }
     seenScopeKeys.add(scopeKey);
@@ -322,6 +322,7 @@ function parseSkuEntries(sheet) {
     };
     const entries = entriesByMaHang.get(maHang);
     if (col.ApplyScope === -1 && entries.length) {
+      rowErrors.push(identicalRowNote(`Sheet "${SKU_SHEET_NAME}" mã "${maHang}": dòng ${rowNumber} giống hệt dòng ${entries[0].rowNumber}`));
       return; // không có cột "Áp dụng" mà còn tới đây là 2 dòng giống hệt nhau, dùng 1 dòng
     }
     entries.push(entry);
@@ -520,7 +521,6 @@ function parseStoreWeightRows(sheet) {
 
   const rows = [];
   const rowErrors = [];
-  const seenInFile = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
@@ -530,13 +530,11 @@ function parseStoreWeightRows(sheet) {
     const weightRaw = cell(col.StoreWeight);
     if (!maDiem && (weightRaw === null || weightRaw === undefined || weightRaw === '')) return; // dòng trống
     if (!maDiem) { rowErrors.push(`Sheet "${STORE_WEIGHT_SHEET_NAME}" dòng ${rowNumber}: thiếu MaDiem`); return; }
-    if (seenInFile.has(maDiem.toUpperCase())) { rowErrors.push(`Sheet "${STORE_WEIGHT_SHEET_NAME}" dòng ${rowNumber}: MaDiem "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH sheet này`); return; }
-    seenInFile.add(maDiem.toUpperCase());
 
     const weight = Number(weightRaw);
     if (!Number.isFinite(weight)) { rowErrors.push(`Sheet "${STORE_WEIGHT_SHEET_NAME}" dòng ${rowNumber}: StoreWeight "${weightRaw}" không phải số hợp lệ`); return; }
 
-    rows.push({ maDiem, storeWeight: weight });
+    rows.push({ rowNumber, maDiem, storeWeight: weight });
   });
 
   return { rows, rowErrors };

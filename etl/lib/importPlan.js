@@ -68,6 +68,11 @@ function rowDifferences(a, b) {
     .map(f => `${text(x[f]) || 'trống'} và ${text(y[f]) || 'trống'}`);
 }
 
+// Câu báo "2 dòng giống hệt nhau, đã bỏ bớt 1". Nằm chung danh sách rowErrors để người nhập thấy, nhưng không phải lỗi
+// nên không chặn "Thay toàn bộ" (replaceBlockedByErrors).
+const IDENTICAL_ROW_SUFFIX = ', bỏ bớt 1 dòng';
+const identicalRowNote = (text) => text + IDENTICAL_ROW_SUFFIX;
+
 // Dòng trùng khoá trong CHÍNH file (kể cả chỉ khác hoa/thường, CSDL coi là một): CSDL chỉ lưu được 1. Giống hệt nhau thì
 // bỏ dòng sau và báo vào rowErrors; khác nhau thì báo lỗi, không nhập cả file (quy tắc C4).
 function dropDuplicateRows(rows, keyOf, describe, rowErrors) {
@@ -80,7 +85,7 @@ function dropDuplicateRows(rows, keyOf, describe, rowErrors) {
     if (!first) { seen.set(key, row); return true; }
     const diffs = rowDifferences(first, row);
     if (diffs.length) conflicts.push(`${describe(row)}: ${at(first)} và ${at(row)} khác nhau (${diffs.join('; ')})`);
-    else rowErrors.push(`${describe(row)}: ${at(row)} giống hệt ${at(first)}, bỏ bớt 1 dòng`);
+    else rowErrors.push(identicalRowNote(`${describe(row)}: ${at(row)} giống hệt ${at(first)}`));
     return false;
   });
   if (conflicts.length) throw importConflictError(conflicts, rowErrors);
@@ -113,9 +118,10 @@ const wantsReplaceAll = (body) => !!body && body.replaceAll === 'true';
 
 // File còn dòng lỗi thì không cho "Thay toàn bộ": dòng cũ ứng với dòng lỗi sẽ bị xoá oan.
 function replaceBlockedByErrors(body, rowErrors) {
-  if (!wantsReplaceAll(body) || !rowErrors.length) return null;
+  const errorCount = rowErrors.filter(e => !e.endsWith(IDENTICAL_ROW_SUFFIX)).length;
+  if (!wantsReplaceAll(body) || !errorCount) return null;
   return {
-    error: `File còn ${rowErrors.length} dòng lỗi nên chưa thay toàn bộ được, chưa có gì thay đổi. Sửa các dòng này rồi nhập lại, hoặc bỏ chọn "Thay toàn bộ" để chỉ nhập các dòng đúng.`,
+    error: `File còn ${errorCount} dòng lỗi nên chưa thay toàn bộ được, chưa có gì thay đổi. Sửa các dòng này rồi nhập lại, hoặc bỏ chọn "Thay toàn bộ" để chỉ nhập các dòng đúng.`,
     rowErrors
   };
 }
@@ -141,5 +147,5 @@ async function deleteByIds(newRequest, table, rows) {
 }
 
 module.exports = {
-  planImport, missingColumns, dropDuplicateRows, importConflictError, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey, sameValue
+  planImport, missingColumns, dropDuplicateRows, importConflictError, identicalRowNote, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey, sameValue
 };

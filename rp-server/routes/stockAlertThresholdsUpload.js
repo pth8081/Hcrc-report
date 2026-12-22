@@ -80,9 +80,11 @@ router.post('/import', upload.single('file'), async (req, res, next) => {
     const { rows, rowErrors, missing } = parsed;
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     const replaceAll = req.body.replaceAll === 'true';
-    if (replaceAll && rowErrors.length) {
+    // Câu báo "giống hệt..., bỏ bớt 1 dòng" không phải lỗi, không chặn thay toàn bộ (giống etl/lib/importPlan.js).
+    const errorCount = rowErrors.filter(e => !e.endsWith(', bỏ bớt 1 dòng')).length;
+    if (replaceAll && errorCount) {
       return res.status(400).json({
-        error: `File còn ${rowErrors.length} dòng lỗi nên chưa thay toàn bộ được, chưa có gì thay đổi. Sửa các dòng này rồi nhập lại, hoặc bỏ chọn "Thay toàn bộ". Chi tiết: ${rowErrors.slice(0, 20).join('; ')}`
+        error: `File còn ${errorCount} dòng lỗi nên chưa thay toàn bộ được, chưa có gì thay đổi. Sửa các dòng này rồi nhập lại, hoặc bỏ chọn "Thay toàn bộ". Chi tiết: ${rowErrors.slice(0, 20).join('; ')}`
       });
     }
 

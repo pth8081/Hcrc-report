@@ -23,7 +23,7 @@ const {
 } = require('../../lib/promoCampaignImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { priceConflictResponse } = require('../../lib/priceConflict');
 const { hasZipSignature } = require('../../lib/fileSignature');
@@ -328,14 +328,15 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { sku, storeWeightRows, storeWeightRowErrors } = parsed;
+    const { sku, storeWeightRowErrors } = parsed;
     const { rowErrors: skuRowErrors, rowWarnings: skuRowWarnings } = sku;
-    if (!sku.entriesByMaHang.size && !storeWeightRows.length) {
+    if (!sku.entriesByMaHang.size && !parsed.storeWeightRows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong CẢ 2 sheet', rowErrors: [...skuRowErrors, ...storeWeightRowErrors] });
     }
 
     const priceConflict = priceConflictResponse(sku.priceConflicts, [...skuRowErrors, ...storeWeightRowErrors]);
     if (priceConflict) return res.status(400).json(priceConflict);
+    const storeWeightRows = dropDuplicateRows(parsed.storeWeightRows, r => makeKey(r.maDiem), r => `Sheet "Trong so sieu thi" mã điểm "${r.maDiem}"`, storeWeightRowErrors);
 
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);

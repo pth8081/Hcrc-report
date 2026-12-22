@@ -26,7 +26,7 @@ const PRICING_SHEET_NAME = 'Chi tiet sieu thi';
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
-const { deleteByIds } = require('./importPlan');
+const { deleteByIds, identicalRowNote } = require('./importPlan');
 const { describeRowDifferences } = require('./priceConflict');
 
 const MAX_IMPORT_ROWS = 5000;
@@ -306,7 +306,7 @@ function parseTargetSheet(sheet) {
         priceConflicts.push(`Sheet "${TARGET_SHEET_NAME}": Mã hàng "${maHang}" ở dòng ${first.rowNumber} và dòng ${rowNumber} cùng phạm vi siêu thị nhưng khác nhau (${diffs})`);
         return;
       }
-      rowErrors.push(`Sheet "${TARGET_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác, CÙNG phạm vi áp dụng (Mã điểm áp dụng/loại trừ, Áp dụng Mart/Minimart đều giống hệt) — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng cho phạm vi KHÁC (vd 1 dòng Mart, 1 dòng Minimart, hoặc danh sách Mã điểm khác), sửa lại đúng cột phạm vi cho khác nhau — sẽ được GIỮ LẠI cả 2 dòng, không bị loại trừ.`);
+      rowErrors.push(identicalRowNote(`Sheet "${TARGET_SHEET_NAME}" mã hàng "${maHang}": dòng ${rowNumber} giống hệt dòng ${first.rowNumber}`));
       return;
     }
     seenScopeKeys.set(scopeKey, content);
@@ -568,7 +568,7 @@ function parsePricingSheet(sheet) {
         priceConflicts.push(`Sheet "${PRICING_SHEET_NAME}": Mã hàng "${maHang}" ở dòng ${first.rowNumber} và dòng ${rowNumber} cùng phạm vi siêu thị nhưng khác nhau (${diffs})`);
         return;
       }
-      rowErrors.push(`Sheet "${PRICING_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác, CÙNG phạm vi áp dụng (Mã ST/Mã ST loại trừ, Áp dụng Mart/Minimart đều giống hệt) — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng cho phạm vi KHÁC (vd 1 dòng Mart, 1 dòng Minimart, hoặc Mã ST khác), sửa lại đúng cột phạm vi cho khác nhau — sẽ được GIỮ LẠI cả 2 dòng, không bị loại trừ.`);
+      rowErrors.push(identicalRowNote(`Sheet "${PRICING_SHEET_NAME}" mã hàng "${maHang}": dòng ${rowNumber} giống hệt dòng ${first.rowNumber}`));
       return;
     }
     seenScopeKeys.set(scopeKey, content);

@@ -60,7 +60,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
-const { importConflictError } = require('./importPlan');
+const { importConflictError, identicalRowNote } = require('./importPlan');
 
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const PERIOD_DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -434,7 +434,7 @@ function parseHcrcDailyShape(sheet, detected) {
     const group = groups.get(key);
     if (group.targets[fieldName] !== undefined) {
       const what = `Dòng ${rowNumber}: "${entityCode}" ngày ${dateISO}, Mã loại chỉ tiêu "${maLoai}"`;
-      if (group.targets[fieldName] === giaTri) rowErrors.push(`${what} giống hệt dòng trước, bỏ bớt 1 dòng`);
+      if (group.targets[fieldName] === giaTri) rowErrors.push(identicalRowNote(`${what} giống hệt dòng trước`));
       else conflicts.push(`${what} có 2 giá trị khác nhau: ${group.targets[fieldName].toLocaleString('vi-VN')} và ${giaTri.toLocaleString('vi-VN')}`);
       return;
     }
