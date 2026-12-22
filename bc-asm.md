@@ -129,6 +129,7 @@ thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
 | Doanh số All hệ thống (\<năm\>) | Doanh số thực bán của ĐÚNG các mã hàng đang quy hoạch (danh sách upload ở "Tồn min ASM") thuộc ngành hàng đó, cộng trên **TOÀN chuỗi** Mart + Mini Mart, kể cả siêu thị không quy hoạch mã đó. **Loại Kho**. Không phụ thuộc bộ lọc "Siêu thị" (bộ lọc chỉ quyết định lấy mã quy hoạch của siêu thị nào). 1 mã quy hoạch ở nhiều siêu thị chỉ tính 1 lần. Số lấy từ `DoanhThu` (gồm bán lẻ + bán buôn), domain `doanhthu_sku_nganhhang`, trong khoảng ngày của bộ lọc "Khoảng ngày tính doanh số"; để trống = từ 01/01 năm nay đến hôm nay |
 | Doanh số Siêu thị Quy hoạch (\<năm\>) | Cùng nguồn, cùng khoảng ngày. Mỗi dòng quy hoạch (Mã điểm + Mã hàng) lấy doanh số của mã đó tại ĐÚNG siêu thị đó, rồi cộng các siêu thị đang xem. Mã bán ở siêu thị KHÔNG quy hoạch mã đó thì không tính vào cột này |
 | Tỷ trọng DS STQH/ Tổng toàn chuỗi | `Doanh số Siêu thị Quy hoạch ÷ Doanh số All hệ thống × 100` — các siêu thị đang xem chiếm bao nhiêu % doanh số toàn chuỗi của chính các mã quy hoạch đó |
+| Doanh số mã quy hoạch (\<năm\>) | Doanh số thực bán của các mã đang quy hoạch tại đúng siêu thị quy hoạch mã đó. BẰNG "Doanh số Siêu thị Quy hoạch" vì cột kia cũng chỉ tính mã đang quy hoạch; giữ cả 2 cột theo yêu cầu người dùng 22/12/2026. Tên cũ "DS mã quy hoạch" |
 | Mã Core trong QH | Đếm SỐ DÒNG quy hoạch là mã Core (`LaMaCore`; cùng cách đếm "DÒNG" như "Mã quy hoạch", không dedup) |
 | Doanh số mã Core trong QH (\<năm\>) | Giống "Doanh số Siêu thị Quy hoạch" nhưng CHỈ cộng các dòng quy hoạch là mã Core. "Mã Core trong QH" là SỐ MÃ, cột này là SỐ TIỀN của chính các mã đó |
 | % DS Core/DS ngành | `Doanh số mã Core trong QH ÷ Doanh số Siêu thị Quy hoạch × 100` |
@@ -148,11 +149,10 @@ cảnh báo nêu siêu thị nào chưa khai mã nào)
   thiếu nên cột % ở dòng đó thấp hơn thực tế. File Excel/PDF ghi ở tiêu đề có bao nhiêu
   siêu thị chưa khai.
 
-**Vì sao bỏ cột "DS mã quy hoạch"** (bản 14.64, 22/12/2026, theo yêu cầu người dùng): cột này trước
-đây chờ nhập tay `DS2026DuKien`. Đối chiếu file "Mã quy hoạch Mạo Khê" gốc thì "DS 2026 tại ST" là
-doanh số THỰC BÁN, tức đúng bằng "Doanh số Siêu thị Quy hoạch" đang có — trùng nên bỏ. 4 cột còn lại
-(Doanh số mã Core, % DS Core, Số mã tạo 80%, % trên mã quy hoạch) tính từ cùng số thực bán đó, không
-cần nhập gì. Hai điểm KHÁC file gốc: (1) file gốc chia "% DS Core/DS ngành" cho doanh số CẢ ngành hàng
+**Doanh số lấy từ số thực bán, không nhập tay** (bản 14.64, 22/12/2026): các cột "Doanh số mã quy hoạch",
+"Doanh số mã Core trong QH", "% DS Core/DS ngành", "Số mã QH tạo 80% DS", "% trên mã quy hoạch" trước đây
+chờ nhập tay `DS2026DuKien` nên để trống. Đối chiếu file "Mã quy hoạch Mạo Khê" gốc thì "DS 2026 tại ST"
+là doanh số THỰC BÁN, nên nay báo cáo tự tính, không cần nhập gì. Hai điểm KHÁC file gốc: (1) file gốc chia "% DS Core/DS ngành" cho doanh số CẢ ngành hàng
 của siêu thị, gồm mã chưa quy hoạch; báo cáo chia cho doanh số các mã đang quy hoạch (người dùng chốt
 22/12/2026 là chỉ tính mã đang quy hoạch); (2) file gốc đếm "80%" theo từng nhóm hàng nhỏ rồi cộng lại
 (vd ngành 1001 ra 88), báo cáo đếm theo cả ngành hàng (ra 54) nên số nhỏ hơn.
