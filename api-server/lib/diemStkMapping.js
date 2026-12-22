@@ -42,10 +42,11 @@ async function loadDiemStkMapping() {
     // LOẠI TRỪ Kho") — bản rút gọn trước đây (ton-kho/gia-ban) không cần
     // field này vì cả 2 báo cáo đó đọc domain riêng vốn KHÔNG có dữ liệu
     // Kho lẫn vào.
-    const result = await pool.request().query('SELECT MaDiem, MaStkMoi, TenSieuThi, LoaiChuoi FROM etl.DiemStkMapping WHERE IsActive = 1');
+    const result = await pool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi, TenSieuThi, LoaiChuoi FROM etl.DiemStkMapping WHERE IsActive = 1');
     const mapping = new Map();
     for (const r of result.recordset) {
       mapping.set(r.MaDiem, {
+        maStkCu: parseStkList(r.MaStkCu),
         maStkMoi: parseStkList(r.MaStkMoi),
         tenSieuThi: r.TenSieuThi || null,
         loaiChuoi: r.LoaiChuoi || null
@@ -86,4 +87,21 @@ function buildNonKhoStkIdList(diemMapping) {
   return list;
 }
 
-module.exports = { loadDiemStkMapping, buildStkIdLookup, buildNonKhoStkIdList };
+// Map<STK_ID, {maDiem, tenSieuThi, loaiChuoi}> cho dữ liệu THEO NGÀY (bản 14.63): gồm cả mã kho
+// CŨ, để ngày bán trước khi siêu thị đổi mã kho không bị mất. Mã cũ đang là mã hiện tại của điểm
+// khác, hoặc được 2 điểm cùng khai là mã cũ, thì bỏ qua (cùng cách với rp-server/lib/asmRunner.js).
+function buildStkIdLookupWithOld(diemMapping) {
+  const toInfo = (maDiem, info) => ({ maDiem, tenSieuThi: info.tenSieuThi, loaiChuoi: info.loaiChuoi });
+  const lookup = new Map();
+  for (const [maDiem, info] of diemMapping) for (const stk of info.maStkMoi) lookup.set(stk, toInfo(maDiem, info));
+  const old = new Map(); // mã cũ -> điểm khai mã đó, null nếu nhiều điểm cùng khai
+  for (const [maDiem, info] of diemMapping) {
+    for (const stk of new Set(info.maStkCu)) {
+      if (!lookup.has(stk)) old.set(stk, old.has(stk) ? null : toInfo(maDiem, info));
+    }
+  }
+  for (const [stk, info] of old) if (info) lookup.set(stk, info);
+  return lookup;
+}
+
+module.exports = { loadDiemStkMapping, buildStkIdLookup, buildStkIdLookupWithOld, buildNonKhoStkIdList };

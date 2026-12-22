@@ -68,8 +68,11 @@ Người dùng báo (22/12/2026) đối tác gọi API `san-luong-ban-sku` hình
 - Ngày viết sai bị bỏ qua, API quét cả lịch sử. Nay báo lỗi 400 nói rõ; bắt buộc `from`, tối đa 31 ngày/lần.
 - Lệnh `curl` mẫu trong tài liệu gửi đối tác chạy là lỗi (dấu ngoặc vuông). Thêm tham số `from`/`to`.
 - `ngay` trả kèm giờ, khác tài liệu. Nay đúng `YYYY-MM-DD`. Thêm `totalRows`.
+- Dùng `fields` mà không xin `maKho` thì `maDiem` luôn ra null (đúng ví dụ thứ hai trong tài liệu). Sửa
+  cho cả API `ton-kho` vì cùng lỗi, cùng đoạn code.
+- Siêu thị đã đổi mã kho: ngày bán dưới mã kho cũ trước đây không trả ra, nay có.
 
-Chỉ đổi API này, `ton-kho`/`gia-ban` giữ nguyên. File: `api-server/lib/dailyStoreReport.js` (mới),
+Ngoài lỗi `maDiem` ở trên, `ton-kho`/`gia-ban` không đổi. File: `api-server/lib/dailyStoreReport.js` (mới),
 `api-server/routes/v1/reports.js`, `api-server/scripts/seedSanLuongBanReport.js`. Tài liệu đối tác:
 `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md` (bản 1.1).
 

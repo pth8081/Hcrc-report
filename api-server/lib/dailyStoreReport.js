@@ -12,12 +12,16 @@
 //      rp-server/lib/reportEngine.js (dedupeOverlapSync).
 // Mã kho lấy từ đầu EntityCode ("<STK_ID>_<SKU_ID>", xem VIEW V_HCRC_DOANHTHU_SKU_NGANHHANG).
 //
-// Thứ tự: ngày cũ trước, hôm nay ở cuối — dữ liệu hôm nay tăng thêm lúc đối tác đang lấy
-// nhiều trang thì không làm xê dịch các trang đã lấy.
+// Thứ tự: ngày cũ trước, hôm nay ở cuối; trong 1 ngày xếp theo Id nhỏ nhất của mã (dòng đồng bộ
+// trước đứng trước). Job đồng bộ chạy giữa lúc đối tác đang lấy nhiều trang thì mã mới vào CUỐI
+// ngày, không làm xê dịch các trang đã lấy. Ngày cuối của khoảng không bị chặn bởi số đếm đã nhớ
+// nên mã mới thêm vẫn lấy được. Còn 1 trường hợp có thể lệch: ngày KHÔNG phải ngày cuối có thêm mã
+// giữa chừng — vì vậy tài liệu đối tác khuyên lấy từng ngày một (from = to).
 const { sql } = require('../db');
 const { parseRow } = require('./reportEngine');
 
 const MAX_DAYS = 31;
+const COUNT_CHUNK_DAYS = 7;
 const COUNT_TTL_MS = 5 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const countCache = new Map(); // khoá -> { expiresAt, days: Promise<[{ date, count }]> }
@@ -27,7 +31,7 @@ const HOW_TO = 'Ví dụ đúng: ?from=2026-12-01&to=2026-12-18 (định dạng 
 function isValidDate(s) {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
-  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  return s >= '2000-01-01' && !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
 const todayVn = () => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -62,16 +66,23 @@ const joinStores = (stkIds) => `
   JOIN (VALUES ${stkIds.map((_, i) => `(@stk${i})`).join(', ')}) s(Stk)
     ON s.Stk = CAST(RTRIM(LEFT(f.EntityCode, CHARINDEX('_', f.EntityCode + '_') - 1)) AS NVARCHAR(50))`;
 
+// Đếm từng đoạn 7 ngày: khoảng 31 ngày mà đếm 1 câu thì có thể chạm giới hạn 15 giây của 1 câu SQL.
 async function queryDayCounts(pool, domain, { from, to }, stkIds) {
-  const result = await newRequest(pool, domain, stkIds)
-    .input('from', sql.Date, from).input('to', sql.Date, to)
-    .query(`
-      SELECT f.EventDate, COUNT(DISTINCT f.EntityCode) AS SoDong
-      FROM dwh.ReportFacts f ${joinStores(stkIds)}
-      WHERE f.Domain = @domain AND f.EventDate BETWEEN @from AND @to
-      GROUP BY f.EventDate ORDER BY f.EventDate
-    `);
-  return result.recordset.map(r => ({ date: r.EventDate.toISOString().slice(0, 10), count: r.SoDong }));
+  const days = [];
+  for (let start = Date.parse(from); start <= Date.parse(to); start += COUNT_CHUNK_DAYS * DAY_MS) {
+    const end = Math.min(start + (COUNT_CHUNK_DAYS - 1) * DAY_MS, Date.parse(to));
+    const result = await newRequest(pool, domain, stkIds)
+      .input('from', sql.Date, new Date(start).toISOString().slice(0, 10))
+      .input('to', sql.Date, new Date(end).toISOString().slice(0, 10))
+      .query(`
+        SELECT f.EventDate, COUNT(DISTINCT f.EntityCode) AS SoDong
+        FROM dwh.ReportFacts f ${joinStores(stkIds)}
+        WHERE f.Domain = @domain AND f.EventDate BETWEEN @from AND @to
+        GROUP BY f.EventDate ORDER BY f.EventDate
+      `);
+    for (const r of result.recordset) days.push({ date: r.EventDate.toISOString().slice(0, 10), count: r.SoDong });
+  }
+  return days;
 }
 
 // Nhớ cả lượt đang chạy (promise): đối tác gọi nhiều trang cùng lúc thì chỉ đếm 1 lần.
@@ -98,17 +109,19 @@ async function runDailyStoreReport(pool, definition, range, { page, pageSize }, 
   let skip = (page - 1) * pageSize;
   for (const day of days) {
     if (rows.length >= pageSize) break;
-    if (skip >= day.count) { skip -= day.count; continue; }
-    const take = Math.min(pageSize - rows.length, day.count - skip);
+    const isLastDay = day === days[days.length - 1];
+    if (skip >= day.count && !isLastDay) { skip -= day.count; continue; }
+    const need = pageSize - rows.length;
+    const take = isLastDay ? need : Math.min(need, day.count - skip);
     const result = await newRequest(pool, definition.domain, stores)
       .input('day', sql.Date, day.date).input('skip', sql.Int, skip).input('take', sql.Int, take)
       .query(`
         SELECT r.*
         FROM (
-          SELECT f.EntityCode
+          SELECT f.EntityCode, MIN(f.Id) AS FirstId
           FROM dwh.ReportFacts f ${joinStores(stores)}
           WHERE f.Domain = @domain AND f.EventDate = @day
-          GROUP BY f.EntityCode ORDER BY f.EntityCode
+          GROUP BY f.EntityCode ORDER BY MIN(f.Id)
           OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY
         ) k
         CROSS APPLY (
@@ -117,7 +130,7 @@ async function runDailyStoreReport(pool, definition, range, { page, pageSize }, 
           WHERE x.Domain = @domain AND x.EntityCode = k.EntityCode AND x.EventDate = @day
           ORDER BY x.SyncedAt DESC, x.Id DESC
         ) r
-        ORDER BY r.EntityCode
+        ORDER BY k.FirstId
       `);
     for (const r of result.recordset) rows.push({ ...parseRow(r), eventDate: day.date });
     skip = 0;

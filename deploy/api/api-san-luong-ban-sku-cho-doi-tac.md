@@ -9,6 +9,8 @@ Liên hệ kỹ thuật: đội IT BRGMART
 > - Có thêm `totalRows` để biết tổng số dòng cần lấy.
 > - `ngay` trả đúng dạng `YYYY-MM-DD` (bản 1.0 trả `2026-12-17T00:00:00.000Z`).
 > - Thứ tự: ngày cũ trước, ngày mới sau (bản 1.0 ngược lại).
+> - Sửa lỗi `maDiem` trả `null` khi dùng `fields` mà không xin kèm `maKho`.
+> - Ngày bán trước khi siêu thị đổi mã kho nay cũng được trả về (đúng `maDiem` hiện tại).
 > - Sửa lỗi gọi nhiều ngày bị `500` do quá thời gian, và lỗi trả 2 dòng cho cùng mã hàng, siêu thị, ngày ở
 >   các tháng đã qua. **Nếu đã lưu số liệu các tháng trước từ bản 1.0, nên lấy lại.**
 
@@ -52,14 +54,16 @@ GET /api/v1/reports/san-luong-ban-sku/run
 | `pageSize` | Không | Số dòng/trang, mặc định `200`, **tối đa `1000`** |
 | `fields` | Không | Chỉ lấy đúng các cột cần (phân cách bởi dấu phẩy, vd `fields=maHang,ngay,soLuongBan`) — không truyền thì nhận đủ mọi cột |
 
-- Lấy **1 ngày**: truyền `from` và `to` cùng một ngày.
+- **Khuyến nghị lấy từng ngày một** (`from` và `to` cùng ngày), hết các trang của ngày này rồi mới sang
+  ngày khác. Như vậy số liệu không bị sót khi hệ thống đồng bộ thêm dữ liệu đúng lúc đang lấy.
 - Mỗi lần gọi tối đa **31 ngày**. Cần dài hơn thì chia thành nhiều lần gọi.
 - Cách viết cũ `eventDate[from]`/`eventDate[to]` vẫn dùng được. Khi gọi bằng `curl` phải thêm `-g`,
   nếu không `curl` báo lỗi "bad range in URL" và không gửi yêu cầu.
 
 ⚠️ **BẮT BUỘC đọc kỹ — có phân trang**: mỗi dòng = 1 mã hàng tại 1 siêu thị trong 1 ngày, nên 1 ngày
 có thể tới **hàng chục nghìn dòng**. 1 lần gọi KHÔNG trả hết. Hệ thống gọi API cần **gọi lặp lại, tăng
-dần `page`**, cho tới khi lấy đủ `totalRows` dòng (hoặc tới khi số dòng trả về ít hơn `pageSize`).
+dần `page`**, cho tới khi số dòng trả về **ít hơn `pageSize`**. `totalRows` chỉ để ước lượng, không dùng làm
+điều kiện dừng vì số dòng hôm nay còn tăng.
 
 Dữ liệu sắp xếp từ ngày cũ tới ngày mới, nên hôm nay luôn ở các trang cuối.
 
@@ -189,7 +193,7 @@ thực hơn trong ngày, khuyến nghị **không gọi dồn dập hơn mỗi 3
 - Đếm số dòng từng ngày (nhớ 5 phút), rồi mỗi trang chỉ đọc đúng ngày chứa trang đó.
 - Domain có 2 job cùng ghi (Live và Lịch sử). Cùng mã hàng + siêu thị + ngày mà có 2 dòng thì lấy dòng
   đồng bộ mới nhất (`SyncedAt`), giống báo cáo nội bộ "theo mã hàng".
-- Mã kho được phép = mã kho của siêu thị không phải Kho, giao với "Siêu thị được xem" của đối tác
+- Mã kho được phép = mã kho (hiện tại và cũ) của siêu thị không phải Kho, giao với "Siêu thị được lấy" của đối tác
   (`api.ConsumerStoreAccess`). Đối tác dùng chung API key với "ton-kho" thì giới hạn siêu thị đang đặt
   cho "ton-kho" cũng áp dụng ở đây.
 - Đối tác báo không có số: xem mã trả về ở api-admin → "Lịch sử" trước (`200`, `400`, `403`, `500`, `503`).

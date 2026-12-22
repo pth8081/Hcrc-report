@@ -158,8 +158,9 @@ async function assertConsumerCanAccessReport(consumerId, reportId) {
 // Rút gọn definition.columns theo ?fields= — validate TRƯỚC khi chạy query,
 // để 1 field sai tên báo lỗi rõ ràng thay vì âm thầm trả thiếu cột.
 function filterColumnsByFields(columns, fieldsParam) {
-  if (!fieldsParam) return { columns, error: null };
-  const requested = fieldsParam.split(',').map(f => f.trim()).filter(Boolean);
+  // String(): ?fields=a&fields=b ra mảng, gộp lại thành "a,b".
+  const requested = String(fieldsParam || '').split(',').map(f => f.trim()).filter(Boolean);
+  if (!requested.length) return { columns, error: null };
   const byKey = new Map(columns.map(col => [col && typeof col === 'object' ? col.key : col, col]));
   const missing = requested.filter(f => !byKey.has(f));
   if (missing.length) {
@@ -287,10 +288,15 @@ router.get('/:reportId/run', async (req, res, next) => {
     // ngoài phạm vi được cấp) — cache này vốn dùng CHUNG cho mọi đối tác
     // (xem lib/reportResultCache.js), chỉ an toàn khi kết quả KHÔNG phụ
     // thuộc danh tính đối tác, điều đó KHÔNG còn đúng với báo cáo loại này.
-    // dailyByStore: giao mọi điều kiện siêu thị ở trên thành 1 danh sách mã kho được phép.
+    // dailyByStore: mã kho được phép = không phải Kho, và thuộc siêu thị đối tác được lấy (nếu có giới hạn).
     let stkIds = null;
+    let dailyStkLookup = null;
     if (definition.dailyByStore) {
-      stkIds = forcedConditions.map(fc => fc.values).reduce((a, b) => a.filter(v => b.includes(v)));
+      dailyStkLookup = require('../../lib/diemStkMapping').buildStkIdLookupWithOld(diemMapping);
+      stkIds = [...dailyStkLookup]
+        .filter(([, info]) => (info.loaiChuoi || '').toUpperCase() !== 'KHO'
+          && (!storeScopeCacheKeyPart || storeScopeCacheKeyPart.includes(info.maDiem)))
+        .map(([stk]) => stk);
       if (!stkIds.length) {
         return res.status(403).json({ error: 'Đối tác đang bị giới hạn ở siêu thị không có trong báo cáo này — liên hệ IT BRGMART kiểm tra phạm vi siêu thị' });
       }
@@ -319,8 +325,8 @@ router.get('/:reportId/run', async (req, res, next) => {
         if (requestedKeys.has(t.maDiemField) || requestedKeys.has(t.tenField)) {
           const { loadDiemStkMapping, buildStkIdLookup } = require('../../lib/diemStkMapping');
           if (!diemMapping) diemMapping = await loadDiemStkMapping(); // có thể đã đọc sẵn ở nhánh forcedConditions phía trên, không đọc lại
-          const stkLookup = buildStkIdLookup(diemMapping);
-          projected = projected.map((row) => {
+          const stkLookup = dailyStkLookup || buildStkIdLookup(diemMapping);
+          projected = projected.map((row, i) => {
             // .trim() (bản 10.67, SỬA LỖI THẬT — xem chú thích đầy đủ ở
             // lib/reportEngine.js:resolveColumn()) — `row[t.stkField]`
             // (maKho) đọc THẲNG từ Dimensions JSON, có thể mang dấu cách
@@ -332,9 +338,14 @@ router.get('/:reportId/run', async (req, res, next) => {
             // khớp). Gán lại vào `out[t.stkField]` LUÔN (không chỉ dùng để
             // tra) để chính cột "maKho" trả về cho đối tác cũng sạch dấu
             // cách thừa.
-            const stkRaw = typeof row[t.stkField] === 'string' ? row[t.stkField].trim() : row[t.stkField];
+            //
+            // Lấy từ dòng GỐC (bản 14.63): `row` đã bị cắt theo ?fields=, đối tác không
+            // xin `maKho` thì trước đây `maDiem` luôn ra null.
+            const stkValue = (t.rawStkField && rows[i].dimensions[t.rawStkField]) ?? row[t.stkField];
+            const stkRaw = typeof stkValue === 'string' ? stkValue.trim() : stkValue;
             const info = stkLookup.get(stkRaw);
-            const out = { ...row, [t.stkField]: stkRaw };
+            const out = { ...row };
+            if (requestedKeys.has(t.stkField)) out[t.stkField] = stkRaw;
             if (requestedKeys.has(t.maDiemField)) out[t.maDiemField] = info ? info.maDiem : null;
             if (requestedKeys.has(t.tenField)) out[t.tenField] = (info && info.tenSieuThi) || `${stkRaw} (chưa khai tên)`;
             return out;

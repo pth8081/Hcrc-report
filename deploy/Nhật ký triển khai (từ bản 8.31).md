@@ -21,8 +21,8 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 Các bước triển khai (đúng thứ tự):
 1. `git pull`.
 2. `pm2 restart hcrc-api-server`.
-3. `cd api-server && node scripts/seedSanLuongBanReport.js` (BẮT BUỘC, cập nhật định nghĩa báo cáo;
-   thiếu bước này API vẫn chạy theo cách cũ).
+3. Chạy NGAY sau bước 2: `cd api-server && node scripts/seedSanLuongBanReport.js`. Thiếu bước này API
+   vẫn chạy cách cũ và BỎ QUA `from`/`to` (trả số của ngày khác mà không báo lỗi).
 4. Gửi lại đối tác tài liệu `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md` bản 1.1 (BỎ mục 9).
 
 **Cách kiểm tra**: gọi bằng API key của đối tác, từ IP đã đăng ký:
