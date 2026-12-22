@@ -65,7 +65,8 @@ Nguyên nhân: file "Tồn min ASM" đã nhập không có giá trị ở 2 cộ
 - Siêu thị không đánh dấu `LaMaCore` trong file thì mã Core tự lấy từ "Danh sách hàng
   Core" (etl-admin), theo đúng Mã kho của siêu thị. Có đánh dấu thì vẫn theo file.
 - Chưa có dữ liệu khai thì các cột liên quan để trống và báo cáo hiện cảnh báo nêu rõ
-  siêu thị nào thiếu, không còn hiện 0.
+  siêu thị nào thiếu, không còn hiện 0. Tiêu đề file xuất ghi có bao nhiêu siêu thị
+  chưa khai.
 
 ## 14.60 — Trang "Bảo trì DWH" trên etl-admin
 

@@ -76,6 +76,8 @@ async function loadCoreItemList() {
     lastLoadError = null;
     return byLoaiDiem;
   } catch (err) {
+    // 2 lượt đọc chồng nhau: lượt kia đã đọc được thì dùng luôn, không coi là lỗi.
+    if (cache && cache.expiresAt > Date.now()) return cache.byLoaiDiem;
     lastLoadError = err;
     logWarn(`⚠️ [coreItemList] Không đọc được etl.CoreItemList (kiểm tra ETL_DIEM_STK_* trong .env) — báo cáo Core stock=0 sẽ tạm trả về RỖNG cho tới khi kết nối lại được: ${err.message}`);
     return new Map();

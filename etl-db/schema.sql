@@ -1399,10 +1399,9 @@ GO
 --     theo thời điểm làm tính năng) cho ĐÚNG mã này tại ĐÚNG siêu thị này
 --     — dùng tính "DS mã quy hoạch"/Pareto 80% ở Recap 2. NULL = mã đó
 --     KHÔNG tính vào các cột doanh số/Pareto của Recap 2 (không báo lỗi).
---   - LaMaCore — cờ đánh dấu mã Core (nhập tay, ĐỘC LẬP với
---     etl.CoreItemList dùng cho báo cáo "Phủ hàng Core" — 2 khái niệm
---     Core KHÁC NHAU, xác nhận rõ với người dùng, không gộp) — dùng tính
---     "Mã Core trong QH"/"DS mã Core trong QH" ở Recap 2.
+--   - LaMaCore — cờ đánh dấu mã Core (nhập tay) — dùng tính "Mã Core trong
+--     QH"/"DS mã Core trong QH" ở Recap 2. Siêu thị không đánh dấu mã nào
+--     thì Recap 2 lấy từ etl.CoreItemList (bản 14.61).
 IF COL_LENGTH('etl.AsmTonMinTargets', 'DS2026DuKien') IS NULL
 BEGIN
     ALTER TABLE etl.AsmTonMinTargets ADD

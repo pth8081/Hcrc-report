@@ -143,8 +143,10 @@ cảnh báo nêu rõ siêu thị nào thiếu)
   "Tồn min ASM".
 - "Mã Core trong QH", "DS mã Core trong QH", "% DS Core/DS ngành": file không đánh dấu
   `LaMaCore` và siêu thị cũng chưa có mã nào ở etl-admin → "Danh sách hàng Core".
-- Xem nhiều siêu thị mà chỉ 1 vài siêu thị thiếu: cột vẫn có số, nhưng chưa tính siêu
-  thị thiếu.
+- Xem nhiều siêu thị mà chỉ 1 vài siêu thị thiếu: ngành hàng (hoặc dòng tổng) nào không
+  siêu thị nào có dữ liệu thì để trống; dòng còn lại vẫn có số nhưng chưa tính siêu thị
+  thiếu, nên 2 cột % ở dòng đó thấp hơn thực tế. File Excel/PDF ghi ở tiêu đề có bao nhiêu
+  siêu thị chưa khai.
 
 **Nhóm "Cộng \<Nhóm lớn\>"/"TỔNG CỘNG"**: CỘNG DỒN đúng các cột SỐ ở trên
 của mọi Ngành hàng trong nhóm (kể cả "Mã hiện có" từng cột siêu thị);
