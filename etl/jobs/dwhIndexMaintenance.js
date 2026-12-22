@@ -189,17 +189,13 @@ async function runOnce(recorder, onStarted) {
     await recorder.start();
     onStarted();
 
-    // CÙNG 1 connection với request chạy script chính bên dưới (pool
-    // max=1) — đặt cờ TRƯỚC để script đọc được qua SESSION_CONTEXT().
-    // Kiểm tra lại khoá: kết nối rớt trong lúc ghi lịch sử thì pool tự mở kết nối MỚI,
-    // không còn giữ khoá.
-    await pool.request()
-      .input('resource', sql.NVarChar(255), LOCK_RESOURCE)
-      .input('key', sql.NVarChar(128), SESSION_CONTEXT_KEY)
-      .input('value', sql.Bit, 1)
-      .query(`IF APPLOCK_MODE('public', @resource, 'Session') <> 'Exclusive'
-                THROW 50000, N'Mất kết nối tới HCRC_DWH ngay khi bắt đầu, chưa xử lý gì.', 1;
-              EXEC sp_set_session_context @key = @key, @value = @value, @read_only = 1;`);
+    // Kiểm tra khoá + đặt cờ cấm REBUILD trong CÙNG 1 lượt gửi với script: nếu kết nối rớt
+    // rồi pool tự mở kết nối mới (không khoá, không cờ) thì dừng ngay, không chạy tiếp.
+    const guardSql = `
+      IF APPLOCK_MODE('public', N'${LOCK_RESOURCE}', 'Session') <> 'Exclusive'
+        THROW 50000, N'Mất kết nối tới HCRC_DWH ngay khi bắt đầu, chưa xử lý gì.', 1;
+      EXEC sp_set_session_context @key = N'${SESSION_CONTEXT_KEY}', @value = 1, @read_only = 1;
+    `;
 
     const request = pool.request();
     let hadErrors = false;
@@ -222,7 +218,7 @@ async function runOnce(recorder, onStarted) {
       recorder.onMessage(info.message);
       if (info.message.includes(ERROR_LINE_MARKER)) hadErrors = true;
     });
-    await request.query(sqlText);
+    await request.query(guardSql + sqlText);
     const durationSec = Math.round((Date.now() - startedAt) / 1000);
     // TRƯỚC khi đóng kết nối (nhả khoá) ở finally: trang "Bảo trì DWH" coi lượt RUNNING
     // mà khoá đã nhả là bị ngắt giữa chừng.
