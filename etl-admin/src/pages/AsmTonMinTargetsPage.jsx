@@ -168,7 +168,8 @@ export default function AsmTonMinTargetsPage() {
         <code>DS2026DuKien</code> (số — doanh số DỰ KIẾN của đúng mã này tại đúng siêu thị này, dùng
         cho sheet "Recap 2" của báo cáo ASM — để trống = mã đó không tính vào các cột doanh số/
         Pareto 80% của Recap 2), <code>LaMaCore</code> (1/Có/X = mã Core, để trống/0 = không — cũng
-        chỉ dùng cho Recap 2, KHÁC "Danh sách hàng Core" của báo cáo "Phủ hàng Core").
+        chỉ dùng cho Recap 2). Siêu thị không đánh dấu mã Core nào trong file thì Recap 2 tự lấy từ
+        "Danh sách hàng Core".
       </p>
       <p>
         <strong>Sheet MỚI</strong> <code>Nhom nganh hang</code> (tuỳ chọn, có thể để trống nếu chưa

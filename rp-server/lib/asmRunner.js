@@ -43,6 +43,7 @@ const { formatDateVN, nowLabelVN } = require('./reportTitleDate');
 const { loadSkuStatusDelta } = require('./skuStatusHistory');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { loadAsmTonMinTargets, loadAsmNganhHangNhom } = require('./asmTonMinTargets');
+const { loadCoreItemList, getLastLoadError: getCoreLoadError } = require('./coreItemList');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 const KHO_SU_DUNG_RANG_BUOC_NGAY = 35; // domain tonkho_chitiet_sku — xem daysAgoUTC()
@@ -246,7 +247,7 @@ async function buildDetailRows(definition, filterValues = {}) {
       // describeDetailColumns()/describeRecapColumns() nên ExcelJS/web tự
       // bỏ qua).
       __loaiCanhBao: duoiMin && khacHoatDong ? 'DO' : duoiMin ? 'CAM' : khacHoatDong ? 'XANH' : 'OK',
-      // ds2026DuKien/laMaCore (bản mới, 19/12/2026, sheet "Recap 2") — xem
+      // ds2026DuKien/laMaCore (sheet "Recap 2") — xem
       // etl.AsmTonMinTargets.DS2026DuKien/LaMaCore.
       ds2026DuKien: t.ds2026DuKien,
       laMaCore: t.laMaCore,
@@ -652,6 +653,39 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   }
   const { byStore: maHienCoByStore, unmappedStores } = maHienCoResult;
 
+  // Mã Core (bản 14.61, yêu cầu người dùng): siêu thị có đánh dấu LaMaCore trong file
+  // Tồn min ASM thì theo file; siêu thị không đánh dấu mã nào thì lấy từ "Danh sách hàng
+  // Core" (etl.CoreItemList), khai theo Mã kho nên tra qua các mã STK của siêu thị.
+  const coreByLoaiDiem = await loadCoreItemList();
+  const coreMaHangByStore = new Map(storesForColumns.map(s => {
+    const maHangs = new Set(detailRows.filter(r => r.maDiem === s.maDiem && r.laMaCore).map(r => String(r.maHang).trim()));
+    if (maHangs.size) return [s.maDiem, maHangs];
+    for (const byKho of coreByLoaiDiem.values()) {
+      for (const stk of stkIdsByStore.get(s.maDiem)) {
+        for (const maHang of (byKho.get(stk) || new Map()).keys()) maHangs.add(maHang);
+      }
+    }
+    return [s.maDiem, maHangs];
+  }));
+  const isCore = r => coreMaHangByStore.get(r.maDiem).has(String(r.maHang).trim());
+  const hasDsDuKien = r => r.ds2026DuKien !== null && r.ds2026DuKien !== undefined;
+  // Thiếu dữ liệu khai thì để TRỐNG + cảnh báo, không hiện 0 (0 dễ hiểu nhầm là số thật).
+  const storesWithDs = new Set(detailRows.filter(hasDsDuKien).map(r => r.maDiem));
+  const showCore = [...coreMaHangByStore.values()].some(set => set.size);
+  const showDs = storesWithDs.size > 0;
+  const missingNames = isMissing => storesForColumns.filter(isMissing).map(s => s.tenSieuThi || s.maDiem).join(', ');
+  const warnings = [];
+  const missingCore = missingNames(s => !coreMaHangByStore.get(s.maDiem).size);
+  if (missingCore) {
+    const reason = getCoreLoadError() ? `không đọc được "Danh sách hàng Core" (${getCoreLoadError().message})`
+      : 'file "Tồn min ASM" không đánh dấu LaMaCore và "Danh sách hàng Core" không có mã nào';
+    warnings.push(`Chưa có mã Core cho: ${missingCore} — ${reason}. Các cột Mã Core chưa tính siêu thị này.`);
+  }
+  const missingDs = missingNames(s => !storesWithDs.has(s.maDiem));
+  if (missingDs) {
+    warnings.push(`File "Tồn min ASM" chưa điền cột DS2026DuKien cho: ${missingDs} — "DS mã quy hoạch", "DS mã Core trong QH", "Số mã QH tạo 80% DS" chưa tính siêu thị này.`);
+  }
+
   // Nhóm detailRows theo maNganhHang (rỗng = "(Chưa có dữ liệu ngành
   // hàng)") rồi gán Nhóm lớn (lấy NHÓM LỚN đầu tiên tìm được trong CÁC
   // siêu thị đang xem có khai ánh xạ cho đúng ngành hàng đó — admin xác
@@ -678,12 +712,10 @@ async function buildRecap2Rows(definition, filterValues = {}) {
 
   function buildNganhRow(maNganhHang, info) {
     const groupRows = info.rows;
-    const dsRows = groupRows.filter(r => r.ds2026DuKien !== null && r.ds2026DuKien !== undefined);
-    const dsValues = dsRows.map(r => r.ds2026DuKien);
+    const dsValues = groupRows.filter(hasDsDuKien).map(r => r.ds2026DuKien);
     const dsMaQuyHoach = dsValues.reduce((s, v) => s + v, 0);
-    const coreRows = groupRows.filter(r => r.laMaCore);
-    const dsCoreValues = coreRows.filter(r => r.ds2026DuKien !== null && r.ds2026DuKien !== undefined).map(r => r.ds2026DuKien);
-    const dsCoreTrongQH = dsCoreValues.reduce((s, v) => s + v, 0);
+    const coreRows = groupRows.filter(isCore);
+    const dsCoreTrongQH = coreRows.filter(hasDsDuKien).reduce((s, r) => s + r.ds2026DuKien, 0);
     const doanhSo = computeDoanhSo(groupRows);
     const pareto80Count = computePareto80(dsValues);
     // Cần mở lại trạng thái/Cần khai mã mới — ĐẾM MÃ HÀNG PHÂN BIỆT (dedup
@@ -726,6 +758,13 @@ async function buildRecap2Rows(definition, filterValues = {}) {
         ? '(chưa khai STK)'
         : sumMap(maHienCoByStore.get(s.maDiem), maNganhHang);
     }
+    return blankMissing(row);
+  }
+
+  function blankMissing(row) {
+    if (!showDs) Object.assign(row, { dsMaQuyHoach: null, pareto80Count: null, pctTrenMaQuyHoach: null });
+    if (!showCore) row.maCoreTrongQH = null;
+    if (!showDs || !showCore) Object.assign(row, { dsCoreTrongQH: null, pctCoreDsNganh: null });
     return row;
   }
 
@@ -774,7 +813,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
     for (const s of storesForColumns) {
       if (unmappedStores.has(s.maDiem)) row[`maHienCo_${s.maDiem}`] = '(chưa khai STK)';
     }
-    return row;
+    return blankMissing(row);
   }
 
   // Nhóm theo Nhóm lớn (sắp xếp alphabet, ổn định) -> Ngành hàng (sắp theo
@@ -800,7 +839,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   rows.push(buildGroupSubtotal('TỔNG CỘNG', allNganhRows, detailRows));
 
   const finalColumns = describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuThiQuyHoach);
-  return { columns: finalColumns, rows, skuHistoryStartedOn: skuStatus.startedOn, ...buildRecap2HeaderColors(finalColumns) };
+  return { columns: finalColumns, rows, warnings, skuHistoryStartedOn: skuStatus.startedOn, ...buildRecap2HeaderColors(finalColumns) };
 }
 
 async function runAsmRecap2Sheet(definition, filterValues = {}) {

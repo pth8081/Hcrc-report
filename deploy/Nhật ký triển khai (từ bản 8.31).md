@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.61 — ASM Recap 2: mã Core tự lấy từ "Danh sách hàng Core"
+
+KHÔNG đổi schema. Các bước:
+1. `git pull`.
+2. Build lại `etl-admin`: `cd etl-admin && npm run build`.
+3. `pm2 restart hcrc-etl hcrc-rp-server`.
+4. etl-admin → "Tồn min ASM" → nhập file có điền cột `DS2026DuKien` (nhập file thay
+   toàn bộ danh sách của siêu thị có trong file).
+
+**Cách kiểm tra**: báo cáo ASM → sheet "Recap 2" → cột "Mã Core trong QH" có số; "DS mã
+quy hoạch" có số sau khi làm bước 4.
+
+---
+
 ## 14.60 — Trang "Bảo trì DWH" trên etl-admin
 
 **CÓ đổi schema** — thêm bảng `etl.DwhMaintenanceRuns`, `etl.DwhMaintenanceSteps`.
