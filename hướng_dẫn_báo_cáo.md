@@ -1506,6 +1506,8 @@ Domain đang có dữ liệu, không cần cấp riêng.
 - **Kết quả tối đa 5000 dòng** sau khi gộp nhóm — nếu bị cắt (`truncated`),
   trang tự báo, thu hẹp bộ lọc/khoảng ngày để xem đầy đủ (thường do chọn
   nhầm 1 trường gần như duy nhất mỗi dòng làm số nhóm quá lớn).
+- **Không tính Kho** (bản 14.67; áp dụng cả cho "Hỏi đáp AI"): dữ liệu có mã kho thuộc Điểm có Loại chuỗi = `KHO` bị
+  loại. Riêng dữ liệu đặt hàng, nhập hàng, PMH và doanh thu tổng hợp vẫn gồm Kho.
 - **Chỉ đọc 1 Domain tại 1 thời điểm** — ghép NHIỀU Domain (vd doanh thu +
   chỉ tiêu, so cùng kỳ năm trước) vẫn cần admin tạo báo cáo `composite`
   sẵn (mục 1) — bản đầu của "Báo cáo tự do" không hỗ trợ ghép nguồn.
@@ -1790,7 +1792,9 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
    nhập gì, cho tới khi sửa xong. Cùng mã ở siêu thị khác nhau thì giá khác nhau vẫn nhập bình thường. So "Giá bán"
    và "Giá KM" (Weekly Post: "Giá bán lẻ", "Giá khuyến mại MART", "Giá khuyến mại Mini"); ô để trống không tính là 1
    giá. Hai dòng khai khác cách vẫn bị so nếu có chung siêu thị (dòng `All` và dòng `004`). Forecast Post so cả với
-   dòng đang lưu mà file không thay. Code: `etl/lib/priceConflict.js`.
+   dòng đang lưu mà file không thay. Riêng 2 dòng mà hệ thống chỉ lưu được 1 (Forecast Post: cùng hệt phạm vi; Weekly
+   Post: cùng "Áp dụng", hoặc 1 dòng là `All`, hoặc file không có cột "Áp dụng") thì khác **bất kỳ cột nào**, kể cả 1 ô
+   trống 1 ô có số, cũng không nhập gì. Chỉ giống hệt 100% mới bỏ bớt 1 dòng. Code: `etl/lib/priceConflict.js`.
 
 | Trang | Dòng trùng khi giống nhau (cột khoá) | "Thay toàn bộ" chỉ thay |
 |---|---|---|
@@ -1812,7 +1816,7 @@ Trường hợp riêng:
 - **Forecast Post**: các cột phạm vi là khoá nên bắt buộc có. Mã hàng đổi phạm vi thì thành dòng mới, dòng
   phạm vi cũ vẫn còn và được báo lại sau khi nhập.
 - **B2B trong lẻ**: 1 mã hàng có nhiều dòng thì gộp siêu thị của các dòng (bản 14.67; trước đây chỉ giữ dòng cuối).
-  Khác "Giá trị điều kiện" thì báo lỗi, không nhập gì.
+  Khác "Giá trị điều kiện", hoặc danh sách siêu thị gộp lại dài quá 500 ký tự, thì báo lỗi, không nhập gì.
 - **Tồn min ASM**: mã chưa nhập `LaMaCore` thì hỏi có điền theo "Danh sách hàng Core" không (xem
   `bc-asm.md`). `TonMin` chỉ bắt buộc với mã mới.
 

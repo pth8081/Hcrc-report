@@ -1,5 +1,8 @@
 // lib/priceConflict.js — Cùng mã hàng, cùng 1 siêu thị mà khai 2 giá khác nhau thì báo lỗi, không nhập cả file
 // (quy tắc C4, người dùng chốt 22/12/2026). Cùng mã ở siêu thị khác nhau thì giá khác nhau là hợp lệ.
+//  - Dòng khác phạm vi nhưng có chung siêu thị, CSDL lưu được cả 2: chỉ chặn khi khác giá (findPriceConflicts).
+//  - Dòng cùng phạm vi, CSDL chỉ lưu được 1: chặn khi khác bất kỳ cột nào, nếu không sẽ mất dòng sau
+//    (describeRowDifferences).
 const { sameValue } = require('./importPlan');
 
 // Giá đúng như sẽ ghi vào CSDL: số gõ dạng chữ thành số, trống hoặc không phải số thành null.
@@ -14,6 +17,18 @@ function priceDifferences(rowA, rowB, labels) {
 }
 
 const money = (v) => v.toLocaleString('vi-VN');
+
+// 2 dòng cùng mã, cùng siêu thị chỉ được bỏ 1 dòng khi giống hệt 100%. Trả câu nêu các cột khác nhau (ô trống cũng
+// là khác), hoặc '' nếu giống hệt. labels: { tên trường: tên cột }.
+const cellText = (v) => {
+  if (v === null || v === undefined || String(v).trim() === '') return 'trống';
+  return toPrice(v) !== null ? money(toPrice(v)) : `"${String(v).trim()}"`;
+};
+function describeRowDifferences(rowA, rowB, labels) {
+  const same = (a, b) => (toPrice(a) !== null && toPrice(b) !== null ? sameValue(toPrice(a), toPrice(b)) : cellText(a) === cellText(b));
+  return Object.entries(labels).filter(([f]) => !same(rowA[f], rowB[f]))
+    .map(([f, label]) => `${label}: ${cellText(rowA[f])} và ${cellText(rowB[f])}`).join('; ');
+}
 const describeDifferences = (diffs) => diffs.map(d => `${d.label} ${money(d.a)} và ${money(d.b)}`).join('; ');
 
 /**
@@ -57,9 +72,9 @@ function priceConflictResponse(conflicts, rowErrors = []) {
   if (!conflicts.length) return null;
   const more = conflicts.length > MAX_LISTED ? [`... và ${conflicts.length - MAX_LISTED} trường hợp nữa`] : [];
   return {
-    error: `Chưa nhập gì: có ${conflicts.length} trường hợp cùng mã hàng, cùng siêu thị mà 2 giá khác nhau. Mỗi mã ở 1 siêu thị chỉ được 1 giá, sửa các dòng dưới đây rồi nhập lại.`,
+    error: `Chưa nhập gì: có ${conflicts.length} trường hợp cùng mã hàng, cùng siêu thị mà 2 giá hoặc nội dung khác nhau. Mỗi mã ở 1 siêu thị chỉ được khai 1 kiểu, sửa các dòng dưới đây rồi nhập lại.`,
     rowErrors: [...conflicts.slice(0, MAX_LISTED), ...more, ...rowErrors]
   };
 }
 
-module.exports = { priceDifferences, describeDifferences, findPriceConflicts, priceConflictResponse };
+module.exports = { describeRowDifferences, findPriceConflicts, priceConflictResponse };

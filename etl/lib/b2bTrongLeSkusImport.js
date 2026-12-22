@@ -120,6 +120,11 @@ function mergeSameSku(list, priceConflicts, mergedNotes) {
     merged.maDiemApDung = named.join(', ');
     merged.maDiemLoaiTru = null;
   }
+  // Cột trong CSDL chứa tối đa 500 ký tự (khoảng 100 mã Điểm).
+  if (Math.max(merged.maDiemApDung.length, (merged.maDiemLoaiTru || '').length) > 500) {
+    priceConflicts.push(`Mã hàng "${first.maHang}": danh sách siêu thị của ${list.length} dòng gộp lại quá dài. Dùng 1 dòng "All" kèm "Mã Điểm loại trừ" thay cho việc liệt kê`);
+    return first;
+  }
   mergedNotes.push(`Mã hàng "${first.maHang}": đã gộp ${list.length} dòng (${list.map(r => r.rowNumber).join(', ')}), áp dụng ${merged.maDiemApDung}${merged.maDiemLoaiTru ? ` trừ ${merged.maDiemLoaiTru}` : ''}`);
   return merged;
 }

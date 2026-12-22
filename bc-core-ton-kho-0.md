@@ -29,6 +29,8 @@ Tồn ước tính hôm nay = Tồn cuối kỳ NGÀY HÔM QUA (dòng gần nh�
 KHÔNG cộng lại hàng nhập trong ngày — xem giải thích đầy đủ ở
 `bc-ton-kho-0.md` mục 1.
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi danh sách và ô chọn chi nhánh, ở cả 2 báo cáo.
+
 **Các cột THAM KHẢO khác (TUỲ CHỌN, xem Bước 4/"Ngày nhập cuối" cho cách
 bật)** — KHÔNG ảnh hưởng tới việc lọc "đang hết hàng" ở trên, chỉ hiện
 thêm nếu admin đã khai:

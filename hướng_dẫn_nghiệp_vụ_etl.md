@@ -174,7 +174,9 @@ Tài liệu: `bc-brg-weekly-post.md`
 
 - **"Ma hang"**: mã 10 số, giá bán lẻ, giá khuyến mại MART/Mini, thuế, áp dụng, số lượng kế hoạch cả chuỗi.
   Một mã có thể có 2 dòng (Mart và MiniMart) với giá và số lượng khác nhau. Hai dòng cùng mã, có chung siêu thị (cùng "Áp dụng",
-  hoặc 1 dòng là `All`) mà **khác giá thì cả file không được nhập**, phải sửa. Cùng giá thì nhận dòng đầu, báo dòng sau. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
+  hoặc 1 dòng là `All`) mà **khác giá hay khác bất kỳ cột nào thì cả file không được nhập**, phải sửa. Chỉ dòng giống hệt 100%
+  mới được bỏ bớt. "Giá bán lẻ", "Total KM", "Thuế", "Note" dùng chung cho cả Mart và MiniMart: 2 dòng ghi khác nhau thì hệ thống lấy
+  theo dòng Mart và cảnh báo. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
 - **"Trong so sieu thi"**: mã điểm và trọng số, dùng để **chia chỉ tiêu cả chuỗi về từng siêu thị** theo tỷ lệ.
   Trọng số tự tính lại theo doanh thu N ngày gần nhất (chọn N trước khi nhập).
 
@@ -209,6 +211,7 @@ Phạm vi áp dụng:
 - Cùng mã, khác siêu thị (hoặc Mart và Minimart): giá khác nhau vẫn nhập bình thường.
 - Cùng mã, **cùng 1 siêu thị mà 2 giá khác nhau thì cả file không được nhập**, thông báo ghi rõ dòng nào, siêu thị nào để
   sửa. Tính cả khi khai khác cách (dòng `All` và dòng `004`) và cả dòng đang lưu trong hệ thống. Mỗi sheet xét riêng.
+- 2 dòng cùng mã, cùng hệt phạm vi mà khác bất kỳ cột nào (scheme, HOT...) thì cũng không nhập cả file. Giống hệt thì nhận 1 dòng.
 - Một mã được có nhiều dòng nếu phạm vi khác nhau. Đổi phạm vi của mã thì thành dòng mới, dòng cũ vẫn còn,
   cần xoá tay hoặc nhập bằng "Thay toàn bộ".
 

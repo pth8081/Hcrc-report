@@ -291,8 +291,9 @@ Target, mỗi dòng áp dụng 1 PHẠM VI riêng** (Mã điểm áp dụng/lo�
 Áp dụng/loại trừ Mart/Minimart — xem mục 1.3), mỗi dòng giữ bộ Giá bán/
 Giá KM/Scheme KM/Mã hàng tặng kèm/HOT/Đơn vị sản phẩm RIÊNG.
 
-**Chỉ coi là "trùng lặp thật" và LOẠI TRỪ khi 2 dòng CÙNG mã hàng VÀ
-CÙNG HỆT phạm vi** (cả 6 cột phạm vi giống nhau, không phân biệt thứ tự
+**Chỉ coi là "trùng lặp thật" và bỏ bớt 1 dòng khi 2 dòng CÙNG mã hàng,
+CÙNG HỆT phạm vi VÀ giống hệt mọi cột còn lại** (khác bất kỳ cột nào thì
+không nhập cả file, xem "Bản 14.67" bên dưới). Cùng phạm vi = cả 6 cột phạm vi giống nhau (không phân biệt thứ tự
 liệt kê trong danh sách Mã điểm — hệ thống TỰ SẮP XẾP LẠI các danh sách
 Mã Điểm khi lưu, nên "004, 001" và "001, 004" luôn được coi là CÙNG 1
 phạm vi, kể cả giữa 2 LẦN nhập file khác nhau) — 2 dòng khác phạm vi (dù
@@ -314,6 +315,8 @@ mã khác siêu thị thì vẫn cho nhập bình thường"*. Áp dụng cho c�
 - Siêu thị chung tính theo phạm vi thật: `All` (trừ Kho, trừ điểm loại trừ), Mart, Minimart, hoặc mã điểm cụ thể.
 - So cả với dòng đang lưu mà file không cập nhật và không xoá. Không dùng dòng cũ nữa thì xoá, hoặc chọn "Thay toàn bộ".
 - Ô giá để trống không tính là 1 giá. Có siêu thị chung nhưng cùng giá thì vẫn nhập như trước.
+- Riêng 2 dòng **cùng hệt phạm vi**: hệ thống chỉ lưu được 1, nên khác bất kỳ cột nào (kể cả 1 ô trống, 1 ô có số) đều
+  báo lỗi và không nhập gì. Giống hệt 100% thì nhận 1 dòng.
 
 **ĐÍNH CHÍNH 21/12/2026** — người dùng phát hiện 2 dòng Target khác
 phạm vi Mart/Minimart (vd mục đích minh hoạ ở trên) đều hiện CÙNG 1 chữ

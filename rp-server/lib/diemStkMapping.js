@@ -51,9 +51,17 @@ async function loadDiemStkMapping() {
     // IsActive = 0 (đã "Khoá" ở etl-admin) -> BỎ QUA HẲN, coi như không có
     // dòng ánh xạ này — hiệu ứng với báo cáo Y HỆT xoá dòng, theo yêu cầu
     // người dùng (xem etl-db/schema.sql cột IsActive).
-    const result = await pool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi, TenSieuThi, BuId, LoaiChuoi, MaQLKV, Mien, VungQL FROM etl.DiemStkMapping WHERE IsActive = 1');
+    const result = await pool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi, TenSieuThi, BuId, LoaiChuoi, MaQLKV, Mien, VungQL, IsActive FROM etl.DiemStkMapping');
     const mapping = new Map();
+    // Kho bị "Khoá" vẫn là Kho: nhớ mã của nó để báo cáo không tính lại doanh thu Kho sau khi khoá.
+    mapping.lockedKho = [];
     for (const r of result.recordset) {
+      if (!r.IsActive) {
+        if (String(r.LoaiChuoi || '').trim().toUpperCase() === 'KHO') {
+          mapping.lockedKho.push({ maDiem: r.MaDiem, stkIds: [...parseStkList(r.MaStkMoi), ...parseStkList(r.MaStkCu)], buId: r.BuId || null });
+        }
+        continue;
+      }
       mapping.set(r.MaDiem, {
         maStkCu: parseStkList(r.MaStkCu),
         maStkMoi: parseStkList(r.MaStkMoi),
@@ -259,7 +267,27 @@ function buildKhoStkIdSet(diemMapping) {
     for (const stk of info.maStkMoi) stkIds.add(stk);
     for (const stk of info.maStkCu) stkIds.add(stk);
   }
+  // Kho đang khoá: chỉ loại mã chưa được khai lại cho siêu thị nào đang dùng.
+  const locked = (diemMapping.lockedKho || []).flatMap(k => k.stkIds);
+  if (locked.length) {
+    const inUse = new Set([...diemMapping.values()].flatMap(info => [...info.maStkMoi, ...info.maStkCu]));
+    for (const stk of locked) if (!inUse.has(stk)) stkIds.add(stk);
+  }
   return stkIds;
+}
+
+// Mã Điểm của Kho, cho số liệu nhập tay theo Mã Điểm (chỉ tiêu).
+function buildKhoMaDiemSet(diemMapping) {
+  const active = [...diemMapping].filter(([, info]) => String(info.loaiChuoi || '').toUpperCase() === 'KHO').map(([maDiem]) => maDiem);
+  return new Set([...active, ...(diemMapping.lockedKho || []).map(k => k.maDiem)]);
+}
+
+// Mã BU_ID của Kho, cho số liệu giao dịch (domain giaodich_chinhanh lưu BU_ID, không lưu STK_ID).
+function buildKhoBuIdSet(diemMapping) {
+  const isKho = (info) => String(info.loaiChuoi || '').toUpperCase() === 'KHO';
+  const all = [...diemMapping.values()];
+  const inUse = new Set(all.filter(info => !isKho(info)).map(info => info.buId).filter(Boolean));
+  return new Set([...all.filter(isKho), ...(diemMapping.lockedKho || [])].map(k => k.buId).filter(b => b && !inUse.has(b)));
 }
 
 // storeScope (bản 8.51, app.UserStoreAccess — mảng MaDiem, hoặc null =
@@ -285,11 +313,11 @@ async function resolveStoreScopeStkIds(storeScope) {
 const loadKhoStkIds = async () => buildKhoStkIdSet(await loadDiemStkMapping());
 
 // Điều kiện SQL loại Kho trên 1 cột STK_ID (dòng không có mã kho vẫn giữ). Trả null nếu chưa khai Kho nào.
-function khoExclusionSql(request, column, khoStkIds) {
+function khoExclusionSql(request, column, khoStkIds, prefix = 'khoStk') {
   if (!khoStkIds || !khoStkIds.size) return null;
   const params = [...khoStkIds].map((stk, i) => {
-    request.input(`khoStk${i}`, sql.NVarChar(50), stk);
-    return `@khoStk${i}`;
+    request.input(`${prefix}${i}`, sql.NVarChar(50), stk);
+    return `@${prefix}${i}`;
   });
   return `(${column} IS NULL OR ${column} NOT IN (${params.join(', ')}))`;
 }
@@ -301,12 +329,13 @@ const KHO_FIELD_BY_DOMAIN = {
   banbuon_chitiet: 'STK_ID',
   tonkho_chitiet_sku: 'MaChiNhanh'
 };
-// Báo cáo có runner riêng, tự loại Kho bên trong; khai ở đây để ô chọn siêu thị cũng không hiện Kho.
-const KHO_EXCLUDED_SOURCE_TYPES = new Set([
-  'stockThreshold', 'topZeroStock', 'stockAlert', 'dioNganhHang', 'doanhThuMtdNHang', 'khachHangChanDung'
+// SourceType được tính Kho (đặt hàng, nhập hàng, tổng hợp doanh thu), hoặc không đọc siêu thị theo cách này. SourceType
+// khác đều phải tự loại Kho trong runner, và ô chọn siêu thị của nó không hiện Kho.
+const KHO_ALLOWED_SOURCE_TYPES = new Set([
+  'purchaseOrder', 'kehoachNhapHang', 'doanhThuTongHopHcrc', 'composite', 'externalApi', 'apiReport', 'apiRealtime'
 ]);
 const isDirectDb = (definition) => !definition.sourceType || definition.sourceType === 'directDb';
 const directDbKhoField = (definition) => (isDirectDb(definition) && KHO_FIELD_BY_DOMAIN[definition.domain]) || null;
-const reportExcludesKho = (definition) => !!directDbKhoField(definition) || KHO_EXCLUDED_SOURCE_TYPES.has(definition.sourceType);
+const reportExcludesKho = (definition) => (isDirectDb(definition) ? !!directDbKhoField(definition) : !KHO_ALLOWED_SOURCE_TYPES.has(definition.sourceType));
 
-module.exports = { loadKhoStkIds, khoExclusionSql, directDbKhoField, reportExcludesKho, loadDiemStkMapping, remapRowsToDiem, stkListsMatch, buildBuIdLookup, buildStkIdLookup, buildKhoStkIdSet, resolveStoreScopeStkIds };
+module.exports = { buildKhoMaDiemSet, buildKhoBuIdSet, loadKhoStkIds, khoExclusionSql, directDbKhoField, reportExcludesKho, loadDiemStkMapping, remapRowsToDiem, stkListsMatch, buildBuIdLookup, buildStkIdLookup, buildKhoStkIdSet, resolveStoreScopeStkIds };

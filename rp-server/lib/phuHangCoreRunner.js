@@ -58,7 +58,7 @@ const {
 } = require('./reportFactsHelpers');
 const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
 const { loadCoreItemListByKho, getLastLoadError } = require('./coreItemList');
-const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildStkIdLookup, loadKhoStkIds } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const {
   getCustomComparisonRange, buildCustomComparisonColumns,
@@ -138,10 +138,11 @@ async function computeCoreData(filterValues) {
   // for bên dưới như cũ, không đổi kết quả.
   const allCoreCodes = [...new Set([...coreByKho.values()].flatMap(m => [...m.keys()]))];
   const stockDims = await loadLatestDimensionsForDomainByCode(pool, STOCK_DOMAIN, ['MaChiNhanh', 'TenChiNhanh', 'MaHangHienThi', 'TenHang'], 'MaHangHienThi', allCoreCodes, daysAgoUTC(35));
+  const khoStkIds = await loadKhoStkIds();
   const candidates = [];
   for (const [entityCode, info] of stockDims) {
     const d = info.dimensions;
-    if (!d.MaChiNhanh) continue;
+    if (!d.MaChiNhanh || khoStkIds.has(String(d.MaChiNhanh).trim())) continue; // Kho không tính
     const coreMapForKho = coreByKho.get(d.MaChiNhanh);
     if (!coreMapForKho || !d.MaHangHienThi || !coreMapForKho.has(d.MaHangHienThi)) continue;
     candidates.push({ entityCode, ...d, coreRef: coreMapForKho.get(d.MaHangHienThi) });

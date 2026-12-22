@@ -67,7 +67,9 @@ async function loadDiemStkLookup() {
 function storesOfRow(row, diemLookup) {
   const listOf = (v) => new Set(String(v || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean));
   const scope = row.maDiemApDung || row.maDiem;
-  if (String(scope).toUpperCase() !== ALL_STORES_SENTINEL) return [...listOf(scope)];
+  if (String(scope).toUpperCase() !== ALL_STORES_SENTINEL) {
+    return [...listOf(scope)].filter(code => diemLookup.byMaDiem.get(code)?.loaiChuoi !== 'KHO');
+  }
   const excluded = listOf(row.maDiemLoaiTru);
   const excludedMart = listOf(row.maDiemLoaiTruMart);
   const excludedMini = listOf(row.maDiemLoaiTruMinimart);

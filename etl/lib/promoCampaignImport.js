@@ -19,7 +19,7 @@ const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { makeKey, sameValue } = require('./importPlan');
-const { priceDifferences, describeDifferences } = require('./priceConflict');
+const { describeRowDifferences } = require('./priceConflict');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -214,20 +214,17 @@ function computePlannedRevenue(qty, applyScope, giaBanLe, giaKmMart, giaKmMini, 
 //   - Tổ hợp KHÁC (vd "All" lẫn với "Mart"/"MiniMart" cho CÙNG 1 mã hàng)
 //     -> KHÔNG RÕ Ý ĐỊNH, an toàn hơn là LOẠI TRỪ toàn bộ các dòng THỪA
 //     (giữ dòng đầu) kèm lỗi rõ ràng, thay vì đoán mò cách gộp.
-// 2 dòng cùng mã có chung siêu thị (cùng "Áp dụng", hoặc 1 dòng là "All") mà khác giá. Chỉ so giá mà siêu thị
-// chung đó thật sự dùng: Mart dùng Giá KM MART, MiniMart dùng Giá KM Mini (trống thì dùng Giá KM MART).
-function findSkuPriceConflict(maHang, row, earlierRows) {
-  const labels = { giaBanLe: 'Giá bán lẻ', giaKmMart: 'Giá khuyến mại MART', giaKmMini: 'Giá khuyến mại Mini' };
+// CSDL chỉ giữ 1 dòng/mã hàng (tách được Mart và MiniMart). 2 dòng cùng mã có chung siêu thị (cùng "Áp dụng", hoặc 1
+// dòng là "All") mà không giống hệt nhau thì không lưu được cả 2, nên báo lỗi thay vì bỏ bớt dòng.
+const SKU_CONTENT_LABELS = Object.fromEntries(SKU_FIELDS.filter(f => f.key !== 'MaHang').map(f => [f.key, f.label]));
+function findSkuRowConflict(maHang, row, earlierRows, hasApplyScope) {
   for (const other of earlierRows) {
-    if (row.applyScope !== other.applyScope && row.applyScope !== 'All' && other.applyScope !== 'All') continue;
-    const shared = row.applyScope === 'All' ? other.applyScope : row.applyScope;
-    const used = { ...labels };
-    if (shared === 'Mart') delete used.giaKmMini;
-    if (shared === 'MiniMart' && emptyToNull(row.giaKmMini) != null && emptyToNull(other.giaKmMini) != null) delete used.giaKmMart;
-    const diffs = priceDifferences(row, other, used);
-    if (diffs.length) {
-      return `Sheet "${SKU_SHEET_NAME}": Mã "${maHang}" ở dòng ${other.rowNumber} (Áp dụng ${other.applyScope}) và dòng ${row.rowNumber} (Áp dụng ${row.applyScope}) có chung siêu thị nhưng khác giá (${describeDifferences(priceDifferences(other, row, used))})`;
-    }
+    if (row.ApplyScope !== other.ApplyScope && row.ApplyScope !== 'All' && other.ApplyScope !== 'All') continue;
+    const diffs = describeRowDifferences(other, row, SKU_CONTENT_LABELS);
+    if (!diffs) continue;
+    return `Sheet "${SKU_SHEET_NAME}": Mã "${maHang}" ở dòng ${other.rowNumber} và dòng ${row.rowNumber} `
+      + (hasApplyScope ? 'có chung siêu thị nhưng khác nhau' : 'khác nhau mà file không có cột "Áp dụng" nên không biết dòng nào của Mart, dòng nào của MiniMart')
+      + ` (${diffs})`;
   }
   return null;
 }
@@ -240,9 +237,8 @@ function parseSkuEntries(sheet) {
   const rowWarnings = [];
   const seenScopeKeys = new Set(); // `${maHang}::${applyScope}` — loại trừ trùng CÙNG phạm vi
   const spelling = new Map(); // SQL Server không phân biệt hoa/thường: "ab1" và "AB1" là cùng 1 mã
-  const ambiguous = new Map(); // maHang -> các số dòng khác nhau mà file không có cột "Áp dụng" để phân biệt
-  const pricesByMaHang = new Map(); // maHang -> giá của từng dòng đã đọc
-  const priceConflicts = []; // cùng mã, cùng siêu thị mà khác giá: không nhập cả file (xem priceConflict.js)
+  const rowsByMaHang = new Map(); // maHang -> nội dung từng dòng đã đọc
+  const priceConflicts = []; // cùng mã, cùng siêu thị mà khác nhau: không nhập cả file (xem priceConflict.js)
   const entriesByMaHang = new Map(); // maHang -> mảng { applyScope, ...dữ liệu dòng, rowNumber } theo thứ tự xuất hiện
 
   sheet.eachRow((row, rowNumber) => {
@@ -268,12 +264,13 @@ function parseSkuEntries(sheet) {
     if (applyScopeError) { rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: ${applyScopeError}`); return; }
 
     const scopeKey = `${maHang}::${applyScope}`;
-    const prices = { rowNumber, applyScope, giaBanLe: num(col.GiaBanLe), giaKmMart: num(col.GiaKmMart), giaKmMini: num(col.GiaKmMini) };
-    if (col.ApplyScope !== -1) {
-      const conflict = findSkuPriceConflict(maHang, prices, pricesByMaHang.get(maHang) || []);
-      if (conflict) { priceConflicts.push(conflict); return; }
-      pricesByMaHang.set(maHang, [...(pricesByMaHang.get(maHang) || []), prices]);
-    }
+    const content = { rowNumber };
+    for (const key of Object.keys(SKU_CONTENT_LABELS)) content[key] = cell(col[key]);
+    content.ApplyScope = applyScope;
+    const earlierRows = rowsByMaHang.get(maHang) || [];
+    const conflict = findSkuRowConflict(maHang, content, earlierRows, col.ApplyScope !== -1);
+    if (conflict) { priceConflicts.push(conflict); return; }
+    rowsByMaHang.set(maHang, [...earlierRows, content]);
     if (col.ApplyScope !== -1 && seenScopeKeys.has(scopeKey)) {
       rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: MaHang "${maHang}" đã xuất hiện ở dòng khác, CÙNG "Áp dụng" = "${applyScope}" — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng khác giá/chỉ tiêu cho Mart và MiniMart, sửa lại "Áp dụng" của 1 trong 2 dòng cho đúng (khác phạm vi sẽ được GỘP, không bị loại trừ).`);
       return;
@@ -325,20 +322,10 @@ function parseSkuEntries(sheet) {
     };
     const entries = entriesByMaHang.get(maHang);
     if (col.ApplyScope === -1 && entries.length) {
-      // File không có cột "Áp dụng": 2 dòng giống hệt nhau thì dùng 1 dòng, khác nhau thì không
-      // biết dòng nào của Mart/MiniMart nên không nhập dòng nào của mã này.
-      if (JSON.stringify({ ...entry, rowNumber: 0 }) === JSON.stringify({ ...entries[0], rowNumber: 0 })) return;
-      if (!ambiguous.has(maHang)) ambiguous.set(maHang, [entries[0].rowNumber]);
-      ambiguous.get(maHang).push(rowNumber);
-      return;
+      return; // không có cột "Áp dụng" mà còn tới đây là 2 dòng giống hệt nhau, dùng 1 dòng
     }
     entries.push(entry);
   });
-
-  for (const [maHang, rowNumbers] of ambiguous) {
-    entriesByMaHang.delete(maHang);
-    rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumbers.join(', ')}: mã "${maHang}" có nhiều dòng khác nhau nhưng file không có cột "Áp dụng" nên không biết dòng nào của Mart, dòng nào của MiniMart. Các dòng này KHÔNG được nhập, giá trị cũ giữ nguyên. Thêm lại cột "Áp dụng" rồi nhập lại.`);
-  }
 
   const missing = SKU_FIELDS.filter(f => f.key !== 'MaHang' && col[f.key] === -1)
     .map(f => ({ field: f.key[0].toLowerCase() + f.key.slice(1), label: f.label }));

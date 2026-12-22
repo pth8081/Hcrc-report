@@ -72,7 +72,7 @@ const {
   loadSumOnDate, loadLatestDimensionsForDomain
 } = require('./reportFactsHelpers');
 const { loadCoreItemListByKho, getLastLoadError } = require('./coreItemList');
-const { loadDiemStkMapping } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
 const { assignSttIfPresent } = require('./reportCellFormat');
 const { loadLatestReceivedDateMapByEntity } = require('./donDatHangTonKhoHelper');
 
@@ -159,6 +159,9 @@ async function loadEligibleStk(pool, chainDomain, loaiDiem, diemMapping) {
     if (String(info.dimensions.chain || '').toUpperCase() === loaiDiem) eligibleStk.add(entityCode);
   }
   for (const stk of eligibleStkFromDiemMapping(diemMapping, loaiDiem)) eligibleStk.add(stk);
+  // Kho không tính: STOCK.TYPE '02' ở nguồn gồm cả một số Kho nên chain vẫn ra MINIMART.
+  const khoStkIds = buildKhoStkIdSet(diemMapping);
+  for (const stk of eligibleStk) if (khoStkIds.has(String(stk).trim())) eligibleStk.delete(stk);
   return eligibleStk;
 }
 

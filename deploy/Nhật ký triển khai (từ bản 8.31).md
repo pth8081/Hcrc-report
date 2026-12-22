@@ -18,8 +18,9 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 **Không đổi CSDL, không cần build lại trang nào.** Không đồng bộ lại dữ liệu.
 
-**Báo trước cho người xem**: 10 báo cáo (doanh thu ngành hàng MTD, doanh thu ngành hàng theo mã hàng, bán buôn chi
-tiết, chân dung khách hàng, DIO, 4 báo cáo tồn kho) không còn tính Kho nên số có thể giảm.
+**Báo trước cho người xem**: các báo cáo doanh thu ngành hàng MTD, doanh thu ngành hàng theo mã hàng, bán buôn chi tiết,
+chân dung khách hàng, DIO, 4 báo cáo tồn kho, Core stock = 0, Phủ hàng Core, "Báo cáo tự do" và "Hỏi đáp AI" không còn
+tính Kho nên số có thể giảm.
 
 Các bước triển khai (đúng thứ tự):
 1. ETL → "Ánh xạ Điểm - STK_ID": kiểm tra mọi Kho đã có Loại chuỗi = `KHO`. Kho chưa khai thì vẫn bị tính.

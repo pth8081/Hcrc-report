@@ -27,7 +27,7 @@ const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { deleteByIds } = require('./importPlan');
-const { priceDifferences, describeDifferences } = require('./priceConflict');
+const { describeRowDifferences } = require('./priceConflict');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -112,6 +112,8 @@ const TARGET_FIELDS = [
   { key: 'Hot', label: 'HOT' },
   { key: 'DonViSanPham', label: 'Đơn vị sản phẩm' }
 ];
+
+const TARGET_CONTENT_LABELS = Object.fromEntries(TARGET_FIELDS.filter(f => f.key !== 'MaHang' && !SCOPE_KEYS.has(f.key)).map(f => [f.key, f.label]));
 
 const TARGET_EXAMPLE_ROWS = [
   // "HOT" (bản mới 21/12/2026) — gõ NGUYÊN VĂN gì cũng được (không bắt
@@ -295,18 +297,19 @@ function parseTargetSheet(sheet) {
       (apDungMinimart || '').toUpperCase(),
       normalizeScopeListForDedup(maDiemLoaiTruMinimart)
     ].join('\u0000');
-    const prices = { rowNumber, giaBan: cell(col.GiaBan), giaKM: cell(col.GiaKM) };
+    const content = { rowNumber };
+    for (const key of Object.keys(TARGET_CONTENT_LABELS)) content[key] = cell(col[key]);
     const first = seenScopeKeys.get(scopeKey);
     if (first) {
-      const diffs = priceDifferences(first, prices, PRICE_LABELS);
-      if (diffs.length) {
-        priceConflicts.push(`Sheet "${TARGET_SHEET_NAME}": Mã hàng "${maHang}" ở dòng ${first.rowNumber} và dòng ${rowNumber} cùng phạm vi siêu thị nhưng khác giá (${describeDifferences(diffs)})`);
+      const diffs = describeRowDifferences(first, content, TARGET_CONTENT_LABELS);
+      if (diffs) {
+        priceConflicts.push(`Sheet "${TARGET_SHEET_NAME}": Mã hàng "${maHang}" ở dòng ${first.rowNumber} và dòng ${rowNumber} cùng phạm vi siêu thị nhưng khác nhau (${diffs})`);
         return;
       }
       rowErrors.push(`Sheet "${TARGET_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác, CÙNG phạm vi áp dụng (Mã điểm áp dụng/loại trừ, Áp dụng Mart/Minimart đều giống hệt) — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng cho phạm vi KHÁC (vd 1 dòng Mart, 1 dòng Minimart, hoặc danh sách Mã điểm khác), sửa lại đúng cột phạm vi cho khác nhau — sẽ được GIỮ LẠI cả 2 dòng, không bị loại trừ.`);
       return;
     }
-    seenScopeKeys.set(scopeKey, prices);
+    seenScopeKeys.set(scopeKey, content);
 
     rows.push({
       rowNumber,
@@ -445,6 +448,8 @@ const PRICING_FIELDS = [
   { key: 'MaHangTangKem', label: 'Mã hàng tặng kèm' }
 ];
 
+const PRICING_CONTENT_LABELS = Object.fromEntries(PRICING_FIELDS.filter(f => f.key !== 'MaHang' && !SCOPE_KEYS.has(f.key)).map(f => [f.key, f.label]));
+
 // ĐÍNH CHÍNH 16/12/2026 — ví dụ dòng 2 TRƯỚC ĐÂY ghi "Mã ST loại trừ" =
 // "10041, 10061" (mã KHO 5 số — tuy hệ thống VẪN tự nội suy đúng được qua
 // resolveScopeList(), nhưng dễ gây hiểu nhầm giống lỗi đã phát hiện ở
@@ -554,18 +559,19 @@ function parsePricingSheet(sheet) {
       (apDungMinimart || '').toUpperCase(),
       normalizeScopeListForDedup(maDiemLoaiTruMinimart)
     ].join('\u0000');
-    const prices = { rowNumber, giaBan: cell(col.GiaBan), giaKM: cell(col.GiaKM) };
+    const content = { rowNumber };
+    for (const key of Object.keys(PRICING_CONTENT_LABELS)) content[key] = cell(col[key]);
     const first = seenScopeKeys.get(scopeKey);
     if (first) {
-      const diffs = priceDifferences(first, prices, PRICE_LABELS);
-      if (diffs.length) {
-        priceConflicts.push(`Sheet "${PRICING_SHEET_NAME}": Mã hàng "${maHang}" ở dòng ${first.rowNumber} và dòng ${rowNumber} cùng phạm vi siêu thị nhưng khác giá (${describeDifferences(diffs)})`);
+      const diffs = describeRowDifferences(first, content, PRICING_CONTENT_LABELS);
+      if (diffs) {
+        priceConflicts.push(`Sheet "${PRICING_SHEET_NAME}": Mã hàng "${maHang}" ở dòng ${first.rowNumber} và dòng ${rowNumber} cùng phạm vi siêu thị nhưng khác nhau (${diffs})`);
         return;
       }
       rowErrors.push(`Sheet "${PRICING_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác, CÙNG phạm vi áp dụng (Mã ST/Mã ST loại trừ, Áp dụng Mart/Minimart đều giống hệt) — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng cho phạm vi KHÁC (vd 1 dòng Mart, 1 dòng Minimart, hoặc Mã ST khác), sửa lại đúng cột phạm vi cho khác nhau — sẽ được GIỮ LẠI cả 2 dòng, không bị loại trừ.`);
       return;
     }
-    seenScopeKeys.set(scopeKey, prices);
+    seenScopeKeys.set(scopeKey, content);
 
     rows.push({
       rowNumber,

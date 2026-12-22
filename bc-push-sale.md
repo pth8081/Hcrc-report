@@ -497,11 +497,8 @@ ra RỖNG (không tìm thấy mã Kho nào) — KHÔNG thêm điều kiện `NOT
 PHỤ thành "Thực đạt" trống trơn cho CẢ báo cáo (đánh đổi: đúng lúc đó
 báo cáo tạm lẫn Kho trở lại, tự hết khi CSDL phụ kết nối lại).
 
-**Chưa xử lý** (phạm vi hẹp hơn, ít khả năng xảy ra): nếu người dùng tự
-chọn RÕ Kho trong bộ lọc "Siêu thị" của báo cáo (storeFilter khác rỗng,
-`actualMaDiem` = đúng danh sách người dùng chọn) — Kho VẪN được tính
-nếu nằm trong lựa chọn đó (không có cơ chế chặn tuyệt đối). Báo lại nếu
-gặp trường hợp này trên thực tế để xử lý thêm.
+**Bản 14.67**: Kho luôn bị loại, kể cả khi chọn đích danh Kho ở bộ lọc "Siêu thị" (ô chọn cũng không còn hiện Kho).
+Chỉ tiêu khai cho Mã Điểm là Kho cũng không tính.
 
 **KHÔNG đổi schema CSDL, KHÔNG đổi công thức tính nào khác.**
 

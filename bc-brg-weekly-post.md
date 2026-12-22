@@ -152,24 +152,23 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
   **Quy tắc loại trừ/cảnh báo khi nhập file** (xem
   `etl/lib/promoCampaignImport.js:buildSkuRows()`) — khoá phát hiện trùng
   lặp đổi từ CHỈ "Mã 10 số" sang CẶP ("Mã 10 số", "Áp dụng"):
-  - **Khác giá ở cùng siêu thị (bản 14.67, người dùng chốt 22/12/2026)** —
+  - **Có chung siêu thị mà khác nhau (bản 14.67, người dùng chốt 22/12/2026)** —
     2 dòng cùng mã, cùng "Áp dụng" hoặc 1 trong 2 dòng là "All", mà khác giá
-    → báo lỗi, **KHÔNG nhập gì**, yêu cầu sửa. Giá được so: "Giá bán lẻ";
-    "Giá khuyến mại MART" nếu chung ở Mart; "Giá khuyến mại Mini" nếu chung ở
-    MiniMart (trống thì so "Giá khuyến mại MART"). Ô trống không tính là 1 giá.
+    hay khác bất kỳ cột nào (1 ô trống, 1 ô có số cũng là khác) → báo lỗi,
+    **KHÔNG nhập gì**, yêu cầu sửa. Lý do: hệ thống chỉ lưu được 1 dòng cho
+    phần siêu thị chung đó, bỏ dòng nào cũng mất số. File không có cột "Áp
+    dụng" mà 1 mã có 2 dòng khác nhau cũng vậy.
     Mart và MiniMart khác giá vẫn nhập bình thường.
-  - **CÙNG Mã 10 số + CÙNG "Áp dụng", CÙNG giá** (vd 2 dòng đều "Áp dụng"=Mart) =
-    trùng lặp THẬT (vd dán nhầm 2 lần) → **LOẠI TRỪ** dòng sau, báo lỗi
-    "X dòng bị bỏ qua" NHƯ CŨ.
+  - **CÙNG Mã 10 số + CÙNG "Áp dụng" + giống hệt MỌI cột** (vd dán nhầm 2
+    lần) = trùng lặp THẬT → **LOẠI TRỪ** dòng sau, báo "X dòng bị bỏ qua".
   - **CÙNG Mã 10 số + KHÁC "Áp dụng", ĐÚNG 2 phạm vi {Mart, MiniMart}** =
     KHÔNG loại trừ — **GỘP** thành 1 dòng CSDL DUY NHẤT (`ApplyScope`
     đổi thành `'All'`, giữ nguyên format file mẫu 2 dòng/mã hàng như
     người dùng yêu cầu — KHÔNG đổi khuôn cột upload), chỉ hiện **CẢNH
     BÁO** riêng (mục "cảnh báo — KHÔNG loại trừ" ở etl-admin, KHÁC hẳn
     khối "bị bỏ qua") báo đã gộp.
-  - **Tổ hợp KHÁC** (vd "All" lẫn với "Mart"/"MiniMart" cho cùng 1 mã
-    hàng, hoặc ≥3 dòng) = KHÔNG rõ ý định → vẫn **LOẠI TRỪ** các dòng
-    thừa (giữ dòng đầu), kèm lỗi rõ ràng.
+  - **"All" lẫn với "Mart"/"MiniMart"** cho cùng 1 mã hàng = có chung siêu
+    thị mà khác "Áp dụng" → **KHÔNG nhập gì**, như mục đầu.
   - Khi GỘP, nếu "Giá bán lẻ"/"Total KM"/"Thuế"/"Note" (các cột KHÔNG
     tách riêng Mart/MiniMart) ghi KHÁC NHAU giữa dòng Mart và dòng
     MiniMart — **CHỈ giữ giá trị của dòng Mart**, dòng MiniMart bị bỏ

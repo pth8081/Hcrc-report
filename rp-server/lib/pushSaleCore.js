@@ -41,7 +41,7 @@
 //     các Mã Điểm mã hàng đó thật sự áp dụng (không lấy rộng hơn storeFilter
 //     nếu mã hàng chỉ áp dụng cho 1 phần các siêu thị đang xem).
 const { sql, getPool } = require('../db');
-const { resolveStoreScopeStkIds, loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
+const { resolveStoreScopeStkIds, loadDiemStkMapping, buildKhoStkIdSet, buildKhoMaDiemSet } = require('./diemStkMapping');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
@@ -133,7 +133,8 @@ async function loadSkuMaster(pool, campaignId) {
     SELECT MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc
     FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
   `);
-  return result.recordset.map(r => ({
+  const khoMaDiem = buildKhoMaDiemSet(await loadDiemStkMapping()); // chỉ tiêu khai cho Kho cũng không tính
+  return result.recordset.filter(r => !khoMaDiem.has(r.MaDiem)).map(r => ({
     maHang: r.MaHang, maDiem: r.MaDiem, skuName: r.SkuName,
     soLuongKeHoach: r.SoLuongKeHoach || 0, doanhThuKeHoach: r.DoanhThuKeHoach || 0,
     loiNhuanKeHoach: r.LoiNhuanKeHoach || 0, tongDauTu: r.TongDauTu || 0, dauTuNcc: r.DauTuNcc || 0
@@ -530,17 +531,12 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
     if (!khoStkIdsPromise) khoStkIdsPromise = loadDiemStkMapping().then(buildKhoStkIdSet);
     return khoStkIdsPromise;
   }
-  // resolveStkIds() trả { stkIds, excludeStkIds } — `stkIds` (whitelist)
-  // CHỈ khi người dùng/chiến dịch TỰ CHỌN mã Điểm cụ thể (actualMaDiem
-  // khác null, hành vi CŨ không đổi); `excludeStkIds` (blacklist Kho)
-  // CHỈ áp dụng cho nhánh "ALL" (actualMaDiem=null) — mã Điểm đã CHỌN RÕ
-  // (kể cả lỡ chọn đúng Kho) giữ nguyên như trước, xem giới hạn đã biết ở
-  // "bc-push-sale.md".
+  // resolveStkIds() trả { stkIds (siêu thị đã chọn, null = tất cả), excludeStkIds (Kho, luôn loại, bản 14.67) }.
   async function resolveStkIds(actualMaDiem) {
     if (!actualMaDiem) return { stkIds: null, excludeStkIds: await resolveKhoStkIds() };
     const key = [...actualMaDiem].sort().join('\u0000');
     if (!stkIdCache.has(key)) stkIdCache.set(key, await resolveStoreScopeStkIds(actualMaDiem));
-    return { stkIds: stkIdCache.get(key), excludeStkIds: null };
+    return { stkIds: stkIdCache.get(key), excludeStkIds: await resolveKhoStkIds() };
   }
 
   const actualM = new Map(), actualM1 = new Map(), actualN1 = new Map(), actualCustom = new Map();

@@ -23,6 +23,8 @@ buộc phải có không. 2 sheet:
   số mã Core có hàng ÷ số mã Core quy hoạch), Doanh số Core/toàn ST (kỳ
   W-1), tỷ trọng, tăng trưởng Doanh số Core W/W-1.
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi cả 2 sheet, kể cả khi mã đó nằm trong nhóm Mart.
+
 **⚠️ PHẠM VI "KHUNG" (bổ sung sau nếu cần)**: % phủ tính THẲNG trên số
 liệu thật, KHÔNG trừ các mã có lý do chính đáng (hết hàng từ NCC, đang
 chờ giao...) — quy trình xét duyệt ngoại lệ tuần của file gốc (sheet

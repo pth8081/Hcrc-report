@@ -10,6 +10,7 @@
 // ngay trong module này (không chỉ ở route), không ghép thẳng chuỗi người
 // dùng gửi lên vào SQL dưới bất kỳ hình thức nào.
 const { sql, getPool } = require('../db');
+const { loadDiemStkMapping, buildKhoStkIdSet, buildKhoBuIdSet, khoExclusionSql } = require('./diemStkMapping');
 const { FIELD_NAME_RE, DEDUP_PARTITION_KEY } = require('./reportEngine');
 
 // Số dòng MẪU (mới nhất theo EventDate) dùng để dò field thật có trong 1
@@ -80,6 +81,21 @@ async function discoverDomainFields(domain) {
   };
 }
 
+// Không tính Kho (quy tắc A1), dùng chung cho "Báo cáo tự do" và "Hỏi đáp AI". Giữ Kho ở domain đặt hàng, nhập
+// hàng, tổng hợp doanh thu siêu thị và danh mục mã hàng (PMH).
+const KHO_KEPT_DOMAIN_RE = /^(nhaphang_|don_dat_hang|doanhthu_tonghop|pmh_)/;
+async function khoConditions(request, domain, dimensionFields) {
+  if (KHO_KEPT_DOMAIN_RE.test(domain)) return [];
+  const diemMapping = await loadDiemStkMapping();
+  const khoStkIds = buildKhoStkIdSet(diemMapping);
+  const storeField = ['STK_ID', 'StkId', 'MaChiNhanh'].find(f => dimensionFields.has(f));
+  const byStore = storeField && khoExclusionSql(request, dimensionColumnSql(storeField), khoStkIds);
+  // Domain "..._chinhanh": mã kho (doanh thu) hoặc BU_ID (giao dịch) nằm ở EntityCode.
+  const byEntity = /_chinhanh(_thanhvien)?$/.test(domain)
+    && khoExclusionSql(request, 'EntityCode', domain.startsWith('giaodich_') ? buildKhoBuIdSet(diemMapping) : khoStkIds, 'khoEntity');
+  return [byStore, byEntity].filter(Boolean);
+}
+
 async function runAdhocQuery({ domain, dimensionFields = [], measures = [], dateFrom, dateTo, entityCodes = [] }) {
   assertFieldName(domain, 'domain');
   if (!dateFrom || !dateTo) {
@@ -125,6 +141,8 @@ async function runAdhocQuery({ domain, dimensionFields = [], measures = [], date
     });
     conditions.push(`EntityCode IN (${names.join(', ')})`);
   }
+
+  conditions.push(...await khoConditions(request, domain, validDimSet));
 
   const selectParts = dimensionFields.map(f => `${dimensionColumnSql(f)} AS [${f}]`);
   selectParts.push(...measures.map(m => `${AGG_SQL[m.agg]}(CASE WHEN TRY_CONVERT(FLOAT, JSON_VALUE(Measures, '$.${m.field}')) IS NOT NULL THEN TRY_CONVERT(FLOAT, JSON_VALUE(Measures, '$.${m.field}')) END) AS [${m.field}_${m.agg}]`));

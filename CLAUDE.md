@@ -800,8 +800,10 @@ buildActiveStores()` (`if ((info.loaiChuoi || '').toUpperCase() ===
 được tính Kho chỉ còn: 2 báo cáo tổng hợp doanh thu siêu thị và các báo cáo ĐẶT HÀNG/NHẬP HÀNG. Cách loại Kho, dùng lại
 hàm có sẵn ở `rp-server/lib/diemStkMapping.js`:
 - Báo cáo `directDb` đọc thẳng domain: thêm domain vào `KHO_FIELD_BY_DOMAIN`, không cần sửa DefinitionJson.
-- Runner riêng: `buildKhoStkIdSet()`/`loadKhoStkIds()` (gồm cả mã kho cũ), hoặc `khoExclusionSql()` nếu lọc trong SQL;
-  thêm SourceType vào `KHO_EXCLUDED_SOURCE_TYPES` để ô chọn siêu thị cũng không hiện Kho.
+- Runner riêng: `buildKhoStkIdSet()`/`loadKhoStkIds()` (gồm cả mã kho cũ và Kho đã khoá), hoặc `khoExclusionSql()` nếu
+  lọc trong SQL. Dòng khai theo Mã Điểm (chỉ tiêu) thì dùng `buildKhoMaDiemSet()`.
+- Ô chọn siêu thị: MỌI SourceType tự ẩn Kho. Chỉ báo cáo được tính Kho mới thêm vào `KHO_ALLOWED_SOURCE_TYPES`.
+- "Báo cáo tự do" và "Hỏi đáp AI" cũng loại Kho, trừ dữ liệu đặt hàng/nhập hàng (`adhocReportEngine.js:khoConditions`).
 
 **Lý do**: Kho (vd "Kho Trung tâm BRG"/"BRG Retail Center") không phải
 điểm bán lẻ thật — lẫn doanh thu/tồn kho Kho vào các báo cáo xếp hạng/so
@@ -938,6 +940,7 @@ Trang nhập file Excel mới (hoặc sửa trang cũ) ở etl-admin PHẢI:
 4. Thêm trang vào bảng ở mục 16.1 của `hướng_dẫn_báo_cáo.md`.
 5. File có GIÁ theo mã hàng: cùng mã, cùng 1 siêu thị mà 2 giá khác nhau thì báo lỗi, không nhập cả file
    (`etl/lib/priceConflict.js`); cùng mã khác siêu thị thì nhập bình thường, không được âm thầm bỏ dòng nào.
+   Hệ thống chỉ lưu được 1 trong 2 dòng mà 2 dòng không giống hệt 100% (khác bất kỳ cột nào) thì cũng báo lỗi.
 
 **Lý do**: người dùng cần sửa 1 cột của file hàng nghìn dòng mà không sợ mất dữ
 liệu đã nhập, và cần 1 cách nhập giống nhau ở mọi trang.

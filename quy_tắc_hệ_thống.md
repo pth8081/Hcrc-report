@@ -40,7 +40,7 @@ báo xong. Lập ngày 22/12/2026.
 | C1 | **Mặc định**: dòng trùng thì cập nhật, dòng mới thì thêm, dòng không có trong file thì giữ nguyên | | `hướng_dẫn_báo_cáo.md` 16.1 |
 | C2 | **"Thay toàn bộ" là tuỳ chọn, mặc định không chọn**, luôn hỏi lại trước khi xoá, chỉ thay trong phạm vi của file | | như trên |
 | C3 | **File thiếu cột nào thì giữ giá trị cũ** của cột đó | Muốn sửa 1 cột chỉ cần file có cột khoá và cột đó | như trên |
-| C4 | **Chỉ loại dòng trùng khi giống hệt 100%.** Cùng mã hàng nhưng khác siêu thị, khác Mart/Minimart thì nhập bình thường, kể cả khác giá. **Cùng mã, cùng 1 siêu thị mà 2 giá khác nhau thì báo lỗi, không nhập cả file**, yêu cầu sửa | Mart giá 10.000 và Minimart giá 12.000: nhập bình thường. 2 dòng cùng áp dụng siêu thị 004, giá 10.000 và 12.000: báo lỗi | `bc-forecast-post.md`, `bc-brg-weekly-post.md` |
+| C4 | **Chỉ loại dòng trùng khi giống hệt 100%.** Cùng mã hàng nhưng khác siêu thị, khác Mart/Minimart thì nhập bình thường, kể cả khác giá. **Cùng mã, cùng 1 siêu thị mà 2 giá khác nhau thì báo lỗi, không nhập cả file**, yêu cầu sửa. Hệ thống chỉ lưu được 1 trong 2 dòng mà chúng khác nhau ở cột khác thì cũng báo lỗi, không tự bỏ dòng nào | Mart giá 10.000 và Minimart giá 12.000: nhập bình thường. 2 dòng cùng áp dụng siêu thị 004, giá 10.000 và 12.000: báo lỗi | `bc-forecast-post.md`, `bc-brg-weekly-post.md` |
 | C5 | **Mã Core khi nhập Tồn min ASM**: đã nhập thì giữ; chưa nhập thì tra "Danh sách hàng Core", hỏi đồng ý rồi mới điền | | `bc-asm.md` |
 | C6 | **Trang nhập chỉ tiêu phải ghi rõ** dùng cho báo cáo nào và ý nghĩa từng cột | | CM "Chỉ tiêu" |
 

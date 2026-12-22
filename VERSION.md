@@ -59,17 +59,22 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 ## 14.67 — Loại hết Kho khỏi báo cáo, chặn file có 2 giá cho cùng siêu thị
 
-- Không còn tính Kho ở 10 báo cáo: "Doanh thu ngành hàng theo MTD", 2 báo cáo
+- Không còn tính Kho ở: "Doanh thu ngành hàng theo MTD", 2 báo cáo
   "Doanh thu theo ngành hàng - theo mã hàng" (HCRC, LDTD), "Bán buôn chi tiết
   theo khách hàng", "Báo cáo chân dung khách hàng", "DIO theo ngành hàng",
   "Tồn kho", "Tồn kho theo ngưỡng", "Top 50 mặt hàng tồn kho trong ngày <=0",
-  "Cảnh báo hàng tồn". Ô chọn siêu thị của các báo cáo này cũng không hiện Kho.
+  "Cảnh báo hàng tồn", 2 báo cáo "Core stock = 0", 2 báo cáo "Phủ hàng Core",
+  Push Sale (khi chọn đích danh Kho), "Báo cáo tự do" và "Hỏi đáp AI". Ô chọn
+  siêu thị cũng không hiện Kho. Kho đã khoá trong "Ánh xạ Điểm" vẫn bị loại.
   **Số có thể giảm so với trước.**
 - Các báo cáo đặt hàng, nhập hàng và 2 báo cáo tổng hợp doanh thu siêu thị vẫn
-  tính Kho như cũ.
+  tính Kho như cũ. "Báo cáo trạng thái mã hàng theo kho" vẫn liệt kê Kho vì là
+  danh sách trạng thái theo từng kho.
 - Nhập file Forecast Post và Weekly Post: cùng mã hàng, cùng 1 siêu thị mà 2 giá
   khác nhau thì báo lỗi và không nhập gì, ghi rõ dòng nào để sửa. Trước đây hệ
-  thống lấy dòng đầu, bỏ dòng sau. Cùng mã khác siêu thị vẫn nhập bình thường.
+  thống lấy dòng đầu, bỏ dòng sau. Hai dòng mà hệ thống chỉ lưu được 1 thì khác
+  bất kỳ cột nào cũng báo lỗi, chỉ dòng giống hệt 100% mới bỏ bớt. Cùng mã khác
+  siêu thị vẫn nhập bình thường.
 - Danh sách B2B trong lẻ: 1 mã có nhiều dòng ở siêu thị khác nhau thì gộp siêu
   thị lại, trước đây chỉ giữ dòng cuối. Hai "Giá trị điều kiện" khác nhau thì báo lỗi.
 - Thêm `quy_tắc_hệ_thống.md`: danh sách quy tắc người dùng đã duyệt, làm việc gì

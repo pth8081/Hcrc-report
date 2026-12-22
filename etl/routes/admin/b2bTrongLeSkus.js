@@ -100,7 +100,7 @@ router.post('/import', requireMenuEdit('b2b-trongle-skus'), upload.single('file'
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng dữ liệu hợp lệ nào trong file', rowErrors });
     if (parsed.priceConflicts.length) {
       return res.status(400).json({
-        error: `Chưa nhập gì: có ${parsed.priceConflicts.length} mã hàng khai 2 "Giá trị điều kiện" khác nhau, sửa rồi nhập lại.`,
+        error: `Chưa nhập gì: có ${parsed.priceConflicts.length} mã hàng khai nhiều dòng không gộp được, sửa rồi nhập lại.`,
         rowErrors: [...parsed.priceConflicts, ...rowErrors]
       });
     }
