@@ -344,7 +344,7 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   const columnGroups = customRange
     ? [buildCustomComparisonGroup({ keys: ['thucDatSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
     : null;
-  return { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel };
+  return { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel, dataRange: range };
 }
 
 module.exports = { runDoanhThuNganhHangMtdKeHoachReport, describeColumns };

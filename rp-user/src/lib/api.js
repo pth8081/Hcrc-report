@@ -49,6 +49,15 @@ export const api = {
   upload: (path, formData) => request(path, { method: 'POST', body: formData, isFormData: true })
 };
 
+// filename* (RFC 5987) giữ đúng chữ tiếng Việt; filename="..." chỉ là bản rút
+// gọn, chữ có dấu bị thay bằng "?".
+function filenameFromHeader(disposition) {
+  const encoded = (disposition || '').match(/filename\*=UTF-8''([^;]+)/i);
+  if (encoded) return decodeURIComponent(encoded[1]);
+  const plain = (disposition || '').match(/filename="([^"]+)"/);
+  return plain ? plain[1] : null;
+}
+
 // Xuất file (Excel/PDF) — trả về Blob thay vì JSON, cần header khác đôi chút
 // nên tách riêng thay vì dùng chung request().
 export async function downloadFile(path, body, filenameFallback) {
@@ -63,9 +72,7 @@ export async function downloadFile(path, body, filenameFallback) {
     throw new Error(data.error || `Lỗi ${res.status}`);
   }
   const blob = await res.blob();
-  const disposition = res.headers.get('content-disposition') || '';
-  const match = disposition.match(/filename="(.+)"/);
-  const filename = match ? match[1] : filenameFallback;
+  const filename = filenameFromHeader(res.headers.get('content-disposition')) || filenameFallback;
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -89,9 +96,7 @@ export async function downloadFileGet(path, filenameFallback) {
     throw new Error(data.error || `Lỗi ${res.status}`);
   }
   const blob = await res.blob();
-  const disposition = res.headers.get('content-disposition') || '';
-  const match = disposition.match(/filename="(.+)"/);
-  const filename = match ? match[1] : filenameFallback;
+  const filename = filenameFromHeader(res.headers.get('content-disposition')) || filenameFallback;
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

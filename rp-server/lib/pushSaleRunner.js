@@ -252,6 +252,7 @@ async function runPushSaleRecap(definition, filterValues) {
     columnGroups,
     displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`,
     periodLabel: appendCustomComparisonNote(buildPeriodLabel(from, to, periodModeLabel), customRange),
+    dataRange: { from, to },
   };
 }
 
@@ -487,6 +488,7 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
     columnSuperGroups: byItemColumnSuperGroups(),
     displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`,
     periodLabel: appendCustomComparisonNote(buildPeriodLabel(from, to, periodModeLabel), customRange),
+    dataRange: { from, to },
   };
 }
 

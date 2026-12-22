@@ -211,6 +211,7 @@ function addReportSheet(workbook, definition, rows, sheetName) {
   // ở vòng columns.forEach bên dưới, áp dụng thêm 1 cấp).
   const superGroups = definition.columnSuperGroups || [];
   let dataStartRow;
+  let titleCellRef;
   if (groups.length) {
     // rowOffset (bản 10.21) — khối thẻ tổng doanh thu (nếu báo cáo khai
     // definition.summaryCards) CHIẾM SUMMARY_CARD_ROWS dòng NGAY TRÊN tiêu
@@ -223,7 +224,8 @@ function addReportSheet(workbook, definition, rows, sheetName) {
     const titleCell = sheet.getCell(titleRow, 1);
     titleCell.value = definition.title;
     titleCell.font = fontName({ bold: true, size: 14 });
-    titleCell.alignment = { horizontal: 'center' };
+    titleCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    titleCellRef = titleCell;
     sheet.getRow(titleRow).height = 22;
 
     const r0 = superGroups.length ? titleRow + 1 : null;
@@ -374,7 +376,8 @@ function addReportSheet(workbook, definition, rows, sheetName) {
     const titleCell = sheet.getCell(titleRow, 1);
     titleCell.value = definition.title;
     titleCell.font = fontName({ bold: true, size: 14 });
-    titleCell.alignment = { horizontal: 'center' };
+    titleCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    titleCellRef = titleCell;
     sheet.getRow(titleRow).height = 22;
 
     const headerRow = titleRow + 1;
@@ -527,6 +530,13 @@ function addReportSheet(workbook, definition, rows, sheetName) {
   columns.forEach((col, i) => {
     sheet.getColumn(i + 1).width = Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, colMaxLen[i] + 2));
   });
+
+  // Ô gộp không tự nới chiều cao: tiêu đề kèm thời gian dài hơn bề rộng bảng
+  // (sheet ít cột) sẽ bị cắt mất chữ. Chữ 14 đậm rộng ~1.5 đơn vị cột.
+  const tableWidth = columns.reduce((sum, _, i) => sum + sheet.getColumn(i + 1).width, 0);
+  // 409 = chiều cao dòng tối đa Excel chấp nhận.
+  const titleLines = tableWidth ? Math.ceil((String(definition.title || '').length * 1.5) / tableWidth) : 1;
+  if (titleLines > 1) sheet.getRow(titleCellRef.row).height = Math.min(409, 22 * titleLines);
 }
 
 async function exportExcel(definition, rows) {

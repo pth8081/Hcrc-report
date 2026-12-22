@@ -57,6 +57,27 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.58 — Mọi báo cáo, mọi sheet đều hiện thời gian lấy số liệu
+
+- ASM: cả 6 sheet hiện thời gian. Recap 2 ghi đúng khoảng ngày doanh số.
+- Xuất gộp nhiều sheet: sheet nào cũng có tên báo cáo + thời gian (trước đây
+  ASM và sheet "Theo dõi doanh thu" của MTD kế hoạch chỉ có tên sheet).
+- Báo cáo tồn kho/danh mục không có bộ lọc ngày: ghi "lấy lúc HH:mm
+  dd/mm/yyyy".
+- Email tự động: trước đây bỏ qua thời gian của báo cáo theo tuần, MTD,
+  chiến dịch... — nay giống file xuất.
+- Sửa ghi sai ngày: báo cáo bỏ trống bộ lọc ngày lấy TOÀN BỘ dữ liệu nhưng
+  tiêu đề ghi "hôm nay" — nay ghi "không giới hạn ngày".
+- Email/dashboard bị cắt ở 5.000 dòng mới nhất: tiêu đề ghi rõ điều đó.
+- Sửa báo cáo tra cứu voucher lỗi khi xuất file (thiếu tiêu đề).
+- Web: thời gian hiện dưới tiêu đề ở mọi báo cáo sau khi bấm Lọc.
+- Excel: tiêu đề dài tự xuống dòng, không bị cắt ở sheet ít cột.
+- Tên file xuất ra luôn kèm ngày dạng dd.mm.yyyy (khoảng ngày số liệu, hoặc
+  ngày xuất nếu không lọc ngày), áp dụng cho Excel, PDF, xuất gộp, theo tháng, email, dashboard.
+  File xuất gộp của báo cáo chiến dịch mang tên chiến dịch thay cho số ID.
+- Web giữ đúng chữ tiếng Việt có dấu trong tên file tải về.
+- Mọi nơi dùng chung `lib/reportTitleDate.js:resolveReportHeading()`.
+
 ## 14.57 — ASM: màu tiêu đề Recap 2 theo file mẫu
 
 - Tiêu đề Recap 2 tô màu đúng file mẫu `ASM_2.xlsx`: xanh lá đậm chữ trắng

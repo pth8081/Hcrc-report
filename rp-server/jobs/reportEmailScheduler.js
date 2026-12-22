@@ -30,7 +30,7 @@ const cron = require('node-cron');
 const { sql, getPool } = require('../db');
 const { loadDefinition, runDefinition } = require('../lib/reportRunner');
 const { getUserContext } = require('../lib/permissions');
-const { resolveTitleWithDate, resolveExportFileBaseName } = require('../lib/reportTitleDate');
+const { resolveReportHeading, hitRowLimit } = require('../lib/reportTitleDate');
 const { exportExcel } = require('../lib/exportExcel');
 const { exportPdf } = require('../lib/exportPdf');
 const { renderEmailBodyHtml } = require('../lib/emailBodyRenderer');
@@ -124,6 +124,8 @@ async function updateTimeRunResult(timeId, status, errorMessage) {
 // có req thật của người bấm — route đó tự gọi logAction riêng, KHÔNG qua đây).
 const SYSTEM_REQ = { user: { username: 'scheduler' }, ip: null };
 
+const EMAIL_ROW_LIMIT = 5000;
+
 // Chạy ĐÚNG 1 báo cáo trong danh sách của lịch — trả về đủ dữ liệu để
 // runSchedule() gộp vào 1 email chung (KHÔNG tự gửi mail ở đây).
 async function runOneReport(reportConfig, schedule) {
@@ -144,12 +146,14 @@ async function runOneReport(reportConfig, schedule) {
   const filterValues = resolveFilterValues(reportConfig.FilterValuesJson, definition.filters);
   const ownerContext = schedule.CreatedBy ? await getUserContext(schedule.CreatedBy) : null;
   filterValues.__storeScope = ownerContext ? ownerContext.storeScope : null;
-  const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors } = await runDefinition(definition, filterValues, { page: 1, pageSize: 5000 });
+  const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, periodLabel, displayTitle: runnerDisplayTitle, dataRange } = await runDefinition(definition, filterValues, { page: 1, pageSize: EMAIL_ROW_LIMIT });
   // exportTitle/exportFileCode — xem chú thích ở routes/reports.js
   // (cùng quy ước, dùng chung lib/reportTitleDate.js).
-  const displayTitle = resolveTitleWithDate(definition.exportTitle || definition.title, filterValues, '/');
-  const fallbackFileTitle = resolveTitleWithDate(definition.exportTitle || definition.title, filterValues, '-');
-  const fileTitle = resolveExportFileBaseName(definition.exportFileCode, filterValues, fallbackFileTitle);
+  const heading = resolveReportHeading(definition, filterValues, {
+    displayTitle: runnerDisplayTitle, periodLabel, dataRange,
+    rowLimit: hitRowLimit(rows, EMAIL_ROW_LIMIT)
+  });
+  const displayTitle = heading.documentTitle;
   // columnGroups/columnSuperGroups/standaloneColumnColors LẤY TỪ KẾT QUẢ
   // runDefinition() (lỗi THẬT, bản 9.73) — TRƯỚC ĐÂY chỉ spread `...definition`
   // (đủ cho directDb/composite vì 2 field này LƯU TĨNH trong DefinitionJson,
@@ -175,7 +179,7 @@ async function runOneReport(reportConfig, schedule) {
 
   const format = schedule.ExportFormat === 'pdf' ? 'pdf' : 'excel';
   const buffer = format === 'pdf' ? await exportPdf(exportDefinition, rows) : await exportExcel(exportDefinition, rows);
-  const filename = `${fileTitle}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
+  const filename = `${heading.fileTitle}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
   return { title: displayTitle, rowCount: rows.length, attachment: { filename, content: buffer } };
 }
 

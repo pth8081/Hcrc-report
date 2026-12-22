@@ -30,27 +30,33 @@ function resolveTitleWithDate(title, filterValues, separator) {
   return title.split(TITLE_DATE_TOKEN).join(display);
 }
 
-// ddmmyyyy KHÔNG dấu phân cách — dùng riêng cho TÊN FILE tải xuống theo
-// quy tắc mã cố định (vd "BCDTHCRC-17092026.xlsx"), KHÁC hẳn định dạng
-// dd/mm/yyyy dùng để HIỂN THỊ trong tiêu đề tài liệu.
-function formatDateCompact(isoDate) {
-  const [y, m, d] = String(isoDate).split('-');
-  return `${d}${m}${y}`;
+// Ngày trong TÊN FILE luôn là dd.mm.yyyy (quy tắc người dùng 22/12/2026), khác
+// dd/mm/yyyy hiện trong tài liệu ("/" không hợp lệ trong tên file).
+function fileDateLabel(from, to) {
+  return from === to ? formatDateVN(from, '.') : `${formatDateVN(from, '.')} - ${formatDateVN(to, '.')}`;
 }
 
-// definition.exportFileCode (TUỲ CHỌN, vd "BCDTHCRC"/"BCDDTLDTD" — xem
-// scripts/seedLdtdHcrcReports.js) — tên file tải xuống theo ĐÚNG quy tắc
-// mã cố định + ngày báo cáo, HOÀN TOÀN TÁCH RIÊNG khỏi tiêu đề hiển thị
-// trong tài liệu (definition.exportTitle) và tên báo cáo trong danh mục
-// (definition.title) — 3 khái niệm khác nhau, không suy ra lẫn nhau nữa.
-// Báo cáo KHÔNG khai exportFileCode (đa số báo cáo khác) thì dùng
-// fallbackBaseName (thường là tiêu đề, giữ đúng hành vi cũ).
-function resolveExportFileBaseName(exportFileCode, filterValues, fallbackBaseName) {
-  if (!exportFileCode) return fallbackBaseName;
-  const { from, to } = resolveRequestedRange(filterValues || {});
-  return from === to
-    ? `${exportFileCode}-${formatDateCompact(to)}`
-    : `${exportFileCode}-${formatDateCompact(from)}-${formatDateCompact(to)}`;
+// Ngày trong tên file: dataRange runner trả (khoảng ngày THẬT đã dùng, vd ngày
+// chiến dịch, tuần, MTD) > bộ lọc ngày đang chọn > ngày xuất file.
+function resolveFileDate(definition, filterValues, dataRange) {
+  if (dataRange) return fileDateLabel(dataRange.from, dataRange.to);
+  const value = (definition.filters || [])
+    .filter(f => (f.type === 'dateRange' || f.type === 'date') && !COMPARISON_DATE_FIELDS.has(f.field))
+    .map(f => (filterValues || {})[f.field])
+    .find(v => v && (typeof v !== 'object' || v.from || v.to));
+  if (!value) return nowLabelVN().slice(6).replace(/\//g, '.');
+  if (typeof value !== 'object') return formatDateVN(value, '.');
+  if (BLANK_DATE_MEANS_ALL.has(definition.sourceType || 'directDb')) {
+    if (!value.to) return `từ ${formatDateVN(value.from, '.')}`;
+    if (!value.from) return `đến ${formatDateVN(value.to, '.')}`;
+    return fileDateLabel(value.from, value.to);
+  }
+  const { from, to } = resolveRequestedRange({ eventDate: value });
+  return fileDateLabel(from, to);
+}
+
+function toFileName(text) {
+  return text.replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/[/\\]/g, '-').replace(/[:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 // buildDateRangeFilterPeriodLabel (bản 12.22, theo yêu cầu người dùng —
@@ -82,4 +88,123 @@ function buildDateRangeFilterPeriodLabel(definition, filterValues) {
   return value.from ? `Dữ liệu từ ${formatDateVN(value.from, '/')}` : `Dữ liệu đến ${formatDateVN(value.to, '/')}`;
 }
 
-module.exports = { resolveTitleWithDate, resolveExportFileBaseName, formatDateVN, buildDateRangeFilterPeriodLabel };
+// Bộ lọc ngày bỏ trống mang nghĩa KHÁC NHAU theo loại báo cáo: "hôm nay"
+// (resolveRequestedRange()) hoặc KHÔNG lọc ngày, lấy toàn bộ dữ liệu. Loại
+// không nằm trong 2 danh sách tự trả periodLabel riêng.
+const BLANK_DATE_MEANS_ALL = new Set(['directDb', 'purchaseOrder', 'voucherThuHoi', 'theKhachHang']);
+const BLANK_DATE_MEANS_TODAY = new Set(['composite', 'nganhHangBrg', 'doanhThuTongHopHcrc']);
+
+// Khoảng so sánh / khoảng tuỳ chỉnh do runner tự diễn giải trong periodLabel.
+const COMPARISON_DATE_FIELDS = new Set(['soSanhTuyChinh', 'customRange']);
+
+function nowLabelVN() {
+  const iso = new Date(Date.now() + 7 * 3600 * 1000).toISOString();
+  return `${iso.slice(11, 16)} ${formatDateVN(iso.slice(0, 10), '/')}`;
+}
+
+function snapshotPeriodLabel() {
+  return `Số liệu mới nhất lấy lúc ${nowLabelVN()}`;
+}
+
+function describeRangeValue(value) {
+  if (!value) return null;
+  if (typeof value !== 'object') return `ngày ${formatDateVN(value, '/')}`;
+  const { from, to } = value;
+  if (from && to) return from === to ? `ngày ${formatDateVN(from, '/')}` : `từ ${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}`;
+  if (from) return `từ ${formatDateVN(from, '/')}`;
+  return to ? `đến ${formatDateVN(to, '/')}` : null;
+}
+
+// Mô tả mọi bộ lọc ngày ĐANG CÓ giá trị, vd ["Dữ liệu từ ... đến ...",
+// "Ngày kết thúc: từ ..."]. Rỗng = không bộ lọc ngày nào được chọn.
+function describeDateFilters(definition, filterValues) {
+  return (definition.filters || [])
+    .filter(f => ['dateRange', 'date', 'onlyFutureDate'].includes(f.type) && !COMPARISON_DATE_FIELDS.has(f.field))
+    .map(f => {
+      const value = (filterValues || {})[f.field];
+      if (f.type === 'onlyFutureDate') {
+        return value === true || value === 'true' ? `${f.label || f.field} (từ ${nowLabelVN().slice(6)})` : null;
+      }
+      const text = describeRangeValue(value);
+      if (!text) return null;
+      return f.field === 'eventDate' ? `Dữ liệu ${text}` : `${f.label || f.field}: ${text}`;
+    })
+    .filter(Boolean);
+}
+
+function describePeriod(definition, filterValues) {
+  if (BLANK_DATE_MEANS_TODAY.has(definition.sourceType)) {
+    return [`Dữ liệu ${describeRangeValue(resolveRequestedRange(filterValues || {}))}`];
+  }
+  const selected = describeDateFilters(definition, filterValues);
+  if (selected.length) return selected;
+  const hasDateFilter = (definition.filters || []).some(f => (f.type === 'dateRange' || f.type === 'date') && !COMPARISON_DATE_FIELDS.has(f.field));
+  if (!hasDateFilter) return [snapshotPeriodLabel()];
+  if (definition.sourceType === 'kehoachNhapHang') return ['Chưa chọn khoảng ngày'];
+  return [BLANK_DATE_MEANS_ALL.has(definition.sourceType || 'directDb')
+    ? `Không giới hạn ngày, lấy lúc ${nowLabelVN()}`
+    : `Thời điểm lấy báo cáo: ${nowLabelVN()}`];
+}
+
+// Trả `limit` khi danh sách đã chạm trần dòng (không đếm dòng "Tổng" tự thêm).
+function hitRowLimit(rows, limit) {
+  return rows.filter(r => !r.__isGrandTotal).length >= limit ? limit : null;
+}
+
+function rowLimitLabel(definition, rowLimit) {
+  const isDirectDb = !definition.sourceType || definition.sourceType === 'directDb';
+  return isDirectDb && rowLimit ? `CHỈ GỒM ${rowLimit.toLocaleString('vi-VN')} dòng mới nhất` : null;
+}
+
+// resolveReportHeading() — NƠI DUY NHẤT quyết định tiêu đề + thời gian số
+// liệu của 1 báo cáo, dùng chung cho web, Excel/PDF, xuất gộp, email và
+// dashboard. LUÔN có thời gian, kể cả khi runner không trả periodLabel.
+//   title        — tiêu đề (đã thay token "{ngayBaoCao}" nếu có)
+//   titleSuffix  — phần thời gian CHƯA nằm trong title ('' nếu title đã đủ)
+//   documentTitle — title + titleSuffix, dùng cho file 1 sheet/email
+//   periodLabel  — thời gian đầy đủ, dùng hiện dưới tiêu đề trên web
+//   fileTitle    — tên file (chưa có đuôi), LUÔN kèm ngày dd.mm.yyyy
+// result.rowLimit — số dòng tối đa nơi gọi đã lấy, truyền vào KHI danh sách bị
+// cắt ở mức đó, để tiêu đề không ngầm hứa là đủ dữ liệu.
+function resolveReportHeading(definition, filterValues, result = {}) {
+  const source = result.displayTitle || definition.exportTitle || definition.title || '';
+  const isDirectDb = !definition.sourceType || definition.sourceType === 'directDb';
+  const period = describePeriod(definition, filterValues);
+  // directDb tự trả periodLabel chỉ gồm bộ lọc ngày ĐẦU TIÊN — `period` đã đủ hơn.
+  const runnerLabel = isDirectDb
+    ? rowLimitLabel(definition, result.rowLimit)
+    : (result.periodLabel || null);
+  let title = source;
+  let suffixParts;
+  let periodParts;
+  if (source.includes(TITLE_DATE_TOKEN)) {
+    const [main, ...others] = period;
+    const value = (filterValues || {}).eventDate;
+    const isExactDate = BLANK_DATE_MEANS_TODAY.has(definition.sourceType)
+      || (value && (typeof value !== 'object' || (value.from && value.to && value.from <= value.to)));
+    title = isExactDate
+      ? resolveTitleWithDate(source, filterValues, '/')
+      : source.split(TITLE_DATE_TOKEN).join(main.replace(/^Dữ liệu /, '').replace(/^(Không|Số|Chưa|Thời)/, c => c.toLowerCase()));
+    suffixParts = [...others, runnerLabel];
+    periodParts = [main, ...others, runnerLabel];
+  } else {
+    suffixParts = isDirectDb ? [...period, runnerLabel] : (runnerLabel ? [runnerLabel] : period);
+    periodParts = suffixParts;
+  }
+  const join = parts => parts.filter(Boolean).join(' · ');
+  const titleSuffix = join(suffixParts);
+  const fileBase = source.replace(/\s*\(\{ngayBaoCao\}\)|\s*ngày \{ngayBaoCao\}|\{ngayBaoCao\}/g, '');
+  const fileDate = resolveFileDate(definition, filterValues, result.dataRange);
+  return {
+    title, titleSuffix,
+    documentTitle: titleSuffix ? `${title} — ${titleSuffix}` : title,
+    periodLabel: join(periodParts),
+    // exportFileCode (vd "BCDTHCRC") — báo cáo dùng mã file cố định thay cho tiêu đề.
+    fileTitle: definition.exportFileCode ? `${definition.exportFileCode}-${fileDate}` : `${toFileName(fileBase)} ${fileDate}`
+  };
+}
+
+module.exports = {
+  resolveTitleWithDate, fileDateLabel, toFileName, formatDateVN, buildDateRangeFilterPeriodLabel,
+  describeDateFilters, snapshotPeriodLabel, nowLabelVN, resolveReportHeading, hitRowLimit, rowLimitLabel
+};

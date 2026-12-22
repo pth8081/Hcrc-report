@@ -392,7 +392,8 @@ async function runKinhDoanhTuanReport(definition, filterValues) {
     rows: groupedRows,
     columnGroups: buildColumnGroups(!!comparisonRange),
     columnSuperGroups: null,
-    periodLabel
+    periodLabel,
+    dataRange: { from: wFrom, to: wTo }
   };
 }
 

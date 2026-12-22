@@ -45,7 +45,7 @@ const DOMAIN_THANH_VIEN = { revenue: 'doanhthu_chinhanh_thanhvien', transaction:
 //                     có token {ngayBaoCao} (xem lib/reportTitleDate.js)
 //                     — GIỐNG HỆT NHAU cho cả 2 báo cáo, không phân biệt.
 //   exportFileCode — mã CỐ ĐỊNH ghép vào TÊN FILE tải xuống
-//                     ("<mã>-ddmmyyyy.xlsx/pdf", xem routes/reports.js),
+//                     ("<mã>-dd.mm.yyyy.xlsx/pdf", xem routes/reports.js),
 //                     theo đúng quy tắc đặt tên nội bộ, không liên quan
 //                     gì tới title/exportTitle ở trên.
 const EXPORT_TITLE = 'Hệ thống siêu thị BRGMART - Báo cáo nhanh doanh thu ngày {ngayBaoCao}';
@@ -295,8 +295,8 @@ function buildDefinition(title, targetDomain, exportFileCode, domains, pdfSummar
 // HCRC"/"...LDTD" — KHÔNG còn kèm ngày/thương hiệu BRGMART ở đây nữa
 // (phần đó chuyển sang exportTitle, xem buildDefinition() phía trên).
 // exportFileCode — mã cố định ghép tên file tải xuống, theo ĐÚNG quy tắc
-// người dùng cung cấp: HCRC = "BCDTHCRC-ddmmyyyy" (ĐÍNH CHÍNH bản 8.7 — mã
-// cũ "BCDTRC" sai), LDTD = "BCDDTLDTD-ddmmyyyy".
+// người dùng cung cấp: HCRC = "BCDTHCRC-dd.mm.yyyy" (ĐÍNH CHÍNH bản 8.7 — mã
+// cũ "BCDTRC" sai), LDTD = "BCDDTLDTD-dd.mm.yyyy".
 // 2 báo cáo "(Thành viên)" (bản 8.13) — NỘI DUNG giống hệt 2 báo cáo gốc ở
 // trên (cùng cột/công thức/nhóm — dùng CHUNG buildDefinition(), CHUNG domain
 // chỉ tiêu sales-targets-*/ánh xạ điểm, KHÔNG tạo thêm luồng upload riêng

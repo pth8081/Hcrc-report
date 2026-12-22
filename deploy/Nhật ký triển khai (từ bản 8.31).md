@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.58 — Mọi báo cáo, mọi sheet đều hiện thời gian lấy số liệu
+
+**KHÔNG đổi schema CSDL nào** — sửa code `rp-server` + `rp-user`.
+
+Các bước triển khai (làm 1 lần cho cả 14.57 và 14.58):
+1. `git pull`.
+2. Build lại `rp-user`: `cd rp-user && npm run build`.
+3. `pm2 restart hcrc-rp-server`.
+4. KHÔNG cần chạy lại seed script.
+
+**Cách kiểm tra**: mở "ASM" → "Xuất Excel gộp" → dòng đầu mỗi sheet có thời
+gian. Mở "Tồn kho" → bấm Lọc → dưới tiêu đề có "lấy lúc ...".
+Tên file tải về có ngày, vd "Báo cáo ASM 22.12.2026.xlsx".
+
+---
+
 ## 14.57 — ASM: màu tiêu đề Recap 2 theo file mẫu
 
 **KHÔNG đổi schema CSDL nào** — sửa code `rp-server` + `rp-user`.

@@ -39,6 +39,7 @@ const { sql, getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { loadLatestDimensionsForDomainByCode, loadLatestDimensionsForDomain, loadLatestMeasure, daysAgoUTC } = require('./reportFactsHelpers');
 const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
+const { formatDateVN, nowLabelVN } = require('./reportTitleDate');
 const { loadAsmTonMinTargets, loadAsmNganhHangNhom } = require('./asmTonMinTargets');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
@@ -968,7 +969,17 @@ const ASM_DEFAULT_SHEET = ASM_SHEET_OPTIONS[0].value;
 async function runAsmReport(definition, filterValues, pagination) {
   const sheet = (filterValues && filterValues.sheet) || ASM_DEFAULT_SHEET;
   const runFn = ASM_SHEET_RUNNERS[sheet] || ASM_SHEET_RUNNERS[ASM_DEFAULT_SHEET];
-  return runFn(definition, filterValues, pagination);
+  const result = await runFn(definition, filterValues, pagination);
+  // Tồn kho/trạng thái mã hàng là số liệu hiện tại; chỉ 2 cột doanh số ở
+  // Recap 2 lấy theo bộ lọc khoảng ngày.
+  let dataRange = { from: vietnamTodayISO(), to: vietnamTodayISO() };
+  let periodLabel = `Tồn kho, trạng thái mã hàng lấy lúc ${nowLabelVN()}`;
+  if (runFn === runAsmRecap2Sheet) {
+    const { from, to } = resolveDsNganhHangRange(filterValues);
+    dataRange = { from, to };
+    periodLabel = `Doanh số từ ${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')} · ${periodLabel}`;
+  }
+  return { ...result, displayTitle: definition.title, periodLabel, dataRange };
 }
 
 module.exports = { runAsmReport, ASM_SHEET_OPTIONS, ASM_DEFAULT_SHEET };

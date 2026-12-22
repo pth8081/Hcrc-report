@@ -71,6 +71,7 @@ const { sql, getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { todayUTC, loadLatestMeasureBefore, loadLatestMeasure, loadSumOnDate } = require('./reportFactsHelpers');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
+const { nowLabelVN } = require('./reportTitleDate');
 const { loadDonDatHangPendingReceivedByEntity } = require('./donDatHangTonKhoHelper');
 
 const RANK_WINDOWS = ['1', '7', '30', 'daily'];
@@ -106,7 +107,7 @@ function formatDateVN(d) {
 // nhầm "khoảng ngày" áp dụng luôn cho số tồn kho hiển thị.
 function buildPeriodLabel(from, to) {
   const rangeLabel = from.getTime() === to.getTime() ? `ngày ${formatDateVN(from)}` : `từ ${formatDateVN(from)} đến ${formatDateVN(to)}`;
-  return `Xếp hạng theo doanh số bán ${rangeLabel} · Tồn kho tính tại hôm nay`;
+  return `Xếp hạng theo doanh số bán ${rangeLabel} · Tồn kho lấy lúc ${nowLabelVN()}`;
 }
 
 // width — trọng số bề rộng cột lúc XUẤT Excel/PDF (mặc định 1 nếu bỏ

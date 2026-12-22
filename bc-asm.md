@@ -147,6 +147,12 @@ dùng gửi) — giống nhau trên web, Excel, PDF và email:
 | Cam `F79646`, chữ đen | QH đang hết hàng |
 | Xanh nhạt `B7DEE8`, chữ đen | Mọi cột còn lại (kể cả "Mã ngành/nhóm") |
 
+**Thời gian hiện trên từng sheet** (22/12/2026) — trên web, Excel, PDF, email:
+- Recap 2: "Doanh số từ ... đến ..." (đúng bộ lọc khoảng ngày, để trống =
+  từ 01/01 năm nay đến hôm nay) + giờ lấy số tồn kho.
+- 5 sheet còn lại: "Tồn kho, trạng thái mã hàng lấy lúc HH:mm dd/mm/yyyy" —
+  các sheet này là số liệu hiện tại, bộ lọc khoảng ngày KHÔNG áp dụng.
+
 **Chưa có**: cột "Sku Tăng giảm sau quy hoạch gốc" trong file mẫu — đang
 chờ người dùng chốt công thức (hệ thống chưa lưu lịch sử thay đổi của
 danh sách "Tồn min ASM" theo ngày).

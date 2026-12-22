@@ -429,7 +429,7 @@ export default function ReportsPage() {
   // file .xlsx/.pdf (filterValues khác giữ nguyên, server tự chạy lại với
   // từng `sheet` rồi ghép, xem routes/reports.js:POST /:reportId/export-sheets).
   // Tên file THẬT lấy từ Content-Disposition server trả về (vd
-  // "BRG-Weekly-Post.xlsx"/"Push-Sale.pdf") — fallback dưới CHỈ dùng khi
+  // "Báo cáo ASM 22.12.2026.xlsx") — fallback dưới CHỈ dùng khi
   // thiếu header đó (không xảy ra trong vận hành thường). Fallback KHÔNG
   // còn hardcode "5 sheet" (bản 12.9, cùng lý do sửa nhãn nút ở trên).
   // exportingSheets GIỜ GIỮ format đang xuất ('excel'/'pdf'/null) thay vì

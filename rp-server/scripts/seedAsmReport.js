@@ -46,8 +46,8 @@ function buildDefinition() {
     title: TITLE, domain: DOMAIN, filters: FILTERS,
     stockDomain: 'tonkho_chitiet_sku', catalogDomain: 'pmh_full_barcode',
     // exportTitle (bắt buộc CLAUDE.md — mọi báo cáo phải có tiêu đề + ngày
-    // trong sheet) — ASM là báo cáo SNAPSHOT (không chọn khoảng ngày),
-    // {ngayBaoCao} tự rơi về "hôm nay" (resolveRequestedRange() mặc định).
+    // trong sheet) — thời gian thật của từng sheet do lib/asmRunner.js trả
+    // qua periodLabel; token này chỉ còn dùng cho ngày trong tên file.
     exportTitle: `${TITLE} ({ngayBaoCao})`
   };
 }

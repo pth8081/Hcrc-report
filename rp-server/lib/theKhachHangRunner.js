@@ -19,6 +19,7 @@ const { runReport, describeColumns: describeEngineColumns } = require('./reportE
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadAppUsageFlagByCardIds } = require('./customerProfileCore');
 const { applyDisplayCap, assignSttIfPresent, sumNumericField } = require('./reportCellFormat');
+const { describeDateFilters, nowLabelVN } = require('./reportTitleDate');
 
 const DOMAIN = 'the_khach_hang_so_du_diem';
 // SAFETY_CAP (mirror customerProfileCore.js) — báo cáo này KHÔNG có
@@ -130,7 +131,7 @@ async function runTheKhachHangReport(definition, filterValues = {}, pagination) 
   }
   assignSttIfPresent(cappedRows, columns);
 
-  let periodLabel = 'Danh sách thẻ — snapshot tại thời điểm chạy báo cáo (đồng bộ hàng tuần)';
+  let periodLabel = [...describeDateFilters(definition, filterValues), `Danh sách thẻ lấy lúc ${nowLabelVN()} (đồng bộ hàng tuần)`].join(' · ');
   if (capHit) {
     periodLabel += ` · ⚠️ ĐẠT TRẦN AN TOÀN ${SAFETY_CAP.toLocaleString('vi-VN')} THẺ — thu hẹp bộ lọc (Mã thẻ/Mã khách hàng/Ngày/Số dư điểm) để đảm bảo đủ danh sách.`;
   }

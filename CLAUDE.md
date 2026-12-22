@@ -703,6 +703,24 @@ không chỉ các báo cáo đã áp dụng):
    ngày đang xem (đã có sẵn ở khung bộ lọc — không được ẩn/bỏ khi làm báo
    cáo mới).
 
+**Từ bản 14.58 — code TỰ bảo đảm quy tắc này** (người dùng nhắc lại
+22/12/2026 vì ASM và nhiều báo cáo vẫn thiếu): MỌI nơi hiện/xuất báo cáo
+(web, Excel, PDF, xuất gộp, email, dashboard) PHẢI lấy tiêu đề + thời gian
+qua `rp-server/lib/reportTitleDate.js:resolveReportHeading()`, KHÔNG tự
+ghép tiêu đề. Hàm này luôn trả thời gian: khoảng ngày đang lọc; hoặc "Không
+giới hạn ngày" nếu bỏ trống bộ lọc; hoặc "lấy lúc HH:mm
+dd/mm/yyyy" cho báo cáo tồn kho/danh mục không có bộ lọc ngày. **Tên file
+xuất ra LUÔN kèm ngày dạng `dd.mm.yyyy`** (người dùng yêu cầu 22/12/2026):
+khoảng ngày số liệu, hoặc ngày xuất nếu báo cáo không lọc ngày — dùng
+`heading.fileTitle`, không tự ghép tên file. Runner lấy ngày KHÁC bộ lọc ngày
+(theo chiến dịch, tuần, MTD...) PHẢI trả thêm `dataRange: {from, to}`. Báo cáo mới
+có cách hiểu ngày riêng (theo tuần, theo chiến dịch, sheet khác nhau dùng
+ngày khác nhau) thì runner tự trả `periodLabel` nói rõ. SourceType mới coi
+"bỏ trống ngày" là hôm nay/toàn bộ PHẢI thêm vào đúng danh sách ở đầu file
+đó. (Mục 1 ở trên nói "mặc định hôm nay nếu không chọn gì" CHỈ đúng cho nhóm
+báo cáo coi bỏ trống = hôm nay.) Ô dashboard có chọn ngày riêng vẫn tự ghi
+ngày của ô đó.
+
 **Lý do**: tránh người xem báo cáo (đặc biệt khi tải file Excel ra ngoài,
 không còn mở trên web để thấy bộ lọc) hiểu NHẦM số liệu đang xem là của
 khoảng thời gian khác — nhất là báo cáo tải về rồi chuyển tiếp qua
@@ -762,7 +780,7 @@ NGUYÊN NHÂN mỗi lần: cơ chế "Xuất gộp" cần khai Ở ĐỦ CẢ 2 
 NHAU, và lần nào cũng chỉ khai 1 trong 2 rồi quên nơi còn lại:
 
 1. **Backend** — `rp-server/routes/reports.js:MULTI_SHEET_SOURCE_TYPES`
-   (map `SourceType` → `{getSheetOptions, fileNamePrefix}`) — cho route
+   (map `SourceType` → `{getSheetOptions}`) — cho route
    `POST /:reportId/export-sheets` BIẾT cách chạy đủ các "sheet" nội bộ
    của ĐÚNG SourceType đó rồi gộp thành 1 file.
 2. **Frontend** — `rp-user/src/modules/reports/ReportsPage.jsx:

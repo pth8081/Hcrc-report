@@ -604,7 +604,8 @@ async function runKhachHangTuanReport(definition, filterValues) {
     rows: groupedRows,
     columnGroups,
     columnSuperGroups: null,
-    periodLabel
+    periodLabel,
+    dataRange: { from: wFrom, to: wTo }
   };
 }
 

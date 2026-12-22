@@ -484,7 +484,12 @@ async function exportPdf(definition, rows) {
       size -= 0.5;
       textWidth = boldFont.widthOfTextAtSize(definition.title, size);
     }
-    page.drawText(definition.title, { x: (PAGE_SIZE[0] - textWidth) / 2, y, size, font: boldFont });
+    // Đã thu nhỏ hết cỡ mà vẫn rộng hơn trang -> xuống dòng, không để cắt 2 đầu.
+    const lines = textWidth > usableWidth ? wrapLines(definition.title, boldFont, size, usableWidth) : [definition.title];
+    lines.forEach((line, i) => {
+      if (i) y -= size + 2;
+      page.drawText(line, { x: (PAGE_SIZE[0] - boldFont.widthOfTextAtSize(line, size)) / 2, y, size, font: boldFont });
+    });
     y -= (compact ? size * 1.4 : ROW_HEIGHT * 1.6);
   }
 

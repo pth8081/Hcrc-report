@@ -26,7 +26,8 @@ const { sql, getPool } = require('../db');
 const { requireAuth } = require('../lib/auth');
 const { loadDefinition, runDefinition, runDefinitionForExport, resolveFactsPool } = require('../lib/reportRunner');
 const { PERSISTED_DIMENSION_COLUMNS } = require('../lib/reportEngine');
-const { resolveTitleWithDate, resolveExportFileBaseName } = require('../lib/reportTitleDate');
+const { resolveTitleWithDate, resolveReportHeading, fileDateLabel, toFileName } = require('../lib/reportTitleDate');
+const { resolveRequestedRange } = require('../lib/compositeReportRunner');
 const { readReportDocMarkdown } = require('../lib/reportBusinessDocs');
 const { exportExcel, exportExcelWithChartSheet, exportMultiSheetExcel } = require('../lib/exportExcel');
 const { buildChartImages, buildHoaDonChartImages } = require('../lib/khachHangTuanRunner');
@@ -55,23 +56,23 @@ const { DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS } = require('../lib/doanhThuMtdKeHoac
 // entry CŨ chỉ cần bọc mảng tĩnh có sẵn thành `async () => ARRAY`, KHÔNG
 // đổi hành vi.
 const MULTI_SHEET_SOURCE_TYPES = {
-  brgWeeklyPost: { getSheetOptions: async () => SHEET_OPTIONS, fileNamePrefix: 'BRG-Weekly-Post' },
-  pushSale: { getSheetOptions: async () => PUSH_SALE_SHEET_OPTIONS, fileNamePrefix: 'Push-Sale' },
-  forecastPost: { getSheetOptions: async () => FORECAST_POST_SHEET_OPTIONS, fileNamePrefix: 'Forecast-Post' },
-  top200Sale: { getSheetOptions: async () => TOP200_SALE_SHEET_OPTIONS, fileNamePrefix: 'Top-200-Sale' },
-  khachHangChanDung: { getSheetOptions: listCustomerProfileSheetOptions, fileNamePrefix: 'Chan-Dung-Khach-Hang' },
+  brgWeeklyPost: { getSheetOptions: async () => SHEET_OPTIONS },
+  pushSale: { getSheetOptions: async () => PUSH_SALE_SHEET_OPTIONS },
+  forecastPost: { getSheetOptions: async () => FORECAST_POST_SHEET_OPTIONS },
+  top200Sale: { getSheetOptions: async () => TOP200_SALE_SHEET_OPTIONS },
+  khachHangChanDung: { getSheetOptions: listCustomerProfileSheetOptions },
   // doanhThuMtdKeHoach (bản 14.6, theo yêu cầu người dùng — thêm sheet "Mã
   // hàng B2B trong bán lẻ" bên cạnh sheet "Theo dõi doanh thu" đã có, xem
   // lib/doanhThuMtdKeHoachRunner.js) — mirror ĐÚNG mẫu tĩnh forecastPost/
   // top200Sale ở trên (danh sách sheet CỐ ĐỊNH, không cần hàm động).
-  doanhThuMtdKeHoach: { getSheetOptions: async () => DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS, fileNamePrefix: 'Doanh-Thu-MTD-Ke-Hoach' },
+  doanhThuMtdKeHoach: { getSheetOptions: async () => DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS },
   // truyXuatHangHoa (theo yêu cầu người dùng 17/12/2026 — "Báo cáo truy
   // xuất hàng hoá", xem lib/truyXuatHangHoaRunner.js) — mirror ĐÚNG mẫu
   // tĩnh forecastPost/top200Sale ở trên.
-  truyXuatHangHoa: { getSheetOptions: async () => TRUY_XUAT_HANG_HOA_SHEET_OPTIONS, fileNamePrefix: 'Truy-Xuat-Hang-Hoa' },
+  truyXuatHangHoa: { getSheetOptions: async () => TRUY_XUAT_HANG_HOA_SHEET_OPTIONS },
   // asm (18/12/2026, theo yêu cầu người dùng — "Báo cáo ASM", menu "Mua
   // hàng") — mirror ĐÚNG mẫu tĩnh forecastPost/top200Sale ở trên.
-  asm: { getSheetOptions: async () => ASM_SHEET_OPTIONS, fileNamePrefix: 'ASM' }
+  asm: { getSheetOptions: async () => ASM_SHEET_OPTIONS }
 };
 const { exportPdf, mergePdfBuffers } = require('../lib/exportPdf');
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');
@@ -81,6 +82,7 @@ const { loadDiemStkMapping, buildStkIdLookup } = require('../lib/diemStkMapping'
 const { listCampaigns: listPromoCampaigns } = require('../lib/brgWeeklyPostCore');
 const reportResultCache = require('../lib/reportResultCache');
 const { logAction } = require('../lib/auditLog');
+const { setDownloadName } = require('../lib/downloadHeader');
 const { createRequestCache } = require('../lib/reportHeavyDataCache');
 
 const router = express.Router();
@@ -760,6 +762,8 @@ router.post('/:reportId/run', async (req, res, next) => {
       // dòng khai `pageSize` phía trên KHÔNG làm đổi "quy tắc 200 dòng" —
       // muốn đổi quy tắc đó phải sửa ĐÚNG 1 nơi: REPORT_WEB_DISPLAY_CAP.
       result = await runDefinition(definition, filters, { page, pageSize, capForDisplay: true });
+      // Gắn TRƯỚC khi cache: "lấy lúc HH:mm" phải là lúc lấy số liệu thật.
+      result = { ...result, periodLabel: resolveReportHeading(definition, filters, result).periodLabel };
       // resultCacheTtlMs (bản 11.30, TUỲ CHỌN, theo yêu cầu người dùng —
       // audit hiệu năng báo cáo, mục B2 "tăng TTL cache cho báo cáo lọc
       // trên domain lớn không persisted") — báo cáo khai
@@ -814,7 +818,7 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
       // Friday") khi có — token "{ngayBaoCao}" không áp dụng được cho các
       // báo cáo này (field lọc không phải khoảng ngày thật, xem chú thích
       // đầu các file trên).
-      periodLabel, displayTitle: runnerDisplayTitle
+      periodLabel, displayTitle: runnerDisplayTitle, dataRange
     } = await runDefinitionForExport(definition, filters);
     // visibleColumnKeys (bản 8.97, TUỲ CHỌN — theo yêu cầu người dùng: "cho
     // phép mình chọn các trường ẩn đi khi xem báo cáo trên web hoặc xuất
@@ -848,18 +852,9 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
     // definition.exportFileCode (tên file, mã cố định) — báo cáo không
     // khai exportTitle thì rơi về dùng definition.title như trước (không
     // đổi hành vi cũ cho các báo cáo khác), xem scripts/seedLdtdHcrcReports.js.
-    // titleSource ƯU TIÊN runnerDisplayTitle (bản 11.35, vd "BRG Weekly
-    // Post — Black Friday") nếu runner có trả — resolveTitleWithDate() vẫn
-    // gọi bình thường trên chuỗi này (KHÔNG chứa token "{ngayBaoCao}" nên
-    // trả nguyên văn, không đổi gì — an toàn gọi chung 1 chỗ cho cả 2
-    // trường hợp). periodLabel (nếu có) nối thêm vào SAU, hiện khoảng ngày
-    // thật đang xem (W/W-1 hoặc kỳ chiến dịch) mà cơ chế token không tính
-    // được cho nhóm báo cáo này.
-    const titleSource = runnerDisplayTitle || definition.exportTitle || definition.title;
-    const resolvedTitle = resolveTitleWithDate(titleSource, filters, '/');
-    const displayTitle = periodLabel ? `${resolvedTitle} — ${periodLabel}` : resolvedTitle;
-    const fallbackFileTitle = resolveTitleWithDate(titleSource, filters, '-');
-    const fileTitle = resolveExportFileBaseName(definition.exportFileCode, filters, fallbackFileTitle);
+    // Tiêu đề, thời gian và tên file: xem lib/reportTitleDate.js:resolveReportHeading().
+    const heading = resolveReportHeading(definition, filters, { displayTitle: runnerDisplayTitle, periodLabel, dataRange });
+    const displayTitle = heading.documentTitle;
     const exportDefinition = { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, title: displayTitle };
 
     if (format === 'excel') {
@@ -877,19 +872,14 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
           ])
         : await exportExcel(exportDefinition, projected);
       await logAction(req, { module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId, description: `Xuất Excel báo cáo "${displayTitle}" (${projected.length} dòng)` });
-      // res.attachment() (Express, dùng gói content-disposition bên trong) tự
-      // mã hoá đúng chuẩn RFC 5987 (filename* + fallback ASCII) khi tên báo
-      // cáo có ký tự tiếng Việt NGOÀI Latin-1 (vd "đ", "ậ" trong "Lãnh đạo Tập
-      // đoàn") — trước đây gán thẳng chuỗi vào header khiến Node ném
-      // TypeError [ERR_INVALID_CHAR], 500 lỗi máy chủ lúc xuất (xem VERSION.md).
-      res.attachment(`${fileTitle}.xlsx`);
+      setDownloadName(res, `${heading.fileTitle}.xlsx`);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       return res.send(buffer);
     }
     if (format === 'pdf') {
       const buffer = await exportPdf(exportDefinition, projected);
       await logAction(req, { module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId, description: `Xuất PDF báo cáo "${displayTitle}" (${projected.length} dòng)` });
-      res.attachment(`${fileTitle}.pdf`);
+      setDownloadName(res, `${heading.fileTitle}.pdf`);
       res.setHeader('Content-Type', 'application/pdf');
       return res.send(buffer);
     }
@@ -921,12 +911,13 @@ router.post('/:reportId/export-month', extendExportTimeout, async (req, res, nex
       targetDomain: definition.targetDomain,
       titlePrefix: definition.title
     });
-    const fileLabel = (eventDate || '').slice(0, 7) || 'thang-nay';
+    const anchorDate = resolveRequestedRange({ eventDate }).to;
+    const fileLabel = fileDateLabel(`${anchorDate.slice(0, 8)}01`, anchorDate);
     await logAction(req, {
       module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId,
       description: `Xuất Excel theo tháng (1 sheet/ngày) báo cáo "${definition.title}" tới ngày ${eventDate || '(hôm nay)'}`
     });
-    res.attachment(`${definition.title}-${fileLabel}.xlsx`);
+    setDownloadName(res, `${toFileName(definition.title)} ${fileLabel}.xlsx`);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     return res.send(buffer);
   } catch (err) { next(err); }
@@ -975,9 +966,11 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
     // phụ thuộc danh sách đã lưu sẵn trong DefinitionJson.
     const sheetOptions = await multiSheetEntry.getSheetOptions();
     const sheets = [];
+    // Tên file lấy theo tiêu đề sheet đầu — đã gồm tên chiến dịch nếu có.
+    let fileTitle = null;
     for (const opt of sheetOptions) {
       const filters = { ...baseFilters, sheet: opt.value };
-      const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, displayTitle, periodLabel } =
+      const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, displayTitle, periodLabel, dataRange } =
         await runDefinition(definition, filters, { page: 1, pageSize: 5000 });
       // displayTitle/periodLabel (bản 11.35, theo yêu cầu người dùng —
       // "Weekly post cũng cần thể hiện thời gian... và tiêu đề tên theo
@@ -987,9 +980,10 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
       // dịch) nối thêm sau cùng. opt.label VẪN dùng riêng làm TÊN SHEET
       // (tab ở cuối Excel, cần ngắn) — KHÔNG lẫn với tiêu đề hiện trong
       // dòng đầu mỗi sheet.
-      const sheetTitle = displayTitle
-        ? `${displayTitle} — ${opt.label}${periodLabel ? ` (${periodLabel})` : ''}`
-        : opt.label;
+      const heading = resolveReportHeading(definition, filters, { displayTitle, periodLabel, dataRange });
+      if (!fileTitle) fileTitle = heading.fileTitle;
+      const titleWithSheet = heading.title.endsWith(opt.label) ? heading.title : `${heading.title} — ${opt.label}`;
+      const sheetTitle = `${titleWithSheet}${heading.titleSuffix ? ` (${heading.titleSuffix})` : ''}`;
       // chartImages (bản 12.35) — CHỈ sheet "So sánh Thẻ/App/Vãng lai"
       // (khachHangChanDung) có biểu đồ nhúng — opt.value khớp ĐÚNG giá trị
       // sheet khai ở lib/customerProfileRunner.js:listCustomerProfileSheetOptions().
@@ -1004,7 +998,6 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
         chartImages
       });
     }
-    const campaignLabel = baseFilters.campaignId ? `-chien-dich-${baseFilters.campaignId}` : '';
 
     // format (bản 12.10, theo yêu cầu người dùng — "những cái mà báo cáo
     // xuất ra nhiều file ấy, thì thêm cả phần xuất ra nhiều file PDF" —
@@ -1027,7 +1020,7 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
         module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId,
         description: `Xuất PDF gộp ${sheets.length} sheet báo cáo "${definition.title}"`
       });
-      res.attachment(`${multiSheetEntry.fileNamePrefix}${campaignLabel}.pdf`);
+      setDownloadName(res, `${fileTitle}.pdf`);
       res.setHeader('Content-Type', 'application/pdf');
       return res.send(merged);
     }
@@ -1037,7 +1030,7 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
       module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId,
       description: `Xuất Excel gộp ${sheets.length} sheet báo cáo "${definition.title}"`
     });
-    res.attachment(`${multiSheetEntry.fileNamePrefix}${campaignLabel}.xlsx`);
+    setDownloadName(res, `${fileTitle}.xlsx`);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     return res.send(buffer);
   } catch (err) { next(err); }

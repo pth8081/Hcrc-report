@@ -57,6 +57,7 @@ const { fetchSupplierInfoByMaHang } = require('./supplierLookup');
 const { loadTruyXuatHangHoaTargets } = require('./truyXuatHangHoaTargets');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { withRequestCache } = require('./reportHeavyDataCache');
+const { nowLabelVN } = require('./reportTitleDate');
 
 const TITLE = 'Báo cáo truy xuất hàng hoá';
 const DOMAIN = 'truy_xuat_hang_hoa';
@@ -339,7 +340,7 @@ async function runTruyXuatHangHoaMaHang(definition, filterValues, pagination) {
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
 
-  return { columns, rows: cappedRows, warnings, displayTitle: TITLE, periodLabel: null };
+  return { columns, rows: cappedRows, warnings, displayTitle: TITLE, periodLabel: `Danh sách mã hàng theo dõi lấy lúc ${nowLabelVN()}` };
 }
 
 function buildChiTietSheetColumns() {

@@ -943,7 +943,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   const columnGroups = customRange
     ? [B2B_DOMAIN_GROUP, BAN_LE_TRU_B2B_GROUP, buildCustomComparisonGroup({ keys: ['thucDatSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
     : [B2B_DOMAIN_GROUP, BAN_LE_TRU_B2B_GROUP];
-  return { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel };
+  return { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel, dataRange: range };
 }
 
 // ---- Sheet "Mã hàng B2B trong bán lẻ" (bản 14.6, theo yêu cầu người
@@ -1086,7 +1086,8 @@ async function runDoanhThuMtdKeHoachB2BChiTiet(definition, filterValues = {}, pa
     rows: [...cappedRows, ...totalRows],
     warnings,
     displayTitle: 'Theo dõi doanh thu MTD theo kế hoạch — Mã hàng B2B trong bán lẻ',
-    periodLabel
+    periodLabel,
+    dataRange: range
   };
 }
 

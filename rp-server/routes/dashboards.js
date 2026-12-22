@@ -12,7 +12,8 @@ const { loadDefinition, runDefinition } = require('../lib/reportRunner');
 const { exportExcel, exportMultiSheetExcel } = require('../lib/exportExcel');
 const { exportPdf, mergePdfBuffers } = require('../lib/exportPdf');
 const { logAction } = require('../lib/auditLog');
-const { resolveTitleWithDate } = require('../lib/reportTitleDate');
+const { setDownloadName } = require('../lib/downloadHeader');
+const { resolveTitleWithDate, resolveReportHeading, hitRowLimit, rowLimitLabel, fileDateLabel, toFileName } = require('../lib/reportTitleDate');
 
 const router = express.Router();
 // requireMenuAccess('dashboard') — PHÒNG THỦ CHIỀU SÂU: sidebar (me.menu) đã
@@ -260,7 +261,8 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
           : {}),
         __storeScope: req.userContext.storeScope
       };
-      const { columns, rows } = await runDefinition(reportDefinition, filters, { page: 1, pageSize: 5000 });
+      const { columns, rows, periodLabel: runnerPeriodLabel, displayTitle: runnerDisplayTitle } = await runDefinition(reportDefinition, filters, { page: 1, pageSize: 5000 });
+      const rowLimit = hitRowLimit(rows, 5000);
       const baseTitle = tile.title || reportDefinition.title;
       const periodLabel = tile.dateMode ? periodLabelFor(tile.dateMode, fromDate, toDate) : null;
       // Realtime TÁI DÙNG nguyên báo cáo gốc (vd "Báo cáo doanh thu cuối
@@ -271,7 +273,9 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
       // "Hệ thống siêu thị BRGMART - Báo cáo nhanh doanh thu ngày ...").
       const title = isRealtime
         ? resolveTitleWithDate(reportDefinition.exportTitle || reportDefinition.title, filters, '/')
-        : (periodLabel ? `${baseTitle} (${periodLabel})` : baseTitle);
+        : `${baseTitle} (${periodLabel
+          ? [periodLabel, rowLimitLabel(reportDefinition, rowLimit)].filter(Boolean).join(' · ')
+          : resolveReportHeading(reportDefinition, filters, { displayTitle: runnerDisplayTitle, periodLabel: runnerPeriodLabel, rowLimit }).periodLabel})`;
       const toneColor = resolveToneColor(tile.reportId);
       const exportDefinition = {
         ...reportDefinition,
@@ -285,16 +289,12 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
     }
     if (!sections.length) return res.status(404).json({ error: 'Không lấy được dữ liệu báo cáo nào để xuất' });
 
-    // Tên file giữ NGUYÊN tiếng Việt có dấu — res.attachment() (gói
-    // content-disposition bên trong) tự mã hoá đúng chuẩn RFC 5987 (xem
-    // routes/reports.js:/:reportId/export, cùng cơ chế), không cần tự lược
-    // bỏ dấu/ký tự đặc biệt ở đây.
-    const fileBase = `${dashboardTitle} - ${toDate.split('-').reverse().join('')}`;
+    const fileBase = `${toFileName(dashboardTitle)} ${fileDateLabel(fromDate, toDate)}`;
 
     if (format === 'excel') {
       const buffer = await exportMultiSheetExcel(sections.map(s => ({ definition: s.exportDefinition, rows: s.rows, sheetName: buildSheetName(s.tile) })));
       await logAction(req, { module: 'Dashboard', actionType: 'XUAT_DASHBOARD', targetObject: req.params.dashboardId, description: `Xuất Excel dashboard "${dashboardTitle}" (${sections.length} ô)` });
-      res.attachment(`${fileBase}.xlsx`);
+      setDownloadName(res, `${fileBase}.xlsx`);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       return res.send(buffer);
     }
@@ -303,7 +303,7 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
     for (const s of sections) pdfBuffers.push(await exportPdf(s.exportDefinition, s.rows));
     const merged = await mergePdfBuffers(pdfBuffers);
     await logAction(req, { module: 'Dashboard', actionType: 'XUAT_DASHBOARD', targetObject: req.params.dashboardId, description: `Xuất PDF dashboard "${dashboardTitle}" (${sections.length} ô)` });
-    res.attachment(`${fileBase}.pdf`);
+    setDownloadName(res, `${fileBase}.pdf`);
     res.setHeader('Content-Type', 'application/pdf');
     return res.send(merged);
   } catch (err) { next(err); }
@@ -520,17 +520,17 @@ router.post('/:dashboardId/realtime-compare/export', extendExportTimeout, async 
       return row;
     });
 
-    const fileBase = `${scopeLabel || 'So sanh sieu thi'} - ${result.toDate.split('-').reverse().join('')}`;
+    const fileBase = `${toFileName(scopeLabel || 'So sánh siêu thị')} ${fileDateLabel(result.fromDate, result.toDate)}`;
     if (format === 'excel') {
       const buffer = await exportExcel(exportDefinition, rows);
       await logAction(req, { module: 'Dashboard', actionType: 'XUAT_DASHBOARD', targetObject: req.params.dashboardId, description: `Xuất Excel "${scopeLabel || 'So sánh siêu thị'}" (${entities.length} mục, ${rows.length} mốc)` });
-      res.attachment(`${fileBase}.xlsx`);
+      setDownloadName(res, `${fileBase}.xlsx`);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       return res.send(buffer);
     }
     const buffer = await exportPdf(exportDefinition, rows);
     await logAction(req, { module: 'Dashboard', actionType: 'XUAT_DASHBOARD', targetObject: req.params.dashboardId, description: `Xuất PDF "${scopeLabel || 'So sánh siêu thị'}" (${entities.length} mục, ${rows.length} mốc)` });
-    res.attachment(`${fileBase}.pdf`);
+    setDownloadName(res, `${fileBase}.pdf`);
     res.setHeader('Content-Type', 'application/pdf');
     return res.send(buffer);
   } catch (err) {

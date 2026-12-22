@@ -68,6 +68,7 @@ async function loadDefinitionUncached(reportId) {
   if (!result.recordset.length) return null;
   const row = result.recordset[0];
   return {
+    title: row.Title,
     ...JSON.parse(row.DefinitionJson),
     dataSourceId: row.DataSourceId,
     sourceType: row.SourceType,
