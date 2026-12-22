@@ -29,7 +29,7 @@
 // file .sql). Daily KHÔNG đổi Ý NGHĨA của ngưỡng, chỉ đổi TẦN SUẤT kiểm
 // tra — nếu không có gì cần xử lý, phần UPDATE STATISTICS vẫn chạy mỗi
 // lần, nhưng TỰ LỌC chỉ còn bảng CÓ THAY ĐỔI THẬT (qua
-// sys.dm_db_stats_properties.modification_counter, đúng cơ chế
+// sys.sysindexes.rowmodctr, đúng cơ chế
 // sp_updatestats dùng — xem chú thích đầy đủ ở file .sql, review độc
 // lập bắt lỗi THẬT: UPDATE STATISTICS <bảng> đơn thuần, không lọc, LUÔN
 // quét lại TOÀN BỘ dù không đổi gì, khác hẳn sp_updatestats).

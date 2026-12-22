@@ -57,6 +57,19 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.60 — Trang "Bảo trì DWH" trên etl-admin
+
+- Trang mới "Bảo trì DWH": lịch sử từng lượt (giờ chạy, bao lâu, kết quả), chi tiết
+  từng index (phân mảnh, dung lượng, lỗi), lượt kế tiếp, nút "Chạy ngay". Lượt đang
+  chạy tự cập nhật tiến độ.
+- Báo đỏ khi lượt đêm không chạy, hoặc chưa cấu hình login bảo trì.
+- "Chạy ngay" không bao giờ chạy chồng lượt ban đêm (khoá cấp CSDL).
+- Lịch sử giữ 90 ngày (`SYNC_LOG_RETENTION_DAYS`).
+- Sửa lỗi có sẵn: job ban đêm chưa từng cập nhật thống kê bảng nào (login bảo trì
+  không đọc được `sys.dm_db_stats_properties`, SQL Server trả rỗng không báo lỗi).
+- Sửa lỗi có sẵn: tuỳ bảng mã CSDL, job có thể báo thành công dù có index lỗi (chuỗi
+  tiếng Việt trong script thiếu tiền tố N).
+
 ## 14.59 — ASM: cột Sku Tăng giảm; email/file gửi đủ dòng
 
 - ASM Recap 2: thêm cột "Sku Tăng giảm sau quy hoạch gốc" = số mã DSMART mở lại

@@ -180,6 +180,22 @@ const SECTIONS = [
     title: 'Quản trị hệ thống',
     items: [
       {
+        id: 'dwh-maintenance',
+        icon: '🔧',
+        label: 'Bảo trì DWH',
+        content: (
+          <>
+            <h2>Bảo trì DWH</h2>
+            <p>
+              Mỗi đêm (mặc định 23:30) hệ thống tự sắp xếp lại index và cập nhật thống kê của CSDL HCRC_DWH để
+              báo cáo chạy nhanh. Trang <strong>"Bảo trì DWH"</strong> cho biết từng lượt chạy có thành công
+              không, bấm "Chi tiết" để xem từng index. Trang báo đỏ nếu lượt đêm không chạy.
+            </p>
+            <p>Bảo trì không sửa, không xoá số liệu. "Chạy ngay" nên bấm ngoài giờ cao điểm.</p>
+          </>
+        )
+      },
+      {
         id: 'audit-log',
         icon: '📜',
         label: 'Nhật ký thao tác',

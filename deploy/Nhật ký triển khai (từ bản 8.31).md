@@ -14,6 +14,27 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.60 — Trang "Bảo trì DWH" trên etl-admin
+
+**CÓ đổi schema** — thêm bảng `etl.DwhMaintenanceRuns`, `etl.DwhMaintenanceSteps`.
+
+Các bước triển khai (đúng thứ tự):
+1. `git pull`.
+2. Chạy `etl-db/schema.sql` trên CSDL `HCRC_ETL` (chạy lại nhiều lần không sao).
+3. Build lại `etl-admin`: `cd etl-admin && npm run build`.
+4. `pm2 restart hcrc-etl`.
+5. Tài khoản admin thấy trang ngay. Vai trò khác: vào "Vai trò" gán quyền "Bảo trì
+   DWH" (quyền Xem = theo dõi, quyền Sửa = bấm được "Chạy ngay").
+
+Không đụng tới số liệu báo cáo. Từ bản này lượt ban đêm có thêm phần cập nhật thống kê
+(trước đây bị bỏ qua do lỗi) nên chạy lâu hơn trước.
+
+**Cách kiểm tra**: etl-admin → "Bảo trì DWH" → bấm "Chạy ngay" (nên bấm ngoài giờ cao
+điểm) → thấy dòng "Đang chạy", bấm "Chi tiết" thấy từng index. Sáng hôm sau có dòng
+"Tự động" lúc 23:30.
+
+---
+
 ## 14.59 — ASM: cột Sku Tăng giảm; email/file gửi đủ dòng
 
 **CÓ đổi schema** — thêm bảng `dwh.SkuStatusHistory`.

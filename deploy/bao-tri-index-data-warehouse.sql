@@ -259,14 +259,12 @@ DEALLOCATE IndexCursor;
 -- bản đầu VIẾT SAI: tưởng `UPDATE STATISTICS <bảng>` tự bỏ qua bảng
 -- chưa đổi GIỐNG `sp_updatestats` — SAI, `UPDATE STATISTICS` LUÔN quét
 -- lại TOÀN BỘ dù không có gì thay đổi, KHÁC HẲN `sp_updatestats` (chỉ
--- xử lý bảng có `rowmodctr` > 0). Nếu không tự lọc, MỖI ĐÊM sẽ quét lại
--- TOÀN BỘ thống kê của MỌI bảng (kể cả `dwh.ReportFacts` — bảng lớn
--- nhất, bị job "(TV)" ghi mỗi 2 phút) dù phần lớn đêm KHÔNG có gì đổi —
--- ĐÚNG NGƯỢC LẠI mục tiêu "chạy nhẹ, hàng đêm an toàn" của bản tự động
--- hoá này. Lọc qua `sys.dm_db_stats_properties.modification_counter`
--- (đúng cơ chế `sp_updatestats` dùng để quyết định bảng nào "đã đổi từ
--- lần cập nhật thống kê gần nhất") — CHỈ xếp vào cursor bảng có ÍT NHẤT
--- 1 đối tượng thống kê với modification_counter > 0.
+-- xử lý bảng có `rowmodctr` > 0). Không tự lọc thì mỗi đêm quét lại thống kê của
+-- MỌI bảng dù phần lớn không đổi.
+-- Đọc `sys.sysindexes.rowmodctr`, KHÔNG dùng `sys.dm_db_stats_properties` (SỬA LỖI
+-- THẬT, bản 14.60): hàm đó đòi quyền SELECT trên cột của bảng, login
+-- dwh_index_maintainer chỉ có ALTER nên nhận về RỖNG mà không báo lỗi — job ban đêm
+-- vì vậy chưa từng cập nhật thống kê bảng nào.
 -- TRY/CATCH mỗi bảng giống mọi ALTER INDEX ở trên — 1 bảng lỗi (vd bị
 -- LOCK_TIMEOUT 10 giây đặt ở trên, vẫn còn hiệu lực) không làm dừng cả
 -- vòng lặp hay dòng tổng kết cuối cùng.
@@ -278,13 +276,7 @@ DECLARE StatsCursor CURSOR LOCAL FAST_FORWARD FOR
     FROM sys.tables t
     JOIN sys.schemas s ON s.schema_id = t.schema_id
     WHERE t.is_ms_shipped = 0
-      AND EXISTS (
-          SELECT 1
-          FROM sys.stats st
-          CROSS APPLY sys.dm_db_stats_properties(st.object_id, st.stats_id) sp
-          WHERE st.object_id = t.object_id
-            AND sp.modification_counter > 0
-      );
+      AND EXISTS (SELECT 1 FROM sys.sysindexes i WHERE i.id = t.object_id AND i.rowmodctr > 0);
 
 OPEN StatsCursor;
 FETCH NEXT FROM StatsCursor INTO @StatsSchemaName, @StatsTableName;

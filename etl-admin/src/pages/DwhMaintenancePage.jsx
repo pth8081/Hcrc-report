@@ -28,7 +28,7 @@ function formatDuration(from, to) {
 
 function StatusBadge({ status }) {
   const { className, label } = STATUS[status];
-  return <span className={className}>{label}</span>;
+  return <span className={className} style={{ whiteSpace: 'nowrap' }}>{label}</span>;
 }
 
 const STEP_COLUMNS = [
