@@ -1433,3 +1433,37 @@ BEGIN
     );
 END
 GO
+
+-- etl.DwhMaintenanceRuns / DwhMaintenanceSteps (bản 14.60) — lịch sử job bảo trì
+-- index HCRC_DWH (etl/jobs/dwhIndexMaintenance.js), hiện ở trang "Bảo trì DWH".
+-- 1 dòng Runs = 1 lượt chạy; 1 dòng Steps = 1 index hoặc 1 bảng thống kê đã xử lý.
+IF OBJECT_ID('etl.DwhMaintenanceRuns', 'U') IS NULL
+BEGIN
+    CREATE TABLE etl.DwhMaintenanceRuns (
+        Id           INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        TriggeredBy  NVARCHAR(50)   NULL,      -- NULL = tự chạy theo lịch, có giá trị = tài khoản bấm "Chạy ngay"
+        Status       VARCHAR(10)    NOT NULL,  -- 'RUNNING' | 'SUCCESS' | 'WARNING' (xong nhưng có index lỗi) | 'FAILED'
+        ErrorMessage NVARCHAR(1000) NULL,
+        StartedAt    DATETIME2(3)   NOT NULL,
+        FinishedAt   DATETIME2(3)   NULL
+    );
+    CREATE INDEX IX_DwhMaintenanceRuns_StartedAt ON etl.DwhMaintenanceRuns (StartedAt DESC);
+END
+GO
+
+IF OBJECT_ID('etl.DwhMaintenanceSteps', 'U') IS NULL
+BEGIN
+    CREATE TABLE etl.DwhMaintenanceSteps (
+        Id            BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        RunId         INT            NOT NULL REFERENCES etl.DwhMaintenanceRuns(Id) ON DELETE CASCADE,
+        StepType      VARCHAR(12)    NOT NULL,  -- 'REORGANIZE' | 'REBUILD' | 'STATISTICS'
+        ObjectName    NVARCHAR(400)  NOT NULL,
+        Fragmentation DECIMAL(5,1)   NULL,      -- % phân mảnh TRƯỚC khi xử lý
+        PageCount     BIGINT         NULL,
+        ErrorMessage  NVARCHAR(1000) NULL,
+        StartedAt     DATETIME2(3)   NOT NULL,
+        FinishedAt    DATETIME2(3)   NULL
+    );
+    CREATE INDEX IX_DwhMaintenanceSteps_RunId ON etl.DwhMaintenanceSteps (RunId, Id);
+END
+GO

@@ -60,6 +60,7 @@ const fs = require('fs');
 const path = require('path');
 const { sql, buildConfig, assertConfigured } = require('../db');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
+const { LOCK_RESOURCE, createRunRecorder } = require('../lib/dwhMaintenanceHistory');
 
 const SQL_FILE_PATH = path.join(__dirname, '..', '..', 'deploy', 'bao-tri-index-data-warehouse.sql');
 const SESSION_CONTEXT_KEY = 'HCRC_DisableIndexRebuild';
@@ -70,10 +71,18 @@ const SESSION_CONTEXT_KEY = 'HCRC_DisableIndexRebuild';
 // index, vì lỗi đó chỉ trồi lên qua PRINT (event 'info'), KHÔNG throw.
 const ERROR_LINE_MARKER = '!! LỖI';
 
+const MAINTENANCE_CRON = process.env.DWH_INDEX_MAINTENANCE_CRON || '30 23 * * *'; // giờ Việt Nam
+
+function alreadyRunningError() {
+  return Object.assign(new Error('Đang có 1 lượt bảo trì DWH chạy dở — đợi xong rồi thử lại'), { isAlreadyRunning: true });
+}
+
 // Chặn 2 lượt chạy CHỒNG LÊN NHAU (vd service restart đúng lúc 23:30, hoặc
 // 1 lượt chạy trước đó kéo dài bất thường) — mirror ĐÚNG nguyên lý
 // `runningJobs` ở jobs/scheduler.js, nhưng đơn giản hơn (job này không qua
-// cơ chế etl.SyncJobs nên không dùng chung được Set đó).
+// cơ chế etl.SyncJobs nên không dùng chung được Set đó). Biến này chỉ biết
+// TRONG 1 tiến trình; ETL chạy nhiều tiến trình nên runOnce() còn giữ thêm
+// khoá cấp CSDL (LOCK_RESOURCE).
 let isRunning = false;
 
 // STUCK_RUN_WATCHDOG_MS (review độc lập bắt lỗi THẬT) — `requestTimeout:
@@ -128,16 +137,16 @@ const STUCK_RUN_WATCHDOG_MS = parseInt(process.env.DWH_INDEX_MAINTENANCE_WATCHDO
 function buildMaintenanceConfig() {
   const config = buildConfig('DWH_INDEX_MAINTAINER');
   config.requestTimeout = parseInt(process.env.DWH_INDEX_MAINTENANCE_TIMEOUT_MS || '0', 10);
-  config.pool = { max: 1, min: 0, idleTimeoutMillis: 30000 };
+  // min=1: khoá cấp CSDL + SESSION_CONTEXT gắn với kết nối này, không được để pool
+  // tự đóng kết nối lúc rảnh giữa 2 câu lệnh.
+  config.pool = { max: 1, min: 1, idleTimeoutMillis: 30000 };
   return config;
 }
 
-async function runOnce() {
+async function runOnce(recorder, onStarted) {
   assertConfigured('DWH_INDEX_MAINTAINER');
   const sqlText = fs.readFileSync(SQL_FILE_PATH, 'utf8');
   const startedAt = Date.now();
-  logInfo('🔧 [bao-tri-index] Bắt đầu bảo trì index HCRC_DWH (job tự động)...');
-
   const pool = new sql.ConnectionPool(buildMaintenanceConfig());
   // 'error' (review độc lập bắt lỗi THẬT, PHẢI gắn TRƯỚC connect()) —
   // EventEmitter không có listener 'error' nào thì Node coi sự kiện đó
@@ -170,6 +179,16 @@ async function runOnce() {
     await pool.connect();
     connected = true;
 
+    const lock = await pool.request()
+      .input('resource', sql.NVarChar(255), LOCK_RESOURCE)
+      .query(`DECLARE @result INT;
+              EXEC @result = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0;
+              SELECT @result AS Result;`);
+    if (lock.recordset[0].Result < 0) throw alreadyRunningError();
+    logInfo(`🔧 [bao-tri-index] Bắt đầu bảo trì index HCRC_DWH (${recorder.triggeredBy ? `bấm chạy tay: ${recorder.triggeredBy}` : 'job tự động'})...`);
+    await recorder.start();
+    onStarted();
+
     // CÙNG 1 connection với request chạy script chính bên dưới (pool
     // max=1) — đặt cờ TRƯỚC để script đọc được qua SESSION_CONTEXT().
     await pool.request()
@@ -195,12 +214,16 @@ async function runOnce() {
     // xem chú thích đầy đủ ở hằng số đó.
     request.on('info', (info) => {
       console.log(`🔧 [bao-tri-index] ${info.message}`);
+      recorder.onMessage(info.message);
       if (info.message.includes(ERROR_LINE_MARKER)) hadErrors = true;
     });
     await request.query(sqlText);
     const durationSec = Math.round((Date.now() - startedAt) / 1000);
+    // TRƯỚC khi đóng kết nối (nhả khoá) ở finally: trang "Bảo trì DWH" coi lượt RUNNING
+    // mà khoá đã nhả là bị ngắt giữa chừng.
+    await recorder.finish(hadErrors ? 'WARNING' : 'SUCCESS');
     if (hadErrors) {
-      logWarn(`⚠️  [bao-tri-index] Bảo trì index HCRC_DWH xong sau ${durationSec}s NHƯNG CÓ LỖI ở 1/vài index — xem lại các dòng "${ERROR_LINE_MARKER}" ở trên.`);
+      logWarn(`⚠️  [bao-tri-index] Bảo trì index HCRC_DWH xong sau ${durationSec}s NHƯNG CÓ LỖI ở 1/vài index — xem trang "Bảo trì DWH".`);
     } else {
       logInfo(`✅ [bao-tri-index] Hoàn tất bảo trì index HCRC_DWH sau ${durationSec}s, không có lỗi nào.`);
     }
@@ -248,11 +271,12 @@ async function runOnce() {
   }
 }
 
-async function runDwhIndexMaintenance() {
-  if (isRunning) {
-    logInfo('⏭️  [bao-tri-index] Bỏ qua lượt chạy mới — lượt trước vẫn đang chạy dở.');
-    return;
-  }
+// triggeredBy — tài khoản bấm "Chạy ngay" (null = tự chạy theo lịch). onStarted gọi khi
+// đã kết nối + giữ được khoá, tức là chắc chắn bắt đầu chạy. Đang có lượt khác thì ném
+// lỗi isAlreadyRunning.
+async function runDwhIndexMaintenance({ triggeredBy = null, onStarted = () => {} } = {}) {
+  if (isRunning) throw alreadyRunningError();
+  const recorder = createRunRecorder(triggeredBy);
   isRunning = true;
   // watchdogFired (xem chú thích đầy đủ ở STUCK_RUN_WATCHDOG_MS) — nếu
   // đồng hồ canh NỔ trước khi runOnce() tự xong, KHÔNG reset `isRunning`
@@ -271,7 +295,7 @@ async function runDwhIndexMaintenance() {
   // quyết định thời điểm thoát thật sự.
   watchdogTimer.unref();
   try {
-    await runOnce();
+    await runOnce(recorder, onStarted);
   } catch (err) {
     // logError() (review độc lập bắt lỗi THẬT) — mirror ĐÚNG quy ước
     // jobs/runSync.js (xem logError() ở cuối hàm chạy job đó): nếu
@@ -284,9 +308,10 @@ async function runDwhIndexMaintenance() {
     // không tự xem console/pm2 log. Rethrow để server.js's
     // console.error vẫn chạy như cũ (giữ nguyên hành vi hiện tại, chỉ
     // THÊM visibility qua DB, không thay thế).
-    if (!err.alreadyLoggedToSystemLog) {
+    if (!err.alreadyLoggedToSystemLog && !err.isAlreadyRunning) {
       logError(`⛔ [bao-tri-index] Lỗi bảo trì index HCRC_DWH: ${err.message}`);
     }
+    if (!err.isAlreadyRunning) await recorder.finish('FAILED', err.message);
     throw err;
   } finally {
     clearTimeout(watchdogTimer);
@@ -294,4 +319,22 @@ async function runDwhIndexMaintenance() {
   }
 }
 
-module.exports = { runDwhIndexMaintenance };
+// Lượt tự động theo lịch (server.js).
+async function runScheduledMaintenance() {
+  try {
+    await runDwhIndexMaintenance();
+  } catch (err) {
+    if (!err.isAlreadyRunning) throw err;
+    logInfo('⏭️  [bao-tri-index] Bỏ qua lượt chạy mới — lượt trước vẫn đang chạy dở.');
+  }
+}
+
+// Nút "Chạy ngay": trả về ngay khi đã bắt đầu, phần còn lại chạy tiếp ở nền (lỗi sau đó
+// xem ở lịch sử). Không bắt đầu được thì ném lỗi.
+function startManualMaintenance(triggeredBy) {
+  return new Promise((resolve, reject) => {
+    runDwhIndexMaintenance({ triggeredBy, onStarted: resolve }).then(resolve, reject);
+  });
+}
+
+module.exports = { runScheduledMaintenance, startManualMaintenance, MAINTENANCE_CRON };

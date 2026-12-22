@@ -113,6 +113,11 @@ DECLARE @DisableRebuild BIT = ISNULL(CAST(SESSION_CONTEXT(N'HCRC_DisableIndexReb
 -- người chạy script tự sửa tay.
 DECLARE @SupportsOnlineRebuild BIT = CASE WHEN CAST(SERVERPROPERTY('EngineEdition') AS INT) = 3 THEN 1 ELSE 0 END;
 DECLARE @ErrorCount INT = 0;
+-- Báo tiến độ bằng RAISERROR ... WITH NOWAIT thay cho PRINT: PRINT bị SQL Server giữ
+-- lại tới khi đầy bộ đệm nên không thấy ngay đang làm tới đâu. Mức 0 = chỉ là thông
+-- báo, không phải lỗi. Chữ tiếng Việt PHẢI có N'...', thiếu N thì "LỖI" có thể thành "L?I". LƯU Ý: trang "Bảo trì DWH" (etl-admin) đọc các dòng này để ghi
+-- lịch sử — đổi chữ thì sửa cả etl/lib/dwhMaintenanceHistory.js:parseMessage().
+DECLARE @Msg NVARCHAR(2000);
 
 DECLARE @SchemaName SYSNAME, @TableName SYSNAME, @IndexName SYSNAME,
         @Fragmentation FLOAT, @PageCount BIGINT, @IndexType TINYINT, @Sql NVARCHAR(MAX);
@@ -163,10 +168,11 @@ WHILE @@FETCH_STATUS = 0
 BEGIN
     IF @Fragmentation >= @RebuildThreshold AND @DisableRebuild = 0
     BEGIN
-        PRINT CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), ' — REBUILD ',
+        SET @Msg = CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), N' — REBUILD ',
             QUOTENAME(@SchemaName), '.', QUOTENAME(@TableName), '.', QUOTENAME(@IndexName),
-            ' (phân mảnh ', CAST(ROUND(@Fragmentation, 1) AS VARCHAR(20)), '%, ',
+            N' (phân mảnh ', CAST(ROUND(@Fragmentation, 1) AS VARCHAR(20)), '%, ',
             CAST(@PageCount AS VARCHAR(20)), ' trang)');
+        RAISERROR('%s', 0, 1, @Msg) WITH NOWAIT;
         -- SORT_IN_TEMPDB = ON — đẩy bớt I/O/log sắp xếp sang tempdb thay vì
         -- log CSDL chính (đúng quy ước đã dùng cho mọi index phụ trong
         -- dwh/schema.sql, tránh lặp lại sự cố tràn transaction log bản
@@ -196,15 +202,16 @@ BEGIN
     END
     ELSE
     BEGIN
-        PRINT CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), ' — REORGANIZE ',
+        SET @Msg = CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), N' — REORGANIZE ',
             QUOTENAME(@SchemaName), '.', QUOTENAME(@TableName), '.', QUOTENAME(@IndexName),
-            ' (phân mảnh ', CAST(ROUND(@Fragmentation, 1) AS VARCHAR(20)), '%, ',
+            N' (phân mảnh ', CAST(ROUND(@Fragmentation, 1) AS VARCHAR(20)), '%, ',
             CAST(@PageCount AS VARCHAR(20)), ' trang',
             -- Ghi rõ lý do nếu phân mảnh ĐÃ vượt ngưỡng REBUILD nhưng vẫn
             -- chỉ REORGANIZE — tránh người đọc log thắc mắc sao không thấy
             -- REBUILD dù % cao (xem @DisableRebuild ở trên).
-            CASE WHEN @Fragmentation >= @RebuildThreshold THEN ', ép REORGANIZE do lượt chạy tự động hàng đêm' ELSE '' END,
+            CASE WHEN @Fragmentation >= @RebuildThreshold THEN N', ép REORGANIZE do lượt chạy tự động hàng đêm' ELSE '' END,
             ')');
+        RAISERROR('%s', 0, 1, @Msg) WITH NOWAIT;
         SET @Sql = CONCAT('ALTER INDEX ', QUOTENAME(@IndexName), ' ON ',
             QUOTENAME(@SchemaName), '.', QUOTENAME(@TableName), ' REORGANIZE;');
     END
@@ -214,7 +221,8 @@ BEGIN
     END TRY
     BEGIN CATCH
         SET @ErrorCount += 1;
-        PRINT CONCAT('  !! LỖI khi xử lý ', @IndexName, ': ', ERROR_MESSAGE());
+        SET @Msg = CONCAT(N'  !! LỖI khi xử lý ', @IndexName, ': ', ERROR_MESSAGE());
+        RAISERROR('%s', 0, 1, @Msg) WITH NOWAIT;
         -- Không dừng cả script vì 1 index lỗi — tiếp tục xử lý index khác,
         -- nhưng ĐẾM lại để dòng tổng kết cuối script không báo "HOÀN TẤT"
         -- êm xuôi nếu thật ra có index bị bỏ sót.
@@ -262,7 +270,8 @@ DEALLOCATE IndexCursor;
 -- TRY/CATCH mỗi bảng giống mọi ALTER INDEX ở trên — 1 bảng lỗi (vd bị
 -- LOCK_TIMEOUT 10 giây đặt ở trên, vẫn còn hiệu lực) không làm dừng cả
 -- vòng lặp hay dòng tổng kết cuối cùng.
-PRINT CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), ' — Cập nhật lại thống kê (UPDATE STATISTICS theo từng bảng CÓ THAY ĐỔI)...');
+SET @Msg = CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), N' — Cập nhật lại thống kê (UPDATE STATISTICS theo từng bảng CÓ THAY ĐỔI)...');
+RAISERROR('%s', 0, 1, @Msg) WITH NOWAIT;
 DECLARE @StatsSchemaName SYSNAME, @StatsTableName SYSNAME;
 DECLARE StatsCursor CURSOR LOCAL FAST_FORWARD FOR
     SELECT s.name, t.name
@@ -281,13 +290,16 @@ OPEN StatsCursor;
 FETCH NEXT FROM StatsCursor INTO @StatsSchemaName, @StatsTableName;
 WHILE @@FETCH_STATUS = 0
 BEGIN
+    SET @Msg = CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), N' — UPDATE STATISTICS ', QUOTENAME(@StatsSchemaName), '.', QUOTENAME(@StatsTableName));
+    RAISERROR('%s', 0, 1, @Msg) WITH NOWAIT;
     BEGIN TRY
         SET @Sql = N'UPDATE STATISTICS ' + QUOTENAME(@StatsSchemaName) + N'.' + QUOTENAME(@StatsTableName) + N';';
         EXEC sp_executesql @Sql;
     END TRY
     BEGIN CATCH
         SET @ErrorCount += 1;
-        PRINT CONCAT('  !! LỖI khi UPDATE STATISTICS ', @StatsSchemaName, '.', @StatsTableName, ': ', ERROR_MESSAGE());
+        SET @Msg = CONCAT(N'  !! LỖI khi UPDATE STATISTICS ', @StatsSchemaName, '.', @StatsTableName, ': ', ERROR_MESSAGE());
+        RAISERROR('%s', 0, 1, @Msg) WITH NOWAIT;
     END CATCH
     FETCH NEXT FROM StatsCursor INTO @StatsSchemaName, @StatsTableName;
 END
@@ -295,6 +307,7 @@ CLOSE StatsCursor;
 DEALLOCATE StatsCursor;
 
 IF @ErrorCount > 0
-    PRINT CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), ' — HOÀN TẤT bảo trì index, NHƯNG CÓ ', @ErrorCount, ' INDEX BỊ LỖI — xem lại các dòng "!! LỖI" ở trên.');
+    SET @Msg = CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), N' — HOÀN TẤT bảo trì index, NHƯNG CÓ ', @ErrorCount, N' INDEX BỊ LỖI — xem lại các dòng "!! LỖI" ở trên.');
 ELSE
-    PRINT CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), ' — HOÀN TẤT bảo trì index, không có lỗi nào.');
+    SET @Msg = CONCAT(CONVERT(VARCHAR(19), SYSDATETIME(), 120), N' — HOÀN TẤT bảo trì index, không có lỗi nào.');
+RAISERROR('%s', 0, 1, @Msg) WITH NOWAIT;

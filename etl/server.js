@@ -11,8 +11,8 @@ const { rateLimit } = require('express-rate-limit');
 const cron = require('node-cron');
 
 const scheduler = require('./jobs/scheduler');
-const { cleanupSyncLog, cleanupAuditLog, cleanupSystemLog } = require('./jobs/cleanupLogs');
-const { runDwhIndexMaintenance } = require('./jobs/dwhIndexMaintenance');
+const { cleanupSyncLog, cleanupAuditLog, cleanupSystemLog, cleanupDwhMaintenanceHistory } = require('./jobs/cleanupLogs');
+const { runScheduledMaintenance, MAINTENANCE_CRON } = require('./jobs/dwhIndexMaintenance');
 const { isSchedulerLeader } = require('./lib/clusterLeader');
 const { createAppServer, isRunningHttps } = require('./lib/tlsServer');
 const { adminIpAllowlist } = require('./lib/adminIpAllowlist');
@@ -42,6 +42,7 @@ const adminAsmTonMinTargetsRoutes = require('./routes/admin/asmTonMinTargets');
 const adminRolesRoutes = require('./routes/admin/roles');
 const adminConnectionStatusRoutes = require('./routes/admin/connectionStatus');
 const adminLogSpaceStatusRoutes = require('./routes/admin/logSpaceStatus');
+const adminDwhMaintenanceRoutes = require('./routes/admin/dwhMaintenance');
 const adminSchemaMonitorRoutes = require('./routes/admin/schemaMonitor');
 const adminTlsCertificateRoutes = require('./routes/admin/tlsCertificate');
 const { checkAllConnections } = require('./lib/connectionHealthChecker');
@@ -349,6 +350,7 @@ app.use('/admin/asm-ton-min-targets', adminAsmTonMinTargetsRoutes);
 app.use('/admin/roles', adminRolesRoutes);
 app.use('/admin/connection-status', adminConnectionStatusRoutes);
 app.use('/admin/log-space-status', adminLogSpaceStatusRoutes);
+app.use('/admin/dwh-maintenance', adminDwhMaintenanceRoutes);
 app.use('/admin/schema-monitor', adminSchemaMonitorRoutes);
 app.use('/admin/tls-certificate', adminTlsCertificateRoutes);
 
@@ -390,6 +392,7 @@ if (isSchedulerLeader()) {
     cleanupSyncLog().catch(err => console.error('⛔ Lỗi dọn SyncLog:', err.message));
     cleanupAuditLog().catch(err => console.error('⛔ Lỗi dọn AuditLog:', err.message));
     cleanupSystemLog().catch(err => console.error('⛔ Lỗi dọn SystemLog:', err.message));
+    cleanupDwhMaintenanceHistory().catch(err => console.error('⛔ Lỗi dọn lịch sử bảo trì DWH:', err.message));
   });
 
   // "Trạng thái kết nối" (bản 8.57) — kiểm tra lại MỌI Nguồn dữ liệu mỗi 15
@@ -430,7 +433,7 @@ if (isSchedulerLeader()) {
   // — xem chú thích đầy đủ ở đầu jobs/dwhIndexMaintenance.js (script gốc
   // tự giới hạn qua ngưỡng phân mảnh, đa số ngày không làm gì/chỉ
   // REORGANIZE nhẹ).
-  cron.schedule(process.env.DWH_INDEX_MAINTENANCE_CRON || '30 23 * * *', () => {
-    runDwhIndexMaintenance().catch(err => console.error('⛔ Lỗi bảo trì index HCRC_DWH:', err.message));
+  cron.schedule(MAINTENANCE_CRON, () => {
+    runScheduledMaintenance().catch(err => console.error('⛔ Lỗi bảo trì index HCRC_DWH:', err.message));
   }, { timezone: 'Asia/Ho_Chi_Minh' });
 }

@@ -37,4 +37,14 @@ async function cleanupSystemLog() {
   console.log(`🧹 Đã dọn ${result.rowsAffected[0]} dòng SystemLog cũ hơn ${days} ngày.`);
 }
 
-module.exports = { cleanupSyncLog, cleanupAuditLog, cleanupSystemLog };
+// Lịch sử bảo trì DWH — chi tiết từng index (DwhMaintenanceSteps) tự xoá theo lượt.
+async function cleanupDwhMaintenanceHistory() {
+  const days = parseInt(process.env.SYNC_LOG_RETENTION_DAYS || '90', 10);
+  const pool = await getPool('ADMIN');
+  const result = await pool.request()
+    .input('cutoff', sql.DateTime2, new Date(Date.now() - days * 24 * 60 * 60 * 1000))
+    .query('DELETE FROM etl.DwhMaintenanceRuns WHERE StartedAt < @cutoff');
+  console.log(`🧹 Đã dọn ${result.rowsAffected[0]} lượt bảo trì DWH cũ hơn ${days} ngày.`);
+}
+
+module.exports = { cleanupSyncLog, cleanupAuditLog, cleanupSystemLog, cleanupDwhMaintenanceHistory };
