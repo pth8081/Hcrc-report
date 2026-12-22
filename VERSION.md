@@ -64,7 +64,8 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
   theo khách hàng", "Báo cáo chân dung khách hàng", "DIO theo ngành hàng",
   "Tồn kho", "Tồn kho theo ngưỡng", "Top 50 mặt hàng tồn kho trong ngày <=0",
   "Cảnh báo hàng tồn", 2 báo cáo "Core stock = 0", 2 báo cáo "Phủ hàng Core",
-  Push Sale (khi chọn đích danh Kho), "Báo cáo tự do" và "Hỏi đáp AI". Ô chọn
+  Push Sale (khi chọn đích danh Kho), Weekly Post (sheet "Theo siêu thị": doanh
+  thu bán lẻ, số bill), "Báo cáo tự do" và "Hỏi đáp AI". Ô chọn
   siêu thị cũng không hiện Kho. Kho đã khoá trong "Ánh xạ Điểm" vẫn bị loại.
   **Số có thể giảm so với trước.**
 - Các báo cáo đặt hàng, nhập hàng và 2 báo cáo tổng hợp doanh thu siêu thị vẫn
@@ -75,6 +76,12 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
   thống lấy dòng đầu, bỏ dòng sau. Hai dòng mà hệ thống chỉ lưu được 1 thì khác
   bất kỳ cột nào cũng báo lỗi, chỉ dòng giống hệt 100% mới bỏ bớt. Cùng mã khác
   siêu thị vẫn nhập bình thường.
+- Các trang nhập file còn lại (chỉ tiêu tháng/ngày, Push Sale, Tồn min ASM, Cảnh báo
+  hàng tồn, hàng Core, Truy xuất hàng hoá, Ánh xạ Điểm, NSO, HUB, và trang upload
+  cảnh báo tồn trên trang báo cáo): 2 dòng trùng mà nội dung khác nhau thì không nhập
+  gì và chỉ rõ 2 dòng đó, trước đây tự bỏ 1 dòng. Giống hệt nhau thì nhận 1 dòng.
+- Weekly Post: hết lỗi không mở được sheet "Chi tiết" khi siêu thị trong sheet
+  trọng số đã bị khoá.
 - Danh sách B2B trong lẻ: 1 mã có nhiều dòng ở siêu thị khác nhau thì gộp siêu
   thị lại, trước đây chỉ giữ dòng cuối. Hai "Giá trị điều kiện" khác nhau thì báo lỗi.
 - Thêm `quy_tắc_hệ_thống.md`: danh sách quy tắc người dùng đã duyệt, làm việc gì

@@ -59,7 +59,6 @@ function parseSheet(sheet) {
 
   const rows = [];
   const rowErrors = [];
-  const seen = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
@@ -90,11 +89,7 @@ function parseSheet(sheet) {
     // null = không nhập -> hỏi người nhập có tra "Danh sách hàng Core" không (lookupCoreList()).
     const laMaCoreText = str(laMaCoreRaw);
     const laMaCoreNhapTay = laMaCoreText && !EXCEL_ERROR.test(laMaCoreText) ? parseBool(laMaCoreText) : null;
-    const key = `${maDiem}\u0000${maHang}`;
-    if (seen.has(key)) { rowErrors.push(`Dòng ${rowNumber}: cặp (MaDiem, MaHang) "${maDiem}"/"${maHang}" đã xuất hiện ở dòng khác trong file`); return; }
-    seen.add(key);
-
-    rows.push({ maDiem, maHang, tenChungTPTS: EXCEL_ERROR.test(tenChungTPTS) ? null : tenChungTPTS || null, tonMin, ds2026DuKien, laMaCoreNhapTay });
+    rows.push({ rowNumber, maDiem, maHang, tenChungTPTS: EXCEL_ERROR.test(tenChungTPTS) ? null : tenChungTPTS || null, tonMin, ds2026DuKien, laMaCoreNhapTay });
   });
 
   const missing = missingColumns(OPTIONAL_COLUMNS, (field) => col[OPTIONAL_COLUMNS[field]] !== -1);
@@ -118,7 +113,6 @@ function parseNhomSheet(sheet) {
 
   const rows = [];
   const rowErrors = [];
-  const seen = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
@@ -133,11 +127,7 @@ function parseNhomSheet(sheet) {
     if (!maDiem) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: thiếu MaDiem`); return; }
     if (!maNganhHang) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: thiếu MaNganhHang`); return; }
     if (!nhomLon) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: thiếu NhomLon`); return; }
-    const key = `${maDiem}\u0000${maNganhHang}`;
-    if (seen.has(key)) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: cặp (MaDiem, MaNganhHang) "${maDiem}"/"${maNganhHang}" đã xuất hiện ở dòng khác trong sheet`); return; }
-    seen.add(key);
-
-    rows.push({ maDiem, maNganhHang, nhomLon });
+    rows.push({ rowNumber, maDiem, maNganhHang, nhomLon });
   });
 
   return { rows, rowErrors };

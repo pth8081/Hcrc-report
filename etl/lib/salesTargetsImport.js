@@ -60,6 +60,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { importConflictError } = require('./importPlan');
 
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const PERIOD_DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -290,6 +291,7 @@ function parseGenericShape(sheet, detected) {
     }
 
     rows.push({
+      rowNumber,
       entityCode,
       periodMonth: new Date(`${thang}-01T00:00:00Z`),
       targets
@@ -359,7 +361,7 @@ function parseLdtdDailyShape(sheet, detected) {
       if (nhomDiem !== null && nhomDiem !== undefined && String(nhomDiem).trim()) targets.NhomDiem = String(nhomDiem).trim();
     }
 
-    rows.push({ entityCode, periodMonth: new Date(`${dateISO}T00:00:00Z`), targets });
+    rows.push({ rowNumber, entityCode, periodMonth: new Date(`${dateISO}T00:00:00Z`), targets });
   });
 
   return { rows, rowErrors, hasColumn: (key) => ['ChiTieuDoanhThu', 'ChiTieuGiaoDich'].includes(key) || (key === 'NhomDiem' && nhomDiemCol !== -1) };
@@ -398,6 +400,7 @@ function parseHcrcDailyShape(sheet, detected) {
   const groups = new Map(); // "dateISO|entityCode" -> { entityCode, periodMonth, targets }
   const order = [];
   const rowErrors = [];
+  const conflicts = []; // cùng kỳ, siêu thị, loại chỉ tiêu mà 2 giá trị: không nhập cả file (quy tắc C4)
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber <= headerRow) return;
     const entityCodeRaw = row.getCell(maDoiTuongCol).value;
@@ -430,7 +433,9 @@ function parseHcrcDailyShape(sheet, detected) {
     }
     const group = groups.get(key);
     if (group.targets[fieldName] !== undefined) {
-      rowErrors.push(`Dòng ${rowNumber}: trùng "Mã loại chỉ tiêu" = "${maLoai}" cho cùng (Kỳ, Mã đối tượng chứa) đã gặp ở dòng trước — giữ giá trị dòng đầu`);
+      const what = `Dòng ${rowNumber}: "${entityCode}" ngày ${dateISO}, Mã loại chỉ tiêu "${maLoai}"`;
+      if (group.targets[fieldName] === giaTri) rowErrors.push(`${what} giống hệt dòng trước, bỏ bớt 1 dòng`);
+      else conflicts.push(`${what} có 2 giá trị khác nhau: ${group.targets[fieldName].toLocaleString('vi-VN')} và ${giaTri.toLocaleString('vi-VN')}`);
       return;
     }
     group.targets[fieldName] = giaTri;
@@ -443,6 +448,7 @@ function parseHcrcDailyShape(sheet, detected) {
     }
   });
 
+  if (conflicts.length) throw importConflictError(conflicts, rowErrors);
   const rows = order.map(key => groups.get(key)).filter(g => Object.keys(g.targets).length > 0);
   // Mẫu "dài": file không có dòng của loại chỉ tiêu nào thì giữ giá trị cũ của loại đó.
   return { rows, rowErrors, hasColumn: (key) => key === 'LoaiDoiTuongChua' && loaiDoiTuongCol !== -1 };

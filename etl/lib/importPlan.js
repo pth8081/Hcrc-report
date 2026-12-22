@@ -50,15 +50,41 @@ function planImport({ rows, existing, keyOf, fields, missing = [], keepBlank = [
   return plan;
 }
 
-// Bỏ dòng trùng khoá trong CHÍNH file (kể cả chỉ khác hoa/thường, CSDL coi là một), báo vào rowErrors.
+// Lỗi trong nội dung file làm cả file không được nhập: server.js trả 400 kèm danh sách rowErrors.
+const MAX_LISTED_CONFLICTS = 100;
+function importConflictError(conflicts, rowErrors = []) {
+  const more = conflicts.length > MAX_LISTED_CONFLICTS ? [`... và ${conflicts.length - MAX_LISTED_CONFLICTS} trường hợp nữa`] : [];
+  return Object.assign(new Error(`Chưa nhập gì: có ${conflicts.length} dòng khai trùng nhưng nội dung khác nhau, không biết dòng nào đúng. Giữ lại 1 dòng cho mỗi trường hợp dưới đây rồi nhập lại.`),
+    { isImportConflict: true, rowErrors: [...conflicts.slice(0, MAX_LISTED_CONFLICTS), ...more, ...rowErrors] });
+}
+
+// Các giá trị khác nhau giữa 2 dòng, vd "10 và 99". Bỏ qua rowNumber; chữ hoa/thường coi là giống nhau như CSDL.
+function rowDifferences(a, b) {
+  const text = (v) => (v && typeof v === 'object' ? JSON.stringify(v) : norm(v));
+  const values = ({ rowNumber, targets, ...rest }) => ({ ...rest, ...targets });
+  const [x, y] = [values(a), values(b)];
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])]
+    .filter(f => text(x[f]).toUpperCase() !== text(y[f]).toUpperCase() && !sameValue(x[f], y[f]))
+    .map(f => `${text(x[f]) || 'trống'} và ${text(y[f]) || 'trống'}`);
+}
+
+// Dòng trùng khoá trong CHÍNH file (kể cả chỉ khác hoa/thường, CSDL coi là một): CSDL chỉ lưu được 1. Giống hệt nhau thì
+// bỏ dòng sau và báo vào rowErrors; khác nhau thì báo lỗi, không nhập cả file (quy tắc C4).
 function dropDuplicateRows(rows, keyOf, describe, rowErrors) {
-  const seen = new Set();
-  return rows.filter(row => {
+  const seen = new Map();
+  const conflicts = [];
+  const at = (row) => (row.rowNumber ? `dòng ${row.rowNumber}` : 'dòng khác');
+  const kept = rows.filter(row => {
     const key = keyOf(row);
-    if (seen.has(key)) { rowErrors.push(`${describe(row)}: đã có ở dòng khác trong file, dòng sau bị bỏ qua`); return false; }
-    seen.add(key);
-    return true;
+    const first = seen.get(key);
+    if (!first) { seen.set(key, row); return true; }
+    const diffs = rowDifferences(first, row);
+    if (diffs.length) conflicts.push(`${describe(row)}: ${at(first)} và ${at(row)} khác nhau (${diffs.join('; ')})`);
+    else rowErrors.push(`${describe(row)}: ${at(row)} giống hệt ${at(first)}, bỏ bớt 1 dòng`);
+    return false;
   });
+  if (conflicts.length) throw importConflictError(conflicts, rowErrors);
+  return kept;
 }
 
 /**
@@ -115,5 +141,5 @@ async function deleteByIds(newRequest, table, rows) {
 }
 
 module.exports = {
-  planImport, missingColumns, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey, sameValue
+  planImport, missingColumns, dropDuplicateRows, importConflictError, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey, sameValue
 };

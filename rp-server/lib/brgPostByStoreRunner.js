@@ -20,8 +20,8 @@ const { loadCampaignData, buildStoreRows, divOrNull, buildCampaignHeader } = req
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
 
-const LOAI_LABEL = { MART: 'Mart', MINIMART: 'Mini Mart', KHO: 'Kho' };
-const GROUP_ORDER = ['MART', 'MINIMART', 'KHO'];
+const LOAI_LABEL = { MART: 'Mart', MINIMART: 'Mini Mart' }; // không có Kho (quy tắc A1)
+const GROUP_ORDER = ['MART', 'MINIMART'];
 const ROMAN = ['I', 'II', 'III'];
 
 function buildColumns() {

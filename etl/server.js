@@ -357,6 +357,8 @@ app.use('/admin/schema-monitor', adminSchemaMonitorRoutes);
 app.use('/admin/tls-certificate', adminTlsCertificateRoutes);
 
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  // File nhập có dòng mâu thuẫn: lỗi của file, không phải lỗi máy chủ (lib/importPlan.js:importConflictError).
+  if (err.isImportConflict) return res.status(400).json({ error: err.message, rowErrors: err.rowErrors });
   console.error(err);
   // Ghi vào etl.SystemLog (trang "Log") — lỗi route KHÔNG bắt riêng (rơi tới
   // đây) trước đây chỉ có ở pm2 log, không xem lại được qua giao diện.

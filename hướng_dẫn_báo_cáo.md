@@ -1795,6 +1795,9 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
    dòng đang lưu mà file không thay. Riêng 2 dòng mà hệ thống chỉ lưu được 1 (Forecast Post: cùng hệt phạm vi; Weekly
    Post: cùng "Áp dụng", hoặc 1 dòng là `All`, hoặc file không có cột "Áp dụng") thì khác **bất kỳ cột nào**, kể cả 1 ô
    trống 1 ô có số, cũng không nhập gì. Chỉ giống hệt 100% mới bỏ bớt 1 dòng. Code: `etl/lib/priceConflict.js`.
+6. **Mọi trang trong bảng dưới** (bản 14.67): 2 dòng trùng khoá mà khác nhau ở bất kỳ cột nào hệ thống đọc thì không nhập gì, thông
+   báo ghi rõ 2 dòng nào, 2 giá trị nào. Giống hệt nhau thì nhận 1 dòng và báo lại. Trước đây các trang này nhận 1 dòng
+   và bỏ dòng kia. Không phân biệt chữ hoa/thường. Code: `etl/lib/importPlan.js:dropDuplicateRows()`.
 
 | Trang | Dòng trùng khi giống nhau (cột khoá) | "Thay toàn bộ" chỉ thay |
 |---|---|---|

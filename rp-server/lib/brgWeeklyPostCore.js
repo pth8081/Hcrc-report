@@ -163,7 +163,7 @@ function storeMatchesApplyScope(applyScope, maDiem, diemMapping) {
   // khai đúng Mart/MiniMart không dính lỗi, GỘP xong thành 'All' thì
   // dính) — kiểm tra NGAY ở đây, trước mọi nhánh khác, để chặn Kho CẢ 2
   // trường hợp cũ (SKU khai thẳng 'All') lẫn mới (SKU gộp từ 2 dòng).
-  if (loaiChuoi === 'KHO') return false;
+  if (!info || loaiChuoi === 'KHO') return false; // !info: siêu thị đã khoá/không còn trong "Ánh xạ Điểm"
   if (applyScope === 'All' || !applyScope) return true;
   if (applyScope === 'Mart') return loaiChuoi === 'MART';
   if (applyScope === 'MiniMart') return loaiChuoi === 'MINIMART';
@@ -344,6 +344,7 @@ function buildStoreRows(data) {
 
   const rows = [];
   for (const [maDiem, info] of diemMapping) {
+    if (info.loaiChuoi === 'KHO') continue; // Kho không có dòng, không cộng vào doanh thu bán lẻ/số bill (quy tắc A1)
     const acc = perStore.get(maDiem) || { actualQty: 0, actualRevenue: 0, targetQty: 0, targetRevenue: 0, stockQty: 0, stockValue: 0 };
     // wide (bản 11.42) — Doanh thu/Bill bán lẻ CẢ SIÊU THỊ, KHÁC
     // `acc.actualRevenue` (chỉ riêng SKU khuyến mãi) — xem
@@ -1016,7 +1017,7 @@ function buildDetailRows(data) {
   }
 
   for (const sku of skuMaster) {
-    for (const [maDiem, info] of diemMapping) getRow(maDiem, info, sku); // đảm bảo CÓ dòng dù = 0
+    for (const [maDiem, info] of diemMapping) if (info.loaiChuoi !== 'KHO') getRow(maDiem, info, sku); // đảm bảo CÓ dòng dù = 0
 
     const storeSalesMap = sales.byMaHangStore.get(sku.maHang);
     if (storeSalesMap) {

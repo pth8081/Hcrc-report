@@ -23,6 +23,10 @@ Trang này có 3 loại việc:
 | Khai danh mục, chiến dịch, ngưỡng tồn | Nhóm "Cấu hình khác" | Phòng phụ trách báo cáo |
 | Kết nối, đồng bộ, theo dõi | Nguồn dữ liệu, Đồng bộ, Log... | IT |
 
+**Nhập file có dòng trùng (áp dụng cho mọi trang):** 2 dòng cùng mã, cùng siêu thị (cùng tháng/ngày với chỉ tiêu) mà nội
+dung khác nhau thì **cả file không được nhập**, thông báo ghi rõ dòng nào để sửa. Hai dòng giống hệt nhau thì hệ thống nhận
+1 dòng và báo lại.
+
 **Báo cáo thiếu số thì xem theo thứ tự:**
 1. Thiếu cả siêu thị: kiểm tra "Ánh xạ Điểm - STK_ID".
 2. Cột chỉ tiêu hoặc % hoàn thành hiện "—": chưa nhập chỉ tiêu cho đúng siêu thị/tháng đó.

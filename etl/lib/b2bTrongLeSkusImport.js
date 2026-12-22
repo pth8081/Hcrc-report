@@ -125,7 +125,8 @@ function mergeSameSku(list, priceConflicts, mergedNotes) {
     priceConflicts.push(`Mã hàng "${first.maHang}": danh sách siêu thị của ${list.length} dòng gộp lại quá dài. Dùng 1 dòng "All" kèm "Mã Điểm loại trừ" thay cho việc liệt kê`);
     return first;
   }
-  mergedNotes.push(`Mã hàng "${first.maHang}": đã gộp ${list.length} dòng (${list.map(r => r.rowNumber).join(', ')}), áp dụng ${merged.maDiemApDung}${merged.maDiemLoaiTru ? ` trừ ${merged.maDiemLoaiTru}` : ''}`);
+  const otherName = list.map(r => r.tenHang).find(t => t && t !== merged.tenHang);
+  mergedNotes.push(`Mã hàng "${first.maHang}": đã gộp ${list.length} dòng (${list.map(r => r.rowNumber).join(', ')}), áp dụng ${merged.maDiemApDung}${merged.maDiemLoaiTru ? ` trừ ${merged.maDiemLoaiTru}` : ''}${otherName ? `. Tên hàng ghi khác nhau, lấy "${merged.tenHang}", không lấy "${otherName}"` : ''}`);
   return merged;
 }
 

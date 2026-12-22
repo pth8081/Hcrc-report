@@ -240,6 +240,7 @@ router.post('/import', requireMenuEdit(menuCode), upload.single('file'), async (
     try {
       parsed = await parseSalesTargetsFile(req.file.buffer);
     } catch (err) {
+      if (err.isImportConflict) throw err;
       return res.status(400).json({ error: err.message });
     }
     const { rowErrors, hasColumn } = parsed;

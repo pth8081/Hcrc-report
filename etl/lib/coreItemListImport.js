@@ -33,7 +33,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
-const { missingColumns, deleteByIds, makeKey } = require('./importPlan');
+const { missingColumns, deleteByIds, makeKey, dropDuplicateRows } = require('./importPlan');
 
 // MAX_IMPORT_ROWS (bản 9.46, NÂNG từ 20000 lên 50000) — Core giờ khai theo
 // TỪNG kho (xem chú thích bản 9.46 ở trên) nên cùng 1 mã hàng lặp lại ở
@@ -95,7 +95,6 @@ function parseSheet(sheet, loaiDiem) {
 
   const rows = [];
   const rowErrors = [];
-  const seenInSheet = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
@@ -116,11 +115,9 @@ function parseSheet(sheet, loaiDiem) {
 
     if (!maHang) { rowErrors.push(`Sheet "${sheet.name}" dòng ${rowNumber}: thiếu MaHang`); return; }
     if (!maKho) { rowErrors.push(`Sheet "${sheet.name}" dòng ${rowNumber}: thiếu MaKho`); return; }
-    const key = `${maKho}|${maHang}`;
-    if (seenInSheet.has(key)) { rowErrors.push(`Sheet "${sheet.name}" dòng ${rowNumber}: cặp (MaKho "${maKho}", MaHang "${maHang}") đã xuất hiện ở dòng khác trong CHÍNH sheet này`); return; }
-    seenInSheet.add(key);
 
     rows.push({
+      rowNumber,
       loaiDiem,
       maKho,
       maDiem: maDiem || null,
@@ -151,7 +148,6 @@ async function parseCoreItemListFile(buffer) {
 
   const sheets = {};
   const rowErrors = [];
-  const seenKeys = new Map(); // CSDL khoá theo (MaKho, MaHang), chung cho cả 2 sheet
   let matchedAnySheet = false;
 
   for (const sheet of workbook.worksheets) {
@@ -163,21 +159,17 @@ async function parseCoreItemListFile(buffer) {
     }
     const { rows, rowErrors: sheetErrors, missing } = parseSheet(sheet, loaiDiem);
     rowErrors.push(...sheetErrors);
-    const uniqueRows = rows.filter(r => {
-      const key = makeKey(r.maKho, r.maHang);
-      if (seenKeys.has(key)) {
-        rowErrors.push(`Sheet "${sheet.name}": cặp (MaKho "${r.maKho}", MaHang "${r.maHang}") đã có ở sheet "${seenKeys.get(key)}"`);
-        return false;
-      }
-      seenKeys.set(key, sheet.name);
-      return true;
-    });
-    sheets[loaiDiem] = { rows: uniqueRows, missing };
+    sheets[loaiDiem] = { rows, missing };
   }
 
   if (!matchedAnySheet) {
     throw new Error('File không có sheet nào tên đúng "Core Mart" hoặc "Core Minimart"');
   }
+
+  // CSDL khoá theo (MaKho, MaHang), chung cho cả 2 sheet.
+  const kept = new Set(dropDuplicateRows(Object.values(sheets).flatMap(s => s.rows), r => makeKey(r.maKho, r.maHang),
+    r => `Sheet "${LOAI_DIEM_TO_SHEET[r.loaiDiem]}" mã hàng "${r.maHang}" kho "${r.maKho}"`, rowErrors));
+  for (const s of Object.values(sheets)) s.rows = s.rows.filter(r => kept.has(r));
 
   return { sheets, rowErrors };
 }

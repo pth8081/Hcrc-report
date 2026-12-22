@@ -107,7 +107,6 @@ async function parseDiemStkMappingFile(buffer) {
 
   const rows = [];
   const rowErrors = [];
-  const seenInFile = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
@@ -125,8 +124,6 @@ async function parseDiemStkMappingFile(buffer) {
     if (!maDiem && !maStkCuRaw && !maStkMoiRaw && !tenSieuThi && !buId && !loaiChuoiRaw && !maQLKVRaw && !mienRaw && !vungQLRaw) return; // dòng trống bỏ qua
 
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaDiem`); return; }
-    if (seenInFile.has(maDiem)) { rowErrors.push(`Dòng ${rowNumber}: MaDiem "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH file này`); return; }
-    seenInFile.add(maDiem);
 
     const { value: loaiChuoi, error: loaiChuoiError } = normalizeLoaiChuoi(loaiChuoiRaw);
     if (loaiChuoiError) { rowErrors.push(`Dòng ${rowNumber}: ${loaiChuoiError}`); return; }
@@ -135,6 +132,7 @@ async function parseDiemStkMappingFile(buffer) {
     const { value: vungQL } = normalizeVungQL(vungQLRaw);
 
     rows.push({
+      rowNumber,
       maDiem,
       maStkCu: parseStkList(maStkCuRaw),
       maStkMoi: parseStkList(maStkMoiRaw),

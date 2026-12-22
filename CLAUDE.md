@@ -940,7 +940,8 @@ Trang nhập file Excel mới (hoặc sửa trang cũ) ở etl-admin PHẢI:
 4. Thêm trang vào bảng ở mục 16.1 của `hướng_dẫn_báo_cáo.md`.
 5. File có GIÁ theo mã hàng: cùng mã, cùng 1 siêu thị mà 2 giá khác nhau thì báo lỗi, không nhập cả file
    (`etl/lib/priceConflict.js`); cùng mã khác siêu thị thì nhập bình thường, không được âm thầm bỏ dòng nào.
-   Hệ thống chỉ lưu được 1 trong 2 dòng mà 2 dòng không giống hệt 100% (khác bất kỳ cột nào) thì cũng báo lỗi.
+6. MỌI file: 2 dòng cùng khoá mà không giống hệt 100% thì báo lỗi, không nhập cả file; giống hệt thì bỏ bớt 1 dòng và
+   báo lại. Parser không tự bỏ dòng trùng, chỉ trả `rowNumber`; route gọi `importPlan.js:dropDuplicateRows()`.
 
 **Lý do**: người dùng cần sửa 1 cột của file hàng nghìn dòng mà không sợ mất dữ
 liệu đã nhập, và cần 1 cách nhập giống nhau ở mọi trang.

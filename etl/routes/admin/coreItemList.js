@@ -106,6 +106,7 @@ router.post('/import', requireMenuEdit('core-item-list'), upload.single('file'),
     try {
       parsed = await parseCoreItemListFile(req.file.buffer);
     } catch (err) {
+      if (err.isImportConflict) throw err;
       return res.status(400).json({ error: err.message });
     }
     const { sheets, rowErrors } = parsed;

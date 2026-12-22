@@ -22,7 +22,7 @@ const {
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -302,10 +302,8 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors, missing } = parsed;
-    if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
-    const blocked = replaceBlockedByErrors(req.body, rowErrors);
-    if (blocked) return res.status(400).json(blocked);
+    const { rowErrors, missing } = parsed;
+    if (!parsed.rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
 
     // Validate + TỰ NỘI SUY "Mã ST" (bản 12.24, theo yêu cầu người dùng) —
     // khớp như Mã Điểm trước; KHÔNG khớp thì thử khớp như MÃ KHO (STK_ID)
@@ -314,31 +312,17 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     // chặn hẳn (lỗi cấu hình thật, cùng tinh thần diemStkMapping.js: dễ
     // cộng nhầm/thiếu doanh thu nếu chỉ bỏ qua đúng dòng lỗi).
     const diemLookup = await loadDiemStkLookup();
-    const { invalid: invalidMaDiem, autoMapped } = resolveMaDiemRows(rows, diemLookup);
+    const { invalid: invalidMaDiem, autoMapped } = resolveMaDiemRows(parsed.rows, diemLookup);
     if (invalidMaDiem.length) {
       return res.status(400).json({
         error: `"Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID", hoặc chữ "All"`,
         rowErrors
       });
     }
-    // Sau khi khớp/nội suy, 2 dòng gõ KHÁC NHAU (vd 1 dòng gõ Mã Điểm, 1
-    // dòng gõ mã kho của CHÍNH siêu thị đó) có thể quy về CÙNG 1 Mã Điểm —
-    // parsePushSaleSkuFile() chỉ phát hiện trùng dựa trên chuỗi gõ NGUYÊN
-    // VĂN (chưa nội suy), nên KHÔNG bắt được trường hợp này — chặn HẲN ở
-    // đây (không rõ dòng nào mới đúng ý admin).
-    const seenAfterResolve = new Map();
-    const dupeAfterResolve = [];
-    for (const r of rows) {
-      const key = `${r.maHang}\u0000${r.maDiem}`;
-      if (seenAfterResolve.has(key)) dupeAfterResolve.push(`${r.maHang} / ${r.maDiem}`);
-      seenAfterResolve.set(key, true);
-    }
-    if (dupeAfterResolve.length) {
-      return res.status(400).json({
-        error: `Trùng Mã hàng + Mã ST sau khi quy về đúng Mã Điểm (có thể do 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho của CHÍNH siêu thị đó): ${[...new Set(dupeAfterResolve)].join(', ')}`,
-        rowErrors
-      });
-    }
+    // Tìm dòng trùng SAU khi quy về Mã Điểm: 1 dòng gõ Mã Điểm, 1 dòng gõ mã kho của chính siêu thị đó là cùng 1 siêu thị.
+    const rows = dropDuplicateRows(parsed.rows, r => makeKey(r.maHang, r.maDiem), r => `Mã hàng "${r.maHang}" siêu thị "${r.maDiem}"`, rowErrors);
+    const blocked = replaceBlockedByErrors(req.body, rowErrors);
+    if (blocked) return res.status(400).json(blocked);
 
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);

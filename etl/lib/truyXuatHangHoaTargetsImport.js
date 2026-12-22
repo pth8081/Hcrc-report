@@ -78,25 +78,20 @@ async function parseTruyXuatHangHoaTargetsFile(buffer) {
     throw new Error('Thiếu cột "Mã hàng" (hoặc "Mã sản phẩm") — kiểm tra lại dòng tiêu đề (dòng 1)');
   }
 
-  // Khử trùng theo Mã hàng NGAY TRONG 1 FILE (dòng SAU đè dòng TRƯỚC) —
-  // ĐÚNG tinh thần b2bTrongLeSkusImport.js, tránh lỗi SQL "UPDATE/DELETE
-  // cùng 1 dòng nhiều lần" ở bước MERGE.
-  const rowsByMaHang = new Map();
+  // Mã hàng lặp lại trong file: route xử lý bằng importPlan.js:dropDuplicateRows().
+  const rows = [];
   const rowErrors = [];
   const lastRow = Math.min(sheet.rowCount, MAX_IMPORT_ROWS + 1);
   for (let r = 2; r <= lastRow; r++) {
     const maHang = cellText(sheet, r, col.maHang);
     if (!maHang) continue; // dòng trống/hết dữ liệu — bỏ qua, không báo lỗi
-    if (rowsByMaHang.has(maHang)) {
-      rowErrors.push(`Dòng ${r}: Mã hàng "${maHang}" bị lặp lại trong file này — chỉ giữ dòng CUỐI (dòng ${r}), các dòng trước đó của mã này trong file bị bỏ qua.`);
-    }
-    rowsByMaHang.set(maHang, { maHang, ghiChu: cellText(sheet, r, col.ghiChu) });
+    rows.push({ rowNumber: r, maHang, ghiChu: cellText(sheet, r, col.ghiChu) });
   }
   if (sheet.rowCount > MAX_IMPORT_ROWS + 1) {
     rowErrors.push(`File có hơn ${MAX_IMPORT_ROWS} dòng — chỉ đọc ${MAX_IMPORT_ROWS} dòng đầu, các dòng sau bị bỏ qua.`);
   }
   const missing = missingColumns({ ghiChu: 'Ghi chú' }, () => col.ghiChu !== -1);
-  return { rows: [...rowsByMaHang.values()], rowErrors, missing };
+  return { rows, rowErrors, missing };
 }
 
 function sqlNStr(value) { return `N'${String(value).replace(/'/g, "''")}'`; }

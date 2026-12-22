@@ -31,7 +31,8 @@ function parseSheet(sheet) {
 
   const rows = [];
   const rowErrors = [];
-  const seen = new Set();
+  const seen = new Map();
+  const conflicts = []; // cùng mã + siêu thị mà khác nhau: không nhập cả file (quy tắc C4), giống etl/lib/importPlan.js
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
@@ -50,12 +51,22 @@ function parseSheet(sheet) {
     const nguongCanhBao = Number(nguongRaw);
     if (!Number.isFinite(nguongCanhBao)) { rowErrors.push(`Dòng ${rowNumber}: NguongCanhBao "${nguongRaw}" không phải số hợp lệ`); return; }
     const key = `${maHang}\u0000${maDiem}`.toUpperCase();
-    if (seen.has(key)) { rowErrors.push(`Dòng ${rowNumber}: cặp (MaHang, MaDiem) "${maHang}"/"${maDiem}" đã xuất hiện ở dòng khác trong file`); return; }
-    seen.add(key);
+    const content = [nguongCanhBao, tenHang, nhaCungCap];
+    const first = seen.get(key);
+    if (first) {
+      const diffs = content.map((v, i) => [first.content[i], v]).filter(([a, b]) => String(a).toUpperCase() !== String(b).toUpperCase());
+      if (diffs.length) conflicts.push(`Mã hàng "${maHang}" siêu thị "${maDiem}": dòng ${first.rowNumber} và dòng ${rowNumber} khác nhau (${diffs.map(([a, b]) => `${a === '' ? 'trống' : a} và ${b === '' ? 'trống' : b}`).join('; ')})`);
+      else rowErrors.push(`Mã hàng "${maHang}" siêu thị "${maDiem}": dòng ${rowNumber} giống hệt dòng ${first.rowNumber}, bỏ bớt 1 dòng`);
+      return;
+    }
+    seen.set(key, { rowNumber, content });
 
     rows.push({ maHang, maDiem, nguongCanhBao, tenHang: tenHang || null, nhaCungCap: nhaCungCap || null });
   });
 
+  if (conflicts.length) {
+    throw new Error(`Chưa nhập gì: có ${conflicts.length} dòng khai trùng nhưng nội dung khác nhau, giữ lại 1 dòng cho mỗi trường hợp rồi nhập lại. ${conflicts.slice(0, 20).join('; ')}${conflicts.length > 20 ? '; ...' : ''}`);
+  }
   const optional = { tenHang: 'TenHang', nhaCungCap: 'NhaCungCap' };
   const missing = Object.keys(optional).filter(field => col[optional[field]] === -1);
   return { rows, rowErrors, missing };

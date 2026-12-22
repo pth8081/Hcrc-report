@@ -33,7 +33,6 @@ async function parseHubStoresFile(buffer) {
 
   const rows = [];
   const rowErrors = [];
-  const seenInFile = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
@@ -44,10 +43,8 @@ async function parseHubStoresFile(buffer) {
     if (!maDiem && !tenSieuThi) return; // dòng trống bỏ qua
 
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaDiem`); return; }
-    if (seenInFile.has(maDiem)) { rowErrors.push(`Dòng ${rowNumber}: MaDiem "${maDiem}" đã xuất hiện ở dòng khác trong CHÍNH file này`); return; }
-    seenInFile.add(maDiem);
 
-    rows.push({ maDiem, tenSieuThi: tenSieuThi || null });
+    rows.push({ rowNumber, maDiem, tenSieuThi: tenSieuThi || null });
   });
 
   return { rows, rowErrors, missing: missingColumns({ tenSieuThi: 'TenSieuThi' }, () => col.TenSieuThi !== -1) };

@@ -149,6 +149,10 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
   đã hỗ trợ từ trước), mà CẢ số lượng/doanh thu KẾ HOẠCH cũng khác nhau
   giữa Mart và MiniMart.
 
+  **Không tính Kho (bản 14.67)**: mã Điểm có Loại chuỗi = `KHO` không có dòng nào ở sheet "Theo siêu thị" và "Chi tiết",
+  không cộng vào "Tổng doanh thu bán lẻ thực tế", "Số lượng Bill bán lẻ", dòng Tổng cộng. Siêu thị đã khoá ở "Ánh xạ Điểm -
+  STK_ID" mà còn trong sheet trọng số thì bỏ qua, chỉ tiêu chia cho các siêu thị còn lại.
+
   **Quy tắc loại trừ/cảnh báo khi nhập file** (xem
   `etl/lib/promoCampaignImport.js:buildSkuRows()`) — khoá phát hiện trùng
   lặp đổi từ CHỈ "Mã 10 số" sang CẶP ("Mã 10 số", "Áp dụng"):

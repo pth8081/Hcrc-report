@@ -40,7 +40,6 @@ function parseSheet(sheet) {
 
   const rows = [];
   const rowErrors = [];
-  const seen = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
@@ -58,11 +57,7 @@ function parseSheet(sheet) {
     if (str(nguongRaw) === '') { rowErrors.push(`Dòng ${rowNumber}: thiếu NguongCanhBao (mã hàng "${maHang}")`); return; }
     const nguongCanhBao = Number(nguongRaw);
     if (!Number.isFinite(nguongCanhBao)) { rowErrors.push(`Dòng ${rowNumber}: NguongCanhBao "${nguongRaw}" không phải số hợp lệ`); return; }
-    const key = `${maHang}\u0000${maDiem}`;
-    if (seen.has(key)) { rowErrors.push(`Dòng ${rowNumber}: cặp (MaHang, MaDiem) "${maHang}"/"${maDiem}" đã xuất hiện ở dòng khác trong file`); return; }
-    seen.add(key);
-
-    rows.push({ maHang, maDiem, nguongCanhBao, tenHang: tenHang || null, nhaCungCap: nhaCungCap || null });
+    rows.push({ rowNumber, maHang, maDiem, nguongCanhBao, tenHang: tenHang || null, nhaCungCap: nhaCungCap || null });
   });
 
   const optional = { tenHang: 'TenHang', nhaCungCap: 'NhaCungCap' };

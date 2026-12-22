@@ -289,7 +289,7 @@ function parseTargetSheet(sheet) {
     const maDiemLoaiTruMinimart = str(cell(col.MaDiemLoaiTruMinimart)) || null;
 
     const scopeKey = [
-      maHang,
+      maHang.toUpperCase(),
       normalizeScopeListForDedup(maDiemApDung),
       normalizeScopeListForDedup(maDiemLoaiTru),
       (apDungMart || '').toUpperCase(),
@@ -545,7 +545,7 @@ function parsePricingSheet(sheet) {
     const maDiemLoaiTruMinimart = str(cell(col.MaDiemLoaiTruMinimart)) || null;
 
     const scopeKey = [
-      maHang,
+      maHang.toUpperCase(),
       // maDiem.toUpperCase() — KHÔNG qua normalizeScopeListForDedup() như
       // maDiemLoaiTru/maDiemLoaiTruMart/maDiemLoaiTruMinimart bên dưới —
       // "Mã ST" (khác "Mã điểm áp dụng" của Targets) LUÔN là 1 MÃ ĐƠN,
