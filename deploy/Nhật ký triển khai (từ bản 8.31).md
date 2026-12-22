@@ -21,7 +21,9 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 Các bước triển khai (đúng thứ tự):
 1. `git pull`.
-2. Trên CSDL `HCRC_RP`: `DELETE FROM app.MenuItems WHERE Code = 'huong-dan';` (đã có trong `rp-db/schema.sql`).
+2. Trang báo cáo → "Phân quyền": vai trò nào chỉ có "Hướng dẫn" mà chưa có "Hướng dẫn nghiệp vụ" thì tick thêm
+   "Hướng dẫn nghiệp vụ" (ETL và API không cần làm bước này). Sau đó trên CSDL `HCRC_RP`:
+   `DELETE FROM app.MenuItems WHERE Code = 'huong-dan';` (đã có trong `rp-db/schema.sql`).
 3. `cd etl-admin && npm install && npm run build`.
 4. `cd api-admin && npm install && npm run build`.
 5. `cd rp-user && npm run build`.

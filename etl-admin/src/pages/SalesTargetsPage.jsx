@@ -165,7 +165,8 @@ function NganhHangDoanhThuColumns() {
       <li>8 cột TƯƠNG TỰ, thêm hậu tố <code>_LFL</code>/<code>_NSO</code> cho 2 khối còn lại
         (vd <code>ChiTieuDoanhThuBanLe_LFL</code>) — tổng 12 cột chỉ tiêu, 3 khối ĐỘC LẬP
         (KHÔNG tự cộng Tổng = LFL + NSO, admin tự nhập đúng kế hoạch của từng khối). Khối
-        CHƯA điền đủ bộ cột riêng sẽ hiện "—" ở "% so chỉ tiêu" của đúng khối đó.</li>
+        CHƯA điền cột nào sẽ hiện "—" ở "% so chỉ tiêu". Phải điền đủ cả Bán lẻ và Bán buôn: chỉ
+        điền 1 trong 2 thì "Total" coi cột còn thiếu là 0, "% so chỉ tiêu" sẽ cao hơn thật.</li>
     </ul>
   );
 }

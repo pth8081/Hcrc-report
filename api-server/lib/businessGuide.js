@@ -60,6 +60,9 @@ function canSee(item, context) {
   return item.codes.some(c => c === '*' || (c !== 'system' && context.menuAccess.has(c)));
 }
 
+// Ảnh trong tài liệu nằm ở repo, trang web không phục vụ: hiện tên ảnh thay cho ảnh vỡ.
+const hideLocalImages = (md) => md.replace(/!\[([^\]]*)\]\((?!https?:)[^)]*\)/g, '*(Ảnh minh hoạ: $1)*');
+
 // Trả null khi file không có hoặc nằm ngoài repo.
 async function readDoc(ref) {
   const [file, section] = ref.split('#');
@@ -75,7 +78,7 @@ async function readDoc(ref) {
     markdown = end === -1 ? rest : rest.slice(0, end + 3);
   }
   const heading = markdown.match(/^#{1,2} (.+)$/m);
-  return { ref, title: heading ? heading[1].replace(/[`*]/g, '').trim() : path.basename(file, '.md'), markdown };
+  return { ref, title: heading ? heading[1].replace(/[`*]/g, '').trim() : path.basename(file, '.md'), markdown: hideLocalImages(markdown) };
 }
 
 async function getGuideForContext(guideFile, context, menuCatalog) {

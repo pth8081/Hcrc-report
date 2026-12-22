@@ -101,7 +101,7 @@ quyền có hiệu lực ngay lập tức, không cần đợi.
 | Danh sách hàng Core | **KHÔNG** — bắt buộc quyền Sửa |
 | Phân quyền | Có |
 | Vai trò | Có |
-| Hướng dẫn | Xem tự do, không cần cấp quyền riêng |
+| Hướng dẫn nghiệp vụ | Có (chỉ xem, chỉ hiện nội dung của trang mình có quyền) |
 
 ---
 
@@ -138,7 +138,7 @@ trị trong mục này).
 | Tài khoản quản trị | Có |
 | Vai trò | Có |
 | Cấu hình Voucher | Có |
-| Hướng dẫn | Xem tự do |
+| Hướng dẫn nghiệp vụ | Có (chỉ xem, chỉ hiện nội dung của trang mình có quyền) |
 
 ---
 
@@ -218,7 +218,7 @@ không phụ thuộc hệ thống HCRC Workspace có đang hoạt động hay kh
 | ├ Cảnh báo bất thường | Hệ thống |
 | ├ Xác thực HCRC Workspace | Hệ thống |
 | └ Log | Hệ thống |
-| Hướng dẫn | gốc — xem tự do |
+| Hướng dẫn nghiệp vụ | gốc (chỉ hiện báo cáo được cấp quyền) |
 
 ---
 

@@ -70,6 +70,9 @@ async function getReportDocInfo(reportId) {
   return map.get(reportId) || null;
 }
 
+// Ảnh trong tài liệu nằm ở repo, trang web không phục vụ: hiện tên ảnh thay cho ảnh vỡ.
+const hideLocalImages = (md) => md.replace(/!\[([^\]]*)\]\((?!https?:)[^)]*\)/g, '*(Ảnh minh hoạ: $1)*');
+
 // readReportDocMarkdown(reportId) -> { file, markdown } | null — null khi
 // KHÔNG tìm thấy dòng trong mục 17 (báo cáo thiếu tài liệu), file không
 // tồn tại trên đĩa, hoặc đường dẫn khai trong mục 17 (dù không phải input
@@ -87,7 +90,7 @@ async function readReportDocMarkdown(reportId) {
   if (resolved !== REPO_ROOT && !resolved.startsWith(REPO_ROOT + path.sep)) return null;
   try {
     const markdown = await fs.readFile(resolved, 'utf8');
-    return { file: info.file, markdown };
+    return { file: info.file, markdown: hideLocalImages(markdown) };
   } catch {
     return null;
   }

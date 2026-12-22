@@ -50,7 +50,9 @@ và phạm vi "Thay toàn bộ" của từng trang.
 Quyền xem: `sales-targets-corp`
 Tài liệu: `báo cáo doanh thu cuối ngày.md`, `báo cáo doanh thu thành viên.md`
 
-**Dùng cho:** "Báo cáo doanh thu cuối ngày LDTD" và bản "(Thành viên)". Chỉ tiêu nhập **theo ngày**.
+**Dùng cho:** "Báo cáo doanh thu cuối ngày LDTD" và bản "(Thành viên)", báo cáo tổng hợp doanh thu siêu thị của
+LĐTĐ, và dòng Tổng cộng của "Báo cáo doanh thu theo ngành hàng (LDTD)" khi chọn xem theo siêu thị.
+Chỉ tiêu nhập **theo ngày**.
 
 | Cột | Bắt buộc | Ý nghĩa |
 |---|---|---|
@@ -65,7 +67,9 @@ Báo cáo hiện "—" ở cột chỉ tiêu hoặc % đạt nghĩa là siêu th
 Quyền xem: `sales-targets-hcrc`
 Tài liệu: `báo cáo doanh thu cuối ngày.md`, `báo cáo doanh thu thành viên.md`
 
-**Dùng cho:** "Báo cáo doanh thu cuối ngày HCRC" và bản "(Thành viên)". Chỉ tiêu nhập **theo ngày**.
+**Dùng cho:** "Báo cáo doanh thu cuối ngày HCRC" và bản "(Thành viên)", báo cáo tổng hợp doanh thu siêu thị của
+HCRC, và dòng Tổng cộng của "Báo cáo doanh thu theo ngành hàng" khi chọn xem theo siêu thị.
+Chỉ tiêu nhập **theo ngày**.
 
 | Cột | Bắt buộc | Ý nghĩa |
 |---|---|---|
@@ -86,7 +90,8 @@ Tài liệu: `bc-doanhthu-mtd-ke-hoach.md`
 | Cột | Bắt buộc | Ý nghĩa |
 |---|---|---|
 | MaSieuThi, Thang (`YYYY-MM`) | Có | Siêu thị và tháng |
-| ChiTieuDoanhThu, ChiTieuBanLe, ChiTieuB2B | Không | Chỉ tiêu Tổng, Bán lẻ, B2B |
+| ChiTieuDoanhThu | Nên có | Chỉ tiêu **Tổng**. Báo cáo không tự cộng Bán lẻ + B2B, để trống thì cột Tổng và % hoàn thành hiện "—" |
+| ChiTieuBanLe, ChiTieuB2B | Không | Chỉ tiêu Bán lẻ, B2B |
 | UocThucHienBanLe, UocThucHienBanBuon | Không | Ước thực hiện cuối tháng |
 
 - Cột CTTV, Horeca, KhachBuon trong file không còn dùng. Số thực đạt 3 nhóm này tự tính theo phân loại
@@ -97,8 +102,10 @@ Quyền xem: `b2b-trongle-skus`
 Tài liệu: `bc-doanhthu-mtd-ke-hoach.md`
 
 Nằm chung trang với "Chỉ tiêu Doanh thu MTD theo kế hoạch". Là danh sách mã hàng mà khi **một đơn hàng**
-mua mã đó với giá trị trên "Giá trị điều kiện" thì coi là khách mua sỉ, dù mua ở quầy bán lẻ. Báo cáo trừ
-phần này khỏi "Bán lẻ" và cộng vào "B2B".
+mua mã đó với giá trị trên "Giá trị điều kiện" thì coi là khách mua sỉ, dù mua ở quầy bán lẻ.
+
+Báo cáo hiện phần này ở 2 khối riêng: "Doanh số B2B trong lẻ" và "Thực đạt bán lẻ khi trừ B2B trong lẻ".
+Cột "Bán lẻ" và "B2B" chính **giữ nguyên số gốc**, không bị trừ hay cộng thêm.
 
 | Cột | Bắt buộc | Ý nghĩa |
 |---|---|---|
@@ -106,7 +113,7 @@ phần này khỏi "Bán lẻ" và cộng vào "B2B".
 | Tên hàng | Không | |
 | Mã Điểm áp dụng | Không | `All` hoặc để trống = mọi siêu thị; hoặc các mã Điểm cách nhau dấu phẩy |
 | Mã Điểm loại trừ | Không | Chỉ dùng khi áp dụng = `All` |
-| Giá trị điều kiện | Không | Ngưỡng của 1 đơn hàng, riêng từng mã. Mã mới để trống = 5.000.000đ; mã đã có để trống = giữ ngưỡng cũ |
+| Giá trị điều kiện | Không | Ngưỡng của 1 đơn hàng, riêng từng mã, thấp nhất 1.000.000đ. Mã mới để trống = 5.000.000đ; mã đã có để trống = giữ ngưỡng cũ |
 
 ### Chỉ tiêu Doanh thu theo ngành hàng (HCRC và LDTD)
 Quyền xem: `sales-targets-nganhhang-dt`, `sales-targets-nganhhang-dt-ldtd`
@@ -120,10 +127,11 @@ Hai trang riêng, cùng khuôn file: bản HCRC dùng cho "Báo cáo doanh thu t
 | Thang (`YYYY-MM`), MaNganhHang | Có | |
 | ChiTieuDoanhThuBanLe, ChiTieuDoanhThuBanBuon | Không | Chỉ tiêu doanh thu, khối toàn hệ thống |
 | ChiTieuLaiGopBanLe, ChiTieuLaiGopBanBuon | Không | Chỉ tiêu lãi gộp, khối toàn hệ thống |
-| 8 cột trên thêm đuôi `_LFL` và `_NSO` | Không | Khối siêu thị ổn định và khối siêu thị mới mở |
+| 4 cột trên thêm đuôi `_LFL` và 4 cột thêm đuôi `_NSO` | Không | Khối siêu thị ổn định và khối siêu thị mới mở |
 
-- Cột "Total" trên báo cáo = Bán lẻ + Bán buôn, không cần nhập.
-- 3 khối độc lập, hệ thống **không** tự cộng Toàn hệ thống = LFL + NSO. Khối nào chưa nhập đủ thì
+- Cột "Total" trên báo cáo = Bán lẻ + Bán buôn, không cần nhập. **Phải nhập đủ cả Bán lẻ và Bán buôn**: chỉ nhập
+  1 trong 2 thì Total lấy số còn thiếu là 0, nên "% so chỉ tiêu" của Total cao hơn thật.
+- 3 khối độc lập, hệ thống **không** tự cộng Toàn hệ thống = LFL + NSO. Khối nào chưa nhập gì thì
   "% so chỉ tiêu" của khối đó hiện "—".
 
 ### Chỉ tiêu Nhập hàng theo ngành hàng
@@ -162,8 +170,8 @@ Tài liệu: `bc-brg-weekly-post.md`
 **Dùng cho:** báo cáo "BRG Weekly Post". Mỗi chiến dịch nhập 1 file Excel có 2 sheet:
 
 - **"Ma hang"**: mã 10 số, giá bán lẻ, giá khuyến mại MART/Mini, thuế, áp dụng, số lượng kế hoạch cả chuỗi.
-  Một mã có thể có 2 dòng (Mart và MiniMart) với giá và số lượng khác nhau; chỉ dòng giống hệt nhau mới
-  bị coi là trùng. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
+  Một mã có thể có 2 dòng (Mart và MiniMart) với giá và số lượng khác nhau. Hai dòng cùng mã và **cùng "Áp dụng"**
+  thì chỉ nhận dòng đầu, dòng sau bị bỏ và báo lỗi. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
 - **"Trong so sieu thi"**: mã điểm và trọng số, dùng để **chia chỉ tiêu cả chuỗi về từng siêu thị** theo tỷ lệ.
   Trọng số tự tính lại theo doanh thu N ngày gần nhất (chọn N trước khi nhập).
 
@@ -239,17 +247,19 @@ về đúng siêu thị. **Siêu thị chưa khai thì báo cáo doanh thu khôn
 | MaQLKV, Mien, VungQL | Không | Khu vực, miền, quản lý vùng |
 
 - **Kho không phải điểm bán lẻ**: doanh thu của mã Điểm có LoaiChuoi = `KHO` không tính vào báo cáo, trừ 2 báo cáo
-  tổng hợp doanh thu siêu thị (HCRC và LĐTĐ).
+  tổng hợp doanh thu siêu thị (HCRC và LĐTĐ). Riêng "Doanh thu ngành hàng theo MTD" hiện vẫn còn tính Kho, đang sửa.
 - 1 mã STK_ID chỉ thuộc 1 mã Điểm. File có mã trùng thì cả lượt nhập bị huỷ để tránh cộng 2 lần doanh thu.
+- **Siêu thị đổi kho** (MaStkCu khác MaStkMoi): báo cáo không so cùng kỳ năm trước, cột đó hiện "—". Đây là chủ ý, vì
+  kho cũ và kho mới được coi là 2 điểm bán khác nhau.
 - "Khoá": báo cáo coi như chưa khai siêu thị đó, cấu hình vẫn giữ để bật lại.
 - Trang này cần quyền Sửa mới vào xem được.
 
 ### Siêu thị NSO
 Quyền xem: `nso-stores`
-Tài liệu: `báo cáo doanh thu-nhập hàng theo ngành hàng.md`, `bc-doanhthu-mtd-ke-hoach.md`
+Tài liệu: `báo cáo doanh thu-nhập hàng theo ngành hàng.md`, `bc-doanhthu-mtd-ke-hoach.md`, `bc-ke-hoach-nhap-hang.md`
 
-Danh sách siêu thị **mới mở** (New Store Opening). Báo cáo ngành hàng và MTD kế hoạch tách khối NSO khỏi khối
-LFL (siêu thị ổn định). Mã Điểm không có trong danh sách, hoặc đang "Khoá", được coi là LFL. Cột bắt buộc: `MaDiem`.
+Danh sách siêu thị **mới mở** (New Store Opening). Báo cáo doanh thu theo ngành hàng, MTD kế hoạch và Kế hoạch nhập hàng
+dùng danh sách này để tách siêu thị mới mở khỏi nhóm LFL (siêu thị ổn định). Mã Điểm không có trong danh sách, hoặc đang "Khoá", được coi là LFL. Cột bắt buộc: `MaDiem`.
 
 ### Siêu thị HUB
 Quyền xem: `hub-stores`
@@ -311,7 +321,8 @@ Quyền xem: `data-sources`
 Mỗi CSDL cần lấy số liệu khai 1 dòng (máy chủ, tên CSDL, tài khoản, mật khẩu). Hệ thống thử kết nối khi lưu.
 
 - Nhiều chi nhánh cùng cấu trúc: dùng "Nhập hàng loạt". File đó chứa mật khẩu thật nên xoá sau khi nhập xong.
-- Sao lưu hoặc chuyển máy chủ: dùng file mã hoá `.hcrcenc`, chỉ hệ thống này đọc lại được.
+- Sao lưu hoặc chuyển máy chủ: dùng file mã hoá `.hcrcenc`. Máy chủ mới phải có cùng khoá mã hoá
+  (`ETL_ENCRYPTION_KEY`) mới đọc được, nên nhờ IT chuyển cả khoá này.
 - "Nhân bản" chép nguyên cấu hình và mật khẩu đã mã hoá, chỉ đổi tên.
 
 ### Đồng bộ
@@ -368,7 +379,8 @@ Quyền xem: `users`, `roles`
 
 - **Vai trò**: gom quyền Xem hoặc Sửa/Xoá theo từng trang.
 - **Phân quyền**: tạo tài khoản, gán một hoặc nhiều vai trò. Tài khoản mới chưa có vai trò thì không thấy trang nào.
-- Gán siêu thị cho tài khoản: không chọn = mọi siêu thị; chọn vài siêu thị = chỉ xem, sửa số liệu của các siêu thị đó.
+- Gán siêu thị cho tài khoản: **chỉ có tác dụng ở trang "Cảnh báo hàng tồn" và "Tồn min ASM"**. Không chọn = mọi siêu thị.
+  Các trang khác (chỉ tiêu, ánh xạ điểm, hàng Core...) không giới hạn theo siêu thị, có quyền Sửa là sửa được tất cả.
 - Các trang trong nhóm "Chỉ tiêu" và phần lớn "Cấu hình khác" cần quyền **Sửa** mới hiện trên menu.
 
 ### Xác thực HCRC Workspace

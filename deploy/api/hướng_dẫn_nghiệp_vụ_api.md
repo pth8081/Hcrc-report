@@ -31,8 +31,8 @@ Tài liệu: `deploy/api/Mục lục tài liệu API.md`
 | Mã lỗi đối tác gặp | Nguyên nhân thường gặp |
 |---|---|
 | 401 | Thiếu hoặc sai key |
-| 403 | Chưa tick quyền, sai IP, hoặc siêu thị ngoài phạm vi được cấp |
-| 429 | Gọi quá số lượt/phút đã đặt |
+| 403 | Chưa tick quyền, hoặc gọi từ IP chưa khai |
+| 429 | Gọi quá số lượt/phút đã đặt; hoặc gửi sai mã voucher 20 lần liên tiếp trong 10 phút |
 | 400 | Thiếu hoặc sai tham số, nội dung lỗi ghi rõ |
 
 ## API cung cấp cho đối tác
@@ -118,8 +118,10 @@ Mỗi hệ thống gọi API là 1 đối tác, có key, giới hạn lượt g�
 | `wholesalePrice` | Giá bán buôn |
 
 - Lộ hoặc mất key: bấm "Luân chuyển bí mật" để cấp key mới, key cũ hết hiệu lực.
-- "Nhân bản" chép cấu hình nhưng luôn cấp key **mới**.
-- Không tick siêu thị nào = đối tác thấy mọi siêu thị.
+- "Nhân bản" chỉ chép cách xác thực, scope, giới hạn lượt gọi, IP, trạng thái, và luôn cấp key **mới**. Phải **tick lại** báo cáo,
+  endpoint, cấu hình voucher được gọi và **siêu thị được lấy**.
+- Giới hạn siêu thị chỉ áp dụng cho "Tồn kho" và "Số lượng bán". Không tick siêu thị nào = đối tác thấy **mọi** siêu thị, nên
+  nhân bản một đối tác đang bị giới hạn mà quên tick lại thì bản mới không còn giới hạn.
 
 ### Báo cáo
 Quyền xem: `report-catalog`

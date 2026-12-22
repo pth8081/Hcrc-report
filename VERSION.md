@@ -69,6 +69,9 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 - Nội dung đọc thẳng từ `hướng_dẫn_nghiệp_vụ_etl.md` và
   `deploy/api/hướng_dẫn_nghiệp_vụ_api.md`. Quản trị hệ thống thấy cảnh báo nếu có
   trang mới chưa có hướng dẫn.
+- Sửa 2 đoạn giải thích chưa đúng có sẵn trên trang ETL: "Danh sách B2B trong lẻ"
+  và chỉ tiêu doanh thu theo ngành hàng.
+- Trên điện thoại, bảng trong tài liệu cuộn ngang được, chữ không còn bị cắt.
 - Cả 3 trang: bấm mục ở cuối danh sách thì nội dung tự về đầu khung, trước đây
   phải tự cuộn lên mới thấy (trang báo cáo cũng bị).
 

@@ -116,8 +116,8 @@ export default function B2BTrongLeSkusPage({ asSection = false }) {
         Mã hàng trong danh sách này — khi 1 ĐƠN HÀNG có dòng mã hàng đó với giá trị trên{' '}
         <strong>"Giá trị điều kiện"</strong> đã khai cho ĐÚNG mã hàng đó (mặc định 5.000.000đ nếu
         để trống) — được coi là mua sỉ (B2B) dù bán qua quầy bán lẻ: báo cáo "Doanh thu MTD theo kế
-        hoạch" tự trừ phần doanh thu này khỏi "Bán lẻ" và cộng vào "B2B", đồng thời hiện thêm khối cột
-        "So sánh sau khi lọc B2B trong lẻ" theo dõi riêng xu hướng của phần này qua các kỳ.
+        hoạch" hiện phần này ở 2 khối riêng "Doanh số B2B trong lẻ" và "Thực đạt bán lẻ khi trừ B2B
+        trong lẻ". Cột "Bán lẻ" và "B2B" chính giữ nguyên số gốc.
       </p>
       <p>
         File .xlsx: cột bắt buộc <code>Mã hàng</code>; tuỳ chọn <code>Tên hàng</code>,{' '}

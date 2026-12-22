@@ -416,10 +416,14 @@ button:disabled, button:disabled:hover {
 .huong-dan-content pre { background: var(--bg); padding: 10px 14px; border-radius: 6px; overflow-x: auto; font-size: 12.5px; }
 .huong-dan-content pre code { background: none; padding: 0; }
 .huong-dan-content blockquote { margin: 12px 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: var(--accent-soft); color: var(--ink-soft); }
+/* contain: đoạn lệnh dài trong tài liệu không được đẩy rộng cả trang. */
+.huong-dan-content { overflow-x: auto; overflow-wrap: anywhere; contain: inline-size; }
+.huong-dan-docs button { white-space: normal; text-align: left; }
 @media (max-width: 720px) {
-  .huong-dan-layout { flex-direction: column; }
+  .huong-dan-layout { flex-direction: column; align-items: stretch; }
   .huong-dan-nav { flex: none; width: 100%; position: static; max-height: 45vh; }
   .huong-dan-content { min-height: calc(100vh - 100px); }
+  .huong-dan-content table { display: block; overflow-x: auto; overflow-wrap: normal; }
 }
 
 /* "Trạng thái kết nối" (bản 8.57) */
