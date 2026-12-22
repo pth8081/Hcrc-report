@@ -257,4 +257,4 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   return result.recordset.map(parseRow);
 }
 
-module.exports = { runReport, projectColumns, describeColumns };
+module.exports = { runReport, parseRow, projectColumns, describeColumns };

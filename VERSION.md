@@ -57,6 +57,22 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.63 — API số lượng bán cho đối tác: sửa lỗi quá giờ, dòng trùng, trả rỗng
+
+Người dùng báo (22/12/2026) đối tác gọi API `san-luong-ban-sku` hình như không có dữ liệu. Các lỗi tìm thấy:
+- Gọi nhiều ngày bị lỗi 500: mỗi trang sắp xếp lại cả khoảng ngày nên quá giới hạn 15 giây. Nay đọc theo
+  từng ngày. Đo trên CSDL thử (100.000 dòng/ngày, 8 ngày): 25 giây → 2 giây lần đầu, 0,3 giây các trang sau.
+- Ngày của các tháng đã qua có thể ra 2 dòng cho cùng mã hàng + siêu thị (job Live và Lịch sử cùng ghi).
+  Nay lấy 1 dòng, bản đồng bộ mới nhất.
+- Không đọc được danh sách siêu thị thì API trả rỗng như thể không có số bán. Nay báo lỗi 503.
+- Ngày viết sai bị bỏ qua, API quét cả lịch sử. Nay báo lỗi 400 nói rõ; bắt buộc `from`, tối đa 31 ngày/lần.
+- Lệnh `curl` mẫu trong tài liệu gửi đối tác chạy là lỗi (dấu ngoặc vuông). Thêm tham số `from`/`to`.
+- `ngay` trả kèm giờ, khác tài liệu. Nay đúng `YYYY-MM-DD`. Thêm `totalRows`.
+
+Chỉ đổi API này, `ton-kho`/`gia-ban` giữ nguyên. File: `api-server/lib/dailyStoreReport.js` (mới),
+`api-server/routes/v1/reports.js`, `api-server/scripts/seedSanLuongBanReport.js`. Tài liệu đối tác:
+`deploy/api/api-san-luong-ban-sku-cho-doi-tac.md` (bản 1.1).
+
 ## 14.62 — Nhập file chỉ tiêu: tuỳ chọn "Thay toàn bộ", giữ giá trị cũ của cột thiếu
 
 Theo yêu cầu người dùng (22/12/2026), áp dụng cho mọi trang nhập file chỉ tiêu/danh mục ở etl-admin (không gồm

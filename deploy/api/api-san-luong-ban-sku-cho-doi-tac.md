@@ -1,7 +1,16 @@
 # Tài liệu API — Số lượng bán theo mã hàng (dành cho đối tác "HCRC Workspace")
 
-Phiên bản: 1.0 · Ngày phát hành: 18/12/2026
+Phiên bản: 1.1 · Ngày phát hành: 22/12/2026 (bản 1.0: 18/12/2026)
 Liên hệ kỹ thuật: đội IT BRGMART
+
+> **Thay đổi ở bản 1.1**
+> - Truyền ngày bằng `from`/`to` (dễ viết hơn). Cách cũ `eventDate[from]`/`eventDate[to]` vẫn dùng được.
+> - Bắt buộc có ngày bắt đầu, mỗi lần gọi tối đa **31 ngày**. Ngày viết sai trả lỗi `400` nói rõ lý do.
+> - Có thêm `totalRows` để biết tổng số dòng cần lấy.
+> - `ngay` trả đúng dạng `YYYY-MM-DD` (bản 1.0 trả `2026-12-17T00:00:00.000Z`).
+> - Thứ tự: ngày cũ trước, ngày mới sau (bản 1.0 ngược lại).
+> - Sửa lỗi gọi nhiều ngày bị `500` do quá thời gian, và lỗi trả 2 dòng cho cùng mã hàng, siêu thị, ngày ở
+>   các tháng đã qua. **Nếu đã lưu số liệu các tháng trước từ bản 1.0, nên lấy lại.**
 
 ## 1. Tổng quan
 
@@ -37,27 +46,22 @@ GET /api/v1/reports/san-luong-ban-sku/run
 
 | Tham số | Bắt buộc | Mô tả |
 |---|---|---|
-| `eventDate[from]` | Không | Ngày bắt đầu (định dạng `YYYY-MM-DD`). Bỏ trống = không giới hạn đầu dải (lấy từ ngày sớm nhất có dữ liệu). |
-| `eventDate[to]` | Không | Ngày kết thúc (định dạng `YYYY-MM-DD`). Bỏ trống = không giới hạn cuối dải. |
+| `from` | **Có** | Ngày bắt đầu, định dạng `YYYY-MM-DD` |
+| `to` | Không | Ngày kết thúc, định dạng `YYYY-MM-DD`. Bỏ trống = hôm nay |
 | `page` | Không | Trang kết quả, mặc định `1` |
 | `pageSize` | Không | Số dòng/trang, mặc định `200`, **tối đa `1000`** |
 | `fields` | Không | Chỉ lấy đúng các cột cần (phân cách bởi dấu phẩy, vd `fields=maHang,ngay,soLuongBan`) — không truyền thì nhận đủ mọi cột |
 
-⚠️ **Lưu ý cú pháp `eventDate[from]`/`eventDate[to]`**: đây là 2 tham số
-lồng trong 1 nhóm `eventDate` — khi gọi bằng `curl`/thư viện HTTP, viết
-nguyên văn dấu ngoặc vuông trong tên tham số (xem ví dụ ở mục 5), KHÔNG
-viết `eventDateFrom`/`eventDateTo` hay dạng khác.
+- Lấy **1 ngày**: truyền `from` và `to` cùng một ngày.
+- Mỗi lần gọi tối đa **31 ngày**. Cần dài hơn thì chia thành nhiều lần gọi.
+- Cách viết cũ `eventDate[from]`/`eventDate[to]` vẫn dùng được. Khi gọi bằng `curl` phải thêm `-g`,
+  nếu không `curl` báo lỗi "bad range in URL" và không gửi yêu cầu.
 
-⚠️ **BẮT BUỘC đọc kỹ — có phân trang**: nếu dải ngày rộng + nhiều mã
-hàng/siêu thị, kết quả có thể lên tới **hàng chục nghìn dòng** (mỗi dòng
-= 1 mã hàng tại 1 siêu thị trong 1 ngày). API trả về **CÓ PHÂN TRANG** —
-1 lần gọi KHÔNG trả hết toàn bộ dữ liệu. Hệ thống gọi API cần **GỌI LẶP
-LẠI, tăng dần `page`**, cho tới khi số dòng trả về ít hơn `pageSize` (hết
-dữ liệu).
+⚠️ **BẮT BUỘC đọc kỹ — có phân trang**: mỗi dòng = 1 mã hàng tại 1 siêu thị trong 1 ngày, nên 1 ngày
+có thể tới **hàng chục nghìn dòng**. 1 lần gọi KHÔNG trả hết. Hệ thống gọi API cần **gọi lặp lại, tăng
+dần `page`**, cho tới khi lấy đủ `totalRows` dòng (hoặc tới khi số dòng trả về ít hơn `pageSize`).
 
-**Khuyến nghị**: KHÔNG bỏ trống cả `eventDate[from]` lẫn `eventDate[to]`
-trong 1 lần gọi đầu tiên — nên chọn dải ngày cụ thể (vd 1 tháng) để tránh
-quét quá rộng, chậm phản hồi.
+Dữ liệu sắp xếp từ ngày cũ tới ngày mới, nên hôm nay luôn ở các trang cuối.
 
 ## 4. Cấu trúc phản hồi
 
@@ -66,6 +70,7 @@ quét quá rộng, chậm phản hồi.
   "reportId": "san-luong-ban-sku",
   "page": 1,
   "pageSize": 200,
+  "totalRows": 48210,
   "columns": [
     { "key": "maHang", "label": "Mã sản phẩm" },
     { "key": "tenHang", "label": "Tên sản phẩm" },
@@ -106,6 +111,8 @@ quét quá rộng, chậm phản hồi.
 
 ### Mô tả từng trường
 
+`totalRows` là tổng số dòng của cả khoảng ngày (không phải của trang này), cập nhật chậm tối đa 5 phút.
+
 | Trường | Kiểu | Mô tả |
 |---|---|---|
 | `maHang` | chuỗi (10 chữ số) | Mã sản phẩm (SKU nội bộ) — **dùng làm mã định danh chính** |
@@ -129,22 +136,20 @@ quét quá rộng, chậm phản hồi.
 
 > **Về Kho**: dữ liệu Kho (kho trung tâm, kho trung chuyển...) đã được
 > LOẠI TRỪ HOÀN TOÀN khỏi API này — mọi dòng trả về đều là Mart/Minimart
-> thật. Nếu vì lý do kỹ thuật tạm thời không xác định được danh sách
-> Kho/siêu thị (sự cố kết nối nội bộ phía BRGMART), API sẽ trả về **RỖNG**
-> thay vì có nguy cơ lẫn dữ liệu Kho — không phải lỗi dữ liệu, thử lại sau
-> ít phút.
+> thật. Nếu tạm thời không xác định được danh sách siêu thị (sự cố kết nối
+> nội bộ phía BRGMART), API trả lỗi `503` — thử lại sau ít phút.
 
 ## 5. Ví dụ gọi API
 
 ```bash
-curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?eventDate[from]=2026-12-01&eventDate[to]=2026-12-18&page=1&pageSize=1000" \
+curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?from=2026-12-01&to=2026-12-18&page=1&pageSize=1000" \
   -H "X-API-Key: <api key được cấp>"
 ```
 
 Chỉ lấy đúng cột cần:
 
 ```bash
-curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?eventDate[from]=2026-12-01&eventDate[to]=2026-12-18&fields=maHang,ngay,maDiem,soLuongBan&pageSize=1000" \
+curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?from=2026-12-01&to=2026-12-18&fields=maHang,ngay,maDiem,soLuongBan&pageSize=1000" \
   -H "X-API-Key: <api key được cấp>"
 ```
 
@@ -153,9 +158,10 @@ curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?eventDate[from
 | Mã | Ý nghĩa | Xử lý |
 |---|---|---|
 | `401` | Thiếu/sai `X-API-Key` | Kiểm tra lại header |
-| `403` | API key hợp lệ nhưng gọi từ IP chưa đăng ký, HOẶC chưa được cấp quyền gọi báo cáo này | Liên hệ IT BRGMART xác nhận IP/quyền |
-| `400` | Tham số `fields` chứa tên cột không tồn tại | Kiểm tra lại đúng tên cột ở mục 4 |
+| `403` | API key hợp lệ nhưng gọi từ IP chưa đăng ký, HOẶC chưa được cấp quyền gọi báo cáo này, HOẶC API key bị giới hạn ở siêu thị không có trong báo cáo | Liên hệ IT BRGMART xác nhận IP/quyền |
+| `400` | Thiếu/sai ngày, khoảng ngày quá 31 ngày, hoặc `fields` chứa tên cột không tồn tại | Đọc nội dung `error`, đối chiếu mục 3 và mục 4 |
 | `429` | Gọi quá tần suất cho phép | Thử lại sau, xem header `Retry-After` (giây) |
+| `503` | Tạm thời chưa đọc được danh sách siêu thị | Thử lại sau ít phút |
 | `500` | Lỗi phía máy chủ BRGMART | Thử lại sau; báo IT BRGMART nếu lặp lại nhiều lần |
 
 Mọi lỗi trả về dạng: `{ "error": "<mô tả lỗi>" }`.
@@ -178,6 +184,15 @@ thực hơn trong ngày, khuyến nghị **không gọi dồn dập hơn mỗi 3
 ---
 
 ## 9. (NỘI BỘ) Triển khai — không gửi mục này cho đối tác
+
+**Cách đọc dữ liệu (bản 14.63)** — `definition.dailyByStore`, xem `api-server/lib/dailyStoreReport.js`:
+- Đếm số dòng từng ngày (nhớ 5 phút), rồi mỗi trang chỉ đọc đúng ngày chứa trang đó.
+- Domain có 2 job cùng ghi (Live và Lịch sử). Cùng mã hàng + siêu thị + ngày mà có 2 dòng thì lấy dòng
+  đồng bộ mới nhất (`SyncedAt`), giống báo cáo nội bộ "theo mã hàng".
+- Mã kho được phép = mã kho của siêu thị không phải Kho, giao với "Siêu thị được xem" của đối tác
+  (`api.ConsumerStoreAccess`). Đối tác dùng chung API key với "ton-kho" thì giới hạn siêu thị đang đặt
+  cho "ton-kho" cũng áp dụng ở đây.
+- Đối tác báo không có số: xem mã trả về ở api-admin → "Lịch sử" trước (`200`, `400`, `403`, `500`, `503`).
 
 **Nguồn dữ liệu**: dùng chung domain `doanhthu_sku_nganhhang` ĐÃ CÓ SẴN
 (VIEW + job đồng bộ "Doanh thu theo Mã hàng-Ngành hàng - Live/Lịch sử
@@ -217,7 +232,7 @@ gán `LoaiChuoi = 'KHO'` ngay — bỏ sót sẽ khiến mã Điểm đó LỌT 
    có scope "reports" hợp lệ.
 6. Kiểm tra:
    ```
-   GET /api/v1/reports/san-luong-ban-sku/run?eventDate[from]=2026-12-01&eventDate[to]=2026-12-18&pageSize=5
+   GET /api/v1/reports/san-luong-ban-sku/run?from=2026-12-01&to=2026-12-18&pageSize=5
    ```
    kèm header `X-API-Key` đúng của consumer "Tồn kho" — đối chiếu vài dòng
    kết quả với số liệu thật trên rp-user (báo cáo nội bộ "Top 200 Sale"/

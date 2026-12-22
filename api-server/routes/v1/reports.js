@@ -29,6 +29,7 @@ const express = require('express');
 const { sql, getPool } = require('../../db');
 const { requireApiKey } = require('../../lib/apiAuth');
 const { runReport, projectColumns, describeColumns } = require('../../lib/reportEngine');
+const { parseRange, runDailyStoreReport } = require('../../lib/dailyStoreReport');
 const reportResultCache = require('../../lib/reportResultCache');
 const { loadDiemStkMapping } = require('../../lib/diemStkMapping');
 const { loadZoneLookup } = require('../../lib/zoneLookup');
@@ -205,9 +206,16 @@ router.get('/:reportId/run', async (req, res, next) => {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(Math.max(1, parseInt(req.query.pageSize, 10) || 200), 1000);
 
-    const filters = {};
+    let filters = {};
     for (const f of definition.filters || []) {
       if (req.query[f.field] !== undefined) filters[f.field] = req.query[f.field];
+    }
+
+    // dailyByStore (bản 14.63) — xem lib/dailyStoreReport.js. Khoảng ngày bắt buộc, sai thì
+    // báo 400 rõ ràng (trước đây tham số viết sai bị bỏ qua, API quét cả lịch sử rồi quá giờ).
+    if (definition.dailyByStore) {
+      filters = parseRange(req.query);
+      if (filters.error) return res.status(400).json({ error: filters.error });
     }
 
     // api.ConsumerStoreAccess (bản 10.54, theo yêu cầu người dùng — "tôi
@@ -259,6 +267,11 @@ router.get('/:reportId/run', async (req, res, next) => {
         diemMapping = await loadDiemStkMapping();
       }
       const { buildNonKhoStkIdList } = require('../../lib/diemStkMapping');
+      // Không đọc được danh sách siêu thị (bản 14.63): báo lỗi, KHÔNG trả rỗng — trả rỗng làm
+      // đối tác tưởng là không có số bán.
+      if (!diemMapping.size) {
+        return res.status(503).json({ error: 'Tạm thời chưa đọc được danh sách siêu thị, thử lại sau ít phút' });
+      }
       forcedConditions = [...forcedConditions, { field: excl.rawStkField, values: buildNonKhoStkIdList(diemMapping) }];
     }
 
@@ -274,11 +287,22 @@ router.get('/:reportId/run', async (req, res, next) => {
     // ngoài phạm vi được cấp) — cache này vốn dùng CHUNG cho mọi đối tác
     // (xem lib/reportResultCache.js), chỉ an toàn khi kết quả KHÔNG phụ
     // thuộc danh tính đối tác, điều đó KHÔNG còn đúng với báo cáo loại này.
+    // dailyByStore: giao mọi điều kiện siêu thị ở trên thành 1 danh sách mã kho được phép.
+    let stkIds = null;
+    if (definition.dailyByStore) {
+      stkIds = forcedConditions.map(fc => fc.values).reduce((a, b) => a.filter(v => b.includes(v)));
+      if (!stkIds.length) {
+        return res.status(403).json({ error: 'Đối tác đang bị giới hạn ở siêu thị không có trong báo cáo này — liên hệ IT BRGMART kiểm tra phạm vi siêu thị' });
+      }
+    }
+
     const cacheKey = [req.params.reportId, filters, page, pageSize, req.query.fields || '', storeScopeCacheKeyPart];
     let payload = reportResultCache.get(cacheKey);
     if (!payload) {
       const dwhPool = await getPool('DWH');
-      const rows = await runReport(dwhPool, definition, filters, { page, pageSize }, forcedConditions);
+      const { rows, totalRows } = definition.dailyByStore
+        ? await runDailyStoreReport(dwhPool, definition, filters, { page, pageSize }, stkIds)
+        : { rows: await runReport(dwhPool, definition, filters, { page, pageSize }, forcedConditions) };
       let projected = rows.map(r => projectColumns(r, columns));
       // translateStkToStore (bản 10.46, theo yêu cầu người dùng — API "Tồn
       // kho" cho đối tác cần tên siêu thị CHUẨN, không phải tên kho gốc
@@ -343,6 +367,7 @@ router.get('/:reportId/run', async (req, res, next) => {
         reportId: req.params.reportId,
         page,
         pageSize,
+        ...(totalRows !== undefined && { totalRows }),
         columns: describeColumns(columns),
         rows: projected
       };

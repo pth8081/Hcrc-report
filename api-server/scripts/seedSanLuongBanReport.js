@@ -28,10 +28,8 @@
 //      khác, gần như chắc chắn đã có sẵn).
 //   2. `.env` của api-server đã điền đủ `ETL_DIEM_STK_*` (dùng lại "Ánh
 //      xạ Điểm - STK_ID" đã có cho API "ton-kho"/"gia-ban") — thiếu thì
-//      API này sẽ LUÔN trả rỗng (xem lib/diemStkMapping.js — lỗi kết nối
-//      không ném ra ngoài, Map rỗng -> buildNonKhoStkIdList() rỗng ->
-//      forcedConditions ép `1 = 0`, AN TOÀN theo hướng "thà rỗng còn hơn
-//      lỡ lọt Kho", không phải báo cáo lỗi).
+//      API này LUÔN báo lỗi 503 "chưa đọc được danh sách siêu thị" (từ bản
+//      14.63, trước đó trả rỗng nên đối tác tưởng không có số).
 //
 // Cách dùng:
 //   node scripts/seedSanLuongBanReport.js
@@ -71,7 +69,11 @@ const DEFINITION = {
   // buildNonKhoStkIdList() + routes/v1/reports.js — LOẠI TRỪ Kho VÔ ĐIỀU
   // KIỆN, độc lập với api.ConsumerStoreAccess (nếu có cấu hình riêng cho
   // đối tác này).
-  excludeKhoStores: { rawStkField: 'STK_ID' }
+  excludeKhoStores: { rawStkField: 'STK_ID' },
+  // dailyByStore (bản 14.63) — đọc theo từng ngày, khử dòng trùng giữa job Live và Lịch sử,
+  // bắt buộc khoảng ngày (tối đa 31 ngày/lần) — xem lib/dailyStoreReport.js. PHẢI khai kèm
+  // excludeKhoStores (danh sách mã kho được phép lấy từ đó).
+  dailyByStore: true
 };
 
 async function main() {
@@ -111,7 +113,7 @@ async function main() {
   console.log('   1. Vào api-admin → "Đối tác" → "HCRC Workspace" → nút "Báo cáo được');
   console.log(`      gọi" → tick "${DEFINITION.title}" (${REPORT_ID}) — mặc định KHÔNG`);
   console.log('      đối tác nào gọi được, kể cả có scope "reports" hợp lệ.');
-  console.log('   2. Kiểm tra: GET /api/v1/reports/san-luong-ban-sku/run?eventDate[from]=2026-12-01&eventDate[to]=2026-12-18&pageSize=5');
+  console.log('   2. Kiểm tra: GET /api/v1/reports/san-luong-ban-sku/run?from=2026-12-01&to=2026-12-18&pageSize=5');
   console.log('      kèm header X-API-Key đúng của "HCRC Workspace".');
   process.exit(0);
 }

@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.63 — API số lượng bán cho đối tác: sửa lỗi quá giờ, dòng trùng, trả rỗng
+
+**KHÔNG đổi schema CSDL nào** — chỉ sửa `api-server`.
+
+Các bước triển khai (đúng thứ tự):
+1. `git pull`.
+2. `pm2 restart hcrc-api-server`.
+3. `cd api-server && node scripts/seedSanLuongBanReport.js` (BẮT BUỘC, cập nhật định nghĩa báo cáo;
+   thiếu bước này API vẫn chạy theo cách cũ).
+4. Gửi lại đối tác tài liệu `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md` bản 1.1 (BỎ mục 9).
+
+**Cách kiểm tra**: gọi bằng API key của đối tác, từ IP đã đăng ký:
+`curl "https://api.brgmart.vn/api/v1/reports/san-luong-ban-sku/run?from=<hôm qua>&to=<hôm qua>&pageSize=5" -H "X-API-Key: ..."`
+→ có `totalRows` lớn hơn 0 và 5 dòng, `ngay` dạng `YYYY-MM-DD`.
+
+---
+
 ## 14.62 — Nhập file chỉ tiêu: tuỳ chọn "Thay toàn bộ", giữ giá trị cũ của cột thiếu
 
 **KHÔNG đổi bảng/cột**, nhưng CẦN cấp thêm 1 quyền trên CSDL `HCRC_DWH`.

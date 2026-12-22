@@ -1,0 +1,128 @@
+// lib/dailyStoreReport.js — Đọc báo cáo "mỗi dòng = 1 mã hàng, 1 siêu thị, 1 ngày"
+// (definition.dailyByStore, bản 14.63, hiện chỉ dùng cho "san-luong-ban-sku").
+//
+// Vì sao không dùng runReport(): câu đó lọc siêu thị bằng JSON_VALUE và sắp xếp lại
+// TOÀN BỘ khoảng ngày ở mỗi trang, nên khoảng ngày rộng là quá 15 giây -> đối tác nhận
+// lỗi 500. Domain này còn có 2 job cùng ghi (Live + Lịch sử) nên ngày cũ ra 2 dòng trùng.
+//
+// Cách làm ở đây:
+//   1. Đếm số dòng từng ngày trên index (Domain, EventDate) INCLUDE EntityCode, nhớ lại vài phút.
+//   2. Từ số trang suy ra đúng (các) ngày cần đọc, chỉ đọc ngày đó.
+//   3. Mỗi (EntityCode, ngày) lấy 1 dòng mới đồng bộ nhất — cùng tiêu chí khử trùng với
+//      rp-server/lib/reportEngine.js (dedupeOverlapSync).
+// Mã kho lấy từ đầu EntityCode ("<STK_ID>_<SKU_ID>", xem VIEW V_HCRC_DOANHTHU_SKU_NGANHHANG).
+//
+// Thứ tự: ngày cũ trước, hôm nay ở cuối — dữ liệu hôm nay tăng thêm lúc đối tác đang lấy
+// nhiều trang thì không làm xê dịch các trang đã lấy.
+const { sql } = require('../db');
+const { parseRow } = require('./reportEngine');
+
+const MAX_DAYS = 31;
+const COUNT_TTL_MS = 5 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const countCache = new Map(); // khoá -> { expiresAt, days: Promise<[{ date, count }]> }
+
+const HOW_TO = 'Ví dụ đúng: ?from=2026-12-01&to=2026-12-18 (định dạng YYYY-MM-DD).';
+
+function isValidDate(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+const todayVn = () => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+// Nhận from/to, eventDate[from]/eventDate[to], hoặc eventDate=<1 ngày>.
+// Trả { from, to } hoặc { error } — KHÔNG âm thầm bỏ qua tham số sai rồi quét cả lịch sử.
+function parseRange(query) {
+  const nested = query.eventDate;
+  let from = query.from;
+  let to = query.to;
+  if (typeof nested === 'string') { from = from || nested; to = to || nested; }
+  else if (nested && typeof nested === 'object') { from = from || nested.from; to = to || nested.to; }
+
+  if (!from) return { error: `Thiếu ngày bắt đầu "from". ${HOW_TO}` };
+  if (!to) to = todayVn();
+  for (const [name, value] of [['from', from], ['to', to]]) {
+    if (!isValidDate(value)) return { error: `Ngày "${name}" không đúng: "${String(value).slice(0, 30)}". ${HOW_TO}` };
+  }
+  if (from > to) return { error: `Ngày bắt đầu ${from} sau ngày kết thúc ${to}. ${HOW_TO}` };
+  const days = (Date.parse(to) - Date.parse(from)) / DAY_MS + 1;
+  if (days > MAX_DAYS) return { error: `Khoảng ${days} ngày quá rộng, mỗi lần gọi tối đa ${MAX_DAYS} ngày. Hãy chia thành nhiều lần gọi.` };
+  return { from, to };
+}
+
+function newRequest(pool, domain, stkIds) {
+  const request = pool.request().input('domain', sql.VarChar(50), domain);
+  stkIds.forEach((stk, i) => request.input(`stk${i}`, sql.NVarChar(50), stk));
+  return request;
+}
+
+const joinStores = (stkIds) => `
+  JOIN (VALUES ${stkIds.map((_, i) => `(@stk${i})`).join(', ')}) s(Stk)
+    ON s.Stk = CAST(RTRIM(LEFT(f.EntityCode, CHARINDEX('_', f.EntityCode + '_') - 1)) AS NVARCHAR(50))`;
+
+async function queryDayCounts(pool, domain, { from, to }, stkIds) {
+  const result = await newRequest(pool, domain, stkIds)
+    .input('from', sql.Date, from).input('to', sql.Date, to)
+    .query(`
+      SELECT f.EventDate, COUNT(DISTINCT f.EntityCode) AS SoDong
+      FROM dwh.ReportFacts f ${joinStores(stkIds)}
+      WHERE f.Domain = @domain AND f.EventDate BETWEEN @from AND @to
+      GROUP BY f.EventDate ORDER BY f.EventDate
+    `);
+  return result.recordset.map(r => ({ date: r.EventDate.toISOString().slice(0, 10), count: r.SoDong }));
+}
+
+// Nhớ cả lượt đang chạy (promise): đối tác gọi nhiều trang cùng lúc thì chỉ đếm 1 lần.
+function loadDayCounts(pool, domain, range, stkIds) {
+  const now = Date.now();
+  for (const [k, v] of countCache) if (v.expiresAt <= now) countCache.delete(k);
+  const key = JSON.stringify([domain, range.from, range.to, stkIds]);
+  if (!countCache.has(key)) {
+    const days = queryDayCounts(pool, domain, range, stkIds);
+    countCache.set(key, { expiresAt: now + COUNT_TTL_MS, days });
+    days.catch(() => countCache.delete(key)); // lỗi thì lần gọi sau đếm lại
+  }
+  return countCache.get(key).days;
+}
+
+// stkIds: danh sách mã kho ĐƯỢC PHÉP (đã bỏ Kho, đã giao với phạm vi siêu thị của đối tác).
+// Trả { totalRows, rows } — rows cùng hình dạng với runReport(), eventDate là chuỗi YYYY-MM-DD.
+async function runDailyStoreReport(pool, definition, range, { page, pageSize }, stkIds) {
+  const stores = [...new Set(stkIds)].sort();
+  const days = await loadDayCounts(pool, definition.domain, range, stores);
+  const totalRows = days.reduce((sum, d) => sum + d.count, 0);
+
+  const rows = [];
+  let skip = (page - 1) * pageSize;
+  for (const day of days) {
+    if (rows.length >= pageSize) break;
+    if (skip >= day.count) { skip -= day.count; continue; }
+    const take = Math.min(pageSize - rows.length, day.count - skip);
+    const result = await newRequest(pool, definition.domain, stores)
+      .input('day', sql.Date, day.date).input('skip', sql.Int, skip).input('take', sql.Int, take)
+      .query(`
+        SELECT r.*
+        FROM (
+          SELECT f.EntityCode
+          FROM dwh.ReportFacts f ${joinStores(stores)}
+          WHERE f.Domain = @domain AND f.EventDate = @day
+          GROUP BY f.EntityCode ORDER BY f.EntityCode
+          OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY
+        ) k
+        CROSS APPLY (
+          SELECT TOP 1 x.Id, x.SourceSystem, x.EntityCode, x.EventDate, x.Dimensions, x.Measures, x.SyncedAt
+          FROM dwh.ReportFacts x
+          WHERE x.Domain = @domain AND x.EntityCode = k.EntityCode AND x.EventDate = @day
+          ORDER BY x.SyncedAt DESC, x.Id DESC
+        ) r
+        ORDER BY r.EntityCode
+      `);
+    for (const r of result.recordset) rows.push({ ...parseRow(r), eventDate: day.date });
+    skip = 0;
+  }
+  return { totalRows, rows };
+}
+
+module.exports = { parseRange, runDailyStoreReport, MAX_DAYS };
