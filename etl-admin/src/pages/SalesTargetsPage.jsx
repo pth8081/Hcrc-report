@@ -48,7 +48,7 @@ const EMPTY_EDIT_FORM = { entityCode: '', periodMonth: '', trangThai: false, oth
 // hướng_dẫn_báo_cáo.md để đối chiếu lại nếu có báo cáo mới dùng chung).
 const PAGE_INFO = {
   'sales-targets-corp': {
-    reports: 'Báo cáo doanh thu cuối ngày LDTD, Báo cáo doanh thu cuối ngày LDTD (Thành viên)',
+    reports: 'Báo cáo doanh thu cuối ngày LDTD, Báo cáo doanh thu cuối ngày LDTD (Thành viên), Báo cáo tổng hợp doanh thu siêu thị của LĐTĐ, dòng Tổng cộng của Báo cáo doanh thu theo ngành hàng (LDTD) khi xem theo siêu thị',
     docs: '"báo cáo doanh thu cuối ngày.md", "báo cáo doanh thu thành viên.md"',
     columns: (
       <ul>
@@ -62,7 +62,7 @@ const PAGE_INFO = {
     )
   },
   'sales-targets-hcrc': {
-    reports: 'Báo cáo doanh thu cuối ngày HCRC, Báo cáo doanh thu cuối ngày HCRC (Thành viên)',
+    reports: 'Báo cáo doanh thu cuối ngày HCRC, Báo cáo doanh thu cuối ngày HCRC (Thành viên), Báo cáo tổng hợp doanh thu siêu thị của HCRC, dòng Tổng cộng của Báo cáo doanh thu theo ngành hàng khi xem theo siêu thị',
     docs: '"báo cáo doanh thu cuối ngày.md", "báo cáo doanh thu thành viên.md"',
     columns: (
       <ul>

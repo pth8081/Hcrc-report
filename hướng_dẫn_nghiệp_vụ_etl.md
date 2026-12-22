@@ -246,9 +246,10 @@ về đúng siêu thị. **Siêu thị chưa khai thì báo cáo doanh thu khôn
 | LoaiChuoi | Không | `MART`, `MINIMART` hoặc `KHO` |
 | MaQLKV, Mien, VungQL | Không | Khu vực, miền, quản lý vùng |
 
-- **Kho không phải điểm bán lẻ**: doanh thu của mã Điểm có LoaiChuoi = `KHO` không tính vào báo cáo, trừ 2 báo cáo
-  tổng hợp doanh thu siêu thị (HCRC và LĐTĐ). Riêng "Doanh thu ngành hàng theo MTD" và 2 báo
-  cáo "doanh thu theo ngành hàng - theo mã hàng" (HCRC, LDTD) hiện vẫn còn tính Kho, đang sửa.
+- **Kho không phải điểm bán lẻ**: quy tắc là doanh thu của mã Điểm có LoaiChuoi = `KHO` không tính vào báo cáo, trừ
+  2 báo cáo tổng hợp doanh thu siêu thị (HCRC và LĐTĐ). Một số báo cáo chưa loại Kho và đang được rà soát, đã biết:
+  "Doanh thu ngành hàng theo MTD", 2 báo cáo "doanh thu theo ngành hàng - theo mã hàng" (HCRC, LDTD), "Bán buôn chi
+  tiết theo khách hàng" và "Báo cáo chân dung khách hàng".
 - 1 mã STK_ID chỉ thuộc 1 mã Điểm. File có mã trùng thì cả lượt nhập bị huỷ để tránh cộng 2 lần doanh thu.
 - **Siêu thị đổi kho** (MaStkCu khác MaStkMoi): 4 báo cáo "Doanh thu cuối ngày" và báo cáo theo tuần (kinh doanh, khách hàng)
   không so cùng kỳ năm trước cho siêu thị đó, cột hiện "—". Đây là chủ ý, vì kho cũ và kho mới được coi là 2 điểm bán
