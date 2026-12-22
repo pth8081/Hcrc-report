@@ -388,7 +388,8 @@ async function loadDoanhThuTheoMaHang(pool, maHangList, stkIds, fromDate, toDate
   request.input('domain', sql.VarChar(50), 'doanhthu_sku_nganhhang');
   request.input('tuNgay', sql.Date, fromDate);
   request.input('denNgay', sql.Date, toDate);
-  const escapeXml = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // Bỏ ký tự điều khiển ẩn (dán từ Excel) — XML không cho phép, 1 mã lỗi sẽ hỏng cả sheet.
+  const escapeXml = value => value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   request.input('maHangXml', sql.NVarChar(sql.MAX), `<r>${maHangList.map(m => `<i>${escapeXml(m)}</i>`).join('')}</r>`);
   const stkParams = stkIds.map((s, i) => {
     const p = `stk${i}`;
