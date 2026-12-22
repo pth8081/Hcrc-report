@@ -662,7 +662,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   const warnings = [];
   const missingNotes = []; // bản ngắn, in cả ở tiêu đề file xuất
   if (missingCore.length) {
-    warnings.push(`"Tồn min ASM" chưa có mã Core nào cho: ${missingNames(missingCore)} — "Mã Core trong QH", "DS mã Core trong QH", "% DS Core/DS ngành" chưa tính siêu thị này. Khai "Danh sách hàng Core" rồi nhập lại file Tồn min ASM.`);
+    warnings.push(`"Tồn min ASM" chưa có mã Core nào cho: ${missingNames(missingCore)} — "Mã Core trong QH", "DS mã Core trong QH", "% DS Core/DS ngành" chưa tính siêu thị này. Kiểm tra "Danh sách hàng Core" và "Ánh xạ Điểm - STK_ID" rồi nhập lại file Tồn min ASM.`);
     missingNotes.push(`${missingCore.length} siêu thị chưa có mã Core`);
   }
   if (missingDs.length) {

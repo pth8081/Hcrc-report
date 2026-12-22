@@ -105,8 +105,9 @@ mới "Nhom nganh hang" — xem mục 2):
     luôn vào hệ thống: là Core khi danh sách đó có ĐÚNG mã hàng này ở 1 Mã kho của
     ĐÚNG siêu thị đó (Mã kho mới hoặc cũ, theo "Ánh xạ Điểm - STK_ID").
   - Chỉ tra lúc nhập: "Danh sách hàng Core" thay đổi sau đó thì phải nhập lại file.
-  - File "Xuất tất cả" chỉ ghi 1 cho mã Core, còn lại để trống → nhập lại sẽ tra lại
-    danh sách mới nhất.
+  - File "Xuất tất cả" ghi lại đúng những gì đã gõ, mã tự tra để trống → sửa cột khác rồi
+    nhập lại thì mã gõ tay giữ nguyên, mã tự tra được tra lại theo danh sách mới nhất.
+  - Ô công thức lỗi (#N/A...) ở cột này coi như để trống.
 - `etl.AsmNganhHangNhom` — Nhóm lớn (Tươi sống/FMCG, admin tự đặt tên)
   gán cho 1 Ngành hàng TẠI 1 siêu thị cụ thể (xác nhận người dùng: 1
   ngành hàng CÓ THỂ xếp nhóm KHÁC NHAU tuỳ siêu thị — KHÔNG phải thuộc
@@ -144,7 +145,8 @@ cảnh báo nêu siêu thị nào chưa khai mã nào)
   DS", "% trên mã quy hoạch": chưa ai điền cột `DS2026DuKien` trong file ở etl-admin →
   "Tồn min ASM".
 - "Mã Core trong QH", "DS mã Core trong QH", "% DS Core/DS ngành": siêu thị chưa có
-  mã Core nào ở "Tồn min ASM". Khai "Danh sách hàng Core" rồi nhập lại file Tồn min ASM.
+  mã Core nào ở "Tồn min ASM". Kiểm tra "Danh sách hàng Core" và "Ánh xạ Điểm
+  - STK_ID" rồi nhập lại file Tồn min ASM.
 - Xem nhiều siêu thị mà chỉ 1 vài siêu thị thiếu: ngành hàng (hoặc dòng tổng) nào không
   siêu thị nào có dữ liệu thì để trống; dòng còn lại vẫn có số nhưng chưa tính siêu thị
   thiếu (hoặc mã chưa điền), nên 2 cột % ở dòng đó thấp hơn thực tế. File Excel/PDF ghi ở tiêu đề có bao nhiêu
@@ -282,6 +284,7 @@ CREATE TABLE etl.AsmTonMinTargets (
     TonMin         DECIMAL(18,4) NOT NULL,
     DS2026DuKien   DECIMAL(18,4) NULL,       -- MỚI
     LaMaCore       BIT           NOT NULL DEFAULT 0, -- MỚI
+    LaMaCoreNhapTay BIT          NULL,       -- giá trị gõ trong file, NULL = để trống (14.61)
     ImportedAt     DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
     ImportedBy     NVARCHAR(50)  NULL,
     CONSTRAINT UX_AsmTonMinTargets_MaDiem_MaHang UNIQUE (MaDiem, MaHang)

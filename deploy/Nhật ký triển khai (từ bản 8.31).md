@@ -16,14 +16,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ## 14.61 — Tồn min ASM: tự điền mã Core từ "Danh sách hàng Core"
 
-KHÔNG đổi schema. Các bước:
+**CÓ đổi schema** — thêm cột `etl.AsmTonMinTargets.LaMaCoreNhapTay`.
+
+Các bước triển khai (đúng thứ tự):
 1. `git pull`.
-2. Build lại `etl-admin`: `cd etl-admin && npm run build`.
-3. `pm2 restart hcrc-etl hcrc-rp-server`.
-4. etl-admin → "Tồn min ASM" → nhập file có điền cột `DS2026DuKien` (nhập file thay
+2. Chạy `etl-db/schema.sql` trên CSDL `HCRC_ETL` (chung 1 lần với bản 14.60).
+3. Build lại `etl-admin`: `cd etl-admin && npm run build`.
+4. `pm2 restart hcrc-etl hcrc-rp-server`.
+5. etl-admin → "Tồn min ASM" → nhập file có điền cột `DS2026DuKien` (nhập file thay
    toàn bộ danh sách của siêu thị có trong file).
 
-**Cách kiểm tra**: sau bước 4 trang báo "Tự điền N mã Core"; báo cáo ASM → sheet "Recap 2"
+**Cách kiểm tra**: sau bước 5 trang báo "Tự điền N mã Core"; báo cáo ASM → sheet "Recap 2"
 → "DS mã quy hoạch", "Mã Core trong QH" có số.
 
 ---

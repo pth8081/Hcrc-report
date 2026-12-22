@@ -124,11 +124,11 @@ router.get('/export', requireMenuEdit('asm-ton-min-targets'), async (req, res, n
   try {
     const pool = await getPool('ADMIN');
     const result = await pool.request().query(`
-      SELECT MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCore FROM etl.AsmTonMinTargets ORDER BY MaDiem, MaHang
+      SELECT MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCoreNhapTay FROM etl.AsmTonMinTargets ORDER BY MaDiem, MaHang
     `);
     const rows = result.recordset.map(r => ({
       maDiem: r.MaDiem, maHang: r.MaHang, tenChungTPTS: r.TenChungTPTS, tonMin: r.TonMin,
-      ds2026DuKien: r.DS2026DuKien, laMaCore: !!r.LaMaCore
+      ds2026DuKien: r.DS2026DuKien, laMaCoreNhapTay: r.LaMaCoreNhapTay
     }));
     const scoped = filterByScope(rows, req.adminContext.storeScope, r => r.maDiem);
 

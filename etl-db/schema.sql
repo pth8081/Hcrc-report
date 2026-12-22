@@ -1410,6 +1410,18 @@ BEGIN
 END
 GO
 
+-- LaMaCoreNhapTay (bản 14.61) — đúng giá trị người dùng gõ ở cột LaMaCore trong file
+-- (NULL = để trống); LaMaCore là giá trị đang dùng (gõ tay, hoặc tự tra từ
+-- etl.CoreItemList). Tách 2 cột để file xuất ra rồi nhập lại không biến mã tự tra thành
+-- mã gõ tay và không mất số 0 đã gõ.
+IF COL_LENGTH('etl.AsmTonMinTargets', 'LaMaCoreNhapTay') IS NULL
+BEGIN
+    ALTER TABLE etl.AsmTonMinTargets ADD LaMaCoreNhapTay BIT NULL;
+    -- Trước bản này LaMaCore = 1 chỉ có thể do người dùng gõ.
+    EXEC('UPDATE etl.AsmTonMinTargets SET LaMaCoreNhapTay = 1 WHERE LaMaCore = 1');
+END
+GO
+
 -- etl.AsmNganhHangNhom — sheet MỚI "Nhom nganh hang" trong CÙNG file nhập
 -- "Tồn min ASM" (xem etl/lib/asmTonMinTargetsImport.js) — gán "Nhóm lớn"
 -- (vd "Tươi sống"/"FMCG", gõ tay TUỲ Ý — KHÔNG enum cứng, admin tự đặt

@@ -27,10 +27,12 @@ function parseBool(raw) {
   return ['1', 'x', 'có', 'co', 'true', 'yes', 'y'].includes(s);
 }
 
-// Ô công thức (vd VLOOKUP sang file khác) -> lấy KẾT QUẢ, không đọc nhầm thành chữ.
+// Ô công thức (vd VLOOKUP sang file khác) -> lấy KẾT QUẢ; công thức lỗi -> chữ "#N/A"...
+const EXCEL_ERROR = /^#(N\/A|REF!|NAME\?|VALUE!|DIV\/0!|NUM!|NULL!)$/;
 function resolveCellValue(v) {
   if (v && typeof v === 'object') {
-    if ('result' in v) return v.result;
+    if ('result' in v) return resolveCellValue(v.result);
+    if ('error' in v) return v.error;
     if (Array.isArray(v.richText)) return v.richText.map(t => t.text).join('');
     if ('text' in v) return v.text;
     if ('formula' in v || 'sharedFormula' in v) return null; // công thức chưa có kết quả
@@ -67,6 +69,7 @@ function parseSheet(sheet) {
     const laMaCoreRaw = col.LaMaCore === -1 ? null : cell(col.LaMaCore);
     if (!maDiem && !maHang && !tenChungTPTS && (tonMinRaw === null || tonMinRaw === undefined || tonMinRaw === '')) return; // dòng trống bỏ qua
 
+    if (EXCEL_ERROR.test(maDiem) || EXCEL_ERROR.test(maHang)) { rowErrors.push(`Dòng ${rowNumber}: công thức ở MaDiem/MaHang bị lỗi`); return; }
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaDiem`); return; }
     if (!maHang) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaHang`); return; }
     const tonMin = Number(tonMinRaw);
@@ -81,12 +84,13 @@ function parseSheet(sheet) {
       ds2026DuKien = n;
     }
     // null = không nhập -> fillCoreFromList() tra "Danh sách hàng Core" lúc upload.
-    const laMaCore = str(laMaCoreRaw) ? parseBool(laMaCoreRaw) : null;
+    const laMaCoreText = str(laMaCoreRaw);
+    const laMaCoreNhapTay = laMaCoreText && !EXCEL_ERROR.test(laMaCoreText) ? parseBool(laMaCoreText) : null;
     const key = `${maDiem}\u0000${maHang}`;
     if (seen.has(key)) { rowErrors.push(`Dòng ${rowNumber}: cặp (MaDiem, MaHang) "${maDiem}"/"${maHang}" đã xuất hiện ở dòng khác trong file`); return; }
     seen.add(key);
 
-    rows.push({ maDiem, maHang, tenChungTPTS: tenChungTPTS || null, tonMin, ds2026DuKien, laMaCore });
+    rows.push({ maDiem, maHang, tenChungTPTS: tenChungTPTS || null, tonMin, ds2026DuKien, laMaCoreNhapTay, laMaCore: laMaCoreNhapTay });
   });
 
   return { rows, rowErrors };
@@ -112,7 +116,7 @@ function parseNhomSheet(sheet) {
   const seen = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
-    const cell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
+    const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
     const str = (v) => (v != null ? String(v).trim() : '');
 
     const maDiem = str(cell(col.MaDiem));
@@ -120,6 +124,7 @@ function parseNhomSheet(sheet) {
     const nhomLon = str(cell(col.NhomLon));
     if (!maDiem && !maNganhHang && !nhomLon) return; // dòng trống bỏ qua
 
+    if ([maDiem, maNganhHang, nhomLon].some(v => EXCEL_ERROR.test(v))) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: có công thức bị lỗi`); return; }
     if (!maDiem) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: thiếu MaDiem`); return; }
     if (!maNganhHang) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: thiếu MaNganhHang`); return; }
     if (!nhomLon) { rowErrors.push(`Sheet "${SHEET_NAME_NHOM}" dòng ${rowNumber}: thiếu NhomLon`); return; }
@@ -199,7 +204,7 @@ async function fillCoreFromList(pool, rows) {
   const blankRows = rows.filter(r => r.laMaCore === null);
   if (!blankRows.length) return { autoCoreCount: 0, storesWithoutCoreList: [] };
 
-  const mapping = (await pool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi FROM etl.DiemStkMapping')).recordset;
+  const mapping = (await pool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi FROM etl.DiemStkMapping WHERE IsActive = 1')).recordset;
   const currentOwner = new Map(mapping.flatMap(m => parseStkList(m.MaStkMoi).map(stk => [stk, m.MaDiem])));
   const maDiemByStk = new Map(); // Mã kho -> [Mã điểm] có trong file
   const maDiems = new Set(blankRows.map(r => r.maDiem));
@@ -254,9 +259,9 @@ async function replaceAsmTonMinTargets(pool, rows, importedBy) {
       for (let i = 0; i < chunkRows.length; i += INSERT_BATCH_SIZE) {
         const chunk = chunkRows.slice(i, i + INSERT_BATCH_SIZE);
         if (!chunk.length) continue;
-        const values = chunk.map(r => `(${sqlNStr(r.maDiem)}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.tenChungTPTS)}, ${Number(r.tonMin)}, ${r.ds2026DuKien === null || r.ds2026DuKien === undefined ? 'NULL' : Number(r.ds2026DuKien)}, ${r.laMaCore ? 1 : 0}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+        const values = chunk.map(r => `(${sqlNStr(r.maDiem)}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.tenChungTPTS)}, ${Number(r.tonMin)}, ${r.ds2026DuKien === null || r.ds2026DuKien === undefined ? 'NULL' : Number(r.ds2026DuKien)}, ${r.laMaCore ? 1 : 0}, ${r.laMaCoreNhapTay === null ? 'NULL' : Number(r.laMaCoreNhapTay)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
         await new sql.Request(tx).query(`
-          INSERT INTO etl.AsmTonMinTargets (MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCore, ImportedBy)
+          INSERT INTO etl.AsmTonMinTargets (MaDiem, MaHang, TenChungTPTS, TonMin, DS2026DuKien, LaMaCore, LaMaCoreNhapTay, ImportedBy)
           VALUES ${values};
         `);
       }
@@ -336,7 +341,7 @@ function buildAsmTonMinTargetsTemplate() {
 
 function buildAsmTonMinTargetsExport(rows, nhomRows = []) {
   return buildWorkbook(
-    rows.map(r => [r.maDiem, r.maHang, r.tenChungTPTS || '', r.tonMin, r.ds2026DuKien, r.laMaCore ? 1 : null]),
+    rows.map(r => [r.maDiem, r.maHang, r.tenChungTPTS || '', r.tonMin, r.ds2026DuKien, r.laMaCoreNhapTay === null ? null : Number(r.laMaCoreNhapTay)]),
     nhomRows.map(r => [r.maDiem, r.maNganhHang, r.nhomLon])
   );
 }

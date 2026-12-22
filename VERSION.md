@@ -65,6 +65,8 @@ Nguyên nhân: file "Tồn min ASM" đã nhập không có giá trị ở 2 cộ
 - Ô `LaMaCore` để trống (hoặc file không có cột này): lúc nhập file hệ thống tự tra "Danh
   sách hàng Core" theo Mã kho của đúng siêu thị và ghi vào hệ thống. Có nhập thì theo file.
 - Ô công thức trong file (vd VLOOKUP) nay đọc đúng kết quả.
+- Thêm cột `etl.AsmTonMinTargets.LaMaCoreNhapTay` lưu đúng giá trị đã gõ, để xuất file rồi
+  nhập lại không làm sai mã Core.
 - Chưa có dữ liệu khai thì các cột liên quan để trống và báo cáo hiện cảnh báo nêu rõ
   siêu thị nào thiếu, không còn hiện 0. Tiêu đề file xuất ghi có bao nhiêu siêu thị
   chưa khai.
