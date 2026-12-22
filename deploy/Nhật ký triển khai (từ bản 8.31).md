@@ -16,12 +16,14 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ## 14.70 — Giá bán cho đối tác: đủ mã, đúng giá khuyến mại
 
-**Không đổi CSDL, không cần build lại trang nào, không cần chạy SQL hay script.**
+**Không đổi CSDL, không cần build lại trang nào. Chỉ có 2 câu SQL kiểm tra ở bước 0, không sửa dữ liệu.**
 
 Các bước triển khai:
-0. Chạy trên `DSMART16` (chỉ đọc). Phải không ra dòng nào; nếu ra dòng thì gửi lại kết quả TRƯỚC khi lên bản, vì các kho này
-   sẽ bắt đầu có vùng giá:
-   `SELECT RTRIM(STK_ID) AS MaKho, STK_NAME_U, ZONE_CODE FROM dbo.STOCK WHERE MODI_DATE IS NULL AND OPEN_DATE IS NULL;`
+0. Kiểm tra trước, khác kết quả mong đợi thì gửi lại TRƯỚC khi lên bản:
+   - Trên `DSMART16`, phải không ra dòng nào (có dòng nghĩa là các kho đó sẽ bắt đầu có vùng giá):
+     `SELECT RTRIM(STK_ID) AS MaKho, STK_NAME_U, ZONE_CODE FROM dbo.STOCK WHERE MODI_DATE IS NULL AND OPEN_DATE IS NULL;`
+   - Trên `HCRC_DWH`, phải ra đúng 1 dòng (2 dòng nghĩa là có 2 nguồn cùng ghi giá):
+     `SELECT SourceSystem, COUNT(*) FROM dwh.ReportFacts WHERE Domain = 'giaban_zone_sku' GROUP BY SourceSystem;`
 1. Up code như mọi khi. Kiểm tra đã có code mới: `ls /opt/Hcrc-report/etl/lib/giaBanReconcile.js` phải thấy file.
 2. `pm2 restart hcrc-etl`.
 3. Chờ job "Giá bán theo SKU" tự chạy (trong 15 phút), không bấm "Chạy thử". Lượt đầu ghi khoảng 300.000 dòng nên mất nhiều

@@ -68,13 +68,14 @@ async function reconcilePrices(connection, job, dwhPool) {
     (await adapter.query(pool, `${prefix} ${select.sqlText} ${tail}`, params)).map(toFact);
 
   // Chỉ lấy dòng mới nhất của mỗi mã (có thể còn dòng ngày cũ từ lúc job bật "Giữ lịch sử"). Các cột ở đây đủ trong
-  // IX_ReportFacts_Domain_Entity_Date, đừng thêm cột khác: sẽ phải đọc bảng chính hàng chục triệu dòng.
+  // IX_ReportFacts_Domain_Entity_Date, đừng thêm cột khác: sẽ phải đọc bảng chính hàng chục triệu dòng. FORCESEEK vì
+  // không có nó SQL Server từng chọn quét cả bảng chính cho câu đọc khuyến mại.
   const readDwh = async (extraWhere, zone = '') => {
     const result = await dwhPool.request()
       .input('domain', sql.VarChar(50), job.TargetDomain)
       .input('zoneLike', sql.NVarChar(100), `${zone.replace(/[[%_]/g, '[$&]')}[_]%`)
       .query(`
-        SELECT f.EntityCode, f.Measures FROM dwh.ReportFacts f
+        SELECT f.EntityCode, f.Measures FROM dwh.ReportFacts f WITH (FORCESEEK)
         WHERE f.Domain = @domain AND ${extraWhere}
           AND NOT EXISTS (SELECT 1 FROM dwh.ReportFacts n
                           WHERE n.Domain = @domain AND n.EntityCode = f.EntityCode AND n.EventDate > f.EventDate)
@@ -93,37 +94,46 @@ async function reconcilePrices(connection, job, dwhPool) {
     written += changed.length;
   };
 
-  // 1. Khuyến mại: luôn làm trước, không phụ thuộc bước so toàn bộ có lỗi hay không.
-  const promoRows = await readSource(`WHERE ${col('GiaKhuyenMai')} IS NOT NULL`);
-  const storedPromo = await readDwh("JSON_VALUE(f.Measures, '$.GiaKhuyenMai') IS NOT NULL");
-  await writeDiffs(promoRows, storedPromo);
+  const errors = [];
+  const attempt = async (label, step) => {
+    try { await step(); } catch (err) { errors.push(`${label}: ${err.message}`); }
+  };
 
-  // Đã kết thúc ở DSMART nhưng DWH vẫn còn: đọc lại các dòng đó trong ĐÚNG 1 lượt quét. Không dùng IN (...): mã giá là cột
-  // tính toán, mỗi lô 1.000 mã là 1 lượt quét cả bảng giá trên máy chủ bán hàng (đo được 7 giây/lô).
-  const active = new Set(promoRows.map(r => keyOf(r.entityCode)));
-  const ended = [...storedPromo].filter(([key]) => !active.has(key)).map(([, r]) => r.EntityCode);
-  if (ended.length) {
-    await writeDiffs(await readSource(
-      `JOIN #EndedPromo e ON e.Code = ${col(job.KeyColumn)} OPTION (HASH JOIN)`, {}, buildEndedPromoTable(ended)), storedPromo);
-  }
+  await attempt('giá khuyến mại', async () => {
+    const promoRows = await readSource(`WHERE ${col('GiaKhuyenMai')} IS NOT NULL`);
+    const storedPromo = await readDwh("JSON_VALUE(f.Measures, '$.GiaKhuyenMai') IS NOT NULL");
+    await writeDiffs(promoRows, storedPromo);
 
-  // 2. Toàn bộ giá, mỗi giờ. 1 vùng lỗi thì vẫn làm các vùng còn lại, rồi báo lỗi để lượt sau làm lại.
+    // Đã kết thúc ở DSMART nhưng DWH vẫn còn: đọc lại các dòng đó trong ĐÚNG 1 lượt quét. Không dùng IN (...): mã giá là
+    // cột tính toán, mỗi lô 1.000 mã là 1 lượt quét cả bảng giá trên máy chủ bán hàng (đo được 7 giây/lô).
+    const active = new Set(promoRows.map(r => keyOf(r.entityCode)));
+    const ended = [...storedPromo].filter(([key]) => !active.has(key)).map(([, r]) => r.EntityCode);
+    if (ended.length) {
+      await writeDiffs(await readSource(
+        `JOIN #EndedPromo e ON e.Code = ${col(job.KeyColumn)} COLLATE DATABASE_DEFAULT OPTION (HASH JOIN)`,
+        {}, buildEndedPromoTable(ended)), storedPromo);
+    }
+  });
+
   const full = Date.now() - (lastFullAt.get(job.Id) || 0) >= FULL_INTERVAL_MS;
   if (full) {
     const startedAt = Date.now();
-    const errors = [];
-    const zones = await adapter.query(pool, `SELECT DISTINCT ${col('MaVungGia')} AS zone FROM ${select.fromSql}`);
+    const errorsBefore = errors.length;
+    let zones = [];
+    await attempt('danh sách vùng giá', async () => {
+      zones = await adapter.query(pool, `SELECT DISTINCT ${col('MaVungGia')} AS zone FROM ${select.fromSql}`);
+    });
     for (const { zone } of zones) {
-      try {
+      await attempt(`vùng giá ${zone}`, async () => {
         const stored = await readDwh('f.EntityCode LIKE @zoneLike', zone);
         await writeDiffs(await readSource(`WHERE ${col('MaVungGia')} = ${adapter.param('zone')}`, { zone }), stored);
-      } catch (err) {
-        errors.push(`vùng giá ${zone}: ${err.message}`);
-      }
+      });
     }
-    if (errors.length) throw new Error(`Đối soát giá lỗi ở ${errors.length}/${zones.length} vùng giá — ${errors.join('; ')}`);
-    lastFullAt.set(job.Id, startedAt);
+    if (errors.length === errorsBefore) lastFullAt.set(job.Id, startedAt);
   }
+
+  // 1 bước lỗi không chặn các bước khác, nhưng job phải báo lỗi để có người xem và lượt sau làm lại.
+  if (errors.length) throw new Error(`Đối soát giá lỗi (đã sửa được ${written} dòng) — ${errors.join('; ')}`);
   return { written, full };
 }
 
