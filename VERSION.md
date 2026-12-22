@@ -64,8 +64,8 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 - **Recap 2**: dòng "Cộng ..." và "TỔNG CỘNG" nền xanh nhạt `B7DEE8`. Màu tiêu
   đề giữ như bản 14.57.
 - Màu giống nhau trên web, Excel, PDF và email. Bảng mã màu: `bc-asm.md`.
-- Email nay cũng tô màu cả dòng cho các sheet cảnh báo của ASM, trước đây chỉ
-  web/Excel/PDF có.
+- Email nay cũng tô màu cả dòng cho sheet "ASM (chi tiết)" và 3 sheet cảnh báo,
+  trước đây chỉ web/Excel/PDF có.
 
 ## 14.64 — ASM: xuất gộp nhanh hơn nhiều, Recap 2 có đủ số
 
