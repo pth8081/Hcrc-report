@@ -255,8 +255,8 @@ function renderEmailBodyHtml(definition, rows, options = {}) {
       if (highlighted) {
         style += 'color:#C00000;font-weight:bold;background:#FDE8E8;';
       } else {
-        const fillColor = resolveRowFillColor(row, col, groups, GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE);
-        if (fillColor) style += `background:#${fillColor};font-weight:bold;`;
+        const fillColor = row.__rowFillColor || resolveRowFillColor(row, col, groups, GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE);
+        if (fillColor) style += `background:#${fillColor};${row.__isSubtotal ? 'font-weight:bold;' : ''}`;
         else if (zebraFlags[rIdx]) style += `background:#${ZEBRA_COLOR_CORPORATE};`;
       }
       return `<td style="${style}">${escapeHtml(text)}</td>`;

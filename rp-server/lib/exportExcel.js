@@ -515,6 +515,9 @@ function addReportSheet(workbook, definition, rows, sheetName) {
       // màu nhau.
       if (row.__rowFillColor) {
         cell.fill = fillArgb(row.__rowFillColor);
+        if (row.__isSubtotal) cell.font = groups.length ? fontName({ size: DATA_FONT_SIZE, bold: true }) : fontName({ bold: true });
+        // __rowBorder: nền tự tô che mất đường lưới của Excel (vd nền trắng).
+        if (row.__rowBorder) cell.border = BORDER_ALL;
         return;
       }
       const fillColor = resolveRowFillColor(row, col, groups, GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE);

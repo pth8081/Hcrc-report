@@ -43,7 +43,7 @@ function cellStyle(row, col, columnGroups, isZebra) {
   // đã return ở trên) nhưng CAO HƠN subtotal/zebra bên dưới. Dùng ĐÚNG
   // tên cờ này ở lib/exportExcel.js/lib/exportPdf.js để web/Excel/PDF
   // luôn khớp màu nhau.
-  if (row.__rowFillColor) return { ...sttStyle, background: `#${row.__rowFillColor}` };
+  if (row.__rowFillColor) return { ...sttStyle, background: `#${row.__rowFillColor}`, ...(row.__isSubtotal ? { fontWeight: 700 } : {}) };
   const subtotalColor = resolveRowFillColor(row, col, columnGroups || []);
   if (subtotalColor) return { ...sttStyle, background: subtotalColor, fontWeight: 700 };
   if (isZebra) return { ...sttStyle, background: ZEBRA_COLOR };

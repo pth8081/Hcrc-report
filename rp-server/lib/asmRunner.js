@@ -312,14 +312,17 @@ function buildSubtotalRow(labelCols, groupRows) {
     ...labelCols,
     soMaTheoDoi: total, soMaCam: cam, soMaXanh: xanh, soMaDo: do_,
     tyLeCanhBao: pctText(cam + xanh + do_, total),
-    __isSubtotal: true
+    __isSubtotal: true,
+    __rowFillColor: RECAP1_ROW_FILL,
+    __rowBorder: true
   };
 }
 
 async function runAsmRecapSheet(definition, filterValues = {}) {
   const detailRows = await buildDetailRows(definition, filterValues);
   const columns = describeRecapColumns();
-  if (!detailRows.length) return { columns, rows: [] };
+  const headerColors = buildRecap1HeaderColors(columns);
+  if (!detailRows.length) return { columns, rows: [], ...headerColors };
 
   const rows = [];
 
@@ -342,7 +345,7 @@ async function runAsmRecapSheet(definition, filterValues = {}) {
     }
   }
 
-  return { columns, rows };
+  return { columns, rows, ...headerColors };
 }
 
 // ============================================================
@@ -526,40 +529,37 @@ function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuT
   return columns;
 }
 
-// buildRecap2HeaderColors() — bản mới, 22/12/2026, theo yêu cầu người dùng
-// gửi kèm file mẫu "ASM_2" ("Recap 2 bạn làm màu sắc tiêu đề giống trong
-// file báo cáo này nhé") — ĐÚNG 3 màu lấy mẫu PIXEL thật từ file đó:
-//   - "Doanh số Siêu thị Quy hoạch"/"Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi" —
-//     nền XANH LÁ ĐẬM 00B050, chữ TRẮNG đậm (2 chỉ số doanh số/tỷ trọng
-//     người dùng muốn nổi bật nhất).
-//   - "QH đang hết hàng" — nền CAM F79646, chữ đen.
-//   - MỌI cột còn lại (kể cả "Mã ngành/nhóm" — xác nhận người dùng muốn
-//     đồng nhất, không giữ màu header mặc định cũ nữa) — nền XANH NHẠT
-//     B7DEE8 (tương đương "Accent 5, Lighter 60%" trong theme Excel
-//     gốc của file mẫu).
-// Dùng standaloneColumnColors/standaloneColumnFontColors (xem lib/
-// reportCellFormat.js) — Recap 2 KHÔNG khai columnGroups (sheet phẳng) nên
-// PHẢI qua đúng 2 cơ chế này (vừa mở rộng áp dụng được cho sheet phẳng ở
-// lib/exportExcel.js/lib/exportPdf.js/lib/emailBodyRenderer.js/
-// DataTable.jsx) thay vì chỉ 1 màu `flatHeaderFill` đồng loạt như mặc định.
-const RECAP2_GREEN_KEYS = new Set(['skuTangGiamGoc', 'dsSieuThiQuyHoach', 'tyTrongDsStqh']);
-const RECAP2_ORANGE_KEYS = new Set(['qhDangHetHang']);
-function buildRecap2HeaderColors(columns) {
+// Màu Recap 1/Recap 2 — lấy đúng từng ô của file mẫu ASM_2.xlsx người dùng
+// tự tô, dùng chung cho web/Excel/PDF/email. 2 sheet này PHẲNG (không có
+// columnGroups) nên khai màu qua standaloneColumnColors (tiêu đề) và
+// __rowFillColor (cả dòng), xem lib/reportCellFormat.js.
+const RECAP1_HEADER_COLORS = { soMaCam: 'E46C0A', soMaXanh: '00B050', soMaDo: 'C0504D' };
+const RECAP1_HEADER_DEFAULT = '558ED5';
+const RECAP1_ROW_FILL = 'FFFFFF';
+const RECAP2_HEADER_COLORS = {
+  skuTangGiamGoc: '00B050', dsSieuThiQuyHoach: '00B050', tyTrongDsStqh: '00B050', qhDangHetHang: 'F79646'
+};
+const RECAP2_HEADER_DEFAULT = 'B7DEE8';
+const RECAP2_WHITE_TEXT_KEYS = ['skuTangGiamGoc', 'dsSieuThiQuyHoach', 'tyTrongDsStqh'];
+const RECAP2_SUBTOTAL_FILL = 'B7DEE8';
+
+function buildHeaderColors(columns, colorByKey, defaultColor, whiteTextKeys = []) {
   const standaloneColumnColors = {};
   const standaloneColumnFontColors = {};
-  for (const col of columns) {
+  for (const { key } of columns) {
+    standaloneColumnColors[key] = colorByKey[key] || defaultColor;
     // Khai rõ chữ đen: header trên web mặc định chữ xám, khác file mẫu.
-    standaloneColumnFontColors[col.key] = '000000';
-    if (RECAP2_GREEN_KEYS.has(col.key)) {
-      standaloneColumnColors[col.key] = '00B050';
-      standaloneColumnFontColors[col.key] = 'FFFFFF';
-    } else if (RECAP2_ORANGE_KEYS.has(col.key)) {
-      standaloneColumnColors[col.key] = 'F79646';
-    } else {
-      standaloneColumnColors[col.key] = 'B7DEE8';
-    }
+    standaloneColumnFontColors[key] = whiteTextKeys.includes(key) ? 'FFFFFF' : '000000';
   }
   return { standaloneColumnColors, standaloneColumnFontColors };
+}
+
+function buildRecap1HeaderColors(columns) {
+  return buildHeaderColors(columns, RECAP1_HEADER_COLORS, RECAP1_HEADER_DEFAULT);
+}
+
+function buildRecap2HeaderColors(columns) {
+  return buildHeaderColors(columns, RECAP2_HEADER_COLORS, RECAP2_HEADER_DEFAULT, RECAP2_WHITE_TEXT_KEYS);
 }
 
 // computePareto80() — số mã TỐI THIỂU (sắp doanh số giảm dần) để tổng doanh số của ĐÚNG các mã
@@ -795,7 +795,8 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       canMoLaiTrangThai: canMoLaiSet.size,
       canKhaiMaMoi: canKhaiMoiSet.size,
       pctTrenMaQuyHoach: pctText(sum.pareto80Count, sum.maQuyHoach),
-      __isSubtotal: true
+      __isSubtotal: true,
+      __rowFillColor: RECAP2_SUBTOTAL_FILL
     };
     for (const s of storesForColumns) {
       if (unmappedStores.has(s.maDiem)) row[`maHienCo_${s.maDiem}`] = '(chưa khai STK)';

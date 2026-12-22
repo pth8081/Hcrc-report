@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.65 — ASM: Recap 1 và Recap 2 đúng màu file mẫu
+
+**KHÔNG đổi schema CSDL nào, KHÔNG cần chạy lại seed script.**
+
+Các bước triển khai (đúng thứ tự):
+1. `git pull`.
+2. Build lại `rp-user`: `cd rp-user && npm run build`.
+3. `pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở "ASM" → "Recap 1" → tiêu đề xanh dương, 3 cột cảnh báo
+màu cam/xanh lá/đỏ. Mở "Recap 2" → dòng "TỔNG CỘNG" nền xanh nhạt. Xuất Excel
+và PDF → màu giống trên web. Nếu web còn màu cũ, bấm Ctrl+F5.
+
+---
+
 ## 14.64 — ASM: xuất gộp nhanh hơn nhiều, Recap 2 có đủ số
 
 **KHÔNG đổi schema CSDL nào, KHÔNG cần chạy lại seed script, KHÔNG cần nhập lại file Tồn min ASM.**

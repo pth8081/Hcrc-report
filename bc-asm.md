@@ -167,14 +167,20 @@ trên mã quy hoạch) TÍNH LẠI từ tử/mẫu đã cộng dồn (KHÔNG l�
 nhau). Ngành hàng CHƯA xác định (chưa có dữ liệu tồn kho) rơi vào nhóm
 `"(Chưa gán nhóm)"`.
 
-**Màu tiêu đề cột** (22/12/2026, lấy đúng từ file mẫu `ASM_2.xlsx` người
-dùng gửi) — giống nhau trên web, Excel, PDF và email:
+**Màu Recap 1 và Recap 2** (22/12/2026, lấy đúng từng ô từ file mẫu
+`ASM_2.xlsx` người dùng tự tô) — giống nhau trên web, Excel, PDF và email:
 
-| Màu nền | Cột |
-|---|---|
-| Xanh lá đậm `00B050`, chữ trắng | Sku Tăng giảm sau quy hoạch gốc, Doanh số Siêu thị Quy hoạch, Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi |
-| Cam `F79646`, chữ đen | QH đang hết hàng |
-| Xanh nhạt `B7DEE8`, chữ đen | Mọi cột còn lại (kể cả "Mã ngành/nhóm") |
+| Sheet | Phần | Màu nền | Chữ |
+|---|---|---|---|
+| Recap 1 | Tiêu đề "Cảnh báo Cam (dưới Tồn min)" | Cam `E46C0A` | Đen |
+| Recap 1 | Tiêu đề "Cảnh báo Xanh lá (khác trạng thái)" | Xanh lá `00B050` | Đen |
+| Recap 1 | Tiêu đề "Cảnh báo Đỏ (cả 2)" | Đỏ `C0504D` | Đen |
+| Recap 1 | Các tiêu đề còn lại | Xanh dương `558ED5` | Đen |
+| Recap 1 | Mọi dòng số liệu (Excel có kẻ viền) | Trắng `FFFFFF` | Đậm |
+| Recap 2 | Tiêu đề "Sku Tăng giảm sau quy hoạch gốc", "Doanh số Siêu thị Quy hoạch", "Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi" | Xanh lá `00B050` | Trắng |
+| Recap 2 | Tiêu đề "QH đang hết hàng" | Cam `F79646` | Đen |
+| Recap 2 | Các tiêu đề còn lại (kể cả "Mã ngành/nhóm") | Xanh nhạt `B7DEE8` | Đen |
+| Recap 2 | Dòng "Cộng ..." và "TỔNG CỘNG" | Xanh nhạt `B7DEE8` | Đậm |
 
 **Thời gian hiện trên từng sheet** (22/12/2026) — trên web, Excel, PDF, email:
 - Recap 2: "Doanh số từ ... đến ..." (đúng bộ lọc khoảng ngày, để trống =
