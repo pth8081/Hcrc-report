@@ -1,5 +1,21 @@
 # Quy ước bắt buộc cho dự án HCRC-report
 
+## ĐỐI CHIẾU `quy_tắc_hệ_thống.md` ở MỌI việc
+
+**Theo yêu cầu người dùng (22/12/2026)** — nguyên văn: *"Bạn lập một file quy tắc
+đi để ghi các quy tắc và gửi tôi xem bạn đã ghi đúng chưa và sau này làm gì cũng
+cần đối chiếu file này nhé."*
+
+1. **Trước khi làm**: đọc `quy_tắc_hệ_thống.md`, xác định các quy tắc liên quan.
+2. **Trước khi báo xong**: đối chiếu lại từng quy tắc liên quan; người review độc
+   lập cũng phải được yêu cầu đối chiếu file này.
+3. Người dùng nêu quy tắc mới hoặc đổi quy tắc cũ (kể cả chỉ nói trong chat): sửa
+   file đó NGAY trong cùng lần commit, giữ số quy tắc cũ, và báo lại đã ghi gì.
+4. Yêu cầu mới trái với 1 quy tắc: hỏi lại, nêu số quy tắc.
+
+File đó là bản tóm tắt người dùng duyệt; chi tiết cách làm nằm ở các mục dưới đây.
+Hai nơi lệch nhau thì hỏi người dùng, không tự chọn.
+
 ## Mọi báo cáo PHẢI có 1 file hướng dẫn triển khai RIÊNG + cập nhật file tổng hợp
 
 **Theo yêu cầu người dùng (bản 9.64, áp dụng cho TOÀN BỘ báo cáo đã có VÀ

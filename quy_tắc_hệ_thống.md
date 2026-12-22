@@ -1,0 +1,81 @@
+# Quy tắc hệ thống HCRC Report
+
+Danh sách quy tắc người dùng đã chốt. **Làm việc gì cũng phải đối chiếu file này** trước khi làm và trước khi
+báo xong. Lập ngày 22/12/2026.
+
+- Mỗi quy tắc có số cố định (`A1`, `B2`...) để trao đổi cho nhanh. Bỏ quy tắc thì ghi "đã bỏ", không dùng lại số.
+- Người dùng nói quy tắc mới, hoặc đổi quy tắc cũ: sửa file này ngay trong cùng lần làm việc.
+- Yêu cầu mới trái với quy tắc ở đây: hỏi lại trước khi làm, không tự chọn.
+- Cột "Kỹ thuật" trỏ tới mục có chi tiết cách làm. `CM` = `CLAUDE.md`.
+
+## A. Số liệu báo cáo
+
+| Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
+|---|---|---|---|
+| A1 | **Không tính Kho.** Báo cáo chỉ lấy Mart và Minimart. Kho xác định theo cột Loại chuỗi ở "Ánh xạ Điểm - STK_ID" | Chỉ 2 báo cáo được tính Kho: "Báo cáo tổng hợp doanh thu siêu thị" của HCRC và của LĐTĐ. Báo cáo khác muốn tính Kho phải được yêu cầu riêng | CM "LOẠI TRỪ Kho" |
+| A2 | **Khai siêu thị nào chỉ hiện siêu thị đó.** Chỉ tiêu, chiến dịch áp dụng cho siêu thị hoặc loại chuỗi nào thì báo cáo chỉ lấy đúng các siêu thị đó | Khai Mart thì không được có doanh thu Minimart | `bc-*.md` từng báo cáo |
+| A3 | **Không đoán công thức.** Chưa rõ công thức, nguồn số liệu thì hỏi, hoặc gửi câu lệnh kiểm tra, trước khi làm | | |
+| A4 | **Tên phải lấy từ danh mục thật**: siêu thị, mã hàng, ngành hàng, nhà cung cấp. Không để trống, không hiện mã thay tên | Siêu thị chưa khai tên thì hiện "mã (chưa khai tên)" | CM "Tên hiển thị" |
+| A5 | **Giữ nguyên nội dung đã nhập** ở file chỉ tiêu khi lên báo cáo, không tự đổi | Cột HOT nhập chữ gì hiện đúng chữ đó, không đổi thành "x" | `bc-forecast-post.md` |
+| A6 | **Làm tròn xuống** ở cột "TB 15 ngày" và "Tổng 15 ngày cao nhất" của Forecast Post: 19,99 thành 19 | Chỉ 2 nhóm cột này. Báo cáo khác vẫn làm tròn thông thường | `bc-forecast-post.md` |
+| A7 | **Doanh số toàn hệ thống** là toàn chuỗi Mart và Minimart; các số còn lại theo siêu thị đang chọn | Báo cáo ASM | `bc-asm.md` |
+
+## B. Trình bày và xuất file
+
+| Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
+|---|---|---|---|
+| B1 | **Sheet nào cũng có tiêu đề và thời gian của số liệu**, trên web, Excel, PDF, email | Báo cáo tồn kho không lọc ngày thì ghi "lấy lúc HH:mm dd/mm/yyyy" | CM "TIÊU ĐỀ" |
+| B2 | **Tên file xuất ra luôn có ngày dạng `dd.mm.yyyy`** | Không lọc ngày thì dùng ngày xuất | CM "TIÊU ĐỀ" |
+| B3 | **Báo cáo chiến dịch phải có tên chiến dịch** trong tiêu đề và tên file | Push Sale, Forecast Post, Weekly Post, và báo cáo chiến dịch làm sau này | |
+| B4 | **Báo cáo nhiều sheet bắt buộc có nút xuất gộp**, cả Excel và PDF | Kể cả báo cáo chỉ có 2 sheet | CM "NHIỀU SHEET" |
+| B5 | **Web hiện tối đa 200 dòng**, file xuất ra luôn đủ dòng | Báo cáo có dòng nhóm, dòng tổng (Recap...) hiện vẫn hiện đủ | CM "200 dòng" |
+| B6 | **File gửi email phải đủ dòng**, không cắt | | CM "TIÊU ĐỀ" |
+| B7 | **Màu sắc giống nhau** trên web, Excel, PDF. Có file mẫu thì theo đúng file mẫu | | `bc-asm.md` |
+| B8 | **Không tự bỏ cột, bỏ thông tin** đã được nghiệp vụ xác nhận. Thấy trùng thì hỏi | | |
+
+## C. Nhập file chỉ tiêu, danh mục
+
+| Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
+|---|---|---|---|
+| C1 | **Mặc định**: dòng trùng thì cập nhật, dòng mới thì thêm, dòng không có trong file thì giữ nguyên | | `hướng_dẫn_báo_cáo.md` 16.1 |
+| C2 | **"Thay toàn bộ" là tuỳ chọn, mặc định không chọn**, luôn hỏi lại trước khi xoá, chỉ thay trong phạm vi của file | | như trên |
+| C3 | **File thiếu cột nào thì giữ giá trị cũ** của cột đó | Muốn sửa 1 cột chỉ cần file có cột khoá và cột đó | như trên |
+| C4 | **Chỉ loại dòng trùng khi giống hệt 100%.** Cùng mã hàng nhưng khác siêu thị, khác Mart/Minimart, khác giá là hợp lệ, chỉ cảnh báo, không loại | Hiện có chỗ chưa khớp, xem cuối file | `bc-forecast-post.md`, `bc-brg-weekly-post.md` |
+| C5 | **Mã Core khi nhập Tồn min ASM**: đã nhập thì giữ; chưa nhập thì tra "Danh sách hàng Core", hỏi đồng ý rồi mới điền | | `bc-asm.md` |
+| C6 | **Trang nhập chỉ tiêu phải ghi rõ** dùng cho báo cáo nào và ý nghĩa từng cột | | CM "Chỉ tiêu" |
+
+## D. Giao diện
+
+| Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
+|---|---|---|---|
+| D1 | **Nút bấm phải khoá và đổi chữ** "Đang ..." trong lúc xử lý | | CM "nút bấm" |
+| D2 | **Bảng có nút Xoá phải có chọn nhiều** và xoá hàng loạt | | CM "checkbox" |
+| D3 | **Trang kết nối phải có nút "Nhân bản"** cạnh nút "Sửa" | Đối tác API nhân bản thì luôn cấp key mới. Job nhân bản luôn ở trạng thái tắt | CM "Nhân bản" |
+| D4 | **Hộp thoại phải dùng được trên điện thoại**, phủ đúng màn hình | | CM "modal" |
+
+## E. Tài liệu
+
+| Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
+|---|---|---|---|
+| E1 | **Mỗi báo cáo 1 file hướng dẫn riêng** `bc-*.md`, ghi đủ mọi công thức và điều kiện, đủ để dựng lại trên máy chủ mới | | CM mục đầu |
+| E2 | **Có nghiệp vụ mới phải cập nhật "Hướng dẫn nghiệp vụ"** ở report, ETL, API ngay trong cùng bản | | CM "Hướng dẫn nghiệp vụ" (2 mục) |
+| E3 | **Nghiệp vụ mới phải dạy cho "Hỏi đáp AI"**. Dữ liệu khách hàng cá nhân thì chặn, không gửi ra ngoài | | CM "Hỏi đáp AI" |
+| E4 | **Tài liệu API để ở `deploy/api/`**, có mục lục ghi gửi cho ai. Phần nội bộ không gửi đối tác | | CM "deploy/api" |
+
+## F. Cách làm việc
+
+| Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
+|---|---|---|---|
+| F1 | **Phải có review độc lập**, có lỗi thì sửa và review lại đến khi sạch, rồi mới merge | | CM "review" |
+| F2 | **Chỉ merge vào `main` khi người dùng đồng ý** | Đã dặn "review sạch thì merge" thì không hỏi lại | |
+| F3 | **Merge xong phải báo số phiên bản và gửi ngay hướng dẫn triển khai** trong chat, đúng thứ tự, có đổi CSDL hay không, khởi động lại dịch vụ nào, cách kiểm tra | Hướng dẫn ngắn gọn, chỉ ghi phải chạy gì | CM "Merge xong" |
+| F4 | **CSDL làm trước, code làm sau** nếu bản đó có thêm bảng/cột | Làm ngược từng khiến không ai đăng nhập được | CM "Merge xong" |
+| F5 | **Không đụng số liệu lịch sử doanh thu, giao dịch** của 4 báo cáo "Doanh thu cuối ngày". Bắt buộc phải làm thì cảnh báo rõ, hỏi trực tiếp, chọn giờ thấp điểm | Quét lại từng làm trống số cùng kỳ năm trước trên hệ thống thật | CM "LỊCH SỬ" |
+| F6 | **Phát hiện lỗi giống nhau thì rà hết các báo cáo**, sửa một lần, không chờ người dùng báo từng cái | | |
+| F7 | **Có yêu cầu chưa làm thì phải nói rõ**, không tự bỏ qua | | |
+
+## Điểm chờ người dùng chốt
+
+1. **C4, cùng mã, cùng phạm vi nhưng khác giá hoặc khác chỉ tiêu** (2 dòng đều là Mart, giá 10.000 và 12.000).
+   Hiện hệ thống lấy dòng đầu, bỏ dòng sau và báo lỗi dòng đó. Riêng "Danh sách B2B trong lẻ" lấy dòng cuối mà
+   không báo. Theo C4 thì 2 dòng này không giống hệt nhau, nhưng một siêu thị không thể có 2 giá cho 1 mã.
