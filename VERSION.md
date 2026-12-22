@@ -57,6 +57,13 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.69 — ASM: bỏ cột "% trên mã quy hoạch" ở Recap 2
+
+- Bỏ cột "% trên mã quy hoạch" khỏi sheet "Recap 2 - Quy hoạch ngành hàng", trên web, Excel, PDF và email (yêu cầu
+  22/12/2026). Các cột khác và số liệu giữ nguyên.
+
+File: `rp-server/lib/asmRunner.js`, `bc-asm.md`.
+
 ## 14.68 — Sửa giá bán đứng từ 18/11, thêm bộ lọc cho API tồn kho và số lượng bán
 
 - **Giá bán trả cho đối tác đứng từ 18/11/2026.** Nguyên nhân (tái hiện trên máy thử, trên máy chủ cần xem "Log" để

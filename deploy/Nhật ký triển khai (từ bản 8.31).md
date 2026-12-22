@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.69 — ASM: bỏ cột "% trên mã quy hoạch" ở Recap 2
+
+**Không đổi CSDL, không cần build lại trang nào, không cần chạy lại script seed.**
+
+Các bước triển khai:
+1. `cd /opt/Hcrc-report && git pull`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: "Báo cáo ASM" → "Recap 2", sau cột "Số mã QH tạo 80% Doanh số" là "QH đang hết hàng".
+
+---
+
 ## 14.68 — Sửa giá bán đứng từ 18/11, thêm bộ lọc cho API tồn kho và số lượng bán
 
 **Không đổi CSDL, không cần build lại trang nào, không cần chạy lại script seed.**

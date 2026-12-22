@@ -521,7 +521,6 @@ function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuT
     { key: 'dsCoreTrongQH', label: dsLabelCore, width: 1.7 },
     { key: 'pctCoreDsNganh', label: '% Doanh số Core/Doanh số ngành', width: 1.1, format: 'percent' },
     { key: 'pareto80Count', label: 'Số mã QH tạo 80% Doanh số', width: 1.2 },
-    { key: 'pctTrenMaQuyHoach', label: '% trên mã quy hoạch', width: 1.1, format: 'percent' },
     { key: 'qhDangHetHang', label: 'QH đang hết hàng', width: 1.1 },
     { key: 'canMoLaiTrangThai', label: 'Cần mở lại trạng thái', width: 1.2 },
     { key: 'canKhaiMaMoi', label: 'Cần khai mã mới', width: 1.1 }
@@ -735,7 +734,6 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       ...doanhSo,
       maCoreTrongQH: groupRows.filter(r => r.laMaCore).length,
       pareto80Count,
-      pctTrenMaQuyHoach: pctText(pareto80Count, groupRows.length),
       qhDangHetHang: groupRows.filter(r => r.tonHienTai === 0).length,
       canMoLaiTrangThai: canMoLaiSet.size,
       canKhaiMaMoi: canKhaiMoiSet.size
@@ -794,7 +792,6 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       skuTangGiamGoc: countSkuDelta(rawRowsOfGroup),
       canMoLaiTrangThai: canMoLaiSet.size,
       canKhaiMaMoi: canKhaiMoiSet.size,
-      pctTrenMaQuyHoach: pctText(sum.pareto80Count, sum.maQuyHoach),
       __isSubtotal: true,
       __rowFillColor: RECAP2_SUBTOTAL_FILL
     };
