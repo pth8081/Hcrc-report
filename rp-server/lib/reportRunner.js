@@ -7,6 +7,7 @@ const { sql, getPool } = require('../db');
 const { buildDateRangeFilterPeriodLabel } = require('./reportTitleDate');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
+const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
 const { runApiReport, runApiReportAllPages } = require('./apiReportClient');
 const { runExternalReport } = require('./externalReportClient');
 const { runCompositeReport } = require('./compositeReportRunner');
@@ -77,6 +78,13 @@ async function loadDefinitionUncached(reportId) {
     externalConnectionId: row.ExternalConnectionId,
     isActive: row.IsActive
   };
+}
+
+// Báo cáo đọc thẳng domain doanh thu/tồn kho: không tính Kho (quy tắc A1). Kho đổi mã giữa 2 kỳ vẫn loại đủ.
+async function withKhoExcluded(definition) {
+  const field = directDbKhoField(definition);
+  if (!field || definition.excludeKho) return definition;
+  return { ...definition, excludeKho: { field, stkIds: await loadKhoStkIds() } };
 }
 
 async function loadDefinition(reportId) {
@@ -336,6 +344,7 @@ async function runDefinition(definition, filterValues, pagination) {
     return runApiReport(definition, filterValues, pagination);
   }
   const pool = await resolveFactsPool(definition);
+  definition = await withKhoExcluded(definition);
   const rows = await runReport(pool, definition, filterValues, pagination);
   // groupedWeightedAverageColumn (bản 14.19, theo yêu cầu người dùng — báo
   // cáo "Nhập hàng theo ngành hàng - theo mã hàng": cột "Giá vốn" PHẢI là
@@ -421,6 +430,7 @@ async function runDefinition(definition, filterValues, pagination) {
 // exportPdf.js đã TỰ nhận diện 2 cờ này để tô màu/in đậm, KHÔNG cần đổi gì
 // thêm ở tầng hiển thị (mirror purchaseOrderRunner.js:appendGrandTotal()).
 async function buildGrandTotalRow(pool, definition, filterValues) {
+  definition = await withKhoExcluded(definition);
   const { sumColumns, labelColumn, label } = definition.showGrandTotal;
   const totals = await fetchGrandTotal(pool, definition, filterValues, sumColumns || []);
   if (!totals) return null;

@@ -12,7 +12,7 @@ báo xong. Lập ngày 22/12/2026.
 
 | Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
 |---|---|---|---|
-| A1 | **Không tính Kho.** Báo cáo chỉ lấy Mart và Minimart. Kho xác định theo cột Loại chuỗi ở "Ánh xạ Điểm - STK_ID" | Chỉ 2 báo cáo được tính Kho: "Báo cáo tổng hợp doanh thu siêu thị" của HCRC và của LĐTĐ. Báo cáo khác muốn tính Kho phải được yêu cầu riêng | CM "LOẠI TRỪ Kho" |
+| A1 | **Không tính Kho.** Báo cáo chỉ lấy Mart và Minimart. Kho xác định theo cột Loại chuỗi ở "Ánh xạ Điểm - STK_ID" | Được tính Kho: 2 "Báo cáo tổng hợp doanh thu siêu thị" (HCRC, LĐTĐ) và các báo cáo đặt hàng, nhập hàng, vì hàng có nhập về Kho. Báo cáo khác muốn tính Kho phải được yêu cầu riêng | CM "LOẠI TRỪ Kho" |
 | A2 | **Khai siêu thị nào chỉ hiện siêu thị đó.** Chỉ tiêu, chiến dịch áp dụng cho siêu thị hoặc loại chuỗi nào thì báo cáo chỉ lấy đúng các siêu thị đó | Khai Mart thì không được có doanh thu Minimart | `bc-*.md` từng báo cáo |
 | A3 | **Không đoán công thức.** Chưa rõ công thức, nguồn số liệu thì hỏi, hoặc gửi câu lệnh kiểm tra, trước khi làm | | |
 | A4 | **Tên phải lấy từ danh mục thật**: siêu thị, mã hàng, ngành hàng, nhà cung cấp. Không để trống, không hiện mã thay tên | Siêu thị chưa khai tên thì hiện "mã (chưa khai tên)" | CM "Tên hiển thị" |
@@ -40,7 +40,7 @@ báo xong. Lập ngày 22/12/2026.
 | C1 | **Mặc định**: dòng trùng thì cập nhật, dòng mới thì thêm, dòng không có trong file thì giữ nguyên | | `hướng_dẫn_báo_cáo.md` 16.1 |
 | C2 | **"Thay toàn bộ" là tuỳ chọn, mặc định không chọn**, luôn hỏi lại trước khi xoá, chỉ thay trong phạm vi của file | | như trên |
 | C3 | **File thiếu cột nào thì giữ giá trị cũ** của cột đó | Muốn sửa 1 cột chỉ cần file có cột khoá và cột đó | như trên |
-| C4 | **Chỉ loại dòng trùng khi giống hệt 100%.** Cùng mã hàng nhưng khác siêu thị, khác Mart/Minimart, khác giá là hợp lệ, chỉ cảnh báo, không loại | Hiện có chỗ chưa khớp, xem cuối file | `bc-forecast-post.md`, `bc-brg-weekly-post.md` |
+| C4 | **Chỉ loại dòng trùng khi giống hệt 100%.** Cùng mã hàng nhưng khác siêu thị, khác Mart/Minimart thì nhập bình thường, kể cả khác giá. **Cùng mã, cùng 1 siêu thị mà 2 giá khác nhau thì báo lỗi, không nhập cả file**, yêu cầu sửa | Mart giá 10.000 và Minimart giá 12.000: nhập bình thường. 2 dòng cùng áp dụng siêu thị 004, giá 10.000 và 12.000: báo lỗi | `bc-forecast-post.md`, `bc-brg-weekly-post.md` |
 | C5 | **Mã Core khi nhập Tồn min ASM**: đã nhập thì giữ; chưa nhập thì tra "Danh sách hàng Core", hỏi đồng ý rồi mới điền | | `bc-asm.md` |
 | C6 | **Trang nhập chỉ tiêu phải ghi rõ** dùng cho báo cáo nào và ý nghĩa từng cột | | CM "Chỉ tiêu" |
 
@@ -73,9 +73,3 @@ báo xong. Lập ngày 22/12/2026.
 | F5 | **Không đụng số liệu lịch sử doanh thu, giao dịch** của 4 báo cáo "Doanh thu cuối ngày". Bắt buộc phải làm thì cảnh báo rõ, hỏi trực tiếp, chọn giờ thấp điểm | Quét lại từng làm trống số cùng kỳ năm trước trên hệ thống thật | CM "LỊCH SỬ" |
 | F6 | **Phát hiện lỗi giống nhau thì rà hết các báo cáo**, sửa một lần, không chờ người dùng báo từng cái | | |
 | F7 | **Có yêu cầu chưa làm thì phải nói rõ**, không tự bỏ qua | | |
-
-## Điểm chờ người dùng chốt
-
-1. **C4, cùng mã, cùng phạm vi nhưng khác giá hoặc khác chỉ tiêu** (2 dòng đều là Mart, giá 10.000 và 12.000).
-   Hiện hệ thống lấy dòng đầu, bỏ dòng sau và báo lỗi dòng đó. Riêng "Danh sách B2B trong lẻ" lấy dòng cuối mà
-   không báo. Theo C4 thì 2 dòng này không giống hệt nhau, nhưng một siêu thị không thể có 2 giá cho 1 mã.

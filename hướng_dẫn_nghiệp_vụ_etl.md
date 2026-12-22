@@ -115,6 +115,9 @@ Cột "Bán lẻ" và "B2B" chính **giữ nguyên số gốc**, không bị tr�
 | Mã Điểm loại trừ | Không | Chỉ dùng khi áp dụng = `All` |
 | Giá trị điều kiện | Không | Ngưỡng của 1 đơn hàng, riêng từng mã, thấp nhất 1.000.000đ. Mã mới để trống = 5.000.000đ; mã đã có để trống = giữ ngưỡng cũ |
 
+Một mã hàng có nhiều dòng ở các siêu thị khác nhau: hệ thống gộp siêu thị lại thành 1 dòng và báo đã gộp. Nếu các dòng
+đó ghi 2 "Giá trị điều kiện" khác nhau thì cả file không được nhập, vì mỗi mã hàng chỉ có 1 giá trị điều kiện.
+
 ### Chỉ tiêu Doanh thu theo ngành hàng (HCRC và LDTD)
 Quyền xem: `sales-targets-nganhhang-dt`, `sales-targets-nganhhang-dt-ldtd`
 Tài liệu: `báo cáo doanh thu-nhập hàng theo ngành hàng.md`
@@ -170,8 +173,8 @@ Tài liệu: `bc-brg-weekly-post.md`
 **Dùng cho:** báo cáo "BRG Weekly Post". Mỗi chiến dịch nhập 1 file Excel có 2 sheet:
 
 - **"Ma hang"**: mã 10 số, giá bán lẻ, giá khuyến mại MART/Mini, thuế, áp dụng, số lượng kế hoạch cả chuỗi.
-  Một mã có thể có 2 dòng (Mart và MiniMart) với giá và số lượng khác nhau. Hai dòng cùng mã và **cùng "Áp dụng"**
-  thì chỉ nhận dòng đầu, dòng sau bị bỏ và báo lỗi. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
+  Một mã có thể có 2 dòng (Mart và MiniMart) với giá và số lượng khác nhau. Hai dòng cùng mã, có chung siêu thị (cùng "Áp dụng",
+  hoặc 1 dòng là `All`) mà **khác giá thì cả file không được nhập**, phải sửa. Cùng giá thì nhận dòng đầu, báo dòng sau. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
 - **"Trong so sieu thi"**: mã điểm và trọng số, dùng để **chia chỉ tiêu cả chuỗi về từng siêu thị** theo tỷ lệ.
   Trọng số tự tính lại theo doanh thu N ngày gần nhất (chọn N trước khi nhập).
 
@@ -203,6 +206,9 @@ Ngày bắt đầu và kết thúc chiến dịch là bắt buộc. File có 2 s
 Phạm vi áp dụng:
 - Mã điểm áp dụng `All` và để trống 2 cột "Áp dụng Mart"/"Áp dụng Minimart" = mọi siêu thị (trừ Kho).
 - Ghi `All` ở "Áp dụng Mart" = chỉ Mart; ở "Áp dụng Minimart" = chỉ Minimart.
+- Cùng mã, khác siêu thị (hoặc Mart và Minimart): giá khác nhau vẫn nhập bình thường.
+- Cùng mã, **cùng 1 siêu thị mà 2 giá khác nhau thì cả file không được nhập**, thông báo ghi rõ dòng nào, siêu thị nào để
+  sửa. Tính cả khi khai khác cách (dòng `All` và dòng `004`) và cả dòng đang lưu trong hệ thống. Mỗi sheet xét riêng.
 - Một mã được có nhiều dòng nếu phạm vi khác nhau. Đổi phạm vi của mã thì thành dòng mới, dòng cũ vẫn còn,
   cần xoá tay hoặc nhập bằng "Thay toàn bộ".
 
@@ -246,10 +252,9 @@ về đúng siêu thị. **Siêu thị chưa khai thì báo cáo doanh thu khôn
 | LoaiChuoi | Không | `MART`, `MINIMART` hoặc `KHO` |
 | MaQLKV, Mien, VungQL | Không | Khu vực, miền, quản lý vùng |
 
-- **Kho không phải điểm bán lẻ**: quy tắc là doanh thu của mã Điểm có LoaiChuoi = `KHO` không tính vào báo cáo, trừ
-  2 báo cáo tổng hợp doanh thu siêu thị (HCRC và LĐTĐ). Một số báo cáo chưa loại Kho và đang được rà soát, đã biết:
-  "Doanh thu ngành hàng theo MTD", 2 báo cáo "doanh thu theo ngành hàng - theo mã hàng" (HCRC, LDTD), "Bán buôn chi
-  tiết theo khách hàng" và "Báo cáo chân dung khách hàng".
+- **Kho không phải điểm bán lẻ**: mã Điểm có LoaiChuoi = `KHO` không tính vào báo cáo doanh thu, tồn kho, khách hàng và
+  không hiện ở ô chọn siêu thị. Vẫn tính Kho: 2 báo cáo tổng hợp doanh thu siêu thị (HCRC và LĐTĐ) và các báo cáo đặt
+  hàng, nhập hàng, vì hàng có nhập về Kho.
 - 1 mã STK_ID chỉ thuộc 1 mã Điểm. File có mã trùng thì cả lượt nhập bị huỷ để tránh cộng 2 lần doanh thu.
 - **Siêu thị đổi kho** (MaStkCu khác MaStkMoi): 4 báo cáo "Doanh thu cuối ngày" và báo cáo theo tuần (kinh doanh, khách hàng)
   không so cùng kỳ năm trước cho siêu thị đó, cột hiện "—". Đây là chủ ý, vì kho cũ và kho mới được coi là 2 điểm bán

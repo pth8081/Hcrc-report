@@ -28,6 +28,9 @@ DIO (ngày) = Giá trị tồn hiện tại ÷ (Giá vốn bán ra TRUNG BÌNH 3
 KHÔNG chia đúng theo ranh giới tháng dương lịch — đơn giản hoá, sai lệch
 không đáng kể.
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi Giá trị tồn, Giá vốn bình quân và ô chọn siêu thị.
+Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì không hiện.
+
 ## 2. Nguồn dữ liệu
 
 ### 2a. "Giá trị tồn" — domain MỚI `tonkho_gtri_nganhhang`

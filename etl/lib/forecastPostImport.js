@@ -27,6 +27,7 @@ const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { deleteByIds } = require('./importPlan');
+const { priceDifferences, describeDifferences } = require('./priceConflict');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -63,6 +64,8 @@ function readHeaders(sheet, fields) {
   for (const f of fields) col[f.key] = headers.indexOf(f.label);
   return { headers, col };
 }
+
+const PRICE_LABELS = { giaBan: 'Giá bán', giaKM: 'Giá KM' };
 
 const SCOPE_KEYS = new Set(['MaDiemApDung', 'MaDiem', 'MaDiemLoaiTru', 'ApDungMart', 'MaDiemLoaiTruMart', 'ApDungMinimart', 'MaDiemLoaiTruMinimart']);
 function missingFields(fields, col) {
@@ -131,6 +134,7 @@ const TARGET_EXAMPLE_ROWS = [
 const TARGET_GUIDE_LINES = [
   'XOÁ 3 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
   '"Mã hàng" = mã hàng người dùng thực tế có/dán (SKU_CODE trên DSMART16) — BẮT BUỘC. Thông thường 1 dòng/mã hàng/chiến dịch; CHO PHÉP nhiều dòng CÙNG mã hàng nếu PHẠM VI áp dụng KHÁC NHAU (bản 21/12/2026 — vd 1 dòng chỉ Mart, 1 dòng chỉ Minimart, mỗi dòng Giá/HOT riêng) — chỉ báo lỗi "trùng lặp" khi 2 dòng CÙNG mã hàng VÀ cùng hệt phạm vi (Mã điểm áp dụng/loại trừ + Áp dụng Mart/Minimart).',
+  'Cùng mã hàng, CÙNG 1 siêu thị mà khai 2 giá khác nhau (Giá bán hoặc Giá KM) thì hệ thống báo lỗi và KHÔNG nhập cả file, kể cả khi 1 dòng ghi "All", 1 dòng ghi mã điểm. Khác siêu thị thì giá khác nhau vẫn nhập bình thường.',
   '"Mã điểm áp dụng" — để trống hoặc gõ "All" = áp dụng CẢ CHUỖI; hoặc gõ danh sách Mã Điểm (etl.DiemStkMapping.MaDiem, mã 3 số, vd "001, 004" — KHÔNG gõ mã kho/STK_ID, 1 Mã Điểm có thể gồm nhiều mã kho) cách nhau dấu phẩy = CHỈ áp dụng đúng các điểm đó.',
   '"Mã điểm loại trừ" — CHỈ có tác dụng khi "Mã điểm áp dụng" đang là "All"/để trống — gõ danh sách Mã Điểm (cùng khuôn 3 số như trên) cách nhau dấu phẩy = áp dụng TẤT CẢ các điểm TRỪ những điểm này.',
   'KHÔNG được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
@@ -255,7 +259,8 @@ function parseTargetSheet(sheet) {
   // siêu thị đó) sẽ LỌT qua đây — bắt THÊM 1 lớp "dedup sau resolve" ở
   // routes/admin/forecastPostCampaigns.js (mirror dupeAfterResolve của
   // Pricing).
-  const seenScopeKeys = new Set();
+  const seenScopeKeys = new Map(); // khoá phạm vi -> dòng đầu tiên
+  const priceConflicts = []; // cùng mã, cùng phạm vi mà khác giá: không nhập cả file (xem priceConflict.js)
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
@@ -290,13 +295,21 @@ function parseTargetSheet(sheet) {
       (apDungMinimart || '').toUpperCase(),
       normalizeScopeListForDedup(maDiemLoaiTruMinimart)
     ].join('\u0000');
-    if (seenScopeKeys.has(scopeKey)) {
+    const prices = { rowNumber, giaBan: cell(col.GiaBan), giaKM: cell(col.GiaKM) };
+    const first = seenScopeKeys.get(scopeKey);
+    if (first) {
+      const diffs = priceDifferences(first, prices, PRICE_LABELS);
+      if (diffs.length) {
+        priceConflicts.push(`Sheet "${TARGET_SHEET_NAME}": Mã hàng "${maHang}" ở dòng ${first.rowNumber} và dòng ${rowNumber} cùng phạm vi siêu thị nhưng khác giá (${describeDifferences(diffs)})`);
+        return;
+      }
       rowErrors.push(`Sheet "${TARGET_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác, CÙNG phạm vi áp dụng (Mã điểm áp dụng/loại trừ, Áp dụng Mart/Minimart đều giống hệt) — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng cho phạm vi KHÁC (vd 1 dòng Mart, 1 dòng Minimart, hoặc danh sách Mã điểm khác), sửa lại đúng cột phạm vi cho khác nhau — sẽ được GIỮ LẠI cả 2 dòng, không bị loại trừ.`);
       return;
     }
-    seenScopeKeys.add(scopeKey);
+    seenScopeKeys.set(scopeKey, prices);
 
     rows.push({
+      rowNumber,
       maHang,
       skuName: str(cell(col.SkuName)) || null,
       maDiemApDung,
@@ -319,7 +332,7 @@ function parseTargetSheet(sheet) {
     });
   });
 
-  return { rows, rowErrors, missing: missingFields(TARGET_FIELDS, col) };
+  return { rows, rowErrors, priceConflicts, missing: missingFields(TARGET_FIELDS, col) };
 }
 
 function buildTargetInsertBatches(campaignId, rows, importedBy) {
@@ -453,6 +466,7 @@ const PRICING_GUIDE_LINES = [
   '"Áp dụng Mart"/"Áp dụng Minimart" (bản mới 16/12/2026) — LỚP LỌC THÊM theo LOẠI CHUỖI (etl.DiemStkMapping.LoaiChuoi), GIAO (AND) với "Mã ST"/"Mã ST loại trừ" ở trên — để trống CẢ 2 ô = KHÔNG lọc thêm gì. Gõ "All" vào 1 trong 2 ô (hoặc cả 2) = CHỈ áp dụng các Mã Điểm thuộc ĐÚNG loại chuỗi đã gõ "All" (vd dòng ví dụ cuối: "Áp dụng Minimart"="All", để trống "Áp dụng Mart" = CHỈ áp dụng các điểm MINIMART). KHÔNG được dùng CÙNG với "Mã ST" cụ thể (không phải "All") trên CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
   '"Mã ST loại trừ Mart"/"Mã ST loại trừ Minimart" — CHỈ có tác dụng khi "Áp dụng Mart"/"Áp dụng Minimart" tương ứng đang = "All" — gõ danh sách Mã Điểm (3 số) cách nhau dấu phẩy để loại thêm vài điểm cụ thể KHỎI trục đó.',
   '"Mã hàng" = SKU_CODE như sheet "Ma hang" — 1 dòng/(Mã ST, Mã hàng).',
+  'Cùng mã hàng, CÙNG 1 siêu thị mà khai 2 giá khác nhau thì hệ thống báo lỗi và KHÔNG nhập cả file. Khác siêu thị thì giá khác nhau vẫn nhập bình thường.',
   '"Giá bán"/"Giá KM"/"Scheme KM" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — báo cáo CHỈ hiển thị, không đọc ngược từ DSMART16.',
   '"Mã hàng tặng kèm" (tuỳ chọn) — dùng cho scheme kiểu "Mua 1 tặng 1 [mã khác]" — để trống nếu scheme không tặng kèm mã khác (vd giảm giá trực tiếp).',
   'KHÔNG cần nhập "Tên NCC"/"Tên hàng"/"ĐVT" — báo cáo TỰ lấy từ danh mục nguồn (SKU_DEF/SUPPLIER) theo đúng Mã hàng.'
@@ -504,7 +518,8 @@ function parsePricingSheet(sheet) {
   // phần "Phạm vi" của Targets (Mã ST áp dụng/loại trừ + Áp dụng/loại trừ
   // Mart + Áp dụng/loại trừ Minimart) — CHỈ khi CẢ 6 giống hệt nhau mới
   // coi là trùng lặp THẬT.
-  const seenScopeKeys = new Set();
+  const seenScopeKeys = new Map(); // khoá phạm vi -> dòng đầu tiên
+  const priceConflicts = []; // cùng mã, cùng phạm vi mà khác giá: không nhập cả file (xem priceConflict.js)
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
@@ -539,13 +554,21 @@ function parsePricingSheet(sheet) {
       (apDungMinimart || '').toUpperCase(),
       normalizeScopeListForDedup(maDiemLoaiTruMinimart)
     ].join('\u0000');
-    if (seenScopeKeys.has(scopeKey)) {
+    const prices = { rowNumber, giaBan: cell(col.GiaBan), giaKM: cell(col.GiaKM) };
+    const first = seenScopeKeys.get(scopeKey);
+    if (first) {
+      const diffs = priceDifferences(first, prices, PRICE_LABELS);
+      if (diffs.length) {
+        priceConflicts.push(`Sheet "${PRICING_SHEET_NAME}": Mã hàng "${maHang}" ở dòng ${first.rowNumber} và dòng ${rowNumber} cùng phạm vi siêu thị nhưng khác giá (${describeDifferences(diffs)})`);
+        return;
+      }
       rowErrors.push(`Sheet "${PRICING_SHEET_NAME}" dòng ${rowNumber}: Mã hàng "${maHang}" đã xuất hiện ở dòng khác, CÙNG phạm vi áp dụng (Mã ST/Mã ST loại trừ, Áp dụng Mart/Minimart đều giống hệt) — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng cho phạm vi KHÁC (vd 1 dòng Mart, 1 dòng Minimart, hoặc Mã ST khác), sửa lại đúng cột phạm vi cho khác nhau — sẽ được GIỮ LẠI cả 2 dòng, không bị loại trừ.`);
       return;
     }
-    seenScopeKeys.add(scopeKey);
+    seenScopeKeys.set(scopeKey, prices);
 
     rows.push({
+      rowNumber,
       maHang,
       maDiem,
       maDiemLoaiTru,
@@ -560,7 +583,7 @@ function parsePricingSheet(sheet) {
     });
   });
 
-  return { rows, rowErrors, missing: missingFields(PRICING_FIELDS, col) };
+  return { rows, rowErrors, priceConflicts, missing: missingFields(PRICING_FIELDS, col) };
 }
 
 function buildPricingInsertBatches(campaignId, rows, importedBy) {
@@ -717,8 +740,8 @@ async function parseForecastPostFile(buffer) {
     throw new Error(`File không có sheet nào tên "${TARGET_SHEET_NAME}" hoặc "${PRICING_SHEET_NAME}" — tải lại đúng file mẫu rồi điền tiếp, KHÔNG đổi tên tab.`);
   }
   return {
-    targets: targetSheet ? parseTargetSheet(targetSheet) : { rows: [], rowErrors: [], missing: [] },
-    pricing: pricingSheet ? parsePricingSheet(pricingSheet) : { rows: [], rowErrors: [], missing: [] }
+    targets: targetSheet ? parseTargetSheet(targetSheet) : { rows: [], rowErrors: [], priceConflicts: [], missing: [] },
+    pricing: pricingSheet ? parsePricingSheet(pricingSheet) : { rows: [], rowErrors: [], priceConflicts: [], missing: [] }
   };
 }
 
@@ -776,6 +799,7 @@ async function buildForecastPostExport(targetRows, pricingRows) {
 }
 
 module.exports = {
+  PRICE_LABELS,
   ALL_STORES_SENTINEL, TARGET_SHEET_NAME, PRICING_SHEET_NAME,
   parseForecastPostFile,
   upsertForecastPostBoth,

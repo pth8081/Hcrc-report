@@ -30,7 +30,7 @@ const { getPoolForDataSource } = require('./dataSourcePool');
 const {
   todayUTC, daysAgoUTC, loadLatestMeasureBefore, loadLatestMeasureWithDate, loadSumOnDate, loadLatestDimensionsForDomain
 } = require('./reportFactsHelpers');
-const { resolveStoreScopeStkIds } = require('./diemStkMapping');
+const { resolveStoreScopeStkIds, loadKhoStkIds } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 async function resolvePool(definition) {
@@ -86,10 +86,11 @@ async function runStockThresholdReport(definition, filterValues = {}, pagination
   // triệu dòng, quét không giới hạn ngày từng gây Timeout/cạn connection
   // pool.
   const stockDims = await loadLatestDimensionsForDomain(pool, definition.stockDomain, ['MaChiNhanh', 'TenChiNhanh', 'MaHangHienThi', 'TenHang'], daysAgoUTC(35));
+  const khoStkIds = await loadKhoStkIds();
   const candidates = [];
   for (const [entityCode, info] of stockDims) {
     const d = info.dimensions;
-    if (!d.MaChiNhanh) continue;
+    if (!d.MaChiNhanh || khoStkIds.has(String(d.MaChiNhanh).trim())) continue; // Kho không tính
     if (scopeStkIds && !scopeStkIds.has(d.MaChiNhanh)) continue;
     if (branchFilter.length && !branchFilter.includes(d.MaChiNhanh)) continue;
     candidates.push({ entityCode, ...d });

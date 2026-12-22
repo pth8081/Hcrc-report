@@ -58,6 +58,9 @@ SearchableSelect) vào đó. Ban đầu tạm đặt ở "Báo cáo kinh doanh" 
 lại script nếu muốn đặt ở menu khác (`reports-kinh-doanh`/
 `reports-van-hanh`).
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi từng dòng, dòng Tổng, file Excel/PDF và ô chọn Siêu thị, ở cả 2 báo cáo (HCRC và LDTD).
+Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
+
 ## 2. Nguồn dữ liệu
 
 VIEW `dbo.V_HCRC_DOANHTHU_SKU_NGANHHANG` — xem SQL đầy đủ tại "deploy/VIEW

@@ -95,9 +95,15 @@ router.post('/import', requireMenuEdit('b2b-trongle-skus'), upload.single('file'
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rowErrors, missing } = parsed;
+    const { rowErrors, missing, mergedNotes } = parsed;
     const rows = dropDuplicateRows(parsed.rows, r => makeKey(r.maHang), r => `Mã hàng "${r.maHang}"`, rowErrors);
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng dữ liệu hợp lệ nào trong file', rowErrors });
+    if (parsed.priceConflicts.length) {
+      return res.status(400).json({
+        error: `Chưa nhập gì: có ${parsed.priceConflicts.length} mã hàng khai 2 "Giá trị điều kiện" khác nhau, sửa rồi nhập lại.`,
+        rowErrors: [...parsed.priceConflicts, ...rowErrors]
+      });
+    }
     const blocked = replaceBlockedByErrors(req.body, rowErrors);
     if (blocked) return res.status(400).json(blocked);
 
@@ -117,7 +123,7 @@ router.post('/import', requireMenuEdit('b2b-trongle-skus'), upload.single('file'
     await upsertB2BTrongLeSkus(pool, rows, req.admin.username);
     await deleteByIds(() => pool.request(), 'etl.B2BTrongLeSkus', plan.toDelete);
     await logAction(req, { module: 'Danh sách B2B trong lẻ', actionType: 'NHAP_B2B_TRONGLE_SKU', targetObject: 'B2BTrongLeSkus', description: `Nhập file danh sách B2B trong lẻ: ${planText(plan)}` });
-    res.json({ ...planSummary(plan), rowErrors });
+    res.json({ ...planSummary(plan), rowErrors: [...rowErrors, ...mergedNotes] });
   } catch (err) { next(err); }
 });
 

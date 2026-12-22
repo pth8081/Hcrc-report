@@ -152,7 +152,13 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
   **Quy tắc loại trừ/cảnh báo khi nhập file** (xem
   `etl/lib/promoCampaignImport.js:buildSkuRows()`) — khoá phát hiện trùng
   lặp đổi từ CHỈ "Mã 10 số" sang CẶP ("Mã 10 số", "Áp dụng"):
-  - **CÙNG Mã 10 số + CÙNG "Áp dụng"** (vd 2 dòng đều "Áp dụng"=Mart) =
+  - **Khác giá ở cùng siêu thị (bản 14.67, người dùng chốt 22/12/2026)** —
+    2 dòng cùng mã, cùng "Áp dụng" hoặc 1 trong 2 dòng là "All", mà khác giá
+    → báo lỗi, **KHÔNG nhập gì**, yêu cầu sửa. Giá được so: "Giá bán lẻ";
+    "Giá khuyến mại MART" nếu chung ở Mart; "Giá khuyến mại Mini" nếu chung ở
+    MiniMart (trống thì so "Giá khuyến mại MART"). Ô trống không tính là 1 giá.
+    Mart và MiniMart khác giá vẫn nhập bình thường.
+  - **CÙNG Mã 10 số + CÙNG "Áp dụng", CÙNG giá** (vd 2 dòng đều "Áp dụng"=Mart) =
     trùng lặp THẬT (vd dán nhầm 2 lần) → **LOẠI TRỪ** dòng sau, báo lỗi
     "X dòng bị bỏ qua" NHƯ CŨ.
   - **CÙNG Mã 10 số + KHÁC "Áp dụng", ĐÚNG 2 phạm vi {Mart, MiniMart}** =

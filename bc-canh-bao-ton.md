@@ -33,6 +33,9 @@ KHÔNG cộng lại hàng vừa nhập trong ngày (cố ý, để không "che" 
 hết hàng). Mặt hàng/kho ĐÃ khai ngưỡng nhưng CHƯA có dữ liệu tồn kho của
 "hôm qua" → không xuất hiện trong báo cáo (không mặc định = 0).
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi danh sách, kể cả khi đã khai ngưỡng cho Kho đó.
+Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì không theo dõi được.
+
 ## 2. Việc cần làm (theo đúng thứ tự)
 
 | # | Việc | Ai làm |

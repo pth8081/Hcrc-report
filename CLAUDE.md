@@ -796,12 +796,12 @@ buildActiveStores()` (`if ((info.loaiChuoi || '').toUpperCase() ===
 'KHO') continue;`) hoặc `lib/forecastPostCore.js:matchesChainTypeScope()`
 (loại Kho VÔ ĐIỀU KIỆN, độc lập với mọi lớp lọc khác của báo cáo đó).
 
-**CHƯA audit lại TOÀN BỘ báo cáo đã có** (việc này KHÔNG làm trong lúc
-sửa Forecast Post — phạm vi khác hẳn, cần rà từng báo cáo một) — mới xác
-nhận ĐÚNG quy tắc này ở `lib/top200SaleRunner.js` (đã có từ trước) và
-`lib/forecastPostCore.js` (bản mới). Nếu phát hiện 1 báo cáo khác đang
-lỡ tính cả Kho (ngoài đúng 1 ngoại lệ ở trên), SỬA NGAY theo đúng mẫu ở
-2 file này, không chờ người dùng phát hiện.
+**Bản 14.67 đã rà hết báo cáo** (người dùng chốt 22/12/2026: *"Đặt hàng thì bạn giữ nguyên vì có nhập kho"*). Báo cáo
+được tính Kho chỉ còn: 2 báo cáo tổng hợp doanh thu siêu thị và các báo cáo ĐẶT HÀNG/NHẬP HÀNG. Cách loại Kho, dùng lại
+hàm có sẵn ở `rp-server/lib/diemStkMapping.js`:
+- Báo cáo `directDb` đọc thẳng domain: thêm domain vào `KHO_FIELD_BY_DOMAIN`, không cần sửa DefinitionJson.
+- Runner riêng: `buildKhoStkIdSet()`/`loadKhoStkIds()` (gồm cả mã kho cũ), hoặc `khoExclusionSql()` nếu lọc trong SQL;
+  thêm SourceType vào `KHO_EXCLUDED_SOURCE_TYPES` để ô chọn siêu thị cũng không hiện Kho.
 
 **Lý do**: Kho (vd "Kho Trung tâm BRG"/"BRG Retail Center") không phải
 điểm bán lẻ thật — lẫn doanh thu/tồn kho Kho vào các báo cáo xếp hạng/so
@@ -936,6 +936,8 @@ Trang nhập file Excel mới (hoặc sửa trang cũ) ở etl-admin PHẢI:
 3. Giới hạn đúng phạm vi "Thay toàn bộ" (tháng, chiến dịch, siêu thị có trong
    file...) — không xoá lây dữ liệu ngoài file.
 4. Thêm trang vào bảng ở mục 16.1 của `hướng_dẫn_báo_cáo.md`.
+5. File có GIÁ theo mã hàng: cùng mã, cùng 1 siêu thị mà 2 giá khác nhau thì báo lỗi, không nhập cả file
+   (`etl/lib/priceConflict.js`); cùng mã khác siêu thị thì nhập bình thường, không được âm thầm bỏ dòng nào.
 
 **Lý do**: người dùng cần sửa 1 cột của file hàng nghìn dòng mà không sợ mất dữ
 liệu đã nhập, và cần 1 cách nhập giống nhau ở mọi trang.

@@ -25,6 +25,7 @@ const { logAction } = require('../../lib/auditLog');
 const {
   planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
+const { priceConflictResponse } = require('../../lib/priceConflict');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -332,6 +333,9 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
     if (!sku.entriesByMaHang.size && !storeWeightRows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong CẢ 2 sheet', rowErrors: [...skuRowErrors, ...storeWeightRowErrors] });
     }
+
+    const priceConflict = priceConflictResponse(sku.priceConflicts, [...skuRowErrors, ...storeWeightRowErrors]);
+    if (priceConflict) return res.status(400).json(priceConflict);
 
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);

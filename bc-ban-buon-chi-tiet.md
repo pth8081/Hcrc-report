@@ -43,6 +43,9 @@ HÀNG GẦN NHẤT** cùng (STK_ID, SKU_ID) (`TRANS_CODE IN
 ('130','133','330','333')`, sắp xếp `TRAN_DATE DESC`), KHÔNG dùng
 `SUPP_ID` của dòng bán nữa.
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi từng dòng, dòng Tổng, file Excel/PDF và ô chọn Siêu thị.
+Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
+
 ## 2. Nguồn dữ liệu
 
 VIEW MỚI `dbo.vw_BanBuonChiTiet` trên CSDL `DSMART16` — xem SQL đầy đủ

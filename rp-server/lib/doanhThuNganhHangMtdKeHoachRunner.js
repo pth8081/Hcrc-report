@@ -55,6 +55,7 @@
 const { getPool } = require('../db');
 const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } = require('./compositeReportRunner');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
+const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const {
   getCustomComparisonRange, buildCustomComparisonColumns,
@@ -125,10 +126,12 @@ function num(v) {
 // sumNganhHangByDept — ĐÚNG mẫu sumNganhHangByStk() ở báo cáo gốc, nhưng
 // cộng dồn theo DEPT_ID (bỏ STK_ID) — NGƯỢC trục. Giữ lại TenNganhHang (1
 // dòng Dimensions bất kỳ cùng DEPT_ID — tên không đổi theo siêu thị).
-function sumNganhHangByDept(rows) {
+// Kho không tính (quy tắc A1): loại theo khoStkIds, gồm cả mã kho cũ nên đúng cho số tháng trước/năm trước.
+function sumNganhHangByDept(rows, khoStkIds) {
   const byDept = new Map();
   for (const row of rows) {
     const dims = row.dimensions || {};
+    if (dims.STK_ID && khoStkIds.has(String(dims.STK_ID).trim())) continue;
     const deptId = dims.DEPT_ID && String(dims.DEPT_ID).trim();
     if (!deptId) continue;
     let acc = byDept.get(deptId);
@@ -148,10 +151,12 @@ function sumNganhHangByDept(rows) {
 // (nếu CẢ kỳ đã đóng cho 1 siêu thị) đã được xử lý SẴN ở
 // aggregateTargetRowsByEntity() (lib/salesTargetsReader.js — field số của
 // entity đó = 0, không cần xử lý lại ở đây).
-function sumTargetsByNganhHang(targetRows) {
+function sumTargetsByNganhHang(targetRows, diemMapping) {
   const byDept = new Map();
   for (const row of targetRows) {
     const deptId = row.MaNganhHang && String(row.MaNganhHang).trim();
+    const store = diemMapping.get(String(row.MaSieuThi || '').trim());
+    if (store && String(store.loaiChuoi || '').toUpperCase() === 'KHO') continue; // chỉ tiêu khai cho Kho cũng không tính
     if (!deptId) continue; // dòng chỉ tiêu thiếu MaNganhHang (lỗi nhập liệu) — bỏ qua, không đoán bừa
     let acc = byDept.get(deptId);
     if (!acc) { acc = { ChiTieuBanLe: 0, ChiTieuBanBuon: 0, UocThucHienBanLe: 0, UocThucHienBanBuon: 0, hasChiTieu: false, hasUocThucHien: false }; byDept.set(deptId, acc); }
@@ -239,22 +244,24 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   // báo cáo chạy ĐÚNG như trước, không thêm cột/truy vấn gì.
   const customRange = getCustomComparisonRange(filterValues);
 
-  const [nganhHangRaw, lastYearRaw, lastMonthRaw, customRaw, targetRows] = await Promise.all([
+  const [nganhHangRaw, lastYearRaw, lastMonthRaw, customRaw, targetRows, diemMapping] = await Promise.all([
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastYearRange }),
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastMonthRange }),
     customRange ? fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: customRange }) : Promise.resolve([]),
-    runSalesTargetsBlockRange(pool, TARGET_DOMAIN, fromPeriod, toPeriod)
+    runSalesTargetsBlockRange(pool, TARGET_DOMAIN, fromPeriod, toPeriod),
+    loadDiemStkMapping()
   ]);
+  const khoStkIds = buildKhoStkIdSet(diemMapping);
 
   // aggregateDailyRowsByEntity() trước (ĐÚNG mẫu báo cáo gốc — khử trùng
   // (entity, ngày) theo syncedAt mới nhất TRƯỚC KHI cộng dồn cả khoảng
   // ngày, xem lib/compositeReportRunner.js:aggregateDailyRowsByEntity()).
-  const byDeptNow = sumNganhHangByDept(aggregateDailyRowsByEntity(nganhHangRaw));
-  const byDeptLastYear = sumNganhHangByDept(aggregateDailyRowsByEntity(lastYearRaw));
-  const byDeptLastMonth = sumNganhHangByDept(aggregateDailyRowsByEntity(lastMonthRaw));
-  const byDeptCustom = customRange ? sumNganhHangByDept(aggregateDailyRowsByEntity(customRaw)) : new Map();
-  const targetByDept = sumTargetsByNganhHang(targetRows);
+  const byDeptNow = sumNganhHangByDept(aggregateDailyRowsByEntity(nganhHangRaw), khoStkIds);
+  const byDeptLastYear = sumNganhHangByDept(aggregateDailyRowsByEntity(lastYearRaw), khoStkIds);
+  const byDeptLastMonth = sumNganhHangByDept(aggregateDailyRowsByEntity(lastMonthRaw), khoStkIds);
+  const byDeptCustom = customRange ? sumNganhHangByDept(aggregateDailyRowsByEntity(customRaw), khoStkIds) : new Map();
+  const targetByDept = sumTargetsByNganhHang(targetRows, diemMapping);
 
   const deptIds = new Set([...byDeptNow.keys(), ...targetByDept.keys()]);
 

@@ -25,6 +25,9 @@ xem mục 6) — vì vậy số liệu có thể LỆCH 1 CHÚT (tối đa ~15 p
 tồn kho thật tại đúng giây xem báo cáo, nhưng KHÔNG cần "ước tính" như
 nhóm 4 báo cáo kia.
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi từng dòng, dòng Tổng, file Excel/PDF và ô chọn Siêu thị.
+Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
+
 ## 2. Việc cần làm (theo đúng thứ tự)
 
 | # | Việc | Ai làm |

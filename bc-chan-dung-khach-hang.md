@@ -62,6 +62,9 @@ sheet CỐ ĐỊNH ("Chi tiết"/"Tổng hợp"/"So sánh Thẻ/App/Vãng lai", 
   này nữa nhờ cách cộng dồn mới, "Chi tiết"/"So sánh Thẻ/App/Vãng lai"
   vẫn còn áp dụng.
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi mọi sheet: bill, doanh số, lợi nhuận, số bill, ngày giao dịch đầu/cuối, số lần dùng voucher, ngành hàng mua nhiều nhất và xếp hạng khách.
+Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
+
 ## 2. Nguồn dữ liệu
 
 ### 2.1. Danh tính khách hàng — domain `the_khach_hang`

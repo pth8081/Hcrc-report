@@ -45,7 +45,7 @@
 // xem reportCellFormat.js).
 const { getPool } = require('../db');
 const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
-const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildStkIdLookup, buildKhoStkIdSet } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 
@@ -128,6 +128,7 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
     loadDiemStkMapping()
   ]);
   const stkLookup = buildStkIdLookup(diemMapping);
+  const khoStkIds = buildKhoStkIdSet(diemMapping); // Kho không tính (quy tắc A1)
 
   const to = todayISO();
   const from = daysAgoISO(COGS_WINDOW_DAYS);
@@ -161,7 +162,7 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
     const stkId = readStkId(row.dimensions);
     if (!stkId) continue;
     const info = stkLookup.get(stkId);
-    if (!info) continue; // kho chưa khai "Ánh xạ Điểm - STK_ID" — bỏ qua, không đoán tên.
+    if (!info || khoStkIds.has(stkId)) continue; // chưa khai "Ánh xạ Điểm - STK_ID" thì không đoán tên; Kho không tính
     const entry = upsert(info.maDiem, info.tenSieuThi, readDeptId(row.dimensions), row.dimensions.TenNganhHang);
     entry.giaTriTon += Number(row.measures.GiaTriTon) || 0;
   }
@@ -169,7 +170,7 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
     const stkId = readStkId(row.dimensions);
     if (!stkId) continue;
     const info = stkLookup.get(stkId);
-    if (!info) continue;
+    if (!info || khoStkIds.has(stkId)) continue;
     const doanhThu = Number(row.measures.DoanhThu) || 0;
     const laiGop = Number(row.measures.LaiGop) || 0;
     const entry = upsert(info.maDiem, info.tenSieuThi, readDeptId(row.dimensions), null);

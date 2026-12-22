@@ -14,8 +14,14 @@
 //
 const { sql, getPool } = require('../db');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
-const { loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildStkIdLookup, loadKhoStkIds, khoExclusionSql } = require('./diemStkMapping');
 const { computePeriods, divOrNull, pctOrNull } = require('./pushSaleCore');
+
+// Kho không tính (quy tắc A1): mọi truy vấn có siêu thị trong file này đều qua hàm này.
+async function addKhoCondition(request, conditions) {
+  const sqlText = khoExclusionSql(request, "JSON_VALUE(Dimensions, '$.StkId')", await loadKhoStkIds());
+  if (sqlText) conditions.push(sqlText);
+}
 
 const TRANSACTION_DOMAIN = 'khach_hang_giao_dich';
 const VOUCHER_DOMAIN = 'voucher_thu_hoi';
@@ -183,6 +189,7 @@ async function loadTransactionsInRange(dwhPool, from, to, storeScopeStkIds, stkF
   // tục cạnh tranh trần SAFETY_CAP với bill có thẻ thật — ĐÚNG rủi ro bản sửa
   // vòng 1 (thêm "IS NOT NULL") định đóng nhưng chưa đóng hết.
   if (requireCardId) conditions.push("CardId IS NOT NULL AND CardId <> ''");
+  await addKhoCondition(request, conditions); // trong SQL, để Kho không chiếm chỗ của TOP (SAFETY_CAP)
 
   const result = await request.query(`
     SELECT TOP (${SAFETY_CAP}) EntityCode, EventDate, Dimensions, Measures
@@ -247,6 +254,7 @@ async function loadCardStoreAggregatesInRange(dwhPool, from, to, storeScopeStkId
   const conditions = ['Domain = @domain', "CardId IS NOT NULL AND CardId <> ''"];
   if (from) { request.input('fromDate', sql.Date, from); conditions.push('EventDate >= @fromDate'); }
   if (to) { request.input('toDate', sql.Date, to); conditions.push('EventDate <= @toDate'); }
+  await addKhoCondition(request, conditions);
 
   // TRY_CAST + ISNULL (SỬA theo review độc lập) — KHÔNG dùng CAST() trần
   // như bản đầu: 1 dòng Measures.DoanhSo/LoiNhuan lỗi dữ liệu (chuỗi
@@ -393,6 +401,7 @@ async function loadCardTenure(dwhPool, cardIds, storeScopeStkIds) {
     const request = dwhPool.request().input('domain', sql.VarChar(50), TRANSACTION_DOMAIN);
     const placeholders = batch.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `@card${i}`; });
     const conditions = ['Domain = @domain', `CardId IN (${placeholders.join(',')})`];
+    await addKhoCondition(request, conditions);
     if (storeScopeStkIds) {
       const stkPlaceholders = [...storeScopeStkIds].map((stkId, i) => {
         request.input(`stk${i}`, sql.NVarChar(50), stkId);
@@ -429,6 +438,7 @@ async function loadVoucherUsageByCustId(dwhPool, from, to, storeScopeStkIds, stk
   const conditions = ['Domain = @domain'];
   if (from) { request.input('fromDate', sql.Date, from); conditions.push('EventDate >= @fromDate'); }
   if (to) { request.input('toDate', sql.Date, to); conditions.push('EventDate <= @toDate'); }
+  await addKhoCondition(request, conditions);
   const result = await request.query(`
     SELECT Dimensions FROM dwh.ReportFacts WHERE ${conditions.join(' AND ')};
   `);
@@ -512,6 +522,7 @@ async function loadDeptSalesByCardId(dwhPool, cardIds, from, to, storeScopeStkId
     const conditions = ['Domain = @domain', `CardId IN (${placeholders.join(',')})`];
     if (from) { request.input('fromDate', sql.Date, from); conditions.push('EventDate >= @fromDate'); }
     if (to) { request.input('toDate', sql.Date, to); conditions.push('EventDate <= @toDate'); }
+    await addKhoCondition(request, conditions);
     const result = await request.query(`
       SELECT CardId, Dimensions, Measures
       FROM dwh.ReportFacts

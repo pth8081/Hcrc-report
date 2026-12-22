@@ -64,6 +64,9 @@ về" với "hết hàng và CHƯA thấy gì đang về" — không ảnh hư�
 "Tồn ước tính hôm nay" ở trên (2 nhóm cột hoàn toàn độc lập, chỉ để tham
 khảo thêm).
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi danh sách và cả phần tính Top mặt hàng bán chạy toàn chuỗi.
+Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
+
 ## 2. Việc cần làm (theo đúng thứ tự)
 
 | # | Việc | Ai làm |

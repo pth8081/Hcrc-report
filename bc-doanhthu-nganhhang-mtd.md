@@ -54,6 +54,9 @@ cố định "(M-1)"/"(Y-1)", có thể chọn THÊM 1 khoảng ngày tự do b�
 "Thực đạt kỳ so sánh"/"% so kỳ so sánh" — để trống thì báo cáo chạy đúng
 như mặc định, không đổi gì. Xem đầy đủ ở phần "Bản 12.46" cuối file này.
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi Thực đạt, tháng trước (M-1), cùng kỳ năm trước (Y-1), khoảng so sánh tuỳ chọn và dòng Tổng. Chỉ tiêu nhập cho Kho cũng không cộng.
+Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
+
 ## 2. Nguồn dữ liệu
 
 ### 2a. "Thực đạt" (Bán lẻ/Bán buôn/Tổng) + so (M-1)/(Y-1) — domain ĐÃ CÓ `doanhthu_nganhhang`

@@ -33,7 +33,7 @@
 // lỗi thật đã gặp: rp-server/lib/permissions.js từng ném lỗi DWH ra tận
 // route đăng nhập — bài học là KHÔNG để 1 nguồn dữ liệu phụ chặn đứng cả
 // tính năng KHÔNG liên quan tới nó (xem VERSION.md bản sửa lỗi đó).
-const { getPool } = require('../db');
+const { sql, getPool } = require('../db');
 
 const CACHE_TTL_MS = 60 * 1000;
 let cache = null; // { expiresAt, mapping: Map<maDiem, {maStkCu:[], maStkMoi:[], tenSieuThi}> }
@@ -281,4 +281,32 @@ async function resolveStoreScopeStkIds(storeScope) {
   return stkIds;
 }
 
-module.exports = { loadDiemStkMapping, remapRowsToDiem, stkListsMatch, buildBuIdLookup, buildStkIdLookup, buildKhoStkIdSet, resolveStoreScopeStkIds };
+
+const loadKhoStkIds = async () => buildKhoStkIdSet(await loadDiemStkMapping());
+
+// Điều kiện SQL loại Kho trên 1 cột STK_ID (dòng không có mã kho vẫn giữ). Trả null nếu chưa khai Kho nào.
+function khoExclusionSql(request, column, khoStkIds) {
+  if (!khoStkIds || !khoStkIds.size) return null;
+  const params = [...khoStkIds].map((stk, i) => {
+    request.input(`khoStk${i}`, sql.NVarChar(50), stk);
+    return `@khoStk${i}`;
+  });
+  return `(${column} IS NULL OR ${column} NOT IN (${params.join(', ')}))`;
+}
+
+// Báo cáo đọc thẳng domain (không có runner riêng) phải loại Kho: domain -> trường chứa mã kho STK_ID.
+// Domain đặt hàng/nhập hàng KHÔNG có ở đây: người dùng chốt 22/12/2026 là giữ Kho, vì hàng có nhập về Kho.
+const KHO_FIELD_BY_DOMAIN = {
+  doanhthu_sku_nganhhang: 'STK_ID',
+  banbuon_chitiet: 'STK_ID',
+  tonkho_chitiet_sku: 'MaChiNhanh'
+};
+// Báo cáo có runner riêng, tự loại Kho bên trong; khai ở đây để ô chọn siêu thị cũng không hiện Kho.
+const KHO_EXCLUDED_SOURCE_TYPES = new Set([
+  'stockThreshold', 'topZeroStock', 'stockAlert', 'dioNganhHang', 'doanhThuMtdNHang', 'khachHangChanDung'
+]);
+const isDirectDb = (definition) => !definition.sourceType || definition.sourceType === 'directDb';
+const directDbKhoField = (definition) => (isDirectDb(definition) && KHO_FIELD_BY_DOMAIN[definition.domain]) || null;
+const reportExcludesKho = (definition) => !!directDbKhoField(definition) || KHO_EXCLUDED_SOURCE_TYPES.has(definition.sourceType);
+
+module.exports = { loadKhoStkIds, khoExclusionSql, directDbKhoField, reportExcludesKho, loadDiemStkMapping, remapRowsToDiem, stkListsMatch, buildBuIdLookup, buildStkIdLookup, buildKhoStkIdSet, resolveStoreScopeStkIds };

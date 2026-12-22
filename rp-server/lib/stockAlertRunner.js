@@ -80,6 +80,7 @@ async function runStockAlertReport(definition, filterValues = {}) {
   const maDiemByStk = new Map();
   for (const t of thresholdRows) {
     const info = diemMapping.get(t.maDiem);
+    if (info && String(info.loaiChuoi || '').toUpperCase() === 'KHO') continue; // Kho không tính
     if (!info) continue; // MaDiem chưa khai ở "Ánh xạ Điểm - STK_ID" -> bỏ qua, không phải lỗi
     for (const stk of info.maStkMoi) {
       if (branchFilter.length && !branchFilter.includes(stk)) continue;

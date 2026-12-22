@@ -77,7 +77,7 @@ const MULTI_SHEET_SOURCE_TYPES = {
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');
 const { filterColumns, filterGroups, computeSummaryCards } = require('../lib/reportCellFormat');
 const { getUserContext } = require('../lib/permissions');
-const { loadDiemStkMapping, buildStkIdLookup } = require('../lib/diemStkMapping');
+const { loadDiemStkMapping, buildStkIdLookup, loadKhoStkIds, reportExcludesKho } = require('../lib/diemStkMapping');
 const { listCampaigns: listPromoCampaigns } = require('../lib/brgWeeklyPostCore');
 const reportResultCache = require('../lib/reportResultCache');
 const { logAction } = require('../lib/auditLog');
@@ -447,6 +447,7 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
       // Điểm khó hiểu (mirror đúng lib/coreZeroStockRunner.js/
       // lib/nganhHangBrgRunner.js đã sửa cùng kiểu này từ bản 9.92).
       const list = [...diemMapping.entries()]
+        .filter(([, info]) => !(reportExcludesKho(definition) && String(info.loaiChuoi || '').toUpperCase() === 'KHO'))
         .map(([maDiem, info]) => ({ value: maDiem, label: info.tenSieuThi || `${maDiem} (chưa khai tên)` }))
         .sort((a, b) => a.label.localeCompare(b.label, 'vi'));
       return res.json(list);
@@ -660,6 +661,12 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
           return { value, label: stkLookup.get(value)?.tenSieuThi || `${value} (chưa khai tên)` };
         })
         .sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+    }
+
+    // Báo cáo không tính Kho thì ô chọn siêu thị cũng không hiện Kho.
+    if (['STK_ID', 'StkId', 'MaChiNhanh'].includes(filterDef.optionsSource.valueField) && reportExcludesKho(definition)) {
+      const khoStkIds = await loadKhoStkIds();
+      options = options.filter(o => !khoStkIds.has(String(o.value ?? '').trim()));
     }
 
     // optionsSource.showCodeInLabel (bản 11.15, theo yêu cầu người dùng —

@@ -57,6 +57,24 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.67 — Loại hết Kho khỏi báo cáo, chặn file có 2 giá cho cùng siêu thị
+
+- Không còn tính Kho ở 10 báo cáo: "Doanh thu ngành hàng theo MTD", 2 báo cáo
+  "Doanh thu theo ngành hàng - theo mã hàng" (HCRC, LDTD), "Bán buôn chi tiết
+  theo khách hàng", "Báo cáo chân dung khách hàng", "DIO theo ngành hàng",
+  "Tồn kho", "Tồn kho theo ngưỡng", "Top 50 mặt hàng tồn kho trong ngày <=0",
+  "Cảnh báo hàng tồn". Ô chọn siêu thị của các báo cáo này cũng không hiện Kho.
+  **Số có thể giảm so với trước.**
+- Các báo cáo đặt hàng, nhập hàng và 2 báo cáo tổng hợp doanh thu siêu thị vẫn
+  tính Kho như cũ.
+- Nhập file Forecast Post và Weekly Post: cùng mã hàng, cùng 1 siêu thị mà 2 giá
+  khác nhau thì báo lỗi và không nhập gì, ghi rõ dòng nào để sửa. Trước đây hệ
+  thống lấy dòng đầu, bỏ dòng sau. Cùng mã khác siêu thị vẫn nhập bình thường.
+- Danh sách B2B trong lẻ: 1 mã có nhiều dòng ở siêu thị khác nhau thì gộp siêu
+  thị lại, trước đây chỉ giữ dòng cuối. Hai "Giá trị điều kiện" khác nhau thì báo lỗi.
+- Thêm `quy_tắc_hệ_thống.md`: danh sách quy tắc người dùng đã duyệt, làm việc gì
+  cũng phải đối chiếu.
+
 ## 14.66 — Bỏ "Hướng dẫn", thêm "Hướng dẫn nghiệp vụ" cho ETL và API
 
 - Bỏ trang "Hướng dẫn" cũ ở cả 3 trang: báo cáo, ETL, API. Đường dẫn cũ tự

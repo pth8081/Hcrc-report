@@ -1786,6 +1786,11 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
    không có trong file bị xoá, chỉ trong phạm vi ở bảng dưới. Hệ thống luôn hỏi lại, nêu số dòng và
    các dòng sẽ xoá. File còn dòng lỗi thì không cho thay toàn bộ. Sheet không có dòng nào thì không
    thay gì.
+5. **Cùng mã hàng, cùng 1 siêu thị mà 2 giá khác nhau** (bản 14.67; Forecast Post, Weekly Post): báo lỗi và không
+   nhập gì, cho tới khi sửa xong. Cùng mã ở siêu thị khác nhau thì giá khác nhau vẫn nhập bình thường. So "Giá bán"
+   và "Giá KM" (Weekly Post: "Giá bán lẻ", "Giá khuyến mại MART", "Giá khuyến mại Mini"); ô để trống không tính là 1
+   giá. Hai dòng khai khác cách vẫn bị so nếu có chung siêu thị (dòng `All` và dòng `004`). Forecast Post so cả với
+   dòng đang lưu mà file không thay. Code: `etl/lib/priceConflict.js`.
 
 | Trang | Dòng trùng khi giống nhau (cột khoá) | "Thay toàn bộ" chỉ thay |
 |---|---|---|
@@ -1806,6 +1811,8 @@ Trường hợp riêng:
   đang có giữ nguyên (có cảnh báo). "Doanh thu kế hoạch" luôn tính lại theo giá, thuế, số lượng sau khi nhập.
 - **Forecast Post**: các cột phạm vi là khoá nên bắt buộc có. Mã hàng đổi phạm vi thì thành dòng mới, dòng
   phạm vi cũ vẫn còn và được báo lại sau khi nhập.
+- **B2B trong lẻ**: 1 mã hàng có nhiều dòng thì gộp siêu thị của các dòng (bản 14.67; trước đây chỉ giữ dòng cuối).
+  Khác "Giá trị điều kiện" thì báo lỗi, không nhập gì.
 - **Tồn min ASM**: mã chưa nhập `LaMaCore` thì hỏi có điền theo "Danh sách hàng Core" không (xem
   `bc-asm.md`). `TonMin` chỉ bắt buộc với mã mới.
 

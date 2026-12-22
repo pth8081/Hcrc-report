@@ -19,6 +19,7 @@ const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { makeKey, sameValue } = require('./importPlan');
+const { priceDifferences, describeDifferences } = require('./priceConflict');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -213,6 +214,24 @@ function computePlannedRevenue(qty, applyScope, giaBanLe, giaKmMart, giaKmMini, 
 //   - Tổ hợp KHÁC (vd "All" lẫn với "Mart"/"MiniMart" cho CÙNG 1 mã hàng)
 //     -> KHÔNG RÕ Ý ĐỊNH, an toàn hơn là LOẠI TRỪ toàn bộ các dòng THỪA
 //     (giữ dòng đầu) kèm lỗi rõ ràng, thay vì đoán mò cách gộp.
+// 2 dòng cùng mã có chung siêu thị (cùng "Áp dụng", hoặc 1 dòng là "All") mà khác giá. Chỉ so giá mà siêu thị
+// chung đó thật sự dùng: Mart dùng Giá KM MART, MiniMart dùng Giá KM Mini (trống thì dùng Giá KM MART).
+function findSkuPriceConflict(maHang, row, earlierRows) {
+  const labels = { giaBanLe: 'Giá bán lẻ', giaKmMart: 'Giá khuyến mại MART', giaKmMini: 'Giá khuyến mại Mini' };
+  for (const other of earlierRows) {
+    if (row.applyScope !== other.applyScope && row.applyScope !== 'All' && other.applyScope !== 'All') continue;
+    const shared = row.applyScope === 'All' ? other.applyScope : row.applyScope;
+    const used = { ...labels };
+    if (shared === 'Mart') delete used.giaKmMini;
+    if (shared === 'MiniMart' && emptyToNull(row.giaKmMini) != null && emptyToNull(other.giaKmMini) != null) delete used.giaKmMart;
+    const diffs = priceDifferences(row, other, used);
+    if (diffs.length) {
+      return `Sheet "${SKU_SHEET_NAME}": Mã "${maHang}" ở dòng ${other.rowNumber} (Áp dụng ${other.applyScope}) và dòng ${row.rowNumber} (Áp dụng ${row.applyScope}) có chung siêu thị nhưng khác giá (${describeDifferences(priceDifferences(other, row, used))})`;
+    }
+  }
+  return null;
+}
+
 function parseSkuEntries(sheet) {
   const { col } = readHeaders(sheet, SKU_FIELDS);
   if (col.MaHang === -1) throw new Error(`Sheet "${SKU_SHEET_NAME}" thiếu cột bắt buộc "Mã 10 số"`);
@@ -222,6 +241,8 @@ function parseSkuEntries(sheet) {
   const seenScopeKeys = new Set(); // `${maHang}::${applyScope}` — loại trừ trùng CÙNG phạm vi
   const spelling = new Map(); // SQL Server không phân biệt hoa/thường: "ab1" và "AB1" là cùng 1 mã
   const ambiguous = new Map(); // maHang -> các số dòng khác nhau mà file không có cột "Áp dụng" để phân biệt
+  const pricesByMaHang = new Map(); // maHang -> giá của từng dòng đã đọc
+  const priceConflicts = []; // cùng mã, cùng siêu thị mà khác giá: không nhập cả file (xem priceConflict.js)
   const entriesByMaHang = new Map(); // maHang -> mảng { applyScope, ...dữ liệu dòng, rowNumber } theo thứ tự xuất hiện
 
   sheet.eachRow((row, rowNumber) => {
@@ -247,6 +268,12 @@ function parseSkuEntries(sheet) {
     if (applyScopeError) { rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: ${applyScopeError}`); return; }
 
     const scopeKey = `${maHang}::${applyScope}`;
+    const prices = { rowNumber, applyScope, giaBanLe: num(col.GiaBanLe), giaKmMart: num(col.GiaKmMart), giaKmMini: num(col.GiaKmMini) };
+    if (col.ApplyScope !== -1) {
+      const conflict = findSkuPriceConflict(maHang, prices, pricesByMaHang.get(maHang) || []);
+      if (conflict) { priceConflicts.push(conflict); return; }
+      pricesByMaHang.set(maHang, [...(pricesByMaHang.get(maHang) || []), prices]);
+    }
     if (col.ApplyScope !== -1 && seenScopeKeys.has(scopeKey)) {
       rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: MaHang "${maHang}" đã xuất hiện ở dòng khác, CÙNG "Áp dụng" = "${applyScope}" — trùng lặp thật, dòng này bị LOẠI TRỪ (không nhập). Nếu mã hàng này áp dụng khác giá/chỉ tiêu cho Mart và MiniMart, sửa lại "Áp dụng" của 1 trong 2 dòng cho đúng (khác phạm vi sẽ được GỘP, không bị loại trừ).`);
       return;
@@ -315,7 +342,7 @@ function parseSkuEntries(sheet) {
 
   const missing = SKU_FIELDS.filter(f => f.key !== 'MaHang' && col[f.key] === -1)
     .map(f => ({ field: f.key[0].toLowerCase() + f.key.slice(1), label: f.label }));
-  return { entriesByMaHang, missing, rowErrors, rowWarnings };
+  return { entriesByMaHang, missing, rowErrors, rowWarnings, priceConflicts };
 }
 
 // Dòng MiniMart không có Giá KM Mini tính theo Giá KM MART (nếu dòng đó có ghi), rồi tới Giá bán lẻ.

@@ -68,6 +68,7 @@
 // CHỈ cần Measures (không cần Dimensions) — chỉ tra theo EntityCode đã có
 // sẵn từ salesDomain/stockDomain.
 const { sql, getPool } = require('../db');
+const { loadKhoStkIds, khoExclusionSql } = require('./diemStkMapping');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { todayUTC, loadLatestMeasureBefore, loadLatestMeasure, loadSumOnDate } = require('./reportFactsHelpers');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
@@ -214,6 +215,8 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
     // bản 11.38. Lọc thẳng theo cột persisted-như-không-PERSISTED mới thêm.
     salesWhere += ` AND MaChiNhanh IN (${names.join(', ')})`;
   }
+  const khoCondition = khoExclusionSql(salesRequest, 'MaChiNhanh', await loadKhoStkIds());
+  if (khoCondition) salesWhere += ` AND ${khoCondition}`; // Kho không tính, cả khi xếp hạng Top N
   const salesResult = await salesRequest.query(`
     SELECT
       EntityCode,

@@ -14,6 +14,23 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.67 — Loại hết Kho khỏi báo cáo, chặn file có 2 giá cho cùng siêu thị
+
+**Không đổi CSDL, không cần build lại trang nào.** Không đồng bộ lại dữ liệu.
+
+**Báo trước cho người xem**: 10 báo cáo (doanh thu ngành hàng MTD, doanh thu ngành hàng theo mã hàng, bán buôn chi
+tiết, chân dung khách hàng, DIO, 4 báo cáo tồn kho) không còn tính Kho nên số có thể giảm.
+
+Các bước triển khai (đúng thứ tự):
+1. ETL → "Ánh xạ Điểm - STK_ID": kiểm tra mọi Kho đã có Loại chuỗi = `KHO`. Kho chưa khai thì vẫn bị tính.
+2. `git pull`.
+3. `pm2 restart hcrc-etl hcrc-rp-server`.
+
+**Cách kiểm tra**: mở "Doanh thu theo ngành hàng - theo mã hàng", ô chọn Siêu thị và cột "Mã kho" không còn Kho.
+ETL → Forecast Post: nhập file có 2 dòng cùng mã, cùng `All`, 2 giá khác nhau thì báo lỗi và không có gì được nhập.
+
+---
+
 ## 14.66 — Bỏ "Hướng dẫn", thêm "Hướng dẫn nghiệp vụ" cho ETL và API
 
 **Có 1 lệnh SQL nhỏ trên HCRC_RP** (chỉ xoá 1 dòng menu, không đổi bảng, chạy trước hay sau code đều được).

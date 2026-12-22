@@ -92,7 +92,39 @@ function parseGiaTriDieuKien(text) {
   return parseInt(digitsOnly, 10);
 }
 
-// { rows: [{maHang, tenHang, maDiemApDung, maDiemLoaiTru, giaTriDieuKien}], rowErrors: string[] }
+const isAllStores = (row) => row.maDiemApDung.toUpperCase() === 'ALL';
+const storeList = (text) => [...new Set(String(text || '').split(',').map(x => x.trim()).filter(Boolean))];
+
+// Các dòng cùng mã hàng (quy tắc C4): khác siêu thị thì gộp siêu thị lại, không mất dòng nào. Khác "Giá trị điều
+// kiện" thì báo lỗi, không nhập cả file, vì mỗi mã hàng chỉ có 1 giá trị điều kiện.
+function mergeSameSku(list, priceConflicts, mergedNotes) {
+  const [first] = list;
+  if (list.length === 1) return first;
+  const withValue = list.filter(r => r.giaTriDieuKien !== null);
+  const other = withValue.find(r => r.giaTriDieuKien !== withValue[0].giaTriDieuKien);
+  if (other) {
+    const text = (r) => `dòng ${r.rowNumber} là ${r.giaTriDieuKien.toLocaleString('vi-VN')}`;
+    priceConflicts.push(`Mã hàng "${first.maHang}" có 2 "Giá trị điều kiện" khác nhau: ${text(withValue[0])}, ${text(other)}. Mỗi mã hàng chỉ có 1 giá trị điều kiện cho mọi siêu thị`);
+    return first;
+  }
+  const all = list.filter(isAllStores);
+  const named = storeList(list.filter(r => !isAllStores(r)).map(r => r.maDiemApDung).join(','));
+  const merged = { ...first, tenHang: list.map(r => r.tenHang).find(Boolean) || null, giaTriDieuKien: withValue.length ? withValue[0].giaTriDieuKien : null };
+  if (all.length) {
+    // "All trừ X" gộp với dòng khác: siêu thị X chỉ còn bị trừ nếu không dòng nào áp dụng nó.
+    const excluded = storeList(all[0].maDiemLoaiTru)
+      .filter(code => all.every(r => storeList(r.maDiemLoaiTru).includes(code)) && !named.includes(code));
+    merged.maDiemApDung = 'All';
+    merged.maDiemLoaiTru = excluded.join(', ') || null;
+  } else {
+    merged.maDiemApDung = named.join(', ');
+    merged.maDiemLoaiTru = null;
+  }
+  mergedNotes.push(`Mã hàng "${first.maHang}": đã gộp ${list.length} dòng (${list.map(r => r.rowNumber).join(', ')}), áp dụng ${merged.maDiemApDung}${merged.maDiemLoaiTru ? ` trừ ${merged.maDiemLoaiTru}` : ''}`);
+  return merged;
+}
+
+// { rows, rowErrors, priceConflicts, mergedNotes, missing }
 async function parseB2BTrongLeSkusFile(buffer) {
   guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
   const workbook = new ExcelJS.Workbook();
@@ -112,14 +144,7 @@ async function parseB2BTrongLeSkusFile(buffer) {
     throw new Error('Thiếu cột "Mã hàng" (hoặc "Mã sản phẩm") — kiểm tra lại dòng tiêu đề (dòng 1)');
   }
 
-  // rowsByMaHang (Map, KHÔNG push thẳng vào array) — khử trùng theo Mã
-  // hàng NGAY TRONG 1 FILE (dòng SAU đè dòng TRƯỚC) — ĐÚNG tinh thần
-  // etl/lib/salesTargetsImport.js/etl/lib/pushSaleImport.js (đã dedupe
-  // trước khi đưa vào MERGE). THIẾU bước này: file có 2 dòng CÙNG Mã hàng
-  // (vd copy-paste nhầm) sẽ làm MERGE_SQL lỗi "attempted to UPDATE or
-  // DELETE the same row more than once" (khớp MaHang ở #StagingB2BTrongLeSkus
-  // 2 LẦN cùng lúc) — lỗi SQL thô, khó hiểu, thay vì âm thầm lấy dòng cuối
-  // theo đúng tinh thần "upsert" của trang này.
+  // Cùng mã hàng có nhiều dòng: gộp danh sách siêu thị về 1 dòng (CSDL giữ 1 dòng/mã hàng), xem mergeSameSku().
   const rowsByMaHang = new Map();
   const rowErrors = [];
   const lastRow = Math.min(sheet.rowCount, MAX_IMPORT_ROWS + 1);
@@ -147,10 +172,10 @@ async function parseB2BTrongLeSkusFile(buffer) {
       rowErrors.push(`Dòng ${r} (Mã hàng "${maHang}"): Giá trị điều kiện "${giaTriDieuKienRaw}" không hợp lệ — phải là số và PHẢI ≥ ${SAN_KY_THUAT.toLocaleString('vi-VN')}đ (sàn kỹ thuật của VIEW nguồn) — dòng này bị BỎ QUA, không nhập.`);
       continue;
     }
-    if (rowsByMaHang.has(maHang)) {
-      rowErrors.push(`Dòng ${r}: Mã hàng "${maHang}" bị lặp lại trong file này — chỉ giữ dòng CUỐI (dòng ${r}), các dòng trước đó của mã này trong file bị bỏ qua.`);
-    }
-    rowsByMaHang.set(maHang, {
+    const key = maHang.toUpperCase();
+    if (!rowsByMaHang.has(key)) rowsByMaHang.set(key, []);
+    rowsByMaHang.get(key).push({
+      rowNumber: r,
       maHang,
       tenHang: cellText(sheet, r, col.tenHang),
       maDiemApDung,
@@ -158,6 +183,9 @@ async function parseB2BTrongLeSkusFile(buffer) {
       giaTriDieuKien: parsedGiaTri // null = để trống, xử lý ở MERGE_SQL (giữ cũ nếu UPDATE, mặc định nếu INSERT)
     });
   }
+  const priceConflicts = [];
+  const mergedNotes = [];
+  const rows = [...rowsByMaHang.values()].map(list => mergeSameSku(list, priceConflicts, mergedNotes));
   if (sheet.rowCount > MAX_IMPORT_ROWS + 1) {
     rowErrors.push(`File có hơn ${MAX_IMPORT_ROWS} dòng — chỉ đọc ${MAX_IMPORT_ROWS} dòng đầu, các dòng sau bị bỏ qua.`);
   }
@@ -165,7 +193,7 @@ async function parseB2BTrongLeSkusFile(buffer) {
     { tenHang: 'Tên hàng', maDiemApDung: 'Mã Điểm áp dụng', maDiemLoaiTru: 'Mã Điểm loại trừ', giaTriDieuKien: 'Giá trị điều kiện' },
     (field) => col[field] !== -1
   );
-  return { rows: [...rowsByMaHang.values()], rowErrors, missing };
+  return { rows, rowErrors, priceConflicts, mergedNotes, missing };
 }
 
 // Staging + MERGE theo MaHang — ĐÚNG tinh thần etl/lib/salesTargetsImport.js

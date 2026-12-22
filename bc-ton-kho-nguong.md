@@ -33,6 +33,9 @@ Tồn ước tính hôm nay = Tồn cuối kỳ NGÀY HÔM QUA (dòng gần nh�
 KHÔNG cộng lại hàng vừa nhập trong ngày (cố ý). Mặt hàng/kho CHƯA có dữ
 liệu tồn kho của "hôm qua" → không xuất hiện trong báo cáo.
 
+**Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi danh sách và ô chọn chi nhánh.
+Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
+
 ## 2. Việc cần làm (theo đúng thứ tự)
 
 | # | Việc | Ai làm |

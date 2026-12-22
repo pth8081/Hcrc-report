@@ -15,6 +15,7 @@
 // lặp, không dùng chung qua thư mục "shared/", để mỗi server tự chứa đủ code
 // khi copy riêng lên máy chủ triển khai (xem tài liệu kiến trúc, mục 08).
 const { sql } = require('../db');
+const { khoExclusionSql } = require('./diemStkMapping');
 const { evaluateFormula } = require('./formulaEngine');
 
 const FIELD_NAME_RE = /^[a-zA-Z0-9_]+$/;
@@ -257,6 +258,12 @@ function buildFilterConditions(request, definition, filterValues) {
       conditions.push(`${column} = @${p}`);
     }
   });
+
+  // Loại Kho (xem lib/diemStkMapping.js:KHO_FIELD_BY_DOMAIN), gắn ở lib/reportRunner.js.
+  if (definition.excludeKho) {
+    const khoCondition = khoExclusionSql(request, resolveColumn(definition.excludeKho.field), definition.excludeKho.stkIds);
+    if (khoCondition) conditions.push(khoCondition);
+  }
 
   return conditions;
 }

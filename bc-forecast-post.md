@@ -103,7 +103,7 @@ các cột tương ứng) vẫn bắt buộc vì dùng để biết dòng nào l
 ô để trống thì giá trị cũ của ô đó bị xoá.
 
 **Đổi phạm vi của 1 mã hàng**: dòng phạm vi mới được thêm, dòng phạm vi cũ vẫn
-còn (mã đó có 2 dòng). Hệ thống báo các dòng này sau khi nhập; không dùng nữa
+còn (mã đó có 2 dòng; nếu 2 dòng có siêu thị chung mà khác giá thì file bị chặn, xem mục 1.4). Hệ thống báo các dòng này sau khi nhập; không dùng nữa
 thì xoá dòng cũ, hoặc nhập lại và chọn "Thay toàn bộ". Quy tắc chung: mục 16.1
 của `hướng_dẫn_báo_cáo.md`.
 
@@ -306,6 +306,14 @@ xem `findTargetForStore()` ở `rp-server/lib/forecastPostRunner.js`). Mã
 hàng có NHIỀU dòng Target CÙNG khớp 1 Mã Điểm (admin khai chồng lấn
 phạm vi — hiếm) → báo cáo lấy dòng ĐẦU TIÊN khớp, admin cần tự sửa lại
 phạm vi cho hết chồng lấn.
+
+**Bản 14.67, người dùng chốt 22/12/2026** — *"cùng mã cùng 1 siêu thị mà 2 giá khác nhau báo lỗi và yêu cầu sửa, cùng
+mã khác siêu thị thì vẫn cho nhập bình thường"*. Áp dụng cho cả 2 sheet, mỗi sheet xét riêng:
+- 2 dòng cùng mã có ít nhất 1 siêu thị chung và khác "Giá bán" hoặc khác "Giá KM" → báo lỗi, **không nhập gì** (cả 2
+  sheet), ghi rõ 2 dòng nào, siêu thị nào, 2 giá nào.
+- Siêu thị chung tính theo phạm vi thật: `All` (trừ Kho, trừ điểm loại trừ), Mart, Minimart, hoặc mã điểm cụ thể.
+- So cả với dòng đang lưu mà file không cập nhật và không xoá. Không dùng dòng cũ nữa thì xoá, hoặc chọn "Thay toàn bộ".
+- Ô giá để trống không tính là 1 giá. Có siêu thị chung nhưng cùng giá thì vẫn nhập như trước.
 
 **ĐÍNH CHÍNH 21/12/2026** — người dùng phát hiện 2 dòng Target khác
 phạm vi Mart/Minimart (vd mục đích minh hoạ ở trên) đều hiện CÙNG 1 chữ

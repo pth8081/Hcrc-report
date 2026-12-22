@@ -18,13 +18,14 @@ const {
   upsertForecastPostBoth,
   buildForecastPostTemplate, buildForecastPostExport,
   ALL_STORES_SENTINEL, TARGET_SHEET_NAME, PRICING_SHEET_NAME,
-  normalizeScopeListForDedup, canonicalizeScopeListForStorage
+  normalizeScopeListForDedup, canonicalizeScopeListForStorage, PRICE_LABELS
 } = require('../../lib/forecastPostImport');
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
 const {
   planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, makeKey
 } = require('../../lib/importPlan');
+const { findPriceConflicts, priceConflictResponse } = require('../../lib/priceConflict');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -44,12 +45,12 @@ const AMBIGUOUS_STK = Symbol('ambiguous-stk');
 
 async function loadDiemStkLookup() {
   const adminPool = await getPool('ADMIN');
-  const result = await adminPool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi, TenSieuThi FROM etl.DiemStkMapping WHERE IsActive = 1');
+  const result = await adminPool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi, TenSieuThi, LoaiChuoi FROM etl.DiemStkMapping WHERE IsActive = 1');
   const byMaDiem = new Map();
   const byStk = new Map();
   for (const r of result.recordset) {
     const maDiem = String(r.MaDiem).trim();
-    const info = { maDiem, tenSieuThi: r.TenSieuThi };
+    const info = { maDiem, tenSieuThi: r.TenSieuThi, loaiChuoi: String(r.LoaiChuoi || '').trim().toUpperCase() };
     byMaDiem.set(maDiem.toUpperCase(), info);
     for (const stkRaw of [...parseStkList(r.MaStkCu), ...parseStkList(r.MaStkMoi)]) {
       const stk = stkRaw.toUpperCase();
@@ -59,6 +60,24 @@ async function loadDiemStkLookup() {
     }
   }
   return { byMaDiem, byStk };
+}
+
+// Các Mã Điểm mà 1 dòng áp dụng, đúng cách báo cáo khớp phạm vi (rp-server/lib/forecastPostCore.js:
+// matchesScope + matchesChainTypeScope). Gọi SAU khi mã đã được quy về Mã Điểm. scope: Mã điểm áp dụng / Mã ST.
+function storesOfRow(row, diemLookup) {
+  const listOf = (v) => new Set(String(v || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean));
+  const scope = row.maDiemApDung || row.maDiem;
+  if (String(scope).toUpperCase() !== ALL_STORES_SENTINEL) return [...listOf(scope)];
+  const excluded = listOf(row.maDiemLoaiTru);
+  const excludedMart = listOf(row.maDiemLoaiTruMart);
+  const excludedMini = listOf(row.maDiemLoaiTruMinimart);
+  return [...diemLookup.byMaDiem].filter(([code, info]) => {
+    if (info.loaiChuoi === 'KHO' || excluded.has(code)) return false;
+    if (!row.apDungMart && !row.apDungMinimart) return true;
+    if (info.loaiChuoi === 'MART') return !!row.apDungMart && !excludedMart.has(code);
+    if (info.loaiChuoi === 'MINIMART') return !!row.apDungMinimart && !excludedMini.has(code);
+    return false;
+  }).map(([code]) => code);
 }
 
 // resolveScopeList — "Mã điểm áp dụng"/"Mã điểm loại trừ" (Targets, danh
@@ -378,7 +397,8 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       });
     }
 
-    const blocked = replaceBlockedByErrors(req.body, [...targets.rowErrors, ...pricing.rowErrors]);
+    const sameScopeConflicts = [...targets.priceConflicts, ...pricing.priceConflicts];
+    const blocked = sameScopeConflicts.length ? null : replaceBlockedByErrors(req.body, [...targets.rowErrors, ...pricing.rowErrors]);
     if (blocked) return res.status(400).json(blocked);
 
     const diemLookup = await loadDiemStkLookup();
@@ -653,6 +673,20 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       existing: await loadExisting('dwh.ForecastPostPricing', `${scopeColumns}, MaDiem`),
       fields: ['giaBan', 'giaKM', 'schemeKM', 'maHangTangKem']
     });
+    // Cùng mã, cùng 1 siêu thị mà 2 giá khác nhau, kể cả khác cách khai phạm vi (All và 004) và cả dòng đang lưu.
+    const conflictsOf = (sheetName, sheet, plan) => {
+      const deleted = new Set(plan.toDelete);
+      return findPriceConflicts({
+        rows: sheet.rows, oldRows: plan.notInFile.filter(r => !deleted.has(r)), labels: PRICE_LABELS,
+        storesOf: r => storesOfRow(r, diemLookup),
+        nameOf: (r, isOld) => (isOld ? `dòng đang lưu trong hệ thống (${scopeText(r)}; nếu không dùng nữa thì xoá dòng này hoặc chọn "Thay toàn bộ")` : `dòng ${r.rowNumber} (${scopeText(r)})`)
+      }).map(e => `Sheet "${sheetName}": ${e}`);
+    };
+    const priceConflict = priceConflictResponse([
+      ...sameScopeConflicts, ...conflictsOf(TARGET_SHEET_NAME, targets, targetPlan), ...conflictsOf(PRICING_SHEET_NAME, pricing, pricingPlan)
+    ], [...targets.rowErrors, ...pricing.rowErrors]);
+    if (priceConflict) return res.status(400).json(priceConflict);
+
     const confirm = askReplaceConfirm(req.body, [
       { label: `Sheet "${TARGET_SHEET_NAME}"`, plan: targetPlan, describe },
       { label: `Sheet "${PRICING_SHEET_NAME}"`, plan: pricingPlan, describe }
