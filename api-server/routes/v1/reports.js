@@ -322,7 +322,7 @@ router.get('/:reportId/run', async (req, res, next) => {
       // (đối tác không xin thì không cần tính).
       if (t) {
         const requestedKeys = new Set(columns.map(c => (c && typeof c === 'object' ? c.key : c)));
-        if (requestedKeys.has(t.maDiemField) || requestedKeys.has(t.tenField)) {
+        if ([t.stkField, t.maDiemField, t.tenField].some(key => requestedKeys.has(key))) {
           const { loadDiemStkMapping, buildStkIdLookup } = require('../../lib/diemStkMapping');
           if (!diemMapping) diemMapping = await loadDiemStkMapping(); // có thể đã đọc sẵn ở nhánh forcedConditions phía trên, không đọc lại
           const stkLookup = dailyStkLookup || buildStkIdLookup(diemMapping);

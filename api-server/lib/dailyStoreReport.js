@@ -22,6 +22,7 @@ const { parseRow } = require('./reportEngine');
 
 const MAX_DAYS = 31;
 const COUNT_CHUNK_DAYS = 7;
+const MAX_SQL_INT = 2147483647;
 const COUNT_TTL_MS = 5 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const countCache = new Map(); // khoá -> { expiresAt, days: Promise<[{ date, count }]> }
@@ -111,6 +112,7 @@ async function runDailyStoreReport(pool, definition, range, { page, pageSize }, 
     if (rows.length >= pageSize) break;
     const isLastDay = day === days[days.length - 1];
     if (skip >= day.count && !isLastDay) { skip -= day.count; continue; }
+    if (skip > MAX_SQL_INT) break; // số trang vô lý: coi như hết dữ liệu
     const need = pageSize - rows.length;
     const take = isLastDay ? need : Math.min(need, day.count - skip);
     const result = await newRequest(pool, definition.domain, stores)
