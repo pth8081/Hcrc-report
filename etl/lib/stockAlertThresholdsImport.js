@@ -55,6 +55,7 @@ function parseSheet(sheet) {
 
     if (!maHang) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaHang`); return; }
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaDiem`); return; }
+    if (str(nguongRaw) === '') { rowErrors.push(`Dòng ${rowNumber}: thiếu NguongCanhBao (mã hàng "${maHang}")`); return; }
     const nguongCanhBao = Number(nguongRaw);
     if (!Number.isFinite(nguongCanhBao)) { rowErrors.push(`Dòng ${rowNumber}: NguongCanhBao "${nguongRaw}" không phải số hợp lệ`); return; }
     const key = `${maHang}\u0000${maDiem}`;
@@ -64,7 +65,8 @@ function parseSheet(sheet) {
     rows.push({ maHang, maDiem, nguongCanhBao, tenHang: tenHang || null, nhaCungCap: nhaCungCap || null });
   });
 
-  const missing = missingColumns({ tenHang: 'TenHang', nhaCungCap: 'NhaCungCap' }, (field) => col[field[0].toUpperCase() + field.slice(1)] !== -1);
+  const optional = { tenHang: 'TenHang', nhaCungCap: 'NhaCungCap' };
+  const missing = missingColumns(optional, (field) => col[optional[field]] !== -1);
   return { rows, rowErrors, missing };
 }
 

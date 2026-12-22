@@ -46,16 +46,19 @@ function parseSheet(sheet) {
 
     if (!maHang) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaHang`); return; }
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaDiem`); return; }
+    if (str(nguongRaw) === '') { rowErrors.push(`Dòng ${rowNumber}: thiếu NguongCanhBao (mã hàng "${maHang}")`); return; }
     const nguongCanhBao = Number(nguongRaw);
     if (!Number.isFinite(nguongCanhBao)) { rowErrors.push(`Dòng ${rowNumber}: NguongCanhBao "${nguongRaw}" không phải số hợp lệ`); return; }
-    const key = `${maHang}\u0000${maDiem}`;
+    const key = `${maHang}\u0000${maDiem}`.toUpperCase();
     if (seen.has(key)) { rowErrors.push(`Dòng ${rowNumber}: cặp (MaHang, MaDiem) "${maHang}"/"${maDiem}" đã xuất hiện ở dòng khác trong file`); return; }
     seen.add(key);
 
     rows.push({ maHang, maDiem, nguongCanhBao, tenHang: tenHang || null, nhaCungCap: nhaCungCap || null });
   });
 
-  return { rows, rowErrors };
+  const optional = { tenHang: 'TenHang', nhaCungCap: 'NhaCungCap' };
+  const missing = Object.keys(optional).filter(field => col[optional[field]] === -1);
+  return { rows, rowErrors, missing };
 }
 
 async function parseStockAlertThresholdsUploadFile(buffer) {

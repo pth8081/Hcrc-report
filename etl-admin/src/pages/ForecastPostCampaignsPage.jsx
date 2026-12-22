@@ -161,8 +161,8 @@ export default function ForecastPostCampaignsPage() {
       <p className="form-hint">
         Chỉ cần sửa/điền 1 trong 2 sheet mỗi lượt vẫn nhập được bình thường — sheet còn lại để
         trống (chỉ giữ hàng tiêu đề) sẽ KHÔNG đổi dữ liệu đã có của loại Chỉ tiêu đó. XOÁ 1 dòng
-        khỏi sheet rồi nhập lại KHÔNG xoá dòng đó khỏi hệ thống — muốn xoá hẳn 1 mã hàng/dòng,
-        bấm nút "Xoá" ngay tại đúng dòng đó ở bảng bên dưới.
+        khỏi sheet rồi nhập lại KHÔNG xoá dòng đó khỏi hệ thống — muốn xoá hẳn thì chọn
+        "Thay toàn bộ" lúc nhập, hoặc bấm nút "Xoá" ngay tại đúng dòng đó ở bảng bên dưới.
       </p>
       <p className="form-hint">
         <strong>"Áp dụng Mart"/"Áp dụng Minimart"</strong> (cả 2 sheet, bản mới) — LỚP LỌC THÊM theo
@@ -238,7 +238,7 @@ export default function ForecastPostCampaignsPage() {
         </div>
       </form>
 
-      {selectedCampaign && <CampaignDetail campaign={selectedCampaign} onClose={() => setSelectedCampaignId(null)} onDataImported={reloadCampaigns} />}
+      {selectedCampaign && <CampaignDetail key={selectedCampaign.id} campaign={selectedCampaign} onClose={() => setSelectedCampaignId(null)} onDataImported={reloadCampaigns} />}
     </div>
   );
 }
@@ -381,7 +381,6 @@ function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
       </div>
       {isActive && (
         <ImportFileForm
-          key={campaignId}
           url={`/forecast-post-campaigns/${campaignId}/import`}
           buttonText="Nhập dữ liệu"
           onResult={(result) => { setImportResult(result); if (result) onImported(); }}

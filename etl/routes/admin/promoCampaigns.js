@@ -341,7 +341,7 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
     const campaignId = Number(req.params.id);
     const replaceAll = wantsReplaceAll(req.body);
     const existingSkus = await loadSkuRows(pool, campaignId);
-    const skuRows = buildSkuRows(sku, existingSkus, replaceAll); // đã ghép giá trị cũ của các cột file không có
+    const { rows: skuRows, droppedScopes } = buildSkuRows(sku, existingSkus, replaceAll); // đã ghép giá trị cũ của các cột file không có
     const blocked = replaceBlockedByErrors(req.body, [...skuRowErrors, ...storeWeightRowErrors]);
     if (blocked) return res.status(400).json(blocked);
 
@@ -355,7 +355,11 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
       rows: storeWeightRows, existing: await loadStoreWeightRows(pool, campaignId), keyOf: r => makeKey(r.maDiem), fields: ['storeWeight'], replaceAll
     });
     const confirm = askReplaceConfirm(req.body, [
-      { label: 'Sheet "Ma hang"', plan: skuPlan, describe: r => r.maHang },
+      {
+        label: 'Sheet "Ma hang"',
+        plan: { ...skuPlan, toDelete: [...skuPlan.toDelete, ...droppedScopes], deleted: skuPlan.deleted + droppedScopes.length },
+        describe: r => (droppedScopes.includes(r) ? `${r.maHang} (chỉ tiêu ${r.applyScope})` : r.maHang)
+      },
       { label: 'Sheet "Trong so sieu thi"', plan: weightPlan, describe: r => r.maDiem }
     ]);
     if (confirm) return res.json(confirm);
@@ -376,7 +380,7 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
     try {
       await upsertPromoCampaignSkus(pool, campaignId, skuRows, req.admin.username);
       await deleteByIds(() => pool.request(), 'dwh.PromoCampaignSkus', skuPlan.toDelete);
-      skuResult = planSummary(skuPlan);
+      skuResult = { ...planSummary(skuPlan), deleted: skuPlan.deleted + droppedScopes.length };
       await upsertPromoCampaignStoreWeights(pool, campaignId, storeWeightRows, req.admin.username);
       await deleteByIds(() => pool.request(), 'dwh.PromoCampaignStoreWeights', weightPlan.toDelete);
       storeWeightResult = planSummary(weightPlan);

@@ -69,7 +69,10 @@ Theo yêu cầu người dùng (22/12/2026), áp dụng cho mọi trang nhập f
 - Tồn min ASM: mã chưa nhập `LaMaCore` thì hỏi có điền theo "Danh sách hàng Core" không, không đồng
   ý thì để nguyên (bản 14.61 tự điền không hỏi).
 - Forecast Post: báo các dòng phạm vi cũ còn lại khi mã hàng có phạm vi mới. Weekly Post: file chỉ có
-  dòng Mart hoặc MiniMart của mã đang khai riêng 2 bên thì giữ chỉ tiêu bên kia.
+  dòng Mart (hoặc MiniMart) thì chỉ tiêu đang có của bên kia được giữ.
+- Trang "Upload cảnh báo hàng tồn" trên trang báo cáo (rp-user) theo cùng quy tắc.
+- Ô `TonMin`, `NguongCanhBao` để trống nay báo lỗi dòng, trước đây bị hiểu là 0. Weekly Post: số gõ dạng
+  chữ không còn bị cộng sai; xuất file rồi nhập lại không làm đổi doanh thu kế hoạch MiniMart.
 - Kết quả nhập ghi rõ số dòng cập nhật, thêm mới, không đổi, bị xoá.
 - Sửa lỗi quyền: tài khoản `dwh_target_importer` chưa có quyền DELETE trên `dwh.SalesTargets` trong
   `dwh/grants.sql`, nên nút "Xoá" ở các trang Chỉ tiêu có thể báo lỗi.

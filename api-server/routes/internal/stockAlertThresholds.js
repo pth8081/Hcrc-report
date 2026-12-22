@@ -8,17 +8,16 @@
 const express = require('express');
 const { getPool } = require('../../db');
 const { requireInternalSecret, internalAllowedIps } = require('../../lib/internalAuth');
-const { replaceStockAlertThresholdsInEtl } = require('../../lib/stockAlertThresholdsEtlWrite');
+const { writeStockAlertThresholdsInEtl } = require('../../lib/stockAlertThresholdsEtlWrite');
 
 const router = express.Router();
 router.use(internalAllowedIps, requireInternalSecret);
 
 router.post('/', async (req, res, next) => {
   try {
-    const { rows, importedBy } = req.body || {};
+    const { rows, importedBy, missing, replaceAll, confirmToken } = req.body || {};
     const pool = await getPool('ETL_DB');
-    const count = await replaceStockAlertThresholdsInEtl(pool, rows, importedBy || null);
-    res.json({ count });
+    res.json(await writeStockAlertThresholdsInEtl(pool, rows, importedBy || null, { missing: missing || [], replaceAll: replaceAll === true, confirmToken }));
   } catch (err) {
     if (err.status === 400) return res.status(400).json({ error: err.message });
     next(err);

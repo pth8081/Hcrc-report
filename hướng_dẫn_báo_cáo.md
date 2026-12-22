@@ -1780,6 +1780,7 @@ Post, Tồn min ASM, Cảnh báo hàng tồn, Danh sách hàng Core, B2B trong l
    chỉ cần file gồm cột khoá (xem bảng) và cột cần sửa.
 3. **File có cột nhưng ô để trống**: xoá giá trị cũ của ô đó. Ngoại lệ, để trống vẫn giữ giá trị cũ:
    `TrangThai` (chỉ tiêu tháng), "Giá trị điều kiện" (B2B trong lẻ), "Ghi chú" (Truy xuất hàng hoá).
+   `TonMin` (Tồn min ASM) và `NguongCanhBao` (Cảnh báo hàng tồn) để trống thì báo lỗi dòng đó.
 4. **Chọn "Thay toàn bộ danh sách cũ bằng file này"**: sau khi nhập, danh sách đúng bằng file; dòng cũ
    không có trong file bị xoá, chỉ trong phạm vi ở bảng dưới. Hệ thống luôn hỏi lại, nêu số dòng và
    các dòng sẽ xoá. File còn dòng lỗi thì không cho thay toàn bộ. Sheet không có dòng nào thì không
@@ -1788,11 +1789,11 @@ Post, Tồn min ASM, Cảnh báo hàng tồn, Danh sách hàng Core, B2B trong l
 | Trang | Dòng trùng khi giống nhau (cột khoá) | "Thay toàn bộ" chỉ thay |
 |---|---|---|
 | Chỉ tiêu theo tháng/ngày | Siêu thị và/hoặc ngành hàng + tháng (ngày) | Các tháng có trong file, đúng loại chỉ tiêu của trang |
-| Weekly Post | Mã 10 số; trọng số theo Mã điểm | Chiến dịch đang mở |
+| Weekly Post | Mã 10 số (Mart và MiniMart tính riêng); trọng số theo Mã điểm | Chiến dịch đang mở |
 | Push Sale | Mã hàng + Mã ST | Chiến dịch đang mở |
 | Forecast Post | Mã hàng + các cột phạm vi (điểm áp dụng/loại trừ, Mart, Minimart) | Chiến dịch đang mở, sheet có dữ liệu |
 | Tồn min ASM | Mã điểm + mã hàng (sheet nhóm: Mã điểm + ngành hàng) | Các siêu thị có trong từng sheet |
-| Cảnh báo hàng tồn | Mã điểm + mã hàng | Các siêu thị có trong file |
+| Cảnh báo hàng tồn (cả trang "Upload cảnh báo hàng tồn" trên trang báo cáo) | Mã điểm + mã hàng | Các siêu thị có trong file |
 | Danh sách hàng Core | Mã kho + mã hàng | Core Mart hoặc Core Minimart, tuỳ sheet có trong file |
 | B2B trong lẻ, Truy xuất hàng hoá | Mã hàng | Cả danh sách |
 | Ánh xạ Điểm - STK_ID, NSO, HUB | Mã điểm | Cả danh sách |
@@ -1800,8 +1801,8 @@ Post, Tồn min ASM, Cảnh báo hàng tồn, Danh sách hàng Core, B2B trong l
 Trường hợp riêng:
 - **Mẫu chỉ tiêu HCRC** (mỗi dòng 1 loại chỉ tiêu): file chỉ có dòng doanh thu thì chỉ tiêu giao dịch
   đang có giữ nguyên, và ngược lại.
-- **Weekly Post**: mã đang khai riêng Mart và MiniMart mà file chỉ có 1 trong 2 dòng thì dòng còn lại giữ
-  nguyên (có cảnh báo). "Doanh thu kế hoạch" luôn tính lại theo giá, thuế, số lượng sau khi nhập.
+- **Weekly Post**: mã đang có chỉ tiêu Mart mà file chỉ có dòng MiniMart (hoặc ngược lại) thì chỉ tiêu
+  đang có giữ nguyên (có cảnh báo). "Doanh thu kế hoạch" luôn tính lại theo giá, thuế, số lượng sau khi nhập.
 - **Forecast Post**: các cột phạm vi là khoá nên bắt buộc có. Mã hàng đổi phạm vi thì thành dòng mới, dòng
   phạm vi cũ vẫn còn và được báo lại sau khi nhập.
 - **Tồn min ASM**: mã chưa nhập `LaMaCore` thì hỏi có điền theo "Danh sách hàng Core" không (xem

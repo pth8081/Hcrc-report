@@ -185,7 +185,7 @@ export default function PromoCampaignsPage() {
         </div>
       </form>
 
-      {selectedCampaign && <CampaignDetail campaign={selectedCampaign} focusToken={focusToken} onClose={() => setSelectedCampaignId(null)} />}
+      {selectedCampaign && <CampaignDetail key={selectedCampaign.id} campaign={selectedCampaign} focusToken={focusToken} onClose={() => setSelectedCampaignId(null)} />}
     </div>
   );
 }
@@ -315,7 +315,6 @@ function CombinedImportPanel({ campaignId, isActive, hasAnyData, onImported }) {
             cần có "Mã điểm", điền số gì cũng được, sẽ tự tính lại ngay sau khi nhập xong).
           </p>
           <ImportFileForm
-            key={campaignId}
             url={`/promo-campaigns/${campaignId}/sku-store-weights/import`}
             buttonText="Nhập file"
             extraFields={{ autoDays }}

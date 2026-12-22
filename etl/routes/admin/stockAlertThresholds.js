@@ -25,7 +25,7 @@ const {
 } = require('../../lib/stockAlertThresholdsImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -121,7 +121,8 @@ router.post('/import', requireMenuEdit('stock-alert-thresholds'), upload.single(
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors, missing } = parsed;
+    const { rowErrors, missing } = parsed;
+    const rows = dropDuplicateRows(parsed.rows, r => makeKey(r.maHang, r.maDiem), r => `Mã hàng "${r.maHang}" siêu thị "${r.maDiem}"`, rowErrors);
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
 
     // Người bị giới hạn phạm vi siêu thị (bản 8.69) — TỪ CHỐI HẲN (không ghi

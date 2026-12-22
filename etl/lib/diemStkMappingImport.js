@@ -147,9 +147,10 @@ async function parseDiemStkMappingFile(buffer) {
     });
   });
 
-  const missing = missingColumns({
+  const optional = {
     maStkCu: 'MaStkCu', maStkMoi: 'MaStkMoi', tenSieuThi: 'TenSieuThi', buId: 'BuId', loaiChuoi: 'LoaiChuoi', maQLKV: 'MaQLKV', mien: 'Mien', vungQL: 'VungQL'
-  }, (field) => col[field[0].toUpperCase() + field.slice(1)] !== -1);
+  };
+  const missing = missingColumns(optional, (field) => col[optional[field]] !== -1);
   return { rows, rowErrors, missing };
 }
 

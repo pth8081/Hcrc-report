@@ -11,7 +11,8 @@
 // BỘ tin cậy lẫn nhau, không phải đối tác không biết trước.
 const TIMEOUT_MS = 30000;
 
-async function pushStockAlertThresholds(rows, importedBy) {
+// options: { missing, replaceAll, confirmToken } — xem api-server/lib/stockAlertThresholdsEtlWrite.js.
+async function pushStockAlertThresholds(rows, importedBy, options = {}) {
   const baseUrl = process.env.INTERNAL_API_SERVER_URL;
   const secret = process.env.INTERNAL_API_SECRET;
   if (!baseUrl || !secret) {
@@ -25,7 +26,7 @@ async function pushStockAlertThresholds(rows, importedBy) {
     res = await fetch(`${baseUrl.replace(/\/+$/, '')}/internal/stock-alert-thresholds`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': secret },
-      body: JSON.stringify({ rows, importedBy }),
+      body: JSON.stringify({ rows, importedBy, ...options }),
       signal: AbortSignal.timeout(TIMEOUT_MS)
     });
   } catch (err) {

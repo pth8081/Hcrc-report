@@ -20,7 +20,7 @@ const {
 } = require('../../lib/asmTonMinTargetsImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -159,9 +159,11 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { missing, nhomRows, nhomRowErrors } = parsed;
-    const rowErrors = [...parsed.rowErrors];
-    let { rows } = parsed;
+    const { missing, rowErrors, nhomRowErrors } = parsed;
+    const keyOf = r => makeKey(r.maDiem, r.maHang);
+    const nhomKeyOf = r => makeKey(r.maDiem, r.maNganhHang);
+    let rows = dropDuplicateRows(parsed.rows, keyOf, r => `Mã hàng "${r.maHang}" siêu thị "${r.maDiem}"`, rowErrors);
+    const nhomRows = dropDuplicateRows(parsed.nhomRows, nhomKeyOf, r => `Ngành hàng "${r.maNganhHang}" siêu thị "${r.maDiem}"`, nhomRowErrors);
     if (!rows.length && !nhomRows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors: [...rowErrors, ...nhomRowErrors] });
     }
@@ -203,7 +205,6 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
       'etl.AsmTonMinTargets', distinctMaDiems(rows)
     );
     const existingNhom = await loadByStore('MaNganhHang AS maNganhHang, NhomLon AS nhomLon', 'etl.AsmNganhHangNhom', distinctMaDiemsFromNhom(nhomRows));
-    const keyOf = r => makeKey(r.maDiem, r.maHang);
     const oldByKey = new Map(existing.map(r => [keyOf(r), r]));
 
     if (missing.some(m => m.field === 'tonMin')) {
@@ -222,7 +223,7 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     });
     let plan = makePlan();
     const nhomPlan = planImport({
-      rows: nhomRows, existing: existingNhom, keyOf: r => makeKey(r.maDiem, r.maNganhHang), fields: ['nhomLon'], replaceAll
+      rows: nhomRows, existing: existingNhom, keyOf: nhomKeyOf, fields: ['nhomLon'], replaceAll
     });
     const confirm = askReplaceConfirm(req.body, [
       { label: `Tồn min của siêu thị ${distinctMaDiems(rows).join(', ')}`, plan, describe: r => `${r.maHang} (${r.maDiem})` },

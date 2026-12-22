@@ -13,8 +13,8 @@ function sameValue(a, b) {
   const y = norm(b);
   if (x === y) return true;
   if (!x || !y || (typeof a !== 'number' && typeof b !== 'number')) return false;
-  const diff = Math.abs(Number(x) - Number(y));
-  return diff <= (Math.abs(Number(y)) >= 100 ? 0.00501 : 0.0000501);
+  const size = Math.abs(Number(y));
+  return Math.abs(Number(x) - Number(y)) <= (size >= 100 ? 0.00501 : size >= 1 ? 0.000501 : 0.00000051);
 }
 
 // Khoá so trùng: không phân biệt hoa/thường + khoảng trắng cuối, giống cách SQL Server so chuỗi.
@@ -48,6 +48,17 @@ function planImport({ rows, existing, keyOf, fields, missing = [], keepBlank = [
   if (replaceAll && rows.length) plan.toDelete = scoped.filter(e => !fileKeys.has(keyOf(e)));
   plan.deleted = plan.toDelete.length;
   return plan;
+}
+
+// Bỏ dòng trùng khoá trong CHÍNH file (kể cả chỉ khác hoa/thường, CSDL coi là một), báo vào rowErrors.
+function dropDuplicateRows(rows, keyOf, describe, rowErrors) {
+  const seen = new Set();
+  return rows.filter(row => {
+    const key = keyOf(row);
+    if (seen.has(key)) { rowErrors.push(`${describe(row)}: đã có ở dòng khác trong file, dòng sau bị bỏ qua`); return false; }
+    seen.add(key);
+    return true;
+  });
 }
 
 /**
@@ -104,5 +115,5 @@ async function deleteByIds(newRequest, table, rows) {
 }
 
 module.exports = {
-  planImport, missingColumns, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey, sameValue
+  planImport, missingColumns, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey, sameValue
 };

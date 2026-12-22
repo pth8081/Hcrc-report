@@ -45,7 +45,7 @@ const {
 } = require('../../lib/salesTargetsImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -242,7 +242,9 @@ router.post('/import', requireMenuEdit(menuCode), upload.single('file'), async (
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors, hasColumn } = parsed;
+    const { rowErrors, hasColumn } = parsed;
+    const keyOf = r => makeKey(r.entityCode, r.periodMonth.toISOString().slice(0, 10));
+    const rows = dropDuplicateRows(parsed.rows, keyOf, r => `"${r.entityCode}" ngày/tháng ${r.periodMonth.toISOString().slice(0, 10)}`, rowErrors);
     if (!rows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     }
@@ -261,7 +263,6 @@ router.post('/import', requireMenuEdit(menuCode), upload.single('file'), async (
       .query('SELECT Id, EntityCode, PeriodMonth, TargetsJson FROM dwh.SalesTargets WHERE Domain = @domain AND PeriodMonth >= @from AND PeriodMonth < @before'))
       .recordset.map(r => ({ id: Number(r.Id), entityCode: r.EntityCode, periodMonth: r.PeriodMonth, targets: JSON.parse(r.TargetsJson) }))
       .filter(r => months.includes(monthOf(r.periodMonth)));
-    const keyOf = r => makeKey(r.entityCode, r.periodMonth.toISOString().slice(0, 10));
     const oldByKey = new Map(existing.map(r => [keyOf(r), r]));
     const keptColumns = keepMissingTargets(rows, r => oldByKey.get(keyOf(r))?.targets, hasColumn);
     // So nội dung chỉ tiêu qua 1 chuỗi, không phụ thuộc thứ tự cột.

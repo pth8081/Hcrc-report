@@ -109,7 +109,7 @@ async function loadSkuMaster(pool, campaignId) {
     percentKm: r.PercentKm, taxRate: r.TaxRate, applyScope: r.ApplyScope,
     // soLuongKeHoachMart/... (bản 14.32) — chỉ tiêu RIÊNG Mart/MiniMart khi
     // SKU được GỘP từ 2 dòng "Áp dụng" khác nhau lúc nhập file (xem
-    // etl/lib/promoCampaignImport.js:parseSkuRows()); null khi SKU KHÔNG
+    // etl/lib/promoCampaignImport.js:buildSkuRows()); null khi SKU KHÔNG
     // bị tách — allocateSkuTargetToStores() bên dưới dựa vào các cột này
     // (khác null) để biết có cần phân bổ 2 pool riêng hay không.
     soLuongKeHoachMart: r.SoLuongKeHoachMart, doanhThuKeHoachMart: r.DoanhThuKeHoachMart,
@@ -178,7 +178,7 @@ function storeMatchesApplyScope(applyScope, maDiem, diemMapping) {
 // thường để trống cho SKU chỉ áp dụng MiniMart, rơi về GiaBanLe), nhưng
 // SAI THẬT khi 1 SKU GỘP Mart+MiniMart (ApplyScope='All' sau merge, CẢ 2
 // GiaKmMart/GiaKmMini đều có giá trị riêng — xem
-// etl/lib/promoCampaignImport.js:parseSkuRows()) — tồn kho ở siêu thị
+// etl/lib/promoCampaignImport.js:buildSkuRows()) — tồn kho ở siêu thị
 // MiniMart bị định giá NHẦM theo giá khuyến mại MART. Hàm này dùng ĐÚNG
 // giá theo LOẠI CHUỖI của từng siêu thị: MiniMart ưu tiên GiaKmMini (rơi
 // về GiaKmMart/GiaBanLe nếu SKU không tách GiaKmMini riêng), còn lại

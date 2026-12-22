@@ -4,10 +4,11 @@
 // api-server kết nối CHÉO sang CSDL ETL rồi ghi thẳng, dùng LẠI đúng tài
 // khoản SQL Server etl/.env ADMIN_* đã có sẵn (etl_admin — đã có quyền ghi
 // bảng này vì chính etl app cũng dùng tài khoản đó) — KHÔNG tạo tài khoản
-// SQL mới. Mirror ĐÚNG logic etl/lib/stockAlertThresholdsImport.js:
-// replaceStockAlertThresholds() — REPLACE THEO TỪNG MaDiem có trong rows
-// (không xoá sạch toàn bảng), 2 codebase tách biệt nên không require chéo
-// được, phải lặp lại logic ở đây.
+// SQL mới. Cùng quy tắc nhập file với etl-admin (bản 14.62, mục 16.1
+// hướng_dẫn_báo_cáo.md, etl/lib/importPlan.js): mặc định cập nhật/thêm, giữ
+// dòng không có trong file; "Thay toàn bộ" thì hỏi lại rồi mới xoá dòng cũ của
+// (các) siêu thị có trong file. 2 codebase tách biệt nên không require chéo được.
+const crypto = require('crypto');
 const { sql } = require('../db');
 
 const INSERT_BATCH_SIZE = 500;
@@ -34,39 +35,68 @@ function validateRows(rows) {
   return null;
 }
 
-async function replaceStockAlertThresholdsInEtl(pool, rows, importedBy) {
+const keyOf = (r) => `${r.maHang.trim()}\u0000${r.maDiem.trim()}`.toUpperCase();
+const sameText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
+
+// missing: trường (tenHang/nhaCungCap) mà file không có cột -> giữ giá trị cũ. Trả { needsConfirm... }
+// khi replaceAll mà chưa có confirmToken đúng, ngược lại trả số dòng đã xử lý.
+async function writeStockAlertThresholdsInEtl(pool, rows, importedBy, { missing = [], replaceAll = false, confirmToken = null } = {}) {
   const error = validateRows(rows);
   if (error) { const err = new Error(error); err.status = 400; throw err; }
 
-  const rowsByMaDiem = new Map();
-  for (const r of rows) {
-    const maDiem = r.maDiem.trim();
-    if (!rowsByMaDiem.has(maDiem)) rowsByMaDiem.set(maDiem, []);
-    rowsByMaDiem.get(maDiem).push(r);
+  const maDiems = [...new Set(rows.map(r => r.maDiem.trim()))];
+  const existing = maDiems.length ? (await pool.request().query(`
+    SELECT Id AS id, MaHang AS maHang, MaDiem AS maDiem, NguongCanhBao AS nguongCanhBao, TenHang AS tenHang, NhaCungCap AS nhaCungCap
+    FROM etl.StockAlertThresholds WHERE MaDiem IN (${maDiems.map(sqlNStr).join(', ')})
+  `)).recordset : [];
+  const oldByKey = new Map(existing.map(r => [keyOf(r), r]));
+  const fileKeys = new Set(rows.map(keyOf));
+  const toDelete = replaceAll && rows.length ? existing.filter(r => !fileKeys.has(keyOf(r))) : [];
+
+  if (replaceAll) {
+    const token = crypto.createHash('sha1').update(JSON.stringify([rows.length, toDelete.map(r => r.id).sort()])).digest('hex');
+    if (confirmToken !== token) {
+      return {
+        needsConfirm: 'replace', confirmToken: token, stores: maDiems, existingCount: existing.length, fileCount: rows.length,
+        deleteCount: toDelete.length, sample: toDelete.slice(0, 20).map(r => `${r.maHang} (${r.maDiem})`)
+      };
+    }
   }
+
+  const counts = { inserted: 0, updated: 0, unchanged: 0, deleted: toDelete.length, replaceAll };
+  const matched = [];
+  const newRows = rows.map(r => {
+    const old = oldByKey.get(keyOf(r));
+    const row = { ...r };
+    if (!old) { counts.inserted++; return row; }
+    matched.push(old);
+    for (const field of ['tenHang', 'nhaCungCap']) if (missing.includes(field)) row[field] = old[field];
+    const same = Math.abs(Number(row.nguongCanhBao) - Number(old.nguongCanhBao)) < 0.0001
+      && sameText(row.tenHang, old.tenHang) && sameText(row.nhaCungCap, old.nhaCungCap);
+    if (same) counts.unchanged++; else counts.updated++;
+    return row;
+  });
 
   const tx = new sql.Transaction(pool);
   await tx.begin();
   try {
-    for (const [maDiem, chunkRows] of rowsByMaDiem) {
-      await new sql.Request(tx).input('maDiem', sql.NVarChar(50), maDiem)
-        .query('DELETE FROM etl.StockAlertThresholds WHERE MaDiem = @maDiem');
-      for (let i = 0; i < chunkRows.length; i += INSERT_BATCH_SIZE) {
-        const chunk = chunkRows.slice(i, i + INSERT_BATCH_SIZE);
-        if (!chunk.length) continue;
-        const values = chunk.map(r => `(${sqlNStr(r.maHang.trim())}, ${sqlNStr(maDiem)}, ${Number(r.nguongCanhBao)}, ${sqlNStrOrNull(r.tenHang)}, ${sqlNStrOrNull(r.nhaCungCap)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-        await new sql.Request(tx).query(`
-          INSERT INTO etl.StockAlertThresholds (MaHang, MaDiem, NguongCanhBao, TenHang, NhaCungCap, ImportedBy)
-          VALUES ${values};
-        `);
-      }
+    const oldIds = [...matched, ...toDelete].map(r => Number(r.id));
+    for (let i = 0; i < oldIds.length; i += 1000) {
+      await new sql.Request(tx).query(`DELETE FROM etl.StockAlertThresholds WHERE Id IN (${oldIds.slice(i, i + 1000).join(',')})`);
+    }
+    for (let i = 0; i < newRows.length; i += INSERT_BATCH_SIZE) {
+      const values = newRows.slice(i, i + INSERT_BATCH_SIZE).map(r => `(${sqlNStr(r.maHang.trim())}, ${sqlNStr(r.maDiem.trim())}, ${Number(r.nguongCanhBao)}, ${sqlNStrOrNull(r.tenHang)}, ${sqlNStrOrNull(r.nhaCungCap)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+      await new sql.Request(tx).query(`
+        INSERT INTO etl.StockAlertThresholds (MaHang, MaDiem, NguongCanhBao, TenHang, NhaCungCap, ImportedBy)
+        VALUES ${values};
+      `);
     }
     await tx.commit();
-    return rows.length;
+    return counts;
   } catch (err) {
     await tx.rollback().catch(() => {});
     throw err;
   }
 }
 
-module.exports = { replaceStockAlertThresholdsInEtl };
+module.exports = { writeStockAlertThresholdsInEtl };

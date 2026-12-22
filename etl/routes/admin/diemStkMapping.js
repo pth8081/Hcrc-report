@@ -25,7 +25,7 @@ const {
 } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -178,7 +178,8 @@ router.post('/import', requireMenuEdit('diem-stk-mapping'), upload.single('file'
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors, missing } = parsed;
+    const { rowErrors, missing } = parsed;
+    const rows = dropDuplicateRows(parsed.rows, r => makeKey(r.maDiem), r => `Mã Điểm "${r.maDiem}"`, rowErrors);
     if (!rows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     }

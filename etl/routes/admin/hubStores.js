@@ -15,7 +15,7 @@ const {
 } = require('../../lib/hubStoresImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -126,7 +126,8 @@ router.post('/import', requireMenuEdit('hub-stores'), upload.single('file'), asy
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors, missing } = parsed;
+    const { rowErrors, missing } = parsed;
+    const rows = dropDuplicateRows(parsed.rows, r => makeKey(r.maDiem), r => `Siêu thị "${r.maDiem}"`, rowErrors);
     if (!rows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     }

@@ -41,6 +41,9 @@ function resolveCellValue(v) {
   return v;
 }
 
+// Trường trong code -> tên cột trong file (cột file có thể không có).
+const OPTIONAL_COLUMNS = { tenChungTPTS: 'TenChungTPTS', tonMin: 'TonMin', ds2026DuKien: 'DS2026DuKien', laMaCoreNhapTay: 'LaMaCore' };
+
 function parseSheet(sheet) {
   const headers = [];
   sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => {
@@ -74,6 +77,7 @@ function parseSheet(sheet) {
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaDiem`); return; }
     if (!maHang) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaHang`); return; }
     // File không có cột TonMin: giữ giá trị cũ (route báo lỗi nếu là mã mới).
+    if (col.TonMin !== -1 && str(tonMinRaw) === '') { rowErrors.push(`Dòng ${rowNumber}: thiếu TonMin (mã hàng "${maHang}")`); return; }
     const tonMin = col.TonMin === -1 ? null : Number(tonMinRaw);
     if (tonMin !== null && !Number.isFinite(tonMin)) { rowErrors.push(`Dòng ${rowNumber}: TonMin "${tonMinRaw}" không phải số hợp lệ`); return; }
     // DS2026DuKien — TUỲ CHỌN (bản mới, 19/12/2026) — để trống = mã đó
@@ -95,10 +99,7 @@ function parseSheet(sheet) {
     rows.push({ maDiem, maHang, tenChungTPTS: EXCEL_ERROR.test(tenChungTPTS) ? null : tenChungTPTS || null, tonMin, ds2026DuKien, laMaCoreNhapTay });
   });
 
-  const missing = missingColumns(
-    { tenChungTPTS: 'TenChungTPTS', tonMin: 'TonMin', ds2026DuKien: 'DS2026DuKien', laMaCoreNhapTay: 'LaMaCore' },
-    (field) => col[field === 'laMaCoreNhapTay' ? 'LaMaCore' : field[0].toUpperCase() + field.slice(1)] !== -1
-  );
+  const missing = missingColumns(OPTIONAL_COLUMNS, (field) => col[OPTIONAL_COLUMNS[field]] !== -1);
   return { rows, rowErrors, missing };
 }
 

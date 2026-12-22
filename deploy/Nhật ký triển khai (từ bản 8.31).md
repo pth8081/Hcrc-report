@@ -24,8 +24,8 @@ Các bước triển khai (đúng thứ tự):
    GRANT DELETE ON dwh.SalesTargets TO dwh_target_importer;
    ```
 2. `git pull`.
-3. Build lại `etl-admin`: `cd etl-admin && npm run build`.
-4. `pm2 restart hcrc-etl`.
+3. Build lại `etl-admin` và `rp-user`: `cd etl-admin && npm run build`, `cd rp-user && npm run build`.
+4. `pm2 restart hcrc-etl hcrc-api-server hcrc-rp-server` (cả 3 cùng lúc).
 
 **Cách kiểm tra**: mở 1 trang nhập file bất kỳ, thấy ô "Thay toàn bộ danh sách cũ bằng file này"
 (không chọn sẵn). Nhập lại đúng file "Xuất Excel" của trang đó → báo "0 dòng cập nhật, 0 dòng

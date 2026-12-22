@@ -361,7 +361,7 @@ báo cáo MKT gửi — file đó là ĐẦU RA):
   `DoanhThuKeHoachMini` khi SKU tách Mart/MiniMart, xem mục "SKU tách
   Mart/MiniMart" bên dưới) VẪN TỒN TẠI nguyên schema CSDL, nhưng từ bản
   này KHÔNG còn đọc từ ô Excel nữa — `etl/lib/promoCampaignImport.js:
-  parseSkuRows()` TỰ TÍNH NGAY lúc nhập file:
+  buildSkuRows()` TỰ TÍNH NGAY lúc nhập file:
   - `SkuCode` = 6 số cuối của `MaHang` (`maHang.slice(-6)`, đúng quy tắc
     `RIGHT(MaHang, 6)` đã dùng ở MỌI nơi khác trong hệ thống) — loại bỏ
     hẳn rủi ro gõ sai 6 số cuối (trước đây là 1 cột nhập tay riêng, dễ
@@ -400,14 +400,17 @@ báo cáo MKT gửi — file đó là ĐẦU RA):
   **Nhập lại file (bản 14.62)**: mã đã có thì cập nhật, mã mới thì thêm, mã
   không có trong file giữ nguyên; file thiếu cột nào thì giữ giá trị cũ của
   cột đó, "Doanh thu kế hoạch" vẫn tính lại theo giá/thuế/số lượng mới nhất.
-  Mã đang khai riêng Mart và MiniMart:
-  - File chỉ có 1 trong 2 dòng → dòng còn lại giữ nguyên, có cảnh báo.
-  - File không có cột "Áp dụng" (hoặc ghi "All" mà không có cột Số lượng) →
+  Mã khai theo Mart/MiniMart:
+  - Mã đang có chỉ tiêu Mart, file chỉ có dòng MiniMart (hoặc ngược lại) →
+    chỉ tiêu đang có giữ nguyên, mã đó có cả 2 chỉ tiêu riêng, có cảnh báo.
+  - Mã đang tách 2 chỉ tiêu, file không có cột "Áp dụng" (hoặc ghi "All" mà không có cột Số lượng) →
     giữ 2 chỉ tiêu số lượng riêng, chỉ sửa các cột có trong file.
   - File không có cột "Áp dụng" nhưng có cột Số lượng → không biết số lượng
     của phạm vi nào nên dòng đó bị bỏ qua, có báo lỗi.
+  - MiniMart không có "Giá khuyến mại Mini" thì Doanh thu kế hoạch vẫn theo
+    đúng loại giá đã dùng lúc nhập lần đầu (Giá khuyến mại MART hoặc Giá bán lẻ).
   Chọn "Thay toàn bộ" thì chiến dịch chỉ còn đúng các dòng trong file (có hỏi
-  lại trước khi xoá). Quy tắc chung: mục 16.1 của `hướng_dẫn_báo_cáo.md`.
+  lại trước khi xoá, kể cả khi chỉ mất chỉ tiêu của 1 trong 2 phạm vi). Quy tắc chung: mục 16.1 của `hướng_dẫn_báo_cáo.md`.
 
   **"Tên sản phẩm" KHÔNG BẮT BUỘC + "Mã NCC"/"Tên NCC" TỰ ĐỘNG (bản mới,
   21/12/2026, theo yêu cầu người dùng — "Weekly Post chỉ cần điền mã

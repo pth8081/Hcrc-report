@@ -69,7 +69,7 @@ export function ImportCounts({ result, label }) {
         {result.replaceAll && `, ${fmt(result.deleted)} dòng cũ bị xoá`}.
       </p>
       {result.missingColumns?.length > 0 && (
-        <p>File không có cột {result.missingColumns.map(c => `"${c}"`).join(', ')}: giữ nguyên giá trị cũ.</p>
+        <p>File không có cột {result.missingColumns.map(c => `"${c}"`).join(', ')}: dòng đã có giữ nguyên giá trị cũ của cột này.</p>
       )}
     </>
   );

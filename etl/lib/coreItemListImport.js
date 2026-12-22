@@ -165,10 +165,13 @@ async function parseCoreItemListFile(buffer) {
     rowErrors.push(...sheetErrors);
     const uniqueRows = rows.filter(r => {
       const key = makeKey(r.maKho, r.maHang);
-      if (seenKeys.has(key)) rowErrors.push(`Sheet "${sheet.name}": cặp (MaKho "${r.maKho}", MaHang "${r.maHang}") đã có ở sheet "${seenKeys.get(key)}"`);
-      return !seenKeys.has(key);
+      if (seenKeys.has(key)) {
+        rowErrors.push(`Sheet "${sheet.name}": cặp (MaKho "${r.maKho}", MaHang "${r.maHang}") đã có ở sheet "${seenKeys.get(key)}"`);
+        return false;
+      }
+      seenKeys.set(key, sheet.name);
+      return true;
     });
-    for (const r of uniqueRows) seenKeys.set(makeKey(r.maKho, r.maHang), sheet.name);
     sheets[loaiDiem] = { rows: uniqueRows, missing };
   }
 

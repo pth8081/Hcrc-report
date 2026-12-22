@@ -77,8 +77,14 @@ router.post('/import', upload.single('file'), async (req, res, next) => {
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors } = parsed;
+    const { rows, rowErrors, missing } = parsed;
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
+    const replaceAll = req.body.replaceAll === 'true';
+    if (replaceAll && rowErrors.length) {
+      return res.status(400).json({
+        error: `File còn ${rowErrors.length} dòng lỗi nên chưa thay toàn bộ được, chưa có gì thay đổi. Sửa các dòng này rồi nhập lại, hoặc bỏ chọn "Thay toàn bộ". Chi tiết: ${rowErrors.slice(0, 20).join('; ')}`
+      });
+    }
 
     // Chặn ĐÚNG theo phạm vi siêu thị của người đăng nhập (bản 8.50/8.51 —
     // storeScope) — TỪ CHỐI HẲN (không ghi gì) nếu file có dòng thuộc siêu
@@ -97,17 +103,19 @@ router.post('/import', upload.single('file'), async (req, res, next) => {
 
     let result;
     try {
-      result = await pushStockAlertThresholds(rows, req.user.username);
+      result = await pushStockAlertThresholds(rows, req.user.username, { missing, replaceAll, confirmToken: req.body.confirmToken || null });
     } catch (err) {
       if (err.isServiceUnavailable) return res.status(503).json({ error: err.message });
       throw err;
     }
 
+    if (result.needsConfirm) return res.json(result);
+
     await logAction(req, {
       module: 'Cảnh báo hàng tồn (Upload)', actionType: 'NHAP_NGUONG_CANH_BAO_TU_BAO_CAO',
-      description: `Upload file ngưỡng cảnh báo hàng tồn (thay đúng siêu thị trong file: ${distinctMaDiems(rows).join(', ')}): ${result.count} dòng`
+      description: `Upload file ngưỡng cảnh báo hàng tồn (siêu thị ${distinctMaDiems(rows).join(', ')}): cập nhật ${result.updated}, thêm mới ${result.inserted}, không đổi ${result.unchanged} dòng${replaceAll ? `, xoá ${result.deleted} dòng cũ (thay toàn bộ)` : ''}`
     });
-    res.json({ count: result.count, rowErrors });
+    res.json({ ...result, rowErrors });
   } catch (err) { next(err); }
 });
 

@@ -171,7 +171,7 @@ export default function PushSaleCampaignsPage() {
         </div>
       </form>
 
-      {selectedCampaign && <CampaignDetail campaign={selectedCampaign} onClose={() => setSelectedCampaignId(null)} />}
+      {selectedCampaign && <CampaignDetail key={selectedCampaign.id} campaign={selectedCampaign} onClose={() => setSelectedCampaignId(null)} />}
     </div>
   );
 }
@@ -282,7 +282,6 @@ function SkuPanel({ campaignId, isActive }) {
       </div>
       {isActive && (
         <ImportFileForm
-          key={campaignId}
           url={`/push-sale-campaigns/${campaignId}/skus/import`}
           buttonText="Nhập file mã hàng"
           onResult={(result) => { setImportResult(result); if (result) reload(); }}
