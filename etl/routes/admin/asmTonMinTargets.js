@@ -14,7 +14,7 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
-  parseAsmTonMinTargetsFile, replaceAsmTonMinTargets, replaceAsmNganhHangNhom,
+  parseAsmTonMinTargetsFile, fillCoreFromList, replaceAsmTonMinTargets, replaceAsmNganhHangNhom,
   distinctMaDiems, distinctMaDiemsFromNhom, rejectKhoMaDiems,
   buildAsmTonMinTargetsTemplate, buildAsmTonMinTargetsExport
 } = require('../../lib/asmTonMinTargetsImport');
@@ -187,10 +187,11 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
       }
     }
 
+    const { autoCoreCount, storesWithoutCoreList } = await fillCoreFromList(pool, rows);
     const count = await replaceAsmTonMinTargets(pool, rows, req.admin.username);
     const nhomCount = await replaceAsmNganhHangNhom(pool, nhomRows, req.admin.username);
-    await logAction(req, { module: 'Tồn min ASM', actionType: 'NHAP_TON_MIN_ASM', targetObject: 'AsmTonMinTargets', description: `Nhập file Tồn min ASM (thay ĐÚNG các siêu thị có trong file: ${allMaDiems.join(', ') || '(không có dòng nào)'}): ${count} dòng Tồn min, ${nhomCount} dòng Nhóm ngành hàng` });
-    res.json({ count, rowErrors, nhomCount, nhomRowErrors });
+    await logAction(req, { module: 'Tồn min ASM', actionType: 'NHAP_TON_MIN_ASM', targetObject: 'AsmTonMinTargets', description: `Nhập file Tồn min ASM (thay ĐÚNG các siêu thị có trong file: ${allMaDiems.join(', ') || '(không có dòng nào)'}): ${count} dòng Tồn min (tự điền ${autoCoreCount} mã Core), ${nhomCount} dòng Nhóm ngành hàng` });
+    res.json({ count, rowErrors, nhomCount, nhomRowErrors, autoCoreCount, storesWithoutCoreList });
   } catch (err) { next(err); }
 });
 

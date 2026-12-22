@@ -183,8 +183,8 @@ export default function CoreItemListPage() {
         Báo cáo "Core stock = 0" dùng ĐÚNG danh sách này (so khớp cả kho lẫn mã hàng) để kiểm tra
         hết hàng, khác báo cáo "Top 50 mặt hàng tồn kho trong ngày &lt;=0 (Top 50 SL bán trên chuỗi)"
         (tự xếp hạng theo doanh số, không dựa vào danh sách nào). Báo cáo "Phủ hàng Core" cũng dùng
-        danh sách này; báo cáo ASM (sheet "Recap 2") dùng cho siêu thị không đánh dấu mã Core trong
-        file "Tồn min ASM".
+        danh sách này. Trang "Tồn min ASM" tra danh sách này lúc nhập file để điền mã Core cho báo cáo
+        ASM, nên đổi danh sách ở đây thì cần nhập lại file Tồn min ASM.
       </p>
       <p>
         File .xlsx: ĐÚNG 2 sheet tên cố định <code>Core Mart</code> và <code>Core Minimart</code> —

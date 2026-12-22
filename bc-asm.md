@@ -97,14 +97,16 @@ mới "Nhom nganh hang" — xem mục 2):
   siêu thị này, cho đúng năm đang quy hoạch — dùng tính "DS mã quy
   hoạch"/Pareto 80%. Để trống = mã đó KHÔNG tính vào các cột doanh
   số/Pareto (không báo lỗi, chỉ KHÔNG đóng góp số).
-- `LaMaCore` — đánh dấu mã Core (1/Có/X). **Nguồn mã Core** (từ bản 14.61, theo
-  yêu cầu người dùng), xét RIÊNG từng siêu thị:
-  - Siêu thị có ít nhất 1 mã được đánh dấu `LaMaCore` trong file → CHỈ dùng các mã
-    đánh dấu trong file.
-  - Siêu thị không đánh dấu mã nào → tự lấy từ "Danh sách hàng Core" trên etl-admin
-    (`etl.CoreItemList`, gồm cả Core Mart và Core Minimart): mã hàng là Core khi danh
-    sách đó có ĐÚNG mã hàng này ở 1 Mã kho của ĐÚNG siêu thị đó (Mã kho mới hoặc cũ,
-    theo "Ánh xạ Điểm - STK_ID").
+- `LaMaCore` — đánh dấu mã Core, xét RIÊNG từng dòng lúc nhập file (từ bản
+  14.61, theo yêu cầu người dùng):
+  - Có nhập (1/Có/X = Core, 0 = không) → theo đúng file.
+  - Để trống, hoặc file không có cột này → hệ thống tự tra "Danh sách hàng Core"
+    trên etl-admin (`etl.CoreItemList`, gồm cả Core Mart và Core Minimart) và ghi
+    luôn vào hệ thống: là Core khi danh sách đó có ĐÚNG mã hàng này ở 1 Mã kho của
+    ĐÚNG siêu thị đó (Mã kho mới hoặc cũ, theo "Ánh xạ Điểm - STK_ID").
+  - Chỉ tra lúc nhập: "Danh sách hàng Core" thay đổi sau đó thì phải nhập lại file.
+  - File "Xuất tất cả" chỉ ghi 1 cho mã Core, còn lại để trống → nhập lại sẽ tra lại
+    danh sách mới nhất.
 - `etl.AsmNganhHangNhom` — Nhóm lớn (Tươi sống/FMCG, admin tự đặt tên)
   gán cho 1 Ngành hàng TẠI 1 siêu thị cụ thể (xác nhận người dùng: 1
   ngành hàng CÓ THỂ xếp nhóm KHÁC NHAU tuỳ siêu thị — KHÔNG phải thuộc
@@ -127,7 +129,7 @@ thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
 | Doanh số Siêu thị Quy hoạch (\<năm\>) | Cùng nguồn, cùng khoảng ngày. Mỗi dòng quy hoạch (Mã điểm + Mã hàng) lấy doanh số của mã đó tại ĐÚNG siêu thị đó, rồi cộng các siêu thị đang xem. Mã bán ở siêu thị KHÔNG quy hoạch mã đó thì không tính vào cột này |
 | Tỷ trọng DS STQH/ Tổng toàn chuỗi | `Doanh số Siêu thị Quy hoạch ÷ Doanh số All hệ thống × 100` — các siêu thị đang xem chiếm bao nhiêu % doanh số toàn chuỗi của chính các mã quy hoạch đó |
 | DS mã quy hoạch | `SUM(DS2026DuKien)` của ĐÚNG các dòng quy hoạch (ngành hàng đó, phạm vi đang xem) CÓ điền DS dự kiến (dòng để trống KHÔNG cộng vào, cũng KHÔNG báo lỗi) |
-| Mã Core trong QH | Đếm SỐ DÒNG quy hoạch là mã Core (xem "Nguồn mã Core" ở trên; cùng cách đếm "DÒNG" như "Mã quy hoạch", không dedup) |
+| Mã Core trong QH | Đếm SỐ DÒNG quy hoạch là mã Core (`LaMaCore`; cùng cách đếm "DÒNG" như "Mã quy hoạch", không dedup) |
 | DS mã Core trong QH | `SUM(DS2026DuKien)` của ĐÚNG các dòng vừa là mã Core VỪA có điền DS dự kiến |
 | % DS Core/DS ngành | `DS mã Core trong QH ÷ Doanh số Siêu thị Quy hoạch × 100` |
 | Số mã QH tạo 80% DS | Sắp các dòng quy hoạch CÓ điền DS dự kiến theo DS giảm dần, cộng dồn tới khi đạt ≥80% **DS mã quy hoạch** (KHÔNG phải Doanh số All hệ thống/Doanh số Siêu thị Quy hoạch) — đếm số dòng tối thiểu cần |
@@ -137,15 +139,15 @@ thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
 | Cần khai mã mới | Đếm MÃ HÀNG PHÂN BIỆT (dedup) HOÀN TOÀN KHÔNG có trong SKU_DEF |
 
 **Vì sao các cột này để trống?** (từ bản 14.61, trước đây hiện 0; báo cáo có dòng
-cảnh báo nêu rõ siêu thị nào thiếu)
+cảnh báo nêu siêu thị nào chưa khai mã nào)
 - "DS mã quy hoạch", "DS mã Core trong QH", "% DS Core/DS ngành", "Số mã QH tạo 80%
   DS", "% trên mã quy hoạch": chưa ai điền cột `DS2026DuKien` trong file ở etl-admin →
   "Tồn min ASM".
-- "Mã Core trong QH", "DS mã Core trong QH", "% DS Core/DS ngành": file không đánh dấu
-  `LaMaCore` và siêu thị cũng chưa có mã nào ở etl-admin → "Danh sách hàng Core".
+- "Mã Core trong QH", "DS mã Core trong QH", "% DS Core/DS ngành": siêu thị chưa có
+  mã Core nào ở "Tồn min ASM". Khai "Danh sách hàng Core" rồi nhập lại file Tồn min ASM.
 - Xem nhiều siêu thị mà chỉ 1 vài siêu thị thiếu: ngành hàng (hoặc dòng tổng) nào không
   siêu thị nào có dữ liệu thì để trống; dòng còn lại vẫn có số nhưng chưa tính siêu thị
-  thiếu, nên 2 cột % ở dòng đó thấp hơn thực tế. File Excel/PDF ghi ở tiêu đề có bao nhiêu
+  thiếu (hoặc mã chưa điền), nên 2 cột % ở dòng đó thấp hơn thực tế. File Excel/PDF ghi ở tiêu đề có bao nhiêu
   siêu thị chưa khai.
 
 **Nhóm "Cộng \<Nhóm lớn\>"/"TỔNG CỘNG"**: CỘNG DỒN đúng các cột SỐ ở trên
@@ -347,8 +349,8 @@ Trọng số vào 1 file):
 1. Sheet **"Ton min ASM"** — cột `MaDiem` (BẮT BUỘC, Mã điểm 3 số,
    KHÔNG được là Kho), `MaHang` (BẮT BUỘC), `TenChungTPTS` (TUỲ CHỌN, gõ
    tay), `TonMin` (BẮT BUỘC, số), `DS2026DuKien` (TUỲ CHỌN, số — cho
-   Recap 2), `LaMaCore` (TUỲ CHỌN, 1/Có/X — cho Recap 2; siêu thị không
-   đánh dấu mã nào thì tự lấy "Danh sách hàng Core").
+   Recap 2), `LaMaCore` (TUỲ CHỌN, 1/Có/X — cho Recap 2; để trống thì
+   tự tra "Danh sách hàng Core").
 2. Sheet **"Nhom nganh hang"** (TUỲ CHỌN — có thể để trống/không có
    trong file nếu chưa cần Recap 2) — cột `MaDiem`, `MaNganhHang`,
    `NhomLon` (gõ tay tuỳ ý, vd "Tươi sống"/"FMCG").

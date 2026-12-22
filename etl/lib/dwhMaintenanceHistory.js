@@ -201,7 +201,7 @@ function describeDailySchedule(cronExpression, now = Date.now()) {
 function findMissedRun(runs, schedule, now = Date.now()) {
   if (!schedule || now - schedule.previousRunAt < MISSED_GRACE_MS) return null;
   if (!runs.some(r => !r.triggeredBy)) return null;
-  const latest = Math.max(...runs.map(r => new Date(r.finishedAt || r.startedAt).getTime()));
+  const latest = Math.max(...runs.map(r => (r.status === 'RUNNING' ? now : new Date(r.finishedAt || r.startedAt).getTime())));
   return latest < schedule.previousRunAt.getTime() - 60 * 1000 ? schedule.previousRunAt : null;
 }
 

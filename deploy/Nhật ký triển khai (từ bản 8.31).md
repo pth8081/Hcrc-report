@@ -14,7 +14,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
-## 14.61 — ASM Recap 2: mã Core tự lấy từ "Danh sách hàng Core"
+## 14.61 — Tồn min ASM: tự điền mã Core từ "Danh sách hàng Core"
 
 KHÔNG đổi schema. Các bước:
 1. `git pull`.
@@ -23,8 +23,8 @@ KHÔNG đổi schema. Các bước:
 4. etl-admin → "Tồn min ASM" → nhập file có điền cột `DS2026DuKien` (nhập file thay
    toàn bộ danh sách của siêu thị có trong file).
 
-**Cách kiểm tra**: báo cáo ASM → sheet "Recap 2" → cột "Mã Core trong QH" có số; "DS mã
-quy hoạch" có số sau khi làm bước 4.
+**Cách kiểm tra**: sau bước 4 trang báo "Tự điền N mã Core"; báo cáo ASM → sheet "Recap 2"
+→ "DS mã quy hoạch", "Mã Core trong QH" có số.
 
 ---
 

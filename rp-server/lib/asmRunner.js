@@ -43,7 +43,6 @@ const { formatDateVN, nowLabelVN } = require('./reportTitleDate');
 const { loadSkuStatusDelta } = require('./skuStatusHistory');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { loadAsmTonMinTargets, loadAsmNganhHangNhom } = require('./asmTonMinTargets');
-const { loadCoreItemList, getLastLoadError: getCoreLoadError } = require('./coreItemList');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 const KHO_SU_DUNG_RANG_BUOC_NGAY = 35; // domain tonkho_chitiet_sku — xem daysAgoUTC()
@@ -653,37 +652,19 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   }
   const { byStore: maHienCoByStore, unmappedStores } = maHienCoResult;
 
-  // Mã Core (bản 14.61, yêu cầu người dùng): siêu thị có đánh dấu LaMaCore trong file
-  // Tồn min ASM thì theo file; siêu thị không đánh dấu mã nào thì lấy từ "Danh sách hàng
-  // Core" (etl.CoreItemList), khai theo Mã kho nên tra qua các mã STK của siêu thị.
-  const coreByLoaiDiem = await loadCoreItemList();
-  const coreMaHangByStore = new Map(storesForColumns.map(s => {
-    const maHangs = new Set(detailRows.filter(r => r.maDiem === s.maDiem && r.laMaCore).map(r => String(r.maHang).trim()));
-    if (maHangs.size) return [s.maDiem, maHangs];
-    for (const byKho of coreByLoaiDiem.values()) {
-      for (const stk of stkIdsByStore.get(s.maDiem)) {
-        for (const maHang of (byKho.get(stk) || new Map()).keys()) maHangs.add(maHang);
-      }
-    }
-    return [s.maDiem, maHangs];
-  }));
-  const isCore = r => coreMaHangByStore.get(r.maDiem).has(String(r.maHang).trim());
   const hasDsDuKien = r => r.ds2026DuKien !== null && r.ds2026DuKien !== undefined;
   // Thiếu dữ liệu khai thì để TRỐNG + cảnh báo, không hiện 0 (0 dễ hiểu nhầm là số thật).
   const storesWithDs = new Set(detailRows.filter(hasDsDuKien).map(r => r.maDiem));
-  const hasCoreList = r => coreMaHangByStore.get(r.maDiem).size > 0;
+  const storesWithCore = new Set(detailRows.filter(r => r.laMaCore).map(r => r.maDiem));
   const missingNames = stores => stores.map(s => s.tenSieuThi || s.maDiem).join(', ');
-  const missingCore = storesForColumns.filter(s => !coreMaHangByStore.get(s.maDiem).size);
+  const missingCore = storesForColumns.filter(s => !storesWithCore.has(s.maDiem));
   const missingDs = storesForColumns.filter(s => !storesWithDs.has(s.maDiem));
   const warnings = [];
   const missingNotes = []; // bản ngắn, in cả ở tiêu đề file xuất
-  const warnCore = (stores, reason) => stores.length
-    && warnings.push(`Chưa có mã Core cho: ${missingNames(stores)} — ${reason}. "Mã Core trong QH", "DS mã Core trong QH", "% DS Core/DS ngành" chưa tính siêu thị này.`);
-  warnCore(missingCore.filter(s => unmappedStores.has(s.maDiem)), 'file "Tồn min ASM" không đánh dấu LaMaCore và siêu thị chưa khai ở "Ánh xạ Điểm - STK_ID"');
-  warnCore(missingCore.filter(s => !unmappedStores.has(s.maDiem)), getCoreLoadError()
-    ? `không đọc được "Danh sách hàng Core" (${getCoreLoadError().message})`
-    : 'file "Tồn min ASM" không đánh dấu LaMaCore và "Danh sách hàng Core" không có mã nào');
-  if (missingCore.length) missingNotes.push(`${missingCore.length} siêu thị chưa có mã Core`);
+  if (missingCore.length) {
+    warnings.push(`"Tồn min ASM" chưa có mã Core nào cho: ${missingNames(missingCore)} — "Mã Core trong QH", "DS mã Core trong QH", "% DS Core/DS ngành" chưa tính siêu thị này. Khai "Danh sách hàng Core" rồi nhập lại file Tồn min ASM.`);
+    missingNotes.push(`${missingCore.length} siêu thị chưa có mã Core`);
+  }
   if (missingDs.length) {
     warnings.push(`File "Tồn min ASM" chưa điền cột DS2026DuKien cho: ${missingNames(missingDs)} — "DS mã quy hoạch", "DS mã Core trong QH", "% DS Core/DS ngành", "Số mã QH tạo 80% DS", "% trên mã quy hoạch" chưa tính siêu thị này.`);
     missingNotes.push(`${missingDs.length} siêu thị chưa khai DS2026DuKien`);
@@ -717,7 +698,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
     const groupRows = info.rows;
     const dsValues = groupRows.filter(hasDsDuKien).map(r => r.ds2026DuKien);
     const dsMaQuyHoach = dsValues.reduce((s, v) => s + v, 0);
-    const coreRows = groupRows.filter(isCore);
+    const coreRows = groupRows.filter(r => r.laMaCore);
     const dsCoreTrongQH = coreRows.filter(hasDsDuKien).reduce((s, r) => s + r.ds2026DuKien, 0);
     const doanhSo = computeDoanhSo(groupRows);
     const pareto80Count = computePareto80(dsValues);
@@ -767,10 +748,13 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   // Xét theo TỪNG dòng: ngành hàng chỉ có siêu thị chưa khai thì để trống, dù siêu thị khác đã khai.
   function blankMissing(row, planRows) {
     const showDs = planRows.some(hasDsDuKien);
-    const showCore = planRows.some(hasCoreList);
+    const showCore = planRows.some(r => storesWithCore.has(r.maDiem));
     if (!showDs) Object.assign(row, { dsMaQuyHoach: null, pareto80Count: null, pctTrenMaQuyHoach: null });
     if (!showCore) row.maCoreTrongQH = null;
-    if (!showDs || !showCore) Object.assign(row, { dsCoreTrongQH: null, pctCoreDsNganh: null });
+    // DS Core cần mã vừa biết là Core hay không, vừa có DS; có mã Core mà chưa mã nào có DS cũng là chưa biết.
+    const coreRows = planRows.filter(r => r.laMaCore);
+    const showDsCore = planRows.some(r => hasDsDuKien(r) && storesWithCore.has(r.maDiem)) && (!coreRows.length || coreRows.some(hasDsDuKien));
+    if (!showDsCore) Object.assign(row, { dsCoreTrongQH: null, pctCoreDsNganh: null });
     return row;
   }
 

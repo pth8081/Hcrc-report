@@ -44,7 +44,9 @@ export default function DwhMaintenancePage() {
   const { canEdit } = useAuth();
   const isEditor = canEdit('dwh-maintenance');
   const [data, setData] = useState(null);
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [runError, setRunError] = useState('');
+  const [stepsError, setStepsError] = useState('');
   const [message, setMessage] = useState('');
   const [starting, setStarting] = useState(false);
   const [openRunId, setOpenRunId] = useState(null);
@@ -53,8 +55,8 @@ export default function DwhMaintenancePage() {
   const load = useCallback(async () => {
     try {
       setData(await api.get('/dwh-maintenance'));
-      setError('');
-    } catch (err) { setError(err.message); }
+      setLoadError('');
+    } catch (err) { setLoadError(err.message); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -73,28 +75,29 @@ export default function DwhMaintenancePage() {
     if (!openRunId) return undefined;
     let isStale = false;
     api.get(`/dwh-maintenance/runs/${openRunId}/steps`)
-      .then(rows => { if (!isStale) setSteps(rows); })
-      .catch(err => { if (!isStale) setError(err.message); });
+      .then(rows => { if (!isStale) { setSteps(rows); setStepsError(''); } })
+      .catch(err => { if (!isStale) setStepsError(err.message); });
     return () => { isStale = true; };
   }, [openRunId, data]);
 
   function openDetail(run) {
     setSteps(null);
+    setStepsError('');
     setOpenRunId(run.id);
   }
 
   async function runNow() {
     if (!confirm('Chạy bảo trì DWH ngay bây giờ? Báo cáo vẫn xem được, nhưng có thể chậm hơn trong lúc chạy.')) return;
     setStarting(true);
-    setError('');
+    setRunError('');
     setMessage('');
     try {
       await api.post('/dwh-maintenance/run-now', {});
       setMessage('Đã bắt đầu chạy. Trang tự cập nhật tiến độ, không cần tải lại.');
       await load();
     } catch (err) {
+      setRunError(err.message);
       await load();
-      setError(err.message);
     } finally { setStarting(false); }
   }
 
@@ -108,7 +111,8 @@ export default function DwhMaintenancePage() {
         Việc này không sửa, không xoá số liệu. Index phân mảnh dưới 5% hoặc nhỏ hơn 8 MB được bỏ qua, nên có
         đêm không xử lý index nào là bình thường.
       </p>
-      {error && <p className="form-error">{error}</p>}
+      {loadError && <p className="form-error">{loadError}</p>}
+      {runError && <p className="form-error">{runError}</p>}
       {message && <p className="form-success">{message}</p>}
 
       {data && data.configError && (
@@ -154,7 +158,7 @@ export default function DwhMaintenancePage() {
           { key: 'actions', label: '', render: (r) => <button type="button" onClick={() => openDetail(r)}>Chi tiết</button> }
         ]}
         rows={runs}
-        emptyMessage={data ? 'Chưa có lượt nào được ghi nhận. Lịch sử bắt đầu ghi từ bản 14.60.' : error ? 'Không tải được dữ liệu.' : 'Đang tải...'}
+        emptyMessage={data ? 'Chưa có lượt nào được ghi nhận. Lịch sử bắt đầu ghi từ bản 14.60.' : loadError ? 'Không tải được dữ liệu.' : 'Đang tải...'}
       />
 
       {openRun && (
@@ -162,10 +166,11 @@ export default function DwhMaintenancePage() {
           <div className="modal-body" style={{ width: 'min(1000px, 94vw)' }}>
             <h3>Lượt {formatTime(openRun.startedAt)} <StatusBadge status={openRun.status} /></h3>
             {openRun.errorMessage && <p className="form-error">{openRun.errorMessage}</p>}
+            {stepsError && <p className="form-error">{stepsError}</p>}
             <DataTable
               columns={STEP_COLUMNS}
               rows={steps || []}
-              emptyMessage={!steps ? 'Đang tải...'
+              emptyMessage={!steps ? (stepsError ? 'Không tải được chi tiết.' : 'Đang tải...')
                 : openRun.status === 'RUNNING' ? 'Đang quét mức phân mảnh của các index, có thể mất vài phút...'
                   : openRun.status === 'SUCCESS' ? 'Lượt này không có index hay bảng nào cần xử lý.' : 'Chưa xử lý được index nào.'}
             />

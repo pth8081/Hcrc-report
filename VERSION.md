@@ -57,13 +57,14 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
-## 14.61 — ASM Recap 2: mã Core tự lấy từ "Danh sách hàng Core"
+## 14.61 — Tồn min ASM: tự điền mã Core từ "Danh sách hàng Core"
 
 Người dùng báo các cột "DS mã quy hoạch", "Mã Core trong QH"... ở Recap 2 đều bằng 0.
 Nguyên nhân: file "Tồn min ASM" đã nhập không có giá trị ở 2 cột tuỳ chọn
 `DS2026DuKien`, `LaMaCore`.
-- Siêu thị không đánh dấu `LaMaCore` trong file thì mã Core tự lấy từ "Danh sách hàng
-  Core" (etl-admin), theo đúng Mã kho của siêu thị. Có đánh dấu thì vẫn theo file.
+- Ô `LaMaCore` để trống (hoặc file không có cột này): lúc nhập file hệ thống tự tra "Danh
+  sách hàng Core" theo Mã kho của đúng siêu thị và ghi vào hệ thống. Có nhập thì theo file.
+- Ô công thức trong file (vd VLOOKUP) nay đọc đúng kết quả.
 - Chưa có dữ liệu khai thì các cột liên quan để trống và báo cáo hiện cảnh báo nêu rõ
   siêu thị nào thiếu, không còn hiện 0. Tiêu đề file xuất ghi có bao nhiêu siêu thị
   chưa khai.

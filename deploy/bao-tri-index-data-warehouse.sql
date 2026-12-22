@@ -73,10 +73,15 @@
 
    Cách chạy: mở SSMS, kết nối đúng server, chọn CSDL HCRC_DWH
    (USE HCRC_DWH ở dưới), chạy F5 toàn bộ script. Theo dõi tab Messages —
-   script tự PRINT tiến độ từng bảng/index đang xử lý.
+   script tự báo tiến độ từng bảng/index đang xử lý.
    ============================================================================ */
 USE HCRC_DWH;
 SET NOCOUNT ON;
+
+-- Login thiếu quyền ALTER thì sys.tables trả về RỖNG chứ không báo lỗi: không chặn ở
+-- đây sẽ kết thúc "thành công" mà chưa bảo trì được gì.
+IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE schema_id = SCHEMA_ID('dwh'))
+    THROW 50000, N'Login đang dùng không thấy bảng nào trong schema dwh — thiếu quyền ALTER, chạy lại dwh/grants.sql.', 1;
 
 -- Ngưỡng phân mảnh theo đúng khuyến nghị chuẩn của Microsoft:
 --   < 5%          : bỏ qua, chưa đáng xử lý.
@@ -260,7 +265,8 @@ DEALLOCATE IndexCursor;
 -- chưa đổi GIỐNG `sp_updatestats` — SAI, `UPDATE STATISTICS` LUÔN quét
 -- lại TOÀN BỘ dù không có gì thay đổi, KHÁC HẲN `sp_updatestats` (chỉ
 -- xử lý bảng có `rowmodctr` > 0). Không tự lọc thì mỗi đêm quét lại thống kê của
--- MỌI bảng dù phần lớn không đổi.
+-- MỌI bảng dù phần lớn không đổi. Bỏ dòng indid = 0 (bảng không có clustered index):
+-- UPDATE STATISTICS không đưa bộ đếm của dòng đó về 0.
 -- Đọc `sys.sysindexes.rowmodctr`, KHÔNG dùng `sys.dm_db_stats_properties` (SỬA LỖI
 -- THẬT, bản 14.60): hàm đó đòi quyền SELECT trên cột của bảng, login
 -- dwh_index_maintainer chỉ có ALTER nên nhận về RỖNG mà không báo lỗi — job ban đêm
@@ -276,7 +282,7 @@ DECLARE StatsCursor CURSOR LOCAL FAST_FORWARD FOR
     FROM sys.tables t
     JOIN sys.schemas s ON s.schema_id = t.schema_id
     WHERE t.is_ms_shipped = 0
-      AND EXISTS (SELECT 1 FROM sys.sysindexes i WHERE i.id = t.object_id AND i.rowmodctr > 0);
+      AND EXISTS (SELECT 1 FROM sys.sysindexes i WHERE i.id = t.object_id AND i.indid > 0 AND i.rowmodctr > 0);
 
 OPEN StatsCursor;
 FETCH NEXT FROM StatsCursor INTO @StatsSchemaName, @StatsTableName;

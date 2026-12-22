@@ -167,9 +167,10 @@ export default function AsmTonMinTargetsPage() {
         file Tên chung TPTS — hệ thống KHÔNG tự tra được, phải gõ tay, để trống cũng được),{' '}
         <code>DS2026DuKien</code> (số — doanh số DỰ KIẾN của đúng mã này tại đúng siêu thị này, dùng
         cho sheet "Recap 2" của báo cáo ASM — để trống = mã đó không tính vào các cột doanh số/
-        Pareto 80% của Recap 2), <code>LaMaCore</code> (1/Có/X = mã Core, để trống/0 = không — cũng
-        chỉ dùng cho Recap 2). Siêu thị không đánh dấu mã Core nào trong file thì Recap 2 tự lấy từ
-        "Danh sách hàng Core".
+        Pareto 80% của Recap 2), <code>LaMaCore</code> (1/Có/X = mã Core, 0 = không — cũng
+        chỉ dùng cho Recap 2). Ô nào để trống, hoặc file không có cột này, thì lúc nhập hệ thống tự
+        tra "Danh sách hàng Core" của đúng siêu thị và điền giúp. Muốn mã KHÔNG phải Core thì gõ 0. Khi
+        "Danh sách hàng Core" thay đổi, nhập lại file này để cập nhật.
       </p>
       <p>
         <strong>Sheet MỚI</strong> <code>Nhom nganh hang</code> (tuỳ chọn, có thể để trống nếu chưa
@@ -199,7 +200,12 @@ export default function AsmTonMinTargetsPage() {
       {importResult && (
         <div className="import-result">
           <p>✅ Đã thay Tồn min của (các) siêu thị trong file: {importResult.count ?? 0} dòng Tồn min,
-            {' '}{importResult.nhomCount ?? 0} dòng Nhóm ngành hàng.</p>
+            {' '}{importResult.nhomCount ?? 0} dòng Nhóm ngành hàng. Tự điền {importResult.autoCoreCount ?? 0} mã
+            Core từ "Danh sách hàng Core".</p>
+          {importResult.storesWithoutCoreList?.length > 0 && (
+            <p>⚠️ Không tra được mã Core cho siêu thị {importResult.storesWithoutCoreList.join(', ')}: chưa có mã nào
+              ở "Danh sách hàng Core", hoặc siêu thị chưa khai ở "Ánh xạ Điểm - STK_ID".</p>
+          )}
           {importResult.rowErrors?.length > 0 && (
             <>
               <p>⚠️ {importResult.rowErrors.length} dòng (sheet "Ton min ASM") bị bỏ qua:</p>

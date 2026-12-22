@@ -11,6 +11,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { parseStkList } = require('./diemStkMappingImport');
 
 const MAX_IMPORT_ROWS = 20000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -24,6 +25,17 @@ function parseBool(raw) {
   const s = String(raw ?? '').trim().toLowerCase();
   if (!s) return false;
   return ['1', 'x', 'có', 'co', 'true', 'yes', 'y'].includes(s);
+}
+
+// Ô công thức (vd VLOOKUP sang file khác) -> lấy KẾT QUẢ, không đọc nhầm thành chữ.
+function resolveCellValue(v) {
+  if (v && typeof v === 'object') {
+    if ('result' in v) return v.result;
+    if (Array.isArray(v.richText)) return v.richText.map(t => t.text).join('');
+    if ('text' in v) return v.text;
+    if ('formula' in v || 'sharedFormula' in v) return null; // công thức chưa có kết quả
+  }
+  return v;
 }
 
 function parseSheet(sheet) {
@@ -44,7 +56,7 @@ function parseSheet(sheet) {
   const seen = new Set();
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
-    const cell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
+    const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
     const str = (v) => (v != null ? String(v).trim() : '');
 
     const maDiem = str(cell(col.MaDiem));
@@ -68,7 +80,8 @@ function parseSheet(sheet) {
       if (!Number.isFinite(n)) { rowErrors.push(`Dòng ${rowNumber}: DS2026DuKien "${ds2026Raw}" không phải số hợp lệ`); return; }
       ds2026DuKien = n;
     }
-    const laMaCore = parseBool(laMaCoreRaw);
+    // null = không nhập -> fillCoreFromList() tra "Danh sách hàng Core" lúc upload.
+    const laMaCore = str(laMaCoreRaw) ? parseBool(laMaCoreRaw) : null;
     const key = `${maDiem}\u0000${maHang}`;
     if (seen.has(key)) { rowErrors.push(`Dòng ${rowNumber}: cặp (MaDiem, MaHang) "${maDiem}"/"${maHang}" đã xuất hiện ở dòng khác trong file`); return; }
     seen.add(key);
@@ -176,6 +189,42 @@ async function rejectKhoMaDiems(pool, maDiems) {
     WHERE MaDiem IN (${params.join(', ')}) AND UPPER(LTRIM(RTRIM(LoaiChuoi))) = 'KHO'
   `);
   return result.recordset.map(r => r.MaDiem);
+}
+
+// Dòng nào KHÔNG nhập LaMaCore thì tự điền từ "Danh sách hàng Core" (etl.CoreItemList,
+// bản 14.61, yêu cầu người dùng). Danh sách đó khai theo Mã kho nên tra qua các mã STK
+// (mới + cũ) của siêu thị; bỏ mã STK cũ nay đã là mã mới của siêu thị khác.
+// Trả { autoCoreCount, storesWithoutCoreList } để trang báo lại cho người nhập.
+async function fillCoreFromList(pool, rows) {
+  const blankRows = rows.filter(r => r.laMaCore === null);
+  if (!blankRows.length) return { autoCoreCount: 0, storesWithoutCoreList: [] };
+
+  const mapping = (await pool.request().query('SELECT MaDiem, MaStkCu, MaStkMoi FROM etl.DiemStkMapping')).recordset;
+  const currentOwner = new Map(mapping.flatMap(m => parseStkList(m.MaStkMoi).map(stk => [stk, m.MaDiem])));
+  const maDiemByStk = new Map(); // Mã kho -> [Mã điểm] có trong file
+  const maDiems = new Set(blankRows.map(r => r.maDiem));
+  for (const m of mapping) {
+    if (!maDiems.has(m.MaDiem)) continue;
+    const oldStks = parseStkList(m.MaStkCu).filter(stk => !currentOwner.has(stk) || currentOwner.get(stk) === m.MaDiem);
+    for (const stk of new Set([...parseStkList(m.MaStkMoi), ...oldStks])) {
+      maDiemByStk.set(stk, [...(maDiemByStk.get(stk) || []), m.MaDiem]);
+    }
+  }
+
+  const coreByMaDiem = new Map();
+  for (const c of (await pool.request().query('SELECT MaKho, MaHang FROM etl.CoreItemList')).recordset) {
+    for (const maDiem of maDiemByStk.get(c.MaKho.trim()) || []) {
+      if (!coreByMaDiem.has(maDiem)) coreByMaDiem.set(maDiem, new Set());
+      coreByMaDiem.get(maDiem).add(c.MaHang.trim());
+    }
+  }
+
+  let autoCoreCount = 0;
+  for (const r of blankRows) {
+    r.laMaCore = !!coreByMaDiem.get(r.maDiem)?.has(r.maHang);
+    if (r.laMaCore) autoCoreCount++;
+  }
+  return { autoCoreCount, storesWithoutCoreList: [...maDiems].filter(maDiem => !coreByMaDiem.has(maDiem)) };
 }
 
 // ---- Ghi vào CSDL — REPLACE THEO TỪNG MaDiem có trong `rows` (xem chú
@@ -287,13 +336,13 @@ function buildAsmTonMinTargetsTemplate() {
 
 function buildAsmTonMinTargetsExport(rows, nhomRows = []) {
   return buildWorkbook(
-    rows.map(r => [r.maDiem, r.maHang, r.tenChungTPTS || '', r.tonMin, r.ds2026DuKien, r.laMaCore ? 1 : 0]),
+    rows.map(r => [r.maDiem, r.maHang, r.tenChungTPTS || '', r.tonMin, r.ds2026DuKien, r.laMaCore ? 1 : null]),
     nhomRows.map(r => [r.maDiem, r.maNganhHang, r.nhomLon])
   );
 }
 
 module.exports = {
-  parseAsmTonMinTargetsFile, replaceAsmTonMinTargets, replaceAsmNganhHangNhom,
+  parseAsmTonMinTargetsFile, fillCoreFromList, replaceAsmTonMinTargets, replaceAsmNganhHangNhom,
   distinctMaDiems, distinctMaDiemsFromNhom, rejectKhoMaDiems,
   buildAsmTonMinTargetsTemplate, buildAsmTonMinTargetsExport
 };

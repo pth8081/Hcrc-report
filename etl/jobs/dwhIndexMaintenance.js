@@ -191,10 +191,15 @@ async function runOnce(recorder, onStarted) {
 
     // CÙNG 1 connection với request chạy script chính bên dưới (pool
     // max=1) — đặt cờ TRƯỚC để script đọc được qua SESSION_CONTEXT().
+    // Kiểm tra lại khoá: kết nối rớt trong lúc ghi lịch sử thì pool tự mở kết nối MỚI,
+    // không còn giữ khoá.
     await pool.request()
+      .input('resource', sql.NVarChar(255), LOCK_RESOURCE)
       .input('key', sql.NVarChar(128), SESSION_CONTEXT_KEY)
       .input('value', sql.Bit, 1)
-      .query('EXEC sp_set_session_context @key = @key, @value = @value, @read_only = 1;');
+      .query(`IF APPLOCK_MODE('public', @resource, 'Session') <> 'Exclusive'
+                THROW 50000, N'Mất kết nối tới HCRC_DWH ngay khi bắt đầu, chưa xử lý gì.', 1;
+              EXEC sp_set_session_context @key = @key, @value = @value, @read_only = 1;`);
 
     const request = pool.request();
     let hadErrors = false;
@@ -337,4 +342,4 @@ function startManualMaintenance(triggeredBy) {
   });
 }
 
-module.exports = { runScheduledMaintenance, startManualMaintenance, MAINTENANCE_CRON };
+module.exports = { runDwhIndexMaintenance, runScheduledMaintenance, startManualMaintenance, MAINTENANCE_CRON };

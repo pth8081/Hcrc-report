@@ -31,7 +31,12 @@ router.get('/', async (req, res, next) => {
       missedRunAt: findMissedRun(runs, schedule),
       configError: findConfigError()
     });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (err.number === 208) { // Invalid object name
+      return res.status(500).json({ error: 'Chưa có bảng lịch sử bảo trì — chạy etl-db/schema.sql trên CSDL HCRC_ETL rồi tải lại trang.' });
+    }
+    next(err);
+  }
 });
 
 router.get('/runs/:id/steps', async (req, res, next) => {
