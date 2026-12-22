@@ -23,7 +23,6 @@ import HcrcWorkspaceSettingsPage from './modules/system/hcrc-workspace/HcrcWorks
 import DepartmentStoreMappingPage from './modules/system/department-mapping/DepartmentStoreMappingPage';
 import StockAlertUploadPage from './modules/stock-alert-upload/StockAlertUploadPage';
 import TlsCertificatePage from './modules/system/tls-certificate/TlsCertificatePage';
-import HuongDanPage from './modules/huong-dan/HuongDanPage';
 import HuongDanNghiepVuPage from './modules/huong-dan-nghiep-vu/HuongDanNghiepVuPage';
 import AccountPage from './modules/system/account/AccountPage';
 
@@ -57,7 +56,7 @@ export default function App() {
           <Route path="/system/hcrc-workspace" element={<RequireMenuAccess code="system-hcrc-workspace"><HcrcWorkspaceSettingsPage /></RequireMenuAccess>} />
           <Route path="/system/department-mapping" element={<RequireMenuAccess code="system-department-mapping"><DepartmentStoreMappingPage /></RequireMenuAccess>} />
           <Route path="/stock-alert-upload" element={<RequireMenuAccess code="stock-alert-upload"><StockAlertUploadPage /></RequireMenuAccess>} />
-          <Route path="/huong-dan" element={<RequireMenuAccess code="huong-dan"><HuongDanPage /></RequireMenuAccess>} />
+          <Route path="/huong-dan" element={<Navigate to="/huong-dan-nghiep-vu" replace />} />
           <Route path="/huong-dan-nghiep-vu" element={<RequireMenuAccess code="huong-dan-nghiep-vu"><HuongDanNghiepVuPage /></RequireMenuAccess>} />
 
           {/* Không gắn menuCode nào — mọi tài khoản đã đăng nhập đều vào được

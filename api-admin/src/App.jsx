@@ -18,7 +18,7 @@ import AdminUsersPage from './pages/AdminUsersPage';
 import RolesPage from './pages/RolesPage';
 import VoucherSettingsPage from './pages/VoucherSettingsPage';
 import TlsCertificatePage from './pages/TlsCertificatePage';
-import HuongDanPage from './pages/HuongDanPage';
+import HuongDanNghiepVuPage from './pages/HuongDanNghiepVuPage';
 import AccountPage from './pages/AccountPage';
 
 // Vai trò hẹp không thấy "/consumers" trong menu (xem components/Layout.jsx)
@@ -58,7 +58,8 @@ export default function App() {
           <Route path="/roles" element={<RolesPage />} />
           <Route path="/voucher-settings" element={<VoucherSettingsPage />} />
           <Route path="/tls-certificate" element={<TlsCertificatePage />} />
-          <Route path="/huong-dan" element={<HuongDanPage />} />
+          <Route path="/huong-dan-nghiep-vu" element={<HuongDanNghiepVuPage />} />
+          <Route path="/huong-dan" element={<Navigate to="/huong-dan-nghiep-vu" replace />} />
           <Route path="/account" element={<AccountPage />} />
         </Route>
       </Routes>

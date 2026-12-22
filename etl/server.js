@@ -40,6 +40,7 @@ const adminTruyXuatHangHoaTargetsRoutes = require('./routes/admin/truyXuatHangHo
 const adminStockAlertThresholdsRoutes = require('./routes/admin/stockAlertThresholds');
 const adminAsmTonMinTargetsRoutes = require('./routes/admin/asmTonMinTargets');
 const adminRolesRoutes = require('./routes/admin/roles');
+const adminBusinessGuideRoutes = require('./routes/admin/businessGuide');
 const adminConnectionStatusRoutes = require('./routes/admin/connectionStatus');
 const adminLogSpaceStatusRoutes = require('./routes/admin/logSpaceStatus');
 const adminDwhMaintenanceRoutes = require('./routes/admin/dwhMaintenance');
@@ -348,6 +349,7 @@ app.use('/admin/truy-xuat-hang-hoa-targets', adminTruyXuatHangHoaTargetsRoutes);
 app.use('/admin/stock-alert-thresholds', adminStockAlertThresholdsRoutes);
 app.use('/admin/asm-ton-min-targets', adminAsmTonMinTargetsRoutes);
 app.use('/admin/roles', adminRolesRoutes);
+app.use('/admin/business-guide', adminBusinessGuideRoutes);
 app.use('/admin/connection-status', adminConnectionStatusRoutes);
 app.use('/admin/log-space-status', adminLogSpaceStatusRoutes);
 app.use('/admin/dwh-maintenance', adminDwhMaintenanceRoutes);

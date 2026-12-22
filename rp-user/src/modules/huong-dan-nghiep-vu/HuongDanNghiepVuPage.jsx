@@ -17,7 +17,7 @@
 // rp-server/lib/aiReportKnowledge.js) — xem thêm quy tắc mới trong
 // CLAUDE.md: cập nhật ĐÚNG mục 17 là ĐỦ, trang này + "Hỏi đáp AI" tự động
 // "biết" theo, không cần sửa thêm nơi nào khác.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { api } from '../../lib/api';
@@ -32,6 +32,7 @@ export default function HuongDanNghiepVuPage() {
   const [docMarkdown, setDocMarkdown] = useState('');
   const [docLoading, setDocLoading] = useState(false);
   const [docError, setDocError] = useState('');
+  const contentRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,8 +64,7 @@ export default function HuongDanNghiepVuPage() {
   }, [selectedReportId]);
 
   // Nội dung bc-*.md do CHÍNH TEAM tự viết trong repo (không phải người
-  // dùng cuối nhập) — cùng mức tin cậy như nội dung JSX viết cứng ở
-  // modules/huong-dan/HuongDanPage.jsx. Route backend CHỈ đọc đúng file đã
+  // dùng cuối nhập). Route backend CHỈ đọc đúng file đã
   // khai trong mục 17 hướng_dẫn_báo_cáo.md (không nhận đường dẫn tuỳ ý từ
   // client). Dù vậy VẪN lọc qua DOMPurify trước khi render (SỬA theo
   // /code-review) — Markdown chuẩn cho 1 placeholder kiểu "<EndDate>" KHÔNG
@@ -94,7 +94,10 @@ export default function HuongDanNghiepVuPage() {
                 type="button"
                 className={isSelected ? 'active' : ''}
                 disabled={isLoadingThis}
-                onClick={() => setSelectedReportId(r.ReportId)}
+                onClick={() => {
+                  setSelectedReportId(r.ReportId);
+                  contentRef.current?.scrollIntoView({ block: 'start' });
+                }}
               >
                 {isLoadingThis ? 'Đang tải...' : r.Title}
               </button>
@@ -131,7 +134,7 @@ export default function HuongDanNghiepVuPage() {
             </div>
           ))}
         </aside>
-        <div className="huong-dan-content">
+        <div className="huong-dan-content" ref={contentRef}>
           {!selectedReportId && <p className="form-hint">Chọn 1 báo cáo bên trái để xem tài liệu nghiệp vụ.</p>}
           {selectedReportId && docLoading && <p className="form-hint">Đang tải tài liệu...</p>}
           {selectedReportId && !docLoading && docError && (

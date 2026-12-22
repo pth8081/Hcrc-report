@@ -85,7 +85,7 @@ const MENU_CATALOG = [
   // route/trang đã yêu cầu đúng quyền này — cùng đúng lớp lỗi đã gặp ở
   // 'push-sale-campaigns'/'customer-tiers' phía trên.
   { code: 'system-hcrc-workspace', label: 'Xác thực HCRC Workspace' },
-  { code: 'huong-dan', label: 'Hướng dẫn' }
+  { code: 'huong-dan', label: 'Hướng dẫn nghiệp vụ' }
 ];
 
 async function assertNotSystemRole(pool, roleId, res) {
@@ -202,3 +202,4 @@ router.put('/:id/menu-access', requireSystemRoleActor, async (req, res, next) =>
 });
 
 module.exports = router;
+module.exports.MENU_CATALOG = MENU_CATALOG;

@@ -1359,11 +1359,9 @@ IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'system')
 -- rp-server/routes/stockAlertThresholdsUpload.js.
 IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'stock-alert-upload')
     INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('stock-alert-upload', NULL, N'Upload cảnh báo hàng tồn', '/stock-alert-upload', 20);
--- Module "Hướng dẫn" — trang tĩnh (nội dung viết cứng trong code, không có
--- CRUD), gán quyền XEM y hệt mọi menu top-level khác (app.RoleMenuAccess,
--- không có cờ CanEdit riêng — xem rp-user/src/pages/HuongDanPage.jsx).
-IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'huong-dan')
-    INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('huong-dan', NULL, N'Hướng dẫn', '/huong-dan', 8);
+-- Bỏ menu "Hướng dẫn" cũ (người dùng yêu cầu 22/12/2026, chỉ dùng "Hướng dẫn
+-- nghiệp vụ" bên dưới). Quyền đã gán cho menu này tự xoá theo (ON DELETE CASCADE).
+DELETE FROM app.MenuItems WHERE Code = 'huong-dan';
 -- "Báo cáo AI" (bản mới — khung ban đầu, xây dần theo yêu cầu người dùng
 -- "xây dựng bộ khung này và học dần") — trang hỏi đáp tự do bằng AI
 -- (Claude API) trên Data Warehouse, KHÔNG qua app.ReportCatalog (không có
@@ -1376,8 +1374,7 @@ IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'huong-dan')
 -- thêm bảng phân quyền domain riêng, dùng lại của "Báo cáo tự do".
 IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'ai-report')
     INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('ai-report', NULL, N'Hỏi đáp AI', '/ai-report', 9);
--- "Hướng dẫn nghiệp vụ" (bản 21/12/2026, theo yêu cầu người dùng) — khác
--- hẳn "Hướng dẫn" (kiến trúc/cách TẠO báo cáo, dành cho admin) — trang này
+-- "Hướng dẫn nghiệp vụ" (bản 21/12/2026, theo yêu cầu người dùng) — trang này
 -- liệt kê MỌI báo cáo người dùng ĐƯỢC CẤP QUYỀN xem, bấm vào 1 báo cáo
 -- hiện NGUYÊN VĂN file `bc-*.md` của báo cáo đó (nghiệp vụ/công thức/cột —
 -- dành cho NGƯỜI XEM báo cáo, không cần biết kiến trúc kỹ thuật) — xem

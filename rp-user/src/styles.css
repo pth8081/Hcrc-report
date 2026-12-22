@@ -800,24 +800,22 @@ button:disabled, button:disabled:hover {
 
 /* Hướng dẫn — 2 cột: danh mục chủ đề bên trái, nội dung bên phải. */
 .huong-dan-layout { display: flex; gap: 24px; align-items: flex-start; margin-top: 16px; }
-.huong-dan-nav { flex: 0 0 240px; }
+/* Danh sách dài: ghim và cuộn riêng để nội dung luôn ở trong tầm nhìn. */
+.huong-dan-nav { flex: 0 0 240px; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.huong-dan-content { scroll-margin-top: 76px; }
 .huong-dan-section { margin-bottom: 18px; }
 .huong-dan-section-title { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 6px 4px; }
 .huong-dan-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .huong-dan-nav button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none; border: none; color: var(--ink); padding: 8px 10px; border-radius: 6px; font-size: 13.5px; cursor: pointer; box-shadow: none; white-space: normal; font-weight: 500; }
 .huong-dan-nav button:hover { background: var(--bg); }
 .huong-dan-nav button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.huong-dan-icon { font-size: 15px; width: 18px; text-align: center; flex: none; }
 .huong-dan-content { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 24px 28px; min-width: 0; }
 .huong-dan-content h2 { margin-top: 0; }
 .huong-dan-content h3 { margin: 18px 0 6px; }
 .huong-dan-content p { line-height: 1.6; }
 .huong-dan-content ul, .huong-dan-content ol { line-height: 1.6; padding-left: 22px; }
 .huong-dan-content code { background: var(--bg); padding: 1px 5px; border-radius: 3px; font-size: 12.5px; }
-.huong-dan-see-also { margin-top: 20px; padding: 10px 14px; background: var(--bg); border-radius: 6px; font-size: 13px; color: var(--ink-soft); }
-/* Thêm cho nội dung Markdown render từ file bc-*.md (trang "Hướng dẫn
-   nghiệp vụ") — HuongDanPage.jsx cũ viết JSX tay nên không cần bảng/trích
-   dẫn/khối code nhiều dòng, báo cáo nghiệp vụ thì có. */
+/* Nội dung Markdown render từ file bc-*.md (trang "Hướng dẫn nghiệp vụ"). */
 .huong-dan-subgroup-title { font-size: 11px; font-weight: 600; color: var(--ink-soft); margin: 4px 0 4px 4px; }
 .huong-dan-content table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 13px; }
 .huong-dan-content th, .huong-dan-content td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
@@ -827,7 +825,8 @@ button:disabled, button:disabled:hover {
 .huong-dan-content blockquote { margin: 12px 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: var(--accent-soft); color: var(--ink-soft); }
 @media (max-width: 720px) {
   .huong-dan-layout { flex-direction: column; }
-  .huong-dan-nav { flex: none; width: 100%; }
+  .huong-dan-nav { flex: none; width: 100%; position: static; max-height: 45vh; }
+  .huong-dan-content { min-height: calc(100vh - 100px); }
 }
 
 /* Ma trận phân quyền (bản 8.94, theo yêu cầu người dùng) — xem

@@ -16,7 +16,7 @@ import UpdateBanner from './UpdateBanner';
 // năng vì nó dài quá", xem demo đã gửi) — THÊM 1 LỚP "nhóm con" (field
 // `subgroup`, xem SUBGROUPS bên dưới) bên TRONG 2 nhóm "target"/"config":
 // 2 nhóm này đã phình tới 8/12 mục — mở ra là thấy hết NGAY, dài tới mức che
-// khuất các mục "Phân quyền"/"Vai trò"/"Hướng dẫn" phía dưới trên mobile. Giờ
+// khuất các mục "Phân quyền"/"Vai trò"/"Hướng dẫn nghiệp vụ" phía dưới trên mobile. Giờ
 // mở nhóm lớn CHỈ hiện 3-4 dòng tiêu đề nhóm con (đóng sẵn), bấm đúng nhóm
 // con mới xổ tiếp — path/menuCode/editOnly của TỪNG MỤC GIỮ NGUYÊN, chỉ ĐỔI
 // THỨ TỰ hiển thị (gom theo đúng nhóm con) + thêm field `subgroup` thuần hiển
@@ -111,7 +111,7 @@ const NAV = [
   // hệ thống, không thể giao cho 1 tài khoản "quản lý thông thường" nào,
   // CHỈ tài khoản vai trò hệ thống thật mới thấy mục này.
   { path: '/tls-certificate', label: 'Chứng chỉ TLS', icon: '🔒', systemOnly: true },
-  { path: '/huong-dan', label: 'Hướng dẫn', icon: '❓', menuCode: 'huong-dan' }
+  { path: '/huong-dan-nghiep-vu', label: 'Hướng dẫn nghiệp vụ', icon: '📘', menuCode: 'huong-dan' }
 ];
 
 // pushIntoGroup — gom 1 `item` (đã thuộc 1 `group`) vào đúng "children" của

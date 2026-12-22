@@ -637,10 +637,9 @@ như nào, rồi thông tin những cái cột mô tả như nào thì đều ph
 vào cái báo cáo tổng hợp này, và đồng thời cập nhật vào trên phần hướng
 dẫn nghiệp vụ trên trang báo cáo."*
 
-Trang "Hướng dẫn nghiệp vụ" (rp-user, menu `huong-dan-nghiep-vu`, KHÁC
-hẳn "Hướng dẫn" cũ — trang đó dạy ADMIN cách TẠO báo cáo/kiến trúc kỹ
-thuật, trang mới này dành cho NGƯỜI XEM báo cáo, giải thích NGHIỆP VỤ)
-liệt kê theo cây Nhóm lớn → Nhóm con → Báo cáo (ĐÚNG những báo cáo người
+Trang "Hướng dẫn nghiệp vụ" (rp-user, menu `huong-dan-nghiep-vu`, dành
+cho NGƯỜI XEM báo cáo, giải thích NGHIỆP VỤ; trang "Hướng dẫn" cũ đã bỏ ở
+bản 14.66) liệt kê theo cây Nhóm lớn → Nhóm con → Báo cáo (ĐÚNG những báo cáo người
 dùng ĐANG được cấp quyền xem, cùng dữ liệu/cách dựng cây với trang "Báo
 cáo" — xem `rp-user/src/lib/reportGroupTree.js`) — bấm vào 1 báo cáo hiện
 NGUYÊN VĂN nội dung file `bc-*.md` tương ứng, đọc TRỰC TIẾP từ đĩa qua
@@ -670,6 +669,33 @@ mới. **KHÔNG cần sửa thêm bất kỳ nơi nào khác** (không có mappi
 nơi tự động hưởng lợi ("Hỏi đáp AI" + "Hướng dẫn nghiệp vụ" + tài liệu
 triển khai gốc), không phải nhớ sửa N chỗ riêng biệt mỗi khi có báo cáo
 mới hoặc đổi công thức báo cáo cũ.
+
+## Mọi trang/nghiệp vụ mới ở etl-admin và api-admin PHẢI cập nhật "Hướng dẫn nghiệp vụ" của trang đó (bản 14.66)
+
+**Theo yêu cầu người dùng (22/12/2026)** — nguyên văn: *"Tôi muốn bỏ mục hướng
+dẫn này ở cả report, api và etl. Thêm api và etl giống như report mục Hướng dẫn
+nghiệp vụ và luôn cập nhật khi có nghiệp vụ mới vào đây."*
+
+Trang "Hướng dẫn nghiệp vụ" đọc thẳng file Markdown, sửa file là đủ, không sửa code:
+
+| Trang | File phải cập nhật |
+|---|---|
+| etl-admin | `hướng_dẫn_nghiệp_vụ_etl.md` |
+| api-admin | `deploy/api/hướng_dẫn_nghiệp_vụ_api.md` |
+| rp-user | mục 17 `hướng_dẫn_báo_cáo.md` + file `bc-*.md` (mục ngay trên) |
+
+Coi là CHƯA xong việc nếu thiếu bước này, trong CÙNG lần commit, khi:
+1. Thêm trang mới (thêm mã vào `MENU_CATALOG`): thêm 1 mục `###` có dòng `Quyền xem:`.
+2. Thêm API mới cho đối tác: thêm 1 mục ở nhóm "API cung cấp cho đối tác" và trỏ
+   `Tài liệu:` sang file ở `deploy/api/`.
+3. Đổi nghiệp vụ của trang đã có: cột file Excel, ý nghĩa cột, điều kiện, báo cáo
+   nào dùng số liệu, giới hạn của API.
+
+Viết cho NGƯỜI DÙNG trang đó, câu ngắn, không nói chuyện code. Chi tiết đã có ở
+`bc-*.md` hoặc `deploy/api/` thì trỏ `Tài liệu:` sang, không chép lại. Khuôn của
+file: đầu `etl/lib/businessGuide.js` (`api-server/lib/businessGuide.js` là bản
+giống hệt, sửa thì sửa cả 2). Vai trò hệ thống mở trang sẽ thấy khung đỏ liệt kê
+trang chưa có hướng dẫn và tài liệu trỏ sai — phải trống trước khi báo xong.
 
 ## Mọi báo cáo PHẢI có TIÊU ĐỀ hiện ngay trong sheet + ĐÚNG khoảng thời gian dữ liệu — không chỉ nằm ở tên menu/tên file
 

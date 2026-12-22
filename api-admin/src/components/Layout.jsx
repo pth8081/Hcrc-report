@@ -26,7 +26,7 @@ const NAV = [
   // hệ thống, không thể giao cho 1 tài khoản "quản lý thông thường" nào,
   // CHỈ tài khoản vai trò hệ thống thật mới thấy mục này.
   { path: '/tls-certificate', label: 'Chứng chỉ TLS', icon: '🔒', systemOnly: true },
-  { path: '/huong-dan', label: 'Hướng dẫn', icon: '❓', menuCode: 'huong-dan' }
+  { path: '/huong-dan-nghiep-vu', label: 'Hướng dẫn nghiệp vụ', icon: '📘', menuCode: 'huong-dan' }
 ];
 
 export default function Layout() {

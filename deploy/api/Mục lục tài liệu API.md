@@ -15,6 +15,7 @@ liệu cho đối tác.
 | `api-voucher-kiem-tra-gui-doi-tac.md` | Bản TÁCH RIÊNG (bản 12.33, theo yêu cầu người dùng — tránh đối tác chỉ có quyền kiểm tra hiểu nhầm là được phép thu hồi) — CHỈ tài liệu hoá `POST /api/v1/vouchers/check`, không có `/redeem` | Đối tác ngoài CHỈ được cấp quyền kiểm tra trạng thái (tự cập nhật vào CSDL nội bộ của đối tác, KHÔNG xác nhận thu hồi qua HCRC) |
 | `api-voucher-redeemed-gui-doi-tac.md` | API tra cứu voucher ĐÃ THU HỒI (feed cho đối tác, dùng con trỏ `sinceId`) | Đối tác ngoài |
 | `api-thong-bao-duong-dan-da-may-chu.md` | Tài liệu NGẮN thông báo URL khi hệ thống có NHIỀU máy chủ DSMART (vd HCRC + Fuji) — đối tác dùng đúng URL cho đúng chi nhánh | Đối tác ngoài (gửi KÈM 1 trong các tài liệu voucher ở trên, không dùng riêng lẻ) |
+| `hướng_dẫn_nghiệp_vụ_api.md` | Nội dung trang "Hướng dẫn nghiệp vụ" trên api-admin: từng API dùng để làm gì, cách cấp quyền, từng trang quản trị | **Nội bộ** — KHÔNG gửi đối tác |
 | `Tài liệu API Giá Bán Buôn DSmart.md` / `.docx` | API ghi/xoá giá bán buôn CSPRICE — 3 endpoint `apply`/`delete`/`ping` (xem `routes/v1/wholesalePrice.js`) | Đối tác "Hệ thống Văn phòng số HCRC (HCC)" |
 
 **Quy ước từ bản 11.14 trở đi**: mọi tài liệu API (cho đối tác ngoài hay

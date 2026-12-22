@@ -1,0 +1,388 @@
+# Hướng dẫn nghiệp vụ — trang quản trị ETL
+
+Nội dung trang "Hướng dẫn nghiệp vụ" trên etl-admin, được đọc thẳng từ file này.
+Thêm trang mới hoặc đổi nghiệp vụ thì sửa ở đây (quy tắc trong `CLAUDE.md`).
+Khuôn bắt buộc của mỗi mục: xem đầu file `etl/lib/businessGuide.js`.
+
+## Bắt đầu
+
+### Tổng quan
+Quyền xem: `*`
+
+Trang ETL là nơi **chuẩn bị số liệu cho báo cáo**, không phải nơi xem báo cáo.
+
+1. Phần mềm bán hàng DSMART16 ghi giao dịch, tồn kho, giá, nhập hàng.
+2. **ETL (trang này)** chạy các job theo lịch, chép số liệu từ DSMART16 về kho dữ liệu chung.
+3. **Trang báo cáo** đọc kho dữ liệu chung, ghép với chỉ tiêu và danh mục nhập ở đây.
+
+Trang này có 3 loại việc:
+
+| Việc | Ở đâu | Ai thường làm |
+|---|---|---|
+| Nhập chỉ tiêu | Nhóm "Chỉ tiêu" | Phòng phụ trách báo cáo |
+| Khai danh mục, chiến dịch, ngưỡng tồn | Nhóm "Cấu hình khác" | Phòng phụ trách báo cáo |
+| Kết nối, đồng bộ, theo dõi | Nguồn dữ liệu, Đồng bộ, Log... | IT |
+
+**Báo cáo thiếu số thì xem theo thứ tự:**
+1. Thiếu cả siêu thị: kiểm tra "Ánh xạ Điểm - STK_ID".
+2. Cột chỉ tiêu hoặc % hoàn thành hiện "—": chưa nhập chỉ tiêu cho đúng siêu thị/tháng đó.
+3. Thiếu số thực đạt: xem "Log" của job đồng bộ liên quan có chạy thành công không.
+
+### Quy tắc nhập file Excel
+Quyền xem: `*`
+Tài liệu: `hướng_dẫn_báo_cáo.md#16.1`
+
+Mọi trang nhập file chỉ tiêu/danh mục dùng chung quy tắc:
+
+- **Mặc định**: dòng trùng thì cập nhật, dòng mới thì thêm, dòng không có trong file thì giữ nguyên.
+- **File không có hẳn một cột**: giữ giá trị cũ của cột đó. Muốn sửa 1 cột của 1.000 dòng thì chỉ cần
+  file gồm cột khoá và cột cần sửa.
+- **Có cột nhưng ô để trống**: xoá giá trị cũ của ô đó (có vài ngoại lệ, xem tài liệu chi tiết).
+- **"Thay toàn bộ danh sách cũ bằng file này"**: danh sách sẽ đúng bằng file, dòng cũ không có trong
+  file bị xoá. Hệ thống luôn hỏi lại trước khi xoá và không cho làm khi file còn dòng lỗi.
+
+Nên bấm "Tải file mẫu" hoặc "Xuất" để lấy đúng khuôn cột rồi mới sửa. Tài liệu chi tiết có bảng cột khoá
+và phạm vi "Thay toàn bộ" của từng trang.
+
+## Chỉ tiêu
+
+### Chỉ tiêu Lãnh đạo Tập đoàn
+Quyền xem: `sales-targets-corp`
+Tài liệu: `báo cáo doanh thu cuối ngày.md`, `báo cáo doanh thu thành viên.md`
+
+**Dùng cho:** "Báo cáo doanh thu cuối ngày LDTD" và bản "(Thành viên)". Chỉ tiêu nhập **theo ngày**.
+
+| Cột | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| Ngày/tháng (hoặc Ngày) | Có | Ngày áp dụng |
+| Điểm | Có | Mã siêu thị |
+| Doanh thu, Bill | Có, đủ cả 2 | Chỉ lấy số nguyên |
+| Nhóm điểm | Không | Ghi chú, báo cáo không dùng |
+
+Báo cáo hiện "—" ở cột chỉ tiêu hoặc % đạt nghĩa là siêu thị đó chưa có chỉ tiêu, không phải lỗi báo cáo.
+
+### Chỉ tiêu HCRC
+Quyền xem: `sales-targets-hcrc`
+Tài liệu: `báo cáo doanh thu cuối ngày.md`, `báo cáo doanh thu thành viên.md`
+
+**Dùng cho:** "Báo cáo doanh thu cuối ngày HCRC" và bản "(Thành viên)". Chỉ tiêu nhập **theo ngày**.
+
+| Cột | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| Kỳ | Có | Ngày áp dụng |
+| Mã đối tượng chứa | Có | Mã siêu thị |
+| Mã loại chỉ tiêu | Có | `01` = doanh thu, `03` = giao dịch (bill) |
+| Giá trị chỉ tiêu | Có | Giá trị của loại chỉ tiêu ở dòng đó |
+
+Mỗi dòng chỉ mang 1 loại chỉ tiêu, hệ thống tự ghép các dòng cùng Kỳ và cùng siêu thị. File chỉ có dòng
+doanh thu thì chỉ tiêu giao dịch đang có được giữ nguyên, và ngược lại.
+
+### Chỉ tiêu Doanh thu MTD theo kế hoạch
+Quyền xem: `sales-targets-doanhthu-mtd`
+Tài liệu: `bc-doanhthu-mtd-ke-hoach.md`
+
+**Dùng cho:** "Theo dõi doanh thu MTD theo kế hoạch". Nhập **theo siêu thị, theo tháng**.
+
+| Cột | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| MaSieuThi, Thang (`YYYY-MM`) | Có | Siêu thị và tháng |
+| ChiTieuDoanhThu, ChiTieuBanLe, ChiTieuB2B | Không | Chỉ tiêu Tổng, Bán lẻ, B2B |
+| UocThucHienBanLe, UocThucHienBanBuon | Không | Ước thực hiện cuối tháng |
+
+- Cột CTTV, Horeca, KhachBuon trong file không còn dùng. Số thực đạt 3 nhóm này tự tính theo phân loại
+  khách hàng trên DSMART16 (`DEALER.CS_LEVEL`); thấy sai thì sửa phân loại khách trên DSMART16.
+
+### Danh sách B2B trong lẻ
+Quyền xem: `b2b-trongle-skus`
+Tài liệu: `bc-doanhthu-mtd-ke-hoach.md`
+
+Nằm chung trang với "Chỉ tiêu Doanh thu MTD theo kế hoạch". Là danh sách mã hàng mà khi **một đơn hàng**
+mua mã đó với giá trị trên "Giá trị điều kiện" thì coi là khách mua sỉ, dù mua ở quầy bán lẻ. Báo cáo trừ
+phần này khỏi "Bán lẻ" và cộng vào "B2B".
+
+| Cột | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| Mã hàng | Có | |
+| Tên hàng | Không | |
+| Mã Điểm áp dụng | Không | `All` hoặc để trống = mọi siêu thị; hoặc các mã Điểm cách nhau dấu phẩy |
+| Mã Điểm loại trừ | Không | Chỉ dùng khi áp dụng = `All` |
+| Giá trị điều kiện | Không | Ngưỡng của 1 đơn hàng, riêng từng mã. Mã mới để trống = 5.000.000đ; mã đã có để trống = giữ ngưỡng cũ |
+
+### Chỉ tiêu Doanh thu theo ngành hàng (HCRC và LDTD)
+Quyền xem: `sales-targets-nganhhang-dt`, `sales-targets-nganhhang-dt-ldtd`
+Tài liệu: `báo cáo doanh thu-nhập hàng theo ngành hàng.md`
+
+Hai trang riêng, cùng khuôn file: bản HCRC dùng cho "Báo cáo doanh thu theo ngành hàng", bản LDTD dùng cho
+"Báo cáo doanh thu theo ngành hàng (LDTD)". Chỉ tiêu tính **cho toàn công ty**, không tách siêu thị.
+
+| Cột | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| Thang (`YYYY-MM`), MaNganhHang | Có | |
+| ChiTieuDoanhThuBanLe, ChiTieuDoanhThuBanBuon | Không | Chỉ tiêu doanh thu, khối toàn hệ thống |
+| ChiTieuLaiGopBanLe, ChiTieuLaiGopBanBuon | Không | Chỉ tiêu lãi gộp, khối toàn hệ thống |
+| 8 cột trên thêm đuôi `_LFL` và `_NSO` | Không | Khối siêu thị ổn định và khối siêu thị mới mở |
+
+- Cột "Total" trên báo cáo = Bán lẻ + Bán buôn, không cần nhập.
+- 3 khối độc lập, hệ thống **không** tự cộng Toàn hệ thống = LFL + NSO. Khối nào chưa nhập đủ thì
+  "% so chỉ tiêu" của khối đó hiện "—".
+
+### Chỉ tiêu Nhập hàng theo ngành hàng
+Quyền xem: `sales-targets-nganhhang-nh`
+Tài liệu: `báo cáo doanh thu-nhập hàng theo ngành hàng.md`
+
+**Dùng cho:** "Báo cáo nhập hàng theo ngành hàng". Tính cho toàn công ty, không tách siêu thị.
+Cột bắt buộc: `Thang` (`YYYY-MM`), `MaNganhHang`. Cột chỉ tiêu: `ChiTieuGiaTriNhap` (giá trị nhập trong tháng).
+
+### Chỉ tiêu Doanh thu ngành hàng theo MTD
+Quyền xem: `sales-targets-doanhthu-nganhhang-mtd`
+Tài liệu: `bc-doanhthu-nganhhang-mtd.md`
+
+**Dùng cho:** "Doanh thu ngành hàng theo MTD". Nhập **theo siêu thị và ngành hàng**, báo cáo cộng mọi siêu thị
+thành 1 dòng cho mỗi ngành hàng.
+
+| Cột | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| MaSieuThi, Thang (`YYYY-MM`), MaNganhHang | Có | |
+| ChiTieuBanLe, ChiTieuBanBuon | Không | "Tổng" trên báo cáo = Bán lẻ + Bán buôn |
+| UocThucHienBanLe, UocThucHienBanBuon | Không | Ước thực hiện cuối tháng |
+
+### Kế hoạch nhập hàng
+Quyền xem: `sales-targets-kehoach-nhap-hang`
+Tài liệu: `bc-ke-hoach-nhap-hang.md`
+
+**Dùng cho:** "Báo cáo Kế hoạch nhập hàng". Cột bắt buộc: `MaSieuThi`, `Thang` (`YYYY-MM`). Cột chỉ tiêu:
+`KeHoachNhap` (giá trị kế hoạch nhập trong tháng của siêu thị đó).
+
+## Chiến dịch và khách hàng
+
+### Chiến dịch khuyến mãi (BRG Weekly Post)
+Quyền xem: `promo-campaigns`
+Tài liệu: `bc-brg-weekly-post.md`
+
+**Dùng cho:** báo cáo "BRG Weekly Post". Mỗi chiến dịch nhập 1 file Excel có 2 sheet:
+
+- **"Ma hang"**: mã 10 số, giá bán lẻ, giá khuyến mại MART/Mini, thuế, áp dụng, số lượng kế hoạch cả chuỗi.
+  Một mã có thể có 2 dòng (Mart và MiniMart) với giá và số lượng khác nhau; chỉ dòng giống hệt nhau mới
+  bị coi là trùng. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
+- **"Trong so sieu thi"**: mã điểm và trọng số, dùng để **chia chỉ tiêu cả chuỗi về từng siêu thị** theo tỷ lệ.
+  Trọng số tự tính lại theo doanh thu N ngày gần nhất (chọn N trước khi nhập).
+
+Số bán thật và tồn kho báo cáo tự lấy, trong khoảng "Ngày bắt đầu" đến "Ngày kết thúc" của chiến dịch.
+Chiến dịch đã đóng chỉ xem được, bấm "Mở lại" nếu cần sửa.
+
+### Chiến dịch Push Sale
+Quyền xem: `push-sale-campaigns`
+Tài liệu: `bc-push-sale.md`
+
+**Dùng cho:** "Báo cáo Push Sale". File liệt kê mã hàng tham gia và chỉ tiêu:
+`Mã ST`, `Mã hàng`, `Tên hàng`, `SL dự kiến bán`, `Doanh số dự kiến`, `Lợi nhuận dự kiến`, `Tổng đầu tư`, `Đầu tư NCC`.
+
+- `Mã ST` = `All` là chỉ tiêu cả chuỗi, hoặc ghi 1 mã Điểm cụ thể.
+- Một mã hàng **không được vừa có dòng `All` vừa có dòng mã Điểm**.
+- Gõ nhầm mã kho thay cho mã Điểm thì hệ thống tự đổi về mã Điểm và báo lại.
+- Ngành hàng và số bán thật báo cáo tự lấy, không nhập.
+
+### Chiến dịch Forecast Post
+Quyền xem: `forecast-post-campaigns`
+Tài liệu: `bc-forecast-post.md`
+
+**Dùng cho:** báo cáo "Forecast Post". Lập giá và chương trình khuyến mại **trước khi** cài thật lên DSMART16.
+Ngày bắt đầu và kết thúc chiến dịch là bắt buộc. File có 2 sheet độc lập:
+
+- **"Ma hang"**: giá bán, giá KM, scheme, mã tặng kèm, HOT, đơn vị sản phẩm theo phạm vi áp dụng.
+- **"Chi tiet sieu thi"**: giá bán, giá KM, scheme, mã tặng kèm theo siêu thị.
+
+Phạm vi áp dụng:
+- Mã điểm áp dụng `All` và để trống 2 cột "Áp dụng Mart"/"Áp dụng Minimart" = mọi siêu thị (trừ Kho).
+- Ghi `All` ở "Áp dụng Mart" = chỉ Mart; ở "Áp dụng Minimart" = chỉ Minimart.
+- Một mã được có nhiều dòng nếu phạm vi khác nhau. Đổi phạm vi của mã thì thành dòng mới, dòng cũ vẫn còn,
+  cần xoá tay hoặc nhập bằng "Thay toàn bộ".
+
+### Truy xuất hàng hoá — Mã hàng theo dõi
+Quyền xem: `truy-xuat-hang-hoa-targets`
+Tài liệu: `bc-truy-xuat-hang-hoa.md`
+
+**Dùng cho:** "Báo cáo truy xuất hàng hoá" (mã bán ở siêu thị nào, bill nào, khách nào). File chỉ cần cột
+`Mã hàng`; `Ghi chú` tuỳ chọn. Mã và tên nhà cung cấp tự tra theo lần nhập hàng gần nhất trong 2 năm,
+không tra được thì hiện "—".
+
+Mã mới thêm: số liệu phát sinh từ lúc thêm có ngay; lịch sử cũ hệ thống tự quét lại, có thể mất vài chục phút
+đến vài giờ. Nếu trang báo chưa tự quét được thì nhờ IT chạy lệnh ghi trong thông báo.
+
+### Hạng khách hàng
+Quyền xem: `customer-tiers`
+Tài liệu: `bc-chan-dung-khach-hang.md`
+
+**Dùng cho:** "Báo cáo chân dung khách hàng". Mỗi hạng đang bật thành 1 sheet `Hạng - <Tên>`.
+Khai tên và ít nhất 1 điều kiện: **Doanh số**, **Số bill** trong kỳ, hoặc **Kênh** (Dùng App/Chỉ dùng thẻ/Khách
+vãng lai). Ô từ/đến tính cả đúng giá trị nhập; để trống là không giới hạn. Kênh "Khách vãng lai" ra
+mỗi dòng 1 bill, không áp dụng điều kiện Số bill.
+
+## Danh mục dùng chung
+
+### Ánh xạ Điểm - STK_ID
+Quyền xem: `diem-stk-mapping`
+Tài liệu: `quy tắc mã BU_ID và STK_ID.md`, `báo cáo doanh thu cuối ngày.md`
+
+Danh mục siêu thị gốc của cả hệ thống. **Mã Điểm** là mã siêu thị không đổi theo thời gian; **STK_ID** là mã kho
+trong DSMART16, 1 siêu thị có thể có nhiều mã và có thể đổi. Trang này nối 2 loại mã, báo cáo cộng mọi kho
+về đúng siêu thị. **Siêu thị chưa khai thì báo cáo doanh thu không hiện siêu thị đó.**
+
+| Cột | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| MaDiem | Có | Mã siêu thị |
+| MaStkCu | Không | Các mã kho dùng tính **cùng kỳ năm trước**, cách nhau dấu phẩy |
+| MaStkMoi | Không | Các mã kho dùng tính **hiện tại** |
+| TenSieuThi | Không | Tên hiện trên báo cáo |
+| BuId | Không | Dùng cho cột **Giao dịch**. Để trống thì siêu thị đó không có số giao dịch |
+| LoaiChuoi | Không | `MART`, `MINIMART` hoặc `KHO` |
+| MaQLKV, Mien, VungQL | Không | Khu vực, miền, quản lý vùng |
+
+- **Kho không phải điểm bán lẻ**: doanh thu của mã Điểm có LoaiChuoi = `KHO` không tính vào báo cáo, trừ 2 báo cáo
+  tổng hợp doanh thu siêu thị (HCRC và LĐTĐ).
+- 1 mã STK_ID chỉ thuộc 1 mã Điểm. File có mã trùng thì cả lượt nhập bị huỷ để tránh cộng 2 lần doanh thu.
+- "Khoá": báo cáo coi như chưa khai siêu thị đó, cấu hình vẫn giữ để bật lại.
+- Trang này cần quyền Sửa mới vào xem được.
+
+### Siêu thị NSO
+Quyền xem: `nso-stores`
+Tài liệu: `báo cáo doanh thu-nhập hàng theo ngành hàng.md`, `bc-doanhthu-mtd-ke-hoach.md`
+
+Danh sách siêu thị **mới mở** (New Store Opening). Báo cáo ngành hàng và MTD kế hoạch tách khối NSO khỏi khối
+LFL (siêu thị ổn định). Mã Điểm không có trong danh sách, hoặc đang "Khoá", được coi là LFL. Cột bắt buộc: `MaDiem`.
+
+### Siêu thị HUB
+Quyền xem: `hub-stores`
+Tài liệu: `bc-ke-hoach-nhap-hang.md`
+
+Danh sách điểm làm **kho trung chuyển**: nhận hàng từ nhà cung cấp rồi chuyển xuống kho mini. Dùng cho báo cáo
+"Kế hoạch nhập hàng". Không có trong danh sách thì coi là kho thường. Cột bắt buộc: `MaDiem`.
+
+### Danh sách hàng Core
+Quyền xem: `core-item-list`
+Tài liệu: `bc-core-ton-kho-0.md`, `bc-phu-hang-core.md`, `bc-asm.md`
+
+Mã hàng **bắt buộc luôn phải có hàng**, khai riêng **theo từng kho**. File có 2 sheet "Core Mart" và "Core Minimart",
+cột bắt buộc `MaKho`, `MaHang`. File chỉ có 1 sheet thì sheet kia giữ nguyên.
+
+**Dùng cho:** "Core stock = 0", "Phủ hàng Core", và để điền mã Core khi nhập file "Tồn min ASM". Vì vậy đổi danh sách
+Core thì cần nhập lại file Tồn min ASM.
+
+## Ngưỡng tồn kho
+
+### Cảnh báo hàng tồn
+Quyền xem: `stock-alert-thresholds`
+Tài liệu: `bc-canh-bao-ton.md`
+
+Khai ngưỡng riêng cho từng cặp mã hàng và siêu thị. Tồn kho **nhỏ hơn ngưỡng** thì lên báo cáo "Cảnh báo hàng tồn";
+mã chưa khai ngưỡng thì không được theo dõi. Cột bắt buộc: `MaHang`, `MaDiem`, `NguongCanhBao`.
+
+Tên hàng và nhà cung cấp báo cáo tự tra. Tài khoản chỉ quản lý một số siêu thị thì file cũng chỉ được chứa các
+siêu thị đó.
+
+### Tồn min ASM
+Quyền xem: `asm-ton-min-targets`
+Tài liệu: `bc-asm.md`
+
+**Dùng cho:** "Báo cáo ASM". Danh sách mã quy hoạch và tồn tối thiểu theo từng siêu thị (chỉ Mart/Minimart).
+
+| Sheet | Cột | Ý nghĩa |
+|---|---|---|
+| Ton min ASM | MaDiem, MaHang (bắt buộc) | Siêu thị và mã quy hoạch |
+| | TonMin | Tồn hiện tại nhỏ hơn số này thì cảnh báo. Bắt buộc với mã mới |
+| | TenChungTPTS | Tên nhóm sản phẩm, tuỳ chọn |
+| | LaMaCore | 1/Có/X = mã Core, 0 = không |
+| Nhom nganh hang (tuỳ chọn) | MaDiem, MaNganhHang, NhomLon | Gộp ngành hàng thành nhóm lớn ở Recap 2 |
+
+- Màu trên báo cáo: **cam** = tồn dưới Tồn min; **xanh lá** = mã khác trạng thái "Hoạt động"; **đỏ** = cả hai.
+- Mã chưa nhập `LaMaCore`: hệ thống tra "Danh sách hàng Core" rồi hỏi có điền không.
+- Doanh số ở Recap 2 báo cáo tự lấy từ số bán thật, không nhập.
+
+## Đồng bộ dữ liệu
+
+### Dashboard
+Quyền xem: `dashboard`
+
+Xem nhanh tình trạng đồng bộ: job đang chạy, nguồn kết nối, lỗi gần đây.
+
+### Nguồn dữ liệu
+Quyền xem: `data-sources`
+
+Mỗi CSDL cần lấy số liệu khai 1 dòng (máy chủ, tên CSDL, tài khoản, mật khẩu). Hệ thống thử kết nối khi lưu.
+
+- Nhiều chi nhánh cùng cấu trúc: dùng "Nhập hàng loạt". File đó chứa mật khẩu thật nên xoá sau khi nhập xong.
+- Sao lưu hoặc chuyển máy chủ: dùng file mã hoá `.hcrcenc`, chỉ hệ thống này đọc lại được.
+- "Nhân bản" chép nguyên cấu hình và mật khẩu đã mã hoá, chỉ đổi tên.
+
+### Đồng bộ
+Quyền xem: `sync-jobs`
+
+Mỗi job đọc 1 bảng/view của nguồn và ghi vào kho dữ liệu theo lịch. Các khái niệm chính:
+
+| Ô khai | Ý nghĩa |
+|---|---|
+| Domain | Tên nhóm dữ liệu, báo cáo tìm số liệu theo tên này |
+| Cột khoá | Mã định danh 1 dòng (thường là mã siêu thị, hoặc siêu thị + mã hàng) |
+| Cột ngày | Ngày phát sinh của số liệu, không phải ngày chạy job |
+| Cột watermark | Mốc để lần sau chỉ lấy phần mới |
+| Dimensions / Measures | Cột để hiện và lọc / cột số để tính |
+| Giữ lịch sử theo ngày | Bật khi báo cáo cần so sánh nhiều ngày. Tắt thì chỉ còn dòng mới nhất |
+| Quét lại N ngày | Dùng khi DSMART16 còn chỉnh số của ngày đã qua |
+
+- Job nhân bản luôn ở trạng thái **tắt**, kiểm tra xong mới bật.
+- **Không xoá hay đặt lại mốc của job doanh thu, giao dịch lịch sử** khi chưa thống nhất: 4 báo cáo "Doanh thu cuối
+  ngày" sẽ trống số cùng kỳ năm trước trong lúc quét lại.
+
+### Trạng thái kết nối
+Quyền xem: `connection-status`
+
+Cho biết CSDL nào đang kết nối được. Tự kiểm tra 15 phút một lần, bấm "Kiểm tra lại ngay" nếu cần biết tức thì.
+
+### Giám sát cấu trúc CSDL
+Quyền xem: `schema-monitor`
+
+6h sáng mỗi ngày hệ thống so cấu trúc các bảng nguồn với hôm trước. Mất cột hoặc đổi kiểu dữ liệu thì gửi email
+cảnh báo, vì job đọc bảng đó có thể lỗi hoặc ra số sai.
+
+### Log
+Quyền xem: `log`
+
+Nhật ký từng lượt đồng bộ: thành công hay lỗi, bao nhiêu dòng, nội dung lỗi. Đây là nơi xem đầu tiên khi báo cáo thiếu số.
+
+### Giám sát Log CSDL
+Quyền xem: `log-space-status`
+
+Theo dõi dung lượng file log giao dịch của SQL Server, kiểm tra 15 phút một lần. File này đầy ổ đĩa thì CSDL ngừng ghi,
+nên hệ thống gửi email khi vượt ngưỡng (nếu đã cấu hình email).
+
+### Bảo trì DWH
+Quyền xem: `dwh-maintenance`
+
+Mỗi đêm (mặc định 23:30) hệ thống sắp xếp lại index và cập nhật thống kê của HCRC_DWH để báo cáo chạy nhanh.
+Việc này **không sửa, không xoá số liệu**. Trang báo đỏ nếu lượt đêm không chạy. "Chạy ngay" nên bấm ngoài giờ cao điểm.
+
+## Quản trị hệ thống
+
+### Phân quyền và Vai trò
+Quyền xem: `users`, `roles`
+
+- **Vai trò**: gom quyền Xem hoặc Sửa/Xoá theo từng trang.
+- **Phân quyền**: tạo tài khoản, gán một hoặc nhiều vai trò. Tài khoản mới chưa có vai trò thì không thấy trang nào.
+- Gán siêu thị cho tài khoản: không chọn = mọi siêu thị; chọn vài siêu thị = chỉ xem, sửa số liệu của các siêu thị đó.
+- Các trang trong nhóm "Chỉ tiêu" và phần lớn "Cấu hình khác" cần quyền **Sửa** mới hiện trên menu.
+
+### Xác thực HCRC Workspace
+Quyền xem: `system-hcrc-workspace`
+
+Cho phép tài khoản đăng nhập bằng HCRC Workspace thay cho mật khẩu riêng, và đồng bộ họ tên, phòng ban. Vai trò hệ
+thống luôn dùng mật khẩu riêng để vẫn vào được khi HCRC Workspace gặp sự cố. Chỉ vai trò hệ thống sửa được cấu hình.
+
+### Nhật ký thao tác
+Quyền xem: `audit-log`
+
+Ghi ai đã thêm, sửa, xoá gì và lúc nào. Khác trang "Log" là nhật ký của job tự động.
+
+### Chứng chỉ TLS
+Quyền xem: `system`
+
+Tải chứng chỉ để ETL chạy HTTPS trực tiếp. Chỉ dùng khi không có Nginx đứng trước.

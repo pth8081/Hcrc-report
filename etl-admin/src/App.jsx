@@ -29,7 +29,7 @@ import StockAlertThresholdsPage from './pages/StockAlertThresholdsPage';
 import AsmTonMinTargetsPage from './pages/AsmTonMinTargetsPage';
 import TlsCertificatePage from './pages/TlsCertificatePage';
 import HcrcWorkspaceSettingsPage from './pages/HcrcWorkspaceSettingsPage';
-import HuongDanPage from './pages/HuongDanPage';
+import HuongDanNghiepVuPage from './pages/HuongDanNghiepVuPage';
 import AccountPage from './pages/AccountPage';
 
 // Vai trò hẹp (vd chỉ thấy "Nhập chỉ tiêu") không thấy "/dashboard" trong
@@ -45,7 +45,7 @@ const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 
 // redirect sang trang gộp) — path hạ cánh KHÁC menuCode cho đúng mục này,
 // tránh 1 tài khoản CHỈ có quyền 'b2b-trongle-skus' bị dội qua 2 lần
 // redirect liên tiếp (/ → /b2b-trongle-skus → /sales-targets-doanhthu-mtd).
-const LANDING_PATH_OVERRIDE = { 'b2b-trongle-skus': '/sales-targets-doanhthu-mtd' };
+const LANDING_PATH_OVERRIDE = { 'b2b-trongle-skus': '/sales-targets-doanhthu-mtd', 'huong-dan': '/huong-dan-nghiep-vu' };
 
 function IndexRedirect() {
   const { can } = useAuth();
@@ -141,7 +141,8 @@ export default function App() {
           <Route path="/roles" element={<RolesPage />} />
           <Route path="/system-hcrc-workspace" element={<HcrcWorkspaceSettingsPage />} />
           <Route path="/tls-certificate" element={<TlsCertificatePage />} />
-          <Route path="/huong-dan" element={<HuongDanPage />} />
+          <Route path="/huong-dan-nghiep-vu" element={<HuongDanNghiepVuPage />} />
+          <Route path="/huong-dan" element={<Navigate to="/huong-dan-nghiep-vu" replace />} />
           <Route path="/account" element={<AccountPage />} />
         </Route>
       </Routes>

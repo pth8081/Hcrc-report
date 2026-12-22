@@ -14,6 +14,25 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.66 — Bỏ "Hướng dẫn", thêm "Hướng dẫn nghiệp vụ" cho ETL và API
+
+**Có 1 lệnh SQL nhỏ trên HCRC_RP** (chỉ xoá 1 dòng menu, không đổi bảng, chạy trước hay sau code đều được).
+**Phải chạy `npm install`** cho `etl-admin` và `api-admin` (có thêm thư viện), thiếu bước này build sẽ lỗi.
+
+Các bước triển khai (đúng thứ tự):
+1. `git pull`.
+2. Trên CSDL `HCRC_RP`: `DELETE FROM app.MenuItems WHERE Code = 'huong-dan';` (đã có trong `rp-db/schema.sql`).
+3. `cd etl-admin && npm install && npm run build`.
+4. `cd api-admin && npm install && npm run build`.
+5. `cd rp-user && npm run build`.
+6. `pm2 restart hcrc-etl hcrc-api-server hcrc-rp-server`.
+
+**Cách kiểm tra**: menu trang báo cáo không còn "Hướng dẫn". ETL và API có "Hướng dẫn nghiệp vụ" cuối menu, bấm
+từng mục bên trái ra nội dung, bấm nút tài liệu mở được chi tiết. Đăng nhập bằng quản trị hệ thống không thấy
+khung đỏ "Hướng dẫn còn thiếu".
+
+---
+
 ## 14.65 — ASM: Recap 1 và Recap 2 đúng màu file mẫu
 
 **KHÔNG đổi schema CSDL nào, KHÔNG cần chạy lại seed script.**

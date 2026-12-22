@@ -57,6 +57,21 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.66 — Bỏ "Hướng dẫn", thêm "Hướng dẫn nghiệp vụ" cho ETL và API
+
+- Bỏ trang "Hướng dẫn" cũ ở cả 3 trang: báo cáo, ETL, API. Đường dẫn cũ tự
+  chuyển sang trang mới.
+- ETL và API có trang "Hướng dẫn nghiệp vụ" như trang báo cáo: từng trang dùng
+  làm gì, số liệu đi vào báo cáo nào, cột nào bắt buộc; có nút mở tài liệu chi
+  tiết của báo cáo/API liên quan.
+- Mỗi người chỉ thấy hướng dẫn của trang mình có quyền. Người đang có quyền
+  "Hướng dẫn" cũ ở ETL/API không cần cấp lại quyền.
+- Nội dung đọc thẳng từ `hướng_dẫn_nghiệp_vụ_etl.md` và
+  `deploy/api/hướng_dẫn_nghiệp_vụ_api.md`. Quản trị hệ thống thấy cảnh báo nếu có
+  trang mới chưa có hướng dẫn.
+- Cả 3 trang: bấm mục ở cuối danh sách thì nội dung tự về đầu khung, trước đây
+  phải tự cuộn lên mới thấy (trang báo cáo cũng bị).
+
 ## 14.65 — ASM: Recap 1 và Recap 2 đúng màu file mẫu
 
 - **Recap 1**: tiêu đề xanh dương, 3 cột cảnh báo màu cam/xanh lá/đỏ, dòng số

@@ -31,7 +31,7 @@ const MENU_CATALOG = [
   { code: 'users', label: 'Phân quyền' },
   { code: 'roles', label: 'Vai trò' },
   { code: 'voucher-settings', label: 'Cấu hình Voucher' },
-  { code: 'huong-dan', label: 'Hướng dẫn' }
+  { code: 'huong-dan', label: 'Hướng dẫn nghiệp vụ' }
 ];
 
 async function assertNotSystemRole(pool, roleId, res) {
@@ -148,3 +148,4 @@ router.put('/:id/menu-access', requireSystemRoleActor, async (req, res, next) =>
 });
 
 module.exports = router;
+module.exports.MENU_CATALOG = MENU_CATALOG;

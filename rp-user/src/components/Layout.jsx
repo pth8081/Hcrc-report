@@ -26,7 +26,6 @@ const ICONS = {
   'stock-alert-upload': '📤',
   'ai-report': '🤖',
   'tls-certificate': '🔒',
-  'huong-dan': '❓',
   'huong-dan-nghiep-vu': '📘'
 };
 function iconFor(code) { return ICONS[code] || '📄'; }
