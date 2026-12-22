@@ -24,7 +24,7 @@ Các bước triển khai (đúng thứ tự):
 3. `pm2 restart hcrc-etl hcrc-rp-server`.
 
 **Cách kiểm tra**: mở "ASM" → "Recap 2" → không còn cảnh báo vàng về `DS2026DuKien`; các cột "Doanh số
-mã quy hoạch", "Doanh số mã Core trong QH", "% DS Core/DS ngành", "Số mã QH tạo 80% DS", "% trên mã quy hoạch" có số. Bấm "Xuất Excel gộp
+mã quy hoạch", "Doanh số mã Core trong QH", "% Doanh số Core/Doanh số ngành", "Số mã QH tạo 80% Doanh số", "% trên mã quy hoạch" có số. Bấm "Xuất Excel gộp
 tất cả sheet" → nhanh hơn hẳn trước.
 
 ---

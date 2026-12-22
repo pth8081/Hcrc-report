@@ -512,12 +512,12 @@ function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuT
     { key: 'skuTangGiamGoc', label: 'Sku Tăng giảm sau quy hoạch gốc', width: 1.3 },
     { key: 'dsAllHeThong', label: dsLabelAllHeThong, width: 1.7 },
     { key: 'dsSieuThiQuyHoach', label: dsLabelSieuThiQuyHoach, width: 1.9 },
-    { key: 'tyTrongDsStqh', label: 'Tỷ trọng DS STQH/ Tổng toàn chuỗi', width: 1.3, format: 'percent' },
+    { key: 'tyTrongDsStqh', label: 'Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi', width: 1.3, format: 'percent' },
     { key: 'dsMaQuyHoach', label: dsLabelMaQuyHoach, width: 1.7 },
     { key: 'maCoreTrongQH', label: 'Mã Core trong QH', width: 1.1 },
     { key: 'dsCoreTrongQH', label: dsLabelCore, width: 1.7 },
-    { key: 'pctCoreDsNganh', label: '% DS Core/DS ngành', width: 1.1, format: 'percent' },
-    { key: 'pareto80Count', label: 'Số mã QH tạo 80% DS', width: 1.2 },
+    { key: 'pctCoreDsNganh', label: '% Doanh số Core/Doanh số ngành', width: 1.1, format: 'percent' },
+    { key: 'pareto80Count', label: 'Số mã QH tạo 80% Doanh số', width: 1.2 },
     { key: 'pctTrenMaQuyHoach', label: '% trên mã quy hoạch', width: 1.1, format: 'percent' },
     { key: 'qhDangHetHang', label: 'QH đang hết hàng', width: 1.1 },
     { key: 'canMoLaiTrangThai', label: 'Cần mở lại trạng thái', width: 1.2 },
@@ -529,7 +529,7 @@ function describeRecap2Columns(storesForColumns, dsLabelAllHeThong, dsLabelSieuT
 // buildRecap2HeaderColors() — bản mới, 22/12/2026, theo yêu cầu người dùng
 // gửi kèm file mẫu "ASM_2" ("Recap 2 bạn làm màu sắc tiêu đề giống trong
 // file báo cáo này nhé") — ĐÚNG 3 màu lấy mẫu PIXEL thật từ file đó:
-//   - "Doanh số Siêu thị Quy hoạch"/"Tỷ trọng DS STQH/ Tổng toàn chuỗi" —
+//   - "Doanh số Siêu thị Quy hoạch"/"Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi" —
 //     nền XANH LÁ ĐẬM 00B050, chữ TRẮNG đậm (2 chỉ số doanh số/tỷ trọng
 //     người dùng muốn nổi bật nhất).
 //   - "QH đang hết hàng" — nền CAM F79646, chữ đen.
@@ -681,7 +681,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   const warnings = [];
   const missingNotes = []; // bản ngắn, in cả ở tiêu đề file xuất
   if (missingCore.length) {
-    warnings.push(`"Tồn min ASM" chưa có mã Core nào cho: ${missingNames(missingCore)} — "Mã Core trong QH", "Doanh số mã Core trong QH", "% DS Core/DS ngành" chưa tính siêu thị này. Kiểm tra "Danh sách hàng Core" và "Ánh xạ Điểm - STK_ID" rồi nhập lại file Tồn min ASM.`);
+    warnings.push(`"Tồn min ASM" chưa có mã Core nào cho: ${missingNames(missingCore)} — "Mã Core trong QH", "Doanh số mã Core trong QH", "% Doanh số Core/Doanh số ngành" chưa tính siêu thị này. Kiểm tra "Danh sách hàng Core" và "Ánh xạ Điểm - STK_ID" rồi nhập lại file Tồn min ASM.`);
     missingNotes.push(`${missingCore.length} siêu thị chưa có mã Core`);
   }
 

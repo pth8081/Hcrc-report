@@ -128,20 +128,20 @@ thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
 | Sku Tăng giảm sau quy hoạch gốc | Trong khoảng ngày đang lọc, với các mã ĐANG quy hoạch (danh sách "Tồn min ASM" trên ETL): `số mã DSMART mở lại − số mã DSMART khoá`. Xem ví dụ và điều kiện ở mục "Cách tính Sku Tăng giảm" bên dưới |
 | Doanh số All hệ thống (\<năm\>) | Doanh số thực bán của ĐÚNG các mã hàng đang quy hoạch (danh sách upload ở "Tồn min ASM") thuộc ngành hàng đó, cộng trên **TOÀN chuỗi** Mart + Mini Mart, kể cả siêu thị không quy hoạch mã đó. **Loại Kho**. Không phụ thuộc bộ lọc "Siêu thị" (bộ lọc chỉ quyết định lấy mã quy hoạch của siêu thị nào). 1 mã quy hoạch ở nhiều siêu thị chỉ tính 1 lần. Số lấy từ `DoanhThu` (gồm bán lẻ + bán buôn), domain `doanhthu_sku_nganhhang`, trong khoảng ngày của bộ lọc "Khoảng ngày tính doanh số"; để trống = từ 01/01 năm nay đến hôm nay |
 | Doanh số Siêu thị Quy hoạch (\<năm\>) | Cùng nguồn, cùng khoảng ngày. Mỗi dòng quy hoạch (Mã điểm + Mã hàng) lấy doanh số của mã đó tại ĐÚNG siêu thị đó, rồi cộng các siêu thị đang xem. Mã bán ở siêu thị KHÔNG quy hoạch mã đó thì không tính vào cột này |
-| Tỷ trọng DS STQH/ Tổng toàn chuỗi | `Doanh số Siêu thị Quy hoạch ÷ Doanh số All hệ thống × 100` — các siêu thị đang xem chiếm bao nhiêu % doanh số toàn chuỗi của chính các mã quy hoạch đó |
+| Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi | `Doanh số Siêu thị Quy hoạch ÷ Doanh số All hệ thống × 100` — các siêu thị đang xem chiếm bao nhiêu % doanh số toàn chuỗi của chính các mã quy hoạch đó |
 | Doanh số mã quy hoạch (\<năm\>) | Doanh số thực bán của các mã đang quy hoạch tại đúng siêu thị quy hoạch mã đó. BẰNG "Doanh số Siêu thị Quy hoạch" vì cột kia cũng chỉ tính mã đang quy hoạch; giữ cả 2 cột theo yêu cầu người dùng 22/12/2026. Tên cũ "DS mã quy hoạch" |
 | Mã Core trong QH | Đếm SỐ DÒNG quy hoạch là mã Core (`LaMaCore`; cùng cách đếm "DÒNG" như "Mã quy hoạch", không dedup) |
 | Doanh số mã Core trong QH (\<năm\>) | Giống "Doanh số Siêu thị Quy hoạch" nhưng CHỈ cộng các dòng quy hoạch là mã Core. "Mã Core trong QH" là SỐ MÃ, cột này là SỐ TIỀN của chính các mã đó |
-| % DS Core/DS ngành | `Doanh số mã Core trong QH ÷ Doanh số Siêu thị Quy hoạch × 100` |
-| Số mã QH tạo 80% DS | Trong từng ngành hàng: sắp các dòng quy hoạch theo doanh số thực bán của mã đó tại ĐÚNG siêu thị đó, giảm dần, cộng dồn tới khi đạt ≥80% "Doanh số Siêu thị Quy hoạch" của ngành hàng — đếm số dòng tối thiểu cần. Ngành hàng chưa bán được gì: 0. Dòng "Cộng"/"TỔNG CỘNG" cộng số của các ngành hàng |
-| % trên mã quy hoạch | `(Số mã QH tạo 80% DS) ÷ Mã quy hoạch × 100` |
+| % Doanh số Core/Doanh số ngành | `Doanh số mã Core trong QH ÷ Doanh số Siêu thị Quy hoạch × 100` |
+| Số mã QH tạo 80% Doanh số | Trong từng ngành hàng: sắp các dòng quy hoạch theo doanh số thực bán của mã đó tại ĐÚNG siêu thị đó, giảm dần, cộng dồn tới khi đạt ≥80% "Doanh số Siêu thị Quy hoạch" của ngành hàng — đếm số dòng tối thiểu cần. Ngành hàng chưa bán được gì: 0. Dòng "Cộng"/"TỔNG CỘNG" cộng số của các ngành hàng |
+| % trên mã quy hoạch | `(Số mã QH tạo 80% Doanh số) ÷ Mã quy hoạch × 100` |
 | QH đang hết hàng | Đếm SỐ DÒNG quy hoạch có Tồn hiện tại **ĐÚNG BẰNG 0** (không phải "dưới Tồn min" — xem sheet "Cảnh báo tồn kho" cho điều kiện đó) |
 | Cần mở lại trạng thái | Đếm MÃ HÀNG PHÂN BIỆT (dedup theo Mã hàng, KHÁC "Mã quy hoạch" ở trên) có Trạng thái mã hàng ≠ "Hoạt động" NHƯNG VẪN CÓ trong SKU_DEF — lý do dedup: đây là HÀNH ĐỘNG xử lý 1 LẦN cho CẢ CHUỖI, 1 mã khai ở nhiều siêu thị không tính thành nhiều việc cần làm |
 | Cần khai mã mới | Đếm MÃ HÀNG PHÂN BIỆT (dedup) HOÀN TOÀN KHÔNG có trong SKU_DEF |
 
 **Vì sao các cột này để trống?** (từ bản 14.61, trước đây hiện 0; báo cáo có dòng
 cảnh báo nêu siêu thị nào chưa khai mã nào)
-- "Mã Core trong QH", "Doanh số mã Core trong QH", "% DS Core/DS ngành": siêu thị chưa có
+- "Mã Core trong QH", "Doanh số mã Core trong QH", "% Doanh số Core/Doanh số ngành": siêu thị chưa có
   mã Core nào ở "Tồn min ASM". Kiểm tra "Danh sách hàng Core" và "Ánh xạ Điểm
   - STK_ID" rồi nhập lại file Tồn min ASM.
 - Xem nhiều siêu thị mà chỉ 1 vài siêu thị thiếu: ngành hàng (hoặc dòng tổng) nào không
@@ -150,16 +150,16 @@ cảnh báo nêu siêu thị nào chưa khai mã nào)
   siêu thị chưa khai.
 
 **Doanh số lấy từ số thực bán, không nhập tay** (bản 14.64, 22/12/2026): các cột "Doanh số mã quy hoạch",
-"Doanh số mã Core trong QH", "% DS Core/DS ngành", "Số mã QH tạo 80% DS", "% trên mã quy hoạch" trước đây
+"Doanh số mã Core trong QH", "% Doanh số Core/Doanh số ngành", "Số mã QH tạo 80% Doanh số", "% trên mã quy hoạch" trước đây
 chờ nhập tay `DS2026DuKien` nên để trống. Đối chiếu file "Mã quy hoạch Mạo Khê" gốc thì "DS 2026 tại ST"
-là doanh số THỰC BÁN, nên nay báo cáo tự tính, không cần nhập gì. Hai điểm KHÁC file gốc: (1) file gốc chia "% DS Core/DS ngành" cho doanh số CẢ ngành hàng
+là doanh số THỰC BÁN, nên nay báo cáo tự tính, không cần nhập gì. Hai điểm KHÁC file gốc: (1) file gốc chia "% Doanh số Core/Doanh số ngành" cho doanh số CẢ ngành hàng
 của siêu thị, gồm mã chưa quy hoạch; báo cáo chia cho doanh số các mã đang quy hoạch (người dùng chốt
 22/12/2026 là chỉ tính mã đang quy hoạch); (2) file gốc đếm "80%" theo từng nhóm hàng nhỏ rồi cộng lại
 (vd ngành 1001 ra 88), báo cáo đếm theo cả ngành hàng (ra 54) nên số nhỏ hơn.
 
 **Nhóm "Cộng \<Nhóm lớn\>"/"TỔNG CỘNG"**: CỘNG DỒN đúng các cột SỐ ở trên
 của mọi Ngành hàng trong nhóm (kể cả "Mã hiện có" từng cột siêu thị);
-riêng 3 cột % (Tỷ trọng DS STQH/ Tổng toàn chuỗi, % DS Core/DS ngành, %
+riêng 3 cột % (Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi, % Doanh số Core/Doanh số ngành, %
 trên mã quy hoạch) TÍNH LẠI từ tử/mẫu đã cộng dồn (KHÔNG lấy trung bình cộng
 % của từng dòng con — tránh sai lệch khi các ngành hàng có quy mô khác
 nhau). Ngành hàng CHƯA xác định (chưa có dữ liệu tồn kho) rơi vào nhóm
@@ -170,7 +170,7 @@ dùng gửi) — giống nhau trên web, Excel, PDF và email:
 
 | Màu nền | Cột |
 |---|---|
-| Xanh lá đậm `00B050`, chữ trắng | Sku Tăng giảm sau quy hoạch gốc, Doanh số Siêu thị Quy hoạch, Tỷ trọng DS STQH/ Tổng toàn chuỗi |
+| Xanh lá đậm `00B050`, chữ trắng | Sku Tăng giảm sau quy hoạch gốc, Doanh số Siêu thị Quy hoạch, Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi |
 | Cam `F79646`, chữ đen | QH đang hết hàng |
 | Xanh nhạt `B7DEE8`, chữ đen | Mọi cột còn lại (kể cả "Mã ngành/nhóm") |
 
