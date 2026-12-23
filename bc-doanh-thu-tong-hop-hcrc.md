@@ -179,7 +179,8 @@ Khai ở etl-admin, trang **"Cửa hàng đóng cửa"**, theo **mã kho** và n
   hàng có số liệu trong các kỳ của báo cáo.
 - **1 cửa hàng nhiều mã kho**: các mã kho cùng mã điểm và cùng ngày đóng gộp thành 1 dòng. Mã kho chưa có ở "Ánh xạ Điểm -
   STK_ID" thì gộp theo tên và ngày đóng đã khai; không khai tên thì đứng riêng. Cửa hàng từng đổi kho thì không có số cùng kỳ năm
-  trước, như quy tắc chung, kể cả khi khai đóng cả kho cũ lẫn kho mới (báo cáo gộp theo mã kho vẫn tính đủ).
+  trước, như quy tắc chung, kể cả khi khai đóng cả kho cũ lẫn kho mới cùng ngày (báo cáo gộp theo
+  mã kho và báo cáo MTD theo kế hoạch vẫn tính đủ).
 - **Doanh thu, lãi gộp** tách theo mã kho, nên 2 cửa hàng trùng mã điểm vẫn ra số riêng.
 - **Số bill và chỉ tiêu** chỉ lưu theo mã điểm nên tách theo ngày: tới hết ngày đóng là của cửa hàng cũ, sau đó là của cửa
   hàng mới. Chỉ tiêu nhập cho thời gian sau ngày đóng thì bỏ. Chỉ tiêu cả tháng (báo cáo MTD) của tháng đóng cửa: mã điểm đã có
