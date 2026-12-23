@@ -70,7 +70,7 @@ Người dùng báo 23/12/2026: quét hộp kiwi 1001333876 ở ST Hải Phòng 
 - Tài liệu đối tác: ghi đúng `coKhuyenMai` là số 1/0 (trước ghi nhầm là true/false). Quy tắc A9 bổ sung "lấy giá thấp nhất".
 
 File: `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khuyến mại theo giá (DSMART16).sql`, `etl/lib/khuyenMaiGiaSync.js`,
-`etl/jobs/runSync.js`, `api-server/lib/promoPriceLookup.js`, `api-server/routes/v1/reports.js`,
+`etl/jobs/runSync.js`, `rp-server/lib/aiReportKnowledge.js`, `api-server/lib/promoPriceLookup.js`, `api-server/routes/v1/reports.js`,
 `deploy/api/api-gia-ban-cho-doi-tac.md`, `deploy/api/hướng_dẫn_nghiệp_vụ_api.md`, `quy_tắc_hệ_thống.md`.
 
 ## 14.76 — API giá bán: lấy đúng vùng giá của kho bán hàng, thêm trường `giaApDung`

@@ -11,7 +11,7 @@
        KHÁC rỗng, `DISC_RTPR` là giá ĐÃ TÍNH SẴN sau khi áp khuyến mại đang
        hiệu lực (xác nhận qua mẫu thật — DSMART tự cập nhật liên tục trong
        ngày, rất có thể qua stored procedure `spK_PriceSync` có sẵn) —
-       KHÔNG cần tự tính lại luật khuyến mại phức tạp ở bảng `RDISCINF`.
+       nhưng CHỈ có ở vùng 000 và 002. Từ bản 14.77 API lấy khuyến mại từ `RDISCINF`, xem "Thiết lập VIEW Khuyến mại theo giá".
      - `dbo.SKU_DEF` — mã hàng/tên hàng/mã vạch, CÙNG join đã dùng ở VIEW
        Tồn kho (`FULL_NAME_U`, `BARCODE`).
      - Giá áp theo VÙNG (`ZONE_CODE`), KHÔNG áp riêng từng siêu thị — 1

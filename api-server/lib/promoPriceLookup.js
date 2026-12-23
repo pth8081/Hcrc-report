@@ -9,25 +9,43 @@ const { getPool } = require('../db');
 const CACHE_TTL_MS = 60 * 1000;
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-let cache = null; // { expiresAt, bySku: Map<mã hàng, [khuyến mại]> }
+const STALE_LIMIT_MS = 60 * 60 * 1000; // DWH lỗi thì dùng tạm danh sách đã đọc trong 1 giờ gần nhất, lâu hơn thì báo lỗi
+let cache = null; // { loadedAt, bySource: Map<nguồn, Map<mã hàng, [khuyến mại]>> }
+let loading = null; // nhiều yêu cầu cùng lúc chỉ đọc DWH 1 lần
 
-async function loadPromosBySku() {
-  if (cache && cache.expiresAt > Date.now()) return cache.bySku;
+async function readPromos() {
   const pool = await getPool('DWH');
   const { recordset } = await pool.request().query(`
-    SELECT Dimensions, Measures, SyncedAt FROM dwh.ReportFacts WHERE Domain = 'khuyenmai_gia'
+    SELECT SourceSystem, Dimensions, Measures, SyncedAt FROM dwh.ReportFacts WHERE Domain = 'khuyenmai_gia'
   `);
-  const bySku = new Map();
+  const bySource = new Map();
   for (const r of recordset) {
     const d = JSON.parse(r.Dimensions);
+    if (!bySource.has(r.SourceSystem)) bySource.set(r.SourceSystem, new Map());
+    const bySku = bySource.get(r.SourceSystem);
     if (!bySku.has(d.MaHangHienThi)) bySku.set(d.MaHangHienThi, []);
     bySku.get(d.MaHangHienThi).push({
       zone: d.MaVungGia, maDiem: d.MaDiem, from: d.TuNgay, to: d.DenNgay,
       price: JSON.parse(r.Measures).GiaKhuyenMai, syncedAt: r.SyncedAt
     });
   }
-  cache = { expiresAt: Date.now() + CACHE_TTL_MS, bySku };
-  return bySku;
+  return bySource;
+}
+
+// Trả Map<mã hàng, [khuyến mại]> của đúng nguồn đang cấp giá, null nếu nguồn đó chưa đồng bộ chương trình nào.
+async function loadPromosBySku(sourceSystem) {
+  if (!cache || Date.now() - cache.loadedAt > CACHE_TTL_MS) {
+    loading = loading || readPromos()
+      .then((bySource) => { cache = { loadedAt: Date.now(), bySource }; })
+      .finally(() => { loading = null; });
+    try {
+      await loading;
+    } catch (err) {
+      if (!cache || Date.now() - cache.loadedAt > STALE_LIMIT_MS) throw err;
+      console.warn(`⚠️  [promoPriceLookup] Không đọc được khuyến mại, dùng tạm danh sách đã đọc trước đó: ${err.message}`);
+    }
+  }
+  return cache.bySource.get(sourceSystem) || null;
 }
 
 const vnDayStart = (day) => Date.parse(`${day}T00:00:00.000Z`) - VN_OFFSET_MS;

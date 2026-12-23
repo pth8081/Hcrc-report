@@ -19,6 +19,9 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 **Gồm luôn 14.75 và 14.76, chỉ cần làm các bước dưới đây. Có 1 VIEW mới trên DSMART16, PHẢI tạo TRƯỚC khi khởi động lại ETL. Không đổi
 bảng nào, không build lại trang nào.**
 
+0. Kho bán hàng nào chưa có vùng giá thì API báo lỗi cho siêu thị đó. Đã kiểm tra số liệu thật 23/12/2026: 18 kho chưa có vùng giá
+   đều không phải kho bán hàng đang dùng. Nếu sau đó có mở siêu thị mới thì kiểm tra lại trên `DSMART16`:
+   `SELECT RTRIM(STK_ID) AS MaKho, STK_NAME_U FROM dbo.STOCK WHERE STK_ID LIKE '1%' AND RTRIM(ISNULL(ZONE_CODE, '')) = '';`
 1. Trên BRSERVERDTT, chạy file `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khuyến mại theo giá (DSMART16).sql`. Bảng kết quả cuối
    phải có đủ vùng 001, 002, 200, 201, mỗi vùng khoảng 3.000 dòng "Cả vùng".
 2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/khuyenMaiGiaSync.js /opt/Hcrc-report/api-server/lib/promoPriceLookup.js`
@@ -27,6 +30,7 @@ bảng nào, không build lại trang nào.**
    Xem log: `sudo -u hcrc -H pm2 logs hcrc-etl --lines 300 --nostream | grep "Khuyến mại:"` phải có từ khoảng 16.000 chương trình trở lên.
 4. `sudo -u hcrc -H pm2 restart hcrc-api-server`.
 5. `cd /opt/Hcrc-report/api-server && node scripts/seedGiaBanReport.js`, phải hiện "Đã cập nhật báo cáo".
+6. `sudo -u hcrc -H pm2 restart hcrc-rp-server` (để "Hỏi đáp AI" biết bộ dữ liệu mới).
 
 **Cách kiểm tra**: gọi API giá mã `1001333876`, mã điểm `010`: `giaKhuyenMai` và `giaApDung` phải là `175900`.
 

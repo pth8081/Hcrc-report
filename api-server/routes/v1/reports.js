@@ -124,8 +124,8 @@ async function handleSingleLookup(req, res, definition, columns) {
 
     // Giá khuyến mại lấy từ chương trình khuyến mại (bản 14.77), thay cho cột có sẵn ở bảng giá: bảng giá trung tâm thiếu khuyến
     // mại của vùng 001, 200, 201 và khuyến mại riêng siêu thị. Chưa đồng bộ được chương trình nào thì dùng tạm cột có sẵn.
-    const promosBySku = await loadPromosBySku();
-    if (promosBySku.size) {
+    const promosBySku = await loadPromosBySku(row.sourceSystem);
+    if (promosBySku) {
       const promo = pickPromo(promosBySku.get(String(matchValue).trim()) || [], { zone, maDiem, regularPrice: row.measures.GiaThuong });
       row.measures.GiaKhuyenMai = promo.price;
       row.dimensions.CoKhuyenMai = promo.price === null ? 0 : 1;
@@ -207,7 +207,7 @@ router.get('/:reportId/run', async (req, res, next) => {
     if (error) return res.status(400).json({ error });
 
     if (definition.singleLookup) {
-      return handleSingleLookup(req, res, definition, columns);
+      return await handleSingleLookup(req, res, definition, columns);
     }
 
     // parseInt(...) || fallback (không phải "|| '1'" TRƯỚC KHI parseInt) —

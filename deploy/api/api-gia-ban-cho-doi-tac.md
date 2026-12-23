@@ -212,11 +212,10 @@ nhớ. Đổi tên rồi đổi lại ngay trong vòng 1 giờ thì có vùng gi
 curl "http://localhost:<port>/api/v1/reports/gia-ban/run?maHang=<mã hàng thật>&maDiem=<mã Điểm thật>" \
   -H "X-API-Key: <api key thật của đối tác>"
 ```
-Phải thấy đủ 7 trường ở mục 4. Thử lại với 1 mã hàng ĐANG có khuyến mại
-(tra trực tiếp `SELECT TOP 5 * FROM dbo.RTPRICE WHERE DISC_CODE <> ''` để
-biết mã nào) — `coKhuyenMai` phải là `true` và `giaKhuyenMai` có giá trị
-nhỏ hơn `giaThuong`. Thử tiếp với 1 mã hàng KHÔNG có khuyến mại —
-`coKhuyenMai` phải là `false`, `giaKhuyenMai` là `null`.
+Phải thấy đủ các trường ở mục 4. Thử với 1 mã đang khuyến mại, tra mã và mã điểm trên DSMART16 bằng
+`SELECT TOP 5 * FROM dbo.vw_KhuyenMaiTheoGia WHERE MaVungGia = '001'`: `coKhuyenMai` phải là `1`, `giaApDung` bằng `giaKhuyenMai` và
+nhỏ hơn `giaThuong`. Thử tiếp với 1 mã không khuyến mại: `coKhuyenMai` là `0`, `giaKhuyenMai` là `null`, `giaApDung` bằng
+`giaThuong`. Chắc nhất là so `giaApDung` với giá quầy thu ngân thu thật.
 
 Thử lại CÙNG mã hàng đó bằng `maVach` thay vì `maHang` (lấy mã vạch THẬT
 từ chính kết quả vừa trả về ở trên) → phải ra ĐÚNG kết quả giống hệt.

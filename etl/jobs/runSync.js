@@ -988,12 +988,12 @@ async function runJobObjectLocked(job, connection) {
 
       // Lấy lại kết nối: connection có thể đã bị thay khi đọc nguồn gặp lỗi mạng.
       const { written, renamed, full } = await reconcilePrices(await getConnection(job.DataSourceId), job, dwhPool).catch((err) => {
-        throw promoError ? new Error(`${err.message} | Khuyến mại lỗi: ${promoError.message}`) : err;
+        throw promoError ? new Error(`${err.message} | Khuyến mại lỗi: ${describeSyncError(promoError)}`) : err;
       });
       logInfo(`  [${job.Name}] Đối soát ${full ? 'toàn bộ giá' : 'giá khuyến mại'}: sửa ${written} dòng giá, ${renamed} dòng tên hàng/mã vạch.`);
       rawCount += written + renamed;
       updated += written + renamed;
-      if (promoError) throw new Error(`Khuyến mại lỗi (giá thường vẫn đồng bộ đúng): ${promoError.message}`);
+      if (promoError) throw new Error(`Khuyến mại lỗi (giá thường vẫn đồng bộ đúng): ${describeSyncError(promoError)}`);
     }
 
     if (job.TargetDomain === SKU_STATUS_DOMAIN) {
