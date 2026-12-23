@@ -126,7 +126,7 @@ curl "https://api.brgmart.vn/api/v1/reports/gia-ban/run?maVach=8934696001589&maD
   1. Lấy chương trình loại `CHG_TYPE = '03'` đang bật, `CHG_VALUE` là giá bán mới. Áp dụng từ 0 giờ `FR_DATE` tới hết ngày
      `TO_DATE`, giờ Việt Nam.
   2. Áp dụng cho siêu thị nếu `NODE_ID` trống và trùng vùng giá, hoặc `NODE_ID` bằng **mã điểm** của siêu thị.
-  3. Bỏ chương trình có điều kiện (`SOLD_QTY > 0`: phải mua đủ số lượng; số tiền, thẻ, giờ, thứ): mua lẻ quầy vẫn thu giá thường.
+  3. Bỏ chương trình có điều kiện (`SOLD_QTY > 1`: phải mua đủ số lượng; số tiền, thẻ, giờ, thứ): mua lẻ quầy vẫn thu giá thường.
   4. Nhiều chương trình thì lấy **giá thấp nhất**. Giá khuyến mại không thấp hơn giá thường thì coi như không có.
   5. Loại `05` (25 dòng) quầy vẫn thu giá thường. Loại `01` (4 dòng) chưa có lượt bán để đối chiếu nên trả giá thường.
 

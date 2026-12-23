@@ -24,6 +24,8 @@ bảng nào, không build lại trang nào.**
    `SELECT RTRIM(STK_ID) AS MaKho, STK_NAME_U FROM dbo.STOCK WHERE STK_ID LIKE '1%' AND RTRIM(ISNULL(ZONE_CODE, '')) = '';`
 1. Trên BRSERVERDTT, chạy file `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khuyến mại theo giá (DSMART16).sql`. Bảng kết quả cuối
    phải có đủ vùng 001, 002, 200, 201, mỗi vùng khoảng 3.000 dòng "Cả vùng".
+   Chạy thêm `SELECT COUNT(*) FROM dbo.RDISCINF WHERE OBJ_CODE = '05' AND STATUS = 1 AND SOLD_QTY > 0 AND SOLD_QTY <= 1;`, phải ra 0.
+   Khác 0 thì báo lại để so vài mã với giá quầy thu ngân.
 2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/khuyenMaiGiaSync.js /opt/Hcrc-report/api-server/lib/promoPriceLookup.js`
    phải thấy cả 2 file.
 3. `sudo -u hcrc -H pm2 restart hcrc-etl`, chờ job "Giá bán theo SKU - Live" chạy xong 1 lượt (tối đa 15 phút, đừng bấm "Chạy thử").
