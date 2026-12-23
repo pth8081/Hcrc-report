@@ -493,6 +493,14 @@ const BAN_LE_TRU_B2B_GROUP = {
 // field số (null coi như 0, ĐÚNG tinh thần Excel SUM() bỏ qua ô trống),
 // % TÍNH LẠI từ tử/mẫu đã cộng dồn (KHÔNG lấy trung bình cộng % từng dòng
 // — sai về mặt toán học khi các siêu thị có quy mô khác nhau).
+// Cột của kỳ đang xem (kể cả % so với kỳ khác) không tự trống khi siêu thị chưa có Thực đạt lẫn Chỉ tiêu.
+const CURRENT_PERIOD_FIELDS = [
+  'chiTieuBanLe', 'chiTieuB2B', 'thucDatBanLe', 'thucDatB2B', 'cttv', 'horeca', 'khachBuon', 'bill',
+  'uocThucHienBanLe', 'uocThucHienBanBuon', 'uocThucHienTong', 'tySoBillThangTruoc', 'tySoBillCungKyNamTruoc',
+  'b2bTrongLeHienTai', 'tySoB2BTrongLeThangTruoc', 'tySoB2BTrongLeNamTruoc',
+  'banLeTruB2BHienTai', 'tySoBanLeTruB2BThangTruoc', 'tySoBanLeTruB2BNamTruoc'
+];
+
 function buildGroupRow(label, rows) {
   const sum = (key) => rows.reduce((acc, r) => acc + (num(r[key]) || 0), 0);
   const anyNonNull = (key) => rows.some(r => r[key] !== null && r[key] !== undefined);
@@ -646,8 +654,8 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // GIỚI HẠN ĐÃ BIẾT (bản mới, review phát hiện) — vòng lặp CHỈ duyệt mã
   // Điểm có mặt trong actualByDiem (domain `doanhthu_chinhanh`) — mã Điểm
   // CHƯA CÓ dữ liệu domain đó (VÀ chưa có Chỉ tiêu) trong kỳ KHÔNG ra dòng
-  // nào (xem `if (!hasThucDat && !hasChiTieu) continue;` dưới — quy ước
-  // ĐÃ CÓ TỪ TRƯỚC, không phải do B2B trong lẻ), DÙ mã Điểm đó CÓ đơn hàng
+  // nào, hoặc ra dòng để trống cột kỳ này nếu có số kỳ so sánh (xem
+  // `hasKyNay` dưới — không phải do B2B trong lẻ), DÙ mã Điểm đó CÓ đơn hàng
   // B2B trong lẻ đủ điều kiện (domain `donhang_sku_caogiatri`, đồng bộ
   // ĐỘC LẬP) — hiếm (cần mã Điểm hoàn toàn chưa có Thực đạt/Chỉ tiêu
   // NHƯNG đã có đơn B2B trong lẻ), tự hết khi domain `doanhthu_chinhanh`
@@ -697,9 +705,9 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     const hasCustom = !!customRow && Object.prototype.hasOwnProperty.call(customRow.measures, 'doanhThu');
     const thucDatSoSanh = hasCustom ? customRow.measures.doanhThu : null;
 
-    // Cửa hàng đã đóng không còn số kỳ này nhưng còn số tháng trước/năm trước thì vẫn phải hiện để cộng vào tổng.
-    const hasPastOfClosed = stores.isClosed(maDiem) && !!(thucDatCungKyNamTruoc || thucDatThangTruoc || thucDatSoSanh);
-    if (!hasThucDat && !hasChiTieu && !hasPastOfClosed) continue; // mã Điểm chưa có dữ liệu Thực đạt lẫn Chỉ tiêu trong kỳ này -- bỏ qua, không hiện dòng trống.
+    // Siêu thị không có số kỳ này nhưng có số kỳ so sánh vẫn hiện, để tổng tháng trước/năm trước cộng đủ (bản 14.74).
+    const hasKyNay = hasThucDat || hasChiTieu;
+    if (!hasKyNay && !thucDatCungKyNamTruoc && !thucDatThangTruoc && !thucDatSoSanh) continue;
 
     const chiTieuBanLe = target ? num(target.ChiTieuBanLe) : null;
     const chiTieuB2B = target ? num(target.ChiTieuB2B) : null;
@@ -817,6 +825,12 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
       tySoBanLeTruB2BThangTruoc: (banLeTruB2BHienTai !== null && banLeTruB2BThangTruoc) ? pctOrNull(banLeTruB2BHienTai - banLeTruB2BThangTruoc, banLeTruB2BThangTruoc) : null,
       tySoBanLeTruB2BNamTruoc: (banLeTruB2BHienTai !== null && banLeTruB2BNamTruoc) ? pctOrNull(banLeTruB2BHienTai - banLeTruB2BNamTruoc, banLeTruB2BNamTruoc) : null
     });
+    // Dòng chỉ có số kỳ so sánh: để trống mọi cột kỳ này, để tổng kỳ này không đổi vì dòng đó.
+    if (!hasKyNay) {
+      const row = rows[rows.length - 1];
+      row.chiCoKySoSanh = true;
+      for (const key of CURRENT_PERIOD_FIELDS) row[key] = null;
+    }
   }
 
   rows.sort((a, b) => Number(a.dongCua) - Number(b.dongCua) || (a.tenDiem || '').localeCompare(b.tenDiem || '', 'vi'));
@@ -824,7 +838,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // banBuonOrphanTotal (SỬA theo review độc lập) — mã Điểm có doanh thu
   // bán buôn (domain `banbuon_chitiet`) NHƯNG KHÔNG lọt vào `rows` (vì
   // thiếu CẢ Thực đạt lẫn Chỉ tiêu ở domain `doanhthu_chinhanh`, xem
-  // `if (!hasThucDat && !hasChiTieu) continue;` ở trên — "GIỚI HẠN ĐÃ
+  // `hasKyNay` ở trên — "GIỚI HẠN ĐÃ
   // BIẾT") — CTTV/Horeca/Khách buôn của mã Điểm đó bị loại khỏi MỌI dòng
   // tổng hợp mà KHÔNG CÓ cảnh báo nào (`banBuonUnclassified` chỉ bắt lỗi
   // phân hạng/ánh xạ, KHÔNG bắt trường hợp mã Điểm bị loại hẳn) — rủi ro
@@ -835,7 +849,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // chấp nhận ban đầu cho `b2bTrongLeHienTai` — gộp CHUNG vào đúng cảnh
   // báo ở trên, không tách cảnh báo riêng (người xem chỉ cần biết TỔNG số
   // tiền CTTV/Horeca/Khách buôn đang bị thiếu, không cần phân biệt lý do).
-  const maDiemInRows = new Set(rows.map(r => r.storeKey));
+  const maDiemInRows = new Set(rows.filter(r => !r.chiCoKySoSanh).map(r => r.storeKey));
   let banBuonOrphanTotal = 0;
   for (const [maDiem, acc] of banBuonByMaDiem) {
     if (maDiemInRows.has(maDiem)) continue;
@@ -865,7 +879,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     ...(closedRows.length ? [{ ...buildGroupRow(CLOSED_GROUP_LABEL, closedRows), __isSubtotal: true }] : [])
   ];
   // field nội bộ, không thuộc describeColumns()
-  for (const r of rows) { delete r.isNso; delete r.dongCua; delete r.storeKey; }
+  for (const r of rows) { delete r.isNso; delete r.dongCua; delete r.storeKey; delete r.chiCoKySoSanh; }
 
   // customColumns/customGroup (bản 12.46) — CHỈ thêm vào columns/columnGroups
   // khi customRange có giá trị; KHÔNG chọn bộ lọc thì columns giữ NGUYÊN

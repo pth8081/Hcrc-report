@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.74 — Doanh thu MTD theo kế hoạch, doanh thu theo ngành hàng: số kỳ so sánh cộng đủ
+
+**Không đổi CSDL, không cần build lại trang nào so với 14.72. Chưa lên 14.71, 14.72 thì làm các bước của 2 bản đó bên dưới, up
+code bản này là gồm tất cả.**
+
+Đã lên 14.72 hoặc 14.73 rồi thì chỉ cần:
+1. Up code như mọi khi. Kiểm tra: `grep -c "bản 14.74" /opt/Hcrc-report/rp-server/lib/doanhThuMtdKeHoachRunner.js` phải ra `1`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở "Theo dõi doanh thu MTD theo kế hoạch", cộng tay cột năm trước của mọi siêu thị phải bằng "Tổng toàn chuỗi".
+Thấy siêu thị đã đóng cửa hẳn hiện ra với cột kỳ này trống thì khai mã kho của siêu thị đó ở ETL → "Cửa hàng đóng cửa".
+
+---
+
 ## 14.73 — Doanh thu ngành hàng MTD: tổng tháng trước, năm trước cộng đủ mọi ngành hàng
 
 **Không đổi CSDL, không cần build lại trang nào so với 14.72. Chưa lên 14.71, 14.72 thì làm các bước của 2 bản đó bên dưới, up

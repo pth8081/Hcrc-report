@@ -57,6 +57,19 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.74 — Doanh thu MTD theo kế hoạch, doanh thu theo ngành hàng: số kỳ so sánh cộng đủ
+
+Làm tiếp bản 14.73 cho 2 báo cáo còn lại, theo yêu cầu người dùng 23/12/2026. Số của kỳ đang xem không đổi.
+
+- **Theo dõi doanh thu MTD theo kế hoạch**: siêu thị kỳ này chưa có doanh thu và chỉ tiêu nhưng có doanh thu tháng trước, năm trước
+  hoặc ở khoảng so sánh tuỳ chỉnh thì hiện thêm dòng (cột kỳ này để trống) và được cộng vào Tổng toàn chuỗi, NSO, LFL. Siêu thị đã
+  đóng cửa hẳn mà chưa khai ở "Cửa hàng đóng cửa" cũng sẽ hiện, khai rồi thì mặc định không tính.
+- **Doanh thu theo ngành hàng (HCRC, LĐTĐ)**: ngành hàng chỉ có doanh thu tháng trước hoặc ở khoảng so sánh tuỳ chỉnh thì hiện thêm
+  dòng và được tính vào % so sánh của dòng Tổng cộng.
+
+File: `rp-server/lib/doanhThuMtdKeHoachRunner.js`, `rp-server/lib/nganhHangBrgRunner.js`, `bc-doanhthu-mtd-ke-hoach.md`,
+`báo cáo doanh thu-nhập hàng theo ngành hàng.md`.
+
 ## 14.73 — Doanh thu ngành hàng MTD: tổng tháng trước, năm trước cộng đủ mọi ngành hàng
 
 Ngành hàng không có doanh thu và chỉ tiêu trong kỳ đang xem trước đây bị ẩn, nên "Tổng toàn ngành hàng" ở cột tháng trước (M-1),

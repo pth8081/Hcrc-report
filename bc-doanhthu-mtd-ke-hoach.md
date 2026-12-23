@@ -26,6 +26,11 @@ từng góc (bản 11.52 gộp lại từ 3 ReportId cũ `bc-doanhthu-mtd-all`/`
   "Siêu thị NSO") / "LFL" ("Like For Like" — phần CÒN LẠI, = Tổng toàn
   chuỗi trừ NSO).
 
+**Siêu thị nào được hiện (bản 14.74, người dùng chốt 23/12/2026)**: có Thực đạt hoặc Chỉ tiêu trong kỳ, **hoặc** có doanh thu ở
+tháng trước (M-1), cùng kỳ năm trước (Y-1), hay khoảng "So sánh tuỳ chỉnh" đang chọn. Siêu thị chỉ có số ở kỳ so sánh (ví dụ tạm
+đóng để sửa) thì mọi cột kỳ này và cột % để trống, không phải lỗi. Nhờ vậy 3 dòng tổng ở cột tháng trước, năm trước cộng đủ. Siêu
+thị đã đóng cửa hẳn thì khai ở etl-admin "Cửa hàng đóng cửa" để mặc định không tính.
+
 Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 `doanhThuMtdKeHoachRunner.js:describeColumns()`):
 

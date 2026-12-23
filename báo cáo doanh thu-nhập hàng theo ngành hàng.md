@@ -434,7 +434,10 @@ KỲ `STK_ID` nào trong toàn hệ thống, không lọc theo khối) **CŨNG**
 dòng dù CHƯA có Chỉ tiêu kỳ đó — trước bản này bị ẩn hẳn (dù phát sinh
 doanh thu thật). Điều kiện đầy đủ (OR):
 `targetMap.has(code) || globalCurrentMap.has(code) || globalLastYearMap.has(code)`.
-Ngành hàng CHƯA nhập Chỉ tiêu VÀ CHƯA phát sinh doanh thu (cả 2 kỳ, cả hệ
+**Bản 14.74 (người dùng chốt 23/12/2026)**: thêm ngành hàng chỉ có doanh thu tháng trước (M-1) hoặc ở khoảng "So sánh tuỳ
+chỉnh" đang chọn; cột Thực đạt kỳ này của ngành đó là 0. Trước đây các ngành này bị ẩn nên "% so cùng M-1" ở dòng Tổng cộng cao
+hơn thật.
+Ngành hàng CHƯA nhập Chỉ tiêu VÀ CHƯA phát sinh doanh thu ở kỳ nào (cả hệ
 thống) — vẫn KHÔNG có dòng riêng, tránh hiện 12 dòng trắng mỗi kỳ không
 ai cần xem. Dòng nào thiếu Chỉ tiêu, cột "Chỉ tiêu"/"% so chỉ tiêu" hiện
 "—" (`null`), cột "Thực đạt" (doanh thu) vẫn hiện ĐÚNG số thật.

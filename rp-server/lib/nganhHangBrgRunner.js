@@ -506,8 +506,8 @@ async function resolveNganhHangBranchOptions(definition, segment) {
 // về "không tra được mã Điểm" → mặc định LFL (không nhận ra NSO).
 // isExcludedStk (tham số TUỲ CHỌN, bản mới 21/12/2026, theo yêu cầu người
 // dùng — SỬA LỖI THẬT: segment 'brg' ("Toàn hệ thống BRG"/"Tổng cộng
-// toàn hệ thống BRG", dòng Tổng toàn hệ thống) VÀ globalCurrentMap/
-// globalLastYearMap (xem nơi gọi bên dưới) gọi groupByDeptId(rows, null)
+// toàn hệ thống BRG", dòng Tổng toàn hệ thống) VÀ
+// deptsWithRevenue (xem nơi gọi bên dưới) gọi groupByDeptId(rows, null)
 // — KHÔNG lọc STK_ID nào — nên nếu mã Điểm khai LoaiChuoi='KHO' ở "Ánh
 // xạ Điểm - STK_ID" có phát sinh doanh thu ở domain `doanhthu_nganhhang`,
 // nó LẪN THẲNG vào dòng "Tổng cộng toàn hệ thống BRG", đúng lớp lỗi vừa
@@ -751,7 +751,7 @@ function buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, ng
 
     rows.push({
       maNganhHang: item.code,
-      tenNganhHang: current?.dimensions?.TenNganhHang || lastYear?.dimensions?.TenNganhHang || item.name,
+      tenNganhHang: current?.dimensions?.TenNganhHang || lastYear?.dimensions?.TenNganhHang || m1?.dimensions?.TenNganhHang || item.name,
       ...fields,
       thucDatSoSanh: hasCustom ? customThucDatTotal : null,
       tySoSoSanh: hasCustom ? pctOrNull(thucDat.total, customThucDatTotal) : null
@@ -1039,13 +1039,11 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
   // hàng đó CÓ PHÁT SINH gì không, KHÔNG dùng map này để lấy số liệu hiển
   // thị (số liệu hiển thị vẫn đọc từ currentMap/lastYearMap RIÊNG của
   // từng khối trong buildSegmentRows() như cũ, không đổi).
-  // Ngành hàng hoàn toàn KHÔNG có Chỉ tiêu VÀ KHÔNG có doanh thu (cả 2
-  // kỳ, cả hệ thống) vẫn ẩn như cũ — tránh hiện 12 dòng trắng tinh mỗi
-  // kỳ không ai cần xem.
-  const globalCurrentMap = groupByDeptId(currentRows, null, isExcludedStk);
-  const globalLastYearMap = groupByDeptId(lastYearRows, null, isExcludedStk);
+  // Bản 14.74: thêm ngành hàng chỉ có doanh thu tháng trước (M-1) hoặc ở khoảng "So sánh tuỳ chỉnh", để số so sánh của
+  // dòng Tổng cộng đủ mọi ngành. Không có Chỉ tiêu và không có doanh thu ở kỳ nào thì vẫn ẩn.
+  const deptsWithRevenue = [currentRows, lastYearRows, m1Rows, customRows].map(r => groupByDeptId(r, null, isExcludedStk));
   const nganhHangToShow = NGANH_HANG_LIST.filter(item =>
-    targetMap.has(item.code) || globalCurrentMap.has(item.code) || globalLastYearMap.has(item.code)
+    targetMap.has(item.code) || deptsWithRevenue.some(m => m.has(item.code))
   );
 
   const totalHasClosed = !selectedBrg.length || selectedBrg.some(stk => closedStkIds.has(stk.trim())); // người xem có thể chọn riêng vài siêu thị
