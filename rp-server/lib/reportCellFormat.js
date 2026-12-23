@@ -181,10 +181,18 @@ function assignSttIfPresent(rows, columns) {
 // trường hợp hiếm nhưng có thể xảy ra), -19,9 -> -19 (CẮT phần thập phân,
 // KHÔNG lùi xuống -20 như floor thật) — chọn vậy để tránh "làm tròn xuống"
 // vô tình phóng đại khoản lỗ.
+// col.decimals: số chữ số thập phân của cột %, không khai thì làm tròn số nguyên như cũ (bản 14.71).
+// `+ 0` để -0,00 không hiện dấu trừ. Mirror ở rp-user/src/lib/formatCell.js.
+function roundPercent(value, col) {
+  if (!col.decimals) return Math.round(value);
+  const scale = 10 ** col.decimals;
+  return (Math.round(value * scale) / scale + 0).toFixed(col.decimals);
+}
+
 function formatCellText(value, col) {
   if (value === null || value === undefined || value === '') return '';
   if (typeof value !== 'number') return String(value);
-  if (col?.format === 'percent') return `${Math.round(value)}%`;
+  if (col?.format === 'percent') return `${roundPercent(value, col)}%`;
   const round = col?.format === 'truncate' ? Math.trunc : Math.round;
   const rounded = round(value);
   // SỬA LỖI THẬT phát hiện qua review độc lập — PHẢI lấy sign từ `rounded`

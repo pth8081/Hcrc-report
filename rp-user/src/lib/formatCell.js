@@ -9,10 +9,17 @@
 // CHỈ áp dụng 6 cột TB 15 ngày/Tổng 15 ngày cao nhất của Forecast Post,
 // KHÔNG đổi mọi cột khác) — luôn cắt bỏ phần thập phân VỀ PHÍA 0
 // (Math.trunc), không phải Math.round.
+// col.decimals: xem rp-server/lib/reportCellFormat.js:roundPercent().
+function roundPercent(value, col) {
+  if (!col.decimals) return Math.round(value);
+  const scale = 10 ** col.decimals;
+  return (Math.round(value * scale) / scale + 0).toFixed(col.decimals);
+}
+
 export function formatCellValue(value, col) {
   if (value === null || value === undefined || value === '') return '';
   if (typeof value !== 'number') return String(value);
-  if (col?.format === 'percent') return `${Math.round(value)}%`;
+  if (col?.format === 'percent') return `${roundPercent(value, col)}%`;
   const round = col?.format === 'truncate' ? Math.trunc : Math.round;
   const rounded = round(value);
   // SỬA LỖI THẬT (review độc lập) — PHẢI lấy sign từ `rounded` (giá trị

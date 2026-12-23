@@ -156,7 +156,7 @@ function projectColumns(row, columns) {
 function describeColumns(columns) {
   return columns.map(col => (
     col && typeof col === 'object'
-      ? { key: col.key, label: col.label || col.key, ...(col.format ? { format: col.format } : {}), ...(col.width ? { width: col.width } : {}) }
+      ? { key: col.key, label: col.label || col.key, ...(col.format ? { format: col.format } : {}), ...(col.decimals ? { decimals: col.decimals } : {}), ...(col.width ? { width: col.width } : {}) }
       : { key: col, label: col }
   ));
 }

@@ -154,7 +154,7 @@ function addSummaryCardsBlock(sheet, definition, rows, colCount) {
 function estimateDisplayLength(raw, col) {
   if (raw === null || raw === undefined || raw === '') return 0;
   if (typeof raw === 'number') {
-    return col.format === 'percent' ? `${raw}%`.length : raw.toLocaleString('en-US').length;
+    return col.format === 'percent' ? `${col.decimals ? raw.toFixed(col.decimals) : raw}%`.length : raw.toLocaleString('en-US').length;
   }
   return String(raw).length;
 }
@@ -458,7 +458,7 @@ function addReportSheet(workbook, definition, rows, sheetName) {
         // nghìn) — KHÔNG phụ thuộc locale Windows/Excel của máy người mở
         // file, khớp đúng định dạng số trong file mẫu báo cáo cũ (dấu phẩy,
         // không phải dấu chấm kiểu vi-VN).
-        cell.numFmt = col.format === 'percent' ? '[$-409]0"%"' : '[$-409]#,##0';
+        cell.numFmt = col.format === 'percent' ? `[$-409]0${col.decimals ? `.${'0'.repeat(col.decimals)}` : ''}"%"` : '[$-409]#,##0';
         cell.alignment = { horizontal: 'right' };
       }
       // Bản 9.44 (theo yêu cầu người dùng — "thêm cột STT và căn giữa") —

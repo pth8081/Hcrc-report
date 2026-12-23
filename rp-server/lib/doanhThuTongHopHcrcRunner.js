@@ -406,21 +406,21 @@ function buildColumns(labels) {
     { key: 'dtBanLeDay', label: 'DT bán lẻ' },
     { key: 'tongCongDay', label: 'Tổng cộng' },
     { key: 'laiGopDay', label: 'Lãi gộp' },
-    { key: 'tyLeLaiGopDay', label: 'Tỉ lệ lãi gộp/DT', format: 'percent' },
+    { key: 'tyLeLaiGopDay', label: 'Tỉ lệ lãi gộp/DT', format: 'percent', decimals: 2 },
     { key: 'dtBqBillDay', label: 'DT bán lẻ BQ/Bill' },
     { key: 'dtBqM2Day', label: 'DT bán lẻ BQ/m2' },
     { key: 'khDoanhThuThang', label: 'Kế hoạch DT (tháng)' },
     { key: 'khBillThang', label: 'Kế hoạch Bill (tháng)' },
     { key: 'khTbGioHangThang', label: 'Kế hoạch TB giỏ hàng (tháng)' },
-    { key: 'hoanThanhDTLuyKeThang', label: 'Hoàn thành DT luỹ kế (tháng)', format: 'percent' },
-    { key: 'duKienHoanThanh', label: 'Dự kiến hoàn thành kế hoạch (tháng)', format: 'percent' },
+    { key: 'hoanThanhDTLuyKeThang', label: 'Hoàn thành DT luỹ kế (tháng)', format: 'percent', decimals: 2 },
+    { key: 'duKienHoanThanh', label: 'Dự kiến hoàn thành kế hoạch (tháng)', format: 'percent', decimals: 2 },
 
     { key: 'soBillMonth', label: 'Số Bill' },
     { key: 'dtBanBuonMonth', label: 'DT bán buôn' },
     { key: 'dtBanLeMonth', label: 'DT bán lẻ' },
     { key: 'tongCongMonth', label: 'Tổng cộng' },
     { key: 'laiGopMonth', label: 'Lãi gộp' },
-    { key: 'tyLeLaiGopMonth', label: 'Tỉ lệ lãi gộp/DT', format: 'percent' },
+    { key: 'tyLeLaiGopMonth', label: 'Tỉ lệ lãi gộp/DT', format: 'percent', decimals: 2 },
     { key: 'dtBqBillMonth', label: 'DT bán lẻ BQ/Bill' },
     { key: 'dtBqM2Month', label: 'DT bán lẻ BQ/m2' },
 
@@ -432,7 +432,7 @@ function buildColumns(labels) {
     { key: 'dtBqM2Year', label: 'DT bán lẻ BQ/m2' },
 
     { key: 'khDoanhThuNam', label: 'KH doanh thu' },
-    { key: 'tyLeHoanThanhNam', label: '% hoàn thành', format: 'percent' }
+    { key: 'tyLeHoanThanhNam', label: '% hoàn thành', format: 'percent', decimals: 2 }
   ];
 }
 
