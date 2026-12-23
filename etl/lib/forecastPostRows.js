@@ -116,7 +116,7 @@ function isUnclear(group, all, pairs, stored, { fields, absent, isSame, productF
 
 // Không rõ dòng nào ứng với dòng nào: ghép theo thứ tự (đúng thứ tự của file "Xuất Excel"), ưu tiên dòng khớp tên, đơn vị, giá.
 // Không ghi đè mặt hàng khác: dòng còn lại thì thêm mới. Các dòng nhìn giống hệt chỉ bị bỏ phần nhiều hơn số dòng đang lưu.
-function pairInOrder(all, stored, { fields, absent, isSame, canPairByOrder, notes, productFields, priceFields }) {
+function pairInOrder(all, stored, { fields, absent, isSame, canPairByOrder, notes, productFields, priceFields, prefer }) {
   const spare = [];
   dropIdentical(all, fields, spare);
   const extra = Math.max(0, Math.min(spare.length, all.length - stored.length));
@@ -141,6 +141,7 @@ function pairInOrder(all, stored, { fields, absent, isSame, canPairByOrder, note
   };
   const present = [...productFields, ...priceFields].filter(f => fields.includes(f) && !absent.has(f));
   take((r, o) => sameFields(r, o, present));
+  prefer.forEach(take);
   take(isSame);
   if (left.length === free.size) take((r) => canPairByOrder(r, absent));
   return { rows, pairs };
@@ -153,11 +154,13 @@ function pairInOrder(all, stored, { fields, absent, isSame, canPairByOrder, note
  * isChained(row, old): như trên nhưng chỉ dùng khi số dòng còn lại 2 bên bằng nhau. canPairByOrder(row, absent): file thiếu cột,
  * không còn cách nào khác thì có được ghép theo thứ tự không. isSame(row, old): cùng mặt hàng. identities: các nhóm cột chỉ ra đúng 1 dòng khi file thiếu cột.
  * groupKeyOf: khoá mã + phạm vi. newRowFields: file thiếu 1 trong các cột này là file chỉ để sửa vài cột, không phải khai dòng mới.
+ * prefer: file thiếu cột, phải ghép theo thứ tự thì thử các cách ghép này trước.
  * Trả { rows, keyOf (cho planImport), notes, guessed (mã phải ghép theo thứ tự dòng, cần cảnh báo) }.
  */
 function matchStoredRows(rows, existing, {
   fields, missing, linkSteps, isChained = () => false, isSame, identities, canPairByOrder,
-  groupKeyOf = scopeKeyOf, productFields = PRODUCT_FIELDS, priceFields = PRICE_FIELDS, newRowFields = [...productFields, ...priceFields]
+  groupKeyOf = scopeKeyOf, productFields = PRODUCT_FIELDS, priceFields = PRICE_FIELDS, newRowFields = [...productFields, ...priceFields],
+  prefer = []
 }) {
   const absent = new Set(missing.map(m => m.field));
   const isColumnEdit = newRowFields.some(f => absent.has(f)); // file chỉ để sửa vài cột, không phải khai mặt hàng mới
@@ -182,7 +185,7 @@ function matchStoredRows(rows, existing, {
     if (pairs) dropIdentical(all, fields, notes);
     else {
       guessed.add(all[0].maHang);
-      ({ rows: group, pairs } = pairInOrder(all, stored, { fields, absent, isSame, canPairByOrder, notes, productFields, priceFields }));
+      ({ rows: group, pairs } = pairInOrder(all, stored, { fields, absent, isSame, canPairByOrder, notes, productFields, priceFields, prefer }));
     }
     group.forEach(r => { dropped.delete(r); keys.set(r, `new:${r.rowNumber}`); });
     for (const [r, old] of pairs) { r.id = old.id; keys.set(r, keys.get(old)); }

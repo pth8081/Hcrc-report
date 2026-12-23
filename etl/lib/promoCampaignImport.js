@@ -19,7 +19,7 @@ const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { makeKey, sameValue, deleteByIds } = require('./importPlan');
-const { dropIdentical } = require('./forecastPostRows');
+const { dropIdentical, sameProduct } = require('./forecastPostRows');
 const { isSimple, shareStores, matchSkuEntries, sharedStoreWarnings, describeEntry } = require('./promoSkuRows');
 const { lockCampaign, assertUnchanged } = require('./campaignLock');
 
@@ -297,8 +297,8 @@ function oldRowToEntries(old) {
   };
   if (!isSplitRow(old)) return [{ ...shared, applyScope: old.applyScope, soLuongKeHoachTotal: old.soLuongKeHoachTotal }];
   return [
-    { ...shared, giaKmMini: null, applyScope: 'Mart', soLuongKeHoachTotal: old.soLuongKeHoachMart },
-    { ...shared, giaKmMart: miniGiaKmMart(old), applyScope: 'MiniMart', soLuongKeHoachTotal: old.soLuongKeHoachMini }
+    { ...shared, isSplit: true, giaKmMini: null, applyScope: 'Mart', soLuongKeHoachTotal: old.soLuongKeHoachMart },
+    { ...shared, isSplit: true, giaKmMart: miniGiaKmMart(old), applyScope: 'MiniMart', soLuongKeHoachTotal: old.soLuongKeHoachMini }
   ];
 }
 
@@ -382,7 +382,9 @@ function buildSkuRows(sku, existing, replaceAll) {
     const stored = storedByMaHang.get(makeKey(maHang)) || [];
     const notes = [];
     const fileEntries = dropIdentical(allEntries.map(e => ({ ...e, maHang })), contentFields, notes);
-    if (stored.length > 1 || !isSimple(fileEntries)) {
+    // Mã tạm đang lưu tên khác là mặt hàng khác, không được ghi đè.
+    const isOtherItem = fileEntries.some(e => stored.some(o => !sameProduct(e, o)));
+    if (stored.length > 1 || isOtherItem || !isSimple(maHang, fileEntries)) {
       const storedEntries = stored.flatMap(r => oldRowToEntries(r).map(e => ({ ...e, rowId: r.id })));
       const found = matchSkuEntries(maHang, allEntries, storedEntries, missing);
       rowErrors.push(...found.notes.map(n => `Sheet "${SKU_SHEET_NAME}" ${n}`));
@@ -392,6 +394,9 @@ function buildSkuRows(sku, existing, replaceAll) {
       for (const e of found.replaced) {
         rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": Mã "${maHang}" đổi "Áp dụng", dòng cũ (${describeEntry(e)}) đã được thay.`);
       }
+      if (found.isQtyMoved) {
+        rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": Mã "${maHang}" đổi "Áp dụng" thành nhiều dòng mà file không có cột "Số lượng kế hoạch (cả chuỗi)". Chỉ tiêu cũ được giữ ở dòng đầu, các dòng sau để trống, cần nhập lại số lượng.`);
+      }
       const kept = replaceAll ? [] : found.kept;
       oldRows.push(...kept.map(e => `${maHang} (${describeEntry(e)})`));
       sharedWarnings.push(...sharedStoreWarnings(maHang, found.entries, kept, SKU_CONTENT_LABELS));
@@ -399,8 +404,9 @@ function buildSkuRows(sku, existing, replaceAll) {
       // Dòng gộp Mart + MiniMart cũ mà chỉ 1 phần còn dùng thì tách ra, phần được giữ phải ghi lại thành dòng riêng.
       const touched = new Set([...found.entries, ...found.replaced].map(e => e.rowId).filter(Boolean));
       const finalEntries = [...found.entries, ...kept.filter(e => touched.has(e.rowId))].map(withRevenue);
-      const packed = !kept.length && finalEntries.length === 2 && isSimple(finalEntries)
+      const packed = !kept.length && finalEntries.length === 2 && isSimple(maHang, finalEntries)
         ? [packMartMini(maHang, finalEntries)] : finalEntries.map(e => packSingle(maHang, { ...e, skuCode: maHang.slice(-6) }));
+      if (packed.length < finalEntries.length && !missing.some(m => m.field === 'applyScope')) warnPacked(maHang, finalEntries, rowWarnings);
       const freeIds = [...touched];
       packed.forEach((row, i) => {
         const wanted = finalEntries[i].rowId;
@@ -409,7 +415,7 @@ function buildSkuRows(sku, existing, replaceAll) {
       });
       obsolete.push(...freeIds.map(id => stored.find(r => r.id === id)));
       if (replaceAll) {
-        droppedScopes.push(...found.kept.filter(e => touched.has(e.rowId))
+        droppedScopes.push(...[...found.kept.filter(e => touched.has(e.rowId)), ...found.replaced]
           .map(e => ({ id: `${e.rowId}:${e.applyScope}`, maHang, applyScope: e.applyScope })));
       }
       rows.push(...packed);
@@ -429,38 +435,42 @@ function buildSkuRows(sku, existing, replaceAll) {
       continue;
     }
 
-    const martEntry = entries.find(e => e.applyScope === 'Mart');
-    const miniEntry = entries.find(e => e.applyScope === 'MiniMart');
     // Dòng ghép với chỉ tiêu cũ (không phải 2 dòng trong file) đã có cảnh báo riêng hoặc không cần báo.
-    if (fileEntries.length === 2) rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": MaHang "${maHang}" xuất hiện ở dòng ${martEntry.rowNumber} ("Áp dụng"=Mart) và dòng ${miniEntry.rowNumber} ("Áp dụng"=MiniMart) — ĐÃ GỘP thành 1 dòng duy nhất, giữ ĐÚNG giá/chỉ tiêu RIÊNG từng phạm vi (KHÔNG loại trừ dòng nào).`);
-
-    // CẢNH BÁO (bản 14.32, sửa theo /code-review) — "Giá bán lẻ"/"Total
-    // KM" (PercentKm)/"Thuế"/"Note" KHÔNG tách riêng Mart/MiniMart (CHỈ
-    // "Giá khuyến mại MART"/"Giá khuyến mại Mini" VÀ 2 cặp chỉ tiêu mới
-    // tách riêng) — nếu 2 dòng Mart/MiniMart ghi KHÁC NHAU ở các cột
-    // dùng-chung này, CHỈ giữ lại giá trị của dòng Mart (đứng trước theo
-    // quy ước `entries[0]`/`base`), dòng MiniMart bị ÂM THẦM bỏ qua phần
-    // này nếu KHÔNG cảnh báo — nên BẮT BUỘC cảnh báo rõ để admin tự sửa
-    // lại cho khớp (vd Thuế áp dụng CHUNG cho giá trị tồn của CẢ Mart lẫn
-    // MiniMart, sai Thuế ảnh hưởng SAI số "Giá trị tồn" của CẢ 2 phía).
-    const sharedFieldLabels = { giaBanLe: 'Giá bán lẻ', percentKm: 'Total KM', taxRate: 'Thuế', promoNote: 'Note' };
-    // So sánh SỐ dùng sai số nhỏ (epsilon), KHÔNG so `!==` tuyệt đối —
-    // tránh cảnh báo GIẢ khi 2 ô Excel nhìn GIỐNG NHAU nhưng lệch nhau 1
-    // chút do làm tròn dấu phẩy động (vd 1 ô là công thức, 1 ô gõ tay).
-    const EPSILON = 1e-9;
-    const valuesDiffer = (a, b) => {
-      if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) > EPSILON;
-      return a !== b;
-    };
-    const mismatched = Object.keys(sharedFieldLabels).filter(key => valuesDiffer(martEntry[key], miniEntry[key]));
-    if (mismatched.length && fileEntries.length === 2) {
-      rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": MaHang "${maHang}" — dòng Mart (dòng ${martEntry.rowNumber}) và dòng MiniMart (dòng ${miniEntry.rowNumber}) ghi KHÁC NHAU ở cột ${mismatched.map(k => `"${sharedFieldLabels[k]}"`).join(', ')} (các cột này KHÔNG tách riêng Mart/MiniMart) — CHỈ giữ giá trị của dòng Mart (${mismatched.map(k => `${sharedFieldLabels[k]}=${martEntry[k]}`).join(', ')}), giá trị ở dòng MiniMart bị BỎ QUA. Sửa lại cho khớp 2 dòng nếu đây KHÔNG phải chủ ý.`);
-    }
-
+    if (fileEntries.length === 2) warnPacked(maHang, entries, rowWarnings);
     rows.push({ ...packMartMini(maHang, entries), id: old ? old.id : null });
   }
 
   return { rows, droppedScopes, obsolete, oldRows, sharedWarnings };
+}
+
+// Báo khi gộp 1 dòng Mart + 1 dòng MiniMart của file thành 1 dòng CSDL, và các cột của dòng MiniMart không giữ được.
+function warnPacked(maHang, entries, rowWarnings) {
+  const martEntry = entries.find(e => e.applyScope === 'Mart');
+  const miniEntry = entries.find(e => e.applyScope === 'MiniMart');
+  rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": MaHang "${maHang}" xuất hiện ở dòng ${martEntry.rowNumber} ("Áp dụng"=Mart) và dòng ${miniEntry.rowNumber} ("Áp dụng"=MiniMart) — ĐÃ GỘP thành 1 dòng duy nhất, giữ ĐÚNG giá/chỉ tiêu RIÊNG từng phạm vi (KHÔNG loại trừ dòng nào).`);
+
+  // CẢNH BÁO (bản 14.32, sửa theo /code-review) — "Giá bán lẻ"/"Total
+  // KM" (PercentKm)/"Thuế"/"Note" KHÔNG tách riêng Mart/MiniMart (CHỈ
+  // "Giá khuyến mại MART"/"Giá khuyến mại Mini" VÀ 2 cặp chỉ tiêu mới
+  // tách riêng) — nếu 2 dòng Mart/MiniMart ghi KHÁC NHAU ở các cột
+  // dùng-chung này, CHỈ giữ lại giá trị của dòng Mart (đứng trước theo
+  // quy ước `entries[0]`/`base`), dòng MiniMart bị ÂM THẦM bỏ qua phần
+  // này nếu KHÔNG cảnh báo — nên BẮT BUỘC cảnh báo rõ để admin tự sửa
+  // lại cho khớp (vd Thuế áp dụng CHUNG cho giá trị tồn của CẢ Mart lẫn
+  // MiniMart, sai Thuế ảnh hưởng SAI số "Giá trị tồn" của CẢ 2 phía).
+  const sharedFieldLabels = { giaBanLe: 'Giá bán lẻ', percentKm: 'Total KM', taxRate: 'Thuế', promoNote: 'Note' };
+  // So sánh SỐ dùng sai số nhỏ (epsilon), KHÔNG so `!==` tuyệt đối —
+  // tránh cảnh báo GIẢ khi 2 ô Excel nhìn GIỐNG NHAU nhưng lệch nhau 1
+  // chút do làm tròn dấu phẩy động (vd 1 ô là công thức, 1 ô gõ tay).
+  const EPSILON = 1e-9;
+  const valuesDiffer = (a, b) => {
+    if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) > EPSILON;
+    return a !== b;
+  };
+  const mismatched = Object.keys(sharedFieldLabels).filter(key => valuesDiffer(martEntry[key], miniEntry[key]));
+  if (mismatched.length) {
+    rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": MaHang "${maHang}" — dòng Mart (dòng ${martEntry.rowNumber}) và dòng MiniMart (dòng ${miniEntry.rowNumber}) ghi KHÁC NHAU ở cột ${mismatched.map(k => `"${sharedFieldLabels[k]}"`).join(', ')} (các cột này KHÔNG tách riêng Mart/MiniMart) — CHỈ giữ giá trị của dòng Mart (${mismatched.map(k => `${sharedFieldLabels[k]}=${martEntry[k]}`).join(', ')}), giá trị ở dòng MiniMart bị BỎ QUA. Sửa lại cho khớp 2 dòng nếu đây KHÔNG phải chủ ý.`);
+  }
 }
 
 // 1 dòng trong file = 1 dòng CSDL.

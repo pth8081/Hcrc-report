@@ -28,7 +28,7 @@ const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { deleteByIds, makeKey } = require('./importPlan');
 const { describeRowDifferences } = require('./priceConflict');
-const { matchStoredRows, sameFields, sameProduct } = require('./forecastPostRows');
+const { isRealCode, matchStoredRows, sameFields, sameProduct } = require('./forecastPostRows');
 const { lockCampaign, assertUnchanged } = require('./campaignLock');
 
 const MAX_IMPORT_ROWS = 5000;
@@ -220,7 +220,7 @@ function matchPushSaleRows(rows, existing, missing) {
     isSame: sameProduct,
     linkSteps: [(r, o) => sameFields(r, o, ['skuName', 'soLuongKeHoach']), sameProduct],
     identities: [CONTENT_FIELDS],
-    canPairByOrder: () => true
+    canPairByOrder: isRealCode // mã tạm khác tên là mặt hàng khác, không ghi đè
   });
 }
 

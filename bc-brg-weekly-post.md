@@ -169,7 +169,11 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
     - Sheet xếp hạng và "Chi tiết": mỗi mã 1 dòng (mỗi siêu thị). Giá hiện ở bảng xếp hạng là giá thấp nhất.
   - **Nhập lại file**: dòng trong file được ghép với đúng dòng đang lưu (theo giá, tên, rồi thứ tự dòng). Dòng đang lưu mà file không có
     thì giữ nguyên và được liệt kê ra; muốn bỏ thì xoá dòng đó hoặc chọn "Thay toàn bộ". File thiếu cột, không rõ sửa dòng nào thì ghép
-    theo thứ tự dòng và cảnh báo. Đổi "Áp dụng" của 1 mã (từ "All" sang "Mart"...) thì dòng cũ được thay, có cảnh báo.
+    theo thứ tự dòng và cảnh báo. Đổi "Áp dụng" của 1 mã (từ "All" sang "Mart"...) thì dòng cũ được thay, có cảnh báo. Mã đang có cả
+    dòng "All" và dòng "Mart" mà file chỉ có dòng "Mart" thì dòng "All" được giữ.
+  - **Hai trường hợp vẫn phải bỏ qua mã đó và báo lại** (từ bản 14.62), vì không biết số lượng thuộc Mart hay MiniMart: mã đang có chỉ tiêu riêng
+    Mart và MiniMart mà file chỉ có 1 dòng, có số lượng, không có cột "Áp dụng"; mã đang là "All" mà file tách thành Mart và MiniMart
+    nhưng không có cột số lượng.
   - **CÙNG Mã 10 số + KHÁC "Áp dụng", ĐÚNG 2 phạm vi {Mart, MiniMart}** =
     KHÔNG loại trừ — **GỘP** thành 1 dòng CSDL DUY NHẤT (`ApplyScope`
     đổi thành `'All'`, giữ nguyên format file mẫu 2 dòng/mã hàng như
