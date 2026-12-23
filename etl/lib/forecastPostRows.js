@@ -60,7 +60,7 @@ function dropIdentical(group, fields, notes) {
 const sameFields = (a, b, fields) => fields.every(f => sameValue(a[f], b[f]) || text(a[f]) === text(b[f]));
 
 // File đủ cột. Trả các cặp [dòng trong file, dòng đang lưu].
-function pairFullRows(group, stored, { fields, isLinked, isChained, isSame }) {
+function pairFullRows(group, stored, { fields, linkSteps, isChained, isSame }) {
   const pairs = [];
   let left = group;
   const free = new Set(stored);
@@ -74,7 +74,7 @@ function pairFullRows(group, stored, { fields, isLinked, isChained, isSame }) {
     });
   };
   take((r, o) => sameFields(r, o, fields));
-  take(isLinked);
+  linkSteps.forEach(take);
   if (left.length === free.size && left.every(r => [...free].every(o => isChained(r, o)))) take(isChained);
   // Còn lại: chỉ ghép khi cùng mặt hàng và số dòng của mặt hàng đó ở 2 bên bằng nhau. Không thì thêm mới, dòng cũ giữ lại và báo.
   const olds = [...free];
@@ -148,12 +148,12 @@ function pairInOrder(all, stored, { fields, absent, isSame, canPairByOrder, note
 /**
  * Bỏ dòng giống hệt rồi ghép mỗi dòng còn lại với tối đa 1 dòng đang lưu cùng mã + phạm vi, gắn `id` của dòng đó để cập nhật.
  * Không ghép được thì thêm mới; dòng cũ giữ nguyên và được báo lại (leftoverRows), không tự xoá, không ghi đè mặt hàng khác.
- * fields: các cột nội dung. missing: cột file không có. isLinked(row, old): cách ghép riêng của từng sheet.
- * isChained(row, old): như isLinked nhưng chỉ dùng khi số dòng còn lại 2 bên bằng nhau. canPairByOrder(row, absent): file thiếu cột,
+ * fields: các cột nội dung. missing: cột file không có. linkSteps: các cách ghép riêng của từng sheet, thử lần lượt.
+ * isChained(row, old): như trên nhưng chỉ dùng khi số dòng còn lại 2 bên bằng nhau. canPairByOrder(row, absent): file thiếu cột,
  * không còn cách nào khác thì có được ghép theo thứ tự không. isSame(row, old): cùng mặt hàng. identities: các nhóm cột chỉ ra đúng 1 dòng khi file thiếu cột.
  * Trả { rows, keyOf (cho planImport), notes, guessed (mã phải ghép theo thứ tự dòng, cần cảnh báo) }.
  */
-function matchStoredRows(rows, existing, { fields, missing, isLinked, isChained = () => false, isSame, identities, canPairByOrder }) {
+function matchStoredRows(rows, existing, { fields, missing, linkSteps, isChained = () => false, isSame, identities, canPairByOrder }) {
   const absent = new Set(missing.map(m => m.field));
   const isColumnEdit = [...PRODUCT_FIELDS, ...PRICE_FIELDS].some(f => absent.has(f)); // file chỉ để sửa vài cột, không phải khai mặt hàng mới
   const keys = new Map(existing.map(e => [e, `old:${e.id}`]));
@@ -171,7 +171,7 @@ function matchStoredRows(rows, existing, { fields, missing, isLinked, isChained 
       const isOnly = stored.length === 1 && group.length === 1 && (isSame(group[0], stored[0]) || (canPairByOrder(group[0], absent) && isRealCode(group[0])));
       pairs = isOnly ? [[group[0], stored[0]]] : pairColumnEdit(group, stored, { identities, absent });
     } else {
-      pairs = pairFullRows(group, stored, { fields: present, isLinked, isChained, isSame });
+      pairs = pairFullRows(group, stored, { fields: present, linkSteps, isChained, isSame });
       if (absent.size && isUnclear(group, all, pairs, stored, { fields, absent, isSame })) pairs = null;
     }
     if (pairs) dropIdentical(all, fields, notes);
@@ -189,7 +189,10 @@ function matchStoredRows(rows, existing, { fields, missing, isLinked, isChained 
 function matchTargets(rows, existing, options) {
   return matchStoredRows(rows, existing, {
     ...options, isSame: sameProduct,
-    isLinked: (r, o) => sameFields(r, o, PRODUCT_FIELDS),
+    linkSteps: [
+      (r, o) => sameFields(r, o, [...PRODUCT_FIELDS, ...PRICE_FIELDS]),
+      (r, o) => sameFields(r, o, PRODUCT_FIELDS)
+    ],
     identities: [PRODUCT_FIELDS, [...PRODUCT_FIELDS, ...PRICE_FIELDS]],
     // File không có cả 2 cột giá là file chỉ để sửa cột đơn vị/tên; có giá mà khác đơn vị là mặt hàng khác.
     canPairByOrder: (r, absent) => isRealCode(r) && PRICE_FIELDS.every(f => absent.has(f))
@@ -215,7 +218,10 @@ function matchPricing(rows, existing, { targets, storedTargets, ...options }) {
   }
   return matchStoredRows(rows, existing, {
     ...options, isSame: isOneProduct,
-    isLinked: (r, o) => movesOf(r).some(([from, to]) => sameFields(o, from, PRICE_FIELDS) && sameFields(r, to, PRICE_FIELDS)),
+    linkSteps: [
+      (r, o) => sameFields(r, o, PRICE_FIELDS), // chỉ sửa scheme, mã tặng kèm
+      (r, o) => movesOf(r).some(([from, to]) => sameFields(o, from, PRICE_FIELDS) && sameFields(r, to, PRICE_FIELDS))
+    ],
     // Đổi giá nối nhau (món A 10 -> 20, món B 20 -> 30): dòng giá 20 đã ghép vì giống hệt, còn lại 10 và 30.
     isChained: (r, o) => movesOf(r).some(([from]) => sameFields(o, from, PRICE_FIELDS)) && movesOf(r).some(([, to]) => sameFields(r, to, PRICE_FIELDS)),
     identities: [PRICE_FIELDS],

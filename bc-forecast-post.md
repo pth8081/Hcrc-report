@@ -317,7 +317,7 @@ cùng mã, cùng siêu thị mà 2 giá khác nhau (bản 14.67). Áp dụng cho
   thị (`All` và `004`) mà khác giá. Liệt kê tối đa 100 trường hợp. Sheet "Chi tiet sieu thi"
   không có tên hàng và đơn vị, nên chỉ cảnh báo khi mã đó chỉ có 1 mặt hàng ở sheet "Ma hang". So cả với dòng đang lưu còn lại.
 - **Nhập lại file**: mỗi dòng trong file được ghép với 1 dòng đang lưu cùng mã + phạm vi để cập nhật, theo thứ tự: giống hệt; cùng tên
-  hàng + đơn vị (sheet "Chi tiet sieu thi": dòng có giá cũ mà sheet "Ma hang" vừa đổi sang giá mới); cùng 1 mặt hàng và số dòng 2 bên
+  hàng + đơn vị (sheet "Chi tiet sieu thi": cùng giá; hoặc giá cũ mà sheet "Ma hang" vừa đổi sang giá mới); cùng 1 mặt hàng và số dòng 2 bên
   bằng nhau. Không ghép được thì **thêm mới, không ghi đè mặt hàng khác**. Dòng cũ không ứng với dòng nào trong file **vẫn giữ** và
   được liệt kê sau khi nhập (ví dụ đổi đơn vị "L" thành "Thùng", đổi tên mã tạm); muốn bỏ thì xoá dòng đó hoặc chọn "Thay toàn bộ".
 - **File thiếu cột** mà mã có nhiều dòng cùng phạm vi: các cột còn lại chỉ ra đúng 1 dòng đang lưu thì cập nhật dòng đó. Không rõ là

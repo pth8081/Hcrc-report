@@ -652,9 +652,8 @@ function findTargetsForPricing(targetsByMaHang, samePriceRows, diemMapping, hasS
   const used = new Set();
   for (const p of samePriceRows) {
     const found = products(sameScheme(p, samePrice));
-    const name = found.length === 1 && pricingText(found[0].skuName);
-    if (!name || used.has(name)) continue;
-    used.add(name);
+    if (found.length !== 1) continue;
+    used.add(pricingText(found[0].skuName));
     out.set(p, found);
   }
   const restNames = names.filter(t => !used.has(pricingText(t.skuName)));
