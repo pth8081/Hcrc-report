@@ -12,6 +12,7 @@ const { getConnection, invalidate: invalidateDataSource } = require('../lib/data
 const { extractTable, transformRow, computeScanFrom, addDays, startOfCurrentMonthUTC } = require('../lib/tableSyncEngine');
 const { SOURCE_DOMAIN: SKU_STATUS_DOMAIN, captureSkuStatusHistory } = require('../lib/skuStatusHistory');
 const { PRICE_DOMAIN, reconcilePrices } = require('../lib/giaBanReconcile');
+const { syncPromotions } = require('../lib/khuyenMaiGiaSync');
 const { upsertReportFacts } = require('../lib/upsert');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
@@ -976,11 +977,23 @@ async function runJobObjectLocked(job, connection) {
     }
 
     if (job.TargetDomain === PRICE_DOMAIN && job.Type === 'table') {
+      // Khuyến mại (bản 14.77) và giá đồng bộ độc lập: 1 bên lỗi thì bên kia vẫn chạy, rồi mới báo lỗi.
+      let promoError = null;
+      try {
+        const promo = await syncPromotions(await getConnection(job.DataSourceId), job, dwhPool);
+        logInfo(`  [${job.Name}] Khuyến mại: ${promo.active} chương trình, ghi ${promo.changed} dòng, xoá ${promo.removed} dòng.`);
+        rawCount += promo.changed + promo.removed;
+        updated += promo.changed;
+      } catch (err) { promoError = err; }
+
       // Lấy lại kết nối: connection có thể đã bị thay khi đọc nguồn gặp lỗi mạng.
-      const { written, renamed, full } = await reconcilePrices(await getConnection(job.DataSourceId), job, dwhPool);
+      const { written, renamed, full } = await reconcilePrices(await getConnection(job.DataSourceId), job, dwhPool).catch((err) => {
+        throw promoError ? new Error(`${err.message} | Khuyến mại lỗi: ${promoError.message}`) : err;
+      });
       logInfo(`  [${job.Name}] Đối soát ${full ? 'toàn bộ giá' : 'giá khuyến mại'}: sửa ${written} dòng giá, ${renamed} dòng tên hàng/mã vạch.`);
       rawCount += written + renamed;
       updated += written + renamed;
+      if (promoError) throw new Error(`Khuyến mại lỗi (giá thường vẫn đồng bộ đúng): ${promoError.message}`);
     }
 
     if (job.TargetDomain === SKU_STATUS_DOMAIN) {

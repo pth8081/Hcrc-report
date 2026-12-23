@@ -57,6 +57,22 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.77 — API giá bán: đủ khuyến mại ở mọi siêu thị, đúng giá quầy thu ngân
+
+Người dùng báo 23/12/2026: quét hộp kiwi 1001333876 ở ST Hải Phòng ra 200.000, tem và quầy thu 175.900.
+
+- **Nguyên nhân**: API lấy giá khuyến mại từ bảng giá trung tâm `RTPRICE`, bảng này chỉ có khuyến mại của vùng 000 và 002. Vùng 001,
+  200, 201 thiếu toàn bộ, khuyến mại riêng siêu thị thiếu gần hết, tổng cộng hơn 13.000 dòng. (Bản 14.76 sửa chọn vùng giá, không
+  phải nguyên nhân của lỗi này.)
+- **Sửa**: job giá đồng bộ thêm chương trình khuyến mại từ `RDISCINF` (domain `khuyenmai_gia`), API lấy giá thấp nhất trong các
+  chương trình đang áp dụng cho siêu thị, giống quầy thu ngân. Bỏ chương trình phải mua đủ số lượng.
+- So với 12.038 dòng bán thật ngày 22 và 23/12/2026: khớp 96,5%.
+- Tài liệu đối tác: ghi đúng `coKhuyenMai` là số 1/0 (trước ghi nhầm là true/false). Quy tắc A9 bổ sung "lấy giá thấp nhất".
+
+File: `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khuyến mại theo giá (DSMART16).sql`, `etl/lib/khuyenMaiGiaSync.js`,
+`etl/jobs/runSync.js`, `api-server/lib/promoPriceLookup.js`, `api-server/routes/v1/reports.js`,
+`deploy/api/api-gia-ban-cho-doi-tac.md`, `deploy/api/hướng_dẫn_nghiệp_vụ_api.md`, `quy_tắc_hệ_thống.md`.
+
 ## 14.76 — API giá bán: lấy đúng vùng giá của kho bán hàng, thêm trường `giaApDung`
 
 Theo yêu cầu người dùng 23/12/2026: có giá khuyến mại thì lấy giá khuyến mại, không có mới lấy giá thường.

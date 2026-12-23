@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.77 — API giá bán: đủ khuyến mại ở mọi siêu thị, đúng giá quầy thu ngân
+
+**Gồm luôn 14.75 và 14.76, chỉ cần làm các bước dưới đây. Có 1 VIEW mới trên DSMART16, PHẢI tạo TRƯỚC khi khởi động lại ETL. Không đổi
+bảng nào, không build lại trang nào.**
+
+1. Trên BRSERVERDTT, chạy file `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khuyến mại theo giá (DSMART16).sql`. Bảng kết quả cuối
+   phải có đủ vùng 001, 002, 200, 201, mỗi vùng khoảng 3.000 dòng "Cả vùng".
+2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/khuyenMaiGiaSync.js /opt/Hcrc-report/api-server/lib/promoPriceLookup.js`
+   phải thấy cả 2 file.
+3. `sudo -u hcrc -H pm2 restart hcrc-etl`, chờ job "Giá bán theo SKU - Live" chạy xong 1 lượt (tối đa 15 phút, đừng bấm "Chạy thử").
+   Xem log: `sudo -u hcrc -H pm2 logs hcrc-etl --lines 300 --nostream | grep "Khuyến mại:"` phải có từ khoảng 16.000 chương trình trở lên.
+4. `sudo -u hcrc -H pm2 restart hcrc-api-server`.
+5. `cd /opt/Hcrc-report/api-server && node scripts/seedGiaBanReport.js`, phải hiện "Đã cập nhật báo cáo".
+
+**Cách kiểm tra**: gọi API giá mã `1001333876`, mã điểm `010`: `giaKhuyenMai` và `giaApDung` phải là `175900`.
+
+---
+
 ## 14.76 — API giá bán: lấy đúng vùng giá của kho bán hàng, thêm trường `giaApDung`
 
 **Không đổi CSDL, không build lại trang nào.** Nên lên cùng 14.75 (bước của 14.75 ở ngay dưới).

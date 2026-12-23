@@ -9,7 +9,7 @@ const { upsertReportFacts } = require('./upsert');
 
 const PROMO_DOMAIN = 'khuyenmai_gia';
 const VIEW_NAME = 'dbo.vw_KhuyenMaiTheoGia';
-const DIMENSIONS = ['MaHangHienThi', 'MaVungGia', 'MaKho', 'MaChuongTrinh', 'TuNgay', 'DenNgay'];
+const DIMENSIONS = ['MaHangHienThi', 'MaVungGia', 'MaDiem', 'MaChuongTrinh', 'TuNgay', 'DenNgay'];
 const DELETE_BATCH = 1000;
 
 const keyOf = (code) => String(code).trim().toUpperCase();

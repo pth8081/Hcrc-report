@@ -2,7 +2,8 @@
 // đồng bộ 15 phút/lần từ bảng chương trình khuyến mại của DSMART, xem etl/lib/khuyenMaiGiaSync.js). Cần riêng vì bảng giá trung
 // tâm chỉ có khuyến mại của vùng 000 và 002.
 //
-// Thứ tự ưu tiên (người dùng chốt 23/12/2026): khuyến mại riêng của siêu thị, rồi mới tới khuyến mại cả vùng giá.
+// Nhiều chương trình cùng áp dụng (riêng siêu thị, cả vùng, hoặc trùng nhau) thì lấy GIÁ THẤP NHẤT, đúng như quầy thu ngân
+// (người dùng chốt 23/12/2026; so với giá bán thật: khớp 190/206 dòng, ưu tiên giá riêng chỉ khớp 136/206).
 const { getPool } = require('../db');
 
 const CACHE_TTL_MS = 60 * 1000;
@@ -21,7 +22,7 @@ async function loadPromosBySku() {
     const d = JSON.parse(r.Dimensions);
     if (!bySku.has(d.MaHangHienThi)) bySku.set(d.MaHangHienThi, []);
     bySku.get(d.MaHangHienThi).push({
-      zone: d.MaVungGia, stkId: d.MaKho, code: d.MaChuongTrinh, from: d.TuNgay, to: d.DenNgay,
+      zone: d.MaVungGia, maDiem: d.MaDiem, from: d.TuNgay, to: d.DenNgay,
       price: JSON.parse(r.Measures).GiaKhuyenMai, syncedAt: r.SyncedAt
     });
   }
@@ -33,12 +34,13 @@ const vnDayStart = (day) => Date.parse(`${day}T00:00:00.000Z`) - VN_OFFSET_MS;
 
 // Trả { price, changedAt }: price = null nếu không có khuyến mại; changedAt = lần gần nhất khuyến mại của mã này ở siêu thị này bắt
 // đầu, kết thúc hoặc bị sửa (null nếu không biết). So ngày theo giờ Việt Nam, tính cả ngày cuối (DenNgay).
-function pickPromo(promos, { zone, stkIds, now = Date.now() }) {
+// Giá khuyến mại không thấp hơn giá thường thì coi như không có: quầy thu giá thường.
+function pickPromo(promos, { zone, maDiem, regularPrice, now = Date.now() }) {
   const today = new Date(now + VN_OFFSET_MS).toISOString().slice(0, 10);
-  const applicable = promos.filter(p => (p.stkId ? stkIds.includes(p.stkId) : p.zone === zone));
-  const active = applicable.filter(p => p.from <= today && today <= p.to);
-  const newestFirst = (a, b) => b.from.localeCompare(a.from) || b.code.localeCompare(a.code);
-  const chosen = active.filter(p => p.stkId).sort(newestFirst)[0] || active.sort(newestFirst)[0] || null;
+  const applicable = promos.filter(p => (p.maDiem ? p.maDiem === maDiem : p.zone === zone));
+  const chosen = applicable
+    .filter(p => p.from <= today && today <= p.to && p.price > 0 && (!(regularPrice > 0) || p.price < regularPrice))
+    .sort((a, b) => a.price - b.price)[0] || null;
 
   const moments = applicable.flatMap(p => [vnDayStart(p.from), vnDayStart(p.to) + DAY_MS]);
   if (chosen) moments.push(new Date(chosen.syncedAt).getTime());

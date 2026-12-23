@@ -62,7 +62,9 @@ trong khoảng 1 giờ, kể cả khi giá không đổi.
 này giữ nguyên. Mốc mới nhất của mọi mã mà cũ hơn
 1 ngày thì job "Giá bán theo SKU - Live" đang lỗi, xem trang "Log" trên ETL.
 
-Giá tính tiền là **`giaApDung`**: có giá khuyến mại thì lấy giá khuyến mại, không có thì lấy giá thường. `giaThuong` là giá chưa
+Giá tính tiền là **`giaApDung`**: có giá khuyến mại thì lấy giá khuyến mại, không có thì lấy giá thường. Một mã có nhiều khuyến
+mại cùng lúc (cả vùng, riêng siêu thị) thì lấy giá thấp nhất, giống quầy thu ngân. Khuyến mại phải mua đủ số lượng thì không tính.
+Khuyến mại lấy từ chương trình khuyến mại trên DSMART, cập nhật 15 phút một lần. `giaThuong` là giá chưa
 trừ khuyến mại, không dùng để tính tiền.
 
 Siêu thị có nhiều kho thì lấy theo vùng giá của **kho bán hàng** (mã kho bắt đầu bằng 1), không theo kho chế biến (mã bắt đầu

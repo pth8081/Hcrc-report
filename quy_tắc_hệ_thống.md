@@ -20,7 +20,7 @@ báo xong. Lập ngày 22/12/2026.
 | A6 | **Làm tròn xuống** ở cột "TB 15 ngày" và "Tổng 15 ngày cao nhất" của Forecast Post: 19,99 thành 19 | Chỉ 2 nhóm cột này. Báo cáo khác vẫn làm tròn thông thường | `bc-forecast-post.md` |
 | A7 | **Doanh số toàn hệ thống** là toàn chuỗi Mart và Minimart; các số còn lại theo siêu thị đang chọn | Báo cáo ASM | `bc-asm.md` |
 | A8 | **Cửa hàng đóng cửa** khai theo **mã kho** ở ETL. Báo cáo doanh thu mặc định không tính, chọn "Gồm cửa hàng đã đóng cửa" thì hiện nhóm riêng và cộng vào tổng | Chỉ áp dụng với cửa hàng đã đóng, siêu thị đang mở không đổi. Tới hết ngày đóng cửa vẫn tính bình thường | `rp-server/lib/closedStores.js`, `bc-doanh-thu-tong-hop-hcrc.md` |
-| A9 | **Giá bán: có giá khuyến mại thì lấy giá khuyến mại, không có mới lấy giá thường.** API trả giá này ở trường `giaApDung` | Theo vùng giá của kho bán hàng (mã kho bắt đầu bằng 1), không theo kho chế biến | `deploy/api/api-gia-ban-cho-doi-tac.md` |
+| A9 | **Giá bán: có giá khuyến mại thì lấy giá khuyến mại, không có mới lấy giá thường.** API trả giá này ở trường `giaApDung`. **Nhiều khuyến mại cùng lúc (cả vùng, riêng siêu thị) thì lấy giá thấp nhất, giống quầy thu ngân** (người dùng chốt 23/12/2026) | Khuyến mại phải mua đủ số lượng thì không tính. Theo vùng giá của kho bán hàng (mã kho bắt đầu bằng 1), không theo kho chế biến | `deploy/api/api-gia-ban-cho-doi-tac.md` |
 
 ## B. Trình bày và xuất file
 

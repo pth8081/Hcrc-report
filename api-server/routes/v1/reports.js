@@ -34,6 +34,7 @@ const { parseCodeFilters, matchStores } = require('../../lib/codeFilters');
 const reportResultCache = require('../../lib/reportResultCache');
 const { loadDiemStkMapping } = require('../../lib/diemStkMapping');
 const { loadZoneLookup, pickSellingZone } = require('../../lib/zoneLookup');
+const { loadPromosBySku, pickPromo } = require('../../lib/promoPriceLookup');
 const { loadBarcodeLookup, loadAltBarcodesBySku } = require('../../lib/barcodeLookup');
 
 const router = express.Router();
@@ -103,7 +104,7 @@ async function handleSingleLookup(req, res, definition, columns) {
   const matchField = t.maHangField;
   const matchValue = maHang;
 
-  const cacheKey = ['gia-ban-singleLookup', req.params.reportId, matchField, matchValue, zone, req.query.fields || ''];
+  const cacheKey = ['gia-ban-singleLookup', req.params.reportId, matchField, matchValue, zone, maDiem, req.query.fields || ''];
   let payload = reportResultCache.get(cacheKey);
   if (!payload) {
     const dwhPool = await getPool('DWH');
@@ -120,6 +121,16 @@ async function handleSingleLookup(req, res, definition, columns) {
       return res.status(404).json({ error: `Không tìm thấy giá cho ${inputLabel} "${maVach || matchValue}" ở vùng giá của siêu thị "${maDiem}"` });
     }
     const row = { id: result.recordset[0].Id, sourceSystem: result.recordset[0].SourceSystem, entityCode: result.recordset[0].EntityCode, eventDate: result.recordset[0].EventDate, dimensions: JSON.parse(result.recordset[0].Dimensions || '{}'), measures: result.recordset[0].Measures ? JSON.parse(result.recordset[0].Measures) : {}, syncedAt: result.recordset[0].SyncedAt };
+
+    // Giá khuyến mại lấy từ chương trình khuyến mại (bản 14.77), thay cho cột có sẵn ở bảng giá: bảng giá trung tâm thiếu khuyến
+    // mại của vùng 001, 200, 201 và khuyến mại riêng siêu thị. Chưa đồng bộ được chương trình nào thì dùng tạm cột có sẵn.
+    const promosBySku = await loadPromosBySku();
+    if (promosBySku.size) {
+      const promo = pickPromo(promosBySku.get(String(matchValue).trim()) || [], { zone, maDiem, regularPrice: row.measures.GiaThuong });
+      row.measures.GiaKhuyenMai = promo.price;
+      row.dimensions.CoKhuyenMai = promo.price === null ? 0 : 1;
+      if (promo.changedAt > row.syncedAt) row.syncedAt = promo.changedAt;
+    }
     payload = { reportId: req.params.reportId, ...projectColumns(row, columns) };
 
     // attachAltBarcodes (bản 10.78, theo yêu cầu người dùng — "gửi cả 3 mã

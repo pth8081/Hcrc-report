@@ -65,7 +65,7 @@ lỗi `400`.
   "dsMaVach": ["8934696001589", "8934696001596"],
   "giaThuong": 24000,
   "giaKhuyenMai": 21500,
-  "coKhuyenMai": true,
+  "coKhuyenMai": 1,
   "giaApDung": 21500,
   "capNhatLuc": "2026-11-10T09:00:18.000Z"
 }
@@ -80,11 +80,13 @@ lỗi `400`.
 | `maVach` | chuỗi hoặc `null` | Mã vạch MẶC ĐỊNH (EAN-13) — `null` nếu chưa khai |
 | `dsMaVach` | mảng chuỗi (có thể rỗng `[]`) | **TOÀN BỘ** mã vạch đã đăng ký của mặt hàng này (gồm cả `maVach`) — 1 mặt hàng có thể có NHIỀU mã vạch. Nếu hệ thống đối tác tự lưu/đối chiếu mã vạch phía mình, dùng `dsMaVach` (không chỉ `maVach`) để tránh bỏ sót mã vạch phụ hợp lệ (bản 10.78) |
 | `giaThuong` | số | Giá bán thường (chưa áp khuyến mại) |
-| `giaKhuyenMai` | số hoặc `null` | Giá SAU khi áp khuyến mại đang hiệu lực — `null` nếu KHÔNG có khuyến mại nào đang áp dụng (dùng `giaThuong`) |
-| `coKhuyenMai` | boolean | `true` nếu `giaKhuyenMai` đang có giá trị |
-| `giaApDung` | số | **Giá để tính tiền cho khách**: có giá khuyến mại (lớn hơn 0) thì là giá khuyến mại, không có thì là giá thường. Đối tác chỉ cần đọc trường này |
-| `capNhatLuc` | chuỗi ISO 8601 (giờ UTC, cộng 7 giờ ra giờ Việt Nam) | Lần gần nhất BRGMART ghi nhận **giá của đúng mã này thay đổi**. Giá không đổi thì mốc này giữ nguyên (kể cả khi chỉ đổi tên hàng hoặc mã vạch), nên 1 mã có mốc cũ không có nghĩa là giá sai. Muốn biết hệ thống giá còn chạy không thì xem mốc **mới nhất trong nhiều mã**: phải là hôm nay hoặc hôm qua |
+| `giaKhuyenMai` | số hoặc `null` | Giá SAU khi áp khuyến mại đang hiệu lực tại đúng siêu thị này. Có nhiều khuyến mại cùng lúc (cả vùng, riêng siêu thị) thì là giá thấp nhất, giống quầy thu ngân. `null` nếu không có khuyến mại nào |
+| `coKhuyenMai` | số | `1` nếu `giaKhuyenMai` đang có giá trị, `0` nếu không. Là số, không phải `true`/`false` |
+| `giaApDung` | số | **Giá để tính tiền cho khách**: có giá khuyến mại thì là giá khuyến mại, không có thì là giá thường. Đối tác chỉ cần đọc trường này |
+| `capNhatLuc` | chuỗi ISO 8601 (giờ UTC, cộng 7 giờ ra giờ Việt Nam) | Lần gần nhất BRGMART ghi nhận **giá của đúng mã này tại siêu thị này thay đổi**, gồm cả lúc khuyến mại bắt đầu hoặc kết thúc. Giá không đổi thì mốc này giữ nguyên (kể cả khi chỉ đổi tên hàng hoặc mã vạch), nên 1 mã có mốc cũ không có nghĩa là giá sai. Muốn biết hệ thống giá còn chạy không thì xem mốc **mới nhất trong nhiều mã**: phải là hôm nay hoặc hôm qua |
 
+> Khuyến mại chỉ có khi mua đủ số lượng (ví dụ mua từ 30 sản phẩm) không nằm trong API này: `giaApDung` là giá khi mua lẻ.
+>
 > **Giá cuối cùng để tính tiền cho khách là `giaApDung`.** KHÔNG dùng `giaThuong` để tính tiền, vì đó là giá chưa trừ
 > khuyến mại. Nên gọi API ngay lúc quét mã. App lưu sẵn giá trên máy sẽ hiện giá cũ khi khuyến mại bắt đầu hoặc kết thúc
 > (giá đồng bộ 15 phút một lần), nên chỉ dùng giá lưu sẵn khi mất mạng.
@@ -117,13 +119,24 @@ curl "https://api.brgmart.vn/api/v1/reports/gia-ban/run?maVach=8934696001589&maD
 
 **Nguồn dữ liệu** (đã xác nhận bằng dữ liệu thật trên DSMART16, không
 đoán):
+- **Giá khuyến mại (bản 14.77)** lấy từ bảng chương trình khuyến mại `dbo.RDISCINF`, qua VIEW `dbo.vw_KhuyenMaiTheoGia`, domain
+  `khuyenmai_gia`. Lý do: bảng giá trung tâm `RTPRICE` chỉ được ghi khuyến mại cho vùng 000 và 002; ngày 23/12/2026 thiếu toàn bộ
+  khuyến mại của vùng 001, 200, 201 và hầu hết khuyến mại riêng siêu thị. Cách tính, đã so với 12.038 dòng bán thật ngày 22 và
+  23/12/2026 (khớp 96,5%, phần còn lại chủ yếu là mua nhiều hoặc giảm thêm trên hoá đơn):
+  1. Lấy chương trình loại `CHG_TYPE = '03'` đang bật, `CHG_VALUE` là giá bán mới. Áp dụng từ 0 giờ `FR_DATE` tới hết ngày
+     `TO_DATE`, giờ Việt Nam.
+  2. Áp dụng cho siêu thị nếu `NODE_ID` trống và trùng vùng giá, hoặc `NODE_ID` bằng **mã điểm** của siêu thị.
+  3. Bỏ chương trình có điều kiện (`SOLD_QTY > 0`: phải mua đủ số lượng; số tiền, thẻ, giờ, thứ): mua lẻ quầy vẫn thu giá thường.
+  4. Nhiều chương trình thì lấy **giá thấp nhất**. Giá khuyến mại không thấp hơn giá thường thì coi như không có.
+  5. Loại `05` (25 dòng) quầy vẫn thu giá thường. Loại `01` (4 dòng) chưa có lượt bán để đối chiếu nên trả giá thường.
+
+  Job giá đọc lại toàn bộ VIEW mỗi 15 phút (`etl/lib/khuyenMaiGiaSync.js`), xoá chương trình đã tắt hoặc xoá ở DSMART. API chọn giá
+  ở `api-server/lib/promoPriceLookup.js`. DWH chưa có chương trình nào thì API dùng tạm giá khuyến mại ở `RTPRICE`.
 - `dbo.RTPRICE` — bảng giá, khoá theo `(ZONE_CODE, SKU_ID)`. Cột
   `RTPRICE` = giá thường. Cột `DISC_CODE`/`DISC_RTPR` — khi `DISC_CODE`
   khác rỗng, `DISC_RTPR` là giá ĐÃ TÍNH SẴN sau khuyến mại đang hiệu lực
   (DSMART tự cập nhật liên tục trong ngày, nhiều khả năng qua stored
-  procedure có sẵn `spK_PriceSync`) — KHÔNG tự tính lại luật khuyến mại ở
-  `dbo.RDISCINF` (bảng luật khuyến mại phức tạp, chỉ tham khảo khi cần
-  điều tra sâu).
+  procedure có sẵn `spK_PriceSync`). Từ bản 14.77 chỉ dùng làm dự phòng, xem gạch đầu dòng trên.
 - Giá áp theo VÙNG (`ZONE_CODE`), KHÔNG áp riêng từng siêu thị — mỗi mã
   kho thuộc đúng 1 vùng qua `dbo.STOCK.ZONE_CODE`.
 - **Chọn vùng giá (bản 14.76)**: 1 mã Điểm có nhiều kho, mỗi kho có vùng giá riêng. API chỉ lấy vùng của **kho bán hàng** (mã kho
@@ -160,7 +173,8 @@ nhớ. Đổi tên rồi đổi lại ngay trong vòng 1 giờ thì có vùng gi
 
 **Các bước triển khai (theo đúng thứ tự):**
 
-1. Chạy cả 3 VIEW trên CSDL `DSMART16` (AN TOÀN chạy lại nhiều lần):
+1. Chạy cả 4 VIEW trên CSDL `DSMART16` (AN TOÀN chạy lại nhiều lần):
+   `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Khuyến mại theo giá (DSMART16).sql`,
    `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Giá bán theo SKU (DSMART16).sql`,
    `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Vùng giá theo siêu thị (DSMART16).sql`,
    `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Mã vạch theo SKU (DSMART16).sql`.
