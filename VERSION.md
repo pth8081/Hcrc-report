@@ -57,6 +57,18 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.82 — API giá bán trả lời nhanh, hết lỗi "Chưa có giá" do chờ lâu
+
+Người dùng báo app BRG Scan and Checkout hiện "Chưa có giá" ở mã 2002306816, trong khi DSMART và DWH đều có giá 21.000đ.
+
+- **Nguyên nhân có số liệu**: log thật 23/12/2026 cho thấy mỗi lần gọi API giá mất trung bình 2,2 giây, có lần hơn 10 giây. Câu tra giá
+  gọi `JSON_VALUE()` trong WHERE nên không dùng được index, phải đọc gần 900.000 dòng. Giỏ hàng nhiều mã gọi cùng lúc thì các câu xếp
+  hàng chờ nhau. Chưa có log phía app nên chưa khẳng định được app bỏ cuộc sau bao lâu.
+- **Sửa**: tra theo cột `MaHangHienThi` đã có index sẵn (`api-server/routes/v1/reports.js`). Không đổi CSDL, không đổi kết quả trả về.
+- Danh sách mã vạch (hơn 90.000 dòng) nhớ 5 phút và đọc lại ở nền, không lần quét nào phải chờ (`api-server/lib/barcodeLookup.js`).
+- Máy thử, 400.000 dòng giá: 1 mã từ 271 ms còn 4 ms; 55 mã cùng lúc từ 17,6 giây còn 0,15 giây. 88 yêu cầu ra kết quả giống hệt bản cũ.
+- Lỗi 404 của API giá nay ghi log kèm mã hàng, mã điểm (`pm2 logs hcrc-api-server`), vì `api.RequestLog` không lưu tham số.
+
 ## 14.81 — Hỏi "Loại trừ dòng trùng?" ở mọi trang nhập file
 
 Theo yêu cầu người dùng 23/12/2026: *"Phần đồng ý và loại trừ bạn này làm trên tất cả form báo cáo đúng ko?"*, *"làm 14.81 theo đề xuất nhé"*.

@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.82 — API giá bán trả lời nhanh, hết lỗi "Chưa có giá" do chờ lâu
+
+**Không đổi CSDL, không build lại trang nào, không khởi động lại ETL.** Đối tác không phải sửa gì.
+
+0. Kiểm tra trên `HCRC_DWH` (chỉ đọc), phải ra 1:
+   `SELECT COUNT(*) FROM sys.indexes WHERE name = 'IX_ReportFacts_MaHangHienThi' AND is_disabled = 0;`
+   Ra 0 thì dừng lại, báo trước khi làm tiếp: không có index này thì API vẫn chậm.
+1. Up code như mọi khi. Kiểm tra: `grep -c "STALE_LIMIT_MS" /opt/Hcrc-report/api-server/lib/barcodeLookup.js` phải ra `3`.
+2. `sudo -u hcrc -H pm2 restart hcrc-api-server`.
+
+**Cách kiểm tra**: quét lại mã `2002306816` trên app, phải ra giá. Trang "Lịch sử gọi API" ở api-admin: thời gian của `gia-ban` phải giảm từ
+hơn 2.000 ms xuống dưới 200 ms. Mã nào vẫn không có giá thì xem
+`sudo -u hcrc -H pm2 logs hcrc-api-server --lines 2000 --nostream | grep "gia-ban\] 404"`.
+
+---
+
 ## 14.81 — Hỏi "Loại trừ dòng trùng?" ở mọi trang nhập file
 
 **Không đổi bảng CSDL.** Gồm luôn 14.80; chưa lên 14.80 thì PHẢI làm bước 1 của 14.80 (chạy lệnh trên `HCRC_DWH`) TRƯỚC khi up code.

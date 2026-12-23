@@ -173,6 +173,10 @@ trống ở hơn 63.000 mã và nhiều mã ghi đơn vị thùng (`TN`) trong k
 dùng). DSMART lưu tên bằng phông TCVN3, API đổi sang Unicode ở `api-server/lib/unitName.js`, gộp `Kilogam` thành `Kg`, `Lit` thành `Lít`.
 6.642 mã chưa khai đơn vị thì trả `null`.
 
+**Tốc độ (bản 14.82)**: câu tra giá lọc theo cột `MaHangHienThi` của `dwh.ReportFacts` (index `IX_ReportFacts_MaHangHienThi`), không gọi
+`JSON_VALUE()` trong WHERE: cách cũ mất hơn 2 giây mỗi lần gọi. Danh sách mã vạch nhớ 5 phút, đọc lại ở nền. Mã không có giá (404) được ghi vào
+log của `hcrc-api-server` kèm mã hàng và mã điểm.
+
 **Tên hàng, mã vạch, mã hàng, đơn vị tính (bản 14.75, 14.78)**: đổi các thông tin này ở DSMART không làm đổi ngày sửa của giá, nên lượt so toàn bộ mỗi
 giờ so luôn cả chúng và chỉ thay phần mô tả, giữ nguyên `SyncedAt` (tức `capNhatLuc`). Để không đọc lại cả triệu dòng mỗi giờ,
 DWH chỉ được đọc 1 lần sau khi khởi động ETL và 1 lần mỗi ngày (lượt đầu tiên sau 5 giờ sáng); các lượt khác so với thông tin đã

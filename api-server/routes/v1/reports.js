@@ -75,6 +75,11 @@ async function handleSingleLookup(req, res, definition, columns) {
   let maHang = req.query.maHang;
   const maVach = req.query.maVach;
   const maDiem = req.query.maDiem;
+  // api.RequestLog không lưu tham số, nên ghi log để tra được đối tác hỏi mã nào mà không có giá.
+  const notFound = (error) => {
+    console.warn(`⚠️  [${req.params.reportId}] 404 ${JSON.stringify({ maDiem, maHang: req.query.maHang, maVach }).slice(0, 300)}: ${String(error).slice(0, 300)}`);
+    return res.status(404).json({ error });
+  };
   const inputLabel = maHang ? 'mã hàng' : 'mã vạch'; // nhãn lỗi theo ĐÚNG tham số đối tác đã gửi lên, không đổi sau khi dịch maVach -> maHang bên dưới
   if (!maDiem || (!maHang && !maVach)) {
     return res.status(400).json({ error: 'Thiếu tham số bắt buộc: maDiem, và ít nhất 1 trong 2 tham số maHang hoặc maVach' });
@@ -92,13 +97,13 @@ async function handleSingleLookup(req, res, definition, columns) {
   const diemMapping = await loadDiemStkMapping();
   const diemInfo = diemMapping.get(maDiem);
   if (!diemInfo || !diemInfo.maStkMoi.length) {
-    return res.status(404).json({ error: `Không tìm thấy siêu thị với mã Điểm "${maDiem}"` });
+    return notFound(`Không tìm thấy siêu thị với mã Điểm "${maDiem}"`);
   }
 
   const zoneLookup = await loadZoneLookup();
   const zone = pickSellingZone(diemInfo.maStkMoi, zoneLookup);
   if (!zone) {
-    return res.status(404).json({ error: `Chưa xác định được vùng giá cho siêu thị với mã Điểm "${maDiem}" — kiểm tra lại job đồng bộ "Vùng giá theo siêu thị"` });
+    return notFound(`Chưa xác định được vùng giá cho siêu thị với mã Điểm "${maDiem}" — kiểm tra lại job đồng bộ "Vùng giá theo siêu thị"`);
   }
 
   const t = definition.singleLookup;
@@ -109,19 +114,25 @@ async function handleSingleLookup(req, res, definition, columns) {
   let payload = reportResultCache.get(cacheKey);
   if (!payload) {
     const dwhPool = await getPool('DWH');
-    const request = dwhPool.request().input('domain', sql.VarChar(50), definition.domain).input('matchValue', sql.NVarChar(200), matchValue).input('zone', sql.NVarChar(50), zone);
-    const result = await request.query(`
-      SELECT TOP 1 Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain
-        AND RTRIM(JSON_VALUE(Dimensions, '$.${matchField}')) = @matchValue
-        AND RTRIM(JSON_VALUE(Dimensions, '$.${t.zoneField}')) = @zone
-      ORDER BY EventDate DESC, Id DESC
-    `);
-    if (!result.recordset.length) {
-      return res.status(404).json({ error: `Không tìm thấy giá cho ${inputLabel} "${maVach || matchValue}" ở vùng giá của siêu thị "${maDiem}"` });
+    // Bản 14.82: lọc theo cột tính sẵn cùng tên với matchField (có index riêng, xem dwh/schema.sql). Gọi JSON_VALUE() trong WHERE
+    // thì mỗi lần tra giá phải đọc gần 900.000 dòng, mất hơn 2 giây. Không dùng TOP 1 ... ORDER BY EventDate: SQL Server có thể
+    // chọn quét theo ngày thay vì theo mã. 1 mã chỉ có vài dòng (mỗi vùng giá 1 dòng) nên chọn vùng và dòng mới nhất ở đây.
+    const result = await dwhPool.request()
+      .input('domain', sql.VarChar(50), definition.domain).input('matchValue', sql.NVarChar(200), matchValue)
+      .query(`
+        SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
+        FROM dwh.ReportFacts WHERE Domain = @domain AND [${matchField}] = @matchValue
+      `);
+    const row = result.recordset
+      .map(r => ({
+        id: Number(r.Id), sourceSystem: r.SourceSystem, entityCode: r.EntityCode, eventDate: r.EventDate,
+        dimensions: JSON.parse(r.Dimensions || '{}'), measures: r.Measures ? JSON.parse(r.Measures) : {}, syncedAt: r.SyncedAt
+      }))
+      .filter(r => String(r.dimensions[t.zoneField] ?? '').trim() === zone)
+      .sort((a, b) => b.eventDate - a.eventDate || b.id - a.id)[0];
+    if (!row) {
+      return notFound(`Không tìm thấy giá cho ${inputLabel} "${maVach || matchValue}" ở vùng giá của siêu thị "${maDiem}"`);
     }
-    const row = { id: result.recordset[0].Id, sourceSystem: result.recordset[0].SourceSystem, entityCode: result.recordset[0].EntityCode, eventDate: result.recordset[0].EventDate, dimensions: JSON.parse(result.recordset[0].Dimensions || '{}'), measures: result.recordset[0].Measures ? JSON.parse(result.recordset[0].Measures) : {}, syncedAt: result.recordset[0].SyncedAt };
 
     // Giá khuyến mại lấy từ chương trình khuyến mại (bản 14.77), thay cho cột có sẵn ở bảng giá: bảng giá trung tâm thiếu khuyến
     // mại của vùng 001, 200, 201 và khuyến mại riêng siêu thị. Chưa đồng bộ được chương trình nào thì dùng tạm cột có sẵn.

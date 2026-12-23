@@ -17,12 +17,23 @@
 // lần) — xem api-server/routes/v1/reports.js (definition.attachAltBarcodes).
 const { getPool } = require('../db');
 
-const CACHE_TTL_MS = 60 * 1000;
-let cache = null; // { expiresAt, lookup: Map<MaVach, MaHangHienThi>, bySku: Map<MaHangHienThi, string[]> }
+// Bản 14.82: danh mục có hơn 90.000 mã vạch, mỗi lần đọc mất cả giây. Danh sách quá 5 phút thì vẫn trả ngay danh sách đang có và
+// đọc lại ở nền, để không lần quét nào phải chờ. Nhiều yêu cầu cùng lúc chỉ đọc DWH 1 lần. Quá 1 giờ thì chờ đọc mới.
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const STALE_LIMIT_MS = 60 * 60 * 1000;
+let cache = null; // { loadedAt, lookup: Map<MaVach, MaHangHienThi>, bySku: Map<MaHangHienThi, string[]> }
+let loading = null;
 
 async function loadBarcodeData() {
-  if (cache && cache.expiresAt > Date.now()) return cache;
+  const age = cache ? Date.now() - cache.loadedAt : Infinity;
+  if (age < CACHE_TTL_MS) return cache;
+  loading = loading || readBarcodeData().then((data) => { cache = data; return data; }).finally(() => { loading = null; });
+  if (age >= STALE_LIMIT_MS) return loading;
+  loading.catch(err => console.warn(`⚠️  [barcodeLookup] Không đọc lại được danh sách mã vạch, dùng tạm danh sách cũ: ${err.message}`));
+  return cache;
+}
 
+async function readBarcodeData() {
   const pool = await getPool('DWH');
   const result = await pool.request().query(`
     SELECT JSON_VALUE(Dimensions, '$.MaVach') AS MaVach, JSON_VALUE(Dimensions, '$.MaHangHienThi') AS MaHangHienThi
@@ -37,8 +48,7 @@ async function loadBarcodeData() {
     if (!bySku.has(r.MaHangHienThi)) bySku.set(r.MaHangHienThi, []);
     bySku.get(r.MaHangHienThi).push(r.MaVach);
   }
-  cache = { expiresAt: Date.now() + CACHE_TTL_MS, lookup, bySku };
-  return cache;
+  return { loadedAt: Date.now(), lookup, bySku };
 }
 
 async function loadBarcodeLookup() {
