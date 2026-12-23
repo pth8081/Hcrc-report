@@ -414,8 +414,8 @@ ràng ngay, không âm thầm chạy sai.
 4. Với MỖI khối (BRG = không lọc, LFL = lọc theo `lflStkIds`, NSO = lọc
    theo `nsoStkIds`) — gộp dữ liệu theo `DEPT_ID`, PUSH 1 dòng
    `__isSectionHeader` (tiêu đề ngang mở đầu khối) + 1 dòng/ngành hàng
-   ĐÃ CÓ Chỉ tiêu HOẶC CÓ doanh thu thật trong kỳ đang xem (bản 9.77 +
-   10.10, xem dưới — KHÔNG còn cố định đủ 12 dòng) + 1 dòng "Tổng cộng"
+   ĐÃ CÓ Chỉ tiêu HOẶC CÓ doanh thu thật ở kỳ đang xem hoặc 1 trong các
+   kỳ so sánh (bản 9.77 + 10.10 + 14.74, xem dưới — KHÔNG còn cố định đủ 12 dòng) + 1 dòng "Tổng cộng"
    (`__isSubtotal`).
 
 **Bản 9.77** (theo yêu cầu người dùng — "up ngành hàng nào chỉ hiện ra
@@ -432,11 +432,13 @@ thu ngay cả khi không có dữ liệu chỉ tiêu"): MỞ RỘNG điều ki�
 ngành hàng CÓ DOANH THU THẬT (kỳ hiện tại HOẶC cùng kỳ năm trước, ở BẤT
 KỲ `STK_ID` nào trong toàn hệ thống, không lọc theo khối) **CŨNG** hiện
 dòng dù CHƯA có Chỉ tiêu kỳ đó — trước bản này bị ẩn hẳn (dù phát sinh
-doanh thu thật). Điều kiện đầy đủ (OR):
-`targetMap.has(code) || globalCurrentMap.has(code) || globalLastYearMap.has(code)`.
+doanh thu thật).
+
 **Bản 14.74 (người dùng chốt 23/12/2026)**: thêm ngành hàng chỉ có doanh thu tháng trước (M-1) hoặc ở khoảng "So sánh tuỳ
 chỉnh" đang chọn; cột Thực đạt kỳ này của ngành đó là 0. Trước đây các ngành này bị ẩn nên "% so cùng M-1" ở dòng Tổng cộng cao
-hơn thật.
+hơn thật. Điều kiện đầy đủ, chỉ cần 1 trong 5: có Chỉ tiêu; có doanh thu kỳ đang xem; cùng kỳ năm trước (Y-1); tháng trước (M-1);
+khoảng so sánh tuỳ chỉnh.
+
 Ngành hàng CHƯA nhập Chỉ tiêu VÀ CHƯA phát sinh doanh thu ở kỳ nào (cả hệ
 thống) — vẫn KHÔNG có dòng riêng, tránh hiện 12 dòng trắng mỗi kỳ không
 ai cần xem. Dòng nào thiếu Chỉ tiêu, cột "Chỉ tiêu"/"% so chỉ tiêu" hiện

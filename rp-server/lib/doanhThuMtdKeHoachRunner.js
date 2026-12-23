@@ -487,12 +487,6 @@ const BAN_LE_TRU_B2B_GROUP = {
   keys: ['banLeTruB2BHienTai', 'banLeTruB2BThangTruoc', 'banLeTruB2BNamTruoc', 'tySoBanLeTruB2BThangTruoc', 'tySoBanLeTruB2BNamTruoc']
 };
 
-// buildGroupRow (bản 11.52) — gộp NHIỀU dòng siêu thị thành 1 dòng tổng
-// hợp (Tổng toàn chuỗi/NSO/LFL, xem file mẫu "0_Thực đạt MTD..." sheet
-// "Tháng 11.2026" dòng "Grand Total"/"Phố Nối..."/"LFL") — CỘNG DỒN từng
-// field số (null coi như 0, ĐÚNG tinh thần Excel SUM() bỏ qua ô trống),
-// % TÍNH LẠI từ tử/mẫu đã cộng dồn (KHÔNG lấy trung bình cộng % từng dòng
-// — sai về mặt toán học khi các siêu thị có quy mô khác nhau).
 // Cột của kỳ đang xem (kể cả % so với kỳ khác) không tự trống khi siêu thị chưa có Thực đạt lẫn Chỉ tiêu.
 const CURRENT_PERIOD_FIELDS = [
   'chiTieuBanLe', 'chiTieuB2B', 'thucDatBanLe', 'thucDatB2B', 'cttv', 'horeca', 'khachBuon', 'bill',
@@ -501,6 +495,12 @@ const CURRENT_PERIOD_FIELDS = [
   'banLeTruB2BHienTai', 'tySoBanLeTruB2BThangTruoc', 'tySoBanLeTruB2BNamTruoc'
 ];
 
+// buildGroupRow (bản 11.52) — gộp NHIỀU dòng siêu thị thành 1 dòng tổng
+// hợp (Tổng toàn chuỗi/NSO/LFL, xem file mẫu "0_Thực đạt MTD..." sheet
+// "Tháng 11.2026" dòng "Grand Total"/"Phố Nối..."/"LFL") — CỘNG DỒN từng
+// field số (null coi như 0, ĐÚNG tinh thần Excel SUM() bỏ qua ô trống),
+// % TÍNH LẠI từ tử/mẫu đã cộng dồn (KHÔNG lấy trung bình cộng % từng dòng
+// — sai về mặt toán học khi các siêu thị có quy mô khác nhau).
 function buildGroupRow(label, rows) {
   const sum = (key) => rows.reduce((acc, r) => acc + (num(r[key]) || 0), 0);
   const anyNonNull = (key) => rows.some(r => r[key] !== null && r[key] !== undefined);
@@ -934,7 +934,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
       phanList.push(moTaPhan(banBuonUnclassifiedRounded, 'thuộc khách hàng CHƯA phân hạng đúng (dbo.DEALER.CS_LEVEL khác 1/2/3, hoặc để trống — hoặc STK_ID chưa khai trong "Ánh xạ Điểm - STK_ID")'));
     }
     if (banBuonOrphanRounded !== 0) {
-      phanList.push(moTaPhan(banBuonOrphanRounded, 'thuộc mã Điểm CHƯA có Thực đạt/Chỉ tiêu nào trong kỳ nên không hiện dòng nào trên báo cáo'));
+      phanList.push(moTaPhan(banBuonOrphanRounded, 'thuộc mã Điểm CHƯA có Thực đạt/Chỉ tiêu nào trong kỳ nên không được tính vào các cột này'));
     }
     warnings.push(`Có doanh thu bán buôn trong kỳ KHÔNG rơi vào cột CTTV/Horeca/Khách buôn nào: ${phanList.join('; ')}. Kiểm tra CS_LEVEL/Ánh xạ Điểm trên DSMART16, hoặc đợi mã Điểm đó có đủ dữ liệu Thực đạt/Chỉ tiêu.`);
   }

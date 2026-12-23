@@ -59,7 +59,8 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 ## 14.74 — Doanh thu MTD theo kế hoạch, doanh thu theo ngành hàng: số kỳ so sánh cộng đủ
 
-Làm tiếp bản 14.73 cho 2 báo cáo còn lại, theo yêu cầu người dùng 23/12/2026. Số của kỳ đang xem không đổi.
+Làm tiếp bản 14.73 cho 2 báo cáo còn lại, theo yêu cầu người dùng 23/12/2026. Số của kỳ đang xem không đổi (riêng khi chọn gồm
+cửa hàng đã đóng cửa: số lẻ phát sinh sau ngày đóng của cửa hàng không có Thực đạt lẫn Chỉ tiêu kỳ này thì để trống).
 
 - **Theo dõi doanh thu MTD theo kế hoạch**: siêu thị kỳ này chưa có doanh thu và chỉ tiêu nhưng có doanh thu tháng trước, năm trước
   hoặc ở khoảng so sánh tuỳ chỉnh thì hiện thêm dòng (cột kỳ này để trống) và được cộng vào Tổng toàn chuỗi, NSO, LFL. Siêu thị đã
