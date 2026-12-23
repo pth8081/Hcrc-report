@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.71 — Nhóm "Cửa hàng đóng cửa" cho mọi báo cáo doanh thu, cột % có 2 số thập phân
+
+**Có đổi CSDL `HCRC_ETL` (thêm 1 bảng). Không đụng dữ liệu đã đồng bộ. Không cần chạy lại script seed báo cáo.**
+
+Các bước triển khai:
+1. Trên `HCRC_ETL`: chạy `etl-db/schema.sql`, rồi `etl-db/grants.sql`.
+2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/closedStores.js` phải thấy file.
+3. Build lại `etl-admin` và `rp-user`.
+4. `pm2 restart hcrc-etl hcrc-rp-server`.
+5. ETL → "Phân quyền" → "Vai trò": cấp quyền trang "Cửa hàng đóng cửa" cho người khai.
+6. ETL → "Cửa hàng đóng cửa": khai từng cửa hàng theo mã kho và ngày bán cuối cùng. Chưa khai thì báo cáo chưa đổi gì.
+
+**Cách kiểm tra**: mở "Báo cáo tổng hợp doanh thu siêu thị", dưới tên báo cáo có "Không gồm N cửa hàng đã đóng cửa". Chọn "Gồm cửa
+hàng đã đóng cửa" rồi bấm "Lọc": có nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA" và tổng năm tăng đúng bằng doanh thu nhóm đó. Nếu không thấy gì dù
+đã khai: xem Log của trang báo cáo có dòng "Không đọc được etl.ClosedStores" không, có thì chạy lại bước 1.
+
+---
+
 ## 14.70 — Giá bán cho đối tác: đủ mã, đúng giá khuyến mại
 
 **Không đổi CSDL, không cần build lại trang nào. Chỉ có 2 câu SQL kiểm tra ở bước 0, không sửa dữ liệu.**

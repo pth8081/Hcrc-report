@@ -22,15 +22,12 @@
 // "bc-doanh-thu-tong-hop-hcrc.md" mục ghi chú bản 10.86.
 //
 // TÁI DÙNG tối đa hạ tầng đã có (không viết lại):
-//   - fetchAllReportRows/aggregateDailyRowsByEntity (compositeReportRunner.js)
-//     — gọi domain qua lib/reportEngine.js, cộng dồn nhiều ngày về 1 dòng.
+//   - aggregateDailyRowsByEntity (compositeReportRunner.js) — cộng dồn nhiều ngày về 1 dòng.
 //   - remapRowsToDiem (lib/diemStkMapping.js) — dịch STK_ID -> mã Điểm,
 //     CỘNG DỒN đúng theo danh sách MaStkMoi của từng mã Điểm.
-//   - buildBuIdLookup (lib/diemStkMapping.js) — dịch BU_ID -> mã Điểm cho
-//     domain `giaodich_chinhanh` (khác hẳn STK, chỉ 1-1 không phải danh
-//     sách, nên dịch tay ở allocateByBuId() dưới đây, không qua
-//     remapRowsToDiem — hàm đó CHỈ xử lý đúng kiểu danh sách STK).
-//   - runSalesTargetsBlockRange (lib/salesTargetsReader.js) — Chỉ tiêu,
+//   - loadRevenueStores/sumTransactionsByStore (lib/closedStores.js) — danh sách siêu thị đã xử lý cửa hàng đóng
+//     cửa, và dịch BU_ID -> siêu thị cho domain `giaodich_chinhanh`.
+//   - fetchTargetRows/aggregateTargetRowsByEntity (lib/salesTargetsReader.js) — Chỉ tiêu,
 //     DÙNG CHUNG domain `sales-targets-hcrc` đã có cho "Doanh thu cuối
 //     ngày" (theo yêu cầu người dùng, KHÔNG tạo Chỉ tiêu riêng).
 //
@@ -48,9 +45,13 @@
 // (Doanh thu luỹ kế tháng / số ngày đã qua trong tháng) × tổng số ngày
 // trong tháng, so với Kế hoạch DT (cả tháng).
 const { sql, getPool } = require('../db');
-const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
-const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
-const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup } = require('./diemStkMapping');
+const { aggregateDailyRowsByEntity } = require('./compositeReportRunner');
+const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
+const { remapRowsToDiem } = require('./diemStkMapping');
+const {
+  loadRevenueStores, sumTransactionsByStore, addClosedStoresNote, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL,
+  CLOSED_SECTION_COLOR, GRAND_TOTAL_WITH_CLOSED
+} = require('./closedStores');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
 const { resolveMaDiemListForDepartment } = require('./departmentStoreMapping');
@@ -104,19 +105,6 @@ function divOrNull(numerator, denominator) {
 function pctOrNull(numerator, denominator) {
   const v = divOrNull(numerator, denominator);
   return v === null ? null : v * 100;
-}
-
-// Diện tích/Nhóm chuỗi — domain `doanhthu_chinhanh` khoá STK_ID trực tiếp
-// (1 dòng/siêu thị/ngày) nên remapRowsToDiem dùng được NGUYÊN, không cần
-// cộng dồn thêm bước nào.
-async function fetchAreaByMaDiem(pool, diemMapping, from, to) {
-  const definition = { domain: AREA_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] };
-  const rawRows = await fetchAllReportRows(pool, definition, { eventDate: { from, to } });
-  const aggregated = aggregateDailyRowsByEntity(rawRows, to);
-  const diemRows = remapRowsToDiem(aggregated, diemMapping, false);
-  const byMaDiem = new Map();
-  for (const row of diemRows) byMaDiem.set(row.entityCode, row);
-  return byMaDiem;
 }
 
 // Bản 11.8 — SỬA LỖI THẬT (người dùng chỉ ra "Cột Lãi gộp theo từng ngày
@@ -204,7 +192,7 @@ function toISODate(v) {
 // CÙNG LOẠI sự cố thật đã gặp trước đây, khác domain). Dòng trả về giữ
 // ĐÚNG shape {entityCode, eventDate, dimensions, measures, syncedAt} như
 // `fetchAllReportRows()` cũ (qua `reportEngine.js:parseRow()`) — không
-// đổi gì ở `bucketByDay()`/`sumNganhHangByStk()`/`sumTransactionsByBuId()`
+// đổi gì ở `bucketByDay()`/`sumNganhHangByStk()`/`sumTransactionsByStore()`
 // phía sau.
 async function fetchRawRows(pool, domain, from, to) {
   const result = await pool.request()
@@ -236,7 +224,7 @@ async function fetchRawRows(pool, domain, from, to) {
 // (ràng buộc UNIQUE chỉ chặn trùng CÙNG SourceSystem, không chặn trùng
 // GIỮA 2 SourceSystem) ở những ngày cả 2 job cùng chạm tới (vùng rescan
 // chồng lấn). Bản 11.4 (gộp hàm fetch-once-gom-theo-ngày về đây) BỎ QUÊN
-// bước dedupe này — `sumNganhHangByStk()`/`sumTransactionsByBuId()` cộng
+// bước dedupe này — `sumNganhHangByStk()`/`sumTransactionsByStore()` cộng
 // THẲNG mọi dòng `rowsInRange()` trả về, nên NHỮNG NGÀY bị trùng 2 dòng
 // sẽ bị CỘNG GẤP ĐÔI (Số Bill, Số giao dịch, DT bán buôn/bán lẻ/Lãi gộp
 // — mọi đo lường của domain `doanhthu_nganhhang`/`giaodich_chinhanh` đều
@@ -298,39 +286,6 @@ function remapStkMeasuresToMaDiem(byStk, diemMapping) {
   const out = new Map();
   for (const r of diemRows) out.set(r.entityCode, r.measures || {});
   return out;
-}
-
-// giaodich_chinhanh khoá BU_ID (1 mã Điểm = ĐÚNG 1 BU_ID, khác STK_ID có
-// thể nhiều mã/mã Điểm) — dịch tay, KHÔNG qua remapRowsToDiem (hàm đó chỉ
-// hiểu đúng kiểu danh sách STK cũ/mới).
-function sumTransactionsByBuId(rows) {
-  const byBu = new Map();
-  for (const row of rows) {
-    const buId = row.entityCode;
-    if (!buId) continue;
-    byBu.set(buId, (byBu.get(buId) || 0) + ((row.measures && row.measures.SoGiaoDich) || 0));
-  }
-  return byBu;
-}
-function remapBuToMaDiem(byBu, buIdLookup) {
-  const out = new Map();
-  for (const [buId, soGiaoDich] of byBu) {
-    const maDiem = buIdLookup.get(buId);
-    if (!maDiem) continue;
-    out.set(maDiem, (out.get(maDiem) || 0) + soGiaoDich);
-  }
-  return out;
-}
-
-// targetDomain (bản 10.90, THAM SỐ thay vì hằng số cố định — theo yêu cầu
-// người dùng, tách 2 báo cáo HCRC/LĐTĐ dùng CHUNG runner này, chỉ khác
-// nguồn Chỉ tiêu) — mặc định TARGET_DOMAIN ('sales-targets-hcrc') nếu gọi
-// không truyền (KHÔNG đổi hành vi nơi khác chưa cập nhật lời gọi).
-async function fetchTargetsByMaDiem(pool, fromPeriod, toPeriod, targetDomain = TARGET_DOMAIN) {
-  const rows = await runSalesTargetsBlockRange(pool, targetDomain, fromPeriod, toPeriod);
-  const byMaDiem = new Map();
-  for (const row of rows) byMaDiem.set(row.entityCode, row);
-  return byMaDiem;
 }
 
 // Bản 10.93 — SỬA LỖI THẬT (người dùng chỉ ra, ảnh chụp cột "Số lượng
@@ -479,15 +434,21 @@ const SECTION_COLORS = { MART: '174A7C', MINIMART: '2E7D32', KHO: '8A5A00' };
 const OTHER_SECTION_COLOR = '6B5B95';
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
+function describeGroup(key) {
+  if (key === '__closed') return { label: CLOSED_GROUP_LABEL, totalLabel: CLOSED_TOTAL_LABEL, color: CLOSED_SECTION_COLOR };
+  if (key === '__other') return { label: 'CHƯA PHÂN NHÓM', totalLabel: 'TỔNG KHÁC', color: OTHER_SECTION_COLOR };
+  return { label: `CHUỖI ${key}`, totalLabel: `TỔNG ${key}`, color: SECTION_COLORS[key] };
+}
+
 function groupRowsByChain(rows) {
   const groups = new Map();
   for (const row of rows) {
-    const key = row.chain && GROUP_ORDER.includes(row.chain) ? row.chain : '__other';
+    const key = row.__dongCua ? '__closed' : (GROUP_ORDER.includes(row.chain) ? row.chain : '__other');
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }
-  const orderedKeys = [...GROUP_ORDER.filter(k => groups.has(k)), ...(groups.has('__other') ? ['__other'] : [])];
-  return orderedKeys.map(key => ({ key, rows: groups.get(key) }));
+  const orderedKeys = [...GROUP_ORDER, '__other', '__closed'].filter(k => groups.has(k));
+  return orderedKeys.map(key => ({ key, rows: groups.get(key), ...describeGroup(key) }));
 }
 
 function sumField(rows, key) { return rows.reduce((s, r) => s + (r[key] || 0), 0); }
@@ -505,7 +466,15 @@ function buildSubtotalRow(groupRows, label, isGrandTotal, elapsedDays, totalDays
   ];
   const s = {};
   for (const k of keys) s[k] = sumField(groupRows, k);
-  const projectedMonthRevenue = elapsedDays > 0 ? (s.tongCongMonth / elapsedDays) * totalDaysInMonth : null;
+  // Cửa hàng đã đóng cửa cộng vào doanh thu nhưng không làm sai 2 chỉ số: doanh thu/m2 chỉ tính trên cửa hàng đang
+  // mở, dự kiến cuối tháng thì cửa hàng đã đóng giữ đúng số đã bán.
+  const openRows = groupRows.filter(r => !r.__dongCua);
+  const areaRows = openRows.length ? openRows : groupRows;
+  s.dienTich = sumField(areaRows, 'dienTich');
+  const soldPerM2 = (key) => divOrNull(sumField(areaRows, key), s.dienTich);
+  const openMonth = sumField(openRows, 'tongCongMonth');
+  const projectedMonthRevenue = elapsedDays > 0
+    ? (openMonth / elapsedDays) * totalDaysInMonth + (s.tongCongMonth - openMonth) : null;
 
   return {
     tenSieuThi: label,
@@ -514,7 +483,7 @@ function buildSubtotalRow(groupRows, label, isGrandTotal, elapsedDays, totalDays
     tongCongDay: s.tongCongDay, laiGopDay: s.laiGopDay,
     tyLeLaiGopDay: pctOrNull(s.laiGopDay, s.tongCongDay),
     dtBqBillDay: divOrNull(s.dtBanLeDay, s.soBillDay),
-    dtBqM2Day: divOrNull(s.dtBanLeDay, s.dienTich),
+    dtBqM2Day: soldPerM2('dtBanLeDay'),
     khDoanhThuThang: s.khDoanhThuThang, khBillThang: s.khBillThang,
     khTbGioHangThang: divOrNull(s.khDoanhThuThang, s.khBillThang),
     hoanThanhDTLuyKeThang: pctOrNull(s.tongCongMonth, s.khDoanhThuThang),
@@ -523,11 +492,11 @@ function buildSubtotalRow(groupRows, label, isGrandTotal, elapsedDays, totalDays
     tongCongMonth: s.tongCongMonth, laiGopMonth: s.laiGopMonth,
     tyLeLaiGopMonth: pctOrNull(s.laiGopMonth, s.tongCongMonth),
     dtBqBillMonth: divOrNull(s.dtBanLeMonth, s.soBillMonth),
-    dtBqM2Month: divOrNull(s.dtBanLeMonth, s.dienTich),
+    dtBqM2Month: soldPerM2('dtBanLeMonth'),
     soBillYear: s.soBillYear, dtBanBuonYear: s.dtBanBuonYear, dtBanLeYear: s.dtBanLeYear,
     tongCongYear: s.tongCongYear,
     dtBqBillYear: divOrNull(s.dtBanLeYear, s.soBillYear),
-    dtBqM2Year: divOrNull(s.dtBanLeYear, s.dienTich),
+    dtBqM2Year: soldPerM2('dtBanLeYear'),
     khDoanhThuNam: s.khDoanhThuNam,
     tyLeHoanThanhNam: pctOrNull(s.tongCongYear, s.khDoanhThuNam),
     __isSubtotal: true, __isGrandTotal: !!isGrandTotal
@@ -540,228 +509,161 @@ function buildSubtotalRow(groupRows, label, isGrandTotal, elapsedDays, totalDays
 // ngoài) — section header + dòng dữ liệu + dòng "TỔNG <nhóm>" cho từng
 // nhóm, rồi dòng tổng toàn báo cáo (`grandTotalLabel`) ở cuối.
 function buildGroupedRows(storeRows, elapsedDays, totalDaysInMonth, grandTotalLabel) {
-  const groups = groupRowsByChain(storeRows);
   const out = [];
-  groups.forEach((g, idx) => {
-    const roman = ROMAN[idx] || String(idx + 1);
-    const isOther = g.key === '__other';
-    out.push({
-      __isSectionHeader: true,
-      __sectionLabel: `${roman}. ${isOther ? 'CHƯA PHÂN NHÓM' : `CHUỖI ${g.key}`}`,
-      __sectionColor: isOther ? OTHER_SECTION_COLOR : SECTION_COLORS[g.key]
-    });
-    out.push(...g.rows);
-    out.push(buildSubtotalRow(g.rows, `TỔNG ${isOther ? 'KHÁC' : g.key}`, false, elapsedDays, totalDaysInMonth));
+  groupRowsByChain(storeRows).forEach((g, idx) => {
+    out.push({ __isSectionHeader: true, __sectionLabel: `${ROMAN[idx] || String(idx + 1)}. ${g.label}`, __sectionColor: g.color });
+    out.push(...g.rows, buildGroupTotal(g, elapsedDays, totalDaysInMonth));
   });
-  out.push(buildSubtotalRow(storeRows, grandTotalLabel || 'Tổng cộng', true, elapsedDays, totalDaysInMonth));
+  const hasClosed = storeRows.some(r => r.__dongCua);
+  out.push(buildSubtotalRow(storeRows, hasClosed ? GRAND_TOTAL_WITH_CLOSED : (grandTotalLabel || 'Tổng cộng'), true, elapsedDays, totalDaysInMonth));
   return out;
 }
 
-async function runDoanhThuTongHopHcrcReport(definition, filterValues) {
-  const today = (filterValues && filterValues.eventDate) || vietnamTodayISO();
+function buildGroupTotal(group, elapsedDays, totalDaysInMonth) {
+  const total = buildSubtotalRow(group.rows, group.totalLabel, false, elapsedDays, totalDaysInMonth);
+  if (group.key !== '__closed') return total;
+  // Cột nào mọi cửa hàng đã đóng đều để trống (ngày, tháng sau khi đóng) thì dòng tổng nhóm cũng để trống.
+  for (const k of Object.keys(total)) {
+    if (k in group.rows[0] && !k.startsWith('__') && k !== 'tenSieuThi' && group.rows.every(r => r[k] === null)) total[k] = null;
+  }
+  return total;
+}
 
-  const dayFrom = today, dayTo = today;
-  const monthFrom = firstOfMonth(today), monthTo = today;
-  const yearFrom = firstOfYear(today), yearTo = today;
-
-  const dwhPool = await getPool('DWH');
-  const diemMapping = await loadDiemStkMapping();
-  const buIdLookup = buildBuIdLookup(diemMapping);
-  // targetDomain (bản 10.90, theo yêu cầu người dùng) — báo cáo
-  // bc-doanh-thu-tong-hop-ldtd khai definition.targetDomain =
-  // 'sales-targets-ldtd' (Chỉ tiêu CỦA LÃNH ĐẠO TẬP ĐOÀN, khác HCRC tự
-  // đặt) — không khai thì mặc định TARGET_DOMAIN ('sales-targets-hcrc'),
-  // giữ đúng hành vi cũ cho bc-doanh-thu-tong-hop-hcrc.
-  const targetDomain = definition.targetDomain || TARGET_DOMAIN;
-
-  // Diện tích/Nhóm chuỗi là thông tin TĨNH (không đổi theo ngày) — chỉ cần
-  // lấy 1 lần, dùng khoảng rộng nhất (cả năm) để tối đa khả năng có dữ liệu.
-  //
-  // Bản 11.4 — xem chú thích đầy đủ ở đầu file: fetch RAW ROWS domain
-  // `doanhthu_nganhhang`/`giaodich_chinhanh` CHỈ 1 LẦN (khoảng rộng nhất:
-  // đầu năm -> hôm nay) rồi GOM NHÓM THEO NGÀY, CẮT LẠI trong bộ nhớ cho
-  // từng khối Ngày/Tháng/Năm — KHÔNG còn gọi DWH riêng 3 lần/domain nữa.
-  const [areaInfo, nganhHangRawRows, transactionRawRows, chinhanhRawRows] = await Promise.all([
-    fetchAreaByMaDiem(dwhPool, diemMapping, yearFrom, yearTo),
-    fetchRawRows(dwhPool, NGANHHANG_DOMAIN, yearFrom, yearTo),
-    fetchRawRows(dwhPool, TRANSACTION_DOMAIN, yearFrom, yearTo),
-    fetchRawRows(dwhPool, AREA_DOMAIN, yearFrom, yearTo)
+/**
+ * Đọc 1 lần mọi số liệu cần cho các dòng siêu thị, từ đầu năm tới `to` (xem chú thích bản 11.4 ở đầu file). Dùng chung
+ * cho báo cáo xem trên web và "Xuất Excel theo tháng".
+ *
+ * Lãi gộp, diện tích lấy từ domain `doanhthu_chinhanh` (xem chú thích bản 11.8 ở sumLaiGopByStk()).
+ *
+ * Chỉ tiêu lưu THEO TỪNG NGÀY (1 dòng/ngày/siêu thị). Kế hoạch tháng cộng ĐỦ CẢ THÁNG kể cả ngày chưa tới (bản
+ * 11.20, theo yêu cầu người dùng); kế hoạch năm cộng dồn từ đầu năm tới `to`. "Kế hoạch DT/Bill" ở khối Ngày cũng là
+ * kế hoạch cả tháng (đã xác nhận với người dùng).
+ */
+async function loadStoreRowSources(pool, to, targetDomain = TARGET_DOMAIN) {
+  const yearFrom = firstOfYear(to);
+  const [nganhHangRaw, transactionRaw, chinhanhRaw, monthTargetRows, yearTargetRows, staffCount] = await Promise.all([
+    fetchRawRows(pool, NGANHHANG_DOMAIN, yearFrom, to),
+    fetchRawRows(pool, TRANSACTION_DOMAIN, yearFrom, to),
+    fetchRawRows(pool, AREA_DOMAIN, yearFrom, to),
+    fetchTargetRows(pool, targetDomain, firstOfMonth(to), lastOfMonth(to)),
+    fetchTargetRows(pool, targetDomain, yearFrom, to),
+    fetchStaffCountByMaDiem()
   ]);
-  const nganhHangByDay = bucketByDay(nganhHangRawRows);
-  const transactionByDay = bucketByDay(transactionRawRows);
-  // Bản 11.8 — xem chú thích đầy đủ ở fetchAreaByMaDiem()/sumLaiGopByStk()
-  // phía trên: Lãi gộp đổi sang domain `doanhthu_chinhanh` (ĐÚNG domain
-  // "Doanh thu cuối ngày" dùng), gom theo ngày RIÊNG khỏi fetchAreaByMaDiem()
-  // (hàm đó gộp SẴN cả khoảng thành 1 dòng/mã Điểm, dùng cho dienTich/chain
-  // TĨNH — không tách được theo Ngày/Tháng).
-  const chinhanhByDay = bucketByDay(chinhanhRawRows);
+  return {
+    nganhHangByDay: bucketByDay(nganhHangRaw),
+    transactionByDay: bucketByDay(transactionRaw),
+    chinhanhByDay: bucketByDay(chinhanhRaw),
+    areaRows: aggregateDailyRowsByEntity(chinhanhRaw, to), // diện tích, nhóm chuỗi: thông tin tĩnh, gộp cả khoảng
+    monthTargetRows, yearTargetRows, staffCount
+  };
+}
 
-  const dayRev = remapStkMeasuresToMaDiem(sumNganhHangByStk(rowsInRange(nganhHangByDay, dayFrom, dayTo)), diemMapping);
-  const monthRev = remapStkMeasuresToMaDiem(sumNganhHangByStk(rowsInRange(nganhHangByDay, monthFrom, monthTo)), diemMapping);
-  const yearRev = remapStkMeasuresToMaDiem(sumNganhHangByStk(rowsInRange(nganhHangByDay, yearFrom, yearTo)), diemMapping);
+const BLOCK_FIELDS = (p) => [`soBill${p}`, `dtBanBuon${p}`, `dtBanLe${p}`, `tongCong${p}`, `laiGop${p}`, `tyLeLaiGop${p}`, `dtBqBill${p}`, `dtBqM2${p}`];
+const MONTH_PLAN_FIELDS = ['khDoanhThuThang', 'khBillThang', 'khTbGioHangThang', 'hoanThanhDTLuyKeThang', 'duKienHoanThanh'];
 
-  const dayTx = remapBuToMaDiem(sumTransactionsByBuId(rowsInRange(transactionByDay, dayFrom, dayTo)), buIdLookup);
-  const monthTx = remapBuToMaDiem(sumTransactionsByBuId(rowsInRange(transactionByDay, monthFrom, monthTo)), buIdLookup);
-  const yearTx = remapBuToMaDiem(sumTransactionsByBuId(rowsInRange(transactionByDay, yearFrom, yearTo)), buIdLookup);
+// Dòng số liệu của từng siêu thị cho ngày `date` (3 khối Ngày, Tháng, Năm). `stores` từ lib/closedStores.js.
+function buildStoreRows(stores, sources, date) {
+  const { mapping } = stores;
+  const monthFrom = firstOfMonth(date);
+  const elapsedDays = dayOfMonth(date);
+  const totalDaysInMonth = daysInMonth(date);
+  const block = (from) => ({
+    revenue: remapStkMeasuresToMaDiem(sumNganhHangByStk(rowsInRange(sources.nganhHangByDay, from, date)), mapping),
+    bills: sumTransactionsByStore(rowsInRange(sources.transactionByDay, from, date), stores),
+    laiGop: remapLaiGopToMaDiem(sumLaiGopByStk(rowsInRange(sources.chinhanhByDay, from, date)), mapping)
+  });
+  const day = block(date), month = block(monthFrom), year = block(firstOfYear(date));
+  const area = new Map(remapRowsToDiem(sources.areaRows, mapping, false).map(r => [r.entityCode, r.dimensions]));
+  const targetsOf = (rows) => new Map(aggregateTargetRowsByEntity(rows, stores.targetOn).map(r => [r.entityCode, r]));
+  const monthTarget = targetsOf(sources.monthTargetRows), yearTarget = targetsOf(sources.yearTargetRows);
+  const numberOrNull = (v) => (typeof v === 'number' ? v : null);
 
-  const dayLaiGop = remapLaiGopToMaDiem(sumLaiGopByStk(rowsInRange(chinhanhByDay, dayFrom, dayTo)), diemMapping);
-  const monthLaiGop = remapLaiGopToMaDiem(sumLaiGopByStk(rowsInRange(chinhanhByDay, monthFrom, monthTo)), diemMapping);
-
-  // Kế hoạch DT/Bill hiện ở khối Ngày = kế hoạch CẢ THÁNG (đã xác nhận với
-  // người dùng) -> CHỈ cần 2 khối: tháng (dùng chung cho cả "Ngày" lẫn
-  // "Tháng") và năm (KH luỹ kế năm).
-  //
-  // Bản 11.8 — SỬA LỖI THẬT (người dùng chỉ ra "Kế hoạch DT (tháng)" ra số
-  // QUÁ NHỎ, khiến "% Hoàn thành luỹ kế"/"Dự kiến hoàn thành" vọt lên
-  // 1000%+ — "hệ thống đang lấy theo từng ngày là sai", "KH kinh doanh
-  // cũng lấy cộng dồn tháng đến thời điểm lấy báo cáo"): domain
-  // `sales-targets-ldtd`/`sales-targets-hcrc` lưu Chỉ tiêu THEO TỪNG NGÀY
-  // (1 dòng/ngày/siêu thị, cột `PeriodMonth` lưu ĐÚNG 1 ngày cụ thể —
-  // xem chú thích đầy đủ ở `etl/lib/salesTargetsImport.js`, mục định
-  // dạng "ldtd-daily"/"hcrc-daily": *"'Chỉ tiêu THEO NGÀY' nghĩa là
-  // PeriodMonth lưu ĐÚNG 1 NGÀY CỤ THỂ thay vì luôn là ngày 1 đầu
-  // tháng"*) — ĐÚNG NHƯ "Báo cáo doanh thu cuối ngày" đã làm từ trước
-  // (`scripts/seedLdtdHcrcReports.js`, khối `target` khai
-  // `targetGranularity: 'day'`, xem `lib/compositeReportRunner.js`).
-  //
-  // Bản 10.94 (TRƯỚC ĐÂY, SAI) hiểu NHẦM domain này lưu 1 DÒNG/THÁNG (y
-  // hệt domain Chỉ tiêu "generic" cũ) — gọi
-  // `fetchTargetsByMaDiem(firstOfMonth(today), firstOfMonth(today))` chỉ
-  // khớp ĐÚNG 1 NGÀY DUY NHẤT (ngày 1 đầu tháng) trong WHERE PeriodMonth
-  // BETWEEN, bỏ sót toàn bộ các ngày 2..hôm nay — "Kế hoạch DT (tháng)"
-  // vì vậy chỉ ra ĐÚNG giá trị của 1 ngày (01 đầu tháng), không phải cả
-  // tháng, khiến mọi tỉ lệ hoàn thành tính từ số đó bị TĂNG VỌT sai lệch.
-  // Khối năm cũng bị ảnh hưởng tương tự nhưng NHẸ HƠN (khoảng
-  // `firstOfYear..firstOfMonth` vẫn khớp đủ các tháng ĐÃ QUA, chỉ thiếu
-  // đúng phần NGÀY 2..hôm nay của THÁNG HIỆN TẠI).
-  //
-  // SỬA: đổi khoảng truyền vào thành ĐÚNG [đầu kỳ, HÔM NAY] — khớp đúng
-  // "cộng dồn đến thời điểm lấy báo cáo" người dùng yêu cầu, và ĐÚNG cách
-  // "Doanh thu cuối ngày" đã tra domain daily-granularity này từ đầu.
-  // `fetchTargetsByMaDiem`/`runSalesTargetsBlockRange` ĐÃ SẴN CÓ cơ chế
-  // cộng dồn nhiều kỳ trong 1 khoảng (xem
-  // lib/salesTargetsReader.js:aggregateTargetRowsByEntity), chỉ cần đổi
-  // khoảng truyền vào, không cần domain/bảng mới nào.
-  //
-  // SỬA TIẾP bản 11.20 (theo yêu cầu người dùng, làm rõ lại ý nghĩa "Kế
-  // hoạch tháng" — KHÁC HẲN "Thực hiện"): "Thực hiện" (doanh thu/số Bill/
-  // số giao dịch...) chỉ có dữ liệu THẬT tới hôm nay nên BẮT BUỘC cộng dồn
-  // đến hôm nay — còn "Kế hoạch" là file target đã upload SẴN cho MỌI
-  // ngày trong tháng (kể cả các ngày CÒN LẠI sau hôm nay), nên "Kế hoạch
-  // tháng" phải cộng ĐỦ CẢ THÁNG (1 → ngày cuối tháng), không dừng ở hôm
-  // nay — nếu không, "Kế hoạch" bị thiếu đúng phần những ngày CHƯA TỚI,
-  // khiến "Hoàn thành luỹ kế"/"Dự kiến hoàn thành" so sánh lệch chuẩn (so
-  // với 1 "kế hoạch-tới-giờ" đang nhỏ dần so với kế hoạch CẢ THÁNG thật).
-  // CHỈ đổi khối THÁNG — khối NĂM (yearTarget) GIỮ NGUYÊN cộng dồn tới hôm
-  // nay (người dùng không yêu cầu đổi, và "cả năm" tới hôm nay vẫn còn
-  // nhiều tháng chưa qua/chưa có file target tương lai xa để cộng đủ).
-  const [monthTarget, yearTarget] = await Promise.all([
-    fetchTargetsByMaDiem(dwhPool, firstOfMonth(today), lastOfMonth(today), targetDomain),
-    fetchTargetsByMaDiem(dwhPool, firstOfYear(today), today, targetDomain)
-  ]);
-  const staffCount = await fetchStaffCountByMaDiem();
-
-  // __storeScope (bản 8.51, app.UserStoreAccess — mảng MaDiem, hoặc null =
-  // "Toàn bộ") — SERVER tự gắn theo người đang gọi (xem routes/reports.js),
-  // GHI ĐÈ bất kỳ giá trị client gửi lên — mirror ĐÚNG cách
-  // lib/compositeReportRunner.js áp dụng, báo cáo này đọc entityCode =
-  // ĐÚNG mã Điểm (không qua BU_ID/STK_ID thô) nên áp thẳng không cần dò
-  // kiểu entity như compositeReportRunner.js phải làm (báo cáo đó dùng
-  // chung code cho nhiều domain có entityCode khác kiểu).
-  const storeScope = Array.isArray(filterValues && filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
-
-  const elapsedDays = dayOfMonth(today);
-  const totalDaysInMonth = daysInMonth(today);
+  // Tổng cộng (bản 10.90, theo ảnh mẫu người dùng gửi, "5=3+4") = DT bán buôn + DT bán lẻ, KHÔNG lấy measures.DoanhThu.
+  const amounts = (source, key) => {
+    const m = source.revenue.get(key) || {};
+    const banLe = m.DoanhThuBanLe || 0, banBuon = m.DoanhThuBanBuon || 0;
+    return { banLe, banBuon, tongCong: banBuon + banLe, laiGop: source.laiGop.get(key) || 0, soBill: source.bills.get(key) || 0 };
+  };
 
   const rows = [];
-  for (const [maDiem, info] of diemMapping) {
-    if (storeScope && !storeScope.has(maDiem)) continue;
-    // Bản 11.4 — dayRev/monthRev/yearRev (từ remapStkMeasuresToMaDiem) và
-    // dayTx/monthTx/yearTx (từ remapBuToMaDiem) giờ trả về đúng SHAPE PHẲNG
-    // (measures thẳng/số Bill thẳng), KHÁC shape {dimensions,measures} cũ.
-    const dR = dayRev.get(maDiem) || {};
-    const mR = monthRev.get(maDiem) || {};
-    const yR = yearRev.get(maDiem) || {};
-    const aR = areaInfo.get(maDiem) || { dimensions: {} };
-    const mTarget = monthTarget.get(maDiem) || {};
-    const yTarget = yearTarget.get(maDiem) || {};
+  for (const [key, info] of mapping) {
+    if (!stores.isInScope(key)) continue;
+    const maDiem = stores.maDiemOf(key);
+    const dims = area.get(key) || {};
+    const dienTich = dims.dienTich || null;
+    const d = amounts(day, key), m = amounts(month, key), y = amounts(year, key);
+    const mTarget = monthTarget.get(key) || {};
+    const khDoanhThuThang = numberOrNull(mTarget.ChiTieuDoanhThu);
+    const khBillThang = numberOrNull(mTarget.ChiTieuGiaoDich);
+    const khDoanhThuNam = numberOrNull((yearTarget.get(key) || {}).ChiTieuDoanhThu);
+    if (info.dongCua && !y.tongCong && !y.soBill && !khDoanhThuNam) continue; // đóng từ các năm trước
+    const projectedMonthRevenue = info.dongCua ? m.tongCong : (m.tongCong / elapsedDays) * totalDaysInMonth;
 
-    // Casing của measures/dimensions PHẢI khớp CHÍNH XÁC đúng chuỗi trong
-    // measureColumns/dimensionColumns lúc tạo job đồng bộ — domain
-    // `doanhthu_chinhanh` dùng camelCase ('dienTich'/'chain', xem
-    // etl/scripts/seedLdtdHcrcSync.js), domain `doanhthu_nganhhang` dùng
-    // PascalCase ('DoanhThu'/'DoanhThuBanLe'/..., xem
-    // etl/scripts/seedNganhHangSync.js) — 2 domain KHÁC NHAU, KHÔNG tự ý
-    // đổi casing cho giống nhau.
-    const dienTich = aR.dimensions.dienTich || null;
-    // Bản 10.86 — "Địa điểm" CHƯA có domain nào cung cấp (bỏ VIEW mới
-    // doanhthu_tonghop_hcrc), TẠM để trống — xem ghi chú đầu file.
-    const diaDiem = null;
-    const chain = info.loaiChuoi || aR.dimensions.chain || null;
-
-    // Tổng cộng (bản 10.90, theo ảnh mẫu người dùng gửi — công thức ghi rõ
-    // "5=3+4") — TÍNH TRỰC TIẾP = DT bán buôn + DT bán lẻ, KHÔNG lấy
-    // thẳng measures.DoanhThu nữa (đảm bảo luôn khớp tuyệt đối theo đúng
-    // công thức, dù DoanhThu nguồn có thể lệch nếu domain tính thêm
-    // thành phần khác ngoài buôn/lẻ).
-    const dtBanLeDay = dR.DoanhThuBanLe || 0;
-    const dtBanBuonDay = dR.DoanhThuBanBuon || 0;
-    const tongCongDay = dtBanBuonDay + dtBanLeDay;
-    // Bản 11.8 — Lãi gộp đổi sang domain `doanhthu_chinhanh` (dayLaiGop/
-    // monthLaiGop), KHÔNG CÒN lấy dR.LaiGop/mR.LaiGop (domain
-    // `doanhthu_nganhhang`) — xem chú thích đầy đủ ở sumLaiGopByStk().
-    const laiGopDay = dayLaiGop.get(maDiem) || 0;
-    const soBillDay = dayTx.get(maDiem) || 0;
-
-    const dtBanLeMonth = mR.DoanhThuBanLe || 0;
-    const dtBanBuonMonth = mR.DoanhThuBanBuon || 0;
-    const tongCongMonth = dtBanBuonMonth + dtBanLeMonth;
-    const laiGopMonth = monthLaiGop.get(maDiem) || 0;
-    const soBillMonth = monthTx.get(maDiem) || 0;
-
-    const dtBanLeYear = yR.DoanhThuBanLe || 0;
-    const dtBanBuonYear = yR.DoanhThuBanBuon || 0;
-    const tongCongYear = dtBanBuonYear + dtBanLeYear;
-    const soBillYear = yearTx.get(maDiem) || 0;
-
-    const khDoanhThuThang = typeof mTarget.ChiTieuDoanhThu === 'number' ? mTarget.ChiTieuDoanhThu : null;
-    const khBillThang = typeof mTarget.ChiTieuGiaoDich === 'number' ? mTarget.ChiTieuGiaoDich : null;
-    const khDoanhThuNam = typeof yTarget.ChiTieuDoanhThu === 'number' ? yTarget.ChiTieuDoanhThu : null;
-
-    const projectedMonthRevenue = elapsedDays > 0 ? (tongCongMonth / elapsedDays) * totalDaysInMonth : null;
-
-    rows.push({
+    const row = {
       maQLKV: info.maQLKV || null,
       maDiem,
       stkId: (info.maStkMoi || []).join(', ') || null,
       tenSieuThi: info.tenSieuThi || null,
-      chain,
+      chain: info.loaiChuoi || dims.chain || null,
       dienTich,
-      diaDiem,
-      nhanSu: staffCount.get(maDiem) || 0,
+      diaDiem: null, // chưa có domain nào cung cấp (bản 10.86)
+      nhanSu: info.ngayDong ? null : (sources.staffCount.get(maDiem) || 0),
 
-      soBillDay, dtBanBuonDay, dtBanLeDay, tongCongDay, laiGopDay,
-      tyLeLaiGopDay: pctOrNull(laiGopDay, tongCongDay),
-      dtBqBillDay: divOrNull(dtBanLeDay, soBillDay),
-      dtBqM2Day: divOrNull(dtBanLeDay, dienTich),
+      soBillDay: d.soBill, dtBanBuonDay: d.banBuon, dtBanLeDay: d.banLe, tongCongDay: d.tongCong, laiGopDay: d.laiGop,
+      tyLeLaiGopDay: pctOrNull(d.laiGop, d.tongCong),
+      dtBqBillDay: divOrNull(d.banLe, d.soBill),
+      dtBqM2Day: divOrNull(d.banLe, dienTich),
       khDoanhThuThang, khBillThang,
       khTbGioHangThang: divOrNull(khDoanhThuThang, khBillThang),
-      hoanThanhDTLuyKeThang: pctOrNull(tongCongMonth, khDoanhThuThang),
-      duKienHoanThanh: projectedMonthRevenue === null ? null : pctOrNull(projectedMonthRevenue, khDoanhThuThang),
+      hoanThanhDTLuyKeThang: pctOrNull(m.tongCong, khDoanhThuThang),
+      duKienHoanThanh: pctOrNull(projectedMonthRevenue, khDoanhThuThang),
 
-      soBillMonth, dtBanBuonMonth, dtBanLeMonth, tongCongMonth, laiGopMonth,
-      tyLeLaiGopMonth: pctOrNull(laiGopMonth, tongCongMonth),
-      dtBqBillMonth: divOrNull(dtBanLeMonth, soBillMonth),
-      dtBqM2Month: divOrNull(dtBanLeMonth, dienTich),
+      soBillMonth: m.soBill, dtBanBuonMonth: m.banBuon, dtBanLeMonth: m.banLe, tongCongMonth: m.tongCong, laiGopMonth: m.laiGop,
+      tyLeLaiGopMonth: pctOrNull(m.laiGop, m.tongCong),
+      dtBqBillMonth: divOrNull(m.banLe, m.soBill),
+      dtBqM2Month: divOrNull(m.banLe, dienTich),
 
-      soBillYear, dtBanBuonYear, dtBanLeYear, tongCongYear,
-      dtBqBillYear: divOrNull(dtBanLeYear, soBillYear),
-      dtBqM2Year: divOrNull(dtBanLeYear, dienTich),
+      soBillYear: y.soBill, dtBanBuonYear: y.banBuon, dtBanLeYear: y.banLe, tongCongYear: y.tongCong,
+      dtBqBillYear: divOrNull(y.banLe, y.soBill),
+      dtBqM2Year: divOrNull(y.banLe, dienTich),
 
       khDoanhThuNam,
-      tyLeHoanThanhNam: pctOrNull(tongCongYear, khDoanhThuNam)
-    });
+      tyLeHoanThanhNam: pctOrNull(y.tongCong, khDoanhThuNam)
+    };
+    const blank = (fields) => { for (const f of fields) row[f] = null; };
+    if (info.khongCoSoBill) blank(['Day', 'Month', 'Year'].flatMap(p => [`soBill${p}`, `dtBqBill${p}`]));
+    if (info.dongCua) {
+      row.__dongCua = true;
+      if (!d.tongCong && !d.soBill) blank(BLOCK_FIELDS('Day'));
+      if (!m.tongCong && !m.soBill) blank(BLOCK_FIELDS('Month'));
+      if (info.ngayDong < monthFrom) blank(MONTH_PLAN_FIELDS);
+    }
+    rows.push(row);
   }
+  return rows;
+}
+
+// Doanh thu trong năm của các cửa hàng đã đóng đang bị loại, để nhắc người xem.
+function sumHiddenClosedRevenue(stores, sources, date) {
+  if (!stores.excludedStkIds.size) return 0;
+  const inScope = new Set(stores.closedInPeriod('0000-00-00').flatMap(c => c.stkIds));
+  const byStk = sumNganhHangByStk(rowsInRange(sources.nganhHangByDay, firstOfYear(date), date));
+  let total = 0;
+  for (const [stk, m] of byStk) if (inScope.has(stk)) total += (m.DoanhThuBanLe || 0) + (m.DoanhThuBanBuon || 0);
+  return total;
+}
+
+async function runDoanhThuTongHopHcrcReport(definition, filterValues) {
+  const today = (filterValues && filterValues.eventDate) || vietnamTodayISO();
+  const yearFrom = firstOfYear(today);
+
+  // targetDomain (bản 10.90): bc-doanh-thu-tong-hop-ldtd khai 'sales-targets-ldtd' (chỉ tiêu của Lãnh đạo Tập đoàn),
+  // không khai thì dùng chỉ tiêu HCRC.
+  const [stores, sources] = await Promise.all([
+    loadRevenueStores(filterValues, today),
+    loadStoreRowSources(await getPool('DWH'), today, definition.targetDomain)
+  ]);
+  const rows = buildStoreRows(stores, sources, today);
 
   const labels = { day: today, month: today.slice(0, 7), year: today.slice(0, 4) };
   const columns = describeColumns(buildColumns(labels));
@@ -775,37 +677,26 @@ async function runDoanhThuTongHopHcrcReport(definition, filterValues) {
   // kết quả đã nhóm) — computeSttValues() đã sẵn xử lý đúng
   // __isSubtotal/__isSectionHeader (bỏ trống TT, reset/không reset đúng
   // quy tắc, xem lib/reportCellFormat.js).
-  const groupedRows = buildGroupedRows(rows, elapsedDays, totalDaysInMonth);
+  const groupedRows = buildGroupedRows(rows, dayOfMonth(today), daysInMonth(today));
   assignSttIfPresent(groupedRows, columns);
 
-  return {
+  return addClosedStoresNote({
     columns,
     rows: groupedRows,
     columnGroups: buildColumnGroups(labels),
     columnSuperGroups: null,
-    periodLabel: buildPeriodLabel(definition, { dayFrom, monthFrom, monthTo, yearFrom, yearTo })
-  };
+    periodLabel: buildPeriodLabel(definition, { dayFrom: today, monthFrom: firstOfMonth(today), monthTo: today, yearFrom, yearTo: today })
+  }, stores, yearFrom, { shown: rows.filter(r => r.__dongCua).length, revenue: sumHiddenClosedRevenue(stores, sources, today), revenueLabel: `năm ${today.slice(0, 4)}` });
 }
 
-// Xuất lại các hằng số/hàm phụ trợ (bản 10.87, MỞ RỘNG bản 11.4) — dùng
-// CHUNG ở lib/doanhThuTongHopHcrcMonthlyExport.js (xuất Excel 1 sheet/ngày
-// cho cả tháng) để KHÔNG chép lại logic domain/công thức tính/nhóm (dễ
-// lệch số nếu sửa 1 nơi quên sửa nơi kia) — bản 11.4 gộp thêm các hàm
-// fetch-once-bucket-by-day (`fetchRawRows`/`bucketByDay`/`rowsInRange`/
-// `sumNganhHangByStk`/`remapStkMeasuresToMaDiem`/`sumTransactionsByBuId`/
-// `remapBuToMaDiem`) VÀ các hàm nhóm Mart/MiniMart/Kho
-// (`groupRowsByChain`/`sumField`/`buildSubtotalRow`) — TRƯỚC ĐÂY định
-// nghĩa RIÊNG ở doanhThuTongHopHcrcMonthlyExport.js, giờ gộp về ĐÂY làm
-// nguồn sự thật duy nhất.
+// Dùng chung với lib/doanhThuTongHopHcrcMonthlyExport.js (1 sheet/ngày cho cả tháng), kinhDoanhTuanRunner.js,
+// khachHangTuanRunner.js, brgWeeklyPostCore.js... để không chép lại công thức.
 module.exports = {
   runDoanhThuTongHopHcrcReport,
-  AREA_DOMAIN, NGANHHANG_DOMAIN, TRANSACTION_DOMAIN, TARGET_DOMAIN, NGANHHANG_MEASURE_KEYS,
   vietnamTodayISO, firstOfMonth, firstOfYear, daysInMonth, dayOfMonth, lastOfMonth, divOrNull, pctOrNull,
   buildColumns, buildColumnGroups,
-  fetchTargetsByMaDiem, fetchStaffCountByMaDiem,
+  loadStoreRowSources, buildStoreRows, sumHiddenClosedRevenue,
   toISODate, fetchRawRows, bucketByDay, rowsInRange,
-  sumNganhHangByStk, remapStkMeasuresToMaDiem, sumTransactionsByBuId, remapBuToMaDiem,
-  sumLaiGopByStk, remapLaiGopToMaDiem,
-  GROUP_ORDER, SECTION_COLORS, OTHER_SECTION_COLOR, ROMAN,
-  groupRowsByChain, sumField, buildSubtotalRow, buildGroupedRows
+  sumNganhHangByStk, remapStkMeasuresToMaDiem,
+  ROMAN, groupRowsByChain, buildSubtotalRow, buildGroupTotal, buildGroupedRows
 };

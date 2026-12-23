@@ -57,6 +57,24 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.71 — Nhóm "Cửa hàng đóng cửa" cho mọi báo cáo doanh thu, cột % có 2 số thập phân
+
+- **Trang ETL mới "Cửa hàng đóng cửa"**: khai mã kho, tên, loại chuỗi, ngày đóng cửa; nhập file Excel hoặc nhập tay. Khoá là mã
+  kho vì mã điểm được cửa hàng mới dùng lại.
+- **Mọi báo cáo doanh thu có thêm ô "Gồm cửa hàng đã đóng cửa"**. Không chọn (mặc định) thì loại các cửa hàng này và ghi rõ "Không
+  gồm N cửa hàng đã đóng cửa". Chọn thì hiện nhóm riêng và cộng vào tổng, dùng cho số cả năm. Gồm: 2 báo cáo tổng hợp (cả "Xuất
+  Excel theo tháng"), 4 báo cáo cuối ngày, Top 5, MTD kế hoạch, 2 báo cáo tuần, doanh thu theo ngành hàng (gốc, LĐTĐ, MTD, theo mã
+  hàng), bán buôn chi tiết. Email hẹn giờ cũng chọn được.
+- Siêu thị đang mở không đổi số nào. Chưa khai cửa hàng đóng cửa thì mọi báo cáo giống bản 14.70.
+- **2 báo cáo tổng hợp doanh thu**: các cột % hiện 2 chữ số thập phân.
+- Sửa lỗi hiển thị có từ trước: cuộn ngang báo cáo có tiêu đề 2 dòng thì ô tiêu đề dòng 2 đè lên cột khác.
+
+Chưa áp dụng: "Báo cáo tự do", "Hỏi đáp AI", báo cáo theo chiến dịch (Push Sale, Top 200, Forecast, Weekly Post), ASM.
+
+Quy tắc chi tiết: `bc-doanh-thu-tong-hop-hcrc.md` mục 1. File chính: `rp-server/lib/closedStores.js` (mới),
+`etl/routes/admin/closedStores.js`, `etl/lib/closedStoresImport.js`, `etl-admin/src/pages/ClosedStoresPage.jsx`, bảng
+`etl.ClosedStores`.
+
 ## 14.70 — Giá bán cho đối tác: đủ mã, đúng giá khuyến mại
 
 Bản 14.68 cho job giá chạy lại được, nhưng so toàn bộ giá trên server ngày 22/12/2026 vẫn lệch:

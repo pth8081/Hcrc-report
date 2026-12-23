@@ -413,7 +413,7 @@ export default function ReportsPage() {
     try {
       await downloadFile(
         `/reports/${selectedId}/export-month`,
-        { eventDate: filterValues.eventDate },
+        { eventDate: filterValues.eventDate, gomCuaHangDongCua: filterValues.gomCuaHangDongCua },
         `${definition?.title || 'bao-cao'}-theo-thang.xlsx`
       );
     } catch (err) {

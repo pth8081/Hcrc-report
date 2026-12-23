@@ -41,7 +41,8 @@
 // dòng vẫn hiện với số liệu W/W-1/LFL = 0 (hoặc trống nếu LFL cũng không
 // có), KHÔNG coi là lỗi.
 const { getPool } = require('../db');
-const { loadDiemStkMapping, remapRowsToDiem } = require('./diemStkMapping');
+const { remapRowsToDiem } = require('./diemStkMapping');
+const { loadRevenueStores, addClosedStoresNote, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
 const {
   fetchRawRows, bucketByDay, rowsInRange, vietnamTodayISO, divOrNull, daysInMonth
 } = require('./doanhThuTongHopHcrcRunner');
@@ -223,7 +224,7 @@ function computeDerived(raw) {
 
 const LOAI_LABEL = { MART: 'Mart', MINIMART: 'Mini Mart', KHO: 'Kho' };
 const GROUP_ORDER = ['MART', 'MINIMART', 'KHO'];
-const ROMAN = ['I', 'II', 'III'];
+const ROMAN = ['I', 'II', 'III', 'IV'];
 
 // Thứ tự nhóm/cột ĐÚNG file mẫu: Bill tổng, Bill qua thẻ Elite, AOV tổng,
 // AOV qua thẻ Elite, Doanh số tổng, Doanh số qua thẻ — mỗi nhóm 5 cột con
@@ -300,11 +301,11 @@ function buildColumnGroups() {
 function groupRowsByChain(rows) {
   const groups = new Map();
   for (const row of rows) {
-    const key = row.__loaiChuoi && GROUP_ORDER.includes(row.__loaiChuoi) ? row.__loaiChuoi : '__other';
+    const key = [...GROUP_ORDER, CLOSED_CHAIN].includes(row.__loaiChuoi) ? row.__loaiChuoi : '__other';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }
-  const orderedKeys = [...GROUP_ORDER.filter(k => groups.has(k)), ...(groups.has('__other') ? ['__other'] : [])];
+  const orderedKeys = [...GROUP_ORDER, '__other', CLOSED_CHAIN].filter(k => groups.has(k));
   return orderedKeys.map(key => ({ key, rows: groups.get(key) }));
 }
 
@@ -338,14 +339,16 @@ function buildGroupedRows(storeRows, grandTotalLabel) {
   groups.forEach((g, idx) => {
     const roman = ROMAN[idx] || String(idx + 1);
     const isOther = g.key === '__other';
+    const isClosed = g.key === CLOSED_CHAIN;
     out.push({
       __isSectionHeader: true,
-      __sectionLabel: `${roman}. ${isOther ? 'CHƯA PHÂN NHÓM' : `CHUỖI ${g.key}`}`
+      __sectionLabel: `${roman}. ${isClosed ? CLOSED_GROUP_LABEL : isOther ? 'CHƯA PHÂN NHÓM' : `CHUỖI ${g.key}`}`
     });
     out.push(...g.rows);
-    out.push(buildSubtotalRow(g.rows, `TỔNG ${isOther ? 'KHÁC' : LOAI_LABEL[g.key] || g.key}`, false, g.key));
+    out.push(buildSubtotalRow(g.rows, isClosed ? CLOSED_TOTAL_LABEL : `TỔNG ${isOther ? 'KHÁC' : LOAI_LABEL[g.key] || g.key}`, false, g.key));
   });
-  out.push(buildSubtotalRow(storeRows, grandTotalLabel || 'Tổng cộng', true));
+  const hasClosed = groups.some(g => g.key === CLOSED_CHAIN);
+  out.push(buildSubtotalRow(storeRows, hasClosed ? GRAND_TOTAL_WITH_CLOSED : (grandTotalLabel || 'Tổng cộng'), true));
   return out;
 }
 
@@ -520,7 +523,8 @@ async function runKhachHangTuanReport(definition, filterValues) {
   );
 
   const dwhPool = await getPool('DWH');
-  const diemMapping = await loadDiemStkMapping();
+  const stores = await loadRevenueStores(filterValues, wTo);
+  const diemMapping = stores.mapping;
 
   // hoaDonRawRows (bản 11.47) — CHỈ cần đúng khoảng "W" (không có W-1/LFL
   // cho 2 nhóm cột này) — fetch RIÊNG domain `hoadon_khoanggia_chinhanh`,
@@ -546,21 +550,21 @@ async function runKhachHangTuanReport(definition, filterValues) {
     ? remapToMaDiem(sumByStk(rowsInRange(comparisonByDay, comparisonRange.from, comparisonRange.to)), diemMapping, false)
     : new Map();
 
-  const storeScope = Array.isArray(filterValues && filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
 
   const storeRows = [];
-  for (const [maDiem, info] of diemMapping) {
-    if (storeScope && !storeScope.has(maDiem)) continue;
+  for (const [key, info] of diemMapping) {
+    if (!stores.isInScope(key)) continue;
     // Bỏ hẳn "Kho" (bản 11.27, theo yêu cầu người dùng — "bỏ kho hàng đi
     // giúp nhé, ko đưa kho hàng vào đây đâu") — mirror ĐÚNG
     // lib/kinhDoanhTuanRunner.js, xem chú thích đầy đủ ở đó.
     if ((info.loaiChuoi || '').toUpperCase() === 'KHO') continue;
-    const w = wByMaDiem.get(maDiem) || {};
-    const w1 = w1ByMaDiem.get(maDiem) || {};
-    const lflMonthSum = lflByMaDiem.get(maDiem) || {};
+    const w = wByMaDiem.get(key) || {};
+    const w1 = w1ByMaDiem.get(key) || {};
+    const lflMonthSum = lflByMaDiem.get(key) || {};
     const raw = buildRaw(w, w1, lflMonthSum, lflDivisor);
+    if (info.dongCua && !Object.values(raw).some(Boolean)) continue; // đã đóng và không có số nào trong các kỳ của báo cáo
     const derived = computeDerived(raw);
-    const hoaDon = hoaDonByMaDiem.get(maDiem) || {};
+    const hoaDon = hoaDonByMaDiem.get(key) || {};
     const hoaDonFields = {};
     for (const k of HOADON_MEASURE_KEYS) hoaDonFields[k] = hoaDon[k] || 0;
     // dsTotalSoSanh/tySoSoSanh (bản 12.46) — CHỈ "Doanh số tổng" (chỉ số
@@ -568,16 +572,16 @@ async function runKhachHangTuanReport(definition, filterValues) {
     // "qua thẻ") — giữ đúng tinh thần "thêm 2 cột", không phải thêm 12.
     // `null` (không phải 0) khi KHÔNG chọn bộ lọc — đúng ý nghĩa "không áp
     // dụng", khớp cách mọi field "tuỳ chọn" khác trong hệ thống đang làm.
-    const soSanh = comparisonRange ? (soSanhByMaDiem.get(maDiem) || {}) : null;
+    const soSanh = comparisonRange ? (soSanhByMaDiem.get(key) || {}) : null;
     const dsTotalSoSanh = soSanh ? (soSanh.DoanhSoTotal || 0) : null;
     const tySoSoSanh = (soSanh && dsTotalSoSanh) ? ratePct(derived.dsTotalW, dsTotalSoSanh) : null;
 
     storeRows.push({
       maCH: (info.maStkMoi || []).join(', ') || null,
-      maDiem,
+      maDiem: stores.maDiemOf(key),
       hinhThuc: LOAI_LABEL[info.loaiChuoi] || info.loaiChuoi || null,
       tenCH: info.tenSieuThi || null,
-      __loaiChuoi: info.loaiChuoi || null,
+      __loaiChuoi: info.nhomBaoCao || info.loaiChuoi || null,
       ...derived,
       dsTotalSoSanh,
       tySoSoSanh,
@@ -599,14 +603,14 @@ async function runKhachHangTuanReport(definition, filterValues) {
   const groupedRows = buildGroupedRows(storeRows);
   assignSttIfPresent(groupedRows, columns);
 
-  return {
+  return addClosedStoresNote({
     columns,
     rows: groupedRows,
     columnGroups,
     columnSuperGroups: null,
     periodLabel,
     dataRange: { from: wFrom, to: wTo }
-  };
+  }, stores, w1From, { shown: storeRows.filter(r => r.__loaiChuoi === CLOSED_CHAIN).length });
 }
 
 module.exports = {

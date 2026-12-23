@@ -1,0 +1,133 @@
+// lib/closedStoresImport.js — File Excel và ghi dữ liệu trang "Cửa hàng đóng cửa" (etl.ClosedStores, bản 14.71).
+// Khoá là MÃ KHO (STK_ID), không phải mã điểm: mã điểm được cửa hàng mới dùng lại, mã kho thì không.
+// Nơi dùng: rp-server/lib/closedStores.js.
+const ExcelJS = require('exceljs');
+const { sql } = require('../db');
+const { guardZipBombSize } = require('./fileSignature');
+const { missingColumns } = require('./importPlan');
+const { normalizeLoaiChuoi, parseStkList } = require('./diemStkMappingImport');
+
+const MAX_IMPORT_ROWS = 5000;
+const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
+const COLUMNS = ['MaKho', 'TenCuaHang', 'LoaiChuoi', 'NgayDongCua'];
+
+const toText = (v) => {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'object' && !(v instanceof Date)) return toText(v.result ?? v.text ?? (v.richText || []).map(t => t.text).join(''));
+  return String(v).trim();
+};
+
+// Nhận ô kiểu ngày của Excel, "15/05/2026", "15.05.2026" hoặc "2026-05-15". Trả "YYYY-MM-DD", null nếu không đọc được.
+function parseDate(value) {
+  const raw = value && typeof value === 'object' && !(value instanceof Date) ? value.result ?? value.text : value;
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.toISOString().slice(0, 10);
+  const text = toText(raw);
+  const vn = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!vn && !iso) return null;
+  const [y, m, d] = (iso ? [iso[1], iso[2], iso[3]] : [vn[3], vn[2], vn[1]]).map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (y < 2000 || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
+  return date.toISOString().slice(0, 10);
+}
+
+// Dùng chung cho file Excel và form sửa 1 dòng. Trả { row } hoặc { error }.
+function buildClosedStoreRow({ maKho, tenCuaHang, loaiChuoi, ngayDongCua }) {
+  const kho = toText(maKho);
+  if (!kho) return { error: 'thiếu Mã kho' };
+  if (/[,;\s]/.test(kho)) return { error: `Mã kho "${kho}" không hợp lệ, mỗi dòng chỉ khai 1 mã kho` };
+  if (kho.length > 50) return { error: 'Mã kho dài quá 50 ký tự' };
+  const chain = normalizeLoaiChuoi(toText(loaiChuoi));
+  if (chain.error) return { error: chain.error };
+  const date = parseDate(ngayDongCua);
+  if (!date) return { error: `Ngày đóng cửa "${toText(ngayDongCua)}" không đọc được, nhập dạng 15/05/2026` };
+  return { row: { maKho: kho, tenCuaHang: toText(tenCuaHang).slice(0, 200) || null, loaiChuoi: chain.value, ngayDongCua: date } };
+}
+
+async function parseClosedStoresFile(buffer) {
+  guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+  const sheet = workbook.worksheets[0];
+  if (!sheet) throw new Error('File không có sheet nào');
+  if (sheet.rowCount > MAX_IMPORT_ROWS) throw new Error(`File có ${sheet.rowCount} dòng, vượt giới hạn ${MAX_IMPORT_ROWS} dòng mỗi lượt nhập`);
+
+  const col = {};
+  sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, colNumber) => { col[toText(cell.value)] = colNumber; });
+  for (const name of ['MaKho', 'NgayDongCua']) if (!col[name]) throw new Error(`File thiếu cột bắt buộc "${name}"`);
+
+  const rows = [];
+  const rowErrors = [];
+  sheet.eachRow((line, rowNumber) => {
+    if (rowNumber === 1) return;
+    const cell = (name) => (col[name] ? line.getCell(col[name]).value : null);
+    if (COLUMNS.every(name => toText(cell(name)) === '')) return;
+    const { row, error } = buildClosedStoreRow({
+      maKho: cell('MaKho'), tenCuaHang: cell('TenCuaHang'), loaiChuoi: cell('LoaiChuoi'), ngayDongCua: cell('NgayDongCua')
+    });
+    if (error) rowErrors.push(`Dòng ${rowNumber}: ${error}`);
+    else rows.push({ rowNumber, ...row });
+  });
+  return { rows, rowErrors, missing: missingColumns({ tenCuaHang: 'TenCuaHang', loaiChuoi: 'LoaiChuoi' }, (field) => !!col[field === 'loaiChuoi' ? 'LoaiChuoi' : 'TenCuaHang']) };
+}
+
+// Ghi các dòng (và mở lại dòng đang khoá), xoá toDelete khi "Thay toàn bộ". Lỗi giữa chừng thì không ghi gì.
+async function saveClosedStores(pool, rows, importedBy, toDelete = []) {
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
+  try {
+    for (const r of rows) {
+      await new sql.Request(tx)
+        .input('maKho', sql.NVarChar(50), r.maKho)
+        .input('ten', sql.NVarChar(200), r.tenCuaHang)
+        .input('chuoi', sql.NVarChar(20), r.loaiChuoi)
+        .input('ngay', sql.Date, r.ngayDongCua)
+        .input('by', sql.NVarChar(50), importedBy)
+        .query(`
+          UPDATE etl.ClosedStores WITH (UPDLOCK, HOLDLOCK)
+          SET TenCuaHang = @ten, LoaiChuoi = @chuoi, NgayDongCua = @ngay, IsActive = 1, ImportedAt = SYSUTCDATETIME(), ImportedBy = @by
+          WHERE MaKho = @maKho;
+          IF @@ROWCOUNT = 0
+            INSERT INTO etl.ClosedStores (MaKho, TenCuaHang, LoaiChuoi, NgayDongCua, ImportedBy) VALUES (@maKho, @ten, @chuoi, @ngay, @by);
+        `);
+    }
+    for (const old of toDelete) {
+      await new sql.Request(tx).input('id', sql.Int, old.id).query('DELETE FROM etl.ClosedStores WHERE Id = @id');
+    }
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback().catch(() => {});
+    throw err;
+  }
+}
+
+// Mã kho đang nằm ở đâu trong "Ánh xạ Điểm - STK_ID", để người khai biết số bill và chỉ tiêu có lấy được không.
+function describeMapping(maKho, mappingRows) {
+  const has = (list) => parseStkList(list).includes(maKho);
+  const byActive = [...mappingRows].sort((a, b) => Number(b.IsActive) - Number(a.IsActive));
+  const current = byActive.find(m => has(m.MaStkMoi));
+  const owner = current || byActive.find(m => has(m.MaStkCu));
+  if (!owner) return null;
+  return { maDiem: owner.MaDiem, tenSieuThi: owner.TenSieuThi, isCurrent: !!current, isActive: !!owner.IsActive };
+}
+
+async function buildWorkbook(dataRows) {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Cua hang dong cua');
+  sheet.addRow(COLUMNS).font = { bold: true };
+  for (const row of dataRows) sheet.addRow(row);
+  sheet.columns.forEach((c) => { c.width = 26; });
+  sheet.getColumn(1).numFmt = '@';
+  sheet.getColumn(4).numFmt = 'dd/mm/yyyy';
+  return workbook.xlsx.writeBuffer();
+}
+
+const buildClosedStoresTemplate = () => buildWorkbook([
+  ['VIDU01', 'Tên cửa hàng ví dụ, XOÁ 2 dòng này trước khi nhập', 'MART', new Date(Date.UTC(2026, 4, 15))],
+  ['VIDU02', 'Cửa hàng ví dụ 2', 'MINIMART', new Date(Date.UTC(2026, 7, 31))]
+]);
+const buildClosedStoresExport = (rows) => buildWorkbook(rows.map(r => [r.maKho, r.tenCuaHang || '', r.loaiChuoi || '', new Date(`${r.ngayDongCua}T00:00:00Z`)]));
+
+module.exports = {
+  parseClosedStoresFile, buildClosedStoreRow, saveClosedStores, describeMapping, buildClosedStoresTemplate, buildClosedStoresExport
+};

@@ -8,6 +8,10 @@ chép lại ở file khác).
 
 ## 1. Báo cáo này làm gì
 
+**Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
+hàng đã đóng cửa" ở bộ lọc thì tính. Báo cáo hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA" và cộng vào tổng. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
+
+
 Mỗi dòng = 1 "mã Điểm" (siêu thị/chi nhánh), so sánh 2 cặp kỳ:
 
 - **W / W-1 / Tỷ lệ W/W-1** — "W" (tuần) là **7 ngày liên tiếp, KẾT THÚC

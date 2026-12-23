@@ -191,7 +191,7 @@ export default function FilterForm({ reportId, filters, values, onChange, onSubm
               loading={!!loadingFields[f.field]}
               placeholder="Chọn..."
             />
-          ) : f.type === 'onlyFutureDate' ? (
+          ) : f.type === 'onlyFutureDate' || f.type === 'checkbox' ? (
             // Bản 11.11 (báo cáo "Thay đổi giá từ thời điểm") — checkbox
             // đơn, tick = chỉ hiện giá áp dụng SAU hôm nay (xem
             // rp-server/lib/reportEngine.js).

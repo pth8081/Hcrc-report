@@ -285,7 +285,9 @@ function computeSummaryCards(definition, rows) {
   const groups = (groupBy.groups || [])
     .map(g => pick((rows || []).find(r => r.__isSubtotal && !r.__isGrandTotal && r[labelCol] === g.label), g.label))
     .filter(Boolean);
-  return { grand, groups };
+  // Nhóm cửa hàng đã đóng cửa chỉ có thẻ riêng khi có doanh thu trong kỳ.
+  const closed = pick((rows || []).find(r => r.__isClosedGroup));
+  return { grand, groups: closed && closed.thucDat ? [...groups, { ...closed, label: 'Tổng cộng ĐÃ ĐÓNG CỬA' }] : groups };
 }
 
 // REPORT_WEB_DISPLAY_CAP (bản mới, 19/12/2026, theo yêu cầu người dùng sau

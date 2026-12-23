@@ -165,6 +165,32 @@ tự tăng theo thứ tự `GROUP_ORDER`), mỗi nhóm có dòng "TỔNG <nhóm>
 
 ## 1. Báo cáo này làm gì
 
+### Cửa hàng đã đóng cửa (bản 14.71, áp dụng cho mọi báo cáo doanh thu)
+
+Khai ở etl-admin, trang **"Cửa hàng đóng cửa"**, theo **mã kho** và ngày đóng cửa (ngày bán cuối cùng). Dùng mã kho vì mã
+điểm được cửa hàng mới dùng lại, còn mã kho thì không. Siêu thị đang mở không bị ảnh hưởng gì.
+
+- **Tới hết ngày đóng cửa**: cửa hàng tính như bình thường. Báo cáo có ngày cuối sau ngày đó mới coi là đã đóng.
+- **Mặc định** không tính cửa hàng đã đóng: không có dòng, không vào tổng, kể cả số năm trước của nó. Báo cáo ghi "Không gồm
+  N cửa hàng đã đóng cửa" cạnh thời gian, có cả trong file Excel, PDF.
+- **Chọn ô "Gồm cửa hàng đã đóng cửa"** ở bộ lọc: hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA" và cộng vào tổng cộng. Chỉ hiện cửa
+  hàng có số liệu trong các kỳ của báo cáo.
+- **Doanh thu, lãi gộp** tách theo mã kho, nên 2 cửa hàng trùng mã điểm vẫn ra số riêng.
+- **Số bill và chỉ tiêu** chỉ lưu theo mã điểm nên tách theo ngày: tới hết ngày đóng là của cửa hàng cũ, sau đó là của cửa
+  hàng mới. Chỉ tiêu nhập cho thời gian sau ngày đóng thì bỏ. Kho đóng trong khi cửa hàng vẫn bán ở kho khác thì bill và chỉ
+  tiêu vẫn thuộc cửa hàng đó, dòng kho đã đóng để trống 2 số này. Mã kho không có trong "Ánh xạ Điểm - STK_ID" cũng để trống.
+- Trang "Cửa hàng đóng cửa" chưa khai gì thì mọi báo cáo giống hệt trước bản 14.71.
+
+Riêng báo cáo này:
+- Khối Ngày, Khối Tháng của cửa hàng đã đóng để trống nếu ngày đang xem, tháng đang xem ở sau ngày đóng cửa.
+- "Dự kiến hoàn thành kế hoạch" của cửa hàng đã đóng lấy doanh thu thật đã bán, không nhân lên cho cả tháng.
+- Doanh thu bình quân/m² ở dòng tổng cộng chỉ tính trên siêu thị đang mở, vì cửa hàng đã đóng không còn diện tích kinh doanh.
+- Khi không chọn ô, web hiện thêm doanh thu năm đang bị loại để biết phần chênh lệch.
+- "Xuất Excel theo tháng": mỗi sheet xét đóng cửa theo đúng ngày của sheet đó.
+
+Các cột % (tỉ lệ lãi gộp, % hoàn thành, dự kiến hoàn thành) hiện **2 chữ số thập phân** từ bản 14.71.
+
+
 Mỗi dòng = 1 siêu thị (mã Điểm), hiển thị **3 KHỐI SỐ LIỆU CÙNG LÚC** tính
 từ ĐÚNG 1 ngày được chọn ("ngày neo"):
 

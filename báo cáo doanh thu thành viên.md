@@ -8,6 +8,10 @@ kiến trúc chung.
 
 ## Vì sao có bản này
 
+**Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
+hàng đã đóng cửa" ở bộ lọc thì tính. Báo cáo hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA" và cộng vào tổng. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
+
+
 2 báo cáo gốc ("báo cáo doanh thu cuối ngày.md") đọc dữ liệu Live từ 1 CSDL
 `DSMART16` TẬP TRUNG tại trung tâm (dữ liệu các chi nhánh đã được đồng bộ
 về đó trước). Yêu cầu ở đây khác: có **35 siêu thị/cửa hàng "Thành viên"**,

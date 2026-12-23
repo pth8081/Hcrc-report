@@ -33,6 +33,7 @@ const adminPushSaleCampaignsRoutes = require('./routes/admin/pushSaleCampaigns')
 const adminForecastPostCampaignsRoutes = require('./routes/admin/forecastPostCampaigns');
 const adminCustomerTiersRoutes = require('./routes/admin/customerTiers');
 const adminNsoStoresRoutes = require('./routes/admin/nsoStores');
+const adminClosedStoresRoutes = require('./routes/admin/closedStores');
 const adminHubStoresRoutes = require('./routes/admin/hubStores');
 const adminCoreItemListRoutes = require('./routes/admin/coreItemList');
 const adminB2BTrongLeSkusRoutes = require('./routes/admin/b2bTrongLeSkus');
@@ -342,6 +343,7 @@ app.use('/admin/push-sale-campaigns', adminPushSaleCampaignsRoutes);
 app.use('/admin/forecast-post-campaigns', adminForecastPostCampaignsRoutes);
 app.use('/admin/customer-tiers', adminCustomerTiersRoutes);
 app.use('/admin/nso-stores', adminNsoStoresRoutes);
+app.use('/admin/closed-stores', adminClosedStoresRoutes);
 app.use('/admin/hub-stores', adminHubStoresRoutes);
 app.use('/admin/core-item-list', adminCoreItemListRoutes);
 app.use('/admin/b2b-trongle-skus', adminB2BTrongLeSkusRoutes);

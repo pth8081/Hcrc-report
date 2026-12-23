@@ -269,6 +269,27 @@ về đúng siêu thị. **Siêu thị chưa khai thì báo cáo doanh thu khôn
 - "Khoá": báo cáo coi như chưa khai siêu thị đó, cấu hình vẫn giữ để bật lại.
 - Trang này cần quyền Sửa mới vào xem được.
 
+### Cửa hàng đóng cửa
+Quyền xem: `closed-stores`
+Tài liệu: `bc-doanh-thu-tong-hop-hcrc.md`
+
+Danh sách **cửa hàng đã đóng cửa**, dùng cho mọi báo cáo doanh thu. Khai ở đây rồi thì báo cáo mặc định không tính các cửa hàng
+này; người xem chọn ô "Gồm cửa hàng đã đóng cửa" thì hiện thành nhóm riêng và cộng vào tổng.
+
+| Cột | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `MaKho` | Có | Mã kho (STK_ID) của cửa hàng đã đóng. Mỗi dòng 1 mã kho |
+| `NgayDongCua` | Có | **Ngày bán cuối cùng**, dạng 15/05/2026. Tới hết ngày này vẫn tính như bình thường |
+| `TenCuaHang` | Không | Tên hiện trên báo cáo. Nên điền khi mã điểm đã giao cho cửa hàng mới, vì "Ánh xạ Điểm - STK_ID" lúc đó chỉ còn tên mới |
+| `LoaiChuoi` | Không | `MART`, `MINIMART` hoặc `KHO`. Để trống thì lấy theo "Ánh xạ Điểm - STK_ID" |
+
+- Khai theo **mã kho**, không theo mã điểm: mã điểm được cửa hàng mới dùng lại, mã kho thì không.
+- Cửa hàng có nhiều mã kho thì khai mỗi mã 1 dòng, cùng ngày đóng cửa.
+- Cứ giữ nguyên dòng ở "Ánh xạ Điểm - STK_ID" (kể cả đang khoá) để báo cáo lấy được số bill và chỉ tiêu.
+- "Khoá" 1 dòng: báo cáo coi như cửa hàng đó chưa khai ở đây.
+- Báo cáo nhận thay đổi sau khoảng 1 phút.
+- Không áp dụng cho "Báo cáo tự do", "Hỏi đáp AI", báo cáo tồn kho, mua hàng và báo cáo theo chiến dịch.
+
 ### Siêu thị NSO
 Quyền xem: `nso-stores`
 Tài liệu: `báo cáo doanh thu-nhập hàng theo ngành hàng.md`, `bc-doanhthu-mtd-ke-hoach.md`, `bc-ke-hoach-nhap-hang.md`

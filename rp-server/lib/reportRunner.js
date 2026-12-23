@@ -4,10 +4,11 @@
 // cáo qua email theo lịch cũng cần chạy đúng logic này, không phải chỉ khi
 // có request HTTP từ rp-user).
 const { sql, getPool } = require('../db');
-const { buildDateRangeFilterPeriodLabel } = require('./reportTitleDate');
+const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
 const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
+const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, addClosedStoresNote } = require('./closedStores');
 const { runApiReport, runApiReportAllPages } = require('./apiReportClient');
 const { runExternalReport } = require('./externalReportClient');
 const { runCompositeReport } = require('./compositeReportRunner');
@@ -81,17 +82,31 @@ async function loadDefinitionUncached(reportId) {
 }
 
 // Báo cáo đọc thẳng domain doanh thu/tồn kho: không tính Kho (quy tắc A1). Kho đổi mã giữa 2 kỳ vẫn loại đủ.
-async function withKhoExcluded(definition) {
+// Báo cáo doanh thu còn loại cửa hàng đã đóng cửa, trừ khi người xem chọn tính cả (lib/closedStores.js).
+async function withStoresExcluded(definition, filterValues) {
   const field = directDbKhoField(definition);
   if (!field || definition.excludeKho) return definition;
-  return { ...definition, excludeKho: { field, stkIds: await loadKhoStkIds() } };
+  const khoStkIds = await loadKhoStkIds();
+  if (!isRevenueReport(definition)) return { ...definition, excludeKho: { field, stkIds: khoStkIds } };
+  const dateFilter = (definition.filters || []).find(f => f.type === 'dateRange');
+  const range = (dateFilter && (filterValues || {})[dateFilter.field]) || {};
+  const stores = await loadRevenueStores(filterValues, range.to || vietnamTodayISO());
+  return {
+    ...definition,
+    excludeKho: { field, stkIds: new Set([...khoStkIds, ...stores.excludedStkIds]) },
+    closedStoresNote: (result) => {
+      const from = range.from || '0000-00-00';
+      return addClosedStoresNote(result, stores, from, { shown: stores.closedInPeriod(from).length });
+    }
+  };
 }
 
 async function loadDefinition(reportId) {
   const cached = definitionCache.get(reportId);
   if (cached && cached.expiresAt > Date.now()) return cached.definition;
 
-  const definition = await loadDefinitionUncached(reportId);
+  const loaded = await loadDefinitionUncached(reportId);
+  const definition = loaded && withClosedStoreFilter(loaded);
   // KHÔNG cache kết quả null (báo cáo không tồn tại) — ReportId dùng để
   // tra thường là CHUỖI CỐ ĐỊNH (menu báo cáo), không phải input tự do
   // của người dùng, nên không có rủi ro bị dò quét gây phình cache; cache
@@ -344,7 +359,7 @@ async function runDefinition(definition, filterValues, pagination) {
     return runApiReport(definition, filterValues, pagination);
   }
   const pool = await resolveFactsPool(definition);
-  definition = await withKhoExcluded(definition);
+  definition = await withStoresExcluded(definition, filterValues);
   const rows = await runReport(pool, definition, filterValues, pagination);
   // groupedWeightedAverageColumn (bản 14.19, theo yêu cầu người dùng — báo
   // cáo "Nhập hàng theo ngành hàng - theo mã hàng": cột "Giá vốn" PHẢI là
@@ -397,22 +412,12 @@ async function runDefinition(definition, filterValues, pagination) {
     if (totalRow) projectedRows.push(totalRow);
   }
   assignSttIfPresent(projectedRows, columns);
-  return {
+  const result = {
     columns, rows: projectedRows,
     columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null,
-    // periodLabel (bản 12.19, theo yêu cầu người dùng — "tiêu đề các báo
-    // cáo đều phải thể hiện khoảng thời gian") — ĐA SỐ báo cáo
-    // SourceType='directDb' (không có runner riêng) KHÔNG tự trả
-    // `periodLabel` nào — ReportsPage.jsx ĐÃ SẴN hiện `result.periodLabel`
-    // ngay dưới tiêu đề (xem các runner khác đã làm từ bản 11.35), nhưng
-    // chỉ ÁP DỤNG cho vài chục báo cáo có runner riêng. Logic dùng CHUNG
-    // (bản 12.22, gộp về lib/reportTitleDate.js sau khi review độc lập
-    // phát hiện lib/purchaseOrderRunner.js chép lại nguyên văn hàm này) —
-    // xem buildDateRangeFilterPeriodLabel() ở đó cho chi tiết đầy đủ (ý
-    // nghĩa "bỏ trống bộ lọc = không lọc theo ngày", guard token
-    // "{ngayBaoCao}" ở exportTitle).
-    periodLabel: buildDateRangeFilterPeriodLabel(definition, filterValues)
+    periodLabel: null // thời gian do resolveReportHeading() ghi theo bộ lọc ngày
   };
+  return definition.closedStoresNote ? definition.closedStoresNote(result) : result;
 }
 
 // buildGrandTotalRow (bản 11.73, theo yêu cầu người dùng — "cho tôi thêm
@@ -430,7 +435,7 @@ async function runDefinition(definition, filterValues, pagination) {
 // exportPdf.js đã TỰ nhận diện 2 cờ này để tô màu/in đậm, KHÔNG cần đổi gì
 // thêm ở tầng hiển thị (mirror purchaseOrderRunner.js:appendGrandTotal()).
 async function buildGrandTotalRow(pool, definition, filterValues) {
-  definition = await withKhoExcluded(definition);
+  definition = await withStoresExcluded(definition, filterValues);
   const { sumColumns, labelColumn, label } = definition.showGrandTotal;
   const totals = await fetchGrandTotal(pool, definition, filterValues, sumColumns || []);
   if (!totals) return null;

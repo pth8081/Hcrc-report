@@ -164,8 +164,8 @@ function resolveReportHeading(definition, filterValues, result = {}) {
   const source = result.displayTitle || definition.exportTitle || definition.title || '';
   const isDirectDb = !definition.sourceType || definition.sourceType === 'directDb';
   const period = describePeriod(definition, filterValues);
-  // directDb tự trả periodLabel chỉ gồm bộ lọc ngày ĐẦU TIÊN — `period` đã đủ hơn.
-  const runnerLabel = isDirectDb ? null : (result.periodLabel || null);
+  // Runner riêng trả periodLabel đủ thời gian. directDb chỉ trả ghi chú thêm (vd "Không gồm 3 cửa hàng đã đóng cửa").
+  const runnerLabel = result.periodLabel || null;
   const limitLabel = rowLimitLabel(result.rowLimit);
   let title = source;
   let suffixParts;
@@ -181,7 +181,7 @@ function resolveReportHeading(definition, filterValues, result = {}) {
     suffixParts = [...others, runnerLabel, limitLabel];
     periodParts = [main, ...others, runnerLabel, limitLabel];
   } else {
-    suffixParts = [...(runnerLabel ? [runnerLabel] : period), limitLabel];
+    suffixParts = [...(runnerLabel && !isDirectDb ? [] : period), runnerLabel, limitLabel];
     periodParts = suffixParts;
   }
   const join = parts => parts.filter(Boolean).join(' · ');

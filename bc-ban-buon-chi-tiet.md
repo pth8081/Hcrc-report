@@ -7,6 +7,11 @@ DBA DSMART16 17/11/2026).
 
 ## 1. Báo cáo này làm gì
 
+**Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
+hàng đã đóng cửa" ở bộ lọc thì tính. Các dòng của cửa hàng đã đóng hiện chung danh sách. "Đã đóng" xét theo ngày cuối của bộ lọc ngày, bỏ trống
+thì xét theo hôm nay. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
+
+
 Chi tiết các giao dịch **BÁN BUÔN** (khác bán lẻ — đã có sẵn khái niệm
 này trong `doanhthu_nganhhang`/`doanhthu_sku_nganhhang`, công thức
 `DoanhThuBanBuon` dựa trên `TRANS_CODE = '211'`/`'212'`) — nhưng ở mức

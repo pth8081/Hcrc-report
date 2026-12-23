@@ -9,6 +9,10 @@ domain `doanhthu_the_chinhanh`) — file này CHỈ nêu điểm KHÁC.
 
 ## 1. Khác gì "Báo cáo kinh doanh theo tuần"
 
+**Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
+hàng đã đóng cửa" ở bộ lọc thì tính. Báo cáo hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA" và cộng vào tổng. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
+
+
 - **KHÔNG có MTD/MTD-1** — thay bằng **LFL** ("Trung bình tuần cùng kỳ
   năm trước") = tổng Doanh số/Số Bill của **CẢ THÁNG DƯƠNG LỊCH** chứa
   ngày được chọn, **lùi đúng 1 năm**, chia cho (số ngày trong tháng đó ÷

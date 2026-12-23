@@ -54,8 +54,9 @@
 // đây, KHÔNG cần tự tách chuỗi EntityCode.
 const { getPool } = require('../db');
 const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } = require('./compositeReportRunner');
-const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
-const { loadDiemStkMapping, buildKhoStkIdSet, buildKhoMaDiemSet } = require('./diemStkMapping');
+const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
+const { buildKhoStkIdSet, buildKhoMaDiemSet } = require('./diemStkMapping');
+const { loadRevenueStores, addClosedStoresNote } = require('./closedStores');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const {
   getCustomComparisonRange, buildCustomComparisonColumns,
@@ -126,12 +127,13 @@ function num(v) {
 // sumNganhHangByDept — ĐÚNG mẫu sumNganhHangByStk() ở báo cáo gốc, nhưng
 // cộng dồn theo DEPT_ID (bỏ STK_ID) — NGƯỢC trục. Giữ lại TenNganhHang (1
 // dòng Dimensions bất kỳ cùng DEPT_ID — tên không đổi theo siêu thị).
-// Kho không tính (quy tắc A1): loại theo khoStkIds, gồm cả mã kho cũ nên đúng cho số tháng trước/năm trước.
-function sumNganhHangByDept(rows, khoStkIds) {
+// Kho không tính (quy tắc A1): loại theo excludedStkIds, gồm cả mã kho cũ nên đúng cho số tháng trước/năm trước.
+// excludedStkIds còn gồm cửa hàng đã đóng cửa, trừ khi người xem chọn tính cả (lib/closedStores.js).
+function sumNganhHangByDept(rows, excludedStkIds) {
   const byDept = new Map();
   for (const row of rows) {
     const dims = row.dimensions || {};
-    if (dims.STK_ID && khoStkIds.has(String(dims.STK_ID).trim())) continue;
+    if (dims.STK_ID && excludedStkIds.has(String(dims.STK_ID).trim())) continue;
     const deptId = dims.DEPT_ID && String(dims.DEPT_ID).trim();
     if (!deptId) continue;
     let acc = byDept.get(deptId);
@@ -145,7 +147,7 @@ function sumNganhHangByDept(rows, khoStkIds) {
 }
 
 // sumTargetsByNganhHang — gộp CÁC DÒNG CHỈ TIÊU theo (siêu thị, ngành
-// hàng) ĐÃ CỘNG DỒN THEO KỲ (runSalesTargetsBlockRange() trả về 1 dòng/
+// hàng) ĐÃ CỘNG DỒN THEO KỲ (aggregateTargetRowsByEntity() trả về 1 dòng/
 // entityCode "<MaSieuThi>_<MaNganhHang>") THÀNH 1 dòng/ngành hàng — cộng
 // dồn MỌI siêu thị đã nhập chỉ tiêu cho đúng ngành hàng đó. target.TrangThai
 // (nếu CẢ kỳ đã đóng cho 1 siêu thị) đã được xử lý SẴN ở
@@ -229,6 +231,23 @@ function buildSummaryRow(rows) {
   };
 }
 
+// Dòng "Trong đó: cửa hàng đã đóng cửa" dưới dòng tổng, khi người xem chọn tính cả các cửa hàng này. Báo cáo này mỗi
+// dòng là 1 ngành hàng nên không tách được thành nhóm siêu thị như báo cáo khác.
+function buildClosedStoresRow(stores, [now, lastMonth, lastYear, custom]) {
+  const closedStkIds = new Set([...stores.mapping].filter(([key]) => stores.isClosed(key)).flatMap(([, info]) => info.maStkMoi));
+  if (!closedStkIds.size) return null;
+  const total = (rawRows, field) => aggregateDailyRowsByEntity(rawRows)
+    .filter(r => closedStkIds.has(String((r.dimensions || {}).STK_ID || '').trim()))
+    .reduce((sum, r) => sum + ((r.measures || {})[field] || 0), 0);
+  const both = (rawRows) => total(rawRows, 'DoanhThuBanLe') + total(rawRows, 'DoanhThuBanBuon');
+  const row = {
+    maNganhHang: '', tenNganhHang: 'Trong đó: cửa hàng đã đóng cửa',
+    thucDatTong: both(now), thucDatBanLe: total(now, 'DoanhThuBanLe'), thucDatBanBuon: total(now, 'DoanhThuBanBuon'),
+    thucDatThangTruoc: both(lastMonth), thucDatCungKyNamTruoc: both(lastYear), thucDatSoSanh: both(custom)
+  };
+  return Object.values(row).some(v => typeof v === 'number' && v !== 0) ? { ...row, __isSubtotal: true } : null;
+}
+
 async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {}, pagination = {}) {
   const pool = await getPool('DWH');
   const range = resolveMtdRange(filterValues);
@@ -243,24 +262,26 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   // báo cáo chạy ĐÚNG như trước, không thêm cột/truy vấn gì.
   const customRange = getCustomComparisonRange(filterValues);
 
-  const [nganhHangRaw, lastYearRaw, lastMonthRaw, customRaw, targetRows, diemMapping] = await Promise.all([
+  const [nganhHangRaw, lastYearRaw, lastMonthRaw, customRaw, targetRows, stores] = await Promise.all([
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastYearRange }),
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastMonthRange }),
     customRange ? fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: customRange }) : Promise.resolve([]),
-    runSalesTargetsBlockRange(pool, TARGET_DOMAIN, fromPeriod, toPeriod),
-    loadDiemStkMapping()
+    fetchTargetRows(pool, TARGET_DOMAIN, fromPeriod, toPeriod),
+    loadRevenueStores(filterValues, range.to)
   ]);
-  const khoStkIds = buildKhoStkIdSet(diemMapping);
+  const excludedStkIds = new Set([...buildKhoStkIdSet(stores.mapping), ...stores.excludedStkIds]);
 
   // aggregateDailyRowsByEntity() trước (ĐÚNG mẫu báo cáo gốc — khử trùng
   // (entity, ngày) theo syncedAt mới nhất TRƯỚC KHI cộng dồn cả khoảng
   // ngày, xem lib/compositeReportRunner.js:aggregateDailyRowsByEntity()).
-  const byDeptNow = sumNganhHangByDept(aggregateDailyRowsByEntity(nganhHangRaw), khoStkIds);
-  const byDeptLastYear = sumNganhHangByDept(aggregateDailyRowsByEntity(lastYearRaw), khoStkIds);
-  const byDeptLastMonth = sumNganhHangByDept(aggregateDailyRowsByEntity(lastMonthRaw), khoStkIds);
-  const byDeptCustom = customRange ? sumNganhHangByDept(aggregateDailyRowsByEntity(customRaw), khoStkIds) : new Map();
-  const targetByDept = sumTargetsByNganhHang(targetRows, buildKhoMaDiemSet(diemMapping));
+  const byDeptNow = sumNganhHangByDept(aggregateDailyRowsByEntity(nganhHangRaw), excludedStkIds);
+  const byDeptLastYear = sumNganhHangByDept(aggregateDailyRowsByEntity(lastYearRaw), excludedStkIds);
+  const byDeptLastMonth = sumNganhHangByDept(aggregateDailyRowsByEntity(lastMonthRaw), excludedStkIds);
+  const byDeptCustom = customRange ? sumNganhHangByDept(aggregateDailyRowsByEntity(customRaw), excludedStkIds) : new Map();
+  // Chỉ tiêu của cửa hàng đã đóng cửa cũng bị loại cùng doanh thu của nó.
+  const ownTarget = (entityCode, period, row) => (!row.MaSieuThi || stores.targetOn(String(row.MaSieuThi).trim(), period) ? entityCode : null);
+  const targetByDept = sumTargetsByNganhHang(aggregateTargetRowsByEntity(targetRows, ownTarget), buildKhoMaDiemSet(stores.mapping));
 
   const deptIds = new Set([...byDeptNow.keys(), ...targetByDept.keys()]);
 
@@ -337,9 +358,11 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   // trên thứ tự CUỐI CÙNG trước khi cắt trang, applyDisplayCap() CHỈ cắt
   // `rows` (dữ liệu từng ngành hàng) rồi MỚI nối dòng tổng hợp vào SAU —
   // đảm bảo dòng này LUÔN hiện đủ trên web dù bị cắt trang.
-  assignSttIfPresent([...rows, summaryRow], columns);
+  const closedRow = buildClosedStoresRow(stores, [nganhHangRaw, lastMonthRaw, lastYearRaw, customRaw]);
+  const summaryRows = closedRow ? [summaryRow, closedRow] : [summaryRow];
+  assignSttIfPresent([...rows, ...summaryRows], columns);
   const { rows: cappedDataRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
-  const cappedRows = [...cappedDataRows, summaryRow];
+  const cappedRows = [...cappedDataRows, ...summaryRows];
 
   const periodLabel = appendCustomComparisonNote(
     `MTD: ${formatDateVN(range.from)} – ${formatDateVN(range.to)}`
@@ -350,7 +373,10 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   const columnGroups = customRange
     ? [buildCustomComparisonGroup({ keys: ['thucDatSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
     : null;
-  return { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel, dataRange: range };
+  return addClosedStoresNote(
+    { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel, dataRange: range },
+    stores, lastMonthRange.from, { shown: stores.closedInPeriod(lastMonthRange.from).length }
+  );
 }
 
 module.exports = { runDoanhThuNganhHangMtdKeHoachReport, describeColumns };

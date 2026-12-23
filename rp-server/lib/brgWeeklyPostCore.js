@@ -745,7 +745,7 @@ async function fetchStoreWideTotals(dwhPool, diemMapping, from, to) {
   // giaodich_chinhanh khoá BU_ID (1 mã Điểm = ĐÚNG 1 BU_ID, KHÁC STK_ID có
   // thể nhiều mã/mã Điểm) — dịch TAY qua buildBuIdLookup(), KHÔNG qua
   // remapRowsToDiem() (hàm đó chỉ hiểu đúng kiểu danh sách STK — xem chú
-  // thích cùng mẫu ở lib/doanhThuTongHopHcrcRunner.js:sumTransactionsByBuId()).
+  // thích cùng mẫu ở lib/closedStores.js:sumTransactionsByStore()).
   const buIdLookup = buildBuIdLookup(diemMapping);
   const transactionByDiem = new Map();
   for (const row of aggregateDailyRowsByEntity(transactionRaw)) {

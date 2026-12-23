@@ -88,10 +88,11 @@ const NAV = [
   { path: '/forecast-post-campaigns', label: 'Chiến dịch Forecast Post', icon: '📈', menuCode: 'forecast-post-campaigns', editOnly: true, group: 'config', subgroup: 'config-chiendich' },
   { path: '/truy-xuat-hang-hoa-targets', label: 'Truy xuất hàng hoá — Mã hàng theo dõi', icon: '🔍', menuCode: 'truy-xuat-hang-hoa-targets', editOnly: true, group: 'config', subgroup: 'config-chiendich' },
   { path: '/customer-tiers', label: 'Hạng khách hàng', icon: '🏷️', menuCode: 'customer-tiers', editOnly: true, group: 'config', subgroup: 'config-chiendich' },
-  // Nhóm con "config-danhmuc" (4 mục — vốn nằm rải rác, "Ánh xạ Điểm - STK_ID"
+  // Nhóm con "config-danhmuc" (5 mục — vốn nằm rải rác, "Ánh xạ Điểm - STK_ID"
   // trước đây đứng ĐẦU danh sách "Cấu hình khác", giờ gom lại cùng NSO/HUB/Core).
   { path: '/diem-stk-mapping', label: 'Ánh xạ Điểm - STK_ID', icon: '🧩', menuCode: 'diem-stk-mapping', editOnly: true, group: 'config', subgroup: 'config-danhmuc' },
   { path: '/nso-stores', label: 'Siêu thị NSO', icon: '🏬', menuCode: 'nso-stores', editOnly: true, group: 'config', subgroup: 'config-danhmuc' },
+  { path: '/closed-stores', label: 'Cửa hàng đóng cửa', icon: '🚪', menuCode: 'closed-stores', editOnly: true, group: 'config', subgroup: 'config-danhmuc' },
   { path: '/hub-stores', label: 'Siêu thị HUB', icon: '🏭', menuCode: 'hub-stores', editOnly: true, group: 'config', subgroup: 'config-danhmuc' },
   { path: '/core-item-list', label: 'Danh sách hàng Core', icon: '📦', menuCode: 'core-item-list', editOnly: true, group: 'config', subgroup: 'config-danhmuc' },
   // Nhóm con "config-canhbao" (2 mục).

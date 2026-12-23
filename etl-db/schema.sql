@@ -559,6 +559,25 @@ BEGIN
 END
 GO
 
+-- "Cửa hàng đóng cửa" (bản 14.71, theo yêu cầu người dùng), khai theo MÃ KHO vì mã Điểm được siêu thị mới dùng lại.
+-- Tới hết NgayDongCua cửa hàng vẫn tính bình thường; sau đó mọi báo cáo doanh thu mặc định loại, chỉ tính khi người xem
+-- chọn "Gồm cửa hàng đã đóng cửa". Nơi đọc: rp-server/lib/closedStores.js (cần quyền SELECT ở grants.sql).
+IF OBJECT_ID('etl.ClosedStores', 'U') IS NULL
+BEGIN
+    CREATE TABLE etl.ClosedStores (
+        Id          INT           IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        MaKho       NVARCHAR(50)  NOT NULL,
+        TenCuaHang  NVARCHAR(200) NULL,
+        LoaiChuoi   NVARCHAR(20)  NULL,
+        NgayDongCua DATE          NOT NULL,
+        IsActive    BIT           NOT NULL DEFAULT 1,
+        ImportedAt  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        ImportedBy  NVARCHAR(50)  NULL,
+        CONSTRAINT UX_ClosedStores_MaKho UNIQUE (MaKho)
+    );
+END
+GO
+
 -- Danh sách "Siêu thị HUB" (bản 12.28, theo yêu cầu người dùng — báo cáo
 -- "Kế hoạch nhập hàng" mới) — admin tự khai 5 siêu thị đóng vai trò kho
 -- trung chuyển ("HUB"), nhận hàng từ NCC rồi điều chuyển nội bộ (TRANS_CODE

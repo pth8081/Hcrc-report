@@ -45,7 +45,8 @@
 // quy ước thống nhất của hệ thống, báo lại nếu người dùng muốn đổi lại
 // thành 0.
 const { getPool } = require('../db');
-const { loadDiemStkMapping, remapRowsToDiem } = require('./diemStkMapping');
+const { remapRowsToDiem } = require('./diemStkMapping');
+const { loadRevenueStores, addClosedStoresNote, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
 const { fetchRawRows, bucketByDay, rowsInRange, vietnamTodayISO, divOrNull } = require('./doanhThuTongHopHcrcRunner');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
@@ -188,7 +189,7 @@ function computeDerived(raw) {
 
 const LOAI_LABEL = { MART: 'Mart', MINIMART: 'Mini Mart', KHO: 'Kho' };
 const GROUP_ORDER = ['MART', 'MINIMART', 'KHO'];
-const ROMAN = ['I', 'II', 'III'];
+const ROMAN = ['I', 'II', 'III', 'IV'];
 
 // format: 'percent' là giá trị DUY NHẤT reportCellFormat.js/formatCell.js/
 // exportExcel.js thực sự nhận biết (nhân sẵn 100, thêm "%") — các cột tiền/
@@ -248,11 +249,11 @@ function buildColumnGroups(includeComparison = false) {
 function groupRowsByChain(rows) {
   const groups = new Map();
   for (const row of rows) {
-    const key = row.__loaiChuoi && GROUP_ORDER.includes(row.__loaiChuoi) ? row.__loaiChuoi : '__other';
+    const key = [...GROUP_ORDER, CLOSED_CHAIN].includes(row.__loaiChuoi) ? row.__loaiChuoi : '__other';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }
-  const orderedKeys = [...GROUP_ORDER.filter(k => groups.has(k)), ...(groups.has('__other') ? ['__other'] : [])];
+  const orderedKeys = [...GROUP_ORDER, '__other', CLOSED_CHAIN].filter(k => groups.has(k));
   return orderedKeys.map(key => ({ key, rows: groups.get(key) }));
 }
 
@@ -268,14 +269,16 @@ function buildGroupedRows(storeRows, grandTotalLabel) {
   groups.forEach((g, idx) => {
     const roman = ROMAN[idx] || String(idx + 1);
     const isOther = g.key === '__other';
+    const isClosed = g.key === CLOSED_CHAIN;
     out.push({
       __isSectionHeader: true,
-      __sectionLabel: `${roman}. ${isOther ? 'CHƯA PHÂN NHÓM' : `CHUỖI ${g.key}`}`
+      __sectionLabel: `${roman}. ${isClosed ? CLOSED_GROUP_LABEL : isOther ? 'CHƯA PHÂN NHÓM' : `CHUỖI ${g.key}`}`
     });
     out.push(...g.rows);
-    out.push(buildSubtotalRow(g.rows, `TỔNG ${isOther ? 'KHÁC' : LOAI_LABEL[g.key] || g.key}`, false));
+    out.push(buildSubtotalRow(g.rows, isClosed ? CLOSED_TOTAL_LABEL : `TỔNG ${isOther ? 'KHÁC' : LOAI_LABEL[g.key] || g.key}`, false));
   });
-  out.push(buildSubtotalRow(storeRows, grandTotalLabel || 'Tổng cộng', true));
+  const hasClosed = groups.some(g => g.key === CLOSED_CHAIN);
+  out.push(buildSubtotalRow(storeRows, hasClosed ? GRAND_TOTAL_WITH_CLOSED : (grandTotalLabel || 'Tổng cộng'), true));
   return out;
 }
 
@@ -324,7 +327,8 @@ async function runKinhDoanhTuanReport(definition, filterValues) {
   );
 
   const dwhPool = await getPool('DWH');
-  const diemMapping = await loadDiemStkMapping();
+  const stores = await loadRevenueStores(filterValues, wTo);
+  const diemMapping = stores.mapping;
 
   // 1 lượt fetch cho khoảng NĂM NAY rộng nhất (phủ cả W-1/W/MTD), 1 lượt
   // RIÊNG cho khoảng NĂM TRƯỚC (MTD-1) — 2 khoảng này ở 2 năm khác nhau,
@@ -353,32 +357,32 @@ async function runKinhDoanhTuanReport(definition, filterValues) {
 
   // __storeScope (bản 8.51) — mirror ĐÚNG cách lib/doanhThuTongHopHcrcRunner.js
   // áp dụng (entityCode = mã Điểm chuẩn, không qua BU_ID/STK_ID thô).
-  const storeScope = Array.isArray(filterValues && filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
 
   const storeRows = [];
-  for (const [maDiem, info] of diemMapping) {
-    if (storeScope && !storeScope.has(maDiem)) continue;
+  for (const [key, info] of diemMapping) {
+    if (!stores.isInScope(key)) continue;
     // Bỏ hẳn "Kho" (bản 11.27, theo yêu cầu người dùng — "bỏ kho hàng đi
     // giúp nhé, ko đưa kho hàng vào đây đâu") — 2 báo cáo "theo tuần" CHỈ
     // dành cho điểm BÁN (Mart/Mini Mart), không gồm kho tổng/kho trung
     // chuyển dù etl.DiemStkMapping có khai LoaiChuoi='KHO' cho mã đó.
     if ((info.loaiChuoi || '').toUpperCase() === 'KHO') continue;
-    const w = wByMaDiem.get(maDiem) || {};
-    const w1 = w1ByMaDiem.get(maDiem) || {};
-    const mtd = mtdByMaDiem.get(maDiem) || {};
-    const mtd1 = mtd1ByMaDiem.get(maDiem) || {};
-    const soSanh = soSanhByMaDiem.get(maDiem) || {};
+    const w = wByMaDiem.get(key) || {};
+    const w1 = w1ByMaDiem.get(key) || {};
+    const mtd = mtdByMaDiem.get(key) || {};
+    const mtd1 = mtd1ByMaDiem.get(key) || {};
+    const soSanh = soSanhByMaDiem.get(key) || {};
     const raw = buildRaw(w, w1, mtd, mtd1, soSanh);
+    if (info.dongCua && !Object.values(raw).some(Boolean)) continue; // đã đóng và không có số nào trong các kỳ của báo cáo
     const derived = computeDerived(raw);
 
     storeRows.push({
-      maDiem,
+      maDiem: stores.maDiemOf(key),
       mk: (info.maStkMoi || []).join(', ') || null,
       tenSieuThi: info.tenSieuThi || null,
       loai: LOAI_LABEL[info.loaiChuoi] || info.loaiChuoi || null,
       mien: info.mien || null,
       vungQL: info.vungQL || null,
-      __loaiChuoi: info.loaiChuoi || null,
+      __loaiChuoi: info.nhomBaoCao || info.loaiChuoi || null,
       ...derived
     });
   }
@@ -387,14 +391,14 @@ async function runKinhDoanhTuanReport(definition, filterValues) {
   const groupedRows = buildGroupedRows(storeRows);
   assignSttIfPresent(groupedRows, columns);
 
-  return {
+  return addClosedStoresNote({
     columns,
     rows: groupedRows,
     columnGroups: buildColumnGroups(!!comparisonRange),
     columnSuperGroups: null,
     periodLabel,
     dataRange: { from: wFrom, to: wTo }
-  };
+  }, stores, currentFrom, { shown: storeRows.filter(r => r.__loaiChuoi === CLOSED_CHAIN).length });
 }
 
 module.exports = {

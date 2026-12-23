@@ -7,6 +7,11 @@ dùng) — đọc file này TRƯỚC khi sửa
 
 ## 1. Báo cáo này làm gì
 
+**Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
+hàng đã đóng cửa" ở bộ lọc thì tính. Doanh thu cộng thẳng vào các dòng, không tách nhóm. "Đã đóng" xét theo ngày cuối của bộ lọc ngày, bỏ trống
+thì xét theo hôm nay. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
+
+
 2 báo cáo "Doanh thu theo ngành hàng" (HCRC) và "(LDTD)" đã có
 (`bc-doanh-thu-nganhhang`/`bc-doanh-thu-nganhhang-ldtd`, xem "báo cáo
 doanh thu-nhập hàng theo ngành hàng.md") đọc VIEW `V_HCRC_DOANHTHU_NGANHHANG`

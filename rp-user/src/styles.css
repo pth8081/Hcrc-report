@@ -205,15 +205,15 @@ button:disabled, button:disabled:hover {
    cố định LUÔN cột 2 (thường tên chi nhánh/thực thể, thông tin cần giữ khi
    cuộn ngang) theo đúng offset đó. KHÔNG áp dụng chung cho mọi báo cáo vì
    report khác có thể có cột 1 dài, ép 44px sẽ cắt mất nội dung. */
-.table-scroll--report-numbered .data-table th:nth-child(1),
+.table-scroll--report-numbered .data-table tr:not(.group-subheader-row) th:nth-child(1),
 .table-scroll--report-numbered .data-table td:nth-child(1) {
   width: 44px; min-width: 44px; max-width: 44px;
 }
-.table-scroll--report-numbered .data-table th:nth-child(2),
+.table-scroll--report-numbered .data-table tr:not(.group-subheader-row) th:nth-child(2),
 .table-scroll--report-numbered .data-table td:nth-child(2) {
   position: sticky; left: 44px; background: var(--surface); z-index: 1;
 }
-.table-scroll--report-numbered .data-table thead th:nth-child(2) { z-index: 3; }
+.table-scroll--report-numbered .data-table thead tr:not(.group-subheader-row) th:nth-child(2) { z-index: 3; }
 /* .flex-1 — ô nhập bộ lọc mẫu trong ReportCatalogPanel.jsx cần giãn hết
    phần còn lại của hàng .inline-actions (cạnh nút "Chạy thử" cố định
    chiều rộng) — cùng lý do đổi từ inline style ở trên. */

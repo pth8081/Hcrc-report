@@ -37,6 +37,11 @@ khác chưa dùng cờ này) — theo đúng góp ý người dùng. Xem mục 1
 
 ## 1. Yêu cầu nghiệp vụ (đã chốt qua nhiều vòng trao đổi với người dùng)
 
+**Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
+hàng đã đóng cửa" ở bộ lọc thì tính. 2 báo cáo doanh thu theo ngành hàng (HCRC, LĐTĐ) hiện thêm khối "CỬA HÀNG ĐÃ ĐÓNG CỬA", không có chỉ tiêu
+riêng; khối toàn hệ thống gồm cả khối này. Báo cáo nhập hàng không đổi. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
+
+
 1. **Mỗi dòng LUÔN là 1 ngành hàng** — khác hẳn báo cáo doanh thu/nhập hàng
    theo chi nhánh (mỗi dòng là 1 siêu thị). Không có khái niệm "dòng =
    siêu thị + ngành hàng".

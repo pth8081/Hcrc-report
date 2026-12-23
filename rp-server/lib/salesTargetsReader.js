@@ -14,7 +14,13 @@ const { sql } = require('../db');
 // tháng trong khoảng, theo TỪNG entityCode — quyết định nghiệp vụ đã chốt
 // với người dùng: chọn khoảng nhiều ngày thì "Chỉ tiêu" = tổng chỉ tiêu
 // TỪNG NGÀY trong khoảng đó (không quy đổi/chia tỷ lệ).
-async function runSalesTargetsBlockRange(pool, domain, fromPeriod, toPeriod) {
+// mapEntity(entityCode, periodMonth, row): đổi thực thể nhận chỉ tiêu theo từng kỳ, trả null = bỏ dòng đó
+// (cửa hàng đóng cửa, mã điểm dùng lại — xem lib/closedStores.js).
+async function runSalesTargetsBlockRange(pool, domain, fromPeriod, toPeriod, mapEntity) {
+  return aggregateTargetRowsByEntity(await fetchTargetRows(pool, domain, fromPeriod, toPeriod), mapEntity);
+}
+
+async function fetchTargetRows(pool, domain, fromPeriod, toPeriod) {
   const result = await pool.request()
     .input('domain', sql.VarChar(50), domain)
     .input('fromPeriod', sql.Date, fromPeriod)
@@ -24,11 +30,11 @@ async function runSalesTargetsBlockRange(pool, domain, fromPeriod, toPeriod) {
       FROM dwh.SalesTargets
       WHERE Domain = @domain AND PeriodMonth BETWEEN @fromPeriod AND @toPeriod
     `);
-  const rows = result.recordset.map(r => ({
+  return result.recordset.map(r => ({
     entityCode: r.EntityCode,
-    ...JSON.parse(r.TargetsJson)
+    ...JSON.parse(r.TargetsJson),
+    periodMonth: r.PeriodMonth
   }));
-  return aggregateTargetRowsByEntity(rows);
 }
 
 // Gộp nhiều dòng chỉ tiêu (1 dòng/kỳ, có thể nhiều kỳ trong khoảng) thành
@@ -44,12 +50,14 @@ async function runSalesTargetsBlockRange(pool, domain, fromPeriod, toPeriod) {
 // (khớp đúng hành vi cũ khi khoảng chỉ có 1 kỳ duy nhất — xem
 // compositeReportRunner.js phần loại thực thể "DaDong" ở BẤT KỲ khối
 // target nào).
-function aggregateTargetRowsByEntity(rows) {
+function aggregateTargetRowsByEntity(rows, mapEntity) {
   const byEntity = new Map();
   for (const row of rows) {
     if (!row.entityCode) continue;
-    if (!byEntity.has(row.entityCode)) byEntity.set(row.entityCode, []);
-    byEntity.get(row.entityCode).push(row);
+    const entityCode = mapEntity ? mapEntity(row.entityCode, row.periodMonth, row) : row.entityCode;
+    if (!entityCode) continue;
+    if (!byEntity.has(entityCode)) byEntity.set(entityCode, []);
+    byEntity.get(entityCode).push(row);
   }
   const out = [];
   for (const [entityCode, periodRows] of byEntity) {
@@ -95,4 +103,4 @@ function aggregateTargetRowsByEntity(rows) {
   return out;
 }
 
-module.exports = { runSalesTargetsBlockRange };
+module.exports = { runSalesTargetsBlockRange, fetchTargetRows, aggregateTargetRowsByEntity };

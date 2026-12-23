@@ -228,7 +228,7 @@ function FilterConfigFields({ filters, filterValues, onChange }) {
         // tick (= không lọc gì thêm, giống hành vi mặc định) — KHÔNG lưu
         // value:false (gọn hơn, và resolveFilterValues() chỉ cần 1 nhánh xử
         // lý "có field = true" là đủ, không cần phân biệt false/thiếu field).
-        if (f.type === 'onlyFutureDate') {
+        if (f.type === 'onlyFutureDate' || f.type === 'checkbox') {
           return (
             <label key={f.field} className="checkbox-row">
               <input

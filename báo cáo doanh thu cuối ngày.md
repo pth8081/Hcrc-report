@@ -63,6 +63,11 @@ trước bản này thì PHẢI chạy lại script để cập nhật `Definiti
 
 ## 0. Báo cáo này làm gì + từng cột tính thế nào (đọc trước, KHÔNG cần hiểu SQL)
 
+**Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
+hàng đã đóng cửa" ở bộ lọc thì tính. Báo cáo hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA", dòng "Tổng cộng" cuối bảng gồm cả nhóm này. "Top 5" xếp cửa
+hàng đã đóng chung với siêu thị cùng loại, không tách nhóm. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
+
+
 File này tạo ra **4 báo cáo** (gốc Lãnh đạo Tập đoàn, gốc HCRC — xem file
 "báo cáo doanh thu thành viên.md" cho 2 bản "Thành viên") giúp Lãnh đạo
 Tập đoàn/HCRC xem NHANH doanh thu bán hàng CUỐI NGÀY của từng siêu thị,

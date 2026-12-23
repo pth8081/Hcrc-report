@@ -9,6 +9,10 @@ khi sửa `rp-server/lib/doanhThuMtdKeHoachRunner.js`,
 
 ## 1. Báo cáo này làm gì
 
+**Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
+hàng đã đóng cửa" ở bộ lọc thì tính. "Tổng toàn chuỗi" gồm cả nhóm này; LFL và NSO không gồm. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
+
+
 So doanh thu **MTD** (tích lũy từ đầu tháng tới ngày đang xem) với **Chỉ
 tiêu tháng** của từng siêu thị, **1 báo cáo DUY NHẤT** (`bc-doanhthu-mtd-all`)
 hiện LUÔN CẢ 3 góc nhìn cùng lúc — KHÔNG còn cần đổi báo cáo để xem riêng

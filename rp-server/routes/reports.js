@@ -78,6 +78,7 @@ const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTong
 const { filterColumns, filterGroups, computeSummaryCards } = require('../lib/reportCellFormat');
 const { getUserContext } = require('../lib/permissions');
 const { loadDiemStkMapping, buildStkIdLookup, loadKhoStkIds, reportExcludesKho } = require('../lib/diemStkMapping');
+const { wantsClosed } = require('../lib/closedStores');
 const { listCampaigns: listPromoCampaigns } = require('../lib/brgWeeklyPostCore');
 const reportResultCache = require('../lib/reportResultCache');
 const { logAction } = require('../lib/auditLog');
@@ -911,9 +912,10 @@ router.post('/:reportId/export-month', extendExportTimeout, async (req, res, nex
       return res.status(400).json({ error: 'Báo cáo này không hỗ trợ xuất theo tháng (1 sheet/ngày)' });
     }
     const { eventDate } = req.body || {};
+    const includeClosed = wantsClosed(req.body);
     const storeScope = Array.isArray(context.storeScope) ? new Set(context.storeScope) : null;
     const buffer = await buildDoanhThuTongHopHcrcMonthlyWorkbook({
-      anchorDate: eventDate, storeScope,
+      anchorDate: eventDate, storeScope, includeClosed,
       targetDomain: definition.targetDomain,
       titlePrefix: definition.title
     });
@@ -921,7 +923,7 @@ router.post('/:reportId/export-month', extendExportTimeout, async (req, res, nex
     const fileLabel = fileDateLabel(`${anchorDate.slice(0, 8)}01`, anchorDate);
     await logAction(req, {
       module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId,
-      description: `Xuất Excel theo tháng (1 sheet/ngày) báo cáo "${definition.title}" tới ngày ${eventDate || '(hôm nay)'}`
+      description: `Xuất Excel theo tháng (1 sheet/ngày) báo cáo "${definition.title}" tới ngày ${eventDate || '(hôm nay)'}${includeClosed ? ', gồm cửa hàng đã đóng cửa' : ''}`
     });
     setDownloadName(res, `${toFileName(definition.title)} ${fileLabel}.xlsx`);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

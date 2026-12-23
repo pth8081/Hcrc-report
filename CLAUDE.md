@@ -810,6 +810,15 @@ hàm có sẵn ở `rp-server/lib/diemStkMapping.js`:
 sánh SIÊU THỊ (Top 200 sale, Forecast Post...) làm sai lệch số liệu thật
 của kênh bán lẻ, trong khi người xem báo cáo hiểu đó là số của siêu thị.
 
+## Mọi báo cáo DOANH THU PHẢI xử lý cửa hàng đã đóng cửa qua `loadRevenueStores()` (bản 14.71)
+
+**Theo yêu cầu người dùng (23/12/2026)**: khai nhóm "Cửa hàng đóng cửa" ở etl-admin theo **mã kho** (mã điểm bị dùng lại),
+*"cộng doanh thu ở đấy cho tất cả báo cáo doanh thu. Còn nếu không chọn thì mặc định nó sẽ loại trừ"*, *"Chỉ áp dụng với siêu
+thị đóng cửa thôi nhé"*.
+
+Báo cáo doanh thu mới: lấy siêu thị qua `rp-server/lib/closedStores.js:loadRevenueStores()`, thêm SourceType/domain vào danh
+sách ở đầu file đó. Cách làm: `hướng_dẫn_báo_cáo.md` mục 16.2. Quy tắc nghiệp vụ: `bc-doanh-thu-tong-hop-hcrc.md` mục 1.
+
 ## Mọi báo cáo có NHIỀU SHEET nội bộ PHẢI có nút "Xuất gộp" (Excel + PDF) — khai ĐỦ CẢ 2 nơi, không chỉ backend
 
 **Theo yêu cầu người dùng (19/12/2026, sau khi phát hiện báo cáo "ASM"

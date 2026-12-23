@@ -52,6 +52,7 @@ const MENU_CATALOG = [
   // cần menu này tồn tại ở đây để trang "Vai trò" vẽ được checkbox.
   { code: 'customer-tiers', label: 'Hạng khách hàng' },
   { code: 'nso-stores', label: 'Siêu thị NSO' },
+  { code: 'closed-stores', label: 'Cửa hàng đóng cửa' },
   { code: 'hub-stores', label: 'Siêu thị HUB' },
   { code: 'core-item-list', label: 'Danh sách hàng Core' },
   // Bản 12.67 — trang này nay hiện CHUNG 1 trang etl-admin với

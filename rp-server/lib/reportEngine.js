@@ -235,6 +235,8 @@ function buildFilterConditions(request, definition, filterValues) {
         request.input(p, sql.Decimal(18, 4), num);
         conditions.push(`TRY_CAST(${column} AS DECIMAL(18,4)) ${filterDef.type === 'numberMin' ? '>' : '<'} @${p}`);
       }
+    } else if (filterDef.type === 'checkbox') {
+      // Tuỳ chọn của báo cáo (vd "Gồm cửa hàng đã đóng cửa"), không phải điều kiện lọc theo cột.
     } else if (filterDef.type === 'onlyFutureDate') {
       // Bản 11.11 (theo yêu cầu người dùng — báo cáo "Thay đổi giá từ thời
       // điểm": checkbox "Chỉ hiện giá áp dụng trong tương lai", lọc trên

@@ -43,6 +43,21 @@ function parseStkList(raw) {
   return String(raw).split(',').map(s => s.trim()).filter(Boolean);
 }
 
+// Mien/VungQL (bản 11.24) là thuộc tính TĨNH của mã Điểm: đọc thẳng diemMapping.get(maDiem).mien/.vungQL, KHÔNG qua
+// remapRowsToDiem() (hàm đó chỉ gộp dimensions của các dòng đo lường theo STK_ID).
+function readMappingRow(r) {
+  return {
+    maStkCu: parseStkList(r.MaStkCu),
+    maStkMoi: parseStkList(r.MaStkMoi),
+    tenSieuThi: r.TenSieuThi || null,
+    buId: r.BuId || null,
+    loaiChuoi: r.LoaiChuoi || null,
+    maQLKV: r.MaQLKV || null,
+    mien: r.Mien || null,
+    vungQL: r.VungQL || null
+  };
+}
+
 async function loadDiemStkMapping() {
   if (cache && cache.expiresAt > Date.now()) return cache.mapping;
 
@@ -55,28 +70,17 @@ async function loadDiemStkMapping() {
     const mapping = new Map();
     // Kho bị "Khoá" vẫn là Kho: nhớ mã của nó để báo cáo không tính lại doanh thu Kho sau khi khoá.
     mapping.lockedKho = [];
+    // Dòng đã khoá không vào báo cáo, chỉ dùng để tìm tên/mã điểm của cửa hàng đã đóng cửa (lib/closedStores.js).
+    mapping.locked = new Map();
     for (const r of result.recordset) {
       if (!r.IsActive) {
+        mapping.locked.set(r.MaDiem, readMappingRow(r));
         if (String(r.LoaiChuoi || '').trim().toUpperCase() === 'KHO') {
           mapping.lockedKho.push({ maDiem: r.MaDiem, stkIds: [...parseStkList(r.MaStkMoi), ...parseStkList(r.MaStkCu)], buId: r.BuId || null });
         }
         continue;
       }
-      mapping.set(r.MaDiem, {
-        maStkCu: parseStkList(r.MaStkCu),
-        maStkMoi: parseStkList(r.MaStkMoi),
-        tenSieuThi: r.TenSieuThi || null,
-        buId: r.BuId || null,
-        loaiChuoi: r.LoaiChuoi || null,
-        maQLKV: r.MaQLKV || null,
-        // Mien/VungQL (bản 11.24) — admin tự khai, dùng TRỰC TIẾP qua
-        // diemMapping.get(maDiem).mien/.vungQL (giống maQLKV/tenSieuThi ở
-        // lib/doanhThuTongHopHcrcRunner.js), KHÔNG qua remapRowsToDiem()
-        // (hàm đó CHỈ gộp dimensions của các dòng ĐO LƯỜNG theo STK_ID —
-        // Mien/VungQL là thuộc tính TĨNH của mã Điểm, không gắn theo STK).
-        mien: r.Mien || null,
-        vungQL: r.VungQL || null
-      });
+      mapping.set(r.MaDiem, readMappingRow(r));
     }
     cache = { expiresAt: Date.now() + CACHE_TTL_MS, mapping };
     return mapping;
@@ -168,7 +172,9 @@ function remapRowsToDiem(rows, diemMapping, useCu) {
     // như trước, KHÔNG đổi hành vi cũ (mã Điểm chưa có matchedRows thì cũng
     // không có "chain" tự động nào để giữ — chain chỉ hiện khi admin khai
     // LoaiChuoi tường minh, đúng ý nghĩa "đáng tin hơn tự động" nêu trên).
-    if (info.loaiChuoi) dimensions.chain = info.loaiChuoi;
+    // nhomBaoCao: cửa hàng đã đóng cửa được gom thành nhóm riêng (lib/closedStores.js).
+    const chain = info.nhomBaoCao || info.loaiChuoi;
+    if (chain) dimensions.chain = chain;
 
     out.push({
       entityCode: maDiem,

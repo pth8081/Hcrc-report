@@ -1,0 +1,227 @@
+// lib/closedStores.js — Cửa hàng đã đóng cửa (bản 14.71), khai theo MÃ KHO ở etl-admin "Cửa hàng đóng cửa"
+// (etl.ClosedStores). Mọi báo cáo doanh thu lấy danh sách siêu thị qua loadRevenueStores(), không gọi thẳng
+// loadDiemStkMapping(), để cùng 1 quy tắc:
+//   - Tới hết ngày đóng cửa: cửa hàng tính bình thường. Báo cáo có ngày cuối SAU ngày đó mới coi là đã đóng.
+//   - Mặc định loại cửa hàng đã đóng. Người xem chọn "Gồm cửa hàng đã đóng cửa" thì hiện nhóm riêng, cộng vào tổng.
+// Khoá là mã kho vì mã điểm được cửa hàng mới dùng lại. Doanh thu tách theo mã kho; số giao dịch và chỉ tiêu chỉ
+// lưu theo mã điểm nên tách theo ngày (entityOn()): tới hết ngày đóng là của cửa hàng cũ, sau đó là cửa hàng mới.
+const { getPool } = require('../db');
+const { loadDiemStkMapping, directDbKhoField } = require('./diemStkMapping');
+
+const INCLUDE_CLOSED_FIELD = 'gomCuaHangDongCua';
+const INCLUDE_CLOSED_FILTER = { field: INCLUDE_CLOSED_FIELD, type: 'checkbox', label: 'Gồm cửa hàng đã đóng cửa' };
+const CLOSED_CHAIN = 'DONGCUA';
+const CLOSED_GROUP_LABEL = 'CỬA HÀNG ĐÃ ĐÓNG CỬA';
+const CLOSED_TOTAL_LABEL = 'TỔNG CỬA HÀNG ĐÃ ĐÓNG';
+const CLOSED_SECTION_COLOR = '7F1D1D';
+const GRAND_TOTAL_WITH_CLOSED = 'Tổng cộng (gồm cửa hàng đã đóng)';
+
+const REVENUE_SOURCE_TYPES = new Set([
+  'doanhThuTongHopHcrc', 'doanhThuMtdKeHoach', 'kinhDoanhTuan', 'khachHangTuan', 'nganhHangBrg', 'doanhThuMtdNHang'
+]);
+const REVENUE_DIRECT_DOMAINS = new Set(['doanhthu_sku_nganhhang', 'banbuon_chitiet']);
+
+function isRevenueReport(definition) {
+  if (definition.sourceType === 'composite') return (definition.blocks || []).some(b => b.useDiemStkMapping);
+  return REVENUE_SOURCE_TYPES.has(definition.sourceType)
+    || (!!directDbKhoField(definition) && REVENUE_DIRECT_DOMAINS.has(definition.domain));
+}
+
+// Thêm ô chọn vào bộ lọc của mọi báo cáo doanh thu, không phải khai trong DefinitionJson từng báo cáo.
+function withClosedStoreFilter(definition) {
+  if (!isRevenueReport(definition)) return definition;
+  return { ...definition, filters: [...(definition.filters || []), INCLUDE_CLOSED_FILTER] };
+}
+
+const wantsClosed = (filterValues) => [true, 'true', 1, '1'].includes((filterValues || {})[INCLUDE_CLOSED_FIELD]);
+const isoDate = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
+const dateVN = (iso) => iso.split('-').reverse().join('/');
+
+const CACHE_TTL_MS = 60 * 1000;
+let cache = null;
+
+// Đọc lỗi (vd chưa chạy schema.sql/grants.sql) thì coi như chưa khai cửa hàng nào: báo cáo chạy như trước.
+async function loadClosedStores() {
+  if (cache && cache.expiresAt > Date.now()) return cache.stores;
+  let stores = [];
+  try {
+    const pool = await getPool('ETL_DIEM_STK');
+    const result = await pool.request()
+      .query('SELECT MaKho, TenCuaHang, LoaiChuoi, NgayDongCua FROM etl.ClosedStores WHERE IsActive = 1 ORDER BY NgayDongCua, MaKho');
+    stores = result.recordset.map(r => ({
+      maKho: r.MaKho.trim(), tenCuaHang: r.TenCuaHang || null, loaiChuoi: r.LoaiChuoi || null, ngayDong: isoDate(r.NgayDongCua)
+    }));
+  } catch (err) {
+    const { logWarn } = require('./systemLog');
+    const message = `⚠️  [closedStores] Không đọc được etl.ClosedStores (đã chạy etl-db/schema.sql và etl-db/grants.sql chưa?), báo cáo doanh thu tạm coi như chưa khai cửa hàng đóng cửa nào: ${err.message}`;
+    console.warn(message);
+    logWarn(message);
+  }
+  cache = { expiresAt: Date.now() + CACHE_TTL_MS, stores };
+  return stores;
+}
+
+// Mã điểm của 1 mã kho: ưu tiên kho đang dùng, rồi tới kho cũ, rồi tới dòng ánh xạ đã khoá.
+function findOwner(base, maKho) {
+  const locked = base.locked || new Map();
+  for (const [source, isLocked] of [[base, false], [locked, true]]) {
+    for (const [maDiem, info] of source) if (info.maStkMoi.includes(maKho)) return { maDiem, info, isLocked, isCurrent: true };
+  }
+  for (const [source, isLocked] of [[base, false], [locked, true]]) {
+    for (const [maDiem, info] of source) if (info.maStkCu.includes(maKho)) return { maDiem, info, isLocked, isCurrent: false };
+  }
+  return null;
+}
+
+function buildClosedPieces(base, declared) {
+  const pieces = new Map();
+  for (const d of declared) {
+    const owner = findOwner(base, d.maKho);
+    const id = `${owner ? owner.maDiem : `#${d.maKho}`}|${d.ngayDong}`;
+    const piece = pieces.get(id) || { ...d, stkIds: [], maDiem: owner ? owner.maDiem : null, owner };
+    piece.stkIds.push(d.maKho);
+    piece.tenCuaHang = piece.tenCuaHang || d.tenCuaHang;
+    piece.loaiChuoi = piece.loaiChuoi || d.loaiChuoi;
+    pieces.set(id, piece);
+  }
+  return [...pieces.values()];
+}
+
+function pieceName(piece) {
+  if (piece.tenCuaHang) return piece.tenCuaHang;
+  const name = piece.owner && piece.owner.info.tenSieuThi;
+  if (!name) return `${piece.stkIds.join(', ')} (chưa khai tên)`;
+  // Mã điểm còn cửa hàng khác dùng: ghi thêm mã kho để không nhầm 2 cửa hàng.
+  return piece.owner.isCurrent && !piece.sharesMaDiem ? name : `${name} (kho ${piece.stkIds.join(', ')})`;
+}
+
+const EMPTY_INFO = { maStkCu: [], maStkMoi: [], tenSieuThi: null, buId: null, loaiChuoi: null, maQLKV: null, mien: null, vungQL: null };
+
+/**
+ * asOf: ngày cuối của kỳ báo cáo. groupClosed=false: giữ loại chuỗi gốc thay vì gom vào nhóm "đã đóng cửa" (Top 5).
+ * Trả:
+ *   mapping        — như loadDiemStkMapping(), đã bỏ cửa hàng đã đóng, hoặc giữ lại kèm dongCua=true khi người xem chọn.
+ *                    Khoá có thể khác mã điểm (mã điểm dùng lại) nên hiển thị phải dùng maDiemOf(key).
+ *   entityOn(maDiem, ngày) — khoá trong mapping mà số giao dịch của mã điểm ở ngày đó thuộc về, null = không tính.
+ *   targetOn(...)  — như trên cho chỉ tiêu: chỉ tiêu sau ngày đóng cửa thì bỏ.
+ *   excludedStkIds — mã kho phải loại, cho báo cáo gộp thẳng theo mã kho.
+ */
+async function loadRevenueStores(filterValues, asOf, { groupClosed = true } = {}) {
+  const base = await loadDiemStkMapping();
+  const include = wantsClosed(filterValues);
+  const pieces = buildClosedPieces(base, await loadClosedStores());
+  const declaredStk = new Set(pieces.flatMap(p => p.stkIds));
+  const piecesOf = new Map();
+  for (const p of pieces) if (p.maDiem) piecesOf.set(p.maDiem, [...(piecesOf.get(p.maDiem) || []), p]);
+
+  const mapping = new Map();
+  mapping.lockedKho = base.lockedKho;
+  const stillOpen = new Set(); // mã điểm có cửa hàng khác đang dùng
+  for (const [maDiem, info] of base) {
+    if (!piecesOf.has(maDiem)) { mapping.set(maDiem, info); continue; }
+    const rest = info.maStkMoi.filter(stk => !declaredStk.has(stk));
+    if (!rest.length) continue;
+    stillOpen.add(maDiem);
+    mapping.set(maDiem, { ...info, maStkMoi: rest, maStkCu: info.maStkCu.filter(stk => !declaredStk.has(stk)) });
+  }
+
+  const excludedStkIds = new Set();
+  for (const p of pieces) {
+    const info = p.owner ? p.owner.info : EMPTY_INFO;
+    p.sharesMaDiem = !p.maDiem || stillOpen.has(p.maDiem) || piecesOf.get(p.maDiem).length > 1;
+    p.key = p.sharesMaDiem ? `${p.maDiem || ''}#${p.stkIds[0]}` : p.maDiem;
+    p.isClosed = asOf > p.ngayDong;
+    p.hidden = p.isClosed && !include;
+    // Kho đóng trong khi cửa hàng vẫn bán ở kho khác: giao dịch và chỉ tiêu vẫn của cửa hàng đó.
+    p.ownsMaDiem = !!p.maDiem && !(stillOpen.has(p.maDiem) && p.owner.isCurrent);
+    if (p.hidden) { for (const stk of p.stkIds) excludedStkIds.add(stk); continue; }
+    const loaiChuoi = p.loaiChuoi || info.loaiChuoi || null;
+    const isKho = String(loaiChuoi || '').toUpperCase() === 'KHO';
+    mapping.set(p.key, {
+      ...info,
+      maDiem: p.maDiem,
+      maStkMoi: p.stkIds,
+      maStkCu: !p.sharesMaDiem && p.owner.isCurrent ? info.maStkCu : p.stkIds,
+      tenSieuThi: p.isClosed ? `${pieceName(p)} (đóng ${dateVN(p.ngayDong)})` : pieceName(p),
+      loaiChuoi,
+      nhomBaoCao: p.isClosed && groupClosed && !isKho ? CLOSED_CHAIN : null,
+      dongCua: p.isClosed, ngayDong: p.ngayDong,
+      khongCoSoBill: !p.ownsMaDiem || !info.buId // số giao dịch không tách được theo mã kho: để trống, không ghi 0
+    });
+  }
+
+  const visible = (p) => (p.hidden ? null : p.key);
+  const resolveOn = (maDiem, date, isTarget) => {
+    const owned = (piecesOf.get(maDiem) || []).filter(p => p.ownsMaDiem);
+    if (!owned.length) return maDiem;
+    const piece = owned.find(p => date <= p.ngayDong);
+    if (piece) return visible(piece);
+    if (stillOpen.has(maDiem)) return maDiem;
+    return isTarget ? null : visible(owned[owned.length - 1]); // hàng trả lại ghi sau ngày đóng cửa
+  };
+
+  const buIdLookup = new Map();
+  for (const p of pieces) if (p.ownsMaDiem && p.owner.info.buId) buIdLookup.set(p.owner.info.buId, p.maDiem);
+  for (const [maDiem, info] of base) if (info.buId) buIdLookup.set(info.buId, maDiem);
+
+  const maDiemOf = (key) => { const info = mapping.get(key); return info && 'maDiem' in info ? info.maDiem : key; };
+  const storeScope = Array.isArray(filterValues && filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
+  const inScope = (maDiem) => !storeScope || storeScope.has(maDiem);
+
+  return {
+    mapping, include, excludedStkIds,
+    entityOn: (maDiem, date) => resolveOn(maDiem, isoDate(date), false),
+    targetOn: (maDiem, date) => resolveOn(maDiem, isoDate(date), true),
+    entityOfBuId: (buId, date) => { const maDiem = buIdLookup.get(buId); return maDiem ? resolveOn(maDiem, isoDate(date), false) : null; },
+    maDiemOf,
+    isInScope: (key) => inScope(maDiemOf(key)),
+    isClosed: (key) => !!(mapping.get(key) || {}).dongCua,
+    // Cửa hàng đã đóng nhưng có thể còn doanh thu trong kỳ bắt đầu từ `from`.
+    closedInPeriod: (from) => pieces.filter(p => p.isClosed && p.ngayDong >= from && inScope(p.maDiem))
+      .map(p => ({ stkIds: p.stkIds, ten: pieceName(p), ngayDong: p.ngayDong }))
+  };
+}
+
+// Số giao dịch theo siêu thị, từ các dòng ngày (đã bỏ dòng đồng bộ trùng) của domain giaodich_*.
+function sumTransactionsByStore(dailyRows, stores) {
+  const out = new Map();
+  for (const row of dailyRows) {
+    const key = row.entityCode && stores.entityOfBuId(row.entityCode, row.eventDate);
+    if (key) out.set(key, (out.get(key) || 0) + ((row.measures && row.measures.SoGiaoDich) || 0));
+  }
+  return out;
+}
+
+/**
+ * Câu nhắc của báo cáo. shown: số cửa hàng đã đóng đang hiện (khi người xem chọn gồm). Trả { label } ghi vào dòng thời gian (có trong cả file xuất), { warning } hiện trên web khi không
+ * tính cửa hàng đã đóng. revenue: doanh thu bị loại (nếu báo cáo tính được), revenueLabel: "năm 2026".
+ */
+function describeClosedStores(stores, from, { shown = 0, revenue, revenueLabel } = {}) {
+  if (stores.include) return { label: shown ? `Gồm ${shown} cửa hàng đã đóng cửa` : null, warning: null };
+  const closed = stores.closedInPeriod(from);
+  if (!closed.length || revenue === 0) return { label: null, warning: null };
+  const count = `${closed.length} cửa hàng đã đóng cửa`;
+  const names = closed.slice(0, 5).map(c => `${c.ten} (${dateVN(c.ngayDong)})`).join(', ') + (closed.length > 5 ? '...' : '');
+  const amount = revenue ? `, doanh thu ${revenueLabel} là ${(revenue / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tỷ đồng` : '';
+  return {
+    label: `Không gồm ${count}`,
+    warning: `Chưa gồm ${count}${amount}: ${names}. Muốn tính vào báo cáo thì chọn "${INCLUDE_CLOSED_FILTER.label}".`
+  };
+}
+
+// Gắn câu nhắc vào kết quả runner.
+function addClosedStoresNote(result, stores, from, options) {
+  const { label, warning } = describeClosedStores(stores, from, options);
+  if (!label) return result;
+  return {
+    ...result,
+    periodLabel: [result.periodLabel, label].filter(Boolean).join(' · '),
+    warnings: warning ? [warning, ...(result.warnings || [])] : result.warnings
+  };
+}
+
+module.exports = {
+  INCLUDE_CLOSED_FIELD, INCLUDE_CLOSED_FILTER, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, CLOSED_SECTION_COLOR,
+  GRAND_TOTAL_WITH_CLOSED, isRevenueReport, withClosedStoreFilter, wantsClosed, loadClosedStores, loadRevenueStores,
+  sumTransactionsByStore, describeClosedStores, addClosedStoresNote
+};

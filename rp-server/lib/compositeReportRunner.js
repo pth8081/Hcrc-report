@@ -286,7 +286,8 @@ const { runReport, describeColumns } = require('./reportEngine');
 const { runApiReportAllPages } = require('./apiReportClient');
 const { evaluateFormula, extractFieldPaths } = require('./formulaEngine');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
-const { loadDiemStkMapping, remapRowsToDiem, stkListsMatch, buildBuIdLookup } = require('./diemStkMapping');
+const { remapRowsToDiem, stkListsMatch } = require('./diemStkMapping');
+const { loadRevenueStores, addClosedStoresNote, CLOSED_CHAIN, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
 // assignSttIfPresent (bản 9.44 — dời sang lib/reportCellFormat.js để
 // lib/reportRunner.js/lib/purchaseOrderRunner.js dùng chung): gán cột "TT"
 // (key 'stt') NGAY TRONG rows trả về — TRƯỚC ĐÂY chỉ tính lúc xuất
@@ -561,7 +562,7 @@ async function fetchSplitDomainRows(pool, block, eventDateRange, filterValues) {
   return allRows;
 }
 
-async function runBlock(block, requestedRange, filterValues) {
+async function runBlock(block, requestedRange, filterValues, stores) {
   const { from, to } = requestedRange;
   if (block.isTarget) {
     const dwhPool = await getPool('DWH');
@@ -584,7 +585,7 @@ async function runBlock(block, requestedRange, filterValues) {
     // yêu cầu mới, bám đúng mô tả mới nhất này.
     const fromPeriod = block.targetGranularity === 'day' ? from : firstOfMonth(from);
     const toPeriod = block.targetGranularity === 'day' ? to : firstOfMonth(to);
-    return runSalesTargetsBlockRange(dwhPool, block.targetDomain, fromPeriod, toPeriod);
+    return runSalesTargetsBlockRange(dwhPool, block.targetDomain, fromPeriod, toPeriod, stores && stores.targetOn);
   }
   if (block.sourceType === 'directDb') {
     const pool = block.dataSourceId ? await getPoolForDataSource(block.dataSourceId) : await getPool('DWH');
@@ -598,8 +599,6 @@ async function runBlock(block, requestedRange, filterValues) {
       const blockFilterValues = { ...filterValues, eventDate: eventDateRange };
       rawRows = await fetchAllReportRows(pool, blockDefinition, blockFilterValues);
     }
-    let stkRows = aggregateDailyRowsByEntity(rawRows, eventDateRange.to);
-
     // mapBuIdToMaDiem (TUỲ CHỌN) — domain 'giaodich_chinhanh' (TRANSHDR.BU_ID)
     // ĐÃ XÁC NHẬN bằng dữ liệu thật (SELECT DISTINCT BU_ID/STK_ID qua STRANS
     // JOIN TRANSHDR): BU_ID KHÔNG "giữ nguyên = mã Điểm" như tài liệu cũ giả
@@ -610,25 +609,23 @@ async function runBlock(block, requestedRange, filterValues) {
     // thì KHÔNG khớp gì cả (KHÔNG tự suy "+00" — bỏ hẳn sau khi người dùng
     // chỉ rõ đó chỉ là quan sát từ mẫu ĐÃ kiểm tra, không phải quy tắc
     // DSMART áp dụng chung, tự suy có rủi ro sai âm thầm), xem
-    // lib/diemStkMapping.js:buildBuIdLookup(). entityCode KHÔNG khớp BU_ID
+    // lib/closedStores.js:entityOfBuId(). entityCode KHÔNG khớp BU_ID
     // nào trong bảng ánh xạ (mã Điểm chưa khai) bị LOẠI HẲN (rơi về "không
     // có dữ liệu", KHÔNG hiện dòng nửa vời, KHÔNG đoán bừa) — admin cần xác
     // nhận đúng BU_ID qua SQL thật rồi điền vào bảng ánh xạ (xem VERSION.md).
+    //
+    // Bản 14.71 — dịch THEO NGÀY, trước khi cộng dồn: mã điểm được dùng lại thì giao dịch tới hết ngày đóng cửa là
+    // của cửa hàng cũ, sau đó là của cửa hàng mới (lib/closedStores.js).
     if (block.mapBuIdToMaDiem) {
-      const diemMapping = await loadDiemStkMapping();
-      const buIdLookup = buildBuIdLookup(diemMapping);
-      stkRows = stkRows
-        .map((row) => (buIdLookup.has(row.entityCode) ? { ...row, entityCode: buIdLookup.get(row.entityCode) } : null))
-        .filter(Boolean);
+      rawRows = rawRows
+        .map((row) => ({ ...row, entityCode: stores.entityOfBuId(row.entityCode, row.eventDate) }))
+        .filter((row) => row.entityCode);
     }
-    if (block.useDiemStkMapping) {
-      const diemMapping = await loadDiemStkMapping();
-      return remapRowsToDiem(stkRows, diemMapping, years < 0);
-    }
+    const stkRows = aggregateDailyRowsByEntity(rawRows, eventDateRange.to);
+    if (block.useDiemStkMapping) return remapRowsToDiem(stkRows, stores.mapping, years < 0);
     if (block.requireStkStability) {
-      const diemMapping = await loadDiemStkMapping();
       return stkRows.filter((row) => {
-        const info = diemMapping.get(row.entityCode);
+        const info = stores.mapping.get(row.entityCode);
         return info && stkListsMatch(info.maStkCu, info.maStkMoi);
       });
     }
@@ -840,6 +837,17 @@ function warnUnknownFormulaFields(definition) {
   }
 }
 
+// Kết quả + câu nhắc "Gồm/Không gồm cửa hàng đã đóng cửa".
+function withClosedNote(result, stores, range, mergedRows) {
+  if (!stores) return result;
+  return addClosedStoresNote(result, stores, range.from, { shown: mergedRows.filter(r => stores.isClosed(r.entityCode)).length });
+}
+
+function hasAnyNumber(mergedRow, blocks) {
+  return blocks.some(b => Object.values((b.isTarget ? mergedRow[b.key] : mergedRow[b.key]?.measures) || {})
+    .some(v => typeof v === 'number' && v !== 0));
+}
+
 async function runCompositeReport(definition, filterValues = {}) {
   if (!Array.isArray(definition.blocks) || !definition.blocks.length) {
     throw new Error('Báo cáo composite thiếu "blocks"');
@@ -855,9 +863,14 @@ async function runCompositeReport(definition, filterValues = {}) {
   // đợi khối trước xong mới bắt đầu khối sau. Khối khớp `skipWhen` KHÔNG gọi
   // runBlock() (bỏ qua hẳn truy vấn, không chỉ ẩn kết quả) — coi như trả về
   // mảng rỗng, giống hệt "không có dữ liệu" ở bước ghép bên dưới.
+  const needsStores = !!definition.requireDiemStkMapping
+    || definition.blocks.some(b => b.useDiemStkMapping || b.mapBuIdToMaDiem || b.requireStkStability);
+  const stores = needsStores
+    ? await loadRevenueStores(filterValues, requestedRange.to, { groupClosed: !definition.topN })
+    : null;
   const rawBlockRowsList = await Promise.all(
     definition.blocks.map(block => (
-      matchesCondition(block.skipWhen, filterValues) ? [] : runBlock(block, requestedRange, filterValues)
+      matchesCondition(block.skipWhen, filterValues) ? [] : runBlock(block, requestedRange, filterValues, stores)
     ))
   );
   // block.remapEntityCode (TUỲ CHỌN) — xem chú thích đầy đủ ở hàm
@@ -937,7 +950,6 @@ async function runCompositeReport(definition, filterValues = {}) {
   // thiếu dữ liệu ngẫu nhiên. Bật cờ này để ẨN HẲN dòng đó cho tới khi admin
   // khai đủ ánh xạ, tránh hiện dòng nửa vời — xem lib/diemStkMapping.js.
   const requireDiemStkMapping = !!definition.requireDiemStkMapping;
-  const diemMappingForFilter = requireDiemStkMapping ? await loadDiemStkMapping() : null;
   // Phạm vi dữ liệu theo siêu thị (bản 8.51, theo yêu cầu người dùng — xem
   // app.UserStoreAccess) — filterValues.__storeScope do SERVER tự gắn ở
   // routes/reports.js/routes/dashboards.js theo app.UserStoreAccess của
@@ -951,24 +963,25 @@ async function runCompositeReport(definition, filterValues = {}) {
   // Điểm -> GIỮ NGUYÊN không lọc (coi như báo cáo không có cột "siêu thị"
   // theo đúng nghĩa chuẩn, không phải lỗ hổng — giống báo cáo khác không bị
   // tính năng này đụng tới).
-  const storeScope = Array.isArray(filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
   // .length > 0 BẮT BUỘC trước .every() — mảng rỗng (báo cáo composite mà
   // MỌI khối đều isTarget:true, không có khối dữ liệu nào) khiến .every()
   // tự nhiên trả true (vacuous truth), ngỡ là "mọi khối đã quy về mã Điểm
   // chuẩn" dù thật ra KHÔNG CÓ khối nào để kiểm tra — sẽ lọc theo
-  // storeScope.has(r.entityCode) trên entityCode CHƯA chắc là mã Điểm,
+  // stores.isInScope(r.entityCode) trên entityCode CHƯA chắc là mã Điểm,
   // rủi ro lọc sai (thiếu hoặc thừa dữ liệu). Chưa có definition thật nào
   // rơi vào trường hợp này, nhưng giữ đúng nguyên tắc "không chắc chắn thì
   // KHÔNG lọc" (xem chú thích phía trên) thay vì mặc định lọc nhầm.
   const nonTargetBlocks = definition.blocks.filter(b => !b.isTarget);
   const entityIsMaDiem = nonTargetBlocks.length > 0 && nonTargetBlocks.every(b => b.useDiemStkMapping || b.mapBuIdToMaDiem);
-  const applyStoreScope = !!(storeScope && entityIsMaDiem);
+  const isClosed = (r) => !!stores && stores.isClosed(r.entityCode);
   const mergedRows = applyPreFilter([...merged.values()].filter(
-    r => !targetBlockKeys.some(key => r[key]?.TrangThai === 'DaDong')
-      && !ambiguousEntityCodes.has(r.entityCode)
-      && (!requireTargetMatch || targetBlockKeys.some(key => r[key] !== undefined))
-      && (!requireDiemStkMapping || diemMappingForFilter.has(r.entityCode))
-      && (!applyStoreScope || storeScope.has(r.entityCode))
+    r => !ambiguousEntityCodes.has(r.entityCode)
+      && (isClosed(r)
+        ? hasAnyNumber(r, definition.blocks) // cửa hàng đã đóng: chỉ hiện khi có số liệu trong các kỳ của báo cáo
+        : !targetBlockKeys.some(key => r[key]?.TrangThai === 'DaDong')
+          && (!requireTargetMatch || targetBlockKeys.some(key => r[key] !== undefined)))
+      && (!requireDiemStkMapping || stores.mapping.has(r.entityCode))
+      && (!entityIsMaDiem || stores.isInScope(r.entityCode))
   ), definition, filterValues);
   // Cột khớp `hideWhen` -> LOẠI HẲN khỏi danh sách cột trả về (không chỉ để
   // trống giá trị) — dùng cho "chế độ xem" tuỳ chọn ẩn bớt nhóm cột so sánh,
@@ -998,7 +1011,7 @@ async function runCompositeReport(definition, filterValues = {}) {
       return (va - vb) * rankDir;
     }).slice(0, limit);
     const rows = ranked.map((r, i) => ({ ...projectCompositeRow(r, visibleColumns), stt: i + 1 }));
-    return { columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel };
+    return withClosedNote({ columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, requestedRange, mergedRows);
   }
 
   if (!definition.groupBy) {
@@ -1025,7 +1038,7 @@ async function runCompositeReport(definition, filterValues = {}) {
       });
     }
     const flatRows = assignSttIfPresent(sortedRows.map(r => projectCompositeRow(r, visibleColumns)), columns);
-    return { columns, rows: flatRows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel };
+    return withClosedNote({ columns, rows: flatRows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, requestedRange, mergedRows);
   }
 
   const { field, groups = [], grandTotalLabel, labelColumn, sortBy, excludeValues = [] } = definition.groupBy;
@@ -1057,7 +1070,7 @@ async function runCompositeReport(definition, filterValues = {}) {
     });
   }
 
-  for (const g of groups) {
+  for (const g of [...groups, { value: CLOSED_CHAIN, label: 'Tổng cộng CỬA HÀNG ĐÃ ĐÓNG' }]) {
     matchedValues.add(g.value);
     const groupRows = applySortBy(groupableRows.filter(r => resolveCompositeField(r, groupPath) === g.value));
     if (!groupRows.length) continue;
@@ -1065,6 +1078,7 @@ async function runCompositeReport(definition, filterValues = {}) {
     const subtotalRow = projectCompositeRow(sumMergedRows(groupRows, blockKeys), visibleColumns);
     if (labelColumn) subtotalRow[labelColumn] = g.label;
     subtotalRow.__isSubtotal = true;
+    if (g.value === CLOSED_CHAIN) subtotalRow.__isClosedGroup = true;
     rows.push(subtotalRow);
   }
   // Dòng không khớp nhóm nào đã khai (dữ liệu ngoài dự kiến) — vẫn xuất
@@ -1075,7 +1089,14 @@ async function runCompositeReport(definition, filterValues = {}) {
   rows.push(...unmatched.map(r => projectCompositeRow(r, visibleColumns)));
 
   const grandRow = projectCompositeRow(sumMergedRows(groupableRows, blockKeys), visibleColumns);
-  if (labelColumn) grandRow[labelColumn] = grandTotalLabel || 'Tổng cộng';
+  // Doanh thu/m2 của dòng tổng chỉ tính trên cửa hàng đang mở, cửa hàng đã đóng không làm loãng chỉ số.
+  const openRows = groupableRows.filter(r => !isClosed(r));
+  const hasClosed = openRows.length < groupableRows.length;
+  if (hasClosed && openRows.length) {
+    const openTotal = projectCompositeRow(sumMergedRows(openRows, blockKeys), visibleColumns);
+    for (const col of visibleColumns) if (/dienTich/.test(col.formula || '')) grandRow[col.key] = openTotal[col.key];
+  }
+  if (labelColumn) grandRow[labelColumn] = hasClosed ? GRAND_TOTAL_WITH_CLOSED : (grandTotalLabel || 'Tổng cộng');
   grandRow.__isSubtotal = true;
   grandRow.__isGrandTotal = true;
   rows.push(grandRow);
@@ -1083,7 +1104,7 @@ async function runCompositeReport(definition, filterValues = {}) {
 
   // columnGroups (bản 8.53) — xem chú thích ở lib/reportRunner.js, cùng lý
   // do an toàn để lộ.
-  return { columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel };
+  return withClosedNote({ columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, requestedRange, mergedRows);
 }
 
 // fetchAllReportRows/remapEntityCode (bản 9.63) — lộ thêm cho

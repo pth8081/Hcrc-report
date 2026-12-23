@@ -1774,7 +1774,7 @@ quy tắc đã nêu ở mục 12 (mỗi báo cáo độc lập có 1 file hướ
 
 Áp dụng cho MỌI trang nhập file Excel: Chỉ tiêu theo tháng/ngày, Weekly Post, Push Sale, Forecast
 Post, Tồn min ASM, Cảnh báo hàng tồn, Danh sách hàng Core, B2B trong lẻ, Truy xuất hàng hoá, Ánh xạ
-Điểm - STK_ID, Siêu thị NSO, Siêu thị HUB. Không áp dụng cho file cấu hình hệ thống: "Nguồn dữ
+Điểm - STK_ID, Siêu thị NSO, Siêu thị HUB, Cửa hàng đóng cửa. Không áp dụng cho file cấu hình hệ thống: "Nguồn dữ
 liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang báo cáo).
 
 1. **Mặc định** (không chọn gì): dòng trùng thì cập nhật, dòng mới thì thêm, dòng đang có mà không có
@@ -1810,6 +1810,7 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
 | Danh sách hàng Core | Mã kho + mã hàng | Core Mart hoặc Core Minimart, tuỳ sheet có trong file |
 | B2B trong lẻ, Truy xuất hàng hoá | Mã hàng | Cả danh sách |
 | Ánh xạ Điểm - STK_ID, NSO, HUB | Mã điểm | Cả danh sách |
+| Cửa hàng đóng cửa | Mã kho | Cả danh sách |
 
 Trường hợp riêng:
 - **Mẫu chỉ tiêu HCRC** (mỗi dòng 1 loại chỉ tiêu): file chỉ có dòng doanh thu thì chỉ tiêu giao dịch
@@ -1825,6 +1826,16 @@ Trường hợp riêng:
 
 Trong code: `etl/lib/importPlan.js` (so dòng, giữ cột thiếu, hỏi lại) và
 `etl-admin/src/components/ImportFileForm.jsx` (khung nhập file). Trang nhập file mới phải dùng 2 phần này.
+
+---
+
+## 16.2. Cửa hàng đã đóng cửa trong báo cáo doanh thu (bản 14.71)
+
+Báo cáo doanh thu mới PHẢI lấy danh sách siêu thị qua `rp-server/lib/closedStores.js:loadRevenueStores()`, không gọi thẳng
+`loadDiemStkMapping()`, và thêm vào `REVENUE_SOURCE_TYPES` (hoặc `REVENUE_DIRECT_DOMAINS`) ở file đó. Ô chọn "Gồm cửa hàng đã
+đóng cửa" tự có ở bộ lọc, không khai trong DefinitionJson. Hiển thị mã điểm bằng `maDiemOf(key)`, tính số bill bằng
+`sumTransactionsByStore()`, chỉ tiêu bằng `targetOn()`, câu nhắc bằng `addClosedStoresNote()`. Quy tắc nghiệp vụ:
+`bc-doanh-thu-tong-hop-hcrc.md` mục 1.
 
 ---
 

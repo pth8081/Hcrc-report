@@ -90,6 +90,8 @@ GRANT SELECT ON etl.DiemStkMapping TO etl_diem_stk_reader;
 GRANT SELECT ON etl.CoreItemList TO etl_diem_stk_reader;
 GRANT SELECT ON etl.StockAlertThresholds TO etl_diem_stk_reader;
 GRANT SELECT ON etl.NsoStores TO etl_diem_stk_reader;
+-- ClosedStores (bản 14.71, "Cửa hàng đóng cửa"), đọc bởi rp-server/lib/closedStores.js cho mọi báo cáo doanh thu.
+GRANT SELECT ON etl.ClosedStores TO etl_diem_stk_reader;
 -- B2BTrongLeSkus (bản mới — "Doanh thu MTD theo kế hoạch" tách B2B trong
 -- lẻ, xem rp-server/lib/b2bTrongLeSkus.js) — DÙNG CHUNG login đọc này,
 -- KHÔNG tạo login riêng.

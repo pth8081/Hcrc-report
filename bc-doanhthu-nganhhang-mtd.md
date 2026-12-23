@@ -9,6 +9,11 @@ nêu ĐIỂM KHÁC), **CHỈ ĐỔI TRỤC** từ SIÊU THỊ sang NGÀNH HÀNG.
 
 ## 1. Báo cáo này làm gì
 
+**Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
+hàng đã đóng cửa" ở bộ lọc thì tính. Mỗi dòng là 1 ngành hàng nên doanh thu cửa hàng đã đóng cộng thẳng vào từng ngành, dưới dòng tổng có dòng
+"Trong đó: cửa hàng đã đóng cửa". Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
+
+
 So doanh thu **MTD** (tích lũy từ đầu tháng tới ngày đang xem) với **Chỉ
 tiêu tháng** — mỗi dòng là **1 NGÀNH HÀNG** (CỘNG DỒN qua MỌI siêu thị),
 thay vì 1 dòng/siêu thị như báo cáo gốc. 1 dòng tổng hợp **"Tổng toàn
