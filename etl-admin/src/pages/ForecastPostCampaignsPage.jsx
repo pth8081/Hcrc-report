@@ -358,6 +358,10 @@ function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
           items={sheetResult.sameStoreWarnings}
         />
         <ImportNotes
+          title={`⚠️ ${sheetResult.guessedRowCount} mã có nhiều dòng cùng siêu thị mà file thiếu cột, không rõ sửa dòng nào. Hệ thống đã nhập và ghép theo thứ tự dòng, bạn xem lại các mã này. Để chắc chắn, bấm "Xuất Excel" lấy file đủ cột rồi sửa trên đó:`}
+          items={sheetResult.guessedRows}
+        />
+        <ImportNotes
           title={`⚠️ ${sheetResult.oldScopeRowCount} dòng cũ của mã hàng có trong file vẫn còn trong hệ thống và vẫn hiện trên báo cáo, vì file không có dòng này. Muốn bỏ thì xoá dòng đó, hoặc nhập lại và chọn "Thay toàn bộ":`}
           items={sheetResult.oldScopeRows}
         />

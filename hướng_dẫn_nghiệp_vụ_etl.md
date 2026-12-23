@@ -219,8 +219,8 @@ Phạm vi áp dụng:
   nào để bạn xem lại dòng nào sai.
 - Sửa file rồi nhập lại mà bớt đi 1 dòng, đổi đơn vị, hoặc đổi tên mã tạm: dòng cũ vẫn còn trong hệ thống và vẫn hiện trên báo cáo, trang sẽ liệt kê ra. Muốn bỏ thì
   xoá dòng đó, hoặc nhập lại và chọn "Thay toàn bộ".
-- File thiếu cột mà mã có nhiều dòng cùng siêu thị: hệ thống không biết sửa dòng nào thì báo lỗi, không nhập. Bấm "Xuất Excel" lấy
-  file đủ cột rồi sửa trên đó.
+- File thiếu cột mà mã có nhiều dòng cùng siêu thị: vẫn nhập, không rõ sửa dòng nào thì ghép theo thứ tự dòng và cảnh báo mã đó. Để
+  chắc chắn đúng dòng, bấm "Xuất Excel" lấy file đủ cột rồi sửa trên đó.
 - Mã tạm: giá ở sheet "Chi tiet sieu thi" phải giống giá ở sheet "Ma hang", vì báo cáo dựa vào giá để biết là mặt hàng nào.
 - Đổi phạm vi của mã thì thành dòng mới, dòng cũ vẫn còn,
   cần xoá tay hoặc nhập bằng "Thay toàn bộ".

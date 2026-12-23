@@ -305,7 +305,8 @@ Khi 1 dòng Pricing (sheet "Chi tiết theo siêu thị") cần tra "Tên hàng"
 phạm vi KHỚP với Mã Điểm của dòng Pricing đó. Nhiều dòng Target cùng khớp 1 Mã
 Điểm thì chọn tiếp theo giá, xem "Bản 14.79" ngay dưới đây.
 
-**Bản 14.79, người dùng chốt 23/12/2026** — *"ko trùng 100% dòng, khác đơn vị ko được chặn nhé"*. Thay cho cách chặn cả file khi
+**Bản 14.79, người dùng chốt 23/12/2026** — *"ko trùng 100% dòng, khác đơn vị ko được chặn nhé"*, *"luôn cho nhập trừ khi
+duplicate 100% dòng mới ko cho nhập nhé, còn đâu chỉ cảnh báo và cho nhập"*. Thay cho cách chặn cả file khi
 cùng mã, cùng siêu thị mà 2 giá khác nhau (bản 14.67). Áp dụng cho cả 2 sheet:
 - **Chỉ bỏ bớt khi 2 dòng giống hệt 100%** (cùng mã, cùng phạm vi, mọi cột còn lại giống nhau; mã kho đã quy về Mã Điểm). Khác tên
   hàng, khác đơn vị, khác giá hay khác bất kỳ cột nào thì nhập đủ. Ví dụ: "Hàng mới" dùng chung cho 7 mặt hàng, mã 2002306816 bán
@@ -319,8 +320,8 @@ cùng mã, cùng siêu thị mà 2 giá khác nhau (bản 14.67). Áp dụng cho
   hàng + đơn vị (sheet "Chi tiet sieu thi": dòng có giá cũ mà sheet "Ma hang" vừa đổi sang giá mới); cùng 1 mặt hàng và số dòng 2 bên
   bằng nhau. Không ghép được thì **thêm mới, không ghi đè mặt hàng khác**. Dòng cũ không ứng với dòng nào trong file **vẫn giữ** và
   được liệt kê sau khi nhập (ví dụ đổi đơn vị "L" thành "Thùng", đổi tên mã tạm); muốn bỏ thì xoá dòng đó hoặc chọn "Thay toàn bộ".
-- **File thiếu cột** mà mã có nhiều dòng cùng phạm vi: chỉ nhập khi các cột còn lại chỉ ra đúng 1 dòng đang lưu. Không chắc là dòng nào
-  thì báo lỗi, không nhập gì, liệt kê mã; cần lấy file đủ cột bằng "Xuất Excel" rồi sửa trên đó.
+- **File thiếu cột** mà mã có nhiều dòng cùng phạm vi: các cột còn lại chỉ ra đúng 1 dòng đang lưu thì cập nhật dòng đó. Không rõ là
+  dòng nào thì **vẫn nhập**, ghép theo thứ tự dòng (đúng thứ tự của file "Xuất Excel") và cảnh báo mã đó. Không ghi đè mặt hàng khác.
 - Có người khác vừa nhập hoặc xoá dòng của cùng chiến dịch trong lúc đang ghi thì báo lỗi, không ghi gì, chỉ cần nhập lại.
 
 **Báo cáo hiện các dòng này thế nào:**

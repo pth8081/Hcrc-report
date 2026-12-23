@@ -1791,7 +1791,7 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
 5. **Cùng mã hàng, cùng 1 siêu thị mà khai khác nhau.** Cùng mã ở siêu thị khác nhau thì giá khác nhau luôn nhập bình thường.
    - **Forecast Post** (bản 14.79): nhập đủ, chỉ bỏ dòng giống hệt 100%. Cùng 1 mặt hàng (cùng đơn vị; mã tạm thì cùng cả tên) mà
      khác bất kỳ cột nào thì hiện cảnh báo, kể cả khi 1 dòng ghi `All`, 1 dòng ghi `004` (trường hợp này chỉ báo khi khác giá), so
-     cả với dòng đang lưu. Không ghi đè mặt hàng khác cùng mã. File thiếu cột mà mã có nhiều dòng, không rõ sửa dòng nào thì báo lỗi.
+     cả với dòng đang lưu. Không ghi đè mặt hàng khác cùng mã. File thiếu cột mà mã có nhiều dòng, không rõ sửa dòng nào thì ghép theo thứ tự dòng và cảnh báo.
      Code: `etl/lib/forecastPostRows.js`, chi tiết ở `bc-forecast-post.md` mục 1.4.
    - **Weekly Post** (bản 14.67): báo lỗi và không nhập gì cho tới khi sửa xong, vì hệ thống chỉ lưu được 1 dòng cho mỗi mã + "Áp
      dụng". 2 dòng cùng "Áp dụng", hoặc 1 dòng là `All`, hoặc file không có cột "Áp dụng", mà khác **bất kỳ cột nào** (kể cả 1 ô

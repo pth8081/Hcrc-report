@@ -2,6 +2,7 @@
 // Người dùng chốt 23/12/2026: "ko trùng 100% dòng, khác đơn vị ko được chặn". Vì vậy:
 //  - Chỉ bỏ dòng giống hệt 100%. Còn lại lưu đủ: mã tạm ("Hàng mới", "MM") dùng cho nhiều mặt hàng, 1 mã bán cả lon lẫn thùng.
 //  - Cùng mặt hàng mà khác giá hoặc nội dung: vẫn nhập, chỉ cảnh báo để người nhập xem lại.
+//  - "luôn cho nhập trừ khi duplicate 100% dòng": file thiếu cột, không rõ sửa dòng nào thì cũng nhập, ghép theo thứ tự dòng và cảnh báo.
 // CSDL vì thế có thể có nhiều dòng cùng mã + phạm vi, nên ghép dòng trong file với dòng đang lưu theo Id, không theo mã + phạm vi.
 const { makeKey, sameValue, identicalRowNote } = require('./importPlan');
 const { describeRowDifferences, findPriceConflicts } = require('./priceConflict');
@@ -83,7 +84,7 @@ function pairFullRows(group, stored, { fields, isLinked, isSame }) {
 }
 
 // File thiếu tên, đơn vị hoặc giá (chỉ để sửa vài cột) mà mã này có nhiều dòng: chỉ ghép khi các cột có trong file chỉ ra đúng 1
-// dòng đang lưu. Trả null nếu không chắc.
+// dòng đang lưu. Trả null nếu không chắc (khi đó dùng pairInOrder).
 function pairColumnEdit(group, stored, { identities, absent }) {
   const pairs = [];
   for (const r of group) {
@@ -111,12 +112,44 @@ function isUnclear(group, all, pairs, stored, { fields, absent, isSame }) {
   return pairs.some(hasRival) || all.filter(r => !group.includes(r)).some(r => stored.filter(o => sameFields(r, o, present)).length > 1);
 }
 
+// Không rõ dòng nào ứng với dòng nào: ghép theo thứ tự (đúng thứ tự của file "Xuất Excel"), ưu tiên dòng khớp tên, đơn vị, giá.
+// Không ghi đè mặt hàng khác: dòng còn lại thì thêm mới. Các dòng nhìn giống hệt chỉ bị bỏ phần nhiều hơn số dòng đang lưu.
+function pairInOrder(all, stored, { fields, absent, isSame, isColumnEdit, notes }) {
+  const spare = [];
+  dropIdentical(all, fields, spare);
+  const extra = Math.max(0, Math.min(spare.length, all.length - stored.length));
+  const removed = new Set();
+  if (extra) {
+    const group = new Set(dropIdentical(all, fields, []));
+    all.filter(r => !group.has(r)).slice(-extra).forEach(r => removed.add(r));
+    notes.push(...spare.slice(-extra));
+  }
+  const rows = all.filter(r => !removed.has(r));
+  const pairs = [];
+  let left = rows;
+  const free = new Set(stored);
+  const take = (match) => {
+    left = left.filter(r => {
+      const old = [...free].find(o => match(r, o));
+      if (!old) return true;
+      pairs.push([r, old]);
+      free.delete(old);
+      return false;
+    });
+  };
+  const present = [...PRODUCT_FIELDS, ...PRICE_FIELDS].filter(f => fields.includes(f) && !absent.has(f));
+  take((r, o) => sameFields(r, o, present) && isSame(r, o));
+  take(isSame);
+  if (isColumnEdit && left.length === free.size) take((r) => isRealCode(r));
+  return { rows, pairs };
+}
+
 /**
  * Bỏ dòng giống hệt rồi ghép mỗi dòng còn lại với tối đa 1 dòng đang lưu cùng mã + phạm vi, gắn `id` của dòng đó để cập nhật.
  * Không ghép được thì thêm mới; dòng cũ giữ nguyên và được báo lại (leftoverRows), không tự xoá, không ghi đè mặt hàng khác.
  * fields: các cột nội dung. missing: cột file không có. isLinked(row, old): cách ghép riêng của từng sheet.
  * isSame(row, old): cùng mặt hàng. identities: các nhóm cột chỉ ra đúng 1 dòng khi file thiếu cột.
- * Trả { rows, keyOf (cho planImport), notes, unclear (mã không biết cập nhật dòng nào, phải báo lỗi) }.
+ * Trả { rows, keyOf (cho planImport), notes, guessed (mã phải ghép theo thứ tự dòng, cần cảnh báo) }.
  */
 function matchStoredRows(rows, existing, { fields, missing, isLinked, isSame, identities }) {
   const absent = new Set(missing.map(m => m.field));
@@ -124,27 +157,30 @@ function matchStoredRows(rows, existing, { fields, missing, isLinked, isSame, id
   const keys = new Map(existing.map(e => [e, `old:${e.id}`]));
   const storedGroups = groupByScope(existing);
   const notes = [];
-  const unclear = new Set();
+  const guessed = new Set();
   const dropped = new Set(rows);
   for (const [key, all] of groupByScope(rows)) {
     const stored = storedGroups.get(key) || [];
-    const group = dropIdentical(all, fields, []);
+    let group = dropIdentical(all, fields, []);
     const present = fields.filter(f => !absent.has(f));
     let pairs;
     if (isColumnEdit && stored.length) {
-      // Mã tạm mà tên khác thì có thể là mặt hàng khác, không phải sửa tên: để pairColumnEdit() báo không rõ.
+      // Mã tạm mà tên khác thì có thể là mặt hàng khác, không phải sửa tên: không ghép thẳng.
       const isOnly = stored.length === 1 && group.length === 1 && (isRealCode(group[0]) || !isDifferent(group[0].skuName, stored[0].skuName));
       pairs = isOnly ? [[group[0], stored[0]]] : pairColumnEdit(group, stored, { identities, absent });
     } else {
       pairs = pairFullRows(group, stored, { fields: present, isLinked, isSame });
       if (absent.size && isUnclear(group, all, pairs, stored, { fields, absent, isSame })) pairs = null;
     }
-    if (!pairs) { unclear.add(all[0].maHang); continue; }
-    dropIdentical(all, fields, notes);
+    if (pairs) dropIdentical(all, fields, notes);
+    else {
+      guessed.add(all[0].maHang);
+      ({ rows: group, pairs } = pairInOrder(all, stored, { fields, absent, isSame, isColumnEdit, notes }));
+    }
     group.forEach(r => { dropped.delete(r); keys.set(r, `new:${r.rowNumber}`); });
     for (const [r, old] of pairs) { r.id = old.id; keys.set(r, keys.get(old)); }
   }
-  return { rows: rows.filter(r => !dropped.has(r)), keyOf: (r) => keys.get(r), notes, unclear: [...unclear] };
+  return { rows: rows.filter(r => !dropped.has(r)), keyOf: (r) => keys.get(r), notes, guessed: [...guessed] };
 }
 
 // Sheet "Ma hang": tên hàng và đơn vị cho biết là mặt hàng nào.

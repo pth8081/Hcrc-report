@@ -64,7 +64,7 @@ Theo yêu cầu người dùng 23/12/2026: *"Bạn xem lại ko trùng 100% dòn
 - Cùng mã, cùng siêu thị mà khác tên hàng, khác đơn vị hoặc khác giá: nhập đủ, không chặn cả file nữa.
 - Cùng 1 mặt hàng mà khai khác nhau (ví dụ 2 giá KM): vẫn nhập, hiện cảnh báo để xem lại.
 - Nhập lại file không nhân đôi dòng, không ghi đè mặt hàng khác cùng mã. Dòng cũ không còn trong file được giữ và liệt kê ra.
-- File thiếu cột mà mã có nhiều dòng, không rõ sửa dòng nào: báo lỗi, không nhập.
+- File thiếu cột mà mã có nhiều dòng, không rõ sửa dòng nào: vẫn nhập, ghép theo thứ tự dòng và cảnh báo.
 - Báo cáo sheet "Chi tiết theo siêu thị": mã tạm ("Hàng mới", "MM") hiện đúng tên từng mặt hàng theo giá.
 - Weekly Post và các trang nhập khác không đổi.
 

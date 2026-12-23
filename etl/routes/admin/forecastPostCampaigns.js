@@ -489,8 +489,8 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // Chỉ bỏ dòng giống hệt 100%, dòng khác nhau thì nhập đủ (quy tắc C4, xem lib/forecastPostRows.js).
     const planSheet = (sheet, match, existing, labels, extra) => {
       const fields = Object.keys(labels);
-      const { rows, keyOf, notes, unclear } = match(sheet.rows, existing, { fields, missing: sheet.missing, ...extra });
-      return { rows, notes, unclear, plan: planImport({ rows, existing, missing: sheet.missing, fields, replaceAll, keyOf }) };
+      const { rows, keyOf, notes, guessed } = match(sheet.rows, existing, { fields, missing: sheet.missing, ...extra });
+      return { rows, notes, guessed, missing: sheet.missing, plan: planImport({ rows, existing, missing: sheet.missing, fields, replaceAll, keyOf }) };
     };
     const keptRows = (plan) => { const deleted = new Set(plan.toDelete); return plan.notInFile.filter(r => !deleted.has(r)); };
     const storedTargets = await loadExisting('dwh.ForecastPostTargets', `${scopeColumns}, MaDiemApDung, SkuName, Hot, DonViSanPham`);
@@ -500,15 +500,6 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     const pricingSheet = planSheet(pricing, matchPricing, storedPricing, PRICING_CONTENT_LABELS, { targets: targetsAfter, storedTargets });
     const targetPlan = targetSheet.plan;
     const pricingPlan = pricingSheet.plan;
-
-    const unclear = [[TARGET_SHEET_NAME, targets, targetSheet], [PRICING_SHEET_NAME, pricing, pricingSheet]].flatMap(([name, sheet, { unclear: codes }]) => codes
-      .map(code => `Sheet "${name}": Mã hàng "${code}", file thiếu cột ${sheet.missing.map(m => `"${m.label}"`).join(', ')}`));
-    if (unclear.length) {
-      return res.status(400).json({
-        error: `Chưa nhập gì: ${unclear.length} mã dưới đây có nhiều dòng cùng siêu thị, file lại thiếu cột nên không biết sửa dòng nào. Bấm "Xuất Excel" để lấy file đủ cột, sửa trên file đó rồi nhập lại.`,
-        rowErrors: capList(unclear)
-      });
-    }
 
     const confirm = askReplaceConfirm(req.body, [
       { label: `Sheet "${TARGET_SHEET_NAME}"`, plan: targetPlan, describe },
@@ -527,7 +518,7 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     });
 
     // Cảnh báo cùng mặt hàng, cùng siêu thị mà khai khác nhau, tính cả dòng đang lưu còn lại.
-    const resultOf = ({ rows, plan, notes }, labels, isSame, autoMapped) => {
+    const resultOf = ({ rows, plan, notes, guessed, missing }, labels, isSame, autoMapped) => {
       const warnings = sameStoreWarnings({
         rows, oldRows: keptRows(plan), labels, priceLabels: PRICE_LABELS, isSame,
         storesOf: r => storesOfRow(r, diemLookup),
@@ -536,6 +527,7 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       const leftovers = leftoverRows(plan, rows).map(describe);
       return {
         ...planSummary(plan), rowErrors: notes, autoMapped,
+        guessedRows: capList(guessed.map(code => `Mã hàng "${code}" (file thiếu cột ${missing.map(m => `"${m.label}"`).join(', ')})`)), guessedRowCount: guessed.length,
         sameStoreWarnings: capList(warnings), sameStoreWarningCount: warnings.length,
         oldScopeRows: capList(leftovers), oldScopeRowCount: leftovers.length
       };
