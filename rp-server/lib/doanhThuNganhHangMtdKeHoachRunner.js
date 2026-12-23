@@ -312,7 +312,8 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
     // Ngành hàng không có số kỳ này nhưng có số kỳ so sánh vẫn hiện, để tổng tháng trước/năm trước cộng đủ (bản 14.73).
     if (!hasThucDat && !hasChiTieu && !thucDatThangTruoc && !thucDatCungKyNamTruoc && !thucDatSoSanh) continue;
 
-    const hasUocThucHien = !!target && target.hasUocThucHien;
+    // Dòng chỉ có số kỳ so sánh thì mọi cột kỳ này để trống, để tổng kỳ này không đổi vì dòng đó.
+    const hasUocThucHien = (hasThucDat || hasChiTieu) && !!target && target.hasUocThucHien;
     const uocThucHienBanLe = hasUocThucHien ? num(target.UocThucHienBanLe) : null;
     const uocThucHienBanBuon = hasUocThucHien ? num(target.UocThucHienBanBuon) : null;
     const uocThucHienTong = (uocThucHienBanLe !== null || uocThucHienBanBuon !== null)

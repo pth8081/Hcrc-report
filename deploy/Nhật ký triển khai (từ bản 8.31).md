@@ -24,7 +24,7 @@ code bản này là gồm cả ba.**
 2. `pm2 restart hcrc-rp-server`.
 
 **Cách kiểm tra**: mở "Doanh thu ngành hàng theo MTD". Ngành hàng kỳ này không bán nhưng năm trước có bán hiện thành dòng, cột kỳ này
-để trống. Cộng tay cột năm trước của mọi dòng phải bằng "Tổng toàn ngành hàng".
+để trống. Cộng tay cột năm trước của mọi dòng ngành hàng (không cộng dòng "Trong đó") phải bằng "Tổng toàn ngành hàng".
 
 ---
 
