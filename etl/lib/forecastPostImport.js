@@ -26,8 +26,7 @@ const PRICING_SHEET_NAME = 'Chi tiet sieu thi';
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
-const { deleteByIds, identicalRowNote } = require('./importPlan');
-const { describeRowDifferences } = require('./priceConflict');
+const { deleteByIds } = require('./importPlan');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -68,9 +67,10 @@ function readHeaders(sheet, fields) {
 const PRICE_LABELS = { giaBan: 'Giá bán', giaKM: 'Giá KM' };
 
 const SCOPE_KEYS = new Set(['MaDiemApDung', 'MaDiem', 'MaDiemLoaiTru', 'ApDungMart', 'MaDiemLoaiTruMart', 'ApDungMinimart', 'MaDiemLoaiTruMinimart']);
+const rowField = (key) => key[0].toLowerCase() + key.slice(1); // 'GiaKM' -> 'giaKM', tên trường của dòng đọc từ file
 function missingFields(fields, col) {
   return fields.filter(f => f.key !== 'MaHang' && !SCOPE_KEYS.has(f.key) && col[f.key] === -1)
-    .map(f => ({ field: f.key[0].toLowerCase() + f.key.slice(1), label: f.label }));
+    .map(f => ({ field: rowField(f.key), label: f.label }));
 }
 
 function checkRowLimit(sheet, sheetName) {
@@ -113,7 +113,7 @@ const TARGET_FIELDS = [
   { key: 'DonViSanPham', label: 'Đơn vị sản phẩm' }
 ];
 
-const TARGET_CONTENT_LABELS = Object.fromEntries(TARGET_FIELDS.filter(f => f.key !== 'MaHang' && !SCOPE_KEYS.has(f.key)).map(f => [f.key, f.label]));
+const TARGET_CONTENT_LABELS = Object.fromEntries(TARGET_FIELDS.filter(f => f.key !== 'MaHang' && !SCOPE_KEYS.has(f.key)).map(f => [rowField(f.key), f.label]));
 
 const TARGET_EXAMPLE_ROWS = [
   // "HOT" (bản mới 21/12/2026) — gõ NGUYÊN VĂN gì cũng được (không bắt
@@ -135,8 +135,8 @@ const TARGET_EXAMPLE_ROWS = [
 
 const TARGET_GUIDE_LINES = [
   'XOÁ 3 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
-  '"Mã hàng" = mã hàng người dùng thực tế có/dán (SKU_CODE trên DSMART16) — BẮT BUỘC. Thông thường 1 dòng/mã hàng/chiến dịch; CHO PHÉP nhiều dòng CÙNG mã hàng nếu PHẠM VI áp dụng KHÁC NHAU (bản 21/12/2026 — vd 1 dòng chỉ Mart, 1 dòng chỉ Minimart, mỗi dòng Giá/HOT riêng) — chỉ báo lỗi "trùng lặp" khi 2 dòng CÙNG mã hàng VÀ cùng hệt phạm vi (Mã điểm áp dụng/loại trừ + Áp dụng Mart/Minimart).',
-  'Cùng mã hàng, CÙNG 1 siêu thị mà khai 2 giá khác nhau (Giá bán hoặc Giá KM) thì hệ thống báo lỗi và KHÔNG nhập cả file, kể cả khi 1 dòng ghi "All", 1 dòng ghi mã điểm. Khác siêu thị thì giá khác nhau vẫn nhập bình thường.',
+  '"Mã hàng" = mã hàng người dùng thực tế có/dán (SKU_CODE trên DSMART16) — BẮT BUỘC. Thông thường 1 dòng/mã hàng/chiến dịch; CHO PHÉP nhiều dòng CÙNG mã hàng: khác siêu thị, khác tên hàng (mã tạm như "Hàng mới"), khác đơn vị (lon, thùng), khác giá. Hệ thống chỉ bỏ bớt khi 2 dòng GIỐNG HỆT NHAU ở mọi cột.',
+  'Cùng mã hàng, cùng tên, cùng đơn vị, CÙNG 1 siêu thị mà khai khác giá: hệ thống VẪN NHẬP đủ các dòng và hiện cảnh báo để bạn xem lại, kể cả khi 1 dòng ghi "All", 1 dòng ghi mã điểm.',
   '"Mã điểm áp dụng" — để trống hoặc gõ "All" = áp dụng CẢ CHUỖI; hoặc gõ danh sách Mã Điểm (etl.DiemStkMapping.MaDiem, mã 3 số, vd "001, 004" — KHÔNG gõ mã kho/STK_ID, 1 Mã Điểm có thể gồm nhiều mã kho) cách nhau dấu phẩy = CHỈ áp dụng đúng các điểm đó.',
   '"Mã điểm loại trừ" — CHỈ có tác dụng khi "Mã điểm áp dụng" đang là "All"/để trống — gõ danh sách Mã Điểm (cùng khuôn 3 số như trên) cách nhau dấu phẩy = áp dụng TẤT CẢ các điểm TRỪ những điểm này.',
   'KHÔNG được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
@@ -146,63 +146,16 @@ const TARGET_GUIDE_LINES = [
   '"HOT" — gõ BẤT KỲ nội dung gì (vd "x", "HOT", "Hot cao điểm") để đánh dấu mặt hàng HOT của chiến dịch — hệ thống LƯU NGUYÊN VĂN và hiện LẠI ĐÚNG như vậy trên báo cáo/khi xuất file (KHÔNG tự đổi thành "x"), để trống = không HOT.',
   '"Đơn vị sản phẩm" (tuỳ chọn) — vd "Lon"/"Thùng"/"Gói" — để phân biệt "1 đơn vị" là gì khi đối chiếu số lượng bán.',
   'Thứ tự liệt kê trong danh sách Mã Điểm ("Mã điểm áp dụng"/"loại trừ"/"loại trừ Mart"/"loại trừ Minimart") KHÔNG quan trọng — hệ thống tự sắp xếp lại khi lưu, "004, 001" và "001, 004" được coi là CÙNG 1 phạm vi.',
-  'MỖI LẦN nhập lại ĐÚNG 1 Mã hàng + ĐÚNG 1 phạm vi áp dụng (Mã điểm áp dụng/loại trừ + Áp dụng Mart/Minimart) y hệt dòng đã có, các cột có trong file (kể cả "HOT") được cập nhật đúng theo file — để trống 1 ô = xoá giá trị cũ của ô đó; còn file KHÔNG có hẳn cột nào (trừ các cột phạm vi, luôn bắt buộc) thì giữ giá trị cũ của cột đó. Nhập lại CÙNG mã hàng nhưng ĐỔI phạm vi (vd đổi từ "All" sang chỉ "Áp dụng Mart") sẽ tạo THÊM 1 dòng mới, KHÔNG xoá dòng phạm vi cũ — hệ thống báo lại các dòng này sau khi nhập; tự xoá dòng cũ nếu không còn dùng, hoặc chọn "Thay toàn bộ" khi nhập để chiến dịch chỉ còn đúng các dòng trong file.'
+  'MỖI LẦN nhập lại ĐÚNG 1 Mã hàng + ĐÚNG 1 phạm vi áp dụng (Mã điểm áp dụng/loại trừ + Áp dụng Mart/Minimart) y hệt dòng đã có, các cột có trong file (kể cả "HOT") được cập nhật đúng theo file — để trống 1 ô = xoá giá trị cũ của ô đó; còn file KHÔNG có hẳn cột nào (trừ các cột phạm vi, luôn bắt buộc) thì giữ giá trị cũ của cột đó. Nhập lại CÙNG mã hàng nhưng ĐỔI phạm vi (vd đổi từ "All" sang chỉ "Áp dụng Mart") sẽ tạo THÊM 1 dòng mới, KHÔNG xoá dòng phạm vi cũ — hệ thống báo lại các dòng này sau khi nhập; mã đang có nhiều dòng cùng phạm vi thì dòng cũ không ứng với dòng nào trong file cũng được giữ và báo lại như vậy; tự xoá dòng cũ nếu không còn dùng, hoặc chọn "Thay toàn bộ" khi nhập để chiến dịch chỉ còn đúng các dòng trong file.'
 ];
 
-// normalizeScopeListForDedup — CHỈ dùng để SO SÁNH trùng lặp (không đổi
-// giá trị THẬT sẽ lưu xuống CSDL, giữ nguyên thứ tự/chữ hoa-thường admin
-// đã gõ cho mục đích hiển thị) — "Mã điểm áp dụng"/"Mã điểm loại trừ"
-// đều là danh sách mã cách nhau dấu phẩy, 2 dòng gõ CÙNG 1 tập mã nhưng
-// KHÁC THỨ TỰ (vd "004, 006" so với "006, 004") vẫn phải coi là CÙNG 1
-// phạm vi khi xét trùng lặp — sort + viết hoa trước khi so sánh.
-function normalizeScopeListForDedup(value) {
-  if (!value) return '';
-  if (value.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
-  return value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean).sort().join(',');
-}
-
-// canonicalizeScopeListForStorage (SỬA LỖI THẬT qua review độc lập) —
-// ĐỔI THẬT giá trị sẽ LƯU xuống CSDL (khác normalizeScopeListForDedup()
-// ở trên, chỉ dùng để SO SÁNH) — PHẢI sắp xếp lại danh sách mã TRƯỚC khi
-// ghi, vì MERGE_TARGET_SQL (ON khớp theo nguyên văn cột, không qua
-// normalizeScopeListForDedup()) so sánh chuỗi THÔ — nếu KHÔNG canonical
-// hoá trước khi lưu, 2 lần nhập CÙNG 1 tập mã nhưng gõ KHÁC THỨ TỰ (vd
-// "004, 001" rồi sau đó "001, 004") sẽ bị MERGE coi là 2 PHẠM VI KHÁC
-// NHAU — tạo THÊM 1 dòng CSDL trùng phạm vi thật (KHÔNG bị dedup bắt, vì
-// dedup chỉ xét trong CHÍNH file đang nhập, không so với dữ liệu ĐÃ CÓ
-// trong CSDL) thay vì UPDATE đúng dòng cũ.
-// ĐÍNH CHÍNH qua review độc lập (vòng kế): giá trị "All" CŨNG PHẢI canonical
-// hoá về ĐÚNG chữ hoa của `ALL_STORES_SENTINEL` ('ALL') — KHÔNG giữ
-// nguyên chữ hoa/thường admin gõ như dự định BAN ĐẦU. Lý do: MERGE_TARGET_SQL
-// so sánh `target.MaDiemApDung = src.MaDiemApDung` theo đúng NGUYÊN VĂN
-// cột (không qua .toUpperCase() như các nơi ĐỌC khác) — nếu 1 lần nhập
-// để trống (parseTargetSheet() tự điền 'ALL' hoa) rồi lần sau admin gõ
-// tay "All"/"all", 2 giá trị khác chữ hoa/thường này sẽ KHÔNG khớp nhau
-// trên collation phân biệt hoa/thường, gây đúng lỗi "tạo dòng trùng lặp"
-// mà cả tính năng này sinh ra để tránh.
+// Chuẩn hoá danh sách mã điểm trước khi so và lưu: viết hoa, bỏ trùng, sắp xếp. "004, 001" và "001, 004" là cùng 1 phạm vi, để
+// nguyên thì lần nhập sau gõ khác thứ tự sẽ tạo thêm dòng thay vì cập nhật. "all"/"All" lưu thành "ALL".
 function canonicalizeScopeListForStorage(value) {
   if (!value) return value;
   if (value.toUpperCase() === ALL_STORES_SENTINEL) return ALL_STORES_SENTINEL;
-  // .toUpperCase() từng mã (SỬA LỖI THẬT qua review độc lập vòng 8) —
-  // PHẢI khớp ĐÚNG cách normalizeScopeListForDedup() ở trên chuẩn hoá để
-  // SO SÁNH (cũng .toUpperCase() trước khi sort) — thiếu bước này, 1 mã
-  // chỉ khác NHAU VỀ CHỮ HOA/THƯỜNG giữa 2 lần nhập (vd mã kho tự nội suy
-  // ra khác hoa/thường lúc nào đó) sẽ được normalizeScopeListForDedup()
-  // coi là CÙNG phạm vi (không báo trùng lặp), nhưng lại LƯU xuống CSDL
-  // thành 2 chuỗi khác nhau (MERGE_TARGET_SQL so khớp nguyên văn, không
-  // qua .toUpperCase()) — tạo dòng trùng phạm vi thật mà không bị dedup
-  // bắt được, đúng lỗi tính năng này sinh ra để tránh.
   const codes = value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
-  // CHỈ 1 mã PHẢI trả về giá trị ĐÃ trim (SỬA LỖI THẬT qua review độc
-  // lập) — trả thẳng `value` thô ở đây sẽ bỏ sót khoảng trắng thừa (vd
-  // "004 " từ dữ liệu CŨ trước bản 14.45), khiến script
-  // backfillForecastPostTargetsScopeCanonical.js coi dòng đó "không cần
-  // sửa" (so sánh y hệt giá trị thô có khoảng trắng), rồi lần nhập SAU
-  // (đã trim sạch) không khớp MERGE_TARGET_SQL — đúng lỗi trùng lặp tính
-  // năng này sinh ra để tránh. Toàn RỖNG sau khi lọc (vd chỉ gồm dấu
-  // phẩy/khoảng trắng ", , ") — trả `null` (KHÔNG trả `value` thô chứa
-  // rác) — các nơi khác (resolveScopeList()/matchesScope()) đều coi
-  // null/rỗng là "không giới hạn", không phải 1 giá trị phạm vi thật.
+  // Chỉ gồm dấu phẩy/khoảng trắng thì coi như để trống.
   if (codes.length === 0) return null;
   if (codes.length === 1) return codes[0];
   return [...new Set(codes)].sort((a, b) => a.localeCompare(b)).join(', ');
@@ -233,36 +186,7 @@ function parseTargetSheet(sheet) {
   }
 
   const rows = [];
-  const rowErrors = [];
-  // seenScopeKeys (bản mới 21/12/2026, theo yêu cầu người dùng — "mã
-  // trùng nhau nhưng áp dụng cho Mart hoặc Minimart phải giữ nguyên, chỉ
-  // loại trừ khi 1 dòng giống hệt nhau") — TRƯỚC ĐÂY chỉ khoá theo
-  // `maHang` ĐƠN THUẦN (seenInFile cũ) khiến 2 dòng CÙNG mã hàng nhưng
-  // ÁP DỤNG PHẠM VI KHÁC NHAU (vd 1 dòng chỉ Mart, 1 dòng chỉ Minimart,
-  // hoặc 2 danh sách Mã điểm khác nhau) bị báo "trùng lặp" và LOẠI BỎ
-  // dòng thứ 2, dù đây là nghiệp vụ HỢP LỆ — KHÁC Weekly Post
-  // (etl/lib/promoCampaignImport.js:buildSkuRows(), phải GỘP 2 dòng
-  // Mart/MiniMart vào 1 dòng CSDL vì schema chỉ có 1 bộ giá trị/dòng),
-  // dwh.ForecastPostTargets đã BỎ HẲN UNIQUE constraint cũ (bản 14.45,
-  // xem dwh/schema.sql) để CHO PHÉP nhiều dòng/mã hàng nếu khác phạm vi
-  // (KHÔNG thay bằng constraint rộng hơn — 4/6 cột phạm vi là
-  // NVARCHAR(500), dễ vượt giới hạn độ dài khoá UNIQUE của SQL Server;
-  // dedup giờ dựa HOÀN TOÀN vào tầng ứng dụng, xem check ngay dưới đây +
-  // dupeTargetAfterResolve ở routes/admin/forecastPostCampaigns.js) — ở
-  // đây CHỈ CẦN sửa đúng điều kiện trùng lặp, KHÔNG cần gộp dòng.
-  // "Phạm vi" = TOÀN BỘ 6 cột
-  // quyết định phạm vi áp dụng (Mã điểm áp dụng/loại trừ + Áp dụng/loại
-  // trừ Mart + Áp dụng/loại trừ Minimart) — dùng giá trị ĐÃ chuẩn hoá (ô
-  // trống "Mã điểm áp dụng" -> "All") để khớp đúng cách matchesScope() so
-  // khớp lúc chạy báo cáo — CHỈ khi CẢ 6 cột này GIỐNG HỆT NHAU mới coi
-  // là trùng lặp THẬT. Đây là check dựa trên văn bản THÔ gõ trong CHÍNH
-  // sheet này — 2 dòng gõ KHÁC chữ nhưng CÙNG quy về 1 Mã Điểm sau khi
-  // resolve (vd 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho STK_ID của ĐÚNG
-  // siêu thị đó) sẽ LỌT qua đây — bắt THÊM 1 lớp "dedup sau resolve" ở
-  // routes/admin/forecastPostCampaigns.js (mirror dupeAfterResolve của
-  // Pricing).
-  const seenScopeKeys = new Map(); // khoá phạm vi -> dòng đầu tiên
-  const priceConflicts = []; // cùng mã, cùng phạm vi mà khác giá: không nhập cả file (xem priceConflict.js)
+  // Dòng cùng mã, cùng phạm vi xử lý ở route sau khi quy mã kho về Mã Điểm (lib/forecastPostRows.js).
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
@@ -288,29 +212,6 @@ function parseTargetSheet(sheet) {
     const apDungMinimart = str(cell(col.ApDungMinimart)) || null;
     const maDiemLoaiTruMinimart = str(cell(col.MaDiemLoaiTruMinimart)) || null;
 
-    const scopeKey = [
-      maHang.toUpperCase(),
-      normalizeScopeListForDedup(maDiemApDung),
-      normalizeScopeListForDedup(maDiemLoaiTru),
-      (apDungMart || '').toUpperCase(),
-      normalizeScopeListForDedup(maDiemLoaiTruMart),
-      (apDungMinimart || '').toUpperCase(),
-      normalizeScopeListForDedup(maDiemLoaiTruMinimart)
-    ].join('\u0000');
-    const content = { rowNumber };
-    for (const key of Object.keys(TARGET_CONTENT_LABELS)) content[key] = cell(col[key]);
-    const first = seenScopeKeys.get(scopeKey);
-    if (first) {
-      const diffs = describeRowDifferences(first, content, TARGET_CONTENT_LABELS);
-      if (diffs) {
-        priceConflicts.push(`Sheet "${TARGET_SHEET_NAME}": Mã hàng "${maHang}" ở dòng ${first.rowNumber} và dòng ${rowNumber} cùng phạm vi siêu thị nhưng khác nhau (${diffs})`);
-        return;
-      }
-      rowErrors.push(identicalRowNote(`Sheet "${TARGET_SHEET_NAME}" mã hàng "${maHang}": dòng ${rowNumber} giống hệt dòng ${first.rowNumber}`));
-      return;
-    }
-    seenScopeKeys.set(scopeKey, content);
-
     rows.push({
       rowNumber,
       maHang,
@@ -335,15 +236,15 @@ function parseTargetSheet(sheet) {
     });
   });
 
-  return { rows, rowErrors, priceConflicts, missing: missingFields(TARGET_FIELDS, col) };
+  return { rows, missing: missingFields(TARGET_FIELDS, col) };
 }
 
 function buildTargetInsertBatches(campaignId, rows, importedBy) {
   const batches = [];
   for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
     const chunk = rows.slice(i, i + INSERT_BATCH_SIZE);
-    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNStr(r.maDiemApDung)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNStrOrNull(r.apDungMart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMart)}, ${sqlNStrOrNull(r.apDungMinimart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMinimart)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${sqlNStrOrNull(r.hot)}, ${sqlNStrOrNull(r.donViSanPham)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-    batches.push(`INSERT INTO #StagingForecastPostTargets (CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedBy) VALUES\n${values};`);
+    const values = chunk.map(r => `(${sqlNumOrNull(r.id)}, ${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNStr(r.maDiemApDung)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNStrOrNull(r.apDungMart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMart)}, ${sqlNStrOrNull(r.apDungMinimart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMinimart)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${sqlNStrOrNull(r.hot)}, ${sqlNStrOrNull(r.donViSanPham)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+    batches.push(`INSERT INTO #StagingForecastPostTargets (OldId, CampaignId, MaHang, SkuName, MaDiemApDung, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem, Hot, DonViSanPham, ImportedBy) VALUES\n${values};`);
   }
   return batches;
 }
@@ -351,6 +252,7 @@ function buildTargetInsertBatches(campaignId, rows, importedBy) {
 const CREATE_STAGING_TARGET_SQL = `
 IF OBJECT_ID('tempdb..#StagingForecastPostTargets') IS NOT NULL DROP TABLE #StagingForecastPostTargets;
 CREATE TABLE #StagingForecastPostTargets (
+  OldId                  BIGINT NULL,
   CampaignId             INT NOT NULL,
   MaHang                 NVARCHAR(50) NOT NULL,
   SkuName                NVARCHAR(300) NULL,
@@ -369,29 +271,11 @@ CREATE TABLE #StagingForecastPostTargets (
   ImportedBy             NVARCHAR(50) NULL
 );`;
 
-// ON MaHang + ĐỦ 6 cột phạm vi (bản 21/12/2026, theo yêu cầu người dùng
-// — "mã trùng nhau nhưng áp dụng Mart/Minimart khác nhau phải giữ
-// nguyên") — TRƯỚC ĐÂY khớp CHỈ theo (CampaignId, MaHang) vì
-// dwh.ForecastPostTargets lúc đó RÀNG BUỘC đúng 1 dòng/mã hàng (UNIQUE
-// constraint cũ, nay đã BỎ — xem dwh/schema.sql) — giờ 1 mã hàng CÓ THỂ
-// có nhiều dòng khác phạm vi, nên khoá khớp PHẢI gồm ĐỦ cả
-// phạm vi, nếu không 2 dòng Mart/Minimart cùng mã hàng trong staging sẽ
-// cùng khớp 1 dòng CSDL cũ, gây lỗi MERGE "UPDATE/DELETE cùng 1 dòng 2
-// lần" hoặc ghi đè nhầm dòng của phạm vi KHÁC. Dùng ISNULL(...,N'') cho
-// 4 cột CÓ THỂ NULL (so sánh NULL=NULL luôn ra UNKNOWN trong SQL, không
-// coi là khớp) — admin nhập lại ĐÚNG mã hàng + ĐÚNG phạm vi y hệt dòng
-// cũ (kể cả khi cả 2 đều để trống) vẫn phải UPDATE đúng dòng đó, không
-// tạo dòng mới trùng lặp.
+// Khớp theo Id của dòng đang lưu (lib/forecastPostRows.js:matchStoredRows đã ghép sẵn), vì 1 mã + 1 phạm vi có thể có nhiều dòng.
 const MERGE_TARGET_SQL = `
 MERGE dwh.ForecastPostTargets AS target
 USING #StagingForecastPostTargets AS src
-  ON target.CampaignId = src.CampaignId AND target.MaHang = src.MaHang
-     AND target.MaDiemApDung = src.MaDiemApDung
-     AND ISNULL(target.MaDiemLoaiTru, N'') = ISNULL(src.MaDiemLoaiTru, N'')
-     AND ISNULL(target.ApDungMart, N'') = ISNULL(src.ApDungMart, N'')
-     AND ISNULL(target.MaDiemLoaiTruMart, N'') = ISNULL(src.MaDiemLoaiTruMart, N'')
-     AND ISNULL(target.ApDungMinimart, N'') = ISNULL(src.ApDungMinimart, N'')
-     AND ISNULL(target.MaDiemLoaiTruMinimart, N'') = ISNULL(src.MaDiemLoaiTruMinimart, N'')
+  ON target.Id = src.OldId AND target.CampaignId = src.CampaignId
 WHEN MATCHED THEN
   UPDATE SET
     SkuName = src.SkuName,
@@ -448,7 +332,7 @@ const PRICING_FIELDS = [
   { key: 'MaHangTangKem', label: 'Mã hàng tặng kèm' }
 ];
 
-const PRICING_CONTENT_LABELS = Object.fromEntries(PRICING_FIELDS.filter(f => f.key !== 'MaHang' && !SCOPE_KEYS.has(f.key)).map(f => [f.key, f.label]));
+const PRICING_CONTENT_LABELS = Object.fromEntries(PRICING_FIELDS.filter(f => f.key !== 'MaHang' && !SCOPE_KEYS.has(f.key)).map(f => [rowField(f.key), f.label]));
 
 // ĐÍNH CHÍNH 16/12/2026 — ví dụ dòng 2 TRƯỚC ĐÂY ghi "Mã ST loại trừ" =
 // "10041, 10061" (mã KHO 5 số — tuy hệ thống VẪN tự nội suy đúng được qua
@@ -470,8 +354,7 @@ const PRICING_GUIDE_LINES = [
   '"Mã ST loại trừ" — CHỈ có tác dụng khi "Mã ST" đang là "All" — gõ danh sách Mã Điểm (3 số, vd "004, 006") cách nhau dấu phẩy = áp dụng giá/scheme này cho TẤT CẢ siêu thị TRỪ những điểm này (dùng khi áp dụng cho phần lớn siêu thị, chỉ loại trừ 1 vài điểm — khỏi phải gõ hết từng điểm còn lại). KHÔNG được vừa điền "Mã ST" cụ thể vừa điền "Mã ST loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
   '"Áp dụng Mart"/"Áp dụng Minimart" (bản mới 16/12/2026) — LỚP LỌC THÊM theo LOẠI CHUỖI (etl.DiemStkMapping.LoaiChuoi), GIAO (AND) với "Mã ST"/"Mã ST loại trừ" ở trên — để trống CẢ 2 ô = KHÔNG lọc thêm gì. Gõ "All" vào 1 trong 2 ô (hoặc cả 2) = CHỈ áp dụng các Mã Điểm thuộc ĐÚNG loại chuỗi đã gõ "All" (vd dòng ví dụ cuối: "Áp dụng Minimart"="All", để trống "Áp dụng Mart" = CHỈ áp dụng các điểm MINIMART). KHÔNG được dùng CÙNG với "Mã ST" cụ thể (không phải "All") trên CÙNG 1 dòng — hệ thống sẽ báo lỗi.',
   '"Mã ST loại trừ Mart"/"Mã ST loại trừ Minimart" — CHỈ có tác dụng khi "Áp dụng Mart"/"Áp dụng Minimart" tương ứng đang = "All" — gõ danh sách Mã Điểm (3 số) cách nhau dấu phẩy để loại thêm vài điểm cụ thể KHỎI trục đó.',
-  '"Mã hàng" = SKU_CODE như sheet "Ma hang" — 1 dòng/(Mã ST, Mã hàng).',
-  'Cùng mã hàng, CÙNG 1 siêu thị mà khai 2 giá khác nhau thì hệ thống báo lỗi và KHÔNG nhập cả file. Khác siêu thị thì giá khác nhau vẫn nhập bình thường.',
+  '"Mã hàng" = SKU_CODE như sheet "Ma hang". Cùng mã hàng, cùng siêu thị mà khác giá thì khai mỗi giá 1 dòng, hệ thống nhập đủ. Chỉ 2 dòng GIỐNG HỆT NHAU mới bị bỏ bớt 1. Báo cáo lấy tên hàng của mã tạm ("Hàng mới") từ dòng cùng Giá bán, Giá KM ở sheet "Ma hang", nên giá ở 2 sheet phải khớp nhau.',
   '"Giá bán"/"Giá KM"/"Scheme KM" nhập tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch) — báo cáo CHỈ hiển thị, không đọc ngược từ DSMART16.',
   '"Mã hàng tặng kèm" (tuỳ chọn) — dùng cho scheme kiểu "Mua 1 tặng 1 [mã khác]" — để trống nếu scheme không tặng kèm mã khác (vd giảm giá trực tiếp).',
   'KHÔNG cần nhập "Tên NCC"/"Tên hàng"/"ĐVT" — báo cáo TỰ lấy từ danh mục nguồn (SKU_DEF/SUPPLIER) theo đúng Mã hàng.'
@@ -506,25 +389,6 @@ function parsePricingSheet(sheet) {
   }
 
   const rows = [];
-  const rowErrors = [];
-  // seenScopeKeys (SỬA LỖI THẬT, 21/12/2026, phát hiện qua người dùng báo
-  // cáo "mã hàng điền rất nhiều minimart nhưng ra chi tiết minimart lại
-  // có ít mã" — đối chiếu file upload thật: 113/115 mã hàng Minimart bị
-  // LOẠI do khoá `seenInFile` CŨ chỉ gồm (maHang, maDiem) — KHÔNG xét 4
-  // cột Áp dụng/loại trừ Mart/Minimart. Khi "Mã ST" để trống (mặc định
-  // ALL_STORES_SENTINEL) cho CẢ 2 dòng của 1 mã hàng (1 dòng chỉ Mart, 1
-  // dòng chỉ Minimart — CHỈ khác nhau ở "Áp dụng Mart"/"Áp dụng
-  // Minimart"), khoá CŨ trùng y hệt nhau -> dòng Minimart (đọc SAU dòng
-  // Mart trong file) bị LOẠI OAN là "trùng lặp", dù đây là nghiệp vụ hợp
-  // lệ (1 mã hàng CÓ THỂ áp dụng giá/KM khác nhau cho Mart/Minimart) —
-  // ĐÚNG lớp lỗi "mã hàng áp dụng Mart/Minimart bị coi trùng lặp sai" đã
-  // sửa cho parseTargetSheet() ở trên (seenScopeKeys, bản 21/12/2026) —
-  // Pricing khi đó LẠI BỊ BỎ SÓT không sửa theo. Nay mirror ĐÚNG 6 thành
-  // phần "Phạm vi" của Targets (Mã ST áp dụng/loại trừ + Áp dụng/loại trừ
-  // Mart + Áp dụng/loại trừ Minimart) — CHỈ khi CẢ 6 giống hệt nhau mới
-  // coi là trùng lặp THẬT.
-  const seenScopeKeys = new Map(); // khoá phạm vi -> dòng đầu tiên
-  const priceConflicts = []; // cùng mã, cùng phạm vi mà khác giá: không nhập cả file (xem priceConflict.js)
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
@@ -544,35 +408,6 @@ function parsePricingSheet(sheet) {
     const apDungMinimart = str(cell(col.ApDungMinimart)) || null;
     const maDiemLoaiTruMinimart = str(cell(col.MaDiemLoaiTruMinimart)) || null;
 
-    const scopeKey = [
-      maHang.toUpperCase(),
-      // maDiem.toUpperCase() — KHÔNG qua normalizeScopeListForDedup() như
-      // maDiemLoaiTru/maDiemLoaiTruMart/maDiemLoaiTruMinimart bên dưới —
-      // "Mã ST" (khác "Mã điểm áp dụng" của Targets) LUÔN là 1 MÃ ĐƠN,
-      // không phải danh sách cách dấu phẩy, nên KHÔNG cần sắp xếp lại
-      // danh sách để so sánh (normalizeScopeListForDedup() sẽ tách theo
-      // dấu phẩy, sai ý nghĩa nếu áp cho 1 mã đơn).
-      maDiem.toUpperCase(),
-      normalizeScopeListForDedup(maDiemLoaiTru),
-      (apDungMart || '').toUpperCase(),
-      normalizeScopeListForDedup(maDiemLoaiTruMart),
-      (apDungMinimart || '').toUpperCase(),
-      normalizeScopeListForDedup(maDiemLoaiTruMinimart)
-    ].join('\u0000');
-    const content = { rowNumber };
-    for (const key of Object.keys(PRICING_CONTENT_LABELS)) content[key] = cell(col[key]);
-    const first = seenScopeKeys.get(scopeKey);
-    if (first) {
-      const diffs = describeRowDifferences(first, content, PRICING_CONTENT_LABELS);
-      if (diffs) {
-        priceConflicts.push(`Sheet "${PRICING_SHEET_NAME}": Mã hàng "${maHang}" ở dòng ${first.rowNumber} và dòng ${rowNumber} cùng phạm vi siêu thị nhưng khác nhau (${diffs})`);
-        return;
-      }
-      rowErrors.push(identicalRowNote(`Sheet "${PRICING_SHEET_NAME}" mã hàng "${maHang}": dòng ${rowNumber} giống hệt dòng ${first.rowNumber}`));
-      return;
-    }
-    seenScopeKeys.set(scopeKey, content);
-
     rows.push({
       rowNumber,
       maHang,
@@ -589,15 +424,15 @@ function parsePricingSheet(sheet) {
     });
   });
 
-  return { rows, rowErrors, priceConflicts, missing: missingFields(PRICING_FIELDS, col) };
+  return { rows, missing: missingFields(PRICING_FIELDS, col) };
 }
 
 function buildPricingInsertBatches(campaignId, rows, importedBy) {
   const batches = [];
   for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
     const chunk = rows.slice(i, i + INSERT_BATCH_SIZE);
-    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maDiem)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNStrOrNull(r.apDungMart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMart)}, ${sqlNStrOrNull(r.apDungMinimart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMinimart)}, ${sqlNStr(r.maHang)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-    batches.push(`INSERT INTO #StagingForecastPostPricing (CampaignId, MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedBy) VALUES\n${values};`);
+    const values = chunk.map(r => `(${sqlNumOrNull(r.id)}, ${campaignId}, ${sqlNStr(r.maDiem)}, ${sqlNStrOrNull(r.maDiemLoaiTru)}, ${sqlNStrOrNull(r.apDungMart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMart)}, ${sqlNStrOrNull(r.apDungMinimart)}, ${sqlNStrOrNull(r.maDiemLoaiTruMinimart)}, ${sqlNStr(r.maHang)}, ${sqlNumOrNull(r.giaBan)}, ${sqlNumOrNull(r.giaKM)}, ${sqlNStrOrNull(r.schemeKM)}, ${sqlNStrOrNull(r.maHangTangKem)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+    batches.push(`INSERT INTO #StagingForecastPostPricing (OldId, CampaignId, MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedBy) VALUES\n${values};`);
   }
   return batches;
 }
@@ -605,6 +440,7 @@ function buildPricingInsertBatches(campaignId, rows, importedBy) {
 const CREATE_STAGING_PRICING_SQL = `
 IF OBJECT_ID('tempdb..#StagingForecastPostPricing') IS NOT NULL DROP TABLE #StagingForecastPostPricing;
 CREATE TABLE #StagingForecastPostPricing (
+  OldId                  BIGINT NULL,
   CampaignId             INT NOT NULL,
   MaDiem                 NVARCHAR(10) NOT NULL,
   MaDiemLoaiTru          NVARCHAR(500) NULL,
@@ -623,12 +459,7 @@ CREATE TABLE #StagingForecastPostPricing (
 const MERGE_PRICING_SQL = `
 MERGE dwh.ForecastPostPricing AS target
 USING #StagingForecastPostPricing AS src
-  ON target.CampaignId = src.CampaignId AND target.MaDiem = src.MaDiem AND target.MaHang = src.MaHang
-     AND ISNULL(target.MaDiemLoaiTru, N'') = ISNULL(src.MaDiemLoaiTru, N'')
-     AND ISNULL(target.ApDungMart, N'') = ISNULL(src.ApDungMart, N'')
-     AND ISNULL(target.MaDiemLoaiTruMart, N'') = ISNULL(src.MaDiemLoaiTruMart, N'')
-     AND ISNULL(target.ApDungMinimart, N'') = ISNULL(src.ApDungMinimart, N'')
-     AND ISNULL(target.MaDiemLoaiTruMinimart, N'') = ISNULL(src.MaDiemLoaiTruMinimart, N'')
+  ON target.Id = src.OldId AND target.CampaignId = src.CampaignId
 WHEN MATCHED THEN
   UPDATE SET
     MaDiemLoaiTru = src.MaDiemLoaiTru,
@@ -656,13 +487,24 @@ async function writePricingBatches(tx, campaignId, rows, importedBy) {
   return { inserted, updated };
 }
 
+// Dòng trong file đã ghép với dòng đang lưu TRƯỚC khi lấy khoá. Nếu trong lúc đó có người nhập hoặc xoá dòng của chiến dịch này
+// thì ghép không còn đúng: báo để nhập lại, không ghi gì.
+async function assertUnchanged(tx, table, campaignId, stored) {
+  const { recordset: [now] } = await new sql.Request(tx).input('campaignId', sql.Int, campaignId)
+    .query(`SELECT COUNT(*) AS n, MAX(Id) AS maxId, MAX(ImportedAt) AS lastAt FROM ${table} WHERE CampaignId = @campaignId`);
+  const max = (list) => list.reduce((a, b) => Math.max(a, b), 0);
+  if (now.n === stored.length && Number(now.maxId || 0) === max(stored.map(r => Number(r.id)))
+    && Number(now.lastAt || 0) === max(stored.map(r => Number(r.importedAt)))) return;
+  throw Object.assign(new Error('Chưa nhập gì: dữ liệu của chiến dịch này vừa được người khác thay đổi. Bấm nhập lại file.'), { isImportConflict: true });
+}
+
 // upsertForecastPostBoth — 1 TRANSACTION DUY NHẤT bọc CẢ 2 bảng (SỬA LỖI
 // THẬT phát hiện qua review độc lập — xem chú thích đầy đủ ở
 // writeTargetBatches()) — dùng cho route nhập file GỘP
 // (POST /:id/import): hoặc CẢ Targets lẫn Pricing cùng ghi thành công, hoặc
 // KHÔNG ghi gì cả (rollback cả 2) nếu BẤT KỲ bước nào lỗi.
-// oldTargets/oldPricing: dòng cũ phải xoá khi chọn "Thay toàn bộ".
-async function upsertForecastPostBoth(pool, campaignId, targetRows, pricingRows, importedBy, { oldTargets = [], oldPricing = [] } = {}) {
+// oldTargets/oldPricing: dòng cũ phải xoá khi chọn "Thay toàn bộ". storedTargets/storedPricing: các dòng đang lưu lúc ghép với file.
+async function upsertForecastPostBoth(pool, campaignId, targetRows, pricingRows, importedBy, { oldTargets = [], oldPricing = [], storedTargets, storedPricing }) {
   if (!targetRows.length && !pricingRows.length) {
     return { targets: { inserted: 0, updated: 0 }, pricing: { inserted: 0, updated: 0 } };
   }
@@ -693,6 +535,8 @@ async function upsertForecastPostBoth(pool, campaignId, targetRows, pricingRows,
     if (lockCode < 0) {
       throw new Error(`Không lấy được khoá nhập liệu cho chiến dịch ${campaignId} (mã lỗi sp_getapplock: ${lockCode}) — có thể đang có 1 lượt nhập file khác cho ĐÚNG chiến dịch này chạy quá lâu, thử lại sau.`);
     }
+    await assertUnchanged(tx, 'dwh.ForecastPostTargets', campaignId, storedTargets);
+    await assertUnchanged(tx, 'dwh.ForecastPostPricing', campaignId, storedPricing);
     const targets = targetRows.length ? await writeTargetBatches(tx, campaignId, targetRows, importedBy) : { inserted: 0, updated: 0 };
     const pricing = pricingRows.length ? await writePricingBatches(tx, campaignId, pricingRows, importedBy) : { inserted: 0, updated: 0 };
     await deleteByIds(() => new sql.Request(tx), 'dwh.ForecastPostTargets', oldTargets);
@@ -746,8 +590,8 @@ async function parseForecastPostFile(buffer) {
     throw new Error(`File không có sheet nào tên "${TARGET_SHEET_NAME}" hoặc "${PRICING_SHEET_NAME}" — tải lại đúng file mẫu rồi điền tiếp, KHÔNG đổi tên tab.`);
   }
   return {
-    targets: targetSheet ? parseTargetSheet(targetSheet) : { rows: [], rowErrors: [], priceConflicts: [], missing: [] },
-    pricing: pricingSheet ? parsePricingSheet(pricingSheet) : { rows: [], rowErrors: [], priceConflicts: [], missing: [] }
+    targets: targetSheet ? parseTargetSheet(targetSheet) : { rows: [], missing: [] },
+    pricing: pricingSheet ? parsePricingSheet(pricingSheet) : { rows: [], missing: [] }
   };
 }
 
@@ -805,10 +649,10 @@ async function buildForecastPostExport(targetRows, pricingRows) {
 }
 
 module.exports = {
-  PRICE_LABELS,
+  PRICE_LABELS, TARGET_CONTENT_LABELS, PRICING_CONTENT_LABELS,
   ALL_STORES_SENTINEL, TARGET_SHEET_NAME, PRICING_SHEET_NAME,
   parseForecastPostFile,
   upsertForecastPostBoth,
   buildForecastPostTemplate, buildForecastPostExport,
-  normalizeMaDiem, normalizeScopeListForDedup, canonicalizeScopeListForStorage
+  normalizeMaDiem, canonicalizeScopeListForStorage
 };

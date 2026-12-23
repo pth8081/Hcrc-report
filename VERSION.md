@@ -57,6 +57,21 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.79 — Forecast Post: chỉ bỏ dòng giống hệt 100%, còn lại nhập đủ
+
+Theo yêu cầu người dùng 23/12/2026: *"Bạn xem lại ko trùng 100% dòng, khác đơn vị ko được chặn nhé"*. Sửa quy tắc C4 cho Forecast Post.
+
+- Cùng mã, cùng siêu thị mà khác tên hàng, khác đơn vị hoặc khác giá: nhập đủ, không chặn cả file nữa.
+- Cùng tên, cùng đơn vị mà khai khác nhau (ví dụ 2 giá KM): vẫn nhập, hiện cảnh báo để xem lại.
+- Nhập lại file không nhân đôi dòng. Dòng cũ không còn trong file được giữ và liệt kê ra.
+- Báo cáo sheet "Chi tiết theo siêu thị": mã tạm ("Hàng mới", "MM") hiện đúng tên từng mặt hàng theo giá.
+- Weekly Post và các trang nhập khác không đổi.
+
+File: `etl/lib/forecastPostRows.js` (mới), `etl/lib/forecastPostImport.js`, `etl/lib/priceConflict.js`,
+`etl/routes/admin/forecastPostCampaigns.js`, `etl-admin/src/pages/ForecastPostCampaignsPage.jsx`,
+`rp-server/lib/forecastPostRunner.js`, `rp-server/lib/forecastPostCore.js`, `bc-forecast-post.md`, `hướng_dẫn_báo_cáo.md`,
+`hướng_dẫn_nghiệp_vụ_etl.md`, `quy_tắc_hệ_thống.md`, `CLAUDE.md`.
+
 ## 14.78 — API giá bán: thêm đơn vị tính
 
 Theo yêu cầu người dùng 23/12/2026: *"Bạn nên lấy đơn vị tính và trả lại api đơn vị tính nhé"*.

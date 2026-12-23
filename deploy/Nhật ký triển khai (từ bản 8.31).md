@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.79 — Forecast Post: chỉ bỏ dòng giống hệt 100%, còn lại nhập đủ
+
+**Không đổi bảng CSDL, không cần chạy script nào.** Không phụ thuộc 14.77 và 14.78. Nếu up code từ bản trước 14.78 thì các bước của
+14.77 và 14.78 vẫn phải làm, xem 2 mục bên dưới.
+
+1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/forecastPostRows.js` phải thấy file.
+2. Build lại trang ETL: `cd /opt/Hcrc-report/etl-admin && npm run build`.
+3. `sudo -u hcrc -H pm2 restart hcrc-etl`.
+4. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: nhập lại file Forecast Post vừa bị chặn. File phải nhập được, mã `1002322410` hiện ở phần cảnh báo. Mở báo cáo
+Forecast Post, tìm mã `2002306816`: có đủ dòng "L" và dòng "Thùng/24".
+
+---
+
 ## 14.78 — API giá bán: thêm đơn vị tính
 
 **Không đổi bảng nào, không build lại trang nào. Sửa 1 VIEW trên DSMART16, PHẢI chạy TRƯỚC bước 3.** Chưa lên 14.77 thì làm bước 0 và 1

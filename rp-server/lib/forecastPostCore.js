@@ -114,7 +114,7 @@ function parseMaDiemList(raw) {
 
 async function loadTargets(pool, campaignId) {
   // ORDER BY MaHang, Id (thêm `, Id` qua review độc lập, bản 14.45) — từ
-  // khi 1 mã hàng CÓ THỂ có NHIỀU dòng Target (xem findTargetForStore() ở
+  // khi 1 mã hàng CÓ THỂ có NHIỀU dòng Target (xem findTargetsForStore() ở
   // rp-server/lib/forecastPostRunner.js), nếu admin lỡ khai 2 dòng CHỒNG
   // LẤN phạm vi (cùng khớp 1 Mã Điểm — hiếm, coi là lỗi nhập liệu của
   // admin), "dòng nào thắng" PHẢI ổn định giữa các lần chạy báo cáo (chỉ
@@ -204,7 +204,7 @@ function matchesChainTypeScope(record, maDiem, diemMapping) {
 async function loadPricing(pool, campaignId) {
   const result = await pool.request().input('campaignId', sql.Int, campaignId).query(`
     SELECT MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
-    FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+    FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem, Id
   `);
   return result.recordset.map(r => ({
     maDiem: r.MaDiem,

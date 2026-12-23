@@ -354,7 +354,11 @@ function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
           </>
         )}
         <ImportNotes
-          title={`⚠️ ${sheetResult.oldScopeRows.length} mã trong file có phạm vi mới, dòng phạm vi cũ vẫn còn. Muốn bỏ dòng cũ thì xoá dòng đó, hoặc nhập lại và chọn "Thay toàn bộ":`}
+          title={`⚠️ ${sheetResult.sameStoreWarnings.length} trường hợp cùng mặt hàng, cùng siêu thị mà khai khác nhau. Hệ thống đã nhập đủ các dòng, bạn xem lại dòng nào sai:`}
+          items={sheetResult.sameStoreWarnings}
+        />
+        <ImportNotes
+          title={`⚠️ ${sheetResult.oldScopeRows.length} dòng cũ của mã hàng có trong file vẫn còn trong hệ thống và vẫn hiện trên báo cáo, vì file không có dòng này. Muốn bỏ thì xoá dòng đó, hoặc nhập lại và chọn "Thay toàn bộ":`}
           items={sheetResult.oldScopeRows}
         />
         {sheetResult.autoMapped?.length > 0 && (

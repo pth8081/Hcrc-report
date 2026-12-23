@@ -18,14 +18,14 @@ const {
   upsertForecastPostBoth,
   buildForecastPostTemplate, buildForecastPostExport,
   ALL_STORES_SENTINEL, TARGET_SHEET_NAME, PRICING_SHEET_NAME,
-  normalizeScopeListForDedup, canonicalizeScopeListForStorage, PRICE_LABELS
+  canonicalizeScopeListForStorage, PRICE_LABELS, TARGET_CONTENT_LABELS, PRICING_CONTENT_LABELS
 } = require('../../lib/forecastPostImport');
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, makeKey
+  planImport, askReplaceConfirm, wantsReplaceAll, planSummary, planText, makeKey
 } = require('../../lib/importPlan');
-const { findPriceConflicts, priceConflictResponse } = require('../../lib/priceConflict');
+const { dropIdenticalRows, matchStoredRows, sameProduct, sameStoreWarnings, leftoverRows } = require('../../lib/forecastPostRows');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -155,17 +155,7 @@ function normalizeChainFlag(raw) {
 // trong thông báo lỗi ("Mã điểm áp dụng" cho Targets, "Mã ST" cho Pricing
 // — Pricing KHÔNG có cột "Mã ST áp dụng" riêng, chính "Mã ST" đã làm vai
 // trò đó).
-// invalidRows (tham số thứ 8, TUỲ CHỌN — SỬA LỖI THẬT qua review độc lập
-// vòng 9) — 1 Set, nếu truyền vào, sẽ được ghi THÊM các dòng (object
-// reference) có "Áp dụng Mart/Minimart" hoặc "Mã điểm/ST loại trừ
-// Mart/Minimart" KHÔNG hợp lệ — dùng để Targets BỎ QUA đúng những dòng
-// này khỏi check trùng lặp sau khi resolve (dupeTargetAfterResolve, mirror
-// ĐÚNG tinh thần invalidScopeRows đã dùng cho "Mã điểm áp dụng/loại trừ")
-// — tránh báo THÊM 1 lỗi "trùng lặp" không liên quan trên dòng ĐÃ có lỗi
-// "mã không hợp lệ" ở cột Mart/Minimart. Pricing KHÔNG truyền tham số này
-// (không có check trùng lặp riêng theo kiểu Targets), giữ NGUYÊN hành vi
-// cũ.
-function validateChainTypeColumns(rows, diemLookup, sheetLabel, scopeNoun, outerFieldLabel, isOuterScopeAll, autoMapped, invalidRows) {
+function validateChainTypeColumns(rows, diemLookup, sheetLabel, scopeNoun, outerFieldLabel, isOuterScopeAll, autoMapped) {
   const errors = [];
   for (const r of rows) {
     for (const [flagKey, excludeKey, chainLabel] of [
@@ -175,31 +165,20 @@ function validateChainTypeColumns(rows, diemLookup, sheetLabel, scopeNoun, outer
       const flag = normalizeChainFlag(r[flagKey]);
       if (!flag.ok) {
         errors.push(`Sheet "${sheetLabel}" — Mã hàng "${r.maHang}": "Áp dụng ${chainLabel}" chỉ chấp nhận để trống hoặc "All", đang gõ "${flag.value}"`);
-        if (invalidRows) invalidRows.add(r);
       } else {
         r[flagKey] = flag.value;
       }
-      const excludeErrorCountBefore = errors.length;
       r[excludeKey] = resolveScopeList(r[excludeKey], diemLookup, r.maHang, `${scopeNoun} loại trừ ${chainLabel}`, errors, autoMapped);
-      if (invalidRows && errors.length > excludeErrorCountBefore) invalidRows.add(r);
       // CHỈ báo lỗi mix này khi "Áp dụng ${chainLabel}" ĐÃ HỢP LỆ (flag.ok)
       // nhưng không phải "All" (SỬA LỖI THẬT phát hiện qua review độc
       // lập) — nếu flag KHÔNG hợp lệ (đã báo lỗi riêng ở trên), không báo
       // THÊM lỗi mix gây hiểu nhầm là 2 vấn đề khác nhau trên cùng 1 ô.
       if (r[excludeKey] && flag.ok && r[flagKey] !== ALL_STORES_SENTINEL) {
         errors.push(`Sheet "${sheetLabel}" — Mã hàng "${r.maHang}": "${scopeNoun} loại trừ ${chainLabel}" chỉ dùng khi "Áp dụng ${chainLabel}" là "All".`);
-        // SỬA LỖI THẬT qua review độc lập — 2 nhánh lỗi mix này (ở đây và
-        // nhánh outer-scope-mismatch ngay dưới) TRƯỚC ĐÂY KHÔNG thêm `r`
-        // vào invalidRows như 2 nhánh lỗi còn lại ở trên — dòng dính
-        // ĐÚNG 1 trong 2 lỗi mix này vẫn lọt vào check "trùng lặp sau khi
-        // resolve" (dupeTargetAfterResolve/dupeAfterResolve), báo THÊM 1
-        // lỗi không liên quan gây rối admin.
-        if (invalidRows) invalidRows.add(r);
       }
     }
     if ((r.apDungMart || r.maDiemLoaiTruMart || r.apDungMinimart || r.maDiemLoaiTruMinimart) && !isOuterScopeAll(r)) {
       errors.push(`Sheet "${sheetLabel}" — Mã hàng "${r.maHang}": "Áp dụng Mart"/"Áp dụng Minimart" chỉ dùng khi "${outerFieldLabel}" là "All".`);
-      if (invalidRows) invalidRows.add(r);
     }
   }
   return errors;
@@ -357,7 +336,7 @@ router.get('/:id/export', async (req, res, next) => {
       `),
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
         SELECT MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem
-        FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+        FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem, Id
       `)
     ]);
     const buffer = await buildForecastPostExport(
@@ -394,14 +373,9 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     const { targets, pricing } = parsed;
     if (!targets.rows.length && !pricing.rows.length) {
       return res.status(400).json({
-        error: `Không có dòng hợp lệ nào trong cả 2 sheet "${TARGET_SHEET_NAME}"/"${PRICING_SHEET_NAME}"`,
-        rowErrors: [...targets.rowErrors, ...pricing.rowErrors]
+        error: `Không có dòng hợp lệ nào trong cả 2 sheet "${TARGET_SHEET_NAME}"/"${PRICING_SHEET_NAME}"`
       });
     }
-
-    const sameScopeConflicts = [...targets.priceConflicts, ...pricing.priceConflicts];
-    const blocked = sameScopeConflicts.length ? null : replaceBlockedByErrors(req.body, [...targets.rowErrors, ...pricing.rowErrors]);
-    if (blocked) return res.status(400).json(blocked);
 
     const diemLookup = await loadDiemStkLookup();
 
@@ -409,142 +383,43 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // mirror ĐÚNG cách Pricing xử lý "Mã ST" (resolveMaDiemRows()), xem chú
     // thích đầy đủ ở resolveScopeList().
     const invalidScope = [];
-    // invalidScopeRows (SỬA LỖI THẬT qua review độc lập vòng 8) — ghi
-    // THEO ĐÚNG DÒNG (object reference, không chỉ đếm tổng số lỗi) dòng
-    // nào có mã KHÔNG hợp lệ — mirror ĐÚNG cách Pricing dùng
-    // `invalidMaDiemSet` để BỎ QUA dòng đã báo lỗi mã không hợp lệ khỏi
-    // check trùng lặp phía dưới (dupeTargetAfterResolve) — thiếu bước
-    // này, 2 dòng CÙNG gõ sai/gõ trùng 1 mã KHÔNG tồn tại (resolveScopeList()
-    // giữ NGUYÊN mã thô chưa resolve được) sẽ bị báo THÊM 1 lỗi "trùng lặp"
-    // không liên quan, gây rối admin đang cố sửa đúng lỗi "mã không hợp lệ".
-    const invalidScopeRows = new Set();
     const autoMappedTargets = [];
     for (const r of targets.rows) {
-      const invalidCountBefore = invalidScope.length;
       r.maDiemApDung = resolveScopeList(r.maDiemApDung, diemLookup, r.maHang, 'Mã điểm áp dụng', invalidScope, autoMappedTargets);
       r.maDiemLoaiTru = resolveScopeList(r.maDiemLoaiTru, diemLookup, r.maHang, 'Mã điểm loại trừ', invalidScope, autoMappedTargets);
-      if (invalidScope.length > invalidCountBefore) invalidScopeRows.add(r);
     }
     // Không được vừa điền "Mã điểm áp dụng" cụ thể (khác All) vừa điền "Mã
     // điểm loại trừ" trong CÙNG 1 dòng — mirror ĐÚNG matchesScope() ở
     // lib/b2bTrongLeSkus.js (maDiemLoaiTru chỉ có ý nghĩa khi apDung="All").
-    const mixErrorRows = targets.rows
-      .filter(r => r.maDiemApDung.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru);
-    // Thêm dòng lỗi mix vào invalidScopeRows (SỬA LỖI THẬT qua review độc
-    // lập vòng 10) — cùng lý do đã áp dụng cho "mã không hợp lệ"/Mart/
-    // Minimart: tránh báo THÊM 1 lỗi "trùng lặp" không liên quan trên
-    // dòng ĐÃ có lỗi "vừa điền áp dụng vừa điền loại trừ" ở dupeTargetAfterResolve
-    // bên dưới.
-    for (const r of mixErrorRows) invalidScopeRows.add(r);
-    const mixErrors = mixErrorRows
+    const mixErrors = targets.rows
+      .filter(r => r.maDiemApDung.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru)
       .map(r => `Sheet "${TARGET_SHEET_NAME}" — Mã hàng "${r.maHang}": không được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" — "Mã điểm loại trừ" chỉ dùng khi "Mã điểm áp dụng" là "All".`);
 
     // Validate 4 cột Mart/Minimart (Targets, bản mới 16/12/2026) — xem
-    // validateChainTypeColumns() ở đầu file. Truyền `invalidScopeRows`
-    // (SỬA LỖI THẬT qua review độc lập vòng 9) — gộp CHUNG 1 Set với "Mã
-    // điểm áp dụng/loại trừ" ở trên, để dòng có "Áp dụng Mart/Minimart"
-    // hoặc "Mã điểm loại trừ Mart/Minimart" KHÔNG hợp lệ CŨNG được bỏ
-    // qua khỏi check trùng lặp sau khi resolve (dupeTargetAfterResolve
-    // bên dưới), không chỉ riêng lỗi ở "Mã điểm áp dụng/loại trừ".
+    // validateChainTypeColumns() ở đầu file.
     const chainTypeErrorsTargets = validateChainTypeColumns(
       targets.rows, diemLookup, TARGET_SHEET_NAME, 'Mã điểm', 'Mã điểm áp dụng',
-      (r) => r.maDiemApDung.toUpperCase() === ALL_STORES_SENTINEL, autoMappedTargets, invalidScopeRows
+      (r) => r.maDiemApDung.toUpperCase() === ALL_STORES_SENTINEL, autoMappedTargets
     );
 
-    // canonicalizeScopeListForStorage() (SỬA LỖI THẬT qua review độc lập)
-    // — PHẢI sắp xếp lại danh sách mã TRƯỚC KHI GHI xuống CSDL, không chỉ
-    // trước khi SO SÁNH — MERGE_TARGET_SQL (ON khớp nguyên văn cột) so
-    // sánh chuỗi THÔ đã lưu, nên nếu không
-    // canonical hoá tại ĐÂY, nhập lại CÙNG 1 campaign ở LẦN SAU với CÙNG
-    // tập mã nhưng gõ KHÁC THỨ TỰ (vd "004, 001" rồi sau đó "001, 004")
-    // sẽ bị MERGE coi là phạm vi KHÁC (vì khớp theo giá trị ĐÃ LƯU của
-    // lần trước, không qua dedup trong file) — tạo thêm 1 dòng CSDL trùng
-    // phạm vi thật thay vì UPDATE đúng dòng cũ. Làm NGAY SAU khi đã
-    // resolve xong CẢ "Mã điểm áp dụng/loại trừ" LẪN "Mã điểm loại trừ
-    // Mart/Minimart" (đủ cho CẢ vòng dedup trong-file dưới đây LẪN giá
-    // trị thật sẽ ghi xuống CSDL).
-    // rawScopeBeforeCanonical (SỬA LỖI THẬT qua review độc lập vòng 8) —
-    // lưu lại giá trị TRƯỚC KHI canonical hoá (đã resolve STK_ID->Mã Điểm,
-    // nhưng CHƯA sắp xếp lại thứ tự) của 2 cột hay hiện trong thông báo lỗi
-    // "trùng lặp" bên dưới — canonicalizeScopeListForStorage() SẮP XẾP LẠI
-    // thứ tự mã trước khi ghi CSDL (đúng ý đồ, tránh trùng do gõ khác thứ
-    // tự — xem chú thích hàm đó), nhưng dùng giá trị ĐÃ sắp xếp lại này để
-    // HIỂN THỊ lỗi cho admin sẽ không khớp đúng thứ tự admin đã gõ trong
-    // file, gây khó dò đúng dòng cần sửa.
-    const rawScopeBeforeCanonical = new Map();
+    // Sắp xếp lại danh sách mã trước khi so và lưu: "004, 001" và "001, 004" là cùng 1 phạm vi.
     for (const r of targets.rows) {
-      rawScopeBeforeCanonical.set(r, { maDiemApDung: r.maDiemApDung, maDiemLoaiTru: r.maDiemLoaiTru });
       r.maDiemApDung = canonicalizeScopeListForStorage(r.maDiemApDung);
       r.maDiemLoaiTru = canonicalizeScopeListForStorage(r.maDiemLoaiTru);
       r.maDiemLoaiTruMart = canonicalizeScopeListForStorage(r.maDiemLoaiTruMart);
       r.maDiemLoaiTruMinimart = canonicalizeScopeListForStorage(r.maDiemLoaiTruMinimart);
     }
 
-    // Dedup SAU KHI resolve (bản mới 21/12/2026, theo yêu cầu người dùng
-    // "mã trùng nhau nhưng áp dụng Mart/Minimart khác nhau phải giữ
-    // nguyên, chỉ loại trừ khi 1 dòng giống hệt nhau") — mirror ĐÚNG
-    // `dupeAfterResolve` của Pricing ngay dưới đây. parseTargetSheet()
-    // (etl/lib/forecastPostImport.js) chỉ phát hiện trùng lặp theo ĐÚNG
-    // văn bản THÔ gõ trong file — 2 dòng gõ KHÁC chữ nhưng CÙNG quy về 1
-    // phạm vi sau resolveScopeList()/validateChainTypeColumns() ở trên
-    // (vd 1 dòng gõ Mã Điểm "004", 1 dòng khác gõ mã kho STK_ID của ĐÚNG
-    // siêu thị 004) sẽ LỌT qua check đó (raw text khác nhau) nhưng tạo ra
-    // 2 dòng CSDL CÙNG phạm vi thật (CSDL KHÔNG còn UNIQUE constraint
-    // nào chặn việc này — xem dwh/schema.sql — dedup tầng ứng dụng là
-    // tuyến phòng thủ DUY NHẤT) — PHẢI bắt ở ĐÂY, sau khi đã resolve xong
-    // CẢ "Mã điểm áp dụng/loại trừ" LẪN "Mã điểm loại trừ Mart/Minimart".
-    const seenTargetScopeAfterResolve = new Set();
-    const dupeTargetAfterResolve = [];
-    for (const r of targets.rows) {
-      // BỎ QUA dòng đã có mã KHÔNG hợp lệ (SỬA LỖI THẬT qua review độc
-      // lập vòng 8, mirror ĐÚNG `!invalidMaDiemSet.has(r.maDiem)` của
-      // Pricing ngay dưới) — xem chú thích đầy đủ ở invalidScopeRows.
-      if (invalidScopeRows.has(r)) continue;
-      const scopeKey = [
-        r.maHang,
-        normalizeScopeListForDedup(r.maDiemApDung),
-        normalizeScopeListForDedup(r.maDiemLoaiTru),
-        (r.apDungMart || '').toUpperCase(),
-        normalizeScopeListForDedup(r.maDiemLoaiTruMart),
-        (r.apDungMinimart || '').toUpperCase(),
-        normalizeScopeListForDedup(r.maDiemLoaiTruMinimart)
-      ].join('\u0000');
-      // Ghi kèm phạm vi CỤ THỂ (không chỉ maHang) — SỬA theo review độc
-      // lập: 1 mã hàng CÓ THỂ có NHIỀU dòng Target hợp lệ (khác phạm vi),
-      // chỉ ghi maHang trần không đủ cho admin biết ĐÚNG dòng nào trùng
-      // khi mã hàng đó có từ 3 dòng trở lên trong file. Hiện ĐÚNG giá trị
-      // TRƯỚC KHI canonical hoá (rawScopeBeforeCanonical, SỬA LỖI THẬT qua
-      // review độc lập vòng 8) cho 2 cột Mã điểm áp dụng/loại trừ — tránh
-      // hiện thứ tự mã ĐÃ bị sắp xếp lại (khác thứ tự admin gõ trong file),
-      // gây khó dò đúng dòng cần sửa.
-      if (seenTargetScopeAfterResolve.has(scopeKey)) {
-        const raw = rawScopeBeforeCanonical.get(r) || {};
-        dupeTargetAfterResolve.push(`${r.maHang} (Mã điểm áp dụng="${raw.maDiemApDung || r.maDiemApDung}", Mã điểm loại trừ="${raw.maDiemLoaiTru || r.maDiemLoaiTru || ''}", Áp dụng Mart="${r.apDungMart || ''}", Mã điểm loại trừ Mart="${r.maDiemLoaiTruMart || ''}", Áp dụng Minimart="${r.apDungMinimart || ''}", Mã điểm loại trừ Minimart="${r.maDiemLoaiTruMinimart || ''}")`);
-      }
-      seenTargetScopeAfterResolve.add(scopeKey);
-    }
-
     // Validate + TỰ NỘI SUY "Mã ST" (Pricing) — mirror ĐÚNG
     // routes/admin/pushSaleCampaigns.js.
     const { invalid: invalidMaDiem, autoMapped: autoMappedPricing } = resolveMaDiemRows(pricing.rows, diemLookup);
     const invalidMaDiemSet = new Set(invalidMaDiem);
-    // invalidPricingRows (SỬA LỖI THẬT qua review độc lập, mirror ĐÚNG
-    // invalidScopeRows của Targets — khai TRƯỚC, gộp CHUNG 1 Set cho CẢ
-    // 3 nguồn lỗi của Pricing: "Mã ST loại trừ" không hợp lệ, mix-error
-    // "vừa điền Mã ST vừa điền Mã ST loại trừ", VÀ "Áp dụng Mart/
-    // Minimart"/"Mã ST loại trừ Mart/Minimart" không hợp lệ — để dòng ĐÃ
-    // có 1 trong 3 lỗi đó KHÔNG bị báo THÊM 1 lỗi "trùng lặp" không liên
-    // quan ở dupeAfterResolve bên dưới, gây rối admin đang cố sửa đúng
-    // lỗi gốc).
-    const invalidPricingRows = new Set();
 
     // Validate + TỰ NỘI SUY "Mã ST loại trừ" (Pricing, bản mới) — mirror
     // ĐÚNG cách Targets.maDiemLoaiTru xử lý ở trên (dùng chung resolveScopeList()).
     const invalidPricingScope = [];
     for (const r of pricing.rows) {
-      const invalidCountBefore = invalidPricingScope.length;
       r.maDiemLoaiTru = resolveScopeList(r.maDiemLoaiTru, diemLookup, r.maHang, 'Mã ST loại trừ', invalidPricingScope, autoMappedPricing);
-      if (invalidPricingScope.length > invalidCountBefore) invalidPricingRows.add(r);
     }
     // "Mã ST loại trừ" chỉ có ý nghĩa khi "Mã ST" đang là "All" — mirror
     // ĐÚNG mixErrors của Targets ở trên. BỎ QUA dòng có "Mã ST" đã bị báo
@@ -553,74 +428,23 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // Mã ST cụ thể vừa điền Mã ST loại trừ" gây hiểu nhầm, trong khi vấn
     // đề THẬT chỉ là "Mã ST" gõ sai/không tồn tại (resolveMaDiemRows() giữ
     // NGUYÊN giá trị thô chưa resolve được cho dòng không hợp lệ).
-    const pricingMixErrorRows = pricing.rows
-      .filter(r => r.maDiem.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru && !invalidMaDiemSet.has(r.maDiem));
-    // Thêm dòng lỗi mix vào invalidPricingRows (SỬA LỖI THẬT qua review
-    // độc lập, mirror ĐÚNG `for (const r of mixErrorRows) invalidScopeRows.add(r);`
-    // của Targets) — tránh báo THÊM 1 lỗi "trùng lặp" không liên quan
-    // trên dòng ĐÃ có lỗi mix ở dupeAfterResolve bên dưới.
-    for (const r of pricingMixErrorRows) invalidPricingRows.add(r);
-    const pricingMixErrors = pricingMixErrorRows
+    const pricingMixErrors = pricing.rows
+      .filter(r => r.maDiem.toUpperCase() !== ALL_STORES_SENTINEL && r.maDiemLoaiTru && !invalidMaDiemSet.has(r.maDiem))
       .map(r => `Sheet "${PRICING_SHEET_NAME}" — Mã hàng "${r.maHang}" + Mã ST "${r.maDiem}": không được vừa điền "Mã ST" cụ thể vừa điền "Mã ST loại trừ" — "Mã ST loại trừ" chỉ dùng khi "Mã ST" là "All".`);
 
     // Validate 4 cột Mart/Minimart (Pricing, bản mới 16/12/2026) — mirror
     // ĐÚNG Targets ở trên (xem validateChainTypeColumns()) — BỎ QUA dòng
     // "Mã ST" đã bị báo KHÔNG HỢP LỆ ở trên (invalidMaDiemSet, cùng lý do
-    // đã giải thích ở pricingMixErrors ngay trên). Truyền `invalidPricingRows`
-    // (gộp CHUNG với 2 nguồn lỗi ở trên — xem khai báo đầu) để dòng có
-    // "Áp dụng Mart/Minimart" không hợp lệ CŨNG được bỏ qua khỏi check
-    // trùng lặp sau khi resolve (dupeAfterResolve bên dưới).
+    // đã giải thích ở pricingMixErrors ngay trên).
     const chainTypeErrorsPricing = validateChainTypeColumns(
       pricing.rows, diemLookup, PRICING_SHEET_NAME, 'Mã ST', 'Mã ST',
-      (r) => r.maDiem.toUpperCase() === ALL_STORES_SENTINEL || invalidMaDiemSet.has(r.maDiem), autoMappedPricing, invalidPricingRows
+      (r) => r.maDiem.toUpperCase() === ALL_STORES_SENTINEL || invalidMaDiemSet.has(r.maDiem), autoMappedPricing
     );
 
-    // canonicalizeScopeListForStorage() cho Pricing (SỬA LỖI THẬT qua
-    // review độc lập, mirror ĐÚNG Targets ở trên — xem chú thích đầy đủ
-    // tại đó) — BẮT BUỘC từ khi bỏ UNIQUE constraint + mở rộng ON clause
-    // của MERGE_PRICING_SQL ra khớp theo "Mã ST loại trừ"/"Mã ST loại trừ
-    // Mart/Minimart" (xem dwh/schema.sql): nếu KHÔNG sắp xếp lại danh
-    // sách mã TRƯỚC KHI GHI, nhập lại CÙNG 1 campaign ở LẦN SAU với CÙNG
-    // tập mã loại trừ nhưng gõ KHÁC THỨ TỰ (vd "004, 006" rồi sau đó "006,
-    // 004") sẽ bị MERGE coi là phạm vi KHÁC (so khớp nguyên văn cột đã
-    // lưu của lần trước) — tạo THÊM 1 dòng CSDL trùng phạm vi thật thay
-    // vì UPDATE đúng dòng cũ.
     for (const r of pricing.rows) {
       r.maDiemLoaiTru = canonicalizeScopeListForStorage(r.maDiemLoaiTru);
       r.maDiemLoaiTruMart = canonicalizeScopeListForStorage(r.maDiemLoaiTruMart);
       r.maDiemLoaiTruMinimart = canonicalizeScopeListForStorage(r.maDiemLoaiTruMinimart);
-    }
-
-    // Dedup SAU KHI resolve (SỬA LỖI THẬT, 21/12/2026, phát hiện qua
-    // người dùng báo cáo thật "mã hàng điền rất nhiều minimart nhưng ra
-    // chi tiết minimart lại có ít mã" — xem chú thích đầy đủ ở
-    // etl/lib/forecastPostImport.js:parsePricingSheet()) — mirror ĐÚNG
-    // seenTargetScopeAfterResolve ở trên. Khoá CŨ chỉ (maHang, maDiem)
-    // khiến 1 mã hàng có 2 dòng Pricing HỢP LỆ (1 dòng chỉ Mart, 1 dòng
-    // chỉ Minimart, CÙNG "Mã ST"=All/trống — CHỈ khác nhau ở "Áp dụng
-    // Mart"/"Áp dụng Minimart") bị coi là "trùng lặp" SAU KHI resolve —
-    // ĐẶT SAU chainTypeErrorsPricing/canonicalize (khác vị trí CŨ, đặt
-    // NGAY sau resolveMaDiemRows()) để xét đúng "Mã ST loại trừ"/"Áp
-    // dụng Mart/Minimart"/"Mã ST loại trừ Mart/Minimart" ĐÃ ĐƯỢC RESOLVE
-    // + CANONICAL HOÁ, giống hệt thứ tự Targets đang làm — PHẢI xét ĐỦ
-    // CẢ 6 thành phần phạm vi mới coi là trùng lặp THẬT.
-    const seenAfterResolve = new Set();
-    const dupeAfterResolve = [];
-    for (const r of pricing.rows) {
-      if (invalidMaDiemSet.has(r.maDiem) || invalidPricingRows.has(r)) continue;
-      const scopeKey = [
-        r.maHang,
-        r.maDiem.toUpperCase(),
-        normalizeScopeListForDedup(r.maDiemLoaiTru),
-        (r.apDungMart || '').toUpperCase(),
-        normalizeScopeListForDedup(r.maDiemLoaiTruMart),
-        (r.apDungMinimart || '').toUpperCase(),
-        normalizeScopeListForDedup(r.maDiemLoaiTruMinimart)
-      ].join('\u0000');
-      if (seenAfterResolve.has(scopeKey)) {
-        dupeAfterResolve.push(`${r.maHang} / Mã ST "${r.maDiem}" (Mã ST loại trừ="${r.maDiemLoaiTru || ''}", Áp dụng Mart="${r.apDungMart || ''}", Mã ST loại trừ Mart="${r.maDiemLoaiTruMart || ''}", Áp dụng Minimart="${r.apDungMinimart || ''}", Mã ST loại trừ Minimart="${r.maDiemLoaiTruMinimart || ''}")`);
-      }
-      seenAfterResolve.add(scopeKey);
     }
 
     // GỘP TẤT CẢ lỗi validate (cả 2 sheet) — KHÔNG ghi gì (cả Targets lẫn
@@ -630,9 +454,7 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     const allErrors = [];
     if (invalidScope.length) allErrors.push(`Sheet "${TARGET_SHEET_NAME}" — "Mã điểm áp dụng"/"Mã điểm loại trừ" không hợp lệ: ${invalidScope.join('; ')} — mỗi mã phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID"`);
     if (mixErrors.length) allErrors.push(...mixErrors);
-    if (dupeTargetAfterResolve.length) allErrors.push(`Sheet "${TARGET_SHEET_NAME}" — Trùng Mã hàng + phạm vi áp dụng (Mã điểm áp dụng/loại trừ, Áp dụng Mart/Minimart) sau khi quy về đúng Mã Điểm (có thể do 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho của CHÍNH siêu thị đó): ${[...new Set(dupeTargetAfterResolve)].join(', ')}`);
     if (invalidMaDiem.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — "Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID", hoặc chữ "All"`);
-    if (dupeAfterResolve.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — Trùng Mã hàng + phạm vi áp dụng (Mã ST/Mã ST loại trừ, Áp dụng Mart/Minimart) sau khi quy về đúng Mã Điểm (có thể do 1 dòng gõ Mã Điểm, 1 dòng khác gõ mã kho của CHÍNH siêu thị đó): ${[...new Set(dupeAfterResolve)].join(', ')}`);
     // SỬA LỖI THẬT phát hiện qua review độc lập: 2 mảng lỗi này đã tính
     // (resolveScopeList()/mix-check ở trên) nhưng CHƯA TỪNG được đẩy vào
     // allErrors — admin gõ "Mã ST loại trừ" sai/không hợp lệ, hoặc vừa
@@ -644,8 +466,13 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     if (chainTypeErrorsTargets.length) allErrors.push(...chainTypeErrorsTargets);
     if (chainTypeErrorsPricing.length) allErrors.push(...chainTypeErrorsPricing);
     if (allErrors.length) {
-      return res.status(400).json({ error: allErrors.join(' \n'), rowErrors: [...targets.rowErrors, ...pricing.rowErrors] });
+      return res.status(400).json({ error: allErrors.join(' \n') });
     }
+
+    // Chỉ bỏ dòng giống hệt 100%, dòng khác nhau thì nhập đủ (quy tắc C4, xem lib/forecastPostRows.js).
+    const identicalNotes = { targets: [], pricing: [] };
+    const targetRows = dropIdenticalRows(targets.rows, TARGET_CONTENT_LABELS, identicalNotes.targets);
+    const pricingRows = dropIdenticalRows(pricing.rows, PRICING_CONTENT_LABELS, identicalNotes.pricing);
 
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);
@@ -653,41 +480,25 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
 
     const loadExisting = async (table, columns) => (await pool.request().input('campaignId', sql.Int, req.params.id)
-      .query(`SELECT Id, ${columns} FROM ${table} WHERE CampaignId = @campaignId`)).recordset
+      .query(`SELECT Id, ImportedAt, ${columns} FROM ${table} WHERE CampaignId = @campaignId ORDER BY Id`)).recordset
       .map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k[0].toLowerCase() + k.slice(1), v])));
-    const scopeOf = r => [r.maDiemApDung || r.maDiem, r.maDiemLoaiTru, r.apDungMart, r.maDiemLoaiTruMart, r.apDungMinimart, r.maDiemLoaiTruMinimart];
-    const keyOf = r => makeKey(r.maHang, ...scopeOf(r)); // đúng khoá của MERGE trong lib/forecastPostImport.js
     const scopeText = r => [
       r.maDiemApDung || r.maDiem, r.maDiemLoaiTru && `trừ ${r.maDiemLoaiTru}`,
       r.apDungMart && `Mart${r.maDiemLoaiTruMart ? ` trừ ${r.maDiemLoaiTruMart}` : ''}`,
       r.apDungMinimart && `Minimart${r.maDiemLoaiTruMinimart ? ` trừ ${r.maDiemLoaiTruMinimart}` : ''}`
     ].filter(Boolean).join(', ');
-    const describe = r => `${r.maHang} (${scopeText(r)})`;
+    const priceText = v => (v === null || v === undefined || v === '' ? 'trống' : Number(v).toLocaleString('vi-VN'));
+    const describe = r => `${r.maHang}${r.skuName ? ` ${r.skuName}` : ''} (${scopeText(r)}; Giá bán ${priceText(r.giaBan)}, Giá KM ${priceText(r.giaKM)})`;
     const scopeColumns = 'MaHang, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem';
     const replaceAll = wantsReplaceAll(req.body);
-    const targetPlan = planImport({
-      rows: targets.rows, missing: targets.missing, keyOf, replaceAll,
-      existing: await loadExisting('dwh.ForecastPostTargets', `${scopeColumns}, MaDiemApDung, SkuName, Hot, DonViSanPham`),
-      fields: ['skuName', 'giaBan', 'giaKM', 'schemeKM', 'maHangTangKem', 'hot', 'donViSanPham']
-    });
-    const pricingPlan = planImport({
-      rows: pricing.rows, missing: pricing.missing, keyOf, replaceAll,
-      existing: await loadExisting('dwh.ForecastPostPricing', `${scopeColumns}, MaDiem`),
-      fields: ['giaBan', 'giaKM', 'schemeKM', 'maHangTangKem']
-    });
-    // Cùng mã, cùng 1 siêu thị mà 2 giá khác nhau, kể cả khác cách khai phạm vi (All và 004) và cả dòng đang lưu.
-    const conflictsOf = (sheetName, sheet, plan) => {
-      const deleted = new Set(plan.toDelete);
-      return findPriceConflicts({
-        rows: sheet.rows, oldRows: plan.notInFile.filter(r => !deleted.has(r)), labels: PRICE_LABELS,
-        storesOf: r => storesOfRow(r, diemLookup),
-        nameOf: (r, isOld) => (isOld ? `dòng đang lưu trong hệ thống (${scopeText(r)}; nếu không dùng nữa thì xoá dòng này hoặc chọn "Thay toàn bộ")` : `dòng ${r.rowNumber} (${scopeText(r)})`)
-      }).map(e => `Sheet "${sheetName}": ${e}`);
+    const planSheet = (rows, missing, existing, labels, productFields) => {
+      const fields = Object.keys(labels);
+      return planImport({ rows, existing, missing, fields, replaceAll, keyOf: matchStoredRows(rows, existing, { fields, productFields, missing }) });
     };
-    const priceConflict = priceConflictResponse([
-      ...sameScopeConflicts, ...conflictsOf(TARGET_SHEET_NAME, targets, targetPlan), ...conflictsOf(PRICING_SHEET_NAME, pricing, pricingPlan)
-    ], [...targets.rowErrors, ...pricing.rowErrors]);
-    if (priceConflict) return res.status(400).json(priceConflict);
+    const storedTargets = await loadExisting('dwh.ForecastPostTargets', `${scopeColumns}, MaDiemApDung, SkuName, Hot, DonViSanPham`);
+    const storedPricing = await loadExisting('dwh.ForecastPostPricing', `${scopeColumns}, MaDiem`);
+    const targetPlan = planSheet(targetRows, targets.missing, storedTargets, TARGET_CONTENT_LABELS, ['skuName', 'donViSanPham']);
+    const pricingPlan = planSheet(pricingRows, pricing.missing, storedPricing, PRICING_CONTENT_LABELS);
 
     const confirm = askReplaceConfirm(req.body, [
       { label: `Sheet "${TARGET_SHEET_NAME}"`, plan: targetPlan, describe },
@@ -701,23 +512,36 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // COMMIT xong trước khi biết Pricing lỗi hay không, trái với đúng ý đồ
     // "không ghi gì nếu còn lỗi" — xem chú thích đầy đủ ở
     // lib/forecastPostImport.js:writeTargetBatches()).
-    await upsertForecastPostBoth(pool, Number(req.params.id), targets.rows, pricing.rows, req.admin.username, {
-      oldTargets: targetPlan.toDelete, oldPricing: pricingPlan.toDelete
+    await upsertForecastPostBoth(pool, Number(req.params.id), targetRows, pricingRows, req.admin.username, {
+      oldTargets: targetPlan.toDelete, oldPricing: pricingPlan.toDelete, storedTargets, storedPricing
     });
-    // Không chọn "Thay toàn bộ" mà mã hàng có phạm vi mới: dòng phạm vi cũ vẫn còn, phải báo để khỏi tính 2 lần.
-    const oldScopeRows = (plan) => {
-      if (plan.replaceAll) return [];
-      const newScopeCodes = new Set(plan.insertedRows.map(r => makeKey(r.maHang)));
-      return plan.notInFile.filter(r => newScopeCodes.has(makeKey(r.maHang))).map(describe);
-    };
+
+    // Cảnh báo cùng mặt hàng, cùng siêu thị mà khai khác nhau, tính cả dòng đang lưu còn lại.
+    const keptRows = (plan) => { const deleted = new Set(plan.toDelete); return plan.notInFile.filter(r => !deleted.has(r)); };
+    const targetsByCode = new Map();
+    for (const t of [...targetRows, ...keptRows(targetPlan)]) {
+      const code = makeKey(t.maHang);
+      if (!targetsByCode.has(code)) targetsByCode.set(code, []);
+      targetsByCode.get(code).push(t);
+    }
+    // Sheet "Chi tiet sieu thi" không có tên hàng, đơn vị: mã nào có nhiều mặt hàng ở sheet "Ma hang" thì khác giá là bình thường.
+    const isOneProduct = (a) => (targetsByCode.get(makeKey(a.maHang)) || []).every((t, i, list) => sameProduct(list[0], t));
+    const warningsOf = (rows, plan, labels, isSameProduct) => sameStoreWarnings({
+      rows, oldRows: keptRows(plan), labels, priceLabels: PRICE_LABELS, isSameProduct,
+      storesOf: r => storesOfRow(r, diemLookup),
+      nameOf: (r, isOld) => (isOld ? `dòng đang lưu (${scopeText(r)})` : `dòng ${r.rowNumber} (${scopeText(r)})`)
+    });
+    const resultOf = (rows, plan, notes, autoMapped, warnings) => ({
+      ...planSummary(plan), rowErrors: notes, autoMapped, sameStoreWarnings: warnings, oldScopeRows: leftoverRows(plan, rows).map(describe)
+    });
     await logAction(req, {
       module: 'Chiến dịch Forecast Post', actionType: 'NHAP_FILE_FORECAST_POST', targetObject: `Campaign ${req.params.id}`,
       description: `Nhập file Forecast Post gộp: sheet "Ma hang" ${planText(targetPlan)}; sheet "Chi tiet sieu thi" ${planText(pricingPlan)}`
         + (autoMappedTargets.length || autoMappedPricing.length ? `; tự nội suy ${autoMappedTargets.length + autoMappedPricing.length} mã kho sang Mã Điểm` : '')
     });
     res.json({
-      targets: { ...planSummary(targetPlan), rowErrors: targets.rowErrors, autoMapped: autoMappedTargets, oldScopeRows: oldScopeRows(targetPlan) },
-      pricing: { ...planSummary(pricingPlan), rowErrors: pricing.rowErrors, autoMapped: autoMappedPricing, oldScopeRows: oldScopeRows(pricingPlan) }
+      targets: resultOf(targetRows, targetPlan, identicalNotes.targets, autoMappedTargets, warningsOf(targetRows, targetPlan, TARGET_CONTENT_LABELS)),
+      pricing: resultOf(pricingRows, pricingPlan, identicalNotes.pricing, autoMappedPricing, warningsOf(pricingRows, pricingPlan, PRICING_CONTENT_LABELS, isOneProduct))
     });
   } catch (err) { next(err); }
 });
@@ -765,7 +589,7 @@ router.get('/:id/pricing', async (req, res, next) => {
     const [result, { byMaDiem }] = await Promise.all([
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
         SELECT Id, MaDiem, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, MaHang, GiaBan, GiaKM, SchemeKM, MaHangTangKem, ImportedAt, ImportedBy
-        FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+        FROM dwh.ForecastPostPricing WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem, Id
       `),
       loadDiemStkLookup()
     ]);

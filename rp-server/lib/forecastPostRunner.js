@@ -198,7 +198,7 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
   const { byMaHang: dailyByMaHang, namesByMaHang } = buildDailySeriesByMaHang(rawRows, stkIdLookup);
 
   // targetsByMaHang (bản mới 21/12/2026, SỬA LỖI THẬT — xem
-  // findTargetForStore() ở runForecastPostPricing() bên dưới) — TRƯỚC ĐÂY
+  // findTargetsForStore() ở runForecastPostPricing() bên dưới) — TRƯỚC ĐÂY
   // dùng 2 Map 1-mã-hàng-1-giá-trị (hotByMaHang/skuNameByMaHang) để tra
   // "HOT"/"Tên hàng" cho sheet "Chi tiết theo siêu thị" — ĐÚNG khi 1 mã
   // hàng CHỈ có ĐÚNG 1 dòng Target/chiến dịch (ràng buộc CŨ của
@@ -212,7 +212,7 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
   // ra phải khớp đúng dòng Target phạm vi KHÁC. Đổi sang nhóm theo mã
   // hàng (1 mã hàng -> MẢNG các dòng Target của nó), rồi tra ĐÚNG dòng
   // khớp phạm vi (Mã điểm áp dụng/loại trừ + Mart/Minimart) với ĐÚNG Mã
-  // Điểm của dòng Pricing đang xét — xem findTargetForStore().
+  // Điểm của dòng Pricing đang xét — xem findTargetsForStore().
   const targetsByMaHang = new Map();
   for (const t of targets) {
     if (!targetsByMaHang.has(t.maHang)) targetsByMaHang.set(t.maHang, []);
@@ -445,7 +445,7 @@ function pricingColumns(stockLabels) {
     // loaiChuoi (bản mới 21/12/2026, SỬA LỖI THẬT — người dùng báo cáo
     // sheet này "không phân biệt Mart/Minimart": số liệu (Giá KM/HOT)
     // ĐÃ ĐÚNG, tách riêng theo đúng phạm vi Mart/Minimart của Target/
-    // Pricing (xem expandAllScopePricingRows()/findTargetForStore()
+    // Pricing (xem expandAllScopePricingRows()/findTargetsForStore()
     // không đổi) — NHƯNG không có CỘT NÀO hiện rõ loại chuỗi của từng
     // dòng, người xem phải tự tra cứu Mã ST mới biết dòng nào Mart/
     // Minimart. Thêm cột hiện thẳng etl.DiemStkMapping.LoaiChuoi của
@@ -462,7 +462,7 @@ function pricingColumns(stockLabels) {
     // hot (bản mới, 17/12/2026, theo yêu cầu người dùng "thêm cột HOT bên
     // sheet chi tiết siêu thị như sheet mã hàng") — TRA LẠI từ Targets
     // theo mã hàng + ĐÚNG phạm vi khớp Mã Điểm của dòng này (xem
-    // findTargetForStore()/targetsByMaHang) — mã hàng CHỈ khai ở
+    // findTargetsForStore()/targetsByMaHang) — mã hàng CHỈ khai ở
     // Pricing, KHÔNG có Target tương ứng, sẽ hiện trống (chưa khai).
     { key: 'hot', label: 'HOT' },
     // phanTramKM ĐỨNG SAU toàn bộ cột của nhóm "Chỉ tiêu" — SỬA LỖI THẬT
@@ -553,7 +553,7 @@ function expandAllScopePricingRows(pricingRows, diemMapping) {
       // (hạ tầng lỗi, maDiem có thể vẫn là 'ALL' thô) — lúc đó
       // `diemMapping.get(...)` trả `undefined`, `info &&` bên dưới tự
       // bảo vệ (bỏ qua lọc Kho, giữ nguyên dòng — mirror tinh thần "best
-      // effort khi hạ tầng lỗi" đã dùng ở findTargetForStore()) — KHÔNG
+      // effort khi hạ tầng lỗi" đã dùng ở findTargetsForStore()) — KHÔNG
       // được bỏ `info &&` dù `p.maDiem !== ALL_STORES_SENTINEL` (chỉ
       // đúng 1 nửa điều kiện OR) có vẻ đảm bảo `diemMapping` luôn tra
       // được.
@@ -578,7 +578,7 @@ function expandAllScopePricingRows(pricingRows, diemMapping) {
   return out;
 }
 
-// findTargetForStore (bản mới 21/12/2026, SỬA LỖI THẬT — thay cho
+// findTargetsForStore (bản mới 21/12/2026, SỬA LỖI THẬT — thay cho
 // hotByMaHang/skuNameByMaHang 1-mã-hàng-1-giá-trị cũ, xem chú thích đầy
 // đủ ở targetsByMaHang trong loadForecastPostData()) — 1 mã hàng CÓ THỂ
 // có NHIỀU dòng Target khác PHẠM VI (vd 1 dòng chỉ Mart, 1 dòng chỉ
@@ -586,13 +586,7 @@ function expandAllScopePricingRows(pricingRows, diemMapping) {
 // KHỚP với ĐÚNG Mã Điểm của dòng Pricing đang xét (mirror ĐÚNG cách
 // `isInScope`/matchesScope() đã dùng ở runForecastPostMaHang()), KHÔNG
 // lấy đại 1 dòng bất kỳ. Mã hàng CÓ NHIỀU dòng Target CÙNG khớp 1 Mã
-// Điểm (admin khai chồng lấn phạm vi — hiếm, nhưng có thể xảy ra) ->
-// lấy dòng ĐẦU TIÊN khớp theo thứ tự `ORDER BY MaHang, Id` của
-// loadTargets() (xem lib/forecastPostCore.js) — thứ tự này ỔN ĐỊNH
-// giữa các lần chạy (Id là khoá tăng dần, không đổi), nên luôn chọn
-// đúng 1 dòng CỐ ĐỊNH (dòng tạo trước/Id nhỏ hơn) khi có chồng lấn —
-// admin cần tự sửa lại phạm vi cho hết chồng lấn, KHÔNG phải lỗi hệ
-// thống.
+// Điểm -> trả đủ theo thứ tự `ORDER BY MaHang, Id` (ổn định giữa các lần chạy), findTargetsForPricing() bên dưới chọn tiếp.
 // matchesMartMinimartForDisplay — mirror ĐÚNG phần "Áp dụng Mart/Minimart"
 // của matchesChainTypeScope() (lib/forecastPostCore.js) NHƯNG KHÔNG áp
 // dụng lớp loại trừ Kho VÔ ĐIỀU KIỆN của hàm đó (SỬA LỖI THẬT qua review
@@ -601,7 +595,7 @@ function expandAllScopePricingRows(pricingRows, diemMapping) {
 // loại dù Target có giới hạn Mart/Minimart hay không (đúng quy định
 // CLAUDE.md — Kho không phải điểm bán lẻ, không được tính vào BẤT KỲ
 // báo cáo nào xếp hạng/tổng hợp theo siêu thị). Ở ĐÂY
-// (findTargetForStore(), chỉ TRA CỨU HIỂN THỊ HOT/Tên hàng cho 1 dòng
+// (findTargetsForStore(), chỉ TRA CỨU HIỂN THỊ HOT/Tên hàng cho 1 dòng
 // Pricing admin ĐÃ CHỦ ĐỘNG khai, kể cả ở 1 Mã Điểm Kho) — loại Kho vô
 // điều kiện là SAI: 1 Target KHÔNG hề giới hạn Mart/Minimart (để trống
 // cả 2 ô) vẫn phải hiện đúng HOT/Tên hàng cho dòng Pricing của Kho đó.
@@ -625,9 +619,28 @@ function matchesMartMinimartForDisplay(target, maDiem, diemMapping) {
   return false;
 }
 
-function findTargetForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
+// Các dòng Target ứng với 1 dòng giá (bản 14.79): 1 mã + 1 siêu thị có thể có nhiều dòng Target (mã tạm "Hàng mới" dùng cho nhiều
+// mặt hàng, 1 mã bán cả lon lẫn thùng), nên chọn dòng cùng Giá bán + Giá KM, rồi cùng Scheme + mã tặng kèm.
+// Mã chưa có tên trên hệ thống thì tên lấy ở Target: nhiều mặt hàng cùng giá thì trả đủ, mỗi mặt hàng 1 dòng báo cáo; không khớp
+// giá mà có nhiều tên khác nhau thì trả null, không đoán tên.
+function findTargetsForPricing(targetsByMaHang, p, diemMapping, hasSystemName) {
+  const text = (v) => String(v ?? '').trim().toUpperCase();
+  let list = findTargetsForStore(targetsByMaHang, p.maHang, p.maDiem, diemMapping);
+  let matched = false;
+  for (const fields of [['giaBan', 'giaKM'], ['schemeKM', 'maHangTangKem']]) {
+    const same = list.filter(t => fields.every(f => text(t[f]) === text(p[f])));
+    if (!same.length) break;
+    list = same;
+    matched = true;
+  }
+  if (hasSystemName || list.length < 2) return [list[0] || null];
+  const byName = list.filter((t, i) => list.findIndex(x => text(x.skuName) === text(t.skuName)) === i);
+  return byName.length === 1 || matched ? byName : [null];
+}
+
+function findTargetsForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
   const candidates = targetsByMaHang.get(maHang);
-  if (!candidates) return null;
+  if (!candidates) return [];
   // maDiem vẫn là sentinel 'ALL' THÔ (SỬA LỖI THẬT qua review độc lập) —
   // KHÔNG phải 1 Mã Điểm cụ thể — xảy ra khi `etl.DiemStkMapping` lỗi/rỗng
   // lúc chạy báo cáo (xem chú thích đầy đủ ở expandAllScopePricingRows()):
@@ -640,7 +653,7 @@ function findTargetForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
   // KHÔNG giới hạn phạm vi (apDung='All' sentinel); 1 Target giới hạn
   // đúng 1 vài Mã Điểm cụ thể (Set các mã thật, không chứa chuỗi 'ALL')
   // sẽ LUÔN khớp `false` — khiến HOT/Tên hàng biến mất đúng lúc hạ tầng
-  // sự cố, ngược hẳn mục đích hàm này sinh ra). LẤY THẲNG dòng ĐẦU TIÊN
+  // sự cố, ngược hẳn mục đích hàm này sinh ra). TRẢ MỌI dòng
   // khớp maHang (đã lọc sẵn ở `candidates = targetsByMaHang.get(maHang)`
   // phía trên, theo thứ tự `ORDER BY MaHang, Id` ỔN ĐỊNH của
   // loadTargets()) — KHÔNG lọc thêm theo scope/Mart/Minimart trong đúng
@@ -654,10 +667,8 @@ function findTargetForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
   // siêu thị — chấp nhận đánh đổi này để "hiện thông tin tạm, có thể
   // chưa chuẩn" còn hơn "mất trắng thông tin", đúng tinh thần "best
   // effort khi hạ tầng lỗi" đã áp dụng ở expandAllScopePricingRows().
-  if (maDiem === ALL_STORES_SENTINEL) {
-    return candidates[0] || null;
-  }
-  return candidates.find((t) => matchesScope(t, maDiem) && matchesMartMinimartForDisplay(t, maDiem, diemMapping)) || null;
+  if (maDiem === ALL_STORES_SENTINEL) return candidates;
+  return candidates.filter((t) => matchesScope(t, maDiem) && matchesMartMinimartForDisplay(t, maDiem, diemMapping));
 }
 
 async function runForecastPostPricing(definition, filterValues, pagination) {
@@ -672,11 +683,10 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
   const dwhPool = await getHeavyDwhPool();
   const neededMaHang = [...new Set(expandedPricing.map(p => p.maHang))];
   const stockMap = await fetchStockMapCached(dwhPool, diemMapping, neededMaHang, requestCache);
-  const enriched = expandedPricing.map((p) => {
+  const enriched = expandedPricing.flatMap((p) => {
     const entries = dailyByMaHang.get(p.maHang) || new Map();
     const names = namesByMaHang.get(p.maHang) || {};
     const supplier = supplierByMaHang.get(p.maHang) || {};
-    const matchedTarget = findTargetForStore(targetsByMaHang, p.maHang, p.maDiem, diemMapping);
     // matchesChainTypeScope() (bản mới 16/12/2026) — mirror ĐÚNG
     // runForecastPostMaHang() ở trên (xem chú thích đầy đủ ở
     // lib/forecastPostCore.js) — với dòng ĐÃ BUNG (maDiem cụ thể), vế này
@@ -686,7 +696,8 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     const avg = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
     const avgCaoNhat = topDaysAverage(entries, isInScope, avgFrom, avgTo);
     const tonKhoToday = sumStockForPricingRow(stockMap, diemMapping, p.maDiem, p.maHang, p.maDiemLoaiTru);
-    return { p, names, supplier, matchedTarget, avg, avgCaoNhat, tonKhoToday };
+    return findTargetsForPricing(targetsByMaHang, p, diemMapping, !!names.tenHang)
+      .map(matchedTarget => ({ p, names, supplier, matchedTarget, avg, avgCaoNhat, tonKhoToday }));
   });
 
   // Ghép đủ dữ liệu từng dòng + tính 3 cột cuối.

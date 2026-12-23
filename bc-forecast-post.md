@@ -293,7 +293,7 @@ Giá KM/Scheme KM/Mã hàng tặng kèm/HOT/Đơn vị sản phẩm RIÊNG.
 
 **Chỉ coi là "trùng lặp thật" và bỏ bớt 1 dòng khi 2 dòng CÙNG mã hàng,
 CÙNG HỆT phạm vi VÀ giống hệt mọi cột còn lại** (khác bất kỳ cột nào thì
-không nhập cả file, xem "Bản 14.67" bên dưới). Cùng phạm vi = cả 6 cột phạm vi giống nhau (không phân biệt thứ tự
+nhập đủ cả 2, xem "Bản 14.79" bên dưới). Cùng phạm vi = cả 6 cột phạm vi giống nhau (không phân biệt thứ tự
 liệt kê trong danh sách Mã điểm — hệ thống TỰ SẮP XẾP LẠI các danh sách
 Mã Điểm khi lưu, nên "004, 001" và "001, 004" luôn được coi là CÙNG 1
 phạm vi, kể cả giữa 2 LẦN nhập file khác nhau) — 2 dòng khác phạm vi (dù
@@ -302,21 +302,30 @@ loại bỏ.
 
 Khi 1 dòng Pricing (sheet "Chi tiết theo siêu thị") cần tra "Tên hàng"/
 "HOT" từ Targets (mục 2 ở trên), báo cáo tự chọn ĐÚNG dòng Target có
-phạm vi KHỚP với Mã Điểm của dòng Pricing đó (không lấy đại dòng nào —
-xem `findTargetForStore()` ở `rp-server/lib/forecastPostRunner.js`). Mã
-hàng có NHIỀU dòng Target CÙNG khớp 1 Mã Điểm (admin khai chồng lấn
-phạm vi — hiếm) → báo cáo lấy dòng ĐẦU TIÊN khớp, admin cần tự sửa lại
-phạm vi cho hết chồng lấn.
+phạm vi KHỚP với Mã Điểm của dòng Pricing đó. Nhiều dòng Target cùng khớp 1 Mã
+Điểm thì chọn tiếp theo giá, xem "Bản 14.79" ngay dưới đây.
 
-**Bản 14.67, người dùng chốt 22/12/2026** — *"cùng mã cùng 1 siêu thị mà 2 giá khác nhau báo lỗi và yêu cầu sửa, cùng
-mã khác siêu thị thì vẫn cho nhập bình thường"*. Áp dụng cho cả 2 sheet, mỗi sheet xét riêng:
-- 2 dòng cùng mã có ít nhất 1 siêu thị chung và khác "Giá bán" hoặc khác "Giá KM" → báo lỗi, **không nhập gì** (cả 2
-  sheet), ghi rõ 2 dòng nào, siêu thị nào, 2 giá nào.
-- Siêu thị chung tính theo phạm vi thật: `All` (trừ Kho, trừ điểm loại trừ), Mart, Minimart, hoặc mã điểm cụ thể.
-- So cả với dòng đang lưu mà file không cập nhật và không xoá. Không dùng dòng cũ nữa thì xoá, hoặc chọn "Thay toàn bộ".
-- Ô giá để trống không tính là 1 giá. Có siêu thị chung nhưng cùng giá thì vẫn nhập như trước.
-- Riêng 2 dòng **cùng hệt phạm vi**: hệ thống chỉ lưu được 1, nên khác bất kỳ cột nào (kể cả 1 ô trống, 1 ô có số) đều
-  báo lỗi và không nhập gì. Giống hệt 100% thì nhận 1 dòng.
+**Bản 14.79, người dùng chốt 23/12/2026** — *"ko trùng 100% dòng, khác đơn vị ko được chặn nhé"*. Thay cho cách chặn cả file khi
+cùng mã, cùng siêu thị mà 2 giá khác nhau (bản 14.67). Áp dụng cho cả 2 sheet:
+- **Chỉ bỏ bớt khi 2 dòng giống hệt 100%** (cùng mã, cùng phạm vi, mọi cột còn lại giống nhau; mã kho đã quy về Mã Điểm). Khác tên
+  hàng, khác đơn vị, khác giá hay khác bất kỳ cột nào thì nhập đủ. Ví dụ: "Hàng mới" dùng chung cho 7 mặt hàng, mã 2002306816 bán
+  "L" 21.000 và "Thùng/24" 504.000.
+- **Cảnh báo, không chặn**: cùng mã, cùng tên hàng, cùng đơn vị, cùng phạm vi mà khác bất kỳ cột nào; hoặc khác cách khai phạm vi
+  nhưng có chung siêu thị (`All` và `004`) mà khác giá. Tên hàng hoặc đơn vị để trống thì coi như giống. Sheet "Chi tiet sieu thi"
+  không có tên hàng và đơn vị, nên chỉ cảnh báo khi mã đó chỉ có 1 mặt hàng ở sheet "Ma hang". So cả với dòng đang lưu còn lại.
+- **Nhập lại file**: mỗi dòng trong file được ghép với 1 dòng đang lưu cùng mã + phạm vi, theo thứ tự: giống hệt; cùng tên hàng +
+  đơn vị; còn lại mà 2 bên bằng số dòng thì ghép lần lượt. Ghép được thì cập nhật, không ghép được thì thêm mới. Dòng cũ không ứng
+  với dòng nào trong file **vẫn giữ** và được liệt kê sau khi nhập; muốn bỏ thì xoá dòng đó hoặc chọn "Thay toàn bộ".
+- Có người khác vừa nhập hoặc xoá dòng của cùng chiến dịch trong lúc đang ghi thì báo lỗi, không ghi gì, chỉ cần nhập lại.
+
+**Báo cáo hiện các dòng này thế nào:**
+- Sheet "Ma hang": mỗi dòng khai là 1 dòng báo cáo, đúng tên, đơn vị, giá của dòng đó.
+- Sheet "Chi tiết theo siêu thị": mỗi dòng giá là 1 dòng cho mỗi siêu thị. Tên hàng lấy theo tên trên hệ thống; mã chưa có tên trên hệ
+  thống thì lấy tên và HOT ở dòng "Ma hang" cùng phạm vi, **cùng Giá bán và Giá KM** (rồi cùng Scheme, mã tặng kèm). Nhiều mặt hàng
+  cùng giá thì mỗi mặt hàng 1 dòng. Không dòng nào khớp giá mà mã đó có nhiều tên khác nhau thì hiện "Không có tên hàng trên hệ
+  thống", không đoán.
+- **Số bán, tồn kho, số lượng dự kiến đặt hàng là của cả mã hàng**, tính theo đơn vị trên DSMART. Mã khai 2 dòng (lon và thùng) thì 2
+  dòng hiện cùng một số, **không cộng 2 dòng lại** và không tự đổi ra thùng.
 
 **ĐÍNH CHÍNH 21/12/2026** — người dùng phát hiện 2 dòng Target khác
 phạm vi Mart/Minimart (vd mục đích minh hoạ ở trên) đều hiện CÙNG 1 chữ

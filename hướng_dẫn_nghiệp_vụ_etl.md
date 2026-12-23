@@ -23,7 +23,7 @@ Trang này có 3 loại việc:
 | Khai danh mục, chiến dịch, ngưỡng tồn | Nhóm "Cấu hình khác" | Phòng phụ trách báo cáo |
 | Kết nối, đồng bộ, theo dõi | Nguồn dữ liệu, Đồng bộ, Log... | IT |
 
-**Nhập file có dòng trùng (áp dụng cho mọi trang):** 2 dòng cùng mã, cùng siêu thị (cùng tháng/ngày với chỉ tiêu) mà nội
+**Nhập file có dòng trùng (áp dụng cho mọi trang, trừ "Chiến dịch Forecast Post", xem mục đó):** 2 dòng cùng mã, cùng siêu thị (cùng tháng/ngày với chỉ tiêu) mà nội
 dung khác nhau thì **cả file không được nhập**, thông báo ghi rõ dòng nào để sửa. Hai dòng giống hệt nhau thì hệ thống nhận
 1 dòng và báo lại.
 
@@ -213,10 +213,14 @@ Phạm vi áp dụng:
 - Mã điểm áp dụng `All` và để trống 2 cột "Áp dụng Mart"/"Áp dụng Minimart" = mọi siêu thị (trừ Kho).
 - Ghi `All` ở "Áp dụng Mart" = chỉ Mart; ở "Áp dụng Minimart" = chỉ Minimart.
 - Cùng mã, khác siêu thị (hoặc Mart và Minimart): giá khác nhau vẫn nhập bình thường.
-- Cùng mã, **cùng 1 siêu thị mà 2 giá khác nhau thì cả file không được nhập**, thông báo ghi rõ dòng nào, siêu thị nào để
-  sửa. Tính cả khi khai khác cách (dòng `All` và dòng `004`) và cả dòng đang lưu trong hệ thống. Mỗi sheet xét riêng.
-- 2 dòng cùng mã, cùng hệt phạm vi mà khác bất kỳ cột nào (scheme, HOT...) thì cũng không nhập cả file. Giống hệt thì nhận 1 dòng.
-- Một mã được có nhiều dòng nếu phạm vi khác nhau. Đổi phạm vi của mã thì thành dòng mới, dòng cũ vẫn còn,
+- **Chỉ dòng giống hệt nhau ở mọi cột mới bị bỏ bớt.** Cùng mã mà khác siêu thị, khác tên hàng (mã tạm như "Hàng mới", "MM"), khác
+  đơn vị (lon, thùng) hay khác giá đều được nhập đủ, báo cáo hiện mỗi dòng 1 dòng.
+- Cùng mã, cùng tên, cùng đơn vị, cùng siêu thị mà khai khác nhau (ví dụ 2 giá KM): vẫn nhập, trang hiện **cảnh báo** ghi rõ 2 dòng
+  nào để bạn xem lại dòng nào sai.
+- Sửa file rồi nhập lại mà bớt đi 1 dòng: dòng cũ vẫn còn trong hệ thống và vẫn hiện trên báo cáo, trang sẽ liệt kê ra. Muốn bỏ thì
+  xoá dòng đó, hoặc nhập lại và chọn "Thay toàn bộ".
+- Mã tạm: giá ở sheet "Chi tiet sieu thi" phải giống giá ở sheet "Ma hang", vì báo cáo dựa vào giá để biết là mặt hàng nào.
+- Đổi phạm vi của mã thì thành dòng mới, dòng cũ vẫn còn,
   cần xoá tay hoặc nhập bằng "Thay toàn bộ".
 
 ### Truy xuất hàng hoá — Mã hàng theo dõi

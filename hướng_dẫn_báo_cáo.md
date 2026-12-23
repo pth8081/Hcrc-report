@@ -1788,14 +1788,14 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
    không có trong file bị xoá, chỉ trong phạm vi ở bảng dưới. Hệ thống luôn hỏi lại, nêu số dòng và
    các dòng sẽ xoá. File còn dòng lỗi thì không cho thay toàn bộ (2 dòng giống hệt nhau không phải lỗi). Sheet không có dòng nào thì không
    thay gì.
-5. **Cùng mã hàng, cùng 1 siêu thị mà 2 giá khác nhau** (bản 14.67; Forecast Post, Weekly Post): báo lỗi và không
-   nhập gì, cho tới khi sửa xong. Cùng mã ở siêu thị khác nhau thì giá khác nhau vẫn nhập bình thường. So "Giá bán"
-   và "Giá KM" (Weekly Post: "Giá bán lẻ", "Giá khuyến mại MART", "Giá khuyến mại Mini"); ô để trống không tính là 1
-   giá. Hai dòng khai khác cách vẫn bị so nếu có chung siêu thị (dòng `All` và dòng `004`). Forecast Post so cả với
-   dòng đang lưu mà file không thay. Riêng 2 dòng mà hệ thống chỉ lưu được 1 (Forecast Post: cùng hệt phạm vi; Weekly
-   Post: cùng "Áp dụng", hoặc 1 dòng là `All`, hoặc file không có cột "Áp dụng") thì khác **bất kỳ cột nào**, kể cả 1 ô
-   trống 1 ô có số, cũng không nhập gì. Chỉ giống hệt 100% mới bỏ bớt 1 dòng. Code: `etl/lib/priceConflict.js`.
-6. **Mọi trang trong bảng dưới** (bản 14.67): 2 dòng trùng khoá mà khác nhau ở bất kỳ cột nào hệ thống đọc thì không nhập gì, thông
+5. **Cùng mã hàng, cùng 1 siêu thị mà khai khác nhau.** Cùng mã ở siêu thị khác nhau thì giá khác nhau luôn nhập bình thường.
+   - **Forecast Post** (bản 14.79): nhập đủ, chỉ bỏ dòng giống hệt 100%. Cùng tên hàng, cùng đơn vị (để trống coi như giống) mà
+     khác bất kỳ cột nào thì hiện cảnh báo, kể cả khi 1 dòng ghi `All`, 1 dòng ghi `004` (trường hợp này chỉ báo khi khác giá), so
+     cả với dòng đang lưu. Code: `etl/lib/forecastPostRows.js`, chi tiết ở `bc-forecast-post.md` mục 1.4.
+   - **Weekly Post** (bản 14.67): báo lỗi và không nhập gì cho tới khi sửa xong, vì hệ thống chỉ lưu được 1 dòng cho mỗi mã + "Áp
+     dụng". 2 dòng cùng "Áp dụng", hoặc 1 dòng là `All`, hoặc file không có cột "Áp dụng", mà khác **bất kỳ cột nào** (kể cả 1 ô
+     trống 1 ô có số) đều bị chặn. Chỉ giống hệt 100% mới bỏ bớt 1 dòng. Code: `etl/lib/priceConflict.js`.
+6. **Mọi trang trong bảng dưới, trừ Forecast Post** (bản 14.67): 2 dòng trùng khoá mà khác nhau ở bất kỳ cột nào hệ thống đọc thì không nhập gì, thông
    báo ghi rõ 2 dòng nào, 2 giá trị nào. Giống hệt nhau thì nhận 1 dòng và báo lại. Trước đây các trang này nhận 1 dòng
    và bỏ dòng kia. Không phân biệt chữ hoa/thường. Code: `etl/lib/importPlan.js:dropDuplicateRows()`.
 
@@ -1804,7 +1804,7 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
 | Chỉ tiêu theo tháng/ngày | Siêu thị và/hoặc ngành hàng + tháng (ngày) | Các tháng có trong file, đúng loại chỉ tiêu của trang |
 | Weekly Post | Mã 10 số (Mart và MiniMart tính riêng); trọng số theo Mã điểm | Chiến dịch đang mở |
 | Push Sale | Mã hàng + Mã ST | Chiến dịch đang mở |
-| Forecast Post | Mã hàng + các cột phạm vi (điểm áp dụng/loại trừ, Mart, Minimart) | Chiến dịch đang mở, sheet có dữ liệu |
+| Forecast Post | Mã hàng + các cột phạm vi (điểm áp dụng/loại trừ, Mart, Minimart); nhiều dòng cùng khoá thì xem mục 5 | Chiến dịch đang mở, sheet có dữ liệu |
 | Tồn min ASM | Mã điểm + mã hàng (sheet nhóm: Mã điểm + ngành hàng) | Các siêu thị có trong từng sheet |
 | Cảnh báo hàng tồn (cả trang "Upload cảnh báo hàng tồn" trên trang báo cáo) | Mã điểm + mã hàng | Các siêu thị có trong file |
 | Danh sách hàng Core | Mã kho + mã hàng | Core Mart hoặc Core Minimart, tuỳ sheet có trong file |

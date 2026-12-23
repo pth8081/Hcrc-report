@@ -1,8 +1,7 @@
-// lib/priceConflict.js — Cùng mã hàng, cùng 1 siêu thị mà khai 2 giá khác nhau thì báo lỗi, không nhập cả file
-// (quy tắc C4, người dùng chốt 22/12/2026). Cùng mã ở siêu thị khác nhau thì giá khác nhau là hợp lệ.
-//  - Dòng khác phạm vi nhưng có chung siêu thị, CSDL lưu được cả 2: chỉ chặn khi khác giá (findPriceConflicts).
-//  - Dòng cùng phạm vi, CSDL chỉ lưu được 1: chặn khi khác bất kỳ cột nào, nếu không sẽ mất dòng sau
-//    (describeRowDifferences).
+// lib/priceConflict.js — Tìm dòng cùng mã hàng, cùng 1 siêu thị mà khai khác nhau (quy tắc C4). Cùng mã ở siêu thị khác nhau
+// thì giá khác nhau là hợp lệ.
+//  - Weekly Post: CSDL chỉ lưu được 1 dòng cho mỗi mã + phạm vi nên báo lỗi, không nhập cả file (priceConflictResponse).
+//  - Forecast Post: lưu được nhiều dòng nên chỉ cảnh báo (bản 14.79, xem forecastPostRows.js).
 const { sameValue } = require('./importPlan');
 
 // Giá đúng như sẽ ghi vào CSDL: số gõ dạng chữ thành số, trống hoặc không phải số thành null.
@@ -34,10 +33,10 @@ const describeDifferences = (diffs) => diffs.map(d => `${d.label} ${money(d.a)} 
 /**
  * rows: dòng trong file. oldRows: dòng đã lưu sẽ còn lại sau khi nhập (chỉ báo khi đụng với dòng trong file).
  * storesOf(row) -> mảng Mã Điểm mà dòng đó áp dụng. nameOf(row) -> chữ chỉ ra dòng nào.
- * Trả mảng câu lỗi, mỗi cặp dòng 1 câu.
+ * skipPair(a, b) -> true thì bỏ qua cặp đó. Trả mảng câu, mỗi cặp dòng 1 câu.
  */
 const SAMPLE_STORES = 5;
-function findPriceConflicts({ rows, oldRows = [], storesOf, labels, nameOf }) {
+function findPriceConflicts({ rows, oldRows = [], storesOf, labels, nameOf, skipPair = () => false }) {
   const byMaHang = new Map();
   const add = (row, isOld) => {
     const key = String(row.maHang).trim().toUpperCase();
@@ -53,7 +52,7 @@ function findPriceConflicts({ rows, oldRows = [], storesOf, labels, nameOf }) {
     const stores = list.map(x => new Set(storesOf(x.row)));
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
-        if (list[i].isOld && list[j].isOld) continue;
+        if ((list[i].isOld && list[j].isOld) || skipPair(list[i].row, list[j].row)) continue;
         const diffs = priceDifferences(list[i].row, list[j].row, labels);
         if (!diffs.length) continue;
         const shared = [...stores[i]].filter(s => stores[j].has(s)).sort();
