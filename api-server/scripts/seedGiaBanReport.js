@@ -53,6 +53,9 @@ const DEFINITION = {
     { key: 'giaThuong', label: 'Giá thường', formula: 'measures.GiaThuong' },
     { key: 'giaKhuyenMai', label: 'Giá khuyến mại', formula: 'measures.GiaKhuyenMai' },
     { key: 'coKhuyenMai', label: 'Đang có khuyến mại', formula: 'CoKhuyenMai' },
+    // giaApDung (bản 14.76, theo yêu cầu người dùng 23/12/2026: có giá khuyến mại thì lấy, không có mới lấy giá thường).
+    // Đối tác chỉ cần đọc cột này. Giá khuyến mại bằng 0 là lỗi khai báo ở nguồn, không bán 0 đồng.
+    { key: 'giaApDung', label: 'Giá áp dụng', formula: 'IF(measures.GiaKhuyenMai > 0, measures.GiaKhuyenMai, measures.GiaThuong)' },
     { key: 'capNhatLuc', label: 'Cập nhật lúc', formula: 'syncedAt' }
   ],
   // attachAltBarcodes (bản 10.78) — xem routes/v1/reports.js: sau khi tra

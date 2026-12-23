@@ -62,7 +62,11 @@ trong khoảng 1 giờ, kể cả khi giá không đổi.
 này giữ nguyên. Mốc mới nhất của mọi mã mà cũ hơn
 1 ngày thì job "Giá bán theo SKU - Live" đang lỗi, xem trang "Log" trên ETL.
 
-Giá tính tiền: `coKhuyenMai = true` thì dùng `giaKhuyenMai`, ngược lại dùng `giaThuong`.
+Giá tính tiền là **`giaApDung`**: có giá khuyến mại thì lấy giá khuyến mại, không có thì lấy giá thường. `giaThuong` là giá chưa
+trừ khuyến mại, không dùng để tính tiền.
+
+Siêu thị có nhiều kho thì lấy theo vùng giá của **kho bán hàng** (mã kho bắt đầu bằng 1), không theo kho chế biến (mã bắt đầu
+bằng 2).
 
 ### Số lượng bán theo mã hàng
 Quyền xem: `consumers`, `report-catalog`

@@ -66,6 +66,7 @@ lỗi `400`.
   "giaThuong": 24000,
   "giaKhuyenMai": 21500,
   "coKhuyenMai": true,
+  "giaApDung": 21500,
   "capNhatLuc": "2026-11-10T09:00:18.000Z"
 }
 ```
@@ -81,10 +82,12 @@ lỗi `400`.
 | `giaThuong` | số | Giá bán thường (chưa áp khuyến mại) |
 | `giaKhuyenMai` | số hoặc `null` | Giá SAU khi áp khuyến mại đang hiệu lực — `null` nếu KHÔNG có khuyến mại nào đang áp dụng (dùng `giaThuong`) |
 | `coKhuyenMai` | boolean | `true` nếu `giaKhuyenMai` đang có giá trị |
+| `giaApDung` | số | **Giá để tính tiền cho khách**: có giá khuyến mại (lớn hơn 0) thì là giá khuyến mại, không có thì là giá thường. Đối tác chỉ cần đọc trường này |
 | `capNhatLuc` | chuỗi ISO 8601 (giờ UTC, cộng 7 giờ ra giờ Việt Nam) | Lần gần nhất BRGMART ghi nhận **giá của đúng mã này thay đổi**. Giá không đổi thì mốc này giữ nguyên (kể cả khi chỉ đổi tên hàng hoặc mã vạch), nên 1 mã có mốc cũ không có nghĩa là giá sai. Muốn biết hệ thống giá còn chạy không thì xem mốc **mới nhất trong nhiều mã**: phải là hôm nay hoặc hôm qua |
 
-> **Giá cuối cùng để tính tiền cho khách**: nếu `coKhuyenMai = true`, dùng
-> `giaKhuyenMai`; nếu không, dùng `giaThuong`.
+> **Giá cuối cùng để tính tiền cho khách là `giaApDung`.** KHÔNG dùng `giaThuong` để tính tiền, vì đó là giá chưa trừ
+> khuyến mại. Nên gọi API ngay lúc quét mã. App lưu sẵn giá trên máy sẽ hiện giá cũ khi khuyến mại bắt đầu hoặc kết thúc
+> (giá đồng bộ 15 phút một lần), nên chỉ dùng giá lưu sẵn khi mất mạng.
 
 ## 5. Ví dụ gọi API
 
@@ -121,8 +124,15 @@ curl "https://api.brgmart.vn/api/v1/reports/gia-ban/run?maVach=8934696001589&maD
   procedure có sẵn `spK_PriceSync`) — KHÔNG tự tính lại luật khuyến mại ở
   `dbo.RDISCINF` (bảng luật khuyến mại phức tạp, chỉ tham khảo khi cần
   điều tra sâu).
-- Giá áp theo VÙNG (`ZONE_CODE`), KHÔNG áp riêng từng siêu thị — 1 siêu
-  thị thuộc đúng 1 vùng qua `dbo.STOCK.ZONE_CODE`.
+- Giá áp theo VÙNG (`ZONE_CODE`), KHÔNG áp riêng từng siêu thị — mỗi mã
+  kho thuộc đúng 1 vùng qua `dbo.STOCK.ZONE_CODE`.
+- **Chọn vùng giá (bản 14.76)**: 1 mã Điểm có nhiều kho, mỗi kho có vùng giá riêng. API chỉ lấy vùng của **kho bán hàng** (mã kho
+  bắt đầu bằng `1`), không lấy vùng của kho phụ như kho chế biến (mã bắt đầu bằng `2`). Điểm không có kho bán hàng nào thì
+  mới dùng kho phụ. Có nhiều kho bán hàng thì lấy kho khai trước ở
+  "Ánh xạ Điểm - STK_ID" có vùng giá. Không kho bán hàng nào khai vùng giá, hoặc mã hàng không có giá ở vùng đó, thì API
+  báo lỗi `404`, không trả giá của vùng khác. Trước đó API gộp
+  mọi vùng rồi lấy đại 1 dòng nên có thể trả giá thường cho hàng đang khuyến mại. Code: `api-server/lib/zoneLookup.js`.
+- **`giaApDung`**: `giaKhuyenMai` nếu lớn hơn 0, ngược lại `giaThuong`.
 - VIEW gộp: `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Giá bán theo SKU (DSMART16).sql` (tạo
   `dbo.vw_GiaBanTheoSKU`, nối `RTPRICE` + `SKU_DEF`).
 - `dbo.BARCODE` (bản 10.75) — 1 mã hàng CÓ THỂ có NHIỀU mã vạch (cột

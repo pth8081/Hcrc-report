@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.76 — API giá bán: lấy đúng vùng giá của kho bán hàng, thêm trường `giaApDung`
+
+**Không đổi CSDL, không build lại trang nào.** Nên lên cùng 14.75 (bước của 14.75 ở ngay dưới).
+
+0. Kiểm tra trước trên `DSMART16` (chỉ đọc): kho bán hàng nào chưa có vùng giá. Siêu thị đang mở mà có tên ở đây thì sau khi lên
+   bản, API giá của siêu thị đó báo lỗi, phải khai vùng giá trên DSMART trước:
+   `SELECT RTRIM(STK_ID) AS MaKho, STK_NAME_U FROM dbo.STOCK WHERE STK_ID LIKE '1%' AND RTRIM(ISNULL(ZONE_CODE, '')) = '';`
+1. Up code như mọi khi. Kiểm tra: `grep -c "pickSellingZone" /opt/Hcrc-report/api-server/lib/zoneLookup.js` phải ra `2`.
+2. `sudo -u hcrc -H pm2 restart hcrc-api-server`. Làm trước bước 3, để `giaApDung` không bị tính theo cách cũ.
+3. Thêm trường `giaApDung`: `cd /opt/Hcrc-report/api-server && node scripts/seedGiaBanReport.js`, phải hiện "Đã cập nhật báo cáo".
+
+**Cách kiểm tra**: gọi API giá mã `1001333876`, mã điểm `010` (siêu thị trong ảnh báo lỗi). `giaApDung` phải bằng giá trên tem ở
+siêu thị. Trên app của đối tác phải tải lại bảng giá trước khi quét lại.
+
+---
+
 ## 14.75 — API giá bán: đổi tên hàng, mã vạch, mã hàng thì cập nhật trong khoảng 1 giờ
 
 **Không đổi CSDL, không cần build lại trang nào so với 14.74. Chưa lên 14.71 đến 14.74 thì làm các bước của các bản đó bên dưới,

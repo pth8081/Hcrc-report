@@ -33,7 +33,7 @@ const { parseRange, runDailyStoreReport } = require('../../lib/dailyStoreReport'
 const { parseCodeFilters, matchStores } = require('../../lib/codeFilters');
 const reportResultCache = require('../../lib/reportResultCache');
 const { loadDiemStkMapping } = require('../../lib/diemStkMapping');
-const { loadZoneLookup } = require('../../lib/zoneLookup');
+const { loadZoneLookup, pickSellingZone } = require('../../lib/zoneLookup');
 const { loadBarcodeLookup, loadAltBarcodesBySku } = require('../../lib/barcodeLookup');
 
 const router = express.Router();
@@ -94,8 +94,8 @@ async function handleSingleLookup(req, res, definition, columns) {
   }
 
   const zoneLookup = await loadZoneLookup();
-  const zones = [...new Set(diemInfo.maStkMoi.map(stk => zoneLookup.get(stk)).filter(Boolean))];
-  if (!zones.length) {
+  const zone = pickSellingZone(diemInfo.maStkMoi, zoneLookup);
+  if (!zone) {
     return res.status(404).json({ error: `Chưa xác định được vùng giá cho siêu thị với mã Điểm "${maDiem}" — kiểm tra lại job đồng bộ "Vùng giá theo siêu thị"` });
   }
 
@@ -103,18 +103,17 @@ async function handleSingleLookup(req, res, definition, columns) {
   const matchField = t.maHangField;
   const matchValue = maHang;
 
-  const cacheKey = ['gia-ban-singleLookup', req.params.reportId, matchField, matchValue, zones.sort(), req.query.fields || ''];
+  const cacheKey = ['gia-ban-singleLookup', req.params.reportId, matchField, matchValue, zone, req.query.fields || ''];
   let payload = reportResultCache.get(cacheKey);
   if (!payload) {
     const dwhPool = await getPool('DWH');
-    const request = dwhPool.request().input('domain', sql.VarChar(50), definition.domain).input('matchValue', sql.NVarChar(200), matchValue);
-    const zoneParams = zones.map((z, i) => { request.input(`zone${i}`, sql.NVarChar(50), z); return `@zone${i}`; });
+    const request = dwhPool.request().input('domain', sql.VarChar(50), definition.domain).input('matchValue', sql.NVarChar(200), matchValue).input('zone', sql.NVarChar(50), zone);
     const result = await request.query(`
       SELECT TOP 1 Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
       FROM dwh.ReportFacts
       WHERE Domain = @domain
         AND RTRIM(JSON_VALUE(Dimensions, '$.${matchField}')) = @matchValue
-        AND RTRIM(JSON_VALUE(Dimensions, '$.${t.zoneField}')) IN (${zoneParams.join(', ')})
+        AND RTRIM(JSON_VALUE(Dimensions, '$.${t.zoneField}')) = @zone
       ORDER BY EventDate DESC, Id DESC
     `);
     if (!result.recordset.length) {

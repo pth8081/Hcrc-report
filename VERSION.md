@@ -57,6 +57,18 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.76 — API giá bán: lấy đúng vùng giá của kho bán hàng, thêm trường `giaApDung`
+
+Theo yêu cầu người dùng 23/12/2026: có giá khuyến mại thì lấy giá khuyến mại, không có mới lấy giá thường.
+
+- 1 siêu thị có nhiều kho, mỗi kho có vùng giá riêng. API gộp mọi vùng rồi lấy đại 1 dòng, nên có thể trả giá thường của vùng kho
+  chế biến trong khi hàng đang khuyến mại ở siêu thị. Nay chỉ lấy vùng giá của kho bán hàng (mã kho bắt đầu bằng 1).
+- Thêm trường `giaApDung`: giá cuối cùng để tính tiền. Các trường cũ giữ nguyên.
+- Thêm quy tắc A9 vào `quy_tắc_hệ_thống.md`.
+
+File: `api-server/lib/zoneLookup.js`, `api-server/routes/v1/reports.js`, `api-server/scripts/seedGiaBanReport.js`,
+`deploy/api/api-gia-ban-cho-doi-tac.md`, `deploy/api/hướng_dẫn_nghiệp_vụ_api.md`, `quy_tắc_hệ_thống.md`.
+
 ## 14.75 — API giá bán: đổi tên hàng, mã vạch, mã hàng trên DSMART thì cập nhật trong khoảng 1 giờ
 
 Theo yêu cầu người dùng 23/12/2026. Trước đây tên hàng, mã vạch, mã hàng chỉ mới lại khi giá của mã đó thay đổi.
