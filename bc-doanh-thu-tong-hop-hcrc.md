@@ -170,15 +170,19 @@ tự tăng theo thứ tự `GROUP_ORDER`), mỗi nhóm có dòng "TỔNG <nhóm>
 Khai ở etl-admin, trang **"Cửa hàng đóng cửa"**, theo **mã kho** và ngày đóng cửa (ngày bán cuối cùng). Dùng mã kho vì mã
 điểm được cửa hàng mới dùng lại, còn mã kho thì không. Siêu thị đang mở không bị ảnh hưởng gì.
 
-- **Tới hết ngày đóng cửa**: cửa hàng tính như bình thường. Báo cáo có ngày cuối sau ngày đó mới coi là đã đóng.
-- **Mặc định** không tính cửa hàng đã đóng: không có dòng, không vào tổng, kể cả số năm trước của nó. Báo cáo ghi "Không gồm
-  N cửa hàng đã đóng cửa" cạnh thời gian, có cả trong file Excel, PDF.
+- **Tới hết ngày đóng cửa**: cửa hàng tính như bình thường, như chưa khai. Báo cáo có ngày cuối sau ngày đó mới coi là đã đóng.
+  Vì vậy xem riêng từng tháng rồi cộng lại có thể lớn hơn xem cả năm: tháng 4 có cửa hàng đóng ngày 15/05, còn báo cáo cả năm
+  thì mặc định không. Biểu đồ so sánh theo tháng, theo năm trên dashboard cũng tính theo cách này.
+- **Mặc định** không tính cửa hàng đã đóng: không có dòng, không vào tổng, kể cả số tháng trước, năm trước của nó. Báo cáo
+  ghi "Không gồm N cửa hàng đã đóng cửa" cạnh thời gian, có cả trong file Excel, PDF.
 - **Chọn ô "Gồm cửa hàng đã đóng cửa"** ở bộ lọc: hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA" và cộng vào tổng cộng. Chỉ hiện cửa
   hàng có số liệu trong các kỳ của báo cáo.
 - **Doanh thu, lãi gộp** tách theo mã kho, nên 2 cửa hàng trùng mã điểm vẫn ra số riêng.
 - **Số bill và chỉ tiêu** chỉ lưu theo mã điểm nên tách theo ngày: tới hết ngày đóng là của cửa hàng cũ, sau đó là của cửa
-  hàng mới. Chỉ tiêu nhập cho thời gian sau ngày đóng thì bỏ. Kho đóng trong khi cửa hàng vẫn bán ở kho khác thì bill và chỉ
+  hàng mới. Chỉ tiêu nhập cho thời gian sau ngày đóng thì bỏ. Chỉ tiêu cả tháng (báo cáo MTD) của tháng đóng cửa: mã điểm đã có
+  cửa hàng mới thì tính cho cửa hàng mới, chưa có thì của cửa hàng cũ. Kho đóng trong khi cửa hàng vẫn bán ở kho khác thì bill và chỉ
   tiêu vẫn thuộc cửa hàng đó, dòng kho đã đóng để trống 2 số này. Mã kho không có trong "Ánh xạ Điểm - STK_ID" cũng để trống.
+- Mã kho cũ (cột `MaStkCu` ở trang Ánh xạ) của cửa hàng đã đóng cũng coi là đã đóng, dù không khai.
 - Trang "Cửa hàng đóng cửa" chưa khai gì thì mọi báo cáo giống hệt trước bản 14.71.
 
 Riêng báo cáo này:

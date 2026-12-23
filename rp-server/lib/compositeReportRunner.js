@@ -287,7 +287,7 @@ const { runApiReportAllPages } = require('./apiReportClient');
 const { evaluateFormula, extractFieldPaths } = require('./formulaEngine');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
 const { remapRowsToDiem, stkListsMatch } = require('./diemStkMapping');
-const { loadRevenueStores, addClosedStoresNote, CLOSED_CHAIN, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
+const { loadRevenueStores, addClosedStoresNote, earliestFrom, CLOSED_CHAIN, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
 // assignSttIfPresent (bản 9.44 — dời sang lib/reportCellFormat.js để
 // lib/reportRunner.js/lib/purchaseOrderRunner.js dùng chung): gán cột "TT"
 // (key 'stt') NGAY TRONG rows trả về — TRƯỚC ĐÂY chỉ tính lúc xuất
@@ -585,7 +585,7 @@ async function runBlock(block, requestedRange, filterValues, stores) {
     // yêu cầu mới, bám đúng mô tả mới nhất này.
     const fromPeriod = block.targetGranularity === 'day' ? from : firstOfMonth(from);
     const toPeriod = block.targetGranularity === 'day' ? to : firstOfMonth(to);
-    return runSalesTargetsBlockRange(dwhPool, block.targetDomain, fromPeriod, toPeriod, stores && stores.targetOn);
+    return runSalesTargetsBlockRange(dwhPool, block.targetDomain, fromPeriod, toPeriod, stores && (block.targetGranularity === 'day' ? stores.targetOn : stores.monthTargetOn));
   }
   if (block.sourceType === 'directDb') {
     const pool = block.dataSourceId ? await getPoolForDataSource(block.dataSourceId) : await getPool('DWH');
@@ -838,9 +838,9 @@ function warnUnknownFormulaFields(definition) {
 }
 
 // Kết quả + câu nhắc "Gồm/Không gồm cửa hàng đã đóng cửa".
-function withClosedNote(result, stores, range, mergedRows) {
+function withClosedNote(result, stores, comparedFrom, mergedRows) {
   if (!stores) return result;
-  return addClosedStoresNote(result, stores, range.from, { shown: mergedRows.filter(r => stores.isClosed(r.entityCode)).length });
+  return addClosedStoresNote(result, stores, comparedFrom, { shown: stores.countClosed(mergedRows.map(r => r.entityCode)) });
 }
 
 function hasAnyNumber(mergedRow, blocks) {
@@ -868,6 +868,10 @@ async function runCompositeReport(definition, filterValues = {}) {
   const stores = needsStores
     ? await loadRevenueStores(filterValues, requestedRange.to, { groupClosed: !definition.topN })
     : null;
+  // Gồm cả kỳ năm trước của các khối đang chạy: cửa hàng đã đóng còn bị trừ khỏi số cùng kỳ.
+  const comparedFrom = earliestFrom(requestedRange, ...definition.blocks
+    .filter(b => b.dateOffsetYears && !matchesCondition(b.skipWhen, filterValues))
+    .map(b => ({ from: shiftYears(requestedRange.from, b.dateOffsetYears) })));
   const rawBlockRowsList = await Promise.all(
     definition.blocks.map(block => (
       matchesCondition(block.skipWhen, filterValues) ? [] : runBlock(block, requestedRange, filterValues, stores)
@@ -1011,7 +1015,7 @@ async function runCompositeReport(definition, filterValues = {}) {
       return (va - vb) * rankDir;
     }).slice(0, limit);
     const rows = ranked.map((r, i) => ({ ...projectCompositeRow(r, visibleColumns), stt: i + 1 }));
-    return withClosedNote({ columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, requestedRange, mergedRows);
+    return withClosedNote({ columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, comparedFrom, mergedRows);
   }
 
   if (!definition.groupBy) {
@@ -1038,7 +1042,7 @@ async function runCompositeReport(definition, filterValues = {}) {
       });
     }
     const flatRows = assignSttIfPresent(sortedRows.map(r => projectCompositeRow(r, visibleColumns)), columns);
-    return withClosedNote({ columns, rows: flatRows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, requestedRange, mergedRows);
+    return withClosedNote({ columns, rows: flatRows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, comparedFrom, mergedRows);
   }
 
   const { field, groups = [], grandTotalLabel, labelColumn, sortBy, excludeValues = [] } = definition.groupBy;
@@ -1104,7 +1108,7 @@ async function runCompositeReport(definition, filterValues = {}) {
 
   // columnGroups (bản 8.53) — xem chú thích ở lib/reportRunner.js, cùng lý
   // do an toàn để lộ.
-  return withClosedNote({ columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, requestedRange, mergedRows);
+  return withClosedNote({ columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, comparedFrom, mergedRows);
 }
 
 // fetchAllReportRows/remapEntityCode (bản 9.63) — lộ thêm cho

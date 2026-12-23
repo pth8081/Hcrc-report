@@ -46,7 +46,7 @@
 // thành 0.
 const { getPool } = require('../db');
 const { remapRowsToDiem } = require('./diemStkMapping');
-const { loadRevenueStores, addClosedStoresNote, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
+const { loadRevenueStores, addClosedStoresNote, earliestFrom, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
 const { fetchRawRows, bucketByDay, rowsInRange, vietnamTodayISO, divOrNull } = require('./doanhThuTongHopHcrcRunner');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
@@ -398,7 +398,7 @@ async function runKinhDoanhTuanReport(definition, filterValues) {
     columnSuperGroups: null,
     periodLabel,
     dataRange: { from: wFrom, to: wTo }
-  }, stores, currentFrom, { shown: storeRows.filter(r => r.__loaiChuoi === CLOSED_CHAIN).length });
+  }, stores, earliestFrom({ from: currentFrom }, { from: mtd1From }, comparisonRange), { shown: storeRows.filter(r => r.__loaiChuoi === CLOSED_CHAIN).length });
 }
 
 module.exports = {

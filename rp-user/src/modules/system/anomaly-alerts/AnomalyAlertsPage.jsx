@@ -81,6 +81,23 @@ function FilterConfigFields({ filters, filterValues, onChange, dateRequired }) {
             </label>
           );
         }
+        if (f.type === 'onlyFutureDate' || f.type === 'checkbox') {
+          return (
+            <label key={f.field} className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={entry.kind === 'fixed' && !!entry.value}
+                onChange={(e) => {
+                  const next = { ...filterValues };
+                  if (e.target.checked) next[f.field] = { kind: 'fixed', value: true };
+                  else delete next[f.field];
+                  onChange(next);
+                }}
+              />
+              {f.label || f.field}
+            </label>
+          );
+        }
         return (
           <label key={f.field}>
             {f.label || f.field}{f.type === 'multiSelect' ? ' (phân tách dấu phẩy)' : ''}

@@ -42,7 +42,7 @@
 // có), KHÔNG coi là lỗi.
 const { getPool } = require('../db');
 const { remapRowsToDiem } = require('./diemStkMapping');
-const { loadRevenueStores, addClosedStoresNote, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
+const { loadRevenueStores, addClosedStoresNote, earliestFrom, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
 const {
   fetchRawRows, bucketByDay, rowsInRange, vietnamTodayISO, divOrNull, daysInMonth
 } = require('./doanhThuTongHopHcrcRunner');
@@ -562,7 +562,7 @@ async function runKhachHangTuanReport(definition, filterValues) {
     const w1 = w1ByMaDiem.get(key) || {};
     const lflMonthSum = lflByMaDiem.get(key) || {};
     const raw = buildRaw(w, w1, lflMonthSum, lflDivisor);
-    if (info.dongCua && !Object.values(raw).some(Boolean)) continue; // đã đóng và không có số nào trong các kỳ của báo cáo
+    if (info.dongCua && ![...Object.values(raw), ...Object.values(soSanhByMaDiem.get(key) || {})].some(Boolean)) continue; // đã đóng và không có số nào trong các kỳ của báo cáo
     const derived = computeDerived(raw);
     const hoaDon = hoaDonByMaDiem.get(key) || {};
     const hoaDonFields = {};
@@ -610,7 +610,7 @@ async function runKhachHangTuanReport(definition, filterValues) {
     columnSuperGroups: null,
     periodLabel,
     dataRange: { from: wFrom, to: wTo }
-  }, stores, w1From, { shown: storeRows.filter(r => r.__loaiChuoi === CLOSED_CHAIN).length });
+  }, stores, earliestFrom({ from: w1From }, { from: lflFrom }, comparisonRange), { shown: storeRows.filter(r => r.__loaiChuoi === CLOSED_CHAIN).length });
 }
 
 module.exports = {

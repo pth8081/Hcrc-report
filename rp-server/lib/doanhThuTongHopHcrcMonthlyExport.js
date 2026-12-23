@@ -102,7 +102,7 @@ async function buildDoanhThuTongHopHcrcMonthlyWorkbook({ anchorDate, storeScope,
   for (let d = 1; d <= dayOfMonth(anchor); d++) {
     const dayDate = `${month}-${pad2(d)}`;
     // Tính lại theo từng ngày: cửa hàng đóng ngày 15 vẫn là cửa hàng đang mở ở sheet ngày 10.
-    const stores = await loadRevenueStores(storeFilter, dayDate);
+    const stores = await loadRevenueStores(storeFilter, dayDate, { withKho: true });
     const storeRows = buildStoreRows(stores, sources, dayDate);
     const closedLabel = describeClosedStores(stores, `${dayDate.slice(0, 4)}-01-01`, { shown: storeRows.filter(r => r.__dongCua).length }).label;
 

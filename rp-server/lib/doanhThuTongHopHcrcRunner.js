@@ -660,7 +660,7 @@ async function runDoanhThuTongHopHcrcReport(definition, filterValues) {
   // targetDomain (bản 10.90): bc-doanh-thu-tong-hop-ldtd khai 'sales-targets-ldtd' (chỉ tiêu của Lãnh đạo Tập đoàn),
   // không khai thì dùng chỉ tiêu HCRC.
   const [stores, sources] = await Promise.all([
-    loadRevenueStores(filterValues, today),
+    loadRevenueStores(filterValues, today, { withKho: true }),
     loadStoreRowSources(await getPool('DWH'), today, definition.targetDomain)
   ]);
   const rows = buildStoreRows(stores, sources, today);

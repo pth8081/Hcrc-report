@@ -72,7 +72,7 @@ const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } 
 const { eventDateKey } = require('./reportFactsHelpers');
 const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
 const { remapRowsToDiem, buildStkIdLookup } = require('./diemStkMapping');
-const { loadRevenueStores, sumTransactionsByStore, addClosedStoresNote, CLOSED_GROUP_LABEL } = require('./closedStores');
+const { loadRevenueStores, sumTransactionsByStore, addClosedStoresNote, earliestFrom, CLOSED_GROUP_LABEL } = require('./closedStores');
 const { bucketByDay } = require('./doanhThuTongHopHcrcRunner');
 const { loadNsoMaDiemSet } = require('./nsoStores');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
@@ -634,7 +634,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   const billByMaDiem = sumTransactionsByStore(dailyRows(giaoDichRaw), stores);
   const billByMaDiemThangTruoc = sumTransactionsByStore(dailyRows(giaoDichRawThangTruoc), stores);
   const billByMaDiemNamTruoc = sumTransactionsByStore(dailyRows(giaoDichRawNamTruoc), stores);
-  const targetMap = new Map(aggregateTargetRowsByEntity(targetRows, stores.targetOn).map(r => [r.entityCode, r]));
+  const targetMap = new Map(aggregateTargetRowsByEntity(targetRows, stores.monthTargetOn).map(r => [r.entityCode, r]));
 
   // actualByDiem (bản 11.52): fetchActualTotalMap() trả về Map (để
   // lastYearMap/lastMonthMap tra cứu .get(maDiem) được) — SỬA LỖI THẬT:
@@ -697,7 +697,9 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     const hasCustom = !!customRow && Object.prototype.hasOwnProperty.call(customRow.measures, 'doanhThu');
     const thucDatSoSanh = hasCustom ? customRow.measures.doanhThu : null;
 
-    if (!hasThucDat && !hasChiTieu) continue; // mã Điểm chưa có dữ liệu Thực đạt lẫn Chỉ tiêu trong kỳ này -- bỏ qua, không hiện dòng trống.
+    // Cửa hàng đã đóng không còn số kỳ này nhưng còn số tháng trước/năm trước thì vẫn phải hiện để cộng vào tổng.
+    const hasPastOfClosed = stores.isClosed(maDiem) && !!(thucDatCungKyNamTruoc || thucDatThangTruoc || thucDatSoSanh);
+    if (!hasThucDat && !hasChiTieu && !hasPastOfClosed) continue; // mã Điểm chưa có dữ liệu Thực đạt lẫn Chỉ tiêu trong kỳ này -- bỏ qua, không hiện dòng trống.
 
     const chiTieuBanLe = target ? num(target.ChiTieuBanLe) : null;
     const chiTieuB2B = target ? num(target.ChiTieuB2B) : null;
@@ -934,7 +936,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     : [B2B_DOMAIN_GROUP, BAN_LE_TRU_B2B_GROUP];
   return addClosedStoresNote(
     { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel, dataRange: range },
-    stores, lastMonthRange.from, { shown: closedRows.length }
+    stores, earliestFrom(range, lastMonthRange, lastYearRange, customRange), { shown: closedRows.length }
   );
 }
 
@@ -1080,7 +1082,7 @@ async function runDoanhThuMtdKeHoachB2BChiTiet(definition, filterValues = {}, pa
     displayTitle: 'Theo dõi doanh thu MTD theo kế hoạch — Mã hàng B2B trong bán lẻ',
     periodLabel,
     dataRange: range
-  }, stores, lastMonthRange.from, { shown: stores.closedInPeriod(lastMonthRange.from).length });
+  }, stores, lastYearRange.from, { shown: stores.closedInPeriod(lastYearRange.from).length });
 }
 
 const DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS = [

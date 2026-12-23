@@ -56,7 +56,7 @@ const { getPool } = require('../db');
 const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } = require('./compositeReportRunner');
 const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
 const { buildKhoStkIdSet, buildKhoMaDiemSet } = require('./diemStkMapping');
-const { loadRevenueStores, addClosedStoresNote } = require('./closedStores');
+const { loadRevenueStores, addClosedStoresNote, earliestFrom } = require('./closedStores');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const {
   getCustomComparisonRange, buildCustomComparisonColumns,
@@ -234,7 +234,7 @@ function buildSummaryRow(rows) {
 // Dòng "Trong đó: cửa hàng đã đóng cửa" dưới dòng tổng, khi người xem chọn tính cả các cửa hàng này. Báo cáo này mỗi
 // dòng là 1 ngành hàng nên không tách được thành nhóm siêu thị như báo cáo khác.
 function buildClosedStoresRow(stores, [now, lastMonth, lastYear, custom]) {
-  const closedStkIds = new Set([...stores.mapping].filter(([key]) => stores.isClosed(key)).flatMap(([, info]) => info.maStkMoi));
+  const { closedStkIds } = stores;
   if (!closedStkIds.size) return null;
   const total = (rawRows, field) => aggregateDailyRowsByEntity(rawRows)
     .filter(r => closedStkIds.has(String((r.dimensions || {}).STK_ID || '').trim()))
@@ -280,7 +280,7 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   const byDeptLastMonth = sumNganhHangByDept(aggregateDailyRowsByEntity(lastMonthRaw), excludedStkIds);
   const byDeptCustom = customRange ? sumNganhHangByDept(aggregateDailyRowsByEntity(customRaw), excludedStkIds) : new Map();
   // Chỉ tiêu của cửa hàng đã đóng cửa cũng bị loại cùng doanh thu của nó.
-  const ownTarget = (entityCode, period, row) => (!row.MaSieuThi || stores.targetOn(String(row.MaSieuThi).trim(), period) ? entityCode : null);
+  const ownTarget = (entityCode, period, row) => (!row.MaSieuThi || stores.monthTargetOn(String(row.MaSieuThi).trim(), period) ? entityCode : null);
   const targetByDept = sumTargetsByNganhHang(aggregateTargetRowsByEntity(targetRows, ownTarget), buildKhoMaDiemSet(stores.mapping));
 
   const deptIds = new Set([...byDeptNow.keys(), ...targetByDept.keys()]);
@@ -373,9 +373,10 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   const columnGroups = customRange
     ? [buildCustomComparisonGroup({ keys: ['thucDatSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
     : null;
+  const comparedFrom = earliestFrom(range, lastMonthRange, lastYearRange, customRange);
   return addClosedStoresNote(
     { columns, rows: cappedRows, warnings, columnGroups, standaloneColumnColors: null, periodLabel, dataRange: range },
-    stores, lastMonthRange.from, { shown: stores.closedInPeriod(lastMonthRange.from).length }
+    stores, comparedFrom, { shown: stores.closedInPeriod(comparedFrom).length }
   );
 }
 

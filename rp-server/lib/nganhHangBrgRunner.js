@@ -77,7 +77,7 @@ const {
   fetchAllReportRows, remapEntityCode, aggregateDailyRowsByEntity, resolveRequestedRange
 } = require('./compositeReportRunner');
 const { buildStkIdLookup, buildKhoStkIdSet } = require('./diemStkMapping');
-const { loadRevenueStores, addClosedStoresNote, INCLUDE_CLOSED_FIELD, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, CLOSED_SECTION_COLOR } = require('./closedStores');
+const { loadRevenueStores, addClosedStoresNote, earliestFrom, INCLUDE_CLOSED_FIELD, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, CLOSED_SECTION_COLOR } = require('./closedStores');
 const { loadNsoMaDiemSet } = require('./nsoStores');
 const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { describeColumns } = require('./reportEngine');
@@ -430,7 +430,7 @@ async function loadStkClassifier(stores) {
       const info = stkLookup.get(String(stkId));
       return !!(info && nsoSet.has(info.maDiem));
     },
-    isClosedStk: (stkId) => stores.isClosed(stkLookup.get(String(stkId))?.maDiem),
+    isClosedStk: (stkId) => stores.closedStkIds.has(String(stkId)),
     isExcludedStk: (stkId) => khoStkIdSet.has(String(stkId)) || stores.excludedStkIds.has(String(stkId))
   };
 }
@@ -1048,8 +1048,9 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     targetMap.has(item.code) || globalCurrentMap.has(item.code) || globalLastYearMap.has(item.code)
   );
 
+  const totalHasClosed = !selectedBrg.length || selectedBrg.some(stk => closedStkIds.has(stk.trim())); // người xem có thể chọn riêng vài siêu thị
   const sections = !closedStkIds.size ? SECTIONS : [
-    { ...SECTIONS[0], totalLabel: `${SECTIONS[0].totalLabel} (gồm cửa hàng đã đóng)` },
+    totalHasClosed ? { ...SECTIONS[0], totalLabel: `${SECTIONS[0].totalLabel} (gồm cửa hàng đã đóng)` } : SECTIONS[0],
     ...SECTIONS.slice(1),
     { key: 'closed', headerLabel: CLOSED_GROUP_LABEL, totalLabel: CLOSED_TOTAL_LABEL, color: CLOSED_SECTION_COLOR, isGrandTotal: false, targetSuffix: '_DONG_CUA' } // không có chỉ tiêu riêng
   ];
@@ -1095,7 +1096,7 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     columnSuperGroups,
     warnings,
     periodLabel: appendCustomComparisonNote(buildPeriodLabel(definition, range), customRange)
-  }, stores, monthMinus1Range.from, { shown: new Set([...closedStkIds].map(stk => stkLookup.get(stk).maDiem)).size });
+  }, stores, earliestFrom(range, monthMinus1Range, lastYearRange, customRange), { shown: stores.countClosed([...closedStkIds].map(stk => stkLookup.get(stk)?.maDiem)) });
 }
 
 module.exports = { runNganhHangBrgReport, resolveNganhHangBranchOptions };
