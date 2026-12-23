@@ -57,6 +57,14 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.73 — Doanh thu ngành hàng MTD: tổng tháng trước, năm trước cộng đủ mọi ngành hàng
+
+Ngành hàng không có doanh thu và chỉ tiêu trong kỳ đang xem trước đây bị ẩn, nên "Tổng toàn ngành hàng" ở cột tháng trước (M-1),
+cùng kỳ năm trước (Y-1) và "So sánh tuỳ chỉnh" thiếu phần của các ngành đó, làm % tăng trưởng cao hơn thật. Nay các ngành này
+hiện thêm dòng (cột kỳ này để trống) và được cộng vào tổng, theo yêu cầu người dùng 23/12/2026. Số của kỳ đang xem không đổi.
+
+File: `rp-server/lib/doanhThuNganhHangMtdKeHoachRunner.js`, `bc-doanhthu-nganhhang-mtd.md`.
+
 ## 14.72 — "Cửa hàng đóng cửa": 1 ô nhận nhiều mã kho, cách nhau bằng dấu phẩy
 
 - Cột `MaKho` trong file và ô "Mã kho" khi nhập tay nhận nhiều mã, ví dụ `12171,12172`, giống trang "Ánh xạ Điểm - STK_ID" (người

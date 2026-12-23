@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.73 — Doanh thu ngành hàng MTD: tổng tháng trước, năm trước cộng đủ mọi ngành hàng
+
+**Không đổi CSDL, không cần build lại trang nào so với 14.72. Chưa lên 14.71, 14.72 thì làm các bước của 2 bản đó bên dưới, up
+code bản này là gồm cả ba.**
+
+Đã lên 14.72 rồi thì chỉ cần:
+1. Up code như mọi khi. Kiểm tra: `grep -c "bản 14.73" /opt/Hcrc-report/rp-server/lib/doanhThuNganhHangMtdKeHoachRunner.js` phải ra `1`.
+2. `pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở "Doanh thu ngành hàng theo MTD". Ngành hàng kỳ này không bán nhưng năm trước có bán hiện thành dòng, cột kỳ này
+để trống. Cộng tay cột năm trước của mọi dòng phải bằng "Tổng toàn ngành hàng".
+
+---
+
 ## 14.72 — "Cửa hàng đóng cửa": 1 ô nhận nhiều mã kho, cách nhau bằng dấu phẩy
 
 **Không đổi CSDL so với 14.71. Chưa lên 14.71 thì làm đủ các bước của 14.71 bên dưới, up code bản này là gồm cả hai.**

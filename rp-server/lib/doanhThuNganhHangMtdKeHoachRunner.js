@@ -233,7 +233,7 @@ function buildSummaryRow(rows) {
 
 // Dòng "Trong đó: cửa hàng đã đóng cửa" dưới dòng tổng, khi người xem chọn tính cả các cửa hàng này. Báo cáo này mỗi
 // dòng là 1 ngành hàng nên không tách được thành nhóm siêu thị như báo cáo khác. Chỉ cộng các ngành hàng đang hiện
-// (shownDepts) để không lớn hơn dòng tổng: ngành hàng không có số kỳ này thì dòng tổng cũng không gồm.
+// (shownDepts), đúng các dòng mà dòng tổng cộng lại.
 function buildClosedStoresRow(stores, excludedStkIds, shownDepts, [now, lastMonth, lastYear, custom]) {
   const closedStkIds = new Set([...stores.closedStkIds].filter(stk => !excludedStkIds.has(stk))); // Kho đã đóng không nằm trong tổng
   if (!closedStkIds.size) return null;
@@ -284,7 +284,7 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   const ownTarget = (entityCode, period, row) => (!row.MaSieuThi || stores.monthTargetOn(String(row.MaSieuThi).trim(), period) ? entityCode : null);
   const targetByDept = sumTargetsByNganhHang(aggregateTargetRowsByEntity(targetRows, ownTarget), buildKhoMaDiemSet(stores.mapping));
 
-  const deptIds = new Set([...byDeptNow.keys(), ...targetByDept.keys()]);
+  const deptIds = new Set([byDeptNow, targetByDept, byDeptLastMonth, byDeptLastYear, byDeptCustom].flatMap(m => [...m.keys()]));
 
   const rows = [];
   for (const deptId of deptIds) {
@@ -309,7 +309,8 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
     const hasCustom = !!custom;
     const thucDatSoSanh = hasCustom ? custom.DoanhThuBanLe + custom.DoanhThuBanBuon : null;
 
-    if (!hasThucDat && !hasChiTieu) continue; // ngành hàng chưa có dữ liệu Thực đạt lẫn Chỉ tiêu trong kỳ này -- bỏ qua, không hiện dòng trống.
+    // Ngành hàng không có số kỳ này nhưng có số kỳ so sánh vẫn hiện, để tổng tháng trước/năm trước cộng đủ (bản 14.73).
+    if (!hasThucDat && !hasChiTieu && !thucDatThangTruoc && !thucDatCungKyNamTruoc && !thucDatSoSanh) continue;
 
     const hasUocThucHien = !!target && target.hasUocThucHien;
     const uocThucHienBanLe = hasUocThucHien ? num(target.UocThucHienBanLe) : null;
@@ -319,7 +320,7 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
 
     rows.push({
       maNganhHang: deptId,
-      tenNganhHang: actual?.tenNganhHang || `${deptId} (chưa khai tên)`,
+      tenNganhHang: [actual, lastMonth, lastYear, custom].find(x => x?.tenNganhHang)?.tenNganhHang || `${deptId} (chưa khai tên)`,
       chiTieuTong,
       chiTieuBanLe,
       chiTieuBanBuon,

@@ -21,6 +21,11 @@ ngành hàng"** (= tổng mọi ngành hàng) Ở CUỐI bảng (bản 11.72 ban
 ĐẦU bảng, bản 12.16 đổi xuống CUỐI theo yêu cầu người dùng — xem
 VERSION.md bản 12.16).
 
+**Ngành hàng nào được hiện (bản 14.73, người dùng chốt 23/12/2026)**: có Thực đạt hoặc Chỉ tiêu trong kỳ, **hoặc** có doanh thu
+ở tháng trước (M-1), cùng kỳ năm trước (Y-1), hay khoảng "So sánh tuỳ chỉnh" đang chọn. Ngành hàng chỉ có số ở kỳ so sánh thì
+các cột kỳ này và cột % để trống ("—"), nghĩa là kỳ này ngành đó không bán, không phải lỗi. Nhờ vậy "Tổng toàn ngành hàng" ở cột
+tháng trước, năm trước cộng đủ mọi ngành. Trước bản 14.73 các ngành này bị ẩn nên 2 tổng đó thiếu và % tăng trưởng cao hơn thật.
+
 **KHÁC báo cáo gốc** (xem `bc-doanhthu-mtd-ke-hoach.md` mục 1 cho đầy đủ ý
 nghĩa từng cột còn lại — Chỉ tiêu/Thực đạt/% hoàn thành/GAP 80%/Ước thực
 hiện cuối tháng/so M-1-Y-1):
