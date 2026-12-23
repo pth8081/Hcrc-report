@@ -77,7 +77,8 @@ async function handleSingleLookup(req, res, definition, columns) {
   const maDiem = req.query.maDiem;
   // api.RequestLog không lưu tham số, nên ghi log để tra được đối tác hỏi mã nào mà không có giá.
   const notFound = (error) => {
-    console.warn(`⚠️  [${req.params.reportId}] 404 ${JSON.stringify({ maDiem, maHang: req.query.maHang, maVach }).slice(0, 300)}: ${String(error).slice(0, 300)}`);
+    // JSON.stringify cả câu lỗi: câu lỗi có dữ liệu đối tác gửi lên, không để xuống dòng thành dòng log giả.
+    console.warn(`⚠️  [${req.params.reportId}] 404 ${JSON.stringify({ maDiem, maHang: req.query.maHang, maVach, error }).slice(0, 600)}`);
     return res.status(404).json({ error });
   };
   const inputLabel = maHang ? 'mã hàng' : 'mã vạch'; // nhãn lỗi theo ĐÚNG tham số đối tác đã gửi lên, không đổi sau khi dịch maVach -> maHang bên dưới

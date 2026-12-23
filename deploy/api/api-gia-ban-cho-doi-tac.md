@@ -174,7 +174,7 @@ dùng). DSMART lưu tên bằng phông TCVN3, API đổi sang Unicode ở `api-s
 6.642 mã chưa khai đơn vị thì trả `null`.
 
 **Tốc độ (bản 14.82)**: câu tra giá lọc theo cột `MaHangHienThi` của `dwh.ReportFacts` (index `IX_ReportFacts_MaHangHienThi`), không gọi
-`JSON_VALUE()` trong WHERE: cách cũ mất hơn 2 giây mỗi lần gọi. Danh sách mã vạch nhớ 5 phút, đọc lại ở nền. Mã không có giá (404) được ghi vào
+`JSON_VALUE()` trong WHERE: cách cũ mất hơn 2 giây mỗi lần gọi. Danh sách mã vạch tự đọc lại ở nền 5 phút một lần. Mã không có giá (404) được ghi vào
 log của `hcrc-api-server` kèm mã hàng và mã điểm.
 
 **Tên hàng, mã vạch, mã hàng, đơn vị tính (bản 14.75, 14.78)**: đổi các thông tin này ở DSMART không làm đổi ngày sửa của giá, nên lượt so toàn bộ mỗi

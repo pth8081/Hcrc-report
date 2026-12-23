@@ -17,20 +17,28 @@
 // lần) — xem api-server/routes/v1/reports.js (definition.attachAltBarcodes).
 const { getPool } = require('../db');
 
-// Bản 14.82: danh mục có hơn 90.000 mã vạch, mỗi lần đọc mất cả giây. Danh sách quá 5 phút thì vẫn trả ngay danh sách đang có và
-// đọc lại ở nền, để không lần quét nào phải chờ. Nhiều yêu cầu cùng lúc chỉ đọc DWH 1 lần. Quá 1 giờ thì chờ đọc mới.
-const CACHE_TTL_MS = 5 * 60 * 1000;
+// Bản 14.82: danh mục có hơn 90.000 mã vạch, mỗi lần đọc mất cả giây. Từ lần dùng đầu tiên, danh sách tự đọc lại 5 phút một lần kể cả
+// khi không ai gọi, nên lần quét không phải chờ và mã vạch mới trong DWH chỉ chậm tối đa khoảng 5 phút. Đọc lại lỗi thì dùng tạm
+// danh sách cũ; cũ quá 1 giờ thì chờ đọc mới, vẫn lỗi thì báo lỗi.
+const REFRESH_MS = 5 * 60 * 1000;
 const STALE_LIMIT_MS = 60 * 60 * 1000;
 let cache = null; // { loadedAt, lookup: Map<MaVach, MaHangHienThi>, bySku: Map<MaHangHienThi, string[]> }
-let loading = null;
+let loading = null; // nhiều yêu cầu cùng lúc chỉ đọc DWH 1 lần
+let timer = null;
+
+function refresh() {
+  loading = loading || readBarcodeData().then((data) => { cache = data; return data; }).finally(() => { loading = null; });
+  return loading;
+}
 
 async function loadBarcodeData() {
-  const age = cache ? Date.now() - cache.loadedAt : Infinity;
-  if (age < CACHE_TTL_MS) return cache;
-  loading = loading || readBarcodeData().then((data) => { cache = data; return data; }).finally(() => { loading = null; });
-  if (age >= STALE_LIMIT_MS) return loading;
-  loading.catch(err => console.warn(`⚠️  [barcodeLookup] Không đọc lại được danh sách mã vạch, dùng tạm danh sách cũ: ${err.message}`));
-  return cache;
+  if (!timer) {
+    timer = setInterval(() => refresh().catch(err =>
+      console.warn(`⚠️  [barcodeLookup] Không đọc lại được danh sách mã vạch, dùng tạm danh sách cũ: ${err.message}`)), REFRESH_MS);
+    timer.unref();
+  }
+  if (cache && Date.now() - cache.loadedAt < STALE_LIMIT_MS) return cache;
+  return refresh();
 }
 
 async function readBarcodeData() {
