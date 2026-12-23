@@ -525,10 +525,12 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // không có, để không hỏi oan 2 mặt hàng khác đơn vị.
     const targetDuplicates = findFileDuplicates({ ...warningOptions, rows: planned.targetSheet.rows, labels: TARGET_CONTENT_LABELS, isSame: sameProduct });
     // Sheet giá: ưu tiên giữ dòng có giá đúng với dòng được giữ ở sheet "Ma hang", để 2 sheet không giữ 2 giá khác nhau.
+    // Có dòng trùng thì tính theo kết quả SAU khi loại trừ: dòng đang lưu bị bỏ cùng thì giá của nó không còn được giữ.
+    const scopeFields = ['maDiemApDung', 'maDiem', 'maDiemLoaiTru', 'apDungMart', 'maDiemLoaiTruMart', 'apDungMinimart', 'maDiemLoaiTruMinimart'];
+    const keptTargetRows = notes => withoutDuplicates(targets.rows, targetDuplicates.pairs, [...scopeFields, ...Object.keys(TARGET_CONTENT_LABELS)], notes);
+    const keptTargets = targetDuplicates.pairs.length ? planBoth(keptTargetRows([]), [], targetDuplicates.pairs).targetsAfter : planned.targetsAfter;
     const pricesByCode = new Map();
-    for (const t of planned.targetsAfter) {
-      if (!targetDuplicates.extra.has(t)) pricesByCode.set(makeKey(t.maHang), [...(pricesByCode.get(makeKey(t.maHang)) || []), t]);
-    }
+    for (const t of keptTargets) pricesByCode.set(makeKey(t.maHang), [...(pricesByCode.get(makeKey(t.maHang)) || []), t]);
     const hasKeptPrice = r => (pricesByCode.get(makeKey(r.maHang)) || []).some(t => sameFields(t, r, ['giaBan', 'giaKM']));
     const withKeptPrice = new Set(planned.pricingSheet.rows.filter(hasKeptPrice));
     const pricingDuplicates = findFileDuplicates({
@@ -545,18 +547,17 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     const isExcluding = conflicts.length > 0 && answer === 'true';
     const priceMismatches = [];
     if (isExcluding) {
-      const scopeFields = ['maDiemApDung', 'maDiem', 'maDiemLoaiTru', 'apDungMart', 'maDiemLoaiTruMart', 'apDungMinimart', 'maDiemLoaiTruMinimart'];
       const [targetNotes, pricingNotes] = [[], []];
       planned = planBoth(
-        withoutDuplicates(targets.rows, targetDuplicates.pairs, [...scopeFields, ...Object.keys(TARGET_CONTENT_LABELS)], targetNotes),
+        keptTargetRows(targetNotes),
         withoutDuplicates(pricing.rows, pricingDuplicates.pairs, [...scopeFields, ...Object.keys(PRICING_CONTENT_LABELS)], pricingNotes),
         targetDuplicates.pairs, pricingDuplicates.pairs
       );
       planned.targetSheet.notes.push(...targetNotes);
       planned.pricingSheet.notes.push(...pricingNotes);
       const asked = new Set(targetDuplicates.pairs.map(([first]) => makeKey(first.maHang)));
-      priceMismatches.push(...planned.pricingSheet.rows.filter(r => asked.has(makeKey(r.maHang)) && !hasKeptPrice(r))
-        .map(r => `Mã hàng "${r.maHang}": dòng ${r.rowNumber} ghi Giá bán ${priceText(r.giaBan)}, Giá KM ${priceText(r.giaKM)}, sheet "${TARGET_SHEET_NAME}" giữ giá khác`));
+      priceMismatches.push(...[...planned.pricingSheet.rows, ...keptRows(planned.pricingSheet.plan)].filter(r => asked.has(makeKey(r.maHang)) && !hasKeptPrice(r))
+        .map(r => `Mã hàng "${r.maHang}": dòng ${r.rowNumber || 'đang lưu'} ghi Giá bán ${priceText(r.giaBan)}, Giá KM ${priceText(r.giaKM)}, sheet "${TARGET_SHEET_NAME}" giữ giá khác`));
     }
     const { targetSheet, pricingSheet, targetsAfter } = planned;
     const targetPlan = targetSheet.plan;
