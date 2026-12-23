@@ -21,7 +21,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 0. Kiểm tra trên `HCRC_DWH` (chỉ đọc), phải ra 1:
    `SELECT COUNT(*) FROM sys.indexes WHERE name = 'IX_ReportFacts_MaHangHienThi' AND is_disabled = 0;`
    Ra 0 thì dừng lại, báo trước khi làm tiếp: không có index này thì API vẫn chậm.
-1. Up code như mọi khi. Kiểm tra: `grep -c "STALE_LIMIT_MS" /opt/Hcrc-report/api-server/lib/barcodeLookup.js` phải ra `3`.
+1. Up code như mọi khi. Kiểm tra: `grep -c "STALE_LIMIT_MS" /opt/Hcrc-report/api-server/lib/barcodeLookup.js` phải ra `2`.
 2. `sudo -u hcrc -H pm2 restart hcrc-api-server`.
 
 **Cách kiểm tra**: quét lại mã `2002306816` trên app, phải ra giá. Trang "Lịch sử gọi API" ở api-admin: thời gian của `gia-ban` phải giảm từ
