@@ -1,0 +1,49 @@
+// lib/promoPriceLookup.js — Giá khuyến mại đang áp dụng của 1 mã hàng tại 1 siêu thị (bản 14.77). Đọc domain `khuyenmai_gia` (ETL
+// đồng bộ 15 phút/lần từ bảng chương trình khuyến mại của DSMART, xem etl/lib/khuyenMaiGiaSync.js). Cần riêng vì bảng giá trung
+// tâm chỉ có khuyến mại của vùng 000 và 002.
+//
+// Thứ tự ưu tiên (người dùng chốt 23/12/2026): khuyến mại riêng của siêu thị, rồi mới tới khuyến mại cả vùng giá.
+const { getPool } = require('../db');
+
+const CACHE_TTL_MS = 60 * 1000;
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+let cache = null; // { expiresAt, bySku: Map<mã hàng, [khuyến mại]> }
+
+async function loadPromosBySku() {
+  if (cache && cache.expiresAt > Date.now()) return cache.bySku;
+  const pool = await getPool('DWH');
+  const { recordset } = await pool.request().query(`
+    SELECT Dimensions, Measures, SyncedAt FROM dwh.ReportFacts WHERE Domain = 'khuyenmai_gia'
+  `);
+  const bySku = new Map();
+  for (const r of recordset) {
+    const d = JSON.parse(r.Dimensions);
+    if (!bySku.has(d.MaHangHienThi)) bySku.set(d.MaHangHienThi, []);
+    bySku.get(d.MaHangHienThi).push({
+      zone: d.MaVungGia, stkId: d.MaKho, code: d.MaChuongTrinh, from: d.TuNgay, to: d.DenNgay,
+      price: JSON.parse(r.Measures).GiaKhuyenMai, syncedAt: r.SyncedAt
+    });
+  }
+  cache = { expiresAt: Date.now() + CACHE_TTL_MS, bySku };
+  return bySku;
+}
+
+const vnDayStart = (day) => Date.parse(`${day}T00:00:00.000Z`) - VN_OFFSET_MS;
+
+// Trả { price, changedAt }: price = null nếu không có khuyến mại; changedAt = lần gần nhất khuyến mại của mã này ở siêu thị này bắt
+// đầu, kết thúc hoặc bị sửa (null nếu không biết). So ngày theo giờ Việt Nam, tính cả ngày cuối (DenNgay).
+function pickPromo(promos, { zone, stkIds, now = Date.now() }) {
+  const today = new Date(now + VN_OFFSET_MS).toISOString().slice(0, 10);
+  const applicable = promos.filter(p => (p.stkId ? stkIds.includes(p.stkId) : p.zone === zone));
+  const active = applicable.filter(p => p.from <= today && today <= p.to);
+  const newestFirst = (a, b) => b.from.localeCompare(a.from) || b.code.localeCompare(a.code);
+  const chosen = active.filter(p => p.stkId).sort(newestFirst)[0] || active.sort(newestFirst)[0] || null;
+
+  const moments = applicable.flatMap(p => [vnDayStart(p.from), vnDayStart(p.to) + DAY_MS]);
+  if (chosen) moments.push(new Date(chosen.syncedAt).getTime());
+  const past = moments.filter(t => t <= now);
+  return { price: chosen ? chosen.price : null, changedAt: past.length ? new Date(Math.max(...past)) : null };
+}
+
+module.exports = { loadPromosBySku, pickPromo };
