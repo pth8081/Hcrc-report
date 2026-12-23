@@ -1,12 +1,22 @@
 // lib/forecastPostRows.js — Dòng cùng mã hàng, cùng phạm vi siêu thị ở file Forecast Post (bản 14.79, quy tắc C4).
 // Người dùng chốt 23/12/2026: "ko trùng 100% dòng, khác đơn vị ko được chặn". Vì vậy:
 //  - Chỉ bỏ dòng giống hệt 100%. Còn lại lưu đủ: mã tạm ("Hàng mới", "MM") dùng cho nhiều mặt hàng, 1 mã bán cả lon lẫn thùng.
-//  - Cùng tên hàng, cùng đơn vị mà khác giá hoặc nội dung: vẫn nhập, chỉ cảnh báo để người nhập xem lại.
+//  - Cùng mặt hàng mà khác giá hoặc nội dung: vẫn nhập, chỉ cảnh báo để người nhập xem lại.
 // CSDL vì thế có thể có nhiều dòng cùng mã + phạm vi, nên ghép dòng trong file với dòng đang lưu theo Id, không theo mã + phạm vi.
 const { makeKey, sameValue, identicalRowNote } = require('./importPlan');
 const { describeRowDifferences, findPriceConflicts } = require('./priceConflict');
 
-const scopeKeyOf = (r) => makeKey(r.maHang, r.maDiemApDung || r.maDiem, r.maDiemLoaiTru, r.apDungMart, r.maDiemLoaiTruMart, r.apDungMinimart, r.maDiemLoaiTruMinimart);
+const PRODUCT_FIELDS = ['skuName', 'donViSanPham'];
+const PRICE_FIELDS = ['giaBan', 'giaKM'];
+const text = (v) => String(v ?? '').trim().toUpperCase();
+
+const scopeKeys = new WeakMap(); // tính 1 lần cho mỗi dòng: các hàm dưới so từng cặp dòng
+function scopeKeyOf(r) {
+  if (!scopeKeys.has(r)) {
+    scopeKeys.set(r, makeKey(r.maHang, r.maDiemApDung || r.maDiem, r.maDiemLoaiTru, r.apDungMart, r.maDiemLoaiTruMart, r.apDungMinimart, r.maDiemLoaiTruMinimart));
+  }
+  return scopeKeys.get(r);
+}
 
 function groupByScope(rows) {
   const groups = new Map();
@@ -18,67 +28,178 @@ function groupByScope(rows) {
   return groups;
 }
 
-// Bỏ dòng giống hệt 1 dòng trước đó. Gọi SAU khi mã kho đã quy về Mã Điểm. labels: { tên trường: tên cột }.
-function dropIdenticalRows(rows, labels, notes) {
-  const dropped = new Set();
-  for (const group of groupByScope(rows).values()) {
-    const kept = [];
-    for (const r of group) {
-      const same = kept.find(k => !describeRowDifferences(k, r, labels));
-      if (!same) { kept.push(r); continue; }
-      dropped.add(r);
-      notes.push(identicalRowNote(`Mã hàng "${r.maHang}": dòng ${r.rowNumber} giống hệt dòng ${same.rowNumber}`));
+// 2 dòng cùng mã có phải cùng 1 mặt hàng không. Khác đơn vị là mặt hàng khác. Mã thật (toàn chữ số) thì tên khác nhau chỉ là cách gọi;
+// mã tạm ("Hàng mới") thì tên khác là mặt hàng khác. Ô để trống thì không chắc là khác, tính là giống.
+const isDifferent = (a, b) => text(a) && text(b) && text(a) !== text(b);
+const isRealCode = (r) => /^\d+$/.test(text(r.maHang));
+function sameProduct(a, b) {
+  if (isDifferent(a.donViSanPham, b.donViSanPham)) return false;
+  return isRealCode(a) || !isDifferent(a.skuName, b.skuName);
+}
+
+// Nội dung 1 dòng để so giống hệt 100%: ô số gõ dạng chữ coi như số, trừ mã có số 0 ở đầu.
+function contentOf(row, fields) {
+  return JSON.stringify(fields.map(f => {
+    const v = String(row[f] ?? '').trim();
+    return v !== '' && !/^0\d/.test(v) && Number.isFinite(Number(v)) ? Number(v) : v;
+  }));
+}
+
+function dropIdentical(group, fields, notes) {
+  const first = new Map();
+  return group.filter(r => {
+    const content = contentOf(r, fields);
+    const same = first.get(content);
+    if (!same) { first.set(content, r); return true; }
+    notes.push(identicalRowNote(`Mã hàng "${r.maHang}": dòng ${r.rowNumber} giống hệt dòng ${same.rowNumber}`));
+    return false;
+  });
+}
+
+const sameFields = (a, b, fields) => fields.every(f => sameValue(a[f], b[f]) || text(a[f]) === text(b[f]));
+
+// File đủ cột. Trả các cặp [dòng trong file, dòng đang lưu].
+function pairFullRows(group, stored, { fields, isLinked, isSame }) {
+  const pairs = [];
+  let left = group;
+  const free = new Set(stored);
+  const take = (match) => {
+    left = left.filter(r => {
+      const old = [...free].find(o => match(r, o));
+      if (!old) return true;
+      pairs.push([r, old]);
+      free.delete(old);
+      return false;
+    });
+  };
+  take((r, o) => sameFields(r, o, fields));
+  take(isLinked);
+  // Còn lại: chỉ ghép khi cùng mặt hàng và số dòng của mặt hàng đó ở 2 bên bằng nhau. Không thì thêm mới, dòng cũ giữ lại và báo.
+  const olds = [...free];
+  const oldCount = new Map(left.map(r => [r, olds.filter(o => isSame(r, o)).length]));
+  const rowCount = new Map(olds.map(o => [o, left.filter(r => isSame(r, o)).length]));
+  take((r, o) => rowCount.get(o) === oldCount.get(r) && isSame(r, o));
+  return pairs;
+}
+
+// File thiếu tên, đơn vị hoặc giá (chỉ để sửa vài cột) mà mã này có nhiều dòng: chỉ ghép khi các cột có trong file chỉ ra đúng 1
+// dòng đang lưu. Trả null nếu không chắc.
+function pairColumnEdit(group, stored, { identities, absent }) {
+  const pairs = [];
+  for (const r of group) {
+    let old = null;
+    for (const identity of identities) {
+      const present = identity.filter(f => !absent.has(f));
+      const found = present.length ? stored.filter(o => sameFields(r, o, present)) : [];
+      if (found.length === 1) { [old] = found; break; }
     }
+    if (!old) return null;
+    pairs.push([r, old]);
   }
-  return rows.filter(r => !dropped.has(r));
+  return new Set(pairs.map(p => p[1])).size === pairs.length ? pairs : null;
+}
+
+// File thiếu cột phụ (scheme, mã tặng kèm, HOT): giá trị cũ của cột đó được giữ theo dòng đã ghép. Nếu còn dòng đang lưu khác cũng
+// ghép được như vậy mà giá trị cũ khác nhau thì không biết giữ giá trị nào.
+function isUnclear(group, all, pairs, stored, { fields, absent, isSame }) {
+  const kept = [...absent];
+  const present = fields.filter(f => !absent.has(f));
+  const exact = (r, o) => sameFields(r, o, [...PRODUCT_FIELDS, ...PRICE_FIELDS].filter(f => fields.includes(f)));
+  const owner = new Map(pairs.map(([r, o]) => [o, r]));
+  const hasRival = ([r, old]) => stored.some(o => o !== old && !sameFields(o, old, kept)
+    && (exact(r, old) ? exact(r, o) : isSame(r, o) && !(owner.has(o) && exact(owner.get(o), o))));
+  return pairs.some(hasRival) || all.filter(r => !group.includes(r)).some(r => stored.filter(o => sameFields(r, o, present)).length > 1);
 }
 
 /**
- * Ghép mỗi dòng trong file với tối đa 1 dòng đang lưu cùng mã + phạm vi, gắn `id` của dòng đó để cập nhật. Thứ tự:
- *  1. giống hệt; 2. cùng tên hàng + đơn vị (productFields); 3. số dòng còn lại 2 bên bằng nhau thì ghép lần lượt
- *     (1 dòng cũ, 1 dòng mới: cập nhật như trước nay).
- * Không ghép được thì thêm mới, dòng cũ giữ nguyên và được báo lại, không tự xoá.
- * Trả hàm lấy khoá cho planImport().
+ * Bỏ dòng giống hệt rồi ghép mỗi dòng còn lại với tối đa 1 dòng đang lưu cùng mã + phạm vi, gắn `id` của dòng đó để cập nhật.
+ * Không ghép được thì thêm mới; dòng cũ giữ nguyên và được báo lại (leftoverRows), không tự xoá, không ghi đè mặt hàng khác.
+ * fields: các cột nội dung. missing: cột file không có. isLinked(row, old): cách ghép riêng của từng sheet.
+ * isSame(row, old): cùng mặt hàng. identities: các nhóm cột chỉ ra đúng 1 dòng khi file thiếu cột.
+ * Trả { rows, keyOf (cho planImport), notes, unclear (mã không biết cập nhật dòng nào, phải báo lỗi) }.
  */
-function matchStoredRows(rows, existing, { fields, productFields = [], missing = [] }) {
+function matchStoredRows(rows, existing, { fields, missing, isLinked, isSame, identities }) {
   const absent = new Set(missing.map(m => m.field));
-  const steps = [fields, productFields].map(list => list.filter(f => !absent.has(f))).filter(list => list.length);
+  const isColumnEdit = [...PRODUCT_FIELDS, ...PRICE_FIELDS].some(f => absent.has(f)); // file chỉ để sửa vài cột, không phải khai mặt hàng mới
   const keys = new Map(existing.map(e => [e, `old:${e.id}`]));
-  rows.forEach((r, i) => keys.set(r, `new:${i}`));
   const storedGroups = groupByScope(existing);
-  const pair = (row, old) => { row.id = old.id; keys.set(row, keys.get(old)); };
-
-  for (const [key, group] of groupByScope(rows)) {
-    const free = new Set(storedGroups.get(key) || []);
-    let left = group;
-    for (const step of steps) {
-      left = left.filter(r => {
-        const old = [...free].find(o => step.every(f => sameValue(r[f], o[f])));
-        if (!old) return true;
-        pair(r, old);
-        free.delete(old);
-        return false;
-      });
+  const notes = [];
+  const unclear = new Set();
+  const dropped = new Set(rows);
+  for (const [key, all] of groupByScope(rows)) {
+    const stored = storedGroups.get(key) || [];
+    const group = dropIdentical(all, fields, []);
+    const present = fields.filter(f => !absent.has(f));
+    let pairs;
+    if (isColumnEdit && stored.length) {
+      // Mã tạm mà tên khác thì có thể là mặt hàng khác, không phải sửa tên: để pairColumnEdit() báo không rõ.
+      const isOnly = stored.length === 1 && group.length === 1 && (isRealCode(group[0]) || !isDifferent(group[0].skuName, stored[0].skuName));
+      pairs = isOnly ? [[group[0], stored[0]]] : pairColumnEdit(group, stored, { identities, absent });
+    } else {
+      pairs = pairFullRows(group, stored, { fields: present, isLinked, isSame });
+      if (absent.size && isUnclear(group, all, pairs, stored, { fields, absent, isSame })) pairs = null;
     }
-    if (left.length === free.size) [...free].forEach((old, i) => pair(left[i], old));
+    if (!pairs) { unclear.add(all[0].maHang); continue; }
+    dropIdentical(all, fields, notes);
+    group.forEach(r => { dropped.delete(r); keys.set(r, `new:${r.rowNumber}`); });
+    for (const [r, old] of pairs) { r.id = old.id; keys.set(r, keys.get(old)); }
   }
-  return (r) => keys.get(r);
+  return { rows: rows.filter(r => !dropped.has(r)), keyOf: (r) => keys.get(r), notes, unclear: [...unclear] };
 }
 
-const text = (v) => String(v ?? '').trim().toUpperCase();
-// Để trống tên hoặc đơn vị thì không chắc là mặt hàng khác, vẫn tính là cùng mặt hàng để được cảnh báo.
-const sameProduct = (a, b) => ['skuName', 'donViSanPham'].every(f => !text(a[f]) || !text(b[f]) || text(a[f]) === text(b[f]));
+// Sheet "Ma hang": tên hàng và đơn vị cho biết là mặt hàng nào.
+function matchTargets(rows, existing, options) {
+  return matchStoredRows(rows, existing, {
+    ...options, isSame: sameProduct,
+    isLinked: (r, o) => sameFields(r, o, PRODUCT_FIELDS),
+    identities: [PRODUCT_FIELDS, [...PRODUCT_FIELDS, ...PRICE_FIELDS]]
+  });
+}
+
+// Sheet "Chi tiet sieu thi" không có tên hàng, đơn vị: nhìn sang sheet "Ma hang". targets: các dòng "Ma hang" sau khi nhập;
+// storedTargets: trước khi nhập.
+//  - Giá ở "Ma hang" vừa đổi từ A sang B thì dòng giá A ở đây chính là dòng giá B trong file.
+//  - Mã có nhiều mặt hàng thì không ghép theo thứ tự, vì không biết giá nào của món nào.
+function matchPricing(rows, existing, { targets, storedTargets, ...options }) {
+  const isOneProduct = oneProductCheck(targets);
+  const storedById = new Map(storedTargets.map(t => [t.id, t]));
+  const moves = new Map();
+  for (const t of targets) {
+    const old = storedById.get(t.id);
+    if (!old || old === t || sameFields(t, old, PRICE_FIELDS)) continue;
+    const code = text(t.maHang);
+    if (!moves.has(code)) moves.set(code, []);
+    moves.get(code).push([old, t]);
+  }
+  return matchStoredRows(rows, existing, {
+    ...options, isSame: isOneProduct,
+    isLinked: (r, o) => (moves.get(text(r.maHang)) || []).some(([from, to]) => sameFields(o, from, PRICE_FIELDS) && sameFields(r, to, PRICE_FIELDS)),
+    identities: [PRICE_FIELDS]
+  });
+}
+
+// Mã chỉ có 1 mặt hàng ở sheet "Ma hang" (hoặc không có ở đó).
+function oneProductCheck(targets) {
+  const several = new Set();
+  const first = new Map();
+  for (const t of targets) {
+    const code = text(t.maHang);
+    if (!first.has(code)) first.set(code, t);
+    else if (!sameProduct(first.get(code), t)) several.add(code);
+  }
+  return (r) => !several.has(text(r.maHang));
+}
 
 /**
  * Cảnh báo (không chặn): cùng mặt hàng, cùng siêu thị mà khai khác nhau. rows: dòng trong file. oldRows: dòng đang lưu
- * vẫn còn sau khi nhập. isSameProduct(a, b): 2 dòng có phải cùng 1 mặt hàng không.
+ * vẫn còn sau khi nhập. isSame(a, b): 2 dòng có phải cùng 1 mặt hàng không.
  */
-function sameStoreWarnings({ rows, oldRows, labels, priceLabels, storesOf, nameOf, isSameProduct = sameProduct }) {
+function sameStoreWarnings({ rows, oldRows, labels, priceLabels, storesOf, nameOf, isSame }) {
   const warnings = [];
   const inFile = new Set(rows);
   for (const group of groupByScope([...rows, ...oldRows]).values()) {
     group.forEach((r, i) => {
-      const first = group.slice(0, i).find(x => (inFile.has(x) || inFile.has(r)) && isSameProduct(x, r));
+      const first = i && group.find((x, j) => j < i && (inFile.has(x) || inFile.has(r)) && isSame(x, r));
       const diffs = first && describeRowDifferences(first, r, labels);
       if (diffs) warnings.push(`Mã hàng "${r.maHang}": ${nameOf(first, !inFile.has(first))} và ${nameOf(r, !inFile.has(r))} khác nhau (${diffs})`);
     });
@@ -86,7 +207,7 @@ function sameStoreWarnings({ rows, oldRows, labels, priceLabels, storesOf, nameO
   // Khác cách khai phạm vi nhưng có chung siêu thị (vd "All" và "004"): chỉ báo khi khác giá.
   return warnings.concat(findPriceConflicts({
     rows, oldRows, storesOf, nameOf, labels: priceLabels,
-    skipPair: (a, b) => scopeKeyOf(a) === scopeKeyOf(b) || !isSameProduct(a, b)
+    skipPair: (a, b) => scopeKeyOf(a) === scopeKeyOf(b) || !isSame(a, b)
   }));
 }
 
@@ -99,4 +220,7 @@ function leftoverRows(plan, rows) {
   return plan.notInFile.filter(r => newCodes.has(makeKey(r.maHang)) || scopes.has(scopeKeyOf(r)));
 }
 
-module.exports = { dropIdenticalRows, matchStoredRows, sameProduct, sameStoreWarnings, leftoverRows };
+const MAX_LISTED = 100;
+const capList = (list) => (list.length > MAX_LISTED ? [...list.slice(0, MAX_LISTED), `... và ${list.length - MAX_LISTED} trường hợp nữa`] : list);
+
+module.exports = { capList, matchTargets, matchPricing, oneProductCheck, sameProduct, sameStoreWarnings, leftoverRows };

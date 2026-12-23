@@ -19,12 +19,14 @@ const money = (v) => v.toLocaleString('vi-VN');
 
 // 2 dòng cùng mã, cùng siêu thị chỉ được bỏ 1 dòng khi giống hệt 100%. Trả câu nêu các cột khác nhau (ô trống cũng
 // là khác), hoặc '' nếu giống hệt. labels: { tên trường: tên cột }.
+// Mã có số 0 ở đầu là chữ, không phải số: "0123" khác "123".
+const asNumber = (v) => (/^\s*0\d/.test(String(v ?? '')) ? null : toPrice(v));
 const cellText = (v) => {
   if (v === null || v === undefined || String(v).trim() === '') return 'trống';
-  return toPrice(v) !== null ? money(toPrice(v)) : `"${String(v).trim()}"`;
+  return asNumber(v) !== null ? money(asNumber(v)) : `"${String(v).trim()}"`;
 };
 function describeRowDifferences(rowA, rowB, labels) {
-  const same = (a, b) => (toPrice(a) !== null && toPrice(b) !== null ? sameValue(toPrice(a), toPrice(b)) : cellText(a) === cellText(b));
+  const same = (a, b) => (asNumber(a) !== null && asNumber(b) !== null ? sameValue(asNumber(a), asNumber(b)) : cellText(a) === cellText(b));
   return Object.entries(labels).filter(([f]) => !same(rowA[f], rowB[f]))
     .map(([f, label]) => `${label}: ${cellText(rowA[f])} và ${cellText(rowB[f])}`).join('; ');
 }

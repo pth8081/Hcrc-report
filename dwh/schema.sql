@@ -1121,7 +1121,7 @@ GO
 -- áp dụng khác nhau (vd 1 dòng chỉ Mart giá X, 1 dòng chỉ Minimart giá Y),
 -- mỗi dòng giữ bộ Giá/Scheme/HOT RIÊNG. Xem etl/lib/forecastPostImport.js
 -- (parseTargetSheet() dedup theo phạm vi + MERGE_TARGET_SQL khớp theo
--- phạm vi) và rp-server/lib/forecastPostRunner.js (findTargetForStore()
+-- phạm vi) và rp-server/lib/forecastPostRunner.js (findTargetsForPricing()
 -- tra ĐÚNG dòng Target khớp phạm vi cho từng dòng Pricing, thay vì Map
 -- 1-mã-hàng-1-giá-trị cũ).
 -- KHÔNG thay bằng 1 UNIQUE constraint RỘNG HƠN gồm đủ 6 cột phạm vi (ý

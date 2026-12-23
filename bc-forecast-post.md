@@ -310,19 +310,25 @@ cùng mã, cùng siêu thị mà 2 giá khác nhau (bản 14.67). Áp dụng cho
 - **Chỉ bỏ bớt khi 2 dòng giống hệt 100%** (cùng mã, cùng phạm vi, mọi cột còn lại giống nhau; mã kho đã quy về Mã Điểm). Khác tên
   hàng, khác đơn vị, khác giá hay khác bất kỳ cột nào thì nhập đủ. Ví dụ: "Hàng mới" dùng chung cho 7 mặt hàng, mã 2002306816 bán
   "L" 21.000 và "Thùng/24" 504.000.
-- **Cảnh báo, không chặn**: cùng mã, cùng tên hàng, cùng đơn vị, cùng phạm vi mà khác bất kỳ cột nào; hoặc khác cách khai phạm vi
-  nhưng có chung siêu thị (`All` và `004`) mà khác giá. Tên hàng hoặc đơn vị để trống thì coi như giống. Sheet "Chi tiet sieu thi"
+- **Thế nào là cùng 1 mặt hàng**: cùng mã và cùng đơn vị. Mã tạm (có chữ, như "Hàng mới", "MM") thì còn phải cùng tên hàng; mã thật
+  (toàn chữ số) thì tên khác nhau chỉ là cách gọi. Tên hoặc đơn vị để trống thì coi như giống. Không phân biệt chữ hoa, chữ thường.
+- **Cảnh báo, không chặn**: cùng 1 mặt hàng, cùng phạm vi mà khác bất kỳ cột nào; hoặc khác cách khai phạm vi nhưng có chung siêu
+  thị (`All` và `004`) mà khác giá. Liệt kê tối đa 100 trường hợp. Sheet "Chi tiet sieu thi"
   không có tên hàng và đơn vị, nên chỉ cảnh báo khi mã đó chỉ có 1 mặt hàng ở sheet "Ma hang". So cả với dòng đang lưu còn lại.
-- **Nhập lại file**: mỗi dòng trong file được ghép với 1 dòng đang lưu cùng mã + phạm vi, theo thứ tự: giống hệt; cùng tên hàng +
-  đơn vị; còn lại mà 2 bên bằng số dòng thì ghép lần lượt. Ghép được thì cập nhật, không ghép được thì thêm mới. Dòng cũ không ứng
-  với dòng nào trong file **vẫn giữ** và được liệt kê sau khi nhập; muốn bỏ thì xoá dòng đó hoặc chọn "Thay toàn bộ".
+- **Nhập lại file**: mỗi dòng trong file được ghép với 1 dòng đang lưu cùng mã + phạm vi để cập nhật, theo thứ tự: giống hệt; cùng tên
+  hàng + đơn vị (sheet "Chi tiet sieu thi": dòng có giá cũ mà sheet "Ma hang" vừa đổi sang giá mới); cùng 1 mặt hàng và số dòng 2 bên
+  bằng nhau. Không ghép được thì **thêm mới, không ghi đè mặt hàng khác**. Dòng cũ không ứng với dòng nào trong file **vẫn giữ** và
+  được liệt kê sau khi nhập (ví dụ đổi đơn vị "L" thành "Thùng", đổi tên mã tạm); muốn bỏ thì xoá dòng đó hoặc chọn "Thay toàn bộ".
+- **File thiếu cột** mà mã có nhiều dòng cùng phạm vi: chỉ nhập khi các cột còn lại chỉ ra đúng 1 dòng đang lưu. Không chắc là dòng nào
+  thì báo lỗi, không nhập gì, liệt kê mã; cần lấy file đủ cột bằng "Xuất Excel" rồi sửa trên đó.
 - Có người khác vừa nhập hoặc xoá dòng của cùng chiến dịch trong lúc đang ghi thì báo lỗi, không ghi gì, chỉ cần nhập lại.
 
 **Báo cáo hiện các dòng này thế nào:**
-- Sheet "Ma hang": mỗi dòng khai là 1 dòng báo cáo, đúng tên, đơn vị, giá của dòng đó.
+- Sheet "Ma hang": mỗi dòng khai là 1 dòng báo cáo, đúng đơn vị, giá của dòng đó. Tên hàng lấy theo hệ thống, mã chưa có tên trên hệ
+  thống thì lấy tên đã khai.
 - Sheet "Chi tiết theo siêu thị": mỗi dòng giá là 1 dòng cho mỗi siêu thị. Tên hàng lấy theo tên trên hệ thống; mã chưa có tên trên hệ
   thống thì lấy tên và HOT ở dòng "Ma hang" cùng phạm vi, **cùng Giá bán và Giá KM** (rồi cùng Scheme, mã tặng kèm). Nhiều mặt hàng
-  cùng giá thì mỗi mặt hàng 1 dòng. Không dòng nào khớp giá mà mã đó có nhiều tên khác nhau thì hiện "Không có tên hàng trên hệ
+  cùng giá thì mỗi mặt hàng 1 dòng; nếu số dòng giá bằng số mặt hàng thì ghép lần lượt theo thứ tự khai. Không dòng nào khớp giá mà mã đó có nhiều tên khác nhau thì hiện "Không có tên hàng trên hệ
   thống", không đoán.
 - **Số bán, tồn kho, số lượng dự kiến đặt hàng là của cả mã hàng**, tính theo đơn vị trên DSMART. Mã khai 2 dòng (lon và thùng) thì 2
   dòng hiện cùng một số, **không cộng 2 dòng lại** và không tự đổi ra thùng.

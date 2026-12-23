@@ -136,7 +136,7 @@ const TARGET_EXAMPLE_ROWS = [
 const TARGET_GUIDE_LINES = [
   'XOÁ 3 dòng ví dụ trước khi nhập — chỉ giữ lại để minh hoạ đúng khuôn cột.',
   '"Mã hàng" = mã hàng người dùng thực tế có/dán (SKU_CODE trên DSMART16) — BẮT BUỘC. Thông thường 1 dòng/mã hàng/chiến dịch; CHO PHÉP nhiều dòng CÙNG mã hàng: khác siêu thị, khác tên hàng (mã tạm như "Hàng mới"), khác đơn vị (lon, thùng), khác giá. Hệ thống chỉ bỏ bớt khi 2 dòng GIỐNG HỆT NHAU ở mọi cột.',
-  'Cùng mã hàng, cùng tên, cùng đơn vị, CÙNG 1 siêu thị mà khai khác giá: hệ thống VẪN NHẬP đủ các dòng và hiện cảnh báo để bạn xem lại, kể cả khi 1 dòng ghi "All", 1 dòng ghi mã điểm.',
+  'Cùng mã hàng, cùng đơn vị (mã tạm thì cùng cả tên), CÙNG 1 siêu thị mà khai khác giá: hệ thống VẪN NHẬP đủ các dòng và hiện cảnh báo để bạn xem lại, kể cả khi 1 dòng ghi "All", 1 dòng ghi mã điểm.',
   '"Mã điểm áp dụng" — để trống hoặc gõ "All" = áp dụng CẢ CHUỖI; hoặc gõ danh sách Mã Điểm (etl.DiemStkMapping.MaDiem, mã 3 số, vd "001, 004" — KHÔNG gõ mã kho/STK_ID, 1 Mã Điểm có thể gồm nhiều mã kho) cách nhau dấu phẩy = CHỈ áp dụng đúng các điểm đó.',
   '"Mã điểm loại trừ" — CHỈ có tác dụng khi "Mã điểm áp dụng" đang là "All"/để trống — gõ danh sách Mã Điểm (cùng khuôn 3 số như trên) cách nhau dấu phẩy = áp dụng TẤT CẢ các điểm TRỪ những điểm này.',
   'KHÔNG được vừa điền "Mã điểm áp dụng" cụ thể vừa điền "Mã điểm loại trừ" cho CÙNG 1 dòng — hệ thống sẽ báo lỗi.',

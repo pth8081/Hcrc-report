@@ -150,8 +150,8 @@ export default function ForecastPostCampaignsPage() {
       <ol>
         <li><strong>Sheet "Ma hang"</strong> — Chỉ tiêu Mã hàng: Giá bán/Giá KM/Scheme KM/Mã hàng
           tặng kèm/HOT/Đơn vị sản phẩm theo phạm vi siêu thị áp dụng/loại trừ (thường 1 dòng/mã hàng,
-          nhưng CHO PHÉP nhiều dòng CÙNG mã hàng nếu phạm vi khác nhau — vd 1 dòng chỉ Mart giá X, 1
-          dòng chỉ Minimart giá Y) — báo cáo tự đối chiếu với TB 15 ngày/Tổng 15 ngày cao nhất tính từ
+          nhưng CHO PHÉP nhiều dòng CÙNG mã hàng khi khác siêu thị, khác tên hàng, khác đơn vị hoặc khác giá;
+          chỉ dòng giống hệt nhau mới bị bỏ bớt) — báo cáo tự đối chiếu với TB 15 ngày/Tổng 15 ngày cao nhất tính từ
           số liệu bán hàng thật.</li>
         <li><strong>Sheet "Chi tiet sieu thi"</strong> — Giá/Scheme KM: Giá bán/Giá KM/Scheme KM nhập
           tay TRƯỚC khi IT cài khuyến mãi thật lên DSMART16 (giai đoạn lập kế hoạch, KHÔNG đọc ngược
@@ -354,11 +354,11 @@ function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
           </>
         )}
         <ImportNotes
-          title={`⚠️ ${sheetResult.sameStoreWarnings.length} trường hợp cùng mặt hàng, cùng siêu thị mà khai khác nhau. Hệ thống đã nhập đủ các dòng, bạn xem lại dòng nào sai:`}
+          title={`⚠️ ${sheetResult.sameStoreWarningCount} trường hợp cùng mặt hàng, cùng siêu thị mà khai khác nhau. Hệ thống đã nhập đủ các dòng, bạn xem lại dòng nào sai:`}
           items={sheetResult.sameStoreWarnings}
         />
         <ImportNotes
-          title={`⚠️ ${sheetResult.oldScopeRows.length} dòng cũ của mã hàng có trong file vẫn còn trong hệ thống và vẫn hiện trên báo cáo, vì file không có dòng này. Muốn bỏ thì xoá dòng đó, hoặc nhập lại và chọn "Thay toàn bộ":`}
+          title={`⚠️ ${sheetResult.oldScopeRowCount} dòng cũ của mã hàng có trong file vẫn còn trong hệ thống và vẫn hiện trên báo cáo, vì file không có dòng này. Muốn bỏ thì xoá dòng đó, hoặc nhập lại và chọn "Thay toàn bộ":`}
           items={sheetResult.oldScopeRows}
         />
         {sheetResult.autoMapped?.length > 0 && (

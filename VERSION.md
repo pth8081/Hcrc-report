@@ -62,8 +62,9 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 Theo yêu cầu người dùng 23/12/2026: *"Bạn xem lại ko trùng 100% dòng, khác đơn vị ko được chặn nhé"*. Sửa quy tắc C4 cho Forecast Post.
 
 - Cùng mã, cùng siêu thị mà khác tên hàng, khác đơn vị hoặc khác giá: nhập đủ, không chặn cả file nữa.
-- Cùng tên, cùng đơn vị mà khai khác nhau (ví dụ 2 giá KM): vẫn nhập, hiện cảnh báo để xem lại.
-- Nhập lại file không nhân đôi dòng. Dòng cũ không còn trong file được giữ và liệt kê ra.
+- Cùng 1 mặt hàng mà khai khác nhau (ví dụ 2 giá KM): vẫn nhập, hiện cảnh báo để xem lại.
+- Nhập lại file không nhân đôi dòng, không ghi đè mặt hàng khác cùng mã. Dòng cũ không còn trong file được giữ và liệt kê ra.
+- File thiếu cột mà mã có nhiều dòng, không rõ sửa dòng nào: báo lỗi, không nhập.
 - Báo cáo sheet "Chi tiết theo siêu thị": mã tạm ("Hàng mới", "MM") hiện đúng tên từng mặt hàng theo giá.
 - Weekly Post và các trang nhập khác không đổi.
 

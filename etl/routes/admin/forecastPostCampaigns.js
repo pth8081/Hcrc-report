@@ -23,9 +23,9 @@ const {
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, planSummary, planText, makeKey
+  planImport, askReplaceConfirm, wantsReplaceAll, planSummary, planText
 } = require('../../lib/importPlan');
-const { dropIdenticalRows, matchStoredRows, sameProduct, sameStoreWarnings, leftoverRows } = require('../../lib/forecastPostRows');
+const { capList, matchTargets, matchPricing, oneProductCheck, sameProduct, sameStoreWarnings, leftoverRows } = require('../../lib/forecastPostRows');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -469,11 +469,6 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       return res.status(400).json({ error: allErrors.join(' \n') });
     }
 
-    // Chỉ bỏ dòng giống hệt 100%, dòng khác nhau thì nhập đủ (quy tắc C4, xem lib/forecastPostRows.js).
-    const identicalNotes = { targets: [], pricing: [] };
-    const targetRows = dropIdenticalRows(targets.rows, TARGET_CONTENT_LABELS, identicalNotes.targets);
-    const pricingRows = dropIdenticalRows(pricing.rows, PRICING_CONTENT_LABELS, identicalNotes.pricing);
-
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);
     if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
@@ -491,14 +486,29 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     const describe = r => `${r.maHang}${r.skuName ? ` ${r.skuName}` : ''} (${scopeText(r)}; Giá bán ${priceText(r.giaBan)}, Giá KM ${priceText(r.giaKM)})`;
     const scopeColumns = 'MaHang, MaDiemLoaiTru, ApDungMart, MaDiemLoaiTruMart, ApDungMinimart, MaDiemLoaiTruMinimart, GiaBan, GiaKM, SchemeKM, MaHangTangKem';
     const replaceAll = wantsReplaceAll(req.body);
-    const planSheet = (rows, missing, existing, labels, productFields) => {
+    // Chỉ bỏ dòng giống hệt 100%, dòng khác nhau thì nhập đủ (quy tắc C4, xem lib/forecastPostRows.js).
+    const planSheet = (sheet, match, existing, labels, extra) => {
       const fields = Object.keys(labels);
-      return planImport({ rows, existing, missing, fields, replaceAll, keyOf: matchStoredRows(rows, existing, { fields, productFields, missing }) });
+      const { rows, keyOf, notes, unclear } = match(sheet.rows, existing, { fields, missing: sheet.missing, ...extra });
+      return { rows, notes, unclear, plan: planImport({ rows, existing, missing: sheet.missing, fields, replaceAll, keyOf }) };
     };
+    const keptRows = (plan) => { const deleted = new Set(plan.toDelete); return plan.notInFile.filter(r => !deleted.has(r)); };
     const storedTargets = await loadExisting('dwh.ForecastPostTargets', `${scopeColumns}, MaDiemApDung, SkuName, Hot, DonViSanPham`);
     const storedPricing = await loadExisting('dwh.ForecastPostPricing', `${scopeColumns}, MaDiem`);
-    const targetPlan = planSheet(targetRows, targets.missing, storedTargets, TARGET_CONTENT_LABELS, ['skuName', 'donViSanPham']);
-    const pricingPlan = planSheet(pricingRows, pricing.missing, storedPricing, PRICING_CONTENT_LABELS);
+    const targetSheet = planSheet(targets, matchTargets, storedTargets, TARGET_CONTENT_LABELS);
+    const targetsAfter = [...targetSheet.rows, ...keptRows(targetSheet.plan)];
+    const pricingSheet = planSheet(pricing, matchPricing, storedPricing, PRICING_CONTENT_LABELS, { targets: targetsAfter, storedTargets });
+    const targetPlan = targetSheet.plan;
+    const pricingPlan = pricingSheet.plan;
+
+    const unclear = [[TARGET_SHEET_NAME, targets, targetSheet], [PRICING_SHEET_NAME, pricing, pricingSheet]].flatMap(([name, sheet, { unclear: codes }]) => codes
+      .map(code => `Sheet "${name}": Mã hàng "${code}", file thiếu cột ${sheet.missing.map(m => `"${m.label}"`).join(', ')}`));
+    if (unclear.length) {
+      return res.status(400).json({
+        error: `Chưa nhập gì: ${unclear.length} mã dưới đây có nhiều dòng cùng siêu thị, file lại thiếu cột nên không biết sửa dòng nào. Bấm "Xuất Excel" để lấy file đủ cột, sửa trên file đó rồi nhập lại.`,
+        rowErrors: capList(unclear)
+      });
+    }
 
     const confirm = askReplaceConfirm(req.body, [
       { label: `Sheet "${TARGET_SHEET_NAME}"`, plan: targetPlan, describe },
@@ -512,36 +522,32 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // COMMIT xong trước khi biết Pricing lỗi hay không, trái với đúng ý đồ
     // "không ghi gì nếu còn lỗi" — xem chú thích đầy đủ ở
     // lib/forecastPostImport.js:writeTargetBatches()).
-    await upsertForecastPostBoth(pool, Number(req.params.id), targetRows, pricingRows, req.admin.username, {
+    await upsertForecastPostBoth(pool, Number(req.params.id), targetSheet.rows, pricingSheet.rows, req.admin.username, {
       oldTargets: targetPlan.toDelete, oldPricing: pricingPlan.toDelete, storedTargets, storedPricing
     });
 
     // Cảnh báo cùng mặt hàng, cùng siêu thị mà khai khác nhau, tính cả dòng đang lưu còn lại.
-    const keptRows = (plan) => { const deleted = new Set(plan.toDelete); return plan.notInFile.filter(r => !deleted.has(r)); };
-    const targetsByCode = new Map();
-    for (const t of [...targetRows, ...keptRows(targetPlan)]) {
-      const code = makeKey(t.maHang);
-      if (!targetsByCode.has(code)) targetsByCode.set(code, []);
-      targetsByCode.get(code).push(t);
-    }
-    // Sheet "Chi tiet sieu thi" không có tên hàng, đơn vị: mã nào có nhiều mặt hàng ở sheet "Ma hang" thì khác giá là bình thường.
-    const isOneProduct = (a) => (targetsByCode.get(makeKey(a.maHang)) || []).every((t, i, list) => sameProduct(list[0], t));
-    const warningsOf = (rows, plan, labels, isSameProduct) => sameStoreWarnings({
-      rows, oldRows: keptRows(plan), labels, priceLabels: PRICE_LABELS, isSameProduct,
-      storesOf: r => storesOfRow(r, diemLookup),
-      nameOf: (r, isOld) => (isOld ? `dòng đang lưu (${scopeText(r)})` : `dòng ${r.rowNumber} (${scopeText(r)})`)
-    });
-    const resultOf = (rows, plan, notes, autoMapped, warnings) => ({
-      ...planSummary(plan), rowErrors: notes, autoMapped, sameStoreWarnings: warnings, oldScopeRows: leftoverRows(plan, rows).map(describe)
-    });
+    const resultOf = ({ rows, plan, notes }, labels, isSame, autoMapped) => {
+      const warnings = sameStoreWarnings({
+        rows, oldRows: keptRows(plan), labels, priceLabels: PRICE_LABELS, isSame,
+        storesOf: r => storesOfRow(r, diemLookup),
+        nameOf: (r, isOld) => (isOld ? `dòng đang lưu (${scopeText(r)})` : `dòng ${r.rowNumber} (${scopeText(r)})`)
+      });
+      const leftovers = leftoverRows(plan, rows).map(describe);
+      return {
+        ...planSummary(plan), rowErrors: notes, autoMapped,
+        sameStoreWarnings: capList(warnings), sameStoreWarningCount: warnings.length,
+        oldScopeRows: capList(leftovers), oldScopeRowCount: leftovers.length
+      };
+    };
     await logAction(req, {
       module: 'Chiến dịch Forecast Post', actionType: 'NHAP_FILE_FORECAST_POST', targetObject: `Campaign ${req.params.id}`,
       description: `Nhập file Forecast Post gộp: sheet "Ma hang" ${planText(targetPlan)}; sheet "Chi tiet sieu thi" ${planText(pricingPlan)}`
         + (autoMappedTargets.length || autoMappedPricing.length ? `; tự nội suy ${autoMappedTargets.length + autoMappedPricing.length} mã kho sang Mã Điểm` : '')
     });
     res.json({
-      targets: resultOf(targetRows, targetPlan, identicalNotes.targets, autoMappedTargets, warningsOf(targetRows, targetPlan, TARGET_CONTENT_LABELS)),
-      pricing: resultOf(pricingRows, pricingPlan, identicalNotes.pricing, autoMappedPricing, warningsOf(pricingRows, pricingPlan, PRICING_CONTENT_LABELS, isOneProduct))
+      targets: resultOf(targetSheet, TARGET_CONTENT_LABELS, sameProduct, autoMappedTargets),
+      pricing: resultOf(pricingSheet, PRICING_CONTENT_LABELS, oneProductCheck(targetsAfter), autoMappedPricing)
     });
   } catch (err) { next(err); }
 });

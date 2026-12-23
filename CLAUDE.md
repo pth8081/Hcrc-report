@@ -950,7 +950,7 @@ Trang nhập file Excel mới (hoặc sửa trang cũ) ở etl-admin PHẢI:
 5. File có GIÁ theo mã hàng: cùng mã, cùng 1 siêu thị mà 2 giá khác nhau thì báo lỗi, không nhập cả file
    (`etl/lib/priceConflict.js`); cùng mã khác siêu thị thì nhập bình thường, không được âm thầm bỏ dòng nào.
    **Ngoại lệ Forecast Post (bản 14.79, người dùng chốt 23/12/2026: *"ko trùng 100% dòng, khác đơn vị ko được chặn"*)**: chỉ bỏ
-   dòng giống hệt 100%, còn lại nhập đủ, chỉ cảnh báo khi cùng tên + cùng đơn vị mà khai khác nhau. Ghép dòng file với dòng đang
+   dòng giống hệt 100%, còn lại nhập đủ, chỉ cảnh báo khi cùng 1 mặt hàng (cùng đơn vị, mã tạm thì cùng cả tên) mà khai khác nhau. Ghép dòng file với dòng đang
    lưu theo Id (`etl/lib/forecastPostRows.js`), không theo mã + phạm vi.
 6. MỌI file (trừ Forecast Post): 2 dòng cùng khoá mà không giống hệt 100% thì báo lỗi, không nhập cả file; giống hệt thì bỏ bớt 1 dòng và
    báo lại. Parser không tự bỏ dòng trùng, chỉ trả `rowNumber`; route gọi `importPlan.js:dropDuplicateRows()`.
