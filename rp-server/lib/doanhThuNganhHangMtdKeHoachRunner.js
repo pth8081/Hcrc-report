@@ -232,12 +232,13 @@ function buildSummaryRow(rows) {
 }
 
 // Dòng "Trong đó: cửa hàng đã đóng cửa" dưới dòng tổng, khi người xem chọn tính cả các cửa hàng này. Báo cáo này mỗi
-// dòng là 1 ngành hàng nên không tách được thành nhóm siêu thị như báo cáo khác.
-function buildClosedStoresRow(stores, excludedStkIds, [now, lastMonth, lastYear, custom]) {
+// dòng là 1 ngành hàng nên không tách được thành nhóm siêu thị như báo cáo khác. Chỉ cộng các ngành hàng đang hiện
+// (shownDepts) để không lớn hơn dòng tổng: ngành hàng không có số kỳ này thì dòng tổng cũng không gồm.
+function buildClosedStoresRow(stores, excludedStkIds, shownDepts, [now, lastMonth, lastYear, custom]) {
   const closedStkIds = new Set([...stores.closedStkIds].filter(stk => !excludedStkIds.has(stk))); // Kho đã đóng không nằm trong tổng
   if (!closedStkIds.size) return null;
   const total = (rawRows, field) => aggregateDailyRowsByEntity(rawRows)
-    .filter(r => closedStkIds.has(String((r.dimensions || {}).STK_ID || '').trim()))
+    .filter(({ dimensions: d = {} }) => closedStkIds.has(String(d.STK_ID || '').trim()) && shownDepts.has(String(d.DEPT_ID || '').trim()))
     .reduce((sum, r) => sum + ((r.measures || {})[field] || 0), 0);
   const both = (rawRows) => total(rawRows, 'DoanhThuBanLe') + total(rawRows, 'DoanhThuBanBuon');
   const row = {
@@ -358,7 +359,7 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   // trên thứ tự CUỐI CÙNG trước khi cắt trang, applyDisplayCap() CHỈ cắt
   // `rows` (dữ liệu từng ngành hàng) rồi MỚI nối dòng tổng hợp vào SAU —
   // đảm bảo dòng này LUÔN hiện đủ trên web dù bị cắt trang.
-  const closedRow = buildClosedStoresRow(stores, excludedStkIds, [nganhHangRaw, lastMonthRaw, lastYearRaw, customRaw]);
+  const closedRow = buildClosedStoresRow(stores, excludedStkIds, new Set(rows.map(r => r.maNganhHang)), [nganhHangRaw, lastMonthRaw, lastYearRaw, customRaw]);
   const summaryRows = closedRow ? [summaryRow, closedRow] : [summaryRow];
   assignSttIfPresent([...rows, ...summaryRows], columns);
   const { rows: cappedDataRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });

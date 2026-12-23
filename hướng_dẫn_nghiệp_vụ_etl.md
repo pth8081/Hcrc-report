@@ -278,13 +278,17 @@ này; người xem chọn ô "Gồm cửa hàng đã đóng cửa" thì hiện t
 
 | Cột | Bắt buộc | Ý nghĩa |
 |---|---|---|
-| `MaKho` | Có | Mã kho (STK_ID) của cửa hàng đã đóng. Mỗi dòng 1 mã kho |
+| `MaKho` | Có | Mã kho (STK_ID) của cửa hàng đã đóng. Nhiều mã kho thì cách nhau bằng dấu phẩy, ví dụ `12171,12172` |
 | `NgayDongCua` | Có | **Ngày bán cuối cùng**, dạng 15/05/2026. Tới hết ngày này vẫn tính như bình thường |
 | `TenCuaHang` | Không | Tên hiện trên báo cáo. Nên điền khi mã điểm đã giao cho cửa hàng mới, vì "Ánh xạ Điểm - STK_ID" lúc đó chỉ còn tên mới |
 | `LoaiChuoi` | Không | `MART`, `MINIMART` hoặc `KHO`. Để trống thì lấy theo "Ánh xạ Điểm - STK_ID" |
 
 - Khai theo **mã kho**, không theo mã điểm: mã điểm được cửa hàng mới dùng lại, mã kho thì không.
-- Cửa hàng có nhiều mã kho thì khai mỗi mã 1 dòng, cùng ngày đóng cửa.
+- Ghi nhiều mã kho trong 1 ô thì hệ thống lưu mỗi mã kho 1 dòng, cùng tên và ngày đóng, để sửa, khoá riêng được từng kho. Báo
+  cáo gộp thành 1 cửa hàng nếu các mã kho cùng mã điểm ở trang Ánh xạ, hoặc cùng tên đã khai ở đây. Các kho đóng khác ngày thì
+  khai riêng từng dòng.
+- Cột `MaKho` nên để kiểu Text như file mẫu. Excel tiếng Việt coi dấu phẩy là dấu thập phân, gõ `12171,12172` vào ô thường sẽ
+  thành số lẻ; gặp trường hợp này hệ thống báo lỗi dòng đó.
 - Cứ giữ nguyên dòng ở "Ánh xạ Điểm - STK_ID" (kể cả đang khoá) để báo cáo lấy được số bill và chỉ tiêu.
 - "Khoá" 1 dòng: báo cáo coi như cửa hàng đó chưa khai ở đây. Sửa hoặc nhập lại file không tự mở khoá, phải bấm "Kích hoạt".
 - Khai nhầm mã kho thì xoá dòng đó rồi thêm dòng mới, vì sửa dòng không đổi được mã kho.

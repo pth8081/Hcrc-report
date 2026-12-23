@@ -57,6 +57,19 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.72 — "Cửa hàng đóng cửa": 1 ô nhận nhiều mã kho, cách nhau bằng dấu phẩy
+
+- Cột `MaKho` trong file và ô "Mã kho" khi nhập tay nhận nhiều mã, ví dụ `12171,12172`, giống trang "Ánh xạ Điểm - STK_ID" (người
+  dùng yêu cầu 23/12/2026). Hệ thống lưu mỗi mã kho 1 dòng nên vẫn sửa, khoá riêng từng kho; báo cáo không đổi.
+- Ô bị Excel hiểu thành số lẻ (12171.12172) thì báo lỗi dòng đó, không nhập nhầm mã.
+- Nhập tay mã kho đã khai từ trước, đang khoá, hoặc chưa có ở trang Ánh xạ thì trang nhắc ngay sau khi lưu.
+- Báo cáo: mã kho chưa có ở trang Ánh xạ mà khai cùng tên, cùng ngày đóng thì gộp thành 1 cửa hàng.
+- Báo cáo doanh thu ngành hàng MTD: dòng "Trong đó: cửa hàng đã đóng cửa" chỉ cộng các ngành hàng đang hiện, không còn lớn hơn
+  dòng tổng.
+
+File: `etl/lib/closedStoresImport.js`, `etl/routes/admin/closedStores.js`, `etl-admin/src/pages/ClosedStoresPage.jsx`,
+`rp-server/lib/closedStores.js`, `rp-server/lib/doanhThuNganhHangMtdKeHoachRunner.js`.
+
 ## 14.71 — Nhóm "Cửa hàng đóng cửa" cho mọi báo cáo doanh thu, cột % có 2 số thập phân
 
 - **Trang ETL mới "Cửa hàng đóng cửa"**: khai mã kho, tên, loại chuỗi, ngày đóng cửa; nhập file Excel hoặc nhập tay. Khoá là mã

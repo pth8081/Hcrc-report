@@ -73,19 +73,36 @@ function findOwner(base, maKho) {
   return null;
 }
 
-function buildClosedPieces(base, declared) {
+// Gom các mã kho đã khai thành từng cửa hàng: cùng mã điểm và cùng ngày đóng. Mã kho không có ở trang Ánh xạ thì gom theo
+// tên và ngày đóng đã khai, không khai tên thì đứng riêng.
+function buildClosedPieces(base, declared, asOf) {
   const pieces = new Map();
-  for (const d of declared) {
-    const owner = findOwner(base, d.maKho);
-    const id = `${owner ? owner.maDiem : `#${d.maKho}`}|${d.ngayDong}`;
+  const add = (id, d, owner) => {
     const piece = pieces.get(id) || { ...d, stkIds: [], maDiem: owner ? owner.maDiem : null, owner };
     if (owner && owner.isCurrent && !piece.owner.isCurrent) piece.owner = owner;
     piece.stkIds.push(d.maKho);
     piece.tenCuaHang = piece.tenCuaHang || d.tenCuaHang;
     piece.loaiChuoi = piece.loaiChuoi || d.loaiChuoi;
     pieces.set(id, piece);
+  };
+  const unmapped = [];
+  for (const d of declared) {
+    const owner = findOwner(base, d.maKho);
+    if (owner) add(`${owner.maDiem}|${d.ngayDong}`, d, owner); else unmapped.push(d);
   }
-  return [...pieces.values()];
+  // Chưa tới ngày đóng thì kho vẫn thuộc cửa hàng của nó như chưa khai. Chỉ tách sớm kho mà dòng ánh xạ không còn dùng (mã
+  // điểm đã giao cho cửa hàng khác, hoặc đang khoá), vì không tách thì không báo cáo nào hiện được số của nó.
+  for (const [id, p] of pieces) if (asOf <= p.ngayDong && p.owner.isCurrent && !p.owner.isLocked) pieces.delete(id);
+  const nameKey = (d) => `${d.tenCuaHang.trim().toLowerCase()}|${d.ngayDong}`;
+  const idByName = new Map();
+  for (const [id, p] of pieces) if (p.tenCuaHang && !idByName.has(nameKey(p))) idByName.set(nameKey(p), id);
+  for (const d of unmapped) {
+    const name = d.tenCuaHang && nameKey(d);
+    const id = (name && idByName.get(name)) || `#${d.maKho}`;
+    if (name) idByName.set(name, id);
+    add(id, d, null);
+  }
+  return [...pieces.values()].sort((a, b) => a.ngayDong.localeCompare(b.ngayDong));
 }
 
 function pieceName(piece) {
@@ -112,10 +129,7 @@ const EMPTY_INFO = { maStkCu: [], maStkMoi: [], tenSieuThi: null, buId: null, lo
 async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withKho = false } = {}) {
   const base = await loadDiemStkMapping();
   const include = wantsClosed(filterValues);
-  // Chưa tới ngày đóng thì kho vẫn thuộc cửa hàng của nó như chưa khai. Chỉ tách sớm kho mà dòng ánh xạ không còn dùng (mã
-  // điểm đã giao cho cửa hàng khác, hoặc đang khoá), vì không tách thì không báo cáo nào hiện được số của nó.
-  const pieces = buildClosedPieces(base, await loadClosedStores())
-    .filter(p => asOf > p.ngayDong || !p.owner || !p.owner.isCurrent || p.owner.isLocked);
+  const pieces = buildClosedPieces(base, await loadClosedStores(), asOf);
   const declaredStk = new Set(pieces.flatMap(p => p.stkIds));
   const piecesOf = new Map();
   for (const p of pieces) if (p.maDiem) piecesOf.set(p.maDiem, [...(piecesOf.get(p.maDiem) || []), p]);
@@ -152,11 +166,13 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
     p.counted = withKho || !isKho;
     if (p.isClosed) for (const stk of [...p.stkIds, ...oldStkIds]) (p.hidden ? excludedStkIds : closedStkIds).add(stk);
     if (p.hidden) continue;
+    // Cửa hàng từng đổi kho mà kho cũ không được khai kèm: giữ quy tắc chung, không so cùng kỳ (remapRowsToDiem).
+    const changedKho = !p.sharesMaDiem && p.owner.isCurrent && !(info.maStkCu.length && info.maStkCu.every(stk => p.stkIds.includes(stk)));
     mapping.set(p.key, {
       ...info,
       maDiem: p.maDiem,
       maStkMoi: p.stkIds,
-      maStkCu: !p.sharesMaDiem && p.owner.isCurrent ? info.maStkCu : p.stkIds,
+      maStkCu: changedKho ? info.maStkCu : p.stkIds,
       tenSieuThi: p.isClosed ? `${pieceName(p)} (đóng ${dateVN(p.ngayDong)})` : pieceName(p),
       loaiChuoi,
       nhomBaoCao: p.isClosed && groupClosed && !isKho ? CLOSED_CHAIN : null,

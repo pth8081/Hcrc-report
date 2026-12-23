@@ -6,7 +6,7 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
-  parseClosedStoresFile, buildClosedStoreRow, saveClosedStores, describeMapping, buildClosedStoresTemplate, buildClosedStoresExport
+  parseClosedStoresFile, buildClosedStoreRows, saveClosedStores, describeMapping, buildClosedStoresTemplate, buildClosedStoresExport
 } = require('../../lib/closedStoresImport');
 const { logAction } = require('../../lib/auditLog');
 const {
@@ -41,7 +41,7 @@ async function listClosedStores(pool) {
   return result.recordset;
 }
 
-// Nhắc sau khi nhập: dòng vẫn đang khoá, và mã kho không có ở trang Ánh xạ (có thể gõ sai, hoặc Excel bỏ số 0 ở đầu).
+// Nhắc sau khi nhập file hoặc nhập tay: dòng vẫn đang khoá, và mã kho không có ở trang Ánh xạ (có thể gõ sai, hoặc Excel bỏ số 0 ở đầu).
 async function importNotes(pool, rows, existing) {
   const inFile = new Set(rows.map(r => makeKey(r.maKho)));
   const locked = existing.filter(r => !r.isActive && inFile.has(makeKey(r.maKho))).map(r => r.maKho);
@@ -73,14 +73,18 @@ router.get('/export', async (req, res, next) => {
   try { sendXlsx(res, await buildClosedStoresExport(await listClosedStores(await getPool('ADMIN'))), 'cua-hang-dong-cua.xlsx'); } catch (err) { next(err); }
 });
 
-// Thêm hoặc sửa 1 dòng theo mã kho.
+// Thêm hoặc sửa theo mã kho; nhiều mã kho cách nhau bằng dấu phẩy thì ghi mỗi mã 1 dòng.
 router.put('/one', async (req, res, next) => {
   try {
-    const { row, error } = buildClosedStoreRow(req.body || {});
+    const { rows, error } = buildClosedStoreRows(req.body || {});
     if (error) return res.status(400).json({ error: error[0].toUpperCase() + error.slice(1) });
-    await saveClosedStores(await getPool('ADMIN'), [row], req.admin.username);
-    await logAction(req, { module: MODULE, actionType: 'SUA_CUA_HANG_DONG_CUA', targetObject: row.maKho, description: `Khai mã kho "${row.maKho}" đóng cửa ngày ${row.ngayDongCua}` });
-    res.json({ ok: true });
+    const pool = await getPool('ADMIN');
+    const existing = await listClosedStores(pool);
+    await saveClosedStores(pool, rows, req.admin.username);
+    const codes = rows.map(r => r.maKho).join(', ');
+    await logAction(req, { module: MODULE, actionType: 'SUA_CUA_HANG_DONG_CUA', targetObject: codes.slice(0, 200), description: `Khai mã kho "${codes}" đóng cửa ngày ${rows[0].ngayDongCua}` });
+    const had = new Set(existing.map(r => makeKey(r.maKho)));
+    res.json({ ok: true, updated: rows.filter(r => had.has(makeKey(r.maKho))).map(r => r.maKho), notes: await importNotes(pool, rows, existing) });
   } catch (err) { next(err); }
 });
 

@@ -34,12 +34,28 @@ function parseDate(value) {
   return date.toISOString().slice(0, 10);
 }
 
-// Dùng chung cho file Excel và form sửa 1 dòng. Trả { row } hoặc { error }.
-function buildClosedStoreRow({ maKho, tenCuaHang, loaiChuoi, ngayDongCua }) {
-  const kho = toText(maKho);
-  if (!kho) return { error: 'thiếu Mã kho' };
-  if (/[,;\s]/.test(kho)) return { error: `Mã kho "${kho}" không hợp lệ, mỗi dòng chỉ khai 1 mã kho` };
-  if (kho.length > 50) return { error: 'Mã kho dài quá 50 ký tự' };
+// 1 ô ghi nhiều mã kho cách nhau bằng dấu phẩy, như trang "Ánh xạ Điểm - STK_ID". Trả { codes } hoặc { error }.
+function parseKhoCodes(value) {
+  const raw = value && typeof value === 'object' ? value.result ?? value : value;
+  // Excel tiếng Việt coi dấu phẩy là dấu thập phân: gõ "12171,12172" vào ô thường thành số 12171.12172.
+  if (typeof raw === 'number' && !Number.isInteger(raw)) {
+    return { error: `Mã kho đang bị Excel hiểu là số lẻ ${raw}, đổi ô sang kiểu Text rồi gõ lại` };
+  }
+  const codes = [];
+  const seen = new Set();
+  for (const code of parseStkList(toText(value).replace(/[;，\r\n]+/g, ','))) {
+    if (/^\d+\.\d+$/.test(code)) return { error: `Mã kho "${code}" không hợp lệ, nhiều mã kho thì cách nhau bằng dấu phẩy, không phải dấu chấm` };
+    if (/\s/.test(code)) return { error: `Mã kho "${code}" không hợp lệ, nhiều mã kho thì cách nhau bằng dấu phẩy` };
+    if (code.length > 50) return { error: `Mã kho "${code}" dài quá 50 ký tự` };
+    if (!seen.has(code.toUpperCase())) { seen.add(code.toUpperCase()); codes.push(code); }
+  }
+  return codes.length ? { codes } : { error: 'thiếu Mã kho' };
+}
+
+// Dùng chung cho file Excel và form nhập tay. Trả { rows } (mỗi mã kho 1 dòng, cùng tên, chuỗi, ngày) hoặc { error }.
+function buildClosedStoreRows({ maKho, tenCuaHang, loaiChuoi, ngayDongCua }) {
+  const { codes, error } = parseKhoCodes(maKho);
+  if (error) return { error };
   const chain = normalizeLoaiChuoi(toText(loaiChuoi));
   if (chain.error) return { error: chain.error };
   const date = parseDate(ngayDongCua);
@@ -47,7 +63,8 @@ function buildClosedStoreRow({ maKho, tenCuaHang, loaiChuoi, ngayDongCua }) {
     const shown = ngayDongCua instanceof Date && !Number.isNaN(ngayDongCua.getTime()) ? ngayDongCua.toISOString().slice(0, 10) : toText(ngayDongCua);
     return { error: `Ngày đóng cửa "${shown}" không hợp lệ, nhập dạng 15/05/2026, năm từ 2000 tới ${maxYear()}` };
   }
-  return { row: { maKho: kho, tenCuaHang: toText(tenCuaHang).slice(0, 200) || null, loaiChuoi: chain.value, ngayDongCua: date } };
+  const ten = toText(tenCuaHang).slice(0, 200) || null;
+  return { rows: codes.map(code => ({ maKho: code, tenCuaHang: ten, loaiChuoi: chain.value, ngayDongCua: date })) };
 }
 
 async function parseClosedStoresFile(buffer) {
@@ -70,11 +87,11 @@ async function parseClosedStoresFile(buffer) {
     if (COLUMNS.every(name => toText(cell(name)) === '')) return;
     const broken = COLUMNS.find(name => cell(name) && (cell(name).error || (cell(name).result && cell(name).result.error)));
     if (broken) { rowErrors.push(`Dòng ${rowNumber}: ô ${broken} đang lỗi công thức`); return; }
-    const { row, error } = buildClosedStoreRow({
+    const { rows: built, error } = buildClosedStoreRows({
       maKho: cell('MaKho'), tenCuaHang: cell('TenCuaHang'), loaiChuoi: cell('LoaiChuoi'), ngayDongCua: cell('NgayDongCua')
     });
     if (error) rowErrors.push(`Dòng ${rowNumber}: ${error}`);
-    else rows.push({ rowNumber, ...row });
+    else rows.push(...built.map(row => ({ rowNumber, ...row })));
   });
   return { rows, rowErrors, missing: missingColumns({ tenCuaHang: 'TenCuaHang', loaiChuoi: 'LoaiChuoi' }, (field) => !!col[field === 'loaiChuoi' ? 'LoaiChuoi' : 'TenCuaHang']) };
 }
@@ -131,11 +148,11 @@ async function buildWorkbook(dataRows) {
 }
 
 const buildClosedStoresTemplate = () => buildWorkbook([
-  ['VIDU01', 'Tên cửa hàng ví dụ, XOÁ 2 dòng này trước khi nhập', 'MART', new Date(Date.UTC(2026, 4, 15))],
-  ['VIDU02', 'Cửa hàng ví dụ 2', 'MINIMART', new Date(Date.UTC(2026, 7, 31))]
+  ['VIDU01,VIDU02', 'Tên cửa hàng ví dụ, XOÁ 2 dòng này trước khi nhập', 'MART', new Date(Date.UTC(2026, 4, 15))],
+  ['VIDU03', 'Cửa hàng ví dụ 2', 'MINIMART', new Date(Date.UTC(2026, 7, 31))]
 ]);
 const buildClosedStoresExport = (rows) => buildWorkbook(rows.map(r => [r.maKho, r.tenCuaHang || '', r.loaiChuoi || '', new Date(`${r.ngayDongCua}T00:00:00Z`)]));
 
 module.exports = {
-  parseClosedStoresFile, buildClosedStoreRow, saveClosedStores, describeMapping, buildClosedStoresTemplate, buildClosedStoresExport
+  parseClosedStoresFile, buildClosedStoreRows, saveClosedStores, describeMapping, buildClosedStoresTemplate, buildClosedStoresExport
 };

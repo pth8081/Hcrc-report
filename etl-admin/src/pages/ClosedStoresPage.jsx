@@ -26,6 +26,7 @@ export default function ClosedStoresPage() {
   const [editing, setEditing] = useState(null); // dòng đang sửa: không cho đổi mã kho, đổi là thành dòng khác
   const [formError, setFormError] = useState('');
   const [formResult, setFormResult] = useState('');
+  const [formNotes, setFormNotes] = useState([]);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState('');
   const [togglingId, setTogglingId] = useState(null);
@@ -46,19 +47,22 @@ export default function ClosedStoresPage() {
     setForm(row ? { maKho: row.maKho, tenCuaHang: row.tenCuaHang || '', loaiChuoi: row.loaiChuoi || '', ngayDongCua: row.ngayDongCua } : EMPTY_FORM);
     setFormError('');
     setFormResult('');
+    setFormNotes([]);
   }
 
   async function save(e) {
     e.preventDefault();
     setFormError('');
     setFormResult('');
+    setFormNotes([]);
     if (!form.ngayDongCua) { setFormError('Chưa chọn ngày đóng cửa'); return; }
     setSaving(true);
     try {
-      await api.put('/closed-stores/one', form);
+      const { updated, notes } = await api.put('/closed-stores/one', form);
       setForm(EMPTY_FORM);
       setEditing(null);
-      setFormResult(editing && !editing.isActive ? '✅ Đã lưu. Dòng này vẫn đang khoá, bấm "Kích hoạt" để báo cáo dùng.' : '✅ Đã lưu.');
+      setFormResult('✅ Đã lưu.');
+      setFormNotes(!editing && updated.length ? [`Mã kho đã khai từ trước, vừa được ghi đè tên, chuỗi, ngày đóng: ${updated.join(', ')}`, ...notes] : notes);
       reload();
     } catch (err) {
       setFormError(err.message);
@@ -139,7 +143,8 @@ export default function ClosedStoresPage() {
         <li>Khai theo mã kho nên siêu thị mới dùng lại mã điểm cũ vẫn có số riêng.</li>
       </ul>
       <p>
-        File .xlsx, dòng 1 là tiêu đề. Bắt buộc: <code>MaKho</code>, <code>NgayDongCua</code> (dạng 15/05/2026). Tuỳ chọn:{' '}
+        File .xlsx, dòng 1 là tiêu đề. Bắt buộc: <code>MaKho</code> (nhiều mã kho thì cách nhau bằng dấu phẩy, ví dụ
+        12171,12172), <code>NgayDongCua</code> (dạng 15/05/2026). Tuỳ chọn:{' '}
         <code>TenCuaHang</code> (tên hiện trên báo cáo, nên khai khi mã điểm đã dùng lại cho siêu thị khác),{' '}
         <code>LoaiChuoi</code> (MART, MINIMART hoặc KHO; để trống thì lấy theo trang &quot;Ánh xạ Điểm - STK_ID&quot;).
       </p>
@@ -204,13 +209,14 @@ export default function ClosedStoresPage() {
         </div>
       )}
 
-      <h2>Sửa / thêm 1 dòng</h2>
+      <h2>Sửa / thêm</h2>
       {formError && <p className="form-error">{formError}</p>}
       {formResult && <p className="form-success">{formResult}</p>}
+      <ImportNotes title="Lưu ý:" items={formNotes} />
       <form className="stacked-form" onSubmit={save}>
         <label>
-          Mã kho
-          <input value={form.maKho} onChange={(e) => setForm({ ...form, maKho: e.target.value })} placeholder="VD: 12171" required readOnly={!!editing} title={editing ? 'Khai nhầm mã kho thì xoá dòng này rồi thêm dòng mới' : undefined} />
+          Mã kho {!editing && '(nhiều mã kho thì cách nhau bằng dấu phẩy)'}
+          <input value={form.maKho} onChange={(e) => setForm({ ...form, maKho: e.target.value })} placeholder="VD: 12171 hoặc 12171,12172" required readOnly={!!editing} title={editing ? 'Khai nhầm mã kho thì xoá dòng này rồi thêm dòng mới' : undefined} />
         </label>
         <label>
           Tên cửa hàng

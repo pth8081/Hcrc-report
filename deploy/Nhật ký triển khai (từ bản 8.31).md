@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.72 — "Cửa hàng đóng cửa": 1 ô nhận nhiều mã kho, cách nhau bằng dấu phẩy
+
+**Không đổi CSDL so với 14.71. Chưa lên 14.71 thì làm đủ các bước của 14.71 bên dưới, up code bản này là gồm cả hai.**
+
+Đã lên 14.71 rồi thì chỉ cần:
+1. Up code như mọi khi. Kiểm tra: `grep -c parseKhoCodes /opt/Hcrc-report/etl/lib/closedStoresImport.js` phải ra `2`.
+2. `cd /opt/Hcrc-report/etl-admin && npm run build`.
+3. `pm2 restart hcrc-etl hcrc-rp-server`.
+
+**Cách kiểm tra**: ETL → "Cửa hàng đóng cửa", nhập tay 2 mã kho cách nhau bằng dấu phẩy, bấm "Lưu": bảng hiện 2 dòng cùng tên, cùng ngày.
+
+---
+
 ## 14.71 — Nhóm "Cửa hàng đóng cửa" cho mọi báo cáo doanh thu, cột % có 2 số thập phân
 
 **Có đổi CSDL `HCRC_ETL` (thêm 1 bảng). Không đụng dữ liệu đã đồng bộ. Không cần chạy lại script seed báo cáo.**
