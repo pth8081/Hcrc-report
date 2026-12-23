@@ -347,6 +347,9 @@ function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
         ) : (
           <ImportCounts result={sheetResult} label={label} />
         )}
+        {sheetResult.inserted > 0 && sheetResult.missingColumns?.length > 0 && (
+          <p>⚠️ {sheetResult.inserted} dòng thêm mới đang để trống các cột file không có ở trên.</p>
+        )}
         {sheetResult.rowErrors?.length > 0 && (
           <>
             <p>⚠️ {sheetResult.rowErrors.length} dòng bị bỏ qua:</p>

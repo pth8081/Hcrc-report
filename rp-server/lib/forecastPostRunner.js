@@ -623,16 +623,18 @@ function matchesMartMinimartForDisplay(target, maDiem, diemMapping) {
 // mặt hàng, 1 mã bán cả lon lẫn thùng), nên chọn dòng cùng Giá bán + Giá KM, rồi cùng Scheme + mã tặng kèm.
 // Mã chưa có tên trên hệ thống thì tên lấy ở Target: nhiều mặt hàng cùng giá thì mỗi mặt hàng 1 dòng báo cáo; không khớp giá mà có
 // nhiều tên khác nhau thì trả null, không đoán tên.
-// samePriceRows: mọi dòng giá cùng mã, cùng siêu thị, cùng giá. Số dòng giá bằng số mặt hàng thì ghép lần lượt, để không nhân thành
-// số dòng giá x số mặt hàng.
+// samePriceRows: mọi dòng giá cùng mã, cùng siêu thị, cùng giá, xét chung 1 lần để mỗi dòng giá và mỗi mặt hàng đều hiện, không nhân
+// thành số dòng giá x số mặt hàng: khớp scheme trước, còn lại ghép lần lượt, dòng giá cuối nhận hết các mặt hàng dư.
+// Trả Map: dòng giá -> mảng Target (null: không rõ tên).
 const pricingText = (v) => String(v ?? '').trim().toUpperCase();
 const pricingKey = (p) => [p.maHang, p.maDiem, p.giaBan, p.giaKM].map(pricingText).join('|');
-function findTargetsForPricing(targetsByMaHang, p, diemMapping, hasSystemName, samePriceRows) {
-  const inScope = findTargetsForStore(targetsByMaHang, p.maHang, p.maDiem, diemMapping);
-  const same = (list, fields) => list.filter(t => fields.every(f => pricingText(t[f]) === pricingText(p[f])));
-  const samePrice = same(inScope, ['giaBan', 'giaKM']);
-  const sameScheme = same(samePrice, ['schemeKM', 'maHangTangKem']);
-  if (hasSystemName) return [sameScheme[0] || samePrice[0] || inScope[0] || null];
+function findTargetsForPricing(targetsByMaHang, samePriceRows, diemMapping, hasSystemName) {
+  const [{ maHang, maDiem }] = samePriceRows;
+  const inScope = findTargetsForStore(targetsByMaHang, maHang, maDiem, diemMapping);
+  const same = (list, p, fields) => list.filter(t => fields.every(f => pricingText(t[f]) === pricingText(p[f])));
+  const samePrice = same(inScope, samePriceRows[0], ['giaBan', 'giaKM']);
+  const sameScheme = (p, list) => same(list, p, ['schemeKM', 'maHangTangKem']);
+  if (hasSystemName) return new Map(samePriceRows.map(p => [p, [sameScheme(p, samePrice)[0] || samePrice[0] || inScope[0] || null]]));
   // Mỗi mặt hàng 1 dòng: bỏ dòng trùng tên, bỏ dòng không có tên khi đã có dòng có tên.
   const products = (list) => {
     const named = list.filter(t => pricingText(t.skuName));
@@ -641,12 +643,30 @@ function findTargetsForPricing(targetsByMaHang, p, diemMapping, hasSystemName, s
   const names = products(samePrice);
   if (!names.length) {
     const all = products(inScope);
-    return [samePrice[0] || (all.length > 1 ? null : all[0] || inScope[0] || null)];
+    const only = samePrice[0] || (all.length > 1 ? null : all[0] || inScope[0] || null);
+    return new Map(samePriceRows.map(p => [p, [only]]));
   }
-  const byScheme = products(sameScheme);
-  if (byScheme.length === 1) return byScheme;
-  if (names.length === samePriceRows.length) return [names[samePriceRows.indexOf(p)]];
-  return byScheme.length ? byScheme : names;
+  if (names.length === 1) return new Map(samePriceRows.map(p => [p, [sameScheme(p, samePrice)[0] || names[0]]]));
+
+  const out = new Map();
+  const used = new Set();
+  for (const p of samePriceRows) {
+    const found = products(sameScheme(p, samePrice));
+    const name = found.length === 1 && pricingText(found[0].skuName);
+    if (!name || used.has(name)) continue;
+    used.add(name);
+    out.set(p, found);
+  }
+  const restNames = names.filter(t => !used.has(pricingText(t.skuName)));
+  const restRows = samePriceRows.filter(p => !out.has(p));
+  restRows.forEach((p, i) => {
+    const isLast = i === restRows.length - 1;
+    const list = isLast ? restNames.slice(i) : restNames.slice(i, i + 1);
+    out.set(p, list.length ? list : [null]);
+  });
+  // Mọi dòng giá đã khớp scheme mà vẫn còn mặt hàng chưa hiện: cho hiện cùng dòng giá cuối, vì cùng giá.
+  if (!restRows.length && restNames.length) out.get(samePriceRows[samePriceRows.length - 1]).push(...restNames);
+  return out;
 }
 
 function findTargetsForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
@@ -700,6 +720,9 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     if (!samePriceRows.has(key)) samePriceRows.set(key, []);
     samePriceRows.get(key).push(p);
   }
+  const matchedTargets = new Map([...samePriceRows.values()].flatMap(list => (
+    [...findTargetsForPricing(targetsByMaHang, list, diemMapping, !!(namesByMaHang.get(list[0].maHang) || {}).tenHang)]
+  )));
   const enriched = expandedPricing.flatMap((p) => {
     const entries = dailyByMaHang.get(p.maHang) || new Map();
     const names = namesByMaHang.get(p.maHang) || {};
@@ -713,7 +736,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     const avg = average15DaysAnnualized(entries, isInScope, avgFrom, avgTo);
     const avgCaoNhat = topDaysAverage(entries, isInScope, avgFrom, avgTo);
     const tonKhoToday = sumStockForPricingRow(stockMap, diemMapping, p.maDiem, p.maHang, p.maDiemLoaiTru);
-    return findTargetsForPricing(targetsByMaHang, p, diemMapping, !!names.tenHang, samePriceRows.get(pricingKey(p)))
+    return matchedTargets.get(p)
       .map(matchedTarget => ({ p, names, supplier, matchedTarget, avg, avgCaoNhat, tonKhoToday }));
   });
 

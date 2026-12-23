@@ -329,7 +329,7 @@ cùng mã, cùng siêu thị mà 2 giá khác nhau (bản 14.67). Áp dụng cho
   thống thì lấy tên đã khai.
 - Sheet "Chi tiết theo siêu thị": mỗi dòng giá là 1 dòng cho mỗi siêu thị. Tên hàng lấy theo tên trên hệ thống; mã chưa có tên trên hệ
   thống thì lấy tên và HOT ở dòng "Ma hang" cùng phạm vi, **cùng Giá bán và Giá KM** (rồi cùng Scheme, mã tặng kèm). Nhiều mặt hàng
-  cùng giá thì mỗi mặt hàng 1 dòng; nếu số dòng giá bằng số mặt hàng thì ghép lần lượt theo thứ tự khai. Không dòng nào khớp giá mà mã đó có nhiều tên khác nhau thì hiện "Không có tên hàng trên hệ
+  cùng giá thì mỗi mặt hàng 1 dòng: khớp scheme trước, còn lại ghép lần lượt theo thứ tự khai. Không dòng nào khớp giá mà mã đó có nhiều tên khác nhau thì hiện "Không có tên hàng trên hệ
   thống", không đoán.
 - **Số bán, tồn kho, số lượng dự kiến đặt hàng là của cả mã hàng**, tính theo đơn vị trên DSMART. Mã khai 2 dòng (lon và thùng) thì 2
   dòng hiện cùng một số, **không cộng 2 dòng lại** và không tự đổi ra thùng.

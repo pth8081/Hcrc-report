@@ -60,7 +60,7 @@ function dropIdentical(group, fields, notes) {
 const sameFields = (a, b, fields) => fields.every(f => sameValue(a[f], b[f]) || text(a[f]) === text(b[f]));
 
 // File đủ cột. Trả các cặp [dòng trong file, dòng đang lưu].
-function pairFullRows(group, stored, { fields, isLinked, isSame }) {
+function pairFullRows(group, stored, { fields, isLinked, isChained, isSame }) {
   const pairs = [];
   let left = group;
   const free = new Set(stored);
@@ -75,6 +75,7 @@ function pairFullRows(group, stored, { fields, isLinked, isSame }) {
   };
   take((r, o) => sameFields(r, o, fields));
   take(isLinked);
+  if (left.length === free.size && left.every(r => [...free].every(o => isChained(r, o)))) take(isChained);
   // Còn lại: chỉ ghép khi cùng mặt hàng và số dòng của mặt hàng đó ở 2 bên bằng nhau. Không thì thêm mới, dòng cũ giữ lại và báo.
   const olds = [...free];
   const oldCount = new Map(left.map(r => [r, olds.filter(o => isSame(r, o)).length]));
@@ -114,7 +115,7 @@ function isUnclear(group, all, pairs, stored, { fields, absent, isSame }) {
 
 // Không rõ dòng nào ứng với dòng nào: ghép theo thứ tự (đúng thứ tự của file "Xuất Excel"), ưu tiên dòng khớp tên, đơn vị, giá.
 // Không ghi đè mặt hàng khác: dòng còn lại thì thêm mới. Các dòng nhìn giống hệt chỉ bị bỏ phần nhiều hơn số dòng đang lưu.
-function pairInOrder(all, stored, { fields, absent, isSame, isColumnEdit, notes }) {
+function pairInOrder(all, stored, { fields, absent, isSame, canPairByOrder, notes }) {
   const spare = [];
   dropIdentical(all, fields, spare);
   const extra = Math.max(0, Math.min(spare.length, all.length - stored.length));
@@ -138,9 +139,9 @@ function pairInOrder(all, stored, { fields, absent, isSame, isColumnEdit, notes 
     });
   };
   const present = [...PRODUCT_FIELDS, ...PRICE_FIELDS].filter(f => fields.includes(f) && !absent.has(f));
-  take((r, o) => sameFields(r, o, present) && isSame(r, o));
+  take((r, o) => sameFields(r, o, present));
   take(isSame);
-  if (isColumnEdit && left.length === free.size) take((r) => isRealCode(r));
+  if (left.length === free.size) take((r) => canPairByOrder(r, absent));
   return { rows, pairs };
 }
 
@@ -148,10 +149,11 @@ function pairInOrder(all, stored, { fields, absent, isSame, isColumnEdit, notes 
  * Bỏ dòng giống hệt rồi ghép mỗi dòng còn lại với tối đa 1 dòng đang lưu cùng mã + phạm vi, gắn `id` của dòng đó để cập nhật.
  * Không ghép được thì thêm mới; dòng cũ giữ nguyên và được báo lại (leftoverRows), không tự xoá, không ghi đè mặt hàng khác.
  * fields: các cột nội dung. missing: cột file không có. isLinked(row, old): cách ghép riêng của từng sheet.
- * isSame(row, old): cùng mặt hàng. identities: các nhóm cột chỉ ra đúng 1 dòng khi file thiếu cột.
+ * isChained(row, old): như isLinked nhưng chỉ dùng khi số dòng còn lại 2 bên bằng nhau. canPairByOrder(row, absent): file thiếu cột,
+ * không còn cách nào khác thì có được ghép theo thứ tự không. isSame(row, old): cùng mặt hàng. identities: các nhóm cột chỉ ra đúng 1 dòng khi file thiếu cột.
  * Trả { rows, keyOf (cho planImport), notes, guessed (mã phải ghép theo thứ tự dòng, cần cảnh báo) }.
  */
-function matchStoredRows(rows, existing, { fields, missing, isLinked, isSame, identities }) {
+function matchStoredRows(rows, existing, { fields, missing, isLinked, isChained = () => false, isSame, identities, canPairByOrder }) {
   const absent = new Set(missing.map(m => m.field));
   const isColumnEdit = [...PRODUCT_FIELDS, ...PRICE_FIELDS].some(f => absent.has(f)); // file chỉ để sửa vài cột, không phải khai mặt hàng mới
   const keys = new Map(existing.map(e => [e, `old:${e.id}`]));
@@ -165,17 +167,17 @@ function matchStoredRows(rows, existing, { fields, missing, isLinked, isSame, id
     const present = fields.filter(f => !absent.has(f));
     let pairs;
     if (isColumnEdit && stored.length) {
-      // Mã tạm mà tên khác thì có thể là mặt hàng khác, không phải sửa tên: không ghép thẳng.
-      const isOnly = stored.length === 1 && group.length === 1 && (isRealCode(group[0]) || !isDifferent(group[0].skuName, stored[0].skuName));
+      // Khác đơn vị (hoặc mã tạm khác tên) thì có thể là mặt hàng khác, không phải sửa cột đó: không ghép thẳng.
+      const isOnly = stored.length === 1 && group.length === 1 && (isSame(group[0], stored[0]) || (canPairByOrder(group[0], absent) && isRealCode(group[0])));
       pairs = isOnly ? [[group[0], stored[0]]] : pairColumnEdit(group, stored, { identities, absent });
     } else {
-      pairs = pairFullRows(group, stored, { fields: present, isLinked, isSame });
+      pairs = pairFullRows(group, stored, { fields: present, isLinked, isChained, isSame });
       if (absent.size && isUnclear(group, all, pairs, stored, { fields, absent, isSame })) pairs = null;
     }
     if (pairs) dropIdentical(all, fields, notes);
     else {
       guessed.add(all[0].maHang);
-      ({ rows: group, pairs } = pairInOrder(all, stored, { fields, absent, isSame, isColumnEdit, notes }));
+      ({ rows: group, pairs } = pairInOrder(all, stored, { fields, absent, isSame, canPairByOrder, notes }));
     }
     group.forEach(r => { dropped.delete(r); keys.set(r, `new:${r.rowNumber}`); });
     for (const [r, old] of pairs) { r.id = old.id; keys.set(r, keys.get(old)); }
@@ -188,7 +190,9 @@ function matchTargets(rows, existing, options) {
   return matchStoredRows(rows, existing, {
     ...options, isSame: sameProduct,
     isLinked: (r, o) => sameFields(r, o, PRODUCT_FIELDS),
-    identities: [PRODUCT_FIELDS, [...PRODUCT_FIELDS, ...PRICE_FIELDS]]
+    identities: [PRODUCT_FIELDS, [...PRODUCT_FIELDS, ...PRICE_FIELDS]],
+    // File không có cả 2 cột giá là file chỉ để sửa cột đơn vị/tên; có giá mà khác đơn vị là mặt hàng khác.
+    canPairByOrder: (r, absent) => isRealCode(r) && PRICE_FIELDS.every(f => absent.has(f))
   });
 }
 
@@ -200,6 +204,8 @@ function matchPricing(rows, existing, { targets, storedTargets, ...options }) {
   const isOneProduct = oneProductCheck(targets);
   const storedById = new Map(storedTargets.map(t => [t.id, t]));
   const moves = new Map();
+  const movesOf = (r) => moves.get(text(r.maHang)) || [];
+  const newProducts = new Set(targets.filter(t => !t.id).map(t => text(t.maHang))); // mã vừa có thêm mặt hàng: dòng giá lạ là của món mới
   for (const t of targets) {
     const old = storedById.get(t.id);
     if (!old || old === t || sameFields(t, old, PRICE_FIELDS)) continue;
@@ -209,8 +215,11 @@ function matchPricing(rows, existing, { targets, storedTargets, ...options }) {
   }
   return matchStoredRows(rows, existing, {
     ...options, isSame: isOneProduct,
-    isLinked: (r, o) => (moves.get(text(r.maHang)) || []).some(([from, to]) => sameFields(o, from, PRICE_FIELDS) && sameFields(r, to, PRICE_FIELDS)),
-    identities: [PRICE_FIELDS]
+    isLinked: (r, o) => movesOf(r).some(([from, to]) => sameFields(o, from, PRICE_FIELDS) && sameFields(r, to, PRICE_FIELDS)),
+    // Đổi giá nối nhau (món A 10 -> 20, món B 20 -> 30): dòng giá 20 đã ghép vì giống hệt, còn lại 10 và 30.
+    isChained: (r, o) => movesOf(r).some(([from]) => sameFields(o, from, PRICE_FIELDS)) && movesOf(r).some(([, to]) => sameFields(r, to, PRICE_FIELDS)),
+    identities: [PRICE_FIELDS],
+    canPairByOrder: (r) => !newProducts.has(text(r.maHang))
   });
 }
 
