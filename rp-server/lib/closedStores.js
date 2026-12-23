@@ -6,7 +6,7 @@
 // Khoá là mã kho vì mã điểm được cửa hàng mới dùng lại. Doanh thu tách theo mã kho; số giao dịch và chỉ tiêu chỉ
 // lưu theo mã điểm nên tách theo ngày (entityOn()): tới hết ngày đóng là của cửa hàng cũ, sau đó là cửa hàng mới.
 const { getPool } = require('../db');
-const { loadDiemStkMapping, directDbKhoField } = require('./diemStkMapping');
+const { loadDiemStkMapping, directDbKhoField, stkListsMatch } = require('./diemStkMapping');
 
 const INCLUDE_CLOSED_FIELD = 'gomCuaHangDongCua';
 const INCLUDE_CLOSED_FILTER = { field: INCLUDE_CLOSED_FIELD, type: 'checkbox', label: 'Gồm cửa hàng đã đóng cửa' };
@@ -166,13 +166,14 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
     p.counted = withKho || !isKho;
     if (p.isClosed) for (const stk of [...p.stkIds, ...oldStkIds]) (p.hidden ? excludedStkIds : closedStkIds).add(stk);
     if (p.hidden) continue;
-    // Cửa hàng từng đổi kho mà kho cũ không được khai kèm: giữ quy tắc chung, không so cùng kỳ (remapRowsToDiem).
-    const changedKho = !p.sharesMaDiem && p.owner.isCurrent && !(info.maStkCu.length && info.maStkCu.every(stk => p.stkIds.includes(stk)));
+    // Cửa hàng từng đổi kho (theo trang Ánh xạ) thì không so cùng kỳ năm trước, kể cả khi khai đóng cả kho cũ lẫn kho mới
+    // (quy tắc mã BU_ID và STK_ID.md). Bỏ mã trùng để maStkCu không vô tình khớp maStkMoi.
+    const changedKho = !p.sharesMaDiem && p.owner.isCurrent && !stkListsMatch(info.maStkCu, info.maStkMoi);
     mapping.set(p.key, {
       ...info,
       maDiem: p.maDiem,
       maStkMoi: p.stkIds,
-      maStkCu: changedKho ? info.maStkCu : p.stkIds,
+      maStkCu: changedKho ? info.maStkCu.filter(stk => !p.stkIds.includes(stk)) : p.stkIds,
       tenSieuThi: p.isClosed ? `${pieceName(p)} (đóng ${dateVN(p.ngayDong)})` : pieceName(p),
       loaiChuoi,
       nhomBaoCao: p.isClosed && groupClosed && !isKho ? CLOSED_CHAIN : null,

@@ -60,7 +60,7 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 ## 14.72 — "Cửa hàng đóng cửa": 1 ô nhận nhiều mã kho, cách nhau bằng dấu phẩy
 
 - Cột `MaKho` trong file và ô "Mã kho" khi nhập tay nhận nhiều mã, ví dụ `12171,12172`, giống trang "Ánh xạ Điểm - STK_ID" (người
-  dùng yêu cầu 23/12/2026). Hệ thống lưu mỗi mã kho 1 dòng nên vẫn sửa, khoá riêng từng kho; báo cáo không đổi.
+  dùng yêu cầu 23/12/2026). Hệ thống lưu mỗi mã kho 1 dòng nên vẫn sửa, khoá riêng từng kho.
 - Ô bị Excel hiểu thành số lẻ (12171.12172) thì báo lỗi dòng đó, không nhập nhầm mã.
 - Nhập tay mã kho đã khai từ trước, đang khoá, hoặc chưa có ở trang Ánh xạ thì trang nhắc ngay sau khi lưu.
 - Báo cáo: mã kho chưa có ở trang Ánh xạ mà khai cùng tên, cùng ngày đóng thì gộp thành 1 cửa hàng.

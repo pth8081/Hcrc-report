@@ -285,7 +285,8 @@ này; người xem chọn ô "Gồm cửa hàng đã đóng cửa" thì hiện t
 
 - Khai theo **mã kho**, không theo mã điểm: mã điểm được cửa hàng mới dùng lại, mã kho thì không.
 - Ghi nhiều mã kho trong 1 ô thì hệ thống lưu mỗi mã kho 1 dòng, cùng tên và ngày đóng, để sửa, khoá riêng được từng kho. Báo
-  cáo gộp thành 1 cửa hàng nếu các mã kho cùng mã điểm ở trang Ánh xạ, hoặc cùng tên đã khai ở đây. Các kho đóng khác ngày thì
+  cáo gộp thành 1 cửa hàng nếu các mã kho cùng mã điểm ở trang Ánh xạ, hoặc cùng tên đã khai ở đây. Mã kho
+  chưa có ở trang Ánh xạ thì phải điền tên mới gộp được. Các kho đóng khác ngày thì
   khai riêng từng dòng.
 - Cột `MaKho` nên để kiểu Text như file mẫu. Excel tiếng Việt coi dấu phẩy là dấu thập phân, gõ `12171,12172` vào ô thường sẽ
   thành số lẻ; gặp trường hợp này hệ thống báo lỗi dòng đó.

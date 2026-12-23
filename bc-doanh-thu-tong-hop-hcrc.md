@@ -177,11 +177,14 @@ Khai ở etl-admin, trang **"Cửa hàng đóng cửa"**, theo **mã kho** và n
   ghi "Không gồm N cửa hàng đã đóng cửa" cạnh thời gian, có cả trong file Excel, PDF.
 - **Chọn ô "Gồm cửa hàng đã đóng cửa"** ở bộ lọc: hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA" và cộng vào tổng cộng. Chỉ hiện cửa
   hàng có số liệu trong các kỳ của báo cáo.
+- **1 cửa hàng nhiều mã kho**: các mã kho cùng mã điểm và cùng ngày đóng gộp thành 1 dòng. Mã kho chưa có ở "Ánh xạ Điểm -
+  STK_ID" thì gộp theo tên và ngày đóng đã khai; không khai tên thì đứng riêng. Cửa hàng từng đổi kho thì không có số cùng kỳ năm
+  trước, như quy tắc chung, kể cả khi khai đóng cả kho cũ lẫn kho mới (báo cáo gộp theo mã kho vẫn tính đủ).
 - **Doanh thu, lãi gộp** tách theo mã kho, nên 2 cửa hàng trùng mã điểm vẫn ra số riêng.
 - **Số bill và chỉ tiêu** chỉ lưu theo mã điểm nên tách theo ngày: tới hết ngày đóng là của cửa hàng cũ, sau đó là của cửa
   hàng mới. Chỉ tiêu nhập cho thời gian sau ngày đóng thì bỏ. Chỉ tiêu cả tháng (báo cáo MTD) của tháng đóng cửa: mã điểm đã có
   cửa hàng mới thì tính cho cửa hàng mới, chưa có thì của cửa hàng cũ. Kho đóng trong khi cửa hàng vẫn bán ở kho khác thì bill và chỉ
-  tiêu vẫn thuộc cửa hàng đó, dòng kho đã đóng để trống 2 số này. Mã kho không có trong "Ánh xạ Điểm - STK_ID" cũng để trống.
+  tiêu vẫn thuộc cửa hàng đó, dòng kho đã đóng để trống 2 số này. Mã kho không có trong "Ánh xạ Điểm - STK_ID" mà đứng riêng cũng để trống.
 - Mã kho cũ (cột `MaStkCu` ở trang Ánh xạ) của cửa hàng đã đóng cũng coi là đã đóng, dù không khai.
 - Trang "Cửa hàng đóng cửa" chưa khai gì thì mọi báo cáo giống hệt trước bản 14.71.
 
