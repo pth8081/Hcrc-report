@@ -46,7 +46,8 @@ function matchSkuEntries(maHang, fileEntries, storedEntries, missing) {
     const price = priceAt(r, o.applyScope, absent);
     return price !== undefined && sameValue(price, priceAt(o, o.applyScope, new Set()));
   };
-  const sameQty = (r, o) => !absent.has('soLuongKeHoachTotal') && samePriceAt(r, o) && sameValue(r.soLuongKeHoachTotal, o.soLuongKeHoachTotal);
+  // Chỉ dùng cho dòng gộp hoặc file thiếu cột "Áp dụng", là lúc giá bán lẻ và tên không đủ tin để so.
+  const sameQty = (r, o) => (noScope || o.isSplit) && !absent.has('soLuongKeHoachTotal') && samePriceAt(r, o) && sameValue(r.soLuongKeHoachTotal, o.soLuongKeHoachTotal);
   const hinted = (r, o) => scopeHint(r) === o.applyScope && isItem(r, o);
   const { rows, notes, guessed } = matchStoredRows(
     fileEntries.map(e => ({ ...e, maHang, id: null })),
@@ -98,13 +99,14 @@ function matchSkuEntries(maHang, fileEntries, storedEntries, missing) {
   let isQtyMoved = false;
   const qtyTaken = new Set();
   for (const e of entries) {
-    const old = e.rowId ? null : replaced.find(o => shareStores(o, e) && isItem(o, e));
-    if (!old) continue;
-    for (const { field } of missing) {
-      if (field === 'soLuongKeHoachTotal' && qtyTaken.has(old)) { isQtyMoved = true; continue; }
-      e[field] = old[field];
-    }
-    qtyTaken.add(old);
+    const olds = e.rowId ? [] : replaced.filter(o => shareStores(o, e) && isItem(o, e));
+    if (!olds.length) continue;
+    for (const { field } of missing) if (field !== 'soLuongKeHoachTotal') e[field] = olds[0][field];
+    if (!absent.has('soLuongKeHoachTotal')) continue;
+    const left = olds.filter(o => !qtyTaken.has(o) && !isBlank(o.soLuongKeHoachTotal));
+    if (left.length) e.soLuongKeHoachTotal = left.reduce((t, o) => t + Number(o.soLuongKeHoachTotal), 0);
+    else isQtyMoved = olds.some(o => qtyTaken.has(o)) || isQtyMoved;
+    left.forEach(o => qtyTaken.add(o));
   }
   return { entries, notes, isGuessed, isQtyMoved, replaced, kept: rest.filter(e => !replaced.includes(e)) };
 }
