@@ -947,15 +947,12 @@ Trang nhập file Excel mới (hoặc sửa trang cũ) ở etl-admin PHẢI:
 3. Giới hạn đúng phạm vi "Thay toàn bộ" (tháng, chiến dịch, siêu thị có trong
    file...) — không xoá lây dữ liệu ngoài file.
 4. Thêm trang vào bảng ở mục 16.1 của `hướng_dẫn_báo_cáo.md`.
-5. File có GIÁ theo mã hàng: cùng mã, cùng 1 siêu thị mà 2 giá khác nhau thì báo lỗi, không nhập cả file
-   (`etl/lib/priceConflict.js`); cùng mã khác siêu thị thì nhập bình thường, không được âm thầm bỏ dòng nào.
-   **Ngoại lệ Forecast Post (bản 14.79, người dùng chốt 23/12/2026: *"ko trùng 100% dòng, khác đơn vị ko được chặn"*)**: chỉ bỏ
-   dòng giống hệt 100%, còn lại nhập đủ, chỉ cảnh báo khi cùng 1 mặt hàng (cùng đơn vị, mã tạm thì cùng cả tên) mà khai khác nhau. Ghép dòng file với dòng đang
-   lưu theo Id (`etl/lib/forecastPostRows.js`), không theo mã + phạm vi.
-   **Weekly Post (bản 14.80)**: cũng nhập đủ, chỉ cảnh báo (`etl/lib/promoSkuRows.js`); báo cáo cộng chỉ tiêu, hàng bán và tồn kho tính 1 lần cho
-   mỗi mã. **Push Sale (bản 14.80)**: hỏi người nhập loại trừ hay nhập hết (`needsConfirm: 'duplicates'`).
-6. MỌI file (trừ Forecast Post, Weekly Post, Push Sale): 2 dòng cùng khoá mà không giống hệt 100% thì báo lỗi, không nhập cả file; giống hệt thì bỏ bớt 1 dòng và
-   báo lại. Parser không tự bỏ dòng trùng, chỉ trả `rowNumber`; route gọi `importPlan.js:dropDuplicateRows()`.
+5. **Dòng trùng khoá trong file (quy tắc C4, bản 14.81)**: giống hệt 100% thì bỏ bớt 1 dòng và báo lại; khác nội dung thì HỎI người nhập, không tự bỏ, không
+   chặn cả file. Parser không tự bỏ dòng trùng, chỉ trả `rowNumber`. Trang mà mỗi khoá chỉ có 1 số: dùng `importPlan.js:duplicateChecker(req.body)`,
+   gọi `question()` sau khi kiểm tra xong các lỗi khác. Chỉ "Ánh xạ Điểm - STK_ID" chặn cả file (`dropDuplicateRows()`).
+6. Trang lưu được nhiều dòng cho 1 mã (Forecast Post, Weekly Post, Push Sale): hộp hỏi có thêm "nhập hết" (`duplicateQuestion(..., { canImportAll: true })`).
+   Nhập hết thì ghép dòng file với dòng đang lưu theo Id (`forecastPostRows.js`, `promoSkuRows.js`), không theo mã + phạm vi; báo cáo tính hàng bán và tồn
+   kho 1 lần cho mỗi mã. Khác đơn vị, hoặc mã tạm khác tên, là mặt hàng khác: nhập đủ, không hỏi.
 
 **Lý do**: người dùng cần sửa 1 cột của file hàng nghìn dòng mà không sợ mất dữ
 liệu đã nhập, và cần 1 cách nhập giống nhau ở mọi trang.

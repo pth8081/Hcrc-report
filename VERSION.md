@@ -57,6 +57,20 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.81 — Hỏi "Loại trừ dòng trùng?" ở mọi trang nhập file
+
+Theo yêu cầu người dùng 23/12/2026: *"Phần đồng ý và loại trừ bạn này làm trên tất cả form báo cáo đúng ko?"*, *"làm 14.81 theo đề xuất nhé"*.
+Sửa quy tắc C4.
+
+- **Weekly Post, Forecast Post**: gặp dòng trùng khác nội dung thì hỏi như Push Sale: đồng ý loại trừ, không thì nhập hết.
+- **Chỉ tiêu tháng/ngày, Tồn min ASM, Cảnh báo hàng tồn, Hàng Core, B2B trong lẻ, Truy xuất hàng hoá, NSO, HUB, Cửa hàng đóng cửa, trọng số Weekly
+  Post**: không chặn cả file nữa mà hỏi: đồng ý loại trừ (giữ dòng đầu), hoặc huỷ để sửa file.
+- **Ánh xạ Điểm - STK_ID**: giữ nguyên cách chặn cả file.
+- Dòng giống hệt 100% vẫn tự bỏ bớt, không hỏi.
+
+File: `etl/lib/importPlan.js`, các route nhập file ở `etl/routes/admin/`, `etl/lib/promoSkuRows.js`, `etl/lib/forecastPostRows.js`,
+`etl-admin/src/components/ImportFileForm.jsx`, 3 trang chiến dịch và tài liệu.
+
 ## 14.80 — Weekly Post nhập đủ dòng trùng, Push Sale hỏi loại trừ hay nhập hết
 
 Theo yêu cầu người dùng 23/12/2026: *"Có, áp dụng cho Weekly Post luôn nhé"*, *"Tính theo giá thấp hơn"*, và *"Bc push sale nhập cũng báo ko

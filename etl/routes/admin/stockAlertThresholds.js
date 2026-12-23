@@ -25,7 +25,7 @@ const {
 } = require('../../lib/stockAlertThresholdsImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -115,6 +115,7 @@ router.post('/import', requireMenuEdit('stock-alert-thresholds'), upload.single(
       return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
     }
 
+    const duplicates = duplicateChecker(req.body);
     let parsed;
     try {
       parsed = await parseStockAlertThresholdsFile(req.file.buffer);
@@ -122,7 +123,7 @@ router.post('/import', requireMenuEdit('stock-alert-thresholds'), upload.single(
       return res.status(400).json({ error: err.message });
     }
     const { rowErrors, missing } = parsed;
-    const rows = dropDuplicateRows(parsed.rows, r => makeKey(r.maHang, r.maDiem), r => `Mã hàng "${r.maHang}" siêu thị "${r.maDiem}"`, rowErrors);
+    const rows = duplicates.drop(parsed.rows, r => makeKey(r.maHang, r.maDiem), r => `Mã hàng "${r.maHang}" siêu thị "${r.maDiem}"`, rowErrors);
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
 
     // Người bị giới hạn phạm vi siêu thị (bản 8.69) — TỪ CHỐI HẲN (không ghi
@@ -142,6 +143,8 @@ router.post('/import', requireMenuEdit('stock-alert-thresholds'), upload.single(
 
     const blocked = replaceBlockedByErrors(req.body, rowErrors);
     if (blocked) return res.status(400).json(blocked);
+    const question = duplicates.question();
+    if (question) return res.json(question);
 
     const pool = await getPool('ADMIN');
     const stores = new Set(distinctMaDiems(rows).map(m => makeKey(m)));

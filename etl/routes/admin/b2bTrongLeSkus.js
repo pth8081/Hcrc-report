@@ -19,7 +19,7 @@ const {
 } = require('../../lib/b2bTrongLeSkusImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -89,14 +89,15 @@ router.post('/import', requireMenuEdit('b2b-trongle-skus'), upload.single('file'
       return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
     }
 
+    const duplicates = duplicateChecker(req.body);
     let parsed;
     try {
-      parsed = await parseB2BTrongLeSkusFile(req.file.buffer);
+      parsed = await parseB2BTrongLeSkusFile(req.file.buffer, duplicates);
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
     const { rowErrors, missing, mergedNotes } = parsed;
-    const rows = dropDuplicateRows(parsed.rows, r => makeKey(r.maHang), r => `Mã hàng "${r.maHang}"`, rowErrors);
+    const rows = duplicates.drop(parsed.rows, r => makeKey(r.maHang), r => `Mã hàng "${r.maHang}"`, rowErrors);
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng dữ liệu hợp lệ nào trong file', rowErrors });
     if (parsed.priceConflicts.length) {
       return res.status(400).json({
@@ -106,6 +107,8 @@ router.post('/import', requireMenuEdit('b2b-trongle-skus'), upload.single('file'
     }
     const blocked = replaceBlockedByErrors(req.body, rowErrors);
     if (blocked) return res.status(400).json(blocked);
+    const question = duplicates.question();
+    if (question) return res.json(question);
 
     const pool = await getPool('ADMIN');
     const existing = (await pool.request().query(`

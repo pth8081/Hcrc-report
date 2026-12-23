@@ -75,7 +75,7 @@ const identicalRowNote = (text) => text + IDENTICAL_ROW_SUFFIX;
 
 // Dòng trùng khoá trong CHÍNH file (kể cả chỉ khác hoa/thường, CSDL coi là một): CSDL chỉ lưu được 1. Giống hệt nhau thì
 // bỏ dòng sau và báo vào rowErrors; khác nhau thì báo lỗi, không nhập cả file (quy tắc C4).
-function dropDuplicateRows(rows, keyOf, describe, rowErrors) {
+function dropDuplicateRows(rows, keyOf, describe, rowErrors, onConflict = null) {
   const seen = new Map();
   const conflicts = [];
   const at = (row) => (row.rowNumber ? `dòng ${row.rowNumber}` : 'dòng khác');
@@ -84,13 +84,38 @@ function dropDuplicateRows(rows, keyOf, describe, rowErrors) {
     const first = seen.get(key);
     if (!first) { seen.set(key, row); return true; }
     const diffs = rowDifferences(first, row);
-    if (diffs.length) conflicts.push(`${describe(row)}: ${at(first)} và ${at(row)} khác nhau (${diffs.join('; ')})`);
+    if (diffs.length) (onConflict || (text => conflicts.push(text)))(`${describe(row)}: ${at(first)} và ${at(row)} khác nhau (${diffs.join('; ')})`);
     else rowErrors.push(identicalRowNote(`${describe(row)}: ${at(row)} giống hệt ${at(first)}`));
     return false;
   });
   if (conflicts.length) throw importConflictError(conflicts, rowErrors);
   return kept;
 }
+
+/**
+ * Trang mà mỗi khoá chỉ có 1 số (chỉ tiêu, ngưỡng, danh mục): 2 dòng cùng khoá khác nội dung thì hỏi người nhập (quy tắc C4, bản 14.81).
+ * Đồng ý loại trừ: giữ dòng đầu, dòng bị bỏ được báo trong rowErrors. Không đồng ý: huỷ để sửa file, vì không lưu được cả 2 số.
+ * Route gọi question() sau khi đã kiểm tra xong các lỗi khác; khác null thì trả thẳng cho trang.
+ */
+function duplicateChecker(body) {
+  const isExcluding = !!body && body.dropDuplicates === 'true';
+  const conflicts = [];
+  const report = (text, rowErrors) => {
+    if (isExcluding) rowErrors.push(`${text}, giữ dòng đầu${IDENTICAL_ROW_SUFFIX}`);
+    else conflicts.push(text);
+  };
+  return {
+    report,
+    drop: (rows, keyOf, describe, rowErrors) => dropDuplicateRows(rows, keyOf, describe, rowErrors, text => report(text, rowErrors)),
+    question: () => (conflicts.length ? duplicateQuestion(conflicts, { canImportAll: false }) : null)
+  };
+}
+
+const MAX_LISTED_QUESTION = 100;
+const duplicateQuestion = (conflicts, { canImportAll }) => ({
+  needsConfirm: 'duplicates', canImportAll, count: conflicts.length,
+  items: conflicts.length > MAX_LISTED_QUESTION ? [...conflicts.slice(0, MAX_LISTED_QUESTION), `... và ${conflicts.length - MAX_LISTED_QUESTION} trường hợp nữa`] : conflicts
+});
 
 /**
  * parts: [{ label, plan, describe(row) }]. Trả null nếu được ghi luôn; ngược lại trả nội dung để
@@ -147,5 +172,5 @@ async function deleteByIds(newRequest, table, rows) {
 }
 
 module.exports = {
-  planImport, missingColumns, dropDuplicateRows, importConflictError, identicalRowNote, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey, sameValue
+  planImport, missingColumns, dropDuplicateRows, duplicateChecker, duplicateQuestion, importConflictError, identicalRowNote, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey, sameValue
 };

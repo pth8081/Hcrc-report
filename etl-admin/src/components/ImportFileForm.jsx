@@ -48,19 +48,21 @@ function CoreQuestion({ data, onAnswer }) {
   );
 }
 
-// Có mã khai nhiều dòng cho cùng siêu thị mà khác nội dung: người dùng quyết định loại trừ hay nhập hết.
+// Có dòng trùng mà khác nội dung: người dùng quyết định loại trừ, nhập hết (trang lưu được nhiều dòng) hay huỷ để sửa file.
 function DuplicateQuestion({ data, onAnswer }) {
   return (
     <>
       <h3>Loại trừ dòng trùng?</h3>
-      <p>Có <strong>{fmt(data.count)} dòng</strong> trùng mã hàng và siêu thị với dòng trước đó nhưng khác nội dung:</p>
+      <p>Có <strong>{fmt(data.count)} dòng</strong> trùng với dòng trước đó nhưng khác nội dung:</p>
       <ul>{data.items.map((e, i) => <li key={i}>{e}</li>)}</ul>
-      <p><strong>Đồng ý loại trừ</strong>: giữ dòng đầu, bỏ các dòng sau.</p>
-      <p><strong>Không, nhập hết</strong>: lưu tất cả, báo cáo cộng chỉ tiêu của các dòng.</p>
+      <p><strong>Đồng ý loại trừ</strong>: trong mỗi cặp, giữ dòng ghi trước, bỏ dòng ghi sau.</p>
+      {data.canImportAll
+        ? <p><strong>Không, nhập hết</strong>: lưu tất cả các dòng.{data.importAllNote ? ` ${data.importAllNote}` : ''}</p>
+        : <p><strong>Huỷ để sửa file</strong>: chưa nhập gì. Mỗi trường hợp chỉ lưu được 1 số nên không nhập hết được.</p>}
       <div className="modal-actions">
-        <button type="button" onClick={() => onAnswer({ excludeDuplicates: 'true' })}>Đồng ý loại trừ</button>
-        <button type="button" onClick={() => onAnswer({ excludeDuplicates: 'false' })}>Không, nhập hết</button>
-        <button type="button" onClick={() => onAnswer(null)}>Huỷ</button>
+        <button type="button" onClick={() => onAnswer(data.canImportAll ? { excludeDuplicates: 'true' } : { dropDuplicates: 'true' })}>Đồng ý loại trừ</button>
+        {data.canImportAll && <button type="button" onClick={() => onAnswer({ excludeDuplicates: 'false' })}>Không, nhập hết</button>}
+        <button type="button" onClick={() => onAnswer(null)}>{data.canImportAll ? 'Huỷ' : 'Huỷ để sửa file'}</button>
       </div>
     </>
   );
@@ -73,6 +75,16 @@ export function ImportNotes({ title, items }) {
     <>
       <p>{title}</p>
       <ul>{items.map((e, i) => <li key={i}>{e}</li>)}</ul>
+    </>
+  );
+}
+
+// Các dòng đã bị loại vì người nhập đồng ý loại trừ dòng trùng (Weekly Post, Forecast Post, Push Sale).
+export function ExcludedNotes({ result }) {
+  return (
+    <>
+      <ImportNotes title={`⚠️ Đã loại trừ ${result.excludedDuplicateCount} dòng trùng, trong mỗi cặp giữ dòng ghi trước:`} items={result.excludedDuplicates} />
+      <ImportNotes title="⚠️ Dòng đang lưu bị loại cùng vì trùng các mã trên:" items={result.excludedOldRows} />
     </>
   );
 }

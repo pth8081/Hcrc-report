@@ -270,6 +270,29 @@ function sameStoreWarnings({ rows, oldRows, labels, priceLabels, storesOf, nameO
   }));
 }
 
+// Các cặp dòng trong file sẽ bị cảnh báo như sameStoreWarnings, để hỏi người nhập loại trừ hay nhập hết (bản 14.81). Trong mỗi cặp giữ dòng
+// đứng trước trong `rows`. Trả { conflicts: câu nêu từng cặp, extra: Set các dòng sẽ bỏ nếu đồng ý loại trừ }.
+function findFileDuplicates({ rows, labels, priceLabels, storesOf, nameOf, isSame }) {
+  const conflicts = [];
+  const extra = new Set();
+  for (const group of groupByScope(rows, r => makeKey(r.maHang)).values()) {
+    const kept = [];
+    for (const r of group) {
+      let text = '';
+      for (const x of kept) {
+        if (!isSame(x, r)) continue;
+        if (scopeKeyOf(x) === scopeKeyOf(r)) {
+          const diffs = describeRowDifferences(x, r, labels);
+          text = diffs && `Mã hàng "${r.maHang}": ${nameOf(x)} và ${nameOf(r)} khác nhau (${diffs})`;
+        } else [text = ''] = findPriceConflicts({ rows: [x, r], storesOf, nameOf, labels: priceLabels });
+        if (text) break;
+      }
+      if (text) { extra.add(r); conflicts.push(text); } else kept.push(r);
+    }
+  }
+  return { conflicts, extra };
+}
+
 // Dòng đang lưu mà mã hàng có trong file nhưng không dòng nào trong file ứng với nó: phải báo để khỏi hiện thừa trên báo cáo.
 // Mã chỉ cập nhật đúng dòng của phạm vi khác thì không báo.
 function leftoverRows(plan, rows) {
@@ -282,4 +305,4 @@ function leftoverRows(plan, rows) {
 const MAX_LISTED = 100;
 const capList = (list) => (list.length > MAX_LISTED ? [...list.slice(0, MAX_LISTED), `... và ${list.length - MAX_LISTED} trường hợp nữa`] : list);
 
-module.exports = { capList, isRealCode, sameFields, dropIdentical, matchStoredRows, matchTargets, matchPricing, oneProductCheck, sameProduct, sameStoreWarnings, leftoverRows };
+module.exports = { capList, isRealCode, sameFields, dropIdentical, matchStoredRows, matchTargets, matchPricing, oneProductCheck, sameProduct, sameStoreWarnings, findFileDuplicates, leftoverRows };

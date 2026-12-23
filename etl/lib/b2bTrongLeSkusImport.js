@@ -96,16 +96,16 @@ const isAllStores = (row) => row.maDiemApDung.toUpperCase() === 'ALL';
 const storeList = (text) => [...new Set(String(text || '').split(',').map(x => x.trim()).filter(Boolean))];
 
 // Các dòng cùng mã hàng (quy tắc C4): khác siêu thị thì gộp siêu thị lại, không mất dòng nào. Khác "Giá trị điều
-// kiện" thì báo lỗi, không nhập cả file, vì mỗi mã hàng chỉ có 1 giá trị điều kiện.
-function mergeSameSku(list, priceConflicts, mergedNotes) {
+// kiện" thì hỏi người nhập (duplicateChecker), đồng ý thì bỏ các dòng khác giá trị của dòng đầu.
+function mergeSameSku(list, duplicates, rowErrors, priceConflicts, mergedNotes) {
   const [first] = list;
   if (list.length === 1) return first;
   const withValue = list.filter(r => r.giaTriDieuKien !== null);
   const other = withValue.find(r => r.giaTriDieuKien !== withValue[0].giaTriDieuKien);
   if (other) {
     const text = (r) => `dòng ${r.rowNumber} là ${r.giaTriDieuKien.toLocaleString('vi-VN')}`;
-    priceConflicts.push(`Mã hàng "${first.maHang}" có 2 "Giá trị điều kiện" khác nhau: ${text(withValue[0])}, ${text(other)}. Mỗi mã hàng chỉ có 1 giá trị điều kiện cho mọi siêu thị`);
-    return first;
+    duplicates.report(`Mã hàng "${first.maHang}" có 2 "Giá trị điều kiện" khác nhau: ${text(withValue[0])}, ${text(other)}. Mỗi mã hàng chỉ có 1 giá trị điều kiện cho mọi siêu thị`, rowErrors);
+    return mergeSameSku(list.filter(r => r.giaTriDieuKien === null || r.giaTriDieuKien === withValue[0].giaTriDieuKien), duplicates, rowErrors, priceConflicts, mergedNotes);
   }
   const all = list.filter(isAllStores);
   const named = storeList(list.filter(r => !isAllStores(r)).map(r => r.maDiemApDung).join(','));
@@ -131,7 +131,7 @@ function mergeSameSku(list, priceConflicts, mergedNotes) {
 }
 
 // { rows, rowErrors, priceConflicts, mergedNotes, missing }
-async function parseB2BTrongLeSkusFile(buffer) {
+async function parseB2BTrongLeSkusFile(buffer, duplicates) {
   guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
@@ -191,7 +191,7 @@ async function parseB2BTrongLeSkusFile(buffer) {
   }
   const priceConflicts = [];
   const mergedNotes = [];
-  const rows = [...rowsByMaHang.values()].map(list => mergeSameSku(list, priceConflicts, mergedNotes));
+  const rows = [...rowsByMaHang.values()].map(list => mergeSameSku(list, duplicates, rowErrors, priceConflicts, mergedNotes));
   if (sheet.rowCount > MAX_IMPORT_ROWS + 1) {
     rowErrors.push(`File có hơn ${MAX_IMPORT_ROWS} dòng — chỉ đọc ${MAX_IMPORT_ROWS} dòng đầu, các dòng sau bị bỏ qua.`);
   }

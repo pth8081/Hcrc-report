@@ -22,7 +22,7 @@ const {
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText
+  planImport, duplicateQuestion, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText
 } = require('../../lib/importPlan');
 const { capList } = require('../../lib/forecastPostRows');
 const { hasZipSignature } = require('../../lib/fileSignature');
@@ -333,7 +333,7 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     const { conflicts, extra } = findDuplicateSkus(parsed.rows);
     const answer = req.body && req.body.excludeDuplicates;
     if (conflicts.length && !['true', 'false'].includes(answer)) {
-      return res.json({ needsConfirm: 'duplicates', count: conflicts.length, items: capList(conflicts) });
+      return res.json({ ...duplicateQuestion(conflicts, { canImportAll: true }), importAllNote: 'Báo cáo cộng chỉ tiêu của các dòng này.' });
     }
     const isExcluding = conflicts.length > 0 && answer === 'true';
 
@@ -383,8 +383,9 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     // etl-admin hiện cảnh báo riêng, KHÁC `rowErrors` (đây KHÔNG phải lỗi).
     res.json({
       ...planSummary(plan), rowErrors, autoMapped,
-      duplicates: capList(conflicts), duplicateCount: conflicts.length, isExcluding,
-      excludedOldRows: excluded.map(describeSku),
+      ...(isExcluding
+        ? { excludedDuplicates: capList(conflicts), excludedDuplicateCount: conflicts.length, excludedOldRows: capList(excluded.map(describeSku)) }
+        : { duplicates: capList(conflicts), duplicateCount: conflicts.length }),
       oldScopeRows: capList(oldRows.map(describeSku)), oldScopeRowCount: oldRows.length,
       guessedRows: missing.length ? capList(guessed) : []
     });

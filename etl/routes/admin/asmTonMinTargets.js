@@ -20,7 +20,7 @@ const {
 } = require('../../lib/asmTonMinTargetsImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -153,6 +153,7 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
       return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
     }
 
+    const duplicates = duplicateChecker(req.body);
     let parsed;
     try {
       parsed = await parseAsmTonMinTargetsFile(req.file.buffer);
@@ -162,8 +163,8 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     const { missing, rowErrors, nhomRowErrors } = parsed;
     const keyOf = r => makeKey(r.maDiem, r.maHang);
     const nhomKeyOf = r => makeKey(r.maDiem, r.maNganhHang);
-    let rows = dropDuplicateRows(parsed.rows, keyOf, r => `Mã hàng "${r.maHang}" siêu thị "${r.maDiem}"`, rowErrors);
-    const nhomRows = dropDuplicateRows(parsed.nhomRows, nhomKeyOf, r => `Ngành hàng "${r.maNganhHang}" siêu thị "${r.maDiem}"`, nhomRowErrors);
+    let rows = duplicates.drop(parsed.rows, keyOf, r => `Mã hàng "${r.maHang}" siêu thị "${r.maDiem}"`, rowErrors);
+    const nhomRows = duplicates.drop(parsed.nhomRows, nhomKeyOf, r => `Ngành hàng "${r.maNganhHang}" siêu thị "${r.maDiem}"`, nhomRowErrors);
     if (!rows.length && !nhomRows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors: [...rowErrors, ...nhomRowErrors] });
     }
@@ -216,6 +217,8 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     }
     const blocked = replaceBlockedByErrors(req.body, [...rowErrors, ...nhomRowErrors]);
     if (blocked) return res.status(400).json(blocked);
+    const question = duplicates.question();
+    if (question) return res.json(question);
 
     const replaceAll = wantsReplaceAll(req.body);
     const makePlan = () => planImport({

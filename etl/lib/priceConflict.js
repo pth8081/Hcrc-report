@@ -1,6 +1,6 @@
 // lib/priceConflict.js — Tìm dòng cùng mã hàng, cùng 1 siêu thị mà khai khác nhau (quy tắc C4). Cùng mã ở siêu thị khác nhau
 // thì giá khác nhau là hợp lệ.
-// Forecast Post, Weekly Post chỉ cảnh báo (forecastPostRows.js, promoSkuRows.js); Push Sale hỏi người nhập (pushSaleImport.js).
+// Forecast Post, Weekly Post, Push Sale hỏi người nhập loại trừ hay nhập hết (forecastPostRows.js, promoSkuRows.js, pushSaleImport.js).
 const { sameValue } = require('./importPlan');
 
 // Giá đúng như sẽ ghi vào CSDL: số gõ dạng chữ thành số, trống hoặc không phải số thành null.

@@ -20,7 +20,7 @@ const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { makeKey, sameValue, deleteByIds } = require('./importPlan');
 const { dropIdentical, sameProduct } = require('./forecastPostRows');
-const { isSimple, shareStores, matchSkuEntries, sharedStoreWarnings, describeEntry } = require('./promoSkuRows');
+const { findFileDuplicates, isSimple, shareStores, matchSkuEntries, sharedStoreWarnings, describeEntry } = require('./promoSkuRows');
 const { lockCampaign, assertUnchanged } = require('./campaignLock');
 
 const MAX_IMPORT_ROWS = 5000;
@@ -356,11 +356,13 @@ function mergeWithOldEntries(maHang, entries, old, { missing, replaceAll, rowErr
   return result;
 }
 
-// buildSkuRows(sku, existing, replaceAll) -> { rows, droppedScopes, obsolete, oldRows, sharedWarnings }. rows: dòng CSDL cần ghi, có `id` nếu là
+// buildSkuRows(sku, existing, replaceAll) -> { rows, droppedScopes, obsolete, oldRows, sharedWarnings, duplicates, excludedOldRows }. rows: dòng CSDL cần ghi, có `id` nếu là
 // cập nhật. droppedScopes: chỉ tiêu Mart/MiniMart sẽ mất khi "Thay toàn bộ". obsolete: dòng CSDL đã gộp hoặc bị thay, phải xoá.
 // oldRows: dòng đang lưu được giữ mà file không có. `sku` là kết quả của parseSkuEntries(); lỗi/cảnh báo phát sinh được ghi thêm vào
 // sku.rowErrors/sku.rowWarnings.
-function buildSkuRows(sku, existing, replaceAll) {
+// duplicates: các cặp dòng khai trùng khác nội dung trong file. excludedCodes: các mã người nhập đã đồng ý loại trừ dòng trùng, dòng đang
+// lưu trùng siêu thị của các mã này cũng bị bỏ (excludedOldRows).
+function buildSkuRows(sku, existing, replaceAll, excludedCodes = new Set()) {
   const { entriesByMaHang, missing, rowErrors, rowWarnings } = sku;
   const storedByMaHang = new Map();
   for (const r of existing) {
@@ -372,6 +374,8 @@ function buildSkuRows(sku, existing, replaceAll) {
   const obsolete = [];
   const oldRows = [];
   const sharedWarnings = [];
+  const duplicates = { conflicts: [], extraRows: [] };
+  const excludedOldRows = [];
   const rows = [];
   const contentFields = Object.keys(SKU_CONTENT_LABELS);
   const withRevenue = (e) => ({
@@ -393,6 +397,16 @@ function buildSkuRows(sku, existing, replaceAll) {
       }
       for (const e of found.replaced) {
         rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": Mã "${maHang}" đổi "Áp dụng", dòng cũ (${describeEntry(e)}) đã được thay.`);
+      }
+      const inFile = findFileDuplicates(maHang, found.entries, SKU_CONTENT_LABELS);
+      duplicates.conflicts.push(...inFile.conflicts);
+      duplicates.extraRows.push(...inFile.extraRows);
+      if (excludedCodes.has(maHang)) {
+        const isShared = (o) => found.entries.some(e => shareStores(e, o) && sameProduct({ ...e, maHang }, { ...o, maHang }));
+        const excluded = found.kept.filter(isShared);
+        excludedOldRows.push(...excluded.map(e => `${maHang} (${describeEntry(e)})`));
+        found.replaced.push(...excluded);
+        found.kept = found.kept.filter(e => !isShared(e));
       }
       if (found.isQtyMoved) {
         rowWarnings.push(`Sheet "${SKU_SHEET_NAME}": Mã "${maHang}" đổi "Áp dụng" thành nhiều dòng mà file không có cột "Số lượng kế hoạch (cả chuỗi)". Chỉ tiêu cũ được giữ ở dòng đầu, các dòng sau để trống, cần nhập lại số lượng.`);
@@ -440,7 +454,7 @@ function buildSkuRows(sku, existing, replaceAll) {
     rows.push({ ...packMartMini(maHang, entries), id: old ? old.id : null });
   }
 
-  return { rows, droppedScopes, obsolete, oldRows, sharedWarnings };
+  return { rows, droppedScopes, obsolete, oldRows, sharedWarnings, duplicates, excludedOldRows };
 }
 
 // Báo khi gộp 1 dòng Mart + 1 dòng MiniMart của file thành 1 dòng CSDL, và các cột của dòng MiniMart không giữ được.
@@ -754,7 +768,7 @@ async function buildPromoCampaignCombinedTemplate() {
       '--- SKU áp CHỈ TIÊU RIÊNG cho Mart và MiniMart (bản 14.32) ---',
       'Muốn 1 mã hàng có Số lượng/Doanh thu kế hoạch KHÁC NHAU giữa Mart và MiniMart (không chỉ khác giá) — khai 2 DÒNG cùng "Mã 10 số" đó: 1 dòng "Áp dụng"=Mart với chỉ tiêu riêng, 1 dòng "Áp dụng"=MiniMart với chỉ tiêu riêng khác. Hệ thống TỰ GỘP 2 dòng này thành 1 (KHÔNG báo lỗi/loại trừ) — xem "bc-brg-weekly-post.md" mục "SKU tách Mart/MiniMart".',
       'Lưu ý: "Giá bán lẻ"/"Total KM"/"Thuế"/"Note" KHÔNG tách riêng được theo Mart/MiniMart — nếu 2 dòng ghi khác nhau ở các cột này, hệ thống CHỈ giữ giá trị của dòng Mart (có cảnh báo khi nhập) — nên ghi GIỐNG NHAU ở 2 dòng cho các cột này.',
-      '1 mã khai nhiều dòng cho cùng siêu thị (vd 2 dòng Mart khác giá, hoặc 1 dòng All và 1 dòng Mart) vẫn được nhập đủ, có cảnh báo. Báo cáo CỘNG số lượng kế hoạch của các dòng này, còn hàng bán và tồn kho chỉ tính 1 lần. Chỉ dòng giống hệt 100% mới bị bỏ bớt.'
+      '1 mã khai nhiều dòng cho cùng siêu thị (vd 2 dòng Mart khác giá, hoặc 1 dòng All và 1 dòng Mart) thì lúc nhập hệ thống sẽ hỏi: đồng ý loại trừ (giữ dòng ghi trước) hay nhập hết. Nhập hết thì báo cáo CỘNG số lượng kế hoạch của các dòng này, còn hàng bán và tồn kho chỉ tính 1 lần. Dòng giống hệt 100% tự bỏ bớt.'
     ]
   );
 }

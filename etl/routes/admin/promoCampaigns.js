@@ -23,7 +23,7 @@ const {
 } = require('../../lib/promoCampaignImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, duplicateChecker, duplicateQuestion, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { capList } = require('../../lib/forecastPostRows');
 const { hasZipSignature } = require('../../lib/fileSignature');
@@ -334,13 +334,14 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { sku, storeWeightRowErrors } = parsed;
-    const { rowErrors: skuRowErrors, rowWarnings: skuRowWarnings } = sku;
+    let { sku } = parsed;
+    const { storeWeightRowErrors } = parsed;
     if (!sku.entriesByMaHang.size && !parsed.storeWeightRows.length) {
-      return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong CẢ 2 sheet', rowErrors: [...skuRowErrors, ...storeWeightRowErrors] });
+      return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong CẢ 2 sheet', rowErrors: [...sku.rowErrors, ...storeWeightRowErrors] });
     }
 
-    const storeWeightRows = dropDuplicateRows(parsed.storeWeightRows, r => makeKey(r.maDiem), r => `Sheet "Trong so sieu thi" mã điểm "${r.maDiem}"`, storeWeightRowErrors);
+    const weightDuplicates = duplicateChecker(req.body);
+    const storeWeightRows = weightDuplicates.drop(parsed.storeWeightRows, r => makeKey(r.maDiem), r => `Sheet "Trong so sieu thi" mã điểm "${r.maDiem}"`, storeWeightRowErrors);
 
     const pool = await getPool(POOL);
     const isActive = await loadCampaignActiveStatus(pool, req.params.id);
@@ -350,9 +351,35 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
     const campaignId = Number(req.params.id);
     const replaceAll = wantsReplaceAll(req.body);
     const existingSkus = await loadSkuRows(pool, campaignId);
-    const { rows: skuRows, droppedScopes, obsolete, oldRows, sharedWarnings } = buildSkuRows(sku, existingSkus, replaceAll); // đã ghép giá trị cũ của các cột file không có
+    let built = buildSkuRows(sku, existingSkus, replaceAll); // đã ghép giá trị cũ của các cột file không có
+    // Dòng trùng khác nội dung: hỏi người nhập loại trừ hay nhập hết (quy tắc C4, bản 14.81). Trọng số thì mỗi siêu thị chỉ có 1 số.
+    const { conflicts, extraRows } = built.duplicates;
+    const answer = req.body && req.body.excludeDuplicates;
+    const isExcluding = conflicts.length > 0 && answer === 'true';
+    if (isExcluding) {
+      const extra = new Set(extraRows);
+      ({ sku } = await parsePromoCampaignCombinedFile(req.file.buffer)); // đọc lại: buildSkuRows đã ghi ghi chú vào sku lần trước
+      const excludedCodes = new Set();
+      for (const [maHang, entries] of sku.entriesByMaHang) {
+        const kept = entries.filter(e => !extra.has(e.rowNumber));
+        if (kept.length === entries.length) continue;
+        sku.entriesByMaHang.set(maHang, kept);
+        excludedCodes.add(maHang);
+      }
+      built = buildSkuRows(sku, existingSkus, replaceAll, excludedCodes);
+    }
+    const { rows: skuRows, droppedScopes, obsolete, oldRows, sharedWarnings, excludedOldRows } = built;
+    const { rowErrors: skuRowErrors, rowWarnings: skuRowWarnings } = sku;
     const blocked = replaceBlockedByErrors(req.body, [...skuRowErrors, ...storeWeightRowErrors]);
     if (blocked) return res.status(400).json(blocked);
+    if (conflicts.length && !['true', 'false'].includes(answer)) {
+      return res.json({
+        ...duplicateQuestion(conflicts, { canImportAll: true }),
+        importAllNote: 'Báo cáo cộng chỉ tiêu của các dòng này, hàng bán và tồn kho tính 1 lần, giá trị tồn theo giá thấp nhất.'
+      });
+    }
+    const weightQuestion = weightDuplicates.question();
+    if (weightQuestion) return res.json(weightQuestion);
 
     const skuPlan = planImport({
       rows: skuRows, existing: existingSkus.filter(r => !obsolete.includes(r)), replaceAll,
@@ -392,7 +419,8 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
       skuResult = {
         ...planSummary(skuPlan), deleted: skuPlan.deleted + droppedScopes.length,
         sameStoreWarnings: capList(sharedWarnings), sameStoreWarningCount: sharedWarnings.length,
-        oldScopeRows: capList(oldRows), oldScopeRowCount: oldRows.length
+        oldScopeRows: capList(oldRows), oldScopeRowCount: oldRows.length,
+        ...(isExcluding && { excludedDuplicates: capList(conflicts), excludedDuplicateCount: conflicts.length, excludedOldRows: capList(excludedOldRows) })
       };
       await upsertPromoCampaignStoreWeights(pool, campaignId, storeWeightRows, req.admin.username);
       await deleteByIds(() => pool.request(), 'dwh.PromoCampaignStoreWeights', weightPlan.toDelete);
@@ -424,7 +452,7 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
 
     await logAction(req, {
       module: 'Chiến dịch khuyến mãi', actionType: 'NHAP_SKU_TRONGSO_CHIEN_DICH_KM', targetObject: `Campaign ${campaignId}`,
-      description: `Nhập file gộp SKU+Trọng số: SKU ${planText(skuPlan)}; Trọng số ${planText(weightPlan)}`
+      description: `Nhập file gộp SKU+Trọng số: SKU ${planText(skuPlan)}${isExcluding ? `, loại trừ ${conflicts.length} dòng trùng` : ''}; Trọng số ${planText(weightPlan)}`
     });
 
     res.json({

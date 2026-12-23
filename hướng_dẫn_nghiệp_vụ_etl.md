@@ -23,9 +23,17 @@ Trang này có 3 loại việc:
 | Khai danh mục, chiến dịch, ngưỡng tồn | Nhóm "Cấu hình khác" | Phòng phụ trách báo cáo |
 | Kết nối, đồng bộ, theo dõi | Nguồn dữ liệu, Đồng bộ, Log... | IT |
 
-**Nhập file có dòng trùng (áp dụng cho mọi trang, trừ 3 trang chiến dịch: Weekly Post, Push Sale, Forecast Post, xem mục đó):** 2 dòng cùng mã, cùng siêu thị (cùng tháng/ngày với chỉ tiêu) mà nội
-dung khác nhau thì **cả file không được nhập**, thông báo ghi rõ dòng nào để sửa. Hai dòng giống hệt nhau thì hệ thống nhận
-1 dòng và báo lại.
+**Nhập file có dòng trùng:** hai dòng giống hệt nhau thì hệ thống tự nhận 1 dòng và báo lại. Hai dòng cùng mã, cùng siêu thị (cùng tháng/ngày
+với chỉ tiêu) mà nội dung khác nhau thì trang hỏi **"Loại trừ dòng trùng?"** và liệt kê từng cặp dòng:
+
+| Trả lời | Kết quả |
+|---|---|
+| Đồng ý loại trừ | Trong mỗi cặp giữ dòng ghi trước, bỏ dòng ghi sau. Dòng bị bỏ được liệt kê sau khi nhập |
+| Không, nhập hết (chỉ có ở Weekly Post, Push Sale, Forecast Post) | Lưu tất cả các dòng |
+| Huỷ | Chưa nhập gì, sửa file rồi nhập lại |
+
+Các trang khác không có "nhập hết" vì mỗi trường hợp chỉ có 1 số, ví dụ 1 siêu thị chỉ có 1 chỉ tiêu cho mỗi tháng. Riêng "Ánh xạ Điểm - STK_ID"
+không hỏi: cả file không được nhập, phải sửa, vì loại nhầm 1 dòng là sai doanh thu ở nhiều báo cáo.
 
 **Báo cáo thiếu số thì xem theo thứ tự:**
 1. Thiếu cả siêu thị: kiểm tra "Ánh xạ Điểm - STK_ID".
@@ -120,7 +128,7 @@ Cột "Bán lẻ" và "B2B" chính **giữ nguyên số gốc**, không bị tr�
 | Giá trị điều kiện | Không | Ngưỡng của 1 đơn hàng, riêng từng mã, thấp nhất 1.000.000đ. Mã mới để trống = 5.000.000đ; mã đã có để trống = giữ ngưỡng cũ |
 
 Một mã hàng có nhiều dòng ở các siêu thị khác nhau: hệ thống gộp siêu thị lại thành 1 dòng và báo đã gộp. Nếu các dòng
-đó ghi 2 "Giá trị điều kiện" khác nhau thì cả file không được nhập, vì mỗi mã hàng chỉ có 1 giá trị điều kiện.
+đó ghi 2 "Giá trị điều kiện" khác nhau thì trang hỏi có loại trừ không, vì mỗi mã hàng chỉ có 1 giá trị điều kiện. Đồng ý thì giữ ngưỡng của dòng đầu; dòng ghi ngưỡng khác bị bỏ, kể cả siêu thị của dòng đó.
 
 ### Chỉ tiêu Doanh thu theo ngành hàng (HCRC và LDTD)
 Quyền xem: `sales-targets-nganhhang-dt`, `sales-targets-nganhhang-dt-ldtd`
@@ -178,7 +186,7 @@ Tài liệu: `bc-brg-weekly-post.md`
 
 - **"Ma hang"**: mã 10 số, giá bán lẻ, giá khuyến mại MART/Mini, thuế, áp dụng, số lượng kế hoạch cả chuỗi.
   Một mã có thể có 2 dòng (Mart và MiniMart) với giá và số lượng khác nhau. Hai dòng cùng mã, có chung siêu thị (cùng "Áp dụng",
-  hoặc 1 dòng là `All`) mà khác giá hay khác cột nào: **vẫn nhập đủ**, trang hiện cảnh báo để xem lại. Báo cáo cộng chỉ tiêu của các dòng,
+  hoặc 1 dòng là `All`) mà khác giá hay khác cột nào: trang hỏi loại trừ hay nhập hết. Nhập hết thì báo cáo cộng chỉ tiêu của các dòng,
   còn hàng bán và tồn kho chỉ tính 1 lần, giá trị tồn theo giá thấp nhất. Chỉ dòng giống hệt 100% mới bị bỏ bớt.
   Với mã khai đúng 1 dòng Mart và 1 dòng MiniMart: "Giá bán lẻ", "Total KM", "Thuế", "Note" dùng chung cho cả Mart và MiniMart: 2 dòng ghi khác nhau thì hệ thống lấy
   theo dòng Mart và cảnh báo. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
@@ -216,10 +224,10 @@ Phạm vi áp dụng:
 - Mã điểm áp dụng `All` và để trống 2 cột "Áp dụng Mart"/"Áp dụng Minimart" = mọi siêu thị (trừ Kho).
 - Ghi `All` ở "Áp dụng Mart" = chỉ Mart; ở "Áp dụng Minimart" = chỉ Minimart.
 - Cùng mã, khác siêu thị (hoặc Mart và Minimart): giá khác nhau vẫn nhập bình thường.
-- **Chỉ dòng giống hệt nhau ở mọi cột mới bị bỏ bớt.** Cùng mã mà khác siêu thị, khác tên hàng (mã tạm như "Hàng mới", "MM"), khác
-  đơn vị (lon, thùng) hay khác giá đều được nhập đủ, báo cáo hiện mỗi dòng 1 dòng.
-- Cùng mã, cùng đơn vị, cùng siêu thị (mã tạm thì cùng cả tên) mà khai khác nhau (ví dụ 2 giá KM): vẫn nhập, trang hiện **cảnh báo** ghi rõ 2 dòng
-  nào để bạn xem lại dòng nào sai.
+- **Chỉ dòng giống hệt nhau ở mọi cột mới tự bị bỏ bớt.** Cùng mã mà khác siêu thị, khác tên hàng (mã tạm như "Hàng mới", "MM"), khác
+  đơn vị (lon, thùng) đều được nhập đủ, không hỏi, báo cáo hiện mỗi dòng 1 dòng.
+- Cùng mã, cùng đơn vị, cùng siêu thị (mã tạm thì cùng cả tên) mà khai khác nhau (ví dụ 2 giá KM): trang hỏi loại trừ hay nhập hết, ghi rõ từng cặp
+  dòng. Nhập hết thì báo cáo hiện đủ các dòng.
 - Sửa file rồi nhập lại mà bớt đi 1 dòng, đổi đơn vị, hoặc đổi tên mã tạm: dòng cũ vẫn còn trong hệ thống và vẫn hiện trên báo cáo, trang sẽ liệt kê ra. Muốn bỏ thì
   xoá dòng đó, hoặc nhập lại và chọn "Thay toàn bộ".
 - File thiếu cột mà mã có nhiều dòng cùng siêu thị: vẫn nhập, không rõ sửa dòng nào thì ghép theo thứ tự dòng và cảnh báo mã đó. Để

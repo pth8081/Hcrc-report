@@ -28,7 +28,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
-import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
+import ImportFileForm, { ExcludedNotes, ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 const EMPTY_CAMPAIGN_FORM = { name: '', startDate: '', endDate: '' };
 
@@ -356,6 +356,7 @@ function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
             <ul>{sheetResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
           </>
         )}
+        <ExcludedNotes result={sheetResult} />
         <ImportNotes
           title={`⚠️ ${sheetResult.sameStoreWarningCount} trường hợp cùng mặt hàng, cùng siêu thị mà khai khác nhau. Hệ thống đã nhập đủ các dòng, bạn xem lại dòng nào sai:`}
           items={sheetResult.sameStoreWarnings}

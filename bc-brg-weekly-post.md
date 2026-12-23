@@ -155,9 +155,10 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
 
   **Quy tắc dòng trùng khi nhập file (quy tắc C4, bản 14.80, người dùng chốt 23/12/2026)** — xem
   `etl/lib/promoCampaignImport.js:buildSkuRows()` và `etl/lib/promoSkuRows.js`:
-  - **Giống hệt MỌI cột** → bỏ bớt 1 dòng và báo lại. Đây là trường hợp duy nhất bị bỏ.
-  - **Cùng mã, có chung siêu thị (cùng "Áp dụng", hoặc 1 dòng là "All") mà khác giá hay khác bất kỳ cột nào** → nhập đủ, mỗi
-    dòng lưu riêng, chỉ hiện cảnh báo để xem lại. File không có cột "Áp dụng" thì mã mới coi là "All".
+  - **Giống hệt MỌI cột** → bỏ bớt 1 dòng và báo lại. Đây là trường hợp duy nhất tự bị bỏ.
+  - **Cùng mã, có chung siêu thị (cùng "Áp dụng", hoặc 1 dòng là "All") mà khác giá hay khác bất kỳ cột nào** → trang hỏi
+    "Loại trừ dòng trùng?" (bản 14.81). **Đồng ý loại trừ**: trong mỗi cặp giữ dòng ghi trước, dòng đang lưu trùng của đúng các mã đó cũng bị
+    bỏ. **Không, nhập hết**: nhập đủ, mỗi dòng lưu riêng, có cảnh báo. File không có cột "Áp dụng" thì mã mới coi là "All".
   - Báo cáo tính mã có nhiều dòng như sau, để không cộng lặp:
     - **Chỉ tiêu** (số lượng, doanh thu kế hoạch) = tổng các dòng, doanh thu mỗi dòng tính theo giá của dòng đó. Ví dụ Mart giá
       90.000 kế hoạch 100, Mart giá 80.000 kế hoạch 50: kế hoạch của mã = 150.
@@ -180,7 +181,7 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
     người dùng yêu cầu — KHÔNG đổi khuôn cột upload), chỉ hiện **CẢNH
     BÁO** riêng (mục "cảnh báo — KHÔNG loại trừ" ở etl-admin, KHÁC hẳn
     khối "bị bỏ qua") báo đã gộp.
-  - **"All" lẫn với "Mart"/"MiniMart"** cho cùng 1 mã hàng: nhập đủ, có cảnh báo, như mục đầu.
+  - **"All" lẫn với "Mart"/"MiniMart"** cho cùng 1 mã hàng: hỏi như trên.
   - Khi GỘP, nếu "Giá bán lẻ"/"Total KM"/"Thuế"/"Note" (các cột KHÔNG
     tách riêng Mart/MiniMart) ghi KHÁC NHAU giữa dòng Mart và dòng
     MiniMart — **CHỈ giữ giá trị của dòng Mart**, dòng MiniMart bị bỏ

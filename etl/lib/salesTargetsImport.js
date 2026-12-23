@@ -60,7 +60,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
-const { importConflictError, identicalRowNote } = require('./importPlan');
+const { identicalRowNote } = require('./importPlan');
 
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const PERIOD_DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -385,7 +385,7 @@ const HCRC_TARGET_TYPE_MAP = {
   '03': 'ChiTieuGiaoDich'
 };
 
-function parseHcrcDailyShape(sheet, detected) {
+function parseHcrcDailyShape(sheet, detected, duplicates) {
   const { rowNumber: headerRow, headers } = detected;
   const col = (name) => headers.indexOf(name);
   const kyCol = col('Kỳ');
@@ -400,7 +400,6 @@ function parseHcrcDailyShape(sheet, detected) {
   const groups = new Map(); // "dateISO|entityCode" -> { entityCode, periodMonth, targets }
   const order = [];
   const rowErrors = [];
-  const conflicts = []; // cùng kỳ, siêu thị, loại chỉ tiêu mà 2 giá trị: không nhập cả file (quy tắc C4)
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber <= headerRow) return;
     const entityCodeRaw = row.getCell(maDoiTuongCol).value;
@@ -435,7 +434,7 @@ function parseHcrcDailyShape(sheet, detected) {
     if (group.targets[fieldName] !== undefined) {
       const what = `Dòng ${rowNumber}: "${entityCode}" ngày ${dateISO}, Mã loại chỉ tiêu "${maLoai}"`;
       if (group.targets[fieldName] === giaTri) rowErrors.push(identicalRowNote(`${what} giống hệt dòng trước`));
-      else conflicts.push(`${what} có 2 giá trị khác nhau: ${group.targets[fieldName].toLocaleString('vi-VN')} và ${giaTri.toLocaleString('vi-VN')}`);
+      else duplicates.report(`${what} có 2 giá trị khác nhau: ${group.targets[fieldName].toLocaleString('vi-VN')} và ${giaTri.toLocaleString('vi-VN')}`, rowErrors); // hỏi người nhập (quy tắc C4)
       return;
     }
     group.targets[fieldName] = giaTri;
@@ -448,14 +447,13 @@ function parseHcrcDailyShape(sheet, detected) {
     }
   });
 
-  if (conflicts.length) throw importConflictError(conflicts, rowErrors);
   const rows = order.map(key => groups.get(key)).filter(g => Object.keys(g.targets).length > 0);
   // Mẫu "dài": file không có dòng của loại chỉ tiêu nào thì giữ giá trị cũ của loại đó.
   return { rows, rowErrors, hasColumn: (key) => key === 'LoaiDoiTuongChua' && loaiDoiTuongCol !== -1 };
 }
 
 // { rows: [{entityCode, periodMonth: Date, targets: {...}}], rowErrors: string[], hasColumn(key) }
-async function parseSalesTargetsFile(buffer) {
+async function parseSalesTargetsFile(buffer, duplicates) {
   guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
@@ -488,7 +486,7 @@ async function parseSalesTargetsFile(buffer) {
 
   if (detected.shape === 'generic') return parseGenericShape(sheet, detected);
   if (detected.shape === 'ldtd-daily') return parseLdtdDailyShape(sheet, detected);
-  return parseHcrcDailyShape(sheet, detected);
+  return parseHcrcDailyShape(sheet, detected, duplicates);
 }
 
 // File thiếu cột nào (hoặc mẫu HCRC không có dòng của loại chỉ tiêu nào) thì giữ giá trị cũ của

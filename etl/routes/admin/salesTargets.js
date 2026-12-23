@@ -45,7 +45,7 @@ const {
 } = require('../../lib/salesTargetsImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -236,21 +236,23 @@ router.post('/import', requireMenuEdit(menuCode), upload.single('file'), async (
       return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
     }
 
+    const duplicates = duplicateChecker(req.body);
     let parsed;
     try {
-      parsed = await parseSalesTargetsFile(req.file.buffer);
+      parsed = await parseSalesTargetsFile(req.file.buffer, duplicates);
     } catch (err) {
-      if (err.isImportConflict) throw err;
       return res.status(400).json({ error: err.message });
     }
     const { rowErrors, hasColumn } = parsed;
     const keyOf = r => makeKey(r.entityCode, r.periodMonth.toISOString().slice(0, 10));
-    const rows = dropDuplicateRows(parsed.rows, keyOf, r => `"${r.entityCode}" ngày/tháng ${r.periodMonth.toISOString().slice(0, 10)}`, rowErrors);
+    const rows = duplicates.drop(parsed.rows, keyOf, r => `"${r.entityCode}" ngày/tháng ${r.periodMonth.toISOString().slice(0, 10)}`, rowErrors);
     if (!rows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     }
     const blocked = replaceBlockedByErrors(req.body, rowErrors);
     if (blocked) return res.status(400).json(blocked);
+    const question = duplicates.question();
+    if (question) return res.json(question);
 
     const pool = await getPool('DWH_TARGET_IMPORTER');
     // Phạm vi xem xét (và phạm vi "Thay toàn bộ"): các tháng có trong file, đúng domain của trang này.

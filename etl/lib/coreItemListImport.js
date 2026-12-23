@@ -33,7 +33,7 @@
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
-const { missingColumns, deleteByIds, makeKey, dropDuplicateRows } = require('./importPlan');
+const { missingColumns, deleteByIds, makeKey } = require('./importPlan');
 
 // MAX_IMPORT_ROWS (bản 9.46, NÂNG từ 20000 lên 50000) — Core giờ khai theo
 // TỪNG kho (xem chú thích bản 9.46 ở trên) nên cùng 1 mã hàng lặp lại ở
@@ -141,7 +141,7 @@ function parseSheet(sheet, loaiDiem) {
 
 // { sheets: { MART: { rows, missing }, MINIMART: { ... } } (CHỈ chứa key nào có
 // sheet tương ứng trong file), rowErrors: string[] }
-async function parseCoreItemListFile(buffer) {
+async function parseCoreItemListFile(buffer, duplicates) {
   guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
@@ -167,7 +167,7 @@ async function parseCoreItemListFile(buffer) {
   }
 
   // CSDL khoá theo (MaKho, MaHang), chung cho cả 2 sheet.
-  const kept = new Set(dropDuplicateRows(Object.values(sheets).flatMap(s => s.rows), r => makeKey(r.maKho, r.maHang),
+  const kept = new Set(duplicates.drop(Object.values(sheets).flatMap(s => s.rows), r => makeKey(r.maKho, r.maHang),
     r => `Sheet "${LOAI_DIEM_TO_SHEET[r.loaiDiem]}" mã hàng "${r.maHang}" kho "${r.maKho}"`, rowErrors));
   for (const s of Object.values(sheets)) s.rows = s.rows.filter(r => kept.has(r));
 

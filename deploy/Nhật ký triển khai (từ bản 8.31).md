@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.81 — Hỏi "Loại trừ dòng trùng?" ở mọi trang nhập file
+
+**Không đổi bảng CSDL.** Gồm luôn 14.80; chưa lên 14.80 thì PHẢI làm bước 1 của 14.80 (chạy lệnh trên `HCRC_DWH`) TRƯỚC khi up code.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c duplicateChecker /opt/Hcrc-report/etl/lib/importPlan.js` phải ra từ 2 trở lên.
+2. Build lại trang ETL: `cd /opt/Hcrc-report/etl-admin && npm run build`.
+3. `sudo -u hcrc -H pm2 restart hcrc-etl`.
+4. Lên thẳng từ bản trước 14.80 thì thêm `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: ở trang chỉ tiêu tháng, nhập 1 file có 1 siêu thị 2 số khác nhau trong cùng tháng: trang phải hỏi "Loại trừ dòng trùng?",
+bấm "Huỷ để sửa file" thì không đổi gì.
+
+---
+
 ## 14.80 — Weekly Post nhập đủ dòng trùng, Push Sale hỏi loại trừ hay nhập hết
 
 **Có đổi CSDL `HCRC_DWH`: bỏ 2 ràng buộc, PHẢI chạy TRƯỚC khi up code.** Không xoá, không sửa dữ liệu nào. Gồm luôn 14.79. Up từ bản trước

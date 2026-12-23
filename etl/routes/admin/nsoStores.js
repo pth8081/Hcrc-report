@@ -17,7 +17,7 @@ const {
 } = require('../../lib/nsoStoresImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -122,6 +122,7 @@ router.post('/import', requireMenuEdit('nso-stores'), upload.single('file'), asy
       return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
     }
 
+    const duplicates = duplicateChecker(req.body);
     let parsed;
     try {
       parsed = await parseNsoStoresFile(req.file.buffer);
@@ -129,12 +130,14 @@ router.post('/import', requireMenuEdit('nso-stores'), upload.single('file'), asy
       return res.status(400).json({ error: err.message });
     }
     const { rowErrors, missing } = parsed;
-    const rows = dropDuplicateRows(parsed.rows, r => makeKey(r.maDiem), r => `Siêu thị "${r.maDiem}"`, rowErrors);
+    const rows = duplicates.drop(parsed.rows, r => makeKey(r.maDiem), r => `Siêu thị "${r.maDiem}"`, rowErrors);
     if (!rows.length) {
       return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     }
     const blocked = replaceBlockedByErrors(req.body, rowErrors);
     if (blocked) return res.status(400).json(blocked);
+    const question = duplicates.question();
+    if (question) return res.json(question);
 
     const pool = await getPool('ADMIN');
     const existing = (await pool.request().query('SELECT Id AS id, MaDiem AS maDiem, TenSieuThi AS tenSieuThi, IsActive AS isActive FROM etl.NsoStores')).recordset;

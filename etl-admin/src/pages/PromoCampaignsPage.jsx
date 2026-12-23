@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
-import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
+import ImportFileForm, { ExcludedNotes, ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 const EMPTY_CAMPAIGN_FORM = { name: '', startDate: '', endDate: '' };
 
@@ -344,6 +344,7 @@ function CombinedImportPanel({ campaignId, isActive, hasAnyData, onImported }) {
                   chỉ cảnh báo để admin biết (vd 2 dòng Mart+MiniMart cùng
                   Mã 10 số đã được GỘP thành 1). Tiêu đề cố ý khác hẳn
                   "bị bỏ qua" ở trên để không gây hiểu nhầm là bị loại. */}
+              <ExcludedNotes result={importResult.sku} />
               <ImportNotes
                 title={`⚠️ Sheet "Ma hang": ${importResult.sku.sameStoreWarningCount} trường hợp cùng mã hàng, cùng siêu thị mà khai khác nhau. Hệ thống đã nhập đủ các dòng: chỉ tiêu cộng lại, hàng bán và tồn kho tính 1 lần, giá trị tồn theo giá thấp nhất. Bạn xem lại dòng nào sai:`}
                 items={importResult.sku.sameStoreWarnings}

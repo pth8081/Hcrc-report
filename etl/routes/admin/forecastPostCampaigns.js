@@ -23,9 +23,11 @@ const {
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, planSummary, planText
+  planImport, duplicateQuestion, makeKey, askReplaceConfirm, wantsReplaceAll, planSummary, planText
 } = require('../../lib/importPlan');
-const { capList, matchTargets, matchPricing, oneProductCheck, sameProduct, sameStoreWarnings, leftoverRows } = require('../../lib/forecastPostRows');
+const {
+  capList, sameFields, matchTargets, matchPricing, oneProductCheck, sameProduct, sameStoreWarnings, findFileDuplicates, leftoverRows
+} = require('../../lib/forecastPostRows');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -495,9 +497,46 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     const keptRows = (plan) => { const deleted = new Set(plan.toDelete); return plan.notInFile.filter(r => !deleted.has(r)); };
     const storedTargets = await loadExisting('dwh.ForecastPostTargets', `${scopeColumns}, MaDiemApDung, SkuName, Hot, DonViSanPham`);
     const storedPricing = await loadExisting('dwh.ForecastPostPricing', `${scopeColumns}, MaDiem`);
+    // Dòng trùng khác nội dung: hỏi người nhập loại trừ hay nhập hết (quy tắc C4, bản 14.81).
+    const warningOptions = {
+      priceLabels: PRICE_LABELS, storesOf: r => storesOfRow(r, diemLookup),
+      nameOf: (r, isOld) => (isOld ? `dòng đang lưu (${scopeText(r)})` : `dòng ${r.rowNumber} (${scopeText(r)})`)
+    };
+    const targetDuplicates = findFileDuplicates({ ...warningOptions, rows: targets.rows, labels: TARGET_CONTENT_LABELS, isSame: sameProduct });
+    const keptTargets = targets.rows.filter(r => !targetDuplicates.extra.has(r));
+    // Sheet giá: ưu tiên giữ dòng có giá đúng với dòng được giữ ở sheet "Ma hang", để 2 sheet không giữ 2 giá khác nhau.
+    const isKeptPrice = r => keptTargets.some(t => makeKey(t.maHang) === makeKey(r.maHang) && sameFields(t, r, ['giaBan', 'giaKM']));
+    const pricingDuplicates = findFileDuplicates({
+      ...warningOptions, labels: PRICING_CONTENT_LABELS, isSame: oneProductCheck([...keptTargets, ...storedTargets]),
+      rows: [...pricing.rows.filter(isKeptPrice), ...pricing.rows.filter(r => !isKeptPrice(r))]
+    });
+    const conflicts = [
+      ...targetDuplicates.conflicts.map(c => `Sheet "${TARGET_SHEET_NAME}": ${c}`), ...pricingDuplicates.conflicts.map(c => `Sheet "${PRICING_SHEET_NAME}": ${c}`)
+    ];
+    const answer = req.body && req.body.excludeDuplicates;
+    if (conflicts.length && !['true', 'false'].includes(answer)) {
+      return res.json({ ...duplicateQuestion(conflicts, { canImportAll: true }), importAllNote: 'Báo cáo hiện đủ từng dòng.' });
+    }
+    const isExcluding = conflicts.length > 0 && answer === 'true';
+    if (isExcluding) {
+      targets.rows = keptTargets;
+      pricing.rows = pricing.rows.filter(r => !pricingDuplicates.extra.has(r));
+    }
+    // Đồng ý loại trừ thì dòng đang lưu trùng siêu thị, trùng mặt hàng của đúng các mã đó cũng bị bỏ.
+    const dropStoredDuplicates = ({ plan, rows }, { extra }, isSame) => {
+      if (!isExcluding || plan.replaceAll) return [];
+      const codes = new Set([...extra].map(r => makeKey(r.maHang)));
+      const stores = r => new Set(warningOptions.storesOf(r));
+      const dropped = leftoverRows(plan, rows).filter(o => codes.has(makeKey(o.maHang))
+        && rows.some(r => makeKey(r.maHang) === makeKey(o.maHang) && isSame(r, o) && [...stores(r)].some(x => stores(o).has(x))));
+      plan.toDelete.push(...dropped);
+      return dropped;
+    };
     const targetSheet = planSheet(targets, matchTargets, storedTargets, TARGET_CONTENT_LABELS);
+    targetSheet.excludedOld = dropStoredDuplicates(targetSheet, targetDuplicates, sameProduct);
     const targetsAfter = [...targetSheet.rows, ...keptRows(targetSheet.plan)];
     const pricingSheet = planSheet(pricing, matchPricing, storedPricing, PRICING_CONTENT_LABELS, { targets: targetsAfter, storedTargets });
+    pricingSheet.excludedOld = dropStoredDuplicates(pricingSheet, pricingDuplicates, oneProductCheck(targetsAfter));
     const targetPlan = targetSheet.plan;
     const pricingPlan = pricingSheet.plan;
 
@@ -518,28 +557,27 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     });
 
     // Cảnh báo cùng mặt hàng, cùng siêu thị mà khai khác nhau, tính cả dòng đang lưu còn lại.
-    const resultOf = ({ rows, plan, notes, guessed, missing }, labels, isSame, autoMapped) => {
+    const resultOf = ({ rows, plan, notes, guessed, missing, excludedOld }, labels, isSame, autoMapped, duplicates) => {
       const warnings = sameStoreWarnings({
-        rows, oldRows: keptRows(plan), labels, priceLabels: PRICE_LABELS, isSame,
-        storesOf: r => storesOfRow(r, diemLookup),
-        nameOf: (r, isOld) => (isOld ? `dòng đang lưu (${scopeText(r)})` : `dòng ${r.rowNumber} (${scopeText(r)})`)
+        ...warningOptions, rows, oldRows: keptRows(plan), labels, isSame
       });
-      const leftovers = leftoverRows(plan, rows).map(describe);
+      const leftovers = leftoverRows(plan, rows).filter(r => !excludedOld.includes(r)).map(describe);
       return {
         ...planSummary(plan), rowErrors: notes, autoMapped,
         guessedRows: capList(guessed.map(code => `Mã hàng "${code}" (file thiếu cột ${missing.map(m => `"${m.label}"`).join(', ')})`)), guessedRowCount: guessed.length,
         sameStoreWarnings: capList(warnings), sameStoreWarningCount: warnings.length,
-        oldScopeRows: capList(leftovers), oldScopeRowCount: leftovers.length
+        oldScopeRows: capList(leftovers), oldScopeRowCount: leftovers.length,
+        ...(isExcluding && { excludedDuplicates: capList(duplicates.conflicts), excludedDuplicateCount: duplicates.conflicts.length, excludedOldRows: capList(excludedOld.map(describe)) })
       };
     };
     await logAction(req, {
       module: 'Chiến dịch Forecast Post', actionType: 'NHAP_FILE_FORECAST_POST', targetObject: `Campaign ${req.params.id}`,
-      description: `Nhập file Forecast Post gộp: sheet "Ma hang" ${planText(targetPlan)}; sheet "Chi tiet sieu thi" ${planText(pricingPlan)}`
+      description: `Nhập file Forecast Post gộp: sheet "Ma hang" ${planText(targetPlan)}; sheet "Chi tiet sieu thi" ${planText(pricingPlan)}${isExcluding ? `; loại trừ ${conflicts.length} dòng trùng` : ''}`
         + (autoMappedTargets.length || autoMappedPricing.length ? `; tự nội suy ${autoMappedTargets.length + autoMappedPricing.length} mã kho sang Mã Điểm` : '')
     });
     res.json({
-      targets: resultOf(targetSheet, TARGET_CONTENT_LABELS, sameProduct, autoMappedTargets),
-      pricing: resultOf(pricingSheet, PRICING_CONTENT_LABELS, oneProductCheck(targetsAfter), autoMappedPricing)
+      targets: resultOf(targetSheet, TARGET_CONTENT_LABELS, sameProduct, autoMappedTargets, targetDuplicates),
+      pricing: resultOf(pricingSheet, PRICING_CONTENT_LABELS, oneProductCheck(targetsAfter), autoMappedPricing, pricingDuplicates)
     });
   } catch (err) { next(err); }
 });

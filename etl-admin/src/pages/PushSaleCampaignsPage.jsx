@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import { useRowSelection } from '../lib/useRowSelection';
-import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
+import ImportFileForm, { ExcludedNotes, ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
 // startDate/endDate (bản 12.48, theo yêu cầu người dùng — "tôi muốn bạn
 // có thêm start date và enddate khi khai báo") — TUỲ CHỌN (KHÁC HẲN
@@ -297,13 +297,11 @@ function SkuPanel({ campaignId, isActive }) {
             </>
           )}
           <ImportNotes title={`⚠️ ${importResult.rowErrors.length} dòng cần xem lại:`} items={importResult.rowErrors} />
+          <ExcludedNotes result={importResult} />
           <ImportNotes
-            title={importResult.isExcluding
-              ? `⚠️ Đã loại trừ ${importResult.duplicateCount} dòng trùng, giữ dòng đầu:`
-              : `⚠️ Đã nhập cả ${importResult.duplicateCount} dòng trùng mã hàng và siêu thị, báo cáo cộng chỉ tiêu của các dòng này:`}
+            title={`⚠️ Đã nhập cả ${importResult.duplicateCount} dòng trùng mã hàng và siêu thị, báo cáo cộng chỉ tiêu của các dòng này:`}
             items={importResult.duplicates}
           />
-          <ImportNotes title="⚠️ Dòng đang lưu bị loại cùng vì trùng các mã trên:" items={importResult.excludedOldRows} />
           <ImportNotes
             title={`⚠️ ${importResult.oldScopeRowCount} dòng đang lưu trùng mã hàng và siêu thị với file vẫn được giữ, báo cáo sẽ cộng thêm. Muốn bỏ thì xoá dòng đó ở bảng dưới:`}
             items={importResult.oldScopeRows}

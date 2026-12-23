@@ -18,7 +18,7 @@ const {
 } = require('../../lib/coreItemListImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -102,11 +102,11 @@ router.post('/import', requireMenuEdit('core-item-list'), upload.single('file'),
       return res.status(400).json({ error: 'File không đúng định dạng .xlsx (sai chữ ký file)' });
     }
 
+    const duplicates = duplicateChecker(req.body);
     let parsed;
     try {
-      parsed = await parseCoreItemListFile(req.file.buffer);
+      parsed = await parseCoreItemListFile(req.file.buffer, duplicates);
     } catch (err) {
-      if (err.isImportConflict) throw err;
       return res.status(400).json({ error: err.message });
     }
     const { sheets, rowErrors } = parsed;
@@ -114,6 +114,8 @@ router.post('/import', requireMenuEdit('core-item-list'), upload.single('file'),
     if (!loaiDiems.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     const blocked = replaceBlockedByErrors(req.body, rowErrors);
     if (blocked) return res.status(400).json(blocked);
+    const question = duplicates.question();
+    if (question) return res.json(question);
 
     const pool = await getPool('ADMIN');
     const existing = (await pool.request().query(`

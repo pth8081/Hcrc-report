@@ -1789,18 +1789,20 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
    các dòng sẽ xoá. File còn dòng lỗi thì không cho thay toàn bộ (2 dòng giống hệt nhau không phải lỗi). Sheet không có dòng nào thì không
    thay gì.
 5. **Cùng mã hàng, cùng 1 siêu thị mà khai khác nhau.** Cùng mã ở siêu thị khác nhau thì giá khác nhau luôn nhập bình thường.
-   - **Forecast Post** (bản 14.79): nhập đủ, chỉ bỏ dòng giống hệt 100%. Cùng 1 mặt hàng (cùng đơn vị; mã tạm thì cùng cả tên) mà
+   - **Cả 3 trang dưới đây** (bản 14.81): trang hỏi trước khi nhập. Đồng ý thì loại trừ (trong mỗi cặp giữ dòng ghi trước; dòng đang lưu trùng
+     của đúng các mã đó cũng bị bỏ), không đồng ý thì nhập hết như mô tả từng trang. Code: `needsConfirm: 'duplicates'` ở `ImportFileForm.jsx`.
+   - **Forecast Post** (bản 14.79): nhập đủ, chỉ tự bỏ dòng giống hệt 100%. Cùng 1 mặt hàng (cùng đơn vị; mã tạm thì cùng cả tên) mà
      khác bất kỳ cột nào thì hiện cảnh báo, kể cả khi 1 dòng ghi `All`, 1 dòng ghi `004` (trường hợp này chỉ báo khi khác giá), so
      cả với dòng đang lưu. Không ghi đè mặt hàng khác cùng mã. File thiếu cột mà mã có nhiều dòng, không rõ sửa dòng nào thì ghép theo thứ tự dòng và cảnh báo.
      Code: `etl/lib/forecastPostRows.js`, chi tiết ở `bc-forecast-post.md` mục 1.4.
    - **Weekly Post** (bản 14.80): nhập đủ, cảnh báo khi 2 dòng có chung siêu thị (cùng "Áp dụng" hoặc 1 dòng là `All`) mà khác bất kỳ cột
      nào. Báo cáo cộng chỉ tiêu, hàng bán và tồn kho tính 1 lần, giá trị tồn theo giá thấp nhất. Code: `etl/lib/promoSkuRows.js`,
      `rp-server/lib/brgWeeklyPostCore.js`, chi tiết ở `bc-brg-weekly-post.md` mục 1.
-   - **Push Sale** (bản 14.80): hỏi người nhập. Đồng ý thì loại trừ (giữ dòng đầu), không đồng ý thì nhập hết và báo cáo cộng chỉ tiêu.
-     Code: `etl/lib/pushSaleImport.js:findDuplicateSkus()`, hộp hỏi `needsConfirm: 'duplicates'` ở `ImportFileForm.jsx`.
-6. **Mọi trang trong bảng dưới, trừ Forecast Post, Weekly Post và Push Sale** (bản 14.67): 2 dòng trùng khoá mà khác nhau ở bất kỳ cột nào hệ thống đọc thì không nhập gì, thông
-   báo ghi rõ 2 dòng nào, 2 giá trị nào. Giống hệt nhau thì nhận 1 dòng và báo lại. Trước đây các trang này nhận 1 dòng
-   và bỏ dòng kia. Không phân biệt chữ hoa/thường. Code: `etl/lib/importPlan.js:dropDuplicateRows()`.
+   - **Push Sale** (bản 14.80): nhập hết thì báo cáo cộng chỉ tiêu. Code: `etl/lib/pushSaleImport.js:findDuplicateSkus()`.
+6. **Các trang còn lại trong bảng dưới** (bản 14.81): 2 dòng trùng khoá mà khác nhau ở bất kỳ cột nào hệ thống đọc thì trang hỏi, ghi rõ 2 dòng
+   nào, 2 giá trị nào. Đồng ý thì giữ dòng đầu và báo các dòng đã bỏ; huỷ thì không nhập gì. Không có "nhập hết" vì mỗi khoá chỉ lưu
+   được 1 số. Riêng **Ánh xạ Điểm - STK_ID** không hỏi, chặn cả file. Giống hệt nhau thì nhận 1 dòng và báo lại. Không phân biệt chữ
+   hoa/thường. Code: `etl/lib/importPlan.js:duplicateChecker()`; Ánh xạ dùng `dropDuplicateRows()`.
 
 | Trang | Dòng trùng khi giống nhau (cột khoá) | "Thay toàn bộ" chỉ thay |
 |---|---|---|
@@ -1823,7 +1825,8 @@ Trường hợp riêng:
 - **Forecast Post**: các cột phạm vi là khoá nên bắt buộc có. Mã hàng đổi phạm vi thì thành dòng mới, dòng
   phạm vi cũ vẫn còn và được báo lại sau khi nhập.
 - **B2B trong lẻ**: 1 mã hàng có nhiều dòng thì gộp siêu thị của các dòng (bản 14.67; trước đây chỉ giữ dòng cuối).
-  Khác "Giá trị điều kiện", hoặc danh sách siêu thị gộp lại dài quá 500 ký tự, thì báo lỗi, không nhập gì.
+  Khác "Giá trị điều kiện" thì hỏi như mục 6, đồng ý thì bỏ các dòng khác ngưỡng của dòng đầu. Danh sách siêu thị gộp lại dài quá 500 ký tự
+  thì báo lỗi, không nhập gì.
 - **Tồn min ASM**: mã chưa nhập `LaMaCore` thì hỏi có điền theo "Danh sách hàng Core" không (xem
   `bc-asm.md`). `TonMin` chỉ bắt buộc với mã mới.
 
