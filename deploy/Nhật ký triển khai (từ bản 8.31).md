@@ -20,8 +20,9 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 1. Up code như mọi khi. Kiểm tra: `grep -c duplicateChecker /opt/Hcrc-report/etl/lib/importPlan.js` phải ra từ 2 trở lên.
 2. Build lại trang ETL: `cd /opt/Hcrc-report/etl-admin && npm run build`.
-3. `sudo -u hcrc -H pm2 restart hcrc-etl`.
-4. Lên thẳng từ bản trước 14.80 thì thêm `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+3. Build lại trang báo cáo: `cd /opt/Hcrc-report/rp-user && npm run build`.
+4. `sudo -u hcrc -H pm2 restart hcrc-etl`.
+5. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
 
 **Cách kiểm tra**: ở trang chỉ tiêu tháng, nhập 1 file có 1 siêu thị 2 số khác nhau trong cùng tháng: trang phải hỏi "Loại trừ dòng trùng?",
 bấm "Huỷ để sửa file" thì không đổi gì.

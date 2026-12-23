@@ -2,7 +2,7 @@
 // xem promoSkuRows.js), quy tắc C4.
 // Người dùng chốt 23/12/2026: "ko trùng 100% dòng, khác đơn vị ko được chặn". Vì vậy:
 //  - Chỉ bỏ dòng giống hệt 100%. Còn lại lưu đủ: mã tạm ("Hàng mới", "MM") dùng cho nhiều mặt hàng, 1 mã bán cả lon lẫn thùng.
-//  - Cùng mặt hàng mà khác giá hoặc nội dung: vẫn nhập, chỉ cảnh báo để người nhập xem lại.
+//  - Cùng mặt hàng mà khác giá hoặc nội dung: hỏi người nhập loại trừ hay nhập hết (bản 14.81). Nhập hết thì vẫn cảnh báo để xem lại.
 //  - "luôn cho nhập trừ khi duplicate 100% dòng": file thiếu cột, không rõ sửa dòng nào thì cũng nhập, ghép theo thứ tự dòng và cảnh báo.
 // CSDL vì thế có thể có nhiều dòng cùng mã + phạm vi, nên ghép dòng trong file với dòng đang lưu theo Id, không theo mã + phạm vi.
 const { makeKey, sameValue, identicalRowNote } = require('./importPlan');
@@ -270,27 +270,44 @@ function sameStoreWarnings({ rows, oldRows, labels, priceLabels, storesOf, nameO
   }));
 }
 
-// Các cặp dòng trong file sẽ bị cảnh báo như sameStoreWarnings, để hỏi người nhập loại trừ hay nhập hết (bản 14.81). Trong mỗi cặp giữ dòng
-// đứng trước trong `rows`. Trả { conflicts: câu nêu từng cặp, extra: Set các dòng sẽ bỏ nếu đồng ý loại trừ }.
-function findFileDuplicates({ rows, labels, priceLabels, storesOf, nameOf, isSame }) {
+// 2 dòng cùng mặt hàng có thuộc diện cảnh báo như sameStoreWarnings không. Trả câu nêu chỗ khác nhau, '' nếu không.
+function pairConflict(a, b, { labels, priceLabels, storesOf, nameOf }) {
+  if (scopeKeyOf(a) !== scopeKeyOf(b)) return findPriceConflicts({ rows: [a, b], storesOf, nameOf, labels: priceLabels })[0] || '';
+  const diffs = describeRowDifferences(a, b, labels);
+  return diffs && `Mã hàng "${b.maHang}": ${nameOf(a)} và ${nameOf(b)} khác nhau (${diffs})`;
+}
+
+// Các cặp dòng trong file phải hỏi người nhập loại trừ hay nhập hết (bản 14.81). Trong mỗi cặp giữ dòng đứng trước trong `rows`.
+// Trả { conflicts: câu nêu từng cặp, pairs: [dòng giữ, dòng bỏ], extra: Set các dòng bỏ }.
+function findFileDuplicates({ rows, isSame, ...options }) {
   const conflicts = [];
-  const extra = new Set();
+  const pairs = [];
   for (const group of groupByScope(rows, r => makeKey(r.maHang)).values()) {
     const kept = [];
     for (const r of group) {
       let text = '';
-      for (const x of kept) {
-        if (!isSame(x, r)) continue;
-        if (scopeKeyOf(x) === scopeKeyOf(r)) {
-          const diffs = describeRowDifferences(x, r, labels);
-          text = diffs && `Mã hàng "${r.maHang}": ${nameOf(x)} và ${nameOf(r)} khác nhau (${diffs})`;
-        } else [text = ''] = findPriceConflicts({ rows: [x, r], storesOf, nameOf, labels: priceLabels });
-        if (text) break;
-      }
-      if (text) { extra.add(r); conflicts.push(text); } else kept.push(r);
+      const first = kept.find(x => isSame(x, r) && (text = pairConflict(x, r, options)));
+      if (first) { pairs.push([first, r]); conflicts.push(text); } else kept.push(r);
     }
   }
-  return { conflicts, extra };
+  return { conflicts, pairs, extra: new Set(pairs.map(p => p[1])) };
+}
+
+/**
+ * Bỏ các dòng người nhập đã đồng ý loại trừ, và cả dòng giống hệt chúng (không thì dòng giống hệt lại thành dòng hợp lệ).
+ * rows: dòng đọc từ file. pairs: kết quả tìm trùng, so theo rowNumber. fields: mọi cột nội dung và phạm vi.
+ */
+function withoutDuplicates(rows, pairs, fields, notes) {
+  const kept = new Set(pairs.map(([first]) => first.rowNumber));
+  const extra = new Set(pairs.map(p => p[1].rowNumber));
+  const contentKey = r => makeKey(r.maHang) + contentOf(r, fields);
+  const removed = new Map(rows.filter(r => extra.has(r.rowNumber)).map(r => [contentKey(r), r]));
+  return rows.filter(r => {
+    if (extra.has(r.rowNumber)) return false;
+    const same = kept.has(r.rowNumber) ? null : removed.get(contentKey(r));
+    if (same) notes.push(identicalRowNote(`Mã hàng "${r.maHang}": dòng ${r.rowNumber} giống hệt dòng ${same.rowNumber} vừa loại trừ`));
+    return !same;
+  });
 }
 
 // Dòng đang lưu mà mã hàng có trong file nhưng không dòng nào trong file ứng với nó: phải báo để khỏi hiện thừa trên báo cáo.
@@ -305,4 +322,4 @@ function leftoverRows(plan, rows) {
 const MAX_LISTED = 100;
 const capList = (list) => (list.length > MAX_LISTED ? [...list.slice(0, MAX_LISTED), `... và ${list.length - MAX_LISTED} trường hợp nữa`] : list);
 
-module.exports = { capList, isRealCode, sameFields, dropIdentical, matchStoredRows, matchTargets, matchPricing, oneProductCheck, sameProduct, sameStoreWarnings, findFileDuplicates, leftoverRows };
+module.exports = { capList, isRealCode, sameFields, dropIdentical, matchStoredRows, matchTargets, matchPricing, oneProductCheck, sameProduct, sameStoreWarnings, pairConflict, findFileDuplicates, withoutDuplicates, leftoverRows };

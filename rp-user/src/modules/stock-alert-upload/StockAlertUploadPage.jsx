@@ -20,7 +20,7 @@ export default function StockAlertUploadPage() {
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [inputKey, setInputKey] = useState(0);
   const [replaceAll, setReplaceAll] = useState(false);
-  const [question, setQuestion] = useState(null); // nội dung hỏi lại trước khi thay toàn bộ, null = không hỏi
+  const [question, setQuestion] = useState(null); // { ...nội dung hỏi, answers: các câu đã trả lời }, null = không hỏi
 
   useEffect(() => {
     api.get('/stock-alert-upload').then(data => setStores(data.stores)).catch(err => setError(err.message));
@@ -46,16 +46,16 @@ export default function StockAlertUploadPage() {
     await send();
   }
 
-  async function send(confirmToken) {
+  async function send(answers = {}) {
     setQuestion(null);
     const formData = new FormData();
     formData.append('file', file);
     formData.append('replaceAll', String(replaceAll));
-    if (confirmToken) formData.append('confirmToken', confirmToken);
+    Object.entries(answers).forEach(([k, v]) => formData.append(k, v));
     setImporting(true);
     try {
       const result = await api.upload('/stock-alert-upload/import', formData);
-      if (result.needsConfirm) { setQuestion(result); return; }
+      if (result.needsConfirm) { setQuestion({ ...result, answers }); return; }
       setImportResult(result);
       setFile(null);
       setInputKey(k => k + 1);
@@ -113,14 +113,31 @@ export default function StockAlertUploadPage() {
           </p>
           {importResult.rowErrors?.length > 0 && (
             <>
-              <p>⚠️ {importResult.rowErrors.length} dòng bị bỏ qua:</p>
+              <p>⚠️ {importResult.rowErrors.length} dòng cần xem lại:</p>
               <ul>{importResult.rowErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
             </>
           )}
         </div>
       )}
 
-      {question && (
+      {question?.needsConfirm === 'duplicates' && (
+        <Modal>
+          <div className="modal-body">
+            <h3>Loại trừ dòng trùng?</h3>
+            <p>Có <strong>{fmt(question.count)} dòng</strong> trùng với dòng trước đó nhưng khác nội dung:</p>
+            <ul>{question.items.map((e, i) => <li key={i}>{e}</li>)}</ul>
+            {question.count > question.items.length && <p>... và {fmt(question.count - question.items.length)} trường hợp nữa</p>}
+            <p><strong>Đồng ý loại trừ</strong>: trong mỗi cặp, giữ dòng ghi trước, bỏ dòng ghi sau.</p>
+            <p><strong>Huỷ để sửa file</strong>: chưa nhập gì. Mỗi mã ở 1 siêu thị chỉ có 1 ngưỡng nên không nhập hết được.</p>
+            <div className="modal-actions">
+              <button type="button" onClick={() => send({ ...question.answers, dropDuplicates: 'true' })} disabled={importing}>{importing ? 'Đang nhập...' : 'Đồng ý loại trừ'}</button>
+              <button type="button" onClick={() => setQuestion(null)}>Huỷ để sửa file</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {question?.needsConfirm === 'replace' && (
         <Modal>
           <div className="modal-body">
             <h3>Thay toàn bộ danh sách?</h3>
@@ -135,7 +152,7 @@ export default function StockAlertUploadPage() {
               </p>
             ) : <p>Không có dòng nào bị xoá.</p>}
             <div className="modal-actions">
-              <button type="button" onClick={() => send(question.confirmToken)} disabled={importing}>{importing ? 'Đang nhập...' : 'Đồng ý thay toàn bộ'}</button>
+              <button type="button" onClick={() => send({ ...question.answers, confirmToken: question.confirmToken })} disabled={importing}>{importing ? 'Đang nhập...' : 'Đồng ý thay toàn bộ'}</button>
               <button type="button" onClick={() => setQuestion(null)}>Huỷ</button>
             </div>
           </div>

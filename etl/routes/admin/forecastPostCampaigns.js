@@ -26,7 +26,7 @@ const {
   planImport, duplicateQuestion, makeKey, askReplaceConfirm, wantsReplaceAll, planSummary, planText
 } = require('../../lib/importPlan');
 const {
-  capList, sameFields, matchTargets, matchPricing, oneProductCheck, sameProduct, sameStoreWarnings, findFileDuplicates, leftoverRows
+  capList, sameFields, matchTargets, matchPricing, oneProductCheck, sameProduct, sameStoreWarnings, pairConflict, findFileDuplicates, withoutDuplicates, leftoverRows
 } = require('../../lib/forecastPostRows');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
@@ -497,18 +497,43 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     const keptRows = (plan) => { const deleted = new Set(plan.toDelete); return plan.notInFile.filter(r => !deleted.has(r)); };
     const storedTargets = await loadExisting('dwh.ForecastPostTargets', `${scopeColumns}, MaDiemApDung, SkuName, Hot, DonViSanPham`);
     const storedPricing = await loadExisting('dwh.ForecastPostPricing', `${scopeColumns}, MaDiem`);
-    // Dòng trùng khác nội dung: hỏi người nhập loại trừ hay nhập hết (quy tắc C4, bản 14.81).
     const warningOptions = {
       priceLabels: PRICE_LABELS, storesOf: r => storesOfRow(r, diemLookup),
       nameOf: (r, isOld) => (isOld ? `dòng đang lưu (${scopeText(r)})` : `dòng ${r.rowNumber} (${scopeText(r)})`)
     };
-    const targetDuplicates = findFileDuplicates({ ...warningOptions, rows: targets.rows, labels: TARGET_CONTENT_LABELS, isSame: sameProduct });
-    const keptTargets = targets.rows.filter(r => !targetDuplicates.extra.has(r));
+    // Đồng ý loại trừ thì dòng đang lưu trùng với dòng được giữ của chính các cặp đã hỏi cũng bị bỏ. Dòng khác của cùng mã thì giữ.
+    const dropStoredDuplicates = ({ plan }, pairs, isSame, labels) => {
+      const stored = new Map();
+      for (const o of keptRows(plan)) stored.set(makeKey(o.maHang), [...(stored.get(makeKey(o.maHang)) || []), o]);
+      const dropped = new Set(pairs.flatMap(([first]) => (stored.get(makeKey(first.maHang)) || [])
+        .filter(o => isSame(first, o) && pairConflict(first, o, { ...warningOptions, labels }))));
+      plan.toDelete.push(...dropped);
+      return [...dropped];
+    };
+    const planBoth = (targetRows, pricingRows, targetPairs = [], pricingPairs = []) => {
+      const copy = rows => rows.map(r => ({ ...r })); // ghép dòng sửa thẳng vào dòng, mà có thể phải ghép lại lần 2
+      const targetSheet = planSheet({ ...targets, rows: copy(targetRows) }, matchTargets, storedTargets, TARGET_CONTENT_LABELS);
+      targetSheet.excludedOld = dropStoredDuplicates(targetSheet, targetPairs, sameProduct, TARGET_CONTENT_LABELS);
+      const targetsAfter = [...targetSheet.rows, ...keptRows(targetSheet.plan)];
+      const pricingSheet = planSheet({ ...pricing, rows: copy(pricingRows) }, matchPricing, storedPricing, PRICING_CONTENT_LABELS, { targets: targetsAfter, storedTargets });
+      pricingSheet.excludedOld = dropStoredDuplicates(pricingSheet, pricingPairs, oneProductCheck(targetsAfter), PRICING_CONTENT_LABELS);
+      return { targetSheet, pricingSheet, targetsAfter };
+    };
+    let planned = planBoth(targets.rows, pricing.rows);
+
+    // Dòng trùng khác nội dung: hỏi người nhập loại trừ hay nhập hết (quy tắc C4, bản 14.81). Tìm sau khi đã lấy giá trị cũ của cột file
+    // không có, để không hỏi oan 2 mặt hàng khác đơn vị.
+    const targetDuplicates = findFileDuplicates({ ...warningOptions, rows: planned.targetSheet.rows, labels: TARGET_CONTENT_LABELS, isSame: sameProduct });
     // Sheet giá: ưu tiên giữ dòng có giá đúng với dòng được giữ ở sheet "Ma hang", để 2 sheet không giữ 2 giá khác nhau.
-    const isKeptPrice = r => keptTargets.some(t => makeKey(t.maHang) === makeKey(r.maHang) && sameFields(t, r, ['giaBan', 'giaKM']));
+    const pricesByCode = new Map();
+    for (const t of planned.targetsAfter) {
+      if (!targetDuplicates.extra.has(t)) pricesByCode.set(makeKey(t.maHang), [...(pricesByCode.get(makeKey(t.maHang)) || []), t]);
+    }
+    const hasKeptPrice = r => (pricesByCode.get(makeKey(r.maHang)) || []).some(t => sameFields(t, r, ['giaBan', 'giaKM']));
+    const withKeptPrice = new Set(planned.pricingSheet.rows.filter(hasKeptPrice));
     const pricingDuplicates = findFileDuplicates({
-      ...warningOptions, labels: PRICING_CONTENT_LABELS, isSame: oneProductCheck([...keptTargets, ...storedTargets]),
-      rows: [...pricing.rows.filter(isKeptPrice), ...pricing.rows.filter(r => !isKeptPrice(r))]
+      ...warningOptions, labels: PRICING_CONTENT_LABELS, isSame: oneProductCheck(planned.targetsAfter),
+      rows: [...withKeptPrice, ...planned.pricingSheet.rows.filter(r => !withKeptPrice.has(r))]
     });
     const conflicts = [
       ...targetDuplicates.conflicts.map(c => `Sheet "${TARGET_SHEET_NAME}": ${c}`), ...pricingDuplicates.conflicts.map(c => `Sheet "${PRICING_SHEET_NAME}": ${c}`)
@@ -518,25 +543,22 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
       return res.json({ ...duplicateQuestion(conflicts, { canImportAll: true }), importAllNote: 'Báo cáo hiện đủ từng dòng.' });
     }
     const isExcluding = conflicts.length > 0 && answer === 'true';
+    const priceMismatches = [];
     if (isExcluding) {
-      targets.rows = keptTargets;
-      pricing.rows = pricing.rows.filter(r => !pricingDuplicates.extra.has(r));
+      const scopeFields = ['maDiemApDung', 'maDiem', 'maDiemLoaiTru', 'apDungMart', 'maDiemLoaiTruMart', 'apDungMinimart', 'maDiemLoaiTruMinimart'];
+      const [targetNotes, pricingNotes] = [[], []];
+      planned = planBoth(
+        withoutDuplicates(targets.rows, targetDuplicates.pairs, [...scopeFields, ...Object.keys(TARGET_CONTENT_LABELS)], targetNotes),
+        withoutDuplicates(pricing.rows, pricingDuplicates.pairs, [...scopeFields, ...Object.keys(PRICING_CONTENT_LABELS)], pricingNotes),
+        targetDuplicates.pairs, pricingDuplicates.pairs
+      );
+      planned.targetSheet.notes.push(...targetNotes);
+      planned.pricingSheet.notes.push(...pricingNotes);
+      const asked = new Set(targetDuplicates.pairs.map(([first]) => makeKey(first.maHang)));
+      priceMismatches.push(...planned.pricingSheet.rows.filter(r => asked.has(makeKey(r.maHang)) && !hasKeptPrice(r))
+        .map(r => `Mã hàng "${r.maHang}": dòng ${r.rowNumber} ghi Giá bán ${priceText(r.giaBan)}, Giá KM ${priceText(r.giaKM)}, sheet "${TARGET_SHEET_NAME}" giữ giá khác`));
     }
-    // Đồng ý loại trừ thì dòng đang lưu trùng siêu thị, trùng mặt hàng của đúng các mã đó cũng bị bỏ.
-    const dropStoredDuplicates = ({ plan, rows }, { extra }, isSame) => {
-      if (!isExcluding || plan.replaceAll) return [];
-      const codes = new Set([...extra].map(r => makeKey(r.maHang)));
-      const stores = r => new Set(warningOptions.storesOf(r));
-      const dropped = leftoverRows(plan, rows).filter(o => codes.has(makeKey(o.maHang))
-        && rows.some(r => makeKey(r.maHang) === makeKey(o.maHang) && isSame(r, o) && [...stores(r)].some(x => stores(o).has(x))));
-      plan.toDelete.push(...dropped);
-      return dropped;
-    };
-    const targetSheet = planSheet(targets, matchTargets, storedTargets, TARGET_CONTENT_LABELS);
-    targetSheet.excludedOld = dropStoredDuplicates(targetSheet, targetDuplicates, sameProduct);
-    const targetsAfter = [...targetSheet.rows, ...keptRows(targetSheet.plan)];
-    const pricingSheet = planSheet(pricing, matchPricing, storedPricing, PRICING_CONTENT_LABELS, { targets: targetsAfter, storedTargets });
-    pricingSheet.excludedOld = dropStoredDuplicates(pricingSheet, pricingDuplicates, oneProductCheck(targetsAfter));
+    const { targetSheet, pricingSheet, targetsAfter } = planned;
     const targetPlan = targetSheet.plan;
     const pricingPlan = pricingSheet.plan;
 
@@ -576,6 +598,7 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
         + (autoMappedTargets.length || autoMappedPricing.length ? `; tự nội suy ${autoMappedTargets.length + autoMappedPricing.length} mã kho sang Mã Điểm` : '')
     });
     res.json({
+      priceMismatches: capList(priceMismatches),
       targets: resultOf(targetSheet, TARGET_CONTENT_LABELS, sameProduct, autoMappedTargets, targetDuplicates),
       pricing: resultOf(pricingSheet, PRICING_CONTENT_LABELS, oneProductCheck(targetsAfter), autoMappedPricing, pricingDuplicates)
     });

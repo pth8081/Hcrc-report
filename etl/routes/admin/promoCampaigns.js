@@ -353,20 +353,12 @@ router.post('/:id/sku-store-weights/import', upload.single('file'), async (req, 
     const existingSkus = await loadSkuRows(pool, campaignId);
     let built = buildSkuRows(sku, existingSkus, replaceAll); // đã ghép giá trị cũ của các cột file không có
     // Dòng trùng khác nội dung: hỏi người nhập loại trừ hay nhập hết (quy tắc C4, bản 14.81). Trọng số thì mỗi siêu thị chỉ có 1 số.
-    const { conflicts, extraRows } = built.duplicates;
+    const { conflicts, pairs } = built.duplicates;
     const answer = req.body && req.body.excludeDuplicates;
     const isExcluding = conflicts.length > 0 && answer === 'true';
     if (isExcluding) {
-      const extra = new Set(extraRows);
       ({ sku } = await parsePromoCampaignCombinedFile(req.file.buffer)); // đọc lại: buildSkuRows đã ghi ghi chú vào sku lần trước
-      const excludedCodes = new Set();
-      for (const [maHang, entries] of sku.entriesByMaHang) {
-        const kept = entries.filter(e => !extra.has(e.rowNumber));
-        if (kept.length === entries.length) continue;
-        sku.entriesByMaHang.set(maHang, kept);
-        excludedCodes.add(maHang);
-      }
-      built = buildSkuRows(sku, existingSkus, replaceAll, excludedCodes);
+      built = buildSkuRows(sku, existingSkus, replaceAll, pairs);
     }
     const { rows: skuRows, droppedScopes, obsolete, oldRows, sharedWarnings, excludedOldRows } = built;
     const { rowErrors: skuRowErrors, rowWarnings: skuRowWarnings } = sku;

@@ -315,7 +315,8 @@ cùng mã, cùng siêu thị mà 2 giá khác nhau (bản 14.67). Áp dụng cho
   (toàn chữ số) thì tên khác nhau chỉ là cách gọi. Tên hoặc đơn vị để trống thì coi như giống. Không phân biệt chữ hoa, chữ thường.
 - **Hỏi trước khi nhập (bản 14.81)**: file có 2 dòng thuộc diện cảnh báo dưới đây thì trang hỏi "Loại trừ dòng trùng?", liệt kê từng cặp ở cả 2
   sheet. **Đồng ý loại trừ**: trong mỗi cặp giữ dòng ghi trước; sheet "Chi tiet sieu thi" ưu tiên giữ dòng có giá đúng với dòng được giữ ở
-  sheet "Ma hang"; dòng đang lưu trùng của đúng các mã đó cũng bị bỏ. **Không, nhập hết**: như dưới đây.
+  sheet "Ma hang"; dòng đang lưu trùng với dòng được giữ của các cặp này cũng bị bỏ, dòng khác của cùng mã thì giữ.
+  2 sheet còn giữ 2 giá khác nhau thì trang báo để sửa. **Không, nhập hết**: như dưới đây.
 - **Cảnh báo, không chặn**: cùng 1 mặt hàng, cùng phạm vi mà khác bất kỳ cột nào; hoặc khác cách khai phạm vi nhưng có chung siêu
   thị (`All` và `004`) mà khác giá. Liệt kê tối đa 100 trường hợp. Sheet "Chi tiet sieu thi"
   không có tên hàng và đơn vị, nên chỉ cảnh báo khi mã đó chỉ có 1 mặt hàng ở sheet "Ma hang". So cả với dòng đang lưu còn lại.

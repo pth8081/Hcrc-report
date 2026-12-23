@@ -77,7 +77,7 @@ router.post('/import', upload.single('file'), async (req, res, next) => {
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    const { rows, rowErrors, missing } = parsed;
+    const { rows, rowErrors, conflicts, missing } = parsed;
     if (!rows.length) return res.status(400).json({ error: 'Không có dòng hợp lệ nào trong file', rowErrors });
     const replaceAll = req.body.replaceAll === 'true';
     // Câu báo "giống hệt..., bỏ bớt 1 dòng" không phải lỗi, không chặn thay toàn bộ (giống etl/lib/importPlan.js).
@@ -102,6 +102,12 @@ router.post('/import', upload.single('file'), async (req, res, next) => {
         });
       }
     }
+
+    // Dòng trùng khác nội dung (quy tắc C4, bản 14.81): hỏi loại trừ (giữ dòng đầu) hay huỷ để sửa file.
+    if (conflicts.length && req.body.dropDuplicates !== 'true') {
+      return res.json({ needsConfirm: 'duplicates', count: conflicts.length, items: conflicts.slice(0, 100) });
+    }
+    rowErrors.push(...conflicts.map(c => `${c}, giữ dòng đầu, bỏ bớt 1 dòng`));
 
     let result;
     try {

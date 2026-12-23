@@ -402,6 +402,7 @@ function ImportPanel({ campaignId, isActive, hasAnyRows, onImported }) {
         <div className="import-result">
           {renderResultBlock('Sheet "Ma hang" (Chỉ tiêu Mã hàng)', importResult.targets)}
           {renderResultBlock('Sheet "Chi tiet sieu thi" (Giá/Scheme KM)', importResult.pricing)}
+          <ImportNotes title="⚠️ 2 sheet đang giữ 2 giá khác nhau sau khi loại trừ, sửa lại cho khớp:" items={importResult.priceMismatches} />
         </div>
       )}
     </div>

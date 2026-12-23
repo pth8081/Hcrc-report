@@ -78,7 +78,7 @@ async function parseTruyXuatHangHoaTargetsFile(buffer) {
     throw new Error('Thiếu cột "Mã hàng" (hoặc "Mã sản phẩm") — kiểm tra lại dòng tiêu đề (dòng 1)');
   }
 
-  // Mã hàng lặp lại trong file: route xử lý bằng importPlan.js:dropDuplicateRows().
+  // Mã hàng lặp lại trong file: route xử lý bằng importPlan.js:duplicateChecker().
   const rows = [];
   const rowErrors = [];
   const lastRow = Math.min(sheet.rowCount, MAX_IMPORT_ROWS + 1);

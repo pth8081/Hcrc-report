@@ -101,10 +101,10 @@ function mergeSameSku(list, duplicates, rowErrors, priceConflicts, mergedNotes) 
   const [first] = list;
   if (list.length === 1) return first;
   const withValue = list.filter(r => r.giaTriDieuKien !== null);
-  const other = withValue.find(r => r.giaTriDieuKien !== withValue[0].giaTriDieuKien);
-  if (other) {
+  const others = withValue.filter(r => r.giaTriDieuKien !== withValue[0].giaTriDieuKien);
+  if (others.length) {
     const text = (r) => `dòng ${r.rowNumber} là ${r.giaTriDieuKien.toLocaleString('vi-VN')}`;
-    duplicates.report(`Mã hàng "${first.maHang}" có 2 "Giá trị điều kiện" khác nhau: ${text(withValue[0])}, ${text(other)}. Mỗi mã hàng chỉ có 1 giá trị điều kiện cho mọi siêu thị`, rowErrors);
+    for (const other of others) duplicates.report(`Mã hàng "${first.maHang}" có 2 "Giá trị điều kiện" khác nhau: ${text(withValue[0])}, ${text(other)}. Mỗi mã hàng chỉ có 1 giá trị điều kiện cho mọi siêu thị`, rowErrors);
     return mergeSameSku(list.filter(r => r.giaTriDieuKien === null || r.giaTriDieuKien === withValue[0].giaTriDieuKien), duplicates, rowErrors, priceConflicts, mergedNotes);
   }
   const all = list.filter(isAllStores);

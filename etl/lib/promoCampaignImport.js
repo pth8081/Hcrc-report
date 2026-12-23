@@ -19,7 +19,7 @@ const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { makeKey, sameValue, deleteByIds } = require('./importPlan');
-const { dropIdentical, sameProduct } = require('./forecastPostRows');
+const { dropIdentical, sameProduct, withoutDuplicates } = require('./forecastPostRows');
 const { findFileDuplicates, isSimple, shareStores, matchSkuEntries, sharedStoreWarnings, describeEntry } = require('./promoSkuRows');
 const { lockCampaign, assertUnchanged } = require('./campaignLock');
 
@@ -360,9 +360,9 @@ function mergeWithOldEntries(maHang, entries, old, { missing, replaceAll, rowErr
 // cập nhật. droppedScopes: chỉ tiêu Mart/MiniMart sẽ mất khi "Thay toàn bộ". obsolete: dòng CSDL đã gộp hoặc bị thay, phải xoá.
 // oldRows: dòng đang lưu được giữ mà file không có. `sku` là kết quả của parseSkuEntries(); lỗi/cảnh báo phát sinh được ghi thêm vào
 // sku.rowErrors/sku.rowWarnings.
-// duplicates: các cặp dòng khai trùng khác nội dung trong file. excludedCodes: các mã người nhập đã đồng ý loại trừ dòng trùng, dòng đang
-// lưu trùng siêu thị của các mã này cũng bị bỏ (excludedOldRows).
-function buildSkuRows(sku, existing, replaceAll, excludedCodes = new Set()) {
+// duplicates: các cặp dòng khai trùng khác nội dung trong file. excludedPairs: các cặp người nhập đã đồng ý loại trừ; dòng
+// đang lưu trùng với dòng được giữ của các cặp này cũng bị bỏ (excludedOldRows).
+function buildSkuRows(sku, existing, replaceAll, excludedPairs = []) {
   const { entriesByMaHang, missing, rowErrors, rowWarnings } = sku;
   const storedByMaHang = new Map();
   for (const r of existing) {
@@ -374,7 +374,8 @@ function buildSkuRows(sku, existing, replaceAll, excludedCodes = new Set()) {
   const obsolete = [];
   const oldRows = [];
   const sharedWarnings = [];
-  const duplicates = { conflicts: [], extraRows: [] };
+  const duplicates = { conflicts: [], pairs: [] };
+  const keptRowNumbers = new Set(excludedPairs.map(([first]) => first.rowNumber));
   const excludedOldRows = [];
   const rows = [];
   const contentFields = Object.keys(SKU_CONTENT_LABELS);
@@ -382,7 +383,11 @@ function buildSkuRows(sku, existing, replaceAll, excludedCodes = new Set()) {
     ...e,
     doanhThuKeHoachTotal: computePlannedRevenue(e.soLuongKeHoachTotal, e.applyScope, e.giaBanLe, e.giaKmMart, e.giaKmMini, e.taxRate)
   });
-  for (const [maHang, allEntries] of entriesByMaHang) {
+  for (const [maHang, readEntries] of entriesByMaHang) {
+    const excludedNotes = [];
+    const allEntries = excludedPairs.length
+      ? withoutDuplicates(readEntries.map(e => ({ ...e, maHang })), excludedPairs, contentFields, excludedNotes) : readEntries;
+    rowErrors.push(...excludedNotes.map(n => `Sheet "${SKU_SHEET_NAME}" ${n}`));
     const stored = storedByMaHang.get(makeKey(maHang)) || [];
     const notes = [];
     const fileEntries = dropIdentical(allEntries.map(e => ({ ...e, maHang })), contentFields, notes);
@@ -400,9 +405,10 @@ function buildSkuRows(sku, existing, replaceAll, excludedCodes = new Set()) {
       }
       const inFile = findFileDuplicates(maHang, found.entries, SKU_CONTENT_LABELS);
       duplicates.conflicts.push(...inFile.conflicts);
-      duplicates.extraRows.push(...inFile.extraRows);
-      if (excludedCodes.has(maHang)) {
-        const isShared = (o) => found.entries.some(e => shareStores(e, o) && sameProduct({ ...e, maHang }, { ...o, maHang }));
+      duplicates.pairs.push(...inFile.pairs);
+      const keptOfPairs = found.entries.filter(e => keptRowNumbers.has(e.rowNumber));
+      if (keptOfPairs.length) {
+        const isShared = (o) => keptOfPairs.some(e => shareStores(e, o) && sameProduct({ ...e, maHang }, { ...o, maHang }));
         const excluded = found.kept.filter(isShared);
         excludedOldRows.push(...excluded.map(e => `${maHang} (${describeEntry(e)})`));
         found.replaced.push(...excluded);

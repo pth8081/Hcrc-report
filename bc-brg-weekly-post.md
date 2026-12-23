@@ -157,7 +157,7 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
   `etl/lib/promoCampaignImport.js:buildSkuRows()` và `etl/lib/promoSkuRows.js`:
   - **Giống hệt MỌI cột** → bỏ bớt 1 dòng và báo lại. Đây là trường hợp duy nhất tự bị bỏ.
   - **Cùng mã, có chung siêu thị (cùng "Áp dụng", hoặc 1 dòng là "All") mà khác giá hay khác bất kỳ cột nào** → trang hỏi
-    "Loại trừ dòng trùng?" (bản 14.81). **Đồng ý loại trừ**: trong mỗi cặp giữ dòng ghi trước, dòng đang lưu trùng của đúng các mã đó cũng bị
+    "Loại trừ dòng trùng?" (bản 14.81). **Đồng ý loại trừ**: trong mỗi cặp giữ dòng ghi trước, dòng đang lưu trùng với dòng được giữ cũng bị
     bỏ. **Không, nhập hết**: nhập đủ, mỗi dòng lưu riêng, có cảnh báo. File không có cột "Áp dụng" thì mã mới coi là "All".
   - Báo cáo tính mã có nhiều dòng như sau, để không cộng lặp:
     - **Chỉ tiêu** (số lượng, doanh thu kế hoạch) = tổng các dòng, doanh thu mỗi dòng tính theo giá của dòng đó. Ví dụ Mart giá

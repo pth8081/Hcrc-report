@@ -1790,7 +1790,7 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
    thay gì.
 5. **Cùng mã hàng, cùng 1 siêu thị mà khai khác nhau.** Cùng mã ở siêu thị khác nhau thì giá khác nhau luôn nhập bình thường.
    - **Cả 3 trang dưới đây** (bản 14.81): trang hỏi trước khi nhập. Đồng ý thì loại trừ (trong mỗi cặp giữ dòng ghi trước; dòng đang lưu trùng
-     của đúng các mã đó cũng bị bỏ), không đồng ý thì nhập hết như mô tả từng trang. Code: `needsConfirm: 'duplicates'` ở `ImportFileForm.jsx`.
+     với dòng được giữ cũng bị bỏ), không đồng ý thì nhập hết như mô tả từng trang. Code: `needsConfirm: 'duplicates'` ở `ImportFileForm.jsx`.
    - **Forecast Post** (bản 14.79): nhập đủ, chỉ tự bỏ dòng giống hệt 100%. Cùng 1 mặt hàng (cùng đơn vị; mã tạm thì cùng cả tên) mà
      khác bất kỳ cột nào thì hiện cảnh báo, kể cả khi 1 dòng ghi `All`, 1 dòng ghi `004` (trường hợp này chỉ báo khi khác giá), so
      cả với dòng đang lưu. Không ghi đè mặt hàng khác cùng mã. File thiếu cột mà mã có nhiều dòng, không rõ sửa dòng nào thì ghép theo thứ tự dòng và cảnh báo.
@@ -1802,7 +1802,8 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
 6. **Các trang còn lại trong bảng dưới** (bản 14.81): 2 dòng trùng khoá mà khác nhau ở bất kỳ cột nào hệ thống đọc thì trang hỏi, ghi rõ 2 dòng
    nào, 2 giá trị nào. Đồng ý thì giữ dòng đầu và báo các dòng đã bỏ; huỷ thì không nhập gì. Không có "nhập hết" vì mỗi khoá chỉ lưu
    được 1 số. Riêng **Ánh xạ Điểm - STK_ID** không hỏi, chặn cả file. Giống hệt nhau thì nhận 1 dòng và báo lại. Không phân biệt chữ
-   hoa/thường. Code: `etl/lib/importPlan.js:duplicateChecker()`; Ánh xạ dùng `dropDuplicateRows()`.
+   hoa/thường. Code: `etl/lib/importPlan.js:duplicateChecker()`; Ánh xạ dùng `dropDuplicateRows()`. Trang "Upload
+   cảnh báo hàng tồn" trên trang báo cáo hỏi giống vậy: `rp-server/routes/stockAlertThresholdsUpload.js`.
 
 | Trang | Dòng trùng khi giống nhau (cột khoá) | "Thay toàn bộ" chỉ thay |
 |---|---|---|

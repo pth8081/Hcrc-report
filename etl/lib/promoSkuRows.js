@@ -126,18 +126,18 @@ function sharedStoreWarnings(maHang, entries, kept, labels) {
 }
 
 // Các cặp dòng trong file có chung siêu thị mà khai khác nhau, để hỏi người nhập loại trừ hay nhập hết (bản 14.81). Giữ dòng ghi trước.
-// Trả { conflicts: câu nêu từng cặp, extraRows: số dòng sẽ bỏ nếu đồng ý loại trừ }.
+// Trả { conflicts: câu nêu từng cặp, pairs: [dòng giữ, dòng bỏ nếu đồng ý loại trừ] }.
 function findFileDuplicates(maHang, entries, labels) {
   const kept = [];
   const conflicts = [];
-  const extraRows = [];
+  const pairs = [];
   for (const e of entries) {
     const first = kept.find(x => shareStores(x, e) && sameProduct({ ...x, maHang }, { ...e, maHang }));
     if (!first) { kept.push(e); continue; }
-    extraRows.push(e.rowNumber);
+    pairs.push([first, e]);
     conflicts.push(`Mã "${maHang}": dòng ${first.rowNumber} (${first.applyScope}) và dòng ${e.rowNumber} (${e.applyScope}) khác nhau (${describeRowDifferences(first, e, labels)})`);
   }
-  return { conflicts, extraRows };
+  return { conflicts, pairs };
 }
 
 module.exports = { findFileDuplicates, isSimple, shareStores, matchSkuEntries, sharedStoreWarnings, describeEntry };

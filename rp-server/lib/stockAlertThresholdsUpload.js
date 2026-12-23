@@ -32,7 +32,7 @@ function parseSheet(sheet) {
   const rows = [];
   const rowErrors = [];
   const seen = new Map();
-  const conflicts = []; // cùng mã + siêu thị mà khác nhau: không nhập cả file (quy tắc C4), giống etl/lib/importPlan.js
+  const conflicts = []; // cùng mã + siêu thị mà khác nhau: route hỏi người nhập (quy tắc C4), giống etl/lib/importPlan.js:duplicateChecker()
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
@@ -64,12 +64,9 @@ function parseSheet(sheet) {
     rows.push({ maHang, maDiem, nguongCanhBao, tenHang: tenHang || null, nhaCungCap: nhaCungCap || null });
   });
 
-  if (conflicts.length) {
-    throw new Error(`Chưa nhập gì: có ${conflicts.length} dòng khai trùng nhưng nội dung khác nhau, giữ lại 1 dòng cho mỗi trường hợp rồi nhập lại. ${conflicts.slice(0, 20).join('; ')}${conflicts.length > 20 ? '; ...' : ''}`);
-  }
   const optional = { tenHang: 'TenHang', nhaCungCap: 'NhaCungCap' };
   const missing = Object.keys(optional).filter(field => col[optional[field]] === -1);
-  return { rows, rowErrors, missing };
+  return { rows, rowErrors, conflicts, missing };
 }
 
 async function parseStockAlertThresholdsUploadFile(buffer) {
