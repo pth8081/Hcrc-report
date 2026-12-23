@@ -6,7 +6,7 @@
 // Vì vậy so thẳng giá thường + giá khuyến mại, chỉ ghi dòng khác nhau:
 //   - Mỗi lượt: các dòng đang khuyến mại ở DSMART hoặc ở DWH (bắt cả lúc bắt đầu, đổi giá và kết thúc).
 //   - Mỗi giờ: toàn bộ dòng giá, đọc lần lượt từng vùng giá để không tốn bộ nhớ.
-//   - Cũng mỗi giờ: tên hàng, mã vạch, mã hàng (bản 14.75), vì sửa 3 cột này ở DSMART không làm đổi ngày sửa của giá.
+//   - Cũng mỗi giờ: tên hàng, mã vạch, mã hàng (bản 14.75), đơn vị tính (bản 14.78), vì sửa các cột này ở DSMART không làm đổi ngày sửa của giá.
 //     Chỉ thay phần mô tả, giữ nguyên SyncedAt: API trả SyncedAt với nghĩa "lần gần nhất giá thay đổi".
 // Giá có ở DWH mà DSMART không còn thì giữ nguyên, không xoá.
 const { sql } = require('../db');
@@ -19,10 +19,10 @@ const UNDATED_BEFORE = new Date('1970-01-01T00:00:00.000Z');
 const UNDATED_EVENT_DATE = new Date('1900-01-01T00:00:00.000Z');
 const lastFullAt = new Map(); // job.Id -> thời điểm đối soát toàn bộ xong gần nhất; khởi động lại ETL thì chạy lại
 
-// Tên hàng, mã vạch, mã hàng nằm trong Dimensions, không có trong index nên đọc lại cả triệu dòng mỗi giờ là quá nặng. DWH
+// Tên hàng, mã vạch, mã hàng, đơn vị tính nằm trong Dimensions, không có trong index nên đọc lại cả triệu dòng mỗi giờ là quá nặng. DWH
 // chỉ được đọc 1 lần sau khi khởi động và 1 lần mỗi ngày (lượt đầu tiên sau 5 giờ sáng, đã xong bảo trì index ban đêm);
 // các lượt còn lại so DSMART với thông tin đã nhớ ở lượt trước.
-const PRODUCT_INFO_COLUMNS = ['MaHangHienThi', 'TenHang', 'MaVach'];
+const PRODUCT_INFO_COLUMNS = ['MaHangHienThi', 'TenHang', 'MaVach', 'DonViTinh'];
 const INFO_PAGE_SIZE = 20000;
 const infoMemory = new Map(); // job.Id -> { day, bySku: Map(SKU -> chữ ký), zones: Set(vùng đã khớp DSMART) }
 // Ngày bắt đầu lúc 5 giờ sáng giờ Việt Nam (UTC+7), không phụ thuộc múi giờ của máy chủ.

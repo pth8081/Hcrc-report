@@ -132,7 +132,7 @@ async function main() {
   const job = {
     name: 'Giá bán theo SKU - Live (DSMART16)', dataSourceId: liveId, sourceName: 'DSMART16 - Live',
     sourceTable: VIEW_NAME, keyColumn: 'MaThucThe', dateColumn: 'EventDate', updatedAtColumn: 'CapNhatNguon',
-    dimensionColumns: ['MaVungGia', 'MaHangHienThi', 'TenHang', 'MaVach', 'CoKhuyenMai'],
+    dimensionColumns: ['MaVungGia', 'MaHangHienThi', 'TenHang', 'MaVach', 'DonViTinh', 'CoKhuyenMai'],
     measureColumns: ['GiaThuong', 'GiaKhuyenMai'],
     targetDomain: DOMAIN, cronExpression: '*/15 * * * *'
   };

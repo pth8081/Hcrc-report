@@ -57,6 +57,19 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.78 — API giá bán: thêm đơn vị tính
+
+Theo yêu cầu người dùng 23/12/2026: *"Bạn nên lấy đơn vị tính và trả lại api đơn vị tính nhé"*.
+
+- Thêm trường `donViTinh` ("Hộp", "Gói", "Kg"...), lấy từ `SKU_DEF.UNIT_DESC`. Các trường cũ giữ nguyên. Mã chưa khai thì trả `null`.
+- DSMART lưu tên đơn vị bằng phông TCVN3, API đổi sang tiếng Việt chuẩn. Đã đối chiếu đủ 50 tên đang dùng.
+- Đổi đơn vị trên DSMART thì API cập nhật trong khoảng 1 giờ, `capNhatLuc` không đổi.
+
+File: `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Giá bán theo SKU (DSMART16).sql`, `etl/scripts/themDonViTinhGiaBan.js`,
+`etl/scripts/seedGiaBanSync.js`, `etl/lib/giaBanReconcile.js`, `api-server/lib/unitName.js`, `api-server/routes/v1/reports.js`,
+`api-server/scripts/seedGiaBanReport.js`, `deploy/api/api-gia-ban-cho-doi-tac.md`, `deploy/api/hướng_dẫn_nghiệp_vụ_api.md`, `deploy/api/api-ton-kho-cho-doi-tac.md`,
+`rp-server/lib/aiReportKnowledge.js`.
+
 ## 14.77 — API giá bán: đủ khuyến mại ở mọi siêu thị, đúng giá quầy thu ngân
 
 Người dùng báo 23/12/2026: quét hộp kiwi 1001333876 ở ST Hải Phòng ra 200.000, tem và quầy thu 175.900.

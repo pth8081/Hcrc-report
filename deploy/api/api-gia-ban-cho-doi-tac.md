@@ -16,7 +16,7 @@ NHANH, hợp usage "quét tới đâu, hỏi giá tới đó", không cần tả
 cả danh mục hàng chục nghìn mã.
 
 Giá thường và giá khuyến mại đồng bộ từ hệ thống quản lý giá trung tâm mỗi 15 phút. Mã hàng mới khai giá có thể
-chậm tối đa khoảng 1 giờ. Tên hàng, mã vạch, mã hàng sửa ở hệ thống trung tâm cũng được cập nhật trong khoảng 1 giờ.
+chậm tối đa khoảng 1 giờ. Tên hàng, mã vạch, mã hàng, đơn vị tính sửa ở hệ thống trung tâm cũng được cập nhật trong khoảng 1 giờ.
 
 ## 2. Xác thực
 
@@ -63,6 +63,7 @@ lỗi `400`.
   "tenHang": "Sữa tươi TH True Milk 1L",
   "maVach": "8934696001589",
   "dsMaVach": ["8934696001589", "8934696001596"],
+  "donViTinh": "Hộp",
   "giaThuong": 24000,
   "giaKhuyenMai": 21500,
   "coKhuyenMai": 1,
@@ -79,11 +80,12 @@ lỗi `400`.
 | `tenHang` | chuỗi | Tên mặt hàng |
 | `maVach` | chuỗi hoặc `null` | Mã vạch MẶC ĐỊNH (EAN-13) — `null` nếu chưa khai |
 | `dsMaVach` | mảng chuỗi (có thể rỗng `[]`) | **TOÀN BỘ** mã vạch đã đăng ký của mặt hàng này (gồm cả `maVach`) — 1 mặt hàng có thể có NHIỀU mã vạch. Nếu hệ thống đối tác tự lưu/đối chiếu mã vạch phía mình, dùng `dsMaVach` (không chỉ `maVach`) để tránh bỏ sót mã vạch phụ hợp lệ (bản 10.78) |
+| `donViTinh` | chuỗi hoặc `null` | Đơn vị tính của giá, ví dụ `Hộp`, `Gói`, `Chai`, `Kg`. Mọi giá trong API là giá của **1 đơn vị** này; hàng cân thì là giá 1 kg. `null` nếu mã hàng chưa khai đơn vị |
 | `giaThuong` | số | Giá bán thường (chưa áp khuyến mại) |
 | `giaKhuyenMai` | số hoặc `null` | Giá SAU khi áp khuyến mại đang hiệu lực tại đúng siêu thị này. Có nhiều khuyến mại cùng lúc (cả vùng, riêng siêu thị) thì là giá thấp nhất, giống quầy thu ngân. `null` nếu không có khuyến mại nào |
 | `coKhuyenMai` | số | `1` nếu `giaKhuyenMai` đang có giá trị, `0` nếu không. Là số, không phải `true`/`false` |
 | `giaApDung` | số | **Giá để tính tiền cho khách**: có giá khuyến mại thì là giá khuyến mại, không có thì là giá thường. Đối tác chỉ cần đọc trường này |
-| `capNhatLuc` | chuỗi ISO 8601 (giờ UTC, cộng 7 giờ ra giờ Việt Nam) | Lần gần nhất BRGMART ghi nhận **giá của đúng mã này tại siêu thị này thay đổi**, gồm cả lúc khuyến mại bắt đầu hoặc kết thúc. Giá không đổi thì mốc này giữ nguyên (kể cả khi chỉ đổi tên hàng hoặc mã vạch), nên 1 mã có mốc cũ không có nghĩa là giá sai. Muốn biết hệ thống giá còn chạy không thì xem mốc **mới nhất trong nhiều mã**: phải là hôm nay hoặc hôm qua |
+| `capNhatLuc` | chuỗi ISO 8601 (giờ UTC, cộng 7 giờ ra giờ Việt Nam) | Lần gần nhất BRGMART ghi nhận **giá của đúng mã này tại siêu thị này thay đổi**, gồm cả lúc khuyến mại bắt đầu hoặc kết thúc. Giá không đổi thì mốc này giữ nguyên (kể cả khi chỉ đổi tên hàng, mã vạch hoặc đơn vị tính), nên 1 mã có mốc cũ không có nghĩa là giá sai. Muốn biết hệ thống giá còn chạy không thì xem mốc **mới nhất trong nhiều mã**: phải là hôm nay hoặc hôm qua |
 
 > Khuyến mại chỉ có khi mua đủ số lượng (ví dụ mua từ 30 sản phẩm) không nằm trong API này: `giaApDung` là giá khi mua lẻ.
 >
@@ -166,7 +168,12 @@ số dòng `RTPRICE` không có ngày nào. Sau mỗi lượt, job so thẳng gi
 toàn bộ. Giá không ngày ghi với `EventDate = 1900-01-01`: 2 mã giá trùng mã hàng trong 1 vùng thì API vẫn chọn dòng có ngày.
 Giá đã xoá ở DSMART thì vẫn giữ trên DWH.
 
-**Tên hàng, mã vạch, mã hàng (bản 14.75)**: đổi 3 thông tin này ở DSMART không làm đổi ngày sửa của giá, nên lượt so toàn bộ mỗi
+**Đơn vị tính (bản 14.78)** lấy từ `SKU_DEF.UNIT_DESC`, khớp với tem giá ở siêu thị (kiwi 1001333876: Hộp). Không dùng `UNIT_SYMB`: để
+trống ở hơn 63.000 mã và nhiều mã ghi đơn vị thùng (`TN`) trong khi giá là giá 1 đơn vị lẻ (`RTPRICE.UNITCONV = 1` ở mọi dòng giá đang
+dùng). DSMART lưu tên bằng phông TCVN3, API đổi sang Unicode ở `api-server/lib/unitName.js`, gộp `Kilogam` thành `Kg`, `Lit` thành `Lít`.
+6.642 mã chưa khai đơn vị thì trả `null`.
+
+**Tên hàng, mã vạch, mã hàng, đơn vị tính (bản 14.75, 14.78)**: đổi các thông tin này ở DSMART không làm đổi ngày sửa của giá, nên lượt so toàn bộ mỗi
 giờ so luôn cả chúng và chỉ thay phần mô tả, giữ nguyên `SyncedAt` (tức `capNhatLuc`). Để không đọc lại cả triệu dòng mỗi giờ,
 DWH chỉ được đọc 1 lần sau khi khởi động ETL và 1 lần mỗi ngày (lượt đầu tiên sau 5 giờ sáng); các lượt khác so với thông tin đã
 nhớ. Đổi tên rồi đổi lại ngay trong vòng 1 giờ thì có vùng giá có thể giữ tên tạm tới lượt đọc lại hằng ngày. Phần này lỗi thì job báo lỗi "tên hàng/mã vạch (giá không bị ảnh hưởng)" và giờ sau làm lại.

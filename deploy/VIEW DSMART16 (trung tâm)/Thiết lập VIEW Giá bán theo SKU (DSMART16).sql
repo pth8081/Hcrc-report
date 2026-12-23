@@ -41,6 +41,7 @@ SELECT
     k.SKU_CODE                      AS MaHangHienThi,
     k.FULL_NAME_U                   AS TenHang,
     NULLIF(RTRIM(k.BARCODE), '')    AS MaVach,
+    NULLIF(RTRIM(k.UNIT_DESC), '')  AS DonViTinh, -- phông TCVN3 ("Hộp" là "Hép"), API đổi sang Unicode, xem api-server/lib/unitName.js
     p.RTPRICE                       AS GiaThuong,
     CASE WHEN RTRIM(p.DISC_CODE) <> '' THEN p.DISC_RTPR ELSE NULL END AS GiaKhuyenMai,
     CASE WHEN RTRIM(p.DISC_CODE) <> '' THEN 1 ELSE 0 END AS CoKhuyenMai,

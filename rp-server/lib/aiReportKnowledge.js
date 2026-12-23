@@ -31,6 +31,7 @@ const REPO_ROOT = path.join(__dirname, '..', '..');
 // đúng con số.
 const DOMAIN_DOCS = {
   khuyenmai_gia: ['deploy/api/api-gia-ban-cho-doi-tac.md'],
+  giaban_zone_sku: ['deploy/api/api-gia-ban-cho-doi-tac.md'],
   banhang_sku: ['bc-core-ton-kho-0.md', 'bc-ton-kho-0.md'],
   chonhap_ncc: ['bc-ton-kho-0.md'],
   chuong_trinh_khuyen_mai: ['bc-thay-doi-gia-ban-km.md'],

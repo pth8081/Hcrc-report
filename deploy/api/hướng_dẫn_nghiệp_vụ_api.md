@@ -55,12 +55,14 @@ Tài liệu: `deploy/api/api-gia-ban-cho-doi-tac.md`
 
 `GET /api/v1/reports/gia-ban/run`. Tra giá của **1 mã tại 1 siêu thị** mỗi lần gọi, dùng khi quét mã ở quầy. Bắt buộc có
 `maDiem` và một trong hai `maHang`, `maVach`. Giá và khuyến mại đồng bộ 15 phút một lần. Mỗi giờ hệ thống so lại toàn bộ giá với
-DSMART, nên mã mới khai giá có thể chậm tối đa khoảng 1 giờ. Đổi tên hàng, mã vạch, mã hàng trên DSMART cũng được cập nhật
+DSMART, nên mã mới khai giá có thể chậm tối đa khoảng 1 giờ. Đổi tên hàng, mã vạch, mã hàng, đơn vị tính trên DSMART cũng được cập nhật
 trong khoảng 1 giờ, kể cả khi giá không đổi.
 
-`capNhatLuc` là lần gần nhất **giá của mã đó thay đổi**, không phải lần đồng bộ gần nhất. Chỉ đổi tên hàng hoặc mã vạch thì mốc
+`capNhatLuc` là lần gần nhất **giá của mã đó thay đổi**, không phải lần đồng bộ gần nhất. Chỉ đổi tên hàng, mã vạch hoặc đơn vị tính thì mốc
 này giữ nguyên. Mốc mới nhất của mọi mã mà cũ hơn
 1 ngày thì job "Giá bán theo SKU - Live" đang lỗi, xem trang "Log" trên ETL.
+
+`donViTinh` là đơn vị của giá (Hộp, Gói, Kg...), lấy từ danh mục mã hàng trên DSMART; mã chưa khai thì để trống.
 
 Giá tính tiền là **`giaApDung`**: có giá khuyến mại thì lấy giá khuyến mại, không có thì lấy giá thường. Một mã có nhiều khuyến
 mại cùng lúc (cả vùng, riêng siêu thị) thì lấy giá thấp nhất, giống quầy thu ngân. Khuyến mại phải mua đủ số lượng thì không tính.

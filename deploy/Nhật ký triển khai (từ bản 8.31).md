@@ -14,6 +14,31 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.78 — API giá bán: thêm đơn vị tính
+
+**Không đổi bảng nào, không build lại trang nào. Sửa 1 VIEW trên DSMART16, PHẢI chạy TRƯỚC bước 3.** Chưa lên 14.77 thì làm bước 0 và 1
+của 14.77 (kiểm tra vùng giá, tạo VIEW khuyến mại) trước, rồi làm các bước dưới đây, xong thì xem thêm dòng log "Khuyến mại:" ở bước 3
+của 14.77. Nên làm ngoài giờ bán hàng cao điểm, vì bước 4 có một lượt chạy dài.
+
+1. Trên BRSERVERDTT, chạy file `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Giá bán theo SKU (DSMART16).sql`. Bảng kết quả có thêm
+   cột `DonViTinh`, chữ bị lỗi phông (`Hép`, `Gãi`) là đúng.
+2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/api-server/lib/unitName.js` phải thấy file.
+3. `cd /opt/Hcrc-report/etl && node scripts/themDonViTinhGiaBan.js`, phải hiện "Đã thêm cột DonViTinh". KHÔNG chạy `seedGiaBanSync.js`.
+4. `sudo -u hcrc -H pm2 restart hcrc-etl`. PHẢI làm sau bước 3: khởi động lại trước rồi mới chạy script thì đơn vị tính vẫn trống mà
+   không có lỗi nào báo. Chờ job "Giá bán theo SKU - Live" tự chạy, đừng bấm "Chạy thử". Lượt đầu điền đơn vị cho gần
+   900.000 dòng giá: thử với 896.000 dòng mất 6 phút, máy thật có thể lâu hơn. Trong lúc đó API vẫn trả giá, nhưng giá vừa đổi trên
+   DSMART sẽ lên chậm hơn, và `donViTinh` còn trống ở mã chưa tới lượt. Xong khi lệnh sau có dòng "Đối soát toàn bộ giá: sửa ...":
+   `sudo -u hcrc -H pm2 logs hcrc-etl --lines 5000 --nostream | grep "Đối soát toàn bộ giá"`
+   Dòng đúng ghi gần 900.000 "dòng tên hàng/mã vạch". Dòng ghi 0 hoặc vài dòng là của lượt trước, chưa xong. Đợi lâu không thấy thì xem
+   trang "Log" ở etl-admin có báo lỗi job này không.
+5. `sudo -u hcrc -H pm2 restart hcrc-api-server`, rồi `cd /opt/Hcrc-report/api-server && node scripts/seedGiaBanReport.js`, phải hiện
+   "Đã cập nhật báo cáo".
+6. `sudo -u hcrc -H pm2 restart hcrc-rp-server` (để "Hỏi đáp AI" biết tài liệu giá bán).
+
+**Cách kiểm tra**: gọi API giá mã `1001333876`, mã điểm `010`: `donViTinh` là `Hộp`. Mã `1001254473`: `Kg`. So thêm vài mã với tem giá.
+
+---
+
 ## 14.77 — API giá bán: đủ khuyến mại ở mọi siêu thị, đúng giá quầy thu ngân
 
 **Gồm luôn 14.75 và 14.76, chỉ cần làm các bước dưới đây. Có 1 VIEW mới trên DSMART16, PHẢI tạo TRƯỚC khi khởi động lại ETL. Không đổi
@@ -29,7 +54,7 @@ bảng nào, không build lại trang nào.**
 2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/khuyenMaiGiaSync.js /opt/Hcrc-report/api-server/lib/promoPriceLookup.js`
    phải thấy cả 2 file.
 3. `sudo -u hcrc -H pm2 restart hcrc-etl`, chờ job "Giá bán theo SKU - Live" chạy xong 1 lượt (tối đa 15 phút, đừng bấm "Chạy thử").
-   Xem log: `sudo -u hcrc -H pm2 logs hcrc-etl --lines 300 --nostream | grep "Khuyến mại:"` phải có từ khoảng 16.000 chương trình trở lên.
+   Xem log: `sudo -u hcrc -H pm2 logs hcrc-etl --lines 5000 --nostream | grep "Khuyến mại:"` phải có từ khoảng 16.000 chương trình trở lên.
 4. `sudo -u hcrc -H pm2 restart hcrc-api-server`.
 5. `cd /opt/Hcrc-report/api-server && node scripts/seedGiaBanReport.js`, phải hiện "Đã cập nhật báo cáo".
 6. `sudo -u hcrc -H pm2 restart hcrc-rp-server` (để "Hỏi đáp AI" biết bộ dữ liệu mới).

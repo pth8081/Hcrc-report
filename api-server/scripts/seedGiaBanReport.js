@@ -50,6 +50,7 @@ const DEFINITION = {
     // maVach mặc định, dsMaVach đầy đủ) để tự xử lý đối chiếu phía họ,
     // giống đúng field đã thêm cho API "Tồn kho" ở bản 10.76.
     { key: 'dsMaVach', label: 'Danh sách mã vạch (đầy đủ, gồm mã mặc định)', formula: 'MaVach' },
+    { key: 'donViTinh', label: 'Đơn vị tính', formula: 'DonViTinh' }, // đã đổi phông ở lib/unitName.js, null nếu chưa khai
     { key: 'giaThuong', label: 'Giá thường', formula: 'measures.GiaThuong' },
     { key: 'giaKhuyenMai', label: 'Giá khuyến mại', formula: 'measures.GiaKhuyenMai' },
     { key: 'coKhuyenMai', label: 'Đang có khuyến mại', formula: 'CoKhuyenMai' },

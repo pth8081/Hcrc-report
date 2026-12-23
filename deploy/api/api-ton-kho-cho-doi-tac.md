@@ -320,8 +320,8 @@ nằm trong đúng danh sách đã tick, không có dòng nào ngoài phạm vi,
 tăng `page` lên hết dữ liệu.
 
 **Việc CÒN THIẾU, cần bổ sung sau**:
-- Đơn vị tính (ĐVT) — cần DBA xác nhận `SKU_DEF` có cột cố định theo mã
-  hàng hay chỉ có theo từng giao dịch (`STRANS.UNIT_SYMB`).
+- Đơn vị tính (ĐVT): API tồn kho chưa trả. Nguồn đúng là `SKU_DEF.UNIT_DESC`
+  (đã xác nhận 23/12/2026, API giá bán đang dùng từ bản 14.78).
 - Endpoint "realtime" tra 1 mã tức thời (`GET /api/v1/realtime/ton-kho/{maHang}`)
   — dành riêng cho tính năng "Ghi nhận trên kệ" (PWA, quét 1 mã cần trả
   lời ngay, khác hẳn nhu cầu tải hàng loạt của đối tác ngoài) — CHƯA làm ở

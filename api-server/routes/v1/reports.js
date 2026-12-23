@@ -34,6 +34,7 @@ const { parseCodeFilters, matchStores } = require('../../lib/codeFilters');
 const reportResultCache = require('../../lib/reportResultCache');
 const { loadDiemStkMapping } = require('../../lib/diemStkMapping');
 const { loadZoneLookup, pickSellingZone } = require('../../lib/zoneLookup');
+const { toUnitName } = require('../../lib/unitName');
 const { loadPromosBySku, pickPromo } = require('../../lib/promoPriceLookup');
 const { loadBarcodeLookup, loadAltBarcodesBySku } = require('../../lib/barcodeLookup');
 
@@ -131,6 +132,7 @@ async function handleSingleLookup(req, res, definition, columns) {
       row.dimensions.CoKhuyenMai = promo.price === null ? 0 : 1;
       if (promo.changedAt > row.syncedAt) row.syncedAt = promo.changedAt;
     }
+    row.dimensions.DonViTinh = toUnitName(row.dimensions.DonViTinh);
     payload = { reportId: req.params.reportId, ...projectColumns(row, columns) };
 
     // attachAltBarcodes (bản 10.78, theo yêu cầu người dùng — "gửi cả 3 mã
