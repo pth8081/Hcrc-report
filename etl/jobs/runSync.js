@@ -977,10 +977,10 @@ async function runJobObjectLocked(job, connection) {
 
     if (job.TargetDomain === PRICE_DOMAIN && job.Type === 'table') {
       // Lấy lại kết nối: connection có thể đã bị thay khi đọc nguồn gặp lỗi mạng.
-      const { written, full } = await reconcilePrices(await getConnection(job.DataSourceId), job, dwhPool);
-      logInfo(`  [${job.Name}] Đối soát ${full ? 'toàn bộ giá' : 'giá khuyến mại'}: sửa ${written} dòng.`);
-      rawCount += written;
-      updated += written;
+      const { written, renamed, full } = await reconcilePrices(await getConnection(job.DataSourceId), job, dwhPool);
+      logInfo(`  [${job.Name}] Đối soát ${full ? 'toàn bộ giá' : 'giá khuyến mại'}: sửa ${written} dòng giá, ${renamed} dòng tên hàng/mã vạch.`);
+      rawCount += written + renamed;
+      updated += written + renamed;
     }
 
     if (job.TargetDomain === SKU_STATUS_DOMAIN) {

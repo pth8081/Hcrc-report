@@ -6,17 +6,29 @@
 // Vì vậy so thẳng giá thường + giá khuyến mại, chỉ ghi dòng khác nhau:
 //   - Mỗi lượt: các dòng đang khuyến mại ở DSMART hoặc ở DWH (bắt cả lúc bắt đầu, đổi giá và kết thúc).
 //   - Mỗi giờ: toàn bộ dòng giá, đọc lần lượt từng vùng giá để không tốn bộ nhớ.
-// Không so tên hàng, mã vạch, mã hàng: các cột đó chỉ mới lại khi giá của dòng thay đổi.
+//   - Cũng mỗi giờ: tên hàng, mã vạch, mã hàng (bản 14.75), vì sửa 3 cột này ở DSMART không làm đổi ngày sửa của giá.
+//     Chỉ thay phần mô tả, giữ nguyên SyncedAt: API trả SyncedAt với nghĩa "lần gần nhất giá thay đổi".
 // Giá có ở DWH mà DSMART không còn thì giữ nguyên, không xoá.
 const { sql } = require('../db');
 const { parseColumnList, assertSafeIdentifier, transformRow } = require('./tableSyncEngine');
-const { upsertReportFacts } = require('./upsert');
+const { upsertReportFacts, updateDimensionsOnly } = require('./upsert');
 
 const PRICE_DOMAIN = 'giaban_zone_sku';
 const FULL_INTERVAL_MS = 55 * 60 * 1000; // job chạy 15 phút/lần, để đúng 60 phút thì lệch vài giây là trễ thêm 1 lượt
 const UNDATED_BEFORE = new Date('1970-01-01T00:00:00.000Z');
 const UNDATED_EVENT_DATE = new Date('1900-01-01T00:00:00.000Z');
 const lastFullAt = new Map(); // job.Id -> thời điểm đối soát toàn bộ xong gần nhất; khởi động lại ETL thì chạy lại
+
+// Tên hàng, mã vạch, mã hàng nằm trong Dimensions, không có trong index nên đọc lại cả triệu dòng mỗi giờ là quá nặng. DWH
+// chỉ được đọc 1 lần sau khi khởi động và 1 lần mỗi ngày (lượt đầu tiên sau 5 giờ sáng, đã xong bảo trì index ban đêm);
+// các lượt còn lại so DSMART với thông tin đã nhớ ở lượt trước.
+const PRODUCT_INFO_COLUMNS = ['MaHangHienThi', 'TenHang', 'MaVach'];
+const INFO_PAGE_SIZE = 20000;
+const infoMemory = new Map(); // job.Id -> { day, bySku: Map(SKU -> chữ ký), zones: Set(vùng đã khớp DSMART) }
+// Ngày bắt đầu lúc 5 giờ sáng giờ Việt Nam (UTC+7), không phụ thuộc múi giờ của máy chủ.
+const infoDay = (time) => new Date(time + (7 - 5) * 60 * 60 * 1000).toISOString().slice(0, 10);
+const infoOf = (dimensions) => JSON.stringify(PRODUCT_INFO_COLUMNS.map(c => String(dimensions[c] ?? '').trim()));
+const skuOf = (entityCode) => String(entityCode).slice(String(entityCode).lastIndexOf('_') + 1);
 
 // Job giá đọc 1 VIEW, không có bảng liên kết nên không cần phần JOIN như extractTable().
 function buildSelect(adapter, job) {
@@ -70,10 +82,11 @@ async function reconcilePrices(connection, job, dwhPool) {
   // Chỉ lấy dòng mới nhất của mỗi mã (có thể còn dòng ngày cũ từ lúc job bật "Giữ lịch sử"). Các cột ở đây đủ trong
   // IX_ReportFacts_Domain_Entity_Date, đừng thêm cột khác: sẽ phải đọc bảng chính hàng chục triệu dòng. FORCESEEK vì
   // không có nó SQL Server từng chọn quét cả bảng chính cho câu đọc khuyến mại.
+  const zoneLike = (zone) => `${zone.replace(/[[%_]/g, '[$&]')}[_]%`;
   const readDwh = async (extraWhere, zone = '') => {
     const result = await dwhPool.request()
       .input('domain', sql.VarChar(50), job.TargetDomain)
-      .input('zoneLike', sql.NVarChar(100), `${zone.replace(/[[%_]/g, '[$&]')}[_]%`)
+      .input('zoneLike', sql.NVarChar(100), zoneLike(zone))
       .query(`
         SELECT f.EntityCode, f.Measures FROM dwh.ReportFacts f WITH (FORCESEEK)
         WHERE f.Domain = @domain AND ${extraWhere}
@@ -84,12 +97,38 @@ async function reconcilePrices(connection, job, dwhPool) {
     return new Map(result.recordset.map(r => [keyOf(r.EntityCode), r]));
   };
 
+  // Đọc từng trang theo thứ tự mã giá để mỗi câu đọc ngắn, không chạm giới hạn thời gian dù cả vùng có hàng trăm nghìn mã.
+  const readDwhInfo = async (zone) => {
+    const info = new Map();
+    for (let after = '', count = INFO_PAGE_SIZE; count === INFO_PAGE_SIZE;) {
+      const { recordset } = await dwhPool.request()
+        .input('domain', sql.VarChar(50), job.TargetDomain)
+        .input('source', sql.VarChar(50), `ds${job.DataSourceId}`)
+        .input('zoneLike', sql.NVarChar(100), zoneLike(zone))
+        .input('after', sql.NVarChar(100), after)
+        .query(`
+          SELECT TOP (${INFO_PAGE_SIZE}) f.EntityCode, f.Dimensions FROM dwh.ReportFacts f WITH (FORCESEEK)
+          WHERE f.Domain = @domain AND f.SourceSystem = @source AND f.EntityCode LIKE @zoneLike AND f.EntityCode > @after
+            AND NOT EXISTS (SELECT 1 FROM dwh.ReportFacts n
+                            WHERE n.Domain = @domain AND n.SourceSystem = @source AND n.EntityCode = f.EntityCode
+                              AND n.EventDate > f.EventDate)
+          ORDER BY f.EntityCode
+        `);
+      for (const r of recordset) info.set(keyOf(r.EntityCode), infoOf(JSON.parse(r.Dimensions)));
+      count = recordset.length;
+      if (count) after = recordset[count - 1].EntityCode;
+    }
+    return info;
+  };
+
   let written = 0;
+  let renamed = 0;
+  const priceChanged = (r, stored) => {
+    const old = stored.get(keyOf(r.entityCode));
+    return !old || !samePrices(old.Measures, r.measures);
+  };
   const writeDiffs = async (rows, stored) => {
-    const changed = rows.filter(r => {
-      const old = stored.get(keyOf(r.entityCode));
-      return !old || !samePrices(old.Measures, r.measures);
-    });
+    const changed = rows.filter(r => priceChanged(r, stored));
     if (changed.length) await upsertReportFacts(dwhPool, changed, { keepHistory: !!job.KeepHistory });
     written += changed.length;
   };
@@ -123,18 +162,42 @@ async function reconcilePrices(connection, job, dwhPool) {
     await attempt('danh sách vùng giá', async () => {
       zones = await adapter.query(pool, `SELECT DISTINCT ${col('MaVungGia')} AS zone FROM ${select.fromSql}`);
     });
+    const infoErrors = [];
+    const day = infoDay(startedAt);
+    const remembered = infoMemory.get(job.Id);
+    const known = remembered?.day === day ? remembered : { bySku: new Map(), zones: new Set() };
+    const current = { day, bySku: new Map(), zones: new Set() };
     for (const { zone } of zones) {
       await attempt(`vùng giá ${zone}`, async () => {
         const stored = await readDwh('f.EntityCode LIKE @zoneLike', zone);
-        await writeDiffs(await readSource(`WHERE ${col('MaVungGia')} = ${adapter.param('zone')}`, { zone }), stored);
+        const rows = await readSource(`WHERE ${col('MaVungGia')} = ${adapter.param('zone')}`, { zone });
+        await writeDiffs(rows, stored);
+
+        // Lỗi ở phần tên hàng không được làm hỏng phần giá: ghi nhận riêng, 1 giờ sau làm lại.
+        try {
+          const inDwh = known.zones.has(zone) ? null : await readDwhInfo(zone);
+          const stale = [];
+          for (const r of rows) {
+            const sku = skuOf(r.entityCode);
+            const info = infoOf(r.dimensions);
+            // Nhớ giá trị gặp ĐẦU TIÊN: hàng đổi tên giữa lượt thì các vùng đọc trước còn tên cũ, lượt sau phải sửa tiếp.
+            if (!current.bySku.has(sku)) current.bySku.set(sku, info);
+            const old = inDwh ? inDwh.get(keyOf(r.entityCode)) : known.bySku.get(sku);
+            if (old !== info && !priceChanged(r, stored)) stale.push(r);
+          }
+          renamed += await updateDimensionsOnly(dwhPool, stale);
+          current.zones.add(zone);
+        } catch (err) { infoErrors.push(`${zone}: ${err.message}`); }
       });
     }
+    infoMemory.set(job.Id, current);
     if (errors.length === errorsBefore) lastFullAt.set(job.Id, startedAt);
+    if (infoErrors.length) errors.push(`tên hàng/mã vạch (giá không bị ảnh hưởng), vùng giá ${infoErrors.join('; ')}`);
   }
 
   // 1 bước lỗi không chặn các bước khác, nhưng job phải báo lỗi để có người xem và lượt sau làm lại.
-  if (errors.length) throw new Error(`Đối soát giá lỗi (đã sửa được ${written} dòng) — ${errors.join('; ')}`);
-  return { written, full };
+  if (errors.length) throw new Error(`Đối soát giá lỗi (đã sửa được ${written} dòng giá, ${renamed} dòng tên hàng/mã vạch) — ${errors.join('; ')}`);
+  return { written, renamed, full };
 }
 
 module.exports = { PRICE_DOMAIN, reconcilePrices };

@@ -57,6 +57,17 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.75 — API giá bán: đổi tên hàng, mã vạch, mã hàng trên DSMART thì cập nhật trong khoảng 1 giờ
+
+Theo yêu cầu người dùng 23/12/2026. Trước đây tên hàng, mã vạch, mã hàng chỉ mới lại khi giá của mã đó thay đổi.
+
+- Lượt so toàn bộ giá mỗi giờ nay so thêm tên hàng, mã vạch, mã hàng và sửa ở mọi vùng giá.
+- `capNhatLuc` giữ nguyên khi chỉ đổi tên hoặc mã vạch, vì đối tác hiểu mốc này là lần gần nhất giá thay đổi.
+- Phần tên hàng lỗi thì giá vẫn đồng bộ bình thường, job báo lỗi riêng và giờ sau tự làm lại.
+
+File: `etl/lib/giaBanReconcile.js`, `etl/lib/upsert.js`, `etl/jobs/runSync.js`, `deploy/api/api-gia-ban-cho-doi-tac.md`,
+`deploy/api/hướng_dẫn_nghiệp_vụ_api.md`.
+
 ## 14.74 — Doanh thu MTD theo kế hoạch, doanh thu theo ngành hàng: số kỳ so sánh cộng đủ
 
 Làm tiếp bản 14.73 cho 2 báo cáo còn lại, theo yêu cầu người dùng 23/12/2026. Số của kỳ đang xem không đổi (riêng khi chọn gồm

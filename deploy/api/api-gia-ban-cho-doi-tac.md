@@ -16,7 +16,7 @@ NHANH, hợp usage "quét tới đâu, hỏi giá tới đó", không cần tả
 cả danh mục hàng chục nghìn mã.
 
 Giá thường và giá khuyến mại đồng bộ từ hệ thống quản lý giá trung tâm mỗi 15 phút. Mã hàng mới khai giá có thể
-chậm tối đa khoảng 1 giờ.
+chậm tối đa khoảng 1 giờ. Tên hàng, mã vạch, mã hàng sửa ở hệ thống trung tâm cũng được cập nhật trong khoảng 1 giờ.
 
 ## 2. Xác thực
 
@@ -81,7 +81,7 @@ lỗi `400`.
 | `giaThuong` | số | Giá bán thường (chưa áp khuyến mại) |
 | `giaKhuyenMai` | số hoặc `null` | Giá SAU khi áp khuyến mại đang hiệu lực — `null` nếu KHÔNG có khuyến mại nào đang áp dụng (dùng `giaThuong`) |
 | `coKhuyenMai` | boolean | `true` nếu `giaKhuyenMai` đang có giá trị |
-| `capNhatLuc` | chuỗi ISO 8601 (giờ UTC, cộng 7 giờ ra giờ Việt Nam) | Lần gần nhất BRGMART ghi nhận **giá của đúng mã này thay đổi**. Giá không đổi thì mốc này giữ nguyên, nên 1 mã có mốc cũ không có nghĩa là giá sai. Muốn biết hệ thống giá còn chạy không thì xem mốc **mới nhất trong nhiều mã**: phải là hôm nay hoặc hôm qua |
+| `capNhatLuc` | chuỗi ISO 8601 (giờ UTC, cộng 7 giờ ra giờ Việt Nam) | Lần gần nhất BRGMART ghi nhận **giá của đúng mã này thay đổi**. Giá không đổi thì mốc này giữ nguyên (kể cả khi chỉ đổi tên hàng hoặc mã vạch), nên 1 mã có mốc cũ không có nghĩa là giá sai. Muốn biết hệ thống giá còn chạy không thì xem mốc **mới nhất trong nhiều mã**: phải là hôm nay hoặc hôm qua |
 
 > **Giá cuối cùng để tính tiền cho khách**: nếu `coKhuyenMai = true`, dùng
 > `giaKhuyenMai`; nếu không, dùng `giaThuong`.
@@ -141,7 +141,12 @@ này TẮT "Giữ lịch sử theo ngày". Job bị kẹt lâu ngày thì phải
 số dòng `RTPRICE` không có ngày nào. Sau mỗi lượt, job so thẳng giá với `vw_GiaBanTheoSKU` rồi ghi dòng khác nhau
 (`etl/lib/giaBanReconcile.js`): 15 phút/lần với dòng khuyến mại, 1 giờ/lần với toàn bộ. Khởi động lại ETL thì lượt kế tiếp so
 toàn bộ. Giá không ngày ghi với `EventDate = 1900-01-01`: 2 mã giá trùng mã hàng trong 1 vùng thì API vẫn chọn dòng có ngày.
-Giá đã xoá ở DSMART thì vẫn giữ trên DWH. Tên hàng, mã vạch đổi mà giá không đổi thì chưa được lấy lại.
+Giá đã xoá ở DSMART thì vẫn giữ trên DWH.
+
+**Tên hàng, mã vạch, mã hàng (bản 14.75)**: đổi 3 thông tin này ở DSMART không làm đổi ngày sửa của giá, nên lượt so toàn bộ mỗi
+giờ so luôn cả chúng và chỉ thay phần mô tả, giữ nguyên `SyncedAt` (tức `capNhatLuc`). Để không đọc lại cả triệu dòng mỗi giờ,
+DWH chỉ được đọc 1 lần sau khi khởi động ETL và 1 lần mỗi ngày (lượt đầu tiên sau 5 giờ sáng); các lượt khác so với thông tin đã
+nhớ. Đổi tên rồi đổi lại ngay trong vòng 1 giờ thì có vùng giá có thể giữ tên tạm tới lượt đọc lại hằng ngày. Phần này lỗi thì job báo lỗi "tên hàng/mã vạch (giá không bị ảnh hưởng)" và giờ sau làm lại.
 
 **Các bước triển khai (theo đúng thứ tự):**
 

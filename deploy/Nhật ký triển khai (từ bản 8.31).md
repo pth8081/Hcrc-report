@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.75 — API giá bán: đổi tên hàng, mã vạch, mã hàng thì cập nhật trong khoảng 1 giờ
+
+**Không đổi CSDL, không cần build lại trang nào so với 14.74. Chưa lên 14.71 đến 14.74 thì làm các bước của các bản đó bên dưới,
+up code bản này là gồm tất cả.**
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "updateDimensionsOnly" /opt/Hcrc-report/etl/lib/giaBanReconcile.js` phải ra `2`.
+2. `pm2 restart hcrc-etl`.
+
+**Cách kiểm tra**: lượt đầu của job "Giá bán theo SKU - Live" sau khi khởi động sẽ lâu hơn bình thường vì phải đọc tên hàng của
+toàn bộ giá. Xong thì trang "Log" trên ETL có dòng "Đối soát toàn bộ giá: sửa ... dòng giá, ... dòng tên hàng/mã vạch". Đổi tên 1 mã
+trên DSMART, khoảng 1 giờ sau gọi API giá của mã đó phải ra tên mới.
+
+---
+
 ## 14.74 — Doanh thu MTD theo kế hoạch, doanh thu theo ngành hàng: số kỳ so sánh cộng đủ
 
 **Không đổi CSDL, không cần build lại trang nào so với 14.72. Chưa lên 14.71, 14.72 thì làm các bước của 2 bản đó bên dưới, up

@@ -402,4 +402,23 @@ async function upsertReportFactsChunk(pool, rows, { keepHistory = false, retried
   }
 }
 
-module.exports = { upsertReportFacts, parseStaleHistoryGuardError, STALE_HISTORY_SPAN_DAYS, buildStagingInsertBatches, ROWS_PER_TRANSACTION, dedupeByBusinessKey, isDuplicateKeyError, LATEST_ONLY_DOMAINS };
+// Chỉ thay Dimensions của các mã đã có, GIỮ NGUYÊN SyncedAt, Measures, EventDate (bản 14.75). Dùng khi đổi phần mô tả (tên
+// hàng, mã vạch) mà số liệu không đổi: API giá trả SyncedAt cho đối tác với nghĩa "lần gần nhất giá thay đổi".
+async function updateDimensionsOnly(pool, rows) {
+  const deduped = dedupeByBusinessKey(rows);
+  let updated = 0;
+  for (let i = 0; i < deduped.length; i += ROWS_PER_TRANSACTION) {
+    const result = await pool.request().query([
+      CREATE_STAGING_SQL,
+      ...buildStagingInsertBatches(deduped.slice(i, i + ROWS_PER_TRANSACTION)),
+      `UPDATE f SET Dimensions = s.Dimensions
+       FROM dwh.ReportFacts f
+       JOIN #Staging s ON s.SourceSystem = f.SourceSystem AND s.Domain = f.Domain AND s.EntityCode = f.EntityCode;
+       SELECT @@ROWCOUNT AS updated;`
+    ].join('\n'));
+    updated += result.recordset[0].updated;
+  }
+  return updated;
+}
+
+module.exports = { upsertReportFacts, updateDimensionsOnly, parseStaleHistoryGuardError, STALE_HISTORY_SPAN_DAYS, buildStagingInsertBatches, ROWS_PER_TRANSACTION, dedupeByBusinessKey, isDuplicateKeyError, LATEST_ONLY_DOMAINS };
