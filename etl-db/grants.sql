@@ -18,10 +18,10 @@
    2 tài khoản trong file này:
      - etl_admin           — tiến trình etl/ (đọc lẫn ghi cả 2 schema).
      - etl_diem_stk_reader (rp-server/.env.example ETL_DIEM_STK_USER) —
-       CHỈ ĐỌC, CHỈ ĐÚNG 6 BẢNG etl.DiemStkMapping + etl.CoreItemList +
+       CHỈ ĐỌC, CHỈ ĐÚNG CÁC BẢNG được GRANT ở dưới: etl.DiemStkMapping + etl.CoreItemList +
        etl.StockAlertThresholds + etl.NsoStores + etl.B2BTrongLeSkus +
-       etl.TruyXuatHangHoaTargets (dùng
-       CHUNG 1 login/pool — cả 6 bảng đều là dữ liệu rp-server cần ĐỌC từ
+       etl.TruyXuatHangHoaTargets + các bảng ASM + etl.ClosedStores (dùng
+       CHUNG 1 login/pool — các bảng này đều là dữ liệu rp-server cần ĐỌC từ
        CSDL etl để phục vụ báo cáo, không cần tách login riêng) — chiều
        NGƯỢC với dwh_target_importer
        (dwh/grants.sql: etl đọc/ghi CSDL dwh) — ở đây rp-server đọc CSDL etl

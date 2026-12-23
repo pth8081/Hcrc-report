@@ -23,6 +23,7 @@ export default function ClosedStoresPage() {
   const [filterKho, setFilterKho] = useState('');
   const [importResult, setImportResult] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [editing, setEditing] = useState(null); // dòng đang sửa: không cho đổi mã kho, đổi là thành dòng khác
   const [formError, setFormError] = useState('');
   const [formResult, setFormResult] = useState('');
   const [saving, setSaving] = useState(false);
@@ -41,6 +42,7 @@ export default function ClosedStoresPage() {
   const visibleRows = rows.filter(r => `${r.maKho} ${r.tenCuaHang || ''} ${r.anhXa?.maDiem || ''}`.toLowerCase().includes(keyword));
 
   function openForm(row) {
+    setEditing(row || null);
     setForm(row ? { maKho: row.maKho, tenCuaHang: row.tenCuaHang || '', loaiChuoi: row.loaiChuoi || '', ngayDongCua: row.ngayDongCua } : EMPTY_FORM);
     setFormError('');
     setFormResult('');
@@ -55,7 +57,8 @@ export default function ClosedStoresPage() {
     try {
       await api.put('/closed-stores/one', form);
       setForm(EMPTY_FORM);
-      setFormResult('✅ Đã lưu.');
+      setEditing(null);
+      setFormResult(editing && !editing.isActive ? '✅ Đã lưu. Dòng này vẫn đang khoá, bấm "Kích hoạt" để báo cáo dùng.' : '✅ Đã lưu.');
       reload();
     } catch (err) {
       setFormError(err.message);
@@ -156,6 +159,7 @@ export default function ClosedStoresPage() {
         <div className="import-result">
           <ImportCounts result={importResult} />
           <ImportNotes title={`⚠️ ${importResult.rowErrors.length} dòng cần xem lại:`} items={importResult.rowErrors} />
+          <ImportNotes title="Lưu ý:" items={importResult.notes} />
         </div>
       )}
 
@@ -206,7 +210,7 @@ export default function ClosedStoresPage() {
       <form className="stacked-form" onSubmit={save}>
         <label>
           Mã kho
-          <input value={form.maKho} onChange={(e) => setForm({ ...form, maKho: e.target.value })} placeholder="VD: 12171" required />
+          <input value={form.maKho} onChange={(e) => setForm({ ...form, maKho: e.target.value })} placeholder="VD: 12171" required readOnly={!!editing} title={editing ? 'Khai nhầm mã kho thì xoá dòng này rồi thêm dòng mới' : undefined} />
         </label>
         <label>
           Tên cửa hàng

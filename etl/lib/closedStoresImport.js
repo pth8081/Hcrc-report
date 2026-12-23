@@ -17,17 +17,20 @@ const toText = (v) => {
   return String(v).trim();
 };
 
+// Chặn năm gõ nhầm (ô ngày gõ "2026" thành năm 1905, 2062 thay cho 2026): cửa hàng sẽ bị coi sai là đã đóng hoặc chưa đóng.
+const maxYear = () => new Date().getUTCFullYear() + 2;
+
 // Nhận ô kiểu ngày của Excel, "15/05/2026", "15.05.2026" hoặc "2026-05-15". Trả "YYYY-MM-DD", null nếu không đọc được.
 function parseDate(value) {
-  const raw = value && typeof value === 'object' && !(value instanceof Date) ? value.result ?? value.text : value;
-  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.toISOString().slice(0, 10);
-  const text = toText(raw);
+  const raw = value && value.result instanceof Date ? value.result : value;
+  if (raw instanceof Date && Number.isNaN(raw.getTime())) return null;
+  const text = raw instanceof Date ? raw.toISOString().slice(0, 10) : toText(raw);
   const vn = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text);
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!vn && !iso) return null;
   const [y, m, d] = (iso ? [iso[1], iso[2], iso[3]] : [vn[3], vn[2], vn[1]]).map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
-  if (y < 2000 || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
+  if (y < 2000 || y > maxYear() || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
   return date.toISOString().slice(0, 10);
 }
 
@@ -40,7 +43,10 @@ function buildClosedStoreRow({ maKho, tenCuaHang, loaiChuoi, ngayDongCua }) {
   const chain = normalizeLoaiChuoi(toText(loaiChuoi));
   if (chain.error) return { error: chain.error };
   const date = parseDate(ngayDongCua);
-  if (!date) return { error: `Ngày đóng cửa "${toText(ngayDongCua)}" không đọc được, nhập dạng 15/05/2026` };
+  if (!date) {
+    const shown = ngayDongCua instanceof Date && !Number.isNaN(ngayDongCua.getTime()) ? ngayDongCua.toISOString().slice(0, 10) : toText(ngayDongCua);
+    return { error: `Ngày đóng cửa "${shown}" không hợp lệ, nhập dạng 15/05/2026, năm từ 2000 tới ${maxYear()}` };
+  }
   return { row: { maKho: kho, tenCuaHang: toText(tenCuaHang).slice(0, 200) || null, loaiChuoi: chain.value, ngayDongCua: date } };
 }
 
@@ -62,6 +68,8 @@ async function parseClosedStoresFile(buffer) {
     if (rowNumber === 1) return;
     const cell = (name) => (col[name] ? line.getCell(col[name]).value : null);
     if (COLUMNS.every(name => toText(cell(name)) === '')) return;
+    const broken = COLUMNS.find(name => cell(name) && (cell(name).error || (cell(name).result && cell(name).result.error)));
+    if (broken) { rowErrors.push(`Dòng ${rowNumber}: ô ${broken} đang lỗi công thức`); return; }
     const { row, error } = buildClosedStoreRow({
       maKho: cell('MaKho'), tenCuaHang: cell('TenCuaHang'), loaiChuoi: cell('LoaiChuoi'), ngayDongCua: cell('NgayDongCua')
     });
@@ -71,7 +79,7 @@ async function parseClosedStoresFile(buffer) {
   return { rows, rowErrors, missing: missingColumns({ tenCuaHang: 'TenCuaHang', loaiChuoi: 'LoaiChuoi' }, (field) => !!col[field === 'loaiChuoi' ? 'LoaiChuoi' : 'TenCuaHang']) };
 }
 
-// Ghi các dòng (và mở lại dòng đang khoá), xoá toDelete khi "Thay toàn bộ". Lỗi giữa chừng thì không ghi gì.
+// Ghi các dòng (dòng đang khoá vẫn giữ khoá), xoá toDelete khi "Thay toàn bộ". Lỗi giữa chừng thì không ghi gì.
 async function saveClosedStores(pool, rows, importedBy, toDelete = []) {
   const tx = new sql.Transaction(pool);
   await tx.begin();
@@ -85,7 +93,7 @@ async function saveClosedStores(pool, rows, importedBy, toDelete = []) {
         .input('by', sql.NVarChar(50), importedBy)
         .query(`
           UPDATE etl.ClosedStores WITH (UPDLOCK, HOLDLOCK)
-          SET TenCuaHang = @ten, LoaiChuoi = @chuoi, NgayDongCua = @ngay, IsActive = 1, ImportedAt = SYSUTCDATETIME(), ImportedBy = @by
+          SET TenCuaHang = @ten, LoaiChuoi = @chuoi, NgayDongCua = @ngay, ImportedAt = SYSUTCDATETIME(), ImportedBy = @by
           WHERE MaKho = @maKho;
           IF @@ROWCOUNT = 0
             INSERT INTO etl.ClosedStores (MaKho, TenCuaHang, LoaiChuoi, NgayDongCua, ImportedBy) VALUES (@maKho, @ten, @chuoi, @ngay, @by);

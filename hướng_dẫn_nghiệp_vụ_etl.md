@@ -286,7 +286,9 @@ này; người xem chọn ô "Gồm cửa hàng đã đóng cửa" thì hiện t
 - Khai theo **mã kho**, không theo mã điểm: mã điểm được cửa hàng mới dùng lại, mã kho thì không.
 - Cửa hàng có nhiều mã kho thì khai mỗi mã 1 dòng, cùng ngày đóng cửa.
 - Cứ giữ nguyên dòng ở "Ánh xạ Điểm - STK_ID" (kể cả đang khoá) để báo cáo lấy được số bill và chỉ tiêu.
-- "Khoá" 1 dòng: báo cáo coi như cửa hàng đó chưa khai ở đây.
+- "Khoá" 1 dòng: báo cáo coi như cửa hàng đó chưa khai ở đây. Sửa hoặc nhập lại file không tự mở khoá, phải bấm "Kích hoạt".
+- Khai nhầm mã kho thì xoá dòng đó rồi thêm dòng mới, vì sửa dòng không đổi được mã kho.
+- Trang này cần quyền Sửa mới vào xem được.
 - Báo cáo nhận thay đổi sau khoảng 1 phút.
 - Không áp dụng cho "Báo cáo tự do", "Hỏi đáp AI", báo cáo tồn kho, mua hàng và báo cáo theo chiến dịch.
 

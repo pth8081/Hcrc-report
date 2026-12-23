@@ -19,11 +19,12 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 **Có đổi CSDL `HCRC_ETL` (thêm 1 bảng). Không đụng dữ liệu đã đồng bộ. Không cần chạy lại script seed báo cáo.**
 
 Các bước triển khai:
-1. Trên `HCRC_ETL`: chạy `etl-db/schema.sql`, rồi `etl-db/grants.sql`.
+1. Trên `HCRC_ETL`: chạy `etl-db/schema.sql`, rồi `etl-db/grants.sql`. Lấy 2 file này từ code bản 14.71, file cũ trên server
+   chưa có bảng mới.
 2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/closedStores.js` phải thấy file.
 3. Build lại `etl-admin` và `rp-user`.
 4. `pm2 restart hcrc-etl hcrc-rp-server`.
-5. ETL → "Phân quyền" → "Vai trò": cấp quyền trang "Cửa hàng đóng cửa" cho người khai.
+5. ETL → "Phân quyền" → "Vai trò": cấp quyền **Sửa** trang "Cửa hàng đóng cửa" cho người khai (chỉ quyền xem thì không thấy trang).
 6. ETL → "Cửa hàng đóng cửa": khai từng cửa hàng theo mã kho và ngày bán cuối cùng. Chưa khai thì báo cáo chưa đổi gì.
 
 **Cách kiểm tra**: mở "Báo cáo tổng hợp doanh thu siêu thị", dưới tên báo cáo có "Không gồm N cửa hàng đã đóng cửa". Chọn "Gồm cửa

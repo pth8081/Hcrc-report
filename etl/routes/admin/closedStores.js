@@ -28,6 +28,10 @@ const upload = multer({
   }
 });
 
+async function listMapping(pool) {
+  return (await pool.request().query('SELECT MaDiem, TenSieuThi, MaStkCu, MaStkMoi, IsActive FROM etl.DiemStkMapping')).recordset;
+}
+
 async function listClosedStores(pool) {
   const result = await pool.request().query(`
     SELECT Id AS id, MaKho AS maKho, TenCuaHang AS tenCuaHang, LoaiChuoi AS loaiChuoi, CONVERT(char(10), NgayDongCua, 23) AS ngayDongCua,
@@ -37,14 +41,27 @@ async function listClosedStores(pool) {
   return result.recordset;
 }
 
+// Nhắc sau khi nhập: dòng vẫn đang khoá, và mã kho không có ở trang Ánh xạ (có thể gõ sai, hoặc Excel bỏ số 0 ở đầu).
+async function importNotes(pool, rows, existing) {
+  const inFile = new Set(rows.map(r => makeKey(r.maKho)));
+  const locked = existing.filter(r => !r.isActive && inFile.has(makeKey(r.maKho))).map(r => r.maKho);
+  const mapping = await listMapping(pool);
+  const unknown = rows.filter(r => !describeMapping(r.maKho, mapping)).map(r => r.maKho);
+  const short = (list) => list.slice(0, 20).join(', ') + (list.length > 20 ? '...' : '');
+  return [
+    locked.length && `${locked.length} mã kho đang khoá, vẫn giữ khoá nên báo cáo chưa dùng: ${short(locked)}`,
+    unknown.length && `${unknown.length} mã kho chưa có ở trang "Ánh xạ Điểm - STK_ID", kiểm tra lại xem có gõ sai không: ${short(unknown)}`
+  ].filter(Boolean);
+}
+
 router.get('/', async (req, res, next) => {
   try {
     const pool = await getPool('ADMIN');
     const [rows, mapping] = await Promise.all([
       listClosedStores(pool),
-      pool.request().query('SELECT MaDiem, TenSieuThi, MaStkCu, MaStkMoi, IsActive FROM etl.DiemStkMapping')
+      listMapping(pool)
     ]);
-    res.json(rows.map(r => ({ ...r, anhXa: describeMapping(r.maKho, mapping.recordset) })));
+    res.json(rows.map(r => ({ ...r, anhXa: describeMapping(r.maKho, mapping) })));
   } catch (err) { next(err); }
 });
 
@@ -109,17 +126,17 @@ router.post('/import', upload.single('file'), async (req, res, next) => {
     if (blocked) return res.status(400).json(blocked);
 
     const pool = await getPool('ADMIN');
-    for (const r of rows) r.isActive = true; // nhập lại dòng đang khoá = mở lại
+    const existing = await listClosedStores(pool);
     const plan = planImport({
-      rows, existing: await listClosedStores(pool), missing, keyOf: r => makeKey(r.maKho),
-      fields: ['tenCuaHang', 'loaiChuoi', 'ngayDongCua', 'isActive'], replaceAll: wantsReplaceAll(req.body)
+      rows, existing, missing, keyOf: r => makeKey(r.maKho),
+      fields: ['tenCuaHang', 'loaiChuoi', 'ngayDongCua'], replaceAll: wantsReplaceAll(req.body)
     });
     const confirm = askReplaceConfirm(req.body, [{ label: MODULE, plan, describe: r => `${r.maKho} ${r.tenCuaHang || ''}`.trim() }]);
     if (confirm) return res.json(confirm);
 
     await saveClosedStores(pool, rows, req.admin.username, plan.toDelete);
     await logAction(req, { module: MODULE, actionType: 'NHAP_CUA_HANG_DONG_CUA', targetObject: 'ClosedStores', description: `Nhập file Cửa hàng đóng cửa: ${planText(plan)}` });
-    res.json({ ...planSummary(plan), rowErrors });
+    res.json({ ...planSummary(plan), rowErrors, notes: await importNotes(pool, rows, existing) });
   } catch (err) { next(err); }
 });
 
