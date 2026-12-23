@@ -1,7 +1,6 @@
 // lib/priceConflict.js — Tìm dòng cùng mã hàng, cùng 1 siêu thị mà khai khác nhau (quy tắc C4). Cùng mã ở siêu thị khác nhau
 // thì giá khác nhau là hợp lệ.
-//  - Weekly Post: CSDL chỉ lưu được 1 dòng cho mỗi mã + phạm vi nên báo lỗi, không nhập cả file (priceConflictResponse).
-//  - Forecast Post: lưu được nhiều dòng nên chỉ cảnh báo (bản 14.79, xem forecastPostRows.js).
+// Forecast Post, Weekly Post chỉ cảnh báo (forecastPostRows.js, promoSkuRows.js); Push Sale hỏi người nhập (pushSaleImport.js).
 const { sameValue } = require('./importPlan');
 
 // Giá đúng như sẽ ghi vào CSDL: số gõ dạng chữ thành số, trống hoặc không phải số thành null.
@@ -67,15 +66,4 @@ function findPriceConflicts({ rows, oldRows = [], storesOf, labels, nameOf, skip
   return errors;
 }
 
-// Nội dung trả về khi có lỗi 2 giá. Trang nhập file hiện `error` rồi liệt kê rowErrors.
-const MAX_LISTED = 100;
-function priceConflictResponse(conflicts, rowErrors = []) {
-  if (!conflicts.length) return null;
-  const more = conflicts.length > MAX_LISTED ? [`... và ${conflicts.length - MAX_LISTED} trường hợp nữa`] : [];
-  return {
-    error: `Chưa nhập gì: có ${conflicts.length} trường hợp cùng mã hàng, cùng siêu thị mà 2 giá hoặc nội dung khác nhau. Mỗi mã ở 1 siêu thị chỉ được khai 1 kiểu, sửa các dòng dưới đây rồi nhập lại.`,
-    rowErrors: [...conflicts.slice(0, MAX_LISTED), ...more, ...rowErrors]
-  };
-}
-
-module.exports = { describeRowDifferences, findPriceConflicts, priceConflictResponse };
+module.exports = { describeRowDifferences, findPriceConflicts };

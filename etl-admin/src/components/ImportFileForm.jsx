@@ -48,6 +48,24 @@ function CoreQuestion({ data, onAnswer }) {
   );
 }
 
+// Có mã khai nhiều dòng cho cùng siêu thị mà khác nội dung: người dùng quyết định loại trừ hay nhập hết.
+function DuplicateQuestion({ data, onAnswer }) {
+  return (
+    <>
+      <h3>Loại trừ dòng trùng?</h3>
+      <p>Có <strong>{fmt(data.count)} dòng</strong> trùng mã hàng và siêu thị với dòng trước đó nhưng khác nội dung:</p>
+      <ul>{data.items.map((e, i) => <li key={i}>{e}</li>)}</ul>
+      <p><strong>Đồng ý loại trừ</strong>: giữ dòng đầu, bỏ các dòng sau.</p>
+      <p><strong>Không, nhập hết</strong>: lưu tất cả, báo cáo cộng chỉ tiêu của các dòng.</p>
+      <div className="modal-actions">
+        <button type="button" onClick={() => onAnswer({ excludeDuplicates: 'true' })}>Đồng ý loại trừ</button>
+        <button type="button" onClick={() => onAnswer({ excludeDuplicates: 'false' })}>Không, nhập hết</button>
+        <button type="button" onClick={() => onAnswer(null)}>Huỷ</button>
+      </div>
+    </>
+  );
+}
+
 // Danh sách ghi chú/lỗi kèm tiêu đề, dùng chung cho mọi trang nhập file.
 export function ImportNotes({ title, items }) {
   if (!items?.length) return null;
@@ -74,6 +92,8 @@ export function ImportCounts({ result, label }) {
     </>
   );
 }
+
+const QUESTIONS = { core: CoreQuestion, duplicates: DuplicateQuestion };
 
 // Khung nhập file dùng chung cho MỌI trang nhập file (bản 14.62): chọn file, tuỳ chọn "Thay toàn bộ",
 // hỏi lại trước khi xoá dòng cũ, hiện lỗi. Máy chủ quyết định khi nào phải hỏi (needsConfirm).
@@ -122,7 +142,7 @@ export default function ImportFileForm({ url, buttonText, extraFields, onResult 
     }
   }
 
-  const Question = question?.data.needsConfirm === 'core' ? CoreQuestion : ReplaceQuestion;
+  const Question = QUESTIONS[question?.data.needsConfirm] || ReplaceQuestion;
   return (
     <>
       <form className="stacked-form" onSubmit={submit}>

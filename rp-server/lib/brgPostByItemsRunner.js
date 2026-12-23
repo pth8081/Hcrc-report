@@ -9,6 +9,9 @@ const { assignSttIfPresent } = require('./reportCellFormat');
 
 const APPLY_SCOPE_LABEL = { All: 'All', Mart: 'Mart', MiniMart: 'Mini Mart' };
 
+const REPEATED_NOTE = 'Có mã hàng được khai nhiều dòng cùng siêu thị (khác giá hoặc nội dung). Số lượng bán, doanh thu và tồn kho là của cả mã nên hiện giống nhau ở các dòng đó, '
+  + 'dòng Tổng cộng chỉ tính 1 lần. % thực hiện tính trên tổng chỉ tiêu của các dòng.';
+
 function buildColumns() {
   return [
     { key: 'stt', label: 'TT' },
@@ -88,13 +91,15 @@ async function runBrgPostByItemsReport(definition, filterValues) {
   }));
 
   const columns = describeColumns(buildColumns());
-  const grandTotal = buildGrandTotalRow(data.skuRows);
+  const grandTotal = buildGrandTotalRow(data.productRows);
+  const hasRepeated = data.productRows.length < data.skuRows.length;
+  if (hasRepeated) grandTotal.skuName = 'Tổng cộng (mã khai nhiều dòng: bán và tồn chỉ tính 1 lần)';
   const allRows = [...rows, grandTotal];
   assignSttIfPresent(allRows, columns);
 
   // displayTitle/periodLabel (bản 11.35) — tên chiến dịch + khoảng ngày,
   // xem buildCampaignHeader() ở brgWeeklyPostCore.js.
-  return { columns, rows: allRows, columnGroups: null, columnSuperGroups: null, ...buildCampaignHeader(data) };
+  return { columns, rows: allRows, columnGroups: null, columnSuperGroups: null, warnings: hasRepeated ? [REPEATED_NOTE] : [], ...buildCampaignHeader(data) };
 }
 
 module.exports = { runBrgPostByItemsReport, buildColumns, buildGrandTotalRow };

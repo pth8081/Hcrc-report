@@ -297,6 +297,18 @@ function SkuPanel({ campaignId, isActive }) {
             </>
           )}
           <ImportNotes title={`⚠️ ${importResult.rowErrors.length} dòng cần xem lại:`} items={importResult.rowErrors} />
+          <ImportNotes
+            title={importResult.isExcluding
+              ? `⚠️ Đã loại trừ ${importResult.duplicateCount} dòng trùng, giữ dòng đầu:`
+              : `⚠️ Đã nhập cả ${importResult.duplicateCount} dòng trùng mã hàng và siêu thị, báo cáo cộng chỉ tiêu của các dòng này:`}
+            items={importResult.duplicates}
+          />
+          <ImportNotes title="⚠️ Dòng đang lưu bị loại cùng vì trùng các mã trên:" items={importResult.excludedOldRows} />
+          <ImportNotes
+            title={`⚠️ ${importResult.oldScopeRowCount} dòng đang lưu trùng mã hàng và siêu thị với file vẫn được giữ, báo cáo sẽ cộng thêm. Muốn bỏ thì xoá dòng đó ở bảng dưới:`}
+            items={importResult.oldScopeRows}
+          />
+          <ImportNotes title="⚠️ File thiếu cột và các mã này có nhiều dòng, đã ghép theo thứ tự dòng, cần xem lại:" items={importResult.guessedRows} />
         </div>
       )}
       <DataTable

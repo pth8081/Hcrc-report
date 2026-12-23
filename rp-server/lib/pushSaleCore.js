@@ -131,7 +131,7 @@ async function listCampaigns(pool) {
 async function loadSkuMaster(pool, campaignId) {
   const result = await pool.request().input('campaignId', sql.Int, campaignId).query(`
     SELECT MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc
-    FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+    FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem, Id
   `);
   const khoMaDiem = buildKhoMaDiemSet(await loadDiemStkMapping()); // chỉ tiêu khai cho Kho cũng không tính
   return result.recordset.filter(r => !khoMaDiem.has(r.MaDiem)).map(r => ({
@@ -430,7 +430,7 @@ function planMaHangRows(rowsByMaHang, storeFilter) {
     }
     const matched = rows.filter(r => storeFilterSet.has(r.maDiem));
     if (!matched.length) { plans.push({ maHang, rows, excluded: true }); continue; }
-    plans.push({ maHang, rows, planRows: matched, actualMaDiem: matched.map(r => r.maDiem), excluded: false });
+    plans.push({ maHang, rows, planRows: matched, actualMaDiem: [...new Set(matched.map(r => r.maDiem))], excluded: false });
   }
   return plans;
 }
@@ -474,9 +474,11 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
   const periods = computePeriods(from, to);
 
   const rowsByMaHang = new Map();
+  const spelling = new Map(); // "ab1" và "AB1" là cùng 1 mã
   for (const r of skuMasterRaw) {
-    if (!rowsByMaHang.has(r.maHang)) rowsByMaHang.set(r.maHang, []);
-    rowsByMaHang.get(r.maHang).push(r);
+    const code = r.maHang.toUpperCase();
+    if (!spelling.has(code)) { spelling.set(code, r.maHang); rowsByMaHang.set(r.maHang, []); }
+    rowsByMaHang.get(spelling.get(code)).push(r);
   }
   const plans = planMaHangRows(rowsByMaHang, storeFilter).filter(p => !p.excluded);
 
@@ -572,7 +574,7 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
   }
 
   const skuRows = plans.map(p => {
-    const sku = p.rows[0];
+    const skuName = [...new Set(p.rows.map(r => r.skuName).filter(Boolean))].join(' / ') || null;
     const m = actualM.get(p.maHang) || emptyActual();
     const m1 = actualM1.get(p.maHang) || emptyActual();
     const n1 = actualN1.get(p.maHang) || emptyActual();
@@ -590,7 +592,7 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
     const m1Applied = (promoDaysM1.get(p.maHang) || 0) > 0;
     const n1Applied = (promoDaysN1.get(p.maHang) || 0) > 0;
     return {
-      maHang: p.maHang, skuName: sku.skuName,
+      maHang: p.maHang, skuName,
       soLuongKeHoach: sumPlanField(p.planRows, 'soLuongKeHoach'),
       doanhThuKeHoach: sumPlanField(p.planRows, 'doanhThuKeHoach'),
       loiNhuanKeHoach: sumPlanField(p.planRows, 'loiNhuanKeHoach'),
@@ -603,7 +605,7 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
       // đúng câu người dùng yêu cầu (KHÔNG lặp lại mã hàng — cột "Mã hàng"
       // ngay bên cạnh đã hiện mã rồi), đồng bộ với sheet "Chi tiết theo
       // siêu thị" của Forecast Post (lib/forecastPostRunner.js).
-      tenHang: m.tenHang || m1.tenHang || n1.tenHang || sku.skuName || 'Không có tên hàng trên hệ thống',
+      tenHang: m.tenHang || m1.tenHang || n1.tenHang || skuName || 'Không có tên hàng trên hệ thống',
       tenNganhHang: m.tenNganhHang || m1.tenNganhHang || n1.tenNganhHang || '(Chưa xác định)',
       soLuongM: m.qty, doanhThuM: m.revenue, loiNhuanM: m.profit,
       soLuongM1: m1.qty, doanhThuM1: m1.revenue, loiNhuanM1: m1.profit,

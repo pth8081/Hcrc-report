@@ -23,7 +23,7 @@ Trang này có 3 loại việc:
 | Khai danh mục, chiến dịch, ngưỡng tồn | Nhóm "Cấu hình khác" | Phòng phụ trách báo cáo |
 | Kết nối, đồng bộ, theo dõi | Nguồn dữ liệu, Đồng bộ, Log... | IT |
 
-**Nhập file có dòng trùng (áp dụng cho mọi trang, trừ "Chiến dịch Forecast Post", xem mục đó):** 2 dòng cùng mã, cùng siêu thị (cùng tháng/ngày với chỉ tiêu) mà nội
+**Nhập file có dòng trùng (áp dụng cho mọi trang, trừ 3 trang chiến dịch: Weekly Post, Push Sale, Forecast Post, xem mục đó):** 2 dòng cùng mã, cùng siêu thị (cùng tháng/ngày với chỉ tiêu) mà nội
 dung khác nhau thì **cả file không được nhập**, thông báo ghi rõ dòng nào để sửa. Hai dòng giống hệt nhau thì hệ thống nhận
 1 dòng và báo lại.
 
@@ -178,8 +178,9 @@ Tài liệu: `bc-brg-weekly-post.md`
 
 - **"Ma hang"**: mã 10 số, giá bán lẻ, giá khuyến mại MART/Mini, thuế, áp dụng, số lượng kế hoạch cả chuỗi.
   Một mã có thể có 2 dòng (Mart và MiniMart) với giá và số lượng khác nhau. Hai dòng cùng mã, có chung siêu thị (cùng "Áp dụng",
-  hoặc 1 dòng là `All`) mà **khác giá hay khác bất kỳ cột nào thì cả file không được nhập**, phải sửa. Chỉ dòng giống hệt 100%
-  mới được bỏ bớt. "Giá bán lẻ", "Total KM", "Thuế", "Note" dùng chung cho cả Mart và MiniMart: 2 dòng ghi khác nhau thì hệ thống lấy
+  hoặc 1 dòng là `All`) mà khác giá hay khác cột nào: **vẫn nhập đủ**, trang hiện cảnh báo để xem lại. Báo cáo cộng chỉ tiêu của các dòng,
+  còn hàng bán và tồn kho chỉ tính 1 lần, giá trị tồn theo giá thấp nhất. Chỉ dòng giống hệt 100% mới bị bỏ bớt.
+  Với mã khai đúng 1 dòng Mart và 1 dòng MiniMart: "Giá bán lẻ", "Total KM", "Thuế", "Note" dùng chung cho cả Mart và MiniMart: 2 dòng ghi khác nhau thì hệ thống lấy
   theo dòng Mart và cảnh báo. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
 - **"Trong so sieu thi"**: mã điểm và trọng số, dùng để **chia chỉ tiêu cả chuỗi về từng siêu thị** theo tỷ lệ.
   Trọng số tự tính lại theo doanh thu N ngày gần nhất (chọn N trước khi nhập).
@@ -197,6 +198,8 @@ Tài liệu: `bc-push-sale.md`
 - `Mã ST` = `All` là chỉ tiêu cả chuỗi, hoặc ghi 1 mã Điểm cụ thể.
 - Một mã hàng **không được vừa có dòng `All` vừa có dòng mã Điểm**.
 - Gõ nhầm mã kho thay cho mã Điểm thì hệ thống tự đổi về mã Điểm và báo lại.
+- **Hai dòng cùng `Mã hàng`, cùng `Mã ST` mà khác số liệu**: trang hỏi "Loại trừ dòng trùng?". **Đồng ý loại trừ** là giữ dòng đầu, bỏ các
+  dòng sau. **Không, nhập hết** là lưu tất cả, báo cáo cộng chỉ tiêu của các dòng. Dòng giống hệt 100% tự bỏ bớt, không hỏi.
 - Ngành hàng và số bán thật báo cáo tự lấy, không nhập.
 
 ### Chiến dịch Forecast Post

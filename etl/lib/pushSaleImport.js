@@ -26,6 +26,10 @@ const ALL_STORES_SENTINEL = 'ALL';
 const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
+const { deleteByIds, makeKey } = require('./importPlan');
+const { describeRowDifferences } = require('./priceConflict');
+const { matchStoredRows, sameFields, sameProduct } = require('./forecastPostRows');
+const { lockCampaign, assertUnchanged } = require('./campaignLock');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -183,6 +187,50 @@ function validateNoMixedMaDiem(rows, existingMaDiemByMaHang) {
 }
 
 // ---- Staging + MERGE (mirror lib/promoCampaignImport.js).
+// ---- Mã khai nhiều dòng cho cùng 1 siêu thị (quy tắc C4, bản 14.80) ----
+// Giống hệt 100% thì bỏ bớt. Khác nội dung thì hỏi người dùng: đồng ý loại trừ (giữ dòng đầu) hay nhập hết (báo cáo cộng chỉ tiêu).
+const CONTENT_LABELS = Object.fromEntries(SKU_FIELDS.filter(f => !['MaHang', 'MaDiem'].includes(f.key)).map(f => [f.key[0].toLowerCase() + f.key.slice(1), f.label]));
+const CONTENT_FIELDS = Object.keys(CONTENT_LABELS);
+const rowKey = (r) => makeKey(r.maHang, r.maDiem);
+
+// Trả { conflicts: câu nêu từng cặp dòng, extra: các dòng sau (sẽ bỏ nếu đồng ý loại trừ) }.
+function findDuplicateSkus(rows) {
+  const kept = new Map();
+  const conflicts = [];
+  const extra = new Set();
+  for (const r of rows) {
+    const key = rowKey(r);
+    if (!kept.has(key)) kept.set(key, []);
+    const first = kept.get(key).find(x => sameProduct(x, r));
+    if (!first) { kept.get(key).push(r); continue; }
+    const diffs = describeRowDifferences(first, r, CONTENT_LABELS);
+    if (!diffs) continue; // giống hệt: matchPushSaleRows bỏ bớt và báo
+    extra.add(r);
+    conflicts.push(`Mã hàng "${r.maHang}" (${r.maDiem}): dòng ${first.rowNumber} và dòng ${r.rowNumber} khác nhau (${diffs})`);
+  }
+  return { conflicts, extra };
+}
+
+// Ghép dòng trong file với dòng đang lưu theo Id. File không có cột giá để phân biệt các dòng của 1 mã nên ghép dòng giống hệt trước, còn
+// lại theo thứ tự dòng.
+function matchPushSaleRows(rows, existing, missing) {
+  return matchStoredRows(rows, existing, {
+    fields: CONTENT_FIELDS, missing, groupKeyOf: rowKey, productFields: ['skuName'], priceFields: [],
+    newRowFields: CONTENT_FIELDS.filter(f => f !== 'skuName'),
+    isSame: sameProduct,
+    linkSteps: [(r, o) => sameFields(r, o, ['skuName', 'soLuongKeHoach']), sameProduct],
+    identities: [CONTENT_FIELDS],
+    canPairByOrder: () => true
+  });
+}
+
+// Dòng đang lưu cùng mã, cùng siêu thị, cùng mặt hàng với 1 dòng trong file nhưng không được ghép.
+function leftoverSkus(notInFile, rows) {
+  const byKey = new Map();
+  for (const r of rows) byKey.set(rowKey(r), [...(byKey.get(rowKey(r)) || []), r]);
+  return notInFile.filter(o => (byKey.get(rowKey(o)) || []).some(r => sameProduct(r, o)));
+}
+
 const ROWS_PER_TRANSACTION = 2000;
 const INSERT_BATCH_SIZE = 500;
 
@@ -190,8 +238,8 @@ function buildSkuInsertBatches(campaignId, rows, importedBy) {
   const batches = [];
   for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
     const chunk = rows.slice(i, i + INSERT_BATCH_SIZE);
-    const values = chunk.map(r => `(${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStr(r.maDiem)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNumOrNull(r.soLuongKeHoach)}, ${sqlNumOrNull(r.doanhThuKeHoach)}, ${sqlNumOrNull(r.loiNhuanKeHoach)}, ${sqlNumOrNull(r.tongDauTu)}, ${sqlNumOrNull(r.dauTuNcc)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
-    batches.push(`INSERT INTO #StagingPushSaleSkus (CampaignId, MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedBy) VALUES\n${values};`);
+    const values = chunk.map(r => `(${sqlNumOrNull(r.id)}, ${campaignId}, ${sqlNStr(r.maHang)}, ${sqlNStr(r.maDiem)}, ${sqlNStrOrNull(r.skuName)}, ${sqlNumOrNull(r.soLuongKeHoach)}, ${sqlNumOrNull(r.doanhThuKeHoach)}, ${sqlNumOrNull(r.loiNhuanKeHoach)}, ${sqlNumOrNull(r.tongDauTu)}, ${sqlNumOrNull(r.dauTuNcc)}, ${importedBy ? sqlNStr(importedBy) : 'NULL'})`).join(',\n');
+    batches.push(`INSERT INTO #StagingPushSaleSkus (OldId, CampaignId, MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedBy) VALUES\n${values};`);
   }
   return batches;
 }
@@ -199,6 +247,7 @@ function buildSkuInsertBatches(campaignId, rows, importedBy) {
 const CREATE_STAGING_SKU_SQL = `
 IF OBJECT_ID('tempdb..#StagingPushSaleSkus') IS NOT NULL DROP TABLE #StagingPushSaleSkus;
 CREATE TABLE #StagingPushSaleSkus (
+  OldId           BIGINT NULL,
   CampaignId      INT NOT NULL,
   MaHang          NVARCHAR(50) NOT NULL,
   MaDiem          NVARCHAR(10) NOT NULL,
@@ -214,7 +263,7 @@ CREATE TABLE #StagingPushSaleSkus (
 const MERGE_SKU_SQL = `
 MERGE dwh.PushSaleCampaignSkus AS target
 USING #StagingPushSaleSkus AS src
-  ON target.CampaignId = src.CampaignId AND target.MaHang = src.MaHang AND target.MaDiem = src.MaDiem
+  ON target.Id = src.OldId AND target.CampaignId = src.CampaignId
 WHEN MATCHED THEN
   UPDATE SET
     SkuName = src.SkuName, SoLuongKeHoach = src.SoLuongKeHoach, DoanhThuKeHoach = src.DoanhThuKeHoach,
@@ -225,26 +274,23 @@ WHEN NOT MATCHED THEN
   VALUES (src.CampaignId, src.MaHang, src.MaDiem, src.SkuName, src.SoLuongKeHoach, src.DoanhThuKeHoach, src.LoiNhuanKeHoach, src.TongDauTu, src.DauTuNcc, SYSUTCDATETIME(), src.ImportedBy)
 OUTPUT $action AS Action;`;
 
-async function upsertPushSaleSkus(pool, campaignId, rows, importedBy) {
-  if (!rows.length) return { inserted: 0, updated: 0 };
-  let inserted = 0, updated = 0;
-  for (let i = 0; i < rows.length; i += ROWS_PER_TRANSACTION) {
-    const chunk = rows.slice(i, i + ROWS_PER_TRANSACTION);
-    const setupSql = [CREATE_STAGING_SKU_SQL, ...buildSkuInsertBatches(campaignId, chunk, importedBy)].join('\n');
-    const tx = new sql.Transaction(pool);
-    await tx.begin();
-    try {
-      const mergeResult = await new sql.Request(tx).query([setupSql, MERGE_SKU_SQL].join('\n'));
-      await tx.commit();
-      const actions = mergeResult.recordset.map(r => r.Action);
-      inserted += actions.filter(a => a === 'INSERT').length;
-      updated += actions.filter(a => a === 'UPDATE').length;
-    } catch (err) {
-      await tx.rollback().catch(() => {});
-      throw err;
+// Ghi tất cả trong 1 transaction, ghép theo Id. stored: các dòng đang lưu lúc ghép với file. toDelete: dòng phải xoá.
+async function savePushSaleSkus(pool, campaignId, rows, importedBy, { stored, toDelete }) {
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
+  try {
+    await lockCampaign(tx, `PushSaleImport_${campaignId}`);
+    await assertUnchanged(tx, 'dwh.PushSaleCampaignSkus', campaignId, stored);
+    for (let i = 0; i < rows.length; i += ROWS_PER_TRANSACTION) {
+      const chunk = rows.slice(i, i + ROWS_PER_TRANSACTION);
+      await new sql.Request(tx).query([CREATE_STAGING_SKU_SQL, ...buildSkuInsertBatches(campaignId, chunk, importedBy), MERGE_SKU_SQL].join('\n'));
     }
+    await deleteByIds(() => new sql.Request(tx), 'dwh.PushSaleCampaignSkus', toDelete);
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback().catch(() => {});
+    throw err;
   }
-  return { inserted, updated };
 }
 
 // ---- Template file ("Tải file mẫu").
@@ -290,7 +336,8 @@ async function buildPushSaleSkuTemplate() {
       '"Mã ST" (bản 12.23) = chữ "All" (chỉ tiêu CẢ CHUỖI cho mã hàng đó) HOẶC 1 "Mã Điểm"/mã kho (STK_ID) lấy từ trang "Ánh xạ Điểm - STK_ID" (etl-admin) — NÊN dùng Mã Điểm, nhưng gõ nhầm mã kho hệ thống SẼ TỰ nhận ra và tự nội suy về đúng Mã Điểm của siêu thị đó (bản 12.24), báo lại sau khi nhập.',
       '"Tên ST áp dụng" CHỈ để tham khảo lúc gõ file — KHÔNG lưu vào hệ thống, báo cáo/màn hình LUÔN hiện lại đúng tên thật từ "Ánh xạ Điểm - STK_ID" theo "Mã ST" đã nhập.',
       'KHÔNG được trộn: 1 Mã hàng trong 1 chiến dịch CHỈ được khai TOÀN BỘ bằng "All" HOẶC TOÀN BỘ bằng Mã ST cụ thể (nhiều dòng, mỗi dòng 1 siêu thị) — không được vừa có dòng "All" vừa có dòng Mã ST cụ thể cho CÙNG 1 Mã hàng. Hệ thống sẽ báo lỗi và không nhập nếu trộn.',
-      '5 cột chỉ tiêu (SL/Doanh số/Lợi nhuận dự kiến, Tổng đầu tư, Đầu tư NCC) áp dụng cho đúng "Mã ST" của dòng đó — dòng "All" là CẢ CHUỖI, dòng Mã ST cụ thể là CHỈ siêu thị đó.'
+      '5 cột chỉ tiêu (SL/Doanh số/Lợi nhuận dự kiến, Tổng đầu tư, Đầu tư NCC) áp dụng cho đúng "Mã ST" của dòng đó — dòng "All" là CẢ CHUỖI, dòng Mã ST cụ thể là CHỈ siêu thị đó.',
+      '1 Mã hàng ở cùng 1 "Mã ST" nên khai 1 dòng. Khai nhiều dòng khác số liệu thì lúc nhập hệ thống sẽ hỏi: đồng ý loại trừ (giữ dòng đầu) hay nhập hết (báo cáo cộng chỉ tiêu của các dòng). Dòng giống hệt 100% tự bỏ bớt.'
     ]
   );
 }
@@ -304,7 +351,7 @@ async function buildPushSaleSkuExport(rows) {
 }
 
 module.exports = {
-  parsePushSaleSkuFile, upsertPushSaleSkus,
+  parsePushSaleSkuFile, savePushSaleSkus, findDuplicateSkus, matchPushSaleRows, leftoverSkus,
   buildPushSaleSkuTemplate, buildPushSaleSkuExport,
   normalizeMaDiem, validateNoMixedMaDiem, ALL_STORES_SENTINEL
 };

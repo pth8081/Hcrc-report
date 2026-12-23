@@ -27,6 +27,7 @@ const ExcelJS = require('exceljs');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { deleteByIds } = require('./importPlan');
+const { lockCampaign, assertUnchanged } = require('./campaignLock');
 
 const MAX_IMPORT_ROWS = 5000;
 const MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
@@ -487,17 +488,6 @@ async function writePricingBatches(tx, campaignId, rows, importedBy) {
   return { inserted, updated };
 }
 
-// Dòng trong file đã ghép với dòng đang lưu TRƯỚC khi lấy khoá. Nếu trong lúc đó có người nhập hoặc xoá dòng của chiến dịch này
-// thì ghép không còn đúng: báo để nhập lại, không ghi gì.
-async function assertUnchanged(tx, table, campaignId, stored) {
-  const { recordset: [now] } = await new sql.Request(tx).input('campaignId', sql.Int, campaignId)
-    .query(`SELECT COUNT(*) AS n, MAX(Id) AS maxId, MAX(ImportedAt) AS lastAt FROM ${table} WHERE CampaignId = @campaignId`);
-  const max = (list) => list.reduce((a, b) => Math.max(a, b), 0);
-  if (now.n === stored.length && Number(now.maxId || 0) === max(stored.map(r => Number(r.id)))
-    && Number(now.lastAt || 0) === max(stored.map(r => Number(r.importedAt)))) return;
-  throw Object.assign(new Error('Chưa nhập gì: dữ liệu của chiến dịch này vừa được người khác thay đổi. Bấm nhập lại file.'), { isImportConflict: true });
-}
-
 // upsertForecastPostBoth — 1 TRANSACTION DUY NHẤT bọc CẢ 2 bảng (SỬA LỖI
 // THẬT phát hiện qua review độc lập — xem chú thích đầy đủ ở
 // writeTargetBatches()) — dùng cho route nhập file GỘP
@@ -523,18 +513,7 @@ async function upsertForecastPostBoth(pool, campaignId, targetRows, pricingRows,
     // song bình thường) — request thứ 2 cho CÙNG campaign phải ĐỢI request
     // thứ 1 commit/rollback xong rồi mới được chạy MERGE, loại hẳn race
     // condition thay vì chỉ "hiếm khi xảy ra".
-    const lockResult = await new sql.Request(tx)
-      .input('resource', sql.NVarChar(100), `ForecastPostImport_${campaignId}`)
-      .query("DECLARE @r INT; EXEC @r = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 30000; SELECT @r AS ReturnCode;");
-    // Chống dòng rỗng (SỬA LỖI THẬT qua review độc lập vòng 9) — đọc thẳng
-    // `recordset[0]` không kiểm tra có dòng hay không sẽ NÉM TypeError thô
-    // ("Cannot read properties of undefined") nếu driver/SQL Server trả về
-    // recordset rỗng (vd quirk hiếm của driver) — che mất đúng thông báo
-    // lỗi RÕ RÀNG bên dưới, khó debug hơn hẳn.
-    const lockCode = (lockResult.recordset && lockResult.recordset.length) ? lockResult.recordset[0].ReturnCode : -999;
-    if (lockCode < 0) {
-      throw new Error(`Không lấy được khoá nhập liệu cho chiến dịch ${campaignId} (mã lỗi sp_getapplock: ${lockCode}) — có thể đang có 1 lượt nhập file khác cho ĐÚNG chiến dịch này chạy quá lâu, thử lại sau.`);
-    }
+    await lockCampaign(tx, `ForecastPostImport_${campaignId}`);
     await assertUnchanged(tx, 'dwh.ForecastPostTargets', campaignId, storedTargets);
     await assertUnchanged(tx, 'dwh.ForecastPostPricing', campaignId, storedPricing);
     const targets = targetRows.length ? await writeTargetBatches(tx, campaignId, targetRows, importedBy) : { inserted: 0, updated: 0 };

@@ -101,10 +101,12 @@ async function loadSkuMaster(pool, campaignId) {
       PercentKm, TaxRate, ApplyScope,
       SoLuongKeHoachMart, DoanhThuKeHoachMart, SoLuongKeHoachMini, DoanhThuKeHoachMini,
       SoLuongKeHoachTotal, DoanhThuKeHoachTotal
-    FROM dwh.PromoCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang
+    FROM dwh.PromoCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, Id
   `);
+  const spelling = new Map(); // "ab1" và "AB1" là cùng 1 mã, dùng 1 cách viết để gom dòng
+  for (const r of result.recordset) if (!spelling.has(r.MaHang.toUpperCase())) spelling.set(r.MaHang.toUpperCase(), r.MaHang);
   return result.recordset.map(r => ({
-    maHang: r.MaHang, skuCode: r.SkuCode, skuName: r.SkuName, deptName: r.DeptName,
+    maHang: spelling.get(r.MaHang.toUpperCase()), skuCode: r.SkuCode, skuName: r.SkuName, deptName: r.DeptName,
     giaBanLe: r.GiaBanLe, giaKmMart: r.GiaKmMart, giaKmMini: r.GiaKmMini, promoNote: r.PromoNote,
     percentKm: r.PercentKm, taxRate: r.TaxRate, applyScope: r.ApplyScope,
     // soLuongKeHoachMart/... (bản 14.32) — chỉ tiêu RIÊNG Mart/MiniMart khi
@@ -286,8 +288,96 @@ function sumScopedStock(sku, stock, stkToMaDiem, diemMapping) {
 // đọc THÊM domain `doanhthu_chinhanh`/`giaodich_chinhanh` (tổng doanh thu/
 // giao dịch CẢ siêu thị, không riêng SKU KM) — CHƯA làm ở bản này, xem
 // "bc-brg-weekly-post.md" mục ghi chú phạm vi.
+// Từ bản 14.80, 1 mã hàng có thể khai nhiều dòng cùng siêu thị (quy tắc C4). Chỉ tiêu cộng theo từng dòng; hàng bán và tồn kho thì
+// theo mã hàng, nên mỗi mã ở mỗi siêu thị chỉ tính 1 lần dù bao nhiêu dòng. Trả mảng, mỗi phần tử là các dòng của 1 mã.
+function groupByProduct(skuMaster) {
+  const groups = new Map();
+  for (const sku of skuMaster) {
+    if (!groups.has(sku.maHang)) groups.set(sku.maHang, []);
+    groups.get(sku.maHang).push(sku);
+  }
+  return [...groups.values()];
+}
+
+// Dòng dùng để tính giá trị tồn tại 1 siêu thị: nhiều dòng cùng áp dụng thì lấy giá thấp nhất (người dùng chốt 23/12/2026).
+function lowestPriceAt(skus, maDiem, diemMapping) {
+  const prices = skus.map(sku => ({ sku, price: resolveStoreValuationPrice(sku, maDiem, diemMapping) }));
+  if (prices.length === 1) return prices[0];
+  return prices.filter(p => p.price > 0).sort((a, b) => a.price - b.price)[0] || prices[0];
+}
+
+// Duyệt hàng bán và tồn kho của 1 mã ở các siêu thị được áp dụng, mỗi siêu thị 1 lần. `skus`: các dòng của mã đó; `scopeOf`: chỉ
+// lấy siêu thị thuộc phạm vi của dòng này (mặc định mọi siêu thị có ít nhất 1 dòng áp dụng).
+function eachProductFact(skus, data, { onSale, onStock }, scopeOf = null) {
+  const { sales, stock, diemMapping, stkToMaDiem } = data;
+  const [{ maHang, skuCode }] = skus;
+  const covering = (maDiem) => {
+    if (!maDiem || (scopeOf && !storeMatchesApplyScope(scopeOf.applyScope, maDiem, diemMapping))) return [];
+    return skus.filter(sku => storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping));
+  };
+  for (const [stkId, v] of sales.byMaHangStore.get(maHang) || []) {
+    const maDiem = stkToMaDiem.get(stkId);
+    if (covering(maDiem).length) onSale(maDiem, v);
+  }
+  for (const [maChiNhanh, qty] of (skuCode && stock.byCodeStore.get(skuCode)) || []) {
+    const maDiem = stkToMaDiem.get(maChiNhanh);
+    const rows = covering(maDiem);
+    if (!rows.length) continue;
+    const { sku, price } = lowestPriceAt(rows, maDiem, diemMapping);
+    onStock(maDiem, qty, qty * price / (1 + (sku.taxRate || 0)));
+  }
+}
+
+function sumProductFacts(skus, data, scopeOf) {
+  const sum = { qty: 0, revenue: 0, stockQty: 0, stockValue: 0 };
+  eachProductFact(skus, data, {
+    onSale: (maDiem, v) => { sum.qty += v.qty; sum.revenue += v.revenue; },
+    onStock: (maDiem, qty, value) => { sum.stockQty += qty; sum.stockValue += value; }
+  }, scopeOf);
+  return sum;
+}
+
+// Gộp các dòng của 1 mã thành 1 dòng cho bảng xếp hạng và dòng Tổng cộng. Giá, ngành hàng hiện theo dòng có giá thấp nhất.
+function mergeProductRows(rows, facts, projectionFactor) {
+  if (rows.length === 1) return rows[0];
+  const priceOf = (r) => (r.applyScope === 'MiniMart' ? r.giaKmMini ?? r.giaKmMart ?? r.giaBanLe : r.giaKmMart ?? r.giaBanLe) || Infinity;
+  const base = rows.reduce((a, b) => (priceOf(b) < priceOf(a) ? b : a));
+  const sum = (key) => rows.reduce((t, r) => t + (r[key] || 0), 0);
+  const scopes = new Set(rows.map(r => r.applyScope));
+  return {
+    ...base,
+    skuName: [...new Set(rows.map(r => r.skuName))].join(' / '),
+    applyScope: scopes.size === 1 ? base.applyScope : 'All',
+    soLuongKeHoachTotal: sum('soLuongKeHoachTotal'), doanhThuKeHoachTotal: sum('doanhThuKeHoachTotal'),
+    soLuongThucTe: facts.qty, doanhThuThucTe: facts.revenue,
+    soLuongDuKien: facts.qty * projectionFactor, doanhThuDuKien: facts.revenue * projectionFactor,
+    tonKho: facts.stockQty, giaTriTon: facts.stockValue
+  };
+}
+
+// Dòng của mã khai nhiều dòng: bán và tồn theo phạm vi của dòng đó; % so với tổng chỉ tiêu của cả mã, vì không tách được hàng bán
+// theo từng dòng.
+function buildSkuRowsAndProducts(skuMaster, data, toRow) {
+  const bySku = new Map();
+  const productRows = groupByProduct(skuMaster).map(skus => {
+    const rows = skus.map(sku => toRow(sku));
+    rows.forEach((r, i) => bySku.set(skus[i], r));
+    if (rows.length === 1) return rows[0];
+    skus.forEach((sku, i) => {
+      const facts = sumProductFacts(skus, data, sku);
+      rows[i].giaTriTon = facts.stockValue;
+    });
+    const product = mergeProductRows(rows, sumProductFacts(skus, data), data.projectionFactor);
+    product.tyLeThucHien = divOrNull(product.doanhThuThucTe, product.doanhThuKeHoachTotal);
+    product.tyLeDuKien = divOrNull(product.doanhThuDuKien, product.doanhThuKeHoachTotal);
+    for (const r of rows) Object.assign(r, { tyLeThucHien: product.tyLeThucHien, tyLeDuKien: product.tyLeDuKien });
+    return product;
+  });
+  return { skuRows: skuMaster.map(sku => bySku.get(sku)), productRows };
+}
+
 function buildStoreRows(data) {
-  const { skuMaster, sales, stock, storeWeights, diemMapping, stkToMaDiem, storeWideTotals } = data;
+  const { skuMaster, storeWeights, diemMapping, storeWideTotals } = data;
   const perStore = new Map();
   function getAcc(maDiem) {
     let acc = perStore.get(maDiem);
@@ -298,42 +388,14 @@ function buildStoreRows(data) {
     return acc;
   }
 
+  for (const skus of groupByProduct(skuMaster)) {
+    eachProductFact(skus, data, {
+      onSale: (maDiem, v) => { const acc = getAcc(maDiem); acc.actualQty += v.qty; acc.actualRevenue += v.revenue; },
+      onStock: (maDiem, qty, value) => { const acc = getAcc(maDiem); acc.stockQty += qty; acc.stockValue += value; }
+    });
+  }
+
   for (const sku of skuMaster) {
-    const storeSalesMap = sales.byMaHangStore.get(sku.maHang);
-    if (storeSalesMap) {
-      for (const [stkId, v] of storeSalesMap) {
-        const maDiem = stkToMaDiem.get(stkId);
-        if (!maDiem) continue;
-        // storeMatchesApplyScope() (bản 14.26, SỬA LỖI THẬT) — KHÔNG cộng
-        // doanh số thực tế của siêu thị NGOÀI phạm vi SKU áp dụng (vd SKU
-        // chỉ khai "Mart" thì MiniMart bán được mã đó KHÔNG được tính vào
-        // báo cáo này).
-        if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
-        const acc = getAcc(maDiem);
-        acc.actualQty += v.qty; acc.actualRevenue += v.revenue;
-      }
-    }
-
-    const taxRate = sku.taxRate || 0;
-    const storeStockMap = sku.skuCode ? stock.byCodeStore.get(sku.skuCode) : null;
-    if (storeStockMap) {
-      for (const [maChiNhanh, qty] of storeStockMap) {
-        const maDiem = stkToMaDiem.get(maChiNhanh);
-        if (!maDiem) continue;
-        // storeMatchesApplyScope() — xem chú thích ở vòng lặp doanh số
-        // thực tế ngay trên, cùng lỗi/cùng cách sửa cho tồn kho.
-        if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
-        // resolveStoreValuationPrice() (bản 14.32, SỬA LỖI THẬT — xem chú
-        // thích đầy đủ tại chỗ khai báo hàm) — dùng ĐÚNG giá KM theo loại
-        // chuỗi của từng siêu thị, KHÔNG dùng CHUNG 1 giá GiaKmMart cho cả
-        // siêu thị MiniMart.
-        const valuationPrice = resolveStoreValuationPrice(sku, maDiem, diemMapping);
-        const acc = getAcc(maDiem);
-        acc.stockQty += qty;
-        acc.stockValue += qty * valuationPrice / (1 + taxRate);
-      }
-    }
-
     const allocation = allocateSkuTargetToStores(sku, storeWeights, diemMapping);
     for (const [maDiem, t] of allocation) {
       const acc = getAcc(maDiem);
@@ -903,7 +965,7 @@ async function loadCampaignData(campaignId, periodFromOverride, periodToOverride
     return supplierByMaHang.get(maHang) || supplierByMaHang.get(skuCode) || {};
   }
 
-  const skuRows = skuMaster.map(sku => {
+  const { skuRows, productRows } = buildSkuRowsAndProducts(skuMaster, { sales, stock, diemMapping, stkToMaDiem, projectionFactor }, sku => {
     // sumScopedSales/sumScopedStock (bản 14.26, SỬA LỖI THẬT — xem chú
     // thích đầy đủ ở storeMatchesApplyScope()) — TRƯỚC ĐÂY dùng
     // sales.byMaHangTotal/stock.byCodeTotal (tổng NATIONWIDE, không lọc
@@ -933,7 +995,7 @@ async function loadCampaignData(campaignId, periodFromOverride, periodToOverride
   });
 
   return {
-    campaign, skuMaster, skuRows, storeWeights, diemMapping, stkToMaDiem,
+    campaign, skuMaster, skuRows, productRows, storeWeights, diemMapping, stkToMaDiem,
     sales, stock, storeWideTotals, periodFrom, periodTo,
     totalCampaignDays, elapsedDays, projectionFactor
   };
@@ -986,13 +1048,13 @@ function computeTinhTrangTon(row, totalCampaignDays) {
 }
 
 function buildDetailRows(data) {
-  const { skuMaster, sales, stock, storeWeights, diemMapping, stkToMaDiem, skuRows } = data;
+  const { skuMaster, storeWeights, diemMapping, productRows } = data;
   // skuRowsByMaHang (bản mới, 21/12/2026) — TÁI DÙNG skuName/maNcc/tenNcc
   // ĐÃ TRA ở loadCampaignData():skuRows (xem resolveSkuName()/
   // resolveSupplier() phía trên trong file), KHÔNG tra lại lần 2 ở đây —
-  // buildDetailRows() luôn được gọi SAU loadCampaignData() nên `skuRows`
+  // buildDetailRows() luôn được gọi SAU loadCampaignData() nên `productRows`
   // chắc chắn đã có sẵn trong `data`.
-  const skuRowsByMaHang = new Map(skuRows.map(r => [r.maHang, r]));
+  const skuRowsByMaHang = new Map(productRows.map(r => [r.maHang, r]));
   // 1 dòng/(maDiem, maHang), khởi tạo SẴN đủ mọi tổ hợp = 0 — rồi CỘNG
   // DỒN VÀO đúng dòng khi gặp dữ liệu, thay vì tính lại allocateSkuTargetToStores()
   // (vòng lặp bên trong, tốn O(siêu thị) mỗi lần) cho MỖI dòng — vòng lặp
@@ -1008,7 +1070,7 @@ function buildDetailRows(data) {
         maDiem, tenSieuThi: info.tenSieuThi || null, maHang: sku.maHang, skuCode: sku.skuCode,
         skuName: resolved.skuName || sku.skuName,
         maNcc: resolved.maNcc || null, tenNcc: resolved.tenNcc || null,
-        deptName: sku.deptName || null,
+        deptName: resolved.deptName || sku.deptName || null,
         soLuongThucTe: 0, soLuongKeHoach: 0, doanhThuThucTe: 0, doanhThuKeHoach: 0, tonKho: 0, giaTriTon: 0
       };
       byKey.set(key, row);
@@ -1016,42 +1078,16 @@ function buildDetailRows(data) {
     return row;
   }
 
-  for (const sku of skuMaster) {
+  for (const skus of groupByProduct(skuMaster)) {
+    const [sku] = skus;
     for (const [maDiem, info] of diemMapping) if (info.loaiChuoi !== 'KHO') getRow(maDiem, info, sku); // đảm bảo CÓ dòng dù = 0
+    eachProductFact(skus, data, {
+      onSale: (maDiem, v) => { const row = getRow(maDiem, diemMapping.get(maDiem), sku); row.soLuongThucTe += v.qty; row.doanhThuThucTe += v.revenue; },
+      onStock: (maDiem, qty, value) => { const row = getRow(maDiem, diemMapping.get(maDiem), sku); row.tonKho += qty; row.giaTriTon += value; }
+    });
+  }
 
-    const storeSalesMap = sales.byMaHangStore.get(sku.maHang);
-    if (storeSalesMap) {
-      for (const [stkId, v] of storeSalesMap) {
-        const maDiem = stkToMaDiem.get(stkId);
-        if (!maDiem) continue;
-        // storeMatchesApplyScope() (bản 14.26, SỬA LỖI THẬT — mirror đúng
-        // buildStoreRows()) — dòng (siêu thị, SKU) vẫn LUÔN tồn tại (khởi
-        // tạo = 0 ở trên cho MỌI siêu thị), chỉ KHÔNG cộng dồn số liệu nếu
-        // siêu thị đó ngoài phạm vi áp dụng của SKU.
-        if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
-        const info = diemMapping.get(maDiem);
-        const row = getRow(maDiem, info, sku);
-        row.soLuongThucTe += v.qty; row.doanhThuThucTe += v.revenue;
-      }
-    }
-
-    const taxRate = sku.taxRate || 0;
-    const storeStockMap = sku.skuCode ? stock.byCodeStore.get(sku.skuCode) : null;
-    if (storeStockMap) {
-      for (const [maChiNhanh, qty] of storeStockMap) {
-        const maDiem = stkToMaDiem.get(maChiNhanh);
-        if (!maDiem) continue;
-        if (!storeMatchesApplyScope(sku.applyScope, maDiem, diemMapping)) continue;
-        // resolveStoreValuationPrice() — xem chú thích ở buildStoreRows(),
-        // cùng lỗi/cùng cách sửa cho báo cáo "Chi tiết" này.
-        const valuationPrice = resolveStoreValuationPrice(sku, maDiem, diemMapping);
-        const info = diemMapping.get(maDiem);
-        const row = getRow(maDiem, info, sku);
-        row.tonKho += qty;
-        row.giaTriTon += qty * valuationPrice / (1 + taxRate);
-      }
-    }
-
+  for (const sku of skuMaster) {
     const allocation = allocateSkuTargetToStores(sku, storeWeights, diemMapping);
     for (const [maDiem, t] of allocation) {
       const info = diemMapping.get(maDiem);

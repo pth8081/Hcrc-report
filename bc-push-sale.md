@@ -270,7 +270,7 @@ DB, báo lại cho admin biết đã tự sửa gì (`autoMapped` trong response
 ở etl-admin ngay dưới nút "Nhập file mã hàng") — KHÔNG khớp được CẢ 2 kiểu
 mới chặn hẳn toàn bộ file (lỗi cấu hình thật). TRỘN "All" + Mã Điểm cụ thể
 cho cùng 1 mã hàng (sau khi đã nội suy) cũng chặn hẳn toàn bộ file, không
-lưu dòng nào.
+lưu dòng nào (quy định riêng, không phải dòng trùng).
 
 Gõ Mã Điểm (hoặc mã kho) KHÔNG đúng hoa/thường như trong "Ánh xạ Điểm -
 STK_ID" vẫn được NHẬN (validate không phân biệt hoa/thường) — hệ thống TỰ
@@ -278,12 +278,19 @@ dịch lại về ĐÚNG case chuẩn/Mã Điểm chuẩn đang lưu trước kh
 BUỘC làm vậy để cột lọc "Siêu thị" ở báo cáo luôn khớp đúng, xem
 `resolveMaDiemRows()`/`loadDiemStkLookup()`). 2 dòng gõ KHÁC NHAU (vd 1
 dòng gõ Mã Điểm, 1 dòng gõ mã kho của CHÍNH siêu thị đó) quy về CÙNG 1 Mã
-Điểm sau khi nội suy → cũng bị chặn (trùng, không rõ dòng nào đúng ý
-admin).
+Điểm sau khi nội suy → coi là dòng trùng, xử lý như mục ngay dưới.
 
-**Khoá chính đổi từ (CampaignId, MaHang) sang (CampaignId, MaHang, MaDiem)**
-— 1 mã hàng giờ có thể có NHIỀU dòng (mỗi dòng 1 siêu thị khác nhau),
-hoặc đúng 1 dòng "All". Lọc Thực đạt theo siêu thị đọc cột **`StkId`**
+**Mã khai trùng (bản 14.80, người dùng chốt 23/12/2026)** — 2 dòng cùng Mã hàng, cùng Mã ST:
+- Giống hệt mọi cột: tự bỏ bớt 1 dòng và báo lại.
+- Khác bất kỳ cột nào (số lượng, doanh số, đầu tư...): **không chặn**, trang hỏi "Loại trừ dòng trùng?" và liệt kê từng cặp dòng.
+  - **Đồng ý loại trừ**: giữ dòng đầu, bỏ các dòng sau. Dòng thừa của đúng các mã đó đang lưu trong hệ thống cũng bị bỏ.
+  - **Không, nhập hết**: lưu tất cả. Báo cáo vẫn hiện mỗi mã 1 dòng, **chỉ tiêu và đầu tư = tổng các dòng**, hàng bán M/M-1/Y-1 chỉ tính 1 lần.
+  - **Huỷ**: không nhập gì.
+- Mã tạm (không phải toàn chữ số, ví dụ "Hàng mới") mà khác tên hàng là 2 mặt hàng khác nhau: nhập đủ, không hỏi.
+
+**Từ bản 12.23 chỉ tiêu khai theo (Mã hàng, Mã ST)**; bản 14.80 bỏ ràng buộc
+duy nhất của cặp này trong CSDL (xem mục trên) — 1 mã hàng giờ có thể có NHIỀU dòng (mỗi dòng 1 siêu thị khác nhau),
+hoặc dòng "All". Lọc Thực đạt theo siêu thị đọc cột **`StkId`**
 MỚI trên `dwh.ReportFacts` (computed-không-PERSISTED, trích từ
 `Dimensions.$.STK_ID` — ĐÃ có sẵn trong domain `doanhthu_sku_nganhhang`,
 KHÔNG cần đổi VIEW/ETL) — xem `dwh/schema.sql`. Dịch Mã Điểm người dùng
@@ -303,7 +310,8 @@ cơ chế đã có, không viết lại).
 | 6 | `pm2 restart hcrc-rp-server` (nạp code runner mới — `lib/pushSaleCore.js`/`lib/pushSaleRunner.js`) | IT/Dev |
 | 7 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-push-sale` cho đúng vai trò cần dùng — mặc định KHÔNG ai xem được, kể cả admin | Admin rp-user |
 
-**Nhập lại file (bản 14.62)**: trùng Mã hàng + Mã ST thì cập nhật, dòng mới
+**Nhập lại file (bản 14.62)**: trùng Mã hàng + Mã ST thì cập nhật (mã có nhiều
+dòng thì ghép dòng giống hệt trước, còn lại theo thứ tự dòng), dòng mới
 thì thêm, dòng không có trong file giữ nguyên; file thiếu cột nào thì giữ giá
 trị cũ của cột đó. Đổi 1 mã từ "All" sang từng siêu thị (hoặc ngược lại) thì
 xoá dòng cũ trước, hoặc chọn "Thay toàn bộ". Quy tắc chung: mục 16.1 của

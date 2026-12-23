@@ -69,11 +69,12 @@ function buildOverviewRow(label, storeRows, data) {
   };
 }
 
-function buildDeptRow(deptName, skuRowsOfDept, data) {
-  const doanhSoPost = skuRowsOfDept.reduce((s, r) => s + r.doanhThuThucTe, 0);
-  const keHoachDoanhSo = skuRowsOfDept.reduce((s, r) => s + r.doanhThuKeHoachTotal, 0);
-  const soLuongTon = skuRowsOfDept.reduce((s, r) => s + r.tonKho, 0);
-  const giaTriTon = skuRowsOfDept.reduce((s, r) => s + r.giaTriTon, 0);
+// planRows: các dòng chỉ tiêu; productRows: mỗi mã 1 dòng, để hàng bán và tồn kho của mã khai nhiều dòng không bị cộng lặp.
+function buildDeptRow(deptName, planRows, productRows, data) {
+  const doanhSoPost = productRows.reduce((s, r) => s + r.doanhThuThucTe, 0);
+  const keHoachDoanhSo = planRows.reduce((s, r) => s + r.doanhThuKeHoachTotal, 0);
+  const soLuongTon = productRows.reduce((s, r) => s + r.tonKho, 0);
+  const giaTriTon = productRows.reduce((s, r) => s + r.giaTriTon, 0);
   const xuHuongTbNgay = doanhSoPost / data.elapsedDays;
   const xuHuongTbNgayKeHoach = keHoachDoanhSo / data.totalCampaignDays;
   const tyLeDoanhSo = divOrNull(doanhSoPost, keHoachDoanhSo);
@@ -117,14 +118,18 @@ async function runBrgPostRecapReport(definition, filterValues) {
     buildOverviewRow('Mini Mart', miniRows, data)
   ];
 
-  const deptMap = new Map();
-  for (const sku of data.skuRows) {
-    const key = sku.deptName || '';
-    if (!deptMap.has(key)) deptMap.set(key, []);
-    deptMap.get(key).push(sku);
-  }
-  const deptRows = [...deptMap.entries()]
-    .map(([deptName, rows]) => buildDeptRow(deptName, rows, data))
+  const groupByDept = (rows) => {
+    const groups = new Map();
+    for (const r of rows) {
+      const key = r.deptName || '';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    }
+    return groups;
+  };
+  const productsByDept = groupByDept(data.productRows);
+  const deptRows = [...groupByDept(data.skuRows).entries()]
+    .map(([deptName, rows]) => buildDeptRow(deptName, rows, productsByDept.get(deptName) || [], data))
     .sort((a, b) => (a.tyLeHoanThanhDoanhSo || 0) - (b.tyLeHoanThanhDoanhSo || 0));
 
   // Dòng "Tổng cộng" cuối khối "DOANH SỐ THEO NGÀNH HÀNG" (bản 12.11, theo

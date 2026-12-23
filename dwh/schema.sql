@@ -689,11 +689,17 @@ BEGIN
         DoanhThuKeHoachTotal  DECIMAL(18,2) NULL,
         ImportedAt            DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
         ImportedBy            NVARCHAR(50)  NULL,
-        CONSTRAINT UX_PromoCampaignSkus_Campaign_MaHang UNIQUE (CampaignId, MaHang),
         CONSTRAINT FK_PromoCampaignSkus_Campaign FOREIGN KEY (CampaignId)
             REFERENCES dwh.PromoCampaigns (Id)
     );
     CREATE INDEX IX_PromoCampaignSkus_Campaign ON dwh.PromoCampaignSkus (CampaignId);
+END
+GO
+
+-- Bản 14.80: 1 mã hàng được có nhiều dòng (quy tắc C4: chỉ bỏ dòng giống hệt 100%). Phải chạy TRƯỚC khi lên code.
+IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_PromoCampaignSkus_Campaign_MaHang' AND parent_object_id = OBJECT_ID('dwh.PromoCampaignSkus'))
+BEGIN
+    ALTER TABLE dwh.PromoCampaignSkus DROP CONSTRAINT UX_PromoCampaignSkus_Campaign_MaHang;
 END
 GO
 
@@ -818,7 +824,6 @@ BEGIN
         DauTuNcc         DECIMAL(18,2) NULL,
         ImportedAt       DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
         ImportedBy       NVARCHAR(50)  NULL,
-        CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem UNIQUE (CampaignId, MaHang, MaDiem),
         CONSTRAINT FK_PushSaleCampaignSkus_Campaign FOREIGN KEY (CampaignId)
             REFERENCES dwh.PushSaleCampaigns (Id)
     );
@@ -828,8 +833,8 @@ GO
 
 -- Migrate đã deploy TRƯỚC bản 12.23 (bảng đã tồn tại, chưa có cột MaDiem) —
 -- thêm cột với DEFAULT 'ALL' (= coi mọi dòng cũ là "cả chuỗi", ĐÚNG hành vi
--- hiện tại của chúng trước khi có tính năng này), rồi đổi lại UNIQUE
--- constraint từ (CampaignId, MaHang) sang (CampaignId, MaHang, MaDiem).
+-- hiện tại của chúng trước khi có tính năng này), rồi bỏ UNIQUE
+-- constraint cũ (CampaignId, MaHang).
 IF COL_LENGTH('dwh.PushSaleCampaignSkus', 'MaDiem') IS NULL
 BEGIN
     ALTER TABLE dwh.PushSaleCampaignSkus
@@ -841,10 +846,10 @@ BEGIN
     ALTER TABLE dwh.PushSaleCampaignSkus DROP CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang;
 END
 GO
-IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem' AND parent_object_id = OBJECT_ID('dwh.PushSaleCampaignSkus'))
+-- Bản 14.80: 1 mã hàng ở cùng 1 siêu thị được có nhiều dòng nếu người dùng chọn "nhập hết". Phải chạy TRƯỚC khi lên code.
+IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem' AND parent_object_id = OBJECT_ID('dwh.PushSaleCampaignSkus'))
 BEGIN
-    ALTER TABLE dwh.PushSaleCampaignSkus
-      ADD CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem UNIQUE (CampaignId, MaHang, MaDiem);
+    ALTER TABLE dwh.PushSaleCampaignSkus DROP CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem;
 END
 GO
 

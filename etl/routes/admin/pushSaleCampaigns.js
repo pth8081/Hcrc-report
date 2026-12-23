@@ -15,15 +15,16 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const {
-  parsePushSaleSkuFile, upsertPushSaleSkus,
+  parsePushSaleSkuFile, savePushSaleSkus, findDuplicateSkus, matchPushSaleRows, leftoverSkus,
   buildPushSaleSkuTemplate, buildPushSaleSkuExport,
   validateNoMixedMaDiem, ALL_STORES_SENTINEL
 } = require('../../lib/pushSaleImport');
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
 const {
-  planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
+  planImport, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText
 } = require('../../lib/importPlan');
+const { capList } = require('../../lib/forecastPostRows');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -244,7 +245,7 @@ router.get('/:id/skus', async (req, res, next) => {
     const [result, { byMaDiem }] = await Promise.all([
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
         SELECT Id, MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc, ImportedAt, ImportedBy
-        FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+        FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem, Id
       `),
       loadDiemStkLookup()
     ]);
@@ -267,7 +268,7 @@ router.get('/:id/skus/export', async (req, res, next) => {
     const [result, { byMaDiem }] = await Promise.all([
       pool.request().input('campaignId', sql.Int, req.params.id).query(`
         SELECT MaHang, MaDiem, SkuName, SoLuongKeHoach, DoanhThuKeHoach, LoiNhuanKeHoach, TongDauTu, DauTuNcc
-        FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem
+        FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem, Id
       `),
       loadDiemStkLookup()
     ]);
@@ -319,8 +320,6 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
         rowErrors
       });
     }
-    // Tìm dòng trùng SAU khi quy về Mã Điểm: 1 dòng gõ Mã Điểm, 1 dòng gõ mã kho của chính siêu thị đó là cùng 1 siêu thị.
-    const rows = dropDuplicateRows(parsed.rows, r => makeKey(r.maHang, r.maDiem), r => `Mã hàng "${r.maHang}" siêu thị "${r.maDiem}"`, rowErrors);
     const blocked = replaceBlockedByErrors(req.body, rowErrors);
     if (blocked) return res.status(400).json(blocked);
 
@@ -329,15 +328,33 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     if (isActive === null) return res.status(404).json({ error: 'Không tìm thấy chiến dịch' });
     if (!isActive) return res.status(400).json({ error: CAMPAIGN_CLOSED_MESSAGE });
 
+    // Tìm dòng trùng SAU khi quy về Mã Điểm: 1 dòng gõ Mã Điểm, 1 dòng gõ mã kho của chính siêu thị đó là cùng 1 siêu thị.
+    // Khác nội dung thì không tự quyết: hỏi người dùng loại trừ hay nhập hết (người dùng chốt 23/12/2026).
+    const { conflicts, extra } = findDuplicateSkus(parsed.rows);
+    const answer = req.body && req.body.excludeDuplicates;
+    if (conflicts.length && !['true', 'false'].includes(answer)) {
+      return res.json({ needsConfirm: 'duplicates', count: conflicts.length, items: capList(conflicts) });
+    }
+    const isExcluding = conflicts.length > 0 && answer === 'true';
+
     const existing = (await pool.request().input('campaignId', sql.Int, req.params.id).query(`
-      SELECT Id AS id, MaHang AS maHang, MaDiem AS maDiem, SkuName AS skuName, SoLuongKeHoach AS soLuongKeHoach, DoanhThuKeHoach AS doanhThuKeHoach,
+      SELECT Id AS id, ImportedAt AS importedAt, MaHang AS maHang, MaDiem AS maDiem, SkuName AS skuName, SoLuongKeHoach AS soLuongKeHoach, DoanhThuKeHoach AS doanhThuKeHoach,
         LoiNhuanKeHoach AS loiNhuanKeHoach, TongDauTu AS tongDauTu, DauTuNcc AS dauTuNcc
-      FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId
+      FROM dwh.PushSaleCampaignSkus WHERE CampaignId = @campaignId ORDER BY MaHang, MaDiem, Id
     `)).recordset;
+    const { rows, keyOf, notes, guessed } = matchPushSaleRows(isExcluding ? parsed.rows.filter(r => !extra.has(r)) : parsed.rows, existing, missing);
+    rowErrors.push(...notes);
     const plan = planImport({
-      rows, existing, missing, keyOf: r => makeKey(r.maHang, r.maDiem),
+      rows, existing, missing, keyOf,
       fields: ['skuName', 'soLuongKeHoach', 'doanhThuKeHoach', 'loiNhuanKeHoach', 'tongDauTu', 'dauTuNcc'], replaceAll: wantsReplaceAll(req.body)
     });
+
+    // Dòng đang lưu cùng mã + siêu thị mà file không nhắc tới: đồng ý loại trừ thì bỏ luôn (chỉ các mã vừa hỏi), không thì giữ và báo.
+    const leftovers = plan.replaceAll ? [] : leftoverSkus(plan.notInFile, rows);
+    const excluded = isExcluding ? leftoverSkus(leftovers, [...extra]) : [];
+    const oldRows = leftovers.filter(r => !excluded.includes(r));
+    plan.toDelete.push(...excluded);
+    const describeSku = r => `${r.maHang} (${r.maDiem}, SL ${r.soLuongKeHoach ?? 'trống'}, Doanh số ${r.doanhThuKeHoach ?? 'trống'})`;
 
     // Quy tắc KHÔNG TRỘN: 1 Mã hàng không được vừa có "All" vừa có Mã ST cụ thể, tính cả các dòng cũ
     // còn lại sau khi nhập (xem lib/pushSaleImport.js:validateNoMixedMaDiem).
@@ -356,16 +373,21 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     const confirm = askReplaceConfirm(req.body, [{ label: 'Mã hàng của chiến dịch này', plan, describe: r => `${r.maHang} (${r.maDiem})` }]);
     if (confirm) return res.json(confirm);
 
-    await upsertPushSaleSkus(pool, Number(req.params.id), rows, req.admin.username);
-    await deleteByIds(() => pool.request(), 'dwh.PushSaleCampaignSkus', plan.toDelete);
+    await savePushSaleSkus(pool, Number(req.params.id), rows, req.admin.username, { stored: existing, toDelete: plan.toDelete });
     await logAction(req, {
       module: 'Chiến dịch Push Sale', actionType: 'NHAP_SKU_PUSHSALE', targetObject: `Campaign ${req.params.id}`,
-      description: `Nhập file mã hàng Push Sale: ${planText(plan)}${autoMapped.length ? `; tự nội suy ${autoMapped.length} dòng từ mã kho sang Mã Điểm` : ''}`
+      description: `Nhập file mã hàng Push Sale: ${planText(plan)}${conflicts.length ? `; ${isExcluding ? 'loại trừ' : 'nhập cả'} ${conflicts.length} dòng khai trùng khác nội dung` : ''}${autoMapped.length ? `; tự nội suy ${autoMapped.length} dòng từ mã kho sang Mã Điểm` : ''}`
     });
     // autoMapped (bản 12.24) — trả về cho admin biết RÕ hệ thống đã tự sửa
     // gì (minh bạch, không âm thầm đổi "Mã ST" admin gõ mà không ai biết) —
     // etl-admin hiện cảnh báo riêng, KHÁC `rowErrors` (đây KHÔNG phải lỗi).
-    res.json({ ...planSummary(plan), rowErrors, autoMapped });
+    res.json({
+      ...planSummary(plan), rowErrors, autoMapped,
+      duplicates: capList(conflicts), duplicateCount: conflicts.length, isExcluding,
+      excludedOldRows: excluded.map(describeSku),
+      oldScopeRows: capList(oldRows.map(describeSku)), oldScopeRowCount: oldRows.length,
+      guessedRows: missing.length ? capList(guessed) : []
+    });
   } catch (err) { next(err); }
 });
 

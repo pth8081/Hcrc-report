@@ -153,26 +153,30 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
   không cộng vào "Tổng doanh thu bán lẻ thực tế", "Số lượng Bill bán lẻ", dòng Tổng cộng. Siêu thị đã khoá ở "Ánh xạ Điểm -
   STK_ID" mà còn trong sheet trọng số thì bỏ qua, chỉ tiêu chia cho các siêu thị còn lại.
 
-  **Quy tắc loại trừ/cảnh báo khi nhập file** (xem
-  `etl/lib/promoCampaignImport.js:buildSkuRows()`) — khoá phát hiện trùng
-  lặp đổi từ CHỈ "Mã 10 số" sang CẶP ("Mã 10 số", "Áp dụng"):
-  - **Có chung siêu thị mà khác nhau (bản 14.67, người dùng chốt 22/12/2026)** —
-    2 dòng cùng mã, cùng "Áp dụng" hoặc 1 trong 2 dòng là "All", mà khác giá
-    hay khác bất kỳ cột nào (1 ô trống, 1 ô có số cũng là khác) → báo lỗi,
-    **KHÔNG nhập gì**, yêu cầu sửa. Lý do: hệ thống chỉ lưu được 1 dòng cho
-    phần siêu thị chung đó, bỏ dòng nào cũng mất số. File không có cột "Áp
-    dụng" mà 1 mã có 2 dòng khác nhau cũng vậy.
-    Mart và MiniMart khác giá vẫn nhập bình thường.
-  - **CÙNG Mã 10 số + CÙNG "Áp dụng" + giống hệt MỌI cột** (vd dán nhầm 2
-    lần) = trùng lặp THẬT → **LOẠI TRỪ** dòng sau, báo "X dòng bị bỏ qua".
+  **Quy tắc dòng trùng khi nhập file (quy tắc C4, bản 14.80, người dùng chốt 23/12/2026)** — xem
+  `etl/lib/promoCampaignImport.js:buildSkuRows()` và `etl/lib/promoSkuRows.js`:
+  - **Giống hệt MỌI cột** → bỏ bớt 1 dòng và báo lại. Đây là trường hợp duy nhất bị bỏ.
+  - **Cùng mã, có chung siêu thị (cùng "Áp dụng", hoặc 1 dòng là "All") mà khác giá hay khác bất kỳ cột nào** → nhập đủ, mỗi
+    dòng lưu riêng, chỉ hiện cảnh báo để xem lại. File không có cột "Áp dụng" thì mã mới coi là "All".
+  - Báo cáo tính mã có nhiều dòng như sau, để không cộng lặp:
+    - **Chỉ tiêu** (số lượng, doanh thu kế hoạch) = tổng các dòng, doanh thu mỗi dòng tính theo giá của dòng đó. Ví dụ Mart giá
+      90.000 kế hoạch 100, Mart giá 80.000 kế hoạch 50: kế hoạch của mã = 150.
+    - **Số lượng bán, doanh thu, tồn kho** là của cả mã hàng, không tách được theo từng giá. Ở mỗi siêu thị chỉ tính 1 lần dù có bao
+      nhiêu dòng áp dụng.
+    - **Giá trị tồn** tại mỗi siêu thị = Tồn kho × **giá thấp nhất** trong các dòng áp dụng cho siêu thị đó ÷ (1 + Thuế của dòng đó).
+    - Sheet "Theo mã hàng": mỗi dòng trong file là 1 dòng, số bán và tồn hiện giống nhau ở các dòng cùng phạm vi; % thực hiện = doanh
+      thu của cả mã ÷ tổng kế hoạch các dòng. Dòng Tổng cộng chỉ tính mỗi mã 1 lần và ghi rõ điều này.
+    - Sheet xếp hạng và "Chi tiết": mỗi mã 1 dòng (mỗi siêu thị). Giá hiện ở bảng xếp hạng là giá thấp nhất.
+  - **Nhập lại file**: dòng trong file được ghép với đúng dòng đang lưu (theo giá, tên, rồi thứ tự dòng). Dòng đang lưu mà file không có
+    thì giữ nguyên và được liệt kê ra; muốn bỏ thì xoá dòng đó hoặc chọn "Thay toàn bộ". File thiếu cột, không rõ sửa dòng nào thì ghép
+    theo thứ tự dòng và cảnh báo. Đổi "Áp dụng" của 1 mã (từ "All" sang "Mart"...) thì dòng cũ được thay, có cảnh báo.
   - **CÙNG Mã 10 số + KHÁC "Áp dụng", ĐÚNG 2 phạm vi {Mart, MiniMart}** =
     KHÔNG loại trừ — **GỘP** thành 1 dòng CSDL DUY NHẤT (`ApplyScope`
     đổi thành `'All'`, giữ nguyên format file mẫu 2 dòng/mã hàng như
     người dùng yêu cầu — KHÔNG đổi khuôn cột upload), chỉ hiện **CẢNH
     BÁO** riêng (mục "cảnh báo — KHÔNG loại trừ" ở etl-admin, KHÁC hẳn
     khối "bị bỏ qua") báo đã gộp.
-  - **"All" lẫn với "Mart"/"MiniMart"** cho cùng 1 mã hàng = có chung siêu
-    thị mà khác "Áp dụng" → **KHÔNG nhập gì**, như mục đầu.
+  - **"All" lẫn với "Mart"/"MiniMart"** cho cùng 1 mã hàng: nhập đủ, có cảnh báo, như mục đầu.
   - Khi GỘP, nếu "Giá bán lẻ"/"Total KM"/"Thuế"/"Note" (các cột KHÔNG
     tách riêng Mart/MiniMart) ghi KHÁC NHAU giữa dòng Mart và dòng
     MiniMart — **CHỈ giữ giá trị của dòng Mart**, dòng MiniMart bị bỏ

@@ -57,6 +57,27 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.80 — Weekly Post nhập đủ dòng trùng, Push Sale hỏi loại trừ hay nhập hết
+
+Theo yêu cầu người dùng 23/12/2026: *"Có, áp dụng cho Weekly Post luôn nhé"*, *"Tính theo giá thấp hơn"*, và *"Bc push sale nhập cũng báo ko
+nhập được... hiên cảnh báo cho người dùng là có đồng ý ko? Nếu ko đồng ý nhập hết và đồng ý loại trừ nhé"*. Sửa quy tắc C4.
+
+**Weekly Post**
+- Cùng mã, có chung siêu thị mà khác giá hoặc nội dung: nhập đủ, hiện cảnh báo. Chỉ dòng giống hệt 100% bị bỏ bớt.
+- Báo cáo: chỉ tiêu cộng các dòng; số bán và tồn kho của mỗi mã chỉ tính 1 lần; giá trị tồn theo giá thấp nhất.
+- Mã khai 1 dòng, hoặc 1 dòng Mart và 1 dòng MiniMart: số liệu không đổi (đã so 5 sheet của bản cũ và bản mới trên cùng dữ liệu, giống hệt).
+
+**Push Sale**
+- Gặp mã khai trùng khác số liệu thì hỏi "Loại trừ dòng trùng?". Đồng ý: giữ dòng đầu. Không: nhập hết, báo cáo cộng chỉ tiêu.
+
+**Cả 2 trang**: nhập lại file ghép đúng dòng đang lưu, không nhân đôi. Mỗi lần nhập ghi trọn vẹn hoặc không ghi gì; 2 người nhập cùng lúc
+thì người sau được báo nhập lại.
+
+File: `etl/lib/promoSkuRows.js`, `etl/lib/campaignLock.js` (mới), `etl/lib/promoCampaignImport.js`, `etl/lib/pushSaleImport.js`,
+`etl/lib/forecastPostRows.js`, `etl/lib/forecastPostImport.js`, `etl/lib/priceConflict.js`, `etl/routes/admin/promoCampaigns.js`,
+`etl/routes/admin/pushSaleCampaigns.js`, `etl-admin/src/components/ImportFileForm.jsx`, 2 trang chiến dịch ở etl-admin,
+`rp-server/lib/brgWeeklyPostCore.js`, `rp-server/lib/brgPost*Runner.js`, `rp-server/lib/pushSaleCore.js`, `dwh/schema.sql` và tài liệu.
+
 ## 14.79 — Forecast Post: chỉ bỏ dòng giống hệt 100%, còn lại nhập đủ
 
 Theo yêu cầu người dùng 23/12/2026: *"Bạn xem lại ko trùng 100% dòng, khác đơn vị ko được chặn nhé"*. Sửa quy tắc C4 cho Forecast Post.

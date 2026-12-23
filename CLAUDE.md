@@ -952,7 +952,9 @@ Trang nhập file Excel mới (hoặc sửa trang cũ) ở etl-admin PHẢI:
    **Ngoại lệ Forecast Post (bản 14.79, người dùng chốt 23/12/2026: *"ko trùng 100% dòng, khác đơn vị ko được chặn"*)**: chỉ bỏ
    dòng giống hệt 100%, còn lại nhập đủ, chỉ cảnh báo khi cùng 1 mặt hàng (cùng đơn vị, mã tạm thì cùng cả tên) mà khai khác nhau. Ghép dòng file với dòng đang
    lưu theo Id (`etl/lib/forecastPostRows.js`), không theo mã + phạm vi.
-6. MỌI file (trừ Forecast Post): 2 dòng cùng khoá mà không giống hệt 100% thì báo lỗi, không nhập cả file; giống hệt thì bỏ bớt 1 dòng và
+   **Weekly Post (bản 14.80)**: cũng nhập đủ, chỉ cảnh báo (`etl/lib/promoSkuRows.js`); báo cáo cộng chỉ tiêu, hàng bán và tồn kho tính 1 lần cho
+   mỗi mã. **Push Sale (bản 14.80)**: hỏi người nhập loại trừ hay nhập hết (`needsConfirm: 'duplicates'`).
+6. MỌI file (trừ Forecast Post, Weekly Post, Push Sale): 2 dòng cùng khoá mà không giống hệt 100% thì báo lỗi, không nhập cả file; giống hệt thì bỏ bớt 1 dòng và
    báo lại. Parser không tự bỏ dòng trùng, chỉ trả `rowNumber`; route gọi `importPlan.js:dropDuplicateRows()`.
 
 **Lý do**: người dùng cần sửa 1 cột của file hàng nghìn dòng mà không sợ mất dữ

@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.80 — Weekly Post nhập đủ dòng trùng, Push Sale hỏi loại trừ hay nhập hết
+
+**Có đổi CSDL `HCRC_DWH`: bỏ 2 ràng buộc, PHẢI chạy TRƯỚC khi up code.** Không xoá, không sửa dữ liệu nào. Gồm luôn 14.79. Up từ bản trước
+14.78 thì các bước của 14.77 và 14.78 vẫn phải làm, xem các mục bên dưới.
+
+1. Trên BRSERVERDTT, CSDL `HCRC_DWH`, chạy:
+   ```sql
+   USE HCRC_DWH;
+   IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_PromoCampaignSkus_Campaign_MaHang')
+       ALTER TABLE dwh.PromoCampaignSkus DROP CONSTRAINT UX_PromoCampaignSkus_Campaign_MaHang;
+   IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem')
+       ALTER TABLE dwh.PushSaleCampaignSkus DROP CONSTRAINT UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem;
+   SELECT COUNT(*) AS ConLai FROM sys.key_constraints
+   WHERE name IN ('UX_PromoCampaignSkus_Campaign_MaHang', 'UX_PushSaleCampaignSkus_Campaign_MaHang_MaDiem');
+   ```
+   `ConLai` phải bằng 0.
+2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/promoSkuRows.js /opt/Hcrc-report/etl/lib/campaignLock.js` phải thấy cả 2 file.
+3. Build lại trang ETL: `cd /opt/Hcrc-report/etl-admin && npm run build`.
+4. `sudo -u hcrc -H pm2 restart hcrc-etl`.
+5. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Quên bước 1** thì nhập file có mã trùng sẽ báo lỗi "Violation of UNIQUE KEY constraint", không mất dữ liệu; chạy bước 1 rồi nhập lại.
+
+**Cách kiểm tra**: nhập lại file Push Sale vừa bị chặn, trang phải hiện câu hỏi "Loại trừ dòng trùng?". Nhập thử 1 file Weekly Post có 1 mã
+2 giá: nhập được, có cảnh báo, mở báo cáo thấy đủ 2 dòng.
+
+---
+
 ## 14.79 — Forecast Post: chỉ bỏ dòng giống hệt 100%, còn lại nhập đủ
 
 **Không đổi bảng CSDL, không cần chạy script nào.** Không phụ thuộc 14.77 và 14.78. Nếu up code từ bản trước 14.78 thì các bước của
