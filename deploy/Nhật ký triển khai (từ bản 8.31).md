@@ -24,8 +24,14 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 Đơn huỷ các ngày cũ trong tháng tự được dọn trong đêm đầu tiên (1 giờ tới khoảng 7 giờ sáng), không phải chạy lệnh nào.
 
-**Còn chờ kiểm tra (không chặn việc triển khai)**: 2 VIEW `dbo.vw_BanHangTheoSKU` và `dbo.vw_CheckLechThueRVOrder`, CSDL `DSMART16`, SQL Server 172.16.70.20, đã bỏ đơn huỷ chưa. Xem nội dung
-VIEW: `SELECT OBJECT_DEFINITION(OBJECT_ID('DSMART16.dbo.vw_BanHangTheoSKU'))`, tìm điều kiện `STATUS`. Thiếu thì phải tạo lại VIEW ở bản sau.
+**Còn chờ kiểm tra (không chặn việc triển khai)**: 2 VIEW `dbo.vw_BanHangTheoSKU` và `dbo.vw_CheckLechThueRVOrder`, CSDL `DSMART16`, SQL Server 172.16.70.20, đã bỏ đơn huỷ chưa. Chạy lệnh dưới, tìm điều
+kiện `STATUS`. Thiếu thì phải tạo lại VIEW ở bản sau.
+
+```sql
+USE DSMART16;
+SELECT OBJECT_DEFINITION(OBJECT_ID('dbo.vw_BanHangTheoSKU')) AS BanHangTheoSKU,
+       OBJECT_DEFINITION(OBJECT_ID('dbo.vw_CheckLechThueRVOrder')) AS CheckLechThueRVOrder;
+```
 
 **Cách kiểm tra**: sáng hôm sau chạy lại lệnh kiểm tra đơn huỷ trên 172.16.70.20, các dòng "con giu bill da huy" phải về 0 hoặc gần 0. Xem nhanh trong ngày:
 `sudo -u hcrc -H pm2 logs hcrc-etl --lines 3000 --nostream | grep "Đối soát" | tail -20` phải thấy tên các job khách hàng, voucher, nhập hàng, đặt hàng.
