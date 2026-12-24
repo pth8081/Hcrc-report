@@ -67,7 +67,8 @@ Người dùng báo số bill cùng kỳ 01-23/12/2025 lệch: báo cáo ra 243.
 - **Sửa**: chỉ đếm bill của những ngày mà siêu thị có doanh thu được tính vào báo cáo. Áp dụng cho cả 3 cột Bill: kỳ này, tháng trước, cùng kỳ.
 - Siêu thị chưa từng đổi kho không thay đổi số nào.
 - **Chưa sửa, chờ người dùng quyết**: siêu thị đổi kho cũng làm lệch bill ở 2 báo cáo tổng hợp doanh thu (khối Năm, và khối Tháng của tháng đổi
-  kho) và ở kỳ hiện tại của 4 báo cáo "Doanh thu cuối ngày" khi xem khoảng ngày có ngày đổi kho.
+  kho) và ở kỳ hiện tại của 4 báo cáo "Doanh thu cuối ngày" khi xem khoảng ngày có ngày đổi kho. Cột cùng kỳ của 4 báo cáo này cũng lệch nếu siêu thị
+  đã đổi kho mà trang Ánh xạ khai kho mới ở cả 2 cột kho cũ và kho mới.
 
 ## 14.85 — Tồn kho luôn đủ dòng khi sang ngày mới
 
