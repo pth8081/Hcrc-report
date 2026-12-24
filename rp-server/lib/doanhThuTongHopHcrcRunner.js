@@ -49,7 +49,7 @@ const { aggregateDailyRowsByEntity } = require('./compositeReportRunner');
 const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
 const { remapRowsToDiem } = require('./diemStkMapping');
 const {
-  loadRevenueStores, sumTransactionsByStore, addClosedStoresNote, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL,
+  loadRevenueStores, revenueDaysOf, sumTransactionsByStore, addClosedStoresNote, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL,
   CLOSED_SECTION_COLOR, GRAND_TOTAL_WITH_CLOSED
 } = require('./closedStores');
 const { describeColumns } = require('./reportEngine');
@@ -261,6 +261,8 @@ function rowsInRange(byDay, from, to) {
 // Doanh thu Bán buôn/Bán lẻ/Lãi gộp — domain `doanhthu_nganhhang` khoá
 // MaThucThe (1 dòng/siêu thị/NGÀNH HÀNG/ngày, KHÔNG phải 1 dòng/siêu thị)
 // — cộng dồn theo STK_ID (bỏ DEPT_ID) ở đây mới ra đúng 1 dòng/siêu thị.
+const stkIdOf = (row) => row.dimensions && row.dimensions.STK_ID && row.dimensions.STK_ID.trim(); // xem bản 10.89 bên dưới
+
 function sumNganhHangByStk(rows) {
   const byStk = new Map();
   for (const row of rows) {
@@ -271,7 +273,7 @@ function sumNganhHangByStk(rows) {
     // KHÔNG trim ở đây khiến remapRowsToDiem() không khớp được BẤT KỲ mã
     // kho nào với danh sách ở "Ánh xạ Điểm - STK_ID" (đã gọn), khiến toàn
     // bộ DT bán buôn/bán lẻ/Lãi gộp ra 0 dù VIEW nguồn có đủ dữ liệu thật.
-    const stkId = row.dimensions && row.dimensions.STK_ID && row.dimensions.STK_ID.trim();
+    const stkId = stkIdOf(row);
     if (!stkId) continue;
     let acc = byStk.get(stkId);
     if (!acc) { acc = {}; byStk.set(stkId, acc); }
@@ -564,12 +566,14 @@ const MONTH_PLAN_FIELDS = ['khDoanhThuThang', 'khBillThang', 'khTbGioHangThang',
 // Dòng số liệu của từng siêu thị cho ngày `date` (3 khối Ngày, Tháng, Năm). `stores` từ lib/closedStores.js.
 function buildStoreRows(stores, sources, date) {
   const { mapping } = stores;
+  const revenueRows = [...sources.nganhHangByDay.values()].flat().map(r => ({ entityCode: stkIdOf(r), eventDate: r.eventDate }));
+  const revenueDays = revenueDaysOf(revenueRows, stores);
   const monthFrom = firstOfMonth(date);
   const elapsedDays = dayOfMonth(date);
   const totalDaysInMonth = daysInMonth(date);
   const block = (from) => ({
     revenue: remapStkMeasuresToMaDiem(sumNganhHangByStk(rowsInRange(sources.nganhHangByDay, from, date)), mapping),
-    bills: sumTransactionsByStore(rowsInRange(sources.transactionByDay, from, date), stores),
+    bills: sumTransactionsByStore(rowsInRange(sources.transactionByDay, from, date), stores, revenueDays),
     laiGop: remapLaiGopToMaDiem(sumLaiGopByStk(rowsInRange(sources.chinhanhByDay, from, date)), mapping)
   });
   const day = block(date), month = block(monthFrom), year = block(firstOfYear(date));

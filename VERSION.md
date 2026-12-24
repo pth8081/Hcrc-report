@@ -57,6 +57,18 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.87 — Mọi báo cáo: siêu thị không có doanh thu thì không tính bill
+
+Người dùng chốt 24/12/2026: *"tất cả các mã khác nếu mà không có doanh thu thì mã bill cũng không được tính nhé. Chiều theo mã STK mới."* Ghi thành
+quy tắc A10 trong `quy_tắc_hệ_thống.md`.
+
+- Áp dụng cách của bản 14.86 cho các báo cáo còn lại: 4 báo cáo "Doanh thu cuối ngày", "Top 5 chi nhánh", 2 báo cáo tổng hợp doanh thu (HCRC,
+  LĐTĐ, cả file xuất cả tháng), số bill bán lẻ của Weekly Post.
+- Tính theo từng ngày: ngày nào siêu thị không có doanh thu ở mã kho mới thì bill ngày đó không tính. Cột nào chia theo bill (trung bình giao
+  dịch, doanh thu bình quân/bill) đúng theo.
+- Hiện chỉ điểm 278 bị ảnh hưởng. Siêu thị khác có đủ doanh thu và bill từng ngày thì không đổi số nào.
+- Chỉ đổi cách tính trên báo cáo, không đụng số liệu đã đồng bộ. 2 báo cáo theo tuần đã đếm bill theo mã kho sẵn, không phải sửa.
+
 ## 14.86 — Báo cáo MTD theo kế hoạch: số bill cùng kỳ khớp phạm vi doanh thu
 
 Người dùng báo số bill cùng kỳ 01-23/12/2025 lệch: báo cáo ra 243.232, file đối chiếu 240.435, trong khi doanh thu cùng kỳ khớp.
@@ -66,8 +78,7 @@ Người dùng báo số bill cùng kỳ 01-23/12/2025 lệch: báo cáo ra 243.
   2.797 bill của kho cũ vẫn được đếm. Hiện chỉ có điểm này đổi kho.
 - **Sửa**: chỉ đếm bill của những ngày mà siêu thị có doanh thu được tính vào báo cáo. Áp dụng cho cả 3 cột Bill: kỳ này, tháng trước, cùng kỳ.
 - Siêu thị chưa từng đổi kho không thay đổi số nào.
-- **Chưa sửa, chờ người dùng quyết**: siêu thị đổi kho cũng làm lệch bill ở 2 báo cáo tổng hợp doanh thu (khối Năm, và khối Tháng của tháng đổi
-  kho) và ở kỳ hiện tại của 4 báo cáo "Doanh thu cuối ngày" khi xem khoảng ngày có ngày đổi kho. Cột cùng kỳ của 4 báo cáo này đang đúng.
+- Các báo cáo khác đếm bill theo siêu thị được sửa ở bản 14.87.
 
 ## 14.85 — Tồn kho luôn đủ dòng khi sang ngày mới
 

@@ -35,6 +35,7 @@ const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup } = require('./diem
 const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 const { loadSnapshotDays } = require('./snapshotDay');
+const { revenueDaysOf, hasRevenueOn } = require('./closedStores');
 // fetchSupplierInfoByMaHang (bản mới, 21/12/2026) — tra Mã NCC/Tên NCC
 // THẬT theo mã hàng, DÙNG CHUNG với Forecast Post/stockAlertRunner
 // (xem lib/supplierLookup.js) — KHÔNG viết lại logic/VIEW mới, theo
@@ -810,9 +811,11 @@ async function fetchStoreWideTotals(dwhPool, diemMapping, from, to) {
   // thích cùng mẫu ở lib/closedStores.js:sumTransactionsByStore()).
   const buIdLookup = buildBuIdLookup(diemMapping);
   const transactionByDiem = new Map();
-  for (const row of aggregateDailyRowsByEntity(transactionRaw)) {
+  // Chỉ tính bill của ngày siêu thị có doanh thu theo mã kho mới (bản 14.87, quy tắc A10).
+  const revenueDays = revenueDaysOf(revenueRaw, { mapping: diemMapping });
+  const countedRaw = transactionRaw.filter(row => hasRevenueOn(revenueDays, buIdLookup.get(row.entityCode), row.eventDate));
+  for (const row of aggregateDailyRowsByEntity(countedRaw)) {
     const maDiem = buIdLookup.get(row.entityCode);
-    if (!maDiem) continue;
     // SỬA LỖI THẬT (bản 11.68, theo yêu cầu người dùng — rà soát lại toàn
     // bộ chỗ loại trừ bán buôn, phát hiện: measure `SoGiaoDich` GỘP CHUNG
     // bán lẻ (221/222) + bán buôn (211/212/232), dù biến/nhãn ở đây ghi

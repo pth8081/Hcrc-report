@@ -319,6 +319,7 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
   MTD kế hoạch", "Top 5 chi nhánh"... — đang dùng ĐÚNG số gộp chung này
   cho mục đích khác, KHÔNG được đụng). `fetchStoreWideTotals()` đổi sang
   đọc `measures.doanhThuBanLe`/`measures.SoGiaoDichBanLe`.
+  Từ bản 14.87 chỉ đếm bill của ngày siêu thị có doanh thu theo mã kho mới.
 
   **VẪN KHÔNG LÀM** "Doanh số chỉ tiêu theo kế hoạch công ty tháng..."
   (2 cột + 2 cột phụ thuộc) — số liệu phòng Vận Hành (VH) TỰ NHẬP TAY

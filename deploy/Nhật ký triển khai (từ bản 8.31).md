@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.87 — Mọi báo cáo: siêu thị không có doanh thu thì không tính bill
+
+**Không đổi CSDL, không build lại trang nào, không chạy lại đồng bộ.** Gồm luôn 14.83 đến 14.86: chưa lên 14.85 thì làm đủ các bước của 14.85 ở dưới.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "hasRevenueOn" /opt/Hcrc-report/rp-server/lib/compositeReportRunner.js` phải ra `2`.
+2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: ngoài bước kiểm tra của 14.86, mở báo cáo doanh thu cuối ngày của hôm nay: cột Giao dịch của các siêu thị vẫn có số như trước.
+
+---
+
 ## 14.86 — Báo cáo MTD theo kế hoạch: số bill cùng kỳ khớp phạm vi doanh thu
 
 **Không đổi CSDL, không build lại trang nào.** Gồm luôn 14.83, 14.84, 14.85: chưa lên 14.85 thì làm đủ các bước của 14.85 ở dưới.

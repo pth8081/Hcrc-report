@@ -21,6 +21,7 @@ báo xong. Lập ngày 22/12/2026.
 | A7 | **Doanh số toàn hệ thống** là toàn chuỗi Mart và Minimart; các số còn lại theo siêu thị đang chọn | Báo cáo ASM | `bc-asm.md` |
 | A8 | **Cửa hàng đóng cửa** khai theo **mã kho** ở ETL. Báo cáo doanh thu mặc định không tính, chọn "Gồm cửa hàng đã đóng cửa" thì hiện nhóm riêng và cộng vào tổng | Chỉ áp dụng với cửa hàng đã đóng, siêu thị đang mở không đổi. Tới hết ngày đóng cửa vẫn tính bình thường | `rp-server/lib/closedStores.js`, `bc-doanh-thu-tong-hop-hcrc.md` |
 | A9 | **Giá bán: có giá khuyến mại thì lấy giá khuyến mại, không có mới lấy giá thường.** API trả giá này ở trường `giaApDung`. **Nhiều khuyến mại cùng lúc (cả vùng, riêng siêu thị) thì lấy giá thấp nhất, giống quầy thu ngân** (người dùng chốt 23/12/2026) | Khuyến mại phải mua đủ số lượng thì không tính. Theo vùng giá của kho bán hàng (mã kho bắt đầu bằng 1), không theo kho chế biến | `deploy/api/api-gia-ban-cho-doi-tac.md` |
+| A10 | **Không có doanh thu thì không tính bill.** Siêu thị ngày nào không có doanh thu theo **mã kho mới (STK mới)** thì bill ngày đó cũng không tính (người dùng chốt 24/12/2026) | Điểm 278 đổi kho 12781 sang 12782: bill năm trước ở kho cũ không tính. Áp dụng mọi báo cáo đếm bill theo siêu thị | `rp-server/lib/closedStores.js:revenueDaysOf()` |
 
 ## B. Trình bày và xuất file
 

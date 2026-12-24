@@ -182,6 +182,8 @@ Khai ở etl-admin, trang **"Cửa hàng đóng cửa"**, theo **mã kho** và n
   trước, như quy tắc chung, kể cả khi khai đóng cả kho cũ lẫn kho mới cùng ngày (báo cáo gộp theo
   mã kho và báo cáo MTD theo kế hoạch vẫn tính đủ).
 - **Doanh thu, lãi gộp** tách theo mã kho, nên 2 cửa hàng trùng mã điểm vẫn ra số riêng.
+- **Ngày không có doanh thu thì không tính bill** (bản 14.87): bill chỉ lưu theo mã điểm, nên siêu thị đổi kho thì bill của kho cũ không được tính,
+  giống doanh thu. Áp dụng cho cả 3 khối Ngày, Tháng, Năm.
 - **Số bill và chỉ tiêu** chỉ lưu theo mã điểm nên tách theo ngày: tới hết ngày đóng là của cửa hàng cũ, sau đó là của cửa
   hàng mới. Chỉ tiêu nhập cho thời gian sau ngày đóng thì bỏ. Chỉ tiêu cả tháng (báo cáo MTD) của tháng đóng cửa: mã điểm đã có
   cửa hàng mới thì tính cho cửa hàng mới, chưa có thì của cửa hàng cũ. Kho đóng trong khi cửa hàng vẫn bán ở kho khác thì bill và chỉ

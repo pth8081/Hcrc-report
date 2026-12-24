@@ -104,6 +104,8 @@ công thức SQL đầy đủ ở Bước 1 nếu cần tra lại):
   cột này có thể tạm trống/thiếu trong lúc job đồng bộ Lịch sử đang chạy
   lại (xem các cảnh báo "ĐÍNH CHÍNH"/bản 8.10 phía dưới) — không phải lỗi,
   tự khớp lại khi job chạy xong.
+- **Giao dịch chỉ tính ngày siêu thị có doanh thu** theo mã kho mới (bản 14.87), cho cả Thực đạt và Cùng kỳ. Siêu thị đổi kho thì giao dịch ở kho
+  cũ không tính, giống doanh thu.
 - **"Tỷ lệ % LFL"** ("like-for-like") = Thực đạt ÷ "Cùng kỳ năm 2025" ×
   100 — tăng trưởng thật so với đúng cùng kỳ, CÙNG áp dụng cho cả Doanh
   thu lẫn Giao dịch (2 cột LFL riêng).

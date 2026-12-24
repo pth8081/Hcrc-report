@@ -287,7 +287,7 @@ const { runApiReportAllPages } = require('./apiReportClient');
 const { evaluateFormula, extractFieldPaths } = require('./formulaEngine');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
 const { remapRowsToDiem, stkListsMatch } = require('./diemStkMapping');
-const { loadRevenueStores, addClosedStoresNote, earliestFrom, CLOSED_CHAIN, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
+const { loadRevenueStores, revenueDaysOf, hasRevenueOn, addClosedStoresNote, earliestFrom, CLOSED_CHAIN, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
 // assignSttIfPresent (bản 9.44 — dời sang lib/reportCellFormat.js để
 // lib/reportRunner.js/lib/purchaseOrderRunner.js dùng chung): gán cột "TT"
 // (key 'stt') NGAY TRONG rows trả về — TRƯỚC ĐÂY chỉ tính lúc xuất
@@ -562,7 +562,20 @@ async function fetchSplitDomainRows(pool, block, eventDateRange, filterValues) {
   return allRows;
 }
 
-async function runBlock(block, requestedRange, filterValues, stores) {
+// Dòng thô của 1 khối đọc thẳng DWH, đúng khoảng ngày của khối đó (dateOffsetYears lùi theo năm).
+async function fetchDirectDbRows(block, requestedRange, filterValues) {
+  const pool = block.dataSourceId ? await getPoolForDataSource(block.dataSourceId) : await getPool('DWH');
+  const years = block.dateOffsetYears || 0;
+  const eventDateRange = { from: shiftYears(requestedRange.from, years), to: shiftYears(requestedRange.to, years) };
+  if (block.historicalDomain && block.historicalDomain !== block.domain) {
+    return fetchSplitDomainRows(pool, block, eventDateRange, filterValues);
+  }
+  const blockDefinition = { domain: block.domain, filters: [{ field: 'eventDate', type: 'dateRange' }, ...(block.filters || [])] };
+  return fetchAllReportRows(pool, blockDefinition, { ...filterValues, eventDate: eventDateRange });
+}
+
+// fetchRows(block): dòng thô của khối, mỗi khối chỉ đọc 1 lần dù khối giao dịch cũng cần (xem mapBuIdToMaDiem bên dưới).
+async function runBlock(block, requestedRange, filterValues, stores, blocks, fetchRows) {
   const { from, to } = requestedRange;
   if (block.isTarget) {
     const dwhPool = await getPool('DWH');
@@ -588,17 +601,8 @@ async function runBlock(block, requestedRange, filterValues, stores) {
     return runSalesTargetsBlockRange(dwhPool, block.targetDomain, fromPeriod, toPeriod, stores && (block.targetGranularity === 'day' ? stores.targetOn : stores.monthTargetOn));
   }
   if (block.sourceType === 'directDb') {
-    const pool = block.dataSourceId ? await getPoolForDataSource(block.dataSourceId) : await getPool('DWH');
     const years = block.dateOffsetYears || 0;
-    const eventDateRange = { from: shiftYears(from, years), to: shiftYears(to, years) };
-    let rawRows;
-    if (block.historicalDomain && block.historicalDomain !== block.domain) {
-      rawRows = await fetchSplitDomainRows(pool, block, eventDateRange, filterValues);
-    } else {
-      const blockDefinition = { domain: block.domain, filters: [{ field: 'eventDate', type: 'dateRange' }, ...(block.filters || [])] };
-      const blockFilterValues = { ...filterValues, eventDate: eventDateRange };
-      rawRows = await fetchAllReportRows(pool, blockDefinition, blockFilterValues);
-    }
+    let rawRows = await fetchRows(block);
     // mapBuIdToMaDiem (TUỲ CHỌN) — domain 'giaodich_chinhanh' (TRANSHDR.BU_ID)
     // ĐÃ XÁC NHẬN bằng dữ liệu thật (SELECT DISTINCT BU_ID/STK_ID qua STRANS
     // JOIN TRANSHDR): BU_ID KHÔNG "giữ nguyên = mã Điểm" như tài liệu cũ giả
@@ -620,8 +624,14 @@ async function runBlock(block, requestedRange, filterValues, stores) {
       rawRows = rawRows
         .map((row) => ({ ...row, entityCode: stores.entityOfBuId(row.entityCode, row.eventDate) }))
         .filter((row) => row.entityCode);
+      // Bản 14.87: chỉ tính giao dịch của ngày mà siêu thị có doanh thu ở khối doanh thu cùng kỳ (quy tắc A10, lib/closedStores.js).
+      const revenueBlock = blocks.find(b => b.useDiemStkMapping && (b.dateOffsetYears || 0) === years);
+      if (revenueBlock) {
+        const revenueDays = revenueDaysOf(await fetchRows(revenueBlock), stores);
+        rawRows = rawRows.filter((row) => hasRevenueOn(revenueDays, row.entityCode, row.eventDate));
+      }
     }
-    const stkRows = aggregateDailyRowsByEntity(rawRows, eventDateRange.to);
+    const stkRows = aggregateDailyRowsByEntity(rawRows, shiftYears(to, years));
     if (block.useDiemStkMapping) return remapRowsToDiem(stkRows, stores.mapping, years < 0);
     if (block.requireStkStability) {
       return stkRows.filter((row) => {
@@ -872,9 +882,14 @@ async function runCompositeReport(definition, filterValues = {}) {
   const comparedFrom = earliestFrom(requestedRange, ...definition.blocks
     .filter(b => b.dateOffsetYears && !matchesCondition(b.skipWhen, filterValues))
     .map(b => ({ from: shiftYears(requestedRange.from, b.dateOffsetYears) })));
+  const fetching = new Map();
+  const fetchRows = (block) => {
+    if (!fetching.has(block)) fetching.set(block, fetchDirectDbRows(block, requestedRange, filterValues));
+    return fetching.get(block);
+  };
   const rawBlockRowsList = await Promise.all(
     definition.blocks.map(block => (
-      matchesCondition(block.skipWhen, filterValues) ? [] : runBlock(block, requestedRange, filterValues, stores)
+      matchesCondition(block.skipWhen, filterValues) ? [] : runBlock(block, requestedRange, filterValues, stores, definition.blocks, fetchRows)
     ))
   );
   // block.remapEntityCode (TUỲ CHỌN) — xem chú thích đầy đủ ở hàm

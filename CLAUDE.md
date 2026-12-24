@@ -817,7 +817,8 @@ của kênh bán lẻ, trong khi người xem báo cáo hiểu đó là số c�
 thị đóng cửa thôi nhé"*.
 
 Báo cáo doanh thu mới: lấy siêu thị qua `rp-server/lib/closedStores.js:loadRevenueStores()`, thêm SourceType/domain vào danh
-sách ở đầu file đó. Cách làm: `hướng_dẫn_báo_cáo.md` mục 16.2. Quy tắc nghiệp vụ: `bc-doanh-thu-tong-hop-hcrc.md` mục 1.
+sách ở đầu file đó. Đếm bill theo siêu thị thì phải qua `revenueDaysOf()` cùng file: ngày không có doanh thu theo mã kho mới thì không tính bill
+(bản 14.87). Cách làm: `hướng_dẫn_báo_cáo.md` mục 16.2. Quy tắc nghiệp vụ: `bc-doanh-thu-tong-hop-hcrc.md` mục 1.
 
 ## Mọi báo cáo có NHIỀU SHEET nội bộ PHẢI có nút "Xuất gộp" (Excel + PDF) — khai ĐỦ CẢ 2 nơi, không chỉ backend
 
