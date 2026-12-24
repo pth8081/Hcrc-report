@@ -188,12 +188,14 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   // phải sắp xếp lại hơn 800.000 dòng tồn kho ở mỗi trang. Đang đồng bộ dở sang ngày mới (bản 14.85) thì lấy cả phần còn ở ngày cũ và
   // chỉ xếp theo Id, để dòng vừa đổi ngày không nhảy sang trang khác.
   let orderBy = ['EventDate', 'Id'];
+  let singleDay = null;
   if (definition.latestEventDateOnly) {
     const { from, latest } = await loadSnapshotDays(pool, definition.domain);
     const isRolling = from && from < latest;
     request.input('fromDate', sql.Date, from);
     conditions.push(isRolling ? 'EventDate >= @fromDate' : 'EventDate = @fromDate');
     if (isRolling) orderBy = ['Id'];
+    else singleDay = latest;
   }
   const orderBySql = (alias = '') => `ORDER BY ${orderBy.map(c => `${alias}${c} DESC`).join(', ')}`;
 
@@ -282,6 +284,13 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
     `;
 
   const result = await request.query(sqlText);
+
+  // Lô đầu tiên của ngày mới ghi xong đúng giữa lúc đọc ngày và lúc đọc trang thì trang vừa đọc bị thiếu: đọc lại. Lượt đọc lại lấy cả ngày cũ
+  // nên không lặp nữa.
+  if (singleDay) {
+    const { latest } = await loadSnapshotDays(pool, definition.domain);
+    if (latest > singleDay) return runReport(pool, definition, filterValues, { page, pageSize }, forcedConditions);
+  }
 
   return result.recordset.map(parseRow);
 }

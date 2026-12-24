@@ -129,7 +129,7 @@ phạm vi được cấp thì trả lỗi `400`.
 | `maKho` | chuỗi | Mã kho vật lý (có thể nhiều mã kho cùng thuộc 1 siêu thị, có thể đổi theo thời gian) |
 | `maDiem` | chuỗi | **Mã Điểm** — mã định danh SIÊU THỊ, ỔN ĐỊNH lâu dài (không đổi dù siêu thị đổi/thêm mã kho) — **khuyến nghị dùng trường này làm khoá chính khi lưu trữ/đối chiếu dữ liệu phía đối tác**, không nên dùng `maKho` làm khoá cố định |
 | `tenSieuThi` | chuỗi | Tên siêu thị CHUẨN (đã dịch sẵn qua danh mục siêu thị nội bộ, không cần tự tra cứu) |
-| `ngay` | chuỗi (YYYY-MM-DD) | Ngày của số liệu tồn kho (= ngày đồng bộ gần nhất) |
+| `ngay` | chuỗi (YYYY-MM-DD) | Ngày của số liệu tồn kho. Trong lượt đồng bộ đầu tiên sau 0 giờ, một số dòng có thể vẫn mang ngày hôm trước: đây là số tồn mới nhất đang có, đừng lọc bỏ |
 | `ngayNhapGanNhat` | chuỗi (YYYY-MM-DD) hoặc `null` | Ngày NHẬP HÀNG gần nhất của đúng mã hàng này tại đúng siêu thị này — `null` nếu mã hàng chưa từng có lịch sử nhập (hàng tồn từ trước khi hệ thống theo dõi được) |
 | `capNhatLuc` | chuỗi (ISO 8601, có giờ:phút) | Thời điểm CHỐT số liệu tồn kho này — dùng để hiển thị "Tồn kho cập nhật lúc HH:mm" |
 

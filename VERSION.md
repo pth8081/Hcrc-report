@@ -66,6 +66,8 @@ mới có vài nghìn dòng đầu, nên đối tác nhận thiếu tồn kho ch
   vẫn đủ mọi mã. Mã chưa kịp ghi thì hiện số của lượt trước, `ngay` và `capNhatLuc` ghi đúng thời điểm của số đó. Lượt lỗi giữa chừng cũng
   không làm thiếu dòng.
 - **Không sót, không trùng khi đang lấy từng trang**: sang ngày mới, dòng cũ được sửa tại chỗ thay vì xoá rồi thêm lại, nên không nhảy trang.
+- Sửa thêm: 1 mã hàng biến mất khỏi nguồn hơn 3 ngày rồi quay lại có thể làm chốt chặn "Giữ lịch sử" khoá cả job tồn kho. Job này nay bỏ qua
+  chốt chặn đó, như job giá bán từ bản 14.68.
 - Mốc là 1 dòng trong `dwh.ReportFacts` (`Domain = 'ngay_dong_bo_du'`), không đổi cấu trúc CSDL, không hiện ở danh sách dữ liệu để phân quyền.
 - Máy thử, vừa ghi vừa đọc: bản cũ có lúc thiếu 22.000 trong 24.000 mã và trùng 2.000 dòng; bản mới không thiếu, không trùng. Tốc độ ghi như cũ.
 - Đối tác không phải sửa gì.

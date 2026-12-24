@@ -29,6 +29,9 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 **Cách kiểm tra**: trang "Lịch sử" ở api-admin, tìm `ton-kho`: thời gian mỗi lần gọi phải thấp hơn trước rõ rệt (trước trung bình hơn 3.000 ms).
 Sáng hôm sau chạy lại câu lệnh ở bước 3, `EventDate` phải là ngày mới.
 
+**Nếu phải quay ETL về bản cũ, hoặc tắt "đọc 1 lượt" (`ForceSinglePassExtract`) của job này**: mốc sẽ đứng yên, API vẫn đủ dòng nhưng chậm hơn và lẫn cả mã đã bỏ.
+Khi đó xoá dòng mốc trên `HCRC_DWH`: `DELETE FROM dwh.ReportFacts WHERE Domain = 'ngay_dong_bo_du';`
+
 ---
 
 ## 14.84 — API tồn kho lấy từng trang nhanh hơn

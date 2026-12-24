@@ -100,7 +100,7 @@ const LATEST_ONLY_DOMAINS = new Set(['giaban_zone_sku', 'vung_gia_stk']);
 
 // Bộ dữ liệu chốt số hiện tại, mỗi lượt mang về ĐỦ mọi mã với cùng 1 ngày, và có nơi đọc theo "ngày mới nhất" (bản 14.85, xem
 // lib/snapshotDay.js). Sang ngày mới thì đổi ngày của dòng cũ tại chỗ thay vì xoá rồi thêm lại: Id không đổi nên đối tác đang lấy dở từng
-// trang không bị sót hay trùng dòng.
+// trang không bị sót hay trùng dòng. Cũng bỏ qua chốt chặn như LATEST_ONLY_DOMAINS: 1 mã biến mất vài ngày rồi quay lại là đủ để chặn cả job.
 const SNAPSHOT_DOMAINS = new Set(['tonkho_chitiet_sku']);
 
 // SQL Server giới hạn tối đa 1000 dòng/câu INSERT...VALUES — chia lô an
@@ -377,7 +377,7 @@ async function upsertReportFactsChunk(pool, rows, { keepHistory = false, retried
     // trong CÙNG batch này, không tách Request thứ 2 nào nữa.
     const batchSql = keepHistory
       ? [setupSql, MERGE_SQL].join('\n')
-      : [setupSql, ...(rows.every(r => LATEST_ONLY_DOMAINS.has(r.domain)) ? [] : [STALE_GUARD_SQL]), rows.every(r => SNAPSHOT_DOMAINS.has(r.domain)) ? MOVE_STALE_SQL : `${DELETE_STALE_SQL}\n${MERGE_SQL}`].join('\n');
+      : [setupSql, ...(rows.every(r => LATEST_ONLY_DOMAINS.has(r.domain) || SNAPSHOT_DOMAINS.has(r.domain)) ? [] : [STALE_GUARD_SQL]), rows.every(r => SNAPSHOT_DOMAINS.has(r.domain)) ? MOVE_STALE_SQL : `${DELETE_STALE_SQL}\n${MERGE_SQL}`].join('\n');
     const mergeResult = await new sql.Request(tx).query(batchSql);
 
     await tx.commit();
