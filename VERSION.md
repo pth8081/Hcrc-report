@@ -67,16 +67,16 @@ Tính ra kho dữ liệu lúc nào cũng có hơn 1 câu truy vấn tồn kho đ
   mọi báo cáo phân trang qua API. Không đổi CSDL, thứ tự dòng và kết quả không đổi.
 - Lọc nhiều siêu thị (đối tác bị giới hạn phạm vi siêu thị) cũng nhanh hơn: để danh sách mã kho ở dạng bảng, và cho SQL Server chọn lại cách
   chạy theo số dòng thật ở mỗi lần gọi.
-- Máy thử, 800.000 dòng tồn kho trong bảng 3,1 triệu dòng, mỗi trang 1.000 dòng, 17 kiểu gọi ra kết quả giống hệt bản cũ:
+- Máy thử, 800.000 dòng tồn kho, mỗi trang 1.000 dòng, mọi kiểu gọi đã thử ra kết quả giống hệt bản cũ:
 
 | Lọc | Trang | Bản cũ (ms) | 14.84 (ms) |
 |---|---|---|---|
-| Không lọc | 1 | 26 | 28 |
-| Không lọc | 800 (cuối) | 2.088 | 92 |
-| 3 mã kho | 38 | 1.710 | 72 |
-| 16 mã kho | 400 (cuối) | 2.643 | 227 |
-| 32 mã kho | 1 | 62 | 214 |
-| 32 mã kho | 800 (cuối) | 2.654 | 263 |
+| Không lọc | 1 | 25 | 32 |
+| Không lọc | 800 (cuối) | 1.548 | 68 |
+| 3 mã kho | 30 | 2.685 | 63 |
+| 16 mã kho | 400 (cuối) | 2.542 | 135 |
+| 32 mã kho | 1 | 63 | 422 |
+| 32 mã kho | 800 (cuối) | 2.712 | 387 |
 
 - Chỉ áp dụng cho api-server. `rp-server/lib/reportEngine.js` vẫn lấy trang theo cách cũ.
 - **Có từ trước, chưa sửa**: lượt đồng bộ tồn kho đầu tiên sau 0 giờ ghi từng lô 2.000 dòng của ngày mới. Đối tác lấy tồn kho đúng lúc đó có thể

@@ -247,6 +247,7 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   // Dimensions/Measures thì SQL Server phải đọc và sắp xếp nội dung của mọi dòng khớp điều kiện chỉ để trả về 1 trang.
   // RECOMPILE: để SQL Server biết đúng ngày và số dòng thật khi chọn cách chạy. DISABLE_OPTIMIZER_ROWGOAL: không đoán "chỉ cần vài dòng
   // đầu" rồi dò từng dòng. Thiếu 1 trong 2 thì lọc từ 8 mã kho trở lên chậm hơn cách cũ.
+  // MAXDOP 1: chạy nhiều luồng thì cùng 1 câu lúc mất 1 giây, lúc 8 giây.
   const sqlText = definition.dedupeOverlapSync
     ? `
       ${prelude}
@@ -273,7 +274,7 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
       ) k
       JOIN dwh.ReportFacts r ON r.Id = k.Id
       ORDER BY r.EventDate DESC, r.Id DESC
-      OPTION (RECOMPILE, USE HINT('DISABLE_OPTIMIZER_ROWGOAL'));
+      OPTION (RECOMPILE, MAXDOP 1, USE HINT('DISABLE_OPTIMIZER_ROWGOAL'));
     `;
 
   const result = await request.query(sqlText);
