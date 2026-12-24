@@ -125,6 +125,8 @@ Job Live chạy 15 phút/lần và **đối soát từng ngày với DSMART** (`
 - Mốc đồng bộ cũ hơn 7 ngày (job mới tạo, đặt lại mốc, ETL tắt lâu): chạy 1 lượt theo cách quét cũ, rồi quay lại đối soát. Cách
   cũ chỉ quét từ ngày 1, các ngày của tháng trước chờ job Lịch sử.
 - Tháng đã qua do job Lịch sử lo như cũ, không đổi. Riêng ngày 1 thì job Live vẫn đối soát ngày cuối tháng trước.
+- Giới hạn còn lại: bill của tháng trước bị huỷ hết **sau** 7 giờ sáng ngày 1 (riêng ngày cuối tháng: sau ngày 1) thì số cũ vẫn còn, vì job Lịch sử chỉ
+  ghi dòng có trên nguồn, không đưa dòng cũ về 0.
 
 ## 3. Các bước triển khai (theo đúng thứ tự)
 
