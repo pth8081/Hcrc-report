@@ -791,7 +791,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     // (kẹp đó chỉ để che lệch nhịp đồng bộ TẠM THỜI của kỳ HIỆN TẠI đang
     // chạy — M-1/Y-1 là kỳ ĐÃ ĐÓNG SỔ, 2 domain đã ổn định, số âm (nếu có)
     // là THẬT, không kẹp để không che mất).
-    const ten = actualRow.dimensions.tenSieuThi || maDiem;
+    const ten = actualRow.dimensions.tenSieuThi || `${maDiem} (chưa khai tên)`;
     soLieuThangTruoc.push({ ten, tong: thucDatThangTruoc, leBuon: leBuonThangTruoc.get(maDiem) });
     soLieuNamTruoc.push({ ten, tong: thucDatCungKyNamTruoc, leBuon: leBuonNamTruoc.get(maDiem) });
     const { banLe: banLeThangTruoc = null, banBuon: banBuonThangTruoc = null } = (hasLastMonth && leBuonThangTruoc.get(maDiem)) || {};
