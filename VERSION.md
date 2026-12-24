@@ -61,14 +61,13 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 Người dùng báo số bill cùng kỳ 01-23/12/2025 lệch: báo cáo ra 243.232, file đối chiếu 240.435, trong khi doanh thu cùng kỳ khớp.
 
-- **Nguyên nhân**: doanh thu tính theo mã kho đang khai, còn DSMART chỉ ghi bill theo mã điểm. Điểm 278 năm trước bán ở kho 12781 với đúng 2.797
-  bill. Suy ra kho này không phải kho đang khai (chờ người dùng xem lại trang Ánh xạ): doanh thu bị loại đúng quy tắc "đổi kho thì không so
-  cùng kỳ", nhưng bill vẫn được đếm.
+- **Nguyên nhân**: doanh thu tính theo mã kho đang khai, còn DSMART chỉ ghi bill theo mã điểm. Điểm 278 (ST L4 Sài Đồng) đổi từ kho 12781 sang
+  12782, đã đối chiếu với file Ánh xạ người dùng gửi. Doanh thu cùng kỳ ở kho cũ bị loại đúng quy tắc "đổi kho thì không so cùng kỳ", nhưng
+  2.797 bill của kho cũ vẫn được đếm. Hiện chỉ có điểm này đổi kho.
 - **Sửa**: chỉ đếm bill của những ngày mà siêu thị có doanh thu được tính vào báo cáo. Áp dụng cho cả 3 cột Bill: kỳ này, tháng trước, cùng kỳ.
 - Siêu thị chưa từng đổi kho không thay đổi số nào.
 - **Chưa sửa, chờ người dùng quyết**: siêu thị đổi kho cũng làm lệch bill ở 2 báo cáo tổng hợp doanh thu (khối Năm, và khối Tháng của tháng đổi
-  kho) và ở kỳ hiện tại của 4 báo cáo "Doanh thu cuối ngày" khi xem khoảng ngày có ngày đổi kho. Cột cùng kỳ của 4 báo cáo này cũng lệch nếu siêu thị
-  đã đổi kho mà trang Ánh xạ khai kho mới ở cả 2 cột kho cũ và kho mới.
+  kho) và ở kỳ hiện tại của 4 báo cáo "Doanh thu cuối ngày" khi xem khoảng ngày có ngày đổi kho. Cột cùng kỳ của 4 báo cáo này đang đúng.
 
 ## 14.85 — Tồn kho luôn đủ dòng khi sang ngày mới
 
