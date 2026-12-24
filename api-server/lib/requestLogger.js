@@ -14,14 +14,17 @@ const liveTracker = require('./liveTracker');
 
 function requestLogger(req, res, next) {
   const startedAt = Date.now();
-  const trackerId = liveTracker.start({ endpoint: req.path, method: req.method });
+  // Lấy đường dẫn NGAY lúc bắt đầu (bản 14.83): khi trả lời xong, Express đã cắt phần đầu, chỉ còn "/apply" thay vì
+  // "/wholesale-price/apply", không biết là API nào.
+  const endpoint = req.path;
+  const trackerId = liveTracker.start({ endpoint, method: req.method });
 
   res.on('finish', () => {
     liveTracker.finish(trackerId);
 
     logRequest({
       consumerId: req.consumer?.id || null,
-      endpoint: req.path,
+      endpoint,
       method: req.method,
       statusCode: res.statusCode,
       durationMs: Date.now() - startedAt,

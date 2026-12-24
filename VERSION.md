@@ -57,6 +57,19 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.83 — API giá bán buôn: 1 siêu thị mất mạng không còn làm chậm mọi lần gọi
+
+Đối tác báo API bán buôn chậm. Log thật: các lần gọi `/apply` cuối cùng (08/12/2026) đều lỗi 502 sau đúng khoảng 10 giây, bằng thời gian
+tối đa chờ kết nối 1 siêu thị. Ngày 24/12/2026 mọi siêu thị đều kết nối được, nhưng khoảng 7% số lượt trao đổi bị khựng 0,2-1 giây.
+
+- Nơi không kết nối được thì lần đầu vẫn chờ tối đa 10 giây, trong 1 phút sau đó báo lỗi ngay. Các siêu thị khác vẫn ghi bình thường.
+- Tra mã hàng, ghi giá và COMMIT gộp trong 1 lượt trao đổi với mỗi siêu thị (trước là 4-5 lượt). Lỗi hoặc mất mạng giữa chừng thì SQL
+  Server tự huỷ, không ghi dở. Dòng giá đang bị phần mềm khác giữ thì báo lỗi sau 5 giây.
+- Trang "Log" ở api-admin ghi rõ siêu thị nào lỗi. Trang "Lịch sử" ghi đủ tên API (`/wholesale-price/apply` thay vì `/apply`).
+- Địa chỉ API, dữ liệu gửi lên và cấu trúc trả về không đổi, đối tác không phải sửa.
+- Máy thử, mỗi lượt trễ 40 ms: thêm giá từ 352 ms còn 132 ms. Có 1 nơi mất kết nối: từ 10 giây mỗi lần còn 0,1 giây từ lần thứ 2.
+- Sửa thêm: siêu thị có trigger trả bảng kết quả trên CSPRICE từng bị báo nhầm là đã ghi thành công dù chưa thêm dòng nào.
+
 ## 14.82 — API giá bán trả lời nhanh, giảm "Chưa có giá" do chờ lâu
 
 Người dùng báo app BRG Scan and Checkout hiện "Chưa có giá" ở mã 2002306816, trong khi DSMART và DWH đều có giá 21.000đ.

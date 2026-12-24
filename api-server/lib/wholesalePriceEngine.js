@@ -26,6 +26,7 @@
 // gửi (chỉ đổi NƠI OUTPUT ghi tạm, vẫn đọc lại y hệt số dòng/khoá vừa ghi).
 const { sql, getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
+const { logWarn } = require('./systemLog');
 
 class ValidationError extends Error {} // lỗi DO DỮ LIỆU đầu vào — 400
 class SkuNotFoundError extends Error {} // lỗi DO DỮ LIỆU (skuId không có trong danh mục/thiếu dữ liệu) — 400
@@ -159,107 +160,112 @@ async function loadStoreDataSources(storeCodes) {
   return { targets, missingStoreCodes };
 }
 
-// Tra đơn vị tính/hệ số quy đổi/mã thuế theo skuId TRÊN ĐÚNG pool của 1 mục
-// tiêu (HO hoặc 1 siêu thị) — SKU_DEF là danh mục RIÊNG từng nơi, không tra
-// 1 lần dùng chung cho mọi target.
-async function lookupSkuUnitInfo(pool, skuId) {
-  const result = await pool.request().input('skuId', sql.NVarChar(50), skuId)
-    .query('SELECT PICEUNIT, UNITCONV, TAX_CODE FROM dbo.SKU_DEF WHERE SKU_ID = @skuId');
-  const row = result.recordset[0];
-  if (!row || row.PICEUNIT == null || row.UNITCONV == null || row.TAX_CODE == null) {
+// Bản 14.83: mỗi nơi chỉ trao đổi 1 lượt cho cả việc tra SKU_DEF, ghi giá và COMMIT (trước là 4-5 lượt). Đường truyền tới các siêu
+// thị khoảng 7% số lượt bị khựng 0,2-1 giây (đo 24/12/2026), mà API phải chờ nơi chậm nhất, nên càng ít lượt càng nhanh.
+//   XACT_ABORT ON: lỗi hoặc mất kết nối giữa chừng thì SQL Server tự huỷ cả giao dịch, không ghi dở.
+//   LOCK_TIMEOUT: dòng giá đang bị phần mềm khác giữ thì báo lỗi sau 5 giây, không chờ hết 15 giây của đối tác.
+const BATCH_HEADER = 'SET NOCOUNT ON; SET XACT_ABORT ON; SET LOCK_TIMEOUT 5000;';
+// Dòng kết quả luôn là SELECT cuối cùng: trigger trên CSPRICE (nếu có) có thể trả thêm bảng kết quả ở trước.
+const lastRow = (result) => result.recordsets[result.recordsets.length - 1][0];
+
+// Ghi (upsert) giá bán buôn trên ĐÚNG 1 pool — trả { overwritten }. Đơn vị tính/hệ số quy đổi/mã thuế lấy từ SKU_DEF của chính nơi
+// đó: đây là danh mục RIÊNG từng nơi, không tra 1 lần dùng chung.
+async function applyPriceOnPool(pool, { custId, skuId, price, frDate, toDate }) {
+  const result = await pool.request()
+    .input('custId', sql.NVarChar(50), custId)
+    .input('skuId', sql.NVarChar(50), skuId)
+    .input('price', sql.Decimal(18, 2), price)
+    .input('frDate', sql.VarChar(10), frDate)
+    .input('toDate', sql.VarChar(10), toDate)
+    .query(`
+      ${BATCH_HEADER}
+      IF NOT EXISTS (SELECT 1 FROM dbo.SKU_DEF WHERE SKU_ID = @skuId AND PICEUNIT IS NOT NULL AND UNITCONV IS NOT NULL AND TAX_CODE IS NOT NULL)
+      BEGIN
+        SELECT 'noSku' AS Outcome, 0 AS Matched;
+        RETURN;
+      END;
+      DECLARE @Written TABLE (CustId NVARCHAR(50), SkuId NVARCHAR(50));
+      DECLARE @matched INT, @outcome VARCHAR(20) = 'updated';
+      BEGIN TRANSACTION;
+      UPDATE c
+      SET TYPE = '04', UNIT_SYMB = k.PICEUNIT, BASE_UNIT = k.PICEUNIT, UNITCONV = k.UNITCONV,
+          LASTWSPR = c.WSPRICE, WSPRICE = @price,
+          VAT_INCL = 1, TAX_CODE = k.TAX_CODE, STATUS = 1, FR_DATE = @frDate, TO_DATE = @toDate,
+          MODI_DATE = GETDATE(), OPEN_DATE = GETDATE()
+      OUTPUT INSERTED.CUST_ID, INSERTED.SKU_ID INTO @Written
+      FROM dbo.CSPRICE c JOIN dbo.SKU_DEF k ON k.SKU_ID = c.SKU_ID
+      WHERE c.CUST_ID = @custId AND c.SKU_ID = @skuId;
+      SELECT @matched = COUNT(*) FROM @Written;
+      IF @matched = 0 -- chưa có giá: thêm dòng mới
+      BEGIN
+        SET @outcome = 'inserted';
+        INSERT INTO dbo.CSPRICE (CUST_ID, TYPE, SKU_ID, UNIT_SYMB, BASE_UNIT, UNITCONV, WSPRICE, VAT_INCL, TAX_CODE, OPEN_DATE, MODI_DATE, STATUS, FR_DATE, TO_DATE)
+        OUTPUT INSERTED.CUST_ID, INSERTED.SKU_ID INTO @Written
+        SELECT @custId, '04', @skuId, PICEUNIT, PICEUNIT, UNITCONV, @price, 1, TAX_CODE, GETDATE(), GETDATE(), 1, @frDate, @toDate
+        FROM dbo.SKU_DEF WHERE SKU_ID = @skuId;
+        SELECT @matched = COUNT(*) FROM @Written;
+      END;
+      IF @matched = 1 COMMIT TRANSACTION; ELSE ROLLBACK TRANSACTION;
+      SELECT @outcome AS Outcome, @matched AS Matched;
+    `);
+  const { Outcome: outcome, Matched: matched } = lastRow(result);
+  if (outcome === 'noSku') {
     throw new SkuNotFoundError(`skuId "${skuId}" không tồn tại trong SKU_DEF hoặc thiếu Đơn vị tính/Hệ số quy đổi/Mã thuế`);
   }
-  return { unit: row.PICEUNIT, unitConv: row.UNITCONV, taxCode: row.TAX_CODE };
-}
-
-// Ghi (upsert) giá bán buôn trên ĐÚNG 1 pool — trả { overwritten }.
-async function applyPriceOnPool(pool, { custId, skuId, price, frDate, toDate }) {
-  const { unit, unitConv, taxCode } = await lookupSkuUnitInfo(pool, skuId);
-
-  const tx = new sql.Transaction(pool);
-  await tx.begin();
-  try {
-    const updateResult = await new sql.Request(tx)
-      .input('custId', sql.NVarChar(50), custId)
-      .input('skuId', sql.NVarChar(50), skuId)
-      .input('unit', unit)
-      .input('unitConv', unitConv)
-      .input('price', sql.Decimal(18, 2), price)
-      .input('taxCode', taxCode)
-      .input('frDate', sql.VarChar(10), frDate)
-      .input('toDate', sql.VarChar(10), toDate)
-      .query(`
-        DECLARE @Updated TABLE (CustId NVARCHAR(50), SkuId NVARCHAR(50));
-        UPDATE dbo.CSPRICE
-        SET TYPE = '04', UNIT_SYMB = @unit, BASE_UNIT = @unit, UNITCONV = @unitConv,
-            LASTWSPR = WSPRICE, WSPRICE = @price,
-            VAT_INCL = 1, TAX_CODE = @taxCode, STATUS = 1, FR_DATE = @frDate, TO_DATE = @toDate,
-            MODI_DATE = GETDATE(), OPEN_DATE = GETDATE()
-        OUTPUT INSERTED.CUST_ID, INSERTED.SKU_ID INTO @Updated
-        WHERE CUST_ID = @custId AND SKU_ID = @skuId;
-        SELECT CustId, SkuId FROM @Updated;
-      `);
-
-    if (updateResult.recordset.length > 1) {
-      throw new IntegrityError(`Khớp ${updateResult.recordset.length} dòng CSPRICE cho (custId="${custId}", skuId="${skuId}") — vượt quá 1, dừng để tránh ghi sai`);
-    }
-    if (updateResult.recordset.length === 1) {
-      await tx.commit();
-      return { overwritten: true };
-    }
-
-    // UPDATE khớp 0 dòng — chưa có giá, INSERT dòng mới.
-    const insertResult = await new sql.Request(tx)
-      .input('custId', sql.NVarChar(50), custId)
-      .input('skuId', sql.NVarChar(50), skuId)
-      .input('unit', unit)
-      .input('unitConv', unitConv)
-      .input('price', sql.Decimal(18, 2), price)
-      .input('taxCode', taxCode)
-      .input('frDate', sql.VarChar(10), frDate)
-      .input('toDate', sql.VarChar(10), toDate)
-      .query(`
-        DECLARE @Inserted TABLE (CustId NVARCHAR(50), SkuId NVARCHAR(50));
-        INSERT INTO dbo.CSPRICE (CUST_ID, TYPE, SKU_ID, UNIT_SYMB, BASE_UNIT, UNITCONV, WSPRICE, VAT_INCL, TAX_CODE, OPEN_DATE, MODI_DATE, STATUS, FR_DATE, TO_DATE)
-        OUTPUT INSERTED.CUST_ID, INSERTED.SKU_ID INTO @Inserted
-        VALUES (@custId, '04', @skuId, @unit, @unit, @unitConv, @price, 1, @taxCode, GETDATE(), GETDATE(), 1, @frDate, @toDate);
-        SELECT CustId, SkuId FROM @Inserted;
-      `);
-    if (insertResult.recordset.length !== 1) {
-      throw new IntegrityError(`INSERT CSPRICE không trả đúng 1 dòng cho (custId="${custId}", skuId="${skuId}")`);
-    }
-    await tx.commit();
-    return { overwritten: false };
-  } catch (err) {
-    await tx.rollback().catch(() => {});
-    throw err;
+  if (matched !== 1) {
+    throw new IntegrityError(`Ghi ${matched} dòng CSPRICE cho (custId="${custId}", skuId="${skuId}") thay vì đúng 1 dòng, đã huỷ để tránh ghi sai`);
   }
+  return { overwritten: outcome === 'updated' };
 }
 
 // Xoá giá bán buôn trên ĐÚNG 1 pool — trả { alreadyGone }. Khớp 0 dòng
 // KHÔNG phải lỗi (coi như đã đạt mục tiêu "không còn giá này", theo đúng
 // yêu cầu đối tác).
 async function deletePriceOnPool(pool, { custId, skuId }) {
-  const tx = new sql.Transaction(pool);
-  await tx.begin();
+  const result = await pool.request()
+    .input('custId', sql.NVarChar(50), custId)
+    .input('skuId', sql.NVarChar(50), skuId)
+    .query(`
+      ${BATCH_HEADER}
+      DECLARE @Deleted TABLE (CustId NVARCHAR(50));
+      DECLARE @matched INT;
+      BEGIN TRANSACTION;
+      DELETE FROM dbo.CSPRICE
+      OUTPUT DELETED.CUST_ID INTO @Deleted
+      WHERE CUST_ID = @custId AND SKU_ID = @skuId;
+      SELECT @matched = COUNT(*) FROM @Deleted;
+      IF @matched <= 1 COMMIT TRANSACTION; ELSE ROLLBACK TRANSACTION;
+      SELECT @matched AS Matched;
+    `);
+  const matched = lastRow(result).Matched;
+  if (matched > 1) {
+    throw new IntegrityError(`Khớp ${matched} dòng CSPRICE cho (custId="${custId}", skuId="${skuId}") lúc xoá — vượt quá 1, đã huỷ để tránh xoá nhầm`);
+  }
+  return { alreadyGone: matched === 0 };
+}
+
+// Nơi vừa không kết nối được (bản 14.83): trong 1 phút sau đó báo lỗi ngay, không thử lại. Trước đây 1 siêu thị mất mạng làm MỌI lần
+// gọi chờ đủ 10 giây rồi mới báo lỗi (log thật 08/12/2026), dù các siêu thị khác đã ghi xong từ lâu.
+const UNREACHABLE_MS = 60 * 1000;
+const unreachable = new Map(); // dataSourceId -> { until, message }
+
+const isConnectionFailure = (err) => err instanceof sql.ConnectionError || err.code === 'ETIMEOUT';
+
+async function runOnTarget({ storeCode, storeName, dataSourceId }, fn) {
+  const down = unreachable.get(dataSourceId);
+  if (down && Date.now() < down.until) {
+    throw Object.assign(new Error(`Đang mất kết nối, thử lại sau ${Math.ceil((down.until - Date.now()) / 1000)} giây (${down.message})`), { isLogged: true });
+  }
   try {
-    const result = await new sql.Request(tx)
-      .input('custId', sql.NVarChar(50), custId)
-      .input('skuId', sql.NVarChar(50), skuId)
-      .query(`
-        DECLARE @Deleted TABLE (CustId NVARCHAR(50));
-        DELETE FROM dbo.CSPRICE
-        OUTPUT DELETED.CUST_ID INTO @Deleted
-        WHERE CUST_ID = @custId AND SKU_ID = @skuId;
-        SELECT CustId FROM @Deleted;
-      `);
-    if (result.recordset.length > 1) {
-      throw new IntegrityError(`Khớp ${result.recordset.length} dòng CSPRICE cho (custId="${custId}", skuId="${skuId}") lúc xoá — vượt quá 1, dừng để tránh xoá nhầm`);
-    }
-    await tx.commit();
-    return { alreadyGone: result.recordset.length === 0 };
+    const value = await fn(await getPoolForDataSource(dataSourceId));
+    unreachable.delete(dataSourceId);
+    return value;
   } catch (err) {
-    await tx.rollback().catch(() => {});
+    if (isConnectionFailure(err)) {
+      unreachable.set(dataSourceId, { until: Date.now() + UNREACHABLE_MS, message: err.message });
+      logWarn(`⚠️  [giá bán buôn] ${storeCode} (${storeName}) không kết nối được hoặc quá thời gian chờ, tạm bỏ qua nơi này 1 phút: ${err.message}`);
+      err.isLogged = true;
+    }
     throw err;
   }
 }
@@ -269,10 +275,11 @@ async function deletePriceOnPool(pool, { custId, skuId }) {
 // các target khác. Trả { results, allOk } — results theo đúng thứ tự
 // targets, mỗi phần tử { storeCode, ok, overwritten?/alreadyGone?, error?, kind? }.
 async function runOnAllTargets(targets, fn) {
-  const settled = await Promise.allSettled(targets.map(async (t) => {
-    const pool = await getPoolForDataSource(t.dataSourceId);
-    return fn(pool, t);
-  }));
+  const settled = await Promise.allSettled(targets.map(t => runOnTarget(t, fn)));
+  // Mỗi lần gọi tối đa 1 dòng log: lỗi do dữ liệu gửi lên thường giống nhau ở mọi siêu thị.
+  const failed = settled.flatMap((s, i) => (s.status === 'rejected' && !s.reason.isLogged && !(s.reason instanceof SkuNotFoundError)
+    ? [{ storeCode: targets[i].storeCode, message: s.reason.message }] : []));
+  if (failed.length) logWarn(`⚠️  [giá bán buôn] Lỗi tại ${failed.map(f => f.storeCode).join(', ')}: ${failed[0].message}`);
   const results = settled.map((s, i) => {
     const { storeCode, storeName } = targets[i];
     if (s.status === 'fulfilled') return { storeCode, storeName, ok: true, ...s.value };
@@ -293,7 +300,7 @@ async function runOnAllTargets(targets, fn) {
 // kiện đối tác nêu rõ — chỉ tồn tại thôi CHƯA ĐỦ, khách bị khoá
 // (BLOCK_CODE <> 0) vẫn phải báo KHÔNG hợp lệ).
 // skuId hợp lệ = tồn tại trong dbo.SKU_DEF (bảng ĐÃ dùng sẵn ở
-// lookupSkuUnitInfo() — cùng 1 nguồn, không cần bảng mới).
+// applyPriceOnPool() — cùng 1 nguồn, không cần bảng mới).
 //
 // Cả 2 TRÊN ĐÚNG pool HO (DEALER/SKU_DEF là bảng CHUNG, không theo từng
 // siêu thị — dùng lại NGUYÊN kết nối HO đã cấu hình sẵn cho apply/delete).

@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.83 — API giá bán buôn: 1 siêu thị mất mạng không còn làm chậm mọi lần gọi
+
+**Không đổi CSDL, không build lại trang nào, không khởi động lại ETL.** Đối tác không phải sửa gì. Gồm luôn 14.82.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "UNREACHABLE_MS" /opt/Hcrc-report/api-server/lib/wholesalePriceEngine.js` phải ra `2`.
+2. `sudo -u hcrc -H pm2 restart hcrc-api-server`. Tránh lúc đối tác đang áp giá hàng loạt: lần gọi dở dang sẽ báo lỗi, áp lại là được.
+
+**Cách kiểm tra**: nhờ đối tác áp thử 1 mã rồi xoá. Trang "Lịch sử" ở api-admin phải có dòng `/wholesale-price/apply` mã 200, thường dưới
+2 giây. Lỗi 502 thì xem trang "Log", dòng "[giá bán buôn]" ghi rõ siêu thị nào.
+
+---
+
 ## 14.82 — API giá bán trả lời nhanh, giảm "Chưa có giá" do chờ lâu
 
 **Không đổi CSDL, không build lại trang nào, không khởi động lại ETL.** Đối tác không phải sửa gì.
