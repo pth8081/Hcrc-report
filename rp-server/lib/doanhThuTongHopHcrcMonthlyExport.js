@@ -117,6 +117,7 @@ function buildSummarySheet({ stores, storeRows, sources, dates, titlePrefix, clo
 
   const systemByDay = byDay.map(amountsOf => rows.reduce((s, r) => {
     const a = amountsOf(r.__storeKey);
+    if (r.__dongCua && !a.tongCong && !a.soBill) return s; // ngày để trống thì không cộng cả lãi gộp, như sheet ngày
     for (const k of Object.keys(s)) if (k !== 'soBill' || r.soBillMonth !== null) s[k] += a[k]; // cửa hàng không tách được số bill thì không đếm, như dòng tổng
     return s;
   }, { banLe: 0, banBuon: 0, tongCong: 0, laiGop: 0, soBill: 0 }));
@@ -154,7 +155,7 @@ function buildSummarySheet({ stores, storeRows, sources, dates, titlePrefix, clo
           label: `Luỹ kế tháng ${last.slice(5, 7)}/${last.slice(0, 4)} (tới ${last.slice(8)}/${last.slice(5, 7)})`, color: 'blue',
           keys: ['dtBanBuonMonth', 'dtBanLeMonth', 'tongCongMonth', 'khDoanhThuThang', 'hoanThanhDTLuyKeThang']
         },
-        { label: 'Doanh thu từng ngày (bán buôn + bán lẻ)', color: 'green', keys: dayKeys }
+        { label: dates.length < 5 ? 'Từng ngày' : 'Doanh thu từng ngày (bán buôn + bán lẻ)', color: 'green', keys: dayKeys }
       ]
     },
     rows: out,

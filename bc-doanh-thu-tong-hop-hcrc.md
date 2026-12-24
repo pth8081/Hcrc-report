@@ -246,7 +246,8 @@ công thức ĐANG DÙNG, không nhắc lại quá trình sửa):
   tháng) — nên % hoàn thành năm chỉ có ý nghĩa so với phần kế hoạch của
   CÁC THÁNG ĐÃ QUA, không phải cả năm.
 - **Nút "Xuất Excel theo tháng (1 sheet/ngày)"** (xuất thêm, ngoài xem
-  trên web) — mỗi sheet là 1 ngày trong tháng (từ ngày 1 tới "ngày neo"
+  trên web) — sheet đầu là "Tổng hợp" (bản 14.89, xem mục riêng bên dưới), sau đó
+  mỗi sheet là 1 ngày trong tháng (từ ngày 1 tới "ngày neo"
   đang chọn), xếp các siêu thị thành 3 nhóm **"I. CHUỖI MART"**/**"II.
   CHUỖI MINIMART"**/**"III. CHUỖI KHO"** (nhóm "CHUỖI KHO" thêm từ bản
   10.99, khai qua `LoaiChuoi='KHO'` — mã Điểm CHƯA khai `LoaiChuoi` nào
@@ -354,7 +355,8 @@ không chặn số liệu Doanh thu/Lãi gộp/Bán buôn-lẻ chính.
 theo yêu cầu người dùng — "tháng nào 29 thì 29 sheet, tháng nào 30 thì 30
 sheet... ngày 17/11 thì 17 sheet"). Nút MỚI "Xuất Excel theo tháng (1
 sheet/ngày)" chỉ hiện ở trang xem báo cáo này — bấm ra 1 file .xlsx,
-**số SHEET = đúng số ngày từ đầu tháng tới "ngày neo"** (giá trị đang chọn
+**số SHEET NGÀY = đúng số ngày từ đầu tháng tới "ngày neo"**, cộng 1 sheet
+"Tổng hợp" ở đầu từ bản 14.89 (giá trị đang chọn
 ở bộ lọc "Ngày báo cáo", mặc định hôm nay) — KHÔNG cố định 31 sheet như
 file mẫu gốc người dùng gửi (file mẫu có cả sheet "31.11" dù tháng 11 chỉ
 30 ngày, toàn bộ số liệu dòng đó = 0 — là sheet THỪA giữ lại khi người
@@ -407,8 +409,8 @@ bản 10.86) — chỉ cần `git pull` + build lại `rp-user` (route mới
 chạy script seed nào).
 
 **Kiểm tra**: bấm nút "Xuất Excel theo tháng (1 sheet/ngày)" ở ngày neo
-bất kỳ (vd 17/11) — file tải về phải có ĐÚNG 17 sheet tên `01.11` tới
-`17.11`, mỗi sheet có đủ nhóm MART/MINIMART + dòng Tổng, số liệu khớp
+bất kỳ (vd 17/11) — file tải về phải có sheet "Tổng hợp" rồi tới ĐÚNG 17 sheet tên `01.11` tới
+`17.11`, mỗi sheet ngày có đủ nhóm MART/MINIMART + dòng Tổng, số liệu khớp
 đúng số xem được trên web (Phase 1) khi đổi "Ngày báo cáo" sang ngày
 tương ứng từng sheet.
 

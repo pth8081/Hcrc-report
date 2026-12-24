@@ -349,7 +349,7 @@ function addReportSheet(workbook, definition, rows, sheetName) {
     dataStartRow = r2 + 1;
     // freezeColumns (bản 14.89): số cột đầu luôn đứng yên khi cuộn ngang, cho sheet nhiều cột. Tiêu đề căn trái để không trôi khỏi màn hình.
     sheet.views = [{ state: 'frozen', ySplit: dataStartRow - 1, ...(definition.freezeColumns ? { xSplit: definition.freezeColumns } : {}) }];
-    if (definition.freezeColumns) titleCell.alignment = { ...titleCell.alignment, horizontal: 'left', wrapText: false };
+    if (definition.freezeColumns) titleCell.alignment = { ...titleCell.alignment, horizontal: 'left' };
   } else {
     // Bản 9.42 (theo yêu cầu người dùng — "chuyển tất cả báo cáo Mua
     // hàng/Vận hành/Báo cáo tự do/Báo cáo kinh doanh sang màu bản 9.40") —
@@ -542,7 +542,7 @@ function addReportSheet(workbook, definition, rows, sheetName) {
   const tableWidth = columns.reduce((sum, _, i) => sum + sheet.getColumn(i + 1).width, 0);
   // 409 = chiều cao dòng tối đa Excel chấp nhận.
   const titleLines = tableWidth ? Math.ceil((String(definition.title || '').length * 1.5) / tableWidth) : 1;
-  if (titleLines > 1 && !definition.freezeColumns) sheet.getRow(titleCellRef.row).height = Math.min(409, 22 * titleLines);
+  if (titleLines > 1) sheet.getRow(titleCellRef.row).height = Math.min(409, 22 * titleLines);
 }
 
 async function exportExcel(definition, rows) {
