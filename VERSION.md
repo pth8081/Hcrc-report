@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.93 — Đơn đã huỷ không còn sót trong báo cáo theo phiếu, theo mã hàng
+
+- Rà toàn bộ nguồn báo cáo: VIEW bán hàng, nhập hàng, voucher đều đã bỏ đơn huỷ. Chỗ sót là đơn bị huỷ SAU khi đã đồng bộ, bản cũ vẫn nằm trong kho dữ liệu.
+- 12 nguồn theo phiếu và theo mã hàng chuyển sang so từng ngày với DSMART như bản 14.90, dòng không còn trên DSMART thì xoá: Chân dung khách hàng, Voucher thu hồi, B2B trong lẻ, Khách hàng theo
+  tuần, 2 báo cáo giá nhập, nhập hàng (theo mã, ngành hàng, siêu thị), đơn đặt hàng, số bán của nhóm báo cáo tồn kho. "Truy xuất hàng hoá" có cách bỏ riêng cho 7 ngày gần nhất.
+- Phiếu nhập, hoá đơn vào DSMART trễ (ghi ngày hôm trước) nay cũng lên đủ. Trước đây vài nguồn chỉ đọc đúng ngày mới nhất.
+- DSMART đang thiếu số thì giữ số cũ, chờ đủ lâu mới coi là huỷ thật.
+- Không đụng nguồn của 4 báo cáo "Doanh thu cuối ngày" và dữ liệu các tháng trước.
+- Thêm quy tắc A11 và F3. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
+
 ## 14.92 — Bán buôn: không bỏ sót phiếu trống loại đối tượng, 3 cột cân với B2B
 
 Kết quả đối chiếu số thật ngày 24/12/2026: sau bản 14.91, 3 cột CTTV/Horeca/Khách buôn trên báo cáo còn thấp hơn B2B

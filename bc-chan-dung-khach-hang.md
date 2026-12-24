@@ -65,6 +65,9 @@ sheet CỐ ĐỊNH ("Chi tiết"/"Tổng hợp"/"So sánh Thẻ/App/Vãng lai", 
 **Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi mọi sheet: bill, doanh số, lợi nhuận, số bill, ngày giao dịch đầu/cuối, số lần dùng voucher, ngành hàng mua nhiều nhất và xếp hạng khách.
 Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
 
+**Đơn đã huỷ (bản 14.93)**: bill, voucher đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
+
 ## 2. Nguồn dữ liệu
 
 ### 2.1. Danh tính khách hàng — domain `the_khach_hang`

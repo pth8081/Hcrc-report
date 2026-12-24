@@ -56,6 +56,9 @@ Ghi chú "(không bao gồm 07 Siêu thị chuyển đổi sang FujiMart)" trong
 mẫu — KHÔNG cần xử lý riêng: siêu thị đã chuyển đổi/ngừng dùng DSMART16
 tự nhiên không còn dữ liệu mới, tự "biến mất" khỏi số liệu.
 
+**Đơn đã huỷ (bản 14.93)**: hoá đơn đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
+
 ## 1b. Sheet "Biểu đồ" khi "Xuất Excel" (bản 11.26)
 
 **Theo yêu cầu người dùng** (phát hiện qua đối chiếu lại file mẫu gốc —

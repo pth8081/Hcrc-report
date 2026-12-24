@@ -43,6 +43,9 @@ như các báo cáo nhập hàng khác — nếu sau này phát hiện `'333'` k
 giờ có khuyến mãi thì `bc-pmh-gianhap-km` tự nhiên không có dòng nào
 thuộc kênh đó, không sai gì (không cần sửa VIEW).
 
+**Đơn đã huỷ (bản 14.93)**: phiếu nhập đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
+
 ## 2. Nguồn dữ liệu
 
 2 VIEW MỚI, độc lập, trên CSDL `DSMART16`:

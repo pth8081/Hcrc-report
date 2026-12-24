@@ -74,6 +74,9 @@ có thể nhận nhiều đợt, mỗi đợt 1 ngày khác nhau.
 thị thật trên DSMART16, KHÔNG phải `SKU_ID` nội bộ), "Tên hàng" lấy từ
 đúng bảng danh mục `SKU_DEF` (không phải mã trần).
 
+**Đơn đã huỷ (bản 14.93)**: đơn đặt hàng, phiếu nhập đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
+
 ## 1. Nguồn dữ liệu DSmart16 (theo DBA xác nhận — CÓ MÂU THUẪN MỚI, xem cảnh báo 06/10/2026)
 
 - `ON_ORDER` — đơn hàng (bảng trạng thái SỐNG, KHÔNG dùng cho báo cáo —
@@ -145,7 +148,7 @@ lại DBA:
 | `F` | Đã nhập hết | Hiện bình thường |
 | `M` | Đơn sửa | Hiện bình thường (coi như đang hoạt động, giống `P`/`C`) |
 | `D` | Đã xoá | Hiện bình thường, có cột trạng thái để người xem tự lọc |
-| `E` | Đã huỷ | Hiện bình thường, có cột trạng thái để người xem tự lọc |
+| `E` | Đã huỷ | Loại hẳn, không hiện (xem ngay dưới) |
 
 **ĐÃ XÁC NHẬN (06/10/2026, nguyên văn người dùng)**: *"loại cả đơn xóa
 nữa bạn chỉ lấy đơn đặt thực tế và nhập thực tế"* — `D` (Đã xoá) VÀ `E`

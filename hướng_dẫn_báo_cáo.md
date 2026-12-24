@@ -1846,6 +1846,34 @@ Báo cáo doanh thu mới PHẢI lấy danh sách siêu thị qua `rp-server/lib
 
 ---
 
+## 16.3. Đơn đã huỷ không được tính vào báo cáo (bản 14.93)
+
+Quy tắc A11 ở `quy_tắc_hệ_thống.md`. Phải đủ 2 lớp:
+
+1. **VIEW nguồn bỏ dòng đã huỷ**: bán hàng `STATUS <> 'D'`; nhập hàng, đặt hàng `STATUS NOT IN ('D','E')`; voucher `STATUS IN ('N','1')`.
+2. **Bỏ được cả đơn huỷ SAU khi đã đồng bộ**: dòng đó biến mất khỏi VIEW, nhưng bản cũ vẫn nằm trong kho dữ liệu nếu job chỉ ghi thêm. Nguồn theo phiếu hoặc theo mã
+   hàng phải khai vào `SALES_DAY_DOMAINS` ở `etl/lib/salesDayReconcile.js`, job tự so từng ngày với DSMART và xoá dòng không còn.
+
+| Nguồn đã có lớp 2 | Báo cáo dùng |
+|---|---|
+| `khach_hang_giao_dich`, `khach_hang_nganh_hang` | Chân dung khách hàng |
+| `voucher_thu_hoi` | Voucher thu hồi, Chân dung khách hàng |
+| `donhang_sku_caogiatri` | B2B trong lẻ ở báo cáo MTD theo kế hoạch |
+| `banbuon_chitiet` | Bán buôn chi tiết, CTTV/Horeca/Khách buôn ở báo cáo MTD theo kế hoạch |
+| `doanhthu_sku_nganhhang` | Báo cáo theo mã hàng (Top 200 Sale, Forecast Post, ASM...), API số lượng bán |
+| `banhang_sku` | Báo cáo tồn kho hết hàng, tồn theo ngưỡng, cảnh báo tồn, phủ hàng Core |
+| `pmh_gianhap_thuong`, `pmh_gianhap_km` | BC thay đổi giá nhập |
+| `nhaphang_sku_nganhhang`, `nhaphang_nganhhang`, `nhaphang_chinhanh` | Nhập hàng theo mã hàng, theo ngành hàng, Kế hoạch nhập hàng |
+| `don_dat_hang` | Các báo cáo đặt hàng, nhập hàng, so sánh |
+| `hoadon_khoanggia_chinhanh` | Khách hàng theo tuần |
+| `truy_xuat_hang_hoa` (`dropMissingFacts()`) | Truy xuất hàng hoá, chỉ 7 ngày gần nhất |
+
+- **Bao lâu thì hết trên báo cáo**: hôm nay và hôm qua khoảng 15 đến 30 phút; các ngày khác trong tháng đang mở trễ nhất sáng hôm sau. Huỷ cả loạt ở 1 siêu thị thì chờ thêm khoảng
+  1 giờ, cả loạt ở nhiều siêu thị thì 24 giờ, để chắc là huỷ thật chứ không phải DSMART đang thiếu số.
+- **Tháng đã đóng** không sửa lại.
+- **Doanh thu theo siêu thị, theo ngành hàng, theo thẻ** (có 4 báo cáo "Doanh thu cuối ngày") là số tổng, job đọc lại 7 ngày gần nhất và ghi đè nên phiếu huỷ trong 7 ngày tự trừ. Phiếu cũ
+  hơn 7 ngày mới huỷ thì chưa trừ. Không chuyển các nguồn này sang cách mới khi chưa hỏi người dùng.
+
 ## 17. Danh mục báo cáo — TOÀN BỘ báo cáo đã có + file hướng dẫn riêng
 
 **Theo yêu cầu người dùng (bản 9.64)** — bảng này là "bản tổng hợp" DUY

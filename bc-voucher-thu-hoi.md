@@ -49,6 +49,9 @@ TRƯỚC khi liệt kê/cộng dồn "Tổng cộng" (xem `dedupeRowsByEntityDat
 LẪN "Lịch sử"**, không phải chỉ "Live" như một số người dùng từng hiểu
 nhầm.
 
+**Đơn đã huỷ (bản 14.93)**: voucher đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
+
 ## 2. Nguồn dữ liệu
 
 Domain `voucher_thu_hoi`, VIEW MỚI `dbo.vw_VoucherThuHoi` trên CSDL

@@ -145,6 +145,10 @@ thành công. Script `node etl/scripts/resyncTruyXuatHangHoaWatermark.js
 --confirm` (xem mục 3 bước 12) vẫn giữ lại để chạy TAY khi cần — ví dụ nếu
 etl-admin báo lỗi tự động backfill (xem Log server).
 
+**Đơn đã huỷ (bản 14.93)**: bill đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3. Riêng báo cáo này chỉ tự bỏ được bill huỷ trong khoảng 7 ngày gần nhất
+của tháng đang mở, vì chỉ đọc lại 7 ngày.
+
 ## 2. Nguồn dữ liệu
 
 **VIEW MỚI** — xem SQL đầy đủ ở "deploy/VIEW DSMART16 (trung tâm)/Thiết

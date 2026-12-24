@@ -67,6 +67,10 @@ khảo thêm).
 **Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi danh sách và cả phần tính Top mặt hàng bán chạy toàn chuỗi.
 Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
 
+**Đơn đã huỷ (bản 14.93)**: bill đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3. Áp dụng cho số bán
+theo mã hàng của mọi báo cáo dùng nguồn `banhang_sku`, với điều kiện VIEW `vw_BanHangTheoSKU` trên DSMART16 có điều kiện `STATUS <> 'D'` (Bước 1).
+
 ## 2. Việc cần làm (theo đúng thứ tự)
 
 | # | Việc | Ai làm |
@@ -113,7 +117,8 @@ SELECT
 FROM dbo.STRANS s
 JOIN dbo.SKU_DEF k ON k.SKU_ID = s.SKU_ID
 JOIN dbo.STOCK st ON st.STK_ID = s.STK_ID
-WHERE s.TRANS_CODE IN ('01', '02')  -- CHỈ VÍ DỤ — thay đúng mã bán lẻ thật
+WHERE s.STATUS <> 'D'                 -- BẮT BUỘC: bỏ dòng đã huỷ (bản 14.93)
+  AND s.TRANS_CODE IN ('01', '02')  -- CHỈ VÍ DỤ — thay đúng mã bán lẻ thật
 GROUP BY s.STK_ID, st.STK_NAME_U, s.SKU_ID, k.SKU_CODE, k.FULL_NAME_U, CAST(s.TRAN_DATE AS DATE);
 GO
 ```

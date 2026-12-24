@@ -130,7 +130,13 @@ async function extract(srcPool, lastSyncedAt) {
   // LẠI MÃI MÃI đúng 1 cửa sổ trống, không bao giờ tiến tới cửa sổ kế
   // tiếp (watermark chỉ tiến theo WORK_DATE của dòng dữ liệu THẬT, không
   // theo "đã quét xong tới đâu").
-  return { rows, maxUpdatedAt: scanUntil };
+  // doiSoat (bản 14.93): bill bị huỷ sau khi đã đồng bộ thì biến mất khỏi VIEW, runSync.js dựa vào đây để xoá dòng cũ khỏi kho dữ liệu. Chỉ xét
+  // mã hàng đang theo dõi: mã đã bỏ khỏi danh sách thì không đọc nữa, không phải đã huỷ.
+  const watched = new Set(watchlist.map(code => code.toUpperCase()));
+  return {
+    rows, maxUpdatedAt: scanUntil,
+    doiSoat: { from: effectiveSince, to: scanUntil, belongs: (dims) => watched.has(String(dims.MaHangHienThi || '').trim().toUpperCase()) }
+  };
 }
 
 function transform(row) {

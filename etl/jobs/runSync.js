@@ -15,7 +15,7 @@ const { PRICE_DOMAIN, reconcilePrices } = require('../lib/giaBanReconcile');
 const { syncPromotions } = require('../lib/khuyenMaiGiaSync');
 const { upsertReportFacts } = require('../lib/upsert');
 const { SNAPSHOT_DOMAINS, markSnapshotComplete } = require('../lib/snapshotDay');
-const { usesSalesDayReconcile, needsBackfill, reconcileSalesDays } = require('../lib/salesDayReconcile');
+const { usesSalesDayReconcile, dayJob, needsBackfill, reconcileSalesDays, dropMissingFacts } = require('../lib/salesDayReconcile');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
 const sourcesRegistry = require('../sources');
@@ -434,10 +434,10 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // scanFrom — truyền TRỰC TIẾP cho extractTable() (SỬA theo review phát
   // hiện: KHÔNG để extractTable tự tính lại từ `lastSyncedAt` — xem chú
   // thích đầy đủ ở quyết định resume bên dưới và ở tableSyncEngine.js).
-  async function extractBatch(scanFrom, pagination, scanUntil) {
+  async function extractBatch(scanFrom, pagination, scanUntil, sourceJob = job) {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await extractTable(conn, job, scanFrom, pagination, scanUntil);
+        return await extractTable(conn, sourceJob, scanFrom, pagination, scanUntil);
       } catch (err) {
         if (!isTransientNetworkError(err) || attempt >= EXTRACT_RETRY_ATTEMPTS) throw err;
         logWarn(`⏳ [${job.Name}] Lỗi mạng khi trích xuất lô dữ liệu (lần ${attempt}/${EXTRACT_RETRY_ATTEMPTS - 1}): ${describeSyncError(err)} — làm mới kết nối, thử lại sau ${Math.round(EXTRACT_RETRY_DELAY_MS / 1000)}s...`);
@@ -448,13 +448,14 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
     }
   }
 
-  // Số bán theo mã hàng (bản 14.90): đối soát từng ngày, hôm nay trước, xem lib/salesDayReconcile.js.
+  // Số bán theo mã hàng (bản 14.90), bán buôn (14.91) và mọi nguồn theo phiếu, theo mã hàng (14.93): đối soát từng ngày, hôm nay trước, để đơn đã
+  // huỷ không còn sót. Danh sách nguồn ở lib/salesDayReconcile.js.
   if (usesSalesDayReconcile(job) && !needsBackfill(job, lastSyncedAt)) {
     const readStartedAt = new Date();
     await clearResumeOffset(job.Id);
     const r = await reconcileSalesDays({
       job, dwhPool, lastSyncedAt,
-      readSource: (from, to) => extractBatch(from, null, to),
+      readSource: (from, to) => extractBatch(from, null, to, dayJob(job)),
       onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`)
     });
     logInfo(`  [${job.Name}] Đối soát ${r.days} ngày: đọc ${r.rawCount} dòng, thêm ${r.inserted}, sửa ${r.updated} (trong đó ${r.cleared} dòng không còn trên DSMART).`);
@@ -737,7 +738,7 @@ async function runCustomJob(job, lastSyncedAt) {
   const transformed = rawRows.map(row => connector.transform(row));
   const rawMaxUpdatedAt = rawRows.reduce((max, r) => (r.UpdatedAt > max ? r.UpdatedAt : max), lastSyncedAt);
   const effectiveMaxUpdatedAt = forcedMaxUpdatedAt && forcedMaxUpdatedAt > rawMaxUpdatedAt ? forcedMaxUpdatedAt : rawMaxUpdatedAt;
-  return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(effectiveMaxUpdatedAt), rawCount: rawRows.length };
+  return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(effectiveMaxUpdatedAt), rawCount: rawRows.length, doiSoat: extracted.doiSoat };
 }
 
 // Khoá tính theo KHOÁ NGHIỆP VỤ (SourceSystem + TargetDomain), KHÔNG theo
@@ -992,6 +993,13 @@ async function runJobObjectLocked(job, connection) {
       rawCount = custom.rawCount;
       if (rawCount) {
         ({ inserted, updated } = await upsertReportFacts(dwhPool, custom.transformed, { keepHistory: !!job.KeepHistory }));
+        if (custom.doiSoat) {
+          const dropped = await dropMissingFacts({
+            job, dwhPool, sourceSystem: effectiveSourceSystem(job), domain: job.TargetDomain, facts: custom.transformed, ...custom.doiSoat,
+            onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`)
+          });
+          if (dropped) logInfo(`  [${job.Name}] Xoá ${dropped} dòng không còn trên DSMART (bill đã huỷ).`);
+        }
       }
     }
 

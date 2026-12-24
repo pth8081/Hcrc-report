@@ -118,6 +118,9 @@ trong bán lẻ và Bán buôn B2B không cộng thêm B2B trong bán lẻ là �
 GIỮ NGUYÊN (để nhận biết/theo dõi riêng độ lớn), chỉ KHÔNG còn trộn vào 2
 cột GỐC nữa.
 
+**Đơn đã huỷ (bản 14.93)**: bill đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3. Áp dụng cho khối B2B trong lẻ và sheet "Mã hàng B2B trong bán lẻ".
+
 ### 1.3. Khối "Thực đạt bán lẻ khi trừ B2B trong lẻ"
 
 Gộp sẵn phép trừ cho người xem khỏi phải tự tính. Cả 3 cột M, M-1, Y-1 cùng một công thức:

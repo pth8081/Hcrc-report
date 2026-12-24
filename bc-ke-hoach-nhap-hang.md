@@ -98,6 +98,9 @@ lưu "kho nguồn" của giao dịch điều chuyển nội bộ — có thể s
 `V_HCRC_NHAPHANG_CHINHANH` để lọc chính xác hơn, không cần đổi cấu trúc gì
 khác (chỉ thêm điều kiện `WHERE` cho `GiaTriNhapHub`).
 
+**Đơn đã huỷ (bản 14.93)**: phiếu nhập, đơn đặt hàng đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
+
 ## 2. Nguồn dữ liệu
 
 ### 2a. "Đã nhập NCC" / "Nhận từ HUB"

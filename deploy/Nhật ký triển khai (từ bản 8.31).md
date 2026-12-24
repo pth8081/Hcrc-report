@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.93 — Đơn đã huỷ không còn sót trong báo cáo theo phiếu, theo mã hàng
+
+**Không đổi CSDL, không chạy VIEW, không build lại trang nào, không chạy lại đồng bộ lịch sử.**
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "dropMissingFacts" /opt/Hcrc-report/etl/jobs/runSync.js` phải ra `2`.
+2. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-etl`. Chưa lên 14.90 thì thêm `sudo -u hcrc -H pm2 restart hcrc-api-server` và
+   `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+Đơn huỷ các ngày cũ trong tháng tự được dọn trong đêm đầu tiên (1 giờ tới khoảng 7 giờ sáng), không phải chạy lệnh nào.
+
+**Cách kiểm tra**: sáng hôm sau chạy lại lệnh kiểm tra đơn huỷ trên 172.16.70.20, các dòng "con giu bill da huy" phải về 0 hoặc gần 0. Xem nhanh trong ngày:
+`sudo -u hcrc -H pm2 logs hcrc-etl --lines 3000 --nostream | grep "Đối soát" | tail -20` phải thấy tên các job khách hàng, voucher, nhập hàng, đặt hàng.
+
+---
+
 ## 14.92 — Bán buôn: không bỏ sót phiếu trống loại đối tượng
 
 **Chỉ tạo lại 1 VIEW trên DSMART16 (172.16.70.20). Không up code, không khởi động lại** nếu đã lên 14.91. Chưa lên 14.91 thì làm đủ các bước của 14.91, dùng file
