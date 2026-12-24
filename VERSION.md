@@ -57,6 +57,17 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.84 — API tồn kho lấy từng trang nhanh hơn
+
+Log thật 7 ngày (24/12/2026): app HCRC Workspace gọi API tồn kho 195.787 lần, trung bình 3,4 giây mỗi lần, 282 lần quá 15 giây bị lỗi.
+Tính ra kho dữ liệu lúc nào cũng có hơn 1 câu truy vấn tồn kho đang chạy, kéo chậm cả báo cáo và API khác.
+
+- **Nguyên nhân**: mỗi trang 1.000 dòng, SQL Server đọc và sắp xếp nội dung của toàn bộ hơn 800.000 dòng tồn kho.
+- **Sửa** (`api-server/lib/reportEngine.js`): tìm mã dòng của đúng trang cần lấy bằng index, rồi mới đọc nội dung của các dòng đó. Áp dụng cho
+  mọi báo cáo phân trang qua API. Không đổi CSDL, thứ tự dòng và kết quả không đổi.
+- Máy thử, 800.000 dòng: trang giữa từ 609 ms còn 198 ms, trang cuối từ 1.177 ms còn 400 ms, lọc 3 siêu thị từ 3.031 ms còn 74 ms, 8 trang
+  cùng lúc từ 3,4 giây còn 0,7 giây. 15 kiểu gọi ra kết quả giống hệt bản cũ.
+
 ## 14.83 — API giá bán buôn: 1 siêu thị mất mạng không còn làm chậm mọi lần gọi
 
 Đối tác báo API bán buôn chậm. Log thật: các lần gọi `/apply` cuối cùng (08/12/2026) đều lỗi 502 sau đúng khoảng 10 giây, bằng thời gian

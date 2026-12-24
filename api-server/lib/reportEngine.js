@@ -178,8 +178,12 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   const conditions = ['Domain = @domain'];
   request.input('domain', sql.VarChar(50), definition.domain);
 
+  // Đọc ngày mới nhất vào biến trước (bản 14.84): so với 1 giá trị cố định thì index (Domain, EventDate) đã xếp sẵn theo Id, không
+  // phải sắp xếp lại hơn 800.000 dòng tồn kho ở mỗi trang.
+  let prelude = '';
   if (definition.latestEventDateOnly) {
-    conditions.push('EventDate = (SELECT MAX(EventDate) FROM dwh.ReportFacts WHERE Domain = @domain)');
+    prelude = 'DECLARE @latestDate DATE = (SELECT MAX(EventDate) FROM dwh.ReportFacts WHERE Domain = @domain);';
+    conditions.push('EventDate = @latestDate');
   }
 
   forcedConditions.forEach((fc, idx) => {
@@ -234,8 +238,11 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   request.input('offset', sql.Int, offset);
   request.input('pageSize', sql.Int, pageSize);
 
+  // Bản 14.84: tìm Id của đúng trang cần lấy trước (chỉ đọc index, rất gọn), rồi mới đọc nội dung của các dòng đó. Lấy thẳng cả
+  // Dimensions/Measures thì SQL Server phải đọc và sắp xếp nội dung của mọi dòng khớp điều kiện chỉ để trả về 1 trang.
   const sqlText = definition.dedupeOverlapSync
     ? `
+      ${prelude}
       WITH Deduped AS (
         SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt,
                ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
@@ -249,11 +256,16 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
       OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
     `
     : `
-      SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
-      FROM dwh.ReportFacts
-      WHERE ${conditions.join(' AND ')}
-      ORDER BY EventDate DESC, Id DESC
-      OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
+      ${prelude}
+      SELECT r.Id, r.SourceSystem, r.EntityCode, r.EventDate, r.Dimensions, r.Measures, r.SyncedAt
+      FROM (
+        SELECT Id FROM dwh.ReportFacts
+        WHERE ${conditions.join(' AND ')}
+        ORDER BY EventDate DESC, Id DESC
+        OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY
+      ) k
+      JOIN dwh.ReportFacts r ON r.Id = k.Id
+      ORDER BY r.EventDate DESC, r.Id DESC;
     `;
 
   const result = await request.query(sqlText);

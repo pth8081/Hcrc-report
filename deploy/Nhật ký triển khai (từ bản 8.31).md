@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.84 — API tồn kho lấy từng trang nhanh hơn
+
+**Không đổi CSDL, không build lại trang nào, không khởi động lại ETL.** Đối tác không phải sửa gì. Gồm luôn 14.83.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "latestDate" /opt/Hcrc-report/api-server/lib/reportEngine.js` phải ra `2`.
+2. `sudo -u hcrc -H pm2 restart hcrc-api-server`. Tránh lúc đối tác đang áp giá bán buôn hàng loạt.
+
+**Cách kiểm tra**: trang "Lịch sử" ở api-admin, tìm `ton-kho`: thời gian mỗi lần gọi phải thấp hơn trước rõ rệt (trước trung bình hơn 3.000 ms).
+Màn hình tồn kho trên app HCRC Workspace vẫn ra số như cũ.
+
+---
+
 ## 14.83 — API giá bán buôn: 1 siêu thị mất mạng không còn làm chậm mọi lần gọi
 
 **Không đổi CSDL, không build lại trang nào, không khởi động lại ETL.** Đối tác không phải sửa gì. Gồm luôn 14.82.
