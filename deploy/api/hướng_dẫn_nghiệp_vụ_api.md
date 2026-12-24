@@ -83,7 +83,9 @@ Tài liệu: `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md`
 - Mã không bán trong ngày thì không có dòng nào, đối tác hiện 0 là đúng.
 - Bắt buộc có `from`; `to` bỏ trống là hôm nay; mỗi lần gọi tối đa **31 ngày**.
 - Nên lấy từng ngày một, tăng `page` đến khi số dòng trả về ít hơn `pageSize`.
-- Số của hôm nay còn tăng trong ngày; số từ hôm qua về trước là đủ.
+- Hôm nay và hôm qua cập nhật khoảng 15 phút/lần; các ngày trong 7 ngày gần nhất khoảng 1 giờ/lần. Đối tác nên lấy lại hôm nay và 2 ngày trước.
+- `capNhatLuc` cho biết số hôm nay tính tới lúc nào (giờ UTC, cộng 7 giờ ra giờ Việt Nam).
+- `soLuongBan` = 0 là mã đã bán rồi bị huỷ hoặc trả lại hết.
 
 ### Kiểm tra và thu hồi voucher
 Quyền xem: `consumers`, `voucher-settings`

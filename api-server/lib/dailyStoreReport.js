@@ -19,6 +19,7 @@
 // giữa chừng — vì vậy tài liệu đối tác khuyên lấy từng ngày một (from = to).
 const { sql } = require('../db');
 const { parseRow } = require('./reportEngine');
+const { MARKER_DOMAIN } = require('./snapshotDay');
 
 const MAX_DAYS = 31;
 const COUNT_CHUNK_DAYS = 7;
@@ -127,11 +128,21 @@ async function fetchRows(pool, domain, { from, to }, { skip, take }, stkIds, maH
   return result.recordset.map(r => ({ ...parseRow(r), eventDate: r.EventDate.toISOString().slice(0, 10) }));
 }
 
+// Số của hôm nay tính tới lúc nào (bản 14.90): giờ ETL bắt đầu đọc DSMART ở lượt đối soát gần nhất, xem etl/lib/salesDayReconcile.js.
+// null = ETL chưa chạy bản 14.90.
+async function loadReadTime(pool, domain) {
+  const result = await pool.request()
+    .input('marker', sql.VarChar(50), MARKER_DOMAIN).input('entity', sql.NVarChar(100), domain)
+    .query('SELECT TOP 1 Dimensions FROM dwh.ReportFacts WHERE Domain = @marker AND EntityCode = @entity ORDER BY EventDate DESC');
+  return (result.recordset.length && JSON.parse(result.recordset[0].Dimensions).docLuc) || null;
+}
+
 // stkIds: danh sách mã kho ĐƯỢC PHÉP (đã bỏ Kho, đã giao với phạm vi siêu thị của đối tác và ?maDiem=).
 // maHang: các mã hàng cần lấy (?maHang=), null = mọi mã.
-// Trả { totalRows, rows } — rows cùng hình dạng với runReport(), eventDate là chuỗi YYYY-MM-DD.
+// Trả { totalRows, capNhatLuc, rows } — rows cùng hình dạng với runReport(), eventDate là chuỗi YYYY-MM-DD.
 async function runDailyStoreReport(pool, definition, range, { page, pageSize }, stkIds, maHang = null) {
   const stores = [...new Set(stkIds)].sort();
+  const capNhatLuc = await loadReadTime(pool, definition.domain); // đọc trước số liệu: thà báo sớm hơn, không báo muộn hơn thật
   const days = await loadDayCounts(pool, definition.domain, range, stores, maHang);
   const totalRows = days.reduce((sum, d) => sum + d.count, 0);
   let skip = (page - 1) * pageSize;
@@ -139,7 +150,7 @@ async function runDailyStoreReport(pool, definition, range, { page, pageSize }, 
   // Lọc theo mã hàng thì ít dòng: đọc cả khoảng ngày trong 1 câu, không phải mỗi ngày 1 câu.
   if (maHang) {
     const rows = skip > MAX_SQL_INT ? [] : await fetchRows(pool, definition.domain, range, { skip, take: pageSize }, stores, maHang);
-    return { totalRows, rows };
+    return { totalRows, capNhatLuc, rows };
   }
 
   const rows = [];
@@ -153,7 +164,7 @@ async function runDailyStoreReport(pool, definition, range, { page, pageSize }, 
     rows.push(...await fetchRows(pool, definition.domain, { from: day.date, to: day.date }, { skip, take }, stores, null));
     skip = 0;
   }
-  return { totalRows, rows };
+  return { totalRows, capNhatLuc, rows };
 }
 
 module.exports = { parseRange, runDailyStoreReport, MAX_DAYS };

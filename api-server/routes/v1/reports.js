@@ -346,7 +346,7 @@ router.get('/:reportId/run', async (req, res, next) => {
     let payload = reportResultCache.get(cacheKey);
     if (!payload) {
       const dwhPool = await getPool('DWH');
-      const { rows, totalRows } = definition.dailyByStore
+      const { rows, totalRows, capNhatLuc } = definition.dailyByStore
         ? await runDailyStoreReport(dwhPool, definition, filters, { page, pageSize }, stkIds, codeFilters.maHang)
         : { rows: await runReport(dwhPool, definition, filters, { page, pageSize }, forcedConditions) };
       let projected = rows.map(r => projectColumns(r, columns));
@@ -419,6 +419,7 @@ router.get('/:reportId/run', async (req, res, next) => {
         page,
         pageSize,
         ...(totalRows !== undefined && { totalRows }),
+        ...(capNhatLuc !== undefined && { capNhatLuc }),
         columns: describeColumns(columns),
         rows: projected
       };

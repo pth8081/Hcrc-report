@@ -101,6 +101,23 @@ qua "Ánh xạ Điểm - STK_ID" (`etl.DiemStkMapping`, `lib/diemStkMapping.js`
 (bản 10.39, xem `bc-nhap-hang-nganhhang` trong "báo cáo doanh thu-nhập
 hàng theo ngành hàng.md"), KHÔNG lặp lại giải thích ở đây.
 
+### 2.1. Đồng bộ số bán gần đây (bản 14.90)
+
+Job Live chạy 15 phút/lần và **đối soát từng ngày với DSMART** (`etl/lib/salesDayReconcile.js`), không quét lại cả 7 ngày như trước:
+
+| Ngày | Bao lâu đối soát 1 lần |
+|---|---|
+| Hôm nay (đọc đầu tiên), hôm qua | Mỗi lượt chạy |
+| Các ngày còn lại trong 7 ngày gần nhất, trong tháng đang mở | Khoảng 1 giờ |
+| Cả tháng đang mở | 1 lần mỗi đêm, từ 1 giờ tới 5 giờ sáng |
+
+- Chỉ ghi dòng có thay đổi. Bán thêm, trả hàng, huỷ bill, đổi tên hàng đều cập nhật theo DSMART.
+- Mã đã bán rồi bị huỷ hết giao dịch: đưa mọi số của dòng đó về 0. Trước bản này số cũ còn nguyên.
+- 1 kho bỗng thiếu trên 30% số mã (và trên 20 mã) so với lần trước: coi là DSMART đang nạp lại hoặc bảo trì, **giữ số cũ** của kho đó và ghi cảnh
+  báo vào Log. DSMART đủ lại thì lượt sau tự khớp.
+- Mốc đồng bộ cũ hơn 7 ngày (job mới tạo, đặt lại mốc, ETL tắt lâu): chạy 1 lượt theo cách quét cũ cho đủ, rồi quay lại đối soát.
+- Tháng đã qua do job Lịch sử lo như cũ, không đổi. Riêng ngày 1 thì job Live vẫn đối soát ngày cuối tháng trước.
+
 ## 3. Các bước triển khai (theo đúng thứ tự)
 
 | # | Việc | Ai làm |

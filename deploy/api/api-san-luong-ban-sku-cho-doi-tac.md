@@ -1,8 +1,13 @@
 # Tài liệu API — Số lượng bán theo mã hàng (dành cho đối tác "HCRC Workspace")
 
-Phiên bản: 1.2 · Ngày phát hành: 22/12/2026 (bản 1.0: 18/12/2026)
+Phiên bản: 1.3 · Ngày phát hành: 24/12/2026 (bản 1.0: 18/12/2026)
 Liên hệ kỹ thuật: đội IT BRGMART
 
+> **Thay đổi ở bản 1.3** (code đang chạy không bắt buộc phải sửa)
+> - Thêm trường `capNhatLuc`: số bán hôm nay tính tới lúc nào (xem mục 4). Nên hiện lên màn hình.
+> - Mã đã bán rồi bị huỷ hết giao dịch nay trả về dòng có `soLuongBan` = `0`. Trước đây vẫn còn số cũ.
+> - Khuyến nghị lấy lại cả **2 ngày trước**, không chỉ hôm nay (xem mục 7), vì có hoá đơn về trung tâm muộn.
+>
 > **Thay đổi ở bản 1.2** (code đang chạy không bắt buộc phải sửa)
 > - Thêm 2 bộ lọc `maDiem` và `maHang`: chỉ lấy đúng siêu thị, đúng mã hàng cần xem, không phải tải cả ngày về.
 > - Trước bản này, `maDiem`/`maHang` bị bỏ qua và API vẫn trả mọi dòng.
@@ -86,6 +91,7 @@ Dữ liệu sắp xếp từ ngày cũ tới ngày mới, nên hôm nay luôn �
   "page": 1,
   "pageSize": 200,
   "totalRows": 48210,
+  "capNhatLuc": "2026-12-24T03:15:04.512Z",
   "columns": [
     { "key": "maHang", "label": "Mã sản phẩm" },
     { "key": "tenHang", "label": "Tên sản phẩm" },
@@ -128,6 +134,9 @@ Dữ liệu sắp xếp từ ngày cũ tới ngày mới, nên hôm nay luôn �
 
 `totalRows` là tổng số dòng của cả khoảng ngày (không phải của trang này), cập nhật chậm tối đa 5 phút.
 
+`capNhatLuc` là thời điểm hệ thống đọc số bán hôm nay từ hệ thống bán hàng, **giờ UTC** (cộng 7 giờ ra giờ Việt Nam: ví dụ trên là
+10:15). Bán sau thời điểm này thì chưa có trong kết quả. Có thể là `null` nếu chưa xác định được.
+
 | Trường | Kiểu | Mô tả |
 |---|---|---|
 | `maHang` | chuỗi (10 chữ số) | Mã sản phẩm (SKU nội bộ) — **dùng làm mã định danh chính** |
@@ -138,7 +147,7 @@ Dữ liệu sắp xếp từ ngày cũ tới ngày mới, nên hôm nay luôn �
 | `maDiem` | chuỗi | **Mã Điểm** — mã định danh SIÊU THỊ, ỔN ĐỊNH lâu dài — **khuyến nghị dùng trường này làm khoá chính** khi lưu trữ/đối chiếu dữ liệu phía đối tác |
 | `tenSieuThi` | chuỗi | Tên siêu thị CHUẨN (đã dịch sẵn) |
 | `ngay` | chuỗi (YYYY-MM-DD) | Ngày phát sinh số liệu bán hàng |
-| `soLuongBan` | số | **Tổng số lượng đã bán** đúng mã hàng đó, tại đúng siêu thị đó, trong đúng ngày đó — gồm **CẢ bán lẻ lẫn bán buôn**, **ĐÃ TRỪ** số lượng hàng bị trả lại trong ngày đó (số có thể ÂM nếu ngày đó trả hàng nhiều hơn bán mới, hiếm gặp) |
+| `soLuongBan` | số | **Tổng số lượng đã bán** đúng mã hàng đó, tại đúng siêu thị đó, trong đúng ngày đó — gồm **CẢ bán lẻ lẫn bán buôn**, **ĐÃ TRỪ** số lượng hàng bị trả lại trong ngày đó (số có thể ÂM nếu ngày đó trả hàng nhiều hơn bán mới, hiếm gặp). Bằng `0` là mã đã bán rồi bị huỷ hoặc trả lại hết |
 
 > **Về `maKho` vs `maDiem`**: giống API "Tồn kho" — 1 siêu thị có thể có
 > nhiều mã kho vật lý, và mã kho có thể đổi theo thời gian. `maDiem` là
@@ -197,18 +206,16 @@ Mọi lỗi trả về dạng: `{ "error": "<mô tả lỗi>" }`.
 
 ## 7. Độ trễ dữ liệu
 
-Dữ liệu đồng bộ từ hệ thống bán hàng trung tâm theo lịch đồng bộ nội bộ
-(thường trong ngày, không phải real-time từng giây) — số liệu của NGÀY
-HÔM NAY có thể CHƯA ĐẦY ĐỦ nếu gọi API giữa ngày (giao dịch phát sinh
-SAU thời điểm gọi API chưa kịp đồng bộ). Khuyến nghị: với số liệu NGÀY
-ĐÃ QUA (hôm qua trở về trước), coi là ĐẦY ĐỦ và ổn định; với NGÀY HÔM
-NAY, số liệu có thể còn tăng thêm trong ngày.
+- **Hôm nay**: cập nhật khoảng **15 phút/lần**, còn tăng tới hết ngày. Xem `capNhatLuc` để biết số tính tới lúc nào.
+- **Hôm qua**: vẫn cập nhật khoảng 15 phút/lần, vì có hoá đơn cuối ngày về trung tâm muộn.
+- **Các ngày trước đó** (trong 7 ngày): đối chiếu lại khoảng 1 giờ/lần, hiếm khi đổi.
+
+Vì vậy mỗi lần đồng bộ nên lấy **hôm nay và 2 ngày trước**, rồi **ghi đè** số đã lưu theo `maHang` + `maDiem` + `maKho` + `ngay`. Không cộng dồn.
 
 ## 8. Khuyến nghị tần suất gọi API
 
-Đồng bộ định kỳ **1 lần/ngày** (vd đầu giờ sáng, lấy dữ liệu ngày hôm
-qua) là đủ cho hầu hết nhu cầu đối chiếu. Nếu cần dữ liệu gần thời gian
-thực hơn trong ngày, khuyến nghị **không gọi dồn dập hơn mỗi 30 phút/lần**.
+- Đối chiếu cuối ngày: **1 lần/ngày** vào đầu giờ sáng, lấy lại 3 ngày gần nhất.
+- Hiện số trong ngày: không gọi dày hơn **15 phút/lần** cho cùng 1 bộ lọc, vì số chưa có gì mới.
 
 ---
 
@@ -217,6 +224,8 @@ thực hơn trong ngày, khuyến nghị **không gọi dồn dập hơn mỗi 3
 **Cách đọc dữ liệu (bản 14.63)** — `definition.dailyByStore`, xem `api-server/lib/dailyStoreReport.js`:
 - Lọc `maDiem`/`maHang` (bản 14.68): `api-server/lib/codeFilters.js`, dùng chung với "ton-kho", không cần khai trong
   DefinitionJson. Lọc `maHang` đi qua index `IX_ReportFacts_MaHangHienThi`.
+- Đồng bộ (bản 14.90): `etl/lib/salesDayReconcile.js` đối soát từng ngày với DSMART, xem `bc-doanh-thu-sku-nganhhang.md` mục 2.1.
+  `capNhatLuc` đọc từ dòng mốc `ngay_dong_bo_du` trong `dwh.ReportFacts`.
 - Đếm số dòng từng ngày (nhớ 5 phút), rồi mỗi trang chỉ đọc đúng ngày chứa trang đó.
 - Domain có 2 job cùng ghi (Live và Lịch sử). Cùng mã hàng + siêu thị + ngày mà có 2 dòng thì lấy dòng
   đồng bộ mới nhất (`SyncedAt`), giống báo cáo nội bộ "theo mã hàng".

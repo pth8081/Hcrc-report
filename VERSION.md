@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.90 — Số lượng bán theo mã hàng: hôm nay luôn đúng với DSMART, đối tác biết số tính tới lúc nào
+
+Người dùng yêu cầu ngày 24/12/2026: số lượng bán cấp cho đối tác phải luôn cập nhật đúng.
+
+- Đồng bộ đối soát từng ngày với DSMART: hôm nay trước, rồi hôm qua, rồi các ngày cũ. Trước đây đọc từ ngày cũ nhất nên số hôm nay vào sau cùng.
+- Bill bị huỷ hết thì số về 0; trước đây số cũ còn nguyên. Không còn sót dòng khi quầy đang bán lúc hệ thống đọc.
+- DSMART thiếu số bất thường ở 1 kho thì giữ số cũ của kho đó và ghi cảnh báo vào Log.
+- API "Số lượng bán" có thêm `capNhatLuc`. Tài liệu đối tác lên bản 1.3; code đối tác không bắt buộc phải sửa.
+- Mọi báo cáo theo mã hàng dùng chung nguồn này cũng đúng theo. Không đụng dữ liệu của 4 báo cáo "Doanh thu cuối ngày".
+
 ## 14.89 — 2 báo cáo tổng hợp doanh thu: thêm sheet "Tổng hợp" ở đầu file xuất theo tháng
 
 Người dùng yêu cầu và duyệt demo ngày 24/12/2026. Áp dụng cho cả HCRC và LĐTĐ, nút "Xuất Excel theo tháng (1 sheet/ngày)".

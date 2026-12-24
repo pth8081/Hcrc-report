@@ -15,6 +15,7 @@ const { PRICE_DOMAIN, reconcilePrices } = require('../lib/giaBanReconcile');
 const { syncPromotions } = require('../lib/khuyenMaiGiaSync');
 const { upsertReportFacts } = require('../lib/upsert');
 const { SNAPSHOT_DOMAINS, markSnapshotComplete } = require('../lib/snapshotDay');
+const { usesSalesDayReconcile, needsBackfill, reconcileSalesDays } = require('../lib/salesDayReconcile');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
 const sourcesRegistry = require('../sources');
@@ -445,6 +446,19 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
         conn = await getConnection(job.DataSourceId, { requestTimeout: requestTimeoutFor(lastSyncedAt, job) });
       }
     }
+  }
+
+  // Số bán theo mã hàng (bản 14.90): đối soát từng ngày, hôm nay trước, xem lib/salesDayReconcile.js.
+  if (usesSalesDayReconcile(job) && !needsBackfill(job, lastSyncedAt)) {
+    const readStartedAt = new Date();
+    await clearResumeOffset(job.Id);
+    const r = await reconcileSalesDays({
+      job, dwhPool,
+      readSource: (from, to) => extractBatch(from, null, to),
+      onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`)
+    });
+    logInfo(`  [${job.Name}] Đối soát ${r.days} ngày: đọc ${r.rawCount} dòng, thêm ${r.inserted}, sửa ${r.updated} (trong đó ${r.cleared} dòng về 0).`);
+    return { maxUpdatedAt: readStartedAt, rawCount: r.rawCount, inserted: r.inserted, updated: r.updated, hasMore: false };
   }
 
   // Ghi 1 lô (tối đa EXTRACT_BATCH_SIZE dòng) vào dwh.ReportFacts + lưu tạm

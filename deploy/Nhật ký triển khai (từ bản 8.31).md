@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.90 — Số lượng bán theo mã hàng: đối soát từng ngày với DSMART
+
+**Không đổi CSDL, không build lại trang nào, không chạy lại đồng bộ lịch sử.** Gồm luôn 14.88 và 14.89.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "reconcileSalesDays" /opt/Hcrc-report/etl/jobs/runSync.js` phải ra `2`.
+2. `sudo -u hcrc -H pm2 restart hcrc-etl`, rồi `sudo -u hcrc -H pm2 restart hcrc-api-server`, rồi `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+3. Chờ 15 đến 20 phút, chạy: `sudo -u hcrc -H pm2 logs hcrc-etl --lines 3000 --nostream | grep "Đối soát.*ngày" | tail -3`. Phải có dòng "Đối soát 8 ngày"
+   hoặc "Đối soát 2 ngày" của job "Doanh thu theo Mã hàng-Ngành hàng - Live (DSMART16)".
+
+**Cách kiểm tra**: gọi API "Số lượng bán" cho hôm nay, `capNhatLuc` cộng 7 giờ phải cách hiện tại không quá khoảng 20 phút. Gửi đối tác tài liệu bản 1.3.
+
+---
+
 ## 14.89 — 2 báo cáo tổng hợp doanh thu: thêm sheet "Tổng hợp" ở đầu file xuất theo tháng
 
 **Không đổi CSDL, không build lại trang nào, không chạy lại đồng bộ.** Gồm luôn 14.88.
