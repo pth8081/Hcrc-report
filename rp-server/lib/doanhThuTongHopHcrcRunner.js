@@ -551,8 +551,11 @@ async function loadStoreRowSources(pool, to, targetDomain = TARGET_DOMAIN) {
     fetchTargetRows(pool, targetDomain, yearFrom, to),
     fetchStaffCountByMaDiem()
   ]);
+  const nganhHangByDay = bucketByDay(nganhHangRaw);
   return {
-    nganhHangByDay: bucketByDay(nganhHangRaw),
+    nganhHangByDay,
+    // Mỗi (mã kho, ngày) có doanh thu đúng 1 dòng, tính 1 lần: file xuất cả tháng dùng lại cho mọi sheet ngày.
+    revenueStkDays: [...nganhHangByDay].flatMap(([day, rows]) => [...new Set(rows.map(stkIdOf))].map(stk => ({ entityCode: stk, eventDate: day }))),
     transactionByDay: bucketByDay(transactionRaw),
     chinhanhByDay: bucketByDay(chinhanhRaw),
     areaRows: aggregateDailyRowsByEntity(chinhanhRaw, to), // diện tích, nhóm chuỗi: thông tin tĩnh, gộp cả khoảng
@@ -566,8 +569,7 @@ const MONTH_PLAN_FIELDS = ['khDoanhThuThang', 'khBillThang', 'khTbGioHangThang',
 // Dòng số liệu của từng siêu thị cho ngày `date` (3 khối Ngày, Tháng, Năm). `stores` từ lib/closedStores.js.
 function buildStoreRows(stores, sources, date) {
   const { mapping } = stores;
-  const revenueRows = [...sources.nganhHangByDay.values()].flat().map(r => ({ entityCode: stkIdOf(r), eventDate: r.eventDate }));
-  const revenueDays = revenueDaysOf(revenueRows, stores);
+  const revenueDays = revenueDaysOf(sources.revenueStkDays, stores);
   const monthFrom = firstOfMonth(date);
   const elapsedDays = dayOfMonth(date);
   const totalDaysInMonth = daysInMonth(date);

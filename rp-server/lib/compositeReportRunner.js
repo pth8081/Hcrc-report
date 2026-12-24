@@ -625,7 +625,7 @@ async function runBlock(block, requestedRange, filterValues, stores, blocks, fet
         .map((row) => ({ ...row, entityCode: stores.entityOfBuId(row.entityCode, row.eventDate) }))
         .filter((row) => row.entityCode);
       // Bản 14.87: chỉ tính giao dịch của ngày mà siêu thị có doanh thu ở khối doanh thu cùng kỳ (quy tắc A10, lib/closedStores.js).
-      const revenueBlock = blocks.find(b => b.useDiemStkMapping && (b.dateOffsetYears || 0) === years);
+      const revenueBlock = blocks.find(b => b.sourceType === 'directDb' && b.useDiemStkMapping && (b.dateOffsetYears || 0) === years);
       if (revenueBlock) {
         const revenueDays = revenueDaysOf(await fetchRows(revenueBlock), stores);
         rawRows = rawRows.filter((row) => hasRevenueOn(revenueDays, row.entityCode, row.eventDate));

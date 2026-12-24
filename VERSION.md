@@ -66,7 +66,8 @@ quy tắc A10 trong `quy_tắc_hệ_thống.md`.
   LĐTĐ, cả file xuất cả tháng), số bill bán lẻ của Weekly Post.
 - Tính theo từng ngày: ngày nào siêu thị không có doanh thu ở mã kho mới thì bill ngày đó không tính. Cột nào chia theo bill (trung bình giao
   dịch, doanh thu bình quân/bill) đúng theo.
-- Hiện chỉ điểm 278 bị ảnh hưởng. Siêu thị khác có đủ doanh thu và bill từng ngày thì không đổi số nào.
+- Theo bảng Ánh xạ Điểm - STK_ID, chỉ điểm 278 đổi kho. Siêu thị khác có đủ doanh thu và bill từng ngày thì không đổi số nào.
+- "Báo cáo tự do" và "Hỏi đáp AI" đọc thẳng số giao dịch theo mã điểm nên chưa áp dụng quy tắc này.
 - Chỉ đổi cách tính trên báo cáo, không đụng số liệu đã đồng bộ. 2 báo cáo theo tuần đã đếm bill theo mã kho sẵn, không phải sửa.
 
 ## 14.86 — Báo cáo MTD theo kế hoạch: số bill cùng kỳ khớp phạm vi doanh thu

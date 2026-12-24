@@ -11,6 +11,9 @@ kiến trúc chung.
 **Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
 hàng đã đóng cửa" ở bộ lọc thì tính. Báo cáo hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA" và cộng vào tổng. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
 
+**Không có doanh thu thì không tính giao dịch (bản 14.87)**: ngày nào siêu thị không có doanh thu theo mã kho mới (mã kho đang khai ở
+"Ánh xạ Điểm - STK_ID") thì số giao dịch của ngày đó cũng không tính. Ví dụ siêu thị vừa đổi kho: cùng kỳ năm trước để trống cả doanh thu lẫn giao dịch.
+
 
 2 báo cáo gốc ("báo cáo doanh thu cuối ngày.md") đọc dữ liệu Live từ 1 CSDL
 `DSMART16` TẬP TRUNG tại trung tâm (dữ liệu các chi nhánh đã được đồng bộ
