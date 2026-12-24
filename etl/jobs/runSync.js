@@ -453,7 +453,7 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
     const readStartedAt = new Date();
     await clearResumeOffset(job.Id);
     const r = await reconcileSalesDays({
-      job, dwhPool,
+      job, dwhPool, lastSyncedAt,
       readSource: (from, to) => extractBatch(from, null, to),
       onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`)
     });

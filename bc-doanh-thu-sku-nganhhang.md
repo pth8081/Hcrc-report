@@ -112,9 +112,13 @@ Job Live chạy 15 phút/lần và **đối soát từng ngày với DSMART** (`
 | Cả tháng đang mở | 1 lần mỗi đêm, từ 1 giờ tới 5 giờ sáng |
 
 - Chỉ ghi dòng có thay đổi. Bán thêm, trả hàng, huỷ bill, đổi tên hàng đều cập nhật theo DSMART.
-- Mã đã bán rồi bị huỷ hết giao dịch: đưa mọi số của dòng đó về 0. Trước bản này số cũ còn nguyên.
-- 1 kho bỗng thiếu trên 30% số mã (và trên 20 mã) so với lần trước: coi là DSMART đang nạp lại hoặc bảo trì, **giữ số cũ** của kho đó và ghi cảnh
-  báo vào Log. DSMART đủ lại thì lượt sau tự khớp.
+- Mã đã bán rồi bị huỷ hết giao dịch: đưa mọi số của dòng đó về 0, sau khi vắng mặt trên DSMART ở **2 lượt liên tiếp**. Trước bản này số cũ còn nguyên.
+- Thiếu cả loạt (1 kho thiếu trên 30% số mã và trên 5 mã): có thể DSMART đang nạp lại hoặc bảo trì, nên **tạm giữ số cũ** và ghi cảnh báo vào Log.
+  DSMART đủ lại thì lượt sau tự khớp. Vẫn thiếu thì coi là huỷ thật và đưa về 0: sau 1 giờ nếu chỉ 1 kho, sau 24 giờ nếu từ 2 kho cùng lúc
+  (lúc đó mọi kho của ngày ấy đều chờ).
+  Cả ngày DSMART không có dòng nào thì luôn giữ số cũ.
+- Trong lúc tạm giữ, `capNhatLuc` của API vẫn chạy tiếp, nên với kho đang bị giữ thì giờ này chưa đúng.
+- ETL tắt vài ngày rồi bật lại: lượt đầu đối soát mọi ngày từ lần đồng bộ thành công gần nhất.
 - Mốc đồng bộ cũ hơn 7 ngày (job mới tạo, đặt lại mốc, ETL tắt lâu): chạy 1 lượt theo cách quét cũ cho đủ, rồi quay lại đối soát.
 - Tháng đã qua do job Lịch sử lo như cũ, không đổi. Riêng ngày 1 thì job Live vẫn đối soát ngày cuối tháng trước.
 

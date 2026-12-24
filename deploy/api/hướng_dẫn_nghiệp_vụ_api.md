@@ -80,12 +80,12 @@ Tài liệu: `deploy/api/api-san-luong-ban-sku-cho-doi-tac.md`
 **đã loại Kho**.
 
 - Lọc được theo siêu thị và mã hàng: `maDiem=001`, `maHang=...` (tối đa 100 mã mỗi loại).
-- Mã không bán trong ngày thì không có dòng nào, đối tác hiện 0 là đúng.
+- Mã không bán trong ngày thì không có dòng, hoặc có dòng bằng 0. Đối tác hiện 0 là đúng.
 - Bắt buộc có `from`; `to` bỏ trống là hôm nay; mỗi lần gọi tối đa **31 ngày**.
 - Nên lấy từng ngày một, tăng `page` đến khi số dòng trả về ít hơn `pageSize`.
 - Hôm nay và hôm qua cập nhật khoảng 15 phút/lần; các ngày trong 7 ngày gần nhất khoảng 1 giờ/lần. Đối tác nên lấy lại hôm nay và 2 ngày trước.
 - `capNhatLuc` cho biết số hôm nay tính tới lúc nào (giờ UTC, cộng 7 giờ ra giờ Việt Nam).
-- `soLuongBan` = 0 là mã đã bán rồi bị huỷ hoặc trả lại hết.
+- `soLuongBan` = 0 là không có số bán trong ngày: đã huỷ, trả lại hết, hoặc mã chỉ có ghi nhận hàng hỏng huỷ.
 
 ### Kiểm tra và thu hồi voucher
 Quyền xem: `consumers`, `voucher-settings`

@@ -69,7 +69,7 @@ GET /api/v1/reports/san-luong-ban-sku/run
   ngày khác. Như vậy số liệu không bị sót khi hệ thống đồng bộ thêm dữ liệu đúng lúc đang lấy.
 - **Màn hình của 1 siêu thị**: gọi với `maDiem` của siêu thị đó, 1 lần gọi cho cả danh sách mã. Không gọi riêng từng mã
   hàng, sẽ chạm giới hạn tần suất.
-- **Mã không có dòng nào trong kết quả = chưa bán trong ngày đó**, hiện là 0. Mã hàng gõ sai cũng không có dòng, API không
+- **Mã không có dòng nào trong kết quả = chưa bán trong ngày đó**, hiện là 0, giống như dòng có `soLuongBan` = `0`. Mã hàng gõ sai cũng không có dòng, API không
   báo lỗi. `maDiem` sai hoặc ngoài phạm vi được cấp thì trả lỗi `400`.
 - `totalRows` tính theo đúng bộ lọc đang dùng.
 - Mỗi lần gọi tối đa **31 ngày**. Cần dài hơn thì chia thành nhiều lần gọi.
@@ -147,7 +147,7 @@ Dữ liệu sắp xếp từ ngày cũ tới ngày mới, nên hôm nay luôn �
 | `maDiem` | chuỗi | **Mã Điểm** — mã định danh SIÊU THỊ, ỔN ĐỊNH lâu dài — **khuyến nghị dùng trường này làm khoá chính** khi lưu trữ/đối chiếu dữ liệu phía đối tác |
 | `tenSieuThi` | chuỗi | Tên siêu thị CHUẨN (đã dịch sẵn) |
 | `ngay` | chuỗi (YYYY-MM-DD) | Ngày phát sinh số liệu bán hàng |
-| `soLuongBan` | số | **Tổng số lượng đã bán** đúng mã hàng đó, tại đúng siêu thị đó, trong đúng ngày đó — gồm **CẢ bán lẻ lẫn bán buôn**, **ĐÃ TRỪ** số lượng hàng bị trả lại trong ngày đó (số có thể ÂM nếu ngày đó trả hàng nhiều hơn bán mới, hiếm gặp). Bằng `0` là mã đã bán rồi bị huỷ hoặc trả lại hết |
+| `soLuongBan` | số | **Tổng số lượng đã bán** đúng mã hàng đó, tại đúng siêu thị đó, trong đúng ngày đó — gồm **CẢ bán lẻ lẫn bán buôn**, **ĐÃ TRỪ** số lượng hàng bị trả lại trong ngày đó (số có thể ÂM nếu ngày đó trả hàng nhiều hơn bán mới, hiếm gặp). Bằng `0` là không có số bán trong ngày, ví dụ giao dịch đã huỷ hoặc trả lại hết |
 
 > **Về `maKho` vs `maDiem`**: giống API "Tồn kho" — 1 siêu thị có thể có
 > nhiều mã kho vật lý, và mã kho có thể đổi theo thời gian. `maDiem` là
@@ -208,7 +208,7 @@ Mọi lỗi trả về dạng: `{ "error": "<mô tả lỗi>" }`.
 
 - **Hôm nay**: cập nhật khoảng **15 phút/lần**, còn tăng tới hết ngày. Xem `capNhatLuc` để biết số tính tới lúc nào.
 - **Hôm qua**: vẫn cập nhật khoảng 15 phút/lần, vì có hoá đơn cuối ngày về trung tâm muộn.
-- **Các ngày trước đó** (trong 7 ngày): đối chiếu lại khoảng 1 giờ/lần, hiếm khi đổi.
+- **Các ngày trước đó** (trong 7 ngày, cùng tháng): đối chiếu lại khoảng 1 giờ/lần, hiếm khi đổi. Các ngày của tháng trước đối chiếu 1 lần/đêm.
 
 Vì vậy mỗi lần đồng bộ nên lấy **hôm nay và 2 ngày trước**, rồi **ghi đè** số đã lưu theo `maHang` + `maDiem` + `maKho` + `ngay`. Không cộng dồn.
 

@@ -63,7 +63,7 @@ Người dùng yêu cầu ngày 24/12/2026: số lượng bán cấp cho đối 
 
 - Đồng bộ đối soát từng ngày với DSMART: hôm nay trước, rồi hôm qua, rồi các ngày cũ. Trước đây đọc từ ngày cũ nhất nên số hôm nay vào sau cùng.
 - Bill bị huỷ hết thì số về 0; trước đây số cũ còn nguyên. Không còn sót dòng khi quầy đang bán lúc hệ thống đọc.
-- DSMART thiếu số bất thường ở 1 kho thì giữ số cũ của kho đó và ghi cảnh báo vào Log.
+- DSMART thiếu số cả loạt thì tạm giữ số cũ và ghi cảnh báo vào Log, không đưa về 0 ngay.
 - API "Số lượng bán" có thêm `capNhatLuc`. Tài liệu đối tác lên bản 1.3; code đối tác không bắt buộc phải sửa.
 - Mọi báo cáo theo mã hàng dùng chung nguồn này cũng đúng theo. Không đụng dữ liệu của 4 báo cáo "Doanh thu cuối ngày".
 
