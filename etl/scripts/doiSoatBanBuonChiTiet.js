@@ -37,7 +37,8 @@ async function main() {
   const conn = await getConnection(job.DataSourceId, { requestTimeout: 10 * 60 * 1000 });
 
   const view = await conn.adapter.query(conn.pool, `SELECT OBJECT_DEFINITION(OBJECT_ID('${job.SourceSchema}.${job.SourceTable}')) AS d`, {});
-  if (view[0] && view[0].d && !/STATUS\s*<>\s*'D'/i.test(view[0].d)) {
+  if (!view[0] || !view[0].d) console.log('⚠️  Không đọc được nội dung VIEW nên không kiểm tra được đã chạy lại file VIEW (bước 1) chưa. Bạn tự kiểm tra giúp.');
+  else if (!/STATUS\s*<>\s*'D'/i.test(view[0].d)) {
     throw new Error(`VIEW ${job.SourceTable} trên DSMART16 còn bản cũ, chưa bỏ phiếu đã huỷ. Chạy lại file VIEW trước (bước 1).`);
   }
 

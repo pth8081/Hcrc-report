@@ -51,7 +51,8 @@ HÀNG GẦN NHẤT** cùng (STK_ID, SKU_ID) (`TRANS_CODE IN
 **Không tính phiếu đã huỷ (bản 14.91)**: VIEW bỏ dòng `STATUS = 'D'`, giống các báo cáo doanh thu khác. Trước đó phiếu huỷ vẫn được tính.
 
 **Cập nhật phiếu sửa, huỷ, trả hàng (bản 14.91)**: job đồng bộ so từng ngày với DSMART16, giống số bán theo mã hàng (xem `bc-doanh-thu-sku-nganhhang.md`
-mục 2.1). Khác 2 điểm: dòng không còn trên DSMART16 thì xoá khỏi báo cáo, không để dòng bằng 0; nhiều kho cùng thiếu thì chỉ chờ 1 giờ, không phải 24 giờ.
+mục 2.1). Khác 2 điểm: dòng không còn trên DSMART16 thì xoá khỏi báo cáo, không để dòng bằng 0; nhiều kho cùng thiếu thì chỉ chờ
+khoảng 1 giờ, không phải 24 giờ (riêng ngày của tháng trước vẫn chờ 24 giờ, kể cả khi chỉ 1 kho thiếu).
 Cả ngày DSMART16 không còn phiếu nào thì giữ số cũ. Đổi cấp khách trên DSMART thì các ngày trong tháng đang mở cũng đổi theo cấp mới. Trước đó job chỉ đọc ngày mới nhất, nên phiếu của ngày
 trước bị sửa hay huỷ thì số cũ còn nguyên.
 
@@ -106,7 +107,8 @@ mới) — KHÔNG cần làm lại bước 3/5.
 
 ⚠️ **Lên bản 14.91 trên server đang chạy**: chạy lại VIEW ở bước 1, khởi động lại ETL, rồi chạy 1 lần `node scripts/doiSoatBanBuonChiTiet.js` (xem
 trước) và `node scripts/doiSoatBanBuonChiTiet.js --confirm` trong thư mục `etl/` để sửa ngay số tháng này. Tháng cũ: thêm `--tu YYYY-MM-DD`, chỉ có tác dụng với tháng
-DSMART16 còn giữ. Script báo lỗi nếu quên chạy lại VIEW.
+DSMART16 còn giữ. Script báo lỗi nếu VIEW còn bản cũ, hoặc nhắc tự kiểm tra nếu
+tài khoản không có quyền xem nội dung VIEW.
 
 ## 4. Cách kiểm tra sau khi triển khai xong
 
