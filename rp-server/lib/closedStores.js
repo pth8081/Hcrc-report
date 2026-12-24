@@ -223,14 +223,16 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
 
 const storeDayKey = (key, date) => `${key}|${isoDate(date)}`;
 
-// Những ngày mà từng siêu thị có doanh thu được tính vào báo cáo (theo mã kho đang khai), từ các dòng ngày của domain doanhthu_*.
+// Những ngày mà từng siêu thị có doanh thu được tính vào báo cáo (theo mã kho đang khai), từ các dòng ngày của domain doanhthu_*. Ghi theo
+// siêu thị mà bill của ngày đó thuộc về: kho đã đóng của cửa hàng còn bán có khoá riêng, nhưng bill vẫn là của cửa hàng.
 function revenueDaysOf(rows, stores) {
   const keyOfStk = new Map();
   for (const [key, info] of stores.mapping) for (const stk of info.maStkMoi) keyOfStk.set(stk, key);
   const days = new Set();
   for (const row of rows) {
     const key = row.entityCode && keyOfStk.get(row.entityCode);
-    if (key) days.add(storeDayKey(key, row.eventDate));
+    const billKey = key && stores.entityOn(stores.maDiemOf(key), row.eventDate);
+    if (billKey) days.add(storeDayKey(billKey, row.eventDate));
   }
   return days;
 }

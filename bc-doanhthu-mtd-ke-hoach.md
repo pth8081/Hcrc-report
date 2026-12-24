@@ -282,7 +282,8 @@ Khoá BU_ID (= mã Điểm gốc) — dịch qua
 
 **Chỉ đếm ngày mà siêu thị có doanh thu được tính vào báo cáo (bản 14.86)**, cho cả 3 cột Bill (kỳ này, M-1, Y-1). Nguồn chỉ ghi bill theo mã
 điểm, còn doanh thu tính theo mã kho đang khai ở "Ánh xạ Điểm - STK_ID". Siêu thị đã đổi kho thì doanh thu ở kho cũ không được tính, nên bill
-của kho cũ cũng không được đếm và ô để trống. Trước bản này, điểm 278 làm số bill cùng kỳ 01-23/12/2025 dư 2.797.
+của kho cũ cũng không được đếm và ô để trống. Riêng ngày mà cả kho cũ lẫn kho mới cùng bán thì không tách được, đếm hết bill của ngày đó. Trước
+bản này, điểm 278 làm số bill cùng kỳ 01-23/12/2025 dư 2.797.
 
 ### 2d. "Chỉ tiêu" + các cột nhập tay mới — domain ĐÃ CÓ `sales-targets-doanhthu-mtd`
 
