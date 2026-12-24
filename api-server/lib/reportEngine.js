@@ -10,6 +10,7 @@
 // khi SourceType='apiReport' (báo cáo đó do api.ReportCatalog định nghĩa) —
 // rp-server ở luồng này chỉ forward JSON đã tính sẵn, không tính lại.
 //
+// Bản 14.84: cách lấy trang trong runReport() ở đây khác bản rp-server (nhanh hơn, xem chú thích ở đó), kết quả trả về giống nhau.
 // Bản sao CÙNG NỘI DUNG cũng có ở rp-server/lib/reportEngine.js — cố ý
 // trùng lặp, không dùng chung qua thư mục "shared/", để mỗi server tự chứa đủ
 // code khi copy riêng lên máy chủ triển khai (xem tài liệu kiến trúc, mục 08).
@@ -173,6 +174,10 @@ function describeColumns(columns) {
 // 1 domain lộ qua API đối tác sau này cũng rơi vào tình huống này.
 const DEDUP_PARTITION_KEY = "CASE WHEN EntityCode IS NULL THEN CAST(Id AS NVARCHAR(30)) ELSE EntityCode END";
 
+// Danh sách giá trị để ở dạng bảng VALUES (bản 14.84): `cột IN (@a, @b, ...)` thì SQL Server có thể so lần lượt từng giá trị trên từng
+// dòng, mà cột mã kho/mã hàng phải tính lại từ JSON, nên lọc nhiều siêu thị mất tới hơn 10 giây.
+const inList = (column, paramNames) => `${column} IN (SELECT v FROM (VALUES ${paramNames.map(n => `(${n})`).join(', ')}) t(v))`;
+
 async function runReport(pool, definition, filterValues = {}, { page = 1, pageSize = 200 } = {}, forcedConditions = []) {
   const request = pool.request();
   const conditions = ['Domain = @domain'];
@@ -197,7 +202,7 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
       request.input(name, sql.NVarChar(200), String(v));
       return `@${name}`;
     });
-    conditions.push(`${column} IN (${paramNames.join(', ')})`);
+    conditions.push(inList(column, paramNames));
   });
 
   (definition.filters || []).forEach((filterDef, idx) => {
@@ -227,7 +232,7 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
         request.input(name, sql.NVarChar(200), String(v));
         return `@${name}`;
       });
-      conditions.push(`${column} IN (${paramNames.join(', ')})`);
+      conditions.push(inList(column, paramNames));
     } else {
       request.input(p, sql.NVarChar(200), String(value));
       conditions.push(`${column} = @${p}`);
@@ -240,6 +245,8 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
 
   // Bản 14.84: tìm Id của đúng trang cần lấy trước (chỉ đọc index, rất gọn), rồi mới đọc nội dung của các dòng đó. Lấy thẳng cả
   // Dimensions/Measures thì SQL Server phải đọc và sắp xếp nội dung của mọi dòng khớp điều kiện chỉ để trả về 1 trang.
+  // RECOMPILE: để SQL Server biết đúng ngày và số dòng thật khi chọn cách chạy. DISABLE_OPTIMIZER_ROWGOAL: không đoán "chỉ cần vài dòng
+  // đầu" rồi dò từng dòng. Thiếu 1 trong 2 thì lọc từ 8 mã kho trở lên chậm hơn cách cũ.
   const sqlText = definition.dedupeOverlapSync
     ? `
       ${prelude}
@@ -265,7 +272,8 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
         OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY
       ) k
       JOIN dwh.ReportFacts r ON r.Id = k.Id
-      ORDER BY r.EventDate DESC, r.Id DESC;
+      ORDER BY r.EventDate DESC, r.Id DESC
+      OPTION (RECOMPILE, USE HINT('DISABLE_OPTIMIZER_ROWGOAL'));
     `;
 
   const result = await request.query(sqlText);

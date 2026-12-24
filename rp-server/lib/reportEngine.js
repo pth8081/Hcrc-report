@@ -11,6 +11,7 @@
 // lẫn kết hợp nhiều measures. Đây là nơi công thức nghiệp vụ THẬT SỰ chạy khi
 // SourceType='directDb' — rp-user chỉ hiển thị kết quả đã tính sẵn.
 //
+// Bản 14.84: api-server lấy trang theo cách khác (nhanh hơn), chưa áp dụng ở đây, kết quả trả về giống nhau.
 // Bản sao CÙNG NỘI DUNG cũng có ở api-server/lib/reportEngine.js — cố ý trùng
 // lặp, không dùng chung qua thư mục "shared/", để mỗi server tự chứa đủ code
 // khi copy riêng lên máy chủ triển khai (xem tài liệu kiến trúc, mục 08).
