@@ -450,7 +450,7 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
 
   // Số bán theo mã hàng (bản 14.90), bán buôn (14.91) và mọi nguồn theo phiếu, theo mã hàng (14.93): đối soát từng ngày, hôm nay trước, để đơn đã
   // huỷ không còn sót. Danh sách nguồn ở lib/salesDayReconcile.js.
-  if (usesSalesDayReconcile(job) && !needsBackfill(job, lastSyncedAt)) {
+  if (usesSalesDayReconcile(job) && !needsBackfill(job, lastSyncedAt) && !(await readsMonthEndDb(conn))) {
     const readStartedAt = new Date();
     await clearResumeOffset(job.Id);
     const r = await reconcileSalesDays({
@@ -739,6 +739,13 @@ async function runCustomJob(job, lastSyncedAt) {
   const rawMaxUpdatedAt = rawRows.reduce((max, r) => (r.UpdatedAt > max ? r.UpdatedAt : max), lastSyncedAt);
   const effectiveMaxUpdatedAt = forcedMaxUpdatedAt && forcedMaxUpdatedAt > rawMaxUpdatedAt ? forcedMaxUpdatedAt : rawMaxUpdatedAt;
   return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(effectiveMaxUpdatedAt), rawCount: rawRows.length, doiSoat: extracted.doiSoat };
+}
+
+// DSMART16_EOM có số của tháng đang mở nhưng THIẾU (xem etl-db/schema.sql, cột ExcludeCurrentMonth), không được dùng để biết phiếu nào đã huỷ.
+async function readsMonthEndDb(conn) {
+  if (conn.engine !== 'mssql') return false;
+  const rows = await conn.adapter.query(conn.pool, 'SELECT DB_NAME() AS Ten', {});
+  return /_EOM$/i.test(String(rows[0] && rows[0].Ten).trim());
 }
 
 // Khoá tính theo KHOÁ NGHIỆP VỤ (SourceSystem + TargetDomain), KHÔNG theo

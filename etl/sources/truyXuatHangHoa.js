@@ -31,6 +31,7 @@
 // ghi vào dwh.ReportFacts qua MERGE/upsert (etl/lib/upsert.js), quét lại
 // cùng 1 bill nhiều lần không tạo dòng trùng.
 const { sql, getPool } = require('../db');
+const { startOfCurrentMonthUTC } = require('../lib/tableSyncEngine');
 
 const CONNECTOR_KEY = 'truyXuatHangHoa';
 const VIEW_NAME = 'dbo.V_HCRC_TRUYXUAT_HANGHOA';
@@ -97,7 +98,12 @@ async function extract(srcPool, lastSyncedAt) {
   // kịp lịch sử.
   const now = new Date();
   const windowEndCandidate = new Date(effectiveSince.getTime() + WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  const scanUntil = windowEndCandidate < now ? windowEndCandidate : now;
+  // Job Lịch sử (bản 14.93): DSMART16_EOM có số của tháng đang mở nhưng thiếu và không chắc cập nhật bill huỷ, nên chỉ đọc các tháng đã đóng, giống cờ
+  // ExcludeCurrentMonth của job Type='table'. Tháng đang mở do job Live đọc.
+  const [{ Ten: dbName }] = (await srcPool.request().query('SELECT DB_NAME() AS Ten')).recordset;
+  const isMonthEndDb = /_EOM$/i.test(String(dbName).trim());
+  const limit = isMonthEndDb ? startOfCurrentMonthUTC(now, false) : now;
+  const scanUntil = windowEndCandidate < limit ? windowEndCandidate : limit;
 
   const rows = [];
   for (const batch of chunk(watchlist, WATCHLIST_BATCH_SIZE)) {
@@ -135,7 +141,7 @@ async function extract(srcPool, lastSyncedAt) {
   const watched = new Set(watchlist.map(code => code.toUpperCase()));
   return {
     rows, maxUpdatedAt: scanUntil,
-    doiSoat: { from: effectiveSince, to: scanUntil, belongs: (dims) => watched.has(String(dims.MaHangHienThi || '').trim().toUpperCase()) }
+    doiSoat: isMonthEndDb ? null : { from: effectiveSince, to: scanUntil, belongs: (dims) => watched.has(String(dims.MaHangHienThi || '').trim().toUpperCase()) }
   };
 }
 

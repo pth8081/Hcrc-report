@@ -1869,7 +1869,9 @@ Quy tắc A11 ở `quy_tắc_hệ_thống.md`. Phải đủ 2 lớp:
 | `truy_xuat_hang_hoa` (`dropMissingFacts()`) | Truy xuất hàng hoá, chỉ 7 ngày gần nhất |
 
 - **Bao lâu thì hết trên báo cáo**: hôm nay và hôm qua khoảng 15 đến 30 phút; các ngày khác trong tháng đang mở trễ nhất sáng hôm sau. Huỷ cả loạt ở 1 siêu thị thì chờ thêm khoảng
-  1 giờ, cả loạt ở nhiều siêu thị thì 24 giờ, để chắc là huỷ thật chứ không phải DSMART đang thiếu số.
+  1 giờ, cả loạt ở nhiều siêu thị thì 24 giờ, để chắc là huỷ thật chứ không phải DSMART đang thiếu số. Cũng chờ 24 giờ khi huỷ hết phiếu của 1 siêu thị trong ngày
+  (`nhaphang_chinhanh`, `hoadon_khoanggia_chinhanh`), hết phiếu của 1 ngành hàng ở 1 siêu thị trong ngày (`nhaphang_nganhhang`), hoặc huỷ hết phiếu của cả ngày (2 nguồn giá nhập, voucher, B2B trong lẻ, bán buôn). Nguồn khác mà cả ngày trống thì giữ số cũ.
+- **Job đọc DSMART16_EOM không bao giờ xoá**: CSDL đó có số của tháng đang mở nhưng thiếu.
 - **Tháng đã đóng** không sửa lại.
 - **Doanh thu theo siêu thị, theo ngành hàng, theo thẻ** (có 4 báo cáo "Doanh thu cuối ngày") là số tổng, job đọc lại 7 ngày gần nhất và ghi đè nên phiếu huỷ trong 7 ngày tự trừ. Phiếu cũ
   hơn 7 ngày mới huỷ thì chưa trừ. Không chuyển các nguồn này sang cách mới khi chưa hỏi người dùng.

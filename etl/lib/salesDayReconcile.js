@@ -16,24 +16,26 @@ const { MARKER_DOMAIN } = require('./snapshotDay');
 // matDong: dòng không còn trên DSMART thì 've0' = đưa mọi số về 0 (API đối tác đọc theo trang, cần thấy số 0), 'xoa' = xoá hẳn (báo cáo liệt kê từng dòng).
 // kho: cột mã kho trong Dimensions; không khai thì lấy phần đầu của mã thực thể (KHO_..., hoặc chính là mã kho).
 // itDong: mỗi ngày chỉ vài chục tới vài trăm dòng, xem holdTimes().
-// motDong: mỗi siêu thị mỗi ngày đúng 1 dòng tổng. Mất dòng đó gần như luôn do DSMART đang thiếu số của siêu thị, nên chờ 24 giờ.
+// motDong: mỗi siêu thị mỗi ngày chỉ 1 hoặc vài dòng tổng. Mất dòng tổng thường do DSMART đang thiếu số của siêu thị, nên chờ 24 giờ.
+// ngayTrong: có ngày chỉ có 1, 2 phiếu, huỷ hết là cả ngày trống. Các ngày khác vẫn đọc được thì sau 24 giờ coi là huỷ thật.
+// ngayToi: chứng từ có thể ghi ngày sau hôm nay, đọc thêm phần đó khoảng 1 giờ 1 lần (chỉ thêm và sửa).
 // theoNgay: job khai cột "cập nhật lúc" khác cột ngày (giờ bán cuối trong ngày), khi đối soát thì đọc nguồn theo cột ngày, xem dayJob().
 // KHÔNG thêm domain của 4 báo cáo "Doanh thu cuối ngày" vào đây khi chưa hỏi người dùng.
 const SALES_DAY_DOMAINS = new Map([
   ['doanhthu_sku_nganhhang', { matDong: 've0' }],
   ['banhang_sku', { matDong: 'xoa', theoNgay: true }],
-  ['banbuon_chitiet', { matDong: 'xoa', itDong: true }],
+  ['banbuon_chitiet', { matDong: 'xoa', itDong: true, ngayTrong: true }],
   ['khach_hang_giao_dich', { matDong: 'xoa', kho: 'StkId' }],
   ['khach_hang_nganh_hang', { matDong: 'xoa', kho: 'StkId' }],
-  ['voucher_thu_hoi', { matDong: 'xoa', kho: 'StkId' }],
-  ['donhang_sku_caogiatri', { matDong: 'xoa' }],
+  ['voucher_thu_hoi', { matDong: 'xoa', kho: 'StkId', ngayTrong: true }],
+  ['donhang_sku_caogiatri', { matDong: 'xoa', ngayTrong: true }],
   ['hoadon_khoanggia_chinhanh', { matDong: 'xoa', motDong: true }],
-  ['pmh_gianhap_thuong', { matDong: 'xoa' }],
-  ['pmh_gianhap_km', { matDong: 'xoa' }],
+  ['pmh_gianhap_thuong', { matDong: 'xoa', ngayTrong: true }],
+  ['pmh_gianhap_km', { matDong: 'xoa', ngayTrong: true }],
   ['nhaphang_sku_nganhhang', { matDong: 'xoa' }],
-  ['nhaphang_nganhhang', { matDong: 'xoa' }],
+  ['nhaphang_nganhhang', { matDong: 'xoa', motDong: true }],
   ['nhaphang_chinhanh', { matDong: 'xoa', motDong: true }],
-  ['don_dat_hang', { matDong: 'xoa', kho: 'MaKho' }]
+  ['don_dat_hang', { matDong: 'xoa', kho: 'MaKho', ngayToi: true }]
 ]);
 const MIN_LOOKBACK_DAYS = 7;
 const DELETE_CHUNK = 500;
@@ -48,6 +50,8 @@ const FEW_HOLD_MS = 10 * 60 * 1000; // để bấm "Chạy thử" ngay sau lư�
 const PENDING_MAX_MS = 10 * DAY_MS; // ngày có mã chờ xác nhận được đọc tiếp tối đa bấy lâu
 const SHORT_HOLD_MS = 55 * 60 * 1000, LONG_HOLD_MS = 24 * 60 * 60 * 1000; // 55 phút: các lượt đọc cách nhau đúng 1 giờ không bị hụt vài giây
 const missingState = new Map(); // "job.Id|ngày" -> Map(mã thực thể -> { mode, since, runs }); khởi động lại ETL thì đếm lại
+const ALIVE_MS = 2 * 60 * 60 * 1000;
+const lastAliveAt = new Map(); // job.Id -> lần gần nhất DSMART có dòng của tháng đang mở
 const lastOlderAt = new Map(), lastNight = new Map(); // job.Id -> lần gần nhất; khởi động lại ETL thì làm lại
 
 const utcDay = (ms) => new Date(Math.floor(ms / DAY_MS) * DAY_MS);
@@ -129,7 +133,7 @@ function storeOf(domain, key, stored) {
 // Dòng đang có số 0: domain 've0' coi như đã mất rồi. Domain 'xoa' thì vẫn là 1 dòng thật của báo cáo (bill 0 đồng), huỷ cũng phải xoá.
 const isLive = (domain, stored) => (SALES_DAY_DOMAINS.get(domain) || {}).matDong !== 've0' || !isZero(JSON.parse(stored.Measures || '{}'));
 
-function splitMissing({ domain, stored, source, sourceEmpty = !source.size, stateKey, now, holds }) {
+function splitMissing({ domain, stored, source, sourceEmpty = !source.size, sourceAlive = false, stateKey, now, holds }) {
   const byStore = new Map(); // kho -> { total, missing: [[key, dòng cũ]] }
   for (const [key, old] of stored) {
     if (!isLive(domain, old)) continue;
@@ -147,8 +151,8 @@ function splitMissing({ domain, stored, source, sourceEmpty = !source.size, stat
   const seen = missingState.get(stateKey) || new Map(), next = new Map();
   const gone = [], held = [];
   for (const [store, s] of byStore) {
-    const mode = sourceEmpty ? 'rong' : manyStores ? 'nhieu-kho' : isMass(s) ? 'mot-kho' : 'it';
-    const holdMs = { rong: Infinity, it: FEW_HOLD_MS, ...holds }[mode];
+    const mode = sourceEmpty ? (sourceAlive ? 'ngay-trong' : 'rong') : manyStores ? 'nhieu-kho' : isMass(s) ? 'mot-kho' : 'it';
+    const holdMs = { rong: Infinity, 'ngay-trong': LONG_HOLD_MS, it: FEW_HOLD_MS, ...holds }[mode];
     let waiting = 0;
     for (const [key, old] of s.missing) {
       const before = seen.get(key);
@@ -196,7 +200,8 @@ async function deleteFacts(dwhPool, sourceSystem, domain, day, codes) {
 }
 
 // trustSource: tin nguồn ngay, không chờ xác nhận qua nhiều lượt. Chỉ dùng cho script chạy tay, vẫn giữ số cũ khi nguồn thiếu quá nửa ngày.
-async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustSource = false, dryRun = false }) {
+// sourceAlive: DSMART vẫn có dòng ở ngày khác của tháng đang mở, xem `ngayTrong`.
+async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustSource = false, dryRun = false, sourceAlive = false }) {
   // Đọc kho dữ liệu TRƯỚC, nguồn SAU: phiếu vừa phát sinh giữa 2 lần đọc không bị hiểu nhầm là đã mất khỏi nguồn.
   const stored = await readStoredDay(dwhPool, `ds${job.DataSourceId}`, job.TargetDomain, day);
   // Ngày dạng chuỗi YYYY-MM-DD: cột ngày của VIEW kiểu DATE, không dính giờ và múi giờ.
@@ -211,7 +216,7 @@ async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustS
   const added = changed.filter(f => !stored.has(keyOf(f.entityCode))).length;
 
   const { gone, held } = trustSource ? trustMissing(job.TargetDomain, stored, source) : splitMissing({
-    domain: job.TargetDomain, stored, source, stateKey: `${job.Id}|${isoDay(day)}`, now, holds: holdTimes(job.TargetDomain, day, now)
+    domain: job.TargetDomain, stored, source, sourceAlive, stateKey: `${job.Id}|${isoDay(day)}`, now, holds: holdTimes(job.TargetDomain, day, now)
   });
   if (held.length) onWarn(`Ngày ${isoDay(day)}: DSMART thiếu nhiều mã đang có trong kho dữ liệu, nghi nguồn chưa đủ nên tạm giữ số cũ ở kho ${held.slice(0, 8).join(', ')}${held.length > 8 ? ` và ${held.length - 8} kho khác` : ''}.`);
   const result = { read: rows.length, added, updated: changed.length - added, cleared: gone.length, gone, held };
@@ -235,9 +240,13 @@ async function reconcileSalesDays({ readSource, job, dwhPool, lastSyncedAt, now 
   const plan = planDays(job, now, lastSyncedAt);
   for (const key of missingState.keys()) if (key.startsWith(`${job.Id}|`) && key.slice(-10) < isoDay(daysAgo(now, 62))) missingState.delete(key);
   const total = { rawCount: 0, inserted: 0, updated: 0, cleared: 0, days: plan.days.length };
+  const { ngayTrong, ngayToi } = SALES_DAY_DOMAINS.get(job.TargetDomain);
+  const openMonth = isoDay(plan.today).slice(0, 7);
+  const alive = (day) => !!ngayTrong && isoDay(day).startsWith(openMonth) && now.getTime() - (lastAliveAt.get(job.Id) || 0) <= ALIVE_MS;
   for (const day of plan.days) {
     const startedAt = new Date();
-    const r = await reconcileDay({ readSource, job, dwhPool, day, now, onWarn });
+    const r = await reconcileDay({ readSource, job, dwhPool, day, now, onWarn, sourceAlive: alive(day) });
+    if (r.read && isoDay(day).startsWith(openMonth)) lastAliveAt.set(job.Id, now.getTime());
     total.rawCount += r.read;
     total.inserted += r.added;
     total.updated += r.updated + r.cleared;
@@ -250,6 +259,13 @@ async function reconcileSalesDays({ readSource, job, dwhPool, lastSyncedAt, now 
       }]);
     }
   }
+  if (ngayToi && plan.older) {
+    const { rows, ...meta } = await readSource(isoDay(new Date(plan.today.getTime() + DAY_MS)));
+    const ahead = await upsertReportFacts(dwhPool, rows.map(r => transformRow(job, meta, r)), { keepHistory: true });
+    total.rawCount += rows.length;
+    total.inserted += ahead.inserted;
+    total.updated += ahead.updated;
+  }
   if (plan.older) lastOlderAt.set(job.Id, now.getTime());
   if (plan.night) lastNight.set(job.Id, isoDay(plan.today));
   return total;
@@ -257,7 +273,8 @@ async function reconcileSalesDays({ readSource, job, dwhPool, lastSyncedAt, now 
 
 // Dùng cho connector riêng (etl/sources/) tự đọc nguồn cả đoạn ngày rồi ghi đè, vd "Truy xuất hàng hoá": xoá dòng không còn trên
 // DSMART, sau khi vắng mặt ở 2 lượt liên tiếp. `facts` = mọi dòng vừa đọc, `from`/`to` = đoạn ngày đã đọc (không gồm `to`), `belongs(dimensions)` = dòng cũ có thuộc
-// phạm vi vừa đọc không. Chỉ xét tháng đang mở: tháng đã đóng chuyển sang DSMART16_EOM. Nguồn không có dòng nào của tháng đang mở (job đọc DSMART16_EOM) thì bỏ qua.
+// phạm vi vừa đọc không. Chỉ xét tháng đang mở: tháng đã đóng chuyển sang DSMART16_EOM. TUYỆT ĐỐI không gọi cho job đọc DSMART16_EOM: CSDL đó có số tháng đang mở
+// nhưng thiếu, sẽ xoá nhầm bill thật mà job Live đã ghi (2 job chung SourceSystem).
 async function dropMissingFacts({ job, dwhPool, sourceSystem, domain, facts, from, to, belongs, now = new Date(), onWarn = () => {} }) {
   const first = later(utcDay(from.getTime()), startOfCurrentMonthUTC(now, false));
   const byDay = new Map();

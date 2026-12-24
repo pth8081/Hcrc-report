@@ -59,9 +59,12 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 ## 14.93 — Đơn đã huỷ không còn sót trong báo cáo theo phiếu, theo mã hàng
 
-- Rà toàn bộ nguồn báo cáo: VIEW bán hàng, nhập hàng, voucher đều đã bỏ đơn huỷ. Chỗ sót là đơn bị huỷ SAU khi đã đồng bộ, bản cũ vẫn nằm trong kho dữ liệu.
+- Rà VIEW trong repo của mọi nguồn báo cáo: đều đã bỏ đơn huỷ, trừ 2 VIEW chưa rõ, chờ kiểm tra trên DSMART16: `vw_CheckLechThueRVOrder` (không có điều kiện STATUS) và
+  `vw_BanHangTheoSKU` (bản đang chạy do DBA tạo, file mẫu cũ thiếu điều kiện).
+- Chỗ sót nhiều nhất là đơn bị huỷ SAU khi đã đồng bộ, bản cũ vẫn nằm trong kho dữ liệu.
 - 12 nguồn theo phiếu và theo mã hàng chuyển sang so từng ngày với DSMART như bản 14.90, dòng không còn trên DSMART thì xoá: Chân dung khách hàng, Voucher thu hồi, B2B trong lẻ, Khách hàng theo
-  tuần, 2 báo cáo giá nhập, nhập hàng (theo mã, ngành hàng, siêu thị), đơn đặt hàng, số bán của nhóm báo cáo tồn kho. "Truy xuất hàng hoá" có cách bỏ riêng cho 7 ngày gần nhất.
+  tuần, 2 báo cáo giá nhập, nhập hàng (theo mã, ngành hàng, siêu thị), đơn đặt hàng, số bán của nhóm báo cáo tồn kho. "Truy xuất hàng hoá" có cách bỏ riêng cho 7 ngày gần nhất,
+  và job Lịch sử của nó nay chỉ đọc các tháng đã đóng.
 - Phiếu nhập, hoá đơn vào DSMART trễ (ghi ngày hôm trước) nay cũng lên đủ. Trước đây vài nguồn chỉ đọc đúng ngày mới nhất.
 - DSMART đang thiếu số thì giữ số cũ, chờ đủ lâu mới coi là huỷ thật.
 - Không đụng nguồn của 4 báo cáo "Doanh thu cuối ngày" và dữ liệu các tháng trước.

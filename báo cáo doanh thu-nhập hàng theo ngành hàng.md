@@ -150,7 +150,8 @@ riêng; khối toàn hệ thống gồm cả khối này. Báo cáo nhập hàng
     KHÔNG bị ảnh hưởng bởi quy tắc này — xem đầy đủ ở mục 19/20.
 
 **Đơn đã huỷ (bản 14.93)**: phiếu nhập đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
-cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3. Áp dụng cho phần NHẬP HÀNG. Phần doanh thu đã bỏ phiếu huỷ, nhưng chỉ đọc lại 7 ngày
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Ngành hàng bị huỷ hết phiếu
+nhập của 1 ngày ở 1 siêu thị thì chờ khoảng 24 giờ. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3. Áp dụng cho phần NHẬP HÀNG. Phần doanh thu đã bỏ phiếu huỷ, nhưng chỉ đọc lại 7 ngày
 gần nhất nên phiếu cũ hơn 7 ngày mới huỷ thì chưa cập nhật trong tháng.
 
 ## 2. Nguồn dữ liệu DSMART16

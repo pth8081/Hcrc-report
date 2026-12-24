@@ -99,7 +99,8 @@ lưu "kho nguồn" của giao dịch điều chuyển nội bộ — có thể s
 khác (chỉ thêm điều kiện `WHERE` cho `GiaTriNhapHub`).
 
 **Đơn đã huỷ (bản 14.93)**: phiếu nhập, đơn đặt hàng đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
-cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
+cũ hơn trong tháng thì trễ nhất sáng hôm sau. Siêu thị bị huỷ hết phiếu nhập
+của 1 ngày thì chờ khoảng 24 giờ. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
 
 ## 2. Nguồn dữ liệu
 
