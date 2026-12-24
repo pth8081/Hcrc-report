@@ -120,7 +120,7 @@ function holdTimes(domain, day, now) {
   const openMonth = isoDay(day).slice(0, 7) === isoDay(vnNow(now)).slice(0, 7);
   return {
     ...(motDong && { it: LONG_HOLD_MS }),
-    'mot-kho': matDong !== 'xoa' || openMonth ? SHORT_HOLD_MS : LONG_HOLD_MS,
+    'mot-kho': !motDong && (matDong !== 'xoa' || openMonth) ? SHORT_HOLD_MS : LONG_HOLD_MS,
     'nhieu-kho': itDong && openMonth ? SHORT_HOLD_MS : LONG_HOLD_MS
   };
 }

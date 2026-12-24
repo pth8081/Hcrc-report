@@ -197,7 +197,9 @@ lịch sử trong 1 lượt chạy thường.
 **"Truy xuất hàng hoá - Lịch sử (DSMART16_EOM)"** (1 lần/đêm, 03:00) —
 cùng dùng connector `truyXuatHangHoa`, chỉ khác `DataSourceId` ("DSMART16
 - Live"/"DSMART16 - Lịch sử", TÁI SỬ DỤNG nguồn dữ liệu đã có sẵn trong
-etl-admin, không tạo tài khoản SQL riêng).
+etl-admin, không tạo tài khoản SQL riêng). Từ bản 14.93, job Lịch sử chỉ đọc
+các tháng đã đóng; tháng đang mở chỉ do job Live đọc, vì DSMART16_EOM có số
+tháng đang mở nhưng thiếu.
 
 - **Mã/Tên NCC**: domain `nhaphang_sku_nganhhang` (đã dùng cho Forecast
   Post/`bc-canh-bao-ton.md`) qua `lib/supplierLookup.js:fetchSupplierInfoByMaHang()`.

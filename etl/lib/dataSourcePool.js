@@ -57,7 +57,7 @@ async function getConnection(id, options = {}) {
         requestTimeout: options.requestTimeout
       });
       logInfo(`✅ Đã kết nối nguồn [#${id} ${source.Name}] (${source.Engine}): ${source.Server} - ${source.DatabaseName}`);
-      return { pool, adapter, engine: source.Engine, name: source.Name };
+      return { pool, adapter, engine: source.Engine, name: source.Name, database: source.DatabaseName };
     })().catch(err => {
       connections.delete(key);
       logError(`⛔ Lỗi kết nối nguồn #${id}: ${err.message}`);
