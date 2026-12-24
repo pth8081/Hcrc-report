@@ -103,6 +103,8 @@ hàng theo ngành hàng.md"), KHÔNG lặp lại giải thích ở đây.
 
 ### 2.1. Đồng bộ số bán gần đây (bản 14.90)
 
+Từ bản 14.91, job "Bán buôn chi tiết theo khách hàng" cũng dùng cách này (xem `bc-ban-buon-chi-tiet.md`).
+
 Job Live chạy 15 phút/lần và **đối soát từng ngày với DSMART** (`etl/lib/salesDayReconcile.js`), không quét lại cả 7 ngày như trước:
 
 | Ngày | Bao lâu đối soát 1 lần |

@@ -336,10 +336,8 @@ async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap, stor
 // entity (không đổi theo ngày) nên lấy lại được sau khi cộng dồn. Đây là
 // THÔNG TIN THAM KHẢO RIÊNG theo loại khách hàng bán buôn (TRANS_CODE
 // 211/212, đo bằng `DoanhThu` = CHƯA gồm VAT, ĐÚNG đơn vị "Thực đạt" dùng
-// xuyên suốt báo cáo này) — KHÔNG bắt buộc 3 số này cộng lại khớp đúng
-// "Thực đạt (MTD) — B2B" (khái niệm khác hẳn — B2B trong lẻ theo NGƯỠNG
-// GIÁ TRỊ đơn hàng bán LẺ, xem B2B_DOMAIN/fetchB2BTrongLeByMaDiem() ở
-// trên), theo đúng xác nhận người dùng — hiển thị ĐỘC LẬP.
+// xuyên suốt báo cáo này). 3 số này cộng lại phải bằng "Thực đạt (MTD) —
+// B2B" (cùng 211 trừ 212, bản 14.91), trừ phần chưa phân hạng ở dưới.
 // Trả thêm `unclassifiedTotal` (SỬA theo review độc lập — bản đầu ÂM
 // THẦM bỏ qua doanh thu của khách có `CapKhach` KHÁC 1/2/3, kể cả NULL
 // (chưa phân hạng trên `dbo.DEALER`) — im lặng làm 3 cột CTTV/Horeca/Khách

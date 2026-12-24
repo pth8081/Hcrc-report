@@ -49,6 +49,10 @@
    133=mua riêng ĐẶT/NHẬP, 330/333=mua chung ĐẶT/NHẬP) cùng (STK_ID,
    SKU_ID), KHÔNG dùng SUPP_ID của dòng bán nữa.
 
+   SỬA bản 14.91 — bỏ giao dịch đã huỷ (`STATUS = 'D'`), giống mọi VIEW doanh thu
+   khác. Trước đó phiếu bán buôn đã huỷ vẫn được tính, nên CTTV + Horeca + Khách
+   buôn ở báo cáo MTD theo kế hoạch cao hơn cột B2B.
+
    AN TOÀN CHẠY LẠI NHIỀU LẦN — `CREATE OR ALTER VIEW`.
    ============================================================================ */
 
@@ -96,7 +100,7 @@ OUTER APPLY (
     ORDER BY x.TRAN_DATE DESC
 ) latestNhap
 LEFT JOIN dbo.SUPPLIER sup ON sup.SUPP_ID = latestNhap.SUPP_ID
-WHERE s.TRANS_CODE IN ('211', '212') AND s.OSTK_TYPE = '04' AND RTRIM(s.OSTK_ID) <> ''
+WHERE s.STATUS <> 'D' AND s.TRANS_CODE IN ('211', '212') AND s.OSTK_TYPE = '04' AND RTRIM(s.OSTK_ID) <> ''
 GROUP BY s.STK_ID, s.OSTK_ID, s.SKU_ID, CAST(s.TRAN_DATE AS DATE);
 GO
 

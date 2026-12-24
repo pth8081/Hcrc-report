@@ -1,4 +1,4 @@
-// lib/salesDayReconcile.js — Đồng bộ số bán theo mã hàng bằng cách ĐỐI SOÁT TỪNG NGÀY với DSMART (bản 14.90), thay cho cách quét lại cả
+// lib/salesDayReconcile.js — Đồng bộ số bán theo mã hàng (và bán buôn theo khách, bản 14.91) bằng cách ĐỐI SOÁT TỪNG NGÀY với DSMART (bản 14.90), thay cho cách quét lại cả
 // 7 ngày rồi ghi đè. Domain này cấp số cho API "Số lượng bán" của đối tác và các báo cáo theo mã hàng.
 //
 // Cách cũ có 3 chỗ làm số chưa đúng:
@@ -13,7 +13,9 @@ const { extractTable, transformRow, startOfCurrentMonthUTC, parseColumnList } = 
 const { upsertReportFacts } = require('./upsert');
 const { MARKER_DOMAIN } = require('./snapshotDay');
 
-const SALES_DAY_DOMAINS = new Set(['doanhthu_sku_nganhhang']);
+// Dòng không còn trên DSMART: 've0' = đưa mọi số về 0 (API đối tác đọc theo trang, cần thấy số 0); 'xoa' = xoá hẳn (báo cáo liệt kê từng dòng).
+const SALES_DAY_DOMAINS = new Map([['doanhthu_sku_nganhhang', 've0'], ['banbuon_chitiet', 'xoa']]);
+const MIN_LOOKBACK_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const OLDER_DAYS_INTERVAL_MS = 55 * 60 * 1000; // các ngày cũ: khoảng 1 giờ đối soát 1 lần
 const NIGHT_HOURS = [1, 5];                    // từ 1 giờ tới trước 5 giờ sáng: 1 lần đối soát cả tháng đang mở
@@ -37,7 +39,7 @@ function usesSalesDayReconcile(job) {
 }
 
 const daysAgo = (now, n) => new Date(utcDay(vnNow(now).getTime()).getTime() - n * DAY_MS);
-const lookbackDays = (job) => Math.max(1, Number(job.RescanLookbackDays) || 0);
+const lookbackDays = (job) => Math.max(MIN_LOOKBACK_DAYS, Number(job.RescanLookbackDays) || 0);
 const later = (a, b) => (a > b ? a : b);
 const earlier = (a, b) => (a < b ? a : b);
 
@@ -115,6 +117,13 @@ function splitMissing(stored, source, stateKey, now) {
   return { gone, held };
 }
 
+function trustMissing(stored, source) {
+  const live = [...stored].filter(([, old]) => !isZero(JSON.parse(old.Measures || '{}')));
+  const missing = live.filter(([key]) => !source.has(key));
+  if (missing.length > live.length / 2) return { gone: [], held: [`${missing.length}/${live.length} mã của ngày`] };
+  return { gone: missing.map(([, old]) => old), held: [] };
+}
+
 async function readStoredDay(dwhPool, sourceSystem, domain, day) {
   // FORCESEEK: bảng chung hàng chục triệu dòng, không có gợi ý này SQL Server có lúc chọn quét cả bảng.
   const result = await dwhPool.request()
@@ -126,7 +135,21 @@ async function readStoredDay(dwhPool, sourceSystem, domain, day) {
   return new Map(result.recordset.map(r => [keyOf(r.EntityCode), r]));
 }
 
-async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn }) {
+async function deleteFacts(dwhPool, sourceSystem, domain, day, codes) {
+  for (let i = 0; i < codes.length; i += 1000) {
+    await dwhPool.request()
+      .input('source', sql.VarChar(50), sourceSystem).input('domain', sql.VarChar(50), domain).input('day', sql.Date, isoDay(day))
+      .input('codes', sql.NVarChar(sql.MAX), JSON.stringify(codes.slice(i, i + 1000)))
+      .query(`
+        DELETE f FROM dwh.ReportFacts f
+        WHERE f.Domain = @domain AND f.EventDate = @day AND f.SourceSystem = @source
+          AND f.EntityCode IN (SELECT CAST(value AS NVARCHAR(200)) FROM OPENJSON(@codes))
+      `);
+  }
+}
+
+// trustSource: tin nguồn ngay, không chờ xác nhận qua nhiều lượt. Chỉ dùng cho script chạy tay, vẫn giữ số cũ khi nguồn thiếu quá nửa ngày.
+async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustSource = false, dryRun = false }) {
   // Ngày dạng chuỗi YYYY-MM-DD: cột ngày của VIEW kiểu DATE, không dính giờ và múi giờ.
   const { rows, ...meta } = await readSource(isoDay(day), isoDay(new Date(day.getTime() + DAY_MS)));
   const source = new Map(rows.map(r => transformRow(job, meta, r)).map(f => [keyOf(f.entityCode), f]));
@@ -139,16 +162,22 @@ async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn }) {
   }
   const added = changed.filter(f => !stored.has(keyOf(f.entityCode))).length;
 
-  const { gone, held } = splitMissing(stored, source, `${job.Id}|${isoDay(day)}`, now);
+  const { gone, held } = trustSource ? trustMissing(stored, source) : splitMissing(stored, source, `${job.Id}|${isoDay(day)}`, now);
   if (held.length) onWarn(`Ngày ${isoDay(day)}: DSMART thiếu nhiều mã đang có trong kho dữ liệu, nghi nguồn chưa đủ nên tạm giữ số cũ ở kho ${held.slice(0, 8).join(', ')}${held.length > 8 ? ` và ${held.length - 8} kho khác` : ''}.`);
-  const zero = Object.fromEntries(parseColumnList(job.MeasureColumnsJson).map(c => [c, 0]));
-  const cleared = gone.map(old => ({
-    sourceSystem: `ds${job.DataSourceId}`, domain: job.TargetDomain, entityCode: old.EntityCode, eventDate: day,
-    dimensions: JSON.parse(old.Dimensions), measures: zero
-  }));
-
-  await upsertReportFacts(dwhPool, [...changed, ...cleared], { keepHistory: true });
-  return { read: rows.length, added, updated: changed.length - added, cleared: cleared.length };
+  const result = { read: rows.length, added, updated: changed.length - added, cleared: gone.length, gone, held };
+  if (dryRun) return result;
+  const sourceSystem = `ds${job.DataSourceId}`;
+  if (SALES_DAY_DOMAINS.get(job.TargetDomain) === 'xoa') {
+    await upsertReportFacts(dwhPool, changed, { keepHistory: true });
+    await deleteFacts(dwhPool, sourceSystem, job.TargetDomain, day, gone.map(old => old.EntityCode));
+  } else {
+    const zero = Object.fromEntries(parseColumnList(job.MeasureColumnsJson).map(c => [c, 0]));
+    const cleared = gone.map(old => ({
+      sourceSystem, domain: job.TargetDomain, entityCode: old.EntityCode, eventDate: day, dimensions: JSON.parse(old.Dimensions), measures: zero
+    }));
+    await upsertReportFacts(dwhPool, [...changed, ...cleared], { keepHistory: true });
+  }
+  return result;
 }
 
 // Trả { rawCount, inserted, updated, cleared, days }. `readSource(từ, tới)` do runSync.js đưa vào, đã có thử lại khi lỗi mạng.
@@ -176,4 +205,4 @@ async function reconcileSalesDays({ readSource, job, dwhPool, lastSyncedAt, now 
   return total;
 }
 
-module.exports = { SALES_DAY_DOMAINS, usesSalesDayReconcile, needsBackfill, planDays, reconcileSalesDays };
+module.exports = { usesSalesDayReconcile, needsBackfill, planDays, reconcileDay, reconcileSalesDays };

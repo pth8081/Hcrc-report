@@ -57,6 +57,15 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.91 — Báo cáo MTD theo kế hoạch: CTTV + Horeca + Khách buôn khớp cột B2B
+
+Người dùng báo ngày 24/12/2026: 3 cột cộng lại 4.131.970.820, cao hơn cột B2B (4.123.983.780) là 7.987.040đ.
+
+- Nguồn của 3 cột (`vw_BanBuonChiTiet`) tính cả phiếu bán buôn đã huỷ. Nay bỏ, giống mọi VIEW doanh thu khác.
+- Job đồng bộ nguồn này chỉ đọc ngày mới nhất, nên phiếu ngày trước bị sửa, huỷ, trả hàng thì số cũ còn nguyên. Nay so từng ngày với DSMART16 như bản 14.90.
+- Script `etl/scripts/doiSoatBanBuonChiTiet.js` sửa ngay số tháng này, có xem trước.
+- Báo cáo "Bán buôn chi tiết theo khách hàng" dùng chung nguồn nên cũng đúng theo. Cột B2B, 4 báo cáo "Doanh thu cuối ngày" không đổi.
+
 ## 14.90 — Số lượng bán theo mã hàng: hôm nay luôn đúng với DSMART, đối tác biết số tính tới lúc nào
 
 Người dùng yêu cầu ngày 24/12/2026: số lượng bán cấp cho đối tác phải luôn cập nhật đúng.

@@ -48,6 +48,12 @@ HÀNG GẦN NHẤT** cùng (STK_ID, SKU_ID) (`TRANS_CODE IN
 ('130','133','330','333')`, sắp xếp `TRAN_DATE DESC`), KHÔNG dùng
 `SUPP_ID` của dòng bán nữa.
 
+**Không tính phiếu đã huỷ (bản 14.91)**: VIEW bỏ dòng `STATUS = 'D'`, giống các báo cáo doanh thu khác. Trước đó phiếu huỷ vẫn được tính.
+
+**Cập nhật phiếu sửa, huỷ, trả hàng (bản 14.91)**: job đồng bộ so từng ngày với DSMART16, giống số bán theo mã hàng (xem `bc-doanh-thu-sku-nganhhang.md`
+mục 2.1). Khác 1 điểm: dòng không còn trên DSMART16 thì xoá khỏi báo cáo, không để dòng bằng 0. Trước đó job chỉ đọc ngày mới nhất, nên phiếu của ngày
+trước bị sửa hay huỷ thì số cũ còn nguyên.
+
 **Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi từng dòng, dòng Tổng, file Excel/PDF và ô chọn Siêu thị.
 Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
 
@@ -96,6 +102,9 @@ mới) — KHÔNG cần làm lại bước 3/5.
 | 3 | Chờ job đồng bộ chạy xong ít nhất 1 lượt (etl-admin → Đồng bộ → xem "Lần chạy gần nhất") | IT/Dev |
 | 4 | Chạy `node rp-server/scripts/seedBanBuonChiTietReport.js [menuCode]` (thư mục `rp-server/`) — mặc định đặt ở menu `reports-kinh-doanh` ("Báo cáo kinh doanh") | Admin rp-user / IT-Dev |
 | 5 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-ban-buon-chi-tiet` cho đúng vai trò cần dùng | Admin rp-user |
+
+⚠️ **Lên bản 14.91 trên server đang chạy**: chạy lại VIEW ở bước 1, khởi động lại ETL, rồi chạy 1 lần `node scripts/doiSoatBanBuonChiTiet.js` (xem
+trước) và `node scripts/doiSoatBanBuonChiTiet.js --confirm` trong thư mục `etl/` để sửa ngay số tháng này. Tháng cũ: thêm `--tu YYYY-MM-DD`.
 
 ## 4. Cách kiểm tra sau khi triển khai xong
 

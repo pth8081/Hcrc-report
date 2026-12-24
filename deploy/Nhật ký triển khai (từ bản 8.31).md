@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.91 — Báo cáo MTD theo kế hoạch: CTTV + Horeca + Khách buôn khớp cột B2B
+
+**Có tạo lại 1 VIEW trên DSMART16 (172.16.70.20). Không build lại trang nào.** Gồm luôn 14.88 đến 14.90.
+
+1. Trên SQL Server 172.16.70.20, chạy file "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Bán buôn chi tiết theo khách hàng (DSMART16 trung tâm).sql".
+2. Up code như mọi khi. Kiểm tra: `grep -c "banbuon_chitiet" /opt/Hcrc-report/etl/lib/salesDayReconcile.js` phải ra `1`.
+3. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-etl`. Chưa lên 14.90 thì thêm `sudo -u hcrc -H pm2 restart hcrc-api-server` và
+   `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+4. Xem trước: `cd /opt/Hcrc-report/etl && node scripts/doiSoatBanBuonChiTiet.js`. Dòng cuối ghi số tiền sẽ bỏ.
+5. Đúng thì chạy: `cd /opt/Hcrc-report/etl && node scripts/doiSoatBanBuonChiTiet.js --confirm`.
+
+**Cách kiểm tra**: mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch", dòng "Tổng toàn chuỗi": CTTV + Horeca + Khách buôn bằng cột "Thực đạt (MTD) — B2B".
+Hôm nay có thể lệch nhỏ trong khoảng 15 đến 30 phút.
+
+---
+
 ## 14.90 — Số lượng bán theo mã hàng: đối soát từng ngày với DSMART
 
 **Không đổi CSDL, không build lại trang nào, không chạy lại đồng bộ lịch sử.** Gồm luôn 14.88 và 14.89.

@@ -457,7 +457,7 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
       readSource: (from, to) => extractBatch(from, null, to),
       onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`)
     });
-    logInfo(`  [${job.Name}] Đối soát ${r.days} ngày: đọc ${r.rawCount} dòng, thêm ${r.inserted}, sửa ${r.updated} (trong đó ${r.cleared} dòng về 0).`);
+    logInfo(`  [${job.Name}] Đối soát ${r.days} ngày: đọc ${r.rawCount} dòng, thêm ${r.inserted}, sửa ${r.updated} (trong đó ${r.cleared} dòng không còn trên DSMART).`);
     return { maxUpdatedAt: readStartedAt, rawCount: r.rawCount, inserted: r.inserted, updated: r.updated, hasMore: false };
   }
 

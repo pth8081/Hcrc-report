@@ -167,14 +167,8 @@ Tất cả 4 nhóm dưới đây đều đọc từ `dbo.STRANS` (CSDL DSMART16)
    — CHỈ TRANS_CODE **221** (bán lẻ), lọc tiếp theo mã hàng + ngưỡng giá
    trị đơn hàng riêng từng mã (`etl.B2BTrongLeSkus`), xem mục 1.2.
 
-**Lưu ý quan trọng — 3 khái niệm "B2B" KHÔNG cộng khớp nhau**: cột
-"Thực đạt — B2B" (nhóm 3, TRANS_CODE 211/212 thô), 3 cột CTTV/Horeca/
-Khách buôn (nhóm 4, CŨNG 211/212 nhưng CHỈ tính khách ĐÃ phân hạng
-trên DEALER — nhóm 3 KHÔNG lọc theo DEALER nên có thể LỚN HƠN tổng 3 cột
-nhóm 4 nếu có khách bán buôn CHƯA phân hạng CS_LEVEL), và "Doanh số B2B
-trong lẻ" (nhóm 5, TRANS_CODE 221 — hoàn toàn KHÁC nguồn, nằm "ẩn" trong
-Bán lẻ chứ không phải trong Bán buôn) — ĐỀU là số ĐỘC LẬP, KHÔNG được
-cộng/trừ lẫn nhau để đối chiếu.
+**Lưu ý quan trọng khi đối chiếu**: nhóm 4 (CTTV + Horeca + Khách buôn) cộng lại phải bằng nhóm 3 (B2B), trừ phần khách chưa phân hạng CS_LEVEL
+mà báo cáo đã cảnh báo (xem mục 1.4). Riêng "Doanh số B2B trong lẻ" (nhóm 5, mã 221) nằm trong Bán lẻ, không cộng trừ với nhóm 3 và 4.
 
 ### 1.4b. Kho PHẢI LOẠI TRỪ khỏi TOÀN BỘ báo cáo này (bản mới, 21/12/2026 — SỬA LỖI THẬT)
 
@@ -244,12 +238,12 @@ phân hạng trên DSMART16 — mỗi khách bán buôn có 1 "Cấp khách" (1 
 khoảng MTD đang xem (CHỈ kỳ hiện tại, không có M-1/Y-1 cho 3 cột này).
 Siêu thị không có giao dịch bán buôn nào trong kỳ → hiện **`0`** (không
 phải "—", vì đó là trạng thái bình thường của 1 siêu thị thuần bán lẻ).
-**Lưu ý dễ hiểu nhầm**: 3 cột này đo đúng "kênh bán buôn thật" (có khách
-hàng cụ thể khai báo trên DSMART16) — KHÁC HẲN "Thực đạt (MTD) — B2B" ở
-đầu bảng (đã gồm cả B2B trong lẻ ở mục 1.2) — **2 con số này KHÔNG cần
-cộng khớp nhau**, là 2 khái niệm độc lập. Nếu thấy dòng cảnh báo "có doanh
-thu bán buôn CHƯA phân hạng đúng" — nghĩa là có khách bán buôn chưa khai
-đủ Cấp khách trên DSMART16, không phải lỗi báo cáo.
+**CTTV + Horeca + Khách buôn phải bằng cột "Thực đạt (MTD) — B2B"** (bản 14.91). Cả hai đều là bán buôn (mã giao dịch 211 trừ 212), không tính
+phiếu đã huỷ. Chỉ được lệch khi:
+- Có khách chưa khai đúng Cấp khách trên DSMART16: 3 cột cộng lại **thấp hơn** B2B, báo cáo hiện cảnh báo kèm số tiền.
+- 2 job đồng bộ chưa chạy cùng lúc: lệch nhỏ ở số hôm nay, hết sau khoảng 15 đến 30 phút.
+
+Trước bản 14.91, 3 cột này tính cả phiếu bán buôn đã huỷ và không cập nhật lại phiếu sửa, huỷ, trả hàng của các ngày trước, nên cộng lại **cao hơn** B2B.
 
 ### 1.5. "(M-1)", "(Y-1)" tách bán lẻ và bán buôn (bản 14.88)
 
