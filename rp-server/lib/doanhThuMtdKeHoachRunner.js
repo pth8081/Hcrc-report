@@ -33,7 +33,8 @@
 //     = mã Điểm gốc, dịch qua closedStores.js:sumTransactionsByStore(),
 //     KHÔNG qua remapRowsToDiem()).
 //   - So tháng trước (M-1)/So cùng kỳ năm trước (N-1) — CÙNG domain
-//     `doanhthu_chinhanh`, dịch khoảng ngày lùi 1 tháng/1 năm.
+//     `doanhthu_chinhanh`, dịch khoảng ngày lùi 1 tháng/1 năm. Bán lẻ/Bán
+//     buôn của 2 kỳ này: domain `doanhthu_nganhhang` (bản 14.88).
 //   - LFL/NSO — `etl.NsoStores` (lib/nsoStores.js:loadNsoMaDiemSet(), ĐÃ CÓ
 //     SẴN, dùng CHUNG với 2 báo cáo "Doanh thu theo ngành hàng").
 //   - CTTV/Horeca/Khách buôn (bản mới — xem mục 2j của bc-*.md, KHÔNG còn
@@ -91,7 +92,7 @@ const TARGET_DOMAIN = 'sales-targets-doanhthu-mtd';
 // "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị
 // cao (Script A+B, DSMART16 + DSMART16_EOM).sql".
 const B2B_DOMAIN = 'donhang_sku_caogiatri';
-const NGANHHANG_MEASURE_KEYS = ['DoanhThuBanLe', 'DoanhThuBanBuon'];
+const NGANHHANG_MEASURE_KEYS = ['DoanhThu', 'DoanhThuBanLe', 'DoanhThuBanBuon'];
 // BANBUON_DOMAIN (bản mới, theo yêu cầu người dùng — khôi phục CTTV/Horeca/
 // Khách buôn TỰ ĐỘNG, thay cho nhập tay đã TẮT ở bản trước vì không đáng
 // tin) — TÁI DÙNG NGUYÊN domain `banbuon_chitiet` ĐÃ CÓ SẴN, đồng bộ mỗi 15
@@ -215,7 +216,7 @@ function sumNganhHangByStk(rows) {
     if (!acc) { acc = {}; byStk.set(stkId, acc); }
     const m = row.measures || {};
     for (const key of NGANHHANG_MEASURE_KEYS) acc[key] = (acc[key] || 0) + (m[key] || 0);
-    if (typeof m.DoanhThuBanLe !== 'number') acc.dongChuaTach = (acc.dongChuaTach || 0) + 1;
+    if (num(m.DoanhThu) && num(m.DoanhThuBanLe) === null) acc.dongChuaTach = (acc.dongChuaTach || 0) + 1;
   }
   return byStk;
 }
@@ -234,7 +235,19 @@ async function fetchBanLeBanBuonMap(pool, range, diemMapping) {
   const byMaDiem = remapStkMeasuresToMaDiem(sumNganhHangByStk([...bucketByDay(raw).values()].flat()), diemMapping);
   return new Map([...byMaDiem].map(([maDiem, m]) => [maDiem, m.dongChuaTach
     ? { banLe: null, banBuon: null }
-    : { banLe: num(m.DoanhThuBanLe), banBuon: num(m.DoanhThuBanBuon) }]));
+    : { banLe: num(m.DoanhThuBanLe), banBuon: num(m.DoanhThuBanBuon), tong: num(m.DoanhThu) }]));
+}
+
+// Cảnh báo cho 1 kỳ so sánh. soLieu: [{ ten, tong: cột "Thực hiện", leBuon: số bán lẻ, bán buôn của kỳ đó }], 1 phần tử/siêu thị. So với tổng
+// của chính domain ngành hàng (gồm cả mã 232, không thuộc bán lẻ hay bán buôn) nên chỉ báo khi thật sự thiếu ngày đồng bộ.
+function pastSplitWarnings(ky, soLieu) {
+  const keTen = (list) => list.slice(0, 5).map(x => x.ten).join(', ') + (list.length > 5 ? ` và ${list.length - 5} siêu thị khác` : '');
+  const chuaTach = soLieu.filter(x => x.tong && (!x.leBuon || x.leBuon.banLe === null));
+  const lech = soLieu.filter(x => x.tong && !chuaTach.includes(x) && Math.abs(x.tong - x.leBuon.tong) > Math.abs(x.tong) * 0.005);
+  const out = [];
+  if (chuaTach.length) out.push(`Kỳ ${ky}: chưa có số tách bán lẻ, bán buôn của ${keTen(chuaTach)}. Ô của siêu thị này và dòng tổng ở các cột bán lẻ, bán buôn, "Thực đạt bán lẻ khi trừ B2B trong lẻ" để trống.`);
+  if (lech.length) out.push(`Kỳ ${ky}: doanh thu theo ngành hàng lệch hơn 0,5% so với cột "Thực hiện" ở ${keTen(lech)}. Số bán lẻ, bán buôn của kỳ này có thể chưa đủ ngày.`);
+  return out;
 }
 
 // Trả { map: Doanh thu theo siêu thị, days: những ngày siêu thị có doanh thu được tính, để đếm bill đúng cùng phạm vi (bản 14.86) }.
@@ -684,6 +697,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // mất luôn đóng góp CTTV/Horeca/Khách buôn khỏi dòng Tổng toàn chuỗi/
   // NSO/LFL, cùng lý do/mức độ hiếm như trên.
   const rows = [];
+  const soLieuThangTruoc = [], soLieuNamTruoc = []; // cho pastSplitWarnings()
   for (const actualRow of actualByDiem.values()) {
     const maDiem = actualRow.entityCode;
 
@@ -777,6 +791,9 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     // (kẹp đó chỉ để che lệch nhịp đồng bộ TẠM THỜI của kỳ HIỆN TẠI đang
     // chạy — M-1/Y-1 là kỳ ĐÃ ĐÓNG SỔ, 2 domain đã ổn định, số âm (nếu có)
     // là THẬT, không kẹp để không che mất).
+    const ten = actualRow.dimensions.tenSieuThi || maDiem;
+    soLieuThangTruoc.push({ ten, tong: thucDatThangTruoc, leBuon: leBuonThangTruoc.get(maDiem) });
+    soLieuNamTruoc.push({ ten, tong: thucDatCungKyNamTruoc, leBuon: leBuonNamTruoc.get(maDiem) });
     const { banLe: banLeThangTruoc = null, banBuon: banBuonThangTruoc = null } = (hasLastMonth && leBuonThangTruoc.get(maDiem)) || {};
     const { banLe: banLeCungKyNamTruoc = null, banBuon: banBuonCungKyNamTruoc = null } = (hasLastYear && leBuonNamTruoc.get(maDiem)) || {};
     const banLeTruB2BThangTruoc = banLeThangTruoc !== null ? banLeThangTruoc - b2bTrongLeThangTruoc : null;
@@ -945,18 +962,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // sót, phải báo. Làm tròn TRƯỚC khi so sánh — cộng dồn qua rất nhiều
   // dòng float, phần dư dưới 1đ (không có ý nghĩa tiền tệ) có thể làm
   // `!== 0` đúng dù hiện ra "0đ" vô nghĩa.
-  for (const [ky, tongKey, leKey, buonKey] of [
-    ['(M-1)', 'thucDatThangTruoc', 'banLeThangTruoc', 'banBuonThangTruoc'],
-    ['(Y-1)', 'thucDatCungKyNamTruoc', 'banLeCungKyNamTruoc', 'banBuonCungKyNamTruoc']
-  ]) {
-    const tong = summaryRows[0][tongKey], banLe = summaryRows[0][leKey], banBuon = summaryRows[0][buonKey];
-    if (!tong) continue;
-    if (banLe === null) {
-      warnings.push(`Kỳ ${ky}: có siêu thị chưa có số tách bán lẻ, bán buôn, nên ô của siêu thị đó và dòng tổng ở các cột bán lẻ, bán buôn, "Thực đạt bán lẻ khi trừ B2B trong lẻ" để trống.`);
-    } else if (Math.abs(tong - banLe - banBuon) > Math.abs(tong) * 0.005) {
-      warnings.push(`Kỳ ${ky}: bán lẻ + bán buôn lệch ${Math.round(Math.abs(tong - banLe - banBuon)).toLocaleString('vi-VN')}đ so với cột "Thực hiện" của kỳ đó. Có thể dữ liệu quá khứ theo ngành hàng chưa đồng bộ đủ ngày.`);
-    }
-  }
+  warnings.push(...pastSplitWarnings('(M-1)', soLieuThangTruoc), ...pastSplitWarnings('(Y-1)', soLieuNamTruoc));
   const banBuonUnclassifiedRounded = Math.round(banBuonUnclassified);
   const banBuonOrphanRounded = Math.round(banBuonOrphanTotal);
   if (banBuonUnclassifiedRounded !== 0 || banBuonOrphanRounded !== 0) {

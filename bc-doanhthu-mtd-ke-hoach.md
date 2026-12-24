@@ -45,8 +45,8 @@ Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 | — | GAP 80% (= Thực đạt − Chỉ tiêu×80%) | Tính tự động (mới bản 11.52) |
 | Ước thực hiện cuối tháng | Bán lẻ / Bán buôn / Tổng | Bán lẻ, Bán buôn: nhập tay (TUỲ CHỌN, mới bản 11.52 — số NHẬN ĐỊNH kinh doanh của QLKV, không tính tự động được). Tổng = Bán lẻ + Bán buôn |
 | — | GAP vs Ước thực hiện (= Thực đạt − Ước thực hiện Tổng) | Tính tự động (mới bản 11.52) |
-| (M-1) | Thực hiện bán lẻ / Thực hiện bán buôn | Tự động — domain `doanhthu_nganhhang`, cùng khoảng ngày với "(M-1) Thực hiện" (mục 1.5, bản 14.88) |
 | (M-1) | Thực hiện / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi ĐÚNG SỐ NGÀY của khoảng MTD đang xem (xem mục 1.1, KHÔNG còn lùi theo tháng dương lịch) |
+| (M-1) | Thực hiện bán lẻ / Thực hiện bán buôn | Tự động — domain `doanhthu_nganhhang`, cùng khoảng ngày với "(M-1) Thực hiện" (mục 1.5, bản 14.88) |
 | (Y-1) | Thực hiện cùng kỳ / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 năm |
 | (Y-1) | Thực hiện cùng kỳ bán lẻ / bán buôn | Tự động — domain `doanhthu_nganhhang`, lùi 1 năm (mục 1.5, bản 14.88) |
 | Doanh số B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — domain MỚI `donhang_sku_caogiatri` (giải thích đầy đủ ở mục 1.2) — đổi tên từ "So sánh sau khi lọc B2B trong lẻ" |
@@ -133,18 +133,6 @@ Gộp sẵn phép trừ cho người xem khỏi phải tự tính. Cả 3 cột 
 2 cột "% +/- (M-1)"/"% +/- (Y-1)" của
 khối này tính GIỐNG Y HỆT mọi cột %+/- khác trong báo cáo: `(M − M-1 hoặc
 Y-1) ÷ (M-1 hoặc Y-1) × 100`, không có công thức riêng nào khác.
-
-### 1.5. "(M-1)", "(Y-1)" tách bán lẻ và bán buôn (bản 14.88)
-
-4 cột: "(M-1) Thực hiện bán lẻ", "(M-1) Thực hiện bán buôn", "(Y-1) Thực hiện cùng kỳ bán lẻ", "(Y-1) Thực hiện cùng kỳ bán buôn".
-
-- **Bán lẻ** = mã giao dịch 221 trừ 222. **Bán buôn** = 211 trừ 212. Giống hệt cột "Bán lẻ" và "B2B" của kỳ này, chỉ khác khoảng ngày (mục 1.1).
-- Bán lẻ gồm cả phần "B2B trong lẻ". Bán buôn là bán buôn khai đúng mã giao dịch.
-- Bán lẻ + bán buôn có thể lệch nhẹ so với cột "Thực hiện" của kỳ đó: tổng tính cả mã 232, và 2 nguồn đồng bộ riêng (mục 2b). Toàn chuỗi lệch quá
-  0,5% thì báo cáo hiện cảnh báo.
-- **Ô để trống**: kỳ đó siêu thị không có doanh thu, hoặc dữ liệu quá khứ chưa có số tách bán lẻ, bán buôn. Có siêu thị thiếu số tách thì dòng tổng
-  cũng để trống, không cộng thiếu, và báo cáo hiện cảnh báo.
-- Các cột "% +/-" ngay sau vẫn so theo tổng doanh thu.
 
 ### 1.4a. Công thức CHÍNH XÁC của 4 nhóm "Thực đạt (MTD)" (TRANS_CODE)
 
@@ -263,6 +251,18 @@ cộng khớp nhau**, là 2 khái niệm độc lập. Nếu thấy dòng cảnh
 thu bán buôn CHƯA phân hạng đúng" — nghĩa là có khách bán buôn chưa khai
 đủ Cấp khách trên DSMART16, không phải lỗi báo cáo.
 
+### 1.5. "(M-1)", "(Y-1)" tách bán lẻ và bán buôn (bản 14.88)
+
+4 cột: "(M-1) Thực hiện bán lẻ", "(M-1) Thực hiện bán buôn", "(Y-1) Thực hiện cùng kỳ bán lẻ", "(Y-1) Thực hiện cùng kỳ bán buôn".
+
+- **Bán lẻ** = mã giao dịch 221 trừ 222. **Bán buôn** = 211 trừ 212. Giống hệt cột "Bán lẻ" và "B2B" của kỳ này, chỉ khác khoảng ngày (mục 1.1).
+- Bán lẻ gồm cả phần "B2B trong lẻ". Bán buôn là bán buôn khai đúng mã giao dịch.
+- Bán lẻ + bán buôn có thể lệch nhẹ so với cột "Thực hiện" của kỳ đó: tổng tính cả mã 232, và 2 nguồn đồng bộ riêng (mục 2b). Siêu thị nào
+  có doanh thu theo ngành hàng lệch hơn 0,5% so với cột "Thực hiện" thì báo cáo hiện cảnh báo kèm tên, vì có thể thiếu ngày đồng bộ.
+- **Ô để trống**: kỳ đó siêu thị không có doanh thu, hoặc dữ liệu quá khứ chưa có số tách bán lẻ, bán buôn. Có siêu thị thiếu số tách thì dòng tổng
+  cũng để trống, không cộng thiếu, và báo cáo hiện cảnh báo kèm tên siêu thị. File Excel, PDF không in cảnh báo.
+- Các cột "% +/-" ngay sau vẫn so theo tổng doanh thu.
+
 ## 2. Nguồn dữ liệu
 
 ### 2a. "Thực đạt" Tổng + so (M-1)/(Y-1) — domain ĐÃ CÓ `doanhthu_chinhanh`
@@ -278,7 +278,7 @@ vẹn).
 1 dòng/siêu thị/NGÀNH HÀNG/ngày, có sẵn 2 measure `DoanhThuBanLe`/
 `DoanhThuBanBuon` (dùng CHUNG domain đang phục vụ "Doanh thu tổng hợp theo
 siêu thị HCRC", xem `lib/doanhThuTongHopHcrcRunner.js`) — cộng dồn theo
-STK_ID (bỏ DEPT_ID) rồi remap về mã Điểm.
+STK_ID (bỏ DEPT_ID) rồi remap về mã Điểm. Từ bản 14.88 đọc thêm khoảng ngày M-1 và Y-1 của domain này (mục 1.5).
 
 ⚠️ "Thực đạt — Tổng" LUÔN lấy từ `doanhthu_chinhanh` (mục 2a, nguồn đã qua
 kiểm chứng) làm số GỐC — "Bán lẻ"/"B2B" ở đây CHỈ để hiển thị chi tiết,
