@@ -57,6 +57,14 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.89 — 2 báo cáo tổng hợp doanh thu: thêm sheet "Tổng hợp" ở đầu file xuất theo tháng
+
+Người dùng yêu cầu và duyệt demo ngày 24/12/2026. Áp dụng cho cả HCRC và LĐTĐ, nút "Xuất Excel theo tháng (1 sheet/ngày)".
+
+- Mỗi siêu thị 1 dòng: luỹ kế tháng (bán buôn, bán lẻ, tổng cộng, kế hoạch tháng, % hoàn thành), rồi doanh thu từng ngày tới ngày đang chọn.
+- Cuối sheet là toàn hệ thống theo từng ngày: bán buôn, bán lẻ, lãi gộp, tỉ lệ lãi gộp, số bill, bình quân/bill.
+- Cuộn ngang thì cột tên siêu thị đứng yên. Các sheet ngày và màn hình web không đổi số nào.
+
 ## 14.88 — Báo cáo MTD theo kế hoạch: tách bán lẻ, bán buôn cho tháng trước và cùng kỳ
 
 Người dùng gửi file mẫu có 4 cột màu cam và duyệt demo ngày 24/12/2026.

@@ -5,7 +5,9 @@
 // tên "DD.MM", nhóm "I. CHUỖI MART"/"II. CHUỖI MINIMART" + dòng "TỔNG
 // MART"/"TỔNG MINIMART"/"TỔNG HCRC").
 //
-// SỐ SHEET = đúng số ngày ĐÃ QUA trong tháng tính tới "ngày neo"
+// Đứng trước các sheet ngày là sheet "Tổng hợp" (bản 14.89), xem buildSummarySheet().
+//
+// SỐ SHEET NGÀY = đúng số ngày ĐÃ QUA trong tháng tính tới "ngày neo"
 // (anchorDate, CÙNG field `eventDate` Phase 1 đang dùng) — vd neo 17/11 ->
 // 17 sheet (01.11 tới 17.11); neo = ngày CUỐI tháng -> đủ số ngày thật của
 // tháng đó (28/29/30/31). THEO ĐÚNG yêu cầu người dùng — KHÔNG cố định 31
@@ -34,7 +36,7 @@ const { exportMultiSheetExcel } = require('./exportFile');
 // Đọc số liệu, tính từng dòng siêu thị và dòng tổng đều ở lib/doanhThuTongHopHcrcRunner.js, KHÔNG chép lại ở đây.
 const {
   vietnamTodayISO, daysInMonth, dayOfMonth, buildColumns, buildColumnGroups,
-  loadStoreRowSources, buildStoreRows, ROMAN, groupRowsByChain, buildSubtotalRow, buildGroupTotal
+  loadStoreRowSources, buildStoreRows, dailyAmounts, ROMAN, groupRowsByChain, buildSubtotalRow, buildGroupTotal, divOrNull, pctOrNull
 } = require('./doanhThuTongHopHcrcRunner');
 
 function pad2(n) { return String(n).padStart(2, '0'); }
@@ -46,6 +48,8 @@ function pad2(n) { return String(n).padStart(2, '0'); }
 // dòng tổng NGAY SAU từng nhóm (để phân biệt 2 vị trí, dù CÙNG 1 số liệu).
 const RECAP_LABELS = { MART: 'Mart', MINIMART: 'Mini Mart', KHO: 'Kho', __other: 'Khác', __closed: 'Cửa hàng đã đóng cửa' };
 const RECAP_SECTION_COLOR = '5C5C5C';
+
+const grandTotalLabelOf = (storeRows) => (storeRows.some(r => r.__dongCua) ? 'TỔNG HCRC (gồm cửa hàng đã đóng)' : 'TỔNG HCRC');
 
 function buildGroupedSheetRows(storeRows, elapsedDays, totalDaysInMonth) {
   const groups = groupRowsByChain(storeRows);
@@ -60,7 +64,7 @@ function buildGroupedSheetRows(storeRows, elapsedDays, totalDaysInMonth) {
     recapRows.push({ ...subtotal, tenSieuThi: RECAP_LABELS[g.key] || g.key });
   });
   const hasClosed = storeRows.some(r => r.__dongCua);
-  const grandTotal = buildSubtotalRow(storeRows, hasClosed ? 'TỔNG HCRC (gồm cửa hàng đã đóng)' : 'TỔNG HCRC', true, elapsedDays, totalDaysInMonth);
+  const grandTotal = buildSubtotalRow(storeRows, grandTotalLabelOf(storeRows), true, elapsedDays, totalDaysInMonth);
   out.push(grandTotal);
 
   // Khối "TỔNG HỢP THEO LOẠI HÌNH" — nhắc lại ĐÚNG các dòng tổng ở trên,
@@ -77,6 +81,85 @@ function buildGroupedSheetRows(storeRows, elapsedDays, totalDaysInMonth) {
   out.push({ ...grandTotal, tenSieuThi: hasClosed ? GRAND_TOTAL_WITH_CLOSED : 'Tổng cộng' });
 
   return out;
+}
+
+const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+
+// Sheet "Tổng hợp" đứng đầu file (bản 14.89, người dùng duyệt demo 24/12/2026): mỗi siêu thị 1 dòng, luỹ kế tháng rồi tới doanh thu từng ngày.
+// `storeRows` là dòng của ngày cuối (ngày neo) và mọi ngày đều tính theo `stores` của ngày đó, nên cộng các ngày đúng bằng cột luỹ kế.
+function buildSummarySheet({ stores, storeRows, sources, dates, titlePrefix, closedLabel }) {
+  const last = dates[dates.length - 1];
+  const elapsedDays = dates.length, totalDaysInMonth = daysInMonth(last);
+  const dayKeys = dates.map(d => `ngay_${d.slice(8)}`);
+  const byDay = dailyAmounts(stores, sources, dates);
+  const vn = (iso) => iso.split('-').reverse().join('/');
+
+  const rows = storeRows.map(r => {
+    const out = { ...r };
+    byDay.forEach((amountsOf, i) => {
+      const a = amountsOf(r.__storeKey);
+      out[dayKeys[i]] = r.__dongCua && !a.tongCong && !a.soBill ? null : a.tongCong; // cửa hàng đã đóng: ngày không bán để trống
+    });
+    return out;
+  });
+  const withDays = (total, groupRows) => {
+    for (const k of dayKeys) total[k] = groupRows.every(r => r[k] === null) ? null : groupRows.reduce((s, r) => s + (r[k] || 0), 0);
+    return total;
+  };
+
+  const out = [];
+  groupRowsByChain(rows).forEach((g, idx) => {
+    out.push({ __isSectionHeader: true, __sectionLabel: `${ROMAN[idx] || String(idx + 1)}. ${g.label}`, __sectionColor: g.color });
+    out.push(...g.rows, withDays(buildGroupTotal(g, elapsedDays, totalDaysInMonth), g.rows));
+  });
+  const grandTotal = withDays(buildSubtotalRow(rows, grandTotalLabelOf(rows), true, elapsedDays, totalDaysInMonth), rows);
+  out.push(grandTotal);
+
+  const systemByDay = byDay.map(amountsOf => rows.reduce((s, r) => {
+    const a = amountsOf(r.__storeKey);
+    for (const k of Object.keys(s)) if (k !== 'soBill' || r.soBillMonth !== null) s[k] += a[k]; // cửa hàng không tách được số bill thì không đếm, như dòng tổng
+    return s;
+  }, { banLe: 0, banBuon: 0, tongCong: 0, laiGop: 0, soBill: 0 }));
+  const detail = (tenSieuThi, monthValue, valueOf, numFormat) => ({
+    tenSieuThi, tongCongMonth: monthValue, __noStt: true, ...(numFormat ? { __numFormat: numFormat } : {}),
+    ...Object.fromEntries(dayKeys.map((k, i) => [k, valueOf(systemByDay[i])]))
+  });
+  out.push({ __isSectionHeader: true, __sectionLabel: 'CHI TIẾT TOÀN HỆ THỐNG THEO TỪNG NGÀY', __sectionColor: RECAP_SECTION_COLOR });
+  out.push(
+    detail('DT bán buôn', grandTotal.dtBanBuonMonth, s => s.banBuon),
+    detail('DT bán lẻ', grandTotal.dtBanLeMonth, s => s.banLe),
+    detail('Lãi gộp', grandTotal.laiGopMonth, s => s.laiGop),
+    detail('Tỉ lệ lãi gộp/DT', grandTotal.tyLeLaiGopMonth, s => pctOrNull(s.laiGop, s.tongCong), { format: 'percent', decimals: 2 }),
+    detail('Số Bill', grandTotal.soBillMonth, s => s.soBill),
+    detail('DT bán lẻ BQ/Bill', grandTotal.dtBqBillMonth, s => divOrNull(s.banLe, s.soBill))
+  );
+
+  return {
+    definition: {
+      title: `${titlePrefix} — TỔNG HỢP TỪNG NGÀY — ${vn(dates[0])} đến ${vn(last)}${closedLabel ? ` · ${closedLabel}` : ''}`,
+      freezeColumns: 3,
+      columns: [
+        { key: 'stt', label: 'TT' },
+        { key: 'maDiem', label: 'Mã điểm' },
+        { key: 'tenSieuThi', label: 'Tên siêu thị/cửa hàng' },
+        { key: 'dtBanBuonMonth', label: 'DT bán buôn' },
+        { key: 'dtBanLeMonth', label: 'DT bán lẻ' },
+        { key: 'tongCongMonth', label: 'Tổng cộng' },
+        { key: 'khDoanhThuThang', label: 'Kế hoạch DT (tháng)' },
+        { key: 'hoanThanhDTLuyKeThang', label: '% hoàn thành', format: 'percent', decimals: 2 },
+        ...dates.map((d, i) => ({ key: dayKeys[i], label: `${d.slice(8)}.${d.slice(5, 7)}\n${WEEKDAYS[new Date(`${d}T00:00:00Z`).getUTCDay()]}` }))
+      ],
+      columnGroups: [
+        {
+          label: `Luỹ kế tháng ${last.slice(5, 7)}/${last.slice(0, 4)} (tới ${last.slice(8)}/${last.slice(5, 7)})`, color: 'blue',
+          keys: ['dtBanBuonMonth', 'dtBanLeMonth', 'tongCongMonth', 'khDoanhThuThang', 'hoanThanhDTLuyKeThang']
+        },
+        { label: 'Doanh thu từng ngày (bán buôn + bán lẻ)', color: 'green', keys: dayKeys }
+      ]
+    },
+    rows: out,
+    sheetName: 'Tổng hợp'
+  };
 }
 
 // anchorDate ('YYYY-MM-DD') — "ngày neo", xác định CẢ tháng xuất (tháng
@@ -98,13 +181,16 @@ async function buildDoanhThuTongHopHcrcMonthlyWorkbook({ anchorDate, storeScope,
   const sources = await loadStoreRowSources(await getPool('DWH'), anchor, targetDomain);
   const storeFilter = { __storeScope: storeScope ? [...storeScope] : null, [INCLUDE_CLOSED_FIELD]: includeClosed };
 
-  const sheets = [];
+  const sheets = [], dates = [];
+  let lastDay;
   for (let d = 1; d <= dayOfMonth(anchor); d++) {
     const dayDate = `${month}-${pad2(d)}`;
     // Tính lại theo từng ngày: cửa hàng đóng ngày 15 vẫn là cửa hàng đang mở ở sheet ngày 10.
     const stores = await loadRevenueStores(storeFilter, dayDate, { withKho: true });
     const storeRows = buildStoreRows(stores, sources, dayDate);
     const closedLabel = describeClosedStores(stores, `${dayDate.slice(0, 4)}-01-01`, { shown: storeRows.filter(r => r.__dongCua).length }).label;
+    dates.push(dayDate);
+    lastDay = { stores, storeRows, closedLabel };
 
     const labels = { day: dayDate, month: dayDate.slice(0, 7), year: dayDate.slice(0, 4) };
     const columns = describeColumns(buildColumns(labels));
@@ -122,7 +208,7 @@ async function buildDoanhThuTongHopHcrcMonthlyWorkbook({ anchorDate, storeScope,
     });
   }
 
-  return exportMultiSheetExcel(sheets);
+  return exportMultiSheetExcel([buildSummarySheet({ ...lastDay, sources, dates, titlePrefix: reportTitle }), ...sheets]);
 }
 
 module.exports = { buildDoanhThuTongHopHcrcMonthlyWorkbook };

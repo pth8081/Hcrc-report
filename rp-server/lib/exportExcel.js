@@ -347,7 +347,9 @@ function addReportSheet(workbook, definition, rows, sheetName) {
       sheet.getCell(r2, c).border = BORDER_ALL;
     }
     dataStartRow = r2 + 1;
-    sheet.views = [{ state: 'frozen', ySplit: dataStartRow - 1 }];
+    // freezeColumns (bản 14.89): số cột đầu luôn đứng yên khi cuộn ngang, cho sheet nhiều cột. Tiêu đề căn trái để không trôi khỏi màn hình.
+    sheet.views = [{ state: 'frozen', ySplit: dataStartRow - 1, ...(definition.freezeColumns ? { xSplit: definition.freezeColumns } : {}) }];
+    if (definition.freezeColumns) titleCell.alignment = { ...titleCell.alignment, horizontal: 'left', wrapText: false };
   } else {
     // Bản 9.42 (theo yêu cầu người dùng — "chuyển tất cả báo cáo Mua
     // hàng/Vận hành/Báo cáo tự do/Báo cáo kinh doanh sang màu bản 9.40") —
@@ -452,13 +454,14 @@ function addReportSheet(workbook, definition, rows, sheetName) {
       // các nhánh group/fillColor bên dưới GHI ĐÈ thêm bold/size, vẫn giữ
       // `name` qua fontName().
       cell.font = fontName({});
-      colMaxLen[cIdx] = Math.max(colMaxLen[cIdx], estimateDisplayLength(raw, col));
+      const fmt = row.__numFormat || col; // __numFormat (bản 14.89): dòng có định dạng số riêng, vd dòng tỉ lệ % giữa các cột tiền
+      colMaxLen[cIdx] = Math.max(colMaxLen[cIdx], estimateDisplayLength(raw, fmt));
       if (typeof cell.value === 'number') {
         // "[$-409]" ép định dạng số theo locale en-US (dấu phẩy phân cách
         // nghìn) — KHÔNG phụ thuộc locale Windows/Excel của máy người mở
         // file, khớp đúng định dạng số trong file mẫu báo cáo cũ (dấu phẩy,
         // không phải dấu chấm kiểu vi-VN).
-        cell.numFmt = col.format === 'percent' ? `[$-409]0${col.decimals ? `.${'0'.repeat(col.decimals)}` : ''}"%"` : '[$-409]#,##0';
+        cell.numFmt = fmt.format === 'percent' ? `[$-409]0${fmt.decimals ? `.${'0'.repeat(fmt.decimals)}` : ''}"%"` : '[$-409]#,##0';
         cell.alignment = { horizontal: 'right' };
       }
       // Bản 9.44 (theo yêu cầu người dùng — "thêm cột STT và căn giữa") —
@@ -539,7 +542,7 @@ function addReportSheet(workbook, definition, rows, sheetName) {
   const tableWidth = columns.reduce((sum, _, i) => sum + sheet.getColumn(i + 1).width, 0);
   // 409 = chiều cao dòng tối đa Excel chấp nhận.
   const titleLines = tableWidth ? Math.ceil((String(definition.title || '').length * 1.5) / tableWidth) : 1;
-  if (titleLines > 1) sheet.getRow(titleCellRef.row).height = Math.min(409, 22 * titleLines);
+  if (titleLines > 1 && !definition.freezeColumns) sheet.getRow(titleCellRef.row).height = Math.min(409, 22 * titleLines);
 }
 
 async function exportExcel(definition, rows) {

@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.89 — 2 báo cáo tổng hợp doanh thu: thêm sheet "Tổng hợp" ở đầu file xuất theo tháng
+
+**Không đổi CSDL, không build lại trang nào, không chạy lại đồng bộ.** Gồm luôn 14.88.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "buildSummarySheet" /opt/Hcrc-report/rp-server/lib/doanhThuTongHopHcrcMonthlyExport.js` phải ra `3`.
+2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở báo cáo tổng hợp doanh thu siêu thị (HCRC hoặc LĐTĐ), chọn ngày, bấm "Xuất Excel theo tháng (1 sheet/ngày)". Sheet đầu tiên là
+"Tổng hợp", cột "Tổng cộng" bằng cột "Tổng cộng" khối Tháng ở sheet ngày cuối.
+
+---
+
 ## 14.88 — Báo cáo MTD theo kế hoạch: tách bán lẻ, bán buôn cho tháng trước và cùng kỳ
 
 **Không đổi CSDL, không build lại trang nào, không chạy lại đồng bộ.** Gồm luôn 14.83 đến 14.87: chưa lên 14.85 thì làm đủ các bước của 14.85 ở dưới.

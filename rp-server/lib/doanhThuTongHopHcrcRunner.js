@@ -566,6 +566,26 @@ async function loadStoreRowSources(pool, to, targetDomain = TARGET_DOMAIN) {
 const BLOCK_FIELDS = (p) => [`soBill${p}`, `dtBanBuon${p}`, `dtBanLe${p}`, `tongCong${p}`, `laiGop${p}`, `tyLeLaiGop${p}`, `dtBqBill${p}`, `dtBqM2${p}`];
 const MONTH_PLAN_FIELDS = ['khDoanhThuThang', 'khBillThang', 'khTbGioHangThang', 'hoanThanhDTLuyKeThang', 'duKienHoanThanh'];
 
+// Số liệu của từng siêu thị trong khoảng [from, to]: trả hàm (khoá siêu thị) -> { banLe, banBuon, tongCong, laiGop, soBill }.
+// Tổng cộng (bản 10.90, theo ảnh mẫu người dùng gửi, "5=3+4") = DT bán buôn + DT bán lẻ, KHÔNG lấy measures.DoanhThu.
+function amountsInRange(stores, sources, revenueDays, from, to) {
+  const { mapping } = stores;
+  const revenue = remapStkMeasuresToMaDiem(sumNganhHangByStk(rowsInRange(sources.nganhHangByDay, from, to)), mapping);
+  const bills = sumTransactionsByStore(rowsInRange(sources.transactionByDay, from, to), stores, revenueDays);
+  const laiGop = remapLaiGopToMaDiem(sumLaiGopByStk(rowsInRange(sources.chinhanhByDay, from, to)), mapping);
+  return (key) => {
+    const m = revenue.get(key) || {};
+    const banLe = m.DoanhThuBanLe || 0, banBuon = m.DoanhThuBanBuon || 0;
+    return { banLe, banBuon, tongCong: banBuon + banLe, laiGop: laiGop.get(key) || 0, soBill: bills.get(key) || 0 };
+  };
+}
+
+// Số liệu từng ngày trong `dates`, cùng phạm vi siêu thị `stores`: cộng các ngày luôn bằng luỹ kế của buildStoreRows() với cùng `stores`.
+function dailyAmounts(stores, sources, dates) {
+  const revenueDays = revenueDaysOf(sources.revenueStkDays, stores);
+  return dates.map(date => amountsInRange(stores, sources, revenueDays, date, date));
+}
+
 // Dòng số liệu của từng siêu thị cho ngày `date` (3 khối Ngày, Tháng, Năm). `stores` từ lib/closedStores.js.
 function buildStoreRows(stores, sources, date) {
   const { mapping } = stores;
@@ -573,23 +593,11 @@ function buildStoreRows(stores, sources, date) {
   const monthFrom = firstOfMonth(date);
   const elapsedDays = dayOfMonth(date);
   const totalDaysInMonth = daysInMonth(date);
-  const block = (from) => ({
-    revenue: remapStkMeasuresToMaDiem(sumNganhHangByStk(rowsInRange(sources.nganhHangByDay, from, date)), mapping),
-    bills: sumTransactionsByStore(rowsInRange(sources.transactionByDay, from, date), stores, revenueDays),
-    laiGop: remapLaiGopToMaDiem(sumLaiGopByStk(rowsInRange(sources.chinhanhByDay, from, date)), mapping)
-  });
-  const day = block(date), month = block(monthFrom), year = block(firstOfYear(date));
+  const [day, month, year] = [date, monthFrom, firstOfYear(date)].map(from => amountsInRange(stores, sources, revenueDays, from, date));
   const area = new Map(remapRowsToDiem(sources.areaRows, mapping, false).map(r => [r.entityCode, r.dimensions]));
   const targetsOf = (rows) => new Map(aggregateTargetRowsByEntity(rows, stores.targetOn).map(r => [r.entityCode, r]));
   const monthTarget = targetsOf(sources.monthTargetRows), yearTarget = targetsOf(sources.yearTargetRows);
   const numberOrNull = (v) => (typeof v === 'number' ? v : null);
-
-  // Tổng cộng (bản 10.90, theo ảnh mẫu người dùng gửi, "5=3+4") = DT bán buôn + DT bán lẻ, KHÔNG lấy measures.DoanhThu.
-  const amounts = (source, key) => {
-    const m = source.revenue.get(key) || {};
-    const banLe = m.DoanhThuBanLe || 0, banBuon = m.DoanhThuBanBuon || 0;
-    return { banLe, banBuon, tongCong: banBuon + banLe, laiGop: source.laiGop.get(key) || 0, soBill: source.bills.get(key) || 0 };
-  };
 
   const rows = [];
   for (const [key, info] of mapping) {
@@ -597,7 +605,7 @@ function buildStoreRows(stores, sources, date) {
     const maDiem = stores.maDiemOf(key);
     const dims = area.get(key) || {};
     const dienTich = dims.dienTich || null;
-    const d = amounts(day, key), m = amounts(month, key), y = amounts(year, key);
+    const d = day(key), m = month(key), y = year(key);
     const mTarget = monthTarget.get(key) || {};
     const khDoanhThuThang = numberOrNull(mTarget.ChiTieuDoanhThu);
     const khBillThang = numberOrNull(mTarget.ChiTieuGiaoDich);
@@ -606,6 +614,7 @@ function buildStoreRows(stores, sources, date) {
     const projectedMonthRevenue = info.dongCua ? m.tongCong : (m.tongCong / elapsedDays) * totalDaysInMonth;
 
     const row = {
+      __storeKey: key,
       maQLKV: info.maQLKV || null,
       maDiem,
       stkId: (info.maStkMoi || []).join(', ') || null,
@@ -701,7 +710,7 @@ module.exports = {
   runDoanhThuTongHopHcrcReport,
   vietnamTodayISO, firstOfMonth, firstOfYear, daysInMonth, dayOfMonth, lastOfMonth, divOrNull, pctOrNull,
   buildColumns, buildColumnGroups,
-  loadStoreRowSources, buildStoreRows, sumHiddenClosedRevenue,
+  loadStoreRowSources, buildStoreRows, dailyAmounts, sumHiddenClosedRevenue,
   toISODate, fetchRawRows, bucketByDay, rowsInRange,
   sumNganhHangByStk, remapStkMeasuresToMaDiem,
   ROMAN, groupRowsByChain, buildSubtotalRow, buildGroupTotal, buildGroupedRows

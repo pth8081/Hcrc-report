@@ -143,7 +143,7 @@ function computeSttValues(rows) {
     // phải dòng dữ liệu — để trống TT, KHÔNG reset n (n đã về 0 từ dòng
     // __isSubtotal TRƯỚC NÓ, dòng này luôn đứng NGAY TRƯỚC nhóm dữ liệu
     // mới nên không cần tự reset lại).
-    if (row.__isSectionHeader) { values.push(''); continue; }
+    if (row.__isSectionHeader || row.__noStt) { values.push(''); continue; } // __noStt: dòng số liệu không phải 1 đối tượng để đếm
     n += 1;
     values.push(n);
   }

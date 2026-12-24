@@ -196,7 +196,7 @@ Riêng báo cáo này:
 - "Dự kiến hoàn thành kế hoạch" của cửa hàng đã đóng lấy doanh thu thật đã bán, không nhân lên cho cả tháng.
 - Doanh thu bình quân/m² ở dòng tổng cộng chỉ tính trên siêu thị đang mở, vì cửa hàng đã đóng không còn diện tích kinh doanh.
 - Khi không chọn ô, web hiện thêm doanh thu năm đang bị loại để biết phần chênh lệch.
-- "Xuất Excel theo tháng": mỗi sheet xét đóng cửa theo đúng ngày của sheet đó.
+- "Xuất Excel theo tháng": mỗi sheet ngày xét đóng cửa theo đúng ngày của sheet đó. Sheet "Tổng hợp" xét theo ngày cuối, giống sheet ngày cuối.
 
 Các cột % (tỉ lệ lãi gộp, % hoàn thành, dự kiến hoàn thành) hiện **2 chữ số thập phân** từ bản 14.71.
 
@@ -368,6 +368,26 @@ Mỗi sheet tên `DD.MM` (vd `17.11`), đúng cấu trúc file mẫu:
 - Nhóm **"II. CHUỖI MINIMART"** tương tự — dòng **"TỔNG MINIMART"**.
 - Dòng **"TỔNG HCRC"** (cộng cả 2 nhóm).
 - Cột "TT" đánh số LẠI từ 1 ở mỗi nhóm (khớp đúng file mẫu).
+
+### Sheet "Tổng hợp" ở đầu file xuất theo tháng (bản 14.89)
+
+Người dùng yêu cầu và duyệt demo ngày 24/12/2026, áp dụng cho cả báo cáo HCRC và LĐTĐ. Sheet này đứng trước các sheet ngày, cho biết doanh thu từng
+ngày của từng siêu thị, từ ngày 1 tới "Ngày báo cáo" đang chọn. Chỉ có trong file "Xuất Excel theo tháng", màn hình web không đổi.
+
+| Phần | Cột / dòng | Cách tính |
+|---|---|---|
+| Dòng | Từng siêu thị, chia nhóm và có dòng tổng như sheet ngày | Danh sách siêu thị lấy theo ngày cuối |
+| Luỹ kế tháng | DT bán buôn, DT bán lẻ, Tổng cộng | Từ ngày 1 tới ngày cuối. Tổng cộng = bán buôn + bán lẻ. Bằng đúng khối Tháng ở sheet ngày cuối |
+| Luỹ kế tháng | Kế hoạch DT (tháng) | Kế hoạch của cả tháng, kể cả ngày chưa tới |
+| Luỹ kế tháng | % hoàn thành | Tổng cộng ÷ Kế hoạch DT (tháng) × 100 |
+| Từng ngày | `01.12`, `02.12`... có ghi thứ | Bán buôn + bán lẻ của ngày đó. Cộng các ngày bằng cột Tổng cộng |
+| Cuối sheet | Toàn hệ thống: DT bán buôn, DT bán lẻ, Lãi gộp, Số Bill | Cộng mọi siêu thị trong sheet, gồm cả Kho |
+| Cuối sheet | Tỉ lệ lãi gộp/DT | Lãi gộp ÷ (bán buôn + bán lẻ) × 100 |
+| Cuối sheet | DT bán lẻ BQ/Bill | DT bán lẻ ÷ Số Bill |
+
+- Cửa hàng đã đóng cửa: ngày không bán để trống, không ghi 0.
+- **Cửa hàng đóng giữa tháng mà không chọn "Gồm cửa hàng đã đóng cửa"**: sheet "Tổng hợp" không có cửa hàng đó ở mọi ngày, còn các sheet trước ngày
+  đóng vẫn có. Khi đó tổng 1 ngày ở sheet "Tổng hợp" thấp hơn tổng ở sheet của ngày đó, là đúng.
 
 **KHÔNG đưa vào** 3 dòng "KHO INTIMEX"/"KHO ĐTT"/"TỔNG KHO" có trong file
 mẫu gốc — kiểm tra kỹ file mẫu thấy CẢ 3 dòng này LUÔN = 0 ở MỌI cột MỌI
