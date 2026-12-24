@@ -7,6 +7,8 @@ const { sql, getPool } = require('../db');
 const { decrypt } = require('./crypto');
 
 const pools = new Map(); // dataSourceId -> Promise<{ pool, name }>
+// Nơi vừa mất kết nối, tạm bỏ qua: dataSourceId -> { until, message } (lib/wholesalePriceEngine.js). Để ở đây để invalidate() xoá được.
+const unreachable = new Map();
 
 // Mỗi nguồn tự mở pool riêng (max 5) — không có trần cho SỐ NGUỒN được cấu
 // hình, xem chú thích tương ứng ở rp-server/lib/dataSourcePool.js (cùng quy
@@ -81,6 +83,7 @@ async function listActivePoolStats() {
 async function invalidate(id) {
   const existing = pools.get(id);
   pools.delete(id);
+  unreachable.delete(id);
   if (existing) {
     try {
       const { pool } = await existing;
@@ -126,4 +129,4 @@ async function testConnectionsBatch(items, concurrency = 5) {
   return results;
 }
 
-module.exports = { getPoolForDataSource, listActivePoolStats, invalidate, testConnection, testConnectionsBatch };
+module.exports = { getPoolForDataSource, unreachable, listActivePoolStats, invalidate, testConnection, testConnectionsBatch };

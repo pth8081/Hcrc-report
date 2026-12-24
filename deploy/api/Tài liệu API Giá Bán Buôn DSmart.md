@@ -168,9 +168,11 @@ cần gọi lại apply cho đúng storeCode đó, qua storeScope.mode=\"SPECIFI
 đâu\".
 
 **Siêu thị mất kết nối (24/12/2026)**: lần gọi đầu gặp nơi mất kết nối có
-thể mất tới 10 giây. Trong khoảng 1 phút sau đó, nơi này báo lỗi ngay
+thể mất 10-30 giây. Trong khoảng 1 phút sau đó, nơi này báo lỗi ngay
 (\"Đang mất kết nối, thử lại sau N giây\"), các nơi khác vẫn được ghi
 bình thường. Chỉ cần áp lại cho đúng storeCode đó sau khi có kết nối.
+Nếu mất kết nối đúng lúc đang ghi, giá có thể đã ghi xong dù báo lỗi: áp
+lại hoặc xoá lại là an toàn, không sinh dòng trùng.
 
 6\. POST {baseUrl}/wholesale-price/delete
 

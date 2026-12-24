@@ -25,7 +25,7 @@
 // realtimeWriteEngine.js, KHÔNG đổi ý nghĩa dữ liệu so với SQL gốc đối tác
 // gửi (chỉ đổi NƠI OUTPUT ghi tạm, vẫn đọc lại y hệt số dòng/khoá vừa ghi).
 const { sql, getPool } = require('../db');
-const { getPoolForDataSource } = require('./dataSourcePool');
+const { getPoolForDataSource, unreachable } = require('./dataSourcePool');
 const { logWarn } = require('./systemLog');
 
 class ValidationError extends Error {} // lỗi DO DỮ LIỆU đầu vào — 400
@@ -162,9 +162,16 @@ async function loadStoreDataSources(storeCodes) {
 
 // Bản 14.83: mỗi nơi chỉ trao đổi 1 lượt cho cả việc tra SKU_DEF, ghi giá và COMMIT (trước là 4-5 lượt). Đường truyền tới các siêu
 // thị khoảng 7% số lượt bị khựng 0,2-1 giây (đo 24/12/2026), mà API phải chờ nơi chậm nhất, nên càng ít lượt càng nhanh.
-//   XACT_ABORT ON: lỗi hoặc mất kết nối giữa chừng thì SQL Server tự huỷ cả giao dịch, không ghi dở.
+//   XACT_ABORT ON + ROLLBACK_ON_ERROR: lỗi giữa chừng thì huỷ cả giao dịch. Riêng XACT_ABORT không đủ: trigger dùng RAISERROR thì lô lệnh
+//   vẫn chạy tiếp tới COMMIT. Không dùng THROW vì SQL Server trước 2012 không hiểu, mà phiên bản ở từng siêu thị có thể khác nhau.
 //   LOCK_TIMEOUT: dòng giá đang bị phần mềm khác giữ thì báo lỗi sau 5 giây, không chờ hết 15 giây của đối tác.
 const BATCH_HEADER = 'SET NOCOUNT ON; SET XACT_ABORT ON; SET LOCK_TIMEOUT 5000;';
+const ROLLBACK_ON_ERROR = `BEGIN CATCH
+        DECLARE @error NVARCHAR(2048) = ERROR_MESSAGE();
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        RAISERROR(N'%s', 16, 1, @error);
+        RETURN;
+      END CATCH;`;
 // Dòng kết quả luôn là SELECT cuối cùng: trigger trên CSPRICE (nếu có) có thể trả thêm bảng kết quả ở trước.
 const lastRow = (result) => result.recordsets[result.recordsets.length - 1][0];
 
@@ -186,6 +193,7 @@ async function applyPriceOnPool(pool, { custId, skuId, price, frDate, toDate }) 
       END;
       DECLARE @Written TABLE (CustId NVARCHAR(50), SkuId NVARCHAR(50));
       DECLARE @matched INT, @outcome VARCHAR(20) = 'updated';
+      BEGIN TRY
       BEGIN TRANSACTION;
       UPDATE c
       SET TYPE = '04', UNIT_SYMB = k.PICEUNIT, BASE_UNIT = k.PICEUNIT, UNITCONV = k.UNITCONV,
@@ -193,7 +201,7 @@ async function applyPriceOnPool(pool, { custId, skuId, price, frDate, toDate }) 
           VAT_INCL = 1, TAX_CODE = k.TAX_CODE, STATUS = 1, FR_DATE = @frDate, TO_DATE = @toDate,
           MODI_DATE = GETDATE(), OPEN_DATE = GETDATE()
       OUTPUT INSERTED.CUST_ID, INSERTED.SKU_ID INTO @Written
-      FROM dbo.CSPRICE c JOIN dbo.SKU_DEF k ON k.SKU_ID = c.SKU_ID
+      FROM dbo.CSPRICE c JOIN dbo.SKU_DEF k ON k.SKU_ID = @skuId -- so với tham số: 2 cột có thể khác collation
       WHERE c.CUST_ID = @custId AND c.SKU_ID = @skuId;
       SELECT @matched = COUNT(*) FROM @Written;
       IF @matched = 0 -- chưa có giá: thêm dòng mới
@@ -206,6 +214,8 @@ async function applyPriceOnPool(pool, { custId, skuId, price, frDate, toDate }) 
         SELECT @matched = COUNT(*) FROM @Written;
       END;
       IF @matched = 1 COMMIT TRANSACTION; ELSE ROLLBACK TRANSACTION;
+      END TRY
+      ${ROLLBACK_ON_ERROR}
       SELECT @outcome AS Outcome, @matched AS Matched;
     `);
   const { Outcome: outcome, Matched: matched } = lastRow(result);
@@ -229,12 +239,15 @@ async function deletePriceOnPool(pool, { custId, skuId }) {
       ${BATCH_HEADER}
       DECLARE @Deleted TABLE (CustId NVARCHAR(50));
       DECLARE @matched INT;
+      BEGIN TRY
       BEGIN TRANSACTION;
       DELETE FROM dbo.CSPRICE
       OUTPUT DELETED.CUST_ID INTO @Deleted
       WHERE CUST_ID = @custId AND SKU_ID = @skuId;
       SELECT @matched = COUNT(*) FROM @Deleted;
       IF @matched <= 1 COMMIT TRANSACTION; ELSE ROLLBACK TRANSACTION;
+      END TRY
+      ${ROLLBACK_ON_ERROR}
       SELECT @matched AS Matched;
     `);
   const matched = lastRow(result).Matched;
@@ -247,9 +260,12 @@ async function deletePriceOnPool(pool, { custId, skuId }) {
 // Nơi vừa không kết nối được (bản 14.83): trong 1 phút sau đó báo lỗi ngay, không thử lại. Trước đây 1 siêu thị mất mạng làm MỌI lần
 // gọi chờ đủ 10 giây rồi mới báo lỗi (log thật 08/12/2026), dù các siêu thị khác đã ghi xong từ lâu.
 const UNREACHABLE_MS = 60 * 1000;
-const unreachable = new Map(); // dataSourceId -> { until, message }
-
-const isConnectionFailure = (err) => err instanceof sql.ConnectionError || err.code === 'ETIMEOUT';
+// Hết 30 giây chờ mở kết nối thì pool báo lớp TimeoutError, thuộc tính name vẫn là 'Error' nên phải xem tên lớp.
+const isPoolTimeout = (err) => [err, err.originalError].some(e => e?.constructor.name === 'TimeoutError');
+// Pool do chính mình đóng khi admin sửa nguồn thì không phải mất mạng.
+const isPoolClosedByUs = (err) => err.code === 'ECONNCLOSED' || err.code === 'ENOTOPEN';
+const isConnectionFailure = (err) => !isPoolClosedByUs(err)
+  && (err instanceof sql.ConnectionError || err.code === 'ETIMEOUT' || isPoolTimeout(err));
 
 async function runOnTarget({ storeCode, storeName, dataSourceId }, fn) {
   const down = unreachable.get(dataSourceId);

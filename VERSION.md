@@ -62,9 +62,11 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 Đối tác báo API bán buôn chậm. Log thật: các lần gọi `/apply` cuối cùng (08/12/2026) đều lỗi 502 sau đúng khoảng 10 giây, bằng thời gian
 tối đa chờ kết nối 1 siêu thị. Ngày 24/12/2026 mọi siêu thị đều kết nối được, nhưng khoảng 7% số lượt trao đổi bị khựng 0,2-1 giây.
 
-- Nơi không kết nối được thì lần đầu vẫn chờ tối đa 10 giây, trong 1 phút sau đó báo lỗi ngay. Các siêu thị khác vẫn ghi bình thường.
-- Tra mã hàng, ghi giá và COMMIT gộp trong 1 lượt trao đổi với mỗi siêu thị (trước là 4-5 lượt). Lỗi hoặc mất mạng giữa chừng thì SQL
-  Server tự huỷ, không ghi dở. Dòng giá đang bị phần mềm khác giữ thì báo lỗi sau 5 giây.
+- Nơi không kết nối được thì lần đầu vẫn phải chờ (thường 10 giây, tối đa 30 giây), trong 1 phút sau đó báo lỗi ngay. Các siêu thị khác
+  vẫn ghi bình thường. Admin sửa nguồn dữ liệu của nơi đó thì được thử lại ngay.
+- Tra mã hàng, ghi giá và COMMIT gộp trong 1 lần gửi tới mỗi siêu thị (trước là 4-5 lần). Lỗi giữa chừng thì huỷ cả giao dịch, không ghi
+  dở. Mất mạng đúng lúc đang ghi thì API báo lỗi nhưng giá có thể đã ghi xong, áp lại là an toàn. Dòng giá đang bị phần mềm khác giữ thì
+  báo lỗi sau 5 giây.
 - Trang "Log" ở api-admin ghi rõ siêu thị nào lỗi. Trang "Lịch sử" ghi đủ tên API (`/wholesale-price/apply` thay vì `/apply`).
 - Địa chỉ API, dữ liệu gửi lên và cấu trúc trả về không đổi, đối tác không phải sửa.
 - Máy thử, mỗi lượt trễ 40 ms: thêm giá từ 352 ms còn 132 ms. Có 1 nơi mất kết nối: từ 10 giây mỗi lần còn 0,1 giây từ lần thứ 2.

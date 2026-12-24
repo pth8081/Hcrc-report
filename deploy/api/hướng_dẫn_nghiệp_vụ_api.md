@@ -119,7 +119,7 @@ Hệ thống Văn phòng số HCRC (HCC) thiết lập và xoá giá bán buôn 
 `wholesalePrice`. Mỗi lần gọi luôn ghi ở máy chủ trung tâm (HO) và ở các siêu thị trong `storeScope`. Khi xoá phải gửi đúng
 `storeScope` đã dùng lúc áp giá.
 
-Siêu thị nào mất kết nối thì chỉ nơi đó báo lỗi, các nơi khác vẫn được ghi. Lần gọi đầu có thể chờ tới 10 giây, trong 1 phút sau đó nơi này
+Siêu thị nào mất kết nối thì chỉ nơi đó báo lỗi, các nơi khác vẫn được ghi. Lần gọi đầu có thể chờ 10-30 giây, trong 1 phút sau đó nơi này
 bị bỏ qua và báo lỗi ngay. Trang "Log" ghi rõ siêu thị nào lỗi (dòng "[giá bán buôn]"). Khi siêu thị có mạng lại, đối tác áp lại đúng nơi đó.
 
 ## Cấu hình
