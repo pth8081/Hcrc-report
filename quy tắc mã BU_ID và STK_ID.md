@@ -26,7 +26,8 @@ chỉ sửa code.
 - Nếu `MaStkCu != MaStkMoi` (đã đổi kho — đóng cửa/mở lại dưới kho mới):
   siêu thị coi như đã đổi điểm giao dịch — dữ liệu **QUÁ KHỨ bị loại hẳn**
   (không hiển thị "cùng kỳ năm trước"), CHỈ còn doanh thu/giao dịch
-  **HIỆN TẠI**.
+  **HIỆN TẠI**. Áp dụng cho cả doanh thu lẫn số bill: nguồn ghi bill theo BU_ID
+  nên phải tự loại bill của kho cũ (báo cáo MTD theo kế hoạch: bản 14.86).
 - **NGOẠI LỆ — báo cáo ASM, sheet Recap 2** (22/12/2026, người dùng chốt): 2 cột
   "Doanh số All hệ thống"/"Doanh số Siêu thị Quy hoạch" cộng CẢ `MaStkCu` lẫn
   `MaStkMoi`, để xem năm trước vẫn đủ doanh số. Không áp dụng cho báo cáo khác.

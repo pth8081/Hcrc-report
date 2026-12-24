@@ -72,7 +72,7 @@ const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } 
 const { eventDateKey } = require('./reportFactsHelpers');
 const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
 const { remapRowsToDiem, buildStkIdLookup } = require('./diemStkMapping');
-const { loadRevenueStores, sumTransactionsByStore, addClosedStoresNote, earliestFrom, CLOSED_GROUP_LABEL } = require('./closedStores');
+const { loadRevenueStores, revenueDaysOf, sumTransactionsByStore, addClosedStoresNote, earliestFrom, CLOSED_GROUP_LABEL } = require('./closedStores');
 const { bucketByDay } = require('./doanhThuTongHopHcrcRunner');
 const { loadNsoMaDiemSet } = require('./nsoStores');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
@@ -227,7 +227,9 @@ function remapStkMeasuresToMaDiem(byStk, diemMapping) {
 }
 
 
-async function fetchActualTotalMap(pool, diemMapping, range) {
+// Trả { map: Doanh thu theo siêu thị, days: những ngày siêu thị có doanh thu được tính, để đếm bill đúng cùng phạm vi (bản 14.86) }.
+async function fetchActualTotalMap(pool, stores, range) {
+  const diemMapping = stores.mapping;
   const raw = await fetchAllReportRows(pool, { domain: ACTUAL_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
   // .filter(...) loại Kho (xem isKhoMaDiem() — SỬA LỖI THẬT, bản mới) —
   // vòng lặp CHÍNH xây `rows` ở runDoanhThuMtdKeHoach() chỉ duyệt
@@ -235,9 +237,10 @@ async function fetchActualTotalMap(pool, diemMapping, range) {
   // TỪ ĐÂY loại Kho khỏi MỌI thứ dùng actualByDiem/lastYearMap/
   // lastMonthMap/customMap (dòng dữ liệu + 3 dòng tổng hợp Tổng toàn
   // chuỗi/NSO/LFL), không cần lọc lại ở nơi khác.
-  return new Map(remapRowsToDiem(aggregateDailyRowsByEntity(raw), diemMapping, false)
+  const map = new Map(remapRowsToDiem(aggregateDailyRowsByEntity(raw), diemMapping, false)
     .filter(r => !isKhoMaDiem(diemMapping, r.entityCode))
     .map(r => [r.entityCode, r]));
+  return { map, days: revenueDaysOf(raw, stores) };
 }
 
 // fetchB2BTrongLeByMaDiem (SỬA bản 12.37, theo yêu cầu người dùng — ngưỡng
@@ -613,11 +616,11 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // M-1/N-1) cùng gọi domain `doanhthu_chinhanh`, chỉ khác khoảng ngày. 3
   // khối "B2B trong lẻ" (bản mới) tương tự — cùng domain `donhang_sku_caogiatri`,
   // chỉ khác khoảng ngày, dùng CHUNG stkIdLookup/b2bSkuMap vừa tải.
-  const [actualByDiem, lastYearMap, lastMonthMap, customMap, b2bByMaDiem, b2bByMaDiemThangTruoc, b2bByMaDiemNamTruoc, banBuonResult] = await Promise.all([
-    fetchActualTotalMap(pool, diemMapping, range),
-    fetchActualTotalMap(pool, diemMapping, lastYearRange),
-    fetchActualTotalMap(pool, diemMapping, lastMonthRange),
-    customRange ? fetchActualTotalMap(pool, diemMapping, customRange) : Promise.resolve(new Map()),
+  const [actual, lastYearActual, lastMonthActual, customActual, b2bByMaDiem, b2bByMaDiemThangTruoc, b2bByMaDiemNamTruoc, banBuonResult] = await Promise.all([
+    fetchActualTotalMap(pool, stores, range),
+    fetchActualTotalMap(pool, stores, lastYearRange),
+    fetchActualTotalMap(pool, stores, lastMonthRange),
+    customRange ? fetchActualTotalMap(pool, stores, customRange) : Promise.resolve({ map: new Map() }),
     fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap, stores),
     fetchB2BTrongLeByMaDiem(pool, lastMonthRange, stkIdLookup, b2bSkuMap, stores),
     fetchB2BTrongLeByMaDiem(pool, lastYearRange, stkIdLookup, b2bSkuMap, stores),
@@ -626,6 +629,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     // BANBUON_DOMAIN/fetchBanBuonByMaDiem() ở trên.
     fetchBanBuonByMaDiem(pool, range, stkIdLookup, stores)
   ]);
+  const actualByDiem = actual.map, lastYearMap = lastYearActual.map, lastMonthMap = lastMonthActual.map, customMap = customActual.map;
   const { byMaDiem: banBuonByMaDiem, unclassifiedTotal: banBuonUnclassified } = banBuonResult;
 
   // aggregateDailyRowsByEntity() trước (bản 11.52, SỬA ĐÚNG mẫu đã dùng
@@ -639,9 +643,9 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // Giao dịch giữ nguyên từng ngày (bucketByDay() cũng khử trùng như trên) vì mã điểm dùng lại phải tách theo ngày.
   const dailyRows = (raw) => [...bucketByDay(raw).values()].flat();
   const nganhHangByMaDiem = remapStkMeasuresToMaDiem(sumNganhHangByStk(aggregateDailyRowsByEntity(nganhHangRaw)), diemMapping);
-  const billByMaDiem = sumTransactionsByStore(dailyRows(giaoDichRaw), stores);
-  const billByMaDiemThangTruoc = sumTransactionsByStore(dailyRows(giaoDichRawThangTruoc), stores);
-  const billByMaDiemNamTruoc = sumTransactionsByStore(dailyRows(giaoDichRawNamTruoc), stores);
+  const billByMaDiem = sumTransactionsByStore(dailyRows(giaoDichRaw), stores, actual.days);
+  const billByMaDiemThangTruoc = sumTransactionsByStore(dailyRows(giaoDichRawThangTruoc), stores, lastMonthActual.days);
+  const billByMaDiemNamTruoc = sumTransactionsByStore(dailyRows(giaoDichRawNamTruoc), stores, lastYearActual.days);
   const targetMap = new Map(aggregateTargetRowsByEntity(targetRows, stores.monthTargetOn).map(r => [r.entityCode, r]));
 
   // actualByDiem (bản 11.52): fetchActualTotalMap() trả về Map (để

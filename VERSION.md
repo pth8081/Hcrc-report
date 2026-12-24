@@ -57,6 +57,15 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.86 — Báo cáo MTD theo kế hoạch: số bill cùng kỳ khớp phạm vi doanh thu
+
+Người dùng báo số bill cùng kỳ 01-23/12/2025 lệch: báo cáo ra 243.232, file đối chiếu 240.435, trong khi doanh thu cùng kỳ khớp.
+
+- **Nguyên nhân**: doanh thu tính theo mã kho đang khai, còn DSMART chỉ ghi bill theo mã điểm. Điểm 278 năm trước bán ở kho 12781, không phải kho
+  đang khai, nên doanh thu bị loại đúng quy tắc "đổi kho thì không so cùng kỳ", nhưng 2.797 bill của điểm này vẫn được đếm.
+- **Sửa**: chỉ đếm bill của những ngày mà siêu thị có doanh thu được tính vào báo cáo. Áp dụng cho cả 3 cột Bill: kỳ này, tháng trước, cùng kỳ.
+- Siêu thị chưa từng đổi kho không thay đổi số nào. 4 báo cáo "Doanh thu cuối ngày" đã loại đúng từ trước, không phải sửa.
+
 ## 14.85 — Tồn kho luôn đủ dòng khi sang ngày mới
 
 **Lỗi**: job tồn kho ghi dần từng lô 2.000 dòng, còn API tồn kho và báo cáo Weekly Post chỉ đọc "ngày mới nhất". Ngay sau 0 giờ, "ngày mới nhất"

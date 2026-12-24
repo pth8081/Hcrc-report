@@ -275,8 +275,14 @@ có thể lệch vài đồng so với Tổng do 2 VIEW nguồn khác nhau (làm
 
 ### 2c. "Bill" — domain ĐÃ CÓ `giaodich_chinhanh` (bản 11.52)
 
-Khoá BU_ID (= mã Điểm gốc) — dịch tay qua
-`lib/diemStkMapping.js:buildBuIdLookup()`, measure `SoGiaoDich`.
+Khoá BU_ID (= mã Điểm gốc) — dịch qua
+`lib/closedStores.js:sumTransactionsByStore()`, measure `SoGiaoDich`.
+
+**Cách đếm**: số bill bán (mã giao dịch 211, 221, 232) trừ số bill trả (212, 222), gồm cả bán lẻ lẫn bán buôn, theo từng ngày rồi cộng lại.
+
+**Chỉ đếm ngày mà siêu thị có doanh thu được tính vào báo cáo (bản 14.86)**, cho cả 3 cột Bill (kỳ này, M-1, Y-1). Nguồn chỉ ghi bill theo mã
+điểm, còn doanh thu tính theo mã kho đang khai ở "Ánh xạ Điểm - STK_ID". Siêu thị đã đổi kho thì doanh thu ở kho cũ không được tính, nên bill
+của kho cũ cũng không được đếm và ô để trống. Trước bản này, điểm 278 làm số bill cùng kỳ 01-23/12/2025 dư 2.797.
 
 ### 2d. "Chỉ tiêu" + các cột nhập tay mới — domain ĐÃ CÓ `sales-targets-doanhthu-mtd`
 

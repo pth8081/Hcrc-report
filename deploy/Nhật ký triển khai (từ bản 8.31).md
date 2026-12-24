@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.86 — Báo cáo MTD theo kế hoạch: số bill cùng kỳ khớp phạm vi doanh thu
+
+**Không đổi CSDL, không build lại trang nào.** Gồm luôn 14.83, 14.84, 14.85: chưa lên 14.85 thì làm đủ các bước của 14.85 ở dưới.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "revenueDaysOf" /opt/Hcrc-report/rp-server/lib/doanhThuMtdKeHoachRunner.js` phải ra `2`.
+2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: báo cáo "Theo dõi doanh thu MTD theo kế hoạch", lọc 01/12/2026-23/12/2026: cột "(Y-1) Thực hiện - bill" của Tổng toàn chuỗi phải ra
+240.435, và ô này của điểm 278 để trống như ô doanh thu cùng kỳ.
+
+---
+
 ## 14.85 — Tồn kho luôn đủ dòng khi sang ngày mới
 
 **Không đổi CSDL, không build lại trang nào.** Đối tác không phải sửa gì. Gồm luôn 14.83 và 14.84.

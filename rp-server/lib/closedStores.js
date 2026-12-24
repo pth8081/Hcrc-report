@@ -221,12 +221,28 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
   };
 }
 
-// Số giao dịch theo siêu thị, từ các dòng ngày (đã bỏ dòng đồng bộ trùng) của domain giaodich_*.
-function sumTransactionsByStore(dailyRows, stores) {
+const storeDayKey = (key, date) => `${key}|${isoDate(date)}`;
+
+// Những ngày mà từng siêu thị có doanh thu được tính vào báo cáo (theo mã kho đang khai), từ các dòng ngày của domain doanhthu_*.
+function revenueDaysOf(rows, stores) {
+  const keyOfStk = new Map();
+  for (const [key, info] of stores.mapping) for (const stk of info.maStkMoi) keyOfStk.set(stk, key);
+  const days = new Set();
+  for (const row of rows) {
+    const key = row.entityCode && keyOfStk.get(row.entityCode);
+    if (key) days.add(storeDayKey(key, row.eventDate));
+  }
+  return days;
+}
+
+// Số giao dịch theo siêu thị, từ các dòng ngày (đã bỏ dòng đồng bộ trùng) của domain giaodich_*. Nguồn chỉ ghi giao dịch theo mã điểm, nên
+// siêu thị đã đổi kho vẫn còn giao dịch của kho cũ trong khi doanh thu kho cũ không được tính. Truyền revenueDays để bỏ giao dịch của ngày đó.
+function sumTransactionsByStore(dailyRows, stores, revenueDays = null) {
   const out = new Map();
   for (const row of dailyRows) {
     const key = row.entityCode && stores.entityOfBuId(row.entityCode, row.eventDate);
-    if (key) out.set(key, (out.get(key) || 0) + ((row.measures && row.measures.SoGiaoDich) || 0));
+    if (!key || (revenueDays && !revenueDays.has(storeDayKey(key, row.eventDate)))) continue;
+    out.set(key, (out.get(key) || 0) + ((row.measures && row.measures.SoGiaoDich) || 0));
   }
   return out;
 }
@@ -265,5 +281,5 @@ function addClosedStoresNote(result, stores, from, options) {
 module.exports = {
   INCLUDE_CLOSED_FIELD, INCLUDE_CLOSED_FILTER, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, CLOSED_SECTION_COLOR,
   GRAND_TOTAL_WITH_CLOSED, isRevenueReport, withClosedStoreFilter, wantsClosed, loadClosedStores, loadRevenueStores,
-  sumTransactionsByStore, earliestFrom, describeClosedStores, addClosedStoresNote
+  revenueDaysOf, sumTransactionsByStore, earliestFrom, describeClosedStores, addClosedStoresNote
 };
