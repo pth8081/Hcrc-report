@@ -242,6 +242,9 @@ phải "—", vì đó là trạng thái bình thường của 1 siêu thị thu
 phiếu đã huỷ. Chỉ được lệch khi:
 - Có khách chưa khai đúng Cấp khách trên DSMART16: 3 cột cộng lại **thấp hơn** B2B, báo cáo hiện cảnh báo kèm số tiền.
 - 2 job đồng bộ chưa chạy cùng lúc: lệch nhỏ ở số hôm nay, hết sau khoảng 15 đến 30 phút.
+- Vừa huỷ phiếu bán buôn: 3 cột cập nhật sau khoảng 30 phút tới 2 giờ, vì hệ thống chờ để chắc phiếu đã huỷ thật, không phải DSMART đang thiếu số.
+- Phiếu **cũ hơn 7 ngày** bị sửa hoặc huỷ: 3 cột cập nhật trong đêm, còn B2B và Bán lẻ thì không, vì nguồn `doanhthu_nganhhang` chỉ đọc lại 7 ngày
+  gần nhất. Nguồn đó cũng không tự bỏ số khi 1 ngành hàng của siêu thị bị huỷ hết phiếu trong ngày.
 
 Trước bản 14.91, 3 cột này tính cả phiếu bán buôn đã huỷ và không cập nhật lại phiếu sửa, huỷ, trả hàng của các ngày trước, nên cộng lại **cao hơn** B2B.
 

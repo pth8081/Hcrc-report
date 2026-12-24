@@ -21,9 +21,11 @@ async function main() {
   const confirmed = process.argv.includes('--confirm');
   const now = new Date();
   const today = new Date(now.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const at = process.argv.indexOf('--tu');
-  const from = at > 0 ? process.argv[at + 1] : `${today.slice(0, 7)}-01`;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || Number.isNaN(Date.parse(from)) || from > today) {
+  const args = process.argv.slice(2).filter(a => a !== '--confirm');
+  if (args.length && !(args.length === 2 && args[0] === '--tu')) throw new Error('Chỉ nhận --confirm và --tu YYYY-MM-DD.');
+  const from = args.length ? args[1] : `${today.slice(0, 7)}-01`;
+  const parsed = new Date(`${from}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== from || from > today) {
     throw new Error('Ngày sau --tu phải dạng YYYY-MM-DD và không sau hôm nay.');
   }
 
@@ -33,6 +35,11 @@ async function main() {
   if (jobs.length !== 1) throw new Error(`Cần đúng 1 job đồng bộ domain "${DOMAIN}", đang có ${jobs.length}.`);
   const job = jobs[0];
   const conn = await getConnection(job.DataSourceId, { requestTimeout: 10 * 60 * 1000 });
+
+  const view = await conn.adapter.query(conn.pool, `SELECT OBJECT_DEFINITION(OBJECT_ID('${job.SourceSchema}.${job.SourceTable}')) AS d`, {});
+  if (view[0] && view[0].d && !/STATUS\s*<>\s*'D'/i.test(view[0].d)) {
+    throw new Error(`VIEW ${job.SourceTable} trên DSMART16 còn bản cũ, chưa bỏ phiếu đã huỷ. Chạy lại file VIEW trước (bước 1).`);
+  }
 
   let removed = 0, removedAmount = 0, changed = 0;
   for (let ms = Date.parse(from); ms <= Date.parse(today); ms += DAY_MS) {

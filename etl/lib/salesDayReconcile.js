@@ -14,8 +14,14 @@ const { upsertReportFacts } = require('./upsert');
 const { MARKER_DOMAIN } = require('./snapshotDay');
 
 // Dòng không còn trên DSMART: 've0' = đưa mọi số về 0 (API đối tác đọc theo trang, cần thấy số 0); 'xoa' = xoá hẳn (báo cáo liệt kê từng dòng).
-const SALES_DAY_DOMAINS = new Map([['doanhthu_sku_nganhhang', 've0'], ['banbuon_chitiet', 'xoa']]);
+// manyStoresHoldMs: nhiều kho cùng thiếu thì chờ bao lâu mới tin, xem splitMissing(). Bán buôn mỗi ngày chỉ vài chục tới vài trăm dòng, huỷ 1 phiếu
+// đã là "thiếu cả loạt", nên chờ ngắn hơn; lỡ xoá lúc DSMART đang thiếu số thì lượt đọc sau tự thêm lại.
+const SALES_DAY_DOMAINS = new Map([
+  ['doanhthu_sku_nganhhang', { gone: 've0', manyStoresHoldMs: 24 * 60 * 60 * 1000 }],
+  ['banbuon_chitiet', { gone: 'xoa', manyStoresHoldMs: 60 * 60 * 1000 }]
+]);
 const MIN_LOOKBACK_DAYS = 7;
+const DELETE_CHUNK = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const OLDER_DAYS_INTERVAL_MS = 55 * 60 * 1000; // các ngày cũ: khoảng 1 giờ đối soát 1 lần
 const NIGHT_HOURS = [1, 5];                    // từ 1 giờ tới trước 5 giờ sáng: 1 lần đối soát cả tháng đang mở
@@ -25,7 +31,7 @@ const MIN_MISSING = 5, MAX_MISSING_RATIO = 0.3;            // thiếu cả loạ
 const MIN_DAY_MISSING = 10, MAX_DAY_MISSING_RATIO = 0.05;  // thiếu rải ở nhiều kho, tính trên cả ngày
 const FEW_HOLD_MS = 10 * 60 * 1000; // để bấm "Chạy thử" ngay sau lượt tự động không bị tính là 2 lượt
 const PENDING_MAX_MS = 10 * DAY_MS; // ngày có mã chờ xác nhận được đọc tiếp tối đa bấy lâu
-const ONE_STORE_HOLD_MS = 60 * 60 * 1000, MANY_STORES_HOLD_MS = 24 * 60 * 60 * 1000;
+const ONE_STORE_HOLD_MS = 60 * 60 * 1000;
 const missingState = new Map(); // "job.Id|ngày" -> Map(mã thực thể -> { mode, since, runs }); khởi động lại ETL thì đếm lại
 const lastOlderAt = new Map(), lastNight = new Map(); // job.Id -> lần gần nhất; khởi động lại ETL thì làm lại
 
@@ -82,8 +88,8 @@ function sameMeasures(stored, current) {
 
 // Dòng còn số trong kho dữ liệu mà DSMART không còn. Có thể bill bị huỷ thật, cũng có thể DSMART trung tâm đang nạp lại, bảo trì. Chỉ đưa về 0
 // khi vắng mặt ở CONFIRM_RUNS lượt liên tiếp. Thiếu cả loạt thì chờ lâu hơn: 1 kho phải thiếu suốt 1 giờ (vd huỷ 1 bill bán buôn nhiều mã),
-// nhiều kho cùng thiếu phải suốt 24 giờ, áp dụng cho mọi kho của ngày đó. Đổi từ kiểu thiếu này sang kiểu khác thì đếm lại từ đầu. Nguồn không có dòng nào thì không bao giờ về 0.
-function splitMissing(stored, source, stateKey, now) {
+// nhiều kho cùng thiếu phải suốt manyStoresHoldMs, áp dụng cho mọi kho của ngày đó. Đổi từ kiểu thiếu này sang kiểu khác thì đếm lại từ đầu. Nguồn không có dòng nào thì không bao giờ về 0.
+function splitMissing(stored, source, stateKey, now, manyStoresHoldMs) {
   const byStore = new Map(); // kho -> { total, missing: [[key, dòng cũ]] }
   for (const [key, old] of stored) {
     if (isZero(JSON.parse(old.Measures || '{}'))) continue;
@@ -102,7 +108,7 @@ function splitMissing(stored, source, stateKey, now) {
   const gone = [], held = [];
   for (const [store, s] of byStore) {
     const mode = !source.size ? 'rong' : manyStores ? 'nhieu-kho' : isMass(s) ? 'mot-kho' : 'it';
-    const holdMs = { rong: Infinity, it: FEW_HOLD_MS, 'mot-kho': ONE_STORE_HOLD_MS, 'nhieu-kho': MANY_STORES_HOLD_MS }[mode];
+    const holdMs = { rong: Infinity, it: FEW_HOLD_MS, 'mot-kho': ONE_STORE_HOLD_MS, 'nhieu-kho': manyStoresHoldMs }[mode];
     let waiting = 0;
     for (const [key, old] of s.missing) {
       const before = seen.get(key);
@@ -135,25 +141,28 @@ async function readStoredDay(dwhPool, sourceSystem, domain, day) {
   return new Map(result.recordset.map(r => [keyOf(r.EntityCode), r]));
 }
 
+// Không dùng OPENJSON: cần compatibility level 130, HCRC_DWH production đang ở mức cũ hơn (xem rp-server/lib/asmRunner.js).
 async function deleteFacts(dwhPool, sourceSystem, domain, day, codes) {
-  for (let i = 0; i < codes.length; i += 1000) {
-    await dwhPool.request()
-      .input('source', sql.VarChar(50), sourceSystem).input('domain', sql.VarChar(50), domain).input('day', sql.Date, isoDay(day))
-      .input('codes', sql.NVarChar(sql.MAX), JSON.stringify(codes.slice(i, i + 1000)))
-      .query(`
-        DELETE f FROM dwh.ReportFacts f
-        WHERE f.Domain = @domain AND f.EventDate = @day AND f.SourceSystem = @source
-          AND f.EntityCode IN (SELECT CAST(value AS NVARCHAR(200)) FROM OPENJSON(@codes))
-      `);
+  for (let i = 0; i < codes.length; i += DELETE_CHUNK) {
+    const chunk = codes.slice(i, i + DELETE_CHUNK);
+    const request = dwhPool.request()
+      .input('source', sql.VarChar(50), sourceSystem).input('domain', sql.VarChar(50), domain).input('day', sql.Date, isoDay(day));
+    chunk.forEach((code, n) => request.input(`c${n}`, sql.NVarChar(100), code));
+    await request.query(`
+      DELETE FROM dwh.ReportFacts
+      WHERE Domain = @domain AND EventDate = @day AND SourceSystem = @source AND EntityCode IN (${chunk.map((_, n) => `@c${n}`).join(', ')})
+    `);
   }
 }
 
 // trustSource: tin nguồn ngay, không chờ xác nhận qua nhiều lượt. Chỉ dùng cho script chạy tay, vẫn giữ số cũ khi nguồn thiếu quá nửa ngày.
 async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustSource = false, dryRun = false }) {
+  const { gone: goneAction, manyStoresHoldMs } = SALES_DAY_DOMAINS.get(job.TargetDomain);
+  // Đọc kho dữ liệu TRƯỚC, nguồn SAU: phiếu vừa phát sinh giữa 2 lần đọc không bị hiểu nhầm là đã mất khỏi nguồn.
+  const stored = await readStoredDay(dwhPool, `ds${job.DataSourceId}`, job.TargetDomain, day);
   // Ngày dạng chuỗi YYYY-MM-DD: cột ngày của VIEW kiểu DATE, không dính giờ và múi giờ.
   const { rows, ...meta } = await readSource(isoDay(day), isoDay(new Date(day.getTime() + DAY_MS)));
   const source = new Map(rows.map(r => transformRow(job, meta, r)).map(f => [keyOf(f.entityCode), f]));
-  const stored = await readStoredDay(dwhPool, `ds${job.DataSourceId}`, job.TargetDomain, day);
 
   const changed = [];
   for (const [key, fact] of source) {
@@ -162,12 +171,12 @@ async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustS
   }
   const added = changed.filter(f => !stored.has(keyOf(f.entityCode))).length;
 
-  const { gone, held } = trustSource ? trustMissing(stored, source) : splitMissing(stored, source, `${job.Id}|${isoDay(day)}`, now);
+  const { gone, held } = trustSource ? trustMissing(stored, source) : splitMissing(stored, source, `${job.Id}|${isoDay(day)}`, now, manyStoresHoldMs);
   if (held.length) onWarn(`Ngày ${isoDay(day)}: DSMART thiếu nhiều mã đang có trong kho dữ liệu, nghi nguồn chưa đủ nên tạm giữ số cũ ở kho ${held.slice(0, 8).join(', ')}${held.length > 8 ? ` và ${held.length - 8} kho khác` : ''}.`);
   const result = { read: rows.length, added, updated: changed.length - added, cleared: gone.length, gone, held };
   if (dryRun) return result;
   const sourceSystem = `ds${job.DataSourceId}`;
-  if (SALES_DAY_DOMAINS.get(job.TargetDomain) === 'xoa') {
+  if (goneAction === 'xoa') {
     await upsertReportFacts(dwhPool, changed, { keepHistory: true });
     await deleteFacts(dwhPool, sourceSystem, job.TargetDomain, day, gone.map(old => old.EntityCode));
   } else {

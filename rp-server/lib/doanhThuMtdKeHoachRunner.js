@@ -422,9 +422,7 @@ function describeColumns() {
     // nhập tay trước đây không đáng tin (1 mã Điểm B2B tính được 610tr
     // nhưng CTTV+Horeca nhập tay tới 5,5 tỷ) — nay TÍNH TỰ ĐỘNG từ domain
     // `banbuon_chitiet` đã có sẵn (xem BANBUON_DOMAIN/fetchBanBuonByMaDiem()
-    // ở trên) — KHÔNG còn nhập tay. Là thông tin THAM KHẢO RIÊNG theo loại
-    // khách hàng bán buôn, KHÔNG bắt buộc cộng khớp "Thực đạt (MTD) — B2B"
-    // (khái niệm khác), hiển thị ĐỘC LẬP theo đúng xác nhận người dùng.
+    // ở trên) — KHÔNG còn nhập tay.
     { key: 'cttv', label: 'Thực đạt (MTD) — CTTV', width: 1.1 },
     { key: 'horeca', label: 'Thực đạt (MTD) — Horeca', width: 1.1 },
     { key: 'khachBuon', label: 'Thực đạt (MTD) — Khách buôn', width: 1.1 },

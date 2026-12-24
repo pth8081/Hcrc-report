@@ -26,7 +26,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 5. Đúng thì chạy: `cd /opt/Hcrc-report/etl && node scripts/doiSoatBanBuonChiTiet.js --confirm`.
 
 **Cách kiểm tra**: mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch", dòng "Tổng toàn chuỗi": CTTV + Horeca + Khách buôn bằng cột "Thực đạt (MTD) — B2B".
-Hôm nay có thể lệch nhỏ trong khoảng 15 đến 30 phút.
+Vừa có phiếu huỷ hoặc phiếu mới thì có thể lệch nhỏ tới khoảng 2 giờ. Còn lệch nhiều thì xem mục 1.4 của `bc-doanhthu-mtd-ke-hoach.md`.
 
 ---
 
