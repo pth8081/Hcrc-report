@@ -19,7 +19,10 @@ const OLDER_DAYS_INTERVAL_MS = 55 * 60 * 1000; // các ngày cũ: khoảng 1 gi�
 const NIGHT_HOURS = [1, 5];                    // từ 1 giờ tới trước 5 giờ sáng: 1 lần đối soát cả tháng đang mở
 // Khi nào thì tin là mã đã hết số bán thật, xem splitMissing().
 const CONFIRM_RUNS = 2;
-const MIN_MISSING = 5, MAX_MISSING_RATIO = 0.3;
+const MIN_MISSING = 5, MAX_MISSING_RATIO = 0.3;            // thiếu cả loạt ở 1 kho
+const MIN_DAY_MISSING = 10, MAX_DAY_MISSING_RATIO = 0.05;  // thiếu rải ở nhiều kho, tính trên cả ngày
+const FEW_HOLD_MS = 10 * 60 * 1000; // để bấm "Chạy thử" ngay sau lượt tự động không bị tính là 2 lượt
+const PENDING_MAX_MS = 10 * DAY_MS; // ngày có mã chờ xác nhận được đọc tiếp tối đa bấy lâu
 const ONE_STORE_HOLD_MS = 60 * 60 * 1000, MANY_STORES_HOLD_MS = 24 * 60 * 60 * 1000;
 const missingState = new Map(); // "job.Id|ngày" -> Map(mã thực thể -> { mode, since, runs }); khởi động lại ETL thì đếm lại
 const lastOlderAt = new Map(), lastNight = new Map(); // job.Id -> lần gần nhất; khởi động lại ETL thì làm lại
@@ -42,6 +45,17 @@ const earlier = (a, b) => (a < b ? a : b);
 // Không được chặn ở đầu tháng: sáng mùng 1 mốc vẫn ở ngày cuối tháng trước, chặn thì job rơi về cách cũ.
 const needsBackfill = (job, lastSyncedAt, now = new Date()) => lastSyncedAt < daysAgo(now, lookbackDays(job));
 
+// Ngày có mã đang chờ xác nhận đã hết số bán: phải đọc tiếp dù đã ra khỏi khoảng đối soát (ngày cũ hơn 7 ngày, ngày của tháng trước), không thì
+// số cũ kẹt lại mãi. Bỏ qua ngày mà nguồn không có dòng nào: tháng đã chuyển sang DSMART16_EOM thì DSMART16 trống là đúng.
+function pendingDays(job, now) {
+  const days = [];
+  for (const [key, codes] of missingState) {
+    if (!key.startsWith(`${job.Id}|`)) continue;
+    if ([...codes.values()].some(c => c.mode !== 'rong' && now.getTime() - c.since < PENDING_MAX_MS)) days.push(new Date(`${key.slice(-10)}T00:00:00Z`));
+  }
+  return days.sort((a, b) => b - a);
+}
+
 function planDays(job, now, lastSyncedAt = now) {
   const today = daysAgo(now, 0), yesterday = daysAgo(now, 1);
   const month = startOfCurrentMonthUTC(now, !!job.StrictClosingLag); // giờ UTC: đêm rạng sáng mùng 1 vẫn đối soát trọn tháng vừa qua
@@ -54,6 +68,7 @@ function planDays(job, now, lastSyncedAt = now) {
   const floor = earlier(earlier(yesterday, regular), utcDay(vnNow(lastSyncedAt).getTime()));
   const days = [];
   for (let d = today; d >= floor; d = new Date(d.getTime() - DAY_MS)) days.push(d);
+  if (older) days.push(...pendingDays(job, now).filter(d => d < floor));
   return { days, older, night, today };
 }
 
@@ -65,7 +80,7 @@ function sameMeasures(stored, current) {
 
 // Dòng còn số trong kho dữ liệu mà DSMART không còn. Có thể bill bị huỷ thật, cũng có thể DSMART trung tâm đang nạp lại, bảo trì. Chỉ đưa về 0
 // khi vắng mặt ở CONFIRM_RUNS lượt liên tiếp. Thiếu cả loạt thì chờ lâu hơn: 1 kho phải thiếu suốt 1 giờ (vd huỷ 1 bill bán buôn nhiều mã),
-// từ 2 kho cùng lúc phải suốt 24 giờ, áp dụng cho mọi kho của ngày đó. Đổi từ kiểu thiếu này sang kiểu khác thì đếm lại từ đầu. Nguồn không có dòng nào thì không bao giờ về 0.
+// nhiều kho cùng thiếu phải suốt 24 giờ, áp dụng cho mọi kho của ngày đó. Đổi từ kiểu thiếu này sang kiểu khác thì đếm lại từ đầu. Nguồn không có dòng nào thì không bao giờ về 0.
 function splitMissing(stored, source, stateKey, now) {
   const byStore = new Map(); // kho -> { total, missing: [[key, dòng cũ]] }
   for (const [key, old] of stored) {
@@ -77,12 +92,15 @@ function splitMissing(stored, source, stateKey, now) {
     if (!source.has(key)) s.missing.push([key, old]);
   }
   const isMass = (s) => s.missing.length > MIN_MISSING && s.missing.length > s.total * MAX_MISSING_RATIO;
-  const massStores = [...byStore.values()].filter(isMass).length;
+  const stores = [...byStore.values()];
+  const missingInDay = stores.reduce((sum, s) => sum + s.missing.length, 0), rowsInDay = stores.reduce((sum, s) => sum + s.total, 0);
+  const manyStores = stores.filter(isMass).length > 1 || (stores.filter(s => s.missing.length).length > 1
+    && missingInDay > MIN_DAY_MISSING && missingInDay > rowsInDay * MAX_DAY_MISSING_RATIO);
   const seen = missingState.get(stateKey) || new Map(), next = new Map();
   const gone = [], held = [];
   for (const [store, s] of byStore) {
-    const mode = !source.size ? 'rong' : massStores > 1 ? 'nhieu-kho' : isMass(s) ? 'mot-kho' : 'it';
-    const holdMs = { rong: Infinity, it: 0, 'mot-kho': ONE_STORE_HOLD_MS, 'nhieu-kho': MANY_STORES_HOLD_MS }[mode];
+    const mode = !source.size ? 'rong' : manyStores ? 'nhieu-kho' : isMass(s) ? 'mot-kho' : 'it';
+    const holdMs = { rong: Infinity, it: FEW_HOLD_MS, 'mot-kho': ONE_STORE_HOLD_MS, 'nhieu-kho': MANY_STORES_HOLD_MS }[mode];
     let waiting = 0;
     for (const [key, old] of s.missing) {
       const before = seen.get(key);
@@ -91,7 +109,7 @@ function splitMissing(stored, source, stateKey, now) {
       next.set(key, state);
       waiting += 1;
     }
-    if (waiting && (isMass(s) || mode === 'rong')) held.push(`${store} (${waiting}/${s.total} mã)`);
+    if (waiting && mode !== 'it') held.push(`${store} (${waiting}/${s.total} mã)`);
   }
   if (next.size) missingState.set(stateKey, next); else missingState.delete(stateKey);
   return { gone, held };
@@ -122,7 +140,7 @@ async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn }) {
   const added = changed.filter(f => !stored.has(keyOf(f.entityCode))).length;
 
   const { gone, held } = splitMissing(stored, source, `${job.Id}|${isoDay(day)}`, now);
-  if (held.length) onWarn(`Ngày ${isoDay(day)}: DSMART thiếu nhiều mã đang có trong kho dữ liệu, nghi nguồn chưa đủ nên tạm giữ số cũ ở kho ${held.join(', ')}.`);
+  if (held.length) onWarn(`Ngày ${isoDay(day)}: DSMART thiếu nhiều mã đang có trong kho dữ liệu, nghi nguồn chưa đủ nên tạm giữ số cũ ở kho ${held.slice(0, 8).join(', ')}${held.length > 8 ? ` và ${held.length - 8} kho khác` : ''}.`);
   const zero = Object.fromEntries(parseColumnList(job.MeasureColumnsJson).map(c => [c, 0]));
   const cleared = gone.map(old => ({
     sourceSystem: `ds${job.DataSourceId}`, domain: job.TargetDomain, entityCode: old.EntityCode, eventDate: day,
