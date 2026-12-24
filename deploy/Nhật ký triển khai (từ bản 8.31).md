@@ -19,7 +19,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 **Chỉ tạo lại 1 VIEW trên DSMART16 (172.16.70.20). Không up code, không khởi động lại** nếu đã lên 14.91. Chưa lên 14.91 thì làm đủ các bước của 14.91, dùng file
 VIEW mới này.
 
-1. Trên SQL Server 172.16.70.20, chạy file "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Bán buôn chi tiết theo khách hàng (DSMART16 trung tâm).sql".
+1. Tạo lại VIEW `dbo.vw_BanBuonChiTiet`, CSDL `DSMART16`, trên SQL Server 172.16.70.20: mở và chạy cả file "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Bán buôn chi tiết theo khách hàng (DSMART16 trung tâm).sql".
 2. Xem trước: `cd /opt/Hcrc-report/etl && node scripts/doiSoatBanBuonChiTiet.js`. Phải thấy dòng "thêm" hoặc "sửa" ở các ngày 04, 05, 09, 10, 14, 21 và 24/12;
    không thấy thì bước 1 chưa được. Đúng thì chạy lại, thêm `--confirm`.
 

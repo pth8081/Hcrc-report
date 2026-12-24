@@ -551,6 +551,10 @@ chỉ nói "xem VERSION.md"/"xem nhật ký triển khai":
    NÀO, không ghi chung chung "restart server").
 3. Cách kiểm tra nhanh sau khi deploy xong (1-2 dòng, không cần đầy đủ
    như mục "Cách kiểm tra" trong file `bc-*.md`).
+4. Có bước chạy VIEW/SQL thì ghi rõ ngay trong bước đó: tên VIEW/bảng, máy chủ (IP),
+   CSDL, tên file và đường dẫn file, đồng thời gửi kèm file đó trong chat. Không ghi
+   "chạy VIEW ở tin trước" (người dùng dặn 24/12/2026: *"nói rõ bước 1 chạy view nào
+   nhé, tên là gì nhé, ở đâu"*).
 
 Áp dụng cho MỌI lần merge từ nay về sau, kể cả bản "chỉ sửa code, không
 đổi schema" (vẫn phải nói RÕ "không cần đổi schema, chỉ cần git pull +

@@ -71,7 +71,7 @@ báo xong. Lập ngày 22/12/2026.
 |---|---|---|---|
 | F1 | **Phải có review độc lập**, có lỗi thì sửa và review lại đến khi sạch, rồi mới merge | | CM "review" |
 | F2 | **Chỉ merge vào `main` khi người dùng đồng ý** | Đã dặn "review sạch thì merge" thì không hỏi lại | |
-| F3 | **Merge xong phải báo số phiên bản và gửi ngay hướng dẫn triển khai** trong chat, đúng thứ tự, có đổi CSDL hay không, khởi động lại dịch vụ nào, cách kiểm tra | Hướng dẫn ngắn gọn, chỉ ghi phải chạy gì | CM "Merge xong" |
+| F3 | **Merge xong phải báo số phiên bản và gửi ngay hướng dẫn triển khai** trong chat, đúng thứ tự, có đổi CSDL hay không, khởi động lại dịch vụ nào, cách kiểm tra. **Có chạy VIEW/SQL thì ghi rõ tên VIEW, máy chủ, CSDL, tên file và file đó ở đâu** | Hướng dẫn ngắn gọn, chỉ ghi phải chạy gì. Người dùng dặn 24/12/2026: nói rõ chạy view nào, tên gì, ở đâu | CM "Merge xong" |
 | F4 | **CSDL làm trước, code làm sau** nếu bản đó có thêm bảng/cột | Làm ngược từng khiến không ai đăng nhập được | CM "Merge xong" |
 | F5 | **Không đụng số liệu lịch sử doanh thu, giao dịch** của 4 báo cáo "Doanh thu cuối ngày". Bắt buộc phải làm thì cảnh báo rõ, hỏi trực tiếp, chọn giờ thấp điểm | Quét lại từng làm trống số cùng kỳ năm trước trên hệ thống thật | CM "LỊCH SỬ" |
 | F6 | **Phát hiện lỗi giống nhau thì rà hết các báo cáo**, sửa một lần, không chờ người dùng báo từng cái | | |
