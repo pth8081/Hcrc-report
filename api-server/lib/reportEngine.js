@@ -16,6 +16,7 @@
 // code khi copy riêng lên máy chủ triển khai (xem tài liệu kiến trúc, mục 08).
 const { sql } = require('../db');
 const { evaluateFormula } = require('./formulaEngine');
+const { loadSnapshotDays } = require('./snapshotDay');
 
 const FIELD_NAME_RE = /^[a-zA-Z0-9_]+$/;
 
@@ -183,13 +184,18 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   const conditions = ['Domain = @domain'];
   request.input('domain', sql.VarChar(50), definition.domain);
 
-  // Đọc ngày mới nhất vào biến trước (bản 14.84): so với 1 giá trị cố định thì index (Domain, EventDate) đã xếp sẵn theo Id, không
-  // phải sắp xếp lại hơn 800.000 dòng tồn kho ở mỗi trang.
-  let prelude = '';
+  // Đọc ngày mới nhất trước rồi truyền vào (bản 14.84): so với 1 giá trị cố định thì index (Domain, EventDate) đã xếp sẵn theo Id, không
+  // phải sắp xếp lại hơn 800.000 dòng tồn kho ở mỗi trang. Đang đồng bộ dở sang ngày mới (bản 14.85) thì lấy cả phần còn ở ngày cũ và
+  // chỉ xếp theo Id, để dòng vừa đổi ngày không nhảy sang trang khác.
+  let orderBy = ['EventDate', 'Id'];
   if (definition.latestEventDateOnly) {
-    prelude = 'DECLARE @latestDate DATE = (SELECT MAX(EventDate) FROM dwh.ReportFacts WHERE Domain = @domain);';
-    conditions.push('EventDate = @latestDate');
+    const { from, latest } = await loadSnapshotDays(pool, definition.domain);
+    const isRolling = from && from < latest;
+    request.input('fromDate', sql.Date, from);
+    conditions.push(isRolling ? 'EventDate >= @fromDate' : 'EventDate = @fromDate');
+    if (isRolling) orderBy = ['Id'];
   }
+  const orderBySql = (alias = '') => `ORDER BY ${orderBy.map(c => `${alias}${c} DESC`).join(', ')}`;
 
   forcedConditions.forEach((fc, idx) => {
     const column = resolveColumn(fc.field);
@@ -250,7 +256,6 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
   // MAXDOP 1: chạy nhiều luồng thì cùng 1 câu lúc mất 1 giây, lúc 8 giây.
   const sqlText = definition.dedupeOverlapSync
     ? `
-      ${prelude}
       WITH Deduped AS (
         SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt,
                ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
@@ -260,20 +265,19 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
       SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
       FROM Deduped
       WHERE __rn = 1
-      ORDER BY EventDate DESC, Id DESC
+      ${orderBySql()}
       OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
     `
     : `
-      ${prelude}
       SELECT r.Id, r.SourceSystem, r.EntityCode, r.EventDate, r.Dimensions, r.Measures, r.SyncedAt
       FROM (
         SELECT Id FROM dwh.ReportFacts
         WHERE ${conditions.join(' AND ')}
-        ORDER BY EventDate DESC, Id DESC
+        ${orderBySql()}
         OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY
       ) k
       JOIN dwh.ReportFacts r ON r.Id = k.Id
-      ORDER BY r.EventDate DESC, r.Id DESC
+      ${orderBySql('r.')}
       OPTION (RECOMPILE, MAXDOP 1, USE HINT('DISABLE_OPTIMIZER_ROWGOAL'));
     `;
 

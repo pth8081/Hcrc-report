@@ -14,6 +14,7 @@ const { SOURCE_DOMAIN: SKU_STATUS_DOMAIN, captureSkuStatusHistory } = require('.
 const { PRICE_DOMAIN, reconcilePrices } = require('../lib/giaBanReconcile');
 const { syncPromotions } = require('../lib/khuyenMaiGiaSync');
 const { upsertReportFacts } = require('../lib/upsert');
+const { SNAPSHOT_DOMAINS, markSnapshotComplete } = require('../lib/snapshotDay');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
 const sourcesRegistry = require('../sources');
@@ -505,6 +506,10 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
     const { rows, ...meta } = await extractBatch(singlePassScanFrom, null, hardCap || undefined);
     for (let i = 0; i < rows.length; i += EXTRACT_BATCH_SIZE) {
       await writeBatch(rows.slice(i, i + EXTRACT_BATCH_SIZE), meta, null);
+    }
+    // Đã ghi đủ cả lượt: từ giờ nơi đọc được bỏ ngày cũ (bản 14.85). Lượt lỗi giữa chừng thì không tới đây, mốc giữ nguyên ngày cũ.
+    if (SNAPSHOT_DOMAINS.has(job.TargetDomain) && rows.length) {
+      await markSnapshotComplete(dwhPool, job.TargetDomain, transformRow(job, meta, rows[0]).eventDate);
     }
     // SỬA theo review độc lập phát hiện — mirror ĐÚNG logic "tiến watermark
     // tới hardCap dù không có dòng nào" ở đường OFFSET/chunking bên dưới

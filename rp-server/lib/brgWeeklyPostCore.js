@@ -34,6 +34,7 @@ const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup } = require('./diemStkMapping');
 const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
+const { loadSnapshotDays } = require('./snapshotDay');
 // fetchSupplierInfoByMaHang (bản mới, 21/12/2026) — tra Mã NCC/Tên NCC
 // THẬT theo mã hàng, DÙNG CHUNG với Forecast Post/stockAlertRunner
 // (xem lib/supplierLookup.js) — KHÔNG viết lại logic/VIEW mới, theo
@@ -725,9 +726,8 @@ async function fetchCurrentStock(dwhPool, skuMaster) {
   const skuCodeList = [...candidateSet];
   if (!skuCodeList.length) return { byCodeStore, snapshotDate: null };
 
-  const dateResult = await dwhPool.request().input('domain', sql.VarChar(50), STOCK_DOMAIN)
-    .query('SELECT MAX(EventDate) AS LatestDate FROM dwh.ReportFacts WHERE Domain = @domain');
-  const snapshotDate = dateResult.recordset[0].LatestDate;
+  // Lấy từ ngày đã đồng bộ đủ trở đi (bản 14.85): ngay sau 0 giờ, "ngày mới nhất" mới chỉ có vài nghìn dòng đầu.
+  const { from: snapshotDate } = await loadSnapshotDays(dwhPool, STOCK_DOMAIN);
   if (!snapshotDate) return { byCodeStore, snapshotDate: null };
 
   // SỬA LỖI HIỆU NĂNG THẬT (bản 11.38, theo báo cáo người dùng — "Weekly
@@ -758,7 +758,7 @@ async function fetchCurrentStock(dwhPool, skuMaster) {
     const result = await request.query(`
       SELECT Dimensions, Measures
       FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EventDate = @snapshotDate
+      WHERE Domain = @domain AND EventDate >= @snapshotDate
         AND MaHangHienThi IN (${placeholders.join(',')})
     `);
     for (const row of result.recordset) {

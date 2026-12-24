@@ -14,11 +14,28 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.85 — Tồn kho luôn đủ dòng khi sang ngày mới
+
+**Không đổi CSDL, không build lại trang nào.** Đối tác không phải sửa gì. Gồm luôn 14.83 và 14.84.
+
+1. Up code như mọi khi. Kiểm tra, cả 2 file phải có:
+   `ls -l /opt/Hcrc-report/etl/lib/snapshotDay.js /opt/Hcrc-report/api-server/lib/snapshotDay.js`
+2. `sudo -u hcrc -H pm2 restart hcrc-etl`, rồi `sudo -u hcrc -H pm2 restart hcrc-api-server` (tránh lúc đối tác đang áp giá bán buôn hàng loạt),
+   rồi `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+3. Chờ job "Tồn kho Chi tiết theo SKU - Live (DSMART16)" chạy xong 1 lượt (15-30 phút), chạy trên `HCRC_DWH` (chỉ đọc):
+   `SELECT EventDate, SyncedAt FROM dwh.ReportFacts WHERE Domain = 'ngay_dong_bo_du';` phải ra 1 dòng, `EventDate` là hôm nay. Chưa có dòng này
+   thì API vẫn chạy như trước, chỉ là chưa có tác dụng lúc sang ngày.
+
+**Cách kiểm tra**: trang "Lịch sử" ở api-admin, tìm `ton-kho`: thời gian mỗi lần gọi phải thấp hơn trước rõ rệt (trước trung bình hơn 3.000 ms).
+Sáng hôm sau chạy lại câu lệnh ở bước 3, `EventDate` phải là ngày mới.
+
+---
+
 ## 14.84 — API tồn kho lấy từng trang nhanh hơn
 
 **Không đổi CSDL, không build lại trang nào, không khởi động lại ETL.** Đối tác không phải sửa gì. Gồm luôn 14.83.
 
-1. Up code như mọi khi. Kiểm tra: `grep -c "latestDate" /opt/Hcrc-report/api-server/lib/reportEngine.js` phải ra `2`.
+1. Up code như mọi khi. Kiểm tra: `grep -c "DISABLE_OPTIMIZER_ROWGOAL" /opt/Hcrc-report/api-server/lib/reportEngine.js` phải ra `2`.
 2. `sudo -u hcrc -H pm2 restart hcrc-api-server`. Tránh lúc đối tác đang áp giá bán buôn hàng loạt.
 
 **Cách kiểm tra**: trang "Lịch sử" ở api-admin, tìm `ton-kho`: thời gian mỗi lần gọi phải thấp hơn trước rõ rệt (trước trung bình hơn 3.000 ms).

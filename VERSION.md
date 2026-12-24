@@ -57,6 +57,19 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.85 — Tồn kho luôn đủ dòng khi sang ngày mới
+
+**Lỗi**: job tồn kho ghi dần từng lô 2.000 dòng, còn API tồn kho và báo cáo Weekly Post chỉ đọc "ngày mới nhất". Ngay sau 0 giờ, "ngày mới nhất"
+mới có vài nghìn dòng đầu, nên đối tác nhận thiếu tồn kho cho tới khi lượt đồng bộ đầu tiên của ngày chạy xong.
+
+- **Mốc "ngày đã đồng bộ đủ"**: job ghi xong cả lượt mới dời mốc sang ngày mới. API và Weekly Post đọc từ mốc này trở đi, nên lúc đang ghi dở
+  vẫn đủ mọi mã. Mã chưa kịp ghi thì hiện số của lượt trước, `ngay` và `capNhatLuc` ghi đúng thời điểm của số đó. Lượt lỗi giữa chừng cũng
+  không làm thiếu dòng.
+- **Không sót, không trùng khi đang lấy từng trang**: sang ngày mới, dòng cũ được sửa tại chỗ thay vì xoá rồi thêm lại, nên không nhảy trang.
+- Mốc là 1 dòng trong `dwh.ReportFacts` (`Domain = 'ngay_dong_bo_du'`), không đổi cấu trúc CSDL, không hiện ở danh sách dữ liệu để phân quyền.
+- Máy thử, vừa ghi vừa đọc: bản cũ có lúc thiếu 22.000 trong 24.000 mã và trùng 2.000 dòng; bản mới không thiếu, không trùng. Tốc độ ghi như cũ.
+- Đối tác không phải sửa gì.
+
 ## 14.84 — API tồn kho lấy từng trang nhanh hơn
 
 Log thật 7 ngày (24/12/2026): app HCRC Workspace gọi API tồn kho 195.787 lần, trung bình 3,4 giây mỗi lần, 282 lần quá 15 giây bị lỗi.
@@ -79,8 +92,6 @@ Tính ra kho dữ liệu lúc nào cũng có hơn 1 câu truy vấn tồn kho đ
 | 32 mã kho | 800 (cuối) | 2.712 | 387 |
 
 - Chỉ áp dụng cho api-server. `rp-server/lib/reportEngine.js` vẫn lấy trang theo cách cũ.
-- **Có từ trước, chưa sửa**: lượt đồng bộ tồn kho đầu tiên sau 0 giờ ghi từng lô 2.000 dòng của ngày mới. Đối tác lấy tồn kho đúng lúc đó có thể
-  nhận thiếu dòng cho tới khi lượt này chạy xong.
 
 ## 14.83 — API giá bán buôn: 1 siêu thị mất mạng không còn làm chậm mọi lần gọi
 

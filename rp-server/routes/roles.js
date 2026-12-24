@@ -7,6 +7,7 @@ const { sql, getPool } = require('../db');
 const { requireAuth, requireMenuAccess, requireSystemRoleActor } = require('../lib/auth');
 const { invalidateAll } = require('../lib/permissions');
 const { logAction } = require('../lib/auditLog');
+const { MARKER_DOMAIN } = require('../lib/snapshotDay');
 
 const router = express.Router();
 router.use(requireAuth, requireMenuAccess('system-permissions'));
@@ -196,7 +197,7 @@ router.get('/domains-catalog', async (req, res, next) => {
   try {
     const dwhPool = await getPool('DWH');
     const result = await dwhPool.request().query('SELECT DISTINCT Domain FROM dwh.ReportFacts ORDER BY Domain');
-    res.json(result.recordset.map(r => r.Domain));
+    res.json(result.recordset.map(r => r.Domain).filter(d => d !== MARKER_DOMAIN)); // mốc nội bộ, không phải số liệu
   } catch (err) { next(err); }
 });
 

@@ -89,8 +89,8 @@ trên báo cáo)** — dòng khoảng ngày ở trên (`periodLabel`) giờ hi�
   thấy 2 mốc này NGƯỢC THỨ TỰ nhau là dấu hiệu lỗi dữ liệu campaign,
   KHÔNG phải lỗi code). Không còn ô nào để giới hạn ngày khác ngoài
   Ngày bắt đầu/Kết thúc CTKM đã khai.
-- **Tồn kho**: `cập nhật tới <snapshotDate>` (đúng mốc `MAX(EventDate)`
-  của domain `tonkho_chitiet_sku` đang dùng ở `fetchCurrentStock()` —
+- **Tồn kho**: `cập nhật tới <snapshotDate>` (ngày đã đồng bộ đủ gần nhất
+  của domain `tonkho_chitiet_sku`, xem `bc-ton-kho-chi-tiet.md` mục 6 —
   "chưa có dữ liệu" nếu domain rỗng hẳn).
 
 `buildCampaignHeader()` ĐỔI THAM SỐ — nhận THẲNG `data` (kết quả đầy đủ

@@ -141,6 +141,11 @@ tại thời điểm", không giữ lịch sử theo ngày. Job đồng bộ t�
 (dọn 1 lần phần lịch sử cũ đã tích luỹ). Domain `deploy/api/api-ton-kho-cho-doi-tac.md`
 dùng CHUNG domain này — xem file đó cho phần API đối tác.
 
+**Sang ngày mới (bản 14.85)**: hơn 800.000 dòng được sửa dần từng lô trong vài phút. Job ghi xong cả lượt mới dời mốc "ngày đã đồng bộ đủ"
+(1 dòng `Domain = 'ngay_dong_bo_du'`, `EntityCode = 'tonkho_chitiet_sku'` trong `dwh.ReportFacts`). Nơi nào đọc domain này theo "ngày mới nhất"
+PHẢI dùng `loadSnapshotDays()` (`lib/snapshotDay.js`) và lấy các dòng từ ngày đó trở đi, không dùng `MAX(EventDate)`. Lý do và cách làm: đầu
+file `etl/lib/snapshotDay.js`.
+
 ## 7. Lưu ý khi sửa `columns` trong DefinitionJson
 
 `lib/reportEngine.js:projectColumns()` CHỈ đọc đúng field khi cột khai

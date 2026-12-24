@@ -98,6 +98,11 @@ const STALE_HISTORY_SPAN_DAYS = 3;
 // KHÔNG thêm domain có báo cáo đọc số liệu ngày cũ.
 const LATEST_ONLY_DOMAINS = new Set(['giaban_zone_sku', 'vung_gia_stk']);
 
+// Bộ dữ liệu chốt số hiện tại, mỗi lượt mang về ĐỦ mọi mã với cùng 1 ngày, và có nơi đọc theo "ngày mới nhất" (bản 14.85, xem
+// lib/snapshotDay.js). Sang ngày mới thì đổi ngày của dòng cũ tại chỗ thay vì xoá rồi thêm lại: Id không đổi nên đối tác đang lấy dở từng
+// trang không bị sót hay trùng dòng.
+const SNAPSHOT_DOMAINS = new Set(['tonkho_chitiet_sku']);
+
 // SQL Server giới hạn tối đa 1000 dòng/câu INSERT...VALUES — chia lô an
 // toàn dưới ngưỡng đó.
 const STAGING_INSERT_BATCH_SIZE = 500;
@@ -151,15 +156,16 @@ CREATE TABLE #Staging (
 // UPDATE, vi phạm UNIQUE KEY, rollback NGUYÊN CẢ LÔ — job lỗi lặp lại vô
 // thời hạn. Viết tường minh vế OR để khớp ĐÚNG ngữ nghĩa UNIQUE constraint,
 // không dựa vào ANSI NULL mặc định của ON clause.
-const MERGE_SQL = `
+const buildMergeSql = ({ moveDate }) => `
 MERGE dwh.ReportFacts AS target
 USING #Staging AS src
   ON  target.SourceSystem = src.SourceSystem
   AND target.Domain = src.Domain
   AND (target.EntityCode = src.EntityCode OR (target.EntityCode IS NULL AND src.EntityCode IS NULL))
-  AND target.EventDate = src.EventDate
+  ${moveDate ? '' : 'AND target.EventDate = src.EventDate'}
 WHEN MATCHED THEN
   UPDATE SET
+    ${moveDate ? 'EventDate = src.EventDate,' : ''}
     Dimensions = src.Dimensions,
     Measures = src.Measures,
     SyncedAt = SYSUTCDATETIME()
@@ -167,6 +173,7 @@ WHEN NOT MATCHED THEN
   INSERT (SourceSystem, Domain, EntityCode, EventDate, Dimensions, Measures, SyncedAt)
   VALUES (src.SourceSystem, src.Domain, src.EntityCode, src.EventDate, src.Dimensions, src.Measures, SYSUTCDATETIME())
 OUTPUT $action AS Action;`;
+const MERGE_SQL = buildMergeSql({ moveDate: false });
 
 // STALE_GUARD_SQL + DELETE_STALE_SQL (bản 10.70, thay STALE_CHECK_SQL + DELETE_STALE_SQL
 // cũ — xem chú thích đầy đủ ở đầu file) — ĐO + QUYẾT ĐỊNH + XOÁ gộp NGUYÊN
@@ -215,6 +222,19 @@ AND NOT EXISTS (
     AND (s.EntityCode = dwh.ReportFacts.EntityCode OR (s.EntityCode IS NULL AND dwh.ReportFacts.EntityCode IS NULL))
     AND s.EventDate = dwh.ReportFacts.EventDate
 );`;
+
+// Thay cho DELETE_STALE_SQL + MERGE_SQL ở SNAPSHOT_DOMAINS: chỉ xoá dòng thừa để mỗi mã còn đúng 1 dòng, rồi sửa dòng đó sang ngày mới.
+const MOVE_STALE_SQL = `
+DELETE f
+FROM dwh.ReportFacts f
+JOIN #Staging s ON s.SourceSystem = f.SourceSystem AND s.Domain = f.Domain AND s.EntityCode = f.EntityCode
+WHERE f.EventDate <> s.EventDate
+  AND EXISTS (
+    SELECT 1 FROM dwh.ReportFacts n
+    WHERE n.SourceSystem = f.SourceSystem AND n.Domain = f.Domain AND n.EntityCode = f.EntityCode
+      AND (n.EventDate = s.EventDate OR n.EventDate > f.EventDate)
+  );
+${buildMergeSql({ moveDate: true })}`;
 
 // Nhận ra lỗi RAISERROR 'STALE_HISTORY_GUARD|...' từ STALE_GUARD_SQL + DELETE_STALE_SQL
 // ở trên (số 50000 — mã lỗi RAISERROR không khai @@ERROR cụ thể thì SQL
@@ -357,7 +377,7 @@ async function upsertReportFactsChunk(pool, rows, { keepHistory = false, retried
     // trong CÙNG batch này, không tách Request thứ 2 nào nữa.
     const batchSql = keepHistory
       ? [setupSql, MERGE_SQL].join('\n')
-      : [setupSql, ...(rows.every(r => LATEST_ONLY_DOMAINS.has(r.domain)) ? [] : [STALE_GUARD_SQL]), DELETE_STALE_SQL, MERGE_SQL].join('\n');
+      : [setupSql, ...(rows.every(r => LATEST_ONLY_DOMAINS.has(r.domain)) ? [] : [STALE_GUARD_SQL]), rows.every(r => SNAPSHOT_DOMAINS.has(r.domain)) ? MOVE_STALE_SQL : `${DELETE_STALE_SQL}\n${MERGE_SQL}`].join('\n');
     const mergeResult = await new sql.Request(tx).query(batchSql);
 
     await tx.commit();
@@ -421,4 +441,4 @@ async function updateDimensionsOnly(pool, rows) {
   return updated;
 }
 
-module.exports = { upsertReportFacts, updateDimensionsOnly, parseStaleHistoryGuardError, STALE_HISTORY_SPAN_DAYS, buildStagingInsertBatches, ROWS_PER_TRANSACTION, dedupeByBusinessKey, isDuplicateKeyError, LATEST_ONLY_DOMAINS };
+module.exports = { upsertReportFacts, updateDimensionsOnly, parseStaleHistoryGuardError, STALE_HISTORY_SPAN_DAYS, buildStagingInsertBatches, ROWS_PER_TRANSACTION, dedupeByBusinessKey, isDuplicateKeyError, LATEST_ONLY_DOMAINS, SNAPSHOT_DOMAINS };

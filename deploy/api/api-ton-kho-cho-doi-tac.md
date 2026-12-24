@@ -269,7 +269,8 @@ MỖI NGÀY (5-11 triệu dòng) nhưng định nghĩa báo cáo không giới h
 `EventDate`, phải phân trang xuyên suốt toàn bộ lịch sử domain mỗi lần
 gọi. Đã thêm cờ `latestEventDateOnly: true` vào định nghĩa báo cáo
 `ton-kho` (`api-server/scripts/seedTonKhoReport.js`) — thu hẹp về đúng
-ngày đồng bộ gần nhất, KHÔNG đổi schema CSDL. BẮT BUỘC chạy lại
+ngày đồng bộ gần nhất (từ bản 14.85: từ ngày đã đồng bộ đủ trở đi, để
+không thiếu dòng ngay sau 0 giờ), KHÔNG đổi schema CSDL. BẮT BUỘC chạy lại
 `node scripts/seedTonKhoReport.js` SAU KHI `pm2 restart api-server` để cờ
 này có hiệu lực (chỉ pull code + restart KHÔNG tự cập nhật
 `DefinitionJson` đã lưu sẵn trong CSDL).
