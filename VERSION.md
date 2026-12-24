@@ -59,7 +59,8 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 ## 14.92 — Bán buôn: không bỏ sót phiếu trống loại đối tượng, 3 cột cân với B2B
 
-Kết quả đối chiếu số thật ngày 24/12/2026: sau bản 14.91, 3 cột CTTV/Horeca/Khách buôn còn thấp hơn B2B 7.389.083đ.
+Kết quả đối chiếu số thật ngày 24/12/2026: sau bản 14.91, 3 cột CTTV/Horeca/Khách buôn trên báo cáo còn thấp hơn B2B
+7.389.083đ (lúc đối chiếu là 8.688.084đ, vì có thêm 1 phiếu 1.299.000đ của ngày 24/12).
 
 - Nguyên nhân: 8 phiếu ở kho 10011 (Intimex, Công ty CP đầu tư DV vui chơi giải trí thể thao Hà Nội, đều là CTTV) có ô loại đối tượng để trống, VIEW lại chỉ lấy
   phiếu có loại `04`. Nay để trống vẫn tra khách theo mã khách.

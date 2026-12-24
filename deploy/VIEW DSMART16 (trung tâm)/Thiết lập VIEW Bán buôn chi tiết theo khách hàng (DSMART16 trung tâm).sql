@@ -72,7 +72,8 @@ SELECT
     RTRIM(s.STK_ID)             AS STK_ID,
     CAST(s.TRAN_DATE AS DATE)  AS WORK_DATE,
     ISNULL(RTRIM(s.OSTK_ID), '') AS MaKhach,
-    MAX(cu.CUST_NAME_U)          AS TenKhach,
+    COALESCE(MAX(cu.CUST_NAME_U), CASE WHEN ISNULL(RTRIM(s.OSTK_ID), '') = '' THEN N'(không gắn khách)'
+      ELSE ISNULL(RTRIM(s.OSTK_ID), '') + N' (chưa có tên)' END) AS TenKhach,
     MAX(RTRIM(cu.GRP_ID))       AS NhomKhach,
     MAX(cu.CS_LEVEL)            AS CapKhach,
     MAX(cu.TAX_ID)               AS MaSoThueKhach,

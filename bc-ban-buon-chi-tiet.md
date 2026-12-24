@@ -51,7 +51,7 @@ HÀNG GẦN NHẤT** cùng (STK_ID, SKU_ID) (`TRANS_CODE IN
 **Không tính phiếu đã huỷ (bản 14.91)**: VIEW bỏ dòng `STATUS = 'D'`, giống các báo cáo doanh thu khác. Trước đó phiếu huỷ vẫn được tính.
 
 **Lấy đủ mọi phiếu bán buôn (bản 14.92)**: phiếu có mã khách nhưng ô loại đối tượng (`OSTK_TYPE`) để trống vẫn tra được tên, cấp khách. Phiếu không tra được
-khách thì vẫn có dòng, cột khách để trống. Nhờ vậy tổng của báo cáo này bằng doanh thu bán buôn (B2B) ở các báo cáo khác. Trước đó các phiếu này bị bỏ sót.
+khách thì vẫn có dòng, cột tên khách ghi "(không gắn khách)" hoặc "<mã khách> (chưa có tên)". Nhờ vậy tổng của báo cáo này bằng doanh thu bán buôn (B2B) ở các báo cáo khác. Trước đó các phiếu này bị bỏ sót.
 
 **Cập nhật phiếu sửa, huỷ, trả hàng (bản 14.91)**: job đồng bộ so từng ngày với DSMART16, giống số bán theo mã hàng (xem `bc-doanh-thu-sku-nganhhang.md`
 mục 2.1). Khác 2 điểm: dòng không còn trên DSMART16 thì xoá khỏi báo cáo, không để dòng bằng 0; nhiều kho cùng thiếu thì chỉ chờ
@@ -108,7 +108,7 @@ mới) — KHÔNG cần làm lại bước 3/5.
 | 4 | Chạy `node rp-server/scripts/seedBanBuonChiTietReport.js [menuCode]` (thư mục `rp-server/`) — mặc định đặt ở menu `reports-kinh-doanh` ("Báo cáo kinh doanh") | Admin rp-user / IT-Dev |
 | 5 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-ban-buon-chi-tiet` cho đúng vai trò cần dùng | Admin rp-user |
 
-⚠️ **Lên bản 14.91, 14.92 trên server đang chạy**: chạy lại VIEW ở bước 1, khởi động lại ETL, rồi chạy 1 lần `node scripts/doiSoatBanBuonChiTiet.js` (xem
+⚠️ **Lên bản 14.91, 14.92 trên server đang chạy**: chạy lại VIEW ở bước 1, khởi động lại ETL (đã lên 14.91 rồi thì không cần), rồi chạy 1 lần `node scripts/doiSoatBanBuonChiTiet.js` (xem
 trước) và `node scripts/doiSoatBanBuonChiTiet.js --confirm` trong thư mục `etl/` để sửa ngay số tháng này. Tháng cũ: thêm `--tu YYYY-MM-DD`, chỉ có tác dụng với tháng
 DSMART16 còn giữ. Script báo lỗi nếu VIEW còn bản cũ, hoặc nhắc tự kiểm tra nếu
 tài khoản không có quyền xem nội dung VIEW.
