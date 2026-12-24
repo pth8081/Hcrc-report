@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.88 — Báo cáo MTD theo kế hoạch: tách bán lẻ, bán buôn cho tháng trước và cùng kỳ
+
+**Không đổi CSDL, không build lại trang nào, không chạy lại đồng bộ.** Gồm luôn 14.83 đến 14.87: chưa lên 14.85 thì làm đủ các bước của 14.85 ở dưới.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "fetchBanLeBanBuonMap" /opt/Hcrc-report/rp-server/lib/doanhThuMtdKeHoachRunner.js` phải ra `3`.
+2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở báo cáo "Theo dõi doanh thu MTD theo kế hoạch": 4 cột mới có số, bán lẻ + bán buôn gần bằng cột "Thực hiện" của kỳ đó. Cột để
+trống kèm cảnh báo nghĩa là dữ liệu quá khứ chưa có số tách bán lẻ, bán buôn.
+
+---
+
 ## 14.87 — Mọi báo cáo: siêu thị không có doanh thu thì không tính bill
 
 **Không đổi CSDL, không build lại trang nào, không chạy lại đồng bộ.** Gồm luôn 14.83 đến 14.86: chưa lên 14.85 thì làm đủ các bước của 14.85 ở dưới.

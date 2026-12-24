@@ -45,10 +45,12 @@ Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 | — | GAP 80% (= Thực đạt − Chỉ tiêu×80%) | Tính tự động (mới bản 11.52) |
 | Ước thực hiện cuối tháng | Bán lẻ / Bán buôn / Tổng | Bán lẻ, Bán buôn: nhập tay (TUỲ CHỌN, mới bản 11.52 — số NHẬN ĐỊNH kinh doanh của QLKV, không tính tự động được). Tổng = Bán lẻ + Bán buôn |
 | — | GAP vs Ước thực hiện (= Thực đạt − Ước thực hiện Tổng) | Tính tự động (mới bản 11.52) |
+| (M-1) | Thực hiện bán lẻ / Thực hiện bán buôn | Tự động — domain `doanhthu_nganhhang`, cùng khoảng ngày với "(M-1) Thực hiện" (mục 1.5, bản 14.88) |
 | (M-1) | Thực hiện / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi ĐÚNG SỐ NGÀY của khoảng MTD đang xem (xem mục 1.1, KHÔNG còn lùi theo tháng dương lịch) |
 | (Y-1) | Thực hiện cùng kỳ / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 năm |
+| (Y-1) | Thực hiện cùng kỳ bán lẻ / bán buôn | Tự động — domain `doanhthu_nganhhang`, lùi 1 năm (mục 1.5, bản 14.88) |
 | Doanh số B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — domain MỚI `donhang_sku_caogiatri` (giải thích đầy đủ ở mục 1.2) — đổi tên từ "So sánh sau khi lọc B2B trong lẻ" |
-| Thực đạt bán lẻ khi trừ B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — tính từ 2 khối trên (giải thích đầy đủ ở mục 1.3) |
+| Thực đạt bán lẻ khi trừ B2B trong lẻ | Thực đạt M / M-1 / Y-1 / % +/- (M-1) / % +/- (Y-1) | Tự động — bán lẻ của từng kỳ trừ B2B trong lẻ của kỳ đó (mục 1.3) |
 
 **Cột "Chỉ tiêu" lấy từ đâu (dành cho người xem báo cáo, không rành
 kỹ thuật)** — số Chỉ tiêu KHÔNG tự tính được, do con người tự nhập mỗi
@@ -118,21 +120,31 @@ cột GỐC nữa.
 
 ### 1.3. Khối "Thực đạt bán lẻ khi trừ B2B trong lẻ"
 
-Gộp sẵn phép trừ cho người xem khỏi phải tự tính tay: lấy "Thực hiện"/
-"Thực hiện cùng kỳ" của Tổng doanh thu (M-1/Y-1) trừ đi đúng phần "Doanh
-số B2B trong lẻ" (mục 1.2) của ĐÚNG kỳ đó; cột "M" = **Bán lẻ GỐC (domain
-`doanhthu_nganhhang`) TRỪ Doanh số B2B trong lẻ (M)**, tính RIÊNG cho
-đúng khối này — **KHÁC cột "Thực đạt (MTD) — Bán lẻ" ở đầu bảng kể từ
-bản 17/12/2026** (cột đó từ bản này không còn trừ B2B trong lẻ nữa, xem
-mục 1.2). Đây là khối DUY NHẤT trong cả sheet còn thể hiện số "Bán lẻ đã
-trừ B2B trong lẻ" — muốn xem số này thì nhìn khối này, KHÔNG nhìn cột
-"Thực đạt (MTD) — Bán lẻ" ở đầu bảng nữa. **Lưu ý dễ hiểu nhầm**: 2 cột
-M-1/Y-1 của khối này lấy nền là "Tổng" (không tách được Bán lẻ/B2B ở kỳ
-quá khứ), nên có thể cao hơn đôi chút so với đúng nghĩa "Bán lẻ ròng" nếu
-siêu thị đó có doanh thu B2B qua kênh bán buôn chính thức (hiếm) — cột
-"M" vẫn luôn chính xác tuyệt đối. 2 cột "% +/- (M-1)"/"% +/- (Y-1)" của
+Gộp sẵn phép trừ cho người xem khỏi phải tự tính. Cả 3 cột M, M-1, Y-1 cùng một công thức:
+
+**Bán lẻ của kỳ đó − Doanh số B2B trong lẻ (mục 1.2) của kỳ đó.**
+
+- Cột M khác cột "Thực đạt (MTD) — Bán lẻ" ở đầu bảng: cột đầu bảng là bán lẻ gốc, chưa trừ B2B trong lẻ. Cột M không để số âm khi bán lẻ gốc
+  không âm (2 nguồn có thể lệch nhịp trong ngày).
+- Bản 14.88 (người dùng chốt 24/12/2026): M-1 và Y-1 lấy từ cột bán lẻ của kỳ đó (mục 1.5). Trước đó lấy từ tổng doanh thu nên lẫn cả bán buôn,
+  làm % sai ở siêu thị bán buôn nhiều (ví dụ ST Thanh Xuân, ST Phạm Ngọc Thạch).
+- Kỳ nào chưa có số bán lẻ thì ô để trống.
+
+2 cột "% +/- (M-1)"/"% +/- (Y-1)" của
 khối này tính GIỐNG Y HỆT mọi cột %+/- khác trong báo cáo: `(M − M-1 hoặc
 Y-1) ÷ (M-1 hoặc Y-1) × 100`, không có công thức riêng nào khác.
+
+### 1.5. "(M-1)", "(Y-1)" tách bán lẻ và bán buôn (bản 14.88)
+
+4 cột: "(M-1) Thực hiện bán lẻ", "(M-1) Thực hiện bán buôn", "(Y-1) Thực hiện cùng kỳ bán lẻ", "(Y-1) Thực hiện cùng kỳ bán buôn".
+
+- **Bán lẻ** = mã giao dịch 221 trừ 222. **Bán buôn** = 211 trừ 212. Giống hệt cột "Bán lẻ" và "B2B" của kỳ này, chỉ khác khoảng ngày (mục 1.1).
+- Bán lẻ gồm cả phần "B2B trong lẻ". Bán buôn là bán buôn khai đúng mã giao dịch.
+- Bán lẻ + bán buôn có thể lệch nhẹ so với cột "Thực hiện" của kỳ đó: tổng tính cả mã 232, và 2 nguồn đồng bộ riêng (mục 2b). Toàn chuỗi lệch quá
+  0,5% thì báo cáo hiện cảnh báo.
+- **Ô để trống**: kỳ đó siêu thị không có doanh thu, hoặc dữ liệu quá khứ chưa có số tách bán lẻ, bán buôn. Có siêu thị thiếu số tách thì dòng tổng
+  cũng để trống, không cộng thiếu, và báo cáo hiện cảnh báo.
+- Các cột "% +/-" ngay sau vẫn so theo tổng doanh thu.
 
 ### 1.4a. Công thức CHÍNH XÁC của 4 nhóm "Thực đạt (MTD)" (TRANS_CODE)
 
@@ -441,6 +453,8 @@ Y-1 như 1 số báo cáo khác (vd "Doanh thu cuối ngày").
    KhachBuon vào Excel, báo cáo vẫn ra số tự động như nhau.
 6. Xác nhận cột "(M-1) Thực hiện"/"% +/-" có số (so với cùng khoảng ngày
    tháng trước) và "(Y-1)" vẫn đúng như trước (không bị đổi do refactor).
+6b. Xác nhận 4 cột bán lẻ, bán buôn của (M-1), (Y-1) có số, và bán lẻ + bán buôn gần bằng cột "Thực hiện" cùng kỳ. Để trống cả
+   cột nghĩa là dữ liệu quá khứ chưa có số tách (mục 1.5).
 7. Vào "Siêu thị NSO", thêm 1 mã Điểm mới — mở lại báo cáo, xác nhận mã đó
    chuyển từ dòng "LFL" sang được TÍNH vào dòng "NSO" (và dòng "LFL" giảm
    tương ứng).

@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.88 — Báo cáo MTD theo kế hoạch: tách bán lẻ, bán buôn cho tháng trước và cùng kỳ
+
+Người dùng gửi file mẫu có 4 cột màu cam và duyệt demo ngày 24/12/2026.
+
+- Thêm 4 cột: "(M-1) Thực hiện bán lẻ", "(M-1) Thực hiện bán buôn", "(Y-1) Thực hiện cùng kỳ bán lẻ", "(Y-1) Thực hiện cùng kỳ bán buôn". Cùng
+  cách tính với cột "Bán lẻ" và "B2B" của kỳ này, cùng màu với các cột bên cạnh.
+- Khối "Thực đạt bán lẻ khi trừ B2B trong lẻ": M-1 và Y-1 tính từ bán lẻ của kỳ đó. Trước đây lấy từ tổng doanh thu nên lẫn cả bán buôn, làm
+  2 cột % của khối này sai. **Số ở khối này sẽ khác bản cũ.**
+- Kỳ quá khứ chưa có số tách bán lẻ, bán buôn thì ô để trống kèm cảnh báo, không hiện 0.
+
 ## 14.87 — Mọi báo cáo: siêu thị không có doanh thu thì không tính bill
 
 Người dùng chốt 24/12/2026: *"tất cả các mã khác nếu mà không có doanh thu thì mã bill cũng không được tính nhé. Chiều theo mã STK mới."* Ghi thành

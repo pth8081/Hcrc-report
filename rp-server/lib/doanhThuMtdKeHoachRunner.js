@@ -215,6 +215,7 @@ function sumNganhHangByStk(rows) {
     if (!acc) { acc = {}; byStk.set(stkId, acc); }
     const m = row.measures || {};
     for (const key of NGANHHANG_MEASURE_KEYS) acc[key] = (acc[key] || 0) + (m[key] || 0);
+    if (typeof m.DoanhThuBanLe !== 'number') acc.dongChuaTach = (acc.dongChuaTach || 0) + 1;
   }
   return byStk;
 }
@@ -226,6 +227,15 @@ function remapStkMeasuresToMaDiem(byStk, diemMapping) {
   return out;
 }
 
+// Bán lẻ/Bán buôn của kỳ so sánh (M-1, Y-1), cùng cách tính với kỳ hiện tại. Dòng lịch sử đồng bộ trước khi có 2 số đo này
+// thì chưa tách được: trả null cho siêu thị đó thay vì coi là 0.
+async function fetchBanLeBanBuonMap(pool, range, diemMapping) {
+  const raw = await fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
+  const byMaDiem = remapStkMeasuresToMaDiem(sumNganhHangByStk([...bucketByDay(raw).values()].flat()), diemMapping);
+  return new Map([...byMaDiem].map(([maDiem, m]) => [maDiem, m.dongChuaTach
+    ? { banLe: null, banBuon: null }
+    : { banLe: num(m.DoanhThuBanLe), banBuon: num(m.DoanhThuBanBuon) }]));
+}
 
 // Trả { map: Doanh thu theo siêu thị, days: những ngày siêu thị có doanh thu được tính, để đếm bill đúng cùng phạm vi (bản 14.86) }.
 async function fetchActualTotalMap(pool, stores, range) {
@@ -418,6 +428,8 @@ function describeColumns() {
     // dùng — ĐÚNG chuẩn tiếng Anh, trước đó dùng "N" (viết tắt tiếng Việt
     // "Năm") không nhất quán với "M" (Month) đã dùng ngay cột trước).
     { key: 'thucDatThangTruoc', label: '(M-1) Thực hiện', width: 1.1 },
+    { key: 'banLeThangTruoc', label: '(M-1) Thực hiện bán lẻ', width: 1.1 },
+    { key: 'banBuonThangTruoc', label: '(M-1) Thực hiện bán buôn', width: 1.1 },
     { key: 'tySoThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
     // "Thực hiện - bill" M-1/Y-1 (bản mới, theo yêu cầu người dùng — "thêm
     // cột thực hiện bill") — ĐẾM GIAO DỊCH (không phải doanh thu), CÙNG
@@ -427,6 +439,8 @@ function describeColumns() {
     { key: 'billThangTruoc', label: '(M-1) Thực hiện - bill', width: 1.1 },
     { key: 'tySoBillThangTruoc', label: '% +/- (M-1)', width: 1, format: 'percent' },
     { key: 'thucDatCungKyNamTruoc', label: '(Y-1) Thực hiện cùng kỳ', width: 1.1 },
+    { key: 'banLeCungKyNamTruoc', label: '(Y-1) Thực hiện cùng kỳ bán lẻ', width: 1.1 },
+    { key: 'banBuonCungKyNamTruoc', label: '(Y-1) Thực hiện cùng kỳ bán buôn', width: 1.1 },
     { key: 'tySoCungKyNamTruoc', label: '% +/- (Y-1) cùng kỳ', width: 1, format: 'percent' },
     { key: 'billCungKyNamTruoc', label: '(Y-1) Thực hiện - bill', width: 1.1 },
     { key: 'tySoBillCungKyNamTruoc', label: '% +/- (Y-1)', width: 1, format: 'percent' },
@@ -448,17 +462,8 @@ function describeColumns() {
     // chỉ đặt LẠI y nguyên giá trị `thucDatBanLe` ở đầu bảng, vì lúc đó
     // `thucDatBanLe` ĐÃ trừ sẵn; nay `thucDatBanLe` không trừ nữa nên
     // `banLeTruB2BHienTai` phải tự tính riêng, KHÔNG còn bằng
-    // `thucDatBanLe` nữa). M-1/Y-1 = (T)"(M-1) Thực hiện"/(X)"(Y-1) Thực
-    // hiện cùng kỳ" (Tổng, domain `doanhthu_chinhanh`) TRỪ ĐÚNG "Thực đạt
-    // M-1"/"Thực đạt Y-1" của khối B2B trong lẻ ngay trên — domain
-    // `doanhthu_chinhanh` của 2 báo cáo "Doanh thu cuối ngày" KHÔNG tách
-    // Bán lẻ/B2B theo kỳ quá khứ (chỉ tách được ở kỳ HIỆN TẠI qua domain
-    // `doanhthu_nganhhang`, xem `nganhHangByMaDiem`), nhưng B2B qua kênh
-    // "chính thức" (Bán buôn khai báo, cột F/Chỉ tiêu — B2B) ở các siêu
-    // thị bán lẻ gần như LUÔN bằng 0 (mọi B2B thật đều ẩn trong Bán lẻ —
-    // đúng lý do domain `donhang_sku_caogiatri` ra đời) nên Tổng(kỳ) −
-    // B2BTrongLẻ(kỳ) ≈ BánLẻ(kỳ) − B2BTrongLẻ(kỳ) trong THỰC TẾ vận hành
-    // hiện tại.
+    // `thucDatBanLe` nữa). M-1/Y-1 (bản 14.88) cũng tính từ Bán lẻ của
+    // đúng kỳ đó trừ B2B trong lẻ; trước đó lấy Tổng nên lẫn cả bán buôn.
     { key: 'banLeTruB2BHienTai', label: 'Thực đạt M', width: 1.1 },
     { key: 'banLeTruB2BThangTruoc', label: 'Thực đạt M-1', width: 1.1 },
     { key: 'banLeTruB2BNamTruoc', label: 'Thực đạt Y-1', width: 1.1 },
@@ -512,6 +517,8 @@ function buildGroupRow(label, rows) {
   const uocThucHienTong = anyNonNull('uocThucHienTong') ? sum('uocThucHienTong') : null;
   const thucDatThangTruoc = anyNonNull('thucDatThangTruoc') ? sum('thucDatThangTruoc') : null;
   const thucDatCungKyNamTruoc = anyNonNull('thucDatCungKyNamTruoc') ? sum('thucDatCungKyNamTruoc') : null;
+  // Có siêu thị thiếu số tách bán lẻ, bán buôn của kỳ đó thì dòng tổng cũng để trống, tránh cộng thiếu mà vẫn ra %.
+  const sumPast = (key, leKey, tongKey) => (anyNonNull(key) && !rows.some(r => r[tongKey] && num(r[leKey]) === null) ? sum(key) : null);
   const bill = anyNonNull('bill') ? sum('bill') : null;
   const billThangTruoc = anyNonNull('billThangTruoc') ? sum('billThangTruoc') : null;
   const billCungKyNamTruoc = anyNonNull('billCungKyNamTruoc') ? sum('billCungKyNamTruoc') : null;
@@ -520,8 +527,8 @@ function buildGroupRow(label, rows) {
   const b2bTrongLeThangTruoc = anyNonNull('b2bTrongLeThangTruoc') ? sum('b2bTrongLeThangTruoc') : null;
   const b2bTrongLeNamTruoc = anyNonNull('b2bTrongLeNamTruoc') ? sum('b2bTrongLeNamTruoc') : null;
   const banLeTruB2BHienTai = anyNonNull('banLeTruB2BHienTai') ? sum('banLeTruB2BHienTai') : null;
-  const banLeTruB2BThangTruoc = anyNonNull('banLeTruB2BThangTruoc') ? sum('banLeTruB2BThangTruoc') : null;
-  const banLeTruB2BNamTruoc = anyNonNull('banLeTruB2BNamTruoc') ? sum('banLeTruB2BNamTruoc') : null;
+  const banLeTruB2BThangTruoc = sumPast('banLeTruB2BThangTruoc', 'banLeThangTruoc', 'thucDatThangTruoc');
+  const banLeTruB2BNamTruoc = sumPast('banLeTruB2BNamTruoc', 'banLeCungKyNamTruoc', 'thucDatCungKyNamTruoc');
   return {
     maDiem: '',
     tenDiem: label,
@@ -545,10 +552,14 @@ function buildGroupRow(label, rows) {
     uocThucHienTong,
     gapVsUth: (thucDatTong !== null && uocThucHienTong !== null) ? thucDatTong - uocThucHienTong : null,
     thucDatThangTruoc,
+    banLeThangTruoc: sumPast('banLeThangTruoc', 'banLeThangTruoc', 'thucDatThangTruoc'),
+    banBuonThangTruoc: sumPast('banBuonThangTruoc', 'banLeThangTruoc', 'thucDatThangTruoc'),
     tySoThangTruoc: (thucDatTong !== null && thucDatThangTruoc) ? pctOrNull(thucDatTong - thucDatThangTruoc, thucDatThangTruoc) : null,
     billThangTruoc,
     tySoBillThangTruoc: (bill !== null && billThangTruoc) ? pctOrNull(bill - billThangTruoc, billThangTruoc) : null,
     thucDatCungKyNamTruoc,
+    banLeCungKyNamTruoc: sumPast('banLeCungKyNamTruoc', 'banLeCungKyNamTruoc', 'thucDatCungKyNamTruoc'),
+    banBuonCungKyNamTruoc: sumPast('banBuonCungKyNamTruoc', 'banLeCungKyNamTruoc', 'thucDatCungKyNamTruoc'),
     tySoCungKyNamTruoc: (thucDatTong !== null && thucDatCungKyNamTruoc) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null,
     billCungKyNamTruoc,
     tySoBillCungKyNamTruoc: (bill !== null && billCungKyNamTruoc) ? pctOrNull(bill - billCungKyNamTruoc, billCungKyNamTruoc) : null,
@@ -616,7 +627,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // M-1/N-1) cùng gọi domain `doanhthu_chinhanh`, chỉ khác khoảng ngày. 3
   // khối "B2B trong lẻ" (bản mới) tương tự — cùng domain `donhang_sku_caogiatri`,
   // chỉ khác khoảng ngày, dùng CHUNG stkIdLookup/b2bSkuMap vừa tải.
-  const [actual, lastYearActual, lastMonthActual, customActual, b2bByMaDiem, b2bByMaDiemThangTruoc, b2bByMaDiemNamTruoc, banBuonResult] = await Promise.all([
+  const [actual, lastYearActual, lastMonthActual, customActual, b2bByMaDiem, b2bByMaDiemThangTruoc, b2bByMaDiemNamTruoc, banBuonResult, leBuonThangTruoc, leBuonNamTruoc] = await Promise.all([
     fetchActualTotalMap(pool, stores, range),
     fetchActualTotalMap(pool, stores, lastYearRange),
     fetchActualTotalMap(pool, stores, lastMonthRange),
@@ -627,7 +638,9 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     // banBuonByMaDiem (bản mới) — CTTV/Horeca/Khách buôn, CHỈ kỳ HIỆN TẠI
     // (describeColumns() không khai M-1/Y-1 cho 3 cột này) — xem
     // BANBUON_DOMAIN/fetchBanBuonByMaDiem() ở trên.
-    fetchBanBuonByMaDiem(pool, range, stkIdLookup, stores)
+    fetchBanBuonByMaDiem(pool, range, stkIdLookup, stores),
+    fetchBanLeBanBuonMap(pool, lastMonthRange, diemMapping),
+    fetchBanLeBanBuonMap(pool, lastYearRange, diemMapping)
   ]);
   const actualByDiem = actual.map, lastYearMap = lastYearActual.map, lastMonthMap = lastMonthActual.map, customMap = customActual.map;
   const { byMaDiem: banBuonByMaDiem, unclassifiedTotal: banBuonUnclassified } = banBuonResult;
@@ -764,8 +777,10 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     // (kẹp đó chỉ để che lệch nhịp đồng bộ TẠM THỜI của kỳ HIỆN TẠI đang
     // chạy — M-1/Y-1 là kỳ ĐÃ ĐÓNG SỔ, 2 domain đã ổn định, số âm (nếu có)
     // là THẬT, không kẹp để không che mất).
-    const banLeTruB2BThangTruoc = hasLastMonth ? thucDatThangTruoc - b2bTrongLeThangTruoc : null;
-    const banLeTruB2BNamTruoc = hasLastYear ? thucDatCungKyNamTruoc - b2bTrongLeNamTruoc : null;
+    const { banLe: banLeThangTruoc = null, banBuon: banBuonThangTruoc = null } = (hasLastMonth && leBuonThangTruoc.get(maDiem)) || {};
+    const { banLe: banLeCungKyNamTruoc = null, banBuon: banBuonCungKyNamTruoc = null } = (hasLastYear && leBuonNamTruoc.get(maDiem)) || {};
+    const banLeTruB2BThangTruoc = banLeThangTruoc !== null ? banLeThangTruoc - b2bTrongLeThangTruoc : null;
+    const banLeTruB2BNamTruoc = banLeCungKyNamTruoc !== null ? banLeCungKyNamTruoc - b2bTrongLeNamTruoc : null;
     // cttv/horeca/khachBuon (bản mới) — TÍNH TỰ ĐỘNG từ `banBuonByMaDiem`
     // (domain `banbuon_chitiet`, xem fetchBanBuonByMaDiem() ở trên), KHÔNG
     // còn đọc `target.CTTV`/`.Horeca`/`.KhachBuon` (nhập tay qua Excel,
@@ -809,10 +824,14 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
       uocThucHienTong,
       gapVsUth: (hasThucDat && uocThucHienTong !== null) ? thucDatTong - uocThucHienTong : null,
       thucDatThangTruoc,
+      banLeThangTruoc,
+      banBuonThangTruoc,
       tySoThangTruoc: (hasThucDat && hasLastMonth) ? pctOrNull(thucDatTong - thucDatThangTruoc, thucDatThangTruoc) : null,
       billThangTruoc,
       tySoBillThangTruoc: (bill !== null && billThangTruoc) ? pctOrNull(bill - billThangTruoc, billThangTruoc) : null,
       thucDatCungKyNamTruoc,
+      banLeCungKyNamTruoc,
+      banBuonCungKyNamTruoc,
       tySoCungKyNamTruoc: (hasThucDat && hasLastYear) ? pctOrNull(thucDatTong - thucDatCungKyNamTruoc, thucDatCungKyNamTruoc) : null,
       billCungKyNamTruoc,
       tySoBillCungKyNamTruoc: (bill !== null && billCungKyNamTruoc) ? pctOrNull(bill - billCungKyNamTruoc, billCungKyNamTruoc) : null,
@@ -926,6 +945,18 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // sót, phải báo. Làm tròn TRƯỚC khi so sánh — cộng dồn qua rất nhiều
   // dòng float, phần dư dưới 1đ (không có ý nghĩa tiền tệ) có thể làm
   // `!== 0` đúng dù hiện ra "0đ" vô nghĩa.
+  for (const [ky, tongKey, leKey, buonKey] of [
+    ['(M-1)', 'thucDatThangTruoc', 'banLeThangTruoc', 'banBuonThangTruoc'],
+    ['(Y-1)', 'thucDatCungKyNamTruoc', 'banLeCungKyNamTruoc', 'banBuonCungKyNamTruoc']
+  ]) {
+    const tong = summaryRows[0][tongKey], banLe = summaryRows[0][leKey], banBuon = summaryRows[0][buonKey];
+    if (!tong) continue;
+    if (banLe === null) {
+      warnings.push(`Kỳ ${ky}: có siêu thị chưa có số tách bán lẻ, bán buôn, nên ô của siêu thị đó và dòng tổng ở các cột bán lẻ, bán buôn, "Thực đạt bán lẻ khi trừ B2B trong lẻ" để trống.`);
+    } else if (Math.abs(tong - banLe - banBuon) > Math.abs(tong) * 0.005) {
+      warnings.push(`Kỳ ${ky}: bán lẻ + bán buôn lệch ${Math.round(Math.abs(tong - banLe - banBuon)).toLocaleString('vi-VN')}đ so với cột "Thực hiện" của kỳ đó. Có thể dữ liệu quá khứ theo ngành hàng chưa đồng bộ đủ ngày.`);
+    }
+  }
   const banBuonUnclassifiedRounded = Math.round(banBuonUnclassified);
   const banBuonOrphanRounded = Math.round(banBuonOrphanTotal);
   if (banBuonUnclassifiedRounded !== 0 || banBuonOrphanRounded !== 0) {
