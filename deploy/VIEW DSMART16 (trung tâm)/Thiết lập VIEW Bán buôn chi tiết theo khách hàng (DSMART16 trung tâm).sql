@@ -53,6 +53,13 @@
    khác. Trước đó phiếu bán buôn đã huỷ vẫn được tính, nên CTTV + Horeca + Khách
    buôn ở báo cáo MTD theo kế hoạch cao hơn cột B2B.
 
+   SỬA bản 14.92 — lấy đủ mọi phiếu bán buôn không huỷ, để cộng lại luôn bằng
+   cột B2B (V_HCRC doanh thu theo ngành hàng). Dữ liệu thật ngày 24/12/2026: kho
+   10011 có 8 phiếu `OSTK_TYPE` để trống dù `OSTK_ID` là khách có thật (Intimex,
+   CTTV), bị điều kiện `OSTK_TYPE = '04'` bỏ sót. Nay `OSTK_TYPE` trống vẫn tra
+   khách; không tra được khách thì dòng vẫn có, `CapKhach` trống, báo cáo MTD
+   theo kế hoạch cảnh báo kèm số tiền.
+
    AN TOÀN CHẠY LẠI NHIỀU LẦN — `CREATE OR ALTER VIEW`.
    ============================================================================ */
 
@@ -61,10 +68,10 @@ GO
 
 CREATE OR ALTER VIEW dbo.vw_BanBuonChiTiet AS
 SELECT
-    RTRIM(s.STK_ID) + '_' + RTRIM(s.OSTK_ID) + '_' + RTRIM(s.SKU_ID) AS MaThucThe,
+    RTRIM(s.STK_ID) + '_' + ISNULL(RTRIM(s.OSTK_ID), '') + '_' + RTRIM(s.SKU_ID) AS MaThucThe,
     RTRIM(s.STK_ID)             AS STK_ID,
     CAST(s.TRAN_DATE AS DATE)  AS WORK_DATE,
-    RTRIM(s.OSTK_ID)            AS MaKhach,
+    ISNULL(RTRIM(s.OSTK_ID), '') AS MaKhach,
     MAX(cu.CUST_NAME_U)          AS TenKhach,
     MAX(RTRIM(cu.GRP_ID))       AS NhomKhach,
     MAX(cu.CS_LEVEL)            AS CapKhach,
@@ -86,7 +93,7 @@ SELECT
     SUM(CASE WHEN s.TRANS_CODE = '211' THEN s.AMOUNT + s.SURPLUS + s.VAT_AMT ELSE 0 END)
       - SUM(CASE WHEN s.TRANS_CODE = '212' THEN s.AMOUNT + s.SURPLUS + s.VAT_AMT ELSE 0 END) AS DoanhSo
 FROM dbo.STRANS s
-JOIN dbo.DEALER cu ON cu.CUST_ID = s.OSTK_ID
+LEFT JOIN dbo.DEALER cu ON cu.CUST_ID = s.OSTK_ID AND ISNULL(RTRIM(s.OSTK_TYPE), '') IN ('04', '')
 JOIN dbo.SKU_DEF k ON k.SKU_ID = s.SKU_ID
 LEFT JOIN dbo.DEPTLIST dl ON dl.DEPT_ID = k.DEPT_ID
 -- Bản 10.91 — NCC của ĐƠN NHẬP HÀNG GẦN NHẤT cùng (STK_ID, SKU_ID), ĐÚNG
@@ -100,8 +107,8 @@ OUTER APPLY (
     ORDER BY x.TRAN_DATE DESC
 ) latestNhap
 LEFT JOIN dbo.SUPPLIER sup ON sup.SUPP_ID = latestNhap.SUPP_ID
-WHERE s.STATUS <> 'D' AND s.TRANS_CODE IN ('211', '212') AND s.OSTK_TYPE = '04' AND RTRIM(s.OSTK_ID) <> ''
-GROUP BY s.STK_ID, s.OSTK_ID, s.SKU_ID, CAST(s.TRAN_DATE AS DATE);
+WHERE s.STATUS <> 'D' AND s.TRANS_CODE IN ('211', '212')
+GROUP BY s.STK_ID, ISNULL(RTRIM(s.OSTK_ID), ''), s.SKU_ID, CAST(s.TRAN_DATE AS DATE);
 GO
 
 -- Kiểm tra nhanh sau khi tạo — khách hàng mẫu "Công ty TNHH Maersk" phải

@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.92 — Bán buôn: không bỏ sót phiếu trống loại đối tượng
+
+**Chỉ tạo lại 1 VIEW trên DSMART16 (172.16.70.20). Không up code, không khởi động lại** nếu đã lên 14.91. Chưa lên 14.91 thì làm đủ các bước của 14.91, dùng file
+VIEW mới này.
+
+1. Trên SQL Server 172.16.70.20, chạy file "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Bán buôn chi tiết theo khách hàng (DSMART16 trung tâm).sql".
+2. Xem trước: `cd /opt/Hcrc-report/etl && node scripts/doiSoatBanBuonChiTiet.js`. Đúng thì chạy lại, thêm `--confirm`.
+
+**Cách kiểm tra**: báo cáo "Theo dõi doanh thu MTD theo kế hoạch", dòng "Tổng toàn chuỗi": CTTV + Horeca + Khách buôn bằng cột "Thực đạt (MTD) — B2B".
+
+---
+
 ## 14.91 — Báo cáo MTD theo kế hoạch: CTTV + Horeca + Khách buôn khớp cột B2B
 
 **Có tạo lại 1 VIEW trên DSMART16 (172.16.70.20). Không build lại trang nào.** Gồm luôn 14.88 đến 14.90.

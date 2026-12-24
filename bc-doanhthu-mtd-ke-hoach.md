@@ -160,7 +160,7 @@ Tất cả 4 nhóm dưới đây đều đọc từ `dbo.STRANS` (CSDL DSMART16)
    buôn CHUNG, KHÔNG phân biệt khách hàng, KHÁC HẲN 2 khái niệm sau.
 4. **"Thực đạt (MTD) — CTTV"/"Horeca"/"Khách buôn"** (domain
    `banbuon_chitiet`) — CŨNG TRANS_CODE **211 trừ 212**, nhưng nối sang
-   `dbo.DEALER` qua `OSTK_ID`/`OSTK_TYPE='04'` để biết ĐÚNG khách hàng,
+   `dbo.DEALER` qua `OSTK_ID` (`OSTK_TYPE` là '04' hoặc trống) để biết ĐÚNG khách hàng,
    chia nhóm theo `DEALER.CS_LEVEL` (1=Horeca, 2=CTTV, 3=Khách buôn) —
    xem mục 1.4 ngay dưới.
 5. **Khối "Doanh số B2B trong lẻ"** (mục 1.2) — KHÁC HẲN cả 4 nhóm trên
@@ -240,7 +240,7 @@ Siêu thị không có giao dịch bán buôn nào trong kỳ → hiện **`0`**
 phải "—", vì đó là trạng thái bình thường của 1 siêu thị thuần bán lẻ).
 **CTTV + Horeca + Khách buôn phải bằng cột "Thực đạt (MTD) — B2B"** (bản 14.91). Cả hai đều là bán buôn (mã giao dịch 211 trừ 212), không tính
 phiếu đã huỷ. Chỉ được lệch khi:
-- Có khách chưa khai đúng Cấp khách trên DSMART16: 3 cột cộng lại **thấp hơn** B2B, báo cáo hiện cảnh báo kèm số tiền.
+- Phiếu không gắn khách, hoặc khách chưa khai Cấp khách trên DSMART16: 3 cột cộng lại **thấp hơn** B2B, báo cáo hiện cảnh báo kèm số tiền.
 - 2 job đồng bộ chưa chạy cùng lúc: lệch nhỏ ở số hôm nay, hết sau khoảng 15 đến 30 phút.
 - Vừa huỷ phiếu bán buôn: 3 cột cập nhật sau khoảng 30 phút tới 2 giờ, vì hệ thống chờ để chắc phiếu đã huỷ thật, không phải DSMART đang thiếu số. Phiếu của tháng trước thì chờ khoảng
   24 giờ.
@@ -248,6 +248,7 @@ phiếu đã huỷ. Chỉ được lệch khi:
   gần nhất. Nguồn đó cũng không tự bỏ số khi 1 ngành hàng của siêu thị bị huỷ hết phiếu trong ngày.
 
 Trước bản 14.91, 3 cột này tính cả phiếu bán buôn đã huỷ và không cập nhật lại phiếu sửa, huỷ, trả hàng của các ngày trước, nên cộng lại **cao hơn** B2B.
+Trước bản 14.92, phiếu có khách thật nhưng ô loại đối tượng (`OSTK_TYPE`) để trống bị bỏ sót khỏi 3 cột mà không có cảnh báo.
 
 ### 1.5. "(M-1)", "(Y-1)" tách bán lẻ và bán buôn (bản 14.88)
 

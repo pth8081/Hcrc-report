@@ -50,6 +50,9 @@ HÀNG GẦN NHẤT** cùng (STK_ID, SKU_ID) (`TRANS_CODE IN
 
 **Không tính phiếu đã huỷ (bản 14.91)**: VIEW bỏ dòng `STATUS = 'D'`, giống các báo cáo doanh thu khác. Trước đó phiếu huỷ vẫn được tính.
 
+**Lấy đủ mọi phiếu bán buôn (bản 14.92)**: phiếu có mã khách nhưng ô loại đối tượng (`OSTK_TYPE`) để trống vẫn tra được tên, cấp khách. Phiếu không tra được
+khách thì vẫn có dòng, cột khách để trống. Nhờ vậy tổng của báo cáo này bằng doanh thu bán buôn (B2B) ở các báo cáo khác. Trước đó các phiếu này bị bỏ sót.
+
 **Cập nhật phiếu sửa, huỷ, trả hàng (bản 14.91)**: job đồng bộ so từng ngày với DSMART16, giống số bán theo mã hàng (xem `bc-doanh-thu-sku-nganhhang.md`
 mục 2.1). Khác 2 điểm: dòng không còn trên DSMART16 thì xoá khỏi báo cáo, không để dòng bằng 0; nhiều kho cùng thiếu thì chỉ chờ
 khoảng 1 giờ, không phải 24 giờ (riêng ngày của tháng trước vẫn chờ 24 giờ, kể cả khi chỉ 1 kho thiếu).
@@ -67,7 +70,7 @@ theo khách hàng (DSMART16 trung tâm).sql".
 
 **Đã xác nhận bằng dữ liệu thật + DBA (17/11/2026)**:
 - Giao dịch bán buôn: `dbo.STRANS` với `TRANS_CODE IN ('211','212')`.
-- Nối sang khách hàng BUÔN qua cặp cột `OSTK_ID`/`OSTK_TYPE = '04'`
+- Nối sang khách hàng BUÔN qua cặp cột `OSTK_ID`/`OSTK_TYPE` (`'04'` hoặc để trống)
   (**KHÔNG** phải `CUST_ID` — bảng `STRANS` không có cột này).
 - Bảng khách hàng DOANH NGHIỆP/bán buôn là `dbo.DEALER` (**KHÔNG** phải
   `dbo.CUSTOMER` — bảng đó chỉ chứa khách lẻ/thành viên cá nhân, mã bắt
@@ -105,7 +108,7 @@ mới) — KHÔNG cần làm lại bước 3/5.
 | 4 | Chạy `node rp-server/scripts/seedBanBuonChiTietReport.js [menuCode]` (thư mục `rp-server/`) — mặc định đặt ở menu `reports-kinh-doanh` ("Báo cáo kinh doanh") | Admin rp-user / IT-Dev |
 | 5 | Vào Hệ thống → Phân quyền, gán quyền xem `bc-ban-buon-chi-tiet` cho đúng vai trò cần dùng | Admin rp-user |
 
-⚠️ **Lên bản 14.91 trên server đang chạy**: chạy lại VIEW ở bước 1, khởi động lại ETL, rồi chạy 1 lần `node scripts/doiSoatBanBuonChiTiet.js` (xem
+⚠️ **Lên bản 14.91, 14.92 trên server đang chạy**: chạy lại VIEW ở bước 1, khởi động lại ETL, rồi chạy 1 lần `node scripts/doiSoatBanBuonChiTiet.js` (xem
 trước) và `node scripts/doiSoatBanBuonChiTiet.js --confirm` trong thư mục `etl/` để sửa ngay số tháng này. Tháng cũ: thêm `--tu YYYY-MM-DD`, chỉ có tác dụng với tháng
 DSMART16 còn giữ. Script báo lỗi nếu VIEW còn bản cũ, hoặc nhắc tự kiểm tra nếu
 tài khoản không có quyền xem nội dung VIEW.

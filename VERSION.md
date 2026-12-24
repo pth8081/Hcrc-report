@@ -57,6 +57,15 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.92 — Bán buôn: không bỏ sót phiếu trống loại đối tượng, 3 cột cân với B2B
+
+Kết quả đối chiếu số thật ngày 24/12/2026: sau bản 14.91, 3 cột CTTV/Horeca/Khách buôn còn thấp hơn B2B 7.389.083đ.
+
+- Nguyên nhân: 8 phiếu ở kho 10011 (Intimex, Công ty CP đầu tư DV vui chơi giải trí thể thao Hà Nội, đều là CTTV) có ô loại đối tượng để trống, VIEW lại chỉ lấy
+  phiếu có loại `04`. Nay để trống vẫn tra khách theo mã khách.
+- Phiếu không tra được khách cũng có dòng, để báo cáo MTD cảnh báo số tiền thay vì âm thầm thiếu.
+- Chỉ đổi VIEW `vw_BanBuonChiTiet`, không đổi code. Cột B2B và các báo cáo doanh thu khác không đổi.
+
 ## 14.91 — Báo cáo MTD theo kế hoạch: CTTV + Horeca + Khách buôn khớp cột B2B
 
 Người dùng báo ngày 24/12/2026: 3 cột cộng lại 4.131.970.820, cao hơn cột B2B (4.123.983.780) là 7.987.040đ.
