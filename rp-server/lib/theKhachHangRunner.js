@@ -72,22 +72,19 @@ function formatDateOnly(value) {
 const UNKNOWN_LABEL = '(Chưa xác định)';
 const PURCHASE_DOMAIN = 'khach_hang_giao_dich';
 
-// Đọc 1 lần cho cả báo cáo. Nguồn là hàng triệu bill nên dùng nhóm kết nối chờ lâu, giống "Chân dung khách hàng".
-async function loadCardsOfStores(stkIds) {
-  const request = (await getHeavyDwhPool()).request();
-  const result = await request.query(`
-    SELECT DISTINCT CardId FROM dwh.ReportFacts
-    WHERE Domain = '${PURCHASE_DOMAIN}' AND ${inClause(request, "JSON_VALUE(Dimensions, '$.StkId')", stkIds, 'scopeStk')}`);
-  return new Set(result.recordset.map(r => String(r.CardId).trim()));
-}
-
 async function runTheKhachHangReport(definition, filterValues = {}, pagination) {
   const columns = describeColumns();
-  const pool = await getPool('DWH');
+  // Người chỉ được cấp vài siêu thị: câu lọc phải đọc hàng triệu bill nên dùng nhóm kết nối chờ lâu, và lấy hết trong 1 câu thay vì chia trang (mỗi trang lại
+  // đọc hết bill từ đầu).
+  const scope = await loadStoreScope(filterValues);
+  const pool = scope ? await getHeavyDwhPool() : await getPool('DWH');
+  const pageSize = scope ? SAFETY_CAP : FETCH_BATCH_SIZE;
   const reportDefinition = { domain: DOMAIN, filters: FILTER_DEFS };
   // Thẻ không ghi thuộc siêu thị nào: người chỉ được cấp vài siêu thị thì thấy thẻ đã mua hàng ở các siêu thị đó.
-  const scope = await loadStoreScope(filterValues);
-  const allowedCards = scope ? await loadCardsOfStores(scope.stkIds) : null;
+  if (scope) {
+    reportDefinition.extraCondition = (request) => `EntityCode IN (
+      SELECT CardId FROM dwh.ReportFacts WHERE Domain = '${PURCHASE_DOMAIN}' AND ${inClause(request, "JSON_VALUE(Dimensions, '$.StkId')", scope.stkIds, 'scopeStk')})`;
+  }
 
   // Tải TOÀN BỘ dòng khớp bộ lọc SQL (tối đa SAFETY_CAP) — PHẢI tải hết
   // trước khi lọc "Kênh" (chỉ làm được ở tầng JS, không đẩy xuống SQL),
@@ -97,9 +94,9 @@ async function runTheKhachHangReport(definition, filterValues = {}, pagination) 
   let page = 1;
   let capHit = false;
   for (;;) {
-    const pageRows = await runReport(pool, reportDefinition, filterValues, { page, pageSize: FETCH_BATCH_SIZE });
-    for (const r of pageRows) if (!allowedCards || allowedCards.has(String(r.entityCode).trim())) rawRows.push(r);
-    if (pageRows.length < FETCH_BATCH_SIZE) break;
+    const pageRows = await runReport(pool, reportDefinition, filterValues, { page, pageSize });
+    for (const r of pageRows) rawRows.push(r);
+    if (pageRows.length < pageSize) break;
     if (rawRows.length >= SAFETY_CAP) { capHit = true; break; }
     page += 1;
   }

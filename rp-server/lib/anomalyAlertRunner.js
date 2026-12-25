@@ -64,6 +64,7 @@ function resolvePeriods(filterValuesJson, filters) {
 }
 
 function numberOf(value) {
+  if (value === null || value === undefined || value === '') return null; // Number(null) ra 0
   const n = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(n) ? n : null;
 }
@@ -77,6 +78,11 @@ function numberOf(value) {
 // GiaTri > ThresholdValue (vd tồn kho ứ đọng) — sắp xếp CÀNG LỆCH XA
 // ngưỡng lên đầu.
 const rangeText = ({ from, to }) => (from === to ? formatDateVN(from, '/') : `${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}`);
+
+// Không có số để so thì phải báo, không ghi "0 bất thường".
+function assertHasStore({ noStoreReason }) {
+  if (noStoreReason) throw new Error(`Người tạo cảnh báo chưa có siêu thị nào để xem số. ${noStoreReason}`);
+}
 
 // [thực thể, dòng] của mọi dòng số liệu, bỏ dòng tổng và dòng không có tên thực thể.
 const entityRows = (rows, alert) => rows
@@ -100,6 +106,7 @@ async function runAbsoluteThresholdCheck(alert, definition, storeScope) {
   const filterValues = resolveFilterValues(alert.FilterValuesJson, definition.filters || []);
   filterValues.__storeScope = storeScope;
   const result = await runDefinitionForExport(definition, filterValues);
+  assertHasStore(result);
 
   // So ngưỡng xét từng dòng: báo cáo tồn kho có nhiều dòng cho 1 mã hàng, mỗi siêu thị 1 dòng. Ô trống là chưa có số, không phải 0, nên không đem so.
   const compared = entityRows(result.rows, alert)
@@ -137,6 +144,7 @@ async function runPeriodComparisonCheck(alert, definition, storeScope) {
     runDefinitionForExport(definition, currentValues),
     runDefinitionForExport(definition, baselineValues)
   ]);
+  assertHasStore(current);
 
   const currentByEntity = rowsByEntity(current.rows, alert);
   const baselineByEntity = rowsByEntity(baseline.rows, alert);

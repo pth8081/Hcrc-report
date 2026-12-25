@@ -1901,7 +1901,7 @@ liệt kê. Dùng hàm có sẵn, không viết lại:
 
 **Đầu tháng, DSMART chốt sổ từ mùng 6 đến mùng 10** (`etl/lib/tableSyncEngine.js`): mùng 1 đến mùng 10 job Lịch sử chưa đọc tháng trước nếu job Live đã có số của mọi ngày trong tháng đó
 (`historyCap()`); mùng 1 đến mùng 5 job Live vẫn đọc lùi về tháng trước (`liveMonthFloor()`), từ 0 giờ mùng 6 giờ Việt Nam thì
-dừng hẳn vì DSMART có thể đang dọn dở. Trong mùng 1 đến mùng 5 mà từ 3 kho và quá 20% số kho cùng tụt trên 30% ở 1 ngày thì coi là DSMART đang dọn: mọi nguồn của CSDL đó giữ nguyên số tháng trước trong 24 giờ (`salesDayReconcile.js:isBeingPurged()`, `isPurging()`). 4 nguồn của "Doanh thu cuối ngày" không đi qua 2 hàm này, giữ cách riêng theo `StrictClosingLag`.
+dừng hẳn vì DSMART có thể đang dọn dở. Trong mùng 1 đến mùng 5 mà từ 3 kho và quá 20% số kho cùng tụt trên 30% ở 1 ngày thì coi là DSMART đang dọn: mọi nguồn của CSDL đó giữ nguyên số tháng trước trong 24 giờ (`salesDayReconcile.js:isBeingPurged()`, `isPurging()`). Nguồn thưa (bán buôn, voucher, giá nhập, đơn hàng) chỉ tự giữ số của nó khi quá nửa số kho tụt; Check lệch thuế không xét. 4 nguồn của "Doanh thu cuối ngày" không đi qua 2 hàm này, giữ cách riêng theo `StrictClosingLag`.
 
 **VIEW Lịch sử mới** ghép các bảng `STRANS_YYYYMM` với `STRANS_EOM` phải loại khỏi `STRANS_EOM` các tháng đã có bảng riêng, xem biến `@archivedMonths` trong các file ở `deploy/VIEW DSMART16_EOM/`.
 
