@@ -106,7 +106,7 @@
 // dành cho domain doanh thu dùng STK_ID) — mirror ĐÚNG cách
 // lib/compositeReportRunner.js áp storeScope SAU mapBuIdToMaDiem.
 const { sql, getPool } = require('../db');
-const { runReport, buildFilterConditions, parseRow, projectColumns, describeColumns } = require('./reportEngine');
+const { fetchAllRows, buildFilterConditions, parseRow, projectColumns, describeColumns } = require('./reportEngine');
 const { loadDiemStkMapping, buildBuIdLookup, buildStkIdLookup } = require('./diemStkMapping');
 const { dedupeReportRows } = require('./reportFactsHelpers');
 const { assignSttIfPresent, REPORT_WEB_DISPLAY_CAP } = require('./reportCellFormat');
@@ -150,18 +150,7 @@ const KENH_MUA_CODES = { rieng: ['130', '133'], chung: ['330', '333'] };
 // không có cảnh báo gì (khác báo cáo trống rõ ràng — rất dễ hiểu nhầm là
 // đúng). CÙNG lỗi/CÙNG cách sửa đã áp dụng cho 4 báo cáo doanh thu cuối
 // ngày ở bản 8.99 (xem lib/compositeReportRunner.js:fetchAllReportRows).
-const REPORT_FETCH_BATCH_SIZE = 5000;
-async function fetchAllReportRows(pool, blockDefinition, blockFilterValues) {
-  const allRows = [];
-  let page = 1;
-  for (;;) {
-    const pageRows = await runReport(pool, blockDefinition, blockFilterValues, { page, pageSize: REPORT_FETCH_BATCH_SIZE });
-    allRows.push(...pageRows);
-    if (pageRows.length < REPORT_FETCH_BATCH_SIZE) break;
-    page += 1;
-  }
-  return allRows;
-}
+const fetchAllReportRows = (pool, blockDefinition, blockFilterValues) => fetchAllRows(pool, blockDefinition, blockFilterValues);
 
 const cleanText = (v) => (typeof v === 'string' ? v.trim() : v);
 const isoDate = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));

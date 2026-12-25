@@ -354,11 +354,12 @@ function buildFilterConditions(request, definition, filterValues) {
 // khai cờ này giữ NGUYÊN câu SELECT cũ, không tốn thêm chi phí nào.
 const DEDUP_PARTITION_KEY = "CASE WHEN EntityCode IS NULL THEN CAST(Id AS NVARCHAR(30)) ELSE EntityCode END";
 
-async function runReport(pool, definition, filterValues = {}, { page = 1, pageSize = 200 } = {}) {
+// `skip` (tuỳ chọn): bỏ qua đúng bấy nhiêu dòng đầu, thay cho `page`.
+async function runReport(pool, definition, filterValues = {}, { page = 1, pageSize = 200, skip } = {}) {
   const request = pool.request();
   const conditions = buildFilterConditions(request, definition, filterValues);
 
-  const offset = Math.max(0, (page - 1) * pageSize);
+  const offset = skip === undefined ? Math.max(0, (page - 1) * pageSize) : skip;
   request.input('offset', sql.Int, offset);
   request.input('pageSize', sql.Int, pageSize);
 
@@ -538,4 +539,23 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
 // DEDUP_PARTITION_KEY xuất thêm CHỈ để lib/adhocReportEngine.js dùng lại
 // (cùng lý do FIELD_NAME_RE ở trên — cùng service, không phải 2 bản sao
 // triển khai riêng như rp-server/api-server).
-module.exports = { runReport, buildFilterConditions, parseRow, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };
+// fetchInBatches — gọi fetchPage({ skip, pageSize }) cho tới khi hết dòng hoặc đủ `cap` dòng (bản 15.6). Mỗi lượt gọi SQL Server phải đọc và xếp lại toàn bộ từ đầu, nên
+// càng ít lượt càng nhanh: trước đây lấy đều 5.000 dòng, 400.000 dòng là 80 lần đọc. Lượt đầu giữ 5.000 dòng cho báo cáo nhỏ, các lượt sau 100.000 dòng (không lấy hết
+// một lần để mỗi câu lệnh vẫn xong trong thời gian chờ cho phép). `first`: số dòng của lượt đầu nếu cần khác. Thứ tự dòng giống hệt cách cũ.
+const FIRST_BATCH_ROWS = 5000;
+const NEXT_BATCH_ROWS = 100000;
+async function fetchInBatches(fetchPage, { cap = Infinity, first = FIRST_BATCH_ROWS } = {}) {
+  const rows = [];
+  for (;;) {
+    const pageSize = Math.min(rows.length ? NEXT_BATCH_ROWS : first, cap - rows.length);
+    const batch = await fetchPage({ skip: rows.length, pageSize });
+    for (const row of batch) rows.push(row);
+    if (batch.length < pageSize || rows.length >= cap) return rows;
+  }
+}
+
+async function fetchAllRows(pool, definition, filterValues, options) {
+  return fetchInBatches(page => runReport(pool, definition, filterValues, page), options);
+}
+
+module.exports = { runReport, fetchInBatches, fetchAllRows, buildFilterConditions, parseRow, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };

@@ -13,7 +13,7 @@
 // SKU_ID/ngành hàng).
 //
 const { sql, getPool } = require('../db');
-const { toCustomerInfoMap } = require('./customerLookup');
+const { toCustomerInfoMap, forEachCardBatch } = require('./customerLookup');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 const { loadDiemStkMapping, buildStkIdLookup, loadKhoStkIds, khoExclusionSql } = require('./diemStkMapping');
 const { computePeriods, pctOrNull } = require('./pushSaleCore');
@@ -42,7 +42,6 @@ const CUSTOMER_DOMAIN = 'the_khach_hang';
 // nguồn phụ lỗi không chặn đứng cả báo cáo" ở lib/diemStkMapping.js) — nhóm
 // "Dùng App" của báo cáo tạm hiện 0 cho tới khi job đồng bộ xong lượt đầu.
 const APP_USAGE_DOMAIN = 'the_su_dung_app';
-const IN_BATCH_SIZE = 400;
 
 // UNKNOWN_LABEL (bản 12.14, theo yêu cầu người dùng, sau sự cố thật —
 // PMCRDCODE (bảng CŨ dùng tra danh tính) hoá ra KHÔNG liên quan thẻ thật,
@@ -91,12 +90,6 @@ function resolveCustomerIdentity(info, cardId) {
     tenKhachHang: (info && info.tenKhachHang) || UNKNOWN_LABEL,
     soDienThoai: (info && info.soDienThoai) || UNKNOWN_LABEL
   };
-}
-
-function chunk(arr, size) {
-  const out = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-  return out;
 }
 
 function formatDateOnly(value) {
@@ -274,16 +267,7 @@ async function loadAppUsageFlagByCardIds(dwhPool, cardIds) {
   const uniqueIds = [...new Set(cardIds.filter(Boolean))];
   if (!uniqueIds.length) return map;
 
-  for (const batch of chunk(uniqueIds, IN_BATCH_SIZE)) {
-    const request = dwhPool.request().input('domain', sql.VarChar(50), APP_USAGE_DOMAIN);
-    const placeholders = batch.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `@card${i}`; });
-    const result = await request.query(`
-      SELECT EntityCode, Dimensions
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EntityCode IN (${placeholders.join(',')})
-    `);
-    toAppFlagMap(result.recordset, map);
-  }
+  await forEachCardBatch(dwhPool, APP_USAGE_DOMAIN, uniqueIds, rows => toAppFlagMap(rows, map));
   return map;
 }
 

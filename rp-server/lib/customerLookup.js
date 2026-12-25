@@ -18,12 +18,25 @@
 const { sql } = require('../db');
 
 const DOMAIN = 'the_khach_hang';
-const IN_BATCH_SIZE = 400;
+const IN_BATCH_SIZE = 2000; // SQL Server nhận tối đa 2.100 tham số 1 câu lệnh
+const PARALLEL_BATCHES = 3;
 
-function chunk(arr, size) {
-  const out = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-  return out;
+// Đọc các dòng của `domain` theo danh sách mã thẻ, chia lô, chạy vài lô cùng lúc (bản 15.6: danh sách 200.000 thẻ trước đó là 500 câu lệnh nối đuôi nhau).
+// onRows nhận [{ EntityCode, Dimensions }] của từng lô.
+async function forEachCardBatch(dwhPool, domain, cardIds, onRows) {
+  let next = 0;
+  const worker = async () => {
+    while (next < cardIds.length) {
+      const batch = cardIds.slice(next, next += IN_BATCH_SIZE);
+      const request = dwhPool.request().input('domain', sql.VarChar(50), domain);
+      const placeholders = batch.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `@card${i}`; });
+      const result = await request.query(`
+        SELECT EntityCode, Dimensions FROM dwh.ReportFacts WHERE Domain = @domain AND EntityCode IN (${placeholders.join(',')})
+      `);
+      onRows(result.recordset);
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL_BATCHES }, worker));
 }
 
 // loadCustomerInfoByCardIds(dwhPool, cardIds) -> Map<CardId, {custId, tenKhachHang, soDienThoai}>.
@@ -44,17 +57,8 @@ async function loadCustomerInfoByCardIds(dwhPool, cardIds) {
   const uniqueIds = [...new Set(cardIds.filter(Boolean))];
   if (!uniqueIds.length) return map;
 
-  for (const batch of chunk(uniqueIds, IN_BATCH_SIZE)) {
-    const request = dwhPool.request().input('domain', sql.VarChar(50), DOMAIN);
-    const placeholders = batch.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `@card${i}`; });
-    const result = await request.query(`
-      SELECT EntityCode, Dimensions
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EntityCode IN (${placeholders.join(',')})
-    `);
-    toCustomerInfoMap(result.recordset, map);
-  }
+  await forEachCardBatch(dwhPool, DOMAIN, uniqueIds, rows => toCustomerInfoMap(rows, map));
   return map;
 }
 
-module.exports = { loadCustomerInfoByCardIds, toCustomerInfoMap, DOMAIN: DOMAIN };
+module.exports = { forEachCardBatch, loadCustomerInfoByCardIds, toCustomerInfoMap, DOMAIN: DOMAIN };

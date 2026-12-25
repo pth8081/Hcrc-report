@@ -6,7 +6,7 @@
 const { sql, getPool } = require('../db');
 const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { getPoolForDataSource } = require('./dataSourcePool');
-const { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
+const { runReport, fetchInBatches, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
 const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
 const { loadStoreScope, narrowStoreFilters, SHARED_DOMAIN_RE, emptyScopeWarning } = require('./storeScope');
 const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, loadClosedStkIds, addClosedStoresNote } = require('./closedStores');
@@ -515,18 +515,11 @@ async function runDefinitionForExport(definition, filterValues) {
     // `pagination`), giữ NGUYÊN hành vi cũ, không lặp thêm.
     return runDefinition(definition, filterValues, { page: 1, pageSize: EXPORT_BATCH_SIZE });
   }
-  let page = 1;
   let result;
-  let allRows = [];
-  for (;;) {
-    // skipGrandTotal:true (bản 11.73) — xem chú thích đầy đủ ở
-    // runDefinition() nhánh directDb; dòng "Tổng" được thêm ĐÚNG 1 LẦN bên
-    // dưới, sau khi đã gom xong TOÀN BỘ dữ liệu, KHÔNG phải mỗi batch.
-    result = await runDefinition(definition, filterValues, { page, pageSize: EXPORT_BATCH_SIZE, skipGrandTotal: true });
-    allRows = allRows.concat(result.rows);
-    if (result.rows.length < EXPORT_BATCH_SIZE || allRows.length >= EXPORT_SAFETY_CAP) break;
-    page += 1;
-  }
+  const allRows = await fetchInBatches(async (page) => {
+    result = await runDefinition(definition, filterValues, { ...page, skipGrandTotal: true });
+    return result.rows;
+  }, { cap: EXPORT_SAFETY_CAP });
   const reachedCap = allRows.length >= EXPORT_SAFETY_CAP;
   if (reachedCap) {
     console.warn(`⚠️  [export "${definition.title}"] đạt trần an toàn ${EXPORT_SAFETY_CAP} dòng — có thể vẫn còn dữ liệu chưa xuất, thu hẹp bộ lọc nếu cần đủ.`);

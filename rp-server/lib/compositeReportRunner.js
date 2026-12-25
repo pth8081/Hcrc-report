@@ -282,7 +282,7 @@
 // dòng trả về không đổi dù chạy song song, chỉ nhanh hơn.
 const { getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
-const { runReport, describeColumns } = require('./reportEngine');
+const { fetchAllRows, describeColumns } = require('./reportEngine');
 const { runApiReportAllPages } = require('./apiReportClient');
 const { evaluateFormula, extractFieldPaths } = require('./formulaEngine');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
@@ -494,28 +494,16 @@ function aggregateDailyRowsByEntity(rows, representativeEventDate) {
 // ở đây CẦN CỘNG DỒN measures qua MỌI ngày trong khoảng được chọn
 // (aggregateDailyRowsByEntity bên dưới) — chọn khoảng ngày rộng (vd cả năm,
 // nhiều năm, nhiều chi nhánh) dễ vượt quá 1 lượt gọi (vd ~33-48 chi nhánh x
-// 365 ngày = hàng chục nghìn dòng thô, trong khi 1 lượt chỉ lấy tối đa
-// REPORT_FETCH_BATCH_SIZE) — ORDER BY EventDate DESC nghĩa là phần NGÀY XA
+// 365 ngày = hàng chục nghìn dòng thô, trong khi 1 lượt chỉ lấy có
+// hạn) — ORDER BY EventDate DESC nghĩa là phần NGÀY XA
 // HƠN trong khoảng bị ÂM THẦM BỎ QUA, "Thực đạt" cộng dồn ra số THẤP HƠN
 // THỰC TẾ mà không có cảnh báo gì (khác hẳn báo cáo trống rõ ràng — rất dễ
-// bị hiểu nhầm là số liệu đúng). Gọi LẶP LẠI nhiều trang (cùng
-// REPORT_FETCH_BATCH_SIZE, offset tăng dần) cho tới khi 1 trang trả về ÍT
-// HƠN batch size (hết dữ liệu) — lấy ĐỦ mọi dòng trong khoảng ngày, không
+// bị hiểu nhầm là số liệu đúng). Gọi LẶP LẠI nhiều đợt (xem
+// reportEngine.js:fetchInBatches) cho tới khi hết dữ liệu — lấy ĐỦ mọi dòng trong khoảng ngày, không
 // giới hạn số lượng chi nhánh/số ngày — cùng kiểu vòng lặp phân trang đã
 // dùng cho job ETL "Lịch sử" (etl/lib/tableSyncEngine.js, xem chú thích
 // extractTable()).
-const REPORT_FETCH_BATCH_SIZE = 5000;
-async function fetchAllReportRows(pool, blockDefinition, blockFilterValues) {
-  const allRows = [];
-  let page = 1;
-  for (;;) {
-    const pageRows = await runReport(pool, blockDefinition, blockFilterValues, { page, pageSize: REPORT_FETCH_BATCH_SIZE });
-    allRows.push(...pageRows);
-    if (pageRows.length < REPORT_FETCH_BATCH_SIZE) break;
-    page += 1;
-  }
-  return allRows;
-}
+const fetchAllReportRows = (pool, blockDefinition, blockFilterValues) => fetchAllRows(pool, blockDefinition, blockFilterValues);
 
 // Bản 9.00 (theo yêu cầu người dùng — 2 báo cáo "(Thành viên)" khoảng ngày
 // rộng ra "Thực đạt" thấp bất thường, có khoảng trống nhiều tháng — xem

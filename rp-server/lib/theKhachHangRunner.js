@@ -17,7 +17,7 @@
 const { loadStoreScope, inClause } = require('./storeScope');
 const { getPool } = require('../db');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
-const { runReport, describeColumns: describeEngineColumns } = require('./reportEngine');
+const { fetchAllRows, describeColumns: describeEngineColumns } = require('./reportEngine');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadAppUsageFlagByCardIds } = require('./customerProfileCore');
 const { applyDisplayCap, assignSttIfPresent, sumNumericField, REPORT_ROW_SAFETY_CAP: SAFETY_CAP } = require('./reportCellFormat');
@@ -28,7 +28,6 @@ const DOMAIN = 'the_khach_hang_so_du_diem';
 // "Khoảng ngày báo cáo" bắt buộc (là danh sách SNAPSHOT thẻ, không phải
 // giao dịch theo ngày) — nếu người dùng không lọc gì, domain có thể tới
 // ~537.000+ thẻ. Trần an toàn tránh kéo cả bảng vào bộ nhớ nếu quên lọc.
-const FETCH_BATCH_SIZE = 5000;
 
 // FILTER_DEFS — field = khoá filterValues trên UI (đặt tên dễ hiểu cho
 // người dùng); column = cột THẬT dùng cho reportEngine.js:resolveColumn()
@@ -78,7 +77,6 @@ async function runTheKhachHangReport(definition, filterValues = {}, pagination) 
   // đọc hết bill từ đầu).
   const scope = await loadStoreScope(filterValues);
   const pool = scope ? await getHeavyDwhPool() : await getPool('DWH');
-  const pageSize = scope ? SAFETY_CAP : FETCH_BATCH_SIZE;
   const reportDefinition = { domain: DOMAIN, filters: FILTER_DEFS };
   // Thẻ không ghi thuộc siêu thị nào: người chỉ được cấp vài siêu thị thì thấy thẻ đã mua hàng ở các siêu thị đó.
   if (scope) {
@@ -90,16 +88,8 @@ async function runTheKhachHangReport(definition, filterValues = {}, pagination) 
   // trước khi lọc "Kênh" (chỉ làm được ở tầng JS, không đẩy xuống SQL),
   // không thể dùng phân trang SQL trực tiếp như báo cáo có "Khoảng ngày
   // báo cáo" làm biên tự nhiên.
-  const rawRows = [];
-  let page = 1;
-  let capHit = false;
-  for (;;) {
-    const pageRows = await runReport(pool, reportDefinition, filterValues, { page, pageSize });
-    for (const r of pageRows) rawRows.push(r);
-    if (pageRows.length < pageSize) break;
-    if (rawRows.length >= SAFETY_CAP) { capHit = true; break; }
-    page += 1;
-  }
+  const rawRows = await fetchAllRows(pool, reportDefinition, filterValues, { cap: SAFETY_CAP, ...(scope ? { first: SAFETY_CAP } : {}) });
+  const capHit = rawRows.length >= SAFETY_CAP;
 
   const cardIds = rawRows.map(r => r.entityCode);
   const [customerInfo, appUsage] = await Promise.all([
