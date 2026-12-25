@@ -654,10 +654,12 @@ function sanitizeSheetName(name) {
 }
 
 function shortenSheetName(rawName) {
-  const name = sanitizeSheetName(rawName);
-  if (name.length <= SHEET_NAME_MAX) return name;
+  let name = sanitizeSheetName(rawName);
   const headLen = 18, tailLen = SHEET_NAME_MAX - headLen - 1;
-  return `${name.slice(0, headLen)}…${name.slice(-tailLen)}`;
+  if (name.length > SHEET_NAME_MAX) name = `${name.slice(0, headLen)}…${name.slice(-tailLen)}`;
+  // Excel còn cấm dấu nháy đơn ở đầu/cuối và tên "History".
+  name = name.replace(/^'|'$/g, '-');
+  return /^history$/i.test(name) ? `${name}-` : name;
 }
 
 // sheets: [{ definition, rows, sheetName?, chartImages? }] — xuất NHIỀU báo
@@ -690,11 +692,11 @@ async function exportMultiSheetExcel(sheets) {
     const shortened = shortenSheetName(rawName);
     let name = shortened;
     let suffix = 2;
-    while (usedNames.has(name)) {
+    while (usedNames.has(name.toLowerCase())) { // Excel không phân biệt hoa thường
       name = `${shortened.slice(0, SHEET_NAME_MAX - String(suffix).length - 3)} (${suffix})`;
       suffix += 1;
     }
-    usedNames.add(name);
+    usedNames.add(name.toLowerCase());
     return name;
   }
 
