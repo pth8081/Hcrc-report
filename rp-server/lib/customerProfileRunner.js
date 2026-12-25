@@ -11,12 +11,12 @@
 //     bất kỳ lúc nào qua etl-admin).
 const { sql, getPool } = require('../db');
 const { resolveStoreScopeStkIds, loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
-const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const {
-  loadTransactionsInRange, loadCustomerSummary, resolveCustomerIdentity, loadAppUsageFlagByCardIds,
-  KENH_VANG_LAI, KENH_APP, KENH_THE, classifyKenh, appendSafetyCapWarning
+  loadBills, loadWeeklyCardTotals, loadCustomerBase, buildCustomerRows, resolveCustomerIdentity, BILL_EXPORT_CAP,
+  KENH_VANG_LAI, KENH_APP, KENH_THE, classifyKenh
 } = require('./customerProfileCore');
-const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
+const { withRequestCache } = require('./reportHeavyDataCache');
+const { assignSttIfPresent, applyDisplayCap, sumNumericField, REPORT_WEB_DISPLAY_CAP } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 const {
   getCustomComparisonRange, buildCustomComparisonColumns,
@@ -101,38 +101,44 @@ function chiTietColumns() {
   ];
 }
 
+// Xem trên web chỉ tải đúng 200 dòng đang hiện (bản 14.95): 1 tháng có hơn 250.000 bill, tải hết rồi mới cắt thì quá giờ.
+function webPage(pagination) {
+  if (!pagination || !pagination.capForDisplay) return null;
+  return { offset: (Math.max(1, pagination.page || 1) - 1) * REPORT_WEB_DISPLAY_CAP, limit: REPORT_WEB_DISPLAY_CAP };
+}
+
+// Cắt theo trang web, giữ số thứ tự của cả danh sách. Trả thêm cảnh báo "chỉ hiện N dòng đầu".
+function capRows(rows, columns, pagination, entityLabel) {
+  assignSttIfPresent(rows, columns);
+  return applyDisplayCap(rows, pagination, { entityLabel });
+}
+
+// Như applyDisplayCap() nhưng `rows` chỉ gồm trang đang hiện, `total` là số dòng thật.
+function pageWarnings(rows, total, entityLabel) {
+  if (total <= REPORT_WEB_DISPLAY_CAP) return [];
+  return [`Chỉ hiện ${rows.length} ${entityLabel} đầu trên tổng ${total} ${entityLabel} — bộ lọc quá rộng để hiện hết trên web. Bấm "Xuất Excel" để xem đầy đủ.`];
+}
+
+// Khi xuất gộp, các sheet dùng chung dữ liệu đã tải (filterValues.__heavyDataCache).
+const cachedBy = (filterValues) => (key, loader) => withRequestCache(filterValues.__heavyDataCache, `chanDung:${key}`, loader);
+
 async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
   const columns = chiTietColumns();
   const { from, to } = requireRange(filterValues);
+  const base = { columns, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
+  if (scopeStkIds && !scopeStkIds.size) return { ...base, rows: [] };
 
-  const dwhPool = await getPool('DWH');
-  // requireCardId=false (tham số thứ 6, bản 12.35) — GIỮ LẠI bill "Khách
-  // vãng lai" (CardId rỗng) để cột "Kênh" hiện ĐỦ cả 3 nhóm — xem chú thích
-  // loadTransactionsInRange() ở customerProfileCore.js.
-  const [transactions, diemMapping] = await Promise.all([
-    loadTransactionsInRange(dwhPool, from, to, scopeStkIds, stkFilterOf(filterValues), false),
+  const page = webPage(pagination);
+  const scope = { from, to, storeScopeStkIds: scopeStkIds, stkFilter: stkFilterOf(filterValues) };
+  // Gồm cả bill khách vãng lai, để cột "Kênh" đủ 3 nhóm.
+  const [{ total, bills, customerInfoMap, appFlagMap }, diemMapping] = await Promise.all([
+    page ? loadBills(scope, { page }) : cachedBy(filterValues)('bills', () => loadBills(scope)),
     loadDiemStkMapping()
   ]);
   const stkIdLookup = buildStkIdLookup(diemMapping);
-  const cardIds = transactions.map(t => t.cardId).filter(Boolean);
-  const [customerInfoMap, appFlagMap] = await Promise.all([
-    loadCustomerInfoByCardIds(dwhPool, cardIds),
-    loadAppUsageFlagByCardIds(dwhPool, cardIds)
-  ]);
-
-  const rows = transactions.map(t => {
-    // Bill "Khách vãng lai" (t.cardId rỗng) — KHÔNG qua resolveCustomerIdentity()
-    // (hàm đó dành cho "CÓ thẻ nhưng chưa tra được danh tính", fallback ra
-    // UNKNOWN_LABEL "(Chưa xác định)" — DÙNG NHẦM cho vãng lai sẽ lẫn lộn 2
-    // lý do trống khác hẳn nhau: "chưa đồng bộ xong" vs "vốn dĩ không có
-    // thẻ") — gán thẳng nhãn "Khách vãng lai" riêng, rõ ràng không nhầm.
-    // "Tên khách hàng" dòng vãng lai — CHUỖI LITERAL RIÊNG (KHÔNG dùng lại
-    // KENH_VANG_LAI, SỬA theo review độc lập: hằng số đó đúng nghĩa cho cột
-    // "Kênh", dùng CHUNG cho cả "Tên khách hàng" sẽ vô tình ghép chung 2
-    // cột khác hẳn nhau — đổi câu chữ cột Kênh sau này sẽ âm thầm đổi luôn
-    // "Tên khách hàng" dù không ai đụng tới logic tên).
+  const rows = bills.map(t => {
+    // Khách vãng lai không có thẻ, khác với "có thẻ nhưng chưa tra được tên" ("(Chưa xác định)", xem resolveCustomerIdentity()).
     const identity = t.cardId
       ? resolveCustomerIdentity(customerInfoMap.get(t.cardId), t.cardId)
       : { custId: null, tenKhachHang: 'Khách vãng lai', soDienThoai: null };
@@ -148,14 +154,13 @@ async function runCustomerProfileChiTiet(definition, filterValues, pagination) {
       doanhSo: t.doanhSo
     };
   });
+  return { ...base, ...finishBillRows(rows, columns, page, total) };
+}
 
+function finishBillRows(rows, columns, page, total) {
   assignSttIfPresent(rows, columns);
-  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'bill' });
-  // appendSafetyCapWarning() (bản 12.47) — đọc cờ NGAY TRÊN `transactions`
-  // (mảng gốc loadTransactionsInRange() trả về), KHÔNG đọc trên `rows`
-  // (mảng MỚI tạo ra từ .map(), không mang theo cờ __safetyCapHit).
-  const periodLabel = appendSafetyCapWarning(buildPeriodLabel(from, to), transactions.__safetyCapHit);
-  return { columns, rows: cappedRows, warnings, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
+  if (page && page.offset) for (const r of rows) r.stt += page.offset;
+  return { rows, warnings: page ? pageWarnings(rows, total, 'bill') : [], rowLimit: !page && total > BILL_EXPORT_CAP ? BILL_EXPORT_CAP : null };
 }
 
 // ---- Sheet "Tổng hợp" / "Hạng - X" (theo khách hàng) ----
@@ -167,7 +172,7 @@ function tongHopColumns() {
     { key: 'tenKhachHang', label: 'Tên khách hàng' },
     { key: 'soDienThoai', label: 'Số điện thoại' },
     // "Kênh" (bản 12.35) — Dùng App/Dùng thẻ, xem customerProfileCore.js:
-    // loadCustomerSummary() — sheet "Tổng hợp"/"Hạng - X" chỉ gồm khách CÓ
+    // loadCustomerBase() — sheet "Tổng hợp"/"Hạng - X" chỉ gồm khách CÓ
     // thẻ (requireCardId mặc định true), KHÔNG có giá trị "Khách vãng lai"
     // ở cột này (khác sheet "Chi tiết").
     { key: 'kenh', label: 'Kênh' },
@@ -187,6 +192,17 @@ function tongHopColumns() {
   ];
 }
 
+// Dòng của sheet "Tổng hợp" và "Hạng - X" (tier): lọc theo hạng, cắt theo trang web, rồi mới tính các cột tốn truy vấn cho đúng khách còn lại.
+async function customerSheetRows(filterValues, pagination, { from, to, scopeStkIds, customRange, columns, tier }) {
+  const cached = cachedBy(filterValues);
+  const scope = { from, to, storeScopeStkIds: scopeStkIds, stkFilter: stkFilterOf(filterValues) };
+  const all = await cached('customers', () => loadCustomerBase({ ...scope, customRange }));
+  const { rows: customers, warnings } = capRows((tier ? all.filter(c => matchesTier(c, tier)) : all).map(c => ({ ...c })), columns, pagination, 'khách hàng');
+  const rows = await buildCustomerRows(customers, scope, cached);
+  rows.forEach((r, i) => { r.stt = customers[i].stt; });
+  return { rows, warnings };
+}
+
 async function runCustomerProfileTongHop(definition, filterValues, pagination) {
   // customRange (bản 12.46, "So sánh tuỳ chỉnh") — null nếu người xem KHÔNG
   // chọn bộ lọc, sheet chạy ĐÚNG như trước, không thêm cột/truy vấn gì.
@@ -200,18 +216,11 @@ async function runCustomerProfileTongHop(definition, filterValues, pagination) {
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
   if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: basePeriodLabel };
 
-  const rows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues), customRange);
-  assignSttIfPresent(rows, columns);
-  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'khách hàng' });
-  // appendSafetyCapWarning() (bản 12.47) — đọc cờ trên `rows` (mảng
-  // loadCustomerSummary() trả về, ĐÃ cộng dồn __safetyCapHit từ cả 3 khối
-  // fetch bên trong), KHÔNG đọc trên `cappedRows` (.slice() ở applyDisplayCap()
-  // tạo mảng MỚI, không mang theo cờ).
-  const periodLabel = appendSafetyCapWarning(basePeriodLabel, rows.__safetyCapHit);
+  const { rows, warnings } = await customerSheetRows(filterValues, pagination, { from, to, scopeStkIds, customRange, columns });
   const columnGroups = customRange
     ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
     : undefined;
-  return { columns, rows: cappedRows, warnings, columnGroups, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
+  return { columns, rows, warnings, columnGroups, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: basePeriodLabel };
 }
 
 // ---- Sheet "So sánh Thẻ/App/Vãng lai" (bản 12.34, theo yêu cầu người
@@ -250,20 +259,6 @@ function soSanhColumns() {
   ];
 }
 
-// mondayOfWeek(dateStr) — "dateStr" dạng "YYYY-MM-DD" (xem formatDateOnly()
-// đầu file) -> Date tại 00:00 UTC của NGÀY THỨ 2 cùng tuần (tự lùi về nếu
-// dateStr không phải Thứ 2) — tính qua số NGUYÊN năm/tháng/ngày (KHÔNG qua
-// `new Date(dateStr)` parse chuỗi trực tiếp) để tránh lệch múi giờ của môi
-// trường chạy Node.
-function mondayOfWeek(dateStr) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  const dow = date.getUTCDay(); // 0=CN..6=T7
-  const diffToMonday = dow === 0 ? -6 : 1 - dow;
-  date.setUTCDate(date.getUTCDate() + diffToMonday);
-  return date;
-}
-
 // weekLabel — LUÔN kèm năm ở CẢ 2 đầu (SỬA LỖI THẬT phát hiện qua review
 // độc lập: bản đầu chỉ ghi "dd/mm", 2 tuần CÁCH NHAU ĐÚNG 1 NĂM nhưng cùng
 // ngày/tháng — vd "29/12" của cuối 2025 và cuối 2026 — hiện TRÙNG NHÃN
@@ -282,24 +277,14 @@ async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
   if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
 
-  const dwhPool = await getPool('DWH');
-  // requireCardId=false (tham số thứ 6, bản 12.34) — GIỮ LẠI giao dịch
-  // "khách vãng lai" (CardId rỗng) thay vì bị loại như 3 sheet kia — xem
-  // chú thích loadTransactionsInRange() ở customerProfileCore.js.
-  const transactions = await loadTransactionsInRange(dwhPool, from, to, scopeStkIds, stkFilterOf(filterValues), false);
-  const cardIds = transactions.map(t => t.cardId).filter(Boolean);
-  const appFlagMap = await loadAppUsageFlagByCardIds(dwhPool, cardIds);
+  const { rows: totals, appFlagMap } = await loadWeeklyCardTotals({ from, to, storeScopeStkIds: scopeStkIds, stkFilter: stkFilterOf(filterValues) });
 
-  const weekBuckets = new Map(); // weekKey (ISO ngày Thứ 2) -> số liệu tuần đó
-
-  for (const t of transactions) {
-    const dateStr = formatDateOnly(t.eventDate);
-    if (!dateStr || typeof dateStr !== 'string') continue;
-    const monday = mondayOfWeek(dateStr);
-    const weekKey = monday.toISOString().slice(0, 10);
+  const weekBuckets = new Map(); // thứ 2 của tuần -> số liệu tuần đó
+  for (const t of totals) {
+    const weekKey = t.monday.getTime();
     if (!weekBuckets.has(weekKey)) {
       weekBuckets.set(weekKey, {
-        monday, doanhSoThe: 0, doanhSoApp: 0, doanhSoVangLai: 0,
+        monday: t.monday, doanhSoThe: 0, doanhSoApp: 0, doanhSoVangLai: 0,
         soBillThe: 0, soBillApp: 0, soBillVangLai: 0,
         custThe: new Set(), custApp: new Set()
       });
@@ -307,14 +292,14 @@ async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
     const bucket = weekBuckets.get(weekKey);
     if (!t.cardId) {
       bucket.doanhSoVangLai += t.doanhSo;
-      bucket.soBillVangLai += 1;
+      bucket.soBillVangLai += t.soBill;
     } else if (appFlagMap.get(t.cardId)) {
       bucket.doanhSoApp += t.doanhSo;
-      bucket.soBillApp += 1;
+      bucket.soBillApp += t.soBill;
       bucket.custApp.add(t.cardId);
     } else {
       bucket.doanhSoThe += t.doanhSo;
-      bucket.soBillThe += 1;
+      bucket.soBillThe += t.soBill;
       bucket.custThe.add(t.cardId);
     }
   }
@@ -356,10 +341,7 @@ async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
   }
 
   assignSttIfPresent(rows, columns);
-  // appendSafetyCapWarning() (bản 12.47) — đọc cờ trên `transactions` (mảng
-  // gốc loadTransactionsInRange() trả về), xem chú thích ở runCustomerProfileChiTiet().
-  const periodLabel = appendSafetyCapWarning(buildPeriodLabel(from, to), transactions.__safetyCapHit);
-  return { columns, rows, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
+  return { columns, rows, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: buildPeriodLabel(from, to) };
 }
 
 // ---- Sheet động "Hạng - <Id>" ----
@@ -368,7 +350,7 @@ async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
 // chỉ khớp row.kenh === KENH_THE, NULL = không giới hạn (hành vi CŨ, mọi
 // Hạng đã tạo trước bản 12.35 đều có Kenh=NULL, không đổi gì). KHÔNG có
 // giá trị khớp KENH_VANG_LAI — sheet "Tổng hợp"/"Hạng-X" vốn đã loại bỏ
-// khách vãng lai từ khi tải dữ liệu (xem loadCustomerSummary()), "row.kenh"
+// khách vãng lai từ khi tải dữ liệu (xem loadCustomerBase()), "row.kenh"
 // không bao giờ là KENH_VANG_LAI ở đây.
 // vangLaiColumns (bản 12.51, theo yêu cầu người dùng — "thêm Hạng Khách
 // vãng lai, cho tôi chân dung khách hàng vãng lai thực sự") — KHÁC HẲN
@@ -386,17 +368,6 @@ function vangLaiColumns() {
     { key: 'doanhSo', label: 'Doanh số' },
     { key: 'loiNhuan', label: 'Lợi nhuận' }
   ];
-}
-
-// matchesVangLaiTier (bản 12.51) — CHỈ xét Doanh số (mirror ĐÚNG phần
-// Doanh số của matchesTier() ở dưới) — "Số bill" KHÔNG áp dụng cho loại
-// Hạng này (mỗi dòng LUÔN là 1 bill, etl-admin đã khoá/ẩn 2 ô Số bill
-// từ/đến khi chọn Kênh="Khách vãng lai", nhưng vẫn PHÒNG THỦ bỏ qua ở đây
-// nếu 1 Hạng cũ lỡ có sẵn giá trị Số bill trước khi đổi Kênh sang VangLai).
-function matchesVangLaiTier(row, tier) {
-  if (tier.DoanhSoMin !== null && row.doanhSo < tier.DoanhSoMin) return false;
-  if (tier.DoanhSoMax !== null && row.doanhSo > tier.DoanhSoMax) return false;
-  return true;
 }
 
 function matchesTier(row, tier) {
@@ -493,65 +464,37 @@ async function runCustomerProfileTier(tierId, definition, filterValues, paginati
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
   if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: basePeriodLabel };
 
-  const allRows = await loadCustomerSummary(from, to, scopeStkIds, stkFilterOf(filterValues), customRange);
-  // appendSafetyCapWarning() (bản 12.47) — đọc cờ NGAY TRÊN `allRows`
-  // (TRƯỚC .filter() theo Hạng — .filter() tạo mảng MỚI, không mang theo
-  // cờ __safetyCapHit).
-  const periodLabel = appendSafetyCapWarning(basePeriodLabel, allRows.__safetyCapHit);
-  const rows = allRows.filter(r => matchesTier(r, tier));
-  assignSttIfPresent(rows, columns);
-  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'khách hàng' });
+  const { rows, warnings } = await customerSheetRows(filterValues, pagination, { from, to, scopeStkIds, customRange, columns, tier });
   const columnGroups = customRange
     ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'tySoSoSanh'], baseColor: 'blue' })]
     : undefined;
-  return { columns, rows: cappedRows, warnings, columnGroups, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
+  return { columns, rows, warnings, columnGroups, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: basePeriodLabel };
 }
 
-// runCustomerProfileVangLaiTier (bản 12.51) — sheet "Hạng - <Tên>" riêng
-// cho Hạng có Kenh='VangLai', gọi TỪ runCustomerProfileTier() ở trên khi
-// phát hiện đúng Kênh này. Mirror cấu trúc runCustomerProfileChiTiet()
-// (per-BILL, loadTransactionsInRange(requireCardId=false) + resolve tên
-// siêu thị qua buildStkIdLookup()), BỎ các cột gắn danh tính khách hàng
-// (vốn không có ở bill vãng lai) + lọc thêm theo matchesVangLaiTier().
+// Hạng Kênh = "Khách vãng lai" (bản 12.51): mỗi dòng 1 bill không có thẻ, lọc theo doanh số của bill.
 async function runCustomerProfileVangLaiTier(tier, filterValues, pagination) {
   const columns = vangLaiColumns();
   const { from, to } = requireRange(filterValues);
-  const basePeriodLabel = [buildPeriodLabel(from, to), formatTierCriteria(tier)].filter(Boolean).join(' · ');
+  const periodLabel = [buildPeriodLabel(from, to), formatTierCriteria(tier)].filter(Boolean).join(' · ');
+  const base = { columns, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
-  if (scopeStkIds && !scopeStkIds.size) return { columns, rows: [], displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel: basePeriodLabel };
+  if (scopeStkIds && !scopeStkIds.size) return { ...base, rows: [] };
 
-  const dwhPool = await getPool('DWH');
-  // requireCardId=false (tham số thứ 6) — GIỮ LẠI bill "Khách vãng lai"
-  // (CardId rỗng) — xem chú thích loadTransactionsInRange() ở
-  // customerProfileCore.js. .filter(t => !t.cardId) NGAY SAU đó loại bỏ
-  // NGƯỢC LẠI mọi bill CÓ thẻ (hàm này CHỈ dành cho bill vãng lai).
-  const [transactions, diemMapping] = await Promise.all([
-    loadTransactionsInRange(dwhPool, from, to, scopeStkIds, stkFilterOf(filterValues), false),
+  const page = webPage(pagination);
+  const scope = { from, to, storeScopeStkIds: scopeStkIds, stkFilter: stkFilterOf(filterValues) };
+  const [{ total, bills }, diemMapping] = await Promise.all([
+    loadBills(scope, { page, walkInOnly: true, doanhSoMin: tier.DoanhSoMin, doanhSoMax: tier.DoanhSoMax }),
     loadDiemStkMapping()
   ]);
   const stkIdLookup = buildStkIdLookup(diemMapping);
-  // appendSafetyCapWarning() đọc cờ NGAY TRÊN `transactions` (mảng gốc
-  // loadTransactionsInRange() trả về, TRƯỚC .filter()/.map() — mirror
-  // ĐÚNG runCustomerProfileChiTiet()/runCustomerProfileTier() ở trên,
-  // .filter()/.map() tạo mảng MỚI không mang theo cờ __safetyCapHit).
-  const periodLabel = appendSafetyCapWarning(basePeriodLabel, transactions.__safetyCapHit);
-
-  const rows = transactions
-    .filter(t => !t.cardId)
-    .map(t => {
-      return {
-        sieuThi: resolveSieuThiLabel(t.stkId, stkIdLookup),
-        ngayGiaoDich: formatDateOnly(t.eventDate),
-        soChungTu: t.transNum,
-        doanhSo: t.doanhSo,
-        loiNhuan: t.loiNhuan
-      };
-    })
-    .filter(r => matchesVangLaiTier(r, tier));
-
-  assignSttIfPresent(rows, columns);
-  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'bill' });
-  return { columns, rows: cappedRows, warnings, displayTitle: CHAN_DUNG_KH_DISPLAY_TITLE, periodLabel };
+  const rows = bills.map(t => ({
+    sieuThi: resolveSieuThiLabel(t.stkId, stkIdLookup),
+    ngayGiaoDich: formatDateOnly(t.eventDate),
+    soChungTu: t.transNum,
+    doanhSo: t.doanhSo,
+    loiNhuan: t.loiNhuan
+  }));
+  return { ...base, ...finishBillRows(rows, columns, page, total) };
 }
 
 // listCustomerProfileSheetOptions — DANH SÁCH ĐỘNG (KHÁC mảng TĨNH

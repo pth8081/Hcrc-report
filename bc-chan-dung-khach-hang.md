@@ -16,12 +16,7 @@ sheet CỐ ĐỊNH ("Chi tiết"/"Tổng hợp"/"So sánh Thẻ/App/Vãng lai", 
   Tên khách hàng = "Khách vãng lai". Web giới hạn hiển thị ~200 dòng đầu
   (theo đúng quy tắc giới hạn hiển thị chung của hệ thống — xem
   `lib/reportCellFormat.js:applyDisplayCap`), "Xuất Excel" luôn đủ.
-  **Giới hạn "Khoảng ngày báo cáo" quá rộng** — CÙNG lý do đã ghi ở mục 2.5
-  cho sheet "So sánh Thẻ/App/Vãng lai" (sheet này TỪ bản 12.35 cũng đọc CẢ
-  bill vãng lai lẫn bill có thẻ, dùng CHUNG trần an toàn `SAFETY_CAP` —
-  chọn khoảng ngày QUÁ RỘNG có thể âm thầm cắt mất NGÀY CŨ NHẤT trong
-  khoảng đang xem) — "Chi tiết" thường xem theo ngày/vài ngày nên ít gặp
-  hơn, nhưng vẫn nên thu hẹp khoảng ngày nếu thấy thiếu dữ liệu ở biên.
+  Giới hạn theo khoảng ngày: xem mục "Báo cáo nhiều dữ liệu" ở cuối file.
 - **"Tổng hợp"** — 1 dòng/KHÁCH HÀNG (gộp TẤT CẢ thẻ của cùng 1 khách hàng
   — xem mục "Mã khách hàng vs Mã thẻ" bên dưới), các chỉ số kiểu RFM:
   - **Kênh** (bản 12.35 — "Dùng App"/"Dùng thẻ", KHÔNG có "Khách vãng lai"
@@ -55,12 +50,7 @@ sheet CỐ ĐỊNH ("Chi tiết"/"Tổng hợp"/"So sánh Thẻ/App/Vãng lai", 
 - **Bộ lọc "So sánh tuỳ chỉnh"** (chỉ áp dụng sheet "Tổng hợp"/"Hạng - X",
   thêm kỳ so sánh tự do cạnh "Doanh số kỳ trước" cố định) — xem mục
   "Bản 12.46" ở cuối file.
-- **Cảnh báo khi vượt trần an toàn 200.000 dòng** (khoảng ngày báo cáo
-  chọn QUÁ RỘNG có thể âm thầm thiếu dữ liệu ngày cũ nhất — từ bản 12.47
-  báo cáo tự cảnh báo rõ thay vì chỉ ghi log server) — xem mục "Bản 12.47"
-  ở cuối file; sheet "Tổng hợp"/"Hạng - X" gần như không còn gặp giới hạn
-  này nữa nhờ cách cộng dồn mới, "Chi tiết"/"So sánh Thẻ/App/Vãng lai"
-  vẫn còn áp dụng.
+- **Xem và xuất file khi có nhiều dữ liệu** (cả tháng, nhiều tháng) — xem mục "Báo cáo nhiều dữ liệu" ở cuối file.
 
 **Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi mọi sheet: bill, doanh số, lợi nhuận, số bill, ngày giao dịch đầu/cuối, số lần dùng voucher, ngành hàng mua nhiều nhất và xếp hạng khách.
 Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
@@ -125,7 +115,7 @@ từng dòng hàng, có cột `IDX`) về ĐÚNG 1 DÒNG/BILL (`GROUP BY TRANS_N
   thẻ (CardId NULL = "khách vãng lai") để sheet "So sánh Thẻ/App/Vãng lai"
   tính được doanh số không dùng thẻ. 3 sheet "Chi tiết"/"Tổng hợp"/
   "Hạng - X" KHÔNG đổi gì (vẫn tự lọc bỏ CardId rỗng ở tầng ứng dụng, xem
-  `rp-server/lib/customerProfileCore.js:loadTransactionsInRange()`).
+  `rp-server/lib/customerProfileCore.js:loadCustomerBase()`).
 - "Doanh số" = `AMOUNT + SURPLUS + VAT_AMT` (GỒM VAT, quy ước MKT đã
   chốt ở `doanhthu_the_chinhanh` — KHÁC "Doanh thu" CHƯA gồm VAT của
   domain `doanhthu_chinhanh` KHÔNG LIÊN QUAN) — 222 trừ đi.
@@ -209,9 +199,8 @@ sang `runCustomerProfileVangLaiTier()`:
 - **CHƯA hỗ trợ bộ lọc "So sánh tuỳ chỉnh"** ở sheet này (khái niệm "cùng
   1 khách hàng ở 2 kỳ" không áp dụng được cho bill vãng lai rời rạc,
   không có danh tính để đối chiếu qua 2 kỳ).
-- Nguồn dữ liệu VẪN domain `khach_hang_giao_dich` (mục 2.2) — tái dùng
-  `loadTransactionsInRange(..., requireCardId=false)` rồi lọc riêng
-  `!t.cardId`, cùng cơ chế `SAFETY_CAP`/cảnh báo như sheet "Chi tiết" —
+- Nguồn dữ liệu VẪN domain `khach_hang_giao_dich` (mục 2.2) — dùng
+  chung `loadBills()` với sheet "Chi tiết", chỉ lấy bill không gắn thẻ —
   KHÔNG cần VIEW/domain/job đồng bộ MỚI nào.
 
 ### 2.5. Sheet "So sánh Thẻ/App/Vãng lai" — domain `the_su_dung_app` (bản 12.34)
@@ -260,15 +249,7 @@ Biểu đồ (đường, trục ngang = Tuần) CHỈ gắn riêng cho sheet nà
 `rp-server/scripts/seedKhachHangChanDungReport.js`) — 3 sheet còn lại vẫn
 luôn ở dạng bảng như trước, không có gì đổi.
 
-**Giới hạn "Khoảng ngày báo cáo" quá rộng** — sheet này CÙNG dùng chung
-trần an toàn `SAFETY_CAP` (200.000 dòng) với 3 sheet kia
-(`lib/customerProfileCore.js:loadTransactionsInRange()`), nhưng là sheet
-DUY NHẤT đọc CẢ bill vãng lai lẫn bill có thẻ cùng lúc (xem cờ
-`requireCardId=false`) — chọn khoảng ngày QUÁ RỘNG (vd nhiều năm) có thể
-chạm trần này, âm thầm CẮT MẤT những NGÀY CŨ NHẤT trong khoảng đang xem
-(chỉ có cảnh báo trong log server, KHÔNG hiện trên giao diện) — nếu biểu
-đồ "mất" vài tuần đầu so với khoảng ngày đã chọn, thử thu hẹp lại khoảng
-ngày trước khi nghi ngờ lỗi dữ liệu.
+Giới hạn theo khoảng ngày: xem mục "Báo cáo nhiều dữ liệu" ở cuối file.
 
 ### 2.6. Mã khách hàng vs Mã thẻ
 
@@ -628,42 +609,19 @@ KHÔNG có tác dụng gì ở 2 sheet đó. Hạ tầng dùng chung ở
 `rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
 cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46).
 
-## Bản 12.47 — Cảnh báo khi đạt trần an toàn 100.000 dòng (theo yêu cầu
-người dùng, "Hướng 1" trong 2 hướng đã trình bày)
+## Báo cáo nhiều dữ liệu (bản 14.95)
 
-Hàm `loadTransactionsInRange()` (dùng CHUNG cho CẢ 4 sheet) có trần cứng
-`SAFETY_CAP = 100000` dòng giao dịch/bill mỗi lần tải (`TOP (100000) ...
-ORDER BY EventDate DESC`) — nếu khoảng ngày đã chọn có NHIỀU HƠN 100.000
-bill, dữ liệu các NGÀY CŨ NHẤT trong khoảng sẽ bị cắt mất (vì sắp xếp mới
-nhất trước). TRƯỚC bản này, việc này CHỈ ghi `console.warn()` phía server
-— người xem báo cáo KHÔNG BIẾT, dễ hiểu nhầm số liệu đã đủ. Từ bản 12.47,
-khi chạm trần, cả 4 sheet tự nối THÊM 1 dòng cảnh báo rõ ràng vào
-`periodLabel` (y hệt cơ chế `appendCustomComparisonNote()` ở bản 12.46) —
-hiện ra ở CẢ web (dòng gợi ý dưới tiêu đề) VÀ Excel/PDF (nối vào tiêu đề
-tài liệu xuất ra), vì khác với cảnh báo phân trang web-only của
-`applyDisplayCap()`, dữ liệu Excel/PDF ở trường hợp này CŨNG bị thiếu như
-trên web (không có "xuất Excel để xem đủ"). KHÔNG đổi số liệu nào — chỉ
-làm rõ rủi ro đã có SẴN từ trước, để người xem tự thu hẹp "Khoảng ngày báo
-cáo" khi cần số liệu chính xác cho khoảng rộng.
+Từ bản 14.95 báo cáo không còn bị cắt ở 200.000 dòng. Mọi sheet tính trên đủ hóa đơn của khoảng ngày đã chọn.
 
-Xem `appendSafetyCapWarning()`/cờ `__safetyCapHit` ở
-`rp-server/lib/customerProfileCore.js`.
+| Việc | Giới hạn |
+|---|---|
+| Xem trên web | Hiện 200 dòng đầu, có ghi tổng số dòng. Hóa đơn mới nhất hiện trước. Khách hàng mua gần nhất hiện trước |
+| Xuất Excel | Đủ mọi dòng, tới 1.000.000 hóa đơn mỗi sheet. Vượt mức này thì thời gian ở tiêu đề có ghi rõ là bị cắt |
+| Xuất PDF | Tối đa 50.000 dòng cộng mọi sheet. Nhiều hơn thì báo rõ lý do và nhắc xuất Excel |
 
-**"Hướng 2" — sửa tận gốc bằng cách cộng dồn NGAY TRONG SQL** — ĐÃ LÀM
-NGAY trong CÙNG bản này cho sheet "Tổng hợp"/"Hạng-X" (qua
-`loadCustomerSummary()`): thay `loadTransactionsInRange()` (kéo về từng
-BILL thô) bằng `loadCardStoreAggregatesInRange()` MỚI — cộng dồn SẴN
-theo `(CardId, StkId)` ngay trong SQL (`COUNT`/`SUM`/`MAX` ở SQL Server)
-trước khi trả về Node.js. Số dòng trả về = số cặp (khách hàng, siêu thị)
-THỰC SỰ xuất hiện trong kỳ — rất nhỏ so với số bill (1 khách mua hàng
-ngày ở 1 siêu thị cả tháng co lại thành ĐÚNG 1 dòng) — trần 100.000 gần
-như không bao giờ chạm tới nữa dù chọn khoảng ngày rất rộng. Vẫn GIỮ
-trần + cảnh báo (Hướng 1) làm lớp phòng thủ cuối, không loại bỏ hẳn.
-
-**CHƯA áp dụng được cho sheet "Chi tiết"** (cần liệt kê TỪNG BILL, không
-thể gộp mà vẫn giữ đúng ý nghĩa sheet) và **"So sánh Thẻ/App/Vãng lai"**
-(gộp theo TUẦN tính ở Node.js, cần 1 cách gộp SQL khác — theo
-`(CardId, Ngày)` kết hợp lọc `StkId` — chưa đủ tự tin thiết kế đúng mà
-không kiểm tra được trên SQL Server thật trong phiên làm việc này) — 2
-sheet đó VẪN dùng `loadTransactionsInRange()` như cũ, vẫn chỉ có cảnh
-báo của Hướng 1.
+Cách làm, dành cho người sửa code (`rp-server/lib/customerProfileCore.js`):
+- Lọc ngày, siêu thị, quyền xem, loại Kho và cộng dồn đều làm trong SQL.
+- Trên web chỉ tra tên, thẻ, ngành hàng cho 200 dòng đang hiện (`webPage()` ở `customerProfileRunner.js`).
+- Xuất gộp: các sheet dùng chung dữ liệu đã tải (`cachedBy()`).
+- Tra nhiều thẻ một lúc thì đưa danh sách thẻ vào bảng tạm `#c`, không chia nhỏ thành hàng trăm câu lệnh.
+- File Excel trên 20.000 dòng ghi cuốn chiếu (`lib/exportExcelStream.js`) để không hết bộ nhớ. Áp dụng cho mọi báo cáo.

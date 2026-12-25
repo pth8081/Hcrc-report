@@ -31,7 +31,7 @@ báo xong. Lập ngày 22/12/2026.
 | B1 | **Sheet nào cũng có tiêu đề và thời gian của số liệu**, trên web, Excel, PDF, email | Báo cáo tồn kho không lọc ngày thì ghi "lấy lúc HH:mm dd/mm/yyyy" | CM "TIÊU ĐỀ" |
 | B2 | **Tên file xuất ra luôn có ngày dạng `dd.mm.yyyy`** | Không lọc ngày thì dùng ngày xuất | CM "TIÊU ĐỀ" |
 | B3 | **Báo cáo chiến dịch phải có tên chiến dịch** trong tiêu đề và tên file | Push Sale, Forecast Post, Weekly Post, và báo cáo chiến dịch làm sau này | |
-| B4 | **Báo cáo nhiều sheet bắt buộc có nút xuất gộp**, cả Excel và PDF | Kể cả báo cáo chỉ có 2 sheet | CM "NHIỀU SHEET" |
+| B4 | **Báo cáo nhiều sheet bắt buộc có nút xuất gộp**, cả Excel và PDF | Kể cả báo cáo chỉ có 2 sheet. PDF quá 50.000 dòng thì báo lý do và nhắc xuất Excel (bản 14.95) | CM "NHIỀU SHEET" |
 | B5 | **Web hiện tối đa 200 dòng**, file xuất ra luôn đủ dòng | Báo cáo có dòng nhóm, dòng tổng (Recap...) hiện vẫn hiện đủ | CM "200 dòng" |
 | B6 | **File gửi email phải đủ dòng**, không cắt | | CM "TIÊU ĐỀ" |
 | B7 | **Màu sắc giống nhau** trên web, Excel, PDF. Có file mẫu thì theo đúng file mẫu | | `bc-asm.md` |

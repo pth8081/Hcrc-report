@@ -29,7 +29,7 @@ const { PERSISTED_DIMENSION_COLUMNS } = require('../lib/reportEngine');
 const { resolveTitleWithDate, resolveReportHeading, fileDateLabel, toFileName } = require('../lib/reportTitleDate');
 const { resolveRequestedRange } = require('../lib/compositeReportRunner');
 const { readReportDocMarkdown } = require('../lib/reportBusinessDocs');
-const { exportExcel, exportExcelWithChartSheet, exportMultiSheetExcel, exportPdf, mergePdfBuffers } = require('../lib/exportFile');
+const { exportExcel, exportExcelWithChartSheet, exportMultiSheetExcel, exportPdf, assertPdfRowLimit, mergePdfBuffers } = require('../lib/exportFile');
 const { buildChartImages, buildHoaDonChartImages } = require('../lib/khachHangTuanRunner');
 const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
 const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
@@ -719,8 +719,9 @@ router.post('/:reportId/run', async (req, res, next) => {
     // chỉ quét đúng các mã hàng đã khai Chỉ tiêu) — dải ngày rộng (vd ~6
     // tuần) dễ vượt quá 65s mặc định của Nginx trước khi Node trả xong.
     // PHẢI nới CẢ Nginx (deploy/nginx.conf, location riêng
-    // `^/api/reports/(bc-forecast-post|bc-top-200-sale)/run$`).
-    if (definition.sourceType === 'forecastPost' || definition.sourceType === 'top200Sale') req.setTimeout(EXPORT_TIMEOUT_MS);
+    // `^/api/reports/(bc-forecast-post|bc-top-200-sale|bc-chan-dung-khach-hang)/run$`).
+    // khachHangChanDung (bản 14.95): cả tháng xem dưới 10 giây, nhưng nhiều tháng thì có thể quá 65 giây.
+    if (['forecastPost', 'top200Sale', 'khachHangChanDung'].includes(definition.sourceType)) req.setTimeout(EXPORT_TIMEOUT_MS);
 
     // __storeScope (bản 8.51) — SERVER tự gắn theo app.UserStoreAccess của
     // người đang gọi, GHI ĐÈ bất kỳ giá trị nào client lỡ gửi lên ở đúng
@@ -1018,6 +1019,7 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
     const format = req.body?.format === 'pdf' ? 'pdf' : 'excel';
 
     if (format === 'pdf') {
+      assertPdfRowLimit(sheets.reduce((sum, s) => sum + s.rows.length, 0));
       // Promise.all (không await TUẦN TỰ trong vòng lặp) — mỗi exportPdf()
       // là 1 PDFDocument.create() ĐỘC LẬP (không chia sẻ state có thể đổi
       // giữa các lượt gọi, chỉ CÙNG ĐỌC fontBytesCache đã cache sẵn), nên

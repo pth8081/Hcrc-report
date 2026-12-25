@@ -15,7 +15,9 @@ const BUILDERS = {
 // PDF dựng chậm hơn Excel nhiều (khoảng 3-4 ms/dòng) nên chuyển sang luồng riêng sớm hơn.
 const WORKER_ROW_THRESHOLD = 1000;
 const WORKER_ROW_THRESHOLD_PDF = 200;
-// Đủ cho 200.000 dòng Excel; vượt thì chỉ file đó báo lỗi, không kéo sập server.
+// PDF tốn khoảng 3,5 ms và 70 KB bộ nhớ mỗi dòng: vượt mức này thì dựng nhiều phút rồi hết bộ nhớ (bản 14.95).
+const PDF_ROW_LIMIT = 50000;
+// Vượt thì chỉ file đó báo lỗi, không kéo sập server.
 const WORKER_LIMITS = { maxOldGenerationSizeMb: 3072 };
 const MAX_WORKERS = 2; // file lớn tốn nhiều bộ nhớ -> phần còn lại xếp hàng chờ
 
@@ -50,6 +52,14 @@ function runInWorker(name, args) {
   });
 }
 
+// Gọi trước khi dựng PDF. userMessage được server.js trả thẳng cho người dùng.
+function assertPdfRowLimit(rowCount) {
+  if (rowCount <= PDF_ROW_LIMIT) return;
+  const vn = n => n.toLocaleString('vi-VN');
+  const message = `Báo cáo có ${vn(rowCount)} dòng, quá lớn để xuất PDF (tối đa ${vn(PDF_ROW_LIMIT)} dòng). Hãy xuất Excel, hoặc chọn ít ngày hay ít siêu thị hơn.`;
+  throw Object.assign(new Error(message), { userMessage: message });
+}
+
 async function build(name, args, rowCount) {
   if (rowCount <= (name === 'exportPdf' ? WORKER_ROW_THRESHOLD_PDF : WORKER_ROW_THRESHOLD)) return BUILDERS[name](...args);
   await acquireSlot();
@@ -61,7 +71,10 @@ async function build(name, args, rowCount) {
 }
 
 const exportExcel = (definition, rows) => build('exportExcel', [definition, rows], rows.length);
-const exportPdf = (definition, rows) => build('exportPdf', [definition, rows], rows.length);
+const exportPdf = async (definition, rows) => {
+  assertPdfRowLimit(rows.length);
+  return build('exportPdf', [definition, rows], rows.length);
+};
 const exportMultiSheetExcel = sheets => build('exportMultiSheetExcel', [sheets], sheets.reduce((sum, s) => sum + s.rows.length, 0));
 const exportExcelWithChartSheet = (definition, rows, ...charts) => build('exportExcelWithChartSheet', [definition, rows, ...charts], rows.length);
 
@@ -87,4 +100,4 @@ if (!isMainThread) {
   });
 }
 
-module.exports = { exportExcel, exportMultiSheetExcel, exportExcelWithChartSheet, exportPdf, mergePdfBuffers: pdf.mergePdfBuffers };
+module.exports = { exportExcel, exportMultiSheetExcel, exportExcelWithChartSheet, exportPdf, assertPdfRowLimit, PDF_ROW_LIMIT, mergePdfBuffers: pdf.mergePdfBuffers };

@@ -4,6 +4,7 @@
 // ở đầu lib/compositeReportRunner.js); không khai columnGroups thì rơi về
 // bảng phẳng 1 dòng header như trước (không đổi hành vi báo cáo cũ).
 const ExcelJS = require('exceljs');
+const { createStreamWorkbook } = require('./exportExcelStream');
 const {
   resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, resolveStandaloneColumnFontColor, computeZebraFlags, computeSttValues,
   GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
@@ -169,29 +170,14 @@ function estimateDisplayLength(raw, col) {
 // 1 workbook (1 sheet/báo cáo) thay vì mỗi báo cáo 1 file .xlsx riêng — xem
 // exportMultiSheetExcel() bên dưới. exportExcel() (xuất 1 báo cáo, hành vi
 // CŨ không đổi) giờ chỉ là lớp mỏng tạo workbook rồi gọi hàm này.
-function addReportSheet(workbook, definition, rows, sheetName) {
-  const sheet = workbook.addWorksheet(shortenSheetName(sheetName || definition.title));
+// File nhiều hơn chừng này dòng (cộng mọi sheet) thì ghi cuốn chiếu, xem lib/exportExcelStream.js.
+const STREAM_ROW_THRESHOLD = 20000;
+
+// Tiêu đề và dòng tên cột. Trả { dataStartRow, titleCellRef }.
+function addReportHeader(sheet, definition, rows) {
   const columns = definition.columns;
   const groups = definition.columnGroups || [];
   const colCount = columns.length;
-
-  // TRƯỚC ĐÂY: sheet.columns = columns.map(c => ({ width: c.width || 16 }))
-  // — dùng THẲNG definition.columns[].width (đơn vị TRỌNG SỐ tương đối,
-  // dùng để CHIA TỈ LỆ bề rộng trang PDF, xem lib/exportPdf.js — vd 0.4,
-  // 0.8, 2.4) làm bề rộng CỘT EXCEL THẬT (đơn vị "số ký tự", xem ExcelJS/
-  // OOXML) — 2 đơn vị hoàn toàn khác nhau bị gán nhầm cho nhau khiến MỌI
-  // cột Excel xuất ra cực hẹp (rộng 0.4-2.4 ký tự, không đủ hiện cả tiêu đề
-  // "TT" hay 1 chữ số), người dùng phải tự kéo lại từng cột mới đọc được —
-  // đây là nguyên nhân báo cáo xuất Excel không "auto fit" như file mẫu.
-  // Giờ TỰ TÍNH bề rộng theo ĐỘ DÀI HIỂN THỊ THẬT của tiêu đề + toàn bộ dữ
-  // liệu từng cột (xem estimateDisplayLength() + vòng lặp rows bên dưới,
-  // set width sau khi đã biết hết dữ liệu) — đúng nghĩa "auto fit", không
-  // phụ thuộc phải khai đúng definition.columns[].width cho từng báo cáo.
-  // Header 1 dòng (báo cáo KHÔNG có columnGroups) không tự xuống dòng ->
-  // tính luôn độ dài nhãn vào bề rộng cột ngay từ đầu. Header 2 dòng gộp
-  // màu (CÓ columnGroups, xem bên dưới) đã bật wrapText nên nhãn dài tự
-  // xuống dòng — không cần ép cột rộng theo đúng độ dài nhãn.
-  const colMaxLen = columns.map(c => (groups.length ? 0 : (c.label || '').length));
 
   // ---- Dòng tiêu đề (chỉ khi có columnGroups — báo cáo phẳng cũ giữ
   // nguyên hành vi cũ, KHÔNG thêm dòng tiêu đề để không đổi file đã quen) ----
@@ -407,11 +393,70 @@ function addReportSheet(workbook, definition, rows, sheetName) {
     sheet.views = [{ state: 'frozen', ySplit: headerRow }];
   }
 
+  return { dataStartRow, titleCellRef };
+}
+
+// Bề rộng cột = độ dài hiển thị của nội dung dài nhất, KHÔNG dùng definition.columns[].width (đó là trọng số chia bề rộng trang PDF, vd 0.4).
+// Header 1 dòng không tự xuống dòng nên tính cả nhãn; header 2 dòng (columnGroups) tự xuống dòng nên không tính.
+// Sheet lớn (streaming): số chỉ đo số lớn nhất và nhỏ nhất, vì đổi hàng triệu số ra chữ rất chậm.
+function measureColumnWidths(definition, rows, rawAt, streaming) {
+  const grouped = (definition.columnGroups || []).length > 0;
+  return definition.columns.map((col, cIdx) => {
+    let longest = grouped ? 0 : (col.label || '').length;
+    let min = 0, max = 0;
+    rows.forEach((row, rIdx) => {
+      if (row.__isSectionHeader) return; // dòng tiêu đề ngang gộp hết cột
+      const raw = rawAt(row, rIdx, col, cIdx);
+      if (streaming && typeof raw === 'number') {
+        if (raw > max) max = raw;
+        else if (raw < min) min = raw;
+        return;
+      }
+      longest = Math.max(longest, estimateDisplayLength(raw, row.__numFormat || col));
+    });
+    if (streaming) longest = Math.max(longest, estimateDisplayLength(max, col), estimateDisplayLength(min, col));
+    return Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, longest + 2));
+  });
+}
+
+async function addReportSheet(book, definition, rows, sheetName) {
+  const { workbook, streaming } = book;
+  const columns = definition.columns;
+  const groups = definition.columnGroups || [];
+  const colCount = columns.length;
+  // Ghi cuốn chiếu phải khai phần đứng yên (views) ngay lúc tạo sheet, nên dựng thử tiêu đề trên 1 sheet nháp để lấy.
+  let views;
+  if (streaming) {
+    const draft = new ExcelJS.Workbook().addWorksheet('nhap');
+    addReportHeader(draft, definition, rows);
+    views = draft.views;
+  }
+  const sheet = workbook.addWorksheet(shortenSheetName(sheetName || definition.title), views ? { views } : undefined);
+  const { dataStartRow, titleCellRef } = addReportHeader(sheet, definition, rows);
+
   const sttValues = computeSttValues(rows);
   const sttColIdx = columns.findIndex(c => c.key === 'stt');
+  // col.format === 'truncate' (bản mới, 19/12/2026 — xem chú thích đầy đủ ở lib/reportCellFormat.js:formatCellText()) — numFmt '#,##0' bên dưới
+  // chỉ làm tròn NỬA-LÊN khi HIỂN THỊ — phải CẮT BỎ phần thập phân ngay ở GIÁ TRỊ THẬT ghi vào ô (Math.trunc, giống web/PDF), để cả khi người
+  // dùng tính lại/copy giá trị ô vẫn đúng quy tắc "làm tròn xuống" đã chốt.
+  const rawAt = (row, rIdx, col, cIdx) => {
+    const raw = cIdx === sttColIdx ? sttValues[rIdx] : row[col.key];
+    return col.format === 'truncate' && typeof raw === 'number' ? Math.trunc(raw) : raw;
+  };
+
+  const widths = measureColumnWidths(definition, rows, rawAt, streaming);
+  widths.forEach((width, i) => { sheet.getColumn(i + 1).width = width; });
+  // Ô gộp không tự nới chiều cao: tiêu đề kèm thời gian dài hơn bề rộng bảng
+  // (sheet ít cột) sẽ bị cắt mất chữ. Chữ 14 đậm rộng ~1.5 đơn vị cột.
+  const tableWidth = widths.reduce((sum, width) => sum + width, 0);
+  // 409 = chiều cao dòng tối đa Excel chấp nhận.
+  const titleLines = tableWidth ? Math.ceil((String(definition.title || '').length * 1.5) / tableWidth) : 1;
+  if (titleLines > 1) sheet.getRow(titleCellRef.row).height = Math.min(409, 22 * titleLines);
+
   const zebraFlags = groups.length ? computeZebraFlags(rows) : rows.map(() => false);
 
-  rows.forEach((row, rIdx) => {
+  for (let rIdx = 0; rIdx < rows.length; rIdx += 1) {
+    const row = rows[rIdx];
     const excelRow = sheet.getRow(dataStartRow + rIdx);
     // __isSectionHeader (bản 9.68, xem rp-server/lib/nganhHangBrgRunner.js)
     // — dòng tiêu đề ngang MERGE hết cột (vd "Toàn hệ thống BRG"/"LFL"/
@@ -426,7 +471,8 @@ function addReportSheet(workbook, definition, rows, sheetName) {
       cell.fill = fillArgb(row.__sectionColor || '2B2F38');
       cell.alignment = { horizontal: 'left', vertical: 'middle' };
       if (groups.length) excelRow.height = DATA_ROW_HEIGHT;
-      return;
+      if (streaming) excelRow.commit();
+      continue;
     }
     // SỬA bản 8.99 (theo yêu cầu người dùng — "chữ cách giữa dòng kẻ trên
     // dưới quá sát sẽ khó nhìn... dàn dòng ra thêm nữa... chữ nhỏ hơn một
@@ -438,16 +484,7 @@ function addReportSheet(workbook, definition, rows, sheetName) {
     if (groups.length) excelRow.height = DATA_ROW_HEIGHT;
     columns.forEach((col, cIdx) => {
       const cell = excelRow.getCell(cIdx + 1);
-      let raw = cIdx === sttColIdx ? sttValues[rIdx] : row[col.key];
-      // col.format === 'truncate' (bản mới, 19/12/2026 — xem chú thích đầy
-      // đủ ở lib/reportCellFormat.js:formatCellText()) — numFmt '#,##0'
-      // bên dưới chỉ làm tròn NỬA-LÊN khi HIỂN THỊ trong Excel (không phải
-      // cắt bỏ thập phân) — phải CẮT BỎ phần thập phân ngay ở GIÁ TRỊ THẬT
-      // ghi vào ô (Math.trunc — cắt VỀ PHÍA 0, giống hệt web/PDF), để file
-      // xuất khớp đúng quy tắc "làm tròn xuống" đã chốt, không chỉ đúng
-      // lúc hiển thị mà cả khi người dùng tính lại/copy giá trị ô.
-      if (col.format === 'truncate' && typeof raw === 'number') raw = Math.trunc(raw);
-      cell.value = sanitizeFormulaValue(raw);
+      cell.value = sanitizeFormulaValue(rawAt(row, rIdx, col, cIdx));
       // Phông nền Inter (bản 9.69) — đặt TRƯỚC mọi nhánh bên dưới, để báo
       // cáo PHẲNG (không columnGroups, trước đây KHÔNG set font cho dòng
       // dữ liệu thường -> rơi về Calibri mặc định ExcelJS) cũng có Inter;
@@ -455,7 +492,6 @@ function addReportSheet(workbook, definition, rows, sheetName) {
       // `name` qua fontName().
       cell.font = fontName({});
       const fmt = row.__numFormat || col; // __numFormat (bản 14.89): dòng có định dạng số riêng, vd dòng tỉ lệ % giữa các cột tiền
-      colMaxLen[cIdx] = Math.max(colMaxLen[cIdx], estimateDisplayLength(raw, fmt));
       if (typeof cell.value === 'number') {
         // "[$-409]" ép định dạng số theo locale en-US (dấu phẩy phân cách
         // nghìn) — KHÔNG phụ thuộc locale Windows/Excel của máy người mở
@@ -531,25 +567,30 @@ function addReportSheet(workbook, definition, rows, sheetName) {
         cell.fill = fillArgb(ZEBRA_COLOR_CORPORATE);
       }
     });
-  });
+    if (streaming) {
+      excelRow.commit(); // ghi ra và giải phóng dòng này
+      if (rIdx % 2000 === 1999) await new Promise(setImmediate); // nhường lượt cho phần nén file, không thì dữ liệu dồn trong bộ nhớ
+    }
+  }
+  if (streaming) sheet.commit();
+}
 
-  columns.forEach((col, i) => {
-    sheet.getColumn(i + 1).width = Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, colMaxLen[i] + 2));
-  });
-
-  // Ô gộp không tự nới chiều cao: tiêu đề kèm thời gian dài hơn bề rộng bảng
-  // (sheet ít cột) sẽ bị cắt mất chữ. Chữ 14 đậm rộng ~1.5 đơn vị cột.
-  const tableWidth = columns.reduce((sum, _, i) => sum + sheet.getColumn(i + 1).width, 0);
-  // 409 = chiều cao dòng tối đa Excel chấp nhận.
-  const titleLines = tableWidth ? Math.ceil((String(definition.title || '').length * 1.5) / tableWidth) : 1;
-  if (titleLines > 1) sheet.getRow(titleCellRef.row).height = Math.min(409, 22 * titleLines);
+// book = { workbook, streaming, addImageSheet, finish }
+function createBook(rowCount) {
+  if (rowCount > STREAM_ROW_THRESHOLD) return { ...createStreamWorkbook(), streaming: true };
+  const workbook = new ExcelJS.Workbook();
+  return { workbook, streaming: false, finish: () => workbook.xlsx.writeBuffer() };
 }
 
 async function exportExcel(definition, rows) {
-  const workbook = new ExcelJS.Workbook();
-  addReportSheet(workbook, definition, rows);
-  return workbook.xlsx.writeBuffer();
+  const book = createBook(rows.length);
+  await addReportSheet(book, definition, rows);
+  return book.finish();
 }
+
+const CHART_WIDTH = 860;
+const CHART_HEIGHT = 420;
+const CHART_ROW_STEP = Math.ceil(CHART_HEIGHT / 21) + 2; // ước lượng 21px/dòng như Excel mặc định, cộng 2 dòng đệm giữa các biểu đồ
 
 // addChartImagesSheet (bản 11.26, theo yêu cầu người dùng — "Báo cáo khách
 // hàng theo tuần" file mẫu gốc có 1 sheet "Biểu đồ" RIÊNG, xem
@@ -559,9 +600,15 @@ async function exportExcel(definition, rows) {
 // nhận chấp nhận đánh đổi này — xem hội thoại) — ExcelJS không hỗ trợ tạo
 // biểu đồ Excel thật (chart XML) nên không có cách nào "sống" được mà
 // không viết thêm thư viện sinh chart-XML riêng.
-function addChartImagesSheet(workbook, images, sheetName) {
+function addChartImagesSheet(book, images, sheetName) {
   if (!images || !images.length) return;
-  const sheet = workbook.addWorksheet(shortenSheetName(sheetName || 'Biểu đồ'));
+  const { workbook } = book;
+  const name = shortenSheetName(sheetName || 'Biểu đồ');
+  if (book.streaming) {
+    book.addImageSheet(name, images.map((img, i) => ({ buffer: img.buffer, row: i * CHART_ROW_STEP, width: CHART_WIDTH, height: CHART_HEIGHT })));
+    return;
+  }
+  const sheet = workbook.addWorksheet(name);
   // Cột B rộng vừa đủ để ảnh (860px ~ tương đương vài chục cột mặc định)
   // không bị cắt khi mở — neo ảnh bằng toạ độ pixel qua {tl, ext}, KHÔNG
   // qua range ô (ext giữ ĐÚNG tỉ lệ/khổ ảnh đã vẽ, không bị bảng tính kéo
@@ -571,12 +618,9 @@ function addChartImagesSheet(workbook, images, sheetName) {
     const imageId = workbook.addImage({ buffer: img.buffer, extension: 'png' });
     sheet.addImage(imageId, {
       tl: { col: 0.3, row: rowCursor - 1 + 0.3 },
-      ext: { width: 860, height: 420 }
+      ext: { width: CHART_WIDTH, height: CHART_HEIGHT }
     });
-    // Mỗi ảnh cao 420px ~ 20 dòng mặc định (lib/exportExcel.js:DEFAULT_ROW_HEIGHT_PX
-    // không khai cứng — dùng ước lượng 21px/dòng như Excel mặc định) + 2 dòng
-    // đệm giữa các biểu đồ.
-    rowCursor += Math.ceil(420 / 21) + 2;
+    rowCursor += CHART_ROW_STEP;
   });
 }
 
@@ -628,7 +672,7 @@ function shortenSheetName(rawName) {
 // BRG Weekly Post/Push Sale/3 sheet khác của Chân dung khách hàng — không
 // cần sửa gì).
 async function exportMultiSheetExcel(sheets) {
-  const workbook = new ExcelJS.Workbook();
+  const book = createBook(sheets.reduce((sum, s) => sum + s.rows.length, 0));
   const usedNames = new Set();
   // pickUniqueName — tách riêng vòng lặp đánh số hậu tố (2)/(3)... DÙNG
   // CHUNG cho CẢ sheet dữ liệu lẫn sheet ảnh biểu đồ (SỬA theo review độc
@@ -650,12 +694,12 @@ async function exportMultiSheetExcel(sheets) {
 
   for (const s of sheets) {
     const name = pickUniqueName(s.sheetName || s.definition.title);
-    addReportSheet(workbook, s.definition, s.rows, name);
+    await addReportSheet(book, s.definition, s.rows, name);
     if (s.chartImages && s.chartImages.length) {
-      addChartImagesSheet(workbook, s.chartImages, pickUniqueName(`${name} - Biểu đồ`));
+      addChartImagesSheet(book, s.chartImages, pickUniqueName(`${name} - Biểu đồ`));
     }
   }
-  return workbook.xlsx.writeBuffer();
+  return book.finish();
 }
 
 // exportExcelWithChartSheet (bản 11.26) — như exportExcel() nhưng thêm 1
@@ -668,13 +712,13 @@ async function exportMultiSheetExcel(sheets) {
 // qua -> hành vi CŨ, chỉ 1 sheet "Biểu đồ" như trước (mọi lời gọi hiện có
 // không cần sửa).
 async function exportExcelWithChartSheet(definition, rows, chartImages, extraChartSheets = []) {
-  const workbook = new ExcelJS.Workbook();
-  addReportSheet(workbook, definition, rows);
-  addChartImagesSheet(workbook, chartImages, 'Biểu đồ');
+  const book = createBook(rows.length);
+  await addReportSheet(book, definition, rows);
+  addChartImagesSheet(book, chartImages, 'Biểu đồ');
   for (const sheet of extraChartSheets) {
-    addChartImagesSheet(workbook, sheet.images, sheet.name);
+    addChartImagesSheet(book, sheet.images, sheet.name);
   }
-  return workbook.xlsx.writeBuffer();
+  return book.finish();
 }
 
 module.exports = { exportExcel, exportMultiSheetExcel, exportExcelWithChartSheet };

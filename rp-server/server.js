@@ -254,6 +254,7 @@ app.use('/api/tls-certificate', tlsCertificateRoutes);
 app.use('/api/trusted-ca', trustedCaRoutes);
 
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  if (err.userMessage) return res.status(400).json({ error: err.userMessage }); // yêu cầu không làm được, không phải lỗi máy chủ
   console.error(err);
   // Ghi vào app.SystemLog (trang "Log") — lỗi route KHÔNG bắt riêng (rơi tới
   // đây) trước đây chỉ có ở pm2 log, không xem lại được qua giao diện.

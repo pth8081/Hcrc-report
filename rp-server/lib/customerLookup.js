@@ -30,6 +30,15 @@ function chunk(arr, size) {
 // CardId KHÔNG khớp được (thẻ mới chưa kịp đồng bộ snapshot tuần, hoặc
 // EntityCode không tồn tại) -> KHÔNG có trong Map, nơi gọi tự coi là
 // "chưa rõ" (KHÔNG suy đoán/bịa Tên trống).
+// rows = [{ EntityCode, Dimensions }] của domain `the_khach_hang`.
+function toCustomerInfoMap(rows, map = new Map()) {
+  for (const row of rows) {
+    const dims = row.Dimensions ? JSON.parse(row.Dimensions) : {};
+    map.set(row.EntityCode, { custId: dims.CustId || null, tenKhachHang: dims.TenKhachHang || null, soDienThoai: dims.SoDienThoai || null });
+  }
+  return map;
+}
+
 async function loadCustomerInfoByCardIds(dwhPool, cardIds) {
   const map = new Map();
   const uniqueIds = [...new Set(cardIds.filter(Boolean))];
@@ -43,16 +52,9 @@ async function loadCustomerInfoByCardIds(dwhPool, cardIds) {
       FROM dwh.ReportFacts
       WHERE Domain = @domain AND EntityCode IN (${placeholders.join(',')})
     `);
-    for (const row of result.recordset) {
-      const dims = row.Dimensions ? JSON.parse(row.Dimensions) : {};
-      map.set(row.EntityCode, {
-        custId: dims.CustId || null,
-        tenKhachHang: dims.TenKhachHang || null,
-        soDienThoai: dims.SoDienThoai || null
-      });
-    }
+    toCustomerInfoMap(result.recordset, map);
   }
   return map;
 }
 
-module.exports = { loadCustomerInfoByCardIds, DOMAIN: DOMAIN };
+module.exports = { loadCustomerInfoByCardIds, toCustomerInfoMap, DOMAIN: DOMAIN };

@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.95 — Chân dung khách hàng: xem và xuất được cả tháng
+
+**Không đổi CSDL, không chạy VIEW, không build lại trang nào, không chạy lại đồng bộ.**
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "BILL_EXPORT_CAP" /opt/Hcrc-report/rp-server/lib/customerProfileCore.js` phải ra `4`.
+2. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+3. Không bắt buộc, chỉ cần khi hay xem từ 3 tháng trở lên: trên máy chủ báo cáo, mở file cấu hình Nginx đang chạy (trong `/etc/nginx/sites-available/`), tìm dòng
+   `location ~ ^/api/reports/(bc-forecast-post|bc-top-200-sale)/run$ {` và sửa thành
+   `location ~ ^/api/reports/(bc-forecast-post|bc-top-200-sale|bc-chan-dung-khach-hang)/run$ {`. Sau đó `sudo nginx -t`, không báo lỗi thì `sudo systemctl reload nginx`.
+
+**Cách kiểm tra**: mở "Báo cáo chân dung khách hàng", chọn từ đầu tháng tới hôm nay, bấm Lọc. Sheet "Chi tiết" phải ra trong vài giây và ghi tổng số hóa đơn trên 200.000. Bấm "Xuất Excel gộp tất cả
+sheet", chờ khoảng 1 tới 3 phút.
+
+---
+
 ## 14.94 — Bỏ đơn đã huỷ ở số bán của nhóm báo cáo tồn kho và báo cáo Check lệch thuế
 
 **Có tạo lại 2 VIEW trên DSMART16 (172.16.70.20). Không đổi CSDL, không build lại trang nào.** Làm sau khi đã lên 14.93.

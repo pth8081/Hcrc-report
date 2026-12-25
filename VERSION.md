@@ -57,6 +57,15 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.95 — Chân dung khách hàng: xem và xuất được cả tháng, không còn "Failed to fetch"
+
+- Nguyên nhân: tháng 12 có hơn 250.000 hóa đơn. Bản cũ chỉ lấy 200.000 dòng (thiếu ngày đầu tháng), rồi tra tên, thẻ, ngành hàng bằng hàng trăm câu lệnh nối tiếp nên quá giờ.
+- Lọc và cộng dồn chuyển hết vào SQL. Trên web chỉ tra thông tin cho 200 dòng đang hiện. Thử với 250.000 hóa đơn: mỗi sheet 1 tới 7 giây, xuất gộp Excel đủ mọi sheet khoảng 1 phút.
+- Bỏ mức cắt 200.000 dòng của báo cáo này. Xuất Excel lấy đủ, tới 1.000.000 hóa đơn mỗi sheet. Công thức, cột và cách tính không đổi, đã so từng dòng với bản cũ.
+- File Excel trên 20.000 dòng (mọi báo cáo) ghi cuốn chiếu, không giữ cả file trong bộ nhớ. File nhỏ hơn giữ nguyên cách cũ.
+- Xuất PDF trên 50.000 dòng (mọi báo cáo) báo rõ lý do và nhắc xuất Excel. Lịch gửi email chọn PDF mà quá mức này thì gửi file Excel.
+- Nới thời gian chờ khi xem báo cáo này trên web lên 10 phút, cho khoảng nhiều tháng.
+
 ## 14.94 — Bỏ đơn đã huỷ ở số bán của nhóm báo cáo tồn kho và báo cáo Check lệch thuế
 
 - Kiểm tra thật trên DSMART16 ngày 25/12/2026: 2 VIEW chưa có điều kiện bỏ dòng đã huỷ. Các VIEW khác đều đã có.

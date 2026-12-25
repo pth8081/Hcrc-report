@@ -31,7 +31,7 @@ const { sql, getPool } = require('../db');
 const { loadDefinition, runDefinitionForExport } = require('../lib/reportRunner');
 const { getUserContext } = require('../lib/permissions');
 const { resolveReportHeading } = require('../lib/reportTitleDate');
-const { exportExcel, exportPdf } = require('../lib/exportFile');
+const { exportExcel, exportPdf, PDF_ROW_LIMIT } = require('../lib/exportFile');
 const { renderEmailBodyHtml } = require('../lib/emailBodyRenderer');
 const { sendMail } = require('../lib/mailer');
 const { resolveFilterValues } = require('../lib/reportEmailFilters');
@@ -185,7 +185,8 @@ async function runOneReport(reportConfig, schedule) {
     return { title: displayTitle, rowCount: rows.length, html, attachment };
   }
 
-  const format = schedule.ExportFormat === 'pdf' ? 'pdf' : 'excel';
+  // Quá lớn để dựng PDF thì gửi Excel, còn hơn không gửi được thư.
+  const format = schedule.ExportFormat === 'pdf' && rows.length <= PDF_ROW_LIMIT ? 'pdf' : 'excel';
   const buffer = format === 'pdf' ? await exportPdf(exportDefinition, rows) : await exportExcel(exportDefinition, rows);
   const filename = `${heading.fileTitle}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
   return { title: displayTitle, rowCount: rows.length, attachment: { filename, content: buffer } };
