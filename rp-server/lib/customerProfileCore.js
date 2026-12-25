@@ -119,21 +119,18 @@ const STK_ID = "JSON_VALUE(Dimensions, '$.StkId')";
 const money = (field) => `ISNULL(TRY_CAST(JSON_VALUE(Measures, '$.${field}') AS DECIMAL(18,4)), 0)`;
 const HAS_CARD = "CardId IS NOT NULL AND CardId <> ''";
 
-// Bill của tháng đã đóng có 2 dòng, 1 của job Live và 1 của job Lịch sử: chỉ giữ dòng đồng bộ sau cùng (bản 14.97). `d.Id <>` đứng riêng để SQL Server loại
-// ngay trên index, chỉ bill thật sự có 2 dòng mới phải đọc SyncedAt. Chỉ dùng được khi bảng ngoài là dwh.ReportFacts không đặt bí danh.
-const newestOnly = (domainParam) => `NOT EXISTS (
-    SELECT 1 FROM dwh.ReportFacts d
-    WHERE d.Domain = @${domainParam} AND d.EntityCode = dwh.ReportFacts.EntityCode AND d.EventDate = dwh.ReportFacts.EventDate AND d.Id <> dwh.ReportFacts.Id
-      AND (d.SyncedAt > dwh.ReportFacts.SyncedAt OR (d.SyncedAt = dwh.ReportFacts.SyncedAt AND d.Id > dwh.ReportFacts.Id)))`;
-
 // scope = { from, to, storeScopeStkIds, stkFilter }. storeScopeStkIds là quyền xem theo siêu thị, BẮT BUỘC áp dụng ở mọi truy vấn. Trả chuỗi điều kiện SQL.
-// keepDuplicates: chỉ cho truy vấn không cộng, không đếm (danh sách thẻ, ngày mua đầu và cuối).
-async function factConditions(request, domain, { from, to, storeScopeStkIds, stkFilter, keepDuplicates }, prefix = '') {
+// Bill của tháng đã đóng có 2 dòng (job Live và job Lịch sử) mà hàm này không bỏ bớt: chỉ dùng thẳng cho truy vấn không cộng, không đếm (danh sách thẻ, ngày
+// mua đầu và cuối), còn lại đi qua factsInto().
+function periodConditions(request, domain, { from, to }, prefix) {
   const conditions = [`Domain = @${prefix}domain`];
-  if (!keepDuplicates) conditions.push(newestOnly(`${prefix}domain`));
   request.input(`${prefix}domain`, sql.VarChar(50), domain);
   if (from) { request.input(`${prefix}from`, sql.Date, from); conditions.push(`EventDate >= @${prefix}from`); }
   if (to) { request.input(`${prefix}to`, sql.Date, to); conditions.push(`EventDate <= @${prefix}to`); }
+  return conditions;
+}
+async function storeConditions(request, { storeScopeStkIds, stkFilter }, prefix) {
+  const conditions = [];
   const kho = khoExclusionSql(request, STK_ID, await loadKhoStkIds(), `${prefix}kho`);
   if (kho) conditions.push(kho);
   const chosen = Array.isArray(stkFilter) && stkFilter.length ? stkFilter : null;
@@ -145,7 +142,23 @@ async function factConditions(request, domain, { from, to, storeScopeStkIds, stk
       return `@${prefix}stk${i}`;
     }).join(',')})`);
   }
-  return conditions.join(' AND ');
+  return conditions;
+}
+async function factConditions(request, domain, scope, prefix = '') {
+  return [...periodConditions(request, domain, scope, prefix), ...await storeConditions(request, scope, prefix)].join(' AND ');
+}
+
+// factsInto — câu lệnh chép các bill trong phạm vi scope vào bảng tạm `table`, chỉ các cột cần (`columns`), mỗi bill 1 dòng là dòng đồng bộ sau cùng. Mọi phép
+// cộng, đếm làm trên bảng tạm: kho dữ liệu chỉ đọc 1 lần và SQL Server biết đúng số dòng (bản 15.5). Trước đó dùng NOT EXISTS và cộng thẳng trên kho dữ liệu:
+// thống kê của bảng chưa kịp cập nhật (bill mới dồn về cuối tháng) thì SQL Server tưởng chỉ có vài dòng, dò lại cả tháng cho từng bill, chạy hàng phút.
+// Chọn dòng TRƯỚC khi lọc siêu thị, thẻ, tiền (`where`): dòng cũ không được hiện lại chỉ vì dòng mới không thoả bộ lọc. FORCESEEK để không quét cả bảng.
+// RECOMPILE: lượt trước xem 1 ngày thì không dùng lại cách chạy đó cho lượt xem cả tháng.
+async function factsInto(request, table, domain, scope, columns, { where = [], prefix = '' } = {}) {
+  const conditions = ['Rn = 1', ...await storeConditions(request, scope, prefix), ...where];
+  return `SELECT ${columns} INTO ${table} FROM (
+      SELECT Id, EntityCode, EventDate, CardId, Dimensions, Measures, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS Rn
+      FROM dwh.ReportFacts WITH (FORCESEEK) WHERE ${periodConditions(request, domain, scope, prefix).join(' AND ')}
+    ) newest WHERE ${conditions.join(' AND ')} OPTION (RECOMPILE);`;
 }
 
 const customerInfoSql = (cards) => `
@@ -156,35 +169,29 @@ const appUsageSql = (cards) => `
 // loadBills — từng bill, mới nhất trước, kèm danh tính khách và cờ dùng App. page = { offset, limit } khi xem trên web: chỉ lấy đúng các dòng đang hiện,
 // `total` là tổng số bill. Không truyền page (xuất file) thì lấy đủ, tới BILL_EXPORT_CAP. walkInOnly: chỉ bill khách vãng lai, lọc thêm theo doanh số.
 async function loadBills(scope, { page, walkInOnly = false, doanhSoMin = null, doanhSoMax = null } = {}) {
-  const pool = await heavyPool();
-  const where = async (request) => {
-    const conditions = [await factConditions(request, TRANSACTION_DOMAIN, scope)];
-    if (walkInOnly) conditions.push("(CardId IS NULL OR CardId = '')");
-    if (doanhSoMin !== null) { request.input('min', sql.Decimal(18, 4), doanhSoMin); conditions.push(`${money('DoanhSo')} >= @min`); }
-    if (doanhSoMax !== null) { request.input('max', sql.Decimal(18, 4), doanhSoMax); conditions.push(`${money('DoanhSo')} <= @max`); }
-    return conditions.join(' AND ');
-  };
-  const countRequest = pool.request(), request = pool.request();
-  const countWhere = await where(countRequest), rowsWhere = await where(request);
+  const request = (await heavyPool()).request();
+  const where = [];
+  if (walkInOnly) where.push("(CardId IS NULL OR CardId = '')");
+  if (doanhSoMin !== null) { request.input('min', sql.Decimal(18, 4), doanhSoMin); where.push(`${money('DoanhSo')} >= @min`); }
+  if (doanhSoMax !== null) { request.input('max', sql.Decimal(18, 4), doanhSoMax); where.push(`${money('DoanhSo')} <= @max`); }
   request.input('offset', sql.Int, page ? page.offset : 0).input('limit', sql.Int, page ? page.limit : BILL_EXPORT_CAP);
-  const [count, result] = await Promise.all([
-    countRequest.query(`SELECT COUNT(*) AS Total FROM dwh.ReportFacts WHERE ${countWhere}`),
-    request.query(`
-      SET NOCOUNT ON;
-      SELECT Id, EventDate INTO #id FROM dwh.ReportFacts WHERE ${rowsWhere}
-      ORDER BY EventDate DESC, Id DESC OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;
-      SELECT f.Id, f.EntityCode, f.EventDate, f.CardId, JSON_VALUE(f.Dimensions, '$.StkId') AS StkId,
-             JSON_VALUE(f.Measures, '$.DoanhSo') AS DoanhSo, JSON_VALUE(f.Measures, '$.LoiNhuan') AS LoiNhuan
-      INTO #b FROM #id i JOIN dwh.ReportFacts f ON f.Id = i.Id;
-      SELECT EntityCode, EventDate, CardId, StkId, DoanhSo, LoiNhuan FROM #b ORDER BY EventDate DESC, Id DESC;
-      SELECT DISTINCT CardId INTO #c FROM #b WHERE ${HAS_CARD};
-      ${customerInfoSql('#c')}
-      ${appUsageSql('#c')}
-    `)
-  ]);
-  const [rows, infoRows, appRows] = result.recordsets;
+  // #a giữ mọi bill đúng bộ lọc: vừa đếm tổng vừa lấy trang từ đây.
+  const result = await request.query(`
+    SET NOCOUNT ON;
+    ${await factsInto(request, '#a', TRANSACTION_DOMAIN, scope, 'Id, EventDate', { where })}
+    SELECT Id, EventDate INTO #id FROM #a ORDER BY EventDate DESC, Id DESC OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;
+    SELECT f.Id, f.EntityCode, f.EventDate, f.CardId, JSON_VALUE(f.Dimensions, '$.StkId') AS StkId,
+           JSON_VALUE(f.Measures, '$.DoanhSo') AS DoanhSo, JSON_VALUE(f.Measures, '$.LoiNhuan') AS LoiNhuan
+    INTO #b FROM #id i JOIN dwh.ReportFacts f ON f.Id = i.Id;
+    SELECT COUNT(*) AS Total FROM #a;
+    SELECT EntityCode, EventDate, CardId, StkId, DoanhSo, LoiNhuan FROM #b ORDER BY EventDate DESC, Id DESC;
+    SELECT DISTINCT CardId INTO #c FROM #b WHERE ${HAS_CARD};
+    ${customerInfoSql('#c')}
+    ${appUsageSql('#c')}
+  `);
+  const [count, rows, infoRows, appRows] = result.recordsets;
   return {
-    total: count.recordset[0].Total,
+    total: count[0].Total,
     bills: rows.map(r => ({
       transNum: r.EntityCode, eventDate: r.EventDate, cardId: r.CardId || null, stkId: r.StkId || null,
       doanhSo: Number(r.DoanhSo) || 0, loiNhuan: Number(r.LoiNhuan) || 0
@@ -197,13 +204,11 @@ async function loadBills(scope, { page, walkInOnly = false, doanhSoMin = null, d
 // loadWeeklyCardTotals — sheet "So sánh Thẻ/App/Vãng lai": cộng sẵn theo (tuần, thẻ), khách vãng lai gộp 1 dòng mỗi tuần (cardId = null).
 async function loadWeeklyCardTotals(scope) {
   const request = (await heavyPool()).request();
-  const where = await factConditions(request, TRANSACTION_DOMAIN, scope);
   // 01/01/1900 là thứ 2.
   const { recordsets: [rows, appRows] } = await request.query(`
     SET NOCOUNT ON;
-    SELECT Tuan, CardId, ${BILL_COUNT} AS SoBill, SUM(DoanhSo) AS DoanhSo INTO #w
-    FROM (SELECT DATEDIFF(DAY, '19000101', EventDate) / 7 AS Tuan, NULLIF(CardId, '') AS CardId, ${money('DoanhSo')} AS DoanhSo FROM dwh.ReportFacts WHERE ${where}) x
-    GROUP BY Tuan, CardId;
+    ${await factsInto(request, '#f', TRANSACTION_DOMAIN, scope, `DATEDIFF(DAY, '19000101', EventDate) / 7 AS Tuan, NULLIF(CardId, '') AS CardId, ${money('DoanhSo')} AS DoanhSo`)}
+    SELECT Tuan, CardId, ${BILL_COUNT} AS SoBill, SUM(DoanhSo) AS DoanhSo INTO #w FROM #f GROUP BY Tuan, CardId;
     SELECT DATEADD(DAY, Tuan * 7, CAST('19000101' AS DATE)) AS Monday, CardId, SoBill, DoanhSo FROM #w;
     SELECT DISTINCT CardId INTO #c FROM #w WHERE CardId IS NOT NULL;
     ${appUsageSql('#c')}
@@ -341,22 +346,19 @@ function aggregateByCustomer(cardGroups, customerInfoMap, appFlagMap) {
 async function loadCustomerBase({ from, to, storeScopeStkIds, stkFilter, customRange }) {
   const request = (await heavyPool()).request();
   const range = (period) => ({ ...period, storeScopeStkIds, stkFilter });
-  const totalsByCard = async (period, table, prefix) => `
-    SELECT CardId, SUM(DoanhSo) AS DoanhSo INTO ${table}
-    FROM (SELECT CardId, ${money('DoanhSo')} AS DoanhSo FROM dwh.ReportFacts
-          WHERE ${period ? await factConditions(request, TRANSACTION_DOMAIN, range(period), prefix) : '1 = 0'} AND ${HAS_CARD}) x
-    GROUP BY CardId;`;
-  const where = await factConditions(request, TRANSACTION_DOMAIN, range({ from, to }));
+  const cardFacts = (table, period, columns, prefix) => factsInto(request, table, TRANSACTION_DOMAIN, range(period), columns, { where: [HAS_CARD], prefix });
+  // Kỳ không có (không chọn kỳ so sánh): bảng tạm rỗng.
+  const totalsByCard = async (period, table, prefix) => (period ? `
+    ${await cardFacts(`${table}f`, period, `CardId, ${money('DoanhSo')} AS DoanhSo`, prefix)}
+    SELECT CardId, SUM(DoanhSo) AS DoanhSo INTO ${table} FROM ${table}f GROUP BY CardId;`
+    : `SELECT CardId, CAST(0 AS DECIMAL(38, 4)) AS DoanhSo INTO ${table} FROM dwh.ReportFacts WHERE 1 = 0;`);
   const { recordsets: [groups, prevTotals, customTotals, infoRows, appRows] } = await request.query(`
     SET NOCOUNT ON;
+    ${await cardFacts('#f', { from, to }, `Id, CardId, EventDate, ${STK_ID} AS StkId, ${money('DoanhSo')} AS DoanhSo, ${money('LoiNhuan')} AS LoiNhuan`)}
     SELECT CardId, StkId, ${BILL_COUNT} AS SoBill, SUM(DoanhSo) AS DoanhSo, SUM(LoiNhuan) AS LoiNhuan,
            MAX(CASE WHEN rn = 1 THEN EventDate END) AS LastEventDate, MAX(CASE WHEN rn = 1 THEN Id END) AS LastId
     INTO #g
-    FROM (
-      SELECT *, ROW_NUMBER() OVER (PARTITION BY CardId, StkId ORDER BY EventDate DESC, Id DESC) AS rn
-      FROM (SELECT Id, CardId, EventDate, ${STK_ID} AS StkId, ${money('DoanhSo')} AS DoanhSo, ${money('LoiNhuan')} AS LoiNhuan
-            FROM dwh.ReportFacts WHERE ${where} AND ${HAS_CARD}) y
-    ) x
+    FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY CardId, StkId ORDER BY EventDate DESC, Id DESC) AS rn FROM #f) x
     GROUP BY CardId, StkId;
     ${await totalsByCard(computePeriods(from, to).m1, '#p', 'p_')}
     ${await totalsByCard(customRange, '#q', 'q_')}
@@ -393,7 +395,7 @@ async function loadCustomerBase({ from, to, storeScopeStkIds, stkFilter, customR
 // viết CardId IN (400 tham số) thì SQL Server có lúc quét cả domain.
 const MAX_LISTED_CARDS = 1000; // SQL Server nhận tối đa 1000 dòng 1 lần VALUES
 async function cardTableSql(request, scope, cardIds) {
-  if (!cardIds) return `SELECT DISTINCT CardId INTO #c FROM dwh.ReportFacts WHERE ${await factConditions(request, TRANSACTION_DOMAIN, { ...scope, keepDuplicates: true })} AND ${HAS_CARD};`;
+  if (!cardIds) return `SELECT DISTINCT CardId INTO #c FROM dwh.ReportFacts WHERE ${await factConditions(request, TRANSACTION_DOMAIN, scope)} AND ${HAS_CARD};`;
   const values = cardIds.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `(@card${i})`; });
   return `SELECT DISTINCT CardId INTO #c FROM (VALUES ${values.join(',')}) v(CardId);`;
 }
@@ -403,7 +405,7 @@ async function cardTableSql(request, scope, cardIds) {
 async function loadCardTenure(scope, cardIds) {
   const request = (await heavyPool()).request();
   const cardTable = await cardTableSql(request, scope, cardIds);
-  const allowed = await factConditions(request, TRANSACTION_DOMAIN, { storeScopeStkIds: scope.storeScopeStkIds, keepDuplicates: true }, 't_');
+  const allowed = await factConditions(request, TRANSACTION_DOMAIN, { storeScopeStkIds: scope.storeScopeStkIds }, 't_');
   const result = await request.query(`
     SET NOCOUNT ON;
     ${cardTable}
@@ -427,14 +429,12 @@ async function loadCardTenure(scope, cardIds) {
 async function loadDeptSales(scope, cardIds) {
   const request = (await heavyPool()).request();
   const cardTable = await cardTableSql(request, scope, cardIds);
-  const where = await factConditions(request, DEPT_DOMAIN, { ...scope, stkFilter: null }, 'd_');
   const result = await request.query(`
     SET NOCOUNT ON;
     ${cardTable}
-    SELECT CardId, TenNganhHang, SUM(DoanhSo) AS DoanhSo
-    FROM (SELECT CardId, JSON_VALUE(Dimensions, '$.TenNganhHang') AS TenNganhHang, ${money('DoanhSo')} AS DoanhSo
-          FROM dwh.ReportFacts WHERE ${where} AND CardId IN (SELECT CardId FROM #c)) x
-    WHERE TenNganhHang <> '' GROUP BY CardId, TenNganhHang;
+    ${await factsInto(request, '#d', DEPT_DOMAIN, { ...scope, stkFilter: null }, `CardId, JSON_VALUE(Dimensions, '$.TenNganhHang') AS TenNganhHang, ${money('DoanhSo')} AS DoanhSo`, { where: [HAS_CARD], prefix: 'd_' })}
+    SELECT d.CardId, d.TenNganhHang, SUM(d.DoanhSo) AS DoanhSo
+    FROM #d d JOIN #c c ON c.CardId = d.CardId WHERE d.TenNganhHang <> '' GROUP BY d.CardId, d.TenNganhHang;
   `);
   const map = new Map();
   for (const r of result.recordset) {

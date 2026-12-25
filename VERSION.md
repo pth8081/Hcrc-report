@@ -57,6 +57,14 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 15.5 — Báo cáo chân dung khách hàng: hết treo khi xem cả tháng
+
+**Theo yêu cầu người dùng (25/12/2026).** Số liệu, cột, bộ lọc giữ nguyên, chỉ nhanh hơn. Chi tiết: `bc-chan-dung-khach-hang.md` mục "Báo cáo nhiều dữ liệu".
+
+- Mọi sheet đọc bill 1 lần vào bảng tạm rồi mới cộng, đếm. Trước đây SQL Server có lúc dò lại cả tháng cho từng bill, nên lúc nhanh lúc treo vài phút.
+- Ô chọn "Siêu thị" không còn dò trong toàn bộ bill các năm, mở nhanh và không chạy tranh với báo cáo.
+- Thử với 780.000 dòng bill (hơn 230.000 bill mỗi tháng), lúc thống kê bị cũ: sheet "Tổng hợp" từ hơn 2 phút còn khoảng 7 giây, sheet "Chi tiết" từ hơn 45 giây còn khoảng 1 giây.
+
 ## 15.4 — Chương trình tích điểm: chọn danh sách thẻ khách hàng, tự nhận % DSMART của từng thẻ
 
 **Theo yêu cầu người dùng (25/12/2026).** Chi tiết: `bc-tich-diem.md` mục 1.2, 1.10.

@@ -632,5 +632,8 @@ Cách làm, dành cho người sửa code (`rp-server/lib/customerProfileCore.js
 - Lọc ngày, siêu thị, quyền xem, loại Kho và cộng dồn đều làm trong SQL.
 - Trên web chỉ tra tên, thẻ, ngành hàng cho 200 dòng đang hiện (`webPage()` ở `customerProfileRunner.js`).
 - Xuất gộp: các sheet dùng chung dữ liệu đã tải (`cachedBy()`).
+- Mọi phép cộng, đếm đi qua `factsInto()` (bản 15.5): chép bill trong kỳ vào bảng tạm gọn, mỗi bill 1 dòng, rồi mới tính. Không quay lại `NOT EXISTS` trên `dwh.ReportFacts`: xem 1 ngày rồi xem cả
+  tháng, hoặc thống kê của bảng bị cũ, là báo cáo chạy hàng phút.
+- Ô chọn "Siêu thị" lấy danh sách từ doanh thu theo ngày (`doanhthu_chinhanh`, chỉ đọc), không dò trong từng bill. Cách chọn và cách lọc không đổi.
 - Tra nhiều thẻ một lúc thì đưa danh sách thẻ vào bảng tạm `#c`, không chia nhỏ thành hàng trăm câu lệnh.
 - File Excel trên 20.000 dòng ghi cuốn chiếu (`lib/exportExcelStream.js`) để không hết bộ nhớ. Áp dụng cho mọi báo cáo.

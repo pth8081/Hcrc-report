@@ -542,7 +542,11 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
       return res.json(options);
     }
 
-    const { domain, valueField, labelField } = filterDef.optionsSource;
+    let { domain, valueField, labelField } = filterDef.optionsSource;
+    // Bill khách hàng: mỗi bill 1 dòng, dò mã siêu thị trong đó là đọc nhiều triệu dòng và chạy tranh với chính báo cáo (bản 15.5). Lấy danh sách siêu thị từ doanh
+    // thu theo ngày (mã kho nằm ở EntityCode, mỗi siêu thị mỗi ngày 1 dòng), chỉ đọc: có bill thì có doanh thu nên không thiếu siêu thị nào.
+    const storesFromRevenue = domain === 'khach_hang_giao_dich' && valueField === 'StkId';
+    if (storesFromRevenue) domain = 'doanhthu_chinhanh';
     // valueField/labelField chèn thẳng vào chuỗi SQL (JSON_VALUE path) —
     // dù đến từ DefinitionJson do admin cấu hình (không phải người dùng
     // cuối gõ), vẫn kiểm tra ký tự để nhất quán với nguyên tắc "không cột
@@ -585,7 +589,7 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // không phải Object.keys(). Field KHÔNG có cột persisted vẫn rơi về
     // JSON_VALUE(...) như cũ, không đổi hành vi.
     const persistedColumnNames = new Set(Object.values(PERSISTED_DIMENSION_COLUMNS));
-    const columnExpr = (f) => (persistedColumnNames.has(f) ? `[${f}]` : `JSON_VALUE(Dimensions, '$.${f}')`);
+    const columnExpr = (f) => (storesFromRevenue ? 'EntityCode' : persistedColumnNames.has(f) ? `[${f}]` : `JSON_VALUE(Dimensions, '$.${f}')`);
     const valueExpr = columnExpr(valueField);
     const labelExpr = columnExpr(labelField || valueField);
 
@@ -605,7 +609,9 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
       f => f === valueField || fieldsOf(definition).has(f) || (domain === 'don_dat_hang' && f === 'MaKho'), columnExpr)
       .map(condition => ` AND ${condition}`).join('');
     const result = await optionsRequest
-      .query(`
+      .query(storesFromRevenue ? `
+        SELECT DISTINCT EntityCode AS value, EntityCode AS label FROM dwh.ReportFacts WHERE Domain = @domain AND EntityCode IS NOT NULL${scopeSql}
+      ` : `
         ;WITH ranked AS (
           SELECT
             ${valueExpr} AS value,

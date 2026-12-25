@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 15.5 — Báo cáo chân dung khách hàng: hết treo khi xem cả tháng
+
+Không đổi CSDL, không build lại trang nào, không chạy script. Chỉ up code và khởi động lại service báo cáo.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c factsInto /opt/Hcrc-report/rp-server/lib/customerProfileCore.js` phải ra số lớn hơn 0.
+2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở "Báo cáo chân dung khách hàng", chọn 1 ngày rồi bấm "Lọc", sau đó chọn từ 01/12 đến hôm nay và bấm "Lọc" lại, ở cả sheet "Chi tiết" và "Tổng hợp". Ô "Siêu thị" phải hiện danh sách, không đứng ở "Đang tải...".
+Nếu vẫn quá 1 phút: gửi lại ảnh màn hình có số giây và khoảng ngày đã chọn.
+
+---
+
 ## 15.4 — Chương trình tích điểm: chọn danh sách thẻ khách hàng, tự nhận % DSMART của từng thẻ
 
 **CSDL trước, code sau.** Làm bản 15.3 trước nếu chưa làm.
