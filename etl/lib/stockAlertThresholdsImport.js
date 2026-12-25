@@ -17,6 +17,7 @@
 // không được ảnh hưởng ngưỡng của siêu thị khác; route còn chặn theo storeScope. Trong 1 siêu
 // thị: mặc định cập nhật/thêm, "Thay toàn bộ" mới xoá dòng không có trong file (importPlan.js).
 const ExcelJS = require('exceljs');
+const { readNumber } = require('./numberCell');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { missingColumns, deleteByIds } = require('./importPlan');
@@ -55,8 +56,9 @@ function parseSheet(sheet) {
     if (!maHang) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaHang`); return; }
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaDiem`); return; }
     if (str(nguongRaw) === '') { rowErrors.push(`Dòng ${rowNumber}: thiếu NguongCanhBao (mã hàng "${maHang}")`); return; }
-    const nguongCanhBao = Number(nguongRaw);
-    if (!Number.isFinite(nguongCanhBao)) { rowErrors.push(`Dòng ${rowNumber}: NguongCanhBao "${nguongRaw}" không phải số hợp lệ`); return; }
+    const { value: nguongCanhBao, error: nguongError } = readNumber(nguongRaw);
+    if (nguongError) { rowErrors.push(`Dòng ${rowNumber} (mã hàng "${maHang}"): "NguongCanhBao" ${nguongError}`); return; }
+    if (nguongCanhBao === null) { rowErrors.push(`Dòng ${rowNumber}: thiếu NguongCanhBao (mã hàng "${maHang}")`); return; }
     rows.push({ rowNumber, maHang, maDiem, nguongCanhBao, tenHang: tenHang || null, nhaCungCap: nhaCungCap || null });
   });
 

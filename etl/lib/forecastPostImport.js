@@ -24,6 +24,7 @@ const ALL_STORES_SENTINEL = 'ALL';
 const TARGET_SHEET_NAME = 'Ma hang';
 const PRICING_SHEET_NAME = 'Chi tiet sieu thi';
 const ExcelJS = require('exceljs');
+const { numberRow } = require('./numberCell');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { deleteByIds } = require('./importPlan');
@@ -186,12 +187,13 @@ function parseTargetSheet(sheet) {
     throw new Error(`Sheet "${TARGET_SHEET_NAME}" thiếu cột "${missingHeaders.join('", "')}" — có thể đang dùng file mẫu CŨ, tải lại đúng file HIỆN TẠI (nút "Xuất Excel" trên trang, hoặc "Tải file mẫu" nếu nhập mới) rồi điền tiếp, KHÔNG xoá cột nào có sẵn trong file`);
   }
 
-  const rows = [];
+  const rows = [], numberErrors = [];
   // Dòng cùng mã, cùng phạm vi xử lý ở route sau khi quy mã kho về Mã Điểm (lib/forecastPostRows.js).
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
     const str = (v) => (v != null ? String(v).trim() : '');
+    const num = numberRow(), numCell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
 
     const maHang = str(cell(col.MaHang));
     if (!maHang) return; // dòng trống bỏ qua
@@ -223,8 +225,8 @@ function parseTargetSheet(sheet) {
       maDiemLoaiTruMart,
       apDungMinimart,
       maDiemLoaiTruMinimart,
-      giaBan: cell(col.GiaBan),
-      giaKM: cell(col.GiaKM),
+      giaBan: num('Giá bán', numCell(col.GiaBan)),
+      giaKM: num('Giá KM', numCell(col.GiaKM)),
       schemeKM: str(cell(col.SchemeKM)) || null,
       maHangTangKem: str(cell(col.MaHangTangKem)) || null,
       // "HOT" (bản mới 21/12/2026, theo yêu cầu người dùng — "ra đúng
@@ -235,9 +237,10 @@ function parseTargetSheet(sheet) {
       hot: str(cell(col.Hot)) || null,
       donViSanPham: str(cell(col.DonViSanPham)) || null
     });
+    if (num.errors.length) numberErrors.push(`Sheet "${TARGET_SHEET_NAME}" dòng ${rowNumber} (mã hàng "${maHang}"): ${num.errorText()}`);
   });
 
-  return { rows, missing: missingFields(TARGET_FIELDS, col) };
+  return { rows, numberErrors, missing: missingFields(TARGET_FIELDS, col) };
 }
 
 function buildTargetInsertBatches(campaignId, rows, importedBy) {
@@ -389,11 +392,12 @@ function parsePricingSheet(sheet) {
     throw new Error(`Sheet "${PRICING_SHEET_NAME}" thiếu cột "${missingHeaders.join('", "')}" — có thể đang dùng file mẫu CŨ, tải lại đúng file HIỆN TẠI (nút "Xuất Excel" trên trang, hoặc "Tải file mẫu" nếu nhập mới) rồi điền tiếp, KHÔNG xoá cột nào có sẵn trong file`);
   }
 
-  const rows = [];
+  const rows = [], numberErrors = [];
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
     const str = (v) => (v != null ? String(v).trim() : '');
+    const num = numberRow(), numCell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
 
     const maHang = str(cell(col.MaHang));
     if (!maHang) return; // dòng trống bỏ qua
@@ -418,14 +422,15 @@ function parsePricingSheet(sheet) {
       maDiemLoaiTruMart,
       apDungMinimart,
       maDiemLoaiTruMinimart,
-      giaBan: cell(col.GiaBan),
-      giaKM: cell(col.GiaKM),
+      giaBan: num('Giá bán', numCell(col.GiaBan)),
+      giaKM: num('Giá KM', numCell(col.GiaKM)),
       schemeKM: str(cell(col.SchemeKM)) || null,
       maHangTangKem: str(cell(col.MaHangTangKem)) || null
     });
+    if (num.errors.length) numberErrors.push(`Sheet "${PRICING_SHEET_NAME}" dòng ${rowNumber} (mã hàng "${maHang}"): ${num.errorText()}`);
   });
 
-  return { rows, missing: missingFields(PRICING_FIELDS, col) };
+  return { rows, numberErrors, missing: missingFields(PRICING_FIELDS, col) };
 }
 
 function buildPricingInsertBatches(campaignId, rows, importedBy) {
@@ -569,8 +574,8 @@ async function parseForecastPostFile(buffer) {
     throw new Error(`File không có sheet nào tên "${TARGET_SHEET_NAME}" hoặc "${PRICING_SHEET_NAME}" — tải lại đúng file mẫu rồi điền tiếp, KHÔNG đổi tên tab.`);
   }
   return {
-    targets: targetSheet ? parseTargetSheet(targetSheet) : { rows: [], missing: [] },
-    pricing: pricingSheet ? parsePricingSheet(pricingSheet) : { rows: [], missing: [] }
+    targets: targetSheet ? parseTargetSheet(targetSheet) : { rows: [], numberErrors: [], missing: [] },
+    pricing: pricingSheet ? parsePricingSheet(pricingSheet) : { rows: [], numberErrors: [], missing: [] }
   };
 }
 

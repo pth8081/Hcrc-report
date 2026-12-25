@@ -58,6 +58,7 @@
 // không có cột) giữ nguyên hành vi cũ 100% — EntityCode = MaSieuThi, không
 // thêm field nào vào TargetsJson.
 const ExcelJS = require('exceljs');
+const { numberRow, readNumber } = require('./numberCell');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { identicalRowNote } = require('./importPlan');
@@ -82,17 +83,9 @@ function extractCellValue(raw) {
   return raw;
 }
 
-// Số kiểu Việt Nam gõ vào ô định dạng Text (dấu phẩy thập phân, dấu chấm
-// ngăn nghìn TUỲ CHỌN — vd "15,5" hoặc "1.234,56") — Number() chuẩn JS đọc
-// "," như ký tự lạ nên ra NaN, trước đây rơi vào nhánh "giữ nguyên chuỗi
-// gốc" (lưu "15,5" dạng string vào TargetsJson thay vì số 15.5), công thức
-// báo cáo tính sai âm thầm. CHỈ áp dụng khi khớp CHẶT mẫu số kiểu này —
-// tránh đoán nhầm 1 chuỗi không phải số (vd mã tự do) thành số.
-function parseVietnameseNumber(str) {
-  if (!/^-?\d{1,3}(\.\d{3})*,\d+$/.test(str) && !/^-?\d+,\d+$/.test(str)) return undefined;
-  const n = Number(str.replace(/\./g, '').replace(',', '.'));
-  return Number.isFinite(n) ? n : undefined;
-}
+// Cột chỉ tiêu phải là số: đọc theo lib/numberCell.js, không đọc được thì báo lỗi theo dòng. Cột tên khác (người nhập tự thêm, vd tên siêu thị, ghi chú) có thể là chữ
+// thật nên chỉ đổi thành số khi chắc chắn là số.
+const NUMERIC_TARGET = /^(ChiTieu|UocThucHien|KeHoach)/i;
 
 // Ngày "31" của tháng chỉ có 30 ngày (vd 20260931) là NGÀY KHÔNG TỒN TẠI —
 // gặp thật trong file mẫu (dòng cuối bảng lịch, rõ ràng do công thức Excel
@@ -263,23 +256,20 @@ function parseGenericShape(sheet, detected) {
     }
 
     const targets = {};
+    const num = numberRow();
     for (const { name, colNumber } of targetCols) {
-      const v = extractCellValue(row.getCell(colNumber).value);
-      if (v === null || v === undefined || v === '') continue;
-      if (typeof v === 'number') {
-        targets[name] = v;
+      const raw = row.getCell(colNumber).value;
+      if (NUMERIC_TARGET.test(name)) {
+        const value = num(name, raw);
+        if (value !== null) targets[name] = value;
         continue;
       }
-      const num = Number(v);
-      if (Number.isFinite(num)) {
-        targets[name] = num;
-      } else if (typeof v === 'string') {
-        const vn = parseVietnameseNumber(v.trim());
-        targets[name] = vn !== undefined ? vn : v;
-      } else {
-        targets[name] = v;
-      }
+      const v = extractCellValue(raw);
+      if (v === null || v === undefined || v === '' || (typeof v === 'object' && v.error)) continue;
+      const { value, error } = readNumber(v);
+      targets[name] = error || value === null ? v : value;
     }
+    if (num.errors.length) { rowErrors.push(`Dòng ${rowNumber} ("${entityCode}" tháng ${thang}): ${num.errorText()}`); return; }
     if (trangThai) targets.TrangThai = trangThai;
     // Ghi thêm MaSieuThi/MaNganhHang GỐC vào TargetsJson (ngoài việc đã ghép
     // vào EntityCode) — công thức báo cáo đọc thẳng "target.MaSieuThi"/
@@ -348,12 +338,9 @@ function parseLdtdDailyShape(sheet, detected) {
     }
     if (!hasDoanhThu && !hasBill) { rowErrors.push(`Dòng ${rowNumber}: thiếu cả "Doanh thu" và "Bill"`); return; }
 
-    const doanhThu = Number(doanhThuRaw);
-    const bill = Number(billRaw);
-    if (!Number.isFinite(doanhThu) || !Number.isFinite(bill)) {
-      rowErrors.push(`Dòng ${rowNumber}: "Doanh thu"/"Bill" phải là số (đang là "${doanhThuRaw}"/"${billRaw}")`);
-      return;
-    }
+    const num = numberRow();
+    const doanhThu = num('Doanh thu', doanhThuRaw), bill = num('Bill', billRaw);
+    if (num.errors.length) { rowErrors.push(`Dòng ${rowNumber}: ${num.errorText()}`); return; }
 
     const targets = { ChiTieuDoanhThu: Math.trunc(doanhThu), ChiTieuGiaoDich: Math.trunc(bill) };
     if (nhomDiemCol !== -1) {
@@ -418,12 +405,9 @@ function parseHcrcDailyShape(sheet, detected, duplicates) {
       return;
     }
 
-    const giaTriRaw = extractCellValue(row.getCell(giaTriCol).value);
-    const giaTri = Number(giaTriRaw);
-    if (!Number.isFinite(giaTri)) {
-      rowErrors.push(`Dòng ${rowNumber}: "Giá trị chỉ tiêu" phải là số (đang là "${giaTriRaw}")`);
-      return;
-    }
+    const { value: giaTriDoc, error: giaTriError } = readNumber(row.getCell(giaTriCol).value);
+    if (giaTriError) { rowErrors.push(`Dòng ${rowNumber}: "Giá trị chỉ tiêu" ${giaTriError}`); return; }
+    const giaTri = giaTriDoc || 0; // ô trống tính là 0 như trước
 
     const key = `${dateISO}|${entityCode}`;
     if (!groups.has(key)) {

@@ -16,6 +16,7 @@
 // không đổi schema) — chỉ gộp ĐÚNG bước ĐÓNG GÓI FILE (nhập/xuất/tải mẫu),
 // giữ nguyên khả năng "Tính tự động" trọng số RIÊNG (không cần sửa file).
 const ExcelJS = require('exceljs');
+const { numberRow, readNumber } = require('./numberCell');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { makeKey, sameValue, deleteByIds } = require('./importPlan');
@@ -212,11 +213,8 @@ function parseSkuEntries(sheet) {
     if (rowNumber === 1) return;
     const cell = (colIndex) => (colIndex === -1 ? null : resolveCellValue(row.getCell(colIndex).value));
     const str = (v) => (v != null ? String(v).trim() : '');
-    // Số gõ dạng chữ ("9") đổi thành số, không thì phép cộng bên dưới nối chuỗi.
-    const num = (colIndex) => {
-      const v = cell(colIndex);
-      return typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v;
-    };
+    const readNum = numberRow();
+    const num = (label, colIndex, options) => readNum(label, colIndex === -1 ? null : row.getCell(colIndex).value, options);
 
     const rawMaHang = str(cell(col.MaHang));
     if (!rawMaHang) return; // dòng trống bỏ qua
@@ -239,7 +237,7 @@ function parseSkuEntries(sheet) {
     // chặn dòng — vẫn nhập, admin tự xem lại nếu thấy cảnh báo này). Chuyển
     // sang `rowWarnings` ở bản 14.32 (TRƯỚC Ở `rowErrors`, sai lẫn với
     // "bị bỏ qua" dù dòng này KHÔNG bị loại trừ).
-    const taxRate = num(col.TaxRate);
+    const taxRate = num('Thuế', col.TaxRate, { percent: true });
     if (typeof taxRate === 'number' && taxRate >= 1) {
       rowWarnings.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: Thuế = ${taxRate} — có vẻ nhập SỐ NGUYÊN (vd "10") thay vì PHÂN SỐ ("0.1" = 10%), kiểm tra lại định dạng ô này (dòng VẪN ĐƯỢC NHẬP, chỉ là cảnh báo).`);
     }
@@ -253,10 +251,12 @@ function parseSkuEntries(sheet) {
       rowWarnings.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber}: Thuế = ${taxRate} — giá trị KHÔNG HỢP LỆ (Thuế ≤ -100% làm công thức "Doanh thu kế hoạch"/"Giá trị tồn" chia cho 0 hoặc số âm), kiểm tra lại ô này (dòng VẪN ĐƯỢC NHẬP, chỉ là cảnh báo — nhưng "Doanh thu kế hoạch" của dòng này sẽ SAI: TRỐNG/0 nếu Thuế đúng bằng -100%, hoặc 1 số ÂM vô nghĩa nếu Thuế nhỏ hơn -100%).`);
     }
 
-    const giaBanLe = num(col.GiaBanLe);
-    const giaKmMart = num(col.GiaKmMart);
-    const giaKmMini = num(col.GiaKmMini);
-    const soLuongKeHoachTotal = num(col.SoLuongKeHoachTotal);
+    const giaBanLe = num('Giá bán lẻ', col.GiaBanLe);
+    const giaKmMart = num('Giá khuyến mại MART', col.GiaKmMart);
+    const giaKmMini = num('Giá khuyến mại Mini', col.GiaKmMini);
+    const soLuongKeHoachTotal = num('Số lượng kế hoạch (cả chuỗi)', col.SoLuongKeHoachTotal);
+    const percentKm = num('Total KM', col.PercentKm, { percent: true });
+    if (readNum.errors.length) { rowErrors.push(`Sheet "${SKU_SHEET_NAME}" dòng ${rowNumber} (mã "${maHang}"): ${readNum.errorText()}`); return; }
 
     if (!entriesByMaHang.has(maHang)) entriesByMaHang.set(maHang, []);
     entriesByMaHang.get(maHang).push({
@@ -268,7 +268,7 @@ function parseSkuEntries(sheet) {
       giaKmMart,
       giaKmMini,
       promoNote: str(cell(col.PromoNote)) || null,
-      percentKm: num(col.PercentKm),
+      percentKm,
       taxRate,
       applyScope,
       soLuongKeHoachTotal
@@ -548,10 +548,10 @@ function parseStoreWeightRows(sheet) {
     if (!maDiem && (weightRaw === null || weightRaw === undefined || weightRaw === '')) return; // dòng trống
     if (!maDiem) { rowErrors.push(`Sheet "${STORE_WEIGHT_SHEET_NAME}" dòng ${rowNumber}: thiếu MaDiem`); return; }
 
-    const weight = Number(weightRaw);
-    if (!Number.isFinite(weight)) { rowErrors.push(`Sheet "${STORE_WEIGHT_SHEET_NAME}" dòng ${rowNumber}: StoreWeight "${weightRaw}" không phải số hợp lệ`); return; }
+    const weight = readNumber(row.getCell(col.StoreWeight).value);
+    if (weight.error) { rowErrors.push(`Sheet "${STORE_WEIGHT_SHEET_NAME}" dòng ${rowNumber} (mã điểm "${maDiem}"): "Trọng số" ${weight.error}`); return; }
 
-    rows.push({ rowNumber, maDiem, storeWeight: weight });
+    rows.push({ rowNumber, maDiem, storeWeight: weight.value || 0 });
   });
 
   return { rows, rowErrors };
