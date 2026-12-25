@@ -818,6 +818,11 @@ function buildSegmentRows(section, currentMap, lastYearMap, m1Map, targetMap, ng
     totalFields.tyLeDatTotal = pctOrNull(sums.thucDat.total, overrideChiTieuTotal);
     totalFields.tyLeDatBanLe = null;
     totalFields.tyLeDatBanBuon = null;
+    // Chỉ tiêu lãi gộp chỉ nhập cho cả công ty, không có theo siêu thị: đang xem vài siêu thị mà chia cho số cả công ty thì ra % thấp vô lý, nên để trống (bản 14.97).
+    for (const key of ['Total', 'BanLe', 'BanBuon']) {
+      totalFields[`chiTieuLaiGop${key}`] = null;
+      totalFields[`tyLeLaiGopSoChiTieu${key}`] = null;
+    }
   }
 
   rows.push({
@@ -850,6 +855,20 @@ const DAILY_STORE_TARGET_LABEL_MAP = {
   'sales-targets-hcrc': 'Chỉ tiêu HCRC',
   'sales-targets-ldtd': 'Chỉ tiêu Lãnh đạo Tập đoàn'
 };
+
+// Ngành hàng có doanh thu nhưng nằm ngoài 12 ngành của báo cáo thì không có dòng, không vào tổng (bản 14.97: nhắc, không tự thêm vào).
+function otherDeptWarning(rows, stkFilter, isExcludedStk, filterValues, range) {
+  if (filterValues.__storeScope) return []; // người chỉ được xem vài siêu thị
+  const known = new Set(NGANH_HANG_LIST.map(item => item.code));
+  const others = [...groupByDeptId(rows, stkFilter, isExcludedStk)]
+    .map(([code, r]) => ({ code: String(code).trim(), name: r.dimensions?.TenNganhHang, amount: Math.round(r.measures?.DoanhThu || 0) }))
+    .filter(d => !known.has(d.code) && d.amount !== 0)
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+  if (!others.length) return [];
+  const money = (v) => `${v.toLocaleString('vi-VN')}đ`;
+  const list = others.slice(0, 10).map(d => `${d.code} ${d.name || '(chưa khai tên)'} (${money(d.amount)})`).join(', ') + (others.length > 10 ? '...' : '');
+  return [`Chưa tính ${others.length} ngành hàng ngoài danh mục 12 ngành của báo cáo: ${list}. Tổng ${money(others.reduce((t, d) => t + d.amount, 0))}, từ ${formatDateVN(range.from, '/')} đến ${formatDateVN(range.to, '/')}.`];
+}
 
 async function runNganhHangBrgReport(definition, filterValues = {}) {
   const targetDomain = definition.targetDomain;
@@ -1073,6 +1092,7 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
   assignSttIfPresent(rows, columns);
 
   const warnings = [
+    ...otherDeptWarning(currentRows, stkFilterBySection.brg, isExcludedStk, filterValues, range),
     ...(excludeHongHuy
       ? ['Bộ lọc "Bỏ hàng hỏng hủy" đang BẬT — cột "Giá trị hàng hỏng hủy" vẫn hiện đúng số thật, nhưng Lãi gộp (Giá trị/Tỷ lệ, cả % so chỉ tiêu/% so cùng kỳ năm trước) KHÔNG trừ hàng hỏng hủy nữa (= margin thô theo doanh thu).']
       : []),
