@@ -884,7 +884,7 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
       // TRÒN thứ 2, RIÊNG cho 2 nhóm cột "Hoá đơn theo khoảng giá trị" —
       // xem lib/khachHangTuanRunner.js:buildHoaDonChartImages().
       const buffer = definition.sourceType === 'khachHangTuan'
-        ? await exportExcelWithChartSheet(exportDefinition, projected, buildChartImages(projected), [
+        ? await exportExcelWithChartSheet({ ...exportDefinition, sheetName: definition.title }, projected, buildChartImages(projected), [
             { name: 'Biểu đồ HĐ', images: buildHoaDonChartImages(projected) }
           ])
         : await exportExcel(exportDefinition, projected);

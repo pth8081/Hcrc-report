@@ -721,7 +721,7 @@ async function exportMultiSheetExcel(sheets) {
 // không cần sửa).
 async function exportExcelWithChartSheet(definition, rows, chartImages, extraChartSheets = []) {
   const book = createBook(rows.length);
-  await addReportSheet(book, definition, rows);
+  await addReportSheet(book, definition, rows, definition.sheetName);
   addChartImagesSheet(book, chartImages, 'Biểu đồ');
   for (const sheet of extraChartSheets) {
     addChartImagesSheet(book, sheet.images, sheet.name);

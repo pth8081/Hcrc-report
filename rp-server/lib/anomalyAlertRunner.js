@@ -16,6 +16,7 @@ const { loadDefinition, runDefinitionForExport } = require('./reportRunner');
 const { resolvePreset, resolveFilterValues } = require('./reportEmailFilters');
 const { ownerStoreScope } = require('./scheduleOwner');
 const { resolveReportHeading, formatDateVN } = require('./reportTitleDate');
+const { lastYearOf } = require('./comparePeriods');
 
 function pad(n) { return String(n).padStart(2, '0'); }
 function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
@@ -24,13 +25,9 @@ function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pa
 // 'previousPeriod' — cùng ĐỘ DÀI ngày, liền ngay TRƯỚC kỳ hiện tại.
 // 'samePeriodLastYear' — lùi đúng 1 năm dương lịch (giữ nguyên ngày/tháng).
 function resolveComparisonRange(range, mode) {
+  if (mode === 'samePeriodLastYear') return lastYearOf(range); // 29/02 -> 28/02, quy tắc A13 (bản 14.99)
   const from = new Date(`${range.from}T00:00:00`);
   const to = new Date(`${range.to}T00:00:00`);
-  if (mode === 'samePeriodLastYear') {
-    const f = new Date(from); f.setFullYear(f.getFullYear() - 1);
-    const t = new Date(to); t.setFullYear(t.getFullYear() - 1);
-    return { from: toDateStr(f), to: toDateStr(t) };
-  }
   const lengthDays = Math.round((to - from) / 86400000) + 1;
   const newTo = new Date(from); newTo.setDate(newTo.getDate() - 1);
   const newFrom = new Date(newTo); newFrom.setDate(newFrom.getDate() - lengthDays + 1);

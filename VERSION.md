@@ -64,7 +64,9 @@ Người dùng chốt 25/12/2026: *"Có đổi LFL theo ngày đang chọn quy t
 - **Báo cáo khách hàng theo tuần**: LFL trước là trung bình 1 tuần của tháng cùng kỳ năm trước, nên chọn 01/01 đến 17/02/2026 (48 ngày) thì "Tỷ lệ W/LFL" của Bill ra hơn 600%. Nay LFL là tổng của
   01/01 đến 17/02/2025. Xem theo tuần thì LFL là đúng 7 ngày đó của năm trước, số khác bản cũ một chút. Dòng thời gian ghi thêm khoảng ngày của LFL.
 - **Đã rà các báo cáo khác có so năm trước**: 4 báo cáo "Doanh thu cuối ngày", MTD theo kế hoạch, Doanh thu ngành hàng theo MTD, Doanh thu - Nhập hàng theo ngành hàng, Push Sale, Kinh doanh
-  theo tuần (MTD-1), Cảnh báo bất thường đều đã lấy đúng các ngày đang chọn. Không sửa gì ở các báo cáo này.
+  theo tuần (MTD-1) đều đã lấy đúng các ngày đang chọn. Không sửa gì ở các báo cáo này.
+- **Cảnh báo bất thường**, kiểu so "Cùng kỳ năm trước": kỳ xem có ngày 29/02 thì trước lấy tới 01/03 năm trước, nay lấy tới 28/02. Ngày khác không đổi.
+- File Excel của Báo cáo khách hàng theo tuần: tên sheet số liệu là tên báo cáo, không còn bị cắt giữa rồi dính ngày của kỳ so sánh ("Báo cáo khách hàng…– 31-12-2025").
 
 ## 14.98 — Báo cáo khách hàng theo tuần: có số "Giá trị hoá đơn" khi xem ngày cũ
 

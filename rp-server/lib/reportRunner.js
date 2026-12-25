@@ -221,7 +221,7 @@ async function runBySourceType(definition, filterValues, pagination) {
   }
   // 'khachHangTuan' (bản 11.24, theo yêu cầu đội MKT) — "Báo cáo khách
   // hàng theo tuần": MỖI DÒNG/mã Điểm, so sánh Tuần này/Tuần trước/LFL
-  // (trung bình tuần cùng kỳ năm trước) cho Bill/AOV/Doanh số x
+  // (đúng các ngày đó của năm trước) cho Bill/AOV/Doanh số x
   // Total/Qua thẻ — xem lib/khachHangTuanRunner.js.
   if (definition.sourceType === 'khachHangTuan') {
     return runKhachHangTuanReport(definition, filterValues);
