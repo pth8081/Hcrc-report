@@ -9,7 +9,7 @@ const { exportMultiSheetExcel } = require('../lib/exportFile');
 const { sendMail } = require('../lib/mailer');
 const { logAction } = require('../lib/auditLog');
 const { isSchedulerLeader } = require('../lib/clusterLeader');
-const { loadPrograms, loadLedger, TICH_DIEM_SHEET_OPTIONS } = require('../lib/tichDiemRunner');
+const { loadPrograms, loadTotals, TICH_DIEM_SHEET_OPTIONS } = require('../lib/tichDiemRunner');
 
 const REPORT_ID = 'bc-tich-diem';
 const SEND_FROM = '07:30';
@@ -23,14 +23,6 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 const vnMinute = (date) => new Date(date.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
-
-function totalsOf(ledger) {
-  const t = { dat: 0, tra: 0, tich: 0, tru: 0 };
-  for (const r of ledger) {
-    if (r.Loai === 'T') { t.dat += 1; t.tich += r.DiemChuongTrinh; } else { t.tra += 1; t.tru += r.DiemChuongTrinh; }
-  }
-  return t;
-}
 
 async function loadLog(programId, day) {
   const pool = await getPool('RP');
@@ -79,26 +71,26 @@ function buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, 
 <h2 style="font-size:18px;">${esc(program.name)}: ngày ${formatDateVN(day, '/')}</h2>
 ${closed ? `<p style="background:#fff4d6;border-left:4px solid #e0a100;padding:8px 12px;"><b>Chương trình đã hết hiệu lực, hệ thống đã dừng tích điểm.</b></p>` : ''}
 ${stale ? '<p style="color:#c00000;">Job tính điểm chưa chạy lại sau nửa đêm, số liệu cuối ngày có thể thiếu.</p>' : ''}
-<table cellspacing="6"><tr>${card('Bill được tích', vn(dayTotals.dat))}${card('Bill trả, huỷ', vn(dayTotals.tra))}${card('Điểm tích', vn(dayTotals.tich))}${card('Điểm trừ', vn(dayTotals.tru))}</tr></table>
+<table cellspacing="6"><tr>${card('Bill được tích', vn(dayTotals.soBillDat))}${card('Bill trả, huỷ', vn(dayTotals.soBillTra))}${card('Điểm tích', vn(dayTotals.diemTich))}${card('Điểm trừ', vn(dayTotals.diemTru))}</tr></table>
 ${rows.length ? `<table style="border-collapse:collapse;width:100%;"><tr>${head}</tr>${body}</table>` : '<p>Không có bill nào.</p>'}
 ${rows.length > BODY_ROWS ? `<p style="font-size:12px;color:#5a6672;">Thư chỉ hiện ${BODY_ROWS} bill đầu, file kèm có đủ ${vn(rows.length)} dòng.</p>` : ''}
-<p style="font-size:13px;">Luỹ kế từ ${formatDateVN(program.tuNgay, '/')} đến ${formatDateVN(day, '/')}: ${vn(allTotals.dat)} bill được tích, ${vn(allTotals.tra)} bill trả hoặc huỷ, khách còn ${vn(allTotals.tich + allTotals.tru)} điểm.</p>
+<p style="font-size:13px;">Luỹ kế từ ${formatDateVN(program.tuNgay, '/')} đến ${formatDateVN(day, '/')}: ${vn(allTotals.soBillDat)} bill được tích, ${vn(allTotals.soBillTra)} bill trả hoặc huỷ, khách còn ${vn(allTotals.diemConLai)} điểm.</p>
 <p style="font-size:13px;">${state}</p>
 <p style="font-size:12px;color:#5a6672;">Đang tính thử: chưa ghi điểm nào vào DSMART. File kèm có thông tin khách hàng, chỉ dùng nội bộ.</p></div>`;
 }
 
 /** Gửi số liệu ngày `day` của 1 chương trình. Trả false khi không có gì để gửi. */
 async function sendProgramMail(program, day, { today, stale }) {
-  const { rows: dayLedger } = await loadLedger(program, { from: day, to: day }, {});
+  const dayTotals = await loadTotals(program, { from: day, to: day }, {});
   const closed = day >= program.denNgay;
-  if (day > program.denNgay && !dayLedger.length) return false;
-  const { rows: allLedger } = await loadLedger(program, { from: program.tuNgay, to: day }, {});
+  if (day > program.denNgay && !(dayTotals.soBillDat + dayTotals.soBillTra)) return false;
+  const allTotals = await loadTotals(program, { from: program.tuNgay, to: day }, {});
   const { attachment, detail } = await buildWorkbook(program, day);
   await sendMail({
     to: program.emails,
     subject: `[${program.name}] ${closed ? 'Chương trình đã đóng, báo cáo' : 'Báo cáo'} ngày ${formatDateVN(day, '.')}`,
     text: `Báo cáo tích điểm "${program.name}" ngày ${formatDateVN(day, '/')}. Xem file kèm.`,
-    html: buildHtml({ program, day, today, dayTotals: totalsOf(dayLedger), allTotals: totalsOf(allLedger), detail, closed, stale }),
+    html: buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, stale }),
     attachments: [attachment]
   });
   return true;
@@ -115,12 +107,12 @@ async function runDue(date = new Date()) {
     for (const program of await loadPrograms()) {
       if (!program.daMo || day < program.tuNgay || day > addDays(program.denNgay, program.soNgayTra)) continue;
       const log = await loadLog(program.id, day);
-      if (log && (log.Status === 'SUCCESS' || log.Attempts >= MAX_ATTEMPTS)) continue;
+      if (log && (log.Status !== 'FAILED' || log.Attempts >= MAX_ATTEMPTS)) continue;
       const stale = !program.lastRunAt || vnMinute(program.lastRunAt).slice(0, 10) < today;
       if (stale && now.slice(11) < WAIT_UNTIL) continue;
       try {
         const sent = await sendProgramMail(program, day, { today, stale });
-        await saveLog(program.id, day, 'SUCCESS', null);
+        await saveLog(program.id, day, sent ? 'SUCCESS' : 'SKIPPED', null); // SKIPPED: ngày không có gì để gửi
         if (sent) await logAction(SYSTEM_REQ, { module: 'Báo cáo tích điểm', actionType: 'GUI_TU_DONG', targetObject: String(program.id), description: `Gửi báo cáo tích điểm "${program.name}" ngày ${day} tới ${program.emails}` });
       } catch (err) {
         await saveLog(program.id, day, 'FAILED', err.message);

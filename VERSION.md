@@ -64,8 +64,11 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 - Trang ETL mới "Chương trình tích điểm": thời gian, siêu thị, nhiều điều kiện "bill từ X đến dưới Y hưởng p%", điểm tối đa 1 bill, số ngày cho trả hàng (mặc định 7), email người quản lý.
   Có "Tính thử 7 ngày gần nhất", "Tạm dừng", "Kết thúc chương trình", "Nhân bản".
 - Tự mở lúc 5h sáng ngày bắt đầu, tự đóng lúc 24h ngày kết thúc. Job "Tích điểm theo chương trình" tự bật, tự tắt theo chương trình; tắt tay ở trang "Đồng bộ" thì không tự bật lại.
-- % khai là tổng điểm khách được hưởng, đã gồm 1% DSMART tự tích. Khách trả hàng, huỷ bill thì tự trừ, dòng màu đỏ. Đóng chương trình rồi vẫn trừ bill trả trong số ngày đã khai.
+- % khai là tổng khách được hưởng, ô "% DSMART đang tự tích" cho biết phần DSMART đã cộng: khai 5%, DSMART 1% thì chương trình cộng 4%, khách trả hàng thì chỉ trừ 4%. Có đối chiếu với % DSMART tích thật.
+  Khách trả hàng, huỷ bill thì tự trừ, dòng màu đỏ. Đóng chương trình rồi vẫn trừ bill trả trong số ngày đã khai.
 - "Báo cáo tích điểm" ở menu "Báo cáo MKT": 4 sheet, xuất gộp Excel, PDF. Email 7h30 sáng hằng ngày kèm file đủ dòng, và thông báo khi chương trình đóng.
+- Chỉ tính bill bán lẻ có quẹt thẻ, không tính bán buôn.
+- Bill mua trước giờ đóng mà về máy chủ chậm vẫn được tích trong 2 ngày. Sang tháng, DSMART dọn bill tháng cũ thì điểm đã ghi vẫn giữ.
 - **Chưa ghi gì vào DSMART.** Không đổi báo cáo nào đang chạy.
 
 ## 14.99 — LFL là đúng các ngày đang chọn của năm trước

@@ -10,7 +10,7 @@ const { rescheduleJob } = require('../../jobs/scheduler');
 const { fetchBills, fetchSourceState } = require('../../jobs/loyaltyPoints');
 const { nowVn, loadPrograms, loadProgram, loadStoreLookup, loadLoyaltyJob, switchLoyaltyJob } = require('../../lib/loyaltyStore');
 const {
-  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, addDays, closeDay, earnRow, isIsoDate, lastMinute, needsJob, normalizeConditions, statusOf
+  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, addDays, closeDay, earnRow, isIsoDate, lastMinute, needsJob, normalizeConditions, normalizeDsmartPercent, percentOf, statusOf, storeInScope
 } = require('../../lib/loyaltyCalc');
 
 const POOL = 'DWH_PROMO_IMPORTER';
@@ -38,8 +38,9 @@ async function listStores() {
 }
 
 /** Phần quyết định bill nào được bao nhiêu điểm. */
-async function readRules(body) {
+async function readRules(body, old) {
   const dieuKien = normalizeConditions(body.dieuKien);
+  const phanTramDsmart = normalizeDsmartPercent(body.phanTramDsmart, dieuKien);
   const phamVi = String(body.phamVi || 'ALL').toUpperCase();
   if (!SCOPES.has(phamVi)) fail('Phạm vi siêu thị không hợp lệ.');
   let maDiems = [];
@@ -47,7 +48,7 @@ async function readRules(body) {
     maDiems = [...new Set((Array.isArray(body.maDiems) ? body.maDiems : []).map(v => String(v).trim()).filter(Boolean))].sort();
     if (!maDiems.length) fail('Chưa chọn siêu thị nào.');
     const known = new Set((await listStores()).map(s => s.maDiem));
-    const unknown = maDiems.filter(m => !known.has(m));
+    const unknown = maDiems.filter(m => !known.has(m) && !(old && old.maDiems.has(m))); // siêu thị đã chọn từ trước mà nay bị khoá thì vẫn lưu được
     if (unknown.length) fail(`Mã điểm không có ở trang "Ánh xạ Điểm - STK_ID" hoặc là Kho: ${unknown.join(', ')}.`);
   }
   let diemToiDa = null;
@@ -55,10 +56,10 @@ async function readRules(body) {
     diemToiDa = Number(body.diemToiDa);
     if (!Number.isInteger(diemToiDa) || diemToiDa <= 0 || diemToiDa > 2000000000) fail('Điểm tối đa 1 bill phải là số tròn lớn hơn 0. Không giới hạn thì để trống.');
   }
-  return { dieuKien, phamVi, maDiems, diemToiDa };
+  return { dieuKien, phanTramDsmart, phamVi, maDiems, diemToiDa };
 }
 
-async function readProgram(body) {
+async function readProgram(body, old) {
   const name = String(body.name || '').trim();
   if (!name) fail('Chưa nhập tên chương trình.');
   if (name.length > 200) fail('Tên chương trình tối đa 200 ký tự.');
@@ -71,7 +72,7 @@ async function readProgram(body) {
   if (emails.join(', ').length > 1000) fail('Danh sách email quá dài.');
   const soNgayTra = isBlank(body.soNgayTra) ? DEFAULT_RETURN_DAYS : Number(body.soNgayTra);
   if (!Number.isInteger(soNgayTra) || soNgayTra < 0 || soNgayTra > MAX_RETURN_DAYS) fail(`Số ngày cho trả hàng phải là số tròn từ 0 đến ${MAX_RETURN_DAYS}.`);
-  return { name, tuNgay: body.tuNgay, denNgay: body.denNgay, emails: emails.join(', '), soNgayTra, ...(await readRules(body)) };
+  return { name, tuNgay: body.tuNgay, denNgay: body.denNgay, emails: emails.join(', '), soNgayTra, ...(await readRules(body, old)) };
 }
 
 function bindProgram(request, p) {
@@ -79,10 +80,11 @@ function bindProgram(request, p) {
     .input('name', sql.NVarChar(200), p.name).input('tuNgay', sql.Date, p.tuNgay).input('denNgay', sql.Date, p.denNgay)
     .input('phamVi', sql.VarChar(10), p.phamVi).input('maDiemList', sql.NVarChar(sql.MAX), p.phamVi === 'STORES' ? [...p.maDiems].join(',') : null)
     .input('dieuKien', sql.NVarChar(sql.MAX), JSON.stringify(p.dieuKien)).input('diemToiDa', sql.Int, p.diemToiDa)
+    .input('phanTramDsmart', sql.Decimal(5, 2), p.phanTramDsmart)
     .input('emails', sql.NVarChar(1000), p.emails).input('soNgayTra', sql.Int, p.soNgayTra);
 }
-const INSERT_SQL = `INSERT INTO dwh.LoyaltyPrograms (Name, StartDate, EndDate, PhamVi, MaDiemList, DieuKienJson, DiemToiDa, Emails, SoNgayTra, IsActive, CreatedBy)
-  OUTPUT INSERTED.Id VALUES (@name, @tuNgay, @denNgay, @phamVi, @maDiemList, @dieuKien, @diemToiDa, @emails, @soNgayTra, @isActive, @createdBy)`;
+const INSERT_SQL = `INSERT INTO dwh.LoyaltyPrograms (Name, StartDate, EndDate, PhamVi, MaDiemList, DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, IsActive, CreatedBy)
+  OUTPUT INSERTED.Id VALUES (@name, @tuNgay, @denNgay, @phamVi, @maDiemList, @dieuKien, @phanTramDsmart, @diemToiDa, @emails, @soNgayTra, @isActive, @createdBy)`;
 
 /** Bật hoặc tắt job ngay, không đợi tới phút sau. Lỗi thì lịch mỗi phút ở server.js tự làm lại. */
 async function refreshJob() {
@@ -91,8 +93,8 @@ async function refreshJob() {
   } catch (err) { console.error('⛔ Lỗi bật/tắt job tích điểm:', err.message); }
 }
 
-const rulesText = (p) => p.dieuKien.map(c => `từ ${c.tu}${c.den === null ? ' trở lên' : ` đến dưới ${c.den}`}: ${c.phanTram}%`).join('; ');
-const rulesKey = (p) => JSON.stringify([p.dieuKien, p.phamVi, p.phamVi === 'STORES' ? [...p.maDiems].sort() : [], p.diemToiDa || null, p.tuNgay]);
+const rulesText = (p) => `${p.dieuKien.map(c => `từ ${c.tu}${c.den === null ? ' trở lên' : ` đến dưới ${c.den}`}: ${c.phanTram}%`).join('; ')}, DSMART tự tích ${p.phanTramDsmart === null ? 'theo từng bill' : `${p.phanTramDsmart}%`}`;
+const rulesKey = (p) => JSON.stringify([p.dieuKien, p.phamVi, p.phamVi === 'STORES' ? [...p.maDiems].sort() : [], p.diemToiDa || null, p.phanTramDsmart, p.tuNgay]);
 
 router.get('/', handle(async (req, res) => {
   const pool = await getPool(POOL);
@@ -110,9 +112,9 @@ router.get('/', handle(async (req, res) => {
       const s = byId.get(p.id) || {};
       const status = statusOf(p, now);
       return {
-        id: p.id, name: p.name, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: [...p.maDiems], dieuKien: p.dieuKien, diemToiDa: p.diemToiDa,
-        emails: p.emails, soNgayTra: p.soNgayTra, status, ketThucSom: p.ketThucLuc,
-        traDenNgay: status === 'DONG' ? addDays(closeDay(p), p.soNgayTra) : null, dangTheoDoiTra: status === 'DONG' && needsJob(p, now),
+        id: p.id, name: p.name, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: [...p.maDiems], dieuKien: p.dieuKien, phanTramDsmart: p.phanTramDsmart, diemToiDa: p.diemToiDa,
+        emails: p.emails, soNgayTra: p.soNgayTra, daMo: p.daMo, status, ketThucSom: p.ketThucLuc,
+        traDenNgay: status === 'DONG' ? addDays(closeDay(p), p.soNgayTra) : null, dangTheoDoiTra: status === 'DONG' && now.slice(0, 10) <= addDays(closeDay(p), p.soNgayTra),
         soBill: Number(s.SoBill || 0), soTra: Number(s.SoTra || 0), diem: Number(s.Diem || 0), congThem: Number(s.CongThem || 0),
         lastRunAt: p.lastRunAt, lastError: p.lastError
       };
@@ -133,21 +135,30 @@ router.post('/preview', handle(async (req, res) => {
   const today = state.now.slice(0, 10);
   const wanted = addDays(today, 1 - PREVIEW_DAYS);
   const from = wanted < state.firstDay ? state.firstDay : wanted;
-  const program = { id: 0, tuNgay: addDays(from, -1), denNgay: addDays(today, 1), ketThucLuc: null, phamVi: rules.phamVi, maDiems: new Set(rules.maDiems), dieuKien: rules.dieuKien, diemToiDa: rules.diemToiDa };
+  const program = { id: 0, tuNgay: addDays(from, -1), denNgay: addDays(today, 1), ketThucLuc: null, phamVi: rules.phamVi, maDiems: new Set(rules.maDiems), dieuKien: rules.dieuKien, phanTramDsmart: rules.phanTramDsmart, diemToiDa: rules.diemToiDa };
   const [bills, stores] = await Promise.all([fetchBills(srcPool, from), loadStoreLookup()]);
   const byCondition = rules.dieuKien.map((c, i) => ({ ...c, dieuKien: i + 1, soBill: 0, giaTri: 0, diem: 0, congThem: 0 }));
   let tongBill = 0;
   let chamTran = 0;
+  const dsmart = { soBill: 0, giaTri: 0, diem: 0, lech: 0 }; // DSMART thật sự tích bao nhiêu %, để đối chiếu số đã khai
   for (const bill of bills.values()) {
     if (bill.loai !== 'T' || bill.daHuy) continue;
     tongBill += 1;
-    const row = earnRow([program], bill, stores.get(bill.stkId));
+    const store = stores.get(bill.stkId);
+    if (bill.giaTri > 0 && storeInScope(program, store)) {
+      dsmart.soBill += 1; dsmart.giaTri += bill.giaTri; dsmart.diem += bill.diemDsmart;
+      if (rules.phanTramDsmart !== null && Math.abs(bill.diemDsmart - percentOf(bill.giaTri, rules.phanTramDsmart)) > 1) dsmart.lech += 1;
+    }
+    const row = earnRow([program], bill, store);
     if (!row) continue;
     const c = byCondition[row.dieuKien - 1];
     c.soBill += 1; c.giaTri += row.giaTri; c.diem += row.diemChuongTrinh; c.congThem += row.diemCongThem;
-    if (rules.diemToiDa && row.diemChuongTrinh === rules.diemToiDa) chamTran += 1;
+    if (rules.diemToiDa && percentOf(row.giaTri, row.phanTram) > rules.diemToiDa) chamTran += 1;
   }
-  res.json({ from, to: today, tongBill, chamTran, byCondition });
+  res.json({
+    from, to: today, tongBill, chamTran, byCondition,
+    dsmart: { khai: rules.phanTramDsmart, thucTe: dsmart.giaTri ? Math.round((dsmart.diem / dsmart.giaTri) * 10000) / 100 : null, soBill: dsmart.soBill, billLech: dsmart.lech }
+  });
 }));
 
 router.post('/', handle(async (req, res) => {
@@ -172,7 +183,7 @@ router.put('/:id', handle(async (req, res) => {
   const pool = await getPool(POOL);
   const old = await loadOr404(req, res, pool);
   if (!old) return;
-  const p = await readProgram(req.body || {});
+  const p = await readProgram(req.body || {}, old);
   const now = nowVn();
   const today = now.slice(0, 10);
   const changed = rulesKey(old) !== rulesKey(p);
@@ -189,7 +200,7 @@ router.put('/:id', handle(async (req, res) => {
   if (changed && !old.daMo && p.tuNgay < today) fail('Từ ngày đã qua. Chọn từ hôm nay trở đi.');
   await bindProgram(pool.request().input('id', sql.Int, old.id).input('bump', sql.Int, changed || old.denNgay !== p.denNgay || old.soNgayTra !== p.soNgayTra ? 1 : 0), p).query(`
     UPDATE dwh.LoyaltyPrograms SET Name = @name, StartDate = @tuNgay, EndDate = @denNgay, PhamVi = @phamVi, MaDiemList = @maDiemList, DieuKienJson = @dieuKien,
-      DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, PhienBan = PhienBan + @bump WHERE Id = @id`);
+      PhanTramDsmart = @phanTramDsmart, DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, PhienBan = PhienBan + @bump WHERE Id = @id`);
   await logAction(req, { module: MODULE, actionType: 'SUA_CT_TICH_DIEM', targetObject: p.name, description: `Sửa chương trình tích điểm "${p.name}" (Id ${old.id}), ${p.tuNgay} đến ${p.denNgay}, ${rulesText(p)}` });
   await refreshJob();
   res.json({ ok: true, recalculated: changed && old.daMo });
@@ -251,6 +262,9 @@ router.delete('/:id', handle(async (req, res) => {
     if (written.recordset[0].n) fail('Chương trình đã ghi điểm vào DSMART, không xoá được. Bấm "Kết thúc chương trình" nếu muốn dừng.');
     await q('DELETE FROM dwh.LoyaltyLedger WHERE ProgramId = @id');
     await q('DELETE FROM dwh.LoyaltyPrograms WHERE Id = @id');
+    // Bill của chương trình vừa xoá có thể đạt điều kiện của chương trình khác chạy cùng lúc: cho tính lại từ đầu.
+    await new sql.Request(tx).input('tu', sql.Date, p.tuNgay).input('den', sql.Date, closeDay(p))
+      .query('UPDATE dwh.LoyaltyPrograms SET PhienBan = PhienBan + 1 WHERE DaMo = 1 AND DaChot = 0 AND StartDate <= @den AND EndDate >= @tu');
     await tx.commit();
   } catch (err) {
     await tx.rollback().catch(() => {});

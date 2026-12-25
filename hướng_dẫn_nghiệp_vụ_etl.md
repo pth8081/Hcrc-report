@@ -273,21 +273,22 @@ Mã mới thêm: số liệu phát sinh từ lúc thêm có ngay; lịch sử c�
 Quyền xem: `loyalty-programs`
 Tài liệu: `bc-tich-diem.md`
 
-**Dùng cho:** "Báo cáo tích điểm" (menu Báo cáo MKT). **Bản này mới tính thử, chưa ghi điểm vào DSMART.**
+**Dùng cho:** "Báo cáo tích điểm" (menu Báo cáo MKT). **Bản này mới tính thử, chưa ghi điểm vào DSMART.** Chỉ tính bill bán lẻ có quẹt thẻ, không tính bill bán buôn.
 
 | Ô | Ý nghĩa |
 |---|---|
 | Từ ngày, Đến ngày | Tự mở lúc 5h sáng ngày bắt đầu, tự đóng lúc 24h ngày kết thúc |
 | Siêu thị áp dụng | Tất cả, chỉ Mart, chỉ Mini Mart, hoặc chọn từng siêu thị. Không tính Kho |
 | Điều kiện | Bill từ X đến dưới Y được hưởng p%. Để trống Y là "trở lên". Các khoảng tiền không được chồng nhau |
-| % được hưởng | **Tổng điểm khách nhận, đã gồm 1% DSMART tự tích.** Khai 5% thì chương trình cộng thêm 4%. 1 điểm = 1 đồng |
+| % DSMART đang tự tích | Phần DSMART đã tự cộng cho khách, hiện là 1%. Để trống thì hệ thống lấy đúng số DSMART đã tích ở từng bill |
+| Khách được hưởng % | **Tổng điểm khách nhận, đã gồm phần DSMART.** Khai 5%, DSMART 1% thì chương trình cộng 4%. Khách trả hàng thì chương trình chỉ trừ 4%, còn 1% DSMART tự trừ. 1 điểm = 1 đồng |
 | Điểm tối đa 1 bill | Để trống là không giới hạn |
 | Cho trả hàng trong bao nhiêu ngày | Khách trả hàng trong số ngày này, tính từ ngày mua, thì tự trừ điểm đã tích. Mặc định 7 |
 | Email người quản lý | Nhận báo cáo ngày hôm trước lúc 7h30 sáng, và thông báo khi chương trình đóng |
 
-- **"Tính thử 7 ngày gần nhất"**: xem trước bao nhiêu bill đạt, bao nhiêu điểm, trên bill thật. Không lưu gì.
+- **"Tính thử 7 ngày gần nhất"**: xem trước bao nhiêu bill đạt, bao nhiêu điểm, trên bill thật, và DSMART thực tế đang tích bao nhiêu %. Không lưu gì.
 - **"Kết thúc chương trình"**: đóng ngay, không mở lại được. **"Tạm dừng"**: chạy tiếp được và tính bù.
-- Đóng rồi thì không cộng điểm cho ai nữa, chỉ trừ điểm bill trả trong số ngày đã khai.
+- Đóng rồi thì bill mua sau giờ đóng không được tích, chỉ trừ điểm bill trả trong số ngày đã khai. Bill mua trước giờ đóng mà về máy chủ chậm thì vẫn được tích trong 2 ngày.
 - **Job đồng bộ tự bật khi chương trình mở, tự tắt khi không còn chương trình nào cần chạy.** Muốn dừng hẳn bằng tay: vào trang "Đồng bộ", tắt job "Tích điểm theo chương trình".
 - Sửa điều kiện khi đang chạy thì các bill đã tích được tính lại. Chương trình bắt đầu từ tháng trước thì không sửa điều kiện được: kết thúc rồi nhân bản.
 - "Nhân bản" tạo bản sao đang tạm dừng. Sửa ngày rồi bấm "Chạy tiếp".

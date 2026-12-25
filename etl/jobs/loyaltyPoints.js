@@ -4,10 +4,10 @@
 const { sql, getPool } = require('../db');
 const { getConnection } = require('../lib/dataSourcePool');
 const { nowVn, loadPrograms, loadStoreLookup } = require('../lib/loyaltyStore');
-const { addDays, closeDay, statusOf, needsJob, canFinalize, earnRow, reversalRows, openAt } = require('../lib/loyaltyCalc');
+const { LATE_DAYS, addDays, closeDay, lastMinute, statusOf, needsJob, canFinalize, earnRow, reversalRows, openAt } = require('../lib/loyaltyCalc');
 const { logWarn } = require('../lib/systemLog');
 
-const RECHECK_DAYS = 2; // đọc lại bill của chừng này ngày gần nhất, phòng bill sửa sau khi in
+const RECHECK_DAYS = LATE_DAYS; // đọc lại bill của chừng này ngày gần nhất, phòng bill sửa sau khi in hoặc về chậm
 const ID_BATCH = 1000;
 const INSERT_BATCH = 100;
 // Nhiều bill cùng lúc biến khỏi sổ điểm là DSMART dọn dữ liệu chứ không phải khách huỷ.
@@ -16,6 +16,7 @@ const MISSING_RATE = 0.05;
 
 const chunk = (arr, size) => Array.from({ length: Math.ceil(arr.length / size) }, (_, i) => arr.slice(i * size, (i + 1) * size));
 const text = (v) => String(v ?? '').trim();
+const vnMinute = (date) => new Date(date.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
 
 /** Bill bán (221) và trả hàng (222) có quẹt thẻ, kể cả bill đã huỷ (daHuy). NOLOCK: không giữ khoá làm chậm quầy thu ngân. */
 async function fetchBills(srcPool, fromDay) {
@@ -24,11 +25,14 @@ async function fetchBills(srcPool, fromDay) {
       CONVERT(CHAR(10), c.TRAN_DATE, 120) AS Ngay, LEFT(LTRIM(c.TRAN_TIME), 5) AS Gio, c.AMOUNT AS GiaTri, c.RFN_AMT AS Diem, h.STATUS AS TrangThai, h.REF AS Ref
     FROM dbo.CRDTRANS c WITH (NOLOCK)
     OUTER APPLY (SELECT TOP 1 STATUS, REF FROM dbo.TRANSHDR WITH (NOLOCK) WHERE TRANS_NUM = c.TRANS_NUM ORDER BY IDX) h
-    WHERE c.TRAN_DATE >= @from AND c.TRANS_CODE IN ('221', '222') AND RTRIM(ISNULL(c.CARD_ID, '')) <> ''`);
+    WHERE c.TRAN_DATE >= @from AND c.TRANS_CODE IN ('221', '222') AND RTRIM(ISNULL(c.CARD_ID, '')) <> ''
+    ORDER BY c.TRANS_NUM, c.IDX`);
   const bills = new Map();
   for (const r of result.recordset) {
-    const giaTri = Math.round(Number(r.GiaTri) || 0);
-    const diemDsmart = Math.round(Number(r.Diem) || 0);
+    const laTra = text(r.Ma) === '222';
+    // Bill trả luôn là số âm. Bill bán chỉ lấy phần điểm được tích: điểm khách tiêu nằm ở cột khác (RBT_AMT), không liên quan.
+    const giaTri = laTra ? -Math.abs(Math.round(Number(r.GiaTri) || 0)) : Math.round(Number(r.GiaTri) || 0);
+    const diemDsmart = laTra ? -Math.abs(Math.round(Number(r.Diem) || 0)) : Math.max(0, Math.round(Number(r.Diem) || 0));
     // 1 bill có 2 dòng trong sổ điểm: lấy dòng giá trị lớn nhất, cộng điểm DSMART đã tích của các dòng, để không bao giờ cộng thừa cho khách.
     const seen = bills.get(r.TransNum);
     if (seen) {
@@ -37,7 +41,7 @@ async function fetchBills(srcPool, fromDay) {
       continue;
     }
     bills.set(r.TransNum, {
-      transNum: r.TransNum, loai: text(r.Ma) === '222' ? 'R' : 'T', cardId: r.CardId, custId: r.CustId || null, stkId: text(r.StkId),
+      transNum: r.TransNum, loai: laTra ? 'R' : 'T', cardId: r.CardId, custId: r.CustId || null, stkId: text(r.StkId),
       ngay: r.Ngay, gio: text(r.Gio).padEnd(5, '0').slice(0, 5), giaTri, diemDsmart,
       daHuy: text(r.TrangThai) === 'D',
       billGoc: text(r.Ref).replace(/^\d+-/, '') || null // REF của bill trả: "3098-002AK2212612005015"
@@ -98,22 +102,19 @@ function computeLedger({ programs, ledger, ownedElsewhere, storeOf, source }) {
   const warnings = [];
   const byId = new Map(programs.map(p => [p.id, p]));
   const today = now.slice(0, 10);
-  const recalcs = new Set(programs.filter(p => p.isActive && p.phienBan !== p.phienBanDaTinh).map(p => p.id));
+  // DSMART16 chỉ giữ bill tháng này và không báo đã dọn tháng trước tới đâu: bill tháng trước không đọc thấy thì KHÔNG phải là bị huỷ.
+  const monthStart = `${today.slice(0, 7)}-01`;
   const earning = programs.filter(p => !p.daChot && p.isActive && now >= openAt(p));
 
   const oldHuy = new Map(ledger.filter(r => r.loai === 'H').map(r => [r.transNum, r]));
-  const earns = new Map();
-  for (const r of ledger) {
-    if (r.loai !== 'T') continue;
-    // Chương trình vừa sửa điều kiện: bỏ dòng cũ, tính lại. Bill tháng trước DSMART16 không còn thì giữ cách tính cũ.
-    if (recalcs.has(r.programId) && r.ngay >= fromDay) continue;
-    earns.set(r.transNum, r);
-  }
+  // Giữ mọi dòng cũ, bill nào lượt này đọc thấy thì tính lại ở vòng dưới. Bill DSMART16 không còn thì giữ cách tính cũ.
+  const earns = new Map(ledger.filter(r => r.loai === 'T').map(r => [r.transNum, r]));
 
   for (const bill of bills.values()) {
     if (bill.loai !== 'T' || ownedElsewhere.has(bill.transNum)) continue;
     const current = earns.get(bill.transNum);
     if (current && !earning.some(p => p.id === current.programId)) continue; // chương trình đã chốt hoặc tạm dừng: giữ nguyên
+    if (current && !storeOf(bill.stkId)) continue; // siêu thị vừa bị khoá hoặc bỏ khỏi trang Ánh xạ: điểm đã tích vẫn giữ
     const row = earnRow(earning, bill, storeOf(bill.stkId));
     if (row) earns.set(bill.transNum, row);
     else if (current) earns.delete(bill.transNum); // bill sửa lại, nay không đạt nữa
@@ -124,26 +125,30 @@ function computeLedger({ programs, ledger, ownedElsewhere, storeOf, source }) {
     const old = oldHuy.get(r.transNum);
     huy.set(r.transNum, old ? { ngay: old.ngay, gio: old.gio } : { ngay: today, gio: now.slice(11) });
   };
+  const readable = (r) => r.ngay >= fromDay && r.ngay >= monthStart; // khoảng ngày mà lượt này chắc chắn đọc đủ
   const missing = [];
   let inWindow = 0;
   for (const r of earns.values()) {
     if (cancelled.has(r.transNum) || (bills.get(r.transNum) || {}).daHuy) { markCancelled(r); continue; }
-    if (r.ngay < fromDay) { if (oldHuy.has(r.transNum)) markCancelled(r); continue; } // bill cũ hơn lượt đọc: giữ kết luận trước đó
+    if (!readable(r) && !bills.has(r.transNum)) { if (oldHuy.has(r.transNum)) markCancelled(r); continue; } // ngoài khoảng đọc: giữ kết luận trước đó
     inWindow += 1;
     if (!bills.has(r.transNum)) missing.push(r);
   }
-  const newlyMissing = missing.filter(r => !oldHuy.has(r.transNum));
-  if (newlyMissing.length > Math.max(MISSING_MIN, inWindow * MISSING_RATE)) {
-    warnings.push(`${newlyMissing.length} bill đã tích điểm không còn trong sổ điểm DSMART từ ngày ${fromDay} (DSMART còn dữ liệu từ ${firstDay}). Nhiều bất thường nên chưa trừ điểm các bill này.`);
+  const oldReturns = ledger.filter(r => r.loai === 'R');
+  const missingReturns = oldReturns.filter(r => readable(r) && !bills.has(r.transNum));
+  const newlyMissing = missing.filter(r => !oldHuy.has(r.transNum)).length + missingReturns.length;
+  const massMissing = newlyMissing > Math.max(MISSING_MIN, (inWindow + oldReturns.filter(readable).length) * MISSING_RATE);
+  if (massMissing) {
+    warnings.push(`${newlyMissing} bill đã ghi điểm không còn trong sổ điểm DSMART từ ngày ${fromDay} (DSMART còn dữ liệu từ ${firstDay}). Nhiều bất thường nên giữ nguyên điểm các bill này.`);
     for (const r of missing) if (oldHuy.has(r.transNum)) markCancelled(r);
   } else {
     missing.forEach(markCancelled);
   }
 
-  // Bill trả: gồm cả bill trả đã ghi từ trước mà lượt này không đọc tới.
+  // Bill trả: gồm cả bill trả đã ghi từ trước mà lượt này không đọc tới được.
   const returnsOf = new Map();
   const addReturn = (goc, r) => { if (!returnsOf.has(goc)) returnsOf.set(goc, new Map()); returnsOf.get(goc).set(r.transNum, r); };
-  for (const r of ledger) if (r.loai === 'R' && r.ngay < fromDay) addReturn(r.billGoc, r);
+  for (const r of oldReturns) if (!bills.has(r.transNum) && (!readable(r) || massMissing)) addReturn(r.billGoc, r);
   for (const b of bills.values()) if (b.loai === 'R' && !b.daHuy && b.billGoc && b.giaTri < 0) addReturn(b.billGoc, b);
 
   const rows = [];
@@ -206,7 +211,7 @@ function readFrom(programs, source) {
   let from = addDays(today, -RECHECK_DAYS);
   for (const p of programs) {
     if ((p.isActive && p.phienBan !== p.phienBanDaTinh) || !p.lastRunAt) { if (p.tuNgay < from) from = p.tuNgay; continue; }
-    const last = addDays(new Date(p.lastRunAt.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10), -1);
+    const last = addDays(vnMinute(p.lastRunAt).slice(0, 10), -1);
     if (last < from) from = last;
   }
   return source.firstDay && from < source.firstDay ? source.firstDay : from;
@@ -229,7 +234,7 @@ async function runLoyaltyJob(job) {
     const { rows, warnings } = computeLedger({ programs, ledger, ownedElsewhere, storeOf: (stk) => storeLookup.get(stk), source: { ...state, fromDay, bills, cancelled } });
     warnings.forEach(w => logWarn(`⚠️  [${job.Name}] ${w}`));
     const finalized = new Set(programs.filter(p => !p.daChot && statusOf(p, state.now) === 'DONG' && canFinalize(p, state.now)).map(p => p.id));
-    const late = programs.filter(p => finalized.has(p.id) && closeDay(p) < state.firstDay);
+    const late = programs.filter(p => finalized.has(p.id) && closeDay(p) < state.firstDay && (!p.lastRunAt || vnMinute(p.lastRunAt) < lastMinute(p)));
     if (late.length) logWarn(`⚠️  [${job.Name}] ${late.map(p => p.name).join(', ')}: DSMART chỉ còn bill từ ${state.firstDay}, bill cuối cùng của chương trình có thể thiếu.`);
     const saved = await saveLedger(pool, ledger, rows, programs, finalized);
     if (saved === null) return { rowCount: 0, message: 'Có chương trình vừa được sửa trong lúc tính, lượt sau tính lại.' };

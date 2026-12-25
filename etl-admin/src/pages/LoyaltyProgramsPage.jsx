@@ -7,7 +7,7 @@ import Modal from '../components/Modal';
 import { useRowSelection } from '../lib/useRowSelection';
 
 const EMPTY_CONDITION = { tu: '', den: '', phanTram: '' };
-const EMPTY_FORM = { name: '', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], emails: '', soNgayTra: '7', diemToiDa: '', dieuKien: [EMPTY_CONDITION] };
+const EMPTY_FORM = { name: '', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], emails: '', soNgayTra: '7', diemToiDa: '', phanTramDsmart: '1', dieuKien: [EMPTY_CONDITION] };
 const STATUS = {
   CHO: { label: 'Chờ tới ngày', color: '#8a6d00' }, CHAY: { label: 'Đang chạy', color: '#1b7a3d' },
   DUNG: { label: 'Tạm dừng', color: '#8a6d00' }, DONG: { label: 'Đã đóng', color: '#5a6672' }
@@ -28,12 +28,23 @@ function toForm(p) {
   return {
     name: p.name, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, emails: p.emails, soNgayTra: String(p.soNgayTra),
     diemToiDa: p.diemToiDa ? String(p.diemToiDa) : '',
+    phanTramDsmart: p.phanTramDsmart === null ? '' : String(p.phanTramDsmart).replace('.', ','),
     dieuKien: p.dieuKien.map(c => ({ tu: String(c.tu), den: c.den === null ? '' : String(c.den), phanTram: String(c.phanTram).replace('.', ',') }))
   };
 }
 
 // Gõ % kiểu Việt Nam "2,5" hay "2.5" đều được.
-const toPayload = (f) => ({ ...f, dieuKien: f.dieuKien.map(c => ({ ...c, phanTram: String(c.phanTram).trim().replace(',', '.') })) });
+const percentText = (v) => String(v).trim().replace(',', '.');
+const toPayload = (f) => ({ ...f, phanTramDsmart: percentText(f.phanTramDsmart), dieuKien: f.dieuKien.map(c => ({ ...c, phanTram: percentText(c.phanTram) })) });
+
+/** "= DSMART 1% + chương trình cộng 4%", hiện ngay khi đang gõ. */
+function extraText(form, condition) {
+  const total = percentText(condition.phanTram);
+  const dsmart = percentText(form.phanTramDsmart);
+  if (!total || !dsmart || !(Number(total) > 0) || !(Number(dsmart) >= 0)) return '';
+  const extra = Math.round((Number(total) - Number(dsmart)) * 100) / 100;
+  return extra > 0 ? `= DSMART ${vn(dsmart)}% + chương trình cộng ${vn(extra)}%` : `Phải lớn hơn ${vn(dsmart)}% của DSMART`;
+}
 
 function PreviewResult({ result }) {
   const sum = (key) => result.byCondition.reduce((s, c) => s + c[key], 0);
@@ -55,8 +66,12 @@ function PreviewResult({ result }) {
       />
       <p className="form-hint">
         Có {vn(result.tongBill)} bill quẹt thẻ trong các ngày này.
+        {result.dsmart.thucTe !== null && <> DSMART thực tế đang tích <b>{vn(result.dsmart.thucTe)}%</b> trên {vn(result.dsmart.soBill)} bill ở các siêu thị áp dụng.</>}
         {result.chamTran ? ` ${vn(result.chamTran)} bill bị giới hạn bởi điểm tối đa.` : ''} Chưa lưu gì, chưa ghi gì vào DSMART.
       </p>
+      {result.dsmart.khai !== null && result.dsmart.thucTe !== null && Math.abs(result.dsmart.khai - result.dsmart.thucTe) >= 0.05 && (
+        <div className="form-error"><p>DSMART thực tế đang tích {vn(result.dsmart.thucTe)}%, khác {vn(result.dsmart.khai)}% bạn khai ({vn(result.dsmart.billLech)} bill lệch). Kiểm tra lại ô &quot;% DSMART đang tự tích&quot; trước khi lưu.</p></div>
+      )}
     </div>
   );
 }
@@ -226,7 +241,7 @@ export default function LoyaltyProgramsPage() {
     <div className="page">
       <h1>Chương trình tích điểm</h1>
       <p>
-        Dùng cho <b>&quot;Báo cáo tích điểm&quot;</b> (menu Báo cáo MKT). Mỗi chương trình khai thời gian, siêu thị và % tích theo giá trị bill.
+        Dùng cho <b>&quot;Báo cáo tích điểm&quot;</b> (menu Báo cáo MKT). Mỗi chương trình khai thời gian, siêu thị và % tích theo giá trị bill. <b>Chỉ tính bill bán lẻ có quẹt thẻ</b>, không tính bill bán buôn.
         Chương trình <b>tự mở lúc 5h sáng</b> ngày bắt đầu và <b>tự đóng lúc 24h</b> ngày kết thúc.
       </p>
       <div className="form-hint" style={{ background: '#fff4d6', borderLeft: '4px solid #e0a100', padding: '8px 12px', color: '#5a4200' }}>
@@ -237,7 +252,7 @@ export default function LoyaltyProgramsPage() {
       <h2>Danh sách chương trình</h2>
       <p className="form-hint">
         Job đồng bộ: {job ? <b style={{ color: job.isActive ? '#1b7a3d' : '#5a6672' }}>{job.isActive ? 'Đang bật' : 'Đang tắt'}</b> : <b>Chưa tạo</b>}.
-        {' '}Job tự bật khi có chương trình mở, tự tắt khi mọi chương trình đã đóng và hết ngày theo dõi bill trả. Muốn tắt tay thì vào trang &quot;Đồng bộ&quot;, job {job ? `"${job.name}"` : 'tích điểm'}.
+        {' '}Job tự bật khi có chương trình mở, tự tắt khi mọi chương trình đã đóng, hết ngày cho trả hàng và thêm 2 ngày đợi bill về chậm. Muốn tắt tay thì vào trang &quot;Đồng bộ&quot;, job {job ? `"${job.name}"` : 'tích điểm'}.
       </p>
       {job && !job.isActive && jobNeeded && (
         <div className="form-error"><p>Job đồng bộ đang bị tắt trong khi có chương trình đang cần chạy, nên bill mới chưa được tính điểm. Bật lại ở trang &quot;Đồng bộ&quot;, các bill bị lỡ sẽ được tính bù.</p></div>
@@ -253,7 +268,7 @@ export default function LoyaltyProgramsPage() {
           { key: 'status', label: 'Trạng thái', render: p => (
             <><b style={{ color: STATUS[p.status].color }}>{STATUS[p.status].label}</b>{p.dangTheoDoiTra && <><br /><small>Trừ điểm bill trả tới {dateVN(p.traDenNgay)}</small></>}</>
           ) },
-          { key: 'dieuKien', label: 'Điều kiện', render: p => p.dieuKien.map(c => <div key={c.tu} style={{ whiteSpace: 'nowrap' }}>{conditionText(c)}</div>) },
+          { key: 'dieuKien', label: 'Điều kiện', render: p => <>{p.dieuKien.map(c => <div key={c.tu} style={{ whiteSpace: 'nowrap' }}>{conditionText(c)}</div>)}<small>{p.phanTramDsmart === null ? 'Đã gồm phần DSMART tự tích' : `Đã gồm DSMART ${vn(p.phanTramDsmart)}%`}</small></> },
           { key: 'diemToiDa', label: 'Điểm tối đa 1 bill', render: p => (p.diemToiDa ? vn(p.diemToiDa) : 'Không giới hạn') },
           { key: 'soBill', label: 'Bill đạt', render: p => vn(p.soBill) },
           { key: 'soTra', label: 'Bill trả, huỷ', render: p => vn(p.soTra) },
@@ -270,7 +285,7 @@ export default function LoyaltyProgramsPage() {
                   {togglingId === p.id ? 'Đang xử lý...' : p.status === 'DUNG' ? 'Chạy tiếp' : 'Tạm dừng'}
                 </button>
               )}{' '}
-              {p.status !== 'DONG' && p.status !== 'CHO' && (
+              {p.status !== 'DONG' && p.daMo && (
                 <button type="button" onClick={() => endNow(p)} disabled={endingId === p.id}>{endingId === p.id ? 'Đang kết thúc...' : 'Kết thúc chương trình'}</button>
               )}{' '}
               <button type="button" onClick={() => remove(p)} disabled={deletingId === p.id}>{deletingId === p.id ? 'Đang xoá...' : 'Xoá'}</button>
@@ -286,7 +301,7 @@ export default function LoyaltyProgramsPage() {
 
       <h2 ref={formRef}>{editing ? `Sửa chương trình: ${editing.name}` : 'Tạo chương trình'}</h2>
       {closed && <p className="form-hint">Chương trình đã đóng, chỉ sửa được tên và email. Muốn chạy tiếp thì bấm &quot;Nhân bản&quot;.</p>}
-      <form className="stacked-form" style={{ maxWidth: 760 }} onSubmit={save}>
+      <form className="stacked-form" style={{ maxWidth: 880 }} onSubmit={save}>
         <label>Tên chương trình
           <input value={form.name} maxLength={200} onChange={e => set({ name: e.target.value })} placeholder="Vd: Tích điểm Tết 2027" required />
         </label>
@@ -317,6 +332,14 @@ export default function LoyaltyProgramsPage() {
           </div>
         )}
 
+        <label>% DSMART đang tự tích cho khách
+          <input inputMode="decimal" value={form.phanTramDsmart} onChange={e => set({ phanTramDsmart: e.target.value })} placeholder="Để trống = tự lấy theo từng bill" style={{ maxWidth: 280 }} disabled={closed} />
+        </label>
+        <p className="form-hint">
+          DSMART hiện tự tích 1% cho mọi bill có thẻ. Chương trình chỉ cộng phần còn lại: khai khách được hưởng 5%, DSMART 1% thì chương trình cộng 4%.
+          Khách trả hàng thì chương trình cũng chỉ trừ lại 4%, còn 1% do DSMART tự trừ. Để trống thì hệ thống lấy đúng số điểm DSMART đã tích ở từng bill.
+        </p>
+
         <b>Điều kiện tích điểm trên 1 bill</b>
         {form.dieuKien.map((c, i) => (
           <div key={i} className="inline-actions" style={{ alignItems: 'flex-end' }}>
@@ -326,9 +349,10 @@ export default function LoyaltyProgramsPage() {
             <label>đến dưới (trống = trở lên)
               <MoneyInput value={c.den} onChange={v => setCondition(i, { den: v })} placeholder="trở lên" style={{ width: 160 }} disabled={closed} />
             </label>
-            <label>được hưởng %
+            <label>khách được hưởng %
               <input inputMode="decimal" value={c.phanTram} onChange={e => setCondition(i, { phanTram: e.target.value })} placeholder="3" style={{ width: 80 }} disabled={closed} required />
             </label>
+            {extraText(form, c) && <span className="form-hint" style={{ paddingBottom: 8 }}>{extraText(form, c)}</span>}
             {form.dieuKien.length > 1 && !closed && <button type="button" onClick={() => set({ dieuKien: form.dieuKien.filter((_, j) => j !== i) })}>Bỏ</button>}
           </div>
         ))}
@@ -336,7 +360,7 @@ export default function LoyaltyProgramsPage() {
           <div><button type="button" onClick={() => set({ dieuKien: [...form.dieuKien, EMPTY_CONDITION] })}>+ Thêm điều kiện</button></div>
         )}
         <p className="form-hint">
-          Mỗi bill chỉ hưởng 1 điều kiện. % là <b>tổng điểm khách được hưởng, đã gồm 1% DSMART tự tích</b>. Ví dụ khai 5%: DSMART tích 1%, chương trình cộng thêm 4%. 1 điểm = 1 đồng.
+          Mỗi bill chỉ hưởng 1 điều kiện. % là <b>tổng điểm khách được hưởng, đã gồm phần DSMART tự tích</b>. 1 điểm = 1 đồng.
         </p>
 
         <div className="inline-actions">

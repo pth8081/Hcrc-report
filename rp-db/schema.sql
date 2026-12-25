@@ -1466,7 +1466,7 @@ BEGIN
     CREATE TABLE app.LoyaltyMailLog (
         ProgramId INT            NOT NULL,
         NgaySoLieu DATE          NOT NULL,
-        Status    VARCHAR(10)    NOT NULL,   -- SUCCESS | FAILED
+        Status    VARCHAR(10)    NOT NULL,   -- SUCCESS | FAILED | SKIPPED (ngày không có gì để gửi)
         Attempts  INT            NOT NULL DEFAULT 1,
         LastError NVARCHAR(1000) NULL,
         SentAt    DATETIME2(3)   NOT NULL DEFAULT SYSUTCDATETIME(),

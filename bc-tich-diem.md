@@ -17,7 +17,8 @@ Phòng MKT khai chương trình tích điểm ở trang ETL **"Chương trình t
 
 ### 1.1. Bill nào được tính
 
-- Bill **bán lẻ** (mã 221) **có quẹt thẻ** và đã có trong sổ điểm của DSMART (`CRDTRANS`).
+- **Chỉ tính bill bán lẻ** (mã 221; trả hàng bán lẻ là mã 222), người dùng chốt 25/12/2026. Bill bán buôn (211, 232, trả buôn 212) không bao giờ được tích.
+- Bill phải **có quẹt thẻ** và đã có trong sổ điểm của DSMART (`CRDTRANS`).
 - Siêu thị thuộc phạm vi của chương trình: tất cả Mart và Mini Mart, chỉ Mart, chỉ Mini Mart, hoặc chọn từng siêu thị. **Không tính Kho** (A1). Mã kho chưa khai ở "Ánh xạ Điểm - STK_ID" thì không tính.
 - Giờ mua từ **05:00 ngày bắt đầu** đến **24:00 ngày kết thúc**, hoặc đến phút bấm "Kết thúc chương trình". Bill trước 5h sáng ngày bắt đầu không tính.
 
@@ -26,30 +27,39 @@ Phòng MKT khai chương trình tích điểm ở trang ETL **"Chương trình t
 - **Giá trị bill** = `CRDTRANS.AMOUNT`: số khách trả, gồm VAT, sau khuyến mại. Đây cũng là số DSMART dùng để tự tích 1%.
 - Mỗi chương trình có 1 đến 10 điều kiện: "bill từ X đến dưới Y được hưởng p%" hoặc "bill từ X trở lên được hưởng p%". Bill **bằng đúng X thì đạt**, bằng đúng Y thì **không** thuộc điều kiện đó.
   Các khoảng tiền không được chồng nhau, nên mỗi bill chỉ hưởng 1 điều kiện. Bill không đạt điều kiện nào thì không có trong báo cáo.
-- **Điểm khách được hưởng** = giá trị bill x p%, **làm tròn xuống**. 1 điểm = 1 đồng.
-- **% đã GỒM phần DSMART tự tích** (người dùng chốt 25/12/2026): DSMART đang tự tích 1% cho mọi bill có thẻ, nên khai 5% thì chương trình chỉ cộng thêm 4%.
-  - **Trong đó DSMART tự tích** = `CRDTRANS.RFN_AMT` của đúng bill đó (số thật, không tự nhân 1%).
-  - **Chương trình cộng thêm** = điểm khách được hưởng - DSMART tự tích, không bao giờ âm. Khai % thấp hơn mức DSMART đang tích thì không cộng thêm gì.
-- **Điểm tối đa 1 bill** (không bắt buộc): vượt mức thì chỉ được đúng mức đó. Để trống = không giới hạn. Mức này là tổng điểm khách được hưởng, gồm cả phần DSMART tự tích.
-- **1 bill thuộc 2 chương trình cùng lúc**: chỉ tính chương trình cho nhiều điểm hơn; bằng nhau thì chương trình tạo trước.
+- **% khai ở điều kiện là TỔNG khách được hưởng, đã GỒM phần DSMART tự tích** (người dùng chốt 25/12/2026). Ô **"% DSMART đang tự tích"** (q%, mặc định 1) cho biết phần DSMART đã cộng sẵn.
+  Khai 5%, DSMART 1% thì chương trình chỉ cộng 4%. 1 điểm = 1 đồng.
+  - **Chương trình cộng thêm** = giá trị bill x (p% - q%), **làm tròn xuống**.
+  - **Trong đó DSMART tự tích** = `CRDTRANS.RFN_AMT` của đúng bill đó (số thật trên DSMART).
+  - **Điểm khách được hưởng** = DSMART tự tích + Chương trình cộng thêm. Có thể lệch vài điểm so với giá trị bill x p% vì mỗi bên tự làm tròn.
+  - p phải lớn hơn q, trang không cho lưu nếu không.
+- **Để trống ô "% DSMART đang tự tích"**: hệ thống lấy đúng số DSMART đã tích ở từng bill và cộng cho đủ p%: cộng thêm = giá trị bill x p% - `RFN_AMT`, không bao giờ âm.
+- **Khai sai % DSMART**: "Tính thử" và báo cáo hiện % DSMART thực tế đang tích, lệch từ 0,05% trở lên thì cảnh báo.
+- **Điểm tối đa 1 bill** (không bắt buộc): tính trên tổng khách được hưởng, gồm cả phần DSMART. Vượt mức thì chương trình chỉ cộng thêm = mức tối đa - giá trị bill x q%, không âm. Để trống = không giới hạn.
+  DSMART tự tích đã vượt mức thì chương trình không cộng gì, khách vẫn giữ phần của DSMART.
+- **1 bill thuộc 2 chương trình cùng lúc**: chỉ tính chương trình có mức khách được hưởng (giá trị bill x p%, không quá điểm tối đa) cao hơn; bằng nhau thì chương trình tạo trước.
 
-Ví dụ: điều kiện 1 từ 500.000 đến dưới 1.000.000 được 3%, điều kiện 2 từ 1.000.000 trở lên được 5%.
+Ví dụ: DSMART 1%, điều kiện 1 từ 500.000 đến dưới 1.000.000 được 3%, điều kiện 2 từ 1.000.000 trở lên được 5%.
 
 | Bill | Điểm khách được hưởng | DSMART tự tích | Chương trình cộng thêm |
 |---|---|---|---|
-| 499.999 | không đạt | 5.000 | 0 |
+| 499.999 | không có trong báo cáo | 5.000 | 0 |
 | 650.000 | 19.500 | 6.500 | 13.000 |
 | 1.000.000 | 50.000 | 10.000 | 40.000 |
 | 1.200.000 | 60.000 | 12.000 | 48.000 |
 
 ### 1.3. Trả hàng và huỷ bill
 
-- Bill trả hàng (mã 222) ghi số bill gốc ở `TRANSHDR.REF`. Bill gốc có được tích trong chương trình thì **trừ điểm theo tỷ lệ tiền trả lại trên bill gốc**. Trả nhiều lần thì trừ dần, trả hết thì trừ hết, đúng từng điểm.
+- Bill trả hàng (mã 222) ghi số bill gốc ở `TRANSHDR.REF`. Bill gốc có được tích trong chương trình thì trừ điểm.
+- **Chương trình chỉ trừ lại phần chính nó đã cộng** (4% trong ví dụ), theo tỷ lệ tiền trả lại trên bill gốc. Phần 1% của DSMART do DSMART tự trừ trên bill trả. Trả nhiều lần thì trừ dần, trả hết thì trừ hết, đúng từng điểm.
+  Ví dụ bill 1.200.000 được cộng thêm 48.000. Khách trả 300.000 (1/4) thì chương trình trừ 12.000, DSMART tự trừ 3.000.
 - Chỉ trừ khi khách trả **trong số ngày cho trả hàng, tính từ ngày mua**. Mặc định **7 ngày**, khai được từ 0 đến 60 cho từng chương trình.
 - Bill gốc bị huỷ (`TRANSHDR.STATUS = 'D'`, hoặc không còn trong sổ điểm của DSMART) thì trừ hết phần còn lại, không phụ thuộc số ngày (quy tắc A11). Ngày trừ là ngày hệ thống thấy bill bị huỷ.
 - Khách đã tiêu hết điểm thì vẫn trừ, số dư thẻ có thể âm (người dùng chốt 25/12/2026).
 - Bill gốc không đạt điều kiện thì bill trả của nó không có trong báo cáo.
-- Nhiều bill cùng lúc biến khỏi sổ điểm (hơn 20 bill và hơn 5% số bill của các ngày đang đọc) là dấu hiệu DSMART dọn dữ liệu: hệ thống **không trừ**, chỉ ghi cảnh báo vào "Log".
+- Bill tháng này không còn trong sổ điểm của DSMART thì coi là bị huỷ. **Bill tháng trước không còn thì không coi là huỷ**, vì DSMART16 chỉ giữ tháng này.
+- Nhiều bill cùng lúc biến khỏi sổ điểm (hơn 20 bill và hơn 5% số bill của các ngày đang đọc) là dấu hiệu DSMART dọn dữ liệu: hệ thống **giữ nguyên điểm**, chỉ ghi cảnh báo vào "Log".
+- Khách trả hàng mà không quẹt thẻ thì bill trả không nằm trong sổ điểm của DSMART, nên chưa trừ được. Cần kiểm tra trước khi ghi điểm thật vào DSMART.
 
 ### 1.4. Mở, đóng và job đồng bộ
 
@@ -57,15 +67,18 @@ Ví dụ: điều kiện 1 từ 500.000 đến dưới 1.000.000 được 3%, đ
 |---|---|
 | 05:00 ngày bắt đầu | Tự mở chương trình và **tự bật job** "Tích điểm theo chương trình" |
 | Đang chạy | Job chạy 5 phút 1 lần |
-| 24:00 ngày kết thúc | Tự đóng. Sau đó vài phút đọc lượt cuối để không sót bill sát giờ, rồi không tích điểm nữa |
+| 24:00 ngày kết thúc | Tự đóng. Bill mua sau giờ này không được tích |
+| 2 ngày sau khi đóng | Bill mua **trước giờ đóng** nhưng về máy chủ trung tâm chậm vẫn được tích. Sau đó chốt, không thêm bill nào nữa |
 | Sau khi đóng, trong số ngày cho trả hàng | Job chỉ kiểm tra bill trả, bill huỷ của các bill đã tích và trừ điểm. Không cộng điểm cho ai |
-| Hết số ngày đó, không còn chương trình nào khác | **Tự tắt job** |
+| Hết số ngày đó, thêm 2 ngày đợi bill trả về chậm, không còn chương trình nào khác | **Tự tắt job** |
 | Bấm "Kết thúc chương trình" | Đóng ngay phút đó, không mở lại được. Bill trả vẫn trừ như trên |
-| Bấm "Tạm dừng" | Bill mới chưa tính. Bấm "Chạy tiếp" thì tính bù cả bill trong lúc tạm dừng |
+| Bấm "Tạm dừng" | Bill mới chưa tính. Bấm "Chạy tiếp" thì tính bù cả bill trong lúc tạm dừng, trừ bill của tháng trước. Để tạm dừng tới lúc chương trình đóng thì các bill đó không được tích |
 | Tắt job ở trang "Đồng bộ" | Dừng hẳn mọi việc, kể cả trừ điểm bill trả. Hệ thống không tự bật lại, trừ khi có chương trình khác tới giờ mở. Bật lại thì tính bù |
 
-Sửa điều kiện, siêu thị, điểm tối đa khi chương trình đang chạy: mọi bill từ đầu chương trình được tính lại. Không sửa được khi chương trình bắt đầu từ tháng trước, vì DSMART16 chỉ giữ bill tháng này.
+Sửa điều kiện, % DSMART, siêu thị, điểm tối đa khi chương trình đang chạy: mọi bill từ đầu chương trình được tính lại. Không sửa được khi chương trình bắt đầu từ tháng trước, vì DSMART16 chỉ giữ bill tháng này.
 Chương trình đã đóng chỉ sửa được tên và email.
+Xoá 1 chương trình thì bill của nó được xét lại cho các chương trình khác đang chạy cùng lúc.
+Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích vẫn giữ, bill mới không tính.
 
 ### 1.5. Các sheet và cột
 
@@ -80,7 +93,8 @@ Chương trình đã đóng chỉ sửa được tên và email.
 | Số bill, Bill gốc | Dòng trả hàng có số bill gốc |
 | Mã thẻ, Khách hàng | Tên lấy từ danh mục thẻ, đồng bộ hàng tuần; thẻ mới có thể hiện "(Chưa xác định)" |
 | Giá trị bill | Âm ở dòng trả, huỷ |
-| Điều kiện, % tích | Điều kiện mà bill gốc đạt |
+| Điều kiện, % khách được hưởng | Điều kiện mà bill gốc đạt và % đã khai, gồm phần DSMART |
+| % chương trình cộng | % khách được hưởng - % DSMART. Trống nếu không khai % DSMART. Bill chạm điểm tối đa thì điểm cộng thật thấp hơn % này |
 | Điểm khách được hưởng, Trong đó DSMART tự tích, Chương trình cộng thêm | Mục 1.2. Âm ở dòng trả, huỷ |
 | Trạng thái | Đã tích; Trả lại 1 phần; Đã huỷ cả bill (trả hết hoặc bị huỷ) |
 | Ghi vào DSMART | Bản này luôn là "Chưa ghi (tính thử)" |
@@ -88,13 +102,14 @@ Chương trình đã đóng chỉ sửa được tên và email.
 **Theo khách hàng** (mỗi dòng 1 thẻ, nhiều điểm xếp trước) và **Theo siêu thị**: Số bill đạt = số bill được tích; Số bill trả, huỷ = số dòng trừ; Giá trị mua, Giá trị trả lại; Điểm tích, Điểm trừ;
 **Điểm còn lại = Điểm tích + Điểm trừ** (điểm trừ là số âm); Trong đó chương trình cộng thêm.
 
-**Chương trình**: các điều kiện đã khai, trạng thái, lần tính gần nhất, email gần nhất.
+**Chương trình**: các điều kiện đã khai, % DSMART khai và thực tế, trạng thái, lần tính gần nhất, email gần nhất.
 
 ### 1.6. Email
 
 - **7h30 sáng** mỗi ngày gửi số liệu ngày hôm trước tới email đã khai, kèm file Excel đủ 4 sheet. Có mã thẻ và tên khách, không có số điện thoại.
 - Sáng hôm sau ngày đóng: tiêu đề "Chương trình đã đóng", kèm số luỹ kế cả chương trình.
 - Sau khi đóng: chỉ gửi ngày nào có bill trả hoặc huỷ.
+- Email gửi số của **cả chương trình** tới đúng địa chỉ đã khai, không theo quyền siêu thị của người nhận (quy tắc A12 áp dụng cho báo cáo trên web và file xuất). Chỉ khai email người được xem toàn bộ.
 - Job tính điểm chưa chạy sau nửa đêm thì đợi tới 9h, sau 9h vẫn gửi kèm câu nhắc. Gửi lỗi thì thử lại tối đa 3 lần, cách nhau 10 phút. Kết quả gửi gần nhất hiện ở sheet "Chương trình".
 
 ## 2. Nguồn dữ liệu
@@ -131,7 +146,7 @@ Làm đúng thứ tự, CSDL trước, code sau.
 
 ## 4. Kiểm tra
 
-1. ETL → "Chương trình tích điểm": nhập điều kiện, bấm **"Tính thử 7 ngày gần nhất"**. Ra số bill và số điểm là đọc được DSMART. Báo lỗi quyền thì nhờ DBA cấp `SELECT` trên `dbo.CRDTRANS`, `dbo.TRANSHDR`.
+1. ETL → "Chương trình tích điểm": nhập điều kiện, bấm **"Tính thử 7 ngày gần nhất"**. Ra số bill và số điểm là đọc được DSMART. Xem dòng "DSMART thực tế đang tích" có đúng % đã khai không. Báo lỗi quyền thì nhờ DBA cấp `SELECT` trên `dbo.CRDTRANS`, `dbo.TRANSHDR`.
 2. Tạo 1 chương trình bắt đầu hôm nay: dòng "Job đồng bộ" chuyển sang "Đang bật", sau khoảng 5 phút cột "Bill đạt" có số.
 3. Mở báo cáo, lấy 1 bill, đối chiếu giá trị và điểm DSMART tự tích trên DSMART, rồi tính tay theo mục 1.2.
 4. Bấm "Xuất Excel gộp tất cả sheet": file có 4 sheet, dòng trả hàng màu đỏ.

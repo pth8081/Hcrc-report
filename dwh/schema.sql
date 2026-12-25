@@ -1273,6 +1273,7 @@ BEGIN
         PhamVi       VARCHAR(10)    NOT NULL DEFAULT 'ALL',   -- ALL | MART | MINIMART | STORES
         MaDiemList   NVARCHAR(MAX)  NULL,                     -- PhamVi = STORES: mã điểm cách nhau bằng dấu phẩy
         DieuKienJson NVARCHAR(MAX)  NOT NULL,                 -- [{"tu":500000,"den":1000000,"phanTram":3}]
+        PhanTramDsmart DECIMAL(5,2) NULL DEFAULT 1,           -- % DSMART đang tự tích, chương trình chỉ cộng phần còn lại; NULL = lấy đúng số DSMART đã tích ở từng bill
         DiemToiDa    INT            NULL,                     -- điểm tối đa 1 bill, NULL = không giới hạn
         Emails       NVARCHAR(1000) NOT NULL,
         SoNgayTra    INT            NOT NULL DEFAULT 7,       -- bill trả hàng trong chừng này ngày sau khi mua thì trừ điểm
@@ -1306,7 +1307,7 @@ BEGIN
         GiaTri          BIGINT        NOT NULL,
         DieuKien        INT           NOT NULL,
         PhanTram        DECIMAL(5,2)  NOT NULL,
-        DiemChuongTrinh BIGINT        NOT NULL,   -- tổng điểm khách được hưởng, đã gồm phần DSMART tự tích
+        DiemChuongTrinh BIGINT        NOT NULL,   -- tổng điểm khách được hưởng = DiemDsmart + DiemCongThem
         DiemDsmart      BIGINT        NOT NULL,   -- DSMART đã tự tích hoặc tự trừ
         DiemCongThem    BIGINT        NOT NULL,   -- phần chương trình phải cộng thêm hoặc trừ thêm
         TraHet          BIT           NOT NULL DEFAULT 0,

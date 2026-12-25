@@ -2,7 +2,7 @@
 const DEFAULT_RETURN_DAYS = 7;
 const MAX_RETURN_DAYS = 60;
 const OPEN_TIME = '05:00'; // ngày bắt đầu mở lúc 5h sáng, ngày kết thúc đóng lúc 24h
-const CLOSING_MINUTES = 5; // đóng xong đợi chừng này phút rồi đọc lượt cuối, để không sót bill sát giờ
+const LATE_DAYS = 2; // bill có khi về máy chủ trung tâm chậm: đọc thêm chừng này ngày sau khi đóng và sau hạn trả hàng rồi mới thôi
 const MAX_CONDITIONS = 10;
 
 const vnNumber = (n) => Number(n).toLocaleString('vi-VN');
@@ -30,7 +30,7 @@ function normalizeConditions(input) {
     const phanTram = Number(c.phanTram);
     if (!Number.isInteger(tu) || tu < 0) fail(`${name}: giá trị bill từ phải là số tiền tròn, không âm.`);
     if (den !== null && (!Number.isInteger(den) || den <= tu)) fail(`${name}: "đến dưới" phải là số tiền tròn, lớn hơn "từ".`);
-    if (!(phanTram > 0 && phanTram <= 100) || Math.abs(phanTram * 100 - Math.round(phanTram * 100)) > 1e-6) fail(`${name}: % tích phải lớn hơn 0, không quá 100, tối đa 2 số lẻ.`);
+    if (!(phanTram > 0 && phanTram <= 100) || !twoDecimals(phanTram)) fail(`${name}: % tích phải lớn hơn 0, không quá 100, tối đa 2 số lẻ.`);
     return { tu, den, phanTram };
   }).sort((a, b) => a.tu - b.tu);
   for (let i = 1; i < list.length; i += 1) {
@@ -41,12 +41,35 @@ function normalizeConditions(input) {
   return list;
 }
 
-/** Điểm khách được hưởng cho 1 bill, ĐÃ GỒM phần DSMART tự tích. null = không đạt điều kiện nào. */
+const twoDecimals = (n) => Math.abs(n * 100 - Math.round(n * 100)) <= 1e-6;
+
+/** % DSMART đang tự tích. Trống = null: lấy đúng số điểm DSMART đã tích ở từng bill. */
+function normalizeDsmartPercent(input, dieuKien) {
+  const fail = (message) => { throw Object.assign(new Error(message), { isInvalidInput: true }); };
+  if (input === null || input === undefined || String(input).trim() === '') return null;
+  const value = Number(input);
+  if (!(value >= 0 && value < 100) || !twoDecimals(value)) fail('% DSMART đang tự tích phải từ 0 đến dưới 100, tối đa 2 số lẻ.');
+  dieuKien.forEach((c, i) => {
+    if (c.phanTram <= value) fail(`Điều kiện ${i + 1}: % khách được hưởng (${vnNumber(c.phanTram)}%) phải lớn hơn % DSMART đang tự tích (${vnNumber(value)}%), nếu không chương trình không cộng thêm điểm nào.`);
+  });
+  return value;
+}
+
+const percentOf = (amount, percent) => Math.floor((amount * Math.round(percent * 100)) / 10000);
+
+/** Phần chương trình cộng thêm cho 1 bill. Đã khai % DSMART: cộng đúng (% khách được hưởng - % DSMART). Không khai: cộng cho đủ, theo số DSMART đã tích ở bill đó. */
+function programPoints(program, amount, chosen, diemDsmart) {
+  if (program.phanTramDsmart === null || program.phanTramDsmart === undefined) return Math.max(0, chosen.diem - diemDsmart);
+  const extra = percentOf(amount, chosen.phanTram - program.phanTramDsmart);
+  return program.diemToiDa ? Math.min(extra, Math.max(0, program.diemToiDa - percentOf(amount, program.phanTramDsmart))) : extra;
+}
+
+/** Mức điểm đã khai cho 1 bill, đã gồm phần DSMART tự tích. null = không đạt điều kiện nào. */
 function pointsOf(program, amount) {
   const index = program.dieuKien.findIndex(c => amount >= c.tu && (c.den === null || amount < c.den));
   if (index < 0) return null;
   const { phanTram } = program.dieuKien[index];
-  const full = Math.floor((amount * Math.round(phanTram * 100)) / 10000);
+  const full = percentOf(amount, phanTram);
   const diem = program.diemToiDa ? Math.min(full, program.diemToiDa) : full;
   return { dieuKien: index + 1, phanTram, diem };
 }
@@ -69,10 +92,6 @@ const lastMinute = (program) => {
 };
 const closeDay = (program) => lastMinute(program).slice(0, 10);
 
-function addMinutes(minute, n) {
-  return new Date(Date.parse(`${minute.replace(' ', 'T')}:00Z`) + n * 60000).toISOString().slice(0, 16).replace('T', ' ');
-}
-
 /** CHO: chờ tới giờ mở; CHAY: đang chạy; DUNG: tạm dừng; DONG: đã đóng, không tích điểm nữa. */
 function statusOf(program, now) {
   if (!program.daMo && !program.isActive) return 'DUNG'; // bản nhân bản chưa chạy lần nào, còn sửa được ngày
@@ -81,15 +100,14 @@ function statusOf(program, now) {
   return now < openAt(program) ? 'CHO' : 'CHAY';
 }
 
-/** Còn cần job không: đang mở, chưa đọc xong lượt cuối, hoặc còn trong số ngày cho trả hàng. */
+/** Còn cần job không: đang mở, hoặc còn trong số ngày cho trả hàng, cộng LATE_DAYS ngày đợi bill về chậm. */
 function needsJob(program, now) {
   if (!program.daMo) return false;
-  const today = now.slice(0, 10);
-  return today <= addDays(closeDay(program), program.daChot ? program.soNgayTra : program.soNgayTra + 1);
+  return now.slice(0, 10) <= addDays(closeDay(program), program.soNgayTra + LATE_DAYS);
 }
 
-/** Đủ điều kiện chốt: đã đóng quá CLOSING_MINUTES phút. */
-const canFinalize = (program, now) => now >= addMinutes(lastMinute(program), CLOSING_MINUTES + 1);
+/** Chốt = thôi nhận bill về chậm. Bill mua sau giờ đóng thì đã bị lastMinute() chặn từ trước, không đợi tới lúc chốt. */
+const canFinalize = (program, now) => now.slice(0, 10) >= addDays(closeDay(program), LATE_DAYS);
 
 /** Chọn chương trình cho 1 bill bán: nhiều chương trình cùng nhận thì lấy chương trình nhiều điểm hơn, bằng nhau thì chương trình tạo trước. */
 function chooseProgram(programs, bill, store) {
@@ -104,54 +122,54 @@ function chooseProgram(programs, bill, store) {
   return best;
 }
 
-/** Dòng "tích" của 1 bill bán, hoặc null. DSMART đã tích phần nào thì chương trình chỉ cộng thêm phần còn thiếu. */
+/** Dòng "tích" của 1 bill bán, hoặc null. Điểm khách được hưởng = DSMART tự tích (số thật của bill) + chương trình cộng thêm. */
 function earnRow(programs, bill, store) {
   if (!(bill.giaTri > 0)) return null;
   const chosen = chooseProgram(programs, bill, store);
   if (!chosen) return null;
+  const diemCongThem = programPoints(chosen.program, bill.giaTri, chosen, bill.diemDsmart);
   return {
     programId: chosen.program.id, loai: 'T', transNum: bill.transNum, billGoc: null,
     cardId: bill.cardId, custId: bill.custId, stkId: bill.stkId, maDiem: store.maDiem, ngay: bill.ngay, gio: bill.gio, giaTri: bill.giaTri,
     dieuKien: chosen.dieuKien, phanTram: chosen.phanTram,
-    diemChuongTrinh: chosen.diem, diemDsmart: bill.diemDsmart, diemCongThem: Math.max(0, chosen.diem - bill.diemDsmart), traHet: false
+    diemChuongTrinh: bill.diemDsmart + diemCongThem, diemDsmart: bill.diemDsmart, diemCongThem, traHet: false
   };
 }
 
 /**
  * Các dòng trừ điểm của 1 bill gốc, theo thứ tự thời gian. returns: bill trả hàng (giaTri âm) trỏ về bill gốc.
- * Bill trả chỉ tính trong vòng soNgayTra ngày kể từ ngày mua; bill huỷ thì luôn trừ (quy tắc A11). cancelled: { ngay, gio } khi bill gốc đã bị huỷ. Trừ theo tỷ lệ tiền trả lại trên bill gốc, nên trả hết thì trừ hết, đúng tới từng điểm.
+ * Bill trả chỉ tính trong vòng soNgayTra ngày kể từ ngày mua; bill huỷ thì luôn trừ (quy tắc A11). cancelled: { ngay, gio } khi bill gốc đã bị huỷ. Chương trình chỉ trừ phần chính nó đã cộng, theo tỷ lệ tiền trả lại trên bill gốc,
+ * nên trả hết thì trừ hết, đúng tới từng điểm. Phần của DSMART do DSMART tự trừ.
  */
 function reversalRows(earn, returns, cancelled, storeOf, soNgayTra) {
   const hanTra = addDays(earn.ngay, soNgayTra);
   const rows = [];
   let conTien = earn.giaTri;
-  let conDiem = earn.diemChuongTrinh;
   let conDsmart = earn.diemDsmart;
   let conCong = earn.diemCongThem;
   const base = { programId: earn.programId, billGoc: earn.transNum, dieuKien: earn.dieuKien, phanTram: earn.phanTram };
   const sorted = returns.filter(r => r.ngay <= hanTra).sort((a, b) => `${a.ngay} ${a.gio} ${a.transNum}`.localeCompare(`${b.ngay} ${b.gio} ${b.transNum}`));
   for (const r of sorted) {
     const sauTra = Math.max(0, conTien - Math.abs(r.giaTri));
-    const diemSau = Math.round((earn.diemChuongTrinh * sauTra) / earn.giaTri);
-    const diem = diemSau - conDiem;
-    const congSau = sauTra === 0 ? 0 : Math.min(conCong, Math.max(0, conCong + (diem - r.diemDsmart)));
+    const congSau = Math.round((earn.diemCongThem * sauTra) / earn.giaTri);
     rows.push({
       ...base, loai: 'R', transNum: r.transNum, cardId: r.cardId || earn.cardId, custId: r.custId || earn.custId, stkId: r.stkId,
       maDiem: (storeOf(r.stkId) || {}).maDiem || null, ngay: r.ngay, gio: r.gio, giaTri: -Math.abs(r.giaTri),
-      diemChuongTrinh: diem, diemDsmart: r.diemDsmart, diemCongThem: congSau - conCong, traHet: sauTra === 0
+      diemChuongTrinh: r.diemDsmart + congSau - conCong, diemDsmart: r.diemDsmart, diemCongThem: congSau - conCong, traHet: sauTra === 0
     });
-    conTien = sauTra; conDiem = diemSau; conDsmart += r.diemDsmart; conCong = congSau;
+    conTien = sauTra; conDsmart += r.diemDsmart; conCong = congSau;
   }
   if (cancelled && conTien > 0) {
+    const dsmart = -Math.max(0, conDsmart);
     rows.push({
       ...base, loai: 'H', transNum: earn.transNum, cardId: earn.cardId, custId: earn.custId, stkId: earn.stkId, maDiem: earn.maDiem,
       ngay: cancelled.ngay, gio: cancelled.gio, giaTri: -conTien,
-      diemChuongTrinh: -conDiem, diemDsmart: -Math.max(0, conDsmart), diemCongThem: -conCong, traHet: true
+      diemChuongTrinh: dsmart - conCong, diemDsmart: dsmart, diemCongThem: -conCong, traHet: true
     });
   }
   return rows.map(r => ({ ...r, diemChuongTrinh: r.diemChuongTrinh || 0, diemDsmart: r.diemDsmart || 0, diemCongThem: r.diemCongThem || 0 }));
 }
 
 module.exports = {
-  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, OPEN_TIME, openAt, lastMinute, closeDay, statusOf, needsJob, canFinalize, addDays, isIsoDate, normalizeConditions, pointsOf, storeInScope, chooseProgram, earnRow, reversalRows
+  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, LATE_DAYS, OPEN_TIME, openAt, lastMinute, closeDay, statusOf, needsJob, canFinalize, addDays, isIsoDate, normalizeConditions, normalizeDsmartPercent, percentOf, pointsOf, storeInScope, chooseProgram, earnRow, reversalRows
 };
