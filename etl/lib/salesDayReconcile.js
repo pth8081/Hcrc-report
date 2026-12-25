@@ -9,7 +9,7 @@
 // Cách mới: hôm nay trước, rồi hôm qua, rồi các ngày cũ hơn. Mỗi ngày đọc 1 câu, so với kho dữ liệu, chỉ ghi dòng khác, và đưa dòng không
 // còn trên DSMART về 0. Không xoá dòng: đối tác đang lấy từng trang sẽ bị nhảy trang, và cần thấy số 0 để sửa lại số đã lấy trước đó.
 const { sql } = require('../db');
-const { extractTable, transformRow, startOfCurrentMonthUTC, parseColumnList } = require('./tableSyncEngine');
+const { extractTable, transformRow, startOfCurrentMonthUTC, liveMonthFloor, parseColumnList } = require('./tableSyncEngine');
 const { upsertReportFacts } = require('./upsert');
 const { MARKER_DOMAIN } = require('./snapshotDay');
 
@@ -52,6 +52,14 @@ const FEW_HOLD_MS = 10 * 60 * 1000; // để bấm "Chạy thử" ngay sau lư�
 const PENDING_MAX_MS = 10 * DAY_MS; // ngày có mã chờ xác nhận được đọc tiếp tối đa bấy lâu
 const SHORT_HOLD_MS = 55 * 60 * 1000, LONG_HOLD_MS = 24 * 60 * 60 * 1000; // 55 phút: các lượt đọc cách nhau đúng 1 giờ không bị hụt vài giây
 const missingState = new Map(); // "job.Id|ngày" -> Map(mã thực thể -> { mode, since, runs }); khởi động lại ETL thì đếm lại
+// DSMART chốt sổ là dọn tháng trước khỏi DSMART16. Lỡ dọn sớm, lúc hệ thống còn đang đọc lại các ngày cuối tháng trước, thì không được hiểu nhầm là huỷ:
+// tính gộp mọi ngày của tháng trước ở lượt đọc gần nhất, thiếu quá mức này thì giữ nguyên hết (bản 14.97).
+const CLOSING_MIN_MISSING = 5, CLOSING_MISSING_RATIO = 0.1;
+const lastMonthMissing = new Map(); // job.Id -> { missing, rows }
+const isBeingClosed = (jobId) => {
+  const m = lastMonthMissing.get(jobId);
+  return !!m && m.missing > CLOSING_MIN_MISSING && m.missing > m.rows * CLOSING_MISSING_RATIO;
+};
 const ALIVE_MS = 2 * 60 * 60 * 1000;
 const lastAliveAt = new Map(); // job.Id -> lần gần nhất DSMART có dòng của tháng đang mở
 const lastOlderAt = new Map(), lastNight = new Map(); // job.Id -> lần gần nhất; khởi động lại ETL thì làm lại
@@ -91,7 +99,7 @@ function pendingDays(job, now) {
 
 function planDays(job, now, lastSyncedAt = now) {
   const today = daysAgo(now, 0), yesterday = daysAgo(now, 1);
-  const month = startOfCurrentMonthUTC(now, !!job.StrictClosingLag); // giờ UTC: đêm rạng sáng mùng 1 vẫn đối soát trọn tháng vừa qua
+  const month = liveMonthFloor(job, now); // mùng 1 đến mùng 5 là đầu tháng trước. Giờ UTC: đêm rạng sáng mùng 1 vẫn đối soát trọn tháng vừa qua
   const hour = vnNow(now).getUTCHours();
   const night = hour >= NIGHT_HOURS[0] && hour < NIGHT_HOURS[1] && lastNight.get(job.Id) !== isoDay(today);
   const older = night || now.getTime() - (lastOlderAt.get(job.Id) || 0) >= OLDER_DAYS_INTERVAL_MS;
@@ -166,7 +174,7 @@ function splitMissing({ domain, stored, source, sourceEmpty = !source.size, sour
     if (waiting && mode !== 'it') held.push(`${store} (${waiting}/${s.total} mã)`);
   }
   if (next.size) missingState.set(stateKey, next); else missingState.delete(stateKey);
-  return { gone, held };
+  return { gone, held, missing: missingInDay, rows: rowsInDay };
 }
 
 function trustMissing(domain, stored, source) {
@@ -203,7 +211,7 @@ async function deleteFacts(dwhPool, sourceSystem, domain, day, codes) {
 
 // trustSource: tin nguồn ngay, không chờ xác nhận qua nhiều lượt. Chỉ dùng cho script chạy tay, vẫn giữ số cũ khi nguồn thiếu quá nửa ngày.
 // sourceAlive: DSMART vẫn có dòng ở ngày khác của tháng đang mở, xem `ngayTrong`.
-async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustSource = false, dryRun = false, sourceAlive = false }) {
+async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustSource = false, dryRun = false, sourceAlive = false, beingClosed = false }) {
   // Đọc kho dữ liệu TRƯỚC, nguồn SAU: phiếu vừa phát sinh giữa 2 lần đọc không bị hiểu nhầm là đã mất khỏi nguồn.
   const stored = await readStoredDay(dwhPool, `ds${job.DataSourceId}`, job.TargetDomain, day);
   // Ngày dạng chuỗi YYYY-MM-DD: cột ngày của VIEW kiểu DATE, không dính giờ và múi giờ.
@@ -217,11 +225,12 @@ async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustS
   }
   const added = changed.filter(f => !stored.has(keyOf(f.entityCode))).length;
 
-  const { gone, held } = trustSource ? trustMissing(job.TargetDomain, stored, source) : splitMissing({
-    domain: job.TargetDomain, stored, source, sourceAlive, stateKey: `${job.Id}|${isoDay(day)}`, now, holds: holdTimes(job.TargetDomain, day, now)
+  const { gone, held, missing, rows: storedRows } = trustSource ? trustMissing(job.TargetDomain, stored, source) : splitMissing({
+    domain: job.TargetDomain, stored, source, sourceAlive, stateKey: `${job.Id}|${isoDay(day)}`, now,
+    holds: beingClosed ? { it: Infinity, 'mot-kho': Infinity, 'nhieu-kho': Infinity } : holdTimes(job.TargetDomain, day, now)
   });
   if (held.length) onWarn(`Ngày ${isoDay(day)}: DSMART thiếu nhiều mã đang có trong kho dữ liệu, nghi nguồn chưa đủ nên tạm giữ số cũ ở kho ${held.slice(0, 8).join(', ')}${held.length > 8 ? ` và ${held.length - 8} kho khác` : ''}.`);
-  const result = { read: rows.length, added, updated: changed.length - added, cleared: gone.length, gone, held };
+  const result = { read: rows.length, added, updated: changed.length - added, cleared: gone.length, gone, held, missing, storedRows };
   if (dryRun) return result;
   const sourceSystem = `ds${job.DataSourceId}`;
   if (SALES_DAY_DOMAINS.get(job.TargetDomain).matDong === 'xoa') {
@@ -246,9 +255,12 @@ async function reconcileSalesDays({ readSource, job, dwhPool, lastSyncedAt, now 
   const openMonth = isoDay(plan.today).slice(0, 7);
   const alive = (day) => isoDay(day).startsWith(openMonth)
     && (!!trongLaDung || (!!ngayTrong && now.getTime() - (lastAliveAt.get(job.Id) || 0) <= ALIVE_MS));
+  const closed = { missing: 0, rows: 0 };
   for (const day of plan.days) {
     const startedAt = new Date();
-    const r = await reconcileDay({ readSource, job, dwhPool, day, now, onWarn, sourceAlive: alive(day) });
+    const inLastMonth = !isoDay(day).startsWith(openMonth);
+    const r = await reconcileDay({ readSource, job, dwhPool, day, now, onWarn, sourceAlive: alive(day), beingClosed: inLastMonth && isBeingClosed(job.Id) });
+    if (inLastMonth) { closed.missing += r.missing; closed.rows += r.storedRows; }
     if (r.read && isoDay(day).startsWith(openMonth)) lastAliveAt.set(job.Id, now.getTime());
     total.rawCount += r.read;
     total.inserted += r.added;
@@ -262,6 +274,7 @@ async function reconcileSalesDays({ readSource, job, dwhPool, lastSyncedAt, now 
       }]);
     }
   }
+  if (closed.rows) lastMonthMissing.set(job.Id, closed);
   if (ngayToi && plan.older) {
     const { rows, ...meta } = await readSource(isoDay(new Date(plan.today.getTime() + DAY_MS)));
     const ahead = await upsertReportFacts(dwhPool, rows.map(r => transformRow(job, meta, r)), { keepHistory: true });

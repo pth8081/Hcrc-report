@@ -77,6 +77,9 @@ thị thật trên DSMART16, KHÔNG phải `SKU_ID` nội bộ), "Tên hàng" l�
 **Đơn đã huỷ (bản 14.93)**: đơn đặt hàng, phiếu nhập đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
 cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
 
+**Mỗi phiếu chỉ tính 1 lần (bản 14.97)**: phiếu của tháng đã đóng được lưu 2 dòng, 1 dòng do job Live và 1 dòng do job Lịch sử. Mọi báo cáo dùng chung nguồn này (đơn đặt, đơn nhập, so sánh
+đặt và nhận, giá trị theo đơn, giá trị theo NCC, giá mua theo NCC) chỉ lấy dòng đồng bộ sau cùng. Trước đó tháng đã đóng bị tính gấp đôi.
+
 ## 1. Nguồn dữ liệu DSmart16 (theo DBA xác nhận — CÓ MÂU THUẪN MỚI, xem cảnh báo 06/10/2026)
 
 - `ON_ORDER` — đơn hàng (bảng trạng thái SỐNG, KHÔNG dùng cho báo cáo —

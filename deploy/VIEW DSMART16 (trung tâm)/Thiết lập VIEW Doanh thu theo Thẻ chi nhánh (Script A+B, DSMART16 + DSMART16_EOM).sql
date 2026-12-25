@@ -85,9 +85,16 @@ GO
 -- chèn GO giữa các dòng).
 DECLARE @sql NVARCHAR(MAX);
 
+-- Tháng đã có bảng STRANS_YYYYMM riêng thì không lấy trong STRANS_EOM nữa: DSMART từng quên dọn bảng tạm sau khi chốt tháng (11/2026), số bị cộng 2 lần
+-- (bản 14.97, cùng cách với VIEW của "Doanh thu cuối ngày" bản 12.36).
+DECLARE @archivedMonths NVARCHAR(MAX);
+SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+FROM sys.tables WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
 SELECT @sql = STRING_AGG(
     CAST('SELECT STK_ID, TRAN_DATE, TRANS_NUM, TRANS_CODE, AMOUNT, SURPLUS, VAT_AMT, CARD_ID FROM '
-    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''221'',''222'')' AS NVARCHAR(MAX)),
+    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''221'',''222'')'
+    + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
     ' UNION ALL '
 )
 FROM sys.tables
@@ -125,9 +132,16 @@ GO
 CREATE OR ALTER PROCEDURE dbo.sp_HCRC_RebuildDoanhThuTheView AS
 BEGIN
     DECLARE @sql NVARCHAR(MAX);
+    -- Tháng đã có bảng STRANS_YYYYMM riêng thì không lấy trong STRANS_EOM nữa: DSMART từng quên dọn bảng tạm sau khi chốt tháng (11/2026), số bị cộng 2 lần
+    -- (bản 14.97, cùng cách với VIEW của "Doanh thu cuối ngày" bản 12.36).
+    DECLARE @archivedMonths NVARCHAR(MAX);
+    SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+    FROM sys.tables WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+    SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
     SELECT @sql = STRING_AGG(
         CAST('SELECT STK_ID, TRAN_DATE, TRANS_NUM, TRANS_CODE, AMOUNT, SURPLUS, VAT_AMT, CARD_ID FROM '
-        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''221'',''222'')' AS NVARCHAR(MAX)),
+        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''221'',''222'')'
+        + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
         ' UNION ALL '
     )
     FROM sys.tables

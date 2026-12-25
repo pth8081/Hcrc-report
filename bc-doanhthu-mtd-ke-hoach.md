@@ -120,6 +120,7 @@ cột GỐC nữa.
 
 **Đơn đã huỷ (bản 14.93)**: bill đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
 cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3. Áp dụng cho khối B2B trong lẻ và sheet "Mã hàng B2B trong bán lẻ".
+Sheet "Mã hàng B2B trong bán lẻ": mỗi đơn chỉ hiện 1 lần (bản 14.97). Trước đó đơn của tháng đã đóng hiện 2 lần và cộng gấp đôi ở dòng tổng; sheet "Theo dõi doanh thu" không bị.
 
 ### 1.3. Khối "Thực đạt bán lẻ khi trừ B2B trong lẻ"
 

@@ -143,9 +143,16 @@ DECLARE @sql NVARCHAR(MAX);
 -- CAST(... AS NVARCHAR(MAX)) BẮT BUỘC — thiếu ép kiểu này STRING_AGG suy
 -- luận nhầm kiểu ngắn, lỗi "aggregation result exceeded the limit of 8000
 -- bytes" khi ghép đủ ~93 bảng.
+-- Tháng đã có bảng STRANS_YYYYMM riêng thì không lấy trong STRANS_EOM nữa: DSMART từng quên dọn bảng tạm sau khi chốt tháng (11/2026), số bị cộng 2 lần
+-- (bản 14.97, cùng cách với VIEW của "Doanh thu cuối ngày" bản 12.36).
+DECLARE @archivedMonths NVARCHAR(MAX);
+SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+FROM sys.tables WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
 SELECT @sql = STRING_AGG(
     CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT, SURPLUS FROM '
-    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'',''318'')' AS NVARCHAR(MAX)),
+    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'',''318'')'
+    + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
     ' UNION ALL '
 )
 FROM sys.tables
@@ -203,9 +210,16 @@ GO
 CREATE OR ALTER PROCEDURE dbo.sp_HCRC_RebuildDoanhThuSkuNganhHangView AS
 BEGIN
     DECLARE @sql NVARCHAR(MAX);
+    -- Tháng đã có bảng STRANS_YYYYMM riêng thì không lấy trong STRANS_EOM nữa: DSMART từng quên dọn bảng tạm sau khi chốt tháng (11/2026), số bị cộng 2 lần
+    -- (bản 14.97, cùng cách với VIEW của "Doanh thu cuối ngày" bản 12.36).
+    DECLARE @archivedMonths NVARCHAR(MAX);
+    SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+    FROM sys.tables WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+    SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
     SELECT @sql = STRING_AGG(
         CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT, SURPLUS FROM '
-        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'',''318'')' AS NVARCHAR(MAX)),
+        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'',''318'')'
+        + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
         ' UNION ALL '
     )
     FROM sys.tables

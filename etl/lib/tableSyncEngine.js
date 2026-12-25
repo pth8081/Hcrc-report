@@ -88,8 +88,8 @@ function computeScanFrom(job, lastSyncedAt) {
   // như thiết kế ban đầu (chặn TRÊN của nó đã xử lý riêng ở nơi gọi, xem
   // jobs/runSync.js:hardCap).
   if (lookbackDays > 0 && !job.ExcludeCurrentMonth) {
-    const monthFloor = startOfCurrentMonthUTC(new Date(), !!job.StrictClosingLag);
-    if (raw.getTime() < monthFloor.getTime()) return monthFloor;
+    const monthFloor = liveMonthFloor(job);
+    if (monthFloor && raw.getTime() < monthFloor.getTime()) return monthFloor;
   }
   return raw;
 }
@@ -147,6 +147,34 @@ function startOfCurrentMonthUTC(now = new Date(), strict = false) {
   const stillClosingPreviousMonth = strict && now.getUTCDate() <= 10;
   const monthsBack = stillClosingPreviousMonth ? 1 : 0;
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack, 1));
+}
+
+// ---- Đầu tháng, DSMART chưa chốt sổ (bản 14.97) ----
+// DSMART chốt sổ tháng trước từ mùng 6 đến mùng 10. Trước đó số đúng của tháng trước vẫn nằm ở DSMART16 (job Live), còn DSMART16_EOM (job Lịch sử) chưa đủ:
+//   - Mùng 1 đến mùng 5: job Live vẫn đọc lại các ngày cuối tháng trước, để phiếu huỷ hoặc sửa muộn không bị sót. Từ mùng 6 thì thôi, DSMART có thể đang dọn.
+//   - Mùng 1 đến mùng 10: job Lịch sử chưa đọc tháng trước, NẾU job Live đã có số của mọi ngày trong tháng đó. Thiếu ngày nào (nguồn mới tạo giữa tháng) thì
+//     job Lịch sử đọc luôn như cũ, để cột so tháng trước không bị trống (người dùng chốt ở bản 12.44).
+// 4 nguồn của báo cáo "Doanh thu cuối ngày" KHÔNG đi qua đây, giữ nguyên cách tính theo StrictClosingLag.
+const DAILY_REVENUE_DOMAINS = new Set(['doanhthu_chinhanh', 'giaodich_chinhanh', 'doanhthu_chinhanh_thanhvien', 'giaodich_chinhanh_thanhvien']);
+// Danh mục chương trình khuyến mại: không có tháng đóng sổ, không có job Lịch sử. Chương trình của tháng trước vẫn có thể bị sửa, huỷ nên đọc lùi đủ số ngày.
+const NO_CLOSING_DOMAINS = new Set(['khuyenmai_sku_diem', 'chuong_trinh_khuyen_mai']);
+const CLOSING_STARTS_DAY = 6, CLOSING_ENDS_DAY = 10;
+const keepsOwnLag = (job) => !!job.StrictClosingLag || DAILY_REVENUE_DOMAINS.has(job.TargetDomain);
+const previousMonthUTC = (now) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+
+// Ngày cũ nhất job Live được đọc lùi tới. null = không chặn.
+function liveMonthFloor(job, now = new Date()) {
+  if (NO_CLOSING_DOMAINS.has(job.TargetDomain)) return null;
+  if (keepsOwnLag(job) || now.getUTCDate() >= CLOSING_STARTS_DAY) return startOfCurrentMonthUTC(now, !!job.StrictClosingLag);
+  return previousMonthUTC(now);
+}
+
+// Job Lịch sử chỉ được đọc trước ngày này. liveHasEveryDay(từ, tới): job Live đã có số của mọi ngày trong khoảng chưa.
+async function historyCap(job, liveHasEveryDay, now = new Date()) {
+  const cap = startOfCurrentMonthUTC(now, !!job.StrictClosingLag);
+  if (keepsOwnLag(job) || now.getUTCDate() > CLOSING_ENDS_DAY) return cap;
+  const previous = previousMonthUTC(now);
+  return await liveHasEveryDay(previous, cap) ? previous : cap;
 }
 
 // connection = { pool, adapter, engine } từ lib/dataSourcePool.js. pagination
@@ -317,4 +345,4 @@ function transformRow(job, meta, row) {
   };
 }
 
-module.exports = { extractTable, transformRow, parseColumnList, assertSafeIdentifier, normalizeEventDate, computeScanFrom, addDays, startOfCurrentMonthUTC };
+module.exports = { extractTable, transformRow, parseColumnList, assertSafeIdentifier, normalizeEventDate, computeScanFrom, addDays, startOfCurrentMonthUTC, liveMonthFloor, historyCap };

@@ -83,9 +83,16 @@ DECLARE @sqlDoanhThuSrc NVARCHAR(MAX);
 -- TRONG từng bảng con — khớp ĐÚNG công thức VIEW Live
 -- (V_HCRC_DOANHTHU_NGANHHANG trên DSMART16): STATUS<>'D', 5 mã bán/trả hàng
 -- + '318' (hàng hỏng hủy, bản 9.68).
+-- Tháng đã có bảng STRANS_YYYYMM riêng thì không lấy trong STRANS_EOM nữa: DSMART từng quên dọn bảng tạm sau khi chốt tháng (11/2026), số bị cộng 2 lần
+-- (bản 14.97, cùng cách với VIEW của "Doanh thu cuối ngày" bản 12.36).
+DECLARE @archivedMonths NVARCHAR(MAX);
+SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+FROM sys.tables WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
 SELECT @sqlDoanhThuSrc = STRING_AGG(
     CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT, SURPLUS FROM '
-    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'',''318'')' AS NVARCHAR(MAX)),
+    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'',''318'')'
+    + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
     ' UNION ALL '
 )
 FROM sys.tables
@@ -135,9 +142,16 @@ DECLARE @sqlNhapHangSrc NVARCHAR(MAX);
 -- tách 133/333 ở outer) — GIỮ NGUYÊN GROUP BY outer (không thêm
 -- TRANS_CODE — cùng lý do đã ghi ở VIEW Live, tránh phá EntityCode).
 -- Bản 11.88 — MỞ RỘNG thêm 4 mã trả lại ('114'/'115'/'314'/'315').
+-- Tháng đã có bảng STRANS_YYYYMM riêng thì không lấy trong STRANS_EOM nữa: DSMART từng quên dọn bảng tạm sau khi chốt tháng (11/2026), số bị cộng 2 lần
+-- (bản 14.97, cùng cách với VIEW của "Doanh thu cuối ngày" bản 12.36).
+DECLARE @archivedMonths NVARCHAR(MAX);
+SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+FROM sys.tables WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
 SELECT @sqlNhapHangSrc = STRING_AGG(
     CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT FROM '
-    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'',''114'',''115'',''314'',''315'') AND STATUS NOT IN (''D'',''E'')' AS NVARCHAR(MAX)),
+    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'',''114'',''115'',''314'',''315'') AND STATUS NOT IN (''D'',''E'')'
+    + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
     ' UNION ALL '
 )
 FROM sys.tables
@@ -189,9 +203,16 @@ GO
 CREATE OR ALTER PROCEDURE dbo.sp_HCRC_RebuildNganhHangView AS
 BEGIN
     DECLARE @sqlDoanhThuSrc NVARCHAR(MAX);
+    -- Tháng đã có bảng STRANS_YYYYMM riêng thì không lấy trong STRANS_EOM nữa: DSMART từng quên dọn bảng tạm sau khi chốt tháng (11/2026), số bị cộng 2 lần
+    -- (bản 14.97, cùng cách với VIEW của "Doanh thu cuối ngày" bản 12.36).
+    DECLARE @archivedMonths NVARCHAR(MAX);
+    SELECT @archivedMonths = STRING_AGG(CAST(QUOTENAME(SUBSTRING(name, 8, 6), '''') AS NVARCHAR(MAX)), ',')
+    FROM sys.tables WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
+    SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
     SELECT @sqlDoanhThuSrc = STRING_AGG(
         CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT, SURPLUS FROM '
-        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'',''318'')' AS NVARCHAR(MAX)),
+        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE STATUS <> ''D'' AND TRANS_CODE IN (''211'',''221'',''232'',''212'',''222'',''318'')'
+        + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
         ' UNION ALL '
     )
     FROM sys.tables
@@ -232,7 +253,8 @@ BEGIN
     -- DECLARE @sqlNhapHangSrc đầu tiên trong file này.
     SELECT @sqlNhapHangSrc = STRING_AGG(
         CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT FROM '
-        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'',''114'',''115'',''314'',''315'') AND STATUS NOT IN (''D'',''E'')' AS NVARCHAR(MAX)),
+        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'',''114'',''115'',''314'',''315'') AND STATUS NOT IN (''D'',''E'')'
+        + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
         ' UNION ALL '
     )
     FROM sys.tables

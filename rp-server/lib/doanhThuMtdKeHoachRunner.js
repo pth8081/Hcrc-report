@@ -70,7 +70,7 @@
 // thêm.
 const { getPool } = require('../db');
 const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } = require('./compositeReportRunner');
-const { eventDateKey } = require('./reportFactsHelpers');
+const { eventDateKey, dedupeReportRows } = require('./reportFactsHelpers');
 const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
 const { remapRowsToDiem, buildStkIdLookup } = require('./diemStkMapping');
 const { loadRevenueStores, revenueDaysOf, loadClosedStoreBills, sumTransactionsByStore, addClosedStoresNote, earliestFrom, CLOSED_GROUP_LABEL } = require('./closedStores');
@@ -1019,7 +1019,7 @@ const KY_LABEL_NAM_TRUOC = 'Cùng kỳ năm trước (Y-1)';
 // chỉ khác: trả về TỪNG DÒNG đơn hàng (KHÔNG cộng dồn theo maDiem) kèm
 // `ky` để gắn nhãn kỳ.
 async function fetchB2BTrongLeChiTiet(pool, range, stkIdLookup, b2bSkuMap, kyLabel, stores) {
-  const raw = await fetchAllReportRows(pool, { domain: B2B_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
+  const raw = dedupeReportRows(await fetchAllReportRows(pool, { domain: B2B_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }));
   const rows = [];
   for (const row of raw) {
     const stkId = row.dimensions && row.dimensions.STK_ID;

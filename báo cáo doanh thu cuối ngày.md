@@ -108,7 +108,8 @@ công thức SQL đầy đủ ở Bước 1 nếu cần tra lại):
   cũ không tính, giống doanh thu.
 - **"Tỷ lệ % LFL"** ("like-for-like") = Thực đạt ÷ "Cùng kỳ năm 2025" ×
   100 — tăng trưởng thật so với đúng cùng kỳ, CÙNG áp dụng cho cả Doanh
-  thu lẫn Giao dịch (2 cột LFL riêng).
+  thu lẫn Giao dịch (2 cột LFL riêng). Năm trên tên cột tự theo ngày đang
+  xem (bản 14.97): xem ngày của năm 2027 thì cột là "Cùng kỳ năm 2026".
 - **"Trung bình GD"** = Thực đạt (Doanh thu) ÷ Thực đạt (Giao dịch) — giá
   trị trung bình 1 hoá đơn trong ngày.
 - **"Doanh thu/m2"** = Thực đạt (Doanh thu) ÷ Diện tích siêu thị (khai ở

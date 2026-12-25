@@ -9,7 +9,7 @@
 // có lỗi. Job nào lỗi chỉ dừng riêng job đó.
 const { sql, getPool } = require('../db');
 const { getConnection, invalidate: invalidateDataSource } = require('../lib/dataSourcePool');
-const { extractTable, transformRow, computeScanFrom, addDays, startOfCurrentMonthUTC } = require('../lib/tableSyncEngine');
+const { extractTable, transformRow, computeScanFrom, addDays, historyCap } = require('../lib/tableSyncEngine');
 const { SOURCE_DOMAIN: SKU_STATUS_DOMAIN, captureSkuStatusHistory } = require('../lib/skuStatusHistory');
 const { PRICE_DOMAIN, reconcilePrices } = require('../lib/giaBanReconcile');
 const { syncPromotions } = require('../lib/khuyenMaiGiaSync');
@@ -407,6 +407,21 @@ async function logRun({ jobId, status, rowCount = 0, errorMessage = null, starte
 const EXTRACT_RETRY_ATTEMPTS = 3;
 const EXTRACT_RETRY_DELAY_MS = 5000;
 
+// Nguồn KHÁC (job Live) của cùng domain đã có số của mọi ngày trong [from, to) chưa.
+async function otherSourceHasEveryDay(dwhPool, job, from, to) {
+  const days = Math.round((to - from) / 86400000);
+  const result = await dwhPool.request()
+    .input('domain', sql.VarChar(50), job.TargetDomain).input('self', sql.VarChar(50), effectiveSourceSystem(job)).input('from', sql.Date, from)
+    .query(`
+      SELECT COUNT(*) AS SoNgay FROM (VALUES ${Array.from({ length: days }, (_, i) => `(${i})`).join(',')}) v(n)
+      WHERE EXISTS (SELECT 1 FROM dwh.ReportFacts WHERE Domain = @domain AND EventDate = DATEADD(DAY, v.n, @from) AND SourceSystem <> @self)
+    `);
+  const found = result.recordset[0].SoNgay;
+  logInfo(`  [${job.Name}] DSMART chưa chốt sổ tháng ${from.toISOString().slice(0, 7)}: ${found === days
+    ? 'đã có đủ số Live nên chờ qua mùng 10 mới đọc bản lịch sử.' : `số Live mới có ${found}/${days} ngày nên đọc luôn bản lịch sử.`}`);
+  return found === days;
+}
+
 // connection — ĐÃ lấy sẵn TRƯỚC khi gọi hàm này (xem runJobObject(), lý do
 // đầy đủ ở chú thích getConnectionWithRetry() phía trên: retry BƯỚC KẾT NỐI
 // BAN ĐẦU phải xảy ra TRƯỚC khi giữ khoá sp_getapplock, không phải bên
@@ -429,7 +444,8 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // mùng 6-10, MỌI domain khác (so M-1/tuần trước-tuần sau) được đọc lại
   // tháng/tuần vừa đóng NGAY mùng 1 — xem chú thích đầy đủ ở
   // lib/tableSyncEngine.js:startOfCurrentMonthUTC().
-  const hardCap = job.ExcludeCurrentMonth ? startOfCurrentMonthUTC(new Date(), !!job.StrictClosingLag) : null;
+  // Mùng 1 đến mùng 10, nguồn đã có đủ số Live của tháng trước thì lùi thêm 1 tháng, chờ DSMART chốt sổ (bản 14.97, xem historyCap()).
+  const hardCap = job.ExcludeCurrentMonth ? await historyCap(job, (from, to) => otherSourceHasEveryDay(dwhPool, job, from, to)) : null;
 
   // scanFrom — truyền TRỰC TIẾP cho extractTable() (SỬA theo review phát
   // hiện: KHÔNG để extractTable tự tính lại từ `lastSyncedAt` — xem chú

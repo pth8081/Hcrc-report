@@ -609,6 +609,11 @@ KHÔNG có tác dụng gì ở 2 sheet đó. Hạ tầng dùng chung ở
 `rp-server/lib/customComparisonHelper.js` (áp dụng đồng thời cho 8 báo
 cáo khác có so sánh kỳ cố định — xem VERSION.md bản 12.46).
 
+## Mỗi bill chỉ tính 1 lần (bản 14.97)
+
+Bill của tháng đã đóng được lưu 2 dòng, 1 dòng do job Live và 1 dòng do job Lịch sử. Từ bản 14.97 báo cáo chỉ lấy dòng đồng bộ sau cùng của mỗi bill mỗi ngày, ở mọi sheet: doanh số, số
+bill, lợi nhuận, kỳ trước, kỳ so sánh, ngành hàng mua nhiều nhất, số lần dùng voucher. Trước đó tháng đã đóng có thể bị tính gấp đôi.
+
 ## Báo cáo nhiều dữ liệu (bản 14.95)
 
 Từ bản 14.95 báo cáo không còn bị cắt ở 200.000 dòng. Mọi sheet tính trên đủ hóa đơn của khoảng ngày đã chọn.

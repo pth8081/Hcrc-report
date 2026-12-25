@@ -1874,9 +1874,27 @@ Quy tắc A11 ở `quy_tắc_hệ_thống.md`. Phải đủ 2 lớp:
   1 giờ, cả loạt ở nhiều siêu thị thì 24 giờ, để chắc là huỷ thật chứ không phải DSMART đang thiếu số. Cũng chờ 24 giờ khi huỷ hết phiếu của 1 siêu thị trong ngày
   (`nhaphang_chinhanh`, `hoadon_khoanggia_chinhanh`), hết phiếu của 1 ngành hàng ở 1 siêu thị trong ngày (`nhaphang_nganhhang`), hoặc huỷ hết phiếu của cả ngày (2 nguồn giá nhập, voucher, B2B trong lẻ, bán buôn, Check lệch thuế). Nguồn khác mà cả ngày trống thì giữ số cũ.
 - **Job đọc DSMART16_EOM không bao giờ xoá**: CSDL đó có số của tháng đang mở nhưng thiếu.
-- **Tháng đã đóng** không sửa lại.
+- **Tháng đã đóng** không sửa lại. Riêng mùng 1 đến mùng 5, tháng trước chưa chốt sổ nên phiếu huỷ của 7 ngày cuối tháng trước vẫn được trừ, mỗi đêm soát lại cả tháng trước (bản 14.97).
 - **Doanh thu theo siêu thị, theo ngành hàng, theo thẻ** (có 4 báo cáo "Doanh thu cuối ngày") là số tổng, job đọc lại 7 ngày gần nhất và ghi đè nên phiếu huỷ trong 7 ngày tự trừ. Phiếu cũ
   hơn 7 ngày mới huỷ thì chưa trừ. Không chuyển các nguồn này sang cách mới khi chưa hỏi người dùng.
+
+## 16.4. Một phiếu có 2 dòng trong kho dữ liệu: job Live và job Lịch sử (bản 14.97)
+
+Tháng đã đóng được cả 2 job đọc, nên `dwh.ReportFacts` có 2 dòng cùng mã thực thể, cùng ngày, khác `SourceSystem`. **Mọi báo cáo phải giữ 1 dòng, là dòng `SyncedAt` mới nhất**, trước khi cộng, đếm hay
+liệt kê. Dùng hàm có sẵn, không viết lại:
+
+| Cách đọc | Dùng |
+|---|---|
+| `fetchAllReportRows()` rồi cộng theo siêu thị, ngành hàng... | `aggregateDailyRowsByEntity()` (tự bỏ trùng) |
+| `fetchAllReportRows()` rồi liệt kê hoặc tự cộng từng phiếu | `reportFactsHelpers.js:dedupeReportRows()` |
+| Tự viết câu SQL trả từng dòng | `reportFactsHelpers.js:dedupeRowsByEntityDate()` |
+| Báo cáo `directDb` | khai `dedupeOverlapSync: true` |
+| Cộng ngay trong SQL | điều kiện như `customerProfileCore.js:newestOnly()` |
+
+**Đầu tháng, DSMART chốt sổ từ mùng 6 đến mùng 10** (`etl/lib/tableSyncEngine.js`): mùng 1 đến mùng 10 job Lịch sử chưa đọc tháng trước nếu job Live đã có số của mọi ngày trong tháng đó
+(`historyCap()`); mùng 1 đến mùng 5 job Live vẫn đọc lùi về tháng trước (`liveMonthFloor()`). 4 nguồn của "Doanh thu cuối ngày" không đi qua 2 hàm này, giữ cách riêng theo `StrictClosingLag`.
+
+**VIEW Lịch sử mới** ghép các bảng `STRANS_YYYYMM` với `STRANS_EOM` phải loại khỏi `STRANS_EOM` các tháng đã có bảng riêng, xem biến `@archivedMonths` trong các file ở `deploy/VIEW DSMART16_EOM/`.
 
 ## 17. Danh mục báo cáo — TOÀN BỘ báo cáo đã có + file hướng dẫn riêng
 

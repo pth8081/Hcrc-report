@@ -1010,7 +1010,11 @@ async function runCompositeReport(definition, filterValues = {}) {
   // trống giá trị) — dùng cho "chế độ xem" tuỳ chọn ẩn bớt nhóm cột so sánh,
   // xem chú thích block.skipWhen/column.hideWhen ở đầu file.
   const visibleColumns = definition.columns.filter(col => !matchesCondition(col.hideWhen, filterValues));
-  const columns = describeColumns(visibleColumns);
+  // Tên cột khai cứng "Cùng kỳ năm 2025" ở 4 báo cáo "Doanh thu cuối ngày": hiện đúng năm của số đang xem (bản 14.97). Chỉ đổi chữ, không đổi số.
+  const lastYear = shiftYears(requestedRange.to, -1).slice(0, 4);
+  const columns = describeColumns(visibleColumns).map(col => (
+    /^Cùng kỳ năm \d{4}$/.test(col.label) ? { ...col, label: `Cùng kỳ năm ${lastYear}` } : col
+  ));
   // warnings — CHỈ cảnh báo "có thực thể bị loại", không liệt kê entityCode
   // cụ thể ra tận giao diện người dùng cuối (rp-user) — thông tin đó dành
   // cho admin xem qua log server (console.warn ở trên), tránh lộ mã thực

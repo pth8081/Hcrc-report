@@ -274,6 +274,7 @@ BEGIN
         -- cần độ trễ này) — MỌI domain khác (so M-1/tuần trước-tuần sau)
         -- để StrictClosingLag=0, đọc lại tháng/tuần vừa đóng ngay mùng 1.
         -- Xem chú thích đầy đủ ở lib/tableSyncEngine.js:startOfCurrentMonthUTC().
+        -- Bản 14.97: domain để 0 mà đã có đủ số Live của tháng trước thì vẫn chờ qua mùng 10, xem historyCap() cùng file.
         StrictClosingLag           BIT           NOT NULL DEFAULT 0,
         CreatedAt                  DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME()
     );

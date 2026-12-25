@@ -57,6 +57,21 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.97 — Chuẩn bị qua năm mới: không cộng trùng, đầu tháng không lấy số chưa chốt
+
+Đợt 1 của danh sách rà soát nghiệp vụ ngày 25/12/2026 (mục 3, 4, 5, 6, 7, 25). Người dùng duyệt làm theo đề xuất, dặn không ảnh hưởng báo cáo đang chạy, nhất là 4 báo cáo "Doanh thu cuối ngày".
+
+- **Đơn đặt hàng, Đơn nhập hàng và các báo cáo cùng nguồn; Chân dung khách hàng; sheet "Mã hàng B2B trong bán lẻ" của MTD theo kế hoạch**: phiếu của tháng đã đóng có 2 dòng (job Live và job Lịch
+  sử), nay chỉ tính 1. Tháng đang mở không đổi số nào.
+- **6 VIEW trên `DSMART16_EOM`** (doanh thu và nhập hàng theo ngành hàng, theo mã hàng, theo thẻ, 2 VIEW khách hàng): tháng đã có bảng `STRANS_YYYYMM` riêng thì không lấy trong `STRANS_EOM` nữa.
+  DSMART từng quên dọn bảng tạm sau khi chốt tháng 11/2026, bản 12.36 mới vá VIEW của "Doanh thu cuối ngày". DSMART dọn đúng thì VIEW mới ra số y hệt VIEW cũ.
+- **Mùng 1 đến mùng 10**: job Lịch sử chờ DSMART chốt sổ rồi mới đọc tháng trước, nếu số Live đã đủ mọi ngày của tháng đó (hệ thống tự kiểm tra). Thiếu ngày thì đọc luôn như cũ để cột so tháng
+  trước không trống. Mùng 1 đến mùng 5, job Live vẫn đọc lại các ngày cuối tháng trước, nên phiếu huỷ muộn không bị sót. DSMART dọn tháng cũ sớm thì không xoá nhầm số đang có.
+- **2 nguồn chương trình khuyến mại** (Push Sale, BC thay đổi GBKM): đọc lùi đủ 45 ngày kể cả đầu tháng, nên chương trình sửa hoặc huỷ sau khi sang tháng được cập nhật.
+- **Cột "Cùng kỳ năm 2025"** của 4 báo cáo "Doanh thu cuối ngày": năm trên tên cột tự theo ngày đang xem.
+- **4 báo cáo "Doanh thu cuối ngày"**: không đổi nguồn, job, VIEW, công thức. Đã so từng ô trước và sau: giống hệt. Mục 8 của danh sách (% LFL ở dòng tổng) không làm vì sẽ đổi số của 4 báo cáo này.
+- Thêm quy tắc F8 vào `quy_tắc_hệ_thống.md`.
+
 ## 14.96 — Cửa hàng đã đóng cửa: có số bill dù chưa khai ở trang "Ánh xạ Điểm - STK_ID"
 
 Người dùng báo ngày 25/12/2026: báo cáo tổng hợp doanh thu, khối Năm, Như Quỳnh và Nguyễn Đình Chiểu có doanh thu mà trống số bill.

@@ -108,6 +108,7 @@
 const { getPool } = require('../db');
 const { runReport, projectColumns, describeColumns } = require('./reportEngine');
 const { loadDiemStkMapping, buildBuIdLookup, buildStkIdLookup } = require('./diemStkMapping');
+const { dedupeReportRows } = require('./reportFactsHelpers');
 const { assignSttIfPresent, REPORT_WEB_DISPLAY_CAP } = require('./reportCellFormat');
 // buildDateRangeFilterPeriodLabel (bản 12.22, dùng chung — xem
 // lib/reportTitleDate.js) — báo cáo này dùng CHUNG lib/reportEngine.js:
@@ -368,7 +369,7 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
   // áp dụng SAU khi gộp (xem chú thích trangThaiFilter ở trên), "Kênh mua"
   // áp dụng Ở JS cùng transCode (xem trên) — cả 3 loại khỏi sqlFilters.
   const sqlFilters = (definition.filters || []).filter((f) => f.field !== 'maDiem' && f.field !== 'trangThai' && f.field !== 'kenhMua');
-  const rawRows = await fetchAllReportRows(pool, { domain: DOMAIN, filters: sqlFilters }, filterValues);
+  const rawRows = dedupeReportRows(await fetchAllReportRows(pool, { domain: DOMAIN, filters: sqlFilters }, filterValues));
 
   let mappedRows = rawRows
     .map((row) => {

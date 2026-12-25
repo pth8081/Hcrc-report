@@ -14,6 +14,7 @@
 //
 const { sql, getPool } = require('../db');
 const { toCustomerInfoMap } = require('./customerLookup');
+const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 const { loadDiemStkMapping, buildStkIdLookup, loadKhoStkIds, khoExclusionSql } = require('./diemStkMapping');
 const { computePeriods, divOrNull, pctOrNull } = require('./pushSaleCore');
 
@@ -115,9 +116,18 @@ const STK_ID = "JSON_VALUE(Dimensions, '$.StkId')";
 const money = (field) => `ISNULL(TRY_CAST(JSON_VALUE(Measures, '$.${field}') AS DECIMAL(18,4)), 0)`;
 const HAS_CARD = "CardId IS NOT NULL AND CardId <> ''";
 
+// Bill của tháng đã đóng có 2 dòng, 1 của job Live và 1 của job Lịch sử: chỉ giữ dòng đồng bộ sau cùng (bản 14.97). `d.Id <>` đứng riêng để SQL Server loại
+// ngay trên index, chỉ bill thật sự có 2 dòng mới phải đọc SyncedAt. Chỉ dùng được khi bảng ngoài là dwh.ReportFacts không đặt bí danh.
+const newestOnly = (domainParam) => `NOT EXISTS (
+    SELECT 1 FROM dwh.ReportFacts d
+    WHERE d.Domain = @${domainParam} AND d.EntityCode = dwh.ReportFacts.EntityCode AND d.EventDate = dwh.ReportFacts.EventDate AND d.Id <> dwh.ReportFacts.Id
+      AND (d.SyncedAt > dwh.ReportFacts.SyncedAt OR (d.SyncedAt = dwh.ReportFacts.SyncedAt AND d.Id > dwh.ReportFacts.Id)))`;
+
 // scope = { from, to, storeScopeStkIds, stkFilter }. storeScopeStkIds là quyền xem theo siêu thị, BẮT BUỘC áp dụng ở mọi truy vấn. Trả chuỗi điều kiện SQL.
-async function factConditions(request, domain, { from, to, storeScopeStkIds, stkFilter }, prefix = '') {
+// keepDuplicates: chỉ cho truy vấn không cộng, không đếm (danh sách thẻ, ngày mua đầu và cuối).
+async function factConditions(request, domain, { from, to, storeScopeStkIds, stkFilter, keepDuplicates }, prefix = '') {
   const conditions = [`Domain = @${prefix}domain`];
+  if (!keepDuplicates) conditions.push(newestOnly(`${prefix}domain`));
   request.input(`${prefix}domain`, sql.VarChar(50), domain);
   if (from) { request.input(`${prefix}from`, sql.Date, from); conditions.push(`EventDate >= @${prefix}from`); }
   if (to) { request.input(`${prefix}to`, sql.Date, to); conditions.push(`EventDate <= @${prefix}to`); }
@@ -216,10 +226,10 @@ async function loadVoucherUsageByCustId(dwhPool, from, to, storeScopeStkIds, stk
   if (to) { request.input('toDate', sql.Date, to); conditions.push('EventDate <= @toDate'); }
   await addKhoCondition(request, conditions);
   const result = await request.query(`
-    SELECT Dimensions FROM dwh.ReportFacts WHERE ${conditions.join(' AND ')};
+    SELECT EntityCode, EventDate, SyncedAt, Dimensions FROM dwh.ReportFacts WHERE ${conditions.join(' AND ')};
   `);
   const stkFilterSet = Array.isArray(stkFilter) && stkFilter.length ? new Set(stkFilter) : null;
-  for (const row of result.recordset) {
+  for (const row of dedupeRowsByEntityDate(result.recordset)) {
     const dims = row.Dimensions ? JSON.parse(row.Dimensions) : {};
     const custId = dims.CustId;
     if (!custId) continue;
@@ -380,7 +390,7 @@ async function loadCustomerBase({ from, to, storeScopeStkIds, stkFilter, customR
 // viết CardId IN (400 tham số) thì SQL Server có lúc quét cả domain.
 const MAX_LISTED_CARDS = 1000; // SQL Server nhận tối đa 1000 dòng 1 lần VALUES
 async function cardTableSql(request, scope, cardIds) {
-  if (!cardIds) return `SELECT DISTINCT CardId INTO #c FROM dwh.ReportFacts WHERE ${await factConditions(request, TRANSACTION_DOMAIN, scope)} AND ${HAS_CARD};`;
+  if (!cardIds) return `SELECT DISTINCT CardId INTO #c FROM dwh.ReportFacts WHERE ${await factConditions(request, TRANSACTION_DOMAIN, { ...scope, keepDuplicates: true })} AND ${HAS_CARD};`;
   const values = cardIds.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `(@card${i})`; });
   return `SELECT DISTINCT CardId INTO #c FROM (VALUES ${values.join(',')}) v(CardId);`;
 }
@@ -390,7 +400,7 @@ async function cardTableSql(request, scope, cardIds) {
 async function loadCardTenure(scope, cardIds) {
   const request = (await heavyPool()).request();
   const cardTable = await cardTableSql(request, scope, cardIds);
-  const allowed = await factConditions(request, TRANSACTION_DOMAIN, { storeScopeStkIds: scope.storeScopeStkIds }, 't_');
+  const allowed = await factConditions(request, TRANSACTION_DOMAIN, { storeScopeStkIds: scope.storeScopeStkIds, keepDuplicates: true }, 't_');
   const result = await request.query(`
     SET NOCOUNT ON;
     ${cardTable}

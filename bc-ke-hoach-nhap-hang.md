@@ -205,10 +205,7 @@ sửa lại IMPORT trực tiếp hằng số `DEDUP_PARTITION_KEY` từ
 `lib/reportEngine.js` (không copy tay biểu thức) để tránh lệch nhau về
 sau nếu công thức NULL-safe đó đổi.
 
-**PHÁT HIỆN PHỤ, CHƯA SỬA Ở BẢN NÀY** — `lib/purchaseOrderRunner.js` (báo
-cáo "Đơn đặt hàng" hiện có) đọc CÙNG domain `don_dat_hang` nhưng KHÔNG có
-cơ chế khử trùng SourceSystem — CÓ THỂ đang tính gấp đôi trên production
-ĐỘC LẬP với bản 12.28 này, cần điều tra riêng nếu cần.
+`lib/purchaseOrderRunner.js` (các báo cáo Đơn đặt hàng, Đơn nhập hàng) đọc cùng nguồn `don_dat_hang` và từng cộng trùng như trên; đã sửa ở bản 14.97.
 
 ### 2d. "Là kho HUB"
 

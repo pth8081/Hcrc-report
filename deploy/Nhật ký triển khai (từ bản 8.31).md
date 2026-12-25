@@ -14,6 +14,22 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.97 — Chuẩn bị qua năm mới: không cộng trùng, đầu tháng không lấy số chưa chốt
+
+**Có tạo lại 6 VIEW trên DSMART16_EOM. Không đổi CSDL, không build lại trang nào, không chạy lại đồng bộ. Nên lên trước 01/01/2027.** Gồm luôn 14.95, 14.96 nếu chưa lên.
+
+1. SQL Server 172.16.70.20, CSDL `DSMART16_EOM`: mở và chạy cả file "deploy/VIEW DSMART16_EOM/Vá 6 VIEW Lịch sử không cộng trùng tháng (bản 14.97).sql". File tạo lại 6 VIEW
+   `V_HCRC_DOANHTHU_NGANHHANG`, `V_HCRC_NHAPHANG_NGANHHANG`, `V_HCRC_DOANHTHU_SKU_NGANHHANG`, `V_HCRC_DOANHTHU_THE_CHINHANH`, `vw_KhachHangGiaoDich`, `vw_KhachHangNganhHang` và 5 thủ tục dựng lại
+   hàng tháng. Không đụng 2 VIEW của "Doanh thu cuối ngày". Bảng kết quả cuối có dòng nào là tháng đó DSMART chưa dọn; trống là tốt.
+2. Up code như mọi khi. Kiểm tra: `grep -c "historyCap" /opt/Hcrc-report/etl/jobs/runSync.js` phải ra `3`, `grep -c "dedupeReportRows" /opt/Hcrc-report/rp-server/lib/purchaseOrderRunner.js` phải ra `2`.
+3. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-etl` rồi `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+Job Lịch sử mỗi đêm đọc lại trọn tháng 11, nên nếu tháng 11 đang bị gấp đôi thì sáng hôm sau tự đúng, không phải chạy gì. Tháng cũ hơn mà sai thì báo lại, không tự chạy script đồng bộ lại.
+
+**Cách kiểm tra**: mở "Đơn nhập hàng", chọn 1 ngày của tháng 11, mỗi phiếu và mã hàng chỉ còn 1 dòng. Mở 1 trong 4 báo cáo "Doanh thu cuối ngày" hôm qua, số phải y như trước khi lên bản này.
+
+---
+
 ## 14.96 — Cửa hàng đã đóng cửa có số bill theo mã kho
 
 **Không đổi CSDL, không chạy VIEW, không chạy lại đồng bộ.** Gồm luôn 14.95 nếu chưa lên.

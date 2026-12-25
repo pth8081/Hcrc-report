@@ -408,9 +408,22 @@ function dedupeRowsByEntityDate(rows) {
   return [...byKey.values()];
 }
 
+// dedupeReportRows — như trên nhưng cho dòng đã qua reportEngine.js:parseRow() (entityCode, eventDate, syncedAt), giữ nguyên thứ tự. Dùng cho báo cáo liệt kê
+// hoặc cộng thẳng từng phiếu: job Live và job Lịch sử cùng lưu 1 phiếu của tháng đã đóng, không bỏ bớt thì phiếu đó bị tính 2 lần (bản 14.97).
+function dedupeReportRows(rows) {
+  const newest = new Map();
+  const keyOf = (row) => `${row.entityCode}|${eventDateKey(row.eventDate)}`;
+  for (const row of rows) {
+    if (!row.entityCode) continue;
+    const existing = newest.get(keyOf(row));
+    if (!existing || (row.syncedAt && (!existing.syncedAt || row.syncedAt > existing.syncedAt))) newest.set(keyOf(row), row);
+  }
+  return rows.filter(row => !row.entityCode || newest.get(keyOf(row)) === row);
+}
+
 module.exports = {
   todayUTC, daysAgoUTC, assertSafeFieldKey, buildEntityCodeParams,
   loadLatestMeasureBefore, loadLatestMeasure, loadLatestMeasureWithDate, loadSumOnDate, loadSumOverRange,
   loadLatestDimensionsForDomain, loadLatestDimensionsForDomainByCode,
-  eventDateKey, dedupeRowsByEntityDate
+  eventDateKey, dedupeRowsByEntityDate, dedupeReportRows
 };
