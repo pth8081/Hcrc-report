@@ -332,9 +332,9 @@ export default function DataSourcesPage() {
             <h3>Nhân bản "{duplicating.source.Name}"</h3>
             <p className="hint">
               Tạo 1 nguồn dữ liệu MỚI giống hệt nguồn này — giữ nguyên Server, Database, Username,
-              Mật khẩu, Encrypt, Mã Siêu Thị... Chỉ cần đặt tên khác. Nếu bản sao này dùng cho 1
-              siêu thị KHÁC, nhớ vào "Sửa" đổi lại Mã Siêu Thị (và Server/Database/mật khẩu) sau
-              khi tạo — nhân bản không tự đổi các trường này.
+              Mật khẩu, Encrypt... Chỉ cần đặt tên khác. Riêng Mã Siêu Thị để trống, vì 2 nguồn
+              cùng mã thì giá bán buôn có thể ghi nhầm máy chủ. Tạo xong, bấm "Sửa" để nhập Mã Siêu
+              Thị, và đổi Server/Database/mật khẩu nếu bản sao dùng cho siêu thị khác.
             </p>
             <form className="stacked-form" onSubmit={saveDuplicate}>
               <input

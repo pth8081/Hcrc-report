@@ -8,6 +8,9 @@ MỌI response apply/delete (xem mục 5.2/5.3/6.2/6.3) --- CHỈ THÊM, các
 field cũ (`ok`/`error`/`overwritten`/`alreadyGone`) GIỮ NGUYÊN, hệ thống
 đang đọc theo bản 22/11 không cần sửa gì vẫn chạy đúng.*
 
+*25/12/2026 (bản 14.97): mode=\"ALL\" kèm storeCodes rỗng nay trả HTTP 400 (xem
+mục 4). Trước đây chỉ ghi ở HO mà vẫn báo thành công.*
+
 1\. Tổng Quan
 
 API này thay thế việc hệ thống HCC tự kết nối SQL Server trực tiếp xuống
@@ -66,6 +69,10 @@ hoặc\
 storeCodes LUÔN có giá trị ở CẢ 2 mode (kể cả mode=\"ALL\" --- gửi đủ
 toàn bộ Mã Siêu Thị đang hoạt động tại thời điểm gọi, không chỉ gửi mỗi
 mode).
+
+mode=\"ALL\" mà storeCodes rỗng → HTTP 400, không ghi hay xoá ở nơi nào,
+kể cả HO. Chỉ muốn áp lại ở HO thì gửi mode=\"SPECIFIC\" với storeCodes
+rỗng.
 
 **Mã Siêu Thị (storeCodes) PHẢI đúng mã đang dùng xuyên suốt hệ thống
 HCRC (Mã Điểm, vd \"001\"/\"217\") --- 2 bên cần thống nhất/đối chiếu

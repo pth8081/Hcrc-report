@@ -156,7 +156,8 @@ như cùng gọi từ 1 IP). Xem thêm mục "Triển khai sau Nginx / public In
 ô "Giới hạn/phút" khi tạo/sửa đối tác) — áp dụng THẬT (`lib/consumerRateLimit.js`,
 cửa sổ cố định 60 giây, đếm trong bộ nhớ tiến trình), SAU khi xác thực xong,
 độc lập với bộ giới hạn theo IP nặc danh TRƯỚC xác thực (`server.js`, chặn
-spam chưa biết đối tác nào). Vượt quá → `429` kèm header `Retry-After`. Với
+spam chưa biết đối tác nào; từ bản 14.97 không tính lượt gọi đúng key của đối
+tác có giới hạn riêng, giới hạn riêng = 0 thì vẫn tính). Vượt quá → `429` kèm header `Retry-After`. Với
 `authMethod='oauth2'`, giá trị này nhúng thẳng vào access token JWT lúc cấp
 (giống `scopes`/`allowedIps`) — đổi giới hạn chỉ có hiệu lực với token cấp
 SAU, token cũ vẫn theo giới hạn cũ tới khi hết hạn.

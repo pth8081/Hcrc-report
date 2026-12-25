@@ -44,11 +44,26 @@
 // check báo "còn dùng được" nhưng redeem lại báo "không tìm thấy").
 const { sql, getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
+const { expiryMoment, isExpired, vnToday, NOT_EXPIRED_SQL } = require('./voucherExpiry');
 
 const TABLE = 'PMCRDINF';
 const KEY_COL = 'CARD_ID';
 const STATUS_COL = 'STATUS';
 const USED_VALUE = 0; // đã xác nhận: 0 = đã thu hồi/đã dùng, 1 = chưa thu hồi
+const UNUSED_VALUE = 1;
+
+// Vì sao voucher có thật mà không dùng được (bản 14.97, người dùng chốt 25/12/2026: chỉ trạng thái 1, còn hạn mới được dùng). Trả null nếu
+// dùng được. Đã dùng xét trước hết hạn: đối tác gọi lại voucher vừa thu hồi thì luôn nhận "đã dùng".
+function blockReason(row) {
+  if (row[STATUS_COL] === null || Number(row[STATUS_COL]) !== UNUSED_VALUE) {
+    return row[STATUS_COL] !== null && Number(row[STATUS_COL]) === USED_VALUE ? 'USED' : 'NOT_ACTIVE';
+  }
+  return isExpired(row.DUE_DATE) ? 'EXPIRED' : null;
+}
+const BLOCK_MESSAGES = {
+  EXPIRED: 'Voucher da het han su dung.',
+  NOT_ACTIVE: 'Voucher khong o trang thai duoc su dung.'
+};
 
 // LUÔN bỏ đúng 1 ký tự 'C'/'c' đầu nếu mã quét bắt đầu bằng ký tự đó (theo
 // yêu cầu người dùng, bản 9.19) — mã còn lại mới là CARD_ID thật khớp CSDL.
@@ -123,10 +138,15 @@ async function checkVoucher(code, configKey = 'default') {
 
   const row = await fetchByCardId(pool, normalizeCardId(code));
   if (!row) {
-    return { canRedeem: false, status: 'INVALID', message: 'Voucher khong hop le hoac khong ton tai.' };
+    return { canRedeem: false, status: 'INVALID', reason: 'NOT_FOUND', message: 'Voucher khong hop le hoac khong ton tai.' };
   }
-  if (Number(row[STATUS_COL]) === USED_VALUE) {
+  const blocked = blockReason(row);
+  if (blocked === 'USED') {
     return { canRedeem: false, status: 'USED', message: 'Voucher nay da duoc su dung. Vui long quet ma voucher khac.' };
+  }
+  // Dùng lại status INVALID mà app đã xử lý, chỉ thêm `reason` để phân biệt.
+  if (blocked) {
+    return { canRedeem: false, status: 'INVALID', reason: blocked, message: BLOCK_MESSAGES[blocked], expiryDate: expiryMoment(row.DUE_DATE) };
   }
   // voucherSerial: PMCRDINF không có cột "số serial" riêng — dùng tạm
   // CARD_ID (mã thẻ/voucher gốc, xem hướng_dẫn_báo_cáo.md mục 13). Đối
@@ -137,13 +157,13 @@ async function checkVoucher(code, configKey = 'default') {
     voucherSerial: row.CARD_ID != null ? String(row.CARD_ID) : null,
     valueAmt: row.VALUE_AMT,
     issueDate: row.ISS_DATE,
-    expiryDate: row.DUE_DATE
+    expiryDate: expiryMoment(row.DUE_DATE)
   };
 }
 
 // Đổi STATUS 1(chưa dùng) -> 0(đã dùng) — atomic (UPDATE...OUTPUT...WHERE,
 // cùng kỹ thuật đã kiểm chứng ở lib/realtimeWriteEngine.js:runRedeem) + ghi
-// api.VoucherRedemptions. Trả {result: 'redeemed'|'alreadyUsed'|'notFound', ...}.
+// api.VoucherRedemptions. Trả {result: 'redeemed'|'alreadyUsed'|'blocked'|'notFound', ...}.
 //
 // SỬA bản 10.15 (SỬA LỖI THẬT, báo cáo người dùng — voucher Fuji thu hồi
 // LUÔN báo lỗi 500, log SQL thật: "The target table 'PMCRDINF' of the DML
@@ -168,11 +188,13 @@ async function redeemVoucher(barcode, consumerId, configKey = 'default') {
   const updateResult = await pool.request()
     .input('cardId', sql.NVarChar(24), cardId)
     .input('usedValue', sql.Int, USED_VALUE)
+    .input('unusedValue', sql.Int, UNUSED_VALUE)
+    .input('vnToday', sql.VarChar(8), vnToday(now))
     .query(`
       DECLARE @Updated TABLE (ValueAmt DECIMAL(18,2), StkId NVARCHAR(50));
       UPDATE ${TABLE} SET ${STATUS_COL} = @usedValue
       OUTPUT INSERTED.VALUE_AMT, INSERTED.STK_ID INTO @Updated
-      WHERE ${KEY_COL} = @cardId AND (${STATUS_COL} <> @usedValue OR ${STATUS_COL} IS NULL);
+      WHERE ${KEY_COL} = @cardId AND ${STATUS_COL} = @unusedValue AND ${NOT_EXPIRED_SQL};
       SELECT ValueAmt, StkId FROM @Updated;
     `);
 
@@ -217,12 +239,12 @@ async function redeemVoucher(barcode, consumerId, configKey = 'default') {
     );
   }
 
-  // Không đổi dòng nào — phân biệt KHÔNG TỒN TẠI (404) với ĐÃ ở đúng
-  // USED_VALUE từ trước (idempotent/race thua, không báo lỗi 500).
-  const checkResult = await pool.request()
-    .input('cardId', sql.NVarChar(24), cardId)
-    .query(`SELECT ${STATUS_COL} FROM ${TABLE} WHERE ${KEY_COL} = @cardId`);
-  if (!checkResult.recordset.length) return { result: 'notFound' };
+  // Không đổi dòng nào: phân biệt không tồn tại (404), hết hạn hoặc trạng thái không dùng được, và đã dùng từ trước (idempotent/race thua,
+  // không báo lỗi 500).
+  const row = await fetchByCardId(pool, cardId);
+  if (!row) return { result: 'notFound' };
+  const blocked = blockReason(row);
+  if (blocked && blocked !== 'USED') return { result: 'blocked', reason: blocked, message: BLOCK_MESSAGES[blocked] };
   return { result: 'alreadyUsed' };
 }
 

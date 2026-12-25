@@ -56,6 +56,10 @@ function validateStoreScope(storeScope) {
   }
   if (!Array.isArray(storeScope.storeCodes)) throw new ValidationError('storeScope.storeCodes phải là mảng chuỗi');
   const storeCodes = storeScope.storeCodes.map(c => String(c).trim()).filter(Boolean);
+  // Trước bản 14.97 chỉ ghi ở HO mà vẫn báo thành công, siêu thị không có giá.
+  if (storeScope.mode === 'ALL' && !storeCodes.length) {
+    throw new ValidationError('storeScope.mode là "ALL" nhưng storeCodes rỗng, phải gửi đủ Mã Siêu Thị cần áp dụng');
+  }
   return { mode: storeScope.mode, storeCodes };
 }
 

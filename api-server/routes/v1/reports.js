@@ -36,10 +36,20 @@ const { loadDiemStkMapping } = require('../../lib/diemStkMapping');
 const { loadZoneLookup, pickSellingZone } = require('../../lib/zoneLookup');
 const { toUnitName } = require('../../lib/unitName');
 const { loadPromosBySku, pickPromo } = require('../../lib/promoPriceLookup');
-const { loadBarcodeLookup, loadAltBarcodesBySku } = require('../../lib/barcodeLookup');
+const { findSkusByBarcode, loadBarcodesOf } = require('../../lib/barcodeLookup');
 
 const router = express.Router();
 router.use(requireApiKey('reports'));
+
+const STORES_UNAVAILABLE = 'Tạm thời chưa đọc được danh sách siêu thị, thử lại sau ít phút';
+
+// Mã hàng và mã vạch mặc định để tra dsMaVach, lấy từ dòng gốc (bản 14.97): dòng trả về đã cắt theo ?fields=, đối tác không xin maHang thì
+// trước đây dsMaVach bị rỗng hoặc chỉ còn 1 mã.
+function altBarcodeKeys(row, definition) {
+  const { maHangField, fallbackVachField } = definition.attachAltBarcodes;
+  const keys = projectColumns(row, definition.columns.filter(c => [maHangField, fallbackVachField].includes(c && typeof c === 'object' ? c.key : c)));
+  return { maHang: keys[maHangField], defaultBarcode: keys[fallbackVachField] };
+}
 
 // singleLookup (bản 10.71+, theo yêu cầu người dùng — API "Giá bán" tra
 // ĐÚNG 1 mã hàng tại ĐÚNG 1 siêu thị mỗi lần quét, KHÔNG phân trang/tải
@@ -66,7 +76,7 @@ router.use(requireApiKey('reports'));
 // Checkout) báo "chưa có giá" cho 5 mã dạng "200xxxxxxx" — xác nhận bằng
 // dữ liệu thật CẢ 5 mã đều LÀ MÃ HÀNG THẬT, có giá đầy đủ ở MỌI vùng giá
 // trên DSMART16 — không thiếu giá, chỉ do app gửi các mã này lên dưới tham
-// số `maVach` (không phải `maHang`) nên `loadBarcodeLookup()` không dịch
+// số `maVach` (không phải `maHang`) nên `findSkusByBarcode()` không dịch
 // được (giá trị đó không phải mã vạch đăng ký trong dbo.BARCODE). THÊM lớp
 // dự phòng: khi `maVach` KHÔNG khớp được mã vạch nào, THỬ LẠI coi nguyên
 // giá trị đó NHƯ 1 `maHang` trước khi báo lỗi — đối tác gọi đúng HAY nhầm
@@ -87,15 +97,23 @@ async function handleSingleLookup(req, res, definition, columns) {
   }
 
   if (!maHang) {
-    const barcodeLookup = await loadBarcodeLookup();
+    const skus = await findSkusByBarcode(maVach);
+    // 1 mã vạch đang khai cho nhiều mặt hàng (bản 14.97): báo lỗi, không chọn đại vì có thể ra giá của mặt hàng khác.
+    if (skus.length > 1) {
+      const error = `Mã vạch "${maVach}" đang khai cho ${skus.length} mặt hàng (${skus.join(', ')}), không xác định được giá. Tra bằng maHang, hoặc báo IT BRGMART sửa mã vạch`;
+      console.warn(`⚠️  [${req.params.reportId}] 409 ${JSON.stringify({ maDiem, maVach, error }).slice(0, 600)}`);
+      return res.status(409).json({ error });
+    }
     // Không khớp được mã vạch nào -> THỬ LẠI coi nguyên giá trị như 1
     // maHang (bản 10.77, xem chú thích đầy đủ ở trên hàm) — nếu maHang đó
     // cũng không tồn tại, nhánh tra giá bên dưới vẫn báo lỗi 404 "Không tìm
     // thấy giá..." như cũ, không im lặng bỏ qua lỗi thật.
-    maHang = barcodeLookup.get(maVach) || maVach;
+    maHang = skus[0] || maVach;
   }
 
   const diemMapping = await loadDiemStkMapping();
+  // Không đọc được danh sách siêu thị (bản 14.97) thì không phải do đối tác gửi sai mã.
+  if (!diemMapping.size) return res.status(503).json({ error: STORES_UNAVAILABLE });
   const diemInfo = diemMapping.get(maDiem);
   if (!diemInfo || !diemInfo.maStkMoi.length) {
     return notFound(`Không tìm thấy siêu thị với mã Điểm "${maDiem}"`);
@@ -144,6 +162,11 @@ async function handleSingleLookup(req, res, definition, columns) {
       row.dimensions.CoKhuyenMai = promo.price === null ? 0 : 1;
       if (promo.changedAt > row.syncedAt) row.syncedAt = promo.changedAt;
     }
+    // Giá thường bằng 0 là chưa khai giá (bản 14.97): trả 404 như mã không có giá, để app không tính tiền 0 đồng. Đang có khuyến mại thì vẫn bán
+    // theo giá khuyến mại (quy tắc A9).
+    if (!(row.measures.GiaThuong > 0) && !(row.measures.GiaKhuyenMai > 0)) {
+      return notFound(`Không tìm thấy giá cho ${inputLabel} "${maVach || matchValue}" ở vùng giá của siêu thị "${maDiem}"`);
+    }
     row.dimensions.DonViTinh = toUnitName(row.dimensions.DonViTinh);
     payload = { reportId: req.params.reportId, ...projectColumns(row, columns) };
 
@@ -159,10 +182,7 @@ async function handleSingleLookup(req, res, definition, columns) {
     if (altB) {
       const requestedKeys = new Set(columns.map(c => (c && typeof c === 'object' ? c.key : c)));
       if (requestedKeys.has(altB.targetField)) {
-        const bySku = await loadAltBarcodesBySku();
-        let allBarcodes = bySku.get(maHang) || [];
-        if (!allBarcodes.length && payload[altB.fallbackVachField]) allBarcodes = [payload[altB.fallbackVachField]];
-        payload[altB.targetField] = allBarcodes;
+        payload[altB.targetField] = (await loadBarcodesOf())(maHang, altBarcodeKeys(row, definition).defaultBarcode);
       }
     }
 
@@ -292,7 +312,7 @@ router.get('/:reportId/run', async (req, res, next) => {
     const excl = definition.excludeKhoStores;
     if (codeFilters.maDiem) {
       if (!diemMapping) diemMapping = await loadDiemStkMapping();
-      if (!diemMapping.size) return res.status(503).json({ error: 'Tạm thời chưa đọc được danh sách siêu thị, thử lại sau ít phút' });
+      if (!diemMapping.size) return res.status(503).json({ error: STORES_UNAVAILABLE });
       const allowed = [...diemMapping.keys()].filter(maDiem => (!storeScopeCacheKeyPart || storeScopeCacheKeyPart.includes(maDiem))
         && !(excl && (diemMapping.get(maDiem).loaiChuoi || '').toUpperCase() === 'KHO'));
       const matched = matchStores(codeFilters.maDiem, allowed);
@@ -310,9 +330,13 @@ router.get('/:reportId/run', async (req, res, next) => {
       // Không đọc được danh sách siêu thị (bản 14.63): báo lỗi, KHÔNG trả rỗng — trả rỗng làm
       // đối tác tưởng là không có số bán.
       if (!diemMapping.size) {
-        return res.status(503).json({ error: 'Tạm thời chưa đọc được danh sách siêu thị, thử lại sau ít phút' });
+        return res.status(503).json({ error: STORES_UNAVAILABLE });
       }
-      forcedConditions = [...forcedConditions, { field: excl.rawStkField, values: buildNonKhoStkIdList(diemMapping) }];
+      // Đã lọc theo siêu thị thì bỏ mã Kho ngay trong danh sách đó, không thêm 1 điều kiện nữa cho SQL Server (bản 14.97, giữ tốc độ API tồn kho).
+      const nonKho = buildNonKhoStkIdList(diemMapping);
+      forcedConditions = forcedConditions.some(c => c.field === excl.rawStkField)
+        ? forcedConditions.map(c => (c.field === excl.rawStkField ? { ...c, values: c.values.filter(stk => nonKho.includes(stk)) } : c))
+        : [...forcedConditions, { field: excl.rawStkField, values: nonKho }];
     }
 
     // Cache TTL ngắn (lib/reportResultCache.js) — đối tác/hệ thống ngoài
@@ -404,12 +428,10 @@ router.get('/:reportId/run', async (req, res, next) => {
       if (altB) {
         const requestedKeys = new Set(columns.map(c => (c && typeof c === 'object' ? c.key : c)));
         if (requestedKeys.has(altB.targetField)) {
-          const bySku = await loadAltBarcodesBySku();
-          projected = projected.map((row) => {
-            const maHang = row[altB.maHangField];
-            let allBarcodes = (maHang && bySku.get(maHang)) || [];
-            if (!allBarcodes.length && row[altB.fallbackVachField]) allBarcodes = [row[altB.fallbackVachField]];
-            return { ...row, [altB.targetField]: allBarcodes };
+          const barcodesOf = await loadBarcodesOf();
+          projected = projected.map((row, i) => {
+            const { maHang, defaultBarcode } = altBarcodeKeys(rows[i], definition);
+            return { ...row, [altB.targetField]: barcodesOf(maHang, defaultBarcode) };
           });
         }
       }

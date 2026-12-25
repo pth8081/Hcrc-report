@@ -61,7 +61,7 @@ const DEFINITION = {
   ],
   // attachAltBarcodes (bản 10.78) — xem routes/v1/reports.js: sau khi tra
   // xong giá, tra TOÀN BỘ mã vạch của `maHang` qua domain `mavach_mahang`
-  // (lib/barcodeLookup.js:loadAltBarcodesBySku()), GHI ĐÈ cột placeholder
+  // (lib/barcodeLookup.js:loadBarcodesOf()), GHI ĐÈ cột placeholder
   // `dsMaVach` ở trên — cùng khuôn mẫu đã dùng cho báo cáo "ton-kho".
   attachAltBarcodes: { maHangField: 'maHang', fallbackVachField: 'maVach', targetField: 'dsMaVach' }
 };

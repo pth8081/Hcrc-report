@@ -179,14 +179,15 @@ router.delete('/:id', requireMenuEdit('data-sources'), async (req, res, next) =>
 
 // Nhân bản (bản 9.22, theo yêu cầu người dùng) — tạo 1 nguồn MỚI copy
 // NGUYÊN VẸN mọi cột (kể cả PasswordEncrypted ĐÃ MÃ HOÁ) từ nguồn gốc, CHỈ
-// đổi Name — không giải mã, không lộ mật khẩu qua request body.
+// đổi Name — không giải mã, không lộ mật khẩu qua request body. TRỪ Mã Siêu Thị (bản 14.97): 2 nguồn cùng mã thì giá bán buôn có thể
+// ghi nhầm máy chủ (lib/wholesalePriceEngine.js:loadStoreDataSources()), nên bản sao để trống, admin tự nhập ở nút "Sửa".
 router.post('/:id/duplicate', requireMenuEdit('data-sources'), async (req, res, next) => {
   try {
     const { name } = req.body || {};
     if (!name) return res.status(400).json({ error: 'Thiếu name (tên bản sao mới)' });
     const pool = await getPool('ADMIN');
     const existing = await pool.request().input('id', sql.Int, req.params.id).query(`
-      SELECT Server, Port, DatabaseName, Username, PasswordEncrypted, Encrypt, TrustServerCert, IsActive, StoreCode
+      SELECT Server, Port, DatabaseName, Username, PasswordEncrypted, Encrypt, TrustServerCert, IsActive
       FROM api.DataSources WHERE Id = @id
     `);
     if (!existing.recordset.length) return res.status(404).json({ error: 'Không tìm thấy nguồn dữ liệu' });
@@ -201,11 +202,10 @@ router.post('/:id/duplicate', requireMenuEdit('data-sources'), async (req, res, 
       .input('encryptConn', sql.Bit, src.Encrypt)
       .input('trustServerCert', sql.Bit, src.TrustServerCert)
       .input('isActive', sql.Bit, src.IsActive)
-      .input('storeCode', sql.NVarChar(50), src.StoreCode)
       .query(`
-        INSERT INTO api.DataSources (Name, Server, Port, DatabaseName, Username, PasswordEncrypted, Encrypt, TrustServerCert, IsActive, StoreCode)
+        INSERT INTO api.DataSources (Name, Server, Port, DatabaseName, Username, PasswordEncrypted, Encrypt, TrustServerCert, IsActive)
         OUTPUT INSERTED.Id
-        VALUES (@name, @server, @port, @databaseName, @username, @passwordEncrypted, @encryptConn, @trustServerCert, @isActive, @storeCode)
+        VALUES (@name, @server, @port, @databaseName, @username, @passwordEncrypted, @encryptConn, @trustServerCert, @isActive)
       `);
     const id = result.recordset[0].Id;
     await logAction(req, { module: 'Nguồn dữ liệu', actionType: 'NHAN_BAN_NGUON', targetObject: String(id), description: `Nhân bản nguồn "${name}" từ #${req.params.id}` });

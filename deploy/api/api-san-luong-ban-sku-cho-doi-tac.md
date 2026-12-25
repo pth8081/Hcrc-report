@@ -242,8 +242,7 @@ Vì vậy mỗi lần đồng bộ nên lấy **hôm nay và 2 ngày trước**,
 **LOẠI TRỪ Kho** (bản 14.24, theo CLAUDE.md "Mọi báo cáo TRỪ Báo cáo
 tổng hợp doanh thu siêu thị PHẢI LOẠI TRỪ Kho") — thêm cơ chế MỚI
 `definition.excludeKhoStores` ở `lib/reportEngine.js`/`routes/v1/reports.js`
-(trước bản này, api-server CHƯA có báo cáo nào cần loại Kho — "ton-kho"/
-"gia-ban" đọc domain riêng vốn không lẫn Kho). Xem
+(API "ton-kho" dùng cùng cơ chế này từ bản 14.97). Xem
 `lib/diemStkMapping.js:buildNonKhoStkIdList()`.
 
 ⚠️ **Phụ thuộc hoàn toàn vào `etl.DiemStkMapping.LoaiChuoi` được khai

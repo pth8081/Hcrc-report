@@ -10,8 +10,17 @@ const { upsertReportFacts, SNAPSHOT_DOMAINS } = require('./upsert');
 
 const MARKER_DOMAIN = 'ngay_dong_bo_du';
 
-async function markSnapshotComplete(dwhPool, domain, eventDate) {
-  await upsertReportFacts(dwhPool, [{ sourceSystem: 'etl', domain: MARKER_DOMAIN, entityCode: domain, eventDate, dimensions: {}, measures: null }]);
+// Giờ của chính máy chủ DWH, cùng đồng hồ với cột SyncedAt, lấy ngay trước khi ghi dòng đầu tiên của lượt.
+async function getDwhNow(dwhPool) {
+  const { recordset } = await dwhPool.request().query('SELECT CONVERT(VARCHAR(30), SYSUTCDATETIME(), 126) AS Now');
+  return recordset[0].Now;
 }
 
-module.exports = { SNAPSHOT_DOMAINS, MARKER_DOMAIN, markSnapshotComplete };
+// startedAt = getDwhNow() lúc bắt đầu ghi (bản 14.97): dòng nào có SyncedAt trước giờ này là mã không còn ở nguồn.
+async function markSnapshotComplete(dwhPool, domain, eventDate, startedAt) {
+  await upsertReportFacts(dwhPool, [{
+    sourceSystem: 'etl', domain: MARKER_DOMAIN, entityCode: domain, eventDate, dimensions: { LuotBatDau: startedAt }, measures: null
+  }]);
+}
+
+module.exports = { SNAPSHOT_DOMAINS, MARKER_DOMAIN, getDwhNow, markSnapshotComplete };

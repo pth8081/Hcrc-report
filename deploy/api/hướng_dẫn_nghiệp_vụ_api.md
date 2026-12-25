@@ -34,6 +34,16 @@ Tài liệu: `deploy/api/Mục lục tài liệu API.md`
 | 403 | Chưa tick quyền, hoặc gọi từ IP chưa khai |
 | 429 | Gọi quá số lượt/phút đã đặt; hoặc gửi sai mã voucher 20 lần liên tiếp trong 10 phút |
 | 400 | Thiếu hoặc sai tham số, nội dung lỗi ghi rõ |
+| 409 | API giá bán: mã vạch đang khai cho nhiều mặt hàng trên DSMART |
+| 503 | Tạm thời chưa đọc được danh sách siêu thị, hoặc voucher chưa cấu hình nguồn |
+
+**Giới hạn lượt gọi có 2 lớp:**
+- **Riêng từng đối tác**: ô "Giới hạn/phút" ở trang "Đối tác", mặc định 120. Đặt bao nhiêu thì đối tác gọi được bấy nhiêu.
+- **Chung theo IP**: mặc định 120 lượt/phút, chặn các lượt gọi sai key, không có key và lượt lấy token. Lượt gọi đúng key của đối tác có giới hạn riêng
+  thì không tính vào lớp này. Đặt "Giới hạn/phút" bằng 0 là không có giới hạn riêng, khi đó đối tác theo lớp chung.
+
+Đối tác báo lỗi 429: nội dung có chữ "của đối tác này" là chạm giới hạn riêng, tăng số ở trang "Đối tác". Không có chữ đó là chạm lớp chung, thường do gọi
+sai key nhiều lần. Lớp chung do IT đặt (`RATE_LIMIT_PER_MINUTE`), hiếm khi cần đổi.
 
 ## API cung cấp cho đối tác
 
@@ -46,6 +56,7 @@ Tài liệu: `deploy/api/api-ton-kho-cho-doi-tac.md`
 - Lọc được theo siêu thị và mã hàng: `maDiem=001`, `maHang=...` (tối đa 100 mã mỗi loại). Không lọc thì trả mọi siêu thị.
 - Kết quả chia trang, đối tác gọi lần lượt từng trang.
 - Đối chiếu mã vạch phải dùng `dsMaVach` (mọi mã vạch của mặt hàng), không chỉ `maVach`.
+- **Không trả Kho** (từ 25/12/2026). Mã kho chưa khai ở trang "Ánh xạ Điểm - STK_ID" trên ETL cũng không trả: siêu thị mới mở phải khai trước.
 - Lưu trữ theo siêu thị thì dùng `maDiem`, không dùng `maKho` vì mã kho có thể đổi.
 - Có thể giới hạn đối tác chỉ thấy một số siêu thị ở trang "Đối tác".
 
@@ -68,6 +79,11 @@ Giá tính tiền là **`giaApDung`**: có giá khuyến mại thì lấy giá k
 mại cùng lúc (cả vùng, riêng siêu thị) thì lấy giá thấp nhất, giống quầy thu ngân. Khuyến mại phải mua đủ số lượng thì không tính.
 Khuyến mại lấy từ chương trình khuyến mại trên DSMART, cập nhật 15 phút một lần. `giaThuong` là giá chưa
 trừ khuyến mại, không dùng để tính tiền.
+
+Khi quét mã vạch:
+- Chỉ dùng mã vạch còn trên DSMART. Mã vạch chuyển sang mặt hàng khác thì API theo kịp trong khoảng 20 phút.
+- Mã vạch khai cho 2 mặt hàng cùng lúc: API báo lỗi 409 và ghi rõ các mã hàng, không tự chọn. Phải sửa mã vạch trên DSMART.
+- Mã khai giá 0 đồng coi như chưa có giá, báo lỗi 404. Đang có khuyến mại thì vẫn trả giá khuyến mại.
 
 Siêu thị có nhiều kho thì lấy theo vùng giá của **kho bán hàng** (mã kho bắt đầu bằng 1), không theo kho chế biến (mã bắt đầu
 bằng 2).
@@ -95,7 +111,9 @@ Tài liệu: `deploy/api/api-voucher-check-redeem.md`, `deploy/api/api-voucher-c
 - `POST /api/v1/vouchers/redeem`: đánh dấu **đã dùng**, chỉ 1 lần, **không hoàn lại được**. Scope `voucherRedeem`.
 
 Lưu ý:
-- Hệ thống **không tự chặn voucher hết hạn**. Đối tác phải tự so `expiryDate` với ngày hiện tại.
+- **Voucher hết hạn bị từ chối** (từ 25/12/2026), ở cả HCRC và Fuji. Ngày hết hạn vẫn dùng được tới 23:59 giờ Việt Nam. Voucher không khai hạn thì dùng bình thường.
+- Chỉ voucher trạng thái 1 (chưa dùng) mới dùng được. Trạng thái khác báo "không ở trạng thái được sử dụng".
+- App báo voucher không hợp lệ thì xem `reason`: `EXPIRED` là hết hạn, `NOT_ACTIVE` là trạng thái khác 1, `NOT_FOUND` là không có mã.
 - Đối tác chỉ được kiểm tra thì gửi bản tài liệu "Kiểm tra trạng thái Voucher", không gửi bản có thu hồi.
 
 ### Voucher đã dùng
@@ -105,6 +123,9 @@ Tài liệu: `deploy/api/api-voucher-redeemed-gui-doi-tac.md`
 `GET /api/v1/vouchers/redeemed/since`. Đối tác chạy định kỳ để lấy các voucher mới được dùng, chỉ đọc. Scope
 `voucherRedeemedFeed`. Đối tác lưu `nextSinceId` của lần trước và gửi lại làm `sinceId` cho lần sau. Các trường
 trả về chọn ở trang "Đối tác".
+
+- `StkId` là siêu thị ghi trên thẻ voucher, **không phải nơi khách dùng**, vì app thu hồi chưa gửi siêu thị lên. Không đối soát theo siêu thị bằng trường này.
+- Danh sách chỉ thêm. Lượt thu hồi bị huỷ sau đó vẫn còn trong danh sách.
 
 ### Voucher nhiều máy chủ (HCRC, Fuji)
 Quyền xem: `consumers`, `voucher-settings`
@@ -119,7 +140,7 @@ Tài liệu: `deploy/api/Tài liệu API Giá Bán Buôn DSmart.md`
 
 Hệ thống Văn phòng số HCRC (HCC) thiết lập và xoá giá bán buôn trên DSMART16. Đây là API **ghi dữ liệu thật**, scope
 `wholesalePrice`. Mỗi lần gọi luôn ghi ở máy chủ trung tâm (HO) và ở các siêu thị trong `storeScope`. Khi xoá phải gửi đúng
-`storeScope` đã dùng lúc áp giá.
+`storeScope` đã dùng lúc áp giá. Gửi "tất cả siêu thị" kèm danh sách rỗng thì bị báo lỗi 400, không ghi ở đâu.
 
 Siêu thị nào mất kết nối thì chỉ nơi đó báo lỗi, các nơi khác vẫn được ghi. Lần gọi đầu có thể chờ 10-30 giây, trong 1 phút sau đó nơi này
 bị bỏ qua và báo lỗi ngay. Trang "Log" ghi rõ siêu thị nào lỗi (dòng "[giá bán buôn]"). Khi siêu thị có mạng lại, đối tác áp lại đúng nơi đó.
@@ -172,8 +193,9 @@ Mỗi dòng là 1 máy chủ DSMART dùng cho API voucher. Dòng `default` luôn
 ### Nguồn dữ liệu
 Quyền xem: `data-sources`
 
-Kết nối tới CSDL vận hành của từng siêu thị, dùng cho voucher, endpoint realtime và endpoint ghi, giá bán buôn. Nhân bản cho siêu
-thị khác thì phải sửa lại Mã Siêu Thị, máy chủ và mật khẩu.
+Kết nối tới CSDL vận hành của từng siêu thị, dùng cho voucher, endpoint realtime và endpoint ghi, giá bán buôn. Mỗi Mã Siêu
+Thị chỉ khai ở 1 nguồn đang bật, nếu không giá bán buôn có thể ghi nhầm máy chủ. Vì vậy bản nhân bản để trống Mã Siêu Thị: tạo xong bấm "Sửa" để nhập
+mã, máy chủ và mật khẩu của siêu thị mới.
 
 ### Trạng thái kết nối
 Quyền xem: `connection-status`

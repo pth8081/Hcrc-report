@@ -31,8 +31,8 @@
 //      `NgayNhapGanNhat`) + chạy lại
 //      "etl/scripts/seedTonKhoChiTietSync.js" để đồng bộ thêm cột đó.
 //   3. `.env` của api-server đã điền đủ `ETL_DIEM_STK_*` (xem
-//      api-server/.env.example) — thiếu thì cột `tenSieuThi` sẽ hiện
-//      "(chưa khai tên)" cho mọi dòng, không lỗi 500.
+//      api-server/.env.example) — thiếu thì API báo lỗi 503
+//      "chưa đọc được danh sách siêu thị" (bản 14.97, vì phải biết mã nào là Kho).
 //
 // Cách dùng:
 //   node scripts/seedTonKhoReport.js
@@ -90,9 +90,11 @@ const DEFINITION = {
   // tenSieuThi, nếu không đối tác bị giới hạn siêu thị có thể nhận 1 trang
   // ÍT HƠN pageSize dù CÒN dữ liệu ở trang sau, hiểu lầm là đã hết).
   translateStkToStore: { stkField: 'maKho', maDiemField: 'maDiem', tenField: 'tenSieuThi', rawStkField: 'MaChiNhanh' },
+  // Không trả Kho (bản 14.97, quy tắc A1), giống seedSanLuongBanReport.js. Mã kho chưa khai ở "Ánh xạ Điểm - STK_ID" cũng không trả.
+  excludeKhoStores: { rawStkField: 'MaChiNhanh' },
   // attachAltBarcodes (bản 10.76) — xem routes/v1/reports.js: sau khi chạy
   // xong báo cáo, tra TOÀN BỘ mã vạch của `maHang` qua domain `mavach_mahang`
-  // (lib/barcodeLookup.js:loadAltBarcodesBySku()), GHI ĐÈ cột placeholder
+  // (lib/barcodeLookup.js:loadBarcodesOf()), GHI ĐÈ cột placeholder
   // `dsMaVach` ở trên. `fallbackVachField` — nếu mã hàng đó CHƯA có dòng
   // nào trong `dbo.BARCODE` (vd dữ liệu domain `mavach_mahang` chưa đồng bộ
   // kịp) thì dùng tạm đúng giá trị cột `maVach` (mã mặc định) làm 1 phần tử

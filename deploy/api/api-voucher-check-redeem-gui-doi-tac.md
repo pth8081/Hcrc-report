@@ -1,5 +1,15 @@
 # Tài liệu API — Kiểm tra & Thu hồi (cập nhật) Voucher
 
+Phiên bản: 1.1 · Ngày phát hành: 25/12/2026
+
+> **Thay đổi ở bản 1.1**
+> - Voucher **hết hạn** hoặc **không ở trạng thái được sử dụng** nay bị từ chối ở cả `/check` và `/redeem`, `status` là `INVALID`. Trước đây vẫn thu
+>   hồi được.
+> - `/redeem` có thêm phản hồi `200` với `success: false`, `status: "INVALID"`. Ứng dụng phải xem `success`, không coi mọi `200` là thành công.
+> - Thêm trường `reason` (có thể bỏ qua) cho biết vì sao voucher không dùng được.
+> - `expiryDate` nay là đúng 23:59:59 ngày hết hạn, giờ Việt Nam. Trước đây lệch 7 tiếng.
+> - Các mã lỗi và trường cũ giữ nguyên.
+
 **Hệ thống cung cấp:** HCRC API Server
 **Base URL:** `/api/v1/vouchers`
 **Xác thực:** bắt buộc header `X-API-Key: <api-key-được-HCRC-cấp>` (API key riêng cho hệ thống của quý đối tác, cấp lúc kết nối — mất key cần báo HCRC luân chuyển key mới, không lấy lại được key cũ)
@@ -43,8 +53,8 @@ cứu/cập nhật.
     "status": "UNUSED",
     "voucherSerial": "SR-000123",
     "valueAmt": 200000,
-    "issueDate": "2026-01-01T00:00:00Z",
-    "expiryDate": "2026-12-31T23:59:59Z"
+    "issueDate": "2026-01-01T00:00:00.000Z",
+    "expiryDate": "2026-12-31T16:59:59.000Z"
   }
 }
 ```
@@ -68,10 +78,40 @@ cứu/cập nhật.
   "data": {
     "canRedeem": false,
     "status": "INVALID",
+    "reason": "NOT_FOUND",
     "message": "Voucher khong hop le hoac khong ton tai."
   }
 }
 ```
+
+**200 — hết hạn, hoặc không ở trạng thái được sử dụng** (từ 25/12/2026):
+```json
+{
+  "success": true,
+  "data": {
+    "canRedeem": false,
+    "status": "INVALID",
+    "reason": "EXPIRED",
+    "message": "Voucher da het han su dung.",
+    "expiryDate": "2026-12-31T16:59:59.000Z"
+  }
+}
+```
+`reason` cho biết vì sao voucher là `INVALID`:
+
+| `reason` | Ý nghĩa |
+|---|---|
+| `NOT_FOUND` | Mã không tồn tại |
+| `EXPIRED` | Đã hết hạn. Có kèm `expiryDate` |
+| `NOT_ACTIVE` | Mã có thật nhưng không ở trạng thái được sử dụng (chưa kích hoạt, bị khoá...) |
+
+### Hạn sử dụng (`expiryDate`)
+
+- Voucher dùng được **tới hết ngày hết hạn** (23:59:59 giờ Việt Nam). HCRC tự chặn voucher hết hạn, đối tác không cần tự tính.
+- `expiryDate` là đúng thời điểm hết hạn, ghi theo giờ UTC: `2026-12-31T16:59:59.000Z` là 23:59:59 ngày 31/12/2026 giờ Việt Nam. Muốn hiện
+  ngày thì đổi sang giờ Việt Nam.
+- `expiryDate` là `null` nếu voucher không có hạn: vẫn dùng được.
+- `issueDate` chỉ có ý nghĩa phần ngày: lấy 10 ký tự đầu, không đổi múi giờ.
 
 **400 — lỗi input:**
 ```json
@@ -132,6 +172,21 @@ sau timeout/lỗi mạng, hoặc voucher đã được thu hồi qua kênh khác
 ```
 Gọi lại nhiều lần với CÙNG 1 mã đã redeem thành công là AN TOÀN (idempotent)
 — không có rủi ro thu hồi 2 lần hay trả lỗi bất thường.
+
+**200 — hết hạn, hoặc không ở trạng thái được sử dụng** (từ 25/12/2026): voucher KHÔNG bị thu hồi.
+```json
+{
+  "success": false,
+  "data": {
+    "success": false,
+    "status": "INVALID",
+    "reason": "EXPIRED",
+    "message": "Voucher da het han su dung."
+  }
+}
+```
+`reason` là `EXPIRED` hoặc `NOT_ACTIVE`, ý nghĩa như ở `/check`. Hiện `message` cho nhân viên, gọi lại cũng ra kết quả này. Voucher đã thu hồi thành
+công rồi mới hết hạn thì gọi lại vẫn nhận `USED`.
 
 **404 — không tìm thấy mã:**
 ```json

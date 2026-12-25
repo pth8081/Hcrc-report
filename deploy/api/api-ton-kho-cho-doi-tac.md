@@ -1,8 +1,17 @@
 # Tài liệu API — Tồn kho toàn hệ thống (dành cho đối tác)
 
-Phiên bản: 1.4 · Ngày phát hành: 22/12/2026 (bản 1.3: 30/10/2026)
+Phiên bản: 1.5 · Ngày phát hành: 25/12/2026 (bản 1.4: 22/12/2026)
 Liên hệ kỹ thuật: đội IT BRGMART
 
+> **Thay đổi ở bản 1.5** (code đang chạy không bắt buộc phải sửa)
+> - **Không còn trả tồn của Kho** (kho trung tâm, kho trung chuyển), chỉ trả siêu thị. Đối tác cộng tồn toàn chuỗi sẽ thấy tổng giảm.
+>   Đã lưu dòng của Kho thì nên xoá, vì các dòng này không còn được cập nhật.
+> - Mã kho chưa gắn với siêu thị nào cũng không trả nữa. Trước đây các dòng này có `maDiem` = `null`.
+> - `dsMaVach` bỏ mã vạch đã gỡ hoặc đã chuyển sang mặt hàng khác.
+> - Sửa lỗi xin `fields` có `dsMaVach` mà không kèm `maHang` thì danh sách mã vạch bị rỗng.
+> - Sửa mô tả `ngay`, `ngayNhapGanNhat`: API vẫn trả như trước, tài liệu cũ ghi sai dạng.
+> - Lỗi `503` nay có thể gặp ở mọi lượt gọi, không chỉ khi lọc `maDiem`.
+>
 > **Thay đổi ở bản 1.4** (code đang chạy không bắt buộc phải sửa)
 > - Thêm 2 bộ lọc `maDiem` và `maHang`: chỉ lấy đúng siêu thị, đúng mã hàng cần xem.
 > - Trước bản này, `maDiem`/`maHang` bị bỏ qua và API vẫn trả mọi dòng.
@@ -13,6 +22,8 @@ API này trả về **số lượng tồn kho hiện tại (live)** của **tấ
 tất cả siêu thị** trong hệ thống BRGMART. Dữ liệu được đồng bộ từ hệ
 thống quản lý kho trung tâm mỗi 15 phút, nên số liệu trả về luôn là số
 **TẠI THỜI ĐIỂM ĐỒNG BỘ GẦN NHẤT** (không phải số liệu lịch sử/quá khứ).
+
+Chỉ gồm siêu thị (Mart, Minimart), **không có Kho**.
 
 Không truyền `maDiem` thì API trả dữ liệu của **mọi siêu thị** — hệ thống
 đối tác tự chịu trách nhiệm chọn đúng siêu thị cho từng người dùng của
@@ -92,8 +103,8 @@ phạm vi được cấp thì trả lỗi `400`.
       "maKho": "10041",
       "maDiem": "004",
       "tenSieuThi": "ST Hải Phòng",
-      "ngay": "2026-10-30",
-      "ngayNhapGanNhat": "2026-10-27",
+      "ngay": "2026-10-30T00:00:00.000Z",
+      "ngayNhapGanNhat": "2026-10-27T00:00:00.000Z",
       "capNhatLuc": "2026-10-30T14:15:00.000Z"
     },
     {
@@ -107,7 +118,7 @@ phạm vi được cấp thì trả lỗi `400`.
       "maKho": "10011",
       "maDiem": "001",
       "tenSieuThi": "ST 120 Hàng Trống",
-      "ngay": "2026-10-30",
+      "ngay": "2026-10-30T00:00:00.000Z",
       "ngayNhapGanNhat": null,
       "capNhatLuc": "2026-10-30T14:15:00.000Z"
     }
@@ -124,14 +135,14 @@ phạm vi được cấp thì trả lỗi `400`.
 | `maHang` | chuỗi (10 chữ số) | Mã mặt hàng (SKU nội bộ) — **dùng làm mã định danh chính** |
 | `tenHang` | chuỗi | Tên mặt hàng |
 | `maVach` | chuỗi (thường 13 chữ số, chuẩn EAN-13) hoặc `null` | Mã vạch MẶC ĐỊNH — `null` nếu mặt hàng đó chưa khai mã vạch trong hệ thống nguồn (không phải lỗi) |
-| `dsMaVach` | mảng chuỗi (có thể rỗng `[]`) | **TOÀN BỘ** mã vạch đã đăng ký của mặt hàng này (gồm cả giá trị ở `maVach`) — 1 mặt hàng có thể có NHIỀU mã vạch (vd đóng gói khác nhau/mã vạch cũ còn hiệu lực). **Khi đối chiếu mã vạch người dùng quét/nhập, PHẢI kiểm tra khớp với BẤT KỲ phần tử nào trong `dsMaVach`, KHÔNG chỉ so với `maVach`** — nếu chỉ so với `maVach` sẽ báo sai "không khớp" với các mã vạch phụ hợp lệ khác (bản 10.76) |
+| `dsMaVach` | mảng chuỗi (có thể rỗng `[]`) | **TOÀN BỘ** mã vạch đã đăng ký của mặt hàng này (gồm cả giá trị ở `maVach`) — 1 mặt hàng có thể có NHIỀU mã vạch (vd đóng gói khác nhau). Mã đã gỡ khỏi mặt hàng thì không còn trong danh sách, chậm tối đa khoảng 20 phút. **Khi đối chiếu mã vạch người dùng quét/nhập, PHẢI kiểm tra khớp với BẤT KỲ phần tử nào trong `dsMaVach`, KHÔNG chỉ so với `maVach`** — nếu chỉ so với `maVach` sẽ báo sai "không khớp" với các mã vạch phụ hợp lệ khác (bản 10.76) |
 | `soLuongTon` | số | Số lượng tồn kho hiện tại |
 | `maKho` | chuỗi | Mã kho vật lý (có thể nhiều mã kho cùng thuộc 1 siêu thị, có thể đổi theo thời gian) |
 | `maDiem` | chuỗi | **Mã Điểm** — mã định danh SIÊU THỊ, ỔN ĐỊNH lâu dài (không đổi dù siêu thị đổi/thêm mã kho) — **khuyến nghị dùng trường này làm khoá chính khi lưu trữ/đối chiếu dữ liệu phía đối tác**, không nên dùng `maKho` làm khoá cố định |
 | `tenSieuThi` | chuỗi | Tên siêu thị CHUẨN (đã dịch sẵn qua danh mục siêu thị nội bộ, không cần tự tra cứu) |
-| `ngay` | chuỗi (YYYY-MM-DD) | Ngày của số liệu tồn kho. Trong lượt đồng bộ đầu tiên sau 0 giờ, một số dòng có thể vẫn mang ngày hôm trước: đây là số tồn mới nhất đang có, đừng lọc bỏ |
-| `ngayNhapGanNhat` | chuỗi (YYYY-MM-DD) hoặc `null` | Ngày NHẬP HÀNG gần nhất của đúng mã hàng này tại đúng siêu thị này — `null` nếu mã hàng chưa từng có lịch sử nhập (hàng tồn từ trước khi hệ thống theo dõi được) |
-| `capNhatLuc` | chuỗi (ISO 8601, có giờ:phút) | Thời điểm CHỐT số liệu tồn kho này — dùng để hiển thị "Tồn kho cập nhật lúc HH:mm" |
+| `ngay` | chuỗi, dạng `2026-10-30T00:00:00.000Z` | Ngày của số liệu tồn kho. **Chỉ lấy 10 ký tự đầu** (`2026-10-30`), phần giờ luôn là 0 và không có ý nghĩa, không đổi múi giờ. Trong lượt đồng bộ đầu tiên sau 0 giờ, một số dòng có thể vẫn mang ngày hôm trước: đây là số tồn mới nhất đang có, đừng lọc bỏ |
+| `ngayNhapGanNhat` | chuỗi (như `ngay`, lấy 10 ký tự đầu) hoặc `null` | Ngày NHẬP HÀNG gần nhất của đúng mã hàng này tại đúng siêu thị này — `null` nếu mã hàng chưa từng có lịch sử nhập (hàng tồn từ trước khi hệ thống theo dõi được) |
+| `capNhatLuc` | chuỗi (ISO 8601, giờ UTC, cộng 7 giờ ra giờ Việt Nam) | Thời điểm CHỐT số liệu tồn kho này — dùng để hiển thị "Tồn kho cập nhật lúc HH:mm" |
 
 > **Lưu ý về `maKho` vs `maDiem`**: 1 siêu thị có thể có NHIỀU mã kho vật
 > lý khác nhau (vd kho chính + kho phụ/kho trung chuyển), và mã kho CÓ
@@ -187,7 +198,7 @@ curl "https://api.brgmart.vn/api/v1/reports/ton-kho/run?fields=maHang,soLuongTon
 | `401` | Thiếu/sai `X-API-Key` | Kiểm tra lại header |
 | `403` | API key hợp lệ nhưng gọi từ IP chưa đăng ký, HOẶC chưa được cấp quyền gọi báo cáo này | Liên hệ IT BRGMART xác nhận IP/quyền |
 | `400` | `fields` chứa tên cột không tồn tại, `maDiem` không có trong phạm vi được lấy, hoặc `maDiem`/`maHang` để trống hay quá 100 mã | Đọc nội dung `error`, đối chiếu mục 3 và mục 4 |
-| `503` | Tạm thời chưa đọc được danh sách siêu thị (chỉ khi lọc `maDiem`) | Thử lại sau ít phút |
+| `503` | Tạm thời chưa đọc được danh sách siêu thị | Thử lại sau ít phút |
 | `429` | Gọi quá tần suất cho phép | Thử lại sau, xem header `Retry-After` (giây) |
 | `500` | Lỗi phía máy chủ BRGMART | Thử lại sau; báo IT BRGMART nếu lặp lại nhiều lần |
 
@@ -218,6 +229,16 @@ SẴN trong VIEW (dùng chung cho `maHang`/`tenHang`), không JOIN thêm bảng
 nào — đã xác nhận bằng dữ liệu thật (DBA chạy `SELECT TOP 5 * FROM
 dbo.SKU_DEF`) là mã EAN-13 hợp lệ (cột `UPC_CODE` cùng bảng rỗng ở mọi
 dòng mẫu nên KHÔNG dùng).
+
+**Loại Kho (bản 14.97, quy tắc A1)**: định nghĩa báo cáo khai `excludeKhoStores`, chỉ trả mã kho ở cột `MaStkMoi` của mã Điểm đang dùng và
+không phải `KHO` ở "Ánh xạ Điểm - STK_ID", cùng cách với API số lượng bán. Hệ quả:
+- Mã kho đang bán mà chưa khai ở trang Ánh xạ thì không có trong API. Siêu thị mới mở hoặc đổi kho phải khai trước.
+- Không đọc được danh sách siêu thị thì trả `503`. Trước đây trả mọi dòng kèm tên "(chưa khai tên)".
+
+Triển khai: khởi động lại `hcrc-api-server`, rồi chạy `node scripts/seedTonKhoReport.js` trong thư mục `api-server/`. Chưa chạy script thì Kho vẫn
+còn. Kiểm tra: gọi với `maDiem=<mã Điểm của Kho>` phải ra lỗi `400`.
+
+**`dsMaVach` (bản 14.97)**: chỉ gồm mã vạch còn trên DSMART, xem mục "Mã vạch đã gỡ hoặc chuyển mặt hàng" ở `deploy/api/api-gia-ban-cho-doi-tac.md`.
 
 **Các bước triển khai (theo đúng thứ tự):**
 
