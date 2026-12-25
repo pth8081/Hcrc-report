@@ -57,20 +57,55 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
-## 14.97 — Chuẩn bị qua năm mới: không cộng trùng, đầu tháng không lấy số chưa chốt
+## 14.97 — Sửa các mục của đợt rà soát nghiệp vụ 25/12/2026
 
-Đợt 1 của danh sách rà soát nghiệp vụ ngày 25/12/2026 (mục 3, 4, 5, 6, 7, 25). Người dùng duyệt làm theo đề xuất, dặn không ảnh hưởng báo cáo đang chạy, nhất là 4 báo cáo "Doanh thu cuối ngày".
+Người dùng duyệt danh sách 45 mục và 16 câu đề xuất, dặn làm hết 1 lần rồi mới merge, không ảnh hưởng báo cáo đang chạy, nhất là 4 báo cáo "Doanh thu cuối ngày". Số trong ngoặc là số mục
+của danh sách.
 
-- **Đơn đặt hàng, Đơn nhập hàng và các báo cáo cùng nguồn; Chân dung khách hàng; sheet "Mã hàng B2B trong bán lẻ" của MTD theo kế hoạch**: phiếu của tháng đã đóng có 2 dòng (job Live và job Lịch
-  sử), nay chỉ tính 1. Tháng đang mở không đổi số nào.
-- **6 VIEW trên `DSMART16_EOM`** (doanh thu và nhập hàng theo ngành hàng, theo mã hàng, theo thẻ, 2 VIEW khách hàng): tháng đã có bảng `STRANS_YYYYMM` riêng thì không lấy trong `STRANS_EOM` nữa.
-  DSMART từng quên dọn bảng tạm sau khi chốt tháng 11/2026, bản 12.36 mới vá VIEW của "Doanh thu cuối ngày". DSMART dọn đúng thì VIEW mới ra số y hệt VIEW cũ.
-- **Mùng 1 đến mùng 10**: job Lịch sử chờ DSMART chốt sổ rồi mới đọc tháng trước, nếu số Live đã đủ mọi ngày của tháng đó (hệ thống tự kiểm tra). Thiếu ngày thì đọc luôn như cũ để cột so tháng
-  trước không trống. Mùng 1 đến mùng 5, job Live vẫn đọc lại các ngày cuối tháng trước, nên phiếu huỷ muộn không bị sót. DSMART dọn tháng cũ sớm thì không xoá nhầm số đang có.
-- **2 nguồn chương trình khuyến mại** (Push Sale, BC thay đổi GBKM): đọc lùi đủ 45 ngày kể cả đầu tháng, nên chương trình sửa hoặc huỷ sau khi sang tháng được cập nhật.
-- **Cột "Cùng kỳ năm 2025"** của 4 báo cáo "Doanh thu cuối ngày": năm trên tên cột tự theo ngày đang xem.
-- **4 báo cáo "Doanh thu cuối ngày"**: không đổi nguồn, job, VIEW, công thức. Đã so từng ô trước và sau: giống hệt. Mục 8 của danh sách (% LFL ở dòng tổng) không làm vì sẽ đổi số của 4 báo cáo này.
-- Thêm quy tắc F8 vào `quy_tắc_hệ_thống.md`.
+**4 báo cáo "Doanh thu cuối ngày"**: không đổi nguồn, job, VIEW, công thức. Chỉ đổi: năm trên tên cột "Cùng kỳ năm ..." tự theo ngày đang xem (7). Đã so từng ô với bản 14.96: giống hệt. Mục 8 (% LFL ở
+dòng tổng) không làm vì sẽ đổi số của 4 báo cáo này.
+
+**Qua năm mới, đầu tháng (3, 4, 5, 6, 25)**
+- Đơn đặt, đơn nhập và các báo cáo cùng nguồn; Chân dung khách hàng; sheet "Mã hàng B2B trong bán lẻ" của MTD: phiếu của tháng đã đóng có 2 dòng (job Live và job Lịch sử), nay chỉ tính 1.
+- 6 VIEW trên `DSMART16_EOM`: tháng đã có bảng `STRANS_YYYYMM` riêng thì không lấy trong `STRANS_EOM` nữa. DSMART từng quên dọn bảng tạm sau khi chốt tháng 11/2026, bản 12.36 mới vá VIEW của
+  "Doanh thu cuối ngày".
+- Mùng 1 đến mùng 10: job Lịch sử chờ DSMART chốt sổ rồi mới đọc tháng trước, nếu số Live đã đủ mọi ngày của tháng đó. Thiếu ngày thì đọc luôn như cũ. Mùng 1 đến mùng 5, job Live vẫn đọc lại
+  các ngày cuối tháng trước nên phiếu huỷ muộn không bị sót; từ 0 giờ mùng 6 thì thôi, để DSMART dọn dở dang không làm mất số.
+- 2 nguồn chương trình khuyến mại đọc lùi đủ 45 ngày kể cả đầu tháng.
+
+**Quyền xem theo siêu thị (1, 2, 14, 34, 35, 45)**
+- Tài khoản được cấp siêu thị nào chỉ thấy số của siêu thị đó, ở mọi báo cáo, ô chọn siêu thị, file xuất, email, dashboard, "Báo cáo tự do", "Hỏi đáp AI" (quy tắc A12 mới).
+- Tài khoản có nơi làm việc "Siêu Thị" mà chưa xác định được siêu thị thì không hiện số, kèm câu nhắc liên hệ quản trị. Trang Người dùng ghi rõ tài khoản nào đang như vậy.
+- Lịch email và cảnh báo đọc lại cấu hình ngay trước khi gửi, theo phạm vi của người tạo; người tạo bị khoá thì dừng lịch và báo quản trị. Thêm khoảng ngày "Hôm qua", "7 ngày đến hôm qua".
+- Cảnh báo bất thường: báo lỗi khi 1 siêu thị có nhiều dòng, bỏ qua ô trống, thư ghi rõ 2 khoảng ngày.
+
+**Mua hàng, tồn kho (11, 12, 20, 26, 27, 28, 29, 33, 42, câu 12, 15)**
+- "So sánh đặt và nhận", "So sánh giá trị theo NCC" lọc theo ngày đặt, tính mọi lần nhận của đơn.
+- Top 50 tồn: đúng mã giao dịch đặt và nhập; xếp hạng luôn theo cả chuỗi. Kế hoạch nhập hàng: "GT chờ giao" khớp siêu thị.
+- Cảnh báo hàng tồn, Tồn theo ngưỡng cộng tồn các kho của 1 siêu thị. Báo cáo tồn kho không tính cửa hàng đã đóng, dùng giờ Việt Nam, ghi giờ đồng bộ thật và cảnh báo khi quá 24 giờ.
+- Nhập hàng theo mã hàng, GN KM, GN thường, Kế hoạch nhập hàng ghi "có số từ ngày ...". ASM: "QH đang hết hàng" tính cả tồn âm.
+
+**Doanh thu, MKT, khách hàng (9, 10, 21, 22, 23, 24, 29, 30, 41, câu 10, 11, 12, 13, 14)**
+- So tháng trước là cùng ngày của tháng trước ở MTD và Doanh thu ngành hàng theo MTD. "DT bán lẻ BQ/Bill" ở Tổng hợp chỉ chia cho bill bán lẻ. Chân dung khách hàng: số bill trừ bill trả hàng.
+- Push Sale khai siêu thị nào chỉ tính siêu thị đó, không tính cửa hàng đã đóng. Top 200 Sale chỉ tính bán lẻ. Top 5 không xếp hạng siêu thị chưa có số.
+- Có câu nhắc khi mã kho có doanh thu mà chưa khai, khi siêu thị thiếu trọng số ở Weekly Post, khi có ngành ngoài danh mục 12 ngành.
+- Forecast Post xem ngày cũ thì ghi đúng ngày giờ của tồn kho. BC thay đổi GBKM thêm "Đã hết hạn", "Chưa bắt đầu". Thay đổi giá từ thời điểm: giá đã sửa chỉ hiện lần sửa cuối. Truy xuất hàng hoá có
+  số hôm nay. "Xuất Excel theo tháng": chỉ tiêu năm cộng tới đúng ngày của từng sheet.
+
+**Nhập file, đồng bộ điểm (13, 15, câu 16)**
+- Ô số dạng chữ đọc theo kiểu Việt Nam ("1.500" là 1500); không đọc được thì báo lỗi theo dòng. Chỉ tiêu tháng khác nhau ở 2 trang thì nhắc, không tự sửa.
+- Điểm khách hàng đổi cuối ngày vẫn được đẩy sang CRM. Script `etl/scripts/soatBuDiemKhachHang.js` soát và đẩy bù khách bị sót trước đó.
+
+**API đối tác (16, 17, 18, 36, 37, 39, 40)**
+- Voucher hết hạn không kiểm tra, thu hồi được nữa; ngày cuối dùng tới 23:59:59 giờ Việt Nam, giờ hết hạn gửi đối tác không còn lệch 7 tiếng.
+- Mã vạch chỉ dùng loại còn trên DSMART, 1 mã vạch thuộc 2 mặt hàng thì trả 409. Giá 0 đồng coi như chưa có giá. API tồn kho không trả Kho.
+- Giới hạn chung theo IP không còn chặn trước giới hạn riêng của đối tác.
+
+**Hỏi đáp AI, tài liệu (19, 44)**: AI biết ngày giờ Việt Nam, đọc đúng phần công thức của tài liệu. 9 báo cáo thiếu tài liệu đã có. Dashboard mở qua đêm tự sang ngày mới.
+
+**Chưa làm**: 31, 32, 38, 43 (cần số thật trên máy chủ mới sửa đúng); 41 phần đợt giá đã xoá trên DSMART; hàng khuyến mại 0 đồng (mã 317) của tháng cũ ở Nhập hàng theo ngành hàng; giới hạn siêu thị ở API giá bán.
+
+Thêm quy tắc A12, F8 và sửa A8, B1, D3 trong `quy_tắc_hệ_thống.md`.
 
 ## 14.96 — Cửa hàng đã đóng cửa: có số bill dù chưa khai ở trang "Ánh xạ Điểm - STK_ID"
 

@@ -14,19 +14,47 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
-## 14.97 — Chuẩn bị qua năm mới: không cộng trùng, đầu tháng không lấy số chưa chốt
+## 14.97 — Sửa các mục của đợt rà soát nghiệp vụ 25/12/2026
 
-**Có tạo lại 6 VIEW trên DSMART16_EOM. Không đổi CSDL, không build lại trang nào, không chạy lại đồng bộ. Nên lên trước 01/01/2027.** Gồm luôn 14.95, 14.96 nếu chưa lên.
+**Không đổi bảng. Có tạo lại 6 VIEW trên DSMART16_EOM, build lại cả 3 trang web, chạy 3 script nhỏ. Không chạy lại đồng bộ lịch sử. Nên lên trước 01/01/2027.** Gồm luôn 14.95, 14.96 nếu chưa lên.
+
+**Kiểm tra trước khi lên (chỉ đọc)**
+
+A. Máy 172.16.70.20, CSDL `DSMART16`, và máy chủ Fuji: voucher đang dùng phải có trạng thái 1. Có trạng thái khác 0 và 1 với số lượng lớn thì DỪNG, hỏi lại.
+```sql
+SELECT STATUS, COUNT(*) SoThe, SUM(CASE WHEN DUE_DATE < CAST(GETDATE() AS DATE) THEN 1 ELSE 0 END) QuaHan, MIN(DUE_DATE) HanSomNhat FROM dbo.PMCRDINF GROUP BY STATUS;
+```
+B. Máy 172.16.70.33, CSDL `HCRC_RP`: các tài khoản này sẽ KHÔNG còn xem được số cho tới khi gán siêu thị ở trang Người dùng.
+```sql
+SELECT u.Username, u.FullName, u.Department FROM app.Users u
+WHERE u.IsActive=1 AND u.WorkLocation=N'Siêu Thị' AND u.StoreScopeManuallySet=0
+ AND NOT EXISTS (SELECT 1 FROM app.UserStoreAccess a WHERE a.UserId=u.Id)
+ AND NOT EXISTS (SELECT 1 FROM app.DepartmentStoreMapping d WHERE d.DepartmentRaw=u.Department)
+ AND NOT EXISTS (SELECT 1 FROM HCRC_ETL.etl.DiemStkMapping m WHERE m.IsActive=1 AND LTRIM(RTRIM(m.TenSieuThi))=LTRIM(RTRIM(u.Department)))
+ AND NOT EXISTS (SELECT 1 FROM app.UserRoles ur JOIN app.Roles r ON r.Id=ur.RoleId WHERE ur.UserId=u.Id AND r.IsSystemRole=1);
+```
+
+**Các bước**
 
 1. SQL Server 172.16.70.20, CSDL `DSMART16_EOM`: mở và chạy cả file "deploy/VIEW DSMART16_EOM/Vá 6 VIEW Lịch sử không cộng trùng tháng (bản 14.97).sql". File tạo lại 6 VIEW
    `V_HCRC_DOANHTHU_NGANHHANG`, `V_HCRC_NHAPHANG_NGANHHANG`, `V_HCRC_DOANHTHU_SKU_NGANHHANG`, `V_HCRC_DOANHTHU_THE_CHINHANH`, `vw_KhachHangGiaoDich`, `vw_KhachHangNganhHang` và 5 thủ tục dựng lại
    hàng tháng. Không đụng 2 VIEW của "Doanh thu cuối ngày". Bảng kết quả cuối có dòng nào là tháng đó DSMART chưa dọn; trống là tốt.
-2. Up code như mọi khi. Kiểm tra: `grep -c "historyCap" /opt/Hcrc-report/etl/jobs/runSync.js` phải ra `3`, `grep -c "dedupeReportRows" /opt/Hcrc-report/rp-server/lib/purchaseOrderRunner.js` phải ra `2`.
-3. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-etl` rồi `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+2. Up code như mọi khi. Kiểm tra: `grep -c "historyCap" /opt/Hcrc-report/etl/jobs/runSync.js` phải ra `3`, `ls /opt/Hcrc-report/rp-server/lib/storeScope.js /opt/Hcrc-report/api-server/lib/voucherExpiry.js`
+   phải thấy đủ 2 file.
+3. Build 3 trang web: `cd /opt/Hcrc-report/etl-admin && npm run build`, `cd /opt/Hcrc-report/rp-user && npm run build`, `cd /opt/Hcrc-report/api-admin && npm run build`.
+4. `sudo -u hcrc -H pm2 restart hcrc-etl`, rồi `cd /opt/Hcrc-report/etl && node scripts/seedMaVachSync.js`. Chờ job "Mã vạch theo SKU" chạy xong 1 lượt (xem ở trang ETL).
+5. `sudo -u hcrc -H pm2 restart hcrc-api-server`, rồi `cd /opt/Hcrc-report/api-server && node scripts/seedTonKhoReport.js`.
+6. `sudo -u hcrc -H pm2 restart hcrc-rp-server`, rồi `cd /opt/Hcrc-report/rp-server && node scripts/seedThayDoiGiaBanKmReport.js`. Báo cáo "BC thay đổi GBKM" đang nằm ở menu khác "Báo cáo Mua hàng" thì thêm mã
+   menu đó vào cuối lệnh.
+7. Lấy bù chương trình khuyến mại bắt đầu trước tháng 12, chạy 1 lần: `cd /opt/Hcrc-report/etl && node scripts/backfillKhuyenMaiSkuDiemHistory.js --domain=chuong_trinh_khuyen_mai --tu-ngay=2025-01-01 --confirm`.
+8. **Hỏi người dùng trước, vì gửi dữ liệu sang đối tác CRM**: `cd /opt/Hcrc-report/etl && node scripts/soatBuDiemKhachHang.js` chỉ đếm khách lệch điểm. Thêm `--confirm` mới đẩy, mỗi lần tối đa 1.000 khách.
+9. **Ngày 11 hàng tháng, sau khi DSMART chốt sổ**: chạy lại file SQL ở bước 1. Bảng kết quả cuối phải trống.
 
-Job Lịch sử mỗi đêm đọc lại trọn tháng 11, nên nếu tháng 11 đang bị gấp đôi thì sáng hôm sau tự đúng, không phải chạy gì. Tháng cũ hơn mà sai thì báo lại, không tự chạy script đồng bộ lại.
-
-**Cách kiểm tra**: mở "Đơn nhập hàng", chọn 1 ngày của tháng 11, mỗi phiếu và mã hàng chỉ còn 1 dòng. Mở 1 trong 4 báo cáo "Doanh thu cuối ngày" hôm qua, số phải y như trước khi lên bản này.
+**Cách kiểm tra**
+- 1 trong 4 báo cáo "Doanh thu cuối ngày" hôm qua: số phải y như trước khi lên bản này.
+- "Đơn nhập hàng", 1 ngày của tháng 11: mỗi phiếu và mã hàng chỉ còn 1 dòng.
+- Đăng nhập 1 tài khoản siêu thị, mở "Tồn kho chi tiết": chỉ thấy siêu thị của tài khoản đó.
+- API tồn kho: không còn dòng của Kho.
 
 ---
 
