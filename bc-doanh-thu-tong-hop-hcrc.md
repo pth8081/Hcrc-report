@@ -188,8 +188,9 @@ Khai ở etl-admin, trang **"Cửa hàng đóng cửa"**, theo **mã kho** và n
   hàng mới. Chỉ tiêu nhập cho thời gian sau ngày đóng thì bỏ. Chỉ tiêu cả tháng (báo cáo MTD) của tháng đóng cửa: mã điểm đã có
   cửa hàng mới thì tính cho cửa hàng mới, chưa có thì của cửa hàng cũ. Kho đóng trong khi cửa hàng vẫn bán ở kho khác thì bill và chỉ
   tiêu vẫn thuộc cửa hàng đó, dòng kho đã đóng để trống 2 số này.
-- **Cửa hàng đóng cửa chưa có ở "Ánh xạ Điểm - STK_ID"** (hoặc có mà chưa điền BU_ID): số bill đếm thẳng theo mã kho (bản 14.96), là **bill bán lẻ trừ bill
+- **Cửa hàng đóng cửa chưa có ở "Ánh xạ Điểm - STK_ID"** (hoặc có mà chưa điền BU_ID, tính từ sau ngày đóng): số bill đếm thẳng theo mã kho (bản 14.96), là **bill bán lẻ trừ bill
   trả lại**, không gồm bill bán buôn. Chỉ tiêu của cửa hàng này vẫn trống vì chỉ tiêu nhập theo mã điểm. Muốn có đủ thì thêm dòng ở trang Ánh xạ rồi bấm "Khoá".
+- **Kho đóng của siêu thị còn bán ở kho khác**: phải giữ mã kho đó ở trang Ánh xạ. Gỡ ra thì bill của kho bị đếm 2 lần, 1 lần ở siêu thị và 1 lần ở dòng kho đã đóng.
 - Mã kho cũ (cột `MaStkCu` ở trang Ánh xạ) của cửa hàng đã đóng cũng coi là đã đóng, dù không khai.
 - Trang "Cửa hàng đóng cửa" chưa khai gì thì mọi báo cáo giống hệt trước bản 14.71.
 

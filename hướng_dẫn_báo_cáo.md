@@ -1841,7 +1841,8 @@ Trong code: `etl/lib/importPlan.js` (so dòng, giữ cột thiếu, hỏi lại)
 Báo cáo doanh thu mới PHẢI lấy danh sách siêu thị qua `rp-server/lib/closedStores.js:loadRevenueStores()`, không gọi thẳng
 `loadDiemStkMapping()`, và thêm vào `REVENUE_SOURCE_TYPES` (hoặc `REVENUE_DIRECT_DOMAINS`) ở file đó. Ô chọn "Gồm cửa hàng đã
 đóng cửa" tự có ở bộ lọc, không khai trong DefinitionJson. Hiển thị mã điểm bằng `maDiemOf(key)`, tính số bill bằng
-`sumTransactionsByStore()` kèm `revenueDaysOf()` (bắt buộc, quy tắc A10: ngày không có doanh thu theo mã kho mới thì không tính bill), chỉ tiêu bằng `targetOn()`, câu nhắc bằng `addClosedStoresNote()`. Quy tắc nghiệp vụ:
+`sumTransactionsByStore()` kèm `revenueDaysOf()` (bắt buộc, quy tắc A10: ngày không có doanh thu theo mã kho mới thì không tính bill) và kết quả của
+`loadClosedStoreBills()` cùng khoảng ngày (bill theo mã kho của cửa hàng đóng cửa chưa có ở trang Ánh xạ, bản 14.96), chỉ tiêu bằng `targetOn()`, câu nhắc bằng `addClosedStoresNote()`. Quy tắc nghiệp vụ:
 `bc-doanh-thu-tong-hop-hcrc.md` mục 1.
 
 ---

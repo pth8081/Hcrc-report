@@ -30,6 +30,13 @@ chỉ sửa code.
   nên phải tự loại bill của kho cũ. Quy tắc chung (người dùng chốt 24/12/2026):
   ngày nào siêu thị không có doanh thu theo STK mới thì không tính bill ngày đó,
   xem quy tắc A10 và `rp-server/lib/closedStores.js:revenueDaysOf()`.
+- **NGOẠI LỆ — cửa hàng đã đóng cửa** (bản 14.96, 25/12/2026): cửa hàng khai ở
+  trang "Cửa hàng đóng cửa" mà chưa có dòng ở "Ánh xạ Điểm - STK_ID" (hoặc có mà
+  trống `BuId`) thì đếm bill bán lẻ thẳng theo STK_ID, từ domain
+  `doanhthu_the_chinhanh`. Không suy đoán BU_ID. Không bị đếm 2 lần: bill bán lẻ chỉ
+  ghi ở kho bán hàng (mã đầu 1), kho chế biến (mã đầu 2) không có bill bán lẻ, đã
+  kiểm tra trên DSMART với 251.620 bill của 36 điểm. Siêu thị đang mở không đổi:
+  chưa khai `BuId` thì số bill vẫn trống.
 - **NGOẠI LỆ — báo cáo ASM, sheet Recap 2** (22/12/2026, người dùng chốt): 2 cột
   "Doanh số All hệ thống"/"Doanh số Siêu thị Quy hoạch" cộng CẢ `MaStkCu` lẫn
   `MaStkMoi`, để xem năm trước vẫn đủ doanh số. Không áp dụng cho báo cáo khác.

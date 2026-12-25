@@ -59,7 +59,7 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 ## 14.96 — Cửa hàng đã đóng cửa: có số bill dù chưa khai ở trang "Ánh xạ Điểm - STK_ID"
 
-Người dùng báo ngày 26/12/2026: báo cáo tổng hợp doanh thu, khối Năm, Như Quỳnh và Nguyễn Đình Chiểu có doanh thu mà trống số bill.
+Người dùng báo ngày 25/12/2026: báo cáo tổng hợp doanh thu, khối Năm, Như Quỳnh và Nguyễn Đình Chiểu có doanh thu mà trống số bill.
 
 - Nguyên nhân: số bill đồng bộ theo BU_ID. 2 cửa hàng này không có dòng ở trang Ánh xạ nên không biết BU_ID nào là của họ.
 - Nay đếm thẳng theo mã kho, từ nguồn bill bán lẻ đã đồng bộ sẵn cho 2 báo cáo theo tuần (`doanhthu_the_chinhanh`). Không gồm bill bán buôn.

@@ -309,6 +309,7 @@ này; người xem chọn ô "Gồm cửa hàng đã đóng cửa" thì hiện t
   thành số lẻ; gặp trường hợp này hệ thống báo lỗi dòng đó.
 - Cứ giữ nguyên dòng ở "Ánh xạ Điểm - STK_ID" (kể cả đang khoá) để báo cáo lấy được chỉ tiêu và đủ số bill. Cửa hàng không có ở trang đó thì báo cáo
   đếm bill bán lẻ theo mã kho, không có chỉ tiêu.
+- Đóng 1 kho mà siêu thị vẫn bán ở kho khác: **không gỡ** mã kho đó khỏi trang Ánh xạ, gỡ thì bill bị đếm 2 lần.
 - "Khoá" 1 dòng: báo cáo coi như cửa hàng đó chưa khai ở đây. Sửa hoặc nhập lại file không tự mở khoá, phải bấm "Kích hoạt".
 - Khai nhầm mã kho thì xoá dòng đó rồi thêm dòng mới, vì sửa dòng không đổi được mã kho.
 - Trang này cần quyền Sửa mới vào xem được.
