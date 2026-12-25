@@ -1944,6 +1944,20 @@ Báo cáo mới có số theo siêu thị PHẢI lọc theo 1 trong các cách t
 `describeFreshness()` chỉ đúng với nguồn ghi mốc `ngay_dong_bo_du` hoặc nguồn mà mỗi lượt ghi lại mọi dòng của ngày mới nhất (`tonkho_sku`, `tonkho_gtri_nganhhang`, `pmh_full_barcode`, `pmh_trangthai_makho`). Nguồn chỉ ghi
 dòng thay đổi mà không có mốc (bảng giá, khuyến mại) thì không dùng, sẽ báo quá hạn sai.
 
+## 16.7. Đọc dữ liệu lớn cho nhanh (bản 15.6)
+
+`dwh.ReportFacts` có hàng chục triệu dòng của mọi nguồn. Báo cáo mới viết câu SQL đọc bảng này thì theo bảng dưới, không tự viết lại:
+
+| Việc | Cách làm |
+|---|---|
+| Đọc 1 nguồn theo khoảng ngày | `FROM dwh.ReportFacts WITH (FORCESEEK)`. Không có thì khoảng ngày rộng SQL Server quét cả bảng, báo cáo khác dùng chung câu lệnh cũng chậm lây |
+| Tải hết các dòng rồi tính trong Node | `reportEngine.js:fetchAllRows()`. Không tự lặp theo trang nhỏ: mỗi trang SQL Server đọc và xếp lại từ đầu |
+| Tra theo danh sách nhiều mã (tồn kho, tên khách) | `reportFactsHelpers.js:queryByEntityCodes()` hoặc các hàm `loadLatest...()`, `loadSum...()` ở cùng file |
+| Lấy dòng mới nhất của từng mã | `CROSS APPLY (SELECT TOP 1 ... ORDER BY EventDate DESC)`, không đánh số cả lịch sử |
+| Tìm theo mã này HOẶC mã kia | Tách 2 câu nối bằng `UNION`, xem `supplierLookup.js` |
+| Câu nhiều bước (`WITH` lồng nhau) | Ghi bước đầu ra bảng tạm `#...` rồi mới nối, xem `kehoachNhapHangCore.js:fetchChoGiao()` |
+| Ô chọn lọc lấy từ nguồn lớn | Chọn trường có chỉ mục riêng, danh sách `INDEXED` ở `routes/reports.js` |
+
 ## 17. Danh mục báo cáo — TOÀN BỘ báo cáo đã có + file hướng dẫn riêng
 
 **Theo yêu cầu người dùng (bản 9.64)** — bảng này là "bản tổng hợp" DUY

@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 15.6 — Rà các báo cáo đọc dữ liệu lớn: nhanh hơn 2 đến 60 lần
+
+**Theo yêu cầu người dùng (25/12/2026).** Số liệu, cột, bộ lọc giữ nguyên. Chi tiết cách làm: `hướng_dẫn_báo_cáo.md` mục 16.7.
+
+- Mọi câu lệnh đọc kho dữ liệu theo khoảng ngày luôn đi theo chỉ mục. Trước đây khoảng ngày rộng thì SQL Server quét cả bảng, báo cáo nhỏ cũng chậm lây.
+- Đặt hàng, nhập hàng, ngành hàng, DIO, xuất Excel của báo cáo dạng danh sách: tải theo đợt lớn, không lặp lại theo trang 5.000 dòng.
+- Tồn kho, thẻ khách hàng, truy xuất hàng hoá: tra hàng trăm nghìn mã trong vài câu lệnh thay vì hàng trăm câu.
+- Các ô chọn Mã hàng, Ngành hàng, Siêu thị, Nhà cung cấp: không còn dò dữ liệu của mọi năm.
+- Đo trên 16,6 triệu dòng thử, bản cũ và bản mới: DIO 419 giây còn 8 giây, Kế hoạch nhập hàng 56 đến 81 giây còn 4 giây, Top 50 tồn kho <= 0 46 giây còn 11 giây, Thẻ khách hàng 47 giây còn 5 giây, Đơn đặt hàng 18 giây còn dưới 1 giây.
+
 ## 15.5 — Báo cáo chân dung khách hàng: hết treo khi xem cả tháng
 
 **Theo yêu cầu người dùng (25/12/2026).** Số liệu, cột, bộ lọc giữ nguyên, chỉ nhanh hơn. Chi tiết: `bc-chan-dung-khach-hang.md` mục "Báo cáo nhiều dữ liệu".

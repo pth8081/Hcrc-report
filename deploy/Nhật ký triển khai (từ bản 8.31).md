@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 15.6 — Rà các báo cáo đọc dữ liệu lớn: nhanh hơn
+
+Không đổi CSDL, không build lại trang nào, không chạy script. Chỉ up code và khởi động lại service báo cáo.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c fetchInBatches /opt/Hcrc-report/rp-server/lib/reportEngine.js` phải ra **4**.
+2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở "DIO theo ngành hàng", "Kế hoạch nhập hàng", "Top 50 mặt hàng tồn kho <=0", "Đơn đặt hàng" từ đầu tháng đến hôm nay, đều phải ra số nhanh hơn trước. Mở 1 trong 4 báo cáo Doanh thu cuối ngày, số không đổi.
+Báo cáo nào vẫn quá 30 giây: gửi ảnh màn hình có tên báo cáo, khoảng ngày và số giây.
+
+---
+
 ## 15.5 — Báo cáo chân dung khách hàng: hết treo khi xem cả tháng
 
 Không đổi CSDL, không build lại trang nào, không chạy script. Chỉ up code và khởi động lại service báo cáo.

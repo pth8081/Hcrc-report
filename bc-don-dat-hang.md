@@ -705,7 +705,7 @@ tối đa 500 dòng thô/lượt, `ORDER BY EventDate DESC`) — chọn khoảng
 rộng (cả năm, nhiều chi nhánh/mặt hàng) dễ vượt 500 dòng, phần NGÀY XA
 HƠN trong khoảng bị âm thầm bỏ qua, KHÔNG báo lỗi gì (dễ hiểu nhầm là số
 liệu đúng). Đã sửa bằng `fetchAllReportRows()` — gọi LẶP LẠI nhiều trang
-(5000 dòng/lượt) tới khi lấy hết — CÙNG lỗi/CÙNG cách sửa đã áp dụng cho
+(chia đợt, xem `reportEngine.js:fetchInBatches`) tới khi lấy hết — CÙNG lỗi/CÙNG cách sửa đã áp dụng cho
 4 báo cáo doanh thu cuối ngày ở bản 8.99.
 
 **Lỗi 2 — lọc "Trạng thái" trước khi gộp đặt-nhận**: `TRANG_THAI_FILTER`
