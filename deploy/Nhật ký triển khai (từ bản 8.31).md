@@ -39,6 +39,8 @@ WHERE u.IsActive=1 AND u.WorkLocation=N'Siêu Thị' AND u.StoreScopeManuallySet
 1. SQL Server 172.16.70.20, CSDL `DSMART16_EOM`: mở và chạy cả file "deploy/VIEW DSMART16_EOM/Vá 6 VIEW Lịch sử không cộng trùng tháng (bản 14.97).sql". File tạo lại 6 VIEW
    `V_HCRC_DOANHTHU_NGANHHANG`, `V_HCRC_NHAPHANG_NGANHHANG`, `V_HCRC_DOANHTHU_SKU_NGANHHANG`, `V_HCRC_DOANHTHU_THE_CHINHANH`, `vw_KhachHangGiaoDich`, `vw_KhachHangNganhHang` và 5 thủ tục dựng lại
    hàng tháng. Không đụng 2 VIEW của "Doanh thu cuối ngày". Bảng kết quả cuối có dòng nào là tháng đó DSMART chưa dọn; trống là tốt.
+   Rồi trên 172.16.70.33, CSDL `HCRC_ETL` chạy: `SELECT Name FROM etl.SyncJobs WHERE TargetDomain='nhaphang_nganhhang' AND MeasureColumnsJson NOT LIKE '%317%';` Có dòng nào hiện ra thì làm xong bước 4
+   chạy thêm `cd /opt/Hcrc-report/etl && node scripts/seedNganhHangSync.js --with-history`. Trống thì thôi.
 2. Up code như mọi khi. Kiểm tra: `grep -c "historyCap" /opt/Hcrc-report/etl/jobs/runSync.js` phải ra `3`, `ls /opt/Hcrc-report/rp-server/lib/storeScope.js /opt/Hcrc-report/api-server/lib/voucherExpiry.js`
    phải thấy đủ 2 file.
 3. Build 3 trang web: `cd /opt/Hcrc-report/etl-admin && npm run build`, `cd /opt/Hcrc-report/rp-user && npm run build`, `cd /opt/Hcrc-report/api-admin && npm run build`.

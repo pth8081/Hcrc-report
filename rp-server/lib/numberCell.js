@@ -14,7 +14,7 @@ const isBlank = (v) => v === null || v === undefined || (typeof v === 'string' &
 // Trả số, hoặc null nếu không đọc được.
 function parseNumberText(text) {
   if (/^-?\d+(\.\d+)?[eE][+-]?\d+$/.test(text)) return Number(text); // Excel ghi số rất lớn, rất nhỏ
-  const m = /^(-?)(\d[\d.,]*)$/.exec(text.replace(/(\d) (?=\d{3}(\D|$))/g, '$1'));
+  const m = /^([-+]?)(\d[\d.,]*)$/.exec(text.replace(/^([-+]?)(?=[.,]\d)/, '$10').replace(/(\d) (?=\d{3}(\D|$))/g, '$1'));
   if (!m) return null;
   const body = m[2];
   const last = Math.max(body.lastIndexOf('.'), body.lastIndexOf(','));
@@ -32,7 +32,7 @@ function parseNumberText(text) {
     if (!new RegExp(`^[1-9]\\d{0,2}(\\${mark}\\d{3})+$`).test(whole)) return null; // "1.23.456", "01.500"
     whole = whole.split(mark).join('');
   }
-  const n = Number(`${m[1]}${whole}${fraction && `.${fraction}`}`);
+  const n = Number(`${m[1] === '-' ? '-' : ''}${whole}${fraction && `.${fraction}`}`);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -53,11 +53,12 @@ function readNumber(raw, { percent = false } = {}) {
   if (typeof v !== 'string') return { value: null, error: `"${v}" không phải số` };
 
   const text = v.replace(/\u00a0/g, ' ').trim();
+  if (/^[-–—]$/.test(text)) return { value: null, error: null }; // gạch ngang thay cho ô trống
   if (/%$/.test(text)) {
     const n = percent ? parseNumberText(text.slice(0, -1).trim()) : null;
     return n === null ? { value: null, error: `"${text}" không đọc được: ${percent ? 'viết 10% hoặc 0,1' : `cột này không nhận %, ${HINT}`}` } : { value: Number((n / 100).toPrecision(15)), error: null };
   }
-  const n = parseNumberText(text.replace(/\s*(đ|₫|vnđ|vnd)$/i, ''));
+  const n = parseNumberText(text.replace(/\s*(đồng|đ|₫|vnđ|vnd)$/i, ''));
   return n === null ? { value: null, error: `"${text}" không đọc được là số: ${HINT}` } : { value: n, error: null };
 }
 

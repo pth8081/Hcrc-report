@@ -105,6 +105,11 @@ function readCheckpoint() {
     const raw = fs.readFileSync(CHECKPOINT_FILE, 'utf8');
     const data = JSON.parse(raw);
     if (!data.lastCompletedWindowEnd) return null;
+    // Lượt dở dang lấy từ ngày khác thì đi tiếp sẽ bỏ sót các năm trước đó mà vẫn báo xong (bản 14.97).
+    if ((data.fromDay || null) !== FROM_DAY) {
+      console.error(`⛔ Lượt trước đang dở lấy từ ${data.fromDay || 'đầu'}, lượt này lấy từ ${FROM_DAY || 'đầu'}. Chạy lại đúng lệnh cũ để đi tiếp, hoặc thêm --restart để lấy lại từ ${FROM_DAY || 'đầu'}.`);
+      process.exit(1);
+    }
     const parsed = new Date(data.lastCompletedWindowEnd);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   } catch {
@@ -113,7 +118,7 @@ function readCheckpoint() {
 }
 
 function writeCheckpoint(windowEnd) {
-  fs.writeFileSync(CHECKPOINT_FILE, JSON.stringify({ lastCompletedWindowEnd: windowEnd.toISOString() }), 'utf8');
+  fs.writeFileSync(CHECKPOINT_FILE, JSON.stringify({ lastCompletedWindowEnd: windowEnd.toISOString(), fromDay: FROM_DAY }), 'utf8');
 }
 
 function clearCheckpoint() {

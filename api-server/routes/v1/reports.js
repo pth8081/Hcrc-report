@@ -82,7 +82,7 @@ function altBarcodeKeys(row, definition) {
 // giá trị đó NHƯ 1 `maHang` trước khi báo lỗi — đối tác gọi đúng HAY nhầm
 // loại tham số vẫn ra giá như nhau, không cần tự phân biệt mã hàng/mã vạch.
 async function handleSingleLookup(req, res, definition, columns) {
-  let maHang = req.query.maHang;
+  const maHang = req.query.maHang;
   const maVach = req.query.maVach;
   const maDiem = req.query.maDiem;
   // api.RequestLog không lưu tham số, nên ghi log để tra được đối tác hỏi mã nào mà không có giá.
@@ -96,19 +96,14 @@ async function handleSingleLookup(req, res, definition, columns) {
     return res.status(400).json({ error: 'Thiếu tham số bắt buộc: maDiem, và ít nhất 1 trong 2 tham số maHang hoặc maVach' });
   }
 
+  let maHangs = [maHang];
   if (!maHang) {
     const skus = await findSkusByBarcode(maVach);
-    // 1 mã vạch đang khai cho nhiều mặt hàng (bản 14.97): báo lỗi, không chọn đại vì có thể ra giá của mặt hàng khác.
-    if (skus.length > 1) {
-      const error = `Mã vạch "${maVach}" đang khai cho ${skus.length} mặt hàng (${skus.join(', ')}), không xác định được giá. Tra bằng maHang, hoặc báo IT BRGMART sửa mã vạch`;
-      console.warn(`⚠️  [${req.params.reportId}] 409 ${JSON.stringify({ maDiem, maVach, error }).slice(0, 600)}`);
-      return res.status(409).json({ error });
-    }
     // Không khớp được mã vạch nào -> THỬ LẠI coi nguyên giá trị như 1
     // maHang (bản 10.77, xem chú thích đầy đủ ở trên hàm) — nếu maHang đó
     // cũng không tồn tại, nhánh tra giá bên dưới vẫn báo lỗi 404 "Không tìm
     // thấy giá..." như cũ, không im lặng bỏ qua lỗi thật.
-    maHang = skus[0] || maVach;
+    maHangs = skus.length ? skus : [maVach];
   }
 
   const diemMapping = await loadDiemStkMapping();
@@ -125,13 +120,27 @@ async function handleSingleLookup(req, res, definition, columns) {
     return notFound(`Chưa xác định được vùng giá cho siêu thị với mã Điểm "${maDiem}" — kiểm tra lại job đồng bộ "Vùng giá theo siêu thị"`);
   }
 
+  const lookupContext = { req, definition, columns, zone, maDiem };
+  const found = (await Promise.all(maHangs.map(code => lookupPrice(code, lookupContext)))).filter(Boolean);
+  if (!found.length) {
+    return notFound(`Không tìm thấy giá cho ${inputLabel} "${maVach || maHang}" ở vùng giá của siêu thị "${maDiem}"`);
+  }
+  // 1 mã vạch đang khai cho nhiều mặt hàng (bản 14.97): chỉ 1 mặt hàng có giá, hoặc giá bằng nhau thì vẫn trả giá. Giá khác nhau thì báo lỗi, không chọn đại.
+  if (new Set(found.map(f => f.sellingPrice)).size > 1) {
+    const error = `Mã vạch "${maVach}" đang khai cho ${found.length} mặt hàng khác giá (${found.map(f => f.maHang).join(', ')}), không xác định được giá. Tra bằng maHang, hoặc báo IT BRGMART sửa mã vạch`;
+    console.warn(`⚠️  [${req.params.reportId}] 409 ${JSON.stringify({ maDiem, maVach, error }).slice(0, 600)}`);
+    return res.status(409).json({ error });
+  }
+  res.json(found[found.length - 1].payload);
+}
+
+/** Giá của 1 mã hàng ở 1 vùng giá, 1 siêu thị. Trả { maHang, sellingPrice, payload }, hoặc null nếu chưa có giá. */
+async function lookupPrice(matchValue, { req, definition, columns, zone, maDiem }) {
   const t = definition.singleLookup;
   const matchField = t.maHangField;
-  const matchValue = maHang;
-
   const cacheKey = ['gia-ban-singleLookup', req.params.reportId, matchField, matchValue, zone, maDiem, req.query.fields || ''];
-  let payload = reportResultCache.get(cacheKey);
-  if (!payload) {
+  let found = reportResultCache.get(cacheKey);
+  if (!found) {
     const dwhPool = await getPool('DWH');
     // Bản 14.82: lọc theo cột tính sẵn cùng tên với matchField (có index riêng, xem dwh/schema.sql). Gọi JSON_VALUE() trong WHERE
     // thì mỗi lần tra giá phải đọc gần 900.000 dòng, mất hơn 2 giây. Không dùng TOP 1 ... ORDER BY EventDate: SQL Server có thể
@@ -149,9 +158,7 @@ async function handleSingleLookup(req, res, definition, columns) {
       }))
       .filter(r => String(r.dimensions[t.zoneField] ?? '').trim() === zone)
       .sort((a, b) => b.eventDate - a.eventDate || b.id - a.id)[0];
-    if (!row) {
-      return notFound(`Không tìm thấy giá cho ${inputLabel} "${maVach || matchValue}" ở vùng giá của siêu thị "${maDiem}"`);
-    }
+    if (!row) return null;
 
     // Giá khuyến mại lấy từ chương trình khuyến mại (bản 14.77), thay cho cột có sẵn ở bảng giá: bảng giá trung tâm thiếu khuyến
     // mại của vùng 001, 200, 201 và khuyến mại riêng siêu thị. Chưa đồng bộ được chương trình nào thì dùng tạm cột có sẵn.
@@ -162,13 +169,12 @@ async function handleSingleLookup(req, res, definition, columns) {
       row.dimensions.CoKhuyenMai = promo.price === null ? 0 : 1;
       if (promo.changedAt > row.syncedAt) row.syncedAt = promo.changedAt;
     }
-    // Giá thường bằng 0 là chưa khai giá (bản 14.97): trả 404 như mã không có giá, để app không tính tiền 0 đồng. Đang có khuyến mại thì vẫn bán
+    // Giá thường bằng 0 là chưa khai giá (bản 14.97): coi như không có giá, trả 404 như mã không có giá, để app không tính tiền 0 đồng. Đang có khuyến mại thì vẫn bán
     // theo giá khuyến mại (quy tắc A9).
-    if (!(row.measures.GiaThuong > 0) && !(row.measures.GiaKhuyenMai > 0)) {
-      return notFound(`Không tìm thấy giá cho ${inputLabel} "${maVach || matchValue}" ở vùng giá của siêu thị "${maDiem}"`);
-    }
+    const { GiaThuong, GiaKhuyenMai } = row.measures;
+    if (!(GiaThuong > 0) && !(GiaKhuyenMai > 0)) return null;
     row.dimensions.DonViTinh = toUnitName(row.dimensions.DonViTinh);
-    payload = { reportId: req.params.reportId, ...projectColumns(row, columns) };
+    const payload = { reportId: req.params.reportId, ...projectColumns(row, columns) };
 
     // attachAltBarcodes (bản 10.78, theo yêu cầu người dùng — "gửi cả 3 mã
     // để app xử lý được") — ÁP DỤNG TƯƠNG TỰ nhánh phân trang (xem chú
@@ -182,13 +188,14 @@ async function handleSingleLookup(req, res, definition, columns) {
     if (altB) {
       const requestedKeys = new Set(columns.map(c => (c && typeof c === 'object' ? c.key : c)));
       if (requestedKeys.has(altB.targetField)) {
-        payload[altB.targetField] = (await loadBarcodesOf())(maHang, altBarcodeKeys(row, definition).defaultBarcode);
+        payload[altB.targetField] = (await loadBarcodesOf())(matchValue, altBarcodeKeys(row, definition).defaultBarcode);
       }
     }
 
-    reportResultCache.set(cacheKey, payload);
+    found = { maHang: matchValue, sellingPrice: GiaKhuyenMai > 0 ? GiaKhuyenMai : GiaThuong, payload };
+    reportResultCache.set(cacheKey, found);
   }
-  res.json(payload);
+  return found;
 }
 
 async function assertConsumerCanAccessReport(consumerId, reportId) {

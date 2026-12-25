@@ -9,7 +9,7 @@
 // Cách mới: hôm nay trước, rồi hôm qua, rồi các ngày cũ hơn. Mỗi ngày đọc 1 câu, so với kho dữ liệu, chỉ ghi dòng khác, và đưa dòng không
 // còn trên DSMART về 0. Không xoá dòng: đối tác đang lấy từng trang sẽ bị nhảy trang, và cần thấy số 0 để sửa lại số đã lấy trước đó.
 const { sql } = require('../db');
-const { extractTable, transformRow, startOfCurrentMonthUTC, liveMonthFloor, parseColumnList } = require('./tableSyncEngine');
+const { extractTable, transformRow, liveMonthFloor, parseColumnList } = require('./tableSyncEngine');
 const { upsertReportFacts } = require('./upsert');
 const { MARKER_DOMAIN } = require('./snapshotDay');
 
@@ -35,6 +35,8 @@ const SALES_DAY_DOMAINS = new Map([
   ['pmh_gianhap_km', { matDong: 'xoa', ngayTrong: true }],
   ['nhaphang_sku_nganhhang', { matDong: 'xoa' }],
   ['nhaphang_nganhhang', { matDong: 'xoa', motDong: true }],
+  ['doanhthu_nganhhang', { matDong: 'xoa', motDong: true }],    // 2 nguồn doanh thu thêm ở bản 14.97, để có chốt chặn isBeingPurged() lúc DSMART dọn tháng cũ
+  ['doanhthu_the_chinhanh', { matDong: 'xoa', motDong: true }],
   ['nhaphang_chinhanh', { matDong: 'xoa', motDong: true }],
   ['check_lech_thue_rvorder', { matDong: 'xoa', trongLaDung: true }], // mã thực thể bắt đầu bằng số chứng từ, coi mỗi chứng từ như 1 kho
   ['don_dat_hang', { matDong: 'xoa', kho: 'MaKho', ngayToi: true }]
@@ -312,10 +314,10 @@ async function reconcileSalesDays({ readSource, job, dwhPool, lastSyncedAt, now 
 
 // Dùng cho connector riêng (etl/sources/) tự đọc nguồn cả đoạn ngày rồi ghi đè, vd "Truy xuất hàng hoá": xoá dòng không còn trên
 // DSMART, sau khi vắng mặt ở 2 lượt liên tiếp. `facts` = mọi dòng vừa đọc, `from`/`to` = đoạn ngày đã đọc (không gồm `to`), `belongs(dimensions)` = dòng cũ có thuộc
-// phạm vi vừa đọc không. Chỉ xét tháng đang mở: tháng đã đóng chuyển sang DSMART16_EOM. TUYỆT ĐỐI không gọi cho job đọc DSMART16_EOM: CSDL đó có số tháng đang mở
+// phạm vi vừa đọc không. Chỉ xét tháng đang mở, thêm tháng trước trong mùng 1 đến mùng 5: tháng đã đóng chuyển sang DSMART16_EOM. TUYỆT ĐỐI không gọi cho job đọc DSMART16_EOM: CSDL đó có số tháng đang mở
 // nhưng thiếu, sẽ xoá nhầm bill thật mà job Live đã ghi (2 job chung SourceSystem).
 async function dropMissingFacts({ job, dwhPool, sourceSystem, domain, facts, from, to, belongs, now = new Date(), onWarn = () => {} }) {
-  const first = later(utcDay(from.getTime()), startOfCurrentMonthUTC(now, false));
+  const first = later(utcDay(from.getTime()), liveMonthFloor({ TargetDomain: domain }, now));
   const byDay = new Map();
   for (const f of facts) {
     const day = isoDay(new Date(f.eventDate));

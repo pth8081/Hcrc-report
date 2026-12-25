@@ -34,7 +34,7 @@ Tài liệu: `deploy/api/Mục lục tài liệu API.md`
 | 403 | Chưa tick quyền, hoặc gọi từ IP chưa khai |
 | 429 | Gọi quá số lượt/phút đã đặt; hoặc gửi sai mã voucher 20 lần liên tiếp trong 10 phút |
 | 400 | Thiếu hoặc sai tham số, nội dung lỗi ghi rõ |
-| 409 | API giá bán: mã vạch đang khai cho nhiều mặt hàng trên DSMART |
+| 409 | API giá bán: mã vạch đang khai cho nhiều mặt hàng khác giá trên DSMART |
 | 503 | Tạm thời chưa đọc được danh sách siêu thị, hoặc voucher chưa cấu hình nguồn |
 
 **Giới hạn lượt gọi có 2 lớp:**
@@ -82,7 +82,7 @@ trừ khuyến mại, không dùng để tính tiền.
 
 Khi quét mã vạch:
 - Chỉ dùng mã vạch còn trên DSMART. Mã vạch chuyển sang mặt hàng khác thì API theo kịp trong khoảng 20 phút.
-- Mã vạch khai cho 2 mặt hàng cùng lúc: API báo lỗi 409 và ghi rõ các mã hàng, không tự chọn. Phải sửa mã vạch trên DSMART.
+- Mã vạch khai cho 2 mặt hàng cùng lúc: chỉ 1 mặt hàng có giá, hoặc 2 giá bằng nhau thì vẫn trả giá. Giá khác nhau thì báo lỗi 409 và ghi rõ các mã hàng, phải sửa mã vạch trên DSMART.
 - Mã khai giá 0 đồng coi như chưa có giá, báo lỗi 404. Đang có khuyến mại thì vẫn trả giá khuyến mại.
 
 Siêu thị có nhiều kho thì lấy theo vùng giá của **kho bán hàng** (mã kho bắt đầu bằng 1), không theo kho chế biến (mã bắt đầu

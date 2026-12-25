@@ -5,6 +5,7 @@
 -- vw_KhachHangNganhHang; và 5 thủ tục dựng lại chúng hàng tháng.
 -- KHÔNG đụng V_HCRC_DOANHTHU_CHINHANH, V_HCRC_GIAODICH_CHINHANH của 4 báo cáo "Doanh thu cuối ngày".
 -- Vì sao: DSMART từng chốt tháng 11/2026 sang STRANS_202611 mà không xoá trong STRANS_EOM, 6 VIEW này cộng cả 2 nơi.
+-- V_HCRC_NHAPHANG_NGANHHANG thêm mã 317 (nhập khuyến mại giá 0 đồng), giống VIEW cùng tên trên DSMART16 từ bản 14.11: trước đó số lượng nhập của tháng đã đóng thiếu phần này.
 -- Chỉ là bản ghép các đoạn dành cho DSMART16_EOM từ 5 file VIEW gốc, sửa công thức thì sửa ở file gốc:
 --   "VIEW DSMART16_EOM/": Doanh thu-Nhập hàng theo Ngành hàng, Khách hàng giao dịch, Khách hàng theo ngành hàng
 --   "VIEW DSMART16 (trung tâm)/": Doanh thu theo Mã hàng-Ngành hàng (Script B), Doanh thu theo Thẻ chi nhánh (Script B)
@@ -84,7 +85,7 @@ FROM sys.tables WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]';
 SET @archivedMonths = COALESCE(@archivedMonths, '''000000''');
 SELECT @sqlNhapHangSrc = STRING_AGG(
     CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT FROM '
-    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'',''114'',''115'',''314'',''315'') AND STATUS NOT IN (''D'',''E'')'
+    + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'',''114'',''115'',''314'',''315'',''317'') AND STATUS NOT IN (''D'',''E'')'
     + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
     ' UNION ALL '
 )
@@ -101,12 +102,14 @@ SELECT
     sd.DEPT_ID,
     dl.DEPT_NAME_U AS TenNganhHang,
     CAST(m.TRAN_DATE AS DATE) AS WORK_DATE,
-    SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'') THEN m.QTY ELSE -m.QTY END) AS SoLuongNhap,
-    SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'') THEN m.AMOUNT ELSE -m.AMOUNT END) AS GiaTriNhap,
+    SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'',''317'') THEN m.QTY ELSE -m.QTY END) AS SoLuongNhap,
+    SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'',''317'') THEN m.AMOUNT ELSE -m.AMOUNT END) AS GiaTriNhap,
     SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.QTY ELSE 0 END) AS SoLuongNhap133,
     SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap133,
     SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.QTY ELSE 0 END) AS SoLuongNhap333,
     SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333,
+    SUM(CASE WHEN m.TRANS_CODE = ''317'' THEN m.QTY ELSE 0 END) AS SoLuongNhap317,
+    SUM(CASE WHEN m.TRANS_CODE = ''317'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap317,
     SUM(CASE WHEN m.TRANS_CODE IN (''114'',''115'') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaRieng,
     SUM(CASE WHEN m.TRANS_CODE IN (''114'',''115'') THEN m.AMOUNT ELSE 0 END) AS GiaTriTraMuaRieng,
     SUM(CASE WHEN m.TRANS_CODE IN (''314'',''315'') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaChung,
@@ -172,7 +175,7 @@ BEGIN
     -- DECLARE @sqlNhapHangSrc đầu tiên trong file này.
     SELECT @sqlNhapHangSrc = STRING_AGG(
         CAST('SELECT STK_ID, SKU_ID, TRAN_DATE, TRANS_CODE, QTY, AMOUNT FROM '
-        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'',''114'',''115'',''314'',''315'') AND STATUS NOT IN (''D'',''E'')'
+        + QUOTENAME(name) + ' WITH (NOLOCK) WHERE TRANS_CODE IN (''133'',''333'',''114'',''115'',''314'',''315'',''317'') AND STATUS NOT IN (''D'',''E'')'
         + CASE WHEN name = 'STRANS_EOM' THEN ' AND CONVERT(CHAR(6), TRAN_DATE, 112) NOT IN (' + @archivedMonths + ')' ELSE '' END AS NVARCHAR(MAX)),
         ' UNION ALL '
     )
@@ -187,12 +190,14 @@ BEGIN
         sd.DEPT_ID,
         dl.DEPT_NAME_U AS TenNganhHang,
         CAST(m.TRAN_DATE AS DATE) AS WORK_DATE,
-        SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'') THEN m.QTY ELSE -m.QTY END) AS SoLuongNhap,
-        SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'') THEN m.AMOUNT ELSE -m.AMOUNT END) AS GiaTriNhap,
+        SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'',''317'') THEN m.QTY ELSE -m.QTY END) AS SoLuongNhap,
+        SUM(CASE WHEN m.TRANS_CODE IN (''133'',''333'',''317'') THEN m.AMOUNT ELSE -m.AMOUNT END) AS GiaTriNhap,
         SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.QTY ELSE 0 END) AS SoLuongNhap133,
         SUM(CASE WHEN m.TRANS_CODE = ''133'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap133,
         SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.QTY ELSE 0 END) AS SoLuongNhap333,
         SUM(CASE WHEN m.TRANS_CODE = ''333'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap333,
+        SUM(CASE WHEN m.TRANS_CODE = ''317'' THEN m.QTY ELSE 0 END) AS SoLuongNhap317,
+        SUM(CASE WHEN m.TRANS_CODE = ''317'' THEN m.AMOUNT ELSE 0 END) AS GiaTriNhap317,
         SUM(CASE WHEN m.TRANS_CODE IN (''114'',''115'') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaRieng,
         SUM(CASE WHEN m.TRANS_CODE IN (''114'',''115'') THEN m.AMOUNT ELSE 0 END) AS GiaTriTraMuaRieng,
         SUM(CASE WHEN m.TRANS_CODE IN (''314'',''315'') THEN m.QTY ELSE 0 END) AS SoLuongTraMuaChung,

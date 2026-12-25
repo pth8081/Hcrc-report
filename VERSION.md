@@ -71,6 +71,9 @@ dòng tổng) không làm vì sẽ đổi số của 4 báo cáo này.
   "Doanh thu cuối ngày".
 - Mùng 1 đến mùng 10: job Lịch sử chờ DSMART chốt sổ rồi mới đọc tháng trước, nếu số Live đã đủ mọi ngày của tháng đó. Thiếu ngày thì đọc luôn như cũ. Mùng 1 đến mùng 5, job Live vẫn đọc lại
   các ngày cuối tháng trước nên phiếu huỷ muộn không bị sót; từ 0 giờ mùng 6 thì thôi, để DSMART dọn dở dang không làm mất số.
+- Doanh thu theo ngành hàng và theo thẻ (`doanhthu_nganhhang`, `doanhthu_the_chinhanh`) chuyển sang cách đối soát từng ngày như các nguồn khác, để DSMART dọn tháng cũ sớm cũng không bị ghi đè
+  số thiếu. 4 báo cáo "Doanh thu cuối ngày" không đọc nguồn ngành hàng, chỉ đọc nguồn theo thẻ để đếm bill của cửa hàng đã đóng.
+- `V_HCRC_NHAPHANG_NGANHHANG` trên `DSMART16_EOM` thêm hàng khuyến mại 0 đồng (mã 317), giống VIEW trên `DSMART16`.
 - 2 nguồn chương trình khuyến mại đọc lùi đủ 45 ngày kể cả đầu tháng.
 
 **Quyền xem theo siêu thị (1, 2, 14, 34, 35, 45)**
@@ -98,12 +101,12 @@ dòng tổng) không làm vì sẽ đổi số của 4 báo cáo này.
 
 **API đối tác (16, 17, 18, 36, 37, 39, 40)**
 - Voucher hết hạn không kiểm tra, thu hồi được nữa; ngày cuối dùng tới 23:59:59 giờ Việt Nam, giờ hết hạn gửi đối tác không còn lệch 7 tiếng.
-- Mã vạch chỉ dùng loại còn trên DSMART, 1 mã vạch thuộc 2 mặt hàng thì trả 409. Giá 0 đồng coi như chưa có giá. API tồn kho không trả Kho.
+- Mã vạch chỉ dùng loại còn trên DSMART, 1 mã vạch thuộc 2 mặt hàng khác giá thì trả 409. Giá 0 đồng coi như chưa có giá. API tồn kho không trả Kho.
 - Giới hạn chung theo IP không còn chặn trước giới hạn riêng của đối tác.
 
 **Hỏi đáp AI, tài liệu (19, 44)**: AI biết ngày giờ Việt Nam, đọc đúng phần công thức của tài liệu. 9 báo cáo thiếu tài liệu đã có. Dashboard mở qua đêm tự sang ngày mới.
 
-**Chưa làm**: 31, 32, 38, 43 (cần số thật trên máy chủ mới sửa đúng); 41 phần đợt giá đã xoá trên DSMART; hàng khuyến mại 0 đồng (mã 317) của tháng cũ ở Nhập hàng theo ngành hàng; giới hạn siêu thị ở API giá bán.
+**Chưa làm**: 31, 32, 38, 43 (cần số thật trên máy chủ mới sửa đúng); 41 phần đợt giá đã xoá trên DSMART; giới hạn siêu thị ở API giá bán.
 
 Thêm quy tắc A12, F8 và sửa A8, B1, D3 trong `quy_tắc_hệ_thống.md`.
 

@@ -5,7 +5,7 @@ Liên hệ kỹ thuật: đội IT BRGMART
 
 > **Thay đổi ở bản 1.1** (cần xem lại cách xử lý lỗi, xem mục 6)
 > - Quét mã vạch đã chuyển sang mặt hàng khác nay ra đúng giá của mặt hàng mới. Mã vạch đã gỡ thì trả `404`.
-> - Mã lỗi **mới `409`**: mã vạch đang khai cho nhiều mặt hàng, không xác định được giá.
+> - Mã lỗi **mới `409`**: mã vạch đang khai cho nhiều mặt hàng có giá khác nhau, không xác định được giá.
 > - Mặt hàng chưa khai giá (giá 0 đồng) nay trả `404`. Trước đây trả `200` với `giaApDung` = 0.
 > - Mã lỗi `503` khi tạm thời chưa đọc được danh sách siêu thị. Trước đây trả nhầm `404`.
 > - Ứng dụng phải coi mọi mã khác `200` là "chưa có giá": không cho bán, không tính 0 đồng.
@@ -119,7 +119,7 @@ curl "https://api.brgmart.vn/api/v1/reports/gia-ban/run?maVach=8934696001589&maD
 | `401` | Thiếu/sai `X-API-Key` | Kiểm tra lại header |
 | `403` | API key hợp lệ nhưng chưa được cấp quyền gọi báo cáo này | Liên hệ IT BRGMART xác nhận quyền |
 | `404` | Không tìm thấy mã Điểm, không xác định được vùng giá cho siêu thị đó, mã vạch đã gỡ, hoặc mã hàng chưa có giá (kể cả khai giá 0 đồng) | Kiểm tra lại `maHang`/`maDiem`; báo thu ngân mã này chưa có giá |
-| `409` | Mã vạch đang khai cho nhiều mặt hàng. Nội dung `error` ghi rõ các mã hàng | Tra lại bằng `maHang`, hoặc gọi nhân viên; báo IT BRGMART sửa mã vạch. Gọi lại ngay không có tác dụng |
+| `409` | Mã vạch đang khai cho nhiều mặt hàng có giá khác nhau. Nội dung `error` ghi rõ các mã hàng | Tra lại bằng `maHang`, hoặc gọi nhân viên; báo IT BRGMART sửa mã vạch. Gọi lại ngay không có tác dụng |
 | `429` | Gọi quá tần suất cho phép | Thử lại sau, xem header `Retry-After` |
 | `503` | Tạm thời chưa đọc được danh sách siêu thị | Thử lại sau ít phút |
 | `500` | Lỗi phía máy chủ BRGMART | Thử lại sau; báo IT BRGMART nếu lặp lại nhiều lần |
@@ -185,7 +185,7 @@ dòng của mặt hàng cũ trong DWH, và API có thể trả giá của mặt 
 2. API chỉ dùng mã vạch được ghi từ mốc đó trở đi (`api-server/lib/barcodeLookup.js`). Job lỡ lượt, lỗi hoặc chạy dở thì mốc giữ nguyên, không mất
    mã vạch nào. Chưa có mốc nào thì dùng mọi mã vạch như trước.
 3. Lượt gần nhất có ít hơn nửa số mã vạch đang lưu thì coi là nguồn trả thiếu: API dùng tạm cả danh sách cũ và ghi cảnh báo vào log.
-4. Mã vạch thuộc 2 mặt hàng cùng lúc trên DSMART: trả `409`, không chọn đại. Log của `hcrc-api-server` ghi mã vạch và các mã hàng.
+4. Mã vạch thuộc 2 mặt hàng cùng lúc trên DSMART: tra giá cả 2 mã. Chỉ 1 mã có giá, hoặc 2 giá bằng nhau thì vẫn trả giá. Giá khác nhau mới trả `409`, không chọn đại. Log của `hcrc-api-server` ghi mã vạch và các mã hàng.
    Mã vừa chuyển cũng có thể gặp `409` trong vài phút, tới khi job chạy xong và API đọc lại danh sách.
 
 DSMART đổi mã vạch thì API theo kịp trong khoảng 20 phút (job 15 phút, API đọc lại 5 phút). Cần cột `ForceSinglePassExtract` của job này bằng 1, chạy
@@ -264,7 +264,7 @@ sai "Không tìm thấy giá" dù mã vạch hợp lệ).
 
 Kiểm tra mã vạch chuyển mặt hàng: chạy trên `DSMART16`
 `SELECT RTRIM(BARCODE) MaVach, COUNT(DISTINCT SKU_ID) SoMatHang FROM dbo.BARCODE WHERE RTRIM(BARCODE) <> '' GROUP BY RTRIM(BARCODE) HAVING COUNT(DISTINCT SKU_ID) > 1`.
-Mã nào hiện ra thì API trả `409`, cần sửa trên DSMART.
+Mã nào hiện ra mà các mặt hàng có giá khác nhau thì API trả `409`, cần sửa trên DSMART.
 
 Thử `maDiem` không tồn tại → phải trả `404` (không phải `500`). Thử thiếu
 `maDiem`, hoặc thiếu cả `maHang` lẫn `maVach` → phải trả `400`.

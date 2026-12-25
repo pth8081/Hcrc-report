@@ -61,7 +61,9 @@ Mọi trang nhập file chỉ tiêu/danh mục dùng chung quy tắc:
 | `1.234.567,5` hoặc `1,234,567.5` | 1234567,5 |
 | `12,5`, `12.5`, `1.5` | 12,5; 12,5; 1,5 |
 | `0.125`, `0,125` | 0,125 (bắt đầu bằng 0 thì là số lẻ) |
-| `29.900đ` | 29900 |
+| `29.900đ`, `29.900 đồng` | 29900 |
+| `-` (chỉ 1 dấu gạch) | Ô trống |
+| `2.000` | 2000. File xuất từ phần mềm khác có thể ghi số 2 là `2.000`: đổi cột đó sang định dạng Number trước khi nhập |
 | `10%` | 0,1 ở cột tỷ lệ (Thuế, Total KM). Cột tiền, số lượng thì báo lỗi |
 | `abc`, `1.23.456`, `5 triệu`, ô lỗi `#N/A`, ô đang định dạng ngày tháng | Không đoán: báo lỗi nêu rõ dòng và cột, dòng đó không được nhập. Forecast Post thì cả file chưa nhập, sửa rồi nhập lại |
 

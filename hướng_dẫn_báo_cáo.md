@@ -1873,17 +1873,18 @@ Quy tắc A11 ở `quy_tắc_hệ_thống.md`. Phải đủ 2 lớp:
 | `pmh_gianhap_thuong`, `pmh_gianhap_km` | BC thay đổi giá nhập |
 | `nhaphang_sku_nganhhang`, `nhaphang_nganhhang`, `nhaphang_chinhanh` | Nhập hàng theo mã hàng, theo ngành hàng, Kế hoạch nhập hàng |
 | `don_dat_hang` | Các báo cáo đặt hàng, nhập hàng, so sánh |
+| `doanhthu_nganhhang`, `doanhthu_the_chinhanh` (từ bản 14.97) | Doanh thu theo ngành hàng, MTD ngành hàng, Kinh doanh tuần, Khách hàng tuần |
 | `hoadon_khoanggia_chinhanh` | Khách hàng theo tuần |
 | `check_lech_thue_rvorder` (từ bản 14.94) | Check lệch thuế RV_ORDER. Dòng đã sửa hết lệch cũng tự bỏ |
 | `truy_xuat_hang_hoa` (`dropMissingFacts()`) | Truy xuất hàng hoá, chỉ 7 ngày gần nhất |
 
 - **Bao lâu thì hết trên báo cáo**: hôm nay và hôm qua khoảng 15 đến 30 phút; các ngày khác trong tháng đang mở trễ nhất sáng hôm sau. Huỷ cả loạt ở 1 siêu thị thì chờ thêm khoảng
   1 giờ, cả loạt ở nhiều siêu thị thì 24 giờ, để chắc là huỷ thật chứ không phải DSMART đang thiếu số. Cũng chờ 24 giờ khi huỷ hết phiếu của 1 siêu thị trong ngày
-  (`nhaphang_chinhanh`, `hoadon_khoanggia_chinhanh`), hết phiếu của 1 ngành hàng ở 1 siêu thị trong ngày (`nhaphang_nganhhang`), hoặc huỷ hết phiếu của cả ngày (2 nguồn giá nhập, voucher, B2B trong lẻ, bán buôn, Check lệch thuế). Nguồn khác mà cả ngày trống thì giữ số cũ.
+  (`nhaphang_chinhanh`, `hoadon_khoanggia_chinhanh`), hết phiếu của 1 ngành hàng ở 1 siêu thị trong ngày (`nhaphang_nganhhang`, `doanhthu_nganhhang`), hoặc huỷ hết phiếu của cả ngày (2 nguồn giá nhập, voucher, B2B trong lẻ, bán buôn, Check lệch thuế). Nguồn khác mà cả ngày trống thì giữ số cũ.
 - **Job đọc DSMART16_EOM không bao giờ xoá**: CSDL đó có số của tháng đang mở nhưng thiếu.
 - **Tháng đã đóng** không sửa lại. Riêng mùng 1 đến mùng 5, tháng trước chưa chốt sổ nên phiếu huỷ của 7 ngày cuối tháng trước vẫn được trừ, mỗi đêm soát lại cả tháng trước (bản 14.97).
-- **Doanh thu theo siêu thị, theo ngành hàng, theo thẻ** (có 4 báo cáo "Doanh thu cuối ngày") là số tổng, job đọc lại 7 ngày gần nhất và ghi đè nên phiếu huỷ trong 7 ngày tự trừ. Phiếu cũ
-  hơn 7 ngày mới huỷ thì chưa trừ. Không chuyển các nguồn này sang cách mới khi chưa hỏi người dùng.
+- **Doanh thu, giao dịch theo siêu thị** (`doanhthu_chinhanh*`, `giaodich_chinhanh*`, nguồn của 4 báo cáo "Doanh thu cuối ngày") là số tổng, job đọc lại 7 ngày gần nhất và ghi đè nên phiếu huỷ
+  trong 7 ngày tự trừ. Phiếu cũ hơn 7 ngày mới huỷ thì chưa trừ. Không chuyển các nguồn này sang cách mới khi chưa hỏi người dùng.
 
 ## 16.4. Một phiếu có 2 dòng trong kho dữ liệu: job Live và job Lịch sử (bản 14.97)
 
