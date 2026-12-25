@@ -163,7 +163,7 @@ Trong "Báo cáo các chương trình tích điểm", chọn chương trình và
 
 - **Cách lấy:** DSMART chỉ có số dư hiện tại (`SUM(CRD_INFO.RFN_AMT)` của thẻ). Lúc job thấy bill lần đầu (khoảng 5 phút sau khi mua), số dư lúc mua = số dư hiện tại, trừ ngược các bill sau đó của thẻ: mỗi bill = `RFN_AMT` (điểm tích) - `RBT_AMT` (điểm tiêu).
   Lấy 1 lần rồi giữ nguyên. Bill đã có trước bản 15.3 thì được tính ngược 1 lần ở các lượt chạy đầu. Mỗi lượt đọc tối đa 3.000 thẻ để không làm nặng máy chủ bán hàng, bill mới đọc trước.
-- **Chưa kiểm chứng trên DSMART thật** rằng mỗi bill đổi số dư đúng bằng điểm tích - điểm tiêu. Kiểm tra bằng `deploy/kiem-tra-so-du-diem-the.sql` (chỉ đọc). Nếu công thức khác, sửa `etl/lib/loyaltyBalance.js`, xoá trống 2 cột `SoDuTruoc`, `DiemTieu` của tháng này thì job tự tính lại.
+- **Chưa kiểm chứng trên DSMART thật** rằng mỗi bill đổi số dư đúng bằng điểm tích - điểm tiêu. Kiểm tra bằng `deploy/kiem-tra-so-du-diem-the.sql` (chỉ đọc). Nếu công thức khác, sửa `etl/lib/loyaltyBalance.js`, rồi chạy `UPDATE dwh.LoyaltyLedger SET SoDuTruoc = NULL, DiemTieu = NULL WHERE Ngay >= '2026-12-01'` (ngày đầu tháng này) trên HCRC_DWH, job tự tính lại. Bill tháng trước thì không tính lại được, nên cần kiểm tra trước khi hết tháng.
 - **Có thể lệch** nếu điểm của thẻ bị đổi mà không qua bill (đổi điểm lấy voucher, chỉnh tay) trong khoảng từ lúc mua tới lúc job đọc, hoặc có bill về máy chủ trung tâm chậm hơn bill mua sau nó. Bill cũ trước bản 15.3 dễ gặp hơn vì khoảng đó dài.
 - **Ô trống:** chưa đọc được số dư, job đọc lại trong 2 ngày; bill của tháng cũ thì DSMART không còn dữ liệu nên để trống. Có dòng nhắc phía trên bảng.
 - Dòng "Tổng cộng" có tổng điểm khách tiêu, không cộng 2 cột số dư.
