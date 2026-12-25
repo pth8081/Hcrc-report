@@ -19,7 +19,7 @@ báo xong. Lập ngày 22/12/2026.
 | A5 | **Giữ nguyên nội dung đã nhập** ở file chỉ tiêu khi lên báo cáo, không tự đổi | Cột HOT nhập chữ gì hiện đúng chữ đó, không đổi thành "x" | `bc-forecast-post.md` |
 | A6 | **Làm tròn xuống** ở cột "TB 15 ngày" và "Tổng 15 ngày cao nhất" của Forecast Post: 19,99 thành 19 | Chỉ 2 nhóm cột này. Báo cáo khác vẫn làm tròn thông thường | `bc-forecast-post.md` |
 | A7 | **Doanh số toàn hệ thống** là toàn chuỗi Mart và Minimart; các số còn lại theo siêu thị đang chọn | Báo cáo ASM | `bc-asm.md` |
-| A8 | **Cửa hàng đóng cửa** khai theo **mã kho** ở ETL. Báo cáo doanh thu mặc định không tính, chọn "Gồm cửa hàng đã đóng cửa" thì hiện nhóm riêng và cộng vào tổng | Chỉ áp dụng với cửa hàng đã đóng, siêu thị đang mở không đổi. Tới hết ngày đóng cửa vẫn tính bình thường. Chưa khai ở trang Ánh xạ thì số bill đếm theo mã kho, chỉ gồm bill bán lẻ (bản 14.96). "Báo cáo tự do", "Hỏi đáp AI" cũng không tính (bản 14.97) | `rp-server/lib/closedStores.js`, `bc-doanh-thu-tong-hop-hcrc.md` |
+| A8 | **Cửa hàng đóng cửa** khai theo **mã kho** ở ETL. Báo cáo doanh thu mặc định không tính, chọn "Gồm cửa hàng đã đóng cửa" thì hiện nhóm riêng và cộng vào tổng | Chỉ áp dụng với cửa hàng đã đóng, siêu thị đang mở không đổi. Tới hết ngày đóng cửa vẫn tính bình thường. Chưa khai ở trang Ánh xạ thì số bill đếm theo mã kho, chỉ gồm bill bán lẻ (bản 14.96). "Báo cáo tự do", "Hỏi đáp AI" và nhóm báo cáo tồn kho cũng không tính (bản 14.97) | `rp-server/lib/closedStores.js`, `bc-doanh-thu-tong-hop-hcrc.md` |
 | A9 | **Giá bán: có giá khuyến mại thì lấy giá khuyến mại, không có mới lấy giá thường.** API trả giá này ở trường `giaApDung`. **Nhiều khuyến mại cùng lúc (cả vùng, riêng siêu thị) thì lấy giá thấp nhất, giống quầy thu ngân** (người dùng chốt 23/12/2026) | Khuyến mại phải mua đủ số lượng thì không tính. Theo vùng giá của kho bán hàng (mã kho bắt đầu bằng 1), không theo kho chế biến | `deploy/api/api-gia-ban-cho-doi-tac.md` |
 | A10 | **Không có doanh thu thì không tính bill.** Siêu thị ngày nào không có doanh thu theo **mã kho mới (STK mới)** thì bill ngày đó cũng không tính (người dùng chốt 24/12/2026) | Điểm 278 đổi kho 12781 sang 12782: bill năm trước ở kho cũ không tính. Áp dụng mọi báo cáo đếm bill theo siêu thị; "Báo cáo tự do" và "Hỏi đáp AI" chưa áp dụng | `rp-server/lib/closedStores.js:revenueDaysOf()` |
 | A11 | **Đơn đã huỷ không được tính vào báo cáo nào**, kể cả huỷ sau khi đã lên báo cáo. Mã hàng nằm trong đơn huỷ cũng phải loại (người dùng chốt 24/12/2026) | Phiếu cũ hơn 7 ngày mới huỷ: báo cáo doanh thu tổng theo siêu thị, ngành hàng chưa trừ. Tháng đã đóng không sửa lại; phiếu cuối tháng trước huỷ trong mùng 1 đến mùng 5 thì vẫn trừ (bản 14.97, trừ 4 báo cáo "Doanh thu cuối ngày"). | `hướng_dẫn_báo_cáo.md` mục 16.3 |
@@ -29,7 +29,7 @@ báo xong. Lập ngày 22/12/2026.
 
 | Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
 |---|---|---|---|
-| B1 | **Sheet nào cũng có tiêu đề và thời gian của số liệu**, trên web, Excel, PDF, email | Báo cáo tồn kho không lọc ngày thì ghi "lấy lúc HH:mm dd/mm/yyyy" | CM "TIÊU ĐỀ" |
+| B1 | **Sheet nào cũng có tiêu đề và thời gian của số liệu**, trên web, Excel, PDF, email | Báo cáo tồn kho không lọc ngày thì ghi "lấy lúc HH:mm dd/mm/yyyy", là giờ đồng bộ gần nhất chứ không phải giờ mở báo cáo; số liệu cũ quá hạn thì có câu cảnh báo (bản 14.97) | CM "TIÊU ĐỀ" |
 | B2 | **Tên file xuất ra luôn có ngày dạng `dd.mm.yyyy`** | Không lọc ngày thì dùng ngày xuất | CM "TIÊU ĐỀ" |
 | B3 | **Báo cáo chiến dịch phải có tên chiến dịch** trong tiêu đề và tên file | Push Sale, Forecast Post, Weekly Post, và báo cáo chiến dịch làm sau này | |
 | B4 | **Báo cáo nhiều sheet bắt buộc có nút xuất gộp**, cả Excel và PDF | Kể cả báo cáo chỉ có 2 sheet. PDF quá 50.000 dòng thì báo lý do và nhắc xuất Excel (bản 14.95) | CM "NHIỀU SHEET" |
@@ -55,7 +55,7 @@ báo xong. Lập ngày 22/12/2026.
 |---|---|---|---|
 | D1 | **Nút bấm phải khoá và đổi chữ** "Đang ..." trong lúc xử lý | | CM "nút bấm" |
 | D2 | **Bảng có nút Xoá phải có chọn nhiều** và xoá hàng loạt | | CM "checkbox" |
-| D3 | **Trang kết nối phải có nút "Nhân bản"** cạnh nút "Sửa" | Đối tác API nhân bản thì luôn cấp key mới. Job nhân bản luôn ở trạng thái tắt | CM "Nhân bản" |
+| D3 | **Trang kết nối phải có nút "Nhân bản"** cạnh nút "Sửa" | Đối tác API nhân bản thì luôn cấp key mới. Job nhân bản luôn ở trạng thái tắt. Nguồn dữ liệu API nhân bản thì để trống mã siêu thị (bản 14.97) | CM "Nhân bản" |
 | D4 | **Hộp thoại phải dùng được trên điện thoại**, phủ đúng màn hình | | CM "modal" |
 
 ## E. Tài liệu

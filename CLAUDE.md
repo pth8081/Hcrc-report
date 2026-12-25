@@ -275,6 +275,9 @@ Lưu ý quan trọng:
   copy từ src) để tránh 2 job giống nhau chạy trùng ngay sau khi nhân bản;
   admin tự bật lại sau khi kiểm tra/chỉnh đúng ý (xem
   `etl/routes/admin/syncJobs.js`).
+- **NGOẠI LỆ — "Nguồn dữ liệu" của API (`api.DataSources`, bản 14.97)**: KHÔNG copy
+  `StoreCode`. 2 nguồn cùng mã siêu thị thì API ghi giá bán buôn chọn nhầm nơi; bản
+  sao để trống mã siêu thị, admin tự điền.
 - **NGOẠI LỆ BẮT BUỘC — bản ghi là ĐỐI TÁC/CONSUMER CÓ BÍ MẬT DÙNG XÁC THỰC
   LẪN NHAU** (vd `api.ApiConsumers` — "Đối tác API"): KHÔNG BAO GIỜ copy
   `ApiKeyHash`/`ClientSecretHash`/`HmacSecretEncrypted` — 2 đối tác dùng
