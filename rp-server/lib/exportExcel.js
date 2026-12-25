@@ -484,7 +484,8 @@ async function addReportSheet(book, definition, rows, sheetName) {
     if (groups.length) excelRow.height = DATA_ROW_HEIGHT;
     columns.forEach((col, cIdx) => {
       const cell = excelRow.getCell(cIdx + 1);
-      cell.value = sanitizeFormulaValue(rawAt(row, rIdx, col, cIdx));
+      const raw = rawAt(row, rIdx, col, cIdx);
+      cell.value = sanitizeFormulaValue(raw);
       // Phông nền Inter (bản 9.69) — đặt TRƯỚC mọi nhánh bên dưới, để báo
       // cáo PHẲNG (không columnGroups, trước đây KHÔNG set font cho dòng
       // dữ liệu thường -> rơi về Calibri mặc định ExcelJS) cũng có Inter;

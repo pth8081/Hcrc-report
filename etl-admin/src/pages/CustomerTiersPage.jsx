@@ -168,7 +168,7 @@ export default function CustomerTiersPage() {
           {
             // "Không áp dụng" cho Kenh='VangLai' (bản 12.51) — KHÔNG hiện
             // "—" (dễ hiểu nhầm là "chưa đặt" thay vì "loại Hạng này vốn
-            // không dùng điều kiện Số bill", xem matchesVangLaiTier() ở
+            // không dùng điều kiện Số bill", xem runCustomerProfileVangLaiTier() ở
             // rp-server/lib/customerProfileRunner.js).
             key: 'soBill', label: 'Số bill',
             render: (t) => (t.kenh === 'VangLai' ? 'Không áp dụng' : describeThreshold(t.soBillMin, t.soBillMax, ''))
@@ -213,7 +213,7 @@ export default function CustomerTiersPage() {
               <input placeholder="Số bill từ (để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={addForm.soBillMin} onChange={(e) => setAddForm({ ...addForm, soBillMin: e.target.value })} disabled={addForm.kenh === 'VangLai'} />
               <input placeholder="Số bill đến (để trống = không giới hạn, BAO GỒM đúng giá trị)" type="number" value={addForm.soBillMax} onChange={(e) => setAddForm({ ...addForm, soBillMax: e.target.value })} disabled={addForm.kenh === 'VangLai'} />
               {/* Kenh='VangLai' (bản 12.51) — 2 ô Số bill ở trên KHOÁ + ghi chú
-                  rõ lý do (xem matchesVangLaiTier()/chú thích dwh/schema.sql) —
+                  rõ lý do (xem runCustomerProfileVangLaiTier()/chú thích dwh/schema.sql) —
                   KHÔNG chỉ ẩn lặng lẽ, tránh người dùng tưởng nhầm bị lỗi. */}
               {addForm.kenh === 'VangLai' && (
                 <p className="field-hint">

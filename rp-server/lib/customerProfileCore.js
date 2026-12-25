@@ -7,7 +7,7 @@
 // lúc chạy báo cáo — xem chú thích đầy đủ ở customerLookup.js).
 //
 // "Ngành hàng ưu tiên" (favorite department, bản 12.12) — ĐÃ LÀM, xem
-// loadDeptSalesByCardId()/favoriteDeptFromCards() bên dưới + domain MỚI `khach_hang_nganh_hang`
+// loadDeptSales()/favoriteDeptFromCards() bên dưới + domain MỚI `khach_hang_nganh_hang`
 // (VIEW riêng "Khách hàng theo ngành hàng", khác hẳn domain
 // `khach_hang_giao_dich` ở trên — bảng đó CHỈ có 1 dòng/bill, không có
 // SKU_ID/ngành hàng).
@@ -366,7 +366,7 @@ async function loadCustomerBase({ from, to, storeScopeStkIds, stkFilter, customR
   };
   const prevByCust = sumByCustomer(prevTotals), customByCust = customRange ? sumByCustomer(customTotals) : null;
   const customers = [...aggregateByCustomer(groups.map(g => ({
-    cardId: g.CardId, stkId: g.StkId || null, soBill: g.SoBill, doanhSo: g.DoanhSo, loiNhuan: g.LoiNhuan, lastEventDate: g.LastEventDate, lastId: g.LastId
+    cardId: g.CardId, stkId: g.StkId || null, soBill: g.SoBill, doanhSo: g.DoanhSo, loiNhuan: g.LoiNhuan, lastEventDate: g.LastEventDate, lastId: Number(g.LastId)
   })), infoMap, toAppFlagMap(appRows)).values()];
   for (const c of customers) {
     c.kenh = c.coDungApp ? KENH_APP : KENH_THE; // sheet này không có khách vãng lai

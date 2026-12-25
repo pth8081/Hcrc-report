@@ -143,7 +143,7 @@ hiển thị ... PHẢI lấy từ đúng bảng danh mục nguồn") — xem:
 Cùng quy tắc lọc/công thức "Doanh số" với `vw_KhachHangGiaoDich` (mục
 2.2) — GROUP BY THÊM `STK_ID` (khác domain kia) để tầng báo cáo lọc được
 đúng phạm vi siêu thị người xem được phép khi tính "Ngành hàng mua nhiều
-nhất" — xem `rp-server/lib/customerProfileCore.js:loadDeptSalesByCardId()`
+nhất" — xem `rp-server/lib/customerProfileCore.js:loadDeptSales()`
 (tránh lặp lại đúng lớp lỗ hổng phạm vi siêu thị đã phát hiện/sửa 2 lần ở
 `loadCardTenure()`/`loadVoucherUsageByCustId()` trong phiên làm trước).
 Khoá dòng ghép 3 phần `CardId_DeptId_StkId` (`CardDeptStoreKey`, tính sẵn
@@ -191,7 +191,7 @@ sang `runCustomerProfileVangLaiTier()`:
   hàng/Mã thẻ/Tên khách hàng/Số điện thoại — vốn không tồn tại ở bill
   vãng lai).
 - **"Số bill" KHÔNG áp dụng** cho loại Hạng này (luôn đúng 1 bill/dòng) —
-  CHỈ xét điều kiện Doanh số (`matchesVangLaiTier()`, mirror phần Doanh số
+  CHỈ xét điều kiện Doanh số (`runCustomerProfileVangLaiTier()`, mirror phần Doanh số
   của `matchesTier()`). etl-admin tự khoá + ẩn 2 ô "Số bill từ/đến" khi
   chọn Kênh này (kèm ghi chú lý do), và BẮT BUỘC lưu `NULL` ở tầng server
   dù lỡ gửi lên giá trị khác (phòng thủ ở tầng lưu, không chỉ tầng hiển
@@ -545,7 +545,7 @@ nhiều nhất" hiển thị PHẢI chỉ tính trên doanh số ở (các) siê
 phép (đối chiếu lại câu SQL trên nhưng thêm `AND StkId IN (...)` đúng
 phạm vi siêu thị được phép) — nếu ngành hàng đổi khác khi so với tài
 khoản admin xem KHÔNG giới hạn phạm vi, đúng là lỗi rò rỉ dữ liệu
-(`lib/customerProfileCore.js:loadDeptSalesByCardId` phải lọc đúng
+(`lib/customerProfileCore.js:loadDeptSales` phải lọc đúng
 `storeScopeStkIds`, giống 2 lỗi đã phát hiện/sửa trước đó ở
 `loadCardTenure`/`loadVoucherUsageByCustId`).
 

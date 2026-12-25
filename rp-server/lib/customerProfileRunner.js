@@ -13,7 +13,7 @@ const { sql, getPool } = require('../db');
 const { resolveStoreScopeStkIds, loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
 const {
   loadBills, loadWeeklyCardTotals, loadCustomerBase, buildCustomerRows, resolveCustomerIdentity, BILL_EXPORT_CAP,
-  KENH_VANG_LAI, KENH_APP, KENH_THE, classifyKenh
+  KENH_APP, KENH_THE, classifyKenh
 } = require('./customerProfileCore');
 const { withRequestCache } = require('./reportHeavyDataCache');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField, REPORT_WEB_DISPLAY_CAP } = require('./reportCellFormat');
@@ -349,9 +349,9 @@ async function runCustomerProfileSoSanh(definition, filterValues, pagination) {
 // "Dùng App"/"Chỉ dùng thẻ") — 'App' chỉ khớp row.kenh === KENH_APP, 'The'
 // chỉ khớp row.kenh === KENH_THE, NULL = không giới hạn (hành vi CŨ, mọi
 // Hạng đã tạo trước bản 12.35 đều có Kenh=NULL, không đổi gì). KHÔNG có
-// giá trị khớp KENH_VANG_LAI — sheet "Tổng hợp"/"Hạng-X" vốn đã loại bỏ
+// giá trị khớp "Khách vãng lai" — sheet "Tổng hợp"/"Hạng-X" vốn đã loại bỏ
 // khách vãng lai từ khi tải dữ liệu (xem loadCustomerBase()), "row.kenh"
-// không bao giờ là KENH_VANG_LAI ở đây.
+// không bao giờ là "Khách vãng lai" ở đây.
 // vangLaiColumns (bản 12.51, theo yêu cầu người dùng — "thêm Hạng Khách
 // vãng lai, cho tôi chân dung khách hàng vãng lai thực sự") — KHÁC HẲN
 // tongHopColumns() (gộp THEO KHÁCH HÀNG, cần CardId): khách vãng lai KHÔNG
@@ -399,7 +399,7 @@ function formatTierCriteria(tier) {
   }
   // "Số bill" KHÔNG hiện cho Kenh='VangLai' (bản 12.51) — DÙ 1 Hạng cũ lỡ
   // có sẵn giá trị Số bill trước khi đổi Kênh sang VangLai, điều kiện đó
-  // KHÔNG được matchesVangLaiTier() xét tới (xem chú thích ở hàm đó) nên
+  // KHÔNG được runCustomerProfileVangLaiTier() xét tới nên
   // KHÔNG hiện ra đây để tránh gây hiểu nhầm "có áp dụng Số bill".
   if (tier.Kenh !== 'VangLai') {
     if (tier.SoBillMin !== null && tier.SoBillMax !== null) {

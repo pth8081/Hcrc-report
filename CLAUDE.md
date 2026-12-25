@@ -766,7 +766,7 @@ ngày khác nhau) thì runner tự trả `periodLabel` nói rõ. SourceType mớ
 đó. **Mọi nơi gửi file/email PHẢI lấy ĐỦ dòng** (người dùng yêu cầu 22/12/2026):
 dùng `lib/reportRunner.js:runDefinitionForExport()`, KHÔNG gọi `runDefinition()`
 kèm `pageSize` (sẽ cắt dòng); dựng file qua `lib/exportFile.js`. Runner tự tải
-dữ liệu dùng trần chung `REPORT_ROW_SAFETY_CAP`, bị cắt thì PHẢI trả `rowLimit`.
+dữ liệu dùng trần chung `REPORT_ROW_SAFETY_CAP`, bị cắt thì PHẢI trả `rowLimit` (Chân dung khách hàng dùng trần riêng `BILL_EXPORT_CAP`).
 PDF quá `exportFile.js:PDF_ROW_LIMIT` (50.000 dòng) thì báo người dùng xuất Excel, email thì tự gửi Excel (bản 14.95). (Mục 1 ở trên nói "mặc định hôm nay nếu không chọn gì" CHỈ đúng cho nhóm
 báo cáo coi bỏ trống = hôm nay.) Ô dashboard có chọn ngày riêng vẫn tự ghi
 ngày của ô đó.

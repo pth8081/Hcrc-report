@@ -10,7 +10,7 @@
 // dòng MỚI PHÁT SINH (WHERE UpdatedAt >= watermark) — KHÔNG tự quay lại
 // lấy bù `LoiNhuan` cho các bill ĐÃ nằm sẵn trong dwh.ReportFacts từ trước
 // (Measures JSON của các dòng đó mãi mãi THIẾU key "LoiNhuan" ->
-// `measures.LoiNhuan || 0` ở lib/customerProfileCore.js:parseTransactionRow
+// `measures.LoiNhuan || 0` ở lib/customerProfileCore.js:loadCustomerBase
 // đọc ra 0 VĨNH VIỄN cho khoảng ngày đó) — CÙNG LỚP lỗi đã gặp THẬT ở bản
 // 9.96 (xem scripts/resyncDoanhThuNganhHangLichSu.js, dòng chú thích đầu
 // file đó) khi thêm số đo mới vào 1 domain ĐANG SỐNG mà không reset lại

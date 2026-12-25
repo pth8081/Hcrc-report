@@ -48,7 +48,7 @@ function validateTierBody(body) {
   }
 
   // "Số bill" KHÔNG áp dụng cho Kenh='VangLai' (mỗi dòng báo cáo LUÔN là 1
-  // bill, xem matchesVangLaiTier() ở lib/customerProfileRunner.js) — ép về
+  // bill, xem runCustomerProfileVangLaiTier() ở lib/customerProfileRunner.js) — ép về
   // NULL NGAY TỪ ĐÂY (TRƯỚC các kiểm tra validate bên dưới dùng giá trị
   // này — SỬA theo review độc lập: đặt SAU kiểm tra "từ phải <= đến" trước
   // đây khiến etl-admin NGĂN NHẦM lưu 1 hạng vãng lai chỉ vì 2 ô Số bill

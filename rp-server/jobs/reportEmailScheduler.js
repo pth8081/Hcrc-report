@@ -186,10 +186,12 @@ async function runOneReport(reportConfig, schedule) {
   }
 
   // Quá lớn để dựng PDF thì gửi Excel, còn hơn không gửi được thư.
-  const format = schedule.ExportFormat === 'pdf' && rows.length <= PDF_ROW_LIMIT ? 'pdf' : 'excel';
+  const tooBigForPdf = schedule.ExportFormat === 'pdf' && rows.length > PDF_ROW_LIMIT;
+  const format = schedule.ExportFormat === 'pdf' && !tooBigForPdf ? 'pdf' : 'excel';
   const buffer = format === 'pdf' ? await exportPdf(exportDefinition, rows) : await exportExcel(exportDefinition, rows);
   const filename = `${heading.fileTitle}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
-  return { title: displayTitle, rowCount: rows.length, attachment: { filename, content: buffer } };
+  const note = tooBigForPdf ? `, gửi Excel vì quá ${PDF_ROW_LIMIT.toLocaleString('vi-VN')} dòng, không dựng PDF được` : '';
+  return { title: displayTitle, rowCount: rows.length, attachment: { filename, content: buffer }, note };
 }
 
 // Phần LÕI: chạy TOÀN BỘ báo cáo của lịch (bản 11.1, có thể NHIỀU báo cáo
@@ -221,7 +223,7 @@ async function runSchedule(schedule) {
   const defaultReportLabel = titles.length <= 3 ? titles.join(', ') : `${titles.length} báo cáo`;
   const subjectTemplate = schedule.Subject || `[HCRC] ${defaultReportLabel} — {ngay}`;
   const subject = subjectTemplate.replace(/\{ngay\}/g, today);
-  const summaryText = results.map(r => `"${r.title}" (${r.rowCount} dòng)`).join(', ');
+  const summaryText = results.map(r => `"${r.title}" (${r.rowCount} dòng${r.note || ''})`).join(', ');
 
   if (schedule.DeliveryMode === 'body') {
     await sendMail({
