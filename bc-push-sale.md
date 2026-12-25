@@ -121,7 +121,7 @@ Bán thường" là banner ĐƠN (không tách Bán khuyến mại/Bán thườn
 - Mã siêu thị trong chiến dịch chưa có mã kho ở "Ánh xạ Điểm - STK_ID" thì hàng bán bằng 0 và báo cáo có câu nhắc nêu mã.
 
 **Cửa hàng đã đóng cửa (bản 14.97, quy tắc A8)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính cả hàng bán lẫn chỉ tiêu khai riêng cho cửa hàng đó, ở
-mọi kỳ. Chọn ô "Gồm cửa hàng đã đóng cửa" ở bộ lọc thì tính. Xét theo ngày cuối của kỳ đang xem: tới hết ngày đóng cửa vẫn tính bình thường.
+mọi kỳ. Chọn ô "Gồm cửa hàng đã đóng cửa" ở bộ lọc thì tính. Xét theo ngày cuối của kỳ đang xem, kỳ chưa kết thúc thì xét theo hôm nay: tới hết ngày đóng cửa vẫn tính bình thường.
 
 Bộ lọc **"Siêu thị"** (multiSelect, rỗng = mọi siêu thị trong chiến dịch) cho phép xem báo cáo CHỈ cho 1/nhiều siêu thị cụ thể. Mỗi dòng chỉ
 tiêu (`dwh.PushSaleCampaignSkus`) có cột `MaDiem` = 1 **Mã Điểm** cụ thể

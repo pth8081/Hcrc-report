@@ -467,10 +467,13 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
   const campaign = preloadedCampaign || await loadCampaign(dwhPool, campaignId);
   if (!campaign) throw new Error(`Không tìm thấy chiến dịch Push Sale Id=${campaignId}`);
 
-  // Cửa hàng đã đóng (bản 14.97, quy tắc A8): mặc định không tính cả chỉ tiêu lẫn hàng bán; chọn "Gồm cửa hàng đã đóng cửa" thì tính. Xét theo ngày cuối của kỳ đang xem.
-  const stores = await loadRevenueStores(filterValues, to);
+  // Cửa hàng đã đóng (bản 14.97, quy tắc A8): mặc định không tính cả chỉ tiêu lẫn hàng bán; chọn "Gồm cửa hàng đã đóng cửa" thì tính. Xét theo ngày cuối của kỳ đang xem,
+  // chiến dịch chưa kết thúc thì xét theo hôm nay (cửa hàng sắp đóng tới ngày đóng vẫn tính).
+  const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const asOf = to < today ? to : today;
+  const stores = await loadRevenueStores(filterValues, asOf);
   const allSkuRows = await loadSkuMaster(dwhPool, campaignId);
-  const skuMasterRaw = allSkuRows.filter(r => r.maDiem === ALL_STORES_SENTINEL || stores.entityOn(r.maDiem, to) !== null);
+  const skuMasterRaw = allSkuRows.filter(r => r.maDiem === ALL_STORES_SENTINEL || stores.entityOn(r.maDiem, asOf) !== null);
   const periods = computePeriods(from, to);
 
   const rowsByMaHang = new Map();
@@ -627,7 +630,7 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
     : [];
   // Chỉ nhắc cửa hàng đã đóng khi chiến dịch có liên quan: khai cả chuỗi, hoặc khai đúng cửa hàng đó.
   const closedMatters = plans.some(p => !p.actualMaDiem) || skuMasterRaw.length < allSkuRows.length
-    || usedMaDiem.some(maDiem => stores.isClosed(stores.entityOn(maDiem, to)));
+    || usedMaDiem.some(maDiem => stores.isClosed(stores.entityOn(maDiem, asOf)));
   return { campaign, skuRows, periods, stores, warnings, closedMatters };
 }
 
