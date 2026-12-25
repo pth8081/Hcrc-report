@@ -88,8 +88,9 @@ async function resolvePool() {
   return getHeavyDwhPool();
 }
 
-function todayUTC() {
-  const now = new Date();
+// Hôm nay theo giờ Việt Nam: trước 7 giờ sáng ngày UTC vẫn là hôm qua, sẽ bỏ sót tồn kho của hôm nay.
+function todayVn() {
+  const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
@@ -298,7 +299,7 @@ async function fetchStockMap(dwhPool, activeStores, neededSkuCodes) {
   const allStkIds = [...new Set(activeStores.flatMap(s => s.stkIds))];
   if (!allStkIds.length) return new Map();
 
-  const tomorrowISO = new Date(todayUTC().getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const tomorrowISO = new Date(todayVn().getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const out = new Map();
   for (const skuBatch of chunk(codes, SKU_BATCH_SIZE)) {
     const request = dwhPool.request();

@@ -545,6 +545,13 @@ function stkIdsForMaDiem(diemMapping, maDiem, maDiemLoaiTru) {
 // map ngược kết quả về ĐÚNG mã NGƯỜI DÙNG đã gõ qua `candidateToMaHang` —
 // `sumStockForPricingRow()` bên dưới vẫn tra cứu bằng `maHangInternal` =
 // CHÍNH mã người dùng gõ (Targets/Pricing.MaHang), không đổi.
+// { day: '2026-12-25', time: '09:15' } theo giờ Việt Nam.
+function vietnamDateTime(date) {
+  const vn = new Date(date.getTime() + 7 * 60 * 60 * 1000).toISOString();
+  return { day: vn.slice(0, 10), time: vn.slice(11, 16) };
+}
+
+// Kết quả có thêm `syncedAt`: lần đồng bộ gần nhất trong các dòng tồn đã lấy, để báo cáo ghi đúng ngày giờ của tồn kho (bản 14.97).
 async function fetchStockMap(dwhPool, diemMapping, maHangList) {
   if (!maHangList.length) return new Map();
   const allStkIds = allStkIdsAcrossChain(diemMapping);
@@ -553,7 +560,7 @@ async function fetchStockMap(dwhPool, diemMapping, maHangList) {
   const candidateToMaHang = new Map();
   for (const m of maHangList) candidateToMaHang.set(m, m);
   const candidates = [...candidateToMaHang.keys()];
-  const tomorrow = addDaysISO(new Date().toISOString().slice(0, 10), 1);
+  const tomorrow = addDaysISO(vietnamDateTime(new Date()).day, 1); // theo giờ Việt Nam: trước 7 giờ sáng ngày UTC vẫn là hôm qua, sẽ bỏ sót tồn kho hôm nay
 
   const out = new Map();
   for (const skuBatch of chunk(candidates, SKU_BATCH_SIZE)) {
@@ -563,9 +570,9 @@ async function fetchStockMap(dwhPool, diemMapping, maHangList) {
     const stkPlaceholders = allStkIds.map((s, i) => { request.input(`stk${i}`, sql.NVarChar(50), s); return `@stk${i}`; });
     const skuPlaceholders = skuBatch.map((c, i) => { request.input(`sku${i}`, sql.NVarChar(50), c); return `@sku${i}`; });
     const result = await request.query(`
-      SELECT MaChiNhanh, MaHangHienThi, Value FROM (
+      SELECT MaChiNhanh, MaHangHienThi, Value, SyncedAt FROM (
         SELECT
-          MaChiNhanh, MaHangHienThi,
+          MaChiNhanh, MaHangHienThi, SyncedAt,
           CAST(JSON_VALUE(Measures, '$.SoLuongTon') AS DECIMAL(18,4)) AS Value,
           ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
         FROM dwh.ReportFacts
@@ -588,6 +595,7 @@ async function fetchStockMap(dwhPool, diemMapping, maHangList) {
       if (!maHang) continue;
       const stk = (row.MaChiNhanh || '').trim();
       out.set(`${stk}_${maHang}`, row.Value);
+      if (!out.syncedAt || row.SyncedAt > out.syncedAt) out.syncedAt = row.SyncedAt;
     }
   }
   return out;
@@ -694,6 +702,6 @@ module.exports = {
   fetchRawDailyRows, buildDailySeriesByMaHang,
   topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
   loadDiemStkMapping, buildStkIdLookup,
-  fetchStockMap, sumStockForPricingRow, sumStockForScope,
+  fetchStockMap, vietnamDateTime, sumStockForPricingRow, sumStockForScope,
   computeSanLuongBanDenNgayKM, resolveOrderBaseline, computeSoLuongDuKienDatHang
 };

@@ -216,7 +216,9 @@ chuỗi, giống hệt cách sheet "Ma hang" tính). Đồng thời, tiêu đề
 (web/Excel/PDF) NAY LUÔN kèm ĐÚNG ngày tương ứng (vd "Tồn kho ngày TODAY
 (16/12/2026)") — tránh người xem báo cáo (đặc biệt khi tải file ra ngoài)
 hiểu nhầm số liệu ứng với ngày nào:
-- "Tồn kho ngày TODAY" → kèm ngày lấy báo cáo.
+- "Tồn kho ngày TODAY" → kèm ngày lấy báo cáo. **Bản 14.97**: tồn kho luôn là số mới nhất lúc mở báo cáo. Chọn "Ngày lấy báo cáo" là ngày cũ (hoặc hôm nay chưa đồng bộ tồn)
+  thì tên cột đổi thành "Tồn kho lúc 09:15 25/12/2026" (giờ đồng bộ gần nhất), và dòng thời gian dưới tiêu đề ghi thêm "Tồn kho và số lượng dự kiến đặt hàng tính theo tồn
+  lúc ...". Trước đó xem ngày 01/06 thì cột vẫn ghi "TODAY (01/06/2026)" trong khi số là tồn của hôm nay. Có trên web, Excel, PDF.
 - "Sản lượng bán đến ngày khuyến mại" → kèm Ngày bắt đầu chiến dịch.
 - "Số lượng dự kiến phải đặt hàng..." → kèm Ngày bắt đầu chiến dịch TRỪ 1
   ngày (ý nghĩa: đây là số cần có SẴN TRONG KHO tính đến hết ngày hôm

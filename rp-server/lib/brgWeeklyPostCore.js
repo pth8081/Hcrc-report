@@ -874,7 +874,7 @@ async function loadCampaignData(campaignId, periodFromOverride, periodToOverride
 
   const startISO = campaign.startDate.toISOString().slice(0, 10);
   const endISO = campaign.endDate.toISOString().slice(0, 10);
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10); // giờ Việt Nam: trước 7 giờ sáng ngày UTC vẫn là hôm qua
 
   // periodFrom/periodTo (SỬA bản 14.27, theo yêu cầu người dùng — "báo
   // cáo weekly post theo ngày bắt đầu và ngày kết thúc nhập theo chiến
