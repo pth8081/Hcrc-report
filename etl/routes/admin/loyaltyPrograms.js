@@ -405,7 +405,7 @@ router.post('/:id/cards', handle(async (req, res) => {
   if (isBlank(body.phanTram)) rows.filter(isOld).forEach((r) => { r.phanTram = old.get(makeKey(r.maThe)).phanTram; }); // để trống % không được xoá % riêng đang có
   const upserts = rows.filter((r) => { const o = old.get(makeKey(r.maThe)); return !o || o.phanTram !== r.phanTram || (body.tinhTu === 'start' && o.tuNgay !== from); });
   if (upserts.length && !await cardList.saveCards(pool, p, { upserts, from })) fail(CONFLICT);
-  await logAction(req, { module: MODULE, actionType: 'THEM_THE_CT_TICH_DIEM', targetObject: p.name, description: `Thêm hoặc đổi ${upserts.length} thẻ của "${p.name}" (Id ${p.id}), có hiệu lực ${dayText(from)}: ${upserts.slice(0, 20).map(r => r.maThe).join(', ')}` });
+  if (upserts.length) await logAction(req, { module: MODULE, actionType: 'THEM_THE_CT_TICH_DIEM', targetObject: p.name, description: `Thêm hoặc đổi ${upserts.length} thẻ của "${p.name}" (Id ${p.id}), có hiệu lực ${dayText(from)}: ${upserts.slice(0, 20).map(r => r.maThe).join(', ')}` });
   const added = upserts.filter(r => !isOld(r)).length;
   res.json({ added, updated: upserts.length - added, unchanged: rows.length - upserts.length, rowErrors, notes: [...(upserts.length ? [`Được tính ${dayText(from)}.`] : []), ...notes] });
 }));
