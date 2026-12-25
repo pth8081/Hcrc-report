@@ -180,9 +180,20 @@ function describeColumns(columns) {
 // báo cáo, không viết lại/chép lại — tránh lệch kết quả nếu sau này sửa 1
 // nơi quên sửa nơi kia). KHÔNG đổi hành vi runReport() hiện có — chỉ đổi
 // CÁCH TỔ CHỨC code.
+// Nguồn mà 1 dòng trên DSMART khi sửa thì đổi luôn ngày (EventDate = ngày sửa): kho dữ liệu còn giữ dòng của ngày sửa trước, chỉ dòng có ngày mới nhất là đúng (bản 14.97).
+// Phải xét trước khi lọc ngày: lọc đúng khoảng có ngày cũ thì dòng cũ cũng không được hiện lại.
+const LATEST_VERSION_DOMAINS = new Set(['thaydoigia_tuthoidiem']);
+
 function buildFilterConditions(request, definition, filterValues) {
   const conditions = ['Domain = @domain'];
   request.input('domain', sql.VarChar(50), definition.domain);
+
+  if (LATEST_VERSION_DOMAINS.has(definition.domain)) {
+    conditions.push(`NOT EXISTS (
+      SELECT 1 FROM dwh.ReportFacts newer
+      WHERE newer.Domain = @domain AND newer.EntityCode = dwh.ReportFacts.EntityCode AND newer.SourceSystem = dwh.ReportFacts.SourceSystem
+        AND newer.EventDate > dwh.ReportFacts.EventDate)`);
+  }
 
   if (definition.latestEventDateOnly) {
     conditions.push('EventDate = (SELECT MAX(EventDate) FROM dwh.ReportFacts WHERE Domain = @domain)');
