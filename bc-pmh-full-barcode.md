@@ -19,6 +19,9 @@ Danh mục TOÀN BỘ barcode đã đăng ký trên DSMART16 (1 mã hàng có th
 NHIỀU barcode — mỗi barcode 1 dòng riêng) kèm thông tin cơ bản + giá,
 snapshot MỖI NGÀY (không giữ lịch sử thay đổi — xem đồng bộ).
 
+**Giờ của số liệu (bản 14.97)**: tiêu đề ghi "Số liệu lấy từ DSMART lúc HH:mm dd/mm/yyyy", là giờ đồng bộ gần nhất (job chạy 4 giờ 1 lần), không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì ghi thêm "ĐÃ
+QUÁ 24 GIỜ CHƯA CẬP NHẬT" và web có câu cảnh báo.
+
 15 cột dữ liệu (xem bản 11.63 — BỎ "Tên nhóm" so với mô tả ban đầu, còn
 15/16 cột file mẫu, xem lý do bên dưới) — khớp tên cột (riêng "Trạng
 Thái" của file mẫu TÁCH thành 2 cột trong báo cáo thực tế: mã thô "Trạng

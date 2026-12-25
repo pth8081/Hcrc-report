@@ -25,6 +25,12 @@ buộc phải có không. 2 sheet:
 
 **Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi cả 2 sheet, kể cả khi mã đó nằm trong nhóm Mart.
 
+**Không tính cửa hàng đã đóng cửa (bản 14.97)**: mã kho khai ở trang ETL "Cửa hàng đóng cửa" bị loại từ ngày sau ngày đóng cửa, cả ở % phủ, doanh số Core và dòng Tổng cộng. Tới hết ngày đóng cửa vẫn tính bình thường. Báo cáo tồn kho không có ô chọn "Gồm cửa hàng đã đóng cửa".
+
+**Xem lại tuần cũ thì tồn kho vẫn là của hôm nay (bản 14.97)**: chọn "Ngày neo" cũ thì SL bán, Doanh số là của tuần đó, còn "SL tồn", "Có hàng", "% phủ" luôn là số hiện tại vì hệ thống không tính lại
+tồn của ngày cũ. Tiêu đề ghi rõ cả 2: "Tuần này (W): ... · Tuần trước (W-1): ... · Tồn kho và % phủ lấy từ DSMART lúc HH:mm dd/mm/yyyy". Giờ này là giờ đồng bộ gần nhất; quá 24 giờ thì ghi
+thêm "ĐÃ QUÁ 24 GIỜ CHƯA CẬP NHẬT". "Hôm nay" tính theo giờ Việt Nam.
+
 **⚠️ PHẠM VI "KHUNG" (bổ sung sau nếu cần)**: % phủ tính THẲNG trên số
 liệu thật, KHÔNG trừ các mã có lý do chính đáng (hết hàng từ NCC, đang
 chờ giao...) — quy trình xét duyệt ngoại lệ tuần của file gốc (sheet

@@ -35,6 +35,9 @@ không trùng không thiếu dòng nào:
   trước/sau" (không có gì để so sánh), chỉ hiện đúng 1 cột "Giá nhập" =
   `AMOUNT / QTY`.
 
+**Chọn khoảng ngày cũ (bản 14.97)**: 2 báo cáo chỉ có số từ ngày hệ thống bắt đầu đồng bộ. Chọn khoảng ngày sớm hơn thì tiêu đề ghi "Có số từ ngày dd/mm/yyyy" và web có câu nhắc. Trống ở các ngày trước đó là chưa có dữ
+liệu, không phải không nhập hàng. 2 nguồn này không có job Lịch sử: không xoá để đồng bộ lại, tháng DSMART16 không còn giữ sẽ mất hẳn.
+
 ⚠️ **GIẢ ĐỊNH CHƯA CHỐT TUYỆT ĐỐI** (giống cảnh báo ở "BC thay đổi GBKM")
 — dựa trên ĐÚNG 1 mẫu dữ liệu thật đã xem, TOÀN BỘ dòng mẫu đều
 `TRANS_CODE='133'` — CHƯA xác nhận `'333'` có bao giờ mang `MDISC_CODE`

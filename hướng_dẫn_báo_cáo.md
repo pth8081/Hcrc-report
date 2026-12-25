@@ -1915,9 +1915,23 @@ Báo cáo mới có số theo siêu thị PHẢI lọc theo 1 trong các cách t
 - **Weekly Post**: chỉ tiêu của mã là phần đã chia theo trọng số cho các siêu thị được cấp.
 - **Forecast Post**: chỉ hiện mã có áp dụng cho siêu thị được cấp.
 - **Top 200 Sale**: xếp hạng trong các siêu thị được cấp; điều kiện "bán ở tối thiểu 8 siêu thị" giảm theo số siêu thị được cấp.
+- **Top 50 tồn kho**: danh sách Top vẫn theo cả chuỗi, chỉ hiện dòng của siêu thị được cấp, cột "Tổng SL bán (cả chuỗi)" để trống.
 - **Thẻ khách hàng**: thẻ không ghi thuộc siêu thị nào, nên hiện thẻ đã từng mua ở siêu thị được cấp.
 - **Check lệch thuế RV_ORDER**: nguồn không có cột siêu thị, nên vẫn hiện như nhau cho mọi tài khoản được cấp báo cáo.
 - **"Báo cáo tự do", "Hỏi đáp AI"**: nguồn không tách được theo siêu thị thì báo không mở được.
+
+## 16.6. Báo cáo đọc số hiện tại (tồn kho, danh mục): giờ đồng bộ, ngày bắt đầu có số, cửa hàng đã đóng (bản 14.97)
+
+| Việc | Dùng | Lưu ý |
+|---|---|---|
+| Ghi giờ của số liệu | `rp-server/lib/dataFreshness.js:describeFreshness(pool, [domain...], 'Tồn kho')` | Trả `label` để ghép vào `periodLabel`, `warnings` để trả ra web. Không tự ghi giờ mở báo cáo. Nhiều nguồn thì lấy nguồn cũ nhất, quá 24 giờ thì cảnh báo. Không đọc được thì ghi giờ mở báo cáo như cũ. Báo cáo `directDb`: thêm domain vào `SNAPSHOT_DIRECT_DOMAINS` ở `reportTitleDate.js` |
+| Nhắc "có số từ ngày ..." | `describeFirstDate(pool, domain, từ ngày)` cùng file | Cho nguồn chỉ có job Live. Báo cáo `directDb`: thêm domain vào `LIVE_ONLY_DOMAINS` ở `reportRunner.js` |
+| Loại cửa hàng đã đóng ở báo cáo tồn kho | `closedStores.js:loadClosedStkIds(hôm nay)` | Trả các mã kho phải loại, gộp chung với mã Kho |
+| Cộng tồn các kho của 1 siêu thị | `storeStock.js:sumStockByStore()` | "Cảnh báo hàng tồn", "Tồn kho theo ngưỡng" |
+| "Hôm nay" | `reportFactsHelpers.js:todayUTC()`, `daysAgoUTC(n)` | Theo giờ Việt Nam. Không dùng `new Date().toISOString()` để lấy ngày |
+
+`describeFreshness()` chỉ đúng với nguồn ghi mốc `ngay_dong_bo_du` hoặc nguồn mà mỗi lượt ghi lại mọi dòng của ngày mới nhất (`tonkho_sku`, `tonkho_gtri_nganhhang`, `pmh_full_barcode`, `pmh_trangthai_makho`). Nguồn chỉ ghi
+dòng thay đổi mà không có mốc (bảng giá, khuyến mại) thì không dùng, sẽ báo quá hạn sai.
 
 ## 17. Danh mục báo cáo — TOÀN BỘ báo cáo đã có + file hướng dẫn riêng
 

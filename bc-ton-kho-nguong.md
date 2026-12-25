@@ -36,6 +36,16 @@ liệu tồn kho của "hôm qua" → không xuất hiện trong báo cáo.
 **Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi danh sách và ô chọn chi nhánh.
 Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
 
+**Siêu thị có nhiều mã kho (bản 14.97, người dùng chốt 25/12/2026, giống báo cáo ASM)**: cộng "Tồn ước tính hôm nay" của mọi mã kho mới (`MaStkMoi`) của siêu thị đó rồi mới so với mức đã chọn, mỗi
+mã hàng 1 dòng/siêu thị. Cột "Mã kho" ghi đủ các mã kho đã cộng ("10011, 20011"), cột "Tên kho" ghi tên siêu thị, "Ngày bán cuối" là ngày gần nhất trong các kho. Ví dụ mức "dưới 10", kho chính
+còn 60, kho phụ 0: trước đó hiện kho phụ hết hàng, nay cộng được 60 nên không hiện. Mã kho chưa khai ở "Ánh xạ Điểm - STK_ID" thì đứng riêng 1 dòng như trước. Ô "Chi nhánh" chọn 1 mã
+kho thì ra siêu thị có mã kho đó, tồn vẫn cộng đủ các kho.
+
+**Không tính cửa hàng đã đóng cửa (bản 14.97)**: mã kho khai ở trang ETL "Cửa hàng đóng cửa" bị loại từ ngày sau ngày đóng cửa. Tới hết ngày đóng cửa vẫn tính bình thường. Báo cáo tồn kho không có ô chọn "Gồm cửa hàng đã đóng cửa".
+
+**Giờ của số liệu (bản 14.97)**: tiêu đề ghi "Tồn kho lấy từ DSMART lúc HH:mm dd/mm/yyyy", là giờ đồng bộ gần nhất, không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì tiêu đề
+ghi thêm "ĐÃ QUÁ 24 GIỜ CHƯA CẬP NHẬT" và web có câu cảnh báo. "Hôm nay", "hôm qua" tính theo giờ Việt Nam (trước đó từ 0 giờ tới 7 giờ sáng báo cáo lùi 1 ngày).
+
 ## 2. Việc cần làm (theo đúng thứ tự)
 
 | # | Việc | Ai làm |

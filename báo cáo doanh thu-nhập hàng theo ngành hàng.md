@@ -327,6 +327,8 @@ cột) — CHẠY CẢ 2:
 node etl/scripts/resyncNhapHangNganhHangLive.js --confirm
 node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm
 ```
+🛑 **Cảnh báo bản 14.97**: KHÔNG chạy lại dòng thứ 2. Nó xoá hết số nhập hàng theo mã hàng, nguồn này không có job Lịch sử nên tháng DSMART16 không còn giữ sẽ mất hẳn. Xem cảnh báo ở `bc-nhap-hang-sku-nganhhang.md` mục 1.
+
 KHÁC bản 11.74 (chỉ thêm cột mới, dữ liệu cũ vẫn ĐÚNG) — bản 11.88 ĐỔI
 GIÁ TRỊ `GiaTriNhap`/`SoLuongNhap` của domain `nhaphang_nganhhang` cho
 MỌI ngày đã đồng bộ trước đó (từ "chỉ cộng 133+333" sang "đã trừ trả
@@ -1353,6 +1355,8 @@ triển khai:
 node etl/scripts/resyncNhapHangNganhHangLive.js --confirm
 node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm
 ```
+🛑 **Cảnh báo bản 14.97**: KHÔNG chạy lại dòng thứ 2, tháng DSMART16 không còn giữ sẽ mất hẳn. Xem `bc-nhap-hang-sku-nganhhang.md` mục 1.
+
 (2 script NÀY ĐÃ CÓ SẴN từ bản 11.74/11.88, dùng lại NGUYÊN VẸN — CHẠY
 XÁC NHẬN với người dùng TRƯỚC, thao tác xoá dữ liệu đã đồng bộ).
 

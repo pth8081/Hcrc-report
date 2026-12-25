@@ -133,7 +133,7 @@ thị đang trong phạm vi xem — TRỪ cột "Mã hiện có"):
 | Doanh số mã Core trong QH (\<năm\>) | Giống "Doanh số Siêu thị Quy hoạch" nhưng CHỈ cộng các dòng quy hoạch là mã Core. "Mã Core trong QH" là SỐ MÃ, cột này là SỐ TIỀN của chính các mã đó |
 | % Doanh số Core/Doanh số ngành | `Doanh số mã Core trong QH ÷ Doanh số Siêu thị Quy hoạch × 100` |
 | Số mã QH tạo 80% Doanh số | Trong từng ngành hàng: sắp các dòng quy hoạch theo doanh số thực bán của mã đó tại ĐÚNG siêu thị đó, giảm dần, cộng dồn tới khi đạt ≥80% "Doanh số Siêu thị Quy hoạch" của ngành hàng — đếm số dòng tối thiểu cần. Ngành hàng chưa bán được gì: 0. Dòng "Cộng"/"TỔNG CỘNG" cộng số của các ngành hàng |
-| QH đang hết hàng | Đếm SỐ DÒNG quy hoạch có Tồn hiện tại **ĐÚNG BẰNG 0** (không phải "dưới Tồn min" — xem sheet "Cảnh báo tồn kho" cho điều kiện đó) |
+| QH đang hết hàng | Đếm SỐ DÒNG quy hoạch có Tồn hiện tại **từ 0 trở xuống, gồm cả tồn âm** (người dùng chốt 25/12/2026, trước bản 14.97 chỉ đếm đúng bằng 0). Chưa có dữ liệu tồn kho thì không đếm (không phải "dưới Tồn min" — xem sheet "Cảnh báo tồn kho" cho điều kiện đó) |
 | Cần mở lại trạng thái | Đếm MÃ HÀNG PHÂN BIỆT (dedup theo Mã hàng, KHÁC "Mã quy hoạch" ở trên) có Trạng thái mã hàng ≠ "Hoạt động" NHƯNG VẪN CÓ trong SKU_DEF — lý do dedup: đây là HÀNH ĐỘNG xử lý 1 LẦN cho CẢ CHUỖI, 1 mã khai ở nhiều siêu thị không tính thành nhiều việc cần làm |
 | Cần khai mã mới | Đếm MÃ HÀNG PHÂN BIỆT (dedup) HOÀN TOÀN KHÔNG có trong SKU_DEF |
 
@@ -186,8 +186,12 @@ nhau). Ngành hàng CHƯA xác định (chưa có dữ liệu tồn kho) rơi v�
 **Thời gian hiện trên từng sheet** (22/12/2026) — trên web, Excel, PDF, email:
 - Recap 2: "Doanh số từ ... đến ..." (đúng bộ lọc khoảng ngày, để trống =
   từ 01/01 năm nay đến hôm nay) + giờ lấy số tồn kho.
-- 5 sheet còn lại: "Tồn kho, trạng thái mã hàng lấy lúc HH:mm dd/mm/yyyy" —
-  các sheet này là số liệu hiện tại, bộ lọc khoảng ngày KHÔNG áp dụng.
+- 5 sheet còn lại: "Tồn kho lấy từ DSMART lúc HH:mm dd/mm/yyyy · Trạng thái mã
+  hàng lấy từ DSMART lúc HH:mm dd/mm/yyyy" — các sheet này là số liệu hiện tại,
+  bộ lọc khoảng ngày KHÔNG áp dụng.
+- Từ bản 14.97 đây là giờ đồng bộ gần nhất, không phải giờ mở báo cáo. Tồn kho đồng
+  bộ 15 phút 1 lần, danh mục mã hàng 4 giờ 1 lần nên ghi riêng. Nguồn nào quá 24 giờ
+  chưa đồng bộ thì ghi thêm "ĐÃ QUÁ 24 GIỜ CHƯA CẬP NHẬT" và web có câu cảnh báo.
 
 **Cách tính "Sku Tăng giảm sau quy hoạch gốc"** (22/12/2026, người dùng chốt):
 - Mốc so sánh là danh sách mã đang quy hoạch trên ETL. Mã không có trong danh

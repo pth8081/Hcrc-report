@@ -81,7 +81,7 @@ async function fetchNhapNccHub(dwhPool, from, to) {
       GROUP BY EntityCode
     `);
   return result.recordset.map(r => ({
-    entityCode: r.EntityCode, sourceSystem: null, eventDate: null,
+    entityCode: String(r.EntityCode || '').trim(), sourceSystem: null, eventDate: null,
     dimensions: {},
     measures: { GiaTriNhapNcc: r.GiaTriNhapNcc || 0, GiaTriNhapHub: r.GiaTriNhapHub || 0 }
   }));
@@ -166,6 +166,8 @@ async function fetchChoGiao(dwhPool, toDate) {
       GROUP BY MaKho
     `);
   return result.recordset
+    // DSMART lưu mã kho kiểu CHAR nên có dấu cách ở cuối ("12801       "), không cắt thì không khớp mã kho ở trang Ánh xạ.
+    .map(r => ({ ...r, MaKho: String(r.MaKho || '').trim() }))
     .filter(r => r.MaKho)
     .map(r => ({
       entityCode: r.MaKho, sourceSystem: null, eventDate: null,
@@ -240,4 +242,4 @@ async function loadKeHoachNhapHangData(dwhPool, filterValues) {
   return out;
 }
 
-module.exports = { loadKeHoachNhapHangData };
+module.exports = { loadKeHoachNhapHangData, NHAPHANG_DOMAIN };

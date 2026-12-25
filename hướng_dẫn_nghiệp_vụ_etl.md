@@ -293,6 +293,9 @@ Tài liệu: `bc-doanh-thu-tong-hop-hcrc.md`
 Danh sách **cửa hàng đã đóng cửa**, dùng cho mọi báo cáo doanh thu. Khai ở đây rồi thì báo cáo mặc định không tính các cửa hàng
 này; người xem chọn ô "Gồm cửa hàng đã đóng cửa" thì hiện thành nhóm riêng và cộng vào tổng.
 
+Báo cáo tồn kho cũng dùng danh sách này: Tồn kho, Top 50 tồn từ 0 trở xuống, Core stock = 0, Cảnh báo hàng tồn, Tồn kho theo ngưỡng, DIO, Phủ hàng Core. Cửa hàng bị loại từ ngày sau ngày đóng cửa, không có ô chọn để
+hiện lại. Báo cáo ASM thì không loại, vì mã và siêu thị là do file "Tồn min ASM" khai.
+
 | Cột | Bắt buộc | Ý nghĩa |
 |---|---|---|
 | `MaKho` | Có | Mã kho (STK_ID) của cửa hàng đã đóng. Nhiều mã kho thì cách nhau bằng dấu phẩy, ví dụ `12171,12172` |
@@ -348,6 +351,8 @@ Tài liệu: `bc-canh-bao-ton.md`
 
 Khai ngưỡng riêng cho từng cặp mã hàng và siêu thị. Tồn kho **nhỏ hơn ngưỡng** thì lên báo cáo "Cảnh báo hàng tồn";
 mã chưa khai ngưỡng thì không được theo dõi. Cột bắt buộc: `MaHang`, `MaDiem`, `NguongCanhBao`.
+
+Siêu thị có nhiều mã kho thì cộng tồn các kho rồi mới so với ngưỡng. Khi khai ngưỡng hãy tính cho cả siêu thị, không tính riêng từng kho.
 
 Tên hàng và nhà cung cấp báo cáo tự tra. Tài khoản chỉ quản lý một số siêu thị thì file cũng chỉ được chứa các
 siêu thị đó.

@@ -105,8 +105,8 @@
 // không phải STK_ID — KHÔNG dùng resolveStoreScopeStkIds() ở đây, hàm đó
 // dành cho domain doanh thu dùng STK_ID) — mirror ĐÚNG cách
 // lib/compositeReportRunner.js áp storeScope SAU mapBuIdToMaDiem.
-const { getPool } = require('../db');
-const { runReport, projectColumns, describeColumns } = require('./reportEngine');
+const { sql, getPool } = require('../db');
+const { runReport, buildFilterConditions, parseRow, projectColumns, describeColumns } = require('./reportEngine');
 const { loadDiemStkMapping, buildBuIdLookup, buildStkIdLookup } = require('./diemStkMapping');
 const { dedupeReportRows } = require('./reportFactsHelpers');
 const { assignSttIfPresent, REPORT_WEB_DISPLAY_CAP } = require('./reportCellFormat');
@@ -163,20 +163,92 @@ async function fetchAllReportRows(pool, blockDefinition, blockFilterValues) {
   return allRows;
 }
 
+const cleanText = (v) => (typeof v === 'string' ? v.trim() : v);
+const isoDate = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+const isInRange = (day, range) => (!range.from || day >= range.from) && (!range.to || day <= range.to);
+const sqlCodes = (codes) => codes.map(c => `'${c}'`).join(', ');
+
+// Dữ liệu cho 2 báo cáo so sánh đặt và nhận (bản 14.97, người dùng chốt 25/12/2026): lọc theo NGÀY ĐẶT, rồi lấy MỌI lần nhận của các đơn đó, kể cả
+// nhận sau khoảng ngày đang xem. Trước đó lọc cả 2 phía theo cùng khoảng ngày nên đơn đặt cuối tháng này, nhận đầu tháng sau bị cắt đôi: xem tháng
+// này hoàn thành 0%, xem tháng sau thì nhận mà không có đặt.
+//   - Ngày đặt của 1 đơn = ngày sớm nhất trong các dòng đặt của đơn đó, không phụ thuộc bộ lọc NCC, mã hàng.
+//   - Phiếu nhận trong khoảng ngày mà không tìm thấy đơn đặt (đặt trước khi hệ thống có dữ liệu, hoặc nhận không theo đơn): vẫn hiện, lọc theo
+//     ngày nhận, "Ngày đặt" để trống, SL đặt 0, và có câu nhắc (missingOrder = true).
+async function fetchOrdersWithReceipts(pool, filters, filterValues) {
+  const inRange = await fetchAllReportRows(pool, { domain: DOMAIN, filters }, filterValues);
+  const range = (filterValues || {}).eventDate || {};
+  const hasRange = !!(range.from || range.to);
+
+  const request = pool.request();
+  const otherConditions = buildFilterConditions(request, { domain: DOMAIN, filters: filters.filter(f => f.field !== 'eventDate') }, filterValues);
+  const rangeConditions = [];
+  if (range.from) { request.input('orderFrom', sql.Date, range.from); rangeConditions.push('EventDate >= @orderFrom'); }
+  if (range.to) { request.input('orderTo', sql.Date, range.to); rangeConditions.push('EventDate <= @orderTo'); }
+  const orderCodes = sqlCodes(TRANS_CODE_DAT);
+  const result = await request.query(hasRange ? `
+    SELECT DISTINCT SoDon AS SoDonXem, CASE WHEN LoaiGiaoDich IN (${orderCodes}) THEN 1 ELSE 0 END AS LaDat INTO #DonXem
+    FROM dwh.ReportFacts
+    WHERE Domain = @domain AND ${rangeConditions.join(' AND ')} AND SoDon <> '';
+
+    SELECT f.SoDon, f.MaKho, f.MaDiem, MIN(f.EventDate) AS NgayDat
+    FROM (SELECT DISTINCT SoDonXem FROM #DonXem) x
+    INNER JOIN dwh.ReportFacts f ON f.SoDon = x.SoDonXem
+    WHERE f.Domain = @domain AND f.LoaiGiaoDich IN (${orderCodes})
+    GROUP BY f.SoDon, f.MaKho, f.MaDiem;
+
+    SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
+    FROM #DonXem INNER JOIN dwh.ReportFacts ON SoDon = SoDonXem
+    WHERE LaDat = 1 AND NOT (${rangeConditions.join(' AND ')}) AND ${otherConditions.join(' AND ')};
+  ` : `
+    SELECT SoDon, MaKho, MaDiem, MIN(EventDate) AS NgayDat
+    FROM dwh.ReportFacts
+    WHERE Domain = @domain AND LoaiGiaoDich IN (${orderCodes}) AND SoDon <> ''
+    GROUP BY SoDon, MaKho, MaDiem;
+  `);
+  const [orders, outOfRange = []] = result.recordsets;
+
+  const orderDates = new Map(); // số đơn -> ngày đặt
+  for (const o of orders) {
+    const soDon = cleanText(o.SoDon), day = isoDate(o.NgayDat);
+    if (!orderDates.has(soDon) || day < orderDates.get(soDon)) orderDates.set(soDon, day);
+  }
+  const rows = [];
+  for (const row of dedupeReportRows([...inRange, ...outOfRange.map(parseRow)])) {
+    const isOrder = TRANS_CODE_DAT.includes(row.dimensions.LoaiGiaoDich);
+    const orderDate = orderDates.get(cleanText(row.dimensions.SoDon)) || (isOrder ? isoDate(row.eventDate) : null);
+    if (!isInRange(orderDate || isoDate(row.eventDate), range)) continue;
+    rows.push({ ...row, orderDate: orderDate && new Date(`${orderDate}T00:00:00Z`), missingOrder: !orderDate });
+  }
+  return rows;
+}
+
+function describeMissingOrders(rows) {
+  const missing = rows.filter(r => r.missingOrder);
+  if (!missing.length) return { label: null, warnings: [] };
+  // Mã thực thể = "số phiếu|dòng" (VIEW vw_DonDatHangChiNhanh). Không đếm theo số đơn vì phiếu nhận không theo đơn có thể trống số đơn.
+  const count = new Set(missing.map(r => String(r.entityCode).split('|')[0])).size.toLocaleString('vi-VN');
+  const amount = Math.round(missing.reduce((sum, r) => sum + (r.measures.ThanhTien || 0), 0)).toLocaleString('vi-VN');
+  return {
+    label: `Có ${count} phiếu nhận không tìm thấy đơn đặt, giá trị ${amount} đồng`,
+    warnings: [`Có ${count} phiếu nhận trong khoảng ngày đang xem không tìm thấy đơn đặt (đặt trước khi hệ thống có dữ liệu, hoặc nhận không theo đơn), giá trị ${amount} đồng. Các phiếu này vẫn được tính vào phần nhận, phần đặt bằng 0.`]
+  };
+}
+
 // Gộp nhiều dòng (mã ĐẶT 130/330 + mã NHẬP 133/333*) của CÙNG 1
 // (MaDiem+SoDon+MaHang) thành 1 dòng duy nhất cho báo cáo "So sánh
 // đặt–nhận" — SUM riêng SoLuong theo đúng loại giao dịch, các cột mô tả
 // khác (TenNCC/NguoiDat/NgayGiao...) ưu tiên lấy từ dòng ĐẶT (đơn đặt
 // gốc), dự phòng dòng đầu tiên gặp nếu nhóm đó THIẾU hẳn dòng ĐẶT (dữ liệu
 // bất thường, hiếm — vẫn hiện ra thay vì loại bỏ, để admin tự nhận ra qua
-// số liệu lệch).
+// số liệu lệch). "Ngày đặt" = ngày đặt của đơn (xem fetchOrdersWithReceipts()), không
+// phải ngày của lần nhận; không tìm thấy đơn đặt thì để trống.
 function aggregateByOrder(rows) {
   const groups = new Map();
   for (const row of rows) {
-    const key = `${row.dimensions.MaDiem}|${row.dimensions.SoDon}|${row.dimensions.MaHang}`;
+    const key = `${row.dimensions.MaDiem}|${cleanText(row.dimensions.SoDon)}|${row.dimensions.MaHang}`;
     let group = groups.get(key);
     if (!group) {
-      group = { ...row, dimensions: { ...row.dimensions }, measures: { SoLuongTheoDon: 0, SoLuongThucNhan: 0, DonGia: row.measures.DonGia } };
+      group = { ...row, eventDate: row.orderDate, dimensions: { ...row.dimensions }, measures: { SoLuongTheoDon: 0, SoLuongThucNhan: 0, DonGia: row.measures.DonGia } };
       groups.set(key, group);
     }
     const qty = row.measures.SoLuong || 0;
@@ -203,7 +275,7 @@ function aggregateByOrder(rows) {
   for (const group of groups.values()) {
     group.measures.ChenhLechGiaTri = (group.measures.SoLuongTheoDon - group.measures.SoLuongThucNhan) * (group.measures.DonGia || 0);
   }
-  return Array.from(groups.values());
+  return Array.from(groups.values()).sort((a, b) => (b.eventDate || 0) - (a.eventDate || 0));
 }
 
 // Gộp các dòng CÙNG 1 đơn (MaDiem+SoDon) thành 1 dòng — dùng SAU KHI đã lọc
@@ -369,7 +441,10 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
   // áp dụng SAU khi gộp (xem chú thích trangThaiFilter ở trên), "Kênh mua"
   // áp dụng Ở JS cùng transCode (xem trên) — cả 3 loại khỏi sqlFilters.
   const sqlFilters = (definition.filters || []).filter((f) => f.field !== 'maDiem' && f.field !== 'trangThai' && f.field !== 'kenhMua');
-  const rawRows = dedupeReportRows(await fetchAllReportRows(pool, { domain: DOMAIN, filters: sqlFilters }, filterValues));
+  const comparesOrders = !!(definition.aggregateByOrder || definition.aggregateBySupplier);
+  const rawRows = comparesOrders
+    ? await fetchOrdersWithReceipts(pool, sqlFilters, filterValues)
+    : dedupeReportRows(await fetchAllReportRows(pool, { domain: DOMAIN, filters: sqlFilters }, filterValues));
 
   let mappedRows = rawRows
     .map((row) => {
@@ -381,8 +456,10 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
       // giữ nguyên mã thô làm "mã Điểm" tạm (xem chú thích đầu file).
       const stkInfo = stkId ? stkIdLookup.get(stkId) : null;
       const buMaDiem = !stkInfo && buId ? buIdLookup.get(buId) : null;
-      const maDiem = (stkInfo && stkInfo.maDiem) || buMaDiem || stkId || buId || null;
-      const tenSieuThi = (stkInfo && stkInfo.tenSieuThi)
+      // DSMART lưu mã kho có dấu cách ở cuối. Chỉ cắt khi chưa tra được theo cách trên, để dòng đang tra được qua BU_ID giữ nguyên siêu thị.
+      const paddedStkInfo = !stkInfo && !buMaDiem && stkId ? stkIdLookup.get(cleanText(stkId)) : null;
+      const maDiem = (stkInfo && stkInfo.maDiem) || buMaDiem || (paddedStkInfo && paddedStkInfo.maDiem) || cleanText(stkId) || buId || null;
+      const tenSieuThi = (stkInfo && stkInfo.tenSieuThi) || (paddedStkInfo && paddedStkInfo.tenSieuThi)
         || (buMaDiem ? diemMapping.get(buMaDiem)?.tenSieuThi : null);
       const tenDiem = tenSieuThi || row.dimensions.TenDiem || (maDiem ? `${maDiem} (chưa khai tên)` : null);
       return {
@@ -403,6 +480,7 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
   if (kenhMuaFilter) {
     mappedRows = mappedRows.filter((row) => kenhMuaFilter.has(row.dimensions.LoaiGiaoDich));
   }
+  const missingOrders = comparesOrders ? describeMissingOrders(mappedRows) : null;
   if (definition.aggregateByOrder) {
     mappedRows = aggregateByOrder(mappedRows);
   } else if (definition.aggregateOrderTotal) {
@@ -443,7 +521,7 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
   // appendGrandTotal(displayRows, allRows) ở trên), không phải chỉ phần
   // hiện ra, rồi mới gắn vào SAU phần đã cắt.
   const fullMappedRows = mappedRows;
-  const warnings = [];
+  const warnings = missingOrders ? [...missingOrders.warnings] : [];
   // REPORT_WEB_DISPLAY_CAP (bản mới, 19/12/2026 — xem chú thích đầy đủ ở
   // lib/reportCellFormat.js) — THAY `pagination.pageSize` (nơi gọi có thể
   // vô tình truyền số khác 200) bằng ĐÚNG hằng số cố định dùng chung cho
@@ -470,7 +548,9 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
     columns,
     rows: projectedRows,
     warnings,
-    periodLabel: buildDateRangeFilterPeriodLabel(definition, filterValues)
+    periodLabel: missingOrders
+      ? [buildDateRangeFilterPeriodLabel(definition, filterValues), 'Tính theo ngày đặt, gồm mọi lần nhận của đơn đó', missingOrders.label].filter(Boolean).join(' · ')
+      : buildDateRangeFilterPeriodLabel(definition, filterValues)
   };
 }
 

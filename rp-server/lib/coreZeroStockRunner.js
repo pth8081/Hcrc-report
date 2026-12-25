@@ -73,6 +73,8 @@ const {
 } = require('./reportFactsHelpers');
 const { loadCoreItemListByKho, getLastLoadError } = require('./coreItemList');
 const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
+const { loadClosedStkIds } = require('./closedStores');
+const { describeFreshness } = require('./dataFreshness');
 const { assignSttIfPresent } = require('./reportCellFormat');
 const { loadLatestReceivedDateMapByEntity } = require('./donDatHangTonKhoHelper');
 
@@ -160,8 +162,8 @@ async function loadEligibleStk(pool, chainDomain, loaiDiem, diemMapping) {
   }
   for (const stk of eligibleStkFromDiemMapping(diemMapping, loaiDiem)) eligibleStk.add(stk);
   // Kho không tính: STOCK.TYPE '02' ở nguồn gồm cả một số Kho nên chain vẫn ra MINIMART.
-  const khoStkIds = buildKhoStkIdSet(diemMapping);
-  for (const stk of eligibleStk) if (khoStkIds.has(String(stk).trim())) eligibleStk.delete(stk);
+  const excludedStkIds = new Set([...buildKhoStkIdSet(diemMapping), ...await loadClosedStkIds(todayUTC())]); // và cửa hàng đã đóng cửa
+  for (const stk of eligibleStk) if (excludedStkIds.has(String(stk).trim())) eligibleStk.delete(stk);
   return eligibleStk;
 }
 
@@ -301,9 +303,10 @@ async function runCoreZeroStockReport(definition, filterValues = {}) {
   const stkToDiem = buildStkToDiemMap(diemMapping);
 
   // Bước 4 — Y HỆT công thức đã chốt ở topSellingZeroStockRunner.js.
-  const [yesterdayStockByEntity, todaySalesByEntity] = await Promise.all([
+  const [yesterdayStockByEntity, todaySalesByEntity, freshness] = await Promise.all([
     loadLatestMeasureBefore(pool, definition.stockDomain, entityCodes, 'SoLuongTon', today),
-    loadSumOnDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan', today)
+    loadSumOnDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan', today),
+    describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho')
   ]);
 
   // Bước 5+6 (tuỳ chọn).
@@ -387,7 +390,7 @@ async function runCoreZeroStockReport(definition, filterValues = {}) {
     `${aboveThresholdCount} tồn kho hiện tại còn > ${threshold} (chưa hết hàng), ` +
     `${lockedCount} đang bị khoá (Khoá All/Khoá theo kho).`
   ];
-  return { columns, rows, warnings };
+  return { columns, rows, warnings: [...freshness.warnings, ...warnings], periodLabel: freshness.label };
 }
 
 module.exports = { runCoreZeroStockReport, resolveEligibleBranchOptions };

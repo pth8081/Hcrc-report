@@ -39,7 +39,8 @@ const { sql, getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { loadLatestDimensionsForDomainByCode, loadLatestDimensionsForDomain, loadLatestMeasure, daysAgoUTC } = require('./reportFactsHelpers');
 const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
-const { formatDateVN, nowLabelVN } = require('./reportTitleDate');
+const { formatDateVN } = require('./reportTitleDate');
+const { describeFreshness } = require('./dataFreshness');
 const { loadSkuStatusDelta } = require('./skuStatusHistory');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { withRequestCache } = require('./reportHeavyDataCache');
@@ -734,7 +735,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
       ...doanhSo,
       maCoreTrongQH: groupRows.filter(r => r.laMaCore).length,
       pareto80Count,
-      qhDangHetHang: groupRows.filter(r => r.tonHienTai === 0).length,
+      qhDangHetHang: groupRows.filter(r => r.tonHienTai !== null && r.tonHienTai <= 0).length, // tồn âm cũng là hết hàng (người dùng chốt 25/12/2026)
       canMoLaiTrangThai: canMoLaiSet.size,
       canKhaiMaMoi: canKhaiMoiSet.size
     };
@@ -992,7 +993,13 @@ async function runAsmReport(definition, filterValues, pagination) {
   // Tồn kho/trạng thái mã hàng là số liệu hiện tại; chỉ 2 cột doanh số ở
   // Recap 2 lấy theo bộ lọc khoảng ngày.
   let dataRange = { from: vietnamTodayISO(), to: vietnamTodayISO() };
-  let periodLabel = `Tồn kho, trạng thái mã hàng lấy lúc ${nowLabelVN()}`;
+  // 2 nguồn đồng bộ khác nhịp: tồn kho 15 phút, danh mục mã hàng 4 giờ 1 lần.
+  const pool = await resolvePool(definition);
+  const freshness = await Promise.all([
+    describeFreshness(pool, [definition.stockDomain || 'tonkho_chitiet_sku'], 'Tồn kho'),
+    describeFreshness(pool, [definition.catalogDomain || 'pmh_full_barcode'], 'Trạng thái mã hàng')
+  ]);
+  let periodLabel = freshness.map(f => f.label).join(' · ');
   if (runFn === runAsmRecap2Sheet) {
     const { from, to } = resolveDsNganhHangRange(filterValues);
     dataRange = { from, to };
@@ -1000,7 +1007,7 @@ async function runAsmReport(definition, filterValues, pagination) {
       : skuHistoryStartedOn > from ? ` · Sku tăng giảm: ghi nhận từ ${formatDateVN(skuHistoryStartedOn, '/')}` : '';
     periodLabel = `Doanh số từ ${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}${skuNote}${missingNotes.map(n => ` · ${n}`).join('')} · ${periodLabel}`;
   }
-  return { ...result, displayTitle: definition.title, periodLabel, dataRange };
+  return { ...result, warnings: [...freshness.flatMap(f => f.warnings), ...(result.warnings || [])], displayTitle: definition.title, periodLabel, dataRange };
 }
 
 module.exports = { runAsmReport, ASM_SHEET_OPTIONS, ASM_DEFAULT_SHEET };

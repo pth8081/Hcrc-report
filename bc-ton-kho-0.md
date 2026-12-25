@@ -67,6 +67,14 @@ khảo thêm).
 **Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi danh sách và cả phần tính Top mặt hàng bán chạy toàn chuỗi.
 Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
 
+**Không tính cửa hàng đã đóng cửa (bản 14.97)**: mã kho khai ở trang ETL "Cửa hàng đóng cửa" bị loại từ ngày sau ngày đóng cửa, cả ở danh sách lẫn khi xếp hạng Top. Tới hết ngày đóng cửa vẫn tính bình thường. Báo cáo tồn kho không có ô chọn "Gồm cửa hàng đã đóng cửa".
+
+**Chọn chi nhánh (bản 14.97)**: Top N mặt hàng và cột "Tổng SL bán (cả chuỗi)" luôn tính trên cả chuỗi. Ô "Chi nhánh" chỉ lọc dòng hiện ra. Ví dụ 1 mã bán cả chuỗi 120, chọn 1 kho bán 30
+thì cột "Tổng SL bán (cả chuỗi)" vẫn là 120. Trước đó cột này còn 30 và danh sách Top đổi theo kho đang chọn.
+
+**Giờ của số liệu (bản 14.97)**: tiêu đề ghi "Tồn kho lấy từ DSMART lúc HH:mm dd/mm/yyyy", là giờ đồng bộ gần nhất, không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì tiêu đề
+ghi thêm "ĐÃ QUÁ 24 GIỜ CHƯA CẬP NHẬT" và web có câu cảnh báo. "Hôm nay", "hôm qua" tính theo giờ Việt Nam (trước đó từ 0 giờ tới 7 giờ sáng báo cáo lùi 1 ngày).
+
 **Đơn đã huỷ (bản 14.93)**: bill đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
 cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3. Áp dụng cho số bán
 theo mã hàng của mọi báo cáo dùng nguồn `banhang_sku`. Dòng huỷ trước khi đồng bộ được VIEW bỏ ngay từ bản 14.94.
@@ -309,14 +317,22 @@ LUÔN domain này**, không cần DBA xây thêm VIEW `RV_ORDER` nào.
 sánh đặt–nhận" — KHÔNG phải công thức mới, xem
 `rp-server/lib/purchaseOrderRunner.js:aggregateByOrder()`): với mỗi đơn
 (nhóm theo Siêu thị + Số đơn + Mã hàng), SoLuongTheoDon = tổng SL các dòng
-ĐẶT (133/130/330), SoLuongThucNhan = tổng SL các dòng NHẬN (333) CÙNG đơn
-đó (xử lý đúng "nhận nhiều lần"):
+ĐẶT (130/330), SoLuongThucNhan = tổng SL các dòng NHẬN (133/333) CÙNG đơn
+đó (xử lý đúng "nhận nhiều lần"). Phiếu có 2 dòng do job Live và job Lịch sử
+cùng lưu thì chỉ lấy dòng đồng bộ sau cùng:
 - **"Chờ nhập (NCC)"** = tổng, qua MỌI đơn đặt trong **90 ngày gần nhất**
   (đổi được qua `pendingWindowDays`), của phần DƯƠNG (SoLuongTheoDon −
   SoLuongThucNhan) — CLAMP VỀ 0 THEO TỪNG ĐƠN TRƯỚC KHI cộng dồn (1 đơn bị
   nhận THỪA do nhập sai KHÔNG được "bù" cho đơn khác đang thiếu).
-- **"Đã nhập hôm nay (NCC)"** = tổng SL mọi dòng `333` có ngày = đúng hôm
-  nay.
+- **"Đã nhập hôm nay (NCC)"** = tổng SL mọi dòng `133`/`333` có ngày = đúng
+  hôm nay.
+
+**Sửa ở bản 14.97**: trước đó mã `133` bị coi nhầm là đặt hàng (đúng ra là nhập hàng mua riêng, xem `bc-don-dat-hang.md` mục 0).
+
+| Trường hợp | Trước 14.97 | Từ 14.97 |
+|---|---|---|
+| Đặt mua riêng 40, đã nhận đủ 40 hôm nay | Chờ nhập 80, Đã nhập hôm nay trống | Chờ nhập 0, Đã nhập hôm nay 40 |
+| Đặt mua chung 100, chưa giao | Chờ nhập trống | Chờ nhập 100 |
 
 Xem đầy đủ code + chú thích ở `rp-server/lib/donDatHangTonKhoHelper.js`.
 

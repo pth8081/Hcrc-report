@@ -48,18 +48,14 @@ const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeR
 const { loadDiemStkMapping, buildStkIdLookup, buildKhoStkIdSet } = require('./diemStkMapping');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
+const { daysAgoUTC } = require('./reportFactsHelpers');
+const { loadClosedStkIds } = require('./closedStores');
+const { describeFreshness } = require('./dataFreshness');
 
 const COGS_WINDOW_DAYS = 90;
 const DAYS_PER_MONTH = 30;
 
-function todayISO() {
-  return new Date().toISOString().slice(0, 10);
-}
-function daysAgoISO(n) {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() - n);
-  return d.toISOString().slice(0, 10);
-}
+const daysAgoISO = (n) => daysAgoUTC(n).toISOString().slice(0, 10);
 
 // SỬA LỖI THẬT (bản 11.55, theo báo cáo người dùng — "DIO theo ngành
 // hàng" luôn ra "Không có dữ liệu") — TRƯỚC ĐÂY tách STK_ID/DEPT_ID bằng
@@ -128,9 +124,10 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
     loadDiemStkMapping()
   ]);
   const stkLookup = buildStkIdLookup(diemMapping);
-  const khoStkIds = buildKhoStkIdSet(diemMapping); // Kho không tính (quy tắc A1)
+  // Kho (quy tắc A1) và cửa hàng đã đóng cửa không tính, cả tồn lẫn giá vốn hàng bán.
+  const excludedStkIds = new Set([...buildKhoStkIdSet(diemMapping), ...await loadClosedStkIds(daysAgoISO(0))]);
 
-  const to = todayISO();
+  const to = daysAgoISO(0);
   const from = daysAgoISO(COGS_WINDOW_DAYS);
   const salesRowsRaw = await fetchAllReportRows(
     pool,
@@ -162,7 +159,7 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
     const stkId = readStkId(row.dimensions);
     if (!stkId) continue;
     const info = stkLookup.get(stkId);
-    if (!info || khoStkIds.has(stkId)) continue; // chưa khai "Ánh xạ Điểm - STK_ID" thì không đoán tên; Kho không tính
+    if (!info || excludedStkIds.has(stkId)) continue; // chưa khai "Ánh xạ Điểm - STK_ID" thì không đoán tên; Kho không tính
     const entry = upsert(info.maDiem, info.tenSieuThi, readDeptId(row.dimensions), row.dimensions.TenNganhHang);
     entry.giaTriTon += Number(row.measures.GiaTriTon) || 0;
   }
@@ -170,7 +167,7 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
     const stkId = readStkId(row.dimensions);
     if (!stkId) continue;
     const info = stkLookup.get(stkId);
-    if (!info || khoStkIds.has(stkId)) continue;
+    if (!info || excludedStkIds.has(stkId)) continue;
     const doanhThu = Number(row.measures.DoanhThu) || 0;
     const laiGop = Number(row.measures.LaiGop) || 0;
     const entry = upsert(info.maDiem, info.tenSieuThi, readDeptId(row.dimensions), null);
@@ -239,8 +236,9 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
   // COGS_WINDOW_DAYS ngày gần nhất TÍNH ĐẾN HÔM NAY (from/to ở trên), còn
   // "Giá trị tồn" là snapshot TẠI THỜI ĐIỂM HIỆN TẠI — nêu rõ cả 2 để
   // tránh hiểu nhầm DIO áp dụng cho 1 "kỳ" cố định như báo cáo khác.
-  const periodLabel = `Giá vốn BQ tính theo ${COGS_WINDOW_DAYS} ngày gần nhất (${formatDateVN(from, '/')} - ${formatDateVN(to, '/')}) · Giá trị tồn tại thời điểm hiện tại`;
-  return { columns, rows: cappedRows, warnings, columnGroups: null, standaloneColumnColors: null, periodLabel };
+  const freshness = await describeFreshness(pool, ['tonkho_gtri_nganhhang'], 'Giá trị tồn');
+  const periodLabel = `Giá vốn BQ tính theo ${COGS_WINDOW_DAYS} ngày gần nhất (${formatDateVN(from, '/')} - ${formatDateVN(to, '/')}) · ${freshness.label}`;
+  return { columns, rows: cappedRows, warnings: [...freshness.warnings, ...(warnings || [])], columnGroups: null, standaloneColumnColors: null, periodLabel };
 }
 
 module.exports = { runDioNganhHangReport, describeColumns };

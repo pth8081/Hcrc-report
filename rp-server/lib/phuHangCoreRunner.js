@@ -60,6 +60,8 @@ const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeR
 const { loadCoreItemListByKho, getLastLoadError } = require('./coreItemList');
 const { loadDiemStkMapping, buildStkIdLookup, loadKhoStkIds } = require('./diemStkMapping');
 const { loadStoreScope } = require('./storeScope');
+const { loadClosedStkIds } = require('./closedStores');
+const { describeFreshness } = require('./dataFreshness');
 const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 const {
   getCustomComparisonRange, buildCustomComparisonColumns,
@@ -85,8 +87,9 @@ function formatDateVN(iso) {
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
 }
-function buildPeriodLabel({ wFrom, wTo, w1From, w1To }) {
-  return `Tuần này (W): ${formatDateVN(wFrom)} – ${formatDateVN(wTo)} · Tuần trước (W-1): ${formatDateVN(w1From)} – ${formatDateVN(w1To)}`;
+// Doanh số theo tuần đang chọn, còn tồn kho và % phủ luôn là số hiện tại: phải ghi riêng giờ của tồn kho, nhất là khi xem lại tuần cũ.
+function buildPeriodLabel({ wFrom, wTo, w1From, w1To, stockTime }) {
+  return `Tuần này (W): ${formatDateVN(wFrom)} – ${formatDateVN(wTo)} · Tuần trước (W-1): ${formatDateVN(w1From)} – ${formatDateVN(w1To)}${stockTime ? ` · ${stockTime.label}` : ''}`;
 }
 
 function resolveAnchor(filterValues) {
@@ -139,12 +142,12 @@ async function computeCoreData(filterValues) {
   // for bên dưới như cũ, không đổi kết quả.
   const allCoreCodes = [...new Set([...coreByKho.values()].flatMap(m => [...m.keys()]))];
   const stockDims = await loadLatestDimensionsForDomainByCode(pool, STOCK_DOMAIN, ['MaChiNhanh', 'TenChiNhanh', 'MaHangHienThi', 'TenHang'], 'MaHangHienThi', allCoreCodes, daysAgoUTC(35));
-  const khoStkIds = await loadKhoStkIds();
+  const excludedStkIds = new Set([...await loadKhoStkIds(), ...await loadClosedStkIds(todayUTC())]);
   const scope = await loadStoreScope(filterValues);
   const candidates = [];
   for (const [entityCode, info] of stockDims) {
     const d = info.dimensions;
-    if (!d.MaChiNhanh || khoStkIds.has(String(d.MaChiNhanh).trim())) continue; // Kho không tính
+    if (!d.MaChiNhanh || excludedStkIds.has(String(d.MaChiNhanh).trim())) continue; // Kho và cửa hàng đã đóng cửa không tính
     if (scope && !scope.hasStk(d.MaChiNhanh)) continue;
     const coreMapForKho = coreByKho.get(d.MaChiNhanh);
     if (!coreMapForKho || !d.MaHangHienThi || !coreMapForKho.has(d.MaHangHienThi)) continue;
@@ -160,7 +163,7 @@ async function computeCoreData(filterValues) {
   const entityCodes = candidates.map(c => c.entityCode);
   const today = todayUTC();
 
-  const [yesterdayStockByEntity, todaySalesByEntity, wSums, w1Sums, customSums, diemMapping] = await Promise.all([
+  const [yesterdayStockByEntity, todaySalesByEntity, wSums, w1Sums, customSums, diemMapping, stockTime] = await Promise.all([
     loadLatestMeasureBefore(pool, STOCK_DOMAIN, entityCodes, 'SoLuongTon', today),
     loadSumOnDate(pool, TODAY_SALES_DOMAIN, entityCodes, 'SoLuongBan', today),
     loadSumOverRange(pool, SALES_DETAIL_DOMAIN, entityCodes, ['SoLuongBan', 'DoanhThu'], wFrom, wTo),
@@ -168,7 +171,8 @@ async function computeCoreData(filterValues) {
     customRange
       ? loadSumOverRange(pool, SALES_DETAIL_DOMAIN, entityCodes, ['SoLuongBan', 'DoanhThu'], customRange.from, customRange.to)
       : Promise.resolve(new Map()),
-    loadDiemStkMapping()
+    loadDiemStkMapping(),
+    describeFreshness(pool, [STOCK_DOMAIN, TODAY_SALES_DOMAIN], 'Tồn kho và % phủ')
   ]);
   const stkLookup = buildStkIdLookup(diemMapping);
 
@@ -201,7 +205,7 @@ async function computeCoreData(filterValues) {
     };
   });
 
-  return { candidates: rows, coreByKho, warnings: [], anchor, wFrom, wTo, w1From, w1To, customRange };
+  return { candidates: rows, coreByKho, warnings: stockTime.warnings, stockTime, anchor, wFrom, wTo, w1From, w1To, customRange };
 }
 
 function describeChiTietColumns() {
