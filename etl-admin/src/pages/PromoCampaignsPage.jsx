@@ -502,8 +502,10 @@ function StoreWeightPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
   const [autoDays, setAutoDays] = useState(90);
   const [autoCalculating, setAutoCalculating] = useState(false);
   const [autoResult, setAutoResult] = useState(null);
+  const [weightWarnings, setWeightWarnings] = useState([]);
 
   function reload() {
+    api.get(`/promo-campaigns/${campaignId}/weight-check`).then(d => setWeightWarnings(d.warnings)).catch(err => setError(err.message));
     api.get(`/promo-campaigns/${campaignId}/store-weights`).then((data) => {
       setRows(data);
       onRowsChange?.(data.length);
@@ -594,6 +596,7 @@ function StoreWeightPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
     <div style={{ marginTop: 24 }}>
       <h3>Trọng số siêu thị</h3>
       {error && <div className="form-error"><p>{error}</p></div>}
+      {weightWarnings.map((w, i) => <div key={i} className="form-warning"><p>⚠️ {w}</p></div>)}
       {autoResult && (
         <p className="form-hint">
           ✅ Đã tính lại trọng số cho {autoResult.updated} siêu thị theo doanh thu từ {autoResult.from} đến {autoResult.to}.

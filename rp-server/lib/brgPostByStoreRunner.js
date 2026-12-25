@@ -16,7 +16,7 @@
 // file mẫu gốc: 1 trong 2 cột tháng LUÔN ĐỂ TRỐNG, khiến công thức trung
 // bình tự chia đôi SAI số liệu thật — xác nhận đây là số liệu NGOÀI hệ
 // thống, không phải thiếu sót code) — xem "bc-brg-weekly-post.md".
-const { loadCampaignData, buildStoreRows, divOrNull, buildCampaignHeader } = require('./brgWeeklyPostCore');
+const { loadCampaignData, buildStoreRows, divOrNull, buildCampaignHeader, weightWarnings } = require('./brgWeeklyPostCore');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
 
@@ -126,7 +126,7 @@ async function runBrgPostByStoreReport(definition, filterValues) {
 
   // displayTitle/periodLabel (bản 11.35) — xem buildCampaignHeader() ở
   // brgWeeklyPostCore.js.
-  return { columns, rows: groupedRows, columnGroups: null, columnSuperGroups: null, ...buildCampaignHeader(data) };
+  return { columns, rows: groupedRows, columnGroups: null, columnSuperGroups: null, warnings: weightWarnings(data), ...buildCampaignHeader(data) };
 }
 
 module.exports = { runBrgPostByStoreReport, buildColumns, buildGroupedRows };

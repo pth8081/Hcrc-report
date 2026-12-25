@@ -192,6 +192,8 @@ Tài liệu: `bc-brg-weekly-post.md`
   theo dòng Mart và cảnh báo. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
 - **"Trong so sieu thi"**: mã điểm và trọng số, dùng để **chia chỉ tiêu cả chuỗi về từng siêu thị** theo tỷ lệ.
   Trọng số tự tính lại theo doanh thu N ngày gần nhất (chọn N trước khi nhập).
+  Siêu thị không có trong sheet này, hoặc trọng số bằng 0, thì chỉ tiêu trên báo cáo bằng 0. Trang có câu nhắc màu vàng nêu tên các siêu thị đó ở bảng "Trọng số siêu thị".
+  Mã hàng áp dụng MiniMart mà không siêu thị MiniMart nào có trọng số thì báo cáo mất toàn bộ chỉ tiêu của mã đó ở các dòng siêu thị.
 
 Số bán thật và tồn kho báo cáo tự lấy, trong khoảng "Ngày bắt đầu" đến "Ngày kết thúc" của chiến dịch.
 Chiến dịch đã đóng chỉ xem được, bấm "Mở lại" nếu cần sửa.
