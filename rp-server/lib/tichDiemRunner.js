@@ -131,6 +131,8 @@ const storeNameOf = (mapping, r) => {
   return (mapping.get(r.MaDiem) || {}).tenSieuThi || `${r.MaDiem} (chưa khai tên)`;
 };
 
+const TALL_PDF_HEADER = { standaloneColumnFontColors: {} }; // khai trường này thì exportPdf.js nới dòng tiêu đề theo số dòng chữ; để trống là giữ màu chữ mặc định
+
 const CHI_TIET_COLUMNS = [
   { key: 'stt', label: 'TT', width: 0.5 },
   { key: 'ngay', label: 'Ngày', width: 0.9 },
@@ -339,7 +341,7 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
   if (sheet.value !== 'theoSieuThi') await attachCustomerNames(out);
   if (out.length) out.push({ ...total, [sheet.value === 'theoKhach' ? 'maThe' : 'tenSieuThi']: 'Tổng cộng', __isSubtotal: true, __isGrandTotal: true });
   assignSttIfPresent(out, columns);
-  return { ...base, columns, rows: out, warnings: [...warnings, ...capped.warnings], rowLimit: capHit ? REPORT_ROW_SAFETY_CAP : null };
+  return { ...base, columns, rows: out, ...TALL_PDF_HEADER, warnings: [...warnings, ...capped.warnings], rowLimit: capHit ? REPORT_ROW_SAFETY_CAP : null };
 }
 
 /** Giải thích khi khoảng ngày không nằm trọn trong chương trình, để không hiện bảng trống mà không rõ lý do. */
@@ -407,7 +409,7 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
   if (sheet.value !== 'theoSieuThi') await attachCustomerNames(out);
   if (hasRows) out.push(total);
   assignSttIfPresent(out, columns);
-  return { ...base, columns, rows: out, warnings: [...warnings, ...capped.warnings], rowLimit: capHit ? REPORT_ROW_SAFETY_CAP : null };
+  return { ...base, columns, rows: out, ...TALL_PDF_HEADER, warnings: [...warnings, ...capped.warnings], rowLimit: capHit ? REPORT_ROW_SAFETY_CAP : null };
 }
 
 module.exports = {
