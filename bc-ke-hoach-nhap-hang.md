@@ -40,6 +40,13 @@ nghĩa là **CHƯA ai nhập Kế hoạch cho ĐÚNG siêu thị/tháng đó**, 
 lỗi báo cáo. Liên hệ người lập kế hoạch để nhập bổ sung, không cần báo
 IT/Dev.
 
+**"GT chờ giao" tính thế nào**: với từng mã hàng trong từng đơn có ngày giao dự kiến trong 7 ngày vừa qua, lấy Giá trị đặt trừ Giá trị đã nhận, chỉ giữ phần còn thiếu, rồi cộng theo siêu thị. Từ bản 14.97 mã
+kho được cắt dấu cách ở cuối trước khi tìm siêu thị (DSMART lưu "12801       "). Trước đó không khớp nên cột này nhiều khả năng luôn bằng 0. Cột này trừ theo tiền: nhận đủ hàng mà giá nhập
+thấp hơn giá đặt thì phần chênh giá vẫn tính là còn chờ.
+
+**Chọn khoảng ngày cũ (bản 14.97)**: "Đã nhập NCC", "Nhận từ HUB" chỉ có số từ ngày hệ thống bắt đầu đồng bộ. Chọn khoảng ngày sớm hơn thì tiêu đề ghi "có số từ ngày dd/mm/yyyy" và web có câu nhắc. Số
+bằng 0 ở các ngày trước đó là chưa có dữ liệu, không phải không nhập hàng.
+
 **"Là kho HUB"** — cột THAM KHẢO thêm (không có trong yêu cầu gốc nhưng
 cần để người xem tự nhận biết dòng nào là 1 trong 5 siêu thị đóng vai trò
 kho trung chuyển) — đọc từ `etl.HubStores` (trang "Siêu thị HUB",

@@ -230,6 +230,10 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
   };
 }
 
+// Báo cáo tồn kho (bản 14.97): tồn là số hiện tại nên cửa hàng đã đóng thì không tính, không có lựa chọn "Gồm cửa hàng đã đóng cửa". Tới hết ngày
+// đóng cửa vẫn tính. Trả các mã kho phải loại vào ngày `asOf` (Date hoặc YYYY-MM-DD).
+const loadClosedStkIds = async (asOf) => (await loadRevenueStores({}, isoDate(asOf))).excludedStkIds;
+
 const storeDayKey = (key, date) => `${key}|${isoDate(date)}`;
 
 // Những ngày mà từng siêu thị có doanh thu được tính vào báo cáo (theo mã kho đang khai), từ các dòng ngày của domain doanhthu_*. Ghi theo
@@ -329,6 +333,6 @@ function addClosedStoresNote(result, stores, from, options) {
 
 module.exports = {
   INCLUDE_CLOSED_FIELD, INCLUDE_CLOSED_FILTER, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, CLOSED_SECTION_COLOR,
-  GRAND_TOTAL_WITH_CLOSED, isRevenueReport, withClosedStoreFilter, wantsClosed, loadClosedStores, loadRevenueStores,
+  GRAND_TOTAL_WITH_CLOSED, isRevenueReport, withClosedStoreFilter, wantsClosed, loadClosedStores, loadRevenueStores, loadClosedStkIds,
   revenueDaysOf, hasRevenueOn, loadClosedStoreBills, closedStoreBillRows, sumTransactionsByStore, earliestFrom, describeClosedStores, addClosedStoresNote
 };

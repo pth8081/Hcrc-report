@@ -97,10 +97,15 @@ const BLANK_DATE_MEANS_TODAY = new Set(['composite', 'nganhHangBrg', 'doanhThuTo
 // Khoảng so sánh / khoảng tuỳ chỉnh do runner tự diễn giải trong periodLabel.
 const COMPARISON_DATE_FIELDS = new Set(['soSanhTuyChinh', 'customRange']);
 
-function nowLabelVN() {
-  const iso = new Date(Date.now() + 7 * 3600 * 1000).toISOString();
+function dateTimeLabelVN(date) {
+  const iso = new Date(date.getTime() + 7 * 3600 * 1000).toISOString();
   return `${iso.slice(11, 16)} ${formatDateVN(iso.slice(0, 10), '/')}`;
 }
+const nowLabelVN = () => dateTimeLabelVN(new Date());
+
+// Báo cáo directDb đọc số hiện tại (tồn kho, danh mục): runner trả giờ đồng bộ trong periodLabel (lib/dataFreshness.js), tiêu đề không ghi
+// thêm giờ mở báo cáo.
+const SNAPSHOT_DIRECT_DOMAINS = new Set(['tonkho_chitiet_sku', 'pmh_full_barcode', 'pmh_trangthai_makho']);
 
 function snapshotPeriodLabel() {
   return `Số liệu mới nhất lấy lúc ${nowLabelVN()}`;
@@ -132,13 +137,14 @@ function describeDateFilters(definition, filterValues) {
     .filter(Boolean);
 }
 
-function describePeriod(definition, filterValues) {
+function describePeriod(definition, filterValues, hasSyncLabel) {
   if (BLANK_DATE_MEANS_TODAY.has(definition.sourceType)) {
     return [`Dữ liệu ${describeRangeValue(resolveRequestedRange(filterValues || {}))}`];
   }
   const selected = describeDateFilters(definition, filterValues);
   if (selected.length) return selected;
   const hasDateFilter = (definition.filters || []).some(f => (f.type === 'dateRange' || f.type === 'date') && !COMPARISON_DATE_FIELDS.has(f.field));
+  if (hasSyncLabel) return hasDateFilter ? ['Không giới hạn ngày'] : [];
   if (!hasDateFilter) return [snapshotPeriodLabel()];
   if (definition.sourceType === 'kehoachNhapHang') return ['Chưa chọn khoảng ngày'];
   return [BLANK_DATE_MEANS_ALL.has(definition.sourceType || 'directDb')
@@ -163,7 +169,8 @@ function rowLimitLabel(rowLimit) {
 function resolveReportHeading(definition, filterValues, result = {}) {
   const source = result.displayTitle || definition.exportTitle || definition.title || '';
   const isDirectDb = !definition.sourceType || definition.sourceType === 'directDb';
-  const period = describePeriod(definition, filterValues);
+  const hasSyncLabel = isDirectDb && !!result.periodLabel && SNAPSHOT_DIRECT_DOMAINS.has(definition.domain) && !source.includes(TITLE_DATE_TOKEN);
+  const period = describePeriod(definition, filterValues, hasSyncLabel);
   // Runner riêng trả periodLabel đủ thời gian. directDb chỉ trả ghi chú thêm (vd "Không gồm 3 cửa hàng đã đóng cửa").
   const runnerLabel = result.periodLabel || null;
   const limitLabel = rowLimitLabel(result.rowLimit);
@@ -199,5 +206,5 @@ function resolveReportHeading(definition, filterValues, result = {}) {
 
 module.exports = {
   resolveTitleWithDate, fileDateLabel, toFileName, formatDateVN, buildDateRangeFilterPeriodLabel,
-  describeDateFilters, snapshotPeriodLabel, nowLabelVN, resolveReportHeading, rowLimitLabel
+  describeDateFilters, snapshotPeriodLabel, nowLabelVN, dateTimeLabelVN, resolveReportHeading, rowLimitLabel, SNAPSHOT_DIRECT_DOMAINS
 };

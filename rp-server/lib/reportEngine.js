@@ -501,4 +501,4 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
 // DEDUP_PARTITION_KEY xuất thêm CHỈ để lib/adhocReportEngine.js dùng lại
 // (cùng lý do FIELD_NAME_RE ở trên — cùng service, không phải 2 bản sao
 // triển khai riêng như rp-server/api-server).
-module.exports = { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };
+module.exports = { runReport, buildFilterConditions, parseRow, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };

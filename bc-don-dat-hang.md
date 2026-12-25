@@ -24,6 +24,8 @@ bảng đầy đủ ở mục 5):
   (siêu thị, NCC, mã hàng): SL đặt (cộng mọi dòng 130/330), SL thực nhận
   (cộng mọi dòng 133/333 CÙNG Số đơn — xử lý đúng trường hợp nhận nhiều
   đợt), ra Chênh lệch SL + Tỷ lệ hoàn thành (%).
+  "Ngày đặt" là ngày của đơn đặt, không phải ngày nhận. Cách lọc ngày: xem
+  mục "2 báo cáo so sánh lọc theo ngày đặt" ngay dưới.
 - **Giá trị đặt/nhập hàng theo đơn** (`bc-gia-tri-dat-theo-don`/
   `bc-gia-tri-nhap-theo-don`) — gộp hết mặt hàng trong 1 đơn thành 1
   DÒNG DUY NHẤT (khác "Đơn đặt/nhập hàng" ở trên — 1 dòng/1 mặt hàng).
@@ -69,6 +71,18 @@ ra số vô nghĩa, giống lý do cột
 Ý NGHĨA KHÁC NHAU tuỳ báo cáo: ở "Đơn đặt hàng" là ngày đặt; ở "Đơn nhập
 hàng" là ngày của CHÍNH lần nhận đó (không phải ngày đặt gốc) — vì 1 đơn
 có thể nhận nhiều đợt, mỗi đợt 1 ngày khác nhau.
+
+**2 báo cáo so sánh lọc theo ngày đặt (bản 14.97, người dùng chốt 25/12/2026)** — áp dụng cho "So sánh đặt–nhận" và "So sánh giá trị đặt–nhập theo NCC":
+- Chọn khoảng ngày nào thì lấy các đơn ĐẶT trong khoảng đó, rồi cộng MỌI lần nhận của các đơn đó, kể cả nhận sau khoảng ngày đang chọn. Phiếu nhận của đơn đặt ở kỳ khác không tính vào kỳ này.
+- Ngày đặt của 1 đơn là ngày sớm nhất trong các dòng đặt (130/330) của đơn đó.
+- Ví dụ đặt 30 thùng ngày 28/11, nhận đủ 05/12. Xem tháng 11: đặt 30, nhận 30, hoàn thành 100%. Xem tháng 12: không có đơn này. Trước đó tháng 11 ra 0%, tháng 12 ra nhận 30 mà không có đặt.
+- Nhận mặt hàng không có trong đơn: thành 1 dòng riêng, SL đặt 0, "Ngày đặt" là ngày của đơn đó.
+- **Phiếu nhận không tìm thấy đơn đặt** (đặt trước khi hệ thống có dữ liệu, hoặc nhận không theo đơn): vẫn tính vào phần nhận, phần đặt bằng 0, lọc theo ngày nhận, "Ngày đặt" để trống, xếp cuối bảng. Tiêu đề và
+  web ghi rõ số phiếu và giá trị, ví dụ "Có 2 phiếu nhận không tìm thấy đơn đặt, giá trị 11.000 đồng".
+- Xem lại 1 tháng cũ thì số nhận có thể tăng dần khi hàng về thêm, vì luôn tính mọi lần nhận tới lúc xem.
+- 5 báo cáo còn lại không đổi: "Đơn nhập hàng", "Giá trị nhập hàng theo đơn" vẫn lọc theo ngày nhận.
+
+**Tên siêu thị (bản 14.97)**: mã kho từ DSMART có dấu cách ở cuối. Dòng không tra được siêu thị theo mã kho nguyên gốc và theo BU_ID thì cắt dấu cách rồi tra lại. Siêu thị chưa khai BuId trước đó hiện "(chưa khai tên)" thì nay hiện đúng tên.
 
 **"Mã hàng"/"Tên hàng"** — cột "Mã hàng" hiển thị là `SKU_CODE` (mã hiển
 thị thật trên DSMART16, KHÔNG phải `SKU_ID` nội bộ), "Tên hàng" lấy từ

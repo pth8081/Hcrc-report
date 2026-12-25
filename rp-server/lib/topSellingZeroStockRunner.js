@@ -59,7 +59,7 @@
 // 4), và useDonDatHangForNcc/pendingWindowDays nói ở mục 5b.
 //
 // filterValues: { rankWindow: '1'|'7'|'30'|'daily' (mặc định '1'),
-//                 branches: [MaChiNhanh,...] (rỗng/bỏ trống = tất cả),
+//                 branches: [MaChiNhanh,...] (rỗng/bỏ trống = tất cả; chỉ lọc dòng hiện ra, KHÔNG đổi xếp hạng cả chuỗi),
 //                 topLimit: '50'|'100' (TUỲ CHỌN, mặc định definition.topN) }.
 //
 // Dimensions domain salesDomain/stockDomain PHẢI có sẵn MaChiNhanh/
@@ -72,7 +72,8 @@ const { loadKhoStkIds, khoExclusionSql } = require('./diemStkMapping');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { todayUTC, loadLatestMeasureBefore, loadLatestMeasure, loadSumOnDate } = require('./reportFactsHelpers');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
-const { nowLabelVN } = require('./reportTitleDate');
+const { loadClosedStkIds } = require('./closedStores');
+const { describeFreshness } = require('./dataFreshness');
 const { loadDonDatHangPendingReceivedByEntity } = require('./donDatHangTonKhoHelper');
 
 const RANK_WINDOWS = ['1', '7', '30', 'daily'];
@@ -83,13 +84,12 @@ const RANK_WINDOWS = ['1', '7', '30', 'daily'];
 // trong ngày. Đây CHỈ dùng để chọn TOP N bán chạy — tồn kho ước tính ở
 // bước 3 LUÔN dùng "hôm nay" thật, độc lập với lựa chọn này.
 function resolveDateRange(rankWindow) {
-  const now = new Date();
-  const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const today = todayUTC();
   if (rankWindow === 'daily') {
-    return { from: todayUTC, to: todayUTC };
+    return { from: today, to: today };
   }
   const days = rankWindow === '7' ? 7 : rankWindow === '30' ? 30 : 1;
-  const to = new Date(todayUTC);
+  const to = new Date(today);
   to.setUTCDate(to.getUTCDate() - 1);
   const from = new Date(to);
   from.setUTCDate(from.getUTCDate() - (days - 1));
@@ -106,9 +106,9 @@ function formatDateVN(d) {
 // bán (rankWindow, người xem tự chọn) VÀ tồn kho ước tính LUÔN tính tại
 // "hôm nay" (độc lập rankWindow) — periodLabel nêu RÕ CẢ 2, tránh hiểu
 // nhầm "khoảng ngày" áp dụng luôn cho số tồn kho hiển thị.
-function buildPeriodLabel(from, to) {
+function buildPeriodLabel(from, to, freshness) {
   const rangeLabel = from.getTime() === to.getTime() ? `ngày ${formatDateVN(from)}` : `từ ${formatDateVN(from)} đến ${formatDateVN(to)}`;
-  return `Xếp hạng theo doanh số bán ${rangeLabel} · Tồn kho lấy lúc ${nowLabelVN()}`;
+  return `Xếp hạng theo doanh số bán ${rangeLabel} · ${freshness.label}`;
 }
 
 // width — trọng số bề rộng cột lúc XUẤT Excel/PDF (mặc định 1 nếu bỏ
@@ -193,7 +193,7 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
   const rankWindow = RANK_WINDOWS.includes(filterValues.rankWindow) ? filterValues.rankWindow : '1';
   const { from, to } = resolveDateRange(rankWindow);
   const today = todayUTC();
-  const branchFilter = Array.isArray(filterValues.branches) ? filterValues.branches.filter(Boolean).map(String) : [];
+  const branchFilter = Array.isArray(filterValues.branches) ? filterValues.branches.filter(Boolean).map(v => String(v).trim()) : []; // giá trị ô chọn có thể kèm dấu cách ở cuối
 
   // Bước 1+2 — tổng Qty bán mỗi thực thể trong kỳ XẾP HẠNG (rankWindow),
   // chỉ nơi có bán > 0.
@@ -202,21 +202,11 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
   salesRequest.input('dateFrom', sql.Date, from);
   salesRequest.input('dateTo', sql.Date, to);
   let salesWhere = 'Domain = @domain AND EventDate >= @dateFrom AND EventDate <= @dateTo';
-  if (branchFilter.length) {
-    const names = branchFilter.map((v, i) => {
-      const p = `branch${i}`;
-      salesRequest.input(p, sql.NVarChar(100), v);
-      return `@${p}`;
-    });
-    // MaChiNhanh (bản 11.51, SỬA LỖI HIỆU NĂNG THẬT — xem dwh/schema.sql) —
-    // TRƯỚC ĐÂY lọc qua JSON_VALUE(Dimensions,'$.MaChiNhanh') trực tiếp
-    // trong WHERE, KHÔNG SARGable, buộc quét hết domain/khoảng ngày rồi mới
-    // loại bỏ chi nhánh không khớp — ĐÚNG lớp lỗi đã sửa ở MaHangHienThi
-    // bản 11.38. Lọc thẳng theo cột persisted-như-không-PERSISTED mới thêm.
-    salesWhere += ` AND MaChiNhanh IN (${names.join(', ')})`;
-  }
-  const khoCondition = khoExclusionSql(salesRequest, 'MaChiNhanh', await loadKhoStkIds());
-  if (khoCondition) salesWhere += ` AND ${khoCondition}`; // Kho không tính, cả khi xếp hạng Top N
+  // Ô "Chi nhánh" KHÔNG đưa vào câu này (bản 14.97): Top N và "Tổng SL bán (cả chuỗi)" luôn tính trên cả chuỗi, chọn chi nhánh chỉ để lọc dòng
+  // hiện ra ở dưới. Kho và cửa hàng đã đóng cửa thì loại hẳn, cả khi xếp hạng.
+  const excludedStkIds = new Set([...await loadKhoStkIds(), ...await loadClosedStkIds(today)]);
+  const storeCondition = khoExclusionSql(salesRequest, 'MaChiNhanh', excludedStkIds);
+  if (storeCondition) salesWhere += ` AND ${storeCondition}`;
   const salesResult = await salesRequest.query(`
     SELECT
       EntityCode,
@@ -230,13 +220,8 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
     GROUP BY EntityCode
     HAVING SUM(CAST(JSON_VALUE(Measures, '$.SoLuongBan') AS DECIMAL(18,4))) > 0
   `);
-  if (!salesResult.recordset.length) return { columns: describeColumns(definition), rows: [], periodLabel: buildPeriodLabel(from, to) };
-
-  // entityCodes — TẤT CẢ thực thể (Chi nhánh+Mã hàng) có bán > 0 trong kỳ,
-  // không cắt trước (cần đủ để tính tồn kho ở bước dưới cho MỌI chi nhánh
-  // của các Mã hàng sẽ lọt Top N chuỗi, không biết trước ĐÚNG mã nào lọt
-  // tới khi tính xong tổng cả chuỗi — xem topSkuCodes bên dưới).
-  const entityCodes = salesResult.recordset.map(r => r.EntityCode);
+  const freshness = await describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho');
+  if (!salesResult.recordset.length) return { columns: describeColumns(definition), rows: [], warnings: freshness.warnings, periodLabel: buildPeriodLabel(from, to, freshness) };
 
   // topSkuCodes (bản 12.78, SỬA LỖI THẬT — theo yêu cầu người dùng: "top 50
   // của từng siêu thị thì hơi ít, phải là top 50 của CHUỖI") — CỘNG DỒN số
@@ -262,6 +247,11 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
       .slice(0, topN)
       .map(([skuCode]) => skuCode)
   );
+
+  // Dòng được hiện: mã lọt Top N của cả chuỗi, ở chi nhánh đang chọn (không chọn = mọi chi nhánh). Lọc trước khi tra tồn kho cho nhẹ.
+  const visibleRows = salesResult.recordset.filter(row => topSkuCodes.has(row.SkuCode)
+    && (!branchFilter.length || branchFilter.includes(String(row.BranchCode || '').trim())));
+  const entityCodes = visibleRows.map(r => r.EntityCode);
 
   // Bước 3 + Bước 5 (tuỳ chọn) — tồn kho ƯỚC TÍNH HÔM NAY = tồn "hôm qua"
   // (dòng gần nhất TRƯỚC hôm nay trong stockDomain) − bán "hôm nay" (LUÔN
@@ -289,8 +279,7 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
   // Không có dòng tồn kho "hôm qua" nào (chưa từng đồng bộ) -> KHÔNG đủ căn
   // cứ kết luận hết hàng, loại bỏ thay vì coi như 0.
   const candidates = [];
-  for (const row of salesResult.recordset) {
-    if (!topSkuCodes.has(row.SkuCode)) continue;
+  for (const row of visibleRows) {
     const yesterdayStock = yesterdayStockByEntity.get(row.EntityCode);
     if (yesterdayStock === undefined || yesterdayStock === null) continue;
     const todaySales = todaySalesByEntity.get(row.EntityCode) || 0;
@@ -351,7 +340,7 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
   const columns = describeColumns(definition);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
   assignSttIfPresent(cappedRows, columns);
-  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
+  return { columns, rows: cappedRows, warnings: [...freshness.warnings, ...(warnings || [])], periodLabel: buildPeriodLabel(from, to, freshness) };
 }
 
 module.exports = { runTopZeroStockReport, resolveDateRange, RANK_WINDOWS };

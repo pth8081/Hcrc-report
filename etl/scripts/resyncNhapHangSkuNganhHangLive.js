@@ -63,10 +63,13 @@ async function main() {
   const countResult = await dwhPool.request()
     .input('domain', sql.VarChar(50), DOMAIN)
     .input('sourceSystem', sql.VarChar(50), sourceSystem)
-    .query('SELECT COUNT(*) AS SoLuong FROM dwh.ReportFacts WHERE Domain = @domain AND SourceSystem = @sourceSystem');
-  const soLuong = countResult.recordset[0].SoLuong;
+    .query('SELECT COUNT(*) AS SoLuong, CONVERT(char(10), MIN(EventDate), 103) AS TuNgay FROM dwh.ReportFacts WHERE Domain = @domain AND SourceSystem = @sourceSystem');
+  const { SoLuong: soLuong, TuNgay: tuNgay } = countResult.recordset[0];
 
   console.log(`Job "${job.Name}" (Id ${job.Id}), SourceSystem="${sourceSystem}": ${soLuong} dòng dwh.ReportFacts sẽ bị xoá + kéo lại (bao gồm cả dòng "mồ côi" MaThucThe cũ chưa có hậu tố 133/333). Job "Nhập hàng theo ngành hàng" (domain khác) KHÔNG bị đụng tới.`);
+
+  // Nguồn này không có job Lịch sử (bản 14.97): xoá rồi đọc lại thì tháng nào DSMART16 không còn giữ sẽ mất hẳn.
+  console.log(`🛑 CẢNH BÁO: đang có số từ ngày ${tuNgay || '(chưa có)'}. Tháng nào DSMART16 không còn giữ sẽ MẤT HẲN sau khi chạy, không lấy lại được. Chạy "SELECT MIN(TRAN_DATE) FROM dbo.STRANS" trên DSMART16 trước: ngày đó muộn hơn ${tuNgay || 'ngày đang có'} thì KHÔNG truyền --confirm.`);
 
   if (!confirmed) {
     console.log('\n(Chưa làm gì cả — đây là xem trước. Truyền --confirm để thực sự xoá + reset đồng bộ lại.)');

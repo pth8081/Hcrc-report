@@ -6,8 +6,10 @@
 // nhưng CÙNG công thức đọc measures/dimensions bên dưới).
 const { sql } = require('../db');
 
+// "Hôm nay" theo giờ Việt Nam, trả dạng 0 giờ UTC của ngày đó để so với EventDate (kiểu DATE). Trước bản 14.97 lấy theo giờ quốc tế nên từ
+// 0 giờ tới 7 giờ sáng báo cáo tồn kho lùi 1 ngày.
 function todayUTC() {
-  const now = new Date();
+  const now = new Date(Date.now() + 7 * 3600 * 1000);
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 

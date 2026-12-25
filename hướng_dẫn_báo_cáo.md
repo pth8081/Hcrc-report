@@ -1896,6 +1896,19 @@ liệt kê. Dùng hàm có sẵn, không viết lại:
 
 **VIEW Lịch sử mới** ghép các bảng `STRANS_YYYYMM` với `STRANS_EOM` phải loại khỏi `STRANS_EOM` các tháng đã có bảng riêng, xem biến `@archivedMonths` trong các file ở `deploy/VIEW DSMART16_EOM/`.
 
+## 16.5. Báo cáo đọc số hiện tại (tồn kho, danh mục): giờ đồng bộ, ngày bắt đầu có số, cửa hàng đã đóng (bản 14.97)
+
+| Việc | Dùng | Lưu ý |
+|---|---|---|
+| Ghi giờ của số liệu | `rp-server/lib/dataFreshness.js:describeFreshness(pool, [domain...], 'Tồn kho')` | Trả `label` để ghép vào `periodLabel`, `warnings` để trả ra web. Không tự ghi giờ mở báo cáo. Nhiều nguồn thì lấy nguồn cũ nhất, quá 24 giờ thì cảnh báo. Không đọc được thì ghi giờ mở báo cáo như cũ. Báo cáo `directDb`: thêm domain vào `SNAPSHOT_DIRECT_DOMAINS` ở `reportTitleDate.js` |
+| Nhắc "có số từ ngày ..." | `describeFirstDate(pool, domain, từ ngày)` cùng file | Cho nguồn chỉ có job Live. Báo cáo `directDb`: thêm domain vào `LIVE_ONLY_DOMAINS` ở `reportRunner.js` |
+| Loại cửa hàng đã đóng ở báo cáo tồn kho | `closedStores.js:loadClosedStkIds(hôm nay)` | Trả các mã kho phải loại, gộp chung với mã Kho |
+| Cộng tồn các kho của 1 siêu thị | `storeStock.js:sumStockByStore()` | "Cảnh báo hàng tồn", "Tồn kho theo ngưỡng" |
+| "Hôm nay" | `reportFactsHelpers.js:todayUTC()`, `daysAgoUTC(n)` | Theo giờ Việt Nam. Không dùng `new Date().toISOString()` để lấy ngày |
+
+`describeFreshness()` chỉ đúng với nguồn ghi mốc `ngay_dong_bo_du` hoặc nguồn mà mỗi lượt ghi lại mọi dòng của ngày mới nhất (`tonkho_sku`, `tonkho_gtri_nganhhang`, `pmh_full_barcode`, `pmh_trangthai_makho`). Nguồn chỉ ghi
+dòng thay đổi mà không có mốc (bảng giá, khuyến mại) thì không dùng, sẽ báo quá hạn sai.
+
 ## 17. Danh mục báo cáo — TOÀN BỘ báo cáo đã có + file hướng dẫn riêng
 
 **Theo yêu cầu người dùng (bản 9.64)** — bảng này là "bản tổng hợp" DUY

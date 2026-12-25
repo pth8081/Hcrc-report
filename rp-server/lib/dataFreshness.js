@@ -1,0 +1,81 @@
+// lib/dataFreshness.js — Số liệu trong kho dữ liệu lấy từ DSMART lúc nào, và có từ ngày nào (bản 14.97).
+//
+// Báo cáo tồn kho, danh mục trước đây ghi "lấy lúc" là giờ mở báo cáo: đồng bộ hỏng 2 ngày vẫn ghi giờ hiện tại.
+const { sql } = require('../db');
+const { MARKER_DOMAIN } = require('./snapshotDay');
+const { formatDateVN, nowLabelVN, dateTimeLabelVN } = require('./reportTitleDate');
+
+const STALE_AFTER_HOURS = 24; // các job tồn kho, danh mục chạy từ 15 phút tới 4 giờ 1 lần
+const SAMPLE_ROWS = 200;
+const CACHE_TTL_MS = 30 * 1000; // xuất file gọi lại cho từng trang 5000 dòng
+const cache = new WeakMap(); // pool -> Map(khoá -> { expiresAt, value })
+
+async function cached(pool, key, load) {
+  if (!cache.has(pool)) cache.set(pool, new Map());
+  const entries = cache.get(pool);
+  const hit = entries.get(key);
+  if (hit && hit.expiresAt > Date.now()) return hit.value;
+  const value = await load();
+  entries.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, value });
+  return value;
+}
+
+// Job ghi mốc sau mỗi lượt (etl/lib/snapshotDay.js, salesDayReconcile.js) thì đọc mốc. Domain không có mốc thì mỗi lượt ghi lại mọi dòng của
+// ngày mới nhất, nên chỉ cần xem vài dòng của ngày đó (đọc theo chỉ mục Domain + EventDate), không quét cả domain hàng triệu dòng.
+function loadDomainSyncedAt(pool, domain) {
+  return cached(pool, `sync|${domain}`, async () => {
+    const result = await pool.request()
+      .input('domain', sql.VarChar(50), domain)
+      .input('markerDomain', sql.VarChar(50), MARKER_DOMAIN)
+      .input('entity', sql.NVarChar(100), domain)
+      .query(`
+        SELECT (SELECT MAX(SyncedAt) FROM dwh.ReportFacts WHERE Domain = @markerDomain AND EntityCode = @entity) AS MarkedAt,
+               (SELECT MAX(SyncedAt) FROM (
+                  SELECT TOP (${SAMPLE_ROWS}) SyncedAt FROM dwh.ReportFacts WHERE Domain = @domain ORDER BY EventDate DESC
+               ) newest) AS WrittenAt
+      `);
+    const { MarkedAt, WrittenAt } = result.recordset[0];
+    return [MarkedAt, WrittenAt].filter(Boolean).sort((a, b) => b - a)[0] || null;
+  });
+}
+
+/**
+ * Trả { label, warnings } cho dòng thời gian của báo cáo. Báo cáo đọc nhiều nguồn thì lấy nguồn CŨ nhất.
+ * Không biết giờ đồng bộ thì ghi giờ mở báo cáo như trước, không làm hỏng báo cáo.
+ */
+async function describeFreshness(pool, domains, subject = 'Số liệu') {
+  let times = [];
+  try {
+    times = (await Promise.all(domains.filter(Boolean).map(d => loadDomainSyncedAt(pool, d)))).filter(Boolean);
+  } catch (err) {
+    console.warn(`⚠️  [dataFreshness] Không đọc được giờ đồng bộ của ${domains.join(', ')}: ${err.message}`);
+  }
+  if (!times.length) return { label: `${subject} lấy lúc ${nowLabelVN()}`, warnings: [] };
+  const oldest = new Date(Math.min(...times));
+  const at = dateTimeLabelVN(oldest);
+  if (Date.now() - oldest.getTime() <= STALE_AFTER_HOURS * 3600 * 1000) return { label: `${subject} lấy từ DSMART lúc ${at}`, warnings: [] };
+  return {
+    label: `${subject} lấy từ DSMART lúc ${at}, ĐÃ QUÁ ${STALE_AFTER_HOURS} GIỜ CHƯA CẬP NHẬT`,
+    warnings: [`${subject} đồng bộ từ DSMART lần cuối lúc ${at}, đã quá ${STALE_AFTER_HOURS} giờ nên có thể không còn đúng. Báo quản trị kiểm tra job đồng bộ ở trang ETL.`]
+  };
+}
+
+const isoDate = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
+
+// Nguồn chỉ có job Live thì chỉ có số từ ngày bắt đầu đồng bộ. Người xem chọn khoảng ngày sớm hơn thì nhắc, để không hiểu nhầm là không phát sinh.
+async function describeFirstDate(pool, domain, from, subject = 'Báo cáo này') {
+  if (!from) return { label: null, warnings: [] };
+  const first = await cached(pool, `first|${domain}`, async () => {
+    const result = await pool.request().input('domain', sql.VarChar(50), domain)
+      .query('SELECT MIN(EventDate) AS FirstDate FROM dwh.ReportFacts WHERE Domain = @domain');
+    return result.recordset[0].FirstDate;
+  });
+  if (!first || isoDate(from) >= isoDate(first)) return { label: null, warnings: [] };
+  const day = formatDateVN(isoDate(first), '/');
+  return {
+    label: `${subject === 'Báo cáo này' ? 'Có' : `${subject} có`} số từ ngày ${day}`,
+    warnings: [`${subject} chỉ có số từ ngày ${day}, là ngày bắt đầu đồng bộ. Các ngày trước đó trong khoảng bạn chọn không có số, không phải là không phát sinh.`]
+  };
+}
+
+module.exports = { describeFreshness, describeFirstDate, STALE_AFTER_HOURS };

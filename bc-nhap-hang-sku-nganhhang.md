@@ -23,6 +23,14 @@ hàng/đơn đặt hàng đã có), ngoài Ngành hàng/Siêu thị/Khoảng ng�
 Đây là báo cáo HOÀN TOÀN MỚI, KHÔNG sửa/ảnh hưởng báo cáo gốc
 `bc-nhap-hang-nganhhang` (vẫn chạy y nguyên, không đổi gì).
 
+**Chọn khoảng ngày cũ (bản 14.97)**: báo cáo chỉ có số từ ngày hệ thống bắt đầu đồng bộ. Chọn khoảng ngày sớm hơn thì tiêu đề ghi "Có số từ ngày dd/mm/yyyy" và web có câu nhắc. Báo cáo "Nhập hàng theo ngành hàng"
+có đủ lịch sử nên tháng cũ 2 báo cáo lệch nhau là đúng.
+
+🛑 **KHÔNG chạy `node etl/scripts/resyncNhapHangSkuNganhHangLive.js --confirm` như 1 bước triển khai thường (cảnh báo bản 14.97).** Script này xoá HẾT số của nguồn `nhaphang_sku_nganhhang` rồi đọc lại từ
+DSMART16. Nguồn này không có job Lịch sử. **Tháng nào DSMART16 không còn giữ thì mất hẳn, không lấy lại được.** Các báo cáo bị ảnh hưởng: Nhập hàng theo mã hàng, và cột Nhà cung cấp ở Forecast Post,
+Cảnh báo tồn, Truy xuất hàng hoá. Bắt buộc phải chạy thì hỏi người dùng trước và so 2 ngày này: `SELECT MIN(EventDate) FROM dwh.ReportFacts WHERE Domain='nhaphang_sku_nganhhang'` (HCRC_DWH) và
+`SELECT MIN(TRAN_DATE) FROM dbo.STRANS` (DSMART16). Ngày ở DSMART16 muộn hơn thì KHÔNG chạy. Các câu "vài phút, dùng lại nguyên vẹn" ở dưới là ghi chép cũ, theo cảnh báo này.
+
 **Công thức Nhập hàng**: NGUYÊN BẢN giống báo cáo gốc — `dbo.STRANS`,
 `TRANS_CODE='333'` (nhập hàng mua chung qua Fuji — ĐÚNG phạm vi đã chốt ở
 "báo cáo doanh thu-nhập hàng theo ngành hàng.md", KHÔNG mở rộng thêm

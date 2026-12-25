@@ -16,6 +16,9 @@
 // Công thức tồn kho ước tính hôm nay DÙNG LẠI NGUYÊN VẸN công thức đã chốt
 // ở lib/topSellingZeroStockRunner.js — xem lib/reportFactsHelpers.js.
 //
+// Siêu thị có nhiều mã kho (bản 14.97, người dùng chốt 25/12/2026, giống ASM): cộng tồn các kho rồi mới so với ngưỡng, mỗi mã hàng 1 dòng/siêu
+// thị. Trước đó xét từng kho nên kho chính còn 60, kho phụ 0 thì vẫn cảnh báo.
+//
 // Phạm vi dữ liệu theo siêu thị (bản 8.51, filterValues.__storeScope do
 // SERVER tự gắn) — lọc NGAY TỪ DANH SÁCH NGƯỠNG theo MaDiem (khớp đúng cấp
 // lưu trong etl.StockAlertThresholds, không cần quy đổi qua STK_ID trước
@@ -23,7 +26,7 @@
 //
 // DefinitionJson bắt buộc: { stockDomain, salesDomain }. Tuỳ chọn:
 // dataSourceId.
-// filterValues: { branches: [STK_ID,...] (rỗng = tất cả) }.
+// filterValues: { branches: [STK_ID,...] (rỗng = tất cả; chọn 1 kho thì ra siêu thị có kho đó, tồn vẫn cộng đủ các kho) }.
 const { getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const {
@@ -31,6 +34,9 @@ const {
 } = require('./reportFactsHelpers');
 const { loadDiemStkMapping } = require('./diemStkMapping');
 const { loadStockAlertThresholds } = require('./stockAlertThresholds');
+const { sumStockByStore } = require('./storeStock');
+const { loadClosedStkIds } = require('./closedStores');
+const { describeFreshness } = require('./dataFreshness');
 const { assignSttIfPresent } = require('./reportCellFormat');
 const { fetchSupplierInfoByMaHang } = require('./supplierLookup');
 
@@ -60,7 +66,7 @@ async function runStockAlertReport(definition, filterValues = {}) {
     throw new Error('Báo cáo thiếu cấu hình stockDomain/salesDomain (stockAlert)');
   }
   const storeScope = filterValues.__storeScope;
-  const branchFilter = Array.isArray(filterValues.branches) ? filterValues.branches.filter(Boolean).map(String) : [];
+  const branchFilter = Array.isArray(filterValues.branches) ? filterValues.branches.filter(Boolean).map(v => String(v).trim()) : []; // giá trị ô chọn có thể kèm dấu cách ở cuối
 
   // Bước 1 — nạp ngưỡng đã khai, lọc theo phạm vi siêu thị NGAY Ở CẤP MaDiem
   // (trước khi quy đổi STK_ID, khác stockThresholdRunner).
@@ -76,14 +82,17 @@ async function runStockAlertReport(definition, filterValues = {}) {
   // siêu thị đó gộp nhiều kho ảo — hiếm nhưng không loại trừ, xem
   // lib/diemStkMapping.js).
   const diemMapping = await loadDiemStkMapping();
+  const today = todayUTC();
+  const closedStkIds = await loadClosedStkIds(today);
   const thresholdByStkAndHang = new Map();
   const maDiemByStk = new Map();
   for (const t of thresholdRows) {
     const info = diemMapping.get(t.maDiem);
     if (info && String(info.loaiChuoi || '').toUpperCase() === 'KHO') continue; // Kho không tính
     if (!info) continue; // MaDiem chưa khai ở "Ánh xạ Điểm - STK_ID" -> bỏ qua, không phải lỗi
-    for (const stk of info.maStkMoi) {
-      if (branchFilter.length && !branchFilter.includes(stk)) continue;
+    const stkIds = info.maStkMoi.filter(stk => !closedStkIds.has(stk)); // cửa hàng đã đóng cửa không tính
+    if (branchFilter.length && !stkIds.some(stk => branchFilter.includes(stk))) continue;
+    for (const stk of stkIds) {
       thresholdByStkAndHang.set(`${stk}|${t.maHang}`, t);
       maDiemByStk.set(stk, t.maDiem);
     }
@@ -109,7 +118,6 @@ async function runStockAlertReport(definition, filterValues = {}) {
   const entityCodes = candidates.map(c => c.entityCode);
 
   // Bước 4 — Y HỆT công thức đã chốt ở topSellingZeroStockRunner.js.
-  const today = todayUTC();
   // nhaCungCap (bản 12.99, theo yêu cầu người dùng — "tự động điền từ danh
   // mục NCC thật thay vì gõ tay") — tra qua lib/supplierLookup.js (domain
   // `nhaphang_sku_nganhhang`, vốn có sẵn SUPP_ID/SUPP_NAME_U qua JOIN
@@ -122,23 +130,24 @@ async function runStockAlertReport(definition, filterValues = {}) {
   // (vd domain nhập hàng tạm thời chậm) KHÔNG được làm sập CẢ báo cáo —
   // sập về Map rỗng, cột "Nhà cung cấp" rơi về giá trị admin tự khai (nếu
   // có) hoặc để trống, các cột còn lại (tồn kho/ngưỡng) vẫn hiện đúng.
-  const [yesterdayStockByEntity, todaySalesByEntity, supplierByMaHang] = await Promise.all([
+  const [yesterdayStockByEntity, todaySalesByEntity, supplierByMaHang, freshness] = await Promise.all([
     loadLatestMeasureBefore(pool, definition.stockDomain, entityCodes, 'SoLuongTon', today),
     loadSumOnDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan', today),
-    fetchSupplierInfoByMaHang(pool, [...new Set(candidates.map(c => c.MaHangHienThi))]).catch(() => new Map())
+    fetchSupplierInfoByMaHang(pool, [...new Set(candidates.map(c => c.MaHangHienThi))]).catch(() => new Map()),
+    describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho')
   ]);
 
   const rows = [];
-  for (const c of candidates) {
-    const yesterdayStock = yesterdayStockByEntity.get(c.entityCode);
-    if (yesterdayStock === undefined || yesterdayStock === null) continue;
-    const todaySales = todaySalesByEntity.get(c.entityCode) || 0;
-    const tonKho = yesterdayStock - todaySales;
+  const stores = sumStockByStore({
+    candidates, yesterdayStockByEntity, todaySalesByEntity,
+    storeOf: (stk) => ({ key: maDiemByStk.get(stk), name: (diemMapping.get(maDiemByStk.get(stk)) || {}).tenSieuThi })
+  });
+  for (const { first: c, maKho, tenKho, tonKho } of stores) {
     if (!(tonKho < c.threshold.nguongCanhBao)) continue;
 
     rows.push({
-      maKho: c.MaChiNhanh,
-      tenKho: c.TenChiNhanh || c.MaChiNhanh,
+      maKho,
+      tenKho,
       maDiem: maDiemByStk.get(c.MaChiNhanh) || c.threshold.maDiem,
       maHang: c.MaHangHienThi,
       tenHang: c.threshold.tenHang || c.TenHang,
@@ -154,7 +163,7 @@ async function runStockAlertReport(definition, filterValues = {}) {
 
   const columns = describeColumns();
   assignSttIfPresent(rows, columns);
-  return { columns, rows };
+  return { columns, rows, warnings: freshness.warnings, periodLabel: freshness.label };
 }
 
 module.exports = { runStockAlertReport };

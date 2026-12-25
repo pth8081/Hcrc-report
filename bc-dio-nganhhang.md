@@ -31,6 +31,11 @@ không đáng kể.
 **Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi Giá trị tồn, Giá vốn bình quân và ô chọn siêu thị.
 Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì không hiện.
 
+**Không tính cửa hàng đã đóng cửa (bản 14.97)**: mã kho khai ở trang ETL "Cửa hàng đóng cửa" bị loại từ ngày sau ngày đóng cửa, cả ở Giá trị tồn lẫn Giá vốn bình quân. Tới hết ngày đóng cửa vẫn tính bình thường. Báo cáo tồn kho không có ô chọn "Gồm cửa hàng đã đóng cửa".
+
+**Giờ của số liệu (bản 14.97)**: tiêu đề ghi "Giá trị tồn lấy từ DSMART lúc HH:mm dd/mm/yyyy", là giờ đồng bộ gần nhất (job chạy 4 giờ 1 lần). Quá 24 giờ chưa đồng bộ thì ghi thêm "ĐÃ QUÁ 24 GIỜ CHƯA
+CẬP NHẬT" và web có câu cảnh báo. 90 ngày của giá vốn tính tới hôm nay theo giờ Việt Nam.
+
 ## 2. Nguồn dữ liệu
 
 ### 2a. "Giá trị tồn" — domain MỚI `tonkho_gtri_nganhhang`

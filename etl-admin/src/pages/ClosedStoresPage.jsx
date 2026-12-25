@@ -140,6 +140,7 @@ export default function ClosedStoresPage() {
         <li>Đến hết <strong>ngày đóng cửa</strong>, cửa hàng vẫn tính bình thường.</li>
         <li>Từ ngày hôm sau, báo cáo mặc định không tính cửa hàng này, kể cả doanh thu trước đó trong năm.</li>
         <li>Người xem chọn &quot;Gồm cửa hàng đã đóng cửa&quot; trên báo cáo thì cửa hàng hiện thành nhóm riêng và cộng vào tổng.</li>
+        <li>Báo cáo tồn kho (trừ ASM) cũng bỏ cửa hàng này từ ngày hôm sau, không có ô chọn để hiện lại.</li>
         <li>Khai theo mã kho nên siêu thị mới dùng lại mã điểm cũ vẫn có số riêng.</li>
       </ul>
       <p>

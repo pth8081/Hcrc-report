@@ -28,6 +28,14 @@ nhóm 4 báo cáo kia.
 **Không tính Kho (bản 14.67)**: mã kho thuộc Điểm có Loại chuỗi = `KHO` ở "Ánh xạ Điểm - STK_ID" bị loại khỏi từng dòng, dòng Tổng, file Excel/PDF và ô chọn Siêu thị.
 Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai ánh xạ thì vẫn giữ nguyên như trước.
 
+**Không tính cửa hàng đã đóng cửa (bản 14.97)**: mã kho khai ở trang ETL "Cửa hàng đóng cửa" bị loại từ ngày sau ngày đóng cửa, cả ở dòng Tổng và file Excel/PDF. Tới hết ngày đóng cửa vẫn tính bình thường. Báo cáo tồn kho không có ô chọn "Gồm cửa hàng đã đóng cửa".
+
+**Giờ của số liệu (bản 14.97)**: tiêu đề ghi "Số liệu lấy từ DSMART lúc HH:mm dd/mm/yyyy", là giờ job đồng bộ xong lượt gần nhất, không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì ghi thêm "ĐÃ QUÁ 24 GIỜ
+CHƯA CẬP NHẬT" và web có câu cảnh báo.
+
+**Nhà cung cấp trống (đang chờ kiểm tra)**: NCC lấy từ lần đặt, nhập gần nhất có trong `STRANS` của DSMART16. Nếu CSDL này chỉ giữ tháng hiện tại thì mã không nhập trong tháng sẽ trống NCC và mất khi lọc
+theo NCC, kênh mua. Kiểm tra bằng `SELECT MIN(TRAN_DATE) FROM dbo.STRANS;` trên DSMART16.
+
 ## 2. Việc cần làm (theo đúng thứ tự)
 
 | # | Việc | Ai làm |

@@ -9,8 +9,8 @@
 // CÔNG THỨC — ĐÚNG công thức ĐÃ XÁC NHẬN, đang chạy thật ở báo cáo "So sánh
 // đặt–nhận" (`lib/purchaseOrderRunner.js:aggregateByOrder()`), KHÔNG phải
 // công thức mới: với MỖI đơn (nhóm theo BU_ID + SoDon + MaHangHienThi),
-// SoLuongTheoDon = tổng SL các dòng ĐẶT (LoaiGiaoDich 133/130/330),
-// SoLuongThucNhan = tổng SL các dòng NHẬN (333) CÙNG đơn đó (xử lý đúng
+// SoLuongTheoDon = tổng SL các dòng ĐẶT (LoaiGiaoDich 130/330),
+// SoLuongThucNhan = tổng SL các dòng NHẬN (133/333) CÙNG đơn đó (xử lý đúng
 // trường hợp 1 đơn nhận NHIỀU LẦN). "Chờ nhập" của 1 đơn = phần dương của
 // (SoLuongTheoDon - SoLuongThucNhan) — CLAMP VỀ 0 THEO TỪNG ĐƠN TRƯỚC KHI
 // cộng dồn nhiều đơn lại (đơn khác bị nhận THỪA do nhập sai KHÔNG được phép
@@ -18,8 +18,12 @@
 // CỘNG DỒN qua mọi đơn ĐẶT trong `pendingWindowDays` ngày gần nhất (mặc
 // định 90 — đơn đặt quá 90 ngày vẫn chưa nhận coi như không còn ý nghĩa
 // "đang chờ nhập" thực tế nữa, theo thống nhất với người dùng bản 9.95).
-// "Đã nhập hôm nay" = tổng SL mọi dòng `333` có EventDate = đúng hôm nay,
+// "Đã nhập hôm nay" = tổng SL mọi dòng `133`/`333` có EventDate = đúng hôm nay,
 // KHÔNG cần nhóm theo đơn (chỉ cần tổng đã về trong ngày).
+//
+// SỬA bản 14.97: trước đây coi nhầm `133` là ĐẶT (nó là NHẬP hàng mua riêng, người dùng xác nhận bản 10.12) và chỉ tìm đơn theo `133`. Hậu quả:
+// đơn mua riêng đã nhận đủ 40 vẫn ghi "chờ nhập 80", đơn mua chung chưa giao thì để trống. Cả 2 câu còn bỏ dòng trùng do job Live và job Lịch sử
+// cùng lưu 1 phiếu (cùng cách với reportFactsHelpers.js:dedupeReportRows()).
 //
 // GIỚI HẠN QUAN TRỌNG (đã báo cho người dùng, bản 9.95) — domain
 // `don_dat_hang` CHỈ có dữ liệu từ NHÀ CUNG CẤP (NCC), KHÔNG có "Điều
@@ -45,6 +49,7 @@
 // phòng được qua BU_ID mới bị bỏ qua (cực hiếm, dữ liệu rác).
 const { sql } = require('../db');
 const { loadDiemStkMapping } = require('./diemStkMapping');
+const { todayUTC } = require('./reportFactsHelpers');
 
 const DON_DAT_HANG_DOMAIN = 'don_dat_hang';
 const DEFAULT_PENDING_WINDOW_DAYS = 90;
@@ -54,10 +59,10 @@ function dayOnly(d) {
 }
 
 // "Chờ nhập (NCC)" — xem công thức đầy đủ ở đầu file. CTE RecentOrders chỉ
-// lọc NGÀY ĐẶT (133) trong cửa sổ — KHÔNG lọc EventDate của dòng NHẬN (333)
+// lọc NGÀY ĐẶT (130/330) trong cửa sổ — KHÔNG lọc EventDate của dòng NHẬN (133/333)
 // nữa (đã rút kinh nghiệm lỗi bản 9.17 ở purchaseOrderRunner.js: lọc trước
 // khi gộp theo đơn làm rụng mất dòng cần ghép cặp) — PerOrder JOIN lại toàn
-// bộ dòng (133 VÀ 333) của ĐÚNG những đơn đó, bất kể dòng 333 rơi ngày nào.
+// bộ dòng đặt VÀ nhận của ĐÚNG những đơn đó, bất kể dòng nhận rơi ngày nào.
 // SỬA LỖI HIỆU NĂNG THẬT (bản 11.51, xem dwh/schema.sql cột LoaiGiaoDich/
 // SoDon/MaDiem) — TRƯỚC ĐÂY lọc/JOIN/GROUP BY hoàn toàn qua JSON_VALUE()
 // tính trực tiếp trong câu lệnh, KHÔNG qua index nào (RecentOrders quét
@@ -77,25 +82,31 @@ async function queryChoNhapNcc(pool, pendingFrom, today) {
       SELECT DISTINCT SoDon, MaDiem AS BuId
       FROM dwh.ReportFacts
       WHERE Domain = @domain
-        AND LoaiGiaoDich = '133'
+        AND LoaiGiaoDich IN ('130','330')
         AND EventDate >= @pendingFrom AND EventDate <= @today
     ),
-    PerOrder AS (
-      SELECT ro.BuId, ro.SoDon, f.MaHangHienThi AS SkuCode,
-        -- MaKho (bản 11.70) — MAX() thay vì đưa vào RecentOrders/JOIN key,
-        -- TRÁNH fan-out nếu 1 đơn (hiếm) có dòng lệch MaKho — xem chú thích
-        -- đầu file. 1 đơn thực tế chỉ về đúng 1 kho nên MAX() luôn đúng.
-        MAX(f.MaKho) AS MaKho,
-        SUM(CASE WHEN f.LoaiGiaoDich IN ('133','130','330')
-                 THEN CAST(JSON_VALUE(f.Measures, '$.SoLuong') AS DECIMAL(18,4)) ELSE 0 END) AS SoLuongTheoDon,
-        SUM(CASE WHEN f.LoaiGiaoDich = '333'
-                 THEN CAST(JSON_VALUE(f.Measures, '$.SoLuong') AS DECIMAL(18,4)) ELSE 0 END) AS SoLuongThucNhan
+    OrderLines AS (
+      SELECT ro.BuId, ro.SoDon, f.MaHangHienThi, f.MaKho, f.LoaiGiaoDich, f.Measures,
+        ROW_NUMBER() OVER (PARTITION BY f.EntityCode, f.EventDate ORDER BY f.SyncedAt DESC, f.Id DESC) AS rn
       FROM dwh.ReportFacts f
       INNER JOIN RecentOrders ro
         ON f.SoDon = ro.SoDon
         AND f.MaDiem = ro.BuId
       WHERE f.Domain = @domain
-      GROUP BY ro.BuId, ro.SoDon, f.MaHangHienThi
+    ),
+    PerOrder AS (
+      SELECT f.BuId, f.SoDon, f.MaHangHienThi AS SkuCode,
+        -- MaKho (bản 11.70) — MAX() thay vì đưa vào RecentOrders/JOIN key,
+        -- TRÁNH fan-out nếu 1 đơn (hiếm) có dòng lệch MaKho — xem chú thích
+        -- đầu file. 1 đơn thực tế chỉ về đúng 1 kho nên MAX() luôn đúng.
+        MAX(f.MaKho) AS MaKho,
+        SUM(CASE WHEN f.LoaiGiaoDich IN ('130','330')
+                 THEN CAST(JSON_VALUE(f.Measures, '$.SoLuong') AS DECIMAL(18,4)) ELSE 0 END) AS SoLuongTheoDon,
+        SUM(CASE WHEN f.LoaiGiaoDich IN ('133','333')
+                 THEN CAST(JSON_VALUE(f.Measures, '$.SoLuong') AS DECIMAL(18,4)) ELSE 0 END) AS SoLuongThucNhan
+      FROM OrderLines f
+      WHERE f.rn = 1
+      GROUP BY f.BuId, f.SoDon, f.MaHangHienThi
     )
     SELECT BuId, MaKho, SkuCode,
       SUM(CASE WHEN SoLuongTheoDon - SoLuongThucNhan > 0 THEN SoLuongTheoDon - SoLuongThucNhan ELSE 0 END) AS ChoNhap
@@ -106,7 +117,7 @@ async function queryChoNhapNcc(pool, pendingFrom, today) {
   return result.recordset;
 }
 
-// "Đã nhập hôm nay (NCC)" — tổng SL dòng 333 đúng hôm nay, không cần nhóm
+// "Đã nhập hôm nay (NCC)" — tổng SL dòng 133/333 đúng hôm nay, không cần nhóm
 // theo đơn (chỉ cần tổng đã về trong ngày, không quan tâm đơn nào).
 async function queryDaNhapHomNayNcc(pool, today) {
   const req = pool.request();
@@ -115,10 +126,15 @@ async function queryDaNhapHomNayNcc(pool, today) {
   const result = await req.query(`
     SELECT MaDiem AS BuId, MaKho, MaHangHienThi AS SkuCode,
       SUM(CAST(JSON_VALUE(Measures, '$.SoLuong') AS DECIMAL(18,4))) AS DaNhap
-    FROM dwh.ReportFacts
-    WHERE Domain = @domain AND EventDate = @today
-      AND LoaiGiaoDich = '333'
-      AND MaHangHienThi IS NOT NULL
+    FROM (
+      SELECT MaDiem, MaKho, MaHangHienThi, Measures,
+        ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS rn
+      FROM dwh.ReportFacts
+      WHERE Domain = @domain AND EventDate = @today
+        AND LoaiGiaoDich IN ('133','333')
+        AND MaHangHienThi IS NOT NULL
+    ) lines
+    WHERE rn = 1
     GROUP BY MaDiem, MaKho, MaHangHienThi
   `);
   return result.recordset;
@@ -277,7 +293,7 @@ function expandToEntityMap(rows, qtyField, buIdToMaDiem, diemMapping) {
 // pool PHẢI là pool DWH (đọc dwh.ReportFacts) — KHÁC pool ETL_DIEM_STK mà
 // loadDiemStkMapping() tự mở riêng, không cần truyền vào đây.
 async function loadDonDatHangPendingReceivedByEntity(pool, { today, pendingWindowDays } = {}) {
-  const todayDay = dayOnly(today || new Date());
+  const todayDay = dayOnly(today || todayUTC());
   const windowDays = Number.isFinite(Number(pendingWindowDays)) && Number(pendingWindowDays) > 0
     ? Number(pendingWindowDays) : DEFAULT_PENDING_WINDOW_DAYS;
   const pendingFrom = new Date(todayDay);

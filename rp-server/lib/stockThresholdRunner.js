@@ -16,8 +16,10 @@
 // SERVER tự gắn — xem routes/reports.js) — null = "Toàn bộ" (HO), mảng
 // MaDiem = CHỈ các siêu thị đó — tự lọc TRỰC TIẾP theo MaChiNhanh (STK_ID),
 // KHÁC lib/compositeReportRunner.js (báo cáo đó remap theo mã Điểm trước
-// khi lọc) vì báo cáo này vẫn hiển thị Ở CẤP KHO (STK_ID), không gộp lên
-// cấp Điểm — xem lib/diemStkMapping.js:resolveStoreScopeStkIds().
+// khi lọc) — xem lib/diemStkMapping.js:resolveStoreScopeStkIds().
+//
+// Siêu thị có nhiều mã kho (bản 14.97, người dùng chốt 25/12/2026, giống ASM): cộng tồn các kho rồi mới so với mức, mỗi mã hàng 1 dòng/siêu thị
+// (xem lib/storeStock.js). Kho chưa khai ở "Ánh xạ Điểm - STK_ID" thì vẫn đứng riêng.
 //
 // DefinitionJson bắt buộc: { stockDomain, salesDomain }. Tuỳ chọn:
 // dataSourceId.
@@ -30,7 +32,10 @@ const { getPoolForDataSource } = require('./dataSourcePool');
 const {
   todayUTC, daysAgoUTC, loadLatestMeasureBefore, loadLatestMeasureWithDate, loadSumOnDate, loadLatestDimensionsForDomain
 } = require('./reportFactsHelpers');
-const { resolveStoreScopeStkIds, loadKhoStkIds } = require('./diemStkMapping');
+const { resolveStoreScopeStkIds, loadKhoStkIds, loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
+const { sumStockByStore } = require('./storeStock');
+const { loadClosedStkIds } = require('./closedStores');
+const { describeFreshness } = require('./dataFreshness');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 async function resolvePool(definition) {
@@ -75,7 +80,7 @@ async function runStockThresholdReport(definition, filterValues = {}, pagination
   const pool = await resolvePool(definition);
   const today = todayUTC();
   const threshold = resolveThreshold(filterValues);
-  const branchFilter = Array.isArray(filterValues.branches) ? filterValues.branches.filter(Boolean).map(String) : [];
+  const branchFilter = Array.isArray(filterValues.branches) ? filterValues.branches.filter(Boolean).map(v => String(v).trim()) : []; // giá trị ô chọn có thể kèm dấu cách ở cuối
   const scopeStkIds = await resolveStoreScopeStkIds(filterValues.__storeScope);
   if (scopeStkIds && !scopeStkIds.size) return { columns: describeColumns(), rows: [] };
 
@@ -86,48 +91,48 @@ async function runStockThresholdReport(definition, filterValues = {}, pagination
   // triệu dòng, quét không giới hạn ngày từng gây Timeout/cạn connection
   // pool.
   const stockDims = await loadLatestDimensionsForDomain(pool, definition.stockDomain, ['MaChiNhanh', 'TenChiNhanh', 'MaHangHienThi', 'TenHang'], daysAgoUTC(35));
-  const khoStkIds = await loadKhoStkIds();
+  const excludedStkIds = new Set([...await loadKhoStkIds(), ...await loadClosedStkIds(today)]);
+  const stkLookup = buildStkIdLookup(await loadDiemStkMapping());
+  const storeOf = (stk) => { const info = stkLookup.get(stk); return { key: info ? info.maDiem : `kho ${stk}`, name: info && info.tenSieuThi }; };
+  const wantedStores = new Set(branchFilter.map(stk => storeOf(stk).key)); // chọn 1 kho vẫn cộng đủ các kho của siêu thị đó
   const candidates = [];
   for (const [entityCode, info] of stockDims) {
     const d = info.dimensions;
-    if (!d.MaChiNhanh || khoStkIds.has(String(d.MaChiNhanh).trim())) continue; // Kho không tính
+    if (!d.MaChiNhanh || excludedStkIds.has(String(d.MaChiNhanh).trim())) continue; // Kho và cửa hàng đã đóng cửa không tính
     if (scopeStkIds && !scopeStkIds.has(d.MaChiNhanh)) continue;
-    if (branchFilter.length && !branchFilter.includes(d.MaChiNhanh)) continue;
+    if (wantedStores.size && !wantedStores.has(storeOf(d.MaChiNhanh).key)) continue;
     candidates.push({ entityCode, ...d });
   }
   if (!candidates.length) return { columns: describeColumns(), rows: [] };
   const entityCodes = candidates.map(c => c.entityCode);
 
-  const [yesterdayStockByEntity, todaySalesByEntity, lastSaleByEntity] = await Promise.all([
+  const [yesterdayStockByEntity, todaySalesByEntity, lastSaleByEntity, freshness] = await Promise.all([
     loadLatestMeasureBefore(pool, definition.stockDomain, entityCodes, 'SoLuongTon', today),
     loadSumOnDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan', today),
-    loadLatestMeasureWithDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan')
+    loadLatestMeasureWithDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan'),
+    describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho')
   ]);
 
   const rows = [];
-  for (const c of candidates) {
-    const yesterdayStock = yesterdayStockByEntity.get(c.entityCode);
-    if (yesterdayStock === undefined || yesterdayStock === null) continue;
-    const todaySales = todaySalesByEntity.get(c.entityCode) || 0;
-    const tonKho = yesterdayStock - todaySales;
+  for (const { first: c, entityCodes: storeEntityCodes, maKho, tenKho, tonKho } of sumStockByStore({ candidates, yesterdayStockByEntity, todaySalesByEntity, storeOf })) {
     if (threshold.mode === 'below' && !(tonKho < threshold.value)) continue;
     if (threshold.mode === 'above' && !(tonKho > threshold.value)) continue;
 
-    const lastSale = lastSaleByEntity.get(c.entityCode);
+    const lastSaleDate = storeEntityCodes.map(e => (lastSaleByEntity.get(e) || {}).eventDate).filter(Boolean).sort((a, b) => b - a)[0];
     rows.push({
-      maKho: c.MaChiNhanh,
-      tenKho: c.TenChiNhanh || c.MaChiNhanh,
+      maKho,
+      tenKho,
       maHang: c.MaHangHienThi,
       tenHang: c.TenHang,
       tonKho,
-      ngayBanCuoi: lastSale ? formatDateOnly(lastSale.eventDate) : null
+      ngayBanCuoi: lastSaleDate ? formatDateOnly(lastSaleDate) : null
     });
   }
 
   const columns = describeColumns();
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
   assignSttIfPresent(cappedRows, columns);
-  return { columns, rows: cappedRows, warnings };
+  return { columns, rows: cappedRows, warnings: [...freshness.warnings, ...(warnings || [])], periodLabel: freshness.label };
 }
 
 module.exports = { runStockThresholdReport };

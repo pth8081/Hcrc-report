@@ -10,7 +10,8 @@
 // hệ thống cột/công thức chung của 'directDb' chỉ đọc ĐÚNG 1 domain.
 const { sumNumericField, assignSttIfPresent } = require('./reportCellFormat');
 const { buildDateRangeFilterPeriodLabel } = require('./reportTitleDate');
-const { loadKeHoachNhapHangData } = require('./kehoachNhapHangCore');
+const { loadKeHoachNhapHangData, NHAPHANG_DOMAIN } = require('./kehoachNhapHangCore');
+const { describeFirstDate } = require('./dataFreshness');
 
 function describeColumns() {
   return [
@@ -77,7 +78,11 @@ async function runKeHoachNhapHangReport(definition, filterValues = {}) {
 
   const { rows: finalRows, warnings } = buildGroupedAndSummaryRows(visibleRows);
   assignSttIfPresent(finalRows, columns);
-  return { columns, rows: finalRows, warnings, periodLabel: buildDateRangeFilterPeriodLabel(definition, filterValues) };
+  const firstDate = await describeFirstDate(dwhPool, NHAPHANG_DOMAIN, eventDate.from, '"Đã nhập NCC", "Nhận từ HUB"');
+  return {
+    columns, rows: finalRows, warnings: [...warnings, ...firstDate.warnings],
+    periodLabel: [buildDateRangeFilterPeriodLabel(definition, filterValues), firstDate.label].filter(Boolean).join(' · ') || null
+  };
 }
 
 // buildGroupedAndSummaryRows — nhóm chi tiết theo "Mart"/"Minimart"

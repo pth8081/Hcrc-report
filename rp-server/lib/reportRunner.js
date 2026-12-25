@@ -8,7 +8,9 @@ const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
 const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
-const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, addClosedStoresNote } = require('./closedStores');
+const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, loadClosedStkIds, addClosedStoresNote } = require('./closedStores');
+const { SNAPSHOT_DIRECT_DOMAINS } = require('./reportTitleDate');
+const { describeFreshness, describeFirstDate } = require('./dataFreshness');
 const { runApiReport, runApiReportAllPages } = require('./apiReportClient');
 const { runExternalReport } = require('./externalReportClient');
 const { runCompositeReport } = require('./compositeReportRunner');
@@ -87,7 +89,10 @@ async function withStoresExcluded(definition, filterValues) {
   const field = directDbKhoField(definition);
   if (!field || definition.excludeKho) return definition;
   const khoStkIds = await loadKhoStkIds();
-  if (!isRevenueReport(definition)) return { ...definition, excludeKho: { field, stkIds: khoStkIds } };
+  if (!isRevenueReport(definition)) {
+    // Tồn kho hiện tại: không tính cả cửa hàng đã đóng cửa.
+    return { ...definition, excludeKho: { field, stkIds: new Set([...khoStkIds, ...await loadClosedStkIds(vietnamTodayISO())]) } };
+  }
   const dateFilter = (definition.filters || []).find(f => f.type === 'dateRange');
   const range = (dateFilter && (filterValues || {})[dateFilter.field]) || {};
   const stores = await loadRevenueStores(filterValues, range.to || vietnamTodayISO());
@@ -412,12 +417,23 @@ async function runDefinition(definition, filterValues, pagination) {
     if (totalRow) projectedRows.push(totalRow);
   }
   assignSttIfPresent(projectedRows, columns);
+  const note = await describeDirectDbData(pool, definition, filterValues);
   const result = {
     columns, rows: projectedRows,
     columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null,
-    periodLabel: null // thời gian do resolveReportHeading() ghi theo bộ lọc ngày
+    periodLabel: note.label, // khoảng ngày do resolveReportHeading() ghi theo bộ lọc ngày
+    warnings: note.warnings
   };
   return definition.closedStoresNote ? definition.closedStoresNote(result) : result;
+}
+
+// Nguồn chỉ có job Live, chọn khoảng ngày trước ngày đầu tiên có số thì phải nhắc.
+const LIVE_ONLY_DOMAINS = new Set(['nhaphang_sku_nganhhang', 'pmh_gianhap_km', 'pmh_gianhap_thuong']);
+
+function describeDirectDbData(pool, definition, filterValues) {
+  if (SNAPSHOT_DIRECT_DOMAINS.has(definition.domain)) return describeFreshness(pool, [definition.domain]);
+  if (LIVE_ONLY_DOMAINS.has(definition.domain)) return describeFirstDate(pool, definition.domain, ((filterValues || {}).eventDate || {}).from);
+  return { label: null, warnings: undefined };
 }
 
 // buildGrandTotalRow (bản 11.73, theo yêu cầu người dùng — "cho tôi thêm
