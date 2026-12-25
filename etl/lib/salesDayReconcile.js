@@ -20,6 +20,7 @@ const { MARKER_DOMAIN } = require('./snapshotDay');
 // ngayTrong: có ngày chỉ có 1, 2 phiếu, huỷ hết là cả ngày trống. Các ngày khác vẫn đọc được thì sau 24 giờ coi là huỷ thật.
 // trongLaDung: VIEW chỉ trả dòng đang có lỗi, sửa hết thì trống là đúng. Ngày trống của tháng đang mở luôn được xoá sau 24 giờ.
 // ngayToi: chứng từ có thể ghi ngày sau hôm nay, đọc thêm phần đó khoảng 1 giờ 1 lần (chỉ thêm và sửa).
+// thua: có ngày (chủ nhật, lễ) chỉ vài kho có phiếu, xem isBeingPurged().
 // theoNgay: job khai cột "cập nhật lúc" khác cột ngày (giờ bán cuối trong ngày), khi đối soát thì đọc nguồn theo cột ngày, xem dayJob().
 // KHÔNG thêm domain của 4 báo cáo "Doanh thu cuối ngày" vào đây khi chưa hỏi người dùng.
 const SALES_DAY_DOMAINS = new Map([
@@ -33,11 +34,11 @@ const SALES_DAY_DOMAINS = new Map([
   ['hoadon_khoanggia_chinhanh', { matDong: 'xoa', motDong: true }],
   ['pmh_gianhap_thuong', { matDong: 'xoa', ngayTrong: true }],
   ['pmh_gianhap_km', { matDong: 'xoa', ngayTrong: true }],
-  ['nhaphang_sku_nganhhang', { matDong: 'xoa' }],
-  ['nhaphang_nganhhang', { matDong: 'xoa', motDong: true }],
+  ['nhaphang_sku_nganhhang', { matDong: 'xoa', thua: true }],
+  ['nhaphang_nganhhang', { matDong: 'xoa', motDong: true, thua: true }],
   ['doanhthu_nganhhang', { matDong: 'xoa', motDong: true }],    // 2 nguồn doanh thu thêm ở bản 14.97, để có chốt chặn isBeingPurged() lúc DSMART dọn tháng cũ
   ['doanhthu_the_chinhanh', { matDong: 'xoa', motDong: true }],
-  ['nhaphang_chinhanh', { matDong: 'xoa', motDong: true }],
+  ['nhaphang_chinhanh', { matDong: 'xoa', motDong: true, thua: true }],
   ['check_lech_thue_rvorder', { matDong: 'xoa', trongLaDung: true }], // mã thực thể bắt đầu bằng số chứng từ, coi mỗi chứng từ như 1 kho
   ['don_dat_hang', { matDong: 'xoa', kho: 'MaKho', ngayToi: true }]
 ]);
@@ -182,10 +183,10 @@ function splitMissing({ domain, stored, source, sourceEmpty = !source.size, sour
 // Ngày của tháng trước (mùng 1 đến mùng 5): huỷ phiếu chỉ làm giảm số ở 1, 2 kho; từ 3 kho và quá 20% số kho cùng mất trên 30%
 // là DSMART dọn tháng cũ sớm hơn mọi khi, đọc vào là ghi đè số thiếu. Đã thấy ở 1 ngày, 1 nguồn thì ngừng đọc cả tháng trước trong 24 giờ, cho mọi job
 // của CSDL đó: nguồn ít dòng (doanh thu theo ngành hàng...) có ngày không đủ dấu hiệu để tự nhận ra. Job Lịch sử lấy lại số đúng từ mùng 11.
-// Chỉ nguồn có số của mọi siêu thị mỗi ngày mới được báo dấu hiệu cho nguồn khác. Nguồn thưa (bán buôn, voucher, giá nhập, đơn hàng) vài phiếu bị huỷ, sửa
+// Chỉ nguồn có số của mọi siêu thị mỗi ngày mới được báo dấu hiệu cho nguồn khác. Nguồn thưa (nhập hàng, bán buôn, voucher, giá nhập, đơn hàng) vài phiếu bị huỷ, sửa
 // đã đủ tụt mạnh nên chỉ tự giữ số của nó, khi quá nửa số kho cùng tụt. Check lệch thuế: chứng từ sửa đúng thì biến mất là bình thường, không xét.
 const PURGE_MIN_STORES = 3, PURGE_STORE_RATIO = 0.2, PURGE_SPARSE_STORE_RATIO = 0.5, PURGE_DROP_RATIO = 0.3;
-const isSparse = (domain) => { const c = SALES_DAY_DOMAINS.get(domain) || {}; return !!(c.itDong || c.ngayTrong || c.ngayToi || c.trongLaDung); };
+const isSparse = (domain) => { const c = SALES_DAY_DOMAINS.get(domain) || {}; return !!(c.thua || c.itDong || c.ngayTrong || c.ngayToi || c.trongLaDung); };
 const purgeSeenAt = new Map(); // DataSourceId -> lần gần nhất thấy dấu hiệu dọn
 const isPurging = (job, now) => now.getTime() - (purgeSeenAt.get(job.DataSourceId) ?? -Infinity) < DAY_MS;
 function isBeingPurged(domain, stored, source) {
