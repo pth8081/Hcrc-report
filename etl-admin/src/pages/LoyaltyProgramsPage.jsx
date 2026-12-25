@@ -1,0 +1,383 @@
+// pages/LoyaltyProgramsPage.jsx — Trang "Chương trình tích điểm" (bản 15.0), dùng cho "Báo cáo tích điểm" (bc-tich-diem.md).
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../lib/api';
+import DataTable from '../components/DataTable';
+import DateInput from '../components/DateInput';
+import Modal from '../components/Modal';
+import { useRowSelection } from '../lib/useRowSelection';
+
+const EMPTY_CONDITION = { tu: '', den: '', phanTram: '' };
+const EMPTY_FORM = { name: '', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], emails: '', soNgayTra: '7', diemToiDa: '', dieuKien: [EMPTY_CONDITION] };
+const STATUS = {
+  CHO: { label: 'Chờ tới ngày', color: '#8a6d00' }, CHAY: { label: 'Đang chạy', color: '#1b7a3d' },
+  DUNG: { label: 'Tạm dừng', color: '#8a6d00' }, DONG: { label: 'Đã đóng', color: '#5a6672' }
+};
+const SCOPES = [['ALL', 'Tất cả Mart và Mini Mart'], ['MART', 'Chỉ Mart'], ['MINIMART', 'Chỉ Mini Mart'], ['STORES', 'Chọn từng siêu thị']];
+
+const vn = (n) => Number(n).toLocaleString('vi-VN');
+const dateVN = (iso) => (iso || '').slice(0, 10).split('-').reverse().join('/');
+const conditionText = (c) => `Từ ${vn(c.tu)} ${c.den === null ? 'trở lên' : `đến dưới ${vn(c.den)}`}: ${vn(c.phanTram)}%`;
+const digits = (s) => String(s).replace(/\D/g, '');
+
+// Ô tiền: hiện dấu chấm phân cách, lưu số trần.
+function MoneyInput({ value, onChange, ...rest }) {
+  return <input inputMode="numeric" value={value === '' || value === null ? '' : vn(value)} onChange={(e) => onChange(digits(e.target.value))} {...rest} />;
+}
+
+function toForm(p) {
+  return {
+    name: p.name, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, emails: p.emails, soNgayTra: String(p.soNgayTra),
+    diemToiDa: p.diemToiDa ? String(p.diemToiDa) : '',
+    dieuKien: p.dieuKien.map(c => ({ tu: String(c.tu), den: c.den === null ? '' : String(c.den), phanTram: String(c.phanTram).replace('.', ',') }))
+  };
+}
+
+// Gõ % kiểu Việt Nam "2,5" hay "2.5" đều được.
+const toPayload = (f) => ({ ...f, dieuKien: f.dieuKien.map(c => ({ ...c, phanTram: String(c.phanTram).trim().replace(',', '.') })) });
+
+function PreviewResult({ result }) {
+  const sum = (key) => result.byCondition.reduce((s, c) => s + c[key], 0);
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <h3>Tính thử trên bill thật từ {dateVN(result.from)} đến {dateVN(result.to)}</h3>
+      <DataTable
+        columns={[
+          { key: 'ten', label: 'Điều kiện' },
+          { key: 'soBill', label: 'Số bill đạt', render: r => vn(r.soBill) },
+          { key: 'giaTri', label: 'Giá trị bill', render: r => vn(r.giaTri) },
+          { key: 'diem', label: 'Điểm khách được hưởng', render: r => vn(r.diem) },
+          { key: 'congThem', label: 'Chương trình cộng thêm', render: r => vn(r.congThem) }
+        ]}
+        rows={[
+          ...result.byCondition.map(c => ({ ...c, Id: c.dieuKien, ten: conditionText(c) })),
+          { Id: 'tong', ten: 'Tổng cộng', soBill: sum('soBill'), giaTri: sum('giaTri'), diem: sum('diem'), congThem: sum('congThem') }
+        ]}
+      />
+      <p className="form-hint">
+        Có {vn(result.tongBill)} bill quẹt thẻ trong các ngày này.
+        {result.chamTran ? ` ${vn(result.chamTran)} bill bị giới hạn bởi điểm tối đa.` : ''} Chưa lưu gì, chưa ghi gì vào DSMART.
+      </p>
+    </div>
+  );
+}
+
+export default function LoyaltyProgramsPage() {
+  const [data, setData] = useState({ programs: [], job: null, jobNeeded: false });
+  const [stores, setStores] = useState([]);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [editing, setEditing] = useState(null);
+  const [formError, setFormError] = useState('');
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [togglingId, setTogglingId] = useState(null);
+  const [endingId, setEndingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [duplicating, setDuplicating] = useState(null); // { source, newName }
+  const [savingDuplicate, setSavingDuplicate] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const selection = useRowSelection(row => row.id);
+  const formRef = useRef(null);
+
+  function reload() {
+    api.get('/loyalty-programs').then(setData).catch(err => setError(err.message));
+  }
+  useEffect(() => {
+    reload();
+    api.get('/loyalty-programs/stores').then(setStores).catch(err => setError(err.message));
+  }, []);
+
+  const set = (patch) => { setForm(f => ({ ...f, ...patch })); setPreview(null); };
+  const setCondition = (i, patch) => set({ dieuKien: form.dieuKien.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  const closed = editing?.status === 'DONG';
+
+  function openForm(p) {
+    setEditing(p || null);
+    setForm(p ? toForm(p) : EMPTY_FORM);
+    setFormError('');
+    setMessage('');
+    setPreview(null);
+    if (p) formRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    setFormError('');
+    setMessage('');
+    setSaving(true);
+    try {
+      if (editing) {
+        const result = await api.put(`/loyalty-programs/${editing.id}`, toPayload(form));
+        openForm(null);
+        setMessage(`✅ Đã lưu.${result.recalculated ? ' Điểm của các bill đã tích sẽ được tính lại trong khoảng 5 phút.' : ''}`);
+      } else {
+        await api.post('/loyalty-programs', toPayload(form));
+        openForm(null);
+        setMessage('✅ Đã tạo chương trình. Hệ thống tự mở lúc 5h sáng ngày bắt đầu.');
+      }
+      reload();
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runPreview() {
+    setFormError('');
+    setPreview(null);
+    setPreviewing(true);
+    try {
+      setPreview(await api.post('/loyalty-programs/preview', toPayload(form)));
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  async function toggle(p) {
+    const isActive = p.status === 'DUNG';
+    if (!window.confirm(isActive
+      ? `Chạy tiếp "${p.name}"? Các bill trong lúc tạm dừng cũng được tính bù.`
+      : `Tạm dừng "${p.name}"? Bill mới sẽ chưa được tính điểm cho tới khi bấm "Chạy tiếp".`)) return;
+    setTogglingId(p.id);
+    setError('');
+    try {
+      await api.put(`/loyalty-programs/${p.id}/active`, { isActive });
+      reload();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
+  async function endNow(p) {
+    if (!window.confirm(`Kết thúc "${p.name}" ngay bây giờ? Từ phút này không tích điểm nữa và KHÔNG mở lại được. Bill trả hàng trong vòng ${p.soNgayTra} ngày sau khi mua vẫn được trừ điểm.`)) return;
+    setEndingId(p.id);
+    setError('');
+    try {
+      await api.post(`/loyalty-programs/${p.id}/end`);
+      reload();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setEndingId(null);
+    }
+  }
+
+  async function remove(p) {
+    if (!window.confirm(`Xoá "${p.name}"? Xoá kèm toàn bộ số liệu tính thử của chương trình trong báo cáo.`)) return;
+    setDeletingId(p.id);
+    setError('');
+    try {
+      await api.del(`/loyalty-programs/${p.id}`);
+      if (editing?.id === p.id) openForm(null);
+      reload();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function deleteSelected() {
+    if (!selection.selectedIds.size || !window.confirm(`Xoá ${selection.selectedIds.size} chương trình đã chọn, kèm số liệu tính thử?`)) return;
+    setBulkDeleting(true);
+    const failed = [];
+    try {
+      for (const id of selection.selectedIds) {
+        try {
+          await api.del(`/loyalty-programs/${id}`);
+        } catch (err) {
+          failed.push(`${data.programs.find(p => p.id === id)?.name || id}: ${err.message}`);
+        }
+      }
+      setError(failed.length ? `Không xoá được ${failed.length} chương trình: ${failed.join('; ')}` : '');
+      selection.clear();
+      openForm(null);
+      reload();
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+
+  async function saveDuplicate(e) {
+    e.preventDefault();
+    setSavingDuplicate(true);
+    try {
+      await api.post(`/loyalty-programs/${duplicating.source.id}/duplicate`, { name: duplicating.newName });
+      setDuplicating(null);
+      reload();
+    } catch (err) {
+      setError(err.message);
+      setDuplicating(null);
+    } finally {
+      setSavingDuplicate(false);
+    }
+  }
+
+  const { job, jobNeeded, programs } = data;
+
+  return (
+    <div className="page">
+      <h1>Chương trình tích điểm</h1>
+      <p>
+        Dùng cho <b>&quot;Báo cáo tích điểm&quot;</b> (menu Báo cáo MKT). Mỗi chương trình khai thời gian, siêu thị và % tích theo giá trị bill.
+        Chương trình <b>tự mở lúc 5h sáng</b> ngày bắt đầu và <b>tự đóng lúc 24h</b> ngày kết thúc.
+      </p>
+      <div className="form-hint" style={{ background: '#fff4d6', borderLeft: '4px solid #e0a100', padding: '8px 12px', color: '#5a4200' }}>
+        Bản này mới <b>tính thử</b>: chỉ tính điểm và lên báo cáo, <b>chưa ghi điểm vào DSMART</b>.
+      </div>
+      {error && <div className="form-error"><p>{error}</p></div>}
+
+      <h2>Danh sách chương trình</h2>
+      <p className="form-hint">
+        Job đồng bộ: {job ? <b style={{ color: job.isActive ? '#1b7a3d' : '#5a6672' }}>{job.isActive ? 'Đang bật' : 'Đang tắt'}</b> : <b>Chưa tạo</b>}.
+        {' '}Job tự bật khi có chương trình mở, tự tắt khi mọi chương trình đã đóng và hết ngày theo dõi bill trả. Muốn tắt tay thì vào trang &quot;Đồng bộ&quot;, job {job ? `"${job.name}"` : 'tích điểm'}.
+      </p>
+      {job && !job.isActive && jobNeeded && (
+        <div className="form-error"><p>Job đồng bộ đang bị tắt trong khi có chương trình đang cần chạy, nên bill mới chưa được tính điểm. Bật lại ở trang &quot;Đồng bộ&quot;, các bill bị lỡ sẽ được tính bù.</p></div>
+      )}
+      <DataTable
+        selection={selection}
+        rows={programs}
+        columns={[
+          { key: 'name', label: 'Tên chương trình', render: p => <div style={{ minWidth: 150 }}>{p.name}</div> },
+          { key: 'thoiGian', label: 'Thời gian', render: p => (
+            <>{dateVN(p.tuNgay)} đến {dateVN(p.denNgay)}{p.ketThucSom && <><br /><small>Kết thúc sớm {p.ketThucSom.slice(11)} {dateVN(p.ketThucSom)}</small></>}</>
+          ) },
+          { key: 'status', label: 'Trạng thái', render: p => (
+            <><b style={{ color: STATUS[p.status].color }}>{STATUS[p.status].label}</b>{p.dangTheoDoiTra && <><br /><small>Trừ điểm bill trả tới {dateVN(p.traDenNgay)}</small></>}</>
+          ) },
+          { key: 'dieuKien', label: 'Điều kiện', render: p => p.dieuKien.map(c => <div key={c.tu} style={{ whiteSpace: 'nowrap' }}>{conditionText(c)}</div>) },
+          { key: 'diemToiDa', label: 'Điểm tối đa 1 bill', render: p => (p.diemToiDa ? vn(p.diemToiDa) : 'Không giới hạn') },
+          { key: 'soBill', label: 'Bill đạt', render: p => vn(p.soBill) },
+          { key: 'soTra', label: 'Bill trả, huỷ', render: p => vn(p.soTra) },
+          { key: 'diem', label: 'Điểm còn lại', render: p => vn(p.diem) },
+          { key: 'lastRunAt', label: 'Tính gần nhất', render: p => (
+            <>{p.lastRunAt ? new Date(p.lastRunAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—'}{p.lastError && <><br /><small className="form-error">{p.lastError}</small></>}</>
+          ) },
+          { key: 'actions', label: '', render: p => (
+            <>
+              <button type="button" onClick={() => openForm(p)}>Sửa</button>{' '}
+              <button type="button" onClick={() => setDuplicating({ source: p, newName: `${p.name} (bản sao)` })}>Nhân bản</button>{' '}
+              {p.status !== 'DONG' && (
+                <button type="button" onClick={() => toggle(p)} disabled={togglingId === p.id}>
+                  {togglingId === p.id ? 'Đang xử lý...' : p.status === 'DUNG' ? 'Chạy tiếp' : 'Tạm dừng'}
+                </button>
+              )}{' '}
+              {p.status !== 'DONG' && p.status !== 'CHO' && (
+                <button type="button" onClick={() => endNow(p)} disabled={endingId === p.id}>{endingId === p.id ? 'Đang kết thúc...' : 'Kết thúc chương trình'}</button>
+              )}{' '}
+              <button type="button" onClick={() => remove(p)} disabled={deletingId === p.id}>{deletingId === p.id ? 'Đang xoá...' : 'Xoá'}</button>
+            </>
+          ) }
+        ]}
+      />
+      {selection.selectedIds.size > 0 && (
+        <div className="inline-actions">
+          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>{bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}</button>
+        </div>
+      )}
+
+      <h2 ref={formRef}>{editing ? `Sửa chương trình: ${editing.name}` : 'Tạo chương trình'}</h2>
+      {closed && <p className="form-hint">Chương trình đã đóng, chỉ sửa được tên và email. Muốn chạy tiếp thì bấm &quot;Nhân bản&quot;.</p>}
+      <form className="stacked-form" style={{ maxWidth: 760 }} onSubmit={save}>
+        <label>Tên chương trình
+          <input value={form.name} maxLength={200} onChange={e => set({ name: e.target.value })} placeholder="Vd: Tích điểm Tết 2027" required />
+        </label>
+        <div className="inline-actions">
+          <label>Từ ngày (mở lúc 5h sáng)
+            <DateInput value={form.tuNgay} onChange={e => set({ tuNgay: e.target.value })} disabled={closed} />
+          </label>
+          <label>Đến ngày (đóng lúc 24h)
+            <DateInput value={form.denNgay} onChange={e => set({ denNgay: e.target.value })} disabled={closed} />
+          </label>
+        </div>
+        <label>Siêu thị áp dụng
+          <select value={form.phamVi} onChange={e => set({ phamVi: e.target.value })} disabled={closed}>
+            {SCOPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        {form.phamVi === 'STORES' && (
+          <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid #c5ccd3', borderRadius: 6, padding: 10 }}>
+            {stores.map(s => (
+              <label key={s.maDiem} className="checkbox-row" style={{ display: 'flex' }}>
+                <input
+                  type="checkbox" checked={form.maDiems.includes(s.maDiem)} disabled={closed}
+                  onChange={e => set({ maDiems: e.target.checked ? [...form.maDiems, s.maDiem] : form.maDiems.filter(m => m !== s.maDiem) })}
+                />
+                {s.maDiem} {s.tenSieuThi}
+              </label>
+            ))}
+          </div>
+        )}
+
+        <b>Điều kiện tích điểm trên 1 bill</b>
+        {form.dieuKien.map((c, i) => (
+          <div key={i} className="inline-actions" style={{ alignItems: 'flex-end' }}>
+            <label>{`Điều kiện ${i + 1}: bill từ`}
+              <MoneyInput value={c.tu} onChange={v => setCondition(i, { tu: v })} placeholder="500.000" style={{ width: 140 }} disabled={closed} required />
+            </label>
+            <label>đến dưới (trống = trở lên)
+              <MoneyInput value={c.den} onChange={v => setCondition(i, { den: v })} placeholder="trở lên" style={{ width: 160 }} disabled={closed} />
+            </label>
+            <label>được hưởng %
+              <input inputMode="decimal" value={c.phanTram} onChange={e => setCondition(i, { phanTram: e.target.value })} placeholder="3" style={{ width: 80 }} disabled={closed} required />
+            </label>
+            {form.dieuKien.length > 1 && !closed && <button type="button" onClick={() => set({ dieuKien: form.dieuKien.filter((_, j) => j !== i) })}>Bỏ</button>}
+          </div>
+        ))}
+        {!closed && form.dieuKien.length < 10 && (
+          <div><button type="button" onClick={() => set({ dieuKien: [...form.dieuKien, EMPTY_CONDITION] })}>+ Thêm điều kiện</button></div>
+        )}
+        <p className="form-hint">
+          Mỗi bill chỉ hưởng 1 điều kiện. % là <b>tổng điểm khách được hưởng, đã gồm 1% DSMART tự tích</b>. Ví dụ khai 5%: DSMART tích 1%, chương trình cộng thêm 4%. 1 điểm = 1 đồng.
+        </p>
+
+        <div className="inline-actions">
+          <label>Điểm tối đa 1 bill (trống = không giới hạn)
+            <MoneyInput value={form.diemToiDa} onChange={v => set({ diemToiDa: v })} placeholder="Không giới hạn" disabled={closed} />
+          </label>
+          <label>Cho trả hàng trong bao nhiêu ngày
+            <input inputMode="numeric" value={form.soNgayTra} onChange={e => set({ soNgayTra: digits(e.target.value) })} placeholder="7" disabled={closed} />
+          </label>
+        </div>
+        <p className="form-hint">Bill trả hàng trong số ngày này, tính từ ngày mua, thì tự trừ điểm đã tích, kể cả khi chương trình đã đóng. Để trống là 7 ngày.</p>
+        <label>Email người quản lý (nhiều email cách nhau bằng dấu phẩy)
+          <input value={form.emails} onChange={e => set({ emails: e.target.value })} placeholder="ten@congty.vn" required />
+        </label>
+        <p className="form-hint">Email này nhận báo cáo ngày hôm trước vào 7h30 sáng và thông báo khi chương trình đóng. File có mã thẻ và tên khách hàng.</p>
+
+        {formError && <div className="form-error"><p>{formError}</p></div>}
+        {message && <p>{message}</p>}
+        <div className="inline-actions">
+          <button type="submit" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu chương trình'}</button>
+          {!closed && <button type="button" onClick={runPreview} disabled={previewing}>{previewing ? 'Đang tính thử...' : 'Tính thử 7 ngày gần nhất'}</button>}
+          {editing && <button type="button" onClick={() => openForm(null)}>Bỏ sửa</button>}
+        </div>
+      </form>
+      {preview && <PreviewResult result={preview} />}
+
+      {duplicating && (
+        <Modal>
+          <div className="modal-body">
+            <h3>Nhân bản &quot;{duplicating.source.name}&quot;</h3>
+            <p className="form-hint">Bản sao ở trạng thái tạm dừng. Sửa lại ngày và điều kiện rồi bấm &quot;Chạy tiếp&quot;.</p>
+            <form className="stacked-form" onSubmit={saveDuplicate}>
+              <input value={duplicating.newName} maxLength={200} onChange={e => setDuplicating({ ...duplicating, newName: e.target.value })} required autoFocus />
+              <div className="inline-actions">
+                <button type="submit" disabled={savingDuplicate}>{savingDuplicate ? 'Đang nhân bản...' : 'Tạo bản sao'}</button>
+                <button type="button" onClick={() => setDuplicating(null)}>Huỷ</button>
+              </div>
+            </form>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

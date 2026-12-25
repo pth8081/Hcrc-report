@@ -18,6 +18,7 @@ import SalesTargetsPage from './pages/SalesTargetsPage';
 import DiemStkMappingPage from './pages/DiemStkMappingPage';
 import PromoCampaignsPage from './pages/PromoCampaignsPage';
 import PushSaleCampaignsPage from './pages/PushSaleCampaignsPage';
+import LoyaltyProgramsPage from './pages/LoyaltyProgramsPage';
 import ForecastPostCampaignsPage from './pages/ForecastPostCampaignsPage';
 import TruyXuatHangHoaTargetsPage from './pages/TruyXuatHangHoaTargetsPage';
 import CustomerTiersPage from './pages/CustomerTiersPage';
@@ -40,7 +41,7 @@ import AccountPage from './pages/AccountPage';
 // MENU_CATALOG) — trước đây thiếu roles/log/audit-log, khiến 1 tài khoản
 // CHỈ được cấp 1 trong các trang này bị điều hướng về '/dashboard' (trang
 // không thấy được) ngay sau đăng nhập thay vì vào đúng trang mình có quyền.
-const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-nganhhang-mtd', 'sales-targets-kehoach-nhap-hang', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'push-sale-campaigns', 'forecast-post-campaigns', 'truy-xuat-hang-hoa-targets', 'customer-tiers', 'nso-stores', 'closed-stores', 'hub-stores', 'core-item-list', 'b2b-trongle-skus', 'stock-alert-thresholds', 'asm-ton-min-targets', 'dwh-maintenance', 'log', 'audit-log', 'users', 'roles', 'system-hcrc-workspace', 'huong-dan'];
+const LANDING_ORDER = ['dashboard', 'sales-targets-corp', 'sales-targets-hcrc', 'sales-targets-nganhhang-dt', 'sales-targets-nganhhang-nh', 'sales-targets-nganhhang-dt-ldtd', 'sales-targets-doanhthu-mtd', 'sales-targets-doanhthu-nganhhang-mtd', 'sales-targets-kehoach-nhap-hang', 'data-sources', 'sync-jobs', 'diem-stk-mapping', 'promo-campaigns', 'push-sale-campaigns', 'forecast-post-campaigns', 'truy-xuat-hang-hoa-targets', 'loyalty-programs', 'customer-tiers', 'nso-stores', 'closed-stores', 'hub-stores', 'core-item-list', 'b2b-trongle-skus', 'stock-alert-thresholds', 'asm-ton-min-targets', 'dwh-maintenance', 'log', 'audit-log', 'users', 'roles', 'system-hcrc-workspace', 'huong-dan'];
 
 // Bản 12.67 — 'b2b-trongle-skus' không còn trang riêng (route của nó chỉ
 // redirect sang trang gộp) — path hạ cánh KHÁC menuCode cho đúng mục này,
@@ -125,6 +126,7 @@ export default function App() {
           <Route path="/diem-stk-mapping" element={<DiemStkMappingPage />} />
           <Route path="/promo-campaigns" element={<PromoCampaignsPage />} />
           <Route path="/push-sale-campaigns" element={<PushSaleCampaignsPage />} />
+          <Route path="/loyalty-programs" element={<LoyaltyProgramsPage />} />
           <Route path="/forecast-post-campaigns" element={<ForecastPostCampaignsPage />} />
           <Route path="/truy-xuat-hang-hoa-targets" element={<TruyXuatHangHoaTargetsPage />} />
           <Route path="/customer-tiers" element={<CustomerTiersPage />} />

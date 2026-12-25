@@ -87,6 +87,7 @@ const NAV = [
   { path: '/push-sale-campaigns', label: 'Chiến dịch Push Sale', icon: '📣', menuCode: 'push-sale-campaigns', editOnly: true, group: 'config', subgroup: 'config-chiendich' },
   { path: '/forecast-post-campaigns', label: 'Chiến dịch Forecast Post', icon: '📈', menuCode: 'forecast-post-campaigns', editOnly: true, group: 'config', subgroup: 'config-chiendich' },
   { path: '/truy-xuat-hang-hoa-targets', label: 'Truy xuất hàng hoá — Mã hàng theo dõi', icon: '🔍', menuCode: 'truy-xuat-hang-hoa-targets', editOnly: true, group: 'config', subgroup: 'config-chiendich' },
+  { path: '/loyalty-programs', label: 'Chương trình tích điểm', icon: '💳', menuCode: 'loyalty-programs', editOnly: true, group: 'config', subgroup: 'config-chiendich' },
   { path: '/customer-tiers', label: 'Hạng khách hàng', icon: '🏷️', menuCode: 'customer-tiers', editOnly: true, group: 'config', subgroup: 'config-chiendich' },
   // Nhóm con "config-danhmuc" (5 mục — vốn nằm rải rác, "Ánh xạ Điểm - STK_ID"
   // trước đây đứng ĐẦU danh sách "Cấu hình khác", giờ gom lại cùng NSO/HUB/Core).

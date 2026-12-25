@@ -43,6 +43,7 @@ const {
 const { getUserContext } = require('./lib/permissions');
 const reportEmailScheduler = require('./jobs/reportEmailScheduler');
 const anomalyAlertScheduler = require('./jobs/anomalyAlertScheduler');
+const loyaltyMailer = require('./jobs/loyaltyMailer');
 const { isBlocked, recordFailure, recordSuccess, DEFAULT_PROFILE, ADMIN_PROFILE } = require('./lib/loginRateLimit');
 const { createCaptcha, verifyCaptcha } = require('./lib/captcha');
 const { logAction } = require('./lib/auditLog');
@@ -264,6 +265,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 
 reportEmailScheduler.start();
 anomalyAlertScheduler.start();
+loyaltyMailer.start();
 
 // Dọn app.AuditLog/app.SystemLog cũ theo lịch (mặc định 02:00 hằng ngày).
 // CHỈ instance leader (PM2 cluster mode nhiều worker — xem

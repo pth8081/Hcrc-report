@@ -680,7 +680,7 @@ IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_ReportCatalog_So
     ALTER TABLE app.ReportCatalog DROP CONSTRAINT CK_ReportCatalog_SourceType;
 GO
 ALTER TABLE app.ReportCatalog ADD CONSTRAINT CK_ReportCatalog_SourceType
-    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang', 'top200Sale', 'truyXuatHangHoa', 'asm'));
+    CHECK (SourceType IN ('directDb', 'apiReport', 'apiRealtime', 'externalApi', 'composite', 'topZeroStock', 'coreZeroStock', 'stockThreshold', 'stockAlert', 'purchaseOrder', 'nganhHangBrg', 'doanhThuTongHopHcrc', 'kinhDoanhTuan', 'khachHangTuan', 'brgPostByItems', 'brgPostByStore', 'brgPostRankings', 'brgPostRecap', 'brgPostDetail', 'brgWeeklyPost', 'dioNganhHang', 'doanhThuMtdKeHoach', 'phuHangCoreChiTiet', 'phuHangCoreRecap', 'doanhThuMtdNHang', 'voucherThuHoi', 'pushSale', 'khachHangChanDung', 'kehoachNhapHang', 'forecastPost', 'theKhachHang', 'top200Sale', 'truyXuatHangHoa', 'asm', 'tichDiem'));
 GO
 
 -- app.ReportCatalogSubGroups (bản 13.2, theo yêu cầu người dùng — trang
@@ -1458,4 +1458,19 @@ GO
 -- quản trị đầu tiên (xem rp-server/scripts/seedAdmin.js).
 IF NOT EXISTS (SELECT 1 FROM app.Roles WHERE Code = 'admin')
     INSERT INTO app.Roles (Code, Name, IsSystemRole) VALUES ('admin', N'Quản trị hệ thống', 1);
+GO
+
+-- app.LoyaltyMailLog (bản 15.0) — email hằng ngày của "Báo cáo tích điểm" (rp-server/jobs/loyaltyMailer.js): 1 dòng cho mỗi chương trình, mỗi ngày số liệu.
+IF OBJECT_ID('app.LoyaltyMailLog', 'U') IS NULL
+BEGIN
+    CREATE TABLE app.LoyaltyMailLog (
+        ProgramId INT            NOT NULL,
+        NgaySoLieu DATE          NOT NULL,
+        Status    VARCHAR(10)    NOT NULL,   -- SUCCESS | FAILED
+        Attempts  INT            NOT NULL DEFAULT 1,
+        LastError NVARCHAR(1000) NULL,
+        SentAt    DATETIME2(3)   NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT PK_LoyaltyMailLog PRIMARY KEY (ProgramId, NgaySoLieu)
+    );
+END
 GO

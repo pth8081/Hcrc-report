@@ -269,6 +269,29 @@ không tra được thì hiện "—".
 Mã mới thêm: số liệu phát sinh từ lúc thêm có ngay; lịch sử cũ hệ thống tự quét lại, có thể mất vài chục phút
 đến vài giờ. Nếu trang báo chưa tự quét được thì nhờ IT chạy lệnh ghi trong thông báo.
 
+### Chương trình tích điểm
+Quyền xem: `loyalty-programs`
+Tài liệu: `bc-tich-diem.md`
+
+**Dùng cho:** "Báo cáo tích điểm" (menu Báo cáo MKT). **Bản này mới tính thử, chưa ghi điểm vào DSMART.**
+
+| Ô | Ý nghĩa |
+|---|---|
+| Từ ngày, Đến ngày | Tự mở lúc 5h sáng ngày bắt đầu, tự đóng lúc 24h ngày kết thúc |
+| Siêu thị áp dụng | Tất cả, chỉ Mart, chỉ Mini Mart, hoặc chọn từng siêu thị. Không tính Kho |
+| Điều kiện | Bill từ X đến dưới Y được hưởng p%. Để trống Y là "trở lên". Các khoảng tiền không được chồng nhau |
+| % được hưởng | **Tổng điểm khách nhận, đã gồm 1% DSMART tự tích.** Khai 5% thì chương trình cộng thêm 4%. 1 điểm = 1 đồng |
+| Điểm tối đa 1 bill | Để trống là không giới hạn |
+| Cho trả hàng trong bao nhiêu ngày | Khách trả hàng trong số ngày này, tính từ ngày mua, thì tự trừ điểm đã tích. Mặc định 7 |
+| Email người quản lý | Nhận báo cáo ngày hôm trước lúc 7h30 sáng, và thông báo khi chương trình đóng |
+
+- **"Tính thử 7 ngày gần nhất"**: xem trước bao nhiêu bill đạt, bao nhiêu điểm, trên bill thật. Không lưu gì.
+- **"Kết thúc chương trình"**: đóng ngay, không mở lại được. **"Tạm dừng"**: chạy tiếp được và tính bù.
+- Đóng rồi thì không cộng điểm cho ai nữa, chỉ trừ điểm bill trả trong số ngày đã khai.
+- **Job đồng bộ tự bật khi chương trình mở, tự tắt khi không còn chương trình nào cần chạy.** Muốn dừng hẳn bằng tay: vào trang "Đồng bộ", tắt job "Tích điểm theo chương trình".
+- Sửa điều kiện khi đang chạy thì các bill đã tích được tính lại. Chương trình bắt đầu từ tháng trước thì không sửa điều kiện được: kết thúc rồi nhân bản.
+- "Nhân bản" tạo bản sao đang tạm dừng. Sửa ngày rồi bấm "Chạy tiếp".
+
 ### Hạng khách hàng
 Quyền xem: `customer-tiers`
 Tài liệu: `bc-chan-dung-khach-hang.md`

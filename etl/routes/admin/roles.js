@@ -51,6 +51,7 @@ const MENU_CATALOG = [
   // requireMenuEdit('customer-tiers') (etl/routes/admin/customerTiers.js)
   // cần menu này tồn tại ở đây để trang "Vai trò" vẽ được checkbox.
   { code: 'customer-tiers', label: 'Hạng khách hàng' },
+  { code: 'loyalty-programs', label: 'Chương trình tích điểm' },
   { code: 'nso-stores', label: 'Siêu thị NSO' },
   { code: 'closed-stores', label: 'Cửa hàng đóng cửa' },
   { code: 'hub-stores', label: 'Siêu thị HUB' },

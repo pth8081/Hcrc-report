@@ -31,6 +31,7 @@ const adminDiemStkMappingRoutes = require('./routes/admin/diemStkMapping');
 const adminPromoCampaignsRoutes = require('./routes/admin/promoCampaigns');
 const adminPushSaleCampaignsRoutes = require('./routes/admin/pushSaleCampaigns');
 const adminForecastPostCampaignsRoutes = require('./routes/admin/forecastPostCampaigns');
+const adminLoyaltyProgramsRoutes = require('./routes/admin/loyaltyPrograms');
 const adminCustomerTiersRoutes = require('./routes/admin/customerTiers');
 const adminNsoStoresRoutes = require('./routes/admin/nsoStores');
 const adminClosedStoresRoutes = require('./routes/admin/closedStores');
@@ -50,6 +51,7 @@ const adminTlsCertificateRoutes = require('./routes/admin/tlsCertificate');
 const { checkAllConnections } = require('./lib/connectionHealthChecker');
 const { checkAllLogSpace } = require('./lib/logSpaceMonitor');
 const { runSchemaCheck } = require('./lib/schemaMonitor');
+const { switchLoyaltyJob } = require('./lib/loyaltyStore');
 const { getPool, closeAll, assertConfigured } = require('./db');
 const { getSecret } = require('./lib/adminAuth');
 const { getKey } = require('./lib/crypto');
@@ -341,6 +343,7 @@ app.use('/admin/diem-stk-mapping', adminDiemStkMappingRoutes);
 app.use('/admin/promo-campaigns', adminPromoCampaignsRoutes);
 app.use('/admin/push-sale-campaigns', adminPushSaleCampaignsRoutes);
 app.use('/admin/forecast-post-campaigns', adminForecastPostCampaignsRoutes);
+app.use('/admin/loyalty-programs', adminLoyaltyProgramsRoutes);
 app.use('/admin/customer-tiers', adminCustomerTiersRoutes);
 app.use('/admin/nso-stores', adminNsoStoresRoutes);
 app.use('/admin/closed-stores', adminClosedStoresRoutes);
@@ -429,6 +432,11 @@ if (isSchedulerLeader()) {
   cron.schedule(process.env.SCHEMA_MONITOR_CRON || '0 6 * * *', () => {
     runSchemaCheck().catch(err => console.error('⛔ Lỗi giám sát cấu trúc CSDL:', err.message));
   }, { timezone: 'Asia/Ho_Chi_Minh' });
+
+  // Chương trình tích điểm: tự bật job lúc 5h sáng ngày bắt đầu, tự tắt khi không còn chương trình nào cần chạy (lib/loyaltyStore.js).
+  cron.schedule('* * * * *', () => {
+    switchLoyaltyJob().catch(err => console.error('⛔ Lỗi bật/tắt job tích điểm:', err.message));
+  });
 
   // "Bảo trì index HCRC_DWH" (bản mới, 21/12/2026, theo yêu cầu người dùng
   // — "chạy câu lệnh bảo trì dwh hàng ngày... sau 23h hàng ngày") — tự

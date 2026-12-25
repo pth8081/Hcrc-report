@@ -1259,3 +1259,64 @@ BEGIN
     CREATE INDEX IX_SkuStatusHistory_MaHang ON dwh.SkuStatusHistory (MaHang, Id) INCLUDE (TrangThai, ChangedAt);
 END
 GO
+
+-- dwh.LoyaltyPrograms, dwh.LoyaltyLedger (bản 15.0) — "Báo cáo tích điểm" (bc-tich-diem.md). Programs: chương trình khai ở etl-admin.
+-- Ledger: sổ điểm từng bill, job etl/jobs/loyaltyPoints.js ghi. Loai: T = tích, R = bill trả hàng, H = bill gốc bị huỷ.
+-- TrangThaiGhi = 'TINH_THU': mới tính, CHƯA ghi điểm vào DSMART.
+IF OBJECT_ID('dwh.LoyaltyPrograms', 'U') IS NULL
+BEGIN
+    CREATE TABLE dwh.LoyaltyPrograms (
+        Id           INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        Name         NVARCHAR(200)  NOT NULL,
+        StartDate    DATE           NOT NULL,
+        EndDate      DATE           NOT NULL,
+        PhamVi       VARCHAR(10)    NOT NULL DEFAULT 'ALL',   -- ALL | MART | MINIMART | STORES
+        MaDiemList   NVARCHAR(MAX)  NULL,                     -- PhamVi = STORES: mã điểm cách nhau bằng dấu phẩy
+        DieuKienJson NVARCHAR(MAX)  NOT NULL,                 -- [{"tu":500000,"den":1000000,"phanTram":3}]
+        DiemToiDa    INT            NULL,                     -- điểm tối đa 1 bill, NULL = không giới hạn
+        Emails       NVARCHAR(1000) NOT NULL,
+        SoNgayTra    INT            NOT NULL DEFAULT 7,       -- bill trả hàng trong chừng này ngày sau khi mua thì trừ điểm
+        IsActive     BIT            NOT NULL DEFAULT 1,       -- 0 = tạm dừng, không tính bill mới
+        KetThucLuc   DATETIME2(0)   NULL,                     -- giờ Việt Nam bấm "Kết thúc chương trình"; NULL = tự đóng lúc 24h ngày EndDate
+        DaMo         BIT            NOT NULL DEFAULT 0,       -- đã tới 5h sáng ngày bắt đầu và đã bật job đồng bộ
+        DaChot       BIT            NOT NULL DEFAULT 0,       -- đã đóng và đã đọc xong các bill cuối cùng, không tích thêm nữa
+        PhienBan     INT            NOT NULL DEFAULT 1,       -- tăng mỗi lần sửa phần ảnh hưởng tới điểm
+        PhienBanDaTinh INT          NOT NULL DEFAULT 0,       -- khác PhienBan = job phải tính lại từ đầu chương trình
+        LastRunAt    DATETIME2(3)   NULL,
+        LastError    NVARCHAR(1000) NULL,
+        CreatedAt    DATETIME2(3)   NOT NULL DEFAULT SYSUTCDATETIME(),
+        CreatedBy    NVARCHAR(50)   NULL
+    );
+END
+GO
+IF OBJECT_ID('dwh.LoyaltyLedger', 'U') IS NULL
+BEGIN
+    CREATE TABLE dwh.LoyaltyLedger (
+        Id              BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        ProgramId       INT           NOT NULL CONSTRAINT FK_LoyaltyLedger_Program REFERENCES dwh.LoyaltyPrograms (Id),
+        Loai            CHAR(1)       NOT NULL,
+        TransNum        VARCHAR(20)   NOT NULL,
+        BillGoc         VARCHAR(20)   NULL,
+        CardId          VARCHAR(20)   NOT NULL,
+        CustId          VARCHAR(20)   NULL,
+        StkId           VARCHAR(20)   NOT NULL,
+        MaDiem          NVARCHAR(20)  NULL,
+        Ngay            DATE          NOT NULL,
+        Gio             VARCHAR(5)    NOT NULL,
+        GiaTri          BIGINT        NOT NULL,
+        DieuKien        INT           NOT NULL,
+        PhanTram        DECIMAL(5,2)  NOT NULL,
+        DiemChuongTrinh BIGINT        NOT NULL,   -- tổng điểm khách được hưởng, đã gồm phần DSMART tự tích
+        DiemDsmart      BIGINT        NOT NULL,   -- DSMART đã tự tích hoặc tự trừ
+        DiemCongThem    BIGINT        NOT NULL,   -- phần chương trình phải cộng thêm hoặc trừ thêm
+        TraHet          BIT           NOT NULL DEFAULT 0,
+        TrangThaiGhi    VARCHAR(10)   NOT NULL DEFAULT 'TINH_THU',
+        GhiLuc          DATETIME2(3)  NULL,
+        CapNhatLuc      DATETIME2(3)  NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT UX_LoyaltyLedger_Bill UNIQUE (TransNum, Loai)
+    );
+    CREATE INDEX IX_LoyaltyLedger_Program ON dwh.LoyaltyLedger (ProgramId, Ngay);
+    CREATE INDEX IX_LoyaltyLedger_BillGoc ON dwh.LoyaltyLedger (BillGoc);
+    CREATE INDEX IX_LoyaltyLedger_Ngay ON dwh.LoyaltyLedger (Ngay);
+END
+GO

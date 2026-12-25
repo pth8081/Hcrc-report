@@ -221,4 +221,7 @@ GRANT SELECT ON dwh.ReportFacts TO dwh_promo_importer;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.ForecastPostCampaigns TO dwh_promo_importer;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.ForecastPostTargets TO dwh_promo_importer;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.ForecastPostPricing TO dwh_promo_importer;
+-- Chương trình tích điểm (bản 15.0): trang etl-admin (routes/admin/loyaltyPrograms.js) dùng chung login này. Sổ điểm: chỉ xem và xoá theo chương trình.
+GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.LoyaltyPrograms TO dwh_promo_importer;
+GRANT SELECT, DELETE ON dwh.LoyaltyLedger TO dwh_promo_importer;
 GO

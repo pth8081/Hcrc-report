@@ -1,0 +1,141 @@
+// jobs/loyaltyMailer.js — Email hằng ngày của "Báo cáo tích điểm" cho người quản lý chương trình (bản 15.0, bc-tich-diem.md mục 1).
+// Từ 7h30 sáng gửi số liệu ngày hôm trước, đủ 4 sheet. Ngày sau khi chương trình đóng: kèm thông báo đã dừng tích điểm và số tổng cả chương trình.
+// Trong số ngày cho trả hàng sau khi đóng: chỉ gửi ngày nào có bill trả hoặc huỷ. app.LoyaltyMailLog giữ mỗi ngày chỉ gửi 1 lần.
+const cron = require('node-cron');
+const { sql, getPool } = require('../db');
+const { loadDefinition, runDefinitionForExport } = require('../lib/reportRunner');
+const { resolveReportHeading, formatDateVN } = require('../lib/reportTitleDate');
+const { exportMultiSheetExcel } = require('../lib/exportFile');
+const { sendMail } = require('../lib/mailer');
+const { logAction } = require('../lib/auditLog');
+const { isSchedulerLeader } = require('../lib/clusterLeader');
+const { loadPrograms, loadLedger, TICH_DIEM_SHEET_OPTIONS } = require('../lib/tichDiemRunner');
+
+const REPORT_ID = 'bc-tich-diem';
+const SEND_FROM = '07:30';
+const WAIT_UNTIL = '09:00'; // job tính điểm chưa chạy sau nửa đêm thì đợi tới giờ này rồi vẫn gửi, kèm lời nhắc
+const MAX_ATTEMPTS = 3;
+const BODY_ROWS = 20;
+const SYSTEM_REQ = { user: { username: 'scheduler' }, ip: null };
+
+const vn = (n) => Number(n).toLocaleString('vi-VN');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const vnMinute = (date) => new Date(date.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+
+function totalsOf(ledger) {
+  const t = { dat: 0, tra: 0, tich: 0, tru: 0 };
+  for (const r of ledger) {
+    if (r.Loai === 'T') { t.dat += 1; t.tich += r.DiemChuongTrinh; } else { t.tra += 1; t.tru += r.DiemChuongTrinh; }
+  }
+  return t;
+}
+
+async function loadLog(programId, day) {
+  const pool = await getPool('RP');
+  const result = await pool.request().input('id', sql.Int, programId).input('day', sql.Date, day).query('SELECT Status, Attempts FROM app.LoyaltyMailLog WHERE ProgramId = @id AND NgaySoLieu = @day');
+  return result.recordset[0] || null;
+}
+
+async function saveLog(programId, day, status, error) {
+  const pool = await getPool('RP');
+  await pool.request().input('id', sql.Int, programId).input('day', sql.Date, day).input('status', sql.VarChar(10), status).input('error', sql.NVarChar(1000), error ? String(error).slice(0, 1000) : null).query(`
+    UPDATE app.LoyaltyMailLog SET Status = @status, Attempts = Attempts + 1, LastError = @error, SentAt = SYSUTCDATETIME() WHERE ProgramId = @id AND NgaySoLieu = @day;
+    IF @@ROWCOUNT = 0 INSERT INTO app.LoyaltyMailLog (ProgramId, NgaySoLieu, Status, LastError) VALUES (@id, @day, @status, @error);`);
+}
+
+async function buildWorkbook(program, day) {
+  const definition = await loadDefinition(REPORT_ID);
+  if (!definition || !definition.isActive) throw new Error('Chưa tạo báo cáo bc-tich-diem hoặc báo cáo đang tắt');
+  const sheets = [];
+  let fileTitle = null;
+  let detail = null;
+  for (const opt of TICH_DIEM_SHEET_OPTIONS) {
+    const filters = { programId: program.id, eventDate: { from: day, to: day }, sheet: opt.value, __storeScope: null };
+    const result = await runDefinitionForExport(definition, filters);
+    const heading = resolveReportHeading(definition, filters, result);
+    if (!fileTitle) { fileTitle = heading.fileTitle; detail = result; }
+    const title = `${heading.title} — ${opt.label}${heading.titleSuffix ? ` (${heading.titleSuffix})` : ''}`;
+    sheets.push({ definition: { ...definition, columns: result.columns, title }, rows: result.rows, sheetName: opt.label });
+  }
+  return { attachment: { filename: `${fileTitle}.xlsx`, content: await exportMultiSheetExcel(sheets) }, detail };
+}
+
+const CELL = 'padding:6px 8px;border-bottom:1px solid #d9dee2;font-size:13px;';
+function buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, stale }) {
+  const card = (label, value) => `<td style="background:#eef3f8;padding:10px 14px;font-size:12px;color:#5a6672;">${label}<br><b style="font-size:18px;color:#1f4e78;">${value}</b></td>`;
+  const rows = detail.rows.filter(r => !r.__isGrandTotal);
+  const head = ['Giờ', 'Siêu thị', 'Số bill', 'Mã thẻ', 'Giá trị', 'Điểm', 'Trạng thái'].map(h => `<th style="background:#1f4e78;color:#fff;text-align:left;padding:7px 8px;font-size:13px;">${h}</th>`).join('');
+  const body = rows.slice(0, BODY_ROWS).map((r) => {
+    const style = CELL + (r.__rowFillColor ? `background:#${r.__rowFillColor};color:#9c0006;` : '');
+    return `<tr>${[r.gio, r.tenSieuThi, r.soBill, r.maThe, vn(r.giaTri), vn(r.diemChuongTrinh), r.trangThai].map(v => `<td style="${style}">${esc(v)}</td>`).join('')}</tr>`;
+  }).join('');
+  const left = daysBetween(today, program.denNgay) + 1;
+  const state = closed
+    ? `Chương trình đã đóng từ ${program.ketThucLuc ? `${program.ketThucLuc.slice(11)} ngày ${formatDateVN(program.ketThucLuc.slice(0, 10), '/')}` : `24:00 ngày ${formatDateVN(program.denNgay, '/')}`}, không tích điểm nữa. Bill trả hàng trong vòng ${program.soNgayTra} ngày sau khi mua vẫn được trừ điểm.`
+    : `Chương trình còn ${left} ngày, tính cả hôm nay.`;
+  return `<div style="font-family:Arial,sans-serif;color:#1a2430;">
+<h2 style="font-size:18px;">${esc(program.name)}: ngày ${formatDateVN(day, '/')}</h2>
+${closed ? `<p style="background:#fff4d6;border-left:4px solid #e0a100;padding:8px 12px;"><b>Chương trình đã hết hiệu lực, hệ thống đã dừng tích điểm.</b></p>` : ''}
+${stale ? '<p style="color:#c00000;">Job tính điểm chưa chạy lại sau nửa đêm, số liệu cuối ngày có thể thiếu.</p>' : ''}
+<table cellspacing="6"><tr>${card('Bill được tích', vn(dayTotals.dat))}${card('Bill trả, huỷ', vn(dayTotals.tra))}${card('Điểm tích', vn(dayTotals.tich))}${card('Điểm trừ', vn(dayTotals.tru))}</tr></table>
+${rows.length ? `<table style="border-collapse:collapse;width:100%;"><tr>${head}</tr>${body}</table>` : '<p>Không có bill nào.</p>'}
+${rows.length > BODY_ROWS ? `<p style="font-size:12px;color:#5a6672;">Thư chỉ hiện ${BODY_ROWS} bill đầu, file kèm có đủ ${vn(rows.length)} dòng.</p>` : ''}
+<p style="font-size:13px;">Luỹ kế từ ${formatDateVN(program.tuNgay, '/')} đến ${formatDateVN(day, '/')}: ${vn(allTotals.dat)} bill được tích, ${vn(allTotals.tra)} bill trả hoặc huỷ, khách còn ${vn(allTotals.tich + allTotals.tru)} điểm.</p>
+<p style="font-size:13px;">${state}</p>
+<p style="font-size:12px;color:#5a6672;">Đang tính thử: chưa ghi điểm nào vào DSMART. File kèm có thông tin khách hàng, chỉ dùng nội bộ.</p></div>`;
+}
+
+/** Gửi số liệu ngày `day` của 1 chương trình. Trả false khi không có gì để gửi. */
+async function sendProgramMail(program, day, { today, stale }) {
+  const { rows: dayLedger } = await loadLedger(program, { from: day, to: day }, {});
+  const closed = day >= program.denNgay;
+  if (day > program.denNgay && !dayLedger.length) return false;
+  const { rows: allLedger } = await loadLedger(program, { from: program.tuNgay, to: day }, {});
+  const { attachment, detail } = await buildWorkbook(program, day);
+  await sendMail({
+    to: program.emails,
+    subject: `[${program.name}] ${closed ? 'Chương trình đã đóng, báo cáo' : 'Báo cáo'} ngày ${formatDateVN(day, '.')}`,
+    text: `Báo cáo tích điểm "${program.name}" ngày ${formatDateVN(day, '/')}. Xem file kèm.`,
+    html: buildHtml({ program, day, today, dayTotals: totalsOf(dayLedger), allTotals: totalsOf(allLedger), detail, closed, stale }),
+    attachments: [attachment]
+  });
+  return true;
+}
+
+let running = false;
+async function runDue(date = new Date()) {
+  const now = vnMinute(date);
+  const today = now.slice(0, 10);
+  if (running || now.slice(11) < SEND_FROM) return;
+  running = true;
+  try {
+    const day = addDays(today, -1);
+    for (const program of await loadPrograms()) {
+      if (!program.daMo || day < program.tuNgay || day > addDays(program.denNgay, program.soNgayTra)) continue;
+      const log = await loadLog(program.id, day);
+      if (log && (log.Status === 'SUCCESS' || log.Attempts >= MAX_ATTEMPTS)) continue;
+      const stale = !program.lastRunAt || vnMinute(program.lastRunAt).slice(0, 10) < today;
+      if (stale && now.slice(11) < WAIT_UNTIL) continue;
+      try {
+        const sent = await sendProgramMail(program, day, { today, stale });
+        await saveLog(program.id, day, 'SUCCESS', null);
+        if (sent) await logAction(SYSTEM_REQ, { module: 'Báo cáo tích điểm', actionType: 'GUI_TU_DONG', targetObject: String(program.id), description: `Gửi báo cáo tích điểm "${program.name}" ngày ${day} tới ${program.emails}` });
+      } catch (err) {
+        await saveLog(program.id, day, 'FAILED', err.message);
+        await logAction(SYSTEM_REQ, { module: 'Báo cáo tích điểm', actionType: 'GUI_TU_DONG', targetObject: String(program.id), description: `Lỗi gửi báo cáo tích điểm "${program.name}" ngày ${day}: ${err.message}`, status: 'FAILED' });
+        console.error(`⛔ [Tích điểm] Lỗi gửi email "${program.name}":`, err.message);
+      }
+    }
+  } finally {
+    running = false;
+  }
+}
+
+function start() {
+  if (!isSchedulerLeader()) return;
+  cron.schedule('*/10 * * * *', () => { runDue().catch(err => console.error('⛔ [Tích điểm] Lỗi gửi email hằng ngày:', err.message)); });
+}
+
+module.exports = { start, runDue, sendProgramMail };

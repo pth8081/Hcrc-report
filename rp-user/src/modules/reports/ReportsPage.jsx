@@ -80,7 +80,7 @@ const MONTHLY_EXPORT_REPORT_IDS = ['bc-doanh-thu-tong-hop-hcrc', 'bc-doanh-thu-t
 // từ bản 14.34 (2 sheet "ASM (chi tiết)"/"Recap"), chỉ quên thêm reportId
 // vào mảng này — xem quy tắc BẮT BUỘC mới ở CLAUDE.md "Mọi báo cáo NHIỀU
 // SHEET..." (thêm đúng dịp này) để KHÔNG lặp lại lần thứ 5.
-const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post', 'bc-top-200-sale', 'bc-doanhthu-mtd-all', 'bc-truy-xuat-hang-hoa', 'bc-asm'];
+const MULTI_SHEET_EXPORT_REPORT_IDS = ['bc-brg-weekly-post', 'bc-push-sale', 'bc-chan-dung-khach-hang', 'bc-forecast-post', 'bc-top-200-sale', 'bc-doanhthu-mtd-all', 'bc-truy-xuat-hang-hoa', 'bc-asm', 'bc-tich-diem'];
 
 export default function ReportsPage() {
   // allReports — TOÀN BỘ danh mục báo cáo người dùng được phép xem (đã lọc

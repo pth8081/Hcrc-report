@@ -14,6 +14,25 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 15.0 — Báo cáo tích điểm theo chương trình (tính thử, chưa ghi DSMART)
+
+**CÓ THÊM BẢNG: chạy SQL trước, up code sau.** Có build lại etl-admin và rp-user. Không chạy lại đồng bộ, không đụng báo cáo đang chạy.
+
+1. SQL Server 172.16.70.20, CSDL `HCRC_DWH`: mở và chạy cả file `dwh/schema.sql` (thêm 2 bảng `dwh.LoyaltyPrograms`, `dwh.LoyaltyLedger`), rồi chạy 2 lệnh:
+   `GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.LoyaltyPrograms TO dwh_promo_importer;` và `GRANT SELECT, DELETE ON dwh.LoyaltyLedger TO dwh_promo_importer;`
+2. SQL Server 172.16.70.33, CSDL `HCRC_RP`: mở và chạy cả file `rp-db/schema.sql` (thêm bảng `app.LoyaltyMailLog`, thêm loại báo cáo `tichDiem`).
+3. Up code như mọi khi. Kiểm tra: `grep -c "loyalty" /opt/Hcrc-report/etl/jobs/runSync.js` phải ra `3`.
+4. Build: `cd /opt/Hcrc-report/etl-admin && npm run build`, rồi `cd /opt/Hcrc-report/rp-user && npm run build`.
+5. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-rp-server`.
+6. Tạo job (đang tắt, tự bật khi có chương trình): `cd /opt/Hcrc-report/etl && node scripts/seedLoyaltyPointsJob.js`.
+7. Tạo báo cáo: `cd /opt/Hcrc-report/rp-server && node scripts/seedTichDiemReport.js`.
+8. Phân quyền: report → Hệ thống → Phân quyền, gán "Báo cáo tích điểm". ETL → "Vai trò", gán trang "Chương trình tích điểm".
+
+**Cách kiểm tra**: ETL → "Chương trình tích điểm", nhập 1 điều kiện, bấm "Tính thử 7 ngày gần nhất": phải ra số bill và số điểm. Báo lỗi quyền thì nhờ DBA cấp `SELECT` trên `dbo.CRDTRANS`, `dbo.TRANSHDR`
+của DSMART16 cho tài khoản nguồn "DSMART16 - Live". Mở 1 trong 4 báo cáo Doanh thu cuối ngày: số không đổi.
+
+---
+
 ## 14.99 — LFL là đúng các ngày đang chọn của năm trước
 
 **Không đổi bảng, không chạy VIEW, không build lại trang nào, không chạy lại đồng bộ.** Lên cùng lúc với 14.98 thì chỉ làm các bước của 14.98, vì cùng 1 file code và cùng service.

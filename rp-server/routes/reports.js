@@ -37,6 +37,7 @@ const { FORECAST_POST_SHEET_OPTIONS, listForecastPostCampaignsForFilter } = requ
 const { TOP200_SALE_SHEET_OPTIONS } = require('../lib/top200SaleRunner');
 const { TRUY_XUAT_HANG_HOA_SHEET_OPTIONS, listTruyXuatHangHoaMaHangOptions, listTruyXuatHangHoaSupplierOptions } = require('../lib/truyXuatHangHoaRunner');
 const { ASM_SHEET_OPTIONS } = require('../lib/asmRunner');
+const { TICH_DIEM_SHEET_OPTIONS, listLoyaltyProgramsForFilter } = require('../lib/tichDiemRunner');
 const { listCustomerProfileSheetOptions, buildSoSanhTheAppChartImages } = require('../lib/customerProfileRunner');
 const { DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS } = require('../lib/doanhThuMtdKeHoachRunner');
 
@@ -72,7 +73,8 @@ const MULTI_SHEET_SOURCE_TYPES = {
   truyXuatHangHoa: { getSheetOptions: async () => TRUY_XUAT_HANG_HOA_SHEET_OPTIONS },
   // asm (18/12/2026, theo yêu cầu người dùng — "Báo cáo ASM", menu "Mua
   // hàng") — mirror ĐÚNG mẫu tĩnh forecastPost/top200Sale ở trên.
-  asm: { getSheetOptions: async () => ASM_SHEET_OPTIONS }
+  asm: { getSheetOptions: async () => ASM_SHEET_OPTIONS },
+  tichDiem: { getSheetOptions: async () => TICH_DIEM_SHEET_OPTIONS }
 };
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');
 const { filterColumns, filterGroups, computeSummaryCards } = require('../lib/reportCellFormat');
@@ -489,6 +491,8 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
       const list = await listPushSaleCampaignsForFilter();
       return res.json(list);
     }
+
+    if (filterDef.optionsSource.loyaltyPrograms) return res.json(await listLoyaltyProgramsForFilter()); // "Báo cáo tích điểm"
 
     // optionsSource.forecastPostCampaigns (bản 12.65, "Báo cáo Forecast
     // Post") — bộ lọc "Chiến dịch Forecast Post" đọc thẳng

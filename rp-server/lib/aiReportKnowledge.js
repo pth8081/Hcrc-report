@@ -64,6 +64,7 @@ const DOMAIN_DOCS = {
   // có file bc-*.md PHẢI thêm vào DOMAIN_DOCS", không có tác dụng thật vì
   // assertDomainAllowed() chặn ở tầng thực thi tool TRƯỚC KHI đọc tới đây.
   truy_xuat_hang_hoa: ['bc-truy-xuat-hang-hoa.md'],
+  tich_diem: ['bc-tich-diem.md'], // có mã thẻ khách hàng, chặn ở PII_EXCLUDED_DOMAINS
   giaodich_chinhanh_thanhvien: ['báo cáo doanh thu thành viên.md'],
   thaydoigia_tucthoi: ['bc-thay-doi-gia.md'],
   tonkho_gtri_nganhhang: ['bc-dio-nganhhang.md'],
@@ -107,7 +108,8 @@ const PII_EXCLUDED_DOMAINS = new Set([
   // cầu người dùng 17/12/2026) — bill-level, mang CardId/CustId/Tên/SĐT
   // khách hàng — CHẶN NGAY theo đúng quy định CLAUDE.md "Mọi domain mới có
   // dữ liệu khách hàng cá nhân PHẢI thêm ngay vào PII_EXCLUDED_DOMAINS".
-  'truy_xuat_hang_hoa'
+  'truy_xuat_hang_hoa',
+  'tich_diem'
 ]);
 
 // MAX_KNOWLEDGE_CHARS — mỗi file tài liệu `.md` có thể dài (nhiều phần kỹ

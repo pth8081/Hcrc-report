@@ -57,6 +57,17 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 15.0 — Báo cáo tích điểm theo chương trình (bước 1: tính thử, chưa ghi điểm vào DSMART)
+
+**Theo yêu cầu người dùng (25/12/2026).** Chi tiết, công thức: `bc-tich-diem.md`.
+
+- Trang ETL mới "Chương trình tích điểm": thời gian, siêu thị, nhiều điều kiện "bill từ X đến dưới Y hưởng p%", điểm tối đa 1 bill, số ngày cho trả hàng (mặc định 7), email người quản lý.
+  Có "Tính thử 7 ngày gần nhất", "Tạm dừng", "Kết thúc chương trình", "Nhân bản".
+- Tự mở lúc 5h sáng ngày bắt đầu, tự đóng lúc 24h ngày kết thúc. Job "Tích điểm theo chương trình" tự bật, tự tắt theo chương trình; tắt tay ở trang "Đồng bộ" thì không tự bật lại.
+- % khai là tổng điểm khách được hưởng, đã gồm 1% DSMART tự tích. Khách trả hàng, huỷ bill thì tự trừ, dòng màu đỏ. Đóng chương trình rồi vẫn trừ bill trả trong số ngày đã khai.
+- "Báo cáo tích điểm" ở menu "Báo cáo MKT": 4 sheet, xuất gộp Excel, PDF. Email 7h30 sáng hằng ngày kèm file đủ dòng, và thông báo khi chương trình đóng.
+- **Chưa ghi gì vào DSMART.** Không đổi báo cáo nào đang chạy.
+
 ## 14.99 — LFL là đúng các ngày đang chọn của năm trước
 
 Người dùng chốt 25/12/2026: *"Có đổi LFL theo ngày đang chọn quy tắc mọi báo cáo"*, và chọn cách lấy đúng các ngày đó của năm trước. Ghi thành quy tắc A13.
