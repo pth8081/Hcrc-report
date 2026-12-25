@@ -103,7 +103,10 @@ async function runStockThresholdReport(definition, filterValues = {}, pagination
     if (wantedStores.size && !wantedStores.has(storeOf(d.MaChiNhanh).key)) continue;
     candidates.push({ entityCode, ...d });
   }
-  if (!candidates.length) return { columns: describeColumns(), rows: [] };
+  if (!candidates.length) {
+    const { label, warnings } = await describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho'); // trống vì đồng bộ đứt lâu thì phải báo
+    return { columns: describeColumns(), rows: [], warnings, periodLabel: label };
+  }
   const entityCodes = candidates.map(c => c.entityCode);
 
   const [yesterdayStockByEntity, todaySalesByEntity, lastSaleByEntity, freshness] = await Promise.all([

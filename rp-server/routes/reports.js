@@ -597,7 +597,8 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // tới thời điểm đồng bộ thật. Dùng ROW_NUMBER() theo SyncedAt DESC để
     // LUÔN lấy đúng nhãn của lần đồng bộ GẦN NHẤT.
     const optionsRequest = pool.request().input('domain', sql.VarChar(50), domain);
-    const scopeSql = storeScopeConditions(optionsRequest, scope, domain, f => f === valueField || fieldsOf(definition).has(f), columnExpr)
+    const scopeSql = storeScopeConditions(optionsRequest, scope, domain, 
+      f => f === valueField || fieldsOf(definition).has(f) || (domain === 'don_dat_hang' && f === 'MaKho'), columnExpr)
       .map(condition => ` AND ${condition}`).join('');
     const result = await optionsRequest
       .query(`

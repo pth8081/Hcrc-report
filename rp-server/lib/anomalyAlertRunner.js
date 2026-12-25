@@ -78,14 +78,16 @@ function numberOf(value) {
 // ngưỡng lên đầu.
 const rangeText = ({ from, to }) => (from === to ? formatDateVN(from, '/') : `${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}`);
 
-// Mỗi thực thể 1 dòng. Báo cáo có nhiều dòng cho 1 thực thể (nhiều ngày, nhiều nhóm) thì không so được, báo lỗi rõ.
+// [thực thể, dòng] của mọi dòng số liệu, bỏ dòng tổng và dòng không có tên thực thể.
+const entityRows = (rows, alert) => rows
+  .filter(r => !r.__isSubtotal && !r.__isGrandTotal && !r.__isSectionHeader)
+  .filter(r => ![null, undefined, ''].includes(r[alert.EntityColumnKey]))
+  .map(r => [String(r[alert.EntityColumnKey]), r]);
+
+// So 2 kỳ: mỗi thực thể 1 dòng. Báo cáo có nhiều dòng cho 1 thực thể (nhiều ngày, nhiều nhóm) thì không so được, báo lỗi rõ.
 function rowsByEntity(rows, alert) {
   const map = new Map();
-  for (const r of rows) {
-    if (r.__isSubtotal || r.__isGrandTotal || r.__isSectionHeader) continue;
-    const value = r[alert.EntityColumnKey];
-    if (value === null || value === undefined || value === '') continue;
-    const entity = String(value);
+  for (const [entity, r] of entityRows(rows, alert)) {
     if (map.has(entity)) {
       throw new Error(`Báo cáo có nhiều dòng cho cùng "${entity}" nên không so được. Chọn cột thực thể khác, thu hẹp bộ lọc, hoặc dùng báo cáo mỗi thực thể 1 dòng.`);
     }
@@ -99,8 +101,8 @@ async function runAbsoluteThresholdCheck(alert, definition, storeScope) {
   filterValues.__storeScope = storeScope;
   const result = await runDefinitionForExport(definition, filterValues);
 
-  // Ô trống là chưa có số, không phải 0, nên không đem so ngưỡng.
-  const compared = [...rowsByEntity(result.rows, alert)]
+  // So ngưỡng xét từng dòng: báo cáo tồn kho có nhiều dòng cho 1 mã hàng, mỗi siêu thị 1 dòng. Ô trống là chưa có số, không phải 0, nên không đem so.
+  const compared = entityRows(result.rows, alert)
     .map(([entity, r]) => ({ Entity: entity, GiaTri: numberOf(r[alert.MetricColumnKey]) }))
     .filter(r => r.GiaTri !== null);
 

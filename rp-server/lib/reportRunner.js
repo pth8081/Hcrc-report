@@ -8,7 +8,7 @@ const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
 const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
-const { loadStoreScope, narrowStoreFilters, SHARED_DOMAIN_RE, NO_STORE_WARNING } = require('./storeScope');
+const { loadStoreScope, narrowStoreFilters, SHARED_DOMAIN_RE, emptyScopeWarning } = require('./storeScope');
 const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, loadClosedStkIds, addClosedStoresNote } = require('./closedStores');
 const { SNAPSHOT_DIRECT_DOMAINS } = require('./reportTitleDate');
 const { describeFreshness, describeFirstDate } = require('./dataFreshness');
@@ -175,9 +175,8 @@ const isSharedReport = (definition) => ['externalApi', 'apiReport', 'apiRealtime
 async function runDefinition(definition, filterValues, pagination) {
   filterValues = await narrowStoreFilters(definition, filterValues); // chỉ siêu thị người xem được cấp
   const result = await runBySourceType(definition, filterValues, pagination);
-  const scope = filterValues && filterValues.__storeScope;
-  if (!Array.isArray(scope) || scope.length || isSharedReport(definition)) return result;
-  return { ...result, warnings: [NO_STORE_WARNING, ...(result.warnings || [])] };
+  const warning = isSharedReport(definition) ? null : await emptyScopeWarning(filterValues);
+  return warning ? { ...result, noStoreReason: warning, warnings: [warning, ...(result.warnings || [])] } : result;
 }
 
 async function runBySourceType(definition, filterValues, pagination) {

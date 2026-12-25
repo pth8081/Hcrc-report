@@ -216,6 +216,8 @@ nhau). Ngành hàng CHƯA xác định (chưa có dữ liệu tồn kho) rơi v�
   "PMH - Full Barcode" (`etl/lib/skuStatusHistory.js`).
 
 **Doanh số năm cũ của siêu thị đã đổi mã STK** (22/12/2026, người dùng chốt):
+**Tài khoản chỉ được xem một số siêu thị (bản 14.97, quy tắc A12)**: "Doanh số All hệ thống" và "Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi" để trống, có câu nhắc, vì là số toàn chuỗi.
+
 "Doanh số All hệ thống" và "Doanh số Siêu thị Quy hoạch" cộng CẢ mã STK mới lẫn
 mã STK cũ khai ở "Ánh xạ Điểm - STK_ID", nên xem năm trước vẫn đủ doanh số của
 siêu thị đóng rồi mở lại. Mã STK cũ nay đang là mã mới của siêu thị KHÁC thì

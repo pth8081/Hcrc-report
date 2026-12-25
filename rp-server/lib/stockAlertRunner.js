@@ -114,7 +114,10 @@ async function runStockAlertReport(definition, filterValues = {}) {
     if (!threshold) continue;
     candidates.push({ entityCode, ...d, threshold });
   }
-  if (!candidates.length) return { columns: describeColumns(), rows: [] };
+  if (!candidates.length) {
+    const { label, warnings } = await describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho'); // trống vì đồng bộ đứt lâu thì phải báo
+    return { columns: describeColumns(), rows: [], warnings, periodLabel: label };
+  }
   const entityCodes = candidates.map(c => c.entityCode);
 
   // Bước 4 — Y HỆT công thức đã chốt ở topSellingZeroStockRunner.js.

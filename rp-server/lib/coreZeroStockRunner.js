@@ -253,7 +253,9 @@ async function runCoreZeroStockReport(definition, filterValues = {}) {
     // kho đã chọn có khớp đúng loaiDiem không. Bản 9.52: nhắc thêm lối tắt
     // "Ánh xạ Điểm - STK_ID" (LoaiChuoi) — không cần chờ domain
     // doanhthu_chinhanh đồng bộ lại.
-    const warnings = branchFilter.length
+    const warnings = Array.isArray(filterValues.__storeScope)
+      ? [`Các siêu thị bạn được xem (hoặc đang chọn ở ô "Chi nhánh") không có siêu thị nào thuộc loại ${loaiDiem}.`]
+      : branchFilter.length
       ? [`${branchFilter.length} kho đã chọn ở bộ lọc "Chi nhánh" KHÔNG có kho nào thuộc loại điểm ${loaiDiem} theo domain "${definition.chainDomain}" (Dimension "chain") VÀ cũng chưa khai LoaiChuoi tương ứng trong "Ánh xạ Điểm - STK_ID" — kiểm tra lại domain đã đồng bộ đúng mã kho/giá trị chain chưa, hoặc vào "Ánh xạ Điểm - STK_ID" khai LoaiChuoi=${loaiDiem} cho mã Điểm của (các) kho này.`]
       : [`Domain "${definition.chainDomain}" (Dimension "chain") chưa có kho nào thuộc loại điểm ${loaiDiem}, VÀ "Ánh xạ Điểm - STK_ID" cũng chưa có dòng nào khai LoaiChuoi=${loaiDiem} — kiểm tra job đồng bộ domain này đã chạy đủ và đúng giá trị "MART"/"MINIMART" chưa, hoặc khai LoaiChuoi tại "Ánh xạ Điểm - STK_ID".`];
     return { columns: describeColumns(definition), rows: [], warnings };

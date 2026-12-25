@@ -303,7 +303,6 @@ function buildFilterConditions(request, definition, filterValues) {
     const fields = fieldsOf(definition);
     conditions.push(...storeScopeConditions(request, definition.storeScope, definition.domain, f => fields.has(f), resolveColumn));
   }
-  if (definition.extraCondition) conditions.push(definition.extraCondition(request));
 
   return conditions;
 }

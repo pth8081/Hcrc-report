@@ -179,9 +179,12 @@ function splitMissing({ domain, stored, source, sourceEmpty = !source.size, sour
   return { gone, held, missing: missingInDay, rows: rowsInDay };
 }
 
-// Ngày của tháng trước (mùng 1 đến mùng 5): huỷ phiếu chỉ làm giảm số ở 1, 2 kho; từ 3 kho và quá nửa số kho cùng mất trên 30%
-// là DSMART dọn tháng cũ sớm hơn mọi khi, đọc vào là ghi đè số thiếu.
-const PURGE_MIN_STORES = 3, PURGE_DROP_RATIO = 0.3;
+// Ngày của tháng trước (mùng 1 đến mùng 5): huỷ phiếu chỉ làm giảm số ở 1, 2 kho; từ 3 kho và quá 20% số kho cùng mất trên 30%
+// là DSMART dọn tháng cũ sớm hơn mọi khi, đọc vào là ghi đè số thiếu. Đã thấy ở 1 ngày, 1 nguồn thì ngừng đọc cả tháng trước trong 24 giờ, cho mọi job
+// của CSDL đó: nguồn ít dòng (doanh thu theo ngành hàng...) có ngày không đủ dấu hiệu để tự nhận ra. Job Lịch sử lấy lại số đúng từ mùng 11.
+const PURGE_MIN_STORES = 3, PURGE_STORE_RATIO = 0.2, PURGE_DROP_RATIO = 0.3;
+const purgeSeenAt = new Map(); // DataSourceId -> lần gần nhất thấy dấu hiệu dọn
+const isPurging = (job, now) => now.getTime() - (purgeSeenAt.get(job.DataSourceId) ?? -Infinity) < DAY_MS;
 function isBeingPurged(domain, stored, source) {
   const totals = new Map(); // kho -> [số đang có, số ở DSMART]
   const add = (key, row, measures, side) => {
@@ -193,7 +196,7 @@ function isBeingPurged(domain, stored, source) {
   for (const [key, fact] of source) add(key, { Dimensions: JSON.stringify(fact.dimensions) }, fact.measures || {}, 1);
   const stores = [...totals.values()].filter(([had]) => had > 0);
   const dropped = stores.filter(([had, now]) => now < had * (1 - PURGE_DROP_RATIO)).length;
-  return dropped >= PURGE_MIN_STORES && dropped > stores.length / 2;
+  return dropped >= PURGE_MIN_STORES && dropped > stores.length * PURGE_STORE_RATIO;
 }
 
 function trustMissing(domain, stored, source) {
@@ -237,7 +240,8 @@ async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustS
   const { rows, ...meta } = await readSource(isoDay(day), isoDay(new Date(day.getTime() + DAY_MS)));
   const source = new Map(rows.map(r => transformRow(job, meta, r)).map(f => [keyOf(f.entityCode), f]));
 
-  if (lastMonth && isBeingPurged(job.TargetDomain, stored, source)) {
+  if (lastMonth && (isPurging(job, now) || isBeingPurged(job.TargetDomain, stored, source))) {
+    if (!isPurging(job, now)) purgeSeenAt.set(job.DataSourceId, now.getTime());
     onWarn(`Ngày ${isoDay(day)}: số ở DSMART của nhiều kho cùng tụt hẳn so với số đang có, nghi DSMART đang dọn tháng cũ nên giữ số cũ.`);
     const live = [...stored].filter(([, old]) => isLive(job.TargetDomain, old));
     return { read: rows.length, added: 0, updated: 0, cleared: 0, gone: [], held: [], missing: live.filter(([key]) => !source.has(key)).length, storedRows: live.length };

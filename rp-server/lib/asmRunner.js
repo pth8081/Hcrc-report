@@ -658,13 +658,15 @@ async function buildRecap2Rows(definition, filterValues = {}) {
     }
     return [...stkIdsByMaHang].reduce((sum, [maHang, stkIds]) => sum + sumDoanhThu(maHang, [...stkIds]), 0);
   }
+  // Người chỉ được cấp vài siêu thị (quy tắc A12) không xem được số toàn chuỗi: để trống 2 cột này, có câu nhắc.
+  const hideChain = Array.isArray(filterValues.__storeScope);
   function computeDoanhSo(planRows) {
     const maHangSet = new Set(planRows.map(r => String(r.maHang).trim()));
-    const dsAllHeThong = [...maHangSet].reduce((sum, maHang) => sum + sumDoanhThu(maHang, systemStkIds), 0);
+    const dsAllHeThong = hideChain ? null : [...maHangSet].reduce((sum, maHang) => sum + sumDoanhThu(maHang, systemStkIds), 0);
     const dsSieuThiQuyHoach = sumSieuThiQuyHoach(planRows);
     const dsCoreTrongQH = sumSieuThiQuyHoach(planRows.filter(r => r.laMaCore));
     return {
-      dsAllHeThong, dsSieuThiQuyHoach, tyTrongDsStqh: pctText(dsSieuThiQuyHoach, dsAllHeThong),
+      dsAllHeThong, dsSieuThiQuyHoach, tyTrongDsStqh: hideChain ? null : pctText(dsSieuThiQuyHoach, dsAllHeThong),
       dsCoreTrongQH, pctCoreDsNganh: pctText(dsCoreTrongQH, dsSieuThiQuyHoach)
     };
   }
@@ -676,6 +678,7 @@ async function buildRecap2Rows(definition, filterValues = {}) {
   const missingCore = storesForColumns.filter(s => !storesWithCore.has(s.maDiem));
   const warnings = [];
   const missingNotes = []; // bản ngắn, in cả ở tiêu đề file xuất
+  if (hideChain) warnings.push('"Doanh số All hệ thống" và "Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi" là số toàn chuỗi nên để trống với tài khoản chỉ được xem một số siêu thị.');
   if (missingCore.length) {
     warnings.push(`"Tồn min ASM" chưa có mã Core nào cho: ${missingNames(missingCore)} — "Mã Core trong QH", "Doanh số mã Core trong QH", "% Doanh số Core/Doanh số ngành" chưa tính siêu thị này. Kiểm tra "Danh sách hàng Core" và "Ánh xạ Điểm - STK_ID" rồi nhập lại file Tồn min ASM.`);
     missingNotes.push(`${missingCore.length} siêu thị chưa có mã Core`);

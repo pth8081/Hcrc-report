@@ -95,4 +95,14 @@ function storeScopeConditions(request, scope, domain, hasField, columnOf) {
 
 const NO_STORE_WARNING = 'Tài khoản này chưa được gán siêu thị nào nên báo cáo không có số. Liên hệ quản trị để gán ở "Người dùng", mục "Phạm vi dữ liệu".';
 
-module.exports = { loadStoreScope, scopedMapping, narrowSelection, narrowStoreFilters, storeScopeConditions, fieldsOf, inClause, STORE_FIELDS, SHARED_DOMAIN_RE, NO_STORE_WARNING, NOTHING };
+const NO_STK_WARNING = 'Không tìm thấy mã kho của siêu thị được gán cho tài khoản này nên báo cáo không có số. Liên hệ quản trị kiểm tra trang ETL "Ánh xạ Điểm - STK_ID".';
+
+/** Câu nhắc khi người xem không có siêu thị nào dùng được. null = bình thường. */
+async function emptyScopeWarning(filterValues) {
+  const raw = filterValues && filterValues.__storeScope;
+  if (!Array.isArray(raw)) return null;
+  if (!raw.length) return NO_STORE_WARNING;
+  return (await loadStoreScope(filterValues)).stkIds.size ? null : NO_STK_WARNING;
+}
+
+module.exports = { emptyScopeWarning, loadStoreScope, scopedMapping, narrowSelection, narrowStoreFilters, storeScopeConditions, fieldsOf, inClause, STORE_FIELDS, SHARED_DOMAIN_RE, NOTHING };

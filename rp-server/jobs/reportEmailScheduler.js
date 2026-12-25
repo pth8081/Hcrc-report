@@ -146,7 +146,8 @@ async function runOneReport(reportConfig, schedule) {
   // ép gì, giữ hành vi cũ (không tự ý chặn đứng lịch đang chạy tốt).
   const filterValues = resolveFilterValues(reportConfig.FilterValuesJson, definition.filters);
   filterValues.__storeScope = await ownerStoreScope(schedule.CreatedBy);
-  const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, periodLabel, displayTitle: runnerDisplayTitle, dataRange, rowLimit } = await runDefinitionForExport(definition, filterValues);
+  const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, periodLabel, displayTitle: runnerDisplayTitle, dataRange, rowLimit, noStoreReason } = await runDefinitionForExport(definition, filterValues);
+  if (noStoreReason) throw new Error(`Người tạo lịch chưa có siêu thị nào để xem số. ${noStoreReason}`); // không gửi bảng trống
   // exportTitle/exportFileCode — xem chú thích ở routes/reports.js
   // (cùng quy ước, dùng chung lib/reportTitleDate.js).
   const heading = resolveReportHeading(definition, filterValues, {

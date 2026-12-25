@@ -33,6 +33,11 @@ WHERE u.IsActive=1 AND u.WorkLocation=N'Siêu Thị' AND u.StoreScopeManuallySet
  AND NOT EXISTS (SELECT 1 FROM HCRC_ETL.etl.DiemStkMapping m WHERE m.IsActive=1 AND LTRIM(RTRIM(m.TenSieuThi))=LTRIM(RTRIM(u.Department)))
  AND NOT EXISTS (SELECT 1 FROM app.UserRoles ur JOIN app.Roles r ON r.Id=ur.RoleId WHERE ur.UserId=u.Id AND r.IsSystemRole=1);
 ```
+C. Cùng CSDL `HCRC_RP`: các lịch email, cảnh báo này sẽ TỰ DỪNG ở lần chạy đầu vì người tạo đã bị khoá. Quản trị mở lịch, kiểm tra rồi bấm Lưu là chạy lại.
+```sql
+SELECT 'Email' Loai, s.Name, u.Username NguoiTao FROM app.ReportEmailSchedules s JOIN app.Users u ON u.Id=s.CreatedBy WHERE s.IsActive=1 AND u.IsActive=0
+UNION ALL SELECT 'Canh bao', a.Name, u.Username FROM app.AnomalyAlerts a JOIN app.Users u ON u.Id=a.CreatedBy WHERE a.IsActive=1 AND u.IsActive=0;
+```
 
 **Các bước**
 

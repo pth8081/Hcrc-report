@@ -1901,7 +1901,7 @@ liệt kê. Dùng hàm có sẵn, không viết lại:
 
 **Đầu tháng, DSMART chốt sổ từ mùng 6 đến mùng 10** (`etl/lib/tableSyncEngine.js`): mùng 1 đến mùng 10 job Lịch sử chưa đọc tháng trước nếu job Live đã có số của mọi ngày trong tháng đó
 (`historyCap()`); mùng 1 đến mùng 5 job Live vẫn đọc lùi về tháng trước (`liveMonthFloor()`), từ 0 giờ mùng 6 giờ Việt Nam thì
-dừng hẳn vì DSMART có thể đang dọn dở. Trong mùng 1 đến mùng 5 mà số của quá nửa số kho cùng tụt trên 30% thì giữ số cũ (`salesDayReconcile.js:isBeingPurged()`). 4 nguồn của "Doanh thu cuối ngày" không đi qua 2 hàm này, giữ cách riêng theo `StrictClosingLag`.
+dừng hẳn vì DSMART có thể đang dọn dở. Trong mùng 1 đến mùng 5 mà từ 3 kho và quá 20% số kho cùng tụt trên 30% ở 1 ngày thì coi là DSMART đang dọn: mọi nguồn của CSDL đó giữ nguyên số tháng trước trong 24 giờ (`salesDayReconcile.js:isBeingPurged()`, `isPurging()`). 4 nguồn của "Doanh thu cuối ngày" không đi qua 2 hàm này, giữ cách riêng theo `StrictClosingLag`.
 
 **VIEW Lịch sử mới** ghép các bảng `STRANS_YYYYMM` với `STRANS_EOM` phải loại khỏi `STRANS_EOM` các tháng đã có bảng riêng, xem biến `@archivedMonths` trong các file ở `deploy/VIEW DSMART16_EOM/`.
 
@@ -1924,8 +1924,10 @@ Báo cáo mới có số theo siêu thị PHẢI lọc theo 1 trong các cách t
 - **Forecast Post**: chỉ hiện mã có áp dụng cho siêu thị được cấp.
 - **Top 200 Sale**: xếp hạng trong các siêu thị được cấp; điều kiện "bán ở tối thiểu 8 siêu thị" giảm theo số siêu thị được cấp.
 - **Top 50 tồn kho**: danh sách Top vẫn theo cả chuỗi, chỉ hiện dòng của siêu thị được cấp, cột "Tổng SL bán (cả chuỗi)" để trống.
+- **ASM, sheet Recap 2**: 2 cột số toàn chuỗi ("Doanh số All hệ thống", "Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi") để trống, có câu nhắc.
 - **Thẻ khách hàng**: thẻ không ghi thuộc siêu thị nào, nên hiện thẻ đã từng mua ở siêu thị được cấp.
 - **Check lệch thuế RV_ORDER**: nguồn không có cột siêu thị, nên vẫn hiện như nhau cho mọi tài khoản được cấp báo cáo.
+- **Email tự động**: người tạo lịch không có siêu thị nào thì không gửi, lịch báo lỗi kèm lý do.
 - **"Báo cáo tự do", "Hỏi đáp AI"**: nguồn không tách được theo siêu thị thì báo không mở được.
 
 ## 16.6. Báo cáo đọc số hiện tại (tồn kho, danh mục): giờ đồng bộ, ngày bắt đầu có số, cửa hàng đã đóng (bản 14.97)
