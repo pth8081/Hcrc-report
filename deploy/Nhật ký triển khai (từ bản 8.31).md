@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 15.1 — Tính thử điểm theo dải ngày, dự phóng điểm
+
+Không đổi CSDL. Chỉ up code, build etl-admin, khởi động lại ETL.
+
+1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/loyaltyPreview.js` phải thấy file.
+2. `cd /opt/Hcrc-report/etl-admin && npm run build`.
+3. `sudo -u hcrc -H pm2 restart hcrc-etl`.
+
+**Cách kiểm tra**: ETL → "Chương trình tích điểm", nhập 1 điều kiện, chọn dải ngày của tháng trước, bấm "Tính thử". Phải ra số bill và bảng "Dự phóng điểm chương trình phải trả". Báo "Không có số liệu ... ngày" thì kho dữ liệu
+chưa có bill của các ngày đó: xem 2 job "Khách hàng giao dịch" ở trang "Đồng bộ".
+
+---
+
 ## 15.0 — Báo cáo tích điểm theo chương trình (tính thử, chưa ghi DSMART)
 
 **CÓ THÊM BẢNG: chạy SQL trước, up code sau.** Có build lại etl-admin và rp-user. Không chạy lại đồng bộ, không đụng báo cáo đang chạy.

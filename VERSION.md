@@ -57,6 +57,14 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 15.1 — Tính thử điểm theo dải ngày, dự phóng điểm chương trình phải trả
+
+**Theo yêu cầu người dùng (25/12/2026).** Trang ETL "Chương trình tích điểm". Công thức: `bc-tich-diem.md` mục 1.7.
+
+- "Tính thử" chọn được dải ngày lấy bill, tối đa 366 ngày, kể cả các tháng cũ (đọc kho dữ liệu, không đọc thêm DSMART). Tính lần lượt từng tháng.
+- Thêm bảng "Dự phóng điểm chương trình phải trả": trừ trả hàng ước tính, trung bình 1 ngày, dự phóng theo số ngày của chương trình đang khai. Báo rõ ngày nào không có số liệu.
+- Không đổi cách tích điểm, không đổi báo cáo nào.
+
 ## 15.0 — Báo cáo tích điểm theo chương trình (bước 1: tính thử, chưa ghi điểm vào DSMART)
 
 **Theo yêu cầu người dùng (25/12/2026).** Chi tiết, công thức: `bc-tich-diem.md`.

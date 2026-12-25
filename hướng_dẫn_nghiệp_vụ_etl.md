@@ -286,7 +286,8 @@ Tài liệu: `bc-tich-diem.md`
 | Cho trả hàng trong bao nhiêu ngày | Khách trả hàng trong số ngày này, tính từ ngày mua, thì tự trừ điểm đã tích. Mặc định 7 |
 | Email người quản lý | Nhận báo cáo ngày hôm trước lúc 7h30 sáng, và thông báo khi chương trình đóng |
 
-- **"Tính thử 7 ngày gần nhất"**: xem trước bao nhiêu bill đạt, bao nhiêu điểm, trên bill thật, và DSMART thực tế đang tích bao nhiêu %. Không lưu gì.
+- **"Tính thử, dự phóng điểm phải trả"**: chọn dải ngày lấy bill, chọn được các tháng cũ, ví dụ cùng đợt này năm trước. Có số điểm trung bình 1 ngày và dự phóng cho cả chương trình đang khai. Báo thiếu số liệu ngày nào thì ngày đó không nằm trong số tính.
+  Cho xem trước bao nhiêu bill đạt, bao nhiêu điểm, trên bill thật, và DSMART thực tế đang tích bao nhiêu %. Không lưu gì.
 - **"Kết thúc chương trình"**: đóng ngay, không mở lại được. **"Tạm dừng"**: chạy tiếp được và tính bù.
 - Đóng rồi thì bill mua sau giờ đóng không được tích, chỉ trừ điểm bill trả trong số ngày đã khai. Bill mua trước giờ đóng mà về máy chủ chậm thì vẫn được tích trong 2 ngày.
 - **Job đồng bộ tự bật khi chương trình mở, tự tắt khi không còn chương trình nào cần chạy.** Muốn dừng hẳn bằng tay: vào trang "Đồng bộ", tắt job "Tích điểm theo chương trình".

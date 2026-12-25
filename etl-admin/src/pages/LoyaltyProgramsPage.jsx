@@ -5,6 +5,7 @@ import DataTable from '../components/DataTable';
 import DateInput from '../components/DateInput';
 import Modal from '../components/Modal';
 import { useRowSelection } from '../lib/useRowSelection';
+import { MAX_PREVIEW_DAYS, addDays, countDays, mergePreview, splitByMonth, todayVn } from '../lib/loyaltyPreview';
 
 const EMPTY_CONDITION = { tu: '', den: '', phanTram: '' };
 const EMPTY_FORM = { name: '', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], emails: '', soNgayTra: '7', diemToiDa: '', phanTramDsmart: '1', dieuKien: [EMPTY_CONDITION] };
@@ -46,32 +47,52 @@ function extraText(form, condition) {
   return extra > 0 ? `= DSMART ${vn(dsmart)}% + chương trình cộng ${vn(extra)}%` : `Phải lớn hơn ${vn(dsmart)}% của DSMART`;
 }
 
-function PreviewResult({ result }) {
-  const sum = (key) => result.byCondition.reduce((s, c) => s + c[key], 0);
+const rangeText = (r) => (r.from === r.to ? dateVN(r.from) : `${dateVN(r.from)} đến ${dateVN(r.to)}`);
+
+function PreviewResult({ result: r, dsmartKhai }) {
+  const lech = dsmartKhai !== '' && r.dsmart && Math.abs(Number(dsmartKhai) - r.dsmart.phanTram) >= 0.05;
+  const plan = [
+    { Id: 1, ten: `Chương trình cộng thêm trên ${vn(r.soNgay)} ngày có số liệu`, diem: vn(r.congThem) },
+    { Id: 2, ten: `Trừ lại khi khách trả hàng, ước tính ${vn(Math.round(r.tyLeTra * 10000) / 100)}%`, diem: vn(-r.truTraHang) },
+    { Id: 3, ten: 'Còn lại', diem: vn(r.conLai) },
+    { Id: 4, ten: 'Trung bình 1 ngày', diem: vn(r.moiNgay) },
+    ...(r.duPhong === null ? [] : [{ Id: 5, ten: `Dự phóng cho chương trình đang khai, ${vn(r.planDays)} ngày`, diem: vn(r.duPhong), dam: true }])
+  ];
   return (
     <div style={{ marginBottom: 20 }}>
-      <h3>Tính thử trên bill thật từ {dateVN(result.from)} đến {dateVN(result.to)}</h3>
+      <h3>Tính thử trên bill thật từ {rangeText(r)}</h3>
+      {r.ngayThieu.length > 0 && (
+        <div className="form-error"><p>Không có số liệu bill quẹt thẻ của {vn(r.ngayThieu.reduce((n, x) => n + countDays(x.from, x.to), 0))} ngày: {r.ngayThieu.slice(0, 5).map(rangeText).join('; ')}{r.ngayThieu.length > 5 ? '; ...' : ''}. Các ngày này không nằm trong số tính bên dưới.</p></div>
+      )}
       <DataTable
         columns={[
           { key: 'ten', label: 'Điều kiện' },
-          { key: 'soBill', label: 'Số bill đạt', render: r => vn(r.soBill) },
-          { key: 'giaTri', label: 'Giá trị bill', render: r => vn(r.giaTri) },
-          { key: 'diem', label: 'Điểm khách được hưởng', render: r => vn(r.diem) },
-          { key: 'congThem', label: 'Chương trình cộng thêm', render: r => vn(r.congThem) }
+          { key: 'soBill', label: 'Số bill đạt', render: x => vn(x.soBill) },
+          { key: 'giaTri', label: 'Giá trị bill', render: x => vn(x.giaTri) },
+          { key: 'diem', label: 'Điểm khách được hưởng', render: x => vn(x.diem) },
+          { key: 'congThem', label: 'Chương trình cộng thêm', render: x => vn(x.congThem) }
         ]}
         rows={[
-          ...result.byCondition.map(c => ({ ...c, Id: c.dieuKien, ten: conditionText(c) })),
-          { Id: 'tong', ten: 'Tổng cộng', soBill: sum('soBill'), giaTri: sum('giaTri'), diem: sum('diem'), congThem: sum('congThem') }
+          ...r.byCondition.map(c => ({ ...c, Id: c.dieuKien, ten: conditionText(c) })),
+          { Id: 'tong', ten: 'Tổng cộng', soBill: r.soBillDat, giaTri: r.giaTriDat, diem: r.diem, congThem: r.congThem }
         ]}
       />
       <p className="form-hint">
-        Có {vn(result.tongBill)} bill quẹt thẻ trong các ngày này.
-        {result.dsmart.thucTe !== null && <> DSMART thực tế đang tích <b>{vn(result.dsmart.thucTe)}%</b> trên {vn(result.dsmart.soBill)} bill ở các siêu thị áp dụng.</>}
-        {result.chamTran ? ` ${vn(result.chamTran)} bill bị giới hạn bởi điểm tối đa.` : ''} Chưa lưu gì, chưa ghi gì vào DSMART.
+        Có {vn(r.soBill)} bill quẹt thẻ ở các siêu thị áp dụng.
+        {r.dsmart && <> DSMART thực tế đang tích <b>{vn(r.dsmart.phanTram)}%</b> (bill tháng này).</>}
+        {r.giaDinhDsmart !== null && ` Tháng cũ không còn số điểm DSMART của từng bill, nên lấy ${vn(r.giaDinhDsmart)}%.`}
+        {r.chamTran ? ` ${vn(r.chamTran)} bill bị giới hạn bởi điểm tối đa.` : ''} Chưa lưu gì, chưa ghi gì vào DSMART.
       </p>
-      {result.dsmart.khai !== null && result.dsmart.thucTe !== null && Math.abs(result.dsmart.khai - result.dsmart.thucTe) >= 0.05 && (
-        <div className="form-error"><p>DSMART thực tế đang tích {vn(result.dsmart.thucTe)}%, khác {vn(result.dsmart.khai)}% bạn khai ({vn(result.dsmart.billLech)} bill lệch). Kiểm tra lại ô &quot;% DSMART đang tự tích&quot; trước khi lưu.</p></div>
+      {lech && (
+        <div className="form-error"><p>DSMART thực tế đang tích {vn(r.dsmart.phanTram)}%, khác {vn(dsmartKhai)}% bạn khai ({vn(r.dsmart.billLech)} bill lệch). Kiểm tra lại ô &quot;% DSMART đang tự tích&quot; trước khi lưu.</p></div>
       )}
+      <h3>Dự phóng điểm chương trình phải trả</h3>
+      <DataTable columns={[['ten', 'Nội dung'], ['diem', 'Điểm (1 điểm = 1 đồng)']].map(([key, label]) => ({ key, label, render: x => (x.dam ? <b>{x[key]}</b> : x[key]) }))} rows={plan} />
+      <p className="form-hint">
+        Dự phóng = trung bình 1 ngày x số ngày chương trình. Chưa gồm phần DSMART tự tích, và chưa tính việc khách mua nhiều hơn vì có chương trình.
+        {r.duPhong === null && ' Nhập "Từ ngày", "Đến ngày" của chương trình ở trên để có số dự phóng.'}
+        {r.to === todayVn() && ' Hôm nay chưa hết ngày nên số trung bình có thể thấp hơn thực tế.'}
+      </p>
     </div>
   );
 }
@@ -87,6 +108,9 @@ export default function LoyaltyProgramsPage() {
   const [saving, setSaving] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [previewStep, setPreviewStep] = useState('');
+  const [range, setRange] = useState(() => ({ from: addDays(todayVn(), -7), to: addDays(todayVn(), -1) }));
+  const previewRun = useRef(0); // sửa form trong lúc đang tính thì bỏ kết quả cũ
   const [togglingId, setTogglingId] = useState(null);
   const [endingId, setEndingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -104,7 +128,9 @@ export default function LoyaltyProgramsPage() {
     api.get('/loyalty-programs/stores').then(setStores).catch(err => setError(err.message));
   }, []);
 
-  const set = (patch) => { setForm(f => ({ ...f, ...patch })); setPreview(null); };
+  const clearPreview = () => { previewRun.current += 1; setPreview(null); };
+  const set = (patch) => { setForm(f => ({ ...f, ...patch })); clearPreview(); };
+  const setRangePart = (patch) => { setRange(r => ({ ...r, ...patch })); clearPreview(); };
   const setCondition = (i, patch) => set({ dieuKien: form.dieuKien.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   const closed = editing?.status === 'DONG';
 
@@ -113,7 +139,7 @@ export default function LoyaltyProgramsPage() {
     setForm(p ? toForm(p) : EMPTY_FORM);
     setFormError('');
     setMessage('');
-    setPreview(null);
+    clearPreview();
     if (p) formRef.current?.scrollIntoView({ behavior: 'smooth' });
   }
 
@@ -142,14 +168,29 @@ export default function LoyaltyProgramsPage() {
 
   async function runPreview() {
     setFormError('');
-    setPreview(null);
+    setMessage('');
+    clearPreview();
+    const { from, to } = range;
+    if (!from || !to || from > to || to > todayVn()) { setFormError('Dải ngày tính thử chưa đúng: từ ngày phải trước hoặc bằng đến ngày, và không quá hôm nay.'); return; }
+    if (countDays(from, to) > MAX_PREVIEW_DAYS) { setFormError(`Dải ngày tính thử tối đa ${MAX_PREVIEW_DAYS} ngày.`); return; }
+    const run = previewRun.current;
+    const payload = toPayload(form);
+    const planDays = form.tuNgay && form.denNgay && form.tuNgay <= form.denNgay ? countDays(form.tuNgay, form.denNgay) : null;
     setPreviewing(true);
     try {
-      setPreview(await api.post('/loyalty-programs/preview', toPayload(form)));
+      const months = splitByMonth(from, to);
+      const parts = [];
+      for (const [i, m] of months.entries()) {
+        setPreviewStep(months.length > 1 ? ` tháng ${m.from.slice(5, 7)}/${m.from.slice(0, 4)} (${i + 1}/${months.length})` : '');
+        parts.push(await api.post('/loyalty-programs/preview', { ...payload, ...m }));
+        if (previewRun.current !== run) return;
+      }
+      setPreview({ ...mergePreview(parts, range, planDays), dsmartKhai: payload.phanTramDsmart });
     } catch (err) {
       setFormError(err.message);
     } finally {
       setPreviewing(false);
+      setPreviewStep('');
     }
   }
 
@@ -381,11 +422,28 @@ export default function LoyaltyProgramsPage() {
         {message && <p>{message}</p>}
         <div className="inline-actions">
           <button type="submit" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu chương trình'}</button>
-          {!closed && <button type="button" onClick={runPreview} disabled={previewing}>{previewing ? 'Đang tính thử...' : 'Tính thử 7 ngày gần nhất'}</button>}
           {editing && <button type="button" onClick={() => openForm(null)}>Bỏ sửa</button>}
         </div>
+
+        {!closed && (
+          <>
+            <b>Tính thử, dự phóng điểm phải trả</b>
+            <div className="inline-actions" style={{ alignItems: 'flex-end' }}>
+              <label>Lấy bill từ ngày
+                <DateInput value={range.from} max={todayVn()} onChange={e => setRangePart({ from: e.target.value })} />
+              </label>
+              <label>đến ngày
+                <DateInput value={range.to} max={todayVn()} onChange={e => setRangePart({ to: e.target.value })} />
+              </label>
+              <button type="button" onClick={runPreview} disabled={previewing}>{previewing ? `Đang tính${previewStep}...` : 'Tính thử'}</button>
+            </div>
+            <p className="form-hint">
+              Áp điều kiện ở trên vào bill thật của dải ngày này để biết sẽ trả bao nhiêu điểm. Chọn được các tháng cũ, ví dụ cùng đợt này năm trước. Không cần lưu chương trình.
+            </p>
+          </>
+        )}
       </form>
-      {preview && <PreviewResult result={preview} />}
+      {preview && <PreviewResult result={preview} dsmartKhai={preview.dsmartKhai} />}
 
       {duplicating && (
         <Modal>

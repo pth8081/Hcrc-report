@@ -5,17 +5,15 @@ const { sql, getPool } = require('../../db');
 const { requireAdminAuth } = require('../../lib/adminAuth');
 const { requireMenuEdit } = require('../../lib/adminPermissions');
 const { logAction } = require('../../lib/auditLog');
-const { getConnection } = require('../../lib/dataSourcePool');
 const { rescheduleJob } = require('../../jobs/scheduler');
-const { fetchBills, fetchSourceState } = require('../../jobs/loyaltyPoints');
+const { previewMonth } = require('../../lib/loyaltyPreview');
 const { nowVn, loadPrograms, loadProgram, loadStoreLookup, loadLoyaltyJob, switchLoyaltyJob } = require('../../lib/loyaltyStore');
 const {
-  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, addDays, closeDay, earnRow, isIsoDate, lastMinute, needsJob, normalizeConditions, normalizeDsmartPercent, percentOf, statusOf, storeInScope
+  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, addDays, closeDay, isIsoDate, lastMinute, needsJob, normalizeConditions, normalizeDsmartPercent, statusOf
 } = require('../../lib/loyaltyCalc');
 
 const POOL = 'DWH_PROMO_IMPORTER';
 const MODULE = 'Chương trình tích điểm';
-const PREVIEW_DAYS = 7;
 const SCOPES = new Set(['ALL', 'MART', 'MINIMART', 'STORES']);
 const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
@@ -124,41 +122,11 @@ router.get('/', handle(async (req, res) => {
 
 router.get('/stores', handle(async (req, res) => { res.json(await listStores()); }));
 
-// Tính thử trên bill thật 7 ngày gần nhất, không lưu, không ghi DSMART.
+// Tính thử trên bill thật trong 1 tháng của dải ngày người dùng chọn. Không lưu, không ghi DSMART.
 router.post('/preview', handle(async (req, res) => {
-  const rules = await readRules(req.body || {});
-  const job = await loadLoyaltyJob();
-  if (!job) fail('Chưa tạo job tích điểm. Chạy script seedLoyaltyPointsJob.js trên máy chủ ETL trước.');
-  const { pool: srcPool } = await getConnection(job.DataSourceId);
-  const state = await fetchSourceState(srcPool);
-  if (!state.firstDay) fail('Sổ điểm trên DSMART đang trống, chưa tính thử được.');
-  const today = state.now.slice(0, 10);
-  const wanted = addDays(today, 1 - PREVIEW_DAYS);
-  const from = wanted < state.firstDay ? state.firstDay : wanted;
-  const program = { id: 0, tuNgay: addDays(from, -1), denNgay: addDays(today, 1), ketThucLuc: null, phamVi: rules.phamVi, maDiems: new Set(rules.maDiems), dieuKien: rules.dieuKien, phanTramDsmart: rules.phanTramDsmart, diemToiDa: rules.diemToiDa };
-  const [bills, stores] = await Promise.all([fetchBills(srcPool, from), loadStoreLookup()]);
-  const byCondition = rules.dieuKien.map((c, i) => ({ ...c, dieuKien: i + 1, soBill: 0, giaTri: 0, diem: 0, congThem: 0 }));
-  let tongBill = 0;
-  let chamTran = 0;
-  const dsmart = { soBill: 0, giaTri: 0, diem: 0, lech: 0 }; // DSMART thật sự tích bao nhiêu %, để đối chiếu số đã khai
-  for (const bill of bills.values()) {
-    if (bill.loai !== 'T' || bill.daHuy) continue;
-    tongBill += 1;
-    const store = stores.get(bill.stkId);
-    if (bill.giaTri > 0 && storeInScope(program, store)) {
-      dsmart.soBill += 1; dsmart.giaTri += bill.giaTri; dsmart.diem += bill.diemDsmart;
-      if (rules.phanTramDsmart !== null && Math.abs(bill.diemDsmart - percentOf(bill.giaTri, rules.phanTramDsmart)) > 1) dsmart.lech += 1;
-    }
-    const row = earnRow([program], bill, store);
-    if (!row) continue;
-    const c = byCondition[row.dieuKien - 1];
-    c.soBill += 1; c.giaTri += row.giaTri; c.diem += row.diemChuongTrinh; c.congThem += row.diemCongThem;
-    if (rules.diemToiDa && percentOf(row.giaTri, row.phanTram) > rules.diemToiDa) chamTran += 1;
-  }
-  res.json({
-    from, to: today, tongBill, chamTran, byCondition,
-    dsmart: { khai: rules.phanTramDsmart, thucTe: dsmart.giaTri ? Math.round((dsmart.diem / dsmart.giaTri) * 10000) / 100 : null, soBill: dsmart.soBill, billLech: dsmart.lech }
-  });
+  const body = req.body || {};
+  const rules = await readRules(body);
+  res.json(await previewMonth({ rules, body, now: nowVn(), job: await loadLoyaltyJob(), poolName: POOL }));
 }));
 
 router.post('/', handle(async (req, res) => {

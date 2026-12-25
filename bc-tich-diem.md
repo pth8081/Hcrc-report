@@ -115,6 +115,20 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 - Email gửi số của **cả chương trình** tới đúng địa chỉ đã khai, không theo quyền siêu thị của người nhận (quy tắc A12 áp dụng cho báo cáo trên web và file xuất). Chỉ khai email người được xem toàn bộ.
 - Job tính điểm chưa chạy sau nửa đêm thì đợi tới 9h, sau 9h vẫn gửi kèm câu nhắc. Gửi lỗi thì thử lại tối đa 3 lần, cách nhau 10 phút. Kết quả gửi gần nhất hiện ở sheet "Chương trình".
 
+### 1.7. Tính thử, dự phóng điểm phải trả (bản 15.1)
+
+Ở trang ETL "Chương trình tích điểm", cuối khung khai báo. Chọn **dải ngày lấy bill** (tối đa 366 ngày, tới hôm nay), hệ thống áp điều kiện đang khai vào bill thật của dải ngày đó. Không cần lưu chương trình, không ghi gì.
+
+- **Bill lấy ở đâu:** bill tháng này đọc trên DSMART16. Bill các tháng cũ đọc trong kho dữ liệu (domain `khach_hang_giao_dich`, cùng nguồn với "Báo cáo chân dung khách hàng"), giá trị bill gồm VAT.
+- Chỉ bill bán lẻ có quẹt thẻ, ở các siêu thị áp dụng, không tính Kho và bill đã huỷ. Tính cả ngày, không cắt mốc 5h sáng.
+- **Tháng cũ không còn số điểm DSMART của từng bill**, nên phần DSMART = giá trị bill x % DSMART đã khai; để trống ô đó thì lấy 1%.
+- **Trừ lại khi khách trả hàng (ước tính)** = chương trình cộng thêm x (giá trị bill trả / giá trị bill mua) của các bill có thẻ trong dải ngày.
+- **Trung bình 1 ngày** = (cộng thêm - trừ lại) / số ngày **có số liệu**.
+- **Dự phóng cho chương trình** = trung bình 1 ngày x số ngày từ "Từ ngày" đến "Đến ngày" đang khai. Đây là phần chương trình phải trả, chưa gồm 1% DSMART tự tích, chưa tính việc khách mua nhiều hơn vì có chương trình.
+- Báo **"Không có số liệu ... ngày"**: kho dữ liệu chưa có bill của các ngày đó. Nhờ IT kiểm tra 2 job "Khách hàng giao dịch" (Live và Lịch sử) ở trang "Đồng bộ".
+
+Vì sao 2 dải ngày giống nhau có thể lệch vài điểm giữa tháng này và tháng cũ: bill trả, bill sửa về kho dữ liệu chậm hơn DSMART vài phút tới 1 ngày.
+
 ## 2. Nguồn dữ liệu
 
 Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) 2 bảng của DSMART16, tài khoản của nguồn "DSMART16 - Live" cần quyền SELECT:
@@ -132,7 +146,7 @@ Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) 2 bảng của DSMA
 
 DSMART16 chỉ giữ bill tháng này. Sổ điểm của HCRC giữ lại mãi, nên báo cáo xem được chương trình cũ. ETL tắt qua thời điểm sang tháng thì các bill chưa đọc của tháng trước sẽ thiếu, job ghi cảnh báo.
 
-Code: `etl/lib/loyaltyCalc.js` (công thức), `etl/jobs/loyaltyPoints.js` (job), `etl/lib/loyaltyStore.js` (bật tắt job), `etl/routes/admin/loyaltyPrograms.js`, `etl-admin/src/pages/LoyaltyProgramsPage.jsx`,
+Code: `etl/lib/loyaltyCalc.js` (công thức), `etl/jobs/loyaltyPoints.js` (job), `etl/lib/loyaltyStore.js` (bật tắt job), `etl/lib/loyaltyPreview.js` và `etl-admin/src/lib/loyaltyPreview.js` (tính thử, dự phóng), `etl/routes/admin/loyaltyPrograms.js`, `etl-admin/src/pages/LoyaltyProgramsPage.jsx`,
 `rp-server/lib/tichDiemRunner.js` (báo cáo), `rp-server/jobs/loyaltyMailer.js` (email).
 
 ## 3. Triển khai
@@ -149,7 +163,7 @@ Làm đúng thứ tự, CSDL trước, code sau.
 
 ## 4. Kiểm tra
 
-1. ETL → "Chương trình tích điểm": nhập điều kiện, bấm **"Tính thử 7 ngày gần nhất"**. Ra số bill và số điểm là đọc được DSMART. Xem dòng "DSMART thực tế đang tích" có đúng % đã khai không. Báo lỗi quyền thì nhờ DBA cấp `SELECT` trên `dbo.CRDTRANS`, `dbo.TRANSHDR`.
+1. ETL → "Chương trình tích điểm": nhập điều kiện, bấm **"Tính thử"** (mặc định 7 ngày gần nhất). Ra số bill và số điểm là đọc được DSMART. Xem dòng "DSMART thực tế đang tích" có đúng % đã khai không. Báo lỗi quyền thì nhờ DBA cấp `SELECT` trên `dbo.CRDTRANS`, `dbo.TRANSHDR`.
 2. Tạo 1 chương trình bắt đầu hôm nay: dòng "Job đồng bộ" chuyển sang "Đang bật", sau khoảng 5 phút cột "Bill đạt" có số.
 3. Mở báo cáo, lấy 1 bill, đối chiếu giá trị và điểm DSMART tự tích trên DSMART, rồi tính tay theo mục 1.2.
 4. Bấm "Xuất Excel gộp tất cả sheet": file có 4 sheet, dòng trả hàng màu đỏ.
