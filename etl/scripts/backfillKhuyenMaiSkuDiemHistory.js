@@ -70,6 +70,13 @@
 // TOÀN BỘ (không còn gì để resume). Truyền thêm `--restart` để bỏ qua
 // checkpoint, quét lại từ 1970 (hiếm khi cần — chỉ khi nghi ngờ checkpoint
 // sai).
+//
+// BẢN 14.97 — dùng chung cho "BC thay đổi GBKM" (nguồn `chuong_trinh_khuyen_mai`, cùng tình trạng: chỉ có job Live nên thiếu mọi chương trình bắt đầu trước tháng
+// tạo job):
+//   node scripts/backfillKhuyenMaiSkuDiemHistory.js --domain=chuong_trinh_khuyen_mai            (xem trước)
+//   node scripts/backfillKhuyenMaiSkuDiemHistory.js --domain=chuong_trinh_khuyen_mai --confirm
+// Thêm --tu-ngay=YYYY-MM-DD để chỉ lấy chương trình bắt đầu từ ngày đó (không có thì lấy hết từ đầu). Chỉ thêm và sửa dòng, không xoá, không đụng doanh thu.
+// Chương trình bắt đầu quá 45 ngày trước rồi mới sửa hoặc huỷ thì job tự động không đọc lại, chạy lại script này với --restart là cập nhật.
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
@@ -78,10 +85,20 @@ const { getConnection } = require('../lib/dataSourcePool');
 const { extractTable, transformRow, addDays } = require('../lib/tableSyncEngine');
 const { upsertReportFacts } = require('../lib/upsert');
 
-const LIVE_JOB_NAME = 'Khuyến mại SKU theo điểm - Live (DSMART16)';
+const LIVE_JOBS = {
+  khuyenmai_sku_diem: { jobName: 'Khuyến mại SKU theo điểm - Live (DSMART16)', seed: 'seedKhuyenMaiSkuDiemSync.js', checkpoint: '.khuyenmai-backfill-checkpoint.json', report: 'Push Sale (sheet "Theo mã hàng", cột "Bán khuyến mại" ở M-1/Y-1)' },
+  chuong_trinh_khuyen_mai: { jobName: 'Chương trình khuyến mại - Live (DSMART16)', seed: 'seedChuongTrinhKhuyenMaiSync.js', checkpoint: '.chuongtrinhkhuyenmai-backfill-checkpoint.json', report: '"BC thay đổi GBKM" (lọc Khoảng ngày bắt đầu CT ở các tháng trước)' }
+};
+const argValue = (name) => { const a = process.argv.find(x => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : null; };
+const DOMAIN = argValue('domain') || 'khuyenmai_sku_diem';
+const TARGET = LIVE_JOBS[DOMAIN];
+if (!TARGET) { console.error(`⛔ --domain chỉ nhận: ${Object.keys(LIVE_JOBS).join(', ')}`); process.exit(1); }
+const FROM_DAY = argValue('tu-ngay');
+if (FROM_DAY && !/^\d{4}-\d{2}-\d{2}$/.test(FROM_DAY)) { console.error('⛔ --tu-ngay phải có dạng YYYY-MM-DD'); process.exit(1); }
+const LIVE_JOB_NAME = TARGET.jobName;
 const EPOCH = new Date('1970-01-01T00:00:00.000Z');
 const BATCH_SIZE = 5000; // mirror EXTRACT_BATCH_SIZE (jobs/runSync.js)
-const CHECKPOINT_FILE = path.join(__dirname, '.khuyenmai-backfill-checkpoint.json');
+const CHECKPOINT_FILE = path.join(__dirname, TARGET.checkpoint);
 
 function readCheckpoint() {
   try {
@@ -123,12 +140,12 @@ async function main() {
     .query('SELECT * FROM etl.SyncJobs WHERE Name = @name');
   const job = jobResult.recordset[0];
   if (!job) {
-    console.error(`⛔ Không tìm thấy job "${LIVE_JOB_NAME}" — chạy scripts/seedKhuyenMaiSkuDiemSync.js trước.`);
+    console.error(`⛔ Không tìm thấy job "${LIVE_JOB_NAME}" — chạy scripts/${TARGET.seed} trước.`);
     process.exit(1);
     return;
   }
 
-  console.log(`Job "${job.Name}" (Id ${job.Id}) — đang trích xuất dữ liệu VIEW nguồn theo từng cửa sổ ${CHUNK_DAYS} ngày, mỗi cửa sổ theo lô ${BATCH_SIZE} dòng (bỏ qua chặn-đầu-tháng, scanFrom=EPOCH)...`);
+  console.log(`Job "${job.Name}" (Id ${job.Id}) — đang trích xuất dữ liệu VIEW nguồn theo từng cửa sổ ${CHUNK_DAYS} ngày, mỗi cửa sổ theo lô ${BATCH_SIZE} dòng từ ${FROM_DAY || 'đầu'}...`);
 
   // requestTimeout: undefined — DÙNG mặc định DÀI của adapter (10 phút, xem
   // etl/lib/dbAdapters/mssql.js:DEFAULT_REQUEST_TIMEOUT_MS), ĐÚNG quy ước
@@ -143,7 +160,7 @@ async function main() {
   try {
     const now = new Date();
     const checkpoint = restart ? null : readCheckpoint();
-    let windowStart = checkpoint || EPOCH;
+    let windowStart = checkpoint || (FROM_DAY ? new Date(`${FROM_DAY}T00:00:00Z`) : EPOCH);
     if (checkpoint) {
       console.log(`   Tìm thấy checkpoint từ lần chạy trước — tiếp tục từ ${windowStart.toISOString().slice(0, 10)} (bỏ qua các cửa sổ đã xong). Truyền --restart nếu muốn quét lại từ đầu.`);
     }
@@ -202,7 +219,8 @@ async function main() {
   }
 
   console.log(`✅ Đã ghi xong — ${totalInserted} dòng mới, ${totalUpdated} dòng cập nhật (tổng ${totalRows} dòng xử lý).`);
-  console.log('\nKHÔNG đụng etl.SyncState của job "Live" — job vẫn tiếp tục đồng bộ bình thường mỗi 15 phút (cửa sổ RescanLookbackDays=45) cho dữ liệu GẦN ĐÂY. Mở lại báo cáo Push Sale (sheet "Theo mã hàng") — cột "Bán khuyến mại" ở M-1/Y-1 phải ra số, không còn trống nữa.');
+  console.log('\nKHÔNG đụng etl.SyncState của job "Live" — job vẫn tiếp tục đồng bộ bình thường mỗi 15 phút (cửa sổ RescanLookbackDays=45) cho dữ liệu GẦN ĐÂY.');
+  console.log(`Kiểm tra: mở báo cáo ${TARGET.report}, phải có số.`);
   process.exit(0);
 }
 
