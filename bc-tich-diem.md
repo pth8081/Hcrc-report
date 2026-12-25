@@ -100,7 +100,7 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 | Giá trị bill | Âm ở dòng trả, huỷ |
 | Điều kiện, % khách được hưởng | Điều kiện mà bill gốc đạt và % đã khai, gồm phần DSMART |
 | % chương trình cộng | % khách được hưởng - % DSMART. Trống nếu không khai % DSMART. Bill chạm điểm tối đa thì điểm cộng thật thấp hơn % này |
-| Điểm khách tiêu | Số điểm khách dùng để trả tiền ở chính bill đó |
+| Điểm khách tiêu | Số điểm khách dùng để trả tiền ở chính bill đó. Âm ở dòng trả hàng: số điểm được hoàn |
 | Điểm trước khi tích, Điểm sau khi tích | Số dư thẻ ngay trước và ngay sau khi tích điểm của bill. Mục 1.9 |
 | Điểm khách được hưởng, Trong đó DSMART tự tích, Chương trình cộng thêm | Mục 1.2. Âm ở dòng trả, huỷ |
 | Trạng thái | Đã tích; Trả lại 1 phần; Đã huỷ cả bill (trả hết hoặc bị huỷ) |
@@ -162,9 +162,10 @@ Trong "Báo cáo các chương trình tích điểm", chọn chương trình và
 | Bill 2, khách tiêu 20.000 điểm | 20.000 | 43.200 | 13.200 | 56.400 |
 
 - **Cách lấy:** DSMART chỉ có số dư hiện tại (`SUM(CRD_INFO.RFN_AMT)` của thẻ). Lúc job thấy bill lần đầu (khoảng 5 phút sau khi mua), số dư lúc mua = số dư hiện tại, trừ ngược các bill sau đó của thẻ: mỗi bill = `RFN_AMT` (điểm tích) - `RBT_AMT` (điểm tiêu).
-  Lấy 1 lần rồi giữ nguyên. Bill đã có trước bản 15.3 thì được tính ngược 1 lần ở lượt chạy đầu.
-- **Có thể lệch** nếu điểm của thẻ bị đổi mà không qua bill (đổi điểm lấy voucher, chỉnh tay) trong khoảng từ lúc mua tới lúc job đọc. Bill cũ trước bản 15.3 dễ gặp hơn vì khoảng đó dài.
-- **Ô trống:** chưa đọc được số dư, lượt sau job đọc lại; bill của tháng cũ thì DSMART không còn dữ liệu nên để trống. Có dòng nhắc phía trên bảng.
+  Lấy 1 lần rồi giữ nguyên. Bill đã có trước bản 15.3 thì được tính ngược 1 lần ở các lượt chạy đầu. Mỗi lượt đọc tối đa 3.000 thẻ để không làm nặng máy chủ bán hàng, bill mới đọc trước.
+- **Chưa kiểm chứng trên DSMART thật** rằng mỗi bill đổi số dư đúng bằng điểm tích - điểm tiêu. Kiểm tra bằng `deploy/kiem-tra-so-du-diem-the.sql` (chỉ đọc). Nếu công thức khác, sửa `etl/lib/loyaltyBalance.js`, xoá trống 2 cột `SoDuTruoc`, `DiemTieu` của tháng này thì job tự tính lại.
+- **Có thể lệch** nếu điểm của thẻ bị đổi mà không qua bill (đổi điểm lấy voucher, chỉnh tay) trong khoảng từ lúc mua tới lúc job đọc, hoặc có bill về máy chủ trung tâm chậm hơn bill mua sau nó. Bill cũ trước bản 15.3 dễ gặp hơn vì khoảng đó dài.
+- **Ô trống:** chưa đọc được số dư, job đọc lại trong 2 ngày; bill của tháng cũ thì DSMART không còn dữ liệu nên để trống. Có dòng nhắc phía trên bảng.
 - Dòng "Tổng cộng" có tổng điểm khách tiêu, không cộng 2 cột số dư.
 
 ## 2. Nguồn dữ liệu

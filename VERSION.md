@@ -61,7 +61,7 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 **Theo yêu cầu người dùng (25/12/2026).** Chi tiết: `bc-tich-diem.md` mục 1.9.
 
-- Sheet "Chi tiết theo bill" thêm 3 cột trước cột "Điểm khách được hưởng": Điểm khách tiêu, Điểm trước khi tích, Điểm sau khi tích. Có trên web, Excel, PDF, email.
+- Sheet "Chi tiết theo bill" thêm 3 cột trước cột "Điểm khách được hưởng": Điểm khách tiêu, Điểm trước khi tích, Điểm sau khi tích. Có trên web, file Excel, PDF và file kèm email.
 - Điểm trước khi tích = số dư thẻ trên DSMART lúc mua, đã trừ điểm tiêu ở bill đó. Khách có nhiều bill thì các bill nối tiếp nhau, coi như điểm chương trình đã được cộng.
 - Báo cáo đổi tên từ "Báo cáo tích điểm" thành "Báo cáo các chương trình tích điểm".
 - Chỉ đọc DSMART, chưa ghi điểm.

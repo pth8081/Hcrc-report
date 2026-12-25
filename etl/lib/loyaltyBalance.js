@@ -2,8 +2,11 @@
 // "Báo cáo các chương trình tích điểm" (bản 15.3, bc-tich-diem.md mục 1.9). CHỈ ĐỌC DSMART.
 // DSMART chỉ có số dư hiện tại, nên số dư lúc mua = số dư hiện tại trừ ngược các bill sau đó. Lấy 1 lần lúc job thấy bill lần đầu rồi giữ nguyên.
 const { sql } = require('../db');
+const { addDays } = require('./loyaltyCalc');
 
 const CARD_BATCH = 1000;
+const MAX_CARDS_PER_RUN = 3000; // không dồn việc vào máy chủ bán hàng: nhiều hơn thì các lượt sau đọc tiếp, bill mới đọc trước
+const RETRY_DAYS = 2;
 const text = (v) => String(v ?? '').trim();
 const round = (v) => Math.round(Number(v) || 0);
 
@@ -33,10 +36,12 @@ function groupMoves(records) {
   for (const r of records) {
     if (!byCard.has(r.CardId)) byCard.set(r.CardId, new Map());
     const bills = byCard.get(r.CardId);
-    const tich = text(r.Ma) === '222' ? -Math.abs(round(r.Tich)) : round(r.Tich);
+    const laTra = text(r.Ma) === '222'; // trả hàng: điểm tích bị trừ, điểm đã tiêu được hoàn, nên cả 2 số đều không dương
+    const tich = laTra ? -Math.abs(round(r.Tich)) : round(r.Tich);
+    const tieu = laTra ? -Math.abs(round(r.Tieu)) || 0 : round(r.Tieu);
     const seen = bills.get(r.TransNum);
-    if (seen) { seen.tich += tich; seen.tieu += round(r.Tieu); continue; }
-    bills.set(r.TransNum, { transNum: r.TransNum, luc: `${r.Ngay} ${text(r.Gio).padEnd(5, '0').slice(0, 5)}`, tich, tieu: round(r.Tieu), daHuy: text(r.TrangThai) === 'D' });
+    if (seen) { seen.tich += tich; seen.tieu += tieu; continue; }
+    bills.set(r.TransNum, { transNum: r.TransNum, luc: `${r.Ngay} ${text(r.Gio).padEnd(5, '0').slice(0, 5)}`, tich, tieu, daHuy: text(r.TrangThai) === 'D' });
   }
   return new Map([...byCard].map(([card, bills]) => [card, [...bills.values()].sort((a, b) => `${a.luc} ${a.transNum}`.localeCompare(`${b.luc} ${b.transNum}`))]));
 }
@@ -57,21 +62,25 @@ function balanceOf(row, balance, moves) {
   return { soDuTruoc: after - (own.daHuy ? own.tieu : own.tich), diemTieu: own.tieu };
 }
 
-/**
- * Điền soDuTruoc, diemTieu vào rows (sửa thẳng). Dòng đã có số trong oldRows thì giữ nguyên. DSMART chỉ còn bill từ firstDay, dòng cũ hơn mà chưa có số thì để trống.
- * Thẻ đang có bill mới đúng lúc đọc thì để trống, lượt sau đọc lại.
- */
-async function attachBalances(srcPool, rows, oldRows, firstDay) {
+/** Bản sao của các dòng sổ điểm, mang theo số dư đã lưu từ lượt trước. */
+function keepBalances(rows, oldRows) {
   const keyOf = (r) => `${r.loai}|${r.transNum}`;
   const oldByKey = new Map(oldRows.map(r => [keyOf(r), r]));
+  return rows.map(r => { const old = oldByKey.get(keyOf(r)) || {}; return { ...r, soDuTruoc: old.soDuTruoc ?? null, diemTieu: old.diemTieu ?? null }; });
+}
+
+/**
+ * Trả bản sao của rows có thêm soDuTruoc, diemTieu; phải là bản sao vì nơi gọi so với oldRows để biết dòng nào cần lưu. Dòng đã có số trong oldRows thì giữ nguyên.
+ * DSMART chỉ còn bill từ firstDay, dòng cũ hơn mà chưa có số thì để trống. Thẻ đang có bill mới đúng lúc đọc, hoặc không có số dư, thì để trống và đọc lại trong RETRY_DAYS ngày.
+ */
+async function attachBalances(srcPool, ledgerRows, oldRows, firstDay, today) {
+  const rows = keepBalances(ledgerRows, oldRows);
   const needed = [];
   for (const r of rows) {
-    const old = oldByKey.get(keyOf(r)) || {};
-    r.soDuTruoc = old.soDuTruoc ?? null;
-    r.diemTieu = old.diemTieu ?? null;
-    if (r.soDuTruoc === null && r.ngay >= firstDay) needed.push(r);
+    if (r.soDuTruoc === null && r.ngay >= firstDay && (r.diemTieu === null || r.ngay >= addDays(today, -RETRY_DAYS))) needed.push(r);
   }
-  const cards = [...new Set(needed.map(r => r.cardId))];
+  needed.sort((a, b) => (a.ngay < b.ngay ? 1 : a.ngay > b.ngay ? -1 : 0));
+  const cards = [...new Set(needed.map(r => r.cardId))].slice(0, MAX_CARDS_PER_RUN);
   const fromDay = needed.reduce((min, r) => (r.ngay < min ? r.ngay : min), '9999-12-31');
   for (let i = 0; i < cards.length; i += CARD_BATCH) {
     const batch = cards.slice(i, i + CARD_BATCH);
@@ -87,7 +96,7 @@ async function attachBalances(srcPool, rows, oldRows, firstDay) {
       r.diemTieu = found.diemTieu ?? r.diemTieu;
     }
   }
-  return needed.length;
+  return rows;
 }
 
-module.exports = { attachBalances, balanceOf, groupMoves };
+module.exports = { attachBalances, keepBalances, balanceOf, groupMoves };

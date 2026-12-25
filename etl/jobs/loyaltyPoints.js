@@ -5,7 +5,7 @@ const { sql, getPool } = require('../db');
 const { getConnection } = require('../lib/dataSourcePool');
 const { nowVn, loadPrograms, loadStoreLookup } = require('../lib/loyaltyStore');
 const { LATE_DAYS, addDays, closeDay, lastMinute, statusOf, needsJob, canFinalize, earnRow, reversalRows, openAt } = require('../lib/loyaltyCalc');
-const { attachBalances } = require('../lib/loyaltyBalance');
+const { attachBalances, keepBalances } = require('../lib/loyaltyBalance');
 const { logWarn } = require('../lib/systemLog');
 
 const RECHECK_DAYS = LATE_DAYS; // đọc lại bill của chừng này ngày gần nhất, phòng bill sửa sau khi in hoặc về chậm
@@ -241,9 +241,10 @@ async function runLoyaltyJob(job) {
     const [bills, cancelled, storeLookup] = await Promise.all([fetchBills(srcPool, fromDay), fetchCancelled(srcPool, state.firstDay), loadStoreLookup()]);
     if (!storeLookup.size) throw new Error('Trang "Ánh xạ Điểm - STK_ID" chưa có siêu thị nào, chưa tính được.');
     const [ledger, ownedElsewhere] = await Promise.all([loadLedger(pool, ids), loadOwnedElsewhere(pool, ids, fromDay)]);
-    const { rows, warnings } = computeLedger({ programs, ledger, ownedElsewhere, storeOf: (stk) => storeLookup.get(stk), source: { ...state, fromDay, bills, cancelled } });
+    const { rows: computed, warnings } = computeLedger({ programs, ledger, ownedElsewhere, storeOf: (stk) => storeLookup.get(stk), source: { ...state, fromDay, bills, cancelled } });
+    let rows = keepBalances(computed, ledger);
     try {
-      await attachBalances(srcPool, rows, ledger, state.firstDay);
+      rows = await attachBalances(srcPool, computed, ledger, state.firstDay, state.now.slice(0, 10));
     } catch (err) { // chỉ thiếu 3 cột số dư trên báo cáo, điểm vẫn phải tính tiếp
       warnings.push(`Chưa đọc được số dư thẻ trên DSMART (bảng CRD_INFO, CRDTRANS), lượt sau đọc lại: ${err.message}`);
     }
