@@ -1,9 +1,9 @@
 # Tài liệu API — Giá bán theo mã hàng (dành cho đối tác)
 
-Phiên bản: 1.1 · Ngày phát hành: 25/12/2026
+Phiên bản: 1.6 · Ngày phát hành: 25/12/2026 (bản 1.5: 23/12/2026)
 Liên hệ kỹ thuật: đội IT BRGMART
 
-> **Thay đổi ở bản 1.1** (cần xem lại cách xử lý lỗi, xem mục 6)
+> **Thay đổi ở bản 1.6** (cần xem lại cách xử lý lỗi, xem mục 6)
 > - Quét mã vạch đã chuyển sang mặt hàng khác nay ra đúng giá của mặt hàng mới. Mã vạch đã gỡ thì trả `404`.
 > - Mã lỗi **mới `409`**: mã vạch đang khai cho nhiều mặt hàng có giá khác nhau, không xác định được giá.
 > - Mặt hàng chưa khai giá (giá 0 đồng) nay trả `404`. Trước đây trả `200` với `giaApDung` = 0.

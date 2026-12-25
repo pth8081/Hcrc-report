@@ -9,7 +9,7 @@ liệu cho đối tác.
 
 | Tài liệu | Phiên bản | Đổi gì |
 |---|---|---|
-| `api-gia-ban-cho-doi-tac.md` | 1.1 | Lỗi 409, 503; giá 0 đồng trả 404; mã vạch đã chuyển mặt hàng |
+| `api-gia-ban-cho-doi-tac.md` | 1.6 | Lỗi 409, 503; giá 0 đồng trả 404; mã vạch đã chuyển mặt hàng |
 | `api-ton-kho-cho-doi-tac.md` | 1.5 | Không trả Kho; sửa mô tả `ngay` |
 | `api-voucher-check-redeem-gui-doi-tac.md` | 1.1 | Chặn voucher hết hạn; `expiryDate` đúng giờ |
 | `api-voucher-kiem-tra-gui-doi-tac.md` | 1.1 | Như trên |
