@@ -35,6 +35,7 @@ const SALES_DAY_DOMAINS = new Map([
   ['nhaphang_sku_nganhhang', { matDong: 'xoa' }],
   ['nhaphang_nganhhang', { matDong: 'xoa', motDong: true }],
   ['nhaphang_chinhanh', { matDong: 'xoa', motDong: true }],
+  ['check_lech_thue_rvorder', { matDong: 'xoa', ngayTrong: true }], // mã thực thể bắt đầu bằng số chứng từ, coi mỗi chứng từ như 1 kho
   ['don_dat_hang', { matDong: 'xoa', kho: 'MaKho', ngayToi: true }]
 ]);
 const MIN_LOOKBACK_DAYS = 7;

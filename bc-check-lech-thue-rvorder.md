@@ -24,6 +24,10 @@ Báo cáo CHỈ liệt kê các dòng ĐANG LỆCH (lọc sẵn trong VIEW ngu�
 phải toàn bộ `RV_ORDER`, giống đúng tinh thần "cảnh báo"/"kiểm tra" như
 `bc-canh-bao-ton.md`.
 
+**Chứng từ đã huỷ (bản 14.94)**: trạng thái `D` (đã xoá), `E` (đã huỷ) không hiện trên báo cáo. Chứng từ bị huỷ, hoặc đã sửa đúng thuế, sau khi lên
+báo cáo thì tự mất khỏi báo cáo sau khoảng 15 phút tới 1 giờ, ngày cũ hơn trong tháng thì trễ nhất sáng hôm sau. Tháng trước không tự bỏ, cần thì chạy lại file VIEW ở mục 2.
+Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
+
 ## 2. Nguồn dữ liệu
 
 VIEW MỚI `dbo.vw_CheckLechThueRVOrder` trên CSDL `DSMART16` — xem SQL đầy

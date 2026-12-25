@@ -1866,6 +1866,7 @@ Quy tắc A11 ở `quy_tắc_hệ_thống.md`. Phải đủ 2 lớp:
 | `nhaphang_sku_nganhhang`, `nhaphang_nganhhang`, `nhaphang_chinhanh` | Nhập hàng theo mã hàng, theo ngành hàng, Kế hoạch nhập hàng |
 | `don_dat_hang` | Các báo cáo đặt hàng, nhập hàng, so sánh |
 | `hoadon_khoanggia_chinhanh` | Khách hàng theo tuần |
+| `check_lech_thue_rvorder` (từ bản 14.94) | Check lệch thuế RV_ORDER. Dòng đã sửa hết lệch cũng tự bỏ |
 | `truy_xuat_hang_hoa` (`dropMissingFacts()`) | Truy xuất hàng hoá, chỉ 7 ngày gần nhất |
 
 - **Bao lâu thì hết trên báo cáo**: hôm nay và hôm qua khoảng 15 đến 30 phút; các ngày khác trong tháng đang mở trễ nhất sáng hôm sau. Huỷ cả loạt ở 1 siêu thị thì chờ thêm khoảng
