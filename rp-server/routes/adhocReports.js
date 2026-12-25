@@ -58,7 +58,7 @@ router.post('/run', async (req, res, next) => {
     if (!domain) return res.status(400).json({ error: 'Thiếu domain' });
     if (!requireDomainAccess(req, res, domain)) return;
 
-    const result = await runAdhocQuery({ domain, dimensionFields, measures, dateFrom, dateTo, entityCodes });
+    const result = await runAdhocQuery({ domain, dimensionFields, measures, dateFrom, dateTo, entityCodes, storeScope: req.userContext.storeScope });
     await logAction(req, {
       module: 'Báo cáo tự do', actionType: 'CHAY_BAO_CAO_TU_DO', targetObject: domain,
       description: `Chạy báo cáo tự do domain "${domain}" (${(dimensionFields || []).length} trường nhóm, ${(measures || []).length} số liệu)`

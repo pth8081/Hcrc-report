@@ -14,7 +14,8 @@
 //     resolveFilterValues() cho MỌI field lọc, kể cả không có field nào).
 const { loadDefinition, runDefinitionForExport } = require('./reportRunner');
 const { resolvePreset, resolveFilterValues } = require('./reportEmailFilters');
-const { getUserContext } = require('./permissions');
+const { ownerStoreScope } = require('./scheduleOwner');
+const { resolveReportHeading, formatDateVN } = require('./reportTitleDate');
 
 function pad(n) { return String(n).padStart(2, '0'); }
 function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
@@ -75,14 +76,33 @@ function numberOf(value) {
 // 'below' giữ GiaTri < ThresholdValue (vd sắp hết hàng), 'above' giữ
 // GiaTri > ThresholdValue (vd tồn kho ứ đọng) — sắp xếp CÀNG LỆCH XA
 // ngưỡng lên đầu.
+const rangeText = ({ from, to }) => (from === to ? formatDateVN(from, '/') : `${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}`);
+
+// Mỗi thực thể 1 dòng. Báo cáo có nhiều dòng cho 1 thực thể (nhiều ngày, nhiều nhóm) thì không so được, báo lỗi rõ.
+function rowsByEntity(rows, alert) {
+  const map = new Map();
+  for (const r of rows) {
+    if (r.__isSubtotal || r.__isGrandTotal || r.__isSectionHeader) continue;
+    const value = r[alert.EntityColumnKey];
+    if (value === null || value === undefined || value === '') continue;
+    const entity = String(value);
+    if (map.has(entity)) {
+      throw new Error(`Báo cáo có nhiều dòng cho cùng "${entity}" nên không so được. Chọn cột thực thể khác, thu hẹp bộ lọc, hoặc dùng báo cáo mỗi thực thể 1 dòng.`);
+    }
+    map.set(entity, r);
+  }
+  return map;
+}
+
 async function runAbsoluteThresholdCheck(alert, definition, storeScope) {
   const filterValues = resolveFilterValues(alert.FilterValuesJson, definition.filters || []);
   filterValues.__storeScope = storeScope;
-  const { rows } = await runDefinitionForExport(definition, filterValues);
+  const result = await runDefinitionForExport(definition, filterValues);
 
-  const compared = rows
-    .filter(r => !r.__isSubtotal)
-    .map(r => ({ Entity: String(r[alert.EntityColumnKey]), GiaTri: numberOf(r[alert.MetricColumnKey]) ?? 0 }));
+  // Ô trống là chưa có số, không phải 0, nên không đem so ngưỡng.
+  const compared = [...rowsByEntity(result.rows, alert)]
+    .map(([entity, r]) => ({ Entity: entity, GiaTri: numberOf(r[alert.MetricColumnKey]) }))
+    .filter(r => r.GiaTri !== null);
 
   const threshold = Number(alert.ThresholdValue);
   const isBelow = alert.ThresholdDirection === 'below';
@@ -90,7 +110,7 @@ async function runAbsoluteThresholdCheck(alert, definition, storeScope) {
     .filter(r => (isBelow ? r.GiaTri < threshold : r.GiaTri > threshold))
     .sort((a, b) => (isBelow ? a.GiaTri - b.GiaTri : b.GiaTri - a.GiaTri));
 
-  return { definitionTitle: definition.title, mode: 'absoluteThreshold', compared, anomalies };
+  return { definitionTitle: definition.title, mode: 'absoluteThreshold', compared, anomalies, periodText: resolveReportHeading(definition, filterValues, result).periodLabel };
 }
 
 // AlertMode='periodComparison' (mặc định) — trả
@@ -116,11 +136,8 @@ async function runPeriodComparisonCheck(alert, definition, storeScope) {
     runDefinitionForExport(definition, baselineValues)
   ]);
 
-  const toEntityMap = (rows) => new Map(
-    rows.filter(r => !r.__isSubtotal).map(r => [String(r[alert.EntityColumnKey]), r])
-  );
-  const currentByEntity = toEntityMap(current.rows);
-  const baselineByEntity = toEntityMap(baseline.rows);
+  const currentByEntity = rowsByEntity(current.rows, alert);
+  const baselineByEntity = rowsByEntity(baseline.rows, alert);
   const allEntities = new Set([...currentByEntity.keys(), ...baselineByEntity.keys()]);
 
   const compared = [];
@@ -134,7 +151,7 @@ async function runPeriodComparisonCheck(alert, definition, storeScope) {
     } else if (baselineVal === 0) {
       deltaPercent = 100; note = 'Mới phát sinh (không có ở kỳ so sánh)';
     } else if (currentVal === 0) {
-      deltaPercent = -100; note = 'Về 0 ở kỳ này (có ở kỳ so sánh)';
+      deltaPercent = -100; note = 'Kỳ này bằng 0 hoặc chưa có số (có ở kỳ so sánh)';
     } else {
       deltaPercent = ((currentVal - baselineVal) / Math.abs(baselineVal)) * 100;
       note = '';
@@ -153,7 +170,8 @@ async function runPeriodComparisonCheck(alert, definition, storeScope) {
     .filter(r => Math.abs(r.ChenhLechPhanTram) >= Number(alert.ThresholdPercent))
     .sort((a, b) => Math.abs(b.ChenhLechPhanTram) - Math.abs(a.ChenhLechPhanTram));
 
-  return { definitionTitle: definition.title, mode: 'periodComparison', currentRange, baselineRange, compared, anomalies };
+  return { definitionTitle: definition.title, mode: 'periodComparison', currentRange, baselineRange, compared, anomalies,
+    periodText: `Kỳ này: ${rangeText(currentRange)} · Kỳ so sánh: ${rangeText(baselineRange)}` };
 }
 
 // __storeScope (bản 8.51, sửa lỗi rà soát bản 8.31-8.51) — ép theo phạm vi
@@ -170,8 +188,7 @@ async function runAnomalyCheck(alert) {
   if (!definition || !definition.isActive) {
     throw new Error(`Báo cáo "${alert.ReportId}" không còn tồn tại hoặc đã tắt`);
   }
-  const ownerContext = alert.CreatedBy ? await getUserContext(alert.CreatedBy) : null;
-  const storeScope = ownerContext ? ownerContext.storeScope : null;
+  const storeScope = await ownerStoreScope(alert.CreatedBy);
   return alert.AlertMode === 'absoluteThreshold'
     ? runAbsoluteThresholdCheck(alert, definition, storeScope)
     : runPeriodComparisonCheck(alert, definition, storeScope);

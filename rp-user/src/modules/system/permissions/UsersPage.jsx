@@ -79,6 +79,7 @@ export default function UsersPage() {
   const [editingStoreAccessFor, setEditingStoreAccessFor] = useState(null);
   const [selectedMaDiems, setSelectedMaDiems] = useState([]);
   const [suggestedMaDiem, setSuggestedMaDiem] = useState(null);
+  const [scopeMissing, setScopeMissing] = useState(false);
 
   function reload() {
     api.get('/system/users').then(setUsers).catch(err => setError(err.message));
@@ -314,13 +315,14 @@ export default function UsersPage() {
   async function openStoreAccessEditor(user) {
     setEditingStoreAccessFor(user);
     try {
-      const { maDiems, suggestedMaDiem: suggestion, autoMaDiems } = await api.get(`/system/users/${user.Id}/store-access`);
+      const { maDiems, suggestedMaDiem: suggestion, autoMaDiems, storeScopeMissing } = await api.get(`/system/users/${user.Id}/store-access`);
       // autoMaDiems (bản 12.25) — PRE-SELECT đúng phạm vi ĐANG ÁP DỤNG TỰ
       // ĐỘNG khi maDiems rỗng (admin chưa từng tự tay gán) — SỬA LỖI THẬT
       // phát hiện qua review độc lập: không làm vậy, Admin chỉ MỞ xem rồi
       // bấm "Lưu" (không đổi gì) sẽ VÔ TÌNH ghi "Toàn bộ" tường minh, XOÁ
       // MẤT giới hạn đang áp dụng thật — xem chú thích đầy đủ ở routes/users.js.
       setSelectedMaDiems(maDiems.length ? maDiems : (autoMaDiems || []));
+      setScopeMissing(!!storeScopeMissing);
       setSuggestedMaDiem(suggestion);
     } catch (err) { setError(err.message); }
   }
@@ -585,6 +587,7 @@ export default function UsersPage() {
             key: 'storeAccess', label: 'Phạm vi dữ liệu', render: (u) => {
               if (u.storeAccess.length) return `Giới hạn: ${u.storeAccess.map(storeName).join(', ')}`;
               if (u.autoStoreAccess?.length) return `Giới hạn (tự động theo Phòng ban): ${u.autoStoreAccess.map(storeName).join(', ')}`;
+              if (u.storeScopeMissing) return 'Chưa xác định siêu thị, đang không xem được số';
               return 'Toàn bộ';
             }
           },
@@ -755,6 +758,12 @@ export default function UsersPage() {
         <Modal>
           <div className="modal-body">
             <h3>Phạm vi dữ liệu — {editingStoreAccessFor.Username}</h3>
+            {scopeMissing && (
+              <p className="form-error">
+                Tài khoản siêu thị này chưa xác định được siêu thị nên đang không xem được số. Tick siêu thị của họ rồi Lưu.
+                Để trống rồi Lưu là cho xem mọi siêu thị.
+              </p>
+            )}
             <p className="form-hint">
               Tick 1 hoặc nhiều siêu thị = CHỈ còn thấy đúng (các) siêu thị đó ở MỌI báo cáo/Dashboard
               có áp dụng phạm vi này — áp dụng NGAY sau khi Lưu. KHÔNG tick siêu thị nào rồi bấm "Lưu"

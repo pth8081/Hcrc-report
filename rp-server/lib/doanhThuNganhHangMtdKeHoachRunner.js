@@ -57,6 +57,7 @@ const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } 
 const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
 const { buildKhoStkIdSet, buildKhoMaDiemSet } = require('./diemStkMapping');
 const { loadRevenueStores, addClosedStoresNote, earliestFrom } = require('./closedStores');
+const { loadStoreScope } = require('./storeScope');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const {
   getCustomComparisonRange, buildCustomComparisonColumns,
@@ -271,7 +272,9 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
     fetchTargetRows(pool, TARGET_DOMAIN, fromPeriod, toPeriod),
     loadRevenueStores(filterValues, range.to)
   ]);
-  const excludedStkIds = new Set([...buildKhoStkIdSet(stores.mapping), ...stores.excludedStkIds]);
+  const scope = await loadStoreScope(filterValues);
+  const notCounted = new Set([...buildKhoStkIdSet(stores.mapping), ...stores.excludedStkIds]);
+  const excludedStkIds = scope ? { has: (stk) => notCounted.has(stk) || !scope.hasStk(stk) } : notCounted;
 
   // aggregateDailyRowsByEntity() trước (ĐÚNG mẫu báo cáo gốc — khử trùng
   // (entity, ngày) theo syncedAt mới nhất TRƯỚC KHI cộng dồn cả khoảng
@@ -281,7 +284,10 @@ async function runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues = {
   const byDeptLastMonth = sumNganhHangByDept(aggregateDailyRowsByEntity(lastMonthRaw), excludedStkIds);
   const byDeptCustom = customRange ? sumNganhHangByDept(aggregateDailyRowsByEntity(customRaw), excludedStkIds) : new Map();
   // Chỉ tiêu của cửa hàng đã đóng cửa cũng bị loại cùng doanh thu của nó.
-  const ownTarget = (entityCode, period, row) => (!row.MaSieuThi || stores.monthTargetOn(String(row.MaSieuThi).trim(), period) ? entityCode : null);
+  const ownTarget = (entityCode, period, row) => {
+    if (scope && !scope.hasMaDiem(row.MaSieuThi)) return null; // gồm cả chỉ tiêu khai chung không ghi siêu thị
+    return !row.MaSieuThi || stores.monthTargetOn(String(row.MaSieuThi).trim(), period) ? entityCode : null;
+  };
   const targetByDept = sumTargetsByNganhHang(aggregateTargetRowsByEntity(targetRows, ownTarget), buildKhoMaDiemSet(stores.mapping));
 
   const deptIds = new Set([byDeptNow, targetByDept, byDeptLastMonth, byDeptLastYear, byDeptCustom].flatMap(m => [...m.keys()]));

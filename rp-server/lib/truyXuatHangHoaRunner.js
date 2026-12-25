@@ -51,6 +51,7 @@ const { sql } = require('../db');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { resolveRequestedRange } = require('./compositeReportRunner');
 const { loadDiemStkMapping, buildStkIdLookup, buildKhoStkIdSet } = require('./diemStkMapping');
+const { loadStoreScope } = require('./storeScope');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadAppUsageFlagByCardIds } = require('./customerProfileCore');
 const { fetchSupplierInfoByMaHang } = require('./supplierLookup');
@@ -247,7 +248,7 @@ function enrichBillRows(rawRows, { stkIdLookup, supplierMap, customerMap, appUsa
 // KEY DUY NHẤT (`enriched:from:to`) bọc toàn bộ pipeline enrich là đủ,
 // KHÔNG cần bọc riêng từng lookup phụ bên trong (diemMapping/NCC/khách
 // hàng) vì chúng chỉ được gọi ĐÚNG 1 LẦN bên trong key ngoài này.
-async function loadSharedEnrichedRows(pool, requestCache, maHangList, from, to) {
+async function loadSharedEnrichedRows(pool, requestCache, maHangList, from, to, scope) {
   return withRequestCache(requestCache, `enriched:${from}:${to}`, async () => {
     const allRawRows = await fetchBillLevelRows(pool, maHangList, from, to);
     // Loại Kho VÔ ĐIỀU KIỆN (xem buildKhoStkIdSet() — CLAUDE.md "Mọi báo
@@ -256,7 +257,7 @@ async function loadSharedEnrichedRows(pool, requestCache, maHangList, from, to) 
     // không tốn lookup NCC/khách hàng cho các dòng sẽ bị bỏ.
     const diemMapping = await loadDiemStkMapping();
     const khoStkIds = buildKhoStkIdSet(diemMapping);
-    const rawRows = allRawRows.filter(r => !khoStkIds.has(String(r.StkId || '').trim()));
+    const rawRows = allRawRows.filter(r => !khoStkIds.has(String(r.StkId || '').trim()) && (!scope || scope.hasStk(r.StkId)));
 
     const uniqueSkus = [...new Set(rawRows.map(r => String(r.MaHangHienThi || '').trim()).filter(Boolean))];
     const uniqueCardIds = [...new Set(rawRows.map(r => {
@@ -360,7 +361,7 @@ async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const maHangList = filterTargetMaHangList(targets, filterValues);
   const maNccSet = toSelectedSet(filterValues, 'maNcc');
-  const { rows: allEnrichedRows, rowLimit } = await loadSharedEnrichedRows(pool, requestCache, maHangList, from, to);
+  const { rows: allEnrichedRows, rowLimit } = await loadSharedEnrichedRows(pool, requestCache, maHangList, from, to, await loadStoreScope(filterValues));
   const enrichedRows = maNccSet ? allEnrichedRows.filter(r => maNccSet.has(String(r.maNcc || '').trim())) : allEnrichedRows;
 
   const columns = buildChiTietSheetColumns();
@@ -449,7 +450,7 @@ async function runTruyXuatHangHoaTopKhach(definition, filterValues, pagination) 
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const maHangList = filterTargetMaHangList(targets, filterValues);
   const maNccSet = toSelectedSet(filterValues, 'maNcc');
-  const { rows: allEnrichedRows, rowLimit } = await loadSharedEnrichedRows(pool, requestCache, maHangList, from, to);
+  const { rows: allEnrichedRows, rowLimit } = await loadSharedEnrichedRows(pool, requestCache, maHangList, from, to, await loadStoreScope(filterValues));
   const enrichedRows = maNccSet ? allEnrichedRows.filter(r => maNccSet.has(String(r.maNcc || '').trim())) : allEnrichedRows;
 
   const groups = new Map(); // key = `${maHang}::${cardId}` -> row tổng hợp

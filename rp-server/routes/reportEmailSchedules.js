@@ -303,13 +303,16 @@ router.put('/:id', async (req, res, next) => {
       .input('highlightThreshold', sql.Decimal(18, 2), first.highlightThreshold === '' || first.highlightThreshold == null ? null : first.highlightThreshold)
       .input('bodyColumnKeysJson', sql.NVarChar(sql.MAX), Array.isArray(first.bodyColumnKeys) && first.bodyColumnKeys.length ? JSON.stringify(first.bodyColumnKeys) : null)
       .input('isActive', sql.Bit, isActive ? 1 : 0)
+      .input('savedBy', sql.Int, req.user.sub)
       .query(`
         UPDATE app.ReportEmailSchedules
         SET Name = @name, ReportId = @reportId, CronExpression = @cronExpression, Recipients = @recipients,
             FilterValuesJson = @filterValuesJson, ExportFormat = @exportFormat,
             Subject = @subject, DeliveryMode = @deliveryMode,
             HighlightColumnKey = @highlightColumnKey, HighlightThreshold = @highlightThreshold,
-            BodyColumnKeysJson = @bodyColumnKeysJson, IsActive = @isActive
+            BodyColumnKeysJson = @bodyColumnKeysJson, IsActive = @isActive,
+            CreatedBy = CASE WHEN CreatedBy IS NOT NULL AND NOT EXISTS (SELECT 1 FROM app.Users u WHERE u.Id = CreatedBy AND u.IsActive = 1)
+                             THEN @savedBy ELSE CreatedBy END -- người tạo đã khoá: lịch chạy theo phạm vi của người lưu
         WHERE Id = @id
       `);
 

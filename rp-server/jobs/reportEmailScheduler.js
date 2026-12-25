@@ -29,7 +29,7 @@
 const cron = require('node-cron');
 const { sql, getPool } = require('../db');
 const { loadDefinition, runDefinitionForExport } = require('../lib/reportRunner');
-const { getUserContext } = require('../lib/permissions');
+const { ownerStoreScope, activeRecipients, stopForLockedOwner, OwnerLockedError } = require('../lib/scheduleOwner');
 const { resolveReportHeading } = require('../lib/reportTitleDate');
 const { exportExcel, exportPdf, PDF_ROW_LIMIT } = require('../lib/exportFile');
 const { renderEmailBodyHtml } = require('../lib/emailBodyRenderer');
@@ -74,7 +74,7 @@ async function loadOccurrencesForSchedule(scheduleId) {
 async function loadSchedule(id) {
   const pool = await getPool('RP');
   const result = await pool.request().input('id', sql.Int, id).query(`
-    SELECT Id AS ScheduleId, Name, Recipients, ExportFormat, Subject, DeliveryMode, CreatedBy
+    SELECT Id AS ScheduleId, Name, Recipients, ExportFormat, Subject, DeliveryMode, CreatedBy, IsActive
     FROM app.ReportEmailSchedules WHERE Id = @id
   `);
   return result.recordset[0] || null;
@@ -145,8 +145,7 @@ async function runOneReport(reportConfig, schedule) {
   // tạo trước khi có cột này, hoặc tài khoản tạo đã bị xoá/khoá) -> không
   // ép gì, giữ hành vi cũ (không tự ý chặn đứng lịch đang chạy tốt).
   const filterValues = resolveFilterValues(reportConfig.FilterValuesJson, definition.filters);
-  const ownerContext = schedule.CreatedBy ? await getUserContext(schedule.CreatedBy) : null;
-  filterValues.__storeScope = ownerContext ? ownerContext.storeScope : null;
+  filterValues.__storeScope = await ownerStoreScope(schedule.CreatedBy);
   const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, periodLabel, displayTitle: runnerDisplayTitle, dataRange, rowLimit } = await runDefinitionForExport(definition, filterValues);
   // exportTitle/exportFileCode — xem chú thích ở routes/reports.js
   // (cùng quy ước, dùng chung lib/reportTitleDate.js).
@@ -201,13 +200,13 @@ async function runOneReport(reportConfig, schedule) {
 async function runSchedule(schedule) {
   const reportConfigs = await loadScheduleReports(schedule.ScheduleId);
   if (!reportConfigs.length) throw new Error(`Lịch "${schedule.Name}" chưa chọn báo cáo nào`);
+  const recipients = await activeRecipients(schedule.Recipients);
 
   const results = [];
   for (const reportConfig of reportConfigs) {
     results.push(await runOneReport(reportConfig, schedule));
   }
 
-  const recipients = schedule.Recipients.split(',').map(s => s.trim()).filter(Boolean);
   const titles = results.map(r => r.title);
 
   // Subject rỗng -> dùng mẫu mặc định như trước khi có tính năng này (tương
@@ -255,6 +254,17 @@ function alreadyRunningError(name) {
 // Chạy TỰ ĐỘNG (cron trúng giờ) cho MỘT giờ gửi cụ thể — cập nhật kết quả cho
 // CẢ giờ gửi đó (app.ReportEmailScheduleTimes) LẪN lịch cha (LastRunAt gộp,
 // xem chú thích cột trong rp-db/schema.sql).
+// Đọc lại giờ gửi ngay lúc chạy: cấu hình có thể đã sửa ở tiến trình khác, bản trong bộ nhớ là lúc nạp lịch.
+async function loadCurrentOccurrence(timeId) {
+  return (await loadActiveOccurrences()).find(o => o.TimeId === timeId) || null;
+}
+
+async function runRegisteredOccurrence(timeId, cronExpression) {
+  const occurrence = await loadCurrentOccurrence(timeId);
+  if (!occurrence || occurrence.CronExpression !== cronExpression) return; // đã tắt, xoá hoặc đổi giờ
+  await runOccurrenceGuarded(occurrence);
+}
+
 async function runOccurrenceGuarded(occurrence) {
   if (runningSchedules.has(occurrence.ScheduleId)) throw alreadyRunningError(occurrence.Name);
   runningSchedules.add(occurrence.ScheduleId);
@@ -278,6 +288,7 @@ async function runOccurrenceGuarded(occurrence) {
       description: `Lỗi gửi lịch "${occurrence.Name}" (#${occurrence.ScheduleId}, giờ gửi #${occurrence.TimeId}): ${err.message}`,
       status: 'FAILED'
     });
+    if (err instanceof OwnerLockedError) await stopForLockedOwner('app.ReportEmailSchedules', occurrence.ScheduleId, `lịch gửi email "${occurrence.Name}"`, err.message);
     throw err;
   } finally {
     runningSchedules.delete(occurrence.ScheduleId);
@@ -294,7 +305,7 @@ function registerOccurrence(occurrence) {
   // khi "Giờ gửi" admin nhập ở rp-user luôn hiểu là giờ Việt Nam. Thiếu dòng
   // này, server chạy ở UTC sẽ gửi email lệch 7 tiếng so với giờ admin chọn.
   const task = cron.schedule(occurrence.CronExpression, () => {
-    runOccurrenceGuarded(occurrence).catch(err => {
+    runRegisteredOccurrence(occurrence.TimeId, occurrence.CronExpression).catch(err => {
       if (err.isAlreadyRunning) console.warn(`⏭  ${err.message}`);
       else console.error(`⛔ Lỗi gửi lịch email báo cáo #${occurrence.ScheduleId} (giờ #${occurrence.TimeId}):`, err.message);
     });

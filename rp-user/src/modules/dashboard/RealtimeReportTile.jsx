@@ -52,6 +52,7 @@ export default function RealtimeReportTile({ reportId, title, dateMode, mode, fr
       </div>
       {error && <p className="form-error">{error}</p>}
       {!error && !result && <p>Đang tải...</p>}
+      {result?.periodLabel && <p className="form-hint">{result.periodLabel}</p>}
       {result && (
         <ReportBody
           visualization={mode === 'chart' ? CHART_VISUALIZATION : null}

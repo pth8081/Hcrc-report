@@ -41,6 +41,7 @@ const { sql } = require('../db');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { resolveRequestedRange } = require('./compositeReportRunner');
 const { loadDiemStkMapping } = require('./diemStkMapping');
+const { loadStoreScope, scopedMapping } = require('./storeScope');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { withRequestCache } = require('./reportHeavyDataCache');
 
@@ -110,8 +111,8 @@ const CHAIN_TYPE_MINIMART = 'MINIMART';
 // đủ MỌI siêu thị ĐÚNG LOẠI (không phụ thuộc mã hàng nào có bán ở đó hay
 // không — yêu cầu người dùng: "chiếu theo hàng ngang... hiện ra tồn kho
 // của TỪNG siêu thị").
-async function buildActiveStores(chainType) {
-  const diemMapping = await loadDiemStkMapping();
+async function buildActiveStores(chainType, filterValues) {
+  const diemMapping = scopedMapping(await loadDiemStkMapping(), await loadStoreScope(filterValues));
   const stores = [];
   for (const [maDiem, info] of diemMapping) {
     if (!info.maStkMoi || !info.maStkMoi.length) continue;
@@ -450,7 +451,7 @@ function buildRows(rankedList, activeStores, stockMap, sortKey) {
 // phải lỗi code.
 async function runTop200SaleSheet(definition, filterValues, pagination, sortKey, chainType) {
   const { from, to } = resolveRequestedRange(filterValues || {});
-  const minStores = resolveMinStores(filterValues || {});
+  let minStores = resolveMinStores(filterValues || {});
   const pool = await resolvePool();
   // requestCache (bản 14.10) — CHỈ CÓ khi gọi qua route /export-sheets
   // (routes/reports.js truyền `__heavyDataCache` qua filterValues, mirror
@@ -471,9 +472,11 @@ async function runTop200SaleSheet(definition, filterValues, pagination, sortKey,
   // vấn gì.
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const [activeStores, salesRows] = await Promise.all([
-    buildActiveStores(chainType),
+    buildActiveStores(chainType, filterValues),
     withRequestCache(requestCache, `${from}:${to}`, () => fetchChainSalesAggregate(pool, from, to))
   ]);
+  // Người chỉ được cấp vài siêu thị: không đòi mã hàng bán ở nhiều siêu thị hơn số được cấp.
+  if (Array.isArray((filterValues || {}).__storeScope)) minStores = Math.min(minStores, activeStores.length);
   const stkIdToDiem = buildStkIdToDiemLookup(activeStores);
   const bySku = buildChainTotals(salesRows, stkIdToDiem);
   const ranked = rankTop(bySku, sortKey, minStores);

@@ -4,7 +4,7 @@
 // mà lưu PRESET tương đối, tính lại thành {from,to} MỖI LẦN chạy. Các loại
 // lọc khác (multiSelect/select/text — xem lib/reportEngine.js) dùng giá trị
 // CỐ ĐỊNH thật (vd luôn chỉ gửi phòng ban X), hợp lý vì không đổi theo ngày.
-const DATE_RANGE_PRESETS = ['today', 'yesterday', 'last7days', 'last30days', 'thisWeek', 'thisMonth', 'lastMonth'];
+const DATE_RANGE_PRESETS = ['today', 'yesterday', 'last7days', 'last7daysToYesterday', 'last30days', 'thisWeek', 'thisMonth', 'lastMonth'];
 
 function pad(n) { return String(n).padStart(2, '0'); }
 function toDateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
@@ -49,6 +49,13 @@ function resolvePreset(preset) {
       from.setDate(from.getDate() - 6);
       return { from: toDateStr(from), to: toDateStr(to) };
     }
+    case 'last7daysToYesterday': {
+      const to = startOfDay(now);
+      to.setDate(to.getDate() - 1);
+      const from = new Date(to);
+      from.setDate(from.getDate() - 6);
+      return { from: toDateStr(from), to: toDateStr(to) };
+    }
     case 'last30days': {
       const to = startOfDay(now);
       const from = new Date(to);
@@ -86,6 +93,8 @@ function resolveFilterValues(filterValuesJson, filters = []) {
     if (!entry) continue;
     if (entry.kind === 'dateRangePreset') {
       out[filterDef.field] = resolvePreset(entry.preset);
+    } else if (entry.kind === 'datePreset') { // bộ lọc 1 ngày: 'today' hoặc 'yesterday'
+      out[filterDef.field] = resolvePreset(entry.preset).to;
     } else if (entry.kind === 'fixed' && entry.value !== '' && entry.value != null) {
       out[filterDef.field] = filterDef.type === 'multiSelect'
         ? String(entry.value).split(',').map(v => v.trim()).filter(Boolean)

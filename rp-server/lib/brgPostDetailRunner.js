@@ -45,7 +45,7 @@ async function runBrgPostDetailReport(definition, filterValues, pagination) {
   const campaignId = Number((filterValues && filterValues.campaignId) || 0);
   if (!campaignId) throw new Error('Thiếu bộ lọc "Chiến dịch khuyến mãi" — chọn 1 chiến dịch trước khi chạy báo cáo.');
 
-  const data = await loadCampaignData(campaignId);
+  const data = await loadCampaignData(campaignId, filterValues);
   const allRows = buildDetailRows(data).sort((a, b) =>
     (a.tenSieuThi || '').localeCompare(b.tenSieuThi || '', 'vi') || (a.skuName || '').localeCompare(b.skuName || '', 'vi'));
   const { rows, warnings } = applyDisplayCap(allRows, pagination);

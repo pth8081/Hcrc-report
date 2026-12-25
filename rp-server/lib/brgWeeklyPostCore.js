@@ -32,6 +32,7 @@
 // tên/nhóm trực tiếp từ VIEW nguồn (đúng quy ước bắt buộc CLAUDE.md).
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, remapRowsToDiem, buildBuIdLookup } = require('./diemStkMapping');
+const { loadStoreScope, scopedMapping } = require('./storeScope');
 const { fetchAllReportRows, aggregateDailyRowsByEntity } = require('./compositeReportRunner');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 const { loadSnapshotDays } = require('./snapshotDay');
@@ -856,7 +857,28 @@ async function fetchStoreWideTotals(dwhPool, diemMapping, from, to) {
 // EndDate)] (bản 14.27 — xem chú thích đầy đủ ở phần tính periodFrom/
 // periodTo bên dưới; nếu cần khác, caller tự cắt lại trên
 // `skuRows`/`byMaHangStore` trả về, không cần gọi lại DB).
-async function loadCampaignData(campaignId, periodFromOverride, periodToOverride) {
+// Người chỉ được cấp vài siêu thị (bản 14.97): coi chiến dịch như chỉ có các siêu thị đó. Chỉ tiêu của mã = phần đã chia
+// theo trọng số cho các siêu thị đó, nên phải chia trên đủ siêu thị trước rồi mới lọc.
+function limitCampaignToScope(skuMaster, storeWeights, diemMapping, scope) {
+  if (!scope) return { skuMaster, storeWeights, diemMapping };
+  const mine = scopedMapping(diemMapping, scope);
+  const byChain = (allocation, chain) => [...allocation].filter(([maDiem]) => mine.has(maDiem) && (!chain || storeMatchesApplyScope(chain, maDiem, mine)))
+    .reduce((sum, [, t]) => ({ soLuong: sum.soLuong + t.soLuongKeHoach, doanhThu: sum.doanhThu + t.doanhThuKeHoach }), { soLuong: 0, doanhThu: 0 });
+  const skus = skuMaster.filter(sku => [...mine.keys()].some(maDiem => storeMatchesApplyScope(sku.applyScope, maDiem, mine))).map(sku => {
+    const allocation = allocateSkuTargetToStores(sku, storeWeights, diemMapping);
+    const total = byChain(allocation), mart = byChain(allocation, 'Mart'), mini = byChain(allocation, 'MiniMart');
+    const part = (value, scoped) => (value == null ? value : scoped);
+    return {
+      ...sku, soLuongKeHoachTotal: total.soLuong, doanhThuKeHoachTotal: total.doanhThu,
+      soLuongKeHoachMart: part(sku.soLuongKeHoachMart, mart.soLuong), doanhThuKeHoachMart: part(sku.doanhThuKeHoachMart, mart.doanhThu),
+      soLuongKeHoachMini: part(sku.soLuongKeHoachMini, mini.soLuong), doanhThuKeHoachMini: part(sku.doanhThuKeHoachMini, mini.doanhThu)
+    };
+  });
+  const byMaDiem = new Map([...storeWeights.byMaDiem].filter(([maDiem]) => mine.has(maDiem)));
+  return { skuMaster: skus, storeWeights: { ...storeWeights, byMaDiem }, diemMapping: mine };
+}
+
+async function loadCampaignData(campaignId, filterValues, periodFromOverride, periodToOverride) {
   // dwh.PromoCampaigns/PromoCampaignSkus/PromoCampaignStoreWeights nằm
   // trong CSDL DWH (CÙNG dwh.ReportFacts) — pool 'DWH' (rpt_reader, SELECT
   // trên CẢ SCHEMA::dwh, xem dwh/grants.sql), KHÔNG phải pool 'RP' (CSDL
@@ -866,11 +888,13 @@ async function loadCampaignData(campaignId, periodFromOverride, periodToOverride
   const campaign = await loadCampaign(dwhPool, campaignId);
   if (!campaign) throw new Error(`Không tìm thấy chiến dịch Id=${campaignId}`);
 
-  const [skuMaster, storeWeights, diemMapping] = await Promise.all([
+  const [allSkus, allWeights, allStores, scope] = await Promise.all([
     loadSkuMaster(dwhPool, campaignId),
     loadStoreWeights(dwhPool, campaignId),
-    loadDiemStkMapping()
+    loadDiemStkMapping(),
+    loadStoreScope(filterValues)
   ]);
+  const { skuMaster, storeWeights, diemMapping } = limitCampaignToScope(allSkus, allWeights, allStores, scope);
 
   const startISO = campaign.startDate.toISOString().slice(0, 10);
   const endISO = campaign.endDate.toISOString().slice(0, 10);

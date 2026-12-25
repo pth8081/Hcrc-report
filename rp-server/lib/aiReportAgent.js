@@ -28,7 +28,7 @@
 // mạnh nhất). Cần ANTHROPIC_API_KEY trong .env của rp-server (xem
 // .env.example) — THIẾU sẽ báo lỗi rõ ràng, không fallback âm thầm.
 const { discoverDomainFields, runAdhocQuery, AGGS } = require('./adhocReportEngine');
-const { PII_EXCLUDED_DOMAINS, loadDomainKnowledge } = require('./aiReportKnowledge');
+const { PII_EXCLUDED_DOMAINS, loadDomainKnowledge, loadBusinessRules } = require('./aiReportKnowledge');
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 // DEFAULT_MODEL — SỬA theo review độc lập: chỉ dùng ID model đã XÁC NHẬN
@@ -129,7 +129,7 @@ function assertDomainAllowed(domain, allowedDomains) {
   }
 }
 
-async function executeTool(name, input, { allowedDomains, dwhListDomains }) {
+async function executeTool(name, input, { allowedDomains, dwhListDomains, storeScope }) {
   if (name === 'liet_ke_domain') {
     return dwhListDomains();
   }
@@ -150,7 +150,8 @@ async function executeTool(name, input, { allowedDomains, dwhListDomains }) {
       measures: Array.isArray(input.measures) ? input.measures : [],
       dateFrom: input.dateFrom,
       dateTo: input.dateTo,
-      entityCodes: Array.isArray(input.entityCodes) ? input.entityCodes : []
+      entityCodes: Array.isArray(input.entityCodes) ? input.entityCodes : [],
+      storeScope
     });
   }
   throw Object.assign(new Error(`Tool không tồn tại: "${name}"`), { status: 400 });
@@ -158,6 +159,19 @@ async function executeTool(name, input, { allowedDomains, dwhListDomains }) {
 
 function extractText(content) {
   return (content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+}
+
+const WEEKDAYS = ['Chủ nhật', 'thứ Hai', 'thứ Ba', 'thứ Tư', 'thứ Năm', 'thứ Sáu', 'thứ Bảy'];
+
+// Ngày hiện tại theo giờ Việt Nam: thiếu câu này AI phải tự đoán "hôm nay", "tháng này" là ngày nào.
+function describeToday(now = new Date()) {
+  const vn = new Date(now.getTime() + 7 * 3600 * 1000).toISOString();
+  return `Bây giờ là ${vn.slice(11, 16)} ${WEEKDAYS[new Date(`${vn.slice(0, 10)}T00:00:00Z`).getUTCDay()]}, ngày ${vn.slice(0, 10)} (giờ Việt Nam). `
+    + '"Hôm nay", "hôm qua", "tuần này", "tháng này", "năm nay" tính theo ngày này. Số của hôm nay chưa đủ ngày, phải nói rõ khi trả lời.';
+}
+
+async function buildSystemPrompt() {
+  return [SYSTEM_PROMPT, describeToday(), await loadBusinessRules()].filter(Boolean).join('\n\n');
 }
 
 async function callClaude(messages) {
@@ -177,7 +191,7 @@ async function callClaude(messages) {
       body: JSON.stringify({
         model: process.env.ANTHROPIC_MODEL || DEFAULT_MODEL,
         max_tokens: MAX_TOKENS,
-        system: SYSTEM_PROMPT,
+        system: await buildSystemPrompt(),
         messages,
         tools: TOOLS
       }),
@@ -201,7 +215,7 @@ async function callClaude(messages) {
 // còn tool_use) hoặc vượt MAX_TOOL_TURNS. `history` = mảng message
 // {role, content} của lượt hỏi TRƯỚC (Anthropic Messages API format) — rỗng
 // nếu là câu hỏi đầu tiên trong phiên.
-async function askAi({ question, history = [], allowedDomains, dwhListDomains }) {
+async function askAi({ question, history = [], allowedDomains, dwhListDomains, storeScope = null }) {
   let messages = [...history, { role: 'user', content: question }];
   const toolCallLog = [];
 
@@ -218,7 +232,7 @@ async function askAi({ question, history = [], allowedDomains, dwhListDomains })
     for (const block of toolUseBlocks) {
       let resultPayload, isError = false;
       try {
-        resultPayload = await executeTool(block.name, block.input || {}, { allowedDomains, dwhListDomains });
+        resultPayload = await executeTool(block.name, block.input || {}, { allowedDomains, dwhListDomains, storeScope });
       } catch (err) {
         resultPayload = { error: err.message };
         isError = true;
@@ -239,4 +253,4 @@ async function askAi({ question, history = [], allowedDomains, dwhListDomains })
   throw err;
 }
 
-module.exports = { askAi, MAX_HISTORY_TURNS };
+module.exports = { askAi, buildSystemPrompt, MAX_HISTORY_TURNS };

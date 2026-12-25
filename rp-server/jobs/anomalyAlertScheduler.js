@@ -11,6 +11,7 @@ const { renderEmailBodyHtml } = require('../lib/emailBodyRenderer');
 const { sendMail } = require('../lib/mailer');
 const { logAction } = require('../lib/auditLog');
 const { isSchedulerLeader } = require('../lib/clusterLeader');
+const { activeRecipients, stopForLockedOwner, OwnerLockedError } = require('../lib/scheduleOwner');
 
 const REFRESH_INTERVAL_MS = 60 * 1000;
 const scheduledTasks = new Map(); // alertId -> { task, cronExpression }
@@ -63,19 +64,19 @@ async function updateRunResult(id, status, errorMessage, anomalyCount) {
 // DB/log — việc đó do người gọi quyết định (chạy tự động ghi log CHỈ khi có
 // bất thường, "Kiểm tra ngay" luôn trả kết quả cho route).
 async function runAlert(alert) {
-  const { definitionTitle, mode, anomalies } = await runAnomalyCheck(alert);
+  const { definitionTitle, mode, anomalies, periodText } = await runAnomalyCheck(alert);
   if (!anomalies.length) return { anomalyCount: 0 };
 
-  const recipients = alert.Recipients.split(',').map(s => s.trim()).filter(Boolean);
+  const recipients = await activeRecipients(alert.Recipients);
   const columns = mode === 'absoluteThreshold' ? ABSOLUTE_THRESHOLD_COLUMNS : PERIOD_COMPARISON_COLUMNS;
   const summaryText = mode === 'absoluteThreshold'
     ? `Phát hiện ${anomalies.length} thực thể ${alert.ThresholdDirection === 'below' ? 'thấp hơn' : 'cao hơn'} ngưỡng ${alert.ThresholdValue}. Xem chi tiết trong nội dung email.`
     : `Phát hiện ${anomalies.length} thực thể lệch quá ${alert.ThresholdPercent}% so với kỳ so sánh. Xem chi tiết trong nội dung email.`;
-  const html = renderEmailBodyHtml({ title: `⚠️ Cảnh báo bất thường — ${definitionTitle}`, columns }, anomalies);
+  const html = renderEmailBodyHtml({ title: `⚠️ Cảnh báo bất thường — ${definitionTitle} (${periodText})`, columns }, anomalies);
   await sendMail({
     to: recipients.join(','),
     subject: `[HCRC] Cảnh báo bất thường — ${definitionTitle} (${anomalies.length} thực thể)`,
-    text: summaryText,
+    text: `${summaryText}\n${periodText}`,
     html
   });
   return { anomalyCount: anomalies.length, recipients };
@@ -99,9 +100,17 @@ async function runAlertGuarded(alert) {
       module: 'Cảnh báo bất thường', actionType: 'PHAT_HIEN_BAT_THUONG', targetObject: String(alert.Id),
       description: `Lỗi kiểm tra cảnh báo "${alert.Name}" (#${alert.Id}): ${err.message}`, status: 'FAILED'
     });
+    if (err instanceof OwnerLockedError) await stopForLockedOwner('app.AnomalyAlerts', alert.Id, `cảnh báo bất thường "${alert.Name}"`, err.message);
   } finally {
     runningAlerts.delete(alert.Id);
   }
+}
+
+// Đọc lại cảnh báo ngay lúc chạy, như runRegisteredOccurrence() ở reportEmailScheduler.js.
+async function runRegisteredAlert(id, cronExpression) {
+  const alert = await loadAlert(id);
+  if (!alert || !alert.IsActive || alert.CronExpression !== cronExpression) return;
+  await runAlertGuarded(alert);
 }
 
 function registerAlert(alert) {
@@ -113,7 +122,7 @@ function registerAlert(alert) {
   // không truyền, node-cron chạy theo timezone của TIẾN TRÌNH (server
   // production thường đặt UTC), lệch giờ so với ý định admin cấu hình.
   const task = cron.schedule(alert.CronExpression, () => {
-    runAlertGuarded(alert).catch(err => console.error(`⛔ Lỗi cảnh báo bất thường #${alert.Id}:`, err.message));
+    runRegisteredAlert(alert.Id, alert.CronExpression).catch(err => console.error(`⛔ Lỗi cảnh báo bất thường #${alert.Id}:`, err.message));
   }, { timezone: 'Asia/Ho_Chi_Minh' });
   scheduledTasks.set(alert.Id, { task, cronExpression: alert.CronExpression });
   console.log(`⏱  [Cảnh báo bất thường #${alert.Id} — ${alert.Name}] lịch chạy: ${alert.CronExpression}`);

@@ -32,6 +32,23 @@ async function loadDepartmentStoreMapping() {
   }
 }
 
+const looseName = (name) => String(name || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+const isStoreStaff = (workLocation) => looseName(workLocation) === 'siêu thị';
+
+// Cho phân quyền (bản 14.97): như resolveMaDiemListForDepartment() nhưng so tên bỏ qua hoa thường và dấu cách thừa.
+// [] = chưa xác định được siêu thị, người đó không xem được số của siêu thị nào.
+async function resolveScopeForDepartment(department) {
+  const exact = await resolveMaDiemListForDepartment(department);
+  if (exact.length || !looseName(department)) return exact;
+  for (const [raw, maDiem] of await loadDepartmentStoreMapping()) {
+    if (looseName(raw) === looseName(department)) return String(maDiem || '').split(',').map(s => s.trim()).filter(Boolean);
+  }
+  for (const [maDiem, info] of await loadDiemStkMapping()) {
+    if (looseName(info.tenSieuThi) === looseName(department)) return [maDiem];
+  }
+  return [];
+}
+
 async function resolveMaDiemForDepartment(department) {
   if (!department) return null;
   const overrideMapping = await loadDepartmentStoreMapping();
@@ -64,4 +81,4 @@ function invalidateDepartmentStoreMappingCache() {
   cache = null;
 }
 
-module.exports = { resolveMaDiemForDepartment, resolveMaDiemListForDepartment, invalidateDepartmentStoreMappingCache };
+module.exports = { resolveMaDiemForDepartment, resolveMaDiemListForDepartment, resolveScopeForDepartment, isStoreStaff, invalidateDepartmentStoreMappingCache };

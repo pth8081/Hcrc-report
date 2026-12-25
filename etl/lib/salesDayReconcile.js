@@ -99,7 +99,7 @@ function pendingDays(job, now) {
 
 function planDays(job, now, lastSyncedAt = now) {
   const today = daysAgo(now, 0), yesterday = daysAgo(now, 1);
-  const month = liveMonthFloor(job, now); // mùng 1 đến mùng 5 là đầu tháng trước. Giờ UTC: đêm rạng sáng mùng 1 vẫn đối soát trọn tháng vừa qua
+  const month = liveMonthFloor(job, now); // mùng 1 đến mùng 5 là đầu tháng trước, sau đó là đầu tháng này
   const hour = vnNow(now).getUTCHours();
   const night = hour >= NIGHT_HOURS[0] && hour < NIGHT_HOURS[1] && lastNight.get(job.Id) !== isoDay(today);
   const older = night || now.getTime() - (lastOlderAt.get(job.Id) || 0) >= OLDER_DAYS_INTERVAL_MS;
@@ -109,7 +109,7 @@ function planDays(job, now, lastSyncedAt = now) {
   const floor = earlier(earlier(yesterday, regular), utcDay(vnNow(lastSyncedAt).getTime()));
   const days = [];
   for (let d = today; d >= floor; d = new Date(d.getTime() - DAY_MS)) days.push(d);
-  if (older) days.push(...pendingDays(job, now).filter(d => d < floor));
+  if (older) days.push(...pendingDays(job, now).filter(d => d < floor && d >= month)); // từ mùng 6 không đụng tháng trước nữa
   return { days, older, night, today };
 }
 
@@ -177,6 +177,23 @@ function splitMissing({ domain, stored, source, sourceEmpty = !source.size, sour
   return { gone, held, missing: missingInDay, rows: rowsInDay };
 }
 
+// Ngày của tháng trước (mùng 1 đến mùng 5): huỷ phiếu chỉ làm giảm số ở 1, 2 kho; từ 3 kho và quá nửa số kho cùng mất trên 30%
+// là DSMART dọn tháng cũ sớm hơn mọi khi, đọc vào là ghi đè số thiếu.
+const PURGE_MIN_STORES = 3, PURGE_DROP_RATIO = 0.3;
+function isBeingPurged(domain, stored, source) {
+  const totals = new Map(); // kho -> [số đang có, số ở DSMART]
+  const add = (key, row, measures, side) => {
+    const store = storeOf(domain, key, row);
+    if (!totals.has(store)) totals.set(store, [0, 0]);
+    totals.get(store)[side] += Object.values(measures).reduce((sum, v) => sum + Math.abs(Number(v) || 0), 0);
+  };
+  for (const [key, old] of stored) add(key, old, JSON.parse(old.Measures || '{}'), 0);
+  for (const [key, fact] of source) add(key, { Dimensions: JSON.stringify(fact.dimensions) }, fact.measures || {}, 1);
+  const stores = [...totals.values()].filter(([had]) => had > 0);
+  const dropped = stores.filter(([had, now]) => now < had * (1 - PURGE_DROP_RATIO)).length;
+  return dropped >= PURGE_MIN_STORES && dropped > stores.length / 2;
+}
+
 function trustMissing(domain, stored, source) {
   const live = [...stored].filter(([, old]) => isLive(domain, old));
   const missing = live.filter(([key]) => !source.has(key));
@@ -211,12 +228,18 @@ async function deleteFacts(dwhPool, sourceSystem, domain, day, codes) {
 
 // trustSource: tin nguồn ngay, không chờ xác nhận qua nhiều lượt. Chỉ dùng cho script chạy tay, vẫn giữ số cũ khi nguồn thiếu quá nửa ngày.
 // sourceAlive: DSMART vẫn có dòng ở ngày khác của tháng đang mở, xem `ngayTrong`.
-async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustSource = false, dryRun = false, sourceAlive = false, beingClosed = false }) {
+async function reconcileDay({ readSource, job, dwhPool, day, now, onWarn, trustSource = false, dryRun = false, sourceAlive = false, lastMonth = false, beingClosed = false }) {
   // Đọc kho dữ liệu TRƯỚC, nguồn SAU: phiếu vừa phát sinh giữa 2 lần đọc không bị hiểu nhầm là đã mất khỏi nguồn.
   const stored = await readStoredDay(dwhPool, `ds${job.DataSourceId}`, job.TargetDomain, day);
   // Ngày dạng chuỗi YYYY-MM-DD: cột ngày của VIEW kiểu DATE, không dính giờ và múi giờ.
   const { rows, ...meta } = await readSource(isoDay(day), isoDay(new Date(day.getTime() + DAY_MS)));
   const source = new Map(rows.map(r => transformRow(job, meta, r)).map(f => [keyOf(f.entityCode), f]));
+
+  if (lastMonth && isBeingPurged(job.TargetDomain, stored, source)) {
+    onWarn(`Ngày ${isoDay(day)}: số ở DSMART của nhiều kho cùng tụt hẳn so với số đang có, nghi DSMART đang dọn tháng cũ nên giữ số cũ.`);
+    const live = [...stored].filter(([, old]) => isLive(job.TargetDomain, old));
+    return { read: rows.length, added: 0, updated: 0, cleared: 0, gone: [], held: [], missing: live.filter(([key]) => !source.has(key)).length, storedRows: live.length };
+  }
 
   const changed = [];
   for (const [key, fact] of source) {
@@ -259,7 +282,7 @@ async function reconcileSalesDays({ readSource, job, dwhPool, lastSyncedAt, now 
   for (const day of plan.days) {
     const startedAt = new Date();
     const inLastMonth = !isoDay(day).startsWith(openMonth);
-    const r = await reconcileDay({ readSource, job, dwhPool, day, now, onWarn, sourceAlive: alive(day), beingClosed: inLastMonth && isBeingClosed(job.Id) });
+    const r = await reconcileDay({ readSource, job, dwhPool, day, now, onWarn, sourceAlive: alive(day), lastMonth: inLastMonth, beingClosed: inLastMonth && isBeingClosed(job.Id) });
     if (inLastMonth) { closed.missing += r.missing; closed.rows += r.storedRows; }
     if (r.read && isoDay(day).startsWith(openMonth)) lastAliveAt.set(job.Id, now.getTime());
     total.rawCount += r.read;
@@ -274,7 +297,7 @@ async function reconcileSalesDays({ readSource, job, dwhPool, lastSyncedAt, now 
       }]);
     }
   }
-  if (closed.rows) lastMonthMissing.set(job.Id, closed);
+  if (closed.rows && plan.older) lastMonthMissing.set(job.Id, closed); // lượt chỉ đọc hôm qua không đủ ngày để tính tỉ lệ
   if (ngayToi && plan.older) {
     const { rows, ...meta } = await readSource(isoDay(new Date(plan.today.getTime() + DAY_MS)));
     const ahead = await upsertReportFacts(dwhPool, rows.map(r => transformRow(job, meta, r)), { keepHistory: true });

@@ -124,6 +124,7 @@ router.post('/ask', async (req, res, next) => {
       question,
       history,
       allowedDomains,
+      storeScope: req.userContext.storeScope,
       dwhListDomains: () => dwhListDomains(allowedDomains)
     });
     await logQuery({ userId: req.user.sub, question, toolCallLog: result.toolCallLog, answer: result.answer });

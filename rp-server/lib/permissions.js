@@ -4,7 +4,7 @@
 // JWT) — để admin thu hồi/đổi quyền có hiệu lực gần như ngay, không phải
 // chờ người dùng đăng xuất/đăng nhập lại (xem tài liệu kiến trúc, mục 07).
 const { sql, getPool } = require('../db');
-const { resolveMaDiemListForDepartment } = require('./departmentStoreMapping');
+const { resolveScopeForDepartment, isStoreStaff } = require('./departmentStoreMapping');
 const { MARKER_DOMAIN } = require('./snapshotDay');
 
 const CACHE_TTL_MS = 60 * 1000;
@@ -184,14 +184,11 @@ async function loadContext(userId) {
   // /:id/store-access) và (2) WorkLocation = "Siêu Thị" (ĐÚNG điều kiện đã
   // dùng cho gợi ý ở routes/users.js — tránh suy nhầm phạm vi cho nhân
   // viên văn phòng/HO chỉ vì tên Phòng ban trùng tên 1 siêu thị nào đó).
-  if (!isSystemRole && storeScope === null && !user.StoreScopeManuallySet && user.WorkLocation === 'Siêu Thị') {
-    // resolveMaDiemListForDepartment() (lib/departmentStoreMapping.js) tự
-    // tách sẵn 1 Department gộp NHIỀU Mã Điểm theo dấu phẩy (mirror ĐÚNG
-    // cách lib/doanhThuTongHopHcrcRunner.js:fetchStaffCountByMaDiem() đã
-    // xử lý cho CHÍNH field Department này — dùng CHUNG 1 hàm, KHÔNG tự
-    // tách riêng ở đây nữa).
-    const resolved = await resolveMaDiemListForDepartment(user.Department);
-    if (resolved.length) storeScope = resolved;
+  // Chưa xác định được siêu thị nào thì không cho xem số (mảng rỗng), không phải xem toàn bộ (bản 14.97, quy tắc E4).
+  let storeScopeMissing = false;
+  if (!isSystemRole && storeScope === null && !user.StoreScopeManuallySet && isStoreStaff(user.WorkLocation)) {
+    storeScope = await resolveScopeForDepartment(user.Department);
+    storeScopeMissing = !storeScope.length;
   }
 
   return {
@@ -206,7 +203,8 @@ async function loadContext(userId) {
     userReportIds,
     domains,
     dashboardGroupAccess,
-    storeScope
+    storeScope,
+    storeScopeMissing
   };
 }
 

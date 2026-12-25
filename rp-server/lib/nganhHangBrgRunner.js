@@ -78,6 +78,7 @@ const {
 } = require('./compositeReportRunner');
 const { buildStkIdLookup, buildKhoStkIdSet } = require('./diemStkMapping');
 const { loadRevenueStores, addClosedStoresNote, earliestFrom, INCLUDE_CLOSED_FIELD, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, CLOSED_SECTION_COLOR } = require('./closedStores');
+const { loadStoreScope } = require('./storeScope');
 const { loadNsoMaDiemSet } = require('./nsoStores');
 const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { describeColumns } = require('./reportEngine');
@@ -412,7 +413,7 @@ async function loadNganhHangTargetsProportional(pool, domain, range) {
 // liệu đang xem) LẪN resolveNganhHangBranchOptions() (liệt kê STK_ID cho
 // dropdown bộ lọc, bản 9.90) — tránh chép lại logic tra "chain"/NSO 2 nơi.
 // stores: xem lib/closedStores.js (cửa hàng đã đóng cửa bị loại, hoặc giữ lại kèm cờ dongCua khi người xem chọn gồm).
-async function loadStkClassifier(stores) {
+async function loadStkClassifier(stores, scope) {
   const diemMapping = stores.mapping;
   const stkLookup = buildStkIdLookup(diemMapping);
   const nsoSet = await loadNsoMaDiemSet();
@@ -431,7 +432,7 @@ async function loadStkClassifier(stores) {
       return !!(info && nsoSet.has(info.maDiem));
     },
     isClosedStk: (stkId) => stores.closedStkIds.has(String(stkId)),
-    isExcludedStk: (stkId) => khoStkIdSet.has(String(stkId)) || stores.excludedStkIds.has(String(stkId))
+    isExcludedStk: (stkId) => khoStkIdSet.has(String(stkId)) || stores.excludedStkIds.has(String(stkId)) || !!(scope && !scope.hasStk(stkId))
   };
 }
 
@@ -888,7 +889,9 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
   // runSalesTargetsBlockRange() — chia chỉ tiêu theo tỷ lệ số ngày khi
   // khoảng ngày xem báo cáo không tròn 1 (hay nhiều) tháng, xem chú thích
   // đầy đủ ở định nghĩa hàm.
-  const targetMap = await loadNganhHangTargetsProportional(dwhPool, targetDomain, range);
+  const scope = await loadStoreScope(filterValues);
+  // Chỉ tiêu ngành hàng khai chung cả công ty, không chia được cho từng siêu thị.
+  const targetMap = scope ? new Map() : await loadNganhHangTargetsProportional(dwhPool, targetDomain, range);
 
   // Bản 10.17/10.18 (theo yêu cầu người dùng — "chọn siêu thị thì sẽ lấy
   // chỉ tiêu theo siêu thị ở phần chỉ tiêu doanh thu hàng ngày... báo cáo
@@ -917,7 +920,7 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
   // lần gọi groupByDeptId() bên dưới (kể cả 2 lần gọi với
   // stkIdFilterSet=null) để Kho KHÔNG BAO GIỜ lẫn vào bất kỳ tổng nào của
   // báo cáo này, bất kể kỳ M/M-1/Y-1/custom.
-  const { isNsoStk, isClosedStk, isExcludedStk, stkLookup } = await loadStkClassifier(stores);
+  const { isNsoStk, isClosedStk, isExcludedStk, stkLookup } = await loadStkClassifier(stores, scope);
 
   const lflStkIds = new Set();
   const nsoStkIds = new Set();
@@ -1008,8 +1011,10 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
   const dailyStoreOverrideBySection = {};
   const dailyStoreOverrideWarnings = [];
   for (const [key, selected] of [['brg', selectedBrg], ['lfl', selectedLfl], ['nso', selectedNso]]) {
-    if (!selected.length || !dailyStoreTargetDomain) { dailyStoreOverrideBySection[key] = null; continue; }
-    const { sum, unmatched } = sumDailyStoreTargetForStks(selected);
+    const stksForTarget = selected.length || !scope ? selected
+      : scope.mainStkIds.filter(stk => key === 'brg' || (key === 'nso') === isNsoStk(stk));
+    if (!stksForTarget.length || !dailyStoreTargetDomain) { dailyStoreOverrideBySection[key] = null; continue; }
+    const { sum, unmatched } = sumDailyStoreTargetForStks(stksForTarget);
     dailyStoreOverrideBySection[key] = sum;
     if (unmatched > 0) {
       const sectionLabel = SECTIONS.find((s) => s.key === key).headerLabel;
@@ -1073,6 +1078,7 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
   assignSttIfPresent(rows, columns);
 
   const warnings = [
+    ...(scope ? ['Chỉ tiêu từng ngành hàng khai chung cho cả công ty nên không hiện khi tài khoản chỉ được xem một số siêu thị. Chỉ tiêu ở dòng tổng là của các siêu thị đó.'] : []),
     ...(excludeHongHuy
       ? ['Bộ lọc "Bỏ hàng hỏng hủy" đang BẬT — cột "Giá trị hàng hỏng hủy" vẫn hiện đúng số thật, nhưng Lãi gộp (Giá trị/Tỷ lệ, cả % so chỉ tiêu/% so cùng kỳ năm trước) KHÔNG trừ hàng hỏng hủy nữa (= margin thô theo doanh thu).']
       : []),

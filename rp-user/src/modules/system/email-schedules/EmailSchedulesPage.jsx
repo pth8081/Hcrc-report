@@ -36,14 +36,20 @@ const WEEKDAY_OPTIONS = [
 ];
 const WEEKDAY_LABELS = Object.fromEntries(WEEKDAY_OPTIONS.map(w => [w.value, w.label]));
 const DATE_RANGE_PRESET_OPTIONS = [
-  { value: '', label: 'Không lọc theo ngày' },
+  { value: '', label: 'Mặc định của báo cáo' },
   { value: 'today', label: 'Hôm nay' },
   { value: 'yesterday', label: 'Hôm qua' },
-  { value: 'last7days', label: '7 ngày qua' },
+  { value: 'last7days', label: '7 ngày qua, gồm hôm nay' },
+  { value: 'last7daysToYesterday', label: '7 ngày đến hết hôm qua' },
   { value: 'last30days', label: '30 ngày qua' },
   { value: 'thisWeek', label: 'Tuần này' },
   { value: 'thisMonth', label: 'Tháng này' },
   { value: 'lastMonth', label: 'Tháng trước' }
+];
+// Bộ lọc chỉ có 1 ngày (Tổng hợp doanh thu, báo cáo tuần, Forecast Post, Phủ hàng Core).
+const DATE_PRESET_OPTIONS = [
+  { value: '', label: 'Hôm nay (mặc định của báo cáo)' },
+  { value: 'yesterday', label: 'Hôm qua' }
 ];
 
 function pad2(n) { return String(n).padStart(2, '0'); }
@@ -228,6 +234,28 @@ function FilterConfigFields({ filters, filterValues, onChange }) {
         // tick (= không lọc gì thêm, giống hành vi mặc định) — KHÔNG lưu
         // value:false (gọn hơn, và resolveFilterValues() chỉ cần 1 nhánh xử
         // lý "có field = true" là đủ, không cần phân biệt false/thiếu field).
+        if (f.type === 'date') {
+          const fixed = entry.kind === 'fixed' && entry.value;
+          return (
+            <label key={f.field}>
+              {f.label || f.field}
+              <select
+                value={entry.kind === 'datePreset' ? entry.preset : (fixed ? 'fixed' : '')}
+                onChange={(e) => {
+                  const preset = e.target.value;
+                  const next = { ...filterValues };
+                  if (preset === 'fixed') return;
+                  if (preset) next[f.field] = { kind: 'datePreset', preset };
+                  else delete next[f.field];
+                  onChange(next);
+                }}
+              >
+                {DATE_PRESET_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {fixed && <option value="fixed">Cố định ngày {entry.value}</option>}
+              </select>
+            </label>
+          );
+        }
         if (f.type === 'onlyFutureDate' || f.type === 'checkbox') {
           return (
             <label key={f.field} className="checkbox-row">

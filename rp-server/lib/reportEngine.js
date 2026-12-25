@@ -17,6 +17,7 @@
 // khi copy riêng lên máy chủ triển khai (xem tài liệu kiến trúc, mục 08).
 const { sql } = require('../db');
 const { khoExclusionSql } = require('./diemStkMapping');
+const { storeScopeConditions, fieldsOf } = require('./storeScope');
 const { evaluateFormula } = require('./formulaEngine');
 
 const FIELD_NAME_RE = /^[a-zA-Z0-9_]+$/;
@@ -267,6 +268,13 @@ function buildFilterConditions(request, definition, filterValues) {
     const khoCondition = khoExclusionSql(request, resolveColumn(definition.excludeKho.field), definition.excludeKho.stkIds);
     if (khoCondition) conditions.push(khoCondition);
   }
+
+  // Siêu thị người xem được cấp (lib/storeScope.js); definition.storeScope chỉ có khi người đó bị giới hạn.
+  if (definition.storeScope) {
+    const fields = fieldsOf(definition);
+    conditions.push(...storeScopeConditions(request, definition.storeScope, definition.domain, f => fields.has(f), resolveColumn));
+  }
+  if (definition.extraCondition) conditions.push(definition.extraCondition(request));
 
   return conditions;
 }

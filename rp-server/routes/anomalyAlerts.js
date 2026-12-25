@@ -164,12 +164,15 @@ router.put('/:id', async (req, res, next) => {
       .input('thresholdValue', sql.Decimal(18, 2), normalized.thresholdValue)
       .input('recipients', sql.NVarChar(1000), parseRecipients(recipients).join(','))
       .input('isActive', sql.Bit, isActive ? 1 : 0)
+      .input('savedBy', sql.Int, req.user.sub)
       .query(`
         UPDATE app.AnomalyAlerts
         SET Name = @name, CronExpression = @cronExpression, FilterValuesJson = @filterValuesJson,
             AlertMode = @alertMode, CompareMode = @compareMode, EntityColumnKey = @entityColumnKey, MetricColumnKey = @metricColumnKey,
             ThresholdPercent = @thresholdPercent, ThresholdDirection = @thresholdDirection, ThresholdValue = @thresholdValue,
-            Recipients = @recipients, IsActive = @isActive
+            Recipients = @recipients, IsActive = @isActive,
+            CreatedBy = CASE WHEN CreatedBy IS NOT NULL AND NOT EXISTS (SELECT 1 FROM app.Users u WHERE u.Id = CreatedBy AND u.IsActive = 1)
+                             THEN @savedBy ELSE CreatedBy END -- người tạo đã khoá: lịch chạy theo phạm vi của người lưu
         WHERE Id = @id
       `);
     await scheduler.rescheduleAlert(id);

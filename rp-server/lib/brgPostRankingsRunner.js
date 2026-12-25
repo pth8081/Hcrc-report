@@ -49,7 +49,7 @@ async function runBrgPostRankingsReport(definition, filterValues) {
   const campaignId = Number((filterValues && filterValues.campaignId) || 0);
   if (!campaignId) throw new Error('Thiếu bộ lọc "Chiến dịch khuyến mãi" — chọn 1 chiến dịch trước khi chạy báo cáo.');
 
-  const data = await loadCampaignData(campaignId);
+  const data = await loadCampaignData(campaignId, filterValues);
   const skuRows = data.productRows; // mã khai nhiều dòng chỉ xếp hạng 1 lần
 
   const topSL = [...skuRows].sort((a, b) => b.soLuongThucTe - a.soLuongThucTe).slice(0, TOP_N);

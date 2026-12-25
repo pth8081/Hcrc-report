@@ -19,6 +19,7 @@ const {
   fetchStockMap, sumStockForPricingRow, sumStockForScope,
   computeSanLuongBanDenNgayKM, resolveOrderBaseline, computeSoLuongDuKienDatHang
 } = require('./forecastPostCore');
+const { loadStoreScope, scopedMapping } = require('./storeScope');
 const { formatDateVN } = require('./reportTitleDate');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { withRequestCache } = require('./reportHeavyDataCache');
@@ -168,10 +169,10 @@ function buildStockColumnLabels(baseDate, startDate) {
 // `promoDatesByMaHang`/truy vấn fetchPromoDatesByMaHang() — giảm hẳn phạm
 // vi quét/số truy vấn so với trước (cũng giúp giảm rủi ro "Failed to
 // fetch"/504 ở nút "Lọc"/"Xuất Excel" đã gặp — xem VERSION.md bản 12.74).
-async function loadForecastPostData(campaignId, baseDate, campaign) {
+async function loadForecastPostData(campaignId, baseDate, campaign, scope) {
   const pool = await getHeavyDwhPool();
 
-  const [targets, pricing] = await Promise.all([loadTargets(pool, campaignId), loadPricing(pool, campaignId)]);
+  let [targets, pricing] = await Promise.all([loadTargets(pool, campaignId), loadPricing(pool, campaignId)]);
 
   // avgFrom/avgTo — cửa sổ AVERAGE_LOOKBACK_DAYS (365) ngày lùi từ
   // `baseDate`, dùng cho TB 15 ngày/TB 15 ngày cao nhất ở CẢ 2 sheet.
@@ -189,11 +190,17 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
   // `supplierByMaHang`, hiện trống "Mã NCC"/"Tên NCC" dù lẽ ra tra được.
   // Dùng `allMaHang` (ĐÃ gộp cả targets lẫn pricing ở trên) để ĐỦ cho
   // CẢ 2 sheet.
-  const [rawRows, diemMapping, supplierByMaHang] = await Promise.all([
+  const [rawRows, allStores, supplierByMaHang] = await Promise.all([
     fetchRawDailyRows(pool, allMaHang, avgFrom, avgTo),
     loadDiemStkMapping(),
     fetchSupplierInfoByMaHang(pool, allMaHang)
   ]);
+  const diemMapping = scopedMapping(allStores, scope);
+  if (scope) { // chỉ giữ dòng chiến dịch có áp dụng cho siêu thị người xem được cấp
+    const keys = [...diemMapping.keys()];
+    targets = targets.filter(t => keys.some(maDiem => matchesScope(t, maDiem) && matchesChainTypeScope(t, maDiem, diemMapping)));
+    pricing = pricing.filter(p => (p.maDiem === ALL_STORES_SENTINEL ? keys.length : diemMapping.has(p.maDiem)));
+  }
   const stkIdLookup = buildStkIdLookup(diemMapping);
   const { byMaHang: dailyByMaHang, namesByMaHang } = buildDailySeriesByMaHang(rawRows, stkIdLookup);
 
@@ -259,9 +266,9 @@ async function loadForecastPostData(campaignId, baseDate, campaign) {
 // hiện số CŨ (không phải sheet sau tự thấy số mới) — đổi lại tốc độ xuất
 // nhanh hơn hẳn, chấp nhận được vì "Lọc" lại 1 lần sau khi xuất xong vẫn
 // luôn ra đúng số mới nhất (không đi qua cache này).
-async function loadForecastPostDataCached(campaignId, baseDate, campaign, requestCache) {
+async function loadForecastPostDataCached(campaignId, baseDate, campaign, requestCache, scope) {
   const cached = await withRequestCache(requestCache, `${campaignId}:${baseDate}`,
-    () => loadForecastPostData(campaignId, baseDate, campaign));
+    () => loadForecastPostData(campaignId, baseDate, campaign, scope));
   return { ...cached, campaign };
 }
 
@@ -366,7 +373,7 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
   // này, withRequestCache() tự bỏ qua cache ở mọi lời gọi bên dưới.
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
-  const data = await loadForecastPostDataCached(campaignId, baseDate, loadedCampaign, requestCache);
+  const data = await loadForecastPostDataCached(campaignId, baseDate, loadedCampaign, requestCache, await loadStoreScope(filterValues));
   const { campaign, targets, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, diemMapping } = data;
 
   // Tính isInScope/tb15/tb15CaoNhat + Tồn kho TODAY (TỔNG TOÀN CHUỖI theo
@@ -704,7 +711,7 @@ function findTargetsForStore(targetsByMaHang, maHang, maDiem, diemMapping) {
 async function runForecastPostPricing(definition, filterValues, pagination) {
   const requestCache = filterValues && filterValues.__heavyDataCache;
   const { campaignId, baseDate, campaign: loadedCampaign } = await resolveCampaignAndBaseDate(filterValues);
-  const data = await loadForecastPostDataCached(campaignId, baseDate, loadedCampaign, requestCache);
+  const data = await loadForecastPostDataCached(campaignId, baseDate, loadedCampaign, requestCache, await loadStoreScope(filterValues));
   const { campaign, pricing, avgFrom, avgTo, dailyByMaHang, namesByMaHang, supplierByMaHang, targetsByMaHang, tenSieuThi, diemMapping } = data;
   const expandedPricing = expandAllScopePricingRows(pricing, diemMapping);
 

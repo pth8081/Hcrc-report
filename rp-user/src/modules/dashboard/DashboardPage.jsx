@@ -32,7 +32,7 @@
 // không nhấp nháy "Đang tải..." mỗi 30s. Dashboard khác không có tile nào
 // cũng tự refresh — vô hại (chỉ gọi lại đúng API đã có sẵn), nhưng chỉ THẬT
 // SỰ cần thiết cho dashboard có dữ liệu "Realtime"/hay đổi trong ngày.
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, downloadFile } from '../../lib/api';
 import DashboardTile from './DashboardTile';
 import RealtimeReportTile from './RealtimeReportTile';
@@ -129,6 +129,8 @@ export default function DashboardPage() {
   const [crossFilters, setCrossFilters] = useState({});
   const [fromDate, setFromDate] = useState(todayISO());
   const [toDate, setToDate] = useState(todayISO());
+  const rangeRef = useRef({ from: fromDate, to: toDate });
+  rangeRef.current = { from: fromDate, to: toDate };
   const [metricTab, setMetricTab] = useState('');
   const [viewMode, setViewMode] = useState('table');
   // activeGroup (bản 8.42, theo yêu cầu người dùng) — Ô có khai tile.group
@@ -165,7 +167,18 @@ export default function DashboardPage() {
 
   useEffect(() => {
     setLastRefreshedAt(new Date());
+    let shownToday = todayISO();
     const id = setInterval(() => {
+      // Mở qua đêm (vd trên TV): đang xem tới "hôm nay" thì tự chuyển theo ngày mới, giữ nguyên số ngày của khoảng đang xem.
+      const today = todayISO();
+      if (today !== shownToday) {
+        const { from, to } = rangeRef.current;
+        if (to === shownToday) {
+          setFromDate(from === to ? today : addDaysISO(from, 1));
+          setToDate(today);
+        }
+        shownToday = today;
+      }
       setRefreshTick(t => t + 1);
       setLastRefreshedAt(new Date());
     }, 30000);

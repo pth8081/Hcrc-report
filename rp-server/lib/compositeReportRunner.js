@@ -716,8 +716,9 @@ function remapEntityCode(rows, cfg, filterValues) {
   if (cfg.filterField && cfg.filterValuesField) {
     const selected = filterValues?.[cfg.filterValuesField];
     if (Array.isArray(selected) && selected.length) {
-      const selectedSet = new Set(selected.map(String));
-      filtered = filtered.filter(r => selectedSet.has(String(r.dimensions?.[cfg.filterField])));
+      // Mã kho lấy từ DSMART có dấu cách ở cuối, giá trị ở ô chọn thì không (bản 14.97).
+      const selectedSet = new Set(selected.map(v => String(v).trim()));
+      filtered = filtered.filter(r => selectedSet.has(String(r.dimensions?.[cfg.filterField]).trim()));
     }
   }
   const groups = new Map();

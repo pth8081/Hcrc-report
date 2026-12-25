@@ -75,7 +75,7 @@ async function runBrgPostByItemsReport(definition, filterValues) {
   const campaignId = Number((filterValues && filterValues.campaignId) || 0);
   if (!campaignId) throw new Error('Thiếu bộ lọc "Chiến dịch khuyến mãi" — chọn 1 chiến dịch trước khi chạy báo cáo.');
 
-  const data = await loadCampaignData(campaignId);
+  const data = await loadCampaignData(campaignId, filterValues);
 
   // percentKm/taxRate lưu dạng phân số (0.04 = 4%) — format 'percent' ở
   // tầng hiển thị nhân sẵn 100 (xem reportCellFormat.js) nên nhân lên đây

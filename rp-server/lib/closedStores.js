@@ -24,6 +24,8 @@ const REVENUE_SOURCE_TYPES = new Set([
 ]);
 const REVENUE_DIRECT_DOMAINS = new Set(['doanhthu_sku_nganhhang', 'banbuon_chitiet']);
 
+const isRevenueDomain = (domain) => /^(doanhthu_|banbuon_|hoadon_khoanggia_)/.test(domain) && domain !== 'doanhthu_tonghop_hcrc';
+
 function isRevenueReport(definition) {
   if (definition.sourceType === 'composite') return (definition.blocks || []).some(b => b.useDiemStkMapping);
   return REVENUE_SOURCE_TYPES.has(definition.sourceType)
@@ -120,6 +122,7 @@ const EMPTY_INFO = { maStkCu: [], maStkMoi: [], tenSieuThi: null, buId: null, lo
 
 /**
  * asOf: ngày cuối của kỳ báo cáo. groupClosed=false: giữ loại chuỗi gốc thay vì gom vào nhóm "đã đóng cửa" (Top 5).
+ * onlyInScope=true: mapping chỉ còn siêu thị người xem được cấp, cho báo cáo dựng dòng thẳng từ mapping.
  * withKho=true: báo cáo có tính Kho nên Kho đã đóng cũng được nêu trong câu nhắc.
  * Trả:
  *   mapping        — như loadDiemStkMapping(), đã bỏ cửa hàng đã đóng, hoặc giữ lại kèm dongCua=true khi người xem chọn.
@@ -130,7 +133,7 @@ const EMPTY_INFO = { maStkCu: [], maStkMoi: [], tenSieuThi: null, buId: null, lo
  *   billKeyOfStk — mã kho -> khoá trong mapping, chỉ gồm cửa hàng đã khai đóng phải đếm bill theo mã kho.
  *   excludedStkIds — mã kho phải loại, cho báo cáo gộp thẳng theo mã kho. closedStkIds — mã kho của cửa hàng đã đóng đang được tính.
  */
-async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withKho = false } = {}) {
+async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withKho = false, onlyInScope = false } = {}) {
   const base = await loadDiemStkMapping();
   const include = wantsClosed(filterValues);
   const pieces = buildClosedPieces(base, await loadClosedStores(), asOf);
@@ -214,12 +217,14 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
   const maDiemOf = (key) => { const info = mapping.get(key); return info && 'maDiem' in info ? info.maDiem : key; };
   const storeScope = Array.isArray(filterValues && filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
   const inScope = (maDiem) => !storeScope || storeScope.has(maDiem);
+  if (onlyInScope && storeScope) for (const key of [...mapping.keys()]) if (!inScope(maDiemOf(key))) mapping.delete(key);
 
   return {
     mapping, include, excludedStkIds, closedStkIds, billKeyOfStk, monthTargetOn,
     entityOn: (maDiem, date) => resolveOn(maDiem, isoDate(date), false),
     targetOn: (maDiem, date) => resolveOn(maDiem, isoDate(date), true),
     entityOfBuId: (buId, date) => { const maDiem = buIdLookup.get(buId); return maDiem ? resolveOn(maDiem, isoDate(date), false) : null; },
+    excludedBuIds: (date) => new Set([...buIdLookup].filter(([, maDiem]) => !resolveOn(maDiem, isoDate(date), false)).map(([buId]) => buId)),
     maDiemOf,
     isInScope: (key) => inScope(maDiemOf(key)),
     isClosed: (key) => !!(mapping.get(key) || {}).dongCua,
@@ -329,6 +334,6 @@ function addClosedStoresNote(result, stores, from, options) {
 
 module.exports = {
   INCLUDE_CLOSED_FIELD, INCLUDE_CLOSED_FILTER, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, CLOSED_SECTION_COLOR,
-  GRAND_TOTAL_WITH_CLOSED, isRevenueReport, withClosedStoreFilter, wantsClosed, loadClosedStores, loadRevenueStores,
+  GRAND_TOTAL_WITH_CLOSED, isRevenueReport, isRevenueDomain, withClosedStoreFilter, wantsClosed, loadClosedStores, loadRevenueStores,
   revenueDaysOf, hasRevenueOn, loadClosedStoreBills, closedStoreBillRows, sumTransactionsByStore, earliestFrom, describeClosedStores, addClosedStoresNote
 };

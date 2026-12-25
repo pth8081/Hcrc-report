@@ -78,6 +78,7 @@ const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTong
 const { filterColumns, filterGroups, computeSummaryCards } = require('../lib/reportCellFormat');
 const { getUserContext } = require('../lib/permissions');
 const { loadDiemStkMapping, buildStkIdLookup, loadKhoStkIds, reportExcludesKho } = require('../lib/diemStkMapping');
+const { loadStoreScope, storeScopeConditions, fieldsOf } = require('../lib/storeScope');
 const { wantsClosed } = require('../lib/closedStores');
 const { listCampaigns: listPromoCampaigns } = require('../lib/brgWeeklyPostCore');
 const reportResultCache = require('../lib/reportResultCache');
@@ -363,9 +364,13 @@ function cacheFilterOptionsUnlessSuspicious(cacheKey, options, normalTtlMs) {
 // giấu kiến trúc nguồn dữ liệu như route GET /:reportId ở trên.
 router.get('/:reportId/filter-options/:field', async (req, res, next) => {
   try {
-    if (!(await requireReportAccess(req, res, req.params.reportId))) return;
+    const context = await requireReportAccess(req, res, req.params.reportId);
+    if (!context) return;
     const definition = await loadDefinition(req.params.reportId);
     if (!definition || !definition.isActive) return res.status(404).json({ error: 'Không tìm thấy báo cáo' });
+    // Người chỉ được cấp vài siêu thị chỉ thấy các siêu thị đó trong ô chọn. Bộ nhớ đệm giữ danh sách đủ, lọc lúc trả về.
+    const scope = await loadStoreScope({ __storeScope: context.storeScope });
+    const onlyMine = (options, allowed) => (scope ? options.filter(o => allowed.has(String(o.value ?? '').trim())) : options);
 
     const filterDef = (definition.filters || []).find(f => f.field === req.params.field);
     if (!filterDef || !filterDef.optionsSource) return res.status(404).json({ error: 'Bộ lọc không có danh sách lựa chọn động' });
@@ -407,11 +412,11 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // DefinitionJson nữa (xem seedCoreZeroStockReports.js).
     if (filterDef.optionsSource.coreZeroStockBranches) {
       const cached = reportResultCache.get(filterOptionsCacheKey);
-      if (cached) return res.json(cached);
+      if (cached) return res.json(onlyMine(cached, scope && scope.stkIds));
       const { resolveEligibleBranchOptions } = require('../lib/coreZeroStockRunner');
       const options = await resolveEligibleBranchOptions(definition);
       cacheFilterOptionsUnlessSuspicious(filterOptionsCacheKey, options, FILTER_OPTIONS_CACHE_TTL_MS);
-      return res.json(options);
+      return res.json(onlyMine(options, scope && scope.stkIds));
     }
 
     // optionsSource.nganhHangBranches (bản 9.90, theo yêu cầu người dùng —
@@ -422,11 +427,11 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // request — xem lib/nganhHangBrgRunner.js:resolveNganhHangBranchOptions().
     if (filterDef.optionsSource.nganhHangBranches) {
       const cached = reportResultCache.get(filterOptionsCacheKey);
-      if (cached) return res.json(cached);
+      if (cached) return res.json(onlyMine(cached, scope && scope.stkIds));
       const { resolveNganhHangBranchOptions } = require('../lib/nganhHangBrgRunner');
       const options = await resolveNganhHangBranchOptions(definition, filterDef.optionsSource.nganhHangBranches);
       cacheFilterOptionsUnlessSuspicious(filterOptionsCacheKey, options, FILTER_OPTIONS_CACHE_TTL_MS);
-      return res.json(options);
+      return res.json(onlyMine(options, scope && scope.stkIds));
     }
 
     // optionsSource.storeCatalog (bản 9.13, theo yêu cầu người dùng — bộ
@@ -451,7 +456,7 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
         .filter(([, info]) => !(reportExcludesKho(definition) && String(info.loaiChuoi || '').toUpperCase() === 'KHO'))
         .map(([maDiem, info]) => ({ value: maDiem, label: info.tenSieuThi || `${maDiem} (chưa khai tên)` }))
         .sort((a, b) => a.label.localeCompare(b.label, 'vi'));
-      return res.json(list);
+      return res.json(onlyMine(list, scope && scope.maDiems));
     }
 
     // optionsSource.promoCampaigns (bản 11.24, "BRG Weekly Post") — bộ lọc
@@ -561,7 +566,8 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // phụ thuộc danh tính người gọi). FILTER_OPTIONS_CACHE_TTL_MS/
     // filterOptionsCacheKey đã khai sớm hơn ở đầu route (bản 9.54, dùng
     // chung với nhánh coreZeroStockBranches).
-    const cached = reportResultCache.get(filterOptionsCacheKey);
+    const ownCacheKey = scope ? [...filterOptionsCacheKey, [...scope.maDiems].sort()] : filterOptionsCacheKey;
+    const cached = reportResultCache.get(ownCacheKey);
     if (cached) return res.json(cached);
 
     // Dùng cột PERSISTED + INDEX thật (xem dwh/schema.sql mục "Tối ưu lọc
@@ -590,8 +596,10 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // CŨ nếu nó tình cờ sắp xếp chữ cái sau bản mới — không liên quan gì
     // tới thời điểm đồng bộ thật. Dùng ROW_NUMBER() theo SyncedAt DESC để
     // LUÔN lấy đúng nhãn của lần đồng bộ GẦN NHẤT.
-    const result = await pool.request()
-      .input('domain', sql.VarChar(50), domain)
+    const optionsRequest = pool.request().input('domain', sql.VarChar(50), domain);
+    const scopeSql = storeScopeConditions(optionsRequest, scope, domain, f => f === valueField || fieldsOf(definition).has(f), columnExpr)
+      .map(condition => ` AND ${condition}`).join('');
+    const result = await optionsRequest
       .query(`
         ;WITH ranked AS (
           SELECT
@@ -602,7 +610,7 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
               ORDER BY SyncedAt DESC
             ) AS rn
           FROM dwh.ReportFacts
-          WHERE Domain = @domain AND ${valueExpr} IS NOT NULL
+          WHERE Domain = @domain AND ${valueExpr} IS NOT NULL${scopeSql}
         )
         SELECT value, label FROM ranked WHERE rn = 1 ORDER BY label
       `);
@@ -686,7 +694,7 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
       ));
     }
 
-    cacheFilterOptionsUnlessSuspicious(filterOptionsCacheKey, options, FILTER_OPTIONS_CACHE_TTL_MS);
+    cacheFilterOptionsUnlessSuspicious(ownCacheKey, options, FILTER_OPTIONS_CACHE_TTL_MS);
     res.json(options);
   } catch (err) { next(err); }
 });

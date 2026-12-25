@@ -63,7 +63,14 @@ const DOMAIN_DOCS = {
   // này trực tiếp — entry này CHỈ để đủ quy định CLAUDE.md "mọi domain mới
   // có file bc-*.md PHẢI thêm vào DOMAIN_DOCS", không có tác dụng thật vì
   // assertDomainAllowed() chặn ở tầng thực thi tool TRƯỚC KHI đọc tới đây.
-  truy_xuat_hang_hoa: ['bc-truy-xuat-hang-hoa.md']
+  truy_xuat_hang_hoa: ['bc-truy-xuat-hang-hoa.md'],
+  giaodich_chinhanh_thanhvien: ['báo cáo doanh thu thành viên.md'],
+  thaydoigia_tucthoi: ['bc-thay-doi-gia.md'],
+  tonkho_gtri_nganhhang: ['bc-dio-nganhhang.md'],
+  check_lech_thue_rvorder: ['bc-check-lech-thue-rvorder.md'],
+  hoadon_khoanggia_chinhanh: ['bc-kinh-doanh-theo-tuan.md', 'bc-khach-hang-theo-tuan.md'],
+  vung_gia_stk: ['deploy/api/api-gia-ban-cho-doi-tac.md'],
+  mavach_mahang: ['deploy/api/api-gia-ban-cho-doi-tac.md']
 };
 
 // PII_EXCLUDED_DOMAINS — domain có dữ liệu KHÁCH HÀNG CÁ NHÂN (tên/SĐT/mã
@@ -109,7 +116,28 @@ const PII_EXCLUDED_DOMAINS = new Set([
 // vụ AI cần để hiểu domain, xem quy định đầu CLAUDE.md về cấu trúc bắt
 // buộc của file bc-*.md) — tránh phình quá to lời gọi API mỗi lần dùng
 // tool xem_truong_du_lieu.
-const MAX_KNOWLEDGE_CHARS = 3000;
+// Tổng số ký tự tài liệu gửi kèm 1 nguồn số liệu, chia đều cho các file của nguồn đó.
+const MAX_KNOWLEDGE_CHARS = 21000;
+const MIN_CHARS_PER_FILE = 3000;
+
+// Phần đầu nhiều file là nhật ký sửa đổi; công thức nằm từ mục "Báo cáo này làm gì" trở đi.
+function fromBusinessSection(text) {
+  const start = text.search(/^#{2,3} .*(làm gì|Yêu cầu)/m);
+  return start > 0 ? text.slice(start) : text;
+}
+
+// Mục A (cách tính số) của quy_tắc_hệ_thống.md: áp dụng cho mọi câu trả lời.
+async function loadBusinessRules() {
+  try {
+    const text = await fs.promises.readFile(path.join(REPO_ROOT, 'quy_tắc_hệ_thống.md'), 'utf8');
+    const start = text.search(/^## A/m);
+    const end = text.search(/^## B/m);
+    return start < 0 ? '' : `QUY TẮC TÍNH SỐ CỦA CÔNG TY:\n${text.slice(start, end > start ? end : undefined).trim()}`;
+  } catch (err) {
+    logWarn(`[aiReportKnowledge] Không đọc được quy_tắc_hệ_thống.md: ${err.message}`);
+    return '';
+  }
+}
 
 async function loadDomainKnowledge(domain) {
   const files = DOMAIN_DOCS[domain];
@@ -117,10 +145,11 @@ async function loadDomainKnowledge(domain) {
     return 'Chưa có tài liệu nghiệp vụ nào ánh xạ cho domain này trong lib/aiReportKnowledge.js — chỉ dựa vào tên field (xem_truong_du_lieu) để suy luận, CẨN TRỌNG khi diễn giải ý nghĩa.';
   }
   const chunks = [];
+  const perFile = Math.max(MIN_CHARS_PER_FILE, Math.floor(MAX_KNOWLEDGE_CHARS / files.length));
   for (const file of files) {
     try {
       const text = await fs.promises.readFile(path.join(REPO_ROOT, file), 'utf8');
-      chunks.push(`--- ${file} ---\n${text.slice(0, MAX_KNOWLEDGE_CHARS)}`);
+      chunks.push(`--- ${file} ---\n${fromBusinessSection(text).slice(0, perFile)}`);
     } catch (err) {
       // File bị xoá/đổi tên nhưng chưa cập nhật DOMAIN_DOCS — KHÔNG chặn câu
       // trả lời (các file khác trong mảng, nếu có, vẫn dùng được), nhưng
@@ -133,4 +162,4 @@ async function loadDomainKnowledge(domain) {
   return chunks.length ? chunks.join('\n\n') : 'Tài liệu ánh xạ cho domain này hiện không đọc được (file đã xoá/đổi tên) — cập nhật lib/aiReportKnowledge.js.';
 }
 
-module.exports = { DOMAIN_DOCS, PII_EXCLUDED_DOMAINS, loadDomainKnowledge };
+module.exports = { DOMAIN_DOCS, PII_EXCLUDED_DOMAINS, loadDomainKnowledge, loadBusinessRules };

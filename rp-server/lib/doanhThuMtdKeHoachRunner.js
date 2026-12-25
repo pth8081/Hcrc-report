@@ -73,6 +73,7 @@ const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } 
 const { eventDateKey, dedupeReportRows } = require('./reportFactsHelpers');
 const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
 const { remapRowsToDiem, buildStkIdLookup } = require('./diemStkMapping');
+const { loadStoreScope } = require('./storeScope');
 const { loadRevenueStores, revenueDaysOf, loadClosedStoreBills, sumTransactionsByStore, addClosedStoresNote, earliestFrom, CLOSED_GROUP_LABEL } = require('./closedStores');
 const { bucketByDay } = require('./doanhThuTongHopHcrcRunner');
 const { loadNsoMaDiemSet } = require('./nsoStores');
@@ -345,7 +346,7 @@ async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap, stor
 // không đáng tin" đã khiến tính năng này bị tắt trước đây) — CỘNG DỒN
 // riêng, báo ra 1 cảnh báo DUY NHẤT (xem nơi gọi) thay vì thêm hẳn 1 cột
 // "Khác" vào báo cáo (3 cột hiện có đã đủ theo đúng file mẫu gốc).
-async function fetchBanBuonByMaDiem(pool, range, stkIdLookup, stores) {
+async function fetchBanBuonByMaDiem(pool, range, stkIdLookup, stores, scope) {
   const raw = await fetchAllReportRows(pool, { domain: BANBUON_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
   // KHÔNG dùng `aggregateDailyRowsByEntity()` ở đây (SỬA theo review độc
   // lập, lỗi THẬT) — hàm đó gộp CẢ KỲ thành 1 dòng/entity rồi chỉ GIỮ 1
@@ -375,6 +376,7 @@ async function fetchBanBuonByMaDiem(pool, range, stkIdLookup, stores) {
   let unclassifiedTotal = 0;
   for (const row of byEntityDate.values()) {
     const stkId = row.dimensions && row.dimensions.STK_ID;
+    if (scope && !scope.hasStk(stkId)) continue;
     if (stkId && stores.excludedStkIds.has(String(stkId).trim())) continue; // cửa hàng đã đóng cửa, không phải lỗi phân hạng
     const stkInfo = stkId ? stkIdLookup.get(stkId) : null;
     const maDiem = stkInfo ? stkInfo.maDiem : null;
@@ -609,7 +611,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   const customRange = getCustomComparisonRange(filterValues);
 
   const [stores, nsoSet, nganhHangRaw, giaoDichRaw, giaoDichRawThangTruoc, giaoDichRawNamTruoc, targetRows, b2bSkuMap, ...closedBills] = await Promise.all([
-    loadRevenueStores(filterValues, range.to),
+    loadRevenueStores(filterValues, range.to, { onlyInScope: true }),
     loadNsoMaDiemSet(),
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
     fetchAllReportRows(pool, { domain: TRANSACTION_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
@@ -648,7 +650,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     // banBuonByMaDiem (bản mới) — CTTV/Horeca/Khách buôn, CHỈ kỳ HIỆN TẠI
     // (describeColumns() không khai M-1/Y-1 cho 3 cột này) — xem
     // BANBUON_DOMAIN/fetchBanBuonByMaDiem() ở trên.
-    fetchBanBuonByMaDiem(pool, range, stkIdLookup, stores),
+    fetchBanBuonByMaDiem(pool, range, stkIdLookup, stores, await loadStoreScope(filterValues)),
     fetchBanLeBanBuonMap(pool, lastMonthRange, diemMapping),
     fetchBanLeBanBuonMap(pool, lastYearRange, diemMapping)
   ]);
@@ -1075,7 +1077,7 @@ async function runDoanhThuMtdKeHoachB2BChiTiet(definition, filterValues = {}, pa
   const lastMonthRange = { from: addDaysISO(lastMonthEnd, -(mtdDayCount - 1)), to: lastMonthEnd };
   const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
 
-  const [stores, b2bSkuMap] = await Promise.all([loadRevenueStores(filterValues, range.to), loadB2BTrongLeSkus()]);
+  const [stores, b2bSkuMap] = await Promise.all([loadRevenueStores(filterValues, range.to, { onlyInScope: true }), loadB2BTrongLeSkus()]);
   const stkIdLookup = buildStkIdLookup(stores.mapping);
   const b2bLoadErr = b2bSkuMap.size === 0 ? getB2BTrongLeLoadError() : null;
 

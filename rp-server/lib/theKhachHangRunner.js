@@ -14,6 +14,7 @@
 //      JOIN được bằng 1 câu SQL/VIEW, PHẢI tra ở tầng JS, tái dùng ĐÚNG
 //      loadAppUsageFlagByCardIds() đã viết cho "Chân dung khách hàng",
 //      KHÔNG viết lại).
+const { loadStoreScope, inClause } = require('./storeScope');
 const { getPool } = require('../db');
 const { runReport, describeColumns: describeEngineColumns } = require('./reportEngine');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
@@ -68,11 +69,18 @@ function formatDateOnly(value) {
 // hiểu nhầm "ô trống = lỗi hiển thị" khi thẻ MỚI chưa kịp đồng bộ snapshot
 // tuần, hoặc khách hàng không có Tên/SĐT trong CUSTOMER).
 const UNKNOWN_LABEL = '(Chưa xác định)';
+const PURCHASE_DOMAIN = 'khach_hang_giao_dich';
 
 async function runTheKhachHangReport(definition, filterValues = {}, pagination) {
   const columns = describeColumns();
   const pool = await getPool('DWH');
   const reportDefinition = { domain: DOMAIN, filters: FILTER_DEFS };
+  // Thẻ không ghi thuộc siêu thị nào: người chỉ được cấp vài siêu thị thì thấy thẻ đã mua hàng ở các siêu thị đó.
+  const scope = await loadStoreScope(filterValues);
+  if (scope) {
+    reportDefinition.extraCondition = (request) => `EntityCode IN (
+      SELECT CardId FROM dwh.ReportFacts WHERE Domain = '${PURCHASE_DOMAIN}' AND ${inClause(request, "JSON_VALUE(Dimensions, '$.StkId')", scope.stkIds, 'scopeStk')})`;
+  }
 
   // Tải TOÀN BỘ dòng khớp bộ lọc SQL (tối đa SAFETY_CAP) — PHẢI tải hết
   // trước khi lọc "Kênh" (chỉ làm được ở tầng JS, không đẩy xuống SQL),

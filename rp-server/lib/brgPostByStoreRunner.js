@@ -111,7 +111,7 @@ async function runBrgPostByStoreReport(definition, filterValues) {
   const campaignId = Number((filterValues && filterValues.campaignId) || 0);
   if (!campaignId) throw new Error('Thiếu bộ lọc "Chiến dịch khuyến mãi" — chọn 1 chiến dịch trước khi chạy báo cáo.');
 
-  const data = await loadCampaignData(campaignId);
+  const data = await loadCampaignData(campaignId, filterValues);
   const storeRows = buildStoreRows(data).map(r => ({
     ...r,
     loai: LOAI_LABEL[r.loaiChuoi] || r.loaiChuoi || null,

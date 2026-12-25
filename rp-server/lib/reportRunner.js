@@ -8,6 +8,7 @@ const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { getPoolForDataSource } = require('./dataSourcePool');
 const { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
 const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
+const { loadStoreScope, narrowStoreFilters, SHARED_DOMAIN_RE, NO_STORE_WARNING } = require('./storeScope');
 const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, addClosedStoresNote } = require('./closedStores');
 const { runApiReport, runApiReportAllPages } = require('./apiReportClient');
 const { runExternalReport } = require('./externalReportClient');
@@ -83,6 +84,12 @@ async function loadDefinitionUncached(reportId) {
 
 // Báo cáo đọc thẳng domain doanh thu/tồn kho: không tính Kho (quy tắc A1). Kho đổi mã giữa 2 kỳ vẫn loại đủ.
 // Báo cáo doanh thu còn loại cửa hàng đã đóng cửa, trừ khi người xem chọn tính cả (lib/closedStores.js).
+// Báo cáo đọc thẳng 1 domain: gắn phạm vi siêu thị để reportEngine thêm vào điều kiện SQL.
+async function withStoreScope(definition, filterValues) {
+  const storeScope = await loadStoreScope(filterValues);
+  return storeScope ? { ...definition, storeScope } : definition;
+}
+
 async function withStoresExcluded(definition, filterValues) {
   const field = directDbKhoField(definition);
   if (!field || definition.excludeKho) return definition;
@@ -157,7 +164,18 @@ async function resolveFactsPool(definition) {
 // BRG"/"LFL"/"NSO" (siêu thị mới mở, khai qua etl-admin "Siêu thị NSO")
 // cho cùng 12 ngành hàng, thêm Lãi gộp + "Giá trị hàng hỏng hủy"/"Doanh
 // thu cuối" (CHỈ ở khối BRG) — xem lib/nganhHangBrgRunner.js.
+const isSharedReport = (definition) => ['externalApi', 'apiReport', 'apiRealtime'].includes(definition.sourceType)
+  || (isDirectDbSourceType(definition) && SHARED_DOMAIN_RE.test(definition.domain));
+
 async function runDefinition(definition, filterValues, pagination) {
+  filterValues = await narrowStoreFilters(definition, filterValues); // chỉ siêu thị người xem được cấp
+  const result = await runBySourceType(definition, filterValues, pagination);
+  const scope = filterValues && filterValues.__storeScope;
+  if (!Array.isArray(scope) || scope.length || isSharedReport(definition)) return result;
+  return { ...result, warnings: [NO_STORE_WARNING, ...(result.warnings || [])] };
+}
+
+async function runBySourceType(definition, filterValues, pagination) {
   if (definition.sourceType === 'externalApi') {
     return runExternalReport(definition, filterValues);
   }
@@ -359,7 +377,7 @@ async function runDefinition(definition, filterValues, pagination) {
     return runApiReport(definition, filterValues, pagination);
   }
   const pool = await resolveFactsPool(definition);
-  definition = await withStoresExcluded(definition, filterValues);
+  definition = await withStoreScope(await withStoresExcluded(definition, filterValues), filterValues);
   const rows = await runReport(pool, definition, filterValues, pagination);
   // groupedWeightedAverageColumn (bản 14.19, theo yêu cầu người dùng — báo
   // cáo "Nhập hàng theo ngành hàng - theo mã hàng": cột "Giá vốn" PHẢI là
@@ -435,7 +453,7 @@ async function runDefinition(definition, filterValues, pagination) {
 // exportPdf.js đã TỰ nhận diện 2 cờ này để tô màu/in đậm, KHÔNG cần đổi gì
 // thêm ở tầng hiển thị (mirror purchaseOrderRunner.js:appendGrandTotal()).
 async function buildGrandTotalRow(pool, definition, filterValues) {
-  definition = await withStoresExcluded(definition, filterValues);
+  definition = await withStoreScope(await withStoresExcluded(definition, filterValues), filterValues);
   const { sumColumns, labelColumn, label } = definition.showGrandTotal;
   const totals = await fetchGrandTotal(pool, definition, filterValues, sumColumns || []);
   if (!totals) return null;

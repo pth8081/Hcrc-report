@@ -12,6 +12,8 @@
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, buildKhoStkIdSet, buildKhoBuIdSet, khoExclusionSql } = require('./diemStkMapping');
 const { FIELD_NAME_RE, DEDUP_PARTITION_KEY } = require('./reportEngine');
+const { loadStoreScope, storeScopeConditions, SHARED_DOMAIN_RE, STORE_FIELDS } = require('./storeScope');
+const { loadRevenueStores, isRevenueDomain } = require('./closedStores');
 
 // Số dòng MẪU (mới nhất theo EventDate) dùng để dò field thật có trong 1
 // Domain — KHÔNG quét toàn bộ Domain (có thể hàng triệu dòng nếu bật "Giữ
@@ -96,7 +98,18 @@ async function khoConditions(request, domain, dimensionFields) {
   return [byStore, byEntity].filter(Boolean);
 }
 
-async function runAdhocQuery({ domain, dimensionFields = [], measures = [], dateFrom, dateTo, entityCodes = [] }) {
+// Doanh thu, số giao dịch: mặc định không tính cửa hàng đã đóng cửa tới ngày cuối kỳ (quy tắc A8), như báo cáo thường.
+async function closedStoreConditions(request, domain, dimensionFields, asOf) {
+  const isBill = domain.startsWith('giaodich_');
+  if (!isRevenueDomain(domain) && !isBill) return [];
+  const stores = await loadRevenueStores({}, asOf);
+  if (isBill) return [khoExclusionSql(request, 'EntityCode', stores.excludedBuIds(asOf), 'closedBu')].filter(Boolean);
+  const storeField = STORE_FIELDS.find(f => dimensionFields.has(f));
+  const column = storeField ? dimensionColumnSql(storeField) : 'EntityCode';
+  return [khoExclusionSql(request, column, stores.excludedStkIds, 'closedStk')].filter(Boolean);
+}
+
+async function runAdhocQuery({ domain, dimensionFields = [], measures = [], dateFrom, dateTo, entityCodes = [], storeScope = null }) {
   assertFieldName(domain, 'domain');
   if (!dateFrom || !dateTo) {
     throw Object.assign(new Error('Thiếu khoảng ngày (dateFrom/dateTo)'), { status: 400 });
@@ -143,6 +156,13 @@ async function runAdhocQuery({ domain, dimensionFields = [], measures = [], date
   }
 
   conditions.push(...await khoConditions(request, domain, validDimSet));
+  conditions.push(...await closedStoreConditions(request, domain, validDimSet, dateTo));
+  const scope = await loadStoreScope({ __storeScope: storeScope });
+  const scopeConditions = storeScopeConditions(request, scope, domain, f => validDimSet.has(f), dimensionColumnSql);
+  if (scope && !scopeConditions.length && !SHARED_DOMAIN_RE.test(domain)) {
+    throw Object.assign(new Error(`Dữ liệu "${domain}" không tách được theo siêu thị nên tài khoản chỉ được xem một số siêu thị không mở được.`), { status: 403 });
+  }
+  conditions.push(...scopeConditions);
 
   const selectParts = dimensionFields.map(f => `${dimensionColumnSql(f)} AS [${f}]`);
   selectParts.push(...measures.map(m => `${AGG_SQL[m.agg]}(CASE WHEN TRY_CONVERT(FLOAT, JSON_VALUE(Measures, '$.${m.field}')) IS NOT NULL THEN TRY_CONVERT(FLOAT, JSON_VALUE(Measures, '$.${m.field}')) END) AS [${m.field}_${m.agg}]`));

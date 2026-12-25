@@ -11,7 +11,7 @@ const { revokeSessions, invalidateSessionState } = require('../lib/sessionRevoca
 const { logAction } = require('../lib/auditLog');
 const { fetchDirectory } = require('../lib/hcrcWorkspaceClient');
 const { loadDiemStkMapping } = require('../lib/diemStkMapping');
-const { resolveMaDiemForDepartment, resolveMaDiemListForDepartment } = require('../lib/departmentStoreMapping');
+const { resolveScopeForDepartment, isStoreStaff } = require('../lib/departmentStoreMapping');
 const { hasZipSignature } = require('../lib/fileSignature');
 const { buildAccessMatrixExportFile, parseAccessMatrixImportFile, findDuplicateTitles } = require('../lib/accessMatrixImport');
 const { parseUsernameListFile } = require('../lib/usernameListImport');
@@ -120,13 +120,13 @@ router.get('/', async (req, res, next) => {
     const autoStoreAccessByUser = new Map();
     for (const u of users_) {
       const isSystemRole = (rolesByUser.get(u.Id) || []).some(r => r.isSystemRole);
-      if (storeAccessByUser.has(u.Id) || u.StoreScopeManuallySet || u.WorkLocation !== 'Siêu Thị' || isSystemRole) continue;
-      const resolved = await resolveMaDiemListForDepartment(u.Department);
-      if (resolved.length) autoStoreAccessByUser.set(u.Id, resolved);
+      if (storeAccessByUser.has(u.Id) || u.StoreScopeManuallySet || !isStoreStaff(u.WorkLocation) || isSystemRole) continue;
+      autoStoreAccessByUser.set(u.Id, await resolveScopeForDepartment(u.Department));
     }
     res.json(users_.map(u => ({
       ...u, roles: rolesByUser.get(u.Id) || [], storeAccess: storeAccessByUser.get(u.Id) || [],
-      autoStoreAccess: autoStoreAccessByUser.get(u.Id) || []
+      autoStoreAccess: autoStoreAccessByUser.get(u.Id) || [],
+      storeScopeMissing: autoStoreAccessByUser.has(u.Id) && !autoStoreAccessByUser.get(u.Id).length // đang không xem được số nào
     })));
   } catch (err) { next(err); }
 });
@@ -177,13 +177,16 @@ router.get('/:id/store-access', async (req, res, next) => {
 
     let suggestedMaDiem = null;
     let autoMaDiems = [];
-    if (!maDiems.length && WorkLocation === 'Siêu Thị') {
-      suggestedMaDiem = await resolveMaDiemForDepartment(Department);
+    let storeScopeMissing = false;
+    if (!maDiems.length && isStoreStaff(WorkLocation)) {
+      const resolved = await resolveScopeForDepartment(Department);
+      suggestedMaDiem = resolved.join(',') || null;
       if (!StoreScopeManuallySet && !isSystemRole) {
-        autoMaDiems = await resolveMaDiemListForDepartment(Department);
+        autoMaDiems = resolved;
+        storeScopeMissing = !resolved.length;
       }
     }
-    res.json({ maDiems, suggestedMaDiem, autoMaDiems });
+    res.json({ maDiems, suggestedMaDiem, autoMaDiems, storeScopeMissing });
   } catch (err) { next(err); }
 });
 
