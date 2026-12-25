@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 15.7 — Báo cáo tự do nhanh hơn, hết lỗi OPENJSON; đo lại API đối tác
+
+**Theo yêu cầu người dùng (25/12/2026).** Số liệu và quyền xem giữ nguyên.
+
+- "Báo cáo tự do" và "Hỏi đáp AI" dò tên trường bằng lệnh `OPENJSON`, lệnh này cần compatibility level 130. HCRC_DWH production ở mức cũ hơn nên bước chọn dữ liệu báo lỗi `Invalid object name 'OPENJSON'`. Nay tách JSON ở server, chạy được ở mọi mức. Danh sách trường xếp theo ABC.
+- "Báo cáo tự do" luôn đi theo chỉ mục, chỉ lấy trường cần dùng, bỏ bước khử trùng khi khoảng ngày chỉ có 1 nguồn ghi.
+- Danh sách nguồn dữ liệu (đăng nhập bằng tài khoản quản trị, trang Phân quyền, "Báo cáo tự do", "Hỏi đáp AI") không còn quét cả kho dữ liệu.
+- Đo trên 16,6 triệu dòng thử, bản cũ và bản mới: đơn đặt hàng theo kho 28 giây còn dưới 1 giây, 7 ngày theo mã hàng 17 giây còn 1 giây, cả tháng theo ngành hàng 11 giây còn 3 giây.
+- API đối tác (tồn kho, số lượng bán): đo lại mỗi trang 0,1 đến 2 giây, không cần sửa. Đối tác không phải làm gì.
+
 ## 15.6 — Rà các báo cáo đọc dữ liệu lớn: nhanh hơn 2 đến 60 lần
 
 **Theo yêu cầu người dùng (25/12/2026).** Số liệu, cột, bộ lọc giữ nguyên. Chi tiết cách làm: `hướng_dẫn_báo_cáo.md` mục 16.7.

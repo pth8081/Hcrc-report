@@ -50,7 +50,7 @@ function dimensionColumnSql(field) {
 function fieldKeys(jsonTexts) {
   const keys = new Set();
   for (const text of jsonTexts) for (const key of Object.keys(JSON.parse(text) || {})) keys.add(key);
-  return [...keys];
+  return [...keys].sort();
 }
 
 async function loadFieldNames(domain) {

@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 15.7 — Báo cáo tự do nhanh hơn, hết lỗi OPENJSON
+
+Không đổi CSDL, không build lại trang nào, không chạy script. Up cùng lúc với 15.6 thì chỉ khởi động lại 1 lần.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c loadFieldNames /opt/Hcrc-report/rp-server/lib/adhocReportEngine.js` phải ra **3**.
+2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở "Báo cáo tự do", chọn 1 loại dữ liệu, phải hiện danh sách trường, không báo lỗi `OPENJSON`. Chọn 1 trường nhóm, 1 số liệu, khoảng 7 ngày rồi bấm Chạy. Thử thêm 1 tài khoản chỉ được xem 1 siêu thị: chỉ ra số của siêu thị đó.
+
+---
+
 ## 15.6 — Rà các báo cáo đọc dữ liệu lớn: nhanh hơn
 
 Không đổi CSDL, không build lại trang nào, không chạy script. Chỉ up code và khởi động lại service báo cáo.

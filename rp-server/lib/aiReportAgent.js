@@ -67,7 +67,7 @@ QUY TẮC BẮT BUỘC:
 const TOOLS = [
   {
     name: 'liet_ke_domain',
-    description: 'Liệt kê các domain (nguồn dữ liệu) người dùng hiện tại được phép truy vấn trong Data Warehouse, kèm tổng số dòng dữ liệu mỗi domain đang có (để biết domain đó có dữ liệu thật không).',
+    description: 'Liệt kê các domain (nguồn dữ liệu) người dùng hiện tại được phép truy vấn trong Data Warehouse, kèm số dòng dữ liệu mỗi domain đang có, đếm tối đa tới 100.000 (100.000 nghĩa là từ 100.000 dòng trở lên; chỉ để biết domain có dữ liệu thật không, không dùng làm số liệu trả lời).',
     input_schema: { type: 'object', properties: {}, additionalProperties: false }
   },
   {

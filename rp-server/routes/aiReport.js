@@ -15,6 +15,9 @@ const { logWarn } = require('../lib/systemLog');
 const router = express.Router();
 router.use(requireAuth, requireMenuAccess('ai-report'));
 
+// Đếm tối đa bấy nhiêu dòng mỗi domain (bản 15.7): chỉ cần biết nhiều hay ít, đếm hết thì phải đọc cả kho dữ liệu.
+const MAX_COUNTED_ROWS = 100000;
+
 // dwhListDomains() — mirror ĐÚNG GET /domains của routes/adhocReports.js
 // (chỉ domain ĐƯỢC PHÉP + THẬT SỰ có dữ liệu), nhưng trả thêm RawRowCount
 // để AI tự biết domain nào có dữ liệu nhiều/ít — truyền vào làm tool
@@ -36,14 +39,14 @@ async function dwhListDomains(allowedDomains) {
   const request = dwhPool.request();
   const names = queryableDomains.map((d, i) => {
     request.input(`d${i}`, sql.VarChar(50), d);
-    return `@d${i}`;
+    return `(@d${i})`;
   });
   const result = await request.query(`
-    SELECT Domain, COUNT(*) AS RawRowCount
-    FROM dwh.ReportFacts
-    WHERE Domain IN (${names.join(', ')})
-    GROUP BY Domain
-    ORDER BY Domain
+    SELECT d.Domain, c.RawRowCount
+    FROM (VALUES ${names.join(', ')}) d(Domain)
+    CROSS APPLY (SELECT COUNT(*) AS RawRowCount FROM (SELECT TOP (${MAX_COUNTED_ROWS}) 1 AS x FROM dwh.ReportFacts f WHERE f.Domain = d.Domain) t) c
+    WHERE c.RawRowCount > 0
+    ORDER BY d.Domain
   `);
   return result.recordset.map(r => ({ domain: r.Domain, rawRowCount: r.RawRowCount }));
 }
