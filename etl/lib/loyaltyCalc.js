@@ -103,11 +103,11 @@ function statusOf(program, now) {
 /** Còn cần job không: đang mở, hoặc còn trong số ngày cho trả hàng, cộng LATE_DAYS ngày đợi bill về chậm. */
 function needsJob(program, now) {
   if (!program.daMo) return false;
-  return now.slice(0, 10) <= addDays(closeDay(program), program.soNgayTra + LATE_DAYS);
+  return now.slice(0, 10) <= addDays(closeDay(program), Math.max(program.soNgayTra, 1) + LATE_DAYS); // ít nhất tới ngày chốt
 }
 
 /** Chốt = thôi nhận bill về chậm. Bill mua sau giờ đóng thì đã bị lastMinute() chặn từ trước, không đợi tới lúc chốt. */
-const canFinalize = (program, now) => now.slice(0, 10) >= addDays(closeDay(program), LATE_DAYS);
+const canFinalize = (program, now) => now.slice(0, 10) > addDays(closeDay(program), LATE_DAYS);
 
 /** Chọn chương trình cho 1 bill bán: nhiều chương trình cùng nhận thì lấy chương trình nhiều điểm hơn, bằng nhau thì chương trình tạo trước. */
 function chooseProgram(programs, bill, store) {
@@ -154,7 +154,7 @@ function reversalRows(earn, returns, cancelled, storeOf, soNgayTra) {
     const congSau = Math.round((earn.diemCongThem * sauTra) / earn.giaTri);
     rows.push({
       ...base, loai: 'R', transNum: r.transNum, cardId: r.cardId || earn.cardId, custId: r.custId || earn.custId, stkId: r.stkId,
-      maDiem: (storeOf(r.stkId) || {}).maDiem || null, ngay: r.ngay, gio: r.gio, giaTri: -Math.abs(r.giaTri),
+      maDiem: (storeOf(r.stkId) || {}).maDiem || r.maDiem || (r.stkId === earn.stkId ? earn.maDiem : null), ngay: r.ngay, gio: r.gio, giaTri: -Math.abs(r.giaTri),
       diemChuongTrinh: r.diemDsmart + congSau - conCong, diemDsmart: r.diemDsmart, diemCongThem: congSau - conCong, traHet: sauTra === 0
     });
     conTien = sauTra; conDsmart += r.diemDsmart; conCong = congSau;

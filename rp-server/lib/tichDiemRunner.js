@@ -74,7 +74,7 @@ function resolveRange(program, eventDate) {
   const { from, to } = eventDate && typeof eventDate === 'object' ? eventDate : {};
   const today = nowVn().slice(0, 10);
   const end = new Date(`${program.denNgay}T00:00:00Z`);
-  end.setUTCDate(end.getUTCDate() + program.soNgayTra + LATE_DAYS);
+  end.setUTCDate(end.getUTCDate() + Math.max(program.soNgayTra, 1) + LATE_DAYS);
   const lastDay = end.toISOString().slice(0, 10);
   const defaultTo = today < program.tuNgay ? program.tuNgay : (today < lastDay ? today : lastDay);
   const range = { from: from || program.tuNgay, to: to || defaultTo };

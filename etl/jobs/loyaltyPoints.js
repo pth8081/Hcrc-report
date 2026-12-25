@@ -149,7 +149,14 @@ function computeLedger({ programs, ledger, ownedElsewhere, storeOf, source }) {
   const returnsOf = new Map();
   const addReturn = (goc, r) => { if (!returnsOf.has(goc)) returnsOf.set(goc, new Map()); returnsOf.get(goc).set(r.transNum, r); };
   for (const r of oldReturns) if (!bills.has(r.transNum) && (!readable(r) || massMissing)) addReturn(r.billGoc, r);
-  for (const b of bills.values()) if (b.loai === 'R' && !b.daHuy && b.billGoc && b.giaTri < 0) addReturn(b.billGoc, b);
+  const oldReturnOf = new Map(oldReturns.map(r => [r.transNum, r]));
+  for (const b of bills.values()) {
+    if (b.loai !== 'R' || b.daHuy || !(b.giaTri < 0)) continue;
+    // Siêu thị vừa bị khoá, hoặc DSMART không còn dòng TRANSHDR của bill trả: dùng mã điểm, số bill gốc đã ghi lần trước.
+    const old = oldReturnOf.get(b.transNum) || {};
+    const goc = b.billGoc || old.billGoc;
+    if (goc) addReturn(goc, { ...b, billGoc: goc, maDiem: old.maDiem });
+  }
 
   const rows = [];
   for (const earn of earns.values()) {
