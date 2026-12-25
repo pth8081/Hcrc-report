@@ -631,7 +631,7 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
               PARTITION BY ${valueExpr}
               ORDER BY SyncedAt DESC
             ) AS rn
-          FROM dwh.ReportFacts
+          FROM dwh.ReportFacts WITH (FORCESEEK)
           WHERE Domain = @domain AND ${valueExpr} IS NOT NULL${scopeSql}
         )
         SELECT value, label FROM ranked WHERE rn = 1 ORDER BY label
