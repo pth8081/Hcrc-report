@@ -21,6 +21,7 @@ Phòng MKT khai chương trình tích điểm ở trang ETL **"Chương trình t
 
 - **Chỉ tính bill bán lẻ** (mã 221; trả hàng bán lẻ là mã 222), người dùng chốt 25/12/2026. Bill bán buôn (211, 232, trả buôn 212) không bao giờ được tích.
 - Bill phải **có quẹt thẻ** và đã có trong sổ điểm của DSMART (`CRDTRANS`).
+- Chương trình **theo danh sách thẻ** thì chỉ thẻ trong danh sách được tính, thẻ khác không có trong báo cáo. Mục 1.10.
 - Siêu thị thuộc phạm vi của chương trình: tất cả Mart và Mini Mart, chỉ Mart, chỉ Mini Mart, hoặc chọn từng siêu thị. **Không tính Kho** (A1). Mã kho chưa khai ở "Ánh xạ Điểm - STK_ID" thì không tính.
 - Giờ mua từ **05:00 ngày bắt đầu** đến **24:00 ngày kết thúc**, hoặc đến phút bấm "Kết thúc chương trình". Bill trước 5h sáng ngày bắt đầu không tính.
 
@@ -31,13 +32,19 @@ Phòng MKT khai chương trình tích điểm ở trang ETL **"Chương trình t
 - **Giá trị bill** = `CRDTRANS.AMOUNT`: số khách trả, gồm VAT, sau khuyến mại. Đây cũng là số DSMART dùng để tự tích 1%.
 - Mỗi chương trình có 1 đến 10 điều kiện: "bill từ X đến dưới Y được hưởng p%" hoặc "bill từ X trở lên được hưởng p%". Bill **bằng đúng X thì đạt**, bằng đúng Y thì **không** thuộc điều kiện đó.
   Các khoảng tiền không được chồng nhau, nên mỗi bill chỉ hưởng 1 điều kiện. Bill không đạt điều kiện nào thì không có trong báo cáo.
-- **% khai ở điều kiện là TỔNG khách được hưởng, đã GỒM phần DSMART tự tích** (người dùng chốt 25/12/2026). Ô **"% DSMART đang tự tích"** (q%, mặc định 1) cho biết phần DSMART đã cộng sẵn.
+- **% khai ở điều kiện là TỔNG khách được hưởng, đã GỒM phần DSMART tự tích** (người dùng chốt 25/12/2026). Ô **"% DSMART đang tự tích"** (q%) **mặc định để trống từ bản 15.4**, hệ thống tự nhận theo từng bill; các số dưới đây là khi có nhập q.
   Khai 5%, DSMART 1% thì chương trình chỉ cộng 4%. 1 điểm = 1 đồng.
   - **Chương trình cộng thêm** = giá trị bill x (p% - q%), **làm tròn xuống**.
   - **Trong đó DSMART tự tích** = `CRDTRANS.RFN_AMT` của đúng bill đó (số thật trên DSMART).
   - **Điểm khách được hưởng** = DSMART tự tích + Chương trình cộng thêm. Có thể lệch vài điểm so với giá trị bill x p% vì mỗi bên tự làm tròn.
   - p phải lớn hơn q, trang không cho lưu nếu không.
-- **Để trống ô "% DSMART đang tự tích"**: hệ thống lấy đúng số DSMART đã tích ở từng bill và cộng cho đủ p%: cộng thêm = giá trị bill x p% - `RFN_AMT`, không bao giờ âm.
+- **Để trống ô "% DSMART đang tự tích"** (nên dùng, người dùng chốt 25/12/2026): hệ thống lấy đúng số DSMART đã tích ở từng bill và cộng cho đủ p%: cộng thêm = giá trị bill x p% - `RFN_AMT`, không bao giờ âm.
+  Nhờ vậy thẻ DSMART tích 1% và thẻ 2% đều được đúng p%, không phải khai thẻ nào bao nhiêu %. Khai 5%:
+
+  | Thẻ | Để trống ô | Nhập 1 vào ô |
+  |---|---|---|
+  | DSMART tích 1% | 1% + 4% = 5% | 1% + 4% = 5% |
+  | DSMART tích 2% | 2% + 3% = 5% | 2% + 4% = **6%** |
 - **Khai sai % DSMART**: "Tính thử" và báo cáo hiện % DSMART thực tế đang tích, lệch từ 0,05% trở lên thì cảnh báo.
 - **Điểm tối đa 1 bill** (không bắt buộc): tính trên tổng khách được hưởng, gồm cả phần DSMART. Vượt mức thì chương trình chỉ cộng thêm = mức tối đa - giá trị bill x q%, không âm. Để trống = không giới hạn.
   DSMART tự tích đã vượt mức thì chương trình không cộng gì, khách vẫn giữ phần của DSMART.
@@ -98,8 +105,9 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 | Mã thẻ, Khách hàng | Tên lấy từ danh mục thẻ, đồng bộ hàng tuần; thẻ mới có thể hiện "(Chưa xác định)" |
 | Bill thứ mấy trong ngày | 1, 2, 3... theo giờ mua của từng thẻ, chỉ đếm bill đạt điều kiện của chương trình đang xem, kể cả bill sau đó bị trả hoặc huỷ. Lọc siêu thị hay trạng thái thì số này không đổi. Trống ở dòng trả, huỷ |
 | Giá trị bill | Âm ở dòng trả, huỷ |
-| Điều kiện, % khách được hưởng | Điều kiện mà bill gốc đạt và % đã khai, gồm phần DSMART |
-| % chương trình cộng | % khách được hưởng - % DSMART. Trống nếu không khai % DSMART. Bill chạm điểm tối đa thì điểm cộng thật thấp hơn % này |
+| Điều kiện, % khách được hưởng | Điều kiện mà bill gốc đạt và % đã khai, gồm phần DSMART. Thẻ có % riêng thì ghi "% riêng của thẻ" |
+| % DSMART đang tích | % DSMART thật sự đã tích ở đúng bill đó = DSMART tự tích / Giá trị bill |
+| % chương trình cộng | % khách được hưởng - % DSMART (số đã khai, hoặc số thật của bill nếu để trống ô khai). Bill chạm điểm tối đa thì điểm cộng thật thấp hơn % này |
 | Điểm khách tiêu | Số điểm khách dùng để trả tiền ở chính bill đó. Âm ở dòng trả hàng: số điểm được hoàn |
 | Điểm trước khi tích, Điểm sau khi tích | Số dư thẻ ngay trước và ngay sau khi tích điểm của bill. Mục 1.9 |
 | Điểm khách được hưởng, Trong đó DSMART tự tích, Chương trình cộng thêm | Mục 1.2. Âm ở dòng trả, huỷ |
@@ -168,25 +176,47 @@ Trong "Báo cáo các chương trình tích điểm", chọn chương trình và
 - **Ô trống:** chưa đọc được số dư, job đọc lại trong 2 ngày; bill của tháng cũ thì DSMART không còn dữ liệu nên để trống. Có dòng nhắc phía trên bảng.
 - Dòng "Tổng cộng" có tổng điểm khách tiêu, không cộng 2 cột số dư.
 
+### 1.10. Chương trình chỉ áp dụng cho danh sách thẻ (bản 15.4)
+
+Ở trang ETL "Chương trình tích điểm", ô **"Khách áp dụng"** chọn "Chỉ các thẻ trong danh sách", bấm "Lưu chương trình", rồi thêm thẻ ở khung "Danh sách thẻ" bên dưới: gõ mã thẻ, hoặc nhập file Excel.
+
+- File Excel: cột `MaThe` bắt buộc; cột `PhanTram` không bắt buộc.
+- **Thẻ có % riêng**: mọi bill của thẻ được hưởng đúng % đó, không xét điều kiện giá trị bill. Đã gồm phần DSMART tự tích, vẫn áp dụng "Điểm tối đa 1 bill".
+- **Thẻ để trống %**: theo điều kiện chung của chương trình. Muốn 1 % cho mọi giá trị bill thì khai điều kiện "từ 0 trở lên", có nút "Dùng 1 % cho mọi giá trị bill".
+- Danh sách theo **mã thẻ**, không theo khách: khách có nhiều thẻ thì thêm từng thẻ.
+- Thẻ không có trên DSMART (`CSCARD`) thì báo lại, không nhập. Không đọc được DSMART thì vẫn nhập và có ghi chú.
+- Dòng trùng mã thẻ, cập nhật dòng cũ, "Thay toàn bộ": quy tắc chung `hướng_dẫn_báo_cáo.md` mục 16.1.
+- Bill đạt cả chương trình theo danh sách và chương trình chung: chỉ lấy chương trình nhiều điểm hơn, như mục 1.2.
+
+| Sửa danh sách khi chương trình đang chạy | Có hiệu lực |
+|---|---|
+| Thêm thẻ, đổi % của thẻ | Từ hôm nay. Chọn "Đầu chương trình" thì tính lại cả các bill cũ, xa nhất là ngày 1 tháng này |
+| Bỏ thẻ | Từ hôm nay không tính nữa, gồm cả bill đã mua hôm nay. Điểm các ngày trước giữ nguyên |
+
+Chương trình chưa bắt đầu: mọi thay đổi tính từ đầu chương trình. Đã đóng: không sửa danh sách được. "Nhân bản" chép theo danh sách thẻ.
+"Tính thử" và ước tính ngày quá khứ (mục 1.7, 1.8) áp cả danh sách thẻ hiện tại cho mọi ngày. Tháng cũ không có điểm DSMART của từng bill nên lấy 1%, kể cả với thẻ 2%.
+
 ## 2. Nguồn dữ liệu
 
-Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) 3 bảng của DSMART16, tài khoản của nguồn "DSMART16 - Live" cần quyền SELECT:
+Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) các bảng sau của DSMART16, tài khoản của nguồn "DSMART16 - Live" cần quyền SELECT:
 
 | Bảng | Dùng để |
 |---|---|
 | `dbo.CRDTRANS` | Sổ điểm từng bill: số bill, thẻ, giờ, kho, giá trị `AMOUNT`, điểm DSMART tự tích `RFN_AMT`, điểm khách tiêu `RBT_AMT` |
 | `dbo.CRD_INFO` | Số dư điểm hiện tại của thẻ = tổng `RFN_AMT` |
+| `dbo.CSCARD` | Kiểm tra mã thẻ có thật khi thêm vào danh sách |
 | `dbo.TRANSHDR` | `STATUS` (huỷ), `REF` (số bill gốc của bill trả, dạng `3098-002AK2212612005015`) |
 
 | Bảng của HCRC | Nội dung |
 |---|---|
 | `dwh.LoyaltyPrograms` (HCRC_DWH) | Chương trình |
 | `dwh.LoyaltyLedger` (HCRC_DWH) | Sổ điểm từng bill. `Loai`: T = tích, R = trả hàng, H = huỷ. Mỗi bill 1 dòng cho mỗi loại, nên không bao giờ cộng 2 lần |
+| `dwh.LoyaltyProgramCards` (HCRC_DWH) | Danh sách thẻ: 1 dòng = 1 thẻ trong 1 khoảng ngày |
 | `app.LoyaltyMailLog` (HCRC_RP) | Email đã gửi |
 
 DSMART16 chỉ giữ bill tháng này. Sổ điểm của HCRC giữ lại mãi, nên báo cáo xem được chương trình cũ. ETL tắt qua thời điểm sang tháng thì các bill chưa đọc của tháng trước sẽ thiếu, job ghi cảnh báo.
 
-Code: `etl/lib/loyaltyCalc.js` (công thức), `etl/jobs/loyaltyPoints.js` (job), `etl/lib/loyaltyBalance.js` (số dư trước khi tích, điểm tiêu), `etl/lib/loyaltyStore.js` (bật tắt job), `etl/lib/loyaltyPreview.js` và `etl-admin/src/lib/loyaltyPreview.js` (tính thử, dự phóng), `etl/routes/admin/loyaltyPrograms.js`, `etl-admin/src/pages/LoyaltyProgramsPage.jsx`,
+Code: `etl/lib/loyaltyCalc.js` (công thức), `etl/jobs/loyaltyPoints.js` (job), `etl/lib/loyaltyBalance.js` (số dư trước khi tích, điểm tiêu), `etl/lib/loyaltyCards.js` (danh sách thẻ), `etl/lib/loyaltyStore.js` (bật tắt job), `etl/lib/loyaltyPreview.js` và `etl-admin/src/lib/loyaltyPreview.js` (tính thử, dự phóng), `etl/routes/admin/loyaltyPrograms.js`, `etl-admin/src/pages/LoyaltyProgramsPage.jsx`,
 `rp-server/lib/tichDiemRunner.js` (báo cáo), `rp-server/lib/tichDiemUocTinh.js` (ước tính ngày quá khứ, công thức giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/jobs/loyaltyMailer.js` (email).
 
 ## 3. Triển khai

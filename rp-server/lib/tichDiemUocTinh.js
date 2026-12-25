@@ -21,18 +21,19 @@ const percentOf = (amount, percent) => Math.floor((amount * Math.round(percent *
 /** Chỉ ước tính khi cả khoảng ngày nằm trước ngày bắt đầu và người xem tự chọn "Đến ngày". */
 const isEstimate = (program, eventDate, range) => !!(eventDate && eventDate.to) && range.to < program.tuNgay;
 
-/** Điểm của 1 bill. dieuKien = 0: không đạt điều kiện nào. */
-function estimatePoints(program, amount) {
-  const index = program.dieuKien.findIndex(c => amount >= c.tu && (c.den === null || amount < c.den));
-  if (index < 0) return { dieuKien: 0 };
-  const { phanTram } = program.dieuKien[index];
+/** Điểm của 1 bill, hoặc null nếu không đạt điều kiện nào. cardPercent = % riêng của thẻ, khi đó dieuKien = 0. */
+function estimatePoints(program, amount, cardPercent = null) {
+  const index = cardPercent === null ? program.dieuKien.findIndex(c => amount >= c.tu && (c.den === null || amount < c.den)) : -1;
+  if (index < 0 && cardPercent === null) return null;
+  const phanTram = cardPercent ?? program.dieuKien[index].phanTram;
   const declared = program.phanTramDsmart !== null;
   const dsmartPercent = declared ? program.phanTramDsmart : ASSUMED_DSMART_PERCENT;
   const dsmart = percentOf(amount, dsmartPercent);
   const level = percentOf(amount, phanTram);
-  if (level <= 0) return { dieuKien: 0 };
-  let extra = declared ? percentOf(amount, phanTram - dsmartPercent) : Math.max(0, level - dsmart);
-  if (program.diemToiDa) extra = Math.min(extra, Math.max(0, program.diemToiDa - dsmart));
+  if (level <= 0) return null;
+  let extra = declared ? percentOf(amount, phanTram - dsmartPercent) : level - dsmart;
+  if (program.diemToiDa) extra = Math.min(extra, program.diemToiDa - dsmart);
+  extra = Math.max(0, extra);
   return { dieuKien: index + 1, phanTram, dsmart, congThem: extra, diem: dsmart + extra };
 }
 
@@ -91,6 +92,14 @@ function cachedBills(range) {
   return cache.get(key).promise;
 }
 
+/** Thẻ đang áp dụng của chương trình theo danh sách: Map mã thẻ -> % riêng hoặc null. Áp cả danh sách cho mọi ngày của khoảng ước tính. */
+async function loadProgramCards(program) {
+  if (!program.theoDanhSach) return null;
+  const { recordset } = await (await getPool('DWH')).request().input('id', sql.Int, program.id)
+    .query('SELECT CardId, PhanTram FROM dwh.LoyaltyProgramCards WHERE ProgramId = @id AND DenNgay IS NULL');
+  return new Map(recordset.map(r => [r.CardId.trim().toUpperCase(), r.PhanTram === null ? null : Number(r.PhanTram)]));
+}
+
 function missingDays(range, days) {
   const out = [];
   for (let d = range.from; d <= range.to; d = addDays(d, 1)) if (!days.has(d)) out.push(d);
@@ -105,6 +114,7 @@ async function loadEstimate(program, range, mapping, { scope, maDiems, maThe }) 
   if (countDays(range.from, range.to) > MAX_DAYS) fail(`Ước tính theo ngày quá khứ xem tối đa ${MAX_DAYS} ngày một lần. Cần dải dài hơn thì dùng "Tính thử" ở trang ETL "Chương trình tích điểm".`);
   const stores = storesOfProgram(program, mapping);
   const wanted = new Set(maDiems);
+  const cards = await loadProgramCards(program);
   const days = new Set();
   const rows = [];
   let giaTriMua = 0;
@@ -114,10 +124,12 @@ async function loadEstimate(program, range, mapping, { scope, maDiems, maThe }) 
     days.add(b.ngay);
     const maDiem = stores.get(b.stkId);
     if (!maDiem || (scope && !scope.stkIds.has(b.stkId)) || (wanted.size && !wanted.has(maDiem)) || (maThe && b.cardId !== maThe)) continue;
+    const cardKey = cards && String(b.cardId).trim().toUpperCase();
+    if (cards && !cards.has(cardKey)) continue;
     if (b.giaTri < 0) { soBillTra += 1; giaTriTra -= b.giaTri; continue; }
     giaTriMua += b.giaTri;
-    const p = estimatePoints(program, b.giaTri);
-    if (p.dieuKien) rows.push({ ...b, maDiem, ...p });
+    const p = estimatePoints(program, b.giaTri, cards ? cards.get(cardKey) : null);
+    if (p) rows.push({ ...b, maDiem, ...p });
   }
   rows.sort((a, b) => (a.ngay < b.ngay ? -1 : a.ngay > b.ngay ? 1 : a.transNum < b.transNum ? -1 : 1));
   return { rows, soBillTra, giaTriTra, tyLeTra: giaTriMua ? Math.min(1, giaTriTra / giaTriMua) : 0, soNgay: days.size, ngayThieu: missingDays(range, days) };

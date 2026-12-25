@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 15.4 — Chương trình tích điểm: chọn danh sách thẻ khách hàng, tự nhận % DSMART của từng thẻ
+
+**Theo yêu cầu người dùng (25/12/2026).** Chi tiết: `bc-tich-diem.md` mục 1.2, 1.10.
+
+- Ô "Khách áp dụng": tất cả khách có thẻ, hoặc chỉ các thẻ trong danh sách. Thêm thẻ bằng cách gõ mã hoặc nhập file Excel, mỗi thẻ có thể có % riêng, tính trên mọi bill không xét giá trị bill.
+- Thêm, đổi %, bỏ thẻ giữa chương trình có hiệu lực từ hôm nay; chọn được "Đầu chương trình" để tính lại bill trong tháng.
+- Ô "% DSMART đang tự tích" mặc định để trống: hệ thống tự nhận % DSMART của từng bill và cộng cho đủ, thẻ 1% hay 2% đều đúng tổng đã khai. Chương trình đã tạo giữ nguyên số đang khai.
+- Báo cáo thêm cột "% DSMART đang tích" theo từng bill, sheet "Chương trình" thêm dòng "Khách áp dụng".
+- Vẫn chỉ tính thử, chưa ghi điểm vào DSMART.
+
 ## 15.3 — Báo cáo các chương trình tích điểm: thêm điểm khách tiêu, điểm trước và sau khi tích; đổi tên báo cáo
 
 **Theo yêu cầu người dùng (25/12/2026).** Chi tiết: `bc-tich-diem.md` mục 1.9.

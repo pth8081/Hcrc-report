@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 15.4 — Chương trình tích điểm: chọn danh sách thẻ khách hàng, tự nhận % DSMART của từng thẻ
+
+**CSDL trước, code sau.** Làm bản 15.3 trước nếu chưa làm.
+
+1. Máy chủ **172.16.70.20**, CSDL **HCRC_DWH**: chạy file `15.4-buoc-1-HCRC_DWH.sql` gửi kèm (thêm cột `TheoDanhSach`, bảng `dwh.LoyaltyProgramCards` và quyền; có sẵn trong `dwh/schema.sql`, `dwh/grants.sql`; chạy lại nhiều lần được).
+2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/loyaltyCards.js` phải thấy file.
+3. `cd /opt/Hcrc-report/etl-admin && npm run build`.
+4. `sudo -u hcrc -H pm2 restart hcrc-etl` rồi `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: ETL, "Chương trình tích điểm", tạo chương trình thử, "Khách áp dụng" chọn "Chỉ các thẻ trong danh sách", bấm "Lưu chương trình": khung "Danh sách thẻ" hiện ra, thêm 1 mã thẻ thật, phải hiện trong bảng. Xong thì xoá chương trình thử.
+Muốn chương trình đang chạy tự nhận % DSMART: bấm "Sửa", xoá trống ô "% DSMART đang tự tích", lưu. Phải làm trong tháng chương trình bắt đầu.
+
+---
+
 ## 15.3 — Báo cáo các chương trình tích điểm: thêm điểm khách tiêu, điểm trước và sau khi tích; đổi tên báo cáo
 
 **CSDL trước, code sau.** Chạy code trước thì job tích điểm và báo cáo này báo lỗi "Invalid column name".

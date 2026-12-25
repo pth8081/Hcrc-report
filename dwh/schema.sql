@@ -1325,3 +1325,20 @@ GO
 IF COL_LENGTH('dwh.LoyaltyLedger', 'SoDuTruoc') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD SoDuTruoc BIGINT NULL;
 IF COL_LENGTH('dwh.LoyaltyLedger', 'DiemTieu') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD DiemTieu BIGINT NULL;
 GO
+-- Bản 15.4: chương trình chỉ áp dụng cho danh sách thẻ. 1 dòng = 1 thẻ trong 1 khoảng ngày; TuNgay NULL = từ đầu chương trình, DenNgay NULL = đang áp dụng.
+-- PhanTram NULL = theo điều kiện chung của chương trình; có số thì mọi bill của thẻ được hưởng đúng % đó.
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'TheoDanhSach') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD TheoDanhSach BIT NOT NULL CONSTRAINT DF_LoyaltyPrograms_TheoDanhSach DEFAULT 0;
+GO
+IF OBJECT_ID('dwh.LoyaltyProgramCards', 'U') IS NULL
+BEGIN
+    CREATE TABLE dwh.LoyaltyProgramCards (
+        Id        BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        ProgramId INT          NOT NULL CONSTRAINT FK_LoyaltyProgramCards_Program REFERENCES dwh.LoyaltyPrograms (Id),
+        CardId    VARCHAR(20)  NOT NULL,
+        PhanTram  DECIMAL(5,2) NULL,
+        TuNgay    DATE         NULL,
+        DenNgay   DATE         NULL
+    );
+    CREATE INDEX IX_LoyaltyProgramCards_Card ON dwh.LoyaltyProgramCards (ProgramId, CardId) INCLUDE (PhanTram, TuNgay, DenNgay);
+END
+GO

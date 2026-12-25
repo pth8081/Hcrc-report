@@ -34,7 +34,7 @@ const trangThaiOf = (r) => (r.Loai === 'T' ? 'tich' : r.TraHet ? 'huyCaBill' : '
 function toProgram(r) {
   const denNgay = r.KetThucLuc && r.KetThucLuc.slice(0, 10) < r.DenNgay ? r.KetThucLuc.slice(0, 10) : r.DenNgay;
   return {
-    id: r.Id, name: r.Name, tuNgay: r.TuNgay, denNgayKhai: r.DenNgay, denNgay, ketThucLuc: r.KetThucLuc || null, phamVi: r.PhamVi, maDiemList: r.MaDiemList || '',
+    id: r.Id, name: r.Name, tuNgay: r.TuNgay, denNgayKhai: r.DenNgay, denNgay, ketThucLuc: r.KetThucLuc || null, phamVi: r.PhamVi, maDiemList: r.MaDiemList || '', theoDanhSach: !!r.TheoDanhSach,
     dieuKien: JSON.parse(r.DieuKienJson), phanTramDsmart: r.PhanTramDsmart === null ? null : Number(r.PhanTramDsmart), diemToiDa: r.DiemToiDa || null, emails: r.Emails, soNgayTra: r.SoNgayTra, isActive: !!r.IsActive, daMo: !!r.DaMo,
     lastRunAt: r.LastRunAt, lastError: r.LastError
   };
@@ -43,7 +43,7 @@ function toProgram(r) {
 async function loadPrograms() {
   const pool = await getPool('DWH');
   const result = await pool.request().query(`
-    SELECT Id, Name, CONVERT(CHAR(10), StartDate, 120) AS TuNgay, CONVERT(CHAR(10), EndDate, 120) AS DenNgay, CONVERT(CHAR(16), KetThucLuc, 120) AS KetThucLuc, PhamVi, MaDiemList,
+    SELECT Id, Name, CONVERT(CHAR(10), StartDate, 120) AS TuNgay, CONVERT(CHAR(10), EndDate, 120) AS DenNgay, CONVERT(CHAR(16), KetThucLuc, 120) AS KetThucLuc, PhamVi, MaDiemList, TheoDanhSach,
       DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, IsActive, DaMo, LastRunAt, LastError FROM dwh.LoyaltyPrograms ORDER BY StartDate DESC, Id DESC`);
   return result.recordset.map(toProgram);
 }
@@ -146,6 +146,7 @@ const CHI_TIET_COLUMNS = [
   { key: 'giaTri', label: 'Giá trị bill', width: 1.1 },
   { key: 'dieuKien', label: 'Điều kiện', width: 0.9 },
   { key: 'phanTram', label: '% khách được hưởng', width: 0.8, format: 'percent', decimals: 2 },
+  { key: 'phanTramDs', label: '% DSMART đang tích', width: 0.8, format: 'percent', decimals: 2 },
   { key: 'phanTramCong', label: '% chương trình cộng', width: 0.8, format: 'percent', decimals: 2 },
   { key: 'diemTieu', label: 'Điểm khách tiêu', width: 1 },
   { key: 'diemTruoc', label: 'Điểm trước khi tích', width: 1.1 },
@@ -175,7 +176,11 @@ function ghiLabel(r) {
   return r.GhiLuc ? dateTimeLabelVN(r.GhiLuc) : 'Chờ ghi';
 }
 
-const extraPercent = (p, phanTram) => (p.phanTramDsmart === null ? null : Math.round((phanTram - p.phanTramDsmart) * 100) / 100);
+const round2 = (n) => Math.round(n * 100) / 100;
+const dsmartPercentOf = (giaTri, diemDsmart) => (giaTri ? round2((diemDsmart / giaTri) * 100) : null); // % DSMART thật sự đã tích ở bill
+/** Đã khai % DSMART: % khách được hưởng trừ số đã khai. Để trống: trừ % DSMART thật của đúng bill đó. */
+const extraPercent = (p, phanTram, phanTramDs) => (p.phanTramDsmart === null && phanTramDs === null ? null : round2(Math.max(0, phanTram - (p.phanTramDsmart ?? phanTramDs))));
+const conditionLabel = (dieuKien) => (dieuKien ? `Điều kiện ${dieuKien}` : '% riêng của thẻ');
 
 /** DSMART thật sự đã tích bao nhiêu % trên các bill của chương trình, để đối chiếu số đã khai. */
 async function loadActualDsmart(program) {
@@ -189,7 +194,7 @@ async function loadActualDsmart(program) {
 function chiTietRows(ledger, mapping, program) {
   return ledger.map(r => ({
     ngay: formatDateVN(r.Ngay, '/'), gio: r.Gio, maDiem: r.MaDiem || '', tenSieuThi: storeNameOf(mapping, r), soBill: r.TransNum, maThe: r.CardId, billThu: r.BillThu, giaTri: r.GiaTri,
-    dieuKien: `Điều kiện ${r.DieuKien}`, phanTram: r.PhanTram, phanTramCong: extraPercent(program, r.PhanTram),
+    dieuKien: conditionLabel(r.DieuKien), phanTram: r.PhanTram, phanTramDs: dsmartPercentOf(r.GiaTri, r.DiemDsmart), phanTramCong: extraPercent(program, r.PhanTram, dsmartPercentOf(r.GiaTri, r.DiemDsmart)),
     diemTieu: r.DiemTieu, diemTruoc: r.DiemTruoc, diemSau: r.DiemTruoc === null ? null : r.DiemTruoc + r.DiemChuongTrinh, diemChuongTrinh: r.DiemChuongTrinh, diemDsmart: r.DiemDsmart, diemCongThem: r.DiemCongThem,
     trangThai: TRANG_THAI_LABEL.get(trangThaiOf(r)), billGoc: r.BillGoc || '', ghiDsmart: ghiLabel(r), ...(r.Loai === 'T' ? {} : { __rowFillColor: RED_ROW })
   }));
@@ -234,9 +239,18 @@ async function mailLine(programId) {
   } catch { return 'Chưa đọc được'; }
 }
 
-function programRows(p, mapping, mail, thucTe) {
+/** Số thẻ đang áp dụng, hoặc null nếu chương trình áp dụng cho mọi thẻ. */
+async function countCards(program) {
+  if (!program.theoDanhSach) return null;
+  const { recordset: [r] } = await (await getPool('DWH')).request().input('id', sql.Int, program.id)
+    .query('SELECT COUNT(*) AS n, COUNT(PhanTram) AS rieng FROM dwh.LoyaltyProgramCards WHERE ProgramId = @id AND DenNgay IS NULL');
+  return r;
+}
+
+async function programRows(p, mapping, mail, thucTe) {
+  const the = await countCards(p);
   const conditions = p.dieuKien.map((c, i) => ({
-    thongTin: `Điều kiện ${i + 1}`, noiDung: `Bill từ ${vn(c.tu)} ${c.den === null ? 'trở lên' : `đến dưới ${vn(c.den)}`}: khách được hưởng ${vn(c.phanTram)}%${p.phanTramDsmart === null ? '' : ` = DSMART ${vn(p.phanTramDsmart)}% + chương trình cộng thêm ${vn(extraPercent(p, c.phanTram))}%`}`
+    thongTin: `Điều kiện ${i + 1}`, noiDung: `${!c.tu && c.den === null ? 'Mọi giá trị bill' : `Bill từ ${vn(c.tu)} ${c.den === null ? 'trở lên' : `đến dưới ${vn(c.den)}`}`}: khách được hưởng ${vn(c.phanTram)}%${p.phanTramDsmart === null ? '' : ` = DSMART ${vn(p.phanTramDsmart)}% + chương trình cộng thêm ${vn(extraPercent(p, c.phanTram))}%`}`
   }));
   const stores = p.phamVi === 'STORES'
     ? p.maDiemList.split(',').filter(Boolean).map(m => `${m} ${(mapping.get(m) || {}).tenSieuThi || ''}`.trim()).join(', ')
@@ -247,6 +261,7 @@ function programRows(p, mapping, mail, thucTe) {
     ...(p.ketThucLuc ? [{ thongTin: 'Kết thúc sớm lúc', noiDung: `${p.ketThucLuc.slice(11)} ngày ${formatDateVN(p.ketThucLuc.slice(0, 10), '/')}` }] : []),
     { thongTin: 'Trạng thái', noiDung: statusLabel(p) },
     { thongTin: 'Siêu thị áp dụng', noiDung: stores },
+    { thongTin: 'Khách áp dụng', noiDung: the ? `Chỉ danh sách thẻ: ${vn(the.n)} thẻ đang áp dụng${the.rieng ? `, trong đó ${vn(the.rieng)} thẻ có % riêng` : ''}` : 'Tất cả thẻ' },
     ...conditions,
     { thongTin: '% DSMART đang tự tích', noiDung: `${p.phanTramDsmart === null ? 'Lấy theo số DSMART đã tích ở từng bill' : `Khai ${vn(p.phanTramDsmart)}%`}${thucTe === null ? '' : `. Thực tế trên các bill đã tích: ${vn(thucTe)}%`}` },
     { thongTin: 'Cách tính', noiDung: '% khách được hưởng đã gồm phần DSMART tự tích. Khách trả hàng thì chương trình chỉ trừ phần đã cộng thêm, phần của DSMART do DSMART tự trừ. 1 điểm = 1 đồng' },
@@ -265,7 +280,7 @@ const ESTIMATE_POINTS = [
   { key: 'dsmart', label: 'Trong đó DSMART tự tích', width: 1.1 },
   { key: 'congThem', label: 'Chương trình cộng thêm', width: 1.1 }
 ];
-const ESTIMATE_DETAIL_KEYS = ['stt', 'ngay', 'maDiem', 'tenSieuThi', 'soBill', 'maThe', 'tenKhachHang', 'giaTri', 'dieuKien', 'phanTram', 'phanTramCong'];
+const ESTIMATE_DETAIL_KEYS = ['stt', 'ngay', 'maDiem', 'tenSieuThi', 'soBill', 'maThe', 'tenKhachHang', 'giaTri', 'dieuKien', 'phanTram', 'phanTramDs', 'phanTramCong'];
 const ESTIMATE_SUMMARY = [{ key: 'soBillDat', label: 'Số bill đạt', width: 0.8 }, { key: 'giaTri', label: 'Giá trị bill', width: 1.2 }, ...ESTIMATE_POINTS];
 const ESTIMATE_KEYS = ['giaTri', 'diem', 'dsmart', 'congThem'];
 
@@ -314,7 +329,7 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
       { thongTin: 'Chương trình cộng thêm', noiDung: `${vn(total.congThem)} điểm` },
       { thongTin: 'Ước tính trừ lại khi trả hàng', noiDung: `${vn(-truTraHang || 0)} điểm (${percent}%)` },
       { thongTin: 'Còn lại', noiDung: `${vn(total.congThem - truTraHang)} điểm, trung bình ${vn(est.soNgay ? Math.round((total.congThem - truTraHang) / est.soNgay) : 0)} điểm 1 ngày` },
-      ...programRows(program, mapping, await mailLine(program.id), null)
+      ...await programRows(program, mapping, await mailLine(program.id), null)
     ];
     return { ...base, columns, rows, warnings };
   }
@@ -326,8 +341,8 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
     columns = [...CHI_TIET_COLUMNS.filter(c => ESTIMATE_DETAIL_KEYS.includes(c.key)), ...ESTIMATE_POINTS];
     capHit = est.rows.length > REPORT_ROW_SAFETY_CAP;
     rows = est.rows.slice(0, REPORT_ROW_SAFETY_CAP).map(r => ({
-      ngay: formatDateVN(r.ngay, '/'), maDiem: r.maDiem, tenSieuThi: nameOf(r.maDiem), soBill: r.transNum, maThe: r.cardId, giaTri: r.giaTri, dieuKien: `Điều kiện ${r.dieuKien}`,
-      phanTram: r.phanTram, phanTramCong: extraPercent(program, r.phanTram), diem: r.diem, dsmart: r.dsmart, congThem: r.congThem
+      ngay: formatDateVN(r.ngay, '/'), maDiem: r.maDiem, tenSieuThi: nameOf(r.maDiem), soBill: r.transNum, maThe: r.cardId, giaTri: r.giaTri, dieuKien: conditionLabel(r.dieuKien),
+      phanTram: r.phanTram, phanTramDs: program.phanTramDsmart ?? ASSUMED_DSMART_PERCENT, phanTramCong: extraPercent(program, r.phanTram, ASSUMED_DSMART_PERCENT), diem: r.diem, dsmart: r.dsmart, congThem: r.congThem
     }));
   } else if (sheet.value === 'theoKhach') {
     columns = [{ key: 'stt', label: 'TT', width: 0.5 }, { key: 'maThe', label: 'Mã thẻ', width: 1.1 }, { key: 'tenKhachHang', label: 'Khách hàng', width: 1.6 }, ...ESTIMATE_SUMMARY];
@@ -374,7 +389,7 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
 
   if (sheet.value === 'chuongTrinh') {
     const columns = [{ key: 'thongTin', label: 'Thông tin', width: 1 }, { key: 'noiDung', label: 'Nội dung', width: 3 }];
-    return { ...base, columns, rows: programRows(program, mapping, await mailLine(program.id), thucTe), warnings };
+    return { ...base, columns, rows: await programRows(program, mapping, await mailLine(program.id), thucTe), warnings };
   }
 
   const totals = await loadTotals(program, range, filterValues);

@@ -1777,7 +1777,7 @@ quy tắc đã nêu ở mục 12 (mỗi báo cáo độc lập có 1 file hướ
 
 Áp dụng cho MỌI trang nhập file Excel: Chỉ tiêu theo tháng/ngày, Weekly Post, Push Sale, Forecast
 Post, Tồn min ASM, Cảnh báo hàng tồn, Danh sách hàng Core, B2B trong lẻ, Truy xuất hàng hoá, Ánh xạ
-Điểm - STK_ID, Siêu thị NSO, Siêu thị HUB, Cửa hàng đóng cửa. Không áp dụng cho file cấu hình hệ thống: "Nguồn dữ
+Điểm - STK_ID, Siêu thị NSO, Siêu thị HUB, Cửa hàng đóng cửa, danh sách thẻ của Chương trình tích điểm. Không áp dụng cho file cấu hình hệ thống: "Nguồn dữ
 liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang báo cáo).
 
 1. **Mặc định** (không chọn gì): dòng trùng thì cập nhật, dòng mới thì thêm, dòng đang có mà không có
@@ -1813,6 +1813,7 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
 | Chỉ tiêu theo tháng/ngày | Siêu thị và/hoặc ngành hàng + tháng (ngày) | Các tháng có trong file, đúng loại chỉ tiêu của trang |
 | Weekly Post | Mã 10 số (Mart và MiniMart tính riêng); trọng số theo Mã điểm | Chiến dịch đang mở |
 | Push Sale | Mã hàng + Mã ST | Chiến dịch đang mở |
+| Chương trình tích điểm, danh sách thẻ | Mã thẻ | Chương trình đang mở. Thẻ bị bỏ thì thôi tính từ hôm nay, điểm các ngày trước giữ nguyên |
 | Forecast Post | Mã hàng + các cột phạm vi (điểm áp dụng/loại trừ, Mart, Minimart); nhiều dòng cùng khoá thì xem mục 5 | Chiến dịch đang mở, sheet có dữ liệu |
 | Tồn min ASM | Mã điểm + mã hàng (sheet nhóm: Mã điểm + ngành hàng) | Các siêu thị có trong từng sheet |
 | Cảnh báo hàng tồn (cả trang "Upload cảnh báo hàng tồn" trên trang báo cáo) | Mã điểm + mã hàng | Các siêu thị có trong file |

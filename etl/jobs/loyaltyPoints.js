@@ -5,6 +5,7 @@ const { sql, getPool } = require('../db');
 const { getConnection } = require('../lib/dataSourcePool');
 const { nowVn, loadPrograms, loadStoreLookup } = require('../lib/loyaltyStore');
 const { LATE_DAYS, addDays, closeDay, lastMinute, statusOf, needsJob, canFinalize, earnRow, reversalRows, openAt } = require('../lib/loyaltyCalc');
+const { attachCards } = require('../lib/loyaltyCards');
 const { attachBalances, keepBalances } = require('../lib/loyaltyBalance');
 const { logWarn } = require('../lib/systemLog');
 
@@ -234,6 +235,7 @@ async function runLoyaltyJob(job) {
   if (!programs.length) return { rowCount: 0, message: 'Không có chương trình tích điểm nào đang mở hoặc đang chờ bill trả.' };
   const ids = programs.map(p => p.id);
   try {
+    await attachCards(pool, programs);
     const { pool: srcPool } = await getConnection(job.DataSourceId);
     const state = await fetchSourceState(srcPool);
     if (!state.firstDay) throw new Error('Sổ điểm CRDTRANS trên DSMART đang trống, chưa tính được.');

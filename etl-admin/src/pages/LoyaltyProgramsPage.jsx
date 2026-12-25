@@ -4,11 +4,13 @@ import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
 import DateInput from '../components/DateInput';
 import Modal from '../components/Modal';
+import LoyaltyCardList from '../components/LoyaltyCardList';
 import { useRowSelection } from '../lib/useRowSelection';
 import { MAX_PREVIEW_DAYS, addDays, countDays, mergePreview, splitByMonth, todayVn } from '../lib/loyaltyPreview';
 
 const EMPTY_CONDITION = { tu: '', den: '', phanTram: '' };
-const EMPTY_FORM = { name: '', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], emails: '', soNgayTra: '7', diemToiDa: '', phanTramDsmart: '1', dieuKien: [EMPTY_CONDITION] };
+const ANY_AMOUNT = { tu: '0', den: '', phanTram: '' };
+const EMPTY_FORM = { name: '', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], theoDanhSach: false, emails: '', soNgayTra: '7', diemToiDa: '', phanTramDsmart: '', dieuKien: [EMPTY_CONDITION] };
 const STATUS = {
   CHO: { label: 'Chờ tới ngày', color: '#8a6d00' }, CHAY: { label: 'Đang chạy', color: '#1b7a3d' },
   DUNG: { label: 'Tạm dừng', color: '#8a6d00' }, DONG: { label: 'Đã đóng', color: '#5a6672' }
@@ -17,7 +19,8 @@ const SCOPES = [['ALL', 'Tất cả Mart và Mini Mart'], ['MART', 'Chỉ Mart']
 
 const vn = (n) => Number(n).toLocaleString('vi-VN');
 const dateVN = (iso) => (iso || '').slice(0, 10).split('-').reverse().join('/');
-const conditionText = (c) => `Từ ${vn(c.tu)} ${c.den === null ? 'trở lên' : `đến dưới ${vn(c.den)}`}: ${vn(c.phanTram)}%`;
+const isAnyAmount = (c) => !Number(c.tu) && String(c.tu) !== '' && (c.den === null || c.den === '');
+const conditionText = (c) => (c.dieuKien === 0 ? '% riêng của từng thẻ' : isAnyAmount(c) ? `Mọi giá trị bill: ${vn(c.phanTram)}%` : `Từ ${vn(c.tu)} ${c.den === null ? 'trở lên' : `đến dưới ${vn(c.den)}`}: ${vn(c.phanTram)}%`);
 const digits = (s) => String(s).replace(/\D/g, '');
 
 // Ô tiền: hiện dấu chấm phân cách, lưu số trần.
@@ -27,7 +30,7 @@ function MoneyInput({ value, onChange, ...rest }) {
 
 function toForm(p) {
   return {
-    name: p.name, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, emails: p.emails, soNgayTra: String(p.soNgayTra),
+    name: p.name, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, theoDanhSach: p.theoDanhSach, emails: p.emails, soNgayTra: String(p.soNgayTra),
     diemToiDa: p.diemToiDa ? String(p.diemToiDa) : '',
     phanTramDsmart: p.phanTramDsmart === null ? '' : String(p.phanTramDsmart).replace('.', ','),
     dieuKien: p.dieuKien.map(c => ({ tu: String(c.tu), den: c.den === null ? '' : String(c.den), phanTram: String(c.phanTram).replace('.', ',') }))
@@ -42,6 +45,7 @@ const toPayload = (f) => ({ ...f, phanTramDsmart: percentText(f.phanTramDsmart),
 function extraText(form, condition) {
   const total = percentText(condition.phanTram);
   const dsmart = percentText(form.phanTramDsmart);
+  if (total && !dsmart && Number(total) > 0) return `= DSMART tự tích + chương trình cộng cho đủ ${vn(total)}%`;
   if (!total || !dsmart || !(Number(total) > 0) || !(Number(dsmart) >= 0)) return '';
   const extra = Math.round((Number(total) - Number(dsmart)) * 100) / 100;
   return extra > 0 ? `= DSMART ${vn(dsmart)}% + chương trình cộng ${vn(extra)}%` : `Phải lớn hơn ${vn(dsmart)}% của DSMART`;
@@ -78,7 +82,7 @@ function PreviewResult({ result: r, dsmartKhai }) {
         ]}
       />
       <p className="form-hint">
-        Có {vn(r.soBill)} bill quẹt thẻ ở các siêu thị áp dụng.
+        Có {vn(r.soBill)} bill quẹt thẻ {r.byCondition.some(c => c.dieuKien === 0) ? 'của các thẻ trong danh sách, ' : ''}ở các siêu thị áp dụng.
         {r.dsmart && <> DSMART thực tế đang tích <b>{vn(r.dsmart.phanTram)}%</b> (bill tháng này).</>}
         {r.giaDinhDsmart !== null && ` Tháng cũ không còn số điểm DSMART của từng bill, nên lấy ${vn(r.giaDinhDsmart)}%.`}
         {r.chamTran ? ` ${vn(r.chamTran)} bill bị giới hạn bởi điểm tối đa.` : ''} Chưa lưu gì, chưa ghi gì vào DSMART.
@@ -136,6 +140,7 @@ export default function LoyaltyProgramsPage() {
   const setRangePart = (patch) => { setRange(r => ({ ...r, ...patch })); clearPreview(); };
   const setCondition = (i, patch) => set({ dieuKien: form.dieuKien.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   const closed = editing?.status === 'DONG';
+  const cardProgram = editing?.theoDanhSach ? (data.programs.find(p => p.id === editing.id) || editing) : null;
 
   function openForm(p) {
     setEditing(p || null);
@@ -157,9 +162,11 @@ export default function LoyaltyProgramsPage() {
         openForm(null);
         setMessage(`✅ Đã lưu.${result.recalculated ? ' Điểm của các bill đã tích sẽ được tính lại trong khoảng 5 phút.' : ''}`);
       } else {
-        await api.post('/loyalty-programs', toPayload(form));
-        openForm(null);
-        setMessage('✅ Đã tạo chương trình. Hệ thống tự mở lúc 5h sáng ngày bắt đầu.');
+        const { id } = await api.post('/loyalty-programs', toPayload(form));
+        const latest = form.theoDanhSach ? await api.get('/loyalty-programs') : null;
+        const created = latest?.programs.find(p => p.id === id);
+        openForm(created || null);
+        setMessage(`✅ Đã tạo chương trình. Hệ thống tự mở lúc 5h sáng ngày bắt đầu.${created ? ' Thêm thẻ khách hàng vào danh sách bên dưới.' : ''}`);
       }
       reload();
     } catch (err) {
@@ -187,7 +194,7 @@ export default function LoyaltyProgramsPage() {
       for (const [i, m] of months.entries()) {
         month = `${m.from.slice(5, 7)}/${m.from.slice(0, 4)}`;
         setPreviewStep(months.length > 1 ? ` tháng ${month} (${i + 1}/${months.length})` : '');
-        parts.push(await api.post('/loyalty-programs/preview', { ...payload, ...m }));
+        parts.push(await api.post('/loyalty-programs/preview', { ...payload, ...m, id: editing?.id }));
         if (previewRun.current !== run) { setMessage(old => old || 'Bạn vừa đổi điều kiện hoặc dải ngày trong lúc đang tính. Bấm "Tính thử" lại.'); return; }
       }
       setPreview({ ...mergePreview(parts, range, planDays), dsmartKhai: payload.phanTramDsmart });
@@ -315,6 +322,7 @@ export default function LoyaltyProgramsPage() {
             <><b style={{ color: STATUS[p.status].color }}>{STATUS[p.status].label}</b>{p.dangTheoDoiTra && <><br /><small>Trừ điểm bill trả tới {dateVN(p.traDenNgay)}</small></>}</>
           ) },
           { key: 'dieuKien', label: 'Điều kiện', render: p => <>{p.dieuKien.map(c => <div key={c.tu} style={{ whiteSpace: 'nowrap' }}>{conditionText(c)}</div>)}<small>{p.phanTramDsmart === null ? 'Đã gồm phần DSMART tự tích' : `Đã gồm DSMART ${vn(p.phanTramDsmart)}%`}</small></> },
+          { key: 'khach', label: 'Khách áp dụng', render: p => (p.theoDanhSach ? (p.soThe ? `${vn(p.soThe)} thẻ` : <span className="form-error">Chưa có thẻ nào</span>) : 'Tất cả thẻ') },
           { key: 'diemToiDa', label: 'Điểm tối đa 1 bill', render: p => (p.diemToiDa ? vn(p.diemToiDa) : 'Không giới hạn') },
           { key: 'soBill', label: 'Bill đạt', render: p => vn(p.soBill) },
           { key: 'soTra', label: 'Bill trả, huỷ', render: p => vn(p.soTra) },
@@ -378,12 +386,30 @@ export default function LoyaltyProgramsPage() {
           </div>
         )}
 
+        <label>Khách áp dụng
+          <select
+            value={form.theoDanhSach ? 'LIST' : 'ALL'} disabled={closed}
+            onChange={e => {
+              const theoDanhSach = e.target.value === 'LIST';
+              const blank = form.dieuKien.length === 1 && !form.dieuKien[0].tu && !form.dieuKien[0].den;
+              set({ theoDanhSach, ...(theoDanhSach && blank ? { dieuKien: [{ ...ANY_AMOUNT, phanTram: form.dieuKien[0].phanTram }] } : {}) });
+            }}
+          >
+            <option value="ALL">Tất cả khách có thẻ</option>
+            <option value="LIST">Chỉ các thẻ trong danh sách</option>
+          </select>
+        </label>
+        {form.theoDanhSach && !editing?.theoDanhSach && (
+          <p className="form-hint">Bấm &quot;Lưu chương trình&quot; trước, ô thêm thẻ và nhập file Excel sẽ hiện ngay bên dưới. Thẻ không có trong danh sách thì không được tích và không có trong báo cáo.</p>
+        )}
+
         <label>% DSMART đang tự tích cho khách
           <input inputMode="decimal" value={form.phanTramDsmart} onChange={e => set({ phanTramDsmart: e.target.value })} placeholder="Để trống = tự lấy theo từng bill" style={{ maxWidth: 280 }} disabled={closed} />
         </label>
         <p className="form-hint">
-          DSMART hiện tự tích 1% cho mọi bill có thẻ. Chương trình chỉ cộng phần còn lại: khai khách được hưởng 5%, DSMART 1% thì chương trình cộng 4%.
-          Khách trả hàng thì chương trình cũng chỉ trừ lại 4%, còn 1% do DSMART tự trừ. Để trống thì hệ thống lấy đúng số điểm DSMART đã tích ở từng bill.
+          <b>Nên để trống:</b> hệ thống tự nhận DSMART đã tích bao nhiêu % ở từng bill rồi cộng cho đủ. Khai khách được hưởng 5% thì thẻ DSMART tích 1% được cộng thêm 4%,
+          thẻ DSMART tích 2% được cộng thêm 3%, cả hai đều đúng 5%. Khách trả hàng thì chương trình chỉ trừ lại phần nó đã cộng, phần của DSMART do DSMART tự trừ.
+          Nhập số vào đây thì mọi thẻ được cộng thêm như nhau: nhập 1 thì cộng 4% cho cả thẻ 1% lẫn thẻ 2%.
         </p>
 
         <b>Điều kiện tích điểm trên 1 bill</b>
@@ -403,7 +429,12 @@ export default function LoyaltyProgramsPage() {
           </div>
         ))}
         {!closed && form.dieuKien.length < 10 && (
-          <div><button type="button" onClick={() => set({ dieuKien: [...form.dieuKien, EMPTY_CONDITION] })}>+ Thêm điều kiện</button></div>
+          <div className="inline-actions">
+            <button type="button" onClick={() => set({ dieuKien: [...form.dieuKien, EMPTY_CONDITION] })}>+ Thêm điều kiện</button>
+            {!(form.dieuKien.length === 1 && isAnyAmount(form.dieuKien[0])) && (
+              <button type="button" onClick={() => set({ dieuKien: [{ ...ANY_AMOUNT, phanTram: form.dieuKien[0].phanTram }] })}>Dùng 1 % cho mọi giá trị bill</button>
+            )}
+          </div>
         )}
         <p className="form-hint">
           Mỗi bill chỉ hưởng 1 điều kiện. % là <b>tổng điểm khách được hưởng, đã gồm phần DSMART tự tích</b>. 1 điểm = 1 đồng.
@@ -448,6 +479,7 @@ export default function LoyaltyProgramsPage() {
           </>
         )}
       </form>
+      {cardProgram && form.theoDanhSach && <LoyaltyCardList key={cardProgram.id} program={cardProgram} onChanged={() => { clearPreview(); reload(); }} />}
       {preview && <PreviewResult result={preview} dsmartKhai={preview.dsmartKhai} />}
 
       {duplicating && (

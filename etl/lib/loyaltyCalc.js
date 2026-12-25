@@ -61,14 +61,26 @@ const percentOf = (amount, percent) => Math.floor((amount * Math.round(percent *
 function programPoints(program, amount, chosen, diemDsmart) {
   if (program.phanTramDsmart === null || program.phanTramDsmart === undefined) return Math.max(0, chosen.diem - diemDsmart);
   const extra = percentOf(amount, chosen.phanTram - program.phanTramDsmart);
-  return program.diemToiDa ? Math.min(extra, Math.max(0, program.diemToiDa - percentOf(amount, program.phanTramDsmart))) : extra;
+  return Math.max(0, program.diemToiDa ? Math.min(extra, program.diemToiDa - percentOf(amount, program.phanTramDsmart)) : extra);
 }
 
-/** Mức điểm đã khai cho 1 bill, đã gồm phần DSMART tự tích. null = không đạt điều kiện nào. */
-function pointsOf(program, amount) {
-  const index = program.dieuKien.findIndex(c => amount >= c.tu && (c.den === null || amount < c.den));
-  if (index < 0) return null;
-  const { phanTram } = program.dieuKien[index];
+const normalizeCardId = (cardId) => String(cardId ?? '').trim().toUpperCase();
+
+/**
+ * Chương trình theo danh sách thẻ: thẻ có được áp dụng vào ngày này không. null = không; phanTram null = theo % chung của chương trình.
+ * program.cards do loyaltyCards.js:attachCards() gắn. Thiếu thì báo lỗi, không được coi là danh sách trống vì điểm đã tích sẽ bị xoá.
+ */
+function cardRule(program, cardId, ngay) {
+  if (!program.theoDanhSach) return { phanTram: null };
+  if (!program.cards) throw new Error(`Chưa đọc danh sách thẻ của chương trình "${program.name}"`);
+  return (program.cards.get(normalizeCardId(cardId)) || []).find(r => (r.tu === null || r.tu <= ngay) && (r.den === null || ngay <= r.den)) || null;
+}
+
+/** Mức điểm đã khai cho 1 bill, đã gồm phần DSMART tự tích. null = không đạt điều kiện nào. Thẻ có % riêng (cardPercent) thì mọi giá trị bill đều đạt, dieuKien = 0. */
+function pointsOf(program, amount, cardPercent = null) {
+  const index = cardPercent === null ? program.dieuKien.findIndex(c => amount >= c.tu && (c.den === null || amount < c.den)) : -1;
+  if (index < 0 && cardPercent === null) return null;
+  const phanTram = cardPercent ?? program.dieuKien[index].phanTram;
   const full = percentOf(amount, phanTram);
   const diem = program.diemToiDa ? Math.min(full, program.diemToiDa) : full;
   return { dieuKien: index + 1, phanTram, diem };
@@ -115,7 +127,9 @@ function chooseProgram(programs, bill, store) {
   for (const program of programs) {
     const luc = `${bill.ngay} ${bill.gio}`;
     if (luc < openAt(program) || luc > lastMinute(program) || !storeInScope(program, store)) continue;
-    const result = pointsOf(program, bill.giaTri);
+    const rule = cardRule(program, bill.cardId, bill.ngay);
+    if (!rule) continue;
+    const result = pointsOf(program, bill.giaTri, rule.phanTram);
     if (!result || result.diem <= 0) continue;
     if (!best || result.diem > best.diem || (result.diem === best.diem && program.id < best.program.id)) best = { program, ...result };
   }
@@ -171,5 +185,5 @@ function reversalRows(earn, returns, cancelled, storeOf, soNgayTra) {
 }
 
 module.exports = {
-  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, LATE_DAYS, OPEN_TIME, openAt, lastMinute, closeDay, statusOf, needsJob, canFinalize, addDays, isIsoDate, normalizeConditions, normalizeDsmartPercent, percentOf, pointsOf, storeInScope, chooseProgram, earnRow, reversalRows
+  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, LATE_DAYS, OPEN_TIME, openAt, lastMinute, closeDay, statusOf, needsJob, canFinalize, addDays, isIsoDate, normalizeConditions, normalizeDsmartPercent, percentOf, pointsOf, cardRule, normalizeCardId, storeInScope, chooseProgram, earnRow, reversalRows
 };

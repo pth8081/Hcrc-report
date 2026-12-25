@@ -280,7 +280,8 @@ Tài liệu: `bc-tich-diem.md`
 | Từ ngày, Đến ngày | Tự mở lúc 5h sáng ngày bắt đầu, tự đóng lúc 24h ngày kết thúc |
 | Siêu thị áp dụng | Tất cả, chỉ Mart, chỉ Mini Mart, hoặc chọn từng siêu thị. Không tính Kho |
 | Điều kiện | Bill từ X đến dưới Y được hưởng p%. Để trống Y là "trở lên". Các khoảng tiền không được chồng nhau |
-| % DSMART đang tự tích | Phần DSMART đã tự cộng cho khách, hiện là 1%. Để trống thì hệ thống lấy đúng số DSMART đã tích ở từng bill |
+| Khách áp dụng | Tất cả khách có thẻ, hoặc chỉ các thẻ trong danh sách. Chọn danh sách thì lưu chương trình trước, rồi thêm thẻ ở khung bên dưới |
+| % DSMART đang tự tích | **Nên để trống**: hệ thống tự nhận DSMART đã tích bao nhiêu % ở từng bill và cộng cho đủ, thẻ 1% hay 2% đều đúng tổng đã khai. Nhập số thì mọi thẻ được cộng thêm như nhau |
 | Khách được hưởng % | **Tổng điểm khách nhận, đã gồm phần DSMART.** Khai 5%, DSMART 1% thì chương trình cộng 4%. Khách trả hàng thì chương trình chỉ trừ 4%, còn 1% DSMART tự trừ. 1 điểm = 1 đồng |
 | Điểm tối đa 1 bill | Để trống là không giới hạn |
 | Cho trả hàng trong bao nhiêu ngày | Khách trả hàng trong số ngày này, tính từ ngày mua, thì tự trừ điểm đã tích. Mặc định 7 |
@@ -288,6 +289,8 @@ Tài liệu: `bc-tich-diem.md`
 
 - **"Tính thử, dự phóng điểm phải trả"**: chọn dải ngày lấy bill, chọn được các tháng cũ, ví dụ cùng đợt này năm trước. Có số điểm trung bình 1 ngày và dự phóng cho cả chương trình đang khai. Báo thiếu số liệu ngày nào thì ngày đó không nằm trong số tính.
   Cho xem trước bao nhiêu bill đạt, bao nhiêu điểm, trên bill thật, và DSMART thực tế đang tích bao nhiêu %. Không lưu gì.
+- **Danh sách thẻ**: gõ mã thẻ, hoặc nhập file Excel có cột `MaThe` (bắt buộc) và `PhanTram` (không bắt buộc). Có % riêng thì mọi bill của thẻ được hưởng đúng % đó; để trống thì theo điều kiện chung.
+  Thêm, đổi %, bỏ thẻ khi chương trình đang chạy thì có hiệu lực từ hôm nay; thêm và đổi % chọn được "Đầu chương trình" để tính lại các bill trong tháng.
 - **"Kết thúc chương trình"**: đóng ngay, không mở lại được. **"Tạm dừng"**: chạy tiếp được và tính bù.
 - Đóng rồi thì bill mua sau giờ đóng không được tích, chỉ trừ điểm bill trả trong số ngày đã khai. Bill mua trước giờ đóng mà về máy chủ chậm thì vẫn được tích trong 2 ngày.
 - **Job đồng bộ tự bật khi chương trình mở, tự tắt khi không còn chương trình nào cần chạy.** Muốn dừng hẳn bằng tay: vào trang "Đồng bộ", tắt job "Tích điểm theo chương trình".
