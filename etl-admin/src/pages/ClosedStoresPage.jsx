@@ -12,7 +12,7 @@ const dateVN = (iso) => (iso || '').split('-').reverse().join('/');
 
 function MappingStatus({ row }) {
   const { anhXa } = row;
-  if (!anhXa) return <span className="form-error">Chưa có ở trang Ánh xạ: chỉ có doanh thu, chưa có số bill và chỉ tiêu</span>;
+  if (!anhXa) return <span className="form-error">Chưa có ở trang Ánh xạ: có doanh thu và bill bán lẻ, chưa có chỉ tiêu</span>;
   if (anhXa.isCurrent) return `${anhXa.maDiem} ${anhXa.tenSieuThi || ''}${anhXa.isActive ? '' : ' (đang khoá)'}`;
   return `${anhXa.maDiem}, mã kho cũ${anhXa.isActive ? ` (mã điểm nay là ${anhXa.tenSieuThi || 'siêu thị khác'})` : ' (đang khoá)'}`;
 }

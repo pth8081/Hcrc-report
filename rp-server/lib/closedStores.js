@@ -5,7 +5,8 @@
 //   - Mặc định loại cửa hàng đã đóng. Người xem chọn "Gồm cửa hàng đã đóng cửa" thì hiện nhóm riêng, cộng vào tổng.
 // Khoá là mã kho vì mã điểm được cửa hàng mới dùng lại. Doanh thu tách theo mã kho; số giao dịch và chỉ tiêu chỉ
 // lưu theo mã điểm nên tách theo ngày (entityOn()): tới hết ngày đóng là của cửa hàng cũ, sau đó là cửa hàng mới.
-const { getPool } = require('../db');
+// Cửa hàng không tra được BU_ID (chưa có ở trang Ánh xạ) thì đếm bill bán lẻ theo mã kho, xem loadClosedStoreBills() (bản 14.96).
+const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, directDbKhoField, stkListsMatch } = require('./diemStkMapping');
 
 const INCLUDE_CLOSED_FIELD = 'gomCuaHangDongCua';
@@ -15,6 +16,8 @@ const CLOSED_GROUP_LABEL = 'CỬA HÀNG ĐÃ ĐÓNG CỬA';
 const CLOSED_TOTAL_LABEL = 'TỔNG CỬA HÀNG ĐÃ ĐÓNG';
 const CLOSED_SECTION_COLOR = '7F1D1D';
 const GRAND_TOTAL_WITH_CLOSED = 'Tổng cộng (gồm cửa hàng đã đóng)';
+
+const BILL_BY_STK_DOMAIN = 'doanhthu_the_chinhanh'; // 1 dòng/mã kho/ngày, SoBillTotal = bill bán lẻ trừ bill trả lại
 
 const REVENUE_SOURCE_TYPES = new Set([
   'doanhThuTongHopHcrc', 'doanhThuMtdKeHoach', 'kinhDoanhTuan', 'khachHangTuan', 'nganhHangBrg', 'doanhThuMtdNHang'
@@ -124,6 +127,7 @@ const EMPTY_INFO = { maStkCu: [], maStkMoi: [], tenSieuThi: null, buId: null, lo
  *   entityOn(maDiem, ngày) — khoá trong mapping mà số giao dịch của mã điểm ở ngày đó thuộc về, null = không tính.
  *   targetOn(...)  — như trên cho chỉ tiêu ngày: chỉ tiêu sau ngày đóng cửa thì bỏ. monthTargetOn(...): cho chỉ tiêu cả
  *                    tháng (ghi ở ngày 1); tháng đóng cửa mà mã điểm đã có cửa hàng khác dùng thì là của cửa hàng đó.
+ *   billKeyOfStk — mã kho -> khoá trong mapping, chỉ gồm cửa hàng đã khai đóng phải đếm bill theo mã kho.
  *   excludedStkIds — mã kho phải loại, cho báo cáo gộp thẳng theo mã kho. closedStkIds — mã kho của cửa hàng đã đóng đang được tính.
  */
 async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withKho = false } = {}) {
@@ -148,6 +152,7 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
   const usedStk = new Set([...declaredStk, ...[...mapping.values()].flatMap(info => [...info.maStkMoi, ...info.maStkCu])]);
   const excludedStkIds = new Set();
   const closedStkIds = new Set();
+  const billKeyOfStk = new Map();
   for (const p of pieces) {
     const info = p.owner ? p.owner.info : EMPTY_INFO;
     p.sharesMaDiem = !p.maDiem || stillOpen.has(p.maDiem) || piecesOf.get(p.maDiem).length > 1;
@@ -169,6 +174,9 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
     // Cửa hàng từng đổi kho (theo trang Ánh xạ) thì không so cùng kỳ năm trước, kể cả khi khai đóng cả kho cũ lẫn kho mới
     // (quy tắc mã BU_ID và STK_ID.md). Bỏ mã trùng để maStkCu không vô tình khớp maStkMoi.
     const changedKho = !p.sharesMaDiem && p.owner.isCurrent && !stkListsMatch(info.maStkCu, info.maStkMoi);
+    // Kho đã đóng của cửa hàng còn bán ở kho khác thì không đếm riêng: bill đã nằm trong số của cửa hàng đó.
+    const billByStk = !p.owner || (p.ownsMaDiem && !info.buId);
+    if (billByStk) for (const stk of p.stkIds) billKeyOfStk.set(stk, p.key);
     mapping.set(p.key, {
       ...info,
       maDiem: p.maDiem,
@@ -178,7 +186,8 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
       loaiChuoi,
       nhomBaoCao: p.isClosed && groupClosed && !isKho ? CLOSED_CHAIN : null,
       dongCua: p.isClosed, ngayDong: p.ngayDong,
-      khongCoSoBill: !p.ownsMaDiem || !info.buId // số giao dịch không tách được theo mã kho: để trống, không ghi 0
+      demBillTheoKho: billByStk,
+      khongCoSoBill: !billByStk && !p.ownsMaDiem // số giao dịch không tách được theo mã kho: để trống, không ghi 0
     });
   }
 
@@ -207,7 +216,7 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
   const inScope = (maDiem) => !storeScope || storeScope.has(maDiem);
 
   return {
-    mapping, include, excludedStkIds, closedStkIds, monthTargetOn,
+    mapping, include, excludedStkIds, closedStkIds, billKeyOfStk, monthTargetOn,
     entityOn: (maDiem, date) => resolveOn(maDiem, isoDate(date), false),
     targetOn: (maDiem, date) => resolveOn(maDiem, isoDate(date), true),
     entityOfBuId: (buId, date) => { const maDiem = buIdLookup.get(buId); return maDiem ? resolveOn(maDiem, isoDate(date), false) : null; },
@@ -225,13 +234,13 @@ const storeDayKey = (key, date) => `${key}|${isoDate(date)}`;
 
 // Những ngày mà từng siêu thị có doanh thu được tính vào báo cáo (theo mã kho đang khai), từ các dòng ngày của domain doanhthu_*. Ghi theo
 // siêu thị mà bill của ngày đó thuộc về: kho đã đóng của cửa hàng còn bán có khoá riêng, nhưng bill vẫn là của cửa hàng.
-function revenueDaysOf(rows, { mapping, maDiemOf = (key) => key, entityOn = (maDiem) => maDiem }) {
+function revenueDaysOf(rows, { mapping, billKeyOfStk = new Map(), maDiemOf = (key) => key, entityOn = (maDiem) => maDiem }) {
   const keyOfStk = new Map();
   for (const [key, info] of mapping) for (const stk of info.maStkMoi) keyOfStk.set(stk, key);
   const days = new Set();
   for (const row of rows) {
     const key = row.entityCode && keyOfStk.get(row.entityCode);
-    const billKey = key && entityOn(maDiemOf(key), row.eventDate);
+    const billKey = key && (billKeyOfStk.get(row.entityCode) || entityOn(maDiemOf(key), row.eventDate));
     if (billKey) days.add(storeDayKey(billKey, row.eventDate));
   }
   return days;
@@ -241,14 +250,49 @@ function revenueDaysOf(rows, { mapping, maDiemOf = (key) => key, entityOn = (maD
 // điểm, nên siêu thị đã đổi kho vẫn còn giao dịch của kho cũ trong khi doanh thu kho cũ không được tính. days: từ revenueDaysOf().
 const hasRevenueOn = (days, key, date) => days.has(storeDayKey(key, date));
 
-// Số giao dịch theo siêu thị, từ các dòng ngày (đã bỏ dòng đồng bộ trùng) của domain giaodich_*.
-function sumTransactionsByStore(dailyRows, stores, revenueDays) {
-  const out = new Map();
-  for (const row of dailyRows) {
-    const key = row.entityCode && stores.entityOfBuId(row.entityCode, row.eventDate);
-    if (!key || !hasRevenueOn(revenueDays, key, row.eventDate)) continue;
-    out.set(key, (out.get(key) || 0) + ((row.measures && row.measures.SoGiaoDich) || 0));
+// Bill bán lẻ từng ngày của các mã kho đã khai đóng: [{ stkId, eventDate, soBill }]. Job Live và job Lịch sử có thể cùng ghi 1 ngày, giữ dòng
+// đồng bộ sau cùng. Bill bán buôn không có ở nguồn này.
+async function loadClosedStoreBills(pool, from, to) {
+  const stkIds = (await loadClosedStores()).map(s => s.maKho);
+  if (!stkIds.length) return [];
+  const request = pool.request().input('domain', sql.VarChar(50), BILL_BY_STK_DOMAIN).input('from', sql.Date, from).input('to', sql.Date, to);
+  stkIds.forEach((stk, i) => request.input(`stk${i}`, sql.VarChar(100), stk));
+  const result = await request.query(`
+    SELECT EntityCode, EventDate, TRY_CAST(JSON_VALUE(Measures, '$.SoBillTotal') AS FLOAT) AS SoBill
+    FROM (
+      SELECT EntityCode, EventDate, Measures, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC) AS rn
+      FROM dwh.ReportFacts
+      WHERE Domain = @domain AND EventDate BETWEEN @from AND @to AND EntityCode IN (${stkIds.map((_, i) => `@stk${i}`).join(', ')})
+    ) t
+    WHERE rn = 1
+  `);
+  return result.recordset.map(r => ({ stkId: r.EntityCode, eventDate: isoDate(r.EventDate), soBill: r.SoBill || 0 }));
+}
+
+// Gộp kết quả loadClosedStoreBills() thành 1 dòng/cửa hàng/ngày, cùng dạng dòng của domain giaodich_* nhưng entityCode đã là khoá siêu thị.
+function closedStoreBillRows(closedBills, stores) {
+  const rows = new Map();
+  for (const { stkId, eventDate, soBill } of closedBills) {
+    const key = stores.billKeyOfStk.get(stkId);
+    if (!key) continue;
+    const id = storeDayKey(key, eventDate);
+    const row = rows.get(id) || { entityCode: key, eventDate, dimensions: {}, measures: { SoGiaoDich: 0, SoGiaoDichBanLe: 0 } };
+    row.measures.SoGiaoDich += soBill;
+    row.measures.SoGiaoDichBanLe += soBill;
+    rows.set(id, row);
   }
+  return [...rows.values()];
+}
+
+// Số giao dịch theo siêu thị, từ các dòng ngày (đã bỏ dòng đồng bộ trùng) của domain giaodich_*. closedBills: từ loadClosedStoreBills(), cùng khoảng ngày.
+function sumTransactionsByStore(dailyRows, stores, revenueDays, closedBills) {
+  const out = new Map();
+  const add = (key, row) => {
+    if (!key || !hasRevenueOn(revenueDays, key, row.eventDate)) return;
+    out.set(key, (out.get(key) || 0) + ((row.measures && row.measures.SoGiaoDich) || 0));
+  };
+  for (const row of dailyRows) add(row.entityCode && stores.entityOfBuId(row.entityCode, row.eventDate), row);
+  for (const row of closedStoreBillRows(closedBills, stores)) add(row.entityCode, row);
   return out;
 }
 
@@ -286,5 +330,5 @@ function addClosedStoresNote(result, stores, from, options) {
 module.exports = {
   INCLUDE_CLOSED_FIELD, INCLUDE_CLOSED_FILTER, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, CLOSED_SECTION_COLOR,
   GRAND_TOTAL_WITH_CLOSED, isRevenueReport, withClosedStoreFilter, wantsClosed, loadClosedStores, loadRevenueStores,
-  revenueDaysOf, hasRevenueOn, sumTransactionsByStore, earliestFrom, describeClosedStores, addClosedStoresNote
+  revenueDaysOf, hasRevenueOn, loadClosedStoreBills, closedStoreBillRows, sumTransactionsByStore, earliestFrom, describeClosedStores, addClosedStoresNote
 };

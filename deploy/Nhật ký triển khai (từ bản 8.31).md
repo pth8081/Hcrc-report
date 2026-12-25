@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.96 — Cửa hàng đã đóng cửa có số bill theo mã kho
+
+**Không đổi CSDL, không chạy VIEW, không chạy lại đồng bộ.** Gồm luôn 14.95 nếu chưa lên.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "loadClosedStoreBills" /opt/Hcrc-report/rp-server/lib/closedStores.js` phải ra `5`.
+2. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+3. Build lại etl-admin như mọi khi. Không gấp: chỉ đổi 1 câu nhắc ở trang "Cửa hàng đóng cửa".
+
+**Cách kiểm tra**: mở "Báo cáo tổng hợp doanh thu siêu thị", chọn "Gồm cửa hàng đã đóng cửa". Khối Năm 2026, dòng Như Quỳnh và Nguyễn Đình Chiểu phải có Số Bill và DT bán lẻ BQ/Bill.
+
+---
+
 ## 14.95 — Chân dung khách hàng: xem và xuất được cả tháng
 
 **Không đổi CSDL, không chạy VIEW, không build lại trang nào, không chạy lại đồng bộ.**

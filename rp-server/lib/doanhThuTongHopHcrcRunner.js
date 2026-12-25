@@ -49,7 +49,7 @@ const { aggregateDailyRowsByEntity } = require('./compositeReportRunner');
 const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
 const { remapRowsToDiem } = require('./diemStkMapping');
 const {
-  loadRevenueStores, revenueDaysOf, sumTransactionsByStore, addClosedStoresNote, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL,
+  loadRevenueStores, revenueDaysOf, loadClosedStoreBills, sumTransactionsByStore, addClosedStoresNote, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL,
   CLOSED_SECTION_COLOR, GRAND_TOTAL_WITH_CLOSED
 } = require('./closedStores');
 const { describeColumns } = require('./reportEngine');
@@ -543,13 +543,14 @@ function buildGroupTotal(group, elapsedDays, totalDaysInMonth) {
  */
 async function loadStoreRowSources(pool, to, targetDomain = TARGET_DOMAIN) {
   const yearFrom = firstOfYear(to);
-  const [nganhHangRaw, transactionRaw, chinhanhRaw, monthTargetRows, yearTargetRows, staffCount] = await Promise.all([
+  const [nganhHangRaw, transactionRaw, chinhanhRaw, monthTargetRows, yearTargetRows, staffCount, closedBills] = await Promise.all([
     fetchRawRows(pool, NGANHHANG_DOMAIN, yearFrom, to),
     fetchRawRows(pool, TRANSACTION_DOMAIN, yearFrom, to),
     fetchRawRows(pool, AREA_DOMAIN, yearFrom, to),
     fetchTargetRows(pool, targetDomain, firstOfMonth(to), lastOfMonth(to)),
     fetchTargetRows(pool, targetDomain, yearFrom, to),
-    fetchStaffCountByMaDiem()
+    fetchStaffCountByMaDiem(),
+    loadClosedStoreBills(pool, yearFrom, to)
   ]);
   const nganhHangByDay = bucketByDay(nganhHangRaw);
   return {
@@ -557,6 +558,7 @@ async function loadStoreRowSources(pool, to, targetDomain = TARGET_DOMAIN) {
     // Mỗi (mã kho, ngày) có doanh thu đúng 1 dòng, tính 1 lần: file xuất cả tháng dùng lại cho mọi sheet ngày.
     revenueStkDays: [...nganhHangByDay].flatMap(([day, rows]) => [...new Set(rows.map(stkIdOf))].map(stk => ({ entityCode: stk, eventDate: day }))),
     transactionByDay: bucketByDay(transactionRaw),
+    closedBills,
     chinhanhByDay: bucketByDay(chinhanhRaw),
     areaRows: aggregateDailyRowsByEntity(chinhanhRaw, to), // diện tích, nhóm chuỗi: thông tin tĩnh, gộp cả khoảng
     monthTargetRows, yearTargetRows, staffCount
@@ -571,7 +573,8 @@ const MONTH_PLAN_FIELDS = ['khDoanhThuThang', 'khBillThang', 'khTbGioHangThang',
 function amountsInRange(stores, sources, revenueDays, from, to) {
   const { mapping } = stores;
   const revenue = remapStkMeasuresToMaDiem(sumNganhHangByStk(rowsInRange(sources.nganhHangByDay, from, to)), mapping);
-  const bills = sumTransactionsByStore(rowsInRange(sources.transactionByDay, from, to), stores, revenueDays);
+  const bills = sumTransactionsByStore(rowsInRange(sources.transactionByDay, from, to), stores, revenueDays,
+    sources.closedBills.filter(r => r.eventDate >= from && r.eventDate <= to));
   const laiGop = remapLaiGopToMaDiem(sumLaiGopByStk(rowsInRange(sources.chinhanhByDay, from, to)), mapping);
   return (key) => {
     const m = revenue.get(key) || {};
@@ -646,7 +649,8 @@ function buildStoreRows(stores, sources, date) {
       tyLeHoanThanhNam: pctOrNull(y.tongCong, khDoanhThuNam)
     };
     const blank = (fields) => { for (const f of fields) row[f] = null; };
-    if (info.khongCoSoBill) blank(['Day', 'Month', 'Year'].flatMap(p => [`soBill${p}`, `dtBqBill${p}`]));
+    // Có doanh thu mà không có bill nào: kho dữ liệu chưa có bill của mã kho này, để trống thay vì ghi 0.
+    if (info.khongCoSoBill || (info.demBillTheoKho && !y.soBill)) blank(['Day', 'Month', 'Year'].flatMap(p => [`soBill${p}`, `dtBqBill${p}`]));
     if (info.dongCua) {
       row.__dongCua = true;
       if (!d.tongCong && !d.soBill) blank(BLOCK_FIELDS('Day'));

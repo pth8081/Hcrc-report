@@ -73,7 +73,7 @@ const { fetchAllReportRows, aggregateDailyRowsByEntity, resolveRequestedRange } 
 const { eventDateKey } = require('./reportFactsHelpers');
 const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
 const { remapRowsToDiem, buildStkIdLookup } = require('./diemStkMapping');
-const { loadRevenueStores, revenueDaysOf, sumTransactionsByStore, addClosedStoresNote, earliestFrom, CLOSED_GROUP_LABEL } = require('./closedStores');
+const { loadRevenueStores, revenueDaysOf, loadClosedStoreBills, sumTransactionsByStore, addClosedStoresNote, earliestFrom, CLOSED_GROUP_LABEL } = require('./closedStores');
 const { bucketByDay } = require('./doanhThuTongHopHcrcRunner');
 const { loadNsoMaDiemSet } = require('./nsoStores');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
@@ -608,7 +608,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // lọc, báo cáo chạy ĐÚNG như trước, không thêm cột/truy vấn gì.
   const customRange = getCustomComparisonRange(filterValues);
 
-  const [stores, nsoSet, nganhHangRaw, giaoDichRaw, giaoDichRawThangTruoc, giaoDichRawNamTruoc, targetRows, b2bSkuMap] = await Promise.all([
+  const [stores, nsoSet, nganhHangRaw, giaoDichRaw, giaoDichRawThangTruoc, giaoDichRawNamTruoc, targetRows, b2bSkuMap, ...closedBills] = await Promise.all([
     loadRevenueStores(filterValues, range.to),
     loadNsoMaDiemSet(),
     fetchAllReportRows(pool, { domain: NGANHHANG_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range }),
@@ -621,7 +621,8 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
     fetchAllReportRows(pool, { domain: TRANSACTION_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastMonthRange }),
     fetchAllReportRows(pool, { domain: TRANSACTION_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: lastYearRange }),
     fetchTargetRows(pool, TARGET_DOMAIN, fromPeriod, toPeriod),
-    loadB2BTrongLeSkus()
+    loadB2BTrongLeSkus(),
+    ...[range, lastMonthRange, lastYearRange].map(r => loadClosedStoreBills(pool, r.from, r.to))
   ]);
   const diemMapping = stores.mapping;
   const stkIdLookup = buildStkIdLookup(diemMapping);
@@ -665,9 +666,9 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   // Giao dịch giữ nguyên từng ngày (bucketByDay() cũng khử trùng như trên) vì mã điểm dùng lại phải tách theo ngày.
   const dailyRows = (raw) => [...bucketByDay(raw).values()].flat();
   const nganhHangByMaDiem = remapStkMeasuresToMaDiem(sumNganhHangByStk(aggregateDailyRowsByEntity(nganhHangRaw)), diemMapping);
-  const billByMaDiem = sumTransactionsByStore(dailyRows(giaoDichRaw), stores, actual.days);
-  const billByMaDiemThangTruoc = sumTransactionsByStore(dailyRows(giaoDichRawThangTruoc), stores, lastMonthActual.days);
-  const billByMaDiemNamTruoc = sumTransactionsByStore(dailyRows(giaoDichRawNamTruoc), stores, lastYearActual.days);
+  const billByMaDiem = sumTransactionsByStore(dailyRows(giaoDichRaw), stores, actual.days, closedBills[0]);
+  const billByMaDiemThangTruoc = sumTransactionsByStore(dailyRows(giaoDichRawThangTruoc), stores, lastMonthActual.days, closedBills[1]);
+  const billByMaDiemNamTruoc = sumTransactionsByStore(dailyRows(giaoDichRawNamTruoc), stores, lastYearActual.days, closedBills[2]);
   const targetMap = new Map(aggregateTargetRowsByEntity(targetRows, stores.monthTargetOn).map(r => [r.entityCode, r]));
 
   // actualByDiem (bản 11.52): fetchActualTotalMap() trả về Map (để

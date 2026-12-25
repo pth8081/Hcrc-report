@@ -307,7 +307,8 @@ này; người xem chọn ô "Gồm cửa hàng đã đóng cửa" thì hiện t
   khai riêng từng dòng.
 - Cột `MaKho` nên để kiểu Text như file mẫu. Excel tiếng Việt coi dấu phẩy là dấu thập phân, gõ `12171,12172` vào ô thường sẽ
   thành số lẻ; gặp trường hợp này hệ thống báo lỗi dòng đó.
-- Cứ giữ nguyên dòng ở "Ánh xạ Điểm - STK_ID" (kể cả đang khoá) để báo cáo lấy được số bill và chỉ tiêu.
+- Cứ giữ nguyên dòng ở "Ánh xạ Điểm - STK_ID" (kể cả đang khoá) để báo cáo lấy được chỉ tiêu và đủ số bill. Cửa hàng không có ở trang đó thì báo cáo
+  đếm bill bán lẻ theo mã kho, không có chỉ tiêu.
 - "Khoá" 1 dòng: báo cáo coi như cửa hàng đó chưa khai ở đây. Sửa hoặc nhập lại file không tự mở khoá, phải bấm "Kích hoạt".
 - Khai nhầm mã kho thì xoá dòng đó rồi thêm dòng mới, vì sửa dòng không đổi được mã kho.
 - Trang này cần quyền Sửa mới vào xem được.

@@ -57,6 +57,17 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.96 — Cửa hàng đã đóng cửa: có số bill dù chưa khai ở trang "Ánh xạ Điểm - STK_ID"
+
+Người dùng báo ngày 26/12/2026: báo cáo tổng hợp doanh thu, khối Năm, Như Quỳnh và Nguyễn Đình Chiểu có doanh thu mà trống số bill.
+
+- Nguyên nhân: số bill đồng bộ theo BU_ID. 2 cửa hàng này không có dòng ở trang Ánh xạ nên không biết BU_ID nào là của họ.
+- Nay đếm thẳng theo mã kho, từ nguồn bill bán lẻ đã đồng bộ sẵn cho 2 báo cáo theo tuần (`doanhthu_the_chinhanh`). Không gồm bill bán buôn.
+- Cột bình quân/bill ở dòng tổng nhóm đã đóng và tổng cộng đúng theo; trước đó chia doanh thu của 3 cửa hàng cho bill của 1 cửa hàng.
+- Áp dụng cho 2 báo cáo tổng hợp doanh thu, MTD theo kế hoạch, "Doanh thu cuối ngày", "Top 5 chi nhánh". Cửa hàng có đủ ở trang Ánh xạ không đổi số nào.
+- Trang "Cửa hàng đóng cửa" ở ETL: sửa câu nhắc cho mã kho chưa có ở trang Ánh xạ.
+- Chỉ đổi cách tính trên báo cáo, không đụng số liệu đã đồng bộ.
+
 ## 14.95 — Chân dung khách hàng: xem và xuất được cả tháng, không còn "Failed to fetch"
 
 - Nguyên nhân: tháng 12 có hơn 250.000 hóa đơn. Bản cũ chỉ lấy 200.000 dòng (thiếu ngày đầu tháng), rồi tra tên, thẻ, ngành hàng bằng hàng trăm câu lệnh nối tiếp nên quá giờ.

@@ -287,7 +287,7 @@ const { runApiReportAllPages } = require('./apiReportClient');
 const { evaluateFormula, extractFieldPaths } = require('./formulaEngine');
 const { runSalesTargetsBlockRange } = require('./salesTargetsReader');
 const { remapRowsToDiem, stkListsMatch } = require('./diemStkMapping');
-const { loadRevenueStores, revenueDaysOf, hasRevenueOn, addClosedStoresNote, earliestFrom, CLOSED_CHAIN, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
+const { loadRevenueStores, revenueDaysOf, hasRevenueOn, loadClosedStoreBills, closedStoreBillRows, addClosedStoresNote, earliestFrom, CLOSED_CHAIN, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
 // assignSttIfPresent (bản 9.44 — dời sang lib/reportCellFormat.js để
 // lib/reportRunner.js/lib/purchaseOrderRunner.js dùng chung): gán cột "TT"
 // (key 'stt') NGAY TRONG rows trả về — TRƯỚC ĐÂY chỉ tính lúc xuất
@@ -624,6 +624,10 @@ async function runBlock(block, requestedRange, filterValues, stores, blocks, fet
       rawRows = rawRows
         .map((row) => ({ ...row, entityCode: stores.entityOfBuId(row.entityCode, row.eventDate) }))
         .filter((row) => row.entityCode);
+      if (stores.billKeyOfStk.size) {
+        const closedBills = await loadClosedStoreBills(await getPool('DWH'), shiftYears(from, years), shiftYears(to, years));
+        rawRows.push(...closedStoreBillRows(closedBills, stores));
+      }
       // Bản 14.87: chỉ tính giao dịch của ngày mà siêu thị có doanh thu ở khối doanh thu cùng kỳ (quy tắc A10, lib/closedStores.js).
       const revenueBlock = blocks.find(b => b.sourceType === 'directDb' && b.useDiemStkMapping && (b.dateOffsetYears || 0) === years);
       if (revenueBlock) {
