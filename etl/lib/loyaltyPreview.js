@@ -60,7 +60,7 @@ async function previewCurrentMonth(rules, range, job, poolName) {
 }
 
 /** Cùng công thức với loyaltyCalc.js:programPoints(), viết bằng SQL để cộng ngay trong kho dữ liệu. Mọi số ghép vào câu lệnh đã qua kiểm tra là số nguyên.
- * Bill có 2 dòng (job Live và job Lịch sử) thì lấy dòng đồng bộ sau cùng, như customerProfileCore.js. FORCESEEK: bảng hàng chục triệu dòng, thiếu gợi ý thì SQL Server có lúc quét cả bảng. */
+ * Bill có 2 dòng (job Live và job Lịch sử) thì lấy dòng đồng bộ sau cùng, bằng ROW_NUMBER vì NOT EXISTS có lúc chạy vài phút (xem tichDiemUocTinh.js). FORCESEEK: bảng hàng chục triệu dòng, thiếu gợi ý thì SQL Server có lúc quét cả bảng. */
 function historySql(rules, dsmartPercent) {
   const bp = (percent) => Math.round(percent * 100);
   const level = (c) => `V * ${bp(c.phanTram)} / 10000`;
@@ -76,11 +76,12 @@ function historySql(rules, dsmartPercent) {
   const cap = rules.diemToiDa;
   return `
     WITH b AS (
-      SELECT EventDate, CAST(JSON_VALUE(Dimensions, '$.StkId') AS VARCHAR(50)) AS Stk, CAST(ROUND(TRY_CAST(JSON_VALUE(Measures, '$.DoanhSo') AS FLOAT), 0) AS BIGINT) AS V${list ? ', CAST(pc.PhanTram * 100 AS BIGINT) AS Bp' : ''}
-      FROM dwh.ReportFacts WITH (FORCESEEK)${list ? ' JOIN dwh.LoyaltyProgramCards pc ON pc.ProgramId = @programId AND pc.DenNgay IS NULL AND pc.CardId = dwh.ReportFacts.CardId' : ''} WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to AND ISNULL(dwh.ReportFacts.CardId, '') <> ''
-        AND NOT EXISTS (
-          SELECT 1 FROM dwh.ReportFacts d WHERE d.Domain = @domain AND d.EntityCode = dwh.ReportFacts.EntityCode AND d.EventDate = dwh.ReportFacts.EventDate AND d.Id <> dwh.ReportFacts.Id
-            AND (d.SyncedAt > dwh.ReportFacts.SyncedAt OR (d.SyncedAt = dwh.ReportFacts.SyncedAt AND d.Id > dwh.ReportFacts.Id)))
+      SELECT x.EventDate, CAST(JSON_VALUE(x.Dimensions, '$.StkId') AS VARCHAR(50)) AS Stk, CAST(ROUND(TRY_CAST(JSON_VALUE(x.Measures, '$.DoanhSo') AS FLOAT), 0) AS BIGINT) AS V${list ? ', CAST(pc.PhanTram * 100 AS BIGINT) AS Bp' : ''}
+      FROM (
+        SELECT EventDate, CardId, Dimensions, Measures, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS Rn
+        FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to
+      ) x${list ? ' JOIN dwh.LoyaltyProgramCards pc ON pc.ProgramId = @programId AND pc.DenNgay IS NULL AND pc.CardId = x.CardId' : ''}
+      WHERE x.Rn = 1 AND ISNULL(x.CardId, '') <> ''
     ), k AS (
       SELECT EventDate, Stk, V${list ? ', Bp' : ''}, CASE WHEN V < 0 THEN -1${list ? ` WHEN Bp IS NOT NULL THEN CASE WHEN V * Bp >= 10000 THEN ${OWN_PERCENT} ELSE 0 END` : ''} ${match} ELSE 0 END AS K, V * ${bp(dsmartPercent)} / 10000 AS Ds FROM b WHERE V <> 0
     ), t AS (

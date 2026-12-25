@@ -151,6 +151,14 @@ export default function LoyaltyProgramsPage() {
     if (p) formRef.current?.scrollIntoView({ behavior: 'smooth' });
   }
 
+  /** Chương trình theo danh sách thì mở lại ngay sau khi lưu, để hiện khung thêm thẻ. Lỗi ở bước này không được báo là chưa lưu. */
+  async function reopenListProgram(id) {
+    if (!form.theoDanhSach) return null;
+    try {
+      return (await api.get('/loyalty-programs')).programs.find(p => p.id === id) || null;
+    } catch { return null; }
+  }
+
   async function save(e) {
     e.preventDefault();
     setFormError('');
@@ -159,13 +167,12 @@ export default function LoyaltyProgramsPage() {
     try {
       if (editing) {
         const result = await api.put(`/loyalty-programs/${editing.id}`, toPayload(form));
-        openForm(null);
+        openForm(await reopenListProgram(editing.id));
         setMessage(`✅ Đã lưu.${result.recalculated ? ' Điểm của các bill đã tích sẽ được tính lại trong khoảng 5 phút.' : ''}`);
       } else {
         const { id } = await api.post('/loyalty-programs', toPayload(form));
-        const latest = form.theoDanhSach ? await api.get('/loyalty-programs') : null;
-        const created = latest?.programs.find(p => p.id === id);
-        openForm(created || null);
+        const created = await reopenListProgram(id);
+        openForm(created);
         setMessage(`✅ Đã tạo chương trình. Hệ thống tự mở lúc 5h sáng ngày bắt đầu.${created ? ' Thêm thẻ khách hàng vào danh sách bên dưới.' : ''}`);
       }
       reload();
@@ -388,7 +395,7 @@ export default function LoyaltyProgramsPage() {
 
         <label>Khách áp dụng
           <select
-            value={form.theoDanhSach ? 'LIST' : 'ALL'} disabled={closed}
+            value={form.theoDanhSach ? 'LIST' : 'ALL'} disabled={closed || !!editing?.daMo}
             onChange={e => {
               const theoDanhSach = e.target.value === 'LIST';
               const blank = form.dieuKien.length === 1 && !form.dieuKien[0].tu && !form.dieuKien[0].den;
@@ -399,6 +406,7 @@ export default function LoyaltyProgramsPage() {
             <option value="LIST">Chỉ các thẻ trong danh sách</option>
           </select>
         </label>
+        {editing?.daMo && !closed && <p className="form-hint">Chương trình đã bắt đầu nên không đổi được ô này. Muốn đổi thì bấm &quot;Kết thúc chương trình&quot; rồi &quot;Nhân bản&quot;.</p>}
         {form.theoDanhSach && !editing?.theoDanhSach && (
           <p className="form-hint">Bấm &quot;Lưu chương trình&quot; trước, ô thêm thẻ và nhập file Excel sẽ hiện ngay bên dưới. Thẻ không có trong danh sách thì không được tích và không có trong báo cáo.</p>
         )}

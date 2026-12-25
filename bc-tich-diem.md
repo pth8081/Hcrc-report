@@ -185,13 +185,15 @@ Trong "Báo cáo các chương trình tích điểm", chọn chương trình và
 - **Thẻ để trống %**: theo điều kiện chung của chương trình. Muốn 1 % cho mọi giá trị bill thì khai điều kiện "từ 0 trở lên", có nút "Dùng 1 % cho mọi giá trị bill".
 - Danh sách theo **mã thẻ**, không theo khách: khách có nhiều thẻ thì thêm từng thẻ.
 - Thẻ không có trên DSMART (`CSCARD`) thì báo lại, không nhập. Không đọc được DSMART thì vẫn nhập và có ghi chú.
+- Gõ thêm 1 thẻ đã có và để trống % thì giữ % riêng cũ. Muốn bỏ % riêng thì nhập file có cột `PhanTram` để trống, hoặc xoá thẻ rồi thêm lại.
 - Dòng trùng mã thẻ, cập nhật dòng cũ, "Thay toàn bộ": quy tắc chung `hướng_dẫn_báo_cáo.md` mục 16.1.
 - Bill đạt cả chương trình theo danh sách và chương trình chung: chỉ lấy chương trình nhiều điểm hơn, như mục 1.2.
 
 | Sửa danh sách khi chương trình đang chạy | Có hiệu lực |
 |---|---|
 | Thêm thẻ, đổi % của thẻ | Từ hôm nay. Chọn "Đầu chương trình" thì tính lại cả các bill cũ, xa nhất là ngày 1 tháng này |
-| Bỏ thẻ | Từ hôm nay không tính nữa, gồm cả bill đã mua hôm nay. Điểm các ngày trước giữ nguyên |
+| Bỏ thẻ, kể cả bị bỏ khi "Thay toàn bộ" | Từ hôm nay không tính nữa, gồm cả bill đã mua hôm nay. Điểm các ngày trước giữ nguyên |
+| Đổi "Tất cả khách có thẻ" sang "Chỉ các thẻ trong danh sách" hoặc ngược lại | Không đổi được khi chương trình đã bắt đầu, vì sẽ mất điểm đã tính. Kết thúc rồi nhân bản |
 
 Chương trình chưa bắt đầu: mọi thay đổi tính từ đầu chương trình. Đã đóng: không sửa danh sách được. "Nhân bản" chép theo danh sách thẻ.
 "Tính thử" và ước tính ngày quá khứ (mục 1.7, 1.8) áp cả danh sách thẻ hiện tại cho mọi ngày. Tháng cũ không có điểm DSMART của từng bill nên lấy 1%, kể cả với thẻ 2%.

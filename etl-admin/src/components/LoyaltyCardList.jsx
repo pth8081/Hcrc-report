@@ -111,7 +111,7 @@ export default function LoyaltyCardList({ program, onChanged }) {
               <textarea rows={2} value={maThes} onChange={e => setMaThes(e.target.value)} placeholder="E14000212155, E14000042485" required />
             </label>
             <div className="inline-actions" style={{ alignItems: 'flex-end' }}>
-              <label>% riêng (trống = theo điều kiện chung)
+              <label>% riêng (trống = theo điều kiện chung, thẻ đã có thì giữ % cũ)
                 <input inputMode="decimal" value={phanTram} onChange={e => setPhanTram(e.target.value)} placeholder="Vd: 7" style={{ width: 120 }} />
               </label>
               <button type="submit" disabled={adding}>{adding ? 'Đang thêm...' : 'Thêm thẻ'}</button>
@@ -119,7 +119,7 @@ export default function LoyaltyCardList({ program, onChanged }) {
           </form>
           {addResult && (
             <div className="import-result">
-              <p>✅ Đã thêm {vn(addResult.added)} thẻ. {addResult.notes.join(' ')}</p>
+              <p>✅ Thêm mới {vn(addResult.added)} thẻ, cập nhật {vn(addResult.updated)} thẻ, {vn(addResult.unchanged)} thẻ không đổi. {addResult.notes.join(' ')}</p>
               <ImportNotes title="⚠️ Thẻ chưa thêm được:" items={addResult.rowErrors} />
             </div>
           )}

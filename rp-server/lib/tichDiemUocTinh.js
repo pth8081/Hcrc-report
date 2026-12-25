@@ -51,14 +51,15 @@ function storesOfProgram(program, mapping) {
   }));
 }
 
-// Bill có 2 dòng (job Live và job Lịch sử) thì lấy dòng đồng bộ sau cùng, như customerProfileCore.js.
+// Bill có 2 dòng (job Live và job Lịch sử) thì lấy dòng đồng bộ sau cùng. Đánh số bằng ROW_NUMBER, không dùng NOT EXISTS: thống kê của bảng cũ thì
+// SQL Server chọn cách dò từng bill, 250.000 bill chạy vài phút. Lọc mã thẻ SAU khi chọn dòng, vì dòng sau cùng có thể không còn mã thẻ.
 const BILL_SQL = `
   SELECT EntityCode AS TransNum, CardId, CAST(JSON_VALUE(Dimensions, '$.StkId') AS VARCHAR(50)) AS StkId, CONVERT(CHAR(10), EventDate, 120) AS Ngay,
     CAST(ROUND(TRY_CAST(JSON_VALUE(Measures, '$.DoanhSo') AS FLOAT), 0) AS BIGINT) AS GiaTri
-  FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to AND ISNULL(CardId, '') <> ''
-    AND NOT EXISTS (
-      SELECT 1 FROM dwh.ReportFacts d WHERE d.Domain = @domain AND d.EntityCode = dwh.ReportFacts.EntityCode AND d.EventDate = dwh.ReportFacts.EventDate AND d.Id <> dwh.ReportFacts.Id
-        AND (d.SyncedAt > dwh.ReportFacts.SyncedAt OR (d.SyncedAt = dwh.ReportFacts.SyncedAt AND d.Id > dwh.ReportFacts.Id)))`;
+  FROM (
+    SELECT EntityCode, EventDate, CardId, Dimensions, Measures, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS Rn
+    FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to
+  ) x WHERE Rn = 1 AND ISNULL(CardId, '') <> ''`;
 
 /** Mọi bill quẹt thẻ của khoảng ngày, chưa áp chương trình nào và chưa giới hạn siêu thị. */
 async function readBills(range) {

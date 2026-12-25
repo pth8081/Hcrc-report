@@ -1340,5 +1340,6 @@ BEGIN
         DenNgay   DATE         NULL
     );
     CREATE INDEX IX_LoyaltyProgramCards_Card ON dwh.LoyaltyProgramCards (ProgramId, CardId) INCLUDE (PhanTram, TuNgay, DenNgay);
+    CREATE UNIQUE INDEX UX_LoyaltyProgramCards_DangApDung ON dwh.LoyaltyProgramCards (ProgramId, CardId) WHERE DenNgay IS NULL;
 END
 GO

@@ -24,6 +24,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 4. `sudo -u hcrc -H pm2 restart hcrc-etl` rồi `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
 
 **Cách kiểm tra**: ETL, "Chương trình tích điểm", tạo chương trình thử, "Khách áp dụng" chọn "Chỉ các thẻ trong danh sách", bấm "Lưu chương trình": khung "Danh sách thẻ" hiện ra, thêm 1 mã thẻ thật, phải hiện trong bảng. Xong thì xoá chương trình thử.
+Báo "Chưa kiểm tra được mã thẻ trên DSMART": nhờ DBA cấp quyền `SELECT` bảng `dbo.CSCARD` trên DSMART16 cho tài khoản của nguồn "DSMART16 - Live". Thiếu quyền thì thẻ gõ sai vẫn được nhận.
 Muốn chương trình đang chạy tự nhận % DSMART: bấm "Sửa", xoá trống ô "% DSMART đang tự tích", lưu. Phải làm trong tháng chương trình bắt đầu.
 
 ---

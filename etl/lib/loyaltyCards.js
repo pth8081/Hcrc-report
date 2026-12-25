@@ -99,10 +99,10 @@ async function attachCards(pool, programs) {
 }
 
 /**
- * Ghi thay đổi, có hiệu lực từ ngày `from` (null = từ đầu chương trình). upserts: [{ maThe, phanTram }]; removes: [mã thẻ].
+ * Ghi thay đổi. upserts: [{ maThe, phanTram }] có hiệu lực từ ngày `from`; removes: [mã thẻ] thôi áp dụng từ ngày `removeFrom`. Ngày null = từ đầu chương trình.
  * Tăng PhienBan để job tính lại. Trả false khi chương trình vừa bị người khác sửa hoặc xoá.
  */
-async function saveCards(pool, program, { upserts = [], removes = [], from }) {
+async function saveCards(pool, program, { upserts = [], removes = [], from, removeFrom }) {
   const tx = new sql.Transaction(pool);
   await tx.begin();
   try {
@@ -119,10 +119,12 @@ async function saveCards(pool, program, { upserts = [], removes = [], from }) {
       });
       await request.query(`INSERT INTO #the (CardId, PhanTram, Bo) VALUES ${values.join(', ')}`);
     }
-    const run = (text) => new sql.Request(tx).input('id', sql.Int, program.id).input('from', sql.Date, from).input('before', sql.Date, from && addDays(from, -1)).query(text);
-    await run(`DELETE c FROM dwh.LoyaltyProgramCards c JOIN #the t ON t.CardId = c.CardId WHERE c.ProgramId = @id AND (@from IS NULL OR c.TuNgay >= @from)`);
-    if (from) await run('UPDATE c SET DenNgay = @before FROM dwh.LoyaltyProgramCards c JOIN #the t ON t.CardId = c.CardId WHERE c.ProgramId = @id AND (c.DenNgay IS NULL OR c.DenNgay >= @from)');
-    await run('INSERT INTO dwh.LoyaltyProgramCards (ProgramId, CardId, PhanTram, TuNgay) SELECT @id, CardId, PhanTram, @from FROM #the WHERE Bo = 0');
+    const run = (text, bo, day) => new sql.Request(tx).input('id', sql.Int, program.id).input('bo', sql.Bit, bo).input('from', sql.Date, day).input('before', sql.Date, day && addDays(day, -1)).query(text);
+    for (const [bo, day] of [[0, from], [1, removeFrom]]) {
+      await run('DELETE c FROM dwh.LoyaltyProgramCards c JOIN #the t ON t.CardId = c.CardId AND t.Bo = @bo WHERE c.ProgramId = @id AND (@from IS NULL OR c.TuNgay >= @from)', bo, day);
+      if (day) await run('UPDATE c SET DenNgay = @before FROM dwh.LoyaltyProgramCards c JOIN #the t ON t.CardId = c.CardId AND t.Bo = @bo WHERE c.ProgramId = @id AND (c.DenNgay IS NULL OR c.DenNgay >= @from)', bo, day);
+    }
+    await run('INSERT INTO dwh.LoyaltyProgramCards (ProgramId, CardId, PhanTram, TuNgay) SELECT @id, CardId, PhanTram, @from FROM #the WHERE Bo = 0', 0, from);
     await new sql.Request(tx).batch('DROP TABLE #the');
     await tx.commit();
     return true;

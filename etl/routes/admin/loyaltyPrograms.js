@@ -1,5 +1,5 @@
 // routes/admin/loyaltyPrograms.js — Trang "Chương trình tích điểm" (bản 15.0): khai chương trình cho "Báo cáo các chương trình tích điểm" (bc-tich-diem.md).
-// Pool DWH_PROMO_IMPORTER như các trang chiến dịch khác. Chỉ trả số tổng, không trả thông tin khách hàng.
+// Pool DWH_PROMO_IMPORTER như các trang chiến dịch khác. Danh sách chương trình chỉ có số tổng; tên khách chỉ hiện ở danh sách thẻ của từng chương trình.
 const express = require('express');
 const multer = require('multer');
 const { sql, getPool } = require('../../db');
@@ -176,6 +176,7 @@ router.put('/:id', handle(async (req, res) => {
   }
   if (!closed && p.denNgay < today) fail('Đến ngày đã qua. Muốn dừng ngay thì bấm "Kết thúc chương trình".');
   if (changed && old.daMo) {
+    if (old.theoDanhSach !== p.theoDanhSach) fail('Chương trình đã bắt đầu, không đổi được "Khách áp dụng" vì sẽ mất điểm đã tính của các ngày trước. Bấm "Kết thúc chương trình" rồi "Nhân bản" để tạo chương trình mới.');
     if (old.tuNgay !== p.tuNgay) fail('Chương trình đã bắt đầu, không đổi được từ ngày.');
     // DSMART16 chỉ giữ bill tháng này: sửa điều kiện giữa chừng thì bill tháng trước không tính lại được.
     if (old.tuNgay < `${today.slice(0, 7)}-01`) fail('Chương trình đã có bill từ tháng trước, không đổi được điều kiện, siêu thị, điểm tối đa vì không tính lại được bill cũ. Bấm "Kết thúc chương trình" rồi "Nhân bản" để chạy điều kiện mới.');
@@ -230,10 +231,19 @@ router.post('/:id/duplicate', handle(async (req, res) => {
   const p = await loadOr404(req, res, pool);
   if (!p) return;
   // Bản sao ở trạng thái tạm dừng, để sửa ngày và điều kiện trước khi cho chạy.
-  const result = await bindProgram(pool.request(), { ...p, name: name.slice(0, 200) }).input('isActive', sql.Bit, 0).input('createdBy', sql.NVarChar(50), req.admin.username).query(INSERT_SQL);
-  const id = result.recordset[0].Id;
-  await pool.request().input('id', sql.Int, id).input('src', sql.Int, p.id)
-    .query('INSERT INTO dwh.LoyaltyProgramCards (ProgramId, CardId, PhanTram) SELECT @id, CardId, PhanTram FROM dwh.LoyaltyProgramCards WHERE ProgramId = @src AND DenNgay IS NULL');
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
+  let id;
+  try {
+    const result = await bindProgram(new sql.Request(tx), { ...p, name: name.slice(0, 200) }).input('isActive', sql.Bit, 0).input('createdBy', sql.NVarChar(50), req.admin.username).query(INSERT_SQL);
+    id = result.recordset[0].Id;
+    await new sql.Request(tx).input('id', sql.Int, id).input('src', sql.Int, p.id)
+      .query('INSERT INTO dwh.LoyaltyProgramCards (ProgramId, CardId, PhanTram) SELECT @id, CardId, PhanTram FROM dwh.LoyaltyProgramCards WHERE ProgramId = @src AND DenNgay IS NULL');
+    await tx.commit();
+  } catch (err) {
+    await tx.rollback().catch(() => {});
+    throw err;
+  }
   await logAction(req, { module: MODULE, actionType: 'NHAN_BAN_CT_TICH_DIEM', targetObject: name, description: `Nhân bản chương trình tích điểm "${name}" (Id ${id}) từ Id ${p.id}, đang tạm dừng` });
   res.status(201).json({ id });
 }));
@@ -276,7 +286,7 @@ const MAX_SHOWN_CARDS = 200;
 async function loadListProgram(req, res, pool, { editing = true } = {}) {
   const p = await loadOr404(req, res, pool);
   if (!p) return null;
-  if (!p.theoDanhSach) fail('Chương trình này áp dụng cho tất cả thẻ. Chọn "Theo danh sách thẻ" rồi lưu chương trình trước.');
+  if (!p.theoDanhSach) fail('Chương trình này áp dụng cho tất cả thẻ. Ở ô "Khách áp dụng" chọn "Chỉ các thẻ trong danh sách" rồi lưu chương trình trước.');
   if (editing && statusOf(p, nowVn()) === 'DONG') fail('Chương trình đã đóng, không sửa danh sách thẻ được. Bấm "Nhân bản" để tạo chương trình mới, danh sách thẻ được chép theo.');
   return p;
 }
@@ -366,9 +376,10 @@ router.post('/:id/cards/import', upload.single('file'), handle(async (req, res) 
   const old = new Map(existing.map(r => [makeKey(r.maThe), r]));
   const upserts = rows.filter((r) => { const o = old.get(makeKey(r.maThe)); return !o || fields.some(f => (o[f] ?? null) !== (r[f] ?? null)); });
   if (upserts.length || plan.toDelete.length) {
-    if (!await cardList.saveCards(pool, p, { upserts, removes: plan.toDelete.map(r => r.maThe), from })) fail(CONFLICT);
+    if (!await cardList.saveCards(pool, p, { upserts, removes: plan.toDelete.map(r => r.maThe), from, removeFrom: effectiveDay(p, 'today') })) fail(CONFLICT);
     await logAction(req, { module: MODULE, actionType: 'NHAP_THE_CT_TICH_DIEM', targetObject: p.name, description: `Nhập danh sách thẻ của "${p.name}" (Id ${p.id}), có hiệu lực ${dayText(from)}: ${planText(plan)}` });
-    notes.unshift(`Có hiệu lực ${dayText(from)}.`);
+    if (plan.toDelete.length && p.daMo) notes.unshift('Thẻ bị bỏ thôi tính từ hôm nay, điểm các ngày trước giữ nguyên.');
+    if (upserts.length) notes.unshift(`Thẻ thêm mới, đổi % được tính ${dayText(from)}.`);
   }
   res.json({ ...planSummary(plan), rowErrors, notes });
 }));
@@ -389,9 +400,14 @@ router.post('/:id/cards', handle(async (req, res) => {
   const rows = await checkOnDsmart(cards, rowErrors, notes);
   if (!rows.length) return res.status(400).json({ error: `Không thêm được thẻ nào: ${rowErrors.slice(0, 10).join('; ')}` });
   const from = effectiveDay(p, body.tinhTu);
-  if (!await cardList.saveCards(pool, p, { upserts: rows, from })) fail(CONFLICT);
-  await logAction(req, { module: MODULE, actionType: 'THEM_THE_CT_TICH_DIEM', targetObject: p.name, description: `Thêm ${rows.length} thẻ vào "${p.name}" (Id ${p.id}), có hiệu lực ${dayText(from)}: ${rows.slice(0, 20).map(r => r.maThe).join(', ')}` });
-  res.json({ added: rows.length, rowErrors, notes: [`Có hiệu lực ${dayText(from)}.`, ...notes] });
+  const old = new Map((await cardList.listCards(pool, p.id)).map(c => [makeKey(c.maThe), c]));
+  const isOld = (r) => old.has(makeKey(r.maThe));
+  if (isBlank(body.phanTram)) rows.filter(isOld).forEach((r) => { r.phanTram = old.get(makeKey(r.maThe)).phanTram; }); // để trống % không được xoá % riêng đang có
+  const upserts = rows.filter((r) => { const o = old.get(makeKey(r.maThe)); return !o || o.phanTram !== r.phanTram || (body.tinhTu === 'start' && o.tuNgay !== from); });
+  if (upserts.length && !await cardList.saveCards(pool, p, { upserts, from })) fail(CONFLICT);
+  await logAction(req, { module: MODULE, actionType: 'THEM_THE_CT_TICH_DIEM', targetObject: p.name, description: `Thêm hoặc đổi ${upserts.length} thẻ của "${p.name}" (Id ${p.id}), có hiệu lực ${dayText(from)}: ${upserts.slice(0, 20).map(r => r.maThe).join(', ')}` });
+  const added = upserts.filter(r => !isOld(r)).length;
+  res.json({ added, updated: upserts.length - added, unchanged: rows.length - upserts.length, rowErrors, notes: [...(upserts.length ? [`Được tính ${dayText(from)}.`] : []), ...notes] });
 }));
 
 router.delete('/:id/cards/:maThe', handle(async (req, res) => {
@@ -401,7 +417,7 @@ router.delete('/:id/cards/:maThe', handle(async (req, res) => {
   const maThe = String(req.params.maThe).trim().toUpperCase();
   if (!(await cardList.listCards(pool, p.id)).some(c => c.maThe.toUpperCase() === maThe)) return res.status(404).json({ error: 'Thẻ này không có trong danh sách' });
   const from = effectiveDay(p, 'today');
-  if (!await cardList.saveCards(pool, p, { removes: [maThe], from })) fail(CONFLICT);
+  if (!await cardList.saveCards(pool, p, { removes: [maThe], removeFrom: from })) fail(CONFLICT);
   await logAction(req, { module: MODULE, actionType: 'BO_THE_CT_TICH_DIEM', targetObject: p.name, description: `Bỏ thẻ ${maThe} khỏi "${p.name}" (Id ${p.id}), có hiệu lực ${dayText(from)}` });
   res.json({ ok: true });
 }));
