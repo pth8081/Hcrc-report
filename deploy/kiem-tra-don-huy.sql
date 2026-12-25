@@ -27,8 +27,8 @@ FROM DSMART16.dbo.STRANS s
 WHERE TRAN_DATE >= @tu AND TRANS_CODE IN ('221', '222', '133', '333')
 GROUP BY TRANS_NUM, CAST(TRAN_DATE AS DATE), TRANS_CODE
 HAVING MIN(CASE WHEN STATUS = 'D' OR (STATUS = 'E' AND TRANS_CODE IN ('133', '333')) THEN 1 ELSE 0 END) = 1;
-INSERT #kq93 SELECT 3, N'0', N'3. Bill da huy tren DSMART16 tu ' + CONVERT(CHAR(10), @tu, 120) + N': ban le ' + CAST(SUM(CASE WHEN MaGD IN ('221', '222') THEN 1 ELSE 0 END) AS NVARCHAR(20))
-  + N', nhap hang ' + CAST(SUM(CASE WHEN MaGD IN ('133', '333') THEN 1 ELSE 0 END) AS NVARCHAR(20)) FROM #huy93;
+INSERT #kq93 SELECT 3, N'0', N'3. Bill da huy tren DSMART16 tu ' + CONVERT(CHAR(10), @tu, 120) + N': ban le ' + CAST(ISNULL(SUM(CASE WHEN MaGD IN ('221', '222') THEN 1 ELSE 0 END), 0) AS NVARCHAR(20))
+  + N', nhap hang ' + CAST(ISNULL(SUM(CASE WHEN MaGD IN ('133', '333') THEN 1 ELSE 0 END), 0) AS NVARCHAR(20)) FROM #huy93;
 INSERT #kq93 SELECT 3, N'1', N'3. Chan dung khach hang con giu bill da huy: ' + CAST(COUNT(*) AS NVARCHAR(20)) + N' bill, ' + ISNULL(FORMAT(SUM(CAST(JSON_VALUE(f.Measures, '$.DoanhSo') AS FLOAT)), 'N0'), N'0')
 FROM HCRC_DWH.dwh.ReportFacts f JOIN #huy93 h ON h.Ngay = f.EventDate AND h.Bill = RTRIM(f.EntityCode) COLLATE DATABASE_DEFAULT AND h.MaGD IN ('221', '222')
 WHERE f.Domain = 'khach_hang_giao_dich' AND f.EventDate >= @tu;
