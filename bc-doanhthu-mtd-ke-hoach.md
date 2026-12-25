@@ -9,6 +9,8 @@ khi sửa `rp-server/lib/doanhThuMtdKeHoachRunner.js`,
 
 ## 1. Báo cáo này làm gì
 
+Tài khoản chỉ được cấp vài siêu thị thì chỉ thấy dòng của các siêu thị đó, và "Tổng toàn chuỗi" là tổng của các siêu thị đó (bản 14.97, `hướng_dẫn_báo_cáo.md` mục 16.5).
+
 **Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
 hàng đã đóng cửa" ở bộ lọc thì tính. "Tổng toàn chuỗi" gồm cả nhóm này; LFL và NSO không gồm. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
 

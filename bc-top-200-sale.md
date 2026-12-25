@@ -7,6 +7,8 @@ về cách hệ thống hoạt động.
 
 ## 1. Báo cáo này làm gì
 
+Tài khoản chỉ được cấp vài siêu thị thì xếp hạng trong các siêu thị đó, và điều kiện "bán ở tối thiểu 8 siêu thị" giảm theo số siêu thị được cấp (bản 14.97, `hướng_dẫn_báo_cáo.md` mục 16.5).
+
 **4 sheet** (chọn qua ô "Chọn sheet", xuất gộp 1 file qua "Xuất Excel gộp
 nhiều sheet") — **SỬA bản 17/12/2026, theo yêu cầu người dùng** ("chia
 làm 4 [sheet] cho mart, mini mart riêng"): TRƯỚC bản này chỉ có 2 sheet,

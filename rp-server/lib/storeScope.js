@@ -1,4 +1,4 @@
-// lib/storeScope.js — Phạm vi siêu thị được cấp của người đang xem (bản 14.97, quy tắc E4). filterValues.__storeScope do
+// lib/storeScope.js — Phạm vi siêu thị được cấp của người đang xem (bản 14.97, quy tắc A12). filterValues.__storeScope do
 // máy chủ gắn theo app.UserStoreAccess: null = xem hết, mảng mã điểm = chỉ các siêu thị đó.
 const { sql } = require('../db');
 const { loadDiemStkMapping, directDbKhoField } = require('./diemStkMapping');

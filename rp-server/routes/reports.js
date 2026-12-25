@@ -623,7 +623,7 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // không phân biệt được, phải soát DB tay mới biết. Chỉ truy vấn THÊM
     // ở nhánh HIẾM (rỗng) này để phân biệt, không tốn thêm round-trip cho
     // đường thường (có kết quả).
-    if (!result.recordset.length) {
+    if (!result.recordset.length && !scope) { // người bị giới hạn siêu thị thấy danh sách trống là bình thường
       const domainCheck = await pool.request().input('domain', sql.VarChar(50), domain)
         .query('SELECT COUNT(*) AS Cnt FROM dwh.ReportFacts WHERE Domain = @domain');
       const domainRowCount = domainCheck.recordset[0].Cnt;

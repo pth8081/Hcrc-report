@@ -7,6 +7,8 @@ về cách hệ thống hoạt động.
 
 ## 1. Báo cáo này làm gì
 
+Tài khoản chỉ được cấp vài siêu thị thì chỉ thấy bill và khách mua ở các siêu thị đó (bản 14.97, `hướng_dẫn_báo_cáo.md` mục 16.5).
+
 **Theo yêu cầu người dùng 17/12/2026** (phòng Marketing) — với 1 danh sách
 Mã hàng MKT tự khai (xem mục "Mã hàng cần theo dõi" bên dưới), truy ngược
 lại TỪNG BILL đã bán lẻ đúng Mã hàng đó: mua ở siêu thị nào, giá trị từng

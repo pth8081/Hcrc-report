@@ -2,6 +2,8 @@
 
 ## 1. Báo cáo này làm gì
 
+Tài khoản chỉ được cấp vài siêu thị thì chỉ thấy thẻ đã từng mua hàng ở các siêu thị đó (bản 14.97, `hướng_dẫn_báo_cáo.md` mục 16.5).
+
 Danh sách phẳng, **1 dòng/1 THẺ** (`CardId`) — khác "Chân dung khách hàng"
 (1 dòng/giao dịch hoặc 1 dòng/khách hàng) — phục vụ tra cứu/lọc nhanh
 theo nhiều điều kiện cùng lúc:

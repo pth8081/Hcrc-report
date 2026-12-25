@@ -24,6 +24,8 @@ chạy theo bộ lọc `sheet`.
 
 ## 1. Báo cáo này làm gì
 
+Tài khoản chỉ được cấp vài siêu thị thì chỉ thấy số của các siêu thị đó; chỉ tiêu của mã là phần đã chia theo trọng số cho các siêu thị đó (bản 14.97, `hướng_dẫn_báo_cáo.md` mục 16.5).
+
 5 "sheet" (chọn qua bộ lọc **"Chọn sheet"**, gộp lại từ 10 sheet file
 mẫu gốc — sheet nào chỉ là 1 cách lọc/pivot khác của CÙNG 1 bảng thì gộp
 thành 1 phần, xem mục ghi chú ở từng mục dưới đây), đều lọc theo **bộ

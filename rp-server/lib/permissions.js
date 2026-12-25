@@ -184,7 +184,7 @@ async function loadContext(userId) {
   // /:id/store-access) và (2) WorkLocation = "Siêu Thị" (ĐÚNG điều kiện đã
   // dùng cho gợi ý ở routes/users.js — tránh suy nhầm phạm vi cho nhân
   // viên văn phòng/HO chỉ vì tên Phòng ban trùng tên 1 siêu thị nào đó).
-  // Chưa xác định được siêu thị nào thì không cho xem số (mảng rỗng), không phải xem toàn bộ (bản 14.97, quy tắc E4).
+  // Chưa xác định được siêu thị nào thì không cho xem số (mảng rỗng), không phải xem toàn bộ (bản 14.97, quy tắc A12).
   let storeScopeMissing = false;
   if (!isSystemRole && storeScope === null && !user.StoreScopeManuallySet && isStoreStaff(user.WorkLocation)) {
     storeScope = await resolveScopeForDepartment(user.Department);

@@ -1892,9 +1892,32 @@ liệt kê. Dùng hàm có sẵn, không viết lại:
 | Cộng ngay trong SQL | điều kiện như `customerProfileCore.js:newestOnly()` |
 
 **Đầu tháng, DSMART chốt sổ từ mùng 6 đến mùng 10** (`etl/lib/tableSyncEngine.js`): mùng 1 đến mùng 10 job Lịch sử chưa đọc tháng trước nếu job Live đã có số của mọi ngày trong tháng đó
-(`historyCap()`); mùng 1 đến mùng 5 job Live vẫn đọc lùi về tháng trước (`liveMonthFloor()`). 4 nguồn của "Doanh thu cuối ngày" không đi qua 2 hàm này, giữ cách riêng theo `StrictClosingLag`.
+(`historyCap()`); mùng 1 đến mùng 5 job Live vẫn đọc lùi về tháng trước (`liveMonthFloor()`), từ 0 giờ mùng 6 giờ Việt Nam thì
+dừng hẳn vì DSMART có thể đang dọn dở. Trong mùng 1 đến mùng 5 mà số của quá nửa số kho cùng tụt trên 30% thì giữ số cũ (`salesDayReconcile.js:isBeingPurged()`). 4 nguồn của "Doanh thu cuối ngày" không đi qua 2 hàm này, giữ cách riêng theo `StrictClosingLag`.
 
 **VIEW Lịch sử mới** ghép các bảng `STRANS_YYYYMM` với `STRANS_EOM` phải loại khỏi `STRANS_EOM` các tháng đã có bảng riêng, xem biến `@archivedMonths` trong các file ở `deploy/VIEW DSMART16_EOM/`.
+
+## 16.5. Siêu thị người xem được cấp (bản 14.97, quy tắc A12)
+
+Phạm vi do máy chủ gắn vào `filterValues.__storeScope`: `null` là xem hết, mảng mã điểm là chỉ các siêu thị đó, mảng rỗng là chưa xác định được siêu thị nên không có số.
+
+| Loại báo cáo | Cách lọc, `rp-server/lib/storeScope.js` |
+|---|---|
+| `directDb` | Tự lọc khi nguồn số liệu có cột `STK_ID`, `StkId`, `MaChiNhanh` hoặc `MaKho` và báo cáo dùng cột đó. Bảng giá, khuyến mại, danh mục nằm ở `SHARED_DOMAIN_RE` thì xem chung |
+| Đã có ô lọc siêu thị | Khai tên ô ở `STORE_FILTERS`: giá trị chọn bị thu về phạm vi được cấp |
+| Dựng dòng từ danh sách siêu thị | `scopedMapping()`, hoặc `loadRevenueStores(..., { onlyInScope: true })` |
+| Còn lại | `loadStoreScope(filterValues)` rồi hỏi `hasStk()`, `hasMaDiem()` |
+
+Báo cáo mới có số theo siêu thị PHẢI lọc theo 1 trong các cách trên. Cách thử: tài khoản chỉ có siêu thị 001 xem trên đủ số liệu phải ra y hệt tài khoản xem hết trên bộ số liệu chỉ có siêu thị 001.
+
+Điểm riêng của từng báo cáo khi tài khoản bị giới hạn:
+- **Doanh thu theo ngành hàng (HCRC, LĐTĐ)**: chỉ tiêu từng ngành khai chung cả công ty nên không hiện; chỉ tiêu ở dòng tổng là của các siêu thị được cấp.
+- **Weekly Post**: chỉ tiêu của mã là phần đã chia theo trọng số cho các siêu thị được cấp.
+- **Forecast Post**: chỉ hiện mã có áp dụng cho siêu thị được cấp.
+- **Top 200 Sale**: xếp hạng trong các siêu thị được cấp; điều kiện "bán ở tối thiểu 8 siêu thị" giảm theo số siêu thị được cấp.
+- **Thẻ khách hàng**: thẻ không ghi thuộc siêu thị nào, nên hiện thẻ đã từng mua ở siêu thị được cấp.
+- **Check lệch thuế RV_ORDER**: nguồn không có cột siêu thị, nên vẫn hiện như nhau cho mọi tài khoản được cấp báo cáo.
+- **"Báo cáo tự do", "Hỏi đáp AI"**: nguồn không tách được theo siêu thị thì báo không mở được.
 
 ## 17. Danh mục báo cáo — TOÀN BỘ báo cáo đã có + file hướng dẫn riêng
 
@@ -1942,6 +1965,15 @@ cập nhật nếu chỉ sửa báo cáo đã có (file hướng dẫn riêng t�
 | `bc-check-lech-thue-rvorder` | Check lệch thuế RV_ORDER | `bc-check-lech-thue-rvorder.md` |
 | `bc-ban-buon-chi-tiet` | Bán buôn chi tiết theo khách hàng | `bc-ban-buon-chi-tiet.md` |
 | `bc-doanh-thu-tong-hop-hcrc` | Báo cáo tổng hợp doanh thu siêu thị hàng ngày | `bc-doanh-thu-tong-hop-hcrc.md` |
+| `bc-doanh-thu-tong-hop-ldtd` | Báo cáo tổng hợp doanh thu siêu thị hàng ngày (LĐTĐ) | `bc-doanh-thu-tong-hop-hcrc.md` |
+| `top5-mart-doanhthu-cao` | Top 5 Mart — Doanh thu Cao nhất | `bc-top5-chi-nhanh.md` |
+| `top5-mart-doanhthu-thap` | Top 5 Mart — Doanh thu Thấp nhất | `bc-top5-chi-nhanh.md` |
+| `top5-mart-giaodich-cao` | Top 5 Mart — Giao dịch Cao nhất | `bc-top5-chi-nhanh.md` |
+| `top5-mart-giaodich-thap` | Top 5 Mart — Giao dịch Thấp nhất | `bc-top5-chi-nhanh.md` |
+| `top5-minimart-doanhthu-cao` | Top 5 Minimart — Doanh thu Cao nhất | `bc-top5-chi-nhanh.md` |
+| `top5-minimart-doanhthu-thap` | Top 5 Minimart — Doanh thu Thấp nhất | `bc-top5-chi-nhanh.md` |
+| `top5-minimart-giaodich-cao` | Top 5 Minimart — Giao dịch Cao nhất | `bc-top5-chi-nhanh.md` |
+| `top5-minimart-giaodich-thap` | Top 5 Minimart — Giao dịch Thấp nhất | `bc-top5-chi-nhanh.md` |
 | `bc-kinh-doanh-theo-tuan` | Báo cáo kinh doanh theo tuần | `bc-kinh-doanh-theo-tuan.md` |
 | `bc-khach-hang-theo-tuan` | Báo cáo khách hàng theo tuần | `bc-khach-hang-theo-tuan.md` (dùng chung domain/VIEW với báo cáo trên) |
 | `bc-brg-weekly-post` | BRG Weekly Post (1 báo cáo, bộ lọc "Chọn sheet" chuyển giữa 5 phần — bản 11.26, THAY THẾ 5 ReportId `bc-brg-post-*` bản 11.24) | `bc-brg-weekly-post.md` |

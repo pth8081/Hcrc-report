@@ -37,6 +37,9 @@ khác chưa dùng cờ này) — theo đúng góp ý người dùng. Xem mục 1
 
 ## 1. Yêu cầu nghiệp vụ (đã chốt qua nhiều vòng trao đổi với người dùng)
 
+Tài khoản chỉ được cấp vài siêu thị thì mọi khối chỉ tính các siêu thị đó. Chỉ tiêu từng ngành hàng khai chung cả công ty nên không hiện, chỉ tiêu ở dòng tổng là của các siêu
+thị đó (bản 14.97, `hướng_dẫn_báo_cáo.md` mục 16.5). Báo cáo nhập hàng: ô "Chi nhánh" trước đây chọn vào thì bị trống vì mã kho có dấu cách thừa, nay lọc đúng.
+
 **Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
 hàng đã đóng cửa" ở bộ lọc thì tính. 2 báo cáo doanh thu theo ngành hàng (HCRC, LĐTĐ) hiện thêm khối "CỬA HÀNG ĐÃ ĐÓNG CỬA", không có chỉ tiêu
 riêng; khối toàn hệ thống gồm cả khối này. Báo cáo nhập hàng không đổi. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
