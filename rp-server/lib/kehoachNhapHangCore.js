@@ -134,13 +134,18 @@ async function fetchChoGiao(dwhPool, toDate) {
     .input('fromDate', sql.Date, fromDate)
     .input('toDate', sql.Date, toDate)
     .query(`
-      WITH Deduped AS (
-        SELECT EntityCode, EventDate, Dimensions, Measures,
-               ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
-        FROM dwh.ReportFacts
-        WHERE Domain = @domain AND EventDate >= @eventDateBound AND EventDate <= @toDate
-      ),
-      Rows AS (
+      SET NOCOUNT ON;
+      -- Chỉ đơn có dòng đặt hẹn giao trong kỳ mới có mặt ở kết quả, nên tìm các đơn đó trước rồi mới đọc dòng của chúng (bản 15.6). Trước đó đọc và tách JSON mọi dòng của 180 ngày.
+      SELECT DISTINCT SoDon INTO #Don FROM dwh.ReportFacts WITH (FORCESEEK)
+      WHERE Domain = @domain AND EventDate >= @eventDateBound AND EventDate <= @toDate AND LoaiGiaoDich IN ('130', '330') AND SoDon IS NOT NULL
+        AND TRY_CONVERT(DATE, JSON_VALUE(Dimensions, '$.NgayGiao')) BETWEEN @fromDate AND @toDate;
+      SELECT EntityCode, EventDate, Dimensions, Measures, __rn INTO #Dong FROM (
+        SELECT f.EntityCode, f.EventDate, f.Dimensions, f.Measures,
+               ROW_NUMBER() OVER (PARTITION BY CASE WHEN f.EntityCode IS NULL THEN CAST(f.Id AS NVARCHAR(30)) ELSE f.EntityCode END, f.EventDate ORDER BY f.SyncedAt DESC, f.Id DESC) AS __rn
+        FROM #Don d INNER LOOP JOIN dwh.ReportFacts f WITH (FORCESEEK) ON f.SoDon = d.SoDon
+        WHERE f.Domain = @domain AND f.EventDate >= @eventDateBound AND f.EventDate <= @toDate
+      ) x WHERE __rn = 1;
+      WITH Rows AS (
         SELECT
           JSON_VALUE(Dimensions, '$.MaKho') AS MaKho,
           JSON_VALUE(Dimensions, '$.SoDon') AS SoDon,
@@ -148,7 +153,7 @@ async function fetchChoGiao(dwhPool, toDate) {
           JSON_VALUE(Dimensions, '$.LoaiGiaoDich') AS LoaiGiaoDich,
           TRY_CONVERT(DATE, JSON_VALUE(Dimensions, '$.NgayGiao')) AS NgayGiao,
           CAST(JSON_VALUE(Measures, '$.ThanhTien') AS DECIMAL(18,4)) AS ThanhTien
-        FROM Deduped WHERE __rn = 1
+        FROM #Dong
       ),
       PerItem AS (
         SELECT MaKho, SoDon, MaHang,

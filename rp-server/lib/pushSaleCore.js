@@ -224,7 +224,7 @@ async function fetchActuals(dwhPool, maHangList, from, to, stkIds, excludeStkIds
       }
       const result = await request.query(`
         SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
-        FROM dwh.ReportFacts
+        FROM dwh.ReportFacts WITH (FORCESEEK)
         WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
           AND ${column} IN (${inClause})${stkClause}${excludeClause}
       `);
@@ -317,7 +317,7 @@ async function fetchPromoDayCounts(dwhPool, maHangList, from, to, stkIds, exclud
     // dụng nữa.
     const result = await request.query(`
       SELECT MaHangHienThi, NgayBatDau, NgayKetThuc
-      FROM dwh.ReportFacts
+      FROM dwh.ReportFacts WITH (FORCESEEK)
       WHERE Domain = @domain AND MaHangHienThi IN (${placeholders.join(',')})${stkClause}${excludeClause}
         AND TrangThai = '1' AND NgayBatDau <= @to AND NgayKetThuc >= @from
     `);

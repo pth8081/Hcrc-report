@@ -87,7 +87,7 @@ function readDeptId(dimensions) {
 async function fetchTonKhoGiaTriRows(pool) {
   const result = await pool.request().query(`
     SELECT EntityCode, Dimensions, Measures
-    FROM dwh.ReportFacts
+    FROM dwh.ReportFacts WITH (FORCESEEK)
     WHERE Domain = 'tonkho_gtri_nganhhang'
   `);
   return result.recordset.map(r => ({

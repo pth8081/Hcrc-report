@@ -543,7 +543,7 @@ async function fetchActualSales(dwhPool, skuMaster, from, to) {
       const inClause = placeholders.join(',');
       const result = await request.query(`
         SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
-        FROM dwh.ReportFacts
+        FROM dwh.ReportFacts WITH (FORCESEEK)
         WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
           AND ${column} IN (${inClause})
       `);
@@ -646,7 +646,7 @@ async function fetchSkuDisplayNames(dwhPool, skuMaster) {
       SELECT Code, Dimensions, EventDate FROM (
         SELECT ${column} AS Code, Dimensions, EventDate,
           ROW_NUMBER() OVER (PARTITION BY ${column} ORDER BY EventDate DESC) AS rn
-        FROM dwh.ReportFacts
+        FROM dwh.ReportFacts WITH (FORCESEEK)
         WHERE Domain = @domain AND EventDate >= @since AND ${column} IN (${placeholders.join(',')})
       ) t WHERE rn = 1
     `);
@@ -759,7 +759,7 @@ async function fetchCurrentStock(dwhPool, skuMaster) {
     const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
     const result = await request.query(`
       SELECT Dimensions, Measures
-      FROM dwh.ReportFacts
+      FROM dwh.ReportFacts WITH (FORCESEEK)
       WHERE Domain = @domain AND EventDate >= @snapshotDate
         AND MaHangHienThi IN (${placeholders.join(',')})
     `);

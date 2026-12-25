@@ -176,21 +176,21 @@ async function fetchOrdersWithReceipts(pool, filters, filterValues) {
   const orderCodes = sqlCodes(TRANS_CODE_DAT);
   const result = await request.query(hasRange ? `
     SELECT DISTINCT SoDon AS SoDonXem, CASE WHEN LoaiGiaoDich IN (${orderCodes}) THEN 1 ELSE 0 END AS LaDat INTO #DonXem
-    FROM dwh.ReportFacts
+    FROM dwh.ReportFacts WITH (FORCESEEK)
     WHERE Domain = @domain AND ${rangeConditions.join(' AND ')} AND SoDon <> '';
 
     SELECT f.SoDon, f.MaKho, f.MaDiem, MIN(f.EventDate) AS NgayDat
     FROM (SELECT DISTINCT SoDonXem FROM #DonXem) x
-    INNER JOIN dwh.ReportFacts f ON f.SoDon = x.SoDonXem
+    INNER JOIN dwh.ReportFacts f WITH (FORCESEEK) ON f.SoDon = x.SoDonXem
     WHERE f.Domain = @domain AND f.LoaiGiaoDich IN (${orderCodes})
     GROUP BY f.SoDon, f.MaKho, f.MaDiem;
 
     SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
-    FROM #DonXem INNER JOIN dwh.ReportFacts ON SoDon = SoDonXem
+    FROM #DonXem INNER JOIN dwh.ReportFacts WITH (FORCESEEK) ON SoDon = SoDonXem
     WHERE LaDat = 1 AND NOT (${rangeConditions.join(' AND ')}) AND ${otherConditions.join(' AND ')};
   ` : `
     SELECT SoDon, MaKho, MaDiem, MIN(EventDate) AS NgayDat
-    FROM dwh.ReportFacts
+    FROM dwh.ReportFacts WITH (FORCESEEK)
     WHERE Domain = @domain AND LoaiGiaoDich IN (${orderCodes}) AND SoDon <> ''
     GROUP BY SoDon, MaKho, MaDiem;
   `);

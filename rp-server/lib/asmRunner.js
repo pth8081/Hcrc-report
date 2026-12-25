@@ -420,7 +420,7 @@ async function loadDoanhThuTheoMaHang(pool, maHangList, stkIds, fromDate, toDate
       SELECT f.StkId, f.MaHangHienThi,
              CAST(JSON_VALUE(f.Measures, '$.DoanhThu') AS DECIMAL(18,4)) AS DoanhThu,
              ROW_NUMBER() OVER (PARTITION BY f.EntityCode, f.EventDate ORDER BY f.SyncedAt DESC, f.Id DESC) AS rn
-      FROM dwh.ReportFacts f
+      FROM dwh.ReportFacts f WITH (FORCESEEK)
       JOIN #MaHangQuyHoach m ON m.MaHang = f.MaHangHienThi
       WHERE f.Domain = @domain AND f.EventDate BETWEEN @tuNgay AND @denNgay
         AND f.StkId IN (${stkParams.join(', ')})

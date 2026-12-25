@@ -135,19 +135,15 @@ async function fetchLatestSkuCatalogInfo(pool, maHangList) {
     const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
     const inClause = placeholders.join(',');
     const result = await request.query(`
-      SELECT t.MaHangHienThi, t.Dimensions
-      FROM dwh.ReportFacts t
-      INNER JOIN (
-        SELECT MaHangHienThi, MAX(EventDate) AS MaxDate
-        FROM dwh.ReportFacts
-        WHERE Domain = @domain AND MaHangHienThi IN (${inClause})
-        GROUP BY MaHangHienThi
-      ) latest ON latest.MaHangHienThi = t.MaHangHienThi AND latest.MaxDate = t.EventDate
-      WHERE t.Domain = @domain AND t.MaHangHienThi IN (${inClause})
+      SELECT x.MaHangHienThi, f.Dimensions
+      FROM (
+        SELECT Id, MaHangHienThi, ROW_NUMBER() OVER (PARTITION BY MaHangHienThi ORDER BY EventDate DESC, Id DESC) AS rn
+        FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND MaHangHienThi IN (${inClause})
+      ) x JOIN dwh.ReportFacts f ON f.Id = x.Id
+      WHERE x.rn = 1
     `);
     for (const row of result.recordset) {
       const key = String(row.MaHangHienThi || '').trim();
-      if (map.has(key)) continue; // nhiều dòng CÙNG ngày (khác siêu thị/bill) -> lấy dòng ĐẦU gặp, đều cùng Tên hàng/Ngành hàng
       const dims = row.Dimensions ? JSON.parse(row.Dimensions) : {};
       map.set(key, {
         tenHang: dims.TenHang || null,
@@ -189,7 +185,7 @@ async function fetchBillLevelRows(pool, maHangList, from, to) {
     const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
     const result = await request.query(`
       SELECT TOP (@cap) Id, EventDate, StkId, MaHangHienThi, Dimensions, Measures
-      FROM dwh.ReportFacts
+      FROM dwh.ReportFacts WITH (FORCESEEK)
       WHERE Domain = @domain AND MaHangHienThi IN (${placeholders.join(',')})
         AND EventDate BETWEEN @from AND @to
       ORDER BY EventDate DESC, Id DESC

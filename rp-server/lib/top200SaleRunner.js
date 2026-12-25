@@ -190,7 +190,7 @@ async function fetchChainSalesAggregate(pool, from, to) {
         CAST(JSON_VALUE(Measures, '$.SoLuongBanLe') AS DECIMAL(18,4)) AS Qty,
         CAST(JSON_VALUE(Measures, '$.DoanhThuBanLe') AS DECIMAL(18,4)) AS Rev,
         ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
-      FROM dwh.ReportFacts
+      FROM dwh.ReportFacts WITH (FORCESEEK)
       WHERE Domain = @domain AND EventDate BETWEEN @dateFrom AND @dateTo
     ) Deduped
     WHERE __rn = 1
@@ -314,7 +314,7 @@ async function fetchStockMap(dwhPool, activeStores, neededSkuCodes) {
           MaChiNhanh, MaHangHienThi,
           CAST(JSON_VALUE(Measures, '$.SoLuongTon') AS DECIMAL(18,4)) AS Value,
           ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
-        FROM dwh.ReportFacts
+        FROM dwh.ReportFacts WITH (FORCESEEK)
         WHERE Domain = @domain AND EventDate < @beforeDate
           AND MaChiNhanh IN (${stkPlaceholders.join(',')})
           AND MaHangHienThi IN (${skuPlaceholders.join(',')})

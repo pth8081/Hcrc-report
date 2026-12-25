@@ -589,7 +589,11 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // không phải Object.keys(). Field KHÔNG có cột persisted vẫn rơi về
     // JSON_VALUE(...) như cũ, không đổi hành vi.
     const persistedColumnNames = new Set(Object.values(PERSISTED_DIMENSION_COLUMNS));
-    const columnExpr = (f) => (storesFromRevenue ? 'EntityCode' : persistedColumnNames.has(f) ? `[${f}]` : `JSON_VALUE(Dimensions, '$.${f}')`);
+    // Trường có chỉ mục riêng trên dwh.ReportFacts (dwh/schema.sql): dòng mới nhất của từng giá trị tìm được ngay trên chỉ mục, chỉ các dòng đó mới phải mở ra đọc nhãn
+    // (bản 15.6). Trước đó mở và sắp xếp mọi dòng của mọi năm. Trường khác vẫn đi cách cũ, các nguồn đó nhỏ.
+    const INDEXED = { STK_ID: 'StkId', MaNCC: 'MaNCC', MaHang: 'MaHang', MaNganhHang: 'MaNganhHang', MaHangHienThi: 'MaHangHienThi', MaChiNhanh: 'MaChiNhanh', MaKho: 'MaKho' };
+    const indexedColumn = storesFromRevenue ? null : INDEXED[valueField];
+    const columnExpr = (f) => (storesFromRevenue ? 'EntityCode' : f === valueField && indexedColumn ? `[${indexedColumn}]` : persistedColumnNames.has(f) ? `[${f}]` : `JSON_VALUE(Dimensions, '$.${f}')`);
     const valueExpr = columnExpr(valueField);
     const labelExpr = columnExpr(labelField || valueField);
 
@@ -611,6 +615,13 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     const result = await optionsRequest
       .query(storesFromRevenue ? `
         SELECT DISTINCT EntityCode AS value, EntityCode AS label FROM dwh.ReportFacts WHERE Domain = @domain AND EntityCode IS NOT NULL${scopeSql}
+      ` : indexedColumn ? `
+        SELECT x.value, ${labelField && labelField !== valueField ? `JSON_VALUE(f.Dimensions, '$.${labelField}')` : 'x.value'} AS label
+        FROM (
+          SELECT Id, ${valueExpr} AS value, ROW_NUMBER() OVER (PARTITION BY ${valueExpr} ORDER BY EventDate DESC, Id DESC) AS rn
+          FROM dwh.ReportFacts WHERE Domain = @domain AND ${valueExpr} IS NOT NULL${scopeSql}
+        ) x JOIN dwh.ReportFacts f ON f.Id = x.Id
+        WHERE x.rn = 1 ORDER BY label
       ` : `
         ;WITH ranked AS (
           SELECT

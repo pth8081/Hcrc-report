@@ -54,10 +54,14 @@ async function fetchSupplierInfoByMaHang(dwhPool, maHangList) {
     request.input('since', sql.Date, sinceDate);
     const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
     const result = await request.query(`
-      SELECT MaHang, MaHangHienThi, EventDate, Dimensions
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain AND EventDate >= @since
-        AND (MaHang IN (${placeholders.join(',')}) OR MaHangHienThi IN (${placeholders.join(',')}))
+      SELECT f.MaHang, f.MaHangHienThi, f.EventDate, f.Dimensions
+      -- 2 nhánh riêng (bản 15.6), mỗi nhánh dò đúng chỉ mục của mã hàng. Viết "mã này HOẶC mã kia" trong 1 điều kiện thì SQL Server quét cả nguồn nhập hàng, hơn 40 giây.
+      FROM (
+        SELECT Id FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @since AND MaHang IN (${placeholders.join(',')})
+        UNION
+        SELECT Id FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @since AND MaHangHienThi IN (${placeholders.join(',')})
+      ) i INNER LOOP JOIN dwh.ReportFacts f ON f.Id = i.Id
+      WHERE f.Domain = @domain
         -- SỬA (bản 14.20, phát hiện qua review độc lập) — LOẠI dòng
         -- LoaiGiaoDich='317' (nhập khuyến mại giá 0 đồng) khỏi NGUỒN TRA
         -- NCC "THẬT" này. VIEW nguồn bắt đầu điền Mã NCC/Tên NCC SUY ĐOÁN
@@ -77,8 +81,8 @@ async function fetchSupplierInfoByMaHang(dwhPool, maHangList) {
         -- đồng bộ từ trước bản 11.74 khi dimension LoaiGiaoDich chưa tồn
         -- tại) ra khỏi kết quả — không chỉ đúng dòng 317 cần loại, làm
         -- giảm tỷ lệ tra được NCC cho các mã hàng cũ.
-        AND ISNULL(LoaiGiaoDich, '') <> '317'
-      ORDER BY EventDate DESC
+        AND ISNULL(f.LoaiGiaoDich, '') <> '317'
+      ORDER BY f.EventDate DESC, f.Id DESC
     `);
     for (const row of result.recordset) {
       const rowMaHangHienThi = String(row.MaHangHienThi || '').trim();

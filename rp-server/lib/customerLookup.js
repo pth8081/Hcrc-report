@@ -11,32 +11,14 @@
 // triệu), qua `WHERE EntityCode IN (...)` — EntityCode đã nằm trong UNIQUE
 // constraint (SourceSystem, Domain, EntityCode, EventDate) của
 // dwh.ReportFacts nên seek nhanh dù domain lớn.
-//
-// Chia lô theo IN_BATCH_SIZE — SAME lý do chunk() ở lib/pushSaleCore.js/
-// lib/brgWeeklyPostCore.js (tránh hàng nghìn tham số/câu lệnh khiến SQL
-// Server biên dịch chậm, bản 11.38).
-const { sql } = require('../db');
+const { queryByEntityCodes } = require('./reportFactsHelpers');
 
 const DOMAIN = 'the_khach_hang';
-const IN_BATCH_SIZE = 2000; // SQL Server nhận tối đa 2.100 tham số 1 câu lệnh
-const PARALLEL_BATCHES = 3;
-
-// Đọc các dòng của `domain` theo danh sách mã thẻ, chia lô, chạy vài lô cùng lúc (bản 15.6: danh sách 200.000 thẻ trước đó là 500 câu lệnh nối đuôi nhau).
-// onRows nhận [{ EntityCode, Dimensions }] của từng lô.
+// Đọc các dòng của `domain` theo danh sách mã thẻ (bản 15.6: 200.000 thẻ trước đó là 500 câu lệnh nối đuôi nhau). onRows nhận [{ EntityCode, Dimensions }].
 async function forEachCardBatch(dwhPool, domain, cardIds, onRows) {
-  let next = 0;
-  const worker = async () => {
-    while (next < cardIds.length) {
-      const batch = cardIds.slice(next, next += IN_BATCH_SIZE);
-      const request = dwhPool.request().input('domain', sql.VarChar(50), domain);
-      const placeholders = batch.map((id, i) => { request.input(`card${i}`, sql.NVarChar(100), id); return `@card${i}`; });
-      const result = await request.query(`
-        SELECT EntityCode, Dimensions FROM dwh.ReportFacts WHERE Domain = @domain AND EntityCode IN (${placeholders.join(',')})
-      `);
-      onRows(result.recordset);
-    }
-  };
-  await Promise.all(Array.from({ length: PARALLEL_BATCHES }, worker));
+  const byCard = await queryByEntityCodes(dwhPool, domain, cardIds, () => `
+    SELECT f.EntityCode, f.Dimensions FROM #codes c JOIN dwh.ReportFacts f WITH (FORCESEEK) ON f.Domain = @domain AND f.EntityCode = c.Code`, r => [r.EntityCode, r]);
+  onRows(byCard.values());
 }
 
 // loadCustomerInfoByCardIds(dwhPool, cardIds) -> Map<CardId, {custId, tenKhachHang, soDienThoai}>.

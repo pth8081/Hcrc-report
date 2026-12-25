@@ -78,23 +78,23 @@ async function queryChoNhapNcc(pool, pendingFrom, today) {
   req.input('pendingFrom', sql.Date, pendingFrom);
   req.input('today', sql.Date, today);
   const result = await req.query(`
-    WITH RecentOrders AS (
-      SELECT DISTINCT SoDon, MaDiem AS BuId
-      FROM dwh.ReportFacts
-      WHERE Domain = @domain
-        AND LoaiGiaoDich IN ('130','330')
-        AND EventDate >= @pendingFrom AND EventDate <= @today
-    ),
-    OrderLines AS (
+    SET NOCOUNT ON;
+    -- Bảng tạm (bản 15.6): đơn đặt gần đây là vài nghìn đơn, tìm dòng của từng đơn theo chỉ mục SoDon. Viết gộp 1 câu thì SQL Server có lúc dò lại cả nguồn cho từng đơn, chạy gần 1 phút.
+    SELECT DISTINCT SoDon, MaDiem AS BuId INTO #RecentOrders
+    FROM dwh.ReportFacts WITH (FORCESEEK)
+    WHERE Domain = @domain
+      AND LoaiGiaoDich IN ('130','330')
+      AND EventDate >= @pendingFrom AND EventDate <= @today;
+    SELECT * INTO #OrderLines FROM (
       SELECT ro.BuId, ro.SoDon, f.MaHangHienThi, f.MaKho, f.LoaiGiaoDich, f.Measures,
         ROW_NUMBER() OVER (PARTITION BY f.EntityCode, f.EventDate ORDER BY f.SyncedAt DESC, f.Id DESC) AS rn
-      FROM dwh.ReportFacts f
-      INNER JOIN RecentOrders ro
+      FROM #RecentOrders ro
+      INNER LOOP JOIN dwh.ReportFacts f WITH (FORCESEEK)
         ON f.SoDon = ro.SoDon
-        AND f.MaDiem = ro.BuId
+        AND f.MaDiem + N'' = ro.BuId -- cộng chuỗi rỗng để chỉ được dò theo SoDon, không dò theo MaDiem (30 siêu thị, mỗi lần hàng trăm nghìn dòng)
       WHERE f.Domain = @domain
-    ),
-    PerOrder AS (
+    ) lines WHERE rn = 1;
+    WITH PerOrder AS (
       SELECT f.BuId, f.SoDon, f.MaHangHienThi AS SkuCode,
         -- MaKho (bản 11.70) — MAX() thay vì đưa vào RecentOrders/JOIN key,
         -- TRÁNH fan-out nếu 1 đơn (hiếm) có dòng lệch MaKho — xem chú thích
@@ -104,8 +104,7 @@ async function queryChoNhapNcc(pool, pendingFrom, today) {
                  THEN CAST(JSON_VALUE(f.Measures, '$.SoLuong') AS DECIMAL(18,4)) ELSE 0 END) AS SoLuongTheoDon,
         SUM(CASE WHEN f.LoaiGiaoDich IN ('133','333')
                  THEN CAST(JSON_VALUE(f.Measures, '$.SoLuong') AS DECIMAL(18,4)) ELSE 0 END) AS SoLuongThucNhan
-      FROM OrderLines f
-      WHERE f.rn = 1
+      FROM #OrderLines f
       GROUP BY f.BuId, f.SoDon, f.MaHangHienThi
     )
     SELECT BuId, MaKho, SkuCode,
@@ -129,7 +128,7 @@ async function queryDaNhapHomNayNcc(pool, today) {
     FROM (
       SELECT MaDiem, MaKho, MaHangHienThi, Measures,
         ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS rn
-      FROM dwh.ReportFacts
+      FROM dwh.ReportFacts WITH (FORCESEEK)
       WHERE Domain = @domain AND EventDate = @today
         AND LoaiGiaoDich IN ('133','333')
         AND MaHangHienThi IS NOT NULL
@@ -212,7 +211,7 @@ async function loadLatestReceivedDateByEntity(pool) {
           PARTITION BY MaKho, MaDiem, MaHangHienThi
           ORDER BY EventDate DESC
         ) AS rn
-      FROM dwh.ReportFacts
+      FROM dwh.ReportFacts WITH (FORCESEEK)
       WHERE Domain = @domain
         AND LoaiGiaoDich IN ('133','333')
         AND MaHangHienThi IS NOT NULL

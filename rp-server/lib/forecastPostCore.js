@@ -280,13 +280,13 @@ async function fetchRawDailyRows(dwhPool, maHangList, from, to) {
     const [resultByMaHang, resultByMaHangHienThi] = await Promise.all([
       byMaHang.request.query(`
         SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
-        FROM dwh.ReportFacts
+        FROM dwh.ReportFacts WITH (FORCESEEK)
         WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
           AND MaHang IN (${byMaHang.placeholders.join(',')})
       `),
       byMaHangHienThi.request.query(`
         SELECT Id, MaHang, MaHangHienThi, EntityCode, EventDate, SyncedAt, Dimensions, Measures
-        FROM dwh.ReportFacts
+        FROM dwh.ReportFacts WITH (FORCESEEK)
         WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
           AND MaHangHienThi IN (${byMaHangHienThi.placeholders.join(',')})
       `)
@@ -575,7 +575,7 @@ async function fetchStockMap(dwhPool, diemMapping, maHangList) {
           MaChiNhanh, MaHangHienThi, SyncedAt,
           CAST(JSON_VALUE(Measures, '$.SoLuongTon') AS DECIMAL(18,4)) AS Value,
           ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
-        FROM dwh.ReportFacts
+        FROM dwh.ReportFacts WITH (FORCESEEK)
         WHERE Domain = @domain AND EventDate < @beforeDate
           AND MaChiNhanh IN (${stkPlaceholders.join(',')})
           AND MaHangHienThi IN (${skuPlaceholders.join(',')})

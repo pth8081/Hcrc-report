@@ -201,7 +201,7 @@ async function fetchRawRows(pool, domain, from, to) {
     .input('to', sql.Date, to)
     .query(`
       SELECT EntityCode, EventDate, Dimensions, Measures, SyncedAt
-      FROM dwh.ReportFacts
+      FROM dwh.ReportFacts WITH (FORCESEEK)
       WHERE Domain = @domain AND EventDate BETWEEN @from AND @to
     `);
   return result.recordset.map(r => ({

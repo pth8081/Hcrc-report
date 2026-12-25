@@ -352,6 +352,9 @@ function buildFilterConditions(request, definition, filterValues) {
 // cáo "theo mã hàng" domain `doanhthu_sku_nganhhang`, xem
 // rp-server/scripts/seedDoanhThuSkuNganhHangReports.js) — definition KHÔNG
 // khai cờ này giữ NGUYÊN câu SELECT cũ, không tốn thêm chi phí nào.
+// FACTS (bản 15.6): luôn đi theo chỉ mục. Khoảng ngày rộng thì SQL Server hay tính nhầm là quét cả bảng rẻ hơn, và vì các báo cáo dùng chung câu lệnh này nên báo cáo vài trăm
+// dòng cũng bị quét lây cả bảng hàng chục triệu dòng.
+const FACTS = 'dwh.ReportFacts WITH (FORCESEEK)';
 const DEDUP_PARTITION_KEY = "CASE WHEN EntityCode IS NULL THEN CAST(Id AS NVARCHAR(30)) ELSE EntityCode END";
 
 // `skip` (tuỳ chọn): bỏ qua đúng bấy nhiêu dòng đầu, thay cho `page`.
@@ -368,7 +371,7 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
       WITH Deduped AS (
         SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt,
                ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
-        FROM dwh.ReportFacts
+        FROM ${FACTS}
         WHERE ${conditions.join(' AND ')}
       )
       SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
@@ -379,7 +382,7 @@ async function runReport(pool, definition, filterValues = {}, { page = 1, pageSi
     `
     : `
       SELECT Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt
-      FROM dwh.ReportFacts
+      FROM ${FACTS}
       WHERE ${conditions.join(' AND ')}
       ORDER BY EventDate DESC, Id DESC
       OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
@@ -432,7 +435,7 @@ async function fetchGroupedWeightedAverage(pool, definition, filterValues, { gro
       WITH Deduped AS (
         SELECT ${groupExpr} AS GroupKey, ${valueExpr} AS ValueRaw, ${qtyExpr} AS QtyRaw,
                ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
-        FROM dwh.ReportFacts
+        FROM ${FACTS}
         WHERE ${conditions.join(' AND ')}
       )
       SELECT GroupKey,
@@ -446,7 +449,7 @@ async function fetchGroupedWeightedAverage(pool, definition, filterValues, { gro
       SELECT ${groupExpr} AS GroupKey,
              SUM(TRY_CAST(${valueExpr} AS DECIMAL(18,4))) AS TotalValue,
              SUM(TRY_CAST(${qtyExpr} AS DECIMAL(18,4))) AS TotalQty
-      FROM dwh.ReportFacts
+      FROM ${FACTS}
       WHERE ${conditions.join(' AND ')}
       GROUP BY ${groupExpr};
     `;
@@ -512,7 +515,7 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
       WITH Deduped AS (
         SELECT Measures,
                ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
-        FROM dwh.ReportFacts
+        FROM ${FACTS}
         WHERE ${conditions.join(' AND ')}
       )
       SELECT COUNT(*) AS [RowCount], ${selectList}
@@ -521,7 +524,7 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
     `
     : `
       SELECT COUNT(*) AS [RowCount], ${selectList}
-      FROM dwh.ReportFacts
+      FROM ${FACTS}
       WHERE ${conditions.join(' AND ')};
     `;
   const result = await request.query(sqlText);

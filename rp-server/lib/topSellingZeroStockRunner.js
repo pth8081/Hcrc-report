@@ -215,7 +215,7 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
       MAX(MaHangHienThi) AS SkuCode,
       MAX(JSON_VALUE(Dimensions, '$.TenHang')) AS ItemName,
       SUM(CAST(JSON_VALUE(Measures, '$.SoLuongBan') AS DECIMAL(18,4))) AS QtySold
-    FROM dwh.ReportFacts
+    FROM dwh.ReportFacts WITH (FORCESEEK)
     WHERE ${salesWhere}
     GROUP BY EntityCode
     HAVING SUM(CAST(JSON_VALUE(Measures, '$.SoLuongBan') AS DECIMAL(18,4))) > 0

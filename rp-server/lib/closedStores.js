@@ -277,7 +277,7 @@ async function loadClosedStoreBills(pool, from, to) {
     SELECT EntityCode, EventDate, TRY_CAST(JSON_VALUE(Measures, '$.SoBillTotal') AS FLOAT) AS SoBill
     FROM (
       SELECT EntityCode, EventDate, Measures, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC) AS rn
-      FROM dwh.ReportFacts
+      FROM dwh.ReportFacts WITH (FORCESEEK)
       WHERE Domain = @domain AND EventDate BETWEEN @from AND @to AND EntityCode IN (${stkIds.map((_, i) => `@stk${i}`).join(', ')})
     ) t
     WHERE rn = 1

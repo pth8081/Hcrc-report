@@ -69,39 +69,65 @@ function chunkArray(arr, size) {
 }
 
 // Chạy `runChunk(chunk)` (trả về 1 Map hoặc mảng cặp [key,value]) cho từng
-// lô EntityCode, GỘP tất cả Map kết quả lại thành 1 Map duy nhất — dùng
-// chung cho cả 4 hàm loadLatestMeasure*/loadSumOnDate bên dưới.
-async function mapOverEntityCodeChunks(entityCodes, runChunk) {
-  const chunks = chunkArray(entityCodes, ENTITY_CODE_CHUNK_SIZE);
+// lô mã, GỘP tất cả Map kết quả lại thành 1 Map duy nhất.
+async function mapOverEntityCodeChunks(entityCodes, runChunk, chunkSize = ENTITY_CODE_CHUNK_SIZE) {
+  const chunks = chunkArray(entityCodes, chunkSize);
   const chunkResults = await Promise.all(chunks.map(runChunk));
   const merged = new Map();
   for (const m of chunkResults) for (const [k, v] of m) merged.set(k, v);
   return merged;
 }
 
+// queryByEntityCodes (bản 15.6) — chạy 1 câu lệnh trên danh sách EntityCode dài bao nhiêu cũng được. Danh sách được đưa vào bảng tạm #codes(Code), mỗi lô 40.000 mã. Trước
+// đó mỗi lô 1.900 mã viết thẳng vào câu lệnh: báo cáo tồn kho có 300.000 mã là hơn 500 câu lệnh. Truyền bằng XML vì HCRC_DWH production ở mức tương thích cũ, không có OPENJSON.
+// buildSql(request) khai tham số riêng và trả câu SELECT; toEntry(row) trả cặp [mã, giá trị].
+const TEMP_TABLE_CHUNK_SIZE = 40000;
+const escapeXml = (value) => String(value).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+async function queryByEntityCodes(pool, domain, entityCodes, buildSql, toEntry) {
+  if (!entityCodes.length) return new Map();
+  return mapOverEntityCodeChunks(entityCodes, async (chunk) => {
+    const request = pool.request();
+    request.input('domain', sql.VarChar(50), domain);
+    request.input('codesXml', sql.NVarChar(sql.MAX), `<r>${chunk.map(c => `<i>${escapeXml(c)}</i>`).join('')}</r>`);
+    const select = buildSql(request);
+    const result = await request.query(`
+      SET NOCOUNT ON;
+      DECLARE @codes XML = CAST(@codesXml AS XML);
+      SELECT DISTINCT n.i.value('text()[1]', 'NVARCHAR(100)') COLLATE DATABASE_DEFAULT AS Code INTO #codes FROM @codes.nodes('/r/i') n(i);
+      ${select};
+      DROP TABLE #codes;
+    `);
+    return result.recordset.map(toEntry);
+  }, TEMP_TABLE_CHUNK_SIZE);
+}
+
+// Dòng mới nhất của từng mã: tìm thẳng trên chỉ mục (Domain, EntityCode, EventDate), không đọc các ngày cũ.
+const latestRowSql = (measureKey, dateCondition = '') => `
+  SELECT f.EntityCode, CAST(JSON_VALUE(f.Measures, '$.${measureKey}') AS DECIMAL(18,4)) AS Value, f.EventDate
+  FROM #codes c CROSS APPLY (
+    SELECT TOP 1 EntityCode, Measures, EventDate FROM dwh.ReportFacts WITH (FORCESEEK)
+    WHERE Domain = @domain AND EntityCode = c.Code ${dateCondition} ORDER BY EventDate DESC
+  ) f`;
+
+// Cộng theo từng mã, mỗi (mã, ngày) chỉ tính dòng đồng bộ sau cùng.
+const sumSql = (selectCols, dateCondition) => `
+  SELECT EntityCode, ${selectCols}
+  FROM (
+    SELECT EntityCode, Measures, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+    FROM dwh.ReportFacts WITH (FORCESEEK)
+    WHERE Domain = @domain AND ${dateCondition} AND EntityCode IN (SELECT Code FROM #codes)
+  ) Deduped WHERE __rn = 1
+  GROUP BY EntityCode`;
+
 // Dòng GẦN NHẤT TRƯỚC 1 ngày mốc (dùng cho tồn kho "hôm qua") — KHÔNG lấy
 // dòng của chính ngày mốc hay sau đó, để luôn là số liệu ĐÃ CHỐT SỔ, không
 // lẫn số liệu đang cập nhật dở trong ngày.
 async function loadLatestMeasureBefore(pool, domain, entityCodes, measureKey, beforeDate) {
   assertSafeFieldKey(measureKey);
-  if (!entityCodes.length) return new Map();
-  return mapOverEntityCodeChunks(entityCodes, async (chunk) => {
-    const request = pool.request();
-    request.input('domain', sql.VarChar(50), domain);
+  return queryByEntityCodes(pool, domain, entityCodes, (request) => {
     request.input('beforeDate', sql.Date, beforeDate);
-    const codeParams = buildEntityCodeParams(request, chunk);
-    const result = await request.query(`
-      SELECT EntityCode, Value FROM (
-        SELECT
-          EntityCode,
-          CAST(JSON_VALUE(Measures, '$.${measureKey}') AS DECIMAL(18,4)) AS Value,
-          ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
-        FROM dwh.ReportFacts
-        WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate < @beforeDate
-      ) latest WHERE rn = 1
-    `);
-    return result.recordset.map(r => [r.EntityCode, r.Value]);
-  });
+    return latestRowSql(measureKey, 'AND EventDate < @beforeDate');
+  }, r => [r.EntityCode, r.Value]);
 }
 
 // Dòng GẦN NHẤT bất kỳ ngày nào (dùng cho "Chờ nhập"/"Chờ giao" — số lượng
@@ -110,23 +136,7 @@ async function loadLatestMeasureBefore(pool, domain, entityCodes, measureKey, be
 // mốc", lấy đúng số liệu MỚI NHẤT đã đồng bộ.
 async function loadLatestMeasure(pool, domain, entityCodes, measureKey) {
   assertSafeFieldKey(measureKey);
-  if (!entityCodes.length) return new Map();
-  return mapOverEntityCodeChunks(entityCodes, async (chunk) => {
-    const request = pool.request();
-    request.input('domain', sql.VarChar(50), domain);
-    const codeParams = buildEntityCodeParams(request, chunk);
-    const result = await request.query(`
-      SELECT EntityCode, Value FROM (
-        SELECT
-          EntityCode,
-          CAST(JSON_VALUE(Measures, '$.${measureKey}') AS DECIMAL(18,4)) AS Value,
-          ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
-        FROM dwh.ReportFacts
-        WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')})
-      ) latest WHERE rn = 1
-    `);
-    return result.recordset.map(r => [r.EntityCode, r.Value]);
-  });
+  return queryByEntityCodes(pool, domain, entityCodes, () => latestRowSql(measureKey), r => [r.EntityCode, r.Value]);
 }
 
 // Như loadLatestMeasure() nhưng trả THÊM EventDate của đúng dòng đó (dùng
@@ -134,24 +144,7 @@ async function loadLatestMeasure(pool, domain, entityCodes, measureKey) {
 // {value, eventDate} thay vì chỉ value.
 async function loadLatestMeasureWithDate(pool, domain, entityCodes, measureKey) {
   assertSafeFieldKey(measureKey);
-  if (!entityCodes.length) return new Map();
-  return mapOverEntityCodeChunks(entityCodes, async (chunk) => {
-    const request = pool.request();
-    request.input('domain', sql.VarChar(50), domain);
-    const codeParams = buildEntityCodeParams(request, chunk);
-    const result = await request.query(`
-      SELECT EntityCode, Value, EventDate FROM (
-        SELECT
-          EntityCode,
-          CAST(JSON_VALUE(Measures, '$.${measureKey}') AS DECIMAL(18,4)) AS Value,
-          EventDate,
-          ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
-        FROM dwh.ReportFacts
-        WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')})
-      ) latest WHERE rn = 1
-    `);
-    return result.recordset.map(r => [r.EntityCode, { value: r.Value, eventDate: r.EventDate }]);
-  });
+  return queryByEntityCodes(pool, domain, entityCodes, () => latestRowSql(measureKey), r => [r.EntityCode, { value: r.Value, eventDate: r.EventDate }]);
 }
 
 // Dòng ĐÚNG 1 ngày cụ thể (dùng cho "Số lượng bán hôm nay"/"Đã nhập hôm
@@ -169,23 +162,10 @@ async function loadLatestMeasureWithDate(pool, domain, entityCodes, measureKey) 
 // vào WHERE EntityCode IN (...), không bao giờ khớp dòng EntityCode NULL).
 async function loadSumOnDate(pool, domain, entityCodes, measureKey, onDate) {
   assertSafeFieldKey(measureKey);
-  if (!entityCodes.length) return new Map();
-  return mapOverEntityCodeChunks(entityCodes, async (chunk) => {
-    const request = pool.request();
-    request.input('domain', sql.VarChar(50), domain);
+  return queryByEntityCodes(pool, domain, entityCodes, (request) => {
     request.input('onDate', sql.Date, onDate);
-    const codeParams = buildEntityCodeParams(request, chunk);
-    const result = await request.query(`
-      SELECT EntityCode, SUM(CAST(JSON_VALUE(Measures, '$.${measureKey}') AS DECIMAL(18,4))) AS Value
-      FROM (
-        SELECT *, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
-        FROM dwh.ReportFacts
-        WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate = @onDate
-      ) Deduped WHERE __rn = 1
-      GROUP BY EntityCode
-    `);
-    return result.recordset.map(r => [r.EntityCode, r.Value]);
-  });
+    return sumSql(`SUM(CAST(JSON_VALUE(Measures, '$.${measureKey}') AS DECIMAL(18,4))) AS Value`, 'EventDate = @onDate');
+  }, r => [r.EntityCode, r.Value]);
 }
 
 // CỘNG DỒN 1 KHOẢNG NGÀY (KHÔNG phải đúng 1 ngày như loadSumOnDate() ở
@@ -202,30 +182,17 @@ async function loadSumOnDate(pool, domain, entityCodes, measureKey, onDate) {
 // job Lịch sử — PHẢI sửa, không chỉ "phòng xa" như loadSumOnDate().
 async function loadSumOverRange(pool, domain, entityCodes, measureKeys, fromDate, toDate) {
   measureKeys.forEach(assertSafeFieldKey);
-  if (!entityCodes.length) return new Map();
   const selectCols = measureKeys
     .map(k => `SUM(CAST(JSON_VALUE(Measures, '$.${k}') AS DECIMAL(18,4))) AS [${k}]`)
     .join(', ');
-  return mapOverEntityCodeChunks(entityCodes, async (chunk) => {
-    const request = pool.request();
-    request.input('domain', sql.VarChar(50), domain);
+  return queryByEntityCodes(pool, domain, entityCodes, (request) => {
     request.input('fromDate', sql.Date, fromDate);
     request.input('toDate', sql.Date, toDate);
-    const codeParams = buildEntityCodeParams(request, chunk);
-    const result = await request.query(`
-      SELECT EntityCode, ${selectCols}
-      FROM (
-        SELECT *, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
-        FROM dwh.ReportFacts
-        WHERE Domain = @domain AND EntityCode IN (${codeParams.join(', ')}) AND EventDate BETWEEN @fromDate AND @toDate
-      ) Deduped WHERE __rn = 1
-      GROUP BY EntityCode
-    `);
-    return result.recordset.map(r => {
-      const values = {};
-      for (const k of measureKeys) values[k] = r[k];
-      return [r.EntityCode, values];
-    });
+    return sumSql(selectCols, 'EventDate BETWEEN @fromDate AND @toDate');
+  }, (r) => {
+    const values = {};
+    for (const k of measureKeys) values[k] = r[k];
+    return [r.EntityCode, values];
   });
 }
 
@@ -268,7 +235,7 @@ async function loadLatestDimensionsForDomain(pool, domain, dimensionKeys, sinceD
     SELECT EntityCode, EventDate, ${selectCols} FROM (
       SELECT EntityCode, EventDate, Dimensions,
         ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
-      FROM dwh.ReportFacts
+      FROM dwh.ReportFacts WITH (FORCESEEK)
       WHERE Domain = @domain ${dateFilter}
     ) latest WHERE rn = 1
   `);
@@ -344,7 +311,7 @@ async function loadLatestDimensionsForDomainByCode(pool, domain, dimensionKeys, 
       SELECT EntityCode, EventDate, ${selectCols} FROM (
         SELECT EntityCode, EventDate, Dimensions,
           ROW_NUMBER() OVER (PARTITION BY EntityCode ORDER BY EventDate DESC) AS rn
-        FROM dwh.ReportFacts
+        FROM dwh.ReportFacts WITH (FORCESEEK)
         WHERE Domain = @domain AND ${codeColumn} IN (${codeParams.join(', ')}) ${alsoFilter} ${dateFilter}
       ) latest WHERE rn = 1
     `);
@@ -424,6 +391,7 @@ function dedupeReportRows(rows) {
 }
 
 module.exports = {
+  queryByEntityCodes,
   todayUTC, daysAgoUTC, assertSafeFieldKey, buildEntityCodeParams,
   loadLatestMeasureBefore, loadLatestMeasure, loadLatestMeasureWithDate, loadSumOnDate, loadSumOverRange,
   loadLatestDimensionsForDomain, loadLatestDimensionsForDomainByCode,

@@ -121,7 +121,7 @@ async function runVoucherThuHoiReport(definition, filterValues = {}, pagination)
   // trên kết quả ĐÃ khử trùng mới đúng ý nghĩa "trần an toàn".
   const result = await request.query(`
     SELECT TOP (${SAFETY_CAP * 2}) EntityCode, EventDate, Dimensions, Measures, SyncedAt
-    FROM dwh.ReportFacts
+    FROM dwh.ReportFacts WITH (FORCESEEK)
     WHERE ${conditions.join(' AND ')}
     ORDER BY EventDate DESC, Id DESC;
   `);
