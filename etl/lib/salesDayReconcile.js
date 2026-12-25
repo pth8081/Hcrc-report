@@ -18,6 +18,7 @@ const { MARKER_DOMAIN } = require('./snapshotDay');
 // itDong: mỗi ngày chỉ vài chục tới vài trăm dòng, xem holdTimes().
 // motDong: mỗi siêu thị mỗi ngày chỉ 1 hoặc vài dòng tổng. Mất dòng tổng thường do DSMART đang thiếu số của siêu thị, nên chờ 24 giờ.
 // ngayTrong: có ngày chỉ có 1, 2 phiếu, huỷ hết là cả ngày trống. Các ngày khác vẫn đọc được thì sau 24 giờ coi là huỷ thật.
+// trongLaDung: VIEW chỉ trả dòng đang có lỗi, sửa hết thì trống là đúng. Ngày trống của tháng đang mở luôn được xoá sau 24 giờ.
 // ngayToi: chứng từ có thể ghi ngày sau hôm nay, đọc thêm phần đó khoảng 1 giờ 1 lần (chỉ thêm và sửa).
 // theoNgay: job khai cột "cập nhật lúc" khác cột ngày (giờ bán cuối trong ngày), khi đối soát thì đọc nguồn theo cột ngày, xem dayJob().
 // KHÔNG thêm domain của 4 báo cáo "Doanh thu cuối ngày" vào đây khi chưa hỏi người dùng.
@@ -35,7 +36,7 @@ const SALES_DAY_DOMAINS = new Map([
   ['nhaphang_sku_nganhhang', { matDong: 'xoa' }],
   ['nhaphang_nganhhang', { matDong: 'xoa', motDong: true }],
   ['nhaphang_chinhanh', { matDong: 'xoa', motDong: true }],
-  ['check_lech_thue_rvorder', { matDong: 'xoa', ngayTrong: true }], // mã thực thể bắt đầu bằng số chứng từ, coi mỗi chứng từ như 1 kho
+  ['check_lech_thue_rvorder', { matDong: 'xoa', trongLaDung: true }], // mã thực thể bắt đầu bằng số chứng từ, coi mỗi chứng từ như 1 kho
   ['don_dat_hang', { matDong: 'xoa', kho: 'MaKho', ngayToi: true }]
 ]);
 const MIN_LOOKBACK_DAYS = 7;
@@ -241,9 +242,10 @@ async function reconcileSalesDays({ readSource, job, dwhPool, lastSyncedAt, now 
   const plan = planDays(job, now, lastSyncedAt);
   for (const key of missingState.keys()) if (key.startsWith(`${job.Id}|`) && key.slice(-10) < isoDay(daysAgo(now, 62))) missingState.delete(key);
   const total = { rawCount: 0, inserted: 0, updated: 0, cleared: 0, days: plan.days.length };
-  const { ngayTrong, ngayToi } = SALES_DAY_DOMAINS.get(job.TargetDomain);
+  const { ngayTrong, trongLaDung, ngayToi } = SALES_DAY_DOMAINS.get(job.TargetDomain);
   const openMonth = isoDay(plan.today).slice(0, 7);
-  const alive = (day) => !!ngayTrong && isoDay(day).startsWith(openMonth) && now.getTime() - (lastAliveAt.get(job.Id) || 0) <= ALIVE_MS;
+  const alive = (day) => isoDay(day).startsWith(openMonth)
+    && (!!trongLaDung || (!!ngayTrong && now.getTime() - (lastAliveAt.get(job.Id) || 0) <= ALIVE_MS));
   for (const day of plan.days) {
     const startedAt = new Date();
     const r = await reconcileDay({ readSource, job, dwhPool, day, now, onWarn, sourceAlive: alive(day) });

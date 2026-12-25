@@ -25,7 +25,8 @@ phải toàn bộ `RV_ORDER`, giống đúng tinh thần "cảnh báo"/"kiểm t
 `bc-canh-bao-ton.md`.
 
 **Chứng từ đã huỷ (bản 14.94)**: trạng thái `D` (đã xoá), `E` (đã huỷ) không hiện trên báo cáo. Chứng từ bị huỷ, hoặc đã sửa đúng thuế, sau khi lên
-báo cáo thì tự mất khỏi báo cáo sau khoảng 15 phút tới 1 giờ, ngày cũ hơn trong tháng thì trễ nhất sáng hôm sau. Tháng trước không tự bỏ, cần thì chạy lại file VIEW ở mục 2.
+báo cáo thì tự mất khỏi báo cáo sau khoảng 15 phút tới 1 giờ, ngày cũ hơn trong tháng thì trễ nhất sáng hôm sau.
+Huỷ hoặc sửa nhiều chứng từ cùng lúc, hoặc hết mọi dòng của 1 ngày, thì chờ khoảng 24 giờ tới 2 ngày. Tháng trước không tự bỏ, cần thì chạy lại file VIEW ở mục 2.
 Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
 
 ## 2. Nguồn dữ liệu

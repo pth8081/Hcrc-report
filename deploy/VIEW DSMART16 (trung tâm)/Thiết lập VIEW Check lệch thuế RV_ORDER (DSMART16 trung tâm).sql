@@ -66,10 +66,10 @@ IF DB_ID('HCRC_DWH') IS NOT NULL
     FROM HCRC_DWH.dwh.ReportFacts f
     WHERE f.Domain = ''check_lech_thue_rvorder''
       AND EXISTS (SELECT 1 FROM DSMART16.dbo.RV_ORDER r
-                  WHERE r.TRANS_CODE = ''315''
+                  WHERE r.TRANS_CODE = ''315'' AND CAST(r.TRAN_DATE AS DATE) = f.EventDate
                     AND RTRIM(r.TRANS_NUM) + ''_'' + CAST(r.IDX AS VARCHAR(10)) COLLATE DATABASE_DEFAULT = f.EntityCode COLLATE DATABASE_DEFAULT)
       AND NOT EXISTS (SELECT 1 FROM DSMART16.dbo.vw_CheckLechThueRVOrder v
-                      WHERE v.MaThucThe COLLATE DATABASE_DEFAULT = f.EntityCode COLLATE DATABASE_DEFAULT);
+                      WHERE v.EventDate = f.EventDate AND v.MaThucThe COLLATE DATABASE_DEFAULT = f.EntityCode COLLATE DATABASE_DEFAULT);
     DELETE f FROM HCRC_DWH.dwh.ReportFacts f JOIN #don94 d ON d.Id = f.Id;
     SELECT ''Da don '' + CAST(@@ROWCOUNT AS NVARCHAR(20)) + '' dong khoi kho du lieu'' AS KetQua;
   ');

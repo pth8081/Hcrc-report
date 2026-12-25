@@ -24,7 +24,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 3. Up code như mọi khi. Kiểm tra: `grep -c "check_lech_thue_rvorder" /opt/Hcrc-report/etl/lib/salesDayReconcile.js` phải ra `1`.
 4. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-etl`.
 
-**Cách kiểm tra**: chạy lại `kiem-tra-don-huy.sql`: 2 VIEW trên không còn ghi "CHUA BO DON HUY". Dòng `vw_TheKhachHang` vẫn hiện, đó là danh mục thẻ khách hàng, không phải sửa.
+**Cách kiểm tra**: trên SQL Server 172.16.70.20 chạy file "deploy/kiem-tra-don-huy.sql" (chỉ đọc). Không còn dòng nào ghi "CHUA BO DON HUY". Sau 1 đêm, các dòng "con giu ... da huy" về 0 hoặc gần 0.
 
 ---
 
