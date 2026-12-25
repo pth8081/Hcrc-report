@@ -298,7 +298,7 @@ const { loadRevenueStores, revenueDaysOf, hasRevenueOn, loadClosedStoreBills, cl
 // luôn hiện cột "TT" TRỐNG — người dùng báo lỗi này (xem VERSION.md). Gọi
 // ĐÚNG 1 hàm dùng chung (nguồn trả JSON cho MỌI nơi tiêu thụ) để các nơi
 // (web/Excel/PDF/email) LUÔN khớp số nhau tuyệt đối, không tính riêng rẽ.
-const { assignSttIfPresent } = require('./reportCellFormat');
+const { assignSttIfPresent, labelWithLastYear } = require('./reportCellFormat');
 const { eventDateKey } = require('./reportFactsHelpers');
 
 function formatDateISO(d) {
@@ -1013,9 +1013,7 @@ async function runCompositeReport(definition, filterValues = {}) {
   const visibleColumns = definition.columns.filter(col => !matchesCondition(col.hideWhen, filterValues));
   // Tên cột khai cứng "Cùng kỳ năm 2025" ở 4 báo cáo "Doanh thu cuối ngày": hiện đúng năm của số đang xem (bản 14.97). Chỉ đổi chữ, không đổi số.
   const lastYear = shiftYears(requestedRange.to, -1).slice(0, 4);
-  const columns = describeColumns(visibleColumns).map(col => (
-    /^Cùng kỳ năm \d{4}$/.test(col.label) ? { ...col, label: `Cùng kỳ năm ${lastYear}` } : col
-  ));
+  const columns = describeColumns(visibleColumns).map(col => ({ ...col, label: labelWithLastYear(col.label, lastYear) }));
   // warnings — CHỈ cảnh báo "có thực thể bị loại", không liệt kê entityCode
   // cụ thể ra tận giao diện người dùng cuối (rp-user) — thông tin đó dành
   // cho admin xem qua log server (console.warn ở trên), tránh lộ mã thực

@@ -1027,13 +1027,24 @@ async function runNganhHangBrgReport(definition, filterValues = {}) {
     }
     return { sum, unmatched };
   };
+  // Người chỉ được xem vài siêu thị (quy tắc A12): cộng chỉ tiêu của các siêu thị đó, đã theo quy tắc cửa hàng đã đóng như doanh thu. null = không có siêu thị nào.
+  const sumDailyStoreTargetInScope = (section) => {
+    const keys = [...stores.mapping].filter(([key, info]) => {
+      const stk = info.maStkMoi[0];
+      if (!stk || isExcludedStk(stk) || !scope.hasMaDiem(stores.maDiemOf(key))) return false;
+      return section === 'brg' || (!info.dongCua && (section === 'nso') === isNsoStk(stk));
+    }).map(([key]) => key);
+    return keys.length ? keys.reduce((sum, key) => sum + (dailyStoreTargetByMaDiem.get(key) || 0), 0) : null;
+  };
   const dailyStoreOverrideBySection = {};
   const dailyStoreOverrideWarnings = [];
   for (const [key, selected] of [['brg', selectedBrg], ['lfl', selectedLfl], ['nso', selectedNso]]) {
-    const stksForTarget = selected.length || !scope ? selected
-      : scope.mainStkIds.filter(stk => key === 'brg' || (key === 'nso') === isNsoStk(stk));
-    if (!stksForTarget.length || !dailyStoreTargetDomain) { dailyStoreOverrideBySection[key] = null; continue; }
-    const { sum, unmatched } = sumDailyStoreTargetForStks(stksForTarget);
+    if (!selected.length && scope && dailyStoreTargetDomain) {
+      dailyStoreOverrideBySection[key] = sumDailyStoreTargetInScope(key);
+      continue;
+    }
+    if (!selected.length || !dailyStoreTargetDomain) { dailyStoreOverrideBySection[key] = null; continue; }
+    const { sum, unmatched } = sumDailyStoreTargetForStks(selected);
     dailyStoreOverrideBySection[key] = sum;
     if (unmatched > 0) {
       const sectionLabel = SECTIONS.find((s) => s.key === key).headerLabel;

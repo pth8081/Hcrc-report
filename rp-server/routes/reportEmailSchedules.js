@@ -23,6 +23,7 @@ const { sql, getPool } = require('../db');
 const { requireAuth, requireMenuAccess } = require('../lib/auth');
 const { logAction } = require('../lib/auditLog');
 const scheduler = require('../jobs/reportEmailScheduler');
+const { labelWithLastYear } = require('../lib/reportCellFormat');
 
 const router = express.Router();
 router.use(requireAuth, requireMenuAccess('system-email-schedules'));
@@ -88,7 +89,7 @@ router.get('/reports', async (req, res, next) => {
         // Danh sách cột để chọn "cột tô màu" khi DeliveryMode='body' — chỉ lấy
         // key/label thô từ định nghĩa (chuỗi HOẶC {key,label,formula}), không
         // cần chạy báo cáo thật (xem lib/reportEngine.js:describeColumns()).
-        columns: (def.columns || []).map(c => (typeof c === 'object' ? { key: c.key, label: c.label || c.key } : { key: c, label: c }))
+        columns: (def.columns || []).map(c => (typeof c === 'object' ? { key: c.key, label: labelWithLastYear(c.label, 'trước') || c.key } : { key: c, label: c }))
       };
     }));
   } catch (err) { next(err); }

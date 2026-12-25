@@ -43,6 +43,7 @@
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, buildKhoStkIdSet, buildKhoMaDiemSet } = require('./diemStkMapping');
 const { loadRevenueStores } = require('./closedStores');
+const { NOTHING } = require('./storeScope');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 const { lastYearOf } = require('./comparePeriods');
 
@@ -580,7 +581,16 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
     for (const [k, v] of pN1) promoDaysN1.set(k, v);
   }
 
+  // Tên hàng, ngành hàng lấy từ dòng bán. Mã chưa bán lần nào ở siêu thị đã khai thì lấy từ dòng bán của siêu thị khác, chỉ lấy tên, không lấy số.
+  const nameOf = (maHang) => [actualM, actualM1, actualN1].map(m => m.get(maHang)).filter(Boolean);
+  const nameless = plans.filter(p => p.actualMaDiem && !(nameOf(p.maHang).some(a => a.tenHang) && nameOf(p.maHang).some(a => a.tenNganhHang))).map(p => p.maHang);
+  const chainNames = nameless.length
+    ? await Promise.all([periods.m, periods.m1, periods.n1].map(r => fetchActuals(dwhPool, nameless, r.from, r.to, null, null)))
+    : [];
+
   const skuRows = plans.map(p => {
+    const named = chainNames.map(m => m.get(p.maHang)).filter(Boolean);
+    const chainName = (field) => (named.find(a => a[field]) || {})[field];
     const skuName = [...new Set(p.rows.map(r => r.skuName).filter(Boolean))].join(' / ') || null;
     const m = actualM.get(p.maHang) || emptyActual();
     const m1 = actualM1.get(p.maHang) || emptyActual();
@@ -612,8 +622,8 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
       // đúng câu người dùng yêu cầu (KHÔNG lặp lại mã hàng — cột "Mã hàng"
       // ngay bên cạnh đã hiện mã rồi), đồng bộ với sheet "Chi tiết theo
       // siêu thị" của Forecast Post (lib/forecastPostRunner.js).
-      tenHang: m.tenHang || m1.tenHang || n1.tenHang || skuName || 'Không có tên hàng trên hệ thống',
-      tenNganhHang: m.tenNganhHang || m1.tenNganhHang || n1.tenNganhHang || '(Chưa xác định)',
+      tenHang: m.tenHang || m1.tenHang || n1.tenHang || chainName('tenHang') || skuName || 'Không có tên hàng trên hệ thống',
+      tenNganhHang: m.tenNganhHang || m1.tenNganhHang || n1.tenNganhHang || chainName('tenNganhHang') || '(Chưa xác định)',
       soLuongM: m.qty, doanhThuM: m.revenue, loiNhuanM: m.profit,
       soLuongM1: m1.qty, doanhThuM1: m1.revenue, loiNhuanM1: m1.profit,
       soLuongN1: n1.qty, doanhThuN1: n1.revenue, loiNhuanN1: n1.profit,
@@ -624,13 +634,14 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
 
   // Mã Điểm khai trong chiến dịch mà không tìm được mã kho nào: hàng bán của nó bằng 0, phải nói rõ thay vì để người xem tưởng không bán được.
   const usedMaDiem = [...new Set(plans.flatMap(p => p.actualMaDiem || []))];
-  const unknown = usedMaDiem.filter(maDiem => !stkIdsOf([maDiem]).size);
+  const isHiddenClosed = (maDiem) => stores.entityOn(maDiem, asOf) === null; // cửa hàng đã đóng: có câu nhắc riêng
+  const unknown = usedMaDiem.filter(maDiem => maDiem !== NOTHING && !isHiddenClosed(maDiem) && !stkIdsOf([maDiem]).size);
   const warnings = unknown.length
     ? [`${unknown.length} mã siêu thị trong chiến dịch chưa có mã kho ở etl-admin, trang "Ánh xạ Điểm - STK_ID" (hoặc đang khoá), nên chưa có hàng bán: ${unknown.slice(0, 10).join(', ')}${unknown.length > 10 ? '...' : ''}.`]
     : [];
   // Chỉ nhắc cửa hàng đã đóng khi chiến dịch có liên quan: khai cả chuỗi, hoặc khai đúng cửa hàng đó.
   const closedMatters = plans.some(p => !p.actualMaDiem) || skuMasterRaw.length < allSkuRows.length
-    || usedMaDiem.some(maDiem => stores.isClosed(stores.entityOn(maDiem, asOf)));
+    || usedMaDiem.some(maDiem => maDiem !== NOTHING && (isHiddenClosed(maDiem) || stores.isClosed(stores.entityOn(maDiem, asOf))));
   return { campaign, skuRows, periods, stores, warnings, closedMatters };
 }
 

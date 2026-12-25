@@ -1023,6 +1023,7 @@ async function loadCampaignData(campaignId, filterValues, periodFromOverride, pe
 
   return {
     campaign, skuMaster, skuRows, productRows, storeWeights, diemMapping, stkToMaDiem,
+    planSkus: allSkus, planLimited: !!scope, // chỉ dùng cho weightWarnings(): chỉ tiêu trước khi cắt theo siêu thị được cấp, không đưa số ra báo cáo
     sales, stock, storeWideTotals, periodFrom, periodTo,
     totalCampaignDays, elapsedDays, projectionFactor
   };
@@ -1076,7 +1077,7 @@ function computeTinhTrangTon(row, totalCampaignDays) {
 
 // Chỉ tiêu cả chuỗi được chia về siêu thị theo trọng số. Siêu thị thiếu trọng số thì chỉ tiêu của nó bằng 0, thiếu cả loại chuỗi thì chỉ tiêu mất hẳn khỏi các dòng theo siêu
 // thị (bản 14.97): phải nói rõ trên báo cáo và ở trang nhập. etl/lib/promoWeightCheck.js có câu nhắc tương tự cho trang nhập, sửa thì sửa cả 2.
-function weightWarnings({ skuMaster, storeWeights, diemMapping }) {
+function weightWarnings({ planSkus: skuMaster, planLimited, storeWeights, diemMapping }) {
   if (!diemMapping.size) return []; // không đọc được trang Ánh xạ
   const byScope = new Map(); // phạm vi -> { maHangs, soLuong, doanhThu }
   for (const sku of skuMaster) {
@@ -1095,7 +1096,7 @@ function weightWarnings({ skuMaster, storeWeights, diemMapping }) {
   for (const [scope, t] of byScope) {
     const stores = [...diemMapping].filter(([maDiem]) => storeMatchesApplyScope(scope, maDiem, diemMapping));
     const without = stores.filter(([maDiem]) => !(storeWeights.byMaDiem.get(maDiem) > 0));
-    if (without.length === stores.length) {
+    if (without.length === stores.length && !planLimited) {
       const chain = scope === 'All' ? '' : ` ${scope}`;
       out.push(`Kế hoạch của ${t.maHangs.size} mã hàng${scope === 'All' ? '' : ` áp dụng${chain}`} (số lượng ${Math.round(t.soLuong).toLocaleString('vi-VN')}, doanh thu ${Math.round(t.doanhThu).toLocaleString('vi-VN')}đ) chưa chia được về siêu thị vì chưa có siêu thị${chain} nào có trọng số. `
         + 'Kế hoạch ở các dòng siêu thị, Mart, Mini Mart, Toàn chuỗi đang thiếu phần này, còn dòng ngành hàng và mã hàng vẫn đủ. Bổ sung ở etl-admin, trang "Chiến dịch khuyến mãi", sheet "Trong so sieu thi".');

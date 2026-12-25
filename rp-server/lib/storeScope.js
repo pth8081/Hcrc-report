@@ -15,19 +15,17 @@ async function loadStoreScope(filterValues) {
   const maDiems = new Set(raw.map(String));
   const mapping = await loadDiemStkMapping();
   const stkIds = new Set();
-  const mainStkIds = []; // 1 mã kho cho mỗi siêu thị, dùng khi cộng số khai theo siêu thị
   const buIds = new Set();
   const currentOwner = new Map();
   for (const [maDiem, info] of mapping) for (const stk of info.maStkMoi) currentOwner.set(stk, maDiem);
-  for (const [maDiem, info] of mapping) {
+  // Gồm cả dòng đã khoá ở trang Ánh xạ: siêu thị đã đóng vẫn xem được số cũ của mình.
+  for (const [maDiem, info] of [...mapping, ...(mapping.locked || [])]) {
     if (!maDiems.has(maDiem)) continue;
-    if (info.maStkMoi.length) mainStkIds.push(info.maStkMoi[0]);
-    for (const stk of info.maStkMoi) stkIds.add(stk);
-    for (const stk of info.maStkCu) if (!currentOwner.has(stk) || currentOwner.get(stk) === maDiem) stkIds.add(stk);
+    for (const stk of [...info.maStkMoi, ...info.maStkCu]) if (!currentOwner.has(stk) || currentOwner.get(stk) === maDiem) stkIds.add(stk);
     if (info.buId) buIds.add(info.buId);
   }
   return {
-    maDiems, stkIds, buIds, mainStkIds,
+    maDiems, stkIds, buIds,
     hasMaDiem: (maDiem) => maDiems.has(String(maDiem ?? '').trim()),
     hasStk: (stk) => stkIds.has(String(stk ?? '').trim())
   };

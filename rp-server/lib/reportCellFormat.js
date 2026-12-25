@@ -371,7 +371,11 @@ const SUMMARY_CARD_COLORS = {
   warnBg: 'FDF3E2', warnInk: '8A5A06'
 };
 
+// Tên cột khai cứng "Cùng kỳ năm 2025" trong định nghĩa báo cáo: đổi sang năm của số đang xem (bản 14.97). Nơi chưa biết ngày xem thì truyền 'trước'.
+const labelWithLastYear = (label, year) => (typeof label === 'string' ? label.replace(/Cùng kỳ năm \d{4}$/, `Cùng kỳ năm ${year}`) : label);
+
 module.exports = {
+  labelWithLastYear,
   GROUP_COLORS, SUBTOTAL_COLOR, GRAND_TOTAL_COLOR, ZEBRA_COLOR,
   GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
   resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, resolveStandaloneColumnFontColor, computeZebraFlags,

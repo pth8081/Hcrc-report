@@ -6,6 +6,7 @@ const { sql, getPool } = require('../db');
 const { requireAuth, requireMenuAccess } = require('../lib/auth');
 const { logAction } = require('../lib/auditLog');
 const scheduler = require('../jobs/anomalyAlertScheduler');
+const { labelWithLastYear } = require('../lib/reportCellFormat');
 
 const router = express.Router();
 router.use(requireAuth, requireMenuAccess('system-anomaly-alerts'));
@@ -71,7 +72,7 @@ router.get('/reports', async (req, res, next) => {
         reportId: r.ReportId,
         title: r.Title,
         filters: def.filters || [],
-        columns: (def.columns || []).map(c => (typeof c === 'object' ? { key: c.key, label: c.label || c.key } : { key: c, label: c }))
+        columns: (def.columns || []).map(c => (typeof c === 'object' ? { key: c.key, label: labelWithLastYear(c.label, 'trước') || c.key } : { key: c, label: c }))
       };
     }));
   } catch (err) { next(err); }
