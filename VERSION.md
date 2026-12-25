@@ -57,6 +57,15 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.99 — LFL là đúng các ngày đang chọn của năm trước
+
+Người dùng chốt 25/12/2026: *"Có đổi LFL theo ngày đang chọn quy tắc mọi báo cáo"*, và chọn cách lấy đúng các ngày đó của năm trước. Ghi thành quy tắc A13.
+
+- **Báo cáo khách hàng theo tuần**: LFL trước là trung bình 1 tuần của tháng cùng kỳ năm trước, nên chọn 01/01 đến 17/02/2026 (48 ngày) thì "Tỷ lệ W/LFL" của Bill ra hơn 600%. Nay LFL là tổng của
+  01/01 đến 17/02/2025. Xem theo tuần thì LFL là đúng 7 ngày đó của năm trước, số khác bản cũ một chút. Dòng thời gian ghi thêm khoảng ngày của LFL.
+- **Đã rà các báo cáo khác có so năm trước**: 4 báo cáo "Doanh thu cuối ngày", MTD theo kế hoạch, Doanh thu ngành hàng theo MTD, Doanh thu - Nhập hàng theo ngành hàng, Push Sale, Kinh doanh
+  theo tuần (MTD-1), Cảnh báo bất thường đều đã lấy đúng các ngày đang chọn. Không sửa gì ở các báo cáo này.
+
 ## 14.98 — Báo cáo khách hàng theo tuần: có số "Giá trị hoá đơn" khi xem ngày cũ
 
 Người dùng gửi file xuất 01/01/2026 tới 17/02/2026: *"Báo cáo khách hàng theo tuần tôi lấy ngày quá khứ thì đang không có số liệu ở các chỉ tiêu khách hàng."* Bill, AOV, Doanh số có số; 56 cột của

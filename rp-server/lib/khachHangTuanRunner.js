@@ -1,7 +1,7 @@
 // lib/khachHangTuanRunner.js — SourceType='khachHangTuan' (bản 11.24, theo
 // yêu cầu đội MKT, dựa trên file mẫu thật "Form báo cáo hàng tuần thứ
 // 6.xlsx") — "Báo cáo khách hàng theo tuần": MỖI DÒNG = 1 mã Điểm, so sánh
-// Tuần này (W)/Tuần trước (W-1)/LFL ("Trung bình tuần cùng kỳ năm trước")
+// Tuần này (W)/Tuần trước (W-1)/LFL (đúng các ngày của W, năm trước)
 // + Tỷ lệ W/W-1 + Tỷ lệ W/LFL, cho 6 chỉ số: Bill tổng, Bill qua thẻ
 // Elite, AOV tổng, AOV qua thẻ Elite, Doanh số tổng, Doanh số qua thẻ.
 //
@@ -12,20 +12,10 @@
 // buôn" — KHÔNG chép lại ở đây, chỉ nêu điểm KHÁC của báo cáo này.
 //
 // ĐIỂM KHÁC DUY NHẤT so với "Báo cáo kinh doanh theo tuần":
-//   - KHÔNG có MTD/MTD-1 — thay bằng "LFL" ("Trung bình tuần cùng kỳ năm
-//     trước") = SUM(Bill/Doanh số trong CẢ THÁNG DƯƠNG LỊCH chứa ngày
-//     neo, LÙI ĐÚNG 1 NĂM) / (số ngày trong tháng đó / 7) — quy về "trung
-//     bình 1 tuần" của tháng đó năm trước, KHÔNG phải tổng cả tháng. Đã
-//     xác nhận công thức này bằng cách dò ngược từ số liệu THẬT trong
-//     file mẫu (vd Bill tổng LFL=4947.366667 của 1 siêu thị khớp ĐÚNG
-//     21203 Bill thật trong tháng 6/2023 × 7 ÷ 30 ngày).
-//   - "Tỷ lệ" có 2 loại: "Tỷ lệ W/W-1" (như báo cáo kia) VÀ "Tỷ lệ W/LFL"
-//     (so Tuần này với TRUNG BÌNH TUẦN cùng kỳ năm trước) — KHÔNG có "Tỷ
-//     lệ LFL/..." nào khác.
-//   - AOV = Doanh số ÷ Số Bill CỦA CÙNG KỲ (W/W-1/LFL) — với LFL, vì cả 2
-//     số (Doanh số, Bill) CÙNG chia 1 hệ số "số tuần trong tháng" như
-//     nhau, hệ số đó TỰ TRIỆT TIÊU trong phép chia — AOV LFL tính trực
-//     tiếp từ 2 giá trị "trung bình tuần" đã chia sẵn, KHÔNG cần chia lại.
+//   - KHÔNG có MTD/MTD-1, thay bằng "LFL" = tổng của ĐÚNG các ngày đang xem (W) lùi 1 năm (bản 14.99, người dùng chốt 25/12/2026, quy tắc A13). Trước đó LFL là
+//     trung bình 1 tuần của cả tháng cùng kỳ (theo file mẫu MKT): chọn 48 ngày vẫn so với 1 tuần nên tỷ lệ W/LFL ra hơn 600%.
+//   - "Tỷ lệ" có 2 loại: "Tỷ lệ W/W-1" và "Tỷ lệ W/LFL".
+//   - AOV = Doanh số ÷ Số Bill của cùng kỳ (W/W-1/LFL).
 //   - Thứ tự cột/nhóm theo ĐÚNG file mẫu: Bill tổng, Bill qua thẻ Elite,
 //     AOV tổng, AOV qua thẻ Elite, Doanh số tổng, Doanh số qua thẻ (KHÁC
 //     thứ tự Doanh số-trước-Bill của "Báo cáo kinh doanh theo tuần").
@@ -41,11 +31,11 @@
 // dòng vẫn hiện với số liệu W/W-1/LFL = 0 (hoặc trống nếu LFL cũng không
 // có), KHÔNG coi là lỗi.
 const { getPool } = require('../db');
-const { yearBefore } = require('./comparePeriods');
+const { lastYearOf } = require('./comparePeriods');
 const { remapRowsToDiem } = require('./diemStkMapping');
 const { loadRevenueStores, addClosedStoresNote, earliestFrom, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, GRAND_TOTAL_WITH_CLOSED, undeclaredStoresWarning } = require('./closedStores');
 const {
-  fetchRawRows, bucketByDay, rowsInRange, vietnamTodayISO, divOrNull, daysInMonth
+  fetchRawRows, bucketByDay, rowsInRange, vietnamTodayISO, divOrNull
 } = require('./doanhThuTongHopHcrcRunner');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
@@ -108,13 +98,6 @@ function formatDateVN(iso) {
 function addDays(s, n) { const d = parseISO(s); d.setUTCDate(d.getUTCDate() + n); return toISO(d); }
 // Mirror ĐÚNG lib/kinhDoanhTuanRunner.js:daysBetween() — bản 11.25.
 function daysBetween(fromISO, toISO) { return Math.round((parseISO(toISO) - parseISO(fromISO)) / 86400000) + 1; }
-function firstOfMonth(s) { return `${s.slice(0, 7)}-01`; }
-function lastOfMonth(s) { return `${s.slice(0, 7)}-${pad(daysInMonth(s))}`; }
-// Lùi ĐÚNG 1 năm dương lịch — mirror lib/anomalyAlertRunner.js:resolveComparisonRange()
-// mode 'samePeriodLastYear' (setFullYear, KHÔNG phải trừ 365 ngày) — CÙNG
-// cách lib/kinhDoanhTuanRunner.js dùng cho MTD-1.
-// 29/02 lùi về năm không nhuận là 28/02, không phải 01/03 (bản 14.97).
-const yearAgo = yearBefore;
 
 function ratePct(cur, prior) {
   if (!prior) return null;
@@ -159,22 +142,15 @@ function remapToMaDiem(byStk, diemMapping, useCu) {
   return out;
 }
 
-// w/w1: measures thô của 7 ngày W/W-1. lflMonthSum: TỔNG CẢ THÁNG (chưa
-// chia tuần) của tháng cùng kỳ năm trước. lflDivisor = số ngày tháng đó/7
-// — chia NGAY ở đây để ra "trung bình 1 tuần", dùng CHUNG cho mọi phép
-// tính derived phía sau (AOV/Tỷ lệ) — không cần nhớ lại hệ số ở đâu khác.
-function buildRaw(w, w1, lflMonthSum, lflDivisor) {
-  const lflBillTotal = (lflMonthSum.SoBillTotal || 0) / lflDivisor;
-  const lflBillThe = (lflMonthSum.SoBillThe || 0) / lflDivisor;
-  const lflDsTotal = (lflMonthSum.DoanhSoTotal || 0) / lflDivisor;
-  const lflDsThe = (lflMonthSum.DoanhSoThe || 0) / lflDivisor;
+// w/w1/lfl: tổng thô của từng kỳ.
+function buildRaw(w, w1, lfl) {
   return {
     billTotalW: w.SoBillTotal || 0, billTheW: w.SoBillThe || 0,
     dsTotalW: w.DoanhSoTotal || 0, dsTheW: w.DoanhSoThe || 0,
     billTotalW1: w1.SoBillTotal || 0, billTheW1: w1.SoBillThe || 0,
     dsTotalW1: w1.DoanhSoTotal || 0, dsTheW1: w1.DoanhSoThe || 0,
-    billTotalLfl: lflBillTotal, billTheLfl: lflBillThe,
-    dsTotalLfl: lflDsTotal, dsTheLfl: lflDsThe
+    billTotalLfl: lfl.SoBillTotal || 0, billTheLfl: lfl.SoBillThe || 0,
+    dsTotalLfl: lfl.DoanhSoTotal || 0, dsTheLfl: lfl.DoanhSoThe || 0
   };
 }
 
@@ -190,11 +166,6 @@ function sumRaw(rows) {
   return s;
 }
 
-// "Trung bình tuần" (billTotalLfl/dsTotalLfl/...) là phép CỘNG tuyến tính
-// (đã chia đều cho hệ số tháng — hệ số ĐÓ GIỐNG NHAU cho MỌI siêu thị
-// trong CÙNG 1 lượt chạy báo cáo, vì chỉ phụ thuộc ngày neo) — CỘNG DỒN
-// trực tiếp các giá trị đã chia của từng dòng vẫn ra ĐÚNG "trung bình
-// tuần" của CẢ NHÓM, không cần biết lại số ngày trong tháng ở đây.
 function computeDerived(raw) {
   const aovTotalW = divOrNull(raw.dsTotalW, raw.billTotalW);
   const aovTotalW1 = divOrNull(raw.dsTotalW1, raw.billTotalW1);
@@ -374,7 +345,7 @@ function buildChartImages(rows) {
   // này (W), Tuần trước (W-1), KHÔNG còn LFL, W-1, W như trước — khớp đúng
   // thứ tự cột trái→phải của ảnh mẫu, cùng bảng màu mới ở chartImage.js.
   const seriesDef = [
-    { key: 'lfl', label: 'Trung bình cùng kỳ năm trước (LFL)', color: SERIES_COLORS.lfl },
+    { key: 'lfl', label: 'Cùng kỳ năm trước (LFL)', color: SERIES_COLORS.lfl },
     { key: 'w', label: 'Tuần này', color: SERIES_COLORS.w },
     { key: 'w1', label: 'Tuần trước', color: SERIES_COLORS.w1 }
   ];
@@ -506,9 +477,8 @@ async function runKhachHangTuanReport(definition, filterValues) {
   // "Từ ngày - Đến ngày" (bản 11.25, theo yêu cầu người dùng) — mirror ĐÚNG
   // lib/kinhDoanhTuanRunner.js:runKinhDoanhTuanReport() — xem chú thích đầy
   // đủ ở đó. Điền đủ cả 2 ô -> "W" = tổng cộng dồn ĐÚNG khoảng đã chọn,
-  // "W-1" = khoảng liền trước, CÙNG SỐ NGÀY. "LFL" KHÔNG đổi theo khoảng
-  // tuỳ chỉnh — vẫn tính theo THÁNG chứa ngày neo (neo = Đến ngày khi dùng
-  // khoảng tuỳ chỉnh).
+  // "W-1" = khoảng liền trước, CÙNG SỐ NGÀY. "LFL" = đúng các ngày của
+  // "W" lùi 1 năm.
   const customRange = (filterValues && filterValues.customRange) || {};
   const fromFilter = customRange.from, toFilter = customRange.to;
   const useCustomRange = !!(fromFilter && toFilter && fromFilter <= toFilter);
@@ -525,9 +495,7 @@ async function runKhachHangTuanReport(definition, filterValues) {
     wTo = anchor; wFrom = addDays(wTo, -6);
     w1To = addDays(wFrom, -1); w1From = addDays(w1To, -6);
   }
-  const lflAnchor = yearAgo(wTo);
-  const lflFrom = firstOfMonth(lflAnchor), lflTo = lastOfMonth(lflAnchor);
-  const lflDivisor = daysInMonth(lflFrom) / 7;
+  const { from: lflFrom, to: lflTo } = lastYearOf({ from: wFrom, to: wTo });
   // comparisonRange (bản 12.46, "So sánh tuỳ chỉnh" — xem
   // lib/customComparisonHelper.js) — ĐẶT TÊN KHÁC `customRange` ở trên
   // (field filterValues.customRange đã có SẴN từ trước, dùng cho "Từ ngày
@@ -538,7 +506,7 @@ async function runKhachHangTuanReport(definition, filterValues) {
   // periodLabel (bản 11.35) — xem chú thích đầy đủ ở
   // lib/kinhDoanhTuanRunner.js (mirror y hệt).
   const periodLabel = appendCustomComparisonNote(
-    `Tuần này (W): ${formatDateVN(wFrom)} – ${formatDateVN(wTo)} · Tuần trước (W-1): ${formatDateVN(w1From)} – ${formatDateVN(w1To)}`,
+    `Tuần này (W): ${formatDateVN(wFrom)} – ${formatDateVN(wTo)} · Tuần trước (W-1): ${formatDateVN(w1From)} – ${formatDateVN(w1To)} · Cùng kỳ năm trước (LFL): ${formatDateVN(lflFrom)} – ${formatDateVN(lflTo)}`,
     comparisonRange,
   );
 
@@ -581,8 +549,7 @@ async function runKhachHangTuanReport(definition, filterValues) {
     if ((info.loaiChuoi || '').toUpperCase() === 'KHO') continue;
     const w = wByMaDiem.get(key) || {};
     const w1 = w1ByMaDiem.get(key) || {};
-    const lflMonthSum = lflByMaDiem.get(key) || {};
-    const raw = buildRaw(w, w1, lflMonthSum, lflDivisor);
+    const raw = buildRaw(w, w1, lflByMaDiem.get(key) || {});
     if (info.dongCua && ![...Object.values(raw), ...Object.values(soSanhByMaDiem.get(key) || {})].some(Boolean)) continue; // đã đóng và không có số nào trong các kỳ của báo cáo
     const derived = computeDerived(raw);
     const hoaDon = hoaDonByMaDiem.get(key) || {};
@@ -642,7 +609,7 @@ async function runKhachHangTuanReport(definition, filterValues) {
 module.exports = {
   runKhachHangTuanReport, DOMAIN, MEASURE_KEYS,
   HOADON_DOMAIN, HOADON_BUCKETS, HOADON_MEASURE_KEYS,
-  firstOfMonth, lastOfMonth, yearAgo, addDays, daysBetween, ratePct,
+  addDays, daysBetween, ratePct,
   sumByStk, sumMeasuresByStk, remapToMaDiem, hoaDonGap, buildRaw, computeDerived, buildColumns, buildColumnGroups,
   groupRowsByChain, buildSubtotalRow, buildGroupedRows, buildChartImages, buildHoaDonChartImages
 };

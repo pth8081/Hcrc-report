@@ -16,19 +16,15 @@ hàng đã đóng cửa" ở bộ lọc thì tính. Báo cáo hiện thêm nhóm
 Trên web hiện câu nhắc màu vàng ghi mã kho và số tiền, khai mã kho vào đúng Mã Điểm là hết. Xem thêm `bc-doanhthu-mtd-ke-hoach.md` mục 1.
 
 
-- **KHÔNG có MTD/MTD-1** — thay bằng **LFL** ("Trung bình tuần cùng kỳ
-  năm trước") = tổng Doanh số/Số Bill của **CẢ THÁNG DƯƠNG LỊCH** chứa
-  ngày được chọn, **lùi đúng 1 năm**, chia cho (số ngày trong tháng đó ÷
-  7) — ra "trung bình 1 tuần" của tháng đó năm trước. Công thức này đã
-  dò ngược và khớp ĐÚNG số liệu thật trong file mẫu (vd 1 siêu thị có Bill
-  tổng LFL = 4947.366667 khớp đúng 21203 Bill thật trong tháng 6/2023 ×
-  7 ÷ 30 ngày).
-- **AOV LFL** = Doanh số LFL ÷ Số Bill LFL (2 giá trị "trung bình tuần" đã
-  chia sẵn — hệ số chia tháng tự triệt tiêu trong phép chia, không cần
-  tính lại từ tổng tháng).
+- **KHÔNG có MTD/MTD-1**, thay bằng **LFL** = tổng Số Bill, Doanh số của **đúng các ngày đang xem (W), lùi 1 năm** (người dùng chốt 25/12/2026, bản 14.99, quy tắc A13). Ví dụ
+  xem 01/01/2026 đến 17/02/2026 thì LFL là 01/01/2025 đến 17/02/2025; xem tuần 11/01 đến 17/01/2026 thì LFL là 11/01 đến 17/01/2025. Ngày 29/02 thì năm trước lấy 28/02. Khoảng ngày của LFL
+  ghi ngay ở dòng thời gian của báo cáo.
+  Trước bản 14.99, LFL là trung bình 1 tuần của cả tháng cùng kỳ năm trước (theo file mẫu MKT): chọn 48 ngày vẫn so với 1 tuần nên "Tỷ lệ W/LFL" ra hơn 600%. Số LFL của báo cáo tuần xuất
+  trước bản này vì vậy khác bây giờ một chút.
+- **LFL trống hoặc bằng 0**: siêu thị chưa mở cùng kỳ năm trước, hoặc đã đổi mã kho nên không so được với kho cũ.
+- **AOV LFL** = Doanh số LFL ÷ Số Bill LFL.
 - **2 loại Tỷ lệ**: "Tỷ lệ W/W-1" (như báo cáo kia) và **"Tỷ lệ W/LFL"**
-  (so Tuần này với trung bình tuần cùng kỳ năm trước) — KHÔNG có tỷ lệ
-  nào khác.
+  = (W − LFL) ÷ LFL × 100, so với cùng kỳ năm trước. LFL bằng 0 thì để trống.
 - **Thứ tự nhóm/cột** theo đúng file mẫu: Bill tổng → Bill qua thẻ Elite
   → AOV tổng → AOV qua thẻ Elite → Doanh số tổng → Doanh số qua thẻ (mỗi
   nhóm 5 cột: W, W-1, LFL, Tỷ lệ W/W-1, Tỷ lệ W/LFL).
@@ -45,8 +41,7 @@ Trên web hiện câu nhắc màu vàng ghi mã kho và số tiền, khai mã kh
   GIỐNG HỆT cơ chế của "Báo cáo kinh doanh theo tuần" (xem
   `bc-kinh-doanh-theo-tuan.md` mục 1, đoạn "Từ ngày - Đến ngày") — điền đủ
   2 ô thì "W" đổi thành tổng cộng dồn khoảng đã chọn, "W-1" = khoảng liền
-  trước cùng số ngày. Riêng **"LFL" KHÔNG đổi theo khoảng này** — vẫn tính
-  theo THÁNG chứa ngày neo (neo = "Đến ngày" khi dùng khoảng tuỳ chỉnh).
+  trước cùng số ngày. "LFL" là đúng khoảng đó của năm trước (bản 14.99).
 - **Bộ lọc "So sánh tuỳ chỉnh" (bản 12.46, tuỳ chọn, field `comparisonRange`
   — KHÁC field `customRange` ở trên, 2 cơ chế độc lập không liên quan
   nhau)** — để trống thì chạy đúng như mô tả ở trên. Điền thêm 1 khoảng
@@ -86,7 +81,7 @@ sau sheet dữ liệu, chứa **3 ẢNH TĨNH** (không phải biểu đồ Exce
 dùng (`exceljs`) không hỗ trợ tạo chart Excel thật):
 
 1. **"Biểu đồ tổng số Bill"** — 2 nhóm cột Mart/Mini Mart, mỗi nhóm 3
-   cột Trung bình cùng kỳ năm trước (LFL)/Tuần trước/Tuần này — lấy
+   cột Cùng kỳ năm trước (LFL)/Tuần trước/Tuần này — lấy
    ĐÚNG số ở dòng "TỔNG Mart"/"TỔNG Mini Mart" của sheet dữ liệu.
 2. **"Biểu đồ AOV — Chuỗi Mart"** — 2 nhóm cột AOV tổng/AOV qua thẻ,
    cùng 3 cột LFL/Tuần trước/Tuần này, từ dòng "TỔNG Mart".
@@ -156,7 +151,7 @@ mục 2, cho 6 nhóm Bill/AOV/Doanh số.
 Mở báo cáo "Báo cáo khách hàng theo tuần" (menu "Báo cáo MKT") — chọn 1
 ngày đã có dữ liệu, đối chiếu Bill/AOV/Doanh số (TOTAL + qua thẻ) của 1-2
 siêu thị với số liệu đội MKT đang tự tổng hợp tay. Lưu ý LFL chỉ CÓ SỐ
-nếu domain đã có dữ liệu Lịch sử (DSMART16_EOM) trùng đúng tháng cùng kỳ
+nếu domain đã có dữ liệu Lịch sử (DSMART16_EOM) của đúng các ngày đó
 năm trước — nếu LFL luôn trống, kiểm tra lại job "...- Lịch sử
 (DSMART16_EOM)" đã tạo/chạy xong chưa (xem `bc-kinh-doanh-theo-tuan.md`
 mục 3, bước 1 — cần `--with-history`).

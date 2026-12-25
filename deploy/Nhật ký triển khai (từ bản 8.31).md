@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.99 — LFL là đúng các ngày đang chọn của năm trước
+
+**Không đổi bảng, không chạy VIEW, không build lại trang nào, không chạy lại đồng bộ.** Lên cùng lúc với 14.98 thì chỉ làm các bước của 14.98, vì cùng 1 file code và cùng service.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c "lastYearOf" /opt/Hcrc-report/rp-server/lib/khachHangTuanRunner.js` phải ra `2`.
+2. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: mở "Báo cáo khách hàng theo tuần", chọn 01/01/2026 đến 17/02/2026. Dòng thời gian phải ghi "Cùng kỳ năm trước (LFL): 01/01/2025 – 17/02/2025", "Tỷ lệ W/LFL" không còn mấy trăm %.
+
+---
+
 ## 14.98 — Báo cáo khách hàng theo tuần: có số "Giá trị hoá đơn" khi xem ngày cũ
 
 **Không đổi bảng, không build lại trang nào, không chạy lại đồng bộ.** Gồm luôn 14.97 nếu chưa lên: khi đó làm đủ các bước của 14.97 trước, rồi làm bước 1 và bước 4 ở đây.
