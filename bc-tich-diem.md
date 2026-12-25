@@ -122,7 +122,7 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 - **Bill lấy ở đâu:** bill tháng này đọc trên DSMART16. Bill các tháng cũ đọc trong kho dữ liệu (domain `khach_hang_giao_dich`, cùng nguồn với "Báo cáo chân dung khách hàng"), giá trị bill gồm VAT.
 - Chỉ bill bán lẻ có quẹt thẻ, ở các siêu thị áp dụng, không tính Kho và bill đã huỷ. Tính cả ngày, không cắt mốc 5h sáng.
 - **Tháng cũ không còn số điểm DSMART của từng bill**, nên phần DSMART = giá trị bill x % DSMART đã khai; để trống ô đó thì lấy 1%.
-- **Trừ lại khi khách trả hàng (ước tính)** = chương trình cộng thêm x (giá trị bill trả / giá trị bill mua) của các bill có thẻ trong dải ngày.
+- **Trừ lại khi khách trả hàng (ước tính)** = chương trình cộng thêm x (giá trị bill trả / giá trị bill mua) của các bill có thẻ trong dải ngày. Không xét ô "Cho trả hàng trong bao nhiêu ngày".
 - **Trung bình 1 ngày** = (cộng thêm - trừ lại) / số ngày **có số liệu**.
 - **Dự phóng cho chương trình** = trung bình 1 ngày x số ngày từ "Từ ngày" đến "Đến ngày" đang khai. Đây là phần chương trình phải trả, chưa gồm 1% DSMART tự tích, chưa tính việc khách mua nhiều hơn vì có chương trình.
 - Báo **"Không có số liệu ... ngày"**: kho dữ liệu chưa có bill của các ngày đó. Nhờ IT kiểm tra 2 job "Khách hàng giao dịch" (Live và Lịch sử) ở trang "Đồng bộ".
@@ -163,7 +163,7 @@ Làm đúng thứ tự, CSDL trước, code sau.
 
 ## 4. Kiểm tra
 
-1. ETL → "Chương trình tích điểm": nhập điều kiện, bấm **"Tính thử"** (mặc định 7 ngày gần nhất). Ra số bill và số điểm là đọc được DSMART. Xem dòng "DSMART thực tế đang tích" có đúng % đã khai không. Báo lỗi quyền thì nhờ DBA cấp `SELECT` trên `dbo.CRDTRANS`, `dbo.TRANSHDR`.
+1. ETL → "Chương trình tích điểm": nhập điều kiện, bấm **"Tính thử"** với dải ngày có ngày trong tháng này. Ra số bill và số điểm là đọc được DSMART. Xem dòng "DSMART thực tế đang tích" có đúng % đã khai không. Báo lỗi quyền thì nhờ DBA cấp `SELECT` trên `dbo.CRDTRANS`, `dbo.TRANSHDR`.
 2. Tạo 1 chương trình bắt đầu hôm nay: dòng "Job đồng bộ" chuyển sang "Đang bật", sau khoảng 5 phút cột "Bill đạt" có số.
 3. Mở báo cáo, lấy 1 bill, đối chiếu giá trị và điểm DSMART tự tích trên DSMART, rồi tính tay theo mục 1.2.
 4. Bấm "Xuất Excel gộp tất cả sheet": file có 4 sheet, dòng trả hàng màu đỏ.

@@ -54,7 +54,8 @@ async function previewCurrentMonth(rules, range, job) {
   return { ...out, dsmartThucTe: dsmart, ngayCo: [...days].sort() };
 }
 
-/** Cùng công thức với loyaltyCalc.js:programPoints(), viết bằng SQL để cộng ngay trong kho dữ liệu. Mọi số ghép vào câu lệnh đã qua kiểm tra là số nguyên. */
+/** Cùng công thức với loyaltyCalc.js:programPoints(), viết bằng SQL để cộng ngay trong kho dữ liệu. Mọi số ghép vào câu lệnh đã qua kiểm tra là số nguyên.
+ * Bill có 2 dòng (job Live và job Lịch sử) thì lấy dòng đồng bộ sau cùng, như customerProfileCore.js. FORCESEEK: bảng hàng chục triệu dòng, thiếu gợi ý thì SQL Server có lúc quét cả bảng. */
 function historySql(rules, dsmartPercent) {
   const bp = (percent) => Math.round(percent * 100);
   const level = (c) => `V * ${bp(c.phanTram)} / 10000`;
@@ -65,9 +66,11 @@ function historySql(rules, dsmartPercent) {
   const cap = rules.diemToiDa;
   return `
     WITH b AS (
-      SELECT EntityCode, EventDate, MAX(JSON_VALUE(Dimensions, '$.StkId')) AS Stk, CAST(ROUND(MAX(TRY_CAST(JSON_VALUE(Measures, '$.DoanhSo') AS FLOAT)), 0) AS BIGINT) AS V
-      FROM dwh.ReportFacts WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to AND ISNULL(CardId, '') <> ''
-      GROUP BY EntityCode, EventDate
+      SELECT EventDate, CAST(JSON_VALUE(Dimensions, '$.StkId') AS VARCHAR(50)) AS Stk, CAST(ROUND(TRY_CAST(JSON_VALUE(Measures, '$.DoanhSo') AS FLOAT), 0) AS BIGINT) AS V
+      FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to AND ISNULL(CardId, '') <> ''
+        AND NOT EXISTS (
+          SELECT 1 FROM dwh.ReportFacts d WHERE d.Domain = @domain AND d.EntityCode = dwh.ReportFacts.EntityCode AND d.EventDate = dwh.ReportFacts.EventDate AND d.Id <> dwh.ReportFacts.Id
+            AND (d.SyncedAt > dwh.ReportFacts.SyncedAt OR (d.SyncedAt = dwh.ReportFacts.SyncedAt AND d.Id > dwh.ReportFacts.Id)))
     ), k AS (
       SELECT EventDate, Stk, V, CASE WHEN V < 0 THEN -1 ${match} ELSE 0 END AS K, V * ${bp(dsmartPercent)} / 10000 AS Ds FROM b WHERE V <> 0
     ), t AS (
@@ -116,7 +119,13 @@ async function previewMonth({ rules, body, now, job, poolName }) {
   const range = readRange(body, today);
   const thangNay = range.from.slice(0, 7) === today.slice(0, 7);
   if (thangNay && !job) fail('Chưa tạo job tích điểm. Chạy script seedLoyaltyPointsJob.js trên máy chủ ETL trước.');
-  const result = thangNay ? await previewCurrentMonth(rules, range, job) : await previewOldMonth(rules, range, poolName);
+  let result;
+  try {
+    result = thangNay ? await previewCurrentMonth(rules, range, job) : await previewOldMonth(rules, range, poolName);
+  } catch (err) {
+    if (err.code === 'ETIMEOUT') fail('CSDL đọc quá lâu. Bấm "Tính thử" lại, hoặc chọn dải ngày ngắn hơn.');
+    throw err;
+  }
   return { ...range, ...result, giaDinhDsmart: !thangNay && rules.phanTramDsmart === null ? ASSUMED_DSMART_PERCENT : null };
 }
 

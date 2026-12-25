@@ -129,7 +129,10 @@ export default function LoyaltyProgramsPage() {
   }, []);
 
   const clearPreview = () => { previewRun.current += 1; setPreview(null); };
-  const set = (patch) => { setForm(f => ({ ...f, ...patch })); clearPreview(); };
+  const set = (patch) => {
+    setForm(f => ({ ...f, ...patch }));
+    if (Object.keys(patch).some(k => !['name', 'emails', 'soNgayTra'].includes(k))) clearPreview(); // 3 ô này không đổi kết quả tính thử
+  };
   const setRangePart = (patch) => { setRange(r => ({ ...r, ...patch })); clearPreview(); };
   const setCondition = (i, patch) => set({ dieuKien: form.dieuKien.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   const closed = editing?.status === 'DONG';
@@ -176,18 +179,20 @@ export default function LoyaltyProgramsPage() {
     const run = previewRun.current;
     const payload = toPayload(form);
     const planDays = form.tuNgay && form.denNgay && form.tuNgay <= form.denNgay ? countDays(form.tuNgay, form.denNgay) : null;
+    let month = '';
     setPreviewing(true);
     try {
       const months = splitByMonth(from, to);
       const parts = [];
       for (const [i, m] of months.entries()) {
-        setPreviewStep(months.length > 1 ? ` tháng ${m.from.slice(5, 7)}/${m.from.slice(0, 4)} (${i + 1}/${months.length})` : '');
+        month = `${m.from.slice(5, 7)}/${m.from.slice(0, 4)}`;
+        setPreviewStep(months.length > 1 ? ` tháng ${month} (${i + 1}/${months.length})` : '');
         parts.push(await api.post('/loyalty-programs/preview', { ...payload, ...m }));
-        if (previewRun.current !== run) return;
+        if (previewRun.current !== run) { setMessage('Bạn vừa đổi điều kiện hoặc dải ngày trong lúc đang tính. Bấm "Tính thử" lại.'); return; }
       }
       setPreview({ ...mergePreview(parts, range, planDays), dsmartKhai: payload.phanTramDsmart });
     } catch (err) {
-      setFormError(err.message);
+      if (previewRun.current === run) setFormError(`Tính thử tháng ${month}: ${err.message}`);
     } finally {
       setPreviewing(false);
       setPreviewStep('');
@@ -428,7 +433,7 @@ export default function LoyaltyProgramsPage() {
         {!closed && (
           <>
             <b>Tính thử, dự phóng điểm phải trả</b>
-            <div className="inline-actions" style={{ alignItems: 'flex-end' }}>
+            <div className="inline-actions" style={{ alignItems: 'flex-end' }} onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); /* Enter ở đây không được lưu chương trình */ }}>
               <label>Lấy bill từ ngày
                 <DateInput value={range.from} max={todayVn()} onChange={e => setRangePart({ from: e.target.value })} />
               </label>
