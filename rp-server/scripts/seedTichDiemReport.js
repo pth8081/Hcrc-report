@@ -11,6 +11,7 @@ const FILTERS = [
   { field: 'programId', type: 'select', label: 'Chương trình tích điểm', optionsSource: { loyaltyPrograms: true } },
   { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày (bỏ trống = cả chương trình)' },
   { field: 'maDiem', type: 'multiSelect', label: 'Siêu thị', optionsSource: { storeCatalog: true } },
+  { field: 'maThe', type: 'text', label: 'Mã thẻ' },
   { field: 'trangThai', type: 'select', label: 'Trạng thái', options: TRANG_THAI_OPTIONS },
   { field: 'sheet', type: 'select', label: 'Chọn sheet', default: TICH_DIEM_DEFAULT_SHEET, options: TICH_DIEM_SHEET_OPTIONS }
 ];

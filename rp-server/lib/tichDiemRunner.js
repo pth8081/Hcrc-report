@@ -91,19 +91,29 @@ async function ledgerWhere(request, program, range, filterValues) {
   if (scope) where.push(inClause(request, 'StkId', scope.stkIds, 'scopeStk'));
   const maDiem = Array.isArray(filterValues.maDiem) ? filterValues.maDiem.filter(Boolean) : [];
   if (maDiem.length) where.push(inClause(request, 'MaDiem', new Set(maDiem.map(String)), 'diem'));
+  const maThe = String(filterValues.maThe || '').trim();
+  if (maThe) {
+    request.input('maThe', sql.VarChar(50), maThe.slice(0, 50));
+    where.push('CardId = @maThe');
+  }
   if (Object.hasOwn(TRANG_THAI_SQL, filterValues.trangThai || '')) where.push(TRANG_THAI_SQL[filterValues.trangThai]);
   return where.join(' AND ');
 }
 
+/** BillThu: bill thứ mấy của thẻ đó trong ngày. Đếm trước khi lọc, nên lọc siêu thị hay trạng thái thì số thứ tự không đổi. Dòng trả, huỷ để trống. */
 async function loadLedger(program, range, filterValues) {
   const request = (await getPool('DWH')).request();
   const where = await ledgerWhere(request, program, range, filterValues);
   const result = await request.query(`
     SELECT TOP (${REPORT_ROW_SAFETY_CAP + 1}) Loai, TransNum, BillGoc, CardId, StkId, MaDiem, CONVERT(CHAR(10), Ngay, 120) AS Ngay, Gio, GiaTri, DieuKien, PhanTram, DiemChuongTrinh,
-      DiemDsmart, DiemCongThem, TraHet, TrangThaiGhi, GhiLuc
-    FROM dwh.LoyaltyLedger WHERE ${where} ORDER BY Ngay, Gio, Id`);
+      DiemDsmart, DiemCongThem, TraHet, TrangThaiGhi, GhiLuc, BillThu
+    FROM (
+      SELECT *, CASE WHEN Loai = 'T' THEN ROW_NUMBER() OVER (PARTITION BY CardId, Ngay, CASE WHEN Loai = 'T' THEN 1 ELSE 0 END ORDER BY Gio, TransNum) END AS BillThu
+      FROM dwh.LoyaltyLedger WHERE ProgramId = @id AND Ngay >= @from AND Ngay <= @to
+    ) l WHERE ${where} ORDER BY l.Ngay, Gio, TransNum, Loai DESC`);
   const rows = result.recordset.map(r => ({
-    ...r, GiaTri: Number(r.GiaTri), DiemChuongTrinh: Number(r.DiemChuongTrinh), DiemDsmart: Number(r.DiemDsmart), DiemCongThem: Number(r.DiemCongThem), PhanTram: Number(r.PhanTram)
+    ...r, GiaTri: Number(r.GiaTri), DiemChuongTrinh: Number(r.DiemChuongTrinh), DiemDsmart: Number(r.DiemDsmart), DiemCongThem: Number(r.DiemCongThem), PhanTram: Number(r.PhanTram),
+    BillThu: r.BillThu === null ? null : Number(r.BillThu)
   }));
   const capHit = rows.length > REPORT_ROW_SAFETY_CAP;
   return { rows: capHit ? rows.slice(0, REPORT_ROW_SAFETY_CAP) : rows, capHit };
@@ -123,6 +133,7 @@ const CHI_TIET_COLUMNS = [
   { key: 'soBill', label: 'Số bill', width: 1.4 },
   { key: 'maThe', label: 'Mã thẻ', width: 1.1 },
   { key: 'tenKhachHang', label: 'Khách hàng', width: 1.5 },
+  { key: 'billThu', label: 'Bill thứ mấy trong ngày', width: 0.8 },
   { key: 'giaTri', label: 'Giá trị bill', width: 1.1 },
   { key: 'dieuKien', label: 'Điều kiện', width: 0.9 },
   { key: 'phanTram', label: '% khách được hưởng', width: 0.8, format: 'percent', decimals: 2 },
@@ -165,7 +176,7 @@ async function loadActualDsmart(program) {
 
 function chiTietRows(ledger, mapping, program) {
   return ledger.map(r => ({
-    ngay: formatDateVN(r.Ngay, '/'), gio: r.Gio, maDiem: r.MaDiem || '', tenSieuThi: storeNameOf(mapping, r), soBill: r.TransNum, maThe: r.CardId, giaTri: r.GiaTri,
+    ngay: formatDateVN(r.Ngay, '/'), gio: r.Gio, maDiem: r.MaDiem || '', tenSieuThi: storeNameOf(mapping, r), soBill: r.TransNum, maThe: r.CardId, billThu: r.BillThu, giaTri: r.GiaTri,
     dieuKien: `Điều kiện ${r.DieuKien}`, phanTram: r.PhanTram, phanTramCong: extraPercent(program, r.PhanTram), diemChuongTrinh: r.DiemChuongTrinh, diemDsmart: r.DiemDsmart, diemCongThem: r.DiemCongThem,
     trangThai: TRANG_THAI_LABEL.get(trangThaiOf(r)), billGoc: r.BillGoc || '', ghiDsmart: ghiLabel(r), ...(r.Loai === 'T' ? {} : { __rowFillColor: RED_ROW })
   }));

@@ -68,6 +68,7 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
   Khách trả hàng, huỷ bill thì tự trừ, dòng màu đỏ. Đóng chương trình rồi vẫn trừ bill trả trong số ngày đã khai.
 - "Báo cáo tích điểm" ở menu "Báo cáo MKT": 4 sheet, xuất gộp Excel, PDF. Email 7h30 sáng hằng ngày kèm file đủ dòng, và thông báo khi chương trình đóng.
 - Chỉ tính bill bán lẻ có quẹt thẻ, không tính bán buôn.
+- Mỗi bill tính riêng, không cộng gộp các bill trong ngày. Sheet chi tiết có cột "Bill thứ mấy trong ngày", có ô lọc Mã thẻ.
 - Bill mua trước giờ đóng mà về máy chủ chậm vẫn được tích trong 2 ngày. Sang tháng, DSMART dọn bill tháng cũ thì điểm đã ghi vẫn giữ.
 - **Chưa ghi gì vào DSMART.** Không đổi báo cáo nào đang chạy.
 

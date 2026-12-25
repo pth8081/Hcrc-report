@@ -24,6 +24,8 @@ Phòng MKT khai chương trình tích điểm ở trang ETL **"Chương trình t
 
 ### 1.2. Cách tính điểm
 
+- **Tính và ghi theo từng bill, không cộng gộp** (người dùng chốt 25/12/2026). Khách mua nhiều bill trong ngày thì mỗi bill xét điều kiện riêng, 1 dòng riêng: mức tối thiểu 500.000 thì 2 bill 300.000 đều không đạt.
+  Khi làm bước ghi vào DSMART cũng phải ghi mỗi bill 1 dòng riêng, kèm số bill gốc, mỗi bill 1 lần.
 - **Giá trị bill** = `CRDTRANS.AMOUNT`: số khách trả, gồm VAT, sau khuyến mại. Đây cũng là số DSMART dùng để tự tích 1%.
 - Mỗi chương trình có 1 đến 10 điều kiện: "bill từ X đến dưới Y được hưởng p%" hoặc "bill từ X trở lên được hưởng p%". Bill **bằng đúng X thì đạt**, bằng đúng Y thì **không** thuộc điều kiện đó.
   Các khoảng tiền không được chồng nhau, nên mỗi bill chỉ hưởng 1 điều kiện. Bill không đạt điều kiện nào thì không có trong báo cáo.
@@ -82,7 +84,7 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 
 ### 1.5. Các sheet và cột
 
-Ô lọc: Chương trình (bắt buộc), Khoảng ngày (bỏ trống = cả chương trình, chọn được ngày quá khứ kể cả khi chương trình đã đóng), Siêu thị, Trạng thái, Chọn sheet. Có nút xuất gộp 4 sheet ra Excel và PDF.
+Ô lọc: Chương trình (bắt buộc), Khoảng ngày (bỏ trống = cả chương trình, chọn được ngày quá khứ kể cả khi chương trình đã đóng), Siêu thị, Mã thẻ (gõ đúng cả mã), Trạng thái, Chọn sheet. Có nút xuất gộp 4 sheet ra Excel và PDF.
 
 **Chi tiết theo bill**: mỗi dòng 1 bill mua hoặc 1 lần trừ. **Dòng đỏ = bill trả hoặc huỷ.**
 
@@ -92,6 +94,7 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 | Mã điểm, Siêu thị | Nơi phát sinh bill đó. Trả hàng ở siêu thị khác thì hiện siêu thị nhận trả |
 | Số bill, Bill gốc | Dòng trả hàng có số bill gốc |
 | Mã thẻ, Khách hàng | Tên lấy từ danh mục thẻ, đồng bộ hàng tuần; thẻ mới có thể hiện "(Chưa xác định)" |
+| Bill thứ mấy trong ngày | 1, 2, 3... theo giờ mua của từng thẻ, chỉ đếm bill đạt điều kiện của chương trình đang xem. Lọc siêu thị hay trạng thái thì số này không đổi. Trống ở dòng trả, huỷ |
 | Giá trị bill | Âm ở dòng trả, huỷ |
 | Điều kiện, % khách được hưởng | Điều kiện mà bill gốc đạt và % đã khai, gồm phần DSMART |
 | % chương trình cộng | % khách được hưởng - % DSMART. Trống nếu không khai % DSMART. Bill chạm điểm tối đa thì điểm cộng thật thấp hơn % này |
