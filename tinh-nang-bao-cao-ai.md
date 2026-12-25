@@ -37,7 +37,7 @@ tự do", `routes/adhocReports.js`) — đã có sẵn: whitelist field/domain
 `MAX_RESULT_ROWS=5000`. AI KHÔNG BAO GIỜ tự viết SQL — chỉ được gọi 3
 "tool" (hàm) sau, xem đầy đủ ở `rp-server/lib/aiReportAgent.js`:
 
-1. `liet_ke_domain` — domain nào đang có dữ liệu thật + số dòng mỗi domain.
+1. `liet_ke_domain` — domain nào đang có dữ liệu thật + số dòng mỗi domain (đếm tối đa 100.000, bản 15.7).
 2. `xem_truong_du_lieu` — field/measure thật có của 1 domain (tránh AI tự
    đặt tên field bịa).
 3. `truy_van_tong_hop` — gọi thẳng `runAdhocQuery()` (GROUP BY an toàn).
