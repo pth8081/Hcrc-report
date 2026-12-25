@@ -7,7 +7,7 @@ const { formatDateVN, nowLabelVN, dateTimeLabelVN } = require('./reportTitleDate
 
 const STALE_AFTER_HOURS = 24; // các job tồn kho, danh mục chạy từ 15 phút tới 4 giờ 1 lần
 const SAMPLE_ROWS = 200;
-const CACHE_TTL_MS = 30 * 1000; // xuất file gọi lại cho từng trang 5000 dòng
+const CACHE_TTL_MS = 30 * 1000; // xuất file gọi lại cho từng đợt
 const cache = new WeakMap(); // pool -> Map(khoá -> { expiresAt, value })
 
 async function cached(pool, key, load) {

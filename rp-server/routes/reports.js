@@ -606,8 +606,8 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
     // cột nguồn hết lỗi font nhưng dòng LỊCH SỬ cũ vẫn còn trong
     // dwh.ReportFacts tới khi đồng bộ lại), `MAX` có thể chọn NHẦM bản ghi
     // CŨ nếu nó tình cờ sắp xếp chữ cái sau bản mới — không liên quan gì
-    // tới thời điểm đồng bộ thật. Dùng ROW_NUMBER() theo SyncedAt DESC để
-    // LUÔN lấy đúng nhãn của lần đồng bộ GẦN NHẤT.
+    // tới thời điểm đồng bộ thật. Dùng ROW_NUMBER() để lấy nhãn của
+    // dòng mới nhất: trường có chỉ mục riêng thì theo ngày số liệu mới nhất (bản 15.6), trường khác theo lần đồng bộ mới nhất.
     const optionsRequest = pool.request().input('domain', sql.VarChar(50), domain);
     const scopeSql = storeScopeConditions(optionsRequest, scope, domain, 
       f => f === valueField || fieldsOf(definition).has(f) || (domain === 'don_dat_hang' && f === 'MaKho'), columnExpr)

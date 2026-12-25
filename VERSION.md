@@ -64,7 +64,7 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 - Mọi câu lệnh đọc kho dữ liệu theo khoảng ngày luôn đi theo chỉ mục. Trước đây khoảng ngày rộng thì SQL Server quét cả bảng, báo cáo nhỏ cũng chậm lây.
 - Đặt hàng, nhập hàng, ngành hàng, DIO, xuất Excel của báo cáo dạng danh sách: tải theo đợt lớn, không lặp lại theo trang 5.000 dòng.
 - Tồn kho, thẻ khách hàng, truy xuất hàng hoá: tra hàng trăm nghìn mã trong vài câu lệnh thay vì hàng trăm câu.
-- Các ô chọn Mã hàng, Ngành hàng, Siêu thị, Nhà cung cấp: không còn dò dữ liệu của mọi năm.
+- Các ô chọn Mã hàng, Ngành hàng, Siêu thị, Nhà cung cấp: không còn dò dữ liệu của mọi năm. Mã có nhiều tên theo thời gian thì ô chọn hiện tên ở ngày mới nhất.
 - Đo trên 16,6 triệu dòng thử, bản cũ và bản mới: DIO 419 giây còn 8 giây, Kế hoạch nhập hàng 56 đến 81 giây còn 4 giây, Top 50 tồn kho <= 0 46 giây còn 11 giây, Thẻ khách hàng 47 giây còn 5 giây, Đơn đặt hàng 18 giây còn dưới 1 giây.
 
 ## 15.5 — Báo cáo chân dung khách hàng: hết treo khi xem cả tháng

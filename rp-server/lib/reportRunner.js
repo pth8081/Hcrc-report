@@ -397,7 +397,7 @@ async function runBySourceType(definition, filterValues, pagination) {
   // batch export tiếp theo/projectColumns() bên dưới) — cột kết quả chỉ cần
   // khai formula `measures.<key>` như MỌI measure khác, không cần sửa gì ở
   // formulaEngine.js/projectColumns(). Chạy ở MỖI lượt gọi runDefinition()
-  // (kể cả từng batch 5000 dòng lúc export) vì mọi dòng trong batch đó đều
+  // (kể cả từng đợt lúc export) vì mọi dòng trong batch đó đều
   // cần giá trị này TRƯỚC khi projectColumns() chiếu cột — khác hẳn
   // showGrandTotal (chỉ 1 dòng Tổng DUY NHẤT, tính sau khi gom đủ allRows).
   if (definition.groupedWeightedAverageColumn && rows.length) {
@@ -428,10 +428,10 @@ async function runBySourceType(definition, filterValues, pagination) {
   // nên fetchGrandTotal() tự chạy 1 câu SQL SUM() riêng, KHÔNG cộng trên
   // `rows` đã tải (xem chú thích đầy đủ ở reportEngine.js:fetchGrandTotal()).
   // `pagination.skipGrandTotal` (bản 11.73) — runDefinitionForExport() tự
-  // gọi runDefinition() NHIỀU LẦN (1 lần/batch 5000 dòng) để gom đủ dữ liệu
+  // gọi runDefinition() NHIỀU LẦN (1 lần/đợt) để gom đủ dữ liệu
   // lớn — nếu KHÔNG tắt ở đây, mỗi batch sẽ tự thêm 1 dòng "Tổng" riêng
   // (trùng lặp + có thể làm lệch điều kiện dừng vòng lặp dựa trên đúng
-  // EXPORT_BATCH_SIZE dòng/trang) — xem runDefinitionForExport() bên dưới,
+  // từng đợt) — xem runDefinitionForExport() bên dưới,
   // nơi ĐÓ tự thêm ĐÚNG 1 dòng "Tổng" sau khi đã gom xong TOÀN BỘ dữ liệu.
   if (definition.showGrandTotal && !pagination.skipGrandTotal) {
     const totalRow = await buildGrandTotalRow(pool, definition, filterValues);
