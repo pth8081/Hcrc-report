@@ -43,6 +43,7 @@
 const { sql, getPool } = require('../db');
 const { resolveStoreScopeStkIds, loadDiemStkMapping, buildKhoStkIdSet, buildKhoMaDiemSet } = require('./diemStkMapping');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
+const { lastYearOf } = require('./comparePeriods');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const ALL_STORES_SENTINEL = 'ALL';
@@ -374,12 +375,6 @@ function addDaysISO(iso, days) {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
-function addYearsISO(iso, years) {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCFullYear(d.getUTCFullYear() + years);
-  return d.toISOString().slice(0, 10);
-}
-
 // computePeriods — M = [from,to] (đúng bộ lọc "Khoảng ngày áp dụng" người
 // dùng chọn — có thể là 1 tháng hoặc bất kỳ khoảng ngày nào, KHÔNG cần tách
 // riêng 2 "chế độ" vì chọn cả 1 tháng CŨNG CHÍNH LÀ chọn 1 khoảng ngày).
@@ -406,7 +401,7 @@ function computePeriods(from, to) {
   return {
     m: { from, to },
     m1: { from: prevFrom, to: prevTo },
-    n1: { from: addYearsISO(from, -1), to: addYearsISO(to, -1) }
+    n1: lastYearOf({ from, to })
   };
 }
 

@@ -50,7 +50,7 @@ const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargets
 const { remapRowsToDiem } = require('./diemStkMapping');
 const {
   loadRevenueStores, revenueDaysOf, loadClosedStoreBills, sumTransactionsByStore, addClosedStoresNote, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL,
-  CLOSED_SECTION_COLOR, GRAND_TOTAL_WITH_CLOSED
+  CLOSED_SECTION_COLOR, GRAND_TOTAL_WITH_CLOSED, undeclaredStoresWarning
 } = require('./closedStores');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
@@ -464,7 +464,8 @@ function buildSubtotalRow(groupRows, label, isGrandTotal, elapsedDays, totalDays
     'khDoanhThuThang', 'khBillThang',
     'soBillMonth', 'dtBanBuonMonth', 'dtBanLeMonth', 'tongCongMonth', 'laiGopMonth',
     'soBillYear', 'dtBanBuonYear', 'dtBanLeYear', 'tongCongYear',
-    'khDoanhThuNam', 'dienTich'
+    'khDoanhThuNam', 'dienTich',
+    '__soBillLeDay', '__soBillLeMonth', '__soBillLeYear'
   ];
   const s = {};
   for (const k of keys) s[k] = sumField(groupRows, k);
@@ -484,7 +485,7 @@ function buildSubtotalRow(groupRows, label, isGrandTotal, elapsedDays, totalDays
     soBillDay: s.soBillDay, dtBanBuonDay: s.dtBanBuonDay, dtBanLeDay: s.dtBanLeDay,
     tongCongDay: s.tongCongDay, laiGopDay: s.laiGopDay,
     tyLeLaiGopDay: pctOrNull(s.laiGopDay, s.tongCongDay),
-    dtBqBillDay: divOrNull(s.dtBanLeDay, s.soBillDay),
+    dtBqBillDay: divOrNull(s.dtBanLeDay, s.__soBillLeDay),
     dtBqM2Day: soldPerM2('dtBanLeDay'),
     khDoanhThuThang: s.khDoanhThuThang, khBillThang: s.khBillThang,
     khTbGioHangThang: divOrNull(s.khDoanhThuThang, s.khBillThang),
@@ -493,11 +494,11 @@ function buildSubtotalRow(groupRows, label, isGrandTotal, elapsedDays, totalDays
     soBillMonth: s.soBillMonth, dtBanBuonMonth: s.dtBanBuonMonth, dtBanLeMonth: s.dtBanLeMonth,
     tongCongMonth: s.tongCongMonth, laiGopMonth: s.laiGopMonth,
     tyLeLaiGopMonth: pctOrNull(s.laiGopMonth, s.tongCongMonth),
-    dtBqBillMonth: divOrNull(s.dtBanLeMonth, s.soBillMonth),
+    dtBqBillMonth: divOrNull(s.dtBanLeMonth, s.__soBillLeMonth),
     dtBqM2Month: soldPerM2('dtBanLeMonth'),
     soBillYear: s.soBillYear, dtBanBuonYear: s.dtBanBuonYear, dtBanLeYear: s.dtBanLeYear,
     tongCongYear: s.tongCongYear,
-    dtBqBillYear: divOrNull(s.dtBanLeYear, s.soBillYear),
+    dtBqBillYear: divOrNull(s.dtBanLeYear, s.__soBillLeYear),
     dtBqM2Year: soldPerM2('dtBanLeYear'),
     khDoanhThuNam: s.khDoanhThuNam,
     tyLeHoanThanhNam: pctOrNull(s.tongCongYear, s.khDoanhThuNam),
@@ -565,8 +566,14 @@ async function loadStoreRowSources(pool, to, targetDomain = TARGET_DOMAIN) {
   };
 }
 
-const BLOCK_FIELDS = (p) => [`soBill${p}`, `dtBanBuon${p}`, `dtBanLe${p}`, `tongCong${p}`, `laiGop${p}`, `tyLeLaiGop${p}`, `dtBqBill${p}`, `dtBqM2${p}`];
+const BLOCK_FIELDS = (p) => [`soBill${p}`, `dtBanBuon${p}`, `dtBanLe${p}`, `tongCong${p}`, `laiGop${p}`, `tyLeLaiGop${p}`, `dtBqBill${p}`, `dtBqM2${p}`, `__soBillLe${p}`];
 const MONTH_PLAN_FIELDS = ['khDoanhThuThang', 'khBillThang', 'khTbGioHangThang', 'hoanThanhDTLuyKeThang', 'duKienHoanThanh'];
+
+// Số bill bán lẻ (SoGiaoDichBanLe = bill 221 trừ bill trả 222) chỉ có ở dòng đồng bộ từ bản 11.68. Khoảng nào còn dòng cũ thiếu số này thì cả khoảng vẫn chia cho mọi bill
+// như trước và báo cáo ghi câu nhắc, không trộn 2 cách tính.
+function retailBillsReady(sources, from, to) {
+  return rowsInRange(sources.transactionByDay, from, to).every(r => !(r.measures && r.measures.SoGiaoDich) || typeof r.measures.SoGiaoDichBanLe === 'number');
+}
 
 // Số liệu của từng siêu thị trong khoảng [from, to]: trả hàm (khoá siêu thị) -> { banLe, banBuon, tongCong, laiGop, soBill }.
 // Tổng cộng (bản 10.90, theo ảnh mẫu người dùng gửi, "5=3+4") = DT bán buôn + DT bán lẻ, KHÔNG lấy measures.DoanhThu.
@@ -576,10 +583,15 @@ function amountsInRange(stores, sources, revenueDays, from, to) {
   const bills = sumTransactionsByStore(rowsInRange(sources.transactionByDay, from, to), stores, revenueDays,
     sources.closedBills.filter(r => r.eventDate >= from && r.eventDate <= to));
   const laiGop = remapLaiGopToMaDiem(sumLaiGopByStk(rowsInRange(sources.chinhanhByDay, from, to)), mapping);
+  // "DT bán lẻ BQ/Bill" chỉ chia cho bill bán lẻ, xem retailBillsReady().
+  const retailBills = retailBillsReady(sources, from, to)
+    ? sumTransactionsByStore(rowsInRange(sources.transactionByDay, from, to), stores, revenueDays,
+      sources.closedBills.filter(r => r.eventDate >= from && r.eventDate <= to), 'SoGiaoDichBanLe')
+    : bills;
   return (key) => {
     const m = revenue.get(key) || {};
     const banLe = m.DoanhThuBanLe || 0, banBuon = m.DoanhThuBanBuon || 0;
-    return { banLe, banBuon, tongCong: banBuon + banLe, laiGop: laiGop.get(key) || 0, soBill: bills.get(key) || 0 };
+    return { banLe, banBuon, tongCong: banBuon + banLe, laiGop: laiGop.get(key) || 0, soBill: bills.get(key) || 0, soBillLe: retailBills.get(key) || 0 };
   };
 }
 
@@ -599,7 +611,8 @@ function buildStoreRows(stores, sources, date) {
   const [day, month, year] = [date, monthFrom, firstOfYear(date)].map(from => amountsInRange(stores, sources, revenueDays, from, date));
   const area = new Map(remapRowsToDiem(sources.areaRows, mapping, false).map(r => [r.entityCode, r.dimensions]));
   const targetsOf = (rows) => new Map(aggregateTargetRowsByEntity(rows, stores.targetOn).map(r => [r.entityCode, r]));
-  const monthTarget = targetsOf(sources.monthTargetRows), yearTarget = targetsOf(sources.yearTargetRows);
+  const monthTarget = targetsOf(sources.monthTargetRows), yearTarget = targetsOf(sources.yearTargetRows.filter(r => toISODate(r.periodMonth) <= date));
+  // Lọc tới `date` (bản 14.97): "Xuất Excel theo tháng" đọc chỉ tiêu 1 lần tới ngày cuối cho mọi sheet, không lọc thì sheet 05/12 cộng cả chỉ tiêu tới 20/12.
   const numberOrNull = (v) => (typeof v === 'number' ? v : null);
 
   const rows = [];
@@ -629,7 +642,7 @@ function buildStoreRows(stores, sources, date) {
 
       soBillDay: d.soBill, dtBanBuonDay: d.banBuon, dtBanLeDay: d.banLe, tongCongDay: d.tongCong, laiGopDay: d.laiGop,
       tyLeLaiGopDay: pctOrNull(d.laiGop, d.tongCong),
-      dtBqBillDay: divOrNull(d.banLe, d.soBill),
+      dtBqBillDay: divOrNull(d.banLe, d.soBillLe), __soBillLeDay: d.soBillLe,
       dtBqM2Day: divOrNull(d.banLe, dienTich),
       khDoanhThuThang, khBillThang,
       khTbGioHangThang: divOrNull(khDoanhThuThang, khBillThang),
@@ -638,11 +651,11 @@ function buildStoreRows(stores, sources, date) {
 
       soBillMonth: m.soBill, dtBanBuonMonth: m.banBuon, dtBanLeMonth: m.banLe, tongCongMonth: m.tongCong, laiGopMonth: m.laiGop,
       tyLeLaiGopMonth: pctOrNull(m.laiGop, m.tongCong),
-      dtBqBillMonth: divOrNull(m.banLe, m.soBill),
+      dtBqBillMonth: divOrNull(m.banLe, m.soBillLe), __soBillLeMonth: m.soBillLe,
       dtBqM2Month: divOrNull(m.banLe, dienTich),
 
       soBillYear: y.soBill, dtBanBuonYear: y.banBuon, dtBanLeYear: y.banLe, tongCongYear: y.tongCong,
-      dtBqBillYear: divOrNull(y.banLe, y.soBill),
+      dtBqBillYear: divOrNull(y.banLe, y.soBillLe), __soBillLeYear: y.soBillLe,
       dtBqM2Year: divOrNull(y.banLe, dienTich),
 
       khDoanhThuNam,
@@ -650,7 +663,7 @@ function buildStoreRows(stores, sources, date) {
     };
     const blank = (fields) => { for (const f of fields) row[f] = null; };
     // Có doanh thu mà không có bill nào: kho dữ liệu chưa có bill của mã kho này, để trống thay vì ghi 0.
-    if (info.khongCoSoBill || (info.demBillTheoKho && !y.soBill)) blank(['Day', 'Month', 'Year'].flatMap(p => [`soBill${p}`, `dtBqBill${p}`]));
+    if (info.khongCoSoBill || (info.demBillTheoKho && !y.soBill)) blank(['Day', 'Month', 'Year'].flatMap(p => [`soBill${p}`, `dtBqBill${p}`, `__soBillLe${p}`]));
     if (info.dongCua) {
       row.__dongCua = true;
       if (!d.tongCong && !d.soBill) blank(BLOCK_FIELDS('Day'));
@@ -699,9 +712,17 @@ async function runDoanhThuTongHopHcrcReport(definition, filterValues) {
   const groupedRows = buildGroupedRows(rows, dayOfMonth(today), daysInMonth(today));
   assignSttIfPresent(groupedRows, columns);
 
+  const revenueByStk = new Map([...sumNganhHangByStk(rowsInRange(sources.nganhHangByDay, yearFrom, today))].map(([stk, m]) => [stk, (m.DoanhThuBanLe || 0) + (m.DoanhThuBanBuon || 0)]));
+  const oldBillBlocks = [['Ngày', today], ['Tháng', firstOfMonth(today)], ['Năm', yearFrom]].filter(([, from]) => !retailBillsReady(sources, from, today)).map(([label]) => label);
+  const warnings = [
+    undeclaredStoresWarning(stores, revenueByStk, { from: yearFrom, to: today }),
+    oldBillBlocks.length ? `Khối ${oldBillBlocks.join(', ')}: có ngày chưa tách được bill bán lẻ nên "DT bán lẻ BQ/Bill" đang chia cho mọi bill, gồm cả bán buôn.` : null
+  ].filter(Boolean);
+
   return addClosedStoresNote({
     columns,
     rows: groupedRows,
+    warnings,
     columnGroups: buildColumnGroups(labels),
     columnSuperGroups: null,
     periodLabel: buildPeriodLabel(definition, { dayFrom: today, monthFrom: firstOfMonth(today), monthTo: today, yearFrom, yearTo: today })

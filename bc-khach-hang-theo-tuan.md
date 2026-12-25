@@ -12,6 +12,9 @@ domain `doanhthu_the_chinhanh`) — file này CHỈ nêu điểm KHÁC.
 **Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
 hàng đã đóng cửa" ở bộ lọc thì tính. Báo cáo hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA" và cộng vào tổng. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
 
+**Mã kho chưa khai (bản 14.97)**: mã kho có doanh thu trong tuần đang xem (W) mà chưa khai ở etl-admin, trang "Ánh xạ Điểm - STK_ID" thì không thuộc siêu thị nào nên không vào báo cáo.
+Trên web hiện câu nhắc màu vàng ghi mã kho và số tiền, khai mã kho vào đúng Mã Điểm là hết. Xem thêm `bc-doanhthu-mtd-ke-hoach.md` mục 1.
+
 
 - **KHÔNG có MTD/MTD-1** — thay bằng **LFL** ("Trung bình tuần cùng kỳ
   năm trước") = tổng Doanh số/Số Bill của **CẢ THÁNG DƯƠNG LỊCH** chứa

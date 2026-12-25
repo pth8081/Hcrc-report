@@ -118,9 +118,9 @@ function buildSummarySheet({ stores, storeRows, sources, dates, titlePrefix, clo
   const systemByDay = byDay.map(amountsOf => rows.reduce((s, r) => {
     const a = amountsOf(r.__storeKey);
     if (r.__dongCua && !a.tongCong && !a.soBill) return s; // ngày để trống thì không cộng cả lãi gộp, như sheet ngày
-    for (const k of Object.keys(s)) if (k !== 'soBill' || r.soBillMonth !== null) s[k] += a[k]; // cửa hàng không tách được số bill thì không đếm, như dòng tổng
+    for (const k of Object.keys(s)) if (!k.startsWith('soBill') || r.soBillMonth !== null) s[k] += a[k]; // cửa hàng không tách được số bill thì không đếm, như dòng tổng
     return s;
-  }, { banLe: 0, banBuon: 0, tongCong: 0, laiGop: 0, soBill: 0 }));
+  }, { banLe: 0, banBuon: 0, tongCong: 0, laiGop: 0, soBill: 0, soBillLe: 0 }));
   const detail = (tenSieuThi, monthValue, valueOf, numFormat) => ({
     tenSieuThi, tongCongMonth: monthValue, __noStt: true, ...(numFormat ? { __numFormat: numFormat } : {}),
     ...Object.fromEntries(dayKeys.map((k, i) => [k, valueOf(systemByDay[i])]))
@@ -132,7 +132,7 @@ function buildSummarySheet({ stores, storeRows, sources, dates, titlePrefix, clo
     detail('Lãi gộp', grandTotal.laiGopMonth, s => s.laiGop),
     detail('Tỉ lệ lãi gộp/DT', grandTotal.tyLeLaiGopMonth, s => pctOrNull(s.laiGop, s.tongCong), { format: 'percent', decimals: 2 }),
     detail('Số Bill', grandTotal.soBillMonth, s => s.soBill),
-    detail('DT bán lẻ BQ/Bill', grandTotal.dtBqBillMonth, s => divOrNull(s.banLe, s.soBill))
+    detail('DT bán lẻ BQ/Bill', grandTotal.dtBqBillMonth, s => divOrNull(s.banLe, s.soBillLe))
   );
 
   return {

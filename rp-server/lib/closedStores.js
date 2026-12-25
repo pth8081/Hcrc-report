@@ -215,8 +215,15 @@ async function loadRevenueStores(filterValues, asOf, { groupClosed = true, withK
   const storeScope = Array.isArray(filterValues && filterValues.__storeScope) ? new Set(filterValues.__storeScope) : null;
   const inScope = (maDiem) => !storeScope || storeScope.has(maDiem);
 
+  // Mã kho đã khai ở trang Ánh xạ (kể cả mã cũ, dòng đã khoá) hoặc ở "Cửa hàng đóng cửa". null = không đọc được trang Ánh xạ, hoặc người xem chỉ được xem vài siêu thị:
+  // không nhắc, xem undeclaredStoresWarning().
+  const declaredStkIds = !base.size || storeScope ? null : new Set([
+    ...[...base.values(), ...(base.locked || new Map()).values()].flatMap(info => [...info.maStkMoi, ...info.maStkCu]),
+    ...pieces.flatMap(p => p.stkIds)
+  ]);
+
   return {
-    mapping, include, excludedStkIds, closedStkIds, billKeyOfStk, monthTargetOn,
+    mapping, include, declaredStkIds, excludedStkIds, closedStkIds, billKeyOfStk, monthTargetOn,
     entityOn: (maDiem, date) => resolveOn(maDiem, isoDate(date), false),
     targetOn: (maDiem, date) => resolveOn(maDiem, isoDate(date), true),
     entityOfBuId: (buId, date) => { const maDiem = buIdLookup.get(buId); return maDiem ? resolveOn(maDiem, isoDate(date), false) : null; },
@@ -285,11 +292,11 @@ function closedStoreBillRows(closedBills, stores) {
 }
 
 // Số giao dịch theo siêu thị, từ các dòng ngày (đã bỏ dòng đồng bộ trùng) của domain giaodich_*. closedBills: từ loadClosedStoreBills(), cùng khoảng ngày.
-function sumTransactionsByStore(dailyRows, stores, revenueDays, closedBills) {
+function sumTransactionsByStore(dailyRows, stores, revenueDays, closedBills, measureKey = 'SoGiaoDich') {
   const out = new Map();
   const add = (key, row) => {
     if (!key || !hasRevenueOn(revenueDays, key, row.eventDate)) return;
-    out.set(key, (out.get(key) || 0) + ((row.measures && row.measures.SoGiaoDich) || 0));
+    out.set(key, (out.get(key) || 0) + ((row.measures && row.measures[measureKey]) || 0));
   };
   for (const row of dailyRows) add(row.entityCode && stores.entityOfBuId(row.entityCode, row.eventDate), row);
   for (const row of closedStoreBillRows(closedBills, stores)) add(row.entityCode, row);
@@ -327,8 +334,20 @@ function addClosedStoresNote(result, stores, from, options) {
   };
 }
 
+// Mã kho có doanh thu nhưng chưa khai ở trang Ánh xạ thì không thuộc siêu thị nào nên mất khỏi báo cáo (bản 14.97): nêu mã và số tiền để người quản trị khai thêm.
+// revenueByStk: Map(mã kho -> doanh thu) của khoảng `period`. KHÔNG dùng cho 4 báo cáo "Doanh thu cuối ngày".
+function undeclaredStoresWarning(stores, revenueByStk, period) {
+  if (!stores.declaredStkIds) return null;
+  const missing = [...revenueByStk].filter(([stk, amount]) => !stores.declaredStkIds.has(String(stk).trim()) && Math.round(amount) !== 0)
+    .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  if (!missing.length) return null;
+  const money = (v) => `${Math.round(v).toLocaleString('vi-VN')}đ`;
+  const list = missing.slice(0, 10).map(([stk, amount]) => `${String(stk).trim()} (${money(amount)})`).join(', ') + (missing.length > 10 ? ` và ${missing.length - 10} mã khác` : '');
+  return `Chưa tính ${missing.length} mã kho có doanh thu nhưng chưa khai ở etl-admin, trang "Ánh xạ Điểm - STK_ID": ${list}. Tổng ${money(missing.reduce((t, [, v]) => t + v, 0))}, từ ${dateVN(period.from)} đến ${dateVN(period.to)}.`;
+}
+
 module.exports = {
-  INCLUDE_CLOSED_FIELD, INCLUDE_CLOSED_FILTER, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, CLOSED_SECTION_COLOR,
+  undeclaredStoresWarning, INCLUDE_CLOSED_FIELD, INCLUDE_CLOSED_FILTER, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, CLOSED_SECTION_COLOR,
   GRAND_TOTAL_WITH_CLOSED, isRevenueReport, withClosedStoreFilter, wantsClosed, loadClosedStores, loadRevenueStores,
   revenueDaysOf, hasRevenueOn, loadClosedStoreBills, closedStoreBillRows, sumTransactionsByStore, earliestFrom, describeClosedStores, addClosedStoresNote
 };

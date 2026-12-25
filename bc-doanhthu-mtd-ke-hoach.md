@@ -31,6 +31,10 @@ tháng trước (M-1), cùng kỳ năm trước (Y-1), hay khoảng "So sánh tu
 đóng để sửa) thì mọi cột kỳ này và cột % để trống, không phải lỗi. Nhờ vậy 3 dòng tổng ở cột tháng trước, năm trước cộng đủ. Siêu
 thị đã đóng cửa hẳn thì khai ở etl-admin "Cửa hàng đóng cửa" để mặc định không tính.
 
+**Mã kho chưa khai (bản 14.97)**: mã kho có doanh thu trong khoảng ngày đang xem mà chưa khai ở etl-admin, trang "Ánh xạ Điểm - STK_ID" thì không thuộc siêu thị nào nên không vào báo cáo.
+Báo cáo hiện câu nhắc màu vàng ghi mã kho và số tiền. Cách xử lý: khai mã kho đó vào đúng Mã Điểm. Mã đã khai (kể cả mã cũ, dòng đã khoá) hoặc đã khai ở "Cửa hàng đóng cửa"
+thì không nhắc. Người chỉ được xem vài siêu thị không thấy câu nhắc này. Câu nhắc chỉ có trên web, không có trong file xuất.
+
 Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 `doanhThuMtdKeHoachRunner.js:describeColumns()`):
 
@@ -45,7 +49,7 @@ Mỗi dòng gồm các nhóm cột sau (xem đầy đủ ở
 | — | GAP 80% (= Thực đạt − Chỉ tiêu×80%) | Tính tự động (mới bản 11.52) |
 | Ước thực hiện cuối tháng | Bán lẻ / Bán buôn / Tổng | Bán lẻ, Bán buôn: nhập tay (TUỲ CHỌN, mới bản 11.52 — số NHẬN ĐỊNH kinh doanh của QLKV, không tính tự động được). Tổng = Bán lẻ + Bán buôn |
 | — | GAP vs Ước thực hiện (= Thực đạt − Ước thực hiện Tổng) | Tính tự động (mới bản 11.52) |
-| (M-1) | Thực hiện / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi ĐÚNG SỐ NGÀY của khoảng MTD đang xem (xem mục 1.1, KHÔNG còn lùi theo tháng dương lịch) |
+| (M-1) | Thực hiện / % +/- | Tự động — domain `doanhthu_chinhanh`, cùng ngày của tháng trước (mục 1.1) |
 | (M-1) | Thực hiện bán lẻ / Thực hiện bán buôn | Tự động — domain `doanhthu_nganhhang`, cùng khoảng ngày với "(M-1) Thực hiện" (mục 1.5, bản 14.88) |
 | (Y-1) | Thực hiện cùng kỳ / % +/- | Tự động — domain `doanhthu_chinhanh`, lùi 1 năm |
 | (Y-1) | Thực hiện cùng kỳ bán lẻ / bán buôn | Tự động — domain `doanhthu_nganhhang`, lùi 1 năm (mục 1.5, bản 14.88) |
@@ -84,13 +88,19 @@ VERSION.md bản 11.52 cho đầy đủ):
   như 1 "Chiến dịch khuyến mãi" riêng, xem `bc-brg-weekly-post.md`, không
   trộn vào đây).
 
-### 1.1. Cột "(M-1) Thực hiện" — so sánh ĐÚNG SỐ NGÀY, không theo tháng dương lịch
+### 1.1. "(M-1)" so với cùng ngày của tháng trước (bản 14.97)
 
-"(M-1)" luôn lấy khoảng thời gian liền TRƯỚC, có ĐÚNG SỐ NGÀY bằng khoảng
-MTD đang xem (vd đang xem 01-20/12 = 20 ngày → M-1 là 20 ngày liền trước
-đó, 11-30/11) — KHÔNG lùi theo "cùng khoảng ngày của tháng trước" (01-20/
-11), vì cách đó có thể lệch 1 ngày khi 2 tháng có số ngày khác nhau (xem
-lịch sử sửa lỗi ở mục 2i). "(Y-1)" vẫn lùi đúng 1 năm, cùng ngày/tháng.
+Người dùng chốt 25/12/2026: mọi cột (M-1) lấy **cùng ngày của tháng trước**, giống báo cáo "Doanh thu theo ngành hàng". "(Y-1)" lấy cùng ngày của năm trước.
+
+| Đang xem | (M-1) | (Y-1) |
+|---|---|---|
+| 01 đến 25/12/2026 | 01 đến 25/11/2026 | 01 đến 25/12/2025 |
+| 01 đến 31/12/2026 | 01 đến 30/11/2026 | 01 đến 31/12/2025 |
+| 01 đến 30/03/2026 | 01 đến 28/02/2026 | 01 đến 30/03/2025 |
+| 01 đến 29/02/2028 | 01 đến 29/01/2028 | 01 đến 28/02/2027 |
+
+Ngày 29, 30, 31 không có ở tháng đích thì lấy ngày cuối của tháng đó, nên (M-1) không bao giờ lấn sang kỳ đang xem. Khi đó số ngày của 2 kỳ khác nhau (31 ngày so với
+30 ngày). Dòng thời gian dưới tiêu đề luôn ghi rõ 2 khoảng ngày. Trước bản 14.97, (M-1) là khoảng liền trước cùng số ngày (01 đến 25/12 so với 06 đến 30/11).
 
 ### 1.2. Khối "Doanh số B2B trong lẻ"
 
@@ -587,6 +597,8 @@ lùi THÁNG theo lịch (vd 31/12 lùi 1 tháng → "31/11" không tồn tại, 
 trước NGẮN HƠN tháng đang xem (tháng 11 chỉ 30 ngày). Hậu quả: cột
 "(M-1) Thực hiện" tính dư 1 ngày (ngày 01/12, vốn đã tính Ở M) → M-1 bị
 CỘNG TRÙNG dữ liệu ngày đó so với M.
+
+**Cách sửa dưới đây đã được thay ở bản 14.97, xem mục 1.1.**
 
 **Đã sửa**: thay `shiftMonthISO()` bằng cơ chế "lùi ĐÚNG SỐ NGÀY" (ĐÚNG
 mẫu `computePeriods()` đã dùng ở báo cáo Push Sale — `lib/pushSaleCore.js`)
