@@ -57,6 +57,21 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.98 — Báo cáo khách hàng theo tuần: có số "Giá trị hoá đơn" khi xem ngày cũ
+
+Người dùng gửi file xuất 01/01/2026 tới 17/02/2026: *"Báo cáo khách hàng theo tuần tôi lấy ngày quá khứ thì đang không có số liệu ở các chỉ tiêu khách hàng."* Bill, AOV, Doanh số có số; 56 cột của
+2 nhóm "Giá trị hoá đơn" theo khoảng tiền bằng 0 ở mọi siêu thị.
+
+**Nguyên nhân**: nguồn `hoadon_khoanggia_chinhanh` chỉ có job Live đọc `DSMART16`, CSDL này chỉ có tháng đang mở. Bản 11.47 không làm phần lịch sử vì file mẫu chỉ xem tuần hiện tại.
+
+**Đã làm**
+- VIEW mới `V_HCRC_HOADON_KHOANGGIA_CHINHANH_LICHSU` trên `DSMART16_EOM`, cùng công thức với VIEW Live. Lọc theo cột `THANG` thì SQL Server chỉ đọc 1 bảng `STRANS_YYYYMM`.
+- `etl/scripts/backfillHoaDonKhoangGiaHistory.js`: chạy 1 lần, từng tháng một, từ 01/2025 tới tháng đã chốt sổ gần nhất. Không thêm job hằng đêm vì job Live giữ số sau khi tháng đóng.
+- Báo cáo ghi rõ khi thiếu ngày: dòng thời gian (cả file Excel, PDF) và câu nhắc trên web. Không có ngày nào thì ô để trống, không hiện 0.
+- `bc-khach-hang-theo-tuan.md` ghi đủ công thức và 14 khoảng tiền (trước đây thiếu).
+
+Không đụng nguồn, job, VIEW của báo cáo khác, kể cả 4 báo cáo "Doanh thu cuối ngày".
+
 ## 14.97 — Sửa các mục của đợt rà soát nghiệp vụ 25/12/2026
 
 Người dùng duyệt danh sách 45 mục và 16 câu đề xuất, dặn làm hết 1 lần rồi mới merge, không ảnh hưởng báo cáo đang chạy, nhất là 4 báo cáo "Doanh thu cuối ngày". Số trong ngoặc là số mục

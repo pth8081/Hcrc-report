@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.98 — Báo cáo khách hàng theo tuần: có số "Giá trị hoá đơn" khi xem ngày cũ
+
+**Không đổi bảng, không build lại trang nào, không chạy lại đồng bộ.** Gồm luôn 14.97 nếu chưa lên: khi đó làm đủ các bước của 14.97 trước, rồi làm bước 1 và bước 4 ở đây.
+
+1. SQL Server 172.16.70.20, CSDL `DSMART16_EOM`, VIEW `dbo.V_HCRC_HOADON_KHOANGGIA_CHINHANH_LICHSU` (VIEW mới): mở và chạy cả file
+   "deploy/VIEW DSMART16_EOM/Thiết lập VIEW Hoá đơn theo khoảng giá trị Lịch sử (DSMART16_EOM).sql". Kết quả cuối phải ra SoNgay = 31 và SoHoaDon lớn hơn 0.
+2. Up code như mọi khi. Kiểm tra: `grep -c "hoaDonGap" /opt/Hcrc-report/rp-server/lib/khachHangTuanRunner.js` phải ra `4`.
+3. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+4. Lấy bù, chạy 1 lần: `cd /opt/Hcrc-report/etl && node scripts/backfillHoaDonKhoangGiaHistory.js --confirm`. Mỗi tháng in 1 dòng, cuối cùng có chữ "Xong". Lỗi giữa chừng thì làm theo dòng
+   báo lỗi để chạy tiếp.
+
+**Cách kiểm tra**: mở "Báo cáo khách hàng theo tuần", chọn 01/01/2026 đến 17/02/2026. 2 nhóm "Giá trị hoá đơn" phải có số, dòng thời gian không ghi "thiếu ... ngày".
+
+---
+
 ## 14.97 — Sửa các mục của đợt rà soát nghiệp vụ 25/12/2026
 
 **Không đổi bảng. Có tạo lại 6 VIEW trên DSMART16_EOM, build lại cả 3 trang web, chạy 3 script nhỏ. Không chạy lại đồng bộ lịch sử. Nên lên trước 01/01/2027.** Gồm luôn 14.95, 14.96 nếu chưa lên.

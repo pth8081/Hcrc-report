@@ -319,7 +319,8 @@ function buildSubtotalRow(groupRows, label, isGrandTotal, chainKey) {
   // lượng/Giá trị của khoảng đó ở MỌI dòng trong nhóm) — không có khái
   // niệm tỷ lệ/trung bình nào ở 2 nhóm cột này.
   const hoaDonSums = {};
-  for (const k of HOADON_MEASURE_KEYS) hoaDonSums[k] = groupRows.reduce((sum, r) => sum + (r[k] || 0), 0);
+  const hasHoaDon = groupRows.some(r => r[HOADON_MEASURE_KEYS[0]] !== null); // null = chưa lấy được số của khoảng ngày này, xem hoaDonGap()
+  for (const k of HOADON_MEASURE_KEYS) hoaDonSums[k] = hasHoaDon ? groupRows.reduce((sum, r) => sum + (r[k] || 0), 0) : null;
   // dsTotalSoSanh/tySoSoSanh (bản 12.46, "So sánh tuỳ chỉnh" — xem
   // lib/customComparisonHelper.js) — KHÔNG thuộc RAW_KEYS/buildRaw() (chỉ
   // tính khi người xem CÓ chọn bộ lọc so sánh tuỳ chỉnh) nên cộng dồn
@@ -484,6 +485,23 @@ function buildHoaDonChartImages(rows) {
   ];
 }
 
+// Nguồn hoá đơn theo khoảng giá trị tách riêng với nguồn doanh số nên có thể thiếu ngày: tháng cũ chưa lấy bù (bản 14.98, người dùng báo trống số khi xem
+// 01/01 tới 17/02/2026). So với các ngày có doanh số trong W để nhắc, không để số 0 bị hiểu là không có hoá đơn. Hôm nay thì bỏ qua: 2 job chạy lệch nhau.
+function hoaDonGap(currentByDay, hoaDonByDay, from, to) {
+  const today = vietnamTodayISO();
+  const hasSales = (rows) => [...rows.values()].some(r => (r.measures || {}).SoBillTotal);
+  const saleDays = [...currentByDay].filter(([day, rows]) => day >= from && day <= to && day !== today && hasSales(rows)).map(([day]) => day).sort();
+  const missing = saleDays.filter(day => !hoaDonByDay.has(day));
+  if (!missing.length) return { missingAll: false, label: '', warning: null };
+  const missingAll = missing.length === saleDays.length && !hoaDonByDay.size;
+  const what = missingAll ? 'chưa có số của khoảng ngày này' : `thiếu ${missing.length}/${saleDays.length} ngày, từ ${formatDateVN(missing[0])} đến ${formatDateVN(missing[missing.length - 1])}`;
+  return {
+    missingAll,
+    label: ` · Giá trị hoá đơn theo khoảng: ${what}`,
+    warning: `2 nhóm cột "Giá trị hoá đơn" ${what}. Số hoá đơn các ngày đó chưa được lấy về, không phải là không có hoá đơn. Báo quản trị chạy lệnh lấy bù (xem Hướng dẫn nghiệp vụ của báo cáo này).`
+  };
+}
+
 async function runKhachHangTuanReport(definition, filterValues) {
   // "Từ ngày - Đến ngày" (bản 11.25, theo yêu cầu người dùng) — mirror ĐÚNG
   // lib/kinhDoanhTuanRunner.js:runKinhDoanhTuanReport() — xem chú thích đầy
@@ -543,6 +561,7 @@ async function runKhachHangTuanReport(definition, filterValues) {
   const priorByDay = bucketByDay(priorYearRawRows);
   const hoaDonByDay = bucketByDay(hoaDonRawRows);
   const comparisonByDay = bucketByDay(comparisonRawRows);
+  const gap = hoaDonGap(currentByDay, hoaDonByDay, wFrom, wTo);
 
   const wByMaDiem = remapToMaDiem(sumByStk(rowsInRange(currentByDay, wFrom, wTo)), diemMapping, false);
   const w1ByMaDiem = remapToMaDiem(sumByStk(rowsInRange(currentByDay, w1From, w1To)), diemMapping, false);
@@ -568,7 +587,7 @@ async function runKhachHangTuanReport(definition, filterValues) {
     const derived = computeDerived(raw);
     const hoaDon = hoaDonByMaDiem.get(key) || {};
     const hoaDonFields = {};
-    for (const k of HOADON_MEASURE_KEYS) hoaDonFields[k] = hoaDon[k] || 0;
+    for (const k of HOADON_MEASURE_KEYS) hoaDonFields[k] = gap.missingAll ? null : (hoaDon[k] || 0);
     // dsTotalSoSanh/tySoSoSanh (bản 12.46) — CHỈ "Doanh số tổng" (chỉ số
     // chính của báo cáo), KHÔNG nhân bản cho 5 chỉ số còn lại (Bill/AOV/
     // "qua thẻ") — giữ đúng tinh thần "thêm 2 cột", không phải thêm 12.
@@ -612,10 +631,10 @@ async function runKhachHangTuanReport(definition, filterValues) {
   return addClosedStoresNote({
     columns,
     rows: groupedRows,
-    warnings: [undeclaredStoresWarning(stores, revenueByStk, nowRange)].filter(Boolean),
+    warnings: [undeclaredStoresWarning(stores, revenueByStk, nowRange), gap.warning].filter(Boolean),
     columnGroups,
     columnSuperGroups: null,
-    periodLabel,
+    periodLabel: periodLabel + gap.label,
     dataRange: { from: wFrom, to: wTo }
   }, stores, earliestFrom({ from: w1From }, { from: lflFrom }, comparisonRange), { shown: storeRows.filter(r => r.__loaiChuoi === CLOSED_CHAIN).length });
 }
@@ -624,6 +643,6 @@ module.exports = {
   runKhachHangTuanReport, DOMAIN, MEASURE_KEYS,
   HOADON_DOMAIN, HOADON_BUCKETS, HOADON_MEASURE_KEYS,
   firstOfMonth, lastOfMonth, yearAgo, addDays, daysBetween, ratePct,
-  sumByStk, sumMeasuresByStk, remapToMaDiem, buildRaw, computeDerived, buildColumns, buildColumnGroups,
+  sumByStk, sumMeasuresByStk, remapToMaDiem, hoaDonGap, buildRaw, computeDerived, buildColumns, buildColumnGroups,
   groupRowsByChain, buildSubtotalRow, buildGroupedRows, buildChartImages, buildHoaDonChartImages
 };

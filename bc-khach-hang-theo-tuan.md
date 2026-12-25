@@ -63,6 +63,18 @@ tự nhiên không còn dữ liệu mới, tự "biến mất" khỏi số liệ
 cũ hơn trong tháng thì trễ nhất sáng hôm sau. Siêu thị bị huỷ hết hoá đơn
 của 1 ngày thì chờ khoảng 24 giờ. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
 
+**2 nhóm cột "Giá trị hoá đơn" theo khoảng tiền** (bản 11.47; ghi đủ công thức ở bản 14.98). Nhóm 1 là mọi hoá đơn bán lẻ, nhóm 2 chỉ gồm hoá đơn có thẻ BRG Elite/app BRGMart. Chỉ có
+kỳ đang xem (W), không có W-1 và LFL.
+
+- **Giá trị 1 hoá đơn** = tổng tiền hàng + phụ thu + VAT của mọi dòng cùng số hoá đơn (`AMOUNT + SURPLUS + VAT_AMT`), cùng cách với Doanh số. Chỉ lấy hoá đơn bán lẻ (mã 221), không lấy hoá
+  đơn trả hàng (222), không lấy hoá đơn đã huỷ.
+- **SL** = số hoá đơn rơi vào khoảng. **GT** = tổng giá trị của các hoá đơn đó.
+- **14 khoảng không chồng nhau**, cận dưới là cận trên của cột liền trước: dưới 50.000; từ 50.000 đến dưới 100.000; rồi tới 150.000; 200.000; 250.000; 300.000; 350.000; 400.000; 500.000;
+  1.000.000; 1.500.000; 2.000.000; 3.000.000; cột cuối là từ 3.000.000 trở lên. Ví dụ cột "HĐ <100.000đ" không gồm hoá đơn dưới 50.000đ.
+- Cộng 14 cột SL ra số hoá đơn bán, thường lớn hơn "Bill tổng" một chút vì "Bill tổng" có trừ hoá đơn trả hàng.
+- **Xem ngày cũ (bản 14.98)**: có số từ tháng 01/2025. Trước bản này 2 nhóm cột ra 0 khi xem các tháng trước 11/2026. Ngày nào chưa có số thì dòng thời gian của báo cáo ghi "thiếu ... ngày"
+  hoặc "chưa có số của khoảng ngày này" và ô để trống, không phải là không có hoá đơn. Quản trị lấy bù theo mục 3, bước 5.
+
 ## 1b. Sheet "Biểu đồ" khi "Xuất Excel" (bản 11.26)
 
 **Theo yêu cầu người dùng** (phát hiện qua đối chiếu lại file mẫu gốc —
@@ -111,13 +123,20 @@ neo.
 ## 2. Nguồn dữ liệu
 
 Y HỆT "Báo cáo kinh doanh theo tuần" — xem `bc-kinh-doanh-theo-tuan.md`
-mục 2. KHÔNG cần VIEW/job đồng bộ riêng.
+mục 2, cho 6 nhóm Bill/AOV/Doanh số.
+
+2 nhóm "Giá trị hoá đơn" dùng nguồn riêng, domain `hoadon_khoanggia_chinhanh`:
+
+| Phần | VIEW | File tạo VIEW | Cách lấy |
+|---|---|---|---|
+| Tháng đang mở | `V_HCRC_HOADON_KHOANGGIA_CHINHANH`, CSDL `DSMART16`, 172.16.70.20 | `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Hoá đơn theo khoảng giá trị (Script A, DSMART16).sql` | Job "Hoá đơn theo khoảng giá trị - Live (DSMART16)", 15 phút 1 lần. Tháng đóng sổ rồi thì số vẫn được giữ |
+| Tháng đã đóng trước khi có job (bản 14.98) | `V_HCRC_HOADON_KHOANGGIA_CHINHANH_LICHSU`, CSDL `DSMART16_EOM`, 172.16.70.20 | `deploy/VIEW DSMART16_EOM/Thiết lập VIEW Hoá đơn theo khoảng giá trị Lịch sử (DSMART16_EOM).sql` | Lệnh chạy 1 lần `etl/scripts/backfillHoaDonKhoangGiaHistory.js` |
 
 ## 3. Các bước triển khai
 
 1. Đã làm xong bước 1-2 ở `bc-kinh-doanh-theo-tuan.md` (VIEW + job đồng
-   bộ domain `doanhthu_the_chinhanh`) — báo cáo này KHÔNG cần thêm gì ở
-   tầng dữ liệu.
+   bộ domain `doanhthu_the_chinhanh`). Riêng 2 nhóm "Giá trị hoá đơn": tạo VIEW
+   trên `DSMART16` theo bảng ở mục 2, rồi `cd etl && node scripts/seedHoaDonKhoangGiaSync.js`.
 2. **(bản 11.26) `cd rp-server && npm install`** — thêm gói mới
    `@napi-rs/canvas` (vẽ sheet "Biểu đồ" khi "Xuất Excel", xem mục 1b) —
    BẮT BUỘC chạy lại `npm install` trước khi `pm2 restart rp-server`,
@@ -127,6 +146,10 @@ mục 2. KHÔNG cần VIEW/job đồng bộ riêng.
    (đưa vào menu `reports-adhoc` = "Báo cáo MKT").
 4. **Gán quyền xem** — Hệ thống → Phân quyền, gán quyền cho
    `bc-khach-hang-theo-tuan` (mặc định KHÔNG ai xem được).
+5. **Lấy bù "Giá trị hoá đơn" của các tháng đã đóng (bản 14.98, chạy 1 lần)** — chạy file VIEW trên
+   `DSMART16_EOM` ở mục 2, rồi `cd etl && node scripts/backfillHoaDonKhoangGiaHistory.js --confirm`
+   (từ 01/2025; lấy xa hơn thì thêm `--tu-thang=2024-01`). Không xoá gì, chạy lại được. Job Live từng
+   dừng nhiều ngày cuối 1 tháng thì sau mùng 10 tháng sau chạy lại cả 2 lệnh để bù tháng đó.
 
 ## 4. Cách kiểm tra sau khi triển khai
 
