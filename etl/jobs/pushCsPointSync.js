@@ -38,6 +38,8 @@
 //    QUÉT LẠI TOÀN BỘ thẻ có LAST_DATE >= đầu ngày hôm nay ở MỌI lượt
 //    chạy (fetchChangedCardIdsLive()) — bắt được MỌI thay đổi phát sinh
 //    TRONG ngày, kể cả thay đổi SAU KHI watermark đã chạm tới ngày đó.
+//    (bản 14.97: quét từ đầu ngày HÔM QUA, để bắt cả khách đổi điểm sau
+//    lượt chạy cuối của ngày hôm trước)
 //    watermark GIỮ NGUYÊN (không tiến tiếp trong chế độ này — xem
 //    runPushCsPointJob()) cho tới khi sang ngày MỚI, lúc đó watermark (cũ,
 //    = đầu ngày HÔM QUA) lại < đầu ngày MỚI, tự quay về chế độ 1 để "chốt
@@ -216,13 +218,30 @@ async function fetchChangedCardIds(srcPool, lastSyncedAt) {
 // nhặt lại ĐÚNG ở lượt sau (2 phút sau) KHÔNG sai lệch gì — chấp nhận
 // được vì khối lượng "thẻ đổi trong 1 ngày" thực tế nhỏ hơn NHIỀU so với
 // tổng ~537.000 thẻ (vài trăm tới vài nghìn, không phải toàn bộ lịch sử).
+//
+// Bản 14.97: quét từ đầu ngày HÔM QUA. Khách đổi điểm sau lượt chạy cuối cùng của ngày (vd 23:59) có LAST_DATE = hôm đó, sang ngày mới thì cả 2 chế độ đều không đọc
+// lại ngày đó nữa, nên CRM giữ điểm cũ tới khi khách có giao dịch mới. Khách chưa đổi điểm thì pushToLoyaltySync() tự bỏ qua, không đẩy trùng.
 async function fetchChangedCardIdsLive(srcPool, startOfToday) {
   const result = await srcPool.request()
-    .input('since', sql.Date, startOfToday)
+    .input('since', sql.Date, new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000))
     .query(`
       SELECT DISTINCT RTRIM(CARD_ID) AS CardId
       FROM dbo.CRD_INFO
       WHERE LAST_DATE >= @since AND RTRIM(CARD_ID) <> ''
+    `);
+  return result.recordset.map(r => r.CardId);
+}
+
+// fetchCardIdsOfMarkDay (bản 14.97) — thẻ có LAST_DATE đúng NGÀY của mốc. fetchChangedCardIds() chỉ lấy LAST_DATE > mốc, mà mốc là đầu ngày (LAST_DATE không có giờ),
+// nên khách đổi điểm trong chính ngày đó, sau lượt đã đọc, bị bỏ sót. Đọc riêng để mốc vẫn luôn tiến: gộp vào câu trên bằng >= thì ngày nào có hơn
+// MAX_CARDS_PER_RUN thẻ sẽ lặp lại mãi.
+async function fetchCardIdsOfMarkDay(srcPool, lastSyncedAt) {
+  const result = await srcPool.request()
+    .input('since', sql.DateTime2, lastSyncedAt)
+    .query(`
+      SELECT DISTINCT RTRIM(CARD_ID) AS CardId
+      FROM dbo.CRD_INFO
+      WHERE LAST_DATE >= CAST(@since AS DATE) AND LAST_DATE <= @since AND RTRIM(CARD_ID) <> ''
     `);
   return result.recordset.map(r => r.CardId);
 }
@@ -492,7 +511,8 @@ async function runPushCsPointJob(job, lastSyncedAt) {
 
   if (lastSyncedAt.getTime() < startOfToday.getTime()) {
     // CHẾ ĐỘ "ĐUỔI KỊP LỊCH SỬ"
-    const { cardIds, maxUpdatedAt } = await fetchChangedCardIds(srcPool, lastSyncedAt);
+    const { cardIds: newCardIds, maxUpdatedAt } = await fetchChangedCardIds(srcPool, lastSyncedAt);
+    const cardIds = [...new Set([...newCardIds, ...await fetchCardIdsOfMarkDay(srcPool, lastSyncedAt)])];
     if (!cardIds.length) return { rowCount: 0, maxUpdatedAt: lastSyncedAt };
     const custIds = await fetchAffectedCustIds(srcPool, cardIds);
     const totals = await fetchTotalsByCustId(srcPool, custIds);
@@ -511,4 +531,5 @@ async function runPushCsPointJob(job, lastSyncedAt) {
   return { rowCount, maxUpdatedAt: lastSyncedAt };
 }
 
-module.exports = { runPushCsPointJob };
+// fetchTotalsByCustId, pushToLoyaltySync: dùng chung với scripts/soatBuDiemKhachHang.js.
+module.exports = { runPushCsPointJob, fetchTotalsByCustId, pushToLoyaltySync, POINT_EPSILON };

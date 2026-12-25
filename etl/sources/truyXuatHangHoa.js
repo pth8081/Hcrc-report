@@ -69,6 +69,9 @@ const WINDOW_DAYS = 365;
 // nhánh tính effectiveSince bên dưới không cần phân biệt NULL riêng.
 const EPOCH = new Date('1970-01-01T00:00:00Z');
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const startOfTomorrowVn = (now) => new Date((Math.floor((now.getTime() + 7 * 60 * 60 * 1000) / DAY_MS) + 1) * DAY_MS);
+
 function chunk(arr, size) {
   const out = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
@@ -91,7 +94,7 @@ async function extract(srcPool, lastSyncedAt) {
   const since = lastSyncedAt && lastSyncedAt > EPOCH ? lastSyncedAt : EPOCH;
   const effectiveSince = new Date(since.getTime() - RESCAN_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
   // scanUntil (bản 14.30) — giới hạn TRÊN của cửa sổ đang quét, xem chú
-  // thích WINDOW_DAYS ở đầu file. KHÔNG vượt quá "bây giờ" (Date.now()) —
+  // thích WINDOW_DAYS ở đầu file. KHÔNG vượt quá hết hôm nay (xem `limit` bên dưới) —
   // nếu effectiveSince đã gần bắt kịp hiện tại, cửa sổ tự thu hẹp lại
   // đúng bằng hành vi CŨ (1 cửa sổ không giới hạn trên, quét hết phần còn
   // thiếu tới hiện tại) — KHÔNG đổi hành vi steady-state sau khi đã bắt
@@ -102,7 +105,10 @@ async function extract(srcPool, lastSyncedAt) {
   // ExcludeCurrentMonth của job Type='table'. Tháng đang mở do job Live đọc.
   const [{ Ten: dbName }] = (await srcPool.request().query('SELECT DB_NAME() AS Ten')).recordset;
   const isMonthEndDb = /_EOM$/i.test(String(dbName).trim());
-  const limit = isMonthEndDb ? startOfCurrentMonthUTC(now, false) : now;
+  // Job Live (bản 14.97): lấy cả bill HÔM NAY. Cận trên KHÔNG gồm chính nó và so theo ngày, nên phải là ngày mai theo giờ Việt Nam. Trước đây dùng `now`, thành "chỉ
+  // tới hết hôm qua", trong khi báo cáo mặc định xem hôm nay nên mở ra luôn trống. Mốc đồng bộ vẫn không vượt giờ hiện tại (runSync.js:applyWatermarkSafetyLag()),
+  // và lượt nào cũng đọc lùi RESCAN_LOOKBACK_DAYS ngày nên bill phát sinh thêm trong ngày được ghi đè đúng dòng cũ, không tạo dòng trùng.
+  const limit = isMonthEndDb ? startOfCurrentMonthUTC(now, false) : startOfTomorrowVn(now);
   const scanUntil = windowEndCandidate < limit ? windowEndCandidate : limit;
 
   const rows = [];

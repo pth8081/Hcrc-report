@@ -17,7 +17,7 @@ Mỗi **2 phút**, job:
      dữ liệu NGÀY ĐÃ QUA không bao giờ bị ghi thêm `LAST_DATE` của chính
      ngày đó nữa.
    - **"Sống"** (watermark đã đuổi kịp, tức đang ở ĐÚNG hôm nay) — QUÉT
-     LẠI TOÀN BỘ `LAST_DATE >= đầu ngày hôm nay` ở MỖI lượt chạy (không
+     LẠI TOÀN BỘ `LAST_DATE >= đầu ngày hôm qua` ở MỖI lượt chạy (không
      dùng cursor tăng dần nữa), watermark GIỮ NGUYÊN trong suốt chế độ
      này (không tiến tiếp) — tự quay lại "đuổi kịp lịch sử" khi sang ngày
      mới.
@@ -53,6 +53,17 @@ cũng là 1 giá trị `LAST_DATE` đã đọc được) vì vậy **vĩnh viễ
 bất kỳ khách nào đổi điểm THÊM LẦN NỮA trong CÙNG 1 ngày watermark đã
 chạm tới — đúng sự cố thật đã xảy ra. Thiết kế 2 chế độ ở mục 1 trên
 chính là cách sửa tận gốc lỗi này (không chỉ nới thời gian chờ/retry).
+
+**Khách đổi điểm cuối ngày (bản 14.97)**: trước đây khách đổi điểm sau lượt chạy cuối cùng của ngày (vd 23:59) bị sót, vì sang ngày mới cả 2 chế độ đều không đọc
+lại ngày đó. Ví dụ: khách từ 100 lên 180 điểm, CRM vẫn giữ 100 tới khi khách có giao dịch mới. Từ bản này, chế độ "Sống" đọc từ đầu ngày **hôm qua**, chế độ "Đuổi kịp"
+đọc lại cả ngày của mốc. Khách chưa đổi điểm vẫn không bị đẩy trùng.
+
+**Soát bù khách đã sót trước đó** (chạy 1 lần sau khi triển khai, trong thư mục `etl`):
+- `node scripts/soatBuDiemKhachHang.js`: chỉ xem có bao nhiêu khách lệch điểm, không đẩy gì.
+- `node scripts/soatBuDiemKhachHang.js --confirm`: đẩy bù tối đa 1.000 khách mỗi lần chạy, chạy lại tới khi hết. Đổi số lượng bằng `--gioi-han=5000`.
+
+Chạy lại nhiều lần không sao: khách đã khớp điểm thì bỏ qua. Script gồm khách đã từng đẩy nhưng điểm đang khác, và khách có giao dịch từ 17/12/2026 mà chưa từng đẩy.
+Khách chưa từng đẩy và không có giao dịch từ ngày đó chỉ được đếm; thêm `--tat-ca` mới đẩy (hỏi đối tác trước vì có thể rất nhiều dòng).
 
 Vì chế độ "Sống" quét lại CÙNG 1 ngày NHIỀU LẦN, cơ chế **chống đẩy
 trùng** cũng phải đổi theo — KHÔNG còn dựa vào watermark (mỗi khách
