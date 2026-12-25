@@ -14,6 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 15.3 — Báo cáo các chương trình tích điểm: thêm điểm khách tiêu, điểm trước và sau khi tích; đổi tên báo cáo
+
+**CSDL trước, code sau.** Chạy code trước thì job tích điểm và báo cáo này báo lỗi "Invalid column name".
+
+1. Máy chủ **172.16.70.20**, CSDL **HCRC_DWH**: chạy lệnh dưới (thêm 2 cột vào bảng `dwh.LoyaltyLedger`, có sẵn trong `dwh/schema.sql`, chạy lại nhiều lần được):
+   ```sql
+   USE HCRC_DWH;
+   IF COL_LENGTH('dwh.LoyaltyLedger', 'SoDuTruoc') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD SoDuTruoc BIGINT NULL;
+   IF COL_LENGTH('dwh.LoyaltyLedger', 'DiemTieu') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD DiemTieu BIGINT NULL;
+   ```
+2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/loyaltyBalance.js` phải thấy file.
+3. `cd /opt/Hcrc-report/etl-admin && npm run build`.
+4. `sudo -u hcrc -H pm2 restart hcrc-etl` rồi `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+5. Đổi tên báo cáo: `cd /opt/Hcrc-report/rp-server && node scripts/seedTichDiemReport.js`. Quyền xem đã gán giữ nguyên.
+
+**Cách kiểm tra**: đợi khoảng 5 phút, mở "Báo cáo các chương trình tích điểm", bỏ trống ngày, bấm "Lọc". 3 cột mới phải có số, và Điểm sau = Điểm trước + Điểm khách được hưởng. Lấy 1 thẻ vừa mua, chỉ có 1 bill hôm nay, so với DSMART: số dư hiện tại = Điểm trước + "Trong đó DSMART tự tích".
+Cột trống hết: xem trang "Log" của ETL có dòng "Chưa đọc được số dư thẻ" không. Có thì nhờ DBA cấp quyền `SELECT` bảng `dbo.CRD_INFO` trên DSMART16 cho tài khoản của nguồn "DSMART16 - Live".
+
+---
+
 ## 15.2 — Báo cáo tích điểm: chọn ngày quá khứ thì ra số ước tính
 
 Không đổi CSDL, không build lại trang nào, không chạy script. Chỉ up code và khởi động lại service báo cáo.

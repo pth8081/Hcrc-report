@@ -5,6 +5,7 @@ const { sql, getPool } = require('../db');
 const { getConnection } = require('../lib/dataSourcePool');
 const { nowVn, loadPrograms, loadStoreLookup } = require('../lib/loyaltyStore');
 const { LATE_DAYS, addDays, closeDay, lastMinute, statusOf, needsJob, canFinalize, earnRow, reversalRows, openAt } = require('../lib/loyaltyCalc');
+const { attachBalances } = require('../lib/loyaltyBalance');
 const { logWarn } = require('../lib/systemLog');
 
 const RECHECK_DAYS = LATE_DAYS; // đọc lại bill của chừng này ngày gần nhất, phòng bill sửa sau khi in hoặc về chậm
@@ -64,12 +65,13 @@ async function fetchCancelled(srcPool, fromDay) {
 }
 
 const LEDGER_COLUMNS = `Id, ProgramId, Loai, TransNum, BillGoc, CardId, CustId, StkId, MaDiem, CONVERT(CHAR(10), Ngay, 120) AS Ngay, Gio, GiaTri, DieuKien, PhanTram,
-  DiemChuongTrinh, DiemDsmart, DiemCongThem, TraHet, TrangThaiGhi`;
+  DiemChuongTrinh, DiemDsmart, DiemCongThem, TraHet, TrangThaiGhi, SoDuTruoc, DiemTieu`;
 
 const fromLedger = (r) => ({
   id: Number(r.Id), programId: r.ProgramId, loai: r.Loai, transNum: r.TransNum, billGoc: r.BillGoc, cardId: r.CardId, custId: r.CustId, stkId: r.StkId, maDiem: r.MaDiem,
   ngay: r.Ngay, gio: r.Gio, giaTri: Number(r.GiaTri), dieuKien: r.DieuKien, phanTram: Number(r.PhanTram),
-  diemChuongTrinh: Number(r.DiemChuongTrinh), diemDsmart: Number(r.DiemDsmart), diemCongThem: Number(r.DiemCongThem), traHet: !!r.TraHet, trangThaiGhi: r.TrangThaiGhi
+  diemChuongTrinh: Number(r.DiemChuongTrinh), diemDsmart: Number(r.DiemDsmart), diemCongThem: Number(r.DiemCongThem), traHet: !!r.TraHet, trangThaiGhi: r.TrangThaiGhi,
+  soDuTruoc: r.SoDuTruoc === null ? null : Number(r.SoDuTruoc), diemTieu: r.DiemTieu === null ? null : Number(r.DiemTieu)
 });
 
 /** Sổ điểm của các chương trình đang xử lý. */
@@ -89,7 +91,7 @@ async function loadOwnedElsewhere(pool, programIds, fromDay) {
   return new Set(result.recordset.map(r => r.TransNum));
 }
 
-const FIELDS = ['programId', 'billGoc', 'cardId', 'custId', 'stkId', 'maDiem', 'ngay', 'gio', 'giaTri', 'dieuKien', 'phanTram', 'diemChuongTrinh', 'diemDsmart', 'diemCongThem', 'traHet'];
+const FIELDS = ['programId', 'billGoc', 'cardId', 'custId', 'stkId', 'maDiem', 'ngay', 'gio', 'giaTri', 'dieuKien', 'phanTram', 'diemChuongTrinh', 'diemDsmart', 'diemCongThem', 'traHet', 'soDuTruoc', 'diemTieu'];
 const keyOf = (r) => `${r.loai}|${r.transNum}`;
 const sameRow = (a, b) => FIELDS.every(f => (a[f] ?? null) === (b[f] ?? null));
 
@@ -176,11 +178,12 @@ function insertBatch(tx, rows) {
       p('a', sql.Int, r.programId), p('b', sql.Char(1), r.loai), p('c', sql.VarChar(20), r.transNum), p('d', sql.VarChar(20), r.billGoc), p('e', sql.VarChar(20), r.cardId),
       p('f', sql.VarChar(20), r.custId), p('g', sql.VarChar(20), r.stkId), p('h', sql.NVarChar(20), r.maDiem), p('i', sql.Date, r.ngay), p('j', sql.VarChar(5), r.gio),
       p('k', sql.BigInt, r.giaTri), p('l', sql.Int, r.dieuKien), p('m', sql.Decimal(5, 2), r.phanTram), p('n', sql.BigInt, r.diemChuongTrinh),
-      p('o', sql.BigInt, r.diemDsmart), p('q', sql.BigInt, r.diemCongThem), p('r', sql.Bit, r.traHet ? 1 : 0)
+      p('o', sql.BigInt, r.diemDsmart), p('q', sql.BigInt, r.diemCongThem), p('r', sql.Bit, r.traHet ? 1 : 0),
+      p('s', sql.BigInt, r.soDuTruoc), p('t', sql.BigInt, r.diemTieu)
     ].join(', ')})`;
   });
   return request.query(`INSERT INTO dwh.LoyaltyLedger (ProgramId, Loai, TransNum, BillGoc, CardId, CustId, StkId, MaDiem, Ngay, Gio, GiaTri, DieuKien, PhanTram,
-    DiemChuongTrinh, DiemDsmart, DiemCongThem, TraHet) VALUES ${values.join(', ')}`);
+    DiemChuongTrinh, DiemDsmart, DiemCongThem, TraHet, SoDuTruoc, DiemTieu) VALUES ${values.join(', ')}`);
 }
 
 /** Ghi phần thay đổi. Trả số dòng đã thêm, sửa, xoá. */
@@ -239,6 +242,11 @@ async function runLoyaltyJob(job) {
     if (!storeLookup.size) throw new Error('Trang "Ánh xạ Điểm - STK_ID" chưa có siêu thị nào, chưa tính được.');
     const [ledger, ownedElsewhere] = await Promise.all([loadLedger(pool, ids), loadOwnedElsewhere(pool, ids, fromDay)]);
     const { rows, warnings } = computeLedger({ programs, ledger, ownedElsewhere, storeOf: (stk) => storeLookup.get(stk), source: { ...state, fromDay, bills, cancelled } });
+    try {
+      await attachBalances(srcPool, rows, ledger, state.firstDay);
+    } catch (err) { // chỉ thiếu 3 cột số dư trên báo cáo, điểm vẫn phải tính tiếp
+      warnings.push(`Chưa đọc được số dư thẻ trên DSMART (bảng CRD_INFO, CRDTRANS), lượt sau đọc lại: ${err.message}`);
+    }
     warnings.forEach(w => logWarn(`⚠️  [${job.Name}] ${w}`));
     const finalized = new Set(programs.filter(p => !p.daChot && statusOf(p, state.now) === 'DONG' && canFinalize(p, state.now)).map(p => p.id));
     const late = programs.filter(p => finalized.has(p.id) && closeDay(p) < state.firstDay && (!p.lastRunAt || vnMinute(p.lastRunAt) < lastMinute(p)));

@@ -273,7 +273,7 @@ Mã mới thêm: số liệu phát sinh từ lúc thêm có ngay; lịch sử c�
 Quyền xem: `loyalty-programs`
 Tài liệu: `bc-tich-diem.md`
 
-**Dùng cho:** "Báo cáo tích điểm" (menu Báo cáo MKT). **Bản này mới tính thử, chưa ghi điểm vào DSMART.** Chỉ tính bill bán lẻ có quẹt thẻ, không tính bill bán buôn.
+**Dùng cho:** "Báo cáo các chương trình tích điểm" (menu Báo cáo MKT). **Bản này mới tính thử, chưa ghi điểm vào DSMART.** Chỉ tính bill bán lẻ có quẹt thẻ, không tính bill bán buôn.
 
 | Ô | Ý nghĩa |
 |---|---|

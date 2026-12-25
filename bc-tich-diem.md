@@ -1,4 +1,4 @@
-# Báo cáo `bc-tich-diem`: "Báo cáo tích điểm"
+# Báo cáo `bc-tich-diem`: "Báo cáo các chương trình tích điểm"
 
 Tài liệu riêng cho báo cáo này (bản 15.0, người dùng yêu cầu 25/12/2026). Menu "Báo cáo MKT".
 
@@ -100,6 +100,8 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 | Giá trị bill | Âm ở dòng trả, huỷ |
 | Điều kiện, % khách được hưởng | Điều kiện mà bill gốc đạt và % đã khai, gồm phần DSMART |
 | % chương trình cộng | % khách được hưởng - % DSMART. Trống nếu không khai % DSMART. Bill chạm điểm tối đa thì điểm cộng thật thấp hơn % này |
+| Điểm khách tiêu | Số điểm khách dùng để trả tiền ở chính bill đó |
+| Điểm trước khi tích, Điểm sau khi tích | Số dư thẻ ngay trước và ngay sau khi tích điểm của bill. Mục 1.9 |
 | Điểm khách được hưởng, Trong đó DSMART tự tích, Chương trình cộng thêm | Mục 1.2. Âm ở dòng trả, huỷ |
 | Trạng thái | Đã tích; Trả lại 1 phần; Đã huỷ cả bill (trả hết hoặc bị huỷ) |
 | Ghi vào DSMART | Bản này luôn là "Chưa ghi (tính thử)" |
@@ -133,25 +135,46 @@ Vì sao 2 dải ngày giống nhau có thể lệch vài điểm giữa tháng n
 
 ### 1.8. Xem ước tính theo ngày quá khứ trên báo cáo (bản 15.2)
 
-Trong "Báo cáo tích điểm", chọn chương trình và **khoảng ngày nằm trọn trước ngày bắt đầu** (tối đa 31 ngày một lần và 400.000 bill quẹt thẻ; cần dài hơn thì dùng "Tính thử" ở trang ETL, mục 1.7). Báo cáo áp điều kiện, % DSMART, siêu thị, điểm tối đa của chương trình vào bill cũ, ra đủ 4 sheet: từng bill, từng khách, từng siêu thị. Tiêu đề và tên file có chữ **"Ước tính"**.
+Trong "Báo cáo các chương trình tích điểm", chọn chương trình và **khoảng ngày nằm trọn trước ngày bắt đầu** (tối đa 31 ngày một lần và 400.000 bill quẹt thẻ; cần dài hơn thì dùng "Tính thử" ở trang ETL, mục 1.7). Báo cáo áp điều kiện, % DSMART, siêu thị, điểm tối đa của chương trình vào bill cũ, ra đủ 4 sheet: từng bill, từng khách, từng siêu thị. Tiêu đề và tên file có chữ **"Ước tính"**.
 
 - Đây **không phải điểm đã tích cho khách**, không lưu lại, không có trong email hằng ngày.
 - Công thức điểm giống mục 1.2, trừ 1 chỗ: phần DSMART = giá trị bill x % DSMART đã khai (để trống thì lấy 1%), vì kho dữ liệu không có điểm DSMART thật của từng bill.
 - Tính cả ngày, không cắt mốc 5h sáng. Nguồn bill: domain `khach_hang_giao_dich`, như mục 1.7.
-- **Không có cột Giờ, Bill thứ mấy trong ngày, Bill gốc**: kho dữ liệu không lưu giờ mua và số bill gốc của bill trả hàng.
+- **Không có cột Giờ, Bill thứ mấy trong ngày, Bill gốc, Điểm khách tiêu, Điểm trước và sau khi tích**: kho dữ liệu không lưu các số này.
 - **Bill trả hàng không nằm trong bảng**, vì không biết bill gốc có đạt điều kiện không. Dòng nhắc phía trên và sheet "Chương trình" có phần trừ ước tính = chương trình cộng thêm x (giá trị bill trả / giá trị bill mua), như mục 1.7.
 - Khoảng ngày chồng cả trước và sau ngày bắt đầu: bảng chỉ có bill thật từ ngày bắt đầu, có dòng nhắc cách xem phần trước đó.
 - Ô "Trạng thái" không áp dụng. Quyền xem theo siêu thị vẫn áp dụng.
 - Chỉ chọn "Đến ngày" thì ra ước tính của đúng 1 ngày đó. Chỉ chọn "Từ ngày" thì không phải ước tính.
 - Chỉ xét 1 chương trình đang chọn. Bill đạt cả chương trình khác chạy cùng lúc vẫn được tính ở đây.
 
+### 1.9. Điểm khách tiêu, điểm trước và sau khi tích (bản 15.3)
+
+Ở sheet "Chi tiết theo bill":
+
+- **Điểm trước khi tích** = số dư thẻ trên DSMART lúc mua, **đã trừ điểm khách tiêu ở chính bill đó**, chưa cộng điểm của bill đó.
+- **Điểm sau khi tích = Điểm trước khi tích + Điểm khách được hưởng.** Dòng trả, huỷ thì điểm khách được hưởng là số âm nên điểm sau nhỏ hơn điểm trước.
+- **Khách có nhiều bill thì các bill nối tiếp nhau** (người dùng chốt 25/12/2026): khi chưa ghi điểm vào DSMART, điểm trước khi tích cộng thêm phần "Chương trình cộng thêm" của các bill trước cùng thẻ trong chương trình đang xem.
+  Vì vậy từ bill thứ 2, số này **cao hơn số dư đang thấy trên DSMART** đúng bằng phần chương trình chưa ghi.
+
+| Ví dụ: thẻ có 50.000 điểm | Điểm khách tiêu | Điểm trước khi tích | Điểm khách được hưởng | Điểm sau khi tích |
+|---|---|---|---|---|
+| Bill 1 | 0 | 50.000 | 13.200 | 63.200 |
+| Bill 2, khách tiêu 20.000 điểm | 20.000 | 43.200 | 13.200 | 56.400 |
+
+- **Cách lấy:** DSMART chỉ có số dư hiện tại (`SUM(CRD_INFO.RFN_AMT)` của thẻ). Lúc job thấy bill lần đầu (khoảng 5 phút sau khi mua), số dư lúc mua = số dư hiện tại, trừ ngược các bill sau đó của thẻ: mỗi bill = `RFN_AMT` (điểm tích) - `RBT_AMT` (điểm tiêu).
+  Lấy 1 lần rồi giữ nguyên. Bill đã có trước bản 15.3 thì được tính ngược 1 lần ở lượt chạy đầu.
+- **Có thể lệch** nếu điểm của thẻ bị đổi mà không qua bill (đổi điểm lấy voucher, chỉnh tay) trong khoảng từ lúc mua tới lúc job đọc. Bill cũ trước bản 15.3 dễ gặp hơn vì khoảng đó dài.
+- **Ô trống:** chưa đọc được số dư, lượt sau job đọc lại; bill của tháng cũ thì DSMART không còn dữ liệu nên để trống. Có dòng nhắc phía trên bảng.
+- Dòng "Tổng cộng" có tổng điểm khách tiêu, không cộng 2 cột số dư.
+
 ## 2. Nguồn dữ liệu
 
-Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) 2 bảng của DSMART16, tài khoản của nguồn "DSMART16 - Live" cần quyền SELECT:
+Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) 3 bảng của DSMART16, tài khoản của nguồn "DSMART16 - Live" cần quyền SELECT:
 
 | Bảng | Dùng để |
 |---|---|
-| `dbo.CRDTRANS` | Sổ điểm từng bill: số bill, thẻ, giờ, kho, giá trị `AMOUNT`, điểm DSMART tự tích `RFN_AMT` |
+| `dbo.CRDTRANS` | Sổ điểm từng bill: số bill, thẻ, giờ, kho, giá trị `AMOUNT`, điểm DSMART tự tích `RFN_AMT`, điểm khách tiêu `RBT_AMT` |
+| `dbo.CRD_INFO` | Số dư điểm hiện tại của thẻ = tổng `RFN_AMT` |
 | `dbo.TRANSHDR` | `STATUS` (huỷ), `REF` (số bill gốc của bill trả, dạng `3098-002AK2212612005015`) |
 
 | Bảng của HCRC | Nội dung |
@@ -162,7 +185,7 @@ Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) 2 bảng của DSMA
 
 DSMART16 chỉ giữ bill tháng này. Sổ điểm của HCRC giữ lại mãi, nên báo cáo xem được chương trình cũ. ETL tắt qua thời điểm sang tháng thì các bill chưa đọc của tháng trước sẽ thiếu, job ghi cảnh báo.
 
-Code: `etl/lib/loyaltyCalc.js` (công thức), `etl/jobs/loyaltyPoints.js` (job), `etl/lib/loyaltyStore.js` (bật tắt job), `etl/lib/loyaltyPreview.js` và `etl-admin/src/lib/loyaltyPreview.js` (tính thử, dự phóng), `etl/routes/admin/loyaltyPrograms.js`, `etl-admin/src/pages/LoyaltyProgramsPage.jsx`,
+Code: `etl/lib/loyaltyCalc.js` (công thức), `etl/jobs/loyaltyPoints.js` (job), `etl/lib/loyaltyBalance.js` (số dư trước khi tích, điểm tiêu), `etl/lib/loyaltyStore.js` (bật tắt job), `etl/lib/loyaltyPreview.js` và `etl-admin/src/lib/loyaltyPreview.js` (tính thử, dự phóng), `etl/routes/admin/loyaltyPrograms.js`, `etl-admin/src/pages/LoyaltyProgramsPage.jsx`,
 `rp-server/lib/tichDiemRunner.js` (báo cáo), `rp-server/lib/tichDiemUocTinh.js` (ước tính ngày quá khứ, công thức giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/jobs/loyaltyMailer.js` (email).
 
 ## 3. Triển khai
@@ -179,7 +202,7 @@ Làm đúng thứ tự, CSDL trước, code sau.
 
 ## 4. Kiểm tra
 
-1. ETL → "Chương trình tích điểm": nhập điều kiện, bấm **"Tính thử"** với dải ngày có ngày trong tháng này. Ra số bill và số điểm là đọc được DSMART. Xem dòng "DSMART thực tế đang tích" có đúng % đã khai không. Báo lỗi quyền thì nhờ DBA cấp `SELECT` trên `dbo.CRDTRANS`, `dbo.TRANSHDR`.
+1. ETL → "Chương trình tích điểm": nhập điều kiện, bấm **"Tính thử"** với dải ngày có ngày trong tháng này. Ra số bill và số điểm là đọc được DSMART. Xem dòng "DSMART thực tế đang tích" có đúng % đã khai không. Báo lỗi quyền thì nhờ DBA cấp `SELECT` trên `dbo.CRDTRANS`, `dbo.TRANSHDR`, `dbo.CRD_INFO`.
 2. Tạo 1 chương trình bắt đầu hôm nay: dòng "Job đồng bộ" chuyển sang "Đang bật", sau khoảng 5 phút cột "Bill đạt" có số.
 3. Mở báo cáo, lấy 1 bill, đối chiếu giá trị và điểm DSMART tự tích trên DSMART, rồi tính tay theo mục 1.2.
 4. Bấm "Xuất Excel gộp tất cả sheet": file có 4 sheet, dòng trả hàng màu đỏ.

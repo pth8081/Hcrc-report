@@ -1,4 +1,4 @@
-// lib/tichDiemRunner.js — "Báo cáo tích điểm" (bc-tich-diem, SourceType 'tichDiem', bản 15.0). Đọc dwh.LoyaltyPrograms và dwh.LoyaltyLedger do job
+// lib/tichDiemRunner.js — "Báo cáo các chương trình tích điểm" (bc-tich-diem, SourceType 'tichDiem', bản 15.0). Đọc dwh.LoyaltyPrograms và dwh.LoyaltyLedger do job
 // etl/jobs/loyaltyPoints.js ghi; báo cáo không tự tính điểm. Công thức, ý nghĩa cột: bc-tich-diem.md.
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping } = require('./diemStkMapping');
@@ -101,20 +101,26 @@ async function ledgerWhere(request, program, range, filterValues) {
   return where.join(' AND ');
 }
 
-/** BillThu: bill thứ mấy của thẻ đó trong ngày. Đếm trước khi lọc, nên lọc siêu thị hay trạng thái thì số thứ tự không đổi. Dòng trả, huỷ để trống. */
+const numberOrNull = (v) => (v === null ? null : Number(v));
+
+/**
+ * BillThu: bill thứ mấy của thẻ đó trong ngày. Đếm trước khi lọc, nên lọc siêu thị hay trạng thái thì số thứ tự không đổi. Dòng trả, huỷ để trống.
+ * DiemTruoc: số dư DSMART trước khi tích + phần chương trình cộng thêm của các bill trước cùng thẻ mà chưa ghi vào DSMART, để các bill của 1 khách nối tiếp nhau.
+ */
 async function loadLedger(program, range, filterValues) {
   const request = (await getPool('DWH')).request();
   const where = await ledgerWhere(request, program, range, filterValues);
   const result = await request.query(`
     SELECT TOP (${REPORT_ROW_SAFETY_CAP + 1}) Loai, TransNum, BillGoc, CardId, StkId, MaDiem, CONVERT(CHAR(10), Ngay, 120) AS Ngay, Gio, GiaTri, DieuKien, PhanTram, DiemChuongTrinh,
-      DiemDsmart, DiemCongThem, TraHet, TrangThaiGhi, GhiLuc, BillThu
+      DiemDsmart, DiemCongThem, TraHet, TrangThaiGhi, GhiLuc, BillThu, DiemTieu, SoDuTruoc + ISNULL(ChuaGhiTruoc, 0) AS DiemTruoc
     FROM (
-      SELECT *, CASE WHEN Loai = 'T' THEN ROW_NUMBER() OVER (PARTITION BY CardId, Ngay, CASE WHEN Loai = 'T' THEN 1 ELSE 0 END ORDER BY Gio, TransNum) END AS BillThu
-      FROM dwh.LoyaltyLedger WHERE ProgramId = @id AND Ngay >= @from AND Ngay <= @to
+      SELECT *, CASE WHEN Loai = 'T' THEN ROW_NUMBER() OVER (PARTITION BY CardId, Ngay, CASE WHEN Loai = 'T' THEN 1 ELSE 0 END ORDER BY Gio, TransNum) END AS BillThu,
+        SUM(CASE WHEN TrangThaiGhi = 'TINH_THU' THEN DiemCongThem ELSE 0 END) OVER (PARTITION BY CardId ORDER BY Ngay, Gio, TransNum, Loai DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS ChuaGhiTruoc
+      FROM dwh.LoyaltyLedger WHERE ProgramId = @id AND Ngay <= @to
     ) l WHERE ${where} ORDER BY l.Ngay, Gio, TransNum, Loai DESC`);
   const rows = result.recordset.map(r => ({
     ...r, GiaTri: Number(r.GiaTri), DiemChuongTrinh: Number(r.DiemChuongTrinh), DiemDsmart: Number(r.DiemDsmart), DiemCongThem: Number(r.DiemCongThem), PhanTram: Number(r.PhanTram),
-    BillThu: r.BillThu === null ? null : Number(r.BillThu)
+    BillThu: numberOrNull(r.BillThu), DiemTieu: numberOrNull(r.DiemTieu), DiemTruoc: numberOrNull(r.DiemTruoc)
   }));
   const capHit = rows.length > REPORT_ROW_SAFETY_CAP;
   return { rows: capHit ? rows.slice(0, REPORT_ROW_SAFETY_CAP) : rows, capHit };
@@ -139,6 +145,9 @@ const CHI_TIET_COLUMNS = [
   { key: 'dieuKien', label: 'Điều kiện', width: 0.9 },
   { key: 'phanTram', label: '% khách được hưởng', width: 0.8, format: 'percent', decimals: 2 },
   { key: 'phanTramCong', label: '% chương trình cộng', width: 0.8, format: 'percent', decimals: 2 },
+  { key: 'diemTieu', label: 'Điểm khách tiêu', width: 1 },
+  { key: 'diemTruoc', label: 'Điểm trước khi tích', width: 1.1 },
+  { key: 'diemSau', label: 'Điểm sau khi tích', width: 1.1 },
   { key: 'diemChuongTrinh', label: 'Điểm khách được hưởng', width: 1.1 },
   { key: 'diemDsmart', label: 'Trong đó DSMART tự tích', width: 1.1 },
   { key: 'diemCongThem', label: 'Chương trình cộng thêm', width: 1.1 },
@@ -178,7 +187,8 @@ async function loadActualDsmart(program) {
 function chiTietRows(ledger, mapping, program) {
   return ledger.map(r => ({
     ngay: formatDateVN(r.Ngay, '/'), gio: r.Gio, maDiem: r.MaDiem || '', tenSieuThi: storeNameOf(mapping, r), soBill: r.TransNum, maThe: r.CardId, billThu: r.BillThu, giaTri: r.GiaTri,
-    dieuKien: `Điều kiện ${r.DieuKien}`, phanTram: r.PhanTram, phanTramCong: extraPercent(program, r.PhanTram), diemChuongTrinh: r.DiemChuongTrinh, diemDsmart: r.DiemDsmart, diemCongThem: r.DiemCongThem,
+    dieuKien: `Điều kiện ${r.DieuKien}`, phanTram: r.PhanTram, phanTramCong: extraPercent(program, r.PhanTram),
+    diemTieu: r.DiemTieu, diemTruoc: r.DiemTruoc, diemSau: r.DiemTruoc === null ? null : r.DiemTruoc + r.DiemChuongTrinh, diemChuongTrinh: r.DiemChuongTrinh, diemDsmart: r.DiemDsmart, diemCongThem: r.DiemCongThem,
     trangThai: TRANG_THAI_LABEL.get(trangThaiOf(r)), billGoc: r.BillGoc || '', ghiDsmart: ghiLabel(r), ...(r.Loai === 'T' ? {} : { __rowFillColor: RED_ROW })
   }));
 }
@@ -187,8 +197,8 @@ const SUMMARY_SQL = `
   SUM(CASE WHEN Loai = 'T' THEN 1 ELSE 0 END) AS soBillDat, SUM(CASE WHEN Loai <> 'T' THEN 1 ELSE 0 END) AS soBillTra,
   SUM(CASE WHEN Loai = 'T' THEN GiaTri ELSE 0 END) AS giaTriMua, SUM(CASE WHEN Loai <> 'T' THEN GiaTri ELSE 0 END) AS giaTriTra,
   SUM(CASE WHEN Loai = 'T' THEN DiemChuongTrinh ELSE 0 END) AS diemTich, SUM(CASE WHEN Loai <> 'T' THEN DiemChuongTrinh ELSE 0 END) AS diemTru,
-  SUM(DiemChuongTrinh) AS diemConLai, SUM(DiemCongThem) AS congThem, SUM(DiemDsmart) AS diemDsmart`;
-const toNumbers = (r) => ({ ...r, ...Object.fromEntries([...SUMMARY_KEYS, 'diemDsmart'].map(k => [k, Number(r[k] || 0)])) });
+  SUM(DiemChuongTrinh) AS diemConLai, SUM(DiemCongThem) AS congThem, SUM(DiemDsmart) AS diemDsmart, SUM(DiemTieu) AS diemTieu`;
+const toNumbers = (r) => ({ ...r, ...Object.fromEntries([...SUMMARY_KEYS, 'diemDsmart', 'diemTieu'].map(k => [k, Number(r[k] || 0)])) });
 
 /** Tổng cả khoảng ngày, cộng ngay trong SQL nên không phụ thuộc trần số dòng của sheet chi tiết. */
 async function loadTotals(program, range, filterValues) {
@@ -280,7 +290,7 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
   const nameOf = (maDiem) => (mapping.get(maDiem) || {}).tenSieuThi || `${maDiem} (chưa khai tên)`;
   const percent = vn(Math.round(est.tyLeTra * 10000) / 100);
   const base = {
-    displayTitle: `Báo cáo tích điểm - ${program.name} - Ước tính`,
+    displayTitle: `Báo cáo các chương trình tích điểm - ${program.name} - Ước tính`,
     periodLabel: `${rangeText} · Ước tính: áp điều kiện của chương trình vào bill cũ, chưa trừ bill trả hàng, không phải điểm đã tích cho khách`, dataRange: range
   };
   const warnings = [`Chương trình bắt đầu ${formatDateVN(program.tuNgay, '/')}, nên số dưới đây là ước tính: áp điều kiện của chương trình vào bill quẹt thẻ của khoảng ngày đã chọn. Khách chưa được cộng các điểm này.`];
@@ -349,7 +359,7 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
   if (isEstimate(program, filterValues.eventDate, range)) return runEstimate({ program, sheet, range, rangeText, mapping, filterValues, pagination });
   const updated = program.lastRunAt ? `cập nhật lúc ${dateTimeLabelVN(program.lastRunAt)}` : 'chưa tính lần nào';
   const base = {
-    displayTitle: `Báo cáo tích điểm - ${program.name}`,
+    displayTitle: `Báo cáo các chương trình tích điểm - ${program.name}`,
     periodLabel: [rangeText, updated, TRIAL_NOTE].join(' · '), dataRange: range
   };
   const warnings = [rangeWarning(program, range)].filter(Boolean);
@@ -376,8 +386,10 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
     const ledger = await loadLedger(program, range, filterValues);
     capHit = ledger.capHit;
     rows = chiTietRows(ledger.rows, mapping, program);
+    const thieuSoDu = rows.filter(r => r.diemTruoc === null).length;
+    if (thieuSoDu) warnings.push(`${vn(thieuSoDu)} dòng chưa có số dư thẻ nên cột "Điểm trước khi tích", "Điểm sau khi tích" để trống. Job tính điểm sẽ đọc lại ở lượt sau, trừ bill tháng cũ vì DSMART không còn dữ liệu.`);
     total = {
-      tenSieuThi: 'Tổng cộng', giaTri: totals.giaTriMua + totals.giaTriTra, diemChuongTrinh: totals.diemConLai, diemDsmart: totals.diemDsmart, diemCongThem: totals.congThem,
+      tenSieuThi: 'Tổng cộng', giaTri: totals.giaTriMua + totals.giaTriTra, diemTieu: totals.diemTieu, diemChuongTrinh: totals.diemConLai, diemDsmart: totals.diemDsmart, diemCongThem: totals.congThem,
       __isSubtotal: true, __isGrandTotal: true
     };
   } else if (sheet.value === 'theoKhach') {

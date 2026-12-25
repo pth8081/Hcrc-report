@@ -351,7 +351,7 @@ async function runBySourceType(definition, filterValues, pagination) {
   // 'asm' (18/12/2026, theo yêu cầu người dùng — "Báo cáo ASM", menu "Mua
   // hàng") — 2 sheet chọn qua bộ lọc nội bộ `sheet` ('asm' chi tiết/
   // 'recap' tổng hợp 2 chiều) — xem lib/asmRunner.js.
-  if (definition.sourceType === 'tichDiem') { // "Báo cáo tích điểm", 4 sheet, bc-tich-diem.md
+  if (definition.sourceType === 'tichDiem') { // "Báo cáo các chương trình tích điểm", 4 sheet, bc-tich-diem.md
     return runTichDiemReport(definition, filterValues, pagination);
   }
   if (definition.sourceType === 'asm') {

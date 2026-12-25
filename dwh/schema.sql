@@ -1260,7 +1260,7 @@ BEGIN
 END
 GO
 
--- dwh.LoyaltyPrograms, dwh.LoyaltyLedger (bản 15.0) — "Báo cáo tích điểm" (bc-tich-diem.md). Programs: chương trình khai ở etl-admin.
+-- dwh.LoyaltyPrograms, dwh.LoyaltyLedger (bản 15.0) — "Báo cáo các chương trình tích điểm" (bc-tich-diem.md). Programs: chương trình khai ở etl-admin.
 -- Ledger: sổ điểm từng bill, job etl/jobs/loyaltyPoints.js ghi. Loai: T = tích, R = bill trả hàng, H = bill gốc bị huỷ.
 -- TrangThaiGhi = 'TINH_THU': mới tính, CHƯA ghi điểm vào DSMART.
 IF OBJECT_ID('dwh.LoyaltyPrograms', 'U') IS NULL
@@ -1320,4 +1320,8 @@ BEGIN
     CREATE INDEX IX_LoyaltyLedger_BillGoc ON dwh.LoyaltyLedger (BillGoc);
     CREATE INDEX IX_LoyaltyLedger_Ngay ON dwh.LoyaltyLedger (Ngay);
 END
+GO
+-- Bản 15.3: số dư thẻ trên DSMART ngay trước khi tích điểm của bill (đã trừ điểm khách tiêu ở bill đó), và số điểm khách tiêu ở bill. NULL = chưa đọc được.
+IF COL_LENGTH('dwh.LoyaltyLedger', 'SoDuTruoc') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD SoDuTruoc BIGINT NULL;
+IF COL_LENGTH('dwh.LoyaltyLedger', 'DiemTieu') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD DiemTieu BIGINT NULL;
 GO

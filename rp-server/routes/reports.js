@@ -492,7 +492,7 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
       return res.json(list);
     }
 
-    if (filterDef.optionsSource.loyaltyPrograms) return res.json(await listLoyaltyProgramsForFilter()); // "Báo cáo tích điểm"
+    if (filterDef.optionsSource.loyaltyPrograms) return res.json(await listLoyaltyProgramsForFilter()); // "Báo cáo các chương trình tích điểm"
 
     // optionsSource.forecastPostCampaigns (bản 12.65, "Báo cáo Forecast
     // Post") — bộ lọc "Chiến dịch Forecast Post" đọc thẳng

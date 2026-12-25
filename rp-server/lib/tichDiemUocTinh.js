@@ -1,4 +1,4 @@
-// lib/tichDiemUocTinh.js — "Báo cáo tích điểm" khi chọn khoảng ngày TRƯỚC ngày bắt đầu chương trình (bản 15.2, bc-tich-diem.md mục 1.8): áp điều kiện của
+// lib/tichDiemUocTinh.js — "Báo cáo các chương trình tích điểm" khi chọn khoảng ngày TRƯỚC ngày bắt đầu chương trình (bản 15.2, bc-tich-diem.md mục 1.8): áp điều kiện của
 // chương trình vào bill cũ trong kho dữ liệu để ước tính. Không đọc, không ghi sổ điểm thật dwh.LoyaltyLedger.
 // Công thức phải giống etl/lib/loyaltyCalc.js (tích thật) và etl/lib/loyaltyPreview.js (tính thử ở trang ETL): sửa thì sửa cả 3.
 const { sql, getPool } = require('../db');

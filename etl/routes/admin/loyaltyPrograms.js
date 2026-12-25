@@ -1,4 +1,4 @@
-// routes/admin/loyaltyPrograms.js — Trang "Chương trình tích điểm" (bản 15.0): khai chương trình cho "Báo cáo tích điểm" (bc-tich-diem.md).
+// routes/admin/loyaltyPrograms.js — Trang "Chương trình tích điểm" (bản 15.0): khai chương trình cho "Báo cáo các chương trình tích điểm" (bc-tich-diem.md).
 // Pool DWH_PROMO_IMPORTER như các trang chiến dịch khác. Chỉ trả số tổng, không trả thông tin khách hàng.
 const express = require('express');
 const { sql, getPool } = require('../../db');

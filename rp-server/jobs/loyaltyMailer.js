@@ -1,4 +1,4 @@
-// jobs/loyaltyMailer.js — Email hằng ngày của "Báo cáo tích điểm" cho người quản lý chương trình (bản 15.0, bc-tich-diem.md mục 1).
+// jobs/loyaltyMailer.js — Email hằng ngày của "Báo cáo các chương trình tích điểm" cho người quản lý chương trình (bản 15.0, bc-tich-diem.md mục 1).
 // Từ 7h30 sáng gửi số liệu ngày hôm trước, đủ 4 sheet. Ngày sau khi chương trình đóng: kèm thông báo đã dừng tích điểm và số tổng cả chương trình.
 // Trong số ngày cho trả hàng sau khi đóng: chỉ gửi ngày nào có bill trả hoặc huỷ. app.LoyaltyMailLog giữ mỗi ngày chỉ gửi 1 lần.
 const cron = require('node-cron');
@@ -89,7 +89,7 @@ async function sendProgramMail(program, day, { today, stale }) {
   await sendMail({
     to: program.emails,
     subject: `[${program.name}] ${closed ? 'Chương trình đã đóng, báo cáo' : 'Báo cáo'} ngày ${formatDateVN(day, '.')}`,
-    text: `Báo cáo tích điểm "${program.name}" ngày ${formatDateVN(day, '/')}. Xem file kèm.`,
+    text: `Báo cáo các chương trình tích điểm "${program.name}" ngày ${formatDateVN(day, '/')}. Xem file kèm.`,
     html: buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, stale }),
     attachments: [attachment]
   });
@@ -113,10 +113,10 @@ async function runDue(date = new Date()) {
       try {
         const sent = await sendProgramMail(program, day, { today, stale });
         await saveLog(program.id, day, sent ? 'SUCCESS' : 'SKIPPED', null); // SKIPPED: ngày không có gì để gửi
-        if (sent) await logAction(SYSTEM_REQ, { module: 'Báo cáo tích điểm', actionType: 'GUI_TU_DONG', targetObject: String(program.id), description: `Gửi báo cáo tích điểm "${program.name}" ngày ${day} tới ${program.emails}` });
+        if (sent) await logAction(SYSTEM_REQ, { module: 'Báo cáo các chương trình tích điểm', actionType: 'GUI_TU_DONG', targetObject: String(program.id), description: `Gửi báo cáo tích điểm "${program.name}" ngày ${day} tới ${program.emails}` });
       } catch (err) {
         await saveLog(program.id, day, 'FAILED', err.message);
-        await logAction(SYSTEM_REQ, { module: 'Báo cáo tích điểm', actionType: 'GUI_TU_DONG', targetObject: String(program.id), description: `Lỗi gửi báo cáo tích điểm "${program.name}" ngày ${day}: ${err.message}`, status: 'FAILED' });
+        await logAction(SYSTEM_REQ, { module: 'Báo cáo các chương trình tích điểm', actionType: 'GUI_TU_DONG', targetObject: String(program.id), description: `Lỗi gửi báo cáo tích điểm "${program.name}" ngày ${day}: ${err.message}`, status: 'FAILED' });
         console.error(`⛔ [Tích điểm] Lỗi gửi email "${program.name}":`, err.message);
       }
     }

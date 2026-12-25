@@ -1460,7 +1460,7 @@ IF NOT EXISTS (SELECT 1 FROM app.Roles WHERE Code = 'admin')
     INSERT INTO app.Roles (Code, Name, IsSystemRole) VALUES ('admin', N'Quản trị hệ thống', 1);
 GO
 
--- app.LoyaltyMailLog (bản 15.0) — email hằng ngày của "Báo cáo tích điểm" (rp-server/jobs/loyaltyMailer.js): 1 dòng cho mỗi chương trình, mỗi ngày số liệu.
+-- app.LoyaltyMailLog (bản 15.0) — email hằng ngày của "Báo cáo các chương trình tích điểm" (rp-server/jobs/loyaltyMailer.js): 1 dòng cho mỗi chương trình, mỗi ngày số liệu.
 IF OBJECT_ID('app.LoyaltyMailLog', 'U') IS NULL
 BEGIN
     CREATE TABLE app.LoyaltyMailLog (

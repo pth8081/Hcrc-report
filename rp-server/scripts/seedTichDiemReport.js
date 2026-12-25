@@ -1,11 +1,11 @@
-// scripts/seedTichDiemReport.js — Tạo hoặc cập nhật "Báo cáo tích điểm" (bc-tich-diem, SourceType 'tichDiem', bản 15.0), menu "Báo cáo MKT".
+// scripts/seedTichDiemReport.js — Tạo hoặc cập nhật "Báo cáo các chương trình tích điểm" (bc-tich-diem, SourceType 'tichDiem', bản 15.0), menu "Báo cáo MKT".
 // Cách dùng: node scripts/seedTichDiemReport.js [menuCode]
 require('dotenv').config();
 const { sql, getPool } = require('../db');
 const { TICH_DIEM_SHEET_OPTIONS, TICH_DIEM_DEFAULT_SHEET, TRANG_THAI_OPTIONS } = require('../lib/tichDiemRunner');
 
 const REPORT_ID = 'bc-tich-diem';
-const TITLE = 'Báo cáo tích điểm';
+const TITLE = 'Báo cáo các chương trình tích điểm';
 const DOMAIN = 'tich_diem'; // không có trong dwh.ReportFacts, báo cáo đọc dwh.LoyaltyLedger
 const FILTERS = [
   { field: 'programId', type: 'select', label: 'Chương trình tích điểm', optionsSource: { loyaltyPrograms: true } },

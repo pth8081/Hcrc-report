@@ -1,4 +1,4 @@
-// pages/LoyaltyProgramsPage.jsx — Trang "Chương trình tích điểm" (bản 15.0), dùng cho "Báo cáo tích điểm" (bc-tich-diem.md).
+// pages/LoyaltyProgramsPage.jsx — Trang "Chương trình tích điểm" (bản 15.0), dùng cho "Báo cáo các chương trình tích điểm" (bc-tich-diem.md).
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
@@ -287,7 +287,7 @@ export default function LoyaltyProgramsPage() {
     <div className="page">
       <h1>Chương trình tích điểm</h1>
       <p>
-        Dùng cho <b>&quot;Báo cáo tích điểm&quot;</b> (menu Báo cáo MKT). Mỗi chương trình khai thời gian, siêu thị và % tích theo giá trị bill. <b>Chỉ tính bill bán lẻ có quẹt thẻ</b>, không tính bill bán buôn.
+        Dùng cho <b>&quot;Báo cáo các chương trình tích điểm&quot;</b> (menu Báo cáo MKT). Mỗi chương trình khai thời gian, siêu thị và % tích theo giá trị bill. <b>Chỉ tính bill bán lẻ có quẹt thẻ</b>, không tính bill bán buôn.
         Chương trình <b>tự mở lúc 5h sáng</b> ngày bắt đầu và <b>tự đóng lúc 24h</b> ngày kết thúc.
       </p>
       <div className="form-hint" style={{ background: '#fff4d6', borderLeft: '4px solid #e0a100', padding: '8px 12px', color: '#5a4200' }}>

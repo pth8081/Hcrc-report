@@ -57,6 +57,15 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 15.3 — Báo cáo các chương trình tích điểm: thêm điểm khách tiêu, điểm trước và sau khi tích; đổi tên báo cáo
+
+**Theo yêu cầu người dùng (25/12/2026).** Chi tiết: `bc-tich-diem.md` mục 1.9.
+
+- Sheet "Chi tiết theo bill" thêm 3 cột trước cột "Điểm khách được hưởng": Điểm khách tiêu, Điểm trước khi tích, Điểm sau khi tích. Có trên web, Excel, PDF, email.
+- Điểm trước khi tích = số dư thẻ trên DSMART lúc mua, đã trừ điểm tiêu ở bill đó. Khách có nhiều bill thì các bill nối tiếp nhau, coi như điểm chương trình đã được cộng.
+- Báo cáo đổi tên từ "Báo cáo tích điểm" thành "Báo cáo các chương trình tích điểm".
+- Chỉ đọc DSMART, chưa ghi điểm.
+
 ## 15.2 — Báo cáo tích điểm: chọn ngày quá khứ thì ra số ước tính
 
 **Theo yêu cầu người dùng (25/12/2026).** Chi tiết: `bc-tich-diem.md` mục 1.8.
