@@ -17,6 +17,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 ## 15.2 — Báo cáo tích điểm: chọn ngày quá khứ thì ra số ước tính
 
 Không đổi CSDL, không build lại trang nào, không chạy script. Chỉ up code và khởi động lại service báo cáo.
+(Trang ETL chỉ sửa chữ "-0" thành "0" ở phần Tính thử, để lần build sau cũng được.)
 
 1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/tichDiemUocTinh.js` phải thấy file.
 2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.

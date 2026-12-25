@@ -284,9 +284,12 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
     periodLabel: `${rangeText} · Ước tính: áp điều kiện của chương trình vào bill cũ, chưa trừ bill trả hàng, không phải điểm đã tích cho khách`, dataRange: range
   };
   const warnings = [`Chương trình bắt đầu ${formatDateVN(program.tuNgay, '/')}, nên số dưới đây là ước tính: áp điều kiện của chương trình vào bill quẹt thẻ của khoảng ngày đã chọn. Khách chưa được cộng các điểm này.`];
-  if (est.ngayThieu.length) {
-    warnings.push(`Kho dữ liệu không có bill quẹt thẻ của ${vn(est.ngayThieu.length)} ngày: ${est.ngayThieu.slice(0, 5).map(d => formatDateVN(d, '/')).join(', ')}${est.ngayThieu.length > 5 ? ', ...' : ''}.`);
+  const today = nowVn().slice(0, 10);
+  const ngayThieu = est.ngayThieu.filter(d => d <= today);
+  if (ngayThieu.length) {
+    warnings.push(`Kho dữ liệu không có bill quẹt thẻ của ${vn(ngayThieu.length)} ngày: ${ngayThieu.slice(0, 5).map(d => formatDateVN(d, '/')).join(', ')}${ngayThieu.length > 5 ? ', ...' : ''}.`);
   }
+  if (range.to > today) warnings.push(`Các ngày sau hôm nay (${formatDateVN(today, '/')}) chưa có bill.`);
   if (est.soBillTra) warnings.push(`Có ${vn(est.soBillTra)} bill trả hàng, bằng ${percent}% giá trị mua. Ước tính chương trình trừ lại ${vn(truTraHang)} điểm, còn ${vn(total.congThem - truTraHang)} điểm. Phần trừ này không nằm trong bảng.`);
   if (program.phanTramDsmart === null) warnings.push(`Kho dữ liệu không có điểm DSMART của từng bill, nên lấy ${ASSUMED_DSMART_PERCENT}%.`);
   if (filterValues.trangThai) warnings.push('Ô "Trạng thái" không áp dụng khi xem ước tính.');
@@ -297,7 +300,7 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
       { thongTin: 'Khoảng ngày ước tính', noiDung: `${formatDateVN(range.from, '/')} đến ${formatDateVN(range.to, '/')}, ${vn(est.soNgay)} ngày có số liệu` },
       { thongTin: 'Bill đạt điều kiện', noiDung: `${vn(total.soBillDat)} bill, giá trị ${vn(total.giaTri)}` },
       { thongTin: 'Chương trình cộng thêm', noiDung: `${vn(total.congThem)} điểm` },
-      { thongTin: 'Ước tính trừ lại khi trả hàng', noiDung: `${vn(-truTraHang)} điểm (${percent}%)` },
+      { thongTin: 'Ước tính trừ lại khi trả hàng', noiDung: `${vn(-truTraHang || 0)} điểm (${percent}%)` },
       { thongTin: 'Còn lại', noiDung: `${vn(total.congThem - truTraHang)} điểm, trung bình ${vn(est.soNgay ? Math.round((total.congThem - truTraHang) / est.soNgay) : 0)} điểm 1 ngày` },
       ...programRows(program, mapping, await mailLine(program.id), null)
     ];
@@ -332,7 +335,7 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
 /** Giải thích khi khoảng ngày không nằm trọn trong chương trình, để không hiện bảng trống mà không rõ lý do. */
 function rangeWarning(program, range) {
   const start = formatDateVN(program.tuNgay, '/');
-  if (nowVn() < `${program.tuNgay} 05:00`) return `Chương trình chưa bắt đầu (5h sáng ngày ${start}). Muốn ước tính điểm thì chọn khoảng ngày quá khứ.`;
+  if (nowVn() < `${program.tuNgay} 05:00`) return `Chương trình chưa bắt đầu (5h sáng ngày ${start}). Muốn ước tính điểm thì chọn cả "Từ ngày" và "Đến ngày" trong quá khứ.`;
   if (range.from < program.tuNgay) return `Bảng chỉ có bill từ ${start}, ngày chương trình bắt đầu. Muốn ước tính các ngày trước đó thì chọn "Đến ngày" trước ${start}.`;
   return range.from > program.denNgay ? `Chương trình đã đóng ngày ${formatDateVN(program.denNgay, '/')}. Sau ngày này chỉ có bill trả hàng, bill huỷ.` : null;
 }

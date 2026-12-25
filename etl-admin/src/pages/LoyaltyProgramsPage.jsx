@@ -53,7 +53,7 @@ function PreviewResult({ result: r, dsmartKhai }) {
   const lech = dsmartKhai !== '' && r.dsmart && Math.abs(Number(dsmartKhai) - r.dsmart.phanTram) >= 0.05;
   const plan = [
     { Id: 1, ten: `Chương trình cộng thêm trên ${vn(r.soNgay)} ngày có số liệu`, diem: vn(r.congThem) },
-    { Id: 2, ten: `Trừ lại khi khách trả hàng, ước tính ${vn(Math.round(r.tyLeTra * 10000) / 100)}%`, diem: vn(-r.truTraHang) },
+    { Id: 2, ten: `Trừ lại khi khách trả hàng, ước tính ${vn(Math.round(r.tyLeTra * 10000) / 100)}%`, diem: vn(-r.truTraHang || 0) },
     { Id: 3, ten: 'Còn lại', diem: vn(r.conLai) },
     { Id: 4, ten: 'Trung bình 1 ngày', diem: vn(r.moiNgay) },
     ...(r.duPhong === null ? [] : [{ Id: 5, ten: `Dự phóng cho chương trình đang khai, ${vn(r.planDays)} ngày`, diem: vn(r.duPhong), dam: true }])

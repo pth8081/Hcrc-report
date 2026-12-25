@@ -5,13 +5,13 @@ const { sql, getPool } = require('../db');
 
 const HISTORY_DOMAIN = 'khach_hang_giao_dich'; // mỗi dòng 1 bill bán lẻ hoặc trả hàng bán lẻ, đã loại bill huỷ
 const ASSUMED_DSMART_PERCENT = 1; // kho dữ liệu không có điểm DSMART thật của từng bill
-const MAX_DAYS = 92;
+const MAX_DAYS = 31; // web chỉ chờ 65 giây (nginx.conf), xem nhiều tháng một lần có thể không kịp
 const MAX_BILLS = 400000;
 const CHUNK_DAYS = 8;
 const PARALLEL = 2;
 const HEAVY_POOL = { requestTimeoutMs: 9 * 60 * 1000, poolMax: 4 }; // cùng pool với customerProfileCore.js
 const CACHE_MS = 5 * 60 * 1000; // đổi sheet, đổi bộ lọc, xuất file không phải đọc lại bill
-const CACHE_MAX = 4;
+const CACHE_MAX = 2;
 
 const fail = (message) => { throw Object.assign(new Error(message), { userMessage: message }); };
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -77,17 +77,17 @@ async function readBills(range) {
   return bills;
 }
 
-const cache = new Map(); // "từ|đến" -> { expiresAt, promise }
+const cache = new Map(); // "từ|đến" -> promise. Tự xoá sau CACHE_MS để trả lại bộ nhớ
 function cachedBills(range) {
   const key = `${range.from}|${range.to}`;
-  for (const [k, v] of cache) if (v.expiresAt < Date.now()) cache.delete(k);
   if (!cache.has(key)) {
     while (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
     const promise = readBills(range);
-    cache.set(key, { expiresAt: Date.now() + CACHE_MS, promise });
-    promise.catch(() => cache.delete(key));
+    cache.set(key, promise);
+    const drop = () => { if (cache.get(key) === promise) cache.delete(key); };
+    promise.then(() => setTimeout(drop, CACHE_MS).unref(), drop);
   }
-  return cache.get(key).promise;
+  return cache.get(key);
 }
 
 function missingDays(range, days) {

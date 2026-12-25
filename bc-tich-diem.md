@@ -133,7 +133,7 @@ Vì sao 2 dải ngày giống nhau có thể lệch vài điểm giữa tháng n
 
 ### 1.8. Xem ước tính theo ngày quá khứ trên báo cáo (bản 15.2)
 
-Trong "Báo cáo tích điểm", chọn chương trình và **khoảng ngày nằm trọn trước ngày bắt đầu** (tối đa 92 ngày). Báo cáo áp điều kiện, % DSMART, siêu thị, điểm tối đa của chương trình vào bill cũ, ra đủ 4 sheet: từng bill, từng khách, từng siêu thị. Tiêu đề và tên file có chữ **"Ước tính"**.
+Trong "Báo cáo tích điểm", chọn chương trình và **khoảng ngày nằm trọn trước ngày bắt đầu** (tối đa 31 ngày một lần và 400.000 bill quẹt thẻ; cần dài hơn thì dùng "Tính thử" ở trang ETL, mục 1.7). Báo cáo áp điều kiện, % DSMART, siêu thị, điểm tối đa của chương trình vào bill cũ, ra đủ 4 sheet: từng bill, từng khách, từng siêu thị. Tiêu đề và tên file có chữ **"Ước tính"**.
 
 - Đây **không phải điểm đã tích cho khách**, không lưu lại, không có trong email hằng ngày.
 - Công thức điểm giống mục 1.2, trừ 1 chỗ: phần DSMART = giá trị bill x % DSMART đã khai (để trống thì lấy 1%), vì kho dữ liệu không có điểm DSMART thật của từng bill.
@@ -142,6 +142,8 @@ Trong "Báo cáo tích điểm", chọn chương trình và **khoảng ngày n�
 - **Bill trả hàng không nằm trong bảng**, vì không biết bill gốc có đạt điều kiện không. Dòng nhắc phía trên và sheet "Chương trình" có phần trừ ước tính = chương trình cộng thêm x (giá trị bill trả / giá trị bill mua), như mục 1.7.
 - Khoảng ngày chồng cả trước và sau ngày bắt đầu: bảng chỉ có bill thật từ ngày bắt đầu, có dòng nhắc cách xem phần trước đó.
 - Ô "Trạng thái" không áp dụng. Quyền xem theo siêu thị vẫn áp dụng.
+- Chỉ chọn "Đến ngày" thì ra ước tính của đúng 1 ngày đó. Chỉ chọn "Từ ngày" thì không phải ước tính.
+- Chỉ xét 1 chương trình đang chọn. Bill đạt cả chương trình khác chạy cùng lúc vẫn được tính ở đây.
 
 ## 2. Nguồn dữ liệu
 
