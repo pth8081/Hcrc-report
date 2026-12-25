@@ -188,7 +188,7 @@ export default function LoyaltyProgramsPage() {
         month = `${m.from.slice(5, 7)}/${m.from.slice(0, 4)}`;
         setPreviewStep(months.length > 1 ? ` tháng ${month} (${i + 1}/${months.length})` : '');
         parts.push(await api.post('/loyalty-programs/preview', { ...payload, ...m }));
-        if (previewRun.current !== run) { setMessage('Bạn vừa đổi điều kiện hoặc dải ngày trong lúc đang tính. Bấm "Tính thử" lại.'); return; }
+        if (previewRun.current !== run) { setMessage(old => old || 'Bạn vừa đổi điều kiện hoặc dải ngày trong lúc đang tính. Bấm "Tính thử" lại.'); return; }
       }
       setPreview({ ...mergePreview(parts, range, planDays), dsmartKhai: payload.phanTramDsmart });
     } catch (err) {

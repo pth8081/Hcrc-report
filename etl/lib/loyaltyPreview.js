@@ -6,6 +6,7 @@ const { getConnection } = require('./dataSourcePool');
 const { fetchBills } = require('../jobs/loyaltyPoints');
 const { loadStoreLookup } = require('./loyaltyStore');
 const { addDays, earnRow, isIsoDate, percentOf, storeInScope } = require('./loyaltyCalc');
+const { logWarn } = require('./systemLog');
 
 const HISTORY_DOMAIN = 'khach_hang_giao_dich';
 const ASSUMED_DSMART_PERCENT = 1; // tháng cũ không có điểm DSMART thật của từng bill
@@ -123,8 +124,9 @@ async function previewMonth({ rules, body, now, job, poolName }) {
   try {
     result = thangNay ? await previewCurrentMonth(rules, range, job) : await previewOldMonth(rules, range, poolName);
   } catch (err) {
-    if (err.code === 'ETIMEOUT') fail('CSDL đọc quá lâu. Bấm "Tính thử" lại, hoặc chọn dải ngày ngắn hơn.');
-    throw err;
+    if (err.code !== 'ETIMEOUT') throw err;
+    logWarn(`⚠️  [Tích điểm] Tính thử ${range.from} đến ${range.to} bị quá giờ: ${err.message}`);
+    fail('CSDL đọc quá lâu. Bấm "Tính thử" lại, hoặc chọn dải ngày ngắn hơn.');
   }
   return { ...range, ...result, giaDinhDsmart: !thangNay && rules.phanTramDsmart === null ? ASSUMED_DSMART_PERCENT : null };
 }
