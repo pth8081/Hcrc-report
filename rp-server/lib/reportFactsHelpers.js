@@ -390,8 +390,25 @@ function dedupeReportRows(rows) {
   return rows.filter(row => !row.entityCode || newest.get(keyOf(row)) === row);
 }
 
+// Mọi domain đang có trong DWH (bản 15.7): nhảy lần lượt tới tên kế tiếp trên chỉ mục, vài chục lượt tìm. SELECT DISTINCT phải đọc hết hàng chục
+// triệu dòng chỉ để ra vài chục tên.
+async function loadAllDomains(pool) {
+  const { recordset } = await pool.request().query(`
+    SET NOCOUNT ON;
+    DECLARE @found TABLE (Domain VARCHAR(50));
+    DECLARE @domain VARCHAR(50) = (SELECT MIN(Domain) FROM dwh.ReportFacts);
+    WHILE @domain IS NOT NULL
+    BEGIN
+      INSERT @found VALUES (@domain);
+      SET @domain = (SELECT MIN(Domain) FROM dwh.ReportFacts WHERE Domain > @domain);
+    END;
+    SELECT Domain FROM @found ORDER BY Domain;
+  `);
+  return recordset.map(r => r.Domain);
+}
+
 module.exports = {
-  queryByEntityCodes,
+  loadAllDomains, queryByEntityCodes,
   todayUTC, daysAgoUTC, assertSafeFieldKey, buildEntityCodeParams,
   loadLatestMeasureBefore, loadLatestMeasure, loadLatestMeasureWithDate, loadSumOnDate, loadSumOverRange,
   loadLatestDimensionsForDomain, loadLatestDimensionsForDomainByCode,

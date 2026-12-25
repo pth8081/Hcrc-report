@@ -11,7 +11,7 @@
 // dùng gửi lên vào SQL dưới bất kỳ hình thức nào.
 const { sql, getPool } = require('../db');
 const { loadDiemStkMapping, buildKhoStkIdSet, buildKhoBuIdSet, khoExclusionSql } = require('./diemStkMapping');
-const { FIELD_NAME_RE, DEDUP_PARTITION_KEY } = require('./reportEngine');
+const { FACTS, FIELD_NAME_RE, DEDUP_PARTITION_KEY } = require('./reportEngine');
 const { loadStoreScope, storeScopeConditions, SHARED_DOMAIN_RE, STORE_FIELDS } = require('./storeScope');
 const { loadRevenueStores, isRevenueDomain } = require('./closedStores');
 
@@ -45,42 +45,36 @@ function dimensionColumnSql(field) {
   return field === 'entityCode' ? 'EntityCode' : `JSON_VALUE(Dimensions, '$.${field}')`;
 }
 
-async function discoverDomainFields(domain) {
+// Tên field có trong các dòng mẫu. Tách JSON ở đây (bản 15.7), không dùng OPENJSON: lệnh đó cần compatibility level 130, HCRC_DWH production ở mức cũ
+// hơn nên trang báo lỗi "Invalid object name 'OPENJSON'".
+function fieldKeys(jsonTexts) {
+  const keys = new Set();
+  for (const text of jsonTexts) for (const key of Object.keys(JSON.parse(text) || {})) keys.add(key);
+  return [...keys];
+}
+
+async function loadFieldNames(domain) {
   assertFieldName(domain, 'domain');
   const dwhPool = await getPool('DWH');
+  const sample = async (column) => {
+    const { recordset } = await dwhPool.request().input('domain', sql.VarChar(50), domain).query(`
+      SELECT TOP (${FIELD_SAMPLE_SIZE}) ${column} AS Json
+      FROM ${FACTS} WHERE Domain = @domain AND ${column} IS NOT NULL ORDER BY EventDate DESC
+    `);
+    return fieldKeys(recordset.map(r => r.Json));
+  };
+  const [dimensionFields, measureFields] = await Promise.all([sample('Dimensions'), sample('Measures')]);
+  return { dimensionFields, measureFields };
+}
 
-  const dimReq = dwhPool.request().input('domain', sql.VarChar(50), domain);
-  const dimResult = await dimReq.query(`
-    SELECT DISTINCT j.[key] AS FieldKey
-    FROM (
-      SELECT TOP (${FIELD_SAMPLE_SIZE}) Dimensions
-      FROM dwh.ReportFacts WHERE Domain = @domain ORDER BY EventDate DESC
-    ) t
-    CROSS APPLY OPENJSON(t.Dimensions) j
-  `);
-
-  const measureReq = dwhPool.request().input('domain', sql.VarChar(50), domain);
-  const measureResult = await measureReq.query(`
-    SELECT DISTINCT j.[key] AS FieldKey
-    FROM (
-      SELECT TOP (${FIELD_SAMPLE_SIZE}) Measures
-      FROM dwh.ReportFacts WHERE Domain = @domain AND Measures IS NOT NULL ORDER BY EventDate DESC
-    ) t
-    CROSS APPLY OPENJSON(t.Measures) j
-  `);
-
-  const entityReq = dwhPool.request().input('domain', sql.VarChar(50), domain);
-  const entityResult = await entityReq.query(`
+async function discoverDomainFields(domain) {
+  const fields = await loadFieldNames(domain);
+  const { recordset } = await (await getPool('DWH')).request().input('domain', sql.VarChar(50), domain).query(`
     SELECT DISTINCT TOP (${FIELD_SAMPLE_SIZE}) EntityCode
-    FROM dwh.ReportFacts WHERE Domain = @domain AND EntityCode IS NOT NULL
+    FROM ${FACTS} WHERE Domain = @domain AND EntityCode IS NOT NULL
     ORDER BY EntityCode
   `);
-
-  return {
-    dimensionFields: dimResult.recordset.map(r => r.FieldKey),
-    measureFields: measureResult.recordset.map(r => r.FieldKey),
-    entityCodes: entityResult.recordset.map(r => r.EntityCode)
-  };
+  return { ...fields, entityCodes: recordset.map(r => r.EntityCode) };
 }
 
 // Không tính Kho (quy tắc A1), dùng chung cho "Báo cáo tự do" và "Hỏi đáp AI". Giữ Kho ở domain đặt hàng, nhập
@@ -120,7 +114,7 @@ async function runAdhocQuery({ domain, dimensionFields = [], measures = [], date
 
   // KHÔNG tin field/measure client gửi lên — dò lại field THẬT của đúng
   // Domain này ngay trong request, đối chiếu trước khi ghép vào SQL.
-  const { dimensionFields: validDims, measureFields: validMeasures } = await discoverDomainFields(domain);
+  const { dimensionFields: validDims, measureFields: validMeasures } = await loadFieldNames(domain);
   const validDimSet = new Set([...validDims, 'entityCode']);
   const validMeasureSet = new Set(validMeasures);
 
@@ -164,33 +158,35 @@ async function runAdhocQuery({ domain, dimensionFields = [], measures = [], date
   }
   conditions.push(...scopeConditions);
 
-  const selectParts = dimensionFields.map(f => `${dimensionColumnSql(f)} AS [${f}]`);
-  selectParts.push(...measures.map(m => `${AGG_SQL[m.agg]}(CASE WHEN TRY_CONVERT(FLOAT, JSON_VALUE(Measures, '$.${m.field}')) IS NOT NULL THEN TRY_CONVERT(FLOAT, JSON_VALUE(Measures, '$.${m.field}')) END) AS [${m.field}_${m.agg}]`));
-  const groupByParts = dimensionFields.map(dimensionColumnSql);
+  // Chỉ lấy đúng trường cần dùng ra trước rồi mới khử trùng và cộng (bản 15.7), không kéo theo cả nội dung JSON của từng dòng.
+  const innerParts = [
+    ...dimensionFields.map((f, i) => `${dimensionColumnSql(f)} AS g${i}`),
+    ...measures.map((m, i) => `TRY_CONVERT(FLOAT, JSON_VALUE(Measures, '$.${m.field}')) AS m${i}`)
+  ];
+  const selectParts = [
+    ...dimensionFields.map((f, i) => `g${i} AS [${f}]`),
+    ...measures.map((m, i) => `${AGG_SQL[m.agg]}(m${i}) AS [${m.field}_${m.agg}]`)
+  ];
+  const where = conditions.join(' AND ');
 
-  // DEDUP_SUBQUERY (bản 12.27, cùng lý do đầy đủ ở
-  // lib/reportEngine.js:DEDUP_PARTITION_KEY) — "Báo cáo tự do" cho phép
-  // NGƯỜI DÙNG CUỐI chọn BẤT KỲ Domain nào họ có quyền, gồm cả domain
-  // `KeepHistory=1` có 2 SourceSystem chồng lấn (vd `doanhthu_sku_nganhhang`
-  // từ bản 12.27) — SUM/COUNT/AVG trần trên dwh.ReportFacts sẽ tính gấp đôi
-  // y hệt lỗi đã sửa ở lib/reportEngine.js. Áp dụng VÔ ĐIỀU KIỆN ở đây
-  // (KHÔNG cần cờ tuỳ chọn như reportEngine.js) — runAdhocQuery() CHỈ chạy
-  // ĐÚNG 1 câu SQL/lượt (không nằm trong vòng lặp phân trang nào như
-  // lib/compositeReportRunner.js), nên không có rủi ro hiệu năng tương tự.
-  const dedupSubquery = `(
-       SELECT *, ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
-       FROM dwh.ReportFacts
-       WHERE ${conditions.join(' AND ')}
-     ) AS Deduped WHERE __rn = 1`;
+  // Khử trùng (bản 12.27, lý do ở lib/reportEngine.js:DEDUP_PARTITION_KEY): domain có job Live và job Lịch sử cùng ghi 1 ngày thì cộng thẳng
+  // sẽ tính 2 lần. Bản 15.7: khoảng ngày đang xem chỉ có 1 nguồn ghi thì không thể trùng (ràng buộc UNIQUE của bảng), bỏ bước sắp xếp này.
+  const sources = await request.query(`
+    SELECT TOP 2 SourceSystem FROM ${FACTS}
+    WHERE Domain = @domain AND EventDate >= @dateFrom AND EventDate <= @dateTo GROUP BY SourceSystem
+  `);
+  const from = sources.recordset.length > 1
+    ? `(SELECT ${innerParts.join(', ')},
+               ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+        FROM ${FACTS} WHERE ${where}) AS Deduped WHERE __rn = 1`
+    : `(SELECT ${innerParts.join(', ')} FROM ${FACTS} WHERE ${where}) AS Facts`;
 
-  const sqlText = groupByParts.length
-    ? `SELECT TOP (${MAX_RESULT_ROWS}) ${selectParts.join(', ')}
-       FROM ${dedupSubquery}
-       GROUP BY ${groupByParts.join(', ')}
-       ORDER BY ${groupByParts.map((_, i) => i + 1).join(', ')}`
-    // Không chọn dimension nào -> 1 dòng tổng cộng duy nhất, không GROUP BY.
-    : `SELECT TOP (${MAX_RESULT_ROWS}) ${selectParts.join(', ')}
-       FROM ${dedupSubquery}`;
+  // Không chọn trường nhóm nào -> 1 dòng tổng cộng duy nhất, không GROUP BY.
+  const groupBy = dimensionFields.length
+    ? `GROUP BY ${dimensionFields.map((_, i) => `g${i}`).join(', ')} ORDER BY ${dimensionFields.map((_, i) => i + 1).join(', ')}`
+    : '';
+  // RECOMPILE: khoảng 1 ngày và khoảng cả năm cần cách chạy khác nhau, không dùng lại cách chạy của người chọn trước.
+  const sqlText = `SELECT TOP (${MAX_RESULT_ROWS}) ${selectParts.join(', ')} FROM ${from} ${groupBy} OPTION (RECOMPILE)`;
 
   const result = await request.query(sqlText);
 

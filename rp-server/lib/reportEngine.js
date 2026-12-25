@@ -561,4 +561,4 @@ async function fetchAllRows(pool, definition, filterValues, options) {
   return fetchInBatches(page => runReport(pool, definition, filterValues, page), options);
 }
 
-module.exports = { runReport, fetchInBatches, fetchAllRows, buildFilterConditions, parseRow, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };
+module.exports = { FACTS, runReport, fetchInBatches, fetchAllRows, buildFilterConditions, parseRow, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };

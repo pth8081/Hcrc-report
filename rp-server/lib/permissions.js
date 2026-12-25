@@ -6,6 +6,7 @@
 const { sql, getPool } = require('../db');
 const { resolveScopeForDepartment, isStoreStaff } = require('./departmentStoreMapping');
 const { MARKER_DOMAIN } = require('./snapshotDay');
+const { loadAllDomains } = require('./reportFactsHelpers');
 
 const CACHE_TTL_MS = 60 * 1000;
 const cache = new Map(); // userId -> { expiresAt, context }
@@ -61,8 +62,7 @@ async function loadContext(userId) {
     // ở lượt sau).
     try {
       const dwhPool = await getPool('DWH');
-      const allDomains = await dwhPool.request().query('SELECT DISTINCT Domain FROM dwh.ReportFacts');
-      domains = new Set(allDomains.recordset.map(r => r.Domain).filter(d => d !== MARKER_DOMAIN)); // mốc nội bộ, không phải số liệu
+      domains = new Set((await loadAllDomains(dwhPool)).filter(d => d !== MARKER_DOMAIN)); // mốc nội bộ, không phải số liệu
     } catch (err) {
       console.warn(`⚠️  [permissions] Không đọc được Domain từ DWH (đăng nhập vẫn tiếp tục, "Báo cáo tự do" tạm ẩn danh sách Domain): ${err.message}`);
       domains = new Set();

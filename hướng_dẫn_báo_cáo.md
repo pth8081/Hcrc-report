@@ -1506,6 +1506,8 @@ Domain đang có dữ liệu, không cần cấp riêng.
 - **Trường hiển thị được dò tự động** từ 500 dòng dữ liệu MỚI NHẤT của
   Domain đó (không quét toàn bộ, tránh chậm) — field CHỈ xuất hiện ở dữ
   liệu cũ hơn 500 dòng gần nhất có thể KHÔNG hiện trong danh sách chọn.
+- **Không dùng `OPENJSON`** (bản 15.7): lệnh này cần compatibility level 130, HCRC_DWH production ở mức cũ hơn. Tên trường được
+  tách từ JSON ở server. Khoảng ngày chỉ có 1 nguồn ghi thì bỏ bước khử trùng cho nhanh.
 - **Kết quả tối đa 5000 dòng** sau khi gộp nhóm — nếu bị cắt (`truncated`),
   trang tự báo, thu hẹp bộ lọc/khoảng ngày để xem đầy đủ (thường do chọn
   nhầm 1 trường gần như duy nhất mỗi dòng làm số nhóm quá lớn).

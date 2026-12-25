@@ -8,6 +8,7 @@ const express = require('express');
 const { sql, getPool } = require('../db');
 const { requireAuth, requireMenuAccess } = require('../lib/auth');
 const { discoverDomainFields, runAdhocQuery } = require('../lib/adhocReportEngine');
+const { loadAllDomains } = require('../lib/reportFactsHelpers');
 const { logAction } = require('../lib/auditLog');
 
 const router = express.Router();
@@ -31,13 +32,7 @@ router.get('/domains', async (req, res, next) => {
   try {
     if (!req.userContext.domains.size) return res.json([]);
     const dwhPool = await getPool('DWH');
-    const request = dwhPool.request();
-    const names = [...req.userContext.domains].map((d, i) => {
-      request.input(`d${i}`, sql.VarChar(50), d);
-      return `@d${i}`;
-    });
-    const result = await request.query(`SELECT DISTINCT Domain FROM dwh.ReportFacts WHERE Domain IN (${names.join(', ')}) ORDER BY Domain`);
-    res.json(result.recordset.map(r => r.Domain));
+    res.json((await loadAllDomains(dwhPool)).filter(d => req.userContext.domains.has(d)));
   } catch (err) { next(err); }
 });
 
