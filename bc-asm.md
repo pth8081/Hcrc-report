@@ -221,7 +221,9 @@ mã STK cũ khai ở "Ánh xạ Điểm - STK_ID", nên xem năm trước vẫn 
 siêu thị đóng rồi mở lại. Mã STK cũ nay đang là mã mới của siêu thị KHÁC thì
 không cộng, tránh tính nhầm. Hai cột vẫn loại Kho.
 
-**Tài khoản chỉ được xem một số siêu thị (bản 14.97, quy tắc A12)**: "Doanh số All hệ thống" và "Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi" để trống, có câu nhắc, vì là số toàn chuỗi.
+**Tài khoản chỉ được xem một số siêu thị (bản 14.97, quy tắc A12)**: "Doanh số All hệ thống" và "Tỷ trọng Doanh số STQH/ Tổng toàn chuỗi" để trống, có câu nhắc, vì là số toàn chuỗi. Người dùng chốt ngày 25/12/2026: các tài khoản này không được xem.
+
+**Cửa hàng đã đóng cửa vẫn được tính** ở báo cáo ASM, để so sánh với quá khứ (người dùng chốt 25/12/2026). Báo cáo tính theo danh sách siêu thị trong file "Tồn min ASM".
 
 **Doanh số chỉ tính mã đang quy hoạch** (22/12/2026, người dùng chốt; trước đó
 tính cả mã chưa quy hoạch của ngành hàng):

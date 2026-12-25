@@ -54,7 +54,8 @@ UNION ALL SELECT 'Canh bao', a.Name, u.Username FROM app.AnomalyAlerts a JOIN ap
 6. `sudo -u hcrc -H pm2 restart hcrc-rp-server`, rồi `cd /opt/Hcrc-report/rp-server && node scripts/seedThayDoiGiaBanKmReport.js`. Báo cáo "BC thay đổi GBKM" đang nằm ở menu khác "Báo cáo Mua hàng" thì thêm mã
    menu đó vào cuối lệnh.
 7. Lấy bù chương trình khuyến mại bắt đầu trước tháng 12, chạy 1 lần: `cd /opt/Hcrc-report/etl && node scripts/backfillKhuyenMaiSkuDiemHistory.js --domain=chuong_trinh_khuyen_mai --tu-ngay=2025-01-01 --confirm`.
-8. **Hỏi người dùng trước, vì gửi dữ liệu sang đối tác CRM**: `cd /opt/Hcrc-report/etl && node scripts/soatBuDiemKhachHang.js` chỉ đếm khách lệch điểm. Thêm `--confirm` mới đẩy, mỗi lần tối đa 1.000 khách.
+8. Đẩy bù điểm khách hàng sang CRM (người dùng đồng ý 25/12/2026). Đếm trước: `cd /opt/Hcrc-report/etl && node scripts/soatBuDiemKhachHang.js`. Xem 10 ví dụ thấy hợp lý thì đẩy:
+   `node scripts/soatBuDiemKhachHang.js --confirm`, mỗi lần tối đa 1.000 khách, chạy lại tới khi không còn báo "Còn ... khách". Nhóm "Chưa từng đẩy, không có giao dịch" không được đẩy.
 9. **Ngày 11 hàng tháng, sau khi DSMART chốt sổ**: chạy lại file SQL ở bước 1. Bảng kết quả cuối phải trống.
 
 **Cách kiểm tra**
