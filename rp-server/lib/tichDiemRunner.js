@@ -6,6 +6,7 @@ const { loadStoreScope, inClause } = require('./storeScope');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { applyDisplayCap, assignSttIfPresent, REPORT_ROW_SAFETY_CAP } = require('./reportCellFormat');
 const { formatDateVN, dateTimeLabelVN } = require('./reportTitleDate');
+const { ASSUMED_DSMART_PERCENT, isEstimate, loadEstimate } = require('./tichDiemUocTinh');
 
 const TICH_DIEM_SHEET_OPTIONS = [
   { value: 'chiTiet', label: 'Chi tiết theo bill' },
@@ -246,18 +247,109 @@ function programRows(p, mapping, mail, thucTe) {
   ];
 }
 
+// ---- Ước tính theo ngày quá khứ (bản 15.2, bc-tich-diem.md mục 1.8) ----
+const ESTIMATE_POINTS = [
+  { key: 'diem', label: 'Điểm khách được hưởng', width: 1.1 },
+  { key: 'dsmart', label: 'Trong đó DSMART tự tích', width: 1.1 },
+  { key: 'congThem', label: 'Chương trình cộng thêm', width: 1.1 }
+];
+const ESTIMATE_DETAIL_KEYS = ['stt', 'ngay', 'maDiem', 'tenSieuThi', 'soBill', 'maThe', 'tenKhachHang', 'giaTri', 'dieuKien', 'phanTram', 'phanTramCong'];
+const ESTIMATE_SUMMARY = [{ key: 'soBillDat', label: 'Số bill đạt', width: 0.8 }, { key: 'giaTri', label: 'Giá trị bill', width: 1.2 }, ...ESTIMATE_POINTS];
+const ESTIMATE_KEYS = ['giaTri', 'diem', 'dsmart', 'congThem'];
+
+function sumEstimate(rows, labels) {
+  const out = { ...labels, soBillDat: rows.length, giaTri: 0, diem: 0, dsmart: 0, congThem: 0 };
+  for (const r of rows) for (const k of ESTIMATE_KEYS) out[k] += r[k];
+  return out;
+}
+
+function groupEstimate(rows, key, labelsOf) {
+  const groups = new Map();
+  for (const r of rows) { if (!groups.has(r[key])) groups.set(r[key], []); groups.get(r[key]).push(r); }
+  return [...groups].map(([value, list]) => sumEstimate(list, labelsOf(value)));
+}
+
+async function runEstimate({ program, sheet, range, rangeText, mapping, filterValues, pagination }) {
+  const est = await loadEstimate(program, range, mapping, {
+    scope: await loadStoreScope(filterValues),
+    maDiems: Array.isArray(filterValues.maDiem) ? filterValues.maDiem.filter(Boolean).map(String) : [],
+    maThe: String(filterValues.maThe || '').trim()
+  });
+  const total = sumEstimate(est.rows, {});
+  const truTraHang = Math.round(total.congThem * est.tyLeTra);
+  const nameOf = (maDiem) => (mapping.get(maDiem) || {}).tenSieuThi || `${maDiem} (chưa khai tên)`;
+  const percent = vn(Math.round(est.tyLeTra * 10000) / 100);
+  const base = {
+    displayTitle: `Báo cáo tích điểm - ${program.name} - Ước tính`,
+    periodLabel: `${rangeText} · Ước tính: áp điều kiện của chương trình vào bill cũ, chưa trừ bill trả hàng, không phải điểm đã tích cho khách`, dataRange: range
+  };
+  const warnings = [`Chương trình bắt đầu ${formatDateVN(program.tuNgay, '/')}, nên số dưới đây là ước tính: áp điều kiện của chương trình vào bill quẹt thẻ của khoảng ngày đã chọn. Khách chưa được cộng các điểm này.`];
+  if (est.ngayThieu.length) {
+    warnings.push(`Kho dữ liệu không có bill quẹt thẻ của ${vn(est.ngayThieu.length)} ngày: ${est.ngayThieu.slice(0, 5).map(d => formatDateVN(d, '/')).join(', ')}${est.ngayThieu.length > 5 ? ', ...' : ''}.`);
+  }
+  if (est.soBillTra) warnings.push(`Có ${vn(est.soBillTra)} bill trả hàng, bằng ${percent}% giá trị mua. Ước tính chương trình trừ lại ${vn(truTraHang)} điểm, còn ${vn(total.congThem - truTraHang)} điểm. Phần trừ này không nằm trong bảng.`);
+  if (program.phanTramDsmart === null) warnings.push(`Kho dữ liệu không có điểm DSMART của từng bill, nên lấy ${ASSUMED_DSMART_PERCENT}%.`);
+  if (filterValues.trangThai) warnings.push('Ô "Trạng thái" không áp dụng khi xem ước tính.');
+
+  if (sheet.value === 'chuongTrinh') {
+    const columns = [{ key: 'thongTin', label: 'Thông tin', width: 1 }, { key: 'noiDung', label: 'Nội dung', width: 3 }];
+    const rows = [
+      { thongTin: 'Khoảng ngày ước tính', noiDung: `${formatDateVN(range.from, '/')} đến ${formatDateVN(range.to, '/')}, ${vn(est.soNgay)} ngày có số liệu` },
+      { thongTin: 'Bill đạt điều kiện', noiDung: `${vn(total.soBillDat)} bill, giá trị ${vn(total.giaTri)}` },
+      { thongTin: 'Chương trình cộng thêm', noiDung: `${vn(total.congThem)} điểm` },
+      { thongTin: 'Ước tính trừ lại khi trả hàng', noiDung: `${vn(-truTraHang)} điểm (${percent}%)` },
+      { thongTin: 'Còn lại', noiDung: `${vn(total.congThem - truTraHang)} điểm, trung bình ${vn(est.soNgay ? Math.round((total.congThem - truTraHang) / est.soNgay) : 0)} điểm 1 ngày` },
+      ...programRows(program, mapping, await mailLine(program.id), null)
+    ];
+    return { ...base, columns, rows, warnings };
+  }
+
+  let columns;
+  let rows;
+  let capHit = false;
+  if (sheet.value === 'chiTiet') {
+    columns = [...CHI_TIET_COLUMNS.filter(c => ESTIMATE_DETAIL_KEYS.includes(c.key)), ...ESTIMATE_POINTS];
+    capHit = est.rows.length > REPORT_ROW_SAFETY_CAP;
+    rows = est.rows.slice(0, REPORT_ROW_SAFETY_CAP).map(r => ({
+      ngay: formatDateVN(r.ngay, '/'), maDiem: r.maDiem, tenSieuThi: nameOf(r.maDiem), soBill: r.transNum, maThe: r.cardId, giaTri: r.giaTri, dieuKien: `Điều kiện ${r.dieuKien}`,
+      phanTram: r.phanTram, phanTramCong: extraPercent(program, r.phanTram), diem: r.diem, dsmart: r.dsmart, congThem: r.congThem
+    }));
+  } else if (sheet.value === 'theoKhach') {
+    columns = [{ key: 'stt', label: 'TT', width: 0.5 }, { key: 'maThe', label: 'Mã thẻ', width: 1.1 }, { key: 'tenKhachHang', label: 'Khách hàng', width: 1.6 }, ...ESTIMATE_SUMMARY];
+    rows = groupEstimate(est.rows, 'cardId', maThe => ({ maThe })).sort((a, b) => b.diem - a.diem || a.maThe.localeCompare(b.maThe));
+  } else {
+    columns = [{ key: 'stt', label: 'TT', width: 0.5 }, { key: 'maDiem', label: 'Mã điểm', width: 0.7 }, { key: 'tenSieuThi', label: 'Siêu thị', width: 1.8 }, ...ESTIMATE_SUMMARY];
+    rows = groupEstimate(est.rows, 'maDiem', maDiem => ({ maDiem, tenSieuThi: nameOf(maDiem) })).sort((a, b) => a.maDiem.localeCompare(b.maDiem));
+  }
+  const capped = applyDisplayCap(rows, pagination);
+  const out = [...capped.rows];
+  if (sheet.value !== 'theoSieuThi') await attachCustomerNames(out);
+  if (out.length) out.push({ ...total, [sheet.value === 'theoKhach' ? 'maThe' : 'tenSieuThi']: 'Tổng cộng', __isSubtotal: true, __isGrandTotal: true });
+  assignSttIfPresent(out, columns);
+  return { ...base, columns, rows: out, warnings: [...warnings, ...capped.warnings], rowLimit: capHit ? REPORT_ROW_SAFETY_CAP : null };
+}
+
+/** Giải thích khi khoảng ngày không nằm trọn trong chương trình, để không hiện bảng trống mà không rõ lý do. */
+function rangeWarning(program, range) {
+  const start = formatDateVN(program.tuNgay, '/');
+  if (nowVn() < `${program.tuNgay} 05:00`) return `Chương trình chưa bắt đầu (5h sáng ngày ${start}). Muốn ước tính điểm thì chọn khoảng ngày quá khứ.`;
+  if (range.from < program.tuNgay) return `Bảng chỉ có bill từ ${start}, ngày chương trình bắt đầu. Muốn ước tính các ngày trước đó thì chọn "Đến ngày" trước ${start}.`;
+  return range.from > program.denNgay ? `Chương trình đã đóng ngày ${formatDateVN(program.denNgay, '/')}. Sau ngày này chỉ có bill trả hàng, bill huỷ.` : null;
+}
+
 async function runTichDiemReport(definition, filterValues = {}, pagination) {
   const program = await loadSelectedProgram(filterValues);
   const sheet = TICH_DIEM_SHEET_OPTIONS.find(s => s.value === filterValues.sheet) || TICH_DIEM_SHEET_OPTIONS[0];
   const range = resolveRange(program, filterValues.eventDate);
   const mapping = await loadDiemStkMapping();
   const rangeText = range.from === range.to ? `Dữ liệu ngày ${formatDateVN(range.from, '/')}` : `Dữ liệu từ ${formatDateVN(range.from, '/')} đến ${formatDateVN(range.to, '/')}`;
+  if (isEstimate(program, filterValues.eventDate, range)) return runEstimate({ program, sheet, range, rangeText, mapping, filterValues, pagination });
   const updated = program.lastRunAt ? `cập nhật lúc ${dateTimeLabelVN(program.lastRunAt)}` : 'chưa tính lần nào';
   const base = {
     displayTitle: `Báo cáo tích điểm - ${program.name}`,
     periodLabel: [rangeText, updated, TRIAL_NOTE].join(' · '), dataRange: range
   };
-  const warnings = [];
+  const warnings = [rangeWarning(program, range)].filter(Boolean);
   if (program.lastError) warnings.push(`Lượt tính điểm gần nhất bị lỗi, số liệu có thể chưa mới. Quản trị xem lỗi ở trang ETL "Chương trình tích điểm".`);
 
   const thucTe = await loadActualDsmart(program);

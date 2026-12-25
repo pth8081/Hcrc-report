@@ -57,6 +57,14 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 15.2 — Báo cáo tích điểm: chọn ngày quá khứ thì ra số ước tính
+
+**Theo yêu cầu người dùng (25/12/2026).** Chi tiết: `bc-tich-diem.md` mục 1.8.
+
+- Chọn khoảng ngày trước khi chương trình bắt đầu: áp điều kiện của chương trình vào bill cũ, ra đủ 4 sheet từng bill, từng khách, từng siêu thị. Tiêu đề, tên file ghi "Ước tính".
+- Khoảng ngày nằm ngoài chương trình thì có dòng nhắc lý do, không còn bảng trống không giải thích.
+- Không đổi số của chương trình đang chạy, không ghi gì.
+
 ## 15.1 — Tính thử điểm theo dải ngày, dự phóng điểm chương trình phải trả
 
 **Theo yêu cầu người dùng (25/12/2026).** Trang ETL "Chương trình tích điểm". Công thức: `bc-tich-diem.md` mục 1.7.

@@ -1,0 +1,125 @@
+// lib/tichDiemUocTinh.js — "Báo cáo tích điểm" khi chọn khoảng ngày TRƯỚC ngày bắt đầu chương trình (bản 15.2, bc-tich-diem.md mục 1.8): áp điều kiện của
+// chương trình vào bill cũ trong kho dữ liệu để ước tính. Không đọc, không ghi sổ điểm thật dwh.LoyaltyLedger.
+// Công thức phải giống etl/lib/loyaltyCalc.js (tích thật) và etl/lib/loyaltyPreview.js (tính thử ở trang ETL): sửa thì sửa cả 3.
+const { sql, getPool } = require('../db');
+
+const HISTORY_DOMAIN = 'khach_hang_giao_dich'; // mỗi dòng 1 bill bán lẻ hoặc trả hàng bán lẻ, đã loại bill huỷ
+const ASSUMED_DSMART_PERCENT = 1; // kho dữ liệu không có điểm DSMART thật của từng bill
+const MAX_DAYS = 92;
+const MAX_BILLS = 400000;
+const CHUNK_DAYS = 8;
+const PARALLEL = 2;
+const HEAVY_POOL = { requestTimeoutMs: 9 * 60 * 1000, poolMax: 4 }; // cùng pool với customerProfileCore.js
+const CACHE_MS = 5 * 60 * 1000; // đổi sheet, đổi bộ lọc, xuất file không phải đọc lại bill
+const CACHE_MAX = 4;
+
+const fail = (message) => { throw Object.assign(new Error(message), { userMessage: message }); };
+const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const countDays = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+const percentOf = (amount, percent) => Math.floor((amount * Math.round(percent * 100)) / 10000);
+
+/** Chỉ ước tính khi cả khoảng ngày nằm trước ngày bắt đầu và người xem tự chọn "Đến ngày". */
+const isEstimate = (program, eventDate, range) => !!(eventDate && eventDate.to) && range.to < program.tuNgay;
+
+/** Điểm của 1 bill. dieuKien = 0: không đạt điều kiện nào. */
+function estimatePoints(program, amount) {
+  const index = program.dieuKien.findIndex(c => amount >= c.tu && (c.den === null || amount < c.den));
+  if (index < 0) return { dieuKien: 0 };
+  const { phanTram } = program.dieuKien[index];
+  const declared = program.phanTramDsmart !== null;
+  const dsmartPercent = declared ? program.phanTramDsmart : ASSUMED_DSMART_PERCENT;
+  const dsmart = percentOf(amount, dsmartPercent);
+  const level = percentOf(amount, phanTram);
+  if (level <= 0) return { dieuKien: 0 };
+  let extra = declared ? percentOf(amount, phanTram - dsmartPercent) : Math.max(0, level - dsmart);
+  if (program.diemToiDa) extra = Math.min(extra, Math.max(0, program.diemToiDa - dsmart));
+  return { dieuKien: index + 1, phanTram, dsmart, congThem: extra, diem: dsmart + extra };
+}
+
+/** mã kho -> mã điểm của các siêu thị chương trình áp dụng. Mã kho mới được ưu tiên hơn mã kho cũ. Không có Kho. */
+function storesOfProgram(program, mapping) {
+  if (!mapping.size) fail('Không đọc được danh sách siêu thị ở trang "Ánh xạ Điểm - STK_ID". Thử lại sau ít phút.');
+  const owner = new Map();
+  for (const field of ['maStkMoi', 'maStkCu']) for (const [maDiem, info] of mapping) for (const stk of info[field]) if (!owner.has(stk)) owner.set(stk, maDiem);
+  const chosen = new Set(program.phamVi === 'STORES' ? program.maDiemList.split(',').map(s => s.trim()).filter(Boolean) : []);
+  return new Map([...owner].filter(([, maDiem]) => {
+    const chuoi = String(mapping.get(maDiem).loaiChuoi || '').trim().toUpperCase();
+    if (chuoi === 'KHO') return false;
+    if (program.phamVi === 'STORES') return chosen.has(maDiem);
+    return program.phamVi === 'ALL' || chuoi === program.phamVi;
+  }));
+}
+
+// Bill có 2 dòng (job Live và job Lịch sử) thì lấy dòng đồng bộ sau cùng, như customerProfileCore.js.
+const BILL_SQL = `
+  SELECT EntityCode AS TransNum, CardId, CAST(JSON_VALUE(Dimensions, '$.StkId') AS VARCHAR(50)) AS StkId, CONVERT(CHAR(10), EventDate, 120) AS Ngay,
+    CAST(ROUND(TRY_CAST(JSON_VALUE(Measures, '$.DoanhSo') AS FLOAT), 0) AS BIGINT) AS GiaTri
+  FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to AND ISNULL(CardId, '') <> ''
+    AND NOT EXISTS (
+      SELECT 1 FROM dwh.ReportFacts d WHERE d.Domain = @domain AND d.EntityCode = dwh.ReportFacts.EntityCode AND d.EventDate = dwh.ReportFacts.EventDate AND d.Id <> dwh.ReportFacts.Id
+        AND (d.SyncedAt > dwh.ReportFacts.SyncedAt OR (d.SyncedAt = dwh.ReportFacts.SyncedAt AND d.Id > dwh.ReportFacts.Id)))`;
+
+/** Mọi bill quẹt thẻ của khoảng ngày, chưa áp chương trình nào và chưa giới hạn siêu thị. */
+async function readBills(range) {
+  const pool = await getPool('DWH', HEAVY_POOL);
+  const chunks = [];
+  for (let from = range.from; from <= range.to; from = addDays(from, CHUNK_DAYS)) {
+    const end = addDays(from, CHUNK_DAYS - 1);
+    chunks.push({ from, to: end < range.to ? end : range.to });
+  }
+  const bills = [];
+  for (let i = 0; i < chunks.length; i += PARALLEL) {
+    const results = await Promise.all(chunks.slice(i, i + PARALLEL).map(c => pool.request()
+      .input('domain', sql.VarChar(50), HISTORY_DOMAIN).input('from', sql.Date, c.from).input('to', sql.Date, c.to).query(BILL_SQL)));
+    for (const r of results) for (const b of r.recordset) if (Number(b.GiaTri)) bills.push({ transNum: b.TransNum, cardId: b.CardId, stkId: String(b.StkId || '').trim(), ngay: b.Ngay, giaTri: Number(b.GiaTri) });
+    if (bills.length > MAX_BILLS) fail(`Khoảng ngày này có hơn ${MAX_BILLS.toLocaleString('vi-VN')} bill quẹt thẻ. Chọn khoảng ngày ngắn hơn.`);
+  }
+  return bills;
+}
+
+const cache = new Map(); // "từ|đến" -> { expiresAt, promise }
+function cachedBills(range) {
+  const key = `${range.from}|${range.to}`;
+  for (const [k, v] of cache) if (v.expiresAt < Date.now()) cache.delete(k);
+  if (!cache.has(key)) {
+    while (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+    const promise = readBills(range);
+    cache.set(key, { expiresAt: Date.now() + CACHE_MS, promise });
+    promise.catch(() => cache.delete(key));
+  }
+  return cache.get(key).promise;
+}
+
+function missingDays(range, days) {
+  const out = [];
+  for (let d = range.from; d <= range.to; d = addDays(d, 1)) if (!days.has(d)) out.push(d);
+  return out;
+}
+
+/**
+ * filter = { scope, maDiems, maThe }: scope là quyền xem theo siêu thị (loadStoreScope), BẮT BUỘC áp dụng.
+ * Trả { rows: bill đạt điều kiện, tyLeTra, soBillTra, giaTriTra, soNgay, ngayThieu }.
+ */
+async function loadEstimate(program, range, mapping, { scope, maDiems, maThe }) {
+  if (countDays(range.from, range.to) > MAX_DAYS) fail(`Ước tính theo ngày quá khứ xem tối đa ${MAX_DAYS} ngày một lần. Cần dải dài hơn thì dùng "Tính thử" ở trang ETL "Chương trình tích điểm".`);
+  const stores = storesOfProgram(program, mapping);
+  const wanted = new Set(maDiems);
+  const days = new Set();
+  const rows = [];
+  let giaTriMua = 0;
+  let giaTriTra = 0;
+  let soBillTra = 0;
+  for (const b of await cachedBills(range)) {
+    days.add(b.ngay);
+    const maDiem = stores.get(b.stkId);
+    if (!maDiem || (scope && !scope.stkIds.has(b.stkId)) || (wanted.size && !wanted.has(maDiem)) || (maThe && b.cardId !== maThe)) continue;
+    if (b.giaTri < 0) { soBillTra += 1; giaTriTra -= b.giaTri; continue; }
+    giaTriMua += b.giaTri;
+    const p = estimatePoints(program, b.giaTri);
+    if (p.dieuKien) rows.push({ ...b, maDiem, ...p });
+  }
+  rows.sort((a, b) => (a.ngay < b.ngay ? -1 : a.ngay > b.ngay ? 1 : a.transNum < b.transNum ? -1 : 1));
+  return { rows, soBillTra, giaTriTra, tyLeTra: giaTriMua ? Math.min(1, giaTriTra / giaTriMua) : 0, soNgay: days.size, ngayThieu: missingDays(range, days) };
+}
+
+module.exports = { ASSUMED_DSMART_PERCENT, isEstimate, estimatePoints, loadEstimate };

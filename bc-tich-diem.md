@@ -9,8 +9,10 @@ Tài liệu riêng cho báo cáo này (bản 15.0, người dùng yêu cầu 25/
 Phòng MKT khai chương trình tích điểm ở trang ETL **"Chương trình tích điểm"**: thời gian, siêu thị, % tích theo giá trị bill. Hệ thống đọc từng bill có quẹt thẻ, tính điểm khách
 được hưởng, trừ điểm khi khách trả hàng, và gửi email hằng ngày cho người quản lý chương trình.
 
+**Chọn khoảng ngày trước ngày bắt đầu chương trình** (ví dụ tháng 1 năm nay): báo cáo hiện số **ước tính**, áp điều kiện của chương trình vào bill cũ. Xem mục 1.8.
+
 **Báo cáo trống thì xem theo thứ tự:**
-1. Khoảng ngày có nằm trong chương trình không. Trước ngày bắt đầu thì không có số.
+1. Dòng nhắc phía trên bảng: báo cáo ghi rõ khoảng ngày nằm ngoài chương trình, hay kho dữ liệu thiếu bill.
 2. Chương trình đã mở chưa: mở lúc **5h sáng** ngày bắt đầu.
 3. Job đồng bộ có đang tắt không, xem đầu trang "Chương trình tích điểm".
 4. Tài khoản có được cấp siêu thị đó không (quy tắc A12).
@@ -84,7 +86,7 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 
 ### 1.5. Các sheet và cột
 
-Ô lọc: Chương trình (bắt buộc), Khoảng ngày (bỏ trống = cả chương trình, chọn được ngày quá khứ kể cả khi chương trình đã đóng), Siêu thị, Mã thẻ (gõ đúng cả mã), Trạng thái, Chọn sheet. Có nút xuất gộp 4 sheet ra Excel và PDF.
+Ô lọc: Chương trình (bắt buộc), Khoảng ngày (bỏ trống = cả chương trình; chọn ngày trước khi chương trình bắt đầu = ước tính, mục 1.8), Siêu thị, Mã thẻ (gõ đúng cả mã), Trạng thái, Chọn sheet. Có nút xuất gộp 4 sheet ra Excel và PDF.
 
 **Chi tiết theo bill**: mỗi dòng 1 bill mua hoặc 1 lần trừ. **Dòng đỏ = bill trả hoặc huỷ.**
 
@@ -129,6 +131,18 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 
 Vì sao 2 dải ngày giống nhau có thể lệch vài điểm giữa tháng này và tháng cũ: bill trả, bill sửa về kho dữ liệu chậm hơn DSMART vài phút tới 1 ngày.
 
+### 1.8. Xem ước tính theo ngày quá khứ trên báo cáo (bản 15.2)
+
+Trong "Báo cáo tích điểm", chọn chương trình và **khoảng ngày nằm trọn trước ngày bắt đầu** (tối đa 92 ngày). Báo cáo áp điều kiện, % DSMART, siêu thị, điểm tối đa của chương trình vào bill cũ, ra đủ 4 sheet: từng bill, từng khách, từng siêu thị. Tiêu đề và tên file có chữ **"Ước tính"**.
+
+- Đây **không phải điểm đã tích cho khách**, không lưu lại, không có trong email hằng ngày.
+- Công thức điểm giống mục 1.2, trừ 1 chỗ: phần DSMART = giá trị bill x % DSMART đã khai (để trống thì lấy 1%), vì kho dữ liệu không có điểm DSMART thật của từng bill.
+- Tính cả ngày, không cắt mốc 5h sáng. Nguồn bill: domain `khach_hang_giao_dich`, như mục 1.7.
+- **Không có cột Giờ, Bill thứ mấy trong ngày, Bill gốc**: kho dữ liệu không lưu giờ mua và số bill gốc của bill trả hàng.
+- **Bill trả hàng không nằm trong bảng**, vì không biết bill gốc có đạt điều kiện không. Dòng nhắc phía trên và sheet "Chương trình" có phần trừ ước tính = chương trình cộng thêm x (giá trị bill trả / giá trị bill mua), như mục 1.7.
+- Khoảng ngày chồng cả trước và sau ngày bắt đầu: bảng chỉ có bill thật từ ngày bắt đầu, có dòng nhắc cách xem phần trước đó.
+- Ô "Trạng thái" không áp dụng. Quyền xem theo siêu thị vẫn áp dụng.
+
 ## 2. Nguồn dữ liệu
 
 Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) 2 bảng của DSMART16, tài khoản của nguồn "DSMART16 - Live" cần quyền SELECT:
@@ -147,7 +161,7 @@ Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) 2 bảng của DSMA
 DSMART16 chỉ giữ bill tháng này. Sổ điểm của HCRC giữ lại mãi, nên báo cáo xem được chương trình cũ. ETL tắt qua thời điểm sang tháng thì các bill chưa đọc của tháng trước sẽ thiếu, job ghi cảnh báo.
 
 Code: `etl/lib/loyaltyCalc.js` (công thức), `etl/jobs/loyaltyPoints.js` (job), `etl/lib/loyaltyStore.js` (bật tắt job), `etl/lib/loyaltyPreview.js` và `etl-admin/src/lib/loyaltyPreview.js` (tính thử, dự phóng), `etl/routes/admin/loyaltyPrograms.js`, `etl-admin/src/pages/LoyaltyProgramsPage.jsx`,
-`rp-server/lib/tichDiemRunner.js` (báo cáo), `rp-server/jobs/loyaltyMailer.js` (email).
+`rp-server/lib/tichDiemRunner.js` (báo cáo), `rp-server/lib/tichDiemUocTinh.js` (ước tính ngày quá khứ, công thức giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/jobs/loyaltyMailer.js` (email).
 
 ## 3. Triển khai
 

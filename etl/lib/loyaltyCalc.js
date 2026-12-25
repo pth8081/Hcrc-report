@@ -1,4 +1,4 @@
-// lib/loyaltyCalc.js — Cách tính điểm của "Chương trình tích điểm" (bản 15.0). Chỉ tính, không đọc ghi CSDL. Quy tắc: bc-tich-diem.md mục 1.
+// lib/loyaltyCalc.js — Cách tính điểm của "Chương trình tích điểm" (bản 15.0). Chỉ tính, không đọc ghi CSDL. Đổi công thức thì sửa cả loyaltyPreview.js và rp-server/lib/tichDiemUocTinh.js. Quy tắc: bc-tich-diem.md mục 1.
 const DEFAULT_RETURN_DAYS = 7;
 const MAX_RETURN_DAYS = 60;
 const OPEN_TIME = '05:00'; // ngày bắt đầu mở lúc 5h sáng, ngày kết thúc đóng lúc 24h

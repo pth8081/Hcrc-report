@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 15.2 — Báo cáo tích điểm: chọn ngày quá khứ thì ra số ước tính
+
+Không đổi CSDL, không build lại trang nào, không chạy script. Chỉ up code và khởi động lại service báo cáo.
+
+1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/tichDiemUocTinh.js` phải thấy file.
+2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+**Cách kiểm tra**: "Báo cáo tích điểm", chọn chương trình đang chạy, khoảng ngày 01/01/2026 đến 31/01/2026, bấm "Lọc". Phải ra bill, tiêu đề có chữ "Ước tính". Bỏ trống khoảng ngày thì ra bill thật của chương trình như cũ.
+Báo "Kho dữ liệu không có bill quẹt thẻ của ... ngày": xem 2 job "Khách hàng giao dịch" ở trang "Đồng bộ" của ETL.
+
+---
+
 ## 15.1 — Tính thử điểm theo dải ngày, dự phóng điểm
 
 Không đổi CSDL. Chỉ up code, build etl-admin, khởi động lại ETL.
