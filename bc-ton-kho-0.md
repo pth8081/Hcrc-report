@@ -69,7 +69,9 @@ Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai 
 
 **Đơn đã huỷ (bản 14.93)**: bill đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
 cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3. Áp dụng cho số bán
-theo mã hàng của mọi báo cáo dùng nguồn `banhang_sku`, với điều kiện VIEW `vw_BanHangTheoSKU` trên DSMART16 có điều kiện `STATUS <> 'D'` (Bước 1).
+theo mã hàng của mọi báo cáo dùng nguồn `banhang_sku`. Dòng huỷ trước khi đồng bộ được VIEW bỏ ngay từ bản 14.94.
+
+**Cách tính số lượng bán theo mã hàng**: bán (mã giao dịch 211, 221, 232) trừ trả hàng (212, 222), không tính dòng đã huỷ. Gồm cả bán lẻ và bán buôn.
 
 ## 2. Việc cần làm (theo đúng thứ tự)
 
@@ -91,37 +93,13 @@ Mục đích: gộp sẵn "Mã thực thể" = `<Mã chi nhánh>_<Mã hàng>` NG
 vì mỗi job ETL "Theo bảng" chỉ đọc 1 bảng/view, không tự gộp (SUM) được
 nhiều dòng trùng khoá khi ghi vào kho dữ liệu trung tâm.
 
-**VIEW doanh số theo SKU** — danh sách mã `TRANS_CODE` dưới đây CHỈ LÀ VÍ
-DỤ, DBA phải đối chiếu với đội DSMART16 xem mã nào là bán lẻ THẬT (khác trả
-hàng/chuyển kho/nhập hàng) — xem gợi ý đối chiếu ở cuối mục này.
+**VIEW doanh số theo SKU** `dbo.vw_BanHangTheoSKU`: mở và chạy cả file "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Bán hàng theo SKU (DSMART16 trung tâm).sql"
+(từ bản 14.94, đúng VIEW đang chạy trên DSMART16, đã bỏ dòng đã huỷ).
 
 Dùng `CREATE OR ALTER VIEW` (an toàn chạy lại nhiều lần, không lỗi "đã tồn
-tại") và BẮT BUỘC có `GO` giữa 2 câu — `CREATE VIEW`/`CREATE OR ALTER VIEW`
-phải là câu ĐẦU TIÊN trong 1 batch, dán 2 câu liền nhau KHÔNG có `GO` ở
-giữa sẽ báo lỗi "Incorrect syntax near the keyword 'CREATE'":
-
-```sql
-USE DSMART16;
-GO
-
-CREATE OR ALTER VIEW dbo.vw_BanHangTheoSKU AS
-SELECT
-    s.STK_ID + '_' + CAST(s.SKU_ID AS VARCHAR(50)) AS MaThucThe,  -- Cột khoá (EntityCode)
-    s.STK_ID     AS MaChiNhanh,
-    st.STK_NAME_U  AS TenChiNhanh,  -- STK_NAME_U (Unicode) chứ KHÔNG phải STK_NAME (lỗi font)
-    k.SKU_CODE   AS MaHangHienThi,
-    k.FULL_NAME_U  AS TenHang,  -- FULL_NAME_U (Unicode) chứ KHÔNG phải FULL_NAME (lỗi font, xem "giá vốn dsmart.md")
-    CAST(s.TRAN_DATE AS DATE) AS EventDate,     -- Cột ngày
-    SUM(s.QTY)   AS SoLuongBan,                 -- Measures
-    MAX(s.TRAN_DATE) AS UpdatedAt               -- Cột watermark
-FROM dbo.STRANS s
-JOIN dbo.SKU_DEF k ON k.SKU_ID = s.SKU_ID
-JOIN dbo.STOCK st ON st.STK_ID = s.STK_ID
-WHERE s.STATUS <> 'D'                 -- BẮT BUỘC: bỏ dòng đã huỷ (bản 14.93)
-  AND s.TRANS_CODE IN ('01', '02')  -- CHỈ VÍ DỤ — thay đúng mã bán lẻ thật
-GROUP BY s.STK_ID, st.STK_NAME_U, s.SKU_ID, k.SKU_CODE, k.FULL_NAME_U, CAST(s.TRAN_DATE AS DATE);
-GO
-```
+tại") và BẮT BUỘC có `GO` giữa 2 câu, `CREATE OR ALTER VIEW` phải là câu ĐẦU
+TIÊN trong 1 batch, thiếu `GO` sẽ báo lỗi "Incorrect syntax near the keyword
+'CREATE'".
 
 **VIEW tồn kho theo SKU:**
 
@@ -141,6 +119,9 @@ qua các lần chạy job hàng ngày (BẮT BUỘC bật "Giữ lịch sử the
 KHÔNG đọc được lịch sử có sẵn trong nguồn (không có).
 
 ```sql
+USE DSMART16;
+GO
+
 CREATE OR ALTER VIEW dbo.vw_TonKhoTheoSKU AS
 SELECT
     d.STK_ID + '_' + CAST(d.SKU_ID AS VARCHAR(50)) AS MaThucThe,
