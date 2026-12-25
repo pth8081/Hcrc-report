@@ -18,6 +18,8 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 **CÓ THÊM BẢNG: chạy SQL trước, up code sau.** Có build lại etl-admin và rp-user. Không chạy lại đồng bộ, không đụng báo cáo đang chạy.
 
+(Bước 1, 2 có thể chạy file ngắn `15.0-buoc-1-HCRC_DWH.sql`, `15.0-buoc-2-HCRC_RP.sql` đã gửi trong chat, chỉ gồm phần mới.)
+
 1. SQL Server 172.16.70.20, CSDL `HCRC_DWH`: mở và chạy cả file `dwh/schema.sql` (thêm 2 bảng `dwh.LoyaltyPrograms`, `dwh.LoyaltyLedger`), rồi chạy 2 lệnh:
    `GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.LoyaltyPrograms TO dwh_promo_importer;` và `GRANT SELECT, DELETE ON dwh.LoyaltyLedger TO dwh_promo_importer;`
 2. SQL Server 172.16.70.33, CSDL `HCRC_RP`: mở và chạy cả file `rp-db/schema.sql` (thêm bảng `app.LoyaltyMailLog`, thêm loại báo cáo `tichDiem`).

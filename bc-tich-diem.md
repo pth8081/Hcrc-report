@@ -94,7 +94,7 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 | Mã điểm, Siêu thị | Nơi phát sinh bill đó. Trả hàng ở siêu thị khác thì hiện siêu thị nhận trả |
 | Số bill, Bill gốc | Dòng trả hàng có số bill gốc |
 | Mã thẻ, Khách hàng | Tên lấy từ danh mục thẻ, đồng bộ hàng tuần; thẻ mới có thể hiện "(Chưa xác định)" |
-| Bill thứ mấy trong ngày | 1, 2, 3... theo giờ mua của từng thẻ, chỉ đếm bill đạt điều kiện của chương trình đang xem. Lọc siêu thị hay trạng thái thì số này không đổi. Trống ở dòng trả, huỷ |
+| Bill thứ mấy trong ngày | 1, 2, 3... theo giờ mua của từng thẻ, chỉ đếm bill đạt điều kiện của chương trình đang xem, kể cả bill sau đó bị trả hoặc huỷ. Lọc siêu thị hay trạng thái thì số này không đổi. Trống ở dòng trả, huỷ |
 | Giá trị bill | Âm ở dòng trả, huỷ |
 | Điều kiện, % khách được hưởng | Điều kiện mà bill gốc đạt và % đã khai, gồm phần DSMART |
 | % chương trình cộng | % khách được hưởng - % DSMART. Trống nếu không khai % DSMART. Bill chạm điểm tối đa thì điểm cộng thật thấp hơn % này |
