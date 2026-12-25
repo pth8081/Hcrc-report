@@ -64,6 +64,11 @@ const DATA_ROW_HEIGHT = 20;
 const MIN_COL_WIDTH = 8;
 const MAX_COL_WIDTH = 40;
 
+// Vùng gộp chỉ 1 ô là không hợp lệ với Excel. ExcelJS tự bỏ khi ghi thường nhưng giữ nguyên khi ghi cuốn chiếu.
+function mergeRange(sheet, top, left, bottom, right) {
+  if (top !== bottom || left !== right) sheet.mergeCells(top, left, bottom, right);
+}
+
 // Khối "thẻ tổng doanh thu" (bản 10.21) — xem chú thích đầy đủ ở
 // rp-server/lib/reportCellFormat.js:computeSummaryCards(). Vẽ 3 Ô merge
 // ngang (Tổng/Mart/Minimart...) CHIẾM 3 DÒNG đầu sheet + 1 dòng đệm, TRƯỚC
@@ -109,7 +114,7 @@ function addSummaryCardsBlock(sheet, definition, rows, colCount) {
     const [start, end] = ranges[i];
     const heroFill = fillArgb(SUMMARY_CARD_COLORS.heroBg);
     for (let r = 1; r <= 4; r++) {
-      sheet.mergeCells(r, start, r, end);
+      mergeRange(sheet, r, start, r, end);
       const cell = sheet.getCell(r, start);
       if (e.hero) cell.fill = heroFill;
       cell.border = BORDER_ALL;
@@ -206,7 +211,7 @@ function addReportHeader(sheet, definition, rows) {
     // KHÔNG đổi hành vi.
     const rowOffset = addSummaryCardsBlock(sheet, definition, rows, colCount);
     const titleRow = 1 + rowOffset;
-    sheet.mergeCells(titleRow, 1, titleRow, colCount);
+    mergeRange(sheet, titleRow, 1, titleRow, colCount);
     const titleCell = sheet.getCell(titleRow, 1);
     titleCell.value = definition.title;
     titleCell.font = fontName({ bold: true, size: 14 });
@@ -257,7 +262,7 @@ function addReportHeader(sheet, definition, rows) {
       // "Total/Bán lẻ/Bán buôn" (đen) khó đọc trên nền đỏ đậm).
       const topArgb = resolveGroupColor(solo ? solo.color : g.color, GROUP_COLORS_CORPORATE);
       const leafArgb = resolveGroupColor(g.color, GROUP_COLORS_CORPORATE);
-      sheet.mergeCells(top, start, r1, end);
+      mergeRange(sheet, top, start, r1, end);
       const topCell = sheet.getCell(top, start);
       topCell.value = solo ? solo.label : g.label;
       // Chữ ĐEN mặc định (giống hành vi cũ khi top===r1) kể cả khi nhóm này
@@ -283,7 +288,7 @@ function addReportHeader(sheet, definition, rows) {
       const c = i + 1;
       if (covered.has(c)) return;
       const top = r0 || r1;
-      sheet.mergeCells(top, c, r2, c);
+      mergeRange(sheet, top, c, r2, c);
       const cell = sheet.getCell(top, c);
       cell.value = col.label;
       cell.font = fontName({ bold: true });
@@ -319,7 +324,7 @@ function addReportHeader(sheet, definition, rows) {
         if (!idxs.length) continue;
         const start = Math.min(...idxs), end = Math.max(...idxs);
         const argb = resolveGroupColor(sg.color, GROUP_COLORS_CORPORATE);
-        sheet.mergeCells(r0, start, r0, end);
+        mergeRange(sheet, r0, start, r0, end);
         const cell = sheet.getCell(r0, start);
         cell.value = sg.label;
         cell.font = fontName({ bold: true, color: { argb: 'FFFFFFFF' } });
@@ -360,7 +365,7 @@ function addReportHeader(sheet, definition, rows) {
     // trên đã làm — áp dụng ĐỒNG LOẠT cho MỌI báo cáo phẳng, không cần cờ
     // bật/tắt riêng (giống tinh thần thêm màu header ở bản 9.42).
     const titleRow = 1;
-    sheet.mergeCells(titleRow, 1, titleRow, colCount);
+    mergeRange(sheet, titleRow, 1, titleRow, colCount);
     const titleCell = sheet.getCell(titleRow, 1);
     titleCell.value = definition.title;
     titleCell.font = fontName({ bold: true, size: 14 });
@@ -464,7 +469,7 @@ async function addReportSheet(book, definition, rows, sheetName) {
     // logic tô màu/numFmt theo cột bên dưới (opt-in qua cờ này, không đổi
     // báo cáo khác).
     if (row.__isSectionHeader) {
-      sheet.mergeCells(dataStartRow + rIdx, 1, dataStartRow + rIdx, colCount);
+      mergeRange(sheet, dataStartRow + rIdx, 1, dataStartRow + rIdx, colCount);
       const cell = sheet.getCell(dataStartRow + rIdx, 1);
       cell.value = row.__sectionLabel;
       cell.font = fontName({ bold: true, color: { argb: 'FFFFFFFF' }, size: groups.length ? DATA_FONT_SIZE + 1 : undefined });

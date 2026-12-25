@@ -901,7 +901,7 @@ GO
 -- runCustomerProfileVangLaiTier() ở lib/customerProfileRunner.js): dữ
 -- liệu per-BILL (không gộp theo khách hàng, vì vãng lai không có mã thẻ
 -- để gộp), CHỈ xét điều kiện Doanh số (SoBillMin/Max KHÔNG áp dụng — luôn
--- đúng 1 bill/dòng, xem matchesVangLaiTier()).
+-- đúng 1 bill/dòng, xem runCustomerProfileVangLaiTier()).
 IF OBJECT_ID('dwh.CustomerTiers', 'U') IS NULL
 BEGIN
     CREATE TABLE dwh.CustomerTiers (
