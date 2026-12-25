@@ -14,6 +14,20 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 14.94 — Bỏ đơn đã huỷ ở số bán của nhóm báo cáo tồn kho và báo cáo Check lệch thuế
+
+**Có tạo lại 2 VIEW trên DSMART16 (172.16.70.20). Không đổi CSDL, không build lại trang nào.** Làm sau khi đã lên 14.93.
+
+1. SQL Server 172.16.70.20, CSDL `DSMART16`, VIEW `dbo.vw_BanHangTheoSKU`: mở và chạy cả file "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Bán hàng theo SKU (DSMART16 trung tâm).sql".
+2. SQL Server 172.16.70.20, CSDL `DSMART16`, VIEW `dbo.vw_CheckLechThueRVOrder`: mở và chạy cả file "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Check lệch thuế RV_ORDER (DSMART16 trung tâm).sql".
+   Kết quả cuối ghi "Da don ... dong khoi kho du lieu". File này xoá trong `HCRC_DWH` các dòng của riêng báo cáo Check lệch thuế, chỉ khi chứng từ đã huỷ hoặc đã sửa hết lệch.
+3. Up code như mọi khi. Kiểm tra: `grep -c "check_lech_thue_rvorder" /opt/Hcrc-report/etl/lib/salesDayReconcile.js` phải ra `1`.
+4. Khởi động lại: `sudo -u hcrc -H pm2 restart hcrc-etl`.
+
+**Cách kiểm tra**: chạy lại `kiem-tra-don-huy.sql`: 2 VIEW trên không còn ghi "CHUA BO DON HUY". Dòng `vw_TheKhachHang` vẫn hiện, đó là danh mục thẻ khách hàng, không phải sửa.
+
+---
+
 ## 14.93 — Đơn đã huỷ không còn sót trong báo cáo theo phiếu, theo mã hàng
 
 **Không đổi CSDL, không chạy VIEW, không build lại trang nào, không chạy lại đồng bộ lịch sử.**

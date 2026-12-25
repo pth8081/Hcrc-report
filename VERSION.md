@@ -57,6 +57,13 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 14.94 — Bỏ đơn đã huỷ ở số bán của nhóm báo cáo tồn kho và báo cáo Check lệch thuế
+
+- Kiểm tra thật trên DSMART16 ngày 25/12/2026: 2 VIEW chưa có điều kiện bỏ dòng đã huỷ. Các VIEW khác đều đã có.
+- `vw_BanHangTheoSKU` (hết hàng, tồn theo ngưỡng, cảnh báo tồn, phủ hàng Core): thêm `STATUS <> 'D'`, giữ nguyên mã giao dịch và cách tính. Đưa VIEW thật vào repo.
+- `vw_CheckLechThueRVOrder`: bỏ trạng thái `D`, `E`. File VIEW dọn luôn dòng đã huỷ hoặc đã sửa hết lệch còn nằm trong kho dữ liệu. Từ nay job tự bỏ các dòng này trong tháng đang mở.
+- Không đụng nguồn doanh thu.
+
 ## 14.93 — Đơn đã huỷ không còn sót trong báo cáo theo phiếu, theo mã hàng
 
 - Rà VIEW trong repo của mọi nguồn báo cáo: đều đã bỏ đơn huỷ, trừ 2 VIEW chưa rõ, chờ kiểm tra trên DSMART16: `vw_CheckLechThueRVOrder` (không có điều kiện STATUS) và
