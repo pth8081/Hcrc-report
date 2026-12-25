@@ -114,8 +114,16 @@ Bán thường" là banner ĐƠN (không tách Bán khuyến mại/Bán thườn
 
 ### Lọc theo siêu thị (bản 12.23)
 
-Bộ lọc **"Siêu thị"** (multiSelect, rỗng = cả chuỗi — hành vi gốc, KHÔNG
-đổi) cho phép xem báo cáo CHỈ cho 1/nhiều siêu thị cụ thể. Mỗi dòng chỉ
+**Khai siêu thị nào chỉ tính siêu thị đó (bản 14.97, quy tắc A2)**, áp dụng cả 2 sheet, mọi kỳ (M, M-1, Y-1, so sánh tuỳ chỉnh), kể cả khi không chọn ô "Siêu thị":
+- Mã hàng khai "All": hàng bán lấy cả chuỗi, trừ Kho và cửa hàng đã đóng.
+- Mã hàng khai theo mã siêu thị: hàng bán chỉ lấy đúng các siêu thị đã khai cho mã đó. Ví dụ kế hoạch 200 cái cho siêu thị 001, siêu thị 001 bán 200, cả chuỗi bán 1.780:
+  báo cáo ghi bán 200, đạt 100%. Trước đây ghi 1.780, đạt 890%.
+- Mã siêu thị trong chiến dịch chưa có mã kho ở "Ánh xạ Điểm - STK_ID" thì hàng bán bằng 0 và báo cáo có câu nhắc nêu mã.
+
+**Cửa hàng đã đóng cửa (bản 14.97, quy tắc A8)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính cả hàng bán lẫn chỉ tiêu khai riêng cho cửa hàng đó, ở
+mọi kỳ. Chọn ô "Gồm cửa hàng đã đóng cửa" ở bộ lọc thì tính. Xét theo ngày cuối của kỳ đang xem: tới hết ngày đóng cửa vẫn tính bình thường.
+
+Bộ lọc **"Siêu thị"** (multiSelect, rỗng = mọi siêu thị trong chiến dịch) cho phép xem báo cáo CHỈ cho 1/nhiều siêu thị cụ thể. Mỗi dòng chỉ
 tiêu (`dwh.PushSaleCampaignSkus`) có cột `MaDiem` = 1 **Mã Điểm** cụ thể
 HOẶC sentinel `'ALL'` (nhập bằng cách gõ chữ **"All"** ở cột "Mã ST" lúc
 upload — không phân biệt hoa/thường, tự bỏ khoảng trắng dư — xem mục 2).

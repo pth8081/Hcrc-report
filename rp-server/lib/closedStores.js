@@ -20,7 +20,7 @@ const GRAND_TOTAL_WITH_CLOSED = 'Tổng cộng (gồm cửa hàng đã đóng)';
 const BILL_BY_STK_DOMAIN = 'doanhthu_the_chinhanh'; // 1 dòng/mã kho/ngày, SoBillTotal = bill bán lẻ trừ bill trả lại
 
 const REVENUE_SOURCE_TYPES = new Set([
-  'doanhThuTongHopHcrc', 'doanhThuMtdKeHoach', 'kinhDoanhTuan', 'khachHangTuan', 'nganhHangBrg', 'doanhThuMtdNHang'
+  'doanhThuTongHopHcrc', 'doanhThuMtdKeHoach', 'kinhDoanhTuan', 'khachHangTuan', 'nganhHangBrg', 'doanhThuMtdNHang', 'pushSale'
 ]);
 const REVENUE_DIRECT_DOMAINS = new Set(['doanhthu_sku_nganhhang', 'banbuon_chitiet']);
 
