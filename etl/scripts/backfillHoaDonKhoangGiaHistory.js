@@ -6,7 +6,7 @@
 // TRƯỚC KHI CHẠY: tạo VIEW bằng file "deploy/VIEW DSMART16_EOM/Thiết lập VIEW Hoá đơn theo khoảng giá trị Lịch sử (DSMART16_EOM).sql".
 //
 // AN TOÀN: chỉ ghi domain hoadon_khoanggia_chinhanh, không xoá gì, không đụng nguồn của báo cáo khác. Chạy lại bao nhiêu lần cũng được.
-// Đọc từng tháng một, lỗi giữa chừng thì chạy lại với --tu-thang là tháng bị lỗi.
+// Đi từ tháng mới về tháng cũ. Lỗi giữa chừng thì chạy lại với --den-thang là tháng bị lỗi.
 //
 // Cách dùng (trong thư mục etl):
 //   node scripts/backfillHoaDonKhoangGiaHistory.js                                (xem thử 1 tháng, không ghi)
@@ -36,7 +36,7 @@ function lastClosedMonth(now = new Date()) {
 }
 
 function monthArg(args, name, fallback) {
-  const arg = args.find(a => a.startsWith(`--${name}=`));
+  const arg = args.filter(a => a.startsWith(`--${name}=`)).pop(); // gõ thêm vào cuối lệnh cũ thì lấy cái sau
   if (!arg) return fallback;
   const value = arg.slice(name.length + 3);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) throw new Error(`--${name} phải có dạng YYYY-MM`);
@@ -87,7 +87,7 @@ async function main() {
         })), { keepHistory: true });
       }
     } catch (err) {
-      throw new Error(`Tháng ${month}: ${err.message}\n   Các tháng sau ${month} đã xong. Chạy lại lệnh cũ, thêm --den-thang=${month} để làm tiếp.`);
+      throw new Error(`Tháng ${month}: ${err.message}\n   Các tháng sau ${month} đã xong. Chạy lại lệnh cũ, thêm vào cuối --den-thang=${month} để làm tiếp.`);
     }
     const bills = rows.reduce((sum, r) => sum + measureColumns.filter(c => c.endsWith('TotalSL')).reduce((s, c) => s + Number(r[c] || 0), 0), 0);
     if (!rows.length) emptyMonths.push(month);

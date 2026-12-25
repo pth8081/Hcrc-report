@@ -489,7 +489,7 @@ function buildHoaDonChartImages(rows) {
 // 01/01 tới 17/02/2026). So với các ngày có doanh số trong W để nhắc, không để số 0 bị hiểu là không có hoá đơn. Hôm nay thì bỏ qua: 2 job chạy lệch nhau.
 function hoaDonGap(currentByDay, hoaDonByDay, from, to) {
   const today = vietnamTodayISO();
-  const hasSales = (rows) => [...rows.values()].some(r => (r.measures || {}).SoBillTotal);
+  const hasSales = (rows) => [...rows.values()].some(r => (r.measures || {}).SoBillTotal > 0); // âm: ngày chỉ có phiếu trả hàng
   const saleDays = [...currentByDay].filter(([day, rows]) => day >= from && day <= to && day !== today && hasSales(rows)).map(([day]) => day).sort();
   const missing = saleDays.filter(day => !hoaDonByDay.has(day));
   if (!missing.length) return { missingAll: false, label: '', warning: null };
@@ -498,7 +498,7 @@ function hoaDonGap(currentByDay, hoaDonByDay, from, to) {
   return {
     missingAll,
     label: ` · Giá trị hoá đơn theo khoảng: ${what}`,
-    warning: `2 nhóm cột "Giá trị hoá đơn" ${what}. Số hoá đơn các ngày đó chưa được lấy về, không phải là không có hoá đơn. Báo quản trị chạy lệnh lấy bù (xem Hướng dẫn nghiệp vụ của báo cáo này).`
+    warning: `2 nhóm cột "Giá trị hoá đơn" ${what}. Số hoá đơn các ngày đó chưa được lấy về, không phải là không có hoá đơn. Báo quản trị: tháng đã đóng thì chạy lệnh lấy bù (xem Hướng dẫn nghiệp vụ của báo cáo này), tháng đang mở thì kiểm tra job "Hoá đơn theo khoảng giá trị" ở trang ETL.`
   };
 }
 
