@@ -199,6 +199,7 @@ Riêng báo cáo này:
 - "Dự kiến hoàn thành kế hoạch" của cửa hàng đã đóng lấy doanh thu thật đã bán, không nhân lên cho cả tháng.
 - Doanh thu bình quân/m² ở dòng tổng cộng chỉ tính trên siêu thị đang mở, vì cửa hàng đã đóng không còn diện tích kinh doanh.
 - Khi không chọn ô, web hiện thêm doanh thu năm đang bị loại để biết phần chênh lệch.
+- "Xuất Excel theo tháng": "KH doanh thu" năm ở mỗi sheet cộng chỉ tiêu tới đúng ngày của sheet đó, bằng số khi xem ngày đó trên web (bản 14.97; trước đó sheet nào cũng cộng tới ngày cuối nên % hoàn thành năm ở các sheet đầu tháng thấp hơn thật).
 - "Xuất Excel theo tháng": mỗi sheet ngày xét đóng cửa theo đúng ngày của sheet đó. Sheet "Tổng hợp" xét theo ngày cuối, giống sheet ngày cuối.
 
 Các cột % (tỉ lệ lãi gộp, % hoàn thành, dự kiến hoàn thành) hiện **2 chữ số thập phân** từ bản 14.71.
@@ -210,6 +211,10 @@ từ ĐÚNG 1 ngày được chọn ("ngày neo"):
 - **Khối Ngày** — số liệu ĐÚNG ngày đó: Số Bill, DT Bán buôn/Bán lẻ/Tổng
   cộng, Lãi gộp, Tỉ lệ lãi gộp/DT, DT bán lẻ bình quân/Bill, DT bán lẻ
   bình quân/m².
+  **DT bán lẻ BQ/Bill = DT bán lẻ ÷ số bill BÁN LẺ (bản 14.97, người dùng chốt 25/12/2026)**, ở cả 3 khối, dòng tổng và file "Xuất Excel theo tháng".
+  Số bill bán lẻ = bill bán lẻ (mã 221) trừ bill trả hàng bán lẻ (mã 222). Cột "Số Bill" vẫn là mọi bill, gồm cả bán buôn, nên lấy DT bán lẻ chia cho cột "Số Bill" sẽ
+  không ra số này. Ví dụ: DT bán lẻ 80 triệu, 1.000 bill trong đó 200 bill bán buôn thì ra 100.000đ/bill, trước đây ra 80.000đ/bill. Số bill bán lẻ chỉ có ở ngày đã đồng
+  bộ từ bản 11.68: khối nào còn ngày chưa có thì cả khối vẫn chia cho mọi bill như cũ và web hiện câu nhắc nêu tên khối.
 - **Khối Tháng** — cộng dồn từ đầu tháng tới ngày đó (cùng các số liệu
   như khối Ngày) — kèm Kế hoạch DT/Bill **CỦA CẢ THÁNG** (xác nhận với
   người dùng — khớp đúng số liệu mẫu, kế hoạch không tách riêng theo
@@ -388,7 +393,7 @@ ngày của từng siêu thị, từ ngày 1 tới "Ngày báo cáo" đang chọ
 | Từng ngày | `01.12`, `02.12`... có ghi thứ | Bán buôn + bán lẻ của ngày đó. Cộng các ngày bằng cột Tổng cộng |
 | Cuối sheet | Toàn hệ thống: DT bán buôn, DT bán lẻ, Lãi gộp, Số Bill | Cộng mọi siêu thị trong sheet, gồm cả Kho |
 | Cuối sheet | Tỉ lệ lãi gộp/DT | Lãi gộp ÷ (bán buôn + bán lẻ) × 100 |
-| Cuối sheet | DT bán lẻ BQ/Bill | DT bán lẻ ÷ Số Bill |
+| Cuối sheet | DT bán lẻ BQ/Bill | DT bán lẻ ÷ số bill bán lẻ (bản 14.97, xem mục 1) |
 
 - Cửa hàng đã đóng cửa: ngày không bán để trống, không ghi 0.
 - **Cửa hàng đóng giữa tháng mà không chọn "Gồm cửa hàng đã đóng cửa"**: sheet "Tổng hợp" không có cửa hàng đó ở mọi ngày, còn các sheet trước ngày
@@ -416,6 +421,9 @@ bất kỳ (vd 17/11) — file tải về phải có sheet "Tổng hợp" rồi 
 `17.11`, mỗi sheet ngày có đủ nhóm MART/MINIMART + dòng Tổng, số liệu khớp
 đúng số xem được trên web (Phase 1) khi đổi "Ngày báo cáo" sang ngày
 tương ứng từng sheet.
+
+**Mã kho chưa khai (bản 14.97)**: mã kho có doanh thu từ đầu năm tới ngày đang xem mà chưa khai ở etl-admin, trang "Ánh xạ Điểm - STK_ID" thì không thuộc siêu thị nào nên không vào báo cáo.
+Trên web hiện câu nhắc màu vàng ghi mã kho và số tiền, khai mã kho vào đúng Mã Điểm là hết. Xem thêm `bc-doanhthu-mtd-ke-hoach.md` mục 1.
 
 ## 2. Nguồn dữ liệu
 

@@ -24,6 +24,7 @@
 // DB của chiến dịch, không chỉ trong file mới).
 const ALL_STORES_SENTINEL = 'ALL';
 const ExcelJS = require('exceljs');
+const { numberRow } = require('./numberCell');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { deleteByIds, makeKey } = require('./importPlan');
@@ -145,17 +146,20 @@ async function parsePushSaleSkuFile(buffer) {
     // thành chỉ tiêu CẢ CHUỖI mà KHÔNG báo lỗi gì).
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu "Mã ST" (mã hàng "${maHang}") — bắt buộc gõ "All" hoặc 1 Mã Điểm cụ thể`); return; }
 
-    rows.push({
+    const num = numberRow(), numCell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
+    const parsed = {
       rowNumber,
       maHang,
       maDiem,
       skuName: str(cell(col.SkuName)) || null,
-      soLuongKeHoach: cell(col.SoLuongKeHoach),
-      doanhThuKeHoach: cell(col.DoanhThuKeHoach),
-      loiNhuanKeHoach: cell(col.LoiNhuanKeHoach),
-      tongDauTu: cell(col.TongDauTu),
-      dauTuNcc: cell(col.DauTuNcc)
-    });
+      soLuongKeHoach: num('SL dự kiến bán', numCell(col.SoLuongKeHoach)),
+      doanhThuKeHoach: num('Doanh số dự kiến', numCell(col.DoanhThuKeHoach)),
+      loiNhuanKeHoach: num('Lợi nhuận dự kiến', numCell(col.LoiNhuanKeHoach)),
+      tongDauTu: num('Tổng đầu tư', numCell(col.TongDauTu)),
+      dauTuNcc: num('Đầu tư NCC', numCell(col.DauTuNcc))
+    };
+    if (num.errors.length) { rowErrors.push(`Dòng ${rowNumber} (mã hàng "${maHang}"): ${num.errorText()}`); return; }
+    rows.push(parsed);
   });
 
   const missing = SKU_FIELDS.filter(f => !['MaHang', 'MaDiem'].includes(f.key) && col[f.key] === -1)

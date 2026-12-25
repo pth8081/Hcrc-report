@@ -9,6 +9,7 @@
 // LOẠI TRỪ Kho" — ASM không nằm trong ngoại lệ đó, nên chặn AI NGAY TỪ LÚC
 // NHẬP (rõ ràng hơn hẳn so với lặng lẽ loại bỏ lúc chạy báo cáo).
 const ExcelJS = require('exceljs');
+const { numberRow } = require('./numberCell');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { missingColumns, deleteByIds } = require('./importPlan');
@@ -68,7 +69,6 @@ function parseSheet(sheet) {
     const maHang = str(cell(col.MaHang));
     const tenChungTPTS = str(cell(col.TenChungTPTS));
     const tonMinRaw = cell(col.TonMin);
-    const ds2026Raw = col.DS2026DuKien === -1 ? null : cell(col.DS2026DuKien);
     const laMaCoreRaw = col.LaMaCore === -1 ? null : cell(col.LaMaCore);
     if (!maDiem && !maHang && !tenChungTPTS && (tonMinRaw === null || tonMinRaw === undefined || tonMinRaw === '')) return; // dòng trống bỏ qua
 
@@ -77,15 +77,11 @@ function parseSheet(sheet) {
     if (!maHang) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaHang`); return; }
     // File không có cột TonMin: giữ giá trị cũ (route báo lỗi nếu là mã mới).
     if (col.TonMin !== -1 && str(tonMinRaw) === '') { rowErrors.push(`Dòng ${rowNumber}: thiếu TonMin (mã hàng "${maHang}")`); return; }
-    const tonMin = col.TonMin === -1 ? null : Number(tonMinRaw);
-    if (tonMin !== null && !Number.isFinite(tonMin)) { rowErrors.push(`Dòng ${rowNumber}: TonMin "${tonMinRaw}" không phải số hợp lệ`); return; }
+    const num = numberRow(), numCell = (colIndex) => (colIndex === -1 ? null : row.getCell(colIndex).value);
+    const tonMin = num('TonMin', numCell(col.TonMin));
     // DS2026DuKien — cột của file cũ, vẫn đọc để không báo lỗi nhưng báo cáo không dùng nữa (bản 14.64).
-    let ds2026DuKien = null;
-    if (ds2026Raw !== null && ds2026Raw !== undefined && ds2026Raw !== '') {
-      const n = Number(ds2026Raw);
-      if (!Number.isFinite(n)) { rowErrors.push(`Dòng ${rowNumber}: DS2026DuKien "${ds2026Raw}" không phải số hợp lệ`); return; }
-      ds2026DuKien = n;
-    }
+    const ds2026DuKien = num('DS2026DuKien', numCell(col.DS2026DuKien));
+    if (num.errors.length) { rowErrors.push(`Dòng ${rowNumber} (mã hàng "${maHang}"): ${num.errorText()}`); return; }
     // null = không nhập -> hỏi người nhập có tra "Danh sách hàng Core" không (lookupCoreList()).
     const laMaCoreText = str(laMaCoreRaw);
     const laMaCoreNhapTay = laMaCoreText && !EXCEL_ERROR.test(laMaCoreText) ? parseBool(laMaCoreText) : null;

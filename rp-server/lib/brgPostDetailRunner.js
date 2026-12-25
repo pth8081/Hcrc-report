@@ -14,7 +14,7 @@
 // xem computeTinhTrangTon() ở lib/brgWeeklyPostCore.js để biết vì sao
 // nhánh thứ 3 KHÔNG replicate — công thức gốc SAI thứ nguyên ngay từ
 // chính file mẫu).
-const { loadCampaignData, buildDetailRows, buildCampaignHeader } = require('./brgWeeklyPostCore');
+const { loadCampaignData, buildDetailRows, buildCampaignHeader, weightWarnings } = require('./brgWeeklyPostCore');
 const { describeColumns } = require('./reportEngine');
 const { applyDisplayCap, sumNumericField } = require('./reportCellFormat');
 
@@ -48,7 +48,8 @@ async function runBrgPostDetailReport(definition, filterValues, pagination) {
   const data = await loadCampaignData(campaignId, filterValues);
   const allRows = buildDetailRows(data).sort((a, b) =>
     (a.tenSieuThi || '').localeCompare(b.tenSieuThi || '', 'vi') || (a.skuName || '').localeCompare(b.skuName || '', 'vi'));
-  const { rows, warnings } = applyDisplayCap(allRows, pagination);
+  const { rows, warnings: capWarnings } = applyDisplayCap(allRows, pagination);
+  const warnings = [...weightWarnings(data), ...capWarnings];
 
   // Dòng "Tổng cộng" (bản 12.11, theo yêu cầu người dùng — rà soát toàn bộ
   // báo cáo có giá trị tiền, thiếu dòng Tổng) — cộng SL/Doanh thu/Giá trị

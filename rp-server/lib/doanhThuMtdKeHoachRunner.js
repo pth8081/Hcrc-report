@@ -74,7 +74,8 @@ const { eventDateKey, dedupeReportRows } = require('./reportFactsHelpers');
 const { fetchTargetRows, aggregateTargetRowsByEntity } = require('./salesTargetsReader');
 const { remapRowsToDiem, buildStkIdLookup } = require('./diemStkMapping');
 const { loadStoreScope } = require('./storeScope');
-const { loadRevenueStores, revenueDaysOf, loadClosedStoreBills, sumTransactionsByStore, addClosedStoresNote, earliestFrom, CLOSED_GROUP_LABEL } = require('./closedStores');
+const { lastMonthOf, lastYearOf } = require('./comparePeriods');
+const { loadRevenueStores, revenueDaysOf, loadClosedStoreBills, sumTransactionsByStore, addClosedStoresNote, earliestFrom, CLOSED_GROUP_LABEL, undeclaredStoresWarning } = require('./closedStores');
 const { bucketByDay } = require('./doanhThuTongHopHcrcRunner');
 const { loadNsoMaDiemSet } = require('./nsoStores');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
@@ -119,37 +120,8 @@ function vietnamTodayISO() {
   return now.toISOString().slice(0, 10);
 }
 
-function shiftYearISO(dateStr, years) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y + years, m - 1, d)).toISOString().slice(0, 10);
-}
-
-// addDaysISO/periodDayCount (bản mới, theo yêu cầu người dùng — "M-1 và
-// Y-1 phải so sánh với dải ngày đã chọn, không phải cả năm hoặc cả tháng,
-// quy tắc như các báo cáo khác") — THAY `shiftMonthISO()` cũ (SỬA LỖI
-// THẬT, phát hiện qua báo cáo người dùng: chọn dải ngày 01/12-31/12/2026
-// (31 ngày) ra tiêu đề "So tháng trước: 01/11/2026 – 01/12/2026" — SAI,
-// lấn 1 ngày sang tháng 12 vì `shiftMonthISO()` lùi THÁNG theo lịch
-// (Date.UTC(y, m-1-1, 31)) chứ không lùi ĐÚNG SỐ NGÀY đã chọn — tháng 11
-// chỉ có 30 ngày nên "31/11" tự đẩy thành "01/12", khiến M-1 THỪA 1 ngày
-// và LẤN vào đúng ngày đầu của M, gây trùng/lệch số khi so sánh) — ĐÚNG
-// mẫu `computePeriods()` đã dùng ở `lib/pushSaleCore.js` (bản 12.17): M-1
-// LUÔN cùng SỐ NGÀY với M, lùi liền kề ngay trước `range.from` — không còn
-// phụ thuộc độ dài tháng dương lịch. Y-1 (shiftYearISO(), giữ nguyên
-// KHÔNG đổi) không gặp lỗi này vì cùng tháng/ngày 2 năm hầu như luôn cùng
-// số ngày (trừ 29/2 năm nhuận — rủi ro biên đã CHẤP NHẬN từ trước).
-function addDaysISO(dateStr, days) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
-}
-
-function periodDayCount(from, to) {
-  const msPerDay = 86400000;
-  const fromUTC = new Date(`${from}T00:00:00Z`);
-  const toUTC = new Date(`${to}T00:00:00Z`);
-  return Math.max(1, Math.round((toUTC - fromUTC) / msPerDay) + 1);
-}
-
+// Kỳ (M-1), (Y-1): xem lib/comparePeriods.js. Bản 12.62 từng lùi (M-1) theo "cùng số ngày liền trước" để tránh lỗi 31/12 thành 01/12; bản 14.97 người dùng chốt lại
+// là cùng ngày của tháng trước (01 đến 25/12 so với 01 đến 25/11, 01 đến 31/12 so với 01 đến 30/11), ngày cuối tháng đã được kẹp nên không lấn sang kỳ này.
 // formatDateVN (bản 11.35, theo yêu cầu người dùng — rà soát hiển thị
 // khoảng ngày đang xem) — cơ chế token "{ngayBaoCao}" (lib/reportTitleDate.js)
 // KHÔNG áp dụng đúng được ở đây vì mặc định khi KHÔNG chọn bộ lọc là MTD
@@ -264,7 +236,8 @@ async function fetchActualTotalMap(pool, stores, range) {
   const map = new Map(remapRowsToDiem(aggregateDailyRowsByEntity(raw), diemMapping, false)
     .filter(r => !isKhoMaDiem(diemMapping, r.entityCode))
     .map(r => [r.entityCode, r]));
-  return { map, days: revenueDaysOf(raw, stores) };
+  const byStk = new Map(aggregateDailyRowsByEntity(raw).map(r => [r.entityCode, (r.measures && r.measures.doanhThu) || 0]));
+  return { map, days: revenueDaysOf(raw, stores), byStk };
 }
 
 // fetchB2BTrongLeByMaDiem (SỬA bản 12.37, theo yêu cầu người dùng — ngưỡng
@@ -601,10 +574,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   const range = resolveMtdRange(filterValues);
   const fromPeriod = firstOfMonth(range.from);
   const toPeriod = firstOfMonth(range.to);
-  const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
-  const mtdDayCount = periodDayCount(range.from, range.to);
-  const lastMonthEnd = addDaysISO(range.from, -1);
-  const lastMonthRange = { from: addDaysISO(lastMonthEnd, -(mtdDayCount - 1)), to: lastMonthEnd };
+  const lastYearRange = lastYearOf(range), lastMonthRange = lastMonthOf(range);
   // customRange (bản 12.46, theo yêu cầu người dùng — "So sánh tuỳ chỉnh",
   // xem lib/customComparisonHelper.js) — null nếu người xem KHÔNG chọn bộ
   // lọc, báo cáo chạy ĐÚNG như trước, không thêm cột/truy vấn gì.
@@ -942,7 +912,7 @@ async function runDoanhThuMtdKeHoachTongHop(definition, filterValues = {}, pagin
   assignSttIfPresent([...rows, ...summaryRows], columns);
   const { rows: cappedDataRows, warnings: capWarnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   const cappedRows = [...cappedDataRows, ...summaryRows];
-  const warnings = [...capWarnings];
+  const warnings = [...capWarnings, undeclaredStoresWarning(stores, actual.byStk, range)].filter(Boolean);
   if (b2bLoadErr) {
     warnings.push(`KHÔNG đọc được danh sách B2B trong lẻ (lỗi kết nối CSDL riêng cho báo cáo này — "${b2bLoadErr.message}") — các cột "Doanh số B2B trong lẻ"/"Thực đạt bán lẻ khi trừ B2B trong lẻ" và việc trừ/cộng B2B trong lẻ vào Bán lẻ/B2B tạm thời KHÔNG áp dụng, số liệu đang hiện như CHƯA tách B2B trong lẻ. Kiểm tra cấu hình ETL_DIEM_STK_* trong .env của rp-server.`);
   }
@@ -1072,10 +1042,7 @@ function describeB2BChiTietColumns() {
 async function runDoanhThuMtdKeHoachB2BChiTiet(definition, filterValues = {}, pagination = {}) {
   const pool = await getPool('DWH');
   const range = resolveMtdRange(filterValues);
-  const mtdDayCount = periodDayCount(range.from, range.to);
-  const lastMonthEnd = addDaysISO(range.from, -1);
-  const lastMonthRange = { from: addDaysISO(lastMonthEnd, -(mtdDayCount - 1)), to: lastMonthEnd };
-  const lastYearRange = { from: shiftYearISO(range.from, -1), to: shiftYearISO(range.to, -1) };
+  const lastYearRange = lastYearOf(range), lastMonthRange = lastMonthOf(range);
 
   const [stores, b2bSkuMap] = await Promise.all([loadRevenueStores(filterValues, range.to, { onlyInScope: true }), loadB2BTrongLeSkus()]);
   const stkIdLookup = buildStkIdLookup(stores.mapping);

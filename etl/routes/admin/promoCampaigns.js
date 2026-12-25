@@ -21,6 +21,7 @@ const {
   buildPromoCampaignCombinedTemplate, buildPromoCampaignCombinedExport,
   computeStoreRevenueByMaDiem
 } = require('../../lib/promoCampaignImport');
+const { describeMissingWeights } = require('../../lib/promoWeightCheck');
 const { logAction } = require('../../lib/auditLog');
 const {
   planImport, duplicateChecker, duplicateQuestion, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
@@ -246,6 +247,28 @@ router.get('/:id/store-weights', async (req, res, next) => {
     res.json(result.recordset.map(r => ({
       id: r.Id, maDiem: r.MaDiem, storeWeight: r.StoreWeight, importedAt: r.ImportedAt, importedBy: r.ImportedBy
     })));
+  } catch (err) { next(err); }
+});
+
+// Câu nhắc siêu thị thiếu trọng số (bản 14.97), hiện ở bảng "Trọng số siêu thị".
+router.get('/:id/weight-check', async (req, res, next) => {
+  try {
+    const pool = await getPool(POOL);
+    const request = () => pool.request().input('campaignId', sql.Int, req.params.id);
+    const [skus, weightRows, stores] = await Promise.all([
+      request().query(`
+        SELECT MaHang, ApplyScope, SoLuongKeHoachMart, DoanhThuKeHoachMart, SoLuongKeHoachMini, DoanhThuKeHoachMini, SoLuongKeHoachTotal, DoanhThuKeHoachTotal
+        FROM dwh.PromoCampaignSkus WHERE CampaignId = @campaignId`),
+      request().query('SELECT MaDiem, StoreWeight FROM dwh.PromoCampaignStoreWeights WHERE CampaignId = @campaignId'),
+      (await getPool('ADMIN')).request().query('SELECT MaDiem, TenSieuThi, LoaiChuoi FROM etl.DiemStkMapping WHERE IsActive = 1')
+    ]);
+    res.json({
+      warnings: describeMissingWeights({
+        skus: skus.recordset,
+        weights: new Map(weightRows.recordset.map(r => [r.MaDiem, Number(r.StoreWeight)])),
+        stores: stores.recordset.map(r => ({ maDiem: r.MaDiem, tenSieuThi: r.TenSieuThi, loaiChuoi: r.LoaiChuoi }))
+      })
+    });
   } catch (err) { next(err); }
 });
 

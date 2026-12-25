@@ -41,8 +41,10 @@
 //     các Mã Điểm mã hàng đó thật sự áp dụng (không lấy rộng hơn storeFilter
 //     nếu mã hàng chỉ áp dụng cho 1 phần các siêu thị đang xem).
 const { sql, getPool } = require('../db');
-const { resolveStoreScopeStkIds, loadDiemStkMapping, buildKhoStkIdSet, buildKhoMaDiemSet } = require('./diemStkMapping');
+const { loadDiemStkMapping, buildKhoStkIdSet, buildKhoMaDiemSet } = require('./diemStkMapping');
+const { loadRevenueStores } = require('./closedStores');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
+const { lastYearOf } = require('./comparePeriods');
 
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const ALL_STORES_SENTINEL = 'ALL';
@@ -374,12 +376,6 @@ function addDaysISO(iso, days) {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
-function addYearsISO(iso, years) {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCFullYear(d.getUTCFullYear() + years);
-  return d.toISOString().slice(0, 10);
-}
-
 // computePeriods — M = [from,to] (đúng bộ lọc "Khoảng ngày áp dụng" người
 // dùng chọn — có thể là 1 tháng hoặc bất kỳ khoảng ngày nào, KHÔNG cần tách
 // riêng 2 "chế độ" vì chọn cả 1 tháng CŨNG CHÍNH LÀ chọn 1 khoảng ngày).
@@ -406,14 +402,14 @@ function computePeriods(from, to) {
   return {
     m: { from, to },
     m1: { from: prevFrom, to: prevTo },
-    n1: { from: addYearsISO(from, -1), to: addYearsISO(to, -1) }
+    n1: lastYearOf({ from, to })
   };
 }
 
 // planMaHangRows — quyết định, với MỖI Mã hàng, (a) có bị LOẠI khỏi kết quả
 // không, (b) những dòng Kế hoạch nào được CỘNG DỒN (null = không chia nhỏ
 // được, hiện trống — chỉ xảy ra với mã hàng kiểu 'ALL' khi CÓ storeFilter),
-// (c) tập Mã Điểm dùng để lọc Thực đạt (null = cả chuỗi) — xem chú thích
+// (c) tập Mã Điểm dùng để lọc Thực đạt (null = cả chuỗi, chỉ khi mã hàng khai 'ALL') — xem chú thích
 // đầy đủ ở đầu file.
 function planMaHangRows(rowsByMaHang, storeFilter) {
   const storeFilterSet = storeFilter && storeFilter.length ? new Set(storeFilter) : null;
@@ -421,7 +417,8 @@ function planMaHangRows(rowsByMaHang, storeFilter) {
   for (const [maHang, rows] of rowsByMaHang) {
     const allRow = rows.find(r => r.maDiem === ALL_STORES_SENTINEL);
     if (!storeFilterSet) {
-      plans.push({ maHang, rows, planRows: rows, actualMaDiem: null, excluded: false });
+      // Chỉ tiêu khai cho siêu thị nào thì hàng bán chỉ tính siêu thị đó (quy tắc A2, bản 14.97). Trước đây không chọn siêu thị thì lấy hàng bán cả chuỗi.
+      plans.push({ maHang, rows, planRows: rows, actualMaDiem: allRow ? null : [...new Set(rows.map(r => r.maDiem))], excluded: false });
       continue;
     }
     if (allRow) {
@@ -465,12 +462,18 @@ function sumPlanField(planRows, field) {
 // — gọi mà không dùng tốn round-trip DWH vô ích mỗi lần xem/xuất Recap,
 // nhất là chiến dịch nhiều mã hàng (nhiều batch SKU_BATCH_SIZE). `true`
 // (CHỈ runPushSaleByItem() truyền) -> chạy như cũ.
-async function loadPushSaleData(campaignId, from, to, storeFilter, customRange = null, preloadedCampaign = null, needsPromoSplit = false) {
+async function loadPushSaleData(campaignId, from, to, storeFilter, customRange = null, preloadedCampaign = null, needsPromoSplit = false, filterValues = {}) {
   const dwhPool = await getPool('DWH');
   const campaign = preloadedCampaign || await loadCampaign(dwhPool, campaignId);
   if (!campaign) throw new Error(`Không tìm thấy chiến dịch Push Sale Id=${campaignId}`);
 
-  const skuMasterRaw = await loadSkuMaster(dwhPool, campaignId);
+  // Cửa hàng đã đóng (bản 14.97, quy tắc A8): mặc định không tính cả chỉ tiêu lẫn hàng bán; chọn "Gồm cửa hàng đã đóng cửa" thì tính. Xét theo ngày cuối của kỳ đang xem,
+  // chiến dịch chưa kết thúc thì xét theo hôm nay (cửa hàng sắp đóng tới ngày đóng vẫn tính).
+  const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const asOf = to < today ? to : today;
+  const stores = await loadRevenueStores(filterValues, asOf);
+  const allSkuRows = await loadSkuMaster(dwhPool, campaignId);
+  const skuMasterRaw = allSkuRows.filter(r => r.maDiem === ALL_STORES_SENTINEL || stores.entityOn(r.maDiem, asOf) !== null);
   const periods = computePeriods(from, to);
 
   const rowsByMaHang = new Map();
@@ -530,14 +533,18 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
   // xem chú thích đầy đủ ở hàm đó.
   let khoStkIdsPromise = null;
   async function resolveKhoStkIds() {
-    if (!khoStkIdsPromise) khoStkIdsPromise = loadDiemStkMapping().then(buildKhoStkIdSet);
+    if (!khoStkIdsPromise) khoStkIdsPromise = loadDiemStkMapping().then(m => new Set([...buildKhoStkIdSet(m), ...stores.excludedStkIds]));
     return khoStkIdsPromise;
   }
   // resolveStkIds() trả { stkIds (siêu thị đã chọn, null = tất cả), excludeStkIds (Kho, luôn loại, bản 14.67) }.
+  const stkIdsOf = (maDiemList) => {
+    const wanted = new Set(maDiemList);
+    return new Set([...stores.mapping].filter(([key]) => wanted.has(stores.maDiemOf(key))).flatMap(([, info]) => info.maStkMoi));
+  };
   async function resolveStkIds(actualMaDiem) {
     if (!actualMaDiem) return { stkIds: null, excludeStkIds: await resolveKhoStkIds() };
     const key = [...actualMaDiem].sort().join('\u0000');
-    if (!stkIdCache.has(key)) stkIdCache.set(key, await resolveStoreScopeStkIds(actualMaDiem));
+    if (!stkIdCache.has(key)) stkIdCache.set(key, stkIdsOf(actualMaDiem));
     return { stkIds: stkIdCache.get(key), excludeStkIds: await resolveKhoStkIds() };
   }
 
@@ -615,7 +622,16 @@ async function loadPushSaleData(campaignId, from, to, storeFilter, customRange =
     };
   });
 
-  return { campaign, skuRows, periods };
+  // Mã Điểm khai trong chiến dịch mà không tìm được mã kho nào: hàng bán của nó bằng 0, phải nói rõ thay vì để người xem tưởng không bán được.
+  const usedMaDiem = [...new Set(plans.flatMap(p => p.actualMaDiem || []))];
+  const unknown = usedMaDiem.filter(maDiem => !stkIdsOf([maDiem]).size);
+  const warnings = unknown.length
+    ? [`${unknown.length} mã siêu thị trong chiến dịch chưa có mã kho ở etl-admin, trang "Ánh xạ Điểm - STK_ID" (hoặc đang khoá), nên chưa có hàng bán: ${unknown.slice(0, 10).join(', ')}${unknown.length > 10 ? '...' : ''}.`]
+    : [];
+  // Chỉ nhắc cửa hàng đã đóng khi chiến dịch có liên quan: khai cả chuỗi, hoặc khai đúng cửa hàng đó.
+  const closedMatters = plans.some(p => !p.actualMaDiem) || skuMasterRaw.length < allSkuRows.length
+    || usedMaDiem.some(maDiem => stores.isClosed(stores.entityOn(maDiem, asOf)));
+  return { campaign, skuRows, periods, stores, warnings, closedMatters };
 }
 
 module.exports = {

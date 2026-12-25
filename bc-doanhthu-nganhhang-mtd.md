@@ -173,6 +173,7 @@ xem đầy đủ nguyên nhân/cách sửa ở `bc-doanhthu-mtd-ke-hoach.md` m�
 Tóm tắt: chọn dải ngày đủ 1 tháng (vd 01-31/12) từng ra "So tháng trước"
 lấn 1 ngày sang đúng ngày đầu của kỳ đang xem khi tháng trước NGẮN HƠN
 (vd tháng 11 chỉ 30 ngày) — khiến "(M-1) Thực hiện" tính dư 1 ngày, cộng
-TRÙNG với M. Đã sửa: M-1 LUÔN cùng SỐ NGÀY với khoảng đang xem, lùi liền
-kề ngay trước ngày bắt đầu — không còn phụ thuộc tháng dương lịch dài/
-ngắn. Không cần chạy script/SQL gì thêm.
+TRÙNG với M. Đã sửa ở bản đó: M-1 cùng SỐ NGÀY với khoảng đang xem.
+
+**Bản 14.97 (người dùng chốt 25/12/2026)**: M-1 là **cùng ngày của tháng trước**: 01 đến 25/12 so với 01 đến 25/11, 01 đến 31/12 so với 01 đến 30/11. Ngày không có ở
+tháng trước thì lấy ngày cuối tháng nên không lấn sang kỳ đang xem. Y-1 cũng vậy: 29/02/2028 so với 28/02/2027. Bảng ví dụ: `bc-doanhthu-mtd-ke-hoach.md` mục 1.1.

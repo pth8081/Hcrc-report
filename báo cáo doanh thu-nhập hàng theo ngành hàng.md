@@ -484,6 +484,12 @@ thập phân; thiếu mẫu số → `null`, hiển thị "—", KHÔNG phải `
 | Lãi gộp — % so chỉ tiêu | Lãi gộp Giá trị Total ÷ Chỉ tiêu Lãi gộp Total × 100 | Lãi gộp Giá trị Bán lẻ ÷ `target.ChiTieuLaiGopBanLe` × 100 (bản 9.73, trước đây luôn `null`) | tương tự, theo Bán buôn |
 | Lãi gộp — % so cùng kỳ năm trước | Lãi gộp Giá trị Total ÷ Lãi gộp Giá trị Total cùng kỳ (đã trừ hàng hỏng hủy cùng kỳ) × 100 | tương tự, theo Bán lẻ | tương tự, theo Bán buôn |
 
+**Chọn vài siêu thị (bản 14.97)**: ở dòng Tổng cộng của khối đang chọn siêu thị, "Lãi gộp — Chỉ tiêu" và "Lãi gộp — % so chỉ tiêu" để trống, vì chỉ tiêu lãi gộp chỉ nhập cho cả
+công ty. Trước đây lấy lãi gộp của vài siêu thị chia cho chỉ tiêu cả công ty nên ra % rất thấp. Chỉ tiêu doanh thu ở dòng này vẫn lấy theo siêu thị đã chọn (mục 19).
+
+**Ngành hàng ngoài danh mục (bản 14.97)**: báo cáo chỉ có 12 ngành (1001, 1002, 2001 đến 2007, 3001 đến 3003). Ngành khác có doanh thu thì không có dòng và không vào tổng; web hiện
+câu nhắc màu vàng nêu mã ngành, tên và số tiền. Vì vậy tổng ở đây có thể thấp hơn báo cáo khác đúng bằng số tiền trong câu nhắc.
+
 **Cấp banner thứ 3 "Doanh thu"/"Giá trị hàng hỏng hủy"/"Lãi gộp"**
 (`definition.columnSuperGroups`, bản 9.73 — theo yêu cầu người dùng, khớp
 đúng 3 CẤP tiêu đề của file mẫu Excel gốc: "Doanh thu" gộp ngang 4 nhóm

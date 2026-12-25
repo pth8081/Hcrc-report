@@ -16,7 +16,7 @@ const {
   fetchRawDailyRows, buildDailySeriesByMaHang,
   matchesScope, matchesChainTypeScope, matchesMaDiemFilter, topDaysAverage, average15DaysAnnualized, fetchSupplierInfoByMaHang,
   loadDiemStkMapping, buildStkIdLookup,
-  fetchStockMap, sumStockForPricingRow, sumStockForScope,
+  fetchStockMap, vietnamDateTime, sumStockForPricingRow, sumStockForScope,
   computeSanLuongBanDenNgayKM, resolveOrderBaseline, computeSoLuongDuKienDatHang
 } = require('./forecastPostCore');
 const { loadStoreScope, scopedMapping } = require('./storeScope');
@@ -128,8 +128,17 @@ async function resolveCampaignAndBaseDate(filterValues) {
   return { campaignId, baseDate, campaign };
 }
 
-function buildPeriodLabel(baseDate) {
-  return `Ngày lấy báo cáo: ${formatDateVN(baseDate, '/')} (TB 15 ngày/TB 15 ngày cao nhất đều tính lùi từ đúng ngày này)`;
+// stockSyncedAt (bản 14.97): tồn kho luôn là số mới nhất lúc mở báo cáo, không phải tồn của ngày cũ đang xem. Ngày của tồn kho khác ngày lấy báo cáo thì ghi rõ.
+function stockNote(baseDate, stockSyncedAt) {
+  if (!stockSyncedAt) return null;
+  const { day, time } = vietnamDateTime(stockSyncedAt);
+  return day === baseDate ? null : `${time} ${formatDateVN(day, '/')}`;
+}
+
+function buildPeriodLabel(baseDate, stockSyncedAt) {
+  const note = stockNote(baseDate, stockSyncedAt);
+  const stock = note ? ` · Tồn kho và số lượng dự kiến đặt hàng tính theo tồn lúc ${note}` : '';
+  return `Ngày lấy báo cáo: ${formatDateVN(baseDate, '/')} (TB 15 ngày/TB 15 ngày cao nhất đều tính lùi từ đúng ngày này)${stock}`;
 }
 
 // buildStockColumnLabels — bản mới 16/12/2026, theo yêu cầu người dùng
@@ -138,13 +147,14 @@ function buildPeriodLabel(baseDate) {
 // mại"/"Số lượng dự kiến phải đặt hàng trước ngày khuyến mại", dùng
 // CHUNG cho CẢ 2 sheet (mirror cách tb15Label/windowLabelCaoNhat đã gắn
 // ngày vào tiêu đề):
-// - Tồn kho ngày TODAY        = ngày lấy báo cáo (baseDate).
+// - Tồn kho ngày TODAY        = ngày lấy báo cáo (baseDate); tồn không phải của ngày đó thì ghi ngày giờ thật, xem stockNote().
 // - Sản lượng bán đến ngày KM = ngày bắt đầu chiến dịch (campaign.startDate).
 // - Số lượng dự kiến đặt hàng = ngày bắt đầu chiến dịch TRỪ 1 ngày.
-function buildStockColumnLabels(baseDate, startDate) {
+function buildStockColumnLabels(baseDate, startDate, stockSyncedAt) {
+  const note = stockNote(baseDate, stockSyncedAt);
   const ngayDatHang = addDaysISO(startDate, -1);
   return {
-    tonKhoLabel: `Tồn kho ngày TODAY (${formatDateVN(baseDate, '/')})`,
+    tonKhoLabel: note ? `Tồn kho lúc ${note}` : `Tồn kho ngày TODAY (${formatDateVN(baseDate, '/')})`,
     sanLuongLabel: `Sản lượng bán đến ngày khuyến mại (${formatDateVN(startDate, '/')})`,
     duKienLabel: `Số lượng dự kiến phải đặt hàng trước ngày khuyến mại (${formatDateVN(ngayDatHang, '/')})`
   };
@@ -396,7 +406,7 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
     return { target, names, supplier, tb15, tb15CaoNhat, tonKhoToday };
   });
 
-  const columns = maHangColumns(buildStockColumnLabels(baseDate, campaign.startDate));
+  const columns = maHangColumns(buildStockColumnLabels(baseDate, campaign.startDate, stockMap.syncedAt));
   const rows = enriched.map(({ target, names, supplier, tb15, tb15CaoNhat, tonKhoToday }) => {
     const hasHistory = tb15CaoNhat.qty !== null && tb15CaoNhat.qty !== undefined;
     const sanLuongBanDenNgayKM = hasHistory ? computeSanLuongBanDenNgayKM(tb15.qty, baseDate, campaign.startDate) : 0;
@@ -438,7 +448,7 @@ async function runForecastPostMaHang(definition, filterValues, pagination) {
     warnings,
     columnGroups: maHangColumnGroups(tb15Label, tb15CaoNhatLabel),
     displayTitle: `Báo cáo Forecast Post — Chiến dịch: ${campaign.name}`,
-    periodLabel: buildPeriodLabel(baseDate)
+    periodLabel: buildPeriodLabel(baseDate, stockMap.syncedAt)
   };
 }
 
@@ -747,7 +757,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
   });
 
   // Ghép đủ dữ liệu từng dòng + tính 3 cột cuối.
-  const columns = pricingColumns(buildStockColumnLabels(baseDate, campaign.startDate));
+  const columns = pricingColumns(buildStockColumnLabels(baseDate, campaign.startDate, stockMap.syncedAt));
   const rows = enriched.map(({ p, names, supplier, matchedTarget, avg, avgCaoNhat, tonKhoToday }) => {
     const hasHistory = avgCaoNhat.qty !== null && avgCaoNhat.qty !== undefined;
     // Chưa có lịch sử bán -> không có mức bán tự nhiên nào để chiếu
@@ -827,7 +837,7 @@ async function runForecastPostPricing(definition, filterValues, pagination) {
     warnings,
     columnGroups: pricingColumnGroups(windowLabel, windowLabelCaoNhat),
     displayTitle: `Báo cáo Forecast Post — Chiến dịch: ${campaign.name} — Chi tiết theo siêu thị`,
-    periodLabel: buildPeriodLabel(baseDate)
+    periodLabel: buildPeriodLabel(baseDate, stockMap.syncedAt)
   };
 }
 

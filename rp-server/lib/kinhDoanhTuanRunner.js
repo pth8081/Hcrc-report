@@ -45,8 +45,9 @@
 // quy ước thống nhất của hệ thống, báo lại nếu người dùng muốn đổi lại
 // thành 0.
 const { getPool } = require('../db');
+const { yearBefore } = require('./comparePeriods');
 const { remapRowsToDiem } = require('./diemStkMapping');
-const { loadRevenueStores, addClosedStoresNote, earliestFrom, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, GRAND_TOTAL_WITH_CLOSED } = require('./closedStores');
+const { loadRevenueStores, addClosedStoresNote, earliestFrom, CLOSED_CHAIN, CLOSED_GROUP_LABEL, CLOSED_TOTAL_LABEL, GRAND_TOTAL_WITH_CLOSED, undeclaredStoresWarning } = require('./closedStores');
 const { fetchRawRows, bucketByDay, rowsInRange, vietnamTodayISO, divOrNull } = require('./doanhThuTongHopHcrcRunner');
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
@@ -78,7 +79,8 @@ function daysBetween(fromISO, toISO) { return Math.round((parseISO(toISO) - pars
 function firstOfMonth(s) { return `${s.slice(0, 7)}-01`; }
 // Lùi ĐÚNG 1 năm dương lịch — mirror lib/anomalyAlertRunner.js:resolveComparisonRange()
 // mode 'samePeriodLastYear' (setFullYear, KHÔNG phải trừ 365 ngày).
-function yearAgo(s) { const d = parseISO(s); d.setUTCFullYear(d.getUTCFullYear() - 1); return toISO(d); }
+// 29/02 lùi về năm không nhuận là 28/02, không phải 01/03 (bản 14.97).
+const yearAgo = yearBefore;
 
 function ratePct(cur, prior) {
   if (!prior) return null;
@@ -391,9 +393,14 @@ async function runKinhDoanhTuanReport(definition, filterValues) {
   const groupedRows = buildGroupedRows(storeRows);
   assignSttIfPresent(groupedRows, columns);
 
+  // Mã kho chưa khai ở trang Ánh xạ: nhắc cho khoảng W và MTD.
+  const nowRange = { from: wFrom < mtdFrom ? wFrom : mtdFrom, to: wTo };
+  const revenueByStk = new Map([...sumByStk(rowsInRange(currentByDay, nowRange.from, nowRange.to))].map(([stk, m]) => [stk, m.DoanhSoTotal || 0]));
+
   return addClosedStoresNote({
     columns,
     rows: groupedRows,
+    warnings: [undeclaredStoresWarning(stores, revenueByStk, nowRange)].filter(Boolean),
     columnGroups: buildColumnGroups(!!comparisonRange),
     columnSuperGroups: null,
     periodLabel,

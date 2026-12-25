@@ -154,6 +154,10 @@ Mart + Mini Mart" (xem `lib/brgPostRecapRunner.js`).
   **Không tính Kho (bản 14.67)**: mã Điểm có Loại chuỗi = `KHO` không có dòng nào ở sheet "Theo siêu thị" và "Chi tiết",
   không cộng vào "Tổng doanh thu bán lẻ thực tế", "Số lượng Bill bán lẻ", dòng Tổng cộng. Siêu thị đã khoá ở "Ánh xạ Điểm -
   STK_ID" mà còn trong sheet trọng số thì bỏ qua, chỉ tiêu chia cho các siêu thị còn lại.
+  **Siêu thị thiếu trọng số (bản 14.97)**: siêu thị chưa có trọng số (hoặc bằng 0) thì kế hoạch bằng 0. Nếu cả loại chuỗi mà mã hàng áp dụng không có trọng số nào thì kế hoạch
+  của mã đó mất khỏi các dòng siêu thị, Mart, Mini Mart, Toàn chuỗi, trong khi dòng ngành hàng và mã hàng vẫn đủ. Ví dụ: mã áp dụng MiniMart kế hoạch 1.000đ, chỉ khai trọng
+  số cho Mart: Toàn chuỗi ghi 0, ngành hàng ghi 1.000. Hệ thống không tự chia thay, chỉ nhắc: câu nhắc màu vàng ở 3 sheet Recap, Theo siêu thị, Chi tiết và ở etl-admin,
+  trang "Chiến dịch khuyến mãi", bảng "Trọng số siêu thị".
 
   **Quy tắc dòng trùng khi nhập file (quy tắc C4, bản 14.80, người dùng chốt 23/12/2026)** — xem
   `etl/lib/promoCampaignImport.js:buildSkuRows()` và `etl/lib/promoSkuRows.js`:

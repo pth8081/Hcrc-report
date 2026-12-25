@@ -10,6 +10,7 @@
 // internalApiClient.js) -> api-server ghi thẳng vào etl.StockAlertThresholds
 // (CSDL HCRC_ETL) — xem routes/stockAlertThresholdsUpload.js.
 const ExcelJS = require('exceljs');
+const { readNumber } = require('./numberCell');
 const { guardZipBombSize } = require('./fileSignature');
 
 const MAX_IMPORT_ROWS = 20000;
@@ -48,8 +49,9 @@ function parseSheet(sheet) {
     if (!maHang) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaHang`); return; }
     if (!maDiem) { rowErrors.push(`Dòng ${rowNumber}: thiếu MaDiem`); return; }
     if (str(nguongRaw) === '') { rowErrors.push(`Dòng ${rowNumber}: thiếu NguongCanhBao (mã hàng "${maHang}")`); return; }
-    const nguongCanhBao = Number(nguongRaw);
-    if (!Number.isFinite(nguongCanhBao)) { rowErrors.push(`Dòng ${rowNumber}: NguongCanhBao "${nguongRaw}" không phải số hợp lệ`); return; }
+    const { value: nguongCanhBao, error: nguongError } = readNumber(nguongRaw);
+    if (nguongError) { rowErrors.push(`Dòng ${rowNumber} (mã hàng "${maHang}"): "NguongCanhBao" ${nguongError}`); return; }
+    if (nguongCanhBao === null) { rowErrors.push(`Dòng ${rowNumber}: thiếu NguongCanhBao (mã hàng "${maHang}")`); return; }
     const key = `${maHang}\u0000${maDiem}`.toUpperCase();
     const content = [nguongCanhBao, tenHang, nhaCungCap];
     const first = seen.get(key);

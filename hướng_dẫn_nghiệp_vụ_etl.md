@@ -53,6 +53,18 @@ Mọi trang nhập file chỉ tiêu/danh mục dùng chung quy tắc:
 - **"Thay toàn bộ danh sách cũ bằng file này"**: danh sách sẽ đúng bằng file, dòng cũ không có trong
   file bị xoá. Hệ thống luôn hỏi lại trước khi xoá và không cho làm khi file còn dòng lỗi.
 
+**Ô số gõ dạng chữ (bản 14.97)** được đọc theo kiểu Việt Nam ở mọi trang có cột số. Ô số thật của Excel giữ nguyên.
+
+| Gõ trong ô | Hệ thống hiểu |
+|---|---|
+| `1.500`, `40.000`, `29,900`, `1.234.567` | 1500; 40000; 29900; 1234567 (dấu trước đúng 3 chữ số là dấu ngăn nghìn) |
+| `1.234.567,5` hoặc `1,234,567.5` | 1234567,5 |
+| `12,5`, `12.5`, `1.5` | 12,5; 12,5; 1,5 |
+| `0.125`, `0,125` | 0,125 (bắt đầu bằng 0 thì là số lẻ) |
+| `29.900đ` | 29900 |
+| `10%` | 0,1 ở cột tỷ lệ (Thuế, Total KM). Cột tiền, số lượng thì báo lỗi |
+| `abc`, `1.23.456`, `5 triệu`, ô lỗi `#N/A`, ô đang định dạng ngày tháng | Không đoán: báo lỗi nêu rõ dòng và cột, dòng đó không được nhập. Forecast Post thì cả file chưa nhập, sửa rồi nhập lại |
+
 Nên bấm "Tải file mẫu" hoặc "Xuất" để lấy đúng khuôn cột rồi mới sửa. Tài liệu chi tiết có bảng cột khoá
 và phạm vi "Thay toàn bộ" của từng trang.
 
@@ -93,6 +105,10 @@ Chỉ tiêu nhập **theo ngày**.
 Mỗi dòng chỉ mang 1 loại chỉ tiêu, hệ thống tự ghép các dòng cùng Kỳ và cùng siêu thị. File chỉ có dòng
 doanh thu thì chỉ tiêu giao dịch đang có được giữ nguyên, và ngược lại.
 
+**Chỉ tiêu tháng khác nhau giữa 2 trang (bản 14.97):** cùng siêu thị, cùng tháng mà tổng chỉ tiêu ngày ở "Chỉ tiêu HCRC" lệch từ 1.000đ trở lên so với cột ChiTieuDoanhThu ở "Chỉ
+tiêu Doanh thu MTD theo kế hoạch" thì cả 2 trang hiện câu nhắc màu vàng, xét từ tháng trước trở đi. Hệ thống không tự sửa số nào. Chưa nhập đủ các ngày trong tháng thì câu
+nhắc ghi rõ đã nhập mấy ngày.
+
 ### Chỉ tiêu Doanh thu MTD theo kế hoạch
 Quyền xem: `sales-targets-doanhthu-mtd`
 Tài liệu: `bc-doanhthu-mtd-ke-hoach.md`
@@ -105,6 +121,8 @@ Tài liệu: `bc-doanhthu-mtd-ke-hoach.md`
 | ChiTieuDoanhThu | Nên có | Chỉ tiêu **Tổng**. Báo cáo không tự cộng Bán lẻ + B2B, để trống thì cột Tổng và % hoàn thành hiện "—" |
 | ChiTieuBanLe, ChiTieuB2B | Không | Chỉ tiêu Bán lẻ, B2B |
 | UocThucHienBanLe, UocThucHienBanBuon | Không | Ước thực hiện cuối tháng |
+
+Trang có câu nhắc khi chỉ tiêu tháng ở đây khác "Chỉ tiêu HCRC", xem mục đó.
 
 - Cột CTTV, Horeca, KhachBuon trong file không còn dùng. Số thực đạt 3 nhóm này tự tính theo phân loại
   khách hàng trên DSMART16 (`DEALER.CS_LEVEL`); thấy sai thì sửa phân loại khách trên DSMART16.
@@ -192,6 +210,8 @@ Tài liệu: `bc-brg-weekly-post.md`
   theo dòng Mart và cảnh báo. "Doanh thu kế hoạch" hệ thống tự tính = Số lượng × Giá khuyến mại ÷ (1 + Thuế).
 - **"Trong so sieu thi"**: mã điểm và trọng số, dùng để **chia chỉ tiêu cả chuỗi về từng siêu thị** theo tỷ lệ.
   Trọng số tự tính lại theo doanh thu N ngày gần nhất (chọn N trước khi nhập).
+  Siêu thị không có trong sheet này, hoặc trọng số bằng 0, thì chỉ tiêu trên báo cáo bằng 0. Trang có câu nhắc màu vàng nêu tên các siêu thị đó ở bảng "Trọng số siêu thị".
+  Mã hàng áp dụng MiniMart mà không siêu thị MiniMart nào có trọng số thì báo cáo mất toàn bộ chỉ tiêu của mã đó ở các dòng siêu thị.
 
 Số bán thật và tồn kho báo cáo tự lấy, trong khoảng "Ngày bắt đầu" đến "Ngày kết thúc" của chiến dịch.
 Chiến dịch đã đóng chỉ xem được, bấm "Mở lại" nếu cần sửa.
@@ -254,7 +274,7 @@ Tài liệu: `bc-chan-dung-khach-hang.md`
 **Dùng cho:** "Báo cáo chân dung khách hàng". Mỗi hạng đang bật thành 1 sheet `Hạng - <Tên>`.
 Khai tên và ít nhất 1 điều kiện: **Doanh số**, **Số bill** trong kỳ, hoặc **Kênh** (Dùng App/Chỉ dùng thẻ/Khách
 vãng lai). Ô từ/đến tính cả đúng giá trị nhập; để trống là không giới hạn. Kênh "Khách vãng lai" ra
-mỗi dòng 1 bill, không áp dụng điều kiện Số bill.
+mỗi dòng 1 bill, không áp dụng điều kiện Số bill. Số bill là số bill mua trừ số bill trả hàng.
 
 ## Danh mục dùng chung
 

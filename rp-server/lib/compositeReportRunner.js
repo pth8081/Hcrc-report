@@ -1033,13 +1033,20 @@ async function runCompositeReport(definition, filterValues = {}) {
     const candidateRows = filterField
       ? mergedRows.filter(r => String(resolveCompositeField(r, filterField.split('.'))) === String(filterValue))
       : mergedRows;
-    const ranked = [...candidateRows].sort((a, b) => {
+    // Siêu thị chưa có số (không có dòng, hoặc bằng 0) thì không xếp hạng (bản 14.97): trước đây bị tính là 0 nên đứng hạng 1 ở "Top 5 thấp nhất".
+    const hasNumber = (r) => !!Number(resolveCompositeField(r, rankPath));
+    const rankable = candidateRows.filter(hasNumber);
+    const noNumber = candidateRows.filter(r => !hasNumber(r)).map(r => resolveCompositeField(r, ['current', 'dimensions', 'tenSieuThi']) || r.entityCode);
+    const topWarnings = noNumber.length && (direction === 'asc' || rankable.length < limit)
+      ? [`Không xếp hạng ${noNumber.length} siêu thị chưa có số trong thời gian này: ${noNumber.slice(0, 10).join(', ')}${noNumber.length > 10 ? '...' : ''}.`]
+      : [];
+    const ranked = rankable.sort((a, b) => {
       const va = Number(resolveCompositeField(a, rankPath)) || 0;
       const vb = Number(resolveCompositeField(b, rankPath)) || 0;
       return (va - vb) * rankDir;
     }).slice(0, limit);
     const rows = ranked.map((r, i) => ({ ...projectCompositeRow(r, visibleColumns), stt: i + 1 }));
-    return withClosedNote({ columns, rows, warnings, columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, comparedFrom, mergedRows);
+    return withClosedNote({ columns, rows, warnings: [...topWarnings, ...warnings], columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel }, stores, comparedFrom, mergedRows);
   }
 
   if (!definition.groupBy) {

@@ -171,7 +171,30 @@ function NganhHangDoanhThuColumns() {
   );
 }
 
+// 2 trang này cùng khai chỉ tiêu doanh thu tháng của siêu thị (1 trang theo ngày, 1 trang theo tháng): lệch nhau thì nhắc, không tự sửa (bản 14.97).
+const COMPARED_MENUS = ['sales-targets-hcrc', 'sales-targets-doanhthu-mtd'];
+const MAX_MISMATCHES = 20;
+
+function MismatchNote({ rows }) {
+  if (!rows.length) return null;
+  const vnd = (v) => Math.round(v).toLocaleString('vi-VN');
+  return (
+    <div className="form-warning">
+      <p>⚠️ {rows.length} chỉ tiêu doanh thu tháng khác nhau giữa trang "Chỉ tiêu HCRC" và trang "Chỉ tiêu Doanh thu MTD theo kế hoạch". Hệ thống không tự sửa, bạn kiểm tra lại số nào đúng:</p>
+      <ul>
+        {rows.slice(0, MAX_MISMATCHES).map(r => (
+          <li key={`${r.maSieuThi}|${r.thang}`}>
+            {r.maSieuThi}, tháng {r.thang.split('-').reverse().join('/')}: "Chỉ tiêu HCRC" cộng {vnd(r.theoNgay)}đ{r.soNgay < r.soNgayTrongThang ? ` (mới nhập ${r.soNgay}/${r.soNgayTrongThang} ngày)` : ''}, "MTD theo kế hoạch" {vnd(r.theoThang)}đ
+          </li>
+        ))}
+        {rows.length > MAX_MISMATCHES && <li>... và {rows.length - MAX_MISMATCHES} trường hợp khác</li>}
+      </ul>
+    </div>
+  );
+}
+
 export default function SalesTargetsPage({ menuCode, apiBase, title, asSection = false }) {
+  const [mismatches, setMismatches] = useState([]);
   // Server đã chặn đúng (requireMenuEdit(menuCode)) nếu tài khoản chỉ được
   // cấp quyền XEM trang này — nhưng trước đây giao diện vẫn hiện đủ 2 form
   // nhập/sửa bất kể quyền, khiến người chỉ-xem bấm "Nhập chỉ tiêu"/"Lưu"
@@ -227,6 +250,8 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
     if (filterPeriod) params.set('periodMonth', filterPeriod);
     const qs = params.toString();
     api.get(`${apiBase}${qs ? `?${qs}` : ''}`).then(setRows).catch(err => setError(err.message));
+    if (COMPARED_MENUS.includes(menuCode)) api.get(`${apiBase}/compare`).then(setMismatches).catch(err => setError(err.message));
+    else setMismatches([]);
   }
   // Bản 9.82, theo báo cáo người dùng — bấm chuyển giữa các trang "Chỉ
   // tiêu ..." ở sidebar (5 route KHÁC NHAU CÙNG DÙNG 1 component này, chỉ
@@ -422,6 +447,7 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
         </details>
       )}
       {error && <p className="form-error">{error}</p>}
+      {!asSection && COMPARED_MENUS.includes(menuCode) && <MismatchNote rows={mismatches} />}
 
       {isEditor && (
         <>
@@ -545,6 +571,7 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
 
   return (
     <div className="page">
+      {asSection && COMPARED_MENUS.includes(menuCode) && <MismatchNote rows={mismatches} />}
       {asSection ? (
         <details>
           <summary><Heading>{title}</Heading></summary>

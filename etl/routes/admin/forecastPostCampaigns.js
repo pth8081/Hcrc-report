@@ -454,6 +454,8 @@ router.post('/:id/import', upload.single('file'), async (req, res, next) => {
     // đúng, 1 sheet sai) gây khó hiểu admin đã lưu được tới đâu — sửa hết
     // lỗi rồi nhập lại CẢ file 1 lần.
     const allErrors = [];
+    const numberErrors = [...targets.numberErrors, ...pricing.numberErrors]; // ô giá không đọc được là số (bản 14.97), trước đây lưu trống mà không báo
+    if (numberErrors.length) allErrors.push(...numberErrors.slice(0, 20), ...(numberErrors.length > 20 ? [`... và ${numberErrors.length - 20} dòng khác có ô giá không đọc được`] : []));
     if (invalidScope.length) allErrors.push(`Sheet "${TARGET_SHEET_NAME}" — "Mã điểm áp dụng"/"Mã điểm loại trừ" không hợp lệ: ${invalidScope.join('; ')} — mỗi mã phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID"`);
     if (mixErrors.length) allErrors.push(...mixErrors);
     if (invalidMaDiem.length) allErrors.push(`Sheet "${PRICING_SHEET_NAME}" — "Mã ST" không hợp lệ: ${invalidMaDiem.join(', ')} — phải là 1 Mã Điểm hoặc mã kho (STK_ID) ĐANG BẬT trong "Ánh xạ Điểm - STK_ID", hoặc chữ "All"`);

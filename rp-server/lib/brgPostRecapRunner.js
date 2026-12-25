@@ -17,7 +17,7 @@
 // "Xu hướng dự kiến" dùng ĐÚNG projectionFactor/elapsedDays/totalCampaignDays
 // đã tính ở lib/brgWeeklyPostCore.js:loadCampaignData() — đã dò ngược
 // khớp đúng số liệu mẫu thật ở cả 2 khối.
-const { loadCampaignData, buildStoreRows, divOrNull, buildCampaignHeader } = require('./brgWeeklyPostCore');
+const { loadCampaignData, buildStoreRows, divOrNull, buildCampaignHeader, weightWarnings } = require('./brgWeeklyPostCore');
 const { describeColumns } = require('./reportEngine');
 const { sumNumericField } = require('./reportCellFormat');
 
@@ -160,7 +160,7 @@ async function runBrgPostRecapReport(definition, filterValues) {
   const columns = describeColumns(buildColumns());
   // displayTitle/periodLabel (bản 11.35) — xem buildCampaignHeader() ở
   // brgWeeklyPostCore.js.
-  return { columns, rows: allRows, columnGroups: null, columnSuperGroups: null, ...buildCampaignHeader(data) };
+  return { columns, rows: allRows, columnGroups: null, columnSuperGroups: null, warnings: weightWarnings(data), ...buildCampaignHeader(data) };
 }
 
 module.exports = { runBrgPostRecapReport, buildColumns };

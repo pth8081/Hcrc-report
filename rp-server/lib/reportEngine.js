@@ -110,6 +110,10 @@ function parseRow(row) {
   };
 }
 
+// Hôm nay theo giờ Việt Nam, viết đúng dạng ngày lưu trong Dimensions ("2026-12-25T00:00:00.000Z") để so sánh được bằng công thức, vd "NgayKetThuc < homNay".
+const vnToday = () => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const todayAsStored = () => `${vnToday()}T00:00:00.000Z`;
+
 // Cách đọc field TỪ DÒNG DỮ LIỆU ĐÃ LẤY VỀ (khác resolveColumn — đó là đọc
 // field để dựng SQL) — dùng chung cho cột thường (chuỗi) lẫn công thức.
 function resolveField(row, path) {
@@ -124,6 +128,7 @@ function resolveField(row, path) {
     // columns/formula trước bản này. Thuần tuý ĐỌC THÊM, không đổi hành vi
     // field nào khác.
     if (head === 'syncedAt') return row.syncedAt;
+    if (head === 'homNay') return todayAsStored();
     return row.dimensions ? row.dimensions[head] : undefined;
   }
   if (head === 'measures' && rest.length === 1) return row.measures ? row.measures[rest[0]] : undefined;
@@ -176,9 +181,20 @@ function describeColumns(columns) {
 // báo cáo, không viết lại/chép lại — tránh lệch kết quả nếu sau này sửa 1
 // nơi quên sửa nơi kia). KHÔNG đổi hành vi runReport() hiện có — chỉ đổi
 // CÁCH TỔ CHỨC code.
+// Nguồn mà 1 dòng trên DSMART khi sửa thì đổi luôn ngày (EventDate = ngày sửa): kho dữ liệu còn giữ dòng của ngày sửa trước, chỉ dòng có ngày mới nhất là đúng (bản 14.97).
+// Phải xét trước khi lọc ngày: lọc đúng khoảng có ngày cũ thì dòng cũ cũng không được hiện lại.
+const LATEST_VERSION_DOMAINS = new Set(['thaydoigia_tuthoidiem']);
+
 function buildFilterConditions(request, definition, filterValues) {
   const conditions = ['Domain = @domain'];
   request.input('domain', sql.VarChar(50), definition.domain);
+
+  if (LATEST_VERSION_DOMAINS.has(definition.domain)) {
+    conditions.push(`NOT EXISTS (
+      SELECT 1 FROM dwh.ReportFacts newer
+      WHERE newer.Domain = @domain AND newer.EntityCode = dwh.ReportFacts.EntityCode AND newer.SourceSystem = dwh.ReportFacts.SourceSystem
+        AND newer.EventDate > dwh.ReportFacts.EventDate)`);
+  }
 
   if (definition.latestEventDateOnly) {
     conditions.push('EventDate = (SELECT MAX(EventDate) FROM dwh.ReportFacts WHERE Domain = @domain)');
@@ -215,6 +231,19 @@ function buildFilterConditions(request, definition, filterValues) {
         request.input(`${p}To`, sql.Date, value.to);
         conditions.push(`${column} <= @${p}To`);
       }
+    } else if (filterDef.type === 'multiSelect' && filterDef.hieuLuc) {
+      // Trạng thái theo ngày hiệu lực (bản 14.97, "BC thay đổi GBKM"): '0' = đã huỷ; '1' trên DSMART chỉ nghĩa là chưa huỷ, phải xét thêm ngày bắt đầu, ngày kết thúc.
+      const day = (field) => `TRY_CONVERT(date, LEFT(${resolveColumn(field)}, 10))`;
+      const start = day(filterDef.hieuLuc.tuNgay), end = day(filterDef.hieuLuc.denNgay);
+      request.input(`${p}Today`, sql.Date, vnToday());
+      const byStatus = {
+        0: `${column} = '0'`,
+        1: `(${column} = '1' AND ISNULL(${start}, '19000101') <= @${p}Today AND ISNULL(${end}, '99991231') >= @${p}Today)`,
+        chuaBatDau: `(${column} = '1' AND ${start} > @${p}Today AND ISNULL(${end}, '99991231') >= @${p}Today)`,
+        hetHan: `(${column} = '1' AND ${end} < @${p}Today)`
+      };
+      const picked = (Array.isArray(value) ? value : [value]).map(v => byStatus[v]).filter(Boolean);
+      conditions.push(picked.length ? `(${picked.join(' OR ')})` : '1 = 0');
     } else if (filterDef.type === 'multiSelect' && Array.isArray(value) && value.length) {
       const paramNames = value.map((v, i) => {
         const name = `${p}_${i}`;

@@ -1839,6 +1839,10 @@ Trong code: `etl/lib/importPlan.js` (so dòng, giữ cột thiếu, hỏi lại)
 
 ---
 
+**Đọc ô số (bản 14.97)**: mọi trang có cột số dùng `etl/lib/numberCell.js` (`rp-server/lib/numberCell.js` là bản giống hệt cho trang tải ngưỡng tồn ở trang báo cáo). Không dùng
+`Number()` để đọc ô chữ: `Number("1.500")` là 1,5, còn `"29,900"` thì không đọc được và trước đây lưu trống. Quy ước đọc và ví dụ: `hướng_dẫn_nghiệp_vụ_etl.md` mục "Quy tắc nhập
+file Excel". Ô không đọc được phải đưa vào `rowErrors` theo dòng, không lưu trống. Cột tỷ lệ nhận `%` thì truyền `{ percent: true }`.
+
 ## 16.2. Cửa hàng đã đóng cửa trong báo cáo doanh thu (bản 14.71)
 
 Báo cáo doanh thu mới PHẢI lấy danh sách siêu thị qua `rp-server/lib/closedStores.js:loadRevenueStores()`, không gọi thẳng

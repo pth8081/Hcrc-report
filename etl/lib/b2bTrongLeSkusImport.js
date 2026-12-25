@@ -16,6 +16,7 @@
 // sửa VIEW/code). Chấp nhận alias tiếng Việt khớp đúng tên cột file mẫu
 // người dùng thật đã gửi ("Mã sản phẩm"/"Tên hàng ").
 const ExcelJS = require('exceljs');
+const { readNumber } = require('./numberCell');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { missingColumns } = require('./importPlan');
@@ -71,25 +72,11 @@ function cellText(sheet, row, idx) {
   return s === '' ? null : s;
 }
 
-// parseGiaTriDieuKien — chấp nhận số viết có dấu phân cách nghìn kiểu VN
-// ("5.000.000"/"5,000,000") lẫn số thô ("5000000"). KHÔNG đơn giản bỏ MỌI
-// ký tự không phải chữ số rồi parseInt — SỬA LỖI do review phát hiện: làm
-// vậy sẽ đọc SAI nếu có người gõ kèm phần thập phân (vd "5.000.000,50"
-// hay "5,000,000.50" — VND không có đơn vị nhỏ hơn đồng nhưng người nhập
-// VẪN CÓ THỂ gõ nhầm) — dấu phân cách CUỐI CÙNG kèm ĐÚNG 1-2 chữ số sau
-// nó (KHÁC nhóm hàng nghìn, LUÔN đúng 3 chữ số) được coi là phần thập
-// phân và CẮT BỎ (không cộng vào số nguyên) TRƯỚC khi bỏ dấu phân cách
-// hàng nghìn còn lại — tránh ra số to gấp ~100 lần do nối nhầm phần thập
-// phân vào cuối số nguyên.
-function parseGiaTriDieuKien(text) {
-  if (text === null || text === undefined) return null;
-  const trimmed = String(text).trim();
-  if (!trimmed) return null;
-  const decimalMatch = trimmed.match(/[.,](\d{1,2})$/);
-  const integerPart = decimalMatch ? trimmed.slice(0, trimmed.length - decimalMatch[0].length) : trimmed;
-  const digitsOnly = integerPart.replace(/[^0-9]/g, '');
-  if (!digitsOnly) return NaN; // có nhập nhưng không chứa số nào -> NaN để phân biệt "để trống"
-  return parseInt(digitsOnly, 10);
+// Giá trị điều kiện: đọc số như mọi trang nhập (numberCell.js), bỏ phần lẻ. null = để trống, NaN = có nhập nhưng không đọc được.
+function readGiaTriDieuKien(sheet, row, idx) {
+  if (idx === -1) return null;
+  const { value, error } = readNumber(sheet.getRow(row).getCell(idx).value);
+  return error ? NaN : value === null ? null : Math.trunc(value);
 }
 
 const isAllStores = (row) => row.maDiemApDung.toUpperCase() === 'ALL';
@@ -159,7 +146,7 @@ async function parseB2BTrongLeSkusFile(buffer, duplicates) {
     if (!maHang) continue; // dòng trống/hết dữ liệu — bỏ qua, không báo lỗi
     const maDiemApDung = cellText(sheet, r, col.maDiemApDung) || 'All';
     const giaTriDieuKienRaw = cellText(sheet, r, col.giaTriDieuKien);
-    const parsedGiaTri = parseGiaTriDieuKien(giaTriDieuKienRaw);
+    const parsedGiaTri = readGiaTriDieuKien(sheet, r, col.giaTriDieuKien);
     // để trống (parsedGiaTri === null) -> GIỮ null ở đây (KHÔNG gán mặc
     // định 5.000.000đ ngay lúc parse — SỬA LỖI do review phát hiện: gán
     // mặc định SỚM thế này sẽ làm MẤT dấu hiệu "để trống", khiến

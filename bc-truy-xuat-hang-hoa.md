@@ -151,6 +151,9 @@ etl-admin báo lỗi tự động backfill (xem Log server).
 cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3. Riêng báo cáo này chỉ tự bỏ được bill huỷ trong khoảng 7 ngày gần nhất
 của tháng đang mở, vì chỉ đọc lại 7 ngày.
 
+**Có số hôm nay (bản 14.97)**: job Live chạy 15 phút 1 lần và lấy cả bill của hôm nay, nên bill mới lên báo cáo sau tối đa khoảng 15 phút. Bản trước chỉ lấy tới hết
+hôm qua, trong khi báo cáo mặc định xem hôm nay nên mở ra luôn trống. Job Lịch sử vẫn chỉ đọc các tháng đã đóng.
+
 ## 2. Nguồn dữ liệu
 
 **VIEW MỚI** — xem SQL đầy đủ ở "deploy/VIEW DSMART16 (trung tâm)/Thiết

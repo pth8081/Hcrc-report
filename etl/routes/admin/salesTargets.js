@@ -47,6 +47,7 @@ const { logAction } = require('../../lib/auditLog');
 const {
   planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
+const { compareMonthlyTargets, COMPARED_DOMAINS } = require('../../lib/targetCompare');
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 
@@ -127,6 +128,13 @@ router.get('/', requireMenuAccess(menuCode), async (req, res, next) => {
 // bị xoá nếu server tự ý merge. Giao diện (etl-admin) tự tải dữ liệu hiện
 // có của dòng đó lên form trước khi cho sửa, để không mất dữ liệu ngoài ý
 // muốn.
+// Chỉ tiêu tháng của cùng siêu thị khác nhau ở 2 trang (bản 14.97): chỉ 2 trang ở COMPARED_DOMAINS có.
+router.get('/compare', requireMenuAccess(menuCode), async (req, res, next) => {
+  try {
+    res.json(COMPARED_DOMAINS.has(domain) ? await compareMonthlyTargets(await getPool('DWH_TARGET_IMPORTER')) : []);
+  } catch (err) { next(err); }
+});
+
 router.put('/one', requireMenuEdit(menuCode), async (req, res, next) => {
   try {
     const { entityCode, periodMonth, trangThai, targets } = req.body || {};

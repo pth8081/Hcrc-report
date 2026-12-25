@@ -11,6 +11,9 @@ chép lại ở file khác).
 **Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
 hàng đã đóng cửa" ở bộ lọc thì tính. Báo cáo hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA" và cộng vào tổng. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
 
+**Mã kho chưa khai (bản 14.97)**: mã kho có doanh thu trong khoảng W hoặc MTD mà chưa khai ở etl-admin, trang "Ánh xạ Điểm - STK_ID" thì không thuộc siêu thị nào nên không vào báo cáo.
+Trên web hiện câu nhắc màu vàng ghi mã kho và số tiền, khai mã kho vào đúng Mã Điểm là hết. Xem thêm `bc-doanhthu-mtd-ke-hoach.md` mục 1.
+
 
 Mỗi dòng = 1 "mã Điểm" (siêu thị/chi nhánh), so sánh 2 cặp kỳ:
 
@@ -20,6 +23,7 @@ Mỗi dòng = 1 "mã Điểm" (siêu thị/chi nhánh), so sánh 2 cặp kỳ:
   dương lịch Thứ Hai → Chủ Nhật** — đã đối chiếu với số liệu thật trong
   file mẫu MKT (17/6/2026 là Thứ Tư, không phải Chủ Nhật) để xác nhận quy
   tắc này. "W-1" = 7 ngày liền trước đó (ví dụ 4/6 → 10/6/2026).
+- Ngày xem là 29/02 (năm nhuận) thì cùng kỳ năm trước lấy tới 28/02 (bản 14.97).
 - **MTD / MTD-1 / Tỷ lệ MTD/MTD-1** — "MTD" = từ ngày 1 đầu tháng (của
   tháng chứa ngày được chọn) đến đúng ngày được chọn. "MTD-1" = **cùng
   khoảng ngày/tháng đó nhưng lùi đúng 1 năm dương lịch** (ví dụ chọn

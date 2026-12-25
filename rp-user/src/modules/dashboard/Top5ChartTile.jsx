@@ -19,6 +19,7 @@ const COLOR_MINIMART = '#c0622a';
 export default function Top5ChartTile({ title, martTile, minimartTile, valueField, fromDate, toDate, refreshTick }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
+  const [notes, setNotes] = useState([]);
 
   useEffect(() => {
     // KHÔNG setRows(null) trước khi gọi lại — giữ nguyên biểu đồ CŨ trong
@@ -35,6 +36,7 @@ export default function Top5ChartTile({ title, martTile, minimartTile, valueFiel
           ...martResult.rows.map(r => ({ ...r, chain: 'MART' })),
           ...minimartResult.rows.map(r => ({ ...r, chain: 'MINIMART' }))
         ]);
+        setNotes([['MART', martResult], ['MINIMART', minimartResult]].flatMap(([chain, r]) => (r.warnings || []).map(w => `${chain}: ${w}`)));
       })
       .catch(err => setError(err.message));
   }, [martTile.reportId, minimartTile.reportId, fromDate, toDate, refreshTick]);
@@ -62,6 +64,7 @@ export default function Top5ChartTile({ title, martTile, minimartTile, valueFiel
           </BarChart>
         </ResponsiveContainer>
       )}
+      {notes.map((note, i) => <p key={i} className="form-warning">⚠️ {note}</p>)}
       <div className="dashboard-chart-legend">
         <span><i style={{ background: COLOR_MART }} /> MART</span>
         <span><i style={{ background: COLOR_MINIMART }} /> MINIMART</span>

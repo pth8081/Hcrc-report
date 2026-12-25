@@ -6,6 +6,7 @@
 // filterValues.eventDate (dateRange — khoảng ngày áp dụng "M" khi
 // periodMode='custom', xem lib/pushSaleCore.js:computePeriods).
 const { getPool } = require('../db');
+const { addClosedStoresNote, earliestFrom } = require('./closedStores');
 const { loadPushSaleData, loadCampaign, listCampaigns, pctOrNull } = require('./pushSaleCore');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
@@ -135,7 +136,8 @@ async function runPushSaleRecap(definition, filterValues) {
   // chạy nhiều chiến dịch khác nhau) — loadPushSaleData() ĐÃ load sẵn
   // object này (cần để tính Kế hoạch), chỉ việc lấy ra dùng, KHÔNG cần
   // truy vấn thêm.
-  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter, customRange, preloadedCampaign);
+  const data = await loadPushSaleData(campaignId, from, to, storeFilter, customRange, preloadedCampaign, false, filterValues);
+  const { campaign, skuRows } = data;
 
   const byDept = new Map();
   function getAcc(dept) {
@@ -246,14 +248,22 @@ async function runPushSaleRecap(definition, filterValues) {
   const columnGroups = customRange
     ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'phanTramDoanhSoSoSanh'], baseColor: 'blue' })]
     : [];
-  return {
+  return withStoreNotes({
     columns: [...columns, ...customColumns],
     rows,
+    warnings: [],
     columnGroups,
     displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`,
     periodLabel: appendCustomComparisonNote(buildPeriodLabel(from, to, periodModeLabel), customRange),
     dataRange: { from, to },
-  };
+  }, data, customRange);
+}
+
+function withStoreNotes(result, { stores, periods, warnings, closedMatters }, customRange) {
+  const noted = { ...result, warnings: [...warnings, ...result.warnings] };
+  if (!closedMatters) return noted;
+  const from = earliestFrom(periods.m, periods.m1, periods.n1, customRange);
+  return addClosedStoresNote(noted, stores, from, { shown: stores.closedInPeriod(from).length });
 }
 
 // byItemColumns/BY_ITEM_COLUMN_GROUPS/BY_ITEM_COLUMN_SUPER_GROUPS (SỬA theo
@@ -364,7 +374,8 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
   // needsPromoSplit=true (SỬA theo review độc lập) — CHỈ sheet "Theo mã
   // hàng" cần fetchPromoDayCounts(), xem chú thích đầy đủ ở
   // lib/pushSaleCore.js:loadPushSaleData().
-  const { campaign, skuRows } = await loadPushSaleData(campaignId, from, to, storeFilter, customRange, preloadedCampaign, true);
+  const data = await loadPushSaleData(campaignId, from, to, storeFilter, customRange, preloadedCampaign, true, filterValues);
+  const { campaign, skuRows } = data;
 
   // split3 — tách 1 bộ 3 chỉ số (SL/Doanh số/Lợi nhuận) THEO ĐÚNG trạng
   // thái của dòng này cho kỳ đó (m1Applied/n1Applied, xem
@@ -480,7 +491,7 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
   const customGroup = customRange
     ? [buildCustomComparisonGroup({ keys: ['doanhSoSoSanh', 'phanTramDoanhSoSoSanh'], baseColor: 'blue' })]
     : [];
-  return {
+  return withStoreNotes({
     columns: [...columns, ...customColumns],
     rows: grandTotalRow ? [...cappedRows, grandTotalRow] : cappedRows,
     warnings,
@@ -489,7 +500,7 @@ async function runPushSaleByItem(definition, filterValues, pagination) {
     displayTitle: `Báo cáo Push Sale — Chiến dịch: ${campaign.name}`,
     periodLabel: appendCustomComparisonNote(buildPeriodLabel(from, to, periodModeLabel), customRange),
     dataRange: { from, to },
-  };
+  }, data, customRange);
 }
 
 const PUSH_SALE_SHEET_OPTIONS = [

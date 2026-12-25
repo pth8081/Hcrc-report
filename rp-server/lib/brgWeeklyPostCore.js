@@ -898,7 +898,7 @@ async function loadCampaignData(campaignId, filterValues, periodFromOverride, pe
 
   const startISO = campaign.startDate.toISOString().slice(0, 10);
   const endISO = campaign.endDate.toISOString().slice(0, 10);
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10); // giờ Việt Nam: trước 7 giờ sáng ngày UTC vẫn là hôm qua
 
   // periodFrom/periodTo (SỬA bản 14.27, theo yêu cầu người dùng — "báo
   // cáo weekly post theo ngày bắt đầu và ngày kết thúc nhập theo chiến
@@ -1074,6 +1074,40 @@ function computeTinhTrangTon(row, totalCampaignDays) {
   return '';
 }
 
+// Chỉ tiêu cả chuỗi được chia về siêu thị theo trọng số. Siêu thị thiếu trọng số thì chỉ tiêu của nó bằng 0, thiếu cả loại chuỗi thì chỉ tiêu mất hẳn khỏi các dòng theo siêu
+// thị (bản 14.97): phải nói rõ trên báo cáo và ở trang nhập. etl/lib/promoWeightCheck.js có câu nhắc tương tự cho trang nhập, sửa thì sửa cả 2.
+function weightWarnings({ skuMaster, storeWeights, diemMapping }) {
+  if (!diemMapping.size) return []; // không đọc được trang Ánh xạ
+  const byScope = new Map(); // phạm vi -> { maHangs, soLuong, doanhThu }
+  for (const sku of skuMaster) {
+    const isSplit = [sku.soLuongKeHoachMart, sku.doanhThuKeHoachMart, sku.soLuongKeHoachMini, sku.doanhThuKeHoachMini].some(v => v != null);
+    const parts = isSplit
+      ? [['Mart', sku.soLuongKeHoachMart, sku.doanhThuKeHoachMart], ['MiniMart', sku.soLuongKeHoachMini, sku.doanhThuKeHoachMini]]
+      : [[sku.applyScope || 'All', sku.soLuongKeHoachTotal, sku.doanhThuKeHoachTotal]];
+    for (const [scope, soLuong, doanhThu] of parts) {
+      if (!soLuong && !doanhThu) continue;
+      const acc = byScope.get(scope) || { maHangs: new Set(), soLuong: 0, doanhThu: 0 };
+      acc.maHangs.add(sku.maHang); acc.soLuong += soLuong || 0; acc.doanhThu += doanhThu || 0;
+      byScope.set(scope, acc);
+    }
+  }
+  const out = [], missing = new Map();
+  for (const [scope, t] of byScope) {
+    const stores = [...diemMapping].filter(([maDiem]) => storeMatchesApplyScope(scope, maDiem, diemMapping));
+    const without = stores.filter(([maDiem]) => !(storeWeights.byMaDiem.get(maDiem) > 0));
+    if (without.length === stores.length) {
+      const chain = scope === 'All' ? '' : ` ${scope}`;
+      out.push(`Kế hoạch của ${t.maHangs.size} mã hàng${scope === 'All' ? '' : ` áp dụng${chain}`} (số lượng ${Math.round(t.soLuong).toLocaleString('vi-VN')}, doanh thu ${Math.round(t.doanhThu).toLocaleString('vi-VN')}đ) chưa chia được về siêu thị vì chưa có siêu thị${chain} nào có trọng số. `
+        + 'Kế hoạch ở các dòng siêu thị, Mart, Mini Mart, Toàn chuỗi đang thiếu phần này, còn dòng ngành hàng và mã hàng vẫn đủ. Bổ sung ở etl-admin, trang "Chiến dịch khuyến mãi", sheet "Trong so sieu thi".');
+    } else for (const [maDiem, info] of without) missing.set(maDiem, info.tenSieuThi || `${maDiem} (chưa khai tên)`);
+  }
+  if (missing.size) {
+    const names = [...missing.values()];
+    out.push(`${missing.size} siêu thị chưa có trọng số nên kế hoạch bằng 0: ${names.slice(0, 10).join(', ')}${names.length > 10 ? '...' : ''}. Siêu thị không tham gia chương trình thì bỏ qua câu nhắc này.`);
+  }
+  return out;
+}
+
 function buildDetailRows(data) {
   const { skuMaster, storeWeights, diemMapping, productRows } = data;
   // skuRowsByMaHang (bản mới, 21/12/2026) — TÁI DÙNG skuName/maNcc/tenNcc
@@ -1180,7 +1214,7 @@ function buildCampaignHeader(data) {
 
 module.exports = {
   SALES_DOMAIN, STOCK_DOMAIN,
-  loadCampaign, listCampaigns, loadSkuMaster, loadStoreWeights, allocateSkuTargetToStores,
+  loadCampaign, listCampaigns, loadSkuMaster, loadStoreWeights, allocateSkuTargetToStores, weightWarnings,
   fetchActualSales, fetchCurrentStock, divOrNull, loadCampaignData, buildStoreRows, buildDetailRows,
   buildCampaignHeader
 };

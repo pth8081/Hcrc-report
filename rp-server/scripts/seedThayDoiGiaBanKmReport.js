@@ -55,8 +55,11 @@ function buildDefinition() {
       // áp dụng lẫn đã huỷ) — người xem tự chọn nếu chỉ muốn xem 1 loại.
       {
         field: 'TrangThai', type: 'multiSelect', label: 'Trạng thái',
+        hieuLuc: { tuNgay: 'NgayBatDau', denNgay: 'NgayKetThuc' },
         options: [
           { value: '1', label: 'Đang áp dụng' },
+          { value: 'chuaBatDau', label: 'Chưa bắt đầu' },
+          { value: 'hetHan', label: 'Đã hết hạn' },
           { value: '0', label: 'Đã huỷ' }
         ]
       }
@@ -72,7 +75,7 @@ function buildDefinition() {
       { key: 'ngayBatDau', label: 'Ngày bắt đầu', formula: 'NgayBatDau' },
       { key: 'ngayKetThuc', label: 'Ngày kết thúc', formula: 'NgayKetThuc' },
       { key: 'maChuongTrinh', label: 'Mã chương trình', formula: 'MaChuongTrinh' },
-      { key: 'trangThai', label: 'Trạng thái', formula: "IF(TrangThai == '1', 'Đang áp dụng', IF(TrangThai == '0', 'Đã huỷ', 'Không rõ'))" },
+      { key: 'trangThai', label: 'Trạng thái', formula: "IF(TrangThai == '1', IF(NgayKetThuc < homNay, 'Đã hết hạn', IF(NgayBatDau > homNay, 'Chưa bắt đầu', 'Đang áp dụng')), IF(TrangThai == '0', 'Đã huỷ', 'Không rõ'))" },
       // giaBanThuong (MỚI, theo xác nhận người dùng — "RTPRICE bảng này
       // lấy giá bán thường") — giá bán THƯỜNG tham khảo tại thời điểm
       // Ngày bắt đầu, KHÔNG phải giá khuyến mãi (xem VIEW nguồn) — trống

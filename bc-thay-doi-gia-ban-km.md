@@ -10,7 +10,22 @@ mục 1 để biết lý do.
 Liệt kê các **chương trình khuyến mãi** đang/đã áp dụng cho từng mã hàng —
 mỗi dòng là 1 chương trình, cho biết mã hàng/ngành hàng nào, áp dụng ở
 vùng giá hay 1 điểm cụ thể, khoảng ngày hiệu lực (bắt đầu/kết thúc), và
-còn đang áp dụng hay đã huỷ.
+trạng thái.
+
+**Cột "Trạng thái" (bản 14.97)**, tính theo ngày hôm nay, giờ Việt Nam:
+
+| Trạng thái | Điều kiện |
+|---|---|
+| Đang áp dụng | Chưa huỷ trên DSMART (`STATUS = 1`), đã tới Ngày bắt đầu, chưa qua Ngày kết thúc (ngày cuối vẫn tính là đang áp dụng) |
+| Chưa bắt đầu | Chưa huỷ, Ngày bắt đầu sau hôm nay |
+| Đã hết hạn | Chưa huỷ, Ngày kết thúc trước hôm nay |
+| Đã huỷ | Đã tắt trên DSMART (`STATUS = 0`), bất kể ngày |
+| Không rõ | DSMART ghi trạng thái khác 0 và 1 |
+
+Trước bản này chương trình đã hết hạn vẫn ghi "Đang áp dụng", vì DSMART chỉ có 2 giá trị chưa huỷ, đã huỷ. Bộ lọc "Trạng thái" lọc đúng theo 4 mức ở trên.
+
+**Chương trình của tháng trước (bản 14.97)**: job đọc lùi 45 ngày, kể cả qua đầu tháng, nên chương trình bắt đầu tháng trước rồi mới sửa hoặc huỷ vẫn được cập nhật.
+Bắt đầu quá 45 ngày trước rồi mới sửa hoặc huỷ thì phải chạy lại script lấy bù ở mục 3 với `--restart`.
 
 ⚠️ **SỬA LỖI THẬT, THIẾT KẾ LẠI HOÀN TOÀN (12/12/2026)** — thiết kế BAN
 ĐẦU (bản 11.67) dùng domain `thaydoigia_bankhuyenmai`, lọc
@@ -89,6 +104,7 @@ cũ sai mãi mãi" (ETL không bao giờ xoá dòng đã đồng bộ).
 | 2 | Chạy `node etl/scripts/seedChuongTrinhKhuyenMaiSync.js` (thư mục `etl/`) — tạo job đồng bộ domain `chuong_trinh_khuyen_mai`, tái dùng Nguồn dữ liệu "DSMART16 - Live" đã có | Admin etl-admin / IT-Dev |
 | 3 | Chờ job đồng bộ chạy xong ít nhất 1 lượt (etl-admin → Đồng bộ → xem "Lần chạy gần nhất") | IT/Dev |
 | 4 | Chạy `node rp-server/scripts/seedThayDoiGiaBanKmReport.js [menuCode]` (thư mục `rp-server/`) — CẬP NHẬT báo cáo `bc-thay-doi-gia-ban-km` sang domain/cột mới | Admin rp-user / IT-Dev |
+| 5 | **Lấy bù chương trình cũ, chạy 1 lần** (thư mục `etl/`): `node scripts/backfillKhuyenMaiSkuDiemHistory.js --domain=chuong_trinh_khuyen_mai` để xem trước, thêm `--confirm` để ghi. Job tự động chỉ đọc 45 ngày gần nhất nên không có bước này thì thiếu mọi chương trình bắt đầu trước đó. Muốn giới hạn thì thêm `--tu-ngay=2026-01-01`. Chỉ thêm và sửa dòng, không xoá, không đụng số doanh thu | IT/Dev |
 
 **Kiểm tra lại quyền xem** (Hệ thống → Phân quyền) — báo cáo đã có sẵn từ
 bản 11.67, quyền xem (nếu đã gán) GIỮ NGUYÊN không đổi khi chạy script
@@ -102,8 +118,12 @@ cột: Mã hàng/Tên hàng/Ngành hàng, Vùng giá, Điểm áp dụng (trốn
 giá), Ngày bắt đầu/Ngày kết thúc, Mã chương trình, Trạng thái, Giá bán
 thường (tham khảo) — KHÔNG còn "Giá cũ"/"Giá mới"/"Mô tả đợt".
 
-Lọc bộ lọc "Trạng thái" = "Đang áp dụng" — số dòng phải khớp với câu
-`SELECT COUNT(*) ... WHERE TrangThai='1'` ở VIEW (mục 2).
+Lọc bộ lọc "Trạng thái" = "Đang áp dụng" — số dòng phải khớp với câu này trên CSDL `DSMART16`:
+
+```sql
+SELECT COUNT(*) FROM dbo.vw_ChuongTrinhKhuyenMai
+WHERE TrangThai = '1' AND CAST(GETDATE() AS date) BETWEEN NgayBatDau AND NgayKetThuc;
+```
 
 ## 5. Lịch sử bản 11.91/11.92 (thiết kế CŨ — đã thay thế hoàn toàn ở mục 1-4)
 

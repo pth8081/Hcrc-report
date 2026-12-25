@@ -36,6 +36,11 @@ mục 5 để biết lý do lịch sử của tên gọi "Khoảng ngày cải g
 báo cáo đó lọc theo khoảng NGÀY HIỆU LỰC THẬT của chương trình ("Khoảng
 ngày bắt đầu CT"/"Khoảng ngày kết thúc CT", 2 bộ lọc độc lập).
 
+**Giá đã sửa lại chỉ hiện 1 dòng (bản 14.97, "Thay đổi giá từ thời điểm")**: 1 mã hàng, 1 vùng giá trong 1 đợt chỉ hiện lần sửa cuối cùng. Ví dụ: ngày 20/12 nhập giá mới
+45.000đ, ngày 23/12 sửa thành 42.000đ thì chỉ hiện dòng ngày cải giá 23/12, giá mới 42.000đ. Trước đây hiện cả 2 dòng. Lọc "Khoảng ngày cải giá" chỉ gồm 20/12 thì không còn
+dòng này, vì DSMART không còn giá 45.000đ nữa.
+Giới hạn: đợt đã **xoá** hẳn trên DSMART vẫn còn trên báo cáo, vì hệ thống chỉ đọc các dòng mới nhập hoặc mới sửa nên không biết dòng nào đã xoá.
+
 **Bản 10.84** — "Thay đổi giá bán tức thời" bổ sung 3 cột (theo yêu cầu
 người dùng, kèm ảnh mẫu): **Mã nhóm hàng** (`dbo.SKU_DEF.GRP_ID` — bảng
 SKU_DEF đã JOIN sẵn từ bản 10.79, chỉ cần chọn thêm cột, không JOIN mới;
