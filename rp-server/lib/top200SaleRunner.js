@@ -14,7 +14,7 @@
 // Nguồn dữ liệu (TÁI SỬ DỤNG, KHÔNG tạo VIEW mới):
 //   - Doanh thu/Số lượng: domain `doanhthu_sku_nganhhang` (ĐÃ dùng cho
 //     Push Sale/Forecast Post) — Dimensions.STK_ID/MaHang/MaHangHienThi/
-//     TenHang, Measures.SoLuongBan/DoanhThu. Domain này có 2 job đồng bộ
+//     TenHang, Measures.SoLuongBanLe/DoanhThuBanLe. Domain này có 2 job đồng bộ
 //     chồng lắp (Live + Lịch sử DSMART16_EOM, xem bc-doanh-thu-sku-
 //     nganhhang.md) → BẮT BUỘC khử trùng theo (EntityCode, EventDate) ưu
 //     tiên SyncedAt mới nhất TRƯỚC khi SUM (giống kỹ thuật
@@ -163,6 +163,7 @@ function buildStkIdToDiemLookup(activeStores) {
 // nhất (xem chú thích đầu file — 2 job Live/Lịch sử chồng lắp), rồi CỘNG
 // DỒN theo EntityCode (= 1 (STK_ID, Mã hàng) tại 1 siêu thị gốc, CHƯA quy
 // đổi qua Mã Điểm — quy đổi ở bước gọi sau, xem buildChainTotals()).
+// Chỉ lấy bán lẻ (bản 14.97, người dùng chốt 25/12/2026), giống Forecast Post, Weekly Post, Push Sale. Trước đó gồm cả bán buôn.
 async function fetchChainSalesAggregate(pool, from, to) {
   const request = pool.request();
   request.input('domain', sql.VarChar(50), SALES_DOMAIN);
@@ -184,8 +185,8 @@ async function fetchChainSalesAggregate(pool, from, to) {
         JSON_VALUE(Dimensions, '$.MaHang') AS MaHangInternal,
         JSON_VALUE(Dimensions, '$.MaHangHienThi') AS SkuCode,
         JSON_VALUE(Dimensions, '$.TenHang') AS ItemName,
-        CAST(JSON_VALUE(Measures, '$.SoLuongBan') AS DECIMAL(18,4)) AS Qty,
-        CAST(JSON_VALUE(Measures, '$.DoanhThu') AS DECIMAL(18,4)) AS Rev,
+        CAST(JSON_VALUE(Measures, '$.SoLuongBanLe') AS DECIMAL(18,4)) AS Qty,
+        CAST(JSON_VALUE(Measures, '$.DoanhThuBanLe') AS DECIMAL(18,4)) AS Rev,
         ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
       FROM dwh.ReportFacts
       WHERE Domain = @domain AND EventDate BETWEEN @dateFrom AND @dateTo
@@ -357,8 +358,8 @@ async function fetchStockMapCached(dwhPool, activeStores, neededSkuCodes, reques
 // `entry.totalRevenue` đã tính sẵn ở buildChainTotals(), không cần
 // truy vấn thêm.
 const OTHER_METRIC_BY_SORT_KEY = {
-  totalRevenue: { key: 'totalQty', label: 'Số lượng bán toàn chuỗi' },
-  totalQty: { key: 'totalRevenue', label: 'Doanh thu bán toàn chuỗi' }
+  totalRevenue: { key: 'totalQty', label: 'Số lượng bán lẻ toàn chuỗi' },
+  totalQty: { key: 'totalRevenue', label: 'Doanh thu bán lẻ toàn chuỗi' }
 };
 
 // MAIN_METRIC_LABEL_BY_SORT_KEY (bản mới, SỬA LỖI THẬT theo báo cáo người
@@ -375,8 +376,8 @@ const OTHER_METRIC_BY_SORT_KEY = {
 // `sortKey` ở bảng này, KHÔNG suy luận qua OTHER_METRIC_BY_SORT_KEY (lồng
 // 2 lớp tra cứu dễ đọc nhầm/gõ sai).
 const MAIN_METRIC_LABEL_BY_SORT_KEY = {
-  totalRevenue: 'Doanh thu bán toàn chuỗi',
-  totalQty: 'Số lượng bán toàn chuỗi'
+  totalRevenue: 'Doanh thu bán lẻ toàn chuỗi',
+  totalQty: 'Số lượng bán lẻ toàn chuỗi'
 };
 
 function buildColumns(activeStores, sortKey) {

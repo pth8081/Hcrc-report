@@ -30,6 +30,10 @@ sheet CỐ ĐỊNH ("Chi tiết"/"Tổng hợp"/"So sánh Thẻ/App/Vãng lai", 
     khoảng ngày báo cáo đang chọn (khác mọi số liệu khác trong sheet này).
   - Số bill/Doanh số **trong kỳ** đang chọn + Giá trị bill trung bình
     (= Doanh số ÷ Số bill).
+  - **Số bill = số bill bán trừ số bill trả hàng (bản 14.97, người dùng chốt 25/12/2026)**, giống "Báo cáo kinh doanh theo tuần" và "Báo cáo khách hàng theo tuần".
+    Áp dụng sheet "Tổng hợp", mọi sheet "Hạng - ..." (kể cả điều kiện Số bill từ/đến) và sheet "So sánh Thẻ/App/Vãng lai". Ví dụ: 2 bill mua 100.000đ và 200.000đ, 1 bill trả
+    50.000đ thì Số bill = 1, Doanh số = 250.000đ, Giá trị bill trung bình = 250.000đ (trước đây Số bill = 3). Trong kỳ chỉ có bill trả hàng của lần mua kỳ trước thì Số
+    bill là số âm; Số bill từ 0 trở xuống thì Giá trị bill trung bình để trống. Sheet "Chi tiết" vẫn liệt kê đủ từng bill, gồm cả bill trả hàng.
   - **Lợi nhuận trong kỳ** (bản 12.12, = SURPLUS, "Lãi gộp" — KHÔNG gồm
     AMOUNT/VAT_AMT, khác "Doanh số") + **%Tỷ lệ lợi nhuận** (= Lợi nhuận ÷
     Doanh số, trong kỳ).

@@ -254,7 +254,7 @@ Tài liệu: `bc-chan-dung-khach-hang.md`
 **Dùng cho:** "Báo cáo chân dung khách hàng". Mỗi hạng đang bật thành 1 sheet `Hạng - <Tên>`.
 Khai tên và ít nhất 1 điều kiện: **Doanh số**, **Số bill** trong kỳ, hoặc **Kênh** (Dùng App/Chỉ dùng thẻ/Khách
 vãng lai). Ô từ/đến tính cả đúng giá trị nhập; để trống là không giới hạn. Kênh "Khách vãng lai" ra
-mỗi dòng 1 bill, không áp dụng điều kiện Số bill.
+mỗi dòng 1 bill, không áp dụng điều kiện Số bill. Số bill là số bill mua trừ số bill trả hàng.
 
 ## Danh mục dùng chung
 

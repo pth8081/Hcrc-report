@@ -16,7 +16,7 @@ const { sql, getPool } = require('../db');
 const { toCustomerInfoMap } = require('./customerLookup');
 const { dedupeRowsByEntityDate } = require('./reportFactsHelpers');
 const { loadDiemStkMapping, buildStkIdLookup, loadKhoStkIds, khoExclusionSql } = require('./diemStkMapping');
-const { computePeriods, divOrNull, pctOrNull } = require('./pushSaleCore');
+const { computePeriods, pctOrNull } = require('./pushSaleCore');
 
 // Kho không tính (quy tắc A1): mọi truy vấn có siêu thị trong file này đều qua hàm này.
 async function addKhoCondition(request, conditions) {
@@ -110,6 +110,9 @@ function formatDateOnly(value) {
 // Không dùng OPENJSON: HCRC_DWH production ở mức tương thích cũ.
 const HEAVY_POOL = { requestTimeoutMs: 9 * 60 * 1000, poolMax: 4 }; // thấp hơn 10 phút của route, để báo lỗi rõ thay vì đứt kết nối
 const heavyPool = () => getPool('DWH', HEAVY_POOL);
+// Số bill = bill bán trừ bill trả hàng (bản 14.97, người dùng chốt 25/12/2026), giống báo cáo kinh doanh, khách hàng theo tuần. Mỗi dòng nguồn là 1 bill; bill trả hàng
+// (mã 222) có doanh số âm.
+const BILL_COUNT = 'SUM(CASE WHEN DoanhSo < 0 THEN -1 ELSE 1 END)';
 // Excel tối đa 1.048.576 dòng 1 sheet.
 const BILL_EXPORT_CAP = 1000000;
 const STK_ID = "JSON_VALUE(Dimensions, '$.StkId')";
@@ -198,7 +201,7 @@ async function loadWeeklyCardTotals(scope) {
   // 01/01/1900 là thứ 2.
   const { recordsets: [rows, appRows] } = await request.query(`
     SET NOCOUNT ON;
-    SELECT Tuan, CardId, COUNT(*) AS SoBill, SUM(DoanhSo) AS DoanhSo INTO #w
+    SELECT Tuan, CardId, ${BILL_COUNT} AS SoBill, SUM(DoanhSo) AS DoanhSo INTO #w
     FROM (SELECT DATEDIFF(DAY, '19000101', EventDate) / 7 AS Tuan, NULLIF(CardId, '') AS CardId, ${money('DoanhSo')} AS DoanhSo FROM dwh.ReportFacts WHERE ${where}) x
     GROUP BY Tuan, CardId;
     SELECT DATEADD(DAY, Tuan * 7, CAST('19000101' AS DATE)) AS Monday, CardId, SoBill, DoanhSo FROM #w;
@@ -346,7 +349,7 @@ async function loadCustomerBase({ from, to, storeScopeStkIds, stkFilter, customR
   const where = await factConditions(request, TRANSACTION_DOMAIN, range({ from, to }));
   const { recordsets: [groups, prevTotals, customTotals, infoRows, appRows] } = await request.query(`
     SET NOCOUNT ON;
-    SELECT CardId, StkId, COUNT(*) AS SoBill, SUM(DoanhSo) AS DoanhSo, SUM(LoiNhuan) AS LoiNhuan,
+    SELECT CardId, StkId, ${BILL_COUNT} AS SoBill, SUM(DoanhSo) AS DoanhSo, SUM(LoiNhuan) AS LoiNhuan,
            MAX(CASE WHEN rn = 1 THEN EventDate END) AS LastEventDate, MAX(CASE WHEN rn = 1 THEN Id END) AS LastId
     INTO #g
     FROM (
@@ -484,7 +487,7 @@ async function buildCustomerRows(customers, { from, to, storeScopeStkIds, stkFil
       doanhSo: acc.doanhSo,
       loiNhuanTrongKy: acc.loiNhuan,
       tyLeLoiNhuan: pctOrNull(acc.loiNhuan, acc.doanhSo),
-      giaTriBillTrungBinh: divOrNull(acc.doanhSo, acc.soBill),
+      giaTriBillTrungBinh: acc.soBill > 0 ? acc.doanhSo / acc.soBill : null, // trả hàng nhiều bằng hoặc hơn mua thì không có bill trung bình
       doanhSoKyTruoc: acc.doanhSoKyTruoc,
       phanTramTangGiam: pctOrNull(acc.doanhSo - acc.doanhSoKyTruoc, acc.doanhSoKyTruoc),
       doanhSoSoSanh: acc.doanhSoSoSanh,

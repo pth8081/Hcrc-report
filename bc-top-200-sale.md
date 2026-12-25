@@ -25,6 +25,10 @@ và Minimart có bảng xếp hạng **RIÊNG, ĐỘC LẬP**:
 4. **"Top số 200 SL cao nhất — Minimart"** — y hệt sheet 3 nhưng chỉ
    tính các siêu thị Minimart.
 
+**Chỉ tính bán lẻ (bản 14.97, người dùng chốt 25/12/2026)**: cả 4 sheet xếp hạng, đếm số siêu thị có bán và hiện số đều theo số lượng bán lẻ, doanh thu bán lẻ (đã trừ
+trả hàng bán lẻ, chưa gồm VAT), giống Forecast Post, Weekly Post, Push Sale. Trước đó gồm cả bán buôn, nên mã bán buôn nhiều có thể đứng đầu dù ít khách lẻ mua. Tên cột đổi
+thành "Doanh thu bán lẻ toàn chuỗi", "Số lượng bán lẻ toàn chuỗi".
+
 Mỗi sheet là 1 bảng: **STT / Mã hàng / Tên mặt hàng / <cột chỉ số CHÍNH
 đang xếp hạng> / <cột chỉ số đối chiếu>**, rồi **1 cột cho MỖI siêu thị
 bán lẻ THẬT đang hoạt động ĐÚNG LOẠI CHUỖI của sheet đó** (chỉ Mart ở 2
@@ -122,7 +126,7 @@ TÁI SỬ DỤNG HOÀN TOÀN — KHÔNG tạo VIEW/domain mới:
   cho Push Sale/Forecast Post — xem `bc-push-sale.md`/`bc-forecast-post.md`
   mục 2 để biết VIEW nguồn gốc). Dimensions dùng: `STK_ID`, `MaHang` (mã
   hàng nội bộ), `MaHangHienThi` (mã hàng hiển thị), `TenHang`. Measures
-  dùng: `SoLuongBan`, `DoanhThu`.
+  dùng: `SoLuongBanLe`, `DoanhThuBanLe` (từ bản 14.97, trước đó `SoLuongBan`, `DoanhThu`).
   - **QUAN TRỌNG**: domain này có 2 job đồng bộ chồng lắp (Live +
     "Lịch sử (DSMART16_EOM)") ghi cùng `dwh.ReportFacts` — runner BẮT BUỘC
     khử trùng theo (EntityCode, EventDate) ưu tiên `SyncedAt` mới nhất
