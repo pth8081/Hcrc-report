@@ -635,5 +635,6 @@ Cách làm, dành cho người sửa code (`rp-server/lib/customerProfileCore.js
 - Mọi phép cộng, đếm đi qua `factsInto()` (bản 15.5): chép bill trong kỳ vào bảng tạm gọn, mỗi bill 1 dòng, rồi mới tính. Không quay lại `NOT EXISTS` trên `dwh.ReportFacts`: xem 1 ngày rồi xem cả
   tháng, hoặc thống kê của bảng bị cũ, là báo cáo chạy hàng phút.
 - Ô chọn "Siêu thị" lấy danh sách từ doanh thu theo ngày (`doanhthu_chinhanh`, chỉ đọc), không dò trong từng bill. Cách chọn và cách lọc không đổi.
+  Nơi chỉ bán buôn cũng có trong danh sách, chọn vào thì không có bill nào.
 - Tra nhiều thẻ một lúc thì đưa danh sách thẻ vào bảng tạm `#c`, không chia nhỏ thành hàng trăm câu lệnh.
 - File Excel trên 20.000 dòng ghi cuốn chiếu (`lib/exportExcelStream.js`) để không hết bộ nhớ. Áp dụng cho mọi báo cáo.

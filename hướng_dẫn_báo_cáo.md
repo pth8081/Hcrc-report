@@ -1898,7 +1898,7 @@ liệt kê. Dùng hàm có sẵn, không viết lại:
 | `fetchAllReportRows()` rồi liệt kê hoặc tự cộng từng phiếu | `reportFactsHelpers.js:dedupeReportRows()` |
 | Tự viết câu SQL trả từng dòng | `reportFactsHelpers.js:dedupeRowsByEntityDate()` |
 | Báo cáo `directDb` | khai `dedupeOverlapSync: true` |
-| Cộng ngay trong SQL | điều kiện như `customerProfileCore.js:newestOnly()` |
+| Cộng ngay trong SQL | điều kiện như `customerProfileCore.js:factsInto()` (`ROW_NUMBER`, không dùng `NOT EXISTS`: có lúc chạy hàng phút) |
 
 **Đầu tháng, DSMART chốt sổ từ mùng 6 đến mùng 10** (`etl/lib/tableSyncEngine.js`): mùng 1 đến mùng 10 job Lịch sử chưa đọc tháng trước nếu job Live đã có số của mọi ngày trong tháng đó
 (`historyCap()`); mùng 1 đến mùng 5 job Live vẫn đọc lùi về tháng trước (`liveMonthFloor()`), từ 0 giờ mùng 6 giờ Việt Nam thì
