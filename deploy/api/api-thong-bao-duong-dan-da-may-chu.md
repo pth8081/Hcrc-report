@@ -27,7 +27,8 @@ tác) phải tự gọi ĐÚNG đường dẫn tương ứng.
 
 Request/response của **CẢ 2 dòng trên giống hệt nhau** (cùng JSON body
 `{ "voucherCode": "...", "scanMethod": "..." }`, cùng cấu trúc response) —
-chỉ khác đường dẫn.
+chỉ khác đường dẫn. Quy tắc hết hạn cũng giống nhau: voucher hết hạn bị từ chối ở cả 2 máy chủ, ngày hết hạn vẫn dùng được tới 23:59:59 giờ
+Việt Nam.
 
 ## 3. Quyền gọi — mỗi API key cần được cấp đúng mã
 

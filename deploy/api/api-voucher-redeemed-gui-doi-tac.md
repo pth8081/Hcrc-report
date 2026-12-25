@@ -1,5 +1,12 @@
 # API tra cứu Voucher đã dùng — dành cho đối tác
 
+Phiên bản: 1.1 · Ngày phát hành: 25/12/2026
+
+> **Thay đổi ở bản 1.1**
+> - `DUE_DATE` nay là đúng 23:59:59 ngày hết hạn, giờ Việt Nam. Trước đây lệch 7 tiếng. Đối tác chỉ lấy 10 ký tự đầu thì ngày không đổi.
+> - Sửa mô tả `StkId`: là siêu thị ghi trên thẻ voucher, **không phải** nơi khách dùng. API không đổi.
+> - Nói rõ lượt thu hồi bị huỷ không được báo lại (mục 3). API không đổi.
+
 **Hệ thống cung cấp:** HCRC API Server
 **Base URL:** `/api/v1/realtime/voucher-redeemed`
 **Xác thực:** bắt buộc header `X-API-Key: <api-key-được-HCRC-cấp>` — key
@@ -32,7 +39,7 @@ chuẩn hoá trước khi tra).
   "VALUE_AMT": 200000,
   "BAL_AMT": 0,
   "ISS_DATE": "2026-01-01T00:00:00.000Z",
-  "DUE_DATE": "2026-12-31T00:00:00.000Z"
+  "DUE_DATE": "2026-12-31T16:59:59.000Z"
 }
 ```
 
@@ -42,8 +49,8 @@ chuẩn hoá trước khi tra).
 | `STATUS` | LUÔN bằng `0` ở API này (nghĩa là "đã sử dụng") — chỉ trả ra để tham khảo, không cần kiểm tra lại |
 | `VALUE_AMT` | Giá trị voucher |
 | `BAL_AMT` | Số dư còn lại (voucher dùng 1 lần là thu luôn, thường bằng 0 sau khi đã dùng) |
-| `ISS_DATE` | Ngày phát hành |
-| `DUE_DATE` | Ngày hết hạn |
+| `ISS_DATE` | Ngày phát hành. Chỉ lấy 10 ký tự đầu, không đổi múi giờ |
+| `DUE_DATE` | Thời điểm hết hạn, giờ UTC: `2026-12-31T16:59:59.000Z` là 23:59:59 ngày 31/12/2026 giờ Việt Nam. `null` nếu không có hạn |
 
 **404 — mã CHƯA sử dụng, HOẶC không tồn tại** (2 trường hợp trả về CÙNG 1
 lỗi, không phân biệt — tránh để lộ voucher thật chưa dùng của người khác):
@@ -87,7 +94,7 @@ Ví dụ: `GET /api/v1/realtime/voucher-redeemed/list?page=1&pageSize=200`
     { "key": "DUE_DATE", "label": "DUE_DATE" }
   ],
   "rows": [
-    { "CARD_ID": "E34000089252", "STATUS": 0, "VALUE_AMT": 200000, "BAL_AMT": 0, "ISS_DATE": "2026-01-01T00:00:00.000Z", "DUE_DATE": "2026-12-31T00:00:00.000Z" }
+    { "CARD_ID": "E34000089252", "STATUS": 0, "VALUE_AMT": 200000, "BAL_AMT": 0, "ISS_DATE": "2026-01-01T00:00:00.000Z", "DUE_DATE": "2026-12-31T16:59:59.000Z" }
   ]
 }
 ```
@@ -166,9 +173,13 @@ Ví dụ: `GET /api/v1/vouchers/redeemed/since?sinceId=1050&pageSize=200`
 |---|---|
 | `Barcode` | Mã voucher CHUẨN (CARD_ID) |
 | `ValueAmt` | Giá trị voucher |
-| `StkId` | Mã chi nhánh/kho nơi voucher được thu hồi |
+| `StkId` | Mã kho của siêu thị **ghi sẵn trên thẻ voucher**. **Không phải nơi khách dùng voucher**: ứng dụng thu hồi hiện không gửi siêu thị lên. Không dùng trường này để đối soát theo siêu thị |
 | `TransNum` | Mã giao dịch thu hồi HCRC tự sinh — giá trị `RECONCILED` nghĩa là voucher được HỆ THỐNG HCRC tự phát hiện đã dùng (không qua đúng API thu hồi chuẩn, vd dữ liệu lịch sử cũ), không phải lỗi |
 | `RedeemedAt` | Thời điểm thu hồi (hoặc thời điểm HCRC PHÁT HIỆN ra, với dòng `TransNum="RECONCILED"`) |
+
+**Lượt thu hồi bị huỷ**: danh sách này chỉ thêm, không có dòng báo huỷ. Nếu một lượt thu hồi bị huỷ ở cửa hàng và voucher được trả về "chưa dùng", dòng
+đã gửi trước đó vẫn còn; voucher được dùng lại sau đó cũng có thể không có dòng mới. Cần biết trạng thái hiện tại của 1 voucher thì tra theo mục 1:
+trả `404` nghĩa là voucher đó đang không ở trạng thái "đã dùng".
 
 **⚠️ `columns`/`rows` chỉ gồm những trường HCRC đã CẤU HÌNH cho ĐÚNG API
 key của quý đối tác** — có thể KHÁC bảng trên nếu HCRC đã tuỳ chỉnh (ít

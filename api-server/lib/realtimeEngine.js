@@ -24,6 +24,7 @@
 // vào câu SQL. Giống hệt etl/lib/tableSyncEngine.js.
 const { sql, getPool } = require('../db');
 const { getPoolForDataSource } = require('./dataSourcePool');
+const { expiryMoment } = require('./voucherExpiry');
 
 const IDENT_RE = /^[A-Za-z0-9_]+$/;
 
@@ -37,6 +38,12 @@ function quoteIdent(name) {
 }
 
 class NotFoundError extends Error {}
+
+// Hạn dùng voucher trả ra đúng 23:59:59 giờ Việt Nam, giống /vouchers/check (bản 14.97, xem lib/voucherExpiry.js).
+function fixVoucherExpiry(def, row) {
+  if (!row || !(row.DUE_DATE instanceof Date) || def.TableName.toUpperCase() !== 'PMCRDINF' || !def.columns.includes('DUE_DATE')) return row;
+  return { ...row, DUE_DATE: expiryMoment(row.DUE_DATE) };
+}
 
 async function loadEndpointDef(endpoint) {
   const adminPool = await getPool('ADMIN');
@@ -120,7 +127,7 @@ async function runLookup(endpoint, keyValue) {
   if (result.recordset.length > 1) {
     console.warn(`⚠️  [realtime:${endpoint}] khoá "${keyValue}" khớp NHIỀU HƠN 1 dòng sau JOIN — LookupJoinColumn "${def.LookupJoinColumn}" có thể không unique trên "${def.JoinSchema}.${def.JoinTable}". Trả về dòng đầu tiên (không đảm bảo dòng nào), kiểm tra lại cấu hình endpoint.`);
   }
-  return { columns: allColumns, row: result.recordset[0] || null };
+  return { columns: allColumns, row: fixVoucherExpiry(def, result.recordset[0]) || null };
 }
 
 // Danh sách phân trang (vd GET /v1/realtime/inventory/list).
@@ -167,7 +174,7 @@ async function runList(endpoint, { page = 1, pageSize = 200 } = {}) {
   // columns luôn [{key,label}] — cùng khuôn dạng với GET /v1/reports/:reportId/run
   // (xem lib/reportEngine.js:describeColumns()), dù endpoint realtime chưa có
   // khái niệm cột công thức/nhãn riêng như báo cáo.
-  return { page, pageSize, columns: allColumns.map(c => ({ key: c, label: c })), rows };
+  return { page, pageSize, columns: allColumns.map(c => ({ key: c, label: c })), rows: rows.map(r => fixVoucherExpiry(def, r)) };
 }
 
 module.exports = { runLookup, runList, assertSafeIdentifier, NotFoundError };

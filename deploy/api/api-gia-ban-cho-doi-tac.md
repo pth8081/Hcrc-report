@@ -1,7 +1,14 @@
 # Tài liệu API — Giá bán theo mã hàng (dành cho đối tác)
 
-Phiên bản: 1.0 · Ngày phát hành: (điền ngày triển khai thật)
+Phiên bản: 1.1 · Ngày phát hành: 25/12/2026
 Liên hệ kỹ thuật: đội IT BRGMART
+
+> **Thay đổi ở bản 1.1** (cần xem lại cách xử lý lỗi, xem mục 6)
+> - Quét mã vạch đã chuyển sang mặt hàng khác nay ra đúng giá của mặt hàng mới. Mã vạch đã gỡ thì trả `404`.
+> - Mã lỗi **mới `409`**: mã vạch đang khai cho nhiều mặt hàng, không xác định được giá.
+> - Mặt hàng chưa khai giá (giá 0 đồng) nay trả `404`. Trước đây trả `200` với `giaApDung` = 0.
+> - Mã lỗi `503` khi tạm thời chưa đọc được danh sách siêu thị. Trước đây trả nhầm `404`.
+> - Ứng dụng phải coi mọi mã khác `200` là "chưa có giá": không cho bán, không tính 0 đồng.
 
 ## 1. Tổng quan
 
@@ -81,10 +88,10 @@ lỗi `400`.
 | `maVach` | chuỗi hoặc `null` | Mã vạch MẶC ĐỊNH (EAN-13) — `null` nếu chưa khai |
 | `dsMaVach` | mảng chuỗi (có thể rỗng `[]`) | **TOÀN BỘ** mã vạch đã đăng ký của mặt hàng này (gồm cả `maVach`) — 1 mặt hàng có thể có NHIỀU mã vạch. Nếu hệ thống đối tác tự lưu/đối chiếu mã vạch phía mình, dùng `dsMaVach` (không chỉ `maVach`) để tránh bỏ sót mã vạch phụ hợp lệ (bản 10.78) |
 | `donViTinh` | chuỗi hoặc `null` | Đơn vị tính của giá, ví dụ `Hộp`, `Gói`, `Chai`, `Kg`. Mọi giá trong API là giá của **1 đơn vị** này; hàng cân thì là giá 1 kg. `null` nếu mã hàng chưa khai đơn vị |
-| `giaThuong` | số | Giá bán thường (chưa áp khuyến mại) |
+| `giaThuong` | số | Giá bán thường (chưa áp khuyến mại). Bằng `0` khi mặt hàng chưa khai giá thường nhưng đang có khuyến mại, khi đó vẫn tính tiền theo `giaApDung` |
 | `giaKhuyenMai` | số hoặc `null` | Giá SAU khi áp khuyến mại đang hiệu lực tại đúng siêu thị này. Có nhiều khuyến mại cùng lúc (cả vùng, riêng siêu thị) thì là giá thấp nhất, giống quầy thu ngân. `null` nếu không có khuyến mại nào |
 | `coKhuyenMai` | số | `1` nếu `giaKhuyenMai` đang có giá trị, `0` nếu không. Là số, không phải `true`/`false` |
-| `giaApDung` | số | **Giá để tính tiền cho khách**: có giá khuyến mại thì là giá khuyến mại, không có thì là giá thường. Đối tác chỉ cần đọc trường này |
+| `giaApDung` | số | **Giá để tính tiền cho khách**: có giá khuyến mại thì là giá khuyến mại, không có thì là giá thường. Luôn lớn hơn 0. Đối tác chỉ cần đọc trường này |
 | `capNhatLuc` | chuỗi ISO 8601 (giờ UTC, cộng 7 giờ ra giờ Việt Nam) | Lần gần nhất BRGMART ghi nhận **giá của đúng mã này tại siêu thị này thay đổi**, gồm cả lúc khuyến mại bắt đầu hoặc kết thúc. Giá không đổi thì mốc này giữ nguyên (kể cả khi chỉ đổi tên hàng, mã vạch hoặc đơn vị tính), nên 1 mã có mốc cũ không có nghĩa là giá sai. Muốn biết hệ thống giá còn chạy không thì xem mốc **mới nhất trong nhiều mã**: phải là hôm nay hoặc hôm qua |
 
 > Khuyến mại chỉ có khi mua đủ số lượng (ví dụ mua từ 30 sản phẩm) không nằm trong API này: `giaApDung` là giá khi mua lẻ.
@@ -111,8 +118,10 @@ curl "https://api.brgmart.vn/api/v1/reports/gia-ban/run?maVach=8934696001589&maD
 | `400` | Thiếu `maDiem`, hoặc thiếu cả `maHang` lẫn `maVach` | Kiểm tra lại tham số |
 | `401` | Thiếu/sai `X-API-Key` | Kiểm tra lại header |
 | `403` | API key hợp lệ nhưng chưa được cấp quyền gọi báo cáo này | Liên hệ IT BRGMART xác nhận quyền |
-| `404` | Không tìm thấy mã Điểm, không xác định được vùng giá cho siêu thị đó, hoặc không có giá cho đúng mã hàng này | Kiểm tra lại `maHang`/`maDiem`, hoặc mã hàng chưa khai giá ở vùng này |
+| `404` | Không tìm thấy mã Điểm, không xác định được vùng giá cho siêu thị đó, mã vạch đã gỡ, hoặc mã hàng chưa có giá (kể cả khai giá 0 đồng) | Kiểm tra lại `maHang`/`maDiem`; báo thu ngân mã này chưa có giá |
+| `409` | Mã vạch đang khai cho nhiều mặt hàng. Nội dung `error` ghi rõ các mã hàng | Tra lại bằng `maHang`, hoặc gọi nhân viên; báo IT BRGMART sửa mã vạch. Gọi lại ngay không có tác dụng |
 | `429` | Gọi quá tần suất cho phép | Thử lại sau, xem header `Retry-After` |
+| `503` | Tạm thời chưa đọc được danh sách siêu thị | Thử lại sau ít phút |
 | `500` | Lỗi phía máy chủ BRGMART | Thử lại sau; báo IT BRGMART nếu lặp lại nhiều lần |
 
 ---
@@ -148,6 +157,8 @@ curl "https://api.brgmart.vn/api/v1/reports/gia-ban/run?maVach=8934696001589&maD
   báo lỗi `404`, không trả giá của vùng khác. Trước đó API gộp
   mọi vùng rồi lấy đại 1 dòng nên có thể trả giá thường cho hàng đang khuyến mại. Code: `api-server/lib/zoneLookup.js`.
 - **`giaApDung`**: `giaKhuyenMai` nếu lớn hơn 0, ngược lại `giaThuong`.
+- **Giá thường bằng 0 (bản 14.97)** là chưa khai giá: không có khuyến mại thì trả `404` như mã không có giá. Đang có khuyến mại thì vẫn trả
+  giá khuyến mại (quy tắc A9), `giaThuong` giữ `0`.
 - VIEW gộp: `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Giá bán theo SKU (DSMART16).sql` (tạo
   `dbo.vw_GiaBanTheoSKU`, nối `RTPRICE` + `SKU_DEF`).
 - `dbo.BARCODE` (bản 10.75) — 1 mã hàng CÓ THỂ có NHIỀU mã vạch (cột
@@ -167,6 +178,20 @@ số dòng `RTPRICE` không có ngày nào. Sau mỗi lượt, job so thẳng gi
 (`etl/lib/giaBanReconcile.js`): 15 phút/lần với dòng khuyến mại, 1 giờ/lần với toàn bộ. Khởi động lại ETL thì lượt kế tiếp so
 toàn bộ. Giá không ngày ghi với `EventDate = 1900-01-01`: 2 mã giá trùng mã hàng trong 1 vùng thì API vẫn chọn dòng có ngày.
 Giá đã xoá ở DSMART thì vẫn giữ trên DWH.
+
+**Mã vạch đã gỡ hoặc chuyển mặt hàng (bản 14.97)**: job "Mã vạch theo SKU - Live" chỉ thêm và sửa, nên mã vạch đã chuyển sang mặt hàng khác vẫn còn
+dòng của mặt hàng cũ trong DWH, và API có thể trả giá của mặt hàng cũ. Cách xử lý:
+1. Mỗi lượt job ghi lại mọi mã vạch còn trên DSMART. Ghi xong cả lượt mới lưu mốc "lượt này bắt đầu lúc nào" (`etl/lib/snapshotDay.js`).
+2. API chỉ dùng mã vạch được ghi từ mốc đó trở đi (`api-server/lib/barcodeLookup.js`). Job lỡ lượt, lỗi hoặc chạy dở thì mốc giữ nguyên, không mất
+   mã vạch nào. Chưa có mốc nào thì dùng mọi mã vạch như trước.
+3. Lượt gần nhất có ít hơn nửa số mã vạch đang lưu thì coi là nguồn trả thiếu: API dùng tạm cả danh sách cũ và ghi cảnh báo vào log.
+4. Mã vạch thuộc 2 mặt hàng cùng lúc trên DSMART: trả `409`, không chọn đại. Log của `hcrc-api-server` ghi mã vạch và các mã hàng.
+   Mã vừa chuyển cũng có thể gặp `409` trong vài phút, tới khi job chạy xong và API đọc lại danh sách.
+
+DSMART đổi mã vạch thì API theo kịp trong khoảng 20 phút (job 15 phút, API đọc lại 5 phút). Cần cột `ForceSinglePassExtract` của job này bằng 1, chạy
+lại `etl/scripts/seedMaVachSync.js` là có. Tắt cột này thì mốc không được cập nhật, mã vạch đã chuyển sẽ ra lỗi `409`.
+
+Bản 14.97 cũng sửa lỗi: mã vạch bị gỡ quá 3 ngày rồi khai lại làm job này dừng hẳn với lỗi "Chặn đồng bộ...".
 
 **Đơn vị tính (bản 14.78)** lấy từ `SKU_DEF.UNIT_DESC`, khớp với tem giá ở siêu thị (kiwi 1001333876: Hộp). Không dùng `UNIT_SYMB`: để
 trống ở hơn 63.000 mã và nhiều mã ghi đơn vị thùng (`TN`) trong khi giá là giá 1 đơn vị lẻ (`RTPRICE.UNITCONV = 1` ở mọi dòng giá đang
@@ -237,6 +262,10 @@ thật>'` để lấy mã vạch nào có `ISDEFAULT = 0` → gọi API với m�
 PHẢI ra ĐÚNG kết quả giống hệt (trước bản 10.75, trường hợp này sẽ báo
 sai "Không tìm thấy giá" dù mã vạch hợp lệ).
 
+Kiểm tra mã vạch chuyển mặt hàng: chạy trên `DSMART16`
+`SELECT RTRIM(BARCODE) MaVach, COUNT(DISTINCT SKU_ID) SoMatHang FROM dbo.BARCODE WHERE RTRIM(BARCODE) <> '' GROUP BY RTRIM(BARCODE) HAVING COUNT(DISTINCT SKU_ID) > 1`.
+Mã nào hiện ra thì API trả `409`, cần sửa trên DSMART.
+
 Thử `maDiem` không tồn tại → phải trả `404` (không phải `500`). Thử thiếu
 `maDiem`, hoặc thiếu cả `maHang` lẫn `maVach` → phải trả `400`.
 
@@ -253,6 +282,7 @@ LÀ MÃ HÀNG THẬT, có giá đầy đủ ở MỌI vùng giá, KHÔNG thiếu
 nhân THẬT là app gửi các mã này lên dưới tham số `maVach` (không phải
 `maHang`), nên `lib/barcodeLookup.js:loadBarcodeLookup()` không dịch được
 (giá trị đó không phải mã vạch đã đăng ký trong `dbo.BARCODE`).
+(Từ bản 14.97 hàm này đổi tên thành `findSkusByBarcode()`.)
 
 **Đã sửa**: `routes/v1/reports.js:handleSingleLookup()` — khi `maVach`
 KHÔNG khớp được mã vạch nào qua `loadBarcodeLookup()`, THỬ LẠI coi nguyên

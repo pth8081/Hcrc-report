@@ -1387,6 +1387,9 @@ này** — vẫn phải tự bỏ ký tự `C` đầu TRƯỚC khi gọi nếu d
 quát đó thay route cố định `/vouchers/redeem` (cố ý KHÔNG đụng vào phần
 ghi/redeem khi thêm tính năng này — xem deploy/api/api-voucher-check-redeem.md).
 
+**Hết hạn (bản 14.97)**: `/vouchers/check` và `/redeem` chỉ nhận voucher `STATUS = 1` còn hạn, tính tới hết ngày `DUE_DATE` giờ Việt Nam. Bảng quy tắc:
+`deploy/api/api-voucher-check-redeem.md` mục 2. "Endpoint realtime" và "Endpoint ghi" tự cấu hình thì không kiểm tra hạn.
+
 Quyết định đã chốt với người dùng: voucher **dùng 1 lần là thu luôn** (không
 theo số dư trừ dần), và **ghi thẳng vào bảng đang có** (`PMCRDINF`) — KHÔNG
 tạo bảng riêng của HCRC để lưu trạng thái "đã dùng".

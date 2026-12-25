@@ -1,5 +1,13 @@
 # Tài liệu API — Kiểm tra trạng thái Voucher (chỉ đọc) — dành cho đối tác
 
+Phiên bản: 1.1 · Ngày phát hành: 25/12/2026
+
+> **Thay đổi ở bản 1.1** (code đang chạy không bắt buộc phải sửa)
+> - Voucher **đã hết hạn** nay trả `status: "INVALID"`, `canRedeem: false`. Trước đây vẫn trả `UNUSED` và đối tác phải tự so `expiryDate`.
+> - Voucher không ở trạng thái được sử dụng (chưa kích hoạt, bị khoá...) cũng trả `INVALID`.
+> - Thêm trường `reason`. Muốn hiện "Đã hết hạn" thay vì "Mã không hợp lệ" thì đọc trường này.
+> - `expiryDate` nay là đúng 23:59:59 ngày hết hạn, giờ Việt Nam. Trước đây lệch 7 tiếng.
+
 **Hệ thống cung cấp:** HCRC API Server
 **Base URL:** `/api/v1/vouchers`
 **Xác thực:** bắt buộc header `X-API-Key: <api-key-được-HCRC-cấp>` (API key riêng cho hệ thống của quý đối tác, cấp lúc kết nối — mất key cần báo HCRC luân chuyển key mới, không lấy lại được key cũ)
@@ -57,8 +65,8 @@ trước khi tra cứu.
     "status": "UNUSED",
     "voucherSerial": "SR-000123",
     "valueAmt": 200000,
-    "issueDate": "2026-01-01T00:00:00Z",
-    "expiryDate": "2026-12-31T23:59:59Z"
+    "issueDate": "2026-01-01T00:00:00.000Z",
+    "expiryDate": "2026-12-31T16:59:59.000Z"
   }
 }
 ```
@@ -82,33 +90,57 @@ trước khi tra cứu.
   "data": {
     "canRedeem": false,
     "status": "INVALID",
+    "reason": "NOT_FOUND",
     "message": "Voucher khong hop le hoac khong ton tai."
   }
 }
 ```
 
+**200 — hết hạn, hoặc không ở trạng thái được sử dụng** (từ 25/12/2026):
+```json
+{
+  "success": true,
+  "data": {
+    "canRedeem": false,
+    "status": "INVALID",
+    "reason": "EXPIRED",
+    "message": "Voucher da het han su dung.",
+    "expiryDate": "2026-12-31T16:59:59.000Z"
+  }
+}
+```
+`reason` cho biết vì sao voucher là `INVALID`:
+
+| `reason` | Ý nghĩa |
+|---|---|
+| `NOT_FOUND` | Mã không tồn tại |
+| `EXPIRED` | Đã hết hạn. Có kèm `expiryDate` |
+| `NOT_ACTIVE` | Mã có thật nhưng không ở trạng thái được sử dụng (chưa kích hoạt, bị khoá...) |
+
 | Trường | Ý nghĩa |
 |---|---|
-| `status` | `UNUSED` (còn dùng được) / `USED` (đã dùng) / `INVALID` (không hợp lệ/không tồn tại) — lưu đúng giá trị này vào hệ thống nội bộ của quý đối tác |
+| `status` | `UNUSED` (còn dùng được) / `USED` (đã dùng) / `INVALID` (không dùng được: không tồn tại, hết hạn, chưa kích hoạt..., xem `reason`) — lưu đúng giá trị này vào hệ thống nội bộ của quý đối tác |
 | `canRedeem` | Cờ tiện dùng, tương đương `status === "UNUSED"` — `true` nghĩa là voucher CÒN DÙNG ĐƯỢC tại thời điểm gọi, KHÔNG phải là quyền/hành động xác nhận thu hồi (tài liệu này không cấp quyền đó) |
 
-### ⚠️ `status`/`canRedeem` KHÔNG tự tính hết hạn — phải tự so `expiryDate`
+### Trạng thái nên hiện trên ứng dụng của đối tác
 
-`status`/`canRedeem` chỉ phản ánh voucher đã được **thu hồi (redeem) qua hệ
-thống HCRC hay chưa** — KHÔNG kiểm tra `expiryDate` (ngày hết hạn). Một
-voucher CHƯA thu hồi nhưng ĐÃ QUA ngày hết hạn vẫn trả về
-`status: "UNUSED"`/`canRedeem: true` y như voucher còn hạn bình thường.
-
-**Quý đối tác tự kết hợp CẢ 2 điều kiện** để xác định trạng thái hiển thị
-đúng trên app của mình (so `expiryDate` với ngày giờ hiện tại phía đối
-tác):
-
-| `status` trả về | So `expiryDate` với hiện tại | Trạng thái cập nhật vào app đối tác |
+| `status` | `reason` | Trạng thái |
 |---|---|---|
-| `INVALID` | (không áp dụng) | Mã không hợp lệ/không tồn tại |
-| `USED` | (không áp dụng) | Đã sử dụng |
-| `UNUSED` | Còn hạn (`expiryDate` ≥ hiện tại) | Còn dùng được |
-| `UNUSED` | Đã qua hạn (`expiryDate` < hiện tại) | Đã hết hạn — **lưu ý**: hệ thống HCRC hiện KHÔNG tự chặn thu hồi voucher đã qua hạn (chỉ kiểm tra đã dùng/chưa dùng, không kiểm tra `expiryDate` lúc xác nhận thu hồi) — quý đối tác cần TỰ áp dụng quy tắc hết hạn này trên app của mình nếu muốn từ chối voucher quá hạn trước khi cho khách sử dụng |
+| `UNUSED` | (không có) | Còn dùng được |
+| `USED` | (không có) | Đã sử dụng |
+| `INVALID` | `NOT_FOUND` | Mã không hợp lệ hoặc không tồn tại |
+| `INVALID` | `EXPIRED` | Đã hết hạn |
+| `INVALID` | `NOT_ACTIVE` | Chưa được phép sử dụng |
+
+Trạng thái là của lúc gọi. Voucher đang `UNUSED` mà lưu lại để hiện về sau thì vẫn cần so `expiryDate` với giờ hiện tại, hoặc gọi lại `/check`.
+
+### Hạn sử dụng (`expiryDate`)
+
+- Voucher dùng được **tới hết ngày hết hạn** (23:59:59 giờ Việt Nam). HCRC tự chặn voucher hết hạn, đối tác không cần tự tính.
+- `expiryDate` là đúng thời điểm hết hạn, ghi theo giờ UTC: `2026-12-31T16:59:59.000Z` là 23:59:59 ngày 31/12/2026 giờ Việt Nam. Muốn hiện
+  ngày thì đổi sang giờ Việt Nam.
+- `expiryDate` là `null` nếu voucher không có hạn: vẫn dùng được.
+- `issueDate` chỉ có ý nghĩa phần ngày: lấy 10 ký tự đầu, không đổi múi giờ.
 
 **400 — lỗi input:**
 ```json

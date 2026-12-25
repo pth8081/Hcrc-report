@@ -128,11 +128,16 @@ app.use('/api/v1', corsAllowlist);
 // log tổng hợp, không phân mảnh theo worker) làm lớp chặn thật sự khi
 // nghiêm trọng; giới hạn RIÊNG từng đối tác (lib/consumerRateLimit.js) mới
 // là ngưỡng SLA thật, cũng đã ghi chú đánh đổi tương tự ở đó.
+//
+// Bản 14.97: lượt của đối tác đã xác thực và có giới hạn riêng được trả lại ngay khi xử lý xong, nếu không thì đặt đối tác 600 lượt/phút vẫn bị
+// chặn ở 120. Còn tính vào đây: gọi sai key, lấy token, /health, và đối tác đặt giới hạn riêng = 0.
 app.use('/api/v1', rateLimit({
   windowMs: 60 * 1000,
   limit: parseInt(process.env.RATE_LIMIT_PER_MINUTE || '120', 10),
   standardHeaders: true,
-  legacyHeaders: false
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (req) => !!req.hasOwnRateLimit
 }));
 app.use('/api/v1', requestLogger); // ghi log + "kết nối hiện tại" — không chặn phản hồi, xem lib/requestLogger.js
 

@@ -89,7 +89,7 @@ liên quan chia sẻ nhầm 1 cổng quyền. Đối tác ĐANG dùng `realtime`
 Response:
 - Còn dùng được: `{"success": true, "data": {"canRedeem": true, "status": "UNUSED", "voucherSerial": "...", "valueAmt": ..., "issueDate": "...", "expiryDate": "..."}}`
 - Đã dùng: `{"success": true, "data": {"canRedeem": false, "status": "USED", "message": "..."}}`
-- Không hợp lệ/không tồn tại: `{"success": true, "data": {"canRedeem": false, "status": "INVALID", "message": "..."}}`
+- Không tồn tại, hết hạn, trạng thái lạ: `{"success": true, "data": {"canRedeem": false, "status": "INVALID", "reason": "...", "message": "..."}}`
 
 `voucherSerial` map tạm vào `CARD_ID` (PMCRDINF không có cột "serial"
 riêng) — đối chiếu lại với team app nếu họ cần đúng 1 mã khác.
@@ -101,6 +101,29 @@ Response:
 - Đã dùng từ trước (gọi trùng/race): `{"success": false, "data": {"success": false, "status": "USED", "message": "..."}}`
 - Không tìm thấy mã: `404 {"error": "Khong tim thay ma"}`
 - Thiếu/sai `voucherCode`: `400 {"success": false, "message": "..."}`
+
+**Chặn voucher hết hạn và trạng thái lạ (bản 14.97, người dùng chốt 25/12/2026)**: chỉ voucher `STATUS = 1` và còn hạn mới dùng được, ở cả `/check` và
+`/redeem`, mọi máy chủ (HCRC, Fuji).
+
+| Tình trạng | `/check` | `/redeem` |
+|---|---|---|
+| `STATUS = 0` (kể cả đã quá hạn) | `USED` | `success: false`, `USED` |
+| `STATUS` khác 1 và 0, hoặc trống | `INVALID`, `reason: NOT_ACTIVE` | `success: false`, `INVALID`, `reason: NOT_ACTIVE` |
+| `STATUS = 1`, quá hạn | `INVALID`, `reason: EXPIRED`, kèm `expiryDate` | `success: false`, `INVALID`, `reason: EXPIRED` |
+| `STATUS = 1`, còn hạn hoặc không có hạn | `UNUSED` | `REDEEMED` |
+| Không có mã | `INVALID`, `reason: NOT_FOUND` | `404` |
+
+- Hạn tính theo **ngày** của `DUE_DATE`, dùng được tới 23:59:59 ngày đó giờ Việt Nam, dù DSMART lưu 00:00 hay 23:59. Không có hạn là `DUE_DATE` trống hoặc
+  1900-01-01. Code: `api-server/lib/voucherExpiry.js`.
+- Dùng lại `status: INVALID` mà app đã xử lý, chỉ thêm `reason`, nên app cũ không phải sửa.
+- Điều kiện nằm ngay trong câu `UPDATE` thu hồi, nên vẫn chỉ 1 lượt thành công khi nhiều lượt gọi cùng lúc.
+- Hết hạn, trạng thái lạ không bị tính là "dò mã". Chỉ mã không tồn tại mới tính.
+- `expiryDate`, và `DUE_DATE` của các endpoint realtime đọc bảng `PMCRDINF` (`voucher-redeemed`, `voucher-check`), trả đúng thời điểm hết hạn theo giờ UTC. Trước
+  đó giờ Việt Nam bị gửi như giờ UTC nên lệch 7 tiếng.
+
+Trước khi triển khai, chạy trên từng máy chủ voucher (HCRC: `172.16.70.20`, `DSMART16`; và máy chủ Fuji):
+`SELECT STATUS, COUNT(*) SoThe, SUM(CASE WHEN DUE_DATE < CAST(GETDATE() AS DATE) THEN 1 ELSE 0 END) QuaHan, MIN(DUE_DATE) HanSomNhat FROM dbo.PMCRDINF GROUP BY STATUS;`
+Nếu voucher đang bán ra lại mang `STATUS` khác 1 thì dừng, hỏi lại trước khi triển khai.
 
 `transNum` do api-server TỰ SINH (`yyMMddHHmmss` giờ UTC + 6 ký tự ngẫu
 nhiên) — KHÔNG phải số giao dịch thật của DSMART16 (không ghi `PMCRDRCV`,

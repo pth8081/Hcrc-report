@@ -77,6 +77,8 @@ function requireApiKey(...requiredScopes) {
       const result = await authenticate(req);
       if (result.error) return res.status(401).json({ error: result.error });
       const consumer = result;
+      // Giới hạn chung theo IP ở server.js không tính lượt của đối tác đã xác thực và có giới hạn riêng (bản 14.97).
+      req.hasOwnRateLimit = consumer.rateLimitPerMinute > 0;
 
       const rateCheck = checkConsumerRateLimit(consumer);
       if (!rateCheck.allowed) {

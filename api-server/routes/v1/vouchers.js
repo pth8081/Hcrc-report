@@ -76,7 +76,7 @@ function handleCheck(req, res, next, configKey) {
     const voucherCode = readVoucherCode(req, res);
     if (!voucherCode) return;
     const data = await checkVoucher(voucherCode, configKey);
-    if (data.status === 'INVALID') guessGuard.recordInvalidGuess(req.consumer.id);
+    if (data.reason === 'NOT_FOUND') guessGuard.recordInvalidGuess(req.consumer.id);
     else guessGuard.recordValidGuess(req.consumer.id);
     res.json({ success: true, data });
   })().catch(err => {
@@ -99,17 +99,21 @@ function handleRedeem(req, res, next, configKey) {
     const voucherCode = readVoucherCode(req, res);
     if (!voucherCode) return;
 
-    const { result, transNum, valueAmt, redeemedAt } = await redeemVoucher(voucherCode, req.consumer.id, configKey);
+    const { result, reason, message, transNum, valueAmt, redeemedAt } = await redeemVoucher(voucherCode, req.consumer.id, configKey);
     if (result === 'notFound') {
       guessGuard.recordInvalidGuess(req.consumer.id);
       return res.status(404).json({ error: 'Khong tim thay ma' }); // khớp tài liệu app voucher — riêng lỗi này dùng key "error", khác các nhánh khác dùng "success"/"message"
     }
-    guessGuard.recordValidGuess(req.consumer.id); // 'alreadyUsed'/'redeemed' đều là mã CÓ TỒN TẠI, không phải lượt dò sai
+    guessGuard.recordValidGuess(req.consumer.id); // 'alreadyUsed'/'blocked'/'redeemed' đều là mã CÓ TỒN TẠI, không phải lượt dò sai
     if (result === 'alreadyUsed') {
       return res.json({
         success: false,
         data: { success: false, status: 'USED', message: 'Voucher nay da duoc su dung. Vui long quet ma khac.' }
       });
+    }
+    // Hết hạn hoặc trạng thái không dùng được (bản 14.97): cùng khuôn với "đã dùng", status INVALID như /check, thêm `reason`.
+    if (result === 'blocked') {
+      return res.json({ success: false, data: { success: false, status: 'INVALID', reason, message } });
     }
     res.json({
       success: true,
