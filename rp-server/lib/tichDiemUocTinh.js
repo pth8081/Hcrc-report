@@ -77,17 +77,18 @@ async function readBills(range) {
   return bills;
 }
 
-const cache = new Map(); // "từ|đến" -> promise. Tự xoá sau CACHE_MS để trả lại bộ nhớ
+const cache = new Map(); // "từ|đến" -> { id, promise }. Tự xoá sau CACHE_MS để trả lại bộ nhớ
 function cachedBills(range) {
   const key = `${range.from}|${range.to}`;
   if (!cache.has(key)) {
     while (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
     const promise = readBills(range);
-    cache.set(key, promise);
-    const drop = () => { if (cache.get(key) === promise) cache.delete(key); };
+    const id = Symbol(key); // hẹn giờ chỉ giữ id, không giữ promise, để khoảng ngày bị đẩy ra trả lại bộ nhớ ngay
+    cache.set(key, { id, promise });
+    const drop = () => { if ((cache.get(key) || {}).id === id) cache.delete(key); };
     promise.then(() => setTimeout(drop, CACHE_MS).unref(), drop);
   }
-  return cache.get(key);
+  return cache.get(key).promise;
 }
 
 function missingDays(range, days) {
