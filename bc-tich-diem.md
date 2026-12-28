@@ -213,6 +213,7 @@ Chương trình chưa bắt đầu: mọi thay đổi tính từ đầu chương
 | Chương trình kết thúc (hết ngày hoặc MKT bấm "Kết thúc") | Không cộng điểm cho bill mua sau giờ đóng. Vẫn trừ điểm bill trả trong số ngày đã khai (mặc định 7, cộng 2 ngày đợi bill về chậm) rồi tự tắt |
 
 - **Bill mua trong lúc chờ IT bật, hoặc trong lúc tạm dừng, vẫn được cộng bù khi IT bật** (người dùng chốt 28/12/2026): bill mua trong thời gian chương trình là hợp lệ, tính theo ngày mua, không theo ngày IT bật.
+- **Chương trình tặng voucher thì không đồng bộ gì sang DSMART, mặc định luôn chặn** (người dùng chốt 28/12/2026, quy tắc A16), IT cũng không bật được. Hình thức tặng voucher theo mệnh giá mới có demo, chưa code.
 
 **Còn phải xác nhận khi bắt đầu làm** (mới là đề xuất, người dùng chưa chốt):
 1. MKT sửa %, điều kiện, siêu thị hoặc danh sách thẻ thì đồng bộ tự tắt, IT xem rồi bật lại.
