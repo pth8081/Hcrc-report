@@ -23,7 +23,7 @@ Không đổi CSDL, không build trang nào, không khởi động lại service
 3. Xem trước từng tháng lệch, chỉ đọc, ví dụ tháng 9: `node scripts/doiSoatDoanhThuNganhHang.js --thang 2026-09`. Lệnh đọc nặng trên DSMART16_EOM, chạy sau 22h, tránh 3h sáng vì job Lịch sử chạy lúc đó.
 4. **Gửi kết quả bước 2 và 3 để xác nhận trước.** Đúng rồi mới sửa: `node scripts/doiSoatDoanhThuNganhHang.js --thang 2026-09 --confirm`. Báo cáo không bị trống. Riêng tháng đó, các báo cáo cùng nguồn cũng đổi về số đúng: "Báo cáo tổng hợp doanh thu siêu thị", MTD theo kế hoạch, Doanh thu theo ngành hàng, Ngành hàng BRG, DIO, Phủ hàng Core.
 
-Lệnh báo "khác Doanh thu cuối ngày ... nên KHÔNG sửa gì" thì dừng, gửi lại kết quả. Tháng vừa hết thì từ ngày 11 mới sửa được. Bước 2 chỉ so 2 nguồn với nhau: cả 2 cùng sai thì vẫn báo khớp, bước 3 mới so với số gốc DSMART.
+Lệnh báo "khác Doanh thu cuối ngày ... nên KHÔNG sửa gì" thì dừng, gửi lại kết quả. Bước 4 bị ngắt giữa chừng thì chạy lại đúng lệnh đó tới khi báo "khớp DSMART". Tháng vừa hết thì từ ngày 11 mới sửa được. Bước 2 chỉ so 2 nguồn với nhau: cả 2 cùng sai thì vẫn báo khớp, bước 3 mới so với số gốc DSMART.
 
 **Cách kiểm tra**: chạy lại bước 2, mọi tháng phải khớp. Mở "Báo cáo tổng hợp doanh thu siêu thị": Tổng cộng năm trừ dòng TỔNG KHO phải bằng "Doanh thu cuối ngày" từ 01/01 tới cùng ngày, cùng chọn "Gồm cửa hàng đã đóng cửa".
 

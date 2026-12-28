@@ -23,6 +23,7 @@ const CLOSING_ENDS_DAY = 10; // DSMART chốt sổ tháng trước xong trước
 const MONTH_TOLERANCE = 1000000; // so tháng: chênh dưới 1 triệu coi là khớp
 const STORE_DAY_TOLERANCE = 1000; // so từng kho từng ngày trước khi sửa
 const DELETE_CHUNK = 500;
+let fixing = false; // đang ghi dở
 
 const money = (n) => Math.round(n).toLocaleString('vi-VN');
 const isoDay = (d) => new Date(d).toISOString().slice(0, 10);
@@ -48,31 +49,31 @@ function parseArgs(argv, today) {
 }
 
 const amount = (measure) => `ISNULL(TRY_CAST(JSON_VALUE(Measures, '$.${measure}') AS FLOAT), 0)`;
-const REPORT = { domain: DOMAIN, dt: `${amount('DoanhThuBanLe')} + ${amount('DoanhThuBanBuon')}`, all: amount('DoanhThu') }; // dt: cột "Tổng cộng" của báo cáo tổng hợp
-const DAILY = { domain: CHECK_DOMAIN, dt: amount('doanhThu'), all: amount('doanhThu') };
+const REPORT = { domain: DOMAIN, dt: `${amount('DoanhThuBanLe')} + ${amount('DoanhThuBanBuon')}`, all: amount('DoanhThu'), thieu: "CASE WHEN JSON_VALUE(Measures, '$.DoanhThuBanLe') IS NULL THEN 1 ELSE 0 END" }; // dt: cột "Tổng cộng" của báo cáo tổng hợp
+const DAILY = { domain: CHECK_DOMAIN, dt: amount('doanhThu'), all: amount('doanhThu'), thieu: '0' };
 
 /** Doanh thu từng tháng [from, to) đúng như báo cáo đang tính: mỗi mã mỗi ngày lấy dòng ghi mới nhất. */
-async function monthlyTotals(pool, { domain, dt, all }, from, to) {
+async function monthlyTotals(pool, { domain, dt, all, thieu }, from, to) {
   const result = await pool.request().input('domain', sql.VarChar(50), domain).input('from', sql.Date, from).input('to', sql.Date, to).query(`
-    SELECT CONVERT(CHAR(7), EventDate, 120) AS Thang, SUM(DT) AS DT, SUM(TatCa) AS TatCa, COUNT(DISTINCT EventDate) AS SoNgay
-    FROM (SELECT EventDate, ${dt} AS DT, ${all} AS TatCa, ROW_NUMBER() OVER (PARTITION BY EventDate, EntityCode + N'|' ORDER BY SyncedAt DESC) AS Moi
+    SELECT CONVERT(CHAR(7), EventDate, 120) AS Thang, SUM(DT) AS DT, SUM(TatCa) AS TatCa, SUM(CASE WHEN TatCa <> 0 THEN Thieu ELSE 0 END) AS Thieu, COUNT(DISTINCT EventDate) AS SoNgay
+    FROM (SELECT EventDate, ${dt} AS DT, ${all} AS TatCa, ${thieu} AS Thieu, ROW_NUMBER() OVER (PARTITION BY EventDate, EntityCode + N'|' ORDER BY SyncedAt DESC) AS Moi
       FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate < @to) x
     WHERE Moi = 1 GROUP BY CONVERT(CHAR(7), EventDate, 120)`);
-  return new Map(result.recordset.map(r => [r.Thang, { dt: Number(r.DT) || 0, all: Number(r.TatCa) || 0, soNgay: r.SoNgay }]));
+  return new Map(result.recordset.map(r => [r.Thang, { dt: Number(r.DT) || 0, all: Number(r.TatCa) || 0, thieu: r.Thieu, soNgay: r.SoNgay }]));
 }
 const reportTotal = async (pool, thang) => ((await monthlyTotals(pool, REPORT, `${thang}-01`, nextMonth(thang))).get(thang) || { dt: 0 }).dt;
 
 async function compareYear(dwhPool, year, thisMonth) {
   const range = [`${year}-01-01`, `${Number(year) + 1}-01-01`];
   const report = await monthlyTotals(dwhPool, REPORT, ...range), daily = await monthlyTotals(dwhPool, DAILY, ...range);
-  const none = { dt: 0, all: 0, soNgay: 0 }, wrong = [];
+  const none = { dt: 0, all: 0, thieu: 0, soNgay: 0 }, wrong = [];
   for (const thang of [...new Set([...report.keys(), ...daily.keys()])].sort()) {
     const a = report.get(thang) || none, b = daily.get(thang) || none;
     const tolerance = thang === thisMonth ? Math.max(MONTH_TOLERANCE, b.dt * 0.001) : MONTH_TOLERANCE; // tháng đang chạy: 2 nguồn đọc lệch nhau vài phút
-    const ok = near(a.dt, b.dt, tolerance), only232 = !ok && near(a.all, b.dt, tolerance);
+    const ok = near(a.dt, b.dt, tolerance), only232 = !ok && !a.thieu && near(a.all, b.dt, tolerance);
     if (!ok && !only232) wrong.push(thang);
     console.log(`${ok || only232 ? '  ' : '⚠️'} ${thang}: tổng hợp ${money(a.dt)} (${a.soNgay} ngày) | cuối ngày ${money(b.dt)} (${b.soNgay} ngày) | lệch ${money(a.dt - b.dt)}${
-      only232 ? ' (là giao dịch mã 232, không thuộc bán lẻ hay bán buôn, không phải lỗi)' : ''}`);
+      only232 ? ' (là giao dịch mã 232, không thuộc bán lẻ hay bán buôn, không phải lỗi)' : ''}${a.thieu ? `, ${a.thieu} dòng cũ chưa tách bán lẻ, bán buôn` : ''}`);
   }
   if (!wrong.length) { console.log('✅ Mọi tháng 2 nguồn khớp nhau.'); return; }
   const past = wrong.filter(t => t < thisMonth);
@@ -141,7 +142,9 @@ async function fixMonth(dwhPool, thang, confirmed) {
   }
 
   const stale = await findStaleRows(dwhPool, `ds${job.DataSourceId}`, from, to, factsByDay);
+  const staleTotal = stale.reduce((sum, row) => sum + (Number(JSON.parse(row.Measures || '{}').DoanhThu) || 0), 0);
   let fixed = 0;
+  fixing = confirmed;
   for (const [label, dayRows] of rowsByDay) {
     const r = await reconcileDay({
       readSource: async () => ({ rows: dayRows, ...meta }),
@@ -154,8 +157,10 @@ async function fixMonth(dwhPool, thang, confirmed) {
       await dwhPool.request().query(`DELETE FROM dwh.ReportFacts WHERE Domain = '${DOMAIN}' AND Id IN (${stale.slice(i, i + DELETE_CHUNK).map(r => Number(r.Id)).join(', ')})`);
     }
   }
-  console.log(`${confirmed ? '✅ Đã' : 'Sẽ'} thêm hoặc sửa ${fixed} dòng, bỏ ${stale.length} dòng thừa.`);
+  console.log(`${confirmed ? '✅ Đã' : 'Sẽ'} thêm hoặc sửa ${fixed} dòng, bỏ ${stale.length} dòng thừa (doanh thu ${money(staleTotal)}).`);
+  if (!confirmed) stale.slice(0, 5).forEach(row => console.log(`   dòng thừa: ${isoDay(row.EventDate)} mã ${row.EntityCode}, doanh thu ${money(Number(JSON.parse(row.Measures || '{}').DoanhThu) || 0)}`));
   if (!confirmed) { console.log(`Sau khi sửa, báo cáo tổng hợp tháng ${thang} sẽ là ${money(split)}. Đây là xem trước, chưa đổi gì. Thêm --confirm để thực hiện.`); return; }
+  fixing = false;
   const after = await reportTotal(dwhPool, thang);
   console.log(`Báo cáo tổng hợp tháng ${thang} sau khi sửa: ${money(after)}${near(after, split, STORE_DAY_TOLERANCE) ? ', khớp DSMART.' : '. ⚠️ CHƯA khớp DSMART, gửi lại toàn bộ các dòng này để kiểm tra.'}`);
 }
@@ -171,5 +176,6 @@ async function main() {
 
 main().catch((err) => {
   console.error('⛔ Lỗi:', err.message);
+  if (fixing) console.error('⚠️  Tháng này có thể đang sửa dở. Chạy lại đúng lệnh vừa rồi cho tới khi báo "khớp DSMART".');
   process.exit(1);
 });
