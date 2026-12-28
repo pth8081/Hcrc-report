@@ -20,26 +20,26 @@ const VALUE_COLUMN = { key: 'menhGia', label: 'Mệnh giá voucher được tặ
 const detailColumns = (common, keys = DETAIL_KEYS) => keys.map(k => (k === 'menhGia' ? VALUE_COLUMN : common.find(c => c.key === k)));
 const estimateDetailColumns = (common) => detailColumns(common, ESTIMATE_DETAIL_KEYS);
 
-/** Mỗi mệnh giá 1 cột đếm. found: các mệnh giá có thật trong số liệu. */
+/** Mỗi mệnh giá 1 cột đếm. found: các mệnh giá có thật trong số liệu. Trả { values, gop }: gop = còn mệnh giá không có cột riêng. */
 function valueList(program, found) {
   const common = [...new Set(conditionValues(program))];
   const all = [...new Set([...common, ...found])];
-  return (all.length > MAX_VALUE_COLUMNS ? common : all).sort((a, b) => a - b);
+  const values = (all.length > MAX_VALUE_COLUMNS ? common : all).sort((a, b) => a - b);
+  return { values, gop: values.length < all.length };
 }
 const countKey = (value) => `v${value}`;
 /** Số voucher từng mệnh giá = số dòng lên mệnh giá đó trừ số dòng rời mệnh giá đó. values là số nguyên lấy từ CSDL. */
 const countSql = (values) => values.map(v => `, SUM(CASE WHEN VoucherSau = ${Number(v)} THEN 1 ELSE 0 END - CASE WHEN VoucherTruoc = ${Number(v)} THEN 1 ELSE 0 END) AS ${countKey(v)}`).join('');
-function countColumns(values, total) {
-  const known = values.reduce((n, v) => n + Number(total[countKey(v)] || 0), 0);
+function countColumns({ values, gop }) {
   return [
     ...values.map(v => ({ key: countKey(v), label: `Số voucher ${vn(v)}`, width: 0.9 })),
-    ...(known === total.soVoucher ? [] : [{ key: 'vKhac', label: 'Số voucher mệnh giá khác', width: 0.9 }]),
+    ...(!gop ? [] : [{ key: 'vKhac', label: 'Số voucher mệnh giá khác', width: 0.9 }]),
     { key: 'soVoucher', label: 'Tổng số voucher', width: 0.9 }
   ];
 }
 const withOther = (values, row) => ({ ...row, vKhac: row.soVoucher - values.reduce((n, v) => n + Number(row[countKey(v)] || 0), 0) });
 
-const summaryColumns = (values, total) => [
+const summaryColumns = (list) => [
   { key: 'soBillDat', label: 'Số bill đạt', width: 0.8 },
   { key: 'soBillTra', label: 'Số bill trả, huỷ', width: 0.8 },
   { key: 'giaTriMua', label: 'Giá trị mua', width: 1.2 },
@@ -47,7 +47,7 @@ const summaryColumns = (values, total) => [
   { key: 'voucherTang', label: 'Tiền voucher tặng', width: 1.1 },
   { key: 'voucherThu', label: 'Tiền voucher thu hồi', width: 1.1 },
   { key: 'voucherCon', label: 'Tiền voucher còn lại', width: 1.1 },
-  ...countColumns(values, total)
+  ...countColumns(list)
 ];
 
 const conditionText = (c) => `${!c.tu && c.den === null ? 'Mọi giá trị bill' : `Bill từ ${vn(c.tu)} ${c.den === null ? 'trở lên' : `đến dưới ${vn(c.den)}`}`}: tặng 1 voucher ${vn(c.menhGia)} đồng`;
@@ -64,8 +64,8 @@ function sumEstimate(rows, values, labels) {
   for (const r of rows) { out.giaTri += r.giaTri; out.menhGia += r.menhGia; if (countKey(r.menhGia) in out) out[countKey(r.menhGia)] += 1; }
   return withOther(values, out);
 }
-const estimateSummaryColumns = (values, total) => [
-  { key: 'soBillDat', label: 'Số bill đạt', width: 0.8 }, { key: 'giaTri', label: 'Giá trị bill', width: 1.2 }, { key: 'menhGia', label: 'Tiền voucher tặng', width: 1.1 }, ...countColumns(values, total)
+const estimateSummaryColumns = (list) => [
+  { key: 'soBillDat', label: 'Số bill đạt', width: 0.8 }, { key: 'giaTri', label: 'Giá trị bill', width: 1.2 }, { key: 'menhGia', label: 'Tiền voucher tặng', width: 1.1 }, ...countColumns(list)
 ];
 
 module.exports = {

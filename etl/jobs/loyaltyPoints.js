@@ -11,7 +11,7 @@ const { logWarn } = require('../lib/systemLog');
 
 const RECHECK_DAYS = LATE_DAYS; // đọc lại bill của chừng này ngày gần nhất, phòng bill sửa sau khi in hoặc về chậm
 const ID_BATCH = 1000;
-const INSERT_BATCH = 90; // 21 tham số 1 dòng, SQL Server nhận tối đa 2.100
+const INSERT_BATCH = 90; // 22 tham số 1 dòng, SQL Server nhận tối đa 2.100
 // Nhiều bill cùng lúc biến khỏi sổ điểm là DSMART dọn dữ liệu chứ không phải khách huỷ.
 const MISSING_MIN = 20;
 const MISSING_RATE = 0.05;
@@ -66,11 +66,11 @@ async function fetchCancelled(srcPool, fromDay) {
 }
 
 const LEDGER_COLUMNS = `Id, ProgramId, Loai, TransNum, BillGoc, CardId, CustId, StkId, MaDiem, CONVERT(CHAR(10), Ngay, 120) AS Ngay, Gio, GiaTri, DieuKien, PhanTram,
-  DiemChuongTrinh, DiemDsmart, DiemCongThem, TraHet, TrangThaiGhi, SoDuTruoc, DiemTieu, HinhThuc, VoucherTruoc, VoucherSau`;
+  DiemChuongTrinh, DiemDsmart, DiemCongThem, TraHet, TrangThaiGhi, SoDuTruoc, DiemTieu, HinhThuc, VoucherTruoc, VoucherSau, MucVoucherJson`;
 
 const numberOrNull = (v) => (v === null ? null : Number(v));
 const fromLedger = (r) => ({
-  hinhThuc: r.HinhThuc, voucherTruoc: numberOrNull(r.VoucherTruoc), voucherSau: numberOrNull(r.VoucherSau),
+  hinhThuc: r.HinhThuc, voucherTruoc: numberOrNull(r.VoucherTruoc), voucherSau: numberOrNull(r.VoucherSau), mucVoucher: r.MucVoucherJson,
   id: Number(r.Id), programId: r.ProgramId, loai: r.Loai, transNum: r.TransNum, billGoc: r.BillGoc, cardId: r.CardId, custId: r.CustId, stkId: r.StkId, maDiem: r.MaDiem,
   ngay: r.Ngay, gio: r.Gio, giaTri: Number(r.GiaTri), dieuKien: r.DieuKien, phanTram: Number(r.PhanTram),
   diemChuongTrinh: Number(r.DiemChuongTrinh), diemDsmart: Number(r.DiemDsmart), diemCongThem: Number(r.DiemCongThem), traHet: !!r.TraHet, trangThaiGhi: r.TrangThaiGhi,
@@ -94,7 +94,7 @@ async function loadOwnedElsewhere(pool, programIds, fromDay, hinhThuc) {
   return new Set(result.recordset.map(r => r.TransNum));
 }
 
-const FIELDS = ['programId', 'billGoc', 'cardId', 'custId', 'stkId', 'maDiem', 'ngay', 'gio', 'giaTri', 'dieuKien', 'phanTram', 'diemChuongTrinh', 'diemDsmart', 'diemCongThem', 'traHet', 'soDuTruoc', 'diemTieu', 'voucherTruoc', 'voucherSau'];
+const FIELDS = ['programId', 'billGoc', 'cardId', 'custId', 'stkId', 'maDiem', 'ngay', 'gio', 'giaTri', 'dieuKien', 'phanTram', 'diemChuongTrinh', 'diemDsmart', 'diemCongThem', 'traHet', 'soDuTruoc', 'diemTieu', 'voucherTruoc', 'voucherSau', 'mucVoucher'];
 const keyOf = (r) => `${r.hinhThuc}|${r.loai}|${r.transNum}`;
 const sameRow = (a, b) => FIELDS.every(f => (a[f] ?? null) === (b[f] ?? null));
 
@@ -168,7 +168,7 @@ function computeLedger({ programs, ledger, ownedElsewhere, storeOf, source }) {
     rows.push(earn);
     const returns = [...(returnsOf.get(earn.transNum) || new Map()).values()];
     const cancel = huy.get(earn.transNum);
-    if (returns.length || cancel) rows.push(...reversalRows(earn, returns, cancel, storeOf, byId.get(earn.programId)));
+    if (returns.length || cancel) rows.push(...reversalRows(earn, returns, cancel, storeOf, byId.get(earn.programId).soNgayTra));
   }
   return { rows, warnings };
 }
@@ -182,12 +182,12 @@ function insertBatch(tx, rows) {
       p('f', sql.VarChar(20), r.custId), p('g', sql.VarChar(20), r.stkId), p('h', sql.NVarChar(20), r.maDiem), p('i', sql.Date, r.ngay), p('j', sql.VarChar(5), r.gio),
       p('k', sql.BigInt, r.giaTri), p('l', sql.Int, r.dieuKien), p('m', sql.Decimal(5, 2), r.phanTram), p('n', sql.BigInt, r.diemChuongTrinh),
       p('o', sql.BigInt, r.diemDsmart), p('q', sql.BigInt, r.diemCongThem), p('r', sql.Bit, r.traHet ? 1 : 0),
-      p('s', sql.BigInt, r.soDuTruoc), p('t', sql.BigInt, r.diemTieu), p('u', sql.BigInt, r.voucherTruoc), p('v', sql.BigInt, r.voucherSau),
+      p('s', sql.BigInt, r.soDuTruoc), p('t', sql.BigInt, r.diemTieu), p('u', sql.BigInt, r.voucherTruoc), p('v', sql.BigInt, r.voucherSau), p('w', sql.VarChar(2000), r.mucVoucher),
       ...(r.hinhThuc === 'VOUCHER' ? ["'VOUCHER'", "'KHONG_GHI'"] : ["'DIEM'", "'TINH_THU'"]) // voucher không bao giờ ghi sang DSMART (quy tắc A16)
     ].join(', ')})`;
   });
   return request.query(`INSERT INTO dwh.LoyaltyLedger (ProgramId, Loai, TransNum, BillGoc, CardId, CustId, StkId, MaDiem, Ngay, Gio, GiaTri, DieuKien, PhanTram,
-    DiemChuongTrinh, DiemDsmart, DiemCongThem, TraHet, SoDuTruoc, DiemTieu, VoucherTruoc, VoucherSau, HinhThuc, TrangThaiGhi) VALUES ${values.join(', ')}`);
+    DiemChuongTrinh, DiemDsmart, DiemCongThem, TraHet, SoDuTruoc, DiemTieu, VoucherTruoc, VoucherSau, MucVoucherJson, HinhThuc, TrangThaiGhi) VALUES ${values.join(', ')}`);
 }
 
 /** Ghi phần thay đổi. Trả số dòng đã thêm, sửa, xoá. */

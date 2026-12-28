@@ -1349,6 +1349,7 @@ IF COL_LENGTH('dwh.LoyaltyPrograms', 'HinhThuc') IS NULL ALTER TABLE dwh.Loyalty
 IF COL_LENGTH('dwh.LoyaltyLedger', 'HinhThuc') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD HinhThuc VARCHAR(10) NOT NULL CONSTRAINT DF_LoyaltyLedger_HinhThuc DEFAULT 'DIEM';
 IF COL_LENGTH('dwh.LoyaltyLedger', 'VoucherTruoc') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD VoucherTruoc BIGINT NULL;
 IF COL_LENGTH('dwh.LoyaltyLedger', 'VoucherSau') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD VoucherSau BIGINT NULL;
+IF COL_LENGTH('dwh.LoyaltyLedger', 'MucVoucherJson') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD MucVoucherJson VARCHAR(2000) NULL; -- các mức voucher LÚC TẶNG (dòng T), để khách trả hàng thì xét theo đúng mức đó dù chương trình đã sửa
 IF COL_LENGTH('dwh.LoyaltyProgramCards', 'MenhGia') IS NULL ALTER TABLE dwh.LoyaltyProgramCards ADD MenhGia INT NULL; -- mệnh giá voucher riêng của thẻ; NULL = theo điều kiện chung
 GO
 -- 1 bill được hưởng cả 1 chương trình tích điểm lẫn 1 chương trình voucher chạy cùng lúc, nên khoá của sổ điểm có thêm HinhThuc.

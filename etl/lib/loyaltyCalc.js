@@ -168,7 +168,8 @@ function earnRow(programs, bill, store) {
     hinhThuc: voucher ? 'VOUCHER' : 'DIEM', programId: chosen.program.id, loai: 'T', transNum: bill.transNum, billGoc: null,
     cardId: bill.cardId, custId: bill.custId, stkId: bill.stkId, maDiem: store.maDiem, ngay: bill.ngay, gio: bill.gio, giaTri: bill.giaTri,
     dieuKien: chosen.dieuKien, phanTram: chosen.phanTram,
-    diemChuongTrinh: diemDsmart + diemCongThem, diemDsmart, diemCongThem, voucherTruoc: voucher ? 0 : null, voucherSau: voucher ? chosen.diem : null, traHet: false
+    diemChuongTrinh: diemDsmart + diemCongThem, diemDsmart, diemCongThem, voucherTruoc: voucher ? 0 : null, voucherSau: voucher ? chosen.diem : null,
+    mucVoucher: voucher ? JSON.stringify(chosen.program.dieuKien) : null, traHet: false
   };
 }
 
@@ -177,21 +178,22 @@ function earnRow(programs, bill, store) {
  * Bill trả chỉ tính trong vòng soNgayTra ngày kể từ ngày mua; bill huỷ thì luôn trừ (quy tắc A11). cancelled: { ngay, gio } khi bill gốc đã bị huỷ. Chương trình chỉ trừ phần chính nó đã cộng, theo tỷ lệ tiền trả lại trên bill gốc,
  * nên trả hết thì trừ hết, đúng tới từng điểm. Phần của DSMART do DSMART tự trừ.
  */
-function reversalRows(earn, returns, cancelled, storeOf, program) {
+function reversalRows(earn, returns, cancelled, storeOf, soNgayTra) {
   const voucher = earn.hinhThuc === 'VOUCHER';
-  const hanTra = addDays(earn.ngay, program.soNgayTra);
+  const hanTra = addDays(earn.ngay, soNgayTra);
   const rows = [];
   let conTien = earn.giaTri;
   let conDsmart = earn.diemDsmart;
   let conCong = earn.diemCongThem;
-  // Voucher: xét lại theo số tiền còn lại của bill, không bao giờ tăng. Thẻ có mệnh giá riêng thì mọi giá trị bill đều đạt, nên chỉ mất khi trả hết.
+  // Voucher: xét lại theo số tiền còn lại của bill và các mức LÚC TẶNG (điều kiện có thể đã sửa sau đó), không bao giờ tăng. Thẻ có mệnh giá riêng thì mọi giá trị bill đều đạt, nên chỉ mất khi trả hết.
+  const luat = voucher ? { dieuKien: JSON.parse(earn.mucVoucher) } : null;
   let conVoucher = earn.voucherSau;
   const takeVoucher = (tien) => {
     const truoc = conVoucher;
-    if (!voucher) return { voucherTruoc: null, voucherSau: null };
+    if (!voucher) return { voucherTruoc: null, voucherSau: null, mucVoucher: null };
     if (tien <= 0) conVoucher = 0;
-    else if (earn.dieuKien !== 0) conVoucher = Math.min(truoc, (voucherOf(program, tien) || { diem: 0 }).diem);
-    return { voucherTruoc: truoc, voucherSau: conVoucher };
+    else if (earn.dieuKien !== 0) conVoucher = Math.min(truoc, (voucherOf(luat, tien) || { diem: 0 }).diem);
+    return { voucherTruoc: truoc, voucherSau: conVoucher, mucVoucher: null };
   };
   const base = { hinhThuc: earn.hinhThuc, programId: earn.programId, billGoc: earn.transNum, dieuKien: earn.dieuKien, phanTram: earn.phanTram };
   const sorted = returns.filter(r => r.ngay <= hanTra).sort((a, b) => `${a.ngay} ${a.gio} ${a.transNum}`.localeCompare(`${b.ngay} ${b.gio} ${b.transNum}`));

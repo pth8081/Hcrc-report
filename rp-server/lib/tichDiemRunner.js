@@ -316,7 +316,8 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
     maThe: String(filterValues.maThe || '').trim()
   });
   const tangVoucher = isVoucher(program);
-  const values = tangVoucher ? voucher.valueList(program, est.rows.map(r => r.menhGia)) : [];
+  const list = tangVoucher ? voucher.valueList(program, est.rows.map(r => r.menhGia)) : { values: [], gop: false };
+  const { values } = list;
   const sum = tangVoucher ? (rows, labels) => voucher.sumEstimate(rows, values, labels) : sumEstimate;
   const total = sum(est.rows, {});
   const donVi = tangVoucher ? 'đồng tiền voucher' : 'điểm';
@@ -352,7 +353,7 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
     return { ...base, columns, rows, warnings };
   }
 
-  const summary = tangVoucher ? voucher.estimateSummaryColumns(values, total) : ESTIMATE_SUMMARY;
+  const summary = tangVoucher ? voucher.estimateSummaryColumns(list) : ESTIMATE_SUMMARY;
   const sortKey = tangVoucher ? 'menhGia' : 'diem';
   let columns;
   let rows;
@@ -413,9 +414,10 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
     return { ...base, columns, rows: await programRows(program, mapping, await mailLine(program.id), thucTe), warnings };
   }
 
-  const values = tangVoucher ? await loadVoucherValues(program) : [];
+  const list = tangVoucher ? await loadVoucherValues(program) : { values: [], gop: false };
+  const { values } = list;
   const totals = voucher.withOther(values, await loadTotals(program, range, filterValues, values));
-  const summaryColumns = tangVoucher ? voucher.summaryColumns(values, totals) : SUMMARY_COLUMNS;
+  const summaryColumns = tangVoucher ? voucher.summaryColumns(list) : SUMMARY_COLUMNS;
   const loadRows = async (byCard) => (await loadSummary(program, range, filterValues, byCard, values)).map(r => voucher.withOther(values, r));
   const summaryTotal = (label) => ({ ...label, ...Object.fromEntries(summaryColumns.map(c => [c.key, totals[c.key]])), __isSubtotal: true, __isGrandTotal: true });
   let columns;

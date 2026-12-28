@@ -236,6 +236,8 @@ Người dùng duyệt demo 28/12/2026. Ở trang ETL "Chương trình tích đi
 - **Mỗi bill đạt 1 điều kiện và được đúng 1 voucher**, dù giá trị bill lớn tới đâu. Mệnh giá là số tiền tròn, từ 1 đồng đến 100.000.000 đồng.
 - **Bill nằm trong cả chương trình tích điểm và chương trình voucher chạy cùng lúc thì được cả hai.** Trong 2 chương trình voucher thì chỉ lấy voucher mệnh giá lớn hơn, bằng nhau thì chương trình tạo trước.
 - **Trả hàng trong số ngày cho trả hàng: xét lại theo số tiền còn lại của bill.** Còn lại thuộc mức nào thì khách giữ voucher của mức đó, chênh lệch ghi là thu hồi. Dưới mức thấp nhất thì thu hồi hết. Voucher không bao giờ tăng lên khi trả hàng.
+  Xét theo **các mức lúc tặng**: MKT sửa mức voucher rồi tạm dừng hoặc kết thúc thì bill đã tặng vẫn theo mức cũ. Chương trình đang chạy mà sửa thì mọi bill được tính lại theo mức mới (mục 1.4).
+  Khai hở khoảng (500.000 đến 1.000.000 và từ 2.000.000): còn lại rơi vào khoảng hở thì thu hồi hết, trả tiếp cũng không có lại voucher.
 - Trả hết, hoặc bill bị huỷ: thu hồi cả voucher. Bill huỷ không phụ thuộc số ngày.
 
 Ví dụ điều kiện: từ 500.000 đến dưới 1.000.000 tặng 50.000; từ 1.000.000 đến dưới 3.000.000 tặng 100.000; từ 3.000.000 trở lên tặng 300.000.
@@ -252,7 +254,7 @@ Ví dụ điều kiện: từ 500.000 đến dưới 1.000.000 tặng 50.000; t�
 
 **Các sheet** (không có cột % và cột điểm):
 
-- **Chi tiết theo bill**: TT, Ngày, Giờ, Mã điểm, Siêu thị, Số bill, Mã thẻ, Khách hàng, Bill thứ mấy trong ngày, Giá trị bill, Điều kiện (thẻ có mệnh giá riêng thì ghi "Mệnh giá riêng của thẻ"), **Mệnh giá voucher được tặng** (dòng đỏ: số tiền thu hồi, số âm hoặc 0), Trạng thái (Đã tặng; Trả lại 1 phần; Đã huỷ cả bill), Bill gốc.
+- **Chi tiết theo bill**: TT, Ngày, Giờ, Mã điểm, Siêu thị, Số bill, Mã thẻ, Khách hàng, Bill thứ mấy trong ngày, Giá trị bill, Điều kiện (thẻ có mệnh giá riêng thì ghi "Mệnh giá riêng của thẻ"), **Mệnh giá voucher được tặng** (dòng đỏ: số tiền thu hồi, số âm hoặc 0), Trạng thái (Đã tặng; Trả lại 1 phần; Đã huỷ cả bill), Bill gốc. Ô lọc "Trạng thái" dùng chung cho 2 hình thức nên ghi "Đã tích", với chương trình voucher nghĩa là đã tặng.
 - **Theo khách hàng, Theo siêu thị**: Số bill đạt; Số bill trả, huỷ; Giá trị mua; Giá trị trả lại; Tiền voucher tặng; Tiền voucher thu hồi (số âm); **Tiền voucher còn lại = tặng + thu hồi**; mỗi mệnh giá 1 cột "Số voucher ..."; Tổng số voucher.
   Số voucher là số **còn lại**: bill rớt từ mức 100.000 xuống 50.000 thì cột 100.000 giảm 1, cột 50.000 tăng 1. Lọc khoảng ngày chỉ có bill trả thì các số này có thể âm. Quá 12 mệnh giá khác nhau (thẻ khai riêng) thì gộp vào cột "Số voucher mệnh giá khác".
 - **Chương trình**: các điều kiện đã khai, và dòng "Đồng bộ sang DSMART: Không đồng bộ".
@@ -275,7 +277,7 @@ Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) các bảng sau c�
 | Bảng của HCRC | Nội dung |
 |---|---|
 | `dwh.LoyaltyPrograms` (HCRC_DWH) | Chương trình |
-| `dwh.LoyaltyLedger` (HCRC_DWH) | Sổ điểm từng bill. `Loai`: T = tích hoặc tặng, R = trả hàng, H = huỷ. `HinhThuc`: DIEM hoặc VOUCHER. Mỗi bill 1 dòng cho mỗi loại và mỗi hình thức, nên không bao giờ cộng 2 lần. Dòng voucher: mệnh giá trước và sau ở `VoucherTruoc`, `VoucherSau`, mọi cột điểm bằng 0 |
+| `dwh.LoyaltyLedger` (HCRC_DWH) | Sổ điểm từng bill. `Loai`: T = tích hoặc tặng, R = trả hàng, H = huỷ. `HinhThuc`: DIEM hoặc VOUCHER. Mỗi bill 1 dòng cho mỗi loại và mỗi hình thức, nên không bao giờ cộng 2 lần. Dòng voucher: mệnh giá trước và sau ở `VoucherTruoc`, `VoucherSau`, các mức lúc tặng ở `MucVoucherJson`, mọi cột điểm bằng 0 |
 | `dwh.LoyaltyProgramCards` (HCRC_DWH) | Danh sách thẻ: 1 dòng = 1 thẻ trong 1 khoảng ngày |
 | `app.LoyaltyMailLog` (HCRC_RP) | Email đã gửi |
 

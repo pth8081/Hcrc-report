@@ -224,7 +224,7 @@ export default function LoyaltyProgramsPage() {
     const isActive = p.status === 'DUNG';
     if (!window.confirm(isActive
       ? `Chạy tiếp "${p.name}"? Các bill trong lúc tạm dừng cũng được tính bù.`
-      : `Tạm dừng "${p.name}"? Bill mới sẽ chưa được tính điểm cho tới khi bấm "Chạy tiếp".`)) return;
+      : `Tạm dừng "${p.name}"? Bill mới sẽ chưa được ${p.hinhThuc === 'VOUCHER' ? 'tặng voucher' : 'tính điểm'} cho tới khi bấm "Chạy tiếp".`)) return;
     setTogglingId(p.id);
     setError('');
     try {
@@ -333,7 +333,7 @@ export default function LoyaltyProgramsPage() {
             <>{dateVN(p.tuNgay)} đến {dateVN(p.denNgay)}{p.ketThucSom && <><br /><small>Kết thúc sớm {p.ketThucSom.slice(11)} {dateVN(p.ketThucSom)}</small></>}</>
           ) },
           { key: 'status', label: 'Trạng thái', render: p => (
-            <><b style={{ color: STATUS[p.status].color }}>{STATUS[p.status].label}</b>{p.dangTheoDoiTra && <><br /><small>Trừ điểm bill trả tới {dateVN(p.traDenNgay)}</small></>}</>
+            <><b style={{ color: STATUS[p.status].color }}>{STATUS[p.status].label}</b>{p.dangTheoDoiTra && <><br /><small>{p.hinhThuc === 'VOUCHER' ? 'Thu hồi voucher' : 'Trừ điểm'} bill trả tới {dateVN(p.traDenNgay)}</small></>}</>
           ) },
           { key: 'hinhThuc', label: 'Hình thức tặng', render: p => (p.hinhThuc === 'VOUCHER' ? <><b style={{ color: '#a8480b' }}>Voucher</b><br /><small>Không đồng bộ DSMART</small></> : <b style={{ color: '#1f5fa8' }}>Tích điểm %</b>) },
           { key: 'dieuKien', label: 'Điều kiện', render: p => <>{p.dieuKien.map(c => <div key={c.tu} style={{ whiteSpace: 'nowrap' }}>{conditionText(c)}</div>)}<small>{p.hinhThuc === 'VOUCHER' ? 'Mỗi bill đạt được 1 voucher' : p.phanTramDsmart === null ? 'Đã gồm phần DSMART tự tích' : `Đã gồm DSMART ${vn(p.phanTramDsmart)}%`}</small></> },
@@ -407,7 +407,7 @@ export default function LoyaltyProgramsPage() {
             onChange={e => {
               const theoDanhSach = e.target.value === 'LIST';
               const blank = form.dieuKien.length === 1 && !form.dieuKien[0].tu && !form.dieuKien[0].den;
-              set({ theoDanhSach, ...(theoDanhSach && blank ? { dieuKien: [{ ...ANY_AMOUNT, phanTram: form.dieuKien[0].phanTram }] } : {}) });
+              set({ theoDanhSach, ...(theoDanhSach && blank ? { dieuKien: [{ ...form.dieuKien[0], tu: ANY_AMOUNT.tu, den: ANY_AMOUNT.den }] } : {}) });
             }}
           >
             <option value="ALL">Tất cả khách có thẻ</option>
