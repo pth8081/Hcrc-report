@@ -266,8 +266,9 @@ Tài liệu: `bc-truy-xuat-hang-hoa.md`
 `Mã hàng`; `Ghi chú` tuỳ chọn. Mã và tên nhà cung cấp tự tra theo lần nhập hàng gần nhất trong 2 năm, kể cả
 các tháng cũ. Mã không có phiếu nhập nào trong 2 năm thì hiện "—".
 
-Mã mới thêm: số liệu phát sinh từ lúc thêm có ngay; lịch sử cũ hệ thống tự quét lại, có thể mất vài chục phút
-đến vài giờ. Nếu trang báo chưa tự quét được thì nhờ IT chạy lệnh ghi trong thông báo.
+Mã mới thêm: số liệu phát sinh từ lúc thêm có sau khoảng 15 phút; bill cũ hệ thống tự lấy về một mạch, có thể mất vài chục
+phút đến vài giờ, năm nay về sau cùng. Trong lúc chờ, 2 sheet "Chi tiết truy xuất" và "Top khách theo mã hàng" có thể trống, báo
+cáo có câu nhắc nêu mã nào chưa có bill. Nếu trang báo tự lấy lịch sử bị lỗi thì nhờ IT chạy lệnh ghi trong thông báo.
 
 ### Chương trình tích điểm
 Quyền xem: `loyalty-programs`

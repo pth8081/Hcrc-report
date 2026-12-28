@@ -138,17 +138,17 @@ theo dõi mã này), tải lên. **KHÔNG cần điền Tên hàng/NCC** — h�
 tra khi chạy báo cáo (xem mục 1). Watchlist RỖNG → CẢ 3 sheet báo cáo đều
 rỗng (job đồng bộ cũng tự bỏ qua, không quét gì, xem mục 2).
 
-**Mã hàng MỚI thêm vào danh sách KHÔNG tự có lịch sử cũ ngay** — job đồng
-bộ thường chỉ quét lại 7 ngày gần nhất mỗi lượt chạy (xem mục 2). **TỪ
-BẢN 14.22, hệ thống TỰ ĐỘNG xử lý việc này** — ngay sau khi tải file lên
-(nếu có Mã hàng THỰC SỰ mới), etl-admin tự reset mốc đồng bộ + "Chạy thử"
-NGAY cả 2 job để quét lại TOÀN BỘ lịch sử STRANS cho ĐÚNG watchlist hiện
-tại — **KHÔNG CẦN** nhờ IT/Dev chạy lệnh gì nữa. Có thể CHẬM (vài chục
-phút tới vài giờ) nếu Mã hàng bán rất chạy/nhiều năm lịch sử — trang
-etl-admin sẽ báo rõ "đã tự động yêu cầu quét lại" sau khi tải file lên
-thành công. Script `node etl/scripts/resyncTruyXuatHangHoaWatermark.js
---confirm` (xem mục 3 bước 12) vẫn giữ lại để chạy TAY khi cần — ví dụ nếu
-etl-admin báo lỗi tự động backfill (xem Log server).
+**Vì sao sheet "Chi tiết truy xuất" và "Top khách theo mã hàng" trống dù mã có bán?** Mã vừa thêm phải chờ hệ thống lấy bill cũ về. Các báo cáo doanh
+thu theo mã hàng có số nhiều năm nhưng chỉ lưu tổng bán theo ngày và siêu thị; báo cáo này cần từng bill, từng thẻ, nên chỉ lấy cho đúng các mã trong
+danh sách theo dõi.
+
+- Nhập file có mã mới là hệ thống TỰ lấy lại toàn bộ bill cũ, từ tháng cũ nhất có trong DSMART16_EOM, chạy một mạch tới hết (bản 16.1). Tuỳ số mã và số
+  bill, có thể mất vài chục phút tới vài giờ. Đang lấy dở mà nhập thêm mã khác thì hệ thống tự lấy lại từ đầu cho đủ, không cần làm gì.
+- Bill cũ về theo thứ tự năm cũ trước, năm nay về sau cùng.
+- Báo cáo có câu nhắc màu vàng nêu số mã chưa có bill nào (bản 16.1). Chờ qua đêm mà vẫn còn thì mã đó chưa từng bán lẻ, hoặc job Lịch sử đang lỗi: xem
+  trang "Log" ở etl-admin.
+- Bản 16.0 trở về trước: mỗi đêm chỉ lấy được 1 năm và đếm từ năm 1970, nên phải khoảng 59 đêm mới có số của năm nay (sự cố 28/12/2026).
+- `node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm` chỉ dùng khi trang báo tự lấy lịch sử bị lỗi.
 
 **Đơn đã huỷ (bản 14.93)**: bill đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày
 cũ hơn trong tháng thì trễ nhất sáng hôm sau. Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3. Riêng báo cáo này chỉ tự bỏ được bill huỷ trong khoảng 7 ngày gần nhất
@@ -262,7 +262,7 @@ schema TRƯỚC khi chạy script seed ở bước 4/5.
     định KHÔNG ai xem được, kể cả admin.
 12. Từ bản 14.22, bước 10 (tải lên watchlist LẦN ĐẦU) đã TỰ ĐỘNG kích
     hoạt quét lại lịch sử (xem mục 1) — chỉ cần chờ (vài chục phút tới vài
-    giờ tuỳ khối lượng). Nếu etl-admin báo lỗi tự động backfill (xem trang
+    giờ tuỳ khối lượng, bản 16.1 chạy một mạch tới hết). Nếu etl-admin báo lỗi tự động backfill (xem trang
     "Log"), chạy tay `node etl/scripts/resyncTruyXuatHangHoaWatermark.js
     --confirm` để khắc phục.
 
@@ -316,14 +316,8 @@ tràn ngăn xếp vì gọi `push()` với hàng trăm nghìn tham số cùng l�
 **Đã sửa** (bản 14.30) — `extract()` giờ tự chia cửa sổ 1 năm/lượt gọi,
 watermark tự tiến dần qua nhiều lượt chạy thay vì cố quét hết 1 lần.
 
-**Nếu đang gặp lỗi này**: sau khi deploy bản 14.30 (xem hướng dẫn triển
-khai), vào etl-admin → "Truy xuất hàng hoá — Mã hàng theo dõi" → trang
-"Log" → bấm "Chạy thử" job "Truy xuất hàng hoá - Lịch sử (DSMART16_EOM)"
-**NHIỀU LẦN LIÊN TIẾP** (mỗi lần cách nhau vài giây, đợi lần trước chạy
-xong SUCCESS rồi mới bấm lần sau) — ước tính **~8 lần** để quét hết 8
-năm lịch sử (mỗi lần tiến ~1 năm). Không bấm liên tục cũng được — job tự
-chạy 1 lần/đêm theo lịch, chỉ là mất lâu hơn (~8 đêm) để bắt kịp hoàn
-toàn.
+**Từ bản 16.1** không phải bấm "Chạy thử" nhiều lần nữa: 1 lượt chạy là lấy hết lịch sử, đoạn này nối đoạn kia, bắt đầu từ bảng tháng cũ nhất chứ không
+từ năm 1970. Job Live chen vào giữa thì job Lịch sử chờ rồi chạy tiếp.
 
 ## 4. Cách kiểm tra sau khi triển khai
 
@@ -331,8 +325,8 @@ toàn.
    số Mã hàng đã tải lên ở bước 10.
 2. Ngay sau bước 12 (job Live vừa chạy xong) — mở lại sheet "Mã hàng theo
    dõi": Mã hàng CÓ bán trong 15 phút qua phải hiện ĐÚNG Tên hàng (tra
-   được từ bill mới đồng bộ) — Mã hàng CHƯA từng bán sẽ vẫn để trống Tên
-   hàng (không phải lỗi, xem mục 1).
+   được từ bill mới đồng bộ) — Mã hàng CHƯA có bill nào trong hệ thống báo
+   cáo thì để trống Tên hàng, kèm câu nhắc màu vàng ở đầu bảng (bản 16.1).
 3. Sheet "Chi tiết truy xuất", để trống "Khoảng ngày truy xuất" — xác
    nhận tiêu đề/periodLabel hiện đúng "Dữ liệu ngày <hôm nay>", và mỗi
    dòng có đủ Siêu thị/Loại giao dịch/Loại khách hàng hợp lý (không rỗng

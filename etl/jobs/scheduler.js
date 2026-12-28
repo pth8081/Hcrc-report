@@ -6,7 +6,7 @@
 // xoá MỘT job — ép cập nhật đúng job đó, không chờ chu kỳ 60 giây.
 const cron = require('node-cron');
 const { sql, getPool } = require('../db');
-const { runJobObject } = require('./runSync');
+const { runJobObject, LOCK_BUSY } = require('./runSync');
 const { isSchedulerLeader } = require('../lib/clusterLeader');
 
 const REFRESH_INTERVAL_MS = 60 * 1000;
@@ -93,13 +93,22 @@ async function loadJob(jobId) {
 // chunk, không bị 1 job "Lịch sử" chiếm hết slot nhiều giờ. Job KHÔNG dùng
 // ChunkWindowDays chỉ lặp ĐÚNG 1 lần (hasMore luôn false) — KHÔNG đổi
 // hành vi cũ.
-async function runJobIfNotAlreadyRunning(job, options) {
+//
+// Job custom (bản 16.1, "Truy xuất hàng hoá"): job Live và job Lịch sử dùng chung 1 khoá. Đang lấy lịch sử giữa chừng mà job kia chen vào thì CHỜ rồi chạy tiếp
+// đoạn sau, không bỏ dở. `waitForLock` (lúc vừa thêm mã hàng mới): chờ được ngay từ đoạn đầu, và chờ cả lượt đang chạy dở của chính job này.
+const LOCK_WAIT_MS = Number(process.env.ETL_LOCK_WAIT_MS) || 30 * 1000;
+const LOCK_WAIT_MAX_TRIES = 240; // 2 giờ
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function runJobIfNotAlreadyRunning(job, { waitForLock = false, ...options } = {}) {
+  for (let tries = 0; waitForLock && runningJobs.has(job.Id) && tries < LOCK_WAIT_MAX_TRIES; tries++) await sleep(LOCK_WAIT_MS);
   if (runningJobs.has(job.Id)) {
     console.warn(`⏭  [${job.Name}] bỏ qua lượt chạy này — lượt trước chưa xong (chạy lâu hơn chu kỳ cron)`);
     return;
   }
   runningJobs.add(job.Id);
   try {
+    let canWait = waitForLock, tries = 0;
     for (;;) {
       await acquireSlot();
       let hasMore;
@@ -108,7 +117,14 @@ async function runJobIfNotAlreadyRunning(job, options) {
       } finally {
         releaseSlot();
       }
+      if (hasMore === LOCK_BUSY) {
+        if (!canWait || ++tries > LOCK_WAIT_MAX_TRIES) break;
+        await sleep(LOCK_WAIT_MS);
+        continue;
+      }
       if (!hasMore) break;
+      canWait = canWait || job.Type === 'custom';
+      tries = 0;
     }
   } finally {
     runningJobs.delete(job.Id);

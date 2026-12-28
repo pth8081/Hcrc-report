@@ -421,7 +421,8 @@ router.post('/:id/run-now', requireMenuEdit('sync-jobs'), async (req, res, next)
     // trong vài giây) GIỮ NGUYÊN hành vi cũ (chờ xong mới trả lời, báo lỗi
     // NGAY nếu có — vd lỗi kết nối khi admin đang thử cấu hình mới), không
     // mất phản hồi tức thời quen thuộc.
-    if (job.ChunkWindowDays > 0) {
+    // Job custom ("Truy xuất hàng hoá", bản 16.1) cũng có thể chạy nhiều cửa sổ liên tiếp khi lấy lịch sử.
+    if (job.ChunkWindowDays > 0 || job.Type === 'custom') {
       // allowConnectRetry: false (bản 8.59, giữ nguyên) — vẫn báo lỗi kết
       // nối NGAY (không chờ 10 phút retry) dù giờ chạy nền, tránh giữ 1
       // lượt chạy "treo" vô ích nếu nguồn mất kết nối hẳn.

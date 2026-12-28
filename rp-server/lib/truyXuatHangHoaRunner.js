@@ -155,6 +155,13 @@ async function fetchLatestSkuCatalogInfo(pool, maHangList) {
   return map;
 }
 
+// Câu nhắc cho mã chưa có bill nào trong kho dữ liệu (bản 16.1): mã mới thêm phải chờ hệ thống lấy xong bill cũ, không phải "chưa từng bán".
+function noBillWarning(maHangList, catalogInfo) {
+  const missing = maHangList.map(v => String(v || '').trim()).filter(code => code && !catalogInfo.has(code));
+  if (!missing.length) return null;
+  return `${missing.length}/${maHangList.length} mã hàng chưa có bill bán lẻ nào trong hệ thống báo cáo (${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '...' : ''}). Mã mới thêm thì chờ hệ thống lấy xong bill cũ, có thể mất vài giờ. Đã chờ qua đêm mà vẫn còn câu này thì mã chưa từng bán lẻ, hoặc báo IT kiểm tra job "Truy xuất hàng hoá - Lịch sử".`;
+}
+
 // fetchBillLevelRows(pool, maHangList, from, to) -> mảng dòng THÔ (chưa
 // JOIN gì) — KHOÁ an toàn: TOP (SAFETY_CAP), lọc ĐÚNG watchlist + dải
 // ngày, ORDER BY EventDate DESC, Id DESC (mirror customerProfileCore.js).
@@ -316,6 +323,8 @@ async function runTruyXuatHangHoaMaHang(definition, filterValues, pagination) {
     .filter(r => !maNccSet || maNccSet.has(String(r.maNcc || '').trim()));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
+  const noBill = noBillWarning(targets.map(t => t.maHang), catalogInfo);
+  if (noBill) warnings.push(noBill);
 
   return { columns, rows: cappedRows, warnings, displayTitle: TITLE, periodLabel: `Danh sách mã hàng theo dõi lấy lúc ${nowLabelVN()}` };
 }
@@ -384,6 +393,10 @@ async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   if (rowLimit) warnings.push(cutWarning(rowLimit));
+  if (!rows.length) {
+    const noBill = noBillWarning(maHangList, await fetchLatestSkuCatalogInfo(pool, maHangList));
+    if (noBill) warnings.push(noBill);
+  }
 
   // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng 18/12/2026) — ĐÚNG
   // mẫu `runPushSaleRecap()`/`runPushSaleByItem()` (lib/pushSaleRunner.js)/
@@ -481,6 +494,10 @@ async function runTruyXuatHangHoaTopKhach(definition, filterValues, pagination) 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   if (rowLimit) warnings.push(cutWarning(rowLimit));
+  if (!rows.length) {
+    const noBill = noBillWarning(maHangList, await fetchLatestSkuCatalogInfo(pool, maHangList));
+    if (noBill) warnings.push(noBill);
+  }
 
   // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng 18/12/2026) — ĐÚNG
   // mẫu `runPushSaleRecap()`/`runPushSaleByItem()` (lib/pushSaleRunner.js) —

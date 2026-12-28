@@ -57,6 +57,19 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 16.1 — Báo cáo truy xuất hàng hoá: mã mới thêm có đủ bill cũ ngay trong ngày
+
+Người dùng báo 28/12/2026: báo cáo tháng 11 có 90 mã hàng nhưng 2 sheet "Chi tiết truy xuất" và "Top khách theo mã hàng" trống.
+
+- **Nguyên nhân**: thêm mã mới thì job Lịch sử lấy lại bill từ năm 1970, mỗi lượt 1 năm, mà mỗi đêm chỉ chạy 1 lượt. Cần khoảng 59 đêm mới tới năm nay.
+- **Sửa**: bắt đầu từ bảng tháng cũ nhất của DSMART16_EOM, đọc từng năm nối tiếp nhau tới hết trong 1 lượt. Job Live chen vào giữa thì chờ rồi chạy tiếp.
+- Nhập thêm mã trong lúc đang lấy lịch sử: hệ thống tự chờ rồi lấy lại cho đủ, trước đây phải nhờ IT chạy lệnh tay.
+- Job Lịch sử đọc DSMART16_EOM luôn được chờ tới 10 phút mỗi câu lệnh (trước là 90 giây khi đã gần tới tháng này).
+- Báo cáo có câu nhắc nêu số mã chưa có bill nào, để không hiểu nhầm là mã chưa từng bán.
+- Nút "Chạy thử" của job này chạy ở nền, xem kết quả ở trang "Log".
+
+Chỉ ảnh hưởng "Báo cáo truy xuất hàng hoá". Không đổi schema.
+
 ## 16.0 — Nhà cung cấp hiện đủ cho mã hàng nhập từ các tháng cũ
 
 Người dùng báo 28/12/2026: trang "Truy xuất hàng hoá — Mã hàng theo dõi" không tự hiện nhà cung cấp của nhiều mã.

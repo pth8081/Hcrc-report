@@ -57,19 +57,9 @@ const EPOCH = new Date('1970-01-01T00:00:00.000Z');
 // TRƯỚC (giữ khoá đủ ngắn — xin rồi nhả ngay qua commit), CHỈ SAU KHI đã
 // làm xong ở vòng 1 cho MỌI job mới bắt đầu gọi "Chạy thử" nền ở vòng 2.
 //
-// BỎ QUA (không reset watermark) nếu job ĐANG CHẠY DỞ TỪ TRƯỚC — kiểm
-// tra qua ĐÚNG khoá `sp_getapplock` CẤP CSDL mà `runWithCrossProcessLock()`
-// (`jobs/runSync.js`) dùng để tự chặn chạy chồng, KHÔNG dùng `runningJobs`
-// Set trong bộ nhớ của `jobs/scheduler.js` (SAI khi PM2 chạy cluster
-// nhiều tiến trình, `deploy/ecosystem.config.js` — request `POST /import`
-// này có thể rơi vào tiến trình KHÁC tiến trình đang thực sự chạy job).
-// Khoá CẤP CSDL hoạt động ĐÚNG bất kể tiến trình/worker nào gọi.
-// Xếp job bị khoá vào `skippedRunningJobNames` (KHÔNG phải lỗi thật) —
-// nhưng LƯU Ý: job "Truy xuất hàng hoá" không dùng `ChunkWindowDays`,
-// connector CHỈ đọc watchlist 1 LẦN DUY NHẤT lúc BẮT ĐẦU chạy
-// (`etl/sources/truyXuatHangHoa.js:loadWatchlist()`) — lượt ĐANG CHẠY DỞ
-// TỪ TRƯỚC chắc chắn KHÔNG thể đã gồm mã hàng VỪA thêm — PHẢI báo rõ cho
-// admin biết CẦN chạy lại SAU KHI lượt hiện tại xong.
+// Job ĐANG CHẠY DỞ (kiểm tra qua đúng khoá `sp_getapplock` của `jobs/runSync.js`, đúng cả khi PM2 chạy nhiều tiến trình): lượt đó đã đọc danh sách
+// mã hàng trước khi thêm mã mới, nên KHÔNG đặt lại mốc ngay mà chờ lượt đó xong rồi mới đặt lại và chạy, tất cả ở nền (bản 16.1). Trước đó chỉ báo
+// "nhờ IT chạy tay".
 //
 // `allowConnectRetry: true` (mặc định của `runJobObject`, KHÔNG truyền
 // `false` như nút "Chạy thử" đồng bộ) — phát hiện qua review độc lập:
@@ -93,6 +83,53 @@ const EPOCH = new Date('1970-01-01T00:00:00.000Z');
 // thật. KHÔNG ném lỗi khi 1 trong nhiều job lỗi (job KHÁC có thể đã reset
 // + chạy nền thành công). NÉM LỖI THẬT SỰ chỉ khi KHÔNG CÒN job BẬT nào
 // cho domain.
+const RESET_LOCK_TIMEOUT_MS = 10 * 1000;
+const RESET_WAIT_MAX_MS = 12 * 60 * 60 * 1000;
+
+// Đặt mốc đồng bộ về EPOCH để lượt kế tiếp đọc lại toàn bộ lịch sử. Trả về false nếu job đang chạy dở (chưa đặt lại gì).
+async function resetWatermark(pool, job, lockTimeoutMs = 0) {
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+  try {
+    const lockResult = await new sql.Request(transaction)
+      .input('resource', sql.NVarChar(255), `etl_domain_${effectiveSourceSystem(job)}_${job.TargetDomain}`)
+      .input('timeout', sql.Int, lockTimeoutMs)
+      .query(`
+        DECLARE @res INT;
+        EXEC @res = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = @timeout;
+        SELECT @res AS LockResult;
+      `);
+    if (lockResult.recordset[0].LockResult < 0) {
+      await transaction.rollback();
+      return false;
+    }
+    await new sql.Request(transaction)
+      .input('id', sql.Int, job.Id)
+      .input('ts', sql.DateTime2, EPOCH)
+      .query(`
+        MERGE etl.SyncState AS target
+        USING (SELECT @id AS SyncJobId) AS src ON target.SyncJobId = src.SyncJobId
+        WHEN MATCHED THEN UPDATE SET LastSyncedAt = @ts
+        WHEN NOT MATCHED THEN INSERT (SyncJobId, LastSyncedAt) VALUES (@id, @ts);
+      `);
+    await transaction.commit(); // Nhả khoá NGAY, job còn lại không bị chặn oan.
+    return true;
+  } catch (err) {
+    await transaction.rollback().catch(() => {});
+    throw err;
+  }
+}
+
+// Xếp hàng chờ khoá từng đợt ngắn, để lượt đang chạy dở xong đoạn nào là chen vào được ngay.
+async function resetWhenFree(pool, job) {
+  const deadline = Date.now() + RESET_WAIT_MAX_MS;
+  while (Date.now() < deadline) {
+    if (await resetWatermark(pool, job, RESET_LOCK_TIMEOUT_MS)) return;
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error('chờ quá 12 giờ mà lượt đang chạy vẫn chưa xong, chạy scripts/resyncTruyXuatHangHoaWatermark.js --confirm sau');
+}
+
 async function triggerAutoBackfill(pool) {
   const jobsResult = await pool.request()
     .input('domain', sql.VarChar(50), TRUYXUAT_DOMAIN)
@@ -101,81 +138,36 @@ async function triggerAutoBackfill(pool) {
   if (!jobs.length) {
     throw new Error(`Không tìm thấy job đồng bộ ĐANG BẬT nào trỏ domain "${TRUYXUAT_DOMAIN}" — chạy scripts/seedTruyXuatHangHoaSync.js hoặc kiểm tra lại trạng thái Bật/Tắt của 2 job.`);
   }
-  const skippedRunningJobNames = [];
-  const failedJobNames = [];
-  const jobsToRun = []; // Vòng 1: job đã reset watermark thành công, CHƯA chạy
-
-  // Vòng 1 — xin khoá + reset watermark cho TỪNG job, KHÔNG chạy gì cả.
+  const ready = [], waiting = [], failedJobNames = [];
+  // Vòng 1: đặt lại mốc cho MỌI job trước, chưa chạy gì (2 job chung 1 khoá, xem chú thích đầu hàm).
   for (const job of jobs) {
-    let transaction;
     try {
-      transaction = new sql.Transaction(pool);
-      await transaction.begin();
-      const lockRequest = new sql.Request(transaction);
-      const lockResult = await lockRequest
-        .input('resource', sql.NVarChar(255), `etl_domain_${effectiveSourceSystem(job)}_${job.TargetDomain}`)
-        .query(`
-          DECLARE @res INT;
-          EXEC @res = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
-          SELECT @res AS LockResult;
-        `);
-      if (lockResult.recordset[0].LockResult < 0) {
-        // Job đang chạy TỪ TRƯỚC (tiến trình này, tiến trình/worker khác,
-        // HOẶC job "anh em" cùng khoá đã xử lý ở lượt trước trong CHÍNH
-        // vòng 1 này) — BỎ QUA, không reset.
-        await transaction.rollback().catch(() => {});
-        logError(`⚠️  [${job.Name}] đang chạy dở (1 tiến trình khác, hoặc chính job này) — BỎ QUA reset watermark tự động lúc này — cần tự chạy lại sau khi lượt hiện tại xong (watchlist đọc 1 lần lúc BẮT ĐẦU, lượt đang chạy CHẮC CHẮN chưa gồm mã mới vừa thêm).`);
-        skippedRunningJobNames.push(job.Name);
-        continue;
-      }
-      const resetRequest = new sql.Request(transaction);
-      await resetRequest
-        .input('id', sql.Int, job.Id)
-        .input('ts', sql.DateTime2, EPOCH)
-        .query(`
-          MERGE etl.SyncState AS target
-          USING (SELECT @id AS SyncJobId) AS src ON target.SyncJobId = src.SyncJobId
-          WHEN MATCHED THEN UPDATE SET LastSyncedAt = @ts
-          WHEN NOT MATCHED THEN INSERT (SyncJobId, LastSyncedAt) VALUES (@id, @ts);
-        `);
-      await transaction.commit(); // Nhả khoá NGAY — job 2 trong vòng này không bị job 1 chặn oan.
-      jobsToRun.push(job);
+      (await resetWatermark(pool, job) ? ready : waiting).push(job);
     } catch (err) {
-      await transaction?.rollback().catch(() => {});
       failedJobNames.push(job.Name);
-      logError(`⛔ Lỗi reset watermark job "${job.Name}" lúc tự động backfill: ${err.message}`);
+      logError(`⛔ Lỗi đặt lại mốc đồng bộ job "${job.Name}" lúc tự động lấy lịch sử: ${err.message}`);
     }
   }
-
-  // Vòng 2 — CHỈ SAU KHI vòng 1 đã xử lý xong MỌI job mới bắt đầu "Chạy
-  // thử" nền — tránh job vừa reset ở vòng 1 giữ khoá sớm, khiến job
-  // "anh em" còn lại trong CHÍNH vòng 1 bị coi nhầm là "đang chạy dở".
-  //
-  // CHẠY TUẦN TỰ (await TỪNG job, KHÔNG gọi song song — phát hiện qua
-  // review độc lập) — Live và Lịch sử DÙNG CHUNG đúng 1 resource
-  // `sp_getapplock` (cố ý, xem chú thích đầu hàm). Gọi cả 2
-  // `runJobIfNotAlreadyRunning()` CÙNG LÚC (không `await` lẫn nhau) sẽ
-  // khiến 2 job TRANH NHAU đúng khoá đó ngay lập tức — job THUA tự coi
-  // như "có người khác đang chạy" rồi IM LẶNG bỏ qua lượt này (hành vi
-  // gốc của `runWithCrossProcessLock()`, không phải lỗi) — nhưng vì job
-  // nhẹ (Live) hầu như LUÔN thắng job nặng (Lịch sử, chậm khởi động
-  // hơn), job "Lịch sử" — đúng job cần cho việc backfill LỊCH SỬ — có
-  // thể bị bỏ lỡ hoàn toàn dù response đã báo "đã tự động" thành công.
-  // CHẠY TUẦN TỰ (`await` xong job này mới gọi job kế) loại hẳn race
-  // này — không có 2 job nào tranh khoá CÙNG LÚC nữa. Toàn bộ vòng này
-  // vẫn chạy NỀN (hàm `triggerAutoBackfill()` được gọi KHÔNG `await`
-  // bởi route, xem bên dưới), không treo response HTTP.
+  // Vòng 2, chạy nền, TUẦN TỰ từng job: gọi song song thì 2 job tranh nhau khoá.
   (async () => {
-    for (const job of jobsToRun) {
+    const queue = [];
+    for (const job of waiting) {
       try {
-        await runJobIfNotAlreadyRunning(job);
+        await resetWhenFree(pool, job);
+        queue.push(job);
       } catch (err) {
-        logError(`⛔ [${job.Name}] Lỗi khi tự động backfill (sau khi thêm mã hàng mới ở "Truy xuất hàng hoá — Mã hàng theo dõi"): ${err.message}`);
+        logError(`⛔ [${job.Name}] Chưa tự lấy được lịch sử cho mã hàng mới: ${err.message}`);
+      }
+    }
+    for (const job of [...ready, ...queue]) {
+      try {
+        await runJobIfNotAlreadyRunning(job, { waitForLock: true });
+      } catch (err) {
+        logError(`⛔ [${job.Name}] Lỗi khi tự động lấy lịch sử cho mã hàng mới (trang "Truy xuất hàng hoá — Mã hàng theo dõi"): ${err.message}`);
       }
     }
   })();
-
-  return { triggeredJobNames: jobsToRun.map(j => j.Name), skippedRunningJobNames, failedJobNames };
+  return { triggeredJobNames: ready.map(j => j.Name), skippedRunningJobNames: waiting.map(j => j.Name), failedJobNames };
 }
 
 const router = express.Router();

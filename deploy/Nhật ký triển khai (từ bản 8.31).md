@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 16.1 — Báo cáo truy xuất hàng hoá: mã mới thêm có đủ bill cũ ngay trong ngày
+
+Không đổi schema, không chạy SQL.
+
+1. Up code như mọi khi. Kiểm tra: `grep -c hasMore /opt/Hcrc-report/etl/sources/truyXuatHangHoa.js` phải ra 5.
+2. `cd /opt/Hcrc-report/etl-admin && npm run build`
+3. `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-rp-server`
+4. etl-admin, "Đồng bộ": bấm "Chạy thử" job "Truy xuất hàng hoá - Lịch sử (DSMART16_EOM)" MỘT lần, nên làm ngoài giờ cao điểm. Không bấm thì 3 giờ sáng job tự chạy.
+   Trong lúc job này chạy, bill hôm nay của riêng báo cáo truy xuất có thể lên chậm hơn.
+
+Kiểm tra: trang "Log" có nhiều dòng SUCCESS liên tiếp của job trên. Xong thì mở "Báo cáo truy xuất hàng hoá", chọn 01/11 đến 30/11/2026, sheet "Chi tiết truy xuất" phải có bill.
+
 ## 16.0 — Nhà cung cấp hiện đủ cho mã hàng nhập từ các tháng cũ
 
 Không đổi CSDL, không build lại trang nào, không chạy script.

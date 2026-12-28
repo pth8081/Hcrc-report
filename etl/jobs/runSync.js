@@ -722,6 +722,13 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated, hasMore: isBoundedChunk };
 }
 
+// DSMART16_EOM (bản 16.1): VIEW gộp hơn 90 bảng tháng nên luôn cần thời gian chờ dài, kể cả khi mốc đồng bộ đã gần hôm nay.
+async function customSourcePool(job, lastSyncedAt) {
+  const requestTimeout = requestTimeoutFor(lastSyncedAt, job);
+  const conn = await getConnection(job.DataSourceId, { requestTimeout });
+  return requestTimeout !== undefined && readsMonthEndDb(conn) ? (await getConnection(job.DataSourceId, {})).pool : conn.pool;
+}
+
 async function runCustomJob(job, lastSyncedAt) {
   const connector = sourcesRegistry.find(s => s.key === job.CustomConnectorKey);
   if (!connector) throw new Error(`Không tìm thấy connector "${job.CustomConnectorKey}" trong etl/sources/`);
@@ -737,7 +744,7 @@ async function runCustomJob(job, lastSyncedAt) {
   // không đổi hành vi.
   const srcPool = connector.envPrefix
     ? await getPool(connector.envPrefix)
-    : (await getConnection(job.DataSourceId, { requestTimeout: requestTimeoutFor(lastSyncedAt, job) })).pool;
+    : await customSourcePool(job, lastSyncedAt);
   const extracted = await connector.extract(srcPool, lastSyncedAt);
   // Hợp đồng extract() (bản 14.30, MỞ RỘNG tương thích ngược — TOÀN BỘ
   // connector cũ (chỉ truyXuatHangHoa.js tại thời điểm này, xác nhận qua
@@ -756,7 +763,7 @@ async function runCustomJob(job, lastSyncedAt) {
   const transformed = rawRows.map(row => connector.transform(row));
   const rawMaxUpdatedAt = rawRows.reduce((max, r) => (r.UpdatedAt > max ? r.UpdatedAt : max), lastSyncedAt);
   const effectiveMaxUpdatedAt = forcedMaxUpdatedAt && forcedMaxUpdatedAt > rawMaxUpdatedAt ? forcedMaxUpdatedAt : rawMaxUpdatedAt;
-  return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(effectiveMaxUpdatedAt), rawCount: rawRows.length, doiSoat: extracted.doiSoat };
+  return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(effectiveMaxUpdatedAt), rawCount: rawRows.length, doiSoat: extracted.doiSoat, hasMore: !!extracted.hasMore };
 }
 
 // DSMART16_EOM có số của tháng đang mở nhưng THIẾU (xem etl-db/schema.sql, cột ExcludeCurrentMonth), không được dùng để biết phiếu nào đã huỷ.
@@ -797,8 +804,9 @@ function effectiveSourceSystem(job) {
 // dùng để BIẾT đã chạy xong hay chưa. GIỜ cần biết CÒN CHUNK NÀO CẦN XỬ LÝ
 // TIẾP không (runJobObjectLocked() trả về `hasMore`) để runJobObject() ở
 // NGOÀI quyết định có gọi lại (xin khoá MỚI, NHẢ khoá RA hoàn toàn giữa 2
-// lần gọi) hay dừng. false ở MỌI nhánh "không chạy được" (lỗi, bị job
-// khác giữ khoá) — CHỈ true khi fn() THẬT SỰ trả về true (còn việc).
+// lần gọi) hay dừng. false khi lỗi, LOCK_BUSY khi bị job khác giữ khoá — CHỈ true khi fn() THẬT SỰ trả về true (còn việc).
+// Lượt này không chạy vì job khác đang giữ khoá cùng nguồn + domain (bản 16.1). Khác `false` (đã chạy xong) để scheduler.js biết mà chờ chạy lại.
+const LOCK_BUSY = 'busy';
 async function runWithCrossProcessLock(job, fn) {
   // Bản 8.87 (theo yêu cầu người dùng, sau sự cố thật nhiều job "(TV)" báo
   // "operation timed out for an unknown reason" trong pm2 log nhưng KHÔNG
@@ -842,7 +850,7 @@ async function runWithCrossProcessLock(job, fn) {
   if (lockResult < 0) {
     logWarn(`⏭  [${job.Name}] bỏ qua lượt chạy này — 1 tiến trình khác đang ghi CÙNG nguồn+domain "${effectiveSourceSystem(job)}/${job.TargetDomain}" (chính job này chạy ở tiến trình khác, HOẶC 1 job KHÁC trỏ cùng nguồn+domain — server.js theo lịch, nút "Chạy thử", hoặc etl/index.js chạy tay)`);
     await transaction.rollback();
-    return false;
+    return LOCK_BUSY;
   }
   let hasMore = false;
   try {
@@ -1019,6 +1027,7 @@ async function runJobObjectLocked(job, connection) {
       const custom = await runCustomJob(job, lastSyncedAt);
       maxUpdatedAt = custom.maxUpdatedAt;
       rawCount = custom.rawCount;
+      hasMore = custom.hasMore; // connector tự chia cửa sổ ngày: còn cửa sổ chưa đọc thì chạy tiếp ngay
       if (rawCount) {
         ({ inserted, updated } = await upsertReportFacts(dwhPool, custom.transformed, { keepHistory: !!job.KeepHistory }));
         if (custom.doiSoat) {
@@ -1107,4 +1116,4 @@ async function runAll() {
 // (đúng cơ chế `runWithCrossProcessLock()` ở trên dùng) thay vì chỉ dựa
 // vào `runningJobs` Set trong bộ nhớ của `jobs/scheduler.js` (SAI khi
 // PM2 chạy cluster nhiều tiến trình — xem chú thích ở file đó).
-module.exports = { runJob, runJobObject, runAll, effectiveSourceSystem };
+module.exports = { runJob, runJobObject, runAll, effectiveSourceSystem, LOCK_BUSY };

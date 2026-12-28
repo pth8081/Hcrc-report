@@ -52,21 +52,11 @@ const RESCAN_LOOKBACK_DAYS = 7;
 // SỬA 2 PHẦN:
 // 1. KHÔNG còn `rows.push(...result.recordset)` — thay bằng vòng lặp
 //    `for...of` (an toàn với MỌI kích thước mảng, không giới hạn tham số).
-// 2. extract() GIỜ TỰ CHIA CỬA SỔ theo ngày (giống tinh thần
-//    `ChunkWindowDays` đã làm cho job Type='table' ở runSync.js, nhưng
-//    cài đặt RIÊNG ở đây vì connector Type='custom' KHÔNG đi qua
-//    runTableJob()/vòng lặp hasMore đó) — mỗi lượt gọi CHỈ quét TỐI ĐA
-//    WINDOW_DAYS ngày, watermark tự tiến dần qua NHIỀU lượt chạy (job này
-//    chạy 1 lần/đêm — xem seedTruyXuatHangHoaSync.js — hoặc admin bấm
-//    "Chạy thử" nhiều lần liên tiếp để rút ngắn thời gian bắt kịp lịch
-//    sử). 365 ngày/cửa sổ ≈ 8 lượt chạy để quét hết 8 năm lịch sử —
-//    ĐỦ NHỎ để không lặp lại lỗi tràn ngăn xếp (phỏng đoán ~56.000
-//    dòng/cửa sổ dựa theo tốc độ job Live: ~154 dòng/ngày), ĐỦ LỚN để
-//    không cần quá nhiều lượt chạy.
+// 2. extract() tự chia CỬA SỔ: mỗi lượt gọi chỉ đọc tối đa WINDOW_DAYS ngày. Còn cửa sổ chưa đọc thì trả `hasMore: true`, bộ lập lịch
+//    (jobs/scheduler.js) chạy tiếp ngay cửa sổ sau cho tới khi bắt kịp (bản 16.1). Trước đó mỗi lượt cron chỉ được 1 cửa sổ và lại đếm từ năm
+//    1970, nên job Lịch sử (1 lượt/đêm) cần khoảng 58 đêm mới tới năm nay: mã mới thêm không có bill nào trên báo cáo (sự cố 28/12/2026).
 const WINDOW_DAYS = 365;
-// EPOCH — watermark ban đầu (chưa từng chạy, hoặc sau resync — xem
-// scripts/resyncTruyXuatHangHoaWatermark.js) coi như "từ rất xa xưa", để
-// nhánh tính effectiveSince bên dưới không cần phân biệt NULL riêng.
+// Mốc "chưa từng chạy", hoặc vừa đặt lại để lấy lịch sử cho mã mới (routes/admin/truyXuatHangHoaTargets.js). extract() tự nâng lên historyStart().
 const EPOCH = new Date('1970-01-01T00:00:00Z');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -87,29 +77,39 @@ async function loadWatchlist() {
   return result.recordset.map(r => String(r.MaHang || '').trim()).filter(Boolean);
 }
 
+// Ngày sớm nhất nguồn có số: DSMART16_EOM là bảng tháng STRANS_YYYYMM cũ nhất, DSMART16 chỉ giữ tháng đang mở (lùi thêm 1 tháng cho lúc chưa chốt sổ).
+// Không đọc được tên bảng tháng nào thì lấy DEFAULT_HISTORY_START.
+const DEFAULT_HISTORY_START = new Date('2018-01-01T00:00:00Z');
+async function historyStart(srcPool, isMonthEndDb, now) {
+  if (!isMonthEndDb) return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const [row] = (await srcPool.request().query(
+    "SELECT MIN(SUBSTRING(name, 8, 6)) AS Thang FROM sys.tables WHERE name LIKE 'STRANS[_][0-9][0-9][0-9][0-9][0-9][0-9]'"
+  )).recordset;
+  const month = String((row && row.Thang) || '');
+  const first = new Date(`${month.slice(0, 4)}-${month.slice(4, 6)}-01T00:00:00Z`);
+  return Number.isNaN(first.getTime()) || first > now ? DEFAULT_HISTORY_START : first;
+}
+
 async function extract(srcPool, lastSyncedAt) {
   const watchlist = await loadWatchlist();
   if (!watchlist.length) return []; // CHƯA ai khai mã hàng nào -> không quét DSMART16, tránh tải thừa.
 
-  const since = lastSyncedAt && lastSyncedAt > EPOCH ? lastSyncedAt : EPOCH;
-  const effectiveSince = new Date(since.getTime() - RESCAN_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
-  // scanUntil (bản 14.30) — giới hạn TRÊN của cửa sổ đang quét, xem chú
-  // thích WINDOW_DAYS ở đầu file. KHÔNG vượt quá hết hôm nay (xem `limit` bên dưới) —
-  // nếu effectiveSince đã gần bắt kịp hiện tại, cửa sổ tự thu hẹp lại
-  // đúng bằng hành vi CŨ (1 cửa sổ không giới hạn trên, quét hết phần còn
-  // thiếu tới hiện tại) — KHÔNG đổi hành vi steady-state sau khi đã bắt
-  // kịp lịch sử.
-  const now = new Date();
-  const windowEndCandidate = new Date(effectiveSince.getTime() + WINDOW_DAYS * 24 * 60 * 60 * 1000);
   // Job Lịch sử (bản 14.93): DSMART16_EOM có số của tháng đang mở nhưng thiếu và không chắc cập nhật bill huỷ, nên chỉ đọc các tháng đã đóng, giống cờ
   // ExcludeCurrentMonth của job Type='table'. Tháng đang mở do job Live đọc.
   const [{ Ten: dbName }] = (await srcPool.request().query('SELECT DB_NAME() AS Ten')).recordset;
   const isMonthEndDb = /_EOM$/i.test(String(dbName).trim());
+  const now = new Date();
+  const start = await historyStart(srcPool, isMonthEndDb, now);
+  const synced = lastSyncedAt && lastSyncedAt > EPOCH ? lastSyncedAt : EPOCH;
+  const since = synced > start ? synced : start;
+  const effectiveSince = new Date(since.getTime() - RESCAN_LOOKBACK_DAYS * DAY_MS);
   // Job Live (bản 14.97): lấy cả bill HÔM NAY. Cận trên KHÔNG gồm chính nó và so theo ngày, nên phải là ngày mai theo giờ Việt Nam. Trước đây dùng `now`, thành "chỉ
   // tới hết hôm qua", trong khi báo cáo mặc định xem hôm nay nên mở ra luôn trống. Mốc đồng bộ vẫn không vượt giờ hiện tại (runSync.js:applyWatermarkSafetyLag()),
   // và lượt nào cũng đọc lùi RESCAN_LOOKBACK_DAYS ngày nên bill phát sinh thêm trong ngày được ghi đè đúng dòng cũ, không tạo dòng trùng.
   const limit = isMonthEndDb ? startOfCurrentMonthUTC(now, false) : startOfTomorrowVn(now);
-  const scanUntil = windowEndCandidate < limit ? windowEndCandidate : limit;
+  const windowEnd = new Date(effectiveSince.getTime() + WINDOW_DAYS * DAY_MS);
+  const hasMore = windowEnd < limit;
+  const scanUntil = hasMore ? windowEnd : limit;
 
   const rows = [];
   for (const batch of chunk(watchlist, WATCHLIST_BATCH_SIZE)) {
@@ -135,7 +135,7 @@ async function extract(srcPool, lastSyncedAt) {
   // không đủ để biết CHẮC CHẮN đã quét hết đúng 1 ngày hay chưa khi còn
   // đang DIỄN RA trong ngày đó).
   for (const r of rows) r.UpdatedAt = r.WORK_DATE;
-  // Trả về { rows, maxUpdatedAt } (bản 14.30, xem hợp đồng mở rộng ở
+  // Trả về { rows, maxUpdatedAt, hasMore } (bản 14.30, xem hợp đồng mở rộng ở
   // jobs/runSync.js:runCustomJob()) thay vì mảng thô — ÉP watermark tiến
   // ĐÚNG hết `scanUntil` dù cửa sổ này KHÔNG có bill nào (watchlist chưa
   // từng bán trong đúng khoảng ngày đó) — thiếu bước ép này, job sẽ LẶP
@@ -146,7 +146,7 @@ async function extract(srcPool, lastSyncedAt) {
   // mã hàng đang theo dõi: mã đã bỏ khỏi danh sách thì không đọc nữa, không phải đã huỷ.
   const watched = new Set(watchlist.map(code => code.toUpperCase()));
   return {
-    rows, maxUpdatedAt: scanUntil,
+    rows, maxUpdatedAt: scanUntil, hasMore,
     doiSoat: isMonthEndDb ? null : { from: effectiveSince, to: scanUntil, belongs: (dims) => watched.has(String(dims.MaHangHienThi || '').trim().toUpperCase()) }
   };
 }
