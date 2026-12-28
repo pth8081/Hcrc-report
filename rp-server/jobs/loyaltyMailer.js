@@ -10,6 +10,7 @@ const { sendMail } = require('../lib/mailer');
 const { logAction } = require('../lib/auditLog');
 const { isSchedulerLeader } = require('../lib/clusterLeader');
 const { loadPrograms, loadTotals, TICH_DIEM_SHEET_OPTIONS } = require('../lib/tichDiemRunner');
+const { isVoucher } = require('../lib/tichDiemVoucher');
 
 const REPORT_ID = 'bc-tich-diem';
 const SEND_FROM = '07:30';
@@ -57,26 +58,29 @@ async function buildWorkbook(program, day) {
 const CELL = 'padding:6px 8px;border-bottom:1px solid #d9dee2;font-size:13px;';
 function buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, stale }) {
   const card = (label, value) => `<td style="background:#eef3f8;padding:10px 14px;font-size:12px;color:#5a6672;">${label}<br><b style="font-size:18px;color:#1f4e78;">${value}</b></td>`;
+  const tangVoucher = isVoucher(program);
   const rows = detail.rows.filter(r => !r.__isGrandTotal);
-  const head = ['Giờ', 'Siêu thị', 'Số bill', 'Mã thẻ', 'Giá trị', 'Điểm', 'Trạng thái'].map(h => `<th style="background:#1f4e78;color:#fff;text-align:left;padding:7px 8px;font-size:13px;">${h}</th>`).join('');
+  const head = ['Giờ', 'Siêu thị', 'Số bill', 'Mã thẻ', 'Giá trị', tangVoucher ? 'Voucher' : 'Điểm', 'Trạng thái'].map(h => `<th style="background:#1f4e78;color:#fff;text-align:left;padding:7px 8px;font-size:13px;">${h}</th>`).join('');
   const body = rows.slice(0, BODY_ROWS).map((r) => {
     const style = CELL + (r.__rowFillColor ? `background:#${r.__rowFillColor};color:#9c0006;` : '');
-    return `<tr>${[r.gio, r.tenSieuThi, r.soBill, r.maThe, vn(r.giaTri), vn(r.diemChuongTrinh), r.trangThai].map(v => `<td style="${style}">${esc(v)}</td>`).join('')}</tr>`;
+    return `<tr>${[r.gio, r.tenSieuThi, r.soBill, r.maThe, vn(r.giaTri), vn(tangVoucher ? r.menhGia : r.diemChuongTrinh), r.trangThai].map(v => `<td style="${style}">${esc(v)}</td>`).join('')}</tr>`;
   }).join('');
   const left = daysBetween(today, program.denNgay) + 1;
   const state = closed
-    ? `Chương trình đã đóng từ ${program.ketThucLuc ? `${program.ketThucLuc.slice(11)} ngày ${formatDateVN(program.ketThucLuc.slice(0, 10), '/')}` : `24:00 ngày ${formatDateVN(program.denNgay, '/')}`}, không tích điểm nữa. Bill trả hàng trong vòng ${program.soNgayTra} ngày sau khi mua vẫn được trừ điểm.`
+    ? `Chương trình đã đóng từ ${program.ketThucLuc ? `${program.ketThucLuc.slice(11)} ngày ${formatDateVN(program.ketThucLuc.slice(0, 10), '/')}` : `24:00 ngày ${formatDateVN(program.denNgay, '/')}`}, không ${tangVoucher ? 'tặng voucher' : 'tích điểm'} nữa. Bill trả hàng trong vòng ${program.soNgayTra} ngày sau khi mua vẫn được ${tangVoucher ? 'ghi voucher phải thu hồi' : 'trừ điểm'}.`
     : `Chương trình còn ${left} ngày, tính cả hôm nay.`;
   return `<div style="font-family:Arial,sans-serif;color:#1a2430;">
 <h2 style="font-size:18px;">${esc(program.name)}: ngày ${formatDateVN(day, '/')}</h2>
-${closed ? `<p style="background:#fff4d6;border-left:4px solid #e0a100;padding:8px 12px;"><b>Chương trình đã hết hiệu lực, hệ thống đã dừng tích điểm.</b></p>` : ''}
-${stale ? '<p style="color:#c00000;">Job tính điểm chưa chạy lại sau nửa đêm, số liệu cuối ngày có thể thiếu.</p>' : ''}
-<table cellspacing="6"><tr>${card('Bill được tích', vn(dayTotals.soBillDat))}${card('Bill trả, huỷ', vn(dayTotals.soBillTra))}${card('Điểm tích', vn(dayTotals.diemTich))}${card('Điểm trừ', vn(dayTotals.diemTru))}</tr></table>
+${closed ? `<p style="background:#fff4d6;border-left:4px solid #e0a100;padding:8px 12px;"><b>Chương trình đã hết hiệu lực, hệ thống đã dừng ${tangVoucher ? 'tặng voucher' : 'tích điểm'}.</b></p>` : ''}
+${stale ? `<p style="color:#c00000;">Job tính ${tangVoucher ? 'voucher' : 'điểm'} chưa chạy lại sau nửa đêm, số liệu cuối ngày có thể thiếu.</p>` : ''}
+<table cellspacing="6"><tr>${card(tangVoucher ? 'Bill được tặng' : 'Bill được tích', vn(dayTotals.soBillDat))}${card('Bill trả, huỷ', vn(dayTotals.soBillTra))}${tangVoucher
+    ? card('Tiền voucher tặng', vn(dayTotals.voucherTang)) + card('Tiền voucher thu hồi', vn(dayTotals.voucherThu))
+    : card('Điểm tích', vn(dayTotals.diemTich)) + card('Điểm trừ', vn(dayTotals.diemTru))}</tr></table>
 ${rows.length ? `<table style="border-collapse:collapse;width:100%;"><tr>${head}</tr>${body}</table>` : '<p>Không có bill nào.</p>'}
 ${rows.length > BODY_ROWS ? `<p style="font-size:12px;color:#5a6672;">Thư chỉ hiện ${BODY_ROWS} bill đầu, file kèm có đủ ${vn(rows.length)} dòng.</p>` : ''}
-<p style="font-size:13px;">Luỹ kế từ ${formatDateVN(program.tuNgay, '/')} đến ${formatDateVN(day, '/')}: ${vn(allTotals.soBillDat)} bill được tích, ${vn(allTotals.soBillTra)} bill trả hoặc huỷ, khách còn ${vn(allTotals.diemConLai)} điểm.</p>
+<p style="font-size:13px;">Luỹ kế từ ${formatDateVN(program.tuNgay, '/')} đến ${formatDateVN(day, '/')}: ${vn(allTotals.soBillDat)} bill được ${tangVoucher ? 'tặng' : 'tích'}, ${vn(allTotals.soBillTra)} bill trả hoặc huỷ, khách còn ${tangVoucher ? `${vn(allTotals.soVoucher)} voucher, tổng ${vn(allTotals.voucherCon)} đồng` : `${vn(allTotals.diemConLai)} điểm`}.</p>
 <p style="font-size:13px;">${state}</p>
-<p style="font-size:12px;color:#5a6672;">Đang tính thử: chưa ghi điểm nào vào DSMART. File kèm có thông tin khách hàng, chỉ dùng nội bộ.</p></div>`;
+<p style="font-size:12px;color:#5a6672;">${tangVoucher ? 'Chương trình tặng voucher, không đồng bộ gì sang DSMART' : 'Đang tính thử: chưa ghi điểm nào vào DSMART'}. File kèm có thông tin khách hàng, chỉ dùng nội bộ.</p></div>`;
 }
 
 /** Gửi số liệu ngày `day` của 1 chương trình. Trả false khi không có gì để gửi. */

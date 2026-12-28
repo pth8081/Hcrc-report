@@ -6,7 +6,7 @@ Tài liệu riêng cho báo cáo này (bản 15.0, người dùng yêu cầu 25/
 
 ## 1. Báo cáo này làm gì
 
-Phòng MKT khai chương trình tích điểm ở trang ETL **"Chương trình tích điểm"**: thời gian, siêu thị, % tích theo giá trị bill. Hệ thống đọc từng bill có quẹt thẻ, tính điểm khách
+Phòng MKT khai chương trình ở trang ETL **"Chương trình tích điểm"**: thời gian, siêu thị, và phần khách được tặng theo giá trị bill. Có 2 **hình thức tặng**: **tích điểm theo %** (mục 1.2, 1.3) hoặc **tặng voucher theo mệnh giá** (mục 1.12, bản 15.9). Hệ thống đọc từng bill có quẹt thẻ, tính điểm khách
 được hưởng, trừ điểm khi khách trả hàng, và gửi email hằng ngày cho người quản lý chương trình.
 
 **Chọn khoảng ngày trước ngày bắt đầu chương trình** (ví dụ tháng 1 năm nay): báo cáo hiện số **ước tính**, áp điều kiện của chương trình vào bill cũ. Xem mục 1.8.
@@ -48,7 +48,8 @@ Phòng MKT khai chương trình tích điểm ở trang ETL **"Chương trình t
 - **Khai sai % DSMART**: "Tính thử" và báo cáo hiện % DSMART thực tế đang tích, lệch từ 0,05% trở lên thì cảnh báo.
 - **Điểm tối đa 1 bill** (không bắt buộc): tính trên tổng khách được hưởng, gồm cả phần DSMART. Vượt mức thì chương trình chỉ cộng thêm = mức tối đa - giá trị bill x q%, không âm. Để trống = không giới hạn.
   DSMART tự tích đã vượt mức thì chương trình không cộng gì, khách vẫn giữ phần của DSMART.
-- **1 bill thuộc 2 chương trình cùng lúc**: chỉ tính chương trình có mức khách được hưởng (giá trị bill x p%, không quá điểm tối đa) cao hơn; bằng nhau thì chương trình tạo trước.
+- **1 bill thuộc 2 chương trình tích điểm cùng lúc**: chỉ tính chương trình có mức khách được hưởng (giá trị bill x p%, không quá điểm tối đa) cao hơn; bằng nhau thì chương trình tạo trước.
+  Chương trình tặng voucher xét riêng, bill được hưởng cả điểm lẫn voucher (mục 1.12).
 
 Ví dụ: DSMART 1%, điều kiện 1 từ 500.000 đến dưới 1.000.000 được 3%, điều kiện 2 từ 1.000.000 trở lên được 5%.
 
@@ -180,14 +181,14 @@ Trong "Báo cáo các chương trình tích điểm", chọn chương trình và
 
 Ở trang ETL "Chương trình tích điểm", ô **"Khách áp dụng"** chọn "Chỉ các thẻ trong danh sách", bấm "Lưu chương trình", rồi thêm thẻ ở khung "Danh sách thẻ" bên dưới: gõ mã thẻ, hoặc nhập file Excel.
 
-- File Excel: cột `MaThe` bắt buộc; cột `PhanTram` không bắt buộc.
+- File Excel: cột `MaThe` bắt buộc; cột `PhanTram` không bắt buộc. Chương trình tặng voucher dùng cột `MenhGia` thay cho `PhanTram`, mục 1.12.
 - **Thẻ có % riêng**: mọi bill của thẻ được hưởng đúng % đó, không xét điều kiện giá trị bill. Đã gồm phần DSMART tự tích, vẫn áp dụng "Điểm tối đa 1 bill".
 - **Thẻ để trống %**: theo điều kiện chung của chương trình. Muốn 1 % cho mọi giá trị bill thì khai điều kiện "từ 0 trở lên", có nút "Dùng 1 % cho mọi giá trị bill".
 - Danh sách theo **mã thẻ**, không theo khách: khách có nhiều thẻ thì thêm từng thẻ.
 - Thẻ không có trên DSMART (`CSCARD`) thì báo lại, không nhập. Không đọc được DSMART thì vẫn nhập và có ghi chú.
 - Gõ thêm 1 thẻ đã có và để trống % thì giữ % riêng cũ. Muốn bỏ % riêng thì nhập file có cột `PhanTram` để trống, hoặc xoá thẻ rồi thêm lại.
 - Dòng trùng mã thẻ, cập nhật dòng cũ, "Thay toàn bộ": quy tắc chung `hướng_dẫn_báo_cáo.md` mục 16.1.
-- Bill đạt cả chương trình theo danh sách và chương trình chung: chỉ lấy chương trình nhiều điểm hơn, như mục 1.2.
+- Bill đạt cả chương trình theo danh sách và chương trình chung cùng hình thức tặng: chỉ lấy chương trình nhiều điểm hơn, như mục 1.2.
 
 | Sửa danh sách khi chương trình đang chạy | Có hiệu lực |
 |---|---|
@@ -213,7 +214,7 @@ Chương trình chưa bắt đầu: mọi thay đổi tính từ đầu chương
 | Chương trình kết thúc (hết ngày hoặc MKT bấm "Kết thúc") | Không cộng điểm cho bill mua sau giờ đóng. Vẫn trừ điểm bill trả trong số ngày đã khai (mặc định 7, cộng 2 ngày đợi bill về chậm) rồi tự tắt |
 
 - **Bill mua trong lúc chờ IT bật, hoặc trong lúc tạm dừng, vẫn được cộng bù khi IT bật** (người dùng chốt 28/12/2026): bill mua trong thời gian chương trình là hợp lệ, tính theo ngày mua, không theo ngày IT bật.
-- **Chương trình tặng voucher thì không đồng bộ gì sang DSMART, mặc định luôn chặn** (người dùng chốt 28/12/2026, quy tắc A16), IT cũng không bật được. Hình thức tặng voucher theo mệnh giá mới có demo, chưa code.
+- **Chương trình tặng voucher thì không đồng bộ gì sang DSMART, mặc định luôn chặn** (người dùng chốt 28/12/2026, quy tắc A16), IT cũng không bật được. Bản 15.9 đã chặn sẵn ở CSDL, xem mục 1.12.
 
 **Còn phải xác nhận khi bắt đầu làm** (mới là đề xuất, người dùng chưa chốt):
 1. MKT sửa %, điều kiện, siêu thị hoặc danh sách thẻ thì đồng bộ tự tắt, IT xem rồi bật lại.
@@ -222,6 +223,43 @@ Chương trình chưa bắt đầu: mọi thay đổi tính từ đầu chương
 4. Tạm dừng tới lúc chương trình hết ngày: bill trong lúc tạm dừng có được cộng bù nữa không, và IT còn bật được không.
 5. Hết số ngày trừ bill trả mà IT vẫn chưa bật đồng bộ thì điểm chưa ghi xử lý thế nào.
 6. Cách ghi vào DSMART (bảng nào, dòng nào, số dư cập nhật ra sao), chống ghi trùng, ghi lỗi thì thử lại thế nào.
+
+### 1.12. Chương trình tặng voucher theo mệnh giá (bản 15.9)
+
+Người dùng duyệt demo 28/12/2026. Ở trang ETL "Chương trình tích điểm", ô **"Hình thức tặng"** chọn "Tặng voucher theo mệnh giá", rồi khai mệnh giá cho từng mức bill thay cho %.
+
+**Không đồng bộ gì sang DSMART, luôn bị chặn** (quy tắc A16). CSDL cũng tự từ chối: ràng buộc `CK_LoyaltyLedger_VoucherKhongGhi` không cho dòng voucher có điểm hoặc chuyển sang trạng thái đã ghi. DSMART vẫn tự tích điểm cho khách như ngày thường. Báo cáo không quản lý mã voucher, hạn dùng hay việc phát voucher.
+
+**Cách tính**
+
+- Bill nào được tính, giờ mở và đóng, siêu thị, danh sách thẻ: giống chương trình tích điểm (mục 1.1, 1.4, 1.10).
+- **Mỗi bill đạt 1 điều kiện và được đúng 1 voucher**, dù giá trị bill lớn tới đâu. Mệnh giá là số tiền tròn, từ 1 đồng đến 100.000.000 đồng.
+- **Bill nằm trong cả chương trình tích điểm và chương trình voucher chạy cùng lúc thì được cả hai.** Trong 2 chương trình voucher thì chỉ lấy voucher mệnh giá lớn hơn, bằng nhau thì chương trình tạo trước.
+- **Trả hàng trong số ngày cho trả hàng: xét lại theo số tiền còn lại của bill.** Còn lại thuộc mức nào thì khách giữ voucher của mức đó, chênh lệch ghi là thu hồi. Dưới mức thấp nhất thì thu hồi hết. Voucher không bao giờ tăng lên khi trả hàng.
+- Trả hết, hoặc bill bị huỷ: thu hồi cả voucher. Bill huỷ không phụ thuộc số ngày.
+
+Ví dụ điều kiện: từ 500.000 đến dưới 1.000.000 tặng 50.000; từ 1.000.000 đến dưới 3.000.000 tặng 100.000; từ 3.000.000 trở lên tặng 300.000.
+
+| Bill | Được tặng | Khách trả | Còn lại | Dòng đỏ ghi |
+|---|---|---|---|---|
+| 499.999 | không có | | | |
+| 2.150.000 | 100.000 | 1.300.000 | 850.000, thuộc mức 50.000 | -50.000 |
+| 3.480.000 | 300.000 | 200.000 | 3.280.000, vẫn mức 300.000 | 0 |
+| 5.200.000 | 300.000 | 4.800.000 | 400.000, dưới mức thấp nhất | -300.000 |
+| 650.000 | 50.000 | cả bill | 0 | -50.000 |
+
+**Danh sách thẻ**: cột `MenhGia` trong file Excel, hoặc ô "Mệnh giá riêng" khi gõ tay. Thẻ có mệnh giá riêng thì mọi bill của thẻ được 1 voucher đúng mệnh giá đó, không xét giá trị bill, chỉ thu hồi khi trả hết hoặc huỷ. Để trống thì theo điều kiện chung.
+
+**Các sheet** (không có cột % và cột điểm):
+
+- **Chi tiết theo bill**: TT, Ngày, Giờ, Mã điểm, Siêu thị, Số bill, Mã thẻ, Khách hàng, Bill thứ mấy trong ngày, Giá trị bill, Điều kiện (thẻ có mệnh giá riêng thì ghi "Mệnh giá riêng của thẻ"), **Mệnh giá voucher được tặng** (dòng đỏ: số tiền thu hồi, số âm hoặc 0), Trạng thái (Đã tặng; Trả lại 1 phần; Đã huỷ cả bill), Bill gốc.
+- **Theo khách hàng, Theo siêu thị**: Số bill đạt; Số bill trả, huỷ; Giá trị mua; Giá trị trả lại; Tiền voucher tặng; Tiền voucher thu hồi (số âm); **Tiền voucher còn lại = tặng + thu hồi**; mỗi mệnh giá 1 cột "Số voucher ..."; Tổng số voucher.
+  Số voucher là số **còn lại**: bill rớt từ mức 100.000 xuống 50.000 thì cột 100.000 giảm 1, cột 50.000 tăng 1. Lọc khoảng ngày chỉ có bill trả thì các số này có thể âm. Quá 12 mệnh giá khác nhau (thẻ khai riêng) thì gộp vào cột "Số voucher mệnh giá khác".
+- **Chương trình**: các điều kiện đã khai, và dòng "Đồng bộ sang DSMART: Không đồng bộ".
+
+**Tính thử, dự phóng và ước tính ngày quá khứ** (mục 1.7, 1.8): như tích điểm, thay số điểm bằng tiền voucher. Phần thu hồi khi trả hàng là **ước tính** theo tỷ lệ tiền trả lại, vì tháng cũ không biết bill trả thuộc bill gốc nào.
+
+**Không đổi được hình thức tặng khi chương trình đã bắt đầu.** Kết thúc rồi "Nhân bản" để tạo chương trình mới.
 
 ## 2. Nguồn dữ liệu
 
@@ -237,14 +275,14 @@ Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) các bảng sau c�
 | Bảng của HCRC | Nội dung |
 |---|---|
 | `dwh.LoyaltyPrograms` (HCRC_DWH) | Chương trình |
-| `dwh.LoyaltyLedger` (HCRC_DWH) | Sổ điểm từng bill. `Loai`: T = tích, R = trả hàng, H = huỷ. Mỗi bill 1 dòng cho mỗi loại, nên không bao giờ cộng 2 lần |
+| `dwh.LoyaltyLedger` (HCRC_DWH) | Sổ điểm từng bill. `Loai`: T = tích hoặc tặng, R = trả hàng, H = huỷ. `HinhThuc`: DIEM hoặc VOUCHER. Mỗi bill 1 dòng cho mỗi loại và mỗi hình thức, nên không bao giờ cộng 2 lần. Dòng voucher: mệnh giá trước và sau ở `VoucherTruoc`, `VoucherSau`, mọi cột điểm bằng 0 |
 | `dwh.LoyaltyProgramCards` (HCRC_DWH) | Danh sách thẻ: 1 dòng = 1 thẻ trong 1 khoảng ngày |
 | `app.LoyaltyMailLog` (HCRC_RP) | Email đã gửi |
 
 DSMART16 chỉ giữ bill tháng này. Sổ điểm của HCRC giữ lại mãi, nên báo cáo xem được chương trình cũ. ETL tắt qua thời điểm sang tháng thì các bill chưa đọc của tháng trước sẽ thiếu, job ghi cảnh báo.
 
 Code: `etl/lib/loyaltyCalc.js` (công thức), `etl/jobs/loyaltyPoints.js` (job), `etl/lib/loyaltyBalance.js` (số dư trước khi tích, điểm tiêu), `etl/lib/loyaltyCards.js` (danh sách thẻ), `etl/lib/loyaltyStore.js` (bật tắt job), `etl/lib/loyaltyPreview.js` và `etl-admin/src/lib/loyaltyPreview.js` (tính thử, dự phóng), `etl/routes/admin/loyaltyPrograms.js`, `etl-admin/src/pages/LoyaltyProgramsPage.jsx`,
-`rp-server/lib/tichDiemRunner.js` (báo cáo), `rp-server/lib/tichDiemUocTinh.js` (ước tính ngày quá khứ, công thức giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/jobs/loyaltyMailer.js` (email).
+`rp-server/lib/tichDiemRunner.js` (báo cáo), `rp-server/lib/tichDiemVoucher.js` (cột và cách cộng của chương trình voucher), `rp-server/lib/tichDiemUocTinh.js` (ước tính ngày quá khứ, công thức giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/jobs/loyaltyMailer.js` (email).
 
 ## 3. Triển khai
 

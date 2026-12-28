@@ -11,12 +11,14 @@ const dateVN = (iso) => (iso || '').split('-').reverse().join('/');
 export default function LoyaltyCardList({ program, onChanged }) {
   const base = `/loyalty-programs/${program.id}/cards`;
   const closed = program.status === 'DONG';
+  const voucher = program.hinhThuc === 'VOUCHER'; // phần riêng của thẻ là mệnh giá voucher, không phải %
+  const tenRieng = voucher ? 'mệnh giá' : '%';
   const [data, setData] = useState({ total: 0, found: 0, rows: [] });
   const [keyword, setKeyword] = useState('');
   const [error, setError] = useState('');
   const [tinhTu, setTinhTu] = useState('today');
   const [maThes, setMaThes] = useState('');
-  const [phanTram, setPhanTram] = useState('');
+  const [rieng, setRieng] = useState(''); // % riêng hoặc mệnh giá riêng
   const [addResult, setAddResult] = useState(null);
   const [importResult, setImportResult] = useState(null);
   const [adding, setAdding] = useState(false);
@@ -38,9 +40,9 @@ export default function LoyaltyCardList({ program, onChanged }) {
     setAddResult(null);
     setAdding(true);
     try {
-      setAddResult(await api.post(base, { maThes, phanTram, tinhTu }));
+      setAddResult(await api.post(base, { maThes, [voucher ? 'menhGia' : 'phanTram']: rieng, tinhTu }));
       setMaThes('');
-      setPhanTram('');
+      setRieng('');
       changed();
     } catch (err) {
       setError(err.message);
@@ -50,7 +52,7 @@ export default function LoyaltyCardList({ program, onChanged }) {
   }
 
   async function removeOne(row) {
-    if (!window.confirm(`Bỏ thẻ ${row.maThe} khỏi danh sách?${program.daMo ? ' Từ hôm nay thẻ này không được tính nữa, điểm các ngày trước giữ nguyên.' : ''}`)) return;
+    if (!window.confirm(`Bỏ thẻ ${row.maThe} khỏi danh sách?${program.daMo ? ' Từ hôm nay thẻ này không được tính nữa, số các ngày trước giữ nguyên.' : ''}`)) return;
     setDeletingId(row.maThe);
     setError('');
     try {
@@ -94,14 +96,14 @@ export default function LoyaltyCardList({ program, onChanged }) {
   return (
     <div style={{ maxWidth: 880, border: '1px solid #c5ccd3', borderRadius: 8, padding: 16, marginTop: 20 }}>
       <h3 style={{ marginTop: 0 }}>Danh sách thẻ của &quot;{program.name}&quot;: {vn(data.total)} thẻ</h3>
-      {!data.total && <div className="form-error"><p>Chưa có thẻ nào nên chương trình chưa tính điểm cho ai.</p></div>}
+      {!data.total && <div className="form-error"><p>Chưa có thẻ nào nên chương trình chưa tính cho ai.</p></div>}
       {error && <div className="form-error"><p>{error}</p></div>}
       {!closed && (
         <>
           {program.daMo && (
-            <label className="stacked-form">Thẻ thêm mới hoặc đổi % thì tính từ
+            <label className="stacked-form">{`Thẻ thêm mới hoặc đổi ${tenRieng} thì tính từ`}
               <select value={tinhTu} onChange={e => setTinhTu(e.target.value)} style={{ maxWidth: 420 }}>
-                <option value="today">Hôm nay (điểm các ngày trước giữ nguyên)</option>
+                <option value="today">Hôm nay ({voucher ? 'voucher' : 'điểm'} các ngày trước giữ nguyên)</option>
                 <option value="start">Đầu chương trình (tính lại các bill trong tháng này)</option>
               </select>
             </label>
@@ -111,8 +113,10 @@ export default function LoyaltyCardList({ program, onChanged }) {
               <textarea rows={2} value={maThes} onChange={e => setMaThes(e.target.value)} placeholder="E14000000001, E14000000002" required />
             </label>
             <div className="inline-actions" style={{ alignItems: 'flex-end' }}>
-              <label>% riêng (trống = theo điều kiện chung, thẻ đã có thì giữ % cũ)
-                <input inputMode="decimal" value={phanTram} onChange={e => setPhanTram(e.target.value)} placeholder="Vd: 7" style={{ width: 120 }} />
+              <label>{voucher ? 'Mệnh giá riêng' : '% riêng'} (trống = theo điều kiện chung, thẻ đã có thì giữ {tenRieng} cũ)
+                {voucher
+                  ? <input inputMode="numeric" value={rieng && vn(rieng)} onChange={e => setRieng(e.target.value.replace(/\D/g, ''))} placeholder="Vd: 200.000" style={{ width: 160 }} />
+                  : <input inputMode="decimal" value={rieng} onChange={e => setRieng(e.target.value)} placeholder="Vd: 7" style={{ width: 120 }} />}
               </label>
               <button type="submit" disabled={adding}>{adding ? 'Đang thêm...' : 'Thêm thẻ'}</button>
             </div>
@@ -125,11 +129,13 @@ export default function LoyaltyCardList({ program, onChanged }) {
           )}
           <p style={{ marginTop: 16 }}><b>Hoặc nhập bằng file Excel</b> (.xlsx, dòng 1 là tiêu đề)</p>
           <p className="form-hint">
-            Cột <code>MaThe</code> bắt buộc. Cột <code>PhanTram</code> không bắt buộc: có số thì mọi bill của thẻ được hưởng đúng % đó, ví dụ 7;
+            Cột <code>MaThe</code> bắt buộc. {voucher
+              ? <>Cột <code>MenhGia</code> không bắt buộc: có số thì mỗi bill của thẻ được 1 voucher đúng mệnh giá đó, ví dụ 200.000;</>
+              : <>Cột <code>PhanTram</code> không bắt buộc: có số thì mọi bill của thẻ được hưởng đúng % đó, ví dụ 7;</>}{' '}
             để trống thì theo điều kiện chung của chương trình. Thẻ không có trên DSMART thì báo lại, không nhập.
           </p>
           <div className="inline-actions">
-            <button type="button" onClick={() => download('/loyalty-programs/cards/template', 'mau-danh-sach-the.xlsx')} disabled={downloading === 'mau-danh-sach-the.xlsx'}>
+            <button type="button" onClick={() => download(`/loyalty-programs/cards/template?hinhThuc=${program.hinhThuc}`, 'mau-danh-sach-the.xlsx')} disabled={downloading === 'mau-danh-sach-the.xlsx'}>
               {downloading === 'mau-danh-sach-the.xlsx' ? 'Đang tải...' : 'Tải file mẫu'}
             </button>
           </div>
@@ -156,7 +162,9 @@ export default function LoyaltyCardList({ program, onChanged }) {
         columns={[
           { key: 'maThe', label: 'Mã thẻ' },
           { key: 'tenKhachHang', label: 'Khách hàng', render: r => r.tenKhachHang || '—' },
-          { key: 'phanTram', label: '% được hưởng', render: r => (r.phanTram === null ? 'Theo điều kiện chung' : `${vn(r.phanTram)}%`) },
+          voucher
+            ? { key: 'menhGia', label: 'Mệnh giá voucher', render: r => (r.menhGia === null ? 'Theo điều kiện chung' : `${vn(r.menhGia)} đ`) }
+            : { key: 'phanTram', label: '% được hưởng', render: r => (r.phanTram === null ? 'Theo điều kiện chung' : `${vn(r.phanTram)}%`) },
           { key: 'tuNgay', label: 'Tính từ', render: r => (r.tuNgay ? dateVN(r.tuNgay) : 'Đầu chương trình') },
           ...(closed ? [] : [{ key: 'actions', label: '', render: r => <button type="button" onClick={() => removeOne(r)} disabled={deletingId === r.maThe}>{deletingId === r.maThe ? 'Đang xoá...' : 'Xoá'}</button> }])
         ]}

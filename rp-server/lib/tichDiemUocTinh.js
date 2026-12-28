@@ -2,6 +2,7 @@
 // chương trình vào bill cũ trong kho dữ liệu để ước tính. Không đọc, không ghi sổ điểm thật dwh.LoyaltyLedger.
 // Công thức phải giống etl/lib/loyaltyCalc.js (tích thật) và etl/lib/loyaltyPreview.js (tính thử ở trang ETL): sửa thì sửa cả 3.
 const { sql, getPool } = require('../db');
+const { estimateVoucher, isVoucher } = require('./tichDiemVoucher');
 
 const HISTORY_DOMAIN = 'khach_hang_giao_dich'; // mỗi dòng 1 bill bán lẻ hoặc trả hàng bán lẻ, đã loại bill huỷ
 const ASSUMED_DSMART_PERCENT = 1; // kho dữ liệu không có điểm DSMART thật của từng bill
@@ -93,12 +94,13 @@ function cachedBills(range) {
   return cache.get(key).promise;
 }
 
-/** Thẻ đang áp dụng của chương trình theo danh sách: Map mã thẻ -> % riêng hoặc null. Áp cả danh sách cho mọi ngày của khoảng ước tính. */
+/** Thẻ đang áp dụng của chương trình theo danh sách: Map mã thẻ -> % riêng (mệnh giá riêng nếu là chương trình voucher) hoặc null. Áp cả danh sách cho mọi ngày của khoảng ước tính. */
 async function loadProgramCards(program) {
   if (!program.theoDanhSach) return null;
   const { recordset } = await (await getPool('DWH')).request().input('id', sql.Int, program.id)
-    .query('SELECT CardId, PhanTram FROM dwh.LoyaltyProgramCards WHERE ProgramId = @id AND DenNgay IS NULL');
-  return new Map(recordset.map(r => [r.CardId.trim().toUpperCase(), r.PhanTram === null ? null : Number(r.PhanTram)]));
+    .query('SELECT CardId, PhanTram, MenhGia FROM dwh.LoyaltyProgramCards WHERE ProgramId = @id AND DenNgay IS NULL');
+  const field = isVoucher(program) ? 'MenhGia' : 'PhanTram';
+  return new Map(recordset.map(r => [r.CardId.trim().toUpperCase(), r[field] === null ? null : Number(r[field])]));
 }
 
 function missingDays(range, days) {
@@ -129,7 +131,7 @@ async function loadEstimate(program, range, mapping, { scope, maDiems, maThe }) 
     if (cards && !cards.has(cardKey)) continue;
     if (b.giaTri < 0) { soBillTra += 1; giaTriTra -= b.giaTri; continue; }
     giaTriMua += b.giaTri;
-    const p = estimatePoints(program, b.giaTri, cards ? cards.get(cardKey) : null);
+    const p = (isVoucher(program) ? estimateVoucher : estimatePoints)(program, b.giaTri, cards ? cards.get(cardKey) : null);
     if (p) rows.push({ ...b, maDiem, ...p });
   }
   rows.sort((a, b) => (a.ngay < b.ngay ? -1 : a.ngay > b.ngay ? 1 : a.transNum < b.transNum ? -1 : 1));

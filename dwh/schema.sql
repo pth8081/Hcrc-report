@@ -1343,3 +1343,21 @@ BEGIN
     CREATE UNIQUE INDEX UX_LoyaltyProgramCards_DangApDung ON dwh.LoyaltyProgramCards (ProgramId, CardId) WHERE DenNgay IS NULL;
 END
 GO
+-- Bản 15.9: chương trình TẶNG VOUCHER theo mệnh giá (HinhThuc = 'VOUCHER'), bên cạnh tích điểm % (HinhThuc = 'DIEM'). DieuKienJson của voucher: [{"tu":500000,"den":1000000,"menhGia":50000}].
+-- Sổ điểm: dòng voucher để mọi cột điểm = 0, tiền voucher nằm ở VoucherTruoc -> VoucherSau (bán: 0 -> 50000; trả hàng: 100000 -> 50000; huỷ: 50000 -> 0).
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'HinhThuc') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD HinhThuc VARCHAR(10) NOT NULL CONSTRAINT DF_LoyaltyPrograms_HinhThuc DEFAULT 'DIEM';
+IF COL_LENGTH('dwh.LoyaltyLedger', 'HinhThuc') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD HinhThuc VARCHAR(10) NOT NULL CONSTRAINT DF_LoyaltyLedger_HinhThuc DEFAULT 'DIEM';
+IF COL_LENGTH('dwh.LoyaltyLedger', 'VoucherTruoc') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD VoucherTruoc BIGINT NULL;
+IF COL_LENGTH('dwh.LoyaltyLedger', 'VoucherSau') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD VoucherSau BIGINT NULL;
+IF COL_LENGTH('dwh.LoyaltyProgramCards', 'MenhGia') IS NULL ALTER TABLE dwh.LoyaltyProgramCards ADD MenhGia INT NULL; -- mệnh giá voucher riêng của thẻ; NULL = theo điều kiện chung
+GO
+-- 1 bill được hưởng cả 1 chương trình tích điểm lẫn 1 chương trình voucher chạy cùng lúc, nên khoá của sổ điểm có thêm HinhThuc.
+IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_LoyaltyLedger_BillHinhThuc')
+    ALTER TABLE dwh.LoyaltyLedger ADD CONSTRAINT UX_LoyaltyLedger_BillHinhThuc UNIQUE (TransNum, Loai, HinhThuc);
+IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_LoyaltyLedger_Bill')
+    ALTER TABLE dwh.LoyaltyLedger DROP CONSTRAINT UX_LoyaltyLedger_Bill;
+-- Quy tắc A16: voucher KHÔNG BAO GIỜ đồng bộ sang DSMART. CSDL tự từ chối dòng voucher có điểm, hoặc có trạng thái ghi khác KHONG_GHI.
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_LoyaltyLedger_VoucherKhongGhi')
+    ALTER TABLE dwh.LoyaltyLedger ADD CONSTRAINT CK_LoyaltyLedger_VoucherKhongGhi
+        CHECK (HinhThuc = 'DIEM' OR (HinhThuc = 'VOUCHER' AND TrangThaiGhi = 'KHONG_GHI' AND GhiLuc IS NULL AND DiemChuongTrinh = 0 AND DiemDsmart = 0 AND DiemCongThem = 0));
+GO

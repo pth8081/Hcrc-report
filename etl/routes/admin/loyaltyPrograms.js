@@ -16,7 +16,7 @@ const { sendXlsx } = require('../../lib/xlsxResponse');
 const { getConnection } = require('../../lib/dataSourcePool');
 const { logWarn } = require('../../lib/systemLog');
 const {
-  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, addDays, closeDay, isIsoDate, lastMinute, needsJob, normalizeConditions, normalizeDsmartPercent, statusOf
+  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, addDays, closeDay, isIsoDate, isVoucher, lastMinute, needsJob, normalizeConditions, normalizeDsmartPercent, statusOf
 } = require('../../lib/loyaltyCalc');
 
 const POOL = 'DWH_PROMO_IMPORTER';
@@ -44,8 +44,11 @@ async function listStores() {
 
 /** Phần quyết định bill nào được bao nhiêu điểm. */
 async function readRules(body, old) {
-  const dieuKien = normalizeConditions(body.dieuKien);
-  const phanTramDsmart = normalizeDsmartPercent(body.phanTramDsmart, dieuKien);
+  const hinhThuc = body.hinhThuc || 'DIEM';
+  if (!['DIEM', 'VOUCHER'].includes(hinhThuc)) fail('Hình thức tặng không hợp lệ.');
+  const voucher = isVoucher({ hinhThuc }); // chương trình voucher không dùng % DSMART và điểm tối đa
+  const dieuKien = normalizeConditions(body.dieuKien, hinhThuc);
+  const phanTramDsmart = voucher ? null : normalizeDsmartPercent(body.phanTramDsmart, dieuKien);
   const phamVi = String(body.phamVi || 'ALL').toUpperCase();
   if (!SCOPES.has(phamVi)) fail('Phạm vi siêu thị không hợp lệ.');
   let maDiems = [];
@@ -57,11 +60,11 @@ async function readRules(body, old) {
     if (unknown.length) fail(`Mã điểm không có ở trang "Ánh xạ Điểm - STK_ID" hoặc là Kho: ${unknown.join(', ')}.`);
   }
   let diemToiDa = null;
-  if (!isBlank(body.diemToiDa)) {
+  if (!voucher && !isBlank(body.diemToiDa)) {
     diemToiDa = Number(body.diemToiDa);
     if (!Number.isInteger(diemToiDa) || diemToiDa <= 0 || diemToiDa > 2000000000) fail('Điểm tối đa 1 bill phải là số tròn lớn hơn 0. Không giới hạn thì để trống.');
   }
-  return { dieuKien, phanTramDsmart, phamVi, maDiems, diemToiDa, theoDanhSach: body.theoDanhSach === true };
+  return { hinhThuc, dieuKien, phanTramDsmart, phamVi, maDiems, diemToiDa, theoDanhSach: body.theoDanhSach === true };
 }
 
 async function readProgram(body, old) {
@@ -86,10 +89,10 @@ function bindProgram(request, p) {
     .input('phamVi', sql.VarChar(10), p.phamVi).input('maDiemList', sql.NVarChar(sql.MAX), p.phamVi === 'STORES' ? [...p.maDiems].join(',') : null)
     .input('dieuKien', sql.NVarChar(sql.MAX), JSON.stringify(p.dieuKien)).input('diemToiDa', sql.Int, p.diemToiDa)
     .input('phanTramDsmart', sql.Decimal(5, 2), p.phanTramDsmart).input('theoDanhSach', sql.Bit, p.theoDanhSach ? 1 : 0)
-    .input('emails', sql.NVarChar(1000), p.emails).input('soNgayTra', sql.Int, p.soNgayTra);
+    .input('hinhThuc', sql.VarChar(10), p.hinhThuc).input('emails', sql.NVarChar(1000), p.emails).input('soNgayTra', sql.Int, p.soNgayTra);
 }
-const INSERT_SQL = `INSERT INTO dwh.LoyaltyPrograms (Name, StartDate, EndDate, PhamVi, MaDiemList, DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, TheoDanhSach, IsActive, CreatedBy)
-  OUTPUT INSERTED.Id VALUES (@name, @tuNgay, @denNgay, @phamVi, @maDiemList, @dieuKien, @phanTramDsmart, @diemToiDa, @emails, @soNgayTra, @theoDanhSach, @isActive, @createdBy)`;
+const INSERT_SQL = `INSERT INTO dwh.LoyaltyPrograms (Name, StartDate, EndDate, PhamVi, MaDiemList, DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, TheoDanhSach, HinhThuc, IsActive, CreatedBy)
+  OUTPUT INSERTED.Id VALUES (@name, @tuNgay, @denNgay, @phamVi, @maDiemList, @dieuKien, @phanTramDsmart, @diemToiDa, @emails, @soNgayTra, @theoDanhSach, @hinhThuc, @isActive, @createdBy)`;
 
 /** Bật hoặc tắt job ngay, không đợi tới phút sau. Lỗi thì lịch mỗi phút ở server.js tự làm lại. */
 async function refreshJob() {
@@ -98,15 +101,15 @@ async function refreshJob() {
   } catch (err) { console.error('⛔ Lỗi bật/tắt job tích điểm:', err.message); }
 }
 
-const rulesText = (p) => `${p.dieuKien.map(c => `từ ${c.tu}${c.den === null ? ' trở lên' : ` đến dưới ${c.den}`}: ${c.phanTram}%`).join('; ')}, DSMART tự tích ${p.phanTramDsmart === null ? 'theo từng bill' : `${p.phanTramDsmart}%`}${p.theoDanhSach ? ', chỉ áp dụng danh sách thẻ' : ''}`;
-const rulesKey = (p) => JSON.stringify([p.dieuKien, p.phamVi, p.phamVi === 'STORES' ? [...p.maDiems].sort() : [], p.diemToiDa || null, p.phanTramDsmart, p.tuNgay, p.theoDanhSach]);
+const rulesText = (p) => `${p.dieuKien.map(c => `từ ${c.tu}${c.den === null ? ' trở lên' : ` đến dưới ${c.den}`}: ${isVoucher(p) ? `voucher ${c.menhGia} đồng` : `${c.phanTram}%`}`).join('; ')}${isVoucher(p) ? ', tặng voucher, không đồng bộ DSMART' : `, DSMART tự tích ${p.phanTramDsmart === null ? 'theo từng bill' : `${p.phanTramDsmart}%`}`}${p.theoDanhSach ? ', chỉ áp dụng danh sách thẻ' : ''}`;
+const rulesKey = (p) => JSON.stringify([p.dieuKien, p.phamVi, p.phamVi === 'STORES' ? [...p.maDiems].sort() : [], p.diemToiDa || null, p.phanTramDsmart, p.tuNgay, p.theoDanhSach, p.hinhThuc]);
 
 router.get('/', handle(async (req, res) => {
   const pool = await getPool(POOL);
   const now = nowVn();
   const [programs, stats, job, cards] = await Promise.all([
     loadPrograms(pool),
-    pool.request().query("SELECT ProgramId, SUM(CASE WHEN Loai = 'T' THEN 1 ELSE 0 END) AS SoBill, SUM(CASE WHEN Loai <> 'T' THEN 1 ELSE 0 END) AS SoTra, SUM(DiemChuongTrinh) AS Diem, SUM(DiemCongThem) AS CongThem FROM dwh.LoyaltyLedger GROUP BY ProgramId"),
+    pool.request().query("SELECT ProgramId, SUM(CASE WHEN Loai = 'T' THEN 1 ELSE 0 END) AS SoBill, SUM(CASE WHEN Loai <> 'T' THEN 1 ELSE 0 END) AS SoTra, SUM(DiemChuongTrinh) AS Diem, SUM(DiemCongThem) AS CongThem, SUM(VoucherSau - VoucherTruoc) AS TienVoucher, SUM(CASE WHEN VoucherSau > 0 THEN 1 ELSE 0 END - CASE WHEN VoucherTruoc > 0 THEN 1 ELSE 0 END) AS SoVoucher FROM dwh.LoyaltyLedger GROUP BY ProgramId"),
     loadLoyaltyJob(),
     pool.request().query('SELECT ProgramId, COUNT(*) AS n FROM dwh.LoyaltyProgramCards WHERE DenNgay IS NULL GROUP BY ProgramId')
   ]);
@@ -119,11 +122,11 @@ router.get('/', handle(async (req, res) => {
       const s = byId.get(p.id) || {};
       const status = statusOf(p, now);
       return {
-        id: p.id, name: p.name, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: [...p.maDiems], dieuKien: p.dieuKien, phanTramDsmart: p.phanTramDsmart, diemToiDa: p.diemToiDa,
+        id: p.id, name: p.name, hinhThuc: p.hinhThuc, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: [...p.maDiems], dieuKien: p.dieuKien, phanTramDsmart: p.phanTramDsmart, diemToiDa: p.diemToiDa,
         theoDanhSach: p.theoDanhSach, soThe: cardCount.get(p.id) || 0,
         emails: p.emails, soNgayTra: p.soNgayTra, daMo: p.daMo, status, ketThucSom: p.ketThucLuc,
         traDenNgay: status === 'DONG' ? addDays(closeDay(p), p.soNgayTra) : null, dangTheoDoiTra: status === 'DONG' && now.slice(0, 10) <= addDays(closeDay(p), p.soNgayTra),
-        soBill: Number(s.SoBill || 0), soTra: Number(s.SoTra || 0), diem: Number(s.Diem || 0), congThem: Number(s.CongThem || 0),
+        soBill: Number(s.SoBill || 0), soTra: Number(s.SoTra || 0), diem: Number(s.Diem || 0), congThem: Number(s.CongThem || 0), tienVoucher: Number(s.TienVoucher || 0), soVoucher: Number(s.SoVoucher || 0),
         lastRunAt: p.lastRunAt, lastError: p.lastError
       };
     })
@@ -177,6 +180,7 @@ router.put('/:id', handle(async (req, res) => {
   if (!closed && p.denNgay < today) fail('Đến ngày đã qua. Muốn dừng ngay thì bấm "Kết thúc chương trình".');
   if (changed && old.daMo) {
     if (old.theoDanhSach !== p.theoDanhSach) fail('Chương trình đã bắt đầu, không đổi được "Khách áp dụng" vì sẽ mất điểm đã tính của các ngày trước. Bấm "Kết thúc chương trình" rồi "Nhân bản" để tạo chương trình mới.');
+    if (old.hinhThuc !== p.hinhThuc) fail('Chương trình đã bắt đầu, không đổi được "Hình thức tặng". Bấm "Kết thúc chương trình" rồi "Nhân bản" để tạo chương trình mới.');
     if (old.tuNgay !== p.tuNgay) fail('Chương trình đã bắt đầu, không đổi được từ ngày.');
     // DSMART16 chỉ giữ bill tháng này: sửa điều kiện giữa chừng thì bill tháng trước không tính lại được.
     if (old.tuNgay < `${today.slice(0, 7)}-01`) fail('Chương trình đã có bill từ tháng trước, không đổi được điều kiện, siêu thị, điểm tối đa vì không tính lại được bill cũ. Bấm "Kết thúc chương trình" rồi "Nhân bản" để chạy điều kiện mới.');
@@ -188,7 +192,7 @@ router.put('/:id', handle(async (req, res) => {
   }
   await bindProgram(pool.request().input('id', sql.Int, old.id).input('bump', sql.Int, changed || old.denNgay !== p.denNgay || old.soNgayTra !== p.soNgayTra ? 1 : 0), p).query(`
     UPDATE dwh.LoyaltyPrograms SET Name = @name, StartDate = @tuNgay, EndDate = @denNgay, PhamVi = @phamVi, MaDiemList = @maDiemList, DieuKienJson = @dieuKien,
-      PhanTramDsmart = @phanTramDsmart, DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, TheoDanhSach = @theoDanhSach, PhienBan = PhienBan + @bump WHERE Id = @id`);
+      PhanTramDsmart = @phanTramDsmart, DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, TheoDanhSach = @theoDanhSach, HinhThuc = @hinhThuc, PhienBan = PhienBan + @bump WHERE Id = @id`);
   await logAction(req, { module: MODULE, actionType: 'SUA_CT_TICH_DIEM', targetObject: p.name, description: `Sửa chương trình tích điểm "${p.name}" (Id ${old.id}), ${p.tuNgay} đến ${p.denNgay}, ${rulesText(p)}` });
   await refreshJob();
   res.json({ ok: true, recalculated: changed && old.daMo });
@@ -238,7 +242,7 @@ router.post('/:id/duplicate', handle(async (req, res) => {
     const result = await bindProgram(new sql.Request(tx), { ...p, name: name.slice(0, 200) }).input('isActive', sql.Bit, 0).input('createdBy', sql.NVarChar(50), req.admin.username).query(INSERT_SQL);
     id = result.recordset[0].Id;
     await new sql.Request(tx).input('id', sql.Int, id).input('src', sql.Int, p.id)
-      .query('INSERT INTO dwh.LoyaltyProgramCards (ProgramId, CardId, PhanTram) SELECT @id, CardId, PhanTram FROM dwh.LoyaltyProgramCards WHERE ProgramId = @src AND DenNgay IS NULL');
+      .query('INSERT INTO dwh.LoyaltyProgramCards (ProgramId, CardId, PhanTram, MenhGia) SELECT @id, CardId, PhanTram, MenhGia FROM dwh.LoyaltyProgramCards WHERE ProgramId = @src AND DenNgay IS NULL');
     await tx.commit();
   } catch (err) {
     await tx.rollback().catch(() => {});
@@ -257,7 +261,7 @@ router.delete('/:id', handle(async (req, res) => {
   try {
     const q = (text) => new sql.Request(tx).input('id', sql.Int, p.id).query(text);
     await q('SELECT Id FROM dwh.LoyaltyPrograms WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id');
-    const written = await q("SELECT COUNT(*) AS n FROM dwh.LoyaltyLedger WHERE ProgramId = @id AND TrangThaiGhi <> 'TINH_THU'");
+    const written = await q("SELECT COUNT(*) AS n FROM dwh.LoyaltyLedger WHERE ProgramId = @id AND TrangThaiGhi NOT IN ('TINH_THU', 'KHONG_GHI')");
     if (written.recordset[0].n) fail('Chương trình đã ghi điểm vào DSMART, không xoá được. Bấm "Kết thúc chương trình" nếu muốn dừng.');
     await q('DELETE FROM dwh.LoyaltyLedger WHERE ProgramId = @id');
     await q('DELETE FROM dwh.LoyaltyProgramCards WHERE ProgramId = @id');
@@ -319,7 +323,7 @@ async function checkOnDsmart(rows, rowErrors, notes) {
   }
 }
 
-router.get('/cards/template', handle(async (req, res) => { sendXlsx(res, await cardList.buildCardsTemplate(), 'mau-danh-sach-the.xlsx'); }));
+router.get('/cards/template', handle(async (req, res) => { sendXlsx(res, await cardList.buildCardsTemplate({ hinhThuc: req.query.hinhThuc }), 'mau-danh-sach-the.xlsx'); }));
 
 router.get('/:id/cards', handle(async (req, res) => {
   const pool = await getPool(POOL);
@@ -342,7 +346,7 @@ router.get('/:id/cards', handle(async (req, res) => {
 router.get('/:id/cards/export', handle(async (req, res) => {
   const pool = await getPool(POOL);
   const p = await loadListProgram(req, res, pool, { editing: false });
-  if (p) sendXlsx(res, await cardList.buildCardsExport(await cardList.listCards(pool, p.id)), 'danh-sach-the.xlsx');
+  if (p) sendXlsx(res, await cardList.buildCardsExport(await cardList.listCards(pool, p.id), p), 'danh-sach-the.xlsx');
 }));
 
 router.post('/:id/cards/import', upload.single('file'), handle(async (req, res) => {
@@ -365,10 +369,11 @@ router.post('/:id/cards/import', upload.single('file'), handle(async (req, res) 
   if (question) return res.json(question);
 
   const from = effectiveDay(p, req.body.tinhTu);
+  const own = cardList.ownOf(p).field;
   const existing = await cardList.listCards(pool, p.id);
   // Chọn "từ đầu chương trình" thì thẻ đang tính từ giữa chương trình cũng được lùi lại.
   if (req.body.tinhTu === 'start') rows.forEach((r) => { r.tuNgay = from; });
-  const fields = req.body.tinhTu === 'start' ? ['phanTram', 'tuNgay'] : ['phanTram'];
+  const fields = req.body.tinhTu === 'start' ? [own, 'tuNgay'] : [own];
   const plan = planImport({ rows, existing, missing, keyOf: r => makeKey(r.maThe), fields, replaceAll: wantsReplaceAll(req.body) });
   const confirm = askReplaceConfirm(req.body, [{ label: 'Danh sách thẻ', plan, describe: r => r.maThe }]);
   if (confirm) return res.json(confirm);
@@ -379,7 +384,7 @@ router.post('/:id/cards/import', upload.single('file'), handle(async (req, res) 
     if (!await cardList.saveCards(pool, p, { upserts, removes: plan.toDelete.map(r => r.maThe), from, removeFrom: effectiveDay(p, 'today') })) fail(CONFLICT);
     await logAction(req, { module: MODULE, actionType: 'NHAP_THE_CT_TICH_DIEM', targetObject: p.name, description: `Nhập danh sách thẻ của "${p.name}" (Id ${p.id}), có hiệu lực ${dayText(from)}: ${planText(plan)}` });
     if (plan.toDelete.length && p.daMo) notes.unshift('Thẻ bị bỏ thôi tính từ hôm nay, điểm các ngày trước giữ nguyên.');
-    if (upserts.length) notes.unshift(`Thẻ thêm mới, đổi % được tính ${dayText(from)}.`);
+    if (upserts.length) notes.unshift(`Thẻ thêm mới, đổi ${isVoucher(p) ? 'mệnh giá' : '%'} được tính ${dayText(from)}.`);
   }
   res.json({ ...planSummary(plan), rowErrors, notes });
 }));
@@ -392,7 +397,7 @@ router.post('/:id/cards', handle(async (req, res) => {
   const codes = [...new Set(String(body.maThes || '').split(/[,;\s]+/).filter(Boolean).map(s => s.toUpperCase()))];
   if (!codes.length) fail('Chưa nhập mã thẻ nào.');
   if (codes.length > 1000) fail('Mỗi lần thêm tối đa 1.000 thẻ. Nhiều hơn thì nhập bằng file Excel.');
-  const cards = codes.map(maThe => cardList.buildCard({ maThe, phanTram: body.phanTram }, p));
+  const cards = codes.map(maThe => cardList.buildCard({ maThe, phanTram: body.phanTram, menhGia: body.menhGia }, p));
   const wrong = cards.find(c => c.error);
   if (wrong) fail(wrong.error[0].toUpperCase() + wrong.error.slice(1));
   const rowErrors = [];
@@ -400,10 +405,11 @@ router.post('/:id/cards', handle(async (req, res) => {
   const rows = await checkOnDsmart(cards, rowErrors, notes);
   if (!rows.length) return res.status(400).json({ error: `Không thêm được thẻ nào: ${rowErrors.slice(0, 10).join('; ')}` });
   const from = effectiveDay(p, body.tinhTu);
+  const own = cardList.ownOf(p).field;
   const old = new Map((await cardList.listCards(pool, p.id)).map(c => [makeKey(c.maThe), c]));
   const isOld = (r) => old.has(makeKey(r.maThe));
-  if (isBlank(body.phanTram)) rows.filter(isOld).forEach((r) => { r.phanTram = old.get(makeKey(r.maThe)).phanTram; }); // để trống % không được xoá % riêng đang có
-  const upserts = rows.filter((r) => { const o = old.get(makeKey(r.maThe)); return !o || o.phanTram !== r.phanTram || (body.tinhTu === 'start' && o.tuNgay !== from); });
+  if (isBlank(body[own])) rows.filter(isOld).forEach((r) => { r[own] = old.get(makeKey(r.maThe))[own]; }); // để trống không được xoá % riêng, mệnh giá riêng đang có
+  const upserts = rows.filter((r) => { const o = old.get(makeKey(r.maThe)); return !o || o[own] !== r[own] || (body.tinhTu === 'start' && o.tuNgay !== from); });
   if (upserts.length && !await cardList.saveCards(pool, p, { upserts, from })) fail(CONFLICT);
   if (upserts.length) await logAction(req, { module: MODULE, actionType: 'THEM_THE_CT_TICH_DIEM', targetObject: p.name, description: `Thêm hoặc đổi ${upserts.length} thẻ của "${p.name}" (Id ${p.id}), có hiệu lực ${dayText(from)}: ${upserts.slice(0, 20).map(r => r.maThe).join(', ')}` });
   const added = upserts.filter(r => !isOld(r)).length;

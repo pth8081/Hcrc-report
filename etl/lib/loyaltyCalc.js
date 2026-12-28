@@ -4,6 +4,8 @@ const MAX_RETURN_DAYS = 60;
 const OPEN_TIME = '05:00'; // ngày bắt đầu mở lúc 5h sáng, ngày kết thúc đóng lúc 24h
 const LATE_DAYS = 2; // bill có khi về máy chủ trung tâm chậm: đọc thêm chừng này ngày sau khi đóng và sau hạn trả hàng rồi mới thôi
 const MAX_CONDITIONS = 10;
+const MAX_VOUCHER = 100000000;
+const isVoucher = (program) => program.hinhThuc === 'VOUCHER'; // còn lại là 'DIEM': tích điểm theo %
 
 const vnNumber = (n) => Number(n).toLocaleString('vi-VN');
 
@@ -15,21 +17,23 @@ function addDays(iso, days) {
 
 const isIsoDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && addDays(s, 0) === s;
 
-/** Điều kiện [{ tu, den|null, phanTram }]: từ `tu` (gồm cả mốc) đến DƯỚI `den`; den = null là trở lên. Ném lỗi tiếng Việt khi khai sai. */
-function normalizeConditions(input) {
+/** Điều kiện [{ tu, den|null, phanTram }], chương trình voucher thì menhGia thay cho phanTram: từ `tu` (gồm cả mốc) đến DƯỚI `den`; den = null là trở lên. Ném lỗi tiếng Việt khi khai sai. */
+function normalizeConditions(input, hinhThuc = 'DIEM') {
+  const voucher = isVoucher({ hinhThuc });
   const fail = (message) => { throw Object.assign(new Error(message), { isInvalidInput: true }); };
-  if (!Array.isArray(input) || !input.length) fail('Chưa khai điều kiện tích điểm nào.');
+  if (!Array.isArray(input) || !input.length) fail(voucher ? 'Chưa khai điều kiện tặng voucher nào.' : 'Chưa khai điều kiện tích điểm nào.');
   if (input.length > MAX_CONDITIONS) fail(`Tối đa ${MAX_CONDITIONS} điều kiện cho 1 chương trình.`);
   const blank = (v) => v === null || v === undefined || String(v).trim() === '';
   const list = input.map((c, i) => {
     const name = `Điều kiện ${i + 1}`;
     if (blank(c && c.tu)) fail(`${name}: chưa nhập giá trị bill từ.`);
-    if (blank(c.phanTram)) fail(`${name}: chưa nhập % tích.`);
+    if (!voucher && blank(c.phanTram)) fail(`${name}: chưa nhập % tích.`);
     const tu = Number(c.tu);
     const den = blank(c.den) ? null : Number(c.den);
-    const phanTram = Number(c.phanTram);
     if (!Number.isInteger(tu) || tu < 0) fail(`${name}: giá trị bill từ phải là số tiền tròn, không âm.`);
     if (den !== null && (!Number.isInteger(den) || den <= tu)) fail(`${name}: "đến dưới" phải là số tiền tròn, lớn hơn "từ".`);
+    if (voucher) return { tu, den, menhGia: normalizeVoucher(c.menhGia, name) };
+    const phanTram = Number(c.phanTram);
     if (!(phanTram > 0 && phanTram <= 100) || !twoDecimals(phanTram)) fail(`${name}: % tích phải lớn hơn 0, không quá 100, tối đa 2 số lẻ.`);
     return { tu, den, phanTram };
   }).sort((a, b) => a.tu - b.tu);
@@ -39,6 +43,13 @@ function normalizeConditions(input) {
     }
   }
   return list;
+}
+
+/** Mệnh giá voucher: số tiền tròn, lớn hơn 0. */
+function normalizeVoucher(input, name) {
+  const value = Number(input);
+  if (!Number.isInteger(value) || value <= 0 || value > MAX_VOUCHER) throw Object.assign(new Error(`${name}: mệnh giá voucher phải là số tiền tròn, lớn hơn 0, không quá ${vnNumber(MAX_VOUCHER)}.`), { isInvalidInput: true });
+  return value;
 }
 
 const twoDecimals = (n) => Math.abs(n * 100 - Math.round(n * 100)) <= 1e-6;
@@ -67,7 +78,7 @@ function programPoints(program, amount, chosen, diemDsmart) {
 const normalizeCardId = (cardId) => String(cardId ?? '').trim().toUpperCase();
 
 /**
- * Chương trình theo danh sách thẻ: thẻ có được áp dụng vào ngày này không. null = không; phanTram null = theo % chung của chương trình.
+ * Chương trình theo danh sách thẻ: thẻ có được áp dụng vào ngày này không. null = không; phanTram (hoặc menhGia) null = theo điều kiện chung của chương trình.
  * program.cards do loyaltyCards.js:attachCards() gắn. Thiếu thì báo lỗi, không được coi là danh sách trống vì điểm đã tích sẽ bị xoá.
  */
 function cardRule(program, cardId, ngay) {
@@ -76,9 +87,18 @@ function cardRule(program, cardId, ngay) {
   return (program.cards.get(normalizeCardId(cardId)) || []).find(r => (r.tu === null || r.tu <= ngay) && (r.den === null || ngay <= r.den)) || null;
 }
 
+const conditionIndex = (program, amount) => program.dieuKien.findIndex(c => amount >= c.tu && (c.den === null || amount < c.den));
+
+/** Voucher cho 1 bill: 1 voucher theo mức bill, hoặc mệnh giá riêng của thẻ (dieuKien = 0). null = không đạt điều kiện nào. */
+function voucherOf(program, amount, cardVoucher = null) {
+  if (cardVoucher !== null) return { dieuKien: 0, phanTram: 0, diem: cardVoucher };
+  const index = conditionIndex(program, amount);
+  return index < 0 ? null : { dieuKien: index + 1, phanTram: 0, diem: program.dieuKien[index].menhGia };
+}
+
 /** Mức điểm đã khai cho 1 bill, đã gồm phần DSMART tự tích. null = không đạt điều kiện nào. Thẻ có % riêng (cardPercent) thì mọi giá trị bill đều đạt, dieuKien = 0. */
 function pointsOf(program, amount, cardPercent = null) {
-  const index = cardPercent === null ? program.dieuKien.findIndex(c => amount >= c.tu && (c.den === null || amount < c.den)) : -1;
+  const index = cardPercent === null ? conditionIndex(program, amount) : -1;
   if (index < 0 && cardPercent === null) return null;
   const phanTram = cardPercent ?? program.dieuKien[index].phanTram;
   const full = percentOf(amount, phanTram);
@@ -121,7 +141,7 @@ function needsJob(program, now) {
 /** Chốt = thôi nhận bill về chậm. Bill mua sau giờ đóng thì đã bị lastMinute() chặn từ trước, không đợi tới lúc chốt. */
 const canFinalize = (program, now) => now.slice(0, 10) > addDays(closeDay(program), LATE_DAYS);
 
-/** Chọn chương trình cho 1 bill bán: nhiều chương trình cùng nhận thì lấy chương trình nhiều điểm hơn, bằng nhau thì chương trình tạo trước. */
+/** Chọn chương trình cho 1 bill bán. programs phải CÙNG hình thức tặng. Nhiều chương trình cùng nhận thì lấy chương trình nhiều điểm hơn (voucher lớn hơn), bằng nhau thì chương trình tạo trước. */
 function chooseProgram(programs, bill, store) {
   let best = null;
   for (const program of programs) {
@@ -129,7 +149,7 @@ function chooseProgram(programs, bill, store) {
     if (luc < openAt(program) || luc > lastMinute(program) || !storeInScope(program, store)) continue;
     const rule = cardRule(program, bill.cardId, bill.ngay);
     if (!rule) continue;
-    const result = pointsOf(program, bill.giaTri, rule.phanTram);
+    const result = isVoucher(program) ? voucherOf(program, bill.giaTri, rule.menhGia ?? null) : pointsOf(program, bill.giaTri, rule.phanTram);
     if (!result || result.diem <= 0) continue;
     if (!best || result.diem > best.diem || (result.diem === best.diem && program.id < best.program.id)) best = { program, ...result };
   }
@@ -141,12 +161,14 @@ function earnRow(programs, bill, store) {
   if (!(bill.giaTri > 0)) return null;
   const chosen = chooseProgram(programs, bill, store);
   if (!chosen) return null;
-  const diemCongThem = programPoints(chosen.program, bill.giaTri, chosen, bill.diemDsmart);
+  const voucher = isVoucher(chosen.program); // dòng voucher luôn để 0 điểm, tiền voucher nằm ở cột riêng
+  const diemDsmart = voucher ? 0 : bill.diemDsmart;
+  const diemCongThem = voucher ? 0 : programPoints(chosen.program, bill.giaTri, chosen, bill.diemDsmart);
   return {
-    programId: chosen.program.id, loai: 'T', transNum: bill.transNum, billGoc: null,
+    hinhThuc: voucher ? 'VOUCHER' : 'DIEM', programId: chosen.program.id, loai: 'T', transNum: bill.transNum, billGoc: null,
     cardId: bill.cardId, custId: bill.custId, stkId: bill.stkId, maDiem: store.maDiem, ngay: bill.ngay, gio: bill.gio, giaTri: bill.giaTri,
     dieuKien: chosen.dieuKien, phanTram: chosen.phanTram,
-    diemChuongTrinh: bill.diemDsmart + diemCongThem, diemDsmart: bill.diemDsmart, diemCongThem, traHet: false
+    diemChuongTrinh: diemDsmart + diemCongThem, diemDsmart, diemCongThem, voucherTruoc: voucher ? 0 : null, voucherSau: voucher ? chosen.diem : null, traHet: false
   };
 }
 
@@ -155,35 +177,46 @@ function earnRow(programs, bill, store) {
  * Bill trả chỉ tính trong vòng soNgayTra ngày kể từ ngày mua; bill huỷ thì luôn trừ (quy tắc A11). cancelled: { ngay, gio } khi bill gốc đã bị huỷ. Chương trình chỉ trừ phần chính nó đã cộng, theo tỷ lệ tiền trả lại trên bill gốc,
  * nên trả hết thì trừ hết, đúng tới từng điểm. Phần của DSMART do DSMART tự trừ.
  */
-function reversalRows(earn, returns, cancelled, storeOf, soNgayTra) {
-  const hanTra = addDays(earn.ngay, soNgayTra);
+function reversalRows(earn, returns, cancelled, storeOf, program) {
+  const voucher = earn.hinhThuc === 'VOUCHER';
+  const hanTra = addDays(earn.ngay, program.soNgayTra);
   const rows = [];
   let conTien = earn.giaTri;
   let conDsmart = earn.diemDsmart;
   let conCong = earn.diemCongThem;
-  const base = { programId: earn.programId, billGoc: earn.transNum, dieuKien: earn.dieuKien, phanTram: earn.phanTram };
+  // Voucher: xét lại theo số tiền còn lại của bill, không bao giờ tăng. Thẻ có mệnh giá riêng thì mọi giá trị bill đều đạt, nên chỉ mất khi trả hết.
+  let conVoucher = earn.voucherSau;
+  const takeVoucher = (tien) => {
+    const truoc = conVoucher;
+    if (!voucher) return { voucherTruoc: null, voucherSau: null };
+    if (tien <= 0) conVoucher = 0;
+    else if (earn.dieuKien !== 0) conVoucher = Math.min(truoc, (voucherOf(program, tien) || { diem: 0 }).diem);
+    return { voucherTruoc: truoc, voucherSau: conVoucher };
+  };
+  const base = { hinhThuc: earn.hinhThuc, programId: earn.programId, billGoc: earn.transNum, dieuKien: earn.dieuKien, phanTram: earn.phanTram };
   const sorted = returns.filter(r => r.ngay <= hanTra).sort((a, b) => `${a.ngay} ${a.gio} ${a.transNum}`.localeCompare(`${b.ngay} ${b.gio} ${b.transNum}`));
   for (const r of sorted) {
     const sauTra = Math.max(0, conTien - Math.abs(r.giaTri));
+    const dsmart = voucher ? 0 : r.diemDsmart;
     const congSau = Math.round((earn.diemCongThem * sauTra) / earn.giaTri);
     rows.push({
       ...base, loai: 'R', transNum: r.transNum, cardId: r.cardId || earn.cardId, custId: r.custId || earn.custId, stkId: r.stkId,
       maDiem: (storeOf(r.stkId) || {}).maDiem || r.maDiem || (r.stkId === earn.stkId ? earn.maDiem : null), ngay: r.ngay, gio: r.gio, giaTri: -Math.abs(r.giaTri),
-      diemChuongTrinh: r.diemDsmart + congSau - conCong, diemDsmart: r.diemDsmart, diemCongThem: congSau - conCong, traHet: sauTra === 0
+      diemChuongTrinh: dsmart + congSau - conCong, diemDsmart: dsmart, diemCongThem: congSau - conCong, ...takeVoucher(sauTra), traHet: sauTra === 0
     });
-    conTien = sauTra; conDsmart += r.diemDsmart; conCong = congSau;
+    conTien = sauTra; conDsmart += dsmart; conCong = congSau;
   }
   if (cancelled && conTien > 0) {
     const dsmart = -Math.max(0, conDsmart);
     rows.push({
       ...base, loai: 'H', transNum: earn.transNum, cardId: earn.cardId, custId: earn.custId, stkId: earn.stkId, maDiem: earn.maDiem,
       ngay: cancelled.ngay, gio: cancelled.gio, giaTri: -conTien,
-      diemChuongTrinh: dsmart - conCong, diemDsmart: dsmart, diemCongThem: -conCong, traHet: true
+      diemChuongTrinh: dsmart - conCong, diemDsmart: dsmart, diemCongThem: -conCong, ...takeVoucher(0), traHet: true
     });
   }
   return rows.map(r => ({ ...r, diemChuongTrinh: r.diemChuongTrinh || 0, diemDsmart: r.diemDsmart || 0, diemCongThem: r.diemCongThem || 0 }));
 }
 
 module.exports = {
-  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, LATE_DAYS, OPEN_TIME, openAt, lastMinute, closeDay, statusOf, needsJob, canFinalize, addDays, isIsoDate, normalizeConditions, normalizeDsmartPercent, percentOf, pointsOf, cardRule, normalizeCardId, storeInScope, chooseProgram, earnRow, reversalRows
+  isVoucher, normalizeVoucher, DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, LATE_DAYS, OPEN_TIME, openAt, lastMinute, closeDay, statusOf, needsJob, canFinalize, addDays, isIsoDate, normalizeConditions, normalizeDsmartPercent, percentOf, pointsOf, cardRule, normalizeCardId, storeInScope, chooseProgram, earnRow, reversalRows
 };

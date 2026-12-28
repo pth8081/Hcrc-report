@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 15.9 — Chương trình tặng voucher theo mệnh giá
+
+**CSDL trước, code sau.** Lên code trước thì trang "Chương trình tích điểm", báo cáo và job tích điểm báo lỗi thiếu cột `HinhThuc`.
+
+1. Máy chủ **172.16.70.20**, CSDL **HCRC_DWH**: chạy cả file `dwh/schema.sql` (chạy lại nhiều lần không sao), hoặc chỉ phần "Bản 15.9" ở cuối file. Không cần cấp quyền thêm. Kiểm tra, phải ra **2**: `SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('dwh.LoyaltyLedger') AND name IN ('HinhThuc', 'VoucherSau')`.
+2. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/tichDiemVoucher.js`.
+3. Build lại trang ETL: `cd /opt/Hcrc-report/etl-admin && npm run build`. Không cần build rp-user.
+4. `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-rp-server`.
+
+**Cách kiểm tra**: ETL, trang "Chương trình tích điểm": có ô "Hình thức tặng". Chọn "Tặng voucher theo mệnh giá", khai 1 mức, bấm "Tính thử" phải ra số voucher và tổng mệnh giá (chưa lưu gì). Mở báo cáo của chương trình % đang có: số không đổi.
+
+---
+
 ## 15.8 — So và sửa cột Năm của "Báo cáo tổng hợp doanh thu siêu thị"
 
 Không đổi CSDL, không build trang nào, không khởi động lại service nào. Không đụng số của 4 báo cáo "Doanh thu cuối ngày".

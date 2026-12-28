@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 15.9 — Chương trình tặng voucher theo mệnh giá
+
+Người dùng yêu cầu và duyệt demo 28/12/2026.
+
+- Trang ETL "Chương trình tích điểm" có ô **"Hình thức tặng"**: tích điểm theo %, hoặc tặng voucher theo mệnh giá tự điền cho từng mức bill. Mỗi bill đạt điều kiện được 1 voucher.
+- **Chương trình voucher không đồng bộ gì sang DSMART, luôn bị chặn** (A16), kể cả ở CSDL.
+- Khách trả 1 phần thì voucher xét lại theo số tiền còn lại; trả hết hoặc huỷ thì thu hồi cả voucher. Bill nằm trong cả 2 loại chương trình thì được cả điểm lẫn voucher.
+- "Báo cáo các chương trình tích điểm" tự đổi cột theo hình thức tặng: tiền voucher tặng, thu hồi, còn lại và số voucher từng mệnh giá. Email hằng ngày, tính thử, dự phóng, ước tính ngày quá khứ, danh sách thẻ (cột `MenhGia`) cũng theo.
+- Chương trình tích điểm % giữ nguyên cách tính và các cột; sheet "Chương trình" có thêm dòng "Hình thức tặng".
+
 ## 15.8 — Công cụ so và sửa doanh thu theo ngành hàng của tháng đã qua
 
 **Theo yêu cầu người dùng (28/12/2026)**: cột "Năm 2026" của "Báo cáo tổng hợp doanh thu siêu thị" (LĐTĐ) cao hơn "Báo cáo doanh thu cuối ngày" 55,2 tỷ (920,13 và 864,91 tỷ), trong đó 3,4 tỷ là Kho, đúng quy tắc A1.

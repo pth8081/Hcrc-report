@@ -63,9 +63,9 @@ function balanceOf(row, balance, moves) {
 }
 
 /** Bản sao của các dòng sổ điểm, mang theo số dư đã lưu từ lượt trước. */
-function keepBalances(rows, oldRows) {
+function keepBalances(rows, oldRows) { // chỉ dòng tích điểm; dòng voucher không có số dư
   const keyOf = (r) => `${r.loai}|${r.transNum}`;
-  const oldByKey = new Map(oldRows.map(r => [keyOf(r), r]));
+  const oldByKey = new Map(oldRows.filter(r => r.hinhThuc !== 'VOUCHER').map(r => [keyOf(r), r]));
   return rows.map(r => { const old = oldByKey.get(keyOf(r)) || {}; return { ...r, soDuTruoc: old.soDuTruoc ?? null, diemTieu: old.diemTieu ?? null }; });
 }
 

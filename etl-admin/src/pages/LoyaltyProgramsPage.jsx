@@ -8,9 +8,9 @@ import LoyaltyCardList from '../components/LoyaltyCardList';
 import { useRowSelection } from '../lib/useRowSelection';
 import { MAX_PREVIEW_DAYS, addDays, countDays, mergePreview, splitByMonth, todayVn } from '../lib/loyaltyPreview';
 
-const EMPTY_CONDITION = { tu: '', den: '', phanTram: '' };
-const ANY_AMOUNT = { tu: '0', den: '', phanTram: '' };
-const EMPTY_FORM = { name: '', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], theoDanhSach: false, emails: '', soNgayTra: '7', diemToiDa: '', phanTramDsmart: '', dieuKien: [EMPTY_CONDITION] };
+const EMPTY_CONDITION = { tu: '', den: '', phanTram: '', menhGia: '' };
+const ANY_AMOUNT = { tu: '0', den: '', phanTram: '', menhGia: '' };
+const EMPTY_FORM = { name: '', hinhThuc: 'DIEM', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], theoDanhSach: false, emails: '', soNgayTra: '7', diemToiDa: '', phanTramDsmart: '', dieuKien: [EMPTY_CONDITION] };
 const STATUS = {
   CHO: { label: 'Chờ tới ngày', color: '#8a6d00' }, CHAY: { label: 'Đang chạy', color: '#1b7a3d' },
   DUNG: { label: 'Tạm dừng', color: '#8a6d00' }, DONG: { label: 'Đã đóng', color: '#5a6672' }
@@ -20,7 +20,8 @@ const SCOPES = [['ALL', 'Tất cả Mart và Mini Mart'], ['MART', 'Chỉ Mart']
 const vn = (n) => Number(n).toLocaleString('vi-VN');
 const dateVN = (iso) => (iso || '').slice(0, 10).split('-').reverse().join('/');
 const isAnyAmount = (c) => !Number(c.tu) && String(c.tu) !== '' && (c.den === null || c.den === '');
-const conditionText = (c) => (c.dieuKien === 0 ? '% riêng của từng thẻ' : isAnyAmount(c) ? `Mọi giá trị bill: ${vn(c.phanTram)}%` : `Từ ${vn(c.tu)} ${c.den === null ? 'trở lên' : `đến dưới ${vn(c.den)}`}: ${vn(c.phanTram)}%`);
+const rewardText = (c) => (c.menhGia ? `voucher ${vn(c.menhGia)} đ` : `${vn(c.phanTram)}%`);
+const conditionText = (c) => (c.dieuKien === 0 ? '% riêng của từng thẻ' : isAnyAmount(c) ? `Mọi giá trị bill: ${rewardText(c)}` : `Từ ${vn(c.tu)} ${c.den === null ? 'trở lên' : `đến dưới ${vn(c.den)}`}: ${rewardText(c)}`);
 const digits = (s) => String(s).replace(/\D/g, '');
 
 // Ô tiền: hiện dấu chấm phân cách, lưu số trần.
@@ -30,10 +31,10 @@ function MoneyInput({ value, onChange, ...rest }) {
 
 function toForm(p) {
   return {
-    name: p.name, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, theoDanhSach: p.theoDanhSach, emails: p.emails, soNgayTra: String(p.soNgayTra),
+    name: p.name, hinhThuc: p.hinhThuc, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, theoDanhSach: p.theoDanhSach, emails: p.emails, soNgayTra: String(p.soNgayTra),
     diemToiDa: p.diemToiDa ? String(p.diemToiDa) : '',
     phanTramDsmart: p.phanTramDsmart === null ? '' : String(p.phanTramDsmart).replace('.', ','),
-    dieuKien: p.dieuKien.map(c => ({ tu: String(c.tu), den: c.den === null ? '' : String(c.den), phanTram: String(c.phanTram).replace('.', ',') }))
+    dieuKien: p.dieuKien.map(c => ({ tu: String(c.tu), den: c.den === null ? '' : String(c.den), phanTram: String(c.phanTram ?? '').replace('.', ','), menhGia: String(c.menhGia ?? '') }))
   };
 }
 
@@ -53,11 +54,11 @@ function extraText(form, condition) {
 
 const rangeText = (r) => (r.from === r.to ? dateVN(r.from) : `${dateVN(r.from)} đến ${dateVN(r.to)}`);
 
-function PreviewResult({ result: r, dsmartKhai }) {
-  const lech = dsmartKhai !== '' && r.dsmart && Math.abs(Number(dsmartKhai) - r.dsmart.phanTram) >= 0.05;
+function PreviewResult({ result: r, dsmartKhai, voucher }) {
+  const lech = !voucher && dsmartKhai !== '' && r.dsmart && Math.abs(Number(dsmartKhai) - r.dsmart.phanTram) >= 0.05;
   const plan = [
-    { Id: 1, ten: `Chương trình cộng thêm trên ${vn(r.soNgay)} ngày có số liệu`, diem: vn(r.congThem) },
-    { Id: 2, ten: `Trừ lại khi khách trả hàng, ước tính ${vn(Math.round(r.tyLeTra * 10000) / 100)}%`, diem: vn(-r.truTraHang || 0) },
+    { Id: 1, ten: `${voucher ? 'Tổng mệnh giá' : 'Chương trình cộng thêm'} trên ${vn(r.soNgay)} ngày có số liệu`, diem: vn(r.congThem) },
+    { Id: 2, ten: `${voucher ? 'Thu hồi' : 'Trừ lại'} khi khách trả hàng, ước tính ${vn(Math.round(r.tyLeTra * 10000) / 100)}%`, diem: vn(-r.truTraHang || 0) },
     { Id: 3, ten: 'Còn lại', diem: vn(r.conLai) },
     { Id: 4, ten: 'Trung bình 1 ngày', diem: vn(r.moiNgay) },
     ...(r.duPhong === null ? [] : [{ Id: 5, ten: `Dự phóng cho chương trình đang khai, ${vn(r.planDays)} ngày`, diem: vn(r.duPhong), dam: true }])
@@ -73,11 +74,16 @@ function PreviewResult({ result: r, dsmartKhai }) {
           { key: 'ten', label: 'Điều kiện' },
           { key: 'soBill', label: 'Số bill đạt', render: x => vn(x.soBill) },
           { key: 'giaTri', label: 'Giá trị bill', render: x => vn(x.giaTri) },
-          { key: 'diem', label: 'Điểm khách được hưởng', render: x => vn(x.diem) },
-          { key: 'congThem', label: 'Chương trình cộng thêm', render: x => vn(x.congThem) }
+          ...(voucher ? [
+            { key: 'soVoucher', label: 'Số voucher', render: x => vn(x.soBill) },
+            { key: 'tien', label: 'Tổng mệnh giá (đồng)', render: x => vn(x.congThem) }
+          ] : [
+            { key: 'diem', label: 'Điểm khách được hưởng', render: x => vn(x.diem) },
+            { key: 'congThem', label: 'Chương trình cộng thêm', render: x => vn(x.congThem) }
+          ])
         ]}
         rows={[
-          ...r.byCondition.map(c => ({ ...c, Id: c.dieuKien, ten: conditionText(c) })),
+          ...r.byCondition.map(c => ({ ...c, Id: c.dieuKien, ten: c.dieuKien === 0 && voucher ? 'Mệnh giá riêng của từng thẻ' : conditionText(c) })),
           { Id: 'tong', ten: 'Tổng cộng', soBill: r.soBillDat, giaTri: r.giaTriDat, diem: r.diem, congThem: r.congThem }
         ]}
       />
@@ -85,15 +91,15 @@ function PreviewResult({ result: r, dsmartKhai }) {
         Có {vn(r.soBill)} bill quẹt thẻ {r.byCondition.some(c => c.dieuKien === 0) ? 'của các thẻ trong danh sách, ' : ''}ở các siêu thị áp dụng.
         {r.dsmart && <> DSMART thực tế đang tích <b>{vn(r.dsmart.phanTram)}%</b> (bill tháng này).</>}
         {r.giaDinhDsmart !== null && ` Tháng cũ không còn số điểm DSMART của từng bill, nên lấy ${vn(r.giaDinhDsmart)}%.`}
-        {r.chamTran ? ` ${vn(r.chamTran)} bill bị giới hạn bởi điểm tối đa.` : ''} Chưa lưu gì, chưa ghi gì vào DSMART.
+        {r.chamTran ? ` ${vn(r.chamTran)} bill bị giới hạn bởi điểm tối đa.` : ''} {voucher ? 'Chưa lưu gì.' : 'Chưa lưu gì, chưa ghi gì vào DSMART.'}
       </p>
       {lech && (
         <div className="form-error"><p>DSMART thực tế đang tích {vn(r.dsmart.phanTram)}%, khác {vn(dsmartKhai)}% bạn khai ({vn(r.dsmart.billLech)} bill lệch). Kiểm tra lại ô &quot;% DSMART đang tự tích&quot; trước khi lưu.</p></div>
       )}
-      <h3>Dự phóng điểm chương trình phải trả</h3>
-      <DataTable columns={[['ten', 'Nội dung'], ['diem', 'Điểm (1 điểm = 1 đồng)']].map(([key, label]) => ({ key, label, render: x => (x.dam ? <b>{x[key]}</b> : x[key]) }))} rows={plan} />
+      <h3>{voucher ? 'Dự phóng tiền voucher phải tặng' : 'Dự phóng điểm chương trình phải trả'}</h3>
+      <DataTable columns={[['ten', 'Nội dung'], ['diem', voucher ? 'Tiền voucher (đồng)' : 'Điểm (1 điểm = 1 đồng)']].map(([key, label]) => ({ key, label, render: x => (x.dam ? <b>{x[key]}</b> : x[key]) }))} rows={plan} />
       <p className="form-hint">
-        Dự phóng = trung bình 1 ngày x số ngày chương trình. Chưa gồm phần DSMART tự tích, và chưa tính việc khách mua nhiều hơn vì có chương trình.
+        Dự phóng = trung bình 1 ngày x số ngày chương trình. {voucher ? 'Chưa' : 'Chưa gồm phần DSMART tự tích, và chưa'} tính việc khách mua nhiều hơn vì có chương trình.
         {r.duPhong === null && ' Nhập "Từ ngày", "Đến ngày" của chương trình ở trên để có số dự phóng.'}
         {r.to === todayVn() && ' Hôm nay chưa hết ngày nên số trung bình có thể thấp hơn thực tế.'}
       </p>
@@ -140,6 +146,7 @@ export default function LoyaltyProgramsPage() {
   const setRangePart = (patch) => { setRange(r => ({ ...r, ...patch })); clearPreview(); };
   const setCondition = (i, patch) => set({ dieuKien: form.dieuKien.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   const closed = editing?.status === 'DONG';
+  const voucher = form.hinhThuc === 'VOUCHER';
   const cardProgram = editing?.theoDanhSach ? (data.programs.find(p => p.id === editing.id) || editing) : null;
 
   function openForm(p) {
@@ -168,7 +175,7 @@ export default function LoyaltyProgramsPage() {
       if (editing) {
         const result = await api.put(`/loyalty-programs/${editing.id}`, toPayload(form));
         openForm(await reopenListProgram(editing.id));
-        setMessage(`✅ Đã lưu.${result.recalculated ? ' Điểm của các bill đã tích sẽ được tính lại trong khoảng 5 phút.' : ''}`);
+        setMessage(`✅ Đã lưu.${result.recalculated ? ' Các bill từ đầu chương trình sẽ được tính lại trong khoảng 5 phút.' : ''}`);
       } else {
         const { id } = await api.post('/loyalty-programs', toPayload(form));
         const created = await reopenListProgram(id);
@@ -231,7 +238,7 @@ export default function LoyaltyProgramsPage() {
   }
 
   async function endNow(p) {
-    if (!window.confirm(`Kết thúc "${p.name}" ngay bây giờ? Từ phút này không tích điểm nữa và KHÔNG mở lại được. Bill trả hàng trong vòng ${p.soNgayTra} ngày sau khi mua vẫn được trừ điểm.`)) return;
+    if (!window.confirm(`Kết thúc "${p.name}" ngay bây giờ? Từ phút này không ${p.hinhThuc === 'VOUCHER' ? 'tặng voucher' : 'tích điểm'} nữa và KHÔNG mở lại được. Bill trả hàng trong vòng ${p.soNgayTra} ngày sau khi mua vẫn được ${p.hinhThuc === 'VOUCHER' ? 'ghi voucher phải thu hồi' : 'trừ điểm'}.`)) return;
     setEndingId(p.id);
     setError('');
     try {
@@ -301,7 +308,7 @@ export default function LoyaltyProgramsPage() {
     <div className="page">
       <h1>Chương trình tích điểm</h1>
       <p>
-        Dùng cho <b>&quot;Báo cáo các chương trình tích điểm&quot;</b> (menu Báo cáo MKT). Mỗi chương trình khai thời gian, siêu thị và % tích theo giá trị bill. <b>Chỉ tính bill bán lẻ có quẹt thẻ</b>, không tính bill bán buôn.
+        Dùng cho <b>&quot;Báo cáo các chương trình tích điểm&quot;</b> (menu Báo cáo MKT). Mỗi chương trình khai thời gian, siêu thị và phần khách được tặng theo giá trị bill: tích điểm % hoặc voucher. <b>Chỉ tính bill bán lẻ có quẹt thẻ</b>, không tính bill bán buôn.
         Chương trình <b>tự mở lúc 5h sáng</b> ngày bắt đầu và <b>tự đóng lúc 24h</b> ngày kết thúc.
       </p>
       <div className="form-hint" style={{ background: '#fff4d6', borderLeft: '4px solid #e0a100', padding: '8px 12px', color: '#5a4200' }}>
@@ -328,12 +335,13 @@ export default function LoyaltyProgramsPage() {
           { key: 'status', label: 'Trạng thái', render: p => (
             <><b style={{ color: STATUS[p.status].color }}>{STATUS[p.status].label}</b>{p.dangTheoDoiTra && <><br /><small>Trừ điểm bill trả tới {dateVN(p.traDenNgay)}</small></>}</>
           ) },
-          { key: 'dieuKien', label: 'Điều kiện', render: p => <>{p.dieuKien.map(c => <div key={c.tu} style={{ whiteSpace: 'nowrap' }}>{conditionText(c)}</div>)}<small>{p.phanTramDsmart === null ? 'Đã gồm phần DSMART tự tích' : `Đã gồm DSMART ${vn(p.phanTramDsmart)}%`}</small></> },
+          { key: 'hinhThuc', label: 'Hình thức tặng', render: p => (p.hinhThuc === 'VOUCHER' ? <><b style={{ color: '#a8480b' }}>Voucher</b><br /><small>Không đồng bộ DSMART</small></> : <b style={{ color: '#1f5fa8' }}>Tích điểm %</b>) },
+          { key: 'dieuKien', label: 'Điều kiện', render: p => <>{p.dieuKien.map(c => <div key={c.tu} style={{ whiteSpace: 'nowrap' }}>{conditionText(c)}</div>)}<small>{p.hinhThuc === 'VOUCHER' ? 'Mỗi bill đạt được 1 voucher' : p.phanTramDsmart === null ? 'Đã gồm phần DSMART tự tích' : `Đã gồm DSMART ${vn(p.phanTramDsmart)}%`}</small></> },
           { key: 'khach', label: 'Khách áp dụng', render: p => (p.theoDanhSach ? (p.soThe ? `${vn(p.soThe)} thẻ` : <span className="form-error">Chưa có thẻ nào</span>) : 'Tất cả thẻ') },
-          { key: 'diemToiDa', label: 'Điểm tối đa 1 bill', render: p => (p.diemToiDa ? vn(p.diemToiDa) : 'Không giới hạn') },
+          { key: 'diemToiDa', label: 'Điểm tối đa 1 bill', render: p => (p.hinhThuc === 'VOUCHER' ? '—' : p.diemToiDa ? vn(p.diemToiDa) : 'Không giới hạn') },
           { key: 'soBill', label: 'Bill đạt', render: p => vn(p.soBill) },
           { key: 'soTra', label: 'Bill trả, huỷ', render: p => vn(p.soTra) },
-          { key: 'diem', label: 'Điểm còn lại', render: p => vn(p.diem) },
+          { key: 'diem', label: 'Điểm / voucher còn lại', render: p => (p.hinhThuc === 'VOUCHER' ? <>{vn(p.tienVoucher)} đ<br /><small>{vn(p.soVoucher)} voucher</small></> : `${vn(p.diem)} điểm`) },
           { key: 'lastRunAt', label: 'Tính gần nhất', render: p => (
             <>{p.lastRunAt ? new Date(p.lastRunAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—'}{p.lastError && <><br /><small className="form-error">{p.lastError}</small></>}</>
           ) },
@@ -411,16 +419,31 @@ export default function LoyaltyProgramsPage() {
           <p className="form-hint">Bấm &quot;Lưu chương trình&quot; trước, ô thêm thẻ và nhập file Excel sẽ hiện ngay bên dưới. Thẻ không có trong danh sách thì không được tích và không có trong báo cáo.</p>
         )}
 
-        <label>% DSMART đang tự tích cho khách
+        <b>Hình thức tặng</b>
+        <div className="inline-actions" role="radiogroup" aria-label="Hình thức tặng">
+          {[['DIEM', 'Tích điểm theo %', 'Khai % khách được hưởng trên giá trị bill'], ['VOUCHER', 'Tặng voucher theo mệnh giá', 'Khai số tiền của voucher cho từng mức bill']].map(([value, label, hint]) => (
+            <label key={value} style={{ display: 'flex', flexDirection: 'row', gap: 10, alignItems: 'flex-start', flex: '1 1 300px', padding: '10px 14px', borderRadius: 8, cursor: 'pointer', border: voucher === (value === 'VOUCHER') ? '2px solid #1f5fa8' : '1px solid #c5ccd3', background: voucher === (value === 'VOUCHER') ? '#eef5fc' : '#fff' }}>
+              <input type="radio" name="hinhThuc" style={{ width: 'auto', marginTop: 3 }} checked={voucher === (value === 'VOUCHER')} disabled={closed || !!editing?.daMo} onChange={() => set({ hinhThuc: value })} />
+              <span><b>{label}</b><br /><small>{hint}</small></span>
+            </label>
+          ))}
+        </div>
+        {voucher && (
+          <div className="form-hint" style={{ background: '#fdeee4', borderLeft: '4px solid #d9651c', padding: '8px 12px', color: '#6b2f08' }}>
+            Chương trình tặng voucher <b>không đồng bộ gì sang DSMART</b>, hệ thống luôn chặn. Voucher chỉ lên báo cáo. DSMART vẫn tự tích điểm cho khách như ngày thường.
+          </div>
+        )}
+
+        {!voucher && <><label>% DSMART đang tự tích cho khách
           <input inputMode="decimal" value={form.phanTramDsmart} onChange={e => set({ phanTramDsmart: e.target.value })} placeholder="Để trống = tự lấy theo từng bill" style={{ maxWidth: 280 }} disabled={closed} />
         </label>
         <p className="form-hint">
           <b>Nên để trống:</b> hệ thống tự nhận DSMART đã tích bao nhiêu % ở từng bill rồi cộng cho đủ. Khai khách được hưởng 5% thì thẻ DSMART tích 1% được cộng thêm 4%,
           thẻ DSMART tích 2% được cộng thêm 3%, cả hai đều đúng 5%. Khách trả hàng thì chương trình chỉ trừ lại phần nó đã cộng, phần của DSMART do DSMART tự trừ.
           Nhập số vào đây thì mọi thẻ được cộng thêm như nhau: nhập 1 thì cộng 4% cho cả thẻ 1% lẫn thẻ 2%.
-        </p>
+        </p></>}
 
-        <b>Điều kiện tích điểm trên 1 bill</b>
+        <b>{voucher ? 'Điều kiện tặng voucher trên 1 bill' : 'Điều kiện tích điểm trên 1 bill'}</b>
         {form.dieuKien.map((c, i) => (
           <div key={i} className="inline-actions" style={{ alignItems: 'flex-end' }}>
             <label>{`Điều kiện ${i + 1}: bill từ`}
@@ -429,10 +452,14 @@ export default function LoyaltyProgramsPage() {
             <label>đến dưới (trống = trở lên)
               <MoneyInput value={c.den} onChange={v => setCondition(i, { den: v })} placeholder="trở lên" style={{ width: 160 }} disabled={closed} />
             </label>
-            <label>khách được hưởng %
+            {voucher ? (
+              <label>tặng voucher mệnh giá (đồng)
+                <MoneyInput value={c.menhGia} onChange={v => setCondition(i, { menhGia: v })} placeholder="50.000" style={{ width: 190 }} disabled={closed} required />
+              </label>
+            ) : <label>khách được hưởng %
               <input inputMode="decimal" value={c.phanTram} onChange={e => setCondition(i, { phanTram: e.target.value })} placeholder="3" style={{ width: 80 }} disabled={closed} required />
-            </label>
-            {extraText(form, c) && <span className="form-hint" style={{ paddingBottom: 8 }}>{extraText(form, c)}</span>}
+            </label>}
+            {!voucher && extraText(form, c) && <span className="form-hint" style={{ paddingBottom: 8 }}>{extraText(form, c)}</span>}
             {form.dieuKien.length > 1 && !closed && <button type="button" onClick={() => set({ dieuKien: form.dieuKien.filter((_, j) => j !== i) })}>Bỏ</button>}
           </div>
         ))}
@@ -440,23 +467,23 @@ export default function LoyaltyProgramsPage() {
           <div className="inline-actions">
             <button type="button" onClick={() => set({ dieuKien: [...form.dieuKien, EMPTY_CONDITION] })}>+ Thêm điều kiện</button>
             {!(form.dieuKien.length === 1 && isAnyAmount(form.dieuKien[0])) && (
-              <button type="button" onClick={() => set({ dieuKien: [{ ...ANY_AMOUNT, phanTram: form.dieuKien[0].phanTram }] })}>Dùng 1 % cho mọi giá trị bill</button>
+              <button type="button" onClick={() => set({ dieuKien: [{ ...ANY_AMOUNT, phanTram: form.dieuKien[0].phanTram, menhGia: form.dieuKien[0].menhGia }] })}>{voucher ? 'Dùng 1 mệnh giá cho mọi giá trị bill' : 'Dùng 1 % cho mọi giá trị bill'}</button>
             )}
           </div>
         )}
         <p className="form-hint">
-          Mỗi bill chỉ hưởng 1 điều kiện. % là <b>tổng điểm khách được hưởng, đã gồm phần DSMART tự tích</b>. 1 điểm = 1 đồng.
+          {voucher ? 'Mỗi bill chỉ hưởng 1 điều kiện và được 1 voucher, dù giá trị bill lớn tới đâu.' : <>Mỗi bill chỉ hưởng 1 điều kiện. % là <b>tổng điểm khách được hưởng, đã gồm phần DSMART tự tích</b>. 1 điểm = 1 đồng.</>}
         </p>
 
         <div className="inline-actions">
-          <label>Điểm tối đa 1 bill (trống = không giới hạn)
+          {!voucher && <label>Điểm tối đa 1 bill (trống = không giới hạn)
             <MoneyInput value={form.diemToiDa} onChange={v => set({ diemToiDa: v })} placeholder="Không giới hạn" disabled={closed} />
-          </label>
+          </label>}
           <label>Cho trả hàng trong bao nhiêu ngày
             <input inputMode="numeric" value={form.soNgayTra} onChange={e => set({ soNgayTra: digits(e.target.value) })} placeholder="7" disabled={closed} />
           </label>
         </div>
-        <p className="form-hint">Bill trả hàng trong số ngày này, tính từ ngày mua, thì tự trừ điểm đã tích, kể cả khi chương trình đã đóng. Để trống là 7 ngày.</p>
+        <p className="form-hint">Bill trả hàng trong số ngày này, tính từ ngày mua, {voucher ? 'thì báo cáo ghi voucher phải thu hồi' : 'thì tự trừ điểm đã tích'}, kể cả khi chương trình đã đóng. Để trống là 7 ngày.</p>
         <label>Email người quản lý (nhiều email cách nhau bằng dấu phẩy)
           <input value={form.emails} onChange={e => set({ emails: e.target.value })} placeholder="ten@congty.vn" required />
         </label>
@@ -471,7 +498,7 @@ export default function LoyaltyProgramsPage() {
 
         {!closed && (
           <>
-            <b>Tính thử, dự phóng điểm phải trả</b>
+            <b>{voucher ? 'Tính thử, dự phóng tiền voucher phải tặng' : 'Tính thử, dự phóng điểm phải trả'}</b>
             <div className="inline-actions" style={{ alignItems: 'flex-end' }} onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); /* Enter ở đây không được lưu chương trình */ }}>
               <label>Lấy bill từ ngày
                 <DateInput value={range.from} max={todayVn()} onChange={e => setRangePart({ from: e.target.value })} />
@@ -482,13 +509,13 @@ export default function LoyaltyProgramsPage() {
               <button type="button" onClick={runPreview} disabled={previewing}>{previewing ? `Đang tính${previewStep}...` : 'Tính thử'}</button>
             </div>
             <p className="form-hint">
-              Áp điều kiện ở trên vào bill thật của dải ngày này để biết sẽ trả bao nhiêu điểm. Chọn được các tháng cũ, ví dụ cùng đợt này năm trước. Không cần lưu chương trình.
+              Áp điều kiện ở trên vào bill thật của dải ngày này để biết sẽ {voucher ? 'tặng bao nhiêu voucher' : 'trả bao nhiêu điểm'}. Chọn được các tháng cũ, ví dụ cùng đợt này năm trước. Không cần lưu chương trình.
             </p>
           </>
         )}
       </form>
       {cardProgram && form.theoDanhSach && <LoyaltyCardList key={cardProgram.id} program={cardProgram} onChanged={() => { clearPreview(); reload(); }} />}
-      {preview && <PreviewResult result={preview} dsmartKhai={preview.dsmartKhai} />}
+      {preview && <PreviewResult result={preview} dsmartKhai={preview.dsmartKhai} voucher={voucher} />}
 
       {duplicating && (
         <Modal>

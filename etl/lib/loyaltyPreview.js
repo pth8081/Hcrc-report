@@ -6,7 +6,7 @@ const { getConnection } = require('./dataSourcePool');
 const { fetchBills } = require('../jobs/loyaltyPoints');
 const { loadStoreLookup } = require('./loyaltyStore');
 const { listCards } = require('./loyaltyCards');
-const { addDays, cardRule, earnRow, isIsoDate, normalizeCardId, percentOf, storeInScope } = require('./loyaltyCalc');
+const { addDays, cardRule, earnRow, isIsoDate, isVoucher, normalizeCardId, percentOf, storeInScope } = require('./loyaltyCalc');
 const { logWarn } = require('./systemLog');
 
 const HISTORY_DOMAIN = 'khach_hang_giao_dich';
@@ -26,7 +26,7 @@ function readRange(body, today) {
   return { from, to };
 }
 
-// dieuKien 0 = thẻ có % riêng trong danh sách thẻ.
+// dieuKien 0 = thẻ có % riêng (hoặc mệnh giá riêng) trong danh sách thẻ. Chương trình voucher: diem và congThem là tiền voucher.
 const emptyResult = (rules) => ({
   byCondition: [...rules.dieuKien.map((c, i) => ({ ...c, dieuKien: i + 1 })), ...(rules.theoDanhSach ? [{ dieuKien: 0 }] : [])].map(c => ({ ...c, soBill: 0, giaTri: 0, diem: 0, congThem: 0 })),
   soBill: 0, giaTri: 0, chamTran: 0, soBillTra: 0, giaTriTra: 0, dsmartThucTe: null, ngayCo: []
@@ -36,7 +36,7 @@ async function previewCurrentMonth(rules, range, job, poolName) {
   const { pool } = await getConnection(job.DataSourceId);
   const program = { id: 0, tuNgay: addDays(range.from, -1), denNgay: range.to, ketThucLuc: null, ...rules, maDiems: new Set(rules.maDiems) };
   const [bills, stores, cards] = await Promise.all([fetchBills(pool, range.from), loadStoreLookup(), rules.theoDanhSach ? listCards(await getPool(poolName), rules.programId) : []]);
-  program.cards = new Map(cards.map(c => [normalizeCardId(c.maThe), [{ tu: null, den: null, phanTram: c.phanTram }]])); // tính thử thì áp cả danh sách cho mọi ngày
+  program.cards = new Map(cards.map(c => [normalizeCardId(c.maThe), [{ tu: null, den: null, phanTram: c.phanTram, menhGia: c.menhGia }]])); // tính thử thì áp cả danh sách cho mọi ngày
   const out = emptyResult(rules);
   const dsmart = { diem: 0, giaTri: 0, lech: 0 };
   const days = new Set();
@@ -53,37 +53,38 @@ async function previewCurrentMonth(rules, range, job, poolName) {
     const row = earnRow([program], bill, store);
     if (!row) continue;
     const c = out.byCondition.find(x => x.dieuKien === row.dieuKien);
-    c.soBill += 1; c.giaTri += row.giaTri; c.diem += row.diemChuongTrinh; c.congThem += row.diemCongThem;
+    c.soBill += 1; c.giaTri += row.giaTri; c.diem += row.voucherSau ?? row.diemChuongTrinh; c.congThem += row.voucherSau ?? row.diemCongThem;
     if (rules.diemToiDa && percentOf(row.giaTri, row.phanTram) > rules.diemToiDa) out.chamTran += 1;
   }
-  return { ...out, dsmartThucTe: dsmart, ngayCo: [...days].sort() };
+  return { ...out, dsmartThucTe: isVoucher(rules) ? null : dsmart, ngayCo: [...days].sort() };
 }
 
 /** Cùng công thức với loyaltyCalc.js:programPoints(), viết bằng SQL để cộng ngay trong kho dữ liệu. Mọi số ghép vào câu lệnh đã qua kiểm tra là số nguyên.
  * Bill có 2 dòng (job Live và job Lịch sử) thì lấy dòng đồng bộ sau cùng, bằng ROW_NUMBER vì NOT EXISTS có lúc chạy vài phút (xem tichDiemUocTinh.js). FORCESEEK: bảng hàng chục triệu dòng, thiếu gợi ý thì SQL Server có lúc quét cả bảng. */
 function historySql(rules, dsmartPercent) {
+  const voucher = isVoucher(rules); // mỗi bill đạt được 1 voucher: Cong = mệnh giá, Ds = Muc = 0
   const bp = (percent) => Math.round(percent * 100);
-  const level = (c) => `V * ${bp(c.phanTram)} / 10000`;
+  const level = (c) => (voucher ? '0' : `V * ${bp(c.phanTram)} / 10000`);
   // Không khai % DSMART: cộng cho đủ mức khách được hưởng, làm tròn như loyaltyCalc.js.
-  const extra = (c) => (rules.phanTramDsmart === null ? `CASE WHEN ${level(c)} > Ds THEN ${level(c)} - Ds ELSE 0 END` : `V * ${bp(c.phanTram - dsmartPercent)} / 10000`);
-  const list = rules.theoDanhSach; // Bp = % riêng của thẻ x 100
-  const own = {
+  const extra = (c) => (voucher ? `CAST(${c.menhGia} AS BIGINT)` : rules.phanTramDsmart === null ? `CASE WHEN ${level(c)} > Ds THEN ${level(c)} - Ds ELSE 0 END` : `V * ${bp(c.phanTram - dsmartPercent)} / 10000`);
+  const list = rules.theoDanhSach; // Bp = % riêng của thẻ x 100, hoặc mệnh giá riêng của thẻ
+  const own = voucher ? { level: '0', extra: 'Bp' } : {
     level: 'V * Bp / 10000',
     extra: rules.phanTramDsmart === null ? 'CASE WHEN V * Bp / 10000 > Ds THEN V * Bp / 10000 - Ds ELSE 0 END' : `CASE WHEN Bp > ${bp(dsmartPercent)} THEN V * (Bp - ${bp(dsmartPercent)}) / 10000 ELSE 0 END`
   };
   const cases = (pick, ownText) => rules.dieuKien.map((c, i) => `WHEN ${i + 1} THEN ${pick(c)}`).join(' ') + (list ? ` WHEN ${OWN_PERCENT} THEN ${ownText}` : '');
-  const match = rules.dieuKien.map((c, i) => `WHEN V >= ${c.tu}${c.den === null ? '' : ` AND V < ${c.den}`} AND V * ${bp(c.phanTram)} >= 10000 THEN ${i + 1}`).join(' ');
+  const match = rules.dieuKien.map((c, i) => `WHEN V >= ${c.tu}${c.den === null ? '' : ` AND V < ${c.den}`}${voucher ? '' : ` AND V * ${bp(c.phanTram)} >= 10000`} THEN ${i + 1}`).join(' ');
   const cap = rules.diemToiDa;
   return `
     WITH b AS (
-      SELECT x.EventDate, CAST(JSON_VALUE(x.Dimensions, '$.StkId') AS VARCHAR(50)) AS Stk, CAST(ROUND(TRY_CAST(JSON_VALUE(x.Measures, '$.DoanhSo') AS FLOAT), 0) AS BIGINT) AS V${list ? ', CAST(pc.PhanTram * 100 AS BIGINT) AS Bp' : ''}
+      SELECT x.EventDate, CAST(JSON_VALUE(x.Dimensions, '$.StkId') AS VARCHAR(50)) AS Stk, CAST(ROUND(TRY_CAST(JSON_VALUE(x.Measures, '$.DoanhSo') AS FLOAT), 0) AS BIGINT) AS V${list ? `, CAST(${voucher ? 'pc.MenhGia' : 'pc.PhanTram * 100'} AS BIGINT) AS Bp` : ''}
       FROM (
         SELECT EventDate, CardId, Dimensions, Measures, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS Rn
         FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to
       ) x${list ? ' JOIN dwh.LoyaltyProgramCards pc ON pc.ProgramId = @programId AND pc.DenNgay IS NULL AND pc.CardId = x.CardId' : ''}
       WHERE x.Rn = 1 AND ISNULL(x.CardId, '') <> ''
     ), k AS (
-      SELECT EventDate, Stk, V${list ? ', Bp' : ''}, CASE WHEN V < 0 THEN -1${list ? ` WHEN Bp IS NOT NULL THEN CASE WHEN V * Bp >= 10000 THEN ${OWN_PERCENT} ELSE 0 END` : ''} ${match} ELSE 0 END AS K, V * ${bp(dsmartPercent)} / 10000 AS Ds FROM b WHERE V <> 0
+      SELECT EventDate, Stk, V${list ? ', Bp' : ''}, CASE WHEN V < 0 THEN -1${list ? ` WHEN Bp IS NOT NULL THEN CASE WHEN ${voucher ? 'Bp > 0' : 'V * Bp >= 10000'} THEN ${OWN_PERCENT} ELSE 0 END` : ''} ${match} ELSE 0 END AS K, V * ${bp(dsmartPercent)} / 10000 AS Ds FROM b WHERE V <> 0
     ), t AS (
       SELECT *, CASE K ${cases(extra, own.extra)} ELSE 0 END AS Cong, CASE K ${cases(level, own.level)} ELSE 0 END AS Muc FROM k
     )
@@ -94,7 +95,7 @@ function historySql(rules, dsmartPercent) {
 
 async function previewOldMonth(rules, range, poolName) {
   const [pool, stores] = await Promise.all([getPool(poolName), loadStoreLookup()]);
-  const text = historySql(rules, rules.phanTramDsmart ?? ASSUMED_DSMART_PERCENT);
+  const text = historySql(rules, isVoucher(rules) ? 0 : rules.phanTramDsmart ?? ASSUMED_DSMART_PERCENT);
   const chunks = [];
   for (let from = range.from; from <= range.to; from = addDays(from, CHUNK_DAYS)) {
     const end = addDays(from, CHUNK_DAYS - 1);
@@ -138,7 +139,7 @@ async function previewMonth({ rules, body, now, job, poolName }) {
     logWarn(`⚠️  [Tích điểm] Tính thử ${range.from} đến ${range.to} bị quá giờ: ${err.message}`);
     fail('CSDL đọc quá lâu. Bấm "Tính thử" lại, hoặc chọn dải ngày ngắn hơn.');
   }
-  return { ...range, ...result, giaDinhDsmart: !thangNay && rules.phanTramDsmart === null ? ASSUMED_DSMART_PERCENT : null };
+  return { ...range, ...result, giaDinhDsmart: !thangNay && !isVoucher(rules) && rules.phanTramDsmart === null ? ASSUMED_DSMART_PERCENT : null };
 }
 
 module.exports = { previewMonth, historySql };
