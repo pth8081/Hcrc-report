@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 15.8 — Công cụ so và sửa doanh thu theo ngành hàng của tháng đã qua
+
+**Theo yêu cầu người dùng (28/12/2026)**: cột "Năm 2026" của "Báo cáo tổng hợp doanh thu siêu thị" (LĐTĐ) cao hơn "Báo cáo doanh thu cuối ngày" 55,2 tỷ (920,13 và 864,91 tỷ), trong đó 3,4 tỷ là Kho, đúng quy tắc A1.
+
+- 2 báo cáo đọc 2 nguồn khác nhau: tổng hợp cộng theo ngành hàng (`doanhthu_nganhhang`), cuối ngày lấy theo kho (`doanhthu_chinhanh`). 51,8 tỷ còn lại lệch ở 33 siêu thị; tháng 12 khớp, nên lệch nằm ở tháng trước đó.
+  Nguyên nhân chưa xác nhận trên production; nghi giống sự cố tháng 11 ở bản 12.36: tháng đó từng nằm ở cả `STRANS_EOM` và bảng tháng riêng nên bị cộng 2 lần.
+- Thêm `etl/scripts/doiSoatDoanhThuNganhHang.js`: so 2 nguồn theo từng tháng (chỉ đọc); xem trước và sửa đúng 1 tháng đã qua theo DSMART16_EOM. Số đọc từ DSMART không khớp "Doanh thu cuối ngày" thì từ chối sửa.
+- Không đọc lại toàn bộ lịch sử, không làm trống báo cáo, không ghi gì vào nguồn của 4 báo cáo "Doanh thu cuối ngày".
+- Ghi yêu cầu nút IT bật đồng bộ điểm sang DSMART vào `bc-tich-diem.md` mục 1.11 và quy tắc A15. **Chưa code.**
+
 ## 15.7 — Báo cáo tự do nhanh hơn, hết lỗi OPENJSON; đo lại API đối tác
 
 **Theo yêu cầu người dùng (25/12/2026).** Số liệu và quyền xem giữ nguyên.

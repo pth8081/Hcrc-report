@@ -14,6 +14,21 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 15.8 — So và sửa cột Năm của "Báo cáo tổng hợp doanh thu siêu thị"
+
+Không đổi CSDL, không build trang nào, không khởi động lại service nào. Không đụng số của 4 báo cáo "Doanh thu cuối ngày".
+
+1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/scripts/doiSoatDoanhThuNganhHang.js`.
+2. Tìm tháng lệch, chỉ đọc: `cd /opt/Hcrc-report/etl && node scripts/doiSoatDoanhThuNganhHang.js`. Tháng lệch có dấu ⚠️.
+3. Xem trước từng tháng lệch, chỉ đọc, ví dụ tháng 9: `node scripts/doiSoatDoanhThuNganhHang.js --thang 2026-09`. Lệnh đọc nặng trên DSMART16_EOM, chạy buổi tối.
+4. **Gửi kết quả bước 2 và 3 để xác nhận trước.** Đúng rồi mới sửa: `node scripts/doiSoatDoanhThuNganhHang.js --thang 2026-09 --confirm`. Lúc chạy, "Báo cáo tổng hợp" và các báo cáo theo ngành hàng của riêng tháng đó đổi dần về số đúng, không bị trống.
+
+Lệnh báo "không khớp với Doanh thu cuối ngày nên KHÔNG sửa gì" thì dừng, gửi lại kết quả.
+
+**Cách kiểm tra**: chạy lại bước 2, mọi tháng phải khớp. Mở "Báo cáo tổng hợp doanh thu siêu thị": Tổng cộng năm trừ dòng TỔNG KHO phải bằng "Doanh thu cuối ngày" từ 01/01 tới cùng ngày, cùng chọn "Gồm cửa hàng đã đóng cửa".
+
+---
+
 ## 15.7 — Báo cáo tự do nhanh hơn, hết lỗi OPENJSON
 
 Không đổi CSDL, không build lại trang nào, không chạy script. Up cùng lúc với 15.6 thì chỉ khởi động lại 1 lần.

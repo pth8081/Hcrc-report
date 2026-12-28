@@ -511,3 +511,7 @@ SỐ HỢP LÝ (vài chục %). Thiếu Chỉ tiêu THÁNG của 1 mã Điểm �
 tháng nào trong khoảng đó → "KH doanh thu" của mã Điểm đó bị THIẾU đúng
 phần tháng chưa nhập (không rỗng hẳn nếu còn tháng khác đã nhập) — không
 phải lỗi, chỉ cần nhập bổ sung đủ Chỉ tiêu THÁNG còn thiếu.
+
+**So khối Năm với "Báo cáo doanh thu cuối ngày"** (bản 15.8): chọn cuối ngày từ 01/01 tới đúng ngày đang xem, cùng chọn hoặc cùng bỏ ô "Gồm cửa hàng đã đóng cửa". Tổng cộng của báo cáo này
+trừ dòng "TỔNG KHO" phải bằng số cuối ngày, vì chỉ báo cáo này được tính Kho. Hôm nay có thể chênh chút ít do 2 báo cáo lấy ở 2 phút khác nhau. Lệch nhiều hơn thì 1 tháng cũ của nguồn ngành hàng
+đang sai: tìm tháng bằng `node scripts/doiSoatDoanhThuNganhHang.js` (thư mục `etl`), xem trước và sửa đúng tháng đó theo hướng dẫn ở đầu file script.

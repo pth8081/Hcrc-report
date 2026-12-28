@@ -198,6 +198,30 @@ Trong "Báo cáo các chương trình tích điểm", chọn chương trình và
 Chương trình chưa bắt đầu: mọi thay đổi tính từ đầu chương trình. Đã đóng: không sửa danh sách được. "Nhân bản" chép theo danh sách thẻ.
 "Tính thử" và ước tính ngày quá khứ (mục 1.7, 1.8) áp cả danh sách thẻ hiện tại cho mọi ngày. Tháng cũ không có điểm DSMART của từng bill nên lấy 1%, kể cả với thẻ 2%.
 
+### 1.11. Đồng bộ điểm sang DSMART: ĐÃ CHỐT YÊU CẦU, CHƯA CODE
+
+> Chưa có gì trong mục này chạy trên hệ thống. Người dùng chốt yêu cầu 28/12/2026 và dặn: **khi người dùng bảo làm thì phải đưa logic cho người dùng xác nhận trước, rồi mới code.**
+
+**Nút IT bật đồng bộ cho từng chương trình**, làm cùng lúc với phần ghi điểm. MKT đã kích hoạt chương trình thì vẫn phải qua IT bật đồng bộ, điểm mới được ghi sang DSMART. Mỗi chương trình có nút riêng, dừng chương trình này không ảnh hưởng chương trình khác.
+
+| Việc | Đồng bộ điểm sang DSMART |
+|---|---|
+| MKT tạo hoặc kích hoạt chương trình | Chưa chạy, hiện "Chờ IT bật đồng bộ". Báo cáo vẫn tính để xem trước |
+| IT bấm "Bật đồng bộ" cho chương trình đó | Bắt đầu chạy |
+| MKT tạm dừng | Dừng theo ngay, kể cả trừ điểm bill trả |
+| MKT chạy tiếp | Vẫn dừng, MKT báo IT, IT bật lại thì mới chạy |
+| Chương trình kết thúc (hết ngày hoặc MKT bấm "Kết thúc") | Không cộng điểm cho bill mua sau giờ đóng. Vẫn trừ điểm bill trả trong số ngày đã khai (mặc định 7, cộng 2 ngày đợi bill về chậm) rồi tự tắt |
+
+- **Bill mua trong lúc chờ IT bật, hoặc trong lúc tạm dừng, vẫn được cộng bù khi IT bật** (người dùng chốt 28/12/2026): bill mua trong thời gian chương trình là hợp lệ, tính theo ngày mua, không theo ngày IT bật.
+
+**Còn phải xác nhận khi bắt đầu làm** (mới là đề xuất, người dùng chưa chốt):
+1. MKT sửa %, điều kiện, siêu thị hoặc danh sách thẻ thì đồng bộ tự tắt, IT xem rồi bật lại.
+2. Quyền bấm nút tách riêng cho IT, không theo quyền sửa trang "Chương trình tích điểm". Ghi lại ai bật, tắt, lúc nào.
+3. Hiện "Chạy tiếp" không tính lại được bill của tháng trước, vì DSMART16 chỉ giữ bill tháng này. Tạm dừng qua cuối tháng thì cần cách tính bù cho đúng với quy định cộng bù ở trên.
+4. Tạm dừng tới lúc chương trình hết ngày: bill trong lúc tạm dừng có được cộng bù nữa không, và IT còn bật được không.
+5. Hết số ngày trừ bill trả mà IT vẫn chưa bật đồng bộ thì điểm chưa ghi xử lý thế nào.
+6. Cách ghi vào DSMART (bảng nào, dòng nào, số dư cập nhật ra sao), chống ghi trùng, ghi lỗi thì thử lại thế nào.
+
 ## 2. Nguồn dữ liệu
 
 Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) các bảng sau của DSMART16, tài khoản của nguồn "DSMART16 - Live" cần quyền SELECT:
