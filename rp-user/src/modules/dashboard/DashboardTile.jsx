@@ -33,6 +33,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import ReportBody from '../../components/ReportBody';
 import { computeEventDateRange, periodLabelFor } from '../../lib/dateRange';
+import { topTileTitle } from '../../lib/topTileTitle';
 
 export default function DashboardTile({ tile, crossFilters, fromDate, toDate, refreshTick, onPointClick }) {
   const [definition, setDefinition] = useState(null);
@@ -62,7 +63,7 @@ export default function DashboardTile({ tile, crossFilters, fromDate, toDate, re
   // styles.css. Tile không khai tone -> không thêm class gì, giao diện như
   // trước.
   const toneClass = tile.tone ? ` dashboard-tile--${tile.tone}` : '';
-  const baseTitle = tile.title || definition?.title || tile.reportId;
+  const baseTitle = topTileTitle(tile.title || definition?.title || tile.reportId, tile.dateMode, fromDate, toDate);
   const periodLabel = tile.dateMode ? periodLabelFor(tile.dateMode, fromDate, toDate) : null;
   const displayTitle = periodLabel ? `${baseTitle} (${periodLabel})` : baseTitle;
   // activeVisualization (bản 12.34) — mirror ĐÚNG cách tra

@@ -39,6 +39,7 @@ import RealtimeReportTile from './RealtimeReportTile';
 import RealtimeCompareTile from './RealtimeCompareTile';
 import DateInput from '../../components/DateInput';
 import { addDaysISO, periodLabelFor, todayISO } from '../../lib/dateRange';
+import { topTileTitle } from '../../lib/topTileTitle';
 
 // lazy() — Top5ChartTile.jsx import tĩnh recharts (BarChart/Cell/...), y hệt
 // lib do components/ReportChart.jsx dùng — KHÔNG lazy ở đây thì recharts bị
@@ -110,7 +111,9 @@ function buildChartGroups(tiles, fromDate, toDate) {
       const minimartTile = tiles.find(t => t.chain === 'minimart' && t.dateMode === dateMode && deriveDirection(t.reportId) === direction);
       if (martTile && minimartTile) {
         const periodLabel = periodLabelFor(dateMode, fromDate, toDate);
-        groups.push({ key: `${direction}-${dateMode}`, title: `${DIRECTION_LABEL[direction]} (${periodLabel})`, martTile, minimartTile });
+        const martTitle = topTileTitle(martTile.title, dateMode, fromDate, toDate);
+        const groupTitle = martTitle === martTile.title ? DIRECTION_LABEL[direction] : martTitle.replace(' MART có ', ' MART và MINIMART có ');
+        groups.push({ key: `${direction}-${dateMode}`, title: `${groupTitle} (${periodLabel})`, martTile, minimartTile });
       }
     }
   }
@@ -486,7 +489,7 @@ export default function DashboardPage() {
                     <li key={t.key} className={hidden ? 'hidden' : ''}>
                       <label className="checkbox-row">
                         <input type="checkbox" checked={!hidden} onChange={() => toggleHiddenTile(t.key)} />
-                        {t.title || t.reportId}
+                        {topTileTitle(t.title || t.reportId, t.dateMode, '', '')}
                       </label>
                       {/* Chữ "Lên"/"Xuống" rõ nghĩa hơn ký tự mũi tên ▲▼. */}
                       <span className="dashboard-customize-tile-move">

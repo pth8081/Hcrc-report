@@ -13,6 +13,7 @@ const { exportExcel, exportMultiSheetExcel, exportPdf, mergePdfBuffers } = requi
 const { logAction } = require('../lib/auditLog');
 const { setDownloadName } = require('../lib/downloadHeader');
 const { resolveTitleWithDate, resolveReportHeading, rowLimitLabel, fileDateLabel, toFileName } = require('../lib/reportTitleDate');
+const { topTileTitle } = require('../lib/topTileTitle');
 
 const router = express.Router();
 // requireMenuAccess('dashboard') — PHÒNG THỦ CHIỀU SÂU: sidebar (me.menu) đã
@@ -184,7 +185,7 @@ function resolveToneColor(reportId) {
 }
 
 // Tên sheet Excel NGẮN, PHÂN BIỆT RÕ cho đúng 16 Ô "Top 5 chi nhánh" (vd
-// "MART Cao Ngày") — lib/exportExcel.js:shortenSheetName() (cắt giữ đầu+đuôi
+// "MART DT ngày cao nhất", DT = doanh thu, GD = giao dịch) — lib/exportExcel.js:shortenSheetName() (cắt giữ đầu+đuôi
 // khi > 31 ký tự) VẪN LÀ LƯỚI AN TOÀN CHUNG cho mọi dashboard khác, nhưng
 // với ĐÚNG 4 Ô "Top 5" cùng chuỗi (vd "MART — ... Cao nhất (Trong ngày)" và
 // "...Cao nhất (Trong tháng)") phần ĐẦU giống hệt nhau quá dài (>18 ký tự)
@@ -199,9 +200,10 @@ function buildSheetName(tile) {
   // không khớp quy ước đó) — tên ngắn "Realtime Ngày"/"Realtime Tháng" đủ
   // phân biệt 2 Ô bảng Realtime hiện có.
   if (tile.kind === 'realtime') return ['Realtime', period].filter(Boolean).join(' ');
-  const direction = tile.reportId?.includes('-cao') ? 'Cao' : tile.reportId?.includes('-thap') ? 'Thấp' : '';
+  const direction = tile.reportId?.includes('-cao') ? 'cao nhất' : tile.reportId?.includes('-thap') ? 'thấp nhất' : '';
   const chain = (tile.chain || '').toUpperCase();
-  const parts = [chain, direction, period].filter(Boolean);
+  const metric = { revenue: 'DT', transactions: 'GD' }[tile.metricTab];
+  const parts = [chain, metric, period.toLowerCase(), direction].filter(Boolean);
   return parts.length ? parts.join(' ') : (tile.title || tile.reportId);
 }
 
@@ -261,7 +263,7 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
         __storeScope: req.userContext.storeScope
       };
       const { columns, rows, periodLabel: runnerPeriodLabel, displayTitle: runnerDisplayTitle, rowLimit } = await runDefinitionForExport(reportDefinition, filters);
-      const baseTitle = tile.title || reportDefinition.title;
+      const baseTitle = topTileTitle(tile.title || reportDefinition.title, tile.dateMode, fromDate, toDate);
       const limitLabel = rowLimitLabel(rowLimit);
       const periodLabel = tile.dateMode ? periodLabelFor(tile.dateMode, fromDate, toDate) : null;
       // Realtime TÁI DÙNG nguyên báo cáo gốc (vd "Báo cáo doanh thu cuối
