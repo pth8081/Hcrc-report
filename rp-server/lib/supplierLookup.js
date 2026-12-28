@@ -37,7 +37,8 @@ function addDaysISO(iso, days) {
 
 function supplierOf(row) {
   const dims = JSON.parse(row.Dimensions || '{}');
-  return dims.MaNCC || dims.TenNCC ? { maNcc: dims.MaNCC || null, tenNcc: dims.TenNCC || null } : null;
+  const maNcc = String(dims.MaNCC || '').trim() || null, tenNcc = String(dims.TenNCC || '').trim() || null; // nguồn đơn đặt hàng để dấu cách thừa ở cuối mã
+  return maNcc || tenNcc ? { maNcc, tenNcc } : null;
 }
 
 /** Mỗi mã 1 dòng: phiếu nhập gần nhất có nhà cung cấp trong nguồn "Đơn đặt hàng, nhập hàng" (có đủ các tháng cũ). */

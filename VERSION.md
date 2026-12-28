@@ -63,7 +63,7 @@ Người dùng báo 28/12/2026: trang "Truy xuất hàng hoá — Mã hàng theo
 
 - Nguyên nhân: chỗ tra nhà cung cấp chỉ đọc phiếu nhập từ 01/12/2026, là ngày nguồn nhập hàng theo mã hàng bắt đầu có số. 9 trong 17 mã người dùng gửi nhập lần cuối trước ngày đó.
 - Mã không có ở nguồn đó thì tra tiếp phiếu nhập cũ trong nguồn "Đơn đặt hàng, nhập hàng" của kho dữ liệu, lấy phiếu gần nhất trong 2 năm. Không lấy đơn đặt chưa nhập, không lấy hàng khuyến mại giá 0. Không dùng bảng giá nhập `SPPRICE` vì đối chiếu thật lệch 1.221 trên 7.711 mã.
-- Áp dụng cho trang trên, "Báo cáo truy xuất hàng hoá", Forecast Post, Weekly Post, Cảnh báo tồn. Mã đang có nhà cung cấp thì không đổi.
+- Áp dụng cho trang trên, "Báo cáo truy xuất hàng hoá", Forecast Post, Weekly Post, Cảnh báo tồn. Mã đang có nhà cung cấp thì không đổi. Riêng Cảnh báo tồn: mã đang hiện tên gõ tay trong file ngưỡng, nay tra được phiếu nhập cũ thì chuyển sang tên thật.
 
 ## 15.9 — Chương trình tặng voucher theo mệnh giá
 
