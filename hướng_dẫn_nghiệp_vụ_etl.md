@@ -263,8 +263,8 @@ Quyền xem: `truy-xuat-hang-hoa-targets`
 Tài liệu: `bc-truy-xuat-hang-hoa.md`
 
 **Dùng cho:** "Báo cáo truy xuất hàng hoá" (mã bán ở siêu thị nào, bill nào, khách nào). File chỉ cần cột
-`Mã hàng`; `Ghi chú` tuỳ chọn. Mã và tên nhà cung cấp tự tra theo lần nhập hàng gần nhất trong 2 năm,
-không tra được thì hiện "—".
+`Mã hàng`; `Ghi chú` tuỳ chọn. Mã và tên nhà cung cấp tự tra theo lần nhập hàng gần nhất trong 2 năm, kể cả
+các tháng cũ. Mã không có phiếu nhập nào trong 2 năm thì hiện "—".
 
 Mã mới thêm: số liệu phát sinh từ lúc thêm có ngay; lịch sử cũ hệ thống tự quét lại, có thể mất vài chục phút
 đến vài giờ. Nếu trang báo chưa tự quét được thì nhờ IT chạy lệnh ghi trong thông báo.

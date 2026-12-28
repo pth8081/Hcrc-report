@@ -8,10 +8,12 @@
 // sẵn SUPP_ID/SUPP_NAME_U qua JOIN dbo.SUPPLIER ngay trong VIEW nguồn (xem
 // "Thiết lập VIEW Nhập hàng theo Mã hàng-Ngành hàng (DSMART16 trung
 // tâm).sql") — tránh phải viết VIEW mới/đọc trực tiếp DSMART chỉ để lấy
-// tên NCC.
+// tên NCC. Domain này chỉ có từ ngày bắt đầu đồng bộ (không có job Lịch
+// sử), nên mã nhập trước đó tra tiếp phiếu nhập cũ ở domain `don_dat_hang`.
 const { sql } = require('../db');
 
 const PURCHASE_DOMAIN = 'nhaphang_sku_nganhhang';
+const RECEIPT_HISTORY_DOMAIN = 'don_dat_hang'; // có phiếu nhập các tháng cũ, đồng bộ từ DSMART16_EOM
 const SKU_BATCH_SIZE = 400;
 
 // SUPPLIER_LOOKBACK_DAYS — giới hạn quét (quét TOÀN BỘ lịch sử nhập hàng
@@ -31,6 +33,33 @@ function addDaysISO(iso, days) {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+function supplierOf(row) {
+  const dims = JSON.parse(row.Dimensions || '{}');
+  return dims.MaNCC || dims.TenNCC ? { maNcc: dims.MaNCC || null, tenNcc: dims.TenNCC || null } : null;
+}
+
+/** Mỗi mã 1 dòng: phiếu nhập gần nhất có nhà cung cấp trong nguồn "Đơn đặt hàng, nhập hàng" (có đủ các tháng cũ). */
+async function fetchFromOldReceipts(dwhPool, codes, sinceDate) {
+  const request = dwhPool.request();
+  request.input('domain', sql.VarChar(50), RECEIPT_HISTORY_DOMAIN);
+  request.input('since', sql.Date, sinceDate);
+  const values = codes.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `(@sku${i})`; });
+  // Chỉ lấy phiếu nhập (133, 333), không lấy đơn đặt (130, 330). Phiếu huỷ đã bị loại ngay từ VIEW nguồn.
+  const receipts = column => `SELECT Id, EventDate FROM dwh.ReportFacts WITH (FORCESEEK)
+          WHERE ${column} = c.Code AND Domain = @domain AND EventDate >= @since AND LoaiGiaoDich IN ('133', '333') AND MaNCC <> ''`;
+  const { recordset } = await request.query(`
+    SELECT c.Code, f.Dimensions
+    FROM (VALUES ${values.join(', ')}) c(Code)
+    CROSS APPLY (SELECT TOP 1 x.Id FROM (
+          ${receipts('MaHangHienThi')}
+          UNION ALL
+          ${receipts('MaHang')}
+        ) x ORDER BY x.EventDate DESC, x.Id DESC) newest
+    INNER LOOP JOIN dwh.ReportFacts f ON f.Id = newest.Id
+    OPTION (RECOMPILE)`);
+  return recordset;
 }
 
 // Trả về Map maHang -> { maNcc, tenNcc } — maHangList có thể là MaHang
@@ -87,11 +116,24 @@ async function fetchSupplierInfoByMaHang(dwhPool, maHangList) {
     for (const row of result.recordset) {
       const rowMaHangHienThi = String(row.MaHangHienThi || '').trim();
       const rowMaHang = String(row.MaHang || '').trim();
-      const key = batchSet.has(rowMaHangHienThi) ? rowMaHangHienThi : rowMaHang;
-      if (byMaHang.has(key)) continue; // dòng ĐẦU TIÊN gặp = EventDate mới nhất (đã ORDER BY DESC)
-      const dims = JSON.parse(row.Dimensions || '{}');
-      if (dims.MaNCC || dims.TenNCC) byMaHang.set(key, { maNcc: dims.MaNCC || null, tenNcc: dims.TenNCC || null });
+      // Nơi gọi có thể truyền cả 2 loại mã của cùng 1 mặt hàng: ghi đủ cả 2, để phần tra phiếu cũ bên dưới không lấy nhà cung cấp cũ hơn cho mã còn lại.
+      const keys = [rowMaHangHienThi, rowMaHang].filter(k => batchSet.has(k) && !byMaHang.has(k));
+      if (!keys.length) continue; // dòng ĐẦU TIÊN gặp = EventDate mới nhất (đã ORDER BY DESC)
+      const supplier = supplierOf(row);
+      if (supplier) keys.forEach(k => byMaHang.set(k, supplier));
     }
+  }
+  // Nguồn nhập hàng ở trên chỉ có từ ngày hệ thống bắt đầu đồng bộ. Mã nhập trước đó thì tra tiếp phiếu nhập cũ (bản 16.0).
+  const missing = [...new Set(cleanList)].filter(code => !byMaHang.has(code));
+  try {
+    for (const batch of chunk(missing, SKU_BATCH_SIZE)) {
+      for (const row of await fetchFromOldReceipts(dwhPool, batch, sinceDate)) {
+        const supplier = supplierOf(row);
+        if (supplier) byMaHang.set(row.Code, supplier);
+      }
+    }
+  } catch (err) { // chỉ thiếu nhà cung cấp của mã nhập lâu, không để hỏng cả báo cáo
+    console.error('⚠️  Không tra được nhà cung cấp từ phiếu nhập cũ:', err.message);
   }
   return byMaHang;
 }

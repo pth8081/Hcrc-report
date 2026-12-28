@@ -31,7 +31,10 @@ nào.
    - **Mã NCC/Tên NCC** = tra từ domain `nhaphang_sku_nganhhang` (ĐÃ dùng
      cho Forecast Post/bc-canh-bao-ton, xem `lib/supplierLookup.js`) —
      cùng cách lấy NCC đã dùng cho 2 báo cáo đó, **lookback 730 ngày**.
-     Mã hàng chưa từng được NHẬP trong 730 ngày gần nhất → để TRỐNG.
+     Domain này chỉ có từ ngày hệ thống bắt đầu đồng bộ, nên mã nhập trước đó
+     tra tiếp phiếu nhập cũ (mã giao dịch 133, 333) ở domain `don_dat_hang`,
+     lấy phiếu gần nhất (bản 16.0). Mã không có phiếu nhập nào trong 730 ngày
+     gần nhất → để TRỐNG.
 2. **"Chi tiết truy xuất"** — 1 dòng/(bill, Mã hàng) trong khoảng ngày
    đang lọc ở ô "Khoảng ngày truy xuất" (**bỏ trống mặc định HÔM NAY** —
    KHÁC quy ước "bỏ trống = không lọc, hiện mọi dữ liệu" của báo cáo
@@ -207,7 +210,8 @@ các tháng đã đóng; tháng đang mở chỉ do job Live đọc, vì DSMART1
 tháng đang mở nhưng thiếu.
 
 - **Mã/Tên NCC**: domain `nhaphang_sku_nganhhang` (đã dùng cho Forecast
-  Post/`bc-canh-bao-ton.md`) qua `lib/supplierLookup.js:fetchSupplierInfoByMaHang()`.
+  Post/`bc-canh-bao-ton.md`) qua `lib/supplierLookup.js:fetchSupplierInfoByMaHang()`,
+  không có thì tra domain `don_dat_hang` (phiếu nhập các tháng cũ).
 - **Khách hàng (Mã KH/Tên/SĐT)**: domain `the_khach_hang` qua
   `lib/customerLookup.js:loadCustomerInfoByCardIds()`.
 - **Đã dùng App chưa**: domain `the_su_dung_app` (Loyalty_SYNC) qua

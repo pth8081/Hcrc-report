@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 16.0 — Nhà cung cấp hiện đủ cho mã hàng nhập từ các tháng cũ
+
+Không đổi CSDL, không build lại trang nào, không chạy script.
+
+1. Up code như mọi khi. Kiểm tra, phải ra **2 dòng số 2**: `grep -c RECEIPT_HISTORY_DOMAIN /opt/Hcrc-report/etl/lib/supplierLookupEtl.js /opt/Hcrc-report/rp-server/lib/supplierLookup.js`.
+2. `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-rp-server`.
+
+**Cách kiểm tra**: ETL, trang "Truy xuất hàng hoá — Mã hàng theo dõi": mã 1002327740 phải hiện nhà cung cấp 251000000064, mã 1002256748 hiện 254000000150.
+
+---
+
 ## 15.9 — Chương trình tặng voucher theo mệnh giá
 
 **CSDL trước, code sau.** Lên code trước thì trang "Chương trình tích điểm", báo cáo và job tích điểm báo lỗi thiếu cột `HinhThuc`.

@@ -462,8 +462,8 @@ báo cáo MKT gửi — file đó là ĐẦU RA):
     không bắt buộc điền cho mã đã có doanh số thật.
   - **Mã NCC/Tên NCC** — tra qua `lib/supplierLookup.js:fetchSupplierInfoByMaHang()`
     (DÙNG CHUNG với Forecast Post/"Cảnh báo hàng tồn", xem file đó để
-    biết đầy đủ nguồn `nhaphang_sku_nganhhang`/giới hạn 730 ngày/loại trừ
-    giao dịch 317) — KHÔNG có cột tương ứng trong file upload, admin
+    biết đầy đủ nguồn `nhaphang_sku_nganhhang`/phiếu nhập cũ ở
+    `don_dat_hang` (bản 16.0)/giới hạn 730 ngày/loại trừ giao dịch 317) — KHÔNG có cột tương ứng trong file upload, admin
     KHÔNG cần (và không thể) điền tay 2 cột này.
   - Áp dụng cho CẢ 3 sheet có liệt kê theo mã hàng (xem mục 1): "Theo mã
     hàng"/"By items" (mục 1.2) và "Xếp hạng sản phẩm" (mục 1.4) — thêm 2

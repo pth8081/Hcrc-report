@@ -454,6 +454,7 @@ trong `dwh.ReportFacts`:
     domain này sau này PHẢI nhớ `.trim()` STK_ID tương tự.
 - `nhaphang_sku_nganhhang` — CHỈ dùng để tra Mã NCC/Tên NCC theo mã hàng
   (domain nhập hàng có sẵn SUPP_ID/SUPP_NAME_U) — xem "bc-ke-hoach-nhap-hang.md".
+  Mã không có ở đây thì tra phiếu nhập cũ ở domain `don_dat_hang` (bản 16.0).
   **SỬA LỖI 17/12/2026**: TRƯỚC ĐÂY tra thiếu phạm vi — chỉ tính mã hàng
   xuất hiện ở `dwh.ForecastPostPricing` (sheet "Chi tiết theo siêu thị"),
   khiến mã hàng CHỈ khai ở `dwh.ForecastPostTargets` (sheet "Ma hang")

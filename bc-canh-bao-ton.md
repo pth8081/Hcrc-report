@@ -83,7 +83,8 @@ SỬA ngay cả để xem — `editOnly`) — 2 cách:
    **Cột "Nhà cung cấp" KHÔNG cần điền** (bản 12.99, theo yêu cầu người
    dùng) — báo cáo TỰ ĐỘNG tra đúng NCC thật của mã hàng qua
    `lib/supplierLookup.js` (dòng nhập hàng GẦN NHẤT của mã hàng đó trong
-   domain `nhaphang_sku_nganhhang`, vốn có sẵn JOIN `dbo.SUPPLIER`) — mã
+   domain `nhaphang_sku_nganhhang`, vốn có sẵn JOIN `dbo.SUPPLIER`; mã
+   không có ở đó thì tra phiếu nhập cũ ở domain `don_dat_hang`, bản 16.0) — mã
    hàng CHƯA nhập hàng trong 2 năm gần nhất (`SUPPLIER_LOOKBACK_DAYS`) sẽ
    hiện trống (không phải lỗi). File cũ còn cột `NhaCungCap` gõ tay vẫn
    nhập được bình thường (tương thích ngược), nhưng giá trị gõ tay CHỈ
@@ -112,5 +113,5 @@ kho của hôm qua (sai `MaHang`/`MaDiem`, hoặc kho đó chưa có job đồng
 → không xuất hiện trong báo cáo (không báo lỗi) — đối chiếu lại đúng mã
 đã khai. Cột "Nhà cung cấp" hiện đúng NCC thật đã nhập hàng gần nhất (dù
 Bước 3 không điền gì) — mặt hàng hiện trống ở cột này là CHƯA từng nhập
-hàng trong 2 năm gần nhất (domain `nhaphang_sku_nganhhang`), không phải
+hàng trong 2 năm gần nhất (domain `nhaphang_sku_nganhhang` và `don_dat_hang`), không phải
 lỗi.

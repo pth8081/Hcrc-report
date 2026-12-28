@@ -199,8 +199,8 @@ router.get('/', requireMenuEdit('truy-xuat-hang-hoa-targets'), async (req, res, 
     `);
     // Tự điền Mã NCC/Tên NCC (bản 14.21, theo yêu cầu người dùng — thấy
     // NGAY ở đây, không chỉ ở sheet "Mã hàng theo dõi" của báo cáo) — tra
-    // qua domain `nhaphang_sku_nganhhang` trên CSDL DWH, GIỐNG hệt cách
-    // báo cáo đang làm (xem lib/supplierLookupEtl.js). Mã hàng chưa từng
+    // qua domain `nhaphang_sku_nganhhang`, rồi `don_dat_hang` cho phiếu nhập
+    // cũ (bản 16.0), trên CSDL DWH, GIỐNG hệt cách báo cáo đang làm (xem lib/supplierLookupEtl.js). Mã hàng chưa từng
     // nhập trong 730 ngày gần nhất → để TRỐNG, không phải lỗi.
     let supplierMap = new Map();
     try {
