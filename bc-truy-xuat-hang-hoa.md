@@ -146,7 +146,8 @@ danh sách theo dõi.
   bill, có thể mất vài chục phút tới vài giờ. Đang lấy dở mà nhập thêm mã khác thì hệ thống tự lấy lại từ đầu cho đủ, không cần làm gì.
 - Bill cũ về theo thứ tự năm cũ trước, năm nay về sau cùng.
 - Trong lúc chờ, báo cáo trên web có câu nhắc màu vàng (bản 16.1):
-  - Mã nhập danh sách trong 3 ngày qua mà chưa có bill tới khoảng ngày đang xem: nêu số mã và bill mới có tới ngày nào. Chỉ nhắc khi xem khoảng ngày có
+  - Mã nhập danh sách trong 3 ngày qua mà chưa có bill tới khoảng ngày đang xem: nêu số mã và bill mới có tới ngày nào. Xem khoảng ngày dài mà bill
+    của cả nhóm mã mới còn cách ngày cuối hơn 14 ngày thì cũng nhắc số có thể còn thiếu. Chỉ nhắc khi xem khoảng ngày có
     tháng đã qua. Mã đó cả năm nay không bán thì câu nhắc vẫn hiện tới hết 3 ngày.
   - Mã chưa có bill nào: chờ qua đêm mà vẫn còn thì mã đó chưa từng bán lẻ, hoặc job Lịch sử đang lỗi: xem trang "Log" ở etl-admin.
 - Khởi động lại ETL giữa chừng không mất yêu cầu: lượt chạy theo lịch kế tiếp (Lịch sử 3 giờ sáng) lấy tiếp từ chỗ đang dở.

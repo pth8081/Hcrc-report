@@ -62,6 +62,8 @@ Không đổi CSDL, không build lại trang nào, không chạy script.
 
 ## 15.8 — So và sửa cột Năm của "Báo cáo tổng hợp doanh thu siêu thị"
 
+**Tháng 9/2026 đã sửa xong ngày 28/12/2026** bằng SQL trên HCRC_DWH, cột Năm đã đúng. Không chạy lại bước 4 cho tháng 9. Bảng sao lưu: `dwh.SaoLuu_DoanhThuNganhHang_202609`.
+
 Không đổi CSDL, không build trang nào, không khởi động lại service nào. Không đụng số của 4 báo cáo "Doanh thu cuối ngày".
 
 1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/scripts/doiSoatDoanhThuNganhHang.js`.

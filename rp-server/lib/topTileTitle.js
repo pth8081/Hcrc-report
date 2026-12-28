@@ -1,4 +1,4 @@
-// lib/topTileTitle.js — Tiêu đề ô xếp hạng ở Dashboard "Top 5 chi nhánh" (bản 16.1): nói rõ chuỗi, chỉ tiêu và kỳ là ngày hay tháng,
+// lib/topTileTitle.js — Tiêu đề ô xếp hạng ở Dashboard "Top 5 chi nhánh" (bản 16.2): nói rõ chuỗi, chỉ tiêu và kỳ là ngày hay tháng,
 // vd "Top 5 MART có doanh thu tháng cao nhất". Tên lưu trong CSDL giữ nguyên ("Top 5 MART — Doanh thu cao nhất"), chỉ đổi lúc hiện
 // nên không phải chạy lại script tạo báo cáo. Ô có tên khác khuôn này (admin tự đặt) thì giữ đúng tên đó.
 // MIRROR: rp-user/src/lib/topTileTitle.js — sửa thì sửa cả 2.

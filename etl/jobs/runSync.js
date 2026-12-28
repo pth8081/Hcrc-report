@@ -1132,11 +1132,4 @@ async function runAll() {
   }
 }
 
-// effectiveSourceSystem export (bản 14.22, phát hiện qua review độc lập) —
-// cho `routes/admin/truyXuatHangHoaTargets.js:triggerAutoBackfill()` tự
-// tính ĐÚNG tên resource `sp_getapplock` TRƯỚC khi reset watermark, để
-// kiểm tra "job có đang chạy ở TIẾN TRÌNH KHÁC không" qua khoá CẤP CSDL
-// (đúng cơ chế `runWithCrossProcessLock()` ở trên dùng) thay vì chỉ dựa
-// vào `runningJobs` Set trong bộ nhớ của `jobs/scheduler.js` (SAI khi
-// PM2 chạy cluster nhiều tiến trình — xem chú thích ở file đó).
-module.exports = { runJob, runJobObject, runAll, effectiveSourceSystem, LOCK_BUSY };
+module.exports = { runJob, runJobObject, runAll, LOCK_BUSY };
