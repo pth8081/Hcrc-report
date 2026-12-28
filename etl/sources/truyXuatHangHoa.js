@@ -54,7 +54,7 @@ const RESCAN_LOOKBACK_DAYS = 7;
 //    `for...of` (an toàn với MỌI kích thước mảng, không giới hạn tham số).
 // 2. extract() tự chia CỬA SỔ: mỗi lượt gọi chỉ đọc tối đa WINDOW_DAYS ngày. Còn cửa sổ chưa đọc thì trả `hasMore: true`, bộ lập lịch
 //    (jobs/scheduler.js) chạy tiếp ngay cửa sổ sau cho tới khi bắt kịp (bản 16.1). Trước đó mỗi lượt cron chỉ được 1 cửa sổ và lại đếm từ năm
-//    1970, nên job Lịch sử (1 lượt/đêm) cần khoảng 58 đêm mới tới năm nay: mã mới thêm không có bill nào trên báo cáo (sự cố 28/12/2026).
+//    1970, nên job Lịch sử (1 lượt/đêm) cần khoảng 59 đêm mới tới năm nay: mã mới thêm không có bill nào trên báo cáo (sự cố 28/12/2026).
 const WINDOW_DAYS = 365;
 // Mốc "chưa từng chạy", hoặc vừa đặt lại để lấy lịch sử cho mã mới (routes/admin/truyXuatHangHoaTargets.js). extract() tự nâng lên historyStart().
 const EPOCH = new Date('1970-01-01T00:00:00Z');

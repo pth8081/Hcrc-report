@@ -268,6 +268,23 @@ async function setLastSyncedAt(jobId, timestamp) {
     `);
 }
 
+// Job Type='custom' (bản 16.1): chỉ ghi mốc mới khi mốc trong CSDL chưa bị lùi so với lúc bắt đầu lượt này. Trả về false nếu đã bị lùi (lib/syncStateReset.js:
+// vừa thêm mã hàng mới): giữ mốc đã lùi để lượt kế tiếp đọc lại từ đầu.
+async function advanceLastSyncedAt(jobId, from, timestamp) {
+  const pool = await getPool('ADMIN');
+  const result = await pool.request()
+    .input('id', sql.Int, jobId)
+    .input('from', sql.DateTime2, from)
+    .input('ts', sql.DateTime2, timestamp)
+    .query(`
+      MERGE etl.SyncState WITH (HOLDLOCK) AS target
+      USING (SELECT @id AS SyncJobId) AS src ON target.SyncJobId = src.SyncJobId
+      WHEN MATCHED AND target.LastSyncedAt >= DATEADD(MILLISECOND, -10, @from) THEN UPDATE SET LastSyncedAt = @ts
+      WHEN NOT MATCHED THEN INSERT (SyncJobId, LastSyncedAt) VALUES (@id, @ts);
+    `);
+  return result.rowsAffected[0] > 0;
+}
+
 // getResumeOffset/saveSyncProgress/clearResumeOffset (bản mới — SỬA LỖI
 // THẬT, sự cố job "Doanh thu theo Mã hàng-Ngành hàng - Lịch sử
 // (DSMART16_EOM)" kẹt ở watermark tháng 4/2020 nhiều ngày liền — xem chú
@@ -1070,6 +1087,12 @@ async function runJobObjectLocked(job, connection) {
       }
     }
 
+    if (job.Type === 'custom' && maxUpdatedAt > lastSyncedAt && !(await advanceLastSyncedAt(job.Id, lastSyncedAt, maxUpdatedAt))) {
+      await logRun({ jobId: job.Id, status: 'SUCCESS', rowCount: rawCount, startedAt, finishedAt: new Date() });
+      logInfo(`  [${job.Name}] Mốc đồng bộ vừa được đặt lại trong lúc đang chạy, đọc lại từ đầu.`);
+      return true;
+    }
+
     if (!rawCount) {
       logInfo(`  [${job.Name}] Không có dòng nào thay đổi kể từ ${lastSyncedAt.toISOString()}.`);
       // ChunkWindowDays (bản mới) — dù KHÔNG có dòng nào, watermark vẫn có
@@ -1078,14 +1101,14 @@ async function runJobObjectLocked(job, connection) {
       // runJobObject()) sẽ quét lại y hệt chunk trống này. Với MỌI job
       // khác (chunkDays=0, không có rows thì maxUpdatedAt luôn ===
       // lastSyncedAt) điều kiện dưới đây luôn false — KHÔNG đổi hành vi cũ.
-      if (maxUpdatedAt.getTime() > lastSyncedAt.getTime()) {
+      if (job.Type !== 'custom' && maxUpdatedAt.getTime() > lastSyncedAt.getTime()) {
         await setLastSyncedAt(job.Id, maxUpdatedAt);
       }
       await logRun({ jobId: job.Id, status: 'SUCCESS', rowCount: 0, startedAt, finishedAt: new Date() });
       return hasMore;
     }
 
-    await setLastSyncedAt(job.Id, maxUpdatedAt);
+    if (job.Type !== 'custom') await setLastSyncedAt(job.Id, maxUpdatedAt);
     await logRun({ jobId: job.Id, status: 'SUCCESS', rowCount: rawCount, startedAt, finishedAt: new Date() });
     logInfo(`✅ [${job.Name}] Xong — ${inserted} dòng mới, ${updated} dòng cập nhật.`);
     return hasMore;

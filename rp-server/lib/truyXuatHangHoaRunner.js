@@ -50,6 +50,7 @@
 const { sql } = require('../db');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { resolveRequestedRange } = require('./compositeReportRunner');
+const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { loadDiemStkMapping, buildStkIdLookup, buildKhoStkIdSet } = require('./diemStkMapping');
 const { loadStoreScope } = require('./storeScope');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
@@ -155,25 +156,56 @@ async function fetchLatestSkuCatalogInfo(pool, maHangList) {
   return map;
 }
 
+const RECENT_IMPORT_MS = 3 * 24 * 60 * 60 * 1000;
+const listCodes = (codes) => `${codes.slice(0, 5).join(', ')}${codes.length > 5 ? '...' : ''}`;
+
 // Câu nhắc cho mã chưa có bill nào trong kho dữ liệu (bản 16.1): mã mới thêm phải chờ hệ thống lấy xong bill cũ, không phải "chưa từng bán".
 function noBillWarning(maHangList, catalogInfo) {
   const missing = maHangList.map(v => String(v || '').trim()).filter(code => code && !catalogInfo.has(code));
   if (!missing.length) return null;
-  return `${missing.length}/${maHangList.length} mã hàng chưa có bill bán lẻ nào trong hệ thống báo cáo (${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '...' : ''}). Mã mới thêm thì chờ hệ thống lấy xong bill cũ, có thể mất vài giờ. Đã chờ qua đêm mà vẫn còn câu này thì mã chưa từng bán lẻ, hoặc báo IT kiểm tra job "Truy xuất hàng hoá - Lịch sử".`;
+  return `${missing.length}/${maHangList.length} mã hàng chưa có bill bán lẻ nào trong hệ thống báo cáo (${listCodes(missing)}). Mã mới thêm thì chờ hệ thống lấy xong bill cũ, có thể mất vài giờ. Đã chờ qua đêm mà vẫn còn câu này thì mã chưa từng bán lẻ, hoặc báo IT kiểm tra job "Truy xuất hàng hoá - Lịch sử".`;
 }
 
-// fetchBillLevelRows(pool, maHangList, from, to) -> mảng dòng THÔ (chưa
-// JOIN gì) — KHOÁ an toàn: TOP (SAFETY_CAP), lọc ĐÚNG watchlist + dải
-// ngày, ORDER BY EventDate DESC, Id DESC (mirror customerProfileCore.js).
-//
-// watchlist > SKU_BATCH_SIZE (200) -> chia nhiều lô, MỖI lô tự `TOP
-// (@cap)` RIÊNG (giới hạn của IN (...) — không gộp hàng nghìn tham số vào
-// 1 câu lệnh) — SAFETY_CAP vì vậy KHÔNG tự động là giới hạn TOÀN CỤC nếu
-// dừng ở đây (vd 3 lô = gấp 3 lần trần, trong khi
-// `etl/lib/truyXuatHangHoaTargetsImport.js:MAX_IMPORT_ROWS=2000` CHO PHÉP
-// watchlist tới 2000 mã hàng, tức tới 10 lô) — BẮT BUỘC sắp xếp lại CẢ
-// TẬP đã gộp rồi cắt đúng SAFETY_CAP ở ĐÂY, không chỉ dựa vào TOP của
-// từng lô, để lời cam kết "SAFETY_CAP" là giới hạn cứng, đúng thật.
+// Bill cũ của mã mới được lấy về từ năm cũ tới năm nay, nên đang lấy dở thì mã đã có bill 2018 mà chưa có bill của khoảng ngày đang xem. Xét các mã vừa nhập
+// danh sách trong 3 ngày qua, khoảng ngày có tháng đã qua: mã nào chưa có bill tới ngày bắt đầu xem thì tính là có thể đang lấy.
+async function stillLoadingWarning(pool, targets, from) {
+  const monthStart = `${vietnamTodayISO().slice(0, 7)}-01`;
+  if (from >= monthStart) return null;
+  const recent = targets.filter(t => t.importedAt && Date.now() - new Date(t.importedAt).getTime() < RECENT_IMPORT_MS).map(t => String(t.maHang).trim());
+  if (!recent.length) return null;
+  const reached = new Map();
+  for (const batch of chunk(recent, SKU_BATCH_SIZE)) {
+    const request = pool.request().input('domain', sql.VarChar(50), DOMAIN).input('monthStart', sql.Date, monthStart);
+    const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
+    const result = await request.query(`
+      SELECT MaHangHienThi, CONVERT(CHAR(10), MAX(EventDate), 120) AS Ngay FROM dwh.ReportFacts WITH (FORCESEEK)
+      WHERE Domain = @domain AND MaHangHienThi IN (${placeholders.join(',')}) AND EventDate < @monthStart
+      GROUP BY MaHangHienThi
+    `);
+    for (const row of result.recordset) reached.set(String(row.MaHangHienThi || '').trim(), row.Ngay);
+  }
+  const late = recent.filter(code => !reached.has(code) || reached.get(code) < from);
+  if (!late.length) return null;
+  const latest = late.map(code => reached.get(code)).filter(Boolean).sort().pop();
+  return `${late.length} mã hàng vừa nhập danh sách trong 3 ngày qua chưa có bill tới khoảng ngày đang xem (${listCodes(late)})${latest ? `, mới có tới ${formatDateVN(latest)}` : ''}. Hệ thống có thể đang lấy bill cũ về, từ năm cũ tới năm nay, mất vài giờ: xem lại báo cáo sau.`;
+}
+
+async function billCoverageWarnings(pool, targets, filterValues, from, hasRows) {
+  const maHangSet = toSelectedSet(filterValues, 'maHang');
+  const maNccSet = toSelectedSet(filterValues, 'maNcc');
+  let viewed = maHangSet ? targets.filter(t => maHangSet.has(String(t.maHang).trim())) : targets;
+  if (maNccSet) {
+    const suppliers = await fetchSupplierInfoByMaHang(pool, viewed.map(t => t.maHang));
+    viewed = viewed.filter(t => maNccSet.has(String(suppliers.get(String(t.maHang).trim())?.maNcc || '').trim()));
+  }
+  const loading = await stillLoadingWarning(pool, viewed, from);
+  if (loading) return [loading];
+  if (hasRows) return [];
+  const codes = viewed.map(t => t.maHang);
+  const noBill = noBillWarning(codes, await fetchLatestSkuCatalogInfo(pool, codes));
+  return noBill ? [noBill] : [];
+}
+
 function cutWarning(rowLimit) {
   return `Dải ngày/danh sách mã hàng đang chọn trả về quá nhiều dòng — chỉ lấy ${rowLimit.toLocaleString('vi-VN')} dòng bán mới nhất. Thu hẹp dải ngày để xem đầy đủ.`;
 }
@@ -323,7 +355,7 @@ async function runTruyXuatHangHoaMaHang(definition, filterValues, pagination) {
     .filter(r => !maNccSet || maNccSet.has(String(r.maNcc || '').trim()));
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'mã hàng' });
-  const noBill = noBillWarning(targets.map(t => t.maHang), catalogInfo);
+  const noBill = noBillWarning(rows.map(r => r.maHang), catalogInfo);
   if (noBill) warnings.push(noBill);
 
   return { columns, rows: cappedRows, warnings, displayTitle: TITLE, periodLabel: `Danh sách mã hàng theo dõi lấy lúc ${nowLabelVN()}` };
@@ -393,10 +425,7 @@ async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   if (rowLimit) warnings.push(cutWarning(rowLimit));
-  if (!rows.length) {
-    const noBill = noBillWarning(maHangList, await fetchLatestSkuCatalogInfo(pool, maHangList));
-    if (noBill) warnings.push(noBill);
-  }
+  if (pagination?.capForDisplay) warnings.push(...await billCoverageWarnings(pool, targets, filterValues, from, rows.length > 0));
 
   // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng 18/12/2026) — ĐÚNG
   // mẫu `runPushSaleRecap()`/`runPushSaleByItem()` (lib/pushSaleRunner.js)/
@@ -494,10 +523,7 @@ async function runTruyXuatHangHoaTopKhach(definition, filterValues, pagination) 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   if (rowLimit) warnings.push(cutWarning(rowLimit));
-  if (!rows.length) {
-    const noBill = noBillWarning(maHangList, await fetchLatestSkuCatalogInfo(pool, maHangList));
-    if (noBill) warnings.push(noBill);
-  }
+  if (pagination?.capForDisplay) warnings.push(...await billCoverageWarnings(pool, targets, filterValues, from, rows.length > 0));
 
   // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng 18/12/2026) — ĐÚNG
   // mẫu `runPushSaleRecap()`/`runPushSaleByItem()` (lib/pushSaleRunner.js) —

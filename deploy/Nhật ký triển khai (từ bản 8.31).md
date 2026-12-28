@@ -14,6 +14,16 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 16.2 — Dashboard "Top 5 chi nhánh": tiêu đề ghi rõ ngày hay tháng
+
+Không đổi schema, không chạy SQL. Up code cùng bản 16.1 thì khởi động lại 1 lần sau khi build xong.
+
+1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/topTileTitle.js`
+2. `cd /opt/Hcrc-report/rp-user && npm run build`
+3. `sudo -u hcrc -H pm2 restart hcrc-rp-server`
+
+Kiểm tra: mở Dashboard "Top 5 chi nhánh", ô tháng ghi "Top 5 MART có doanh thu tháng cao nhất (Tháng ...)". Còn chữ cũ thì tải lại trang (Ctrl+F5).
+
 ## 16.1 — Báo cáo truy xuất hàng hoá: mã mới thêm có đủ bill cũ ngay trong ngày
 
 Không đổi schema, không chạy SQL.

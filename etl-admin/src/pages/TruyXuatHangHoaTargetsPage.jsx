@@ -133,10 +133,6 @@ export default function TruyXuatHangHoaTargetsPage() {
               không cần làm gì thêm. Tuỳ khối lượng dữ liệu, có thể mất vài chục phút tới vài giờ mới
               đủ lịch sử cũ — dữ liệu MỚI phát sinh từ bây giờ luôn có ngay, không cần chờ.</p>
           )}
-          {importResult.autoBackfillSkippedRunning && (
-            <p>⏳ Job đồng bộ đang chạy dở một lượt khác. Lượt đó xong là hệ thống TỰ quét lại lịch sử cho
-              (các) mã vừa thêm, không cần làm gì thêm.</p>
-          )}
           {importResult.autoBackfillFailed && (
             <p>⚠️ Có mã hàng MỚI nhưng hệ thống TỰ ĐỘNG backfill bị lỗi (xem Log server) — nhờ IT/Dev
               chạy tay <code>node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm</code> để lấy đủ

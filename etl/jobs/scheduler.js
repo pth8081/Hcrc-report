@@ -95,7 +95,7 @@ async function loadJob(jobId) {
 // hành vi cũ.
 //
 // Job custom (bản 16.1, "Truy xuất hàng hoá"): job Live và job Lịch sử dùng chung 1 khoá. Đang lấy lịch sử giữa chừng mà job kia chen vào thì CHỜ rồi chạy tiếp
-// đoạn sau, không bỏ dở. `waitForLock` (lúc vừa thêm mã hàng mới): chờ được ngay từ đoạn đầu, và chờ cả lượt đang chạy dở của chính job này.
+// đoạn sau, không bỏ dở, kể cả khi 2 job cùng nổ lúc 3 giờ sáng. `waitForLock` (lúc vừa thêm mã hàng mới): chờ cả lượt đang chạy dở của chính job này.
 const LOCK_WAIT_MS = Number(process.env.ETL_LOCK_WAIT_MS) || 30 * 1000;
 const LOCK_WAIT_MAX_TRIES = 240; // 2 giờ
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -108,7 +108,8 @@ async function runJobIfNotAlreadyRunning(job, { waitForLock = false, ...options 
   }
   runningJobs.add(job.Id);
   try {
-    let canWait = waitForLock, tries = 0;
+    const canWait = job.Type === 'custom';
+    let tries = 0;
     for (;;) {
       await acquireSlot();
       let hasMore;
@@ -123,7 +124,6 @@ async function runJobIfNotAlreadyRunning(job, { waitForLock = false, ...options 
         continue;
       }
       if (!hasMore) break;
-      canWait = canWait || job.Type === 'custom';
       tries = 0;
     }
   } finally {

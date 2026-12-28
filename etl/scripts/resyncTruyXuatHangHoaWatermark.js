@@ -30,9 +30,9 @@
 //   node scripts/resyncTruyXuatHangHoaWatermark.js --confirm (thực sự chạy)
 require('dotenv').config();
 const { sql, getPool } = require('../db');
+const { resetSyncState } = require('../lib/syncStateReset');
 
 const DOMAIN = 'truy_xuat_hang_hoa';
-const EPOCH = new Date('1970-01-01T00:00:00.000Z');
 
 async function main() {
   const confirmed = process.argv.includes('--confirm');
@@ -57,15 +57,7 @@ async function main() {
   }
 
   for (const job of jobs) {
-    await adminPool.request()
-      .input('id', sql.Int, job.Id)
-      .input('ts', sql.DateTime2, EPOCH)
-      .query(`
-        MERGE etl.SyncState AS target
-        USING (SELECT @id AS SyncJobId) AS src ON target.SyncJobId = src.SyncJobId
-        WHEN MATCHED THEN UPDATE SET LastSyncedAt = @ts
-        WHEN NOT MATCHED THEN INSERT (SyncJobId, LastSyncedAt) VALUES (@id, @ts);
-      `);
+    await resetSyncState(adminPool, job.Id);
     console.log(`✅ Đã reset mốc đồng bộ của job "${job.Name}" — lượt chạy kế tiếp sẽ tự quét lại TOÀN BỘ lịch sử cho ĐÚNG watchlist hiện tại (etl.TruyXuatHangHoaTargets).`);
   }
 

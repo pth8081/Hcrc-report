@@ -145,8 +145,11 @@ danh sách theo dõi.
 - Nhập file có mã mới là hệ thống TỰ lấy lại toàn bộ bill cũ, từ tháng cũ nhất có trong DSMART16_EOM, chạy một mạch tới hết (bản 16.1). Tuỳ số mã và số
   bill, có thể mất vài chục phút tới vài giờ. Đang lấy dở mà nhập thêm mã khác thì hệ thống tự lấy lại từ đầu cho đủ, không cần làm gì.
 - Bill cũ về theo thứ tự năm cũ trước, năm nay về sau cùng.
-- Báo cáo có câu nhắc màu vàng nêu số mã chưa có bill nào (bản 16.1). Chờ qua đêm mà vẫn còn thì mã đó chưa từng bán lẻ, hoặc job Lịch sử đang lỗi: xem
-  trang "Log" ở etl-admin.
+- Trong lúc chờ, báo cáo trên web có câu nhắc màu vàng (bản 16.1):
+  - Mã nhập danh sách trong 3 ngày qua mà chưa có bill tới khoảng ngày đang xem: nêu số mã và bill mới có tới ngày nào. Chỉ nhắc khi xem khoảng ngày có
+    tháng đã qua. Mã đó cả năm nay không bán thì câu nhắc vẫn hiện tới hết 3 ngày.
+  - Mã chưa có bill nào: chờ qua đêm mà vẫn còn thì mã đó chưa từng bán lẻ, hoặc job Lịch sử đang lỗi: xem trang "Log" ở etl-admin.
+- Khởi động lại ETL giữa chừng không mất yêu cầu: lượt chạy theo lịch kế tiếp (Lịch sử 3 giờ sáng) lấy tiếp từ chỗ đang dở.
 - Bản 16.0 trở về trước: mỗi đêm chỉ lấy được 1 năm và đếm từ năm 1970, nên phải khoảng 59 đêm mới có số của năm nay (sự cố 28/12/2026).
 - `node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm` chỉ dùng khi trang báo tự lấy lịch sử bị lỗi.
 

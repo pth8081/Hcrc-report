@@ -33,7 +33,8 @@ Mã báo cáo: `top5-<mart hoặc minimart>-<doanhthu hoặc giaodich>-<cao ho�
 
 ### Dashboard "Top 5 chi nhánh"
 
-Mỗi báo cáo có 2 ô: Trong ngày và Trong tháng. Nhóm "Realtime" hiện "Báo cáo doanh thu cuối ngày HCRC (Thành viên)" dạng bảng và biểu đồ, tự làm mới mỗi 30 giây. Để mở qua
+Mỗi báo cáo có 2 ô: Trong ngày và Trong tháng. Tiêu đề ghi rõ chuỗi, chỉ tiêu và kỳ (bản 16.2), vd "Top 5 MART có doanh thu tháng cao nhất (Tháng 12/2026)",
+"Top 5 MINIMART có số giao dịch ngày thấp nhất (28/12/2026)". Chọn nhiều ngày thì bỏ chữ "ngày", khoảng ngày nằm trong ngoặc. File Excel, PDF cùng tiêu đề. Nhóm "Realtime" hiện "Báo cáo doanh thu cuối ngày HCRC (Thành viên)" dạng bảng và biểu đồ, tự làm mới mỗi 30 giây. Để mở qua
 đêm thì tự chuyển sang ngày mới (bản 14.97).
 
 ## 2. Nguồn dữ liệu

@@ -21,115 +21,16 @@ const {
 const { hasZipSignature } = require('../../lib/fileSignature');
 const { sendXlsx } = require('../../lib/xlsxResponse');
 const { runJobIfNotAlreadyRunning } = require('../../jobs/scheduler');
-const { effectiveSourceSystem } = require('../../jobs/runSync');
+const { resetSyncState } = require('../../lib/syncStateReset');
 const { logError } = require('../../lib/systemLog');
 
 const TRUYXUAT_DOMAIN = 'truy_xuat_hang_hoa';
-const EPOCH = new Date('1970-01-01T00:00:00.000Z');
 
-// triggerAutoBackfill (bản 14.22, theo yêu cầu người dùng — "tự động hoá
-// bước backfill") — TỰ ĐỘNG làm thay 2 việc trước đây PHẢI nhờ IT/Dev
-// chạy tay `node scripts/resyncTruyXuatHangHoaWatermark.js --confirm`
-// mỗi khi thêm mã hàng MỚI vào watchlist: (1) reset watermark CẢ 2 job
-// (Live + Lịch sử) về EPOCH — mirror đúng logic script đó (vẫn GIỮ LẠI
-// file script để dùng tay khi cần, vd tự động lỗi/bị bỏ lỡ); (2) "Chạy
-// thử" CẢ 2 job NGAY (không chờ tới lượt cron kế tiếp) — CHẠY NỀN (không
-// `await`), vì job "Lịch sử" (DSMART16_EOM) có thể mất vài chục phút tới
-// vài giờ — `await` ở ĐÂY sẽ treo luôn request HTTP `POST /import` của
-// admin. Lỗi (nếu có) CHỈ ghi log server, KHÔNG làm hỏng response đã trả
-// về admin (đã báo "đã nhập file" thành công).
-//
-// CHỈ lấy job `IsActive = 1` (mirror đúng `loadActiveJobs()` của
-// scheduler) — admin có thể đã CHỦ Ý tắt 1 job (vd đang có sự cố nguồn),
-// hành động "upload watchlist" của 1 admin KHÁC không được ép job đó
-// chạy lại ngoài ý muốn.
-//
-// RESET TRƯỚC, CHẠY SAU — 2 BƯỚC TÁCH RIÊNG (phát hiện qua review độc
-// lập) — Live và Lịch sử CÙNG `CustomConnectorKey`/`TargetDomain` (xem
-// `seedTruyXuatHangHoaSync.js`) nên DÙNG CHUNG 1 resource
-// `sp_getapplock` (cố ý, theo đúng thiết kế `effectiveSourceSystem()` ở
-// `jobs/runSync.js` — 2 job ghi CÙNG domain không được chạy chồng nhau).
-// Nếu reset-rồi-chạy-ngay TỪNG job một trong 1 vòng lặp, "Chạy thử" của
-// job ĐẦU có thể bắt đầu giữ khoá đó TRƯỚC khi vòng lặp kịp xin khoá cho
-// job THỨ HAI — khiến job thứ hai bị coi nhầm là "đang chạy dở" (bị
-// CHÍNH job đầu mới được kích hoạt bởi ĐÚNG lượt gọi này chặn), dù trước
-// đó KHÔNG có gì chạy cả. SỬA: xin khoá + reset watermark CHO CẢ job
-// TRƯỚC (giữ khoá đủ ngắn — xin rồi nhả ngay qua commit), CHỈ SAU KHI đã
-// làm xong ở vòng 1 cho MỌI job mới bắt đầu gọi "Chạy thử" nền ở vòng 2.
-//
-// Job ĐANG CHẠY DỞ (kiểm tra qua đúng khoá `sp_getapplock` của `jobs/runSync.js`, đúng cả khi PM2 chạy nhiều tiến trình): lượt đó đã đọc danh sách
-// mã hàng trước khi thêm mã mới, nên KHÔNG đặt lại mốc ngay mà chờ lượt đó xong rồi mới đặt lại và chạy, tất cả ở nền (bản 16.1). Trước đó chỉ báo
-// "nhờ IT chạy tay".
-//
-// `allowConnectRetry: true` (mặc định của `runJobObject`, KHÔNG truyền
-// `false` như nút "Chạy thử" đồng bộ) — phát hiện qua review độc lập:
-// `false` chỉ hợp lý khi ADMIN ĐANG CHỜ TRỰC TIẾP trên trình duyệt (nút
-// "Chạy thử"); ở ĐÂY response đã trả về admin TRƯỚC khi lệnh này chạy
-// (chạy nền, fire-and-forget) — không ai chờ cả, nên GIỮ retry 10 phút
-// mặc định để tự phục hồi qua các lần mất kết nối DSMART16 tạm thời
-// (lỗi đã biết, xem comment ở `getConnectionWithRetry()`), đúng tinh
-// thần "tự động, không cần ai can thiệp" mà tính năng này hướng tới.
-//
-// ⚠️ KHÔNG trì hoãn sang giờ thấp điểm (cân nhắc rồi KHÔNG áp dụng) —
-// script tay cũ chỉ GHI CHÚ "nên chạy ngoài giờ cao điểm", không có cơ
-// chế ép buộc nào, và cơ chế slot/chunk sẵn có (`acquireSlot()`, xem
-// `jobs/scheduler.js`) đã nhường chỗ cho job khác giữa các chunk — admin
-// đã có thể tự bấm "Chạy thử" bất kỳ lúc nào từ trước, tính năng này
-// không làm xấu đi rủi ro đó, chỉ bớt 1 bước bấm.
-//
-// Trả về `{ triggeredJobNames, skippedRunningJobNames, failedJobNames }` —
-// 3 danh sách TÁCH RIÊNG vì khác hẳn nghĩa: "skipped" KHÔNG phải lỗi
-// (đang chạy ở nơi khác, cần backfill lại SAU), "failed" MỚI là lỗi
-// thật. KHÔNG ném lỗi khi 1 trong nhiều job lỗi (job KHÁC có thể đã reset
-// + chạy nền thành công). NÉM LỖI THẬT SỰ chỉ khi KHÔNG CÒN job BẬT nào
-// cho domain.
-const RESET_LOCK_TIMEOUT_MS = 10 * 1000;
-const RESET_WAIT_MAX_MS = 12 * 60 * 60 * 1000;
-
-// Đặt mốc đồng bộ về EPOCH để lượt kế tiếp đọc lại toàn bộ lịch sử. Trả về false nếu job đang chạy dở (chưa đặt lại gì).
-async function resetWatermark(pool, job, lockTimeoutMs = 0) {
-  const transaction = new sql.Transaction(pool);
-  await transaction.begin();
-  try {
-    const lockResult = await new sql.Request(transaction)
-      .input('resource', sql.NVarChar(255), `etl_domain_${effectiveSourceSystem(job)}_${job.TargetDomain}`)
-      .input('timeout', sql.Int, lockTimeoutMs)
-      .query(`
-        DECLARE @res INT;
-        EXEC @res = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = @timeout;
-        SELECT @res AS LockResult;
-      `);
-    if (lockResult.recordset[0].LockResult < 0) {
-      await transaction.rollback();
-      return false;
-    }
-    await new sql.Request(transaction)
-      .input('id', sql.Int, job.Id)
-      .input('ts', sql.DateTime2, EPOCH)
-      .query(`
-        MERGE etl.SyncState AS target
-        USING (SELECT @id AS SyncJobId) AS src ON target.SyncJobId = src.SyncJobId
-        WHEN MATCHED THEN UPDATE SET LastSyncedAt = @ts
-        WHEN NOT MATCHED THEN INSERT (SyncJobId, LastSyncedAt) VALUES (@id, @ts);
-      `);
-    await transaction.commit(); // Nhả khoá NGAY, job còn lại không bị chặn oan.
-    return true;
-  } catch (err) {
-    await transaction.rollback().catch(() => {});
-    throw err;
-  }
-}
-
-// Xếp hàng chờ khoá từng đợt ngắn, để lượt đang chạy dở xong đoạn nào là chen vào được ngay.
-async function resetWhenFree(pool, job) {
-  const deadline = Date.now() + RESET_WAIT_MAX_MS;
-  while (Date.now() < deadline) {
-    if (await resetWatermark(pool, job, RESET_LOCK_TIMEOUT_MS)) return;
-    await new Promise(resolve => setTimeout(resolve, 500));
-  }
-  throw new Error('chờ quá 12 giờ mà lượt đang chạy vẫn chưa xong, chạy scripts/resyncTruyXuatHangHoaWatermark.js --confirm sau');
-}
-
+// Có mã hàng MỚI thì tự lấy lại toàn bộ bill cũ (bản 14.22, viết lại ở bản 16.1): đặt lại mốc của cả 2 job (Live + Lịch sử) rồi chạy ngay ở nền, vì job Lịch
+// sử có thể mất vài chục phút tới vài giờ. Lỗi lúc chạy chỉ ghi log, lượt theo lịch sau đó chạy tiếp từ mốc đã lưu.
+// - Chỉ job đang BẬT: admin đã chủ ý tắt thì không ép chạy.
+// - Job đang chạy dở vẫn đặt lại mốc được: lượt đó tự nhận ra và đọc lại từ đầu với danh sách mã mới, xem lib/syncStateReset.js.
+// - Đặt lại mốc CẢ 2 job trước, rồi mới chạy TUẦN TỰ: 2 job chung 1 khoá, gọi song song thì tranh nhau.
 async function triggerAutoBackfill(pool) {
   const jobsResult = await pool.request()
     .input('domain', sql.VarChar(50), TRUYXUAT_DOMAIN)
@@ -138,28 +39,9 @@ async function triggerAutoBackfill(pool) {
   if (!jobs.length) {
     throw new Error(`Không tìm thấy job đồng bộ ĐANG BẬT nào trỏ domain "${TRUYXUAT_DOMAIN}" — chạy scripts/seedTruyXuatHangHoaSync.js hoặc kiểm tra lại trạng thái Bật/Tắt của 2 job.`);
   }
-  const ready = [], waiting = [], failedJobNames = [];
-  // Vòng 1: đặt lại mốc cho MỌI job trước, chưa chạy gì (2 job chung 1 khoá, xem chú thích đầu hàm).
-  for (const job of jobs) {
-    try {
-      (await resetWatermark(pool, job) ? ready : waiting).push(job);
-    } catch (err) {
-      failedJobNames.push(job.Name);
-      logError(`⛔ Lỗi đặt lại mốc đồng bộ job "${job.Name}" lúc tự động lấy lịch sử: ${err.message}`);
-    }
-  }
-  // Vòng 2, chạy nền, TUẦN TỰ từng job: gọi song song thì 2 job tranh nhau khoá.
+  for (const job of jobs) await resetSyncState(pool, job.Id);
   (async () => {
-    const queue = [];
-    for (const job of waiting) {
-      try {
-        await resetWhenFree(pool, job);
-        queue.push(job);
-      } catch (err) {
-        logError(`⛔ [${job.Name}] Chưa tự lấy được lịch sử cho mã hàng mới: ${err.message}`);
-      }
-    }
-    for (const job of [...ready, ...queue]) {
+    for (const job of jobs) {
       try {
         await runJobIfNotAlreadyRunning(job, { waitForLock: true });
       } catch (err) {
@@ -167,7 +49,6 @@ async function triggerAutoBackfill(pool) {
       }
     }
   })();
-  return { triggeredJobNames: ready.map(j => j.Name), skippedRunningJobNames: waiting.map(j => j.Name), failedJobNames };
 }
 
 const router = express.Router();
@@ -278,29 +159,17 @@ router.post('/import', requireMenuEdit('truy-xuat-hang-hoa-targets'), upload.sin
     // TỰ ĐỘNG backfill (bản 14.22) — chỉ khi THỰC SỰ có mã hàng MỚI (cập
     // nhật Ghi chú cho mã đã có sẵn KHÔNG cần quét lại gì).
     let autoBackfillTriggered = false;
-    let autoBackfillSkippedRunning = false;
     let autoBackfillFailed = false;
     if (inserted > 0) {
       try {
-        const { triggeredJobNames, skippedRunningJobNames, failedJobNames } = await triggerAutoBackfill(pool);
-        // CHỈ báo "đã tự động" khi THẬT SỰ có ít nhất 1 job reset + chạy
-        // được (phát hiện qua review độc lập — tránh báo nhầm "đã tự động"
-        // khi toàn bộ job đều lỗi reset watermark, dù hàm không ném lỗi).
-        autoBackfillTriggered = triggeredJobNames.length > 0;
-        // skippedRunning TÁCH RIÊNG failed (phát hiện qua review độc lập) —
-        // KHÔNG phải lỗi thật (job đang chạy dở, tự xong), không nên hiện
-        // như "bị lỗi" khiến admin tưởng cần can thiệp ngay.
-        autoBackfillSkippedRunning = skippedRunningJobNames.length > 0;
-        autoBackfillFailed = failedJobNames.length > 0;
+        await triggerAutoBackfill(pool);
+        autoBackfillTriggered = true;
       } catch (err) {
-        // KHÔNG để lỗi backfill làm hỏng response "đã nhập file thành
-        // công" — admin vẫn cần biết đã nhập xong, chỉ là backfill lỗi,
-        // có thể tự chạy tay script cũ để khắc phục.
         autoBackfillFailed = true;
-        logError(`⛔ Lỗi khi tự động backfill "Truy xuất hàng hoá - Mã hàng theo dõi" sau import: ${err.message}`);
+        logError(`⛔ Lỗi khi tự động lấy lịch sử "Truy xuất hàng hoá - Mã hàng theo dõi" sau khi nhập file: ${err.message}`);
       }
     }
-    res.json({ ...planSummary(plan), rowErrors, autoBackfillTriggered, autoBackfillSkippedRunning, autoBackfillFailed });
+    res.json({ ...planSummary(plan), rowErrors, autoBackfillTriggered, autoBackfillFailed });
   } catch (err) { next(err); }
 });
 

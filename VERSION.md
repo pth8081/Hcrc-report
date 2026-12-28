@@ -57,15 +57,26 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 16.2 — Dashboard "Top 5 chi nhánh": tiêu đề ghi rõ ngày hay tháng
+
+Theo yêu cầu người dùng 28/12/2026.
+
+- "Top 5 MART — Doanh thu cao nhất (Tháng 12/2026)" đổi thành "Top 5 MART có doanh thu tháng cao nhất (Tháng 12/2026)". Tương tự cho thấp nhất, MINIMART, ô theo ngày,
+  ô xếp theo số giao dịch, biểu đồ và file Excel, PDF. Tên sheet Excel: "MART DT tháng cao nhất" (DT = doanh thu, GD = giao dịch).
+- Chỉ đổi chữ lúc hiện, không đổi số liệu, không phải chạy lại script tạo báo cáo. Ô admin tự đặt tên thì giữ tên đó.
+
+Không đổi schema.
+
 ## 16.1 — Báo cáo truy xuất hàng hoá: mã mới thêm có đủ bill cũ ngay trong ngày
 
 Người dùng báo 28/12/2026: báo cáo tháng 11 có 90 mã hàng nhưng 2 sheet "Chi tiết truy xuất" và "Top khách theo mã hàng" trống.
 
 - **Nguyên nhân**: thêm mã mới thì job Lịch sử lấy lại bill từ năm 1970, mỗi lượt 1 năm, mà mỗi đêm chỉ chạy 1 lượt. Cần khoảng 59 đêm mới tới năm nay.
 - **Sửa**: bắt đầu từ bảng tháng cũ nhất của DSMART16_EOM, đọc từng năm nối tiếp nhau tới hết trong 1 lượt. Job Live chen vào giữa thì chờ rồi chạy tiếp.
-- Nhập thêm mã trong lúc đang lấy lịch sử: hệ thống tự chờ rồi lấy lại cho đủ, trước đây phải nhờ IT chạy lệnh tay.
+- 2 job cùng nổ lúc 3 giờ sáng thì chờ nhau. Trước đây job Lịch sử hay bị bỏ cả đêm.
+- Nhập thêm mã trong lúc đang lấy lịch sử: lượt đang chạy tự đọc lại từ đầu cho đủ, trước đây phải nhờ IT chạy lệnh tay. Khởi động lại ETL cũng không mất.
 - Job Lịch sử đọc DSMART16_EOM luôn được chờ tới 10 phút mỗi câu lệnh (trước là 90 giây khi đã gần tới tháng này).
-- Báo cáo có câu nhắc nêu số mã chưa có bill nào, để không hiểu nhầm là mã chưa từng bán.
+- Báo cáo trên web có câu nhắc khi mã mới chưa lấy được bill tới khoảng ngày đang xem, hoặc chưa có bill nào, để không hiểu nhầm là mã chưa từng bán.
 - Nút "Chạy thử" của job này chạy ở nền, xem kết quả ở trang "Log".
 
 Chỉ ảnh hưởng "Báo cáo truy xuất hàng hoá". Không đổi schema.
