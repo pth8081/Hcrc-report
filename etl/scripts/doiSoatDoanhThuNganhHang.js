@@ -8,7 +8,7 @@
 //   node scripts/doiSoatDoanhThuNganhHang.js --thang 2026-09 --confirm    sửa tháng đó
 //
 // Không xoá trước rồi đọc lại: chỉ sửa dòng khác, bỏ dòng DSMART không có, nên báo cáo không bị trống lúc chạy.
-// Số đọc từ DSMART phải khớp với "Doanh thu cuối ngày" của tháng đó thì mới cho sửa.
+// Số đọc từ DSMART phải khớp với "Doanh thu cuối ngày" ở TỪNG KHO, TỪNG NGÀY thì mới cho sửa. Tháng vừa hết phải đợi tới ngày 11, sau khi DSMART chốt sổ.
 require('dotenv').config();
 process.env.DWH_REQUEST_TIMEOUT_MS = String(30 * 60 * 1000); // cộng cả năm lâu hơn mức 30 giây mặc định; phải đặt trước khi nạp db.js
 const { sql, getPool } = require('../db');
@@ -19,16 +19,19 @@ const { reconcileDay } = require('../lib/salesDayReconcile');
 const DOMAIN = 'doanhthu_nganhhang';
 const CHECK_DOMAIN = 'doanhthu_chinhanh';
 const DAY_MS = 24 * 60 * 60 * 1000;
-const TOLERANCE = 0.001; // lệch tới 0,1% vẫn coi là khớp
+const CLOSING_ENDS_DAY = 10; // DSMART chốt sổ tháng trước xong trước ngày 11, như job Lịch sử (lib/tableSyncEngine.js)
+const MONTH_TOLERANCE = 1000000; // so tháng: chênh dưới 1 triệu coi là khớp
+const STORE_DAY_TOLERANCE = 1000; // so từng kho từng ngày trước khi sửa
 const DELETE_CHUNK = 500;
 
 const money = (n) => Math.round(n).toLocaleString('vi-VN');
 const isoDay = (d) => new Date(d).toISOString().slice(0, 10);
 const keyOf = (code) => String(code).trim().toUpperCase();
-const matches = (a, b) => Math.abs(a - b) <= Math.abs(b) * TOLERANCE + 1;
+const near = (a, b, tolerance) => Math.abs(a - b) <= tolerance;
 const nextMonth = (month) => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10); };
 
-function parseArgs(argv, thisMonth) {
+function parseArgs(argv, today) {
+  const thisMonth = today.slice(0, 7);
   const opts = { nam: thisMonth.slice(0, 4), thang: null, confirm: false };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--confirm') opts.confirm = true;
@@ -38,47 +41,67 @@ function parseArgs(argv, thisMonth) {
   }
   if (opts.confirm && !opts.thang) throw new Error('--confirm phải đi cùng --thang YYYY-MM.');
   if (opts.thang && opts.thang >= thisMonth) throw new Error('Chỉ sửa được tháng đã qua. Tháng này do job Live tự đối soát.');
+  if (opts.thang && nextMonth(opts.thang).slice(0, 7) === thisMonth && Number(today.slice(8)) <= CLOSING_ENDS_DAY) {
+    throw new Error(`DSMART có thể chưa chốt sổ tháng ${opts.thang}. Từ ngày ${CLOSING_ENDS_DAY + 1} hãy chạy lại.`);
+  }
   return opts;
 }
 
+const amount = (measure) => `ISNULL(TRY_CAST(JSON_VALUE(Measures, '$.${measure}') AS FLOAT), 0)`;
+const REPORT = { domain: DOMAIN, dt: `${amount('DoanhThuBanLe')} + ${amount('DoanhThuBanBuon')}`, all: amount('DoanhThu') }; // dt: cột "Tổng cộng" của báo cáo tổng hợp
+const DAILY = { domain: CHECK_DOMAIN, dt: amount('doanhThu'), all: amount('doanhThu') };
+
 /** Doanh thu từng tháng [from, to) đúng như báo cáo đang tính: mỗi mã mỗi ngày lấy dòng ghi mới nhất. */
-async function monthlyTotals(pool, domain, measures, from, to) {
-  const value = measures.map(m => `ISNULL(TRY_CAST(JSON_VALUE(Measures, '$.${m}') AS FLOAT), 0)`).join(' + ');
+async function monthlyTotals(pool, { domain, dt, all }, from, to) {
   const result = await pool.request().input('domain', sql.VarChar(50), domain).input('from', sql.Date, from).input('to', sql.Date, to).query(`
-    SELECT CONVERT(CHAR(7), EventDate, 120) AS Thang, SUM(DT) AS DT, COUNT(DISTINCT EventDate) AS SoNgay
-    FROM (SELECT EventDate, ${value} AS DT, ROW_NUMBER() OVER (PARTITION BY EventDate, EntityCode + N'|' ORDER BY SyncedAt DESC) AS Moi
+    SELECT CONVERT(CHAR(7), EventDate, 120) AS Thang, SUM(DT) AS DT, SUM(TatCa) AS TatCa, COUNT(DISTINCT EventDate) AS SoNgay
+    FROM (SELECT EventDate, ${dt} AS DT, ${all} AS TatCa, ROW_NUMBER() OVER (PARTITION BY EventDate, EntityCode + N'|' ORDER BY SyncedAt DESC) AS Moi
       FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate < @to) x
     WHERE Moi = 1 GROUP BY CONVERT(CHAR(7), EventDate, 120)`);
-  return new Map(result.recordset.map(r => [r.Thang, { dt: Number(r.DT) || 0, soNgay: r.SoNgay }]));
+  return new Map(result.recordset.map(r => [r.Thang, { dt: Number(r.DT) || 0, all: Number(r.TatCa) || 0, soNgay: r.SoNgay }]));
 }
+const reportTotal = async (pool, thang) => ((await monthlyTotals(pool, REPORT, `${thang}-01`, nextMonth(thang))).get(thang) || { dt: 0 }).dt;
 
-async function compareYear(dwhPool, year) {
+async function compareYear(dwhPool, year, thisMonth) {
   const range = [`${year}-01-01`, `${Number(year) + 1}-01-01`];
-  const report = await monthlyTotals(dwhPool, DOMAIN, ['DoanhThuBanLe', 'DoanhThuBanBuon'], ...range);
-  const daily = await monthlyTotals(dwhPool, CHECK_DOMAIN, ['doanhThu'], ...range);
-  const wrong = [];
+  const report = await monthlyTotals(dwhPool, REPORT, ...range), daily = await monthlyTotals(dwhPool, DAILY, ...range);
+  const none = { dt: 0, all: 0, soNgay: 0 }, wrong = [];
   for (const thang of [...new Set([...report.keys(), ...daily.keys()])].sort()) {
-    const a = report.get(thang) || { dt: 0, soNgay: 0 }, b = daily.get(thang) || { dt: 0, soNgay: 0 };
-    const ok = matches(a.dt, b.dt);
-    if (!ok) wrong.push(thang);
-    console.log(`${ok ? '  ' : '⚠️'} ${thang}: tổng hợp ${money(a.dt)} (${a.soNgay} ngày) | cuối ngày ${money(b.dt)} (${b.soNgay} ngày) | lệch ${money(a.dt - b.dt)}`);
+    const a = report.get(thang) || none, b = daily.get(thang) || none;
+    const tolerance = thang === thisMonth ? Math.max(MONTH_TOLERANCE, b.dt * 0.001) : MONTH_TOLERANCE; // tháng đang chạy: 2 nguồn đọc lệch nhau vài phút
+    const ok = near(a.dt, b.dt, tolerance), only232 = !ok && near(a.all, b.dt, tolerance);
+    if (!ok && !only232) wrong.push(thang);
+    console.log(`${ok || only232 ? '  ' : '⚠️'} ${thang}: tổng hợp ${money(a.dt)} (${a.soNgay} ngày) | cuối ngày ${money(b.dt)} (${b.soNgay} ngày) | lệch ${money(a.dt - b.dt)}${
+      only232 ? ' (là giao dịch mã 232, không thuộc bán lẻ hay bán buôn, không phải lỗi)' : ''}`);
   }
-  if (!wrong.length) console.log('✅ Mọi tháng khớp nhau.');
-  else console.log(`\n${wrong.length} tháng lệch. Tháng đã qua thì xem trước từng tháng: node scripts/doiSoatDoanhThuNganhHang.js --thang ${wrong[0]}`);
+  if (!wrong.length) { console.log('✅ Mọi tháng 2 nguồn khớp nhau.'); return; }
+  const past = wrong.filter(t => t < thisMonth);
+  console.log(`\n⚠️  Lệch ${wrong.length} tháng: ${wrong.join(', ')}.${past.length ? ` Xem trước từng tháng: node scripts/doiSoatDoanhThuNganhHang.js --thang ${past[0]}` : ''}`);
 }
 
-/** Dòng của nguồn khác (job Live) trong 1 tháng đã chốt mà khác số DSMART16_EOM: để lại thì báo cáo cộng thừa hoặc lấy nhầm. */
-async function otherSourceRows(dwhPool, sourceSystem, from, to, factsByDay) {
-  const { recordset } = await dwhPool.request().input('domain', sql.VarChar(50), DOMAIN).input('source', sql.VarChar(50), sourceSystem)
-    .input('from', sql.Date, from).input('to', sql.Date, to).query(`
-      SELECT Id, EntityCode, EventDate, Measures FROM dwh.ReportFacts WITH (FORCESEEK)
-      WHERE Domain = @domain AND EventDate >= @from AND EventDate < @to AND SourceSystem <> @source`);
+/** "Doanh thu cuối ngày" từng kho từng ngày của tháng: "ngày|kho" -> doanh thu. */
+async function dailyByStore(dwhPool, from, to) {
+  const { recordset } = await dwhPool.request().input('domain', sql.VarChar(50), CHECK_DOMAIN).input('from', sql.Date, from).input('to', sql.Date, to).query(`
+    SELECT EntityCode, EventDate, DT FROM (SELECT EntityCode, EventDate, ${DAILY.dt} AS DT, ROW_NUMBER() OVER (PARTITION BY EventDate, EntityCode + N'|' ORDER BY SyncedAt DESC) AS Moi
+      FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate < @to) x WHERE Moi = 1`);
+  const totals = new Map();
+  for (const r of recordset) { const k = `${isoDay(r.EventDate)}|${keyOf(r.EntityCode)}`; totals.set(k, (totals.get(k) || 0) + Number(r.DT)); }
+  return totals;
+}
+
+/**
+ * Dòng thừa của tháng: mã mà DSMART16_EOM không có (đổi ngành hàng, giao dịch đã huỷ), và dòng của job Live khác số đã chốt. Để lại thì báo cáo cộng thừa hoặc lấy nhầm.
+ * Chỉ gọi sau khi đã khớp từng kho từng ngày với "Doanh thu cuối ngày", nên mã không có ở DSMART chắc chắn là thừa.
+ */
+async function findStaleRows(dwhPool, sourceSystem, from, to, factsByDay) {
+  const { recordset } = await dwhPool.request().input('domain', sql.VarChar(50), DOMAIN).input('from', sql.Date, from).input('to', sql.Date, to).query(`
+    SELECT Id, SourceSystem, EntityCode, EventDate, Measures FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate < @to`);
   return recordset.filter((r) => {
-    const facts = factsByDay.get(isoDay(r.EventDate));
-    if (!facts) return false; // ngày DSMART16_EOM không có gì: giữ
-    const fact = facts.get(keyOf(r.EntityCode));
+    const fact = (factsByDay.get(isoDay(r.EventDate)) || new Map()).get(keyOf(r.EntityCode));
+    if (!fact) return true;
+    if (r.SourceSystem === sourceSystem) return false; // số khác thì reconcileDay() sửa
     const old = JSON.parse(r.Measures || '{}');
-    return !fact || !['DoanhThu', 'DoanhThuBanLe', 'DoanhThuBanBuon'].every(k => Math.abs((Number(old[k]) || 0) - (Number(fact.measures[k]) || 0)) < 1);
+    return !['DoanhThu', 'DoanhThuBanLe', 'DoanhThuBanBuon'].every(k => near(Number(old[k]) || 0, Number(fact.measures[k]) || 0, 1));
   });
 }
 
@@ -88,62 +111,61 @@ async function fixMonth(dwhPool, thang, confirmed) {
   const jobs = (await admin.request().input('domain', sql.VarChar(50), DOMAIN)
     .query("SELECT * FROM etl.SyncJobs WHERE TargetDomain = @domain AND Type = 'table' AND ExcludeCurrentMonth = 1")).recordset;
   if (jobs.length !== 1) throw new Error(`Cần đúng 1 job Lịch sử (DSMART16_EOM) của domain "${DOMAIN}", đang có ${jobs.length}.`);
-  const job = jobs[0], sourceSystem = `ds${job.DataSourceId}`;
-
-  const before = ((await monthlyTotals(dwhPool, DOMAIN, ['DoanhThuBanLe', 'DoanhThuBanBuon'], from, to)).get(thang) || { dt: 0 }).dt;
-  const daily = (await monthlyTotals(dwhPool, CHECK_DOMAIN, ['doanhThu'], from, to)).get(thang) || { dt: 0, soNgay: 0 };
+  const job = jobs[0];
+  const before = await reportTotal(dwhPool, thang), daily = await dailyByStore(dwhPool, from, to);
 
   console.log(`Đang đọc lại tháng ${thang} từ DSMART16_EOM, có thể mất vài phút...`);
   const conn = await getConnection(job.DataSourceId, { requestTimeout: 60 * 60 * 1000 });
   const { rows, ...meta } = await extractTable(conn, { ...job, UpdatedAtColumn: job.DateColumn }, from, null, to);
-  const rowsByDay = new Map(), factsByDay = new Map();
-  let source = 0, sourceSplit = 0;
+  if (!rows.length) throw new Error('DSMART16_EOM không có dòng nào của tháng này, không sửa gì.');
+  const rowsByDay = new Map(), factsByDay = new Map(), sourceByStore = new Map();
+  let total = 0, split = 0;
   for (const row of rows) {
-    const fact = transformRow(job, meta, row), day = isoDay(fact.eventDate);
+    const fact = transformRow(job, meta, row), day = isoDay(fact.eventDate), dt = Number(fact.measures.DoanhThu) || 0;
     if (!rowsByDay.has(day)) { rowsByDay.set(day, []); factsByDay.set(day, new Map()); }
     rowsByDay.get(day).push(row);
     factsByDay.get(day).set(keyOf(fact.entityCode), fact);
-    source += Number(fact.measures.DoanhThu) || 0;
-    sourceSplit += (Number(fact.measures.DoanhThuBanLe) || 0) + (Number(fact.measures.DoanhThuBanBuon) || 0);
+    const k = `${day}|${keyOf(fact.dimensions.STK_ID)}`;
+    sourceByStore.set(k, (sourceByStore.get(k) || 0) + dt);
+    total += dt;
+    split += (Number(fact.measures.DoanhThuBanLe) || 0) + (Number(fact.measures.DoanhThuBanBuon) || 0);
   }
-  console.log(`Tháng ${thang}:\n   Báo cáo tổng hợp đang tính: ${money(before)}\n   DSMART16_EOM:               ${money(sourceSplit)} (${rowsByDay.size} ngày)\n   Doanh thu cuối ngày:        ${money(daily.dt)} (${daily.soNgay} ngày)`);
-  if (!rows.length) throw new Error('DSMART16_EOM không có dòng nào của tháng này, không sửa gì.');
-  if (!matches(source, daily.dt) || rowsByDay.size < daily.soNgay) {
-    throw new Error('Số đọc từ DSMART16_EOM không khớp với "Doanh thu cuối ngày" nên KHÔNG sửa gì. Gửi lại các dòng trên để kiểm tra.');
+  console.log(`Tháng ${thang}:\n   Báo cáo tổng hợp đang tính: ${money(before)}\n   DSMART16_EOM:               ${money(split)}${
+    near(total, split, 1) ? '' : `, thêm ${money(total - split)} mã 232 không thuộc bán lẻ hay bán buôn`}\n   Doanh thu cuối ngày:        ${money([...daily.values()].reduce((a, b) => a + b, 0))}`);
+
+  const off = [...new Set([...daily.keys(), ...sourceByStore.keys()])].sort()
+    .filter(k => !near(sourceByStore.get(k) || 0, daily.get(k) || 0, STORE_DAY_TOLERANCE));
+  if (off.length) {
+    off.slice(0, 20).forEach((k) => { const [day, stk] = k.split('|'); console.log(`   ${day} kho ${stk}: DSMART ${money(sourceByStore.get(k) || 0)} | cuối ngày ${money(daily.get(k) || 0)}`); });
+    throw new Error(`Số đọc từ DSMART16_EOM khác "Doanh thu cuối ngày" ở ${off.length} kho-ngày${off.length > 20 ? ' (ở trên là 20 dòng đầu)' : ''} nên KHÔNG sửa gì. Gửi lại các dòng trên để kiểm tra.`);
   }
 
-  let fixed = 0, removed = 0;
-  const kept = [];
-  for (let ms = Date.parse(from); ms < Date.parse(to); ms += DAY_MS) {
-    const day = new Date(ms), label = isoDay(day);
-    if (!rowsByDay.has(label)) continue;
+  const stale = await findStaleRows(dwhPool, `ds${job.DataSourceId}`, from, to, factsByDay);
+  let fixed = 0;
+  for (const [label, dayRows] of rowsByDay) {
     const r = await reconcileDay({
-      readSource: async () => ({ rows: rowsByDay.get(label), ...meta }),
-      job, dwhPool, day, now: new Date(), trustSource: true, dryRun: !confirmed, onWarn: () => {}
+      readSource: async () => ({ rows: dayRows, ...meta }),
+      job, dwhPool, day: new Date(`${label}T00:00:00Z`), now: new Date(), trustSource: true, dryRun: !confirmed, onWarn: () => {}
     });
     fixed += r.added + r.updated;
-    removed += r.cleared;
-    if (r.held.length) kept.push(`${label}: ${r.held[0]}`);
   }
-  const others = await otherSourceRows(dwhPool, sourceSystem, from, to, factsByDay);
   if (confirmed) {
-    for (let i = 0; i < others.length; i += DELETE_CHUNK) {
-      await dwhPool.request().query(`DELETE FROM dwh.ReportFacts WHERE Id IN (${others.slice(i, i + DELETE_CHUNK).map(r => Number(r.Id)).join(', ')})`);
+    for (let i = 0; i < stale.length; i += DELETE_CHUNK) {
+      await dwhPool.request().query(`DELETE FROM dwh.ReportFacts WHERE Domain = '${DOMAIN}' AND Id IN (${stale.slice(i, i + DELETE_CHUNK).map(r => Number(r.Id)).join(', ')})`);
     }
   }
-  kept.forEach(line => console.log(`⚠️  ${line} đang có mà DSMART16_EOM không có, giữ nguyên.`));
-  console.log(`${confirmed ? '✅ Đã' : 'Sẽ'} thêm hoặc sửa ${fixed} dòng, bỏ ${removed} dòng DSMART không có, bỏ ${others.length} dòng cũ của job Live khác số đã chốt.`);
-  if (!confirmed) { console.log('Đây là xem trước, chưa đổi gì. Thêm --confirm để thực hiện.'); return; }
-  const after = ((await monthlyTotals(dwhPool, DOMAIN, ['DoanhThuBanLe', 'DoanhThuBanBuon'], from, to)).get(thang) || { dt: 0 }).dt;
-  console.log(`Báo cáo tổng hợp tháng ${thang} sau khi sửa: ${money(after)}${matches(after, sourceSplit) ? ', khớp DSMART.' : '. ⚠️ VẪN CHƯA khớp DSMART, gửi lại toàn bộ các dòng này để kiểm tra.'}`);
+  console.log(`${confirmed ? '✅ Đã' : 'Sẽ'} thêm hoặc sửa ${fixed} dòng, bỏ ${stale.length} dòng thừa.`);
+  if (!confirmed) { console.log(`Sau khi sửa, báo cáo tổng hợp tháng ${thang} sẽ là ${money(split)}. Đây là xem trước, chưa đổi gì. Thêm --confirm để thực hiện.`); return; }
+  const after = await reportTotal(dwhPool, thang);
+  console.log(`Báo cáo tổng hợp tháng ${thang} sau khi sửa: ${money(after)}${near(after, split, STORE_DAY_TOLERANCE) ? ', khớp DSMART.' : '. ⚠️ CHƯA khớp DSMART, gửi lại toàn bộ các dòng này để kiểm tra.'}`);
 }
 
 async function main() {
-  const thisMonth = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 7);
-  const opts = parseArgs(process.argv.slice(2), thisMonth);
+  const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const opts = parseArgs(process.argv.slice(2), today);
   const dwhPool = await getPool('DWH');
   if (opts.thang) await fixMonth(dwhPool, opts.thang, opts.confirm);
-  else await compareYear(dwhPool, opts.nam);
+  else await compareYear(dwhPool, opts.nam, today.slice(0, 7));
   process.exit(0);
 }
 
