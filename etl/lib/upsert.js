@@ -102,7 +102,8 @@ const LATEST_ONLY_DOMAINS = new Set(['giaban_zone_sku', 'vung_gia_stk']);
 // lib/snapshotDay.js). Sang ngày mới thì đổi ngày của dòng cũ tại chỗ thay vì xoá rồi thêm lại: Id không đổi nên đối tác đang lấy dở từng
 // trang không bị sót hay trùng dòng. Cũng bỏ qua chốt chặn như LATEST_ONLY_DOMAINS: 1 mã biến mất vài ngày rồi quay lại là đủ để chặn cả job.
 // `mavach_mahang` (bản 14.97): API giá bán, tồn kho cần biết mã vạch nào không còn trên DSMART, xem api-server/lib/barcodeLookup.js.
-const SNAPSHOT_DOMAINS = new Set(['tonkho_chitiet_sku', 'mavach_mahang']);
+// `nhomhang_sku` (bản 16.3): danh mục mã hàng -> nhóm hàng, đọc lại cả danh mục mỗi lượt.
+const SNAPSHOT_DOMAINS = new Set(['tonkho_chitiet_sku', 'mavach_mahang', 'nhomhang_sku']);
 
 // SQL Server giới hạn tối đa 1000 dòng/câu INSERT...VALUES — chia lô an
 // toàn dưới ngưỡng đó.

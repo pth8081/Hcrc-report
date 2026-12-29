@@ -262,7 +262,8 @@ async function fetchActualTotalMap(pool, stores, range) {
 // không áp dụng đúng mã Điểm, HOẶC giá trị đơn hàng KHÔNG vượt
 // nguongGiaTri của đúng mã hàng đó, bị loại khỏi tổng (CHƯA phải B2B
 // trong lẻ, vẫn tính nguyên vào Bán lẻ như cũ).
-async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap, stores) {
+// keyOf (bản 16.3): khoá cộng dồn. Mặc định theo siêu thị; báo cáo "MTD theo siêu thị" cộng theo siêu thị và mã hàng.
+async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap, stores, keyOf = (maDiem) => maDiem) {
   const raw = await fetchAllReportRows(pool, { domain: B2B_DOMAIN, filters: [{ field: 'eventDate', type: 'dateRange' }] }, { eventDate: range });
   const aggregated = aggregateDailyRowsByEntity(raw);
   const byMaDiem = new Map();
@@ -297,7 +298,8 @@ async function fetchB2BTrongLeByMaDiem(pool, range, stkIdLookup, b2bSkuMap, stor
     const amountSoSanh = (row.measures && row.measures.AmountSoNguong) || 0;
     if (amountSoSanh <= skuInfo.nguongGiaTri) continue;
     const value = (row.measures && row.measures.GiaTriDonHang) || 0;
-    byMaDiem.set(maDiem, (byMaDiem.get(maDiem) || 0) + value);
+    const key = keyOf(maDiem, maHang);
+    byMaDiem.set(key, (byMaDiem.get(key) || 0) + value);
   }
   return byMaDiem;
 }
@@ -1124,6 +1126,6 @@ async function runDoanhThuMtdKeHoachReport(definition, filterValues, pagination)
 }
 
 module.exports = {
-  runDoanhThuMtdKeHoachReport, describeColumns,
+  runDoanhThuMtdKeHoachReport, describeColumns, resolveMtdRange, pctOrNull, isKhoMaDiem, fetchB2BTrongLeByMaDiem, vietnamTodayISO, formatDateVN,
   DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS, DOANHTHU_MTD_KEHOACH_DEFAULT_SHEET
 };

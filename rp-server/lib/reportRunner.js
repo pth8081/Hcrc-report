@@ -32,6 +32,7 @@ const { runBrgPostDetailReport } = require('./brgPostDetailRunner');
 const { runBrgWeeklyPostReport } = require('./brgWeeklyPostRunner');
 const { runDioNganhHangReport } = require('./dioNganhHangRunner');
 const { runDoanhThuMtdKeHoachReport } = require('./doanhThuMtdKeHoachRunner');
+const { runDoanhThuMtdSieuThiReport } = require('./doanhThuMtdSieuThiRunner');
 const { runDoanhThuNganhHangMtdKeHoachReport } = require('./doanhThuNganhHangMtdKeHoachRunner');
 const { runPhuHangCoreChiTietReport, runPhuHangCoreRecapReport } = require('./phuHangCoreRunner');
 const { runVoucherThuHoiReport } = require('./voucherThuHoiRunner');
@@ -297,6 +298,9 @@ async function runBySourceType(definition, filterValues, pagination) {
   // dài 'doanhThuNganhHangMtdKeHoach' — 27 ký tự, vượt
   // app.ReportCatalog.SourceType VARCHAR(20), gây lỗi "String or binary
   // data would be truncated" thật trên production — đã đổi ngắn lại).
+  if (definition.sourceType === 'doanhThuMtdSieuThi') {
+    return runDoanhThuMtdSieuThiReport(definition, filterValues, pagination);
+  }
   if (definition.sourceType === 'doanhThuMtdNHang') {
     return runDoanhThuNganhHangMtdKeHoachReport(definition, filterValues, pagination);
   }

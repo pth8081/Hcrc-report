@@ -57,6 +57,20 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 16.3 — Báo cáo mới "Theo dõi doanh thu MTD theo siêu thị"
+
+Theo yêu cầu người dùng 28 và 29/12/2026, làm theo file mẫu "Báo cáo cùng kỳ MTD 30.11.2026".
+
+- 8 sheet: từng siêu thị và cả chuỗi, mỗi bên theo ngành hàng, MCH3, nhóm hàng (MCH5), mã hàng. Có nút xuất gộp Excel và PDF.
+- Mỗi kỳ (M, M-1, Y-1) có Tổng doanh số, Bán lẻ đã trừ B2B trong lẻ, Tổng bán buôn, B2B trong lẻ, Bán buôn; kèm % so với tháng trước và cùng kỳ năm trước.
+- Lọc theo 1, nhiều hoặc tất cả siêu thị; nhóm Tất cả, LFL, NSO (mặc định Tất cả). Không có Chỉ tiêu và số bill.
+- Danh sách mã "B2B trong lẻ" dùng chung với "Theo dõi doanh thu MTD theo kế hoạch" (quy tắc A17).
+- Tự so với nguồn "Doanh thu cuối ngày", kỳ nào lệch hơn 0,5% thì có câu nhắc.
+- Danh mục mới: VIEW `vw_NhomHangTheoSKU` (DSMART16), job "Nhóm hàng theo SKU - Live (DSMART16)", domain `nhomhang_sku`.
+- Báo cáo khác không đổi. Chi tiết: `bc-doanhthu-mtd-sieu-thi.md`.
+
+Đổi `rp-db/schema.sql`: thêm SourceType `doanhThuMtdSieuThi`.
+
 ## 16.2 — Dashboard "Top 5 chi nhánh": tiêu đề ghi rõ ngày hay tháng
 
 Theo yêu cầu người dùng 28/12/2026.

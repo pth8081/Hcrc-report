@@ -136,7 +136,8 @@ Tài liệu: `bc-doanhthu-mtd-ke-hoach.md`
 Nằm chung trang với "Chỉ tiêu Doanh thu MTD theo kế hoạch". Là danh sách mã hàng mà khi **một đơn hàng**
 mua mã đó với giá trị trên "Giá trị điều kiện" thì coi là khách mua sỉ, dù mua ở quầy bán lẻ.
 
-Báo cáo hiện phần này ở 2 khối riêng: "Doanh số B2B trong lẻ" và "Thực đạt bán lẻ khi trừ B2B trong lẻ".
+"Theo dõi doanh thu MTD theo kế hoạch" hiện phần này ở 2 khối riêng: "Doanh số B2B trong lẻ" và "Thực đạt bán lẻ khi trừ B2B trong lẻ".
+"Theo dõi doanh thu MTD theo siêu thị" dùng chung danh sách này: phần B2B trong lẻ trừ khỏi cột "Bán lẻ" và cộng vào "Tổng bán buôn".
 Cột "Bán lẻ" và "B2B" chính **giữ nguyên số gốc**, không bị trừ hay cộng thêm.
 
 | Cột | Bắt buộc | Ý nghĩa |

@@ -14,6 +14,24 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 16.3 — Báo cáo mới "Theo dõi doanh thu MTD theo siêu thị"
+
+**CSDL trước, code sau.** Không đụng số liệu cũ.
+
+1. Máy chủ **172.16.70.20**, CSDL **DSMART16**: chạy file `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Nhóm hàng theo SKU (DSMART16).sql`, tạo VIEW `dbo.vw_NhomHangTheoSKU`. Chỉ tạo VIEW, không sửa dữ liệu.
+2. Máy chủ **172.16.70.33**, CSDL **HCRC_RP**: chạy cả file `rp-db/schema.sql` (chạy lại nhiều lần không sao).
+3. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/doanhThuMtdSieuThiRunner.js`
+4. `cd /opt/Hcrc-report/etl && node scripts/seedNhomHangSync.js`
+5. `cd /opt/Hcrc-report/rp-server && node scripts/seedDoanhThuMtdSieuThiReport.js`
+6. `cd /opt/Hcrc-report/rp-user && npm run build`
+7. `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-rp-server`
+8. Nginx: trong file cấu hình đang chạy, dòng `location ~ ^/api/reports/(bc-forecast-post|bc-top-200-sale|bc-chan-dung-khach-hang)/run$` thêm `|bc-doanhthu-mtd-sieu-thi` ngay trước dấu `)`. Rồi `sudo nginx -t && sudo systemctl reload nginx`.
+   Chưa làm bước này thì khoảng ngày dài có thể báo lỗi "Failed to fetch".
+9. etl-admin, trang "Đồng bộ": bấm "Chạy thử" job "Nhóm hàng theo SKU - Live (DSMART16)".
+10. rp-user, "Phân quyền": cấp quyền xem báo cáo `bc-doanhthu-mtd-sieu-thi`.
+
+Kiểm tra: mở báo cáo, chọn 1 siêu thị và cả tháng 11/2026. "Tổng cộng" phải bằng "Thực đạt" của siêu thị đó ở "Theo dõi doanh thu MTD theo kế hoạch". Có câu nhắc lệch 0,5% thì chụp gửi lại.
+
 ## 16.2 — Dashboard "Top 5 chi nhánh": tiêu đề ghi rõ ngày hay tháng
 
 Không đổi schema, không chạy SQL. Up code cùng bản 16.1 thì khởi động lại 1 lần sau khi build xong.

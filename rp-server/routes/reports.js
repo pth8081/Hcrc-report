@@ -34,6 +34,7 @@ const { buildChartImages, buildHoaDonChartImages } = require('../lib/khachHangTu
 const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
 const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
 const { FORECAST_POST_SHEET_OPTIONS, listForecastPostCampaignsForFilter } = require('../lib/forecastPostRunner');
+const { DOANHTHU_MTD_SIEUTHI_SHEET_OPTIONS } = require('../lib/doanhThuMtdSieuThiRunner');
 const { TOP200_SALE_SHEET_OPTIONS } = require('../lib/top200SaleRunner');
 const { TRUY_XUAT_HANG_HOA_SHEET_OPTIONS, listTruyXuatHangHoaMaHangOptions, listTruyXuatHangHoaSupplierOptions } = require('../lib/truyXuatHangHoaRunner');
 const { ASM_SHEET_OPTIONS } = require('../lib/asmRunner');
@@ -74,7 +75,8 @@ const MULTI_SHEET_SOURCE_TYPES = {
   // asm (18/12/2026, theo yêu cầu người dùng — "Báo cáo ASM", menu "Mua
   // hàng") — mirror ĐÚNG mẫu tĩnh forecastPost/top200Sale ở trên.
   asm: { getSheetOptions: async () => ASM_SHEET_OPTIONS },
-  tichDiem: { getSheetOptions: async () => TICH_DIEM_SHEET_OPTIONS }
+  tichDiem: { getSheetOptions: async () => TICH_DIEM_SHEET_OPTIONS },
+  doanhThuMtdSieuThi: { getSheetOptions: async () => DOANHTHU_MTD_SIEUTHI_SHEET_OPTIONS }
 };
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');
 const { filterColumns, filterGroups, computeSummaryCards } = require('../lib/reportCellFormat');
@@ -751,7 +753,7 @@ router.post('/:reportId/run', async (req, res, next) => {
     // PHẢI nới CẢ Nginx (deploy/nginx.conf, location riêng
     // `^/api/reports/(bc-forecast-post|bc-top-200-sale|bc-chan-dung-khach-hang)/run$`).
     // khachHangChanDung (bản 14.95): cả tháng xem dưới 10 giây, nhưng nhiều tháng thì có thể quá 65 giây.
-    if (['forecastPost', 'top200Sale', 'khachHangChanDung'].includes(definition.sourceType)) req.setTimeout(EXPORT_TIMEOUT_MS);
+    if (['forecastPost', 'top200Sale', 'khachHangChanDung', 'doanhThuMtdSieuThi'].includes(definition.sourceType)) req.setTimeout(EXPORT_TIMEOUT_MS);
 
     // __storeScope (bản 8.51) — SERVER tự gắn theo app.UserStoreAccess của
     // người đang gọi, GHI ĐÈ bất kỳ giá trị nào client lỡ gửi lên ở đúng
