@@ -117,6 +117,31 @@ function readSql(domainParam, i, into, measures, stkOnly) {
       SELECT r.Id, r.EntityCode, r.EventDate, r.SyncedAt, CAST(r.Measures AS NVARCHAR(4000)) AS M FROM ${from}) f OPTION (RECOMPILE);
     ${stkOnly ? `DROP TABLE ${into}_id;` : ''}`;
 }
+/** Bảng số gọn: mỗi dòng 12 số = 3 kỳ x (tổng, bán lẻ gốc, bán buôn, B2B trong lẻ). Để ngoài bộ nhớ chính của Node vì có thể tới hơn 1 triệu dòng. */
+class SoTable {
+  constructor() { this.n = 0; this.data = new Float64Array(12 * 1024); }
+
+  add() {
+    if ((this.n + 1) * 12 > this.data.length) { const bigger = new Float64Array(this.data.length * 2); bigger.set(this.data); this.data = bigger; }
+    this.n += 1;
+    return this.n - 1;
+  }
+}
+
+/** Chạy câu lệnh và nhận từng dòng. handlers[i](row) nhận dòng của kết quả thứ i. */
+function streamQuery(request, sqlText, handlers) {
+  return new Promise((resolve, reject) => {
+    let index = -1;
+    let failure = null;
+    request.stream = true;
+    request.on('recordset', () => { index += 1; });
+    request.on('row', row => handlers[index](row));
+    request.on('error', (err) => { failure = failure || err; });
+    request.on('done', () => (failure ? reject(failure) : resolve()));
+    request.query(sqlText);
+  });
+}
+
 const latestOnly = (table, dedupe) => (dedupe
   ? `(SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn FROM ${table}) x WHERE __rn = 1) d`
   : `${table} d`);
@@ -137,7 +162,7 @@ async function loadSales(pool, { ranges, stkToStore, stkOnly, theoMaHang, theoSi
   ranges.forEach((r, i) => request.input(`from${i}`, sql.Date, r.from).input(`to${i}`, sql.Date, r.to));
   const groupKeys = [theoSieuThi && 'k.StoreKey', theoMaHang ? 's.MaHang' : 's.MaNhom', !theoMaHang && 's.MaNganh'].filter(Boolean).join(', ');
 
-  const result = await request.query(`
+  const sqlText = `
     SET NOCOUNT ON;
     DECLARE @x XML = CAST(@stkXml AS XML);
     SELECT DISTINCT n.i.value('@s', 'NVARCHAR(50)') COLLATE DATABASE_DEFAULT AS StkId, n.i.value('@k', 'NVARCHAR(100)') COLLATE DATABASE_DEFAULT AS StoreKey
@@ -184,8 +209,24 @@ async function loadSales(pool, { ranges, stkToStore, stkOnly, theoMaHang, theoSi
     ${ranges.map((_, i) => `SELECT ${i} AS Ky, RTRIM(EntityCode) AS StkId, SUM(CASE WHEN EventDate < @today THEN T ELSE 0 END) AS TruocHomNay
     FROM ${latestOnly(`#st${i}`, dedupeStore[i])} GROUP BY RTRIM(EntityCode)`).join(' UNION ALL ')};
     DROP TABLE #stk, #ky0, #ky1, #ky2, #st0, #st1, #st2, #agg, #pivot, #ten, #sku;
-  `);
-  const [hang, soLieu, theoKho, doiChieu] = result.recordsets;
+  `;
+  const hang = [], theoKho = [], doiChieu = [];
+  const soLieu = { store: [], ma: [], so: new SoTable() };
+  const names = new Map(); // mã siêu thị, mã hàng lặp lại rất nhiều lần: giữ chung 1 chuỗi
+  const intern = (v) => { const old = names.get(v); if (old !== undefined) return old; names.set(v, v); return v; };
+  await streamQuery(request, sqlText, [
+    row => hang.push(row),
+    (row) => {
+      const at = soLieu.so.add() * 12, { data } = soLieu.so;
+      data[at] = row.T0; data[at + 1] = row.L0; data[at + 2] = row.B0;
+      data[at + 4] = row.T1; data[at + 5] = row.L1; data[at + 6] = row.B1;
+      data[at + 8] = row.T2; data[at + 9] = row.L2; data[at + 10] = row.B2;
+      soLieu.store.push(theoSieuThi ? intern(row.StoreKey) : '');
+      soLieu.ma.push(intern(theoMaHang ? row.MaHang : `${row.MaNhom}|${row.MaNganh}`));
+    },
+    row => theoKho.push(row),
+    row => doiChieu.push(row)
+  ]);
   return { hang, soLieu, theoKho, doiChieu };
 }
 
@@ -206,13 +247,12 @@ function buildCatalog(hang) {
   return { byMaHang, byNhom };
 }
 
-// 3 kỳ x (tổng, bán lẻ gốc, bán buôn, B2B trong lẻ) trong 1 mảng phẳng: sheet mã hàng có thể tới hàng trăm nghìn dòng, mảng lồng nhau tốn bộ nhớ.
-const emptyKy = () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-
-/** Cộng số liệu lên đúng cấp của sheet. */
+/** Cộng số liệu lên đúng cấp của sheet. Trả các dòng { store, item, at }, at là vị trí của dòng trong bảng số `so`. */
 function rollUp({ soLieu, b2b, catalog, stores, sheet, theoMaHang }) {
   const { ma } = CAP_LIST[sheet.cap];
   const groups = new Map();
+  const list = [];
+  const so = new SoTable();
   const groupOf = (storeKey, item) => {
     // Hàng chưa có nhóm vẫn tách theo ngành hàng để tổng từng ngành luôn đúng.
     const id = item[ma] || `\u0001${item.maNganh}`;
@@ -220,33 +260,31 @@ function rollUp({ soLieu, b2b, catalog, stores, sheet, theoMaHang }) {
     let ofStore = groups.get(nhom);
     if (!ofStore) { ofStore = new Map(); groups.set(nhom, ofStore); }
     let g = ofStore.get(id);
-    if (!g) { g = { store: sheet.theoSieuThi ? stores.get(storeKey) : null, item, so: emptyKy() }; ofStore.set(id, g); }
-    return g;
+    if (!g) { g = { store: sheet.theoSieuThi ? stores.get(storeKey) : null, item, at: so.add() * 12 }; ofStore.set(id, g); list.push(g); }
+    return g.at;
   };
-  for (const row of soLieu) {
-    const item = theoMaHang ? catalog.byMaHang.get(row.MaHang) : catalog.byNhom.get(`${row.MaNhom}|${row.MaNganh}`);
-    const { so } = groupOf(row.StoreKey, item);
-    so[0] += row.T0; so[1] += row.L0; so[2] += row.B0;
-    so[4] += row.T1; so[5] += row.L1; so[6] += row.B1;
-    so[8] += row.T2; so[9] += row.L2; so[10] += row.B2;
+  const items = theoMaHang ? catalog.byMaHang : catalog.byNhom;
+  for (let i = 0; i < soLieu.ma.length; i += 1) {
+    const at = groupOf(soLieu.store[i], items.get(soLieu.ma[i]));
+    for (let j = 0; j < 12; j += 1) so.data[at + j] += soLieu.so.data[i * 12 + j];
   }
   const khongRo = { maHang: '', tenHang: '', maNhom: '', tenNhom: '', maMch3: '', tenMch3: '', maNganh: '', tenNganh: '' };
   b2b.forEach((byKey, i) => {
     for (const [key, value] of byKey) {
       const [storeKey, maHang] = key.split('\u0001');
       if (!stores.has(storeKey)) continue;
-      groupOf(storeKey, catalog.byMaHang.get(maHang) || { ...khongRo, maHang }).so[i * 4 + 3] += value;
+      const at = groupOf(storeKey, catalog.byMaHang.get(maHang) || { ...khongRo, maHang });
+      so.data[at + i * 4 + 3] += value;
     }
   });
-  const out = [];
-  for (const ofStore of groups.values()) for (const g of ofStore.values()) out.push(g);
-  return out;
+  return { list, so: so.data };
 }
 
-function moneyCells(so, chuaTach) {
+function moneyCells(so, at, chuaTach) {
   const cells = {};
   KY.forEach((ky, i) => {
-    const [tong, banLeGoc, banBuon, b2b] = so.slice(i * 4, i * 4 + 4).map(Math.round);
+    const k = at + i * 4;
+    const tong = Math.round(so[k]), banLeGoc = Math.round(so[k + 1]), banBuon = Math.round(so[k + 2]), b2b = Math.round(so[k + 3]);
     const thieu = chuaTach[i];
     Object.assign(cells, {
       [`${ky}_tong`]: tong,
@@ -372,28 +410,29 @@ async function runDoanhThuMtdSieuThiReport(definition, filterValues = {}, pagina
   const catalog = await withRequestCache(cache, 'mtdSieuThi:catalog', async () => buildCatalog(data.hang));
   const chuaTach = KY.map((_, i) => data.theoKho.some(r => r.Ky === i && r.ChuaTach > 0 && stkToStore.has(r.StkId)));
 
-  const groups = rollUp({ soLieu: data.soLieu, b2b, catalog, stores, sheet, theoMaHang });
-  const tongCong = emptyKy();
-  for (const g of groups) for (let j = 0; j < 12; j += 1) tongCong[j] += g.so[j];
+  const { list, so } = rollUp({ soLieu: data.soLieu, b2b, catalog, stores, sheet, theoMaHang });
+  const tongCong = new Float64Array(12);
+  for (const g of list) for (let j = 0; j < 12; j += 1) tongCong[j] += so[g.at + j];
+  const coSo = (at) => { for (let j = 0; j < 12; j += 1) if (Math.round(so[at + j]) !== 0) return true; return false; };
 
   const { ma, cols } = CAP_LIST[sheet.cap];
-  let rows = groups
-    .filter(g => g.so.some(v => Math.round(v) !== 0))
+  const shown = list
+    .filter(g => coSo(g.at))
     .sort((a, b) => (sheet.theoSieuThi ? compareStores(a.store, b.store) : 0)
       || byText(a.item.maNganh, b.item.maNganh) || byText(a.item.maNhom.slice(0, 6), b.item.maNhom.slice(0, 6))
-      || byText(a.item[ma], b.item[ma]))
-    .map((g) => {
-      const row = sheet.theoSieuThi ? { maDiem: g.store.maDiem, tenSieuThi: g.store.ten } : {};
-      for (const [key] of cols) row[key] = g.item[key];
-      if (sheet.cap !== 'nganh' && !g.item.maNhom) row[sheet.cap === 'mch3' ? 'tenMch3' : 'tenNhom'] = CHUA_CO_NHOM;
-      return Object.assign(row, moneyCells(g.so, chuaTach));
-    });
-  const rowLimit = rows.length > ROW_CAP ? ROW_CAP : null;
-  if (rowLimit) rows = rows.slice(0, ROW_CAP);
+      || byText(a.item[ma], b.item[ma]));
+  const rowLimit = shown.length > ROW_CAP ? ROW_CAP : null;
+  if (rowLimit) shown.length = ROW_CAP;
+  const { rows: hien, warnings: capWarnings } = applyDisplayCap(shown, pagination, { entityLabel: 'dòng' });
+  const rows = hien.map((g) => {
+    const row = sheet.theoSieuThi ? { maDiem: g.store.maDiem, tenSieuThi: g.store.ten } : {};
+    for (const [key] of cols) row[key] = g.item[key];
+    if (sheet.cap !== 'nganh' && !g.item.maNhom) row[sheet.cap === 'mch3' ? 'tenMch3' : 'tenNhom'] = CHUA_CO_NHOM;
+    return Object.assign(row, moneyCells(so, g.at, chuaTach));
+  });
 
   const { columns, groups: columnGroups } = describeColumns(sheet, ranges);
-  const totalRow = { ...moneyCells(tongCong, chuaTach), [columns[1].key]: 'Tổng cộng', __isSubtotal: true, __isGrandTotal: true };
-  const { rows: shownRows, warnings: capWarnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
+  const totalRow = { ...moneyCells(tongCong, 0, chuaTach), [columns[1].key]: 'Tổng cộng', __isSubtotal: true, __isGrandTotal: true };
 
   const tongLech = KY.map((_, i) => (chuaTach[i] ? 0 : Math.round(tongCong[i * 4] - tongCong[i * 4 + 1] - tongCong[i * 4 + 2])));
   const revenueByStk = new Map(data.theoKho.filter(r => r.Ky === 0).map(r => [r.StkId, r.T || 0]));
@@ -416,7 +455,7 @@ async function runDoanhThuMtdSieuThiReport(definition, filterValues = {}, pagina
   ].filter(Boolean).join(' · ');
 
   return addClosedStoresNote(
-    { columns, rows: rows.length ? [...shownRows, totalRow] : [], warnings, columnGroups, displayTitle: `${TITLE} — ${sheet.label}`, periodLabel, dataRange: range, rowLimit },
+    { columns, rows: rows.length ? [...rows, totalRow] : [], warnings, columnGroups, displayTitle: `${TITLE} — ${sheet.label}`, periodLabel, dataRange: range, rowLimit },
     revenueStores, ranges.map(r => isoDate(r.from)).sort()[0], { shown: [...stores.values()].filter(s => s.dongCua).length }
   );
 }
