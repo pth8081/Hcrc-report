@@ -1869,9 +1869,9 @@ Quy tắc A11 ở `quy_tắc_hệ_thống.md`. Phải đủ 2 lớp:
 |---|---|
 | `khach_hang_giao_dich`, `khach_hang_nganh_hang` | Chân dung khách hàng |
 | `voucher_thu_hoi` | Voucher thu hồi, Chân dung khách hàng |
-| `donhang_sku_caogiatri` | B2B trong lẻ ở báo cáo MTD theo kế hoạch |
+| `donhang_sku_caogiatri` | B2B trong lẻ ở báo cáo MTD theo kế hoạch và báo cáo theo dõi doanh thu MTD theo siêu thị |
 | `banbuon_chitiet` | Bán buôn chi tiết, CTTV/Horeca/Khách buôn ở báo cáo MTD theo kế hoạch |
-| `doanhthu_sku_nganhhang` | Báo cáo theo mã hàng (Top 200 Sale, Forecast Post, ASM...), API số lượng bán |
+| `doanhthu_sku_nganhhang` | Báo cáo theo mã hàng (Top 200 Sale, Forecast Post, ASM, theo dõi doanh thu MTD theo siêu thị...), API số lượng bán |
 | `banhang_sku` | Báo cáo tồn kho hết hàng, tồn theo ngưỡng, cảnh báo tồn, phủ hàng Core |
 | `pmh_gianhap_thuong`, `pmh_gianhap_km` | BC thay đổi giá nhập |
 | `nhaphang_sku_nganhhang`, `nhaphang_nganhhang`, `nhaphang_chinhanh` | Nhập hàng theo mã hàng, theo ngành hàng, Kế hoạch nhập hàng |

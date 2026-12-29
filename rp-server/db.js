@@ -72,7 +72,7 @@ function assertConfigured(prefix) {
 // nối song song như pool chung — tránh cộng dồn quá nhiều kết nối idle
 // tới cùng 1 server CSDL (phát hiện qua review độc lập).
 async function getPool(prefix, options = {}) {
-  const { requestTimeoutMs, poolMax } = options;
+  const { requestTimeoutMs, poolMax, acquireTimeoutMs } = options;
   // SỬA LỖI THẬT (phát hiện qua review độc lập) — cacheKey TRƯỚC ĐÂY chỉ
   // tính theo requestTimeoutMs, bỏ qua poolMax — 1 lượt gọi SAU NÀY lỡ
   // truyền poolMax mà QUÊN requestTimeoutMs sẽ trùng cacheKey với pool
@@ -81,12 +81,16 @@ async function getPool(prefix, options = {}) {
   // trước tiên "thắng", mọi lượt gọi sau chỉ lấy lại đúng pool đã tạo) —
   // gộp ĐỦ cả 2 tuỳ chọn vào cacheKey để không bao giờ trùng với pool mặc
   // định hay giữa 2 cấu hình khác nhau.
-  const cacheKey = (requestTimeoutMs || poolMax) ? `${prefix}::${requestTimeoutMs || ''}::${poolMax || ''}` : prefix;
+  const cacheKey = (requestTimeoutMs || poolMax || acquireTimeoutMs)
+    ? `${prefix}::${requestTimeoutMs || ''}::${poolMax || ''}${acquireTimeoutMs ? `::${acquireTimeoutMs}` : ''}`
+    : prefix;
   if (!pools.has(cacheKey)) {
     assertConfigured(prefix);
     const config = buildConfig(prefix);
     if (requestTimeoutMs) config.requestTimeout = requestTimeoutMs;
     if (poolMax) config.pool = { ...config.pool, max: poolMax, min: 0 };
+    // Hết kết nối thì xếp hàng chờ tối đa bấy lâu (mặc định của thư viện là 30 giây rồi báo lỗi).
+    if (acquireTimeoutMs) config.pool = { ...config.pool, acquireTimeoutMillis: acquireTimeoutMs };
     // require() TRỄ (trong hàm, không phải đầu file) — lib/systemLog.js
     // cũng require('../db'), require() ở đầu file 2 bên sẽ vòng lặp lẫn
     // nhau lúc NẠP MODULE — xem chú thích y hệt ở etl/db.js.
