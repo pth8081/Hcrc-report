@@ -20,10 +20,10 @@ const TITLE = 'Theo dõi doanh thu MTD theo siêu thị';
 const SALES_DOMAIN = 'doanhthu_sku_nganhhang';
 const GROUP_DOMAIN = 'nhomhang_sku';
 const STORE_DOMAIN = 'doanhthu_chinhanh';
-// Trần riêng: Excel chỉ chứa được 1.048.576 dòng/sheet. Mọi siêu thị x mọi mã hàng thật vẫn nằm dưới mức này.
 // Kết nối riêng, không dùng chung với Forecast Post, Top 200 Sale: báo cáo này có thể giữ kết nối cả phút, làm các báo cáo đó chờ rồi báo lỗi (F8).
 // Hết kết nối thì xếp hàng chờ tối đa 5 phút. Cả 2 mốc thấp hơn 10 phút của route.
 const MTD_POOL = { requestTimeoutMs: 8 * 60 * 1000, poolMax: 3, acquireTimeoutMs: 5 * 60 * 1000 };
+// Trần riêng: Excel chỉ chứa được 1.048.576 dòng/sheet. Mọi siêu thị x mọi mã hàng thật vẫn nằm dưới mức này.
 const ROW_CAP = 1000000;
 const LECH_TOI_DA = 0.005;
 const CHUA_CO_NHOM = '(chưa có nhóm)';
@@ -440,8 +440,8 @@ async function runDoanhThuMtdSieuThiReport(definition, filterValues = {}, pagina
   const revenueByStk = new Map(data.theoKho.filter(r => r.Ky === 0).map(r => [r.StkId, r.T || 0]));
   const warnings = [
     ...capWarnings,
-    !revenueStores.mapping.size && 'Không đọc được danh sách siêu thị ở trang "Ánh xạ Điểm - STK_ID" nên báo cáo không có số. Báo IT kiểm tra kết nối.',
-    revenueStores.mapping.size > 0 && !stores.size && 'Không có siêu thị nào khớp ô "Siêu thị" và "Nhóm siêu thị" đang chọn.',
+    !revenueStores.mapping.size && !filterValues.__storeScope && 'Không đọc được danh sách siêu thị ở trang "Ánh xạ Điểm - STK_ID" nên báo cáo không có số. Báo IT kiểm tra kết nối.',
+    !stores.size && (revenueStores.mapping.size > 0 || !!filterValues.__storeScope) && 'Không có siêu thị nào khớp bộ lọc đang chọn và quyền xem của bạn.',
     undeclaredStoresWarning(revenueStores, revenueByStk, range),
     b2bError && `Không đọc được danh sách mã hàng B2B trong lẻ (${b2bError.message}) nên cột "B2B trong lẻ" đang bằng 0 và "Bán lẻ" chưa được trừ.`,
     ...dataWarnings({ data, stkToStore, stores, chuaTach, tongLech, catalog })
