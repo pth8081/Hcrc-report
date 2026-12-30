@@ -295,7 +295,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 2. **Nhập 8 số cuối của bill** (bản 17.5, người dùng chốt 30/12/2026: chỉ yêu cầu 8 số cuối trong mọi trường hợp). Bill in `248TG2212612011725` thì nhập `12011725`: 2 số tháng và 6 số thứ tự. Bắt buộc hay không theo ô đã khai. Tìm mọi bill bán lẻ của đúng siêu thị đó, **kể cả khách không có thẻ**. Quét mã vạch trên bill thì ra đủ số bill, cũng nhận.
    - **1 bill mua trong 1 giờ qua**: hiện luôn bill đó. Không đúng giờ mua hoặc số tiền (rất hiếm: quầy khác vừa bán bill trùng số) thì quét mã vạch trên bill hoặc nhập đủ số bill.
    - **Tìm thấy bill mà khách mua quá số phút được nhận** (bản 17.7): báo rõ giờ mua và **không cho phát**. Khách vừa mua mà trang lại hiện bill cũ của quầy khác trùng 8 số thì quét mã vạch trên bill hoặc nhập đủ số bill: đúng số đó chưa về thì vẫn phát được.
-   - **Nhiều bill trùng số** (mỗi quầy đánh số riêng): thu ngân nhìn giờ mua và số tiền trên bill của khách để chọn, bill quá giờ thì không chọn được. Dòng "Khách vừa mua xong, không phải bill trên" chỉ có khi chương trình khai trên 60 phút và bill tìm thấy mua đã quá 1 giờ, hoặc khi quét đủ số bill mà quầy khác có bill trùng 8 số còn trong giờ được nhận. Số đó đã phát voucher mà bill chưa về thì trang báo đỏ kèm người phát, và không chọn sẵn bill trùng số của quầy khác.
+   - **Nhiều bill trùng số** (mỗi quầy đánh số riêng): thu ngân nhìn giờ mua và số tiền trên bill của khách để chọn, bill quá giờ thì không chọn được. Dòng "Khách vừa mua xong, không phải bill trên" chỉ có khi chương trình khai trên 60 phút và bill tìm thấy mua đã quá 1 giờ mà vẫn còn được tặng, hoặc khi quét đủ số bill mà quầy khác có bill trùng 8 số chưa quá giờ. Số đó đã phát voucher mà bill chưa về thì trang báo đỏ kèm người phát, và không chọn sẵn bill trùng số của quầy khác.
    - **Chưa thấy bill nào**: bill chưa về máy chủ trung tâm. Trang hiện dòng "Cần lưu chính xác 8 số cuối của bill" kèm số vừa nhập in to. Thu ngân so với bill in rồi bấm xác nhận, voucher **vẫn được phát** theo 8 số đó.
 
    **Không bắt buộc bấm "Tìm bill"** (bản 17.6, người dùng chốt 30/12/2026): quét voucher và nhập đủ 8 số là nút "Xác nhận đã phát voucher" sáng. Bấm xác nhận thì hệ thống tự tìm: thấy đúng 1 bill đủ điều kiện và đúng mệnh giá thì lưu luôn; các trường hợp còn lại thì hiện như trên và chưa lưu. Nút "Tìm bill" chỉ để xem bill trước.
@@ -312,7 +312,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 - Bill về mà khách đã mua quá số phút được nhận tính tới lúc phát thì chờ hết 6 giờ rồi ghép (phòng khi bill đúng còn đang về), voucher giữ nguyên, báo cáo ghi "Phát quá 60 phút". Số phút lấy theo lúc phát.
 - Bill về không đủ điều kiện hoặc khác mức thì chờ hết 6 giờ mới ghép, báo cáo ghi "Phát không đúng chương trình".
 - Không có bill nào thì báo cáo ghi "Không tìm thấy bill".
-- Số quét đủ 18 ký tự thì ghép đúng số đó; quá 6 giờ không có thì ghép bill đúng 8 số cuối và sai không quá 4 ký tự đầu.
+- Số quét đủ 18 ký tự thì ghép đúng số đó; quá 6 giờ không có thì ghép bill đúng 8 số cuối và sai không quá 4 ký tự đầu, trừ các bill quá giờ đã có lúc phát (coi là của quầy khác).
 
 Chương trình và mức tặng được giữ theo lúc phát: MKT sửa mức, bớt siêu thị, tạm dừng hoặc mở thêm chương trình trước khi bill về thì không tính là thu ngân phát sai. Riêng danh sách thẻ thì xét theo danh sách lúc bill về, vì lúc phát chưa biết khách dùng thẻ nào.
 

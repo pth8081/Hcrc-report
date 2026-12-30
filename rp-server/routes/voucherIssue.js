@@ -90,11 +90,12 @@ async function lookUp(so, at, programs, now) {
   const all = await searchBills(so, at, programs, now);
   const arrived = all.filter(x => isCustomers(so, x));
   if (arrived.length) return { found: all, hidden: [], arrived, unseen: false };
-  let usable = false; // có bill còn được tặng: mua đã quá 1 giờ nhưng chương trình cho nhận lâu hơn
-  for (const x of all) usable = usable || (await evaluate(x, { ...at, programs, now })).ok;
-  // Đã quét đủ 18 ký tự thì biết chắc bill trùng 8 số cuối là của quầy khác: không còn được tặng thì coi như không thấy bill.
-  const hide = isFull(so) && !usable;
-  return { found: hide ? [] : all, hidden: hide ? all : [], arrived, unseen: isFull(so) || !all.length || usable };
+  const results = [];
+  for (const x of all) results.push(await evaluate(x, { ...at, programs, now }));
+  // Đã quét đủ 18 ký tự thì bill quá giờ trùng 8 số cuối là của quầy khác: không hiện. Bill còn trong giờ thì vẫn hiện, phòng khi nhập sai ký tự đầu.
+  const hidden = isFull(so) ? all.filter((x, i) => results[i].quaGio) : [];
+  // Bill còn được tặng mà mua đã quá 1 giờ (chương trình cho nhận lâu hơn): chưa chắc là bill của khách.
+  return { found: all.filter(x => !hidden.includes(x)), hidden, arrived, unseen: isFull(so) || !all.length || results.some(r => r.ok) };
 }
 /** Bill của khách chưa về thì có được phát theo số vừa nhập không. Trả lý do không được, null = được. */
 async function unseenProblem(so, at, now) {

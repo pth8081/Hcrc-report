@@ -84,7 +84,7 @@ function whyNot(programs, bill, maDiem, loaiChuoi, cardRules) {
 
 /**
  * programs: mọi chương trình (tichDiemRunner.js:loadPrograms). owned: dòng "được tặng" job đã tính cho bill này, hoặc null: { programId, dieuKien, menhGia, levels }.
- * now: giờ Việt Nam 'YYYY-MM-DD HH:MM', null = không xét số phút được nhận (bill về sau khi đã phát). Trả { ok: true, program, menhGia, giaTriCon } hoặc { ok: false, message }.
+ * now: giờ Việt Nam 'YYYY-MM-DD HH:MM', null = không xét số phút được nhận (bill về sau khi đã phát). Trả { ok: true, program, menhGia, giaTriCon } hoặc { ok: false, message, quaGio: true nếu chỉ vì quá số phút được nhận }.
  */
 function decideGift({ programs, bill, owned, maDiem, loaiChuoi, cardRules, now }) {
   const no = (message) => ({ ok: false, message });
@@ -111,7 +111,7 @@ function decideGift({ programs, bill, owned, maDiem, loaiChuoi, cardRules, now }
   }
   const { conTien, menhGia } = afterReturns(gift, levels, bill, program.soNgayTra);
   if (menhGia <= 0) return no(`Khách đã trả hàng, bill còn ${vn(conTien)} đ nên không còn được tặng voucher.`);
-  if (now && minuteOf(now) - minuteOf(`${bill.ngay} ${bill.gio}`) > program.soPhutNhan) return no(`Khách mua lúc ${bill.gio} ngày ${dateVN(bill.ngay)}, đã quá ${vn(program.soPhutNhan)} phút được nhận voucher.`);
+  if (now && minuteOf(now) - minuteOf(`${bill.ngay} ${bill.gio}`) > program.soPhutNhan) return { ...no(`Khách mua lúc ${bill.gio} ngày ${dateVN(bill.ngay)}, đã quá ${vn(program.soPhutNhan)} phút được nhận voucher.`), quaGio: true };
   return { ok: true, program, menhGia, giaTriCon: conTien, mucTang: { ...(gift.dieuKien === 0 ? { the: gift.menhGia } : { muc: levels }), phut: program.soPhutNhan } };
 }
 
