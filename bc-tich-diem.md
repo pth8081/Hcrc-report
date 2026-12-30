@@ -239,10 +239,10 @@ Người dùng duyệt demo 28/12/2026. Ở trang ETL "Chương trình tích đi
 - Bill nào được tính: mọi bill bán lẻ, kể cả khách không có thẻ (mục 1.1). Giờ mở và đóng, siêu thị, danh sách thẻ: giống chương trình tích điểm (mục 1.4, 1.10).
 - **Mỗi bill đạt 1 điều kiện và được đúng 1 voucher**, dù giá trị bill lớn tới đâu. Mệnh giá là số tiền tròn, từ 1 đồng đến 100.000.000 đồng.
 - **Bill nằm trong cả chương trình tích điểm và chương trình voucher chạy cùng lúc thì được cả hai.** Trong 2 chương trình voucher thì chỉ lấy voucher mệnh giá lớn hơn, bằng nhau thì chương trình tạo trước.
-- **Trả hàng trong số ngày cho trả hàng: xét lại theo số tiền còn lại của bill.** Còn lại thuộc mức nào thì khách giữ voucher của mức đó, chênh lệch ghi là thu hồi. Dưới mức thấp nhất thì thu hồi hết. Voucher không bao giờ tăng lên khi trả hàng.
+- **Trả hàng trong số ngày cho trả hàng: xét lại theo số tiền còn lại của bill.** Còn lại thuộc mức nào thì khách giữ voucher của mức đó, chênh lệch ghi vào "Tiền voucher tặng thay đổi". Dưới mức thấp nhất thì không còn được tặng. Đây chỉ là cách tính, không thu lại tờ voucher nào. Voucher không bao giờ tăng lên khi trả hàng.
   Xét theo **các mức lúc tặng**: MKT sửa mức voucher rồi tạm dừng hoặc kết thúc thì bill đã tặng vẫn theo mức cũ. Chương trình đang chạy mà sửa thì mọi bill được tính lại theo mức mới (mục 1.4).
-  Khai hở khoảng (500.000 đến 1.000.000 và từ 2.000.000): còn lại rơi vào khoảng hở thì thu hồi hết, trả tiếp cũng không có lại voucher.
-- Trả hết, hoặc bill bị huỷ: thu hồi cả voucher. Bill huỷ không phụ thuộc số ngày.
+  Khai hở khoảng (500.000 đến 1.000.000 và từ 2.000.000): còn lại rơi vào khoảng hở thì không còn được tặng, trả tiếp cũng không có lại voucher.
+- Trả hết, hoặc bill bị huỷ: không còn được tặng voucher. Bill huỷ không phụ thuộc số ngày.
 
 Ví dụ điều kiện: từ 500.000 đến dưới 1.000.000 tặng 50.000; từ 1.000.000 đến dưới 3.000.000 tặng 100.000; từ 3.000.000 trở lên tặng 300.000.
 
@@ -254,16 +254,16 @@ Ví dụ điều kiện: từ 500.000 đến dưới 1.000.000 tặng 50.000; t�
 | 5.200.000 | 300.000 | 4.800.000 | 400.000, dưới mức thấp nhất | -300.000 |
 | 650.000 | 50.000 | cả bill | 0 | -50.000 |
 
-**Danh sách thẻ**: cột `MenhGia` trong file Excel, hoặc ô "Mệnh giá riêng" khi gõ tay. Thẻ có mệnh giá riêng thì mọi bill của thẻ được 1 voucher đúng mệnh giá đó, không xét giá trị bill, chỉ thu hồi khi trả hết hoặc huỷ. Để trống thì theo điều kiện chung.
+**Danh sách thẻ**: cột `MenhGia` trong file Excel, hoặc ô "Mệnh giá riêng" khi gõ tay. Thẻ có mệnh giá riêng thì mọi bill của thẻ được 1 voucher đúng mệnh giá đó, không xét giá trị bill, chỉ mất khi trả hết hoặc huỷ. Để trống thì theo điều kiện chung.
 
 **Các sheet** (không có cột % và cột điểm):
 
-- **Chi tiết theo bill**: TT, Ngày, Giờ, Mã điểm, Siêu thị, Số bill, Mã thẻ, Khách hàng, Bill thứ mấy trong ngày, Giá trị bill, Điều kiện (thẻ có mệnh giá riêng thì ghi "Mệnh giá riêng của thẻ"), **Mệnh giá voucher được tặng** (dòng đỏ: số tiền thu hồi, số âm hoặc 0), Trạng thái (Được tặng; Trả lại 1 phần; Đã huỷ cả bill), Bill gốc, và 5 cột phát voucher ở mục 1.13. Khách không quẹt thẻ thì Khách hàng ghi "Khách không có thẻ", Mã thẻ và Bill thứ mấy để trống. Ô lọc "Trạng thái" dùng chung cho 2 hình thức nên ghi "Đã tích", với chương trình voucher nghĩa là đã tặng.
-- **Theo khách hàng, Theo siêu thị** (mọi bill không quẹt thẻ gộp vào 1 dòng "Khách không có thẻ"): Số bill đạt; Số bill trả, huỷ; Giá trị mua; Giá trị trả lại; Tiền voucher tặng; Tiền voucher thu hồi (số âm); **Tiền voucher còn lại = tặng + thu hồi**; mỗi mệnh giá 1 cột "Số voucher ..."; Tổng số voucher.
+- **Chi tiết theo bill**: TT, Ngày, Giờ, Mã điểm, Siêu thị, Số bill, Mã thẻ, Khách hàng, Bill thứ mấy trong ngày, Giá trị bill, Điều kiện (thẻ có mệnh giá riêng thì ghi "Mệnh giá riêng của thẻ"), **Mệnh giá voucher được tặng** (dòng đỏ: số tiền voucher tặng giảm đi, số âm hoặc 0), Trạng thái (Được tặng; Trả lại 1 phần; Đã huỷ cả bill), Bill gốc, và 5 cột phát voucher ở mục 1.13. Khách không quẹt thẻ thì Khách hàng ghi "Khách không có thẻ", Mã thẻ và Bill thứ mấy để trống. Ô lọc "Trạng thái" dùng chung cho 2 hình thức nên ghi "Đã tích", với chương trình voucher nghĩa là đã tặng.
+- **Theo khách hàng, Theo siêu thị** (mọi bill không quẹt thẻ gộp vào 1 dòng "Khách không có thẻ"): Số bill đạt; Số bill trả, huỷ; Giá trị mua; Giá trị trả lại; Tiền voucher tặng; Tiền voucher tặng thay đổi (số âm: phần giảm vì khách trả hàng hoặc huỷ bill); **Tiền voucher tặng còn lại = tặng + thay đổi**; mỗi mệnh giá 1 cột "Số voucher ..."; Tổng số voucher.
   Số voucher là số **còn lại**: bill rớt từ mức 100.000 xuống 50.000 thì cột 100.000 giảm 1, cột 50.000 tăng 1. Lọc khoảng ngày chỉ có bill trả thì các số này có thể âm. Quá 12 mệnh giá khác nhau (thẻ khai riêng) thì gộp vào cột "Số voucher mệnh giá khác".
 - **Chương trình**: các điều kiện đã khai, và dòng "Đồng bộ sang DSMART: Không đồng bộ".
 
-**Tính thử, dự phóng và ước tính ngày quá khứ** (mục 1.7, 1.8): như tích điểm, thay số điểm bằng tiền voucher. Phần thu hồi khi trả hàng là **ước tính** theo tỷ lệ tiền trả lại, vì tháng cũ không biết bill trả thuộc bill gốc nào.
+**Tính thử, dự phóng và ước tính ngày quá khứ** (mục 1.7, 1.8): như tích điểm, thay số điểm bằng tiền voucher. Phần giảm khi trả hàng là **ước tính** theo tỷ lệ tiền trả lại, vì tháng cũ không biết bill trả thuộc bill gốc nào.
 
 **Không đổi được hình thức tặng khi chương trình đã bắt đầu.** Kết thúc rồi "Nhân bản" để tạo chương trình mới.
 

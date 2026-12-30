@@ -58,7 +58,7 @@ function PreviewResult({ result: r, dsmartKhai, voucher }) {
   const lech = !voucher && dsmartKhai !== '' && r.dsmart && Math.abs(Number(dsmartKhai) - r.dsmart.phanTram) >= 0.05;
   const plan = [
     { Id: 1, ten: `${voucher ? 'Tổng mệnh giá' : 'Chương trình cộng thêm'} trên ${vn(r.soNgay)} ngày có số liệu`, diem: vn(r.congThem) },
-    { Id: 2, ten: `${voucher ? 'Thu hồi' : 'Trừ lại'} khi khách trả hàng, ước tính ${vn(Math.round(r.tyLeTra * 10000) / 100)}%`, diem: vn(-r.truTraHang || 0) },
+    { Id: 2, ten: `${voucher ? 'Giảm' : 'Trừ lại'} khi khách trả hàng, ước tính ${vn(Math.round(r.tyLeTra * 10000) / 100)}%`, diem: vn(-r.truTraHang || 0) },
     { Id: 3, ten: 'Còn lại', diem: vn(r.conLai) },
     { Id: 4, ten: 'Trung bình 1 ngày', diem: vn(r.moiNgay) },
     ...(r.duPhong === null ? [] : [{ Id: 5, ten: `Dự phóng cho chương trình đang khai, ${vn(r.planDays)} ngày`, diem: vn(r.duPhong), dam: true }])
@@ -239,7 +239,7 @@ export default function LoyaltyProgramsPage() {
   }
 
   async function endNow(p) {
-    if (!window.confirm(`Kết thúc "${p.name}" ngay bây giờ? Từ phút này không ${p.hinhThuc === 'VOUCHER' ? 'tặng voucher' : 'tích điểm'} nữa và KHÔNG mở lại được. Bill trả hàng trong vòng ${p.soNgayTra} ngày sau khi mua vẫn được ${p.hinhThuc === 'VOUCHER' ? 'ghi voucher phải thu hồi' : 'trừ điểm'}.`)) return;
+    if (!window.confirm(`Kết thúc "${p.name}" ngay bây giờ? Từ phút này không ${p.hinhThuc === 'VOUCHER' ? 'tặng voucher' : 'tích điểm'} nữa và KHÔNG mở lại được. Bill trả hàng trong vòng ${p.soNgayTra} ngày sau khi mua vẫn được ${p.hinhThuc === 'VOUCHER' ? 'xét lại số tiền voucher tặng' : 'trừ điểm'}.`)) return;
     setEndingId(p.id);
     setError('');
     try {
@@ -339,7 +339,7 @@ export default function LoyaltyProgramsPage() {
             <>{dateVN(p.tuNgay)} đến {dateVN(p.denNgay)}{p.ketThucSom && <><br /><small>Kết thúc sớm {p.ketThucSom.slice(11)} {dateVN(p.ketThucSom)}</small></>}</>
           ) },
           { key: 'status', label: 'Trạng thái', render: p => (
-            <><b style={{ color: STATUS[p.status].color }}>{STATUS[p.status].label}</b>{p.dangTheoDoiTra && <><br /><small>{p.hinhThuc === 'VOUCHER' ? 'Thu hồi voucher' : 'Trừ điểm'} bill trả tới {dateVN(p.traDenNgay)}</small></>}</>
+            <><b style={{ color: STATUS[p.status].color }}>{STATUS[p.status].label}</b>{p.dangTheoDoiTra && <><br /><small>{p.hinhThuc === 'VOUCHER' ? 'Xét lại voucher' : 'Trừ điểm'} bill trả tới {dateVN(p.traDenNgay)}</small></>}</>
           ) },
           { key: 'hinhThuc', label: 'Hình thức tặng', render: p => (p.hinhThuc === 'VOUCHER' ? <><b style={{ color: '#a8480b' }}>Voucher</b><br /><small>Không đồng bộ DSMART</small></> : <b style={{ color: '#1f5fa8' }}>Tích điểm %</b>) },
           { key: 'dieuKien', label: 'Điều kiện', render: p => <>{p.dieuKien.map(c => <div key={c.tu} style={{ whiteSpace: 'nowrap' }}>{conditionText(c)}</div>)}<small>{p.hinhThuc === 'VOUCHER' ? 'Mỗi bill đạt được 1 voucher' : p.phanTramDsmart === null ? 'Đã gồm phần DSMART tự tích' : `Đã gồm DSMART ${vn(p.phanTramDsmart)}%`}</small></> },
@@ -483,7 +483,7 @@ export default function LoyaltyProgramsPage() {
             <input inputMode="numeric" value={form.soNgayTra} onChange={e => set({ soNgayTra: digits(e.target.value) })} placeholder="7" disabled={closed} />
           </label>
         </div>
-        <p className="form-hint">Bill trả hàng trong số ngày này, tính từ ngày mua, {voucher ? 'thì báo cáo ghi voucher phải thu hồi' : 'thì tự trừ điểm đã tích'}, kể cả khi chương trình đã đóng. Để trống là 7 ngày.</p>
+        <p className="form-hint">Bill trả hàng trong số ngày này, tính từ ngày mua, {voucher ? 'thì báo cáo xét lại số tiền voucher tặng' : 'thì tự trừ điểm đã tích'}, kể cả khi chương trình đã đóng. Để trống là 7 ngày.</p>
         {voucher && (
           <>
             <b>Phát voucher ở quầy thu ngân</b>

@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 17.3 — Chương trình tặng voucher: bỏ chữ "thu hồi" gây hiểu nhầm
+
+Không đổi CSDL. Máy chủ phải chạy bước 1 của bản 17.2 trước.
+
+1. Up code, kiểm tra ra số lớn hơn 0: `grep -c "Tiền voucher tặng thay đổi" /opt/Hcrc-report/rp-server/lib/tichDiemVoucher.js`.
+2. `cd /opt/Hcrc-report/etl-admin && npm run build`.
+3. `sudo -u hcrc -H pm2 restart hcrc-rp-server`. Không cần khởi động lại `hcrc-etl`.
+
+Kiểm tra: mở báo cáo "Chương trình tặng voucher - tích điểm khách hàng", sheet "Theo siêu thị", thấy 2 cột "Tiền voucher tặng thay đổi" và "Tiền voucher tặng còn lại".
+
+---
+
 ## 17.2 — "Phát voucher": quét bằng camera, bỏ nút "Thu lại voucher"
 
 Máy chủ phải lên bản 17.1 trước. **Bước 1 phải chạy trước khi khởi động lại**, thiếu thì trang "Phát voucher" và báo cáo "Chương trình tặng voucher - tích điểm khách hàng" báo lỗi.

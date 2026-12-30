@@ -281,12 +281,12 @@ async function programRows(p, mapping, mail, thucTe) {
     { thongTin: 'Siêu thị áp dụng', noiDung: stores },
     { thongTin: 'Khách áp dụng', noiDung: the ? `Chỉ danh sách thẻ: ${vn(the.n)} thẻ đang áp dụng${rieng ? `, trong đó ${vn(rieng)} thẻ có ${tangVoucher ? 'mệnh giá' : '%'} riêng` : ''}` : tangVoucher ? 'Tất cả khách mua lẻ, kể cả khách không có thẻ' : 'Tất cả thẻ' },
     ...conditions,
-    ...(tangVoucher ? [{ thongTin: 'Cách tính', noiDung: 'Mỗi bill đạt điều kiện được 1 voucher. Khách trả 1 phần thì xét lại theo số tiền còn lại, trả hết hoặc huỷ bill thì thu hồi cả voucher' }] : [
+    ...(tangVoucher ? [{ thongTin: 'Cách tính', noiDung: 'Mỗi bill đạt điều kiện được 1 voucher. Khách trả 1 phần thì xét lại theo số tiền còn lại, trả hết hoặc huỷ bill thì không còn được tặng' }] : [
       { thongTin: '% DSMART đang tự tích', noiDung: `${p.phanTramDsmart === null ? 'Lấy theo số DSMART đã tích ở từng bill' : `Khai ${vn(p.phanTramDsmart)}%`}${thucTe === null ? '' : `. Thực tế trên các bill đã tích: ${vn(thucTe)}%`}` },
       { thongTin: 'Cách tính', noiDung: '% khách được hưởng đã gồm phần DSMART tự tích. Khách trả hàng thì chương trình chỉ trừ phần đã cộng thêm, phần của DSMART do DSMART tự trừ. 1 điểm = 1 đồng' },
       { thongTin: 'Điểm tối đa 1 bill', noiDung: p.diemToiDa ? vn(p.diemToiDa) : 'Không giới hạn' }
     ]),
-    { thongTin: tangVoucher ? 'Thu hồi voucher bill trả hàng' : 'Trừ điểm bill trả hàng', noiDung: `Trả trong vòng ${p.soNgayTra} ngày sau khi mua` },
+    { thongTin: tangVoucher ? 'Xét lại voucher khi khách trả hàng' : 'Trừ điểm bill trả hàng', noiDung: `Trả trong vòng ${p.soNgayTra} ngày sau khi mua` },
     ...(tangVoucher ? [
       { thongTin: 'Dải mã voucher', noiDung: p.daiVoucher.map(d => (d.tu === d.den ? d.tu : `${d.tu} đến ${d.den}`)).join('; ') || 'Chưa khai' },
       { thongTin: 'Khách được nhận voucher', noiDung: `Trong vòng ${p.soNgayNhan} ngày sau khi mua, tại siêu thị đã mua` },
@@ -350,7 +350,7 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
     warnings.push(`Kho dữ liệu không có bill của ${vn(ngayThieu.length)} ngày: ${ngayThieu.slice(0, 5).map(d => formatDateVN(d, '/')).join(', ')}${ngayThieu.length > 5 ? ', ...' : ''}.`);
   }
   if (range.to > today) warnings.push(`Các ngày sau hôm nay (${formatDateVN(today, '/')}) chưa có bill.`);
-  if (est.soBillTra) warnings.push(`Có ${vn(est.soBillTra)} bill trả hàng, bằng ${percent}% giá trị mua. Ước tính chương trình ${tangVoucher ? 'thu hồi' : 'trừ lại'} ${vn(truTraHang)} ${donVi}, còn ${vn(total.congThem - truTraHang)} ${donVi}. Phần trừ này không nằm trong bảng.`);
+  if (est.soBillTra) warnings.push(`Có ${vn(est.soBillTra)} bill trả hàng, bằng ${percent}% giá trị mua. Ước tính chương trình ${tangVoucher ? 'giảm' : 'trừ lại'} ${vn(truTraHang)} ${donVi}, còn ${vn(total.congThem - truTraHang)} ${donVi}. Phần trừ này không nằm trong bảng.`);
   if (!tangVoucher && program.phanTramDsmart === null) warnings.push(`Kho dữ liệu không có điểm DSMART của từng bill, nên lấy ${ASSUMED_DSMART_PERCENT}%.`);
   if (filterValues.trangThai || filterValues.tinhTrangPhat) warnings.push('Ô "Trạng thái" và "Tình trạng phát" không áp dụng khi xem ước tính.');
   if (VOUCHER_ONLY_SHEETS.has(sheet.value)) return { ...base, columns: phat.PROBLEM_COLUMNS, rows: [], warnings: ['Sheet này chỉ có số khi chương trình đã chạy, không có ở phần ước tính ngày cũ.'] };
@@ -361,7 +361,7 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
       { thongTin: 'Khoảng ngày ước tính', noiDung: `${formatDateVN(range.from, '/')} đến ${formatDateVN(range.to, '/')}, ${vn(est.soNgay)} ngày có số liệu` },
       { thongTin: 'Bill đạt điều kiện', noiDung: `${vn(total.soBillDat)} bill, giá trị ${vn(total.giaTri)}` },
       { thongTin: tangVoucher ? 'Tiền voucher phải tặng' : 'Chương trình cộng thêm', noiDung: tangVoucher ? `${vn(total.menhGia)} đồng, ${vn(total.soVoucher)} voucher` : `${vn(total.congThem)} điểm` },
-      { thongTin: tangVoucher ? 'Ước tính thu hồi khi trả hàng' : 'Ước tính trừ lại khi trả hàng', noiDung: `${vn(-truTraHang || 0)} ${donVi} (${percent}%)` },
+      { thongTin: tangVoucher ? 'Ước tính giảm khi trả hàng' : 'Ước tính trừ lại khi trả hàng', noiDung: `${vn(-truTraHang || 0)} ${donVi} (${percent}%)` },
       { thongTin: 'Còn lại', noiDung: `${vn(total.congThem - truTraHang)} ${donVi}, trung bình ${vn(est.soNgay ? Math.round((total.congThem - truTraHang) / est.soNgay) : 0)} ${donVi} 1 ngày` },
       ...await programRows(program, mapping, await mailLine(program.id), null)
     ];

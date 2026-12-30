@@ -57,6 +57,13 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 17.3 — Chương trình tặng voucher: bỏ chữ "thu hồi" gây hiểu nhầm
+
+Người dùng chốt 30/12/2026: chỉ cấp phát voucher, không có tiền thu hồi.
+
+- Báo cáo "Chương trình tặng voucher - tích điểm khách hàng", sheet "Theo khách hàng" và "Theo siêu thị": cột "Tiền voucher thu hồi" đổi thành **"Tiền voucher tặng thay đổi"**, "Tiền voucher còn lại" đổi thành **"Tiền voucher tặng còn lại"**. Chỉ đổi tên, số và cách tính giữ nguyên.
+- Các chỗ khác ghi "thu hồi" ở báo cáo, email và trang ETL "Chương trình tích điểm" đổi theo.
+
 ## 17.2 — "Phát voucher": quét bằng camera, máy quét ở ô nào cũng nhận, bỏ nút "Thu lại voucher"
 
 Người dùng yêu cầu 30/12/2026: trang chỉ cấp phát và ghi nhận, không thu hồi, không đổi trạng thái voucher; tham khảo cách quét của đối tác.

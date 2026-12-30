@@ -1,5 +1,5 @@
 // lib/tichDiemVoucher.js — Phần riêng của chương trình TẶNG VOUCHER trong "Chương trình tặng voucher - tích điểm khách hàng" (bản 15.9, bc-tich-diem.md mục 1.12).
-// Dòng sổ điểm của voucher: VoucherTruoc -> VoucherSau là mệnh giá trước và sau dòng đó. Chênh lệch = tiền voucher tặng (dương) hoặc thu hồi (âm).
+// Dòng sổ điểm của voucher: VoucherTruoc -> VoucherSau là mệnh giá trước và sau dòng đó. Chênh lệch = tiền voucher tặng (dương) hoặc giảm do khách trả hàng (âm). Không thu lại tờ voucher nào, nên không ghi "thu hồi" (người dùng chốt 30/12/2026).
 const { DETAIL_COLUMNS: PHAT_COLUMNS } = require('./tichDiemPhatVoucher');
 
 const MAX_VALUE_COLUMNS = 12; // quá chừng này mệnh giá khác nhau (thẻ khai riêng) thì gộp vào cột "mệnh giá khác"
@@ -47,8 +47,8 @@ const summaryColumns = (list) => [
   { key: 'giaTriMua', label: 'Giá trị mua', width: 1.2 },
   { key: 'giaTriTra', label: 'Giá trị trả lại', width: 1.2 },
   { key: 'voucherTang', label: 'Tiền voucher tặng', width: 1.1 },
-  { key: 'voucherThu', label: 'Tiền voucher thu hồi', width: 1.1 },
-  { key: 'voucherCon', label: 'Tiền voucher còn lại', width: 1.1 },
+  { key: 'voucherThu', label: 'Tiền voucher tặng thay đổi', width: 1.1 },
+  { key: 'voucherCon', label: 'Tiền voucher tặng còn lại', width: 1.1 },
   ...countColumns(list)
 ];
 

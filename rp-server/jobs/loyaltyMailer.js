@@ -98,14 +98,14 @@ function buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, 
   const left = daysBetween(today, program.denNgay) + 1;
   const lastMail = addDays(program.denNgay, Math.max(program.soNgayTra, program.soNgayNhan));
   const state = closed
-    ? `Chương trình đã đóng từ ${program.ketThucLuc ? `${program.ketThucLuc.slice(11)} ngày ${formatDateVN(program.ketThucLuc.slice(0, 10), '/')}` : `24:00 ngày ${formatDateVN(program.denNgay, '/')}`}, không ${tangVoucher ? 'tặng voucher' : 'tích điểm'} nữa. Bill trả hàng trong vòng ${program.soNgayTra} ngày sau khi mua vẫn được ${tangVoucher ? 'ghi voucher phải thu hồi' : 'trừ điểm'}.`
+    ? `Chương trình đã đóng từ ${program.ketThucLuc ? `${program.ketThucLuc.slice(11)} ngày ${formatDateVN(program.ketThucLuc.slice(0, 10), '/')}` : `24:00 ngày ${formatDateVN(program.denNgay, '/')}`}, không ${tangVoucher ? 'tặng voucher' : 'tích điểm'} nữa. Bill trả hàng trong vòng ${program.soNgayTra} ngày sau khi mua vẫn được ${tangVoucher ? 'xét lại số tiền voucher tặng' : 'trừ điểm'}.`
     : `Chương trình còn ${left} ngày, tính cả hôm nay.`;
   return `<div style="font-family:Arial,sans-serif;color:#1a2430;">
 <h2 style="font-size:18px;">${esc(program.name)}: ngày ${formatDateVN(day, '/')}</h2>
 ${closed ? `<p style="background:#fff4d6;border-left:4px solid #e0a100;padding:8px 12px;"><b>Chương trình đã hết hiệu lực, hệ thống đã dừng ${tangVoucher ? 'tặng voucher' : 'tích điểm'}.</b></p>` : ''}
 ${stale ? `<p style="color:#c00000;">Job tính ${tangVoucher ? 'voucher' : 'điểm'} chưa chạy lại sau nửa đêm, số liệu cuối ngày có thể thiếu.</p>` : ''}
 ${check ? voucherBody(program, check) : `<table cellspacing="6"><tr>${card(tangVoucher ? 'Bill được tặng' : 'Bill được tích', vn(dayTotals.soBillDat))}${card('Bill trả, huỷ', vn(dayTotals.soBillTra))}${tangVoucher
-    ? card('Tiền voucher tặng', vn(dayTotals.voucherTang)) + card('Tiền voucher thu hồi', vn(dayTotals.voucherThu))
+    ? card('Tiền voucher tặng', vn(dayTotals.voucherTang)) + card('Tiền voucher tặng thay đổi', vn(dayTotals.voucherThu))
     : card('Điểm tích', vn(dayTotals.diemTich)) + card('Điểm trừ', vn(dayTotals.diemTru))}</tr></table>
 ${rows.length ? `<table style="border-collapse:collapse;width:100%;"><tr>${head}</tr>${body}</table>` : '<p>Không có bill nào.</p>'}
 ${rows.length > BODY_ROWS ? `<p style="font-size:12px;color:#5a6672;">Thư chỉ hiện ${BODY_ROWS} bill đầu, file kèm có đủ ${vn(rows.length)} dòng.</p>` : ''}
