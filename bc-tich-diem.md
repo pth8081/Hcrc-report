@@ -128,7 +128,7 @@ Xem ước tính ngày cũ thì là giờ lấy bill của khách về kho dữ 
 
 - **7h30 sáng** mỗi ngày gửi số liệu ngày hôm trước tới email đã khai, kèm file Excel đủ các sheet. Có mã thẻ và tên khách, không có số điện thoại đầy đủ. Chương trình tặng voucher: thư là kết quả đối soát phát voucher, mục 1.13.
 - Sáng hôm sau ngày đóng: tiêu đề "Chương trình đã đóng", kèm số luỹ kế cả chương trình.
-- Sau khi đóng: chỉ gửi ngày nào có bill trả hoặc huỷ; chương trình voucher thì thêm ngày nào có phát voucher hoặc có vấn đề, tới hết số ngày khách được nhận.
+- Sau khi đóng: chỉ gửi ngày nào có bill trả hoặc huỷ; chương trình voucher thì thêm ngày nào có phát voucher hoặc có vấn đề, tới hết thời gian khách được nhận.
 - Email gửi số của **cả chương trình** tới đúng địa chỉ đã khai, không theo quyền siêu thị của người nhận (quy tắc A12 áp dụng cho báo cáo trên web và file xuất). Chỉ khai email người được xem toàn bộ.
 - Job tính điểm chưa chạy sau nửa đêm thì đợi tới 9h, sau 9h vẫn gửi kèm câu nhắc. Gửi lỗi thì thử lại tối đa 3 lần, cách nhau 10 phút. Kết quả gửi gần nhất hiện ở sheet "Chương trình".
 
@@ -309,7 +309,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 
 **Phát khi bill chưa về, hệ thống tự ghép** 5 phút 1 lần (sau 2 giờ thì mỗi giờ 1 lần, tối đa 10 ngày). Bill được ghép phải: cùng siêu thị, đúng 8 số cuối, mua trong 24 giờ trước lúc phát, chưa nhận voucher, và không phải bill mà lúc phát thu ngân đã nói là bill khác.
 - Bill về đúng mức voucher đã phát thì ghép ngay. Nhiều bill cùng đúng thì lấy bill mua gần lúc phát nhất.
-- Bill về mà khách đã mua quá số phút được nhận tính tới lúc phát thì vẫn ghép, voucher giữ nguyên, báo cáo ghi "Phát quá 60 phút". Số phút lấy theo lúc phát.
+- Bill về mà khách đã mua quá số phút được nhận tính tới lúc phát thì chờ hết 6 giờ rồi ghép (phòng khi bill đúng còn đang về), voucher giữ nguyên, báo cáo ghi "Phát quá 60 phút". Số phút lấy theo lúc phát.
 - Bill về không đủ điều kiện hoặc khác mức thì chờ hết 6 giờ mới ghép, báo cáo ghi "Phát không đúng chương trình".
 - Không có bill nào thì báo cáo ghi "Không tìm thấy bill".
 - Số quét đủ 18 ký tự thì ghép đúng số đó; quá 6 giờ không có thì ghép bill đúng 8 số cuối và sai không quá 4 ký tự đầu.

@@ -84,16 +84,17 @@ const isCustomers = (so, x) => (isFull(so) ? x.bill.transNum === so : isFresh(x)
 
 /**
  * Tìm bill theo số vừa nhập (người dùng chốt 30/12/2026, bản 17.7): tìm thấy bill mà quá số phút được nhận thì không cho phát, chỉ khi không thấy bill mới phát theo số đã nhập.
- * found: bill cần hiện. arrived: chắc là bill của khách. unseen: được phát theo số vừa nhập nếu unseenProblem() không có gì.
+ * found: bill cần hiện. hidden: bill quầy khác không cần hiện. arrived: chắc là bill của khách. unseen: được phát theo số vừa nhập nếu unseenProblem() không có gì.
  */
 async function lookUp(so, at, programs, now) {
   const all = await searchBills(so, at, programs, now);
   const arrived = all.filter(x => isCustomers(so, x));
-  if (arrived.length) return { found: all, arrived, unseen: false };
-  const limit = Math.max(0, ...store.openPrograms(programs, now).filter(p => storeInScope(p, at.maDiem, at.loaiChuoi)).map(p => p.soPhutNhan));
-  const inTime = all.some(x => minutesAgo(x.bill) <= limit);
-  // Đã quét đủ 18 ký tự thì biết chắc bill cũ trùng 8 số cuối là của quầy khác: coi như không thấy bill.
-  return { found: isFull(so) && !inTime ? [] : all, arrived, unseen: isFull(so) || !all.length || inTime };
+  if (arrived.length) return { found: all, hidden: [], arrived, unseen: false };
+  let usable = false; // có bill còn được tặng: mua đã quá 1 giờ nhưng chương trình cho nhận lâu hơn
+  for (const x of all) usable = usable || (await evaluate(x, { ...at, programs, now })).ok;
+  // Đã quét đủ 18 ký tự thì biết chắc bill trùng 8 số cuối là của quầy khác: không còn được tặng thì coi như không thấy bill.
+  const hide = isFull(so) && !usable;
+  return { found: hide ? [] : all, hidden: hide ? all : [], arrived, unseen: isFull(so) || !all.length || usable };
 }
 /** Bill của khách chưa về thì có được phát theo số vừa nhập không. Trả lý do không được, null = được. */
 async function unseenProblem(so, at, now) {
@@ -178,15 +179,15 @@ async function giftOfBill(body, voucher, at, programs, now) {
 /** Bill của khách chưa về trung tâm. Tìm lại 1 lần: vừa về thì phát như bill bình thường, chưa về thì ghi số thu ngân nhập để đối soát sau. */
 async function giftOfUnseenBill(body, voucher, at, programs, now) {
   const so = readBillNumber(body.soBillNhap);
-  const { found, arrived, unseen } = await lookUp(so, at, programs, now);
+  const { found, hidden, arrived, unseen } = await lookUp(so, at, programs, now);
   if (arrived.length === 1) return giftOfBill({ transNum: arrived[0].bill.transNum }, voucher, at, programs, now);
   // Chỉ bill thu ngân đã nhìn thấy mới được coi là "không phải bill này".
   const daXem = Array.isArray(body.daXem) ? body.daXem.map(String) : [];
   if (arrived.length || found.some(x => !daXem.includes(x.bill.transNum))) fail('Có bill vừa về máy chủ. Bấm "Tìm bill" rồi chọn đúng bill của khách.', 409);
   const problem = unseen ? await unseenProblem(so, at, now) : 'Bill này đã quá giờ được nhận voucher.';
   if (problem) fail(problem, 409);
-  // Giữ các chương trình đang phát ở siêu thị này và mức tặng lúc phát: MKT sửa trước khi bill về thì không tính là thu ngân phát sai (quy tắc A18). khongPhai: bill trùng 8 số cuối mà thu ngân đã xem và nói là không phải.
-  return { ...giftWithoutBill(voucher, at, programs, now, true), soBillNhap: so, mucTang: { lucPhat: runningAt(at, programs, now).map(p => ({ id: p.id, muc: p.dieuKien, phut: p.soPhutNhan })), khongPhai: found.map(x => x.bill.transNum) } };
+  // Giữ các chương trình đang phát ở siêu thị này và mức tặng lúc phát: MKT sửa trước khi bill về thì không tính là thu ngân phát sai (quy tắc A18). khongPhai: bill trùng 8 số cuối mà thu ngân đã xem và nói là không phải, hoặc số quét đủ cho thấy là của quầy khác.
+  return { ...giftWithoutBill(voucher, at, programs, now, true), soBillNhap: so, mucTang: { lucPhat: runningAt(at, programs, now).map(p => ({ id: p.id, muc: p.dieuKien, phut: p.soPhutNhan })), khongPhai: [...found, ...hidden].map(x => x.bill.transNum) } };
 }
 
 const runningAt = (at, programs, now) => store.openPrograms(programs, now).filter(p => p.isActive && storeInScope(p, at.maDiem, at.loaiChuoi));

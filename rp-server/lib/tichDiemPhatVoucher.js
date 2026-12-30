@@ -197,9 +197,9 @@ async function buildHandout(program, mapping) {
       if (qualifiesNow(program, { ngay: x.billNgay, gio: x.billGio, giaTri: x.giaTriBill }, x.maDiem, loaiChuoi, cardRuleOf(x.cardId, x.billNgay))) add('phatSai', { ...base, ngay: x.phatVn.slice(0, 10), chiTiet: `Bill không có trong danh sách được tặng của chương trình${tieu}` });
       else doi('nay điều kiện của chương trình không còn nhận bill này');
     }
-    // Bill chưa về lúc phát nên không chặn được. Xét theo số phút khai LÚC PHÁT; lần phát trước bản 17.7 không có số này thì chỉ ghi phát trễ.
+    // Chỉ xét lần phát lúc bill chưa về: bill đã thấy thì trang đã chặn rồi. Xét theo số phút khai LÚC PHÁT; lần phát trước bản 17.7 không có số này thì chỉ ghi phát trễ.
     const phut = x.mucTang && x.mucTang.phut;
-    const quaGio = !!phut && x.tre > phut;
+    const quaGio = !!x.soBillNhap && !!phut && x.tre > phut;
     if (x.phatTre || quaGio) add(quaGio ? 'quaGio' : 'phatTre', { ...base, ...(quaGio ? { label: `Phát quá ${vn(phut)} phút` } : {}), ngay: x.phatVn.slice(0, 10), chiTiet: `Mua ${gioNgay(`${x.billNgay} ${x.billGio}`)}, phát ${gioNgay(x.phatVn)}, sau ${durationText(x.tre)}` });
   }
 

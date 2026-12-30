@@ -2,7 +2,7 @@
 // Bill về thì ghép vào, dòng phát thành như phát bình thường. Thu ngân gõ sai vài ký tự đầu thì ghép khi khớp ít nhất 8 số cuối. Quá LATE_HOURS vẫn không có thì báo cáo ghi "Không tìm thấy bill".
 const cron = require('node-cron');
 const { isSchedulerLeader } = require('./clusterLeader');
-const { TAIL, isFull, addDays, decideGift, boughtAfterIssue } = require('./voucherIssueRules');
+const { TAIL, isFull, addDays, decideGift, hoursFromBill, boughtAfterIssue } = require('./voucherIssueRules');
 const store = require('./voucherIssueStore');
 
 const LATE_HOURS = 6; // siêu thị đóng cửa 22h, email đối soát đi lúc 7h30: đủ để không nhắc oan bill về muộn
@@ -42,8 +42,10 @@ async function resolveOne(issue, programs) {
     const then = decide(atIssue, null);
     return then && then.menhGia === issue.menhGia ? then : decide(programs, owned) || then;
   };
-  // Số phút được nhận lấy theo lúc phát, MKT sửa sau không tính lại.
-  const withLimit = (gift) => (gift && levels.has(gift.program.id) && levels.get(gift.program.id).phut ? { ...gift, mucTang: { ...gift.mucTang, phut: levels.get(gift.program.id).phut } } : gift);
+  // Số phút được nhận lấy theo lúc phát. Lần phát trước bản 17.7 không có số này thì để trống, không xét theo số đang khai.
+  const limitOf = (gift) => (levels.get(gift.program.id) || {}).phut;
+  const withLimit = (gift) => { if (!gift) return null; const { phut, ...mucTang } = gift.mucTang; const lucPhat = limitOf(gift); return { ...gift, mucTang: lucPhat ? { ...mucTang, phut: lucPhat } : mucTang }; };
+  const inTime = (x) => !limitOf(x.gift) || hoursFromBill(x.bill, issue.phatLuc) * 60 <= limitOf(x.gift);
   const attach = (x, gift) => store.attachBill(issue.id, x.bill, withLimit(gift), gift && gift.menhGia === issue.menhGia ? gift.program.id : issue.programId);
 
   const found = await store.findBills({ maDiem: issue.maDiem, programs, now, tuNgay: addDays(now.slice(0, 10), -1), so: issue.soBillNhap.slice(-TAIL) });
@@ -52,8 +54,8 @@ async function resolveOne(issue, programs) {
   const fits = free.filter(x => x.gift && x.gift.menhGia === issue.menhGia);
 
   if (!isFull(issue.soBillNhap)) {
-    // found xếp mới nhất trước: bill gần lúc phát nhất. Bill không đúng mức thì chờ hết LATE_HOURS mới ghép, phòng khi bill đúng còn đang về.
-    const best = fits[0] || (isLate(issue) ? free[0] : null);
+    // found xếp mới nhất trước: bill gần lúc phát nhất. Bill không đúng mức hoặc đã quá số phút được nhận thì chờ hết LATE_HOURS mới ghép, phòng khi bill đúng còn đang về.
+    const best = fits.find(inTime) || (isLate(issue) ? fits[0] || free[0] : null);
     return best ? attach(best, best.gift) : false;
   }
   const exact = found.find(x => x.bill.transNum === issue.soBillNhap && !boughtAfterIssue(x.bill, issue.phatLuc));
