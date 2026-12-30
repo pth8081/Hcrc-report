@@ -403,18 +403,27 @@ function rangeWarning(program, range) {
   return range.from > program.denNgay ? `Chương trình đã đóng ngày ${formatDateVN(program.denNgay, '/')}. Sau ngày này chỉ có bill trả hàng, bill huỷ.` : null;
 }
 
+/** Job chưa chạy lượt nào cho chương trình này: bảng trống không có nghĩa là không có bill đạt điều kiện. */
+function notRunWarning(program) {
+  const status = statusLabel(program);
+  if (program.lastRunAt || program.lastError || status === 'Chờ tới ngày') return null;
+  if (status === 'Đang chạy') return 'Chương trình chưa được tính lượt nào nên bảng còn trống, không phải là không có bill đạt điều kiện. Bình thường 5 đến 10 phút sau khi tạo là có bill. Quá 15 phút vẫn trống thì vào trang ETL "Chương trình tích điểm", xem dòng "Job đồng bộ" có đang bật không.';
+  return status === 'Tạm dừng' ? 'Chương trình đang tạm dừng và chưa được tính lượt nào nên bảng còn trống. Bấm "Chạy tiếp" ở trang ETL "Chương trình tích điểm".' : 'Chương trình đã đóng khi chưa được tính lượt nào nên bảng trống.';
+}
+
 /** Sheet "Đối chiếu phát voucher" và "Theo người phát". */
-async function runHandoutSheet({ base, sheet, handout, range, filterValues, pagination, warnings }) {
+async function runHandoutSheet({ program, base, sheet, handout, range, filterValues, pagination, warnings }) {
   if (filterValues.trangThai) warnings.push('Ô "Trạng thái" không áp dụng cho sheet này.');
   const { issues, items } = await phat.filterHandout(handout, range, filterValues);
   const problems = sheet.value === 'doiChieu';
   if (problems) warnings.push(...phat.usedWarnings(handout, items));
+  if (problems && program.lastRunAt && !program.daiVoucher.length) warnings.push(phat.NO_RANGE_NOTE);
   const columns = problems ? phat.PROBLEM_COLUMNS : phat.PERSON_COLUMNS;
   const rows = problems ? phat.problemRows(items, handout.nameOf) : phat.sumByPerson(issues, handout.nameOf);
   const capped = applyDisplayCap(rows, pagination);
   const out = [...capped.rows];
   if (!problems && rows.length) out.push({ nguoiPhat: 'Tổng cộng', ...phat.personTotal(rows), __isSubtotal: true, __isGrandTotal: true });
-  if (problems && !rows.length) warnings.push(filterValues.tinhTrangPhat || filterValues.maThe || !handout.duSoVoucher || (filterValues.maDiem || []).length || await loadStoreScope(filterValues) ? 'Không có vấn đề nào trong khoảng ngày và các ô lọc đang chọn.' : 'Không có vấn đề nào trong khoảng ngày này: bill nào được tặng cũng đã phát, không có voucher bị tiêu mà chưa phát.');
+  if (problems && !rows.length && program.lastRunAt) warnings.push(filterValues.tinhTrangPhat || filterValues.maThe || !handout.duSoVoucher || (filterValues.maDiem || []).length || await loadStoreScope(filterValues) ? 'Không có vấn đề nào trong khoảng ngày và các ô lọc đang chọn.' : 'Không có vấn đề nào trong khoảng ngày này: bill nào được tặng cũng đã phát, không có voucher bị tiêu mà chưa phát.');
   if (!problems && filterValues.tinhTrangPhat) warnings.push('Ô "Tình trạng phát voucher" không áp dụng cho sheet này.');
   assignSttIfPresent(out, columns);
   return { ...base, columns, rows: out, ...TALL_PDF_HEADER, warnings: [...warnings, ...capped.warnings], rowLimit: null };
@@ -440,7 +449,7 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
     updatedLabel: program.lastRunAt ? `Số liệu cập nhật đến ${dateTimeLabelVN(program.lastRunAt)}` : 'Chương trình chưa tính lần nào'
   };
   const jobStopped = statusLabel(program) === 'Đang chạy' && program.lastRunAt && Date.now() - program.lastRunAt > STALE_AFTER_HOURS * 3600 * 1000;
-  const warnings = [jobStopped && staleWarning('Điểm của chương trình', program.lastRunAt), rangeWarning(program, range)].filter(Boolean);
+  const warnings = [jobStopped && staleWarning('Điểm của chương trình', program.lastRunAt), notRunWarning(program), rangeWarning(program, range)].filter(Boolean);
   if (program.lastError) warnings.push(`Lượt tính điểm gần nhất bị lỗi, số liệu có thể chưa mới. Quản trị xem lỗi ở trang ETL "Chương trình tích điểm".`);
 
   if (VOUCHER_ONLY_SHEETS.has(sheet.value) && !tangVoucher) {
@@ -455,7 +464,7 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
     if (n) warnings.push(`Có ${vn(n)} voucher phát mà thu ngân không nhập số bill, nên trong các bill ghi "Chưa phát" có thể có bill đã nhận voucher rồi. Muốn đối chiếu đúng thì bật "Bắt buộc thu ngân nhập số bill" ở trang ETL "Chương trình tích điểm".`);
   }
   if (tangVoucher && filterValues.tinhTrangPhat && !['chiTiet', 'doiChieu', 'theoNguoiPhat'].includes(sheet.value)) warnings.push('Ô "Tình trạng phát voucher" không áp dụng cho sheet này.');
-  if (VOUCHER_ONLY_SHEETS.has(sheet.value)) return runHandoutSheet({ base, sheet, handout, range, filterValues, pagination, warnings });
+  if (VOUCHER_ONLY_SHEETS.has(sheet.value)) return runHandoutSheet({ program, base, sheet, handout, range, filterValues, pagination, warnings });
 
   const thucTe = tangVoucher ? null : await loadActualDsmart(program);
   if (program.phanTramDsmart !== null && thucTe !== null && Math.abs(thucTe - program.phanTramDsmart) >= 0.05) {

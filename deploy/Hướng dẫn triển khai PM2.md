@@ -534,6 +534,7 @@ tiết kèm theo từng biến). Các biến quan trọng nhất:
 |---|---|
 | `RP_SERVER/PORT/DATABASE/USER/PASSWORD` | Kết nối `HCRC_RP` (người dùng/quyền/cấu hình) |
 | `DWH_SERVER/PORT/DATABASE/USER/PASSWORD` | Kết nối `HCRC_DWH` (chỉ đọc, nguồn báo cáo mặc định) |
+| `DSMART_VOUCHER_SERVER/PORT/DATABASE/USER/PASSWORD` | Tài khoản chỉ đọc DSMART16 của trang "Phát voucher", tạo bằng `deploy/tai-khoan-doc-dsmart16-cho-report.sql`. Bỏ trống thì chỉ trang này không dùng được |
 | `RP_JWT_SECRET` | Ký phiên đăng nhập `rp-user/` |
 | `APP_ENCRYPTION_KEY` | Mã hoá mật khẩu nguồn dữ liệu bổ sung + cấu hình email |
 | `COOKIE_FORCE_INSECURE` | CHỈ đặt `true` nếu KHÔNG có Nginx/TLS nào phía trước (mục 14) |

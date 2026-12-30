@@ -54,6 +54,7 @@ const UNUSED_VALUE = 1;
 
 // Vì sao voucher có thật mà không dùng được (bản 14.97, người dùng chốt 25/12/2026: chỉ trạng thái 1, còn hạn mới được dùng). Trả null nếu
 // dùng được. Đã dùng xét trước hết hạn: đối tác gọi lại voucher vừa thu hồi thì luôn nhận "đã dùng".
+// Trang "Phát voucher" có 1 bản riêng ở rp-server/lib/voucherIssueDsmart.js: sửa thì sửa cả 2.
 function blockReason(row) {
   if (row[STATUS_COL] === null || Number(row[STATUS_COL]) !== UNUSED_VALUE) {
     return row[STATUS_COL] !== null && Number(row[STATUS_COL]) === USED_VALUE ? 'USED' : 'NOT_ACTIVE';

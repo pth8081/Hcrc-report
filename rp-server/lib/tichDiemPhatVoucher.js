@@ -97,7 +97,7 @@ function toBills(recordset) {
 async function loadUsedVouchers(program) {
   const used = new Map();
   const ranges = program.daiVoucher;
-  if (!ranges.length) return { used, duSo: false, warnings: ['Chương trình chưa khai "Dải mã voucher" ở trang ETL "Chương trình tích điểm", nên báo cáo chưa tìm được voucher đã tiêu mà chưa phát cho bill nào.'] };
+  if (!ranges.length) return { used, duSo: false, warnings: [] };
   const request = (await getPool('DWH')).request().input('domain', sql.VarChar(50), USED_DOMAIN).input('from', sql.Date, program.doiSoatTu);
   const where = ranges.map((r, i) => {
     request.input(`tu${i}`, sql.VarChar(24), r.tu).input(`den${i}`, sql.VarChar(24), r.den);
@@ -194,6 +194,8 @@ async function buildHandout(program, mapping) {
 
 /** Lời nhắc riêng cho các dòng "Đã tiêu, chưa phát" đang hiện (items đã lọc). */
 const usedWarnings = (handout, items) => (handout.nhacDoiSoat && items.some(i => i.loai === 'tieuChuaPhat') ? [handout.nhacDoiSoat] : []);
+/** Chỉ hiện ở sheet "Đối chiếu phát voucher": không khai dải mã thì mọi phần đối chiếu khác vẫn đủ (người dùng hỏi 30/12/2026). */
+const NO_RANGE_NOTE = 'Bảng này đã đối chiếu bill được tặng với voucher thu ngân đã phát. Muốn tìm thêm voucher bị tiêu mà không có người phát thì khai "Dải mã voucher" ở trang ETL "Chương trình tích điểm", không bắt buộc.';
 
 /** Nhiều sheet trong 1 lượt xuất gộp thì chỉ đọc 1 lần. */
 const loadHandout = (program, mapping, filterValues) => withRequestCache(filterValues.__heavyDataCache, `phatVoucher:${program.id}`, () => buildHandout(program, mapping));
@@ -322,5 +324,5 @@ async function filterHandout(handout, range, filterValues) {
 }
 
 module.exports = {
-  LATE_MINUTES, usedWarnings, VAN_DE, TINH_TRANG_OPTIONS, loadHandout, filterHandout, matchStatus, DETAIL_COLUMNS, detailOf, PROBLEM_COLUMNS, countSuspects, problemRows, STORE_COLUMNS, sumByStore, sumTotals, PERSON_COLUMNS, sumByPerson, personTotal
+  LATE_MINUTES, usedWarnings, NO_RANGE_NOTE, VAN_DE, TINH_TRANG_OPTIONS, loadHandout, filterHandout, matchStatus, DETAIL_COLUMNS, detailOf, PROBLEM_COLUMNS, countSuspects, problemRows, STORE_COLUMNS, sumByStore, sumTotals, PERSON_COLUMNS, sumByPerson, personTotal
 };

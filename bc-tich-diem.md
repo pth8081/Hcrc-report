@@ -277,7 +277,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 
 | Ô | Ý nghĩa |
 |---|---|
-| Dải mã voucher | Mã đầu, mã cuối của các tờ voucher dành cho chương trình, tối đa 50 dải. Chưa khai thì vẫn phát được nhưng không tìm ra voucher bị lấy ra ngoài |
+| Dải mã voucher | Mã đầu, mã cuối của các tờ voucher dành cho chương trình, tối đa 50 dải. **Không bắt buộc.** Chưa khai thì vẫn phát được, báo cáo vẫn hiện đủ bill đạt điều kiện và đối chiếu với sổ phát; chỉ không tìm ra voucher bị tiêu mà không có người phát |
 | Khách được nhận voucher trong bao nhiêu ngày | Tính từ ngày mua. Mặc định 7, từ 0 đến 60. Nhập 0 là chỉ trong ngày mua |
 | Đối soát phát voucher từ ngày | Để trống là từ ngày bắt đầu chương trình. Bill mua và voucher tiêu trước ngày này không bị ghi là chưa phát. Chương trình đang chạy lúc lên bản 17.0 tự lấy ngày lên bản. **Tờ đã phát trước ngày này mà sau đó mới tiêu thì vẫn bị báo đỏ nếu nằm trong dải mã, nên chỉ khai dải của các tờ chưa phát** |
 | Bắt buộc thu ngân nhập số bill khi phát voucher | **Mặc định không chọn** (người dùng chốt 30/12/2026) |

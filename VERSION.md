@@ -63,6 +63,7 @@ Người dùng yêu cầu 30/12/2026: trang nằm ở report thì dùng tài kho
 
 - **Report tự đọc DSMART16** bằng tài khoản riêng `rp_voucher_reader`, chỉ đọc 4 bảng (`PMCRDINF`, `TRANSHDR`, `STRANS`, `CRDTRANS`), khai ở `rp-server/.env` (`DSMART_VOUCHER_*`). Trước đây nhờ `hcrc-api-server`, dùng chung tài khoản voucher của đối tác, tài khoản đó lại không đọc được bill.
 - Chưa khai tài khoản thì trang báo "Trang này chưa được khai tài khoản đọc DSMART. Báo IT.", các trang và báo cáo khác không bị ảnh hưởng.
+- Báo cáo "Chương trình tặng voucher - tích điểm khách hàng": bỏ dòng cảnh báo chưa khai "Dải mã voucher" ở các sheet, vì ô này không bắt buộc. Chương trình chưa tính lượt nào thì ghi rõ vì sao bảng trống và xem ở đâu (người dùng hỏi 30/12/2026).
 - API voucher của đối tác không đổi. Cách xét voucher và bill không đổi. Lần phát vẫn lưu ở HCRC_RP.
 
 ## 17.0 — Phát voucher giấy ở quầy, tự đối soát và gửi email cho MKT

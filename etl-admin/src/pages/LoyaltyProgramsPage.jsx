@@ -488,7 +488,7 @@ export default function LoyaltyProgramsPage() {
           <>
             <b>Phát voucher ở quầy thu ngân</b>
             <p className="form-hint">
-              Thu ngân quét voucher và nhập số bill ở trang <b>&quot;Phát voucher&quot;</b> của hệ thống báo cáo. Khai dải mã voucher dành cho chương trình này để hệ thống biết tờ nào đã bị tiêu mà chưa phát cho bill nào.
+              Thu ngân quét voucher và nhập số bill ở trang <b>&quot;Phát voucher&quot;</b> của hệ thống báo cáo. Dải mã voucher không bắt buộc: khai thì hệ thống biết thêm tờ nào đã bị tiêu mà chưa phát cho bill nào.
               Quét hoặc gõ mã in trên voucher, có chữ C ở đầu hay không đều được. Chưa khai thì thu ngân vẫn phát được, nhưng báo cáo không tìm ra voucher bị lấy ra ngoài.
             </p>
             {form.daiVoucher.map((d, i) => (

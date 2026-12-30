@@ -18,17 +18,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 Không đổi CSDL của HCRC. Làm bước 1 và 2 trước khi khởi động lại.
 
-1. Máy chủ `172.16.70.20`, CSDL `DSMART16`, tài khoản DBA: mở file `deploy/tai-khoan-doc-dsmart16-cho-report.sql`, thay `DOI-MAT-KHAU` bằng mật khẩu tự đặt, chạy. Đúng thì ra 7 dòng "OK, đọc được". File tạo tài khoản `rp_voucher_reader`, chỉ đọc 4 bảng.
+1. Máy chủ `172.16.70.20`, CSDL `DSMART16`, tài khoản DBA: mở file `deploy/tai-khoan-doc-dsmart16-cho-report.sql`, thay `DOI-MAT-KHAU` bằng mật khẩu tự đặt, chạy. Đúng thì ra 7 dòng "OK, đọc được". File tạo tài khoản `rp_voucher_reader`, chỉ đọc 4 bảng, và cho tài khoản ETL `etl_reader` đọc 3 bảng bill.
 2. Trên máy chủ report, chép 4 dòng kết nối của DWH (cùng máy `172.16.70.20`) sang tên mới, rồi thêm 3 dòng còn lại:
    ```
    cd /opt/Hcrc-report/rp-server
    L=$(grep -E "^DWH_(SERVER|PORT|ENCRYPT|TRUST_CERT)=" .env | sed "s/^DWH_/DSMART_VOUCHER_/")
-   printf "\n%s\nDSMART_VOUCHER_DATABASE=DSMART16\nDSMART_VOUCHER_USER=rp_voucher_reader\nDSMART_VOUCHER_PASSWORD=\n" "$L" >> .env
+   grep -q "^DSMART_VOUCHER_" .env || printf "\n%s\nDSMART_VOUCHER_DATABASE=DSMART16\nDSMART_VOUCHER_USER=rp_voucher_reader\nDSMART_VOUCHER_PASSWORD=\n" "$L" >> .env
    nano .env
    ```
    Trong `nano`: kéo xuống cuối file, điền mật khẩu ở bước 1 sau `DSMART_VOUCHER_PASSWORD=`, đặt trong dấu nháy đơn. Lưu.
 3. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/voucherIssueDsmart.js` phải ra file.
-4. `cd /opt/Hcrc-report/rp-user && npm run build` (chỉ để hiện đúng số phiên bản).
+4. `cd /opt/Hcrc-report/rp-user && npm run build` và `cd /opt/Hcrc-report/etl-admin && npm run build`
 5. `sudo -u hcrc -H pm2 restart hcrc-rp-server hcrc-api-server`
 
 Kiểm tra: mở "Phát voucher", quét 1 voucher chưa tiêu thì hiện mệnh giá, nhập số cuối 1 bill hôm nay thì hiện giờ mua và số tiền. Báo lỗi thì gửi `sudo -u hcrc -H pm2 logs hcrc-rp-server --lines 50 --nostream | grep "Phát voucher"`.
