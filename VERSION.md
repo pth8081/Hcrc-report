@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 16.6 — Báo cáo doanh thu theo mã hàng ghi rõ "Số liệu cập nhật lúc"
+
+Người dùng báo 30/12/2026: "Doanh thu theo ngành hàng - theo mã hàng" thấp hơn "Doanh thu cuối ngày" 24 triệu. Đối chiếu trên kho dữ liệu và DSMART: 29 ngày đã qua khớp hết, chỉ hôm nay lệch vì báo cáo theo mã hàng lấy số 15 phút 1 lần, doanh thu cuối ngày 2 phút 1 lần. Không có lỗi tính.
+
+- 2 báo cáo theo mã hàng (HCRC và LDTD) có thêm "Số liệu cập nhật lúc HH:mm dd/mm/yyyy" ở dòng thời gian trên web, tiêu đề file Excel, PDF và email. Đó là giờ ETL bắt đầu đọc DSMART ở lượt gần nhất.
+- Chỉ ghi khi khoảng ngày có hôm qua hoặc hôm nay. Quá 24 giờ chưa cập nhật thì có câu nhắc.
+- Không đổi số liệu, công thức. Không đụng 4 báo cáo "Doanh thu cuối ngày" và các báo cáo khác.
+
+Không đổi schema.
+
 ## 16.5 — ETL: 1 job lỗi không làm ngắt job khác; báo cáo truy xuất lấy tháng gần nhất trước
 
 Người dùng báo 30/12/2026: trang "Log" có nhiều dòng "Connection is closed"; "Báo cáo truy xuất hàng hoá" tháng 11 chưa có số khi đang lấy bill cũ. Người dùng đồng ý làm cả 2 phần.

@@ -3,7 +3,7 @@
 // Báo cáo tồn kho, danh mục trước đây ghi "lấy lúc" là giờ mở báo cáo: đồng bộ hỏng 2 ngày vẫn ghi giờ hiện tại.
 const { sql } = require('../db');
 const { MARKER_DOMAIN } = require('./snapshotDay');
-const { formatDateVN, nowLabelVN, dateTimeLabelVN } = require('./reportTitleDate');
+const { formatDateVN, nowLabelVN, dateTimeLabelVN, READ_TIME_PREFIX } = require('./reportTitleDate');
 
 const STALE_AFTER_HOURS = 24; // các job tồn kho, danh mục chạy từ 15 phút tới 4 giờ 1 lần
 const SAMPLE_ROWS = 200;
@@ -60,6 +60,37 @@ async function describeFreshness(pool, domains, subject = 'Số liệu') {
   };
 }
 
+/**
+ * "Số liệu cập nhật lúc ..." cho báo cáo có số bán trong ngày (bản 16.6): giờ ETL bắt đầu đọc DSMART ở lượt gần nhất (etl/lib/salesDayReconcile.js).
+ * Chỉ ghi khi khoảng ngày có hôm qua hoặc hôm nay, là 2 ngày lượt nào cũng đọc lại. `to` = ngày cuối đang chọn, trống = tới hôm nay.
+ * Phải gọi TRƯỚC khi đọc số liệu, để giờ ghi ra không mới hơn số liệu.
+ */
+async function describeReadTime(pool, domain, to) {
+  const none = { label: null, warnings: undefined };
+  const yesterdayVN = new Date(Date.now() + 7 * 3600 * 1000 - 24 * 3600 * 1000).toISOString().slice(0, 10);
+  if (to && isoDate(to) < yesterdayVN) return none;
+  let readAt = null;
+  try {
+    readAt = await cached(pool, `read|${domain}`, async () => {
+      const result = await pool.request()
+        .input('markerDomain', sql.VarChar(50), MARKER_DOMAIN)
+        .input('entity', sql.NVarChar(100), domain)
+        .query('SELECT TOP 1 Dimensions FROM dwh.ReportFacts WHERE Domain = @markerDomain AND EntityCode = @entity ORDER BY EventDate DESC');
+      return result.recordset.length ? JSON.parse(result.recordset[0].Dimensions).docLuc || null : null;
+    });
+  } catch (err) {
+    console.warn(`⚠️  [dataFreshness] Không đọc được giờ cập nhật của ${domain}: ${err.message}`);
+  }
+  const time = readAt ? new Date(readAt) : null;
+  if (!time || Number.isNaN(time.getTime())) return none;
+  const label = `${READ_TIME_PREFIX} ${dateTimeLabelVN(time)}`;
+  if (Date.now() - time.getTime() <= STALE_AFTER_HOURS * 3600 * 1000) return { label, warnings: undefined };
+  return {
+    label: `${label}, ĐÃ QUÁ ${STALE_AFTER_HOURS} GIỜ CHƯA CẬP NHẬT`,
+    warnings: [`${label}, đã quá ${STALE_AFTER_HOURS} giờ nên có thể thiếu số các ngày gần đây. Báo quản trị kiểm tra job đồng bộ ở trang "Log" của ETL.`]
+  };
+}
+
 const isoDate = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
 
 // Nguồn chỉ có job Live thì chỉ có số từ ngày bắt đầu đồng bộ. Người xem chọn khoảng ngày sớm hơn thì nhắc, để không hiểu nhầm là không phát sinh.
@@ -78,4 +109,4 @@ async function describeFirstDate(pool, domain, from, subject = 'Báo cáo này')
   };
 }
 
-module.exports = { describeFreshness, describeFirstDate, STALE_AFTER_HOURS };
+module.exports = { describeFreshness, describeReadTime, describeFirstDate, STALE_AFTER_HOURS };

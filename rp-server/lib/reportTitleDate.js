@@ -107,6 +107,9 @@ const nowLabelVN = () => dateTimeLabelVN(new Date());
 // thêm giờ mở báo cáo.
 const SNAPSHOT_DIRECT_DOMAINS = new Set(['tonkho_chitiet_sku', 'pmh_full_barcode', 'pmh_trangthai_makho']);
 
+// Đầu câu giờ cập nhật của báo cáo có số bán trong ngày, xem lib/dataFreshness.js:describeReadTime() (bản 16.6).
+const READ_TIME_PREFIX = 'Số liệu cập nhật lúc';
+
 function snapshotPeriodLabel() {
   return `Số liệu mới nhất lấy lúc ${nowLabelVN()}`;
 }
@@ -170,7 +173,8 @@ function resolveReportHeading(definition, filterValues, result = {}) {
   const source = result.displayTitle || definition.exportTitle || definition.title || '';
   const isDirectDb = !definition.sourceType || definition.sourceType === 'directDb';
   const hasSyncLabel = isDirectDb && !!result.periodLabel && SNAPSHOT_DIRECT_DOMAINS.has(definition.domain) && !source.includes(TITLE_DATE_TOKEN);
-  const period = describePeriod(definition, filterValues, hasSyncLabel);
+  const hasReadTime = String(result.periodLabel || '').startsWith(READ_TIME_PREFIX); // đã có giờ cập nhật thì không ghi thêm giờ mở báo cáo
+  const period = describePeriod(definition, filterValues, hasSyncLabel || hasReadTime);
   // Runner riêng trả periodLabel đủ thời gian. directDb chỉ trả ghi chú thêm (vd "Không gồm 3 cửa hàng đã đóng cửa").
   const runnerLabel = result.periodLabel || null;
   const limitLabel = rowLimitLabel(result.rowLimit);
@@ -206,5 +210,5 @@ function resolveReportHeading(definition, filterValues, result = {}) {
 
 module.exports = {
   resolveTitleWithDate, fileDateLabel, toFileName, formatDateVN, buildDateRangeFilterPeriodLabel,
-  describeDateFilters, snapshotPeriodLabel, nowLabelVN, dateTimeLabelVN, resolveReportHeading, rowLimitLabel, SNAPSHOT_DIRECT_DOMAINS
+  describeDateFilters, snapshotPeriodLabel, nowLabelVN, dateTimeLabelVN, resolveReportHeading, rowLimitLabel, SNAPSHOT_DIRECT_DOMAINS, READ_TIME_PREFIX
 };

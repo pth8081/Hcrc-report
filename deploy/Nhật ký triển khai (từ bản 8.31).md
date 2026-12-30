@@ -14,6 +14,15 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 16.6 — Báo cáo doanh thu theo mã hàng ghi rõ "Số liệu cập nhật lúc"
+
+**Không đổi CSDL, không chạy SQL, không build web.**
+
+1. Up code như mọi khi. Kiểm tra: `grep -c describeReadTime /opt/Hcrc-report/rp-server/lib/dataFreshness.js` phải ra 2.
+2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`
+
+Kiểm tra: mở "Báo cáo doanh thu theo ngành hàng - theo mã hàng", chọn hôm nay. Dưới tên báo cáo có "Số liệu cập nhật lúc ...", cách giờ hiện tại không quá khoảng 20 phút.
+
 ## 16.5 — ETL: 1 job lỗi không làm ngắt job khác; báo cáo truy xuất lấy tháng gần nhất trước
 
 **Không đổi CSDL, không chạy SQL.**

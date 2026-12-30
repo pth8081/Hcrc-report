@@ -11,6 +11,13 @@ dùng) — đọc file này TRƯỚC khi sửa
 hàng đã đóng cửa" ở bộ lọc thì tính. Doanh thu cộng thẳng vào các dòng, không tách nhóm. "Đã đóng" xét theo ngày cuối của bộ lọc ngày, bỏ trống
 thì xét theo hôm nay. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
 
+**Số liệu cập nhật lúc nào (bản 16.6)**: dòng thời gian trên web và tiêu đề file xuất có "Số liệu cập nhật lúc HH:mm dd/mm/yyyy", là giờ hệ thống bắt đầu đọc
+DSMART ở lượt gần nhất. Bill bán sau giờ đó chưa có trong báo cáo. Chỉ ghi khi khoảng ngày có hôm qua hoặc hôm nay; ngày cũ hơn thì số đã ổn định nên không ghi.
+Quá 24 giờ chưa cập nhật thì có câu nhắc báo quản trị.
+
+**Vì sao số hôm nay khác "Doanh thu cuối ngày"**: 2 báo cáo cùng công thức, nhưng báo cáo này lấy số 15 phút 1 lần, "Doanh thu cuối ngày" 2 phút 1 lần. Trong giờ bán
+hàng luôn có thể lệch vài chục triệu. Muốn đối chiếu thì chọn đến hết hôm qua (kiểm tra 30/12/2026: 29 ngày đầu tháng 12 khớp với nhau và khớp DSMART).
+
 **Số dòng (bản 16.4)**: mỗi dòng là 1 ngày + 1 kho + 1 mã hàng nên chọn 1 tháng, tất cả siêu thị có thể ra hàng triệu dòng. Web chỉ hiện 200 dòng đầu và ghi
 rõ tổng số dòng. Muốn lấy đủ thì bấm "Xuất Excel": quá 1 triệu dòng thì file tự chia sheet "Phần 1", "Phần 2"..., dòng Tổng nằm ở sheet cuối. Quá 5 triệu dòng
 thì báo cáo nhắc chọn ít ngày hoặc ít siêu thị hơn. Trước bản 16.4 file bị cắt ở 200.000 dòng nên thiếu số.

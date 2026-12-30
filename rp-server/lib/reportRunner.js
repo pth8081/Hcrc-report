@@ -11,7 +11,7 @@ const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
 const { loadStoreScope, narrowStoreFilters, SHARED_DOMAIN_RE, emptyScopeWarning } = require('./storeScope');
 const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, loadClosedStkIds, addClosedStoresNote } = require('./closedStores');
 const { SNAPSHOT_DIRECT_DOMAINS } = require('./reportTitleDate');
-const { describeFreshness, describeFirstDate } = require('./dataFreshness');
+const { describeFreshness, describeFirstDate, describeReadTime } = require('./dataFreshness');
 const { runApiReport, runApiReportAllPages } = require('./apiReportClient');
 const { runExternalReport } = require('./externalReportClient');
 const { runCompositeReport } = require('./compositeReportRunner');
@@ -390,6 +390,7 @@ async function runBySourceType(definition, filterValues, pagination) {
   }
   const pool = await resolveFactsPool(definition);
   definition = await withStoreScope(await withStoresExcluded(definition, filterValues), filterValues);
+  const note = await describeDirectDbData(pool, definition, filterValues); // đọc trước số liệu: giờ ghi ra không được mới hơn số
   // Xem trên web: vừa lấy trang đầu vừa tính dòng Tổng. Tính Tổng quá lâu thì vẫn hiện bảng và nói rõ (bản 16.4).
   const onWeb = !!pagination.capForDisplay;
   const wantsTotal = definition.showGrandTotal && !pagination.skipGrandTotal;
@@ -448,7 +449,6 @@ async function runBySourceType(definition, filterValues, pagination) {
   // Xem trên web: luôn cho biết báo cáo có tổng bao nhiêu dòng (bản 16.4, lib/webRows.js).
   const totalRows = pagination.capForDisplay && rows.length >= pagination.pageSize
     ? rowCount ?? await countRows(pool, definition, filterValues, WEB_COUNT_TIMEOUT_MS) : undefined;
-  const note = await describeDirectDbData(pool, definition, filterValues);
   const result = {
     columns, rows: projectedRows,
     columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null,
@@ -475,14 +475,19 @@ async function weightedAverageOf(pool, definition, filterValues) {
   };
 }
 
+// Số bán hôm nay lấy 15 phút 1 lần, chậm hơn 4 báo cáo "Doanh thu cuối ngày", nên phải ghi rõ số cập nhật lúc nào (bản 16.6).
+const READ_TIME_DOMAINS = new Set(['doanhthu_sku_nganhhang']);
 // Nguồn chỉ có job Live, chọn khoảng ngày trước ngày đầu tiên có số thì phải nhắc.
 const LIVE_ONLY_DOMAINS = new Set(['nhaphang_sku_nganhhang', 'pmh_gianhap_km', 'pmh_gianhap_thuong']);
 
 function describeDirectDbData(pool, definition, filterValues) {
   if (SNAPSHOT_DIRECT_DOMAINS.has(definition.domain)) return describeFreshness(pool, [definition.domain]);
   if (LIVE_ONLY_DOMAINS.has(definition.domain)) return describeFirstDate(pool, definition.domain, ((filterValues || {}).eventDate || {}).from);
+  if (READ_TIME_DOMAINS.has(definition.domain)) return describeReadTime(pool, definition.domain, toDateOf((filterValues || {}).eventDate));
   return { label: null, warnings: undefined };
 }
+
+const toDateOf = (value) => (value && typeof value === 'object' ? value.to : value) || null;
 
 // buildGrandTotalRow (bản 11.73, theo yêu cầu người dùng — "cho tôi thêm
 // dòng tổng tiền ở bên dưới" — "Xem trên web và excel, pdf đều được") —
