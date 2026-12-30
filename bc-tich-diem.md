@@ -294,7 +294,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
    Máy quét gõ thừa chữ C ở đầu, hệ thống tự bỏ. Chỉ nhận voucher có trên DSMART, chưa tiêu, còn hạn, chưa phát cho ai.
 2. **Nhập 8 số cuối của bill** (bản 17.5, người dùng chốt 30/12/2026: chỉ yêu cầu 8 số cuối trong mọi trường hợp). Bill in `248TG2212612011725` thì nhập `12011725`: 2 số tháng và 6 số thứ tự. Bắt buộc hay không theo ô đã khai. Tìm mọi bill bán lẻ của đúng siêu thị đó, **kể cả khách không có thẻ**. Quét mã vạch trên bill thì ra đủ số bill, cũng nhận.
    - **1 bill mua trong 1 giờ qua**: hiện luôn bill đó.
-   - **Nhiều bill trùng số** (mỗi quầy đánh số riêng), hoặc bill tìm thấy mua đã quá 1 giờ: thu ngân nhìn giờ mua và số tiền trên bill của khách để chọn. Có thêm dòng "Khách vừa mua xong, không phải bill trên".
+   - **Nhiều bill trùng số** (mỗi quầy đánh số riêng), hoặc bill tìm thấy mua đã quá 1 giờ: thu ngân nhìn giờ mua và số tiền trên bill của khách để chọn. Có thêm dòng "Khách vừa mua xong, không phải bill trên". Số đó đã phát voucher mà bill chưa về thì trang báo đỏ kèm người phát, và không chọn sẵn bill trùng số của quầy khác.
    - **Chưa thấy bill nào**: bill chưa về máy chủ trung tâm. Trang báo rõ và **vẫn cho phát** theo 8 số đó, không hỏi số tiền vì bill in đã ghi.
 
    Vẫn chặn khi: bill đó đã nhận voucher, kể cả lần phát đang chờ bill về; bill vừa mua đã về mà không đủ điều kiện; 2 số đầu không phải tháng này (hoặc tháng của hôm qua).

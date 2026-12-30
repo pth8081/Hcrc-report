@@ -79,9 +79,10 @@ async function searchBills(so, at, programs, today) {
   const exact = isFull(so) && found.filter(x => x.bill.transNum === so);
   return exact && exact.length ? exact : found;
 }
-/** Được phát theo số vừa nhập khi bill của khách chưa về: không bill nào vừa mua mà đúng số. Trả lý do không được, null = được. */
-async function unseenProblem(so, found, at, today) {
-  if (isFull(so) ? found.some(x => x.bill.transNum === so) : found.some(isFresh)) return 'Bill của khách đã về máy chủ. Bấm "Tìm bill" rồi chọn đúng bill.';
+/** Bill tìm thấy chắc là bill của khách: đúng cả 18 ký tự đã quét, hoặc đúng 8 số cuối và vừa mua. */
+const isCustomers = (so, x) => (isFull(so) ? x.bill.transNum === so : isFresh(x));
+/** Bill của khách chưa về thì có được phát theo số vừa nhập không. Trả lý do không được, null = được. */
+async function unseenProblem(so, at, today) {
   const issue = await store.issueOfTyped(so, at.maDiem);
   if (issue) return alreadyGiven(issue);
   const problem = unseenBillProblem(so, today);
@@ -122,7 +123,8 @@ router.post('/bills', handle(async (req, res, body) => {
   const today = store.nowVn().slice(0, 10);
   const programs = await loadPrograms();
   const found = await searchBills(so, at, programs, today);
-  const problem = await unseenProblem(so, found, at, today);
+  const arrived = found.some(x => isCustomers(so, x));
+  const problem = arrived ? null : await unseenProblem(so, at, today);
   if (!found.length && problem) fail(problem);
   const bills = [];
   for (const x of found) {
@@ -134,7 +136,10 @@ router.post('/bills', handle(async (req, res, body) => {
         : result.ok ? { ok: true, menhGia: result.menhGia, giaTriCon: result.giaTriCon, chuongTrinh: result.program.name } : { ok: false, message: result.message })
     });
   }
-  res.json({ bills, chuaVe: !problem }); // chuaVe: bill của khách có thể chưa về trung tâm, được phát theo số vừa nhập
+  const chuaVe = !arrived && !problem; // bill của khách có thể chưa về trung tâm, được phát theo số vừa nhập
+  // 2 quầy trùng 8 số cuối: chỉ chọn sẵn khi chắc là bill của khách, còn lại thu ngân nhìn giờ mua và số tiền để chọn.
+  const chon = bills.length === 1 && (arrived || (!chuaVe && !isFull(so) && !(await store.issueOfTyped(so, at.maDiem)))) ? bills[0].transNum : '';
+  res.json({ bills, chuaVe, chon, ghiChu: problem && !chon ? problem : '' });
 }));
 
 const alreadyGiven = (issue) => `Bill này đã nhận voucher ${issue.maVoucher} lúc ${timeVn(issue.phatLuc)}, người phát: ${issue.nguoiPhat}.`;
@@ -160,9 +165,12 @@ async function giftOfBill(body, voucher, at, programs, today) {
 async function giftOfUnseenBill(body, voucher, at, programs, today) {
   const so = readBillNumber(body.soBillNhap);
   const found = await searchBills(so, at, programs, today);
-  const arrived = found.filter(x => (isFull(so) ? x.bill.transNum === so : isFresh(x)));
+  const arrived = found.filter(x => isCustomers(so, x));
   if (arrived.length === 1) return giftOfBill({ transNum: arrived[0].bill.transNum }, voucher, at, programs, today);
-  const problem = await unseenProblem(so, found, at, today);
+  // Chỉ bill thu ngân đã nhìn thấy mới được coi là "không phải bill này".
+  const daXem = Array.isArray(body.daXem) ? body.daXem.map(String) : [];
+  if (arrived.length || found.some(x => !daXem.includes(x.bill.transNum))) fail('Có bill vừa về máy chủ. Bấm "Tìm bill" rồi chọn đúng bill của khách.', 409);
+  const problem = await unseenProblem(so, at, today);
   if (problem) fail(problem, 409);
   // Giữ các chương trình đang phát ở siêu thị này và mức tặng lúc phát: MKT sửa trước khi bill về thì không tính là thu ngân phát sai (quy tắc A18). khongPhai: bill trùng 8 số cuối mà thu ngân đã xem và nói là không phải.
   return { ...giftWithoutBill(voucher, at, programs, today, true), soBillNhap: so, mucTang: { lucPhat: runningAt(at, programs, today).map(p => ({ id: p.id, muc: p.dieuKien })), khongPhai: found.map(x => x.bill.transNum) } };

@@ -12,11 +12,10 @@ const dateVN = (iso) => (iso || '').slice(0, 10).split('-').reverse().join('/');
 const timeVN = (value) => new Date(value).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
 const agoText = (minutes) => (minutes < 60 ? `${minutes} phút trước` : minutes < 1440 ? `${Math.floor(minutes / 60)} giờ trước` : `${Math.floor(minutes / 1440)} ngày trước`);
 const tail = (x) => (x.transNum ? `...${x.transNum.slice(-8)}` : x.soBillNhap ? `...${x.soBillNhap.slice(-8)}, chờ bill về` : 'không nhập');
-const FRESH_MINUTES = 60; // bill mua lâu hơn thì có thể là bill quầy khác trùng số, thu ngân phải tự chọn
 const NHU_DA_NHAP = '__nhu_da_nhap__'; // chọn phát theo số bill đã nhập, bill chưa về
 
 const BILL_CODE = /^\d{3}[A-Z0-9]{15}$/i; // số bill đầy đủ: quét mã vạch in trên bill thì vào ô số bill
-const EMPTY = { code: '', cachNhap: 'GO_TAY', voucher: null, voucherError: '', so: '', bills: null, chuaVe: false, chosen: '', billError: '', phone: '' };
+const EMPTY = { code: '', cachNhap: 'GO_TAY', voucher: null, voucherError: '', so: '', bills: null, chuaVe: false, ghiChu: '', pick: false, chosen: '', billError: '', phone: '' };
 const CACH_NHAP = { MAY_QUET: 'máy quét', CAMERA: 'camera', GO_TAY: 'gõ tay' };
 
 const BIG_INPUT = { fontSize: 20, padding: '10px 12px', width: '100%', minWidth: 0, flex: 1 };
@@ -42,6 +41,8 @@ export default function VoucherIssuePage() {
   const [so, setSo] = useState('');
   const [bills, setBills] = useState(null);
   const [chuaVe, setChuaVe] = useState(false); // bill của khách có thể chưa về máy chủ: được phát theo số vừa nhập
+  const [ghiChu, setGhiChu] = useState(''); // lý do không phát được theo số vừa nhập, hiện kèm các bill trùng số
+  const [pick, setPick] = useState(false); // thu ngân phải tự chọn bill
   const [chosen, setChosen] = useState('');
   const [billError, setBillError] = useState('');
   const [finding, setFinding] = useState(false);
@@ -67,14 +68,13 @@ export default function VoucherIssuePage() {
   const programs = info ? info.programs.filter(p => p.maDiems.includes(maDiem)) : [];
   const billRequired = programs.length > 0 && programs.every(p => p.batBuocBill);
   const bill = bills?.find(b => b.transNum === chosen) || null;
-  const pick = !!bills && bills.length > 0 && (bills.length > 1 || (chuaVe && bills[0].phutTruoc > FRESH_MINUTES)); // phải tự chọn bill
   const unseen = chuaVe && chosen === NHU_DA_NHAP;
   billOk.current = !!bill?.ok || unseen;
   const wrongValue = bill?.ok && voucher && voucher.menhGia !== bill.menhGia;
   const ready = !!voucher && (so.trim() ? unseen || (!!bill?.ok && !wrongValue) : !billRequired);
 
   function resetVoucher() { lookup.current.code += 1; setChecking(false); setVoucher(null); setVoucherError(''); }
-  function resetBills() { lookup.current.bill += 1; setFinding(false); setBills(null); setChuaVe(false); setChosen(''); setBillError(''); }
+  function resetBills() { lookup.current.bill += 1; setFinding(false); setBills(null); setChuaVe(false); setGhiChu(''); setPick(false); setChosen(''); setBillError(''); }
 
   function clearForm() {
     setCode(''); setCachNhap('GO_TAY'); resetVoucher();
@@ -128,13 +128,13 @@ export default function VoucherIssuePage() {
     }
     if (old.so !== so) { // máy quét vừa gõ vào ô số bill: trả lại bill đang chọn, đang tìm dở thì tìm lại
       resetBills();
-      setSo(old.so); setBills(old.bills); setChuaVe(old.chuaVe); setChosen(old.chosen); setBillError(old.billError);
+      setSo(old.so); setBills(old.bills); setChuaVe(old.chuaVe); setGhiChu(old.ghiChu); setPick(old.pick); setChosen(old.chosen); setBillError(old.billError);
       if (old.finding) findBill(old.so);
     }
     if (broken) { setCode(''); resetVoucher(); setVoucherError(UNIKEY); codeRef.current?.focus(); return; }
     readVoucherCode(text, 'MAY_QUET');
   }
-  useBarcodeScanner({ enabled: !!maDiem, onStart: () => { before.current = { code, cachNhap, voucher, voucherError, checking, so, bills, chuaVe, chosen, billError, finding, phone, saving }; }, onScan });
+  useBarcodeScanner({ enabled: !!maDiem, onStart: () => { before.current = { code, cachNhap, voucher, voucherError, checking, so, bills, chuaVe, ghiChu, pick, chosen, billError, finding, phone, saving }; }, onScan });
 
   async function findBill(value = so) {
     if (!value.trim()) return;
@@ -148,7 +148,8 @@ export default function VoucherIssuePage() {
       setBills(data.bills);
       setChuaVe(!!data.chuaVe);
       if (!data.bills.length) { setChosen(NHU_DA_NHAP); phoneRef.current?.focus(); }
-      else if (data.bills.length === 1 && (!data.chuaVe || data.bills[0].phutTruoc <= FRESH_MINUTES)) { setChosen(data.bills[0].transNum); phoneRef.current?.focus(); }
+      else if (data.chon) { setChosen(data.chon); phoneRef.current?.focus(); }
+      else { setPick(true); setGhiChu(data.ghiChu || ''); }
     } catch (err) {
       if (turn !== lookup.current.bill) return;
       setBillError(err.message);
@@ -164,7 +165,7 @@ export default function VoucherIssuePage() {
     setSaving(true);
     setSaveError('');
     try {
-      const data = await api.post('/voucher-issue', { code, cachNhap, transNum: so.trim() && !unseen ? chosen : '', ...(unseen ? { soBillNhap: so } : {}), soDienThoai: phone, maDiem });
+      const data = await api.post('/voucher-issue', { code, cachNhap, transNum: so.trim() && !unseen ? chosen : '', ...(unseen ? { soBillNhap: so, daXem: bills.map(b => b.transNum) } : {}), soDienThoai: phone, maDiem });
       setInfo(old => ({ ...old, homNay: data.homNay }));
       clearForm();
       setDone(`Đã phát voucher ${data.maVoucher}, ${vn(data.menhGia)} đ, ${data.transNum ? `cho bill ${data.transNum}` : data.soBillNhap ? `cho bill ...${data.soBillNhap.slice(-8)}, bill về sẽ tự đối soát` : 'không nhập số bill'}. Đưa voucher cho khách.`);
@@ -246,7 +247,8 @@ export default function VoucherIssuePage() {
             )}
             {pick && (
               <>
-                <p className="hint">Nhìn giờ mua và số tiền trên bill của khách để chọn.</p>
+                {ghiChu && <p className="form-error" style={{ fontSize: 14 }}>{ghiChu}</p>}
+                <p className="hint">{ghiChu ? 'Quầy khác có bill trùng 8 số cuối. Chỉ chọn khi đúng giờ mua và số tiền trên bill của khách.' : 'Nhìn giờ mua và số tiền trên bill của khách để chọn.'}</p>
                 {bills.map(b => (
                   <label key={b.transNum} style={option(chosen === b.transNum)}>
                     <input type="radio" name="bill" style={{ width: 'auto', marginTop: 4 }} checked={chosen === b.transNum} onChange={() => { setChosen(b.transNum); setSaveError(''); }} />
