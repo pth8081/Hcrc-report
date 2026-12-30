@@ -54,7 +54,7 @@ const PAGE_INFO = {
     columns: (
       <ul>
         <li>Cột <code>Ngày/tháng</code> (hoặc <code>Ngày</code>) + <code>Điểm</code> (mã siêu
-          thị) — BẮT BUỘC, chỉ tiêu THEO NGÀY.</li>
+          thị) — BẮT BUỘC, chỉ tiêu THEO NGÀY. Ngày ghi đủ 8 chữ số, vd 01/01/2027 là <code>20270101</code>.</li>
         <li>Cột <code>Nhóm điểm</code> (TUỲ CHỌN) — ghi chú tham khảo, báo cáo hiện KHÔNG
           dùng.</li>
         <li>Cột <code>Doanh thu</code> + <code>Bill</code> — PHẢI điền ĐỦ CẢ 2 CÙNG LÚC trên
@@ -68,7 +68,7 @@ const PAGE_INFO = {
     columns: (
       <ul>
         <li>Cột <code>Kỳ</code> (ngày áp dụng) + <code>Mã đối tượng chứa</code> (mã siêu thị)
-          — BẮT BUỘC, chỉ tiêu THEO NGÀY.</li>
+          — BẮT BUỘC, chỉ tiêu THEO NGÀY. Ngày ghi đủ 8 chữ số, vd 01/01/2027 là <code>20270101</code>.</li>
         <li>Cột <code>Mã loại chỉ tiêu</code>: <code>"01"</code> = Doanh thu, <code>"03"</code> =
           Giao dịch (Bill) — mỗi DÒNG chỉ mang 1 loại, hệ thống tự GHÉP các dòng cùng (Kỳ, Mã đối
           tượng chứa) lại.</li>

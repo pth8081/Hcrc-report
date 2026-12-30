@@ -43,6 +43,7 @@ const {
   buildGenericTemplate, buildGenericExport,
   PERIOD_RE, PERIOD_DATE_RE, TRANG_THAI_VALUES
 } = require('../../lib/salesTargetsImport');
+const { shortDateQuestion } = require('../../lib/shortDates');
 const { logAction } = require('../../lib/auditLog');
 const { bulkDeleteRoute } = require('../../lib/bulkDelete');
 const {
@@ -266,7 +267,7 @@ router.post('/import', requireMenuEdit(menuCode), upload.single('file'), async (
     }
     const blocked = replaceBlockedByErrors(req.body, rowErrors);
     if (blocked) return res.status(400).json(blocked);
-    const question = duplicates.question();
+    const question = shortDateQuestion(req.body, parsed.shortDates) || duplicates.question();
     if (question) return res.json(question);
 
     const pool = await getPool('DWH_TARGET_IMPORTER');
@@ -301,7 +302,7 @@ router.post('/import', requireMenuEdit(menuCode), upload.single('file'), async (
     // mở lại 1 siêu thị đã đóng (xem chú thích trong lib/salesTargetsImport.js).
     await upsertSalesTargets(pool, domain, rows, req.admin.username, { preserveTrangThaiIfUnspecified: true });
     await deleteByIds(() => pool.request(), 'dwh.SalesTargets', plan.toDelete);
-    await logAction(req, { module: 'Nhập chỉ tiêu', actionType: 'NHAP_CHI_TIEU', targetObject: domain, description: `Nhập file chỉ tiêu domain "${domain}" (tháng ${months.join(', ')}): ${planText(plan)}` });
+    await logAction(req, { module: 'Nhập chỉ tiêu', actionType: 'NHAP_CHI_TIEU', targetObject: domain, description: `Nhập file chỉ tiêu domain "${domain}" (tháng ${months.join(', ')}): ${planText(plan)}${parsed.shortDates?.size ? '. Ngày trong file thiếu số 0, người nhập đã xác nhận tháng' : ''}` });
     // CẢNH BÁO (không chặn) mã EntityCode nào trong file không khớp bất kỳ
     // chi nhánh nào đang có dữ liệu đồng bộ thật — xem chú thích
     // findUnknownEntityCodes() trong lib/salesTargetsImport.js. Chạy SAU khi

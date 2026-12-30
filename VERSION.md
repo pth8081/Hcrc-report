@@ -57,6 +57,14 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 17.8 — File chỉ tiêu theo ngày: tự hiểu ngày thiếu số 0, hỏi lại trước khi nhập
+
+Người dùng yêu cầu 30/12/2026, sau khi file chỉ tiêu T1/2027 ghi `2027101` bị chặn cả 1.116 dòng.
+
+- Trang ETL "Chỉ tiêu HCRC" và "Chỉ tiêu Lãnh đạo Tập đoàn": ngày thiếu số 0 thì hỏi "File này là chỉ tiêu tháng 01/2027 đúng không?", kèm số dòng, ngày đầu, ngày cuối. Đồng ý mới nhập.
+- Số có 2 cách hiểu (`2027101` là 01/01 hoặc 01/10) thì chọn theo tháng của các dòng khác trong file. Không phân biệt được thì nêu cả 2 cách hiểu để người nhập xem, hoặc báo lỗi dòng đó.
+- File ghi đủ 8 chữ số thì nhập như cũ, không hỏi thêm. Không đổi CSDL, không đổi số liệu báo cáo.
+
 ## 17.7 — "Phát voucher": khách nhận voucher trong 60 phút sau khi mua
 
 Người dùng chốt 30/12/2026.

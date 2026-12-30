@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 17.8 — File chỉ tiêu theo ngày: tự hiểu ngày thiếu số 0
+
+**Không đổi CSDL**, không cần build rp-user. Lên từ bản cũ hơn 17.7 thì phải chạy cả 2 bước SQL của bản 17.5 và 17.7 trước.
+
+1. Up code, kiểm tra có file: `ls /opt/Hcrc-report/etl/lib/shortDates.js`.
+2. `cd /opt/Hcrc-report/etl-admin && npm run build`.
+3. `sudo -u hcrc -H pm2 restart hcrc-etl`.
+
+Kiểm tra: trang ETL "Chỉ tiêu HCRC", chọn 1 file ghi ngày thiếu số 0 rồi bấm "Nhập chỉ tiêu": hiện câu hỏi tháng. Bấm "Không đúng, để sửa file" thì không nhập gì.
+
+---
+
 ## 17.7 — "Phát voucher": khách nhận voucher trong 60 phút sau khi mua
 
 **Chạy SQL trước khi khởi động lại.** Chưa chạy bước 1 của bản 17.5 trên `HCRC_RP` thì chạy cả bước đó.

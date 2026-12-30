@@ -68,6 +68,35 @@ function DuplicateQuestion({ data, onAnswer }) {
   );
 }
 
+// Ngày trong file thiếu số 0 (2027101): hỏi đúng tháng rồi mới nhập (etl/lib/shortDates.js).
+function ShortDateQuestion({ data, onAnswer }) {
+  return (
+    <>
+      <h3>File này là chỉ tiêu tháng {data.months.map(m => m.month).join(', ')} đúng không?</h3>
+      <p>Cột ngày của <strong>{fmt(data.count)} dòng</strong> bị thiếu số 0. Hệ thống hiểu như sau:</p>
+      <ul>
+        {data.months.map(m => (
+          <li key={m.month}>
+            Tháng <strong>{m.month}</strong>, {fmt(m.rows)} dòng: {m.from.text} là ngày <strong>{m.from.date}</strong>
+            {m.to.text !== m.from.text && <>, {m.to.text} là ngày <strong>{m.to.date}</strong></>}
+          </li>
+        ))}
+      </ul>
+      {data.unsure.length > 0 && (
+        <div className="form-error">
+          <p>Kiểm tra kỹ, các số này có 2 cách hiểu:</p>
+          <ul>{data.unsure.map(t => <li key={t}>{t}</li>)}</ul>
+        </div>
+      )}
+      <p><strong>Không đúng</strong>: chưa nhập gì. Sửa cột ngày đủ 8 chữ số, ví dụ 20270101, rồi nhập lại.</p>
+      <div className="modal-actions">
+        <button type="button" onClick={() => onAnswer({ acceptShortDates: 'true' })}>Đúng, nhập file</button>
+        <button type="button" onClick={() => onAnswer(null)}>Không đúng, để sửa file</button>
+      </div>
+    </>
+  );
+}
+
 // Danh sách ghi chú/lỗi kèm tiêu đề, dùng chung cho mọi trang nhập file.
 export function ImportNotes({ title, items }) {
   if (!items?.length) return null;
@@ -105,7 +134,7 @@ export function ImportCounts({ result, label }) {
   );
 }
 
-const QUESTIONS = { core: CoreQuestion, duplicates: DuplicateQuestion };
+const QUESTIONS = { core: CoreQuestion, duplicates: DuplicateQuestion, shortDates: ShortDateQuestion };
 
 // Khung nhập file dùng chung cho MỌI trang nhập file (bản 14.62): chọn file, tuỳ chọn "Thay toàn bộ",
 // hỏi lại trước khi xoá dòng cũ, hiện lỗi. Máy chủ quyết định khi nào phải hỏi (needsConfirm).

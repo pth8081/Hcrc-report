@@ -62,6 +62,7 @@ const { numberRow, readNumber } = require('./numberCell');
 const { sql } = require('../db');
 const { guardZipBombSize } = require('./fileSignature');
 const { identicalRowNote } = require('./importPlan');
+const { readingsOf, resolveShortDates, dateVN } = require('./shortDates');
 
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const PERIOD_DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -124,12 +125,36 @@ function parseFlexibleDate(raw) {
   return null;
 }
 
-/** Lý do không đọc được ngày, nêu đúng giá trị trong file. Thiếu số 0 (2027101) thì không tự đoán: có thể là 01/01 hoặc 01/10. */
+const cellText = (raw) => { const v = extractCellValue(raw); return v === null || v === undefined || v instanceof Date ? '' : String(v).trim().replace(/\.0+$/, ''); };
+
+/**
+ * Đọc cột ngày của cả file: như parseFlexibleDate(), thêm số thiếu số 0 (2027101) thì hiểu theo các dòng còn lại (lib/shortDates.js).
+ * used: các số thiếu số 0 đã đọc được, route phải hỏi người nhập trước khi ghi.
+ */
+function dateColumnReader(sheet, headerRow, col) {
+  const values = [];
+  sheet.eachRow((row, rowNumber) => { if (rowNumber > headerRow) values.push(row.getCell(col).value); });
+  const resolved = resolveShortDates(values.map(v => cellText(v) || parseFlexibleDate(v) || ''), parseFlexibleDate);
+  const used = new Map();
+  const read = (raw) => {
+    const full = parseFlexibleDate(raw);
+    const text = cellText(raw);
+    const short = full ? null : resolved.get(text);
+    if (!short) return full;
+    if (!used.has(text)) used.set(text, { ...short, rows: 0 });
+    used.get(text).rows++;
+    return short.iso;
+  };
+  return { read, used };
+}
+
+/** Lý do không đọc được ngày, nêu đúng giá trị trong file. */
 function dateErrorText(raw) {
   const v = extractCellValue(raw);
   const text = v === null || v === undefined ? '' : String(v).trim();
   if (!text) return 'để trống';
-  if (/^20\d{4,5}$/.test(text)) return `đang là "${text}", chỉ có ${text.length} chữ số. Phải đủ 8 chữ số NămThángNgày, tháng và ngày luôn 2 chữ số. Ví dụ ngày 01/01/2027 ghi là 20270101`;
+  const maybe = readingsOf(cellText(raw)).map(dateVN);
+  if (/^20\d{4,5}$/.test(text)) return `đang là "${text}", chỉ có ${text.length} chữ số${maybe.length ? `, không chắc là ngày ${maybe.join(' hay ')}` : ''}. Phải đủ 8 chữ số NămThángNgày, tháng và ngày luôn 2 chữ số. Ví dụ ngày 01/01/2027 ghi là 20270101`;
   return `đang là "${text.slice(0, 30)}", không đọc được. Cần ô dạng ngày hoặc số YYYYMMDD, ngày phải có thật (31/09 là không có)`;
 }
 
@@ -327,11 +352,12 @@ function parseLdtdDailyShape(sheet, detected) {
 
   const rows = [];
   const rowErrors = [];
+  const dates = dateColumnReader(sheet, headerRow, dateCol);
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber <= headerRow) return;
     const entityCodeRaw = row.getCell(diemCol).value;
     const entityCode = entityCodeRaw != null ? String(extractCellValue(entityCodeRaw)).trim() : '';
-    const dateISO = parseFlexibleDate(row.getCell(dateCol).value);
+    const dateISO = dates.read(row.getCell(dateCol).value);
     if (!entityCode && !dateISO) return; // dòng trống bỏ qua, không tính là lỗi
 
     if (!entityCode) { rowErrors.push(`Dòng ${rowNumber}: thiếu "Điểm" (mã siêu thị)`); return; }
@@ -360,7 +386,7 @@ function parseLdtdDailyShape(sheet, detected) {
     rows.push({ rowNumber, entityCode, periodMonth: new Date(`${dateISO}T00:00:00Z`), targets });
   });
 
-  return { rows, rowErrors, hasColumn: (key) => ['ChiTieuDoanhThu', 'ChiTieuGiaoDich'].includes(key) || (key === 'NhomDiem' && nhomDiemCol !== -1) };
+  return { rows, rowErrors, shortDates: dates.used, hasColumn: (key) => ['ChiTieuDoanhThu', 'ChiTieuGiaoDich'].includes(key) || (key === 'NhomDiem' && nhomDiemCol !== -1) };
 }
 
 // ---- (3) Định dạng "hcrc-daily" — mẫu file thật đội HCRC gửi ------------
@@ -396,11 +422,12 @@ function parseHcrcDailyShape(sheet, detected, duplicates) {
   const groups = new Map(); // "dateISO|entityCode" -> { entityCode, periodMonth, targets }
   const order = [];
   const rowErrors = [];
+  const dates = dateColumnReader(sheet, headerRow, kyCol);
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber <= headerRow) return;
     const entityCodeRaw = row.getCell(maDoiTuongCol).value;
     const entityCode = entityCodeRaw != null ? String(extractCellValue(entityCodeRaw)).trim() : '';
-    const dateISO = parseFlexibleDate(row.getCell(kyCol).value);
+    const dateISO = dates.read(row.getCell(kyCol).value);
     if (!entityCode && !dateISO) return; // dòng trống bỏ qua, không tính là lỗi
 
     if (!entityCode) { rowErrors.push(`Dòng ${rowNumber}: thiếu "Mã đối tượng chứa"`); return; }
@@ -442,10 +469,10 @@ function parseHcrcDailyShape(sheet, detected, duplicates) {
 
   const rows = order.map(key => groups.get(key)).filter(g => Object.keys(g.targets).length > 0);
   // Mẫu "dài": file không có dòng của loại chỉ tiêu nào thì giữ giá trị cũ của loại đó.
-  return { rows, rowErrors, hasColumn: (key) => key === 'LoaiDoiTuongChua' && loaiDoiTuongCol !== -1 };
+  return { rows, rowErrors, shortDates: dates.used, hasColumn: (key) => key === 'LoaiDoiTuongChua' && loaiDoiTuongCol !== -1 };
 }
 
-// { rows: [{entityCode, periodMonth: Date, targets: {...}}], rowErrors: string[], hasColumn(key) }
+// { rows: [{entityCode, periodMonth: Date, targets: {...}}], rowErrors: string[], hasColumn(key), shortDates (2 mẫu theo ngày) }
 async function parseSalesTargetsFile(buffer, duplicates) {
   guardZipBombSize(buffer, MAX_UNCOMPRESSED_BYTES);
   const workbook = new ExcelJS.Workbook();

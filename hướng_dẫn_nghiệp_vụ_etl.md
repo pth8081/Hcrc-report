@@ -86,12 +86,16 @@ Chỉ tiêu nhập **theo ngày**.
 
 | Cột | Bắt buộc | Ý nghĩa |
 |---|---|---|
-| Ngày/tháng (hoặc Ngày) | Có | Ngày áp dụng |
+| Ngày/tháng (hoặc Ngày) | Có | Ngày áp dụng, ghi đủ 8 chữ số: 01/01/2027 là `20270101`. Hoặc dùng ô dạng ngày |
 | Điểm | Có | Mã siêu thị |
 | Doanh thu, Bill | Có, đủ cả 2 | Chỉ lấy số nguyên |
 | Nhóm điểm | Không | Ghi chú, báo cáo không dùng |
 
 Báo cáo hiện "—" ở cột chỉ tiêu hoặc % đạt nghĩa là siêu thị đó chưa có chỉ tiêu, không phải lỗi báo cáo.
+
+**Ngày thiếu số 0 (bản 17.8), áp dụng cho cả "Chỉ tiêu HCRC":** file ghi `2027101` thay vì `20270101` thì hệ thống hỏi "File này là chỉ tiêu tháng 01/2027 đúng không?", kèm
+số dòng, ngày đầu và ngày cuối đã hiểu. Bấm "Đúng, nhập file" thì nhập, bấm "Không đúng, để sửa file" thì chưa nhập gì. `2027101` có thể là 01/01 hoặc 01/10, hệ thống chọn theo
+tháng của các dòng khác trong file. Cả file không có gì để phân biệt thì hộp hỏi ghi đỏ cả 2 cách hiểu. File có cả tháng 1 và tháng 10 thì dòng đó báo lỗi, phải sửa đủ 8 chữ số.
 
 ### Chỉ tiêu HCRC
 Quyền xem: `sales-targets-hcrc`
@@ -103,7 +107,7 @@ Chỉ tiêu nhập **theo ngày**.
 
 | Cột | Bắt buộc | Ý nghĩa |
 |---|---|---|
-| Kỳ | Có | Ngày áp dụng |
+| Kỳ | Có | Ngày áp dụng, ghi đủ 8 chữ số: 01/01/2027 là `20270101` |
 | Mã đối tượng chứa | Có | Mã siêu thị |
 | Mã loại chỉ tiêu | Có | `01` = doanh thu, `03` = giao dịch (bill) |
 | Giá trị chỉ tiêu | Có | Giá trị của loại chỉ tiêu ở dòng đó |
