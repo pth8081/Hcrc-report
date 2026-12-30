@@ -6,7 +6,7 @@ const { requireAuth, requireMenuAccess } = require('../lib/auth');
 const { loadDiemStkMapping } = require('../lib/diemStkMapping');
 const { loadPrograms } = require('../lib/tichDiemRunner');
 const { conditionText } = require('../lib/tichDiemVoucher');
-const { lookupVoucher } = require('../lib/internalApiClient');
+const { lookupVoucher } = require('../lib/voucherIssueDsmart');
 const { logAction } = require('../lib/auditLog');
 const { vn, dateVN, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, inOtherRanges } = require('../lib/voucherIssueRules');
 const store = require('../lib/voucherIssueStore');
@@ -24,7 +24,7 @@ const handle = (fn) => async (req, res, next) => {
     if (err.isInvalidInput) return res.status(err.status || 400).json({ error: err.message });
     if (err.isServiceUnavailable) {
       console.error('⛔ [Phát voucher]', err.message);
-      return res.status(503).json({ error: 'Chưa tra được trên DSMART. Thử lại sau 1 phút, vẫn lỗi thì báo IT.' });
+      return res.status(503).json({ error: err.userMessage || 'Chưa tra được trên DSMART. Thử lại sau 1 phút, vẫn lỗi thì báo IT.' });
     }
     next(err);
   }

@@ -333,7 +333,7 @@ Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) các bảng sau c�
 | `dbo.STRANS` | Dòng hàng của bill bán lẻ: giá trị bill không quẹt thẻ (chương trình voucher) |
 | `dbo.PMCRDINF` | Voucher: mệnh giá, hạn, đã tiêu chưa (trang "Phát voucher") |
 
-Trang "Phát voucher" tra DSMART qua `hcrc-api-server`, dùng nguồn dữ liệu đã chọn ở api-admin, "Cấu hình Voucher", dòng `default`. Tài khoản của nguồn này cần quyền SELECT trên `PMCRDINF`, `TRANSHDR`, `STRANS`, `CRDTRANS`: chạy `deploy/cap-quyen-doc-dsmart16-phat-voucher.sql`. Lưu lần phát vào `app.VoucherIssues` thì dùng tài khoản HCRC_RP đang có, không cần cấp thêm.
+Trang "Phát voucher" đọc DSMART16 bằng **tài khoản riêng của hệ thống báo cáo** (`rp_voucher_reader`, chỉ đọc, bản 17.1), khai ở `rp-server/.env`, các dòng `DSMART_VOUCHER_*`. Không dùng chung với API voucher của đối tác. Tạo tài khoản: `deploy/tai-khoan-doc-dsmart16-cho-report.sql`. Lần phát lưu vào `app.VoucherIssues` ở HCRC_RP bằng tài khoản report đang có, báo cáo đọc từ đó để đối chiếu.
 Voucher đã tiêu: `dwh.ReportFacts`, domain `voucher_thu_hoi` (tiêu ở quầy, 15 phút 1 lần) và `api.VoucherRedemptions` ở HCRC_API (tiêu qua app).
 
 | Bảng của HCRC | Nội dung |
@@ -348,7 +348,7 @@ DSMART16 chỉ giữ bill tháng này. Sổ điểm của HCRC giữ lại mãi,
 
 Code: `etl/lib/loyaltyCalc.js` (công thức), `etl/jobs/loyaltyPoints.js` (job), `etl/lib/loyaltyBalance.js` (số dư trước khi tích, điểm tiêu), `etl/lib/loyaltyCards.js` (danh sách thẻ), `etl/lib/loyaltyStore.js` (bật tắt job), `etl/lib/loyaltyPreview.js` và `etl-admin/src/lib/loyaltyPreview.js` (tính thử, dự phóng), `etl/routes/admin/loyaltyPrograms.js`, `etl-admin/src/pages/LoyaltyProgramsPage.jsx`,
 `rp-server/lib/tichDiemRunner.js` (báo cáo), `rp-server/lib/tichDiemVoucher.js` (cột và cách cộng của chương trình voucher), `rp-server/lib/tichDiemUocTinh.js` (ước tính ngày quá khứ, công thức giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/jobs/loyaltyMailer.js` (email).
-Phát voucher: `etl/lib/loyaltyRetailBills.js` (bill không quẹt thẻ), `api-server/lib/voucherIssueLookup.js` (tra DSMART), `rp-server/routes/voucherIssue.js`, `rp-server/lib/voucherIssueRules.js` (điều kiện, giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/lib/voucherIssueStore.js`, `rp-server/lib/tichDiemPhatVoucher.js` (đối soát), `rp-user/src/modules/voucher-issue/VoucherIssuePage.jsx`.
+Phát voucher: `etl/lib/loyaltyRetailBills.js` (bill không quẹt thẻ), `rp-server/lib/voucherIssueDsmart.js` (tra DSMART), `api-server/lib/voucherIssueLookup.js` (voucher tiêu qua app), `rp-server/routes/voucherIssue.js`, `rp-server/lib/voucherIssueRules.js` (điều kiện, giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/lib/voucherIssueStore.js`, `rp-server/lib/tichDiemPhatVoucher.js` (đối soát), `rp-user/src/modules/voucher-issue/VoucherIssuePage.jsx`.
 
 ## 3. Triển khai
 
@@ -361,7 +361,7 @@ Làm đúng thứ tự, CSDL trước, code sau.
 5. `cd etl && node scripts/seedLoyaltyPointsJob.js`: tạo job, đang tắt.
 6. `cd rp-server && node scripts/seedTichDiemReport.js`: tạo báo cáo ở menu "Báo cáo MKT".
 7. rp-user, Hệ thống → Phân quyền: gán quyền xem báo cáo. ETL, "Vai trò": gán quyền trang "Chương trình tích điểm".
-8. Có phát voucher ở quầy: chạy `deploy/cap-quyen-doc-dsmart16-phat-voucher.sql` trên DSMART16; `rp-server/.env` phải có `INTERNAL_API_SERVER_URL` và `INTERNAL_API_SECRET`, giống bên `api-server/.env` (trang "Upload cảnh báo hàng tồn" đang dùng chung). Phân quyền: gán menu "Phát voucher" cho vai trò thu ngân.
+8. Có phát voucher ở quầy: chạy `deploy/tai-khoan-doc-dsmart16-cho-report.sql` trên DSMART16, khai 7 dòng `DSMART_VOUCHER_*` vào `rp-server/.env` rồi khởi động lại `hcrc-rp-server`. Báo cáo đối chiếu cần thêm voucher tiêu qua app: `rp-server/.env` phải có `INTERNAL_API_SERVER_URL` và `INTERNAL_API_SECRET`, giống bên `api-server/.env` (trang "Upload cảnh báo hàng tồn" đang dùng chung). Phân quyền: gán menu "Phát voucher" cho vai trò thu ngân.
 
 ## 4. Kiểm tra
 
@@ -369,5 +369,5 @@ Làm đúng thứ tự, CSDL trước, code sau.
 2. Tạo 1 chương trình bắt đầu hôm nay: dòng "Job đồng bộ" chuyển sang "Đang bật", sau khoảng 5 phút cột "Bill đạt" có số.
 3. Mở báo cáo, lấy 1 bill, đối chiếu giá trị và điểm DSMART tự tích trên DSMART, rồi tính tay theo mục 1.2.
 4. Bấm "Xuất Excel gộp tất cả sheet": file có 4 sheet (chương trình voucher: 6 sheet), dòng trả hàng màu đỏ.
-5. Đăng nhập tài khoản thu ngân, mở "Phát voucher": thấy đúng siêu thị và chương trình. Quét 1 voucher thật chưa tiêu: hiện mệnh giá và hạn dùng. Nhập số cuối 1 bill của hôm nay: hiện đúng giờ mua và số tiền trên bill. Báo "Chưa tra được trên DSMART" thì xem log `hcrc-api-server` và `hcrc-rp-server`.
+5. Đăng nhập tài khoản thu ngân, mở "Phát voucher": thấy đúng siêu thị và chương trình. Quét 1 voucher thật chưa tiêu: hiện mệnh giá và hạn dùng. Nhập số cuối 1 bill của hôm nay: hiện đúng giờ mua và số tiền trên bill. Báo "Chưa tra được trên DSMART" hoặc "chưa được khai tài khoản đọc DSMART" thì xem log `hcrc-rp-server`.
 6. Phát thử 1 tờ, mở sheet "Đối chiếu phát voucher" và "Theo người phát", rồi bấm "Thu lại voucher".

@@ -9,7 +9,7 @@
 // y hệt giá trị bên api-server/.env) — ĐƠN GIẢN HƠN cơ chế HMAC/API key dành
 // cho đối tác ngoài (lib/externalReportClient.js), vì đây là 2 service NỘI
 // BỘ tin cậy lẫn nhau, không phải đối tác không biết trước.
-// Bản 17.0: dùng thêm cho trang "Phát voucher" (api-server/routes/internal/voucherIssue.js).
+// Bản 17.0: dùng thêm cho phần đối soát phát voucher (api-server/routes/internal/voucherIssue.js).
 const TIMEOUT_MS = 30000;
 
 async function callInternal(path, body) {
@@ -51,9 +51,7 @@ async function callInternal(path, body) {
 // options: { missing, replaceAll, confirmToken } — xem api-server/lib/stockAlertThresholdsEtlWrite.js.
 const pushStockAlertThresholds = (rows, importedBy, options = {}) => callInternal('stock-alert-thresholds', { rows, importedBy, ...options });
 
-// Tra voucher và bill trên DSMART, chỉ đọc — xem api-server/lib/voucherIssueLookup.js.
-const lookupVoucher = (code, { exact = false } = {}) => callInternal('voucher-issue/voucher', { code, exact });
-const lookupBills = async (query) => (await callInternal('voucher-issue/bills', query)).bills;
+// Voucher tiêu qua app của đối tác, chỉ đọc — xem api-server/lib/voucherIssueLookup.js.
 const listAppRedeemed = async (query) => (await callInternal('voucher-issue/app-redeemed', query)).vouchers;
 
-module.exports = { pushStockAlertThresholds, lookupVoucher, lookupBills, listAppRedeemed };
+module.exports = { pushStockAlertThresholds, listAppRedeemed };

@@ -248,7 +248,4 @@ async function redeemVoucher(barcode, consumerId, configKey = 'default') {
   return { result: 'alreadyUsed' };
 }
 
-/** Kết nối DSMART16 (Live) của cấu hình voucher, chỉ dùng để đọc. */
-const getVoucherPool = async (configKey = 'default') => getPoolForDataSource(await loadDataSourceId(configKey));
-
-module.exports = { getVoucherPool, fetchByCardId, blockReason, normalizeCardId, checkVoucher, redeemVoucher, ConfigError, NotFoundError, RedeemAuditFailedError };
+module.exports = { checkVoucher, redeemVoucher, ConfigError, NotFoundError, RedeemAuditFailedError };

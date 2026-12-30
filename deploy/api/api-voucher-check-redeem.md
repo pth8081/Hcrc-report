@@ -212,8 +212,8 @@ hiểu.
 ## Bước 4 — Cấu hình Voucher
 
 **Trước tiên (Bước 2b)**: cần 1 tài khoản SQL trên chính DSMART16 (Live)
-với quyền SELECT + UPDATE trên `dbo.PMCRDINF`, và CHỈ ĐỌC trên `TRANSHDR`,
-`STRANS`, `CRDTRANS` (trang "Phát voucher", bản 17.0) — chạy `api-db/grants-dsmart16-voucher.sql` (mẫu, nhớ đổi mật khẩu
+với quyền CHỈ ĐÚNG SELECT + UPDATE trên `dbo.PMCRDINF` (không được quyền gì
+khác) — chạy `api-db/grants-dsmart16-voucher.sql` (mẫu, nhớ đổi mật khẩu
 trước khi chạy thật) trên chính CSDL DSMART16 để tạo tài khoản này.
 
 Tất cả cấu hình máy chủ DSMART16 (kể cả `default` lúc setup lần đầu) làm

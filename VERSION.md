@@ -57,6 +57,14 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 17.1 — Trang "Phát voucher" dùng tài khoản DSMART riêng của report
+
+Người dùng yêu cầu 30/12/2026: trang nằm ở report thì dùng tài khoản khác, không đi qua API.
+
+- **Report tự đọc DSMART16** bằng tài khoản riêng `rp_voucher_reader`, chỉ đọc 4 bảng (`PMCRDINF`, `TRANSHDR`, `STRANS`, `CRDTRANS`), khai ở `rp-server/.env` (`DSMART_VOUCHER_*`). Trước đây nhờ `hcrc-api-server`, dùng chung tài khoản voucher của đối tác, tài khoản đó lại không đọc được bill.
+- Chưa khai tài khoản thì trang báo "Trang này chưa được khai tài khoản đọc DSMART. Báo IT.", các trang và báo cáo khác không bị ảnh hưởng.
+- API voucher của đối tác không đổi. Cách xét voucher và bill không đổi. Lần phát vẫn lưu ở HCRC_RP.
+
 ## 17.0 — Phát voucher giấy ở quầy, tự đối soát và gửi email cho MKT
 
 Người dùng xác nhận demo 30/12/2026. Chỉ dùng cho chương trình tặng voucher. Không ghi gì vào DSMART.

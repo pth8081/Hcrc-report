@@ -1,8 +1,8 @@
 // lib/voucherIssueStore.js — Đọc ghi sổ phát voucher (app.VoucherIssues) và gom mọi thông tin cần để xét 1 bill (bản 17.0, bc-tich-diem.md mục 1.13).
-// DSMART chỉ đọc, qua api-server (lib/internalApiClient.js). Chương trình và sổ đã tính nằm ở HCRC_DWH.
+// DSMART chỉ đọc, bằng tài khoản riêng (lib/voucherIssueDsmart.js). Chương trình và sổ đã tính nằm ở HCRC_DWH.
 const { sql, getPool } = require('../db');
 const { loadStoreScope } = require('./storeScope');
-const { lookupBills } = require('./internalApiClient');
+const { lookupBills } = require('./voucherIssueDsmart');
 const { addDays, isVoucher } = require('./voucherIssueRules');
 
 const nowVn = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');

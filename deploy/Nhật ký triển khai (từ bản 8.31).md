@@ -14,6 +14,25 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 17.1 — Trang "Phát voucher" dùng tài khoản DSMART riêng của report
+
+Không đổi CSDL của HCRC. Làm bước 1 và 2 trước khi khởi động lại.
+
+1. Máy chủ `172.16.70.20`, CSDL `DSMART16`, tài khoản DBA: mở file `deploy/tai-khoan-doc-dsmart16-cho-report.sql`, thay `DOI-MAT-KHAU` bằng mật khẩu tự đặt, chạy. Đúng thì ra 7 dòng "OK, đọc được". File tạo tài khoản `rp_voucher_reader`, chỉ đọc 4 bảng.
+2. Trên máy chủ report, chép 4 dòng kết nối của DWH (cùng máy `172.16.70.20`) sang tên mới, rồi thêm 3 dòng còn lại:
+   ```
+   cd /opt/Hcrc-report/rp-server
+   L=$(grep -E "^DWH_(SERVER|PORT|ENCRYPT|TRUST_CERT)=" .env | sed "s/^DWH_/DSMART_VOUCHER_/")
+   printf "\n%s\nDSMART_VOUCHER_DATABASE=DSMART16\nDSMART_VOUCHER_USER=rp_voucher_reader\nDSMART_VOUCHER_PASSWORD=\n" "$L" >> .env
+   nano .env
+   ```
+   Trong `nano`: kéo xuống cuối file, điền mật khẩu ở bước 1 sau `DSMART_VOUCHER_PASSWORD=`, đặt trong dấu nháy đơn. Lưu.
+3. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/voucherIssueDsmart.js` phải ra file.
+4. `cd /opt/Hcrc-report/rp-user && npm run build` (chỉ để hiện đúng số phiên bản).
+5. `sudo -u hcrc -H pm2 restart hcrc-rp-server hcrc-api-server`
+
+Kiểm tra: mở "Phát voucher", quét 1 voucher chưa tiêu thì hiện mệnh giá, nhập số cuối 1 bill hôm nay thì hiện giờ mua và số tiền. Báo lỗi thì gửi `sudo -u hcrc -H pm2 logs hcrc-rp-server --lines 50 --nostream | grep "Phát voucher"`.
+
 ## 17.0 — Phát voucher giấy ở quầy, tự đối soát và gửi email cho MKT
 
 **Có đổi CSDL. Chạy bước 1 và 2 TRƯỚC khi up code.**
@@ -27,9 +46,9 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 7. Trang báo cáo, Hệ thống → Phân quyền: gán menu "Phát voucher" cho vai trò thu ngân.
 8. ETL, "Chương trình tích điểm": mở chương trình tặng voucher, khai dải mã voucher, chọn có bắt buộc nhập số bill hay không. Chương trình đang chạy: sửa "Đối soát phát voucher từ ngày" thành ngày thu ngân bắt đầu dùng trang "Phát voucher", và chỉ khai dải mã của các tờ chưa phát tính tới ngày đó.
 
-**Cấp quyền đọc DSMART16 (làm trước bước 5):** máy chủ `172.16.70.20`, CSDL `DSMART16`, DBA chạy `deploy/cap-quyen-doc-dsmart16-phat-voucher.sql`. Tài khoản voucher `hcrc_voucher_svc` trước đây chỉ đọc được bảng `PMCRDINF`, thiếu bước này thì quét voucher được mà tìm bill báo "Chưa tra được trên DSMART". Kết quả phải ra 7 dòng "OK, đọc được".
+**Tài khoản đọc DSMART16:** làm theo bản 17.1 ở trên.
 
-Kiểm tra: đăng nhập tài khoản thu ngân, mở "Phát voucher", quét 1 voucher chưa tiêu thì hiện mệnh giá; nhập số cuối 1 bill hôm nay thì hiện đúng giờ và số tiền. Báo "Chưa tra được trên DSMART" thì gửi `sudo -u hcrc -H pm2 logs hcrc-api-server --lines 50 --nostream`.
+Kiểm tra: đăng nhập tài khoản thu ngân, mở "Phát voucher", quét 1 voucher chưa tiêu thì hiện mệnh giá; nhập số cuối 1 bill hôm nay thì hiện đúng giờ và số tiền. Báo "Chưa tra được trên DSMART" thì gửi `sudo -u hcrc -H pm2 logs hcrc-rp-server --lines 50 --nostream`.
 
 ## 16.9 — Nút xoá trên đầu bảng, "Thay toàn bộ" thay đúng cả danh sách
 
