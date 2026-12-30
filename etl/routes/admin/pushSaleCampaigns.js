@@ -21,6 +21,7 @@ const {
 } = require('../../lib/pushSaleImport');
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute, campaignLimit } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateQuestion, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText
 } = require('../../lib/importPlan');
@@ -391,6 +392,11 @@ router.post('/:id/skus/import', upload.single('file'), async (req, res, next) =>
     });
   } catch (err) { next(err); }
 });
+
+router.post('/:id/skus/bulk-delete', bulkDeleteRoute({
+  pool: POOL, table: 'dwh.PushSaleCampaignSkus', label: 'DELETED.MaHang', module: 'Chiến dịch Push Sale', actionType: 'XOA_SKU_CHIEN_DICH_PUSHSALE', what: 'mã hàng',
+  scope: campaignLimit(loadCampaignActiveStatus, CAMPAIGN_CLOSED_MESSAGE)
+}));
 
 router.delete('/:id/skus/:skuRowId', async (req, res, next) => {
   try {

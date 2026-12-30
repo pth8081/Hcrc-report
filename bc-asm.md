@@ -382,8 +382,8 @@ Trọng số vào 1 file):
 Bấm **"Tải file mẫu"** để lấy đúng khung 2 sheet này → điền → **"Nhập
 file Tồn min ASM"**. Mặc định: mã đã có thì cập nhật, mã mới thì thêm, mã
 không có trong file giữ nguyên; file thiếu cột nào thì giữ giá trị cũ của cột đó.
-Chọn "Thay toàn bộ" thì danh sách của (các) Mã điểm có trong từng sheet đúng bằng
-file (có hỏi lại trước khi xoá), Mã điểm khác giữ nguyên. Chi tiết: mục 16.1 của
+Chọn "Thay toàn bộ" thì danh sách của từng sheet đúng bằng file, kể cả file 1 dòng: Mã điểm
+không có trong file cũng bị xoá (có hỏi lại, bản 16.9); sheet không có dòng nào thì giữ nguyên. Chi tiết: mục 16.1 của
 `hướng_dẫn_báo_cáo.md`.
 
 File có dòng MaDiem là Kho (ở BẤT KỲ sheet nào) → bị từ chối CẢ FILE

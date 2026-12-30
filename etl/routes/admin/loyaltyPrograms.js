@@ -416,6 +416,21 @@ router.post('/:id/cards', handle(async (req, res) => {
   res.json({ added, updated: upserts.length - added, unchanged: rows.length - upserts.length, rowErrors, notes: [...(upserts.length ? [`Được tính ${dayText(from)}.`] : []), ...notes] });
 }));
 
+router.post('/:id/cards/bulk-delete', handle(async (req, res) => {
+  const pool = await getPool(POOL);
+  const p = await loadListProgram(req, res, pool);
+  if (!p) return;
+  const wanted = new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(m => String(m).trim().toUpperCase()));
+  if (!wanted.size) fail('Chưa chọn thẻ nào');
+  const removes = (await cardList.listCards(pool, p.id)).map(c => c.maThe.toUpperCase()).filter(m => wanted.has(m));
+  const from = effectiveDay(p, 'today');
+  if (removes.length) {
+    if (!await cardList.saveCards(pool, p, { removes, removeFrom: from })) fail(CONFLICT);
+    await logAction(req, { module: MODULE, actionType: 'BO_THE_CT_TICH_DIEM', targetObject: p.name, description: `Bỏ ${removes.length} thẻ khỏi "${p.name}" (Id ${p.id}), có hiệu lực ${dayText(from)}` });
+  }
+  res.json({ deleted: removes.length });
+}));
+
 router.delete('/:id/cards/:maThe', handle(async (req, res) => {
   const pool = await getPool(POOL);
   const p = await loadListProgram(req, res, pool);

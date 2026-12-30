@@ -73,8 +73,8 @@ export default function StockAlertUploadPage() {
       <p className="form-hint">
         Upload file Excel khai ngưỡng cảnh báo tồn kho — hệ thống sẽ đối chiếu tồn kho thật với
         đúng ngưỡng khai ở đây cho báo cáo "Cảnh báo hàng tồn". Mã hàng đã khai thì cập nhật, mã mới thì
-        thêm, mã không có trong file giữ nguyên. Chọn "Thay toàn bộ" thì chỉ thay ngưỡng của (các) siêu
-        thị có trong file.
+        thêm, mã không có trong file giữ nguyên. Chọn "Thay toàn bộ" thì danh sách trong
+        phạm vi của bạn sẽ đúng bằng file, dòng không có trong file bị xoá.
       </p>
 
       {stores === undefined ? (
@@ -142,7 +142,7 @@ export default function StockAlertUploadPage() {
           <div className="modal-body">
             <h3>Thay toàn bộ danh sách?</h3>
             <p>
-              Ngưỡng của siêu thị {question.stores.join(', ')}: danh sách cũ có <strong>{fmt(question.existingCount)} dòng</strong>,
+              Ngưỡng của {question.stores ? `siêu thị ${question.stores.join(', ')}` : 'tất cả siêu thị'}: danh sách cũ có <strong>{fmt(question.existingCount)} dòng</strong>,
               file mới có <strong>{fmt(question.fileCount)} dòng</strong>.
             </p>
             {question.deleteCount > 0 ? (

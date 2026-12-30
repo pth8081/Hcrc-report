@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
+import BulkDeleteBar from '../components/BulkDeleteBar';
 import { useRowSelection } from '../lib/useRowSelection';
 import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
@@ -24,7 +25,6 @@ export default function HubStoresPage() {
   const [deletingId, setDeletingId] = useState(null);
   const [togglingActiveId, setTogglingActiveId] = useState(null);
   const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function reload() {
     api.get('/hub-stores').then(setRows).catch(err => setError(err.message));
@@ -93,26 +93,6 @@ export default function HubStoresPage() {
     }
   }
 
-  async function deleteSelected() {
-    if (selection.selectedIds.size === 0) return;
-    if (!confirm(`Xoá ${selection.selectedIds.size} siêu thị HUB đã chọn?`)) return;
-    setBulkDeleting(true);
-    const failed = [];
-    try {
-      for (const id of selection.selectedIds) {
-        try {
-          await api.del(`/hub-stores/${id}`);
-        } catch (err) {
-          const row = rows.find(r => r.id === id);
-          failed.push(`${row?.maDiem || id}: ${err.message}`);
-        }
-      }
-      setError(failed.length ? `Không xoá được ${failed.length} siêu thị — ${failed.join('; ')}` : '');
-      selection.clear();
-      reload();
-    } finally { setBulkDeleting(false); }
-  }
-
 
   async function downloadTemplate() {
     setError('');
@@ -179,6 +159,7 @@ export default function HubStoresPage() {
         </button>
       </div>
 
+      <BulkDeleteBar selection={selection} url="/hub-stores" what="siêu thị" onDone={reload} onError={setError} />
       <DataTable
         columns={[
           { key: 'maDiem', label: 'Mã Điểm' },
@@ -203,14 +184,6 @@ export default function HubStoresPage() {
         rows={visibleRows}
         selection={selection}
       />
-
-      {selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
 
       <h2>Sửa / thêm 1 dòng</h2>
       <p>

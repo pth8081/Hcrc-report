@@ -16,6 +16,7 @@ const {
   parseNsoStoresFile, upsertNsoStores, buildNsoStoresTemplate, buildNsoStoresExport
 } = require('../../lib/nsoStoresImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
@@ -85,6 +86,10 @@ router.put('/one', requireMenuEdit('nso-stores'), async (req, res, next) => {
     res.json(result);
   } catch (err) { next(err); }
 });
+
+router.post('/bulk-delete', requireMenuEdit('nso-stores'), bulkDeleteRoute({
+  pool: 'ADMIN', table: 'etl.NsoStores', label: 'DELETED.MaDiem', module: 'Siêu thị NSO', actionType: 'XOA_NSO', what: 'siêu thị NSO'
+}));
 
 router.delete('/:id', requireMenuEdit('nso-stores'), async (req, res, next) => {
   try {

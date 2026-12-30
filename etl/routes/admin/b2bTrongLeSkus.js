@@ -18,6 +18,7 @@ const {
   buildB2BTrongLeSkusTemplate, buildB2BTrongLeSkusExport
 } = require('../../lib/b2bTrongLeSkusImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
@@ -49,6 +50,10 @@ router.get('/', requireMenuEdit('b2b-trongle-skus'), async (req, res, next) => {
     })));
   } catch (err) { next(err); }
 });
+
+router.post('/bulk-delete', requireMenuEdit('b2b-trongle-skus'), bulkDeleteRoute({
+  pool: 'ADMIN', table: 'etl.B2BTrongLeSkus', label: 'DELETED.MaHang', module: 'Danh sách B2B trong lẻ', actionType: 'XOA_B2B_TRONGLE_SKU', what: 'mã hàng B2B trong lẻ'
+}));
 
 router.delete('/:id', requireMenuEdit('b2b-trongle-skus'), async (req, res, next) => {
   try {

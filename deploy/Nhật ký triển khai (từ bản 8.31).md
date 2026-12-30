@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 16.9 — Nút xoá trên đầu bảng, "Thay toàn bộ" thay đúng cả danh sách
+
+**Không đổi CSDL, không chạy SQL.**
+
+1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/bulkDelete.js` phải ra 1 file.
+2. Build giao diện: `cd /opt/Hcrc-report/etl-admin && npm run build` và `cd /opt/Hcrc-report/rp-user && npm run build`
+3. `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-api-server hcrc-rp-server`
+
+Kiểm tra: mở "Cảnh báo hàng tồn" trên etl-admin, tích ô ở đầu bảng: nút "Xoá ... ngưỡng đã chọn" hiện ngay trên bảng (chưa cần bấm). Tải "Xuất tất cả (Excel)" để giữ lại
+danh sách cũ trước khi dùng "Thay toàn bộ".
+
 ## 16.8 — Tự bỏ số của phiếu đã huỷ còn sót ở tháng vừa chốt sổ
 
 **Không đổi CSDL, không bắt buộc chạy SQL.**

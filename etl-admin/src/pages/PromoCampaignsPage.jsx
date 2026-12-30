@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
+import BulkDeleteBar from '../components/BulkDeleteBar';
 import { useRowSelection } from '../lib/useRowSelection';
 import ImportFileForm, { ExcludedNotes, ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
@@ -394,7 +395,6 @@ function SkuPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
   const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
   const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function reload() {
     api.get(`/promo-campaigns/${campaignId}/skus`).then((data) => {
@@ -420,43 +420,11 @@ function SkuPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
     }
   }
 
-  // deleteSelected (SỬA bản 11.41, theo báo cáo người dùng — "ấn xoá hàng
-  // loạt không xoá được") — TRƯỚC ĐÂY 1 dòng lỗi giữa chừng (vd CSDL chậm/
-  // timeout — DSMART16 Live và HCRC_DWH dùng CHUNG 1 SQL Server, server
-  // bận lúc nào cũng có thể ảnh hưởng cả 2) làm DỪNG HẲN vòng lặp — các
-  // dòng xoá thành công TRƯỚC đó không được dọn khỏi danh sách đã chọn
-  // (không gọi `reload()`/`selection.clear()`), người dùng thấy như KHÔNG
-  // xoá được dòng nào dù thực ra đã xoá được 1 phần. Giờ XOÁ TIẾP dù có
-  // dòng lỗi, báo rõ xoá được bao nhiêu/lỗi bao nhiêu để biết còn sót gì
-  // cần thử lại — không bỏ cuộc giữa chừng.
-  async function deleteSelected() {
-    const ids = [...selection.selectedIds];
-    if (!ids.length) return;
-    if (!confirm(`Xoá ${ids.length} SKU đã chọn?`)) return;
-    setBulkDeleting(true);
-    setError('');
-    let succeeded = 0;
-    let lastErrorMessage = '';
-    for (const id of ids) {
-      try {
-        await api.del(`/promo-campaigns/${campaignId}/skus/${id}`);
-        succeeded++;
-      } catch (err) {
-        lastErrorMessage = err.message;
-      }
-    }
-    selection.clear();
-    reload();
-    if (succeeded < ids.length) {
-      setError(`Đã xoá ${succeeded}/${ids.length} dòng — còn ${ids.length - succeeded} dòng lỗi (vd: "${lastErrorMessage}"). Chọn lại các dòng còn sót (xem bảng đã làm mới) rồi thử lại.`);
-    }
-    setBulkDeleting(false);
-  }
-
   return (
     <div>
       <h3>SKU (chỉ tiêu cả chuỗi)</h3>
       {error && <div className="form-error"><p>{error}</p></div>}
+      {isActive && <BulkDeleteBar selection={selection} url={`/promo-campaigns/${campaignId}/skus`} what="mã hàng" onDone={reload} onError={setError} />}
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
@@ -482,13 +450,6 @@ function SkuPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
         rows={rows}
         selection={isActive ? selection : null}
       />
-      {isActive && selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -498,7 +459,6 @@ function StoreWeightPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
   const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
   const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [autoDays, setAutoDays] = useState(90);
   const [autoCalculating, setAutoCalculating] = useState(false);
   const [autoResult, setAutoResult] = useState(null);
@@ -527,33 +487,6 @@ function StoreWeightPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
     } finally {
       setDeletingId(null);
     }
-  }
-
-  // deleteSelected — xem chú thích đầy đủ ở SkuPanel cùng file (bản
-  // 11.41, cùng lỗi: dừng hẳn giữa chừng nếu 1 dòng lỗi) — áp dụng y hệt
-  // ở đây.
-  async function deleteSelected() {
-    const ids = [...selection.selectedIds];
-    if (!ids.length) return;
-    if (!confirm(`Xoá ${ids.length} dòng đã chọn?`)) return;
-    setBulkDeleting(true);
-    setError('');
-    let succeeded = 0;
-    let lastErrorMessage = '';
-    for (const id of ids) {
-      try {
-        await api.del(`/promo-campaigns/${campaignId}/store-weights/${id}`);
-        succeeded++;
-      } catch (err) {
-        lastErrorMessage = err.message;
-      }
-    }
-    selection.clear();
-    reload();
-    if (succeeded < ids.length) {
-      setError(`Đã xoá ${succeeded}/${ids.length} dòng — còn ${ids.length - succeeded} dòng lỗi (vd: "${lastErrorMessage}"). Chọn lại các dòng còn sót (xem bảng đã làm mới) rồi thử lại.`);
-    }
-    setBulkDeleting(false);
   }
 
   // runAutoCalculate (bản 11.44/11.45) — gọi THẲNG API tính tự động. Từ
@@ -611,6 +544,7 @@ function StoreWeightPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
         </div>
       )}
       <p>Tổng trọng số hiện có: {totalWeight.toLocaleString('vi-VN')} ({rows.length} siêu thị)</p>
+      {isActive && <BulkDeleteBar selection={selection} url={`/promo-campaigns/${campaignId}/store-weights`} what="dòng" onDone={reload} onError={setError} />}
       <DataTable
         columns={[
           { key: 'maDiem', label: 'Mã điểm' },
@@ -632,13 +566,6 @@ function StoreWeightPanel({ campaignId, isActive, reloadKey, onRowsChange }) {
         rows={rows}
         selection={isActive ? selection : null}
       />
-      {isActive && selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
     </div>
   );
 }

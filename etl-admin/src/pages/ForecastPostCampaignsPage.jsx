@@ -27,6 +27,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
+import BulkDeleteBar from '../components/BulkDeleteBar';
 import { useRowSelection } from '../lib/useRowSelection';
 import ImportFileForm, { ExcludedNotes, ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
@@ -182,6 +183,13 @@ export default function ForecastPostCampaignsPage() {
       {error && <div className="form-error"><p>{error}</p></div>}
 
       <h2>Danh sách chiến dịch</h2>
+      {campaignSelection.selectedIds.size > 0 && (
+        <div className="inline-actions bulk-bar">
+          <button type="button" onClick={deleteSelectedCampaigns} disabled={bulkDeletingCampaigns}>
+            {bulkDeletingCampaigns ? 'Đang xoá...' : `Xoá ${campaignSelection.selectedIds.size} chiến dịch đã chọn`}
+          </button>
+        </div>
+      )}
       <DataTable
         columns={[
           { key: 'name', label: 'Tên chiến dịch' },
@@ -208,13 +216,6 @@ export default function ForecastPostCampaignsPage() {
         rows={campaigns}
         selection={campaignSelection}
       />
-      {campaignSelection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelectedCampaigns} disabled={bulkDeletingCampaigns}>
-            {bulkDeletingCampaigns ? 'Đang xoá...' : `Xoá ${campaignSelection.selectedIds.size} chiến dịch đã chọn`}
-          </button>
-        </div>
-      )}
 
       <h2>{editingCampaignId ? 'Sửa chiến dịch' : 'Thêm chiến dịch mới'}</h2>
       <form className="stacked-form" onSubmit={submitCampaign}>
@@ -414,7 +415,6 @@ function TargetsPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
   const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
   const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function reload() {
     api.get(`/forecast-post-campaigns/${campaignId}/targets`).then(setRows).catch(err => setError(err.message));
@@ -435,34 +435,10 @@ function TargetsPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
     }
   }
 
-  async function deleteSelected() {
-    const ids = [...selection.selectedIds];
-    if (!ids.length) return;
-    if (!confirm(`Xoá ${ids.length} mã hàng đã chọn?`)) return;
-    setBulkDeleting(true);
-    setError('');
-    let succeeded = 0;
-    let lastErrorMessage = '';
-    for (const id of ids) {
-      try {
-        await api.del(`/forecast-post-campaigns/${campaignId}/targets/${id}`);
-        succeeded++;
-      } catch (err) {
-        lastErrorMessage = err.message;
-      }
-    }
-    selection.clear();
-    reload();
-    onDataChanged();
-    if (succeeded < ids.length) {
-      setError(`Đã xoá ${succeeded}/${ids.length} dòng — còn ${ids.length - succeeded} dòng lỗi (vd: "${lastErrorMessage}"). Chọn lại các dòng còn sót rồi thử lại.`);
-    }
-    setBulkDeleting(false);
-  }
-
   return (
     <div>
       {error && <div className="form-error"><p>{error}</p></div>}
+      {isActive && <BulkDeleteBar selection={selection} url={`/forecast-post-campaigns/${campaignId}/targets`} what="mã hàng" onDone={() => { reload(); onDataChanged(); }} onError={setError} />}
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
@@ -492,13 +468,6 @@ function TargetsPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
         rows={rows}
         selection={isActive ? selection : null}
       />
-      {isActive && selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -508,7 +477,6 @@ function PricingPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
   const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
   const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function reload() {
     api.get(`/forecast-post-campaigns/${campaignId}/pricing`).then(setRows).catch(err => setError(err.message));
@@ -529,34 +497,10 @@ function PricingPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
     }
   }
 
-  async function deleteSelected() {
-    const ids = [...selection.selectedIds];
-    if (!ids.length) return;
-    if (!confirm(`Xoá ${ids.length} dòng đã chọn?`)) return;
-    setBulkDeleting(true);
-    setError('');
-    let succeeded = 0;
-    let lastErrorMessage = '';
-    for (const id of ids) {
-      try {
-        await api.del(`/forecast-post-campaigns/${campaignId}/pricing/${id}`);
-        succeeded++;
-      } catch (err) {
-        lastErrorMessage = err.message;
-      }
-    }
-    selection.clear();
-    reload();
-    onDataChanged();
-    if (succeeded < ids.length) {
-      setError(`Đã xoá ${succeeded}/${ids.length} dòng — còn ${ids.length - succeeded} dòng lỗi (vd: "${lastErrorMessage}"). Chọn lại các dòng còn sót rồi thử lại.`);
-    }
-    setBulkDeleting(false);
-  }
-
   return (
     <div>
       {error && <div className="form-error"><p>{error}</p></div>}
+      {isActive && <BulkDeleteBar selection={selection} url={`/forecast-post-campaigns/${campaignId}/pricing`} what="dòng" onDone={() => { reload(); onDataChanged(); }} onError={setError} />}
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
@@ -582,13 +526,6 @@ function PricingPanel({ campaignId, isActive, reloadKey, onDataChanged }) {
         rows={rows}
         selection={isActive ? selection : null}
       />
-      {isActive && selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
     </div>
   );
 }

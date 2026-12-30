@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
+import BulkDeleteBar from '../components/BulkDeleteBar';
 import { useRowSelection } from '../lib/useRowSelection';
 import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
@@ -19,7 +20,6 @@ export default function AsmTonMinTargetsPage() {
   const [downloadingExport, setDownloadingExport] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // nhomRows (bản mới, 19/12/2026, sheet "Recap 2") — CHỈ xem/xoá ở trang
   // admin (sửa/thêm mới qua upload file — xem khối "Nhóm ngành hàng" bên
@@ -27,7 +27,6 @@ export default function AsmTonMinTargetsPage() {
   const [nhomRows, setNhomRows] = useState([]);
   const [deletingNhomId, setDeletingNhomId] = useState(null);
   const nhomSelection = useRowSelection(row => row.id);
-  const [bulkDeletingNhom, setBulkDeletingNhom] = useState(false);
 
   function reload() {
     api.get('/asm-ton-min-targets').then(setRows).catch(err => setError(err.message));
@@ -48,26 +47,6 @@ export default function AsmTonMinTargetsPage() {
     }
   }
 
-  async function deleteSelectedNhom() {
-    if (nhomSelection.selectedIds.size === 0) return;
-    if (!confirm(`Xoá ${nhomSelection.selectedIds.size} dòng Nhóm ngành hàng đã chọn?`)) return;
-    setBulkDeletingNhom(true);
-    const failed = [];
-    try {
-      for (const id of nhomSelection.selectedIds) {
-        try {
-          await api.del(`/asm-ton-min-targets/nhom-nganh-hang/${id}`);
-        } catch (err) {
-          const row = nhomRows.find(r => r.id === id);
-          failed.push(`${row ? `${row.maDiem}/${row.maNganhHang}` : id}: ${err.message}`);
-        }
-      }
-      setError(failed.length ? `Không xoá được ${failed.length} dòng — ${failed.join('; ')}` : '');
-      nhomSelection.clear();
-      reload();
-    } finally { setBulkDeletingNhom(false); }
-  }
-
   const visibleRows = rows.filter(r => !filterMaHang || r.maHang.toLowerCase().includes(filterMaHang.trim().toLowerCase()));
 
   async function removeRow(row) {
@@ -81,26 +60,6 @@ export default function AsmTonMinTargetsPage() {
     } finally {
       setDeletingId(null);
     }
-  }
-
-  async function deleteSelected() {
-    if (selection.selectedIds.size === 0) return;
-    if (!confirm(`Xoá ${selection.selectedIds.size} dòng Tồn min ASM đã chọn?`)) return;
-    setBulkDeleting(true);
-    const failed = [];
-    try {
-      for (const id of selection.selectedIds) {
-        try {
-          await api.del(`/asm-ton-min-targets/${id}`);
-        } catch (err) {
-          const row = rows.find(r => r.id === id);
-          failed.push(`${row?.maHang || id}: ${err.message}`);
-        }
-      }
-      setError(failed.length ? `Không xoá được ${failed.length} dòng — ${failed.join('; ')}` : '');
-      selection.clear();
-      reload();
-    } finally { setBulkDeleting(false); }
   }
 
 
@@ -160,8 +119,8 @@ export default function AsmTonMinTargetsPage() {
       </p>
       <p>
         <strong>Lưu ý</strong>: mã hàng đã khai ở siêu thị đó thì cập nhật, mã mới thì thêm, mã không có trong
-        file giữ nguyên. File thiếu cột nào thì giữ giá trị cũ của cột đó. Chọn "Thay toàn bộ" thì chỉ thay
-        danh sách của (các) siêu thị có trong file. Nếu tài khoản của bạn chỉ được giao quản lý một số siêu
+        file giữ nguyên. File thiếu cột nào thì giữ giá trị cũ của cột đó. Chọn "Thay toàn bộ" thì
+        danh sách của từng sheet sẽ đúng bằng file, sheet không có dòng nào thì giữ nguyên. Nếu tài khoản của bạn chỉ được giao quản lý một số siêu
         thị, file cũng chỉ được chứa các siêu thị đó.
       </p>
       {error && <div className="form-error"><p>{error}</p></div>}
@@ -201,6 +160,7 @@ export default function AsmTonMinTargetsPage() {
         </button>
       </div>
 
+      <BulkDeleteBar selection={selection} url="/asm-ton-min-targets" what="mã hàng" onDone={reload} onError={setError} />
       <DataTable
         columns={[
           { key: 'maDiem', label: 'Mã điểm' },
@@ -222,16 +182,9 @@ export default function AsmTonMinTargetsPage() {
         selection={selection}
       />
 
-      {selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
-
       <h2>Nhóm ngành hàng — Recap 2 ({nhomRows.length})</h2>
       <p>Chỉ XEM/XOÁ ở đây — thêm mới/sửa qua sheet "Nhom nganh hang" trong file nhập ở trên.</p>
+      <BulkDeleteBar selection={nhomSelection} url="/asm-ton-min-targets/nhom-nganh-hang" what="dòng" onDone={reload} onError={setError} />
       <DataTable
         columns={[
           { key: 'maDiem', label: 'Mã điểm' },
@@ -250,14 +203,6 @@ export default function AsmTonMinTargetsPage() {
         rows={nhomRows}
         selection={nhomSelection}
       />
-
-      {nhomSelection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelectedNhom} disabled={bulkDeletingNhom}>
-            {bulkDeletingNhom ? 'Đang xoá...' : `Xoá ${nhomSelection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
     </div>
   );
 }

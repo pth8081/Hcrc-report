@@ -44,6 +44,7 @@ const {
   PERIOD_RE, PERIOD_DATE_RE, TRANG_THAI_VALUES
 } = require('../../lib/salesTargetsImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
@@ -216,6 +217,12 @@ router.get('/export', requireMenuAccess(menuCode), async (req, res, next) => {
 // AND Domain = @domain), phòng 1 trang vô tình xoá nhầm dòng thuộc
 // domain KHÁC (dwh.SalesTargets dùng CHUNG 1 bảng cho mọi domain Chỉ
 // tiêu — xem đầu file).
+router.post('/bulk-delete', requireMenuEdit(menuCode), bulkDeleteRoute({
+  pool: 'DWH_TARGET_IMPORTER', table: 'dwh.SalesTargets', label: "DELETED.EntityCode, ' ', CONVERT(VARCHAR(10), DELETED.PeriodMonth, 120)",
+  module: 'Nhập chỉ tiêu', actionType: 'XOA_CHI_TIEU', what: 'chỉ tiêu',
+  scope: async () => ({ where: 'Domain = @domain', inputs: [['domain', sql.VarChar(50), domain]], note: ` (domain "${domain}")` })
+}));
+
 router.delete('/:id', requireMenuEdit(menuCode), async (req, res, next) => {
   try {
     const id = Number(req.params.id);

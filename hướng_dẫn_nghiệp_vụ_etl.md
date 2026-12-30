@@ -51,7 +51,10 @@ Mọi trang nhập file chỉ tiêu/danh mục dùng chung quy tắc:
   file gồm cột khoá và cột cần sửa.
 - **Có cột nhưng ô để trống**: xoá giá trị cũ của ô đó (có vài ngoại lệ, xem tài liệu chi tiết).
 - **"Thay toàn bộ danh sách cũ bằng file này"**: danh sách sẽ đúng bằng file, dòng cũ không có trong
-  file bị xoá. Hệ thống luôn hỏi lại trước khi xoá và không cho làm khi file còn dòng lỗi.
+  file bị xoá, kể cả khi file chỉ có 1 dòng (bản 16.9). Chỉ tiêu theo tháng: chỉ thay các tháng có trong file. File nhiều sheet: sheet
+  không có dòng nào thì giữ nguyên. Hệ thống luôn hỏi lại trước khi xoá và không cho làm khi file còn dòng lỗi.
+
+**Xoá nhiều dòng**: tích ô ở đầu bảng để chọn hết, nút "Xoá ... đã chọn" hiện ngay trên bảng (bản 16.9). Đang lọc thì chỉ chọn các dòng đang hiện.
 
 **Ô số gõ dạng chữ (bản 14.97)** được đọc theo kiểu Việt Nam ở mọi trang có cột số. Ô số thật của Excel giữ nguyên.
 

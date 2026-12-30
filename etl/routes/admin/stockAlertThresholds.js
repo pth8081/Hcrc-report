@@ -24,6 +24,7 @@ const {
   buildStockAlertThresholdsTemplate, buildStockAlertThresholdsExport
 } = require('../../lib/stockAlertThresholdsImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute, storeScopeLimit } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
@@ -66,6 +67,10 @@ router.get('/', requireMenuEdit('stock-alert-thresholds'), async (req, res, next
     res.json(filterByScope(rows, req.adminContext.storeScope, r => r.maDiem));
   } catch (err) { next(err); }
 });
+
+router.post('/bulk-delete', requireMenuEdit('stock-alert-thresholds'), bulkDeleteRoute({
+  pool: 'ADMIN', table: 'etl.StockAlertThresholds', label: "DELETED.MaHang, '/', DELETED.MaDiem", module: 'Cảnh báo hàng tồn', actionType: 'XOA_NGUONG_CANH_BAO', what: 'ngưỡng cảnh báo', scope: storeScopeLimit
+}));
 
 router.delete('/:id', requireMenuEdit('stock-alert-thresholds'), async (req, res, next) => {
   try {
@@ -147,16 +152,16 @@ router.post('/import', requireMenuEdit('stock-alert-thresholds'), upload.single(
     if (question) return res.json(question);
 
     const pool = await getPool('ADMIN');
-    const stores = new Set(distinctMaDiems(rows).map(m => makeKey(m)));
-    const existing = (await pool.request().query(`
+    // "Thay toàn bộ" thay cả danh sách (bản 16.9), kể cả siêu thị không có trong file; người bị giới hạn phạm vi thì chỉ các siêu thị được giao.
+    const existing = filterByScope((await pool.request().query(`
       SELECT Id AS id, MaHang AS maHang, MaDiem AS maDiem, NguongCanhBao AS nguongCanhBao, TenHang AS tenHang, NhaCungCap AS nhaCungCap
       FROM etl.StockAlertThresholds
-    `)).recordset.filter(r => stores.has(makeKey(r.maDiem)));
+    `)).recordset, storeScope, r => r.maDiem);
     const plan = planImport({
       rows, existing, missing, keyOf: r => makeKey(r.maHang, r.maDiem),
       fields: ['nguongCanhBao', 'tenHang', 'nhaCungCap'], replaceAll: wantsReplaceAll(req.body)
     });
-    const confirm = askReplaceConfirm(req.body, [{ label: `Ngưỡng của siêu thị ${distinctMaDiems(rows).join(', ')}`, plan, describe: r => `${r.maHang} (${r.maDiem})` }]);
+    const confirm = askReplaceConfirm(req.body, [{ label: storeScope ? `Ngưỡng của siêu thị ${storeScope.join(', ')}` : 'Ngưỡng của tất cả siêu thị', plan, describe: r => `${r.maHang} (${r.maDiem})` }]);
     if (confirm) return res.json(confirm);
 
     await writeStockAlertThresholds(pool, rows, [...plan.matched, ...plan.toDelete], req.admin.username);

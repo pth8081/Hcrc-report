@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
+import BulkDeleteBar from '../components/BulkDeleteBar';
 import { useRowSelection } from '../lib/useRowSelection';
 import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
@@ -29,7 +30,6 @@ export default function NsoStoresPage() {
   const [togglingActiveId, setTogglingActiveId] = useState(null);
   // Chọn nhiều + xoá hàng loạt (bản 8.62).
   const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function reload() {
     api.get('/nso-stores').then(setRows).catch(err => setError(err.message));
@@ -102,30 +102,6 @@ export default function NsoStoresPage() {
     }
   }
 
-  // SỬA bản 12.16 — ĐÚNG lớp lỗi đã gặp + sửa ở bản 8.80 (DataSourcesPage.jsx/
-  // SyncJobsPage.jsx): vòng lặp TRƯỚC ĐÂY dừng NGAY khi gặp 1 dòng lỗi,
-  // khiến MỌI dòng SAU không được thử xoá — đúng triệu chứng "chọn nhiều,
-  // ấn xoá không ăn thua". Xoá TỪNG DÒNG ĐỘC LẬP.
-  async function deleteSelected() {
-    if (selection.selectedIds.size === 0) return;
-    if (!confirm(`Xoá ${selection.selectedIds.size} siêu thị NSO đã chọn?`)) return;
-    setBulkDeleting(true);
-    const failed = [];
-    try {
-      for (const id of selection.selectedIds) {
-        try {
-          await api.del(`/nso-stores/${id}`);
-        } catch (err) {
-          const row = rows.find(r => r.id === id);
-          failed.push(`${row?.maDiem || id}: ${err.message}`);
-        }
-      }
-      setError(failed.length ? `Không xoá được ${failed.length} siêu thị — ${failed.join('; ')}` : '');
-      selection.clear();
-      reload();
-    } finally { setBulkDeleting(false); }
-  }
-
 
   async function downloadTemplate() {
     setError('');
@@ -193,6 +169,7 @@ export default function NsoStoresPage() {
         </button>
       </div>
 
+      <BulkDeleteBar selection={selection} url="/nso-stores" what="siêu thị" onDone={reload} onError={setError} />
       <DataTable
         columns={[
           { key: 'maDiem', label: 'Mã Điểm' },
@@ -217,14 +194,6 @@ export default function NsoStoresPage() {
         rows={visibleRows}
         selection={selection}
       />
-
-      {selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
 
       <h2>Sửa / thêm 1 dòng</h2>
       <p>

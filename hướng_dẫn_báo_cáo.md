@@ -1790,7 +1790,8 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
    `TrangThai` (chỉ tiêu tháng), "Giá trị điều kiện" (B2B trong lẻ), "Ghi chú" (Truy xuất hàng hoá).
    `TonMin` (Tồn min ASM) và `NguongCanhBao` (Cảnh báo hàng tồn) để trống thì báo lỗi dòng đó.
 4. **Chọn "Thay toàn bộ danh sách cũ bằng file này"**: sau khi nhập, danh sách đúng bằng file; dòng cũ
-   không có trong file bị xoá, chỉ trong phạm vi ở bảng dưới. Hệ thống luôn hỏi lại, nêu số dòng và
+   không có trong file bị xoá, kể cả file chỉ có 1 dòng (bản 16.9), trong phạm vi ở bảng dưới. Người chỉ được giao
+   một số siêu thị thì chỉ thay danh sách của các siêu thị đó. Hệ thống luôn hỏi lại, nêu số dòng và
    các dòng sẽ xoá. File còn dòng lỗi thì không cho thay toàn bộ (2 dòng giống hệt nhau không phải lỗi). Sheet không có dòng nào thì không
    thay gì.
 5. **Cùng mã hàng, cùng 1 siêu thị mà khai khác nhau.** Cùng mã ở siêu thị khác nhau thì giá khác nhau luôn nhập bình thường.
@@ -1812,13 +1813,13 @@ liệu", "Job đồng bộ" (etl-admin), gán phòng ban - siêu thị (trang b�
 
 | Trang | Dòng trùng khi giống nhau (cột khoá) | "Thay toàn bộ" chỉ thay |
 |---|---|---|
-| Chỉ tiêu theo tháng/ngày | Siêu thị và/hoặc ngành hàng + tháng (ngày) | Các tháng có trong file, đúng loại chỉ tiêu của trang |
+| Chỉ tiêu theo tháng/ngày | Siêu thị và/hoặc ngành hàng + tháng (ngày) | Các tháng có trong file, đúng loại chỉ tiêu của trang (để báo cáo tháng cũ không mất chỉ tiêu) |
 | Weekly Post | Mã 10 số (Mart và MiniMart tính riêng); trọng số theo Mã điểm | Chiến dịch đang mở |
 | Push Sale | Mã hàng + Mã ST | Chiến dịch đang mở |
 | Chương trình tích điểm, danh sách thẻ | Mã thẻ | Chương trình đang mở. Thẻ bị bỏ thì thôi tính từ hôm nay, điểm các ngày trước giữ nguyên |
 | Forecast Post | Mã hàng + các cột phạm vi (điểm áp dụng/loại trừ, Mart, Minimart); nhiều dòng cùng khoá thì xem mục 5 | Chiến dịch đang mở, sheet có dữ liệu |
-| Tồn min ASM | Mã điểm + mã hàng (sheet nhóm: Mã điểm + ngành hàng) | Các siêu thị có trong từng sheet |
-| Cảnh báo hàng tồn (cả trang "Upload cảnh báo hàng tồn" trên trang báo cáo) | Mã điểm + mã hàng | Các siêu thị có trong file |
+| Tồn min ASM | Mã điểm + mã hàng (sheet nhóm: Mã điểm + ngành hàng) | Cả danh sách của sheet có dòng |
+| Cảnh báo hàng tồn (cả trang "Upload cảnh báo hàng tồn" trên trang báo cáo) | Mã điểm + mã hàng | Cả danh sách |
 | Danh sách hàng Core | Mã kho + mã hàng | Core Mart hoặc Core Minimart, tuỳ sheet có trong file |
 | B2B trong lẻ, Truy xuất hàng hoá | Mã hàng | Cả danh sách |
 | Ánh xạ Điểm - STK_ID, NSO, HUB | Mã điểm | Cả danh sách |
@@ -1836,6 +1837,9 @@ Trường hợp riêng:
   thì báo lỗi, không nhập gì.
 - **Tồn min ASM**: mã chưa nhập `LaMaCore` thì hỏi có điền theo "Danh sách hàng Core" không (xem
   `bc-asm.md`). `TonMin` chỉ bắt buộc với mã mới.
+
+**Xoá nhiều dòng đã chọn (bản 16.9)**: nút "Xoá N dòng đã chọn" nằm ngay trên bảng (`etl-admin/src/components/BulkDeleteBar.jsx`), gửi cả loạt trong 1 yêu cầu
+(`POST .../bulk-delete`, `etl/lib/bulkDelete.js`), hiện đã xoá tới đâu. Trước đây trang gọi xoá từng dòng, quá 300 dòng thì máy chủ từ chối.
 
 Trong code: `etl/lib/importPlan.js` (so dòng, giữ cột thiếu, hỏi lại) và
 `etl-admin/src/components/ImportFileForm.jsx` (khung nhập file). Trang nhập file mới phải dùng 2 phần này.

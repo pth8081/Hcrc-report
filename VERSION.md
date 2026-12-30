@@ -57,6 +57,15 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 16.9 — Trang nhập chỉ tiêu: nút xoá nằm trên đầu bảng, "Thay toàn bộ" thay đúng cả danh sách
+
+- **Nút "Xoá ... đã chọn" nằm ngay trên bảng** ở mọi trang nhập chỉ tiêu/danh mục của etl-admin, không phải kéo xuống cuối.
+- **Xoá được cả nghìn dòng một lần.** Trước đây trang gọi xoá từng dòng, máy chủ chỉ nhận 300 yêu cầu mỗi phút nên chọn 9.000 dòng chỉ xoá được khoảng 300. Nay
+  gửi cả loạt, có hiện đã xoá tới đâu.
+- **"Thay toàn bộ" ở Cảnh báo hàng tồn (cả trang tải lên ở trang báo cáo) và Tồn min ASM**: danh sách đúng bằng file, kể cả file 1 dòng. Trước đây chỉ thay các
+  siêu thị có trong file. Người chỉ được giao một số siêu thị thì chỉ thay siêu thị của mình.
+- Các trang khác đã đúng từ trước. Chỉ tiêu theo tháng vẫn chỉ thay các tháng có trong file; sheet không có dòng nào thì giữ nguyên (người dùng chốt).
+
 ## 16.8 — Tự bỏ số của phiếu đã huỷ còn sót ở tháng vừa chốt sổ
 
 Người dùng báo 30/12/2026: cột M-1 (tháng 11) của "Theo dõi doanh thu MTD theo siêu thị" cao hơn "MTD theo kế hoạch" 87,7 triệu. Nguyên nhân: 22 dòng của các phiếu và mã đã huỷ trên DSMART nhưng số cũ còn trong kho dữ liệu. Người dùng yêu cầu: *"đảm bảo ko còn lỗi này từ các tháng sau nhé"*, *"còn báo cáo nào sót cái này thì bạn kiểm tra và xử lý nhé"*.

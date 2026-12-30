@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
+import BulkDeleteBar from '../components/BulkDeleteBar';
 import { useRowSelection } from '../lib/useRowSelection';
 import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
@@ -26,7 +27,6 @@ export default function StockAlertThresholdsPage() {
   const [downloadingExport, setDownloadingExport] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function reload() {
     api.get('/stock-alert-thresholds').then(setRows).catch(err => setError(err.message));
@@ -46,30 +46,6 @@ export default function StockAlertThresholdsPage() {
     } finally {
       setDeletingId(null);
     }
-  }
-
-  // SỬA bản 12.16 — ĐÚNG lớp lỗi đã gặp + sửa ở bản 8.80 (DataSourcesPage.jsx/
-  // SyncJobsPage.jsx): vòng lặp TRƯỚC ĐÂY dừng NGAY khi gặp 1 dòng lỗi,
-  // khiến MỌI dòng SAU không được thử xoá — đúng triệu chứng "chọn nhiều,
-  // ấn xoá không ăn thua". Xoá TỪNG DÒNG ĐỘC LẬP.
-  async function deleteSelected() {
-    if (selection.selectedIds.size === 0) return;
-    if (!confirm(`Xoá ${selection.selectedIds.size} ngưỡng cảnh báo đã chọn?`)) return;
-    setBulkDeleting(true);
-    const failed = [];
-    try {
-      for (const id of selection.selectedIds) {
-        try {
-          await api.del(`/stock-alert-thresholds/${id}`);
-        } catch (err) {
-          const row = rows.find(r => r.id === id);
-          failed.push(`${row?.maHang || id}: ${err.message}`);
-        }
-      }
-      setError(failed.length ? `Không xoá được ${failed.length} ngưỡng — ${failed.join('; ')}` : '');
-      selection.clear();
-      reload();
-    } finally { setBulkDeleting(false); }
   }
 
 
@@ -116,7 +92,7 @@ export default function StockAlertThresholdsPage() {
       </p>
       <p>
         <strong>Lưu ý</strong>: mã hàng đã khai ở siêu thị đó thì cập nhật, mã mới thì thêm, mã không có trong
-        file giữ nguyên. Chọn "Thay toàn bộ" thì chỉ thay ngưỡng của (các) siêu thị có trong file. Nếu tài
+        file giữ nguyên. Chọn "Thay toàn bộ" thì danh sách sẽ đúng bằng file, kể cả file chỉ có 1 dòng. Nếu tài
         khoản của bạn chỉ được giao quản lý một số siêu thị, file cũng chỉ được chứa các siêu thị đó.
       </p>
       {error && <div className="form-error"><p>{error}</p></div>}
@@ -147,6 +123,7 @@ export default function StockAlertThresholdsPage() {
         </button>
       </div>
 
+      <BulkDeleteBar selection={selection} url="/stock-alert-thresholds" what="ngưỡng" onDone={reload} onError={setError} />
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
@@ -167,14 +144,6 @@ export default function StockAlertThresholdsPage() {
         rows={visibleRows}
         selection={selection}
       />
-
-      {selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
     </div>
   );
 }

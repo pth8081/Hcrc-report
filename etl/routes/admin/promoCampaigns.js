@@ -23,6 +23,7 @@ const {
 } = require('../../lib/promoCampaignImport');
 const { describeMissingWeights } = require('../../lib/promoWeightCheck');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute, campaignLimit } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateChecker, duplicateQuestion, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
@@ -219,6 +220,15 @@ router.get('/:id/skus', async (req, res, next) => {
     })));
   } catch (err) { next(err); }
 });
+
+router.post('/:id/skus/bulk-delete', bulkDeleteRoute({
+  pool: POOL, table: 'dwh.PromoCampaignSkus', label: 'DELETED.MaHang', module: 'Chiến dịch khuyến mãi', actionType: 'XOA_SKU_CHIEN_DICH_KM', what: 'mã hàng',
+  scope: campaignLimit(loadCampaignActiveStatus, CAMPAIGN_CLOSED_MESSAGE)
+}));
+router.post('/:id/store-weights/bulk-delete', bulkDeleteRoute({
+  pool: POOL, table: 'dwh.PromoCampaignStoreWeights', label: 'DELETED.MaDiem', module: 'Chiến dịch khuyến mãi', actionType: 'XOA_TRONG_SO_CHIEN_DICH_KM', what: 'dòng trọng số',
+  scope: campaignLimit(loadCampaignActiveStatus, CAMPAIGN_CLOSED_MESSAGE)
+}));
 
 router.delete('/:id/skus/:skuRowId', async (req, res, next) => {
   try {

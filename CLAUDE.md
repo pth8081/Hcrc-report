@@ -177,6 +177,11 @@ async function deleteSelected() {
 )}
 ```
 
+**Từ bản 16.9 (người dùng yêu cầu 30/12/2026: *"khi mà chọn all ấy thì nút xóa ngay trên đầu nhé. Thì tôi không thể kéo tận dưới khi có hàng trăm nghìn
+dòng được"*)**: trang nhập file ở etl-admin KHÔNG viết `deleteSelected()` như mẫu trên mà đặt `<BulkDeleteBar ...>`
+(`etl-admin/src/components/BulkDeleteBar.jsx`) ngay TRƯỚC `<DataTable>`, và thêm route `POST /bulk-delete` bằng `etl/lib/bulkDelete.js:bulkDeleteRoute()`.
+Gọi lặp API xoá 1 dòng chỉ xoá được khoảng 300 dòng rồi bị `rateLimit` ở `etl/server.js` chặn. Mẫu trên chỉ còn dùng cho bảng quản trị ít dòng.
+
 Lưu ý:
 - Nút "Xoá N mục đã chọn" PHẢI theo đúng quy ước khoá nút ở mục trên
   (`bulkDeleting` + `disabled` + đổi chữ "Đang xoá...").
@@ -960,8 +965,8 @@ Trang nhập file Excel mới (hoặc sửa trang cũ) ở etl-admin PHẢI:
    mới, giữ dòng không có trong file; file thiếu cột nào thì giữ giá trị cũ của
    cột đó (`missing`); "Thay toàn bộ" LUÔN hỏi lại qua `askReplaceConfirm()` và
    chặn khi file còn dòng lỗi (`replaceBlockedByErrors()`).
-3. Giới hạn đúng phạm vi "Thay toàn bộ" (tháng, chiến dịch, siêu thị có trong
-   file...) — không xoá lây dữ liệu ngoài file.
+3. "Thay toàn bộ" thì danh sách đúng bằng file, kể cả file 1 dòng (quy tắc C2, bản 16.9). Chỉ giới hạn theo: tháng có trong file (chỉ tiêu tháng), chiến dịch
+   đang mở, sheet có dòng, và siêu thị được giao của người nhập (`storeScope`).
 4. Thêm trang vào bảng ở mục 16.1 của `hướng_dẫn_báo_cáo.md`.
 5. **Dòng trùng khoá trong file (quy tắc C4, bản 14.81)**: giống hệt 100% thì bỏ bớt 1 dòng và báo lại; khác nội dung thì HỎI người nhập, không tự bỏ, không
    chặn cả file. Parser không tự bỏ dòng trùng, chỉ trả `rowNumber`. Trang mà mỗi khoá chỉ có 1 số: dùng `importPlan.js:duplicateChecker(req.body)`,

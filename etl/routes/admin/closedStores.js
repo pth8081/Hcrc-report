@@ -9,6 +9,7 @@ const {
   parseClosedStoresFile, buildClosedStoreRows, saveClosedStores, describeMapping, buildClosedStoresTemplate, buildClosedStoresExport
 } = require('../../lib/closedStoresImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, makeKey
 } = require('../../lib/importPlan');
@@ -101,6 +102,10 @@ router.put('/:id/active', async (req, res, next) => {
     res.json({ ok: true, isActive });
   } catch (err) { next(err); }
 });
+
+router.post('/bulk-delete', bulkDeleteRoute({
+  pool: 'ADMIN', table: 'etl.ClosedStores', label: 'DELETED.MaKho', module: MODULE, actionType: 'XOA_CUA_HANG_DONG_CUA', what: 'dòng cửa hàng đóng cửa'
+}));
 
 router.delete('/:id', async (req, res, next) => {
   try {

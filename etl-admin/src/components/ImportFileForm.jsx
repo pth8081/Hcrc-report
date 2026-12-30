@@ -163,7 +163,7 @@ export default function ImportFileForm({ url, buttonText, extraFields, onResult 
           <input type="checkbox" checked={replaceAll} onChange={(e) => setReplaceAll(e.target.checked)} />
           <span>
             Thay toàn bộ danh sách cũ bằng file này
-            <small>Không chọn (mặc định): chỉ cập nhật dòng trùng và thêm dòng mới, dòng không có trong file giữ nguyên.</small>
+            <small>Chọn: danh sách sau khi nhập đúng bằng file, dòng cũ không có trong file bị xoá. Không chọn (mặc định): chỉ cập nhật dòng trùng và thêm dòng mới, dòng không có trong file giữ nguyên.</small>
           </span>
         </label>
         <button type="submit" disabled={importing}>{importing ? 'Đang nhập...' : buttonText}</button>

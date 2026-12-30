@@ -14,6 +14,7 @@ const {
   parseHubStoresFile, upsertHubStores, buildHubStoresTemplate, buildHubStoresExport
 } = require('../../lib/hubStoresImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
@@ -83,6 +84,10 @@ router.put('/one', requireMenuEdit('hub-stores'), async (req, res, next) => {
     res.json(result);
   } catch (err) { next(err); }
 });
+
+router.post('/bulk-delete', requireMenuEdit('hub-stores'), bulkDeleteRoute({
+  pool: 'ADMIN', table: 'etl.HubStores', label: 'DELETED.MaDiem', module: 'Siêu thị HUB', actionType: 'XOA_HUB', what: 'siêu thị HUB'
+}));
 
 router.delete('/:id', requireMenuEdit('hub-stores'), async (req, res, next) => {
   try {

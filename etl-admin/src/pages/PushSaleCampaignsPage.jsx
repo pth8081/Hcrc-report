@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
+import BulkDeleteBar from '../components/BulkDeleteBar';
 import { useRowSelection } from '../lib/useRowSelection';
 import ImportFileForm, { ExcludedNotes, ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
@@ -198,7 +199,6 @@ function SkuPanel({ campaignId, isActive }) {
   const [exporting, setExporting] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function reload() {
     api.get(`/push-sale-campaigns/${campaignId}/skus`).then(setRows).catch(err => setError(err.message));
@@ -239,33 +239,6 @@ function SkuPanel({ campaignId, isActive }) {
     } finally {
       setDeletingId(null);
     }
-  }
-
-  // deleteSelected — xoá tiếp dù có dòng lỗi giữa chừng, mirror
-  // PromoCampaignsPage.jsx:SkuPanel (bản 11.41, rút kinh nghiệm thật — xem
-  // chú thích đầy đủ ở đó).
-  async function deleteSelected() {
-    const ids = [...selection.selectedIds];
-    if (!ids.length) return;
-    if (!confirm(`Xoá ${ids.length} mã hàng đã chọn?`)) return;
-    setBulkDeleting(true);
-    setError('');
-    let succeeded = 0;
-    let lastErrorMessage = '';
-    for (const id of ids) {
-      try {
-        await api.del(`/push-sale-campaigns/${campaignId}/skus/${id}`);
-        succeeded++;
-      } catch (err) {
-        lastErrorMessage = err.message;
-      }
-    }
-    selection.clear();
-    reload();
-    if (succeeded < ids.length) {
-      setError(`Đã xoá ${succeeded}/${ids.length} dòng — còn ${ids.length - succeeded} dòng lỗi (vd: "${lastErrorMessage}"). Chọn lại các dòng còn sót (xem bảng đã làm mới) rồi thử lại.`);
-    }
-    setBulkDeleting(false);
   }
 
   return (
@@ -309,6 +282,7 @@ function SkuPanel({ campaignId, isActive }) {
           <ImportNotes title="⚠️ File thiếu cột và các mã này có nhiều dòng, đã ghép theo thứ tự dòng, cần xem lại:" items={importResult.guessedRows} />
         </div>
       )}
+      {isActive && <BulkDeleteBar selection={selection} url={`/push-sale-campaigns/${campaignId}/skus`} what="mã hàng" onDone={reload} onError={setError} />}
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
@@ -332,13 +306,6 @@ function SkuPanel({ campaignId, isActive }) {
         rows={rows}
         selection={isActive ? selection : null}
       />
-      {isActive && selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
     </div>
   );
 }

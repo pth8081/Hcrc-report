@@ -48,7 +48,7 @@ báo xong. Lập ngày 22/12/2026.
 | Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
 |---|---|---|---|
 | C1 | **Mặc định**: dòng trùng thì cập nhật, dòng mới thì thêm, dòng không có trong file thì giữ nguyên | | `hướng_dẫn_báo_cáo.md` 16.1 |
-| C2 | **"Thay toàn bộ" là tuỳ chọn, mặc định không chọn**, luôn hỏi lại trước khi xoá, chỉ thay trong phạm vi của file | | như trên |
+| C2 | **"Thay toàn bộ" là tuỳ chọn, mặc định không chọn**, luôn hỏi lại trước khi xoá. **Chọn thì danh sách đúng bằng file, kể cả file 1 dòng** (người dùng chốt 30/12/2026, trước đây chỉ thay siêu thị có trong file). Ngoại lệ: chỉ tiêu theo tháng chỉ thay các tháng có trong file; trang theo chiến dịch chỉ thay chiến dịch đang mở; sheet không có dòng nào thì giữ nguyên; người được giao một số siêu thị thì chỉ thay siêu thị của mình | Cảnh báo hàng tồn đang có 9.079 dòng, nhập file 1 dòng: còn đúng 1 dòng | như trên |
 | C3 | **File thiếu cột nào thì giữ giá trị cũ** của cột đó | Muốn sửa 1 cột chỉ cần file có cột khoá và cột đó | như trên |
 | C4 | **Chỉ tự loại dòng trùng khi giống hệt 100%.** Cùng mã hàng nhưng khác siêu thị, khác Mart/Minimart thì nhập bình thường, kể cả khác giá. **Trùng mà khác nội dung thì hỏi người nhập, có đồng ý loại trừ không** (người dùng chốt 23/12/2026): đồng ý thì trong mỗi cặp giữ dòng ghi trước, bỏ dòng ghi sau và báo lại. Không đồng ý thì: **Weekly Post, Push Sale, Forecast Post** nhập hết (Weekly Post và Push Sale: báo cáo cộng chỉ tiêu, hàng bán và tồn kho tính 1 lần, giá trị tồn theo giá thấp nhất; Forecast Post: hiện đủ từng dòng); **các trang khác** huỷ để sửa file, vì mỗi trường hợp chỉ có 1 số. **Ánh xạ Điểm - STK_ID** không hỏi, chặn cả file. Forecast Post: khác đơn vị, hoặc mã tạm ("Hàng mới") khác tên, là 2 mặt hàng khác nhau, nhập đủ, không hỏi. File thiếu cột nên không rõ sửa dòng nào thì vẫn nhập và cảnh báo; Weekly Post chỉ bỏ qua và báo lại khi không biết số lượng là của Mart hay MiniMart | Forecast Post: mã 2002306816 bán "L" và "Thùng/24": nhập đủ 2 dòng. Push Sale: mã 1002047738 khai 2 dòng "All" khác doanh số: hỏi loại trừ hay nhập hết. Chỉ tiêu tháng: 1 siêu thị 2 số cùng tháng: hỏi loại trừ hay huỷ | `hướng_dẫn_báo_cáo.md` 16.1, `bc-forecast-post.md`, `bc-brg-weekly-post.md`, `bc-push-sale.md` |
 | C5 | **Mã Core khi nhập Tồn min ASM**: đã nhập thì giữ; chưa nhập thì tra "Danh sách hàng Core", hỏi đồng ý rồi mới điền | | `bc-asm.md` |
@@ -59,7 +59,7 @@ báo xong. Lập ngày 22/12/2026.
 | Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
 |---|---|---|---|
 | D1 | **Nút bấm phải khoá và đổi chữ** "Đang ..." trong lúc xử lý | | CM "nút bấm" |
-| D2 | **Bảng có nút Xoá phải có chọn nhiều** và xoá hàng loạt | | CM "checkbox" |
+| D2 | **Bảng có nút Xoá phải có chọn nhiều** và xoá hàng loạt. **Trang nhập chỉ tiêu: nút xoá hàng loạt nằm ngay trên bảng** (người dùng chốt 30/12/2026) | | CM "checkbox" |
 | D3 | **Trang kết nối phải có nút "Nhân bản"** cạnh nút "Sửa" | Đối tác API nhân bản thì luôn cấp key mới. Job nhân bản luôn ở trạng thái tắt. Nguồn dữ liệu API nhân bản thì để trống mã siêu thị (bản 14.97) | CM "Nhân bản" |
 | D4 | **Hộp thoại phải dùng được trên điện thoại**, phủ đúng màn hình | | CM "modal" |
 

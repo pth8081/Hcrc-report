@@ -79,7 +79,7 @@ SỬA ngay cả để xem — `editOnly`) — 2 cách:
    hiển thị, không ảnh hưởng đối chiếu — để trống thì báo cáo tự lấy tên
    hàng thật từ domain tồn kho) → Nhập. Mặc định cập nhật/thêm theo
    khoá `(MaHang, MaDiem)`, mã không có trong file giữ nguyên; chọn "Thay toàn bộ"
-   thì ngưỡng của (các) siêu thị có trong file đúng bằng file (có hỏi lại).
+   thì danh sách đúng bằng file, siêu thị không có trong file cũng bị xoá (có hỏi lại, bản 16.9).
    **Cột "Nhà cung cấp" KHÔNG cần điền** (bản 12.99, theo yêu cầu người
    dùng) — báo cáo TỰ ĐỘNG tra đúng NCC thật của mã hàng qua
    `lib/supplierLookup.js` (dòng nhập hàng GẦN NHẤT của mã hàng đó trong

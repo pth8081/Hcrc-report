@@ -15,9 +15,10 @@ router.use(internalAllowedIps, requireInternalSecret);
 
 router.post('/', async (req, res, next) => {
   try {
-    const { rows, importedBy, missing, replaceAll, confirmToken } = req.body || {};
+    if (![undefined, null].includes(req.body?.storeScope) && !Array.isArray(req.body.storeScope)) return res.status(400).json({ error: 'storeScope không hợp lệ' });
+    const { rows, importedBy, missing, replaceAll, confirmToken, storeScope } = req.body || {};
     const pool = await getPool('ETL_DB');
-    res.json(await writeStockAlertThresholdsInEtl(pool, rows, importedBy || null, { missing: missing || [], replaceAll: replaceAll === true, confirmToken }));
+    res.json(await writeStockAlertThresholdsInEtl(pool, rows, importedBy || null, { missing: missing || [], replaceAll: replaceAll === true, confirmToken, storeScope }));
   } catch (err) {
     if (err.status === 400) return res.status(400).json({ error: err.message });
     next(err);

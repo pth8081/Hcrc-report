@@ -26,6 +26,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/AuthContext';
 import DataTable from '../components/DataTable';
+import BulkDeleteBar from '../components/BulkDeleteBar';
 import DateInput from '../components/DateInput';
 import { useRowSelection } from '../lib/useRowSelection';
 import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
@@ -243,7 +244,6 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
   // row.Id của hook).
   const selection = useRowSelection(row => row.id);
   const [deletingId, setDeletingId] = useState(null);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function reload() {
     const params = new URLSearchParams();
@@ -285,33 +285,6 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
       selection.toggle(row); // bỏ chọn nếu đang tick, tránh sót trong lần xoá hàng loạt kế tiếp
       reload();
     } catch (err) { setError(err.message); } finally { setDeletingId(null); }
-  }
-
-  // SỬA bản 12.16 (theo báo cáo người dùng — "chọn nhiều và xóa, báo lỗi")
-  // — ĐÚNG lớp lỗi đã gặp + sửa ở bản 8.80 (DataSourcesPage.jsx/
-  // SyncJobsPage.jsx): vòng lặp xoá hàng loạt TRƯỚC ĐÂY dừng NGAY khi gặp
-  // 1 dòng bị lỗi (vd đã bị xoá sẵn ở tab khác, 404), khiến MỌI dòng SAU
-  // trong danh sách đã chọn KHÔNG được thử xoá — đúng triệu chứng "chọn
-  // nhiều, ấn xoá không ăn thua". Xoá TỪNG DÒNG ĐỘC LẬP, lỗi 1 dòng KHÔNG
-  // còn chặn các dòng khác, gộp báo lỗi rõ tên dòng thất bại + lý do thật.
-  async function deleteSelected() {
-    if (selection.selectedIds.size === 0) return;
-    if (!confirm(`Xoá ${selection.selectedIds.size} chỉ tiêu đã chọn?`)) return;
-    setBulkDeleting(true);
-    const failed = [];
-    try {
-      for (const id of selection.selectedIds) {
-        try {
-          await api.del(`${apiBase}/${id}`);
-        } catch (err) {
-          const row = rows.find(r => r.id === id);
-          failed.push(`${row?.entityCode || id}: ${err.message}`);
-        }
-      }
-      setError(failed.length ? `Không xoá được ${failed.length} chỉ tiêu — ${failed.join('; ')}` : '');
-      selection.clear();
-      reload();
-    } finally { setBulkDeleting(false); }
   }
 
   // Điền sẵn dữ liệu HIỆN CÓ của dòng đó lên form — sửa xong gửi lại NGUYÊN
@@ -412,7 +385,7 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
       <p>
         Tải lên file Excel (.xlsx) — nhập lại đúng siêu thị/ngày (tháng) sẽ cập nhật số liệu
         cũ, không cộng dồn; dòng không có trong file giữ nguyên. File thiếu cột nào thì giữ giá trị cũ
-        của cột đó. Chọn "Thay toàn bộ" thì chỉ thay các tháng có trong file. Chỉ tiêu nhập ở trang này ĐỘC LẬP hoàn toàn với chỉ tiêu ở các
+        của cột đó. Chọn "Thay toàn bộ" thì chỉ tiêu của (các) tháng có trong file sẽ đúng bằng file, tháng khác giữ nguyên. Chỉ tiêu nhập ở trang này ĐỘC LẬP hoàn toàn với chỉ tiêu ở các
         trang "Chỉ tiêu" khác (mỗi trang khoá cứng riêng 1 domain, không thể ghi đè lẫn
         nhau). Bấm <strong>Tải file mẫu</strong> để lấy file .xlsx đúng khuôn cột của TRANG
         NÀY (xoá dòng ví dụ mã "VIDU" rồi điền số liệu thật), hoặc <strong>Xuất Excel</strong>{' '}
@@ -490,6 +463,7 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
         </button>
       </div>
 
+      {isEditor && <BulkDeleteBar selection={selection} url={apiBase} what="chỉ tiêu" onDone={reload} onError={setError} />}
       <DataTable
         columns={[
           { key: 'entityCode', label: `Mã ${entityLabel}` },
@@ -511,14 +485,6 @@ export default function SalesTargetsPage({ menuCode, apiBase, title, asSection =
         rows={rows}
         selection={isEditor ? selection : null}
       />
-
-      {isEditor && selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
 
       {isEditor && (
         <>

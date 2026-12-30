@@ -22,6 +22,7 @@ const {
 } = require('../../lib/forecastPostImport');
 const { parseStkList } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute, campaignLimit } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateQuestion, makeKey, askReplaceConfirm, wantsReplaceAll, planSummary, planText
 } = require('../../lib/importPlan');
@@ -627,6 +628,15 @@ router.get('/:id/targets', async (req, res, next) => {
     })));
   } catch (err) { next(err); }
 });
+
+router.post('/:id/targets/bulk-delete', bulkDeleteRoute({
+  pool: POOL, table: 'dwh.ForecastPostTargets', label: 'DELETED.MaHang', module: 'Chiến dịch Forecast Post', actionType: 'XOA_MA_HANG_FORECAST_POST', what: 'mã hàng',
+  scope: campaignLimit(loadCampaignActiveStatus, CAMPAIGN_CLOSED_MESSAGE)
+}));
+router.post('/:id/pricing/bulk-delete', bulkDeleteRoute({
+  pool: POOL, table: 'dwh.ForecastPostPricing', label: 'DELETED.MaHang', module: 'Chiến dịch Forecast Post', actionType: 'XOA_GIA_FORECAST_POST', what: 'dòng giá',
+  scope: campaignLimit(loadCampaignActiveStatus, CAMPAIGN_CLOSED_MESSAGE)
+}));
 
 router.delete('/:id/targets/:targetId', async (req, res, next) => {
   try {

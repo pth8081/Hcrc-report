@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
+import BulkDeleteBar from '../components/BulkDeleteBar';
 import { useRowSelection } from '../lib/useRowSelection';
 import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
 
@@ -19,7 +20,6 @@ export default function TruyXuatHangHoaTargetsPage() {
   const [downloadingExport, setDownloadingExport] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const selection = useRowSelection(row => row.id);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function reload() {
     api.get('/truy-xuat-hang-hoa-targets').then(setRows).catch(err => setError(err.message));
@@ -39,26 +39,6 @@ export default function TruyXuatHangHoaTargetsPage() {
     } finally {
       setDeletingId(null);
     }
-  }
-
-  async function deleteSelected() {
-    if (selection.selectedIds.size === 0) return;
-    if (!confirm(`Xoá ${selection.selectedIds.size} mã hàng đã chọn?`)) return;
-    setBulkDeleting(true);
-    const failed = [];
-    try {
-      for (const id of selection.selectedIds) {
-        try {
-          await api.del(`/truy-xuat-hang-hoa-targets/${id}`);
-        } catch (err) {
-          const row = rows.find(r => r.id === id);
-          failed.push(`${row?.maHang || id}: ${err.message}`);
-        }
-      }
-      setError(failed.length ? `Không xoá được ${failed.length} mã hàng — ${failed.join('; ')}` : '');
-      selection.clear();
-      reload();
-    } finally { setBulkDeleting(false); }
   }
 
 
@@ -150,6 +130,7 @@ export default function TruyXuatHangHoaTargetsPage() {
         </button>
       </div>
 
+      <BulkDeleteBar selection={selection} url="/truy-xuat-hang-hoa-targets" what="mã hàng" onDone={reload} onError={setError} />
       <DataTable
         columns={[
           { key: 'maHang', label: 'Mã hàng' },
@@ -169,14 +150,6 @@ export default function TruyXuatHangHoaTargetsPage() {
         rows={visibleRows}
         selection={selection}
       />
-
-      {selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
     </div>
   );
 }

@@ -111,7 +111,7 @@ router.post('/import', upload.single('file'), async (req, res, next) => {
 
     let result;
     try {
-      result = await pushStockAlertThresholds(rows, req.user.username, { missing, replaceAll, confirmToken: req.body.confirmToken || null });
+      result = await pushStockAlertThresholds(rows, req.user.username, { missing, replaceAll, confirmToken: req.body.confirmToken || null, storeScope: context.storeScope || null });
     } catch (err) {
       if (err.isServiceUnavailable) return res.status(503).json({ error: err.message });
       throw err;

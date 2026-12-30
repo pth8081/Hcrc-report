@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from '../components/DataTable';
+import BulkDeleteBar from '../components/BulkDeleteBar';
 import DateInput from '../components/DateInput';
 import { useRowSelection } from '../lib/useRowSelection';
 import ImportFileForm, { ImportCounts, ImportNotes } from '../components/ImportFileForm';
@@ -31,7 +32,6 @@ export default function ClosedStoresPage() {
   const [downloading, setDownloading] = useState('');
   const [togglingId, setTogglingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
   const selection = useRowSelection(row => row.id);
 
   function reload() {
@@ -96,26 +96,6 @@ export default function ClosedStoresPage() {
     }
   }
 
-  async function deleteSelected() {
-    if (!selection.selectedIds.size || !window.confirm(`Xoá ${selection.selectedIds.size} dòng đã chọn?`)) return;
-    setBulkDeleting(true);
-    const failed = [];
-    try {
-      for (const id of selection.selectedIds) {
-        try {
-          await api.del(`/closed-stores/${id}`);
-        } catch (err) {
-          failed.push(`${rows.find(r => r.id === id)?.maKho || id}: ${err.message}`);
-        }
-      }
-      setError(failed.length ? `Không xoá được ${failed.length} dòng: ${failed.join('; ')}` : '');
-      selection.clear();
-      reload();
-    } finally {
-      setBulkDeleting(false);
-    }
-  }
-
   async function download(path, fileName) {
     setError('');
     setDownloading(path);
@@ -176,6 +156,7 @@ export default function ClosedStoresPage() {
           {downloading === 'export' ? 'Đang xuất...' : 'Xuất tất cả (Excel)'}
         </button>
       </div>
+      <BulkDeleteBar selection={selection} url="/closed-stores" what="dòng" onDone={reload} onError={setError} />
       <DataTable
         columns={[
           { key: 'maKho', label: 'Mã kho' },
@@ -202,13 +183,6 @@ export default function ClosedStoresPage() {
         rows={visibleRows}
         selection={selection}
       />
-      {selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}
-          </button>
-        </div>
-      )}
 
       <h2>Sửa / thêm</h2>
       {formError && <p className="form-error">{formError}</p>}

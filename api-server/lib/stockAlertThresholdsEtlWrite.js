@@ -6,8 +6,8 @@
 // bảng này vì chính etl app cũng dùng tài khoản đó) — KHÔNG tạo tài khoản
 // SQL mới. Cùng quy tắc nhập file với etl-admin (bản 14.62, mục 16.1
 // hướng_dẫn_báo_cáo.md, etl/lib/importPlan.js): mặc định cập nhật/thêm, giữ
-// dòng không có trong file; "Thay toàn bộ" thì hỏi lại rồi mới xoá dòng cũ của
-// (các) siêu thị có trong file. 2 codebase tách biệt nên không require chéo được.
+// dòng không có trong file; "Thay toàn bộ" thì hỏi lại rồi mới xoá mọi dòng cũ
+// trong phạm vi của người nhập (bản 16.9). 2 codebase tách biệt nên không require chéo được.
 const crypto = require('crypto');
 const { sql } = require('../db');
 
@@ -40,14 +40,16 @@ const sameText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
 
 // missing: trường (tenHang/nhaCungCap) mà file không có cột -> giữ giá trị cũ. Trả { needsConfirm... }
 // khi replaceAll mà chưa có confirmToken đúng, ngược lại trả số dòng đã xử lý.
-async function writeStockAlertThresholdsInEtl(pool, rows, importedBy, { missing = [], replaceAll = false, confirmToken = null } = {}) {
+// storeScope (rp-server gửi): null = người nhập phụ trách mọi siêu thị; không gửi (rp-server bản cũ) thì chỉ thay siêu thị có trong file.
+async function writeStockAlertThresholdsInEtl(pool, rows, importedBy, { missing = [], replaceAll = false, confirmToken = null, storeScope } = {}) {
   const error = validateRows(rows);
   if (error) { const err = new Error(error); err.status = 400; throw err; }
 
   const maDiems = [...new Set(rows.map(r => r.maDiem.trim()))];
-  const existing = maDiems.length ? (await pool.request().query(`
+  const stores = replaceAll && storeScope !== undefined ? storeScope : maDiems;
+  const existing = rows.length ? (await pool.request().query(`
     SELECT Id AS id, MaHang AS maHang, MaDiem AS maDiem, NguongCanhBao AS nguongCanhBao, TenHang AS tenHang, NhaCungCap AS nhaCungCap
-    FROM etl.StockAlertThresholds WHERE MaDiem IN (${maDiems.map(sqlNStr).join(', ')})
+    FROM etl.StockAlertThresholds ${stores ? `WHERE MaDiem IN (${stores.map(sqlNStr).join(', ')})` : ''}
   `)).recordset : [];
   const oldByKey = new Map(existing.map(r => [keyOf(r), r]));
   const fileKeys = new Set(rows.map(keyOf));
@@ -57,7 +59,7 @@ async function writeStockAlertThresholdsInEtl(pool, rows, importedBy, { missing 
     const token = crypto.createHash('sha1').update(JSON.stringify([rows.length, toDelete.map(r => r.id).sort()])).digest('hex');
     if (confirmToken !== token) {
       return {
-        needsConfirm: 'replace', confirmToken: token, stores: maDiems, existingCount: existing.length, fileCount: rows.length,
+        needsConfirm: 'replace', confirmToken: token, stores, existingCount: existing.length, fileCount: rows.length,
         deleteCount: toDelete.length, sample: toDelete.slice(0, 20).map(r => `${r.maHang} (${r.maDiem})`)
       };
     }

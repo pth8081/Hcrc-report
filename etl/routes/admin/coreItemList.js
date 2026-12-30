@@ -17,6 +17,7 @@ const {
   buildCoreItemListTemplate, buildCoreItemListExport, LOAI_DIEM_TO_SHEET
 } = require('../../lib/coreItemListImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
@@ -51,6 +52,10 @@ router.get('/', requireMenuEdit('core-item-list'), async (req, res, next) => {
     })));
   } catch (err) { next(err); }
 });
+
+router.post('/bulk-delete', requireMenuEdit('core-item-list'), bulkDeleteRoute({
+  pool: 'ADMIN', table: 'etl.CoreItemList', label: "DELETED.MaHang, '/', DELETED.MaKho", module: 'Danh sách hàng Core', actionType: 'XOA_HANG_CORE', what: 'mã hàng Core'
+}));
 
 router.delete('/:id', requireMenuEdit('core-item-list'), async (req, res, next) => {
   try {

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import DataTable from './DataTable';
+import BulkDeleteBar from './BulkDeleteBar';
 import ImportFileForm, { ImportCounts, ImportNotes } from './ImportFileForm';
 import { useRowSelection } from '../lib/useRowSelection';
 
@@ -24,7 +25,6 @@ export default function LoyaltyCardList({ program, onChanged }) {
   const [adding, setAdding] = useState(false);
   const [downloading, setDownloading] = useState('');
   const [deletingId, setDeletingId] = useState(null);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
   const selection = useRowSelection(row => row.maThe);
 
   const load = () => api.get(`${base}?q=${encodeURIComponent(keyword.trim())}`).then(setData).catch(err => setError(err.message));
@@ -62,22 +62,6 @@ export default function LoyaltyCardList({ program, onChanged }) {
       setError(err.message);
     } finally {
       setDeletingId(null);
-    }
-  }
-
-  async function removeSelected() {
-    if (!selection.selectedIds.size || !window.confirm(`Bỏ ${selection.selectedIds.size} thẻ đã chọn khỏi danh sách?`)) return;
-    setBulkDeleting(true);
-    const failed = [];
-    try {
-      for (const maThe of selection.selectedIds) {
-        try { await api.del(`${base}/${encodeURIComponent(maThe)}`); } catch (err) { failed.push(`${maThe}: ${err.message}`); }
-      }
-      setError(failed.length ? `Không bỏ được ${failed.length} thẻ: ${failed.join('; ')}` : '');
-      selection.clear();
-      changed();
-    } finally {
-      setBulkDeleting(false);
     }
   }
 
@@ -156,6 +140,7 @@ export default function LoyaltyCardList({ program, onChanged }) {
         </button>
       </div>
       {data.found > data.rows.length && <p className="form-hint">Hiện {vn(data.rows.length)} trên {vn(data.found)} thẻ. Gõ mã thẻ để tìm, hoặc xuất Excel để xem đủ.</p>}
+      {!closed && <BulkDeleteBar selection={selection} url={base} what="thẻ" onDone={changed} onError={setError} />}
       <DataTable
         selection={closed ? null : selection}
         rows={data.rows}
@@ -169,11 +154,6 @@ export default function LoyaltyCardList({ program, onChanged }) {
           ...(closed ? [] : [{ key: 'actions', label: '', render: r => <button type="button" onClick={() => removeOne(r)} disabled={deletingId === r.maThe}>{deletingId === r.maThe ? 'Đang xoá...' : 'Xoá'}</button> }])
         ]}
       />
-      {selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={removeSelected} disabled={bulkDeleting}>{bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} thẻ đã chọn`}</button>
-        </div>
-      )}
     </div>
   );
 }

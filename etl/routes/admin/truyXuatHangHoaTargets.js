@@ -15,6 +15,7 @@ const {
 } = require('../../lib/truyXuatHangHoaTargetsImport');
 const { fetchSupplierInfoByMaHang } = require('../../lib/supplierLookupEtl');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
@@ -93,6 +94,10 @@ router.get('/', requireMenuEdit('truy-xuat-hang-hoa-targets'), async (req, res, 
     }));
   } catch (err) { next(err); }
 });
+
+router.post('/bulk-delete', requireMenuEdit('truy-xuat-hang-hoa-targets'), bulkDeleteRoute({
+  pool: 'ADMIN', table: 'etl.TruyXuatHangHoaTargets', label: 'DELETED.MaHang', module: 'Truy xuất hàng hoá - Mã hàng theo dõi', actionType: 'XOA_TRUYXUAT_HANGHOA_TARGET', what: 'mã hàng theo dõi'
+}));
 
 router.delete('/:id', requireMenuEdit('truy-xuat-hang-hoa-targets'), async (req, res, next) => {
   try {

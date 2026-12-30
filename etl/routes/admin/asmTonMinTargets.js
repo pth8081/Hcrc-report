@@ -19,6 +19,7 @@ const {
   buildAsmTonMinTargetsTemplate, buildAsmTonMinTargetsExport
 } = require('../../lib/asmTonMinTargetsImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute, storeScopeLimit } = require('../../lib/bulkDelete');
 const {
   planImport, duplicateChecker, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
@@ -81,6 +82,13 @@ router.get('/nhom-nganh-hang', requireMenuEdit('asm-ton-min-targets'), async (re
     res.json(filterByScope(rows, req.adminContext.storeScope, r => r.maDiem));
   } catch (err) { next(err); }
 });
+
+router.post('/nhom-nganh-hang/bulk-delete', requireMenuEdit('asm-ton-min-targets'), bulkDeleteRoute({
+  pool: 'ADMIN', table: 'etl.AsmNganhHangNhom', label: "DELETED.MaDiem, '/', DELETED.MaNganhHang", module: 'Tồn min ASM', actionType: 'XOA_NHOM_NGANH_HANG_ASM', what: 'dòng nhóm ngành hàng', scope: storeScopeLimit
+}));
+router.post('/bulk-delete', requireMenuEdit('asm-ton-min-targets'), bulkDeleteRoute({
+  pool: 'ADMIN', table: 'etl.AsmTonMinTargets', label: "DELETED.MaHang, '/', DELETED.MaDiem", module: 'Tồn min ASM', actionType: 'XOA_TON_MIN_ASM', what: 'mã hàng Tồn min ASM', scope: storeScopeLimit
+}));
 
 router.delete('/nhom-nganh-hang/:id', requireMenuEdit('asm-ton-min-targets'), async (req, res, next) => {
   try {
@@ -198,9 +206,14 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
       }
     }
 
-    const loadByStore = async (columns, table, maDiems) => (maDiems.length
-      ? (await pool.request().query(`SELECT Id AS id, MaDiem AS maDiem, ${columns} FROM ${table} WHERE MaDiem IN (${maDiems.map(m => `N'${m.replace(/'/g, "''")}'`).join(', ')})`)).recordset
-      : []);
+    // "Thay toàn bộ" thay cả danh sách của sheet (bản 16.9), kể cả siêu thị không có trong file; người bị giới hạn phạm vi thì chỉ các siêu thị được giao.
+    const replaceAll = wantsReplaceAll(req.body);
+    const loadByStore = async (columns, table, maDiems) => {
+      if (!maDiems.length) return [];
+      const stores = replaceAll ? storeScope : maDiems;
+      const where = stores ? `WHERE MaDiem IN (${stores.map(m => `N'${m.replace(/'/g, "''")}'`).join(', ')})` : '';
+      return (await pool.request().query(`SELECT Id AS id, MaDiem AS maDiem, ${columns} FROM ${table} ${where}`)).recordset;
+    };
     const existing = await loadByStore(
       'MaHang AS maHang, TenChungTPTS AS tenChungTPTS, TonMin AS tonMin, DS2026DuKien AS ds2026DuKien, LaMaCore AS laMaCore, LaMaCoreNhapTay AS laMaCoreNhapTay',
       'etl.AsmTonMinTargets', distinctMaDiems(rows)
@@ -220,7 +233,6 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     const question = duplicates.question();
     if (question) return res.json(question);
 
-    const replaceAll = wantsReplaceAll(req.body);
     const makePlan = () => planImport({
       rows, existing, missing, keyOf, fields: ['tenChungTPTS', 'tonMin', 'ds2026DuKien', 'laMaCore', 'laMaCoreNhapTay'], replaceAll
     });
@@ -228,9 +240,10 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
     const nhomPlan = planImport({
       rows: nhomRows, existing: existingNhom, keyOf: nhomKeyOf, fields: ['nhomLon'], replaceAll
     });
+    const scopeText = storeScope ? `của siêu thị ${storeScope.join(', ')}` : 'của tất cả siêu thị';
     const confirm = askReplaceConfirm(req.body, [
-      { label: `Tồn min của siêu thị ${distinctMaDiems(rows).join(', ')}`, plan, describe: r => `${r.maHang} (${r.maDiem})` },
-      { label: `Nhóm ngành hàng của siêu thị ${distinctMaDiemsFromNhom(nhomRows).join(', ')}`, plan: nhomPlan, describe: r => `${r.maNganhHang} (${r.maDiem})` }
+      { label: `Tồn min ${scopeText}`, plan, describe: r => `${r.maHang} (${r.maDiem})` },
+      { label: `Nhóm ngành hàng ${scopeText}`, plan: nhomPlan, describe: r => `${r.maNganhHang} (${r.maDiem})` }
     ]);
     if (confirm) return res.json(confirm);
 

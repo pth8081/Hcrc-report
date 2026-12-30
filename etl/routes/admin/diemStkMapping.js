@@ -24,6 +24,7 @@ const {
   normalizeMien, normalizeVungQL
 } = require('../../lib/diemStkMappingImport');
 const { logAction } = require('../../lib/auditLog');
+const { bulkDeleteRoute } = require('../../lib/bulkDelete');
 const {
   planImport, dropDuplicateRows, askReplaceConfirm, wantsReplaceAll, replaceBlockedByErrors, planSummary, planText, deleteByIds, makeKey
 } = require('../../lib/importPlan');
@@ -125,6 +126,10 @@ router.put('/one', requireMenuEdit('diem-stk-mapping'), async (req, res, next) =
     res.json(result);
   } catch (err) { next(err); }
 });
+
+router.post('/bulk-delete', requireMenuEdit('diem-stk-mapping'), bulkDeleteRoute({
+  pool: 'ADMIN', table: 'etl.DiemStkMapping', label: 'DELETED.MaDiem', module: 'Ánh xạ Điểm - STK_ID', actionType: 'XOA_ANH_XA_DIEM_STK', what: 'ánh xạ mã Điểm'
+}));
 
 router.delete('/:id', requireMenuEdit('diem-stk-mapping'), async (req, res, next) => {
   try {
