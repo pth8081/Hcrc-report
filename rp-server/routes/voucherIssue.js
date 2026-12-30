@@ -147,7 +147,8 @@ function giftWithoutBill(voucher, at, programs, today) {
 router.post('/', handle(async (req, res, body) => {
   const at = await readStore(req, body);
   const soDienThoai = normalizePhone(body.soDienThoai);
-  const cachNhap = Object.hasOwn(CACH_NHAP, String(body.cachNhap)) ? body.cachNhap : 'GO_TAY'; // trang không gửi thì coi là gõ tay để người xem kiểm tra
+  // Trang bản cũ còn mở chưa tải lại thì không gửi: để trống, không ghi oan là gõ tay. Giá trị lạ thì coi là gõ tay.
+  const cachNhap = body.cachNhap === undefined ? null : Object.hasOwn(CACH_NHAP, String(body.cachNhap)) ? body.cachNhap : 'GO_TAY';
   const voucher = await readVoucher(body.code, at.maDiem);
   const today = store.nowVn().slice(0, 10);
   const programs = await loadPrograms();
@@ -157,7 +158,7 @@ router.post('/', handle(async (req, res, body) => {
   });
   if (saved === 'voucher') fail('Voucher này vừa được phát ở quầy khác. Lấy tờ khác.', 409);
   if (saved === 'bill') fail('Bill này vừa nhận voucher ở quầy khác.', 409);
-  await logAction(req, { module: MODULE, actionType: 'PHAT_VOUCHER', targetObject: voucher.maVoucher, description: `Phát voucher ${voucher.maVoucher} (${vn(gift.menhGia)} đ) ${gift.transNum ? `cho bill ${gift.transNum}` : 'không nhập số bill'}, mã voucher nhập bằng ${CACH_NHAP[cachNhap].toLowerCase()}, siêu thị ${at.maDiem}, chương trình "${program.name}"` });
+  await logAction(req, { module: MODULE, actionType: 'PHAT_VOUCHER', targetObject: voucher.maVoucher, description: `Phát voucher ${voucher.maVoucher} (${vn(gift.menhGia)} đ) ${gift.transNum ? `cho bill ${gift.transNum}` : 'không nhập số bill'}${cachNhap ? `, mã voucher nhập bằng ${CACH_NHAP[cachNhap].toLowerCase()}` : ''}, siêu thị ${at.maDiem}, chương trình "${program.name}"` });
   res.status(201).json({ maVoucher: voucher.maVoucher, menhGia: gift.menhGia, transNum: gift.transNum || '', homNay: (await store.listMine(req.userContext.userId, today)).map(toRow) });
 }));
 

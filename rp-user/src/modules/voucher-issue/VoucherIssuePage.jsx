@@ -12,7 +12,8 @@ const timeVN = (value) => new Date(value).toLocaleTimeString('vi-VN', { hour: '2
 const agoText = (minutes) => (minutes < 60 ? `${minutes} phút trước` : minutes < 1440 ? `${Math.floor(minutes / 60)} giờ trước` : `${Math.floor(minutes / 1440)} ngày trước`);
 const tail = (transNum) => (transNum ? `...${transNum.slice(-6)}` : 'không nhập');
 
-const BILL_LENGTH = 18; // số bill đầy đủ: quét mã vạch của bill ở ô số bill thì giữ ở ô đó
+const BILL_CODE = /^\d{3}[A-Z0-9]{15}$/i; // số bill đầy đủ: quét mã vạch in trên bill thì vào ô số bill
+const EMPTY = { so: '', bills: null, chosen: '', billError: '', phone: '' };
 const CACH_NHAP = { MAY_QUET: 'máy quét', CAMERA: 'camera', GO_TAY: 'gõ tay' };
 
 const BIG_INPUT = { fontSize: 20, padding: '10px 12px', width: '100%', minWidth: 0, flex: 1 };
@@ -104,17 +105,19 @@ export default function VoucherIssuePage() {
   }
 
   function onScan(text, { broken, target }) {
-    const old = before.current;
-    if (target === billRef.current && text.length === BILL_LENGTH && !broken) { setSo(text); findBill(text); return; }
-    if (old.so !== so) { // máy quét vừa gõ vào ô số bill: trả lại bill đang chọn
+    if (saving) return; // đang lưu tờ trước, chưa nhận tờ mới
+    const old = before.current.saving && done ? EMPTY : before.current; // vừa lưu xong giữa lúc quét thì các ô đã trống
+    setPhone(old.phone);
+    if (target !== codeRef.current && BILL_CODE.test(text) && !broken) { setSo(text); findBill(text); return; }
+    if (old.so !== so) { // máy quét vừa gõ vào ô số bill: trả lại bill đang chọn, đang tìm dở thì tìm lại
       resetBills();
       setSo(old.so); setBills(old.bills); setChosen(old.chosen); setBillError(old.billError);
+      if (old.finding) findBill(old.so);
     }
-    setPhone(old.phone);
     if (broken) { setCode(''); resetVoucher(); setVoucherError(UNIKEY); codeRef.current?.focus(); return; }
     readVoucherCode(text, 'MAY_QUET');
   }
-  useBarcodeScanner({ enabled: !!maDiem && !saving, onStart: () => { before.current = { so, bills, chosen, billError, phone }; }, onScan });
+  useBarcodeScanner({ enabled: !!maDiem, onStart: () => { before.current = { so, bills, chosen, billError, finding, phone, saving }; }, onScan });
 
   async function findBill(value = so) {
     if (!value.trim()) return;
@@ -186,7 +189,7 @@ export default function VoucherIssuePage() {
               <h3 style={{ marginTop: 0 }}>1. Quét mã vạch voucher <span style={REQUIRED}>bắt buộc</span></h3>
               <div style={INPUT_ROW}>
                 <input
-                  ref={codeRef} value={code} maxLength={30} autoComplete="off" aria-label="Mã voucher" placeholder="Quét hoặc gõ mã" style={BIG_INPUT}
+                  ref={codeRef} value={code} readOnly={saving} maxLength={30} autoComplete="off" aria-label="Mã voucher" placeholder="Quét hoặc gõ mã" style={BIG_INPUT}
                   onChange={e => { setCode(e.target.value); setCachNhap('GO_TAY'); resetVoucher(); }} onBlur={() => { if (code.trim() && !voucher && !voucherError && !checking) checkVoucher(); }}
                 />
                 <button type="submit" disabled={checking || !code.trim()}>{checking ? 'Đang kiểm tra...' : 'Kiểm tra'}</button>
@@ -200,7 +203,7 @@ export default function VoucherIssuePage() {
               <h3>2. Nhập 6 hoặc 8 số cuối của bill <span style={billRequired ? REQUIRED : OPTIONAL}>{billRequired ? 'bắt buộc' : 'không bắt buộc'}</span></h3>
               <div style={INPUT_ROW}>
                 <input
-                  ref={billRef} value={so} maxLength={20} autoComplete="off" aria-label="Số cuối của bill" placeholder="Vd 000002" style={BIG_INPUT}
+                  ref={billRef} value={so} readOnly={saving} maxLength={20} autoComplete="off" aria-label="Số cuối của bill" placeholder="Vd 000002" style={BIG_INPUT}
                   onChange={e => { setSo(e.target.value); resetBills(); }}
                 />
                 <button type="submit" disabled={finding || !so.trim()}>{finding ? 'Đang tìm...' : 'Tìm bill'}</button>
@@ -211,7 +214,7 @@ export default function VoucherIssuePage() {
 
             <form id="phat-voucher" onSubmit={save}>
               <h3>3. Số điện thoại khách <span style={OPTIONAL}>không bắt buộc</span></h3>
-              <input ref={phoneRef} value={phone} maxLength={15} inputMode="tel" autoComplete="off" aria-label="Số điện thoại khách" style={BIG_INPUT} onChange={e => setPhone(e.target.value)} />
+              <input ref={phoneRef} value={phone} readOnly={saving} maxLength={15} inputMode="tel" autoComplete="off" aria-label="Số điện thoại khách" style={BIG_INPUT} onChange={e => setPhone(e.target.value)} />
             </form>
           </div>
 

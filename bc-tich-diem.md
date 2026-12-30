@@ -287,7 +287,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 **Thu ngân làm ở trang báo cáo, menu "Phát voucher"**. Siêu thị lấy theo tài khoản, đồng bộ từ HCRC Workspace.
 
 1. **Quét mã vạch voucher** (bắt buộc), bằng 1 trong 3 cách (bản 17.2), cách nào cũng được ghi lại:
-   - **Máy quét**: con trỏ đang ở ô nào cũng nhận, mã luôn vào đúng ô voucher, các ô khác giữ nguyên. Quét nhầm tờ thì quét luôn tờ khác. Bộ gõ tiếng Việt (Unikey) làm sai mã thì trang nhắc tắt.
+   - **Máy quét**: con trỏ đang ở ô nào cũng nhận, mã luôn vào đúng ô voucher, các ô khác giữ nguyên. Máy quét gửi phím quá chậm (trên 50 phần nghìn giây 1 phím) thì phải đặt con trỏ vào ô voucher trước khi quét. Quét nhầm tờ thì quét luôn tờ khác. Bộ gõ tiếng Việt (Unikey) làm sai mã thì trang nhắc tắt.
    - **Camera**: bấm "Quét bằng camera", dùng cho điện thoại hoặc quầy không có máy quét. Trang phải mở bằng https.
    - **Gõ tay**: khi mã vạch rách, mờ. Báo cáo ghi "Gõ tay" để MKT kiểm tra. Hệ thống phân biệt theo tốc độ nhập nên máy quét quá chậm cũng bị ghi là gõ tay.
 
@@ -300,6 +300,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 **Không có số bill** thì chỉ kiểm tra được voucher: thuộc dải mã và đúng 1 mệnh giá của chương trình đang phát ở siêu thị đó. Có 2 chương trình cùng nhận được tờ này thì phải nhập số bill.
 
 **Trang chỉ phát và ghi nhận, không thu hồi, không đổi trạng thái voucher trên DSMART** (người dùng chốt 30/12/2026, bỏ nút "Thu lại voucher" từ bản 17.2). Khách trả hàng thì báo cáo nêu ra để MKT biết.
+Quét mã vạch in trên bill thì số bill vào ô số bill.
 Thu ngân lưu nhầm tờ thì báo IT huỷ lần phát đó, tờ voucher và bill phát lại được. IT chạy trên `HCRC_RP`, thay mã voucher (không có chữ C ở đầu), phải báo 1 dòng:
 
 ```sql

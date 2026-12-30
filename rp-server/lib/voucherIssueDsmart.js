@@ -31,9 +31,9 @@ function blockReason(status, hanDung) {
   return hanDung && new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10) > hanDung ? 'EXPIRED' : null;
 }
 
-/** exact: mã đã lấy từ CSDL, không phải mã máy quét nên không có chữ C thừa để bỏ. Trả { found, maVoucher, menhGia, chan: null | 'USED' | 'NOT_ACTIVE' | 'EXPIRED', hanDung }. */
-async function lookupVoucher(code, { exact = false } = {}) {
-  const maVoucher = exact ? text(code).toUpperCase() : normalizeVoucherCode(code);
+/** Trả { found, maVoucher, menhGia, chan: null | 'USED' | 'NOT_ACTIVE' | 'EXPIRED', hanDung }. */
+async function lookupVoucher(code) {
+  const maVoucher = normalizeVoucherCode(code);
   const { recordset: [row] } = await (await dsmartPool()).request().input('ma', sql.NVarChar(24), maVoucher)
     .query('SELECT TOP 1 CARD_ID, VALUE_AMT, STATUS, DUE_DATE FROM dbo.PMCRDINF WHERE CARD_ID = @ma');
   if (!row) return { found: false, maVoucher };
