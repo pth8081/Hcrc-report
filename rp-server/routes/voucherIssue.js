@@ -92,7 +92,7 @@ async function lookUp(so, at, programs, now) {
   if (arrived.length) return { found: all, hidden: [], arrived, unseen: false };
   const results = [];
   for (const x of all) results.push(await evaluate(x, { ...at, programs, now }));
-  // Đã quét đủ 18 ký tự thì bill quá giờ trùng 8 số cuối là của quầy khác: không hiện. Bill còn trong giờ thì vẫn hiện, phòng khi nhập sai ký tự đầu.
+  // Đã quét đủ 18 ký tự thì bill quá giờ trùng 8 số cuối là của quầy khác: không hiện. Bill chưa quá giờ hoặc không đủ điều kiện thì vẫn hiện, phòng khi nhập sai ký tự đầu.
   const hidden = isFull(so) ? all.filter((x, i) => results[i].quaGio) : [];
   // Bill còn được tặng mà mua đã quá 1 giờ (chương trình cho nhận lâu hơn): chưa chắc là bill của khách.
   return { found: all.filter(x => !hidden.includes(x)), hidden, arrived, unseen: isFull(so) || !all.length || results.some(r => r.ok) };
