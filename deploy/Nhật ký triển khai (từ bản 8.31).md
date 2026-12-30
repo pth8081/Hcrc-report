@@ -18,7 +18,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 **Không đổi CSDL, không chạy SQL.**
 
-1. Up code như mọi khi. Kiểm tra: `grep -c renewConnection /opt/Hcrc-report/etl/lib/dataSourcePool.js` phải ra 2.
+1. Up code như mọi khi. Kiểm tra: `grep -c renewConnection /opt/Hcrc-report/etl/lib/dataSourcePool.js` phải ra 3.
 2. `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-rp-server`
 
 Kiểm tra: sau 1 ngày, trang "Log" ở etl-admin không còn dòng "Connection is closed". Job "Khách hàng giao dịch - Lịch sử (DSMART16_EOM)" chạy đêm báo SUCCESS.
