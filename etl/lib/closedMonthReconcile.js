@@ -19,7 +19,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const FIRST_DAY = 11; // DSMART chốt sổ mùng 6 đến mùng 10, xem CLOSING_ENDS_DAY ở tableSyncEngine.js
 const RECEIPTS = new Set(['133', '333']);
 
-// doanhThu: cột so được với "Doanh thu cuối ngày". xet: chỉ xét dòng thoả điều kiện. thua: có ngày chỉ 1, 2 bill, huỷ hết là cả ngày trống.
+// doanhThu: cột so được với "Doanh thu cuối ngày". xet: chỉ xét dòng thoả điều kiện. thua: có ngày chỉ 1, 2 phiếu, huỷ hết là cả ngày trống.
 // Đơn đặt hàng: chỉ xét phiếu NHẬP. Đơn ĐẶT (130, 330) còn dở thì chưa sang bảng lưu trữ, vắng mặt không có nghĩa là huỷ.
 // Không có ở đây: voucher (bảng lưu trữ riêng, chưa biết khi nào chuyển đủ), doanh thu theo thẻ (mỗi kho 1 dòng tổng, luôn được ghi đè),
 // và các nguồn không có job Lịch sử.
@@ -29,14 +29,13 @@ const CLOSED_MONTH_DOMAINS = new Map([
   ['donhang_sku_caogiatri', { thua: true }],
   ['khach_hang_giao_dich', {}],
   ['khach_hang_nganh_hang', {}],
-  ['nhaphang_nganhhang', {}],
+  ['nhaphang_nganhhang', { thua: true }],
   ['don_dat_hang', { xet: (dims) => RECEIPTS.has(String(dims.LoaiGiaoDich || '').trim()) }],
   ['truy_xuat_hang_hoa', { thua: true }]
 ]);
 const REVENUE_TOLERANCE = 1000;
 const MASS_MIN = 5, MASS_RATIO = 0.3;    // 1 kho trong 1 ngày
 const MONTH_MIN = 20, MONTH_RATIO = 0.02; // cả tháng
-const MIN_LOOKBACK = 40;
 const CHUNK = 500;
 const CONFIRM_MS = 12 * 60 * 60 * 1000; // bấm "Chạy thử" ngay sau lượt đêm không được tính là lần 2
 const seenMissing = new Map(); // domain -> { month, since: Map(Id -> lần đầu thấy vắng) }; khởi động lại ETL thì chờ thêm 1 đêm
@@ -52,12 +51,9 @@ function lastClosedMonth(now = new Date()) {
 }
 
 /** Bắt đầu ghi nhớ các dòng đọc được. null = lượt này không soát được: nguồn không cần, hoặc đoạn đọc không phủ hết tháng. */
-function startCollecting({ domain, readFrom, readTo, now, lookbackDays = MIN_LOOKBACK, onWarn = () => {} }) {
+function startCollecting({ domain, readFrom, readTo, now }) {
   if (!CLOSED_MONTH_DOMAINS.has(domain)) return null;
   const month = lastClosedMonth(now);
-  if (readFrom > month.from && lookbackDays < MIN_LOOKBACK) {
-    onWarn(`"Quét lại N ngày" đang là ${lookbackDays} nên không soát được phiếu huỷ của cả tháng ${isoDay(month.from).slice(0, 7)}. Job Lịch sử phải để từ 40 trở lên.`);
-  }
   if (readFrom > month.from || readTo < month.to) return null;
   return { ...month, domain, rows: 0, keys: new Map(), revenue: new Map() };
 }
@@ -134,17 +130,19 @@ async function cleanClosedMonth({ state, dwhPool, measureColumns = [], belongs =
       if (!xet(dims) || !belongs(dims)) continue;
       if (zeroOut && Object.values(JSON.parse(row.Measures || '{}')).every(v => !v)) continue; // đã là 0
       const store = storeOf(domain, String(row.EntityCode), row);
-      if (!stores.has(store)) stores.set(store, { total: 0, missing: [] });
+      if (!stores.has(store)) stores.set(store, { keys: new Set(), missingKeys: new Set(), missing: [] });
       const s = stores.get(store);
-      s.total += 1;
-      if (!source.has(keyOf(row.EntityCode))) s.missing.push(row.Id);
+      const key = keyOf(row.EntityCode); // đếm theo mã, không theo dòng: 1 mã có thể có cả dòng của job Live lẫn job Lịch sử
+      s.keys.add(key);
+      if (!source.has(key)) { s.missing.push(row.Id); s.missingKeys.add(key); }
     }
     for (const [store, s] of stores) {
-      total += s.total;
-      if (!s.missing.length) continue;
-      missingTotal += s.missing.length;
+      const missing = s.missingKeys.size;
+      total += s.keys.size;
+      if (!missing) continue;
+      missingTotal += missing;
       const k = `${day}|${keyOf(store)}`;
-      if ((!source.size && !thua) || (s.missing.length > MASS_MIN && s.missing.length > s.total * MASS_RATIO)) held.push(`${store} ngày ${day} (thiếu ${s.missing.length}/${s.total} dòng)`);
+      if ((!source.size && !thua) || (missing > MASS_MIN && missing > s.keys.size * MASS_RATIO)) held.push(`${store} ngày ${day} (thiếu ${missing}/${s.keys.size} dòng)`);
       else if (daily && Math.abs((state.revenue.get(k) || 0) - (daily.get(k) || 0)) >= REVENUE_TOLERANCE) held.push(`${store} ngày ${day} (tổng khác "Doanh thu cuối ngày")`);
       else waiting.push(...s.missing);
     }
@@ -154,7 +152,8 @@ async function cleanClosedMonth({ state, dwhPool, measureColumns = [], belongs =
     if (total) onWarn(`DSMART16_EOM chưa có dòng nào của tháng ${label}, chưa soát được phiếu huỷ của tháng này. Kiểm tra VIEW lịch sử đã có tháng đó chưa.`);
     return { dropped: 0, waiting: 0 };
   }
-  if (missingTotal > MONTH_MIN && missingTotal > total * MONTH_RATIO) {
+  const tooMany = (min, ratio) => missingTotal > min && missingTotal > total * ratio;
+  if (tooMany(MONTH_MIN, MONTH_RATIO) || tooMany(MASS_MIN, MASS_RATIO)) { // vế sau cho nguồn thưa, cả tháng chỉ vài chục dòng
     seenMissing.delete(domain);
     onWarn(`Tháng ${label}: DSMART16_EOM thiếu ${missingTotal}/${total} dòng đang có trong kho dữ liệu, nghi chưa đủ số nên giữ nguyên.`);
     return { dropped: 0, waiting: 0 };

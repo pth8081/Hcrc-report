@@ -461,7 +461,7 @@ Mỗi job đọc 1 bảng/view của nguồn và ghi vào kho dữ liệu theo l
 | Cột watermark | Mốc để lần sau chỉ lấy phần mới |
 | Dimensions / Measures | Cột để hiện và lọc / cột số để tính |
 | Giữ lịch sử theo ngày | Bật khi báo cáo cần so sánh nhiều ngày. Tắt thì chỉ còn dòng mới nhất. Job giá bán và vùng giá luôn để tắt |
-| Quét lại N ngày | Dùng khi DSMART16 còn chỉnh số của ngày đã qua. Job "Lịch sử" phải để từ 40 ngày, để soát được phiếu huỷ của cả tháng đã chốt sổ |
+| Quét lại N ngày | Dùng khi DSMART16 còn chỉnh số của ngày đã qua. Job "Lịch sử" để 40 ngày |
 
 - Job nhân bản luôn ở trạng thái **tắt**, kiểm tra xong mới bật.
 - **Không xoá hay đặt lại mốc của job doanh thu, giao dịch lịch sử** khi chưa thống nhất: 4 báo cáo "Doanh thu cuối

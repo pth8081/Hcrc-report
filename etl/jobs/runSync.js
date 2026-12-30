@@ -16,7 +16,7 @@ const { syncPromotions } = require('../lib/khuyenMaiGiaSync');
 const { upsertReportFacts } = require('../lib/upsert');
 const { SNAPSHOT_DOMAINS, getDwhNow, markSnapshotComplete } = require('../lib/snapshotDay');
 const { usesSalesDayReconcile, dayJob, needsBackfill, reconcileSalesDays, dropMissingFacts } = require('../lib/salesDayReconcile');
-const { startCollecting, collect, cleanClosedMonth } = require('../lib/closedMonthReconcile');
+const { CLOSED_MONTH_DOMAINS, lastClosedMonth, startCollecting, collect, cleanClosedMonth } = require('../lib/closedMonthReconcile');
 const { saveReadTime } = require('../lib/readTime');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
@@ -705,9 +705,15 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // qua đầu tháng hiện tại). `undefined` (không giới hạn gì, hành vi CŨ)
   // chỉ khi CẢ 2 đều không áp dụng.
   const scanUntil = isBoundedChunk ? chunkEnd : (hardCap || undefined);
-  // Đọc tiếp từ giữa chừng thì không biết đủ dòng của tháng: để đêm sau soát.
-  if (hardCap && !isBoundedChunk && !offset && readsMonthEndDb(conn)) {
-    closedMonth = startCollecting({ domain: job.TargetDomain, readFrom: scanFrom, readTo: hardCap, lookbackDays: Number(job.RescanLookbackDays) || 0, onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`) });
+  // Soát phiếu huỷ của tháng đã chốt sổ gần nhất (bản 16.8): lượt cuối phải đọc từ đầu tháng đó. Thường "quét lại 40 ngày" đã đủ, trừ khi mốc đồng bộ vừa
+  // nhảy sang tháng này trong mùng 1 đến mùng 10 (xem historyCap()). Đọc tiếp từ giữa chừng thì không biết đủ dòng: để đêm sau soát.
+  if (hardCap && !isBoundedChunk && CLOSED_MONTH_DOMAINS.has(job.TargetDomain) && readsMonthEndDb(conn)) {
+    if (offset) logInfo(`  [${job.Name}] Lượt này đọc tiếp từ chỗ dở nên chưa soát phiếu huỷ, đêm sau soát.`);
+    else {
+      const { from } = lastClosedMonth();
+      if (scanFrom > from) scanFrom = from;
+      closedMonth = startCollecting({ domain: job.TargetDomain, readFrom: scanFrom, readTo: hardCap });
+    }
   }
 
   for (;;) {

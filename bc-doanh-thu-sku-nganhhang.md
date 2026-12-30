@@ -137,7 +137,7 @@ Job Live chạy 15 phút/lần và **đối soát từng ngày với DSMART** (`
 - Mốc đồng bộ cũ hơn 7 ngày (job mới tạo, đặt lại mốc, ETL tắt lâu): chạy 1 lượt theo cách quét cũ, rồi quay lại đối soát. Cách
   cũ chỉ quét từ ngày 1, các ngày của tháng trước chờ job Lịch sử.
 - Tháng trước: mùng 1 đến mùng 5 job Live soát lại cả tháng mỗi đêm. Mùng 6 đến mùng 10 DSMART chốt sổ, không soát.
-- Từ ngày 11 (bản 16.8), mỗi đêm job Lịch sử soát lại cả tháng trước. Mã không còn ở DSMART16_EOM 2 đêm liền được đưa về 0, khi tổng của siêu thị, ngày đó ở DSMART16_EOM bằng
+- Từ ngày 11 (bản 16.8), mỗi đêm job Lịch sử soát lại cả tháng trước (mùng 1 đến mùng 10: soát tháng trước nữa). Mã không còn ở DSMART16_EOM 2 đêm liền được đưa về 0, khi tổng của siêu thị, ngày đó ở DSMART16_EOM bằng
   "Doanh thu cuối ngày" và không thiếu cả loạt. Không đủ điều kiện thì giữ số cũ và ghi cảnh báo ở trang "Log". Chi tiết: `hướng_dẫn_báo_cáo.md` mục 16.3.
 - Các tháng trước nữa không tự sửa lại. 1 tháng cũ cao hơn "Doanh thu cuối ngày" vì còn phiếu đã huỷ thì chạy `deploy/sua-dong-thua-doanh-thu-theo-ma-hang.sql` trên HCRC_DWH: lần đầu chỉ xem trước,
   đổi `@ThucHien = 1` mới sửa.
