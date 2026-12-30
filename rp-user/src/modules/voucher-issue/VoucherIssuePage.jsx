@@ -276,6 +276,7 @@ export default function VoucherIssuePage() {
                 </div>
               </div>
             )}
+            {bill && !pick && so.trim().length < 18 && <p className="hint">Không đúng giờ mua hoặc số tiền trên bill của khách? Quét mã vạch trên bill, hoặc nhập đủ số bill.</p>}
             {wrongValue && <p className="form-error" style={{ fontSize: 14 }}>Tờ đang quét mệnh giá {vn(voucher.menhGia)} đ, bill được tặng {vn(bill.menhGia)} đ. Quét lại tờ {vn(bill.menhGia)} đ.</p>}
             {saveError && <p className="form-error" style={{ fontSize: 14 }}>{saveError}</p>}
             <div className="inline-actions" style={{ marginTop: 14 }}>
