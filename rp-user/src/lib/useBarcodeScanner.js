@@ -8,7 +8,7 @@ const SWALLOW_ENTER_MS = 400; // phím Enter tới trễ sau khi đã nhận mã
 
 /**
  * onStart(): chuỗi phím mới bắt đầu, trang ghi lại nội dung các ô để trả lại nếu hoá ra là máy quét.
- * onScan(code, { broken, target }): đã quét xong. broken = bộ gõ tiếng Việt làm hỏng mã. target = ô đang có con trỏ lúc quét.
+ * onScan(code, { broken }): đã quét xong. broken = bộ gõ tiếng Việt làm hỏng mã.
  */
 export function useBarcodeScanner({ enabled, onStart, onScan }) {
   const handlers = useRef({});
@@ -26,7 +26,7 @@ export function useBarcodeScanner({ enabled, onStart, onScan }) {
       burst = null;
       if (!b || b.text.length < MIN_LENGTH || (b.last - b.first) / (b.count - 1) > AVG_GAP_MS) return false;
       handledAt = performance.now();
-      handlers.current.onScan(b.text, { broken: b.broken, target: b.target });
+      handlers.current.onScan(b.text, { broken: b.broken });
       return true;
     };
 
@@ -42,7 +42,7 @@ export function useBarcodeScanner({ enabled, onStart, onScan }) {
       if (e.key.length !== 1 && !erased) return; // Shift...
       if (!burst || now - burst.last > MAX_GAP_MS) {
         if (erased) { burst = null; return; }
-        burst = { text: '', first: now, count: 0, broken: false, target: document.activeElement };
+        burst = { text: '', first: now, count: 0, broken: false };
         handlers.current.onStart();
       }
       burst.last = now;

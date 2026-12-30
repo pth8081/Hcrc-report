@@ -13,7 +13,7 @@ const agoText = (minutes) => (minutes < 60 ? `${minutes} phút trước` : minut
 const tail = (transNum) => (transNum ? `...${transNum.slice(-6)}` : 'không nhập');
 
 const BILL_CODE = /^\d{3}[A-Z0-9]{15}$/i; // số bill đầy đủ: quét mã vạch in trên bill thì vào ô số bill
-const EMPTY = { so: '', bills: null, chosen: '', billError: '', phone: '' };
+const EMPTY = { code: '', cachNhap: 'GO_TAY', voucher: null, voucherError: '', so: '', bills: null, chosen: '', billError: '', phone: '' };
 const CACH_NHAP = { MAY_QUET: 'máy quét', CAMERA: 'camera', GO_TAY: 'gõ tay' };
 
 const BIG_INPUT = { fontSize: 20, padding: '10px 12px', width: '100%', minWidth: 0, flex: 1 };
@@ -104,11 +104,20 @@ export default function VoucherIssuePage() {
     checkVoucher(text);
   }
 
-  function onScan(text, { broken, target }) {
+  function onScan(text, { broken }) {
     if (saving) return; // đang lưu tờ trước, chưa nhận tờ mới
     const old = before.current.saving && done ? EMPTY : before.current; // vừa lưu xong giữa lúc quét thì các ô đã trống
     setPhone(old.phone);
-    if (target !== codeRef.current && BILL_CODE.test(text) && !broken) { setSo(text); findBill(text); return; }
+    if (BILL_CODE.test(text) && !broken) {
+      if (old.code !== code) { // máy quét vừa gõ số bill vào ô voucher: trả lại voucher, đang kiểm tra dở thì kiểm tra lại
+        resetVoucher();
+        setCode(old.code); setCachNhap(old.cachNhap); setVoucher(old.voucher); setVoucherError(old.voucherError);
+        if (old.checking) checkVoucher(old.code);
+      }
+      setSo(text);
+      findBill(text);
+      return;
+    }
     if (old.so !== so) { // máy quét vừa gõ vào ô số bill: trả lại bill đang chọn, đang tìm dở thì tìm lại
       resetBills();
       setSo(old.so); setBills(old.bills); setChosen(old.chosen); setBillError(old.billError);
@@ -117,7 +126,7 @@ export default function VoucherIssuePage() {
     if (broken) { setCode(''); resetVoucher(); setVoucherError(UNIKEY); codeRef.current?.focus(); return; }
     readVoucherCode(text, 'MAY_QUET');
   }
-  useBarcodeScanner({ enabled: !!maDiem, onStart: () => { before.current = { so, bills, chosen, billError, finding, phone, saving }; }, onScan });
+  useBarcodeScanner({ enabled: !!maDiem, onStart: () => { before.current = { code, cachNhap, voucher, voucherError, checking, so, bills, chosen, billError, finding, phone, saving }; }, onScan });
 
   async function findBill(value = so) {
     if (!value.trim()) return;
