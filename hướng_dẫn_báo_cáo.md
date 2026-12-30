@@ -1888,7 +1888,7 @@ Quy tắc A11 ở `quy_tắc_hệ_thống.md`. Phải đủ 2 lớp:
   mùng 10 là tháng trước nữa (vì tháng trước chưa chốt xong). Dòng còn trong kho dữ liệu mà DSMART16_EOM không có là của phiếu đã huỷ, được bỏ ở cả dòng của job Live lẫn job Lịch sử.
   - Áp dụng: `doanhthu_sku_nganhhang`, `doanhthu_nganhhang`, `donhang_sku_caogiatri`, `khach_hang_giao_dich`, `khach_hang_nganh_hang`, `nhaphang_nganhhang`, `don_dat_hang` (chỉ phiếu nhập 133, 333), `truy_xuat_hang_hoa`.
   - Chỉ bỏ khi vắng mặt ở mọi lượt chạy trong ít nhất 12 giờ, tức 2 đêm liền. Khởi động lại ETL thì đếm lại từ đầu.
-  - Giữ nguyên và ghi cảnh báo ở trang "Log" khi: thiếu quá 5 dòng và quá 30% của 1 kho trong ngày; cả ngày trống (trừ B2B trong lẻ, Truy xuất hàng hoá và nhập hàng theo ngành hàng, có ngày chỉ 1, 2 phiếu); quá 20 dòng và quá 2%, hoặc quá 5 dòng và quá 30% của cả tháng.
+  - Giữ nguyên và ghi cảnh báo ở trang "Log" khi: thiếu quá 5 dòng và quá 30% của 1 kho trong ngày; cả ngày trống (riêng B2B trong lẻ, Truy xuất hàng hoá và nhập hàng theo ngành hàng: ngày có trên 5 mã, vì có ngày chỉ 1, 2 phiếu); quá 20 dòng và quá 2%, hoặc quá 5 dòng và quá 30% của cả tháng.
   - 2 nguồn doanh thu đầu còn phải có tổng của kho, ngày đó ở DSMART16_EOM bằng "Doanh thu cuối ngày" (chênh dưới 1.000 đồng). Huỷ hết bill của 1 kho trong 1 ngày thì không khớp nên luôn giữ và cảnh báo.
   - "Quét lại (ngày)" ít hơn 40 thì job Lịch sử tự đọc lùi tới đầu tháng cần soát. Nguồn có job Lịch sử thêm sau này: thêm 1 dòng vào `CLOSED_MONTH_DOMAINS`.
   - Chưa soát được sau mùng 5: các nguồn không có job Lịch sử (`banbuon_chitiet`, `banhang_sku`, `nhaphang_sku_nganhhang`, `nhaphang_chinhanh`, `hoadon_khoanggia_chinhanh`, 2 nguồn giá nhập, Check lệch thuế),

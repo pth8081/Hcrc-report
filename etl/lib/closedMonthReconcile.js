@@ -136,13 +136,16 @@ async function cleanClosedMonth({ state, dwhPool, measureColumns = [], belongs =
       s.keys.add(key);
       if (!source.has(key)) { s.missing.push(row.Id); s.missingKeys.add(key); }
     }
+    // Cả ngày trống ở DSMART16_EOM: nguồn thưa chỉ tin là phiếu huỷ khi cả ngày đó có vài mã.
+    const dayKeys = [...stores.values()].reduce((n, s) => n + s.keys.size, 0);
+    const isDayMissing = !source.size && (!thua || dayKeys > MASS_MIN);
     for (const [store, s] of stores) {
       const missing = s.missingKeys.size;
       total += s.keys.size;
       if (!missing) continue;
       missingTotal += missing;
       const k = `${day}|${keyOf(store)}`;
-      if ((!source.size && !thua) || (missing > MASS_MIN && missing > s.keys.size * MASS_RATIO)) held.push(`${store} ngày ${day} (thiếu ${missing}/${s.keys.size} dòng)`);
+      if (isDayMissing || (missing > MASS_MIN && missing > s.keys.size * MASS_RATIO)) held.push(`${store} ngày ${day} (thiếu ${missing}/${s.keys.size} dòng)`);
       else if (daily && Math.abs((state.revenue.get(k) || 0) - (daily.get(k) || 0)) >= REVENUE_TOLERANCE) held.push(`${store} ngày ${day} (tổng khác "Doanh thu cuối ngày")`);
       else waiting.push(...s.missing);
     }

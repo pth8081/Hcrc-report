@@ -21,7 +21,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/closedMonthReconcile.js` phải ra 1 file.
 2. `sudo -u hcrc -H pm2 restart hcrc-etl`
 
-Kiểm tra sáng hôm sau: `sudo -u hcrc -H pm2 logs hcrc-etl --lines 20000 --nostream | grep "Soát phiếu huỷ\|DSMART16_EOM thiếu\|không còn ở DSMART16_EOM\|chưa có dòng nào" | tail -30`. Mỗi job Lịch sử có 1 dòng "Soát phiếu huỷ tháng ...: bỏ ... dòng, ... dòng chờ xác nhận ở đêm sau". Đêm đầu chỉ ghi nhận, đêm thứ 2 mới bỏ. Dòng có ⚠️ thì gửi lại để kiểm tra.
+Kiểm tra sáng hôm sau: `sudo -u hcrc -H pm2 logs hcrc-etl --lines 20000 --nostream | grep -i "soát phiếu huỷ\|DSMART16_EOM thiếu\|không còn ở DSMART16_EOM\|chưa có dòng nào" | tail -30`. Mỗi job Lịch sử có 1 dòng "Soát phiếu huỷ tháng ...: bỏ ... dòng, ... dòng chờ xác nhận ở đêm sau". Đêm đầu chỉ ghi nhận, đêm thứ 2 mới bỏ. Dòng có ⚠️ thì gửi lại để kiểm tra.
 
 Lưu ý: cần 2 đêm liền không khởi động lại `hcrc-etl`. Lên bản này trong ngày 30 hoặc 31/12/2026 thì tháng 11/2026 được soát xong trước 11/01/2027, sau đó hệ thống chuyển sang soát tháng 12.
 
