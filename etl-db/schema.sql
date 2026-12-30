@@ -913,6 +913,7 @@ END
 GO
 IF COL_LENGTH('etl.SyncState', 'LastOffsetWindowStart') IS NULL
 BEGIN
+    -- Job Type='custom' (bản 16.5) dùng cột này cho việc khác: ngày đã lùi tới khi lấy bill cũ từ năm gần nhất về năm cũ, NULL = đã lấy hết.
     ALTER TABLE etl.SyncState ADD LastOffsetWindowStart DATETIME2(3) NULL;
 END
 GO

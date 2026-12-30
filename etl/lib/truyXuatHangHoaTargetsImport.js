@@ -104,12 +104,13 @@ function sqlNStrOrNull(value) {
 // CÓ -> GIỮ NGUYÊN ghi chú cũ (KHÔNG xoá — cùng lý do GiaTriDieuKien ở
 // B2BTrongLeSkus: để trống khi chỉ định sửa việc khác không nên âm thầm
 // xoá mất ghi chú đã có).
+// Mã ĐÃ CÓ thì giữ ngày thêm cũ (bản 16.5): báo cáo dựa vào ngày này để biết mã nào mới, đang chờ lấy bill cũ. Đổi cả ngày của mã cũ thì mã cũ che mất mã mới.
 const MERGE_SQL = `
 MERGE etl.TruyXuatHangHoaTargets AS target
 USING #StagingTruyXuatHangHoaTargets AS src
   ON target.MaHang = src.MaHang
 WHEN MATCHED THEN
-  UPDATE SET GhiChu = COALESCE(src.GhiChu, target.GhiChu), ImportedAt = SYSUTCDATETIME(), ImportedBy = src.ImportedBy
+  UPDATE SET GhiChu = COALESCE(src.GhiChu, target.GhiChu)
 WHEN NOT MATCHED THEN
   INSERT (MaHang, GhiChu, ImportedAt, ImportedBy)
   VALUES (src.MaHang, src.GhiChu, SYSUTCDATETIME(), src.ImportedBy)

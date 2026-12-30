@@ -133,6 +133,8 @@ async function runJobIfNotAlreadyRunning(job, { waitForLock = false, ...options 
         if (++failures > RETRY_MAX_TRIES) break;
         logWarn(`⏳ [${job.Name}] Đang lấy bill cũ thì gặp lỗi, sẽ tự chạy tiếp sau ${Math.round(RETRY_WAIT_MS / 60000)} phút (lần ${failures}/${RETRY_MAX_TRIES})`);
         await sleep(RETRY_WAIT_MS);
+        const latest = await loadJob(job.Id);
+        if (!latest || !latest.IsActive) break; // admin đã tắt hoặc xoá job trong lúc chờ
         continue;
       }
       if (!hasMore) break;

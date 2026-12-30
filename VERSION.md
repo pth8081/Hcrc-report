@@ -70,6 +70,7 @@ Người dùng báo 30/12/2026: trang "Log" có nhiều dòng "Connection is clo
 - Thêm mã mới thì bill 12 tháng gần nhất về trước, rồi lùi dần về năm cũ. Trước đó đọc từ năm 2018 lên nên tháng vừa qua về sau cùng.
 - Đang lấy bill cũ mà gặp lỗi mạng hoặc quá giờ: tự chạy tiếp từ chỗ dở sau 5 phút, tối đa 6 lần liền. Khởi động lại ETL thì tự chạy tiếp sau 2 phút. Trước đó phải chờ tới 3 giờ sáng.
 - Câu nhắc trên web đổi theo thứ tự mới. File Excel, PDF cũng ghi trên tiêu đề khi mã mới nhập trong 3 ngày qua chưa có bill của khoảng ngày đang xem.
+- Nhập lại file có mã đã theo dõi: giữ nguyên "Ngày thêm vào danh sách" cũ của mã đó. Trước đó đổi thành ngày nhập mới nhất.
 
 Không đổi schema.
 

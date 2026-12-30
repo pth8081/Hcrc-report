@@ -99,20 +99,9 @@ function withTimeout(promise, ms) {
 // sửa/xoá chính — xoá khỏi cache LUÔN LUÔN thành công trước, việc đóng pool
 // cũ là best-effort.
 // Gỡ ĐỦ mọi "hồ sơ" (requestTimeout khác nhau, xem chú thích `connections`
-// ở trên) đang mở cho ĐÚNG id này — người gọi (routes/admin/dataSources.js,
-// jobs/runSync.js khi gặp lỗi mạng tạm thời...) chỉ cần biết id, không cần
-// biết hồ sơ nào đang thật sự mở.
-// Thay kết nối cho ĐÚNG job vừa gặp lỗi mạng (bản 16.5). KHÔNG đóng kết nối cũ: job khác có thể đang đọc dở trên đó. Trước đây gọi invalidate() nên 1 job
-// quá giờ là mọi job đang đọc cùng nguồn báo "Connection is closed" (sự cố 30/12/2026). Kết nối cũ không ai dùng nữa thì thư viện tự đóng sau 30 giây.
-// `failed` = kết nối job đang giữ. Job khác đã thay rồi thì dùng luôn kết nối mới đó, không mở thêm.
-async function renewConnection(id, options, failed) {
-  const key = cacheKey(id, options.requestTimeout);
-  const cached = connections.get(key);
-  const current = cached && await cached.catch(() => null);
-  if (current && current === failed && connections.get(key) === cached) connections.delete(key);
-  return getConnection(id, options);
-}
-
+// ở trên) đang mở cho ĐÚNG id này — người gọi (routes/admin/dataSources.js)
+// chỉ cần biết id, không cần biết hồ sơ nào đang thật sự mở. Job đang chạy gặp
+// lỗi mạng thì dùng renewConnection() ở dưới, KHÔNG dùng hàm này.
 async function invalidate(id) {
   const prefix = idKeyPrefix(id);
   const keys = [...connections.keys()].filter(k => k.startsWith(prefix));
@@ -131,6 +120,17 @@ async function invalidate(id) {
       logError(`⚠️  [dataSourcePool] Không đóng gọn được kết nối cũ #${id} (bỏ qua, tiếp tục): ${err.message}`);
     }
   }));
+}
+
+// Thay kết nối cho ĐÚNG job vừa gặp lỗi mạng (bản 16.5). KHÔNG đóng kết nối cũ: job khác có thể đang đọc dở trên đó. Trước đây gọi invalidate() nên 1 job
+// quá giờ là mọi job đang đọc cùng nguồn báo "Connection is closed" (sự cố 30/12/2026). Kết nối cũ không ai dùng nữa thì thư viện tự đóng sau 30 giây.
+// `failed` = kết nối job đang giữ. Job khác đã thay rồi thì dùng luôn kết nối mới đó, không mở thêm.
+async function renewConnection(id, options, failed) {
+  const key = cacheKey(id, options.requestTimeout);
+  const cached = connections.get(key);
+  const current = cached && await cached.catch(() => null);
+  if (current && current === failed && connections.get(key) === cached) connections.delete(key);
+  return getConnection(id, options);
 }
 
 // Thử một cấu hình CHƯA lưu — nút "Kiểm tra kết nối" trên form thêm/sửa nguồn,

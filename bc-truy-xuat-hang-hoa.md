@@ -149,6 +149,7 @@ danh sách theo dõi.
 - Trong lúc chờ, báo cáo trên web có câu nhắc màu vàng (bản 16.1):
   - Mã nhập danh sách trong 3 ngày qua mà chưa có bill nào của các tháng đã qua: nêu số mã. Mã đó thật sự chưa từng bán thì câu nhắc vẫn hiện tới hết 3 ngày.
   - Các mã nhập cùng 1 lần mà bill cũ nhất đang có còn cách ngày bắt đầu xem hơn 14 ngày: nhắc bill mới có từ ngày nào, số trước ngày đó có thể còn thiếu.
+  - Nhập lại file có mã đã theo dõi thì mã đó giữ nguyên "Ngày thêm vào danh sách" cũ, chỉ mã thêm mới mới tính 3 ngày (bản 16.5).
   - 2 câu trên chỉ hiện khi xem khoảng ngày có tháng đã qua, và từ bản 16.5 cũng ghi ngắn gọn trên tiêu đề file Excel, PDF.
   - Mã chưa có bill nào: chờ qua đêm mà vẫn còn thì mã đó chưa từng bán lẻ, hoặc job Lịch sử đang lỗi: xem trang "Log" ở etl-admin.
 - Khởi động lại ETL giữa chừng không mất yêu cầu: sau khoảng 2 phút tự lấy tiếp từ chỗ đang dở (bản 16.5).

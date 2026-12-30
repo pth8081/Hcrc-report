@@ -45,6 +45,7 @@ module.exports = {
   envPrefix: 'SRC_VIDU', // khớp đúng với biến .env: SRC_VIDU_SERVER, SRC_VIDU_DATABASE, ...
   domain: 'ViDu', // gợi ý mặc định cho TargetDomain khi tạo job — vẫn chọn lại được trên giao diện
 
+  // Lấy lịch sử dài thì có thể trả { rows, maxUpdatedAt, hasMore, readBackTo } và nhận thêm tham số thứ 3 `readBackTo`, xem truyXuatHangHoa.js (bản 16.5).
   async extract(pool, lastSyncedAt) {
     const result = await pool.request()
       .input('lastSyncedAt', sql.DateTime2, lastSyncedAt)

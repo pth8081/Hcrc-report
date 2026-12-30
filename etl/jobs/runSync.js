@@ -201,7 +201,7 @@ async function getConnectionWithRetry(job, allowRetry = true, requestTimeout) {
   let attempt = 0;
   for (;;) {
     try {
-      return await getConnection(job.DataSourceId, { requestTimeout });
+      return await openSource(job, requestTimeout); // cả kết nối chờ lâu của DSMART16_EOM cũng phải nằm trong phần thử lại này
     } catch (err) {
       attempt += 1;
       const remaining = allowRetry ? deadline - Date.now() : 0;
@@ -743,8 +743,9 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
 
 // DSMART16_EOM: VIEW gộp hơn 90 bảng tháng nên luôn cần thời gian chờ dài, kể cả khi mốc đồng bộ đã gần hôm nay (bản 16.1 cho job custom, bản 16.5 cho mọi job).
 const sourceTimeoutFor = (conn, lastSyncedAt, job) => (readsMonthEndDb(conn) ? undefined : requestTimeoutFor(lastSyncedAt, job));
-async function withMonthEndTimeout(conn, job, lastSyncedAt) {
-  return readsMonthEndDb(conn) && requestTimeoutFor(lastSyncedAt, job) !== undefined ? getConnection(job.DataSourceId, {}) : conn;
+async function openSource(job, requestTimeout) {
+  const conn = await getConnection(job.DataSourceId, { requestTimeout });
+  return requestTimeout !== undefined && readsMonthEndDb(conn) ? getConnection(job.DataSourceId, {}) : conn;
 }
 
 async function runCustomJob(job, lastSyncedAt, readBackTo) {
@@ -762,7 +763,7 @@ async function runCustomJob(job, lastSyncedAt, readBackTo) {
   // không đổi hành vi.
   const srcPool = connector.envPrefix
     ? await getPool(connector.envPrefix)
-    : (await withMonthEndTimeout(await getConnection(job.DataSourceId, { requestTimeout: requestTimeoutFor(lastSyncedAt, job) }), job, lastSyncedAt)).pool;
+    : (await openSource(job, requestTimeoutFor(lastSyncedAt, job))).pool;
   const extracted = await connector.extract(srcPool, lastSyncedAt, readBackTo);
   // Hợp đồng extract() (bản 14.30, MỞ RỘNG tương thích ngược — TOÀN BỘ
   // connector cũ (chỉ truyXuatHangHoa.js tại thời điểm này, xác nhận qua
@@ -914,7 +915,7 @@ async function runJobObject(job, { allowConnectRetry = true } = {}) {
       // (vốn cũng tự đọc lại giá trị này — 1 truy vấn rẻ, KHÔNG đáng để
       // luồn tham số qua nhiều lớp hàm chỉ để tránh đọc 2 lần).
       const lastSyncedAt = await getLastSyncedAt(job.Id);
-      connection = await withMonthEndTimeout(await getConnectionWithRetry(job, allowConnectRetry, requestTimeoutFor(lastSyncedAt, job)), job, lastSyncedAt);
+      connection = await getConnectionWithRetry(job, allowConnectRetry, requestTimeoutFor(lastSyncedAt, job));
     } catch (err) {
       await recordFailure(job, err, startedAt);
       return false;
