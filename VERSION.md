@@ -57,6 +57,20 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 16.4 — Web luôn ghi rõ tổng số dòng, xuất Excel lấy đủ mọi dòng
+
+Người dùng báo "Báo cáo doanh thu theo ngành hàng - theo mã hàng" xuất Excel chỉ có 200.000 dòng, bị thiếu số, và người xem trên web không biết báo cáo còn bao
+nhiêu dòng.
+
+- **Nguyên nhân**: trần an toàn chung `REPORT_ROW_SAFETY_CAP` = 200.000 dòng khi xuất file. Báo cáo này mỗi dòng là 1 ngày + 1 kho + 1 mã hàng nên 1 tháng vượt xa mức đó.
+- **Xuất Excel đủ dòng** cho mọi báo cáo đọc thẳng CSDL (`lib/largeExport.js`): đọc tới đâu ghi file tới đó, chạy ở luồng riêng, quá 1.000.000 dòng thì chia sheet
+  "Phần 1, 2...". Quá 5.000.000 dòng thì báo người dùng chọn ít ngày hơn, không âm thầm cắt. Người dùng đóng trang thì dừng luôn.
+- **Trên web, mọi báo cáo** (`lib/webRows.js`): câu nhắc "Đang hiện 200 dòng đầu, báo cáo có tổng N dòng. Bấm Xuất Excel để lấy đủ", hoặc "Có N dòng, đã hiện đủ". Trước đây
+  báo cáo đọc thẳng CSDL và báo cáo có dòng nhóm không báo gì. Báo cáo có dòng nhóm nay cũng cắt 200 dòng, vẫn giữ dòng Tổng cộng.
+- 4 báo cáo "Doanh thu cuối ngày" và báo cáo có biểu đồ giữ nguyên.
+- Báo cáo tự tải dữ liệu (thẻ khách hàng, voucher, truy xuất hàng hoá, tích điểm...): nâng trần 200.000 lên 500.000 dòng.
+- Cột ngày hiện dd/mm/yyyy ở web, Excel, PDF (trước đây web hiện dạng `2026-02-06T00:00:00.000Z`).
+
 ## 16.3 — Báo cáo mới "Theo dõi doanh thu MTD theo siêu thị"
 
 Theo yêu cầu người dùng 28 và 29/12/2026, làm theo file mẫu "Báo cáo cùng kỳ MTD 30.11.2026".

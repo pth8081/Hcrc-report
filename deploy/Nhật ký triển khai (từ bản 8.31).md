@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 16.4 — Web luôn ghi rõ tổng số dòng, xuất Excel lấy đủ mọi dòng
+
+**Không đổi CSDL, không chạy SQL.**
+
+1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/largeExport.js`
+2. `cd /opt/Hcrc-report/rp-user && npm run build`
+3. `sudo -u hcrc -H pm2 restart hcrc-rp-server`
+
+Kiểm tra: mở "Báo cáo doanh thu theo ngành hàng - theo mã hàng", chọn 3 ngày, tất cả siêu thị. Trên bảng phải có câu "Đang hiện 200 dòng đầu, báo cáo có tổng ... dòng". Bấm
+"Xuất Excel": số thứ tự dòng cuối phải bằng đúng tổng đó. Sau đó thử chọn cả tháng, có thể mất vài phút.
+
 ## 16.3 — Báo cáo mới "Theo dõi doanh thu MTD theo siêu thị"
 
 **CSDL trước, code sau.** Không đụng số liệu cũ.

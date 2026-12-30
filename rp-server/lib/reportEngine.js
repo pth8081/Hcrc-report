@@ -532,7 +532,7 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
   if (!row || !row.RowCount) return null;
   const totals = {};
   for (const s of sumExprs) totals[s.key] = row[s.key] === null ? 0 : Number(row[s.key]);
-  return totals;
+  return { totals, rowCount: row.RowCount };
 }
 
 // FIELD_NAME_RE xuất thêm CHỈ để lib/adhocReportEngine.js dùng lại đúng 1
@@ -557,8 +557,57 @@ async function fetchInBatches(fetchPage, { cap = Infinity, first = FIRST_BATCH_R
   }
 }
 
+// Các dòng khớp bộ lọc của báo cáo, đã khử trùng nếu báo cáo khai dedupeOverlapSync. Dùng cho đếm dòng và đọc theo ngày (bản 16.4).
+function matchingRowsSql(definition, conditions, columns) {
+  if (!definition.dedupeOverlapSync) return `SELECT ${columns} FROM ${FACTS} WHERE ${conditions.join(' AND ')}`;
+  return `SELECT ${columns} FROM (
+    SELECT ${columns}, ROW_NUMBER() OVER (PARTITION BY ${DEDUP_PARTITION_KEY}, EventDate ORDER BY SyncedAt DESC, Id DESC) AS __rn
+    FROM ${FACTS} WHERE ${conditions.join(' AND ')}
+  ) matched WHERE __rn = 1`;
+}
+
+/** Tổng số dòng khớp bộ lọc. Quá `timeoutMs` thì thôi đếm và trả null, để trang web không phải chờ. */
+async function countRows(pool, definition, filterValues, timeoutMs) {
+  const request = pool.request();
+  const conditions = buildFilterConditions(request, definition, filterValues);
+  const timer = setTimeout(() => request.cancel(), timeoutMs);
+  try {
+    const result = await request.query(`SELECT COUNT(*) AS n FROM (${matchingRowsSql(definition, conditions, 'EventDate')}) counted`);
+    return result.recordset[0].n;
+  } catch (err) {
+    if (err.code === 'ECANCEL' || err.code === 'ETIMEOUT') return null;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** [{ day: 'yyyy-mm-dd', rows }] theo thứ tự ngày mới trước, đúng thứ tự dòng của báo cáo. */
+async function countRowsByDay(pool, definition, filterValues) {
+  const request = pool.request();
+  const conditions = buildFilterConditions(request, definition, filterValues);
+  const result = await request.query(`
+    SELECT CONVERT(CHAR(10), EventDate, 23) AS day, COUNT(*) AS rows
+    FROM (${matchingRowsSql(definition, conditions, 'EventDate')}) counted
+    GROUP BY EventDate ORDER BY EventDate DESC`);
+  return result.recordset;
+}
+
+/** Đọc lần lượt các dòng từ ngày `from` tới ngày `to`, không giữ cả kết quả trong bộ nhớ. Cùng thứ tự dòng với runReport(). */
+async function* streamRowsBetween(pool, definition, filterValues, { from, to }) {
+  const request = pool.request();
+  const conditions = buildFilterConditions(request, definition, filterValues);
+  request.input('chunkFrom', sql.Date, from);
+  request.input('chunkTo', sql.Date, to);
+  conditions.push('EventDate BETWEEN @chunkFrom AND @chunkTo');
+  const stream = request.toReadableStream({ highWaterMark: 2000 });
+  request.query(`${matchingRowsSql(definition, conditions, 'Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt')} ORDER BY EventDate DESC, Id DESC`)
+    .catch(() => {}); // lỗi đi ra theo stream
+  for await (const row of stream) yield parseRow(row);
+}
+
 async function fetchAllRows(pool, definition, filterValues, options) {
   return fetchInBatches(page => runReport(pool, definition, filterValues, page), options);
 }
 
-module.exports = { FACTS, runReport, fetchInBatches, fetchAllRows, buildFilterConditions, parseRow, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };
+module.exports = { FACTS, runReport, fetchInBatches, fetchAllRows, buildFilterConditions, parseRow, fetchGroupedWeightedAverage, fetchGrandTotal, countRows, countRowsByDay, streamRowsBetween, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };

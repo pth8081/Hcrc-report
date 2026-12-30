@@ -11,6 +11,9 @@ dùng) — đọc file này TRƯỚC khi sửa
 hàng đã đóng cửa" ở bộ lọc thì tính. Doanh thu cộng thẳng vào các dòng, không tách nhóm. "Đã đóng" xét theo ngày cuối của bộ lọc ngày, bỏ trống
 thì xét theo hôm nay. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
 
+**Số dòng (bản 16.4)**: mỗi dòng là 1 ngày + 1 kho + 1 mã hàng nên chọn 1 tháng, tất cả siêu thị có thể ra hàng triệu dòng. Web chỉ hiện 200 dòng đầu và ghi
+rõ tổng số dòng. Muốn lấy đủ thì bấm "Xuất Excel": quá 1 triệu dòng thì file tự chia sheet "Phần 1", "Phần 2"..., dòng Tổng nằm ở sheet cuối. Quá 5 triệu dòng
+thì báo cáo nhắc chọn ít ngày hoặc ít siêu thị hơn. Trước bản 16.4 file bị cắt ở 200.000 dòng nên thiếu số.
 
 2 báo cáo "Doanh thu theo ngành hàng" (HCRC) và "(LDTD)" đã có
 (`bc-doanh-thu-nganhhang`/`bc-doanh-thu-nganhhang-ldtd`, xem "báo cáo

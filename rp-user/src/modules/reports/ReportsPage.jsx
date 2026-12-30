@@ -674,6 +674,10 @@ export default function ReportsPage() {
                   LOẠI khỏi kết quả bên dưới (không hiện số liệu có thể sai),
                   báo ở đây để người dùng biết báo cáo đang THIẾU vài dòng,
                   không phải "hết dữ liệu". */}
+              {/* rowNotice (bản 16.4, rp-server/lib/webRows.js): báo cáo có bao nhiêu dòng, đang hiện bao nhiêu. Báo cáo nào cũng có. */}
+              {result.rowNotice && (
+                <p className={result.rowNotice.capped ? 'form-warning' : 'hint'}>{result.rowNotice.capped ? '⚠️ ' : ''}{result.rowNotice.text}</p>
+              )}
               {result.warnings?.map((w, i) => <p key={i} className="form-warning">⚠️ {w}</p>)}
               {/* ReportSummaryCards (bản 10.21) — CHỈ hiện khi API trả
                   result.summaryCards (4 báo cáo "Doanh thu cuối ngày", xem

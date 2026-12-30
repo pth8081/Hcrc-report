@@ -189,8 +189,18 @@ function roundPercent(value, col) {
   return (Math.round(value * scale) / scale + 0).toFixed(col.decimals);
 }
 
+// Ô ngày (bản 16.4): giá trị ngày đọc từ CSDL (0 giờ UTC) hiện dd/mm/yyyy ở web, Excel và PDF. Trả về Date, hoặc null nếu không phải ngày.
+// Mirror ở rp-user/src/lib/formatCell.js.
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}T00:00:00(\.000)?Z$/;
+function asDateOnly(value) {
+  if (value instanceof Date) return !Number.isNaN(value.getTime()) && value.getTime() % 86400000 === 0 ? value : null;
+  return typeof value === 'string' && DATE_ONLY_RE.test(value) ? new Date(value) : null;
+}
+
 function formatCellText(value, col) {
   if (value === null || value === undefined || value === '') return '';
+  const day = asDateOnly(value);
+  if (day) return day.toISOString().slice(0, 10).split('-').reverse().join('/');
   if (typeof value !== 'number') return String(value);
   if (col?.format === 'percent') return `${roundPercent(value, col)}%`;
   const round = col?.format === 'truncate' ? Math.trunc : Math.round;
@@ -313,7 +323,18 @@ const REPORT_WEB_DISPLAY_CAP = 200;
 // Trần an toàn DUY NHẤT cho số dòng 1 báo cáo tải/xuất (tránh tràn bộ nhớ server).
 // Runner bị cắt ở trần này PHẢI trả `rowLimit` để tiêu đề file/email ghi rõ
 // (xem lib/reportTitleDate.js:resolveReportHeading()).
-const REPORT_ROW_SAFETY_CAP = 200000;
+// Bản 16.4 nâng từ 200.000 lên 500.000 theo yêu cầu người dùng (báo cáo nhiều dòng phải lấy đủ). Báo cáo đọc thẳng CSDL không dùng trần này khi xuất Excel,
+// xem lib/largeExport.js.
+const REPORT_ROW_SAFETY_CAP = 500000;
+
+// Câu nhắc khi web chỉ hiện một phần (bản 16.4). Mọi nơi cắt dòng PHẢI dùng hàm này: lib/webRows.js nhận ra câu này để đưa lên đầu bảng.
+const vnNumber = (n) => Number(n).toLocaleString('vi-VN');
+const ROW_CAP_PREFIX = 'Đang hiện ';
+const isRowCapWarning = (text) => typeof text === 'string' && text.startsWith(ROW_CAP_PREFIX);
+function rowCapWarning(shown, total, label = 'dòng', note = '') {
+  const tong = total === null ? 'báo cáo còn nhiều dòng chưa hiện' : `báo cáo có tổng ${vnNumber(total)} ${label}${note}`;
+  return `${ROW_CAP_PREFIX}${vnNumber(shown)} ${label} đầu, ${tong}. Bấm "Xuất Excel" để lấy đủ.`;
+}
 
 // applyDisplayCap (bản 11.30, theo yêu cầu người dùng — audit hiệu năng báo
 // cáo: "những cái báo cáo mà dài ấy, thì hiển thị tối đa trên trang chỉ 100
@@ -344,7 +365,7 @@ function applyDisplayCap(rows, pagination, { entityLabel = 'dòng' } = {}) {
   const page = Math.max(1, pagination.page || 1);
   const start = (page - 1) * REPORT_WEB_DISPLAY_CAP;
   const capped = rows.slice(start, start + REPORT_WEB_DISPLAY_CAP);
-  warnings.push(`Chỉ hiện ${capped.length} ${entityLabel} đầu trên tổng ${rows.length} ${entityLabel} — bộ lọc quá rộng để hiện hết trên web. Bấm "Xuất Excel"/"Xuất PDF" để xem đầy đủ.`);
+  warnings.push(rowCapWarning(capped.length, rows.length, entityLabel));
   return { rows: capped, warnings };
 }
 
@@ -380,5 +401,6 @@ module.exports = {
   GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
   resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, resolveStandaloneColumnFontColor, computeZebraFlags,
   computeSttValues, assignSttIfPresent, formatCellText, filterColumns, filterGroups,
-  computeSummaryCards, SUMMARY_CARD_COLORS, applyDisplayCap, sumNumericField, REPORT_WEB_DISPLAY_CAP, REPORT_ROW_SAFETY_CAP
+  computeSummaryCards, SUMMARY_CARD_COLORS, applyDisplayCap, sumNumericField, REPORT_WEB_DISPLAY_CAP, REPORT_ROW_SAFETY_CAP,
+  rowCapWarning, isRowCapWarning, vnNumber, asDateOnly
 };

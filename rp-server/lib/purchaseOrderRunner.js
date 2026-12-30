@@ -109,7 +109,7 @@ const { sql, getPool } = require('../db');
 const { fetchAllRows, buildFilterConditions, parseRow, projectColumns, describeColumns } = require('./reportEngine');
 const { loadDiemStkMapping, buildBuIdLookup, buildStkIdLookup } = require('./diemStkMapping');
 const { dedupeReportRows } = require('./reportFactsHelpers');
-const { assignSttIfPresent, REPORT_WEB_DISPLAY_CAP } = require('./reportCellFormat');
+const { assignSttIfPresent, REPORT_WEB_DISPLAY_CAP, rowCapWarning } = require('./reportCellFormat');
 // buildDateRangeFilterPeriodLabel (bản 12.22, dùng chung — xem
 // lib/reportTitleDate.js) — báo cáo này dùng CHUNG lib/reportEngine.js:
 // runReport() để chạy filter dateRange (xem fetchAllReportRows() dưới
@@ -519,7 +519,7 @@ async function runPurchaseOrderReport(definition, filterValues = {}, pagination 
     const page = Math.max(1, pagination.page || 1);
     const start = (page - 1) * REPORT_WEB_DISPLAY_CAP;
     mappedRows = mappedRows.slice(start, start + REPORT_WEB_DISPLAY_CAP);
-    warnings.push(`Chỉ hiện ${mappedRows.length} dòng đầu trên tổng ${fullMappedRows.length} dòng — bộ lọc quá rộng để hiện hết trên web. Bấm "Xuất Excel"/"Xuất PDF" để xem đầy đủ.`);
+    warnings.push(rowCapWarning(mappedRows.length, fullMappedRows.length));
   }
 
   if (definition.showGrandTotal) {

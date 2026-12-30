@@ -38,7 +38,7 @@ báo xong. Lập ngày 22/12/2026.
 | B2 | **Tên file xuất ra luôn có ngày dạng `dd.mm.yyyy`** | Không lọc ngày thì dùng ngày xuất | CM "TIÊU ĐỀ" |
 | B3 | **Báo cáo chiến dịch phải có tên chiến dịch** trong tiêu đề và tên file | Push Sale, Forecast Post, Weekly Post, và báo cáo chiến dịch làm sau này | |
 | B4 | **Báo cáo nhiều sheet bắt buộc có nút xuất gộp**, cả Excel và PDF | Kể cả báo cáo chỉ có 2 sheet. PDF quá 50.000 dòng thì báo lý do và nhắc xuất Excel (bản 14.95) | CM "NHIỀU SHEET" |
-| B5 | **Web hiện tối đa 200 dòng**, file xuất ra luôn đủ dòng | Báo cáo có dòng nhóm, dòng tổng (Recap...) hiện vẫn hiện đủ | CM "200 dòng" |
+| B5 | **Web hiện tối đa 200 dòng và luôn ghi rõ báo cáo có tổng bao nhiêu dòng, phải bấm "Xuất Excel" để lấy đủ** (người dùng chốt 30/12/2026). File Excel luôn đủ dòng, quá 1 triệu dòng thì tự chia sheet "Phần 1, Phần 2..." | Áp dụng cả báo cáo có dòng nhóm, vẫn giữ dòng Tổng cộng. Không cắt báo cáo có biểu đồ và 4 báo cáo "Doanh thu cuối ngày". PDF tối đa 50.000 dòng. Quá 5 triệu dòng thì báo chọn ít ngày hơn, không cắt bớt | CM "200 dòng" |
 | B6 | **File gửi email phải đủ dòng**, không cắt | | CM "TIÊU ĐỀ" |
 | B7 | **Màu sắc giống nhau** trên web, Excel, PDF. Có file mẫu thì theo đúng file mẫu | | `bc-asm.md` |
 | B8 | **Không tự bỏ cột, bỏ thông tin** đã được nghiệp vụ xác nhận. Thấy trùng thì hỏi | | |

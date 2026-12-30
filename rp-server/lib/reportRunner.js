@@ -6,7 +6,7 @@
 const { sql, getPool } = require('../db');
 const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { getPoolForDataSource } = require('./dataSourcePool');
-const { runReport, fetchInBatches, fetchGroupedWeightedAverage, fetchGrandTotal, projectColumns, describeColumns } = require('./reportEngine');
+const { runReport, fetchInBatches, fetchGroupedWeightedAverage, fetchGrandTotal, countRows, countRowsByDay, streamRowsBetween, projectColumns, describeColumns } = require('./reportEngine');
 const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
 const { loadStoreScope, narrowStoreFilters, SHARED_DOMAIN_RE, emptyScopeWarning } = require('./storeScope');
 const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, loadClosedStkIds, addClosedStoresNote } = require('./closedStores');
@@ -404,13 +404,9 @@ async function runBySourceType(definition, filterValues, pagination) {
   // (kể cả từng đợt lúc export) vì mọi dòng trong batch đó đều
   // cần giá trị này TRƯỚC khi projectColumns() chiếu cột — khác hẳn
   // showGrandTotal (chỉ 1 dòng Tổng DUY NHẤT, tính sau khi gom đủ allRows).
-  if (definition.groupedWeightedAverageColumn && rows.length) {
-    const { key, groupByField, valueField, qtyField } = definition.groupedWeightedAverageColumn;
-    const avgMap = await fetchGroupedWeightedAverage(pool, definition, filterValues, { groupByField, valueField, qtyField });
-    for (const row of rows) {
-      const groupKey = row.dimensions[groupByField];
-      row.measures[key] = avgMap.has(groupKey) ? avgMap.get(groupKey) : null;
-    }
+  if (rows.length) {
+    const addAverage = await weightedAverageOf(pool, definition, filterValues);
+    if (addAverage) rows.forEach(addAverage);
   }
   // columnGroups (bản 8.53) — trả kèm để rp-user vẽ tiêu đề nhóm có màu
   // khớp hệt Excel/PDF (xem components/DataTable.jsx) — an toàn để lộ, chỉ
@@ -437,19 +433,40 @@ async function runBySourceType(definition, filterValues, pagination) {
   // (trùng lặp + có thể làm lệch điều kiện dừng vòng lặp dựa trên đúng
   // từng đợt) — xem runDefinitionForExport() bên dưới,
   // nơi ĐÓ tự thêm ĐÚNG 1 dòng "Tổng" sau khi đã gom xong TOÀN BỘ dữ liệu.
+  let rowCount; // câu tính Tổng đã đếm sẵn số dòng, không phải đếm lại
   if (definition.showGrandTotal && !pagination.skipGrandTotal) {
-    const totalRow = await buildGrandTotalRow(pool, definition, filterValues);
-    if (totalRow) projectedRows.push(totalRow);
+    const grandTotal = await buildGrandTotalRow(pool, definition, filterValues);
+    if (grandTotal) {
+      projectedRows.push(grandTotal.row);
+      rowCount = grandTotal.rowCount;
+    }
   }
   assignSttIfPresent(projectedRows, columns);
+  // Xem trên web: luôn cho biết báo cáo có tổng bao nhiêu dòng (bản 16.4, lib/webRows.js).
+  const totalRows = pagination.capForDisplay && rows.length >= pagination.pageSize
+    ? rowCount ?? await countRows(pool, definition, filterValues, WEB_COUNT_TIMEOUT_MS) : undefined;
   const note = await describeDirectDbData(pool, definition, filterValues);
   const result = {
     columns, rows: projectedRows,
     columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null,
     periodLabel: note.label, // khoảng ngày do resolveReportHeading() ghi theo bộ lọc ngày
-    warnings: note.warnings
+    warnings: note.warnings,
+    ...(totalRows === undefined ? {} : { totalRows })
   };
   return definition.closedStoresNote ? definition.closedStoresNote(result) : result;
+}
+
+const WEB_COUNT_TIMEOUT_MS = 15 * 1000;
+
+// Cột bình quân gia quyền theo nhóm: trả về hàm gắn giá trị vào từng dòng, hoặc null nếu báo cáo không có cột này.
+async function weightedAverageOf(pool, definition, filterValues) {
+  if (!definition.groupedWeightedAverageColumn) return null;
+  const { key, groupByField, valueField, qtyField } = definition.groupedWeightedAverageColumn;
+  const avgMap = await fetchGroupedWeightedAverage(pool, definition, filterValues, { groupByField, valueField, qtyField });
+  return (row) => {
+    const groupKey = row.dimensions[groupByField];
+    row.measures[key] = avgMap.has(groupKey) ? avgMap.get(groupKey) : null;
+  };
 }
 
 // Nguồn chỉ có job Live, chọn khoảng ngày trước ngày đầu tiên có số thì phải nhắc.
@@ -478,13 +495,13 @@ function describeDirectDbData(pool, definition, filterValues) {
 async function buildGrandTotalRow(pool, definition, filterValues) {
   definition = await withStoreScope(await withStoresExcluded(definition, filterValues), filterValues);
   const { sumColumns, labelColumn, label } = definition.showGrandTotal;
-  const totals = await fetchGrandTotal(pool, definition, filterValues, sumColumns || []);
-  if (!totals) return null;
-  const row = { ...totals };
+  const result = await fetchGrandTotal(pool, definition, filterValues, sumColumns || []);
+  if (!result) return null;
+  const row = { ...result.totals };
   if (labelColumn) row[labelColumn] = label || 'Tổng';
   row.__isSubtotal = true;
   row.__isGrandTotal = true;
-  return row;
+  return { row, rowCount: result.rowCount };
 }
 
 // runDefinitionForExport (bản 11.30, SỬA LỖI THẬT phát hiện qua audit hiệu
@@ -534,8 +551,8 @@ async function runDefinitionForExport(definition, filterValues) {
   // EXPORT_SAFETY_CAP) — xem buildGrandTotalRow() ở trên.
   if (isDirectDbSourceType(definition) && definition.showGrandTotal) {
     const pool = await resolveFactsPool(definition);
-    const totalRow = await buildGrandTotalRow(pool, definition, filterValues);
-    if (totalRow) allRows.push(totalRow);
+    const grandTotal = await buildGrandTotalRow(pool, definition, filterValues);
+    if (grandTotal) allRows.push(grandTotal.row);
   }
   // SỬA bản 11.57 (LỖI THẬT phát hiện qua review độc lập) — mỗi `result`
   // của 1 trang ĐÃ tự đánh số cột 'stt' 1..N riêng (xem runDefinition()
@@ -548,4 +565,51 @@ async function runDefinitionForExport(definition, filterValues) {
   return { ...result, rows: allRows, rowLimit: reachedCap ? EXPORT_SAFETY_CAP : null };
 }
 
-module.exports = { loadDefinition, invalidateDefinitionCache, runDefinition, runDefinitionForExport, resolveFactsPool };
+const DAYS_CHUNK_ROWS = 200000; // mỗi câu lệnh đọc chừng này dòng, để SQL Server không phải xếp thứ tự hàng triệu dòng một lúc
+
+/** Số dòng của báo cáo đọc thẳng CSDL, theo từng ngày. null nếu là loại báo cáo khác. */
+async function countDirectDbRows(definition, filterValues) {
+  if (!isDirectDbSourceType(definition)) return null;
+  filterValues = await narrowStoreFilters(definition, filterValues);
+  const pool = await resolveFactsPool(definition);
+  definition = await withStoreScope(await withStoresExcluded(definition, filterValues), filterValues);
+  const days = await countRowsByDay(pool, definition, filterValues);
+  return { days, total: days.reduce((sum, d) => sum + d.rows, 0) };
+}
+
+/**
+ * Báo cáo đọc thẳng CSDL có rất nhiều dòng (bản 16.4, lib/largeExport.js): đọc lần lượt theo ngày thay vì tải hết vào bộ nhớ. Nội dung giống hệt
+ * runDefinitionForExport(), chỉ khác là `rows` thay bằng readRows(). `days` lấy từ countDirectDbRows().
+ */
+async function openDirectDbExport(rawDefinition, rawFilterValues, days) {
+  const filterValues = await narrowStoreFilters(rawDefinition, rawFilterValues);
+  const pool = await resolveFactsPool(rawDefinition);
+  const definition = await withStoreScope(await withStoresExcluded(rawDefinition, filterValues), filterValues);
+  const [addAverage, note, grandTotal] = await Promise.all([
+    weightedAverageOf(pool, definition, filterValues),
+    describeDirectDbData(pool, definition, filterValues),
+    definition.showGrandTotal ? buildGrandTotalRow(pool, rawDefinition, filterValues) : null
+  ]);
+  const projectable = definition.columns.filter(c => (typeof c === 'string' ? c : c.key) !== 'stt');
+
+  const chunks = [];
+  for (const { day, rows } of days) {
+    const last = chunks[chunks.length - 1];
+    if (last && last.rows + rows <= DAYS_CHUNK_ROWS) { last.from = day; last.rows += rows; } else chunks.push({ from: day, to: day, rows });
+  }
+  async function* readRows() {
+    for (const chunk of chunks) {
+      for await (const row of streamRowsBetween(pool, definition, filterValues, chunk)) {
+        if (addAverage) addAverage(row);
+        yield projectColumns(row, projectable);
+      }
+    }
+  }
+  const result = {
+    columns: describeColumns(definition.columns), columnGroups: definition.columnGroups || null,
+    standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel: note.label, warnings: note.warnings
+  };
+  return { ...(definition.closedStoresNote ? definition.closedStoresNote(result) : result), totalRow: grandTotal && grandTotal.row, readRows };
+}
+
+module.exports = { loadDefinition, invalidateDefinitionCache, runDefinition, runDefinitionForExport, countDirectDbRows, openDirectDbExport, resolveFactsPool };

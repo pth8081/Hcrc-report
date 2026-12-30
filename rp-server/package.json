@@ -20,6 +20,8 @@
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.5",
     "exceljs": "^4.4.0",
+    "archiver": "^5.3.2",
+    "jszip": "^3.10.1",
     "express": "^4.19.2",
     "express-rate-limit": "^8.6.2",
     "helmet": "^8.3.0",

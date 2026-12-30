@@ -5,6 +5,7 @@ const express = require('express');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 const compression = require('compression');
+const { removeStaleTempFiles } = require('./lib/tempFile');
 const { rateLimit } = require('express-rate-limit');
 const cron = require('node-cron');
 
@@ -275,6 +276,7 @@ if (isSchedulerLeader()) {
   cron.schedule(process.env.CLEANUP_CRON || '0 2 * * *', () => {
     cleanupAuditLog().catch(err => console.error('⛔ Lỗi dọn AuditLog:', err.message));
     cleanupSystemLog().catch(err => console.error('⛔ Lỗi dọn SystemLog:', err.message));
+    removeStaleTempFiles();
   });
 }
 

@@ -2,9 +2,11 @@
 // nhường CPU) chạy ở luồng riêng để không treo web và không làm lỡ giờ gửi của
 // lịch email khác; file nhỏ dựng ngay tại chỗ. Nơi gọi dùng file này, KHÔNG gọi
 // thẳng lib/exportExcel.js / lib/exportPdf.js.
+const fs = require('fs');
 const { Worker, isMainThread, parentPort } = require('worker_threads');
 const excel = require('./exportExcel');
 const pdf = require('./exportPdf');
+const { tempFilePath } = require('./tempFile');
 
 const BUILDERS = {
   exportExcel: excel.exportExcel,
@@ -33,13 +35,14 @@ function releaseSlot() {
   else running -= 1;
 }
 
-function runInWorker(name, args) {
+function runInWorker(name, args, signal) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(__filename, { resourceLimits: WORKER_LIMITS });
-    worker.once('message', ({ file, error }) => {
+    if (signal) signal.addEventListener('abort', () => { worker.terminate(); reject(new Error('Người dùng đã dừng xuất file')); }, { once: true });
+    worker.once('message', ({ file, result, error }) => {
       worker.terminate();
       if (error) reject(new Error(error));
-      else resolve(Buffer.from(file));
+      else resolve(result || Buffer.from(file));
     });
     worker.once('error', reject);
     worker.once('exit', code => reject(new Error(`Luồng dựng file dừng đột ngột (mã ${code})`))); // vô hại nếu đã có kết quả
@@ -78,6 +81,24 @@ const exportPdf = async (definition, rows) => {
 const exportMultiSheetExcel = sheets => build('exportMultiSheetExcel', [sheets], sheets.reduce((sum, s) => sum + s.rows.length, 0));
 const exportExcelWithChartSheet = (definition, rows, ...charts) => build('exportExcelWithChartSheet', [definition, rows, ...charts], rows.length);
 
+/**
+ * Xuất Excel báo cáo đọc thẳng CSDL có rất nhiều dòng ra 1 file tạm, xem lib/largeExport.js. Trả { filePath, fileTitle, documentTitle, rowCount }.
+ * Nơi gọi tự xoá file sau khi gửi xong. `signal`: người dùng đóng trang thì dừng luôn.
+ */
+async function exportLargeExcel(options, signal) {
+  const filePath = tempFilePath();
+  await acquireSlot();
+  try {
+    if (signal && signal.aborted) throw new Error('Người dùng đã dừng xuất file');
+    return { filePath, ...await runInWorker('writeLargeExport', [{ ...options, filePath }], signal) };
+  } catch (err) {
+    fs.rm(filePath, { force: true }, () => {});
+    throw err;
+  } finally {
+    releaseSlot();
+  }
+}
+
 // Buffer (ảnh biểu đồ) qua postMessage thành Uint8Array — ExcelJS cần Buffer.
 function restoreBuffers(value) {
   if (value instanceof Uint8Array) return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
@@ -90,6 +111,10 @@ function restoreBuffers(value) {
 if (!isMainThread) {
   parentPort.once('message', async ({ name, args }) => {
     try {
+      if (name === 'writeLargeExport') {
+        parentPort.postMessage({ result: await require('./largeExport').writeLargeExport(args[0]) });
+        return;
+      }
       if (name === 'exportExcelWithChartSheet') args = [args[0], args[1], ...args.slice(2).map(restoreBuffers)];
       if (name === 'exportMultiSheetExcel') args = [args[0].map(s => (s.chartImages ? { ...s, chartImages: restoreBuffers(s.chartImages) } : s))];
       const file = new Uint8Array(await BUILDERS[name](...args));
@@ -100,4 +125,4 @@ if (!isMainThread) {
   });
 }
 
-module.exports = { exportExcel, exportMultiSheetExcel, exportExcelWithChartSheet, exportPdf, assertPdfRowLimit, PDF_ROW_LIMIT, mergePdfBuffers: pdf.mergePdfBuffers };
+module.exports = { exportLargeExcel, exportExcel, exportMultiSheetExcel, exportExcelWithChartSheet, exportPdf, assertPdfRowLimit, PDF_ROW_LIMIT, mergePdfBuffers: pdf.mergePdfBuffers };

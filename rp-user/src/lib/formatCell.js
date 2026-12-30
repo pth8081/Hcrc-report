@@ -16,8 +16,12 @@ function roundPercent(value, col) {
   return (Math.round(value * scale) / scale + 0).toFixed(col.decimals);
 }
 
+// Ô ngày đọc từ CSDL (bản 16.4) hiện dd/mm/yyyy — mirror lib/reportCellFormat.js:asDateOnly() ở rp-server.
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}T00:00:00(\.000)?Z$/;
+
 export function formatCellValue(value, col) {
   if (value === null || value === undefined || value === '') return '';
+  if (typeof value === 'string' && DATE_ONLY_RE.test(value)) return value.slice(0, 10).split('-').reverse().join('/');
   if (typeof value !== 'number') return String(value);
   if (col?.format === 'percent') return `${roundPercent(value, col)}%`;
   const round = col?.format === 'truncate' ? Math.trunc : Math.round;

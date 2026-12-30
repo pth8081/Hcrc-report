@@ -8,7 +8,7 @@ const { createStreamWorkbook } = require('./exportExcelStream');
 const {
   resolveGroupColor, resolveRowFillColor, resolveStandaloneColumnColor, resolveStandaloneColumnFontColor, computeZebraFlags, computeSttValues,
   GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE, ZEBRA_COLOR_CORPORATE,
-  computeSummaryCards, SUMMARY_CARD_COLORS
+  computeSummaryCards, SUMMARY_CARD_COLORS, asDateOnly
 } = require('./reportCellFormat');
 // Bảng màu "kiểu báo cáo tài chính quốc tế" (theo yêu cầu người dùng) —
 // ÁP DỤNG CHO EXCEL (và web, xem rp-user/src/lib/reportGroupColors.js),
@@ -162,6 +162,7 @@ function estimateDisplayLength(raw, col) {
   if (typeof raw === 'number') {
     return col.format === 'percent' ? `${col.decimals ? raw.toFixed(col.decimals) : raw}%`.length : raw.toLocaleString('en-US').length;
   }
+  if (asDateOnly(raw)) return 10; // dd/mm/yyyy
   return String(raw).length;
 }
 
@@ -424,6 +425,134 @@ function measureColumnWidths(definition, rows, rawAt, streaming) {
   });
 }
 
+function rawValue(row, col, isStt, stt) {
+  const raw = isStt ? stt : row[col.key];
+  return col.format === 'truncate' && typeof raw === 'number' ? Math.trunc(raw) : raw;
+}
+
+/** Ghi 1 dòng của báo cáo vào sheet. Dùng chung cho cách xuất thường và xuất theo từng đợt. */
+function writeRow({ sheet, columns, groups, sttColIdx, streaming }, row, { rowNumber, stt, zebra }) {
+  const colCount = columns.length;
+  const excelRow = sheet.getRow(rowNumber);
+  // __isSectionHeader (bản 9.68, xem rp-server/lib/nganhHangBrgRunner.js)
+  // — dòng tiêu đề ngang MERGE hết cột (vd "Toàn hệ thống BRG"/"LFL"/
+  // "NSO"), KHÔNG phải dòng dữ liệu — ghi 1 Ô duy nhất rồi BỎ QUA toàn bộ
+  // logic tô màu/numFmt theo cột bên dưới (opt-in qua cờ này, không đổi
+  // báo cáo khác).
+  if (row.__isSectionHeader) {
+    mergeRange(sheet, rowNumber, 1, rowNumber, colCount);
+    const cell = sheet.getCell(rowNumber, 1);
+    cell.value = row.__sectionLabel;
+    cell.font = fontName({ bold: true, color: { argb: 'FFFFFFFF' }, size: groups.length ? DATA_FONT_SIZE + 1 : undefined });
+    cell.fill = fillArgb(row.__sectionColor || '2B2F38');
+    cell.alignment = { horizontal: 'left', vertical: 'middle' };
+    if (groups.length) excelRow.height = DATA_ROW_HEIGHT;
+    if (streaming) excelRow.commit();
+    return;
+  }
+  // SỬA bản 8.99 (theo yêu cầu người dùng — "chữ cách giữa dòng kẻ trên
+  // dưới quá sát sẽ khó nhìn... dàn dòng ra thêm nữa... chữ nhỏ hơn một
+  // xíu") — TRƯỚC ĐÂY không khai `height` cho dòng dữ liệu (Excel tự co
+  // theo cỡ chữ mặc định 11pt Calibri, ra ~15pt, sát 2 viền trên/dưới).
+  // Tăng chiều cao dòng lên DATA_ROW_HEIGHT, cỡ chữ giảm xuống
+  // DATA_FONT_SIZE — CHỈ áp dụng báo cáo CÓ columnGroups (4 báo cáo
+  // Doanh thu cuối ngày), không đổi báo cáo phẳng khác.
+  if (groups.length) excelRow.height = DATA_ROW_HEIGHT;
+  columns.forEach((col, cIdx) => {
+    const cell = excelRow.getCell(cIdx + 1);
+    const raw = rawValue(row, col, cIdx === sttColIdx, stt);
+    cell.value = sanitizeFormulaValue(raw);
+    // Phông nền Inter (bản 9.69) — đặt TRƯỚC mọi nhánh bên dưới, để báo
+    // cáo PHẲNG (không columnGroups, trước đây KHÔNG set font cho dòng
+    // dữ liệu thường -> rơi về Calibri mặc định ExcelJS) cũng có Inter;
+    // các nhánh group/fillColor bên dưới GHI ĐÈ thêm bold/size, vẫn giữ
+    // `name` qua fontName().
+    cell.font = fontName({});
+    const fmt = row.__numFormat || col; // __numFormat (bản 14.89): dòng có định dạng số riêng, vd dòng tỉ lệ % giữa các cột tiền
+    const day = asDateOnly(raw);
+    if (day) {
+      cell.value = day;
+      cell.numFmt = 'dd/mm/yyyy';
+      cell.alignment = { horizontal: 'left' };
+    }
+    if (typeof cell.value === 'number') {
+      // "[$-409]" ép định dạng số theo locale en-US (dấu phẩy phân cách
+      // nghìn) — KHÔNG phụ thuộc locale Windows/Excel của máy người mở
+      // file, khớp đúng định dạng số trong file mẫu báo cáo cũ (dấu phẩy,
+      // không phải dấu chấm kiểu vi-VN).
+      cell.numFmt = fmt.format === 'percent' ? `[$-409]0${fmt.decimals ? `.${'0'.repeat(fmt.decimals)}` : ''}"%"` : '[$-409]#,##0';
+      cell.alignment = { horizontal: 'right' };
+    }
+    // Bản 9.44 (theo yêu cầu người dùng — "thêm cột STT và căn giữa") —
+    // cột STT là SỐ nên bị nhánh numFmt ở trên canh PHẢI như mọi cột số
+    // khác (giống lỗi đã sửa cho PDF ở bản 8.99, xem exportPdf.js) — đè
+    // riêng cột STT sang canh GIỮA, khớp đúng PDF.
+    if (cIdx === sttColIdx) {
+      cell.alignment = { ...(cell.alignment || {}), horizontal: 'center' };
+    }
+    // SỬA bản 8.99 (theo yêu cầu người dùng — "phải dãn cả trên và dưới,
+    // chữ nằm ở giữa hai dòng kẻ") — TRƯỚC ĐÂY chỉ set alignment cho Ô SỐ
+    // (horizontal:'right' ở trên) và KHÔNG set vertical bao giờ — Excel mặc
+    // định canh chữ SÁT ĐÁY ô theo chiều dọc (vertical: 'bottom'), nên dù
+    // đã tăng DATA_ROW_HEIGHT, chữ vẫn dồn xuống sát viền dưới, khoảng
+    // trống chỉ lộ ra ở phía TRÊN — không phải "dãn đều 2 bên" như yêu
+    // cầu. Set vertical:'middle' cho MỌI Ô (đè SAU đoạn numFmt ở trên để
+    // giữ đúng horizontal:'right' của Ô số, chỉ bổ sung vertical).
+    if (groups.length) {
+      cell.alignment = { ...(cell.alignment || {}), vertical: 'middle' };
+      cell.border = BORDER_ALL;
+      cell.font = fontName({ size: DATA_FONT_SIZE });
+    }
+    // Dòng tổng (SourceType='composite' + groupBy — xem
+    // lib/compositeReportRunner.js) đánh dấu bằng __isSubtotal, không phải
+    // cột thật (không nằm trong definition.columns nên ExcelJS tự bỏ qua
+    // khi ghi ô) — tô màu THEO TỪNG CỘT (bản 8.58, xem resolveRowFillColor
+    // ở lib/reportCellFormat.js: cột thuộc nhóm giữ màu nhóm đó, cột ngoài
+    // nhóm dùng SUBTOTAL_COLOR, dòng Tổng cộng toàn báo cáo đồng nhất 1
+    // màu) + in đậm, giống hàng "Tổng cộng" trong file mẫu. Dòng dữ liệu
+    // THƯỜNG (không phải Tổng cộng) xen kẽ màu zebra (bản 8.58) — CHỈ áp
+    // dụng báo cáo có columnGroups (groups.length), không đổi báo cáo
+    // phẳng cũ.
+    // highlightNonPositive (TUỲ CHỌN trên MỖI cột, bản 12.80 — báo cáo
+    // "Top 200 sale" tô đỏ ô tồn kho từng siêu thị khi <= 0) — ƯU TIÊN
+    // CAO NHẤT, đè cả màu dòng Tổng cộng/zebra bên dưới. Giá trị
+    // null/undefined (không có dữ liệu, KHÁC "có dữ liệu = 0") KHÔNG tô —
+    // xem đúng tên cờ này ở rp-user/src/components/DataTable.jsx (web)/
+    // lib/exportPdf.js (PDF) để 3 nơi luôn khớp màu nhau.
+    if (col.highlightNonPositive && typeof raw === 'number' && raw <= (col.highlightThreshold ?? 0)) {
+      cell.fill = fillArgb('FF0000');
+      cell.font = fontName({ bold: true, color: { argb: 'FFFFFFFF' } });
+      return;
+    }
+    // row.__rowFillColor (TUỲ CHỌN, bản 18/12/2026 — báo cáo "ASM" tô
+    // NGUYÊN DÒNG theo 1 trong 3 trạng thái cảnh báo tự tính (cam/xanh
+    // lá/đỏ), KHÁC hẳn highlightNonPositive ở trên (tô 1 Ô theo giá trị
+    // CHÍNH Ô ĐÓ) — đây là màu DO RUNNER TỰ TÍNH cho CẢ DÒNG dựa trên
+    // NHIỀU cột cùng lúc (vd vừa dưới ngưỡng tồn vừa khác trạng thái mã
+    // hàng), không gắn với 1 cột cụ thể nào. Đặt tên hex KHÔNG có "#"
+    // (giống mọi màu khác trong file này). Ưu tiên THẤP HƠN
+    // highlightNonPositive (đã return ở trên) nhưng CAO HƠN subtotal/
+    // zebra bên dưới — dùng CHUNG đúng tên cờ này ở lib/exportPdf.js/
+    // rp-user/src/components/DataTable.jsx để web/Excel/PDF luôn khớp
+    // màu nhau.
+    if (row.__rowFillColor) {
+      cell.fill = fillArgb(row.__rowFillColor);
+      if (row.__isSubtotal) cell.font = groups.length ? fontName({ size: DATA_FONT_SIZE, bold: true }) : fontName({ bold: true });
+      // __rowBorder: nền tự tô che mất đường lưới của Excel (vd nền trắng).
+      if (row.__rowBorder) cell.border = BORDER_ALL;
+      return;
+    }
+    const fillColor = resolveRowFillColor(row, col, groups, GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE);
+    if (fillColor) {
+      cell.fill = fillArgb(fillColor);
+      cell.font = groups.length ? fontName({ size: DATA_FONT_SIZE, bold: true }) : fontName({ bold: true });
+    } else if (zebra) {
+      cell.fill = fillArgb(ZEBRA_COLOR_CORPORATE);
+    }
+  });
+  if (streaming) excelRow.commit(); // ghi ra và giải phóng dòng này
+}
+
 async function addReportSheet(book, definition, rows, sheetName) {
   const { workbook, streaming } = book;
   const columns = definition.columns;
@@ -444,10 +573,7 @@ async function addReportSheet(book, definition, rows, sheetName) {
   // col.format === 'truncate' (bản mới, 19/12/2026 — xem chú thích đầy đủ ở lib/reportCellFormat.js:formatCellText()) — numFmt '#,##0' bên dưới
   // chỉ làm tròn NỬA-LÊN khi HIỂN THỊ — phải CẮT BỎ phần thập phân ngay ở GIÁ TRỊ THẬT ghi vào ô (Math.trunc, giống web/PDF), để cả khi người
   // dùng tính lại/copy giá trị ô vẫn đúng quy tắc "làm tròn xuống" đã chốt.
-  const rawAt = (row, rIdx, col, cIdx) => {
-    const raw = cIdx === sttColIdx ? sttValues[rIdx] : row[col.key];
-    return col.format === 'truncate' && typeof raw === 'number' ? Math.trunc(raw) : raw;
-  };
+  const rawAt = (row, rIdx, col, cIdx) => rawValue(row, col, cIdx === sttColIdx, sttValues[rIdx]);
 
   const widths = measureColumnWidths(definition, rows, rawAt, streaming);
   widths.forEach((width, i) => { sheet.getColumn(i + 1).width = width; });
@@ -461,122 +587,8 @@ async function addReportSheet(book, definition, rows, sheetName) {
   const zebraFlags = groups.length ? computeZebraFlags(rows) : rows.map(() => false);
 
   for (let rIdx = 0; rIdx < rows.length; rIdx += 1) {
-    const row = rows[rIdx];
-    const excelRow = sheet.getRow(dataStartRow + rIdx);
-    // __isSectionHeader (bản 9.68, xem rp-server/lib/nganhHangBrgRunner.js)
-    // — dòng tiêu đề ngang MERGE hết cột (vd "Toàn hệ thống BRG"/"LFL"/
-    // "NSO"), KHÔNG phải dòng dữ liệu — ghi 1 Ô duy nhất rồi BỎ QUA toàn bộ
-    // logic tô màu/numFmt theo cột bên dưới (opt-in qua cờ này, không đổi
-    // báo cáo khác).
-    if (row.__isSectionHeader) {
-      mergeRange(sheet, dataStartRow + rIdx, 1, dataStartRow + rIdx, colCount);
-      const cell = sheet.getCell(dataStartRow + rIdx, 1);
-      cell.value = row.__sectionLabel;
-      cell.font = fontName({ bold: true, color: { argb: 'FFFFFFFF' }, size: groups.length ? DATA_FONT_SIZE + 1 : undefined });
-      cell.fill = fillArgb(row.__sectionColor || '2B2F38');
-      cell.alignment = { horizontal: 'left', vertical: 'middle' };
-      if (groups.length) excelRow.height = DATA_ROW_HEIGHT;
-      if (streaming) excelRow.commit();
-      continue;
-    }
-    // SỬA bản 8.99 (theo yêu cầu người dùng — "chữ cách giữa dòng kẻ trên
-    // dưới quá sát sẽ khó nhìn... dàn dòng ra thêm nữa... chữ nhỏ hơn một
-    // xíu") — TRƯỚC ĐÂY không khai `height` cho dòng dữ liệu (Excel tự co
-    // theo cỡ chữ mặc định 11pt Calibri, ra ~15pt, sát 2 viền trên/dưới).
-    // Tăng chiều cao dòng lên DATA_ROW_HEIGHT, cỡ chữ giảm xuống
-    // DATA_FONT_SIZE — CHỈ áp dụng báo cáo CÓ columnGroups (4 báo cáo
-    // Doanh thu cuối ngày), không đổi báo cáo phẳng khác.
-    if (groups.length) excelRow.height = DATA_ROW_HEIGHT;
-    columns.forEach((col, cIdx) => {
-      const cell = excelRow.getCell(cIdx + 1);
-      const raw = rawAt(row, rIdx, col, cIdx);
-      cell.value = sanitizeFormulaValue(raw);
-      // Phông nền Inter (bản 9.69) — đặt TRƯỚC mọi nhánh bên dưới, để báo
-      // cáo PHẲNG (không columnGroups, trước đây KHÔNG set font cho dòng
-      // dữ liệu thường -> rơi về Calibri mặc định ExcelJS) cũng có Inter;
-      // các nhánh group/fillColor bên dưới GHI ĐÈ thêm bold/size, vẫn giữ
-      // `name` qua fontName().
-      cell.font = fontName({});
-      const fmt = row.__numFormat || col; // __numFormat (bản 14.89): dòng có định dạng số riêng, vd dòng tỉ lệ % giữa các cột tiền
-      if (typeof cell.value === 'number') {
-        // "[$-409]" ép định dạng số theo locale en-US (dấu phẩy phân cách
-        // nghìn) — KHÔNG phụ thuộc locale Windows/Excel của máy người mở
-        // file, khớp đúng định dạng số trong file mẫu báo cáo cũ (dấu phẩy,
-        // không phải dấu chấm kiểu vi-VN).
-        cell.numFmt = fmt.format === 'percent' ? `[$-409]0${fmt.decimals ? `.${'0'.repeat(fmt.decimals)}` : ''}"%"` : '[$-409]#,##0';
-        cell.alignment = { horizontal: 'right' };
-      }
-      // Bản 9.44 (theo yêu cầu người dùng — "thêm cột STT và căn giữa") —
-      // cột STT là SỐ nên bị nhánh numFmt ở trên canh PHẢI như mọi cột số
-      // khác (giống lỗi đã sửa cho PDF ở bản 8.99, xem exportPdf.js) — đè
-      // riêng cột STT sang canh GIỮA, khớp đúng PDF.
-      if (cIdx === sttColIdx) {
-        cell.alignment = { ...(cell.alignment || {}), horizontal: 'center' };
-      }
-      // SỬA bản 8.99 (theo yêu cầu người dùng — "phải dãn cả trên và dưới,
-      // chữ nằm ở giữa hai dòng kẻ") — TRƯỚC ĐÂY chỉ set alignment cho Ô SỐ
-      // (horizontal:'right' ở trên) và KHÔNG set vertical bao giờ — Excel mặc
-      // định canh chữ SÁT ĐÁY ô theo chiều dọc (vertical: 'bottom'), nên dù
-      // đã tăng DATA_ROW_HEIGHT, chữ vẫn dồn xuống sát viền dưới, khoảng
-      // trống chỉ lộ ra ở phía TRÊN — không phải "dãn đều 2 bên" như yêu
-      // cầu. Set vertical:'middle' cho MỌI Ô (đè SAU đoạn numFmt ở trên để
-      // giữ đúng horizontal:'right' của Ô số, chỉ bổ sung vertical).
-      if (groups.length) {
-        cell.alignment = { ...(cell.alignment || {}), vertical: 'middle' };
-        cell.border = BORDER_ALL;
-        cell.font = fontName({ size: DATA_FONT_SIZE });
-      }
-      // Dòng tổng (SourceType='composite' + groupBy — xem
-      // lib/compositeReportRunner.js) đánh dấu bằng __isSubtotal, không phải
-      // cột thật (không nằm trong definition.columns nên ExcelJS tự bỏ qua
-      // khi ghi ô) — tô màu THEO TỪNG CỘT (bản 8.58, xem resolveRowFillColor
-      // ở lib/reportCellFormat.js: cột thuộc nhóm giữ màu nhóm đó, cột ngoài
-      // nhóm dùng SUBTOTAL_COLOR, dòng Tổng cộng toàn báo cáo đồng nhất 1
-      // màu) + in đậm, giống hàng "Tổng cộng" trong file mẫu. Dòng dữ liệu
-      // THƯỜNG (không phải Tổng cộng) xen kẽ màu zebra (bản 8.58) — CHỈ áp
-      // dụng báo cáo có columnGroups (groups.length), không đổi báo cáo
-      // phẳng cũ.
-      // highlightNonPositive (TUỲ CHỌN trên MỖI cột, bản 12.80 — báo cáo
-      // "Top 200 sale" tô đỏ ô tồn kho từng siêu thị khi <= 0) — ƯU TIÊN
-      // CAO NHẤT, đè cả màu dòng Tổng cộng/zebra bên dưới. Giá trị
-      // null/undefined (không có dữ liệu, KHÁC "có dữ liệu = 0") KHÔNG tô —
-      // xem đúng tên cờ này ở rp-user/src/components/DataTable.jsx (web)/
-      // lib/exportPdf.js (PDF) để 3 nơi luôn khớp màu nhau.
-      if (col.highlightNonPositive && typeof raw === 'number' && raw <= (col.highlightThreshold ?? 0)) {
-        cell.fill = fillArgb('FF0000');
-        cell.font = fontName({ bold: true, color: { argb: 'FFFFFFFF' } });
-        return;
-      }
-      // row.__rowFillColor (TUỲ CHỌN, bản 18/12/2026 — báo cáo "ASM" tô
-      // NGUYÊN DÒNG theo 1 trong 3 trạng thái cảnh báo tự tính (cam/xanh
-      // lá/đỏ), KHÁC hẳn highlightNonPositive ở trên (tô 1 Ô theo giá trị
-      // CHÍNH Ô ĐÓ) — đây là màu DO RUNNER TỰ TÍNH cho CẢ DÒNG dựa trên
-      // NHIỀU cột cùng lúc (vd vừa dưới ngưỡng tồn vừa khác trạng thái mã
-      // hàng), không gắn với 1 cột cụ thể nào. Đặt tên hex KHÔNG có "#"
-      // (giống mọi màu khác trong file này). Ưu tiên THẤP HƠN
-      // highlightNonPositive (đã return ở trên) nhưng CAO HƠN subtotal/
-      // zebra bên dưới — dùng CHUNG đúng tên cờ này ở lib/exportPdf.js/
-      // rp-user/src/components/DataTable.jsx để web/Excel/PDF luôn khớp
-      // màu nhau.
-      if (row.__rowFillColor) {
-        cell.fill = fillArgb(row.__rowFillColor);
-        if (row.__isSubtotal) cell.font = groups.length ? fontName({ size: DATA_FONT_SIZE, bold: true }) : fontName({ bold: true });
-        // __rowBorder: nền tự tô che mất đường lưới của Excel (vd nền trắng).
-        if (row.__rowBorder) cell.border = BORDER_ALL;
-        return;
-      }
-      const fillColor = resolveRowFillColor(row, col, groups, GROUP_COLORS_CORPORATE, SUBTOTAL_COLOR_CORPORATE, GRAND_TOTAL_COLOR_CORPORATE);
-      if (fillColor) {
-        cell.fill = fillArgb(fillColor);
-        cell.font = groups.length ? fontName({ size: DATA_FONT_SIZE, bold: true }) : fontName({ bold: true });
-      } else if (zebraFlags[rIdx]) {
-        cell.fill = fillArgb(ZEBRA_COLOR_CORPORATE);
-      }
-    });
-    if (streaming) {
-      excelRow.commit(); // ghi ra và giải phóng dòng này
-      if (rIdx % 2000 === 1999) await new Promise(setImmediate); // nhường lượt cho phần nén file, không thì dữ liệu dồn trong bộ nhớ
-    }
+    writeRow({ sheet, columns, groups, sttColIdx, streaming }, rows[rIdx], { rowNumber: dataStartRow + rIdx, stt: sttValues[rIdx], zebra: zebraFlags[rIdx] });
+    if (streaming && rIdx % 2000 === 1999) await new Promise(setImmediate); // nhường lượt cho phần nén file, không thì dữ liệu dồn trong bộ nhớ
   }
   if (streaming) sheet.commit();
 }
@@ -729,4 +741,4 @@ async function exportExcelWithChartSheet(definition, rows, chartImages, extraCha
   return book.finish();
 }
 
-module.exports = { exportExcel, exportMultiSheetExcel, exportExcelWithChartSheet };
+module.exports = { exportExcel, exportMultiSheetExcel, exportExcelWithChartSheet, measureColumnWidths, rawValue, sanitizeFormulaValue };

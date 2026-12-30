@@ -16,7 +16,7 @@ const {
   KENH_APP, KENH_THE, classifyKenh
 } = require('./customerProfileCore');
 const { withRequestCache } = require('./reportHeavyDataCache');
-const { assignSttIfPresent, applyDisplayCap, sumNumericField, REPORT_WEB_DISPLAY_CAP } = require('./reportCellFormat');
+const { assignSttIfPresent, applyDisplayCap, sumNumericField, REPORT_WEB_DISPLAY_CAP, rowCapWarning } = require('./reportCellFormat');
 const { formatDateVN } = require('./reportTitleDate');
 const {
   getCustomComparisonRange, buildCustomComparisonColumns,
@@ -116,7 +116,7 @@ function capRows(rows, columns, pagination, entityLabel) {
 // Như applyDisplayCap() nhưng `rows` chỉ gồm trang đang hiện, `total` là số dòng thật.
 function pageWarnings(rows, total, entityLabel) {
   if (total <= REPORT_WEB_DISPLAY_CAP) return [];
-  return [`Chỉ hiện ${rows.length} ${entityLabel} đầu trên tổng ${total} ${entityLabel} — bộ lọc quá rộng để hiện hết trên web. Bấm "Xuất Excel" để xem đầy đủ.`];
+  return [rowCapWarning(rows.length, total, entityLabel)];
 }
 
 // Khi xuất gộp, các sheet dùng chung dữ liệu đã tải (filterValues.__heavyDataCache).

@@ -769,7 +769,7 @@ ngày khác nhau) thì runner tự trả `periodLabel` nói rõ. SourceType mớ
 đó. **Mọi nơi gửi file/email PHẢI lấy ĐỦ dòng** (người dùng yêu cầu 22/12/2026):
 dùng `lib/reportRunner.js:runDefinitionForExport()`, KHÔNG gọi `runDefinition()`
 kèm `pageSize` (sẽ cắt dòng); dựng file qua `lib/exportFile.js`. Runner tự tải
-dữ liệu dùng trần chung `REPORT_ROW_SAFETY_CAP`, bị cắt thì PHẢI trả `rowLimit` (Chân dung khách hàng dùng trần riêng `BILL_EXPORT_CAP`, MTD theo siêu thị dùng `ROW_CAP`: 1.000.000 dòng).
+dữ liệu dùng trần chung `REPORT_ROW_SAFETY_CAP` (500.000 dòng từ bản 16.4), bị cắt thì PHẢI trả `rowLimit` (Chân dung khách hàng dùng trần riêng `BILL_EXPORT_CAP`, MTD theo siêu thị dùng `ROW_CAP`: 1.000.000 dòng).
 PDF quá `exportFile.js:PDF_ROW_LIMIT` (50.000 dòng) thì báo người dùng xuất Excel, email thì tự gửi Excel (bản 14.95). (Mục 1 ở trên nói "mặc định hôm nay nếu không chọn gì" CHỈ đúng cho nhóm
 báo cáo coi bỏ trống = hôm nay.) Ô dashboard có chọn ngày riêng vẫn tự ghi
 ngày của ô đó.
@@ -928,11 +928,13 @@ NHẬN đúng `pagination` từ `runAsmReport()` nhưng KHÔNG khai tham số th
 kỹ hàm runner của ĐÚNG sheet phẳng đó có nhận và dùng đúng `pagination`
 hay không, không chỉ kiểm tra route cha có truyền xuống hay chưa.
 
-Báo cáo CÓ NHÓM/dòng Tổng (`__isSectionHeader`/`__isSubtotal`) **CHƯA
-có** cơ chế cắt tương đương (cắt kiểu `slice()` đơn giản sẽ cắt đứt giữa
-nhóm, mất dòng Tổng cộng) — tạm thời các báo cáo này (vd Recap của ASM,
-BRG Post Recap, Doanh thu tổng hợp HCRC...) vẫn hiện ĐẦY ĐỦ trên web,
-CHƯA áp dụng quy tắc 200 dòng này cho tới khi thiết kế riêng.
+**Bản 16.4 (người dùng yêu cầu 30/12/2026: *"đảm bảo các bc đều hiển thị trên web giới hạn 200 và hiện tại có bao nhiêu dòng và cần xuất ra excel để lấy
+đủ. Tôi muốn người dùng cần phải biết thông tin này"*)** — route `/run` đưa MỌI kết quả qua `rp-server/lib/webRows.js:limitForWeb()`:
+- Trên bảng luôn có câu nhắc `rowNotice`: đang hiện bao nhiêu dòng, tổng bao nhiêu, bấm "Xuất Excel" để lấy đủ. Hiện đủ thì ghi "Có N dòng, đã hiện đủ".
+- Báo cáo có dòng nhóm cũng cắt 200 dòng, vẫn giữ dòng Tổng cộng cuối. Không cắt báo cáo có biểu đồ và 4 báo cáo "Doanh thu cuối ngày" (`summaryCards`).
+- Runner tự cắt dòng thì câu nhắc PHẢI dùng `reportCellFormat.js:rowCapWarning()`, không tự viết chữ.
+- Báo cáo `directDb` xuất Excel từ 50.000 dòng thì vừa đọc vừa ghi file (`lib/largeExport.js`), lấy đủ, cứ 1.000.000 dòng sang sheet "Phần 2, 3...". Quá
+  5.000.000 dòng thì báo người dùng chọn ít ngày hơn, không cắt bớt dòng.
 
 **Lý do**: tránh lặp lại đúng lỗi đã xảy ra với ASM (báo cáo hiện hàng
 trăm dòng trên web, chậm/nặng điện thoại) — và đảm bảo "quy tắc 200

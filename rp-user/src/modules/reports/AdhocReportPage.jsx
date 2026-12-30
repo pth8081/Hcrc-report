@@ -291,7 +291,9 @@ export default function AdhocReportPage() {
 
           {result && (
             <>
-              {result.truncated && <p className="form-warning">⚠️ Kết quả bị cắt bớt (quá nhiều dòng) — thu hẹp bộ lọc/khoảng ngày để xem đầy đủ.</p>}
+              {result.truncated
+                ? <p className="form-warning">⚠️ Đang hiện {result.rows.length.toLocaleString('vi-VN')} dòng đầu, kết quả còn nhiều dòng chưa hiện. Trang này không xuất Excel, hãy chọn ít ngày hoặc ít nhóm hơn để xem đủ.</p>
+                : <p className="hint">Có {result.rows.length.toLocaleString('vi-VN')} dòng, đã hiện đủ.</p>}
               <ReportBody visualization={buildVisualization(result.columns)} showTable={showTable} result={result} />
             </>
           )}

@@ -21,15 +21,19 @@
 //   'topZeroStock' — báo cáo riêng "Top bán chạy tồn kho = 0" (tự xếp hạng +
 //                    lọc ngưỡng tồn kho, không phải SELECT phẳng), xem
 //                    lib/topSellingZeroStockRunner.js.
+const fs = require('fs');
+const { pipeline } = require('stream/promises');
 const express = require('express');
 const { sql, getPool } = require('../db');
 const { requireAuth } = require('../lib/auth');
-const { loadDefinition, runDefinition, runDefinitionForExport, resolveFactsPool } = require('../lib/reportRunner');
+const { loadDefinition, runDefinition, runDefinitionForExport, countDirectDbRows, resolveFactsPool } = require('../lib/reportRunner');
 const { PERSISTED_DIMENSION_COLUMNS } = require('../lib/reportEngine');
 const { resolveTitleWithDate, resolveReportHeading, fileDateLabel, toFileName } = require('../lib/reportTitleDate');
 const { resolveRequestedRange } = require('../lib/compositeReportRunner');
 const { readReportDocMarkdown } = require('../lib/reportBusinessDocs');
-const { exportExcel, exportExcelWithChartSheet, exportMultiSheetExcel, exportPdf, assertPdfRowLimit, mergePdfBuffers } = require('../lib/exportFile');
+const { limitForWeb } = require('../lib/webRows');
+const { assertExportRowLimit, LARGE_EXPORT_ROWS } = require('../lib/largeExport');
+const { exportLargeExcel, exportExcel, exportExcelWithChartSheet, exportMultiSheetExcel, exportPdf, assertPdfRowLimit, mergePdfBuffers } = require('../lib/exportFile');
 const { buildChartImages, buildHoaDonChartImages } = require('../lib/khachHangTuanRunner');
 const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
 const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
@@ -801,7 +805,7 @@ router.post('/:reportId/run', async (req, res, next) => {
       // chưa có cơ chế cắt 200 dòng tương đương). ĐỔI số `200`/`1000` ở
       // dòng khai `pageSize` phía trên KHÔNG làm đổi "quy tắc 200 dòng" —
       // muốn đổi quy tắc đó phải sửa ĐÚNG 1 nơi: REPORT_WEB_DISPLAY_CAP.
-      result = await runDefinition(definition, filters, { page, pageSize, capForDisplay: true });
+      result = limitForWeb(definition, await runDefinition(definition, filters, { page, pageSize, capForDisplay: true }), { pageSize });
       // Gắn TRƯỚC khi cache: "lấy lúc HH:mm" phải là lúc lấy số liệu thật.
       result = { ...result, periodLabel: resolveReportHeading(definition, filters, result).periodLabel };
       // resultCacheTtlMs (bản 11.30, TUỲ CHỌN, theo yêu cầu người dùng —
@@ -839,6 +843,27 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
     // __storeScope (bản 8.51) — xem chú thích ở POST /:reportId/run phía trên.
     const { format = 'excel' } = req.body || {};
     const filters = { ...(req.body?.filters || {}), __storeScope: context.storeScope };
+    // Báo cáo đọc thẳng CSDL (bản 16.4): đếm dòng trước. Nhiều dòng thì vừa đọc vừa ghi file (lib/largeExport.js) để lấy đủ, không cắt.
+    const counted = await countDirectDbRows(definition, filters);
+    if (counted && format === 'pdf') assertPdfRowLimit(counted.total);
+    if (counted && format === 'excel' && counted.total >= LARGE_EXPORT_ROWS) {
+      assertExportRowLimit(counted.total);
+      const abort = new AbortController();
+      res.on('close', () => abort.abort());
+      const file = await exportLargeExcel({
+        definition, filters, ...counted,
+        visibleColumnKeys: Array.isArray(req.body?.visibleColumnKeys) && req.body.visibleColumnKeys.length ? req.body.visibleColumnKeys : null
+      }, abort.signal);
+      try {
+        await logAction(req, { module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId, description: `Xuất Excel báo cáo "${file.documentTitle}" (${file.rowCount} dòng)` });
+        setDownloadName(res, `${file.fileTitle}.xlsx`);
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        await pipeline(fs.createReadStream(file.filePath), res);
+      } finally {
+        fs.rm(file.filePath, { force: true }, () => {});
+      }
+      return undefined;
+    }
     // runDefinitionForExport (bản 11.30, SỬA LỖI THẬT — xem chú thích đầy
     // đủ ở lib/reportRunner.js) — THAY cho gọi runDefinition() trực tiếp
     // với pageSize:5000 cứng ở đây TRƯỚC ĐÂY: báo cáo 'directDb' khớp hơn

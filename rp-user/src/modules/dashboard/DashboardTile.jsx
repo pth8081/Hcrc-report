@@ -93,6 +93,7 @@ export default function DashboardTile({ tile, crossFilters, fromDate, toDate, re
       {error && <p className="form-error">{error}</p>}
       {!error && !result && <p>Đang tải...</p>}
       {definition?.topN && result?.warnings?.map((w, i) => <p key={i} className="form-warning">⚠️ {w}</p>)}
+      {!definition?.topN && result?.rowNotice?.capped && <p className="form-warning">⚠️ {result.rowNotice.text}</p>}
       {result && (
         <ReportBody
           visualization={activeVisualization}

@@ -1960,6 +1960,21 @@ dòng thay đổi mà không có mốc (bảng giá, khuyến mại) thì không
 | Câu nhiều bước (`WITH` lồng nhau) | Ghi bước đầu ra bảng tạm `#...` rồi mới nối, xem `kehoachNhapHangCore.js:fetchChoGiao()` |
 | Ô chọn lọc lấy từ nguồn lớn | Chọn trường có chỉ mục riêng, danh sách `INDEXED` ở `routes/reports.js` |
 
+## 16.8. Số dòng hiện trên web và xuất Excel nhiều dòng (bản 16.4)
+
+Quy tắc B5. Báo cáo mới không phải làm gì thêm nếu đọc thẳng CSDL (`directDb`).
+
+| Việc | Ở đâu |
+|---|---|
+| Cắt 200 dòng và câu "Đang hiện 200 dòng đầu, báo cáo có tổng N dòng..." | `rp-server/lib/webRows.js:limitForWeb()`, gọi ở route `/run` |
+| Runner tự cắt dòng | `reportCellFormat.js:applyDisplayCap()` hoặc `rowCapWarning()` để câu nhắc giống nhau |
+| Đếm tổng số dòng của `directDb` | Lấy từ câu tính dòng Tổng. Báo cáo không có dòng Tổng thì đếm riêng, quá 15 giây thì ghi "còn nhiều dòng chưa hiện" |
+| Xuất Excel `directDb` từ 50.000 dòng | `rp-server/lib/largeExport.js`: đọc CSDL theo từng ngày, ghi thẳng ra file tạm, chạy ở luồng riêng |
+| Giới hạn | 1.000.000 dòng mỗi sheet, 5.000.000 dòng mỗi file. Runner riêng tự tải dữ liệu: 500.000 dòng (`REPORT_ROW_SAFETY_CAP`), bị cắt thì tiêu đề file ghi rõ |
+| Email và Dashboard | Vẫn dựng file cách cũ, tối đa 500.000 dòng |
+
+File tạm nằm ở thư mục tạm của máy chủ (`hcrc-xuat-*.xlsx`), gửi xong là xoá. Còn sót do server tắt giữa chừng thì tự dọn hằng đêm.
+
 ## 17. Danh mục báo cáo — TOÀN BỘ báo cáo đã có + file hướng dẫn riêng
 
 **Theo yêu cầu người dùng (bản 9.64)** — bảng này là "bản tổng hợp" DUY
