@@ -333,7 +333,7 @@ Không có VIEW. Job đọc thẳng (chỉ đọc, `NOLOCK`) các bảng sau c�
 | `dbo.STRANS` | Dòng hàng của bill bán lẻ: giá trị bill không quẹt thẻ (chương trình voucher) |
 | `dbo.PMCRDINF` | Voucher: mệnh giá, hạn, đã tiêu chưa (trang "Phát voucher") |
 
-Trang "Phát voucher" tra DSMART qua `hcrc-api-server`, dùng nguồn dữ liệu đã chọn ở api-admin, "Cấu hình Voucher", dòng `default`. Tài khoản của nguồn này cần quyền SELECT trên `PMCRDINF`, `TRANSHDR`, `STRANS`, `CRDTRANS`.
+Trang "Phát voucher" tra DSMART qua `hcrc-api-server`, dùng nguồn dữ liệu đã chọn ở api-admin, "Cấu hình Voucher", dòng `default`. Tài khoản của nguồn này cần quyền SELECT trên `PMCRDINF`, `TRANSHDR`, `STRANS`, `CRDTRANS`: chạy `deploy/cap-quyen-doc-dsmart16-phat-voucher.sql`. Lưu lần phát vào `app.VoucherIssues` thì dùng tài khoản HCRC_RP đang có, không cần cấp thêm.
 Voucher đã tiêu: `dwh.ReportFacts`, domain `voucher_thu_hoi` (tiêu ở quầy, 15 phút 1 lần) và `api.VoucherRedemptions` ở HCRC_API (tiêu qua app).
 
 | Bảng của HCRC | Nội dung |
@@ -361,7 +361,7 @@ Làm đúng thứ tự, CSDL trước, code sau.
 5. `cd etl && node scripts/seedLoyaltyPointsJob.js`: tạo job, đang tắt.
 6. `cd rp-server && node scripts/seedTichDiemReport.js`: tạo báo cáo ở menu "Báo cáo MKT".
 7. rp-user, Hệ thống → Phân quyền: gán quyền xem báo cáo. ETL, "Vai trò": gán quyền trang "Chương trình tích điểm".
-8. Có phát voucher ở quầy: `rp-server/.env` phải có `INTERNAL_API_SERVER_URL` và `INTERNAL_API_SECRET`, giống bên `api-server/.env` (trang "Upload cảnh báo hàng tồn" đang dùng chung). Phân quyền: gán menu "Phát voucher" cho vai trò thu ngân.
+8. Có phát voucher ở quầy: chạy `deploy/cap-quyen-doc-dsmart16-phat-voucher.sql` trên DSMART16; `rp-server/.env` phải có `INTERNAL_API_SERVER_URL` và `INTERNAL_API_SECRET`, giống bên `api-server/.env` (trang "Upload cảnh báo hàng tồn" đang dùng chung). Phân quyền: gán menu "Phát voucher" cho vai trò thu ngân.
 
 ## 4. Kiểm tra
 

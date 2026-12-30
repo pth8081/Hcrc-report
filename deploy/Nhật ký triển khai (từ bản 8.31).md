@@ -27,7 +27,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 7. Trang báo cáo, Hệ thống → Phân quyền: gán menu "Phát voucher" cho vai trò thu ngân.
 8. ETL, "Chương trình tích điểm": mở chương trình tặng voucher, khai dải mã voucher, chọn có bắt buộc nhập số bill hay không. Chương trình đang chạy: sửa "Đối soát phát voucher từ ngày" thành ngày thu ngân bắt đầu dùng trang "Phát voucher", và chỉ khai dải mã của các tờ chưa phát tính tới ngày đó.
 
-Tài khoản DSMART16 mà `hcrc-api-server` đang dùng cho voucher cần quyền SELECT trên `PMCRDINF`, `TRANSHDR`, `STRANS`, `CRDTRANS`; tài khoản của nguồn "DSMART16 - Live" ở ETL cần SELECT trên `STRANS`.
+**Cấp quyền đọc DSMART16 (làm trước bước 5):** máy chủ `172.16.70.20`, CSDL `DSMART16`, DBA chạy `deploy/cap-quyen-doc-dsmart16-phat-voucher.sql`. Tài khoản voucher `hcrc_voucher_svc` trước đây chỉ đọc được bảng `PMCRDINF`, thiếu bước này thì quét voucher được mà tìm bill báo "Chưa tra được trên DSMART". Kết quả phải ra 7 dòng "OK, đọc được".
 
 Kiểm tra: đăng nhập tài khoản thu ngân, mở "Phát voucher", quét 1 voucher chưa tiêu thì hiện mệnh giá; nhập số cuối 1 bill hôm nay thì hiện đúng giờ và số tiền. Báo "Chưa tra được trên DSMART" thì gửi `sudo -u hcrc -H pm2 logs hcrc-api-server --lines 50 --nostream`.
 

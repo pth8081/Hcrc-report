@@ -9,11 +9,10 @@
    (mẫu dưới đây CHỈ LÀ VÍ DỤ, không dùng nguyên văn cho môi trường thật),
    rồi chạy tay trên CSDL DSMART16. An toàn chạy lại nhiều lần.
 
-   1 tài khoản DUY NHẤT: hcrc_voucher_svc — CHỈ 2 quyền SELECT + UPDATE,
-   CHỈ ĐÚNG 1 BẢNG dbo.PMCRDINF (không GRANT theo SCHEMA::dbo — tài khoản
-   này KHÔNG được đọc/ghi bất kỳ bảng nào khác trong DSMART16, kể cả bảng
-   liên quan doanh thu/tồn kho mà ETL đã dùng tài khoản RIÊNG khác để đồng
-   bộ — xem etl-db/grants.sql). KHÔNG cấp INSERT/DELETE (voucherRedeemService.js
+   1 tài khoản DUY NHẤT: hcrc_voucher_svc — SELECT + UPDATE trên
+   dbo.PMCRDINF, và từ bản 17.0 thêm quyền CHỈ ĐỌC trên TRANSHDR, STRANS,
+   CRDTRANS cho trang "Phát voucher" (không GRANT theo SCHEMA::dbo — tài
+   khoản này KHÔNG được đọc/ghi bảng nào khác trong DSMART16). KHÔNG cấp INSERT/DELETE (voucherRedeemService.js
    chỉ cần UPDATE STATUS, không bao giờ thêm/xoá dòng PMCRDINF).
 
    Điền đúng tài khoản này vào api-server/.env (VOUCHER_DSMART16_USER/
@@ -38,7 +37,12 @@ BEGIN
     CREATE USER hcrc_voucher_svc FOR LOGIN hcrc_voucher_svc WITH DEFAULT_SCHEMA = dbo;
 END
 GO
--- CỐ Ý GRANT theo TỪNG BẢNG (dbo.PMCRDINF), KHÔNG theo SCHEMA::dbo — tài
--- khoản này KHÔNG được đọc/ghi bất kỳ bảng nào khác trong DSMART16.
+-- CỐ Ý GRANT theo TỪNG BẢNG, KHÔNG theo SCHEMA::dbo.
 GRANT SELECT, UPDATE ON dbo.PMCRDINF TO hcrc_voucher_svc;
+GO
+-- Bản 17.0, trang "Phát voucher" ở quầy: tìm bill bán lẻ và bill trả hàng. CHỈ ĐỌC 3 bảng này. Tài khoản đã có sẵn thì chạy
+-- deploy/cap-quyen-doc-dsmart16-phat-voucher.sql.
+GRANT SELECT ON dbo.TRANSHDR TO hcrc_voucher_svc;
+GRANT SELECT ON dbo.STRANS TO hcrc_voucher_svc;
+GRANT SELECT ON dbo.CRDTRANS TO hcrc_voucher_svc;
 GO
