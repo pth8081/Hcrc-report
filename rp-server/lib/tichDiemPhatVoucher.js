@@ -5,6 +5,7 @@ const { loadStoreScope } = require('./storeScope');
 const { withRequestCache } = require('./reportHeavyDataCache');
 const { listAppRedeemed } = require('./internalApiClient');
 const { listIssues, listBillsServedElsewhere, listHandedCodes, nowVn, CACH_NHAP } = require('./voucherIssueStore');
+const { isLate, isNear, LATE_HOURS } = require('./voucherIssuePending');
 const { vn, dateVN, addDays, maskPhone, giftAtIssue, qualifiesNow } = require('./voucherIssueRules');
 
 const USED_DOMAIN = 'voucher_thu_hoi'; // 1 dòng = 1 voucher đã dùng để trả tiền ở quầy (PMCRDRCV), job chạy 15 phút 1 lần
@@ -18,11 +19,15 @@ const GREY = 'EDEDED';
 /** Các loại vấn đề, xếp theo mức nặng. nghi = nghi vấn, cần người xem lại. */
 const VAN_DE = {
   tieuChuaPhat: { label: 'Đã tiêu, chưa phát cho bill nào', mau: RED, nghi: true },
+  billTrung: { label: '1 bill phát 2 voucher', mau: RED, nghi: true, daPhat: true },
+  khongCoBill: { label: 'Không tìm thấy bill', mau: RED, nghi: true, daPhat: true },
   phatSai: { label: 'Phát không đúng chương trình', mau: RED, nghi: true, daPhat: true },
   khachTra: { label: 'Khách trả hàng sau khi nhận voucher', mau: RED, nghi: true, daPhat: true },
   phatTre: { label: 'Phát trễ', mau: YELLOW, nghi: true, daPhat: true },
   chuaPhat: { label: 'Bill được tặng, chưa phát', mau: ORANGE, nghi: false },
   doiDieuKien: { label: 'Điều kiện chương trình đổi sau khi phát', mau: GREY, nghi: false, daPhat: true },
+  choDoiSoat: { label: 'Đã phát, chờ bill về để đối soát', mau: GREY, nghi: false, daPhat: true },
+  saiSoBill: { label: 'Nhập sai số bill, đã tự ghép', mau: GREY, nghi: false, daPhat: true },
   khongBill: { label: 'Đã phát, không có số bill', mau: GREY, nghi: false, daPhat: true },
   goTay: { label: 'Gõ tay mã voucher', mau: GREY, nghi: false, daPhat: true }
 };
@@ -150,10 +155,21 @@ async function buildHandout(program, mapping) {
     x.phatTre = x.tre > LATE_MINUTES;
     if (x.thuLaiLuc) continue;
     if (x.cachNhap === 'GO_TAY') add('goTay', { ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, transNum: x.transNum, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, cardId: x.cardId, issue: x, chiTiet: `Phát ${gioNgay(x.phatVn)}, không quét mã vạch. Kiểm tra tờ voucher có bị rách, mờ mã không` });
+    if (!x.transNum && x.soBillNhap) {
+      const khac = issues.find(o => !o.thuLaiLuc && o.transNum && (o.transNum === x.soBillNhap || (isLate(x) && o.maDiem === x.maDiem && isNear(x.soBillNhap, { transNum: o.transNum, ngay: o.billNgay, gio: o.billGio }, x.phatLuc))));
+      const luc = `Phát ${gioNgay(x.phatVn)}, thu ngân nhập số bill ${x.soBillNhap}`;
+      add(khac ? 'billTrung' : isLate(x) ? 'khongCoBill' : 'choDoiSoat', {
+        ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, soBill: x.soBillNhap, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, issue: x,
+        chiTiet: khac ? `${luc}. ${khac.transNum === x.soBillNhap ? 'Bill này' : `Không có số bill đó, bill gần giống là ${khac.transNum}`} đã nhận voucher ${khac.maVoucher}` : isLate(x) ? `${luc}. Quá ${LATE_HOURS} giờ siêu thị này vẫn không có bill bán lẻ nào mang số đó, cũng không ghép được với bill gần giống` : `${luc}. Lúc phát bill chưa về máy chủ trung tâm`
+      });
+      x.khongCoBill = !!khac || isLate(x);
+      continue;
+    }
     if (!x.transNum) {
       add('khongBill', { ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, issue: x, chiTiet: `Phát ${gioNgay(x.phatVn)}, thu ngân không nhập số bill nên không đối chiếu được` });
       continue;
     }
+    if (x.soBillNhap && x.soBillNhap !== x.transNum) add('saiSoBill', { ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, transNum: x.transNum, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, cardId: x.cardId, issue: x, chiTiet: `Thu ngân nhập ${x.soBillNhap}, không có bill này. Hệ thống ghép theo 8 số cuối` });
     const bill = bills.get(x.transNum);
     if (bill) bill.issue = x;
     const base = { maDiem: x.maDiem, stkId: x.stkId, transNum: x.transNum, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, cardId: x.cardId, issue: x };
@@ -242,7 +258,7 @@ const PROBLEM_COLUMNS = [
 const countSuspects = (items) => items.filter(i => i.nghi).length;
 
 const problemRows = (items, nameOf) => items.map(i => ({
-  vanDe: i.label, ngay: dateVN(i.ngay), tenSieuThi: nameOf(i.maDiem, i.stkId), soBill: i.transNum, maVoucher: i.maVoucher, menhGia: i.menhGia, nguoiPhat: i.nguoiPhat, chiTiet: i.chiTiet, __rowFillColor: i.mau
+  vanDe: i.label, ngay: dateVN(i.ngay), tenSieuThi: nameOf(i.maDiem, i.stkId), soBill: i.soBill || i.transNum, maVoucher: i.maVoucher, menhGia: i.menhGia, nguoiPhat: i.nguoiPhat, chiTiet: i.chiTiet, __rowFillColor: i.mau
 }));
 
 const STORE_COLUMNS = [
@@ -288,6 +304,7 @@ const PERSON_COLUMNS = [
   { key: 'tien', label: 'Tiền voucher đã phát', width: 1.2 },
   { key: 'khongBill', label: 'Không nhập số bill', width: 0.9 },
   { key: 'pctKhongBill', label: '% không nhập số bill', width: 0.9, format: 'percent', decimals: 1 },
+  { key: 'khongCoBill', label: 'Không tìm thấy bill hoặc bill trùng', width: 1 },
   { key: 'tre', label: `Phát trễ quá ${LATE_MINUTES} phút`, width: 0.9 },
   { key: 'pctTre', label: '% phát trễ', width: 0.8, format: 'percent', decimals: 1 },
   { key: 'coSdt', label: 'Có số điện thoại', width: 0.9 },
@@ -296,7 +313,7 @@ const PERSON_COLUMNS = [
   { key: 'pctGoTay', label: '% gõ tay', width: 0.8, format: 'percent', decimals: 1 },
   { key: 'khachTra', label: 'Khách trả hàng sau khi nhận', width: 1.1 }
 ];
-const PERSON_KEYS = ['soTo', 'tien', 'khongBill', 'tre', 'coSdt', 'goTay', 'khachTra'];
+const PERSON_KEYS = ['soTo', 'tien', 'khongBill', 'khongCoBill', 'tre', 'coSdt', 'goTay', 'khachTra'];
 const withPercents = (r) => ({ ...r, pctKhongBill: percent(r.khongBill, r.soTo), pctTre: percent(r.tre, r.soTo), pctSdt: percent(r.coSdt, r.soTo), pctGoTay: percent(r.goTay, r.soTo) });
 
 /** Theo người phát và siêu thị, tính theo ngày phát. Lần phát IT đã huỷ thì bỏ qua. */
@@ -305,9 +322,9 @@ function sumByPerson(issues, nameOf) {
   for (const x of issues) {
     if (x.thuLaiLuc) continue;
     const key = `${x.userId}|${x.maDiem}`;
-    if (!out.has(key)) out.set(key, { nguoiPhat: x.nguoiPhat, tenSieuThi: nameOf(x.maDiem, x.stkId), maDiem: x.maDiem, soTo: 0, tien: 0, khongBill: 0, tre: 0, coSdt: 0, goTay: 0, khachTra: 0 });
+    if (!out.has(key)) out.set(key, { nguoiPhat: x.nguoiPhat, tenSieuThi: nameOf(x.maDiem, x.stkId), maDiem: x.maDiem, soTo: 0, tien: 0, khongBill: 0, khongCoBill: 0, tre: 0, coSdt: 0, goTay: 0, khachTra: 0 });
     const r = out.get(key);
-    r.soTo += 1; r.tien += x.menhGia; r.khongBill += x.transNum ? 0 : 1; r.tre += x.phatTre ? 1 : 0; r.coSdt += x.soDienThoai ? 1 : 0; r.goTay += x.cachNhap === 'GO_TAY' ? 1 : 0; r.khachTra += x.khachTra ? 1 : 0;
+    r.soTo += 1; r.tien += x.menhGia; r.khongBill += x.transNum || x.soBillNhap ? 0 : 1; r.khongCoBill += x.khongCoBill ? 1 : 0; r.tre += x.phatTre ? 1 : 0; r.coSdt += x.soDienThoai ? 1 : 0; r.goTay += x.cachNhap === 'GO_TAY' ? 1 : 0; r.khachTra += x.khachTra ? 1 : 0;
   }
   return [...out.values()].map(withPercents).sort((a, b) => a.maDiem.localeCompare(b.maDiem) || a.nguoiPhat.localeCompare(b.nguoiPhat));
 }

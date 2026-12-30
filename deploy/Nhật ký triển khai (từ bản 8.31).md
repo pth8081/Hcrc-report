@@ -14,6 +14,32 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 17.4 — "Phát voucher": bill chưa về máy chủ vẫn phát được
+
+Máy chủ phải lên bản 17.3 trước. **Bước 1 phải chạy trước khi khởi động lại**, thiếu thì trang "Phát voucher" và báo cáo "Chương trình tặng voucher - tích điểm khách hàng" báo lỗi.
+
+1. Máy `172.16.70.33`, CSDL `HCRC_RP`: thêm cột `SoBillNhap` vào bảng `app.VoucherIssues` (chạy lại nhiều lần không sao):
+
+```sql
+SET QUOTED_IDENTIFIER ON;
+GO
+IF COL_LENGTH('app.VoucherIssues', 'SoBillNhap') IS NULL
+    ALTER TABLE app.VoucherIssues ADD SoBillNhap VARCHAR(20) NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_SoBillNhap' AND object_id = OBJECT_ID('app.VoucherIssues'))
+    CREATE UNIQUE INDEX UX_VoucherIssues_SoBillNhap ON app.VoucherIssues (SoBillNhap) WHERE ThuLaiLuc IS NULL AND SoBillNhap IS NOT NULL;
+GO
+SELECT CASE WHEN COL_LENGTH('app.VoucherIssues', 'SoBillNhap') IS NULL THEN N'CHƯA CÓ' ELSE N'OK, đã có cột SoBillNhap' END AS KetQua;
+```
+
+2. Up code, kiểm tra: `ls /opt/Hcrc-report/rp-server/lib/voucherIssuePending.js`.
+3. `cd /opt/Hcrc-report/rp-user && npm run build`. Thiếu thư viện thì lệnh này tự chạy `npm install`.
+4. `sudo -u hcrc -H pm2 restart hcrc-rp-server`. Không cần khởi động lại `hcrc-etl`.
+
+Kiểm tra: mở "Phát voucher", nhập 6 số cuối không có thật (vd 999999) rồi bấm "Tìm bill": trang hiện "Chưa tìm thấy bill" và yêu cầu nhập đủ 18 ký tự. Đừng bấm xác nhận.
+
+---
+
 ## 17.3 — Chương trình tặng voucher: bỏ chữ "thu hồi" gây hiểu nhầm
 
 Không đổi CSDL. Máy chủ phải lên bản 17.2 trước. Lên cả 2 bản một lần thì làm đủ các bước của bản 17.2, rồi thêm bước 2 ở dưới trước khi khởi động lại.

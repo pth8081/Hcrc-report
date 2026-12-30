@@ -124,11 +124,20 @@ const qualifiesNow = (p, bill, maDiem, loaiChuoi, cardRule) => inTime(p, `${bill
 /** Tờ này nằm trong dải mã của 1 chương trình KHÁC đang phát. */
 const inOtherRanges = (open, program, ma) => open.some(p => p.id !== program.id && inRanges(p.daiVoucher, ma));
 
+/** Số bill thu ngân nhập lúc bill chưa về trung tâm: phải đủ 18 ký tự, là bill bán lẻ (221) và của tháng này hoặc hôm qua. Trả lý do không nhận, null = được. */
+function unseenBillProblem(so, today) {
+  if (!/^[A-Z0-9]{10}\d{8}$/.test(so)) return 'Chưa tìm thấy bill nên phải nhập đủ số bill, 18 ký tự.';
+  if (so.slice(5, 8) !== '221') return 'Số này không phải bill bán lẻ. Kiểm tra lại số trên bill của khách.';
+  const month = (day) => day.slice(2, 4) + day.slice(5, 7);
+  if (![month(today), month(addDays(today, -1))].includes(so.slice(8, 12))) return 'Số này không phải bill vừa mua. Kiểm tra lại số trên bill của khách.';
+  return null;
+}
+
 /**
- * Phát không nhập số bill (chương trình không bắt buộc): tìm chương trình theo dải mã của voucher, rồi theo mệnh giá. open: các chương trình đang phát ở siêu thị này.
+ * Phát không nhập số bill (chương trình không bắt buộc), hoặc bill chưa về trung tâm (choBill = true): tìm chương trình theo dải mã của voucher, rồi theo mệnh giá. open: các chương trình đang phát ở siêu thị này.
  * Không biết bill nào nên không xét được điều kiện giá trị bill.
  */
-function programWithoutBill(open, voucher) {
+function programWithoutBill(open, voucher, choBill = false) {
   const no = (message) => ({ ok: false, message });
   if (!open.length) return no('Siêu thị này hiện không có chương trình tặng voucher nào.');
   const owner = open.filter(p => inRanges(p.daiVoucher, voucher.maVoucher));
@@ -136,9 +145,10 @@ function programWithoutBill(open, voucher) {
   if (!candidates.length) return no('Voucher này không thuộc chương trình nào đang chạy. Lấy tờ của chương trình.');
   const fit = candidates.filter(p => p.theoDanhSach || p.dieuKien.some(c => c.menhGia === voucher.menhGia));
   if (!fit.length) return no(`Chương trình không tặng voucher mệnh giá ${vn(voucher.menhGia)} đ. Lấy tờ khác.`);
+  if (choBill) return { ok: true, program: fit.reduce((a, b) => (a.id < b.id ? a : b)), menhGia: voucher.menhGia }; // nhiều chương trình trùng mệnh giá thì bill về sẽ sửa lại cho đúng
   if (fit.length > 1) return no('Đang có nhiều chương trình tặng mệnh giá này. Nhập số bill để hệ thống biết bill thuộc chương trình nào.');
   if (fit[0].batBuocBill) return no(`Chương trình "${fit[0].name}" bắt buộc nhập số bill.`);
   return { ok: true, program: fit[0], menhGia: voucher.menhGia };
 }
 
-module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges };
+module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges, unseenBillProblem };

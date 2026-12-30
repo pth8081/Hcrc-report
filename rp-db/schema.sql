@@ -1515,6 +1515,13 @@ GO
 IF COL_LENGTH('app.VoucherIssues', 'CachNhap') IS NULL
     ALTER TABLE app.VoucherIssues ADD CachNhap VARCHAR(10) NULL;
 GO
+-- Bản 17.4: số bill đầy đủ thu ngân nhập khi bill CHƯA VỀ DSMART trung tâm. TransNum còn trống = đang chờ, lib/voucherIssuePending.js ghép bill rồi điền TransNum.
+IF COL_LENGTH('app.VoucherIssues', 'SoBillNhap') IS NULL
+    ALTER TABLE app.VoucherIssues ADD SoBillNhap VARCHAR(20) NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_SoBillNhap' AND object_id = OBJECT_ID('app.VoucherIssues'))
+    CREATE UNIQUE INDEX UX_VoucherIssues_SoBillNhap ON app.VoucherIssues (SoBillNhap) WHERE ThuLaiLuc IS NULL AND SoBillNhap IS NOT NULL;
+GO
 -- CSDL tự chặn 1 tờ phát 2 lần và 1 bill nhận 2 tờ, kể cả khi 2 quầy bấm cùng lúc.
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_Voucher' AND object_id = OBJECT_ID('app.VoucherIssues'))
     CREATE UNIQUE INDEX UX_VoucherIssues_Voucher ON app.VoucherIssues (MaVoucher) WHERE ThuLaiLuc IS NULL;

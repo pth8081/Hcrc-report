@@ -60,11 +60,11 @@ async function loadCardRules(programs, bill) {
 /** Cách thu ngân nhập mã voucher (bản 17.2). Lần phát trước bản này để trống. */
 const CACH_NHAP = { MAY_QUET: 'Máy quét', CAMERA: 'Camera', GO_TAY: 'Gõ tay' };
 // ThuLaiLuc có giá trị = lần phát đã bị huỷ: từ bản 17.2 trang không còn nút thu lại, chỉ IT huỷ lần lưu nhầm bằng SQL (bc-tich-diem.md mục 1.13).
-const ISSUE_COLUMNS = `Id, ProgramId, MaVoucher, MenhGia, TransNum, CONVERT(CHAR(10), BillNgay, 120) AS BillNgay, BillGio, GiaTriBill, CardId, StkId, MaDiem, SoDienThoai, MucTang, CachNhap, UserId, Username, FullName, PhatLuc, ThuLaiLuc`;
+const ISSUE_COLUMNS = `Id, ProgramId, MaVoucher, MenhGia, TransNum, CONVERT(CHAR(10), BillNgay, 120) AS BillNgay, BillGio, GiaTriBill, CardId, StkId, MaDiem, SoDienThoai, MucTang, CachNhap, SoBillNhap, UserId, Username, FullName, PhatLuc, ThuLaiLuc`;
 const toIssue = (r) => ({
   id: Number(r.Id), programId: r.ProgramId, maVoucher: r.MaVoucher, menhGia: Number(r.MenhGia), transNum: r.TransNum || '', billNgay: r.BillNgay, billGio: r.BillGio, giaTriBill: r.GiaTriBill === null ? null : Number(r.GiaTriBill),
   cardId: r.CardId, stkId: r.StkId, maDiem: r.MaDiem, soDienThoai: r.SoDienThoai, mucTang: r.MucTang ? JSON.parse(r.MucTang) : null, userId: r.UserId, username: r.Username, nguoiPhat: r.FullName || r.Username,
-  phatLuc: r.PhatLuc, thuLaiLuc: r.ThuLaiLuc, cachNhap: r.CachNhap || ''
+  phatLuc: r.PhatLuc, thuLaiLuc: r.ThuLaiLuc, cachNhap: r.CachNhap || '', soBillNhap: r.SoBillNhap || ''
 });
 
 async function activeIssue(column, value) {
@@ -72,7 +72,12 @@ async function activeIssue(column, value) {
   return recordset.length ? toIssue(recordset[0]) : null;
 }
 const issueOfVoucher = (maVoucher) => activeIssue('MaVoucher', maVoucher);
-const issueOfBill = (transNum) => activeIssue('TransNum', transNum);
+/** Lần phát đã dùng số bill này: của bill đã ghép, hoặc thu ngân đã nhập lúc bill chưa về. exceptId: bỏ qua chính lần phát đang xét. */
+async function issueOfBill(transNum, exceptId = 0) {
+  const { recordset } = await (await getPool('RP')).request().input('v', sql.VarChar(20), transNum).input('khac', sql.BigInt, exceptId).query(`
+    SELECT TOP 1 ${ISSUE_COLUMNS} FROM app.VoucherIssues WHERE (TransNum = @v OR SoBillNhap = @v) AND Id <> @khac AND ThuLaiLuc IS NULL ORDER BY Id`);
+  return recordset.length ? toIssue(recordset[0]) : null;
+}
 
 /** Ghi 1 lần phát. Trả 'ok', 'voucher' (tờ này vừa được phát) hoặc 'bill' (bill này vừa nhận): 2 quầy bấm cùng lúc thì CSDL chỉ cho 1 bên. */
 async function insertIssue(x) {
@@ -81,13 +86,35 @@ async function insertIssue(x) {
       .input('programId', sql.Int, x.programId).input('ma', sql.VarChar(24), x.maVoucher).input('menhGia', sql.BigInt, x.menhGia).input('bill', sql.VarChar(20), x.transNum)
       .input('ngay', sql.Date, x.billNgay).input('gio', sql.VarChar(5), x.billGio).input('giaTri', sql.BigInt, x.giaTriBill).input('card', sql.VarChar(20), x.cardId || '')
       .input('stk', sql.VarChar(20), x.stkId).input('diem', sql.NVarChar(20), x.maDiem).input('sdt', sql.VarChar(15), x.soDienThoai).input('mucTang', sql.NVarChar(sql.MAX), x.mucTang ? JSON.stringify(x.mucTang) : null)
-      .input('userId', sql.Int, x.userId).input('username', sql.NVarChar(100), x.username).input('fullName', sql.NVarChar(200), x.fullName || null).input('cachNhap', sql.VarChar(10), x.cachNhap)
-      .query(`INSERT INTO app.VoucherIssues (ProgramId, MaVoucher, MenhGia, TransNum, BillNgay, BillGio, GiaTriBill, CardId, StkId, MaDiem, SoDienThoai, MucTang, UserId, Username, FullName, CachNhap)
-        VALUES (@programId, @ma, @menhGia, @bill, @ngay, @gio, @giaTri, @card, @stk, @diem, @sdt, @mucTang, @userId, @username, @fullName, @cachNhap)`);
+      .input('userId', sql.Int, x.userId).input('username', sql.NVarChar(100), x.username).input('fullName', sql.NVarChar(200), x.fullName || null).input('cachNhap', sql.VarChar(10), x.cachNhap).input('soNhap', sql.VarChar(20), x.soBillNhap || null)
+      .query(`INSERT INTO app.VoucherIssues (ProgramId, MaVoucher, MenhGia, TransNum, BillNgay, BillGio, GiaTriBill, CardId, StkId, MaDiem, SoDienThoai, MucTang, UserId, Username, FullName, CachNhap, SoBillNhap)
+        VALUES (@programId, @ma, @menhGia, @bill, @ngay, @gio, @giaTri, @card, @stk, @diem, @sdt, @mucTang, @userId, @username, @fullName, @cachNhap, @soNhap)`);
     return 'ok';
   } catch (err) {
     if (err.number !== 2601 && err.number !== 2627) throw err;
     return /UX_VoucherIssues_Voucher/.test(err.message) ? 'voucher' : 'bill';
+  }
+}
+
+/** Lần phát có số bill mà chưa ghép được với bill nào trên DSMART, cũ trước. */
+async function listPending(days) {
+  const { recordset } = await (await getPool('RP')).request().input('days', sql.Int, days).query(`
+    SELECT ${ISSUE_COLUMNS} FROM app.VoucherIssues WHERE SoBillNhap IS NOT NULL AND TransNum IS NULL AND ThuLaiLuc IS NULL
+      AND PhatLuc >= DATEADD(DAY, -@days, SYSUTCDATETIME()) ORDER BY PhatLuc, Id`);
+  return recordset.map(toIssue);
+}
+
+/** Bill đã về: ghi bill thật vào lần phát đang chờ. gift: kết quả decideGift, null nếu bill không được tặng. Trả false nếu bill vừa nhận voucher khác hoặc dòng này vừa được ghép. */
+async function attachBill(id, bill, gift, programId) {
+  try {
+    const { rowsAffected } = await (await getPool('RP')).request().input('id', sql.BigInt, id).input('bill', sql.VarChar(20), bill.transNum).input('ngay', sql.Date, bill.ngay).input('gio', sql.VarChar(5), bill.gio)
+      .input('giaTri', sql.BigInt, bill.giaTri).input('card', sql.VarChar(20), bill.cardId || '').input('stk', sql.VarChar(20), bill.stkId).input('mucTang', sql.NVarChar(sql.MAX), gift ? JSON.stringify(gift.mucTang) : null).input('programId', sql.Int, programId)
+      .query(`UPDATE app.VoucherIssues SET TransNum = @bill, BillNgay = @ngay, BillGio = @gio, GiaTriBill = @giaTri, CardId = @card, StkId = @stk, MucTang = @mucTang, ProgramId = @programId
+        WHERE Id = @id AND TransNum IS NULL AND ThuLaiLuc IS NULL`);
+    return rowsAffected[0] === 1;
+  } catch (err) {
+    if (err.number === 2601 || err.number === 2627) return false;
+    throw err;
   }
 }
 
@@ -122,4 +149,4 @@ async function listHandedCodes(ranges) {
   return new Set(recordset.map(r => r.MaVoucher));
 }
 
-module.exports = { nowVn, openPrograms, findBills, loadCardRules, issueOfVoucher, issueOfBill, insertIssue, CACH_NHAP, listMine, listIssues, listBillsServedElsewhere, listHandedCodes };
+module.exports = { nowVn, openPrograms, findBills, loadCardRules, issueOfVoucher, issueOfBill, insertIssue, listPending, attachBill, CACH_NHAP, listMine, listIssues, listBillsServedElsewhere, listHandedCodes };

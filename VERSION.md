@@ -57,6 +57,17 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 17.4 — "Phát voucher": bill chưa về máy chủ vẫn phát được, hệ thống tự ghép sau
+
+Người dùng chốt 30/12/2026.
+
+- **Chưa tìm thấy bill**: trang yêu cầu nhập đủ 18 ký tự số bill rồi cho phát, không hỏi số tiền. Số bill đã nhận voucher thì báo và chặn, kể cả khi bill chưa về. Vẫn chặn bill bán buôn, bill của siêu thị khác, bill mua trước chương trình.
+- **Tự ghép**: 5 phút 1 lần tìm lại bill. Gõ sai vài ký tự đầu thì sau 6 giờ ghép theo ít nhất 8 số cuối, đúng siêu thị, đúng mệnh giá.
+- **Báo cáo**, sheet "Đối chiếu phát voucher" thêm: "Không tìm thấy bill", "1 bill phát 2 voucher" (đỏ), "Đã phát, chờ bill về để đối soát", "Nhập sai số bill, đã tự ghép" (xám). Sheet "Theo người phát" thêm cột "Không tìm thấy bill hoặc bill trùng".
+- **Build rp-user tự cài thư viện còn thiếu**: bản 17.3 build lỗi trên máy chủ vì chưa chạy `npm install`.
+- Khách trả hàng sau khi nhận voucher: chấp nhận phần tặng thừa, không lấy lại (quy tắc A18).
+- CSDL HCRC_RP: thêm cột `app.VoucherIssues.SoBillNhap`.
+
 ## 17.3 — Chương trình tặng voucher: bỏ chữ "thu hồi" gây hiểu nhầm
 
 Người dùng chốt 30/12/2026: chỉ cấp phát voucher, không có tiền thu hồi.

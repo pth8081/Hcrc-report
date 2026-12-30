@@ -61,6 +61,12 @@ const toBill = (r) => ({
 /**
  * Bill bán lẻ của các mã kho này, mua từ ngày `from`, có số bill đúng bằng hoặc kết thúc bằng `so`. Mới nhất trước, kèm các bill trả hàng trỏ về nó.
  */
+/** Đủ số bill mà không nằm trong các bill được xét: có thật trên DSMART không (bán buôn, siêu thị khác, mua trước chương trình). */
+async function billExists(so) {
+  const { recordset } = await (await dsmartPool()).request().input('so', sql.VarChar(40), so).query('SELECT TOP 1 TRANS_NUM FROM dbo.TRANSHDR WITH (NOLOCK) WHERE TRANS_NUM = @so');
+  return recordset.length > 0;
+}
+
 async function lookupBills({ so, stkIds, from }) {
   const pool = await dsmartPool();
   // Đủ cả số bill (lúc lưu) thì tìm đúng số để dùng được index; chỉ có số cuối thì phải quét bill từ ngày `from`.
@@ -87,4 +93,4 @@ async function lookupBills({ so, stkIds, from }) {
   return bills;
 }
 
-module.exports = { lookupVoucher: readOnly(lookupVoucher), lookupBills: readOnly(lookupBills) };
+module.exports = { lookupVoucher: readOnly(lookupVoucher), lookupBills: readOnly(lookupBills), billExists: readOnly(billExists) };
