@@ -74,7 +74,7 @@ export default function VoucherIssuePage() {
   billOk.current = !!bill?.ok || unseen;
   const wrongValue = bill?.ok && voucher && voucher.menhGia !== bill.menhGia;
   const searchFirst = !!so.trim() && !bills; // chưa tìm bill: bấm xác nhận thì tự tìm
-  const ready = !!voucher && (searchFirst ? /\d{8}$/.test(so.trim()) && !billError : so.trim() ? unseen || (!!bill?.ok && !wrongValue) : !billRequired);
+  const ready = !!voucher && (searchFirst ? /\d{8}$/.test(so.replace(/\s/g, '')) : so.trim() ? unseen || (!!bill?.ok && !wrongValue) : !billRequired);
 
   function resetVoucher() { lookup.current.code += 1; setChecking(false); setVoucher(null); setVoucherError(''); }
   function resetBills() { lookup.current.bill += 1; setFinding(false); setBills(null); setChuaVe(false); setGhiChu(''); setPick(false); setChosen(''); setBillError(''); }
@@ -167,7 +167,7 @@ export default function VoucherIssuePage() {
 
   async function save(e) {
     e.preventDefault();
-    if (saving || !ready || Date.now() - askedAt.current < 700) return;
+    if (saving || !ready || (!searchFirst && Date.now() - askedAt.current < 700)) return;
     setSaving(true);
     setSaveError('');
     try {
@@ -227,7 +227,7 @@ export default function VoucherIssuePage() {
                 />
                 <button type="submit" disabled={checking || !code.trim()}>{checking ? 'Đang kiểm tra...' : 'Kiểm tra'}</button>
               </div>
-              <button type="button" style={{ marginBottom: 12 }} onClick={() => setCamera(true)}>Quét bằng camera</button>
+              <button type="button" style={{ marginBottom: 12 }} disabled={saving} onClick={() => setCamera(true)}>Quét bằng camera</button>
             </form>
             {voucher && <p className="form-success" style={{ fontSize: 14 }}>Voucher <b>{voucher.maVoucher}</b>: <b>{vn(voucher.menhGia)} đ</b>, {voucher.hanDung ? `còn hạn đến ${dateVN(voucher.hanDung)}` : 'không có hạn dùng'}, chưa phát, chưa tiêu. Nhập bằng {CACH_NHAP[cachNhap]}.</p>}
             {voucherError && <p className="form-error" style={{ fontSize: 14 }}>{voucherError}</p>}
@@ -258,7 +258,7 @@ export default function VoucherIssuePage() {
             {bills && !bills.length && (
               <div className="form-warning" style={{ fontSize: 14 }}>
                 Cần lưu chính xác 8 số cuối của bill:
-                <b style={{ display: 'block', fontSize: 26, letterSpacing: 2, margin: '4px 0' }}>{so.trim().slice(-8)}</b>
+                <b style={{ display: 'block', fontSize: 26, letterSpacing: 2, margin: '4px 0' }}>{so.replace(/\s/g, '').slice(-8)}</b>
                 So với bill in của khách. Đúng số và đúng mệnh giá voucher thì bấm xác nhận phát. Bill về hệ thống tự đối soát.
               </div>
             )}
