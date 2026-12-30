@@ -13,6 +13,7 @@ const reportResultCache = require('./reportResultCache');
 const { withRequestCache } = require('./reportHeavyDataCache');
 const { applyDisplayCap } = require('./reportCellFormat');
 const { describeUpdatedTo } = require('./dataFreshness');
+const { updatedText } = require('./reportTitleDate');
 const { dataSourcesOf } = require('./reportDataSources');
 const {
   resolveMtdRange, pctOrNull, isKhoMaDiem, fetchB2BTrongLeByMaDiem, vietnamTodayISO, formatDateVN
@@ -461,7 +462,7 @@ async function runDoanhThuMtdSieuThiReport(definition, filterValues = {}, pagina
   ].filter(Boolean).join(' · ');
 
   return addClosedStoresNote(
-    { columns, rows: rows.length ? [...rows, totalRow] : [], warnings, columnGroups, displayTitle: `${TITLE} — ${sheet.label}`, periodLabel, dataRange: range, rowLimit, updatedLabel: updated.label },
+    { columns, rows: rows.length ? [...rows, totalRow] : [], warnings, columnGroups, displayTitle: `${TITLE} — ${sheet.label}`, periodLabel, dataRange: range, rowLimit, updatedLabel: updatedText(updated.label) },
     revenueStores, ranges.map(r => isoDate(r.from)).sort()[0], { shown: [...stores.values()].filter(s => s.dongCua).length }
   );
 }

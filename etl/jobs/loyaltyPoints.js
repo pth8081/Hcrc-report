@@ -191,7 +191,7 @@ function insertBatch(tx, rows) {
 }
 
 /** Ghi phần thay đổi. Trả số dòng đã thêm, sửa, xoá. */
-async function saveLedger(pool, oldRows, newRows, programs, finalized) {
+async function saveLedger(pool, oldRows, newRows, programs, finalized, startedAt) {
   const oldByKey = new Map(oldRows.map(r => [keyOf(r), r]));
   const newKeys = new Set(newRows.map(keyOf));
   const changed = newRows.filter(r => { const o = oldByKey.get(keyOf(r)); return !o || !sameRow(o, r); });
@@ -208,8 +208,8 @@ async function saveLedger(pool, oldRows, newRows, programs, finalized) {
     for (const ids of chunk(deleteIds, ID_BATCH)) await new sql.Request(tx).query(`DELETE FROM dwh.LoyaltyLedger WHERE Id IN (${ids.map(Number).join(', ')})`);
     for (const rows of chunk(changed, INSERT_BATCH)) await insertBatch(tx, rows);
     for (const p of programs) {
-      await new sql.Request(tx).input('id', sql.Int, p.id).input('v', sql.Int, p.phienBan).input('chot', sql.Bit, finalized.has(p.id) ? 1 : 0).query(`
-        UPDATE dwh.LoyaltyPrograms SET LastRunAt = SYSUTCDATETIME(), LastError = NULL, PhienBanDaTinh = CASE WHEN IsActive = 1 THEN @v ELSE PhienBanDaTinh END, DaChot = CASE WHEN @chot = 1 THEN 1 ELSE DaChot END WHERE Id = @id`);
+      await new sql.Request(tx).input('id', sql.Int, p.id).input('v', sql.Int, p.phienBan).input('chot', sql.Bit, finalized.has(p.id) ? 1 : 0).input('docLuc', sql.DateTime2, startedAt).query(`
+        UPDATE dwh.LoyaltyPrograms SET LastRunAt = @docLuc, LastError = NULL, PhienBanDaTinh = CASE WHEN IsActive = 1 THEN @v ELSE PhienBanDaTinh END, DaChot = CASE WHEN @chot = 1 THEN 1 ELSE DaChot END WHERE Id = @id`);
     }
     await tx.commit();
   } catch (err) {
@@ -232,6 +232,7 @@ function readFrom(programs, source) {
 }
 
 async function runLoyaltyJob(job) {
+  const startedAt = new Date(); // LastRunAt là giờ BẮT ĐẦU đọc bill, báo cáo ghi "Số liệu cập nhật đến" giờ này
   const pool = await getPool('DWH');
   const now0 = nowVn();
   const programs = (await loadPrograms(pool)).filter(p => needsJob(p, now0));
@@ -270,7 +271,7 @@ async function runLoyaltyJob(job) {
     const finalized = new Set(programs.filter(p => !p.daChot && statusOf(p, state.now) === 'DONG' && canFinalize(p, state.now)).map(p => p.id));
     const late = programs.filter(p => finalized.has(p.id) && closeDay(p) < state.firstDay && (!p.lastRunAt || vnMinute(p.lastRunAt) < lastMinute(p)));
     if (late.length) logWarn(`⚠️  [${job.Name}] ${late.map(p => p.name).join(', ')}: DSMART chỉ còn bill từ ${state.firstDay}, bill cuối cùng của chương trình có thể thiếu.`);
-    const saved = await saveLedger(pool, ledger, [...rows, ...vouchers], programs, finalized);
+    const saved = await saveLedger(pool, ledger, [...rows, ...vouchers], programs, finalized, startedAt);
     if (saved === null) return { rowCount: 0, message: 'Có chương trình vừa được sửa trong lúc tính, lượt sau tính lại.' };
     return { rowCount: saved, message: `${programs.length} chương trình, đọc ${bills.size} bill từ ${fromDay}, ghi ${saved} dòng sổ điểm (tính thử, chưa ghi DSMART).` };
   } catch (err) {

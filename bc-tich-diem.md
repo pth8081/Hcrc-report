@@ -120,6 +120,9 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 
 **Chương trình**: các điều kiện đã khai, % DSMART khai và thực tế, trạng thái, lần tính gần nhất, email gần nhất.
 
+**Số liệu cập nhật đến (bản 16.7)**: trên tiêu đề mọi sheet, là giờ job tính điểm bắt đầu đọc bill ở lượt gần nhất. Bill sau giờ đó chưa có. Chương trình đang chạy mà quá 24 giờ chưa tính thì có câu cảnh báo.
+Xem ước tính ngày cũ thì là giờ lấy bill của khách về kho dữ liệu.
+
 ### 1.6. Email
 
 - **7h30 sáng** mỗi ngày gửi số liệu ngày hôm trước tới email đã khai, kèm file Excel đủ 4 sheet. Có mã thẻ và tên khách, không có số điện thoại.
