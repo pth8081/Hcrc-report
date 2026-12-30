@@ -16,7 +16,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ## 17.3 — Chương trình tặng voucher: bỏ chữ "thu hồi" gây hiểu nhầm
 
-Không đổi CSDL. Máy chủ phải chạy bước 1 của bản 17.2 trước.
+Không đổi CSDL. Máy chủ phải lên bản 17.2 trước. Lên cả 2 bản một lần thì làm đủ các bước của bản 17.2, rồi thêm bước 2 ở dưới trước khi khởi động lại.
 
 1. Up code, kiểm tra ra số lớn hơn 0: `grep -c "Tiền voucher tặng thay đổi" /opt/Hcrc-report/rp-server/lib/tichDiemVoucher.js`.
 2. `cd /opt/Hcrc-report/etl-admin && npm run build`.
