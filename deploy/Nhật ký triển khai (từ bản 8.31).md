@@ -27,7 +27,7 @@ IF COL_LENGTH('app.VoucherIssues', 'SoBillNhap') IS NULL
     ALTER TABLE app.VoucherIssues ADD SoBillNhap VARCHAR(20) NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_SoBillNhap' AND object_id = OBJECT_ID('app.VoucherIssues'))
-    CREATE UNIQUE INDEX UX_VoucherIssues_SoBillNhap ON app.VoucherIssues (SoBillNhap) WHERE ThuLaiLuc IS NULL AND SoBillNhap IS NOT NULL;
+    CREATE UNIQUE INDEX UX_VoucherIssues_SoBillNhap ON app.VoucherIssues (SoBillNhap) WHERE ThuLaiLuc IS NULL AND SoBillNhap IS NOT NULL AND TransNum IS NULL;
 GO
 SELECT CASE WHEN COL_LENGTH('app.VoucherIssues', 'SoBillNhap') IS NULL THEN N'CHƯA CÓ' ELSE N'OK, đã có cột SoBillNhap' END AS KetQua;
 ```

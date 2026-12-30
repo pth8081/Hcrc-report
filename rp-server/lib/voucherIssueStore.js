@@ -3,7 +3,7 @@
 const { sql, getPool } = require('../db');
 const { loadStoreScope } = require('./storeScope');
 const { lookupBills } = require('./voucherIssueDsmart');
-const { addDays, isVoucher } = require('./voucherIssueRules');
+const { addDays, isVoucher, boughtAfterIssue } = require('./voucherIssueRules');
 
 const nowVn = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
 const list = (request, prefix, values) => values.map((v, i) => { request.input(`${prefix}${i}`, sql.VarChar(40), v); return `@${prefix}${i}`; }).join(', ');
@@ -72,11 +72,11 @@ async function activeIssue(column, value) {
   return recordset.length ? toIssue(recordset[0]) : null;
 }
 const issueOfVoucher = (maVoucher) => activeIssue('MaVoucher', maVoucher);
-/** Lần phát đã dùng số bill này: của bill đã ghép, hoặc thu ngân đã nhập lúc bill chưa về. exceptId: bỏ qua chính lần phát đang xét. */
-async function issueOfBill(transNum, exceptId = 0) {
+/** Lần phát đã dùng số bill này: của bill đã ghép, hoặc đang chờ bill về. bill: có thì lần phát đang chờ mà phát trước lúc mua bill này không tính. exceptId: bỏ qua chính lần phát đang xét. */
+async function issueOfBill(transNum, { bill = null, exceptId = 0 } = {}) {
   const { recordset } = await (await getPool('RP')).request().input('v', sql.VarChar(20), transNum).input('khac', sql.BigInt, exceptId).query(`
-    SELECT TOP 1 ${ISSUE_COLUMNS} FROM app.VoucherIssues WHERE (TransNum = @v OR SoBillNhap = @v) AND Id <> @khac AND ThuLaiLuc IS NULL ORDER BY Id`);
-  return recordset.length ? toIssue(recordset[0]) : null;
+    SELECT ${ISSUE_COLUMNS} FROM app.VoucherIssues WHERE (TransNum = @v OR (TransNum IS NULL AND SoBillNhap = @v)) AND Id <> @khac AND ThuLaiLuc IS NULL ORDER BY Id`);
+  return recordset.map(toIssue).find(x => x.transNum || !bill || !boughtAfterIssue(bill, x.phatLuc)) || null;
 }
 
 /** Ghi 1 lần phát. Trả 'ok', 'voucher' (tờ này vừa được phát) hoặc 'bill' (bill này vừa nhận): 2 quầy bấm cùng lúc thì CSDL chỉ cho 1 bên. */
@@ -96,11 +96,11 @@ async function insertIssue(x) {
   }
 }
 
-/** Lần phát có số bill mà chưa ghép được với bill nào trên DSMART, cũ trước. */
+/** Lần phát có số bill mà chưa ghép được với bill nào trên DSMART, mới trước. */
 async function listPending(days) {
   const { recordset } = await (await getPool('RP')).request().input('days', sql.Int, days).query(`
     SELECT ${ISSUE_COLUMNS} FROM app.VoucherIssues WHERE SoBillNhap IS NOT NULL AND TransNum IS NULL AND ThuLaiLuc IS NULL
-      AND PhatLuc >= DATEADD(DAY, -@days, SYSUTCDATETIME()) ORDER BY PhatLuc, Id`);
+      AND PhatLuc >= DATEADD(DAY, -@days, SYSUTCDATETIME()) ORDER BY PhatLuc DESC, Id DESC`);
   return recordset.map(toIssue);
 }
 

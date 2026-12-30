@@ -514,7 +514,7 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
       const { bills, items } = await phat.filterHandout(handout, range, { ...filterValues, tinhTrangPhat: '' });
       const byStore = phat.sumByStore(bills, items);
       const zero = Object.fromEntries(summaryColumns.map(c => [c.key, 0]));
-      for (const r of rows) Object.assign(r, { daPhat: 0, chuaPhat: 0, tienChuaPhat: 0, khongBill: 0, nghiVan: 0, pctPhat: null }, byStore.get(r.MaDiem || `|${r.StkId}`));
+      for (const r of rows) Object.assign(r, { daPhat: 0, chuaPhat: 0, tienChuaPhat: 0, khongBill: 0, choBill: 0, nghiVan: 0, pctPhat: null }, byStore.get(r.MaDiem || `|${r.StkId}`));
       const shown = new Set(rows.map(r => r.MaDiem || `|${r.StkId}`));
       for (const [key, s] of byStore) if (!shown.has(key)) rows.push({ ...zero, ...s, maDiem: s.maDiem || '', tenSieuThi: handout.nameOf(s.maDiem, s.stkId) }); // siêu thị chỉ có nghi vấn, không có bill được tặng
       rows.sort((a, b) => a.maDiem.localeCompare(b.maDiem));

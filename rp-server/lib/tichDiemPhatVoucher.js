@@ -5,8 +5,8 @@ const { loadStoreScope } = require('./storeScope');
 const { withRequestCache } = require('./reportHeavyDataCache');
 const { listAppRedeemed } = require('./internalApiClient');
 const { listIssues, listBillsServedElsewhere, listHandedCodes, nowVn, CACH_NHAP } = require('./voucherIssueStore');
-const { isLate, isNear, LATE_HOURS } = require('./voucherIssuePending');
-const { vn, dateVN, addDays, maskPhone, giftAtIssue, qualifiesNow } = require('./voucherIssueRules');
+const { isMissing, isNear, LATE_HOURS } = require('./voucherIssuePending');
+const { vn, dateVN, addDays, maskPhone, giftAtIssue, qualifiesNow, boughtAfterIssue } = require('./voucherIssueRules');
 
 const USED_DOMAIN = 'voucher_thu_hoi'; // 1 dòng = 1 voucher đã dùng để trả tiền ở quầy (PMCRDRCV), job chạy 15 phút 1 lần
 const LATE_MINUTES = 15; // phát sau giờ mua quá chừng này phút thì ghi là phát trễ
@@ -156,13 +156,17 @@ async function buildHandout(program, mapping) {
     if (x.thuLaiLuc) continue;
     if (x.cachNhap === 'GO_TAY') add('goTay', { ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, transNum: x.transNum, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, cardId: x.cardId, issue: x, chiTiet: `Phát ${gioNgay(x.phatVn)}, không quét mã vạch. Kiểm tra tờ voucher có bị rách, mờ mã không` });
     if (!x.transNum && x.soBillNhap) {
-      const khac = issues.find(o => !o.thuLaiLuc && o.transNum && (o.transNum === x.soBillNhap || (isLate(x) && o.maDiem === x.maDiem && isNear(x.soBillNhap, { transNum: o.transNum, ngay: o.billNgay, gio: o.billGio }, x.phatLuc))));
-      const luc = `Phát ${gioNgay(x.phatVn)}, thu ngân nhập số bill ${x.soBillNhap}`;
-      add(khac ? 'billTrung' : isLate(x) ? 'khongCoBill' : 'choDoiSoat', {
-        ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, soBill: x.soBillNhap, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, issue: x,
-        chiTiet: khac ? `${luc}. ${khac.transNum === x.soBillNhap ? 'Bill này' : `Không có số bill đó, bill gần giống là ${khac.transNum}`} đã nhận voucher ${khac.maVoucher}` : isLate(x) ? `${luc}. Quá ${LATE_HOURS} giờ siêu thị này vẫn không có bill bán lẻ nào mang số đó, cũng không ghép được với bill gần giống` : `${luc}. Lúc phát bill chưa về máy chủ trung tâm`
+      const khac = issues.find(o => {
+        if (o.thuLaiLuc || !o.transNum) return false;
+        const billO = { transNum: o.transNum, ngay: o.billNgay, gio: o.billGio };
+        return o.transNum === x.soBillNhap ? !boughtAfterIssue(billO, x.phatLuc) : isMissing(x) && o.maDiem === x.maDiem && isNear(x.soBillNhap, billO, x.phatLuc);
       });
-      x.khongCoBill = !!khac || isLate(x);
+      const luc = `Phát ${gioNgay(x.phatVn)}, thu ngân nhập số bill ${x.soBillNhap}`;
+      add(khac ? 'billTrung' : isMissing(x) ? 'khongCoBill' : 'choDoiSoat', {
+        ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, soBill: x.soBillNhap, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, issue: x,
+        chiTiet: khac ? `${luc}. ${khac.transNum === x.soBillNhap ? 'Bill này' : `Không có số bill đó, bill gần giống là ${khac.transNum}`} đã nhận voucher ${khac.maVoucher}` : isMissing(x) ? `${luc}. Quá ${LATE_HOURS} giờ siêu thị này vẫn không có bill bán lẻ nào mang số đó, cũng không ghép được với bill gần giống` : `${luc}. Lúc phát bill chưa về máy chủ trung tâm`
+      });
+      x.khongCoBill = !!khac || isMissing(x);
       continue;
     }
     if (!x.transNum) {
@@ -184,7 +188,9 @@ async function buildHandout(program, mapping) {
     } else if (bill) {
       if (bill.con !== x.menhGia && dungMuc === x.menhGia) doi(`nay chương trình tính ${vn(bill.con)} đ`);
       else if (bill.con !== x.menhGia) add('phatSai', { ...base, ngay: x.phatVn.slice(0, 10), chiTiet: `Đã phát ${vn(x.menhGia)} đ, chương trình tính ${vn(bill.con)} đ` });
-    } else if (ledgerBill) doi('nay bill thuộc chương trình khác');
+    } else if (ledgerBill && dungMuc === x.menhGia) doi('nay bill thuộc chương trình khác');
+    // Phát lúc bill chưa về nên không kiểm tra được ở quầy: bill về mà không được tặng, hoặc được mức khác, là phát sai.
+    else if (ledgerBill || (x.soBillNhap && (!x.mucTang || giftAtIssue(x.mucTang, [x.giaTriBill]) !== x.menhGia))) add('phatSai', { ...base, ngay: x.phatVn.slice(0, 10), chiTiet: `Đã phát ${vn(x.menhGia)} đ, bill ${vn(x.giaTriBill)} đ ${x.mucTang ? `chỉ được tặng ${vn(ledgerBill ? dungMuc : giftAtIssue(x.mucTang, [x.giaTriBill]))} đ` : 'đã huỷ hoặc không đủ điều kiện được tặng'}${tieu}` });
     else if (!program.isActive) doi('chương trình đang tạm dừng nên chưa tính bill này');
     else if (program.lastRunAt && x.phatLuc < new Date(program.lastRunAt - JOB_LAG_MS)) { // bill vừa phát thì chưa vội kết luận
       const loaiChuoi = (mapping.get(x.maDiem) || {}).loaiChuoi;
@@ -267,6 +273,7 @@ const STORE_COLUMNS = [
   { key: 'pctPhat', label: '% đã phát', width: 0.8, format: 'percent', decimals: 1 },
   { key: 'tienChuaPhat', label: 'Tiền voucher chưa phát', width: 1.1 },
   { key: 'khongBill', label: 'Số voucher phát không có số bill', width: 1 },
+  { key: 'choBill', label: 'Số voucher chờ bill về', width: 0.9 },
   { key: 'nghiVan', label: 'Số nghi vấn', width: 0.8 }
 ];
 const percent = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : null);
@@ -276,7 +283,7 @@ function sumByStore(bills, items) {
   const out = new Map();
   const of = (x) => {
     const key = x.maDiem || `|${x.stkId || ''}`;
-    if (!out.has(key)) out.set(key, { maDiem: x.maDiem || null, stkId: x.stkId || '', daPhat: 0, chuaPhat: 0, tienChuaPhat: 0, khongBill: 0, nghiVan: 0 });
+    if (!out.has(key)) out.set(key, { maDiem: x.maDiem || null, stkId: x.stkId || '', daPhat: 0, chuaPhat: 0, tienChuaPhat: 0, khongBill: 0, choBill: 0, nghiVan: 0 });
     return out.get(key);
   };
   for (const b of bills) {
@@ -286,12 +293,13 @@ function sumByStore(bills, items) {
   for (const i of items) {
     if (i.nghi) of(i).nghiVan += 1;
     if (i.loai === 'khongBill') of(i).khongBill += 1;
+    if (i.loai === 'choDoiSoat') of(i).choBill += 1;
   }
   for (const s of out.values()) s.pctPhat = percent(s.daPhat, s.daPhat + s.chuaPhat);
   return out;
 }
 function sumTotals(rows) {
-  const t = { daPhat: 0, chuaPhat: 0, tienChuaPhat: 0, khongBill: 0, nghiVan: 0 };
+  const t = { daPhat: 0, chuaPhat: 0, tienChuaPhat: 0, khongBill: 0, choBill: 0, nghiVan: 0 };
   for (const r of rows) for (const k of Object.keys(t)) t[k] += r[k] || 0;
   return { ...t, pctPhat: percent(t.daPhat, t.daPhat + t.chuaPhat) };
 }

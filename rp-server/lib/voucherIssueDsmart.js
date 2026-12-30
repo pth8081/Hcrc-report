@@ -58,15 +58,16 @@ const toBill = (r) => ({
   daHuy: text(r.TrangThai) === 'D' || r.SoDong === r.SoDongHuy
 });
 
-/**
- * Bill bán lẻ của các mã kho này, mua từ ngày `from`, có số bill đúng bằng hoặc kết thúc bằng `so`. Mới nhất trước, kèm các bill trả hàng trỏ về nó.
- */
 /** Đủ số bill mà không nằm trong các bill được xét: có thật trên DSMART không (bán buôn, siêu thị khác, mua trước chương trình). */
 async function billExists(so) {
-  const { recordset } = await (await dsmartPool()).request().input('so', sql.VarChar(40), so).query('SELECT TOP 1 TRANS_NUM FROM dbo.TRANSHDR WITH (NOLOCK) WHERE TRANS_NUM = @so');
+  const { recordset } = await (await dsmartPool()).request().input('so', sql.VarChar(40), so).query(`
+    SELECT TOP 1 h.TRANS_NUM FROM dbo.TRANSHDR h WITH (NOLOCK) WHERE h.TRANS_NUM = @so AND EXISTS (SELECT 1 FROM dbo.STRANS s WITH (NOLOCK) WHERE s.TRANS_NUM = h.TRANS_NUM)`); // mới có đầu bill, chưa có dòng hàng thì coi như chưa về
   return recordset.length > 0;
 }
 
+/**
+ * Bill bán lẻ của các mã kho này, mua từ ngày `from`, có số bill đúng bằng hoặc kết thúc bằng `so`. Mới nhất trước, kèm các bill trả hàng trỏ về nó.
+ */
 async function lookupBills({ so, stkIds, from }) {
   const pool = await dsmartPool();
   // Đủ cả số bill (lúc lưu) thì tìm đúng số để dùng được index; chỉ có số cuối thì phải quét bill từ ngày `from`.

@@ -124,6 +124,11 @@ const qualifiesNow = (p, bill, maDiem, loaiChuoi, cardRule) => inTime(p, `${bill
 /** Tờ này nằm trong dải mã của 1 chương trình KHÁC đang phát. */
 const inOtherRanges = (open, program, ma) => open.some(p => p.id !== program.id && inRanges(p.daiVoucher, ma));
 
+/** Số giờ từ lúc mua bill này tới lúc phát voucher. */
+const hoursFromBill = (bill, phatLuc) => (phatLuc.getTime() - Date.parse(`${bill.ngay}T${bill.gio}:00+07:00`)) / 3600000;
+/** Bill mua SAU lúc phát thì không thể là bill thu ngân đã nhập (gõ nhầm quầy, quầy kia sau này mới ra số đó). Cho đồng hồ quầy lệch 12 phút. */
+const boughtAfterIssue = (bill, phatLuc) => hoursFromBill(bill, phatLuc) < -0.2;
+
 /** Số bill thu ngân nhập lúc bill chưa về trung tâm: phải đủ 18 ký tự, là bill bán lẻ (221) và của tháng này hoặc hôm qua. Trả lý do không nhận, null = được. */
 function unseenBillProblem(so, today) {
   if (!/^[A-Z0-9]{10}\d{8}$/.test(so)) return 'Chưa tìm thấy bill nên phải nhập đủ số bill, 18 ký tự.';
@@ -151,4 +156,4 @@ function programWithoutBill(open, voucher, choBill = false) {
   return { ok: true, program: fit[0], menhGia: voucher.menhGia };
 }
 
-module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges, unseenBillProblem };
+module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges, unseenBillProblem, hoursFromBill, boughtAfterIssue };

@@ -297,11 +297,11 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 3. **Số điện thoại khách**: không bắt buộc. Báo cáo chỉ hiện 3 số cuối.
 4. Bấm **"Xác nhận đã phát voucher"**.
 
-**Có số bill thì chỉ lưu khi đủ cả**: bill chưa huỷ, đạt điều kiện và đúng siêu thị, giờ của chương trình; chưa nhận voucher; khách trả 1 phần thì xét theo số tiền còn lại; voucher đúng mệnh giá bill được tặng và nằm trong dải mã đã khai. 1 bill chỉ nhận 1 voucher, 1 voucher chỉ phát 1 lần, kể cả 2 quầy bấm cùng lúc.
+**Có số bill thì chỉ lưu khi đủ cả**: bill chưa huỷ, đạt điều kiện và đúng siêu thị, giờ của chương trình; chưa nhận voucher; khách trả 1 phần thì xét theo số tiền còn lại; voucher đúng mệnh giá bill được tặng và nằm trong dải mã đã khai. 1 bill chỉ nhận 1 voucher, 1 voucher chỉ phát 1 lần, kể cả 2 quầy bấm cùng lúc. Riêng lúc bill đang về mà 2 quầy bấm cùng 1 giây cho cùng bill thì có thể lọt, báo cáo ghi "1 bill phát 2 voucher".
 **Không có số bill** thì chỉ kiểm tra được voucher: thuộc dải mã và đúng 1 mệnh giá của chương trình đang phát ở siêu thị đó. Có 2 chương trình cùng nhận được tờ này thì phải nhập số bill.
 
 **Phát khi bill chưa về, hệ thống tự ghép** 5 phút 1 lần (sau 2 giờ thì mỗi giờ 1 lần, tối đa 10 ngày):
-- Có đúng số bill đã nhập thì ghép ngay, dù bill không đủ điều kiện (báo cáo sẽ ghi "Phát không đúng chương trình").
+- Có đúng số bill đã nhập, mua trước lúc phát, thì ghép ngay, dù bill không đủ điều kiện (báo cáo sẽ ghi "Phát không đúng chương trình").
 - Quá 6 giờ vẫn không có số đó thì coi là gõ sai vài ký tự đầu. Tìm bill **khớp ít nhất 8 số cuối**, sai không quá 4 ký tự, cùng siêu thị, mua trong 24 giờ trước lúc phát, chưa nhận voucher và đúng mệnh giá đã phát. Có 2 bill giống ngang nhau thì không đoán.
 - Không ghép được thì báo cáo ghi "Không tìm thấy bill".
 
@@ -322,13 +322,13 @@ UPDATE app.VoucherIssues SET ThuLaiLuc = SYSUTCDATETIME(), ThuLaiBoi = N'IT', Ly
 |---|---|---|
 | Đã tiêu, chưa phát cho bill nào | Đỏ | Voucher trong dải mã đã được dùng để trả tiền từ ngày bắt đầu chương trình mà không có trong sổ phát. Dấu hiệu bị lấy ra ngoài |
 | 1 bill phát 2 voucher | Đỏ | Số bill thu ngân nhập, hoặc bill gần giống số đó, đã nhận voucher khác |
-| Không tìm thấy bill | Đỏ | Phát theo số bill chưa về, quá 6 giờ vẫn không có bill đó và không ghép được với bill nào. Gõ sai nhiều ký tự hoặc phát khống |
-| Phát không đúng chương trình | Đỏ | Bill đã phát nhưng chương trình tính không được tặng, hoặc được tặng mệnh giá khác |
+| Không tìm thấy bill | Đỏ | Phát theo số bill chưa về, quá 6 giờ 15 phút vẫn không có bill đó và không ghép được với bill nào. Gõ sai nhiều ký tự hoặc phát khống |
+| Phát không đúng chương trình | Đỏ | Bill đã phát nhưng chương trình tính không được tặng, hoặc được tặng mệnh giá khác. Phát lúc bill chưa về mà bill về không đủ điều kiện cũng nằm ở đây |
 | Khách trả hàng sau khi nhận voucher | Đỏ | Sau khi trả hàng, bill không còn được tặng, hoặc chỉ còn được voucher nhỏ hơn |
 | Phát trễ | Vàng | Phát sau giờ mua hơn 15 phút. Khách quay lại lấy cũng nằm ở đây, nên xem người nào phát trễ nhiều |
 | Bill được tặng, chưa phát | Cam | Bill còn được tặng mà chưa có trong sổ phát |
 | Điều kiện chương trình đổi sau khi phát | Xám | Phát đúng mức lúc đó, sau đó MKT sửa mức tặng, siêu thị, danh sách thẻ hoặc mở chương trình khác nên nay tính khác. Không phải lỗi thu ngân. Khách trả hàng thì vẫn xét theo mức lúc phát. Chương trình tạm dừng ngay sau khi phát thì cũng ghi ở đây cho tới khi chạy tiếp |
-| Đã phát, chờ bill về để đối soát | Xám | Phát theo số bill chưa về, chưa quá 6 giờ |
+| Đã phát, chờ bill về để đối soát | Xám | Phát theo số bill chưa về, chưa quá 6 giờ 15 phút |
 | Nhập sai số bill, đã tự ghép | Xám | Thu ngân gõ sai vài ký tự đầu, hệ thống đã ghép theo 8 số cuối. Dòng ghi cả số đã gõ và số bill thật |
 | Đã phát, không có số bill | Xám | Thu ngân bỏ trống số bill, không đối chiếu được |
 | Gõ tay mã voucher | Xám | Thu ngân gõ mã thay vì quét. Mã vạch hỏng thì bình thường, 1 người gõ tay nhiều thì nên xem lại |
@@ -338,10 +338,10 @@ Ngày của mỗi dòng: ngày tiêu, ngày phát, ngày trả hàng, hoặc ng�
 Chương trình theo danh sách thẻ vẫn trừ đúng khi khách trả hàng mà không quẹt thẻ.
 
 **Chi tiết theo bill** có thêm: Tình trạng phát (Đã phát; Chưa phát; Chưa phát, quá hạn nhận; Đã phát, khách trả hàng; Không còn được tặng; Đã phát ở chương trình khác; Trước ngày đối soát), Số voucher, Người phát, Giờ phát, Cách nhập mã voucher (Máy quét, Camera, Gõ tay; trống = phát trước bản 17.2), Số điện thoại.
-**Theo siêu thị** có thêm: Số bill đã phát; Số bill chưa phát; % đã phát = đã phát / (đã phát + chưa phát); Tiền voucher chưa phát; Số voucher phát không có số bill; Số nghi vấn.
+**Theo siêu thị** có thêm: Số bill đã phát; Số bill chưa phát; % đã phát = đã phát / (đã phát + chưa phát); Tiền voucher chưa phát; Số voucher phát không có số bill; Số voucher chờ bill về; Số nghi vấn.
 **Theo người phát**: Số voucher đã phát, Tiền voucher đã phát (không kể lần phát IT đã huỷ); Không nhập số bill và %; Không tìm thấy bill hoặc bill trùng; Phát trễ quá 15 phút và %; Có số điện thoại và %; Gõ tay mã voucher và %; Khách trả hàng sau khi nhận. Các % đều chia cho Số voucher đã phát.
 
-**Email 7h30 sáng** cho email đã khai: số bill được tặng, đã phát, chưa phát, phát không có số bill, nghi vấn của ngày hôm trước; 20 vấn đề nặng nhất; bảng theo siêu thị; file kèm đủ 6 sheet. Tiêu đề ghi số nghi vấn cần xem. Sau khi chương trình đóng, thư gửi tới hết số ngày cho trả hàng hoặc số ngày được nhận voucher, lấy số lớn hơn. Sau đó mở báo cáo để xem.
+**Email 7h30 sáng** cho email đã khai: số bill được tặng, đã phát, chưa phát, phát không có số bill, chờ bill về, nghi vấn của ngày hôm trước; 20 vấn đề nặng nhất; bảng theo siêu thị; file kèm đủ 6 sheet. Tiêu đề ghi số nghi vấn cần xem. Sau khi chương trình đóng, thư gửi tới hết số ngày cho trả hàng hoặc số ngày được nhận voucher, lấy số lớn hơn. Sau đó mở báo cáo để xem.
 
 **Giới hạn**: hệ thống không biết được thu ngân dùng bill thật của khách rồi giữ lại voucher. Các dấu hiệu để hỏi lại: phát trễ nhiều, không có số điện thoại, không nhập số bill. Muốn chặt nhất thì bật ô "Bắt buộc thu ngân nhập số bill".
 

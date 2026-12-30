@@ -78,7 +78,7 @@ async function loadCheck(program, day, requestCache) {
 function voucherBody(program, check) {
   const card = (label, value, color = '#1f4e78') => `<td style="background:#eef3f8;padding:10px 14px;font-size:12px;color:#5a6672;">${label}<br><b style="font-size:18px;color:${color};">${vn(value)}</b></td>`;
   const { total, problems, stores } = check;
-  return `<table cellspacing="6"><tr>${card('Bill được tặng', total.daPhat + total.chuaPhat)}${card('Đã phát', total.daPhat)}${card('Chưa phát', total.chuaPhat, '#b45f06')}${card('Phát không có số bill', total.khongBill)}${card('Nghi vấn', total.nghiVan, '#b3261e')}</tr></table>
+  return `<table cellspacing="6"><tr>${card('Bill được tặng', total.daPhat + total.chuaPhat)}${card('Đã phát', total.daPhat)}${card('Chưa phát', total.chuaPhat, '#b45f06')}${card('Phát không có số bill', total.khongBill)}${card('Chờ bill về', total.choBill)}${card('Nghi vấn', total.nghiVan, '#b3261e')}</tr></table>
 ${problems.length ? table(phat.PROBLEM_COLUMNS.filter(c => c.key !== 'stt'), problems.slice(0, BODY_ROWS)) : '<p><b>Không có vấn đề nào.</b></p>'}
 ${problems.length > BODY_ROWS ? `${NAY}Thư chỉ hiện ${BODY_ROWS} dòng đầu, sheet "Đối chiếu phát voucher" trong file kèm có đủ ${vn(problems.length)} dòng.</p>` : ''}
 ${stores.length ? `<h3 style="font-size:15px;">Theo siêu thị</h3>${table([{ key: 'tenSieuThi', label: 'Siêu thị' }, ...phat.STORE_COLUMNS], [...stores, { ...total, tenSieuThi: 'Tổng cộng', dam: true }])}` : ''}

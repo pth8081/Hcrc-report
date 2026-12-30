@@ -112,7 +112,7 @@ router.post('/bills', handle(async (req, res, body) => {
   const bills = [];
   for (const x of found.length ? found : await nearBills({ so, maDiem: at.maDiem, programs, today: now.slice(0, 10), phatLuc: new Date() })) {
     const result = await evaluate(x, { ...at, programs, today: now.slice(0, 10) });
-    const issue = await store.issueOfBill(x.bill.transNum);
+    const issue = await store.issueOfBill(x.bill.transNum, { bill: x.bill });
     bills.push({
       transNum: x.bill.transNum, ngay: x.bill.ngay, gio: x.bill.gio, giaTri: x.bill.giaTri, coThe: !!x.bill.cardId,
       phutTruoc: Math.max(0, Math.round((Date.parse(`${now.replace(' ', 'T')}:00Z`) - Date.parse(`${x.bill.ngay}T${x.bill.gio}:00Z`)) / 60000)),
@@ -139,7 +139,7 @@ async function giftOfBill(body, voucher, at, programs, today) {
   const transNum = readBillNumber(body.transNum);
   const found = (await store.findBills({ so: transNum, maDiem: at.maDiem, programs, today })).find(x => x.bill.transNum === transNum);
   if (!found) fail('Không tìm thấy bill này nữa. Nhập lại số bill.', 404);
-  const issue = await store.issueOfBill(transNum);
+  const issue = await store.issueOfBill(transNum, { bill: found.bill });
   if (issue) fail(alreadyGiven(issue), 409);
   const result = await evaluate(found, { ...at, programs, today });
   if (!result.ok) fail(result.message);
