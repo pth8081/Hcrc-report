@@ -5,8 +5,6 @@ import DataTable from '../components/DataTable';
 import DateInput from '../components/DateInput';
 import Modal from '../components/Modal';
 import LoyaltyCardList from '../components/LoyaltyCardList';
-import LoyaltyPosting from '../components/LoyaltyPosting';
-import { useAuth } from '../lib/AuthContext';
 import { useRowSelection } from '../lib/useRowSelection';
 import { MAX_PREVIEW_DAYS, addDays, countDays, mergePreview, splitByMonth, todayVn } from '../lib/loyaltyPreview';
 
@@ -55,22 +53,6 @@ function extraText(form, condition) {
 }
 
 const rangeText = (r) => (r.from === r.to ? dateVN(r.from) : `${dateVN(r.from)} đến ${dateVN(r.to)}`);
-
-/** Cột "Ghi vào DSMART" ở danh sách chương trình. */
-function PostingCell({ p }) {
-  if (p.hinhThuc === 'VOUCHER') return <small>Không bao giờ ghi</small>;
-  const so = (k) => p.ghiSo[k]?.dong || 0;
-  const [label, color] = p.ghiDiem ? [p.hoanDiem ? 'Đang thu lại điểm' : p.ghiThu ? 'Đang chạy thử' : 'Đang ghi', '#1b7a3d'] : p.status === 'DONG' ? ['Đang tắt', '#5a6672'] : ['Chờ IT bật', '#8a6d00'];
-  return (
-    <>
-      <b style={{ color }}>{label}</b>
-      {!p.ghiDiem && p.ghiDiemLyDo && <><br /><small>{p.ghiDiemLyDo}</small></>}
-      {so('DA_GHI') > 0 && <><br /><small>Đã ghi {vn(p.ghiSo.DA_GHI.diem)} điểm</small></>}
-      {so('CHO_DUYET') > 0 && <><br /><small style={{ color: '#a8480b' }}>{vn(so('CHO_DUYET'))} bill chờ duyệt</small></>}
-      {so('LOI') > 0 && <><br /><small className="form-error">{vn(so('LOI'))} dòng ghi lỗi</small></>}
-    </>
-  );
-}
 
 function PreviewResult({ result: r, dsmartKhai, voucher }) {
   const lech = !voucher && dsmartKhai !== '' && r.dsmart && Math.abs(Number(dsmartKhai) - r.dsmart.phanTram) >= 0.05;
@@ -126,9 +108,6 @@ function PreviewResult({ result: r, dsmartKhai, voucher }) {
 }
 
 export default function LoyaltyProgramsPage() {
-  const { canEdit } = useAuth();
-  const canPost = canEdit('loyalty-dsmart-post');
-  const [postingOf, setPostingOf] = useState(null);
   const [data, setData] = useState({ programs: [], job: null, jobNeeded: false });
   const [stores, setStores] = useState([]);
   const [error, setError] = useState('');
@@ -334,8 +313,7 @@ export default function LoyaltyProgramsPage() {
         Chương trình <b>tự mở lúc 5h sáng</b> ngày bắt đầu và <b>tự đóng lúc 24h</b> ngày kết thúc.
       </p>
       <div className="form-hint" style={{ background: '#fff4d6', borderLeft: '4px solid #e0a100', padding: '8px 12px', color: '#5a4200' }}>
-        Chương trình tích điểm chạy thì mới <b>tính và lên báo cáo</b>. Điểm chỉ được <b>ghi vào DSMART khi IT bật</b> ở cột &quot;Ghi vào DSMART&quot;.
-        Tạm dừng hoặc sửa khai báo thì ghi điểm tự tắt, phải báo IT bật lại.
+        Bản này mới <b>tính thử</b>: chỉ tính điểm và lên báo cáo, <b>chưa ghi điểm vào DSMART</b>.
       </div>
       {error && <div className="form-error"><p>{error}</p></div>}
 
@@ -370,7 +348,6 @@ export default function LoyaltyProgramsPage() {
           { key: 'soBill', label: 'Bill đạt', render: p => vn(p.soBill) },
           { key: 'soTra', label: 'Bill trả, huỷ', render: p => vn(p.soTra) },
           { key: 'diem', label: 'Điểm / voucher còn lại', render: p => (p.hinhThuc === 'VOUCHER' ? <>{vn(p.tienVoucher)} đ<br /><small>{vn(p.soVoucher)} voucher</small></> : `${vn(p.diem)} điểm`) },
-          { key: 'ghi', label: 'Ghi vào DSMART', render: p => <PostingCell p={p} /> },
           { key: 'lastRunAt', label: 'Tính gần nhất', render: p => (
             <>{p.lastRunAt ? new Date(p.lastRunAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—'}{p.lastError && <><br /><small className="form-error">{p.lastError}</small></>}</>
           ) },
@@ -386,7 +363,6 @@ export default function LoyaltyProgramsPage() {
               {p.status !== 'DONG' && p.daMo && (
                 <button type="button" onClick={() => endNow(p)} disabled={endingId === p.id}>{endingId === p.id ? 'Đang kết thúc...' : 'Kết thúc chương trình'}</button>
               )}{' '}
-              {canPost && p.hinhThuc !== 'VOUCHER' && <><button type="button" onClick={() => setPostingOf(p)}>Ghi điểm DSMART</button>{' '}</>}
               <button type="button" onClick={() => remove(p)} disabled={deletingId === p.id}>{deletingId === p.id ? 'Đang xoá...' : 'Xoá'}</button>
             </>
           ) }
@@ -581,7 +557,6 @@ export default function LoyaltyProgramsPage() {
       {cardProgram && form.theoDanhSach && <LoyaltyCardList key={cardProgram.id} program={cardProgram} onChanged={() => { clearPreview(); reload(); }} />}
       {preview && <PreviewResult result={preview} dsmartKhai={preview.dsmartKhai} voucher={voucher} />}
 
-      {postingOf && <LoyaltyPosting program={postingOf} stores={stores} onClose={() => setPostingOf(null)} onChanged={reload} />}
       {duplicating && (
         <Modal>
           <div className="modal-body">

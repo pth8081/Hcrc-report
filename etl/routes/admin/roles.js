@@ -52,8 +52,6 @@ const MENU_CATALOG = [
   // cần menu này tồn tại ở đây để trang "Vai trò" vẽ được checkbox.
   { code: 'customer-tiers', label: 'Hạng khách hàng' },
   { code: 'loyalty-programs', label: 'Chương trình tích điểm' },
-  // Quyền riêng của IT (bản 17.9, quy tắc A15): có quyền sửa chương trình KHÔNG có nghĩa là được bật ghi điểm. Không phải 1 trang.
-  { code: 'loyalty-dsmart-post', label: 'Chương trình tích điểm: bật ghi điểm sang DSMART (chỉ IT)' },
   { code: 'nso-stores', label: 'Siêu thị NSO' },
   { code: 'closed-stores', label: 'Cửa hàng đóng cửa' },
   { code: 'hub-stores', label: 'Siêu thị HUB' },

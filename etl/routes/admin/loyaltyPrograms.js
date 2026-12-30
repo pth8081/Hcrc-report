@@ -115,15 +115,12 @@ const rulesKey = (p) => JSON.stringify([p.dieuKien, p.phamVi, p.phamVi === 'STOR
 router.get('/', handle(async (req, res) => {
   const pool = await getPool(POOL);
   const now = nowVn();
-  const [programs, stats, job, cards, posts] = await Promise.all([
+  const [programs, stats, job, cards] = await Promise.all([
     loadPrograms(pool),
     pool.request().query("SELECT ProgramId, SUM(CASE WHEN Loai = 'T' THEN 1 ELSE 0 END) AS SoBill, SUM(CASE WHEN Loai <> 'T' THEN 1 ELSE 0 END) AS SoTra, SUM(DiemChuongTrinh) AS Diem, SUM(DiemCongThem) AS CongThem, SUM(VoucherSau - VoucherTruoc) AS TienVoucher, SUM(CASE WHEN VoucherSau > 0 THEN 1 ELSE 0 END - CASE WHEN VoucherTruoc > 0 THEN 1 ELSE 0 END) AS SoVoucher FROM dwh.LoyaltyLedger GROUP BY ProgramId"),
     loadLoyaltyJob(),
-    pool.request().query('SELECT ProgramId, COUNT(*) AS n FROM dwh.LoyaltyProgramCards WHERE DenNgay IS NULL GROUP BY ProgramId'),
-    pool.request().query('SELECT ProgramId, TrangThai, COUNT(*) AS n, SUM(Diem) AS diem FROM dwh.LoyaltyPosts GROUP BY ProgramId, TrangThai')
+    pool.request().query('SELECT ProgramId, COUNT(*) AS n FROM dwh.LoyaltyProgramCards WHERE DenNgay IS NULL GROUP BY ProgramId')
   ]);
-  const posted = new Map();
-  for (const r of posts.recordset) posted.set(r.ProgramId, { ...posted.get(r.ProgramId), [r.TrangThai]: { dong: r.n, diem: Number(r.diem) } });
   const cardCount = new Map(cards.recordset.map(r => [r.ProgramId, r.n]));
   const byId = new Map(stats.recordset.map(r => [r.ProgramId, r]));
   res.json({
@@ -138,8 +135,7 @@ router.get('/', handle(async (req, res) => {
         emails: p.emails, soNgayTra: p.soNgayTra, soPhutNhan: p.soPhutNhan, batBuocBill: p.batBuocBill, daiVoucher: p.daiVoucher, doiSoatTuNgay: p.doiSoatTuNgay || '', daMo: p.daMo, status, ketThucSom: p.ketThucLuc,
         traDenNgay: status === 'DONG' ? addDays(closeDay(p), p.soNgayTra) : null, dangTheoDoiTra: status === 'DONG' && now.slice(0, 10) <= addDays(closeDay(p), p.soNgayTra),
         soBill: Number(s.SoBill || 0), soTra: Number(s.SoTra || 0), diem: Number(s.Diem || 0), congThem: Number(s.CongThem || 0), tienVoucher: Number(s.TienVoucher || 0), soVoucher: Number(s.SoVoucher || 0),
-        lastRunAt: p.lastRunAt, lastError: p.lastError,
-        ghiDiem: p.ghiDiem, ghiDiemLuc: p.ghiDiemLuc, ghiDiemBoi: p.ghiDiemBoi, ghiDiemLyDo: p.ghiDiemLyDo, ghiThu: p.ghiThu, hoanDiem: p.hoanDiem, ghiSo: posted.get(p.id) || {}
+        lastRunAt: p.lastRunAt, lastError: p.lastError
       };
     })
   });
@@ -210,7 +206,7 @@ router.put('/:id', handle(async (req, res) => {
   }
   await bindProgram(pool.request().input('id', sql.Int, old.id).input('bump', sql.Int, changed || old.denNgay !== p.denNgay || old.soNgayTra !== p.soNgayTra ? 1 : 0), p).query(`
     UPDATE dwh.LoyaltyPrograms SET Name = @name, StartDate = @tuNgay, EndDate = @denNgay, PhamVi = @phamVi, MaDiemList = @maDiemList, DieuKienJson = @dieuKien,
-      PhanTramDsmart = @phanTramDsmart, DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, SoPhutNhan = @soPhutNhan, BatBuocBill = @batBuocBill, DaiVoucherJson = @daiVoucher, DoiSoatTuNgay = @doiSoatTu, TheoDanhSach = @theoDanhSach, HinhThuc = @hinhThuc, PhienBan = PhienBan + @bump, GhiDiem = CASE WHEN @bump = 1 THEN 0 ELSE GhiDiem END, GhiDiemLyDo = CASE WHEN @bump = 1 AND GhiDiem = 1 THEN N'MKT sửa khai báo chương trình' ELSE GhiDiemLyDo END WHERE Id = @id`);
+      PhanTramDsmart = @phanTramDsmart, DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, SoPhutNhan = @soPhutNhan, BatBuocBill = @batBuocBill, DaiVoucherJson = @daiVoucher, DoiSoatTuNgay = @doiSoatTu, TheoDanhSach = @theoDanhSach, HinhThuc = @hinhThuc, PhienBan = PhienBan + @bump WHERE Id = @id`);
   await logAction(req, { module: MODULE, actionType: 'SUA_CT_TICH_DIEM', targetObject: p.name, description: `Sửa chương trình tích điểm "${p.name}" (Id ${old.id}), ${p.tuNgay} đến ${p.denNgay}, ${rulesText(p)}${counterText(old, p)}` });
   await refreshJob();
   res.json({ ok: true, recalculated: changed && old.daMo });
@@ -225,7 +221,7 @@ router.put('/:id/active', handle(async (req, res) => {
   if (!p) return;
   if (statusOf(p, nowVn()) === 'DONG') fail('Chương trình đã đóng, không mở lại được. Bấm "Nhân bản" để tạo chương trình mới.');
   if (isActive && !p.daMo && p.tuNgay < nowVn().slice(0, 10)) fail('Từ ngày đã qua. Bấm "Sửa" để chọn lại ngày trước khi cho chạy.');
-  await pool.request().input('id', sql.Int, p.id).input('on', sql.Bit, isActive ? 1 : 0).query("UPDATE dwh.LoyaltyPrograms SET IsActive = @on, PhienBan = PhienBan + 1, GhiDiem = 0, GhiDiemLyDo = CASE WHEN GhiDiem = 1 THEN N'MKT tạm dừng chương trình' ELSE GhiDiemLyDo END WHERE Id = @id AND IsActive <> @on");
+  await pool.request().input('id', sql.Int, p.id).input('on', sql.Bit, isActive ? 1 : 0).query('UPDATE dwh.LoyaltyPrograms SET IsActive = @on, PhienBan = PhienBan + 1 WHERE Id = @id AND IsActive <> @on');
   await logAction(req, { module: MODULE, actionType: isActive ? 'CHAY_TIEP_CT_TICH_DIEM' : 'TAM_DUNG_CT_TICH_DIEM', targetObject: p.name, description: `${isActive ? 'Chạy tiếp' : 'Tạm dừng'} chương trình tích điểm "${p.name}" (Id ${p.id})` });
   await refreshJob();
   res.json({ ok: true });
@@ -279,9 +275,8 @@ router.delete('/:id', handle(async (req, res) => {
   try {
     const q = (text) => new sql.Request(tx).input('id', sql.Int, p.id).query(text);
     await q('SELECT Id FROM dwh.LoyaltyPrograms WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id');
-    const written = await q("SELECT COUNT(*) AS n FROM dwh.LoyaltyPosts WHERE ProgramId = @id AND (TrangThai = 'DA_GHI' OR SoLan > 0)");
+    const written = await q("SELECT COUNT(*) AS n FROM dwh.LoyaltyLedger WHERE ProgramId = @id AND TrangThaiGhi NOT IN ('TINH_THU', 'KHONG_GHI')");
     if (written.recordset[0].n) fail('Chương trình đã ghi điểm vào DSMART, không xoá được. Bấm "Kết thúc chương trình" nếu muốn dừng.');
-    await q('DELETE FROM dwh.LoyaltyPosts WHERE ProgramId = @id');
     await q('DELETE FROM dwh.LoyaltyLedger WHERE ProgramId = @id');
     await q('DELETE FROM dwh.LoyaltyProgramCards WHERE ProgramId = @id');
     await q('DELETE FROM dwh.LoyaltyPrograms WHERE Id = @id');

@@ -126,7 +126,7 @@ async function saveCards(pool, program, { upserts = [], removes = [], from, remo
   await tx.begin();
   try {
     const locked = await new sql.Request(tx).input('id', sql.Int, program.id).input('v', sql.Int, program.phienBan)
-      .query('UPDATE dwh.LoyaltyPrograms WITH (UPDLOCK) SET PhienBan = PhienBan + 1, GhiDiem = 0, GhiDiemLyDo = CASE WHEN GhiDiem = 1 THEN N\'MKT sửa danh sách thẻ\' ELSE GhiDiemLyDo END WHERE Id = @id AND PhienBan = @v');
+      .query('UPDATE dwh.LoyaltyPrograms WITH (UPDLOCK) SET PhienBan = PhienBan + 1 WHERE Id = @id AND PhienBan = @v');
     if (!locked.rowsAffected[0]) { await tx.rollback(); return false; }
     await new sql.Request(tx).batch('CREATE TABLE #the (CardId VARCHAR(20) COLLATE DATABASE_DEFAULT NOT NULL PRIMARY KEY, PhanTram DECIMAL(5,2) NULL, MenhGia INT NULL, Bo BIT NOT NULL)');
     const all = [...upserts.map(c => ({ ...c, bo: 0 })), ...removes.map(maThe => ({ maThe, phanTram: null, menhGia: null, bo: 1 }))];
