@@ -1515,12 +1515,15 @@ GO
 IF COL_LENGTH('app.VoucherIssues', 'CachNhap') IS NULL
     ALTER TABLE app.VoucherIssues ADD CachNhap VARCHAR(10) NULL;
 GO
--- Bản 17.4: số bill đầy đủ thu ngân nhập khi bill CHƯA VỀ DSMART trung tâm. TransNum còn trống = đang chờ, lib/voucherIssuePending.js ghép bill rồi điền TransNum. Trong lúc chờ, MucTang = {"lucPhat":[{"id":chương trình,"muc":[...]}]}.
+-- Bản 17.4: số bill thu ngân nhập khi bill CHƯA VỀ DSMART trung tâm: 8 số cuối, hoặc đủ 18 ký tự nếu quét. TransNum còn trống = đang chờ, lib/voucherIssuePending.js ghép bill rồi điền TransNum. Trong lúc chờ, MucTang = {"lucPhat":[{"id":chương trình,"muc":[...]}],"khongPhai":[bill trùng số mà thu ngân nói không phải]}.
 IF COL_LENGTH('app.VoucherIssues', 'SoBillNhap') IS NULL
     ALTER TABLE app.VoucherIssues ADD SoBillNhap VARCHAR(20) NULL;
 GO
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_SoBillNhap' AND object_id = OBJECT_ID('app.VoucherIssues'))
-    CREATE UNIQUE INDEX UX_VoucherIssues_SoBillNhap ON app.VoucherIssues (SoBillNhap) WHERE ThuLaiLuc IS NULL AND SoBillNhap IS NOT NULL AND TransNum IS NULL;
+-- Bản 17.5: thu ngân chỉ nhập 8 số cuối nên 2 siêu thị có thể trùng số, phải kèm mã điểm.
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_SoBillNhap' AND object_id = OBJECT_ID('app.VoucherIssues'))
+    DROP INDEX UX_VoucherIssues_SoBillNhap ON app.VoucherIssues;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_ChoBill' AND object_id = OBJECT_ID('app.VoucherIssues'))
+    CREATE UNIQUE INDEX UX_VoucherIssues_ChoBill ON app.VoucherIssues (MaDiem, SoBillNhap) WHERE ThuLaiLuc IS NULL AND SoBillNhap IS NOT NULL AND TransNum IS NULL;
 GO
 -- CSDL tự chặn 1 tờ phát 2 lần và 1 bill nhận 2 tờ, kể cả khi 2 quầy bấm cùng lúc.
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_Voucher' AND object_id = OBJECT_ID('app.VoucherIssues'))

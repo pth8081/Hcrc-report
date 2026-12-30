@@ -159,12 +159,12 @@ async function buildHandout(program, mapping) {
       const khac = issues.find(o => {
         if (o.thuLaiLuc || !o.transNum) return false;
         const billO = { transNum: o.transNum, ngay: o.billNgay, gio: o.billGio };
-        return o.transNum === x.soBillNhap ? !boughtAfterIssue(billO, x.phatLuc) : isMissing(x) && o.maDiem === x.maDiem && isNear(x.soBillNhap, billO, x.phatLuc);
+        return o.transNum === x.soBillNhap ? !boughtAfterIssue(billO, x.phatLuc) : isMissing(x) && o.maDiem === x.maDiem && isNear(x, billO);
       });
       const luc = `Phát ${gioNgay(x.phatVn)}, thu ngân nhập số bill ${x.soBillNhap}`;
       add(khac ? 'billTrung' : isMissing(x) ? 'khongCoBill' : 'choDoiSoat', {
         ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, soBill: x.soBillNhap, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, issue: x,
-        chiTiet: khac ? `${luc}. ${khac.transNum === x.soBillNhap ? 'Bill này' : `Không có số bill đó, bill gần giống là ${khac.transNum}`} đã nhận voucher ${khac.maVoucher}` : isMissing(x) ? `${luc}. Quá ${LATE_HOURS} giờ siêu thị này vẫn không có bill bán lẻ nào mang số đó, cũng không ghép được với bill gần giống` : `${luc}. Lúc phát bill chưa về máy chủ trung tâm`
+        chiTiet: khac ? `${luc}. ${khac.transNum.endsWith(x.soBillNhap) ? `Bill ${khac.transNum}` : `Không có số bill đó, bill gần giống là ${khac.transNum}`} đã nhận voucher ${khac.maVoucher}` : isMissing(x) ? `${luc}. Quá ${LATE_HOURS} giờ siêu thị này vẫn không có bill bán lẻ nào vừa mua mang số đó` : `${luc}. Lúc phát bill chưa về máy chủ trung tâm`
       });
       x.khongCoBill = !!khac || isMissing(x);
       continue;
@@ -173,7 +173,7 @@ async function buildHandout(program, mapping) {
       add('khongBill', { ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, issue: x, chiTiet: `Phát ${gioNgay(x.phatVn)}, thu ngân không nhập số bill nên không đối chiếu được` });
       continue;
     }
-    if (x.soBillNhap && x.soBillNhap !== x.transNum) add('saiSoBill', { ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, transNum: x.transNum, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, cardId: x.cardId, issue: x, chiTiet: `Thu ngân nhập ${x.soBillNhap}, không có bill này. Hệ thống ghép theo 8 số cuối` });
+    if (x.soBillNhap && !x.transNum.endsWith(x.soBillNhap)) add('saiSoBill', { ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, transNum: x.transNum, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, cardId: x.cardId, issue: x, chiTiet: `Thu ngân nhập ${x.soBillNhap}, không có bill này. Hệ thống ghép theo 8 số cuối` });
     const bill = bills.get(x.transNum);
     if (bill) bill.issue = x;
     const base = { maDiem: x.maDiem, stkId: x.stkId, transNum: x.transNum, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, cardId: x.cardId, issue: x };

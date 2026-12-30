@@ -3,7 +3,7 @@
 const { sql, getPool } = require('../db');
 const { loadStoreScope } = require('./storeScope');
 const { lookupBills } = require('./voucherIssueDsmart');
-const { addDays, isVoucher, boughtAfterIssue } = require('./voucherIssueRules');
+const { TAIL, isFull, addDays, isVoucher, hoursFromBill, boughtAfterIssue } = require('./voucherIssueRules');
 
 const nowVn = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
 const list = (request, prefix, values) => values.map((v, i) => { request.input(`${prefix}${i}`, sql.VarChar(40), v); return `@${prefix}${i}`; }).join(', ');
@@ -34,12 +34,12 @@ async function loadComputedBills({ so, stkIds, from }) {
   return out;
 }
 
-/** Bill của siêu thị này có số đúng bằng hoặc kết thúc bằng `so`, mới nhất trước: [{ bill, owned }]. DSMART có thì lấy của DSMART, vì sổ của job chậm vài phút. */
-async function findBills({ so, maDiem, programs, today }) {
+/** Bill của siêu thị này có số đúng bằng hoặc kết thúc bằng `so`, mới nhất trước: [{ bill, owned }]. tuNgay: tìm từ ngày này thay cho số ngày được nhận. DSMART có thì lấy của DSMART, vì sổ của job chậm vài phút. */
+async function findBills({ so, maDiem, programs, today, tuNgay = null }) {
   const open = openPrograms(programs, today);
   const { stkIds } = await loadStoreScope({ __storeScope: [maDiem] });
   if (!open.length || !stkIds.size) return [];
-  const from = open.map(p => (p.tuNgay > addDays(today, -p.soNgayNhan) ? p.tuNgay : addDays(today, -p.soNgayNhan))).sort()[0];
+  const from = tuNgay || open.map(p => (p.tuNgay > addDays(today, -p.soNgayNhan) ? p.tuNgay : addDays(today, -p.soNgayNhan))).sort()[0];
   const query = { so: String(so).trim().toUpperCase(), stkIds: [...stkIds], from };
   const [live, computed] = await Promise.all([lookupBills(query), loadComputedBills(query)]);
   const found = live.map(bill => ({ bill, owned: (computed.get(bill.transNum) || {}).owned || null }));
@@ -72,11 +72,27 @@ async function activeIssue(column, value) {
   return recordset.length ? toIssue(recordset[0]) : null;
 }
 const issueOfVoucher = (maVoucher) => activeIssue('MaVoucher', maVoucher);
-/** Lần phát đã dùng số bill này: của bill đã ghép, hoặc đang chờ bill về. bill: có thì lần phát đang chờ mà phát trước lúc mua bill này không tính. exceptId: bỏ qua chính lần phát đang xét. */
-async function issueOfBill(transNum, { bill = null, exceptId = 0 } = {}) {
-  const { recordset } = await (await getPool('RP')).request().input('v', sql.VarChar(20), transNum).input('khac', sql.BigInt, exceptId).query(`
-    SELECT ${ISSUE_COLUMNS} FROM app.VoucherIssues WHERE (TransNum = @v OR (TransNum IS NULL AND SoBillNhap = @v)) AND Id <> @khac AND ThuLaiLuc IS NULL ORDER BY Id`);
-  return recordset.map(toIssue).find(x => x.transNum || !bill || !boughtAfterIssue(bill, x.phatLuc)) || null;
+/** Lần phát của đúng bill này trên DSMART. */
+const issueOfTransNum = (transNum) => activeIssue('TransNum', transNum);
+const NEAR_HOURS = 24; // bill chưa về trung tâm thì phải là bill vừa mua
+/** Bill này có thể là bill của lần phát đang chờ không: đúng số, mua trong 1 ngày trước lúc phát, và lúc phát thu ngân không nói là bill khác. */
+function mayBelong(issue, bill) {
+  const so = issue.soBillNhap;
+  return (isFull(so) ? so === bill.transNum : bill.transNum.endsWith(so)) && !boughtAfterIssue(bill, issue.phatLuc) && hoursFromBill(bill, issue.phatLuc) <= NEAR_HOURS
+    && !((issue.mucTang || {}).khongPhai || []).includes(bill.transNum);
+}
+/** Lần phát đang chờ bill về ở siêu thị này, trùng 8 số cuối. */
+async function pendingIssues(so, maDiem) {
+  const { recordset } = await (await getPool('RP')).request().input('duoi', sql.VarChar(20), so.slice(-TAIL)).input('diem', sql.NVarChar(20), maDiem).query(`
+    SELECT ${ISSUE_COLUMNS} FROM app.VoucherIssues WHERE MaDiem = @diem AND TransNum IS NULL AND SoBillNhap IS NOT NULL AND RIGHT(SoBillNhap, ${TAIL}) = @duoi AND ThuLaiLuc IS NULL ORDER BY Id`);
+  return recordset.map(toIssue);
+}
+/** Bill có thật này đã nhận voucher chưa, kể cả lần phát đang chờ bill về. */
+const issueOfBill = async (bill, maDiem) => (await issueOfTransNum(bill.transNum)) || (await pendingIssues(bill.transNum, maDiem)).find(x => mayBelong(x, bill)) || null;
+/** Số vừa nhập mà chưa thấy bill: đã có lần phát nào dùng số này chưa. */
+async function issueOfTyped(so, maDiem) {
+  if (isFull(so)) { const done = await issueOfTransNum(so); if (done) return done; }
+  return (await pendingIssues(so, maDiem)).find(x => !isFull(so) || !isFull(x.soBillNhap) || x.soBillNhap === so) || null;
 }
 
 /** Ghi 1 lần phát. Trả 'ok', 'voucher' (tờ này vừa được phát) hoặc 'bill' (bill này vừa nhận): 2 quầy bấm cùng lúc thì CSDL chỉ cho 1 bên. */
@@ -149,4 +165,4 @@ async function listHandedCodes(ranges) {
   return new Set(recordset.map(r => r.MaVoucher));
 }
 
-module.exports = { nowVn, openPrograms, findBills, loadCardRules, issueOfVoucher, issueOfBill, insertIssue, listPending, attachBill, CACH_NHAP, listMine, listIssues, listBillsServedElsewhere, listHandedCodes };
+module.exports = { nowVn, openPrograms, findBills, loadCardRules, issueOfVoucher, issueOfTransNum, issueOfBill, issueOfTyped, mayBelong, NEAR_HOURS, insertIssue, listPending, attachBill, CACH_NHAP, listMine, listIssues, listBillsServedElsewhere, listHandedCodes };

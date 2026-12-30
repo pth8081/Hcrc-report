@@ -129,13 +129,21 @@ const hoursFromBill = (bill, phatLuc) => (phatLuc.getTime() - Date.parse(`${bill
 /** Bill mua SAU lúc phát thì không thể là bill thu ngân đã nhập (gõ nhầm quầy, quầy kia sau này mới ra số đó). Cho đồng hồ quầy lệch 12 phút. */
 const boughtAfterIssue = (bill, phatLuc) => hoursFromBill(bill, phatLuc) < -0.2;
 
-/** Số bill thu ngân nhập lúc bill chưa về trung tâm: phải đủ 18 ký tự, là bill bán lẻ (221) và của tháng này hoặc hôm qua. Trả lý do không nhận, null = được. */
+/** Thu ngân nhập 8 số cuối (2 số tháng, 6 số thứ tự), hoặc quét mã vạch trên bill ra đủ 18 ký tự: 248TG2212612011725 = siêu thị, quầy, 221 bán lẻ, năm tháng, số thứ tự (bản 17.5). */
+const TAIL = 8;
+const isFull = (so) => so.length === 18;
+/** Chuẩn hoá số thu ngân nhập: 8 số cuối hoặc đủ 18 ký tự; null = nhập chưa đúng. */
+function readTypedBill(value) {
+  const so = String(value || '').replace(/\s/g, '').toUpperCase();
+  if (!/^[A-Z0-9]*\d{8}$/.test(so) || so.length > 18) return null;
+  return isFull(so) ? so : so.slice(-TAIL);
+}
+/** Số này có thể là của 1 bill vừa mua mà chưa về trung tâm không. Trả lý do không nhận, null = được. */
 function unseenBillProblem(so, today) {
-  if (!/^[A-Z0-9]{10}\d{8}$/.test(so)) return 'Chưa tìm thấy bill nên phải nhập đủ số bill, 18 ký tự.';
-  if (so.slice(5, 8) !== '221') return 'Số này không phải bill bán lẻ. Kiểm tra lại số trên bill của khách.';
-  const month = (day) => day.slice(2, 4) + day.slice(5, 7);
-  if (![month(today), month(addDays(today, -1))].includes(so.slice(8, 12))) return 'Số này không phải bill vừa mua. Kiểm tra lại số trên bill của khách.';
-  return null;
+  if (isFull(so) && so.slice(5, 8) !== '221') return 'Số này không phải bill bán lẻ. Kiểm tra lại số trên bill của khách.';
+  const recent = [today, addDays(today, -1)];
+  const ok = isFull(so) ? recent.some(d => so.slice(8, 12) === d.slice(2, 4) + d.slice(5, 7)) : recent.some(d => so.slice(0, 2) === d.slice(5, 7));
+  return ok ? null : `Không có bill này. 8 số cuối của bill mua hôm nay phải bắt đầu bằng ${today.slice(5, 7)}. Kiểm tra lại số trên bill của khách.`;
 }
 
 /**
@@ -156,4 +164,4 @@ function programWithoutBill(open, voucher, choBill = false) {
   return { ok: true, program: fit[0], menhGia: voucher.menhGia };
 }
 
-module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges, unseenBillProblem, hoursFromBill, boughtAfterIssue };
+module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges, TAIL, isFull, readTypedBill, unseenBillProblem, hoursFromBill, boughtAfterIssue };

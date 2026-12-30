@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 17.5 — "Phát voucher": chỉ yêu cầu 8 số cuối của bill
+
+Người dùng chốt 30/12/2026: chỉ báo nhập 8 số cuối, để thu ngân khỏi rối.
+
+- Ô số bill ghi "Nhập 8 số cuối của bill", có ví dụ. Bill chưa về máy chủ cũng chỉ cần 8 số đó, không bắt nhập đủ 18 ký tự như bản 17.4.
+- Hai quầy trùng số: thu ngân chọn theo giờ mua và số tiền, có thêm dòng "Khách vừa mua xong, không phải bill trên". Bill mua quá 1 giờ thì không tự chọn sẵn.
+- Bill đã quá hạn nhận hoặc mua trước chương trình (trong tháng) thì hiện ra kèm lý do.
+- Bill của khách không có thẻ vẫn được tìm và tặng như trước.
+- CSDL HCRC_RP: đổi index của bảng `app.VoucherIssues`.
+
 ## 17.4 — "Phát voucher": bill chưa về máy chủ vẫn phát được, hệ thống tự ghép sau
 
 Người dùng chốt 30/12/2026.

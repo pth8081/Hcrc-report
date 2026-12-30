@@ -1,17 +1,15 @@
-// lib/voucherIssuePending.js — Voucher đã phát với số bill đầy đủ mà lúc đó DSMART trung tâm chưa có bill (bản 17.4, quy tắc A18, bc-tich-diem.md mục 1.13).
+// lib/voucherIssuePending.js — Voucher đã phát mà lúc đó DSMART trung tâm chưa có bill, thu ngân nhập 8 số cuối (bản 17.5) hoặc quét đủ 18 ký tự (bản 17.4, quy tắc A18, bc-tich-diem.md mục 1.13).
 // Bill về thì ghép vào, dòng phát thành như phát bình thường. Thu ngân gõ sai vài ký tự đầu thì ghép khi khớp ít nhất 8 số cuối. Quá LATE_HOURS vẫn không có thì báo cáo ghi "Không tìm thấy bill".
 const cron = require('node-cron');
 const { isSchedulerLeader } = require('./clusterLeader');
-const { decideGift, hoursFromBill, boughtAfterIssue } = require('./voucherIssueRules');
+const { TAIL, isFull, decideGift, boughtAfterIssue } = require('./voucherIssueRules');
 const store = require('./voucherIssueStore');
 
 const LATE_HOURS = 6; // siêu thị đóng cửa 22h, email đối soát đi lúc 7h30: đủ để không nhắc oan bill về muộn
 const GIVE_UP_DAYS = 10;
 const RETRY_HOURLY_AFTER_HOURS = 2; // dòng chờ lâu thì chỉ tìm lại mỗi giờ 1 lần, đỡ quét DSMART
 const MAX_ROWS = 200;
-const TAIL = 8; // khớp ít nhất 8 số cuối mới ghép (người dùng chốt 30/12/2026)
-const MAX_WRONG = 4; // "sai vài số đầu" (người dùng chốt 30/12/2026)
-const NEAR_HOURS = 24; // bill chưa về trung tâm thì phải là bill vừa mua
+const MAX_WRONG = 4; // số đủ 18 ký tự mà sai vài ký tự đầu (người dùng chốt 30/12/2026)
 
 const hoursSince = (date) => (Date.now() - date.getTime()) / 3600000;
 const isLate = (issue) => hoursSince(issue.phatLuc) > LATE_HOURS;
@@ -20,26 +18,20 @@ const isMissing = (issue) => hoursSince(issue.phatLuc) > MISSING_HOURS;
 const dueNow = (issue, now) => { const h = hoursSince(issue.phatLuc); return h < RETRY_HOURLY_AFTER_HOURS || (h > LATE_HOURS && h <= MISSING_HOURS) || now.getMinutes() < 5; };
 const vnDay = (date) => new Date(date.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
-/** Số ký tự khác nhau giữa số bill đã gõ và số bill thật; không cùng 8 số cuối thì Infinity. */
+/** Số ký tự khác nhau giữa số đủ 18 ký tự đã nhập và số bill thật; không cùng 8 số cuối thì Infinity. */
 function wrongChars(typed, transNum) {
   if (typed.length !== transNum.length || typed.slice(-TAIL) !== transNum.slice(-TAIL)) return Infinity;
   return [...typed].filter((c, i) => c !== transNum[i]).length;
 }
-/** Bill này có thể là bill mà người phát định gõ: chỉ sai vài ký tự đầu và mua trong 1 ngày trước lúc phát. */
-function isNear(typed, bill, phatLuc) {
-  return wrongChars(typed, bill.transNum) <= MAX_WRONG && !boughtAfterIssue(bill, phatLuc) && hoursFromBill(bill, phatLuc) <= NEAR_HOURS;
+/** Bill này có thể là bill mà người phát định nhập: đúng số, hoặc số đủ 18 ký tự sai vài ký tự đầu; mua trong 1 ngày trước lúc phát. */
+function isNear(issue, bill) {
+  const typed = issue.soBillNhap;
+  return store.mayBelong(isFull(typed) && wrongChars(typed, bill.transNum) <= MAX_WRONG ? { ...issue, soBillNhap: bill.transNum } : issue, bill);
 }
 
-/** Các bill gần giống số đã gõ, giống nhất trước. */
-async function nearBills({ so, maDiem, programs, today, phatLuc }) {
-  const found = await store.findBills({ so: so.slice(-TAIL), maDiem, programs, today });
-  return found.filter(x => isNear(so, x.bill, phatLuc)).sort((a, b) => wrongChars(so, a.bill.transNum) - wrongChars(so, b.bill.transNum));
-}
-
-/** Ghép 1 lần phát, trả true nếu ghép được. Đúng số bill thì ghép ngay, kể cả khi bill không đủ điều kiện (báo cáo sẽ nêu). */
+/** Ghép 1 lần phát, trả true nếu ghép được. Bill không đủ điều kiện vẫn ghép để báo cáo nêu rõ. */
 async function resolveOne(issue, programs) {
   const today = vnDay(issue.phatLuc);
-  const at = { maDiem: issue.maDiem, programs, today };
   // Xét theo các chương trình đang phát ở siêu thị này LÚC PHÁT, đúng mức tặng lúc đó. Không được mới xét theo chương trình hiện nay.
   const levels = new Map(((issue.mucTang || {}).lucPhat || []).map(x => [x.id, x.muc]));
   const atIssue = programs.filter(p => levels.has(p.id)).map(p => ({ ...p, isActive: true, dieuKien: levels.get(p.id), phamVi: 'STORES', maDiemList: issue.maDiem }));
@@ -51,18 +43,22 @@ async function resolveOne(issue, programs) {
   };
   const attach = (x, gift) => store.attachBill(issue.id, x.bill, gift, gift && gift.menhGia === issue.menhGia ? gift.program.id : issue.programId);
 
-  const [exact] = await store.findBills({ ...at, so: issue.soBillNhap });
-  if (exact && !boughtAfterIssue(exact.bill, issue.phatLuc)) return (await store.issueOfBill(exact.bill.transNum, { exceptId: issue.id })) ? false : attach(exact, await giftFor(exact));
-  if (!isLate(issue)) return false; // chưa chắc gõ sai, có thể bill chưa về
+  const found = await store.findBills({ maDiem: issue.maDiem, programs, today, so: issue.soBillNhap.slice(-TAIL) });
+  const free = [];
+  for (const x of found.filter(y => isNear(issue, y.bill))) if (!(await store.issueOfTransNum(x.bill.transNum))) free.push({ ...x, gift: await giftFor(x), wrong: wrongChars(issue.soBillNhap, x.bill.transNum) });
+  const fits = free.filter(x => x.gift && x.gift.menhGia === issue.menhGia);
 
-  const fits = [];
-  for (const x of await nearBills({ ...at, so: issue.soBillNhap, phatLuc: issue.phatLuc })) {
-    if (await store.issueOfBill(x.bill.transNum, { bill: x.bill, exceptId: issue.id })) continue;
-    const gift = await giftFor(x);
-    if (gift && gift.menhGia === issue.menhGia) fits.push({ x, gift, wrong: wrongChars(issue.soBillNhap, x.bill.transNum) });
+  if (!isFull(issue.soBillNhap)) {
+    // found xếp mới nhất trước: bill gần lúc phát nhất. Bill không đúng mức thì chờ hết LATE_HOURS mới ghép, phòng khi bill đúng còn đang về.
+    const best = fits[0] || (isLate(issue) ? free[0] : null);
+    return best ? attach(best, best.gift) : false;
   }
+  const exact = found.find(x => x.bill.transNum === issue.soBillNhap && !boughtAfterIssue(x.bill, issue.phatLuc));
+  if (exact) return (await store.issueOfTransNum(exact.bill.transNum)) ? false : attach(exact, await giftFor(exact));
+  if (!isLate(issue)) return false; // chưa chắc nhập sai, có thể bill chưa về
+  fits.sort((a, b) => a.wrong - b.wrong);
   if (!fits.length || (fits.length > 1 && fits[1].wrong === fits[0].wrong)) return false; // 2 bill giống ngang nhau thì không đoán
-  return attach(fits[0].x, fits[0].gift);
+  return attach(fits[0], fits[0].gift);
 }
 
 let running = false;
@@ -94,4 +90,4 @@ function start() {
   cron.schedule('*/5 * * * *', () => { runDue().catch(err => console.error('⛔ [Phát voucher] Lỗi ghép bill chờ đối soát:', err.message)); });
 }
 
-module.exports = { start, runDue, nearBills, isNear, isMissing, LATE_HOURS };
+module.exports = { start, runDue, isNear, isMissing, LATE_HOURS };

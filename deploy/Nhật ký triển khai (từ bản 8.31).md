@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 17.5 — "Phát voucher": chỉ yêu cầu 8 số cuối của bill
+
+Máy chủ phải lên bản 17.3 trở lên trước. Chưa lên bản 17.4 thì lên thẳng bản này, chỉ cần các bước dưới đây. **Bước 1 phải chạy trước khi khởi động lại.**
+
+1. Máy `172.16.70.33`, CSDL `HCRC_RP`, bảng `app.VoucherIssues`: thêm cột `SoBillNhap` nếu chưa có và đổi index (chạy lại nhiều lần không sao):
+
+```sql
+SET QUOTED_IDENTIFIER ON;
+GO
+IF COL_LENGTH('app.VoucherIssues', 'SoBillNhap') IS NULL
+    ALTER TABLE app.VoucherIssues ADD SoBillNhap VARCHAR(20) NULL;
+GO
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_SoBillNhap' AND object_id = OBJECT_ID('app.VoucherIssues'))
+    DROP INDEX UX_VoucherIssues_SoBillNhap ON app.VoucherIssues;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_ChoBill' AND object_id = OBJECT_ID('app.VoucherIssues'))
+    CREATE UNIQUE INDEX UX_VoucherIssues_ChoBill ON app.VoucherIssues (MaDiem, SoBillNhap) WHERE ThuLaiLuc IS NULL AND SoBillNhap IS NOT NULL AND TransNum IS NULL;
+GO
+SELECT CASE WHEN COL_LENGTH('app.VoucherIssues', 'SoBillNhap') IS NOT NULL AND EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_ChoBill') THEN N'OK, bản 17.5 đã sẵn sàng' ELSE N'CHƯA XONG' END AS KetQua;
+```
+
+2. Up code, kiểm tra ra số lớn hơn 0: `grep -c "Nhập 8 số cuối của bill" /opt/Hcrc-report/rp-user/src/modules/voucher-issue/VoucherIssuePage.jsx`.
+3. `cd /opt/Hcrc-report/rp-user && npm run build`.
+4. `sudo -u hcrc -H pm2 restart hcrc-rp-server`. Không cần khởi động lại `hcrc-etl`.
+
+Kiểm tra: mở "Phát voucher", nhập 8 số cuối của 1 bill có thật trong báo cáo: hiện đúng bill. Nhập 8 số bắt đầu bằng tháng này mà không có thật (vd 12999999): trang báo "Bill chưa về máy chủ" và vẫn cho phát. Đừng bấm xác nhận.
+
+---
+
 ## 17.4 — "Phát voucher": bill chưa về máy chủ vẫn phát được
 
 Máy chủ phải lên bản 17.3 trước. **Bước 1 phải chạy trước khi khởi động lại**, thiếu thì trang "Phát voucher" và báo cáo "Chương trình tặng voucher - tích điểm khách hàng" báo lỗi.
