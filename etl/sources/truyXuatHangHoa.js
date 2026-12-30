@@ -32,7 +32,7 @@
 // cùng 1 bill nhiều lần không tạo dòng trùng.
 const { sql, getPool } = require('../db');
 const { startOfCurrentMonthUTC } = require('../lib/tableSyncEngine');
-const { justClosedMonth } = require('../lib/closedMonthReconcile');
+const { lastClosedMonth } = require('../lib/closedMonthReconcile');
 
 const CONNECTOR_KEY = 'truyXuatHangHoa';
 const VIEW_NAME = 'dbo.V_HCRC_TRUYXUAT_HANGHOA';
@@ -95,7 +95,7 @@ async function historyStart(srcPool, isMonthEndDb, now) {
 }
 
 // Đoạn ngày cần đọc ở lượt này của job Lịch sử. Mốc đồng bộ (`synced`) = đã đọc tới ngày nào; `readBackTo` = đang lùi dở tới ngày nào, null = không còn gì để lùi.
-function monthEndWindow({ synced, readBackTo, start, limit, closed = null }) {
+function monthEndWindow({ synced, readBackTo, start, limit }) {
   const back = (to) => {
     const from = new Date(Math.max(to.getTime() - WINDOW_DAYS * DAY_MS, start.getTime()));
     return { from, to, syncedTo: limit, readBackTo: from > start ? from : null };
@@ -103,8 +103,7 @@ function monthEndWindow({ synced, readBackTo, start, limit, closed = null }) {
   if (!readBackTo && limit - synced > STALE_DAYS * DAY_MS) return back(limit); // chưa chạy lần nào, hoặc vừa thêm mã hàng mới
   if (readBackTo && synced >= limit) return back(readBackTo);
   // Đã đủ bill cũ, hoặc tháng mới vừa đóng trong lúc đang lùi dở: đọc phần mới trước, chỗ đang lùi giữ nguyên.
-  // Từ ngày 11 đọc lại cả tháng vừa chốt sổ, để soát bill đã huỷ (bản 16.8, lib/closedMonthReconcile.js).
-  const from = new Date(Math.min(synced.getTime() - RESCAN_LOOKBACK_DAYS * DAY_MS, closed ? closed.from.getTime() : Infinity));
+  const from = new Date(synced.getTime() - RESCAN_LOOKBACK_DAYS * DAY_MS);
   const to = new Date(Math.min(from.getTime() + WINDOW_DAYS * DAY_MS, limit.getTime()));
   return { from, to, syncedTo: to, readBackTo };
 }
@@ -126,25 +125,28 @@ async function extract(srcPool, lastSyncedAt, readBackTo = null) {
   let window;
   if (isMonthEndDb) {
     const limit = startOfCurrentMonthUTC(now, false);
-    window = monthEndWindow({ synced, readBackTo, start, limit, closed: justClosedMonth(now) });
+    window = monthEndWindow({ synced, readBackTo, start, limit });
     window.hasMore = window.syncedTo < limit || !!window.readBackTo;
   } else {
     const to = startOfTomorrowVn(now);
     window = { from: new Date(Math.max(synced.getTime(), start.getTime()) - RESCAN_LOOKBACK_DAYS * DAY_MS), to, syncedTo: to, readBackTo: null, hasMore: false };
   }
   const { from: effectiveSince, to: scanUntil } = window;
+  // Đọc thêm cả tháng đã chốt sổ gần nhất, để soát bill đã huỷ (bản 16.8, lib/closedMonthReconcile.js).
+  const closed = isMonthEndDb ? lastClosedMonth(now) : null;
 
   const rows = [];
   for (const batch of chunk(watchlist, WATCHLIST_BATCH_SIZE)) {
     const request = srcPool.request();
     request.input('since', sql.Date, effectiveSince);
     request.input('until', sql.Date, scanUntil);
+    if (closed) request.input('thangTu', sql.Date, closed.from).input('thangDen', sql.Date, closed.to);
     const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
     const result = await request.query(`
       SELECT MaThucThe, STK_ID, MaHang, MaHangHienThi, TenHang, MaNganhHang, TenNganhHang,
              SoBill, WORK_DATE, TransCode, CardId, SoLuong, GiaTri
       FROM ${VIEW_NAME}
-      WHERE MaHangHienThi IN (${placeholders.join(',')}) AND WORK_DATE >= @since AND WORK_DATE < @until
+      WHERE MaHangHienThi IN (${placeholders.join(',')}) AND ((WORK_DATE >= @since AND WORK_DATE < @until)${closed ? ' OR (WORK_DATE >= @thangTu AND WORK_DATE < @thangDen)' : ''})
     `);
     // KHÔNG dùng `rows.push(...result.recordset)` (spread) — xem chú
     // thích WINDOW_DAYS ở đầu file, đây chính là dòng gây "Maximum call
@@ -172,7 +174,7 @@ async function extract(srcPool, lastSyncedAt, readBackTo = null) {
   return {
     rows, maxUpdatedAt: window.syncedTo, readBackTo: window.readBackTo, hasMore: window.hasMore,
     doiSoat: isMonthEndDb ? null : { from: effectiveSince, to: scanUntil, belongs },
-    thangDong: isMonthEndDb ? { from: effectiveSince, to: scanUntil, belongs } : null
+    thangDong: closed ? { ...closed, belongs } : null
   };
 }
 

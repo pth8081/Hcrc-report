@@ -461,7 +461,7 @@ Mỗi job đọc 1 bảng/view của nguồn và ghi vào kho dữ liệu theo l
 | Cột watermark | Mốc để lần sau chỉ lấy phần mới |
 | Dimensions / Measures | Cột để hiện và lọc / cột số để tính |
 | Giữ lịch sử theo ngày | Bật khi báo cáo cần so sánh nhiều ngày. Tắt thì chỉ còn dòng mới nhất. Job giá bán và vùng giá luôn để tắt |
-| Quét lại N ngày | Dùng khi DSMART16 còn chỉnh số của ngày đã qua. Job "Lịch sử" phải để từ 40 ngày, để từ ngày 11 hàng tháng soát được phiếu huỷ của cả tháng trước |
+| Quét lại N ngày | Dùng khi DSMART16 còn chỉnh số của ngày đã qua. Job "Lịch sử" phải để từ 40 ngày, để soát được phiếu huỷ của cả tháng đã chốt sổ |
 
 - Job nhân bản luôn ở trạng thái **tắt**, kiểm tra xong mới bật.
 - **Không xoá hay đặt lại mốc của job doanh thu, giao dịch lịch sử** khi chưa thống nhất: 4 báo cáo "Doanh thu cuối
@@ -483,7 +483,7 @@ Quyền xem: `log`
 
 Nhật ký từng lượt đồng bộ: thành công hay lỗi, bao nhiêu dòng, nội dung lỗi. Đây là nơi xem đầu tiên khi báo cáo thiếu số.
 
-Từ ngày 11 hàng tháng, job "Lịch sử" tự bỏ số của phiếu đã huỷ còn sót ở tháng vừa chốt sổ. Cảnh báo "có dòng không còn ở DSMART16_EOM nhưng ... nên giữ nguyên"
+Mỗi đêm job "Lịch sử" tự bỏ số của phiếu đã huỷ còn sót ở tháng đã chốt sổ gần nhất (từ ngày 11 là tháng trước). Cảnh báo "có dòng không còn ở DSMART16_EOM nhưng chưa chắc là phiếu huỷ"
 nghĩa là hệ thống chưa chắc đó là phiếu huỷ nên không bỏ: báo IT kiểm tra siêu thị và ngày ghi trong cảnh báo.
 
 ### Giám sát Log CSDL

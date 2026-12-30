@@ -59,14 +59,14 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 ## 16.8 — Tự bỏ số của phiếu đã huỷ còn sót ở tháng vừa chốt sổ
 
-Người dùng báo 30/12/2026: cột M-1 (tháng 11) của "Theo dõi doanh thu MTD theo siêu thị" cao hơn "MTD theo kế hoạch" 87,7 triệu. Nguyên nhân: 24 mã hàng của 3 phiếu và vài mã lẻ đã huỷ trên DSMART nhưng số cũ còn trong kho dữ liệu. Người dùng yêu cầu: *"đảm bảo ko còn lỗi này từ các tháng sau nhé"*, *"còn báo cáo nào sót cái này thì bạn kiểm tra và xử lý nhé"*.
+Người dùng báo 30/12/2026: cột M-1 (tháng 11) của "Theo dõi doanh thu MTD theo siêu thị" cao hơn "MTD theo kế hoạch" 87,7 triệu. Nguyên nhân: 22 dòng của các phiếu và mã đã huỷ trên DSMART nhưng số cũ còn trong kho dữ liệu. Người dùng yêu cầu: *"đảm bảo ko còn lỗi này từ các tháng sau nhé"*, *"còn báo cáo nào sót cái này thì bạn kiểm tra và xử lý nhé"*.
 
 - Job Lịch sử đã quét lại 40 ngày mỗi đêm nhưng chỉ ghi đè dòng còn trên DSMART. Mã của phiếu đã huỷ biến mất khỏi DSMART nên không có gì ghi đè.
-- Nay từ ngày 11 hàng tháng, mỗi đêm job Lịch sử soát thêm cả tháng vừa chốt sổ và bỏ các dòng DSMART không còn (`etl/lib/closedMonthReconcile.js`).
+- Nay mỗi đêm job Lịch sử soát thêm cả tháng đã chốt sổ gần nhất (từ ngày 11 là tháng trước, mùng 1 đến mùng 10 là tháng trước nữa) và bỏ các dòng DSMART không còn (`etl/lib/closedMonthReconcile.js`).
 - Áp dụng cho 8 nguồn có bản lưu ở DSMART16_EOM: doanh thu theo mã hàng, theo ngành hàng, B2B trong lẻ, khách hàng giao dịch, khách hàng theo ngành hàng, nhập hàng theo ngành hàng, phiếu nhập ở các báo cáo đặt hàng, truy xuất hàng hoá.
-- An toàn: 2 nguồn doanh thu chỉ bỏ khi tổng của siêu thị, ngày đó khớp "Doanh thu cuối ngày". Nguồn khác phải vắng 2 đêm liền. Thiếu cả loạt thì giữ nguyên và ghi cảnh báo ở trang "Log".
+- An toàn: phải vắng mặt 2 đêm liền mới bỏ. Thiếu cả loạt thì giữ nguyên và ghi cảnh báo ở trang "Log". 2 nguồn doanh thu còn phải có tổng của siêu thị, ngày đó khớp "Doanh thu cuối ngày".
 - 4 nguồn của "Doanh thu cuối ngày" chỉ được đọc để đối chiếu, không sửa dòng nào.
-- Truy xuất hàng hoá: từ ngày 11 job Lịch sử đọc lại cả tháng trước, trước đây 7 ngày cuối.
+- Truy xuất hàng hoá: mỗi đêm job Lịch sử đọc thêm cả tháng đã chốt sổ gần nhất.
 - Kèm `deploy/sua-dong-thua-doanh-thu-theo-ma-hang.sql` để sửa 1 tháng cũ hơn khi cần.
 
 Không đổi schema.

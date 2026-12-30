@@ -510,7 +510,7 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // — CHỈ đường OFFSET/FETCH (không phải ForceSinglePassExtract) truyền vào,
   // lưu CÙNG LÚC watermark + vị trí offset để lượt chạy SAU (nếu lượt này
   // bị ngắt giữa chừng) tiếp tục ĐÚNG chỗ thay vì quét lại từ đầu.
-  let closedMonth = null; // dòng của tháng vừa chốt sổ đọc được trong lượt này, để soát phiếu huỷ (bản 16.8)
+  let closedMonth = null; // dòng của tháng đã chốt sổ gần nhất đọc được trong lượt này, để soát phiếu huỷ (bản 16.8)
   async function writeBatch(rows, meta, resumeInfo) {
     rawCount += rows.length;
     for (const r of rows) {
@@ -707,7 +707,7 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   const scanUntil = isBoundedChunk ? chunkEnd : (hardCap || undefined);
   // Đọc tiếp từ giữa chừng thì không biết đủ dòng của tháng: để đêm sau soát.
   if (hardCap && !isBoundedChunk && !offset && readsMonthEndDb(conn)) {
-    closedMonth = startCollecting({ domain: job.TargetDomain, readFrom: scanFrom, readTo: hardCap, onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`) });
+    closedMonth = startCollecting({ domain: job.TargetDomain, readFrom: scanFrom, readTo: hardCap, lookbackDays: Number(job.RescanLookbackDays) || 0, onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`) });
   }
 
   for (;;) {
@@ -753,11 +753,11 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
 // Số của lượt này đã ghi xong: soát lỗi thì chỉ cảnh báo, đêm sau soát lại, không làm hỏng cả lượt.
 async function dropCancelledOfClosedMonth(job, state, dwhPool, options) {
   try {
-    const dropped = await cleanClosedMonth({ state, dwhPool, ...options, onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`) });
-    if (dropped) logInfo(`  [${job.Name}] Soát tháng vừa chốt sổ: bỏ ${dropped} dòng không còn trên DSMART (phiếu đã huỷ).`);
+    const { dropped, waiting } = await cleanClosedMonth({ state, dwhPool, ...options, onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`) });
+    logInfo(`  [${job.Name}] Soát phiếu huỷ tháng ${state.from.toISOString().slice(0, 7)}: bỏ ${dropped} dòng không còn trên DSMART, ${waiting} dòng chờ xác nhận ở đêm sau.`);
     return dropped;
   } catch (err) {
-    logWarn(`⚠️  [${job.Name}] Chưa soát được phiếu huỷ của tháng vừa chốt sổ: ${describeSyncError(err)}`);
+    logWarn(`⚠️  [${job.Name}] Chưa soát được phiếu huỷ của tháng đã chốt sổ: ${describeSyncError(err)}`);
     return 0;
   }
 }
