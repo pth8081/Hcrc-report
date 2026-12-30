@@ -13,9 +13,8 @@
 // qua lib/supplierLookup.js, admin không cần gõ tay nữa, giá trị ở đây
 // chỉ còn dùng làm fallback khi mã hàng chưa có lịch sử nhập hàng).
 //
-// Chỉ đụng tới (các) MaDiem có trong file (bản 8.69) — mỗi siêu thị tự upload file riêng nên
-// không được ảnh hưởng ngưỡng của siêu thị khác; route còn chặn theo storeScope. Trong 1 siêu
-// thị: mặc định cập nhật/thêm, "Thay toàn bộ" mới xoá dòng không có trong file (importPlan.js).
+// Mặc định cập nhật/thêm; "Thay toàn bộ" xoá mọi dòng không có trong file, kể cả của siêu thị khác (bản 16.9). Người được
+// giao một số siêu thị chỉ đụng tới siêu thị của mình (route chặn theo storeScope).
 const ExcelJS = require('exceljs');
 const { readNumber } = require('./numberCell');
 const { sql } = require('../db');

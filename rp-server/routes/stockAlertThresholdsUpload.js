@@ -121,7 +121,7 @@ router.post('/import', upload.single('file'), async (req, res, next) => {
 
     await logAction(req, {
       module: 'Cảnh báo hàng tồn (Upload)', actionType: 'NHAP_NGUONG_CANH_BAO_TU_BAO_CAO',
-      description: `Upload file ngưỡng cảnh báo hàng tồn (siêu thị ${distinctMaDiems(rows).join(', ')}): cập nhật ${result.updated}, thêm mới ${result.inserted}, không đổi ${result.unchanged} dòng${replaceAll ? `, xoá ${result.deleted} dòng cũ (thay toàn bộ)` : ''}`
+      description: `Upload file ngưỡng cảnh báo hàng tồn (file có siêu thị ${distinctMaDiems(rows).join(', ')}): cập nhật ${result.updated}, thêm mới ${result.inserted}, không đổi ${result.unchanged} dòng${replaceAll ? `, xoá ${result.deleted} dòng cũ (thay toàn bộ)` : ''}`
     });
     res.json({ ...result, rowErrors });
   } catch (err) { next(err); }

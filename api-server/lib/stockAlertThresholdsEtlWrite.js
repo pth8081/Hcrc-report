@@ -49,7 +49,7 @@ async function writeStockAlertThresholdsInEtl(pool, rows, importedBy, { missing 
   const stores = replaceAll && storeScope !== undefined ? storeScope : maDiems;
   const existing = rows.length ? (await pool.request().query(`
     SELECT Id AS id, MaHang AS maHang, MaDiem AS maDiem, NguongCanhBao AS nguongCanhBao, TenHang AS tenHang, NhaCungCap AS nhaCungCap
-    FROM etl.StockAlertThresholds ${stores ? `WHERE MaDiem IN (${stores.map(sqlNStr).join(', ')})` : ''}
+    FROM etl.StockAlertThresholds ${stores ? `WHERE MaDiem IN (${stores.map(sqlNStr).join(', ') || 'NULL'})` : ''}
   `)).recordset : [];
   const oldByKey = new Map(existing.map(r => [keyOf(r), r]));
   const fileKeys = new Set(rows.map(keyOf));
@@ -59,7 +59,7 @@ async function writeStockAlertThresholdsInEtl(pool, rows, importedBy, { missing 
     const token = crypto.createHash('sha1').update(JSON.stringify([rows.length, toDelete.map(r => r.id).sort()])).digest('hex');
     if (confirmToken !== token) {
       return {
-        needsConfirm: 'replace', confirmToken: token, stores, existingCount: existing.length, fileCount: rows.length,
+        needsConfirm: 'replace', confirmToken: token, stores: stores || ['tất cả'], isAllStores: !stores, existingCount: existing.length, fileCount: rows.length,
         deleteCount: toDelete.length, sample: toDelete.slice(0, 20).map(r => `${r.maHang} (${r.maDiem})`)
       };
     }

@@ -25,7 +25,8 @@ function cellClassName(col, colIdx, firstDataColIdx) {
 // selection (TUỲ CHỌN — bản 8.62, kết quả của hook lib/useRowSelection) —
 // thêm 1 cột checkbox đầu bảng (cả ô "chọn tất cả" ở header) để chọn nhiều
 // dòng rồi xoá hàng loạt; không truyền thì bảng vẽ như cũ, không đổi gì.
-export default function DataTable({ columns, rows, emptyMessage = 'Không có dữ liệu.', selection = null }) {
+// selectableRows: bảng chia trang thì truyền mọi dòng (đang lọc) để ô ở đầu bảng chọn hết, không chỉ trang đang xem (bản 16.9).
+export default function DataTable({ columns, rows, emptyMessage = 'Không có dữ liệu.', selection = null, selectableRows = rows }) {
   if (!rows.length) return <p className="empty-message">{emptyMessage}</p>;
 
   const allColumns = selection
@@ -34,8 +35,8 @@ export default function DataTable({ columns, rows, emptyMessage = 'Không có d�
         label: (
           <input
             type="checkbox"
-            checked={rows.length > 0 && rows.every(r => selection.isSelected(r))}
-            onChange={() => selection.toggleAll(rows)}
+            checked={selectableRows.length > 0 && selectableRows.every(r => selection.isSelected(r))}
+            onChange={() => selection.toggleAll(selectableRows)}
           />
         ),
         render: (row) => (

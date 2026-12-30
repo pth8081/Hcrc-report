@@ -161,6 +161,13 @@ export default function CustomerTiersPage() {
         </div>
       )}
 
+      {isAdmin && selection.selectedIds.size > 0 && (
+        <div className="inline-actions bulk-bar">
+          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
+            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} hạng đã chọn`}
+          </button>
+        </div>
+      )}
       <DataTable
         columns={[
           { key: 'name', label: 'Tên hạng' },
@@ -193,14 +200,6 @@ export default function CustomerTiersPage() {
         rows={tiers}
         selection={isAdmin ? selection : null}
       />
-
-      {isAdmin && selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>
-            {bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} hạng đã chọn`}
-          </button>
-        </div>
-      )}
 
       {adding && (
         <Modal>

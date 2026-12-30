@@ -277,7 +277,7 @@ router.post('/import', requireMenuEdit('asm-ton-min-targets'), upload.single('fi
       rows, oldRows: [...plan.matched, ...plan.toDelete], nhomRows, oldNhomRows: [...nhomPlan.matched, ...nhomPlan.toDelete]
     }, req.admin.username);
     const coreFill = lookupRows.length ? fillCore === 'true' : null; // null = không có gì để hỏi
-    await logAction(req, { module: 'Tồn min ASM', actionType: 'NHAP_TON_MIN_ASM', targetObject: 'AsmTonMinTargets', description: `Nhập file Tồn min ASM (siêu thị ${allMaDiems.join(', ')}): Tồn min ${planText(plan)}; Nhóm ngành hàng ${planText(nhomPlan)}${coreFill ? `; điền ${autoCoreCount} mã Core theo danh sách` : ''}` });
+    await logAction(req, { module: 'Tồn min ASM', actionType: 'NHAP_TON_MIN_ASM', targetObject: 'AsmTonMinTargets', description: `Nhập file Tồn min ASM (file có siêu thị ${allMaDiems.join(', ')}): Tồn min ${planText(plan)}; Nhóm ngành hàng ${planText(nhomPlan)}${coreFill ? `; điền ${autoCoreCount} mã Core theo danh sách` : ''}` });
     // DS2026DuKien: file mẫu mới không còn cột này nên không báo thiếu. LaMaCore: đã báo riêng ở coreFill.
     plan.missingColumns = plan.missingColumns.filter(c => c !== 'DS2026DuKien' && (coreFill === null || c !== 'LaMaCore'));
     res.json({

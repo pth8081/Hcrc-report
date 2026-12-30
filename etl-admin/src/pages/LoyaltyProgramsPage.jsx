@@ -324,6 +324,11 @@ export default function LoyaltyProgramsPage() {
       {job && !job.isActive && jobNeeded && (
         <div className="form-error"><p>Job đồng bộ đang bị tắt trong khi có chương trình đang cần chạy, nên bill mới chưa được tính điểm. Bật lại ở trang &quot;Đồng bộ&quot;, các bill bị lỡ sẽ được tính bù.</p></div>
       )}
+      {selection.selectedIds.size > 0 && (
+        <div className="inline-actions bulk-bar">
+          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>{bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}</button>
+        </div>
+      )}
       <DataTable
         selection={selection}
         rows={programs}
@@ -362,12 +367,6 @@ export default function LoyaltyProgramsPage() {
           ) }
         ]}
       />
-      {selection.selectedIds.size > 0 && (
-        <div className="inline-actions">
-          <button type="button" onClick={deleteSelected} disabled={bulkDeleting}>{bulkDeleting ? 'Đang xoá...' : `Xoá ${selection.selectedIds.size} mục đã chọn`}</button>
-        </div>
-      )}
-
       <h2 ref={formRef}>{editing ? `Sửa chương trình: ${editing.name}` : 'Tạo chương trình'}</h2>
       {closed && <p className="form-hint">Chương trình đã đóng, chỉ sửa được tên và email. Muốn chạy tiếp thì bấm &quot;Nhân bản&quot;.</p>}
       <form className="stacked-form" style={{ maxWidth: 880 }} onSubmit={save}>

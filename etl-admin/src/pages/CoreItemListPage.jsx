@@ -68,8 +68,8 @@ export default function CoreItemListPage() {
   const pagedRows = visibleRows.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE);
 
   // Đổi tab/lọc -> về lại trang 1 (giữ nguyên trang cũ dễ ra trang trống
-  // nếu kết quả lọc mới ít dòng hơn).
-  useEffect(() => { setPage(1); }, [tab, filterMaHang, filterMaKho]);
+  // nếu kết quả lọc mới ít dòng hơn). Bỏ các dòng đã chọn, tránh xoá nhầm dòng của tab khác không còn thấy trên màn hình.
+  useEffect(() => { setPage(1); selection.clear(); }, [tab, filterMaHang, filterMaKho]);
 
   async function removeRow(row) {
     if (!window.confirm(`Xoá mã hàng Core "${row.maHang}" (kho ${row.maKho}, ${row.loaiDiem})?`)) return;
@@ -202,6 +202,7 @@ export default function CoreItemListPage() {
           }
         ]}
         rows={pagedRows}
+        selectableRows={visibleRows}
         selection={selection}
       />
 

@@ -142,7 +142,7 @@ export default function StockAlertUploadPage() {
           <div className="modal-body">
             <h3>Thay toàn bộ danh sách?</h3>
             <p>
-              Ngưỡng của {question.stores ? `siêu thị ${question.stores.join(', ')}` : 'tất cả siêu thị'}: danh sách cũ có <strong>{fmt(question.existingCount)} dòng</strong>,
+              Ngưỡng của {question.isAllStores ? 'tất cả siêu thị' : `siêu thị ${question.stores.join(', ')}`}: danh sách cũ có <strong>{fmt(question.existingCount)} dòng</strong>,
               file mới có <strong>{fmt(question.fileCount)} dòng</strong>.
             </p>
             {question.deleteCount > 0 ? (

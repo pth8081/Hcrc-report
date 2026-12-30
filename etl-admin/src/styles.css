@@ -143,7 +143,7 @@ legend { font-size: 12px; color: var(--ink-soft); padding: 0 6px; }
    tự xuống dòng theo từng nút — lỗi thấy rõ ở trang "Nguồn dữ liệu" trên
    điện thoại (nút "Lưu nguồn dữ liệu" bị cắt ở mép phải). */
 .inline-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-/* Nút xoá các dòng đã chọn, ngay trên bảng (BulkDeleteBar.jsx): dính ở đầu màn hình khi kéo xuống. */
+/* Nút xoá các dòng đã chọn, ngay trên bảng (BulkDeleteBar.jsx). Trên máy tính thì dính ở đầu màn hình khi kéo xuống; trên điện thoại .app-shell có overflow-x nên không dính. */
 .bulk-bar { position: sticky; top: 0; z-index: 5; padding: 8px 0; background: var(--bg); }
 
 /* z-index: 100 (bản 10.19, theo lỗi thật người dùng chụp màn hình — modal

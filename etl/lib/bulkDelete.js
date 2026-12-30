@@ -21,19 +21,23 @@ function bulkDeleteRoute({ pool: poolName, table, label, module, actionType, wha
       const limit = await scope(req, res, pool);
       if (!limit) return;
       const deleted = [];
+      const tx = new sql.Transaction(pool); // cả loạt xoá hết hoặc không xoá dòng nào, để số báo về luôn đúng
+      await tx.begin();
       try {
         for (let i = 0; i < ids.length; i += 1000) {
-          const request = pool.request();
+          const request = new sql.Request(tx);
           for (const [name, type, value] of limit.inputs || []) request.input(name, type, value);
           const result = await request.query(`DELETE FROM ${table} OUTPUT CONCAT(${label}, '') AS label WHERE Id IN (${ids.slice(i, i + 1000).join(',')})${limit.where ? ` AND ${limit.where}` : ''}`);
           deleted.push(...result.recordset.map(r => r.label));
         }
-      } finally {
-        // Lỗi giữa chừng thì phần đã xoá vẫn phải có trong nhật ký.
-        if (deleted.length) {
-          const more = deleted.length > MAX_LOGGED ? ` và ${deleted.length - MAX_LOGGED} dòng khác` : '';
-          await logAction(req, { module, actionType, targetObject: `${deleted.length} dòng`, description: `Xoá hàng loạt ${deleted.length} ${what}${limit.note || ''}: ${deleted.slice(0, MAX_LOGGED).join(', ')}${more}` });
-        }
+        await tx.commit();
+      } catch (err) {
+        await tx.rollback().catch(() => {});
+        throw err;
+      }
+      if (deleted.length) {
+        const more = deleted.length > MAX_LOGGED ? ` và ${deleted.length - MAX_LOGGED} dòng khác` : '';
+        await logAction(req, { module, actionType, targetObject: `${deleted.length} dòng`, description: `Xoá hàng loạt ${deleted.length} ${what}${limit.note || ''}: ${deleted.slice(0, MAX_LOGGED).join(', ')}${more}` });
       }
       res.json({ deleted: deleted.length });
     } catch (err) { next(err); }

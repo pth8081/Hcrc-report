@@ -54,7 +54,8 @@ Mọi trang nhập file chỉ tiêu/danh mục dùng chung quy tắc:
   file bị xoá, kể cả khi file chỉ có 1 dòng (bản 16.9). Chỉ tiêu theo tháng: chỉ thay các tháng có trong file. File nhiều sheet: sheet
   không có dòng nào thì giữ nguyên. Hệ thống luôn hỏi lại trước khi xoá và không cho làm khi file còn dòng lỗi.
 
-**Xoá nhiều dòng**: tích ô ở đầu bảng để chọn hết, nút "Xoá ... đã chọn" hiện ngay trên bảng (bản 16.9). Đang lọc thì chỉ chọn các dòng đang hiện.
+**Xoá nhiều dòng**: tích ô ở đầu bảng để chọn hết, nút "Xoá ... đã chọn" hiện ngay trên bảng (bản 16.9). Đang lọc thì chỉ chọn các dòng khớp bộ lọc. "Danh sách hàng Core"
+chia nhiều trang: chọn hết mọi trang của tab đang mở. Danh sách thẻ của chương trình tích điểm chỉ hiện một phần nên chỉ chọn các thẻ đang hiện.
 
 **Ô số gõ dạng chữ (bản 14.97)** được đọc theo kiểu Việt Nam ở mọi trang có cột số. Ô số thật của Excel giữ nguyên.
 

@@ -48,8 +48,8 @@ const upload = multer({
 // việc dòng đó tồn tại ở siêu thị khác.
 function filterByScope(rows, storeScope, maDiemOf) {
   if (!storeScope) return rows;
-  const scopeSet = new Set(storeScope);
-  return rows.filter(r => scopeSet.has(maDiemOf(r)));
+  const scopeSet = new Set(storeScope.map(m => makeKey(m))); // không phân biệt hoa/thường, giống CSDL
+  return rows.filter(r => scopeSet.has(makeKey(maDiemOf(r))));
 }
 
 router.get('/', requireMenuEdit('stock-alert-thresholds'), async (req, res, next) => {
@@ -85,7 +85,7 @@ router.delete('/:id', requireMenuEdit('stock-alert-thresholds'), async (req, res
       .query('SELECT MaHang, MaDiem FROM etl.StockAlertThresholds WHERE Id = @id');
     if (!existing.recordset.length) return res.status(404).json({ error: 'Không tìm thấy ngưỡng cảnh báo' });
     const { MaHang, MaDiem } = existing.recordset[0];
-    if (storeScope && !storeScope.includes(MaDiem)) return res.status(404).json({ error: 'Không tìm thấy ngưỡng cảnh báo' });
+    if (!filterByScope([MaDiem], storeScope, m => m).length) return res.status(404).json({ error: 'Không tìm thấy ngưỡng cảnh báo' });
 
     await pool.request().input('id', sql.Int, req.params.id).query('DELETE FROM etl.StockAlertThresholds WHERE Id = @id');
     await logAction(req, { module: 'Cảnh báo hàng tồn', actionType: 'XOA_NGUONG_CANH_BAO', targetObject: `${MaHang}/${MaDiem}`, description: `Xoá ngưỡng cảnh báo mã hàng "${MaHang}" tại siêu thị "${MaDiem}"` });
@@ -165,7 +165,7 @@ router.post('/import', requireMenuEdit('stock-alert-thresholds'), upload.single(
     if (confirm) return res.json(confirm);
 
     await writeStockAlertThresholds(pool, rows, [...plan.matched, ...plan.toDelete], req.admin.username);
-    await logAction(req, { module: 'Cảnh báo hàng tồn', actionType: 'NHAP_NGUONG_CANH_BAO', targetObject: 'StockAlertThresholds', description: `Nhập file ngưỡng cảnh báo hàng tồn (siêu thị ${distinctMaDiems(rows).join(', ')}): ${planText(plan)}` });
+    await logAction(req, { module: 'Cảnh báo hàng tồn', actionType: 'NHAP_NGUONG_CANH_BAO', targetObject: 'StockAlertThresholds', description: `Nhập file ngưỡng cảnh báo hàng tồn (file có siêu thị ${distinctMaDiems(rows).join(', ')}): ${planText(plan)}` });
     res.json({ ...planSummary(plan), rowErrors });
   } catch (err) { next(err); }
 });
