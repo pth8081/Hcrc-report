@@ -40,7 +40,6 @@ const { getPoolForDataSource } = require('./dataSourcePool');
 const { loadLatestDimensionsForDomainByCode, loadLatestDimensionsForDomain, loadLatestMeasure, daysAgoUTC } = require('./reportFactsHelpers');
 const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
 const { formatDateVN } = require('./reportTitleDate');
-const { describeFreshness } = require('./dataFreshness');
 const { loadSkuStatusDelta } = require('./skuStatusHistory');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
 const { withRequestCache } = require('./reportHeavyDataCache');
@@ -996,13 +995,7 @@ async function runAsmReport(definition, filterValues, pagination) {
   // Tồn kho/trạng thái mã hàng là số liệu hiện tại; chỉ 2 cột doanh số ở
   // Recap 2 lấy theo bộ lọc khoảng ngày.
   let dataRange = { from: vietnamTodayISO(), to: vietnamTodayISO() };
-  // 2 nguồn đồng bộ khác nhịp: tồn kho 15 phút, danh mục mã hàng 4 giờ 1 lần.
-  const pool = await resolvePool(definition);
-  const freshness = await Promise.all([
-    describeFreshness(pool, [definition.stockDomain || 'tonkho_chitiet_sku'], 'Tồn kho'),
-    describeFreshness(pool, [definition.catalogDomain || 'pmh_full_barcode'], 'Trạng thái mã hàng')
-  ]);
-  let periodLabel = freshness.map(f => f.label).join(' · ');
+  let periodLabel = 'Tồn kho và trạng thái mã hàng hiện tại';
   if (runFn === runAsmRecap2Sheet) {
     const { from, to } = resolveDsNganhHangRange(filterValues);
     dataRange = { from, to };
@@ -1010,7 +1003,7 @@ async function runAsmReport(definition, filterValues, pagination) {
       : skuHistoryStartedOn > from ? ` · Sku tăng giảm: ghi nhận từ ${formatDateVN(skuHistoryStartedOn, '/')}` : '';
     periodLabel = `Doanh số từ ${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}${skuNote}${missingNotes.map(n => ` · ${n}`).join('')} · ${periodLabel}`;
   }
-  return { ...result, warnings: [...freshness.flatMap(f => f.warnings), ...(result.warnings || [])], displayTitle: definition.title, periodLabel, dataRange };
+  return { ...result, displayTitle: definition.title, periodLabel, dataRange };
 }
 
 module.exports = { runAsmReport, ASM_SHEET_OPTIONS, ASM_DEFAULT_SHEET };

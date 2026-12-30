@@ -111,8 +111,8 @@ async function writeLargeExport({ definition: source, filters, days, total, visi
   const report = await openDirectDbExport(source, filters, days);
   const columns = visibleColumnKeys ? filterColumns(report.columns, visibleColumnKeys) : report.columns;
   const columnGroups = visibleColumnKeys && report.columnGroups ? filterGroups(report.columnGroups, columns) : report.columnGroups;
-  const heading = resolveReportHeading(source, filters, { periodLabel: report.periodLabel });
-  const definition = { ...source, columns, columnGroups, standaloneColumnColors: report.standaloneColumnColors, title: heading.documentTitle };
+  const heading = resolveReportHeading(source, filters, { periodLabel: report.periodLabel, updatedLabel: report.updatedLabel });
+  const definition = { ...source, columns, columnGroups, standaloneColumnColors: report.standaloneColumnColors, title: heading.documentTitle, sheetName: heading.title };
 
   const sheetCount = Math.max(1, Math.ceil(total / ROWS_PER_SHEET));
   const template = await buildTemplate(definition, Array.from({ length: sheetCount }, (_, i) => (sheetCount > 1 ? `Phần ${i + 1}` : null)));

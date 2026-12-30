@@ -290,6 +290,7 @@ export default function RealtimeCompareTile({ reportId, dashboardId, title }) {
       </p>
 
       {error && <p className="form-error">{error}</p>}
+      {data?.updatedLabel && <p className="form-hint">{data.updatedLabel}</p>}
 
       {entities.length > 0 && (
         <div className="realtime-compare-picker">

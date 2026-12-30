@@ -103,16 +103,8 @@ function dateTimeLabelVN(date) {
 }
 const nowLabelVN = () => dateTimeLabelVN(new Date());
 
-// Báo cáo directDb đọc số hiện tại (tồn kho, danh mục): runner trả giờ đồng bộ trong periodLabel (lib/dataFreshness.js), tiêu đề không ghi
-// thêm giờ mở báo cáo.
-const SNAPSHOT_DIRECT_DOMAINS = new Set(['tonkho_chitiet_sku', 'pmh_full_barcode', 'pmh_trangthai_makho']);
-
-// Đầu câu giờ cập nhật của báo cáo có số bán trong ngày, xem lib/dataFreshness.js:describeReadTime() (bản 16.6).
-const READ_TIME_PREFIX = 'Số liệu cập nhật lúc';
-
-function snapshotPeriodLabel() {
-  return `Số liệu mới nhất lấy lúc ${nowLabelVN()}`;
-}
+// Giờ cập nhật số liệu, có ở MỌI báo cáo (bản 16.7). Không biết giờ đồng bộ (báo cáo lấy thẳng từ API) thì ghi giờ lấy báo cáo.
+const updatedText = (updatedLabel) => updatedLabel || `Lấy báo cáo lúc ${nowLabelVN()}`;
 
 function describeRangeValue(value) {
   if (!value) return null;
@@ -140,19 +132,17 @@ function describeDateFilters(definition, filterValues) {
     .filter(Boolean);
 }
 
-function describePeriod(definition, filterValues, hasSyncLabel) {
+// Khoảng ngày của số liệu. Rỗng: báo cáo không lọc ngày, chỉ có giờ cập nhật.
+function describePeriod(definition, filterValues) {
   if (BLANK_DATE_MEANS_TODAY.has(definition.sourceType)) {
     return [`Dữ liệu ${describeRangeValue(resolveRequestedRange(filterValues || {}))}`];
   }
   const selected = describeDateFilters(definition, filterValues);
   if (selected.length) return selected;
   const hasDateFilter = (definition.filters || []).some(f => (f.type === 'dateRange' || f.type === 'date') && !COMPARISON_DATE_FIELDS.has(f.field));
-  if (hasSyncLabel) return hasDateFilter ? ['Không giới hạn ngày'] : [];
-  if (!hasDateFilter) return [snapshotPeriodLabel()];
+  if (!hasDateFilter) return [];
   if (definition.sourceType === 'kehoachNhapHang') return ['Chưa chọn khoảng ngày'];
-  return [BLANK_DATE_MEANS_ALL.has(definition.sourceType || 'directDb')
-    ? `Không giới hạn ngày, lấy lúc ${nowLabelVN()}`
-    : `Thời điểm lấy báo cáo: ${nowLabelVN()}`];
+  return BLANK_DATE_MEANS_ALL.has(definition.sourceType || 'directDb') ? ['Không giới hạn ngày'] : [];
 }
 
 function rowLimitLabel(rowLimit) {
@@ -166,33 +156,33 @@ function rowLimitLabel(rowLimit) {
 //   titleSuffix  — phần thời gian CHƯA nằm trong title ('' nếu title đã đủ)
 //   documentTitle — title + titleSuffix, dùng cho file 1 sheet/email
 //   periodLabel  — thời gian đầy đủ, dùng hiện dưới tiêu đề trên web
+// Thời gian gồm 2 phần: khoảng ngày lấy số, và "Số liệu cập nhật đến ..." (result.updatedLabel, lib/dataFreshness.js).
 //   fileTitle    — tên file (chưa có đuôi), LUÔN kèm ngày dd.mm.yyyy
 // result.rowLimit — có giá trị KHI dữ liệu chạm trần an toàn và bị cắt (xem
 // runDefinitionForExport()), để tiêu đề không ngầm hứa là đủ dữ liệu.
 function resolveReportHeading(definition, filterValues, result = {}) {
   const source = result.displayTitle || definition.exportTitle || definition.title || '';
   const isDirectDb = !definition.sourceType || definition.sourceType === 'directDb';
-  const hasSyncLabel = isDirectDb && !!result.periodLabel && SNAPSHOT_DIRECT_DOMAINS.has(definition.domain) && !source.includes(TITLE_DATE_TOKEN);
-  const hasReadTime = String(result.periodLabel || '').startsWith(READ_TIME_PREFIX); // đã có giờ cập nhật thì không ghi thêm giờ mở báo cáo
-  const period = describePeriod(definition, filterValues, hasSyncLabel || hasReadTime);
-  // Runner riêng trả periodLabel đủ thời gian. directDb chỉ trả ghi chú thêm (vd "Không gồm 3 cửa hàng đã đóng cửa").
+  const updated = updatedText(result.updatedLabel);
+  const period = describePeriod(definition, filterValues);
+  // Runner riêng trả periodLabel đủ khoảng ngày. directDb chỉ trả ghi chú thêm (vd "Không gồm 3 cửa hàng đã đóng cửa").
   const runnerLabel = result.periodLabel || null;
   const limitLabel = rowLimitLabel(result.rowLimit);
   let title = source;
   let suffixParts;
   let periodParts;
   if (source.includes(TITLE_DATE_TOKEN)) {
-    const [main, ...others] = period;
+    const [main = updated, ...others] = period;
     const value = (filterValues || {}).eventDate;
     const isExactDate = BLANK_DATE_MEANS_TODAY.has(definition.sourceType)
       || (value && (typeof value !== 'object' || (value.from && value.to && value.from <= value.to)));
     title = isExactDate
       ? resolveTitleWithDate(source, filterValues, '/')
-      : source.split(TITLE_DATE_TOKEN).join(main.replace(/^Dữ liệu /, '').replace(/^(Không|Số|Chưa|Thời)/, c => c.toLowerCase()));
-    suffixParts = [...others, runnerLabel, limitLabel];
-    periodParts = [main, ...others, runnerLabel, limitLabel];
+      : source.split(TITLE_DATE_TOKEN).join(main.replace(/^Dữ liệu /, '').replace(/^(Không|Số|Chưa|Lấy)/, c => c.toLowerCase()));
+    suffixParts = [...others, runnerLabel, limitLabel, main === updated && !isExactDate ? null : updated];
+    periodParts = [main, ...others, runnerLabel, limitLabel, main === updated ? null : updated];
   } else {
-    suffixParts = [...(runnerLabel && !isDirectDb ? [] : period), runnerLabel, limitLabel];
+    suffixParts = [...(runnerLabel && !isDirectDb ? [] : period), runnerLabel, limitLabel, updated];
     periodParts = suffixParts;
   }
   const join = parts => parts.filter(Boolean).join(' · ');
@@ -210,5 +200,5 @@ function resolveReportHeading(definition, filterValues, result = {}) {
 
 module.exports = {
   resolveTitleWithDate, fileDateLabel, toFileName, formatDateVN, buildDateRangeFilterPeriodLabel,
-  describeDateFilters, snapshotPeriodLabel, nowLabelVN, dateTimeLabelVN, resolveReportHeading, rowLimitLabel, SNAPSHOT_DIRECT_DOMAINS, READ_TIME_PREFIX
+  describeDateFilters, nowLabelVN, dateTimeLabelVN, updatedText, resolveReportHeading, rowLimitLabel
 };

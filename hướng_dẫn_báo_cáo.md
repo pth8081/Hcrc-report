@@ -1937,7 +1937,7 @@ Báo cáo mới có số theo siêu thị PHẢI lọc theo 1 trong các cách t
 
 | Việc | Dùng | Lưu ý |
 |---|---|---|
-| Ghi giờ của số liệu | `rp-server/lib/dataFreshness.js:describeFreshness(pool, [domain...], 'Tồn kho')` | Trả `label` để ghép vào `periodLabel`, `warnings` để trả ra web. Không tự ghi giờ mở báo cáo. Nhiều nguồn thì lấy nguồn cũ nhất, quá 24 giờ thì cảnh báo. Không đọc được thì ghi giờ mở báo cáo như cũ. Báo cáo `directDb`: thêm domain vào `SNAPSHOT_DIRECT_DOMAINS` ở `reportTitleDate.js` |
+| Ghi "Số liệu cập nhật đến ..." (bản 16.7, MỌI báo cáo) | Thêm báo cáo vào `rp-server/lib/reportDataSources.js`, nguồn chính đứng đầu | `reportRunner.js:runDefinition()` tự đọc giờ trước khi đọc số và trả `updatedLabel`, `resolveReportHeading()` tự ghép vào tiêu đề. Runner không tự ghi giờ. Runner nhớ số liệu lâu (như MTD theo siêu thị) thì gọi `dataFreshness.js:describeUpdatedTo()` trước khi đọc và nhớ giờ cùng số. Giờ do ETL ghi: `etl/lib/readTime.js`, mỗi job 1 dòng `gio_doc_nguon` trong `dwh.ReportFacts`; job "Lịch sử" không ghi |
 | Nhắc "có số từ ngày ..." | `describeFirstDate(pool, domain, từ ngày)` cùng file | Cho nguồn chỉ có job Live. Báo cáo `directDb`: thêm domain vào `LIVE_ONLY_DOMAINS` ở `reportRunner.js` |
 | Loại cửa hàng đã đóng ở báo cáo tồn kho | `closedStores.js:loadClosedStkIds(hôm nay)` | Trả các mã kho phải loại, gộp chung với mã Kho |
 | Cộng tồn các kho của 1 siêu thị | `storeStock.js:sumStockByStore()` | "Cảnh báo hàng tồn", "Tồn kho theo ngưỡng" |

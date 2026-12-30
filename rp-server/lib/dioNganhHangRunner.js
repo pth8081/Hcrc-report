@@ -50,7 +50,6 @@ const { assignSttIfPresent, applyDisplayCap, sumNumericField } = require('./repo
 const { formatDateVN } = require('./reportTitleDate');
 const { daysAgoUTC } = require('./reportFactsHelpers');
 const { loadClosedStkIds } = require('./closedStores');
-const { describeFreshness } = require('./dataFreshness');
 
 const COGS_WINDOW_DAYS = 90;
 const DAYS_PER_MONTH = 30;
@@ -236,9 +235,8 @@ async function runDioNganhHangReport(definition, filterValues = {}, pagination =
   // COGS_WINDOW_DAYS ngày gần nhất TÍNH ĐẾN HÔM NAY (from/to ở trên), còn
   // "Giá trị tồn" là snapshot TẠI THỜI ĐIỂM HIỆN TẠI — nêu rõ cả 2 để
   // tránh hiểu nhầm DIO áp dụng cho 1 "kỳ" cố định như báo cáo khác.
-  const freshness = await describeFreshness(pool, ['tonkho_gtri_nganhhang'], 'Giá trị tồn');
-  const periodLabel = `Giá vốn BQ tính theo ${COGS_WINDOW_DAYS} ngày gần nhất (${formatDateVN(from, '/')} - ${formatDateVN(to, '/')}) · ${freshness.label}`;
-  return { columns, rows: cappedRows, warnings: [...freshness.warnings, ...(warnings || [])], columnGroups: null, standaloneColumnColors: null, periodLabel };
+  const periodLabel = `Giá vốn BQ tính theo ${COGS_WINDOW_DAYS} ngày gần nhất (${formatDateVN(from, '/')} - ${formatDateVN(to, '/')})`;
+  return { columns, rows: cappedRows, warnings, columnGroups: null, standaloneColumnColors: null, periodLabel };
 }
 
 module.exports = { runDioNganhHangReport, describeColumns };

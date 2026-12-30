@@ -1206,8 +1206,8 @@ function buildCampaignHeader(data) {
   return {
     displayTitle: `BRG Weekly Post — ${campaign.name}`,
     periodLabel: `Thời gian CTKM: ${formatDateVN(campaign.startDate)} – ${formatDateVN(campaign.endDate)}`
-      + ` · Thời gian cập nhật số liệu: ${formatDateVN(data.periodFrom)} – ${formatDateVN(data.periodTo)}`
-      + ` · Tồn kho: cập nhật tới ${snapshotLabel}`,
+      + ` · Thời gian lấy số liệu: ${formatDateVN(data.periodFrom)} – ${formatDateVN(data.periodTo)}`
+      + ` · Tồn kho ngày: ${snapshotLabel}`,
     // Chiến dịch chưa bắt đầu -> khoảng số liệu rỗng, tên file dùng ngày xuất.
     dataRange: data.periodFrom <= data.periodTo ? { from: data.periodFrom, to: data.periodTo } : null
   };

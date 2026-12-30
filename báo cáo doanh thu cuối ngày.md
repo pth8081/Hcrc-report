@@ -63,6 +63,10 @@ trước bản này thì PHẢI chạy lại script để cập nhật `Definiti
 
 ## 0. Báo cáo này làm gì + từng cột tính thế nào (đọc trước, KHÔNG cần hiểu SQL)
 
+**Số liệu cập nhật đến giờ nào (bản 16.7)**: dưới tên báo cáo và trên tiêu đề file xuất có "Số liệu cập nhật đến HH:mm dd/mm/yyyy", là giờ hệ thống bắt đầu đọc
+DSMART ở lượt gần nhất (doanh thu 2 phút 1 lần, số giao dịch 15 phút 1 lần). Bill bán sau giờ đó chưa có trong báo cáo. Số giao dịch cũ hơn doanh thu từ 5 phút thì ghi
+thêm, ví dụ "(số giao dịch đến 10:45)". Báo cáo Thành viên đọc từng siêu thị: siêu thị nào chậm hơn 30 phút thì ghi "(1 siêu thị cập nhật chậm, cũ nhất đến 09:10)".
+
 **Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
 hàng đã đóng cửa" ở bộ lọc thì tính. Báo cáo hiện thêm nhóm "CỬA HÀNG ĐÃ ĐÓNG CỬA", dòng "Tổng cộng" cuối bảng gồm cả nhóm này. "Top 5" xếp cửa
 hàng đã đóng chung với siêu thị cùng loại, không tách nhóm. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".

@@ -396,10 +396,10 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
   const rangeText = range.from === range.to ? `Dữ liệu ngày ${formatDateVN(range.from, '/')}` : `Dữ liệu từ ${formatDateVN(range.from, '/')} đến ${formatDateVN(range.to, '/')}`;
   if (isEstimate(program, filterValues.eventDate, range)) return runEstimate({ program, sheet, range, rangeText, mapping, filterValues, pagination });
   const tangVoucher = isVoucher(program);
-  const updated = program.lastRunAt ? `cập nhật lúc ${dateTimeLabelVN(program.lastRunAt)}` : 'chưa tính lần nào';
   const base = {
     displayTitle: `Báo cáo các chương trình tích điểm - ${program.name}`,
-    periodLabel: [rangeText, updated, tangVoucher ? voucher.NOTE : TRIAL_NOTE].join(' · '), dataRange: range
+    periodLabel: [rangeText, tangVoucher ? voucher.NOTE : TRIAL_NOTE].join(' · '), dataRange: range,
+    updatedLabel: program.lastRunAt ? `Số liệu cập nhật đến ${dateTimeLabelVN(program.lastRunAt)}` : 'Chương trình chưa tính lần nào'
   };
   const warnings = [rangeWarning(program, range)].filter(Boolean);
   if (program.lastError) warnings.push(`Lượt tính điểm gần nhất bị lỗi, số liệu có thể chưa mới. Quản trị xem lỗi ở trang ETL "Chương trình tích điểm".`);

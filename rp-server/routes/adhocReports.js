@@ -9,6 +9,8 @@ const { sql, getPool } = require('../db');
 const { requireAuth, requireMenuAccess } = require('../lib/auth');
 const { discoverDomainFields, runAdhocQuery } = require('../lib/adhocReportEngine');
 const { loadAllDomains } = require('../lib/reportFactsHelpers');
+const { describeUpdatedTo } = require('../lib/dataFreshness');
+const { updatedText } = require('../lib/reportTitleDate');
 const { logAction } = require('../lib/auditLog');
 
 const router = express.Router();
@@ -53,12 +55,13 @@ router.post('/run', async (req, res, next) => {
     if (!domain) return res.status(400).json({ error: 'Thiếu domain' });
     if (!requireDomainAccess(req, res, domain)) return;
 
+    const updated = await describeUpdatedTo(await getPool('DWH'), [domain]); // đọc trước số liệu
     const result = await runAdhocQuery({ domain, dimensionFields, measures, dateFrom, dateTo, entityCodes, storeScope: req.userContext.storeScope });
     await logAction(req, {
       module: 'Báo cáo tự do', actionType: 'CHAY_BAO_CAO_TU_DO', targetObject: domain,
       description: `Chạy báo cáo tự do domain "${domain}" (${(dimensionFields || []).length} trường nhóm, ${(measures || []).length} số liệu)`
     });
-    res.json(result);
+    res.json({ ...result, updatedLabel: updatedText(updated.label) });
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     next(err);

@@ -12,7 +12,7 @@ const { loadDefinition, runDefinition, runDefinitionForExport } = require('../li
 const { exportExcel, exportMultiSheetExcel, exportPdf, mergePdfBuffers } = require('../lib/exportFile');
 const { logAction } = require('../lib/auditLog');
 const { setDownloadName } = require('../lib/downloadHeader');
-const { resolveTitleWithDate, resolveReportHeading, rowLimitLabel, fileDateLabel, toFileName } = require('../lib/reportTitleDate');
+const { resolveTitleWithDate, resolveReportHeading, rowLimitLabel, updatedText, fileDateLabel, toFileName } = require('../lib/reportTitleDate');
 const { topTileTitle } = require('../lib/topTileTitle');
 
 const router = express.Router();
@@ -262,9 +262,9 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
           : {}),
         __storeScope: req.userContext.storeScope
       };
-      const { columns, rows, periodLabel: runnerPeriodLabel, displayTitle: runnerDisplayTitle, rowLimit } = await runDefinitionForExport(reportDefinition, filters);
+      const { columns, rows, periodLabel: runnerPeriodLabel, displayTitle: runnerDisplayTitle, rowLimit, updatedLabel } = await runDefinitionForExport(reportDefinition, filters);
       const baseTitle = topTileTitle(tile.title || reportDefinition.title, tile.dateMode, fromDate, toDate);
-      const limitLabel = rowLimitLabel(rowLimit);
+      const limitLabel = [rowLimitLabel(rowLimit), updatedText(updatedLabel)].filter(Boolean).join(' · ');
       const periodLabel = tile.dateMode ? periodLabelFor(tile.dateMode, fromDate, toDate) : null;
       // Realtime TÁI DÙNG nguyên báo cáo gốc (vd "Báo cáo doanh thu cuối
       // ngày HCRC (Thành viên)") — dùng ĐÚNG exportTitle đã khai sẵn trên
@@ -276,7 +276,7 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
         ? `${resolveTitleWithDate(reportDefinition.exportTitle || reportDefinition.title, filters, '/')}${limitLabel ? ` (${limitLabel})` : ''}`
         : `${baseTitle} (${periodLabel
           ? [periodLabel, limitLabel].filter(Boolean).join(' · ')
-          : resolveReportHeading(reportDefinition, filters, { displayTitle: runnerDisplayTitle, periodLabel: runnerPeriodLabel, rowLimit }).periodLabel})`;
+          : resolveReportHeading(reportDefinition, filters, { displayTitle: runnerDisplayTitle, periodLabel: runnerPeriodLabel, rowLimit, updatedLabel }).periodLabel})`;
       const toneColor = resolveToneColor(tile.reportId);
       const exportDefinition = {
         ...reportDefinition,
@@ -429,6 +429,7 @@ async function computeCompareSeries(req) {
   const seriesLastYear = includeLastYear ? {} : null;
   const storeNames = new Set();
   const groupNames = new Set();
+  let updatedLabel; // giờ của lần đọc đầu, các lần sau chỉ mới hơn
   for (let i = 0; i < buckets.length; i++) {
     const bucket = buckets[i];
     const filters = {
@@ -437,7 +438,8 @@ async function computeCompareSeries(req) {
       __storeScope: req.userContext.storeScope
     };
     // eslint-disable-next-line no-await-in-loop
-    const { rows } = await runDefinition(definition, filters, { page: 1, pageSize: 1000 });
+    const { rows, updatedLabel: readAt } = await runDefinition(definition, filters, { page: 1, pageSize: 1000 });
+    if (i === 0) updatedLabel = updatedText(readAt);
     for (const row of rows) {
       if (!row.tenCuaHang) continue;
       // __isSubtotal (KHÔNG riêng __isGrandTotal) — đúng CẢ 3 dòng nhóm
@@ -454,7 +456,7 @@ async function computeCompareSeries(req) {
   }
 
   return {
-    dateMode, fromDate, toDate, reportTitle: definition.title,
+    dateMode, fromDate, toDate, reportTitle: definition.title, updatedLabel,
     buckets: buckets.map(b => ({ key: b.key, label: b.label })),
     stores: [...storeNames].sort((a, b) => a.localeCompare(b, 'vi')),
     groups: GROUP_ENTITY_LABELS.filter(label => groupNames.has(label)),
@@ -504,14 +506,14 @@ router.post('/:dashboardId/realtime-compare/export', extendExportTimeout, async 
     // đây fromDate/toDate là khoảng NHIỀU mốc (ngày hoặc tháng) nên luôn
     // hiện ĐÚNG khoảng ngày gốc người dùng đã chọn, cho cả 2 chế độ.
     const periodLabel = result.fromDate === result.toDate ? formatDateVN(result.fromDate) : `${formatDateVN(result.fromDate)} - ${formatDateVN(result.toDate)}`;
-    const title = `${result.reportTitle} — ${scopeLabel || 'So sánh siêu thị'} theo thời gian (${periodLabel})`;
+    const title = `${result.reportTitle} — ${scopeLabel || 'So sánh siêu thị'} theo thời gian (${periodLabel} · ${result.updatedLabel})`;
     const entityColumnKey = (name, suffix) => suffix ? `${name}__${suffix}` : name;
     const columns = [{ key: 'bucket', label: result.dateMode === 'day' ? 'Ngày' : result.dateMode === 'month' ? 'Tháng' : 'Năm' }];
     entities.forEach(name => {
       columns.push({ key: entityColumnKey(name), label: result.seriesLastYear ? `${name} (Năm nay)` : name });
       if (result.seriesLastYear) columns.push({ key: entityColumnKey(name, 'cungky'), label: `${name} (Cùng kỳ)` });
     });
-    const exportDefinition = { title, columns };
+    const exportDefinition = { title, sheetName: result.reportTitle, columns };
     const rows = result.buckets.map((b, i) => {
       const row = { bucket: b.label };
       entities.forEach(name => {

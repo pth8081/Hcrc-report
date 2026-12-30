@@ -16,6 +16,7 @@ const { syncPromotions } = require('../lib/khuyenMaiGiaSync');
 const { upsertReportFacts } = require('../lib/upsert');
 const { SNAPSHOT_DOMAINS, getDwhNow, markSnapshotComplete } = require('../lib/snapshotDay');
 const { usesSalesDayReconcile, dayJob, needsBackfill, reconcileSalesDays, dropMissingFacts } = require('../lib/salesDayReconcile');
+const { saveReadTime } = require('../lib/readTime');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
 const sourcesRegistry = require('../sources');
@@ -1102,6 +1103,9 @@ async function runJobObjectLocked(job, connection) {
       logInfo(`  [${job.Name}] Mốc đồng bộ vừa được đặt lại trong lúc đang chạy, đọc lại từ đầu.`);
       return true;
     }
+
+    // Còn phần chưa đọc thì chưa ghi: số liệu chưa tới được giờ này.
+    if (!hasMore) await saveReadTime(dwhPool, job, connection, startedAt, (message) => logWarn(`⚠️  [${job.Name}] ${message}`));
 
     if (!rawCount) {
       logInfo(`  [${job.Name}] Không có dòng nào thay đổi kể từ ${lastSyncedAt.toISOString()}.`);

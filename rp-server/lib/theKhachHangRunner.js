@@ -21,7 +21,7 @@ const { runReport, fetchGrandTotal, streamRowsBetween } = require('./reportEngin
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadAppUsageFlagByCardIds } = require('./customerProfileCore');
 const { applyDisplayCap, assignSttIfPresent, sumNumericField, rowCapWarning, REPORT_WEB_DISPLAY_CAP } = require('./reportCellFormat');
-const { describeDateFilters, nowLabelVN } = require('./reportTitleDate');
+const { describeDateFilters } = require('./reportTitleDate');
 
 const DOMAIN = 'the_khach_hang_so_du_diem';
 // Không lọc gì thì danh sách có hơn 537.000 thẻ. Trần riêng 1.000.000 thẻ (bản 16.4) để xuất Excel luôn đủ.
@@ -159,7 +159,7 @@ async function runTheKhachHangReport(definition, filterValues = {}, pagination) 
   }
   assignSttIfPresent(rows, columns);
 
-  const periodLabel = [...describeDateFilters(definition, filterValues), `Danh sách thẻ lấy lúc ${nowLabelVN()} (đồng bộ hàng tuần)`].join(' · ');
+  const periodLabel = [...describeDateFilters(definition, filterValues), 'Danh sách thẻ đồng bộ hàng tuần'].join(' · ');
 
   return { columns, rows, warnings, periodLabel, rowLimit: capHit ? CARD_CAP : null };
 }

@@ -294,6 +294,7 @@ export default function AdhocReportPage() {
               {result.truncated
                 ? <p className="form-warning">⚠️ Đang hiện {result.rows.length.toLocaleString('vi-VN')} dòng đầu, kết quả còn nhiều dòng chưa hiện. Trang này không xuất Excel, hãy chọn ít ngày hoặc ít nhóm hơn để xem đủ.</p>
                 : <p className="hint">Có {result.rows.length.toLocaleString('vi-VN')} dòng, đã hiện đủ.</p>}
+              {result.updatedLabel && <p className="hint">{result.updatedLabel}</p>}
               <ReportBody visualization={buildVisualization(result.columns)} showTable={showTable} result={result} />
             </>
           )}

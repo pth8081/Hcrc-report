@@ -7,7 +7,6 @@ const { sql, getPool } = require('../db');
 const { requireAuth, requireMenuAccess, requireSystemRoleActor } = require('../lib/auth');
 const { invalidateAll } = require('../lib/permissions');
 const { logAction } = require('../lib/auditLog');
-const { MARKER_DOMAIN } = require('../lib/snapshotDay');
 const { loadAllDomains } = require('../lib/reportFactsHelpers');
 
 const router = express.Router();
@@ -197,7 +196,7 @@ router.get('/report-catalog', async (req, res, next) => {
 router.get('/domains-catalog', async (req, res, next) => {
   try {
     const dwhPool = await getPool('DWH');
-    res.json((await loadAllDomains(dwhPool)).filter(d => d !== MARKER_DOMAIN)); // mốc nội bộ, không phải số liệu
+    res.json(await loadAllDomains(dwhPool));
   } catch (err) { next(err); }
 });
 

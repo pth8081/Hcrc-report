@@ -30,7 +30,7 @@ Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai 
 
 **Không tính cửa hàng đã đóng cửa (bản 14.97)**: mã kho khai ở trang ETL "Cửa hàng đóng cửa" bị loại từ ngày sau ngày đóng cửa, cả ở dòng Tổng và file Excel/PDF. Tới hết ngày đóng cửa vẫn tính bình thường. Báo cáo tồn kho không có ô chọn "Gồm cửa hàng đã đóng cửa".
 
-**Giờ của số liệu (bản 14.97)**: tiêu đề ghi "Số liệu lấy từ DSMART lúc HH:mm dd/mm/yyyy", là giờ job đồng bộ xong lượt gần nhất, không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì ghi thêm "ĐÃ QUÁ 24 GIỜ
+**Giờ của số liệu (bản 16.7)**: tiêu đề ghi "Số liệu cập nhật đến HH:mm dd/mm/yyyy", là giờ job bắt đầu đọc DSMART ở lượt gần nhất, không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì ghi thêm "ĐÃ QUÁ 24 GIỜ
 CHƯA CẬP NHẬT" và web có câu cảnh báo.
 
 **Nhà cung cấp trống (đang chờ kiểm tra)**: NCC lấy từ lần đặt, nhập gần nhất có trong `STRANS` của DSMART16. Nếu CSDL này chỉ giữ tháng hiện tại thì mã không nhập trong tháng sẽ trống NCC và mất khi lọc

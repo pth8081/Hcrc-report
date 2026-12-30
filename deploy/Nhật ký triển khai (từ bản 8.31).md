@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 16.7 — Mọi báo cáo ghi "Số liệu cập nhật đến HH:mm dd/mm/yyyy"
+
+**Không đổi CSDL, không chạy SQL.**
+
+1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/readTime.js /opt/Hcrc-report/rp-server/lib/reportDataSources.js` phải ra đủ 2 file.
+2. `cd /opt/Hcrc-report/rp-user && npm run build`
+3. `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-rp-server`
+
+Kiểm tra: chờ 15 phút, mở "Báo cáo doanh thu cuối ngày HCRC". Dưới tên báo cáo có "Số liệu cập nhật đến ...", cách giờ hiện tại vài phút. Xuất Excel, dòng tiêu đề cũng có giờ đó.
+
+Lưu ý: ngay sau khi khởi động lại, báo cáo ghi "Lấy báo cáo lúc ..." cho tới khi job của báo cáo đó chạy xong lượt đầu: 2 đến 15 phút với doanh thu, tồn kho; tới 4 giờ với danh mục mã hàng; "Báo cáo thẻ khách hàng" tới sáng Chủ nhật.
+
 ## 16.6 — Báo cáo doanh thu theo mã hàng ghi rõ "Số liệu cập nhật lúc"
 
 **Không đổi CSDL, không chạy SQL, không build web.**

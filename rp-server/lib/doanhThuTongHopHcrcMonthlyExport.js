@@ -33,6 +33,9 @@ const { loadRevenueStores, INCLUDE_CLOSED_FIELD, describeClosedStores, GRAND_TOT
 const { describeColumns } = require('./reportEngine');
 const { assignSttIfPresent } = require('./reportCellFormat');
 const { exportMultiSheetExcel } = require('./exportFile');
+const { describeUpdatedTo } = require('./dataFreshness');
+const { dataSourcesOf } = require('./reportDataSources');
+const { updatedText } = require('./reportTitleDate');
 // Đọc số liệu, tính từng dòng siêu thị và dòng tổng đều ở lib/doanhThuTongHopHcrcRunner.js, KHÔNG chép lại ở đây.
 const {
   vietnamTodayISO, daysInMonth, dayOfMonth, buildColumns, buildColumnGroups,
@@ -87,7 +90,7 @@ const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
 // Sheet "Tổng hợp" đứng đầu file (bản 14.89, người dùng duyệt demo 24/12/2026): mỗi siêu thị 1 dòng, luỹ kế tháng rồi tới doanh thu từng ngày.
 // `storeRows` là dòng của ngày cuối (ngày neo) và mọi ngày đều tính theo `stores` của ngày đó, nên cộng các ngày đúng bằng cột luỹ kế.
-function buildSummarySheet({ stores, storeRows, sources, dates, titlePrefix, closedLabel }) {
+function buildSummarySheet({ stores, storeRows, sources, dates, titlePrefix, closedLabel, updated }) {
   const last = dates[dates.length - 1];
   const elapsedDays = dates.length, totalDaysInMonth = daysInMonth(last);
   const dayKeys = dates.map(d => `ngay_${d.slice(8)}`);
@@ -137,7 +140,7 @@ function buildSummarySheet({ stores, storeRows, sources, dates, titlePrefix, clo
 
   return {
     definition: {
-      title: `${titlePrefix} — TỔNG HỢP TỪNG NGÀY — ${vn(dates[0])} đến ${vn(last)}${closedLabel ? ` · ${closedLabel}` : ''}`,
+      title: `${titlePrefix} — TỔNG HỢP TỪNG NGÀY — ${vn(dates[0])} đến ${vn(last)}${closedLabel ? ` · ${closedLabel}` : ''} · ${updated}`,
       freezeColumns: 3,
       columns: [
         { key: 'stt', label: 'TT' },
@@ -179,7 +182,9 @@ async function buildDoanhThuTongHopHcrcMonthlyWorkbook({ anchorDate, storeScope,
   const reportTitle = (titlePrefix || 'BÁO CÁO TỔNG HỢP DOANH THU SIÊU THỊ HÀNG NGÀY').toUpperCase();
   const anchor = anchorDate || vietnamTodayISO();
   const month = anchor.slice(0, 7);
-  const sources = await loadStoreRowSources(await getPool('DWH'), anchor, targetDomain);
+  const pool = await getPool('DWH');
+  const updated = updatedText((await describeUpdatedTo(pool, dataSourcesOf({ sourceType: 'doanhThuTongHopHcrc' }))).label); // đọc trước số liệu
+  const sources = await loadStoreRowSources(pool, anchor, targetDomain);
   const storeFilter = { __storeScope: storeScope ? [...storeScope] : null, [INCLUDE_CLOSED_FIELD]: includeClosed };
 
   const sheets = [], dates = [];
@@ -201,7 +206,7 @@ async function buildDoanhThuTongHopHcrcMonthlyWorkbook({ anchorDate, storeScope,
     const [y, m, dd] = dayDate.split('-');
     sheets.push({
       definition: {
-        title: `${reportTitle} — ${dd}/${m}/${y}${closedLabel ? ` · ${closedLabel}` : ''}`,
+        title: `${reportTitle} — ${dd}/${m}/${y}${closedLabel ? ` · ${closedLabel}` : ''} · ${updated}`,
         columns, columnGroups: buildColumnGroups(labels)
       },
       rows: groupedRows,
@@ -209,7 +214,7 @@ async function buildDoanhThuTongHopHcrcMonthlyWorkbook({ anchorDate, storeScope,
     });
   }
 
-  return exportMultiSheetExcel([buildSummarySheet({ ...lastDay, sources, dates, titlePrefix: reportTitle }), ...sheets]);
+  return exportMultiSheetExcel([buildSummarySheet({ ...lastDay, sources, dates, titlePrefix: reportTitle, updated }), ...sheets]);
 }
 
 module.exports = { buildDoanhThuTongHopHcrcMonthlyWorkbook };

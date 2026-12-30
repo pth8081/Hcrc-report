@@ -5,6 +5,8 @@
 // khác nhau ở cách CHỌN thực thể — tự xếp hạng vs danh sách Core cố định —
 // nhưng CÙNG công thức đọc measures/dimensions bên dưới).
 const { sql } = require('../db');
+const { MARKER_DOMAIN } = require('./snapshotDay');
+const { READ_TIME_DOMAIN } = require('./reportDataSources');
 
 // "Hôm nay" theo giờ Việt Nam, trả dạng 0 giờ UTC của ngày đó để so với EventDate (kiểu DATE). Trước bản 14.97 lấy theo giờ quốc tế nên từ
 // 0 giờ tới 7 giờ sáng báo cáo tồn kho lùi 1 ngày.
@@ -390,8 +392,9 @@ function dedupeReportRows(rows) {
   return rows.filter(row => !row.entityCode || newest.get(keyOf(row)) === row);
 }
 
-// Mọi domain đang có trong DWH (bản 15.7): nhảy lần lượt tới tên kế tiếp trên chỉ mục, vài chục lượt tìm. SELECT DISTINCT phải đọc hết hàng chục
+// Mọi domain số liệu đang có trong DWH, không gồm mốc nội bộ của ETL (bản 15.7): nhảy lần lượt tới tên kế tiếp trên chỉ mục, vài chục lượt tìm. SELECT DISTINCT phải đọc hết hàng chục
 // triệu dòng chỉ để ra vài chục tên.
+const INTERNAL_DOMAINS = new Set([MARKER_DOMAIN, READ_TIME_DOMAIN]);
 async function loadAllDomains(pool) {
   const { recordset } = await pool.request().query(`
     SET NOCOUNT ON;
@@ -404,7 +407,7 @@ async function loadAllDomains(pool) {
     END;
     SELECT Domain FROM @found ORDER BY Domain;
   `);
-  return recordset.map(r => r.Domain);
+  return recordset.map(r => r.Domain).filter(d => !INTERNAL_DOMAINS.has(d));
 }
 
 module.exports = {

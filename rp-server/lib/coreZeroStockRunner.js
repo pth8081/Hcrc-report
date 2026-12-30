@@ -74,7 +74,6 @@ const {
 const { loadCoreItemListByKho, getLastLoadError } = require('./coreItemList');
 const { loadDiemStkMapping, buildKhoStkIdSet } = require('./diemStkMapping');
 const { loadClosedStkIds } = require('./closedStores');
-const { describeFreshness } = require('./dataFreshness');
 const { assignSttIfPresent } = require('./reportCellFormat');
 const { loadLatestReceivedDateMapByEntity } = require('./donDatHangTonKhoHelper');
 
@@ -305,10 +304,9 @@ async function runCoreZeroStockReport(definition, filterValues = {}) {
   const stkToDiem = buildStkToDiemMap(diemMapping);
 
   // Bước 4 — Y HỆT công thức đã chốt ở topSellingZeroStockRunner.js.
-  const [yesterdayStockByEntity, todaySalesByEntity, freshness] = await Promise.all([
+  const [yesterdayStockByEntity, todaySalesByEntity] = await Promise.all([
     loadLatestMeasureBefore(pool, definition.stockDomain, entityCodes, 'SoLuongTon', today),
-    loadSumOnDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan', today),
-    describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho')
+    loadSumOnDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan', today)
   ]);
 
   // Bước 5+6 (tuỳ chọn).
@@ -392,7 +390,7 @@ async function runCoreZeroStockReport(definition, filterValues = {}) {
     `${aboveThresholdCount} tồn kho hiện tại còn > ${threshold} (chưa hết hàng), ` +
     `${lockedCount} đang bị khoá (Khoá All/Khoá theo kho).`
   ];
-  return { columns, rows, warnings: [...freshness.warnings, ...warnings], periodLabel: freshness.label };
+  return { columns, rows, warnings };
 }
 
 module.exports = { runCoreZeroStockReport, resolveEligibleBranchOptions };

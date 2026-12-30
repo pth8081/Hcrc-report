@@ -756,9 +756,14 @@ không chỉ các báo cáo đã áp dụng):
 22/12/2026 vì ASM và nhiều báo cáo vẫn thiếu): MỌI nơi hiện/xuất báo cáo
 (web, Excel, PDF, xuất gộp, email, dashboard) PHẢI lấy tiêu đề + thời gian
 qua `rp-server/lib/reportTitleDate.js:resolveReportHeading()`, KHÔNG tự
-ghép tiêu đề. Hàm này luôn trả thời gian: khoảng ngày đang lọc; hoặc "Không
-giới hạn ngày" nếu bỏ trống bộ lọc; hoặc "lấy lúc HH:mm
-dd/mm/yyyy" cho báo cáo tồn kho/danh mục không có bộ lọc ngày. **Tên file
+ghép tiêu đề. Hàm này luôn trả thời gian: khoảng ngày đang lọc (hoặc "Không
+giới hạn ngày" nếu bỏ trống bộ lọc), rồi tới **"Số liệu cập nhật đến HH:mm
+dd/mm/yyyy"** (người dùng yêu cầu 30/12/2026, bản 16.7: *"Tất cả báo cáo đều có
+phần thông tin ngày lấy và thời gian cập nhật báo cáo đến"*). Giờ này do ETL ghi
+theo từng job; nơi nào tự gọi `resolveReportHeading()` PHẢI truyền đủ
+`updatedLabel` của kết quả. **Báo cáo mới có SourceType riêng PHẢI thêm 1 dòng
+vào `rp-server/lib/reportDataSources.js`**, thiếu thì chỉ ghi được giờ lấy báo
+cáo. Runner nhớ số liệu qua nhiều lần xem thì phải nhớ kèm giờ. **Tên file
 xuất ra LUÔN kèm ngày dạng `dd.mm.yyyy`** (người dùng yêu cầu 22/12/2026):
 khoảng ngày số liệu, hoặc ngày xuất nếu báo cáo không lọc ngày — dùng
 `heading.fileTitle`, không tự ghép tên file. Runner lấy ngày KHÁC bộ lọc ngày

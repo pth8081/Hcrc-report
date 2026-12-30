@@ -69,12 +69,12 @@ ngày chiến dịch (`<ngày bắt đầu> – <ngày kết thúc>`, lấy NGUY
 dịch) — xem `lib/brgWeeklyPostCore.js:buildCampaignHeader()`.
 
 **SỬA bản 11.47 (theo yêu cầu người dùng, đối chiếu file mẫu gốc có 3
-dòng "Thời gian CTKM"/"Thời gian cập nhật số liệu"/"Tồn kho" hiện NGAY
+dòng "Thời gian CTKM"/"Thời gian lấy số liệu"/"Tồn kho ngày" hiện NGAY
 trên báo cáo)** — dòng khoảng ngày ở trên (`periodLabel`) giờ hiện ĐỦ CẢ
 3 mốc, cách nhau bằng `·`:
 - **Thời gian CTKM**: `<StartDate>` – `<EndDate>` (NGUYÊN kỳ chiến dịch,
   như cũ).
-- **Thời gian cập nhật số liệu**: `<periodFrom>` – `<periodTo>` (khoảng
+- **Thời gian lấy số liệu** (trước bản 16.7 ghi "Thời gian cập nhật số liệu"): `<periodFrom>` – `<periodTo>` (khoảng
   NGÀY THỰC TẾ đang dùng để tính "thực đạt"/"dự kiến" — CÓ THỂ ngắn hơn
   hẳn CTKM nếu chiến dịch mới chạy vài ngày).
 
@@ -87,7 +87,7 @@ trên báo cáo)** — dòng khoảng ngày ở trên (`periodLabel`) giờ hi�
   New Year 2027" đặt "Cập nhật số liệu tới" = 12/12/2026, SỚM HƠN "Bắt
   đầu CTKM" = 16/12/2026, khiến `[periodFrom, periodTo]` = [16/12, 12/12]
   RỖNG (đầu > cuối) → "Doanh số/Số lượng thực tế" LUÔN ra 0 không rõ lý
-  do (xem dòng "Thời gian cập nhật số liệu" trên chính báo cáo — nếu
+  do (xem dòng "Thời gian lấy số liệu" trên chính báo cáo — nếu
   thấy 2 mốc này NGƯỢC THỨ TỰ nhau là dấu hiệu lỗi dữ liệu campaign,
   KHÔNG phải lỗi code). Không còn ô nào để giới hạn ngày khác ngoài
   Ngày bắt đầu/Kết thúc CTKM đã khai.

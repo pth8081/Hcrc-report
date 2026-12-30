@@ -20,6 +20,7 @@ export default function Top5ChartTile({ title, martTile, minimartTile, valueFiel
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   const [notes, setNotes] = useState([]);
+  const [updatedLabel, setUpdatedLabel] = useState('');
 
   useEffect(() => {
     // KHÔNG setRows(null) trước khi gọi lại — giữ nguyên biểu đồ CŨ trong
@@ -36,6 +37,7 @@ export default function Top5ChartTile({ title, martTile, minimartTile, valueFiel
           ...martResult.rows.map(r => ({ ...r, chain: 'MART' })),
           ...minimartResult.rows.map(r => ({ ...r, chain: 'MINIMART' }))
         ]);
+        setUpdatedLabel([...new Set([martResult.updatedLabel, minimartResult.updatedLabel].filter(Boolean))].join(' · '));
         setNotes([['MART', martResult], ['MINIMART', minimartResult]].flatMap(([chain, r]) => (r.warnings || []).map(w => `${chain}: ${w}`)));
       })
       .catch(err => setError(err.message));
@@ -47,6 +49,7 @@ export default function Top5ChartTile({ title, martTile, minimartTile, valueFiel
         <h3 className="dashboard-tile-title">{title}</h3>
       </div>
       {error && <p className="form-error">{error}</p>}
+      {updatedLabel && <p className="form-hint">{updatedLabel}</p>}
       {!error && !rows && <p>Đang tải...</p>}
       {rows && (
         <ResponsiveContainer width="100%" height={340}>

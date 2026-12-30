@@ -73,7 +73,6 @@ const { getPoolForDataSource } = require('./dataSourcePool');
 const { todayUTC, loadLatestMeasureBefore, loadLatestMeasure, loadSumOnDate } = require('./reportFactsHelpers');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 const { loadClosedStkIds } = require('./closedStores');
-const { describeFreshness } = require('./dataFreshness');
 const { loadDonDatHangPendingReceivedByEntity } = require('./donDatHangTonKhoHelper');
 
 const RANK_WINDOWS = ['1', '7', '30', 'daily'];
@@ -106,9 +105,9 @@ function formatDateVN(d) {
 // bán (rankWindow, người xem tự chọn) VÀ tồn kho ước tính LUÔN tính tại
 // "hôm nay" (độc lập rankWindow) — periodLabel nêu RÕ CẢ 2, tránh hiểu
 // nhầm "khoảng ngày" áp dụng luôn cho số tồn kho hiển thị.
-function buildPeriodLabel(from, to, freshness) {
+function buildPeriodLabel(from, to) {
   const rangeLabel = from.getTime() === to.getTime() ? `ngày ${formatDateVN(from)}` : `từ ${formatDateVN(from)} đến ${formatDateVN(to)}`;
-  return `Xếp hạng theo doanh số bán ${rangeLabel} · ${freshness.label}`;
+  return `Xếp hạng theo doanh số bán ${rangeLabel}`;
 }
 
 // width — trọng số bề rộng cột lúc XUẤT Excel/PDF (mặc định 1 nếu bỏ
@@ -220,8 +219,7 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
     GROUP BY EntityCode
     HAVING SUM(CAST(JSON_VALUE(Measures, '$.SoLuongBan') AS DECIMAL(18,4))) > 0
   `);
-  const freshness = await describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho');
-  if (!salesResult.recordset.length) return { columns: describeColumns(definition), rows: [], warnings: freshness.warnings, periodLabel: buildPeriodLabel(from, to, freshness) };
+  if (!salesResult.recordset.length) return { columns: describeColumns(definition), rows: [], periodLabel: buildPeriodLabel(from, to) };
 
   // topSkuCodes (bản 12.78, SỬA LỖI THẬT — theo yêu cầu người dùng: "top 50
   // của từng siêu thị thì hơi ít, phải là top 50 của CHUỖI") — CỘNG DỒN số
@@ -342,7 +340,7 @@ async function runTopZeroStockReport(definition, filterValues = {}, pagination) 
   const columns = describeColumns(definition);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
   assignSttIfPresent(cappedRows, columns);
-  return { columns, rows: cappedRows, warnings: [...freshness.warnings, ...(warnings || [])], periodLabel: buildPeriodLabel(from, to, freshness) };
+  return { columns, rows: cappedRows, warnings, periodLabel: buildPeriodLabel(from, to) };
 }
 
 module.exports = { runTopZeroStockReport, resolveDateRange, RANK_WINDOWS };

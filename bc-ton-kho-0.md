@@ -72,7 +72,7 @@ Loại cả mã kho cũ lẫn mới (`MaStkCu`, `MaStkMoi`). Mã kho chưa khai 
 **Chọn chi nhánh (bản 14.97)**: Top N mặt hàng và cột "Tổng SL bán (cả chuỗi)" luôn tính trên cả chuỗi. Ô "Chi nhánh" chỉ lọc dòng hiện ra. Ví dụ 1 mã bán cả chuỗi 120, chọn 1 kho bán 30
 thì cột "Tổng SL bán (cả chuỗi)" vẫn là 120. Trước đó cột này còn 30 và danh sách Top đổi theo kho đang chọn.
 
-**Giờ của số liệu (bản 14.97)**: tiêu đề ghi "Tồn kho lấy từ DSMART lúc HH:mm dd/mm/yyyy", là giờ đồng bộ gần nhất, không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì tiêu đề
+**Giờ của số liệu (bản 16.7)**: tiêu đề ghi "Số liệu cập nhật đến HH:mm dd/mm/yyyy", là giờ job bắt đầu đọc DSMART ở lượt gần nhất, không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì tiêu đề
 ghi thêm "ĐÃ QUÁ 24 GIỜ CHƯA CẬP NHẬT" và web có câu cảnh báo. "Hôm nay", "hôm qua" tính theo giờ Việt Nam (trước đó từ 0 giờ tới 7 giờ sáng báo cáo lùi 1 ngày).
 
 **Đơn đã huỷ (bản 14.93)**: bill đã huỷ trên DSMART thì không tính, kể cả huỷ sau khi đã lên báo cáo. Huỷ trong hôm nay hoặc hôm qua thì hết trên báo cáo sau khoảng 15 đến 30 phút, ngày

@@ -185,13 +185,13 @@ nhau). Ngành hàng CHƯA xác định (chưa có dữ liệu tồn kho) rơi v�
 
 **Thời gian hiện trên từng sheet** (22/12/2026) — trên web, Excel, PDF, email:
 - Recap 2: "Doanh số từ ... đến ..." (đúng bộ lọc khoảng ngày, để trống =
-  từ 01/01 năm nay đến hôm nay) + giờ lấy số tồn kho.
-- 5 sheet còn lại: "Tồn kho lấy từ DSMART lúc HH:mm dd/mm/yyyy · Trạng thái mã
-  hàng lấy từ DSMART lúc HH:mm dd/mm/yyyy" — các sheet này là số liệu hiện tại,
-  bộ lọc khoảng ngày KHÔNG áp dụng.
-- Từ bản 14.97 đây là giờ đồng bộ gần nhất, không phải giờ mở báo cáo. Tồn kho đồng
-  bộ 15 phút 1 lần, danh mục mã hàng 4 giờ 1 lần nên ghi riêng. Nguồn nào quá 24 giờ
-  chưa đồng bộ thì ghi thêm "ĐÃ QUÁ 24 GIỜ CHƯA CẬP NHẬT" và web có câu cảnh báo.
+  từ 01/01 năm nay đến hôm nay).
+- 5 sheet còn lại: "Tồn kho và trạng thái mã hàng hiện tại". Các sheet này là số liệu
+  hiện tại, bộ lọc khoảng ngày KHÔNG áp dụng.
+- Sheet nào cũng có "Số liệu cập nhật đến HH:mm dd/mm/yyyy" (bản 16.7), là giờ đọc tồn
+  kho từ DSMART ở lượt gần nhất (15 phút 1 lần). Trạng thái mã hàng 4 giờ mới đọc 1
+  lần, doanh số 15 phút 1 lần: phần nào cũ hơn tồn kho thì ghi thêm trong ngoặc, ví dụ
+  "(trạng thái mã hàng đến 08:00)". Quá 24 giờ chưa cập nhật thì có câu cảnh báo.
 
 **Cách tính "Sku Tăng giảm sau quy hoạch gốc"** (22/12/2026, người dùng chốt):
 - Mốc so sánh là danh sách mã đang quy hoạch trên ETL. Mã không có trong danh

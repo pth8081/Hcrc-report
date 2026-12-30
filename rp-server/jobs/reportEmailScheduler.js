@@ -146,12 +146,12 @@ async function runOneReport(reportConfig, schedule) {
   // ép gì, giữ hành vi cũ (không tự ý chặn đứng lịch đang chạy tốt).
   const filterValues = resolveFilterValues(reportConfig.FilterValuesJson, definition.filters);
   filterValues.__storeScope = await ownerStoreScope(schedule.CreatedBy);
-  const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, periodLabel, displayTitle: runnerDisplayTitle, dataRange, rowLimit, noStoreReason } = await runDefinitionForExport(definition, filterValues);
+  const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, periodLabel, displayTitle: runnerDisplayTitle, dataRange, rowLimit, updatedLabel, noStoreReason } = await runDefinitionForExport(definition, filterValues);
   if (noStoreReason) throw new Error(`Người tạo lịch chưa có siêu thị nào để xem số. ${noStoreReason}`); // không gửi bảng trống
   // exportTitle/exportFileCode — xem chú thích ở routes/reports.js
   // (cùng quy ước, dùng chung lib/reportTitleDate.js).
   const heading = resolveReportHeading(definition, filterValues, {
-    displayTitle: runnerDisplayTitle, periodLabel, dataRange, rowLimit
+    displayTitle: runnerDisplayTitle, periodLabel, dataRange, rowLimit, updatedLabel
   });
   const displayTitle = heading.documentTitle;
   // columnGroups/columnSuperGroups/standaloneColumnColors LẤY TỪ KẾT QUẢ
@@ -166,7 +166,7 @@ async function runOneReport(reportConfig, schedule) {
   // nên vẫn ĐÚNG giá trị tĩnh cho mọi báo cáo khác (columnGroups/
   // columnSuperGroups ở đây LUÔN khớp definition.columnGroups/undefined như
   // cũ với các SourceType khác, xem lib/reportRunner.js/compositeReportRunner.js).
-  const exportDefinition = { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, title: displayTitle };
+  const exportDefinition = { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, title: displayTitle, sheetName: heading.title };
 
   if (schedule.DeliveryMode === 'body') {
     const isTooLong = rows.length > EMAIL_BODY_ROW_LIMIT;

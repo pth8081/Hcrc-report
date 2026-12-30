@@ -15,7 +15,7 @@
 const { loadDefinition, runDefinitionForExport } = require('./reportRunner');
 const { resolvePreset, resolveFilterValues } = require('./reportEmailFilters');
 const { ownerStoreScope } = require('./scheduleOwner');
-const { resolveReportHeading, formatDateVN } = require('./reportTitleDate');
+const { resolveReportHeading, updatedText, formatDateVN } = require('./reportTitleDate');
 const { lastYearOf } = require('./comparePeriods');
 
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -178,7 +178,7 @@ async function runPeriodComparisonCheck(alert, definition, storeScope) {
     .sort((a, b) => Math.abs(b.ChenhLechPhanTram) - Math.abs(a.ChenhLechPhanTram));
 
   return { definitionTitle: definition.title, mode: 'periodComparison', currentRange, baselineRange, compared, anomalies,
-    periodText: `Kỳ này: ${rangeText(currentRange)} · Kỳ so sánh: ${rangeText(baselineRange)}` };
+    periodText: `Kỳ này: ${rangeText(currentRange)} · Kỳ so sánh: ${rangeText(baselineRange)} · ${updatedText(current.updatedLabel)}` };
 }
 
 // __storeScope (bản 8.51, sửa lỗi rà soát bản 8.31-8.51) — ép theo phạm vi

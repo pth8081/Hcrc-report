@@ -33,7 +33,7 @@ KHÔNG cộng lại hàng nhập trong ngày — xem giải thích đầy đủ 
 
 **Không tính cửa hàng đã đóng cửa (bản 14.97)**: mã kho khai ở trang ETL "Cửa hàng đóng cửa" bị loại từ ngày sau ngày đóng cửa, cả ở ô chọn chi nhánh. Tới hết ngày đóng cửa vẫn tính bình thường. Báo cáo tồn kho không có ô chọn "Gồm cửa hàng đã đóng cửa".
 
-**Giờ của số liệu (bản 14.97)**: tiêu đề ghi "Tồn kho lấy từ DSMART lúc HH:mm dd/mm/yyyy", là giờ đồng bộ gần nhất, không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì tiêu đề
+**Giờ của số liệu (bản 16.7)**: tiêu đề ghi "Số liệu cập nhật đến HH:mm dd/mm/yyyy", là giờ job bắt đầu đọc DSMART ở lượt gần nhất, không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì tiêu đề
 ghi thêm "ĐÃ QUÁ 24 GIỜ CHƯA CẬP NHẬT" và web có câu cảnh báo. "Hôm nay", "hôm qua" tính theo giờ Việt Nam (trước đó từ 0 giờ tới 7 giờ sáng báo cáo lùi 1 ngày).
 
 **Các cột THAM KHẢO khác (TUỲ CHỌN, xem Bước 4/"Ngày nhập cuối" cho cách

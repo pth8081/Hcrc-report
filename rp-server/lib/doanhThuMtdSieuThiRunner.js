@@ -12,6 +12,8 @@ const { lastMonthOf, lastYearOf } = require('./comparePeriods');
 const reportResultCache = require('./reportResultCache');
 const { withRequestCache } = require('./reportHeavyDataCache');
 const { applyDisplayCap } = require('./reportCellFormat');
+const { describeUpdatedTo } = require('./dataFreshness');
+const { dataSourcesOf } = require('./reportDataSources');
 const {
   resolveMtdRange, pctOrNull, isKhoMaDiem, fetchB2BTrongLeByMaDiem, vietnamTodayISO, formatDateVN
 } = require('./doanhThuMtdKeHoachRunner');
@@ -403,12 +405,13 @@ async function runDoanhThuMtdSieuThiReport(definition, filterValues = {}, pagina
   // nhóm hàng (ít dòng) và nhớ 5 phút, đổi sheet không phải đọc lại. Sheet mã hàng nhiều dòng nên không nhớ lại.
   const theoMaHang = !!cache || sheet.cap === 'sku';
   const theoSieuThi = !!cache || !theoMaHang || sheet.theoSieuThi;
-  const load = () => Promise.all([
+  // Số được nhớ 5 phút nên giờ cập nhật phải nhớ cùng số, đọc trước số.
+  const load = async () => [await describeUpdatedTo(pool, dataSourcesOf({ sourceType: 'doanhThuMtdSieuThi' })), ...await Promise.all([
     loadSales(pool, { ranges, stkToStore, stkOnly, theoMaHang, theoSieuThi }),
     Promise.all(ranges.map(r => fetchB2BTrongLeByMaDiem(pool, r, stkIdLookup, b2bSkuMap, revenueStores, keyOfB2B)))
-  ]);
+  ])];
   const nhomKey = `mtdSieuThi:${JSON.stringify([ranges, stkOnly, [...stkToStore].sort(), [...b2bSkuMap].map(([ma, x]) => [ma, x.nguongGiaTri, x.maDiemApDung === 'ALL' ? 'ALL' : [...x.maDiemApDung], [...x.maDiemLoaiTru]])])}`;
-  const [data, b2b] = await (theoMaHang ? withRequestCache(cache, 'mtdSieuThi:data', load) : loadShared(nhomKey, load));
+  const [updated, data, b2b] = await (theoMaHang ? withRequestCache(cache, 'mtdSieuThi:data', load) : loadShared(nhomKey, load));
   const catalog = await withRequestCache(cache, 'mtdSieuThi:catalog', async () => buildCatalog(data.hang));
   const chuaTach = KY.map((_, i) => data.theoKho.some(r => r.Ky === i && r.ChuaTach > 0 && stkToStore.has(r.StkId)));
 
@@ -458,7 +461,7 @@ async function runDoanhThuMtdSieuThiReport(definition, filterValues = {}, pagina
   ].filter(Boolean).join(' · ');
 
   return addClosedStoresNote(
-    { columns, rows: rows.length ? [...rows, totalRow] : [], warnings, columnGroups, displayTitle: `${TITLE} — ${sheet.label}`, periodLabel, dataRange: range, rowLimit },
+    { columns, rows: rows.length ? [...rows, totalRow] : [], warnings, columnGroups, displayTitle: `${TITLE} — ${sheet.label}`, periodLabel, dataRange: range, rowLimit, updatedLabel: updated.label },
     revenueStores, ranges.map(r => isoDate(r.from)).sort()[0], { shown: [...stores.values()].filter(s => s.dongCua).length }
   );
 }

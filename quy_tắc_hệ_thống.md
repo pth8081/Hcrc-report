@@ -34,7 +34,7 @@ báo xong. Lập ngày 22/12/2026.
 
 | Số | Quy tắc | Ngoại lệ, ví dụ | Kỹ thuật |
 |---|---|---|---|
-| B1 | **Sheet nào cũng có tiêu đề và thời gian của số liệu**, trên web, Excel, PDF, email | Báo cáo tồn kho không lọc ngày thì ghi "lấy lúc HH:mm dd/mm/yyyy", là giờ đồng bộ gần nhất chứ không phải giờ mở báo cáo; số liệu cũ quá hạn thì có câu cảnh báo (bản 14.97). Báo cáo doanh thu theo mã hàng ghi thêm "Số liệu cập nhật lúc ..." khi xem hôm qua, hôm nay (bản 16.6) | CM "TIÊU ĐỀ" |
+| B1 | **Sheet nào cũng có tiêu đề, khoảng ngày lấy số và "Số liệu cập nhật đến HH:mm dd/mm/yyyy"**, trên web, Excel, PDF, email, dashboard | Áp dụng cho MỌI báo cáo (người dùng yêu cầu 30/12/2026, bản 16.7). Giờ cập nhật là giờ job bắt đầu đọc DSMART ở lượt gần nhất, không phải giờ mở báo cáo, vì job có thể chạy nhanh hay chậm. Báo cáo lấy nhiều nguồn: ghi giờ nguồn chính, nguồn nào cũ hơn thì ghi thêm trong ngoặc. Quá 24 giờ chưa cập nhật thì có câu cảnh báo. Báo cáo lấy thẳng từ API, hoặc job chưa chạy lần nào: ghi "Lấy báo cáo lúc ..." | CM "TIÊU ĐỀ" |
 | B2 | **Tên file xuất ra luôn có ngày dạng `dd.mm.yyyy`** | Không lọc ngày thì dùng ngày xuất | CM "TIÊU ĐỀ" |
 | B3 | **Báo cáo chiến dịch phải có tên chiến dịch** trong tiêu đề và tên file | Push Sale, Forecast Post, Weekly Post, và báo cáo chiến dịch làm sau này | |
 | B4 | **Báo cáo nhiều sheet bắt buộc có nút xuất gộp**, cả Excel và PDF | Kể cả báo cáo chỉ có 2 sheet. PDF quá 50.000 dòng thì báo lý do và nhắc xuất Excel (bản 14.95) | CM "NHIỀU SHEET" |

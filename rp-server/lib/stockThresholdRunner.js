@@ -35,7 +35,6 @@ const {
 const { resolveStoreScopeStkIds, loadKhoStkIds, loadDiemStkMapping, buildStkIdLookup } = require('./diemStkMapping');
 const { sumStockByStore } = require('./storeStock');
 const { loadClosedStkIds } = require('./closedStores');
-const { describeFreshness } = require('./dataFreshness');
 const { assignSttIfPresent, applyDisplayCap } = require('./reportCellFormat');
 
 async function resolvePool(definition) {
@@ -103,17 +102,13 @@ async function runStockThresholdReport(definition, filterValues = {}, pagination
     if (wantedStores.size && !wantedStores.has(storeOf(d.MaChiNhanh).key)) continue;
     candidates.push({ entityCode, ...d });
   }
-  if (!candidates.length) {
-    const { label, warnings } = await describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho'); // trống vì đồng bộ đứt lâu thì phải báo
-    return { columns: describeColumns(), rows: [], warnings, periodLabel: label };
-  }
+  if (!candidates.length) return { columns: describeColumns(), rows: [] };
   const entityCodes = candidates.map(c => c.entityCode);
 
-  const [yesterdayStockByEntity, todaySalesByEntity, lastSaleByEntity, freshness] = await Promise.all([
+  const [yesterdayStockByEntity, todaySalesByEntity, lastSaleByEntity] = await Promise.all([
     loadLatestMeasureBefore(pool, definition.stockDomain, entityCodes, 'SoLuongTon', today),
     loadSumOnDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan', today),
-    loadLatestMeasureWithDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan'),
-    describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho')
+    loadLatestMeasureWithDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan')
   ]);
 
   const rows = [];
@@ -135,7 +130,7 @@ async function runStockThresholdReport(definition, filterValues = {}, pagination
   const columns = describeColumns();
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
   assignSttIfPresent(cappedRows, columns);
-  return { columns, rows: cappedRows, warnings: [...freshness.warnings, ...(warnings || [])], periodLabel: freshness.label };
+  return { columns, rows: cappedRows, warnings };
 }
 
 module.exports = { runStockThresholdReport };

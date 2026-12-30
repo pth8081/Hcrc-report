@@ -887,7 +887,7 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
       // Friday") khi có — token "{ngayBaoCao}" không áp dụng được cho các
       // báo cáo này (field lọc không phải khoảng ngày thật, xem chú thích
       // đầu các file trên).
-      periodLabel, displayTitle: runnerDisplayTitle, dataRange, rowLimit
+      periodLabel, displayTitle: runnerDisplayTitle, dataRange, rowLimit, updatedLabel
     } = await runDefinitionForExport(definition, filters);
     // visibleColumnKeys (bản 8.97, TUỲ CHỌN — theo yêu cầu người dùng: "cho
     // phép mình chọn các trường ẩn đi khi xem báo cáo trên web hoặc xuất
@@ -922,9 +922,9 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
     // khai exportTitle thì rơi về dùng definition.title như trước (không
     // đổi hành vi cũ cho các báo cáo khác), xem scripts/seedLdtdHcrcReports.js.
     // Tiêu đề, thời gian và tên file: xem lib/reportTitleDate.js:resolveReportHeading().
-    const heading = resolveReportHeading(definition, filters, { displayTitle: runnerDisplayTitle, periodLabel, dataRange, rowLimit });
+    const heading = resolveReportHeading(definition, filters, { displayTitle: runnerDisplayTitle, periodLabel, dataRange, rowLimit, updatedLabel });
     const displayTitle = heading.documentTitle;
-    const exportDefinition = { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, title: displayTitle };
+    const exportDefinition = { ...definition, columns, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, title: displayTitle, sheetName: heading.title };
 
     if (format === 'excel') {
       // sourceType 'khachHangTuan' (bản 11.26, theo yêu cầu người dùng —
@@ -1040,7 +1040,7 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
     let fileTitle = null;
     for (const opt of sheetOptions) {
       const filters = { ...baseFilters, sheet: opt.value };
-      const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, displayTitle, periodLabel, dataRange, rowLimit } =
+      const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, displayTitle, periodLabel, dataRange, rowLimit, updatedLabel } =
         await runDefinition(definition, filters, { page: 1, pageSize: 5000 });
       // displayTitle/periodLabel (bản 11.35, theo yêu cầu người dùng —
       // "Weekly post cũng cần thể hiện thời gian... và tiêu đề tên theo
@@ -1050,7 +1050,7 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
       // dịch) nối thêm sau cùng. opt.label VẪN dùng riêng làm TÊN SHEET
       // (tab ở cuối Excel, cần ngắn) — KHÔNG lẫn với tiêu đề hiện trong
       // dòng đầu mỗi sheet.
-      const heading = resolveReportHeading(definition, filters, { displayTitle, periodLabel, dataRange, rowLimit });
+      const heading = resolveReportHeading(definition, filters, { displayTitle, periodLabel, dataRange, rowLimit, updatedLabel });
       if (!fileTitle) fileTitle = heading.fileTitle;
       const titleWithSheet = heading.title.endsWith(opt.label) ? heading.title : `${heading.title} — ${opt.label}`;
       const sheetTitle = `${titleWithSheet}${heading.titleSuffix ? ` (${heading.titleSuffix})` : ''}`;

@@ -36,7 +36,6 @@ const { loadDiemStkMapping } = require('./diemStkMapping');
 const { loadStockAlertThresholds } = require('./stockAlertThresholds');
 const { sumStockByStore } = require('./storeStock');
 const { loadClosedStkIds } = require('./closedStores');
-const { describeFreshness } = require('./dataFreshness');
 const { assignSttIfPresent } = require('./reportCellFormat');
 const { fetchSupplierInfoByMaHang } = require('./supplierLookup');
 
@@ -114,10 +113,7 @@ async function runStockAlertReport(definition, filterValues = {}) {
     if (!threshold) continue;
     candidates.push({ entityCode, ...d, threshold });
   }
-  if (!candidates.length) {
-    const { label, warnings } = await describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho'); // trống vì đồng bộ đứt lâu thì phải báo
-    return { columns: describeColumns(), rows: [], warnings, periodLabel: label };
-  }
+  if (!candidates.length) return { columns: describeColumns(), rows: [] };
   const entityCodes = candidates.map(c => c.entityCode);
 
   // Bước 4 — Y HỆT công thức đã chốt ở topSellingZeroStockRunner.js.
@@ -133,11 +129,10 @@ async function runStockAlertReport(definition, filterValues = {}) {
   // (vd domain nhập hàng tạm thời chậm) KHÔNG được làm sập CẢ báo cáo —
   // sập về Map rỗng, cột "Nhà cung cấp" rơi về giá trị admin tự khai (nếu
   // có) hoặc để trống, các cột còn lại (tồn kho/ngưỡng) vẫn hiện đúng.
-  const [yesterdayStockByEntity, todaySalesByEntity, supplierByMaHang, freshness] = await Promise.all([
+  const [yesterdayStockByEntity, todaySalesByEntity, supplierByMaHang] = await Promise.all([
     loadLatestMeasureBefore(pool, definition.stockDomain, entityCodes, 'SoLuongTon', today),
     loadSumOnDate(pool, definition.salesDomain, entityCodes, 'SoLuongBan', today),
-    fetchSupplierInfoByMaHang(pool, [...new Set(candidates.map(c => c.MaHangHienThi))]).catch(() => new Map()),
-    describeFreshness(pool, [definition.stockDomain, definition.salesDomain], 'Tồn kho')
+    fetchSupplierInfoByMaHang(pool, [...new Set(candidates.map(c => c.MaHangHienThi))]).catch(() => new Map())
   ]);
 
   const rows = [];
@@ -166,7 +161,7 @@ async function runStockAlertReport(definition, filterValues = {}) {
 
   const columns = describeColumns();
   assignSttIfPresent(rows, columns);
-  return { columns, rows, warnings: freshness.warnings, periodLabel: freshness.label };
+  return { columns, rows };
 }
 
 module.exports = { runStockAlertReport };

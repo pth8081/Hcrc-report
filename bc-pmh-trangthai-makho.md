@@ -16,7 +16,7 @@ Liệt kê từng cặp **(kho, mã hàng)** đang có hồ sơ tồn kho tại 
 **trạng thái kinh doanh** của mã hàng đó + thông tin giá/NCC theo ĐÚNG
 kho đang xem (chính xác hơn "Full Barcode" — xem mục 2).
 
-**Giờ của số liệu (bản 14.97)**: tiêu đề ghi "Số liệu lấy từ DSMART lúc HH:mm dd/mm/yyyy", là giờ đồng bộ gần nhất (job chạy 4 giờ 1 lần), không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì ghi thêm "ĐÃ
+**Giờ của số liệu (bản 16.7)**: tiêu đề ghi "Số liệu cập nhật đến HH:mm dd/mm/yyyy", là giờ job bắt đầu đọc DSMART ở lượt gần nhất (job chạy 4 giờ 1 lần), không phải giờ mở báo cáo. Quá 24 giờ chưa đồng bộ thì ghi thêm "ĐÃ
 QUÁ 24 GIỜ CHƯA CẬP NHẬT" và web có câu cảnh báo.
 
 **Trạng thái mã hàng** (`dbo.SKU_DEF.STATUS`, người dùng xác nhận bằng dữ

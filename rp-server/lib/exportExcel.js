@@ -565,7 +565,7 @@ async function addReportSheet(book, definition, rows, sheetName) {
     addReportHeader(draft, definition, rows);
     views = draft.views;
   }
-  const sheet = workbook.addWorksheet(shortenSheetName(sheetName || definition.title), views ? { views } : undefined);
+  const sheet = workbook.addWorksheet(shortenSheetName(sheetName || definition.sheetName || definition.title), views ? { views } : undefined);
   const { dataStartRow, titleCellRef } = addReportHeader(sheet, definition, rows);
 
   const sttValues = computeSttValues(rows);
@@ -713,7 +713,7 @@ async function exportMultiSheetExcel(sheets) {
   }
 
   for (const s of sheets) {
-    const name = pickUniqueName(s.sheetName || s.definition.title);
+    const name = pickUniqueName(s.sheetName || s.definition.sheetName || s.definition.title);
     await addReportSheet(book, s.definition, s.rows, name);
     if (s.chartImages && s.chartImages.length) {
       addChartImagesSheet(book, s.chartImages, pickUniqueName(`${name} - Biểu đồ`));
