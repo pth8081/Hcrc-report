@@ -72,7 +72,7 @@ async function loadCheck(program, day, requestCache) {
   const handout = await phat.loadHandout(program, mapping, { __heavyDataCache: requestCache });
   const { bills, issues, items } = await phat.filterHandout(handout, { from: day, to: day }, {});
   const stores = [...phat.sumByStore(bills, items).values()].map(s => ({ ...s, tenSieuThi: handout.nameOf(s.maDiem, s.stkId) })).sort((a, b) => String(a.maDiem || '').localeCompare(String(b.maDiem || '')));
-  return { suspects: phat.countSuspects(items), problems: phat.problemRows(items, handout.nameOf), stores, total: phat.sumTotals(stores), issued: issues.length, warnings: handout.warnings };
+  return { suspects: phat.countSuspects(items), problems: phat.problemRows(items, handout.nameOf), stores, total: phat.sumTotals(stores), issued: issues.length, warnings: [...phat.usedWarnings(handout, items), ...handout.warnings] };
 }
 
 function voucherBody(program, check) {

@@ -108,8 +108,10 @@ function decideGift({ programs, bill, owned, maDiem, loaiChuoi, cardRules, today
   return { ok: true, program, menhGia, giaTriCon: conTien, mucTang: gift.dieuKien === 0 ? { the: gift.menhGia } : { muc: levels } };
 }
 
-/** Mệnh giá được tặng theo mức LÚC PHÁT (decideGift trả ở mucTang) khi bill còn `amount` đồng. */
-function giftAtIssue(mucTang, amount) {
+/** Mệnh giá còn được giữ theo mức LÚC PHÁT (decideGift trả ở mucTang). amounts: tiền bill lúc mua và sau từng lần trả hàng; không bao giờ tăng lại, như afterReturns(). */
+const giftAtIssue = (mucTang, amounts) => Math.min(...amounts.map(a => giftForAmount(mucTang, a)));
+
+function giftForAmount(mucTang, amount) {
   if (!(amount > 0)) return 0;
   if (mucTang.the !== undefined) return mucTang.the;
   const index = levelOf(mucTang.muc, amount);

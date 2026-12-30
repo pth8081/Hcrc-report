@@ -305,7 +305,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 | Khách trả hàng, chưa thu lại voucher | Đỏ | Sau khi trả hàng, bill không còn được tặng, hoặc chỉ còn được voucher nhỏ hơn |
 | Phát trễ | Vàng | Phát sau giờ mua hơn 15 phút. Khách quay lại lấy cũng nằm ở đây, nên xem người nào phát trễ nhiều |
 | Bill được tặng, chưa phát | Cam | Bill còn được tặng mà chưa có trong sổ phát |
-| Điều kiện chương trình đổi sau khi phát | Xám | Phát đúng mức lúc đó, sau đó MKT sửa mức tặng, siêu thị, danh sách thẻ hoặc mở chương trình khác nên nay tính khác. Không phải lỗi thu ngân. Khách trả hàng thì vẫn xét theo mức lúc phát |
+| Điều kiện chương trình đổi sau khi phát | Xám | Phát đúng mức lúc đó, sau đó MKT sửa mức tặng, siêu thị, danh sách thẻ hoặc mở chương trình khác nên nay tính khác. Không phải lỗi thu ngân. Khách trả hàng thì vẫn xét theo mức lúc phát. Chương trình tạm dừng ngay sau khi phát thì cũng ghi ở đây cho tới khi chạy tiếp |
 | Đã phát, không có số bill | Xám | Thu ngân bỏ trống số bill, không đối chiếu được |
 
 **Số nghi vấn** = số dòng đỏ và vàng. Bill vừa phát chưa quá 15 phút trước lượt tính gần nhất thì chưa kết luận là phát sai.

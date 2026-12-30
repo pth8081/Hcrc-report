@@ -80,13 +80,14 @@ async function loadCardLookup(program) {
 function toBills(recordset) {
   const bills = new Map();
   for (const r of recordset.filter(x => x.Loai === 'T')) {
-    bills.set(r.TransNum, { transNum: r.TransNum, cardId: r.CardId, stkId: r.StkId, maDiem: r.MaDiem, ngay: r.Ngay, gio: r.Gio, giaTri: Number(r.GiaTri), giaTriCon: Number(r.GiaTri), menhGia: Number(r.VoucherSau), con: Number(r.VoucherSau), traLuc: null });
+    bills.set(r.TransNum, { transNum: r.TransNum, cardId: r.CardId, stkId: r.StkId, maDiem: r.MaDiem, ngay: r.Ngay, gio: r.Gio, giaTri: Number(r.GiaTri), giaTriCon: Number(r.GiaTri), menhGia: Number(r.VoucherSau), con: Number(r.VoucherSau), traLuc: null, cacMuc: [Number(r.GiaTri)] });
   }
   for (const r of recordset) {
     const bill = r.Loai === 'T' ? null : bills.get(r.BillGoc);
     if (!bill) continue;
     bill.con = Number(r.VoucherSau);
     bill.giaTriCon += Number(r.GiaTri);
+    bill.cacMuc.push(bill.giaTriCon);
     bill.traLuc = `${r.Ngay} ${r.Gio}`;
   }
   return bills;
@@ -140,7 +141,7 @@ async function buildHandout(program, mapping) {
     const maDiem = maDiemOfStk.get(v.stkId) || null;
     add('tieuChuaPhat', { ngay: v.ngay, maDiem, stkId: v.stkId, maVoucher, menhGia: v.menhGia, chiTiet: `Tiêu ngày ${dateVN(v.ngay)} ${v.quaApp ? 'qua app của đối tác' : `tại ${nameOf(maDiem, v.stkId)}`}` });
   }
-  if (items.length && program.doiSoatTu > program.tuNgay) warnings.push(`Chương trình chỉ đối soát từ ${dateVN(program.doiSoatTu)}. Voucher đã phát trước ngày đó mà nay mới tiêu cũng hiện "Đã tiêu, chưa phát cho bill nào" nếu nằm trong dải mã đã khai. Ở trang ETL chỉ khai dải của các tờ chưa phát tính tới ngày đó.`);
+  const nhacDoiSoat = program.doiSoatTu > program.tuNgay ? `Chương trình chỉ đối soát từ ${dateVN(program.doiSoatTu)}. Voucher đã phát trước ngày đó mà nay mới tiêu cũng hiện "Đã tiêu, chưa phát cho bill nào" nếu nằm trong dải mã đã khai. Ở trang ETL chỉ khai dải của các tờ chưa phát tính tới ngày đó.` : null;
 
   for (const x of issues) {
     x.phatVn = vnText(x.phatLuc);
@@ -158,7 +159,7 @@ async function buildHandout(program, mapping) {
     // MKT sửa điều kiện, danh sách thẻ hoặc mở thêm chương trình sau khi phát: không phải thu ngân phát sai. Vì vậy xét theo mức tặng LÚC PHÁT, không theo mức đang khai.
     const doi = (tinh) => add('doiDieuKien', { ...base, ngay: x.phatVn.slice(0, 10), chiTiet: `Đã phát ${vn(x.menhGia)} đ, ${tinh}${tieu}` });
     const ledgerBill = bill || elsewhere.get(x.transNum);
-    const dungMuc = ledgerBill ? (x.mucTang ? giftAtIssue(x.mucTang, ledgerBill.giaTriCon) : ledgerBill.con) : null;
+    const dungMuc = ledgerBill ? (x.mucTang ? giftAtIssue(x.mucTang, ledgerBill.cacMuc) : ledgerBill.con) : null;
     if (ledgerBill && ledgerBill.traLuc && dungMuc < x.menhGia) {
       x.chuaThuLai = true;
       add('chuaThuLai', { ...base, ngay: ledgerBill.traLuc.slice(0, 10), chiTiet: `${ledgerBill.giaTriCon > 0 ? `Bill chỉ còn ${vn(ledgerBill.giaTriCon)} đ` : 'Bill đã trả hết hoặc đã huỷ'}, ${dungMuc ? `chỉ được voucher ${vn(dungMuc)} đ` : 'không còn được tặng'}${tieu}` });
@@ -166,6 +167,7 @@ async function buildHandout(program, mapping) {
       if (bill.con !== x.menhGia && dungMuc === x.menhGia) doi(`nay chương trình tính ${vn(bill.con)} đ`);
       else if (bill.con !== x.menhGia) add('phatSai', { ...base, ngay: x.phatVn.slice(0, 10), chiTiet: `Đã phát ${vn(x.menhGia)} đ, chương trình tính ${vn(bill.con)} đ` });
     } else if (ledgerBill) doi('nay bill thuộc chương trình khác');
+    else if (!program.isActive) doi('chương trình đang tạm dừng nên chưa tính bill này');
     else if (program.lastRunAt && x.phatLuc < new Date(program.lastRunAt - JOB_LAG_MS)) { // bill vừa phát thì chưa vội kết luận
       const loaiChuoi = (mapping.get(x.maDiem) || {}).loaiChuoi;
       if (qualifiesNow(program, { ngay: x.billNgay, gio: x.billGio, giaTri: x.giaTriBill }, x.maDiem, loaiChuoi, cardRuleOf(x.cardId, x.billNgay))) add('phatSai', { ...base, ngay: x.phatVn.slice(0, 10), chiTiet: `Bill không có trong danh sách được tặng của chương trình${tieu}` });
@@ -187,8 +189,11 @@ async function buildHandout(program, mapping) {
   const nghi = new Set(items.filter(i => i.nghi && i.transNum).map(i => i.transNum));
   for (const b of bills.values()) b.nghiVan = nghi.has(b.transNum);
   items.sort((a, b) => THU_TU.indexOf(a.loai) - THU_TU.indexOf(b.loai) || a.ngay.localeCompare(b.ngay) || String(a.maDiem || '').localeCompare(String(b.maDiem || '')) || a.transNum.localeCompare(b.transNum) || a.maVoucher.localeCompare(b.maVoucher));
-  return { bills, issues, items, warnings, nameOf, duSoVoucher: duSo };
+  return { bills, issues, items, warnings, nameOf, duSoVoucher: duSo, nhacDoiSoat };
 }
+
+/** Lời nhắc riêng cho các dòng "Đã tiêu, chưa phát" đang hiện (items đã lọc). */
+const usedWarnings = (handout, items) => (handout.nhacDoiSoat && items.some(i => i.loai === 'tieuChuaPhat') ? [handout.nhacDoiSoat] : []);
 
 /** Nhiều sheet trong 1 lượt xuất gộp thì chỉ đọc 1 lần. */
 const loadHandout = (program, mapping, filterValues) => withRequestCache(filterValues.__heavyDataCache, `phatVoucher:${program.id}`, () => buildHandout(program, mapping));
@@ -317,5 +322,5 @@ async function filterHandout(handout, range, filterValues) {
 }
 
 module.exports = {
-  LATE_MINUTES, VAN_DE, TINH_TRANG_OPTIONS, loadHandout, filterHandout, matchStatus, DETAIL_COLUMNS, detailOf, PROBLEM_COLUMNS, countSuspects, problemRows, STORE_COLUMNS, sumByStore, sumTotals, PERSON_COLUMNS, sumByPerson, personTotal
+  LATE_MINUTES, usedWarnings, VAN_DE, TINH_TRANG_OPTIONS, loadHandout, filterHandout, matchStatus, DETAIL_COLUMNS, detailOf, PROBLEM_COLUMNS, countSuspects, problemRows, STORE_COLUMNS, sumByStore, sumTotals, PERSON_COLUMNS, sumByPerson, personTotal
 };

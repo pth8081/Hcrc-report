@@ -408,6 +408,7 @@ async function runHandoutSheet({ base, sheet, handout, range, filterValues, pagi
   if (filterValues.trangThai) warnings.push('Ô "Trạng thái" không áp dụng cho sheet này.');
   const { issues, items } = await phat.filterHandout(handout, range, filterValues);
   const problems = sheet.value === 'doiChieu';
+  if (problems) warnings.push(...phat.usedWarnings(handout, items));
   const columns = problems ? phat.PROBLEM_COLUMNS : phat.PERSON_COLUMNS;
   const rows = problems ? phat.problemRows(items, handout.nameOf) : phat.sumByPerson(issues, handout.nameOf);
   const capped = applyDisplayCap(rows, pagination);
