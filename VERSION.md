@@ -57,6 +57,15 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 17.6 — "Phát voucher": nút xác nhận không chờ nút "Tìm bill"
+
+Người dùng chốt 30/12/2026.
+
+- Quét voucher và nhập đủ 8 số cuối của bill là nút "Xác nhận đã phát voucher" sáng. Bấm xác nhận thì hệ thống tự tìm bill rồi lưu.
+- Không tìm thấy bill: hiện dòng "Cần lưu chính xác 8 số cuối của bill" kèm số vừa nhập, bấm xác nhận lần nữa thì phát.
+- Bill đã nhận voucher, không đủ điều kiện, sai mệnh giá, số không phải bill bán lẻ hoặc sai tháng: vẫn chặn và nói lý do.
+- Nút "Tìm bill" vẫn còn, để xem bill trước khi xác nhận.
+
 ## 17.5 — "Phát voucher": chỉ yêu cầu 8 số cuối của bill
 
 Người dùng chốt 30/12/2026: chỉ báo nhập 8 số cuối, để thu ngân khỏi rối.

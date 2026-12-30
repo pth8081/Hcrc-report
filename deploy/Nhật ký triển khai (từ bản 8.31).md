@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 17.6 — "Phát voucher": nút xác nhận không chờ nút "Tìm bill"
+
+**Đang ở bản 17.3 hoặc 17.4 thì phải chạy bước 1 của bản 17.5 (ngay bên dưới) trước khi khởi động lại.** Đã chạy rồi thì bỏ qua, bản này không đổi CSDL.
+
+1. Up code, kiểm tra ra số lớn hơn 0: `grep -c "Cần lưu chính xác 8 số cuối" /opt/Hcrc-report/rp-user/src/modules/voucher-issue/VoucherIssuePage.jsx`.
+2. `cd /opt/Hcrc-report/rp-user && npm run build`. Đang ở bản 17.3 trở về trước thì build thêm `etl-admin`.
+3. `sudo -u hcrc -H pm2 restart hcrc-rp-server`. Không cần khởi động lại `hcrc-etl`.
+
+Kiểm tra: mở "Phát voucher", quét 1 voucher, nhập `12999999` (sang tháng 1 thì `01999999`): nút xác nhận sáng. Bấm "Tìm bill": hiện dòng "Cần lưu chính xác 8 số cuối của bill". Đừng bấm xác nhận.
+
+---
+
 ## 17.5 — "Phát voucher": chỉ yêu cầu 8 số cuối của bill
 
 Máy chủ phải lên bản 17.3 trở lên trước. Chưa lên bản 17.4 thì lên thẳng bản này, chỉ cần các bước dưới đây. **Bước 1 phải chạy trước khi khởi động lại.**

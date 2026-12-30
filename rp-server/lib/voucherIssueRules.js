@@ -140,7 +140,7 @@ function readTypedBill(value) {
 }
 /** Số này có thể là của 1 bill vừa mua mà chưa về trung tâm không. Trả lý do không nhận, null = được. */
 function unseenBillProblem(so, today) {
-  if (isFull(so) && so.slice(5, 8) !== '221') return 'Số này không phải bill bán lẻ. Kiểm tra lại số trên bill của khách.';
+  if (isFull(so) && so.slice(5, 8) !== '221') return 'Số này không phải bill bán lẻ. Nhập 8 số cuối in trên bill của khách.';
   const recent = [today, addDays(today, -1)];
   const ok = isFull(so) ? recent.some(d => so.slice(8, 12) === d.slice(2, 4) + d.slice(5, 7)) : recent.some(d => so.slice(0, 2) === d.slice(5, 7));
   return ok ? null : `Không có bill này. 8 số cuối của bill mua hôm nay phải bắt đầu bằng ${today.slice(5, 7)}. Kiểm tra lại số trên bill của khách.`;

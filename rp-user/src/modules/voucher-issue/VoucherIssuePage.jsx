@@ -1,6 +1,7 @@
 // modules/voucher-issue/VoucherIssuePage.jsx — Trang "Phát voucher" cho thu ngân (bản 17.0, bc-tich-diem.md mục 1.13).
 // Quét voucher bằng máy quét (đang ở ô nào cũng nhận) hoặc camera, gõ tay vẫn được nhưng ghi lại là gõ tay. Trang chỉ phát và ghi nhận, không thu hồi (người dùng chốt 30/12/2026).
 // Chỉ yêu cầu 8 số cuối của bill. Bill của khách chưa về máy chủ thì vẫn phát theo 8 số đó, máy chủ ghép với bill khi bill về (bản 17.5).
+// Nút xác nhận không chờ nút "Tìm bill": chưa tìm thì tự tìm rồi lưu; không thấy bill thì nhắc so lại 8 số cuối và bấm xác nhận lần nữa (bản 17.6).
 // Mọi điều kiện do máy chủ kiểm tra, trang chỉ hiện kết quả.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
@@ -55,6 +56,7 @@ export default function VoucherIssuePage() {
   const billRef = useRef(null);
   const phoneRef = useRef(null);
   const billOk = useRef(false); // bill đang chọn, đọc được cả sau khi chờ máy chủ trả lời
+  const askedAt = useRef(0); // lúc vừa hiện kết quả tự tìm: bấm đúp chuột thì không tính là đã đọc và xác nhận
   const before = useRef(null); // nội dung các ô ngay trước khi quét, để trả lại phần máy quét gõ nhầm vào
 
   useEffect(() => {
@@ -71,7 +73,8 @@ export default function VoucherIssuePage() {
   const unseen = chuaVe && chosen === NHU_DA_NHAP;
   billOk.current = !!bill?.ok || unseen;
   const wrongValue = bill?.ok && voucher && voucher.menhGia !== bill.menhGia;
-  const ready = !!voucher && (so.trim() ? unseen || (!!bill?.ok && !wrongValue) : !billRequired);
+  const searchFirst = !!so.trim() && !bills; // chưa tìm bill: bấm xác nhận thì tự tìm
+  const ready = !!voucher && (searchFirst ? /\d{8}$/.test(so.trim()) && !billError : so.trim() ? unseen || (!!bill?.ok && !wrongValue) : !billRequired);
 
   function resetVoucher() { lookup.current.code += 1; setChecking(false); setVoucher(null); setVoucherError(''); }
   function resetBills() { lookup.current.bill += 1; setFinding(false); setBills(null); setChuaVe(false); setGhiChu(''); setPick(false); setChosen(''); setBillError(''); }
@@ -136,24 +139,27 @@ export default function VoucherIssuePage() {
   }
   useBarcodeScanner({ enabled: !!maDiem, onStart: () => { before.current = { code, cachNhap, voucher, voucherError, checking, so, bills, chuaVe, ghiChu, pick, chosen, billError, finding, phone, saving }; }, onScan });
 
+  /** Trả kết quả tìm, null = không tìm được hoặc số bill đã đổi. */
   async function findBill(value = so) {
-    if (!value.trim()) return;
+    if (!value.trim()) return null;
     resetBills();
     const turn = lookup.current.bill;
     setFinding(true);
     setSaveError('');
     try {
       const data = await api.post('/voucher-issue/bills', { so: value, maDiem });
-      if (turn !== lookup.current.bill) return;
+      if (turn !== lookup.current.bill) return null;
       setBills(data.bills);
       setChuaVe(!!data.chuaVe);
       if (!data.bills.length) { setChosen(NHU_DA_NHAP); phoneRef.current?.focus(); }
       else if (data.chon) { setChosen(data.chon); phoneRef.current?.focus(); }
       else { setPick(true); setGhiChu(data.ghiChu || ''); }
+      return data;
     } catch (err) {
-      if (turn !== lookup.current.bill) return;
+      if (turn !== lookup.current.bill) return null;
       setBillError(err.message);
       billRef.current?.select();
+      return null;
     } finally {
       if (turn === lookup.current.bill) setFinding(false);
     }
@@ -161,11 +167,18 @@ export default function VoucherIssuePage() {
 
   async function save(e) {
     e.preventDefault();
-    if (saving || !ready) return;
+    if (saving || !ready || Date.now() - askedAt.current < 700) return;
     setSaving(true);
     setSaveError('');
     try {
-      const data = await api.post('/voucher-issue', { code, cachNhap, transNum: so.trim() && !unseen ? chosen : '', ...(unseen ? { soBillNhap: so, daXem: bills.map(b => b.transNum) } : {}), soDienThoai: phone, maDiem });
+      let transNum = so.trim() && !unseen ? chosen : '';
+      if (searchFirst) {
+        const found = await findBill();
+        const only = found?.bills.find(b => b.transNum === found.chon);
+        if (!only?.ok || only.menhGia !== voucher.menhGia) { askedAt.current = Date.now(); return; } // trang đã hiện lý do, hoặc nhắc so lại 8 số cuối rồi bấm xác nhận
+        transNum = only.transNum;
+      }
+      const data = await api.post('/voucher-issue', { code, cachNhap, transNum, ...(unseen ? { soBillNhap: so, daXem: bills.map(b => b.transNum) } : {}), soDienThoai: phone, maDiem });
       setInfo(old => ({ ...old, homNay: data.homNay }));
       clearForm();
       setDone(`Đã phát voucher ${data.maVoucher}, ${vn(data.menhGia)} đ, ${data.transNum ? `cho bill ${data.transNum}` : data.soBillNhap ? `cho bill ...${data.soBillNhap.slice(-8)}, bill về sẽ tự đối soát` : 'không nhập số bill'}. Đưa voucher cho khách.`);
@@ -226,7 +239,7 @@ export default function VoucherIssuePage() {
                   ref={billRef} value={so} readOnly={saving} maxLength={20} autoComplete="off" aria-label="Số cuối của bill" placeholder="Vd 12011725" style={BIG_INPUT}
                   onChange={e => { setSo(e.target.value); resetBills(); }}
                 />
-                <button type="submit" disabled={finding || !so.trim()}>{finding ? 'Đang tìm...' : 'Tìm bill'}</button>
+                <button type="submit" disabled={finding || saving || !so.trim()}>{finding ? 'Đang tìm...' : 'Tìm bill'}</button>
               </div>
               <p className="hint" style={{ margin: '0 0 8px' }}>Bill in 248TG22126<b>12011725</b> thì nhập <b>12011725</b>.</p>
             </form>
@@ -240,10 +253,14 @@ export default function VoucherIssuePage() {
           </div>
 
           <div style={CARD}>
-            <h3 style={{ marginTop: 0 }}>{bills && !bills.length ? 'Bill chưa về máy chủ' : pick ? 'Chọn đúng bill của khách' : 'Bill tìm được'}</h3>
-            {!bills && <p className="muted">Chưa tìm bill.</p>}
+            <h3 style={{ marginTop: 0 }}>{bills && !bills.length ? 'Chưa tìm thấy bill' : pick ? 'Chọn đúng bill của khách' : 'Bill tìm được'}</h3>
+            {!bills && <p className="muted">{ready && searchFirst ? 'Bấm xác nhận, hệ thống tự tìm bill. Muốn xem bill trước thì bấm "Tìm bill".' : 'Chưa tìm bill.'}</p>}
             {bills && !bills.length && (
-              <p className="form-warning" style={{ fontSize: 14 }}>Chưa thấy bill <b>...{so.trim().slice(-8)}</b>. <b>Vẫn phát được.</b> So lại 8 số cuối và xem trên bill in khách được tặng voucher bao nhiêu tiền. Bill về hệ thống tự đối soát.</p>
+              <div className="form-warning" style={{ fontSize: 14 }}>
+                Cần lưu chính xác 8 số cuối của bill:
+                <b style={{ display: 'block', fontSize: 26, letterSpacing: 2, margin: '4px 0' }}>{so.trim().slice(-8)}</b>
+                So với bill in của khách. Đúng số và đúng mệnh giá voucher thì bấm xác nhận phát. Bill về hệ thống tự đối soát.
+              </div>
             )}
             {pick && (
               <>
@@ -280,7 +297,7 @@ export default function VoucherIssuePage() {
             {wrongValue && <p className="form-error" style={{ fontSize: 14 }}>Tờ đang quét mệnh giá {vn(voucher.menhGia)} đ, bill được tặng {vn(bill.menhGia)} đ. Quét lại tờ {vn(bill.menhGia)} đ.</p>}
             {saveError && <p className="form-error" style={{ fontSize: 14 }}>{saveError}</p>}
             <div className="inline-actions" style={{ marginTop: 14 }}>
-              <button type="submit" form="phat-voucher" disabled={saving || !ready} style={{ fontSize: 16, padding: '10px 18px' }}>{saving ? 'Đang lưu...' : 'Xác nhận đã phát voucher'}</button>
+              <button type="submit" form="phat-voucher" disabled={saving || !ready} style={{ fontSize: 16, padding: '10px 18px' }}>{saving ? (finding ? 'Đang tìm bill...' : 'Đang lưu...') : 'Xác nhận đã phát voucher'}</button>
               <button type="button" onClick={() => { clearForm(); setDone(''); }} disabled={saving}>Làm lại</button>
             </div>
           </div>
