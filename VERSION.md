@@ -57,6 +57,18 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 17.0 — Phát voucher giấy ở quầy, tự đối soát và gửi email cho MKT
+
+Người dùng xác nhận demo 30/12/2026. Chỉ dùng cho chương trình tặng voucher. Không ghi gì vào DSMART.
+
+- **Trang mới "Phát voucher"** trên trang báo cáo cho thu ngân: quét mã voucher, nhập 6 hoặc 8 số cuối của bill, số điện thoại không bắt buộc, bấm xác nhận. Siêu thị lấy theo tài khoản. 1 bill nhận 1 voucher, 1 voucher phát 1 lần. Có nút "Thu lại voucher".
+- **Nhập số bill bắt buộc hay không khai theo từng chương trình, mặc định không bắt buộc** (người dùng yêu cầu 30/12/2026).
+- **Chương trình tặng voucher tính cả khách không có thẻ.** Trước đây chỉ tính bill quẹt thẻ. Chương trình tích điểm không đổi.
+- **Báo cáo đổi tên** thành "Chương trình tặng voucher - tích điểm khách hàng". Thêm sheet "Đối chiếu phát voucher", "Theo người phát", các cột tình trạng phát và ô lọc "Tình trạng phát voucher".
+- **Email 7h30 sáng** của chương trình voucher là kết quả đối soát ngày hôm trước.
+- ETL, trang "Chương trình tích điểm": khai dải mã voucher, số ngày khách được nhận, bắt buộc nhập số bill.
+- CSDL: 3 cột mới ở `dwh.LoyaltyPrograms`, bảng mới `app.VoucherIssues`, menu mới `phat-voucher`. Chi tiết: `bc-tich-diem.md` mục 1.13.
+
 ## 16.9 — Trang nhập chỉ tiêu: nút xoá nằm trên đầu bảng, "Thay toàn bộ" thay đúng cả danh sách
 
 - **Nút "Xoá ... đã chọn" nằm ngay trên bảng** ở mọi trang nhập chỉ tiêu/danh mục của etl-admin, không phải kéo xuống cuối.

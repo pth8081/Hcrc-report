@@ -182,6 +182,9 @@ const PROBLEM_COLUMNS = [
   { key: 'nguoiPhat', label: 'Người phát', width: 1.3 },
   { key: 'chiTiet', label: 'Chi tiết', width: 2.6 }
 ];
+/** Số nghi vấn, không tính bill chưa phát và voucher phát không có số bill (2 loại này là chuyện bình thường). */
+const countSuspects = (items) => items.filter(i => i.nghi).length;
+
 const problemRows = (items, nameOf) => items.map(i => ({
   vanDe: i.label, ngay: dateVN(i.ngay), tenSieuThi: nameOf(i.maDiem, i.stkId), soBill: i.transNum, maVoucher: i.maVoucher, menhGia: i.menhGia, nguoiPhat: i.nguoiPhat, chiTiet: i.chiTiet, __rowFillColor: i.mau
 }));
@@ -268,5 +271,5 @@ async function filterHandout(handout, range, filterValues) {
 }
 
 module.exports = {
-  LATE_MINUTES, VAN_DE, TINH_TRANG_OPTIONS, loadHandout, filterHandout, matchStatus, DETAIL_COLUMNS, detailOf, PROBLEM_COLUMNS, problemRows, STORE_COLUMNS, sumByStore, sumTotals, PERSON_COLUMNS, sumByPerson, personTotal
+  LATE_MINUTES, VAN_DE, TINH_TRANG_OPTIONS, loadHandout, filterHandout, matchStatus, DETAIL_COLUMNS, detailOf, PROBLEM_COLUMNS, countSuspects, problemRows, STORE_COLUMNS, sumByStore, sumTotals, PERSON_COLUMNS, sumByPerson, personTotal
 };

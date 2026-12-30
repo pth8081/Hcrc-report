@@ -71,7 +71,7 @@ async function loadCheck(program, day, requestCache) {
   const handout = await phat.loadHandout(program, mapping, { __heavyDataCache: requestCache });
   const { bills, issues, items } = await phat.filterHandout(handout, { from: day, to: day }, {});
   const stores = [...phat.sumByStore(bills, items).values()].map(s => ({ ...s, tenSieuThi: handout.nameOf(s.maDiem, s.stkId) })).sort((a, b) => String(a.maDiem || '').localeCompare(String(b.maDiem || '')));
-  return { problems: phat.problemRows(items, handout.nameOf), stores, total: phat.sumTotals(stores), issued: issues.length, warnings: handout.warnings };
+  return { suspects: phat.countSuspects(items), problems: phat.problemRows(items, handout.nameOf), stores, total: phat.sumTotals(stores), issued: issues.length, warnings: handout.warnings };
 }
 
 function voucherBody(program, check) {
@@ -124,7 +124,7 @@ async function sendProgramMail(program, day, { today, stale }) {
   const { attachment, detail } = await buildWorkbook(program, day, requestCache);
   await sendMail({
     to: program.emails,
-    subject: check ? `[${program.name}] Đối soát phát voucher ngày ${formatDateVN(day, '.')}: ${check.problems.length ? `${vn(check.problems.length)} trường hợp cần xem` : 'không có vấn đề'}${closed ? ' (chương trình đã đóng)' : ''}` : `[${program.name}] ${closed ? 'Chương trình đã đóng, báo cáo' : 'Báo cáo'} ngày ${formatDateVN(day, '.')}`,
+    subject: check ? `[${program.name}] Đối soát phát voucher ngày ${formatDateVN(day, '.')}: ${check.suspects ? `${vn(check.suspects)} trường hợp cần xem` : 'không có nghi vấn'}${closed ? ' (chương trình đã đóng)' : ''}` : `[${program.name}] ${closed ? 'Chương trình đã đóng, báo cáo' : 'Báo cáo'} ngày ${formatDateVN(day, '.')}`,
     text: `Chương trình tặng voucher - tích điểm khách hàng "${program.name}" ngày ${formatDateVN(day, '/')}. Xem file kèm.`,
     html: buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, stale, check }),
     attachments: [attachment]

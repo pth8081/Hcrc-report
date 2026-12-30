@@ -279,7 +279,7 @@ cáo có câu nhắc nêu mã nào chưa có bill. Nếu trang báo tự lấy l
 Quyền xem: `loyalty-programs`
 Tài liệu: `bc-tich-diem.md`
 
-**Dùng cho:** "Chương trình tặng voucher - tích điểm khách hàng" (menu Báo cáo MKT). **Bản này mới tính thử, chưa ghi điểm vào DSMART.** Chỉ tính bill bán lẻ có quẹt thẻ, không tính bill bán buôn.
+**Dùng cho:** "Chương trình tặng voucher - tích điểm khách hàng" (menu Báo cáo MKT). **Bản này mới tính thử, chưa ghi điểm vào DSMART.** Tích điểm chỉ tính bill bán lẻ có quẹt thẻ. Tặng voucher tính mọi bill bán lẻ, kể cả khách không có thẻ. Không tính bill bán buôn.
 
 | Ô | Ý nghĩa |
 |---|---|
@@ -287,12 +287,15 @@ Tài liệu: `bc-tich-diem.md`
 | Siêu thị áp dụng | Tất cả, chỉ Mart, chỉ Mini Mart, hoặc chọn từng siêu thị. Không tính Kho |
 | Hình thức tặng | **Tích điểm theo %**, hoặc **Tặng voucher theo mệnh giá**. Chương trình đã bắt đầu thì không đổi được, phải kết thúc rồi nhân bản |
 | Điều kiện | Bill từ X đến dưới Y được hưởng p%, hoặc được 1 voucher mệnh giá đã khai. Để trống Y là "trở lên". Các khoảng tiền không được chồng nhau |
-| Khách áp dụng | Tất cả khách có thẻ, hoặc chỉ các thẻ trong danh sách. Chọn danh sách thì lưu chương trình trước, rồi thêm thẻ ở khung bên dưới |
+| Khách áp dụng | Tất cả khách (tích điểm: khách có thẻ; tặng voucher: cả khách không có thẻ), hoặc chỉ các thẻ trong danh sách. Chọn danh sách thì lưu chương trình trước, rồi thêm thẻ ở khung bên dưới |
 | % DSMART đang tự tích | **Nên để trống**: hệ thống tự nhận DSMART đã tích bao nhiêu % ở từng bill và cộng cho đủ, thẻ 1% hay 2% đều đúng tổng đã khai. Nhập số thì mọi thẻ được cộng thêm như nhau |
 | Khách được hưởng % | **Tổng điểm khách nhận, đã gồm phần DSMART.** Khai 5%, DSMART 1% thì chương trình cộng 4%. Khách trả hàng thì chương trình chỉ trừ 4%, còn 1% DSMART tự trừ. 1 điểm = 1 đồng |
 | Điểm tối đa 1 bill | Để trống là không giới hạn |
 | Cho trả hàng trong bao nhiêu ngày | Khách trả hàng trong số ngày này, tính từ ngày mua, thì tự trừ điểm đã tích. Mặc định 7 |
-| Email người quản lý | Nhận báo cáo ngày hôm trước lúc 7h30 sáng, và thông báo khi chương trình đóng |
+| Dải mã voucher | Chỉ có ở tặng voucher. Mã đầu và mã cuối của các tờ dành cho chương trình này. Có khai thì báo cáo mới tìm ra voucher đã tiêu mà chưa phát cho bill nào |
+| Khách được nhận voucher trong bao nhiêu ngày | Chỉ có ở tặng voucher. Tính từ ngày mua, mặc định 7 |
+| Bắt buộc thu ngân nhập số bill khi phát voucher | Chỉ có ở tặng voucher, **mặc định không bắt buộc**. Không bắt buộc thì voucher phát không có số bill không đối chiếu được, báo cáo có cột đếm riêng |
+| Email người quản lý | Nhận báo cáo ngày hôm trước lúc 7h30 sáng, và thông báo khi chương trình đóng. Chương trình tặng voucher: thư là kết quả đối soát phát voucher |
 
 - **"Tính thử, dự phóng điểm phải trả"**: chọn dải ngày lấy bill, chọn được các tháng cũ, ví dụ cùng đợt này năm trước. Có số điểm trung bình 1 ngày và dự phóng cho cả chương trình đang khai. Báo thiếu số liệu ngày nào thì ngày đó không nằm trong số tính.
   Cho xem trước bao nhiêu bill đạt, bao nhiêu điểm, trên bill thật, và DSMART thực tế đang tích bao nhiêu %. Không lưu gì.
@@ -301,6 +304,7 @@ Tài liệu: `bc-tich-diem.md`
 - **Chương trình tặng voucher** (bản 15.9): mỗi bill đạt điều kiện được 1 voucher. **Không đồng bộ gì sang DSMART, hệ thống luôn chặn**, voucher chỉ lên báo cáo. Bill nằm trong cả chương trình tích điểm và chương trình voucher thì được cả hai.
   Khách trả 1 phần thì xét lại theo số tiền còn lại: bill 2.150.000 được voucher 100.000, trả 1.300.000 còn 850.000 thì chỉ còn voucher 50.000, báo cáo ghi thu hồi 50.000. Trả hết hoặc huỷ bill thì thu hồi cả voucher.
   Danh sách thẻ dùng cột `MenhGia` thay cho `PhanTram`: thẻ có mệnh giá riêng thì mọi bill của thẻ được đúng mệnh giá đó. Không có ô "% DSMART đang tự tích" và "Điểm tối đa 1 bill".
+- **Phát voucher ở quầy** (bản 17.0): thu ngân vào trang báo cáo, menu "Phát voucher", quét voucher và nhập số cuối của bill. Kết quả đối soát ở báo cáo "Chương trình tặng voucher - tích điểm khách hàng", sheet "Đối chiếu phát voucher" và "Theo người phát". Chi tiết: `bc-tich-diem.md` mục 1.13.
 - **"Kết thúc chương trình"**: đóng ngay, không mở lại được. **"Tạm dừng"**: chạy tiếp được và tính bù.
 - Đóng rồi thì bill mua sau giờ đóng không được tích, chỉ trừ điểm bill trả trong số ngày đã khai. Bill mua trước giờ đóng mà về máy chủ chậm thì vẫn được tích trong 2 ngày.
 - **Job đồng bộ tự bật khi chương trình mở, tự tắt khi không còn chương trình nào cần chạy.** Muốn dừng hẳn bằng tay: vào trang "Đồng bộ", tắt job "Tích điểm theo chương trình".

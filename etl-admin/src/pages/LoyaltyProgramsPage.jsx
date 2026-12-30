@@ -504,6 +504,8 @@ export default function LoyaltyProgramsPage() {
             ))}
             <div className="inline-actions">
               <button type="button" onClick={() => set({ daiVoucher: [...form.daiVoucher, { tu: '', den: '' }] })}>+ Thêm dải mã voucher</button>
+            </div>
+            <div className="inline-actions">
               <label>Khách được nhận voucher trong bao nhiêu ngày
                 <input inputMode="numeric" value={form.soNgayNhan} onChange={e => set({ soNgayNhan: digits(e.target.value) })} placeholder="7" style={{ width: 120 }} />
               </label>

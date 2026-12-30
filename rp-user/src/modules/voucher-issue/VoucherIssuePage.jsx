@@ -10,7 +10,8 @@ const timeVN = (value) => new Date(value).toLocaleTimeString('vi-VN', { hour: '2
 const agoText = (minutes) => (minutes < 60 ? `${minutes} phút trước` : minutes < 1440 ? `${Math.floor(minutes / 60)} giờ trước` : `${Math.floor(minutes / 1440)} ngày trước`);
 const tail = (transNum) => (transNum ? `...${transNum.slice(-6)}` : 'không nhập');
 
-const BIG_INPUT = { fontSize: 20, padding: '10px 12px', width: '100%', maxWidth: 380 };
+const BIG_INPUT = { fontSize: 20, padding: '10px 12px', width: '100%', minWidth: 0, flex: 1 };
+const INPUT_ROW = { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 };
 const CARD = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, padding: '16px 18px', flex: '1 1 340px', minWidth: 0 };
 const TAG = { fontSize: 11, fontWeight: 600, borderRadius: 5, padding: '2px 7px', marginLeft: 6 };
 const REQUIRED = { ...TAG, background: '#fdecea', color: '#b3261e' };
@@ -156,7 +157,7 @@ export default function VoucherIssuePage() {
           <div style={CARD}>
             <form onSubmit={checkVoucher}>
               <h3 style={{ marginTop: 0 }}>1. Quét mã vạch voucher <span style={REQUIRED}>bắt buộc</span></h3>
-              <div className="inline-actions">
+              <div style={INPUT_ROW}>
                 <input
                   ref={codeRef} value={code} maxLength={30} autoComplete="off" aria-label="Mã voucher" placeholder="Quét hoặc gõ mã" style={BIG_INPUT}
                   onChange={e => { setCode(e.target.value); setVoucher(null); setVoucherError(''); }} onBlur={() => { if (code.trim() && !voucher && !voucherError) checkVoucher(); }}
@@ -169,7 +170,7 @@ export default function VoucherIssuePage() {
 
             <form onSubmit={findBill}>
               <h3>2. Nhập 6 hoặc 8 số cuối của bill <span style={billRequired ? REQUIRED : OPTIONAL}>{billRequired ? 'bắt buộc' : 'không bắt buộc'}</span></h3>
-              <div className="inline-actions">
+              <div style={INPUT_ROW}>
                 <input
                   ref={billRef} value={so} maxLength={20} autoComplete="off" aria-label="Số cuối của bill" placeholder="Vd 000002" style={BIG_INPUT}
                   onChange={e => { setSo(e.target.value); setBills(null); setChosen(''); setBillError(''); }}
