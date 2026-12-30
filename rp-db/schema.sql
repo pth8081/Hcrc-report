@@ -1479,7 +1479,7 @@ END
 GO
 
 -- app.VoucherIssues (bản 17.0) — sổ phát voucher giấy ở quầy thu ngân, trang "Phát voucher" (bc-tich-diem.md mục 1.13). 1 dòng = 1 lần đưa 1 tờ cho khách.
--- Không sửa, không xoá: phát nhầm hoặc khách trả hàng thì bấm "Thu lại voucher", dòng cũ giữ nguyên và ghi thêm giờ thu lại.
+-- Trang chỉ phát và ghi nhận, không thu hồi (người dùng chốt 30/12/2026). Lần lưu nhầm: IT ghi ThuLaiLuc, không xoá dòng (câu SQL ở bc-tich-diem.md mục 1.13).
 -- QUOTED_IDENTIFIER ON: index có điều kiện WHERE cần nó, chạy file này bằng sqlcmd thì mặc định đang tắt.
 SET QUOTED_IDENTIFIER ON;
 GO
@@ -1503,13 +1503,17 @@ BEGIN
         Username    NVARCHAR(100)  NOT NULL,
         FullName    NVARCHAR(200)  NULL,
         PhatLuc     DATETIME2(3)   NOT NULL DEFAULT SYSUTCDATETIME(),
-        ThuLaiLuc   DATETIME2(3)   NULL,       -- NULL = voucher đang ở khách
+        ThuLaiLuc   DATETIME2(3)   NULL,       -- NULL = lần phát có hiệu lực; có giờ = IT đã huỷ lần phát này
         ThuLaiBoi   NVARCHAR(100)  NULL,
         LyDoThuLai  NVARCHAR(100)  NULL
     );
     CREATE INDEX IX_VoucherIssues_Program ON app.VoucherIssues (ProgramId, PhatLuc);
     CREATE INDEX IX_VoucherIssues_User ON app.VoucherIssues (UserId, PhatLuc);
 END
+GO
+-- Bản 17.2: mã voucher nhập bằng MAY_QUET, CAMERA hay GO_TAY. NULL = phát trước bản 17.2, không biết.
+IF COL_LENGTH('app.VoucherIssues', 'CachNhap') IS NULL
+    ALTER TABLE app.VoucherIssues ADD CachNhap VARCHAR(10) NULL;
 GO
 -- CSDL tự chặn 1 tờ phát 2 lần và 1 bill nhận 2 tờ, kể cả khi 2 quầy bấm cùng lúc.
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_Voucher' AND object_id = OBJECT_ID('app.VoucherIssues'))

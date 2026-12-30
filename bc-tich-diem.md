@@ -286,7 +286,12 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 
 **Thu ngân làm ở trang báo cáo, menu "Phát voucher"**. Siêu thị lấy theo tài khoản, đồng bộ từ HCRC Workspace.
 
-1. **Quét mã vạch voucher** (bắt buộc). Máy quét gõ thừa chữ C ở đầu, hệ thống tự bỏ. Chỉ nhận voucher có trên DSMART, chưa tiêu, còn hạn, chưa phát cho ai.
+1. **Quét mã vạch voucher** (bắt buộc), bằng 1 trong 3 cách (bản 17.2), cách nào cũng được ghi lại:
+   - **Máy quét**: con trỏ đang ở ô nào cũng nhận, mã luôn vào đúng ô voucher, các ô khác giữ nguyên. Quét nhầm tờ thì quét luôn tờ khác. Bộ gõ tiếng Việt (Unikey) làm sai mã thì trang nhắc tắt.
+   - **Camera**: bấm "Quét bằng camera", dùng cho điện thoại hoặc quầy không có máy quét. Trang phải mở bằng https.
+   - **Gõ tay**: khi mã vạch rách, mờ. Báo cáo ghi "Gõ tay" để MKT kiểm tra. Hệ thống phân biệt theo tốc độ nhập nên máy quét quá chậm cũng bị ghi là gõ tay.
+
+   Máy quét gõ thừa chữ C ở đầu, hệ thống tự bỏ. Chỉ nhận voucher có trên DSMART, chưa tiêu, còn hạn, chưa phát cho ai.
 2. **Nhập 6 hoặc 8 số cuối của bill**. Bắt buộc hay không theo ô đã khai. Trùng số thì hiện các bill để chọn theo giờ mua và số tiền. Chỉ tìm bill bán lẻ của đúng siêu thị đó, còn trong số ngày được nhận.
 3. **Số điện thoại khách**: không bắt buộc. Báo cáo chỉ hiện 3 số cuối.
 4. Bấm **"Xác nhận đã phát voucher"**.
@@ -294,7 +299,13 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 **Có số bill thì chỉ lưu khi đủ cả**: bill chưa huỷ, đạt điều kiện và đúng siêu thị, giờ của chương trình; chưa nhận voucher; khách trả 1 phần thì xét theo số tiền còn lại; voucher đúng mệnh giá bill được tặng và nằm trong dải mã đã khai. 1 bill chỉ nhận 1 voucher, 1 voucher chỉ phát 1 lần, kể cả 2 quầy bấm cùng lúc.
 **Không có số bill** thì chỉ kiểm tra được voucher: thuộc dải mã và đúng 1 mệnh giá của chương trình đang phát ở siêu thị đó. Có 2 chương trình cùng nhận được tờ này thì phải nhập số bill.
 
-**"Thu lại voucher"**: khách trả hàng nên trả lại voucher, hoặc đưa nhầm tờ. Quét lại tờ đó, chọn lý do. Dòng phát cũ vẫn giữ trong sổ, tờ voucher và bill phát lại được. Voucher đã tiêu thì không thu lại được.
+**Trang chỉ phát và ghi nhận, không thu hồi, không đổi trạng thái voucher trên DSMART** (người dùng chốt 30/12/2026, bỏ nút "Thu lại voucher" từ bản 17.2). Khách trả hàng thì báo cáo nêu ra để MKT biết.
+Thu ngân lưu nhầm tờ thì báo IT huỷ lần phát đó, tờ voucher và bill phát lại được. IT chạy trên `HCRC_RP`, thay mã voucher (không có chữ C ở đầu), phải báo 1 dòng:
+
+```sql
+SET QUOTED_IDENTIFIER ON;
+UPDATE app.VoucherIssues SET ThuLaiLuc = SYSUTCDATETIME(), ThuLaiBoi = N'IT', LyDoThuLai = N'Lưu nhầm' WHERE MaVoucher = 'MÃ VOUCHER' AND ThuLaiLuc IS NULL;
+```
 
 **Đối soát tự động**, sheet **"Đối chiếu phát voucher"**, mỗi dòng 1 vấn đề, nặng xếp trước:
 
@@ -302,19 +313,20 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 |---|---|---|
 | Đã tiêu, chưa phát cho bill nào | Đỏ | Voucher trong dải mã đã được dùng để trả tiền từ ngày bắt đầu chương trình mà không có trong sổ phát. Dấu hiệu bị lấy ra ngoài |
 | Phát không đúng chương trình | Đỏ | Bill đã phát nhưng chương trình tính không được tặng, hoặc được tặng mệnh giá khác |
-| Khách trả hàng, chưa thu lại voucher | Đỏ | Sau khi trả hàng, bill không còn được tặng, hoặc chỉ còn được voucher nhỏ hơn |
+| Khách trả hàng sau khi nhận voucher | Đỏ | Sau khi trả hàng, bill không còn được tặng, hoặc chỉ còn được voucher nhỏ hơn |
 | Phát trễ | Vàng | Phát sau giờ mua hơn 15 phút. Khách quay lại lấy cũng nằm ở đây, nên xem người nào phát trễ nhiều |
 | Bill được tặng, chưa phát | Cam | Bill còn được tặng mà chưa có trong sổ phát |
 | Điều kiện chương trình đổi sau khi phát | Xám | Phát đúng mức lúc đó, sau đó MKT sửa mức tặng, siêu thị, danh sách thẻ hoặc mở chương trình khác nên nay tính khác. Không phải lỗi thu ngân. Khách trả hàng thì vẫn xét theo mức lúc phát. Chương trình tạm dừng ngay sau khi phát thì cũng ghi ở đây cho tới khi chạy tiếp |
 | Đã phát, không có số bill | Xám | Thu ngân bỏ trống số bill, không đối chiếu được |
+| Gõ tay mã voucher | Xám | Thu ngân gõ mã thay vì quét. Mã vạch hỏng thì bình thường, 1 người gõ tay nhiều thì nên xem lại |
 
 **Số nghi vấn** = số dòng đỏ và vàng. Bill vừa phát chưa quá 15 phút trước lượt tính gần nhất thì chưa kết luận là phát sai.
 Ngày của mỗi dòng: ngày tiêu, ngày phát, ngày trả hàng, hoặc ngày mua (với bill chưa phát). Lọc khoảng ngày theo ngày này. Bỏ trống khoảng ngày thì xem từ đầu chương trình tới hôm nay, kể cả khi chương trình đã đóng, vì khách tiêu voucher sau đó.
 Chương trình theo danh sách thẻ vẫn trừ đúng khi khách trả hàng mà không quẹt thẻ.
 
-**Chi tiết theo bill** có thêm: Tình trạng phát (Đã phát; Chưa phát; Chưa phát, quá hạn nhận; Chưa thu lại voucher; Không còn được tặng; Đã phát ở chương trình khác; Trước ngày đối soát), Số voucher, Người phát, Giờ phát, Số điện thoại.
+**Chi tiết theo bill** có thêm: Tình trạng phát (Đã phát; Chưa phát; Chưa phát, quá hạn nhận; Đã phát, khách trả hàng; Không còn được tặng; Đã phát ở chương trình khác; Trước ngày đối soát), Số voucher, Người phát, Giờ phát, Cách nhập mã voucher (Máy quét, Camera, Gõ tay; trống = phát trước bản 17.2), Số điện thoại.
 **Theo siêu thị** có thêm: Số bill đã phát; Số bill chưa phát; % đã phát = đã phát / (đã phát + chưa phát); Tiền voucher chưa phát; Số voucher phát không có số bill; Số nghi vấn.
-**Theo người phát**: Số voucher đã phát, Tiền voucher đã phát (không kể tờ đã thu lại); Không nhập số bill và %; Phát trễ quá 15 phút và %; Có số điện thoại và %; Khách trả hàng, chưa thu lại; Số voucher đã thu lại. Các % đều chia cho Số voucher đã phát.
+**Theo người phát**: Số voucher đã phát, Tiền voucher đã phát (không kể lần phát IT đã huỷ); Không nhập số bill và %; Phát trễ quá 15 phút và %; Có số điện thoại và %; Gõ tay mã voucher và %; Khách trả hàng sau khi nhận. Các % đều chia cho Số voucher đã phát.
 
 **Email 7h30 sáng** cho email đã khai: số bill được tặng, đã phát, chưa phát, phát không có số bill, nghi vấn của ngày hôm trước; 20 vấn đề nặng nhất; bảng theo siêu thị; file kèm đủ 6 sheet. Tiêu đề ghi số nghi vấn cần xem. Sau khi chương trình đóng, thư gửi tới hết số ngày cho trả hàng hoặc số ngày được nhận voucher, lấy số lớn hơn. Sau đó mở báo cáo để xem.
 
@@ -370,4 +382,4 @@ Làm đúng thứ tự, CSDL trước, code sau.
 3. Mở báo cáo, lấy 1 bill, đối chiếu giá trị và điểm DSMART tự tích trên DSMART, rồi tính tay theo mục 1.2.
 4. Bấm "Xuất Excel gộp tất cả sheet": file có 4 sheet (chương trình voucher: 6 sheet), dòng trả hàng màu đỏ.
 5. Đăng nhập tài khoản thu ngân, mở "Phát voucher": thấy đúng siêu thị và chương trình. Quét 1 voucher thật chưa tiêu: hiện mệnh giá và hạn dùng. Nhập số cuối 1 bill của hôm nay: hiện đúng giờ mua và số tiền trên bill. Báo "Chưa tra được trên DSMART" hoặc "chưa được khai tài khoản đọc DSMART" thì xem log `hcrc-rp-server`.
-6. Phát thử 1 tờ, mở sheet "Đối chiếu phát voucher" và "Theo người phát", rồi bấm "Thu lại voucher".
+6. Phát thử 1 tờ, mở sheet "Đối chiếu phát voucher" và "Theo người phát".

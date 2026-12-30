@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 17.2 — "Phát voucher": quét bằng camera, máy quét ở ô nào cũng nhận, bỏ nút "Thu lại voucher"
+
+Người dùng yêu cầu 30/12/2026: trang chỉ cấp phát và ghi nhận, không thu hồi, không đổi trạng thái voucher; tham khảo cách quét của đối tác.
+
+- **Bỏ nút "Thu lại voucher"**. Báo cáo đổi chữ "Khách trả hàng, chưa thu lại voucher" thành "Khách trả hàng sau khi nhận voucher", bỏ cột "Số voucher đã thu lại". Lần lưu nhầm thì IT huỷ bằng câu SQL ở `bc-tich-diem.md` mục 1.13.
+- **Máy quét**: con trỏ ở ô nào, hoặc ngoài ô nhập, thì mã vẫn vào ô voucher; số bill và số điện thoại giữ nguyên. Trước đây quét lại tờ khác thì mã rơi vào ô số bill hoặc ô số điện thoại. Nhận cả máy quét không gửi phím Enter. Unikey làm sai mã thì trang nhắc tắt.
+- **Quét bằng camera**: thư viện `@zxing/browser` đóng gói trong phần mềm, chỉ tải khi mở camera.
+- **Ghi lại cách nhập mã**: Máy quét, Camera hoặc Gõ tay. Gõ tay vẫn phát được. Báo cáo có cột "Cách nhập mã voucher", dòng "Gõ tay mã voucher" ở sheet đối chiếu (không tính là nghi vấn), "Gõ tay mã voucher" và "% gõ tay" ở sheet "Theo người phát".
+- CSDL HCRC_RP: thêm cột `app.VoucherIssues.CachNhap`.
+
 ## 17.1 — Trang "Phát voucher" dùng tài khoản DSMART riêng của report
 
 Người dùng yêu cầu 30/12/2026: trang nằm ở report thì dùng tài khoản khác, không đi qua API.

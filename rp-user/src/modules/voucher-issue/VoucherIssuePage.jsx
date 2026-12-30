@@ -1,8 +1,10 @@
 // modules/voucher-issue/VoucherIssuePage.jsx — Trang "Phát voucher" cho thu ngân (bản 17.0, bc-tich-diem.md mục 1.13).
-// Máy quét gõ như bàn phím rồi bấm Enter: quét xong voucher thì con trỏ tự nhảy sang ô số bill. Mọi điều kiện do máy chủ kiểm tra, trang chỉ hiện kết quả.
+// Quét voucher bằng máy quét (đang ở ô nào cũng nhận) hoặc camera, gõ tay vẫn được nhưng ghi lại là gõ tay. Trang chỉ phát và ghi nhận, không thu hồi (người dùng chốt 30/12/2026).
+// Mọi điều kiện do máy chủ kiểm tra, trang chỉ hiện kết quả.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import Modal from '../../components/Modal';
+import BarcodeCamera from '../../components/BarcodeCamera';
+import { useBarcodeScanner } from '../../lib/useBarcodeScanner';
 
 const vn = (n) => Number(n).toLocaleString('vi-VN');
 const dateVN = (iso) => (iso || '').slice(0, 10).split('-').reverse().join('/');
@@ -10,10 +12,14 @@ const timeVN = (value) => new Date(value).toLocaleTimeString('vi-VN', { hour: '2
 const agoText = (minutes) => (minutes < 60 ? `${minutes} phút trước` : minutes < 1440 ? `${Math.floor(minutes / 60)} giờ trước` : `${Math.floor(minutes / 1440)} ngày trước`);
 const tail = (transNum) => (transNum ? `...${transNum.slice(-6)}` : 'không nhập');
 
+const BILL_LENGTH = 18; // số bill đầy đủ: quét mã vạch của bill ở ô số bill thì giữ ở ô đó
+const CACH_NHAP = { MAY_QUET: 'máy quét', CAMERA: 'camera', GO_TAY: 'gõ tay' };
+
 const BIG_INPUT = { fontSize: 20, padding: '10px 12px', width: '100%', minWidth: 0, flex: 1 };
 const INPUT_ROW = { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 };
 const CARD = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, padding: '16px 18px', flex: '1 1 340px', minWidth: 0 };
-const TAG = { fontSize: 11, fontWeight: 600, borderRadius: 5, padding: '2px 7px', marginLeft: 6 };
+const UNIKEY = 'Bộ gõ tiếng Việt làm sai mã. Tắt Unikey (chuyển sang chữ E) rồi quét lại.';
+const TAG = { fontSize: 11, whiteSpace: 'nowrap', fontWeight: 600, borderRadius: 5, padding: '2px 7px', marginLeft: 6 };
 const REQUIRED = { ...TAG, background: '#fdecea', color: '#b3261e' };
 const OPTIONAL = { ...TAG, background: '#eef2f5', color: '#5a6672' };
 
@@ -22,6 +28,8 @@ export default function VoucherIssuePage() {
   const [maDiem, setMaDiem] = useState('');
   const [error, setError] = useState('');
   const [code, setCode] = useState('');
+  const [cachNhap, setCachNhap] = useState('GO_TAY');
+  const [camera, setCamera] = useState(false);
   const [voucher, setVoucher] = useState(null);
   const [voucherError, setVoucherError] = useState('');
   const [checking, setChecking] = useState(false);
@@ -34,12 +42,12 @@ export default function VoucherIssuePage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [done, setDone] = useState('');
-  const [recover, setRecover] = useState(null); // { code, lyDo, error } đang mở hộp thu lại voucher
-  const [recovering, setRecovering] = useState(false);
   const lookup = useRef({ code: 0, bill: 0 }); // đổi số đang gõ thì trả lời của lần tra trước bị bỏ, không gán nhầm sang tờ hoặc bill mới
   const codeRef = useRef(null);
   const billRef = useRef(null);
   const phoneRef = useRef(null);
+  const billOk = useRef(false); // bill đang chọn, đọc được cả sau khi chờ máy chủ trả lời
+  const before = useRef(null); // nội dung các ô ngay trước khi quét, để trả lại phần máy quét gõ nhầm vào
 
   useEffect(() => {
     api.get('/voucher-issue').then((data) => {
@@ -52,6 +60,7 @@ export default function VoucherIssuePage() {
   const programs = info ? info.programs.filter(p => p.maDiems.includes(maDiem)) : [];
   const billRequired = programs.length > 0 && programs.every(p => p.batBuocBill);
   const bill = bills?.find(b => b.transNum === chosen) || null;
+  billOk.current = !!bill?.ok;
   const wrongValue = bill?.ok && voucher && voucher.menhGia !== bill.menhGia;
   const ready = !!voucher && (so.trim() ? !!bill?.ok && !wrongValue : !billRequired);
 
@@ -59,24 +68,25 @@ export default function VoucherIssuePage() {
   function resetBills() { lookup.current.bill += 1; setFinding(false); setBills(null); setChosen(''); setBillError(''); }
 
   function clearForm() {
-    setCode(''); resetVoucher();
+    setCode(''); setCachNhap('GO_TAY'); resetVoucher();
     setSo(''); resetBills();
     setPhone(''); setSaveError('');
     codeRef.current?.focus();
   }
 
-  async function checkVoucher(e) {
-    e?.preventDefault();
-    if (checking || !code.trim()) return;
+  async function checkVoucher(value = code) {
+    const ma = value.trim();
+    if (!ma) return;
     resetVoucher();
+    setDone(''); setSaveError('');
+    if (/[^ -~]/.test(ma)) { setVoucherError(UNIKEY); return; }
     const turn = lookup.current.code;
     setChecking(true);
-    setDone(''); setSaveError('');
     try {
-      const data = await api.post('/voucher-issue/voucher', { code, maDiem });
+      const data = await api.post('/voucher-issue/voucher', { code: ma, maDiem });
       if (turn !== lookup.current.code) return;
       setVoucher(data);
-      billRef.current?.focus();
+      (billOk.current ? phoneRef : billRef).current?.focus();
     } catch (err) {
       if (turn !== lookup.current.code) return;
       setVoucherError(err.message);
@@ -86,15 +96,34 @@ export default function VoucherIssuePage() {
     }
   }
 
-  async function findBill(e) {
-    e?.preventDefault();
-    if (finding || !so.trim()) return;
+  function readVoucherCode(text, cach) {
+    setCamera(false);
+    setCode(text);
+    setCachNhap(cach);
+    checkVoucher(text);
+  }
+
+  function onScan(text, { broken, target }) {
+    const old = before.current;
+    if (target === billRef.current && text.length === BILL_LENGTH && !broken) { setSo(text); findBill(text); return; }
+    if (old.so !== so) { // máy quét vừa gõ vào ô số bill: trả lại bill đang chọn
+      resetBills();
+      setSo(old.so); setBills(old.bills); setChosen(old.chosen); setBillError(old.billError);
+    }
+    setPhone(old.phone);
+    if (broken) { setCode(''); resetVoucher(); setVoucherError(UNIKEY); codeRef.current?.focus(); return; }
+    readVoucherCode(text, 'MAY_QUET');
+  }
+  useBarcodeScanner({ enabled: !!maDiem && !saving, onStart: () => { before.current = { so, bills, chosen, billError, phone }; }, onScan });
+
+  async function findBill(value = so) {
+    if (!value.trim()) return;
     resetBills();
     const turn = lookup.current.bill;
     setFinding(true);
     setSaveError('');
     try {
-      const data = await api.post('/voucher-issue/bills', { so, maDiem });
+      const data = await api.post('/voucher-issue/bills', { so: value, maDiem });
       if (turn !== lookup.current.bill) return;
       setBills(data.bills);
       if (data.bills.length === 1) { setChosen(data.bills[0].transNum); phoneRef.current?.focus(); }
@@ -113,7 +142,7 @@ export default function VoucherIssuePage() {
     setSaving(true);
     setSaveError('');
     try {
-      const data = await api.post('/voucher-issue', { code, transNum: so.trim() ? chosen : '', soDienThoai: phone, maDiem });
+      const data = await api.post('/voucher-issue', { code, cachNhap, transNum: so.trim() ? chosen : '', soDienThoai: phone, maDiem });
       setInfo(old => ({ ...old, homNay: data.homNay }));
       clearForm();
       setDone(`Đã phát voucher ${data.maVoucher}, ${vn(data.menhGia)} đ, ${data.transNum ? `cho bill ${data.transNum}` : 'không nhập số bill'}. Đưa voucher cho khách.`);
@@ -124,24 +153,9 @@ export default function VoucherIssuePage() {
     }
   }
 
-  async function submitRecover(e) {
-    e.preventDefault();
-    setRecovering(true);
-    try {
-      const data = await api.post('/voucher-issue/recover', { code: recover.code, lyDo: recover.lyDo, maDiem });
-      setInfo(old => ({ ...old, homNay: data.homNay }));
-      setRecover(null);
-      setDone(`Đã ghi nhận thu lại voucher ${data.maVoucher}${data.transNum ? ` của bill ${data.transNum}` : ''}. Tờ này phát lại được cho khách khác.`);
-    } catch (err) {
-      setRecover(old => ({ ...old, error: err.message }));
-    } finally {
-      setRecovering(false);
-    }
-  }
-
   if (!info) return <div className="page"><h1>Phát voucher</h1>{error ? <p className="form-error">{error}</p> : <p className="muted">Đang tải...</p>}</div>;
   const mine = info.homNay;
-  const given = mine.filter(x => !x.thuLaiLuc);
+  const given = mine.filter(x => !x.huy);
 
   return (
     <div className="page">
@@ -168,20 +182,21 @@ export default function VoucherIssuePage() {
       {maDiem && (
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <div style={CARD}>
-            <form onSubmit={checkVoucher}>
+            <form onSubmit={e => { e.preventDefault(); if (!checking) checkVoucher(); }}>
               <h3 style={{ marginTop: 0 }}>1. Quét mã vạch voucher <span style={REQUIRED}>bắt buộc</span></h3>
               <div style={INPUT_ROW}>
                 <input
                   ref={codeRef} value={code} maxLength={30} autoComplete="off" aria-label="Mã voucher" placeholder="Quét hoặc gõ mã" style={BIG_INPUT}
-                  onChange={e => { setCode(e.target.value); resetVoucher(); }} onBlur={() => { if (code.trim() && !voucher && !voucherError) checkVoucher(); }}
+                  onChange={e => { setCode(e.target.value); setCachNhap('GO_TAY'); resetVoucher(); }} onBlur={() => { if (code.trim() && !voucher && !voucherError && !checking) checkVoucher(); }}
                 />
                 <button type="submit" disabled={checking || !code.trim()}>{checking ? 'Đang kiểm tra...' : 'Kiểm tra'}</button>
               </div>
+              <button type="button" style={{ marginBottom: 12 }} onClick={() => setCamera(true)}>Quét bằng camera</button>
             </form>
-            {voucher && <p className="form-success" style={{ fontSize: 14 }}>Voucher <b>{voucher.maVoucher}</b>: <b>{vn(voucher.menhGia)} đ</b>, {voucher.hanDung ? `còn hạn đến ${dateVN(voucher.hanDung)}` : 'không có hạn dùng'}, chưa phát, chưa tiêu.</p>}
+            {voucher && <p className="form-success" style={{ fontSize: 14 }}>Voucher <b>{voucher.maVoucher}</b>: <b>{vn(voucher.menhGia)} đ</b>, {voucher.hanDung ? `còn hạn đến ${dateVN(voucher.hanDung)}` : 'không có hạn dùng'}, chưa phát, chưa tiêu. Nhập bằng {CACH_NHAP[cachNhap]}.</p>}
             {voucherError && <p className="form-error" style={{ fontSize: 14 }}>{voucherError}</p>}
 
-            <form onSubmit={findBill}>
+            <form onSubmit={e => { e.preventDefault(); if (!finding) findBill(); }}>
               <h3>2. Nhập 6 hoặc 8 số cuối của bill <span style={billRequired ? REQUIRED : OPTIONAL}>{billRequired ? 'bắt buộc' : 'không bắt buộc'}</span></h3>
               <div style={INPUT_ROW}>
                 <input
@@ -239,19 +254,16 @@ export default function VoucherIssuePage() {
 
       {maDiem && (
         <div style={{ ...CARD, marginTop: 14 }}>
-          <div className="inline-actions" style={{ justifyContent: 'space-between' }}>
-            <h3 style={{ margin: 0 }}>Voucher tôi đã phát hôm nay: {given.length} tờ, {vn(given.reduce((n, x) => n + x.menhGia, 0))} đ</h3>
-            <button type="button" onClick={() => setRecover({ code: '', lyDo: 'TRA_HANG', error: '' })}>Thu lại voucher</button>
-          </div>
+          <h3 style={{ margin: 0 }}>Voucher tôi đã phát hôm nay: {given.length} tờ, {vn(given.reduce((n, x) => n + x.menhGia, 0))} đ</h3>
           {mine.length > 0 && (
             <div className="table-scroll" style={{ marginTop: 10 }}>
               <table className="data-table">
                 <thead><tr>{['Giờ phát', 'Voucher', 'Bill', 'Mệnh giá', 'Số điện thoại', 'Ghi chú'].map(h => <th key={h}>{h}</th>)}</tr></thead>
                 <tbody>
                   {mine.map(x => (
-                    <tr key={`${x.maVoucher}${x.phatLuc}`} style={x.thuLaiLuc ? { color: '#8a94a0' } : undefined}>
+                    <tr key={`${x.maVoucher}${x.phatLuc}`} style={x.huy ? { color: '#8a94a0' } : undefined}>
                       <td>{timeVN(x.phatLuc)}</td><td>{x.maVoucher}</td><td>{tail(x.transNum)}</td><td>{vn(x.menhGia)}</td><td>{x.soDienThoai}</td>
-                      <td>{x.thuLaiLuc ? `Đã thu lại lúc ${timeVN(x.thuLaiLuc)}: ${x.lyDoThuLai}` : ''}</td>
+                      <td>{x.huy ? 'Đã huỷ' : x.goTay ? 'Gõ tay mã voucher' : ''}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -261,30 +273,7 @@ export default function VoucherIssuePage() {
         </div>
       )}
 
-      {recover && (
-        <Modal>
-          <div className="modal-body">
-            <h3>Thu lại voucher</h3>
-            <p className="hint">Dùng khi khách trả hàng nên phải trả lại voucher, hoặc vừa đưa nhầm tờ. Phải cầm tờ voucher trên tay rồi mới quét.</p>
-            <form className="stacked-form" onSubmit={submitRecover}>
-              <label>Quét mã vạch voucher
-                <input value={recover.code} maxLength={30} autoFocus autoComplete="off" required onChange={e => setRecover({ ...recover, code: e.target.value, error: '' })} />
-              </label>
-              <label>Lý do
-                <select value={recover.lyDo} onChange={e => setRecover({ ...recover, lyDo: e.target.value })}>
-                  <option value="TRA_HANG">Khách trả hàng</option>
-                  <option value="PHAT_NHAM">Phát nhầm tờ</option>
-                </select>
-              </label>
-              {recover.error && <p className="form-error">{recover.error}</p>}
-              <div className="inline-actions">
-                <button type="submit" disabled={recovering || !recover.code.trim()}>{recovering ? 'Đang thu lại...' : 'Xác nhận đã thu lại'}</button>
-                <button type="button" onClick={() => setRecover(null)} disabled={recovering}>Đóng</button>
-              </div>
-            </form>
-          </div>
-        </Modal>
-      )}
+      {camera && <BarcodeCamera title="Quét mã vạch voucher" onRead={text => readVoucherCode(text, 'CAMERA')} onClose={() => { setCamera(false); codeRef.current?.focus(); }} />}
     </div>
   );
 }

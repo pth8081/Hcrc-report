@@ -1,6 +1,6 @@
 // routes/voucherIssue.js — Trang "Phát voucher" cho thu ngân (bản 17.0, bc-tich-diem.md mục 1.13). Quét voucher, nhập 6 hoặc 8 số cuối của bill, lưu.
 // Số bill bắt buộc hay không là tuỳ từng chương trình, khai ở trang ETL (người dùng chốt 30/12/2026: mặc định không bắt buộc).
-// Mọi điều kiện xét lại ở đây lúc lưu, không tin số liệu trình duyệt gửi lên. Không ghi gì vào DSMART.
+// Mọi điều kiện xét lại ở đây lúc lưu, không tin số liệu trình duyệt gửi lên. Không ghi gì vào DSMART, không thu hồi, không đổi trạng thái voucher (người dùng chốt 30/12/2026).
 const express = require('express');
 const { requireAuth, requireMenuAccess } = require('../lib/auth');
 const { loadDiemStkMapping } = require('../lib/diemStkMapping');
@@ -8,11 +8,11 @@ const { loadPrograms } = require('../lib/tichDiemRunner');
 const { conditionText } = require('../lib/tichDiemVoucher');
 const { lookupVoucher } = require('../lib/voucherIssueDsmart');
 const { logAction } = require('../lib/auditLog');
-const { vn, dateVN, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, inOtherRanges } = require('../lib/voucherIssueRules');
+const { vn, dateVN, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, inOtherRanges } = require('../lib/voucherIssueRules');
 const store = require('../lib/voucherIssueStore');
 
 const MODULE = 'Phát voucher';
-const LY_DO = { TRA_HANG: 'Khách trả hàng', PHAT_NHAM: 'Phát nhầm tờ' };
+const { CACH_NHAP } = store;
 const CODE_RE = /^[A-Za-z0-9]{4,30}$/;
 
 const router = express.Router();
@@ -76,7 +76,7 @@ async function evaluate({ bill, owned }, { programs, maDiem, loaiChuoi, today })
   return decideGift({ programs, bill, owned, maDiem, loaiChuoi, today, cardRules: owned ? {} : await store.loadCardRules(programs, bill) });
 }
 
-const toRow = (x) => ({ maVoucher: x.maVoucher, menhGia: x.menhGia, transNum: x.transNum, soDienThoai: maskPhone(x.soDienThoai), phatLuc: x.phatLuc, thuLaiLuc: x.thuLaiLuc, lyDoThuLai: x.lyDoThuLai });
+const toRow = (x) => ({ maVoucher: x.maVoucher, menhGia: x.menhGia, transNum: x.transNum, soDienThoai: maskPhone(x.soDienThoai), phatLuc: x.phatLuc, huy: !!x.thuLaiLuc, goTay: x.cachNhap === 'GO_TAY' });
 
 router.get('/', handle(async (req, res) => {
   const { mapping, codes } = await allowedStores(req.userContext);
@@ -147,32 +147,18 @@ function giftWithoutBill(voucher, at, programs, today) {
 router.post('/', handle(async (req, res, body) => {
   const at = await readStore(req, body);
   const soDienThoai = normalizePhone(body.soDienThoai);
+  const cachNhap = Object.hasOwn(CACH_NHAP, String(body.cachNhap)) ? body.cachNhap : 'GO_TAY'; // trang không gửi thì coi là gõ tay để người xem kiểm tra
   const voucher = await readVoucher(body.code, at.maDiem);
   const today = store.nowVn().slice(0, 10);
   const programs = await loadPrograms();
   const { program, ...gift } = String(body.transNum || '').trim() ? await giftOfBill(body, voucher, at, programs, today) : giftWithoutBill(voucher, at, programs, today);
   const saved = await store.insertIssue({
-    ...gift, programId: program.id, maVoucher: voucher.maVoucher, maDiem: at.maDiem, soDienThoai, userId: req.userContext.userId, username: req.userContext.username, fullName: req.userContext.fullName
+    ...gift, programId: program.id, maVoucher: voucher.maVoucher, maDiem: at.maDiem, soDienThoai, cachNhap, userId: req.userContext.userId, username: req.userContext.username, fullName: req.userContext.fullName
   });
   if (saved === 'voucher') fail('Voucher này vừa được phát ở quầy khác. Lấy tờ khác.', 409);
   if (saved === 'bill') fail('Bill này vừa nhận voucher ở quầy khác.', 409);
-  await logAction(req, { module: MODULE, actionType: 'PHAT_VOUCHER', targetObject: voucher.maVoucher, description: `Phát voucher ${voucher.maVoucher} (${vn(gift.menhGia)} đ) ${gift.transNum ? `cho bill ${gift.transNum}` : 'không nhập số bill'}, siêu thị ${at.maDiem}, chương trình "${program.name}"` });
+  await logAction(req, { module: MODULE, actionType: 'PHAT_VOUCHER', targetObject: voucher.maVoucher, description: `Phát voucher ${voucher.maVoucher} (${vn(gift.menhGia)} đ) ${gift.transNum ? `cho bill ${gift.transNum}` : 'không nhập số bill'}, mã voucher nhập bằng ${CACH_NHAP[cachNhap].toLowerCase()}, siêu thị ${at.maDiem}, chương trình "${program.name}"` });
   res.status(201).json({ maVoucher: voucher.maVoucher, menhGia: gift.menhGia, transNum: gift.transNum || '', homNay: (await store.listMine(req.userContext.userId, today)).map(toRow) });
-}));
-
-// Khách trả hàng nên trả lại tờ voucher, hoặc thu ngân đưa nhầm tờ. Dòng phát cũ giữ nguyên, chỉ ghi thêm đã thu lại.
-router.post('/recover', handle(async (req, res, body) => {
-  const at = await readStore(req, body);
-  const lyDo = Object.hasOwn(LY_DO, body.lyDo || '') ? LY_DO[body.lyDo] : fail('Chưa chọn lý do thu lại.');
-  if (!CODE_RE.test(String(body.code || '').trim())) fail('Mã voucher chưa đúng. Quét lại mã vạch trên voucher.');
-  const issue = await store.issueOfVoucher(normalizeVoucherCode(body.code));
-  if (!issue) fail('Voucher này chưa phát cho bill nào, không cần thu lại.', 404);
-  if (issue.maDiem !== at.maDiem) fail('Voucher này do siêu thị khác phát. Khách mang về đúng siêu thị đã phát.', 403);
-  const v = await lookupVoucher(issue.maVoucher, { exact: true });
-  if (v.found && v.chan === 'USED') fail('Khách đã tiêu voucher này rồi, không thu lại được. Báo quản lý.');
-  if (!(await store.markRecovered(issue.id, req.userContext.username, lyDo))) fail('Voucher này vừa được thu lại rồi.', 409);
-  await logAction(req, { module: MODULE, actionType: 'THU_LAI_VOUCHER', targetObject: issue.maVoucher, description: `Thu lại voucher ${issue.maVoucher} (${vn(issue.menhGia)} đ) đã phát ${issue.transNum ? `cho bill ${issue.transNum}` : 'không nhập số bill'}. Lý do: ${lyDo}` });
-  res.json({ maVoucher: issue.maVoucher, transNum: issue.transNum, homNay: (await store.listMine(req.userContext.userId, store.nowVn().slice(0, 10))).map(toRow) });
 }));
 
 module.exports = router;

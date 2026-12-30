@@ -14,6 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 17.2 — "Phát voucher": quét bằng camera, bỏ nút "Thu lại voucher"
+
+Máy chủ phải lên bản 17.1 trước. **Bước 1 phải chạy trước khi khởi động lại**, thiếu thì trang "Phát voucher" và báo cáo "Chương trình tặng voucher - tích điểm khách hàng" báo lỗi.
+
+1. Máy `172.16.70.33`, CSDL `HCRC_RP`: thêm cột `CachNhap` vào bảng `app.VoucherIssues` (chạy lại nhiều lần không sao):
+
+```sql
+IF COL_LENGTH('app.VoucherIssues', 'CachNhap') IS NULL
+    ALTER TABLE app.VoucherIssues ADD CachNhap VARCHAR(10) NULL;
+SELECT CASE WHEN COL_LENGTH('app.VoucherIssues', 'CachNhap') IS NULL THEN N'CHƯA CÓ' ELSE N'OK, đã có cột CachNhap' END AS KetQua;
+```
+
+2. Up code, kiểm tra: `ls /opt/Hcrc-report/rp-user/src/components/BarcodeCamera.jsx`.
+3. `cd /opt/Hcrc-report/rp-user && npm install && npm run build`. **Phải có `npm install`**: bản này thêm thư viện đọc mã vạch.
+4. `sudo -u hcrc -H pm2 restart hcrc-rp-server`. Không cần khởi động lại `hcrc-etl`.
+
+Kiểm tra: mở "Phát voucher", không còn nút "Thu lại voucher". Quét 1 voucher khi con trỏ ở ô số điện thoại: mã vào ô voucher. Bấm "Quét bằng camera": trình duyệt hỏi quyền camera, đọc được thì khung tự đóng. Trang phải mở bằng https.
+
+---
+
 ## 17.1 — Trang "Phát voucher" dùng tài khoản DSMART riêng của report
 
 Không đổi CSDL của HCRC. Làm bước 1 và 2 trước khi khởi động lại.
