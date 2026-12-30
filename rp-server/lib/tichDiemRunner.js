@@ -403,12 +403,15 @@ function rangeWarning(program, range) {
   return range.from > program.denNgay ? `Chương trình đã đóng ngày ${formatDateVN(program.denNgay, '/')}. Sau ngày này chỉ có bill trả hàng, bill huỷ.` : null;
 }
 
-/** Job chưa chạy lượt nào cho chương trình này: bảng trống không có nghĩa là không có bill đạt điều kiện. */
+/** Job chưa tính được lượt nào cho chương trình này: không có bill trong báo cáo không có nghĩa là không có bill đạt điều kiện. */
 function notRunWarning(program) {
   const status = statusLabel(program);
-  if (program.lastRunAt || program.lastError || status === 'Chờ tới ngày') return null;
-  if (status === 'Đang chạy') return 'Chương trình chưa được tính lượt nào nên bảng còn trống, không phải là không có bill đạt điều kiện. Bình thường 5 đến 10 phút sau khi tạo là có bill. Quá 15 phút vẫn trống thì vào trang ETL "Chương trình tích điểm", xem dòng "Job đồng bộ" có đang bật không.';
-  return status === 'Tạm dừng' ? 'Chương trình đang tạm dừng và chưa được tính lượt nào nên bảng còn trống. Bấm "Chạy tiếp" ở trang ETL "Chương trình tích điểm".' : 'Chương trình đã đóng khi chưa được tính lượt nào nên bảng trống.';
+  if (program.lastRunAt || status === 'Chờ tới ngày') return null;
+  const chua = 'Chương trình chưa được tính lượt nào nên báo cáo chưa có bill, không phải là không có bill đạt điều kiện.';
+  if (program.lastError) return `${chua} Lượt tính gần nhất bị lỗi, quản trị xem lỗi ở trang ETL "Chương trình tích điểm".`;
+  if (status === 'Tạm dừng') return `${chua} Chương trình đang tạm dừng, bấm "Chạy tiếp" ở trang ETL "Chương trình tích điểm".`;
+  if (status === 'Đã đóng') return `${chua} Chương trình đã đóng. Vừa đóng trong vài ngày thì xem "Job đồng bộ" ở trang ETL "Chương trình tích điểm" có đang bật không.`;
+  return `${chua} Bình thường có bill sau 5 đến 10 phút kể từ lúc tạo hoặc từ 5h sáng ngày bắt đầu. Quá 15 phút vẫn chưa có thì xem "Job đồng bộ" ở trang ETL "Chương trình tích điểm" có đang bật không. Job này chỉ đọc bill, không ghi gì vào DSMART.`;
 }
 
 /** Sheet "Đối chiếu phát voucher" và "Theo người phát". */
@@ -450,7 +453,7 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
   };
   const jobStopped = statusLabel(program) === 'Đang chạy' && program.lastRunAt && Date.now() - program.lastRunAt > STALE_AFTER_HOURS * 3600 * 1000;
   const warnings = [jobStopped && staleWarning('Điểm của chương trình', program.lastRunAt), notRunWarning(program), rangeWarning(program, range)].filter(Boolean);
-  if (program.lastError) warnings.push(`Lượt tính điểm gần nhất bị lỗi, số liệu có thể chưa mới. Quản trị xem lỗi ở trang ETL "Chương trình tích điểm".`);
+  if (program.lastError && program.lastRunAt) warnings.push(`Lượt tính điểm gần nhất bị lỗi, số liệu có thể chưa mới. Quản trị xem lỗi ở trang ETL "Chương trình tích điểm".`);
 
   if (VOUCHER_ONLY_SHEETS.has(sheet.value) && !tangVoucher) {
     return { ...base, columns: phat.PROBLEM_COLUMNS, rows: [], warnings: [`Sheet "${sheet.label}" chỉ dùng cho chương trình tặng voucher. Chương trình này tích điểm trực tiếp trên thẻ.`] };

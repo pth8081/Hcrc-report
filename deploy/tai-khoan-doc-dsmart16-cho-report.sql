@@ -22,7 +22,7 @@ BEGIN TRY
   -- Tài khoản đã có thì đổi sang mật khẩu vừa nhập. Còn để nguyên DOI-MAT-KHAU thì giữ mật khẩu cũ.
   IF @matKhau <> N'DOI-MAT-KHAU'
   BEGIN
-    SET @s = CASE WHEN @coLogin = 1 THEN N'ALTER' ELSE N'CREATE' END + N' LOGIN ' + QUOTENAME(@report) + N' WITH PASSWORD = ' + QUOTENAME(@matKhau, '''') + CASE WHEN @coLogin = 1 THEN N'' ELSE N', CHECK_POLICY = ON, CHECK_EXPIRATION = OFF' END;
+    SET @s = CASE WHEN @coLogin = 1 THEN N'ALTER' ELSE N'CREATE' END + N' LOGIN ' + QUOTENAME(@report) + N' WITH PASSWORD = ' + QUOTENAME(@matKhau, '''') + CASE WHEN @coLogin = 1 THEN N' UNLOCK' ELSE N', CHECK_POLICY = ON, CHECK_EXPIRATION = OFF' END;
     EXEC (@s);
   END
   IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = @report)
