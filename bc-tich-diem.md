@@ -305,7 +305,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 - Quá 6 giờ vẫn không có số đó thì coi là gõ sai vài ký tự đầu. Tìm bill **khớp ít nhất 8 số cuối**, sai không quá 4 ký tự, cùng siêu thị, mua trong 24 giờ trước lúc phát, chưa nhận voucher và đúng mệnh giá đã phát. Có 2 bill giống ngang nhau thì không đoán.
 - Không ghép được thì báo cáo ghi "Không tìm thấy bill".
 
-Chương trình và mức tặng được giữ theo lúc phát: MKT sửa mức, bớt siêu thị, tạm dừng hoặc mở thêm chương trình trước khi bill về thì không tính là thu ngân phát sai.
+Chương trình và mức tặng được giữ theo lúc phát: MKT sửa mức, bớt siêu thị, tạm dừng hoặc mở thêm chương trình trước khi bill về thì không tính là thu ngân phát sai. Riêng danh sách thẻ thì xét theo danh sách lúc bill về, vì lúc phát chưa biết khách dùng thẻ nào.
 
 Lúc phát theo số bill chưa về, trang chỉ kiểm tra được voucher như trường hợp không có số bill. Nhiều chương trình trùng mệnh giá thì tạm tính cho chương trình tạo trước, bill về sẽ sửa lại cho đúng.
 
