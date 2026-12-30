@@ -86,3 +86,4 @@ báo xong. Lập ngày 22/12/2026.
 | F6 | **Phát hiện lỗi giống nhau thì rà hết các báo cáo**, sửa một lần, không chờ người dùng báo từng cái | | |
 | F7 | **Có yêu cầu chưa làm thì phải nói rõ**, không tự bỏ qua | | |
 | F8 | **Sửa báo cáo này không được ảnh hưởng báo cáo đang chạy khác, nhất là 4 báo cáo "Doanh thu cuối ngày"**. Không có vấn đề thì không sửa (người dùng dặn 25/12/2026) | Sửa code dùng chung thì phải so số liệu trước và sau của các báo cáo khác | |
+| F9 | **Không tự ý làm.** Chỉ làm đúng việc người dùng đã yêu cầu hoặc đã đồng ý. Việc nảy sinh thêm, việc còn chờ thông tin, hoặc lời dặn chưa rõ là cho việc nào thì hỏi lại trước, chưa được đồng ý thì chưa code (người dùng dặn 30/12/2026) | Đề xuất thì chỉ nêu, không tự làm. Đồng bộ điểm sang DSMART (A15): chỉ làm khi người dùng nói rõ là làm | |
