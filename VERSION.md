@@ -67,6 +67,7 @@ nhiêu dòng.
   "Phần 1, 2...". Quá 5.000.000 dòng thì báo người dùng chọn ít ngày hơn, không âm thầm cắt. Người dùng đóng trang thì dừng luôn.
 - **Trên web, mọi báo cáo** (`lib/webRows.js`): câu nhắc "Đang hiện 200 dòng đầu, báo cáo có tổng N dòng. Bấm Xuất Excel để lấy đủ", hoặc "Có N dòng, đã hiện đủ". Trước đây
   báo cáo đọc thẳng CSDL và báo cáo có dòng nhóm không báo gì. Báo cáo có dòng nhóm nay cũng cắt 200 dòng, vẫn giữ dòng Tổng cộng.
+- Mở báo cáo khoảng ngày rất rộng trên web: lấy trang đầu nhanh hơn (13 giây còn dưới 1 giây với 2 triệu dòng). Dòng Tổng tính quá 40 giây thì vẫn hiện bảng và ghi rõ, không báo lỗi.
 - 4 báo cáo "Doanh thu cuối ngày" và báo cáo có biểu đồ giữ nguyên.
 - Báo cáo thẻ khách hàng (hơn 537.000 thẻ, trước đây cũng bị cắt ở 200.000): Excel lấy đủ, tối đa 1.000.000 thẻ. Xem trên web chỉ tải 200 thẻ đang hiện nên nhanh hơn.
 - Báo cáo tự tải dữ liệu khác (voucher, truy xuất hàng hoá, tích điểm...), email và Dashboard: nâng trần 200.000 lên 500.000 dòng. Còn vượt thì web và tiêu đề file ghi rõ là chưa đủ.

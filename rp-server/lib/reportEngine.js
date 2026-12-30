@@ -485,7 +485,8 @@ async function fetchGroupedWeightedAverage(pool, definition, filterValues, { gro
 // Trả về `null` nếu KHÔNG có dòng nào khớp bộ lọc (COUNT(*)=0) — nơi gọi
 // dùng để QUYẾT ĐỊNH có thêm dòng "Tổng" hay không (không thêm dòng toàn số
 // 0 gây hiểu nhầm là có dữ liệu, ĐÚNG mẫu purchaseOrderRunner.js).
-async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
+// `timeoutMs` (tuỳ chọn): quá thời gian thì trả { timedOut: true } thay vì báo lỗi.
+async function fetchGrandTotal(pool, definition, filterValues, sumColumns, timeoutMs) {
   const columnByKey = new Map((definition.columns || []).map(c => [typeof c === 'string' ? c : c.key, c]));
   const sumExprs = [];
   for (const key of sumColumns) {
@@ -527,7 +528,8 @@ async function fetchGrandTotal(pool, definition, filterValues, sumColumns) {
       FROM ${FACTS}
       WHERE ${conditions.join(' AND ')};
     `;
-  const result = await request.query(sqlText);
+  const result = await queryWithin(request, sqlText, timeoutMs);
+  if (!result) return { timedOut: true };
   const row = result.recordset[0];
   if (!row || !row.RowCount) return null;
   const totals = {};
@@ -566,20 +568,49 @@ function matchingRowsSql(definition, conditions, columns) {
   ) matched WHERE __rn = 1`;
 }
 
-/** Tổng số dòng khớp bộ lọc. Quá `timeoutMs` thì thôi đếm và trả null, để trang web không phải chờ. */
-async function countRows(pool, definition, filterValues, timeoutMs) {
-  const request = pool.request();
-  const conditions = buildFilterConditions(request, definition, filterValues);
+// Chạy câu lệnh, quá `timeoutMs` thì huỷ và trả null (web không chờ quá lâu). Không khai thì chờ theo cấu hình kết nối như cũ.
+async function queryWithin(request, sqlText, timeoutMs) {
+  if (!timeoutMs) return request.query(sqlText);
   const timer = setTimeout(() => request.cancel(), timeoutMs);
   try {
-    const result = await request.query(`SELECT COUNT(*) AS n FROM (${matchingRowsSql(definition, conditions, 'EventDate')}) counted`);
-    return result.recordset[0].n;
+    return await request.query(sqlText);
   } catch (err) {
     if (err.code === 'ECANCEL' || err.code === 'ETIMEOUT') return null;
     throw err;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Trang đầu của báo cáo có khử trùng (bản 16.4): dòng xếp theo ngày mới trước nên đọc riêng ngày mới nhất, đủ dòng thì đó chính là trang đầu. Khử trùng cả
+ * tháng (hàng triệu dòng) chỉ để lấy 200 dòng thì mất hơn 10 giây.
+ */
+async function runFirstPage(pool, definition, filterValues, pageSize) {
+  if (!definition.dedupeOverlapSync) return runReport(pool, definition, filterValues, { page: 1, pageSize });
+  const request = pool.request();
+  const conditions = buildFilterConditions(request, definition, filterValues);
+  const newest = await request.query(`SELECT TOP 1 CONVERT(CHAR(10), EventDate, 23) AS day FROM ${FACTS} WHERE ${conditions.join(' AND ')} ORDER BY EventDate DESC`);
+  if (!newest.recordset.length) return [];
+  const { day } = newest.recordset[0];
+  const { extraCondition } = definition;
+  const oneDay = {
+    ...definition,
+    extraCondition: (req) => {
+      req.input('newestDay', sql.Date, day);
+      return `EventDate = @newestDay${extraCondition ? ` AND (${extraCondition(req)})` : ''}`;
+    }
+  };
+  const rows = await runReport(pool, oneDay, filterValues, { page: 1, pageSize });
+  return rows.length >= pageSize ? rows : runReport(pool, definition, filterValues, { page: 1, pageSize });
+}
+
+/** Tổng số dòng khớp bộ lọc. Quá `timeoutMs` thì thôi đếm và trả null, để trang web không phải chờ. */
+async function countRows(pool, definition, filterValues, timeoutMs) {
+  const request = pool.request();
+  const conditions = buildFilterConditions(request, definition, filterValues);
+  const result = await queryWithin(request, `SELECT COUNT(*) AS n FROM (${matchingRowsSql(definition, conditions, 'EventDate')}) counted`, timeoutMs);
+  return result ? result.recordset[0].n : null;
 }
 
 /** [{ day: 'yyyy-mm-dd', rows }] theo thứ tự ngày mới trước, đúng thứ tự dòng của báo cáo. */
@@ -618,4 +649,4 @@ async function fetchAllRows(pool, definition, filterValues, options) {
   return fetchInBatches(page => runReport(pool, definition, filterValues, page), options);
 }
 
-module.exports = { FACTS, runReport, fetchInBatches, fetchAllRows, buildFilterConditions, parseRow, fetchGroupedWeightedAverage, fetchGrandTotal, countRows, countRowsByDay, streamRowsBetween, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };
+module.exports = { FACTS, runReport, runFirstPage, fetchInBatches, fetchAllRows, buildFilterConditions, parseRow, fetchGroupedWeightedAverage, fetchGrandTotal, countRows, countRowsByDay, streamRowsBetween, projectColumns, describeColumns, FIELD_NAME_RE, PERSISTED_DIMENSION_COLUMNS, DEDUP_PARTITION_KEY };

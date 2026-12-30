@@ -6,7 +6,7 @@
 const { sql, getPool } = require('../db');
 const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { getPoolForDataSource } = require('./dataSourcePool');
-const { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, countRows, countRowsByDay, streamRowsBetween, projectColumns, describeColumns } = require('./reportEngine');
+const { runReport, runFirstPage, fetchGroupedWeightedAverage, fetchGrandTotal, countRows, countRowsByDay, streamRowsBetween, projectColumns, describeColumns } = require('./reportEngine');
 const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
 const { loadStoreScope, narrowStoreFilters, SHARED_DOMAIN_RE, emptyScopeWarning } = require('./storeScope');
 const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, loadClosedStkIds, addClosedStoresNote } = require('./closedStores');
@@ -390,7 +390,13 @@ async function runBySourceType(definition, filterValues, pagination) {
   }
   const pool = await resolveFactsPool(definition);
   definition = await withStoreScope(await withStoresExcluded(definition, filterValues), filterValues);
-  const rows = await runReport(pool, definition, filterValues, pagination);
+  // Xem trên web: vừa lấy trang đầu vừa tính dòng Tổng. Tính Tổng quá lâu thì vẫn hiện bảng và nói rõ (bản 16.4).
+  const onWeb = !!pagination.capForDisplay;
+  const wantsTotal = definition.showGrandTotal && !pagination.skipGrandTotal;
+  const [rows, grandTotal] = await Promise.all([
+    onWeb && (pagination.page || 1) === 1 ? runFirstPage(pool, definition, filterValues, pagination.pageSize) : runReport(pool, definition, filterValues, pagination),
+    wantsTotal ? buildGrandTotalRow(pool, definition, filterValues, onWeb ? WEB_TOTAL_TIMEOUT_MS : undefined) : null
+  ]);
   // groupedWeightedAverageColumn (bản 14.19, theo yêu cầu người dùng — báo
   // cáo "Nhập hàng theo ngành hàng - theo mã hàng": cột "Giá vốn" PHẢI là
   // bình quân gia quyền TOÀN SIÊU THỊ của 1 mã hàng, KHÁC hẳn "Giá nhập"
@@ -434,12 +440,9 @@ async function runBySourceType(definition, filterValues, pagination) {
   // từng đợt) — xem runDefinitionForExport() bên dưới,
   // nơi ĐÓ tự thêm ĐÚNG 1 dòng "Tổng" sau khi đã gom xong TOÀN BỘ dữ liệu.
   let rowCount; // câu tính Tổng đã đếm sẵn số dòng, không phải đếm lại
-  if (definition.showGrandTotal && !pagination.skipGrandTotal) {
-    const grandTotal = await buildGrandTotalRow(pool, definition, filterValues);
-    if (grandTotal) {
-      projectedRows.push(grandTotal.row);
-      rowCount = grandTotal.rowCount;
-    }
+  if (grandTotal && !grandTotal.timedOut) {
+    projectedRows.push(grandTotal.row);
+    rowCount = grandTotal.rowCount;
   }
   assignSttIfPresent(projectedRows, columns);
   // Xem trên web: luôn cho biết báo cáo có tổng bao nhiêu dòng (bản 16.4, lib/webRows.js).
@@ -450,12 +453,15 @@ async function runBySourceType(definition, filterValues, pagination) {
     columns, rows: projectedRows,
     columnGroups: definition.columnGroups || null, standaloneColumnColors: definition.standaloneColumnColors || null,
     periodLabel: note.label, // khoảng ngày do resolveReportHeading() ghi theo bộ lọc ngày
-    warnings: note.warnings,
+    warnings: grandTotal && grandTotal.timedOut
+      ? [...(note.warnings || []), 'Khoảng ngày quá rộng nên chưa tính kịp dòng Tổng trên web. File Excel có đủ dòng Tổng.'] : note.warnings,
     ...(totalRows === undefined ? {} : { totalRows })
   };
   return definition.closedStoresNote ? definition.closedStoresNote(result) : result;
 }
 
+// Cộng lại phải dưới 65 giây, là mức Nginx chờ khi xem báo cáo.
+const WEB_TOTAL_TIMEOUT_MS = 40 * 1000;
 const WEB_COUNT_TIMEOUT_MS = 15 * 1000;
 
 // Cột bình quân gia quyền theo nhóm: trả về hàm gắn giá trị vào từng dòng, hoặc null nếu báo cáo không có cột này.
@@ -492,11 +498,11 @@ function describeDirectDbData(pool, definition, filterValues) {
 // (lib/compositeReportRunner.js) — DataTable.jsx (web)/exportExcel.js/
 // exportPdf.js đã TỰ nhận diện 2 cờ này để tô màu/in đậm, KHÔNG cần đổi gì
 // thêm ở tầng hiển thị (mirror purchaseOrderRunner.js:appendGrandTotal()).
-async function buildGrandTotalRow(pool, definition, filterValues) {
+async function buildGrandTotalRow(pool, definition, filterValues, timeoutMs) {
   definition = await withStoreScope(await withStoresExcluded(definition, filterValues), filterValues);
   const { sumColumns, labelColumn, label } = definition.showGrandTotal;
-  const result = await fetchGrandTotal(pool, definition, filterValues, sumColumns || []);
-  if (!result) return null;
+  const result = await fetchGrandTotal(pool, definition, filterValues, sumColumns || [], timeoutMs);
+  if (!result || result.timedOut) return result;
   const row = { ...result.totals };
   if (labelColumn) row[labelColumn] = label || 'Tổng';
   row.__isSubtotal = true;
