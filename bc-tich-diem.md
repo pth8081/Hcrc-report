@@ -305,6 +305,8 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 - Quá 6 giờ vẫn không có số đó thì coi là gõ sai vài ký tự đầu. Tìm bill **khớp ít nhất 8 số cuối**, sai không quá 4 ký tự, cùng siêu thị, mua trong 24 giờ trước lúc phát, chưa nhận voucher và đúng mệnh giá đã phát. Có 2 bill giống ngang nhau thì không đoán.
 - Không ghép được thì báo cáo ghi "Không tìm thấy bill".
 
+Mức tặng được giữ theo lúc phát: MKT sửa mức hoặc tạm dừng chương trình trước khi bill về thì không tính là thu ngân phát sai.
+
 Lúc phát theo số bill chưa về, trang chỉ kiểm tra được voucher như trường hợp không có số bill. Nhiều chương trình trùng mệnh giá thì tạm tính cho chương trình tạo trước, bill về sẽ sửa lại cho đúng.
 
 **Trang chỉ phát và ghi nhận, không thu hồi, không đổi trạng thái voucher trên DSMART** (người dùng chốt 30/12/2026, bỏ nút "Thu lại voucher" từ bản 17.2). Khách trả hàng sau khi nhận thì chấp nhận phần tặng thừa, không lấy lại và không trừ tiền trả khách; báo cáo nêu ra để MKT theo dõi. Ví dụ bill 1.200.000 đã nhận voucher 50.000, trả 300.000 còn 900.000 chỉ được mức 20.000: khách vẫn giữ tờ 50.000, "Tiền voucher tặng thay đổi" ghi -30.000, sheet đối chiếu có 1 dòng "Khách trả hàng sau khi nhận voucher".

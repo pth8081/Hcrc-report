@@ -156,7 +156,9 @@ async function giftOfUnseenBill(body, voucher, at, programs, today) {
   const so = readBillNumber(body.soBillNhap);
   if ((await store.findBills({ so, maDiem: at.maDiem, programs, today })).length) return giftOfBill({ transNum: so }, voucher, at, programs, today);
   await assertUnseen(so, today);
-  return { ...giftWithoutBill(voucher, at, programs, today, true), soBillNhap: so };
+  const gift = giftWithoutBill(voucher, at, programs, today, true);
+  // Giữ mức tặng lúc phát: MKT sửa mức hoặc tạm dừng trước khi bill về thì không tính là thu ngân phát sai (quy tắc A18).
+  return { ...gift, soBillNhap: so, mucTang: gift.program.theoDanhSach ? null : { muc: gift.program.dieuKien } };
 }
 
 function giftWithoutBill(voucher, at, programs, today, choBill = false) {
