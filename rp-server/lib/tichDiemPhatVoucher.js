@@ -6,7 +6,7 @@ const { withRequestCache } = require('./reportHeavyDataCache');
 const { listAppRedeemed } = require('./internalApiClient');
 const { listIssues, listBillsServedElsewhere, listHandedCodes, nowVn, CACH_NHAP } = require('./voucherIssueStore');
 const { isMissing, isNear, LATE_HOURS } = require('./voucherIssuePending');
-const { vn, dateVN, addDays, maskPhone, giftAtIssue, qualifiesNow, boughtAfterIssue } = require('./voucherIssueRules');
+const { vn, dateVN, minuteOf, maskPhone, giftAtIssue, qualifiesNow, boughtAfterIssue } = require('./voucherIssueRules');
 
 const USED_DOMAIN = 'voucher_thu_hoi'; // 1 dòng = 1 voucher đã dùng để trả tiền ở quầy (PMCRDRCV), job chạy 15 phút 1 lần
 const LATE_MINUTES = 15; // phát sau giờ mua quá chừng này phút thì ghi là phát trễ
@@ -23,6 +23,7 @@ const VAN_DE = {
   khongCoBill: { label: 'Không tìm thấy bill', mau: RED, nghi: true, daPhat: true },
   phatSai: { label: 'Phát không đúng chương trình', mau: RED, nghi: true, daPhat: true },
   khachTra: { label: 'Khách trả hàng sau khi nhận voucher', mau: RED, nghi: true, daPhat: true },
+  quaGio: { label: 'Phát quá số phút được nhận', mau: RED, nghi: true, daPhat: true },
   phatTre: { label: 'Phát trễ', mau: YELLOW, nghi: true, daPhat: true },
   chuaPhat: { label: 'Bill được tặng, chưa phát', mau: ORANGE, nghi: false },
   doiDieuKien: { label: 'Điều kiện chương trình đổi sau khi phát', mau: GREY, nghi: false, daPhat: true },
@@ -39,7 +40,6 @@ const TINH_TRANG_OPTIONS = [
 ];
 
 const vnText = (date) => new Date(date.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
-const minuteOf = (text) => Date.parse(`${text.replace(' ', 'T')}:00Z`) / 60000;
 const gioNgay = (text) => `${text.slice(11, 16)} ${dateVN(text.slice(0, 10))}`;
 
 function durationText(minutes) {
@@ -138,7 +138,7 @@ async function buildHandout(program, mapping) {
   const maDiemOfStk = new Map();
   for (const field of ['maStkMoi', 'maStkCu']) for (const [maDiem, info] of mapping) for (const stk of info[field]) if (!maDiemOfStk.has(stk)) maDiemOfStk.set(stk, maDiem);
   const nameOf = (maDiem, stkId) => (mapping.get(maDiem) || {}).tenSieuThi || (maDiem ? `${maDiem} (chưa khai tên)` : stkId ? `${stkId} (chưa khai ánh xạ)` : 'Tiêu qua app');
-  const today = nowVn().slice(0, 10);
+  const now = nowVn();
   const items = [];
   const add = (loai, x) => items.push({ loai, ...VAN_DE[loai], transNum: '', maVoucher: '', nguoiPhat: '', cardId: '', ...x });
 
@@ -197,7 +197,10 @@ async function buildHandout(program, mapping) {
       if (qualifiesNow(program, { ngay: x.billNgay, gio: x.billGio, giaTri: x.giaTriBill }, x.maDiem, loaiChuoi, cardRuleOf(x.cardId, x.billNgay))) add('phatSai', { ...base, ngay: x.phatVn.slice(0, 10), chiTiet: `Bill không có trong danh sách được tặng của chương trình${tieu}` });
       else doi('nay điều kiện của chương trình không còn nhận bill này');
     }
-    if (x.phatTre) add('phatTre', { ...base, ngay: x.phatVn.slice(0, 10), chiTiet: `Mua ${gioNgay(`${x.billNgay} ${x.billGio}`)}, phát ${gioNgay(x.phatVn)}, sau ${durationText(x.tre)}` });
+    // Bill chưa về lúc phát nên không chặn được. Xét theo số phút khai LÚC PHÁT; lần phát trước bản 17.7 không có số này thì chỉ ghi phát trễ.
+    const phut = x.mucTang && x.mucTang.phut;
+    const quaGio = !!phut && x.tre > phut;
+    if (x.phatTre || quaGio) add(quaGio ? 'quaGio' : 'phatTre', { ...base, ...(quaGio ? { label: `Phát quá ${vn(phut)} phút` } : {}), ngay: x.phatVn.slice(0, 10), chiTiet: `Mua ${gioNgay(`${x.billNgay} ${x.billGio}`)}, phát ${gioNgay(x.phatVn)}, sau ${durationText(x.tre)}` });
   }
 
   for (const b of bills.values()) {
@@ -206,9 +209,9 @@ async function buildHandout(program, mapping) {
     b.chuaPhat = !b.issue && b.con > 0 && b.ngay >= program.doiSoatTu && !noiKhac;
     if (!b.issue && b.con > 0 && !b.chuaPhat) b.tinhTrang = noiKhac ? 'Đã phát ở chương trình khác' : 'Trước ngày đối soát';
     if (!b.chuaPhat) continue;
-    const quaHan = today > addDays(b.ngay, program.soNgayNhan);
+    const quaHan = minuteOf(now) - minuteOf(`${b.ngay} ${b.gio}`) > program.soPhutNhan;
     if (quaHan) b.tinhTrang = 'Chưa phát, quá hạn nhận';
-    add('chuaPhat', { ngay: b.ngay, maDiem: b.maDiem, stkId: b.stkId, transNum: b.transNum, menhGia: b.con, cardId: b.cardId, chiTiet: `Bill ${vn(b.giaTriCon)} đ lúc ${b.gio}${quaHan ? `, đã quá ${program.soNgayNhan} ngày được nhận` : ''}` });
+    add('chuaPhat', { ngay: b.ngay, maDiem: b.maDiem, stkId: b.stkId, transNum: b.transNum, menhGia: b.con, cardId: b.cardId, chiTiet: `Bill ${vn(b.giaTriCon)} đ lúc ${b.gio}${quaHan ? `, đã quá ${vn(program.soPhutNhan)} phút được nhận` : ''}` });
   }
   const nghi = new Set(items.filter(i => i.nghi && i.transNum).map(i => i.transNum));
   for (const b of bills.values()) b.nghiVan = nghi.has(b.transNum);

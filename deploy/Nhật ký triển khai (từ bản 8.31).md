@@ -14,6 +14,27 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 17.7 — "Phát voucher": khách nhận voucher trong 60 phút sau khi mua
+
+**Chạy SQL trước khi khởi động lại.** Chưa chạy bước 1 của bản 17.5 trên `HCRC_RP` thì chạy cả bước đó.
+
+1. Máy `172.16.70.20`, CSDL `HCRC_DWH`, bảng `dwh.LoyaltyPrograms`: thêm cột `SoPhutNhan` (chạy lại nhiều lần không sao):
+
+```sql
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'SoPhutNhan') IS NULL
+    ALTER TABLE dwh.LoyaltyPrograms ADD SoPhutNhan INT NOT NULL CONSTRAINT DF_LoyaltyPrograms_SoPhutNhan DEFAULT 60;
+GO
+SELECT CASE WHEN COL_LENGTH('dwh.LoyaltyPrograms', 'SoPhutNhan') IS NOT NULL THEN N'OK, bản 17.7 đã sẵn sàng' ELSE N'CHƯA XONG' END AS KetQua;
+```
+
+2. Up code, kiểm tra ra số lớn hơn 0: `grep -c "SoPhutNhan" /opt/Hcrc-report/etl/lib/loyaltyStore.js`.
+3. `cd /opt/Hcrc-report/rp-user && npm run build` và `cd /opt/Hcrc-report/etl-admin && npm run build`.
+4. `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-rp-server`.
+
+Kiểm tra: trang ETL "Chương trình tích điểm", sửa chương trình voucher: ô "Khách được nhận voucher trong bao nhiêu phút sau khi mua" đang là 60. Trang "Phát voucher", nhập 8 số cuối của 1 bill mua hơn 1 giờ trước rồi bấm "Tìm bill": báo đã quá 60 phút, nút xác nhận xám.
+
+---
+
 ## 17.6 — "Phát voucher": nút xác nhận không chờ nút "Tìm bill"
 
 **Đang ở bản 17.3 hoặc 17.4 thì phải chạy bước 1 của bản 17.5 (ngay bên dưới) trước khi khởi động lại.** Đã chạy rồi thì bỏ qua, bản này không đổi CSDL.

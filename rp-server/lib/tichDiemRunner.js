@@ -43,7 +43,7 @@ function toProgram(r) {
   const denNgay = r.KetThucLuc && r.KetThucLuc.slice(0, 10) < r.DenNgay ? r.KetThucLuc.slice(0, 10) : r.DenNgay;
   return {
     id: r.Id, name: r.Name, hinhThuc: r.HinhThuc, tuNgay: r.TuNgay, denNgayKhai: r.DenNgay, denNgay, ketThucLuc: r.KetThucLuc || null, phamVi: r.PhamVi, maDiemList: r.MaDiemList || '', theoDanhSach: !!r.TheoDanhSach,
-    dieuKien: JSON.parse(r.DieuKienJson), phanTramDsmart: r.PhanTramDsmart === null ? null : Number(r.PhanTramDsmart), diemToiDa: r.DiemToiDa || null, emails: r.Emails, soNgayTra: r.SoNgayTra, soNgayNhan: r.SoNgayNhan, batBuocBill: !!r.BatBuocBill, doiSoatTu: r.DoiSoatTuNgay && r.DoiSoatTuNgay > r.TuNgay ? r.DoiSoatTuNgay : r.TuNgay, daiVoucher: r.DaiVoucherJson ? JSON.parse(r.DaiVoucherJson) : [], isActive: !!r.IsActive, daMo: !!r.DaMo,
+    dieuKien: JSON.parse(r.DieuKienJson), phanTramDsmart: r.PhanTramDsmart === null ? null : Number(r.PhanTramDsmart), diemToiDa: r.DiemToiDa || null, emails: r.Emails, soNgayTra: r.SoNgayTra, soPhutNhan: r.SoPhutNhan, batBuocBill: !!r.BatBuocBill, doiSoatTu: r.DoiSoatTuNgay && r.DoiSoatTuNgay > r.TuNgay ? r.DoiSoatTuNgay : r.TuNgay, daiVoucher: r.DaiVoucherJson ? JSON.parse(r.DaiVoucherJson) : [], isActive: !!r.IsActive, daMo: !!r.DaMo,
     lastRunAt: r.LastRunAt, lastError: r.LastError
   };
 }
@@ -52,7 +52,7 @@ async function loadPrograms() {
   const pool = await getPool('DWH');
   const result = await pool.request().query(`
     SELECT Id, Name, CONVERT(CHAR(10), StartDate, 120) AS TuNgay, CONVERT(CHAR(10), EndDate, 120) AS DenNgay, CONVERT(CHAR(16), KetThucLuc, 120) AS KetThucLuc, PhamVi, MaDiemList, TheoDanhSach, HinhThuc,
-      DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, SoNgayNhan, DaiVoucherJson, BatBuocBill, CONVERT(CHAR(10), DoiSoatTuNgay, 120) AS DoiSoatTuNgay, IsActive, DaMo, LastRunAt, LastError FROM dwh.LoyaltyPrograms ORDER BY StartDate DESC, Id DESC`);
+      DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, SoPhutNhan, DaiVoucherJson, BatBuocBill, CONVERT(CHAR(10), DoiSoatTuNgay, 120) AS DoiSoatTuNgay, IsActive, DaMo, LastRunAt, LastError FROM dwh.LoyaltyPrograms ORDER BY StartDate DESC, Id DESC`);
   return result.recordset.map(toProgram);
 }
 
@@ -289,7 +289,7 @@ async function programRows(p, mapping, mail, thucTe) {
     { thongTin: tangVoucher ? 'Xét lại voucher khi khách trả hàng' : 'Trừ điểm bill trả hàng', noiDung: `Trả trong vòng ${p.soNgayTra} ngày sau khi mua` },
     ...(tangVoucher ? [
       { thongTin: 'Dải mã voucher', noiDung: p.daiVoucher.map(d => (d.tu === d.den ? d.tu : `${d.tu} đến ${d.den}`)).join('; ') || 'Chưa khai' },
-      { thongTin: 'Khách được nhận voucher', noiDung: `Trong vòng ${p.soNgayNhan} ngày sau khi mua, tại siêu thị đã mua` },
+      { thongTin: 'Khách được nhận voucher', noiDung: `Trong vòng ${vn(p.soPhutNhan)} phút sau khi mua, tại siêu thị đã mua` },
       { thongTin: 'Số bill khi phát voucher', noiDung: p.batBuocBill ? 'Thu ngân bắt buộc nhập' : 'Không bắt buộc nhập' },
       { thongTin: 'Đối soát phát voucher', noiDung: `Từ ngày ${formatDateVN(p.doiSoatTu, '/')}` }
     ] : []),

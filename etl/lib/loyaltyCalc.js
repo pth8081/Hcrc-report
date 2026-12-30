@@ -52,8 +52,8 @@ function normalizeVoucher(input, name) {
   return value;
 }
 
-const DEFAULT_PICKUP_DAYS = 7; // khách được nhận voucher trong chừng này ngày sau khi mua (người dùng chốt 30/12/2026)
-const MAX_PICKUP_DAYS = 60;
+const DEFAULT_PICKUP_MINUTES = 60; // khách được nhận voucher trong chừng này phút sau giờ mua (người dùng chốt 30/12/2026, bản 17.7)
+const MAX_PICKUP_MINUTES = 10080; // 7 ngày
 const MAX_VOUCHER_RANGES = 50;
 
 /** Mã voucher như DSMART lưu: máy quét đọc thừa 1 chữ C ở đầu (CE34000089252 -> E34000089252), như api-server/lib/voucherRedeemService.js. */
@@ -247,5 +247,5 @@ function reversalRows(earn, returns, cancelled, storeOf, soNgayTra) {
 }
 
 module.exports = {
-  isVoucher, normalizeVoucher, normalizeVoucherCode, normalizeVoucherRanges, DEFAULT_PICKUP_DAYS, MAX_PICKUP_DAYS, DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, LATE_DAYS, OPEN_TIME, openAt, lastMinute, closeDay, statusOf, needsJob, canFinalize, addDays, isIsoDate, normalizeConditions, normalizeDsmartPercent, percentOf, pointsOf, cardRule, normalizeCardId, storeInScope, chooseProgram, earnRow, reversalRows
+  isVoucher, normalizeVoucher, normalizeVoucherCode, normalizeVoucherRanges, DEFAULT_PICKUP_MINUTES, MAX_PICKUP_MINUTES, DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, LATE_DAYS, OPEN_TIME, openAt, lastMinute, closeDay, statusOf, needsJob, canFinalize, addDays, isIsoDate, normalizeConditions, normalizeDsmartPercent, percentOf, pointsOf, cardRule, normalizeCardId, storeInScope, chooseProgram, earnRow, reversalRows
 };

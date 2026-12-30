@@ -6,6 +6,10 @@ const OPEN_TIME = '05:00';
 const vn = (n) => Number(n).toLocaleString('vi-VN');
 const dateVN = (iso) => iso.split('-').reverse().join('/');
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const minuteOf = (text) => Date.parse(`${text.replace(' ', 'T')}:00Z`) / 60000; // 'YYYY-MM-DD HH:MM'
+const addMinutes = (text, n) => new Date((minuteOf(text) + n) * 60000).toISOString().slice(0, 16).replace('T', ' ');
+/** Khách còn được đến nhận vào ngày nào sau ngày mua: 60 phút thì bill 23h30 nhận được tới 0h30 hôm sau. */
+const pickupDays = (program) => Math.ceil(program.soPhutNhan / 1440);
 const isVoucher = (program) => program.hinhThuc === 'VOUCHER';
 
 /** Mã voucher như DSMART lưu: máy quét đọc thừa 1 chữ C ở đầu. */
@@ -36,6 +40,9 @@ function storeInScope(p, maDiem, loaiChuoi) {
 }
 
 const levelOf = (dieuKien, amount) => dieuKien.findIndex(c => amount >= c.tu && (c.den === null || amount < c.den));
+
+/** Chương trình còn bill được nhận voucher ở thời điểm này. */
+const canPickUp = (p, now) => `${p.tuNgay} ${OPEN_TIME}` <= now && now <= addMinutes(lastMinute(p), p.soPhutNhan);
 
 /** cardRules: { programId: { menhGia } } của các chương trình theo danh sách thẻ mà thẻ này được áp dụng vào ngày mua. */
 function giftOf(p, bill, cardRules) {
@@ -77,9 +84,9 @@ function whyNot(programs, bill, maDiem, loaiChuoi, cardRules) {
 
 /**
  * programs: mọi chương trình (tichDiemRunner.js:loadPrograms). owned: dòng "được tặng" job đã tính cho bill này, hoặc null: { programId, dieuKien, menhGia, levels }.
- * today: ngày Việt Nam. Trả { ok: true, program, menhGia, giaTriCon } hoặc { ok: false, message }.
+ * now: giờ Việt Nam 'YYYY-MM-DD HH:MM', null = không xét số phút được nhận (bill về sau khi đã phát). Trả { ok: true, program, menhGia, giaTriCon } hoặc { ok: false, message }.
  */
-function decideGift({ programs, bill, owned, maDiem, loaiChuoi, cardRules, today }) {
+function decideGift({ programs, bill, owned, maDiem, loaiChuoi, cardRules, now }) {
   const no = (message) => ({ ok: false, message });
   if (bill.daHuy) return no('Bill đã huỷ, không được tặng voucher.');
   const vouchers = programs.filter(isVoucher);
@@ -104,8 +111,8 @@ function decideGift({ programs, bill, owned, maDiem, loaiChuoi, cardRules, today
   }
   const { conTien, menhGia } = afterReturns(gift, levels, bill, program.soNgayTra);
   if (menhGia <= 0) return no(`Khách đã trả hàng, bill còn ${vn(conTien)} đ nên không còn được tặng voucher.`);
-  if (today > addDays(bill.ngay, program.soNgayNhan)) return no(`Bill mua ngày ${dateVN(bill.ngay)}, đã quá ${program.soNgayNhan} ngày được nhận voucher.`);
-  return { ok: true, program, menhGia, giaTriCon: conTien, mucTang: gift.dieuKien === 0 ? { the: gift.menhGia } : { muc: levels } };
+  if (now && minuteOf(now) - minuteOf(`${bill.ngay} ${bill.gio}`) > program.soPhutNhan) return no(`Khách mua lúc ${bill.gio} ngày ${dateVN(bill.ngay)}, đã quá ${vn(program.soPhutNhan)} phút được nhận voucher.`);
+  return { ok: true, program, menhGia, giaTriCon: conTien, mucTang: { ...(gift.dieuKien === 0 ? { the: gift.menhGia } : { muc: levels }), phut: program.soPhutNhan } };
 }
 
 /** Mệnh giá còn được giữ theo mức LÚC PHÁT (decideGift trả ở mucTang). amounts: tiền bill lúc mua và sau từng lần trả hàng; không bao giờ tăng lại, như afterReturns(). */
@@ -164,4 +171,4 @@ function programWithoutBill(open, voucher, choBill = false) {
   return { ok: true, program: fit[0], menhGia: voucher.menhGia };
 }
 
-module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges, TAIL, isFull, readTypedBill, unseenBillProblem, hoursFromBill, boughtAfterIssue };
+module.exports = { vn, dateVN, addDays, minuteOf, pickupDays, canPickUp, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges, TAIL, isFull, readTypedBill, unseenBillProblem, hoursFromBill, boughtAfterIssue };

@@ -124,6 +124,15 @@ function parseFlexibleDate(raw) {
   return null;
 }
 
+/** Lý do không đọc được ngày, nêu đúng giá trị trong file. Thiếu số 0 (2027101) thì không tự đoán: có thể là 01/01 hoặc 01/10. */
+function dateErrorText(raw) {
+  const v = extractCellValue(raw);
+  const text = v === null || v === undefined ? '' : String(v).trim();
+  if (!text) return 'để trống';
+  if (/^20\d{4,5}$/.test(text)) return `đang là "${text}", chỉ có ${text.length} chữ số. Phải đủ 8 chữ số NămThángNgày, tháng và ngày luôn 2 chữ số. Ví dụ ngày 01/01/2027 ghi là 20270101`;
+  return `đang là "${text.slice(0, 30)}", không đọc được. Cần ô dạng ngày hoặc số YYYYMMDD, ngày phải có thật (31/09 là không có)`;
+}
+
 // Chặn sớm file .xlsx có QUÁ NHIỀU dòng — xem chú thích cùng tên trong
 // lib/dataSourcesImport.js.
 const MAX_IMPORT_ROWS = 5000;
@@ -326,7 +335,7 @@ function parseLdtdDailyShape(sheet, detected) {
     if (!entityCode && !dateISO) return; // dòng trống bỏ qua, không tính là lỗi
 
     if (!entityCode) { rowErrors.push(`Dòng ${rowNumber}: thiếu "Điểm" (mã siêu thị)`); return; }
-    if (!dateISO) { rowErrors.push(`Dòng ${rowNumber}: cột ngày không đọc được (cần dạng ngày, số YYYYMMDD, hoặc ngày không tồn tại trong tháng — vd 31/09)`); return; }
+    if (!dateISO) { rowErrors.push(`Dòng ${rowNumber}: cột ngày ${dateErrorText(row.getCell(dateCol).value)}`); return; }
 
     const doanhThuRaw = doanhThuCol !== -1 ? extractCellValue(row.getCell(doanhThuCol).value) : null;
     const billRaw = billCol !== -1 ? extractCellValue(row.getCell(billCol).value) : null;
@@ -395,7 +404,7 @@ function parseHcrcDailyShape(sheet, detected, duplicates) {
     if (!entityCode && !dateISO) return; // dòng trống bỏ qua, không tính là lỗi
 
     if (!entityCode) { rowErrors.push(`Dòng ${rowNumber}: thiếu "Mã đối tượng chứa"`); return; }
-    if (!dateISO) { rowErrors.push(`Dòng ${rowNumber}: "Kỳ" không đọc được (cần dạng ngày hoặc số YYYYMMDD)`); return; }
+    if (!dateISO) { rowErrors.push(`Dòng ${rowNumber}: "Kỳ" ${dateErrorText(row.getCell(kyCol).value)}`); return; }
 
     const maLoaiRaw = row.getCell(maLoaiChiTieuCol).value;
     const maLoai = maLoaiRaw != null ? String(extractCellValue(maLoaiRaw)).trim() : '';

@@ -57,6 +57,16 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 17.7 — "Phát voucher": khách nhận voucher trong 60 phút sau khi mua
+
+Người dùng chốt 30/12/2026.
+
+- Tìm thấy bill mà khách mua quá 60 phút: báo giờ mua và không cho phát. Không tìm thấy bill: vẫn nhập 8 số cuối và phát như bản 17.6.
+- Số phút khai ở từng chương trình, trang ETL "Chương trình tích điểm", ô "Khách được nhận voucher trong bao nhiêu phút sau khi mua". Ô này thay cho ô số ngày. Mọi chương trình đang có lấy 60 phút.
+- Bill về sau khi đã phát mà lúc phát đã quá giờ: báo cáo và email ghi đỏ "Phát quá 60 phút", kèm người phát. Voucher giữ nguyên.
+- Nhập file chỉ tiêu theo ngày: ngày sai thì nêu đúng giá trị trong file và cách sửa, ví dụ `2027101` chỉ có 7 chữ số, phải là `20270101`.
+- CSDL HCRC_DWH: thêm cột `SoPhutNhan` vào `dwh.LoyaltyPrograms`.
+
 ## 17.6 — "Phát voucher": nút xác nhận không chờ nút "Tìm bill"
 
 Người dùng chốt 30/12/2026.

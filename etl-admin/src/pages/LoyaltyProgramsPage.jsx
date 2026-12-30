@@ -10,7 +10,7 @@ import { MAX_PREVIEW_DAYS, addDays, countDays, mergePreview, splitByMonth, today
 
 const EMPTY_CONDITION = { tu: '', den: '', phanTram: '', menhGia: '' };
 const ANY_AMOUNT = { tu: '0', den: '', phanTram: '', menhGia: '' };
-const EMPTY_FORM = { name: '', hinhThuc: 'DIEM', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], theoDanhSach: false, emails: '', soNgayTra: '7', soNgayNhan: '7', batBuocBill: false, doiSoatTuNgay: '', daiVoucher: [], diemToiDa: '', phanTramDsmart: '', dieuKien: [EMPTY_CONDITION] };
+const EMPTY_FORM = { name: '', hinhThuc: 'DIEM', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], theoDanhSach: false, emails: '', soNgayTra: '7', soPhutNhan: '60', batBuocBill: false, doiSoatTuNgay: '', daiVoucher: [], diemToiDa: '', phanTramDsmart: '', dieuKien: [EMPTY_CONDITION] };
 const STATUS = {
   CHO: { label: 'Chờ tới ngày', color: '#8a6d00' }, CHAY: { label: 'Đang chạy', color: '#1b7a3d' },
   DUNG: { label: 'Tạm dừng', color: '#8a6d00' }, DONG: { label: 'Đã đóng', color: '#5a6672' }
@@ -31,7 +31,7 @@ function MoneyInput({ value, onChange, ...rest }) {
 
 function toForm(p) {
   return {
-    name: p.name, hinhThuc: p.hinhThuc, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, theoDanhSach: p.theoDanhSach, emails: p.emails, soNgayTra: String(p.soNgayTra), soNgayNhan: String(p.soNgayNhan), batBuocBill: p.batBuocBill, doiSoatTuNgay: p.doiSoatTuNgay, daiVoucher: p.daiVoucher,
+    name: p.name, hinhThuc: p.hinhThuc, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, theoDanhSach: p.theoDanhSach, emails: p.emails, soNgayTra: String(p.soNgayTra), soPhutNhan: String(p.soPhutNhan), batBuocBill: p.batBuocBill, doiSoatTuNgay: p.doiSoatTuNgay, daiVoucher: p.daiVoucher,
     diemToiDa: p.diemToiDa ? String(p.diemToiDa) : '',
     phanTramDsmart: p.phanTramDsmart === null ? '' : String(p.phanTramDsmart).replace('.', ','),
     dieuKien: p.dieuKien.map(c => ({ tu: String(c.tu), den: c.den === null ? '' : String(c.den), phanTram: String(c.phanTram ?? '').replace('.', ','), menhGia: String(c.menhGia ?? '') }))
@@ -141,7 +141,7 @@ export default function LoyaltyProgramsPage() {
   const clearPreview = () => { previewRun.current += 1; setPreview(null); };
   const set = (patch) => {
     setForm(f => ({ ...f, ...patch }));
-    if (Object.keys(patch).some(k => !['name', 'emails', 'soNgayTra', 'soNgayNhan', 'batBuocBill', 'doiSoatTuNgay', 'daiVoucher'].includes(k))) clearPreview(); // các ô này không đổi kết quả tính thử
+    if (Object.keys(patch).some(k => !['name', 'emails', 'soNgayTra', 'soPhutNhan', 'batBuocBill', 'doiSoatTuNgay', 'daiVoucher'].includes(k))) clearPreview(); // các ô này không đổi kết quả tính thử
   };
   const setRangePart = (patch) => { setRange(r => ({ ...r, ...patch })); clearPreview(); };
   const setCondition = (i, patch) => set({ dieuKien: form.dieuKien.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
@@ -506,11 +506,11 @@ export default function LoyaltyProgramsPage() {
               <button type="button" onClick={() => set({ daiVoucher: [...form.daiVoucher, { tu: '', den: '' }] })}>+ Thêm dải mã voucher</button>
             </div>
             <div className="inline-actions">
-              <label>Khách được nhận voucher trong bao nhiêu ngày
-                <input inputMode="numeric" value={form.soNgayNhan} onChange={e => set({ soNgayNhan: digits(e.target.value) })} placeholder="7" style={{ width: 120 }} />
+              <label>Khách được nhận voucher trong bao nhiêu phút sau khi mua
+                <input inputMode="numeric" value={form.soPhutNhan} onChange={e => set({ soPhutNhan: digits(e.target.value) })} placeholder="60" style={{ width: 120 }} />
               </label>
             </div>
-            <p className="form-hint">Tính từ ngày mua. Khách quên lấy voucher thì trong số ngày này mang bill quay lại vẫn được phát. Nhập 0 là chỉ phát trong ngày mua. Để trống là 7 ngày.</p>
+            <p className="form-hint">Tính từ giờ in trên bill. Tìm thấy bill mua quá số phút này thì trang &quot;Phát voucher&quot; không cho phát. Chưa tìm thấy bill thì vẫn phát theo 8 số cuối, bill về mà đã quá giờ thì báo cáo ghi rõ. Để trống là 60 phút, 1 ngày là 1440.</p>
             <div className="inline-actions">
               <label>Đối soát phát voucher từ ngày (không bắt buộc)
                 <DateInput value={form.doiSoatTuNgay} onChange={e => set({ doiSoatTuNgay: e.target.value })} />

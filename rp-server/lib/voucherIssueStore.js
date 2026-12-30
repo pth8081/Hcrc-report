@@ -3,13 +3,13 @@
 const { sql, getPool } = require('../db');
 const { loadStoreScope } = require('./storeScope');
 const { lookupBills } = require('./voucherIssueDsmart');
-const { TAIL, isFull, addDays, isVoucher, hoursFromBill, boughtAfterIssue } = require('./voucherIssueRules');
+const { TAIL, isFull, addDays, isVoucher, pickupDays, canPickUp, hoursFromBill, boughtAfterIssue } = require('./voucherIssueRules');
 
 const nowVn = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
 const list = (request, prefix, values) => values.map((v, i) => { request.input(`${prefix}${i}`, sql.VarChar(40), v); return `@${prefix}${i}`; }).join(', ');
 
 /** Chương trình voucher còn trong thời gian khách được đến nhận. */
-const openPrograms = (programs, today) => programs.filter(p => isVoucher(p) && p.tuNgay <= today && addDays(p.denNgay, p.soNgayNhan) >= today);
+const openPrograms = (programs, now) => programs.filter(p => isVoucher(p) && canPickUp(p, now));
 
 /** Bill đã nằm trong sổ của job, kể cả bill tháng trước mà DSMART16 đã dọn: số bill -> { bill, owned }. */
 async function loadComputedBills({ so, stkIds, from }) {
@@ -34,12 +34,13 @@ async function loadComputedBills({ so, stkIds, from }) {
   return out;
 }
 
-/** Bill của siêu thị này có số đúng bằng hoặc kết thúc bằng `so`, mới nhất trước: [{ bill, owned }]. tuNgay: tìm từ ngày này thay cho số ngày được nhận. DSMART có thì lấy của DSMART, vì sổ của job chậm vài phút. */
-async function findBills({ so, maDiem, programs, today, tuNgay = null }) {
-  const open = openPrograms(programs, today);
+/** Bill của siêu thị này có số đúng bằng hoặc kết thúc bằng `so`, mới nhất trước: [{ bill, owned }]. now: 'YYYY-MM-DD HH:MM'. tuNgay: tìm từ ngày này thay cho hạn được nhận. DSMART có thì lấy của DSMART, vì sổ của job chậm vài phút. */
+async function findBills({ so, maDiem, programs, now, tuNgay = null }) {
+  const open = openPrograms(programs, now);
+  const today = now.slice(0, 10);
   const { stkIds } = await loadStoreScope({ __storeScope: [maDiem] });
   if (!open.length || !stkIds.size) return [];
-  const from = tuNgay || open.map(p => (p.tuNgay > addDays(today, -p.soNgayNhan) ? p.tuNgay : addDays(today, -p.soNgayNhan))).sort()[0];
+  const from = tuNgay || open.map(p => { const d = addDays(today, -pickupDays(p)); return p.tuNgay > d ? p.tuNgay : d; }).sort()[0];
   const query = { so: String(so).trim().toUpperCase(), stkIds: [...stkIds], from };
   const [live, computed] = await Promise.all([lookupBills(query), loadComputedBills(query)]);
   const found = live.map(bill => ({ bill, owned: (computed.get(bill.transNum) || {}).owned || null }));

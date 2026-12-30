@@ -15,6 +15,7 @@ const phat = require('../lib/tichDiemPhatVoucher');
 const { loadDiemStkMapping } = require('../lib/diemStkMapping');
 const { createRequestCache } = require('../lib/reportHeavyDataCache');
 const { isVoucher } = require('../lib/tichDiemVoucher');
+const { pickupDays } = require('../lib/voucherIssueRules');
 
 const REPORT_ID = 'bc-tich-diem';
 const SEND_FROM = '07:30';
@@ -96,7 +97,7 @@ function buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, 
     return `<tr>${[r.gio, r.tenSieuThi, r.soBill, r.maThe, vn(r.giaTri), vn(tangVoucher ? r.menhGia : r.diemChuongTrinh), r.trangThai].map(v => `<td style="${style}">${esc(v)}</td>`).join('')}</tr>`;
   }).join('');
   const left = daysBetween(today, program.denNgay) + 1;
-  const lastMail = addDays(program.denNgay, Math.max(program.soNgayTra, program.soNgayNhan));
+  const lastMail = addDays(program.denNgay, Math.max(program.soNgayTra, pickupDays(program)));
   const state = closed
     ? `Chương trình đã đóng từ ${program.ketThucLuc ? `${program.ketThucLuc.slice(11)} ngày ${formatDateVN(program.ketThucLuc.slice(0, 10), '/')}` : `24:00 ngày ${formatDateVN(program.denNgay, '/')}`}, không ${tangVoucher ? 'tặng voucher' : 'tích điểm'} nữa. Bill trả hàng trong vòng ${program.soNgayTra} ngày sau khi mua vẫn được ${tangVoucher ? 'xét lại số tiền voucher tặng' : 'trừ điểm'}.`
     : `Chương trình còn ${left} ngày, tính cả hôm nay.`;
@@ -144,7 +145,7 @@ async function runDue(date = new Date()) {
   try {
     const day = addDays(today, -1);
     for (const program of await loadPrograms()) {
-      if (!program.daMo || day < program.tuNgay || day > addDays(program.denNgay, isVoucher(program) ? Math.max(program.soNgayTra, program.soNgayNhan) : program.soNgayTra)) continue;
+      if (!program.daMo || day < program.tuNgay || day > addDays(program.denNgay, isVoucher(program) ? Math.max(program.soNgayTra, pickupDays(program)) : program.soNgayTra)) continue;
       const log = await loadLog(program.id, day);
       if (log && (log.Status !== 'FAILED' || log.Attempts >= MAX_ATTEMPTS)) continue;
       // Hết số ngày cho trả hàng thì job tính tự dừng, trong khi khách vẫn còn được nhận voucher: không phải số liệu cũ.

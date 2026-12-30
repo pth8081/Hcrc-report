@@ -2,7 +2,7 @@
 // Bill về thì ghép vào, dòng phát thành như phát bình thường. Thu ngân gõ sai vài ký tự đầu thì ghép khi khớp ít nhất 8 số cuối. Quá LATE_HOURS vẫn không có thì báo cáo ghi "Không tìm thấy bill".
 const cron = require('node-cron');
 const { isSchedulerLeader } = require('./clusterLeader');
-const { TAIL, isFull, decideGift, boughtAfterIssue } = require('./voucherIssueRules');
+const { TAIL, isFull, addDays, decideGift, boughtAfterIssue } = require('./voucherIssueRules');
 const store = require('./voucherIssueStore');
 
 const LATE_HOURS = 6; // siêu thị đóng cửa 22h, email đối soát đi lúc 7h30: đủ để không nhắc oan bill về muộn
@@ -16,7 +16,7 @@ const isLate = (issue) => hoursSince(issue.phatLuc) > LATE_HOURS;
 const MISSING_HOURS = LATE_HOURS + 0.25; // vừa quá 6 giờ thì có 3 lượt ghép theo 8 số cuối rồi báo cáo mới kết luận
 const isMissing = (issue) => hoursSince(issue.phatLuc) > MISSING_HOURS;
 const dueNow = (issue, now) => { const h = hoursSince(issue.phatLuc); return h < RETRY_HOURLY_AFTER_HOURS || (h > LATE_HOURS && h <= MISSING_HOURS) || now.getMinutes() < 5; };
-const vnDay = (date) => new Date(date.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+const vnTime = (date) => new Date(date.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
 
 /** Số ký tự khác nhau giữa số đủ 18 ký tự đã nhập và số bill thật; không cùng 8 số cuối thì Infinity. */
 function wrongChars(typed, transNum) {
@@ -31,19 +31,22 @@ function isNear(issue, bill) {
 
 /** Ghép 1 lần phát, trả true nếu ghép được. Bill không đủ điều kiện vẫn ghép để báo cáo nêu rõ. */
 async function resolveOne(issue, programs) {
-  const today = vnDay(issue.phatLuc);
+  const now = vnTime(issue.phatLuc);
   // Xét theo các chương trình đang phát ở siêu thị này LÚC PHÁT, đúng mức tặng lúc đó. Không được mới xét theo chương trình hiện nay.
-  const levels = new Map(((issue.mucTang || {}).lucPhat || []).map(x => [x.id, x.muc]));
-  const atIssue = programs.filter(p => levels.has(p.id)).map(p => ({ ...p, isActive: true, dieuKien: levels.get(p.id), phamVi: 'STORES', maDiemList: issue.maDiem }));
+  const levels = new Map(((issue.mucTang || {}).lucPhat || []).map(x => [x.id, x]));
+  const atIssue = programs.filter(p => levels.has(p.id)).map(p => ({ ...p, isActive: true, dieuKien: levels.get(p.id).muc, soPhutNhan: levels.get(p.id).phut || p.soPhutNhan, phamVi: 'STORES', maDiemList: issue.maDiem }));
   const giftFor = async ({ bill, owned }) => {
     const cardRules = await store.loadCardRules(programs, bill);
-    const decide = (list, own) => { const r = decideGift({ programs: list, bill, owned: own, maDiem: issue.maDiem, loaiChuoi: issue.loaiChuoi, today, cardRules }); return r.ok ? r : null; };
+    // now: null = quá số phút được nhận vẫn ghép, báo cáo ghi "Phát quá ... phút".
+    const decide = (list, own) => { const r = decideGift({ programs: list, bill, owned: own, maDiem: issue.maDiem, loaiChuoi: issue.loaiChuoi, now: null, cardRules }); return r.ok ? r : null; };
     const then = decide(atIssue, null);
     return then && then.menhGia === issue.menhGia ? then : decide(programs, owned) || then;
   };
-  const attach = (x, gift) => store.attachBill(issue.id, x.bill, gift, gift && gift.menhGia === issue.menhGia ? gift.program.id : issue.programId);
+  // Số phút được nhận lấy theo lúc phát, MKT sửa sau không tính lại.
+  const withLimit = (gift) => (gift && levels.has(gift.program.id) && levels.get(gift.program.id).phut ? { ...gift, mucTang: { ...gift.mucTang, phut: levels.get(gift.program.id).phut } } : gift);
+  const attach = (x, gift) => store.attachBill(issue.id, x.bill, withLimit(gift), gift && gift.menhGia === issue.menhGia ? gift.program.id : issue.programId);
 
-  const found = await store.findBills({ maDiem: issue.maDiem, programs, today, so: issue.soBillNhap.slice(-TAIL) });
+  const found = await store.findBills({ maDiem: issue.maDiem, programs, now, tuNgay: addDays(now.slice(0, 10), -1), so: issue.soBillNhap.slice(-TAIL) });
   const free = [];
   for (const x of found.filter(y => isNear(issue, y.bill))) if (!(await store.issueOfTransNum(x.bill.transNum))) free.push({ ...x, gift: await giftFor(x), wrong: wrongChars(issue.soBillNhap, x.bill.transNum) });
   const fits = free.filter(x => x.gift && x.gift.menhGia === issue.menhGia);
