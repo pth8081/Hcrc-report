@@ -7,7 +7,7 @@ const { nowVn, loadPrograms, loadStoreLookup } = require('../lib/loyaltyStore');
 const { LATE_DAYS, addDays, closeDay, lastMinute, statusOf, needsJob, canFinalize, earnRow, reversalRows, openAt } = require('../lib/loyaltyCalc');
 const { attachCards } = require('../lib/loyaltyCards');
 const { attachBalances, keepBalances } = require('../lib/loyaltyBalance');
-const { READ_TIMEOUT_MS, fetchRetailBills, fetchCancelledRetail, mergeBills, countsAllBills } = require('../lib/loyaltyRetailBills');
+const { READ_TIMEOUT_MS, fetchRetailBills, fetchCancelledRetail, mergeBills } = require('../lib/loyaltyRetailBills');
 const { logWarn } = require('../lib/systemLog');
 
 const RECHECK_DAYS = LATE_DAYS; // đọc lại bill của chừng này ngày gần nhất, phòng bill sửa sau khi in hoặc về chậm
@@ -250,7 +250,7 @@ async function runLoyaltyJob(job) {
     if (!state.firstDay) throw new Error('Sổ điểm CRDTRANS trên DSMART đang trống, chưa tính được.');
     let ledger = await loadLedger(pool, ids);
     const coVoucher = programs.some(p => p.hinhThuc === 'VOUCHER');
-    const fromDay = readFrom(programs, state, programs.filter(p => countsAllBills(p) && p.isActive && !p.daChot && !p.daDocMoiBill));
+    const fromDay = readFrom(programs, state, programs.filter(p => p.hinhThuc === 'VOUCHER' && p.isActive && !p.daChot && !p.daDocMoiBill));
     const [bills, cancelled, storeLookup] = await Promise.all([fetchBills(srcPool, fromDay), fetchCancelled(srcPool, state.firstDay), loadStoreLookup()]);
     let retail = bills;
     let cancelledRetail = cancelled;

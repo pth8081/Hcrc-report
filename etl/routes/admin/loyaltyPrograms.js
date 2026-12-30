@@ -86,6 +86,7 @@ async function readProgram(body, old) {
   const daiVoucher = isVoucher(rules) ? normalizeVoucherRanges(body.daiVoucher) : [];
   const doiSoatTuNgay = isVoucher(rules) && !isBlank(body.doiSoatTuNgay) ? body.doiSoatTuNgay : null;
   if (doiSoatTuNgay !== null && !isIsoDate(doiSoatTuNgay)) fail('Ngày bắt đầu đối soát không hợp lệ.');
+  if (doiSoatTuNgay !== null && doiSoatTuNgay > body.denNgay && doiSoatTuNgay > nowVn().slice(0, 10)) fail('Ngày bắt đầu đối soát phải nằm trong thời gian chương trình.');
   return { name, tuNgay: body.tuNgay, denNgay: body.denNgay, emails: emails.join(', '), soNgayTra, soNgayNhan, daiVoucher, batBuocBill: isVoucher(rules) && body.batBuocBill === true, doiSoatTuNgay, ...rules };
 }
 
@@ -172,6 +173,12 @@ async function loadOr404(req, res, pool) {
   return program;
 }
 
+/** Phần khai phát voucher ở quầy đã đổi, ghi vào nhật ký: đổi các ô này làm đổi số nghi vấn trên báo cáo. */
+function counterText(old, p) {
+  const text = (x) => `dải mã ${x.daiVoucher.map(r => `${r.tu}-${r.den}`).join('; ') || 'chưa khai'}, nhận trong ${x.soNgayNhan} ngày, đối soát từ ${x.doiSoatTuNgay || 'đầu chương trình'}, ${x.batBuocBill ? 'bắt buộc' : 'không bắt buộc'} số bill`;
+  return isVoucher(p) && text(old) !== text(p) ? `. Phát voucher: ${text(old)} -> ${text(p)}` : '';
+}
+
 router.put('/:id', handle(async (req, res) => {
   const pool = await getPool(POOL);
   const old = await loadOr404(req, res, pool);
@@ -200,7 +207,7 @@ router.put('/:id', handle(async (req, res) => {
   await bindProgram(pool.request().input('id', sql.Int, old.id).input('bump', sql.Int, changed || old.denNgay !== p.denNgay || old.soNgayTra !== p.soNgayTra ? 1 : 0), p).query(`
     UPDATE dwh.LoyaltyPrograms SET Name = @name, StartDate = @tuNgay, EndDate = @denNgay, PhamVi = @phamVi, MaDiemList = @maDiemList, DieuKienJson = @dieuKien,
       PhanTramDsmart = @phanTramDsmart, DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, SoNgayNhan = @soNgayNhan, BatBuocBill = @batBuocBill, DaiVoucherJson = @daiVoucher, DoiSoatTuNgay = @doiSoatTu, TheoDanhSach = @theoDanhSach, HinhThuc = @hinhThuc, PhienBan = PhienBan + @bump WHERE Id = @id`);
-  await logAction(req, { module: MODULE, actionType: 'SUA_CT_TICH_DIEM', targetObject: p.name, description: `Sửa chương trình tích điểm "${p.name}" (Id ${old.id}), ${p.tuNgay} đến ${p.denNgay}, ${rulesText(p)}` });
+  await logAction(req, { module: MODULE, actionType: 'SUA_CT_TICH_DIEM', targetObject: p.name, description: `Sửa chương trình tích điểm "${p.name}" (Id ${old.id}), ${p.tuNgay} đến ${p.denNgay}, ${rulesText(p)}${counterText(old, p)}` });
   await refreshJob();
   res.json({ ok: true, recalculated: changed && old.daMo });
 }));

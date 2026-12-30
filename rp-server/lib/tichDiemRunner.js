@@ -413,7 +413,7 @@ async function runHandoutSheet({ base, sheet, handout, range, filterValues, pagi
   const capped = applyDisplayCap(rows, pagination);
   const out = [...capped.rows];
   if (!problems && rows.length) out.push({ nguoiPhat: 'Tổng cộng', ...phat.personTotal(rows), __isSubtotal: true, __isGrandTotal: true });
-  if (problems && !rows.length) warnings.push(filterValues.tinhTrangPhat || filterValues.maThe || !handout.duSoVoucher ? 'Không có dòng nào khớp với các ô lọc đang chọn.' : 'Không có vấn đề nào trong khoảng ngày này: bill nào được tặng cũng đã phát, không có voucher bị tiêu mà chưa phát.');
+  if (problems && !rows.length) warnings.push(filterValues.tinhTrangPhat || filterValues.maThe || !handout.duSoVoucher || (filterValues.maDiem || []).length || await loadStoreScope(filterValues) ? 'Không có vấn đề nào trong khoảng ngày và các ô lọc đang chọn.' : 'Không có vấn đề nào trong khoảng ngày này: bill nào được tặng cũng đã phát, không có voucher bị tiêu mà chưa phát.');
   if (!problems && filterValues.tinhTrangPhat) warnings.push('Ô "Tình trạng phát voucher" không áp dụng cho sheet này.');
   assignSttIfPresent(out, columns);
   return { ...base, columns, rows: out, ...TALL_PDF_HEADER, warnings: [...warnings, ...capped.warnings], rowLimit: null };

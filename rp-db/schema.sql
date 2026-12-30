@@ -1498,7 +1498,7 @@ BEGIN
         StkId       VARCHAR(20)    NOT NULL,
         MaDiem      NVARCHAR(20)   NOT NULL,
         SoDienThoai VARCHAR(15)    NULL,       -- không bắt buộc; báo cáo chỉ hiện 3 số cuối
-        QuyTac      VARCHAR(40)    NULL,       -- dấu của điều kiện chương trình lúc phát: MKT sửa điều kiện sau đó thì không ghi là thu ngân phát sai
+        MucTang     NVARCHAR(MAX)  NULL,       -- các mức tặng LÚC PHÁT, {"muc":[...]} hoặc {"the": mệnh giá riêng của thẻ}: MKT sửa điều kiện sau đó thì vẫn xét theo mức này
         UserId      INT            NOT NULL,
         Username    NVARCHAR(100)  NOT NULL,
         FullName    NVARCHAR(200)  NULL,

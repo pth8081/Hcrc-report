@@ -25,7 +25,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 5. `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-api-server hcrc-rp-server`
 6. `cd /opt/Hcrc-report/rp-server && node scripts/seedTichDiemReport.js` (đổi tên báo cáo, thêm sheet và ô lọc)
 7. Trang báo cáo, Hệ thống → Phân quyền: gán menu "Phát voucher" cho vai trò thu ngân.
-8. ETL, "Chương trình tích điểm": mở chương trình tặng voucher, khai dải mã voucher, chọn có bắt buộc nhập số bill hay không. Chương trình đang chạy: sửa "Đối soát phát voucher từ ngày" thành ngày thu ngân bắt đầu dùng trang "Phát voucher".
+8. ETL, "Chương trình tích điểm": mở chương trình tặng voucher, khai dải mã voucher, chọn có bắt buộc nhập số bill hay không. Chương trình đang chạy: sửa "Đối soát phát voucher từ ngày" thành ngày thu ngân bắt đầu dùng trang "Phát voucher", và chỉ khai dải mã của các tờ chưa phát tính tới ngày đó.
 
 Tài khoản DSMART16 mà `hcrc-api-server` đang dùng cho voucher cần quyền SELECT trên `PMCRDINF`, `TRANSHDR`, `STRANS`, `CRDTRANS`; tài khoản của nguồn "DSMART16 - Live" ở ETL cần SELECT trên `STRANS`.
 

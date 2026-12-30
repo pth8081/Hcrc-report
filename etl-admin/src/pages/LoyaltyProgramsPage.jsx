@@ -516,7 +516,7 @@ export default function LoyaltyProgramsPage() {
                 <DateInput value={form.doiSoatTuNgay} onChange={e => set({ doiSoatTuNgay: e.target.value })} />
               </label>
             </div>
-            <p className="form-hint">Để trống là từ ngày bắt đầu chương trình. Chọn ngày thu ngân bắt đầu dùng trang &quot;Phát voucher&quot; nếu trước đó đã phát mà chưa nhập, để báo cáo không ghi nhầm các bill cũ là chưa phát.</p>
+            <p className="form-hint">Để trống là từ ngày bắt đầu chương trình. Chọn ngày thu ngân bắt đầu dùng trang &quot;Phát voucher&quot; nếu trước đó đã phát mà chưa nhập, để báo cáo không ghi nhầm các bill cũ là chưa phát. Khi đó chỉ khai dải mã của các tờ chưa phát tính tới ngày này.</p>
             <label className="checkbox-row" style={{ display: 'flex' }}>
               <input type="checkbox" checked={form.batBuocBill} onChange={e => set({ batBuocBill: e.target.checked })} />
               Bắt buộc thu ngân nhập số bill khi phát voucher

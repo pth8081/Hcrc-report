@@ -294,6 +294,7 @@ Tài liệu: `bc-tich-diem.md`
 | Cho trả hàng trong bao nhiêu ngày | Khách trả hàng trong số ngày này, tính từ ngày mua, thì tự trừ điểm đã tích. Mặc định 7 |
 | Dải mã voucher | Chỉ có ở tặng voucher. Mã đầu và mã cuối của các tờ dành cho chương trình này. Có khai thì báo cáo mới tìm ra voucher đã tiêu mà chưa phát cho bill nào |
 | Khách được nhận voucher trong bao nhiêu ngày | Chỉ có ở tặng voucher. Tính từ ngày mua, mặc định 7 |
+| Đối soát phát voucher từ ngày | Chỉ có ở tặng voucher. Để trống là từ ngày bắt đầu. Trước đó đã phát mà chưa nhập vào hệ thống thì chọn ngày thu ngân bắt đầu dùng trang "Phát voucher", và chỉ khai dải mã của các tờ chưa phát tính tới ngày đó. Tờ đã phát trước mà nằm trong dải thì khi khách tiêu sẽ bị báo đỏ |
 | Bắt buộc thu ngân nhập số bill khi phát voucher | Chỉ có ở tặng voucher, **mặc định không bắt buộc**. Không bắt buộc thì voucher phát không có số bill không đối chiếu được, báo cáo có cột đếm riêng |
 | Email người quản lý | Nhận báo cáo ngày hôm trước lúc 7h30 sáng, và thông báo khi chương trình đóng. Chương trình tặng voucher: thư là kết quả đối soát phát voucher |
 

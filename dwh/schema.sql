@@ -1357,7 +1357,7 @@ GO
 IF COL_LENGTH('dwh.LoyaltyPrograms', 'DaiVoucherJson') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD DaiVoucherJson NVARCHAR(MAX) NULL;
 IF COL_LENGTH('dwh.LoyaltyPrograms', 'SoNgayNhan') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD SoNgayNhan INT NOT NULL CONSTRAINT DF_LoyaltyPrograms_SoNgayNhan DEFAULT 7;
 IF COL_LENGTH('dwh.LoyaltyPrograms', 'BatBuocBill') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD BatBuocBill BIT NOT NULL CONSTRAINT DF_LoyaltyPrograms_BatBuocBill DEFAULT 0;
--- DaDocMoiBill = 1: đã đọc bill không quẹt thẻ từ đầu chương trình (chương trình tạo trước bản 17.0 chỉ có bill quẹt thẻ, job phải đọc bù 1 lần).
+-- DaDocMoiBill = 1: đã đọc bill mua và bill trả không quẹt thẻ từ đầu chương trình (chương trình tạo trước bản 17.0 chỉ có bill quẹt thẻ, job phải đọc bù 1 lần).
 IF COL_LENGTH('dwh.LoyaltyPrograms', 'DaDocMoiBill') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD DaDocMoiBill BIT NOT NULL CONSTRAINT DF_LoyaltyPrograms_DaDocMoiBill DEFAULT 0;
 -- DoiSoatTuNgay: chỉ đối soát phát voucher từ ngày này, NULL = từ ngày bắt đầu. Chương trình đang chạy lúc lên bản 17.0 thì lấy ngày lên bản, vì trước đó chưa có sổ phát.
 IF COL_LENGTH('dwh.LoyaltyPrograms', 'DoiSoatTuNgay') IS NULL

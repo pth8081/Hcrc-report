@@ -1,8 +1,6 @@
 // lib/voucherIssueRules.js — Bill này được phát voucher bao nhiêu (bản 17.0, bc-tich-diem.md mục 1.13). Không đọc ghi CSDL.
 // Quầy phát NGAY lúc khách mua, trong khi job tích điểm 5 phút mới tính 1 lần, nên phải tự xét ở đây. Kết quả phải GIỐNG etl/lib/loyaltyCalc.js
 // (storeInScope, cardRule, voucherOf, chooseProgram, reversalRows): sửa thì sửa cả 2, nếu không báo cáo sẽ ghi "phát sai mệnh giá".
-const crypto = require('crypto');
-
 const OPEN_TIME = '05:00';
 
 const vn = (n) => Number(n).toLocaleString('vi-VN');
@@ -107,11 +105,19 @@ function decideGift({ programs, bill, owned, maDiem, loaiChuoi, cardRules, today
   const { conTien, menhGia } = afterReturns(gift, levels, bill, program.soNgayTra);
   if (menhGia <= 0) return no(`Khách đã trả hàng, bill còn ${vn(conTien)} đ nên không còn được tặng voucher.`);
   if (today > addDays(bill.ngay, program.soNgayNhan)) return no(`Bill mua ngày ${dateVN(bill.ngay)}, đã quá ${program.soNgayNhan} ngày được nhận voucher.`);
-  return { ok: true, program, menhGia, giaTriCon: conTien };
+  return { ok: true, program, menhGia, giaTriCon: conTien, mucTang: gift.dieuKien === 0 ? { the: gift.menhGia } : { muc: levels } };
 }
 
-/** Dấu của các điều kiện quyết định bill nào được bao nhiêu, ghi kèm mỗi lần phát. */
-const rulesHash = (p) => crypto.createHash('sha1').update(JSON.stringify([p.dieuKien, p.phamVi, p.maDiemList, p.theoDanhSach])).digest('hex');
+/** Mệnh giá được tặng theo mức LÚC PHÁT (decideGift trả ở mucTang) khi bill còn `amount` đồng. */
+function giftAtIssue(mucTang, amount) {
+  if (!(amount > 0)) return 0;
+  if (mucTang.the !== undefined) return mucTang.the;
+  const index = levelOf(mucTang.muc, amount);
+  return index < 0 ? 0 : mucTang.muc[index].menhGia;
+}
+
+/** Theo điều kiện ĐANG khai thì bill này có được tặng không. cardRule: { menhGia } của thẻ ở chương trình theo danh sách, null = thẻ không được áp dụng. */
+const qualifiesNow = (p, bill, maDiem, loaiChuoi, cardRule) => inTime(p, `${bill.ngay} ${bill.gio}`) && storeInScope(p, maDiem, loaiChuoi) && !!giftOf(p, bill, { [p.id]: cardRule });
 
 /** Tờ này nằm trong dải mã của 1 chương trình KHÁC đang phát. */
 const inOtherRanges = (open, program, ma) => open.some(p => p.id !== program.id && inRanges(p.daiVoucher, ma));
@@ -133,4 +139,4 @@ function programWithoutBill(open, voucher) {
   return { ok: true, program: fit[0], menhGia: voucher.menhGia };
 }
 
-module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, rulesHash, inOtherRanges };
+module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges };
