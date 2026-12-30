@@ -203,9 +203,9 @@ Trong "Chương trình tặng voucher - tích điểm khách hàng", chọn chư
 Chương trình chưa bắt đầu: mọi thay đổi tính từ đầu chương trình. Đã đóng: không sửa danh sách được. "Nhân bản" chép theo danh sách thẻ.
 "Tính thử" và ước tính ngày quá khứ (mục 1.7, 1.8) áp cả danh sách thẻ hiện tại cho mọi ngày. Tháng cũ không có điểm DSMART của từng bill nên lấy 1%, kể cả với thẻ 2%.
 
-### 1.11. Đồng bộ điểm sang DSMART: ĐÃ DUYỆT LOGIC, CHƯA CODE
+### 1.11. Đồng bộ điểm sang DSMART: ĐÃ CODE PHẦN CHƯƠNG TRÌNH, CHƯA GHI ĐƯỢC THẬT
 
-> Chưa có gì trong mục này chạy trên hệ thống. Người dùng chốt yêu cầu 28/12/2026, duyệt logic 30/12/2026. Còn chờ kết quả kiểm tra cách DSMART ghi điểm rồi mới code.
+> Người dùng chốt yêu cầu 28/12/2026, duyệt logic 30/12/2026. Đã code: nút IT bật và tắt, chạy thử, duyệt bill nhiều điểm, ghi lại dòng lỗi, thu lại điểm, cột "Ghi vào DSMART" trên báo cáo và email. CÒN THIẾU: thủ tục `dbo.HCRC_GhiDiemChuongTrinh` trên DSMART16, chờ kết quả `deploy/kiem-tra-cach-DSMART-ghi-diem.sql` mới viết. Chưa có thủ tục thì hệ thống không cho bật, nên không điểm nào được ghi. Chưa phát hành.
 
 **Nút IT bật đồng bộ cho từng chương trình**, làm cùng lúc với phần ghi điểm. MKT đã kích hoạt chương trình thì vẫn phải qua IT bật đồng bộ, điểm mới được ghi sang DSMART. Mỗi chương trình có nút riêng, dừng chương trình này không ảnh hưởng chương trình khác.
 
