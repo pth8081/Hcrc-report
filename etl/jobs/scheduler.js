@@ -6,7 +6,8 @@
 // xoá MỘT job — ép cập nhật đúng job đó, không chờ chu kỳ 60 giây.
 const cron = require('node-cron');
 const { sql, getPool } = require('../db');
-const { runJobObject, LOCK_BUSY } = require('./runSync');
+const { runJobObject, LOCK_BUSY, RETRY_LATER, UNFINISHED_HISTORY_MS } = require('./runSync');
+const { logWarn } = require('../lib/systemLog');
 const { isSchedulerLeader } = require('../lib/clusterLeader');
 
 const REFRESH_INTERVAL_MS = 60 * 1000;
@@ -98,6 +99,11 @@ async function loadJob(jobId) {
 // đoạn sau, không bỏ dở, kể cả khi 2 job cùng nổ lúc 3 giờ sáng. `waitForLock` (lúc vừa thêm mã hàng mới): chờ cả lượt đang chạy dở của chính job này.
 const LOCK_WAIT_MS = Number(process.env.ETL_LOCK_WAIT_MS) || 30 * 1000;
 const LOCK_WAIT_MAX_TRIES = 240; // 2 giờ
+// Lỗi mạng lúc đang lấy bill cũ dở dang (bản 16.5, chỉ job custom): chờ rồi chạy tiếp từ đoạn đang dở. Chạy được 1 đoạn thì đếm lại từ đầu; hết số lần thì chờ lịch kế tiếp.
+const RETRY_WAIT_MS = Number(process.env.ETL_RETRY_WAIT_MS) || 5 * 60 * 1000;
+const RETRY_MAX_TRIES = 6;
+// Khởi động lại ETL lúc đang lấy bill cũ: chạy tiếp sau chừng này, không chờ tới 3 giờ sáng.
+const RESUME_AFTER_START_MS = 2 * 60 * 1000;
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function runJobIfNotAlreadyRunning(job, { waitForLock = false, ...options } = {}) {
@@ -109,7 +115,7 @@ async function runJobIfNotAlreadyRunning(job, { waitForLock = false, ...options 
   runningJobs.add(job.Id);
   try {
     const canWait = job.Type === 'custom';
-    let tries = 0;
+    let tries = 0, failures = 0;
     for (;;) {
       await acquireSlot();
       let hasMore;
@@ -123,8 +129,15 @@ async function runJobIfNotAlreadyRunning(job, { waitForLock = false, ...options 
         await sleep(LOCK_WAIT_MS);
         continue;
       }
+      if (hasMore === RETRY_LATER) {
+        if (++failures > RETRY_MAX_TRIES) break;
+        logWarn(`⏳ [${job.Name}] Đang lấy bill cũ thì gặp lỗi, sẽ tự chạy tiếp sau ${Math.round(RETRY_WAIT_MS / 60000)} phút (lần ${failures}/${RETRY_MAX_TRIES})`);
+        await sleep(RETRY_WAIT_MS);
+        continue;
+      }
       if (!hasMore) break;
       tries = 0;
+      failures = 0;
     }
   } finally {
     runningJobs.delete(job.Id);
@@ -186,6 +199,16 @@ async function rescheduleJob(jobId) {
   if (job && job.IsActive) registerJob(job);
 }
 
+// Job custom đang lấy bill cũ dở dang: còn ngày chưa lùi tới (LastOffsetWindowStart), hoặc mốc vừa được đặt lại mà chưa chạy đoạn nào.
+async function resumeUnfinishedCustomJobs() {
+  const pool = await getPool('ADMIN');
+  const result = await pool.request().input('stale', sql.DateTime2, new Date(Date.now() - UNFINISHED_HISTORY_MS)).query(`
+    SELECT j.* FROM etl.SyncJobs j JOIN etl.SyncState s ON s.SyncJobId = j.Id
+    WHERE j.IsActive = 1 AND j.Type = 'custom' AND (s.LastOffsetWindowStart IS NOT NULL OR s.LastSyncedAt < @stale)
+  `);
+  await Promise.all(result.recordset.map(job => runJobIfNotAlreadyRunning(job)));
+}
+
 // CHỈ instance leader chạy vòng lặp đăng ký/nạp lại cron (xem chú thích
 // rescheduleJob() ở trên).
 function start() {
@@ -198,10 +221,14 @@ function start() {
     () => refresh().catch(err => console.error('⛔ Lỗi nạp lại lịch ETL:', err.message)),
     REFRESH_INTERVAL_MS
   );
+  setTimeout(
+    () => resumeUnfinishedCustomJobs().catch(err => console.error('⛔ Lỗi chạy tiếp job đang lấy bill cũ dở dang:', err.message)),
+    RESUME_AFTER_START_MS
+  );
 }
 
 // runJobIfNotAlreadyRunning xuất thêm để routes/admin/syncJobs.js (nút "Chạy
 // thử") DÙNG CHUNG cơ chế chống chồng lấn thay vì tự gọi thẳng runJobObject —
 // bấm "Chạy thử" trong lúc đúng job đó đang tự động chạy theo lịch cũng
 // phải bị chặn, không chỉ 2 lượt cron chồng nhau.
-module.exports = { start, rescheduleJob, runJobIfNotAlreadyRunning };
+module.exports = { start, rescheduleJob, runJobIfNotAlreadyRunning, resumeUnfinishedCustomJobs };

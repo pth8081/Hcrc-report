@@ -268,7 +268,7 @@ Tài liệu: `bc-truy-xuat-hang-hoa.md`
 các tháng cũ. Mã không có phiếu nhập nào trong 2 năm thì hiện "—".
 
 Mã mới thêm: số liệu phát sinh từ lúc thêm có sau khoảng 15 phút; bill cũ hệ thống tự lấy về một mạch, có thể mất vài chục
-phút đến vài giờ, năm nay về sau cùng. Trong lúc chờ, 2 sheet "Chi tiết truy xuất" và "Top khách theo mã hàng" có thể trống, báo
+phút đến vài giờ, 12 tháng gần nhất về trước rồi lùi dần về năm cũ. Trong lúc chờ, 2 sheet "Chi tiết truy xuất" và "Top khách theo mã hàng" có thể trống, báo
 cáo có câu nhắc nêu mã nào chưa có bill. Nếu trang báo tự lấy lịch sử bị lỗi thì nhờ IT chạy lệnh ghi trong thông báo.
 
 ### Chương trình tích điểm

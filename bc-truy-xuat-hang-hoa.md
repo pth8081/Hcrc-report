@@ -144,13 +144,14 @@ danh sách theo dõi.
 
 - Nhập file có mã mới là hệ thống TỰ lấy lại toàn bộ bill cũ, từ tháng cũ nhất có trong DSMART16_EOM, chạy một mạch tới hết (bản 16.1). Tuỳ số mã và số
   bill, có thể mất vài chục phút tới vài giờ. Đang lấy dở mà nhập thêm mã khác thì hệ thống tự lấy lại từ đầu cho đủ, không cần làm gì.
-- Bill cũ về theo thứ tự năm cũ trước, năm nay về sau cùng.
+- Bill của 12 tháng gần nhất về trước, rồi lùi dần từng năm về năm cũ (bản 16.5). Trước bản 16.5 thì ngược lại, năm nay về sau cùng.
+- Đang lấy dở mà gặp lỗi mạng hoặc DSMART trả lời quá chậm: tự chạy tiếp từ chỗ dở sau 5 phút, tối đa 6 lần liền; vẫn lỗi thì chờ tới 3 giờ sáng.
 - Trong lúc chờ, báo cáo trên web có câu nhắc màu vàng (bản 16.1):
-  - Mã nhập danh sách trong 3 ngày qua mà chưa có bill tới khoảng ngày đang xem: nêu số mã và bill mới có tới ngày nào. Xem khoảng ngày dài mà bill
-    của cả nhóm mã mới còn cách ngày cuối hơn 14 ngày thì cũng nhắc số có thể còn thiếu. Chỉ nhắc khi xem khoảng ngày có
-    tháng đã qua. Mã đó cả năm nay không bán thì câu nhắc vẫn hiện tới hết 3 ngày.
+  - Mã nhập danh sách trong 3 ngày qua mà chưa có bill nào của các tháng đã qua: nêu số mã. Mã đó thật sự chưa từng bán thì câu nhắc vẫn hiện tới hết 3 ngày.
+  - Các mã nhập cùng 1 lần mà bill cũ nhất đang có còn cách ngày bắt đầu xem hơn 14 ngày: nhắc bill mới có từ ngày nào, số trước ngày đó có thể còn thiếu.
+  - 2 câu trên chỉ hiện khi xem khoảng ngày có tháng đã qua, và từ bản 16.5 cũng ghi ngắn gọn trên tiêu đề file Excel, PDF.
   - Mã chưa có bill nào: chờ qua đêm mà vẫn còn thì mã đó chưa từng bán lẻ, hoặc job Lịch sử đang lỗi: xem trang "Log" ở etl-admin.
-- Khởi động lại ETL giữa chừng không mất yêu cầu: lượt chạy theo lịch kế tiếp (Lịch sử 3 giờ sáng) lấy tiếp từ chỗ đang dở.
+- Khởi động lại ETL giữa chừng không mất yêu cầu: sau khoảng 2 phút tự lấy tiếp từ chỗ đang dở (bản 16.5).
 - Bản 16.0 trở về trước: mỗi đêm chỉ lấy được 1 năm và đếm từ năm 1970, nên phải khoảng 59 đêm mới có số của năm nay (sự cố 28/12/2026).
 - `node etl/scripts/resyncTruyXuatHangHoaWatermark.js --confirm` chỉ dùng khi trang báo tự lấy lịch sử bị lỗi.
 
@@ -320,8 +321,8 @@ tràn ngăn xếp vì gọi `push()` với hàng trăm nghìn tham số cùng l�
 **Đã sửa** (bản 14.30) — `extract()` giờ tự chia cửa sổ 1 năm/lượt gọi,
 watermark tự tiến dần qua nhiều lượt chạy thay vì cố quét hết 1 lần.
 
-**Từ bản 16.1** không phải bấm "Chạy thử" nhiều lần nữa: 1 lượt chạy là lấy hết lịch sử, đoạn này nối đoạn kia, bắt đầu từ bảng tháng cũ nhất chứ không
-từ năm 1970. Job Live chen vào giữa thì job Lịch sử chờ rồi chạy tiếp.
+**Từ bản 16.1** không phải bấm "Chạy thử" nhiều lần nữa: 1 lượt chạy là lấy hết lịch sử, đoạn này nối đoạn kia, không
+đếm từ năm 1970. Từ bản 16.5 lấy từ năm gần nhất lùi về bảng tháng cũ nhất. Job Live chen vào giữa thì job Lịch sử chờ rồi chạy tiếp.
 
 ## 4. Cách kiểm tra sau khi triển khai
 

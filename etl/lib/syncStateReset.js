@@ -13,7 +13,8 @@ async function resetSyncState(pool, jobId) {
     .query(`
       MERGE etl.SyncState WITH (HOLDLOCK) AS target
       USING (SELECT @id AS SyncJobId) AS src ON target.SyncJobId = src.SyncJobId
-      WHEN MATCHED THEN UPDATE SET LastSyncedAt = CASE WHEN target.LastSyncedAt <= @epoch THEN DATEADD(SECOND, -1, target.LastSyncedAt) ELSE @epoch END
+      WHEN MATCHED THEN UPDATE SET LastSyncedAt = CASE WHEN target.LastSyncedAt <= @epoch THEN DATEADD(SECOND, -1, target.LastSyncedAt) ELSE @epoch END,
+        LastOffset = NULL, LastOffsetWindowStart = NULL
       WHEN NOT MATCHED THEN INSERT (SyncJobId, LastSyncedAt) VALUES (@id, DATEADD(SECOND, -1, @epoch));
     `);
 }

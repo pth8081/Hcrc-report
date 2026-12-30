@@ -55,9 +55,12 @@ const RESCAN_LOOKBACK_DAYS = 7;
 // 2. extract() tự chia CỬA SỔ: mỗi lượt gọi chỉ đọc tối đa WINDOW_DAYS ngày. Còn cửa sổ chưa đọc thì trả `hasMore: true`, bộ lập lịch
 //    (jobs/scheduler.js) chạy tiếp ngay cửa sổ sau cho tới khi bắt kịp (bản 16.1). Trước đó mỗi lượt cron chỉ được 1 cửa sổ và lại đếm từ năm
 //    1970, nên job Lịch sử (1 lượt/đêm) cần khoảng 59 đêm mới tới năm nay: mã mới thêm không có bill nào trên báo cáo (sự cố 28/12/2026).
+//    Bản 16.5: lấy năm gần nhất TRƯỚC rồi lùi dần về năm cũ. Trước đó đọc từ năm cũ lên nên tháng vừa qua về sau cùng (người dùng báo 30/12/2026).
 const WINDOW_DAYS = 365;
 // Mốc "chưa từng chạy", hoặc vừa đặt lại để lấy lịch sử cho mã mới (routes/admin/truyXuatHangHoaTargets.js). extract() tự nâng lên historyStart().
 const EPOCH = new Date('1970-01-01T00:00:00Z');
+// Mốc của job Lịch sử cũ hơn chừng này so với tháng đã đóng gần nhất thì coi như phải lấy lại bill cũ, cũng lấy từ gần về xa.
+const STALE_DAYS = 62;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const startOfTomorrowVn = (now) => new Date((Math.floor((now.getTime() + 7 * 60 * 60 * 1000) / DAY_MS) + 1) * DAY_MS);
@@ -90,7 +93,21 @@ async function historyStart(srcPool, isMonthEndDb, now) {
   return Number.isNaN(first.getTime()) || first > now ? DEFAULT_HISTORY_START : first;
 }
 
-async function extract(srcPool, lastSyncedAt) {
+// Đoạn ngày cần đọc ở lượt này của job Lịch sử. Mốc đồng bộ (`synced`) = đã đọc tới ngày nào; `readBackTo` = đang lùi dở tới ngày nào, null = không còn gì để lùi.
+function monthEndWindow({ synced, readBackTo, start, limit }) {
+  const back = (to) => {
+    const from = new Date(Math.max(to.getTime() - WINDOW_DAYS * DAY_MS, start.getTime()));
+    return { from, to, syncedTo: limit, readBackTo: from > start ? from : null };
+  };
+  if (!readBackTo && limit - synced > STALE_DAYS * DAY_MS) return back(limit); // chưa chạy lần nào, hoặc vừa thêm mã hàng mới
+  if (readBackTo && synced >= limit) return back(readBackTo);
+  // Đã đủ bill cũ, hoặc tháng mới vừa đóng trong lúc đang lùi dở: đọc phần mới trước, chỗ đang lùi giữ nguyên.
+  const from = new Date(synced.getTime() - RESCAN_LOOKBACK_DAYS * DAY_MS);
+  const to = new Date(Math.min(from.getTime() + WINDOW_DAYS * DAY_MS, limit.getTime()));
+  return { from, to, syncedTo: to, readBackTo };
+}
+
+async function extract(srcPool, lastSyncedAt, readBackTo = null) {
   const watchlist = await loadWatchlist();
   if (!watchlist.length) return []; // CHƯA ai khai mã hàng nào -> không quét DSMART16, tránh tải thừa.
 
@@ -101,15 +118,19 @@ async function extract(srcPool, lastSyncedAt) {
   const now = new Date();
   const start = await historyStart(srcPool, isMonthEndDb, now);
   const synced = lastSyncedAt && lastSyncedAt > EPOCH ? lastSyncedAt : EPOCH;
-  const since = synced > start ? synced : start;
-  const effectiveSince = new Date(since.getTime() - RESCAN_LOOKBACK_DAYS * DAY_MS);
   // Job Live (bản 14.97): lấy cả bill HÔM NAY. Cận trên KHÔNG gồm chính nó và so theo ngày, nên phải là ngày mai theo giờ Việt Nam. Trước đây dùng `now`, thành "chỉ
   // tới hết hôm qua", trong khi báo cáo mặc định xem hôm nay nên mở ra luôn trống. Mốc đồng bộ vẫn không vượt giờ hiện tại (runSync.js:applyWatermarkSafetyLag()),
   // và lượt nào cũng đọc lùi RESCAN_LOOKBACK_DAYS ngày nên bill phát sinh thêm trong ngày được ghi đè đúng dòng cũ, không tạo dòng trùng.
-  const limit = isMonthEndDb ? startOfCurrentMonthUTC(now, false) : startOfTomorrowVn(now);
-  const windowEnd = new Date(effectiveSince.getTime() + WINDOW_DAYS * DAY_MS);
-  const hasMore = windowEnd < limit;
-  const scanUntil = hasMore ? windowEnd : limit;
+  let window;
+  if (isMonthEndDb) {
+    const limit = startOfCurrentMonthUTC(now, false);
+    window = monthEndWindow({ synced, readBackTo, start, limit });
+    window.hasMore = window.syncedTo < limit || !!window.readBackTo;
+  } else {
+    const to = startOfTomorrowVn(now);
+    window = { from: new Date(Math.max(synced.getTime(), start.getTime()) - RESCAN_LOOKBACK_DAYS * DAY_MS), to, syncedTo: to, readBackTo: null, hasMore: false };
+  }
+  const { from: effectiveSince, to: scanUntil } = window;
 
   const rows = [];
   for (const batch of chunk(watchlist, WATCHLIST_BATCH_SIZE)) {
@@ -146,7 +167,7 @@ async function extract(srcPool, lastSyncedAt) {
   // mã hàng đang theo dõi: mã đã bỏ khỏi danh sách thì không đọc nữa, không phải đã huỷ.
   const watched = new Set(watchlist.map(code => code.toUpperCase()));
   return {
-    rows, maxUpdatedAt: scanUntil, hasMore,
+    rows, maxUpdatedAt: window.syncedTo, readBackTo: window.readBackTo, hasMore: window.hasMore,
     doiSoat: isMonthEndDb ? null : { from: effectiveSince, to: scanUntil, belongs: (dims) => watched.has(String(dims.MaHangHienThi || '').trim().toUpperCase()) }
   };
 }

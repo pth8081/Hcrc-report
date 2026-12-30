@@ -167,38 +167,51 @@ function noBillWarning(maHangList, catalogInfo) {
   return `${missing.length}/${maHangList.length} mã hàng chưa có bill bán lẻ nào trong hệ thống báo cáo (${listCodes(missing)}). Mã mới thêm thì chờ hệ thống lấy xong bill cũ, có thể mất vài giờ. Đã chờ qua đêm mà vẫn còn câu này thì mã chưa từng bán lẻ, hoặc báo IT kiểm tra job "Truy xuất hàng hoá - Lịch sử".`;
 }
 
-// Bill cũ của mã mới được lấy về từ năm cũ tới năm nay, nên đang lấy dở thì mã đã có bill 2018 mà chưa có bill của khoảng ngày đang xem. Xét các mã vừa nhập
-// danh sách trong 3 ngày qua, khoảng ngày có tháng đã qua: mã nào chưa có bill tới ngày bắt đầu xem thì tính là có thể đang lấy.
-// Khoảng ngày dài thì bill có thể đã qua ngày bắt đầu mà chưa tới ngày kết thúc: xét chung cả nhóm mã vừa nhập, để mã bán chậm không gây nhắc sai.
-async function stillLoadingWarning(pool, targets, from, to) {
+// Mã vừa nhập danh sách mà bill cũ chưa lấy xong. Hệ thống lấy năm gần nhất trước rồi lùi dần về năm cũ (bản 16.5), nên bill cũ nhất đang có cho biết đã lấy
+// tới đâu. Xét chung các mã nhập cùng 1 lần (cùng phút) để mã bán chậm không gây nhắc sai. Trả về { text: câu nhắc trên web, short: ghi trên tiêu đề file }.
+async function stillLoading(pool, targets, from) {
   const monthStart = `${vietnamTodayISO().slice(0, 7)}-01`;
   if (from >= monthStart) return null;
-  const recent = targets.filter(t => t.importedAt && Date.now() - new Date(t.importedAt).getTime() < RECENT_IMPORT_MS).map(t => String(t.maHang).trim());
-  if (!recent.length) return null;
-  const reached = new Map();
-  for (const batch of chunk(recent, SKU_BATCH_SIZE)) {
+  const batches = new Map(); // phút nhập -> [mã hàng]
+  for (const t of targets) {
+    const at = t.importedAt ? new Date(t.importedAt).getTime() : 0;
+    if (Date.now() - at >= RECENT_IMPORT_MS) continue;
+    const minute = Math.floor(at / 60000);
+    if (!batches.has(minute)) batches.set(minute, []);
+    batches.get(minute).push(String(t.maHang).trim());
+  }
+  if (!batches.size) return null;
+  const oldest = new Map();
+  for (const batch of chunk([...batches.values()].flat(), SKU_BATCH_SIZE)) {
     const request = pool.request().input('domain', sql.VarChar(50), DOMAIN).input('monthStart', sql.Date, monthStart);
     const placeholders = batch.map((code, i) => { request.input(`sku${i}`, sql.NVarChar(50), code); return `@sku${i}`; });
     const result = await request.query(`
-      SELECT MaHangHienThi, CONVERT(CHAR(10), MAX(EventDate), 120) AS Ngay FROM dwh.ReportFacts WITH (FORCESEEK)
+      SELECT MaHangHienThi, CONVERT(CHAR(10), MIN(EventDate), 120) AS Ngay FROM dwh.ReportFacts WITH (FORCESEEK)
       WHERE Domain = @domain AND MaHangHienThi IN (${placeholders.join(',')}) AND EventDate < @monthStart
       GROUP BY MaHangHienThi
     `);
-    for (const row of result.recordset) reached.set(String(row.MaHangHienThi || '').trim(), row.Ngay);
+    for (const row of result.recordset) oldest.set(String(row.MaHangHienThi || '').trim(), row.Ngay);
   }
-  const late = recent.filter(code => !reached.has(code) || reached.get(code) < from);
-  if (!late.length) {
-    const newest = [...reached.values()].sort().pop();
-    const lastPastDay = new Date(Date.parse(monthStart) - DAY_MS).toISOString().slice(0, 10);
-    const until = to < lastPastDay ? to : lastPastDay;
-    if (Date.parse(until) - Date.parse(newest) <= 14 * DAY_MS) return null;
-    return `Bill của ${recent.length} mã hàng vừa nhập danh sách trong 3 ngày qua mới có tới ${formatDateVN(newest)}, số của khoảng ngày đang xem có thể còn thiếu. Hệ thống có thể đang lấy bill cũ về, từ năm cũ tới năm nay, mất vài giờ: xem lại báo cáo sau.`;
+  const waiting = 'Hệ thống lấy năm gần nhất trước rồi lùi dần về năm cũ, có thể mất vài chục phút tới vài giờ: xem lại báo cáo sau.';
+  const none = [...batches.values()].flat().filter(code => !oldest.has(code));
+  if (none.length) {
+    return {
+      text: `${none.length} mã hàng vừa nhập danh sách trong 3 ngày qua chưa có bill của các tháng đã qua (${listCodes(none)}). ${waiting}`,
+      short: `Lưu ý: ${none.length} mã mới chưa có bill các tháng đã qua`
+    };
   }
-  const latest = late.map(code => reached.get(code)).filter(Boolean).sort().pop();
-  return `${late.length} mã hàng vừa nhập danh sách trong 3 ngày qua chưa có bill tới khoảng ngày đang xem (${listCodes(late)})${latest ? `, mới có tới ${formatDateVN(latest)}` : ''}. Hệ thống có thể đang lấy bill cũ về, từ năm cũ tới năm nay, mất vài giờ: xem lại báo cáo sau.`;
+  const loadedFrom = [...batches.values()].map(codes => ({ codes, day: codes.map(code => oldest.get(code)).sort()[0] }));
+  const late = loadedFrom.filter(b => Date.parse(b.day) - Date.parse(from) > 14 * DAY_MS);
+  if (!late.length) return null;
+  const count = late.reduce((n, b) => n + b.codes.length, 0);
+  const day = formatDateVN(late.map(b => b.day).sort().pop());
+  return {
+    text: `${count} mã hàng vừa nhập danh sách trong 3 ngày qua mới có bill từ ${day} tới nay, số trước ngày đó có thể còn thiếu. ${waiting}`,
+    short: `Lưu ý: ${count} mã mới chỉ có bill từ ${day}`
+  };
 }
 
-async function billCoverageWarnings(pool, targets, filterValues, { from, to }, hasRows) {
+async function billCoverage(pool, targets, filterValues, from, hasRows) {
   const maHangSet = toSelectedSet(filterValues, 'maHang');
   const maNccSet = toSelectedSet(filterValues, 'maNcc');
   let viewed = maHangSet ? targets.filter(t => maHangSet.has(String(t.maHang).trim())) : targets;
@@ -206,12 +219,12 @@ async function billCoverageWarnings(pool, targets, filterValues, { from, to }, h
     const suppliers = await fetchSupplierInfoByMaHang(pool, viewed.map(t => t.maHang));
     viewed = viewed.filter(t => maNccSet.has(String(suppliers.get(String(t.maHang).trim())?.maNcc || '').trim()));
   }
-  const loading = await stillLoadingWarning(pool, viewed, from, to);
-  if (loading) return [loading];
-  if (hasRows) return [];
+  const loading = await stillLoading(pool, viewed, from);
+  if (loading) return loading;
+  if (hasRows) return null;
   const codes = viewed.map(t => t.maHang);
   const noBill = noBillWarning(codes, await fetchLatestSkuCatalogInfo(pool, codes));
-  return noBill ? [noBill] : [];
+  return noBill ? { text: noBill, short: null } : null;
 }
 
 // fetchBillLevelRows(pool, maHangList, from, to) -> mảng dòng THÔ (chưa
@@ -445,7 +458,8 @@ async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   if (rowLimit) warnings.push(cutWarning(rowLimit));
-  if (pagination?.capForDisplay) warnings.push(...await billCoverageWarnings(pool, targets, filterValues, { from, to }, rows.length > 0));
+  const coverage = await billCoverage(pool, targets, filterValues, from, rows.length > 0);
+  if (coverage) warnings.push(coverage.text);
 
   // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng 18/12/2026) — ĐÚNG
   // mẫu `runPushSaleRecap()`/`runPushSaleByItem()` (lib/pushSaleRunner.js)/
@@ -471,7 +485,7 @@ async function runTruyXuatHangHoaChiTiet(definition, filterValues, pagination) {
   return {
     columns,
     rows: grandTotalRow ? [...cappedRows, grandTotalRow] : cappedRows,
-    warnings, displayTitle: TITLE, periodLabel: buildPeriodLabel(from, to), rowLimit
+    warnings, displayTitle: TITLE, periodLabel: [buildPeriodLabel(from, to), coverage?.short].filter(Boolean).join(' — '), rowLimit
   };
 }
 
@@ -543,7 +557,8 @@ async function runTruyXuatHangHoaTopKhach(definition, filterValues, pagination) 
   assignSttIfPresent(rows, columns);
   const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination, { entityLabel: 'dòng' });
   if (rowLimit) warnings.push(cutWarning(rowLimit));
-  if (pagination?.capForDisplay) warnings.push(...await billCoverageWarnings(pool, targets, filterValues, { from, to }, rows.length > 0));
+  const coverage = await billCoverage(pool, targets, filterValues, from, rows.length > 0);
+  if (coverage) warnings.push(coverage.text);
 
   // Dòng "Tổng cộng" (bản mới, theo yêu cầu người dùng 18/12/2026) — ĐÚNG
   // mẫu `runPushSaleRecap()`/`runPushSaleByItem()` (lib/pushSaleRunner.js) —
@@ -569,7 +584,7 @@ async function runTruyXuatHangHoaTopKhach(definition, filterValues, pagination) 
   return {
     columns,
     rows: grandTotalRow ? [...cappedRows, grandTotalRow] : cappedRows,
-    warnings, displayTitle: TITLE, periodLabel: buildPeriodLabel(from, to), rowLimit
+    warnings, displayTitle: TITLE, periodLabel: [buildPeriodLabel(from, to), coverage?.short].filter(Boolean).join(' — '), rowLimit
   };
 }
 

@@ -8,7 +8,7 @@
 // đã có từ bản đầu: dễ kiểm soát tải lên từng máy chủ nguồn, dễ đọc log khi
 // có lỗi. Job nào lỗi chỉ dừng riêng job đó.
 const { sql, getPool } = require('../db');
-const { getConnection, invalidate: invalidateDataSource } = require('../lib/dataSourcePool');
+const { getConnection, renewConnection } = require('../lib/dataSourcePool');
 const { extractTable, transformRow, computeScanFrom, addDays, historyCap } = require('../lib/tableSyncEngine');
 const { SOURCE_DOMAIN: SKU_STATUS_DOMAIN, captureSkuStatusHistory } = require('../lib/skuStatusHistory');
 const { PRICE_DOMAIN, reconcilePrices } = require('../lib/giaBanReconcile');
@@ -270,17 +270,20 @@ async function setLastSyncedAt(jobId, timestamp) {
 
 // Job Type='custom' (bản 16.1): chỉ ghi mốc mới khi mốc trong CSDL chưa bị lùi so với lúc bắt đầu lượt này. Trả về false nếu đã bị lùi (lib/syncStateReset.js:
 // vừa thêm mã hàng mới): giữ mốc đã lùi để lượt kế tiếp đọc lại từ đầu.
-async function advanceLastSyncedAt(jobId, from, timestamp) {
+// `readBackTo` (bản 16.5): connector đọc tháng gần nhất trước rồi lùi dần, đây là ngày đã lùi tới; null = đã đọc hết. Lưu ở cột LastOffsetWindowStart, job
+// custom không dùng cột này cho việc khác.
+async function advanceLastSyncedAt(jobId, from, timestamp, readBackTo) {
   const pool = await getPool('ADMIN');
   const result = await pool.request()
     .input('id', sql.Int, jobId)
     .input('from', sql.DateTime2, from)
     .input('ts', sql.DateTime2, timestamp)
+    .input('back', sql.DateTime2, readBackTo)
     .query(`
       MERGE etl.SyncState WITH (HOLDLOCK) AS target
       USING (SELECT @id AS SyncJobId) AS src ON target.SyncJobId = src.SyncJobId
-      WHEN MATCHED AND target.LastSyncedAt >= DATEADD(MILLISECOND, -10, @from) THEN UPDATE SET LastSyncedAt = @ts
-      WHEN NOT MATCHED THEN INSERT (SyncJobId, LastSyncedAt) VALUES (@id, @ts);
+      WHEN MATCHED AND target.LastSyncedAt >= DATEADD(MILLISECOND, -10, @from) THEN UPDATE SET LastSyncedAt = @ts, LastOffsetWindowStart = @back
+      WHEN NOT MATCHED THEN INSERT (SyncJobId, LastSyncedAt, LastOffsetWindowStart) VALUES (@id, @ts, @back);
     `);
   return result.rowsAffected[0] > 0;
 }
@@ -419,7 +422,7 @@ async function logRun({ jobId, status, rowCount = 0, errorMessage = null, starte
 // vẫn đảm bảo "thử liên tục tới khi thành công" ở tầm job, chỉ không giữ
 // khoá CSDL trong lúc chờ.
 //
-// invalidateDataSource() TRƯỚC khi lấy connection mới — tránh lấy lại ĐÚNG
+// renewConnection() (bản 16.5) — tránh lấy lại ĐÚNG
 // connection/pool đang "kẹt" (lỗi mạng giữa chừng 1 request không có nghĩa
 // các request SAU trên CÙNG socket sẽ ổn trở lại ngay).
 const EXTRACT_RETRY_ATTEMPTS = 3;
@@ -475,9 +478,8 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
       } catch (err) {
         if (!isTransientNetworkError(err) || attempt >= EXTRACT_RETRY_ATTEMPTS) throw err;
         logWarn(`⏳ [${job.Name}] Lỗi mạng khi trích xuất lô dữ liệu (lần ${attempt}/${EXTRACT_RETRY_ATTEMPTS - 1}): ${describeSyncError(err)} — làm mới kết nối, thử lại sau ${Math.round(EXTRACT_RETRY_DELAY_MS / 1000)}s...`);
-        await invalidateDataSource(job.DataSourceId);
         await sleep(EXTRACT_RETRY_DELAY_MS);
-        conn = await getConnection(job.DataSourceId, { requestTimeout: requestTimeoutFor(lastSyncedAt, job) });
+        conn = await renewConnection(job.DataSourceId, { requestTimeout: sourceTimeoutFor(conn, lastSyncedAt, job) }, conn);
       }
     }
   }
@@ -739,14 +741,13 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated, hasMore: isBoundedChunk };
 }
 
-// DSMART16_EOM (bản 16.1): VIEW gộp hơn 90 bảng tháng nên luôn cần thời gian chờ dài, kể cả khi mốc đồng bộ đã gần hôm nay.
-async function customSourcePool(job, lastSyncedAt) {
-  const requestTimeout = requestTimeoutFor(lastSyncedAt, job);
-  const conn = await getConnection(job.DataSourceId, { requestTimeout });
-  return requestTimeout !== undefined && readsMonthEndDb(conn) ? (await getConnection(job.DataSourceId, {})).pool : conn.pool;
+// DSMART16_EOM: VIEW gộp hơn 90 bảng tháng nên luôn cần thời gian chờ dài, kể cả khi mốc đồng bộ đã gần hôm nay (bản 16.1 cho job custom, bản 16.5 cho mọi job).
+const sourceTimeoutFor = (conn, lastSyncedAt, job) => (readsMonthEndDb(conn) ? undefined : requestTimeoutFor(lastSyncedAt, job));
+async function withMonthEndTimeout(conn, job, lastSyncedAt) {
+  return readsMonthEndDb(conn) && requestTimeoutFor(lastSyncedAt, job) !== undefined ? getConnection(job.DataSourceId, {}) : conn;
 }
 
-async function runCustomJob(job, lastSyncedAt) {
+async function runCustomJob(job, lastSyncedAt, readBackTo) {
   const connector = sourcesRegistry.find(s => s.key === job.CustomConnectorKey);
   if (!connector) throw new Error(`Không tìm thấy connector "${job.CustomConnectorKey}" trong etl/sources/`);
   // SỬA MỚI (theo yêu cầu người dùng — "Truy xuất hàng hoá") — connector
@@ -761,8 +762,8 @@ async function runCustomJob(job, lastSyncedAt) {
   // không đổi hành vi.
   const srcPool = connector.envPrefix
     ? await getPool(connector.envPrefix)
-    : await customSourcePool(job, lastSyncedAt);
-  const extracted = await connector.extract(srcPool, lastSyncedAt);
+    : (await withMonthEndTimeout(await getConnection(job.DataSourceId, { requestTimeout: requestTimeoutFor(lastSyncedAt, job) }), job, lastSyncedAt)).pool;
+  const extracted = await connector.extract(srcPool, lastSyncedAt, readBackTo);
   // Hợp đồng extract() (bản 14.30, MỞ RỘNG tương thích ngược — TOÀN BỘ
   // connector cũ (chỉ truyXuatHangHoa.js tại thời điểm này, xác nhận qua
   // grep "\.extract(" không còn nơi khác) vẫn trả về MẢNG THÔ như trước,
@@ -780,7 +781,7 @@ async function runCustomJob(job, lastSyncedAt) {
   const transformed = rawRows.map(row => connector.transform(row));
   const rawMaxUpdatedAt = rawRows.reduce((max, r) => (r.UpdatedAt > max ? r.UpdatedAt : max), lastSyncedAt);
   const effectiveMaxUpdatedAt = forcedMaxUpdatedAt && forcedMaxUpdatedAt > rawMaxUpdatedAt ? forcedMaxUpdatedAt : rawMaxUpdatedAt;
-  return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(effectiveMaxUpdatedAt), rawCount: rawRows.length, doiSoat: extracted.doiSoat, hasMore: !!extracted.hasMore };
+  return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(effectiveMaxUpdatedAt), rawCount: rawRows.length, doiSoat: extracted.doiSoat, hasMore: !!extracted.hasMore, readBackTo: extracted.readBackTo || null };
 }
 
 // DSMART16_EOM có số của tháng đang mở nhưng THIẾU (xem etl-db/schema.sql, cột ExcludeCurrentMonth), không được dùng để biết phiếu nào đã huỷ.
@@ -824,6 +825,9 @@ function effectiveSourceSystem(job) {
 // lần gọi) hay dừng. false khi lỗi, LOCK_BUSY khi bị job khác giữ khoá — CHỈ true khi fn() THẬT SỰ trả về true (còn việc).
 // Lượt này không chạy vì job khác đang giữ khoá cùng nguồn + domain (bản 16.1). Khác `false` (đã chạy xong) để scheduler.js biết mà chờ chạy lại.
 const LOCK_BUSY = 'busy';
+// Job custom lỗi mạng tạm thời lúc đang lấy bill cũ dở dang, đáng chạy lại sớm (bản 16.5). Đủ bill cũ rồi thì mốc đồng bộ không bao giờ cũ quá 90 ngày.
+const RETRY_LATER = 'retry';
+const UNFINISHED_HISTORY_MS = 90 * 24 * 60 * 60 * 1000;
 async function runWithCrossProcessLock(job, fn) {
   // Bản 8.87 (theo yêu cầu người dùng, sau sự cố thật nhiều job "(TV)" báo
   // "operation timed out for an unknown reason" trong pm2 log nhưng KHÔNG
@@ -910,7 +914,7 @@ async function runJobObject(job, { allowConnectRetry = true } = {}) {
       // (vốn cũng tự đọc lại giá trị này — 1 truy vấn rẻ, KHÔNG đáng để
       // luồn tham số qua nhiều lớp hàm chỉ để tránh đọc 2 lần).
       const lastSyncedAt = await getLastSyncedAt(job.Id);
-      connection = await getConnectionWithRetry(job, allowConnectRetry, requestTimeoutFor(lastSyncedAt, job));
+      connection = await withMonthEndTimeout(await getConnectionWithRetry(job, allowConnectRetry, requestTimeoutFor(lastSyncedAt, job)), job, lastSyncedAt);
     } catch (err) {
       await recordFailure(job, err, startedAt);
       return false;
@@ -934,7 +938,7 @@ async function runJobObject(job, { allowConnectRetry = true } = {}) {
   // giữa các chunk. Gọi lại hàm NÀY cho chunk kế tiếp cũng tự lấy 1 kết
   // nối MỚI qua getConnectionWithRetry() ở trên (KHÔNG tái dùng connection
   // của chunk trước) — tránh đúng rủi ro review phát hiện: dùng nhầm 1
-  // connection đã bị invalidateDataSource() đóng từ 1 lỗi mạng tạm thời ở
+  // connection đã hỏng từ 1 lỗi mạng tạm thời ở
   // chunk TRƯỚC (xem EXTRACT_RETRY_ATTEMPTS ở extractBatch()).
   return runWithCrossProcessLock(job, () => runJobObjectLocked(job, connection));
 }
@@ -1003,6 +1007,7 @@ async function recordFailure(job, err, startedAt) {
 // sp_getapplock, chỉ dùng cho job.Type==='table' (xem runJobObject()).
 async function runJobObjectLocked(job, connection) {
   const startedAt = new Date();
+  let loadingHistory = false;
   logInfo(`▶ [${job.Name}] Bắt đầu đồng bộ...`);
   try {
     const lastSyncedAt = FULL_SCAN_DOMAINS.has(job.TargetDomain) ? FULL_SCAN_FROM : await getLastSyncedAt(job.Id);
@@ -1036,12 +1041,16 @@ async function runJobObjectLocked(job, connection) {
 
     const dwhPool = await getPool('DWH');
 
-    let maxUpdatedAt, rawCount, inserted = 0, updated = 0, hasMore = false;
+    let maxUpdatedAt, rawCount, inserted = 0, updated = 0, hasMore = false, readBackTo = null, customMoved = false;
     if (job.Type === 'table') {
       const resumeOffset = await getResumeOffset(job.Id);
       ({ maxUpdatedAt, rawCount, inserted, updated, hasMore } = await runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset));
     } else {
-      const custom = await runCustomJob(job, lastSyncedAt);
+      const { lastOffsetWindowStart } = await getResumeOffset(job.Id);
+      loadingHistory = !!lastOffsetWindowStart || Date.now() - lastSyncedAt > UNFINISHED_HISTORY_MS;
+      const custom = await runCustomJob(job, lastSyncedAt, lastOffsetWindowStart);
+      readBackTo = custom.readBackTo;
+      customMoved = custom.maxUpdatedAt > lastSyncedAt || (readBackTo && readBackTo.getTime()) !== (lastOffsetWindowStart && lastOffsetWindowStart.getTime());
       maxUpdatedAt = custom.maxUpdatedAt;
       rawCount = custom.rawCount;
       hasMore = custom.hasMore; // connector tự chia cửa sổ ngày: còn cửa sổ chưa đọc thì chạy tiếp ngay
@@ -1087,7 +1096,7 @@ async function runJobObjectLocked(job, connection) {
       }
     }
 
-    if (job.Type === 'custom' && maxUpdatedAt > lastSyncedAt && !(await advanceLastSyncedAt(job.Id, lastSyncedAt, maxUpdatedAt))) {
+    if (customMoved && !(await advanceLastSyncedAt(job.Id, lastSyncedAt, maxUpdatedAt, readBackTo))) {
       await logRun({ jobId: job.Id, status: 'SUCCESS', rowCount: rawCount, startedAt, finishedAt: new Date() });
       logInfo(`  [${job.Name}] Mốc đồng bộ vừa được đặt lại trong lúc đang chạy, đọc lại từ đầu.`);
       return true;
@@ -1114,7 +1123,8 @@ async function runJobObjectLocked(job, connection) {
     return hasMore;
   } catch (err) {
     await recordFailure(job, err, startedAt);
-    return false;
+    // Đang lấy bill cũ dở dang mà gặp lỗi mạng hoặc quá giờ: scheduler.js tự chạy tiếp sau vài phút, không chờ tới đêm sau.
+    return loadingHistory && isTransientNetworkError(err) ? RETRY_LATER : false;
   }
 }
 
@@ -1132,4 +1142,4 @@ async function runAll() {
   }
 }
 
-module.exports = { runJob, runJobObject, runAll, LOCK_BUSY };
+module.exports = { runJob, runJobObject, runAll, LOCK_BUSY, RETRY_LATER, UNFINISHED_HISTORY_MS };

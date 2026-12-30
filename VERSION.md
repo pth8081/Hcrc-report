@@ -57,6 +57,22 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 16.5 — ETL: 1 job lỗi không làm ngắt job khác; báo cáo truy xuất lấy tháng gần nhất trước
+
+Người dùng báo 30/12/2026: trang "Log" có nhiều dòng "Connection is closed"; "Báo cáo truy xuất hàng hoá" tháng 11 chưa có số khi đang lấy bill cũ. Người dùng đồng ý làm cả 2 phần.
+
+**Kết nối ETL (dùng chung cho mọi job)**
+- Trước: 1 job đọc DSMART quá giờ thì ETL đóng luôn kết nối của mọi job đang đọc cùng nguồn. Nay chỉ job đó mở kết nối mới, job khác chạy tiếp bình thường.
+- Mọi job đọc DSMART16_EOM ("Lịch sử") được chờ tới 10 phút mỗi câu lệnh. Trước là 90 giây khi đã gần tới tháng này, nên "Khách hàng giao dịch - Lịch sử" hay bị quá giờ.
+- Không đổi số liệu, công thức, lịch chạy của job nào, gồm cả 4 báo cáo "Doanh thu cuối ngày".
+
+**Báo cáo truy xuất hàng hoá**
+- Thêm mã mới thì bill 12 tháng gần nhất về trước, rồi lùi dần về năm cũ. Trước đó đọc từ năm 2018 lên nên tháng vừa qua về sau cùng.
+- Đang lấy bill cũ mà gặp lỗi mạng hoặc quá giờ: tự chạy tiếp từ chỗ dở sau 5 phút, tối đa 6 lần liền. Khởi động lại ETL thì tự chạy tiếp sau 2 phút. Trước đó phải chờ tới 3 giờ sáng.
+- Câu nhắc trên web đổi theo thứ tự mới. File Excel, PDF cũng ghi trên tiêu đề khi mã mới nhập trong 3 ngày qua chưa có bill của khoảng ngày đang xem.
+
+Không đổi schema.
+
 ## 16.4 — Web luôn ghi rõ tổng số dòng, xuất Excel lấy đủ mọi dòng
 
 Người dùng báo "Báo cáo doanh thu theo ngành hàng - theo mã hàng" xuất Excel chỉ có 200.000 dòng, bị thiếu số, và người xem trên web không biết báo cáo còn bao
