@@ -9,10 +9,10 @@
 // y hệt giá trị bên api-server/.env) — ĐƠN GIẢN HƠN cơ chế HMAC/API key dành
 // cho đối tác ngoài (lib/externalReportClient.js), vì đây là 2 service NỘI
 // BỘ tin cậy lẫn nhau, không phải đối tác không biết trước.
+// Bản 17.0: dùng thêm cho trang "Phát voucher" (api-server/routes/internal/voucherIssue.js).
 const TIMEOUT_MS = 30000;
 
-// options: { missing, replaceAll, confirmToken } — xem api-server/lib/stockAlertThresholdsEtlWrite.js.
-async function pushStockAlertThresholds(rows, importedBy, options = {}) {
+async function callInternal(path, body) {
   const baseUrl = process.env.INTERNAL_API_SERVER_URL;
   const secret = process.env.INTERNAL_API_SECRET;
   if (!baseUrl || !secret) {
@@ -23,10 +23,10 @@ async function pushStockAlertThresholds(rows, importedBy, options = {}) {
 
   let res;
   try {
-    res = await fetch(`${baseUrl.replace(/\/+$/, '')}/internal/stock-alert-thresholds`, {
+    res = await fetch(`${baseUrl.replace(/\/+$/, '')}/internal/${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': secret },
-      body: JSON.stringify({ rows, importedBy, ...options }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS)
     });
   } catch (err) {
@@ -48,4 +48,12 @@ async function pushStockAlertThresholds(rows, importedBy, options = {}) {
   return data;
 }
 
-module.exports = { pushStockAlertThresholds };
+// options: { missing, replaceAll, confirmToken } — xem api-server/lib/stockAlertThresholdsEtlWrite.js.
+const pushStockAlertThresholds = (rows, importedBy, options = {}) => callInternal('stock-alert-thresholds', { rows, importedBy, ...options });
+
+// Tra voucher và bill trên DSMART, chỉ đọc — xem api-server/lib/voucherIssueLookup.js.
+const lookupVoucher = (code) => callInternal('voucher-issue/voucher', { code });
+const lookupBills = async (query) => (await callInternal('voucher-issue/bills', query)).bills;
+const listAppRedeemed = async (query) => (await callInternal('voucher-issue/app-redeemed', query)).vouchers;
+
+module.exports = { pushStockAlertThresholds, lookupVoucher, lookupBills, listAppRedeemed };

@@ -9,13 +9,14 @@ const LOYALTY_JOB_TYPE = 'loyalty';
 const nowVn = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
 
 const PROGRAM_COLUMNS = `Id, Name, CONVERT(CHAR(10), StartDate, 120) AS TuNgay, CONVERT(CHAR(10), EndDate, 120) AS DenNgay, PhamVi, MaDiemList, TheoDanhSach, HinhThuc, DieuKienJson, PhanTramDsmart, DiemToiDa,
-  Emails, SoNgayTra, IsActive, CONVERT(CHAR(16), KetThucLuc, 120) AS KetThucLuc, DaMo, DaChot, PhienBan, PhienBanDaTinh, LastRunAt, LastError, CreatedAt, CreatedBy`;
+  Emails, SoNgayTra, SoNgayNhan, DaiVoucherJson, BatBuocBill, IsActive, CONVERT(CHAR(16), KetThucLuc, 120) AS KetThucLuc, DaMo, DaChot, PhienBan, PhienBanDaTinh, LastRunAt, LastError, CreatedAt, CreatedBy`;
 
 function toProgram(r) {
   return {
     id: r.Id, name: r.Name, hinhThuc: r.HinhThuc, tuNgay: r.TuNgay, denNgay: r.DenNgay, phamVi: r.PhamVi,
     maDiems: new Set(String(r.MaDiemList || '').split(',').map(s => s.trim()).filter(Boolean)),
     theoDanhSach: !!r.TheoDanhSach, dieuKien: JSON.parse(r.DieuKienJson), phanTramDsmart: r.PhanTramDsmart === null ? null : Number(r.PhanTramDsmart), diemToiDa: r.DiemToiDa || null, emails: r.Emails, soNgayTra: r.SoNgayTra,
+    soNgayNhan: r.SoNgayNhan, batBuocBill: !!r.BatBuocBill, daiVoucher: r.DaiVoucherJson ? JSON.parse(r.DaiVoucherJson) : [],
     isActive: !!r.IsActive, ketThucLuc: r.KetThucLuc || null, daMo: !!r.DaMo, daChot: !!r.DaChot,
     phienBan: r.PhienBan, phienBanDaTinh: r.PhienBanDaTinh, lastRunAt: r.LastRunAt, lastError: r.LastError, createdAt: r.CreatedAt, createdBy: r.CreatedBy
   };

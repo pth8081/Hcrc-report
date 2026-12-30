@@ -1,5 +1,7 @@
-// lib/tichDiemVoucher.js — Phần riêng của chương trình TẶNG VOUCHER trong "Báo cáo các chương trình tích điểm" (bản 15.9, bc-tich-diem.md mục 1.12).
+// lib/tichDiemVoucher.js — Phần riêng của chương trình TẶNG VOUCHER trong "Chương trình tặng voucher - tích điểm khách hàng" (bản 15.9, bc-tich-diem.md mục 1.12).
 // Dòng sổ điểm của voucher: VoucherTruoc -> VoucherSau là mệnh giá trước và sau dòng đó. Chênh lệch = tiền voucher tặng (dương) hoặc thu hồi (âm).
+const { DETAIL_COLUMNS: PHAT_COLUMNS } = require('./tichDiemPhatVoucher');
+
 const MAX_VALUE_COLUMNS = 12; // quá chừng này mệnh giá khác nhau (thẻ khai riêng) thì gộp vào cột "mệnh giá khác"
 const NOTE = 'Chương trình tặng voucher, không đồng bộ sang DSMART';
 
@@ -17,8 +19,8 @@ const DETAIL_KEYS = ['stt', 'ngay', 'gio', 'maDiem', 'tenSieuThi', 'soBill', 'ma
 const ESTIMATE_DETAIL_KEYS = ['stt', 'ngay', 'maDiem', 'tenSieuThi', 'soBill', 'maThe', 'tenKhachHang', 'giaTri', 'dieuKien', 'menhGia'];
 const VALUE_COLUMN = { key: 'menhGia', label: 'Mệnh giá voucher được tặng', width: 1.1 };
 /** Cột của sheet chi tiết: lấy lại định nghĩa cột dùng chung, chèn cột mệnh giá. */
-const detailColumns = (common, keys = DETAIL_KEYS) => keys.map(k => (k === 'menhGia' ? VALUE_COLUMN : common.find(c => c.key === k)));
-const estimateDetailColumns = (common) => detailColumns(common, ESTIMATE_DETAIL_KEYS);
+const detailColumns = (common, keys = DETAIL_KEYS, extra = PHAT_COLUMNS) => [...keys.map(k => (k === 'menhGia' ? VALUE_COLUMN : common.find(c => c.key === k))), ...extra];
+const estimateDetailColumns = (common) => detailColumns(common, ESTIMATE_DETAIL_KEYS, []);
 
 /** Mỗi mệnh giá 1 cột đếm. found: các mệnh giá có thật trong số liệu. Trả { values, gop }: gop = còn mệnh giá không có cột riêng. */
 function valueList(program, found) {

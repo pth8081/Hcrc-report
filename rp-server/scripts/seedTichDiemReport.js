@@ -1,18 +1,20 @@
-// scripts/seedTichDiemReport.js — Tạo hoặc cập nhật "Báo cáo các chương trình tích điểm" (bc-tich-diem, SourceType 'tichDiem', bản 15.0), menu "Báo cáo MKT".
+// scripts/seedTichDiemReport.js — Tạo hoặc cập nhật "Chương trình tặng voucher - tích điểm khách hàng" (bc-tich-diem, SourceType 'tichDiem', bản 15.0), menu "Báo cáo MKT".
 // Cách dùng: node scripts/seedTichDiemReport.js [menuCode]
 require('dotenv').config();
 const { sql, getPool } = require('../db');
 const { TICH_DIEM_SHEET_OPTIONS, TICH_DIEM_DEFAULT_SHEET, TRANG_THAI_OPTIONS } = require('../lib/tichDiemRunner');
+const { TINH_TRANG_OPTIONS } = require('../lib/tichDiemPhatVoucher');
 
 const REPORT_ID = 'bc-tich-diem';
-const TITLE = 'Báo cáo các chương trình tích điểm';
+const TITLE = 'Chương trình tặng voucher - tích điểm khách hàng';
 const DOMAIN = 'tich_diem'; // không có trong dwh.ReportFacts, báo cáo đọc dwh.LoyaltyLedger
 const FILTERS = [
-  { field: 'programId', type: 'select', label: 'Chương trình tích điểm', optionsSource: { loyaltyPrograms: true } },
+  { field: 'programId', type: 'select', label: 'Chương trình', optionsSource: { loyaltyPrograms: true } },
   { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày (bỏ trống = cả chương trình)' },
   { field: 'maDiem', type: 'multiSelect', label: 'Siêu thị', optionsSource: { storeCatalog: true } },
   { field: 'maThe', type: 'text', label: 'Mã thẻ' },
   { field: 'trangThai', type: 'select', label: 'Trạng thái', options: TRANG_THAI_OPTIONS },
+  { field: 'tinhTrangPhat', type: 'select', label: 'Tình trạng phát voucher', options: TINH_TRANG_OPTIONS },
   { field: 'sheet', type: 'select', label: 'Chọn sheet', default: TICH_DIEM_DEFAULT_SHEET, options: TICH_DIEM_SHEET_OPTIONS }
 ];
 

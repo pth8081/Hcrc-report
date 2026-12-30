@@ -52,6 +52,33 @@ function normalizeVoucher(input, name) {
   return value;
 }
 
+const DEFAULT_PICKUP_DAYS = 7; // khách được nhận voucher trong chừng này ngày sau khi mua (người dùng chốt 30/12/2026)
+const MAX_PICKUP_DAYS = 60;
+const MAX_VOUCHER_RANGES = 50;
+
+/** Mã voucher như DSMART lưu: máy quét đọc thừa 1 chữ C ở đầu (CE34000089252 -> E34000089252), như api-server/lib/voucherRedeemService.js. */
+const normalizeVoucherCode = (code) => String(code ?? '').trim().toUpperCase().replace(/^C/, '');
+
+/** Các dải mã voucher của chương trình. Không khai thì trả []. */
+function normalizeVoucherRanges(input) {
+  const fail = (message) => { throw Object.assign(new Error(message), { isInvalidInput: true }); };
+  const rows = (Array.isArray(input) ? input : []).filter(r => String((r || {}).tu ?? '').trim() || String((r || {}).den ?? '').trim());
+  if (rows.length > MAX_VOUCHER_RANGES) fail(`Tối đa ${MAX_VOUCHER_RANGES} dải mã voucher.`);
+  const list = rows.map((r, i) => {
+    const name = `Dải mã voucher ${i + 1}`;
+    const tu = normalizeVoucherCode(r.tu || r.den);
+    const den = normalizeVoucherCode(r.den || r.tu);
+    for (const ma of [tu, den]) if (!/^[A-Z0-9]{4,20}$/.test(ma)) fail(`${name}: mã voucher chỉ gồm chữ và số, từ 4 đến 20 ký tự.`);
+    if (tu.length !== den.length || tu.replace(/\d+$/, '') !== den.replace(/\d+$/, '')) fail(`${name}: mã đầu "${tu}" và mã cuối "${den}" phải cùng độ dài và cùng phần chữ.`);
+    if (tu > den) fail(`${name}: mã đầu phải nhỏ hơn hoặc bằng mã cuối.`);
+    return { tu, den };
+  }).sort((a, b) => (a.tu.length - b.tu.length) || (a.tu < b.tu ? -1 : a.tu > b.tu ? 1 : 0));
+  for (let i = 1; i < list.length; i += 1) {
+    if (list[i - 1].tu.length === list[i].tu.length && list[i - 1].den >= list[i].tu) fail(`2 dải mã voucher chồng nhau: "${list[i - 1].tu} đến ${list[i - 1].den}" và "${list[i].tu} đến ${list[i].den}".`);
+  }
+  return list;
+}
+
 const twoDecimals = (n) => Math.abs(n * 100 - Math.round(n * 100)) <= 1e-6;
 
 /** % DSMART đang tự tích. Trống = null: lấy đúng số điểm DSMART đã tích ở từng bill. */
@@ -220,5 +247,5 @@ function reversalRows(earn, returns, cancelled, storeOf, soNgayTra) {
 }
 
 module.exports = {
-  isVoucher, normalizeVoucher, DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, LATE_DAYS, OPEN_TIME, openAt, lastMinute, closeDay, statusOf, needsJob, canFinalize, addDays, isIsoDate, normalizeConditions, normalizeDsmartPercent, percentOf, pointsOf, cardRule, normalizeCardId, storeInScope, chooseProgram, earnRow, reversalRows
+  isVoucher, normalizeVoucher, normalizeVoucherCode, normalizeVoucherRanges, DEFAULT_PICKUP_DAYS, MAX_PICKUP_DAYS, DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, LATE_DAYS, OPEN_TIME, openAt, lastMinute, closeDay, statusOf, needsJob, canFinalize, addDays, isIsoDate, normalizeConditions, normalizeDsmartPercent, percentOf, pointsOf, cardRule, normalizeCardId, storeInScope, chooseProgram, earnRow, reversalRows
 };

@@ -41,6 +41,7 @@ const adminVoucherSettingsRoutes = require('./routes/admin/voucherSettings');
 const adminConnectionStatusRoutes = require('./routes/admin/connectionStatus');
 const adminTlsCertificateRoutes = require('./routes/admin/tlsCertificate');
 const internalStockAlertThresholdsRoutes = require('./routes/internal/stockAlertThresholds');
+const internalVoucherIssueRoutes = require('./routes/internal/voucherIssue');
 const { checkAllConnections } = require('./lib/connectionHealthChecker');
 const { reconcileOrphanRedemptions } = require('./lib/voucherRedeemedFeedService');
 const { requestLogger } = require('./lib/requestLogger');
@@ -181,6 +182,7 @@ app.use('/admin/tls-certificate', adminTlsCertificateRoutes);
 // động, tính năng này tự "tắt" (trả lỗi rõ ràng, không crash cả service)
 // nếu operator chưa cấu hình ETL_DB_*/INTERNAL_API_SECRET.
 app.use('/internal/stock-alert-thresholds', internalStockAlertThresholdsRoutes);
+app.use('/internal/voucher-issue', internalVoucherIssueRoutes);
 
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   console.error(err);

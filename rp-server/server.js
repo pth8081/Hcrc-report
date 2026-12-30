@@ -34,6 +34,7 @@ const adhocReportsRoutes = require('./routes/adhocReports');
 const aiReportRoutes = require('./routes/aiReport');
 const webauthnRoutes = require('./routes/webauthn');
 const stockAlertThresholdsUploadRoutes = require('./routes/stockAlertThresholdsUpload');
+const voucherIssueRoutes = require('./routes/voucherIssue');
 const tlsCertificateRoutes = require('./routes/tlsCertificate');
 const trustedCaRoutes = require('./routes/trustedCa');
 const {
@@ -252,6 +253,7 @@ app.use('/api/system/hcrc-workspace', hcrcWorkspaceSettingsRoutes);
 app.use('/api/system/department-mapping', departmentStoreMappingRoutes);
 app.use('/api/system/dashboards', dashboardCatalogRoutes);
 app.use('/api/stock-alert-upload', stockAlertThresholdsUploadRoutes);
+app.use('/api/voucher-issue', voucherIssueRoutes);
 app.use('/api/tls-certificate', tlsCertificateRoutes);
 app.use('/api/trusted-ca', trustedCaRoutes);
 

@@ -1359,6 +1359,9 @@ IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'system')
 -- rp-server/routes/stockAlertThresholdsUpload.js.
 IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'stock-alert-upload')
     INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('stock-alert-upload', NULL, N'Upload cảnh báo hàng tồn', '/stock-alert-upload', 20);
+-- "Phát voucher" (bản 17.0): thu ngân quét voucher giấy và nhập số bill, xem rp-server/routes/voucherIssue.js.
+IF NOT EXISTS (SELECT 1 FROM app.MenuItems WHERE Code = 'phat-voucher')
+    INSERT INTO app.MenuItems (Code, ParentId, Label, Path, SortOrder) VALUES ('phat-voucher', NULL, N'Phát voucher', '/phat-voucher', 21);
 -- Bỏ menu "Hướng dẫn" cũ (người dùng yêu cầu 22/12/2026, chỉ dùng "Hướng dẫn
 -- nghiệp vụ" bên dưới). Quyền đã gán cho menu này tự xoá theo (ON DELETE CASCADE).
 DELETE FROM app.MenuItems WHERE Code = 'huong-dan';
@@ -1460,7 +1463,7 @@ IF NOT EXISTS (SELECT 1 FROM app.Roles WHERE Code = 'admin')
     INSERT INTO app.Roles (Code, Name, IsSystemRole) VALUES ('admin', N'Quản trị hệ thống', 1);
 GO
 
--- app.LoyaltyMailLog (bản 15.0) — email hằng ngày của "Báo cáo các chương trình tích điểm" (rp-server/jobs/loyaltyMailer.js): 1 dòng cho mỗi chương trình, mỗi ngày số liệu.
+-- app.LoyaltyMailLog (bản 15.0) — email hằng ngày của "Chương trình tặng voucher - tích điểm khách hàng" (rp-server/jobs/loyaltyMailer.js): 1 dòng cho mỗi chương trình, mỗi ngày số liệu.
 IF OBJECT_ID('app.LoyaltyMailLog', 'U') IS NULL
 BEGIN
     CREATE TABLE app.LoyaltyMailLog (
@@ -1472,5 +1475,38 @@ BEGIN
         SentAt    DATETIME2(3)   NOT NULL DEFAULT SYSUTCDATETIME(),
         CONSTRAINT PK_LoyaltyMailLog PRIMARY KEY (ProgramId, NgaySoLieu)
     );
+END
+GO
+
+-- app.VoucherIssues (bản 17.0) — sổ phát voucher giấy ở quầy thu ngân, trang "Phát voucher" (bc-tich-diem.md mục 1.13). 1 dòng = 1 lần đưa 1 tờ cho khách.
+-- Không sửa, không xoá: phát nhầm hoặc khách trả hàng thì bấm "Thu lại voucher", dòng cũ giữ nguyên và ghi thêm giờ thu lại.
+IF OBJECT_ID('app.VoucherIssues', 'U') IS NULL
+BEGIN
+    CREATE TABLE app.VoucherIssues (
+        Id          BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        ProgramId   INT            NOT NULL,   -- dwh.LoyaltyPrograms.Id (HCRC_DWH)
+        MaVoucher   VARCHAR(24)    NOT NULL,   -- PMCRDINF.CARD_ID, không có chữ C mà máy quét đọc thừa
+        MenhGia     BIGINT         NOT NULL,
+        TransNum    VARCHAR(20)    NULL,       -- NULL = thu ngân không nhập số bill (chương trình không bắt buộc)
+        BillNgay    DATE           NULL,
+        BillGio     VARCHAR(5)     NULL,
+        GiaTriBill  BIGINT         NULL,
+        CardId      VARCHAR(20)    NOT NULL DEFAULT '',   -- '' = khách không quẹt thẻ, hoặc không nhập số bill
+        StkId       VARCHAR(20)    NOT NULL,
+        MaDiem      NVARCHAR(20)   NOT NULL,
+        SoDienThoai VARCHAR(15)    NULL,       -- không bắt buộc; báo cáo chỉ hiện 3 số cuối
+        UserId      INT            NOT NULL,
+        Username    NVARCHAR(100)  NOT NULL,
+        FullName    NVARCHAR(200)  NULL,
+        PhatLuc     DATETIME2(3)   NOT NULL DEFAULT SYSUTCDATETIME(),
+        ThuLaiLuc   DATETIME2(3)   NULL,       -- NULL = voucher đang ở khách
+        ThuLaiBoi   NVARCHAR(100)  NULL,
+        LyDoThuLai  NVARCHAR(100)  NULL
+    );
+    -- CSDL tự chặn 1 tờ phát 2 lần và 1 bill nhận 2 tờ, kể cả khi 2 quầy bấm cùng lúc.
+    CREATE UNIQUE INDEX UX_VoucherIssues_Voucher ON app.VoucherIssues (MaVoucher) WHERE ThuLaiLuc IS NULL;
+    CREATE UNIQUE INDEX UX_VoucherIssues_Bill ON app.VoucherIssues (TransNum) WHERE ThuLaiLuc IS NULL AND TransNum IS NOT NULL;
+    CREATE INDEX IX_VoucherIssues_Program ON app.VoucherIssues (ProgramId, PhatLuc);
+    CREATE INDEX IX_VoucherIssues_User ON app.VoucherIssues (UserId, PhatLuc);
 END
 GO

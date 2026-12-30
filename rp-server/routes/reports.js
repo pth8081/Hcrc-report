@@ -42,7 +42,7 @@ const { DOANHTHU_MTD_SIEUTHI_SHEET_OPTIONS } = require('../lib/doanhThuMtdSieuTh
 const { TOP200_SALE_SHEET_OPTIONS } = require('../lib/top200SaleRunner');
 const { TRUY_XUAT_HANG_HOA_SHEET_OPTIONS, listTruyXuatHangHoaMaHangOptions, listTruyXuatHangHoaSupplierOptions } = require('../lib/truyXuatHangHoaRunner');
 const { ASM_SHEET_OPTIONS } = require('../lib/asmRunner');
-const { TICH_DIEM_SHEET_OPTIONS, listLoyaltyProgramsForFilter } = require('../lib/tichDiemRunner');
+const { sheetOptionsFor: tichDiemSheetOptions, listLoyaltyProgramsForFilter } = require('../lib/tichDiemRunner');
 const { listCustomerProfileSheetOptions, buildSoSanhTheAppChartImages } = require('../lib/customerProfileRunner');
 const { DOANHTHU_MTD_KEHOACH_SHEET_OPTIONS } = require('../lib/doanhThuMtdKeHoachRunner');
 
@@ -79,7 +79,7 @@ const MULTI_SHEET_SOURCE_TYPES = {
   // asm (18/12/2026, theo yêu cầu người dùng — "Báo cáo ASM", menu "Mua
   // hàng") — mirror ĐÚNG mẫu tĩnh forecastPost/top200Sale ở trên.
   asm: { getSheetOptions: async () => ASM_SHEET_OPTIONS },
-  tichDiem: { getSheetOptions: async () => TICH_DIEM_SHEET_OPTIONS },
+  tichDiem: { getSheetOptions: tichDiemSheetOptions }, // theo hình thức tặng của chương trình đang chọn
   doanhThuMtdSieuThi: { getSheetOptions: async () => DOANHTHU_MTD_SIEUTHI_SHEET_OPTIONS }
 };
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');
@@ -498,7 +498,7 @@ router.get('/:reportId/filter-options/:field', async (req, res, next) => {
       return res.json(list);
     }
 
-    if (filterDef.optionsSource.loyaltyPrograms) return res.json(await listLoyaltyProgramsForFilter()); // "Báo cáo các chương trình tích điểm"
+    if (filterDef.optionsSource.loyaltyPrograms) return res.json(await listLoyaltyProgramsForFilter()); // "Chương trình tặng voucher - tích điểm khách hàng"
 
     // optionsSource.forecastPostCampaigns (bản 12.65, "Báo cáo Forecast
     // Post") — bộ lọc "Chiến dịch Forecast Post" đọc thẳng
@@ -1034,7 +1034,7 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
     // mảng tĩnh (xem MULTI_SHEET_SOURCE_TYPES đầu file) — entry MỚI
     // (khachHangChanDung) đọc dwh.CustomerTiers SỐNG mỗi lần xuất, không
     // phụ thuộc danh sách đã lưu sẵn trong DefinitionJson.
-    const sheetOptions = await multiSheetEntry.getSheetOptions();
+    const sheetOptions = await multiSheetEntry.getSheetOptions(baseFilters);
     const sheets = [];
     // Tên file lấy theo tiêu đề sheet đầu — đã gồm tên chiến dịch nếu có.
     let fileTitle = null;

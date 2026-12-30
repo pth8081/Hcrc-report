@@ -1,4 +1,4 @@
-// routes/admin/loyaltyPrograms.js — Trang "Chương trình tích điểm" (bản 15.0): khai chương trình cho "Báo cáo các chương trình tích điểm" (bc-tich-diem.md).
+// routes/admin/loyaltyPrograms.js — Trang "Chương trình tích điểm" (bản 15.0): khai chương trình cho "Chương trình tặng voucher - tích điểm khách hàng" (bc-tich-diem.md).
 // Pool DWH_PROMO_IMPORTER như các trang chiến dịch khác. Danh sách chương trình chỉ có số tổng; tên khách chỉ hiện ở danh sách thẻ của từng chương trình.
 const express = require('express');
 const multer = require('multer');
@@ -16,7 +16,7 @@ const { sendXlsx } = require('../../lib/xlsxResponse');
 const { getConnection } = require('../../lib/dataSourcePool');
 const { logWarn } = require('../../lib/systemLog');
 const {
-  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, addDays, closeDay, isIsoDate, isVoucher, lastMinute, needsJob, normalizeConditions, normalizeDsmartPercent, statusOf
+  DEFAULT_RETURN_DAYS, MAX_RETURN_DAYS, DEFAULT_PICKUP_DAYS, MAX_PICKUP_DAYS, normalizeVoucherRanges, addDays, closeDay, isIsoDate, isVoucher, lastMinute, needsJob, normalizeConditions, normalizeDsmartPercent, statusOf
 } = require('../../lib/loyaltyCalc');
 
 const POOL = 'DWH_PROMO_IMPORTER';
@@ -80,7 +80,11 @@ async function readProgram(body, old) {
   if (emails.join(', ').length > 1000) fail('Danh sách email quá dài.');
   const soNgayTra = isBlank(body.soNgayTra) ? DEFAULT_RETURN_DAYS : Number(body.soNgayTra);
   if (!Number.isInteger(soNgayTra) || soNgayTra < 0 || soNgayTra > MAX_RETURN_DAYS) fail(`Số ngày cho trả hàng phải là số tròn từ 0 đến ${MAX_RETURN_DAYS}.`);
-  return { name, tuNgay: body.tuNgay, denNgay: body.denNgay, emails: emails.join(', '), soNgayTra, ...(await readRules(body, old)) };
+  const rules = await readRules(body, old);
+  const soNgayNhan = !isVoucher(rules) || isBlank(body.soNgayNhan) ? DEFAULT_PICKUP_DAYS : Number(body.soNgayNhan);
+  if (!Number.isInteger(soNgayNhan) || soNgayNhan < 0 || soNgayNhan > MAX_PICKUP_DAYS) fail(`Số ngày khách được nhận voucher phải là số tròn từ 0 đến ${MAX_PICKUP_DAYS}.`);
+  const daiVoucher = isVoucher(rules) ? normalizeVoucherRanges(body.daiVoucher) : [];
+  return { name, tuNgay: body.tuNgay, denNgay: body.denNgay, emails: emails.join(', '), soNgayTra, soNgayNhan, daiVoucher, batBuocBill: isVoucher(rules) && body.batBuocBill === true, ...rules };
 }
 
 function bindProgram(request, p) {
@@ -89,10 +93,11 @@ function bindProgram(request, p) {
     .input('phamVi', sql.VarChar(10), p.phamVi).input('maDiemList', sql.NVarChar(sql.MAX), p.phamVi === 'STORES' ? [...p.maDiems].join(',') : null)
     .input('dieuKien', sql.NVarChar(sql.MAX), JSON.stringify(p.dieuKien)).input('diemToiDa', sql.Int, p.diemToiDa)
     .input('phanTramDsmart', sql.Decimal(5, 2), p.phanTramDsmart).input('theoDanhSach', sql.Bit, p.theoDanhSach ? 1 : 0)
-    .input('hinhThuc', sql.VarChar(10), p.hinhThuc).input('emails', sql.NVarChar(1000), p.emails).input('soNgayTra', sql.Int, p.soNgayTra);
+    .input('hinhThuc', sql.VarChar(10), p.hinhThuc).input('emails', sql.NVarChar(1000), p.emails).input('soNgayTra', sql.Int, p.soNgayTra)
+    .input('soNgayNhan', sql.Int, p.soNgayNhan).input('batBuocBill', sql.Bit, p.batBuocBill ? 1 : 0).input('daiVoucher', sql.NVarChar(sql.MAX), p.daiVoucher.length ? JSON.stringify(p.daiVoucher) : null);
 }
-const INSERT_SQL = `INSERT INTO dwh.LoyaltyPrograms (Name, StartDate, EndDate, PhamVi, MaDiemList, DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, TheoDanhSach, HinhThuc, IsActive, CreatedBy)
-  OUTPUT INSERTED.Id VALUES (@name, @tuNgay, @denNgay, @phamVi, @maDiemList, @dieuKien, @phanTramDsmart, @diemToiDa, @emails, @soNgayTra, @theoDanhSach, @hinhThuc, @isActive, @createdBy)`;
+const INSERT_SQL = `INSERT INTO dwh.LoyaltyPrograms (Name, StartDate, EndDate, PhamVi, MaDiemList, DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, SoNgayNhan, BatBuocBill, DaiVoucherJson, TheoDanhSach, HinhThuc, IsActive, CreatedBy)
+  OUTPUT INSERTED.Id VALUES (@name, @tuNgay, @denNgay, @phamVi, @maDiemList, @dieuKien, @phanTramDsmart, @diemToiDa, @emails, @soNgayTra, @soNgayNhan, @batBuocBill, @daiVoucher, @theoDanhSach, @hinhThuc, @isActive, @createdBy)`;
 
 /** Bật hoặc tắt job ngay, không đợi tới phút sau. Lỗi thì lịch mỗi phút ở server.js tự làm lại. */
 async function refreshJob() {
@@ -101,7 +106,7 @@ async function refreshJob() {
   } catch (err) { console.error('⛔ Lỗi bật/tắt job tích điểm:', err.message); }
 }
 
-const rulesText = (p) => `${p.dieuKien.map(c => `từ ${c.tu}${c.den === null ? ' trở lên' : ` đến dưới ${c.den}`}: ${isVoucher(p) ? `voucher ${c.menhGia} đồng` : `${c.phanTram}%`}`).join('; ')}${isVoucher(p) ? ', tặng voucher, không đồng bộ DSMART' : `, DSMART tự tích ${p.phanTramDsmart === null ? 'theo từng bill' : `${p.phanTramDsmart}%`}`}${p.theoDanhSach ? ', chỉ áp dụng danh sách thẻ' : ''}`;
+const rulesText = (p) => `${p.dieuKien.map(c => `từ ${c.tu}${c.den === null ? ' trở lên' : ` đến dưới ${c.den}`}: ${isVoucher(p) ? `voucher ${c.menhGia} đồng` : `${c.phanTram}%`}`).join('; ')}${isVoucher(p) ? `, tặng voucher, không đồng bộ DSMART, dải mã: ${p.daiVoucher.map(d => `${d.tu} - ${d.den}`).join('; ') || 'chưa khai'}` : `, DSMART tự tích ${p.phanTramDsmart === null ? 'theo từng bill' : `${p.phanTramDsmart}%`}`}${p.theoDanhSach ? ', chỉ áp dụng danh sách thẻ' : ''}`;
 const rulesKey = (p) => JSON.stringify([p.dieuKien, p.phamVi, p.phamVi === 'STORES' ? [...p.maDiems].sort() : [], p.diemToiDa || null, p.phanTramDsmart, p.tuNgay, p.theoDanhSach, p.hinhThuc]);
 
 router.get('/', handle(async (req, res) => {
@@ -124,7 +129,7 @@ router.get('/', handle(async (req, res) => {
       return {
         id: p.id, name: p.name, hinhThuc: p.hinhThuc, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: [...p.maDiems], dieuKien: p.dieuKien, phanTramDsmart: p.phanTramDsmart, diemToiDa: p.diemToiDa,
         theoDanhSach: p.theoDanhSach, soThe: cardCount.get(p.id) || 0,
-        emails: p.emails, soNgayTra: p.soNgayTra, daMo: p.daMo, status, ketThucSom: p.ketThucLuc,
+        emails: p.emails, soNgayTra: p.soNgayTra, soNgayNhan: p.soNgayNhan, batBuocBill: p.batBuocBill, daiVoucher: p.daiVoucher, daMo: p.daMo, status, ketThucSom: p.ketThucLuc,
         traDenNgay: status === 'DONG' ? addDays(closeDay(p), p.soNgayTra) : null, dangTheoDoiTra: status === 'DONG' && now.slice(0, 10) <= addDays(closeDay(p), p.soNgayTra),
         soBill: Number(s.SoBill || 0), soTra: Number(s.SoTra || 0), diem: Number(s.Diem || 0), congThem: Number(s.CongThem || 0), tienVoucher: Number(s.TienVoucher || 0), soVoucher: Number(s.SoVoucher || 0),
         lastRunAt: p.lastRunAt, lastError: p.lastError
@@ -175,7 +180,7 @@ router.put('/:id', handle(async (req, res) => {
   const changed = rulesKey(old) !== rulesKey(p);
   const closed = statusOf(old, now) === 'DONG';
   if (closed && (changed || old.denNgay !== p.denNgay || old.soNgayTra !== p.soNgayTra)) {
-    fail('Chương trình đã đóng, chỉ sửa được tên và email. Muốn chạy tiếp thì bấm "Nhân bản" để tạo chương trình mới.');
+    fail(`Chương trình đã đóng, chỉ sửa được tên, email${isVoucher(old) ? ' và phần "Phát voucher ở quầy thu ngân"' : ''}. Muốn chạy tiếp thì bấm "Nhân bản" để tạo chương trình mới.`);
   }
   if (!closed && p.denNgay < today) fail('Đến ngày đã qua. Muốn dừng ngay thì bấm "Kết thúc chương trình".');
   if (changed && old.daMo) {
@@ -192,7 +197,7 @@ router.put('/:id', handle(async (req, res) => {
   }
   await bindProgram(pool.request().input('id', sql.Int, old.id).input('bump', sql.Int, changed || old.denNgay !== p.denNgay || old.soNgayTra !== p.soNgayTra ? 1 : 0), p).query(`
     UPDATE dwh.LoyaltyPrograms SET Name = @name, StartDate = @tuNgay, EndDate = @denNgay, PhamVi = @phamVi, MaDiemList = @maDiemList, DieuKienJson = @dieuKien,
-      PhanTramDsmart = @phanTramDsmart, DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, TheoDanhSach = @theoDanhSach, HinhThuc = @hinhThuc, PhienBan = PhienBan + @bump WHERE Id = @id`);
+      PhanTramDsmart = @phanTramDsmart, DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, SoNgayNhan = @soNgayNhan, BatBuocBill = @batBuocBill, DaiVoucherJson = @daiVoucher, TheoDanhSach = @theoDanhSach, HinhThuc = @hinhThuc, PhienBan = PhienBan + @bump WHERE Id = @id`);
   await logAction(req, { module: MODULE, actionType: 'SUA_CT_TICH_DIEM', targetObject: p.name, description: `Sửa chương trình tích điểm "${p.name}" (Id ${old.id}), ${p.tuNgay} đến ${p.denNgay}, ${rulesText(p)}` });
   await refreshJob();
   res.json({ ok: true, recalculated: changed && old.daMo });

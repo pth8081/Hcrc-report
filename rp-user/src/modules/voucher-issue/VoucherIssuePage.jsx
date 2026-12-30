@@ -1,0 +1,276 @@
+// modules/voucher-issue/VoucherIssuePage.jsx — Trang "Phát voucher" cho thu ngân (bản 17.0, bc-tich-diem.md mục 1.13).
+// Máy quét gõ như bàn phím rồi bấm Enter: quét xong voucher thì con trỏ tự nhảy sang ô số bill. Mọi điều kiện do máy chủ kiểm tra, trang chỉ hiện kết quả.
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../../lib/api';
+import Modal from '../../components/Modal';
+
+const vn = (n) => Number(n).toLocaleString('vi-VN');
+const dateVN = (iso) => (iso || '').slice(0, 10).split('-').reverse().join('/');
+const timeVN = (value) => new Date(value).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
+const agoText = (minutes) => (minutes < 60 ? `${minutes} phút trước` : minutes < 1440 ? `${Math.floor(minutes / 60)} giờ trước` : `${Math.floor(minutes / 1440)} ngày trước`);
+const tail = (transNum) => (transNum ? `...${transNum.slice(-6)}` : 'không nhập');
+
+const BIG_INPUT = { fontSize: 20, padding: '10px 12px', width: '100%', maxWidth: 380 };
+const CARD = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, padding: '16px 18px', flex: '1 1 340px', minWidth: 0 };
+const TAG = { fontSize: 11, fontWeight: 600, borderRadius: 5, padding: '2px 7px', marginLeft: 6 };
+const REQUIRED = { ...TAG, background: '#fdecea', color: '#b3261e' };
+const OPTIONAL = { ...TAG, background: '#eef2f5', color: '#5a6672' };
+
+export default function VoucherIssuePage() {
+  const [info, setInfo] = useState(null);
+  const [maDiem, setMaDiem] = useState('');
+  const [error, setError] = useState('');
+  const [code, setCode] = useState('');
+  const [voucher, setVoucher] = useState(null);
+  const [voucherError, setVoucherError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [so, setSo] = useState('');
+  const [bills, setBills] = useState(null);
+  const [chosen, setChosen] = useState('');
+  const [billError, setBillError] = useState('');
+  const [finding, setFinding] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [done, setDone] = useState('');
+  const [recover, setRecover] = useState(null); // { code, lyDo, error } đang mở hộp thu lại voucher
+  const [recovering, setRecovering] = useState(false);
+  const codeRef = useRef(null);
+  const billRef = useRef(null);
+  const phoneRef = useRef(null);
+
+  useEffect(() => {
+    api.get('/voucher-issue').then((data) => {
+      setInfo(data);
+      if (data.stores.length === 1) setMaDiem(data.stores[0].maDiem);
+    }).catch(err => setError(err.message));
+  }, []);
+  useEffect(() => { if (maDiem) codeRef.current?.focus(); }, [maDiem]);
+
+  const programs = info ? info.programs.filter(p => p.maDiems.includes(maDiem)) : [];
+  const billRequired = programs.length > 0 && programs.every(p => p.batBuocBill);
+  const bill = bills?.find(b => b.transNum === chosen) || null;
+  const wrongValue = bill?.ok && voucher && voucher.menhGia !== bill.menhGia;
+  const ready = !!voucher && (so.trim() ? !!bill?.ok && !wrongValue : !billRequired);
+
+  function clearForm() {
+    setCode(''); setVoucher(null); setVoucherError('');
+    setSo(''); setBills(null); setChosen(''); setBillError('');
+    setPhone(''); setSaveError('');
+    codeRef.current?.focus();
+  }
+
+  async function checkVoucher(e) {
+    e?.preventDefault();
+    if (checking || !code.trim()) return;
+    setChecking(true);
+    setVoucherError(''); setVoucher(null); setDone(''); setSaveError('');
+    try {
+      setVoucher(await api.post('/voucher-issue/voucher', { code, maDiem }));
+      billRef.current?.focus();
+    } catch (err) {
+      setVoucherError(err.message);
+      codeRef.current?.select();
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function findBill(e) {
+    e?.preventDefault();
+    if (finding || !so.trim()) return;
+    setFinding(true);
+    setBillError(''); setBills(null); setChosen(''); setSaveError('');
+    try {
+      const data = await api.post('/voucher-issue/bills', { so, maDiem });
+      setBills(data.bills);
+      if (data.bills.length === 1) { setChosen(data.bills[0].transNum); phoneRef.current?.focus(); }
+    } catch (err) {
+      setBillError(err.message);
+      billRef.current?.select();
+    } finally {
+      setFinding(false);
+    }
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    if (saving || !ready) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const data = await api.post('/voucher-issue', { code: voucher.maVoucher, transNum: so.trim() ? chosen : '', soDienThoai: phone, maDiem });
+      setInfo(old => ({ ...old, homNay: data.homNay }));
+      clearForm();
+      setDone(`Đã phát voucher ${data.maVoucher}, ${vn(data.menhGia)} đ, ${data.transNum ? `cho bill ${data.transNum}` : 'không nhập số bill'}. Đưa voucher cho khách.`);
+    } catch (err) {
+      setSaveError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function submitRecover(e) {
+    e.preventDefault();
+    setRecovering(true);
+    try {
+      const data = await api.post('/voucher-issue/recover', { code: recover.code, lyDo: recover.lyDo, maDiem });
+      setInfo(old => ({ ...old, homNay: data.homNay }));
+      setRecover(null);
+      setDone(`Đã ghi nhận thu lại voucher ${data.maVoucher}${data.transNum ? ` của bill ${data.transNum}` : ''}. Tờ này phát lại được cho khách khác.`);
+    } catch (err) {
+      setRecover(old => ({ ...old, error: err.message }));
+    } finally {
+      setRecovering(false);
+    }
+  }
+
+  if (!info) return <div className="page"><h1>Phát voucher</h1>{error ? <p className="form-error">{error}</p> : <p className="muted">Đang tải...</p>}</div>;
+  const mine = info.homNay;
+  const given = mine.filter(x => !x.thuLaiLuc);
+
+  return (
+    <div className="page">
+      <h1>Phát voucher</h1>
+      <div style={{ ...CARD, display: 'flex', gap: '8px 24px', flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px', marginBottom: 14, fontSize: 14 }}>
+        <span>Người phát: <b>{info.nguoiPhat}</b></span>
+        {info.stores.length === 1 ? <span>Siêu thị: <b>{info.stores[0].maDiem} {info.stores[0].tenSieuThi}</b></span> : (
+          <label>Siêu thị{' '}
+            <select value={maDiem} onChange={e => { setMaDiem(e.target.value); clearForm(); setDone(''); }} disabled={!info.stores.length}>
+              <option value="">Chọn siêu thị</option>
+              {info.stores.map(s => <option key={s.maDiem} value={s.maDiem}>{s.maDiem} {s.tenSieuThi}</option>)}
+            </select>
+          </label>
+        )}
+        {programs.map(p => (
+          <span key={p.id}>Chương trình: <b>{p.name}</b> <span className="muted">({dateVN(p.tuNgay)} đến {dateVN(p.denNgay)})</span></span>
+        ))}
+      </div>
+
+      {!info.stores.length && <p className="form-error">Tài khoản của bạn chưa được gán siêu thị nào. Báo quản lý hoặc IT kiểm tra siêu thị trong HCRC Workspace.</p>}
+      {maDiem && !programs.length && <p className="form-warning">Siêu thị này hiện không có chương trình tặng voucher nào.</p>}
+      {done && <p className="form-success" style={{ fontSize: 15, background: '#e8f5ee', border: '1px solid #9fd3b6', borderRadius: 8, padding: '10px 14px' }}>✅ {done}</p>}
+
+      {maDiem && (
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <div style={CARD}>
+            <form onSubmit={checkVoucher}>
+              <h3 style={{ marginTop: 0 }}>1. Quét mã vạch voucher <span style={REQUIRED}>bắt buộc</span></h3>
+              <div className="inline-actions">
+                <input
+                  ref={codeRef} value={code} maxLength={30} autoComplete="off" aria-label="Mã voucher" placeholder="Quét hoặc gõ mã" style={BIG_INPUT}
+                  onChange={e => { setCode(e.target.value); setVoucher(null); setVoucherError(''); }} onBlur={() => { if (code.trim() && !voucher && !voucherError) checkVoucher(); }}
+                />
+                <button type="submit" disabled={checking || !code.trim()}>{checking ? 'Đang kiểm tra...' : 'Kiểm tra'}</button>
+              </div>
+            </form>
+            {voucher && <p className="form-success" style={{ fontSize: 14 }}>Voucher <b>{vn(voucher.menhGia)} đ</b>, {voucher.hanDung ? `còn hạn đến ${dateVN(voucher.hanDung)}` : 'không có hạn dùng'}, chưa phát, chưa tiêu.</p>}
+            {voucherError && <p className="form-error" style={{ fontSize: 14 }}>{voucherError}</p>}
+
+            <form onSubmit={findBill}>
+              <h3>2. Nhập 6 hoặc 8 số cuối của bill <span style={billRequired ? REQUIRED : OPTIONAL}>{billRequired ? 'bắt buộc' : 'không bắt buộc'}</span></h3>
+              <div className="inline-actions">
+                <input
+                  ref={billRef} value={so} maxLength={20} autoComplete="off" aria-label="Số cuối của bill" placeholder="Vd 000002" style={BIG_INPUT}
+                  onChange={e => { setSo(e.target.value); setBills(null); setChosen(''); setBillError(''); }}
+                />
+                <button type="submit" disabled={finding || !so.trim()}>{finding ? 'Đang tìm...' : 'Tìm bill'}</button>
+              </div>
+            </form>
+            {billError && <p className="form-error" style={{ fontSize: 14 }}>{billError}</p>}
+            {!billRequired && !so.trim() && voucher && <p className="hint" style={{ marginTop: 6 }}>Bỏ trống thì vẫn phát được, nhưng hệ thống không biết voucher này thuộc bill nào. Nên nhập nếu khách còn giữ bill.</p>}
+
+            <form id="phat-voucher" onSubmit={save}>
+              <h3>3. Số điện thoại khách <span style={OPTIONAL}>không bắt buộc</span></h3>
+              <input ref={phoneRef} value={phone} maxLength={15} inputMode="tel" autoComplete="off" aria-label="Số điện thoại khách" style={BIG_INPUT} onChange={e => setPhone(e.target.value)} />
+            </form>
+          </div>
+
+          <div style={CARD}>
+            <h3 style={{ marginTop: 0 }}>{bills && bills.length > 1 ? 'Trùng số cuối: chọn đúng bill' : 'Bill tìm được'}</h3>
+            {!bills && <p className="muted">Chưa tìm bill.</p>}
+            {bills && bills.length > 1 && (
+              <>
+                <p className="hint">Nhìn giờ mua và số tiền trên bill của khách để chọn.</p>
+                {bills.map(b => (
+                  <label key={b.transNum} style={{ display: 'flex', flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: '8px 10px', marginBottom: 6, borderRadius: 8, cursor: 'pointer', border: chosen === b.transNum ? '2px solid var(--accent)' : '1px solid var(--line)' }}>
+                    <input type="radio" name="bill" style={{ width: 'auto', marginTop: 4 }} checked={chosen === b.transNum} onChange={() => { setChosen(b.transNum); setSaveError(''); }} />
+                    <span><b>{b.gio} {dateVN(b.ngay)}</b>, {vn(b.giaTri)} đ<br /><small>{b.transNum} · {b.ok ? `được tặng ${vn(b.menhGia)} đ` : b.message}</small></span>
+                  </label>
+                ))}
+              </>
+            )}
+            {bill && (
+              <div style={{ background: bill.ok ? '#e8f5ee' : '#fdecea', borderRadius: 10, padding: '12px 14px', fontSize: 14 }}>
+                <b style={{ fontSize: 17, color: bill.ok ? '#1b7a3d' : '#b3261e' }}>{bill.ok ? `Bill được tặng voucher ${vn(bill.menhGia)} đ` : 'Không phát được cho bill này'}</b>
+                {!bill.ok && <p style={{ margin: '6px 0' }}>{bill.message}</p>}
+                <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: '6px 10px', marginTop: 8 }}>
+                  <span>Số bill</span><b style={{ overflowWrap: 'anywhere' }}>{bill.transNum}</b>
+                  <span>Giờ mua</span><b>{bill.gio} {dateVN(bill.ngay)} ({agoText(bill.phutTruoc)})</b>
+                  <span>Giá trị bill</span><b>{vn(bill.giaTri)} đ{bill.ok && bill.giaTriCon !== bill.giaTri ? `, sau trả hàng còn ${vn(bill.giaTriCon)} đ` : ''}</b>
+                  <span>Thẻ khách</span><b>{bill.coThe ? 'Có thẻ' : 'Không có thẻ'}</b>
+                  {bill.ok && <><span>Chương trình</span><b>{bill.chuongTrinh}</b></>}
+                </div>
+              </div>
+            )}
+            {wrongValue && <p className="form-error" style={{ fontSize: 14 }}>Tờ đang quét mệnh giá {vn(voucher.menhGia)} đ, bill được tặng {vn(bill.menhGia)} đ. Quét lại tờ {vn(bill.menhGia)} đ.</p>}
+            {saveError && <p className="form-error" style={{ fontSize: 14 }}>{saveError}</p>}
+            <div className="inline-actions" style={{ marginTop: 14 }}>
+              <button type="submit" form="phat-voucher" disabled={saving || !ready} style={{ fontSize: 16, padding: '10px 18px' }}>{saving ? 'Đang lưu...' : 'Xác nhận đã phát voucher'}</button>
+              <button type="button" onClick={() => { clearForm(); setDone(''); }} disabled={saving}>Làm lại</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {maDiem && (
+        <div style={{ ...CARD, marginTop: 14 }}>
+          <div className="inline-actions" style={{ justifyContent: 'space-between' }}>
+            <h3 style={{ margin: 0 }}>Voucher tôi đã phát hôm nay: {given.length} tờ, {vn(given.reduce((n, x) => n + x.menhGia, 0))} đ</h3>
+            <button type="button" onClick={() => setRecover({ code: '', lyDo: 'TRA_HANG', error: '' })}>Thu lại voucher</button>
+          </div>
+          {mine.length > 0 && (
+            <div className="table-scroll" style={{ marginTop: 10 }}>
+              <table className="data-table">
+                <thead><tr>{['Giờ phát', 'Voucher', 'Bill', 'Mệnh giá', 'Số điện thoại', 'Ghi chú'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+                <tbody>
+                  {mine.map(x => (
+                    <tr key={`${x.maVoucher}${x.phatLuc}`} style={x.thuLaiLuc ? { color: '#8a94a0' } : undefined}>
+                      <td>{timeVN(x.phatLuc)}</td><td>{x.maVoucher}</td><td>{tail(x.transNum)}</td><td>{vn(x.menhGia)}</td><td>{x.soDienThoai}</td>
+                      <td>{x.thuLaiLuc ? `Đã thu lại lúc ${timeVN(x.thuLaiLuc)}: ${x.lyDoThuLai}` : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {recover && (
+        <Modal>
+          <div className="modal-body">
+            <h3>Thu lại voucher</h3>
+            <p className="hint">Dùng khi khách trả hàng nên phải trả lại voucher, hoặc vừa đưa nhầm tờ. Phải cầm tờ voucher trên tay rồi mới quét.</p>
+            <form className="stacked-form" onSubmit={submitRecover}>
+              <label>Quét mã vạch voucher
+                <input value={recover.code} maxLength={30} autoFocus autoComplete="off" required onChange={e => setRecover({ ...recover, code: e.target.value, error: '' })} />
+              </label>
+              <label>Lý do
+                <select value={recover.lyDo} onChange={e => setRecover({ ...recover, lyDo: e.target.value })}>
+                  <option value="TRA_HANG">Khách trả hàng</option>
+                  <option value="PHAT_NHAM">Phát nhầm tờ</option>
+                </select>
+              </label>
+              {recover.error && <p className="form-error">{recover.error}</p>}
+              <div className="inline-actions">
+                <button type="submit" disabled={recovering || !recover.code.trim()}>{recovering ? 'Đang thu lại...' : 'Xác nhận đã thu lại'}</button>
+                <button type="button" onClick={() => setRecover(null)} disabled={recovering}>Đóng</button>
+              </div>
+            </form>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

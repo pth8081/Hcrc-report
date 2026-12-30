@@ -22,6 +22,7 @@ import AnomalyAlertsPage from './modules/system/anomaly-alerts/AnomalyAlertsPage
 import HcrcWorkspaceSettingsPage from './modules/system/hcrc-workspace/HcrcWorkspaceSettingsPage';
 import DepartmentStoreMappingPage from './modules/system/department-mapping/DepartmentStoreMappingPage';
 import StockAlertUploadPage from './modules/stock-alert-upload/StockAlertUploadPage';
+import VoucherIssuePage from './modules/voucher-issue/VoucherIssuePage';
 import TlsCertificatePage from './modules/system/tls-certificate/TlsCertificatePage';
 import HuongDanNghiepVuPage from './modules/huong-dan-nghiep-vu/HuongDanNghiepVuPage';
 import AccountPage from './modules/system/account/AccountPage';
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="/system/hcrc-workspace" element={<RequireMenuAccess code="system-hcrc-workspace"><HcrcWorkspaceSettingsPage /></RequireMenuAccess>} />
           <Route path="/system/department-mapping" element={<RequireMenuAccess code="system-department-mapping"><DepartmentStoreMappingPage /></RequireMenuAccess>} />
           <Route path="/stock-alert-upload" element={<RequireMenuAccess code="stock-alert-upload"><StockAlertUploadPage /></RequireMenuAccess>} />
+          <Route path="/phat-voucher" element={<RequireMenuAccess code="phat-voucher"><VoucherIssuePage /></RequireMenuAccess>} />
           <Route path="/huong-dan" element={<Navigate to="/huong-dan-nghiep-vu" replace />} />
           <Route path="/huong-dan-nghiep-vu" element={<RequireMenuAccess code="huong-dan-nghiep-vu"><HuongDanNghiepVuPage /></RequireMenuAccess>} />
 

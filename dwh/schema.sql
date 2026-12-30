@@ -1260,7 +1260,7 @@ BEGIN
 END
 GO
 
--- dwh.LoyaltyPrograms, dwh.LoyaltyLedger (bản 15.0) — "Báo cáo các chương trình tích điểm" (bc-tich-diem.md). Programs: chương trình khai ở etl-admin.
+-- dwh.LoyaltyPrograms, dwh.LoyaltyLedger (bản 15.0) — "Chương trình tặng voucher - tích điểm khách hàng" (bc-tich-diem.md). Programs: chương trình khai ở etl-admin.
 -- Ledger: sổ điểm từng bill, job etl/jobs/loyaltyPoints.js ghi. Loai: T = tích, R = bill trả hàng, H = bill gốc bị huỷ.
 -- TrangThaiGhi = 'TINH_THU': mới tính, CHƯA ghi điểm vào DSMART.
 IF OBJECT_ID('dwh.LoyaltyPrograms', 'U') IS NULL
@@ -1298,7 +1298,7 @@ BEGIN
         Loai            CHAR(1)       NOT NULL,
         TransNum        VARCHAR(20)   NOT NULL,
         BillGoc         VARCHAR(20)   NULL,
-        CardId          VARCHAR(20)   NOT NULL,
+        CardId          VARCHAR(20)   NOT NULL,   -- '' = khách không quẹt thẻ (chỉ có ở chương trình tặng voucher, bản 17.0)
         CustId          VARCHAR(20)   NULL,
         StkId           VARCHAR(20)   NOT NULL,
         MaDiem          NVARCHAR(20)  NULL,
@@ -1324,6 +1324,12 @@ GO
 -- Bản 15.3: số dư thẻ trên DSMART ngay trước khi tích điểm của bill (đã trừ điểm khách tiêu ở bill đó), và số điểm khách tiêu ở bill. NULL = chưa đọc được.
 IF COL_LENGTH('dwh.LoyaltyLedger', 'SoDuTruoc') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD SoDuTruoc BIGINT NULL;
 IF COL_LENGTH('dwh.LoyaltyLedger', 'DiemTieu') IS NULL ALTER TABLE dwh.LoyaltyLedger ADD DiemTieu BIGINT NULL;
+GO
+-- Bản 17.0: chương trình tặng voucher có phát voucher ở quầy. DaiVoucherJson: các dải mã voucher của chương trình, [{"tu":"E00000000001","den":"E00000000500"}],
+-- NULL = chưa khai. SoNgayNhan: khách được nhận voucher trong chừng này ngày sau khi mua. BatBuocBill = 1: thu ngân phải nhập số bill mới phát được voucher.
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'DaiVoucherJson') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD DaiVoucherJson NVARCHAR(MAX) NULL;
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'SoNgayNhan') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD SoNgayNhan INT NOT NULL CONSTRAINT DF_LoyaltyPrograms_SoNgayNhan DEFAULT 7;
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'BatBuocBill') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD BatBuocBill BIT NOT NULL CONSTRAINT DF_LoyaltyPrograms_BatBuocBill DEFAULT 0;
 GO
 -- Bản 15.4: chương trình chỉ áp dụng cho danh sách thẻ. 1 dòng = 1 thẻ trong 1 khoảng ngày; TuNgay NULL = từ đầu chương trình, DenNgay NULL = đang áp dụng.
 -- PhanTram NULL = theo điều kiện chung của chương trình; có số thì mọi bill của thẻ được hưởng đúng % đó.

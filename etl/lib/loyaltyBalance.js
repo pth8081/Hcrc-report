@@ -1,5 +1,5 @@
 // lib/loyaltyBalance.js — Số dư thẻ ngay trước khi tích và số điểm khách tiêu ở từng bill, cho 3 cột "Điểm khách tiêu", "Điểm trước khi tích", "Điểm sau khi tích" của
-// "Báo cáo các chương trình tích điểm" (bản 15.3, bc-tich-diem.md mục 1.9). CHỈ ĐỌC DSMART.
+// "Chương trình tặng voucher - tích điểm khách hàng" (bản 15.3, bc-tich-diem.md mục 1.9). CHỈ ĐỌC DSMART.
 // DSMART chỉ có số dư hiện tại, nên số dư lúc mua = số dư hiện tại trừ ngược các bill sau đó. Lấy 1 lần lúc job thấy bill lần đầu rồi giữ nguyên.
 const { sql } = require('../db');
 const { addDays } = require('./loyaltyCalc');

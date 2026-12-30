@@ -7,6 +7,7 @@ const { fetchBills } = require('../jobs/loyaltyPoints');
 const { loadStoreLookup } = require('./loyaltyStore');
 const { listCards } = require('./loyaltyCards');
 const { addDays, cardRule, earnRow, isIsoDate, isVoucher, normalizeCardId, percentOf, storeInScope } = require('./loyaltyCalc');
+const { fetchRetailBills, mergeBills, countsAllBills } = require('./loyaltyRetailBills');
 const { logWarn } = require('./systemLog');
 
 const HISTORY_DOMAIN = 'khach_hang_giao_dich';
@@ -35,7 +36,8 @@ const emptyResult = (rules) => ({
 async function previewCurrentMonth(rules, range, job, poolName) {
   const { pool } = await getConnection(job.DataSourceId);
   const program = { id: 0, tuNgay: addDays(range.from, -1), denNgay: range.to, ketThucLuc: null, ...rules, maDiems: new Set(rules.maDiems) };
-  const [bills, stores, cards] = await Promise.all([fetchBills(pool, range.from), loadStoreLookup(), rules.theoDanhSach ? listCards(await getPool(poolName), rules.programId) : []]);
+  const [cardBills, retail, stores, cards] = await Promise.all([fetchBills(pool, range.from), countsAllBills(rules) ? fetchRetailBills(pool, range.from, range.to) : null, loadStoreLookup(), rules.theoDanhSach ? listCards(await getPool(poolName), rules.programId) : []]);
+  const bills = retail ? mergeBills(cardBills, retail) : cardBills;
   program.cards = new Map(cards.map(c => [normalizeCardId(c.maThe), [{ tu: null, den: null, phanTram: c.phanTram, menhGia: c.menhGia }]])); // tính thử thì áp cả danh sách cho mọi ngày
   const out = emptyResult(rules);
   const dsmart = { diem: 0, giaTri: 0, lech: 0 };
@@ -82,7 +84,7 @@ function historySql(rules, dsmartPercent) {
         SELECT EventDate, CardId, Dimensions, Measures, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS Rn
         FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to
       ) x${list ? ' JOIN dwh.LoyaltyProgramCards pc ON pc.ProgramId = @programId AND pc.DenNgay IS NULL AND pc.CardId = x.CardId' : ''}
-      WHERE x.Rn = 1 AND ISNULL(x.CardId, '') <> ''
+      WHERE x.Rn = 1${countsAllBills(rules) ? '' : " AND ISNULL(x.CardId, '') <> ''"}
     ), k AS (
       SELECT EventDate, Stk, V${list ? ', Bp' : ''}, CASE WHEN V < 0 THEN -1${list ? ` WHEN Bp IS NOT NULL THEN CASE WHEN ${voucher ? 'Bp > 0' : 'V * Bp >= 10000'} THEN ${OWN_PERCENT} ELSE 0 END` : ''} ${match} ELSE 0 END AS K, V * ${bp(dsmartPercent)} / 10000 AS Ds FROM b WHERE V <> 0
     ), t AS (

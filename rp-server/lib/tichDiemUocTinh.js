@@ -1,4 +1,4 @@
-// lib/tichDiemUocTinh.js — "Báo cáo các chương trình tích điểm" khi chọn khoảng ngày TRƯỚC ngày bắt đầu chương trình (bản 15.2, bc-tich-diem.md mục 1.8): áp điều kiện của
+// lib/tichDiemUocTinh.js — "Chương trình tặng voucher - tích điểm khách hàng" khi chọn khoảng ngày TRƯỚC ngày bắt đầu chương trình (bản 15.2, bc-tich-diem.md mục 1.8): áp điều kiện của
 // chương trình vào bill cũ trong kho dữ liệu để ước tính. Không đọc, không ghi sổ điểm thật dwh.LoyaltyLedger.
 // Công thức phải giống etl/lib/loyaltyCalc.js (tích thật) và etl/lib/loyaltyPreview.js (tính thử ở trang ETL): sửa thì sửa cả 3.
 const { sql, getPool } = require('../db');
@@ -8,7 +8,8 @@ const { describeUpdatedTo } = require('./dataFreshness');
 const HISTORY_DOMAIN = 'khach_hang_giao_dich'; // mỗi dòng 1 bill bán lẻ hoặc trả hàng bán lẻ, đã loại bill huỷ
 const ASSUMED_DSMART_PERCENT = 1; // kho dữ liệu không có điểm DSMART thật của từng bill
 const MAX_DAYS = 31; // web chỉ chờ 65 giây (nginx.conf), xem nhiều tháng một lần có thể không kịp
-const MAX_BILLS = 400000;
+const MAX_BILLS = 400000; // bill quẹt thẻ
+const MAX_RETAIL_BILLS = 800000; // mọi bill bán lẻ, chỉ đọc khi chương trình tặng voucher cho cả khách không có thẻ
 const CHUNK_DAYS = 8;
 const PARALLEL = 2;
 const HEAVY_POOL = { requestTimeoutMs: 9 * 60 * 1000, poolMax: 4 }; // cùng pool với customerProfileCore.js
@@ -55,16 +56,16 @@ function storesOfProgram(program, mapping) {
 
 // Bill có 2 dòng (job Live và job Lịch sử) thì lấy dòng đồng bộ sau cùng. Đánh số bằng ROW_NUMBER, không dùng NOT EXISTS: thống kê của bảng cũ thì
 // SQL Server chọn cách dò từng bill, 250.000 bill chạy vài phút. Lọc mã thẻ SAU khi chọn dòng, vì dòng sau cùng có thể không còn mã thẻ.
-const BILL_SQL = `
+const billSql = (tatCa) => `
   SELECT EntityCode AS TransNum, CardId, CAST(JSON_VALUE(Dimensions, '$.StkId') AS VARCHAR(50)) AS StkId, CONVERT(CHAR(10), EventDate, 120) AS Ngay,
     CAST(ROUND(TRY_CAST(JSON_VALUE(Measures, '$.DoanhSo') AS FLOAT), 0) AS BIGINT) AS GiaTri
   FROM (
     SELECT EntityCode, EventDate, CardId, Dimensions, Measures, ROW_NUMBER() OVER (PARTITION BY EntityCode, EventDate ORDER BY SyncedAt DESC, Id DESC) AS Rn
     FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to
-  ) x WHERE Rn = 1 AND ISNULL(CardId, '') <> ''`;
+  ) x WHERE Rn = 1${tatCa ? '' : " AND ISNULL(CardId, '') <> ''"}`;
 
-/** Mọi bill quẹt thẻ của khoảng ngày, chưa áp chương trình nào và chưa giới hạn siêu thị, kèm giờ của số liệu (đọc trước bill). */
-async function readBills(range) {
+/** Mọi bill quẹt thẻ (tatCa: cả bill không quẹt thẻ) của khoảng ngày, chưa áp chương trình nào và chưa giới hạn siêu thị, kèm giờ của số liệu (đọc trước bill). */
+async function readBills(range, tatCa) {
   const pool = await getPool('DWH', HEAVY_POOL);
   const updated = await describeUpdatedTo(pool, [HISTORY_DOMAIN]);
   const chunks = [];
@@ -75,19 +76,20 @@ async function readBills(range) {
   const bills = [];
   for (let i = 0; i < chunks.length; i += PARALLEL) {
     const results = await Promise.all(chunks.slice(i, i + PARALLEL).map(c => pool.request()
-      .input('domain', sql.VarChar(50), HISTORY_DOMAIN).input('from', sql.Date, c.from).input('to', sql.Date, c.to).query(BILL_SQL)));
-    for (const r of results) for (const b of r.recordset) if (Number(b.GiaTri)) bills.push({ transNum: b.TransNum, cardId: b.CardId, stkId: String(b.StkId || '').trim(), ngay: b.Ngay, giaTri: Number(b.GiaTri) });
-    if (bills.length > MAX_BILLS) fail(`Khoảng ngày này có hơn ${MAX_BILLS.toLocaleString('vi-VN')} bill quẹt thẻ. Chọn khoảng ngày ngắn hơn.`);
+      .input('domain', sql.VarChar(50), HISTORY_DOMAIN).input('from', sql.Date, c.from).input('to', sql.Date, c.to).query(billSql(tatCa))));
+    for (const r of results) for (const b of r.recordset) if (Number(b.GiaTri)) bills.push({ transNum: b.TransNum, cardId: b.CardId || '', stkId: String(b.StkId || '').trim(), ngay: b.Ngay, giaTri: Number(b.GiaTri) });
+    const max = tatCa ? MAX_RETAIL_BILLS : MAX_BILLS;
+    if (bills.length > max) fail(`Khoảng ngày này có hơn ${max.toLocaleString('vi-VN')} bill. Chọn khoảng ngày ngắn hơn.`);
   }
   return { bills, updated };
 }
 
-const cache = new Map(); // "từ|đến" -> { id, promise }. Tự xoá sau CACHE_MS để trả lại bộ nhớ
-function cachedBills(range) {
-  const key = `${range.from}|${range.to}`;
+const cache = new Map(); // "từ|đến|cả bill không quẹt thẻ" -> { id, promise }. Tự xoá sau CACHE_MS để trả lại bộ nhớ
+function cachedBills(range, tatCa) {
+  const key = `${range.from}|${range.to}|${tatCa ? 1 : 0}`;
   if (!cache.has(key)) {
     while (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-    const promise = readBills(range);
+    const promise = readBills(range, tatCa);
     const id = Symbol(key); // hẹn giờ chỉ giữ id, không giữ promise, để khoảng ngày bị đẩy ra trả lại bộ nhớ ngay
     cache.set(key, { id, promise });
     const drop = () => { if ((cache.get(key) || {}).id === id) cache.delete(key); };
@@ -125,7 +127,7 @@ async function loadEstimate(program, range, mapping, { scope, maDiems, maThe }) 
   let giaTriMua = 0;
   let giaTriTra = 0;
   let soBillTra = 0;
-  const { bills, updated } = await cachedBills(range);
+  const { bills, updated } = await cachedBills(range, isVoucher(program) && !cards);
   for (const b of bills) {
     days.add(b.ngay);
     const maDiem = stores.get(b.stkId);
