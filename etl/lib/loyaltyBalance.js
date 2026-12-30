@@ -72,8 +72,9 @@ function keepBalances(rows, oldRows) { // chỉ dòng tích điểm; dòng vouch
 /**
  * Trả bản sao của rows có thêm soDuTruoc, diemTieu; phải là bản sao vì nơi gọi so với oldRows để biết dòng nào cần lưu. Dòng đã có số trong oldRows thì giữ nguyên.
  * DSMART chỉ còn bill từ firstDay, dòng cũ hơn mà chưa có số thì để trống. Thẻ đang có bill mới đúng lúc đọc, hoặc không có số dư, thì để trống và đọc lại trong RETRY_DAYS ngày.
+ * postedOf(danh sách thẻ) -> Map(thẻ -> điểm chương trình đã ghi vào DSMART): trừ ra, để soDuTruoc luôn là số dư KHÔNG gồm điểm chương trình; báo cáo tự cộng nối tiếp phần đó.
  */
-async function attachBalances(srcPool, ledgerRows, oldRows, firstDay, today) {
+async function attachBalances(srcPool, ledgerRows, oldRows, firstDay, today, postedOf = async () => new Map()) {
   const rows = keepBalances(ledgerRows, oldRows);
   const needed = [];
   for (const r of rows) {
@@ -87,10 +88,11 @@ async function attachBalances(srcPool, ledgerRows, oldRows, firstDay, today) {
     const before = await readBalances(srcPool, batch);
     const moves = groupMoves(await readMoves(srcPool, batch, fromDay));
     const after = await readBalances(srcPool, batch);
+    const posted = await postedOf(batch);
     const inBatch = new Set(batch);
     for (const r of needed) {
       if (!inBatch.has(r.cardId)) continue;
-      const stable = before.get(r.cardId) === after.get(r.cardId) ? after.get(r.cardId) : undefined;
+      const stable = after.has(r.cardId) && before.get(r.cardId) === after.get(r.cardId) ? after.get(r.cardId) - (posted.get(r.cardId) || 0) : undefined;
       const found = balanceOf(r, stable, moves.get(r.cardId) || []);
       r.soDuTruoc = found.soDuTruoc;
       r.diemTieu = found.diemTieu ?? r.diemTieu;

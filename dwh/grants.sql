@@ -225,4 +225,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.ForecastPostPricing TO dwh_promo_imp
 GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.LoyaltyPrograms TO dwh_promo_importer;
 GRANT SELECT, DELETE ON dwh.LoyaltyLedger TO dwh_promo_importer;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dwh.LoyaltyProgramCards TO dwh_promo_importer;
+-- Bản 17.9: IT duyệt bill lớn, cho ghi lại dòng lỗi. Không có quyền thêm: dòng ghi điểm chỉ do job tạo. Quyền xoá để xoá được chương trình chưa ghi điểm nào.
+GRANT SELECT, UPDATE, DELETE ON dwh.LoyaltyPosts TO dwh_promo_importer;
 GO

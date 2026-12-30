@@ -10,7 +10,7 @@ const { exportMultiSheetExcel } = require('../lib/exportFile');
 const { sendMail } = require('../lib/mailer');
 const { logAction } = require('../lib/auditLog');
 const { isSchedulerLeader } = require('../lib/clusterLeader');
-const { loadPrograms, loadTotals, sheetOptionsFor } = require('../lib/tichDiemRunner');
+const { loadPrograms, loadTotals, loadPosting, sheetOptionsFor } = require('../lib/tichDiemRunner');
 const phat = require('../lib/tichDiemPhatVoucher');
 const { loadDiemStkMapping } = require('../lib/diemStkMapping');
 const { createRequestCache } = require('../lib/reportHeavyDataCache');
@@ -87,7 +87,7 @@ ${check.warnings.map(w => `<p style="font-size:12px;color:#c00000;">${esc(w)}</p
 }
 
 const CELL = 'padding:6px 8px;border-bottom:1px solid #d9dee2;font-size:13px;';
-function buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, stale, check }) {
+function buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, stale, check, posting }) {
   const card = (label, value) => `<td style="background:#eef3f8;padding:10px 14px;font-size:12px;color:#5a6672;">${label}<br><b style="font-size:18px;color:#1f4e78;">${value}</b></td>`;
   const tangVoucher = isVoucher(program);
   const rows = detail.rows.filter(r => !r.__isGrandTotal);
@@ -104,6 +104,8 @@ function buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, 
   return `<div style="font-family:Arial,sans-serif;color:#1a2430;">
 <h2 style="font-size:18px;">${esc(program.name)}: ngày ${formatDateVN(day, '/')}</h2>
 ${closed ? `<p style="background:#fff4d6;border-left:4px solid #e0a100;padding:8px 12px;"><b>Chương trình đã hết hiệu lực, hệ thống đã dừng ${tangVoucher ? 'tặng voucher' : 'tích điểm'}.</b></p>` : ''}
+${posting && posting.loi ? `<p style="color:#c00000;"><b>${vn(posting.loi)} dòng ghi điểm vào DSMART bị lỗi</b>, báo IT xem ở trang ETL "Chương trình tích điểm", nút "Ghi điểm DSMART".</p>` : ''}
+${posting && posting.choDuyet ? `<p style="color:#b45f06;"><b>${vn(posting.choDuyet)} bill nhiều điểm đang chờ IT duyệt.</b></p>` : ''}
 ${stale ? `<p style="color:#c00000;">Job tính ${tangVoucher ? 'voucher' : 'điểm'} chưa chạy lại sau nửa đêm, số liệu cuối ngày có thể thiếu.</p>` : ''}
 ${check ? voucherBody(program, check) : `<table cellspacing="6"><tr>${card(tangVoucher ? 'Bill được tặng' : 'Bill được tích', vn(dayTotals.soBillDat))}${card('Bill trả, huỷ', vn(dayTotals.soBillTra))}${tangVoucher
     ? card('Tiền voucher tặng', vn(dayTotals.voucherTang)) + card('Tiền voucher tặng thay đổi', vn(dayTotals.voucherThu))
@@ -114,7 +116,7 @@ ${rows.length > BODY_ROWS ? `<p style="font-size:12px;color:#5a6672;">Thư chỉ
 <p style="font-size:13px;">Luỹ kế từ ${formatDateVN(program.tuNgay, '/')} đến ${formatDateVN(day, '/')}: ${vn(allTotals.soBillDat)} bill được ${tangVoucher ? 'tặng' : 'tích'}, ${vn(allTotals.soBillTra)} bill trả hoặc huỷ, khách còn ${tangVoucher ? `${vn(allTotals.soVoucher)} voucher, tổng ${vn(allTotals.voucherCon)} đồng` : `${vn(allTotals.diemConLai)} điểm`}.</p>
 <p style="font-size:13px;">${state}</p>
 ${check && closed ? `<p style="font-size:13px;">Thư đối soát gửi tới ngày ${formatDateVN(addDays(lastMail, 1), '/')}. Sau đó khách vẫn có thể tiêu voucher: mở báo cáo, sheet "Đối chiếu phát voucher", để xem tới hôm nay.</p>` : ''}
-<p style="font-size:12px;color:#5a6672;">${tangVoucher ? 'Chương trình tặng voucher, không đồng bộ gì sang DSMART' : 'Đang tính thử: chưa ghi điểm nào vào DSMART'}. File kèm có thông tin khách hàng, chỉ dùng nội bộ.</p></div>`;
+<p style="font-size:12px;color:#5a6672;">${tangVoucher ? 'Chương trình tặng voucher, không đồng bộ gì sang DSMART' : `Ghi điểm vào DSMART: ${esc(posting.text)}`}. File kèm có thông tin khách hàng, chỉ dùng nội bộ.</p></div>`;
 }
 
 /** Gửi số liệu ngày `day` của 1 chương trình. Trả false khi không có gì để gửi. */
@@ -130,7 +132,7 @@ async function sendProgramMail(program, day, { today, stale }) {
     to: program.emails,
     subject: check ? `[${program.name}] Đối soát phát voucher ngày ${formatDateVN(day, '.')}: ${check.suspects ? `${vn(check.suspects)} trường hợp cần xem` : 'không có nghi vấn'}${closed ? ' (chương trình đã đóng)' : ''}` : `[${program.name}] ${closed ? 'Chương trình đã đóng, báo cáo' : 'Báo cáo'} ngày ${formatDateVN(day, '.')}`,
     text: `Chương trình tặng voucher - tích điểm khách hàng "${program.name}" ngày ${formatDateVN(day, '/')}. Xem file kèm.`,
-    html: buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, stale, check }),
+    html: buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, stale, check, posting: check ? null : await loadPosting(program) }),
     attachments: [attachment]
   });
   return true;

@@ -1378,3 +1378,47 @@ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_LoyaltyLedge
     ALTER TABLE dwh.LoyaltyLedger ADD CONSTRAINT CK_LoyaltyLedger_VoucherKhongGhi
         CHECK (HinhThuc = 'DIEM' OR (HinhThuc = 'VOUCHER' AND TrangThaiGhi = 'KHONG_GHI' AND GhiLuc IS NULL AND DiemChuongTrinh = 0 AND DiemDsmart = 0 AND DiemCongThem = 0));
 GO
+-- Bản 17.9: ghi điểm chương trình sang DSMART (quy tắc A15). Mặc định TẮT ở mọi chương trình, chỉ IT bật. GhiDiemLyDo: vì sao đang tắt.
+-- GhiThuJson: phạm vi chạy thử {"cardId","maDiem","ngay"}, NULL = mọi bill. NguongDuyet: bill được cộng quá số này phải chờ IT duyệt. HoanDiem = 1: thu lại toàn bộ điểm đã ghi.
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'GhiDiem') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD GhiDiem BIT NOT NULL CONSTRAINT DF_LoyaltyPrograms_GhiDiem DEFAULT 0;
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'GhiDiemLuc') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD GhiDiemLuc DATETIME2(0) NULL;
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'GhiDiemBoi') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD GhiDiemBoi NVARCHAR(50) NULL;
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'GhiDiemLyDo') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD GhiDiemLyDo NVARCHAR(300) NULL;
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'GhiThuJson') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD GhiThuJson NVARCHAR(300) NULL;
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'NguongDuyet') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD NguongDuyet BIGINT NOT NULL CONSTRAINT DF_LoyaltyPrograms_NguongDuyet DEFAULT 1000000;
+IF COL_LENGTH('dwh.LoyaltyPrograms', 'HoanDiem') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD HoanDiem BIT NOT NULL CONSTRAINT DF_LoyaltyPrograms_HoanDiem DEFAULT 0;
+GO
+-- CSDL tự từ chối bật ghi điểm cho chương trình voucher (quy tắc A16).
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_LoyaltyPrograms_VoucherKhongGhi')
+    ALTER TABLE dwh.LoyaltyPrograms ADD CONSTRAINT CK_LoyaltyPrograms_VoucherKhongGhi CHECK (HinhThuc = 'DIEM' OR GhiDiem = 0);
+GO
+-- 1 dòng = 1 lần cộng hoặc trừ điểm trên DSMART. Loai: T tích, R trả hàng, H huỷ, D điều chỉnh. TrangThai: CHO, CHO_DUYET, LOI, DA_GHI. Dòng DA_GHI không bao giờ sửa.
+IF OBJECT_ID('dwh.LoyaltyPosts', 'U') IS NULL
+BEGIN
+    CREATE TABLE dwh.LoyaltyPosts (
+        Id        BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        ProgramId INT          NOT NULL CONSTRAINT FK_LoyaltyPosts_Program REFERENCES dwh.LoyaltyPrograms (Id),
+        Loai      CHAR(1)      NOT NULL,
+        Lan       INT          NOT NULL DEFAULT 1,
+        TransNum  VARCHAR(20)  NOT NULL,
+        BillGoc   VARCHAR(20)  NOT NULL,   -- bill mua; dòng T thì bằng TransNum
+        CardId    VARCHAR(20)  NOT NULL,
+        StkId     VARCHAR(20)  NOT NULL,
+        Ngay      DATE         NOT NULL,
+        Gio       VARCHAR(5)   NOT NULL,
+        Diem      BIGINT       NOT NULL,   -- âm = trừ
+        TrangThai VARCHAR(10)  NOT NULL DEFAULT 'CHO',
+        SoLan     INT          NOT NULL DEFAULT 0,   -- đã gọi DSMART bao nhiêu lần
+        Loi       NVARCHAR(500) NULL,
+        DuyetDiem BIGINT       NULL,       -- IT đã duyệt tới số điểm này
+        DuyetBoi  NVARCHAR(50) NULL,
+        TaoLuc    DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
+        ThuLuc    DATETIME2(3) NULL,
+        GhiLuc    DATETIME2(3) NULL,
+        CONSTRAINT UX_LoyaltyPosts_MaGhi UNIQUE (TransNum, Loai, Lan)
+    );
+    CREATE INDEX IX_LoyaltyPosts_Program ON dwh.LoyaltyPosts (ProgramId, TrangThai) INCLUDE (Diem);
+    CREATE INDEX IX_LoyaltyPosts_BillGoc ON dwh.LoyaltyPosts (BillGoc);
+    CREATE INDEX IX_LoyaltyPosts_Card ON dwh.LoyaltyPosts (CardId, Ngay) INCLUDE (ProgramId, TrangThai, Diem);
+END
+GO

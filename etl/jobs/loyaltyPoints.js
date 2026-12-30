@@ -1,5 +1,5 @@
 // jobs/loyaltyPoints.js — Job "Tích điểm theo chương trình" (etl.SyncJobs.Type = 'loyalty', bản 15.0). Đọc sổ điểm từng bill của DSMART
-// (CRDTRANS, TRANSHDR), chương trình tặng voucher thì đọc thêm bill không quẹt thẻ (lib/loyaltyRetailBills.js), tính điểm theo chương trình rồi ghi vào dwh.LoyaltyLedger. BẢN NÀY CHỈ TÍNH, KHÔNG GHI GÌ VÀO DSMART.
+// (CRDTRANS, TRANSHDR), chương trình tặng voucher thì đọc thêm bill không quẹt thẻ (lib/loyaltyRetailBills.js), tính điểm theo chương trình rồi ghi vào dwh.LoyaltyLedger. Tính xong mới ghi điểm sang DSMART cho chương trình IT đã bật (lib/loyaltyPost.js).
 // Nghiệp vụ: bc-tich-diem.md mục 1. Cách tính: lib/loyaltyCalc.js.
 const { sql, getPool } = require('../db');
 const { getConnection } = require('../lib/dataSourcePool');
@@ -8,6 +8,7 @@ const { LATE_DAYS, addDays, closeDay, lastMinute, statusOf, needsJob, canFinaliz
 const { attachCards } = require('../lib/loyaltyCards');
 const { attachBalances, keepBalances } = require('../lib/loyaltyBalance');
 const { READ_TIMEOUT_MS, fetchRetailBills, fetchCancelledRetail, mergeBills } = require('../lib/loyaltyRetailBills');
+const posting = require('../lib/loyaltyPost');
 const { logWarn } = require('../lib/systemLog');
 
 const RECHECK_DAYS = LATE_DAYS; // đọc lại bill của chừng này ngày gần nhất, phòng bill sửa sau khi in hoặc về chậm
@@ -101,9 +102,9 @@ const sameRow = (a, b) => FIELDS.every(f => (a[f] ?? null) === (b[f] ?? null));
 
 /**
  * Tính lại sổ điểm từ các bill vừa đọc, mỗi lần gọi cho các chương trình CÙNG hình thức tặng. Không đọc ghi CSDL. Trả { rows, warnings }: rows là TOÀN BỘ sổ điểm mới của các chương trình trong lượt này.
- * source: { now, firstDay, fromDay, bills, cancelled }; fromDay = đã đọc đủ bill từ ngày này.
+ * written: số bill đã ghi điểm vào DSMART. source: { now, firstDay, fromDay, bills, cancelled }; fromDay = đã đọc đủ bill từ ngày này.
  */
-function computeLedger({ programs, ledger, ownedElsewhere, storeOf, source }) {
+function computeLedger({ programs, ledger, ownedElsewhere, storeOf, source, written = new Set() }) {
   const { now, fromDay, firstDay, bills, cancelled } = source;
   const warnings = [];
   const byId = new Map(programs.map(p => [p.id, p]));
@@ -119,6 +120,7 @@ function computeLedger({ programs, ledger, ownedElsewhere, storeOf, source }) {
   for (const bill of bills.values()) {
     if (bill.loai !== 'T' || ownedElsewhere.has(bill.transNum)) continue;
     const current = earns.get(bill.transNum);
+    if (current && written.has(bill.transNum)) continue; // điểm đã ghi vào DSMART: giữ nguyên dù chương trình hay bill sửa lại (quy tắc A15)
     if (current && !earning.some(p => p.id === current.programId)) continue; // chương trình đã chốt hoặc tạm dừng: giữ nguyên
     if (current && !storeOf(bill.stkId)) continue; // siêu thị vừa bị khoá hoặc bỏ khỏi trang Ánh xạ: điểm đã tích vẫn giữ
     const row = earnRow(earning, bill, storeOf(bill.stkId));
@@ -236,7 +238,49 @@ async function saveError(pool, ids, err) {
   await pool.request().input('e', sql.NVarChar(1000), String(err.message || err).slice(0, 1000)).query(`UPDATE dwh.LoyaltyPrograms SET LastError = @e WHERE Id IN (${ids.map(Number).join(', ')})`).catch(() => {});
 }
 
+/** Số bill mà điểm tích đã ghi, hoặc đã gọi DSMART ghi. */
+async function loadWrittenBills(pool, programIds) {
+  if (!programIds.length) return new Set();
+  const { recordset } = await pool.request().query(`SELECT TransNum FROM dwh.LoyaltyPosts WHERE Loai = 'T' AND (TrangThai = '${posting.DONE}' OR SoLan > 0) AND ProgramId IN (${programIds.map(Number).join(', ')})`);
+  return new Set(recordset.map(r => r.TransNum));
+}
+
+/** Ghi điểm sang DSMART cho các chương trình IT đã bật. Lỗi ở đây không làm hỏng phần tính điểm. Trả câu tóm tắt. */
+async function postPoints(job, pool) {
+  const now = nowVn();
+  const programs = (await loadPrograms(pool)).filter(p => p.ghiDiem);
+  if (!programs.length) return '';
+  const deadline = Date.now() + posting.RUN_LIMIT_MS;
+  const parts = [];
+  for (const p of programs) {
+    try {
+      const posts = await posting.loadPosts(pool, p.id);
+      if (posting.canPost(p, now)) {
+        const { pool: srcPool } = await getConnection(job.DataSourceId);
+        if (!await posting.procedureReady(srcPool)) throw new Error(`DSMART chưa có thủ tục ${posting.PROCEDURE}, hoặc tài khoản đồng bộ chưa được cấp quyền chạy.`);
+        await posting.savePlan(pool, posting.planPosts(p, await loadLedger(pool, [p.id]), posts), posts);
+        const r = await posting.writePosts(pool, srcPool, p.id, deadline);
+        parts.push(`${p.name}: ghi ${r.ghi} dòng vào DSMART${r.loi ? `, ${r.loi} dòng lỗi` : ''}${r.dung ? ', dừng giữa chừng vì vừa bị tắt' : ''}`);
+      }
+      const waiting = (await posting.loadPosts(pool, p.id)).some(x => x.trangThai !== posting.DONE);
+      if (posting.isFinished(p, now, waiting)) {
+        await pool.request().input('id', sql.Int, p.id).query("UPDATE dwh.LoyaltyPrograms SET GhiDiem = 0, GhiDiemLyDo = N'Chương trình đã đóng và đã ghi xong' WHERE Id = @id AND GhiDiem = 1");
+      }
+    } catch (err) {
+      parts.push(`${p.name}: chưa ghi được, ${err.message}`);
+      logWarn(`⚠️  [${job.Name}] Ghi điểm chương trình "${p.name}" sang DSMART lỗi: ${err.message}`);
+    }
+  }
+  return parts.join('; ');
+}
+
 async function runLoyaltyJob(job) {
+  const result = await calculatePoints(job);
+  const ghi = await postPoints(job, await getPool('DWH'));
+  return ghi ? { ...result, message: `${result.message} ${ghi}.` } : result;
+}
+
+async function calculatePoints(job) {
   const startedAt = new Date(); // LastRunAt là giờ BẮT ĐẦU đọc bill, báo cáo ghi "Số liệu cập nhật đến" giờ này
   const pool = await getPool('DWH');
   const now0 = nowVn();
@@ -272,12 +316,13 @@ async function runLoyaltyJob(job) {
     if (!storeLookup.size) throw new Error('Trang "Ánh xạ Điểm - STK_ID" chưa có siêu thị nào, chưa tính được.');
     const warnings = [];
     // Tích điểm và voucher tính riêng, không giành bill của nhau: 1 bill được hưởng cả 2 (người dùng chốt 28/12/2026).
+    const written = await loadWrittenBills(pool, ids);
     const compute = async (hinhThuc) => {
       const own = programs.filter(p => p.hinhThuc === hinhThuc);
       if (!own.length) return [];
       const result = computeLedger({
         programs: own, ledger: ledger.filter(r => r.hinhThuc === hinhThuc), ownedElsewhere: await loadOwnedElsewhere(pool, ids, fromDay, hinhThuc),
-        storeOf: (stk) => storeLookup.get(stk), source: { ...state, fromDay, ...(hinhThuc === 'VOUCHER' ? { bills: retail, cancelled: cancelledRetail } : { bills, cancelled }) }
+        storeOf: (stk) => storeLookup.get(stk), written: hinhThuc === 'DIEM' ? written : new Set(), source: { ...state, fromDay, ...(hinhThuc === 'VOUCHER' ? { bills: retail, cancelled: cancelledRetail } : { bills, cancelled }) }
       });
       warnings.push(...result.warnings);
       return result.rows;
@@ -286,7 +331,7 @@ async function runLoyaltyJob(job) {
     const vouchers = await compute('VOUCHER');
     let rows = keepBalances(computed, ledger);
     try {
-      rows = await attachBalances(srcPool, computed, ledger, state.firstDay, state.now.slice(0, 10));
+      rows = await attachBalances(srcPool, computed, ledger, state.firstDay, state.now.slice(0, 10), (cards) => posting.postedByCard(pool, cards));
     } catch (err) { // chỉ thiếu 3 cột số dư trên báo cáo, điểm vẫn phải tính tiếp
       warnings.push(`Chưa đọc được số dư thẻ trên DSMART (bảng CRD_INFO, CRDTRANS), lượt sau đọc lại: ${err.message}`);
     }
@@ -296,7 +341,7 @@ async function runLoyaltyJob(job) {
     if (late.length) logWarn(`⚠️  [${job.Name}] ${late.map(p => p.name).join(', ')}: DSMART chỉ còn bill từ ${state.firstDay}, bill cuối cùng của chương trình có thể thiếu.`);
     const saved = await saveLedger(pool, ledger, [...rows, ...vouchers], programs, finalized, startedAt);
     if (saved === null) return { rowCount: 0, message: 'Có chương trình vừa được sửa trong lúc tính, lượt sau tính lại.' };
-    return { rowCount: saved, message: `${programs.length} chương trình, đọc ${retail.size} bill từ ${fromDay}, ghi ${saved} dòng sổ điểm (tính thử, chưa ghi DSMART).` };
+    return { rowCount: saved, message: `${programs.length} chương trình, đọc ${retail.size} bill từ ${fromDay}, ghi ${saved} dòng sổ điểm.` };
   } catch (err) {
     await saveError(pool, ids, err);
     throw err;
