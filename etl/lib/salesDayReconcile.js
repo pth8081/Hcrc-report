@@ -362,4 +362,4 @@ async function dropMissingFacts({ job, dwhPool, sourceSystem, domain, facts, fro
   return dropped;
 }
 
-module.exports = { usesSalesDayReconcile, dayJob, needsBackfill, planDays, reconcileDay, reconcileSalesDays, dropMissingFacts };
+module.exports = { SALES_DAY_DOMAINS, storeOf, usesSalesDayReconcile, dayJob, needsBackfill, planDays, reconcileDay, reconcileSalesDays, dropMissingFacts };

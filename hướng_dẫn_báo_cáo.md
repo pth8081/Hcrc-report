@@ -1884,8 +1884,16 @@ Quy tắc A11 ở `quy_tắc_hệ_thống.md`. Phải đủ 2 lớp:
 - **Bao lâu thì hết trên báo cáo**: hôm nay và hôm qua khoảng 15 đến 30 phút; các ngày khác trong tháng đang mở trễ nhất sáng hôm sau. Huỷ cả loạt ở 1 siêu thị thì chờ thêm khoảng
   1 giờ, cả loạt ở nhiều siêu thị thì 24 giờ, để chắc là huỷ thật chứ không phải DSMART đang thiếu số. Cũng chờ 24 giờ khi huỷ hết phiếu của 1 siêu thị trong ngày
   (`nhaphang_chinhanh`, `hoadon_khoanggia_chinhanh`), hết phiếu của 1 ngành hàng ở 1 siêu thị trong ngày (`nhaphang_nganhhang`, `doanhthu_nganhhang`), hoặc huỷ hết phiếu của cả ngày (2 nguồn giá nhập, voucher, B2B trong lẻ, bán buôn, Check lệch thuế). Nguồn khác mà cả ngày trống thì giữ số cũ.
-- **Job đọc DSMART16_EOM không bao giờ xoá**: CSDL đó có số của tháng đang mở nhưng thiếu.
-- **Tháng đã đóng** không sửa lại. Riêng mùng 1 đến mùng 5, tháng trước chưa chốt sổ nên phiếu huỷ của 7 ngày cuối tháng trước vẫn được trừ, mỗi đêm soát lại cả tháng trước (bản 14.97).
+- **Tháng vừa chốt sổ** (bản 16.8, `etl/lib/closedMonthReconcile.js`): từ ngày 11, mỗi đêm job Lịch sử quét lại 40 ngày rồi soát luôn cả tháng trước. Dòng còn trong kho dữ liệu mà
+  DSMART16_EOM không có là của phiếu đã huỷ, được bỏ ở cả dòng của job Live lẫn job Lịch sử. Không đọc DSMART thêm lần nào.
+  - Áp dụng: `doanhthu_sku_nganhhang`, `doanhthu_nganhhang`, `donhang_sku_caogiatri`, `khach_hang_giao_dich`, `khach_hang_nganh_hang`, `nhaphang_nganhhang`, `don_dat_hang` (chỉ phiếu nhập 133, 333), `truy_xuat_hang_hoa`.
+  - 2 nguồn doanh thu đầu: chỉ bỏ khi tổng của kho, ngày đó ở DSMART16_EOM bằng "Doanh thu cuối ngày" (chênh dưới 1.000 đồng). Lệch thì giữ và ghi cảnh báo ở trang "Log".
+  - Các nguồn khác: vắng mặt 2 đêm liền mới bỏ. Thiếu quá 5 dòng và quá 30% của 1 kho trong ngày, cả ngày trống, hoặc quá 20 dòng và quá 2% của cả tháng thì giữ và ghi cảnh báo.
+  - "Quét lại (ngày)" của job Lịch sử phải từ 40, ít hơn thì không đủ cả tháng để soát (có cảnh báo). Nguồn có job Lịch sử thêm sau này: thêm 1 dòng vào `CLOSED_MONTH_DOMAINS`.
+  - Chưa soát được sau mùng 5: các nguồn không có job Lịch sử (`banbuon_chitiet`, `banhang_sku`, `nhaphang_sku_nganhhang`, `nhaphang_chinhanh`, `hoadon_khoanggia_chinhanh`, 2 nguồn giá nhập, Check lệch thuế),
+    voucher (bảng lưu trữ riêng) và đơn đặt 130, 330 (đơn còn dở chưa sang bảng lưu trữ). Các nguồn này vẫn được soát mỗi đêm trong tháng và mùng 1 đến mùng 5.
+- **Job đọc DSMART16_EOM không bao giờ xoá số của tháng đang mở**: CSDL đó có số của tháng đang mở nhưng thiếu.
+- **Các tháng trước nữa** không tự sửa lại. Báo cáo theo mã hàng của 1 tháng cũ lệch "Doanh thu cuối ngày" thì chạy `deploy/sua-dong-thua-doanh-thu-theo-ma-hang.sql` (xem trước rồi mới sửa). Mùng 1 đến mùng 5, tháng trước chưa chốt sổ nên phiếu huỷ của 7 ngày cuối tháng trước vẫn được trừ, mỗi đêm soát lại cả tháng trước (bản 14.97).
 - **Doanh thu, giao dịch theo siêu thị** (`doanhthu_chinhanh*`, `giaodich_chinhanh*`, nguồn của 4 báo cáo "Doanh thu cuối ngày") là số tổng, job đọc lại 7 ngày gần nhất và ghi đè nên phiếu huỷ
   trong 7 ngày tự trừ. Phiếu cũ hơn 7 ngày mới huỷ thì chưa trừ. Không chuyển các nguồn này sang cách mới khi chưa hỏi người dùng.
 

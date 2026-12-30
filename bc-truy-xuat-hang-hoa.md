@@ -213,7 +213,9 @@ cùng dùng connector `truyXuatHangHoa`, chỉ khác `DataSourceId` ("DSMART16
 - Live"/"DSMART16 - Lịch sử", TÁI SỬ DỤNG nguồn dữ liệu đã có sẵn trong
 etl-admin, không tạo tài khoản SQL riêng). Từ bản 14.93, job Lịch sử chỉ đọc
 các tháng đã đóng; tháng đang mở chỉ do job Live đọc, vì DSMART16_EOM có số
-tháng đang mở nhưng thiếu.
+tháng đang mở nhưng thiếu. Từ bản 16.8, từ ngày 11 mỗi đêm job Lịch sử đọc lại
+cả tháng vừa chốt sổ (trước là 7 ngày cuối) và bỏ bill đã huỷ không còn ở
+DSMART16_EOM, sau khi vắng mặt 2 đêm liền.
 
 - **Mã/Tên NCC**: domain `nhaphang_sku_nganhhang` (đã dùng cho Forecast
   Post/`bc-canh-bao-ton.md`) qua `lib/supplierLookup.js:fetchSupplierInfoByMaHang()`,

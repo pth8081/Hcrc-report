@@ -57,6 +57,20 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 16.8 — Tự bỏ số của phiếu đã huỷ còn sót ở tháng vừa chốt sổ
+
+Người dùng báo 30/12/2026: cột M-1 (tháng 11) của "Theo dõi doanh thu MTD theo siêu thị" cao hơn "MTD theo kế hoạch" 87,7 triệu. Nguyên nhân: 24 mã hàng của 3 phiếu và vài mã lẻ đã huỷ trên DSMART nhưng số cũ còn trong kho dữ liệu. Người dùng yêu cầu: *"đảm bảo ko còn lỗi này từ các tháng sau nhé"*, *"còn báo cáo nào sót cái này thì bạn kiểm tra và xử lý nhé"*.
+
+- Job Lịch sử đã quét lại 40 ngày mỗi đêm nhưng chỉ ghi đè dòng còn trên DSMART. Mã của phiếu đã huỷ biến mất khỏi DSMART nên không có gì ghi đè.
+- Nay từ ngày 11 hàng tháng, mỗi đêm job Lịch sử soát thêm cả tháng vừa chốt sổ và bỏ các dòng DSMART không còn (`etl/lib/closedMonthReconcile.js`).
+- Áp dụng cho 8 nguồn có bản lưu ở DSMART16_EOM: doanh thu theo mã hàng, theo ngành hàng, B2B trong lẻ, khách hàng giao dịch, khách hàng theo ngành hàng, nhập hàng theo ngành hàng, phiếu nhập ở các báo cáo đặt hàng, truy xuất hàng hoá.
+- An toàn: 2 nguồn doanh thu chỉ bỏ khi tổng của siêu thị, ngày đó khớp "Doanh thu cuối ngày". Nguồn khác phải vắng 2 đêm liền. Thiếu cả loạt thì giữ nguyên và ghi cảnh báo ở trang "Log".
+- 4 nguồn của "Doanh thu cuối ngày" chỉ được đọc để đối chiếu, không sửa dòng nào.
+- Truy xuất hàng hoá: từ ngày 11 job Lịch sử đọc lại cả tháng trước, trước đây 7 ngày cuối.
+- Kèm `deploy/sua-dong-thua-doanh-thu-theo-ma-hang.sql` để sửa 1 tháng cũ hơn khi cần.
+
+Không đổi schema.
+
 ## 16.7 — Mọi báo cáo ghi "Số liệu cập nhật đến HH:mm dd/mm/yyyy"
 
 Người dùng yêu cầu 30/12/2026: *"Tất cả báo cáo đều có phần thông tin ngày lấy và thời gian cập nhật báo cáo đến....để người lấy báo cáo được biết nhé"*, *"Vì cập nhật có thể nhanh hay chậm là do job"*.

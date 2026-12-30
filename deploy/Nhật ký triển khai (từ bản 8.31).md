@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 16.8 — Tự bỏ số của phiếu đã huỷ còn sót ở tháng vừa chốt sổ
+
+**Không đổi CSDL, không bắt buộc chạy SQL.**
+
+1. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/etl/lib/closedMonthReconcile.js` phải ra 1 file.
+2. `sudo -u hcrc -H pm2 restart hcrc-etl`
+
+Kiểm tra sáng hôm sau: `sudo -u hcrc -H pm2 logs hcrc-etl --lines 20000 --nostream | grep -i "vừa chốt sổ\|DSMART16_EOM" | tail -20`. Có dòng "Soát tháng vừa chốt sổ: bỏ ... dòng" là đã bỏ được dòng sót. Không có dòng nào nghĩa là không còn dòng sót. Dòng có ⚠️ thì gửi lại để kiểm tra.
+
+Lưu ý: các nguồn không phải doanh thu cần 2 đêm liền không khởi động lại ETL mới bỏ dòng.
+
 ## 16.7 — Mọi báo cáo ghi "Số liệu cập nhật đến HH:mm dd/mm/yyyy"
 
 **Không đổi CSDL, không chạy SQL.**

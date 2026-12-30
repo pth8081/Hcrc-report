@@ -9,13 +9,14 @@
 // có lỗi. Job nào lỗi chỉ dừng riêng job đó.
 const { sql, getPool } = require('../db');
 const { getConnection, renewConnection } = require('../lib/dataSourcePool');
-const { extractTable, transformRow, computeScanFrom, addDays, historyCap } = require('../lib/tableSyncEngine');
+const { extractTable, transformRow, computeScanFrom, addDays, historyCap, parseColumnList } = require('../lib/tableSyncEngine');
 const { SOURCE_DOMAIN: SKU_STATUS_DOMAIN, captureSkuStatusHistory } = require('../lib/skuStatusHistory');
 const { PRICE_DOMAIN, reconcilePrices } = require('../lib/giaBanReconcile');
 const { syncPromotions } = require('../lib/khuyenMaiGiaSync');
 const { upsertReportFacts } = require('../lib/upsert');
 const { SNAPSHOT_DOMAINS, getDwhNow, markSnapshotComplete } = require('../lib/snapshotDay');
 const { usesSalesDayReconcile, dayJob, needsBackfill, reconcileSalesDays, dropMissingFacts } = require('../lib/salesDayReconcile');
+const { startCollecting, collect, cleanClosedMonth } = require('../lib/closedMonthReconcile');
 const { saveReadTime } = require('../lib/readTime');
 const { alertSyncFailure } = require('../lib/mailer');
 const { logInfo, logWarn, logError } = require('../lib/systemLog');
@@ -509,6 +510,7 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // — CHỈ đường OFFSET/FETCH (không phải ForceSinglePassExtract) truyền vào,
   // lưu CÙNG LÚC watermark + vị trí offset để lượt chạy SAU (nếu lượt này
   // bị ngắt giữa chừng) tiếp tục ĐÚNG chỗ thay vì quét lại từ đầu.
+  let closedMonth = null; // dòng của tháng vừa chốt sổ đọc được trong lượt này, để soát phiếu huỷ (bản 16.8)
   async function writeBatch(rows, meta, resumeInfo) {
     rawCount += rows.length;
     for (const r of rows) {
@@ -517,6 +519,7 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
     }
 
     const transformedBatch = rows.map(r => transformRow(job, meta, r));
+    if (closedMonth) collect(closedMonth, transformedBatch);
     const batchResult = await upsertReportFacts(dwhPool, transformedBatch, { keepHistory: !!job.KeepHistory });
     inserted += batchResult.inserted;
     updated += batchResult.updated;
@@ -702,6 +705,10 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // qua đầu tháng hiện tại). `undefined` (không giới hạn gì, hành vi CŨ)
   // chỉ khi CẢ 2 đều không áp dụng.
   const scanUntil = isBoundedChunk ? chunkEnd : (hardCap || undefined);
+  // Đọc tiếp từ giữa chừng thì không biết đủ dòng của tháng: để đêm sau soát.
+  if (hardCap && !isBoundedChunk && !offset && readsMonthEndDb(conn)) {
+    closedMonth = startCollecting({ domain: job.TargetDomain, readFrom: scanFrom, readTo: hardCap, onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`) });
+  }
 
   for (;;) {
     const { rows, ...meta } = await extractBatch(scanFrom, { offset, limit: EXTRACT_BATCH_SIZE }, scanUntil);
@@ -718,6 +725,7 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   // nếu throw thì các dòng dưới đây không bao giờ chạy tới) — xoá vị trí
   // đã lưu, xem chú thích clearResumeOffset().
   await clearResumeOffset(job.Id);
+  if (closedMonth) updated += await dropCancelledOfClosedMonth(job, closedMonth, dwhPool, { measureColumns: parseColumnList(job.MeasureColumnsJson) });
 
   // Chunk CÓ giới hạn trên đã quét XONG HẲN (dù có dòng nào hay không) —
   // toàn bộ phạm vi [scanFrom, chunkEnd) chắc chắn đã được đồng bộ, nên
@@ -740,6 +748,18 @@ async function runTableJob(job, lastSyncedAt, dwhPool, connection, resumeOffset)
   }
 
   return { maxUpdatedAt: applyWatermarkSafetyLag(rawMaxUpdatedAt), rawCount, inserted, updated, hasMore: isBoundedChunk };
+}
+
+// Số của lượt này đã ghi xong: soát lỗi thì chỉ cảnh báo, đêm sau soát lại, không làm hỏng cả lượt.
+async function dropCancelledOfClosedMonth(job, state, dwhPool, options) {
+  try {
+    const dropped = await cleanClosedMonth({ state, dwhPool, ...options, onWarn: (message) => logWarn(`⚠️  [${job.Name}] ${message}`) });
+    if (dropped) logInfo(`  [${job.Name}] Soát tháng vừa chốt sổ: bỏ ${dropped} dòng không còn trên DSMART (phiếu đã huỷ).`);
+    return dropped;
+  } catch (err) {
+    logWarn(`⚠️  [${job.Name}] Chưa soát được phiếu huỷ của tháng vừa chốt sổ: ${describeSyncError(err)}`);
+    return 0;
+  }
 }
 
 // DSMART16_EOM: VIEW gộp hơn 90 bảng tháng nên luôn cần thời gian chờ dài, kể cả khi mốc đồng bộ đã gần hôm nay (bản 16.1 cho job custom, bản 16.5 cho mọi job).
@@ -783,7 +803,7 @@ async function runCustomJob(job, lastSyncedAt, readBackTo) {
   const transformed = rawRows.map(row => connector.transform(row));
   const rawMaxUpdatedAt = rawRows.reduce((max, r) => (r.UpdatedAt > max ? r.UpdatedAt : max), lastSyncedAt);
   const effectiveMaxUpdatedAt = forcedMaxUpdatedAt && forcedMaxUpdatedAt > rawMaxUpdatedAt ? forcedMaxUpdatedAt : rawMaxUpdatedAt;
-  return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(effectiveMaxUpdatedAt), rawCount: rawRows.length, doiSoat: extracted.doiSoat, hasMore: !!extracted.hasMore, readBackTo: extracted.readBackTo || null };
+  return { transformed, maxUpdatedAt: applyWatermarkSafetyLag(effectiveMaxUpdatedAt), rawCount: rawRows.length, doiSoat: extracted.doiSoat, thangDong: extracted.thangDong, hasMore: !!extracted.hasMore, readBackTo: extracted.readBackTo || null };
 }
 
 // DSMART16_EOM có số của tháng đang mở nhưng THIẾU (xem etl-db/schema.sql, cột ExcludeCurrentMonth), không được dùng để biết phiếu nào đã huỷ.
@@ -1058,6 +1078,13 @@ async function runJobObjectLocked(job, connection) {
       hasMore = custom.hasMore; // connector tự chia cửa sổ ngày: còn cửa sổ chưa đọc thì chạy tiếp ngay
       if (rawCount) {
         ({ inserted, updated } = await upsertReportFacts(dwhPool, custom.transformed, { keepHistory: !!job.KeepHistory }));
+        if (custom.thangDong) {
+          const state = startCollecting({ domain: job.TargetDomain, readFrom: custom.thangDong.from, readTo: custom.thangDong.to });
+          if (state) {
+            collect(state, custom.transformed);
+            updated += await dropCancelledOfClosedMonth(job, state, dwhPool, { belongs: custom.thangDong.belongs });
+          }
+        }
         if (custom.doiSoat) {
           const dropped = await dropMissingFacts({
             job, dwhPool, sourceSystem: effectiveSourceSystem(job), domain: job.TargetDomain, facts: custom.transformed, ...custom.doiSoat,

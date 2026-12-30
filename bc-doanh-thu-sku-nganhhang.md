@@ -136,9 +136,11 @@ Job Live chạy 15 phút/lần và **đối soát từng ngày với DSMART** (`
 - ETL tắt vài ngày rồi bật lại: lượt đầu đối soát mọi ngày từ lần đồng bộ thành công gần nhất.
 - Mốc đồng bộ cũ hơn 7 ngày (job mới tạo, đặt lại mốc, ETL tắt lâu): chạy 1 lượt theo cách quét cũ, rồi quay lại đối soát. Cách
   cũ chỉ quét từ ngày 1, các ngày của tháng trước chờ job Lịch sử.
-- Tháng đã qua do job Lịch sử lo như cũ, không đổi. Riêng ngày 1 thì job Live vẫn đối soát ngày cuối tháng trước.
-- Giới hạn còn lại: bill của tháng trước bị huỷ hết **sau** 7 giờ sáng ngày 1 (riêng ngày cuối tháng: sau ngày 1) thì số cũ vẫn còn, vì job Lịch sử chỉ
-  ghi dòng có trên nguồn, không đưa dòng cũ về 0.
+- Tháng trước: mùng 1 đến mùng 5 job Live soát lại cả tháng mỗi đêm. Mùng 6 đến mùng 10 DSMART chốt sổ, không soát.
+- Từ ngày 11 (bản 16.8), mỗi đêm job Lịch sử soát lại cả tháng vừa chốt sổ. Mã không còn ở DSMART16_EOM được đưa về 0, chỉ khi tổng của siêu thị, ngày đó ở DSMART16_EOM bằng
+  "Doanh thu cuối ngày". Lệch thì giữ số cũ và ghi cảnh báo ở trang "Log".
+- Các tháng trước nữa không tự sửa lại. 1 tháng cũ cao hơn "Doanh thu cuối ngày" vì còn phiếu đã huỷ thì chạy `deploy/sua-dong-thua-doanh-thu-theo-ma-hang.sql` trên HCRC_DWH: lần đầu chỉ xem trước,
+  đổi `@ThucHien = 1` mới sửa.
 
 ## 3. Các bước triển khai (theo đúng thứ tự)
 

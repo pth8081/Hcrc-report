@@ -32,6 +32,7 @@
 // cùng 1 bill nhiều lần không tạo dòng trùng.
 const { sql, getPool } = require('../db');
 const { startOfCurrentMonthUTC } = require('../lib/tableSyncEngine');
+const { justClosedMonth } = require('../lib/closedMonthReconcile');
 
 const CONNECTOR_KEY = 'truyXuatHangHoa';
 const VIEW_NAME = 'dbo.V_HCRC_TRUYXUAT_HANGHOA';
@@ -94,7 +95,7 @@ async function historyStart(srcPool, isMonthEndDb, now) {
 }
 
 // Đoạn ngày cần đọc ở lượt này của job Lịch sử. Mốc đồng bộ (`synced`) = đã đọc tới ngày nào; `readBackTo` = đang lùi dở tới ngày nào, null = không còn gì để lùi.
-function monthEndWindow({ synced, readBackTo, start, limit }) {
+function monthEndWindow({ synced, readBackTo, start, limit, closed = null }) {
   const back = (to) => {
     const from = new Date(Math.max(to.getTime() - WINDOW_DAYS * DAY_MS, start.getTime()));
     return { from, to, syncedTo: limit, readBackTo: from > start ? from : null };
@@ -102,7 +103,8 @@ function monthEndWindow({ synced, readBackTo, start, limit }) {
   if (!readBackTo && limit - synced > STALE_DAYS * DAY_MS) return back(limit); // chưa chạy lần nào, hoặc vừa thêm mã hàng mới
   if (readBackTo && synced >= limit) return back(readBackTo);
   // Đã đủ bill cũ, hoặc tháng mới vừa đóng trong lúc đang lùi dở: đọc phần mới trước, chỗ đang lùi giữ nguyên.
-  const from = new Date(synced.getTime() - RESCAN_LOOKBACK_DAYS * DAY_MS);
+  // Từ ngày 11 đọc lại cả tháng vừa chốt sổ, để soát bill đã huỷ (bản 16.8, lib/closedMonthReconcile.js).
+  const from = new Date(Math.min(synced.getTime() - RESCAN_LOOKBACK_DAYS * DAY_MS, closed ? closed.from.getTime() : Infinity));
   const to = new Date(Math.min(from.getTime() + WINDOW_DAYS * DAY_MS, limit.getTime()));
   return { from, to, syncedTo: to, readBackTo };
 }
@@ -124,7 +126,7 @@ async function extract(srcPool, lastSyncedAt, readBackTo = null) {
   let window;
   if (isMonthEndDb) {
     const limit = startOfCurrentMonthUTC(now, false);
-    window = monthEndWindow({ synced, readBackTo, start, limit });
+    window = monthEndWindow({ synced, readBackTo, start, limit, closed: justClosedMonth(now) });
     window.hasMore = window.syncedTo < limit || !!window.readBackTo;
   } else {
     const to = startOfTomorrowVn(now);
@@ -166,9 +168,11 @@ async function extract(srcPool, lastSyncedAt, readBackTo = null) {
   // doiSoat (bản 14.93): bill bị huỷ sau khi đã đồng bộ thì biến mất khỏi VIEW, runSync.js dựa vào đây để xoá dòng cũ khỏi kho dữ liệu. Chỉ xét
   // mã hàng đang theo dõi: mã đã bỏ khỏi danh sách thì không đọc nữa, không phải đã huỷ.
   const watched = new Set(watchlist.map(code => code.toUpperCase()));
+  const belongs = (dims) => watched.has(String(dims.MaHangHienThi || '').trim().toUpperCase());
   return {
     rows, maxUpdatedAt: window.syncedTo, readBackTo: window.readBackTo, hasMore: window.hasMore,
-    doiSoat: isMonthEndDb ? null : { from: effectiveSince, to: scanUntil, belongs: (dims) => watched.has(String(dims.MaHangHienThi || '').trim().toUpperCase()) }
+    doiSoat: isMonthEndDb ? null : { from: effectiveSince, to: scanUntil, belongs },
+    thangDong: isMonthEndDb ? { from: effectiveSince, to: scanUntil, belongs } : null
   };
 }
 
