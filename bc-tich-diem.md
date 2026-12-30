@@ -299,7 +299,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 **Có số bill thì chỉ lưu khi đủ cả**: bill chưa huỷ, đạt điều kiện và đúng siêu thị, giờ của chương trình; chưa nhận voucher; khách trả 1 phần thì xét theo số tiền còn lại; voucher đúng mệnh giá bill được tặng và nằm trong dải mã đã khai. 1 bill chỉ nhận 1 voucher, 1 voucher chỉ phát 1 lần, kể cả 2 quầy bấm cùng lúc.
 **Không có số bill** thì chỉ kiểm tra được voucher: thuộc dải mã và đúng 1 mệnh giá của chương trình đang phát ở siêu thị đó. Có 2 chương trình cùng nhận được tờ này thì phải nhập số bill.
 
-**Trang chỉ phát và ghi nhận, không thu hồi, không đổi trạng thái voucher trên DSMART** (người dùng chốt 30/12/2026, bỏ nút "Thu lại voucher" từ bản 17.2). Khách trả hàng thì báo cáo nêu ra để MKT biết.
+**Trang chỉ phát và ghi nhận, không thu hồi, không đổi trạng thái voucher trên DSMART** (người dùng chốt 30/12/2026, bỏ nút "Thu lại voucher" từ bản 17.2). Khách trả hàng sau khi nhận thì chấp nhận phần tặng thừa, không lấy lại và không trừ tiền trả khách; báo cáo nêu ra để MKT theo dõi. Ví dụ bill 1.200.000 đã nhận voucher 50.000, trả 300.000 còn 900.000 chỉ được mức 20.000: khách vẫn giữ tờ 50.000, "Tiền voucher tặng thay đổi" ghi -30.000, sheet đối chiếu có 1 dòng "Khách trả hàng sau khi nhận voucher".
 Quét mã vạch in trên bill thì số bill vào ô số bill.
 Thu ngân lưu nhầm tờ thì báo IT huỷ lần phát đó, tờ voucher và bill phát lại được. IT chạy trên `HCRC_RP`, thay mã voucher (không có chữ C ở đầu), phải báo 1 dòng:
 
