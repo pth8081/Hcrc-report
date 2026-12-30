@@ -1970,7 +1970,7 @@ Quy tắc B5. Báo cáo mới không phải làm gì thêm nếu đọc thẳng 
 | Runner tự cắt dòng | `reportCellFormat.js:applyDisplayCap()` hoặc `rowCapWarning()` để câu nhắc giống nhau |
 | Đếm tổng số dòng của `directDb` | Lấy từ câu tính dòng Tổng. Báo cáo không có dòng Tổng thì đếm riêng, quá 15 giây thì ghi "còn nhiều dòng chưa hiện" |
 | Xuất Excel `directDb` từ 50.000 dòng | `rp-server/lib/largeExport.js`: đọc CSDL theo từng ngày, ghi thẳng ra file tạm, chạy ở luồng riêng |
-| Giới hạn | 1.000.000 dòng mỗi sheet, 5.000.000 dòng mỗi file. Runner riêng tự tải dữ liệu: 500.000 dòng (`REPORT_ROW_SAFETY_CAP`), bị cắt thì tiêu đề file ghi rõ |
+| Giới hạn | 1.000.000 dòng mỗi sheet, 5.000.000 dòng mỗi file. Runner riêng tự tải dữ liệu: 500.000 dòng (`REPORT_ROW_SAFETY_CAP`; thẻ khách hàng 1.000.000), bị cắt thì trả `rowLimit` để web và tiêu đề file ghi rõ là chưa đủ |
 | Email và Dashboard | Vẫn dựng file cách cũ, tối đa 500.000 dòng |
 
 File tạm nằm ở thư mục tạm của máy chủ (`hcrc-xuat-*.xlsx`), gửi xong là xoá. Còn sót do server tắt giữa chừng thì tự dọn hằng đêm.

@@ -560,7 +560,7 @@ async function runDefinitionForExport(definition, filterValues) {
   // reportEngine.js — không phụ thuộc allRows đã tải, luôn đúng dù bị cắt ở
   // EXPORT_SAFETY_CAP) — xem buildGrandTotalRow() ở trên.
   if (isDirectDbSourceType(definition) && definition.showGrandTotal) {
-    const pool = await resolveFactsPool(definition);
+    const pool = await resolveExportPool(definition);
     const grandTotal = await buildGrandTotalRow(pool, definition, filterValues);
     if (grandTotal) allRows.push(grandTotal.row);
   }

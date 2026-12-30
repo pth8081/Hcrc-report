@@ -17,17 +17,16 @@
 const { loadStoreScope, inClause } = require('./storeScope');
 const { getPool } = require('../db');
 const { getHeavyDwhPool } = require('./heavyDwhPool');
-const { fetchAllRows, describeColumns: describeEngineColumns } = require('./reportEngine');
+const { runReport, fetchGrandTotal, streamRowsBetween } = require('./reportEngine');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { loadAppUsageFlagByCardIds } = require('./customerProfileCore');
-const { applyDisplayCap, assignSttIfPresent, sumNumericField, REPORT_ROW_SAFETY_CAP: SAFETY_CAP } = require('./reportCellFormat');
+const { applyDisplayCap, assignSttIfPresent, sumNumericField, rowCapWarning, REPORT_WEB_DISPLAY_CAP } = require('./reportCellFormat');
 const { describeDateFilters, nowLabelVN } = require('./reportTitleDate');
 
 const DOMAIN = 'the_khach_hang_so_du_diem';
-// SAFETY_CAP (mirror customerProfileCore.js) — báo cáo này KHÔNG có
-// "Khoảng ngày báo cáo" bắt buộc (là danh sách SNAPSHOT thẻ, không phải
-// giao dịch theo ngày) — nếu người dùng không lọc gì, domain có thể tới
-// ~537.000+ thẻ. Trần an toàn tránh kéo cả bảng vào bộ nhớ nếu quên lọc.
+// Không lọc gì thì danh sách có hơn 537.000 thẻ. Trần riêng 1.000.000 thẻ (bản 16.4) để xuất Excel luôn đủ.
+const CARD_CAP = 1000000;
+const CARD_BATCH = 20000;
 
 // FILTER_DEFS — field = khoá filterValues trên UI (đặt tên dễ hiểu cho
 // người dùng); column = cột THẬT dùng cho reportEngine.js:resolveColumn()
@@ -71,39 +70,15 @@ function formatDateOnly(value) {
 const UNKNOWN_LABEL = '(Chưa xác định)';
 const PURCHASE_DOMAIN = 'khach_hang_giao_dich';
 
-async function runTheKhachHangReport(definition, filterValues = {}, pagination) {
-  const columns = describeColumns();
-  // Người chỉ được cấp vài siêu thị: câu lọc phải đọc hàng triệu bill nên dùng nhóm kết nối chờ lâu, và lấy hết trong 1 câu thay vì chia trang (mỗi trang lại
-  // đọc hết bill từ đầu).
-  const scope = await loadStoreScope(filterValues);
-  const pool = scope ? await getHeavyDwhPool() : await getPool('DWH');
-  const reportDefinition = { domain: DOMAIN, filters: FILTER_DEFS };
-  // Thẻ không ghi thuộc siêu thị nào: người chỉ được cấp vài siêu thị thì thấy thẻ đã mua hàng ở các siêu thị đó.
-  if (scope) {
-    reportDefinition.extraCondition = (request) => `EntityCode IN (
-      SELECT CardId FROM dwh.ReportFacts WHERE Domain = '${PURCHASE_DOMAIN}' AND ${inClause(request, "JSON_VALUE(Dimensions, '$.StkId')", scope.stkIds, 'scopeStk')})`;
-  }
-
-  // Tải TOÀN BỘ dòng khớp bộ lọc SQL (tối đa SAFETY_CAP) — PHẢI tải hết
-  // trước khi lọc "Kênh" (chỉ làm được ở tầng JS, không đẩy xuống SQL),
-  // không thể dùng phân trang SQL trực tiếp như báo cáo có "Khoảng ngày
-  // báo cáo" làm biên tự nhiên.
-  const rawRows = await fetchAllRows(pool, reportDefinition, filterValues, { cap: SAFETY_CAP, ...(scope ? { first: SAFETY_CAP } : {}) });
-  const capHit = rawRows.length >= SAFETY_CAP;
-
-  const cardIds = rawRows.map(r => r.entityCode);
+// Tra tên, số điện thoại, kênh rồi đổi sang dòng báo cáo.
+async function toCardRows(pool, cards, kenhFilter) {
+  const cardIds = cards.map(r => r.entityCode);
   const [customerInfo, appUsage] = await Promise.all([
     loadCustomerInfoByCardIds(pool, cardIds),
     loadAppUsageFlagByCardIds(pool, cardIds)
   ]);
-
-  // kenhFilter (theo yêu cầu người dùng — lọc "App"/"Thẻ") — CHỈ lọc được
-  // ở đây (sau khi đã tra loadAppUsageFlagByCardIds ở trên), KHÔNG đẩy
-  // xuống SQL được vì nguồn nằm ở CSDL khác (Loyalty_SYNC).
-  const kenhFilter = filterValues.kenh === 'app' ? true : filterValues.kenh === 'the' ? false : null;
-
   const rows = [];
-  for (const r of rawRows) {
+  for (const r of cards) {
     const usesApp = appUsage.get(r.entityCode) || false;
     if (kenhFilter !== null && usesApp !== kenhFilter) continue;
     const info = customerInfo.get(r.entityCode) || null;
@@ -119,23 +94,74 @@ async function runTheKhachHangReport(definition, filterValues = {}, pagination) 
       soDuDiem: r.measures.SoDuDiem || 0
     });
   }
+  return rows;
+}
 
-  const { rows: cappedRows, warnings } = applyDisplayCap(rows, pagination);
-  if (rows.length) {
-    const tongSoDuDiem = sumNumericField(rows, 'soDuDiem');
-    cappedRows.push({
-      maThe: `Tổng cộng (${rows.length.toLocaleString('vi-VN')} thẻ)`,
+async function runTheKhachHangReport(definition, filterValues = {}, pagination) {
+  const columns = describeColumns();
+  // Người chỉ được cấp vài siêu thị: câu lọc phải đọc hàng triệu bill nên dùng nhóm kết nối chờ lâu. Tra tên, kênh thì dùng nhóm thường: đang giữ 1 kết nối
+  // của nhóm chờ lâu mà chờ thêm kết nối nữa cùng nhóm thì nhiều người xuất cùng lúc sẽ kẹt.
+  const scope = await loadStoreScope(filterValues);
+  const lookupPool = await getPool('DWH');
+  const pool = scope ? await getHeavyDwhPool() : lookupPool;
+  const reportDefinition = { domain: DOMAIN, filters: FILTER_DEFS };
+  // Thẻ không ghi thuộc siêu thị nào: người chỉ được cấp vài siêu thị thì thấy thẻ đã mua hàng ở các siêu thị đó.
+  if (scope) {
+    reportDefinition.extraCondition = (request) => `EntityCode IN (
+      SELECT CardId FROM dwh.ReportFacts WHERE Domain = '${PURCHASE_DOMAIN}' AND ${inClause(request, "JSON_VALUE(Dimensions, '$.StkId')", scope.stkIds, 'scopeStk')})`;
+  }
+
+  // kenhFilter: lọc "App"/"Thẻ" chỉ làm được sau khi tra kênh, vì nguồn nằm ở CSDL khác (Loyalty_SYNC), không đưa vào câu SQL được.
+  const kenhFilter = filterValues.kenh === 'app' ? true : filterValues.kenh === 'the' ? false : null;
+
+  let rows; // các dòng trả về
+  let total; // số thẻ của cả danh sách
+  let tongSoDuDiem;
+  let capHit = false;
+  let warnings = [];
+  if (pagination?.capForDisplay && kenhFilter === null) {
+    // Xem trên web (bản 16.4): chỉ tải các thẻ đang hiện, tổng số thẻ và tổng điểm do SQL tính.
+    const sumDefinition = { ...reportDefinition, columns: [{ key: 'soDuDiem', formula: 'measures.SoDuDiem' }] };
+    const [page, sum] = await Promise.all([
+      runReport(pool, reportDefinition, filterValues, { page: pagination.page || 1, pageSize: REPORT_WEB_DISPLAY_CAP }),
+      fetchGrandTotal(pool, sumDefinition, filterValues, ['soDuDiem'])
+    ]);
+    rows = await toCardRows(lookupPool, page, null);
+    total = sum ? sum.rowCount : rows.length;
+    tongSoDuDiem = sum ? sum.totals.soDuDiem : 0;
+    if (total > rows.length) warnings.push(rowCapWarning(rows.length, total));
+  } else {
+    // Đọc tới đâu đổi sang dòng báo cáo tới đó: danh sách có hơn 537.000 thẻ, giữ cả dữ liệu thô thì tốn gấp mấy lần bộ nhớ.
+    const all = [];
+    let batch = [];
+    let read = 0;
+    for await (const card of streamRowsBetween(await getHeavyDwhPool(), reportDefinition, filterValues)) {
+      if (read >= CARD_CAP) { capHit = true; break; }
+      read += 1;
+      batch.push(card);
+      if (batch.length >= CARD_BATCH) {
+        for (const row of await toCardRows(lookupPool, batch, kenhFilter)) all.push(row);
+        batch = [];
+      }
+    }
+    for (const row of await toCardRows(lookupPool, batch, kenhFilter)) all.push(row);
+    total = all.length;
+    tongSoDuDiem = sumNumericField(all, 'soDuDiem');
+    ({ rows, warnings } = applyDisplayCap(all, pagination));
+  }
+  if (total) {
+    rows.push({
+      maThe: `Tổng cộng (${total.toLocaleString('vi-VN')} thẻ)`,
       soDuDiem: tongSoDuDiem,
       __isSubtotal: true,
       __isGrandTotal: true
     });
   }
-  assignSttIfPresent(cappedRows, columns);
+  assignSttIfPresent(rows, columns);
 
   const periodLabel = [...describeDateFilters(definition, filterValues), `Danh sách thẻ lấy lúc ${nowLabelVN()} (đồng bộ hàng tuần)`].join(' · ');
-  if (capHit) warnings.push('Danh sách quá dài — thu hẹp bộ lọc (Mã thẻ/Mã khách hàng/Ngày/Số dư điểm) để lấy đủ thẻ.');
 
-  return { columns, rows: cappedRows, warnings, periodLabel, rowLimit: capHit ? SAFETY_CAP : null };
+  return { columns, rows, warnings, periodLabel, rowLimit: capHit ? CARD_CAP : null };
 }
 
 module.exports = { runTheKhachHangReport, describeColumns, DOMAIN, FILTER_DEFS };

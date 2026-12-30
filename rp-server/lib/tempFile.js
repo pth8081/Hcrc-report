@@ -1,4 +1,4 @@
-// lib/tempFile.js — File tạm khi xuất báo cáo rất lớn. File của lần chạy trước còn sót (server tắt giữa chừng) thì xoá lúc khởi động.
+// lib/tempFile.js — File tạm khi xuất báo cáo rất lớn. File của lần chạy trước còn sót (server tắt giữa chừng) thì xoá theo lịch dọn hằng đêm.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

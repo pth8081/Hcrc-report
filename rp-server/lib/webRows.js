@@ -19,6 +19,12 @@ function limitForWeb(definition, result, { pageSize = REPORT_WEB_DISPLAY_CAP } =
   const { totalRows, ...rest } = result;
   const rows = result.rows || [];
   const fromRunner = (result.warnings || []).filter(isRowCapWarning);
+  const { rowLimit } = result;
+  if (rowLimit) { // dữ liệu quá lớn, runner dừng ở trần: file Excel cũng chưa đủ nên không được bảo "xuất Excel để lấy đủ"
+    const shown = cutRows(rows);
+    const text = `Đang hiện ${vnNumber(shown.filter(row => !isTotalRow(row)).length)} dòng đầu. Dữ liệu quá lớn nên báo cáo và file Excel chỉ lấy ${vnNumber(rowLimit)} dòng, chưa đủ. Hãy chọn ít ngày hơn hoặc thu hẹp bộ lọc.`;
+    return { ...rest, rows: shown, warnings: (result.warnings || []).filter(w => !isRowCapWarning(w)), rowNotice: { capped: true, text } };
+  }
   if (fromRunner.length) {
     return { ...rest, warnings: result.warnings.filter(w => !isRowCapWarning(w)), rowNotice: { capped: true, text: fromRunner.join(' ') } };
   }
@@ -37,9 +43,7 @@ function limitForWeb(definition, result, { pageSize = REPORT_WEB_DISPLAY_CAP } =
     const note = countable === dataRows ? '' : ', kể cả dòng tổng của nhóm';
     return { ...rest, rows: shown, rowNotice: { capped: true, text: rowCapWarning(shown.filter(row => !row.__isGrandTotal).length, countable, 'dòng', note) } };
   }
-  // Báo cáo có dòng nhóm mà hiện đủ thì không cần câu này (vd 4 báo cáo "Doanh thu cuối ngày").
-  const grouped = rows.some(row => row.__isSectionHeader || (row.__isSubtotal && !row.__isGrandTotal));
-  return dataRows && !grouped ? { ...rest, rowNotice: { capped: false, text: `Có ${vnNumber(dataRows)} dòng, đã hiện đủ.` } } : rest;
+  return dataRows && !definition.summaryCards ? { ...rest, rowNotice: { capped: false, text: `Có ${vnNumber(dataRows)} dòng, đã hiện đủ.` } } : rest;
 }
 
 module.exports = { limitForWeb };

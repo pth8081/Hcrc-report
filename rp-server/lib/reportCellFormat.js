@@ -332,7 +332,7 @@ const vnNumber = (n) => Number(n).toLocaleString('vi-VN');
 const ROW_CAP_PREFIX = 'Đang hiện ';
 const isRowCapWarning = (text) => typeof text === 'string' && text.startsWith(ROW_CAP_PREFIX);
 function rowCapWarning(shown, total, label = 'dòng', note = '') {
-  const tong = total === null ? 'báo cáo còn nhiều dòng chưa hiện' : `báo cáo có tổng ${vnNumber(total)} ${label}${note}`;
+  const tong = total === null ? 'báo cáo có thể còn nhiều dòng chưa hiện' : `báo cáo có tổng ${vnNumber(total)} ${label}${note}`;
   return `${ROW_CAP_PREFIX}${vnNumber(shown)} ${label} đầu, ${tong}. Bấm "Xuất Excel" để lấy đủ.`;
 }
 

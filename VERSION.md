@@ -68,7 +68,8 @@ nhiêu dòng.
 - **Trên web, mọi báo cáo** (`lib/webRows.js`): câu nhắc "Đang hiện 200 dòng đầu, báo cáo có tổng N dòng. Bấm Xuất Excel để lấy đủ", hoặc "Có N dòng, đã hiện đủ". Trước đây
   báo cáo đọc thẳng CSDL và báo cáo có dòng nhóm không báo gì. Báo cáo có dòng nhóm nay cũng cắt 200 dòng, vẫn giữ dòng Tổng cộng.
 - 4 báo cáo "Doanh thu cuối ngày" và báo cáo có biểu đồ giữ nguyên.
-- Báo cáo tự tải dữ liệu (thẻ khách hàng, voucher, truy xuất hàng hoá, tích điểm...): nâng trần 200.000 lên 500.000 dòng.
+- Báo cáo thẻ khách hàng (hơn 537.000 thẻ, trước đây cũng bị cắt ở 200.000): Excel lấy đủ, tối đa 1.000.000 thẻ. Xem trên web chỉ tải 200 thẻ đang hiện nên nhanh hơn.
+- Báo cáo tự tải dữ liệu khác (voucher, truy xuất hàng hoá, tích điểm...), email và Dashboard: nâng trần 200.000 lên 500.000 dòng. Còn vượt thì web và tiêu đề file ghi rõ là chưa đủ.
 - Cột ngày hiện dd/mm/yyyy ở web, Excel, PDF (trước đây web hiện dạng `2026-02-06T00:00:00.000Z`).
 
 ## 16.3 — Báo cáo mới "Theo dõi doanh thu MTD theo siêu thị"

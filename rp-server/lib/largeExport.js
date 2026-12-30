@@ -158,7 +158,7 @@ async function writeLargeExport({ definition: source, filters, days, total, visi
   }
 
   const zip = archiver('zip', { zlib: { level: 1 } });
-  const saved = pipeline(zip, fs.createWriteStream(filePath));
+  const saved = pipeline(zip, fs.createWriteStream(filePath, { mode: 0o600 }));
   const failed = new Promise((_, reject) => { zip.on('error', reject); });
   failed.catch(() => {});
   for (const file of template.files) zip.append(file.content, { name: file.name });

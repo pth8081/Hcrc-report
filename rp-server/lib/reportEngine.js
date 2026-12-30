@@ -593,13 +593,15 @@ async function countRowsByDay(pool, definition, filterValues) {
   return result.recordset;
 }
 
-/** Đọc lần lượt các dòng từ ngày `from` tới ngày `to`, không giữ cả kết quả trong bộ nhớ. Cùng thứ tự dòng với runReport(). */
-async function* streamRowsBetween(pool, definition, filterValues, { from, to }) {
+/** Đọc lần lượt các dòng từ ngày `from` tới ngày `to` (bỏ trống thì mọi ngày), không giữ cả kết quả trong bộ nhớ. Cùng thứ tự dòng với runReport(). */
+async function* streamRowsBetween(pool, definition, filterValues, { from, to } = {}) {
   const request = pool.request();
   const conditions = buildFilterConditions(request, definition, filterValues);
-  request.input('chunkFrom', sql.Date, from);
-  request.input('chunkTo', sql.Date, to);
-  conditions.push('EventDate BETWEEN @chunkFrom AND @chunkTo');
+  if (from) {
+    request.input('chunkFrom', sql.Date, from);
+    request.input('chunkTo', sql.Date, to);
+    conditions.push('EventDate BETWEEN @chunkFrom AND @chunkTo');
+  }
   const stream = request.toReadableStream({ highWaterMark: 2000 });
   request.query(`${matchingRowsSql(definition, conditions, 'Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt')} ORDER BY EventDate DESC, Id DESC`)
     .catch(() => {}); // lỗi đi ra theo stream

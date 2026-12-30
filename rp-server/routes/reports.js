@@ -844,21 +844,25 @@ router.post('/:reportId/export', extendExportTimeout, async (req, res, next) => 
     const { format = 'excel' } = req.body || {};
     const filters = { ...(req.body?.filters || {}), __storeScope: context.storeScope };
     // Báo cáo đọc thẳng CSDL (bản 16.4): đếm dòng trước. Nhiều dòng thì vừa đọc vừa ghi file (lib/largeExport.js) để lấy đủ, không cắt.
+    const abort = new AbortController();
+    res.on('close', () => abort.abort());
     const counted = await countDirectDbRows(definition, filters);
+    if (abort.signal.aborted) return undefined;
     if (counted && format === 'pdf') assertPdfRowLimit(counted.total);
     if (counted && format === 'excel' && counted.total >= LARGE_EXPORT_ROWS) {
       assertExportRowLimit(counted.total);
-      const abort = new AbortController();
-      res.on('close', () => abort.abort());
       const file = await exportLargeExcel({
         definition, filters, ...counted,
         visibleColumnKeys: Array.isArray(req.body?.visibleColumnKeys) && req.body.visibleColumnKeys.length ? req.body.visibleColumnKeys : null
-      }, abort.signal);
+      }, abort.signal).catch((err) => { if (abort.signal.aborted) return null; throw err; });
+      if (!file) return undefined; // người dùng đã đóng trang
       try {
         await logAction(req, { module: 'Báo cáo', actionType: 'XUAT_BAO_CAO', targetObject: req.params.reportId, description: `Xuất Excel báo cáo "${file.documentTitle}" (${file.rowCount} dòng)` });
         setDownloadName(res, `${file.fileTitle}.xlsx`);
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         await pipeline(fs.createReadStream(file.filePath), res);
+      } catch (err) {
+        if (!abort.signal.aborted) throw err;
       } finally {
         fs.rm(file.filePath, { force: true }, () => {});
       }

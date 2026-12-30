@@ -87,8 +87,8 @@ dữ liệu khách hàng cá nhân).
 ## 4. Cách kiểm tra sau khi triển khai
 
 1. Vào báo cáo "Báo cáo thẻ khách hàng" (menu "Báo cáo MKT") — không lọc
-   gì, phải ra danh sách thẻ (có thể đạt trần an toàn 500.000 dòng nếu
-   không lọc, báo cảnh báo rõ ràng — thu hẹp bộ lọc để xem đủ).
+   gì, phải ra danh sách thẻ (web hiện 200 thẻ đầu và ghi tổng số thẻ; Excel lấy đủ,
+   tối đa 1.000.000 thẻ).
 2. Lọc "Mã thẻ" = `X10000004704` (thẻ đã kiểm tra thật lúc điều tra) —
    phải ra ĐÚNG 1 dòng, "Ngày đăng ký thẻ" = `2016-11-13`.
 3. Đối chiếu trực tiếp trên DSMART16:
