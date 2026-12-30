@@ -129,23 +129,26 @@ const cellText = (raw) => { const v = extractCellValue(raw); return v === null |
 
 /**
  * Đọc cột ngày của cả file: như parseFlexibleDate(), thêm số thiếu số 0 (2027101) thì hiểu theo các dòng còn lại (lib/shortDates.js).
- * used: các số thiếu số 0 đã đọc được, route phải hỏi người nhập trước khi ghi.
+ * found: { used: các số thiếu số 0 đã đọc được, fullRows: số dòng ghi đủ ngày }. Có used thì route phải hỏi người nhập trước khi ghi.
  */
-function dateColumnReader(sheet, headerRow, col) {
-  const values = [];
-  sheet.eachRow((row, rowNumber) => { if (rowNumber > headerRow) values.push(row.getCell(col).value); });
+function dateColumnReader(sheet, headerRow, col, storeCol) {
+  const hasStore = (row) => { const v = extractCellValue(row.getCell(storeCol).value); return v !== null && v !== undefined && String(v).trim() !== ''; };
+  const values = []; // chỉ lấy dòng có mã siêu thị: dòng ghi chú, dòng tổng không dùng để đoán tháng
+  sheet.eachRow((row, rowNumber) => { if (rowNumber > headerRow && hasStore(row)) values.push(row.getCell(col).value); });
   const resolved = resolveShortDates(values.map(v => cellText(v) || parseFlexibleDate(v) || ''), parseFlexibleDate);
-  const used = new Map();
-  const read = (raw) => {
+  const found = { used: new Map(), fullRows: 0 };
+  const read = (row) => {
+    const raw = row.getCell(col).value;
     const full = parseFlexibleDate(raw);
+    if (full) { found.fullRows++; return full; }
     const text = cellText(raw);
-    const short = full ? null : resolved.get(text);
-    if (!short) return full;
-    if (!used.has(text)) used.set(text, { ...short, rows: 0 });
-    used.get(text).rows++;
+    const short = hasStore(row) ? resolved.get(text) : null;
+    if (!short) return null;
+    if (!found.used.has(text)) found.used.set(text, { ...short, rows: 0 });
+    found.used.get(text).rows++;
     return short.iso;
   };
-  return { read, used };
+  return { read, found };
 }
 
 /** Lý do không đọc được ngày, nêu đúng giá trị trong file. */
@@ -352,12 +355,12 @@ function parseLdtdDailyShape(sheet, detected) {
 
   const rows = [];
   const rowErrors = [];
-  const dates = dateColumnReader(sheet, headerRow, dateCol);
+  const dates = dateColumnReader(sheet, headerRow, dateCol, diemCol);
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber <= headerRow) return;
     const entityCodeRaw = row.getCell(diemCol).value;
     const entityCode = entityCodeRaw != null ? String(extractCellValue(entityCodeRaw)).trim() : '';
-    const dateISO = dates.read(row.getCell(dateCol).value);
+    const dateISO = dates.read(row);
     if (!entityCode && !dateISO) return; // dòng trống bỏ qua, không tính là lỗi
 
     if (!entityCode) { rowErrors.push(`Dòng ${rowNumber}: thiếu "Điểm" (mã siêu thị)`); return; }
@@ -386,7 +389,7 @@ function parseLdtdDailyShape(sheet, detected) {
     rows.push({ rowNumber, entityCode, periodMonth: new Date(`${dateISO}T00:00:00Z`), targets });
   });
 
-  return { rows, rowErrors, shortDates: dates.used, hasColumn: (key) => ['ChiTieuDoanhThu', 'ChiTieuGiaoDich'].includes(key) || (key === 'NhomDiem' && nhomDiemCol !== -1) };
+  return { rows, rowErrors, shortDates: dates.found, hasColumn: (key) => ['ChiTieuDoanhThu', 'ChiTieuGiaoDich'].includes(key) || (key === 'NhomDiem' && nhomDiemCol !== -1) };
 }
 
 // ---- (3) Định dạng "hcrc-daily" — mẫu file thật đội HCRC gửi ------------
@@ -422,12 +425,12 @@ function parseHcrcDailyShape(sheet, detected, duplicates) {
   const groups = new Map(); // "dateISO|entityCode" -> { entityCode, periodMonth, targets }
   const order = [];
   const rowErrors = [];
-  const dates = dateColumnReader(sheet, headerRow, kyCol);
+  const dates = dateColumnReader(sheet, headerRow, kyCol, maDoiTuongCol);
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber <= headerRow) return;
     const entityCodeRaw = row.getCell(maDoiTuongCol).value;
     const entityCode = entityCodeRaw != null ? String(extractCellValue(entityCodeRaw)).trim() : '';
-    const dateISO = dates.read(row.getCell(kyCol).value);
+    const dateISO = dates.read(row);
     if (!entityCode && !dateISO) return; // dòng trống bỏ qua, không tính là lỗi
 
     if (!entityCode) { rowErrors.push(`Dòng ${rowNumber}: thiếu "Mã đối tượng chứa"`); return; }
@@ -469,7 +472,7 @@ function parseHcrcDailyShape(sheet, detected, duplicates) {
 
   const rows = order.map(key => groups.get(key)).filter(g => Object.keys(g.targets).length > 0);
   // Mẫu "dài": file không có dòng của loại chỉ tiêu nào thì giữ giá trị cũ của loại đó.
-  return { rows, rowErrors, shortDates: dates.used, hasColumn: (key) => key === 'LoaiDoiTuongChua' && loaiDoiTuongCol !== -1 };
+  return { rows, rowErrors, shortDates: dates.found, hasColumn: (key) => key === 'LoaiDoiTuongChua' && loaiDoiTuongCol !== -1 };
 }
 
 // { rows: [{entityCode, periodMonth: Date, targets: {...}}], rowErrors: string[], hasColumn(key), shortDates (2 mẫu theo ngày) }

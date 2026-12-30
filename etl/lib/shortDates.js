@@ -46,8 +46,10 @@ function resolveShortDates(texts, readFull) {
   return resolved;
 }
 
-/** used: Map text -> { iso, other, rows } các số đã dùng. Trả nội dung hộp hỏi, hoặc null khi không có gì phải hỏi hay đã đồng ý. */
-function shortDateQuestion(body, used) {
+/** found: { used: Map text -> { iso, other, rows }, fullRows } do dateColumnReader() trả. Trả nội dung hộp hỏi, hoặc null khi không có gì phải hỏi hay đã đồng ý. */
+const MAX_UNSURE = 10;
+function shortDateQuestion(body, found) {
+  const used = found?.used;
   if (!used?.size || (body && body.acceptShortDates === 'true')) return null;
   const months = new Map();
   for (const [text, { iso, rows }] of [...used].sort((a, b) => (a[1].iso < b[1].iso ? -1 : 1))) {
@@ -57,11 +59,13 @@ function shortDateQuestion(body, used) {
     m.rows += rows;
     m.to = { text, date: dateVN(iso) };
   }
+  const unsure = [...used].filter(([, x]) => x.other).map(([text, x]) => `${text}: hiểu là ${dateVN(x.iso)}, cũng có thể là ${dateVN(x.other)}`);
   return {
     needsConfirm: 'shortDates',
+    isWholeFile: !found.fullRows,
     count: [...used.values()].reduce((n, x) => n + x.rows, 0),
     months: [...months.values()],
-    unsure: [...used].filter(([, x]) => x.other).slice(0, 10).map(([text, x]) => `${text}: hiểu là ${dateVN(x.iso)}, cũng có thể là ${dateVN(x.other)}`)
+    unsure: unsure.length > MAX_UNSURE ? [...unsure.slice(0, MAX_UNSURE), `... và ${unsure.length - MAX_UNSURE} số khác`] : unsure
   };
 }
 

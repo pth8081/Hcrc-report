@@ -70,9 +70,10 @@ function DuplicateQuestion({ data, onAnswer }) {
 
 // Ngày trong file thiếu số 0 (2027101): hỏi đúng tháng rồi mới nhập (etl/lib/shortDates.js).
 function ShortDateQuestion({ data, onAnswer }) {
+  const months = data.months.map(m => m.month).join(', ');
   return (
     <>
-      <h3>File này là chỉ tiêu tháng {data.months.map(m => m.month).join(', ')} đúng không?</h3>
+      <h3>{data.isWholeFile ? `File này là chỉ tiêu tháng ${months} đúng không?` : `${fmt(data.count)} dòng ghi thiếu số 0 là tháng ${months} đúng không?`}</h3>
       <p>Cột ngày của <strong>{fmt(data.count)} dòng</strong> bị thiếu số 0. Hệ thống hiểu như sau:</p>
       <ul>
         {data.months.map(m => (

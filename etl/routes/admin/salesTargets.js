@@ -302,7 +302,7 @@ router.post('/import', requireMenuEdit(menuCode), upload.single('file'), async (
     // mở lại 1 siêu thị đã đóng (xem chú thích trong lib/salesTargetsImport.js).
     await upsertSalesTargets(pool, domain, rows, req.admin.username, { preserveTrangThaiIfUnspecified: true });
     await deleteByIds(() => pool.request(), 'dwh.SalesTargets', plan.toDelete);
-    await logAction(req, { module: 'Nhập chỉ tiêu', actionType: 'NHAP_CHI_TIEU', targetObject: domain, description: `Nhập file chỉ tiêu domain "${domain}" (tháng ${months.join(', ')}): ${planText(plan)}${parsed.shortDates?.size ? '. Ngày trong file thiếu số 0, người nhập đã xác nhận tháng' : ''}` });
+    await logAction(req, { module: 'Nhập chỉ tiêu', actionType: 'NHAP_CHI_TIEU', targetObject: domain, description: `Nhập file chỉ tiêu domain "${domain}" (tháng ${months.join(', ')}): ${planText(plan)}${parsed.shortDates?.used.size ? '. Ngày trong file thiếu số 0, người nhập đã xác nhận tháng' : ''}` });
     // CẢNH BÁO (không chặn) mã EntityCode nào trong file không khớp bất kỳ
     // chi nhánh nào đang có dữ liệu đồng bộ thật — xem chú thích
     // findUnknownEntityCodes() trong lib/salesTargetsImport.js. Chạy SAU khi
