@@ -7,7 +7,6 @@ import Modal from './Modal';
 
 const vn = (n) => Number(n || 0).toLocaleString('vi-VN');
 const dateVN = (iso) => (iso || '').slice(0, 10).split('-').reverse().join('/');
-const FIELD = { display: 'grid', gap: 6 }; // chữ nằm trên ô nhập
 const LOAI = { T: 'Tích', R: 'Trả hàng', H: 'Huỷ bill', D: 'Điều chỉnh' };
 
 export default function LoyaltyPosting({ program, stores, onClose, onChanged }) {
@@ -79,8 +78,8 @@ export default function LoyaltyPosting({ program, stores, onClose, onChanged }) 
             />
             {info.khongBatDuoc && <div className="form-error"><p>{info.khongBatDuoc}</p></div>}
             {!info.khongBatDuoc && !info.hoanDiem && (
-              <div className="stacked-form" style={{ maxWidth: 'none', marginTop: 14 }}>
-                <label style={FIELD}>Ghi cho những bill nào
+              <div className="stacked-form" style={{ maxWidth: 'none' }}>
+                <label>Ghi cho những bill nào
                   <select value={phamVi} onChange={e => setPhamVi(e.target.value)}>
                     <option value="THU">Chạy thử: 1 thẻ, 1 siêu thị hoặc 1 ngày</option>
                     <option value="ALL">Mọi bill của chương trình, kể cả bill từ đầu chương trình</option>
@@ -88,17 +87,17 @@ export default function LoyaltyPosting({ program, stores, onClose, onChanged }) 
                 </label>
                 {phamVi === 'THU' && (
                   <div className="inline-actions">
-                    <label style={FIELD}>Mã thẻ<input value={thu.cardId} maxLength={20} onChange={e => setThu({ ...thu, cardId: e.target.value })} placeholder="Thẻ nhân viên" /></label>
-                    <label style={FIELD}>Siêu thị
+                    <label>Mã thẻ<input value={thu.cardId} maxLength={20} onChange={e => setThu({ ...thu, cardId: e.target.value })} placeholder="Thẻ nhân viên" /></label>
+                    <label>Siêu thị
                       <select value={thu.maDiem} onChange={e => setThu({ ...thu, maDiem: e.target.value })}>
                         <option value="">Mọi siêu thị</option>
                         {stores.map(s => <option key={s.maDiem} value={s.maDiem}>{s.maDiem} {s.tenSieuThi}</option>)}
                       </select>
                     </label>
-                    <label style={FIELD}>Ngày mua<DateInput value={thu.ngay} onChange={e => setThu({ ...thu, ngay: e.target.value })} /></label>
+                    <label>Ngày mua<DateInput value={thu.ngay} onChange={e => setThu({ ...thu, ngay: e.target.value })} /></label>
                   </div>
                 )}
-                <label style={FIELD}>Bill được cộng trên bao nhiêu điểm thì phải chờ duyệt
+                <label>Bill được cộng trên bao nhiêu điểm thì phải chờ duyệt
                   <input inputMode="numeric" value={nguong === '' ? '' : vn(nguong)} onChange={e => setNguong(e.target.value.replace(/\D/g, ''))} style={{ maxWidth: 220 }} />
                 </label>
               </div>
@@ -124,7 +123,7 @@ export default function LoyaltyPosting({ program, stores, onClose, onChanged }) 
               </>
             )}
             {info.ghiDiem && !info.hoanDiem && so('DA_GHI').dong > 0 && (
-              <details style={{ marginTop: 14 }}>
+              <details>
                 <summary>Thu lại toàn bộ điểm đã ghi của chương trình</summary>
                 <p className="form-hint">Trừ lại {vn(so('DA_GHI').diem)} điểm trên thẻ khách và không ghi thêm điểm nào của chương trình này. Không hoàn tác được. Gõ đúng tên chương trình để xác nhận.</p>
                 <div className="inline-actions">

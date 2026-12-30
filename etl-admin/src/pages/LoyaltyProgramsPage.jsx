@@ -334,7 +334,7 @@ export default function LoyaltyProgramsPage() {
         Chương trình <b>tự mở lúc 5h sáng</b> ngày bắt đầu và <b>tự đóng lúc 24h</b> ngày kết thúc.
       </p>
       <div className="form-hint" style={{ background: '#fff4d6', borderLeft: '4px solid #e0a100', padding: '8px 12px', color: '#5a4200' }}>
-        Chương trình tích điểm chạy thì mới <b>tính và lên báo cáo</b>. Điểm chỉ được <b>ghi vào DSMART khi IT bật</b> bằng nút &quot;Ghi điểm DSMART&quot; của từng chương trình.
+        Chương trình tích điểm chạy thì mới <b>tính và lên báo cáo</b>. Điểm chỉ được <b>ghi vào DSMART khi IT bật</b> ở cột &quot;Ghi vào DSMART&quot;.
         Tạm dừng hoặc sửa khai báo thì ghi điểm tự tắt, phải báo IT bật lại.
       </div>
       {error && <div className="form-error"><p>{error}</p></div>}
@@ -363,7 +363,6 @@ export default function LoyaltyProgramsPage() {
           { key: 'status', label: 'Trạng thái', render: p => (
             <><b style={{ color: STATUS[p.status].color }}>{STATUS[p.status].label}</b>{p.dangTheoDoiTra && <><br /><small>{p.hinhThuc === 'VOUCHER' ? 'Xét lại voucher' : 'Trừ điểm'} bill trả tới {dateVN(p.traDenNgay)}</small></>}</>
           ) },
-          { key: 'ghi', label: 'Ghi vào DSMART', render: p => <div style={{ minWidth: 120 }}><PostingCell p={p} /></div> },
           { key: 'hinhThuc', label: 'Hình thức tặng', render: p => (p.hinhThuc === 'VOUCHER' ? <><b style={{ color: '#a8480b' }}>Voucher</b><br /><small>Không đồng bộ DSMART</small></> : <b style={{ color: '#1f5fa8' }}>Tích điểm %</b>) },
           { key: 'dieuKien', label: 'Điều kiện', render: p => <>{p.dieuKien.map(c => <div key={c.tu} style={{ whiteSpace: 'nowrap' }}>{conditionText(c)}</div>)}<small>{p.hinhThuc === 'VOUCHER' ? 'Mỗi bill đạt được 1 voucher' : p.phanTramDsmart === null ? 'Đã gồm phần DSMART tự tích' : `Đã gồm DSMART ${vn(p.phanTramDsmart)}%`}</small></> },
           { key: 'khach', label: 'Khách áp dụng', render: p => (p.theoDanhSach ? (p.soThe ? `${vn(p.soThe)} thẻ` : <span className="form-error">Chưa có thẻ nào</span>) : p.hinhThuc === 'VOUCHER' ? 'Tất cả khách' : 'Tất cả thẻ') },
@@ -371,6 +370,7 @@ export default function LoyaltyProgramsPage() {
           { key: 'soBill', label: 'Bill đạt', render: p => vn(p.soBill) },
           { key: 'soTra', label: 'Bill trả, huỷ', render: p => vn(p.soTra) },
           { key: 'diem', label: 'Điểm / voucher còn lại', render: p => (p.hinhThuc === 'VOUCHER' ? <>{vn(p.tienVoucher)} đ<br /><small>{vn(p.soVoucher)} voucher</small></> : `${vn(p.diem)} điểm`) },
+          { key: 'ghi', label: 'Ghi vào DSMART', render: p => <PostingCell p={p} /> },
           { key: 'lastRunAt', label: 'Tính gần nhất', render: p => (
             <>{p.lastRunAt ? new Date(p.lastRunAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—'}{p.lastError && <><br /><small className="form-error">{p.lastError}</small></>}</>
           ) },
