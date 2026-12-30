@@ -57,10 +57,10 @@ async function loadCardRules(programs, bill) {
   return Object.fromEntries(recordset.map(r => [r.ProgramId, { menhGia: r.MenhGia === null ? null : Number(r.MenhGia) }]));
 }
 
-const ISSUE_COLUMNS = `Id, ProgramId, MaVoucher, MenhGia, TransNum, CONVERT(CHAR(10), BillNgay, 120) AS BillNgay, BillGio, GiaTriBill, CardId, StkId, MaDiem, SoDienThoai, UserId, Username, FullName, PhatLuc, ThuLaiLuc, ThuLaiBoi, LyDoThuLai`;
+const ISSUE_COLUMNS = `Id, ProgramId, MaVoucher, MenhGia, TransNum, CONVERT(CHAR(10), BillNgay, 120) AS BillNgay, BillGio, GiaTriBill, CardId, StkId, MaDiem, SoDienThoai, QuyTac, UserId, Username, FullName, PhatLuc, ThuLaiLuc, ThuLaiBoi, LyDoThuLai`;
 const toIssue = (r) => ({
   id: Number(r.Id), programId: r.ProgramId, maVoucher: r.MaVoucher, menhGia: Number(r.MenhGia), transNum: r.TransNum || '', billNgay: r.BillNgay, billGio: r.BillGio, giaTriBill: r.GiaTriBill === null ? null : Number(r.GiaTriBill),
-  cardId: r.CardId, stkId: r.StkId, maDiem: r.MaDiem, soDienThoai: r.SoDienThoai, userId: r.UserId, username: r.Username, nguoiPhat: r.FullName || r.Username,
+  cardId: r.CardId, stkId: r.StkId, maDiem: r.MaDiem, soDienThoai: r.SoDienThoai, quyTac: r.QuyTac, userId: r.UserId, username: r.Username, nguoiPhat: r.FullName || r.Username,
   phatLuc: r.PhatLuc, thuLaiLuc: r.ThuLaiLuc, thuLaiBoi: r.ThuLaiBoi, lyDoThuLai: r.LyDoThuLai
 });
 
@@ -77,10 +77,10 @@ async function insertIssue(x) {
     await (await getPool('RP')).request()
       .input('programId', sql.Int, x.programId).input('ma', sql.VarChar(24), x.maVoucher).input('menhGia', sql.BigInt, x.menhGia).input('bill', sql.VarChar(20), x.transNum)
       .input('ngay', sql.Date, x.billNgay).input('gio', sql.VarChar(5), x.billGio).input('giaTri', sql.BigInt, x.giaTriBill).input('card', sql.VarChar(20), x.cardId || '')
-      .input('stk', sql.VarChar(20), x.stkId).input('diem', sql.NVarChar(20), x.maDiem).input('sdt', sql.VarChar(15), x.soDienThoai)
+      .input('stk', sql.VarChar(20), x.stkId).input('diem', sql.NVarChar(20), x.maDiem).input('sdt', sql.VarChar(15), x.soDienThoai).input('quyTac', sql.VarChar(40), x.quyTac)
       .input('userId', sql.Int, x.userId).input('username', sql.NVarChar(100), x.username).input('fullName', sql.NVarChar(200), x.fullName || null)
-      .query(`INSERT INTO app.VoucherIssues (ProgramId, MaVoucher, MenhGia, TransNum, BillNgay, BillGio, GiaTriBill, CardId, StkId, MaDiem, SoDienThoai, UserId, Username, FullName)
-        VALUES (@programId, @ma, @menhGia, @bill, @ngay, @gio, @giaTri, @card, @stk, @diem, @sdt, @userId, @username, @fullName)`);
+      .query(`INSERT INTO app.VoucherIssues (ProgramId, MaVoucher, MenhGia, TransNum, BillNgay, BillGio, GiaTriBill, CardId, StkId, MaDiem, SoDienThoai, QuyTac, UserId, Username, FullName)
+        VALUES (@programId, @ma, @menhGia, @bill, @ngay, @gio, @giaTri, @card, @stk, @diem, @sdt, @quyTac, @userId, @username, @fullName)`);
     return 'ok';
   } catch (err) {
     if (err.number !== 2601 && err.number !== 2627) throw err;

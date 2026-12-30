@@ -7,7 +7,7 @@ const { nowVn, loadPrograms, loadStoreLookup } = require('../lib/loyaltyStore');
 const { LATE_DAYS, addDays, closeDay, lastMinute, statusOf, needsJob, canFinalize, earnRow, reversalRows, openAt } = require('../lib/loyaltyCalc');
 const { attachCards } = require('../lib/loyaltyCards');
 const { attachBalances, keepBalances } = require('../lib/loyaltyBalance');
-const { fetchRetailBills, fetchCancelledRetail, mergeBills, countsAllBills } = require('../lib/loyaltyRetailBills');
+const { READ_TIMEOUT_MS, fetchRetailBills, fetchCancelledRetail, mergeBills, countsAllBills } = require('../lib/loyaltyRetailBills');
 const { logWarn } = require('../lib/systemLog');
 
 const RECHECK_DAYS = LATE_DAYS; // đọc lại bill của chừng này ngày gần nhất, phòng bill sửa sau khi in hoặc về chậm
@@ -210,7 +210,7 @@ async function saveLedger(pool, oldRows, newRows, programs, finalized, startedAt
     for (const rows of chunk(changed, INSERT_BATCH)) await insertBatch(tx, rows);
     for (const p of programs) {
       await new sql.Request(tx).input('id', sql.Int, p.id).input('v', sql.Int, p.phienBan).input('chot', sql.Bit, finalized.has(p.id) ? 1 : 0).input('docLuc', sql.DateTime2, startedAt).query(`
-        UPDATE dwh.LoyaltyPrograms SET LastRunAt = @docLuc, LastError = NULL, PhienBanDaTinh = CASE WHEN IsActive = 1 THEN @v ELSE PhienBanDaTinh END, DaChot = CASE WHEN @chot = 1 THEN 1 ELSE DaChot END WHERE Id = @id`);
+        UPDATE dwh.LoyaltyPrograms SET LastRunAt = @docLuc, LastError = NULL, DaDocMoiBill = CASE WHEN IsActive = 1 AND HinhThuc = 'VOUCHER' THEN 1 ELSE DaDocMoiBill END, PhienBanDaTinh = CASE WHEN IsActive = 1 THEN @v ELSE PhienBanDaTinh END, DaChot = CASE WHEN @chot = 1 THEN 1 ELSE DaChot END WHERE Id = @id`);
     }
     await tx.commit();
   } catch (err) {
@@ -249,12 +249,17 @@ async function runLoyaltyJob(job) {
     const state = await fetchSourceState(srcPool);
     if (!state.firstDay) throw new Error('Sổ điểm CRDTRANS trên DSMART đang trống, chưa tính được.');
     let ledger = await loadLedger(pool, ids);
-    const allBills = programs.some(countsAllBills);
-    const fromDay = readFrom(programs, state, programs.filter(p => countsAllBills(p) && !ledger.some(r => r.programId === p.id && r.cardId === '')));
-    const [bills, cancelled, storeLookup] = await Promise.all([fetchBills(srcPool, fromDay), (allBills ? fetchCancelledRetail : fetchCancelled)(srcPool, state.firstDay), loadStoreLookup()]);
+    const coVoucher = programs.some(p => p.hinhThuc === 'VOUCHER');
+    const fromDay = readFrom(programs, state, programs.filter(p => countsAllBills(p) && p.isActive && !p.daChot && !p.daDocMoiBill));
+    const [bills, cancelled, storeLookup] = await Promise.all([fetchBills(srcPool, fromDay), fetchCancelled(srcPool, state.firstDay), loadStoreLookup()]);
     let retail = bills;
+    let cancelledRetail = cancelled;
     try {
-      if (allBills) retail = mergeBills(bills, await fetchRetailBills(srcPool, fromDay, state.now.slice(0, 10)));
+      if (coVoucher) {
+        const { pool: slowPool } = await getConnection(job.DataSourceId, { requestTimeout: READ_TIMEOUT_MS });
+        cancelledRetail = await fetchCancelledRetail(slowPool, state.firstDay);
+        retail = mergeBills(bills, await fetchRetailBills(slowPool, fromDay, state.now.slice(0, 10)));
+      }
     } catch (err) { // không đọc được bill không quẹt thẻ thì chỉ chương trình voucher dừng lượt này, tích điểm vẫn tính tiếp
       const others = programs.filter(p => p.hinhThuc !== 'VOUCHER');
       if (!others.length) throw err;
@@ -272,7 +277,7 @@ async function runLoyaltyJob(job) {
       if (!own.length) return [];
       const result = computeLedger({
         programs: own, ledger: ledger.filter(r => r.hinhThuc === hinhThuc), ownedElsewhere: await loadOwnedElsewhere(pool, ids, fromDay, hinhThuc),
-        storeOf: (stk) => storeLookup.get(stk), source: { ...state, fromDay, bills: hinhThuc === 'VOUCHER' ? retail : bills, cancelled }
+        storeOf: (stk) => storeLookup.get(stk), source: { ...state, fromDay, ...(hinhThuc === 'VOUCHER' ? { bills: retail, cancelled: cancelledRetail } : { bills, cancelled }) }
       });
       warnings.push(...result.warnings);
       return result.rows;

@@ -5,12 +5,13 @@ const { getVoucherPool, fetchByCardId, blockReason, normalizeCardId } = require(
 const { expiryMoment } = require('./voucherExpiry');
 
 const MAX_BILLS = 20;
+const FULL_NUMBER = 18; // số bill đủ, vd 001002212612000101
 const text = (v) => String(v ?? '').trim();
 const bind = (request, prefix, values) => values.map((v, i) => { request.input(`${prefix}${i}`, sql.VarChar(40), v); return `@${prefix}${i}`; }).join(', ');
 
-/** { found, maVoucher, menhGia, chan: null | 'USED' | 'NOT_ACTIVE' | 'EXPIRED', hanDung }. */
-async function lookupVoucher(code) {
-  const maVoucher = normalizeCardId(text(code).toUpperCase());
+/** exact: mã đã lấy từ CSDL, không phải mã máy quét nên không có chữ C thừa để bỏ. Trả { found, maVoucher, menhGia, chan: null | 'USED' | 'NOT_ACTIVE' | 'EXPIRED', hanDung }. */
+async function lookupVoucher(code, exact = false) {
+  const maVoucher = exact ? text(code).toUpperCase() : normalizeCardId(text(code).toUpperCase());
   const row = await fetchByCardId(await getVoucherPool(), maVoucher);
   if (!row) return { found: false, maVoucher };
   const han = expiryMoment(row.DUE_DATE);
@@ -39,12 +40,14 @@ const toBill = (r) => ({
  */
 async function lookupBills({ so, stkIds, from }) {
   const pool = await getVoucherPool();
+  // Đủ cả số bill (lúc lưu) thì tìm đúng số để dùng được index; chỉ có số cuối thì phải quét bill từ ngày `from`.
+  const match = so.length >= FULL_NUMBER ? 'TRANS_NUM = @so' : 'RIGHT(RTRIM(TRANS_NUM), LEN(@so)) = @so';
   const request = pool.request().input('so', sql.VarChar(40), so).input('from', sql.Date, from).input('ma', sql.Char(3), '221');
   const { recordset } = await request.query(`
     SELECT TOP ${MAX_BILLS} ${COLUMNS}
     FROM (
       SELECT TRANS_NUM, TRAN_DATE, TRAN_TIME, STATUS, ROW_NUMBER() OVER (PARTITION BY TRANS_NUM ORDER BY IDX) AS Rn
-      FROM dbo.TRANSHDR WITH (NOLOCK) WHERE TRAN_DATE >= @from AND TRANS_CODE = '221' AND RIGHT(RTRIM(TRANS_NUM), LEN(@so)) = @so
+      FROM dbo.TRANSHDR WITH (NOLOCK) WHERE TRAN_DATE >= @from AND TRANS_CODE = '221' AND ${match}
     ) h ${AMOUNT_SQL}
     WHERE h.Rn = 1 AND s.StkId IN (${bind(request, 'stk', stkIds)}) ORDER BY h.TRAN_DATE DESC, h.TRAN_TIME DESC`);
   const bills = recordset.map(toBill);

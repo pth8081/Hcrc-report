@@ -42,7 +42,7 @@ async function callInternal(path, body) {
   const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
   if (!res.ok) {
     const err = new Error(data?.error || `api-server trả lỗi ${res.status}`);
-    if (res.status >= 500) err.isServiceUnavailable = true;
+    if (res.status >= 500 || [401, 403, 404].includes(res.status)) err.isServiceUnavailable = true; // sai INTERNAL_API_SECRET, chặn IP, hoặc api-server chưa lên bản mới
     throw err;
   }
   return data;
@@ -52,7 +52,7 @@ async function callInternal(path, body) {
 const pushStockAlertThresholds = (rows, importedBy, options = {}) => callInternal('stock-alert-thresholds', { rows, importedBy, ...options });
 
 // Tra voucher và bill trên DSMART, chỉ đọc — xem api-server/lib/voucherIssueLookup.js.
-const lookupVoucher = (code) => callInternal('voucher-issue/voucher', { code });
+const lookupVoucher = (code, { exact = false } = {}) => callInternal('voucher-issue/voucher', { code, exact });
 const lookupBills = async (query) => (await callInternal('voucher-issue/bills', query)).bills;
 const listAppRedeemed = async (query) => (await callInternal('voucher-issue/app-redeemed', query)).vouchers;
 

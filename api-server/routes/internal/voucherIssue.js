@@ -14,9 +14,9 @@ const handle = (fn) => async (req, res, next) => {
   try { await fn(req, res, req.body || {}); } catch (err) { if (err instanceof ConfigError) res.status(503).json({ error: err.message }); else next(err); }
 };
 
-router.post('/voucher', handle(async (req, res, { code }) => {
+router.post('/voucher', handle(async (req, res, { code, exact }) => {
   if (!CODE_RE.test(code || '')) return bad(res);
-  res.json(await lookupVoucher(code));
+  res.json(await lookupVoucher(code, exact === true));
 }));
 
 router.post('/bills', handle(async (req, res, { so, stkIds, from }) => {

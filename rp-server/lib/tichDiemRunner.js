@@ -43,7 +43,7 @@ function toProgram(r) {
   const denNgay = r.KetThucLuc && r.KetThucLuc.slice(0, 10) < r.DenNgay ? r.KetThucLuc.slice(0, 10) : r.DenNgay;
   return {
     id: r.Id, name: r.Name, hinhThuc: r.HinhThuc, tuNgay: r.TuNgay, denNgayKhai: r.DenNgay, denNgay, ketThucLuc: r.KetThucLuc || null, phamVi: r.PhamVi, maDiemList: r.MaDiemList || '', theoDanhSach: !!r.TheoDanhSach,
-    dieuKien: JSON.parse(r.DieuKienJson), phanTramDsmart: r.PhanTramDsmart === null ? null : Number(r.PhanTramDsmart), diemToiDa: r.DiemToiDa || null, emails: r.Emails, soNgayTra: r.SoNgayTra, soNgayNhan: r.SoNgayNhan, batBuocBill: !!r.BatBuocBill, daiVoucher: r.DaiVoucherJson ? JSON.parse(r.DaiVoucherJson) : [], isActive: !!r.IsActive, daMo: !!r.DaMo,
+    dieuKien: JSON.parse(r.DieuKienJson), phanTramDsmart: r.PhanTramDsmart === null ? null : Number(r.PhanTramDsmart), diemToiDa: r.DiemToiDa || null, emails: r.Emails, soNgayTra: r.SoNgayTra, soNgayNhan: r.SoNgayNhan, batBuocBill: !!r.BatBuocBill, doiSoatTu: r.DoiSoatTuNgay && r.DoiSoatTuNgay > r.TuNgay ? r.DoiSoatTuNgay : r.TuNgay, daiVoucher: r.DaiVoucherJson ? JSON.parse(r.DaiVoucherJson) : [], isActive: !!r.IsActive, daMo: !!r.DaMo,
     lastRunAt: r.LastRunAt, lastError: r.LastError
   };
 }
@@ -52,7 +52,7 @@ async function loadPrograms() {
   const pool = await getPool('DWH');
   const result = await pool.request().query(`
     SELECT Id, Name, CONVERT(CHAR(10), StartDate, 120) AS TuNgay, CONVERT(CHAR(10), EndDate, 120) AS DenNgay, CONVERT(CHAR(16), KetThucLuc, 120) AS KetThucLuc, PhamVi, MaDiemList, TheoDanhSach, HinhThuc,
-      DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, SoNgayNhan, DaiVoucherJson, BatBuocBill, IsActive, DaMo, LastRunAt, LastError FROM dwh.LoyaltyPrograms ORDER BY StartDate DESC, Id DESC`);
+      DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, SoNgayNhan, DaiVoucherJson, BatBuocBill, CONVERT(CHAR(10), DoiSoatTuNgay, 120) AS DoiSoatTuNgay, IsActive, DaMo, LastRunAt, LastError FROM dwh.LoyaltyPrograms ORDER BY StartDate DESC, Id DESC`);
   return result.recordset.map(toProgram);
 }
 
@@ -78,14 +78,14 @@ async function loadSelectedProgram(filterValues) {
   return program;
 }
 
-/** Bỏ trống ngày = cả chương trình, gồm cả những ngày sau khi đóng còn trừ điểm bill trả. */
+/** Bỏ trống ngày = cả chương trình, gồm cả những ngày sau khi đóng còn trừ điểm bill trả. Chương trình voucher thì tới hôm nay: khách tiêu voucher sau khi chương trình đóng. */
 function resolveRange(program, eventDate) {
   const { from, to } = eventDate && typeof eventDate === 'object' ? eventDate : {};
   const today = nowVn().slice(0, 10);
   const end = new Date(`${program.denNgay}T00:00:00Z`);
   end.setUTCDate(end.getUTCDate() + Math.max(program.soNgayTra, 1) + LATE_DAYS);
   const lastDay = end.toISOString().slice(0, 10);
-  const defaultTo = today < program.tuNgay ? program.tuNgay : (today < lastDay ? today : lastDay);
+  const defaultTo = today < program.tuNgay ? program.tuNgay : (today < lastDay || isVoucher(program) ? today : lastDay);
   const range = { from: from || program.tuNgay, to: to || defaultTo };
   if (range.from > range.to) range[from ? 'to' : 'from'] = from ? range.from : range.to;
   return range;
@@ -290,7 +290,8 @@ async function programRows(p, mapping, mail, thucTe) {
     ...(tangVoucher ? [
       { thongTin: 'Dải mã voucher', noiDung: p.daiVoucher.map(d => (d.tu === d.den ? d.tu : `${d.tu} đến ${d.den}`)).join('; ') || 'Chưa khai' },
       { thongTin: 'Khách được nhận voucher', noiDung: `Trong vòng ${p.soNgayNhan} ngày sau khi mua, tại siêu thị đã mua` },
-      { thongTin: 'Số bill khi phát voucher', noiDung: p.batBuocBill ? 'Thu ngân bắt buộc nhập' : 'Không bắt buộc nhập' }
+      { thongTin: 'Số bill khi phát voucher', noiDung: p.batBuocBill ? 'Thu ngân bắt buộc nhập' : 'Không bắt buộc nhập' },
+      { thongTin: 'Đối soát phát voucher', noiDung: `Từ ngày ${formatDateVN(p.doiSoatTu, '/')}` }
     ] : []),
     { thongTin: 'Email người quản lý', noiDung: p.emails },
     { thongTin: 'Email gần nhất', noiDung: mail },
@@ -412,7 +413,8 @@ async function runHandoutSheet({ base, sheet, handout, range, filterValues, pagi
   const capped = applyDisplayCap(rows, pagination);
   const out = [...capped.rows];
   if (!problems && rows.length) out.push({ nguoiPhat: 'Tổng cộng', ...phat.personTotal(rows), __isSubtotal: true, __isGrandTotal: true });
-  if (problems && !rows.length) warnings.push('Không có vấn đề nào trong khoảng ngày này: bill nào được tặng cũng đã phát, không có voucher bị tiêu mà chưa phát.');
+  if (problems && !rows.length) warnings.push(filterValues.tinhTrangPhat || filterValues.maThe || !handout.duSoVoucher ? 'Không có dòng nào khớp với các ô lọc đang chọn.' : 'Không có vấn đề nào trong khoảng ngày này: bill nào được tặng cũng đã phát, không có voucher bị tiêu mà chưa phát.');
+  if (!problems && filterValues.tinhTrangPhat) warnings.push('Ô "Tình trạng phát voucher" không áp dụng cho sheet này.');
   assignSttIfPresent(out, columns);
   return { ...base, columns, rows: out, ...TALL_PDF_HEADER, warnings: [...warnings, ...capped.warnings], rowLimit: null };
 }
@@ -451,6 +453,7 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
     const n = items.filter(i => i.loai === 'khongBill').length;
     if (n) warnings.push(`Có ${vn(n)} voucher phát mà thu ngân không nhập số bill, nên trong các bill ghi "Chưa phát" có thể có bill đã nhận voucher rồi. Muốn đối chiếu đúng thì bật "Bắt buộc thu ngân nhập số bill" ở trang ETL "Chương trình tích điểm".`);
   }
+  if (tangVoucher && filterValues.tinhTrangPhat && !['chiTiet', 'doiChieu', 'theoNguoiPhat'].includes(sheet.value)) warnings.push('Ô "Tình trạng phát voucher" không áp dụng cho sheet này.');
   if (VOUCHER_ONLY_SHEETS.has(sheet.value)) return runHandoutSheet({ base, sheet, handout, range, filterValues, pagination, warnings });
 
   const thucTe = tangVoucher ? null : await loadActualDsmart(program);

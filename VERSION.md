@@ -66,8 +66,8 @@ Người dùng xác nhận demo 30/12/2026. Chỉ dùng cho chương trình tặ
 - **Chương trình tặng voucher tính cả khách không có thẻ.** Trước đây chỉ tính bill quẹt thẻ. Chương trình tích điểm không đổi.
 - **Báo cáo đổi tên** thành "Chương trình tặng voucher - tích điểm khách hàng". Thêm sheet "Đối chiếu phát voucher", "Theo người phát", các cột tình trạng phát và ô lọc "Tình trạng phát voucher".
 - **Email 7h30 sáng** của chương trình voucher là kết quả đối soát ngày hôm trước.
-- ETL, trang "Chương trình tích điểm": khai dải mã voucher, số ngày khách được nhận, bắt buộc nhập số bill.
-- CSDL: 3 cột mới ở `dwh.LoyaltyPrograms`, bảng mới `app.VoucherIssues`, menu mới `phat-voucher`. Chi tiết: `bc-tich-diem.md` mục 1.13.
+- ETL, trang "Chương trình tích điểm": khai dải mã voucher, số ngày khách được nhận, ngày bắt đầu đối soát, bắt buộc nhập số bill.
+- CSDL: 5 cột mới ở `dwh.LoyaltyPrograms`, bảng mới `app.VoucherIssues`, menu mới `phat-voucher`. Chi tiết: `bc-tich-diem.md` mục 1.13.
 
 ## 16.9 — Trang nhập chỉ tiêu: nút xoá nằm trên đầu bảng, "Thay toàn bộ" thay đúng cả danh sách
 

@@ -4,7 +4,8 @@
 const { sql } = require('../db');
 const { addDays } = require('./loyaltyCalc');
 
-const CHUNK_DAYS = 8; // STRANS có hàng triệu dòng 1 tháng, đọc từng đoạn để không chạm giới hạn 30 giây của kết nối
+const CHUNK_DAYS = 4; // STRANS có hàng triệu dòng 1 tháng, đọc từng đoạn
+const READ_TIMEOUT_MS = 120000;
 const text = (v) => String(v ?? '').trim();
 
 const BILL_SQL = `
@@ -46,7 +47,7 @@ async function fetchCancelledRetail(srcPool, fromDay) {
 /** Bill có trong sổ điểm thì giữ số của sổ điểm (tiền khách trả, giờ, số điểm); còn lại lấy từ dòng hàng. */
 const mergeBills = (cardBills, retailBills) => new Map([...retailBills, ...cardBills]);
 
-/** Chương trình này tính cả bill không quẹt thẻ. Khai theo danh sách thẻ thì không, vì phải có mã thẻ mới biết khách nào. */
+/** Chương trình này tặng cả bill không quẹt thẻ. Khai theo danh sách thẻ thì không, nhưng vẫn phải đọc bill trả không quẹt thẻ của các bill đã tặng. */
 const countsAllBills = (program) => program.hinhThuc === 'VOUCHER' && !program.theoDanhSach;
 
-module.exports = { fetchRetailBills, fetchCancelledRetail, mergeBills, countsAllBills };
+module.exports = { READ_TIMEOUT_MS, fetchRetailBills, fetchCancelledRetail, mergeBills, countsAllBills };

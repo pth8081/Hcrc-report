@@ -1,6 +1,8 @@
 // lib/voucherIssueRules.js — Bill này được phát voucher bao nhiêu (bản 17.0, bc-tich-diem.md mục 1.13). Không đọc ghi CSDL.
 // Quầy phát NGAY lúc khách mua, trong khi job tích điểm 5 phút mới tính 1 lần, nên phải tự xét ở đây. Kết quả phải GIỐNG etl/lib/loyaltyCalc.js
 // (storeInScope, cardRule, voucherOf, chooseProgram, reversalRows): sửa thì sửa cả 2, nếu không báo cáo sẽ ghi "phát sai mệnh giá".
+const crypto = require('crypto');
+
 const OPEN_TIME = '05:00';
 
 const vn = (n) => Number(n).toLocaleString('vi-VN');
@@ -108,6 +110,12 @@ function decideGift({ programs, bill, owned, maDiem, loaiChuoi, cardRules, today
   return { ok: true, program, menhGia, giaTriCon: conTien };
 }
 
+/** Dấu của các điều kiện quyết định bill nào được bao nhiêu, ghi kèm mỗi lần phát. */
+const rulesHash = (p) => crypto.createHash('sha1').update(JSON.stringify([p.dieuKien, p.phamVi, p.maDiemList, p.theoDanhSach])).digest('hex');
+
+/** Tờ này nằm trong dải mã của 1 chương trình KHÁC đang phát. */
+const inOtherRanges = (open, program, ma) => open.some(p => p.id !== program.id && inRanges(p.daiVoucher, ma));
+
 /**
  * Phát không nhập số bill (chương trình không bắt buộc): tìm chương trình theo dải mã của voucher, rồi theo mệnh giá. open: các chương trình đang phát ở siêu thị này.
  * Không biết bill nào nên không xét được điều kiện giá trị bill.
@@ -125,4 +133,4 @@ function programWithoutBill(open, voucher) {
   return { ok: true, program: fit[0], menhGia: voucher.menhGia };
 }
 
-module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill };
+module.exports = { vn, dateVN, addDays, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, rulesHash, inOtherRanges };

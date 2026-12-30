@@ -10,7 +10,7 @@ import { MAX_PREVIEW_DAYS, addDays, countDays, mergePreview, splitByMonth, today
 
 const EMPTY_CONDITION = { tu: '', den: '', phanTram: '', menhGia: '' };
 const ANY_AMOUNT = { tu: '0', den: '', phanTram: '', menhGia: '' };
-const EMPTY_FORM = { name: '', hinhThuc: 'DIEM', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], theoDanhSach: false, emails: '', soNgayTra: '7', soNgayNhan: '7', batBuocBill: false, daiVoucher: [], diemToiDa: '', phanTramDsmart: '', dieuKien: [EMPTY_CONDITION] };
+const EMPTY_FORM = { name: '', hinhThuc: 'DIEM', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], theoDanhSach: false, emails: '', soNgayTra: '7', soNgayNhan: '7', batBuocBill: false, doiSoatTuNgay: '', daiVoucher: [], diemToiDa: '', phanTramDsmart: '', dieuKien: [EMPTY_CONDITION] };
 const STATUS = {
   CHO: { label: 'Chờ tới ngày', color: '#8a6d00' }, CHAY: { label: 'Đang chạy', color: '#1b7a3d' },
   DUNG: { label: 'Tạm dừng', color: '#8a6d00' }, DONG: { label: 'Đã đóng', color: '#5a6672' }
@@ -31,7 +31,7 @@ function MoneyInput({ value, onChange, ...rest }) {
 
 function toForm(p) {
   return {
-    name: p.name, hinhThuc: p.hinhThuc, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, theoDanhSach: p.theoDanhSach, emails: p.emails, soNgayTra: String(p.soNgayTra), soNgayNhan: String(p.soNgayNhan), batBuocBill: p.batBuocBill, daiVoucher: p.daiVoucher,
+    name: p.name, hinhThuc: p.hinhThuc, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, theoDanhSach: p.theoDanhSach, emails: p.emails, soNgayTra: String(p.soNgayTra), soNgayNhan: String(p.soNgayNhan), batBuocBill: p.batBuocBill, doiSoatTuNgay: p.doiSoatTuNgay, daiVoucher: p.daiVoucher,
     diemToiDa: p.diemToiDa ? String(p.diemToiDa) : '',
     phanTramDsmart: p.phanTramDsmart === null ? '' : String(p.phanTramDsmart).replace('.', ','),
     dieuKien: p.dieuKien.map(c => ({ tu: String(c.tu), den: c.den === null ? '' : String(c.den), phanTram: String(c.phanTram ?? '').replace('.', ','), menhGia: String(c.menhGia ?? '') }))
@@ -141,7 +141,7 @@ export default function LoyaltyProgramsPage() {
   const clearPreview = () => { previewRun.current += 1; setPreview(null); };
   const set = (patch) => {
     setForm(f => ({ ...f, ...patch }));
-    if (Object.keys(patch).some(k => !['name', 'emails', 'soNgayTra', 'soNgayNhan', 'batBuocBill', 'daiVoucher'].includes(k))) clearPreview(); // các ô này không đổi kết quả tính thử
+    if (Object.keys(patch).some(k => !['name', 'emails', 'soNgayTra', 'soNgayNhan', 'batBuocBill', 'doiSoatTuNgay', 'daiVoucher'].includes(k))) clearPreview(); // các ô này không đổi kết quả tính thử
   };
   const setRangePart = (patch) => { setRange(r => ({ ...r, ...patch })); clearPreview(); };
   const setCondition = (i, patch) => set({ dieuKien: form.dieuKien.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
@@ -511,6 +511,12 @@ export default function LoyaltyProgramsPage() {
               </label>
             </div>
             <p className="form-hint">Tính từ ngày mua. Khách quên lấy voucher thì trong số ngày này mang bill quay lại vẫn được phát. Nhập 0 là chỉ phát trong ngày mua. Để trống là 7 ngày.</p>
+            <div className="inline-actions">
+              <label>Đối soát phát voucher từ ngày (không bắt buộc)
+                <DateInput value={form.doiSoatTuNgay} onChange={e => set({ doiSoatTuNgay: e.target.value })} />
+              </label>
+            </div>
+            <p className="form-hint">Để trống là từ ngày bắt đầu chương trình. Chọn ngày thu ngân bắt đầu dùng trang &quot;Phát voucher&quot; nếu trước đó đã phát mà chưa nhập, để báo cáo không ghi nhầm các bill cũ là chưa phát.</p>
             <label className="checkbox-row" style={{ display: 'flex' }}>
               <input type="checkbox" checked={form.batBuocBill} onChange={e => set({ batBuocBill: e.target.checked })} />
               Bắt buộc thu ngân nhập số bill khi phát voucher

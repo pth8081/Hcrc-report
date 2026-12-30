@@ -89,7 +89,7 @@ Ví dụ: DSMART 1%, điều kiện 1 từ 500.000 đến dưới 1.000.000 đư
 | Tắt job ở trang "Đồng bộ" | Dừng hẳn mọi việc, kể cả trừ điểm bill trả. Hệ thống không tự bật lại, trừ khi có chương trình khác tới giờ mở. Bật lại thì tính bù |
 
 Sửa điều kiện, % DSMART, siêu thị, điểm tối đa khi chương trình đang chạy: mọi bill từ đầu chương trình được tính lại. Không sửa được khi chương trình bắt đầu từ tháng trước, vì DSMART16 chỉ giữ bill tháng này.
-Chương trình đã đóng chỉ sửa được tên và email.
+Chương trình đã đóng chỉ sửa được tên, email và khung "Phát voucher ở quầy thu ngân" (mục 1.13).
 Xoá 1 chương trình thì bill của nó được xét lại cho các chương trình khác đang chạy cùng lúc.
 Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích vẫn giữ, bill mới không tính.
 
@@ -137,7 +137,7 @@ Xem ước tính ngày cũ thì là giờ lấy bill của khách về kho dữ 
 Ở trang ETL "Chương trình tích điểm", cuối khung khai báo. Chọn **dải ngày lấy bill** (tối đa 366 ngày, tới hôm nay), hệ thống áp điều kiện đang khai vào bill thật của dải ngày đó. Không cần lưu chương trình, không ghi gì.
 
 - **Bill lấy ở đâu:** bill tháng này đọc trên DSMART16. Bill các tháng cũ đọc trong kho dữ liệu (domain `khach_hang_giao_dich`, cùng nguồn với "Báo cáo chân dung khách hàng"), giá trị bill gồm VAT.
-- Chỉ bill bán lẻ có quẹt thẻ, ở các siêu thị áp dụng, không tính Kho và bill đã huỷ. Tính cả ngày, không cắt mốc 5h sáng.
+- Chỉ bill bán lẻ, ở các siêu thị áp dụng. Chương trình tích điểm và chương trình theo danh sách thẻ: chỉ bill có quẹt thẻ. Chương trình tặng voucher cho tất cả khách: mọi bill, không tính Kho và bill đã huỷ. Tính cả ngày, không cắt mốc 5h sáng.
 - **Tháng cũ không còn số điểm DSMART của từng bill**, nên phần DSMART = giá trị bill x % DSMART đã khai; để trống ô đó thì lấy 1%.
 - **Trừ lại khi khách trả hàng (ước tính)** = chương trình cộng thêm x (giá trị bill trả / giá trị bill mua) của các bill có thẻ trong dải ngày. Không xét ô "Cho trả hàng trong bao nhiêu ngày".
 - **Trung bình 1 ngày** = (cộng thêm - trừ lại) / số ngày **có số liệu**.
@@ -148,7 +148,7 @@ Vì sao 2 dải ngày giống nhau có thể lệch vài điểm giữa tháng n
 
 ### 1.8. Xem ước tính theo ngày quá khứ trên báo cáo (bản 15.2)
 
-Trong "Chương trình tặng voucher - tích điểm khách hàng", chọn chương trình và **khoảng ngày nằm trọn trước ngày bắt đầu** (tối đa 31 ngày một lần và 400.000 bill quẹt thẻ; cần dài hơn thì dùng "Tính thử" ở trang ETL, mục 1.7). Báo cáo áp điều kiện, % DSMART, siêu thị, điểm tối đa của chương trình vào bill cũ, ra đủ 4 sheet: từng bill, từng khách, từng siêu thị. Tiêu đề và tên file có chữ **"Ước tính"**.
+Trong "Chương trình tặng voucher - tích điểm khách hàng", chọn chương trình và **khoảng ngày nằm trọn trước ngày bắt đầu** (tối đa 31 ngày một lần và 400.000 bill quẹt thẻ, hoặc 800.000 bill với chương trình voucher tính cả khách không có thẻ; cần dài hơn thì dùng "Tính thử" ở trang ETL, mục 1.7). Báo cáo áp điều kiện, % DSMART, siêu thị, điểm tối đa của chương trình vào bill cũ, ra đủ 4 sheet: từng bill, từng khách, từng siêu thị. Tiêu đề và tên file có chữ **"Ước tính"**.
 
 - Đây **không phải điểm đã tích cho khách**, không lưu lại, không có trong email hằng ngày.
 - Công thức điểm giống mục 1.2, trừ 1 chỗ: phần DSMART = giá trị bill x % DSMART đã khai (để trống thì lấy 1%), vì kho dữ liệu không có điểm DSMART thật của từng bill.
@@ -279,9 +279,10 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 |---|---|
 | Dải mã voucher | Mã đầu, mã cuối của các tờ voucher dành cho chương trình, tối đa 50 dải. Chưa khai thì vẫn phát được nhưng không tìm ra voucher bị lấy ra ngoài |
 | Khách được nhận voucher trong bao nhiêu ngày | Tính từ ngày mua. Mặc định 7, từ 0 đến 60. Nhập 0 là chỉ trong ngày mua |
+| Đối soát phát voucher từ ngày | Để trống là từ ngày bắt đầu chương trình. Bill mua và voucher tiêu trước ngày này không bị ghi là chưa phát. Chương trình đang chạy lúc lên bản 17.0 tự lấy ngày lên bản |
 | Bắt buộc thu ngân nhập số bill khi phát voucher | **Mặc định không chọn** (người dùng chốt 30/12/2026) |
 
-3 ô này sửa được cả khi chương trình đang chạy hoặc đã đóng.
+4 ô này sửa được cả khi chương trình đang chạy hoặc đã đóng.
 
 **Thu ngân làm ở trang báo cáo, menu "Phát voucher"**. Siêu thị lấy theo tài khoản, đồng bộ từ HCRC Workspace.
 
@@ -304,16 +305,18 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 | Khách trả hàng, chưa thu lại voucher | Đỏ | Sau khi trả hàng, bill không còn được tặng, hoặc chỉ còn được voucher nhỏ hơn |
 | Phát trễ | Vàng | Phát sau giờ mua hơn 15 phút. Khách quay lại lấy cũng nằm ở đây, nên xem người nào phát trễ nhiều |
 | Bill được tặng, chưa phát | Cam | Bill còn được tặng mà chưa có trong sổ phát |
+| Điều kiện chương trình đổi sau khi phát | Xám | Lúc phát đúng, sau đó MKT sửa mức tặng, siêu thị hoặc danh sách thẻ nên nay tính khác. Không phải lỗi thu ngân |
 | Đã phát, không có số bill | Xám | Thu ngân bỏ trống số bill, không đối chiếu được |
 
 **Số nghi vấn** = số dòng đỏ và vàng. Bill vừa phát chưa quá 15 phút trước lượt tính gần nhất thì chưa kết luận là phát sai.
-Ngày của mỗi dòng: ngày tiêu, ngày phát, ngày trả hàng, hoặc ngày mua (với bill chưa phát). Lọc khoảng ngày theo ngày này.
+Ngày của mỗi dòng: ngày tiêu, ngày phát, ngày trả hàng, hoặc ngày mua (với bill chưa phát). Lọc khoảng ngày theo ngày này. Bỏ trống khoảng ngày thì xem từ đầu chương trình tới hôm nay, kể cả khi chương trình đã đóng, vì khách tiêu voucher sau đó.
+Chương trình theo danh sách thẻ vẫn trừ đúng khi khách trả hàng mà không quẹt thẻ.
 
 **Chi tiết theo bill** có thêm: Tình trạng phát (Đã phát; Chưa phát; Chưa phát, quá hạn nhận; Chưa thu lại voucher; Không còn được tặng), Số voucher, Người phát, Giờ phát, Số điện thoại.
 **Theo siêu thị** có thêm: Số bill đã phát; Số bill chưa phát; % đã phát = đã phát / (đã phát + chưa phát); Tiền voucher chưa phát; Số voucher phát không có số bill; Số nghi vấn.
 **Theo người phát**: Số voucher đã phát, Tiền voucher đã phát (không kể tờ đã thu lại); Không nhập số bill và %; Phát trễ quá 15 phút và %; Có số điện thoại và %; Khách trả hàng, chưa thu lại; Số voucher đã thu lại. Các % đều chia cho Số voucher đã phát.
 
-**Email 7h30 sáng** cho email đã khai: số bill được tặng, đã phát, chưa phát, phát không có số bill, nghi vấn của ngày hôm trước; 20 vấn đề nặng nhất; bảng theo siêu thị; file kèm đủ 6 sheet. Tiêu đề ghi số nghi vấn cần xem.
+**Email 7h30 sáng** cho email đã khai: số bill được tặng, đã phát, chưa phát, phát không có số bill, nghi vấn của ngày hôm trước; 20 vấn đề nặng nhất; bảng theo siêu thị; file kèm đủ 6 sheet. Tiêu đề ghi số nghi vấn cần xem. Sau khi chương trình đóng, thư gửi tới hết số ngày cho trả hàng hoặc số ngày được nhận voucher, lấy số lớn hơn. Sau đó mở báo cáo để xem.
 
 **Giới hạn**: hệ thống không biết được thu ngân dùng bill thật của khách rồi giữ lại voucher. Các dấu hiệu để hỏi lại: phát trễ nhiều, không có số điện thoại, không nhập số bill. Muốn chặt nhất thì bật ô "Bắt buộc thu ngân nhập số bill".
 

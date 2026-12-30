@@ -36,6 +36,7 @@ export default function VoucherIssuePage() {
   const [done, setDone] = useState('');
   const [recover, setRecover] = useState(null); // { code, lyDo, error } đang mở hộp thu lại voucher
   const [recovering, setRecovering] = useState(false);
+  const lookup = useRef({ code: 0, bill: 0 }); // đổi số đang gõ thì trả lời của lần tra trước bị bỏ, không gán nhầm sang tờ hoặc bill mới
   const codeRef = useRef(null);
   const billRef = useRef(null);
   const phoneRef = useRef(null);
@@ -54,9 +55,12 @@ export default function VoucherIssuePage() {
   const wrongValue = bill?.ok && voucher && voucher.menhGia !== bill.menhGia;
   const ready = !!voucher && (so.trim() ? !!bill?.ok && !wrongValue : !billRequired);
 
+  function resetVoucher() { lookup.current.code += 1; setChecking(false); setVoucher(null); setVoucherError(''); }
+  function resetBills() { lookup.current.bill += 1; setFinding(false); setBills(null); setChosen(''); setBillError(''); }
+
   function clearForm() {
-    setCode(''); setVoucher(null); setVoucherError('');
-    setSo(''); setBills(null); setChosen(''); setBillError('');
+    setCode(''); resetVoucher();
+    setSo(''); resetBills();
     setPhone(''); setSaveError('');
     codeRef.current?.focus();
   }
@@ -64,33 +68,42 @@ export default function VoucherIssuePage() {
   async function checkVoucher(e) {
     e?.preventDefault();
     if (checking || !code.trim()) return;
+    resetVoucher();
+    const turn = lookup.current.code;
     setChecking(true);
-    setVoucherError(''); setVoucher(null); setDone(''); setSaveError('');
+    setDone(''); setSaveError('');
     try {
-      setVoucher(await api.post('/voucher-issue/voucher', { code, maDiem }));
+      const data = await api.post('/voucher-issue/voucher', { code, maDiem });
+      if (turn !== lookup.current.code) return;
+      setVoucher(data);
       billRef.current?.focus();
     } catch (err) {
+      if (turn !== lookup.current.code) return;
       setVoucherError(err.message);
       codeRef.current?.select();
     } finally {
-      setChecking(false);
+      if (turn === lookup.current.code) setChecking(false);
     }
   }
 
   async function findBill(e) {
     e?.preventDefault();
     if (finding || !so.trim()) return;
+    resetBills();
+    const turn = lookup.current.bill;
     setFinding(true);
-    setBillError(''); setBills(null); setChosen(''); setSaveError('');
+    setSaveError('');
     try {
       const data = await api.post('/voucher-issue/bills', { so, maDiem });
+      if (turn !== lookup.current.bill) return;
       setBills(data.bills);
       if (data.bills.length === 1) { setChosen(data.bills[0].transNum); phoneRef.current?.focus(); }
     } catch (err) {
+      if (turn !== lookup.current.bill) return;
       setBillError(err.message);
       billRef.current?.select();
     } finally {
-      setFinding(false);
+      if (turn === lookup.current.bill) setFinding(false);
     }
   }
 
@@ -100,7 +113,7 @@ export default function VoucherIssuePage() {
     setSaving(true);
     setSaveError('');
     try {
-      const data = await api.post('/voucher-issue', { code: voucher.maVoucher, transNum: so.trim() ? chosen : '', soDienThoai: phone, maDiem });
+      const data = await api.post('/voucher-issue', { code, transNum: so.trim() ? chosen : '', soDienThoai: phone, maDiem });
       setInfo(old => ({ ...old, homNay: data.homNay }));
       clearForm();
       setDone(`Đã phát voucher ${data.maVoucher}, ${vn(data.menhGia)} đ, ${data.transNum ? `cho bill ${data.transNum}` : 'không nhập số bill'}. Đưa voucher cho khách.`);
@@ -160,12 +173,12 @@ export default function VoucherIssuePage() {
               <div style={INPUT_ROW}>
                 <input
                   ref={codeRef} value={code} maxLength={30} autoComplete="off" aria-label="Mã voucher" placeholder="Quét hoặc gõ mã" style={BIG_INPUT}
-                  onChange={e => { setCode(e.target.value); setVoucher(null); setVoucherError(''); }} onBlur={() => { if (code.trim() && !voucher && !voucherError) checkVoucher(); }}
+                  onChange={e => { setCode(e.target.value); resetVoucher(); }} onBlur={() => { if (code.trim() && !voucher && !voucherError) checkVoucher(); }}
                 />
                 <button type="submit" disabled={checking || !code.trim()}>{checking ? 'Đang kiểm tra...' : 'Kiểm tra'}</button>
               </div>
             </form>
-            {voucher && <p className="form-success" style={{ fontSize: 14 }}>Voucher <b>{vn(voucher.menhGia)} đ</b>, {voucher.hanDung ? `còn hạn đến ${dateVN(voucher.hanDung)}` : 'không có hạn dùng'}, chưa phát, chưa tiêu.</p>}
+            {voucher && <p className="form-success" style={{ fontSize: 14 }}>Voucher <b>{voucher.maVoucher}</b>: <b>{vn(voucher.menhGia)} đ</b>, {voucher.hanDung ? `còn hạn đến ${dateVN(voucher.hanDung)}` : 'không có hạn dùng'}, chưa phát, chưa tiêu.</p>}
             {voucherError && <p className="form-error" style={{ fontSize: 14 }}>{voucherError}</p>}
 
             <form onSubmit={findBill}>
@@ -173,7 +186,7 @@ export default function VoucherIssuePage() {
               <div style={INPUT_ROW}>
                 <input
                   ref={billRef} value={so} maxLength={20} autoComplete="off" aria-label="Số cuối của bill" placeholder="Vd 000002" style={BIG_INPUT}
-                  onChange={e => { setSo(e.target.value); setBills(null); setChosen(''); setBillError(''); }}
+                  onChange={e => { setSo(e.target.value); resetBills(); }}
                 />
                 <button type="submit" disabled={finding || !so.trim()}>{finding ? 'Đang tìm...' : 'Tìm bill'}</button>
               </div>

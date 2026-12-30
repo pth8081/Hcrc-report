@@ -84,7 +84,9 @@ async function readProgram(body, old) {
   const soNgayNhan = !isVoucher(rules) || isBlank(body.soNgayNhan) ? DEFAULT_PICKUP_DAYS : Number(body.soNgayNhan);
   if (!Number.isInteger(soNgayNhan) || soNgayNhan < 0 || soNgayNhan > MAX_PICKUP_DAYS) fail(`Số ngày khách được nhận voucher phải là số tròn từ 0 đến ${MAX_PICKUP_DAYS}.`);
   const daiVoucher = isVoucher(rules) ? normalizeVoucherRanges(body.daiVoucher) : [];
-  return { name, tuNgay: body.tuNgay, denNgay: body.denNgay, emails: emails.join(', '), soNgayTra, soNgayNhan, daiVoucher, batBuocBill: isVoucher(rules) && body.batBuocBill === true, ...rules };
+  const doiSoatTuNgay = isVoucher(rules) && !isBlank(body.doiSoatTuNgay) ? body.doiSoatTuNgay : null;
+  if (doiSoatTuNgay !== null && !isIsoDate(doiSoatTuNgay)) fail('Ngày bắt đầu đối soát không hợp lệ.');
+  return { name, tuNgay: body.tuNgay, denNgay: body.denNgay, emails: emails.join(', '), soNgayTra, soNgayNhan, daiVoucher, batBuocBill: isVoucher(rules) && body.batBuocBill === true, doiSoatTuNgay, ...rules };
 }
 
 function bindProgram(request, p) {
@@ -94,10 +96,10 @@ function bindProgram(request, p) {
     .input('dieuKien', sql.NVarChar(sql.MAX), JSON.stringify(p.dieuKien)).input('diemToiDa', sql.Int, p.diemToiDa)
     .input('phanTramDsmart', sql.Decimal(5, 2), p.phanTramDsmart).input('theoDanhSach', sql.Bit, p.theoDanhSach ? 1 : 0)
     .input('hinhThuc', sql.VarChar(10), p.hinhThuc).input('emails', sql.NVarChar(1000), p.emails).input('soNgayTra', sql.Int, p.soNgayTra)
-    .input('soNgayNhan', sql.Int, p.soNgayNhan).input('batBuocBill', sql.Bit, p.batBuocBill ? 1 : 0).input('daiVoucher', sql.NVarChar(sql.MAX), p.daiVoucher.length ? JSON.stringify(p.daiVoucher) : null);
+    .input('soNgayNhan', sql.Int, p.soNgayNhan).input('batBuocBill', sql.Bit, p.batBuocBill ? 1 : 0).input('daiVoucher', sql.NVarChar(sql.MAX), p.daiVoucher.length ? JSON.stringify(p.daiVoucher) : null).input('doiSoatTu', sql.Date, p.doiSoatTuNgay);
 }
-const INSERT_SQL = `INSERT INTO dwh.LoyaltyPrograms (Name, StartDate, EndDate, PhamVi, MaDiemList, DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, SoNgayNhan, BatBuocBill, DaiVoucherJson, TheoDanhSach, HinhThuc, IsActive, CreatedBy)
-  OUTPUT INSERTED.Id VALUES (@name, @tuNgay, @denNgay, @phamVi, @maDiemList, @dieuKien, @phanTramDsmart, @diemToiDa, @emails, @soNgayTra, @soNgayNhan, @batBuocBill, @daiVoucher, @theoDanhSach, @hinhThuc, @isActive, @createdBy)`;
+const INSERT_SQL = `INSERT INTO dwh.LoyaltyPrograms (Name, StartDate, EndDate, PhamVi, MaDiemList, DieuKienJson, PhanTramDsmart, DiemToiDa, Emails, SoNgayTra, SoNgayNhan, BatBuocBill, DaiVoucherJson, DoiSoatTuNgay, TheoDanhSach, HinhThuc, IsActive, CreatedBy)
+  OUTPUT INSERTED.Id VALUES (@name, @tuNgay, @denNgay, @phamVi, @maDiemList, @dieuKien, @phanTramDsmart, @diemToiDa, @emails, @soNgayTra, @soNgayNhan, @batBuocBill, @daiVoucher, @doiSoatTu, @theoDanhSach, @hinhThuc, @isActive, @createdBy)`;
 
 /** Bật hoặc tắt job ngay, không đợi tới phút sau. Lỗi thì lịch mỗi phút ở server.js tự làm lại. */
 async function refreshJob() {
@@ -129,7 +131,7 @@ router.get('/', handle(async (req, res) => {
       return {
         id: p.id, name: p.name, hinhThuc: p.hinhThuc, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: [...p.maDiems], dieuKien: p.dieuKien, phanTramDsmart: p.phanTramDsmart, diemToiDa: p.diemToiDa,
         theoDanhSach: p.theoDanhSach, soThe: cardCount.get(p.id) || 0,
-        emails: p.emails, soNgayTra: p.soNgayTra, soNgayNhan: p.soNgayNhan, batBuocBill: p.batBuocBill, daiVoucher: p.daiVoucher, daMo: p.daMo, status, ketThucSom: p.ketThucLuc,
+        emails: p.emails, soNgayTra: p.soNgayTra, soNgayNhan: p.soNgayNhan, batBuocBill: p.batBuocBill, daiVoucher: p.daiVoucher, doiSoatTuNgay: p.doiSoatTuNgay || '', daMo: p.daMo, status, ketThucSom: p.ketThucLuc,
         traDenNgay: status === 'DONG' ? addDays(closeDay(p), p.soNgayTra) : null, dangTheoDoiTra: status === 'DONG' && now.slice(0, 10) <= addDays(closeDay(p), p.soNgayTra),
         soBill: Number(s.SoBill || 0), soTra: Number(s.SoTra || 0), diem: Number(s.Diem || 0), congThem: Number(s.CongThem || 0), tienVoucher: Number(s.TienVoucher || 0), soVoucher: Number(s.SoVoucher || 0),
         lastRunAt: p.lastRunAt, lastError: p.lastError
@@ -197,7 +199,7 @@ router.put('/:id', handle(async (req, res) => {
   }
   await bindProgram(pool.request().input('id', sql.Int, old.id).input('bump', sql.Int, changed || old.denNgay !== p.denNgay || old.soNgayTra !== p.soNgayTra ? 1 : 0), p).query(`
     UPDATE dwh.LoyaltyPrograms SET Name = @name, StartDate = @tuNgay, EndDate = @denNgay, PhamVi = @phamVi, MaDiemList = @maDiemList, DieuKienJson = @dieuKien,
-      PhanTramDsmart = @phanTramDsmart, DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, SoNgayNhan = @soNgayNhan, BatBuocBill = @batBuocBill, DaiVoucherJson = @daiVoucher, TheoDanhSach = @theoDanhSach, HinhThuc = @hinhThuc, PhienBan = PhienBan + @bump WHERE Id = @id`);
+      PhanTramDsmart = @phanTramDsmart, DiemToiDa = @diemToiDa, Emails = @emails, SoNgayTra = @soNgayTra, SoNgayNhan = @soNgayNhan, BatBuocBill = @batBuocBill, DaiVoucherJson = @daiVoucher, DoiSoatTuNgay = @doiSoatTu, TheoDanhSach = @theoDanhSach, HinhThuc = @hinhThuc, PhienBan = PhienBan + @bump WHERE Id = @id`);
   await logAction(req, { module: MODULE, actionType: 'SUA_CT_TICH_DIEM', targetObject: p.name, description: `Sửa chương trình tích điểm "${p.name}" (Id ${old.id}), ${p.tuNgay} đến ${p.denNgay}, ${rulesText(p)}` });
   await refreshJob();
   res.json({ ok: true, recalculated: changed && old.daMo });
@@ -244,7 +246,7 @@ router.post('/:id/duplicate', handle(async (req, res) => {
   await tx.begin();
   let id;
   try {
-    const result = await bindProgram(new sql.Request(tx), { ...p, name: name.slice(0, 200) }).input('isActive', sql.Bit, 0).input('createdBy', sql.NVarChar(50), req.admin.username).query(INSERT_SQL);
+    const result = await bindProgram(new sql.Request(tx), { ...p, name: name.slice(0, 200), doiSoatTuNgay: null }).input('isActive', sql.Bit, 0).input('createdBy', sql.NVarChar(50), req.admin.username).query(INSERT_SQL);
     id = result.recordset[0].Id;
     await new sql.Request(tx).input('id', sql.Int, id).input('src', sql.Int, p.id)
       .query('INSERT INTO dwh.LoyaltyProgramCards (ProgramId, CardId, PhanTram, MenhGia) SELECT @id, CardId, PhanTram, MenhGia FROM dwh.LoyaltyProgramCards WHERE ProgramId = @src AND DenNgay IS NULL');

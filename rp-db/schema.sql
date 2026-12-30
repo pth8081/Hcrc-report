@@ -1480,6 +1480,9 @@ GO
 
 -- app.VoucherIssues (bản 17.0) — sổ phát voucher giấy ở quầy thu ngân, trang "Phát voucher" (bc-tich-diem.md mục 1.13). 1 dòng = 1 lần đưa 1 tờ cho khách.
 -- Không sửa, không xoá: phát nhầm hoặc khách trả hàng thì bấm "Thu lại voucher", dòng cũ giữ nguyên và ghi thêm giờ thu lại.
+-- QUOTED_IDENTIFIER ON: index có điều kiện WHERE cần nó, chạy file này bằng sqlcmd thì mặc định đang tắt.
+SET QUOTED_IDENTIFIER ON;
+GO
 IF OBJECT_ID('app.VoucherIssues', 'U') IS NULL
 BEGIN
     CREATE TABLE app.VoucherIssues (
@@ -1495,6 +1498,7 @@ BEGIN
         StkId       VARCHAR(20)    NOT NULL,
         MaDiem      NVARCHAR(20)   NOT NULL,
         SoDienThoai VARCHAR(15)    NULL,       -- không bắt buộc; báo cáo chỉ hiện 3 số cuối
+        QuyTac      VARCHAR(40)    NULL,       -- dấu của điều kiện chương trình lúc phát: MKT sửa điều kiện sau đó thì không ghi là thu ngân phát sai
         UserId      INT            NOT NULL,
         Username    NVARCHAR(100)  NOT NULL,
         FullName    NVARCHAR(200)  NULL,
@@ -1503,10 +1507,13 @@ BEGIN
         ThuLaiBoi   NVARCHAR(100)  NULL,
         LyDoThuLai  NVARCHAR(100)  NULL
     );
-    -- CSDL tự chặn 1 tờ phát 2 lần và 1 bill nhận 2 tờ, kể cả khi 2 quầy bấm cùng lúc.
-    CREATE UNIQUE INDEX UX_VoucherIssues_Voucher ON app.VoucherIssues (MaVoucher) WHERE ThuLaiLuc IS NULL;
-    CREATE UNIQUE INDEX UX_VoucherIssues_Bill ON app.VoucherIssues (TransNum) WHERE ThuLaiLuc IS NULL AND TransNum IS NOT NULL;
     CREATE INDEX IX_VoucherIssues_Program ON app.VoucherIssues (ProgramId, PhatLuc);
     CREATE INDEX IX_VoucherIssues_User ON app.VoucherIssues (UserId, PhatLuc);
 END
+GO
+-- CSDL tự chặn 1 tờ phát 2 lần và 1 bill nhận 2 tờ, kể cả khi 2 quầy bấm cùng lúc.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_Voucher' AND object_id = OBJECT_ID('app.VoucherIssues'))
+    CREATE UNIQUE INDEX UX_VoucherIssues_Voucher ON app.VoucherIssues (MaVoucher) WHERE ThuLaiLuc IS NULL;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_Bill' AND object_id = OBJECT_ID('app.VoucherIssues'))
+    CREATE UNIQUE INDEX UX_VoucherIssues_Bill ON app.VoucherIssues (TransNum) WHERE ThuLaiLuc IS NULL AND TransNum IS NOT NULL;
 GO

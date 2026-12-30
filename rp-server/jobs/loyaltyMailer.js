@@ -19,6 +19,7 @@ const { isVoucher } = require('../lib/tichDiemVoucher');
 const REPORT_ID = 'bc-tich-diem';
 const SEND_FROM = '07:30';
 const WAIT_UNTIL = '09:00'; // job tính điểm chưa chạy sau nửa đêm thì đợi tới giờ này rồi vẫn gửi, kèm lời nhắc
+const LATE_DAYS = 2; // như etl/lib/loyaltyCalc.js
 const MAX_ATTEMPTS = 3;
 const BODY_ROWS = 20;
 const SYSTEM_REQ = { user: { username: 'scheduler' }, ip: null };
@@ -95,6 +96,7 @@ function buildHtml({ program, day, today, dayTotals, allTotals, detail, closed, 
     return `<tr>${[r.gio, r.tenSieuThi, r.soBill, r.maThe, vn(r.giaTri), vn(tangVoucher ? r.menhGia : r.diemChuongTrinh), r.trangThai].map(v => `<td style="${style}">${esc(v)}</td>`).join('')}</tr>`;
   }).join('');
   const left = daysBetween(today, program.denNgay) + 1;
+  const lastMail = addDays(program.denNgay, Math.max(program.soNgayTra, program.soNgayNhan));
   const state = closed
     ? `Chương trình đã đóng từ ${program.ketThucLuc ? `${program.ketThucLuc.slice(11)} ngày ${formatDateVN(program.ketThucLuc.slice(0, 10), '/')}` : `24:00 ngày ${formatDateVN(program.denNgay, '/')}`}, không ${tangVoucher ? 'tặng voucher' : 'tích điểm'} nữa. Bill trả hàng trong vòng ${program.soNgayTra} ngày sau khi mua vẫn được ${tangVoucher ? 'ghi voucher phải thu hồi' : 'trừ điểm'}.`
     : `Chương trình còn ${left} ngày, tính cả hôm nay.`;
@@ -110,6 +112,7 @@ ${rows.length > BODY_ROWS ? `<p style="font-size:12px;color:#5a6672;">Thư chỉ
 `}
 <p style="font-size:13px;">Luỹ kế từ ${formatDateVN(program.tuNgay, '/')} đến ${formatDateVN(day, '/')}: ${vn(allTotals.soBillDat)} bill được ${tangVoucher ? 'tặng' : 'tích'}, ${vn(allTotals.soBillTra)} bill trả hoặc huỷ, khách còn ${tangVoucher ? `${vn(allTotals.soVoucher)} voucher, tổng ${vn(allTotals.voucherCon)} đồng` : `${vn(allTotals.diemConLai)} điểm`}.</p>
 <p style="font-size:13px;">${state}</p>
+${check && closed ? `<p style="font-size:13px;">Thư đối soát gửi tới ngày ${formatDateVN(addDays(lastMail, 1), '/')}. Sau đó khách vẫn có thể tiêu voucher: mở báo cáo, sheet "Đối chiếu phát voucher", để xem tới hôm nay.</p>` : ''}
 <p style="font-size:12px;color:#5a6672;">${tangVoucher ? 'Chương trình tặng voucher, không đồng bộ gì sang DSMART' : 'Đang tính thử: chưa ghi điểm nào vào DSMART'}. File kèm có thông tin khách hàng, chỉ dùng nội bộ.</p></div>`;
 }
 
@@ -144,7 +147,9 @@ async function runDue(date = new Date()) {
       if (!program.daMo || day < program.tuNgay || day > addDays(program.denNgay, isVoucher(program) ? Math.max(program.soNgayTra, program.soNgayNhan) : program.soNgayTra)) continue;
       const log = await loadLog(program.id, day);
       if (log && (log.Status !== 'FAILED' || log.Attempts >= MAX_ATTEMPTS)) continue;
-      const stale = !program.lastRunAt || vnMinute(program.lastRunAt).slice(0, 10) < today;
+      // Hết số ngày cho trả hàng thì job tính tự dừng, trong khi khách vẫn còn được nhận voucher: không phải số liệu cũ.
+      const jobNeeded = today <= addDays(program.denNgay, Math.max(program.soNgayTra, 1) + LATE_DAYS);
+      const stale = jobNeeded && (!program.lastRunAt || vnMinute(program.lastRunAt).slice(0, 10) < today);
       if (stale && now.slice(11) < WAIT_UNTIL) continue;
       try {
         const sent = await sendProgramMail(program, day, { today, stale });

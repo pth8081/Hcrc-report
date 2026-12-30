@@ -18,14 +18,14 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 **Có đổi CSDL. Chạy bước 1 và 2 TRƯỚC khi up code.**
 
-1. Máy chủ `172.16.70.20`, CSDL `HCRC_DWH`: chạy cả file `dwh/schema.sql` (thêm 3 cột vào bảng `dwh.LoyaltyPrograms`).
-2. Máy chủ `172.16.70.33`, CSDL `HCRC_RP`: chạy cả file `rp-db/schema.sql` (thêm bảng `app.VoucherIssues` và menu "Phát voucher").
+1. Máy chủ `172.16.70.20`, CSDL `HCRC_DWH`: chạy cả file `dwh/schema.sql` (thêm 5 cột vào bảng `dwh.LoyaltyPrograms`).
+2. Máy chủ `172.16.70.33`, CSDL `HCRC_RP`: chạy cả file `rp-db/schema.sql` (thêm bảng `app.VoucherIssues` và menu "Phát voucher"). Chạy bằng SSMS hoặc sqlcmd đều được. Kiểm tra: `SELECT name FROM sys.indexes WHERE object_id = OBJECT_ID('app.VoucherIssues') AND name LIKE 'UX%'` phải ra đủ 2 dòng. Thiếu thì 1 voucher có thể phát 2 lần.
 3. Up code như mọi khi. Kiểm tra: `ls /opt/Hcrc-report/rp-server/routes/voucherIssue.js /opt/Hcrc-report/api-server/routes/internal/voucherIssue.js /opt/Hcrc-report/etl/lib/loyaltyRetailBills.js` phải ra đủ 3 file.
 4. Build giao diện: `cd /opt/Hcrc-report/etl-admin && npm run build` và `cd /opt/Hcrc-report/rp-user && npm run build`
 5. `sudo -u hcrc -H pm2 restart hcrc-etl hcrc-api-server hcrc-rp-server`
 6. `cd /opt/Hcrc-report/rp-server && node scripts/seedTichDiemReport.js` (đổi tên báo cáo, thêm sheet và ô lọc)
 7. Trang báo cáo, Hệ thống → Phân quyền: gán menu "Phát voucher" cho vai trò thu ngân.
-8. ETL, "Chương trình tích điểm": mở chương trình tặng voucher, khai dải mã voucher, chọn có bắt buộc nhập số bill hay không.
+8. ETL, "Chương trình tích điểm": mở chương trình tặng voucher, khai dải mã voucher, chọn có bắt buộc nhập số bill hay không. Chương trình đang chạy: sửa "Đối soát phát voucher từ ngày" thành ngày thu ngân bắt đầu dùng trang "Phát voucher".
 
 Tài khoản DSMART16 mà `hcrc-api-server` đang dùng cho voucher cần quyền SELECT trên `PMCRDINF`, `TRANSHDR`, `STRANS`, `CRDTRANS`; tài khoản của nguồn "DSMART16 - Live" ở ETL cần SELECT trên `STRANS`.
 
