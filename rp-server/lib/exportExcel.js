@@ -472,7 +472,7 @@ function writeRow({ sheet, columns, groups, sttColIdx, streaming }, row, { rowNu
     const day = asDateOnly(raw);
     if (day) {
       cell.value = day;
-      cell.numFmt = 'dd/mm/yyyy';
+      cell.numFmt = 'dd\\/mm\\/yyyy'; // gạch chéo cố định, không đổi theo ngôn ngữ của máy mở file
       cell.alignment = { horizontal: 'left' };
     }
     if (typeof cell.value === 'number') {

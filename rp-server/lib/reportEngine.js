@@ -603,7 +603,13 @@ async function* streamRowsBetween(pool, definition, filterValues, { from, to }) 
   const stream = request.toReadableStream({ highWaterMark: 2000 });
   request.query(`${matchingRowsSql(definition, conditions, 'Id, SourceSystem, EntityCode, EventDate, Dimensions, Measures, SyncedAt')} ORDER BY EventDate DESC, Id DESC`)
     .catch(() => {}); // lỗi đi ra theo stream
-  for await (const row of stream) yield parseRow(row);
+  let done = false;
+  try {
+    for await (const row of stream) yield parseRow(row);
+    done = true;
+  } finally {
+    if (!done) request.cancel(); // nơi gọi dừng sớm: trả lại kết nối, không để câu lệnh treo
+  }
 }
 
 async function fetchAllRows(pool, definition, filterValues, options) {

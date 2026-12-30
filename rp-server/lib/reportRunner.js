@@ -6,7 +6,7 @@
 const { sql, getPool } = require('../db');
 const { vietnamTodayISO } = require('./doanhThuTongHopHcrcRunner');
 const { getPoolForDataSource } = require('./dataSourcePool');
-const { runReport, fetchInBatches, fetchGroupedWeightedAverage, fetchGrandTotal, countRows, countRowsByDay, streamRowsBetween, projectColumns, describeColumns } = require('./reportEngine');
+const { runReport, fetchGroupedWeightedAverage, fetchGrandTotal, countRows, countRowsByDay, streamRowsBetween, projectColumns, describeColumns } = require('./reportEngine');
 const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
 const { loadStoreScope, narrowStoreFilters, SHARED_DOMAIN_RE, emptyScopeWarning } = require('./storeScope');
 const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, loadClosedStkIds, addClosedStoresNote } = require('./closedStores');
@@ -536,11 +536,21 @@ async function runDefinitionForExport(definition, filterValues) {
     // `pagination`), giữ NGUYÊN hành vi cũ, không lặp thêm.
     return runDefinition(definition, filterValues, { page: 1, pageSize: EXPORT_BATCH_SIZE });
   }
-  let result;
-  const allRows = await fetchInBatches(async (page) => {
-    result = await runDefinition(definition, filterValues, { ...page, skipGrandTotal: true });
-    return result.rows;
-  }, { cap: EXPORT_SAFETY_CAP });
+  // Lượt đầu lấy 5.000 dòng cho báo cáo nhỏ. Còn nhiều hơn thì đọc lần lượt theo ngày (bản 16.4), nhanh hơn chia trang nhiều lần vì mỗi trang SQL Server phải
+  // xếp lại từ đầu.
+  let result = await runDefinition(definition, filterValues, { page: 1, pageSize: EXPORT_BATCH_SIZE, skipGrandTotal: true });
+  let allRows = result.rows;
+  if (allRows.length >= EXPORT_BATCH_SIZE) {
+    const { days } = await countDirectDbRows(definition, filterValues);
+    const report = await openDirectDbExport(definition, filterValues, days);
+    allRows = [];
+    for await (const row of report.readRows()) {
+      allRows.push(row);
+      if (allRows.length >= EXPORT_SAFETY_CAP) break;
+    }
+    result = { ...result, ...report };
+    delete result.readRows;
+  }
   const reachedCap = allRows.length >= EXPORT_SAFETY_CAP;
   if (reachedCap) {
     console.warn(`⚠️  [export "${definition.title}"] đạt trần an toàn ${EXPORT_SAFETY_CAP} dòng — có thể vẫn còn dữ liệu chưa xuất, thu hẹp bộ lọc nếu cần đủ.`);
@@ -567,11 +577,15 @@ async function runDefinitionForExport(definition, filterValues) {
 
 const DAYS_CHUNK_ROWS = 200000; // mỗi câu lệnh đọc chừng này dòng, để SQL Server không phải xếp thứ tự hàng triệu dòng một lúc
 
+// Đếm và đọc hàng triệu dòng cần thời gian chờ dài. Nhóm kết nối riêng để không chiếm chỗ của người đang xem web.
+const EXPORT_POOL = { requestTimeoutMs: 10 * 60 * 1000, poolMax: 4, acquireTimeoutMs: 5 * 60 * 1000 };
+const resolveExportPool = (definition) => (definition.dataSourceId ? resolveFactsPool(definition) : getPool('DWH', EXPORT_POOL));
+
 /** Số dòng của báo cáo đọc thẳng CSDL, theo từng ngày. null nếu là loại báo cáo khác. */
 async function countDirectDbRows(definition, filterValues) {
   if (!isDirectDbSourceType(definition)) return null;
   filterValues = await narrowStoreFilters(definition, filterValues);
-  const pool = await resolveFactsPool(definition);
+  const pool = await resolveExportPool(definition);
   definition = await withStoreScope(await withStoresExcluded(definition, filterValues), filterValues);
   const days = await countRowsByDay(pool, definition, filterValues);
   return { days, total: days.reduce((sum, d) => sum + d.rows, 0) };
@@ -583,12 +597,11 @@ async function countDirectDbRows(definition, filterValues) {
  */
 async function openDirectDbExport(rawDefinition, rawFilterValues, days) {
   const filterValues = await narrowStoreFilters(rawDefinition, rawFilterValues);
-  const pool = await resolveFactsPool(rawDefinition);
+  const pool = await resolveExportPool(rawDefinition);
   const definition = await withStoreScope(await withStoresExcluded(rawDefinition, filterValues), filterValues);
-  const [addAverage, note, grandTotal] = await Promise.all([
+  const [addAverage, note] = await Promise.all([
     weightedAverageOf(pool, definition, filterValues),
-    describeDirectDbData(pool, definition, filterValues),
-    definition.showGrandTotal ? buildGrandTotalRow(pool, rawDefinition, filterValues) : null
+    describeDirectDbData(pool, definition, filterValues)
   ]);
   const projectable = definition.columns.filter(c => (typeof c === 'string' ? c : c.key) !== 'stt');
 
@@ -609,7 +622,7 @@ async function openDirectDbExport(rawDefinition, rawFilterValues, days) {
     columns: describeColumns(definition.columns), columnGroups: definition.columnGroups || null,
     standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel: note.label, warnings: note.warnings
   };
-  return { ...(definition.closedStoresNote ? definition.closedStoresNote(result) : result), totalRow: grandTotal && grandTotal.row, readRows };
+  return { ...(definition.closedStoresNote ? definition.closedStoresNote(result) : result), readRows };
 }
 
 module.exports = { loadDefinition, invalidateDefinitionCache, runDefinition, runDefinitionForExport, countDirectDbRows, openDirectDbExport, resolveFactsPool };

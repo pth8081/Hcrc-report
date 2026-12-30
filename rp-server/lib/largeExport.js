@@ -88,6 +88,24 @@ function rowXml(row, columns, letters, styles, rowNumber, stt) {
   return `${xml}</row>`;
 }
 
+/** Dòng "Tổng" cộng dần từ chính các dòng ghi ra file, khỏi phải chạy thêm câu cộng hàng triệu dòng. null nếu báo cáo không có dòng này. */
+function createGrandTotal(definition) {
+  if (!definition.showGrandTotal) return null;
+  const { sumColumns = [], labelColumn, label } = definition.showGrandTotal;
+  const isMeasure = (key) => definition.columns.some(c => c.key === key && String(c.formula || '').startsWith('measures.')); // như fetchGrandTotal()
+  const keys = sumColumns.filter(isMeasure);
+  if (!keys.length) return null;
+  const sums = Object.fromEntries(keys.map(key => [key, 0]));
+  return {
+    add(row) { for (const key of keys) { const n = Number(row[key]); if (Number.isFinite(n)) sums[key] += n; } },
+    toRow(scale = 1) {
+      const row = Object.fromEntries(keys.map(key => [key, Math.round(sums[key] * scale * 10000) / 10000]));
+      if (labelColumn) row[labelColumn] = label || 'Tổng';
+      return { ...row, __isSubtotal: true, __isGrandTotal: true };
+    }
+  };
+}
+
 /** Ghi báo cáo ra `filePath`. Trả { fileTitle, documentTitle, rowCount }. */
 async function writeLargeExport({ definition: source, filters, days, total, visibleColumnKeys, filePath }) {
   const report = await openDirectDbExport(source, filters, days);
@@ -103,7 +121,10 @@ async function writeLargeExport({ definition: source, filters, days, total, visi
   const rows = report.readRows()[Symbol.asyncIterator]();
   const waiting = []; // dòng đã đọc để đo bề rộng cột, ghi ra trước
   for (let next; waiting.length < WIDTH_SAMPLE_ROWS && !(next = await rows.next()).done;) waiting.push(next.value);
-  const measured = report.totalRow ? [...waiting, report.totalRow] : waiting;
+  const grandTotal = createGrandTotal(source);
+  const sampleTotal = createGrandTotal(source); // ước lượng dòng Tổng từ các dòng đầu để cột đủ rộng
+  if (sampleTotal) waiting.forEach(sampleTotal.add);
+  const measured = sampleTotal && waiting.length ? [...waiting, sampleTotal.toRow(total / waiting.length)] : waiting;
   const widths = measureColumnWidths(definition, measured, (row, rIdx, col) => rawValue(row, col, col.key === 'stt', total));
   const colsXml = `<cols>${widths.map((width, i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join('')}</cols>`;
 
@@ -126,12 +147,13 @@ async function writeLargeExport({ definition: source, filters, days, total, visi
       const row = await nextRow();
       if (!row) break;
       rowCount += 1;
+      if (grandTotal) grandTotal.add(row);
       xml += rowXml(row, columns, letters, sheet.styles, rowNumber, rowCount);
       rowNumber += 1;
       if (xml.length >= XML_CHUNK_CHARS) { yield xml; xml = ''; }
     }
     if (isLast && await nextRow()) throw new Error('Số dòng tăng trong lúc xuất, vượt sức chứa của sheet cuối. Hãy xuất lại.');
-    if (isLast && report.totalRow) xml += rowXml(report.totalRow, columns, letters, sheet.styles, rowNumber, null);
+    if (isLast && grandTotal && rowCount) xml += rowXml(grandTotal.toRow(), columns, letters, sheet.styles, rowNumber, null);
     yield xml + sheet.after;
   }
 
