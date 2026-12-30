@@ -278,7 +278,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 | Ô | Ý nghĩa |
 |---|---|
 | Dải mã voucher | Mã đầu, mã cuối của các tờ voucher dành cho chương trình, tối đa 50 dải. **Không bắt buộc.** Chưa khai thì vẫn phát được, báo cáo vẫn hiện đủ bill đạt điều kiện và đối chiếu với sổ phát; chỉ không tìm ra voucher bị tiêu mà không có người phát |
-| Khách được nhận voucher trong bao nhiêu ngày | Tính từ ngày mua. Mặc định 7, từ 0 đến 60. Nhập 0 là chỉ trong ngày mua |
+| Khách được nhận voucher trong bao nhiêu ngày | Tính từ ngày mua. Mặc định 7, từ 0 đến 60. Nhập 0 là chỉ trong ngày mua. Tính theo ngày, không theo giờ: khai 1, mua ngày 30/12 thì nhận được hết ngày 31/12. Quá hạn thì bill đó không phát được nữa; muốn chặn hẳn thì bật thêm "Bắt buộc thu ngân nhập số bill", vì không nhập số bill thì hệ thống không biết bill mua ngày nào |
 | Đối soát phát voucher từ ngày | Để trống là từ ngày bắt đầu chương trình. Bill mua và voucher tiêu trước ngày này không bị ghi là chưa phát. Chương trình đang chạy lúc lên bản 17.0 tự lấy ngày lên bản. **Tờ đã phát trước ngày này mà sau đó mới tiêu thì vẫn bị báo đỏ nếu nằm trong dải mã, nên chỉ khai dải của các tờ chưa phát** |
 | Bắt buộc thu ngân nhập số bill khi phát voucher | **Mặc định không chọn** (người dùng chốt 30/12/2026) |
 
@@ -293,7 +293,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 
    Máy quét gõ thừa chữ C ở đầu, hệ thống tự bỏ. Chỉ nhận voucher có trên DSMART, chưa tiêu, còn hạn, chưa phát cho ai.
 2. **Nhập 6 hoặc 8 số cuối của bill**. Bắt buộc hay không theo ô đã khai. Trùng số thì hiện các bill để chọn theo giờ mua và số tiền. Chỉ tìm bill bán lẻ của đúng siêu thị đó, còn trong số ngày được nhận.
-   **Chưa tìm thấy bill** (bản 17.4, người dùng chốt 30/12/2026): bill có thể chưa về máy chủ trung tâm. Trang yêu cầu nhập **đủ số bill, 18 ký tự**, rồi cho phát và ghi nhận; không hỏi số tiền vì bill in đã ghi. Nếu có bill gần giống số vừa nhập thì trang hiện ra để thu ngân chọn. Vẫn chặn khi: số bill đó đã nhận voucher; không phải bill bán lẻ; không phải bill vừa mua (tháng trong số bill khác tháng này); bill có thật nhưng của siêu thị khác hoặc mua trước chương trình.
+   **Chưa tìm thấy bill** (bản 17.4, người dùng chốt 30/12/2026): bill có thể chưa về máy chủ trung tâm. Trang yêu cầu nhập **đủ số bill, 18 ký tự**, rồi cho phát và ghi nhận; không hỏi số tiền vì bill in đã ghi. Nếu có bill gần giống số vừa nhập thì trang hiện ra để thu ngân chọn. Vẫn chặn khi: số bill đó đã nhận voucher; không phải bill bán lẻ; không phải bill vừa mua (tháng trong số bill khác tháng này); bill có thật nhưng đã quá số ngày được nhận, mua trước chương trình hoặc của siêu thị khác.
 3. **Số điện thoại khách**: không bắt buộc. Báo cáo chỉ hiện 3 số cuối.
 4. Bấm **"Xác nhận đã phát voucher"**.
 
@@ -305,7 +305,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 - Quá 6 giờ vẫn không có số đó thì coi là gõ sai vài ký tự đầu. Tìm bill **khớp ít nhất 8 số cuối**, sai không quá 4 ký tự, cùng siêu thị, mua trong 24 giờ trước lúc phát, chưa nhận voucher và đúng mệnh giá đã phát. Có 2 bill giống ngang nhau thì không đoán.
 - Không ghép được thì báo cáo ghi "Không tìm thấy bill".
 
-Mức tặng được giữ theo lúc phát: MKT sửa mức hoặc tạm dừng chương trình trước khi bill về thì không tính là thu ngân phát sai.
+Chương trình và mức tặng được giữ theo lúc phát: MKT sửa mức, bớt siêu thị, tạm dừng hoặc mở thêm chương trình trước khi bill về thì không tính là thu ngân phát sai.
 
 Lúc phát theo số bill chưa về, trang chỉ kiểm tra được voucher như trường hợp không có số bill. Nhiều chương trình trùng mệnh giá thì tạm tính cho chương trình tạo trước, bill về sẽ sửa lại cho đúng.
 

@@ -1515,7 +1515,7 @@ GO
 IF COL_LENGTH('app.VoucherIssues', 'CachNhap') IS NULL
     ALTER TABLE app.VoucherIssues ADD CachNhap VARCHAR(10) NULL;
 GO
--- Bản 17.4: số bill đầy đủ thu ngân nhập khi bill CHƯA VỀ DSMART trung tâm. TransNum còn trống = đang chờ, lib/voucherIssuePending.js ghép bill rồi điền TransNum.
+-- Bản 17.4: số bill đầy đủ thu ngân nhập khi bill CHƯA VỀ DSMART trung tâm. TransNum còn trống = đang chờ, lib/voucherIssuePending.js ghép bill rồi điền TransNum. Trong lúc chờ, MucTang = {"lucPhat":[{"id":chương trình,"muc":[...]}]}.
 IF COL_LENGTH('app.VoucherIssues', 'SoBillNhap') IS NULL
     ALTER TABLE app.VoucherIssues ADD SoBillNhap VARCHAR(20) NULL;
 GO

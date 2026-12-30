@@ -131,7 +131,7 @@ async function assertUnseen(so, today) {
   if (problem) fail(problem);
   const issue = await store.issueOfBill(so);
   if (issue) fail(alreadyGiven(issue), 409);
-  if (await billExists(so)) fail('Bill này không được tặng voucher: bill của siêu thị khác, hoặc mua trước khi có chương trình.');
+  if (await billExists(so)) fail('Bill này không được tặng voucher: đã quá số ngày được nhận, mua trước khi có chương trình, hoặc là bill của siêu thị khác.');
 }
 
 /** Phát theo số bill: tra lại bill rồi xét điều kiện, mệnh giá, dải mã. */
@@ -156,14 +156,14 @@ async function giftOfUnseenBill(body, voucher, at, programs, today) {
   const so = readBillNumber(body.soBillNhap);
   if ((await store.findBills({ so, maDiem: at.maDiem, programs, today })).length) return giftOfBill({ transNum: so }, voucher, at, programs, today);
   await assertUnseen(so, today);
-  const gift = giftWithoutBill(voucher, at, programs, today, true);
-  // Giữ mức tặng lúc phát: MKT sửa mức hoặc tạm dừng trước khi bill về thì không tính là thu ngân phát sai (quy tắc A18).
-  return { ...gift, soBillNhap: so, mucTang: gift.program.theoDanhSach ? null : { muc: gift.program.dieuKien } };
+  // Giữ các chương trình đang phát ở siêu thị này và mức tặng lúc phát: MKT sửa trước khi bill về thì không tính là thu ngân phát sai (quy tắc A18).
+  return { ...giftWithoutBill(voucher, at, programs, today, true), soBillNhap: so, mucTang: { lucPhat: runningAt(at, programs, today).map(p => ({ id: p.id, muc: p.dieuKien })) } };
 }
 
+const runningAt = (at, programs, today) => store.openPrograms(programs, today).filter(p => p.isActive && storeInScope(p, at.maDiem, at.loaiChuoi));
+
 function giftWithoutBill(voucher, at, programs, today, choBill = false) {
-  const open = store.openPrograms(programs, today).filter(p => p.isActive && storeInScope(p, at.maDiem, at.loaiChuoi));
-  const result = programWithoutBill(open, voucher, choBill);
+  const result = programWithoutBill(runningAt(at, programs, today), voucher, choBill);
   if (!result.ok) fail(result.message);
   const { maStkMoi, maStkCu } = at.mapping.get(at.maDiem);
   return { program: result.program, menhGia: result.menhGia, transNum: null, billNgay: null, billGio: null, giaTriBill: null, cardId: '', stkId: maStkMoi[0] || maStkCu[0] || '' };

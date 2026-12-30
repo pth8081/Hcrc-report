@@ -40,9 +40,9 @@ async function nearBills({ so, maDiem, programs, today, phatLuc }) {
 async function resolveOne(issue, programs) {
   const today = vnDay(issue.phatLuc);
   const at = { maDiem: issue.maDiem, programs, today };
-  // Xét theo chương trình LÚC PHÁT trước (đang chạy, mức tặng lúc đó), không được mới xét theo chương trình hiện nay.
-  const levels = issue.mucTang && issue.mucTang.muc;
-  const atIssue = programs.map(p => (p.id === issue.programId ? { ...p, isActive: true, dieuKien: levels || p.dieuKien } : p));
+  // Xét theo các chương trình đang phát ở siêu thị này LÚC PHÁT, đúng mức tặng lúc đó. Không được mới xét theo chương trình hiện nay.
+  const levels = new Map(((issue.mucTang || {}).lucPhat || []).map(x => [x.id, x.muc]));
+  const atIssue = programs.filter(p => levels.has(p.id)).map(p => ({ ...p, isActive: true, dieuKien: levels.get(p.id), phamVi: 'STORES', maDiemList: issue.maDiem }));
   const giftFor = async ({ bill, owned }) => {
     const cardRules = await store.loadCardRules(programs, bill);
     const decide = (list, own) => { const r = decideGift({ programs: list, bill, owned: own, maDiem: issue.maDiem, loaiChuoi: issue.loaiChuoi, today, cardRules }); return r.ok ? r : null; };
