@@ -63,8 +63,8 @@ Người dùng yêu cầu 30/12/2026: *"Tất cả báo cáo đều có phần t
 
 - Mọi báo cáo có 2 thông tin ở dòng thời gian: khoảng ngày lấy số, và "Số liệu cập nhật đến ...". Có trên web, Excel, PDF, xuất gộp, file cả tháng, email, cảnh báo, dashboard, so sánh siêu thị, báo cáo tự do.
 - Giờ đó là giờ job bắt đầu đọc DSMART ở lượt gần nhất đọc xong. Job chậm hoặc lỗi thì báo cáo hiện giờ cũ. Trước đây báo cáo tồn kho ghi "lấy từ DSMART lúc", báo cáo theo mã hàng ghi "cập nhật lúc", các báo cáo khác không ghi: nay dùng chung 1 câu.
-- Báo cáo lấy nhiều nguồn thì phần nào cũ hơn được ghi trong ngoặc, ví dụ "(bán buôn đến 10:45)". Báo cáo Thành viên ghi số siêu thị cập nhật chậm.
-- Quá 24 giờ chưa cập nhật thì có câu nhắc, ở mọi báo cáo. Báo cáo lấy thẳng từ API ghi "Lấy báo cáo lúc ...".
+- Báo cáo lấy nhiều nguồn thì phần nào cũ hơn được ghi trong ngoặc, ví dụ "(bán buôn đến 10:45)". Báo cáo Thành viên ghi số siêu thị cập nhật chậm, siêu thị quá 24 giờ chưa cập nhật thì có câu nhắc.
+- Quá 24 giờ chưa cập nhật thì có câu nhắc, ở mọi báo cáo (riêng thẻ khách hàng là 8 ngày, vì job chạy hàng tuần). Báo cáo lấy thẳng từ API ghi "Lấy báo cáo lúc ...".
 - ETL: mỗi job ghi 1 dòng giờ đọc vào kho dữ liệu sau khi chạy xong (`etl/lib/readTime.js`). Ghi lỗi thì chỉ cảnh báo, job vẫn thành công.
 - Weekly Post: "Thời gian cập nhật số liệu" đổi thành "Thời gian lấy số liệu" cho khỏi nhầm với giờ cập nhật.
 - Tên sheet của file Excel 1 sheet lấy theo tên báo cáo, không kèm phần thời gian.

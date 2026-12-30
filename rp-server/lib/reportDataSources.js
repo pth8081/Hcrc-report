@@ -35,9 +35,9 @@ const stockAndSales = (d) => [d.stockDomain, d.salesDomain];
 
 const SOURCES = {
   directDb: (d) => [d.domain],
-  composite: (d) => (d.blocks || []).filter(b => !b.isTarget).map(b => b.domain),
-  topZeroStock: stockAndSales,
-  coreZeroStock: stockAndSales,
+  composite: (d) => (d.blocks || []).filter(b => !b.isTarget && !b.dateOffsetYears).map(b => b.domain), // số năm trước đã chốt, không cần giờ
+  topZeroStock: (d) => [...stockAndSales(d), d.useDonDatHangForNcc ? 'don_dat_hang' : d.pendingSupplierDomain, !d.useDonDatHangForNcc && d.receivedSupplierDomain, d.pendingTransferDomain, d.receivedTransferDomain],
+  coreZeroStock: (d) => [...stockAndSales(d), d.pendingOrderDomain, d.useDonDatHangForNgayNhapCuoi && 'don_dat_hang'],
   stockThreshold: stockAndSales,
   stockAlert: stockAndSales,
   purchaseOrder: ['don_dat_hang'],
@@ -62,7 +62,7 @@ const SOURCES = {
   forecastPost: ['doanhthu_sku_nganhhang', 'tonkho_sku'],
   top200Sale: ['doanhthu_sku_nganhhang', 'tonkho_sku'],
   truyXuatHangHoa: ['truy_xuat_hang_hoa'],
-  tichDiem: ['khach_hang_giao_dich'], // xem ước tính ngày cũ; xem chương trình đang chạy thì runner tự trả giờ tính điểm
+  tichDiem: [], // runner tự trả giờ: giờ tính điểm của chương trình, hoặc giờ của bill khi ước tính ngày cũ
   asm: (d) => [d.stockDomain || 'tonkho_chitiet_sku', d.catalogDomain || 'pmh_full_barcode', 'doanhthu_sku_nganhhang'],
   khachHangChanDung: ['khach_hang_giao_dich', 'khach_hang_nganh_hang', 'voucher_thu_hoi'],
   kehoachNhapHang: ['nhaphang_chinhanh', 'don_dat_hang'],

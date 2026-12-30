@@ -11,6 +11,7 @@ const { loadKhoStkIds, directDbKhoField } = require('./diemStkMapping');
 const { loadStoreScope, narrowStoreFilters, SHARED_DOMAIN_RE, emptyScopeWarning } = require('./storeScope');
 const { isRevenueReport, withClosedStoreFilter, loadRevenueStores, loadClosedStkIds, addClosedStoresNote } = require('./closedStores');
 const { describeUpdatedTo, describeFirstDate } = require('./dataFreshness');
+const { updatedText } = require('./reportTitleDate');
 const { dataSourcesOf } = require('./reportDataSources');
 const { withRequestCache } = require('./reportHeavyDataCache');
 const { runApiReport, runApiReportAllPages } = require('./apiReportClient');
@@ -187,8 +188,9 @@ async function runDefinition(definition, filterValues, pagination) {
   const updated = await describeUpdated(definition, filterValues);
   const raw = await runBySourceType(definition, filterValues, pagination);
   const result = {
-    ...raw, updatedLabel: raw.updatedLabel || updated.label,
-    ...(updated.warnings.length ? { warnings: [...updated.warnings, ...(raw.warnings || [])] } : {})
+    ...raw, updatedLabel: raw.updatedLabel || updatedText(updated.label),
+    ...(updated.warnings.length && !raw.updatedLabel ? // runner tự trả giờ thì tự trả cả câu nhắc
+      { warnings: [...updated.warnings, ...(raw.warnings || [])] } : {})
   };
   const warning = isSharedReport(definition) ? null : await emptyScopeWarning(filterValues);
   return warning ? { ...result, noStoreReason: warning, warnings: [warning, ...(result.warnings || [])] } : result;

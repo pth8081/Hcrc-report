@@ -9,6 +9,7 @@ const { sql, getPool } = require('../db');
 const { runJobObject, LOCK_BUSY, RETRY_LATER, UNFINISHED_HISTORY_MS } = require('./runSync');
 const { logWarn } = require('../lib/systemLog');
 const { isSchedulerLeader } = require('../lib/clusterLeader');
+const { dropStoppedJobTimes } = require('../lib/readTime');
 
 const REFRESH_INTERVAL_MS = 60 * 1000;
 const scheduledTasks = new Map(); // jobId -> { task, cronExpression }
@@ -184,6 +185,8 @@ async function refresh() {
       registerJob(job);
     }
   }
+  await getPool('DWH').then(pool => dropStoppedJobTimes(pool, [...activeIds]))
+    .catch(err => console.warn(`⚠️  Không dọn được giờ cập nhật của job đã tắt: ${err.message}`));
 }
 
 // CHỈ instance leader thật sự đăng ký/huỷ cron (xem lib/clusterLeader.js) —

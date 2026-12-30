@@ -23,15 +23,18 @@ async function cached(pool, key, load) {
 
 // etl/lib/readTime.js ghi (Domain = READ_TIME_DOMAIN): mỗi job 1 dòng, EntityCode = bộ dữ liệu, `docLuc` = giờ bắt đầu đọc DSMART ở lượt gần nhất đọc xong.
 const SAME_ROUND_MS = 30 * 60 * 1000; // các job cùng bộ dữ liệu chạy lệch nhau vài phút
-const FORGET_AFTER_MS = 7 * 24 * 3600 * 1000; // job đã tắt hẳn thì không nhắc mãi
 const NOTICEABLE_MS = 5 * 60 * 1000;
+const ASK_ADMIN = 'Báo quản trị kiểm tra job đồng bộ ở trang "Log" của ETL.';
+const staleWarning = (subject, time) => `${subject} cập nhật lần cuối lúc ${dateTimeLabelVN(time)}, đã lâu nên có thể không còn đúng. ${ASK_ADMIN}`;
 
-/** Map bộ dữ liệu -> { time, behind, behindSince }. Bộ dữ liệu Thành viên có 1 job mỗi siêu thị: `behind` là số siêu thị cập nhật chậm hơn hẳn. */
+const isPerStore = (domain) => /_thanhvien$/.test(domain); // mỗi siêu thị Thành viên 1 job, đọc máy chủ của siêu thị đó
+
+/** Map bộ dữ liệu -> { time, late }. `late` = các siêu thị (nguồn) cập nhật chậm hơn hẳn: [{ source, time }], chỉ có ở bộ dữ liệu Thành viên. */
 function loadReadTimes(pool) {
   return cached(pool, 'readTimes', async () => {
     // Trước lượt chạy đầu tiên của bản 16.7 thì dùng mốc cũ (bản 16.6) nếu có.
     const { recordset } = await pool.request().query(`
-      SELECT Domain, EntityCode, JSON_VALUE(Dimensions, '$.docLuc') AS DocLuc
+      SELECT Domain, EntityCode, SourceSystem, JSON_VALUE(Dimensions, '$.docLuc') AS DocLuc, JSON_VALUE(Dimensions, '$.nguon') AS Nguon
       FROM dwh.ReportFacts WHERE Domain IN ('${READ_TIME_DOMAIN}', '${MARKER_DOMAIN}')
     `);
     const byDomain = new Map();
@@ -39,15 +42,16 @@ function loadReadTimes(pool) {
       for (const r of recordset.filter(x => (x.Domain === READ_TIME_DOMAIN) === fromJobs)) {
         const time = Date.parse(r.DocLuc);
         if (Number.isNaN(time) || (!fromJobs && byDomain.has(r.EntityCode))) continue;
-        byDomain.set(r.EntityCode, [...(byDomain.get(r.EntityCode) || []), time]);
+        byDomain.set(r.EntityCode, [...(byDomain.get(r.EntityCode) || []), { time, source: r.Nguon || r.SourceSystem }]);
       }
     }
-    return new Map([...byDomain].map(([domain, times]) => {
-      const newest = Math.max(...times);
-      const late = times.filter(t => newest - t > SAME_ROUND_MS && newest - t <= FORGET_AFTER_MS);
+    return new Map([...byDomain].map(([domain, marks]) => {
+      const newest = Math.max(...marks.map(m => m.time));
+      // Nguồn trung tâm: có 2 dòng chỉ khi job vừa được tạo lại, lấy dòng mới nhất.
+      if (!isPerStore(domain)) return [domain, { time: new Date(newest), late: [] }];
       return [domain, {
-        time: new Date(Math.min(...times.filter(t => newest - t <= SAME_ROUND_MS))),
-        behind: late.length, behindSince: late.length ? new Date(Math.min(...late)) : null
+        time: new Date(Math.min(...marks.map(m => m.time).filter(t => newest - t <= SAME_ROUND_MS))),
+        late: marks.filter(m => newest - m.time > SAME_ROUND_MS)
       }];
     }));
   });
@@ -71,7 +75,9 @@ async function describeUpdatedTo(pool, domains) {
   const short = (time) => { const text = dateTimeLabelVN(time); return text.slice(6) === mainText.slice(6) ? text.slice(0, 5) : text; };
   const known = domains.map(domain => ({ domain, ...times.get(domain) })).filter(s => s.time);
   const notes = [];
-  if (main.behind) notes.push(`${main.behind} siêu thị cập nhật chậm, cũ nhất đến ${short(main.behindSince)}`);
+  const lateStores = new Map(); // siêu thị -> giờ cũ nhất trong các nguồn của báo cáo
+  for (const m of known.flatMap(s => s.late)) lateStores.set(m.source, Math.min(m.time, lateStores.get(m.source) ?? Infinity));
+  if (lateStores.size) notes.push(`cả chuỗi có ${lateStores.size} siêu thị cập nhật chậm, cũ nhất đến ${short(new Date(Math.min(...lateStores.values())))}`);
   const older = new Map(); // giờ -> tên các nguồn, để nguồn cùng giờ chỉ ghi giờ 1 lần
   for (const s of known.slice(1)) {
     if (main.time - s.time > NOTICEABLE_MS) older.set(short(s.time), [...(older.get(short(s.time)) || []), sourceName(s.domain)]);
@@ -80,9 +86,13 @@ async function describeUpdatedTo(pool, domains) {
   const maxHours = (domain) => (WEEKLY_DOMAINS.has(domain) ? 8 * 24 : STALE_AFTER_HOURS);
   const stale = known.filter(s => Date.now() - s.time.getTime() > maxHours(s.domain) * 3600 * 1000);
   const tooOld = stale.some(s => s.domain === domains[0]) ? `, ĐÃ QUÁ ${WEEKLY_DOMAINS.has(domains[0]) ? '8 NGÀY' : `${STALE_AFTER_HOURS} GIỜ`} CHƯA CẬP NHẬT` : '';
+  const stoppedStores = [...lateStores.values()].filter(t => Date.now() - t > STALE_AFTER_HOURS * 3600 * 1000);
   return {
     label: `Số liệu cập nhật đến ${mainText}${notes.length ? ` (${notes.join('; ')})` : ''}${tooOld}`,
-    warnings: stale.map(s => `${s.domain === domains[0] ? 'Số liệu' : `Phần ${sourceName(s.domain)}`} cập nhật lần cuối lúc ${dateTimeLabelVN(s.time)}, đã lâu nên có thể không còn đúng. Báo quản trị kiểm tra job đồng bộ ở trang "Log" của ETL.`)
+    warnings: [
+      ...stale.map(s => staleWarning(s.domain === domains[0] ? 'Số liệu' : `Phần ${sourceName(s.domain)}`, s.time)),
+      ...(stoppedStores.length ? [`Cả chuỗi có ${stoppedStores.length} siêu thị chưa cập nhật quá ${STALE_AFTER_HOURS} giờ, cũ nhất từ ${dateTimeLabelVN(new Date(Math.min(...stoppedStores)))}, nên số của siêu thị đó có thể thiếu. ${ASK_ADMIN}`] : [])
+    ]
   };
 }
 
@@ -104,4 +114,4 @@ async function describeFirstDate(pool, domain, from, subject = 'Báo cáo này')
   };
 }
 
-module.exports = { describeUpdatedTo, describeFirstDate, STALE_AFTER_HOURS };
+module.exports = { describeUpdatedTo, describeFirstDate, staleWarning, STALE_AFTER_HOURS };

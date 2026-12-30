@@ -442,7 +442,7 @@ async function runDoanhThuMtdSieuThiReport(definition, filterValues = {}, pagina
   const tongLech = KY.map((_, i) => (chuaTach[i] ? 0 : Math.round(tongCong[i * 4] - tongCong[i * 4 + 1] - tongCong[i * 4 + 2])));
   const revenueByStk = new Map(data.theoKho.filter(r => r.Ky === 0).map(r => [r.StkId, r.T || 0]));
   const warnings = [
-    ...capWarnings,
+    ...updated.warnings, ...capWarnings,
     !revenueStores.mapping.size && !filterValues.__storeScope && 'Không đọc được danh sách siêu thị ở trang "Ánh xạ Điểm - STK_ID" nên báo cáo không có số. Báo IT kiểm tra kết nối.',
     !stores.size && (revenueStores.mapping.size > 0 || !!filterValues.__storeScope) && 'Không có siêu thị nào khớp bộ lọc đang chọn và quyền xem của bạn.',
     undeclaredStoresWarning(revenueStores, revenueByStk, range),

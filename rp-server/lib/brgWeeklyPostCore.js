@@ -1187,7 +1187,7 @@ function formatDateVN(d) {
     .join('/');
 }
 // buildCampaignHeader (SỬA bản 11.48, theo yêu cầu người dùng — đối chiếu
-// ảnh mẫu gốc "Thời gian CTKM"/"Thời gian cập nhật số liệu"/"Tồn kho" hiện
+// ảnh mẫu gốc "Thời gian CTKM"/"Thời gian lấy số liệu"/"Tồn kho ngày" hiện
 // NGAY trên báo cáo — TRƯỚC ĐÂY `periodLabel` CHỈ hiện đúng khoảng
 // StartDate–EndDate của CẢ chiến dịch, KHÔNG hiện khoảng NGÀY THỰC TẾ đã
 // dùng để tính "thực đạt"/"dự kiến" (`periodFrom`/`periodTo`, có thể NGẮN

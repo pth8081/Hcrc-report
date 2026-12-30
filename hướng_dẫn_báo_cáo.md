@@ -1943,8 +1943,8 @@ Báo cáo mới có số theo siêu thị PHẢI lọc theo 1 trong các cách t
 | Cộng tồn các kho của 1 siêu thị | `storeStock.js:sumStockByStore()` | "Cảnh báo hàng tồn", "Tồn kho theo ngưỡng" |
 | "Hôm nay" | `reportFactsHelpers.js:todayUTC()`, `daysAgoUTC(n)` | Theo giờ Việt Nam. Không dùng `new Date().toISOString()` để lấy ngày |
 
-`describeFreshness()` chỉ đúng với nguồn ghi mốc `ngay_dong_bo_du` hoặc nguồn mà mỗi lượt ghi lại mọi dòng của ngày mới nhất (`tonkho_sku`, `tonkho_gtri_nganhhang`, `pmh_full_barcode`, `pmh_trangthai_makho`). Nguồn chỉ ghi
-dòng thay đổi mà không có mốc (bảng giá, khuyến mại) thì không dùng, sẽ báo quá hạn sai.
+Runner nào tự trả `updatedLabel` thì phải tự trả cả câu nhắc quá hạn (`warnings`), `runDefinition()` không ghép thêm. Bộ dữ liệu Thành viên có 1 job mỗi siêu thị: siêu thị nào chậm hơn 30 phút thì
+ghi trong ngoặc. Job đã tắt hoặc xoá thì ETL tự bỏ giờ của job đó, nếu còn job khác chạy cho cùng bộ dữ liệu.
 
 ## 16.7. Đọc dữ liệu lớn cho nhanh (bản 15.6)
 

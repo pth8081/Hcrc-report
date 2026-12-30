@@ -806,7 +806,7 @@ router.post('/:reportId/run', async (req, res, next) => {
       // dòng khai `pageSize` phía trên KHÔNG làm đổi "quy tắc 200 dòng" —
       // muốn đổi quy tắc đó phải sửa ĐÚNG 1 nơi: REPORT_WEB_DISPLAY_CAP.
       result = limitForWeb(definition, await runDefinition(definition, filters, { page, pageSize, capForDisplay: true }), { pageSize });
-      // Gắn TRƯỚC khi cache: "lấy lúc HH:mm" phải là lúc lấy số liệu thật.
+      // Gắn TRƯỚC khi cache: giờ ghi ra phải là giờ của đúng số liệu này.
       result = { ...result, periodLabel: resolveReportHeading(definition, filters, result).periodLabel };
       // resultCacheTtlMs (bản 11.30, TUỲ CHỌN, theo yêu cầu người dùng —
       // audit hiệu năng báo cáo, mục B2 "tăng TTL cache cho báo cáo lọc

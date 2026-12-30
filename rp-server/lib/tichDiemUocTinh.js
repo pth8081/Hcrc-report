@@ -3,6 +3,7 @@
 // Công thức phải giống etl/lib/loyaltyCalc.js (tích thật) và etl/lib/loyaltyPreview.js (tính thử ở trang ETL): sửa thì sửa cả 3.
 const { sql, getPool } = require('../db');
 const { estimateVoucher, isVoucher } = require('./tichDiemVoucher');
+const { describeUpdatedTo } = require('./dataFreshness');
 
 const HISTORY_DOMAIN = 'khach_hang_giao_dich'; // mỗi dòng 1 bill bán lẻ hoặc trả hàng bán lẻ, đã loại bill huỷ
 const ASSUMED_DSMART_PERCENT = 1; // kho dữ liệu không có điểm DSMART thật của từng bill
@@ -62,9 +63,10 @@ const BILL_SQL = `
     FROM dwh.ReportFacts WITH (FORCESEEK) WHERE Domain = @domain AND EventDate >= @from AND EventDate <= @to
   ) x WHERE Rn = 1 AND ISNULL(CardId, '') <> ''`;
 
-/** Mọi bill quẹt thẻ của khoảng ngày, chưa áp chương trình nào và chưa giới hạn siêu thị. */
+/** Mọi bill quẹt thẻ của khoảng ngày, chưa áp chương trình nào và chưa giới hạn siêu thị, kèm giờ của số liệu (đọc trước bill). */
 async function readBills(range) {
   const pool = await getPool('DWH', HEAVY_POOL);
+  const updated = await describeUpdatedTo(pool, [HISTORY_DOMAIN]);
   const chunks = [];
   for (let from = range.from; from <= range.to; from = addDays(from, CHUNK_DAYS)) {
     const end = addDays(from, CHUNK_DAYS - 1);
@@ -77,7 +79,7 @@ async function readBills(range) {
     for (const r of results) for (const b of r.recordset) if (Number(b.GiaTri)) bills.push({ transNum: b.TransNum, cardId: b.CardId, stkId: String(b.StkId || '').trim(), ngay: b.Ngay, giaTri: Number(b.GiaTri) });
     if (bills.length > MAX_BILLS) fail(`Khoảng ngày này có hơn ${MAX_BILLS.toLocaleString('vi-VN')} bill quẹt thẻ. Chọn khoảng ngày ngắn hơn.`);
   }
-  return bills;
+  return { bills, updated };
 }
 
 const cache = new Map(); // "từ|đến" -> { id, promise }. Tự xoá sau CACHE_MS để trả lại bộ nhớ
@@ -123,7 +125,8 @@ async function loadEstimate(program, range, mapping, { scope, maDiems, maThe }) 
   let giaTriMua = 0;
   let giaTriTra = 0;
   let soBillTra = 0;
-  for (const b of await cachedBills(range)) {
+  const { bills, updated } = await cachedBills(range);
+  for (const b of bills) {
     days.add(b.ngay);
     const maDiem = stores.get(b.stkId);
     if (!maDiem || (scope && !scope.stkIds.has(b.stkId)) || (wanted.size && !wanted.has(maDiem)) || (maThe && b.cardId !== maThe)) continue;
@@ -135,7 +138,7 @@ async function loadEstimate(program, range, mapping, { scope, maDiems, maThe }) 
     if (p) rows.push({ ...b, maDiem, ...p });
   }
   rows.sort((a, b) => (a.ngay < b.ngay ? -1 : a.ngay > b.ngay ? 1 : a.transNum < b.transNum ? -1 : 1));
-  return { rows, soBillTra, giaTriTra, tyLeTra: giaTriMua ? Math.min(1, giaTriTra / giaTriMua) : 0, soNgay: days.size, ngayThieu: missingDays(range, days) };
+  return { rows, updated, soBillTra, giaTriTra, tyLeTra: giaTriMua ? Math.min(1, giaTriTra / giaTriMua) : 0, soNgay: days.size, ngayThieu: missingDays(range, days) };
 }
 
 module.exports = { ASSUMED_DSMART_PERCENT, isEstimate, estimatePoints, loadEstimate };

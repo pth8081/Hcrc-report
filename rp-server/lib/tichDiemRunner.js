@@ -5,7 +5,8 @@ const { loadDiemStkMapping } = require('./diemStkMapping');
 const { loadStoreScope, inClause } = require('./storeScope');
 const { loadCustomerInfoByCardIds } = require('./customerLookup');
 const { applyDisplayCap, assignSttIfPresent, REPORT_ROW_SAFETY_CAP } = require('./reportCellFormat');
-const { formatDateVN, dateTimeLabelVN } = require('./reportTitleDate');
+const { formatDateVN, dateTimeLabelVN, updatedText } = require('./reportTitleDate');
+const { staleWarning, STALE_AFTER_HOURS } = require('./dataFreshness');
 const { ASSUMED_DSMART_PERCENT, isEstimate, loadEstimate } = require('./tichDiemUocTinh');
 const voucher = require('./tichDiemVoucher');
 const { isVoucher } = voucher;
@@ -327,9 +328,10 @@ async function runEstimate({ program, sheet, range, rangeText, mapping, filterVa
   const percent = vn(Math.round(est.tyLeTra * 10000) / 100);
   const base = {
     displayTitle: `Báo cáo các chương trình tích điểm - ${program.name} - Ước tính`,
-    periodLabel: `${rangeText} · Ước tính: áp điều kiện của chương trình vào bill cũ, chưa trừ bill trả hàng, không phải ${tangVoucher ? 'voucher đã tặng' : 'điểm đã tích'} cho khách`, dataRange: range
+    periodLabel: `${rangeText} · Ước tính: áp điều kiện của chương trình vào bill cũ, chưa trừ bill trả hàng, không phải ${tangVoucher ? 'voucher đã tặng' : 'điểm đã tích'} cho khách`, dataRange: range,
+    updatedLabel: updatedText(est.updated.label)
   };
-  const warnings = [`Chương trình bắt đầu ${formatDateVN(program.tuNgay, '/')}, nên số dưới đây là ước tính: áp điều kiện của chương trình vào bill quẹt thẻ của khoảng ngày đã chọn. Khách chưa được ${tangVoucher ? 'tặng các voucher' : 'cộng các điểm'} này.`];
+  const warnings = [...est.updated.warnings, `Chương trình bắt đầu ${formatDateVN(program.tuNgay, '/')}, nên số dưới đây là ước tính: áp điều kiện của chương trình vào bill quẹt thẻ của khoảng ngày đã chọn. Khách chưa được ${tangVoucher ? 'tặng các voucher' : 'cộng các điểm'} này.`];
   const today = nowVn().slice(0, 10);
   const ngayThieu = est.ngayThieu.filter(d => d <= today);
   if (ngayThieu.length) {
@@ -401,7 +403,8 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
     periodLabel: [rangeText, tangVoucher ? voucher.NOTE : TRIAL_NOTE].join(' · '), dataRange: range,
     updatedLabel: program.lastRunAt ? `Số liệu cập nhật đến ${dateTimeLabelVN(program.lastRunAt)}` : 'Chương trình chưa tính lần nào'
   };
-  const warnings = [rangeWarning(program, range)].filter(Boolean);
+  const jobStopped = statusLabel(program) === 'Đang chạy' && program.lastRunAt && Date.now() - program.lastRunAt > STALE_AFTER_HOURS * 3600 * 1000;
+  const warnings = [jobStopped && staleWarning('Điểm của chương trình', program.lastRunAt), rangeWarning(program, range)].filter(Boolean);
   if (program.lastError) warnings.push(`Lượt tính điểm gần nhất bị lỗi, số liệu có thể chưa mới. Quản trị xem lỗi ở trang ETL "Chương trình tích điểm".`);
 
   const thucTe = tangVoucher ? null : await loadActualDsmart(program);
