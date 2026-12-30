@@ -203,9 +203,9 @@ Trong "Chương trình tặng voucher - tích điểm khách hàng", chọn chư
 Chương trình chưa bắt đầu: mọi thay đổi tính từ đầu chương trình. Đã đóng: không sửa danh sách được. "Nhân bản" chép theo danh sách thẻ.
 "Tính thử" và ước tính ngày quá khứ (mục 1.7, 1.8) áp cả danh sách thẻ hiện tại cho mọi ngày. Tháng cũ không có điểm DSMART của từng bill nên lấy 1%, kể cả với thẻ 2%.
 
-### 1.11. Đồng bộ điểm sang DSMART: ĐÃ CHỐT YÊU CẦU, CHƯA CODE
+### 1.11. Đồng bộ điểm sang DSMART: ĐÃ DUYỆT LOGIC, CHƯA CODE
 
-> Chưa có gì trong mục này chạy trên hệ thống. Người dùng chốt yêu cầu 28/12/2026 và dặn: **khi người dùng bảo làm thì phải đưa logic cho người dùng xác nhận trước, rồi mới code.**
+> Chưa có gì trong mục này chạy trên hệ thống. Người dùng chốt yêu cầu 28/12/2026, duyệt logic 30/12/2026. Còn chờ kết quả kiểm tra cách DSMART ghi điểm rồi mới code.
 
 **Nút IT bật đồng bộ cho từng chương trình**, làm cùng lúc với phần ghi điểm. MKT đã kích hoạt chương trình thì vẫn phải qua IT bật đồng bộ, điểm mới được ghi sang DSMART. Mỗi chương trình có nút riêng, dừng chương trình này không ảnh hưởng chương trình khác.
 
@@ -220,13 +220,23 @@ Chương trình chưa bắt đầu: mọi thay đổi tính từ đầu chương
 - **Bill mua trong lúc chờ IT bật, hoặc trong lúc tạm dừng, vẫn được cộng bù khi IT bật** (người dùng chốt 28/12/2026): bill mua trong thời gian chương trình là hợp lệ, tính theo ngày mua, không theo ngày IT bật.
 - **Chương trình tặng voucher thì không đồng bộ gì sang DSMART, mặc định luôn chặn** (người dùng chốt 28/12/2026, quy tắc A16), IT cũng không bật được. Bản 15.9 đã chặn sẵn ở CSDL, xem mục 1.12.
 
-**Còn phải xác nhận khi bắt đầu làm** (mới là đề xuất, người dùng chưa chốt):
-1. MKT sửa %, điều kiện, siêu thị hoặc danh sách thẻ thì đồng bộ tự tắt, IT xem rồi bật lại.
-2. Quyền bấm nút tách riêng cho IT, không theo quyền sửa trang "Chương trình tích điểm". Ghi lại ai bật, tắt, lúc nào.
-3. Hiện "Chạy tiếp" không tính lại được bill của tháng trước, vì DSMART16 chỉ giữ bill tháng này. Tạm dừng qua cuối tháng thì cần cách tính bù cho đúng với quy định cộng bù ở trên.
-4. Tạm dừng tới lúc chương trình hết ngày: bill trong lúc tạm dừng có được cộng bù nữa không, và IT còn bật được không.
-5. Hết số ngày trừ bill trả mà IT vẫn chưa bật đồng bộ thì điểm chưa ghi xử lý thế nào.
-6. Cách ghi vào DSMART (bảng nào, dòng nào, số dư cập nhật ra sao), chống ghi trùng, ghi lỗi thì thử lại thế nào.
+**6 điểm người dùng duyệt ngày 30/12/2026:**
+1. **MKT sửa %, điều kiện, siêu thị, điểm tối đa hoặc danh sách thẻ** khi đang đồng bộ: đồng bộ tự tắt, IT xem rồi bật lại. Bill đã ghi giữ nguyên số đã ghi, chỉ bill chưa ghi tính theo khai báo mới.
+2. **Quyền "Bật đồng bộ" tách riêng cho IT**, MKT không bấm được. Lưu lại ai bật, tắt, lúc nào.
+3. **Chờ IT hoặc tạm dừng thì vẫn tính điểm, chỉ không ghi.** Bật lại là cộng bù đủ, kể cả khi đã qua tháng sau (DSMART16 chỉ giữ bill tháng này nên phải tính sẵn).
+4. **Chương trình đã hết mà IT chưa bật:** IT còn bật được trong **30 ngày** sau ngày kết thúc. Quá hạn thì không ghi nữa, báo cáo liệt kê bill chưa ghi.
+5. **Bill được cộng trên 1.000.000 điểm** thì giữ lại, IT duyệt mới ghi. Số này sửa được.
+6. **Chạy thật lần đầu:** thử 1 thẻ nhân viên, rồi 1 siêu thị trong 1 ngày, đúng mới mở hết.
+
+**Cách ghi đã duyệt:**
+- Mỗi bill 1 dòng riêng kèm số bill gốc, chỉ ghi phần "Chương trình cộng thêm". Trả hàng thì trừ theo tỷ lệ, huỷ thì trừ hết phần đã cộng, số dư có thể âm. Bill huỷ hoặc trả hết trước khi kịp ghi thì không ghi gì.
+- Khoảng 5 phút 1 lượt. Ghi qua 1 thủ tục riêng do DBA tạo trên DSMART16; tài khoản đồng bộ chỉ được gọi thủ tục này, không sửa trực tiếp bảng nào.
+- Cộng số dư, ghi lịch sử, đánh dấu bill nằm trong 1 giao dịch: lỗi 1 bước thì huỷ cả 3. Bảng đánh dấu ở DSMART16 không cho 1 bill ghi 2 lần, nên mất mạng rồi chạy lại không cộng trùng.
+- Ghi lỗi thì tự thử lại 10 lần. Vẫn lỗi thì báo cáo ghi đỏ "Ghi lỗi" kèm lý do, có trong email 7h30, IT bấm "Ghi lại".
+- Mỗi sáng đối chiếu điểm đã tính với điểm đã ghi, lệch thì báo. IT có nút hoàn lại toàn bộ điểm đã cộng của 1 chương trình.
+- Cột "Ghi vào DSMART" của báo cáo: Chờ IT bật, Chờ ghi, Chờ duyệt, Đã ghi (kèm giờ), Ghi lỗi.
+
+**Còn chờ số liệu thật, chưa được đoán:** thẻ có nhiều dòng ở `dbo.CRD_INFO`, chưa biết DSMART cộng vào dòng nào và ghi sổ `dbo.CRDTRANS` bằng mã giao dịch nào. Xem bằng `deploy/kiem-tra-cach-DSMART-ghi-diem.sql` (chỉ đọc). Khi ghi phải cập nhật cả `LAST_DATE`, vì job "Đồng bộ Điểm khách hàng - Push" dựa vào cột này để đẩy số dư mới lên app. Dòng ghi thêm không được để job tính điểm hiểu là bill mới.
 
 ### 1.12. Chương trình tặng voucher theo mệnh giá (bản 15.9)
 
