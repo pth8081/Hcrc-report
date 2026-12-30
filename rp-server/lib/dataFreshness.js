@@ -62,13 +62,12 @@ async function describeFreshness(pool, domains, subject = 'Số liệu') {
 
 /**
  * "Số liệu cập nhật lúc ..." cho báo cáo có số bán trong ngày (bản 16.6): giờ ETL bắt đầu đọc DSMART ở lượt gần nhất (etl/lib/salesDayReconcile.js).
- * Chỉ ghi khi khoảng ngày có hôm qua hoặc hôm nay, là 2 ngày lượt nào cũng đọc lại. `to` = ngày cuối đang chọn, trống = tới hôm nay.
+ * Lượt nào cũng đọc lại hôm đó và hôm trước, nên ngày cuối đang chọn (`to`, trống = tới hôm nay) cũ hơn 2 ngày đó thì không cần ghi. So với ngày của lượt đọc,
+ * không so với hôm nay: đồng bộ dừng mấy ngày thì ngày thiếu số vẫn phải có giờ cập nhật và câu nhắc.
  * Phải gọi TRƯỚC khi đọc số liệu, để giờ ghi ra không mới hơn số liệu.
  */
 async function describeReadTime(pool, domain, to) {
   const none = { label: null, warnings: undefined };
-  const yesterdayVN = new Date(Date.now() + 7 * 3600 * 1000 - 24 * 3600 * 1000).toISOString().slice(0, 10);
-  if (to && isoDate(to) < yesterdayVN) return none;
   let readAt = null;
   try {
     readAt = await cached(pool, `read|${domain}`, async () => {
@@ -83,6 +82,8 @@ async function describeReadTime(pool, domain, to) {
   }
   const time = readAt ? new Date(readAt) : null;
   if (!time || Number.isNaN(time.getTime())) return none;
+  const dayBeforeRead = new Date(time.getTime() + (7 - 24) * 3600 * 1000).toISOString().slice(0, 10); // giờ Việt Nam
+  if (to && isoDate(to) < dayBeforeRead) return none;
   const label = `${READ_TIME_PREFIX} ${dateTimeLabelVN(time)}`;
   if (Date.now() - time.getTime() <= STALE_AFTER_HOURS * 3600 * 1000) return { label, warnings: undefined };
   return {
