@@ -205,7 +205,7 @@ Chương trình chưa bắt đầu: mọi thay đổi tính từ đầu chương
 
 ### 1.11. Đồng bộ điểm sang DSMART: ĐÃ DUYỆT LOGIC, CHƯA CODE
 
-> Chưa có gì trong mục này chạy trên hệ thống. Người dùng chốt yêu cầu 28/12/2026, duyệt logic 30/12/2026. Còn chờ kết quả kiểm tra cách DSMART ghi điểm rồi mới code.
+> **TẠM DỪNG theo yêu cầu người dùng 30/12/2026** (*"Tôi chưa làm đồng bộ điểm vào dsmart đâu nhé"*). Chưa có gì trong mục này chạy trên hệ thống, chương trình tích điểm chỉ tính và lên báo cáo. Logic đã duyệt 30/12/2026. Code nháp đã thử, đã gỡ khỏi hệ thống, còn lưu trong lịch sử git ở commit `ae6f69c` và `0b1e173` (thiếu thủ tục ghi trên DSMART16). Khi người dùng bảo làm thì mới lấy lại, và cần kết quả `deploy/kiem-tra-cach-DSMART-ghi-diem.sql` trước.
 
 **Nút IT bật đồng bộ cho từng chương trình**, làm cùng lúc với phần ghi điểm. MKT đã kích hoạt chương trình thì vẫn phải qua IT bật đồng bộ, điểm mới được ghi sang DSMART. Mỗi chương trình có nút riêng, dừng chương trình này không ảnh hưởng chương trình khác.
 
