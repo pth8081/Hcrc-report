@@ -94,7 +94,7 @@ Chỉ tiêu nhập **theo ngày**.
 Báo cáo hiện "—" ở cột chỉ tiêu hoặc % đạt nghĩa là siêu thị đó chưa có chỉ tiêu, không phải lỗi báo cáo.
 
 **Ngày thiếu số 0 (bản 17.8), áp dụng cho cả "Chỉ tiêu HCRC":** file ghi `2027101` thay vì `20270101` thì hệ thống hỏi "File này là chỉ tiêu tháng 01/2027 đúng không?", kèm
-số dòng, ngày đầu và ngày cuối đã hiểu. Bấm "Đúng, nhập file" thì nhập, bấm "Không đúng, để sửa file" thì chưa nhập gì. `2027101` có thể là 01/01 hoặc 01/10, hệ thống chọn theo
+số dòng, ngày đầu và ngày cuối đã hiểu. Bấm "Đúng, nhập file" thì nhập, bấm "Không đúng, để sửa file" thì chưa nhập gì. File chỉ thiếu ở vài dòng thì câu hỏi ghi số dòng đó, ví dụ "9 dòng ghi thiếu số 0 là tháng 10/2027 đúng không?". `2027101` có thể là 01/01 hoặc 01/10, hệ thống chọn theo
 tháng của các dòng khác trong file. Cả file không có gì để phân biệt thì hộp hỏi ghi đỏ cả 2 cách hiểu. File có cả tháng 1 và tháng 10 thì dòng đó báo lỗi, phải sửa đủ 8 chữ số.
 
 ### Chỉ tiêu HCRC

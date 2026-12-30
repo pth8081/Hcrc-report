@@ -975,7 +975,7 @@ lệch mã.
 ## Bước 3 — etl-admin: nhập chỉ tiêu
 
 **Ngày thiếu số 0 (bản 17.8)**: ngày phải đủ 8 chữ số, 01/01/2027 là `20270101`. File ghi thiếu số 0 (`2027101`)
-thì trang hỏi "File này là chỉ tiêu tháng 01/2027 đúng không?", đồng ý mới nhập. Cách hiểu
+thì trang hỏi "File này là chỉ tiêu tháng 01/2027 đúng không?" (file chỉ thiếu ở vài dòng thì hỏi theo số dòng đó), đồng ý mới nhập. Cách hiểu
 (`etl/lib/shortDates.js`): 7 chữ số là thiếu 0 ở tháng hoặc ở ngày, 6 chữ số là thiếu cả hai; số có 2 cách hiểu thì
 chọn cách trùng tháng với các dòng chắc chắn trong cùng file. Không phân biệt được thì hỏi kèm cả 2 cách hiểu; file có
 cả 2 tháng, hoặc số 6 chữ số không có dòng nào khác làm căn cứ, thì báo lỗi dòng đó.
