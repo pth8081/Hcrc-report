@@ -309,7 +309,8 @@ BEGIN
         x.WORK_DATE,
         x.QTY AS SoLuong,
         x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
-        x.AMOUNT AS AmountSoNguong
+        x.AMOUNT AS AmountSoNguong,
+        x.SURPLUS AS LaiGop
     FROM (
         SELECT d.STK_ID, d.SKU_ID, sk.SKU_CODE, sk.FULL_NAME_U, CAST(d.TRAN_DATE AS DATE) AS WORK_DATE, d.TRANS_NUM,
             SUM(d.AMOUNT) AS AMOUNT, SUM(d.SURPLUS) AS SURPLUS, SUM(d.QTY) AS QTY
