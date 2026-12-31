@@ -30,7 +30,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 Trước khi job ở bước 9 chạy xong, lãi gộp "Bán lẻ" và "B2B" của kỳ có đơn cũ để trống kèm câu nhắc. Doanh thu vẫn đúng.
 
-Kiểm tra: mở "Báo cáo doanh thu theo ngành hàng", chọn từ đầu tháng đến hôm qua. Bán lẻ + B2B + Bán buôn bằng Tổng. Dòng tổng ở sheet MCH3, MCH5 bằng sheet "Ngành hàng".
+Kiểm tra (làm xong bước 8 thì đợi khoảng 5 phút để máy chủ bỏ kết quả cũ đang nhớ): mở "Báo cáo doanh thu theo ngành hàng", chọn từ đầu tháng đến hôm qua. Bán lẻ + B2B + Bán buôn bằng Tổng. Dòng tổng ở sheet MCH3, MCH5 bằng sheet "Ngành hàng". So thêm cột B2B ở sheet "Ngành hàng" và MCH3 của 1 tháng trước, phải bằng nhau.
 
 ---
 
