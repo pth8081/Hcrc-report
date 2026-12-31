@@ -14,6 +14,19 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 17.9 — Báo cáo tặng voucher: thêm sheet "Tổng hợp voucher đã phát"
+
+**Không đổi CSDL.** Lên từ bản cũ hơn 17.7 thì phải chạy cả 2 bước SQL của bản 17.5 và 17.7 trước.
+
+1. Up code, kiểm tra có file: `ls /opt/Hcrc-report/rp-server/lib/tichDiemDaPhat.js`.
+2. `cd /opt/Hcrc-report/rp-server && node scripts/seedTichDiemReport.js` (thêm sheet mới vào ô "Chọn sheet"; không đổi quyền xem).
+3. `cd /opt/Hcrc-report/rp-user && npm run build` (để trang báo cáo hiện đúng số bản 17.9). Không cần build etl-admin.
+4. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+
+Kiểm tra: mở báo cáo "Chương trình tặng voucher - tích điểm khách hàng", chọn 1 chương trình tặng voucher, sheet "Tổng hợp voucher đã phát". Số ở dòng Tổng cộng bằng Tổng cộng của sheet "Theo người phát".
+
+---
+
 ## 17.8 — File chỉ tiêu theo ngày: tự hiểu ngày thiếu số 0
 
 **Không đổi CSDL**, không cần build rp-user. Lên từ bản cũ hơn 17.7 thì phải chạy cả 2 bước SQL của bản 17.5 và 17.7 trước.

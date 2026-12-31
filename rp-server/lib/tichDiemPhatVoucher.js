@@ -131,8 +131,11 @@ async function loadUsedVouchers(program) {
 }
 
 /** Ghép 3 nguồn. Trả { bills, issues, items, warnings }; item = 1 vấn đề. */
-async function buildHandout(program, mapping) {
-  const [bills, issues, { used, duSo, warnings }, handed, servedElsewhere] = await Promise.all([loadGiftedBills(program), listIssues(program.id), loadUsedVouchers(program), listHandedCodes(program.daiVoucher), listBillsServedElsewhere(program.id, program.tuNgay, program.denNgayKhai)]);
+/** Sổ phát của chương trình, gồm cả lần phát IT đã huỷ. Nhiều sheet trong 1 lượt xuất gộp thì dùng chung 1 lần đọc, để số voucher ở các sheet khớp nhau. */
+const loadIssues = (program, filterValues) => withRequestCache(filterValues.__heavyDataCache, `soPhat:${program.id}`, async () => (await listIssues(program.id)).map(x => ({ ...x, phatVn: vnText(x.phatLuc) })));
+
+async function buildHandout(program, mapping, filterValues) {
+  const [bills, issues, { used, duSo, warnings }, handed, servedElsewhere] = await Promise.all([loadGiftedBills(program), loadIssues(program, filterValues), loadUsedVouchers(program), listHandedCodes(program.daiVoucher), listBillsServedElsewhere(program.id, program.tuNgay, program.denNgayKhai)]);
   const missing = issues.filter(x => !x.thuLaiLuc && x.transNum && !bills.has(x.transNum));
   const [elsewhere, cardRuleOf] = missing.length ? await Promise.all([loadBillsElsewhere(program, missing.map(x => x.transNum)), loadCardLookup(program)]) : [new Map(), null];
   const maDiemOfStk = new Map();
@@ -150,7 +153,6 @@ async function buildHandout(program, mapping) {
   const nhacDoiSoat = program.doiSoatTu > program.tuNgay ? `Chương trình chỉ đối soát từ ${dateVN(program.doiSoatTu)}. Voucher đã phát trước ngày đó mà nay mới tiêu cũng hiện "Đã tiêu, chưa phát cho bill nào" nếu nằm trong dải mã đã khai. Ở trang ETL chỉ khai dải của các tờ chưa phát tính tới ngày đó.` : null;
 
   for (const x of issues) {
-    x.phatVn = vnText(x.phatLuc);
     x.tre = x.transNum ? minuteOf(x.phatVn) - minuteOf(`${x.billNgay} ${x.billGio}`) : 0;
     x.phatTre = x.tre > LATE_MINUTES;
     if (x.thuLaiLuc) continue;
@@ -225,7 +227,7 @@ const usedWarnings = (handout, items) => (handout.nhacDoiSoat && items.some(i =>
 const NO_RANGE_NOTE = 'Bảng này đã đối chiếu bill được tặng với voucher thu ngân đã phát. Muốn tìm thêm voucher bị tiêu mà không có người phát thì khai "Dải mã voucher" ở trang ETL "Chương trình tích điểm", không bắt buộc.';
 
 /** Nhiều sheet trong 1 lượt xuất gộp thì chỉ đọc 1 lần. */
-const loadHandout = (program, mapping, filterValues) => withRequestCache(filterValues.__heavyDataCache, `phatVoucher:${program.id}`, () => buildHandout(program, mapping));
+const loadHandout = (program, mapping, filterValues) => withRequestCache(filterValues.__heavyDataCache, `phatVoucher:${program.id}`, () => buildHandout(program, mapping, filterValues));
 
 /** Điều kiện lọc siêu thị (gồm quyền xem) và mã thẻ, dùng chung cho mọi dòng của phần đối chiếu. */
 async function makeStoreFilter(filterValues) {
@@ -344,17 +346,23 @@ function personTotal(rows) {
   return withPercents(t);
 }
 
+/** Lần phát trong khoảng ngày (theo ngày phát), đúng siêu thị được xem và mã thẻ. */
+async function filterIssues(issues, range, filterValues) {
+  const keep = await makeStoreFilter(filterValues);
+  return issues.filter(x => inRange(x.phatVn.slice(0, 10), range) && keep(x));
+}
+
 /** Lọc theo khoảng ngày, siêu thị, mã thẻ, tình trạng phát. */
 async function filterHandout(handout, range, filterValues) {
   const keep = await makeStoreFilter(filterValues);
   const status = filterValues.tinhTrangPhat || '';
   return {
     bills: [...handout.bills.values()].filter(b => inRange(b.ngay, range) && keep(b)),
-    issues: handout.issues.filter(x => inRange(x.phatVn.slice(0, 10), range) && keep(x)),
+    issues: await filterIssues(handout.issues, range, filterValues),
     items: handout.items.filter(i => inRange(i.ngay, range) && keep(i) && matchStatus(i, status))
   };
 }
 
 module.exports = {
-  LATE_MINUTES, usedWarnings, NO_RANGE_NOTE, VAN_DE, TINH_TRANG_OPTIONS, loadHandout, filterHandout, matchStatus, DETAIL_COLUMNS, detailOf, PROBLEM_COLUMNS, countSuspects, problemRows, STORE_COLUMNS, sumByStore, sumTotals, PERSON_COLUMNS, sumByPerson, personTotal
+  LATE_MINUTES, usedWarnings, NO_RANGE_NOTE, VAN_DE, TINH_TRANG_OPTIONS, loadIssues, filterIssues, loadHandout, filterHandout, matchStatus, DETAIL_COLUMNS, detailOf, PROBLEM_COLUMNS, countSuspects, problemRows, STORE_COLUMNS, sumByStore, sumTotals, PERSON_COLUMNS, sumByPerson, personTotal
 };

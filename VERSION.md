@@ -57,6 +57,18 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 17.9 — Báo cáo tặng voucher: thêm sheet "Tổng hợp voucher đã phát"
+
+Người dùng yêu cầu 31/12/2026, chọn mẫu B của demo: mỗi giá trị voucher 1 cột.
+
+- Sheet mới ở "Chương trình tặng voucher - tích điểm khách hàng", chỉ có với chương trình tặng voucher, nằm sau sheet "Theo siêu thị". Mỗi siêu thị 1 dòng: tổng đã phát (số voucher, thành tiền), số voucher từng giá trị, số voucher phát từng ngày, dòng Tổng cộng.
+- Đếm từ sổ phát ở quầy theo ngày phát, kể cả tờ không có số bill hoặc đang chờ bill về; không đếm lần phát IT đã huỷ. Siêu thị thuộc chương trình mà chưa phát vẫn hiện, ghi 0.
+- Có trong "Xuất gộp" Excel, PDF và file kèm email 7h30.
+- 6 sheet cũ không đổi số: so 72 lượt xem của bản 17.8 và bản này trên cùng dữ liệu, giống hệt.
+- `exportExcel.js`, `exportPdf.js` nhận thêm độ rộng tối thiểu của cột (`excelMinWidth`, `pdfMinWidth`). Chỉ sheet này khai, file của báo cáo khác không đổi.
+
+Quy tắc tính: `bc-tich-diem.md` mục 1.14.
+
 ## 17.8 — File chỉ tiêu theo ngày: tự hiểu ngày thiếu số 0, hỏi lại trước khi nhập
 
 Người dùng yêu cầu 30/12/2026, sau khi file chỉ tiêu T1/2027 ghi `2027101` bị chặn cả 1.116 dòng.

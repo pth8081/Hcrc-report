@@ -398,7 +398,7 @@ async function exportPdf(definition, rows) {
     // trong DefinitionJson chỉ để không phải sửa mọi báo cáo cũ).
     const CELL_PADDING = 8; // khớp "cw - 6" trong fitText() bên dưới + đệm an toàn
     const MIN_COL_WIDTH_PT = 26;
-    const requiredWidths = columns.map((col, i) => measureCellWidthAtSize(col, i, CELL_FONT_SIZE, CELL_PADDING, MIN_COL_WIDTH_PT));
+    const requiredWidths = columns.map((col, i) => measureCellWidthAtSize(col, i, CELL_FONT_SIZE, CELL_PADDING, Math.max(MIN_COL_WIDTH_PT, col.pdfMinWidth || 0))); // pdfMinWidth: nhóm chỉ có vài cột mà tiêu đề nhóm dài
     const totalRequiredWidth = requiredWidths.reduce((a, b) => a + b, 0);
 
     // Nhiều cột (báo cáo có columnGroups, HOẶC báo cáo phẳng nhưng khai nhiều

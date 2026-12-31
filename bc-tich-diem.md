@@ -95,7 +95,7 @@ Khoá 1 siêu thị ở trang "Ánh xạ Điểm - STK_ID": điểm đã tích v
 
 ### 1.5. Các sheet và cột
 
-Ô lọc: Chương trình (bắt buộc), Khoảng ngày (bỏ trống = cả chương trình; chọn ngày trước khi chương trình bắt đầu = ước tính, mục 1.8), Siêu thị, Mã thẻ (gõ đúng cả mã), Trạng thái, Tình trạng phát voucher (chỉ dùng cho chương trình voucher, mục 1.13), Chọn sheet. Có nút xuất gộp ra Excel và PDF: 4 sheet với chương trình tích điểm, 6 sheet với chương trình voucher.
+Ô lọc: Chương trình (bắt buộc), Khoảng ngày (bỏ trống = cả chương trình; chọn ngày trước khi chương trình bắt đầu = ước tính, mục 1.8), Siêu thị, Mã thẻ (gõ đúng cả mã), Trạng thái, Tình trạng phát voucher (chỉ dùng cho chương trình voucher, mục 1.13), Chọn sheet. Có nút xuất gộp ra Excel và PDF: 4 sheet với chương trình tích điểm, 7 sheet với chương trình voucher.
 
 **Chi tiết theo bill**: mỗi dòng 1 bill mua hoặc 1 lần trừ. **Dòng đỏ = bill trả hoặc huỷ.**
 
@@ -363,9 +363,30 @@ Chương trình theo danh sách thẻ vẫn trừ đúng khi khách trả hàng 
 **Theo siêu thị** có thêm: Số bill đã phát; Số bill chưa phát; % đã phát = đã phát / (đã phát + chưa phát); Tiền voucher chưa phát; Số voucher phát không có số bill; Số voucher chờ bill về; Số nghi vấn.
 **Theo người phát**: Số voucher đã phát, Tiền voucher đã phát (không kể lần phát IT đã huỷ); Không nhập số bill và %; Không tìm thấy bill hoặc bill trùng; Phát trễ quá 15 phút và % (gồm cả phát quá số phút được nhận); Có số điện thoại và %; Gõ tay mã voucher và %; Khách trả hàng sau khi nhận. Các % đều chia cho Số voucher đã phát.
 
-**Email 7h30 sáng** cho email đã khai: số bill được tặng, đã phát, chưa phát, phát không có số bill, chờ bill về, nghi vấn của ngày hôm trước; 20 vấn đề nặng nhất; bảng theo siêu thị; file kèm đủ 6 sheet. Tiêu đề ghi số nghi vấn cần xem. Sau khi chương trình đóng, thư gửi tới hết số ngày cho trả hàng hoặc thời gian được nhận voucher, lấy số lớn hơn. Sau đó mở báo cáo để xem.
+**Email 7h30 sáng** cho email đã khai: số bill được tặng, đã phát, chưa phát, phát không có số bill, chờ bill về, nghi vấn của ngày hôm trước; 20 vấn đề nặng nhất; bảng theo siêu thị; file kèm đủ 7 sheet. Tiêu đề ghi số nghi vấn cần xem. Sau khi chương trình đóng, thư gửi tới hết số ngày cho trả hàng hoặc thời gian được nhận voucher, lấy số lớn hơn. Sau đó mở báo cáo để xem.
 
 **Giới hạn**: hệ thống không biết được thu ngân dùng bill thật của khách rồi giữ lại voucher. Các dấu hiệu để hỏi lại: phát trễ nhiều, không có số điện thoại, không nhập số bill. Muốn chặt nhất thì bật ô "Bắt buộc thu ngân nhập số bill".
+
+### 1.14. Sheet "Tổng hợp voucher đã phát" (bản 17.9)
+
+Chỉ có ở chương trình tặng voucher. Mỗi siêu thị 1 dòng, dòng cuối là Tổng cộng, tất cả đếm từ sổ phát ở quầy (mỗi lần thu ngân bấm xác nhận phát là 1 voucher).
+
+| Cột | Cách tính |
+|---|---|
+| Tổng đã phát: Số voucher | Số tờ đã phát trong khoảng ngày |
+| Tổng đã phát: Thành tiền | Cộng mệnh giá các tờ đó |
+| Số voucher theo giá trị: 20,000; 50,000... | Số tờ của từng mệnh giá. Có cột cho mọi mệnh giá đang khai ở chương trình và mọi mệnh giá đã phát. Quá 12 mệnh giá thì các mệnh giá thẻ khai riêng gộp vào cột "Giá trị khác" |
+| Số voucher phát theo ngày: 01/01, 02/01... | Số tờ phát từng ngày |
+
+Với mỗi dòng: Số voucher = tổng các cột giá trị = tổng các cột ngày. Tổng cộng cùng khoảng ngày bằng Tổng cộng của sheet "Theo người phát".
+
+- **Ngày phát** là ngày thu ngân xác nhận trên trang "Phát voucher", không phải ngày khách mua.
+- **Vẫn đếm** tờ phát không có số bill, tờ đang chờ bill về, tờ nghi vấn, và tờ của khách sau đó trả hàng (chấp nhận phần tặng thừa, không lấy lại voucher). **Không đếm** lần phát IT đã huỷ.
+- Siêu thị thuộc chương trình mà chưa phát tờ nào vẫn có dòng, ghi 0. Không có Kho, không có cửa hàng đã đóng cửa. Siêu thị nay đã ra khỏi chương trình mà từng phát thì vẫn có dòng.
+- Khoảng ngày: chọn ngày nào hiện ngày đó, tới hôm nay. Bỏ trống thì từ ngày bắt đầu chương trình tới hôm nay hoặc tới ngày chương trình đóng. Ngày có phát luôn có cột. Dài hơn 62 ngày thì chỉ hiện cột của những ngày có phát.
+- Sổ phát đọc lúc xem nên voucher vừa phát có ngay, không chờ job.
+- Lọc "Mã thẻ" thì chỉ đếm tờ phát cho bill có thẻ đó. Ô "Trạng thái" và "Tình trạng phát voucher" không áp dụng.
+- Thêm mệnh giá mới ở trang ETL thì báo cáo tự có cột.
 
 ## 2. Nguồn dữ liệu
 
@@ -395,7 +416,7 @@ DSMART16 chỉ giữ bill tháng này. Sổ điểm của HCRC giữ lại mãi,
 
 Code: `etl/lib/loyaltyCalc.js` (công thức), `etl/jobs/loyaltyPoints.js` (job), `etl/lib/loyaltyBalance.js` (số dư trước khi tích, điểm tiêu), `etl/lib/loyaltyCards.js` (danh sách thẻ), `etl/lib/loyaltyStore.js` (bật tắt job), `etl/lib/loyaltyPreview.js` và `etl-admin/src/lib/loyaltyPreview.js` (tính thử, dự phóng), `etl/routes/admin/loyaltyPrograms.js`, `etl-admin/src/pages/LoyaltyProgramsPage.jsx`,
 `rp-server/lib/tichDiemRunner.js` (báo cáo), `rp-server/lib/tichDiemVoucher.js` (cột và cách cộng của chương trình voucher), `rp-server/lib/tichDiemUocTinh.js` (ước tính ngày quá khứ, công thức giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/jobs/loyaltyMailer.js` (email).
-Phát voucher: `etl/lib/loyaltyRetailBills.js` (bill không quẹt thẻ), `rp-server/lib/voucherIssueDsmart.js` (tra DSMART), `api-server/lib/voucherIssueLookup.js` (voucher tiêu qua app), `rp-server/routes/voucherIssue.js`, `rp-server/lib/voucherIssueRules.js` (điều kiện, giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/lib/voucherIssueStore.js`, `rp-server/lib/tichDiemPhatVoucher.js` (đối soát), `rp-user/src/modules/voucher-issue/VoucherIssuePage.jsx`.
+Phát voucher: `etl/lib/loyaltyRetailBills.js` (bill không quẹt thẻ), `rp-server/lib/voucherIssueDsmart.js` (tra DSMART), `api-server/lib/voucherIssueLookup.js` (voucher tiêu qua app), `rp-server/routes/voucherIssue.js`, `rp-server/lib/voucherIssueRules.js` (điều kiện, giống `loyaltyCalc.js`, sửa thì sửa cả 2), `rp-server/lib/voucherIssueStore.js`, `rp-server/lib/tichDiemPhatVoucher.js` (đối soát), `rp-server/lib/tichDiemDaPhat.js` (sheet "Tổng hợp voucher đã phát"), `rp-user/src/modules/voucher-issue/VoucherIssuePage.jsx`.
 
 ## 3. Triển khai
 
@@ -415,6 +436,6 @@ Làm đúng thứ tự, CSDL trước, code sau.
 1. ETL → "Chương trình tích điểm": nhập điều kiện, bấm **"Tính thử"** với dải ngày có ngày trong tháng này. Ra số bill và số điểm là đọc được DSMART. Xem dòng "DSMART thực tế đang tích" có đúng % đã khai không. Báo lỗi quyền thì nhờ DBA cấp `SELECT` trên `dbo.CRDTRANS`, `dbo.TRANSHDR`, `dbo.CRD_INFO`.
 2. Tạo 1 chương trình bắt đầu hôm nay: dòng "Job đồng bộ" chuyển sang "Đang bật", sau khoảng 5 phút cột "Bill đạt" có số.
 3. Mở báo cáo, lấy 1 bill, đối chiếu giá trị và điểm DSMART tự tích trên DSMART, rồi tính tay theo mục 1.2.
-4. Bấm "Xuất Excel gộp tất cả sheet": file có 4 sheet (chương trình voucher: 6 sheet), dòng trả hàng màu đỏ.
+4. Bấm "Xuất Excel gộp tất cả sheet": file có 4 sheet (chương trình voucher: 7 sheet), dòng trả hàng màu đỏ.
 5. Đăng nhập tài khoản thu ngân, mở "Phát voucher": thấy đúng siêu thị và chương trình. Quét 1 voucher thật chưa tiêu: hiện mệnh giá và hạn dùng. Nhập số cuối 1 bill của hôm nay: hiện đúng giờ mua và số tiền trên bill. Báo "Chưa tra được trên DSMART" hoặc "chưa được khai tài khoản đọc DSMART" thì xem log `hcrc-rp-server`.
-6. Phát thử 1 tờ, mở sheet "Đối chiếu phát voucher" và "Theo người phát".
+6. Phát thử 1 tờ, mở sheet "Đối chiếu phát voucher", "Theo người phát" và "Tổng hợp voucher đã phát": siêu thị vừa phát tăng 1 ở cột ngày hôm nay và ở cột đúng mệnh giá.

@@ -56,7 +56,7 @@ async function buildWorkbook(program, day, requestCache) {
     const heading = resolveReportHeading(definition, filters, result);
     if (!fileTitle) { fileTitle = heading.fileTitle; detail = result; }
     const title = `${heading.title} — ${opt.label}${heading.titleSuffix ? ` (${heading.titleSuffix})` : ''}`;
-    sheets.push({ definition: { ...definition, columns: result.columns, title }, rows: result.rows, sheetName: opt.label });
+    sheets.push({ definition: { ...definition, columns: result.columns, columnGroups: result.columnGroups, title }, rows: result.rows, sheetName: opt.label });
   }
   return { attachment: { filename: `${fileTitle}.xlsx`, content: await exportMultiSheetExcel(sheets) }, detail };
 }

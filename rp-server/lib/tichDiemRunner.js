@@ -10,18 +10,20 @@ const { staleWarning, STALE_AFTER_HOURS } = require('./dataFreshness');
 const { ASSUMED_DSMART_PERCENT, isEstimate, loadEstimate } = require('./tichDiemUocTinh');
 const voucher = require('./tichDiemVoucher');
 const phat = require('./tichDiemPhatVoucher');
+const { buildIssuedSummary } = require('./tichDiemDaPhat');
 const { isVoucher } = voucher;
 
 const TICH_DIEM_SHEET_OPTIONS = [
   { value: 'chiTiet', label: 'Chi tiết theo bill' },
   { value: 'theoKhach', label: 'Theo khách hàng' },
   { value: 'theoSieuThi', label: 'Theo siêu thị' },
+  { value: 'daPhat', label: 'Tổng hợp voucher đã phát' },
   { value: 'doiChieu', label: 'Đối chiếu phát voucher' },
   { value: 'theoNguoiPhat', label: 'Theo người phát' },
   { value: 'chuongTrinh', label: 'Chương trình' }
 ];
 const TICH_DIEM_DEFAULT_SHEET = 'chiTiet';
-const VOUCHER_ONLY_SHEETS = new Set(['doiChieu', 'theoNguoiPhat']); // chương trình tích điểm không có phần đối chiếu (người dùng chốt 30/12/2026)
+const VOUCHER_ONLY_SHEETS = new Set(['daPhat', 'doiChieu', 'theoNguoiPhat']); // chương trình tích điểm không có phần phát voucher (người dùng chốt 30/12/2026)
 const TRANG_THAI_OPTIONS = [
   { value: 'tich', label: 'Đã tích' },
   { value: 'tra1Phan', label: 'Trả lại 1 phần' },
@@ -432,7 +434,18 @@ async function runHandoutSheet({ program, base, sheet, handout, range, filterVal
   return { ...base, columns, rows: out, ...TALL_PDF_HEADER, warnings: [...warnings, ...capped.warnings], rowLimit: null };
 }
 
-/** Các sheet của lượt xuất gộp và email: chương trình tích điểm không có 2 sheet đối chiếu. */
+/** Sheet "Tổng hợp voucher đã phát": đọc thẳng sổ phát nên mới tới lúc xem, không phụ thuộc lượt tính của job. */
+async function runIssuedSheet({ program, base, mapping, range, filterValues, pagination }) {
+  const { columns, columnGroups, rows, total, warnings } = await buildIssuedSummary({ program, mapping, range, filterValues, today: nowVn().slice(0, 10) });
+  if (filterValues.trangThai || filterValues.tinhTrangPhat) warnings.push('Ô "Trạng thái" và "Tình trạng phát voucher" không áp dụng cho sheet này.');
+  const capped = applyDisplayCap(rows, pagination);
+  const out = [...capped.rows];
+  if (rows.length) out.push({ ...total, __isSubtotal: true, __isGrandTotal: true });
+  assignSttIfPresent(out, columns);
+  return { ...base, updatedLabel: `Số liệu cập nhật đến ${dateTimeLabelVN(new Date())}`, columns, columnGroups, rows: out, ...TALL_PDF_HEADER, warnings: [...warnings, ...capped.warnings], rowLimit: null };
+}
+
+/** Các sheet của lượt xuất gộp và email: chương trình tích điểm không có các sheet phát voucher. */
 async function sheetOptionsFor(filterValues = {}) {
   const program = (await loadPrograms()).find(p => p.id === Number(filterValues.programId));
   return program && isVoucher(program) ? TICH_DIEM_SHEET_OPTIONS : TICH_DIEM_SHEET_OPTIONS.filter(s => !VOUCHER_ONLY_SHEETS.has(s.value));
@@ -458,6 +471,7 @@ async function runTichDiemReport(definition, filterValues = {}, pagination) {
   if (VOUCHER_ONLY_SHEETS.has(sheet.value) && !tangVoucher) {
     return { ...base, columns: phat.PROBLEM_COLUMNS, rows: [], warnings: [`Sheet "${sheet.label}" chỉ dùng cho chương trình tặng voucher. Chương trình này tích điểm trực tiếp trên thẻ.`] };
   }
+  if (sheet.value === 'daPhat') return runIssuedSheet({ program, base, mapping, range, filterValues, pagination });
   if (filterValues.tinhTrangPhat && !tangVoucher) warnings.push('Ô "Tình trạng phát" chỉ áp dụng cho chương trình tặng voucher.');
   const handout = tangVoucher && sheet.value !== 'chuongTrinh' && sheet.value !== 'theoKhach' ? await phat.loadHandout(program, mapping, filterValues) : null;
   if (handout) {

@@ -404,6 +404,7 @@ function addReportHeader(sheet, definition, rows) {
 
 // Bề rộng cột = độ dài hiển thị của nội dung dài nhất, KHÔNG dùng definition.columns[].width (đó là trọng số chia bề rộng trang PDF, vd 0.4).
 // Header 1 dòng không tự xuống dòng nên tính cả nhãn; header 2 dòng (columnGroups) tự xuống dòng nên không tính.
+// Cột khai excelMinWidth thì không hẹp hơn số đó (tiêu đề 2 dòng có từ dài, vd "voucher", hoặc nhóm chỉ có 1 cột).
 // Sheet lớn (streaming): số chỉ đo số lớn nhất và nhỏ nhất, vì đổi hàng triệu số ra chữ rất chậm.
 function measureColumnWidths(definition, rows, rawAt, streaming) {
   const grouped = (definition.columnGroups || []).length > 0;
@@ -421,7 +422,7 @@ function measureColumnWidths(definition, rows, rawAt, streaming) {
       longest = Math.max(longest, estimateDisplayLength(raw, row.__numFormat || col));
     });
     if (streaming) longest = Math.max(longest, estimateDisplayLength(max, col), estimateDisplayLength(min, col));
-    return Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, longest + 2));
+    return Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, col.excelMinWidth || 0, longest + 2));
   });
 }
 
