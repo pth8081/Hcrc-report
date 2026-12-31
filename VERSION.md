@@ -67,6 +67,8 @@ Người dùng yêu cầu 31/12/2026, chọn mẫu B của demo: mỗi giá tr�
 - 6 sheet cũ không đổi số: so 72 lượt xem của bản 17.8 và bản này trên cùng dữ liệu, giống hệt.
 - `exportExcel.js`, `exportPdf.js` nhận thêm độ rộng tối thiểu của cột (`excelMinWidth`, `pdfMinWidth`). Chỉ sheet này khai, file của báo cáo khác không đổi.
 
+- Báo cáo có ô "Chọn sheet": khi kết quả có bộ cột khác lần xem trước (đổi sheet, đổi khoảng ngày) thì ô "Cột hiển thị" tự về đủ cột, để không ẩn nhầm cột của sheet khác. Báo cáo không có ô "Chọn sheet", gồm 4 báo cáo "Doanh thu cuối ngày", không đổi.
+
 Quy tắc tính: `bc-tich-diem.md` mục 1.14.
 
 ## 17.8 — File chỉ tiêu theo ngày: tự hiểu ngày thiếu số 0, hỏi lại trước khi nhập

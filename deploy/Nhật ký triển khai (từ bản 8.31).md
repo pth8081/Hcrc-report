@@ -20,7 +20,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 1. Up code, kiểm tra có file: `ls /opt/Hcrc-report/rp-server/lib/tichDiemDaPhat.js`.
 2. `cd /opt/Hcrc-report/rp-server && node scripts/seedTichDiemReport.js` (thêm sheet mới vào ô "Chọn sheet"; không đổi quyền xem).
-3. `cd /opt/Hcrc-report/rp-user && npm run build` (để trang báo cáo hiện đúng số bản 17.9). Không cần build etl-admin.
+3. `cd /opt/Hcrc-report/rp-user && npm run build` (bắt buộc, có sửa ô "Cột hiển thị"). Không cần build etl-admin.
 4. `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
 
 Kiểm tra: mở báo cáo "Chương trình tặng voucher - tích điểm khách hàng", chọn 1 chương trình tặng voucher, sheet "Tổng hợp voucher đã phát". Số ở dòng Tổng cộng bằng Tổng cộng của sheet "Theo người phát".

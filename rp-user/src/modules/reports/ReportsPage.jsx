@@ -372,6 +372,10 @@ export default function ReportsPage() {
     setError('');
     try {
       const data = await api.post(`/reports/${selectedId}/run`, { filters: filterValues, page: 1, pageSize: 200 });
+      // Báo cáo có ô "Chọn sheet": kết quả có bộ cột khác lần trước (đổi sheet, hoặc sheet có cột theo ngày mà đổi khoảng ngày) thì bỏ lựa chọn "Cột hiển thị" cũ,
+      // nếu không thì cột mới bị ẩn mà ô chọn có thể không còn trên màn hình (bản 17.9).
+      const columnKeysOf = (r) => (r?.columns || []).map(c => c.key).join('|');
+      if (definition?.filters?.some(f => f.field === 'sheet') && columnKeysOf(data) !== columnKeysOf(result)) setVisibleColumnKeys([]);
       setResult(data);
       // appliedSheet (xem khai báo useState ở trên) — GHI NHẬN NGAY SAU KHI
       // có `result` mới, cùng 1 lượt cập nhật — activeVisualization chỉ đổi
@@ -394,7 +398,8 @@ export default function ReportsPage() {
       // luôn đủ cột — xem routes/reports.js:POST /:reportId/export.
       await downloadFile(
         `/reports/${selectedId}/export`,
-        { filters: filterValues, format, visibleColumnKeys },
+        // Vừa đổi sheet mà chưa bấm "Lọc": cột đang chọn là của sheet cũ, không áp dụng cho file của sheet mới.
+        { filters: filterValues, format, visibleColumnKeys: (filterValues.sheet || '') === appliedSheet ? visibleColumnKeys : [] },
         `${displayResult?.displayTitle || definition?.title || 'bao-cao'}.${format === 'excel' ? 'xlsx' : 'pdf'}`
       );
     } catch (err) {

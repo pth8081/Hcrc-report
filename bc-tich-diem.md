@@ -382,10 +382,11 @@ Với mỗi dòng: Số voucher = tổng các cột giá trị = tổng các c�
 
 - **Ngày phát** là ngày thu ngân xác nhận trên trang "Phát voucher", không phải ngày khách mua.
 - **Vẫn đếm** tờ phát không có số bill, tờ đang chờ bill về, tờ nghi vấn, và tờ của khách sau đó trả hàng (chấp nhận phần tặng thừa, không lấy lại voucher). **Không đếm** lần phát IT đã huỷ.
-- Siêu thị thuộc chương trình mà chưa phát tờ nào vẫn có dòng, ghi 0. Không có Kho, không có cửa hàng đã đóng cửa. Siêu thị nay đã ra khỏi chương trình mà từng phát thì vẫn có dòng.
-- Khoảng ngày: chọn ngày nào hiện ngày đó, tới hôm nay. Bỏ trống thì từ ngày bắt đầu chương trình tới hôm nay hoặc tới ngày chương trình đóng. Ngày có phát luôn có cột. Dài hơn 62 ngày thì chỉ hiện cột của những ngày có phát.
+- Siêu thị thuộc chương trình mà chưa phát tờ nào vẫn có dòng, ghi 0. Không có Kho, không có cửa hàng đã đóng cửa. Siêu thị nay đã đóng cửa, đã khoá hoặc ra khỏi chương trình mà có phát trong khoảng ngày thì vẫn có dòng.
+- Khoảng ngày: chọn ngày nào hiện ngày đó, tới hôm nay. Bỏ trống thì từ ngày bắt đầu chương trình tới hôm nay hoặc tới ngày chương trình đóng. Ngày có phát luôn có cột. Dài hơn 62 ngày thì chỉ hiện cột của những ngày có phát. Khoảng ngày sang năm mới thì tên cột có thêm năm, vd 31/12/26, 01/01/27.
 - Sổ phát đọc lúc xem nên voucher vừa phát có ngay, không chờ job.
 - Lọc "Mã thẻ" thì chỉ đếm tờ phát cho bill có thẻ đó. Ô "Trạng thái" và "Tình trạng phát voucher" không áp dụng.
+- Ô "Cột hiển thị" chỉ có ở sheet này. Đổi sheet hoặc đổi khoảng ngày rồi bấm "Lọc" thì bảng về lại đủ cột.
 - Thêm mệnh giá mới ở trang ETL thì báo cáo tự có cột.
 
 ## 2. Nguồn dữ liệu

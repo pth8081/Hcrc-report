@@ -130,10 +130,10 @@ async function loadUsedVouchers(program) {
   return { used, duSo, warnings };
 }
 
-/** Ghép 3 nguồn. Trả { bills, issues, items, warnings }; item = 1 vấn đề. */
 /** Sổ phát của chương trình, gồm cả lần phát IT đã huỷ. Nhiều sheet trong 1 lượt xuất gộp thì dùng chung 1 lần đọc, để số voucher ở các sheet khớp nhau. */
 const loadIssues = (program, filterValues) => withRequestCache(filterValues.__heavyDataCache, `soPhat:${program.id}`, async () => (await listIssues(program.id)).map(x => ({ ...x, phatVn: vnText(x.phatLuc) })));
 
+/** Ghép 3 nguồn. Trả { bills, issues, items, warnings }; item = 1 vấn đề. */
 async function buildHandout(program, mapping, filterValues) {
   const [bills, issues, { used, duSo, warnings }, handed, servedElsewhere] = await Promise.all([loadGiftedBills(program), loadIssues(program, filterValues), loadUsedVouchers(program), listHandedCodes(program.daiVoucher), listBillsServedElsewhere(program.id, program.tuNgay, program.denNgayKhai)]);
   const missing = issues.filter(x => !x.thuLaiLuc && x.transNum && !bills.has(x.transNum));

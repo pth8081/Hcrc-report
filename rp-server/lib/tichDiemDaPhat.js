@@ -21,7 +21,7 @@ function daysOf(program, range, toChosen, today, issueDays) {
   const days = [];
   for (let d = range.from > program.tuNgay ? range.from : program.tuNgay; d <= last; d = addDays(d, 1)) days.push(d);
   const onlyIssued = days.length > MAX_EVERY_DAY;
-  return { onlyIssued, days: [...new Set([...(onlyIssued ? [] : days), ...issueDays])].sort() };
+  return { onlyIssued, daBatDau: days.length > 0, days: [...new Set([...(onlyIssued ? [] : days), ...issueDays])].sort() };
 }
 
 /** Siêu thị thuộc chương trình, trong quyền xem và ô lọc, trừ Kho và cửa hàng đã đóng: chưa phát tờ nào vẫn có dòng. */
@@ -37,7 +37,7 @@ async function programStores(program, mapping, filterValues, today) {
 async function buildIssuedSummary({ program, mapping, range, filterValues, today }) {
   const issues = (await phat.filterIssues(await phat.loadIssues(program, filterValues), range, filterValues)).filter(x => !x.thuLaiLuc);
   const dayOf = (x) => x.phatVn.slice(0, 10);
-  const { days, onlyIssued } = daysOf(program, range, !!(filterValues.eventDate && filterValues.eventDate.to), today, issues.map(dayOf));
+  const { days, onlyIssued, daBatDau } = daysOf(program, range, !!(filterValues.eventDate && filterValues.eventDate.to), today, issues.map(dayOf));
   const { values, gop } = valueList(program, issues.map(x => x.menhGia));
   const counted = ['soTo', ...values.map(valueKey), ...(gop ? ['gKhac'] : []), ...days.map(dayKey)];
   const zero = Object.fromEntries([...counted, 'tien'].map(k => [k, 0]));
@@ -55,15 +55,21 @@ async function buildIssuedSummary({ program, mapping, range, filterValues, today
   for (const x of issues) { add(byStore.get(x.maDiem), x); add(total, x); }
 
   const nhieuNam = days.length > 0 && days[0].slice(0, 4) !== days[days.length - 1].slice(0, 4);
-  const dayLabel = (d) => `${d.slice(8)}/${d.slice(5, 7)}${nhieuNam ? `/${d.slice(0, 4)}` : ''}`;
+  const dayLabel = (d) => `${d.slice(8)}/${d.slice(5, 7)}${nhieuNam ? `/${d.slice(2, 4)}` : ''}`;
   const totalColumns = [{ key: 'soTo', label: 'Số voucher', width: 0.9, excelMinWidth: 11 }, { key: 'tien', label: 'Thành tiền', width: 1.2, excelMinWidth: 14 }];
   const valueColumns = [...values.map(v => ({ key: valueKey(v), label: moneyLabel(v), width: 0.8 })), ...(gop ? [{ key: 'gKhac', label: 'Giá trị khác', width: 0.8 }] : [])];
   const dayColumns = days.map(d => ({ key: dayKey(d), label: dayLabel(d), width: 0.65 }));
-  for (const list of [valueColumns, dayColumns]) for (const c of list) Object.assign(c, { excelMinWidth: Math.max(9, Math.ceil(GROUP_TITLE_WIDTH.excel / list.length)), pdfMinWidth: Math.ceil(GROUP_TITLE_WIDTH.pdf / list.length) });
+  for (const list of [valueColumns, dayColumns]) for (const c of list) Object.assign(c, { excelMinWidth: Math.max(nhieuNam ? 11 : 9, Math.ceil(GROUP_TITLE_WIDTH.excel / list.length)), pdfMinWidth: Math.ceil(GROUP_TITLE_WIDTH.pdf / list.length) });
   const group = (label, color, columns) => ({ label, color, keys: columns.map(c => c.key) });
   const warnings = [];
-  if (!issues.length) warnings.push(days.length ? 'Chưa phát voucher nào trong khoảng ngày và các ô lọc đang chọn.' : 'Khoảng ngày này chưa tới hoặc chương trình chưa bắt đầu, nên chưa có voucher nào được phát.');
-  else if (onlyIssued) warnings.push(`Khoảng ngày dài hơn ${MAX_EVERY_DAY} ngày nên chỉ hiện cột của những ngày có phát voucher.`);
+  const vnDate = (d) => `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+  if (!issues.length) {
+    warnings.push(daBatDau ? 'Chưa phát voucher nào trong khoảng ngày và các ô lọc đang chọn.'
+      : range.from <= today && range.from > program.denNgay ? `Chương trình đã đóng ngày ${vnDate(program.denNgay)}, từ ngày ${vnDate(range.from)} không phát voucher nào.`
+      : 'Khoảng ngày này chưa tới hoặc chương trình chưa bắt đầu, nên chưa có voucher nào được phát.');
+  }
+  if (range.from < program.tuNgay) warnings.push(`Chương trình bắt đầu ${vnDate(program.tuNgay)}, nên bảng chỉ có từ ngày này.`);
+  if (onlyIssued && issues.length) warnings.push(`Khoảng ngày dài hơn ${MAX_EVERY_DAY} ngày nên chỉ hiện cột của những ngày có phát voucher.`);
   return {
     columns: [{ key: 'stt', label: 'TT', width: 0.5 }, { key: 'maDiem', label: 'Mã điểm', width: 0.7 }, { key: 'tenSieuThi', label: 'Siêu thị', width: 1.8 }, ...totalColumns, ...valueColumns, ...dayColumns],
     columnGroups: [group('Tổng đã phát', 'green', totalColumns), group('Số voucher theo giá trị', 'gray', valueColumns), ...(days.length ? [group('Số voucher phát theo ngày', 'blue', dayColumns)] : [])],
