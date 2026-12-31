@@ -23,6 +23,8 @@ const { runStockThresholdReport } = require('./stockThresholdRunner');
 const { runStockAlertReport } = require('./stockAlertRunner');
 const { runPurchaseOrderReport } = require('./purchaseOrderRunner');
 const { runNganhHangBrgReport } = require('./nganhHangBrgRunner');
+const { runDoanhThuSkuSheet, loadDailyB2B } = require('./doanhThuSkuSheets');
+const { activeDefinition } = require('./reportSheets');
 const { runDoanhThuTongHopHcrcReport } = require('./doanhThuTongHopHcrcRunner');
 const { runKinhDoanhTuanReport } = require('./kinhDoanhTuanRunner');
 const { runKhachHangTuanReport } = require('./khachHangTuanRunner');
@@ -184,6 +186,7 @@ async function describeUpdated(definition, filterValues) {
 }
 
 async function runDefinition(definition, filterValues, pagination) {
+  definition = activeDefinition(definition, filterValues); // báo cáo theo mã hàng: mỗi sheet 1 cách chạy
   filterValues = await narrowStoreFilters(definition, filterValues); // chỉ siêu thị người xem được cấp
   const updated = await describeUpdated(definition, filterValues);
   const raw = await runBySourceType(definition, filterValues, pagination);
@@ -226,6 +229,9 @@ async function runBySourceType(definition, filterValues, pagination) {
   // Ngày/Tháng/Năm tính SONG SONG từ 1 ngày neo (filterValues.eventDate,
   // kiểu 'date' đơn — KHÁC 'dateRange' các composite khác) + Chỉ tiêu +
   // số nhân sự (app.UserStoreAccess) — xem lib/doanhThuTongHopHcrcRunner.js.
+  if (definition.sourceType === 'nganhHangSku') {
+    return runDoanhThuSkuSheet(definition, filterValues, pagination);
+  }
   if (definition.sourceType === 'doanhThuTongHopHcrc') {
     return runDoanhThuTongHopHcrcReport(definition, filterValues);
   }
@@ -405,7 +411,8 @@ async function runBySourceType(definition, filterValues, pagination) {
   }
   const pool = await resolveFactsPool(definition);
   definition = await withStoreScope(await withStoresExcluded(definition, filterValues), filterValues);
-  const note = await describeDirectDbData(pool, definition, filterValues);
+  const [note, b2b] = await Promise.all([describeDirectDbData(pool, definition, filterValues), definition.b2bTrongLe ? loadDailyB2B(pool, definition, filterValues) : null]);
+  if (b2b) note.warnings = [...(note.warnings || []), ...b2b.warnings];
   // Xem trên web: vừa lấy trang đầu vừa tính dòng Tổng. Tính Tổng quá lâu thì vẫn hiện bảng và nói rõ (bản 16.4).
   const onWeb = !!pagination.capForDisplay;
   const wantsTotal = definition.showGrandTotal && !pagination.skipGrandTotal;
@@ -429,6 +436,7 @@ async function runBySourceType(definition, filterValues, pagination) {
   if (rows.length) {
     const addAverage = await weightedAverageOf(pool, definition, filterValues);
     if (addAverage) rows.forEach(addAverage);
+    if (b2b) rows.forEach(b2b.adjust);
   }
   // columnGroups (bản 8.53) — trả kèm để rp-user vẽ tiêu đề nhóm có màu
   // khớp hệt Excel/PDF (xem components/DataTable.jsx) — an toàn để lộ, chỉ
@@ -515,9 +523,11 @@ function describeDirectDbData(pool, definition, filterValues) {
 async function buildGrandTotalRow(pool, definition, filterValues, timeoutMs) {
   definition = await withStoreScope(await withStoresExcluded(definition, filterValues), filterValues);
   const { sumColumns, labelColumn, label } = definition.showGrandTotal;
-  const result = await fetchGrandTotal(pool, definition, filterValues, sumColumns || [], timeoutMs);
+  // 2 cột B2B không có sẵn trong CSDL, loadDailyB2B() cộng riêng.
+  const inDb = (sumColumns || []).filter(key => !definition.b2bTrongLe || !['doanhThuB2B', 'laiGopB2B'].includes(key));
+  const result = await fetchGrandTotal(pool, definition, filterValues, inDb, timeoutMs);
   if (!result || result.timedOut) return result;
-  const row = { ...result.totals };
+  const row = definition.b2bTrongLe ? (await loadDailyB2B(pool, definition, filterValues)).adjustTotals(result.totals) : { ...result.totals };
   if (labelColumn) row[labelColumn] = label || 'Tổng';
   row.__isSubtotal = true;
   row.__isGrandTotal = true;
@@ -548,6 +558,7 @@ function isDirectDbSourceType(definition) {
 }
 
 async function runDefinitionForExport(definition, filterValues) {
+  definition = activeDefinition(definition, filterValues);
   if (definition.sourceType === 'apiReport' || definition.sourceType === 'apiRealtime') {
     return runApiReportAllPages(definition, filterValues);
   }
@@ -603,6 +614,7 @@ const resolveExportPool = (definition) => (definition.dataSourceId ? resolveFact
 
 /** Số dòng của báo cáo đọc thẳng CSDL, theo từng ngày. null nếu là loại báo cáo khác. */
 async function countDirectDbRows(definition, filterValues) {
+  definition = activeDefinition(definition, filterValues);
   if (!isDirectDbSourceType(definition)) return null;
   filterValues = await narrowStoreFilters(definition, filterValues);
   const pool = await resolveExportPool(definition);
@@ -616,13 +628,15 @@ async function countDirectDbRows(definition, filterValues) {
  * runDefinitionForExport(), chỉ khác là `rows` thay bằng readRows(). `days` lấy từ countDirectDbRows().
  */
 async function openDirectDbExport(rawDefinition, rawFilterValues, days) {
+  rawDefinition = activeDefinition(rawDefinition, rawFilterValues);
   const filterValues = await narrowStoreFilters(rawDefinition, rawFilterValues);
   const pool = await resolveExportPool(rawDefinition);
   const definition = await withStoreScope(await withStoresExcluded(rawDefinition, filterValues), filterValues);
   const updated = await describeUpdated(definition, filterValues);
-  const [addAverage, note] = await Promise.all([
+  const [addAverage, note, b2b] = await Promise.all([
     weightedAverageOf(pool, definition, filterValues),
-    describeDirectDbData(pool, definition, filterValues)
+    describeDirectDbData(pool, definition, filterValues),
+    definition.b2bTrongLe ? loadDailyB2B(pool, definition, filterValues) : null
   ]);
   const projectable = definition.columns.filter(c => (typeof c === 'string' ? c : c.key) !== 'stt');
 
@@ -635,6 +649,7 @@ async function openDirectDbExport(rawDefinition, rawFilterValues, days) {
     for (const chunk of chunks) {
       for await (const row of streamRowsBetween(pool, definition, filterValues, chunk)) {
         if (addAverage) addAverage(row);
+        if (b2b) b2b.adjust(row);
         yield projectColumns(row, projectable);
       }
     }
@@ -642,7 +657,8 @@ async function openDirectDbExport(rawDefinition, rawFilterValues, days) {
   const result = {
     columns: describeColumns(definition.columns), columnGroups: definition.columnGroups || null,
     standaloneColumnColors: definition.standaloneColumnColors || null, periodLabel: note.label, updatedLabel: updated.label,
-    warnings: [...updated.warnings, ...(note.warnings || [])]
+    warnings: [...updated.warnings, ...(note.warnings || []), ...(b2b ? b2b.warnings : [])],
+    ...(b2b ? { blankTotals: b2b.blankTotals } : {})
   };
   return { ...(definition.closedStoresNote ? definition.closedStoresNote(result) : result), readRows };
 }

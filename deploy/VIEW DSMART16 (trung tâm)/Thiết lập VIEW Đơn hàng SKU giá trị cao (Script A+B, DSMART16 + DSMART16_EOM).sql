@@ -180,7 +180,8 @@ SELECT
     x.WORK_DATE,
     x.QTY AS SoLuong,
     x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
-    x.AMOUNT AS AmountSoNguong
+    x.AMOUNT AS AmountSoNguong,
+    x.SURPLUS AS LaiGop -- bản 18.0: lãi gộp của đơn, cho cột "Lãi gộp B2B trong bán lẻ"
 FROM (
     SELECT s.STK_ID, s.SKU_ID, sk.SKU_CODE, sk.FULL_NAME_U, CAST(s.TRAN_DATE AS DATE) AS WORK_DATE, s.TRANS_NUM,
         SUM(s.AMOUNT) AS AMOUNT, SUM(s.SURPLUS) AS SURPLUS, SUM(s.QTY) AS QTY
@@ -251,7 +252,8 @@ SELECT
     x.WORK_DATE,
     x.QTY AS SoLuong,
     x.AMOUNT + x.SURPLUS AS GiaTriDonHang,
-    x.AMOUNT AS AmountSoNguong
+    x.AMOUNT AS AmountSoNguong,
+    x.SURPLUS AS LaiGop
 FROM (
     SELECT d.STK_ID, d.SKU_ID, sk.SKU_CODE, sk.FULL_NAME_U, CAST(d.TRAN_DATE AS DATE) AS WORK_DATE, d.TRANS_NUM,
         SUM(d.AMOUNT) AS AMOUNT, SUM(d.SURPLUS) AS SURPLUS, SUM(d.QTY) AS QTY

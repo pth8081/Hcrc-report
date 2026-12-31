@@ -37,6 +37,7 @@
 //   node scripts/seedDoanhThuSkuNganhHangReports.js [menuCode]
 require('dotenv').config();
 const { sql, getPool } = require('../db');
+const { SKU_SHEET_SOURCE, SKU_SHEET_OPTIONS } = require('../lib/reportSheets');
 
 const DOMAIN = 'doanhthu_sku_nganhhang';
 
@@ -81,17 +82,26 @@ const COLUMNS = [
   { key: 'stt', label: 'TT' },
   { key: 'eventDate', label: 'Ngày', formula: 'eventDate' },
   { key: 'stkId', label: 'Mã kho', formula: 'STK_ID' },
+  { key: 'sieuThi', label: 'Siêu thị', formula: 'TenSieuThi', width: 2 }, // lib/doanhThuSkuSheets.js:loadDailyB2B() gắn
   { key: 'maHang', label: 'Mã hàng', formula: 'MaHangHienThi' },
   { key: 'tenHang', label: 'Tên hàng', formula: 'TenHang' },
   { key: 'tenNganhHang', label: 'Ngành hàng', formula: 'TenNganhHang' },
   { key: 'soLuongBan', label: 'SL bán', formula: 'measures.SoLuongBan' },
-  { key: 'doanhThu', label: 'Doanh thu', formula: 'measures.DoanhThu' },
-  { key: 'doanhThuBanLe', label: 'Doanh thu — Bán lẻ', formula: 'measures.DoanhThuBanLe' },
-  { key: 'doanhThuBanBuon', label: 'Doanh thu — Bán buôn', formula: 'measures.DoanhThuBanBuon' },
-  { key: 'laiGop', label: 'Lãi gộp', formula: 'measures.LaiGop' },
-  { key: 'laiGopBanLe', label: 'Lãi gộp — Bán lẻ', formula: 'measures.LaiGopBanLe' },
-  { key: 'laiGopBanBuon', label: 'Lãi gộp — Bán buôn', formula: 'measures.LaiGopBanBuon' },
+  { key: 'doanhThu', label: 'Tổng', formula: 'measures.DoanhThu' },
+  { key: 'doanhThuBanLe', label: 'Bán lẻ (đã trừ B2B)', formula: 'measures.DoanhThuBanLe' },
+  { key: 'doanhThuB2B', label: 'B2B trong bán lẻ', formula: 'measures.DoanhThuB2B' },
+  { key: 'doanhThuBanBuon', label: 'Bán buôn', formula: 'measures.DoanhThuBanBuon' },
+  { key: 'laiGop', label: 'Tổng lãi gộp', formula: 'measures.LaiGop' },
+  { key: 'laiGopBanLe', label: 'Lãi gộp bán lẻ (đã trừ B2B)', formula: 'measures.LaiGopBanLe' },
+  { key: 'laiGopB2B', label: 'Lãi gộp B2B trong bán lẻ', formula: 'measures.LaiGopB2B' },
+  { key: 'laiGopBanBuon', label: 'Lãi gộp bán buôn', formula: 'measures.LaiGopBanBuon' },
   { key: 'giaTriHongHuy', label: 'Giá trị hàng hỏng hủy', formula: 'measures.GiaTriHongHuy' }
+];
+const COLUMN_GROUPS = [
+  { label: 'Số lượng', color: 'gray', keys: ['soLuongBan'] },
+  { label: 'Doanh thu', color: 'green', keys: ['doanhThu', 'doanhThuBanLe', 'doanhThuB2B', 'doanhThuBanBuon'] },
+  { label: 'Lãi gộp', color: 'orange', keys: ['laiGop', 'laiGopBanLe', 'laiGopB2B', 'laiGopBanBuon'] },
+  { label: 'Hàng hỏng hủy', color: 'red', keys: ['giaTriHongHuy'] }
 ];
 
 // resultCacheTtlMs (bản 11.30, theo yêu cầu người dùng — audit hiệu năng
@@ -111,13 +121,16 @@ function buildDefinition(title) {
     // "eventDate" (dateRange), xem lib/reportTitleDate.js.
     exportTitle: `${title} ({ngayBaoCao})`,
     domain: DOMAIN,
+    sheetSource: SKU_SHEET_SOURCE, // bản 18.0: 3 sheet tổng hợp chạy bằng lib/doanhThuSkuSheets.js, các cột dưới đây là của sheet "Chi tiết từng ngày"
     filters: [
+      { field: 'sheet', type: 'select', label: 'Chọn sheet', default: SKU_SHEET_OPTIONS[0].value, options: SKU_SHEET_OPTIONS },
       { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo' },
       MA_HANG_FILTER,
       NGANH_HANG_FILTER,
       SIEU_THI_FILTER
     ],
     columns: COLUMNS,
+    columnGroups: COLUMN_GROUPS,
     resultCacheTtlMs: RESULT_CACHE_TTL_MS,
     // dedupeOverlapSync (bản 12.27, theo lỗi THẬT phát hiện qua review độc
     // lập khi thêm job "Lịch sử (DSMART16_EOM)" cho domain này — xem chú
@@ -131,7 +144,7 @@ function buildDefinition(title) {
     // Doanh thu/Lãi gộp/Giá trị hàng hỏng hủy, đều cộng dồn được, không có
     // cột đơn giá/tỷ lệ nào cần loại trừ ở báo cáo này.
     showGrandTotal: {
-      sumColumns: ['soLuongBan', 'doanhThu', 'doanhThuBanLe', 'doanhThuBanBuon', 'laiGop', 'laiGopBanLe', 'laiGopBanBuon', 'giaTriHongHuy'],
+      sumColumns: ['soLuongBan', 'doanhThu', 'doanhThuBanLe', 'doanhThuB2B', 'doanhThuBanBuon', 'laiGop', 'laiGopBanLe', 'laiGopB2B', 'laiGopBanBuon', 'giaTriHongHuy'],
       labelColumn: 'tenHang', label: 'Tổng'
     }
   };

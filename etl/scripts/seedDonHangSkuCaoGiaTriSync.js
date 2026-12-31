@@ -139,7 +139,8 @@ const DIMENSION_COLUMNS = ['STK_ID', 'MaHang', 'MaHangHienThi', 'TenHang', 'SoBi
 // tầng rp-server — xem lib/doanhThuMtdKeHoachRunner.js:fetchB2BTrongLeByMaDiem().
 // SoLuong (bản 14.6) = SUM(QTY) của đúng đơn hàng đó — phục vụ sheet
 // "Mã hàng B2B trong bán lẻ" mới.
-const MEASURE_COLUMNS = ['GiaTriDonHang', 'AmountSoNguong', 'SoLuong'];
+// LaiGop (bản 18.0) = SURPLUS, cho cột "Lãi gộp B2B trong bán lẻ" của 4 báo cáo doanh thu theo ngành hàng.
+const MEASURE_COLUMNS = ['GiaTriDonHang', 'AmountSoNguong', 'SoLuong', 'LaiGop'];
 
 async function main() {
   const pool = await getPool('ADMIN');

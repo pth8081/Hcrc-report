@@ -146,7 +146,8 @@ mua mã đó với giá trị trên "Giá trị điều kiện" thì coi là kh�
 
 "Theo dõi doanh thu MTD theo kế hoạch" hiện phần này ở 2 khối riêng: "Doanh số B2B trong lẻ" và "Thực đạt bán lẻ khi trừ B2B trong lẻ".
 "Theo dõi doanh thu MTD theo siêu thị" dùng chung danh sách này: phần B2B trong lẻ trừ khỏi cột "Bán lẻ" và cộng vào "Tổng bán buôn".
-Cột "Bán lẻ" và "B2B" chính **giữ nguyên số gốc**, không bị trừ hay cộng thêm.
+Ở "Theo dõi doanh thu MTD theo kế hoạch", cột "Bán lẻ" và "B2B" chính **giữ nguyên số gốc**, không bị trừ hay cộng thêm.
+4 báo cáo Mua hàng "Doanh thu theo ngành hàng" và "theo mã hàng" (HCRC, LDTD) cũng dùng danh sách này: "B2B trong bán lẻ" là cột riêng, cột "Bán lẻ" đã trừ phần đó.
 
 | Cột | Bắt buộc | Ý nghĩa |
 |---|---|---|

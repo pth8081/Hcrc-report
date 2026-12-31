@@ -57,6 +57,19 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 18.0 — 4 báo cáo doanh thu theo ngành hàng, theo mã hàng: B2B trong bán lẻ, Ước tháng, sheet MCH3 và MCH5
+
+Người dùng yêu cầu và duyệt demo ngày 31/12/2026. Áp dụng cho "Báo cáo doanh thu theo ngành hàng" và "... - theo mã hàng", cả HCRC và LDTD.
+
+- Thêm cột "B2B trong bán lẻ" và lãi gộp của phần này. Cột "Bán lẻ" (doanh thu, lãi gộp, % so chỉ tiêu, M-1, cùng kỳ) đã trừ B2B. Danh sách mã dùng chung với các báo cáo MTD vận hành.
+- Thêm nhóm "Ước tháng": 4 cột doanh thu và 4 cột lãi gộp, trung bình các ngày đã bán trọn nhân số ngày của tháng. Không tính hôm nay, tiêu đề ghi rõ chỉ tính đến hôm qua.
+- Thêm sheet MCH3, MCH5 và nút xuất gộp Excel, PDF.
+- Báo cáo theo mã hàng: sheet mặc định "Theo mã hàng" cộng cả khoảng ngày thành 1 dòng cho mỗi siêu thị và mã hàng. Bảng từng ngày như trước nằm ở sheet "Chi tiết từng ngày".
+- ETL: VIEW `V_HCRC_DONHANG_SKU_CAOGIATRI` và job "Đơn hàng SKU giá trị cao" có thêm lãi gộp. Lệnh quét lại có thêm `--from=` để không phải đọc mọi năm.
+- Tổng, Bán buôn, hàng hỏng hủy, Chỉ tiêu và mọi báo cáo khác không đổi số. Không đụng 4 báo cáo "Doanh thu cuối ngày".
+
+Quy tắc mới: A19, A20; A17 mở rộng (`quy_tắc_hệ_thống.md`).
+
 ## 17.9 — Báo cáo tặng voucher: thêm sheet "Tổng hợp voucher đã phát"
 
 Người dùng yêu cầu 31/12/2026, chọn mẫu B của demo: mỗi giá trị voucher 1 cột.

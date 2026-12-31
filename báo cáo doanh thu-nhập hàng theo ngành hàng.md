@@ -37,6 +37,37 @@ khác chưa dùng cờ này) — theo đúng góp ý người dùng. Xem mục 1
 
 ## 1. Yêu cầu nghiệp vụ (đã chốt qua nhiều vòng trao đổi với người dùng)
 
+### 1.0. B2B trong bán lẻ, Ước cả tháng, sheet MCH3 và MCH5 (bản 18.0, 2 báo cáo DOANH THU)
+
+**3 sheet**: "Ngành hàng" (mặc định), "MCH3", "MCH5". Có nút xuất gộp cả 3 sheet ra Excel hoặc PDF. Báo cáo nhập hàng không đổi.
+
+**B2B trong bán lẻ (người dùng chốt 31/12/2026)**. Là hàng mua sỉ nhưng tính tiền ở quầy bán lẻ:
+- Mã hàng và "Giá trị điều kiện" khai ở etl-admin, trang "Chỉ tiêu Doanh thu MTD theo kế hoạch + B2B trong lẻ", dùng chung với các báo cáo MTD vận hành. Chỉ tính phần của 1 mã
+  trong 1 bill khi giá trị phần đó **lớn hơn** "Giá trị điều kiện" của mã, và siêu thị nằm trong phạm vi áp dụng của mã.
+- **Bán lẻ = bán lẻ gốc (mã giao dịch 221 trừ 222) trừ B2B trong bán lẻ.** Vì vậy Tổng = Bán lẻ + B2B trong bán lẻ + Bán buôn (mã 232 chỉ nằm trong Tổng, như trước).
+- Lãi gộp cũng tách như vậy: lãi gộp B2B lấy từ chính các bill đó, lãi gộp Bán lẻ là phần còn lại.
+- Cột B2B bằng 0: siêu thị không có bill nào đủ điều kiện, hoặc mã hàng chưa khai. Không phải lỗi báo cáo.
+- Ô lãi gộp Bán lẻ và B2B để trống kèm câu nhắc: có đơn cũ chưa đồng bộ lãi gộp, báo IT quét lại job "Đơn hàng SKU giá trị cao". Lãi gộp Tổng vẫn đúng.
+
+**Ước cả tháng (người dùng chốt 31/12/2026)** = số từ ngày 1 của tháng đến hết **hôm qua**, chia số ngày đó, nhân số ngày của tháng. **Không tính hôm nay** vì chưa bán hết ngày,
+tiêu đề nhóm cột và dòng thời gian đều ghi rõ "chỉ tính số bán đến hết hôm qua".
+- Tháng là tháng của **ngày cuối** đang chọn. Chọn ngày cuối trước hôm qua thì tính đến ngày cuối đó. Ví dụ hôm nay 31/12, chọn 10/12 đến 25/12: Ước = tổng 01/12 đến 25/12 chia 25, nhân 31.
+- Tháng đã qua và chọn đến ngày cuối tháng thì Ước bằng đúng số thật của tháng.
+- Ngày 1 hằng tháng cột Ước để trống vì chưa có ngày nào bán trọn.
+- Có 8 cột: Tổng doanh thu, Bán lẻ (trừ B2B), B2B trong bán lẻ, Bán buôn, và 4 cột lãi gộp tương ứng.
+- Lãi gộp ở cột Ước cũng trừ hàng hỏng hủy như cột "Lãi gộp — Giá trị", và cũng theo ô "Lãi gộp có trừ Giá trị hàng hỏng hủy?".
+
+**Cột nào có 4 phần, cột nào có 3 phần**: Thực đạt, % so M-1, % so cùng kỳ, Tỷ lệ và Giá trị lãi gộp có 4 phần (Tổng, Bán lẻ đã trừ B2B, B2B trong bán lẻ, Bán buôn). Chỉ tiêu, % so
+chỉ tiêu và Giá trị hàng hỏng hủy vẫn 3 phần vì không khai chỉ tiêu riêng cho B2B. **% so chỉ tiêu của Bán lẻ dùng số Bán lẻ đã trừ B2B** (người dùng chốt), nên thấp hơn trước bản 18.0.
+M-1 và cùng kỳ cũng trừ B2B của chính kỳ đó.
+
+**Sheet MCH3, MCH5**: mỗi dòng 1 nhóm hàng, vẫn chia khối Toàn hệ thống, LFL, NSO (và cửa hàng đã đóng nếu chọn).
+- MCH3 = 6 số đầu của mã nhóm hàng trên DSMART, MCH5 = đủ 10 số. Danh mục nhóm lấy từ job "Nhóm hàng theo SKU".
+- Chỉ gồm các mã hàng thuộc 12 ngành của báo cáo, nên dòng tổng bằng dòng tổng của sheet "Ngành hàng". Lệch quá 0,5% ở các kỳ đã qua thì báo cáo hiện câu nhắc.
+- Không có cột Chỉ tiêu vì chỉ tiêu chỉ khai theo ngành hàng. Nhóm không có số ở kỳ nào thì không hiện dòng.
+- Mã hàng chưa có nhóm trên DSMART gom vào dòng "(chưa có nhóm)" và có câu nhắc.
+- Đọc nguồn theo mã hàng (`doanhthu_sku_nganhhang`), nên trong ngày hôm nay có thể lệch vài phút so với sheet "Ngành hàng".
+
 Tài khoản chỉ được cấp vài siêu thị thì mọi khối chỉ tính các siêu thị đó. Chỉ tiêu từng ngành hàng khai chung cả công ty nên không hiện, chỉ tiêu ở dòng tổng là của các siêu
 thị đó (bản 14.97, `hướng_dẫn_báo_cáo.md` mục 16.5). Báo cáo nhập hàng: ô "Chi nhánh" nay so mã kho bỏ qua dấu cách thừa, để chọn vào không bị trống.
 
@@ -466,6 +497,8 @@ trong báo cáo dù chưa có doanh thu — vẫn nhập Chỉ tiêu như trư�
 NHẤT 1 trong 4 cột Bán lẻ/Bán buôn của Doanh thu hoặc Lãi gộp, đúng kỳ —
 xem `etl/lib/salesTargetsImport.js`/trang "Chỉ tiêu theo ngành hàng" ở
 etl-admin).
+
+**Từ bản 18.0, "Bán lẻ" ở bảng dưới là bán lẻ đã trừ B2B trong bán lẻ, và có thêm cột B2B cùng nhóm cột Ước: xem mục 1.0.**
 
 **Công thức từng cột** — bản 9.68, SỬA LẠI cột "Chỉ tiêu" ở bản 9.73: MỖI
 1 trong 8 chỉ số (4 Doanh thu + 4 Lãi gộp) có 3 CỘT CON "Total"/"Bán lẻ"/
@@ -1433,3 +1466,18 @@ khác** — chỉ loại đúng các dòng doanh thu có STK_ID thuộc mã Đi�
 BRG" sau khi deploy PHẢI nhỏ hơn (hoặc bằng, nếu Kho không có doanh thu)
 so với trước khi sửa — đúng bằng phần doanh thu Kho đã bị loại. Dropdown
 "Siêu thị — khối BRG" không còn liệt kê mã Điểm Kho nào.
+
+## Triển khai và kiểm tra bản 18.0 (B2B trong bán lẻ, Ước tháng, MCH3, MCH5)
+
+Dựng trên server mới thì sau các bước ở trên cần thêm:
+1. Nguồn B2B `donhang_sku_caogiatri`: VIEW `V_HCRC_DONHANG_SKU_CAOGIATRI` trên cả `DSMART16` và `DSMART16_EOM` (file "deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị
+   cao (Script A+B, DSMART16 + DSMART16_EOM).sql", bản 18.0 có thêm cột `LaiGop`), rồi `node etl/scripts/seedDonHangSkuCaoGiaTriSync.js --with-history`.
+2. Đơn đã đồng bộ trước bản 18.0 chưa có lãi gộp: `node etl/scripts/resyncDonHangSkuCaoGiaTriWatermark.js --from=2025-01-01 --confirm`. Lệnh này chỉ đọc lại nguồn B2B, không xoá dòng
+   cũ, không đụng nguồn của 4 báo cáo "Doanh thu cuối ngày".
+3. Nguồn theo mã hàng và nhóm hàng cho sheet MCH3, MCH5: xem `bc-doanh-thu-sku-nganhhang.md` mục 3 và `bc-doanhthu-mtd-sieu-thi.md`.
+4. `node rp-server/scripts/seedNganhHangReports.js`.
+
+Kiểm tra: ở sheet "Ngành hàng", Bán lẻ + B2B + Bán buôn bằng Tổng (trừ khi có mã giao dịch 232); dòng tổng của 3 sheet bằng nhau khi chọn đến hết hôm qua; cột B2B của cả hệ thống bằng "Doanh
+số B2B trong lẻ" ở "Theo dõi doanh thu MTD theo kế hoạch" cùng khoảng ngày (khác khi 1 siêu thị từng đổi mã kho: báo cáo này tính cả mã kho cũ).
+
+Code: `rp-server/lib/nganhHangBrgRunner.js`, `lib/nganhHangSkuData.js`, `lib/b2bTrongLeSales.js`, `lib/uocThang.js`.

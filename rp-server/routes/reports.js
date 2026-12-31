@@ -39,6 +39,8 @@ const { SHEET_OPTIONS } = require('../lib/brgWeeklyPostRunner');
 const { PUSH_SALE_SHEET_OPTIONS, listPushSaleCampaignsForFilter } = require('../lib/pushSaleRunner');
 const { FORECAST_POST_SHEET_OPTIONS, listForecastPostCampaignsForFilter } = require('../lib/forecastPostRunner');
 const { DOANHTHU_MTD_SIEUTHI_SHEET_OPTIONS } = require('../lib/doanhThuMtdSieuThiRunner');
+const { NGANH_HANG_SHEET_OPTIONS } = require('../lib/nganhHangBrgRunner');
+const { SKU_SHEET_SOURCE, SKU_SHEET_OPTIONS } = require('../lib/reportSheets');
 const { TOP200_SALE_SHEET_OPTIONS } = require('../lib/top200SaleRunner');
 const { TRUY_XUAT_HANG_HOA_SHEET_OPTIONS, listTruyXuatHangHoaMaHangOptions, listTruyXuatHangHoaSupplierOptions } = require('../lib/truyXuatHangHoaRunner');
 const { ASM_SHEET_OPTIONS } = require('../lib/asmRunner');
@@ -80,7 +82,9 @@ const MULTI_SHEET_SOURCE_TYPES = {
   // hàng") — mirror ĐÚNG mẫu tĩnh forecastPost/top200Sale ở trên.
   asm: { getSheetOptions: async () => ASM_SHEET_OPTIONS },
   tichDiem: { getSheetOptions: tichDiemSheetOptions }, // theo hình thức tặng của chương trình đang chọn
-  doanhThuMtdSieuThi: { getSheetOptions: async () => DOANHTHU_MTD_SIEUTHI_SHEET_OPTIONS }
+  doanhThuMtdSieuThi: { getSheetOptions: async () => DOANHTHU_MTD_SIEUTHI_SHEET_OPTIONS },
+  nganhHangBrg: { getSheetOptions: async () => NGANH_HANG_SHEET_OPTIONS },
+  [SKU_SHEET_SOURCE]: { getSheetOptions: async () => SKU_SHEET_OPTIONS } // báo cáo theo mã hàng, xem lib/reportSheets.js
 };
 const { buildDoanhThuTongHopHcrcMonthlyWorkbook } = require('../lib/doanhThuTongHopHcrcMonthlyExport');
 const { filterColumns, filterGroups, computeSummaryCards } = require('../lib/reportCellFormat');
@@ -757,7 +761,7 @@ router.post('/:reportId/run', async (req, res, next) => {
     // PHẢI nới CẢ Nginx (deploy/nginx.conf, location riêng
     // `^/api/reports/(bc-forecast-post|bc-top-200-sale|bc-chan-dung-khach-hang)/run$`).
     // khachHangChanDung (bản 14.95): cả tháng xem dưới 10 giây, nhưng nhiều tháng thì có thể quá 65 giây.
-    if (['forecastPost', 'top200Sale', 'khachHangChanDung', 'doanhThuMtdSieuThi'].includes(definition.sourceType)) req.setTimeout(EXPORT_TIMEOUT_MS);
+    if (['forecastPost', 'top200Sale', 'khachHangChanDung', 'doanhThuMtdSieuThi', 'nganhHangBrg', SKU_SHEET_SOURCE].includes(definition.sheetSource || definition.sourceType)) req.setTimeout(EXPORT_TIMEOUT_MS);
 
     // __storeScope (bản 8.51) — SERVER tự gắn theo app.UserStoreAccess của
     // người đang gọi, GHI ĐÈ bất kỳ giá trị nào client lỡ gửi lên ở đúng
@@ -1018,7 +1022,7 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
     const context = await requireReportAccess(req, res, req.params.reportId);
     if (!context) return;
     const definition = await loadDefinition(req.params.reportId);
-    const multiSheetEntry = definition && definition.isActive ? MULTI_SHEET_SOURCE_TYPES[definition.sourceType] : null;
+    const multiSheetEntry = definition && definition.isActive ? MULTI_SHEET_SOURCE_TYPES[definition.sheetSource || definition.sourceType] : null;
     if (!multiSheetEntry) {
       return res.status(400).json({ error: 'Báo cáo này không hỗ trợ xuất gộp nhiều sheet' });
     }
@@ -1041,7 +1045,7 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
     for (const opt of sheetOptions) {
       const filters = { ...baseFilters, sheet: opt.value };
       const { columns, rows, columnGroups, columnSuperGroups, standaloneColumnColors, standaloneColumnFontColors, displayTitle, periodLabel, dataRange, rowLimit, updatedLabel } =
-        await runDefinition(definition, filters, { page: 1, pageSize: 5000 });
+        await runDefinitionForExport(definition, filters);
       // displayTitle/periodLabel (bản 11.35, theo yêu cầu người dùng —
       // "Weekly post cũng cần thể hiện thời gian... và tiêu đề tên theo
       // chiến dịch") — mỗi hàm sheet trả về qua
@@ -1051,8 +1055,8 @@ router.post('/:reportId/export-sheets', extendExportTimeout, async (req, res, ne
       // (tab ở cuối Excel, cần ngắn) — KHÔNG lẫn với tiêu đề hiện trong
       // dòng đầu mỗi sheet.
       const heading = resolveReportHeading(definition, filters, { displayTitle, periodLabel, dataRange, rowLimit, updatedLabel });
-      if (!fileTitle) fileTitle = heading.fileTitle;
-      const titleWithSheet = heading.title.endsWith(opt.label) ? heading.title : `${heading.title} — ${opt.label}`;
+      if (!fileTitle) fileTitle = definition.sheetSource ? heading.fileTitle.replace(` — ${opt.label}`, '') : heading.fileTitle; // file gộp không mang tên 1 sheet
+      const titleWithSheet = heading.title.endsWith(opt.label) || heading.title.includes(` — ${opt.label} `) ? heading.title : `${heading.title} — ${opt.label}`;
       const sheetTitle = `${titleWithSheet}${heading.titleSuffix ? ` (${heading.titleSuffix})` : ''}`;
       // chartImages (bản 12.35) — CHỈ sheet "So sánh Thẻ/App/Vãng lai"
       // (khachHangChanDung) có biểu đồ nhúng — opt.value khớp ĐÚNG giá trị

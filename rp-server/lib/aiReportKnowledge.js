@@ -43,7 +43,7 @@ const DOMAIN_DOCS = {
   doanhthu_the_chinhanh: ['bc-khach-hang-theo-tuan.md', 'bc-kinh-doanh-theo-tuan.md'],
   doanhthu_tonghop_hcrc: ['bc-doanh-thu-tong-hop-hcrc.md'],
   don_dat_hang: ['bc-don-dat-hang.md', 'bc-ke-hoach-nhap-hang.md', 'bc-check-lech-thue-rvorder.md', 'bc-core-ton-kho-0.md', 'bc-ton-kho-0.md', 'bc-pmh-full-barcode.md'],
-  donhang_sku_caogiatri: ['bc-doanhthu-mtd-ke-hoach.md', 'bc-doanhthu-mtd-sieu-thi.md'],
+  donhang_sku_caogiatri: ['bc-doanhthu-mtd-ke-hoach.md', 'bc-doanhthu-mtd-sieu-thi.md', 'báo cáo doanh thu-nhập hàng theo ngành hàng.md', 'bc-doanh-thu-sku-nganhhang.md'],
   giaodich_chinhanh: ['báo cáo doanh thu cuối ngày.md', 'bc-doanhthu-mtd-ke-hoach.md', 'bc-doanhthu-nganhhang-mtd.md', 'bc-doanh-thu-tong-hop-hcrc.md', 'bc-don-dat-hang.md', 'bc-kinh-doanh-theo-tuan.md', 'bc-brg-weekly-post.md'],
   hanghonghuy_nganhhang: ['báo cáo doanh thu-nhập hàng theo ngành hàng.md'],
   khuyenmai_sku_diem: ['bc-push-sale.md', 'bc-thay-doi-gia-ban-km.md'],

@@ -110,10 +110,10 @@ const STK_OF_ENTITY = "RTRIM(LEFT(EntityCode, CHARINDEX('_', EntityCode + '_') -
  * Đọc 1 kỳ của 1 nguồn ra bảng tạm @into rồi mới khử trùng và cộng ở câu sau. Gộp 1 câu thì SQL Server đoán số dòng quá thấp, cấp thiếu bộ nhớ, chậm
  * hơn 3 lần. Đổi Measures sang NVARCHAR(4000) trước khi tách số nhanh hơn 2 lần so với tách thẳng từ NVARCHAR(MAX). Đo trên 11 triệu dòng thử.
  */
-function readSql(domainParam, i, into, measures, stkOnly) {
+function readSql(domainParam, i, into, measures, stkOnly, extraWhere = '') {
   const cols = Object.entries(measures).map(([name, key]) => `TRY_CAST(JSON_VALUE(f.M, '$.${key}') AS DECIMAL(19,4)) AS ${name}`).join(', ');
   const source = `dwh.ReportFacts r WITH (FORCESEEK)`;
-  const where = `Domain = ${domainParam} AND EventDate BETWEEN @from${i} AND @to${i}`;
+  const where = `Domain = ${domainParam} AND EventDate BETWEEN @from${i} AND @to${i}${extraWhere}`;
   // Chọn vài siêu thị: lọc mã kho ngay trên chỉ mục rồi mới mở số liệu, nếu không SQL Server vẫn mở số liệu của mọi siêu thị.
   const pick = stkOnly ? `SELECT Id INTO ${into}_id FROM ${source} WHERE ${where} AND ${STK_OF_ENTITY} IN (SELECT StkId FROM #stk);` : '';
   const from = stkOnly ? `${into}_id c JOIN dwh.ReportFacts r ON r.Id = c.Id` : `${source} WHERE ${where}`;
@@ -468,5 +468,6 @@ async function runDoanhThuMtdSieuThiReport(definition, filterValues = {}, pagina
 }
 
 module.exports = {
+  MTD_POOL, needsDedupe, readSql, latestOnly, streamQuery, loadShared, STK_OF_ENTITY, // dùng chung với lib/nganhHangSkuData.js
   runDoanhThuMtdSieuThiReport, TITLE, NHOM_SIEU_THI, DOANHTHU_MTD_SIEUTHI_SHEET_OPTIONS, DOANHTHU_MTD_SIEUTHI_DEFAULT_SHEET
 };

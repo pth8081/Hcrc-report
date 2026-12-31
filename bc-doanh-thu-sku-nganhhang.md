@@ -7,6 +7,49 @@ dùng) — đọc file này TRƯỚC khi sửa
 
 ## 1. Báo cáo này làm gì
 
+### 1.0. 4 sheet, B2B trong bán lẻ, Ước cả tháng (bản 18.0)
+
+| Sheet | Mỗi dòng là | Có cột Ước |
+|---|---|---|
+| Theo mã hàng (mặc định) | 1 siêu thị + 1 mã hàng, cộng cả khoảng ngày | Có |
+| MCH3 | 1 siêu thị + 1 nhóm MCH3 (6 số đầu mã nhóm) | Có |
+| MCH5 | 1 siêu thị + 1 nhóm MCH5 (10 số mã nhóm) | Có |
+| Chi tiết từng ngày | 1 ngày + 1 mã kho + 1 mã hàng, như trước bản 18.0 | Không, vì 1 dòng chỉ là 1 ngày |
+
+Các ô lọc Mã hàng, Ngành hàng, Siêu thị, "Gồm cửa hàng đã đóng cửa" dùng cho cả 4 sheet. Có nút xuất gộp 4 sheet ra Excel hoặc PDF.
+
+**B2B trong bán lẻ (người dùng chốt 31/12/2026)**. Là hàng mua sỉ nhưng tính tiền ở quầy bán lẻ:
+- Mã hàng và "Giá trị điều kiện" khai ở etl-admin, trang "Chỉ tiêu Doanh thu MTD theo kế hoạch + B2B trong lẻ", dùng chung với các báo cáo MTD vận hành. Chỉ tính phần của 1 mã
+  trong 1 bill khi giá trị phần đó **lớn hơn** "Giá trị điều kiện" của mã, và siêu thị nằm trong phạm vi áp dụng của mã.
+- **Bán lẻ = bán lẻ gốc (mã giao dịch 221 trừ 222) trừ B2B trong bán lẻ.** Vì vậy Tổng = Bán lẻ + B2B trong bán lẻ + Bán buôn (mã 232 chỉ nằm trong Tổng, như trước).
+- Lãi gộp cũng tách như vậy: lãi gộp B2B lấy từ chính các bill đó, lãi gộp Bán lẻ là phần còn lại.
+- Cột B2B bằng 0: siêu thị không có bill nào đủ điều kiện, hoặc mã hàng chưa khai. Không phải lỗi báo cáo.
+- Ô lãi gộp Bán lẻ và B2B để trống kèm câu nhắc: có đơn cũ chưa đồng bộ lãi gộp, báo IT quét lại job "Đơn hàng SKU giá trị cao". Lãi gộp Tổng vẫn đúng.
+
+**Ước cả tháng (người dùng chốt 31/12/2026)** = số từ ngày 1 của tháng đến hết **hôm qua**, chia số ngày đó, nhân số ngày của tháng. **Không tính hôm nay** vì chưa bán hết ngày,
+tiêu đề nhóm cột và dòng thời gian đều ghi rõ "chỉ tính số bán đến hết hôm qua".
+- Tháng là tháng của **ngày cuối** đang chọn. Chọn ngày cuối trước hôm qua thì tính đến ngày cuối đó. Ví dụ hôm nay 31/12, chọn 10/12 đến 25/12: Ước = tổng 01/12 đến 25/12 chia 25, nhân 31.
+- Tháng đã qua và chọn đến ngày cuối tháng thì Ước bằng đúng số thật của tháng.
+- Ngày 1 hằng tháng cột Ước để trống vì chưa có ngày nào bán trọn.
+- Có 8 cột: Tổng doanh thu, Bán lẻ (trừ B2B), B2B trong bán lẻ, Bán buôn, và 4 cột lãi gộp tương ứng.
+- Ở sheet "Theo mã hàng", MCH3, MCH5: mã có bán trong tháng nhưng không bán trong khoảng ngày đang chọn vẫn có dòng, cột Doanh thu bằng 0 và cột Ước có số. Chọn từ đầu tháng thì không gặp.
+
+**Lãi gộp ở báo cáo này không trừ hàng hỏng hủy** (giữ như trước), khác báo cáo "Doanh thu theo ngành hàng". Giá trị hàng hỏng hủy hiện ở cột riêng.
+
+**Bỏ trống ô ngày**: 3 sheet tổng hợp lấy từ đầu tháng đến hôm nay và ghi rõ ở dòng thời gian. Sheet "Chi tiết từng ngày" bỏ trống là lấy mọi ngày, như trước.
+
+**1 siêu thị có nhiều mã kho**: 3 sheet tổng hợp cộng vào 1 dòng của siêu thị. Mã kho chưa khai ở "Ánh xạ Điểm - STK_ID" vẫn được tính, hiện "<mã kho> (chưa khai tên)".
+
+**Xuất gộp nhiều ngày**: sheet "Chi tiết từng ngày" trong file gộp lấy tối đa 500.000 dòng, quá thì tiêu đề sheet ghi rõ; dòng Tổng vẫn là tổng đủ. Muốn đủ từng dòng thì chọn riêng sheet này rồi bấm
+"Xuất Excel". PDF gộp quá 50.000 dòng thì báo cáo nhắc xuất Excel.
+
+**Lịch gửi email và dashboard đã đặt trước bản 18.0** không chọn sheet nên nhận sheet "Theo mã hàng". Muốn nhận từng ngày thì sửa lịch, chọn sheet "Chi tiết từng ngày".
+
+Code: `rp-server/lib/reportSheets.js` (chọn cách chạy theo sheet), `lib/doanhThuSkuSheets.js`, `lib/nganhHangSkuData.js`, `lib/b2bTrongLeSales.js`, `lib/uocThang.js`. Triển khai nguồn lãi gộp B2B: cuối file
+"báo cáo doanh thu-nhập hàng theo ngành hàng.md".
+
+### 1.1. Quy định chung
+
 **Cửa hàng đã đóng cửa (bản 14.71)**: khai ở etl-admin "Cửa hàng đóng cửa" theo mã kho. Mặc định không tính. Chọn ô "Gồm cửa
 hàng đã đóng cửa" ở bộ lọc thì tính. Doanh thu cộng thẳng vào các dòng, không tách nhóm. "Đã đóng" xét theo ngày cuối của bộ lọc ngày, bỏ trống
 thì xét theo hôm nay. Xem quy tắc đầy đủ ở `bc-doanh-thu-tong-hop-hcrc.md`, mục 1 "Cửa hàng đã đóng cửa".
@@ -17,7 +60,7 @@ DSMART ở lượt gần nhất. Bill bán sau giờ đó chưa có trong báo c
 **Vì sao số hôm nay khác "Doanh thu cuối ngày"**: 2 báo cáo cùng công thức, nhưng báo cáo này lấy số 15 phút 1 lần, "Doanh thu cuối ngày" 2 phút 1 lần. Trong giờ bán
 hàng luôn có thể lệch vài chục triệu. Muốn đối chiếu thì chọn đến hết hôm qua (kiểm tra 30/12/2026: 29 ngày đầu tháng 12 khớp với nhau và khớp DSMART).
 
-**Số dòng (bản 16.4)**: mỗi dòng là 1 ngày + 1 kho + 1 mã hàng nên chọn 1 tháng, tất cả siêu thị có thể ra hàng triệu dòng. Web chỉ hiện 200 dòng đầu và ghi
+**Số dòng ở sheet "Chi tiết từng ngày" (bản 16.4)**: mỗi dòng là 1 ngày + 1 kho + 1 mã hàng nên chọn 1 tháng, tất cả siêu thị có thể ra hàng triệu dòng. Web chỉ hiện 200 dòng đầu và ghi
 rõ tổng số dòng. Muốn lấy đủ thì bấm "Xuất Excel": quá 1 triệu dòng thì file tự chia sheet "Phần 1", "Phần 2"..., dòng Tổng nằm ở sheet cuối. Quá 5 triệu dòng
 thì báo cáo nhắc chọn ít ngày hoặc ít siêu thị hơn. Trước bản 16.4 file bị cắt ở 200.000 dòng nên thiếu số.
 

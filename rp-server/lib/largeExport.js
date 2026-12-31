@@ -89,7 +89,7 @@ function rowXml(row, columns, letters, styles, rowNumber, stt) {
 }
 
 /** Dòng "Tổng" cộng dần từ chính các dòng ghi ra file, khỏi phải chạy thêm câu cộng hàng triệu dòng. null nếu báo cáo không có dòng này. */
-function createGrandTotal(definition) {
+function createGrandTotal(definition, blankTotals = []) {
   if (!definition.showGrandTotal) return null;
   const { sumColumns = [], labelColumn, label } = definition.showGrandTotal;
   const isMeasure = (key) => definition.columns.some(c => c.key === key && String(c.formula || '').startsWith('measures.')); // như fetchGrandTotal()
@@ -99,7 +99,7 @@ function createGrandTotal(definition) {
   return {
     add(row) { for (const key of keys) { const n = Number(row[key]); if (Number.isFinite(n)) sums[key] += n; } },
     toRow(scale = 1) {
-      const row = Object.fromEntries(keys.map(key => [key, Math.round(sums[key] * scale * 10000) / 10000]));
+      const row = Object.fromEntries(keys.map(key => [key, blankTotals.includes(key) ? null : Math.round(sums[key] * scale * 10000) / 10000]));
       if (labelColumn) row[labelColumn] = label || 'Tổng';
       return { ...row, __isSubtotal: true, __isGrandTotal: true };
     }
@@ -121,7 +121,7 @@ async function writeLargeExport({ definition: source, filters, days, total, visi
   const rows = report.readRows()[Symbol.asyncIterator]();
   const waiting = []; // dòng đã đọc để đo bề rộng cột, ghi ra trước
   for (let next; waiting.length < WIDTH_SAMPLE_ROWS && !(next = await rows.next()).done;) waiting.push(next.value);
-  const grandTotal = createGrandTotal(source);
+  const grandTotal = createGrandTotal(source, report.blankTotals);
   const sampleTotal = createGrandTotal(source); // ước lượng dòng Tổng từ các dòng đầu để cột đủ rộng
   if (sampleTotal) waiting.forEach(sampleTotal.add);
   const measured = sampleTotal && waiting.length ? [...waiting, sampleTotal.toRow(total / waiting.length)] : waiting;

@@ -11,6 +11,7 @@
 // Báo cáo KHÔNG khai token này (đa số báo cáo khác) thì trả nguyên title,
 // không đổi hành vi cũ.
 const { resolveRequestedRange } = require('./compositeReportRunner');
+const { activeDefinition } = require('./reportSheets');
 
 const TITLE_DATE_TOKEN = '{ngayBaoCao}';
 
@@ -161,6 +162,7 @@ function rowLimitLabel(rowLimit) {
 // result.rowLimit — có giá trị KHI dữ liệu chạm trần an toàn và bị cắt (xem
 // runDefinitionForExport()), để tiêu đề không ngầm hứa là đủ dữ liệu.
 function resolveReportHeading(definition, filterValues, result = {}) {
+  definition = activeDefinition(definition, filterValues);
   const source = result.displayTitle || definition.exportTitle || definition.title || '';
   const isDirectDb = !definition.sourceType || definition.sourceType === 'directDb';
   const updated = updatedText(result.updatedLabel);

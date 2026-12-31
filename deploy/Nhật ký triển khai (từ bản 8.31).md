@@ -14,6 +14,26 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 18.0 — 4 báo cáo doanh thu theo ngành hàng, theo mã hàng: B2B trong bán lẻ, Ước tháng, MCH3, MCH5
+
+**Phải chạy VIEW trước khi chạy bước 3.** Không đổi bảng nào của HCRC. Không đụng dữ liệu của 4 báo cáo "Doanh thu cuối ngày". Lên từ bản cũ hơn 17.7 thì phải chạy cả 2 bước SQL của bản 17.5 và 17.7 trước.
+
+1. Tạo lại VIEW `dbo.V_HCRC_DONHANG_SKU_CAOGIATRI` (thêm cột lãi gộp `LaiGop`) trên máy chủ **172.16.70.20**, file `deploy/VIEW DSMART16 (trung tâm)/Thiết lập VIEW Đơn hàng SKU giá trị cao (Script A+B, DSMART16 + DSMART16_EOM).sql`: Script A chạy trên CSDL **DSMART16**, Script B chạy trên CSDL **DSMART16_EOM**.
+2. Up code, kiểm tra có file: `ls /opt/Hcrc-report/rp-server/lib/doanhThuSkuSheets.js`.
+3. `cd /opt/Hcrc-report/etl && node scripts/seedDonHangSkuCaoGiaTriSync.js --with-history` (thêm cột lãi gộp vào 2 job).
+4. `node scripts/resyncDonHangSkuCaoGiaTriWatermark.js --from=2025-01-01 --confirm` (đọc lại đơn từ 01/01/2025 để có lãi gộp; không xoá số cũ).
+5. `cd /opt/Hcrc-report/rp-server && node scripts/seedNganhHangReports.js && node scripts/seedDoanhThuSkuNganhHangReports.js` (không đổi quyền xem).
+6. `cd /opt/Hcrc-report/rp-user && npm run build`, rồi `cd /opt/Hcrc-report/etl-admin && npm run build`.
+7. Nginx: ở dòng `location ~ ^/api/reports/(...)/run$` thêm `|bc-doanh-thu-nganhhang|bc-doanh-thu-nganhhang-ldtd|bc-doanh-thu-sku-nganhhang|bc-doanh-thu-sku-nganhhang-ldtd` trước dấu `)`, như `deploy/nginx.conf`. Chạy `nginx -t && systemctl reload nginx`.
+8. `sudo -u hcrc -H pm2 restart hcrc-etl`, rồi `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+9. etl-admin, trang "Job đồng bộ": bấm "Chạy thử" job "Đơn hàng SKU giá trị cao - Lịch sử (DSMART16_EOM)". Không bấm thì job tự chạy lúc 3 giờ sáng.
+
+Trước khi job ở bước 9 chạy xong, lãi gộp "Bán lẻ" và "B2B" của kỳ có đơn cũ để trống kèm câu nhắc. Doanh thu vẫn đúng.
+
+Kiểm tra: mở "Báo cáo doanh thu theo ngành hàng", chọn từ đầu tháng đến hôm qua. Bán lẻ + B2B + Bán buôn bằng Tổng. Dòng tổng ở sheet MCH3, MCH5 bằng sheet "Ngành hàng".
+
+---
+
 ## 17.9 — Báo cáo tặng voucher: thêm sheet "Tổng hợp voucher đã phát"
 
 **Không đổi CSDL.** Lên từ bản cũ hơn 17.7 thì phải chạy cả 2 bước SQL của bản 17.5 và 17.7 trước.

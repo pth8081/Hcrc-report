@@ -37,14 +37,15 @@ const WEEKLY_POST = ['doanhthu_sku_nganhhang', 'tonkho_chitiet_sku', 'doanhthu_c
 const stockAndSales = (d) => [d.stockDomain, d.salesDomain];
 
 const SOURCES = {
-  directDb: (d) => [d.domain],
+  directDb: (d) => [d.domain, d.b2bTrongLe && 'donhang_sku_caogiatri'],
+  nganhHangSku: ['doanhthu_sku_nganhhang', 'donhang_sku_caogiatri'],
   composite: (d) => (d.blocks || []).filter(b => !b.isTarget && !b.dateOffsetYears).map(b => b.domain), // số năm trước đã chốt, không cần giờ
   topZeroStock: (d) => [...stockAndSales(d), d.useDonDatHangForNcc ? 'don_dat_hang' : d.pendingSupplierDomain, !d.useDonDatHangForNcc && d.receivedSupplierDomain, d.pendingTransferDomain, d.receivedTransferDomain],
   coreZeroStock: (d) => [...stockAndSales(d), d.pendingOrderDomain, d.useDonDatHangForNgayNhapCuoi && 'don_dat_hang'],
   stockThreshold: stockAndSales,
   stockAlert: stockAndSales,
   purchaseOrder: ['don_dat_hang'],
-  nganhHangBrg: ['doanhthu_nganhhang'],
+  nganhHangBrg: ['doanhthu_nganhhang', 'donhang_sku_caogiatri'], // sheet MCH3, MCH5 đọc nguồn theo mã hàng nên runner tự trả giờ
   doanhThuTongHopHcrc: ['doanhthu_nganhhang', 'giaodich_chinhanh'],
   kinhDoanhTuan: ['doanhthu_the_chinhanh'],
   khachHangTuan: ['doanhthu_the_chinhanh', 'hoadon_khoanggia_chinhanh'],

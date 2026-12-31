@@ -28,6 +28,7 @@
 require('dotenv').config();
 const { sql, getPool } = require('../db');
 const { CUSTOM_COMPARISON_FILTER_DEF } = require('../lib/customComparisonHelper');
+const { NGANH_HANG_SHEET_OPTIONS } = require('../lib/nganhHangBrgRunner');
 
 const EXPORT_TITLE_DOANH_THU = 'Hệ thống siêu thị BRGMART - Báo cáo doanh thu theo ngành hàng ngày {ngayBaoCao}';
 const EXPORT_TITLE_NHAP_HANG = 'Hệ thống siêu thị BRGMART - Báo cáo nhập hàng theo ngành hàng ngày {ngayBaoCao}';
@@ -57,6 +58,7 @@ function buildNganhHangBrgDefinition({ title, exportFileCode, exportTitle, domai
     domain,
     targetDomain,
     filters: [
+      { field: 'sheet', type: 'select', label: 'Chọn sheet', default: NGANH_HANG_SHEET_OPTIONS[0].value, options: NGANH_HANG_SHEET_OPTIONS }, // bản 18.0
       { field: 'eventDate', type: 'dateRange', label: 'Khoảng ngày báo cáo' },
       {
         field: 'branchesBrg', type: 'multiSelect', label: 'Siêu thị — khối Toàn hệ thống BRG (không chọn = tất cả)',

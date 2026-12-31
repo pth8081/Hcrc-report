@@ -1873,7 +1873,7 @@ Quy tắc A11 ở `quy_tắc_hệ_thống.md`. Phải đủ 2 lớp:
 |---|---|
 | `khach_hang_giao_dich`, `khach_hang_nganh_hang` | Chân dung khách hàng |
 | `voucher_thu_hoi` | Voucher thu hồi, Chân dung khách hàng |
-| `donhang_sku_caogiatri` | B2B trong lẻ ở báo cáo MTD theo kế hoạch và báo cáo theo dõi doanh thu MTD theo siêu thị |
+| `donhang_sku_caogiatri` | B2B trong lẻ ở báo cáo MTD theo kế hoạch, theo dõi doanh thu MTD theo siêu thị, 4 báo cáo doanh thu theo ngành hàng và theo mã hàng |
 | `banbuon_chitiet` | Bán buôn chi tiết, CTTV/Horeca/Khách buôn ở báo cáo MTD theo kế hoạch |
 | `doanhthu_sku_nganhhang` | Báo cáo theo mã hàng (Top 200 Sale, Forecast Post, ASM, theo dõi doanh thu MTD theo siêu thị...), API số lượng bán |
 | `banhang_sku` | Báo cáo tồn kho hết hàng, tồn theo ngưỡng, cảnh báo tồn, phủ hàng Core |
@@ -2006,10 +2006,10 @@ cập nhật nếu chỉ sửa báo cáo đã có (file hướng dẫn riêng t�
 | `bc-doanh-thu-hcrc` | Báo cáo doanh thu cuối ngày HCRC | `báo cáo doanh thu cuối ngày.md` |
 | `bc-doanh-thu-ldtd-thanh-vien` | Báo cáo doanh thu cuối ngày LDTD (Thành viên) | `báo cáo doanh thu thành viên.md` |
 | `bc-doanh-thu-hcrc-thanh-vien` | Báo cáo doanh thu cuối ngày HCRC (Thành viên) | `báo cáo doanh thu thành viên.md` |
-| `bc-doanh-thu-nganhhang` | Báo cáo doanh thu theo ngành hàng | `báo cáo doanh thu-nhập hàng theo ngành hàng.md` (mục 8 — hàng hỏng hủy + Bán lẻ/Bán buôn đã giải quyết bản 9.68) |
+| `bc-doanh-thu-nganhhang` | Báo cáo doanh thu theo ngành hàng (3 sheet từ bản 18.0: Ngành hàng, MCH3, MCH5; có B2B trong bán lẻ và Ước tháng) | `báo cáo doanh thu-nhập hàng theo ngành hàng.md` |
 | `bc-nhap-hang-nganhhang` | Báo cáo nhập hàng theo ngành hàng | `báo cáo doanh thu-nhập hàng theo ngành hàng.md` |
 | `bc-doanh-thu-nganhhang-ldtd` | Báo cáo doanh thu theo ngành hàng (LDTD) | `báo cáo doanh thu-nhập hàng theo ngành hàng.md` (CÙNG định dạng/engine với báo cáo gốc ở trên, chỉ khác domain Chỉ tiêu) |
-| `bc-doanh-thu-sku-nganhhang` | Báo cáo doanh thu theo ngành hàng - theo mã hàng | `bc-doanh-thu-sku-nganhhang.md` |
+| `bc-doanh-thu-sku-nganhhang` | Báo cáo doanh thu theo ngành hàng - theo mã hàng (4 sheet từ bản 18.0: Theo mã hàng, MCH3, MCH5, Chi tiết từng ngày) | `bc-doanh-thu-sku-nganhhang.md` |
 | `bc-doanh-thu-sku-nganhhang-ldtd` | Báo cáo doanh thu theo ngành hàng (LDTD) - theo mã hàng | `bc-doanh-thu-sku-nganhhang.md` |
 | `bc-nhap-hang-sku-nganhhang` | Báo cáo nhập hàng theo ngành hàng - theo mã hàng (bản 11.66, lọc được Mã hàng/Mã NCC — dán danh sách) | `bc-nhap-hang-sku-nganhhang.md` |
 | `bc-don-dat-hang` | Đơn đặt hàng | `bc-don-dat-hang.md` |
