@@ -44,6 +44,7 @@ tiêu đề nhóm cột và dòng thời gian đều ghi rõ "chỉ tính số b
 "Xuất Excel". PDF gộp quá 50.000 dòng thì báo cáo nhắc xuất Excel.
 
 **Lịch gửi email và dashboard đã đặt trước bản 18.0** không chọn sheet nên nhận sheet "Theo mã hàng". Muốn nhận từng ngày thì sửa lịch, chọn sheet "Chi tiết từng ngày".
+Cảnh báo tự động đã đặt trên báo cáo này cũng chạy theo sheet "Theo mã hàng": phải mở ra chọn lại cột theo dõi, vì tên cột đã khác. Chưa sửa thì cảnh báo báo lỗi rõ, không im lặng.
 
 Code: `rp-server/lib/reportSheets.js` (chọn cách chạy theo sheet), `lib/doanhThuSkuSheets.js`, `lib/nganhHangSkuData.js`, `lib/b2bTrongLeSales.js`, `lib/uocThang.js`. Triển khai nguồn lãi gộp B2B: cuối file
 "báo cáo doanh thu-nhập hàng theo ngành hàng.md".

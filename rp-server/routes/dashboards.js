@@ -262,10 +262,16 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
           : {}),
         __storeScope: req.userContext.storeScope
       };
-      const { columns, rows, periodLabel: runnerPeriodLabel, displayTitle: runnerDisplayTitle, rowLimit, updatedLabel } = await runDefinitionForExport(reportDefinition, filters);
+      const {
+        columns, rows, periodLabel: runnerPeriodLabel, displayTitle: runnerDisplayTitle, rowLimit, updatedLabel, columnGroups, columnSuperGroups
+      } = await runDefinitionForExport(reportDefinition, filters);
+      // 4 báo cáo doanh thu theo ngành hàng, theo mã hàng (bản 18.0): nhóm cột đổi theo sheet và tháng, phải lấy theo kết quả vừa chạy; dòng thời gian phải
+      // giữ câu "Ước tháng... chỉ tính đến hết hôm qua".
+      const hasForecast = !!reportDefinition.sheetSource || reportDefinition.sourceType === 'nganhHangBrg';
       const baseTitle = topTileTitle(tile.title || reportDefinition.title, tile.dateMode, fromDate, toDate);
       const limitLabel = [rowLimitLabel(rowLimit), updatedText(updatedLabel)].filter(Boolean).join(' · ');
-      const periodLabel = tile.dateMode ? periodLabelFor(tile.dateMode, fromDate, toDate) : null;
+      const periodLabel = tile.dateMode
+        ? [periodLabelFor(tile.dateMode, fromDate, toDate), hasForecast && runnerPeriodLabel].filter(Boolean).join(' · ') : null;
       // Realtime TÁI DÙNG nguyên báo cáo gốc (vd "Báo cáo doanh thu cuối
       // ngày HCRC (Thành viên)") — dùng ĐÚNG exportTitle đã khai sẵn trên
       // report đó (token "{ngayBaoCao}" tự thay ngày thật, xem
@@ -284,7 +290,8 @@ router.post('/:dashboardId/export', extendExportTimeout, async (req, res, next) 
         columns,
         columnGroups: toneColor
           ? [{ label: title, color: toneColor, keys: columns.filter(c => c.key !== 'stt').map(c => c.key) }]
-          : reportDefinition.columnGroups
+          : (hasForecast && columnGroups) || reportDefinition.columnGroups,
+        ...(hasForecast && !toneColor && columnSuperGroups ? { columnSuperGroups } : {})
       };
       sections.push({ tile, title, exportDefinition, rows });
     }

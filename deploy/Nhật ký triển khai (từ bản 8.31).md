@@ -22,11 +22,11 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 2. Up code, kiểm tra có file: `ls /opt/Hcrc-report/rp-server/lib/doanhThuSkuSheets.js`.
 3. `cd /opt/Hcrc-report/etl && node scripts/seedDonHangSkuCaoGiaTriSync.js --with-history` (thêm cột lãi gộp vào 2 job).
 4. `node scripts/resyncDonHangSkuCaoGiaTriWatermark.js --from=2025-01-01 --confirm` (đọc lại đơn từ 01/01/2025 để có lãi gộp; không xoá số cũ).
-5. `cd /opt/Hcrc-report/rp-server && node scripts/seedNganhHangReports.js && node scripts/seedDoanhThuSkuNganhHangReports.js` (không đổi quyền xem).
-6. `cd /opt/Hcrc-report/rp-user && npm run build`, rồi `cd /opt/Hcrc-report/etl-admin && npm run build`.
-7. Nginx: ở dòng `location ~ ^/api/reports/(...)/run$` thêm `|bc-doanh-thu-nganhhang|bc-doanh-thu-nganhhang-ldtd|bc-doanh-thu-sku-nganhhang|bc-doanh-thu-sku-nganhhang-ldtd` trước dấu `)`, như `deploy/nginx.conf`. Chạy `nginx -t && systemctl reload nginx`.
-8. `sudo -u hcrc -H pm2 restart hcrc-etl`, rồi `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
-9. etl-admin, trang "Job đồng bộ": bấm "Chạy thử" job "Đơn hàng SKU giá trị cao - Lịch sử (DSMART16_EOM)". Không bấm thì job tự chạy lúc 3 giờ sáng. Job chạy nền từng 7 ngày một, khoảng 100 đoạn, xem tiến độ ở trang "Log".
+5. `cd /opt/Hcrc-report/rp-user && npm run build`, rồi `cd /opt/Hcrc-report/etl-admin && npm run build`.
+6. Nginx: ở dòng `location ~ ^/api/reports/(...)/run$` thêm `|bc-doanh-thu-nganhhang|bc-doanh-thu-nganhhang-ldtd|bc-doanh-thu-sku-nganhhang|bc-doanh-thu-sku-nganhhang-ldtd` trước dấu `)`, như `deploy/nginx.conf`. Chạy `nginx -t && systemctl reload nginx`.
+7. `sudo -u hcrc -H pm2 restart hcrc-etl`, rồi `sudo -u hcrc -H pm2 restart hcrc-rp-server`.
+8. **Chạy SAU khi đã khởi động lại ở bước 7**: `cd /opt/Hcrc-report/rp-server && node scripts/seedNganhHangReports.js && node scripts/seedDoanhThuSkuNganhHangReports.js` (không đổi quyền xem). Chạy trước thì trong lúc chờ, báo cáo theo mã hàng hiện sai tên cột.
+9. Lấy lãi gộp đơn cũ: job "Đơn hàng SKU giá trị cao - Lịch sử (DSMART16_EOM)" tự chạy lúc 3 giờ sáng, nên để job tự chạy. Muốn có ngay thì bấm "Chạy thử" ở trang "Job đồng bộ", **ngoài giờ cao điểm** vì job đọc nhiều tháng trên DSMART16_EOM. Job chạy nền từng 7 ngày một, khoảng 100 đoạn, xem tiến độ ở trang "Log".
 
 Trước khi job ở bước 9 chạy xong, lãi gộp "Bán lẻ" và "B2B" của kỳ có đơn cũ để trống kèm câu nhắc. Doanh thu vẫn đúng.
 

@@ -81,7 +81,7 @@ async function main() {
     console.log(`✅ Đã reset mốc đồng bộ của job "${job.Name}" — lượt chạy kế tiếp (theo lịch, hoặc bấm "Chạy thử" ngay) sẽ tự quét lại, bổ sung cột mới (MaHangHienThi, LaiGop) cho dữ liệu đã đồng bộ trước đó.`);
   }
 
-  console.log('\nXong. Job "Live" chỉ quét lại ~7 ngày gần nhất (nhanh, vài phút). Job "Lịch sử" (nếu có) quét lại từ ngày đã nêu ở trên — CHẬM HƠN NHIỀU, theo dõi qua etl-admin → Đồng bộ → Log, nên chạy ngoài giờ cao điểm nếu khối lượng lớn.');
+  console.log('\nXong. Job "Live" quét lại các ngày của tháng đang mở (vài phút). Job "Lịch sử" (nếu có) quét lại từ ngày đã nêu ở trên — CHẬM HƠN NHIỀU, theo dõi qua etl-admin → Đồng bộ → Log, nên chạy ngoài giờ cao điểm nếu khối lượng lớn.');
   process.exit(0);
 }
 

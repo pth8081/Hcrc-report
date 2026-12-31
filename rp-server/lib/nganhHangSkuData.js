@@ -14,12 +14,12 @@ const listXml = (values) => `<r>${[...values].map(v => `<i v="${String(v).replac
 
 const loadPool = () => getPool('DWH', MTD_POOL);
 
-/** Ngành hàng (DEPT_ID) của từng mã, lấy theo chính dòng doanh thu để khớp với nguồn theo ngành hàng. entities: ["<mã kho>_<SKU_ID>"]. */
+/** Ngành hàng (DEPT_ID) của từng mã, lấy theo chính dòng doanh thu để khớp với nguồn theo ngành hàng. sales: xem lib/b2bTrongLeSales.js:loadB2BSales(). */
 async function loadDeptOfSkus(pool, sales) {
   const entities = new Map();
-  for (const s of sales) if (!entities.has(s.skuId)) entities.set(s.skuId, `${s.stk}_${s.skuId}`);
+  for (const s of sales) if (!entities.has(s.skuId)) entities.set(s.skuId, s.khoa);
   if (!entities.size) return new Map();
-  const result = await pool.request().input('sales', sql.VarChar(50), SALES_DOMAIN).input('list', sql.NVarChar(sql.MAX), listXml(entities.values())).query(`
+  const result = await pool.request().input('sales', sql.VarChar(50), SALES_DOMAIN).input('list', sql.NVarChar(sql.MAX), listXml([...entities.values()].flat())).query(`
     DECLARE @x XML = CAST(@list AS XML);
     SELECT n.i.value('@v', 'NVARCHAR(100)') COLLATE DATABASE_DEFAULT AS EntityCode INTO #e FROM @x.nodes('/r/i') n(i);
     SELECT e.EntityCode, RTRIM(f.MaNganhHang) AS MaNganh FROM #e e CROSS APPLY (

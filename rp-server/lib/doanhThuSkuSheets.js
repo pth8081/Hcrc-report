@@ -198,7 +198,7 @@ async function loadDailyB2B(pool, definition, filterValues = {}) {
   const { sales, error, nganhOf } = await loadShared(key, async () => {
     const loaded = await loadB2BSales(pool, range, stores, isExcluded);
     // Chỉ tính đơn có dòng doanh thu cùng mã kho, mã hàng, ngày; đồng thời lấy ngành hàng để áp ô lọc "Ngành hàng" cho dòng Tổng.
-    const keys = new Set(loaded.sales.map(s => `${s.ngay}${s.stk}_${s.skuId}`));
+    const keys = new Set(loaded.sales.flatMap(s => s.khoa.map(k => `${s.ngay}${k}`)));
     if (!keys.size) return { ...loaded, nganhOf: new Map() };
     const found = await pool.request().input('sales', sql.VarChar(50), SALES_DOMAIN).input('list', sql.NVarChar(sql.MAX), listXml(keys)).query(`
       DECLARE @x XML = CAST(@list AS XML);
@@ -207,7 +207,7 @@ async function loadDailyB2B(pool, definition, filterValues = {}) {
         SELECT TOP 1 MaNganhHang FROM dwh.ReportFacts WITH (FORCESEEK)
         WHERE Domain = @sales AND EntityCode = SUBSTRING(k.K, 11, 100) AND EventDate = CONVERT(DATE, LEFT(k.K, 10), 23) ORDER BY SyncedAt DESC) f;
       DROP TABLE #k;`);
-    return { ...loaded, nganhOf: new Map(found.recordset.map(r => [r.K, r.MaNganh || ''])) };
+    return { ...loaded, nganhOf: new Map(found.recordset.map(r => [r.K.replace(/\s+/g, ''), r.MaNganh || ''])) };
   });
 
   const byRow = new Map();

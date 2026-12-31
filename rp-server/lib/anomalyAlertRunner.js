@@ -76,6 +76,13 @@ function numberOf(value) {
 // ngưỡng lên đầu.
 const rangeText = ({ from, to }) => (from === to ? formatDateVN(from, '/') : `${formatDateVN(from, '/')} đến ${formatDateVN(to, '/')}`);
 
+// Báo cáo chọn được sheet: mỗi sheet có bộ cột riêng, cột đang theo dõi không có ở sheet này thì mọi dòng đều trống, phải báo.
+function assertHasColumns({ columns = [] }, definition, alert) {
+  if (!definition.sheetSource) return;
+  const missing = [alert.EntityColumnKey, alert.MetricColumnKey].filter(key => !columns.some(c => c.key === key));
+  if (missing.length) throw new Error(`Sheet đang chọn của báo cáo không có cột "${missing.join('", "')}". Sửa cảnh báo: chọn lại cột hoặc chọn sheet khác.`);
+}
+
 // Không có số để so thì phải báo, không ghi "0 bất thường".
 function assertHasStore({ noStoreReason }) {
   if (noStoreReason) throw new Error(`Người tạo cảnh báo chưa có siêu thị nào để xem số. ${noStoreReason}`);
@@ -104,6 +111,7 @@ async function runAbsoluteThresholdCheck(alert, definition, storeScope) {
   filterValues.__storeScope = storeScope;
   const result = await runDefinitionForExport(definition, filterValues);
   assertHasStore(result);
+  assertHasColumns(result, definition, alert);
 
   // So ngưỡng xét từng dòng: báo cáo tồn kho có nhiều dòng cho 1 mã hàng, mỗi siêu thị 1 dòng. Ô trống là chưa có số, không phải 0, nên không đem so.
   const compared = entityRows(result.rows, alert)
@@ -142,6 +150,7 @@ async function runPeriodComparisonCheck(alert, definition, storeScope) {
     runDefinitionForExport(definition, baselineValues)
   ]);
   assertHasStore(current);
+  assertHasColumns(current, definition, alert);
 
   const currentByEntity = rowsByEntity(current.rows, alert);
   const baselineByEntity = rowsByEntity(baseline.rows, alert);
