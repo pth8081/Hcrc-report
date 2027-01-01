@@ -78,7 +78,7 @@ const issueOfTransNum = (transNum) => activeIssue('TransNum', transNum);
 const DAY_MINUTES = 1440;
 /** Số phút được nhận lúc phát (khai ở ETL), lớn nhất trong các chương trình đang phát lúc đó. Lần phát trước bản 17.7 không có số này: coi là 1 ngày. */
 const limitMinutes = (issue) => Math.max(...((issue.mucTang || {}).lucPhat || []).map(x => x.phut || 0), 0) || DAY_MINUTES;
-/** Khi không có bill nào trong số phút được nhận thì tìm rộng tới 1 ngày, để báo cáo nêu được "Phát quá ... phút". */
+/** Nhập đủ 18 ký tự thì tìm rộng tới 1 ngày, để báo cáo nêu được "Phát quá ... phút". */
 const wideMinutes = (issue) => Math.max(DAY_MINUTES, limitMinutes(issue));
 /** Bill này có thể là bill của lần phát đang chờ không: đúng số, mua trong số phút được nhận trước lúc phát, và lúc phát thu ngân không nói là bill khác. */
 function mayBelong(issue, bill, minutes = limitMinutes(issue)) {

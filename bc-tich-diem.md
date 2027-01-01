@@ -330,9 +330,10 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 - Bill mua sát lúc phát (trong 15 phút) thì ghép ngay khi về. Bill mua lâu hơn thì chờ đủ 1 giờ sau lúc phát mới ghép, phòng khi bill gần hơn của quầy khác còn đang về.
 - Bill có giờ mua sau lúc phát (đồng hồ quầy lệch, tối đa 12 phút) chỉ được xét khi không có bill nào khác. Khách quầy khác mua sau lúc phát, trùng 6 số, thì nhận được voucher khi bill của lần phát trước đã về. Chưa về thì trang báo đã nhận, thu ngân chờ vài phút rồi tìm lại. Quá 1 giờ mà bill của lần phát trước vẫn chưa về thì lần phát đó có thể ghép vào bill của khách này.
 - Hiếm gặp: đồng hồ quầy chạy nhanh và cùng lúc quầy khác có bill trùng 6 số mua trước lúc phát, thì 1 bill có thể nhận 2 voucher. Chỉ có 6 số thì không phân biệt chắc chắn được.
-- Hết 6 giờ mà không có bill như trên thì ghép theo thứ tự: bill trong số phút được nhận nhưng sai mức hoặc không đủ điều kiện (báo cáo ghi "Phát không đúng chương trình"), rồi tới bill mua trong 24 giờ, đúng mức nhưng quá giờ (ghi "Phát quá 60 phút"). Bill vừa quá giờ vừa sai mức là của quầy khác, không ghép.
+- Hết 6 giờ mà không có bill như trên thì ghép bill trong số phút được nhận nhưng sai mức hoặc không đủ điều kiện (báo cáo ghi "Phát không đúng chương trình").
+- **Bill ngoài số phút được nhận thì không ghép** (người dùng chốt 01/01/2027, bản 18.2; bản 18.1 còn tìm rộng 24 giờ). Chỉ có 6 số thì bill ngoài giờ dễ là của quầy khác. Thu ngân phát cho bill cũ thì báo cáo ghi "Không tìm thấy bill" kèm người phát, còn bill cũ đó vẫn ghi chưa phát.
 - Không có bill nào thì báo cáo ghi "Không tìm thấy bill".
-- Số quét đủ 18 ký tự thì ghép đúng số đó; quá 6 giờ không có thì ghép bill đúng 8 số cuối và sai không quá 4 ký tự đầu, trừ các bill quá giờ đã có lúc phát (coi là của quầy khác).
+- Số quét đủ 18 ký tự thì ghép đúng số đó, kể cả bill quá giờ trong 24 giờ (ghi "Phát quá 60 phút"); quá 6 giờ không có thì ghép bill đúng 8 số cuối và sai không quá 4 ký tự đầu, trừ các bill quá giờ đã có lúc phát (coi là của quầy khác).
 - Lần phát trước bản 18.1 nhập 8 số thì vẫn phải đúng cả 8 số.
 
 Chương trình và mức tặng được giữ theo lúc phát: MKT sửa mức, bớt siêu thị, tạm dừng hoặc mở thêm chương trình trước khi bill về thì không tính là thu ngân phát sai. Riêng danh sách thẻ thì xét theo danh sách lúc bill về, vì lúc phát chưa biết khách dùng thẻ nào.
@@ -357,7 +358,7 @@ UPDATE app.VoucherIssues SET ThuLaiLuc = SYSUTCDATETIME(), ThuLaiBoi = N'IT', Ly
 | Không tìm thấy bill | Đỏ | Phát theo số bill chưa về, quá 6 giờ 15 phút vẫn không có bill đó và không ghép được với bill nào. Nhập sai số hoặc phát khống |
 | Phát không đúng chương trình | Đỏ | Bill đã phát nhưng chương trình tính không được tặng, hoặc được tặng mệnh giá khác. Phát lúc bill chưa về mà bill về không đủ điều kiện cũng nằm ở đây |
 | Khách trả hàng sau khi nhận voucher | Đỏ | Sau khi trả hàng, bill không còn được tặng, hoặc chỉ còn được voucher nhỏ hơn |
-| Phát quá 60 phút | Đỏ | Phát lúc bill chưa về, bill về mới thấy khách đã mua quá số phút được nhận. Chữ "60" đổi theo số phút đã khai (bản 17.7). Lần phát trước bản này chỉ ghi "Phát trễ" |
+| Phát quá 60 phút | Đỏ | Phát lúc bill chưa về, nhập đủ 18 ký tự hoặc quét mã vạch bill, bill về mới thấy khách đã mua quá số phút được nhận. Chỉ nhập 6 số thì ghi "Không tìm thấy bill" (bản 18.2). Chữ "60" đổi theo số phút đã khai (bản 17.7). Lần phát trước bản này chỉ ghi "Phát trễ" |
 | Phát trễ | Vàng | Phát sau giờ mua hơn 15 phút mà chưa quá số phút được nhận. Xem người nào phát trễ nhiều |
 | Bill được tặng, chưa phát | Cam | Bill còn được tặng mà chưa có trong sổ phát |
 | Điều kiện chương trình đổi sau khi phát | Xám | Phát đúng mức lúc đó, sau đó MKT sửa mức tặng, siêu thị, danh sách thẻ hoặc mở chương trình khác nên nay tính khác. Không phải lỗi thu ngân. Khách trả hàng thì vẫn xét theo mức lúc phát. Chương trình tạm dừng ngay sau khi phát thì cũng ghi ở đây cho tới khi chạy tiếp |

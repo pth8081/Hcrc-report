@@ -14,6 +14,18 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 18.2 — Phát voucher: chỉ ghép bill trong số phút khai ở ETL
+
+Không đổi CSDL, không có file SQL. Lên từ bản 18.0 thì làm đủ các bước của bản 18.1 trước (có 1 file SQL), up code 1 lần là code 18.2.
+
+1. Up code, kiểm tra: `grep -c "const range" /opt/Hcrc-report/rp-server/lib/voucherIssuePending.js` phải ra 1.
+2. `sudo -u hcrc -H pm2 restart hcrc-rp-server`. Không cần khởi động lại hcrc-etl.
+3. `cd /opt/Hcrc-report/rp-user && npm run build`, rồi `cd /opt/Hcrc-report/etl-admin && npm run build`, để góc trang hiện đúng số phiên bản.
+
+Kiểm tra: góc dưới bên trái trang báo cáo hiện v18.2. Báo cáo "Chương trình tặng voucher - tích điểm khách hàng", sheet "Đối chiếu phát voucher" mở bình thường.
+
+---
+
 ## 18.1 — Phát voucher: nhập 6 số cuối của bill, đối chiếu theo số phút khai ở ETL
 
 **Làm liền một mạch lúc vắng khách, đúng thứ tự: SQL, up code, khởi động lại, rồi mới build.** Chạy SQL xong mà máy chủ còn code cũ thì 2 quầy bấm cùng giây cho cùng 1 số có thể lọt 2 voucher. Build trước khi khởi động lại thì trang báo "Nhập đủ 8 số cuối" cho tới lúc khởi động lại. Lên từ bản cũ hơn 18.0 thì làm đủ các bước của những bản ở giữa trước.

@@ -1,5 +1,5 @@
 // lib/voucherIssuePending.js — Voucher đã phát mà lúc đó DSMART trung tâm chưa có bill, thu ngân nhập 6 số cuối (bản 18.1) hoặc quét đủ 18 ký tự (bản 17.4, quy tắc A18, bc-tich-diem.md mục 1.13).
-// Bill về thì ghép vào, dòng phát thành như phát bình thường. 6 số cuối: lấy bill đúng mức tặng, mua trong số phút được nhận trước lúc phát, gần lúc phát nhất (người dùng chốt 01/01/2027).
+// Bill về thì ghép vào, dòng phát thành như phát bình thường. 6 số cuối: lấy bill đúng mức tặng, mua trong số phút được nhận trước lúc phát, gần lúc phát nhất; bill ngoài số phút đó không ghép (người dùng chốt 01/01/2027).
 // Số đủ 18 ký tự mà sai vài ký tự đầu thì ghép khi khớp ít nhất 8 số cuối. Quá LATE_HOURS vẫn không có thì báo cáo ghi "Không tìm thấy bill".
 const cron = require('node-cron');
 const { isSchedulerLeader } = require('./clusterLeader');
@@ -53,20 +53,21 @@ async function resolveOne(issue, programs) {
   const inTime = (x) => before(x) <= ((x.gift && limitOf(x.gift)) || store.limitMinutes(issue));
   const attach = (x, gift) => store.attachBill(issue.id, x.bill, withLimit(gift), gift && gift.menhGia === issue.menhGia ? gift.program.id : issue.programId);
 
-  const found = await store.findBills({ maDiem: issue.maDiem, programs, now, tuNgay: addDays(now.slice(0, 10), -Math.ceil(store.wideMinutes(issue) / 1440)), so: issue.soBillNhap.slice(-TAIL) });
+  // 6 số cuối chỉ tìm trong số phút được nhận. Đủ 18 ký tự thì biết chắc là bill nào nên tìm tới 1 ngày, bill quá giờ báo cáo ghi "Phát quá ... phút".
+  const range = isFull(issue.soBillNhap) ? store.wideMinutes(issue) : store.limitMinutes(issue);
+  const found = await store.findBills({ maDiem: issue.maDiem, programs, now, tuNgay: addDays(now.slice(0, 10), -Math.ceil(range / 1440)), so: issue.soBillNhap.slice(-TAIL) });
   const free = [];
-  for (const x of found.filter(y => isNear(issue, y.bill, store.wideMinutes(issue)))) if (!(await store.issueOfTransNum(x.bill.transNum))) free.push({ ...x, gift: await giftFor(x), wrong: wrongChars(issue.soBillNhap, x.bill.transNum) });
+  for (const x of found.filter(y => isNear(issue, y.bill, range))) if (!(await store.issueOfTransNum(x.bill.transNum))) free.push({ ...x, gift: await giftFor(x), wrong: wrongChars(issue.soBillNhap, x.bill.transNum) });
   // Gần lúc phát nhất trước. Bill mua SAU lúc phát (đồng hồ quầy lệch) chỉ xét khi không còn bill nào khác.
   const rank = (x) => (before(x) >= 0 ? before(x) : 1e6 - before(x));
   free.sort((a, b) => rank(a) - rank(b));
   const fits = free.filter(x => x.gift && x.gift.menhGia === issue.menhGia);
 
   if (!isFull(issue.soBillNhap)) {
-    // Không có bill nào vừa trong số phút được nhận vừa đúng mức thì chờ hết LATE_HOURS mới ghép: bill trong số phút mà sai mức, rồi tới bill quá giờ đúng mức.
-    // Bill vừa quá giờ vừa sai mức là của quầy khác, không ghép.
+    // Không có bill nào vừa trong số phút được nhận vừa đúng mức thì chờ hết LATE_HOURS mới ghép bill trong số phút mà sai mức.
     const right = fits.find(inTime);
     if (right) return (before(right) >= 0 && before(right) <= CLOSE_MINUTES) || hoursSince(issue.phatLuc) >= CLOSER_WAIT_HOURS ? attach(right, right.gift) : false;
-    const best = isLate(issue) ? free.find(inTime) || fits[0] : null;
+    const best = isLate(issue) ? free.find(inTime) : null;
     return best ? attach(best, best.gift) : false;
   }
   const exact = found.find(x => x.bill.transNum === issue.soBillNhap && !boughtAfterIssue(x.bill, issue.phatLuc));

@@ -57,6 +57,15 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 18.2 — Phát voucher: chỉ ghép bill trong số phút khai ở ETL
+
+Người dùng chốt 01/01/2027 (chọn phương án A): *"chỉ tìm những cái bill trong khoảng thời gian mà tôi định nghĩa để ghép... chứ không phải tìm cả ngày"*.
+
+- Lần phát nhập 6 số cuối: bill về chỉ ghép khi mua trong số phút được nhận trước lúc phát. Bỏ phần tìm rộng 24 giờ sau khi chờ 6 giờ.
+- Không có bill nào thì báo cáo ghi "Không tìm thấy bill" kèm người phát.
+- Lần phát nhập đủ 18 ký tự hoặc quét mã vạch bill: giữ nguyên, vẫn ghép đúng bill đó trong 24 giờ và ghi "Phát quá 60 phút" nếu quá giờ.
+- Lần phát đã ghép từ trước giữ nguyên. Quy tắc A18 sửa theo.
+
 ## 18.1 — Phát voucher: chỉ nhập 6 số cuối của bill, đối chiếu theo số phút khai ở ETL
 
 Người dùng chốt 01/01/2027: *"Nhập 6 số thì có thể là dễ cho thu ngân"*, *"Cái thời gian bạn đối chiếu nó sẽ sử dụng thời gian mà tôi đã cấu hình trên ETL nhé"*, *"ngoài số phút ấy, thì chỉ hiển thị ra bill thôi, nhưng mà sẽ bị chặn rồi. Còn nếu trong thời gian ấy, thì vẫn có thể cấp được"*.
