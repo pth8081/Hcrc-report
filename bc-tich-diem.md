@@ -323,7 +323,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 4. Bấm **"Xác nhận đã phát voucher"**.
 
 **Có số bill thì chỉ lưu khi đủ cả**: bill chưa huỷ, đạt điều kiện và đúng siêu thị, giờ của chương trình; chưa nhận voucher; khách trả 1 phần thì xét theo số tiền còn lại; voucher đúng mệnh giá bill được tặng và nằm trong dải mã đã khai. 1 bill chỉ nhận 1 voucher, 1 voucher chỉ phát 1 lần, kể cả 2 quầy bấm cùng lúc. Riêng lúc bill đang về mà 2 quầy bấm cùng 1 giây cho cùng bill thì có thể lọt, báo cáo ghi "1 bill phát 2 voucher".
-**Không nhập số bill thì không phát được.** Nhập số mà bill chưa về thì lúc đó chỉ kiểm tra được voucher: thuộc dải mã và đúng 1 mệnh giá của chương trình đang phát ở siêu thị đó.
+**Không nhập số bill thì không phát được.** Nhập số mà bill chưa về thì lúc đó chỉ kiểm tra được voucher: thuộc dải mã và đúng một trong các mệnh giá của chương trình đang phát ở siêu thị đó.
 
 **Phát khi bill chưa về, hệ thống tự đối chiếu** 5 phút 1 lần (sau 2 giờ thì mỗi giờ 1 lần, tối đa 10 ngày). Chỉ xét bill cùng siêu thị, đúng 6 số cuối, mua **trong số phút được nhận trước lúc phát** (khai ở ETL, lấy theo lúc phát), chưa nhận voucher, và không phải bill mà lúc phát thu ngân đã nói là bill khác. So giờ in trên bill với giờ phát, nên bill về chậm không ảnh hưởng.
 - Lấy bill **đúng mức voucher đã phát, mua gần lúc phát nhất** (người dùng chốt 01/01/2027, bản 18.1). Ví dụ phát lúc 10:30, khai 60 phút: bill 10:21 được ghép, bill 09:45 thì không, bill 08:05 bị loại. Khai 30 phút thì bill 09:45 cũng bị loại.
