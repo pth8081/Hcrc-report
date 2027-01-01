@@ -154,7 +154,7 @@ export default function VoucherIssuePage() {
       setChuaVe(!!data.chuaVe);
       if (!data.bills.length) { setChosen(NHU_DA_NHAP); phoneRef.current?.focus(); }
       else if (data.chon) { setChosen(data.chon); phoneRef.current?.focus(); }
-      else if (!data.bills.every(b => b.quaGio)) { setPick(true); setGhiChu(data.ghiChu || ''); }
+      else { setPick(!data.bills.every(b => b.quaGio)); setGhiChu(data.ghiChu || ''); }
       return data;
     } catch (err) {
       if (turn !== lookup.current.bill) return null;
@@ -281,6 +281,7 @@ export default function VoucherIssuePage() {
                 )}
               </>
             )}
+            {tooLate && ghiChu && <p className="form-error" style={{ fontSize: 14 }}>{ghiChu}</p>}
             {tooLate && bills.map(b => (
               <div key={b.transNum} style={{ background: '#fdecea', borderRadius: 10, padding: '12px 14px', fontSize: 14, marginBottom: 8 }}>
                 <b style={{ fontSize: 17, color: '#b3261e' }}>Không phát được cho bill này</b>

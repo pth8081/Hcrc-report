@@ -302,7 +302,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
    - **Gõ tay**: khi mã vạch rách, mờ. Báo cáo ghi "Gõ tay" để MKT kiểm tra. Hệ thống phân biệt theo tốc độ nhập nên máy quét quá chậm cũng bị ghi là gõ tay.
 
    Máy quét gõ thừa chữ C ở đầu, hệ thống tự bỏ. Chỉ nhận voucher có trên DSMART, chưa tiêu, còn hạn, chưa phát cho ai.
-2. **Nhập 6 số cuối của bill** (bản 18.1, người dùng chốt 01/01/2027, thay cho 8 số). Số bill `248TG2212701011725` gồm siêu thị 248, quầy TG, 221 bán lẻ, tháng 2701, số thứ tự 011725: nhập `011725`. Bắt buộc hay không theo ô đã khai. Tìm mọi bill bán lẻ của đúng siêu thị đó, **kể cả khách không có thẻ**. Quét mã vạch trên bill thì ra đủ số bill, cũng nhận. Mỗi quầy đếm số riêng nên 2 quầy có thể trùng 6 số, nhưng rất hiếm khi cùng trong số phút được nhận.
+2. **Nhập 6 số cuối của bill** (bản 18.1, người dùng chốt 01/01/2027, thay cho 8 số). Số bill `248TG2212701011725` gồm siêu thị 248, quầy TG, 221 bán lẻ, tháng 2701, số thứ tự 011725: nhập `011725`. Bắt buộc hay không theo ô đã khai. Tìm mọi bill bán lẻ của đúng siêu thị đó, **kể cả khách không có thẻ**. Quét mã vạch trên bill thì ra đủ số bill, cũng nhận. Mỗi quầy đếm số riêng nên 2 quầy có thể trùng 6 số. Cùng trùng trong số phút được nhận thì hiếm, trừ **mấy ngày đầu tháng** nếu các quầy cùng đếm lại từ 1: lúc đó thu ngân so kỹ số tiền, hoặc quét mã vạch trên bill.
 
    | Hệ thống thấy | Trang xử lý |
    |---|---|
@@ -329,6 +329,7 @@ Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng
 **Phát khi bill chưa về, hệ thống tự đối chiếu** 5 phút 1 lần (sau 2 giờ thì mỗi giờ 1 lần, tối đa 10 ngày). Chỉ xét bill cùng siêu thị, đúng 6 số cuối, mua **trong số phút được nhận trước lúc phát** (khai ở ETL, lấy theo lúc phát), chưa nhận voucher, và không phải bill mà lúc phát thu ngân đã nói là bill khác. So giờ in trên bill với giờ phát, nên bill về chậm không ảnh hưởng.
 - Lấy bill **đúng mức voucher đã phát, mua gần lúc phát nhất** (người dùng chốt 01/01/2027, bản 18.1). Ví dụ phát lúc 10:30, khai 60 phút: bill 10:21 được ghép, bill 09:45 thì không, bill 08:05 bị loại. Khai 30 phút thì bill 09:45 cũng bị loại.
 - Bill mua sát lúc phát (trong 15 phút) thì ghép ngay khi về. Bill mua lâu hơn thì chờ đủ 1 giờ sau lúc phát mới ghép, phòng khi bill gần hơn của quầy khác còn đang về.
+- Bill có giờ mua sau lúc phát (đồng hồ quầy lệch, tối đa 12 phút) chỉ được xét khi không có bill nào khác. Bill mua sau lúc phát hơn 2 phút thì vẫn nhận được voucher bình thường.
 - Hết 6 giờ mà không có bill như trên thì ghép theo thứ tự: bill trong số phút được nhận nhưng sai mức hoặc không đủ điều kiện (báo cáo ghi "Phát không đúng chương trình"), rồi tới bill mua trong 24 giờ, đúng mức nhưng quá giờ (ghi "Phát quá 60 phút"). Bill vừa quá giờ vừa sai mức là của quầy khác, không ghép.
 - Không có bill nào thì báo cáo ghi "Không tìm thấy bill".
 - Số quét đủ 18 ký tự thì ghép đúng số đó; quá 6 giờ không có thì ghép bill đúng 8 số cuối và sai không quá 4 ký tự đầu, trừ các bill quá giờ đã có lúc phát (coi là của quầy khác).

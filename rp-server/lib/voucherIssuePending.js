@@ -13,7 +13,7 @@ const MAX_ROWS = 200;
 const MAX_WRONG = 4; // số đủ 18 ký tự mà sai vài ký tự đầu (người dùng chốt 30/12/2026)
 const FULL_TAIL = 8; // và phải khớp ít nhất 8 số cuối (người dùng chốt 30/12/2026)
 const CLOSE_MINUTES = 15; // bill mua sát lúc phát thì ghép ngay
-const CLOSER_WAIT_HOURS = 1; // bill mua lâu hơn thì chờ thêm, phòng khi bill gần hơn của quầy khác còn đang về
+const CLOSER_WAIT_HOURS = 1; // bill mua lâu hơn, hoặc mua sau lúc phát, thì chờ thêm, phòng khi bill gần hơn còn đang về
 
 const hoursSince = (date) => (Date.now() - date.getTime()) / 3600000;
 const isLate = (issue) => hoursSince(issue.phatLuc) > LATE_HOURS;
@@ -56,13 +56,16 @@ async function resolveOne(issue, programs) {
   const found = await store.findBills({ maDiem: issue.maDiem, programs, now, tuNgay: addDays(now.slice(0, 10), -Math.ceil(store.wideMinutes(issue) / 1440)), so: issue.soBillNhap.slice(-TAIL) });
   const free = [];
   for (const x of found.filter(y => isNear(issue, y.bill, store.wideMinutes(issue)))) if (!(await store.issueOfTransNum(x.bill.transNum))) free.push({ ...x, gift: await giftFor(x), wrong: wrongChars(issue.soBillNhap, x.bill.transNum) });
+  // Gần lúc phát nhất trước. Bill mua SAU lúc phát (đồng hồ quầy lệch) chỉ xét khi không còn bill nào khác.
+  const rank = (x) => (before(x) >= 0 ? before(x) : 1e6 - before(x));
+  free.sort((a, b) => rank(a) - rank(b));
   const fits = free.filter(x => x.gift && x.gift.menhGia === issue.menhGia);
 
   if (!isFull(issue.soBillNhap)) {
-    // free xếp mới nhất trước: bill gần lúc phát nhất. Không có bill nào vừa trong số phút được nhận vừa đúng mức thì chờ hết LATE_HOURS mới ghép: bill trong số phút mà sai mức, rồi tới bill quá giờ đúng mức.
+    // Không có bill nào vừa trong số phút được nhận vừa đúng mức thì chờ hết LATE_HOURS mới ghép: bill trong số phút mà sai mức, rồi tới bill quá giờ đúng mức.
     // Bill vừa quá giờ vừa sai mức là của quầy khác, không ghép.
     const right = fits.find(inTime);
-    if (right) return before(right) <= CLOSE_MINUTES || hoursSince(issue.phatLuc) >= CLOSER_WAIT_HOURS ? attach(right, right.gift) : false;
+    if (right) return (before(right) >= 0 && before(right) <= CLOSE_MINUTES) || hoursSince(issue.phatLuc) >= CLOSER_WAIT_HOURS ? attach(right, right.gift) : false;
     const best = isLate(issue) ? free.find(inTime) || fits[0] : null;
     return best ? attach(best, best.gift) : false;
   }

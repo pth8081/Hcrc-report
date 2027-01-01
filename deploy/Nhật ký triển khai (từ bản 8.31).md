@@ -16,12 +16,12 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ## 18.1 — Phát voucher: nhập 6 số cuối của bill, đối chiếu theo số phút khai ở ETL
 
-**Chạy SQL trước khi up code.** Lên từ bản cũ hơn 18.0 thì làm đủ các bước của những bản ở giữa trước.
+**Làm liền một mạch lúc vắng khách, đúng thứ tự: SQL, up code, khởi động lại, rồi mới build.** Chạy SQL xong mà máy chủ còn code cũ thì 2 quầy bấm cùng giây cho cùng 1 số có thể lọt 2 voucher. Build trước khi khởi động lại thì trang báo "Nhập đủ 8 số cuối" cho tới lúc khởi động lại. Lên từ bản cũ hơn 18.0 thì làm đủ các bước của những bản ở giữa trước.
 
 1. Máy chủ **172.16.70.33**, CSDL **HCRC_RP**, bảng `app.VoucherIssues`: chạy file `18.1-buoc-1-chay-tren-HCRC_RP.sql` (nội dung ở dưới). Chỉ đổi index, không sửa và không xoá dữ liệu. Phải hiện "OK, bản 18.1 đã sẵn sàng".
 2. Up code, kiểm tra: `grep -c "IX_VoucherIssues_ChoBill" /opt/Hcrc-report/rp-db/schema.sql` phải ra 2.
-3. `cd /opt/Hcrc-report/rp-user && npm run build`, rồi `cd /opt/Hcrc-report/etl-admin && npm run build`.
-4. `sudo -u hcrc -H pm2 restart hcrc-rp-server`. Không cần khởi động lại hcrc-etl.
+3. `sudo -u hcrc -H pm2 restart hcrc-rp-server`. Không cần khởi động lại hcrc-etl.
+4. `cd /opt/Hcrc-report/rp-user && npm run build`, rồi `cd /opt/Hcrc-report/etl-admin && npm run build`.
 
 ```sql
 -- Bản 18.1, bước 1. Máy chủ 172.16.70.33, CSDL HCRC_RP. Chạy TRƯỚC khi up code.

@@ -73,8 +73,12 @@ const minutesAgo = (bill) => Math.max(0, Math.round((Date.now() - Date.parse(`${
 const isFresh = (x) => minutesAgo(x.bill) <= FRESH_MINUTES;
 
 const runningAt = (at, programs, now) => store.openPrograms(programs, now).filter(p => p.isActive && storeInScope(p, at.maDiem, at.loaiChuoi));
-/** Số phút khách được nhận voucher ở siêu thị này, lớn nhất trong các chương trình đang phát. */
-const limitAt = (at, programs, now) => Math.max(0, ...runningAt(at, programs, now).map(p => p.soPhutNhan)) || FRESH_MINUTES;
+const longest = (list) => Math.max(0, ...list.map(p => p.soPhutNhan));
+const openAt = (at, programs, now) => store.openPrograms(programs, now).filter(p => storeInScope(p, at.maDiem, at.loaiChuoi));
+/** Số phút khách được nhận voucher ở siêu thị này, lớn nhất trong các chương trình đang phát. Mọi chương trình đang tạm dừng thì lấy của các chương trình đó. */
+const limitAt = (at, programs, now) => longest(runningAt(at, programs, now)) || longest(openAt(at, programs, now)) || FRESH_MINUTES;
+/** Số phút của riêng bill này: bill đã nằm trong sổ của 1 chương trình thì theo chương trình đó, kể cả khi chương trình đang tạm dừng. */
+const limitOf = (x, programs, phut) => ((x.owned && programs.find(p => p.id === x.owned.programId)) || { soPhutNhan: phut }).soPhutNhan;
 
 /** Bill tìm thấy chắc là bill của khách: đúng cả 18 ký tự đã quét, hoặc đúng 6 số cuối và vừa mua. */
 const isCustomers = (so, x) => (isFull(so) ? x.bill.transNum === so : isFresh(x));
@@ -87,17 +91,20 @@ const isCustomers = (so, x) => (isFull(so) ? x.bill.transNum === so : isFresh(x)
 async function lookUp(so, at, programs, now) {
   const phut = limitAt(at, programs, now);
   const today = now.slice(0, 10);
+  const rong = Math.max(1440, phut, longest(store.openPrograms(programs, now))); // tìm đủ xa cho mọi chương trình
+  const tuNgay = addDays(today, -Math.ceil(rong / 1440));
+  const old = (x) => isOverdue(x.bill, now, limitOf(x, programs, phut));
   const query = { maDiem: at.maDiem, programs, now };
   if (isFull(so)) { // tìm đúng số từ đầu tháng, để nói rõ bill đã quá giờ được nhận
-    const exact = await store.findBills({ ...query, so, tuNgay: `${addDays(today, -1).slice(0, 8)}01` });
-    if (exact.length) return { found: exact, arrived: exact, others: [], unseen: false, tooLate: isOverdue(exact[0].bill, now, phut) };
+    const exact = await store.findBills({ ...query, so, tuNgay: [`${addDays(today, -1).slice(0, 8)}01`, tuNgay].sort()[0] });
+    if (exact.length) return { found: exact, arrived: exact, others: [], unseen: false, tooLate: old(exact[0]) };
   }
-  const near = (await store.findBills({ ...query, so: so.slice(-TAIL), tuNgay: addDays(today, -Math.max(1, Math.ceil(phut / 1440))) })).filter(x => !isOverdue(x.bill, now, Math.max(1440, phut)));
-  const open = near.filter(x => !isOverdue(x.bill, now, phut));
-  const old = near.filter(x => !open.includes(x));
+  const near = (await store.findBills({ ...query, so: so.slice(-TAIL), tuNgay })).filter(x => !isOverdue(x.bill, now, rong));
+  const open = near.filter(x => !old(x));
+  const late = near.filter(old);
   // Quét đủ 18 ký tự mà chưa thấy đúng số đó: bill quá giờ trùng 6 số cuối là của quầy khác, không hiện. Bill chưa quá giờ thì vẫn hiện, phòng khi nhập sai ký tự đầu.
-  if (isFull(so)) return { found: open, arrived: [], others: old, unseen: true, tooLate: false };
-  if (!open.length) return { found: old, arrived: [], others: [], unseen: !old.length, tooLate: old.length > 0 };
+  if (isFull(so)) return { found: open, arrived: [], others: late, unseen: true, tooLate: false };
+  if (!open.length) return { found: late, arrived: [], others: [], unseen: !late.length, tooLate: late.length > 0 };
   const arrived = open.filter(x => isCustomers(so, x));
   if (arrived.length) return { found: open, arrived, others: [], unseen: false, tooLate: false };
   // Bill còn được tặng mà mua đã quá 1 giờ (chương trình cho nhận lâu hơn): chưa chắc là bill của khách.
@@ -152,8 +159,9 @@ router.post('/bills', handle(async (req, res, body) => {
   if (problem && (isFull(so) || !found.length)) fail(problem); // số đủ 18 ký tự là bill đó, không hiện bill khác trùng số cuối
   const bills = [];
   for (const x of found) {
-    const quaGio = isOverdue(x.bill, now, phut);
-    const result = quaGio ? { ok: false, message: overdueText(x.bill, phut) } : await evaluate(x, { ...at, programs, now });
+    const gioiHan = limitOf(x, programs, phut);
+    const quaGio = isOverdue(x.bill, now, gioiHan);
+    const result = quaGio ? { ok: false, message: overdueText(x.bill, gioiHan) } : await evaluate(x, { ...at, programs, now });
     const issue = await store.issueOfBill(x.bill, at.maDiem);
     bills.push({
       transNum: x.bill.transNum, ngay: x.bill.ngay, gio: x.bill.gio, giaTri: x.bill.giaTri, coThe: !!x.bill.cardId, phutTruoc: minutesAgo(x.bill), quaGio,
@@ -192,7 +200,7 @@ async function giftOfUnseenBill(body, voucher, at, programs, now) {
   const so = readBillNumber(body.soBillNhap);
   const { found, others, arrived, unseen, tooLate } = await lookUp(so, at, programs, now);
   if (arrived.length === 1) return giftOfBill({ transNum: arrived[0].bill.transNum }, voucher, at, programs, now);
-  if (tooLate) fail(overdueText(found[0].bill, limitAt(at, programs, now)), 409);
+  if (tooLate) fail(overdueText(found[0].bill, limitOf(found[0], programs, limitAt(at, programs, now))), 409);
   // Chỉ bill thu ngân đã nhìn thấy mới được coi là "không phải bill này".
   const daXem = Array.isArray(body.daXem) ? body.daXem.map(String) : [];
   if (arrived.length || found.some(x => !daXem.includes(x.bill.transNum))) fail('Có bill vừa về máy chủ. Bấm "Tìm bill" rồi chọn đúng bill của khách.', 409);
