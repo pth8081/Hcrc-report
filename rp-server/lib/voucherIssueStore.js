@@ -92,10 +92,23 @@ async function pendingIssues(so, maDiem) {
     SELECT ${ISSUE_COLUMNS} FROM app.VoucherIssues WHERE MaDiem = @diem AND TransNum IS NULL AND SoBillNhap IS NOT NULL AND RIGHT(SoBillNhap, ${TAIL}) = @duoi AND ThuLaiLuc IS NULL ORDER BY Id`);
   return recordset.map(toIssue);
 }
-/** Bill có thật này đã nhận voucher chưa, kể cả lần phát đang chờ bill về. Bill mua sau lần phát đó hơn CLOCK_SLACK phút là của khách khác, không giữ chỗ. */
-const CLOCK_SLACK = 2;
-const issueOfBill = async (bill, maDiem) => (await issueOfTransNum(bill.transNum))
-  || (await pendingIssues(bill.transNum, maDiem)).find(x => mayBelong(x, bill) && minutesFromBill(bill, x.phatLuc) >= -CLOCK_SLACK) || null;
+/** Đã có bill khác trùng số, còn trống, mua trước lần phát này trong số phút được nhận: đó mới là bill của lần phát. */
+async function hasEarlierBill(issue, programs) {
+  const tuNgay = addDays(issue.phatLuc.toISOString().slice(0, 10), -Math.ceil(limitMinutes(issue) / DAY_MINUTES) - 1);
+  for (const { bill } of await findBills({ so: issue.soBillNhap.slice(-TAIL), maDiem: issue.maDiem, programs, now: nowVn(), tuNgay })) {
+    if (minutesFromBill(bill, issue.phatLuc) >= 0 && mayBelong(issue, bill) && !(await issueOfTransNum(bill.transNum))) return true;
+  }
+  return false;
+}
+/** Bill có thật này đã nhận voucher chưa, kể cả lần phát đang chờ bill về. Bill có giờ mua SAU lần phát đó (đồng hồ quầy lệch, hoặc khách khác) thì không giữ chỗ nữa khi bill thật của lần phát đã về. */
+async function issueOfBill(bill, maDiem, programs) {
+  const done = await issueOfTransNum(bill.transNum);
+  if (done) return done;
+  for (const x of (await pendingIssues(bill.transNum, maDiem)).filter(y => mayBelong(y, bill))) {
+    if (isFull(x.soBillNhap) || minutesFromBill(bill, x.phatLuc) >= 0 || !(await hasEarlierBill(x, programs))) return x;
+  }
+  return null;
+}
 /** Số vừa nhập mà chưa thấy bill: đã có lần phát nào dùng số này chưa. Chỉ có 6 số thì lần phát đã quá `phut` phút là của bill khác: bill khách vừa mua thì phải mua sau đó. */
 async function issueOfTyped(so, maDiem, phut) {
   if (isFull(so)) { const done = await issueOfTransNum(so); if (done) return done; }

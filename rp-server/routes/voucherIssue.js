@@ -99,7 +99,7 @@ async function lookUp(so, at, programs, now) {
     const exact = await store.findBills({ ...query, so, tuNgay: [`${addDays(today, -1).slice(0, 8)}01`, tuNgay].sort()[0] });
     if (exact.length) return { found: exact, arrived: exact, others: [], unseen: false, tooLate: old(exact[0]) };
   }
-  const near = (await store.findBills({ ...query, so: so.slice(-TAIL), tuNgay })).filter(x => !isOverdue(x.bill, now, rong));
+  const near = (await store.findBills({ ...query, so: so.slice(-TAIL), tuNgay })).filter(x => !isOverdue(x.bill, now, Math.max(1440, limitOf(x, programs, phut))));
   const open = near.filter(x => !old(x));
   const late = near.filter(old);
   // Quét đủ 18 ký tự mà chưa thấy đúng số đó: bill quá giờ trùng 6 số cuối là của quầy khác, không hiện. Bill chưa quá giờ thì vẫn hiện, phòng khi nhập sai ký tự đầu.
@@ -162,7 +162,7 @@ router.post('/bills', handle(async (req, res, body) => {
     const gioiHan = limitOf(x, programs, phut);
     const quaGio = isOverdue(x.bill, now, gioiHan);
     const result = quaGio ? { ok: false, message: overdueText(x.bill, gioiHan) } : await evaluate(x, { ...at, programs, now });
-    const issue = await store.issueOfBill(x.bill, at.maDiem);
+    const issue = await store.issueOfBill(x.bill, at.maDiem, programs);
     bills.push({
       transNum: x.bill.transNum, ngay: x.bill.ngay, gio: x.bill.gio, giaTri: x.bill.giaTri, coThe: !!x.bill.cardId, phutTruoc: minutesAgo(x.bill), quaGio,
       ...(issue ? { ok: false, message: alreadyGiven(issue) }
@@ -183,7 +183,7 @@ async function giftOfBill(body, voucher, at, programs, now) {
   const transNum = String(body.transNum).trim().toUpperCase();
   const found = (await store.findBills({ so: transNum, maDiem: at.maDiem, programs, now })).find(x => x.bill.transNum === transNum);
   if (!found) fail('Không tìm thấy bill này nữa. Nhập lại số bill.', 404);
-  const issue = await store.issueOfBill(found.bill, at.maDiem);
+  const issue = await store.issueOfBill(found.bill, at.maDiem, programs);
   if (issue) fail(alreadyGiven(issue), 409);
   const result = await evaluate(found, { ...at, programs, now });
   if (!result.ok) fail(result.message);
