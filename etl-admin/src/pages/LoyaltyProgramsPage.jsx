@@ -10,7 +10,7 @@ import { MAX_PREVIEW_DAYS, addDays, countDays, mergePreview, splitByMonth, today
 
 const EMPTY_CONDITION = { tu: '', den: '', phanTram: '', menhGia: '' };
 const ANY_AMOUNT = { tu: '0', den: '', phanTram: '', menhGia: '' };
-const EMPTY_FORM = { name: '', hinhThuc: 'DIEM', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], theoDanhSach: false, emails: '', soNgayTra: '7', soPhutNhan: '60', batBuocBill: false, doiSoatTuNgay: '', daiVoucher: [], diemToiDa: '', phanTramDsmart: '', dieuKien: [EMPTY_CONDITION] };
+const EMPTY_FORM = { name: '', hinhThuc: 'DIEM', tuNgay: '', denNgay: '', phamVi: 'ALL', maDiems: [], theoDanhSach: false, emails: '', soNgayTra: '7', soPhutNhan: '60', doiSoatTuNgay: '', daiVoucher: [], diemToiDa: '', phanTramDsmart: '', dieuKien: [EMPTY_CONDITION] };
 const STATUS = {
   CHO: { label: 'Chờ tới ngày', color: '#8a6d00' }, CHAY: { label: 'Đang chạy', color: '#1b7a3d' },
   DUNG: { label: 'Tạm dừng', color: '#8a6d00' }, DONG: { label: 'Đã đóng', color: '#5a6672' }
@@ -31,7 +31,7 @@ function MoneyInput({ value, onChange, ...rest }) {
 
 function toForm(p) {
   return {
-    name: p.name, hinhThuc: p.hinhThuc, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, theoDanhSach: p.theoDanhSach, emails: p.emails, soNgayTra: String(p.soNgayTra), soPhutNhan: String(p.soPhutNhan), batBuocBill: p.batBuocBill, doiSoatTuNgay: p.doiSoatTuNgay, daiVoucher: p.daiVoucher,
+    name: p.name, hinhThuc: p.hinhThuc, tuNgay: p.tuNgay, denNgay: p.denNgay, phamVi: p.phamVi, maDiems: p.maDiems, theoDanhSach: p.theoDanhSach, emails: p.emails, soNgayTra: String(p.soNgayTra), soPhutNhan: String(p.soPhutNhan), doiSoatTuNgay: p.doiSoatTuNgay, daiVoucher: p.daiVoucher,
     diemToiDa: p.diemToiDa ? String(p.diemToiDa) : '',
     phanTramDsmart: p.phanTramDsmart === null ? '' : String(p.phanTramDsmart).replace('.', ','),
     dieuKien: p.dieuKien.map(c => ({ tu: String(c.tu), den: c.den === null ? '' : String(c.den), phanTram: String(c.phanTram ?? '').replace('.', ','), menhGia: String(c.menhGia ?? '') }))
@@ -141,7 +141,7 @@ export default function LoyaltyProgramsPage() {
   const clearPreview = () => { previewRun.current += 1; setPreview(null); };
   const set = (patch) => {
     setForm(f => ({ ...f, ...patch }));
-    if (Object.keys(patch).some(k => !['name', 'emails', 'soNgayTra', 'soPhutNhan', 'batBuocBill', 'doiSoatTuNgay', 'daiVoucher'].includes(k))) clearPreview(); // các ô này không đổi kết quả tính thử
+    if (Object.keys(patch).some(k => !['name', 'emails', 'soNgayTra', 'soPhutNhan', 'doiSoatTuNgay', 'daiVoucher'].includes(k))) clearPreview(); // các ô này không đổi kết quả tính thử
   };
   const setRangePart = (patch) => { setRange(r => ({ ...r, ...patch })); clearPreview(); };
   const setCondition = (i, patch) => set({ dieuKien: form.dieuKien.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
@@ -488,7 +488,7 @@ export default function LoyaltyProgramsPage() {
           <>
             <b>Phát voucher ở quầy thu ngân</b>
             <p className="form-hint">
-              Thu ngân quét voucher và nhập số bill ở trang <b>&quot;Phát voucher&quot;</b> của hệ thống báo cáo. Dải mã voucher không bắt buộc: khai thì hệ thống biết thêm tờ nào đã bị tiêu mà chưa phát cho bill nào.
+              Thu ngân phải quét voucher và nhập 6 số cuối của bill ở trang <b>&quot;Phát voucher&quot;</b> của hệ thống báo cáo. Dải mã voucher không bắt buộc: khai thì hệ thống biết thêm tờ nào đã bị tiêu mà chưa phát cho bill nào.
               Quét hoặc gõ mã in trên voucher, có chữ C ở đầu hay không đều được. Chưa khai thì thu ngân vẫn phát được, nhưng báo cáo không tìm ra voucher bị lấy ra ngoài.
             </p>
             {form.daiVoucher.map((d, i) => (
@@ -517,11 +517,6 @@ export default function LoyaltyProgramsPage() {
               </label>
             </div>
             <p className="form-hint">Để trống là từ ngày bắt đầu chương trình. Chọn ngày thu ngân bắt đầu dùng trang &quot;Phát voucher&quot; nếu trước đó đã phát mà chưa nhập, để báo cáo không ghi nhầm các bill cũ là chưa phát. Khi đó chỉ khai dải mã của các tờ chưa phát tính tới ngày này.</p>
-            <label className="checkbox-row" style={{ display: 'flex' }}>
-              <input type="checkbox" checked={form.batBuocBill} onChange={e => set({ batBuocBill: e.target.checked })} />
-              Bắt buộc thu ngân nhập số bill khi phát voucher
-            </label>
-            <p className="form-hint">Không chọn thì thu ngân được bỏ trống số bill. Khi đó hệ thống không biết voucher thuộc bill nào: không kiểm tra được bill có đủ điều kiện, và báo cáo vẫn ghi bill đó là &quot;Chưa phát&quot;. Báo cáo có cột đếm số voucher phát không có số bill của từng người.</p>
           </>
         )}
         <label>Email người quản lý (nhiều email cách nhau bằng dấu phẩy)

@@ -1353,7 +1353,7 @@ IF COL_LENGTH('dwh.LoyaltyLedger', 'MucVoucherJson') IS NULL ALTER TABLE dwh.Loy
 IF COL_LENGTH('dwh.LoyaltyProgramCards', 'MenhGia') IS NULL ALTER TABLE dwh.LoyaltyProgramCards ADD MenhGia INT NULL; -- mệnh giá voucher riêng của thẻ; NULL = theo điều kiện chung
 GO
 -- Bản 17.0: chương trình tặng voucher có phát voucher ở quầy. DaiVoucherJson: các dải mã voucher của chương trình, [{"tu":"E00000000001","den":"E00000000500"}],
--- NULL = chưa khai. SoNgayNhan: không dùng nữa từ bản 17.7, thay bằng SoPhutNhan. BatBuocBill = 1: thu ngân phải nhập số bill mới phát được voucher.
+-- NULL = chưa khai. SoNgayNhan: không dùng nữa từ bản 17.7, thay bằng SoPhutNhan. BatBuocBill: không dùng nữa từ bản 18.1, số bill luôn bắt buộc.
 IF COL_LENGTH('dwh.LoyaltyPrograms', 'DaiVoucherJson') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD DaiVoucherJson NVARCHAR(MAX) NULL;
 IF COL_LENGTH('dwh.LoyaltyPrograms', 'SoNgayNhan') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD SoNgayNhan INT NOT NULL CONSTRAINT DF_LoyaltyPrograms_SoNgayNhan DEFAULT 7;
 IF COL_LENGTH('dwh.LoyaltyPrograms', 'BatBuocBill') IS NULL ALTER TABLE dwh.LoyaltyPrograms ADD BatBuocBill BIT NOT NULL CONSTRAINT DF_LoyaltyPrograms_BatBuocBill DEFAULT 0;

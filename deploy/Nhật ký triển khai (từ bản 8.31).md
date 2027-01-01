@@ -20,7 +20,7 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 1. Máy chủ **172.16.70.33**, CSDL **HCRC_RP**, bảng `app.VoucherIssues`: chạy file `18.1-buoc-1-chay-tren-HCRC_RP.sql` (nội dung ở dưới). Chỉ đổi index, không sửa và không xoá dữ liệu. Phải hiện "OK, bản 18.1 đã sẵn sàng".
 2. Up code, kiểm tra: `grep -c "IX_VoucherIssues_ChoBill" /opt/Hcrc-report/rp-db/schema.sql` phải ra 2.
-3. `sudo -u hcrc -H pm2 restart hcrc-rp-server`. Không cần khởi động lại hcrc-etl.
+3. `sudo -u hcrc -H pm2 restart hcrc-rp-server hcrc-etl`.
 4. `cd /opt/Hcrc-report/rp-user && npm run build`, rồi `cd /opt/Hcrc-report/etl-admin && npm run build`.
 
 ```sql
@@ -38,7 +38,7 @@ GO
 SELECT CASE WHEN EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_VoucherIssues_ChoBill') AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_ChoBill') THEN N'OK, bản 18.1 đã sẵn sàng' ELSE N'CHƯA XONG' END AS KetQua;
 ```
 
-Kiểm tra: thu ngân tải lại trang "Phát voucher", mục 2 ghi "Nhập 6 số cuối của bill". Nhập 6 số của 1 bill vừa mua thì hiện đúng bill. Nhập 6 số của 1 bill mua quá 60 phút thì hiện bill và không bấm xác nhận được.
+Kiểm tra: thu ngân tải lại trang "Phát voucher", mục 2 ghi "Nhập 6 số cuối của bill" và "bắt buộc", để trống thì nút xác nhận không bấm được. Nhập 6 số của 1 bill vừa mua thì hiện đúng bill. Nhập 6 số của 1 bill mua quá 60 phút thì hiện bill và không bấm xác nhận được.
 
 ---
 

@@ -68,14 +68,13 @@ export default function VoucherIssuePage() {
   useEffect(() => { if (maDiem) codeRef.current?.focus(); }, [maDiem]);
 
   const programs = info ? info.programs.filter(p => p.maDiems.includes(maDiem)) : [];
-  const billRequired = programs.length > 0 && programs.every(p => p.batBuocBill);
   const bill = bills?.find(b => b.transNum === chosen) || null;
   const tooLate = !!bills?.length && bills.every(b => b.quaGio); // chỉ có bill quá số phút được nhận: hiện ra để thu ngân biết, không phát được
   const unseen = chuaVe && chosen === NHU_DA_NHAP;
   billOk.current = !!bill?.ok || unseen;
   const wrongValue = bill?.ok && voucher && voucher.menhGia !== bill.menhGia;
   const searchFirst = !!so.trim() && !bills; // chưa tìm bill: bấm xác nhận thì tự tìm
-  const ready = !!voucher && (searchFirst ? /\d{6}$/.test(so.replace(/\s/g, '')) : so.trim() ? unseen || (!!bill?.ok && !wrongValue) : !billRequired);
+  const ready = !!voucher && (searchFirst ? /\d{6}$/.test(so.replace(/\s/g, '')) : !!so.trim() && (unseen || (!!bill?.ok && !wrongValue)));
 
   function resetVoucher() { lookup.current.code += 1; setChecking(false); setVoucher(null); setVoucherError(''); }
   function resetBills() { lookup.current.bill += 1; setFinding(false); setBills(null); setChuaVe(false); setGhiChu(''); setPick(false); setChosen(''); setBillError(''); }
@@ -182,7 +181,7 @@ export default function VoucherIssuePage() {
       const data = await api.post('/voucher-issue', { code, cachNhap, transNum, ...(unseen ? { soBillNhap: so, daXem: bills.map(b => b.transNum) } : {}), soDienThoai: phone, maDiem });
       setInfo(old => ({ ...old, homNay: data.homNay }));
       clearForm();
-      setDone(`Đã phát voucher ${data.maVoucher}, ${vn(data.menhGia)} đ, ${data.transNum ? `cho bill ${data.transNum}` : data.soBillNhap ? `cho bill ...${data.soBillNhap.slice(-6)}, bill về sẽ tự đối soát` : 'không nhập số bill'}. Đưa voucher cho khách.`);
+      setDone(`Đã phát voucher ${data.maVoucher}, ${vn(data.menhGia)} đ, ${data.transNum ? `cho bill ${data.transNum}` : `cho bill ...${data.soBillNhap.slice(-6)}, bill về sẽ tự đối soát`}. Đưa voucher cho khách.`);
     } catch (err) {
       setSaveError(err.message);
     } finally {
@@ -234,7 +233,7 @@ export default function VoucherIssuePage() {
             {voucherError && <p className="form-error" style={{ fontSize: 14 }}>{voucherError}</p>}
 
             <form onSubmit={e => { e.preventDefault(); if (!finding) findBill(); }}>
-              <h3>2. Nhập 6 số cuối của bill <span style={billRequired ? REQUIRED : OPTIONAL}>{billRequired ? 'bắt buộc' : 'không bắt buộc'}</span></h3>
+              <h3>2. Nhập 6 số cuối của bill <span style={REQUIRED}>bắt buộc</span></h3>
               <div style={INPUT_ROW}>
                 <input
                   ref={billRef} value={so} readOnly={saving} maxLength={20} autoComplete="off" aria-label="Số cuối của bill" placeholder="Vd 011725" style={BIG_INPUT}
@@ -245,7 +244,6 @@ export default function VoucherIssuePage() {
               <p className="hint" style={{ margin: '0 0 8px' }}>Bill in 248TG2212701<b>011725</b> thì nhập <b>011725</b>.</p>
             </form>
             {billError && <p className="form-error" style={{ fontSize: 14 }}>{billError}</p>}
-            {!billRequired && !so.trim() && voucher && <p className="hint" style={{ marginTop: 6 }}>Bỏ trống thì vẫn phát được, nhưng hệ thống không biết voucher này thuộc bill nào. Nên nhập nếu khách còn giữ bill.</p>}
 
             <form id="phat-voucher" onSubmit={save}>
               <h3>3. Số điện thoại khách <span style={OPTIONAL}>không bắt buộc</span></h3>

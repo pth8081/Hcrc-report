@@ -61,6 +61,7 @@ lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đ
 
 Người dùng chốt 01/01/2027: *"Nhập 6 số thì có thể là dễ cho thu ngân"*, *"Cái thời gian bạn đối chiếu nó sẽ sử dụng thời gian mà tôi đã cấu hình trên ETL nhé"*, *"ngoài số phút ấy, thì chỉ hiển thị ra bill thôi, nhưng mà sẽ bị chặn rồi. Còn nếu trong thời gian ấy, thì vẫn có thể cấp được"*.
 
+- **Số bill luôn bắt buộc**, tối thiểu 6 số cuối (người dùng chốt 01/01/2027: *"Nhập 6 số cuối của bill cũng phải là bắt buộc"*). Bỏ ô "Bắt buộc thu ngân nhập số bill" ở trang khai báo ETL; cột `BatBuocBill` giữ lại, không dùng nữa. Cột "không có số bill" trên báo cáo chỉ còn cho các lần phát cũ.
 - Trang "Phát voucher": nhập 6 số cuối thay cho 8 số. Chỉ xét bill mua trong số phút khai ở ETL (mặc định 60). Chỉ có bill quá giờ thì hiện bill và chặn. Chưa có bill thì vẫn phát theo 6 số.
 - Bill cũ chỉ tìm trong 24 giờ thay cho từ đầu tháng: số thứ tự lặp lại hằng tháng ở từng quầy nên tìm xa hơn sẽ chặn nhầm khách vừa mua.
 - Nhập đủ số bill của siêu thị khác thì chỉ báo lý do, không hiện bill trùng số không liên quan.

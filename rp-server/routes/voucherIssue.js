@@ -1,6 +1,6 @@
 // routes/voucherIssue.js — Trang "Phát voucher" cho thu ngân (bản 17.0, bc-tich-diem.md mục 1.13). Quét voucher, nhập 6 số cuối của bill, lưu. Chưa thấy bill vẫn phát được, hệ thống đối soát sau.
 // Trong số phút khai ở ETL thì phát được, quá số phút thì chỉ hiện bill và chặn (người dùng chốt 01/01/2027, bản 18.1).
-// Số bill bắt buộc hay không là tuỳ từng chương trình, khai ở trang ETL (người dùng chốt 30/12/2026: mặc định không bắt buộc).
+// Số bill luôn bắt buộc, tối thiểu 6 số cuối (người dùng chốt 01/01/2027).
 // Mọi điều kiện xét lại ở đây lúc lưu, không tin số liệu trình duyệt gửi lên. Không ghi gì vào DSMART, không thu hồi, không đổi trạng thái voucher (người dùng chốt 30/12/2026).
 const express = require('express');
 const { requireAuth, requireMenuAccess } = require('../lib/auth');
@@ -135,7 +135,7 @@ router.get('/', handle(async (req, res) => {
     nguoiPhat: req.userContext.fullName || req.userContext.username,
     stores: codes.map(maDiem => ({ maDiem, tenSieuThi: storeName(mapping, maDiem) })),
     programs: open.map(p => ({
-      id: p.id, name: p.name, tuNgay: p.tuNgay, denNgay: p.denNgay, soPhutNhan: p.soPhutNhan, batBuocBill: p.batBuocBill, dieuKien: p.dieuKien.map(conditionText), theoDanhSach: p.theoDanhSach,
+      id: p.id, name: p.name, tuNgay: p.tuNgay, denNgay: p.denNgay, soPhutNhan: p.soPhutNhan, dieuKien: p.dieuKien.map(conditionText), theoDanhSach: p.theoDanhSach,
       maDiems: codes.filter(m => storeInScope(p, m, mapping.get(m).loaiChuoi))
     })).filter(p => p.maDiems.length),
     homNay: (await store.listMine(req.userContext.userId, now.slice(0, 10))).map(toRow)
@@ -207,17 +207,17 @@ async function giftOfUnseenBill(body, voucher, at, programs, now) {
   const problem = unseen ? await unseenProblem(so, at, programs, now) : 'Bill tìm thấy không được tặng voucher.';
   if (problem) fail(problem, 409);
   // Giữ các chương trình đang phát ở siêu thị này và mức tặng lúc phát: MKT sửa trước khi bill về thì không tính là thu ngân phát sai (quy tắc A18). khongPhai: bill trùng 6 số cuối mà thu ngân đã xem và nói là không phải, hoặc số quét đủ cho thấy là của quầy khác.
-  return { ...giftWithoutBill(voucher, at, programs, now, true), soBillNhap: so, mucTang: { lucPhat: runningAt(at, programs, now).map(p => ({ id: p.id, muc: p.dieuKien, phut: p.soPhutNhan })), khongPhai: [...found, ...others].map(x => x.bill.transNum) } };
+  return { ...giftWithoutBill(voucher, at, programs, now), soBillNhap: so, mucTang: { lucPhat: runningAt(at, programs, now).map(p => ({ id: p.id, muc: p.dieuKien, phut: p.soPhutNhan })), khongPhai: [...found, ...others].map(x => x.bill.transNum) } };
 }
 
-function giftWithoutBill(voucher, at, programs, now, choBill = false) {
-  const result = programWithoutBill(runningAt(at, programs, now), voucher, choBill);
+function giftWithoutBill(voucher, at, programs, now) {
+  const result = programWithoutBill(runningAt(at, programs, now), voucher);
   if (!result.ok) fail(result.message);
   const { maStkMoi, maStkCu } = at.mapping.get(at.maDiem);
   return { program: result.program, menhGia: result.menhGia, transNum: null, billNgay: null, billGio: null, giaTriBill: null, cardId: '', stkId: maStkMoi[0] || maStkCu[0] || '' };
 }
 
-// Lưu 1 lần phát: tra lại voucher và bill, rồi mới ghi. Số bill được bỏ trống nếu chương trình không bắt buộc. Bill chưa về thì gửi soBillNhap thay cho transNum.
+// Lưu 1 lần phát: tra lại voucher và bill, rồi mới ghi. Luôn phải có số bill. Bill chưa về thì gửi soBillNhap thay cho transNum.
 router.post('/', handle(async (req, res, body) => {
   const at = await readStore(req, body);
   const soDienThoai = normalizePhone(body.soDienThoai);
@@ -227,13 +227,13 @@ router.post('/', handle(async (req, res, body) => {
   const now = store.nowVn();
   const programs = await loadPrograms();
   const { program, ...gift } = String(body.transNum || '').trim() ? await giftOfBill(body, voucher, at, programs, now)
-    : String(body.soBillNhap || '').trim() ? await giftOfUnseenBill(body, voucher, at, programs, now) : giftWithoutBill(voucher, at, programs, now);
+    : await giftOfUnseenBill(body, voucher, at, programs, now);
   const saved = await store.insertIssue({
     ...gift, phutNhan: limitAt(at, programs, now), programId: program.id, maVoucher: voucher.maVoucher, maDiem: at.maDiem, soDienThoai, cachNhap, userId: req.userContext.userId, username: req.userContext.username, fullName: req.userContext.fullName
   });
   if (saved === 'voucher') fail('Voucher này vừa được phát ở quầy khác. Lấy tờ khác.', 409);
   if (saved === 'bill') fail('Bill này vừa nhận voucher ở quầy khác.', 409);
-  await logAction(req, { module: MODULE, actionType: 'PHAT_VOUCHER', targetObject: voucher.maVoucher, description: `Phát voucher ${voucher.maVoucher} (${vn(gift.menhGia)} đ) ${gift.transNum ? `cho bill ${gift.transNum}` : gift.soBillNhap ? `cho bill ...${gift.soBillNhap.slice(-TAIL)}, chờ bill về để đối soát` : 'không nhập số bill'}${cachNhap ? `, mã voucher nhập bằng ${CACH_NHAP[cachNhap].toLowerCase()}` : ''}, siêu thị ${at.maDiem}, chương trình "${program.name}"` });
+  await logAction(req, { module: MODULE, actionType: 'PHAT_VOUCHER', targetObject: voucher.maVoucher, description: `Phát voucher ${voucher.maVoucher} (${vn(gift.menhGia)} đ) ${gift.transNum ? `cho bill ${gift.transNum}` : `cho bill ...${gift.soBillNhap.slice(-TAIL)}, chờ bill về để đối soát`}${cachNhap ? `, mã voucher nhập bằng ${CACH_NHAP[cachNhap].toLowerCase()}` : ''}, siêu thị ${at.maDiem}, chương trình "${program.name}"` });
   res.status(201).json({ maVoucher: voucher.maVoucher, menhGia: gift.menhGia, transNum: gift.transNum || '', soBillNhap: gift.soBillNhap || '', homNay: (await store.listMine(req.userContext.userId, now.slice(0, 10))).map(toRow) });
 }));
 

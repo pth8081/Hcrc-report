@@ -159,10 +159,10 @@ function unseenBillProblem(so, today) {
 }
 
 /**
- * Phát không nhập số bill (chương trình không bắt buộc), hoặc bill chưa về trung tâm (choBill = true): tìm chương trình theo dải mã của voucher, rồi theo mệnh giá. open: các chương trình đang phát ở siêu thị này.
- * Không biết bill nào nên không xét được điều kiện giá trị bill.
+ * Phát khi bill chưa về trung tâm: tìm chương trình theo dải mã của voucher, rồi theo mệnh giá. open: các chương trình đang phát ở siêu thị này.
+ * Chưa thấy bill nên chưa xét được điều kiện giá trị bill. Nhiều chương trình trùng mệnh giá thì bill về sẽ sửa lại cho đúng.
  */
-function programWithoutBill(open, voucher, choBill = false) {
+function programWithoutBill(open, voucher) {
   const no = (message) => ({ ok: false, message });
   if (!open.length) return no('Siêu thị này hiện không có chương trình tặng voucher nào.');
   const owner = open.filter(p => inRanges(p.daiVoucher, voucher.maVoucher));
@@ -170,10 +170,7 @@ function programWithoutBill(open, voucher, choBill = false) {
   if (!candidates.length) return no('Voucher này không thuộc chương trình nào đang chạy. Lấy tờ của chương trình.');
   const fit = candidates.filter(p => p.theoDanhSach || p.dieuKien.some(c => c.menhGia === voucher.menhGia));
   if (!fit.length) return no(`Chương trình không tặng voucher mệnh giá ${vn(voucher.menhGia)} đ. Lấy tờ khác.`);
-  if (choBill) return { ok: true, program: fit.reduce((a, b) => (a.id < b.id ? a : b)), menhGia: voucher.menhGia }; // nhiều chương trình trùng mệnh giá thì bill về sẽ sửa lại cho đúng
-  if (fit.length > 1) return no('Đang có nhiều chương trình tặng mệnh giá này. Nhập số bill để hệ thống biết bill thuộc chương trình nào.');
-  if (fit[0].batBuocBill) return no(`Chương trình "${fit[0].name}" bắt buộc nhập số bill.`);
-  return { ok: true, program: fit[0], menhGia: voucher.menhGia };
+  return { ok: true, program: fit.reduce((a, b) => (a.id < b.id ? a : b)), menhGia: voucher.menhGia };
 }
 
 module.exports = { vn, dateVN, addDays, minuteOf, pickupDays, canPickUp, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges, TAIL, isFull, readTypedBill, unseenBillProblem, isOverdue, overdueText, hoursFromBill, minutesFromBill, boughtAfterIssue };
