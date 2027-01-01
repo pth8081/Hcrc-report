@@ -3,7 +3,7 @@
 const { sql, getPool } = require('../db');
 const { loadStoreScope } = require('./storeScope');
 const { lookupBills } = require('./voucherIssueDsmart');
-const { TAIL, isFull, addDays, isVoucher, pickupDays, canPickUp, hoursFromBill, boughtAfterIssue } = require('./voucherIssueRules');
+const { TAIL, isFull, addDays, isVoucher, pickupDays, canPickUp, minutesFromBill, boughtAfterIssue } = require('./voucherIssueRules');
 
 const nowVn = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
 const list = (request, prefix, values) => values.map((v, i) => { request.input(`${prefix}${i}`, sql.VarChar(40), v); return `@${prefix}${i}`; }).join(', ');
@@ -75,14 +75,18 @@ async function activeIssue(column, value) {
 const issueOfVoucher = (maVoucher) => activeIssue('MaVoucher', maVoucher);
 /** Lần phát của đúng bill này trên DSMART. */
 const issueOfTransNum = (transNum) => activeIssue('TransNum', transNum);
-const NEAR_HOURS = 24; // bill chưa về trung tâm thì phải là bill vừa mua
-/** Bill này có thể là bill của lần phát đang chờ không: đúng số, mua trong 1 ngày trước lúc phát, và lúc phát thu ngân không nói là bill khác. */
-function mayBelong(issue, bill) {
+const DAY_MINUTES = 1440;
+/** Số phút được nhận lúc phát (khai ở ETL), lớn nhất trong các chương trình đang phát lúc đó. Lần phát trước bản 17.7 không có số này: coi là 1 ngày. */
+const limitMinutes = (issue) => Math.max(...((issue.mucTang || {}).lucPhat || []).map(x => x.phut || 0), 0) || DAY_MINUTES;
+/** Khi không có bill nào trong số phút được nhận thì tìm rộng tới 1 ngày, để báo cáo nêu được "Phát quá ... phút". */
+const wideMinutes = (issue) => Math.max(DAY_MINUTES, limitMinutes(issue));
+/** Bill này có thể là bill của lần phát đang chờ không: đúng số, mua trong số phút được nhận trước lúc phát, và lúc phát thu ngân không nói là bill khác. */
+function mayBelong(issue, bill, minutes = limitMinutes(issue)) {
   const so = issue.soBillNhap;
-  return (isFull(so) ? so === bill.transNum : bill.transNum.endsWith(so)) && !boughtAfterIssue(bill, issue.phatLuc) && hoursFromBill(bill, issue.phatLuc) <= NEAR_HOURS
+  return (isFull(so) ? so === bill.transNum : bill.transNum.endsWith(so)) && !boughtAfterIssue(bill, issue.phatLuc) && minutesFromBill(bill, issue.phatLuc) <= minutes
     && !((issue.mucTang || {}).khongPhai || []).includes(bill.transNum);
 }
-/** Lần phát đang chờ bill về ở siêu thị này, trùng 8 số cuối. */
+/** Lần phát đang chờ bill về ở siêu thị này, trùng 6 số cuối. */
 async function pendingIssues(so, maDiem) {
   const { recordset } = await (await getPool('RP')).request().input('duoi', sql.VarChar(20), so.slice(-TAIL)).input('diem', sql.NVarChar(20), maDiem).query(`
     SELECT ${ISSUE_COLUMNS} FROM app.VoucherIssues WHERE MaDiem = @diem AND TransNum IS NULL AND SoBillNhap IS NOT NULL AND RIGHT(SoBillNhap, ${TAIL}) = @duoi AND ThuLaiLuc IS NULL ORDER BY Id`);
@@ -90,23 +94,36 @@ async function pendingIssues(so, maDiem) {
 }
 /** Bill có thật này đã nhận voucher chưa, kể cả lần phát đang chờ bill về. */
 const issueOfBill = async (bill, maDiem) => (await issueOfTransNum(bill.transNum)) || (await pendingIssues(bill.transNum, maDiem)).find(x => mayBelong(x, bill)) || null;
-/** Số vừa nhập mà chưa thấy bill: đã có lần phát nào dùng số này chưa. */
-async function issueOfTyped(so, maDiem) {
+/** Số vừa nhập mà chưa thấy bill: đã có lần phát nào dùng số này chưa. Chỉ có 6 số thì lần phát đã quá `phut` phút là của bill khác: bill khách vừa mua thì phải mua sau đó. */
+async function issueOfTyped(so, maDiem, phut) {
   if (isFull(so)) { const done = await issueOfTransNum(so); if (done) return done; }
-  return (await pendingIssues(so, maDiem)).find(x => !isFull(so) || !isFull(x.soBillNhap) || x.soBillNhap === so) || null;
+  const recent = (x) => Date.now() - x.phatLuc.getTime() <= phut * 60000;
+  return (await pendingIssues(so, maDiem)).find(x => (isFull(so) && isFull(x.soBillNhap) ? x.soBillNhap === so : recent(x))) || null;
 }
 
-/** Ghi 1 lần phát. Trả 'ok', 'voucher' (tờ này vừa được phát) hoặc 'bill' (bill này vừa nhận): 2 quầy bấm cùng lúc thì CSDL chỉ cho 1 bên. */
+/** Ghi 1 lần phát. x.phutNhan: số phút được nhận, 2 lần phát chờ bill cùng 6 số trong khoảng này là cùng 1 bill. Trả 'ok', 'voucher' (tờ này vừa được phát) hoặc 'bill' (bill này vừa nhận): 2 quầy bấm cùng lúc thì CSDL chỉ cho 1 bên. */
 async function insertIssue(x) {
   try {
-    await (await getPool('RP')).request()
+    const { recordset } = await (await getPool('RP')).request().input('phut', sql.Int, x.phutNhan || 0)
       .input('programId', sql.Int, x.programId).input('ma', sql.VarChar(24), x.maVoucher).input('menhGia', sql.BigInt, x.menhGia).input('bill', sql.VarChar(20), x.transNum)
       .input('ngay', sql.Date, x.billNgay).input('gio', sql.VarChar(5), x.billGio).input('giaTri', sql.BigInt, x.giaTriBill).input('card', sql.VarChar(20), x.cardId || '')
       .input('stk', sql.VarChar(20), x.stkId).input('diem', sql.NVarChar(20), x.maDiem).input('sdt', sql.VarChar(15), x.soDienThoai).input('mucTang', sql.NVarChar(sql.MAX), x.mucTang ? JSON.stringify(x.mucTang) : null)
       .input('userId', sql.Int, x.userId).input('username', sql.NVarChar(100), x.username).input('fullName', sql.NVarChar(200), x.fullName || null).input('cachNhap', sql.VarChar(10), x.cachNhap).input('soNhap', sql.VarChar(20), x.soBillNhap || null)
-      .query(`INSERT INTO app.VoucherIssues (ProgramId, MaVoucher, MenhGia, TransNum, BillNgay, BillGio, GiaTriBill, CardId, StkId, MaDiem, SoDienThoai, MucTang, UserId, Username, FullName, CachNhap, SoBillNhap)
-        VALUES (@programId, @ma, @menhGia, @bill, @ngay, @gio, @giaTri, @card, @stk, @diem, @sdt, @mucTang, @userId, @username, @fullName, @cachNhap, @soNhap)`);
-    return 'ok';
+      .query(`SET XACT_ABORT ON;
+        BEGIN TRAN;
+        DECLARE @trung BIT = 0;
+        IF @soNhap IS NOT NULL
+        BEGIN
+          DECLARE @khoa NVARCHAR(255) = CONCAT(N'phat-voucher:', @diem, N':', @soNhap), @kq INT;
+          EXEC @kq = sp_getapplock @Resource = @khoa, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+          IF @kq < 0 THROW 51000, N'Không giữ được khoá ghi lần phát', 1;
+          IF EXISTS (SELECT 1 FROM app.VoucherIssues WHERE MaDiem = @diem AND SoBillNhap = @soNhap AND TransNum IS NULL AND ThuLaiLuc IS NULL AND (LEN(@soNhap) = 18 OR PhatLuc >= DATEADD(MINUTE, -@phut, SYSUTCDATETIME()))) SET @trung = 1;
+        END;
+        IF @trung = 0 INSERT INTO app.VoucherIssues (ProgramId, MaVoucher, MenhGia, TransNum, BillNgay, BillGio, GiaTriBill, CardId, StkId, MaDiem, SoDienThoai, MucTang, UserId, Username, FullName, CachNhap, SoBillNhap)
+        VALUES (@programId, @ma, @menhGia, @bill, @ngay, @gio, @giaTri, @card, @stk, @diem, @sdt, @mucTang, @userId, @username, @fullName, @cachNhap, @soNhap);
+        COMMIT;
+        SELECT @trung AS Trung;`);
+    return recordset[0].Trung ? 'bill' : 'ok';
   } catch (err) {
     if (err.number !== 2601 && err.number !== 2627) throw err;
     return /UX_VoucherIssues_Voucher/.test(err.message) ? 'voucher' : 'bill';
@@ -166,4 +183,4 @@ async function listHandedCodes(ranges) {
   return new Set(recordset.map(r => r.MaVoucher));
 }
 
-module.exports = { nowVn, openPrograms, findBills, loadCardRules, issueOfVoucher, issueOfTransNum, issueOfBill, issueOfTyped, mayBelong, NEAR_HOURS, insertIssue, listPending, attachBill, CACH_NHAP, listMine, listIssues, listBillsServedElsewhere, listHandedCodes };
+module.exports = { nowVn, openPrograms, findBills, loadCardRules, issueOfVoucher, issueOfTransNum, issueOfBill, issueOfTyped, mayBelong, limitMinutes, wideMinutes, insertIssue, listPending, attachBill, CACH_NHAP, listMine, listIssues, listBillsServedElsewhere, listHandedCodes };

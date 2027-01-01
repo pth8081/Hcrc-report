@@ -510,7 +510,7 @@ export default function LoyaltyProgramsPage() {
                 <input inputMode="numeric" value={form.soPhutNhan} onChange={e => set({ soPhutNhan: digits(e.target.value) })} placeholder="60" style={{ width: 120 }} />
               </label>
             </div>
-            <p className="form-hint">Tính từ giờ in trên bill. Tìm thấy bill mua quá số phút này thì trang &quot;Phát voucher&quot; không cho phát. Chưa tìm thấy bill thì vẫn phát theo 8 số cuối, bill về mà đã quá giờ thì báo cáo ghi rõ. Để trống là 60 phút, 1 ngày là 1440.</p>
+            <p className="form-hint">Tính từ giờ in trên bill. Trong số phút này thì trang &quot;Phát voucher&quot; cho phát, quá thì chỉ hiện bill và chặn. Chưa tìm thấy bill thì vẫn phát theo 6 số cuối. Bill về, hệ thống đối chiếu cũng theo số phút này, nên số càng nhỏ thì càng ít trùng bill của quầy khác. Để trống là 60 phút, 1 ngày là 1440.</p>
             <div className="inline-actions">
               <label>Đối soát phát voucher từ ngày (không bắt buộc)
                 <DateInput value={form.doiSoatTuNgay} onChange={e => set({ doiSoatTuNgay: e.target.value })} />

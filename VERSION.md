@@ -57,6 +57,17 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 18.1 — Phát voucher: chỉ nhập 6 số cuối của bill, đối chiếu theo số phút khai ở ETL
+
+Người dùng chốt 01/01/2027: *"Nhập 6 số thì có thể là dễ cho thu ngân"*, *"Cái thời gian bạn đối chiếu nó sẽ sử dụng thời gian mà tôi đã cấu hình trên ETL nhé"*, *"ngoài số phút ấy, thì chỉ hiển thị ra bill thôi, nhưng mà sẽ bị chặn rồi. Còn nếu trong thời gian ấy, thì vẫn có thể cấp được"*.
+
+- Trang "Phát voucher": nhập 6 số cuối thay cho 8 số. Chỉ xét bill mua trong số phút khai ở ETL (mặc định 60). Chỉ có bill quá giờ thì hiện bill và chặn. Chưa có bill thì vẫn phát theo 6 số.
+- Bill cũ chỉ tìm trong 24 giờ thay cho từ đầu tháng: số thứ tự lặp lại hằng tháng ở từng quầy nên tìm xa hơn sẽ chặn nhầm khách vừa mua.
+- Nhập đủ số bill của siêu thị khác thì chỉ báo lý do, không hiện bill trùng số không liên quan.
+- Bill về thì ghép với bill đúng mức tặng, mua trong số phút đã khai trước lúc phát, gần lúc phát nhất. Bill mua trước lúc phát hơn 15 phút thì chờ đủ 1 giờ rồi mới ghép, phòng khi bill gần hơn còn đang về.
+- Lần phát đang chờ bill chỉ giữ 6 số đó trong số phút được nhận, không chặn khách khác có bill trùng số về sau. Đổi index `UX_VoucherIssues_ChoBill` (duy nhất) thành `IX_VoucherIssues_ChoBill`, chặn 2 quầy bấm cùng lúc bằng khoá trong lúc ghi.
+- Quy tắc A18 sửa theo.
+
 ## 18.0 — 4 báo cáo doanh thu theo ngành hàng, theo mã hàng: B2B trong bán lẻ, Ước tháng, sheet MCH3 và MCH5
 
 Người dùng yêu cầu và duyệt demo ngày 31/12/2026. Áp dụng cho "Báo cáo doanh thu theo ngành hàng" và "... - theo mã hàng", cả HCRC và LDTD.

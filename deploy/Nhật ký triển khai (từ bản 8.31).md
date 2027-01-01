@@ -14,6 +14,34 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 18.1 — Phát voucher: nhập 6 số cuối của bill, đối chiếu theo số phút khai ở ETL
+
+**Chạy SQL trước khi up code.** Lên từ bản cũ hơn 18.0 thì làm đủ các bước của những bản ở giữa trước.
+
+1. Máy chủ **172.16.70.33**, CSDL **HCRC_RP**, bảng `app.VoucherIssues`: chạy file `18.1-buoc-1-chay-tren-HCRC_RP.sql` (nội dung ở dưới). Chỉ đổi index, không sửa và không xoá dữ liệu. Phải hiện "OK, bản 18.1 đã sẵn sàng".
+2. Up code, kiểm tra: `grep -c "IX_VoucherIssues_ChoBill" /opt/Hcrc-report/rp-db/schema.sql` phải ra 2.
+3. `cd /opt/Hcrc-report/rp-user && npm run build`, rồi `cd /opt/Hcrc-report/etl-admin && npm run build`.
+4. `sudo -u hcrc -H pm2 restart hcrc-rp-server`. Không cần khởi động lại hcrc-etl.
+
+```sql
+-- Bản 18.1, bước 1. Máy chủ 172.16.70.33, CSDL HCRC_RP. Chạy TRƯỚC khi up code.
+-- Bảng app.VoucherIssues: đổi index của số bill đang chờ. Không sửa, không xoá dữ liệu. Chạy lại nhiều lần không sao.
+USE HCRC_RP;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_ChoBill' AND object_id = OBJECT_ID('app.VoucherIssues'))
+    DROP INDEX UX_VoucherIssues_ChoBill ON app.VoucherIssues;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_VoucherIssues_ChoBill' AND object_id = OBJECT_ID('app.VoucherIssues'))
+    CREATE INDEX IX_VoucherIssues_ChoBill ON app.VoucherIssues (MaDiem, SoBillNhap) WHERE ThuLaiLuc IS NULL AND SoBillNhap IS NOT NULL AND TransNum IS NULL;
+GO
+SELECT CASE WHEN EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_VoucherIssues_ChoBill') AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_VoucherIssues_ChoBill') THEN N'OK, bản 18.1 đã sẵn sàng' ELSE N'CHƯA XONG' END AS KetQua;
+```
+
+Kiểm tra: thu ngân tải lại trang "Phát voucher", mục 2 ghi "Nhập 6 số cuối của bill". Nhập 6 số của 1 bill vừa mua thì hiện đúng bill. Nhập 6 số của 1 bill mua quá 60 phút thì hiện bill và không bấm xác nhận được.
+
+---
+
 ## 18.0 — 4 báo cáo doanh thu theo ngành hàng, theo mã hàng: B2B trong bán lẻ, Ước tháng, MCH3, MCH5
 
 **Phải chạy VIEW trước khi chạy bước 3.** Không đổi bảng nào của HCRC. Không đụng dữ liệu của 4 báo cáo "Doanh thu cuối ngày". Lên từ bản cũ hơn 17.7 thì phải chạy cả 2 bước SQL của bản 17.5 và 17.7 trước.

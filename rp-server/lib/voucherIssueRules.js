@@ -8,6 +8,8 @@ const dateVN = (iso) => iso.split('-').reverse().join('/');
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const minuteOf = (text) => Date.parse(`${text.replace(' ', 'T')}:00Z`) / 60000; // 'YYYY-MM-DD HH:MM'
 const addMinutes = (text, n) => new Date((minuteOf(text) + n) * 60000).toISOString().slice(0, 16).replace('T', ' ');
+const isOverdue = (bill, now, phut) => minuteOf(now) - minuteOf(`${bill.ngay} ${bill.gio}`) > phut;
+const overdueText = (bill, phut) => `Khách mua lúc ${bill.gio} ngày ${dateVN(bill.ngay)}, đã quá ${vn(phut)} phút được nhận voucher.`;
 /** Khách còn được đến nhận vào ngày nào sau ngày mua: 60 phút thì bill 23h30 nhận được tới 0h30 hôm sau. */
 const pickupDays = (program) => Math.ceil(program.soPhutNhan / 1440);
 const isVoucher = (program) => program.hinhThuc === 'VOUCHER';
@@ -84,7 +86,7 @@ function whyNot(programs, bill, maDiem, loaiChuoi, cardRules) {
 
 /**
  * programs: mọi chương trình (tichDiemRunner.js:loadPrograms). owned: dòng "được tặng" job đã tính cho bill này, hoặc null: { programId, dieuKien, menhGia, levels }.
- * now: giờ Việt Nam 'YYYY-MM-DD HH:MM', null = không xét số phút được nhận (bill về sau khi đã phát). Trả { ok: true, program, menhGia, giaTriCon } hoặc { ok: false, message, quaGio: true nếu chỉ vì quá số phút được nhận }.
+ * now: giờ Việt Nam 'YYYY-MM-DD HH:MM', null = không xét số phút được nhận (bill về sau khi đã phát). Trả { ok: true, program, menhGia, giaTriCon } hoặc { ok: false, message }.
  */
 function decideGift({ programs, bill, owned, maDiem, loaiChuoi, cardRules, now }) {
   const no = (message) => ({ ok: false, message });
@@ -111,7 +113,7 @@ function decideGift({ programs, bill, owned, maDiem, loaiChuoi, cardRules, now }
   }
   const { conTien, menhGia } = afterReturns(gift, levels, bill, program.soNgayTra);
   if (menhGia <= 0) return no(`Khách đã trả hàng, bill còn ${vn(conTien)} đ nên không còn được tặng voucher.`);
-  if (now && minuteOf(now) - minuteOf(`${bill.ngay} ${bill.gio}`) > program.soPhutNhan) return { ...no(`Khách mua lúc ${bill.gio} ngày ${dateVN(bill.ngay)}, đã quá ${vn(program.soPhutNhan)} phút được nhận voucher.`), quaGio: true };
+  if (now && isOverdue(bill, now, program.soPhutNhan)) return no(overdueText(bill, program.soPhutNhan));
   return { ok: true, program, menhGia, giaTriCon: conTien, mucTang: { ...(gift.dieuKien === 0 ? { the: gift.menhGia } : { muc: levels }), phut: program.soPhutNhan } };
 }
 
@@ -133,24 +135,27 @@ const inOtherRanges = (open, program, ma) => open.some(p => p.id !== program.id 
 
 /** Số giờ từ lúc mua bill này tới lúc phát voucher. */
 const hoursFromBill = (bill, phatLuc) => (phatLuc.getTime() - Date.parse(`${bill.ngay}T${bill.gio}:00+07:00`)) / 3600000;
+/** Số phút từ lúc mua tới lúc phát, bỏ phần giây như lúc xét ở quầy: mua 10:00, phát 11:00:40 là 60 phút. */
+const minutesFromBill = (bill, phatLuc) => Math.floor(hoursFromBill(bill, phatLuc) * 60);
 /** Bill mua SAU lúc phát thì không thể là bill thu ngân đã nhập (gõ nhầm quầy, quầy kia sau này mới ra số đó). Cho đồng hồ quầy lệch 12 phút. */
 const boughtAfterIssue = (bill, phatLuc) => hoursFromBill(bill, phatLuc) < -0.2;
 
-/** Thu ngân nhập 8 số cuối (2 số tháng, 6 số thứ tự), hoặc quét mã vạch trên bill ra đủ 18 ký tự: 248TG2212612011725 = siêu thị, quầy, 221 bán lẻ, năm tháng, số thứ tự (bản 17.5). */
-const TAIL = 8;
+/** Thu ngân nhập 6 số cuối (số thứ tự), hoặc quét mã vạch trên bill ra đủ 18 ký tự: 248TG2212612011725 = siêu thị, quầy, 221 bán lẻ, năm tháng, số thứ tự (bản 18.1).
+ *  Mỗi quầy đếm số riêng và số lặp lại hằng tháng, nên 6 số chỉ có nghĩa khi kèm siêu thị và số phút được nhận. */
+const TAIL = 6;
 const isFull = (so) => so.length === 18;
-/** Chuẩn hoá số thu ngân nhập: 8 số cuối hoặc đủ 18 ký tự; null = nhập chưa đúng. */
+/** Chuẩn hoá số thu ngân nhập: 6 số cuối hoặc đủ 18 ký tự; null = nhập chưa đúng. */
 function readTypedBill(value) {
   const so = String(value || '').replace(/\s/g, '').toUpperCase();
-  if (!/^[A-Z0-9]*\d{8}$/.test(so) || so.length > 18) return null;
+  if (!/^[A-Z0-9]*\d{6}$/.test(so) || so.length > 18) return null;
   return isFull(so) ? so : so.slice(-TAIL);
 }
 /** Số này có thể là của 1 bill vừa mua mà chưa về trung tâm không. Trả lý do không nhận, null = được. */
 function unseenBillProblem(so, today) {
-  if (isFull(so) && so.slice(5, 8) !== '221') return 'Số này không phải bill bán lẻ. Nhập 8 số cuối in trên bill của khách.';
-  const recent = [today, addDays(today, -1)];
-  const ok = isFull(so) ? recent.some(d => so.slice(8, 12) === d.slice(2, 4) + d.slice(5, 7)) : recent.some(d => so.slice(0, 2) === d.slice(5, 7));
-  return ok ? null : `Không có bill này. 8 số cuối của bill mua hôm nay phải bắt đầu bằng ${today.slice(5, 7)}. Kiểm tra lại số trên bill của khách.`;
+  if (/^0+$/.test(so.slice(-TAIL))) return 'Không có bill số này. Kiểm tra lại số trên bill của khách.';
+  if (!isFull(so)) return null;
+  if (so.slice(5, 8) !== '221') return 'Số này không phải bill bán lẻ. Nhập 6 số cuối in trên bill của khách.';
+  return [today, addDays(today, -1)].some(d => so.slice(8, 12) === d.slice(2, 4) + d.slice(5, 7)) ? null : 'Không có bill này, hoặc bill mua từ tháng trước. Kiểm tra lại số trên bill của khách.';
 }
 
 /**
@@ -171,4 +176,4 @@ function programWithoutBill(open, voucher, choBill = false) {
   return { ok: true, program: fit[0], menhGia: voucher.menhGia };
 }
 
-module.exports = { vn, dateVN, addDays, minuteOf, pickupDays, canPickUp, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges, TAIL, isFull, readTypedBill, unseenBillProblem, hoursFromBill, boughtAfterIssue };
+module.exports = { vn, dateVN, addDays, minuteOf, pickupDays, canPickUp, isVoucher, normalizeVoucherCode, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, giftAtIssue, qualifiesNow, inOtherRanges, TAIL, isFull, readTypedBill, unseenBillProblem, isOverdue, overdueText, hoursFromBill, minutesFromBill, boughtAfterIssue };

@@ -175,7 +175,7 @@ async function buildHandout(program, mapping, filterValues) {
       add('khongBill', { ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, issue: x, chiTiet: `Phát ${gioNgay(x.phatVn)}, thu ngân không nhập số bill nên không đối chiếu được` });
       continue;
     }
-    if (x.soBillNhap && !x.transNum.endsWith(x.soBillNhap)) add('saiSoBill', { ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, transNum: x.transNum, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, cardId: x.cardId, issue: x, chiTiet: `Thu ngân nhập ${x.soBillNhap}, không có bill này. Hệ thống ghép theo 8 số cuối` });
+    if (x.soBillNhap && !x.transNum.endsWith(x.soBillNhap)) add('saiSoBill', { ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, transNum: x.transNum, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, cardId: x.cardId, issue: x, chiTiet: `Thu ngân nhập ${x.soBillNhap}, không có bill này. Hệ thống ghép theo các số cuối` });
     const bill = bills.get(x.transNum);
     if (bill) bill.issue = x;
     const base = { maDiem: x.maDiem, stkId: x.stkId, transNum: x.transNum, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, cardId: x.cardId, issue: x };

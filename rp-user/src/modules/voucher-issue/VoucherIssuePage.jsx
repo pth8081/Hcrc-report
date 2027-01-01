@@ -1,7 +1,7 @@
 // modules/voucher-issue/VoucherIssuePage.jsx — Trang "Phát voucher" cho thu ngân (bản 17.0, bc-tich-diem.md mục 1.13).
 // Quét voucher bằng máy quét (đang ở ô nào cũng nhận) hoặc camera, gõ tay vẫn được nhưng ghi lại là gõ tay. Trang chỉ phát và ghi nhận, không thu hồi (người dùng chốt 30/12/2026).
-// Chỉ yêu cầu 8 số cuối của bill. Bill của khách chưa về máy chủ thì vẫn phát theo 8 số đó, máy chủ ghép với bill khi bill về (bản 17.5).
-// Nút xác nhận không chờ nút "Tìm bill": chưa tìm thì tự tìm rồi lưu; không thấy bill thì nhắc so lại 8 số cuối và bấm xác nhận lần nữa (bản 17.6).
+// Chỉ yêu cầu 6 số cuối của bill (bản 18.1). Bill mua trong số phút khai ở ETL thì phát được, quá giờ thì chỉ hiện bill và chặn. Chưa có bill thì vẫn phát theo 6 số đó, máy chủ ghép khi bill về.
+// Nút xác nhận không chờ nút "Tìm bill": chưa tìm thì tự tìm rồi lưu; không thấy bill thì nhắc so lại 6 số cuối và bấm xác nhận lần nữa (bản 17.6).
 // Mọi điều kiện do máy chủ kiểm tra, trang chỉ hiện kết quả.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
@@ -12,7 +12,7 @@ const vn = (n) => Number(n).toLocaleString('vi-VN');
 const dateVN = (iso) => (iso || '').slice(0, 10).split('-').reverse().join('/');
 const timeVN = (value) => new Date(value).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
 const agoText = (minutes) => (minutes < 60 ? `${minutes} phút trước` : minutes < 1440 ? `${Math.floor(minutes / 60)} giờ trước` : `${Math.floor(minutes / 1440)} ngày trước`);
-const tail = (x) => (x.transNum ? `...${x.transNum.slice(-8)}` : x.soBillNhap ? `...${x.soBillNhap.slice(-8)}, chờ bill về` : 'không nhập');
+const tail = (x) => (x.transNum ? `...${x.transNum.slice(-6)}` : x.soBillNhap ? `...${x.soBillNhap.slice(-6)}, chờ bill về` : 'không nhập');
 const NHU_DA_NHAP = '__nhu_da_nhap__'; // chọn phát theo số bill đã nhập, bill chưa về
 
 const BILL_CODE = /^\d{3}[A-Z0-9]{15}$/i; // số bill đầy đủ: quét mã vạch in trên bill thì vào ô số bill
@@ -70,11 +70,12 @@ export default function VoucherIssuePage() {
   const programs = info ? info.programs.filter(p => p.maDiems.includes(maDiem)) : [];
   const billRequired = programs.length > 0 && programs.every(p => p.batBuocBill);
   const bill = bills?.find(b => b.transNum === chosen) || null;
+  const tooLate = !!bills?.length && bills.every(b => b.quaGio); // chỉ có bill quá số phút được nhận: hiện ra để thu ngân biết, không phát được
   const unseen = chuaVe && chosen === NHU_DA_NHAP;
   billOk.current = !!bill?.ok || unseen;
   const wrongValue = bill?.ok && voucher && voucher.menhGia !== bill.menhGia;
   const searchFirst = !!so.trim() && !bills; // chưa tìm bill: bấm xác nhận thì tự tìm
-  const ready = !!voucher && (searchFirst ? /\d{8}$/.test(so.replace(/\s/g, '')) : so.trim() ? unseen || (!!bill?.ok && !wrongValue) : !billRequired);
+  const ready = !!voucher && (searchFirst ? /\d{6}$/.test(so.replace(/\s/g, '')) : so.trim() ? unseen || (!!bill?.ok && !wrongValue) : !billRequired);
 
   function resetVoucher() { lookup.current.code += 1; setChecking(false); setVoucher(null); setVoucherError(''); }
   function resetBills() { lookup.current.bill += 1; setFinding(false); setBills(null); setChuaVe(false); setGhiChu(''); setPick(false); setChosen(''); setBillError(''); }
@@ -153,7 +154,7 @@ export default function VoucherIssuePage() {
       setChuaVe(!!data.chuaVe);
       if (!data.bills.length) { setChosen(NHU_DA_NHAP); phoneRef.current?.focus(); }
       else if (data.chon) { setChosen(data.chon); phoneRef.current?.focus(); }
-      else { setPick(true); setGhiChu(data.ghiChu || ''); }
+      else if (!data.bills.every(b => b.quaGio)) { setPick(true); setGhiChu(data.ghiChu || ''); }
       return data;
     } catch (err) {
       if (turn !== lookup.current.bill) return null;
@@ -175,13 +176,13 @@ export default function VoucherIssuePage() {
       if (searchFirst) {
         const found = await findBill();
         const only = found?.bills.find(b => b.transNum === found.chon);
-        if (!only?.ok || only.menhGia !== voucher.menhGia) { askedAt.current = Date.now(); return; } // trang đã hiện lý do, hoặc nhắc so lại 8 số cuối rồi bấm xác nhận
+        if (!only?.ok || only.menhGia !== voucher.menhGia) { askedAt.current = Date.now(); return; } // trang đã hiện lý do, hoặc nhắc so lại 6 số cuối rồi bấm xác nhận
         transNum = only.transNum;
       }
       const data = await api.post('/voucher-issue', { code, cachNhap, transNum, ...(unseen ? { soBillNhap: so, daXem: bills.map(b => b.transNum) } : {}), soDienThoai: phone, maDiem });
       setInfo(old => ({ ...old, homNay: data.homNay }));
       clearForm();
-      setDone(`Đã phát voucher ${data.maVoucher}, ${vn(data.menhGia)} đ, ${data.transNum ? `cho bill ${data.transNum}` : data.soBillNhap ? `cho bill ...${data.soBillNhap.slice(-8)}, bill về sẽ tự đối soát` : 'không nhập số bill'}. Đưa voucher cho khách.`);
+      setDone(`Đã phát voucher ${data.maVoucher}, ${vn(data.menhGia)} đ, ${data.transNum ? `cho bill ${data.transNum}` : data.soBillNhap ? `cho bill ...${data.soBillNhap.slice(-6)}, bill về sẽ tự đối soát` : 'không nhập số bill'}. Đưa voucher cho khách.`);
     } catch (err) {
       setSaveError(err.message);
     } finally {
@@ -233,15 +234,15 @@ export default function VoucherIssuePage() {
             {voucherError && <p className="form-error" style={{ fontSize: 14 }}>{voucherError}</p>}
 
             <form onSubmit={e => { e.preventDefault(); if (!finding) findBill(); }}>
-              <h3>2. Nhập 8 số cuối của bill <span style={billRequired ? REQUIRED : OPTIONAL}>{billRequired ? 'bắt buộc' : 'không bắt buộc'}</span></h3>
+              <h3>2. Nhập 6 số cuối của bill <span style={billRequired ? REQUIRED : OPTIONAL}>{billRequired ? 'bắt buộc' : 'không bắt buộc'}</span></h3>
               <div style={INPUT_ROW}>
                 <input
-                  ref={billRef} value={so} readOnly={saving} maxLength={20} autoComplete="off" aria-label="Số cuối của bill" placeholder="Vd 12011725" style={BIG_INPUT}
+                  ref={billRef} value={so} readOnly={saving} maxLength={20} autoComplete="off" aria-label="Số cuối của bill" placeholder="Vd 011725" style={BIG_INPUT}
                   onChange={e => { setSo(e.target.value); resetBills(); }}
                 />
                 <button type="submit" disabled={finding || saving || !so.trim()}>{finding ? 'Đang tìm...' : 'Tìm bill'}</button>
               </div>
-              <p className="hint" style={{ margin: '0 0 8px' }}>Bill in 248TG22126<b>12011725</b> thì nhập <b>12011725</b>.</p>
+              <p className="hint" style={{ margin: '0 0 8px' }}>Bill in 248TG2212701<b>011725</b> thì nhập <b>011725</b>.</p>
             </form>
             {billError && <p className="form-error" style={{ fontSize: 14 }}>{billError}</p>}
             {!billRequired && !so.trim() && voucher && <p className="hint" style={{ marginTop: 6 }}>Bỏ trống thì vẫn phát được, nhưng hệ thống không biết voucher này thuộc bill nào. Nên nhập nếu khách còn giữ bill.</p>}
@@ -253,23 +254,23 @@ export default function VoucherIssuePage() {
           </div>
 
           <div style={CARD}>
-            <h3 style={{ marginTop: 0 }}>{bills && !bills.length ? 'Chưa tìm thấy bill' : pick ? 'Chọn đúng bill của khách' : 'Bill tìm được'}</h3>
+            <h3 style={{ marginTop: 0 }}>{bills && !bills.length ? 'Chưa tìm thấy bill' : tooLate ? 'Bill đã quá giờ được nhận voucher' : pick ? 'Chọn đúng bill của khách' : 'Bill tìm được'}</h3>
             {!bills && <p className="muted">{ready && searchFirst ? 'Bấm xác nhận, hệ thống tự tìm bill. Muốn xem bill trước thì bấm "Tìm bill".' : 'Chưa tìm bill.'}</p>}
             {bills && !bills.length && (
               <div className="form-warning" style={{ fontSize: 14 }}>
-                Cần lưu chính xác 8 số cuối của bill:
-                <b style={{ display: 'block', fontSize: 26, letterSpacing: 2, margin: '4px 0' }}>{so.replace(/\s/g, '').slice(-8)}</b>
+                Cần lưu chính xác 6 số cuối của bill:
+                <b style={{ display: 'block', fontSize: 26, letterSpacing: 2, margin: '4px 0' }}>{so.replace(/\s/g, '').slice(-6)}</b>
                 So với bill in của khách. Đúng số và đúng mệnh giá voucher thì bấm xác nhận phát. Bill về hệ thống tự đối soát.
               </div>
             )}
             {pick && (
               <>
                 {ghiChu && <p className="form-error" style={{ fontSize: 14 }}>{ghiChu}</p>}
-                <p className="hint">{ghiChu ? 'Quầy khác có bill trùng 8 số cuối. Chỉ chọn khi đúng giờ mua và số tiền trên bill của khách.' : 'Nhìn giờ mua và số tiền trên bill của khách để chọn.'}</p>
+                <p className="hint">{ghiChu ? 'Quầy khác có bill trùng 6 số cuối. Chỉ chọn khi đúng số tiền và giờ mua trên bill của khách.' : 'Nhìn số tiền và giờ mua trên bill của khách để chọn.'}</p>
                 {bills.map(b => (
                   <label key={b.transNum} style={option(chosen === b.transNum)}>
                     <input type="radio" name="bill" style={{ width: 'auto', marginTop: 4 }} checked={chosen === b.transNum} onChange={() => { setChosen(b.transNum); setSaveError(''); }} />
-                    <span><b>{b.gio} {dateVN(b.ngay)}</b>, {vn(b.giaTri)} đ<br /><small>{b.transNum} · {b.ok ? `được tặng ${vn(b.menhGia)} đ` : b.message}</small></span>
+                    <span><b>{vn(b.giaTri)} đ</b>, mua {b.gio} {dateVN(b.ngay)}<br /><small>{b.transNum} · {b.ok ? `được tặng ${vn(b.menhGia)} đ` : b.message}</small></span>
                   </label>
                 ))}
                 {chuaVe && (
@@ -280,7 +281,18 @@ export default function VoucherIssuePage() {
                 )}
               </>
             )}
-            {bill && (
+            {tooLate && bills.map(b => (
+              <div key={b.transNum} style={{ background: '#fdecea', borderRadius: 10, padding: '12px 14px', fontSize: 14, marginBottom: 8 }}>
+                <b style={{ fontSize: 17, color: '#b3261e' }}>Không phát được cho bill này</b>
+                <p style={{ margin: '6px 0' }}>{b.message}</p>
+                <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: '6px 10px' }}>
+                  <span>Số bill</span><b style={{ overflowWrap: 'anywhere' }}>{b.transNum}</b>
+                  <span>Giờ mua</span><b>{b.gio} {dateVN(b.ngay)} ({agoText(b.phutTruoc)})</b>
+                  <span>Giá trị bill</span><b>{vn(b.giaTri)} đ</b>
+                </div>
+              </div>
+            ))}
+            {bill && !tooLate && (
               <div style={{ background: bill.ok ? '#e8f5ee' : '#fdecea', borderRadius: 10, padding: '12px 14px', fontSize: 14 }}>
                 <b style={{ fontSize: 17, color: bill.ok ? '#1b7a3d' : '#b3261e' }}>{bill.ok ? `Bill được tặng voucher ${vn(bill.menhGia)} đ` : 'Không phát được cho bill này'}</b>
                 {!bill.ok && <p style={{ margin: '6px 0' }}>{bill.message}</p>}
@@ -293,7 +305,7 @@ export default function VoucherIssuePage() {
                 </div>
               </div>
             )}
-            {(pick ? !chuaVe && !bills.some(b => b.ok) : !!bill) && so.trim().length < 18 && <p className="hint">{pick ? 'Không có bill nào ở trên là của khách?' : 'Không đúng giờ mua hoặc số tiền trên bill của khách?'} Quét mã vạch trên bill, hoặc nhập đủ số bill.</p>}
+            {(pick ? !chuaVe && !bills.some(b => b.ok) : tooLate || !!bill) && so.trim().length < 18 && <p className="hint">{tooLate ? 'Khách vừa mua xong thì đây là bill của quầy khác trùng số.' : pick ? 'Không có bill nào ở trên là của khách?' : 'Không đúng giờ mua hoặc số tiền trên bill của khách?'} Quét mã vạch trên bill, hoặc nhập đủ số bill.</p>}
             {wrongValue && <p className="form-error" style={{ fontSize: 14 }}>Tờ đang quét mệnh giá {vn(voucher.menhGia)} đ, bill được tặng {vn(bill.menhGia)} đ. Quét lại tờ {vn(bill.menhGia)} đ.</p>}
             {saveError && <p className="form-error" style={{ fontSize: 14 }}>{saveError}</p>}
             <div className="inline-actions" style={{ marginTop: 14 }}>

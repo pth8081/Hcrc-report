@@ -1,4 +1,5 @@
-// routes/voucherIssue.js — Trang "Phát voucher" cho thu ngân (bản 17.0, bc-tich-diem.md mục 1.13). Quét voucher, nhập 8 số cuối của bill, lưu. Chưa thấy bill vẫn phát được, hệ thống đối soát sau.
+// routes/voucherIssue.js — Trang "Phát voucher" cho thu ngân (bản 17.0, bc-tich-diem.md mục 1.13). Quét voucher, nhập 6 số cuối của bill, lưu. Chưa thấy bill vẫn phát được, hệ thống đối soát sau.
+// Trong số phút khai ở ETL thì phát được, quá số phút thì chỉ hiện bill và chặn (người dùng chốt 01/01/2027, bản 18.1).
 // Số bill bắt buộc hay không là tuỳ từng chương trình, khai ở trang ETL (người dùng chốt 30/12/2026: mặc định không bắt buộc).
 // Mọi điều kiện xét lại ở đây lúc lưu, không tin số liệu trình duyệt gửi lên. Không ghi gì vào DSMART, không thu hồi, không đổi trạng thái voucher (người dùng chốt 30/12/2026).
 const express = require('express');
@@ -8,7 +9,7 @@ const { loadPrograms } = require('../lib/tichDiemRunner');
 const { conditionText } = require('../lib/tichDiemVoucher');
 const { lookupVoucher, billExists } = require('../lib/voucherIssueDsmart');
 const { logAction } = require('../lib/auditLog');
-const { TAIL, isFull, readTypedBill, addDays, vn, dateVN, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, inOtherRanges, unseenBillProblem } = require('../lib/voucherIssueRules');
+const { TAIL, isFull, readTypedBill, addDays, vn, dateVN, inRanges, normalizePhone, maskPhone, storeInScope, decideGift, programWithoutBill, inOtherRanges, unseenBillProblem, isOverdue, overdueText } = require('../lib/voucherIssueRules');
 const store = require('../lib/voucherIssueStore');
 
 const MODULE = 'Phát voucher';
@@ -66,40 +67,47 @@ async function readVoucher(code, maDiem) {
   return v;
 }
 
-const readBillNumber = (value) => readTypedBill(value) || fail('Nhập đủ 8 số cuối của bill.');
-const FRESH_MINUTES = 60; // bill mua trong 1 giờ qua mà đúng 8 số cuối thì chính là bill của khách
+const readBillNumber = (value) => readTypedBill(value) || fail('Nhập đủ 6 số cuối của bill.');
+const FRESH_MINUTES = 60; // bill mua trong 1 giờ qua mà đúng 6 số cuối thì chính là bill của khách
 const minutesAgo = (bill) => Math.max(0, Math.round((Date.now() - Date.parse(`${bill.ngay}T${bill.gio}:00+07:00`)) / 60000));
 const isFresh = (x) => minutesAgo(x.bill) <= FRESH_MINUTES;
 
-/** Các bill của siêu thị này đúng 8 số cuối. Quét được đủ số bill thì chỉ lấy đúng bill đó nếu có. Không thấy bill nào còn hạn thì tìm từ đầu tháng, để nói rõ bill đã quá giờ được nhận. */
-async function searchBills(so, at, programs, now) {
-  const query = { so: so.slice(-TAIL), maDiem: at.maDiem, programs, now };
-  let found = await store.findBills(query);
-  if (!found.length) found = await store.findBills({ ...query, tuNgay: `${addDays(now.slice(0, 10), -1).slice(0, 8)}01` });
-  const exact = isFull(so) && found.filter(x => x.bill.transNum === so);
-  return exact && exact.length ? exact : found;
-}
-/** Bill tìm thấy chắc là bill của khách: đúng cả 18 ký tự đã quét, hoặc đúng 8 số cuối và vừa mua. */
+const runningAt = (at, programs, now) => store.openPrograms(programs, now).filter(p => p.isActive && storeInScope(p, at.maDiem, at.loaiChuoi));
+/** Số phút khách được nhận voucher ở siêu thị này, lớn nhất trong các chương trình đang phát. */
+const limitAt = (at, programs, now) => Math.max(0, ...runningAt(at, programs, now).map(p => p.soPhutNhan)) || FRESH_MINUTES;
+
+/** Bill tìm thấy chắc là bill của khách: đúng cả 18 ký tự đã quét, hoặc đúng 6 số cuối và vừa mua. */
 const isCustomers = (so, x) => (isFull(so) ? x.bill.transNum === so : isFresh(x));
 
 /**
- * Tìm bill theo số vừa nhập (người dùng chốt 30/12/2026, bản 17.7): tìm thấy bill mà quá số phút được nhận thì không cho phát, chỉ khi không thấy bill mới phát theo số đã nhập.
- * found: bill cần hiện. hidden: bill quầy khác không cần hiện. arrived: chắc là bill của khách. unseen: được phát theo số vừa nhập nếu unseenProblem() không có gì.
+ * Tìm bill theo số vừa nhập. Bill mua trong số phút được nhận thì phát được; chỉ có bill quá giờ thì hiện ra và chặn; không có bill nào thì phát theo số đã nhập.
+ * Chỉ nhìn lại 1 ngày (hoặc số phút được nhận nếu dài hơn): 6 số lặp lại hằng tháng ở từng quầy, tìm xa hơn thì luôn gặp bill của quầy khác và khách vừa mua cũng bị chặn.
+ * found: bill cần hiện. arrived: chắc là bill của khách. unseen: được phát theo số vừa nhập nếu unseenProblem() không có gì. tooLate: found toàn bill quá giờ.
  */
 async function lookUp(so, at, programs, now) {
-  const all = await searchBills(so, at, programs, now);
-  const arrived = all.filter(x => isCustomers(so, x));
-  if (arrived.length) return { found: all, hidden: [], arrived, unseen: false };
-  const results = [];
-  for (const x of all) results.push(await evaluate(x, { ...at, programs, now }));
-  // Đã quét đủ 18 ký tự thì bill quá giờ trùng 8 số cuối là của quầy khác: không hiện. Bill chưa quá giờ hoặc không đủ điều kiện thì vẫn hiện, phòng khi nhập sai ký tự đầu.
-  const hidden = isFull(so) ? all.filter((x, i) => results[i].quaGio) : [];
+  const phut = limitAt(at, programs, now);
+  const today = now.slice(0, 10);
+  const query = { maDiem: at.maDiem, programs, now };
+  if (isFull(so)) { // tìm đúng số từ đầu tháng, để nói rõ bill đã quá giờ được nhận
+    const exact = await store.findBills({ ...query, so, tuNgay: `${addDays(today, -1).slice(0, 8)}01` });
+    if (exact.length) return { found: exact, arrived: exact, others: [], unseen: false, tooLate: isOverdue(exact[0].bill, now, phut) };
+  }
+  const near = (await store.findBills({ ...query, so: so.slice(-TAIL), tuNgay: addDays(today, -Math.max(1, Math.ceil(phut / 1440))) })).filter(x => !isOverdue(x.bill, now, Math.max(1440, phut)));
+  const open = near.filter(x => !isOverdue(x.bill, now, phut));
+  const old = near.filter(x => !open.includes(x));
+  // Quét đủ 18 ký tự mà chưa thấy đúng số đó: bill quá giờ trùng 6 số cuối là của quầy khác, không hiện. Bill chưa quá giờ thì vẫn hiện, phòng khi nhập sai ký tự đầu.
+  if (isFull(so)) return { found: open, arrived: [], others: old, unseen: true, tooLate: false };
+  if (!open.length) return { found: old, arrived: [], others: [], unseen: !old.length, tooLate: old.length > 0 };
+  const arrived = open.filter(x => isCustomers(so, x));
+  if (arrived.length) return { found: open, arrived, others: [], unseen: false, tooLate: false };
   // Bill còn được tặng mà mua đã quá 1 giờ (chương trình cho nhận lâu hơn): chưa chắc là bill của khách.
-  return { found: all.filter(x => !hidden.includes(x)), hidden, arrived, unseen: isFull(so) || !all.length || results.some(r => r.ok) };
+  const results = [];
+  for (const x of open) results.push(await evaluate(x, { ...at, programs, now }));
+  return { found: open, arrived, others: [], unseen: results.some(r => r.ok), tooLate: false };
 }
 /** Bill của khách chưa về thì có được phát theo số vừa nhập không. Trả lý do không được, null = được. */
-async function unseenProblem(so, at, now) {
-  const issue = await store.issueOfTyped(so, at.maDiem);
+async function unseenProblem(so, at, programs, now) {
+  const issue = await store.issueOfTyped(so, at.maDiem, limitAt(at, programs, now));
   if (issue) return alreadyGiven(issue);
   const problem = unseenBillProblem(so, now.slice(0, 10));
   if (problem) return problem;
@@ -138,22 +146,24 @@ router.post('/bills', handle(async (req, res, body) => {
   const so = readBillNumber(body.so);
   const now = store.nowVn();
   const programs = await loadPrograms();
+  const phut = limitAt(at, programs, now);
   const { found, arrived, unseen } = await lookUp(so, at, programs, now);
-  const problem = unseen ? await unseenProblem(so, at, now) : null;
-  if (!found.length && problem) fail(problem);
+  const problem = unseen ? await unseenProblem(so, at, programs, now) : null;
+  if (problem && (isFull(so) || !found.length)) fail(problem); // số đủ 18 ký tự là bill đó, không hiện bill khác trùng số cuối
   const bills = [];
   for (const x of found) {
-    const result = await evaluate(x, { ...at, programs, now });
+    const quaGio = isOverdue(x.bill, now, phut);
+    const result = quaGio ? { ok: false, message: overdueText(x.bill, phut) } : await evaluate(x, { ...at, programs, now });
     const issue = await store.issueOfBill(x.bill, at.maDiem);
     bills.push({
-      transNum: x.bill.transNum, ngay: x.bill.ngay, gio: x.bill.gio, giaTri: x.bill.giaTri, coThe: !!x.bill.cardId, phutTruoc: minutesAgo(x.bill),
+      transNum: x.bill.transNum, ngay: x.bill.ngay, gio: x.bill.gio, giaTri: x.bill.giaTri, coThe: !!x.bill.cardId, phutTruoc: minutesAgo(x.bill), quaGio,
       ...(issue ? { ok: false, message: alreadyGiven(issue) }
         : result.ok ? { ok: true, menhGia: result.menhGia, giaTriCon: result.giaTriCon, chuongTrinh: result.program.name } : { ok: false, message: result.message })
     });
   }
   const chuaVe = unseen && !problem; // bill của khách có thể chưa về trung tâm, được phát theo số vừa nhập
-  // Số này đã phát mà bill chưa về, trong khi quầy khác có bill trùng 8 số cuối: báo rõ, không chọn sẵn bill kia.
-  const given = arrived.length ? null : await store.issueOfTyped(so, at.maDiem);
+  // Số này đã phát mà bill chưa về, trong khi quầy khác có bill trùng 6 số cuối: báo rõ, không chọn sẵn bill kia.
+  const given = arrived.length ? null : await store.issueOfTyped(so, at.maDiem, phut);
   const chon = bills.length === 1 && (arrived.length || (!chuaVe && !isFull(so) && !given)) ? bills[0].transNum : '';
   res.json({ bills, chuaVe, chon, ghiChu: chon ? '' : given ? alreadyGiven(given) : problem || '' });
 }));
@@ -180,18 +190,17 @@ async function giftOfBill(body, voucher, at, programs, now) {
 /** Bill của khách chưa về trung tâm. Tìm lại 1 lần: vừa về thì phát như bill bình thường, chưa về thì ghi số thu ngân nhập để đối soát sau. */
 async function giftOfUnseenBill(body, voucher, at, programs, now) {
   const so = readBillNumber(body.soBillNhap);
-  const { found, hidden, arrived, unseen } = await lookUp(so, at, programs, now);
+  const { found, others, arrived, unseen, tooLate } = await lookUp(so, at, programs, now);
   if (arrived.length === 1) return giftOfBill({ transNum: arrived[0].bill.transNum }, voucher, at, programs, now);
+  if (tooLate) fail(overdueText(found[0].bill, limitAt(at, programs, now)), 409);
   // Chỉ bill thu ngân đã nhìn thấy mới được coi là "không phải bill này".
   const daXem = Array.isArray(body.daXem) ? body.daXem.map(String) : [];
   if (arrived.length || found.some(x => !daXem.includes(x.bill.transNum))) fail('Có bill vừa về máy chủ. Bấm "Tìm bill" rồi chọn đúng bill của khách.', 409);
-  const problem = unseen ? await unseenProblem(so, at, now) : 'Bill này đã quá giờ được nhận voucher.';
+  const problem = unseen ? await unseenProblem(so, at, programs, now) : 'Bill tìm thấy không được tặng voucher.';
   if (problem) fail(problem, 409);
-  // Giữ các chương trình đang phát ở siêu thị này và mức tặng lúc phát: MKT sửa trước khi bill về thì không tính là thu ngân phát sai (quy tắc A18). khongPhai: bill trùng 8 số cuối mà thu ngân đã xem và nói là không phải, hoặc số quét đủ cho thấy là của quầy khác.
-  return { ...giftWithoutBill(voucher, at, programs, now, true), soBillNhap: so, mucTang: { lucPhat: runningAt(at, programs, now).map(p => ({ id: p.id, muc: p.dieuKien, phut: p.soPhutNhan })), khongPhai: [...found, ...hidden].map(x => x.bill.transNum) } };
+  // Giữ các chương trình đang phát ở siêu thị này và mức tặng lúc phát: MKT sửa trước khi bill về thì không tính là thu ngân phát sai (quy tắc A18). khongPhai: bill trùng 6 số cuối mà thu ngân đã xem và nói là không phải, hoặc số quét đủ cho thấy là của quầy khác.
+  return { ...giftWithoutBill(voucher, at, programs, now, true), soBillNhap: so, mucTang: { lucPhat: runningAt(at, programs, now).map(p => ({ id: p.id, muc: p.dieuKien, phut: p.soPhutNhan })), khongPhai: [...found, ...others].map(x => x.bill.transNum) } };
 }
-
-const runningAt = (at, programs, now) => store.openPrograms(programs, now).filter(p => p.isActive && storeInScope(p, at.maDiem, at.loaiChuoi));
 
 function giftWithoutBill(voucher, at, programs, now, choBill = false) {
   const result = programWithoutBill(runningAt(at, programs, now), voucher, choBill);
@@ -212,7 +221,7 @@ router.post('/', handle(async (req, res, body) => {
   const { program, ...gift } = String(body.transNum || '').trim() ? await giftOfBill(body, voucher, at, programs, now)
     : String(body.soBillNhap || '').trim() ? await giftOfUnseenBill(body, voucher, at, programs, now) : giftWithoutBill(voucher, at, programs, now);
   const saved = await store.insertIssue({
-    ...gift, programId: program.id, maVoucher: voucher.maVoucher, maDiem: at.maDiem, soDienThoai, cachNhap, userId: req.userContext.userId, username: req.userContext.username, fullName: req.userContext.fullName
+    ...gift, phutNhan: limitAt(at, programs, now), programId: program.id, maVoucher: voucher.maVoucher, maDiem: at.maDiem, soDienThoai, cachNhap, userId: req.userContext.userId, username: req.userContext.username, fullName: req.userContext.fullName
   });
   if (saved === 'voucher') fail('Voucher này vừa được phát ở quầy khác. Lấy tờ khác.', 409);
   if (saved === 'bill') fail('Bill này vừa nhận voucher ở quầy khác.', 409);
