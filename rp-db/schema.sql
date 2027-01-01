@@ -1490,7 +1490,7 @@ BEGIN
         ProgramId   INT            NOT NULL,   -- dwh.LoyaltyPrograms.Id (HCRC_DWH)
         MaVoucher   VARCHAR(24)    NOT NULL,   -- PMCRDINF.CARD_ID, không có chữ C mà máy quét đọc thừa
         MenhGia     BIGINT         NOT NULL,
-        TransNum    VARCHAR(20)    NULL,       -- NULL = lần phát trước bản 18.1 không nhập số bill
+        TransNum    VARCHAR(20)    NULL,       -- NULL = lần phát trước bản 18.1 không nhập số bill, hoặc bill chưa về (xem SoBillNhap)
         BillNgay    DATE           NULL,
         BillGio     VARCHAR(5)     NULL,
         GiaTriBill  BIGINT         NULL,
