@@ -41,7 +41,7 @@ async function resolveOne(issue, programs) {
   const atIssue = programs.filter(p => levels.has(p.id)).map(p => ({ ...p, isActive: true, dieuKien: levels.get(p.id).muc, soPhutNhan: levels.get(p.id).phut || p.soPhutNhan, phamVi: 'STORES', maDiemList: issue.maDiem }));
   const giftFor = async ({ bill, owned }) => {
     const cardRules = await store.loadCardRules(programs, bill);
-    // now: null = quá số phút được nhận vẫn ghép, báo cáo ghi "Phát quá ... phút".
+    // now: null = không xét giờ ở đây, inTime() xét sau. Số đủ 18 ký tự quá giờ vẫn ghép, báo cáo ghi "Phát quá ... phút".
     const decide = (list, own) => { const r = decideGift({ programs: list, bill, owned: own, maDiem: issue.maDiem, loaiChuoi: issue.loaiChuoi, now: null, cardRules }); return r.ok ? r : null; };
     const then = decide(atIssue, null);
     return then && then.menhGia === issue.menhGia ? then : decide(programs, owned) || then;

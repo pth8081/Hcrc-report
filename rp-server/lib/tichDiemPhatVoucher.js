@@ -166,7 +166,7 @@ async function buildHandout(program, mapping, filterValues) {
       const luc = `Phát ${gioNgay(x.phatVn)}, thu ngân nhập số bill ${x.soBillNhap}`;
       add(khac ? 'billTrung' : isMissing(x) ? 'khongCoBill' : 'choDoiSoat', {
         ngay: x.phatVn.slice(0, 10), maDiem: x.maDiem, stkId: x.stkId, soBill: x.soBillNhap, maVoucher: x.maVoucher, menhGia: x.menhGia, nguoiPhat: x.nguoiPhat, issue: x,
-        chiTiet: khac ? `${luc}. ${khac.transNum.endsWith(x.soBillNhap) ? `Bill ${khac.transNum}` : `Không có số bill đó, bill gần giống là ${khac.transNum}`} đã nhận voucher ${khac.maVoucher}` : isMissing(x) ? `${luc}. Quá ${LATE_HOURS} giờ siêu thị này vẫn không có bill bán lẻ nào vừa mua mang số đó` : `${luc}. Lúc phát bill chưa về máy chủ trung tâm`
+        chiTiet: khac ? `${luc}. ${khac.transNum.endsWith(x.soBillNhap) ? `Bill ${khac.transNum}` : `Không có số bill đó, bill gần giống là ${khac.transNum}`} đã nhận voucher ${khac.maVoucher}` : isMissing(x) ? `${luc}. Quá ${LATE_HOURS} giờ siêu thị này vẫn không có bill bán lẻ nào mang số đó mua trong số phút được nhận` : `${luc}. Lúc phát bill chưa về máy chủ trung tâm`
       });
       x.khongCoBill = !!khac || isMissing(x);
       continue;

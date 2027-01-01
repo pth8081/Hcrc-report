@@ -355,7 +355,7 @@ UPDATE app.VoucherIssues SET ThuLaiLuc = SYSUTCDATETIME(), ThuLaiBoi = N'IT', Ly
 |---|---|---|
 | Đã tiêu, chưa phát cho bill nào | Đỏ | Voucher trong dải mã đã được dùng để trả tiền từ ngày bắt đầu chương trình mà không có trong sổ phát. Dấu hiệu bị lấy ra ngoài |
 | 1 bill phát 2 voucher | Đỏ | Bill đúng số thu ngân nhập đã nhận voucher khác |
-| Không tìm thấy bill | Đỏ | Phát theo số bill chưa về, quá 6 giờ 15 phút vẫn không có bill đó và không ghép được với bill nào. Nhập sai số hoặc phát khống |
+| Không tìm thấy bill | Đỏ | Phát theo số bill chưa về, quá 6 giờ 15 phút vẫn không có bill đó và không ghép được với bill nào. Nhập sai số, phát cho bill đã quá số phút được nhận (bản 18.2), hoặc phát khống |
 | Phát không đúng chương trình | Đỏ | Bill đã phát nhưng chương trình tính không được tặng, hoặc được tặng mệnh giá khác. Phát lúc bill chưa về mà bill về không đủ điều kiện cũng nằm ở đây |
 | Khách trả hàng sau khi nhận voucher | Đỏ | Sau khi trả hàng, bill không còn được tặng, hoặc chỉ còn được voucher nhỏ hơn |
 | Phát quá 60 phút | Đỏ | Phát lúc bill chưa về, nhập đủ 18 ký tự hoặc quét mã vạch bill, bill về mới thấy khách đã mua quá số phút được nhận. Chỉ nhập 6 số thì ghi "Không tìm thấy bill" (bản 18.2). Chữ "60" đổi theo số phút đã khai (bản 17.7). Lần phát trước bản này chỉ ghi "Phát trễ" |
