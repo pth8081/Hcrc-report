@@ -67,7 +67,7 @@ export default function VoucherIssuePage() {
       if (data.stores.length === 1) setMaDiem(data.stores[0].maDiem);
     }).catch(err => setError(err.message));
   }, []);
-  useEffect(() => { if (maDiem) codeRef.current?.focus(); }, [maDiem]);
+  useEffect(() => { if (maDiem && !guide) codeRef.current?.focus(); }, [maDiem, guide]);
 
   const programs = info ? info.programs.filter(p => p.maDiems.includes(maDiem)) : [];
   const bill = bills?.find(b => b.transNum === chosen) || null;
@@ -169,7 +169,7 @@ export default function VoucherIssuePage() {
 
   async function save(e) {
     e.preventDefault();
-    if (saving || !ready || (!searchFirst && Date.now() - askedAt.current < 700)) return;
+    if (guide || saving || !ready || (!searchFirst && Date.now() - askedAt.current < 700)) return;
     setSaving(true);
     setSaveError('');
     try {
@@ -196,9 +196,9 @@ export default function VoucherIssuePage() {
   const given = mine.filter(x => !x.huy);
 
   return (
-    <div className="page">
+    <div className="page" {...(guide ? { inert: '' } : {})}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-        <h1>Phát voucher</h1>
+        <h1 style={{ margin: 0 }}>Phát voucher</h1>
         <button type="button" onClick={() => setGuide(true)}>Xem hướng dẫn</button>
       </div>
       <div style={{ ...CARD, display: 'flex', gap: '8px 24px', flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px', marginBottom: 14, fontSize: 14 }}>
@@ -341,7 +341,7 @@ export default function VoucherIssuePage() {
         </div>
       )}
 
-      {guide && <VoucherGuide onClose={() => { setGuide(false); codeRef.current?.focus(); }} />}
+      {guide && <VoucherGuide onClose={() => setGuide(false)} />}
       {camera && <BarcodeCamera title="Quét mã vạch voucher" onRead={text => readVoucherCode(text, 'CAMERA')} onClose={() => { setCamera(false); codeRef.current?.focus(); }} />}
     </div>
   );

@@ -106,7 +106,7 @@
    },
    {
     "y": [
-     "Voucher vừa phát hiện ở bảng dưới cùng. **Không thấy dòng xanh là chưa lưu**, chưa đưa voucher."
+     "Voucher vừa phát hiện ở bảng dưới cùng. **Không thấy dòng xanh thì chưa đưa voucher**, xem bảng này để biết đã lưu chưa."
     ]
    }
   ]
@@ -209,8 +209,8 @@
       "anh": "chua-ve"
      },
      {
-      "viSao": "Bill vừa in, chưa kịp về máy chủ trung tâm. Hoặc thu ngân nhập sai số.",
-      "xuLy": "So lại **từng số** với bill, sai thì sửa. Đúng thì kiểm tra số tiền trên bill có đủ mức tặng và **đúng mệnh giá tờ voucher** không, rồi bấm xác nhận. Lúc này hệ thống chưa kiểm tra được bill, nên người phát phải tự so thật kỹ."
+      "viSao": "Bill vừa in, chưa kịp về máy chủ trung tâm. Cũng có thể do nhập sai số, hoặc bill đã mua từ hôm trước.",
+      "xuLy": "So lại **từng số** với bill, sai thì sửa. Đúng thì xem **giờ mua** in trên bill: quá số phút được nhận thì **không phát**. Còn giờ thì kiểm tra số tiền có đủ mức tặng và **đúng mệnh giá tờ voucher** không, rồi bấm xác nhận. Lúc này hệ thống chưa kiểm tra được bill, nên người phát phải tự so thật kỹ."
      }
     ]
    },
@@ -270,7 +270,7 @@
      },
      {
       "viSao": "Tờ này đã được phát trước đó. Thường là bấm xác nhận rồi mà tưởng chưa lưu.",
-      "xuLy": "Xem bảng \"Voucher tôi đã phát hôm nay\". **Đúng bill của khách này** thì đã lưu xong, đưa voucher cho khách, không quét tờ khác. **Là bill khác** thì giữ tờ này lại, báo quản lý, lấy tờ khác."
+      "xuLy": "Xem số bill và người phát trong dòng chữ đỏ. **Đúng bill của khách này** thì đã lưu xong, đưa voucher cho khách, không quét tờ khác. **Là bill khác** thì giữ tờ này lại, báo quản lý, lấy tờ khác."
      }
     ]
    }
@@ -306,7 +306,7 @@
       "Lấy tờ khác, báo quản lý về tờ này"
      ],
      [
-      "Voucher này không thuộc chương trình nào đang chạy",
+      "Voucher này không thuộc chương trình ..., hoặc thuộc chương trình khác",
       "Lấy nhầm tờ của chương trình khác. Lấy tờ đúng chương trình"
      ],
      [
@@ -336,6 +336,10 @@
      [
       "Siêu thị này hiện không có chương trình tặng voucher nào",
       "Chương trình chưa chạy, đã hết hoặc đang tạm dừng. Hỏi quản lý"
+     ],
+     [
+      "Hiện không có chương trình tặng voucher nào đang chạy",
+      "Chương trình đã hết hoặc đang tạm dừng. Hỏi quản lý"
      ],
      [
       "Chưa tra được trên DSMART",
