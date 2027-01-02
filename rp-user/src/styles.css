@@ -372,6 +372,23 @@ button:disabled, button:disabled:hover {
 .modal-body { background: var(--surface); padding: 24px; border-radius: 6px; width: min(420px, 92vw); max-height: 80vh; overflow-y: auto; }
 .modal-actions { display: flex; gap: 8px; margin-top: 16px; }
 
+/* Hướng dẫn có ảnh ở trang "Phát voucher" (bản 18.3) */
+.voucher-guide { width: min(860px, 94vw); max-height: 90vh; padding-top: 0; line-height: 1.55; }
+.voucher-guide__head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--surface); padding: 16px 0 10px; }
+.voucher-guide__head h3 { margin: 0; }
+.voucher-guide details { border: 1px solid var(--line); border-radius: 8px; padding: 0 14px; margin-bottom: 8px; }
+.voucher-guide summary { cursor: pointer; font-weight: 700; padding: 11px 0; }
+.voucher-guide h4 { margin: 14px 0 6px; }
+.voucher-guide ul, .voucher-guide ol { margin: 6px 0 12px; padding-left: 22px; }
+.voucher-guide li { margin-bottom: 5px; }
+.voucher-guide img { display: block; max-width: 100%; max-height: 640px; margin: 6px auto 10px; border: 1px solid var(--line); border-radius: 8px; }
+.voucher-guide__must { background: #fdecea; border-radius: 8px; padding-top: 10px; padding-bottom: 6px; }
+.voucher-guide__case { background: var(--bg); border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 14px; margin-bottom: 14px; }
+.voucher-guide__case p { margin: 4px 0; }
+.voucher-guide__phones { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: start; }
+.voucher-guide__row { display: flex; flex-direction: column; gap: 2px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.voucher-guide__row > b { font-weight: 700; }
+
 .twofa-qr { align-self: center; width: 180px; height: 180px; border: 1px solid var(--line); border-radius: 6px; }
 .twofa-secret { font-family: monospace; font-size: 13px; word-break: break-all; text-align: center; color: var(--ink-soft); }
 .twofa-hint { font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; }

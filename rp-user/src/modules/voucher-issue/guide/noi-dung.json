@@ -1,0 +1,481 @@
+[
+ {
+  "tieuDe": "5 điều phải nhớ",
+  "mo": true,
+  "khoi": [
+   {
+    "nho": [
+     "**Xác nhận trên trang xong mới đưa voucher** cho khách.",
+     "**Nhập đúng 6 số cuối** của chính bill khách đang cầm, so số tiền trước khi xác nhận.",
+     "**1 bill chỉ được 1 voucher.** Không cộng nhiều bill lại với nhau.",
+     "**Đã xác nhận thì trang không huỷ được.** Lưu nhầm thì báo quản lý ngay.",
+     "**Chỉ dùng tài khoản của mình.** Báo cáo ghi tên người phát từng voucher."
+    ]
+   }
+  ]
+ },
+ {
+  "tieuDe": "Chuẩn bị trước ca",
+  "khoi": [
+   {
+    "y": [
+     "Đăng nhập hệ thống báo cáo bằng tài khoản của mình, bấm menu **\"Phát voucher\"**. Không thấy menu thì báo quản lý xin cấp quyền.",
+     "Xem dòng trên cùng: đúng **tên mình**, đúng **siêu thị** đang làm, có **chương trình** đang chạy.",
+     "Tắt Unikey (chuyển sang chữ **E**), nếu không máy quét sẽ ra sai mã.",
+     "Để riêng voucher theo mệnh giá. Đếm số tờ nhận đầu ca."
+    ]
+   }
+  ]
+ },
+ {
+  "tieuDe": "Các phần trên màn hình",
+  "khoi": [
+   {
+    "anh": "trang"
+   },
+   {
+    "bang": [
+     [
+      "Số",
+      "Ý nghĩa"
+     ],
+     [
+      "1",
+      "Quét mã vạch voucher. Bắt buộc. Không có máy quét thì bấm \"Quét bằng camera\""
+     ],
+     [
+      "2",
+      "Nhập 6 số cuối của bill. Bắt buộc"
+     ],
+     [
+      "3",
+      "Số điện thoại khách. Không bắt buộc, nên hỏi nếu khách đồng ý"
+     ],
+     [
+      "4",
+      "Bill hệ thống tìm được: giờ mua, số tiền, mức được tặng"
+     ],
+     [
+      "5",
+      "Nút xác nhận. Nút **màu xám** là chưa đủ điều kiện phát"
+     ],
+     [
+      "6",
+      "Các voucher mình đã phát hôm nay. Dùng để đối chiếu cuối ca"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "tieuDe": "Phát 1 voucher",
+  "khoi": [
+   {
+    "de": "Bước 1. Quét mã vạch trên voucher"
+   },
+   {
+    "anh": "quet"
+   },
+   {
+    "y": [
+     "**(1)** Mã voucher tự vào ô. **(2)** Dòng chữ xanh hiện mệnh giá: so với **mệnh giá in trên tờ** voucher.",
+     "Mã vạch rách, mờ thì gõ mã rồi bấm \"Kiểm tra\". Báo cáo sẽ ghi là \"Gõ tay\"."
+    ]
+   },
+   {
+    "de": "Bước 2. Nhập 6 số cuối của bill, kiểm tra rồi xác nhận"
+   },
+   {
+    "chu": "Bill in số 248TG2212701**011725** thì nhập **011725**."
+   },
+   {
+    "anh": "tim"
+   },
+   {
+    "y": [
+     "**(1)** Nhập 6 số. **(2)** Bấm \"Tìm bill\".",
+     "**(3)** So **số tiền và giờ mua** với bill khách đang cầm.",
+     "**(4)** Khớp thì bấm **\"Xác nhận đã phát voucher\"**."
+    ]
+   },
+   {
+    "de": "Bước 3. Thấy dòng xanh \"Đã phát voucher\" rồi mới đưa cho khách"
+   },
+   {
+    "anh": "xong"
+   },
+   {
+    "y": [
+     "Voucher vừa phát hiện ở bảng dưới cùng. **Không thấy dòng xanh là chưa lưu**, chưa đưa voucher."
+    ]
+   }
+  ]
+ },
+ {
+  "tieuDe": "Dùng trên điện thoại",
+  "khoi": [
+   {
+    "chu": "Quầy không có máy quét thì dùng điện thoại, cách phát giống máy tính. Camera chỉ đọc **mã voucher**, số bill thì gõ."
+   },
+   {
+    "de": "Mở trang"
+   },
+   {
+    "y": [
+     "Mở bằng **Chrome** (Android) hoặc **Safari** (iPhone). Không mở trong Zalo, Facebook vì có thể không dùng được camera.",
+     "Đăng nhập, bấm nút **3 gạch** ở góc trên để mở menu, chọn **\"Phát voucher\"**.",
+     "Nên đưa trang ra màn hình chính để lần sau mở nhanh. Android: bấm **dấu 3 chấm**, chọn \"Thêm vào màn hình chính\". iPhone: bấm nút **Chia sẻ**, chọn \"Thêm vào MH chính\"."
+    ]
+   },
+   {
+    "hang": [
+     "dt-trang",
+     "dt-camera",
+     "dt-quet"
+    ]
+   },
+   {
+    "de": "Quét voucher bằng camera"
+   },
+   {
+    "y": [
+     "Bấm **\"Quét bằng camera\"**. Lần đầu điện thoại hỏi quyền dùng camera, bấm **\"Cho phép\"**.",
+     "Đưa mã vạch vào **giữa khung**, cách khoảng 15 cm, giữ yên. Đọc được thì khung tự đóng và hiện mệnh giá."
+    ]
+   },
+   {
+    "hang": [
+     "dt-tim",
+     "dt-xong"
+    ]
+   },
+   {
+    "de": "Nhập bill và xác nhận"
+   },
+   {
+    "y": [
+     "Nhập 6 số cuối, bấm \"Tìm bill\", rồi **kéo xuống** để xem bill và bấm xác nhận.",
+     "Lưu xong thì **kéo lên đầu trang**, thấy dòng xanh \"Đã phát voucher\" rồi mới đưa cho khách."
+    ]
+   },
+   {
+    "de": "Lỗi camera hay gặp"
+   },
+   {
+    "bang": [
+     [
+      "Điện thoại báo",
+      "Cách xử lý"
+     ],
+     [
+      "Trình duyệt chưa cho dùng camera",
+      "Android: bấm biểu tượng cạnh địa chỉ trang, mở quyền, cho phép Camera. iPhone: vào Cài đặt, mục Safari, Camera, chọn Cho phép. Xong tải lại trang"
+     ],
+     [
+      "Camera đang được phần mềm khác dùng",
+      "Đóng ứng dụng đang mở camera (Zalo, máy ảnh), rồi mở lại"
+     ],
+     [
+      "Máy này không có camera",
+      "Thường do mở trang trong Zalo, Facebook. Mở lại bằng Chrome hoặc Safari"
+     ],
+     [
+      "Camera mở nhưng không đọc được mã",
+      "Lau ống kính, chỗ đủ sáng, tránh bóng loá, vuốt phẳng tờ voucher. Vẫn không được thì đóng khung và gõ mã"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "tieuDe": "Tình huống hay gặp và cách xử lý",
+  "con": [
+   {
+    "tieuDe": "Hiện nhiều bill",
+    "khoi": [
+     {
+      "anh": "nhieu-bill"
+     },
+     {
+      "viSao": "2 quầy trong siêu thị có bill trùng 6 số cuối. Hay gặp mấy ngày đầu tháng.",
+      "xuLy": "Nhìn bill của khách, chọn dòng **đúng số tiền và giờ mua**. Không chắc thì nhập đủ cả số bill. Chọn nhầm thì khách của bill kia sẽ không nhận được voucher."
+     }
+    ]
+   },
+   {
+    "tieuDe": "Chưa tìm thấy bill",
+    "khoi": [
+     {
+      "anh": "chua-ve"
+     },
+     {
+      "viSao": "Bill vừa in, chưa kịp về máy chủ trung tâm. Hoặc thu ngân nhập sai số.",
+      "xuLy": "So lại **từng số** với bill, sai thì sửa. Đúng thì kiểm tra số tiền trên bill có đủ mức tặng và **đúng mệnh giá tờ voucher** không, rồi bấm xác nhận. Lúc này hệ thống chưa kiểm tra được bill, nên người phát phải tự so thật kỹ."
+     }
+    ]
+   },
+   {
+    "tieuDe": "Bill đã quá giờ được nhận",
+    "khoi": [
+     {
+      "anh": "qua-gio"
+     },
+     {
+      "viSao": "Khách chỉ được nhận voucher trong số phút chương trình quy định (trong ảnh là 60 phút).",
+      "xuLy": "**Không phát.** Giải thích cho khách theo quy định chương trình, khách không đồng ý thì mời quản lý. Nếu khách **vừa mua xong** thì đây là bill của quầy khác trùng số: nhập **đủ cả số bill** của khách, hoặc quét mã vạch nếu bill có mã vạch."
+     }
+    ]
+   },
+   {
+    "tieuDe": "Bill này đã nhận voucher",
+    "khoi": [
+     {
+      "anh": "da-nhan"
+     },
+     {
+      "viSao": "Bill đã được phát rồi, trang ghi rõ số voucher, giờ phát, người phát. Hoặc bill của khách ở quầy khác trùng 6 số.",
+      "xuLy": "So số bill, giờ mua, số tiền trên trang với bill khách cầm. **Khớp** thì không phát lần 2. **Không khớp** thì nhập đủ cả số bill của khách rồi tìm lại. Vẫn báo đã nhận mà khách chắc chắn chưa nhận thì chờ vài phút, thử lại, rồi mới báo quản lý."
+     }
+    ]
+   },
+   {
+    "tieuDe": "Voucher sai mệnh giá",
+    "khoi": [
+     {
+      "anh": "sai-menh-gia"
+     },
+     {
+      "viSao": "Tờ đang quét khác mức bill được tặng.",
+      "xuLy": "Cất tờ này lại, **quét tờ đúng mệnh giá** trang yêu cầu. Không cần nhập lại số bill."
+     }
+    ]
+   },
+   {
+    "tieuDe": "Bill không đủ điều kiện",
+    "khoi": [
+     {
+      "anh": "khong-du"
+     },
+     {
+      "viSao": "Số tiền bill thấp hơn mức của chương trình.",
+      "xuLy": "Không phát. **Không cộng thêm bill khác** cho đủ tiền, hệ thống chỉ xét từng bill. Số tiền trên trang khác bill khách cầm thì nhập đủ cả số bill."
+     }
+    ]
+   },
+   {
+    "tieuDe": "Voucher đã phát rồi",
+    "khoi": [
+     {
+      "anh": "voucher-da-phat"
+     },
+     {
+      "viSao": "Tờ này đã được phát trước đó. Thường là bấm xác nhận rồi mà tưởng chưa lưu.",
+      "xuLy": "Xem bảng \"Voucher tôi đã phát hôm nay\". **Đúng bill của khách này** thì đã lưu xong, đưa voucher cho khách, không quét tờ khác. **Là bill khác** thì giữ tờ này lại, báo quản lý, lấy tờ khác."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "tieuDe": "Các thông báo khác",
+  "khoi": [
+   {
+    "bang": [
+     [
+      "Trang báo",
+      "Thu ngân làm"
+     ],
+     [
+      "DSMART không có voucher này",
+      "Quét lại. Vẫn báo thì lấy tờ khác, giữ tờ này đưa quản lý"
+     ],
+     [
+      "Voucher này đã tiêu rồi",
+      "Giữ lại, **báo quản lý ngay**. Tờ đã dùng mà còn ở quầy là bất thường"
+     ],
+     [
+      "Voucher này đã phát ở siêu thị khác",
+      "Giữ lại, báo quản lý, lấy tờ khác"
+     ],
+     [
+      "Voucher này đã hết hạn",
+      "Lấy tờ khác, trả tờ này cho quản lý"
+     ],
+     [
+      "Voucher này chưa được dùng (DSMART đang khoá)",
+      "Lấy tờ khác, báo quản lý về tờ này"
+     ],
+     [
+      "Voucher này không thuộc chương trình nào đang chạy",
+      "Lấy nhầm tờ của chương trình khác. Lấy tờ đúng chương trình"
+     ],
+     [
+      "Chương trình không tặng voucher mệnh giá ...",
+      "Lấy tờ đúng mệnh giá chương trình tặng"
+     ],
+     [
+      "Bộ gõ tiếng Việt làm sai mã",
+      "Chuyển Unikey sang chữ E rồi quét lại"
+     ],
+     [
+      "Bill đã huỷ, không được tặng voucher",
+      "Không phát. Khách có bill mới thì dùng bill mới"
+     ],
+     [
+      "Khách đã trả hàng, bill còn ... đ",
+      "Không phát, vì số tiền còn lại không đủ mức tặng"
+     ],
+     [
+      "Không có bill số này",
+      "Nhập sai số. Xem lại bill"
+     ],
+     [
+      "Có bill vừa về máy chủ",
+      "Bấm \"Tìm bill\" lại rồi chọn đúng bill"
+     ],
+     [
+      "Siêu thị này hiện không có chương trình tặng voucher nào",
+      "Chương trình chưa chạy, đã hết hoặc đang tạm dừng. Hỏi quản lý"
+     ],
+     [
+      "Chưa tra được trên DSMART",
+      "Chờ 1 phút rồi thử lại. Vẫn lỗi thì báo IT"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "tieuDe": "Rủi ro và cách phòng tránh",
+  "khoi": [
+   {
+    "bang": [
+     [
+      "Rủi ro",
+      "Hậu quả",
+      "Phòng tránh và xử lý"
+     ],
+     [
+      "Đưa voucher mà **chưa xác nhận** trên trang",
+      "Bill vẫn ghi \"chưa phát\". Voucher bị tiêu có thể bị báo đỏ \"Đã tiêu, chưa phát cho bill nào\"",
+      "Luôn chờ dòng xanh rồi mới đưa. Lỡ quên thì báo quản lý ngay, khi còn số voucher và số bill"
+     ],
+     [
+      "**Nhập sai 6 số** khi chưa thấy bill",
+      "Báo cáo ghi đỏ \"Không tìm thấy bill\" kèm tên người phát, hoặc ghép nhầm bill khác",
+      "So từng số. Giữ lại thông tin bill, báo quản lý nếu phát hiện sai"
+     ],
+     [
+      "**Lưu nhầm** tờ voucher hoặc nhầm bill",
+      "Tờ và bill đó không phát lại được",
+      "Trang không tự huỷ. Báo quản lý để nhờ IT huỷ lần phát nhầm, kèm số voucher và số bill"
+     ],
+     [
+      "Phát **chậm** sau khi khách mua",
+      "Quá 15 phút báo cáo ghi \"Phát trễ\". Quá số phút quy định thì không phát được",
+      "Phát ngay lúc trả bill cho khách"
+     ],
+     [
+      "**Mất mạng**, trang treo lúc đang bấm xác nhận",
+      "Không biết đã lưu chưa, dễ phát 2 tờ",
+      "Tải lại trang, xem bảng \"Voucher tôi đã phát hôm nay\". Có rồi thì không làm lại. Chưa có thì làm lại từ đầu"
+     ],
+     [
+      "Hệ thống lỗi kéo dài, khách đang chờ",
+      "Khách quá giờ được nhận",
+      "Chưa xác nhận được thì chưa đưa voucher. Báo quản lý quyết định, ghi lại số bill và giờ mua"
+     ],
+     [
+      "**Khách trả hàng** sau khi đã nhận voucher",
+      "Báo cáo ghi \"Khách trả hàng sau khi nhận voucher\"",
+      "Không phải lỗi thu ngân. Không đòi lại voucher, làm trả hàng như bình thường"
+     ],
+     [
+      "**Dùng chung tài khoản**",
+      "Người khác phát sai nhưng báo cáo ghi tên mình",
+      "Rời quầy thì đăng xuất, cả trên điện thoại. Không cho mượn mật khẩu"
+     ],
+     [
+      "**Gõ tay mã** voucher nhiều",
+      "Báo cáo đếm số lần gõ tay của từng người, dễ bị hỏi lại",
+      "Chỉ gõ khi mã vạch hỏng. Máy quét hỏng thì báo IT, tạm dùng camera"
+     ],
+     [
+      "**Mất hoặc thiếu tờ** voucher",
+      "Tờ bị người khác dùng, không biết ai phát",
+      "Cất voucher trong ngăn có khoá. Đếm tờ đầu ca và cuối ca"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "tieuDe": "Đối chiếu cuối ca",
+  "khoi": [
+   {
+    "y": [
+     "**Số tờ nhận đầu ca** trừ **số tờ còn lại** phải bằng số tờ ở bảng \"Voucher tôi đã phát hôm nay\".",
+     "Lệch thì tìm ngay trong ca: tờ nào đã đưa khách mà chưa xác nhận, hoặc tờ nào bị mất.",
+     "Báo quản lý các tờ giữ lại vì lỗi, kèm câu trang đã báo."
+    ]
+   }
+  ]
+ },
+ {
+  "tieuDe": "Cho quản lý siêu thị: báo cáo ghi gì",
+  "khoi": [
+   {
+    "chu": "Xem ở báo cáo \"Chương trình tặng voucher - tích điểm khách hàng\", sheet \"Đối chiếu phát voucher\"."
+   },
+   {
+    "bang": [
+     [
+      "Báo cáo ghi",
+      "Màu",
+      "Nên hỏi thu ngân"
+     ],
+     [
+      "Đã tiêu, chưa phát cho bill nào",
+      "Đỏ",
+      "Tờ này đưa cho ai, vì sao không xác nhận trên trang"
+     ],
+     [
+      "Không tìm thấy bill",
+      "Đỏ",
+      "Nhập sai số, phát cho bill quá giờ, hay không có bill thật. **Chưa kết luận gian lận khi chưa xem lại bill**"
+     ],
+     [
+      "1 bill phát 2 voucher",
+      "Đỏ",
+      "Nhập trùng số hay phát 2 lần cho 1 khách"
+     ],
+     [
+      "Phát không đúng chương trình",
+      "Đỏ",
+      "Bill không đủ mức hoặc sai mệnh giá, thường do phát lúc chưa thấy bill"
+     ],
+     [
+      "Phát quá 60 phút",
+      "Đỏ",
+      "Bill cũ, hay khách quay lại muộn"
+     ],
+     [
+      "Khách trả hàng sau khi nhận voucher",
+      "Đỏ",
+      "Không phải lỗi thu ngân. Xem khách có lặp lại nhiều lần không"
+     ],
+     [
+      "Phát trễ",
+      "Vàng",
+      "Vì sao không phát ngay lúc thanh toán"
+     ],
+     [
+      "Bill được tặng, chưa phát",
+      "Cam",
+      "Khách không lấy, hay thu ngân quên mời"
+     ]
+    ]
+   }
+  ]
+ }
+]

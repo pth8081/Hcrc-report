@@ -279,6 +279,8 @@ Ví dụ điều kiện: từ 500.000 đến dưới 1.000.000 tặng 50.000; t�
 
 ### 1.13. Phát voucher giấy ở quầy và đối soát (bản 17.0)
 
+**Hướng dẫn cho thu ngân** có ảnh, gồm cách phát trên máy tính và điện thoại, tình huống hay gặp và cách xử lý: bấm nút **"Xem hướng dẫn"** trên trang "Phát voucher" (bản 18.3). Đổi cách phát thì sửa luôn `rp-user/src/modules/voucher-issue/guide/` (chữ ở `noi-dung.json`, ảnh `-pc` cho máy tính, `-dt` cho điện thoại).
+
 Người dùng duyệt demo 30/12/2026. Chỉ dùng cho chương trình **tặng voucher**. Chương trình tích điểm không có phần này. Không ghi gì vào DSMART.
 
 **Người xem báo cáo cần biết**: bill ghi "Chưa phát" là chưa ai nhập bill đó ở trang "Phát voucher". Có thể khách chưa lấy voucher, cũng có thể thu ngân phát trước bản 18.1 mà bỏ trống số bill (từ bản 18.1 số bill luôn bắt buộc). Không phải lỗi báo cáo.

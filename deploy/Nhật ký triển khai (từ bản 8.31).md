@@ -14,6 +14,17 @@ bản 8.31 theo yêu cầu người dùng, bổ sung đủ 3 mục 8.31/8.32/8.3
 
 ---
 
+## 18.3 — Phát voucher: xem hướng dẫn có ảnh ngay trên trang
+
+Không đổi CSDL, không có file SQL, không phải khởi động lại dịch vụ nào. Máy chủ đang chạy bản 18.2 thì chỉ làm 2 bước dưới. Lên từ bản 18.0 hoặc 18.1 thì làm các bước của những bản ở giữa trước (bản 18.1 có 1 file SQL), up code 1 lần là code 18.3.
+
+1. Up code, kiểm tra: `ls /opt/Hcrc-report/rp-user/src/modules/voucher-issue/guide | wc -l` phải ra 28 (27 ảnh và 1 file chữ).
+2. `cd /opt/Hcrc-report/rp-user && npm run build`, rồi `cd /opt/Hcrc-report/etl-admin && npm run build`.
+
+Kiểm tra: góc dưới bên trái trang báo cáo hiện v18.3. Mở trang "Phát voucher", bấm "Xem hướng dẫn", mở mục "Phát 1 voucher" thấy ảnh. Làm lại trên điện thoại.
+
+---
+
 ## 18.2 — Phát voucher: chỉ ghép bill trong số phút khai ở ETL
 
 Không đổi CSDL, không có file SQL. Lên từ bản 18.0 thì làm đủ các bước của bản 18.1 trước (có 1 file SQL), up code 1 lần là code 18.2.

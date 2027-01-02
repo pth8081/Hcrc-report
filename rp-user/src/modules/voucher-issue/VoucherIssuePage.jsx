@@ -5,6 +5,7 @@
 // Mọi điều kiện do máy chủ kiểm tra, trang chỉ hiện kết quả.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
+import VoucherGuide from './VoucherGuide';
 import BarcodeCamera from '../../components/BarcodeCamera';
 import { useBarcodeScanner } from '../../lib/useBarcodeScanner';
 
@@ -36,6 +37,7 @@ export default function VoucherIssuePage() {
   const [code, setCode] = useState('');
   const [cachNhap, setCachNhap] = useState('GO_TAY');
   const [camera, setCamera] = useState(false);
+  const [guide, setGuide] = useState(false);
   const [voucher, setVoucher] = useState(null);
   const [voucherError, setVoucherError] = useState('');
   const [checking, setChecking] = useState(false);
@@ -137,7 +139,7 @@ export default function VoucherIssuePage() {
     if (broken) { setCode(''); resetVoucher(); setVoucherError(UNIKEY); codeRef.current?.focus(); return; }
     readVoucherCode(text, 'MAY_QUET');
   }
-  useBarcodeScanner({ enabled: !!maDiem, onStart: () => { before.current = { code, cachNhap, voucher, voucherError, checking, so, bills, chuaVe, ghiChu, pick, chosen, billError, finding, phone, saving }; }, onScan });
+  useBarcodeScanner({ enabled: !!maDiem && !guide, onStart: () => { before.current = { code, cachNhap, voucher, voucherError, checking, so, bills, chuaVe, ghiChu, pick, chosen, billError, finding, phone, saving }; }, onScan });
 
   /** Trả kết quả tìm, null = không tìm được hoặc số bill đã đổi. */
   async function findBill(value = so) {
@@ -195,7 +197,10 @@ export default function VoucherIssuePage() {
 
   return (
     <div className="page">
-      <h1>Phát voucher</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+        <h1>Phát voucher</h1>
+        <button type="button" onClick={() => setGuide(true)}>Xem hướng dẫn</button>
+      </div>
       <div style={{ ...CARD, display: 'flex', gap: '8px 24px', flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px', marginBottom: 14, fontSize: 14 }}>
         <span>Người phát: <b>{info.nguoiPhat}</b></span>
         {info.stores.length === 1 ? <span>Siêu thị: <b>{info.stores[0].maDiem} {info.stores[0].tenSieuThi}</b></span> : (
@@ -336,6 +341,7 @@ export default function VoucherIssuePage() {
         </div>
       )}
 
+      {guide && <VoucherGuide onClose={() => { setGuide(false); codeRef.current?.focus(); }} />}
       {camera && <BarcodeCamera title="Quét mã vạch voucher" onRead={text => readVoucherCode(text, 'CAMERA')} onClose={() => { setCamera(false); codeRef.current?.focus(); }} />}
     </div>
   );

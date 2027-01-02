@@ -57,6 +57,14 @@ Y=9, lần merge KẾ TIẾP phải tăng X lên 14 và Y về 0, giống cách 
 9.100-9.103 → 10.0-10.3 trước đó — bản này bị đánh số sai thành "13.10"
 lúc merge, nay sửa lại cách ghi số, KHÔNG đổi nội dung/hành vi đã làm).**
 
+## 18.3 — Phát voucher: xem hướng dẫn có ảnh ngay trên trang
+
+Người dùng yêu cầu 02/01/2027: đưa hướng dẫn thu ngân lên hệ thống, xem được trên máy tính và điện thoại.
+
+- Trang "Phát voucher" có nút **"Xem hướng dẫn"** ở góc trên bên phải: 5 điều phải nhớ, chuẩn bị trước ca, các bước phát, dùng trên điện thoại, 7 tình huống hay gặp, các thông báo khác, rủi ro và cách phòng tránh, đối chiếu cuối ca, phần cho quản lý siêu thị. Máy tính thấy ảnh máy tính, điện thoại thấy ảnh điện thoại.
+- Đang mở hướng dẫn mà quét voucher thì không ghi gì. Cách phát và cách đối soát không đổi.
+- Chữ ở `rp-user/src/modules/voucher-issue/guide/noi-dung.json`, ảnh cùng thư mục. Đổi trang phát voucher thì sửa luôn ở đây.
+
 ## 18.2 — Phát voucher: chỉ ghép bill trong số phút khai ở ETL
 
 Người dùng chốt 01/01/2027 (chọn phương án A): *"chỉ tìm những cái bill trong khoảng thời gian mà tôi định nghĩa để ghép... chứ không phải tìm cả ngày"*.
